@@ -25,7 +25,7 @@ import {
   type SimilarShowBatchRequest,
   type SimilarShowBatchResponse,
 } from '@/utils/similar-search-rpc';
-import { markSimilarSearchId } from '@/utils/similar-search-entry';
+import { markSimilarSearchId, setSimilarBatchActive } from '@/utils/similar-search-ids';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
 import type { DisposableSimilarTransport } from './similar-search-transport';
@@ -39,6 +39,8 @@ export interface SimilarPanelAnchor {
   left: number;
   bottom: number;
   right: number;
+  /** 觸發來源位於側邊欄時貼齊側邊欄外側（ADR-0020）；預設為結果列上下展開 */
+  placement?: 'row' | 'sidebar';
 }
 
 export interface SimilarSessionState {
@@ -143,6 +145,7 @@ export class SimilarSearchSession {
 
   private setState(patch: Partial<SimilarSessionState>): void {
     this.state = { ...this.state, ...patch };
+    setSimilarBatchActive(this.activeView() !== undefined);
     this.listeners.forEach((listener) => listener(this.state));
   }
 
@@ -280,6 +283,8 @@ export class SimilarSearchSession {
       },
     );
     const updated: SimilarBatch = { ...existing, results };
+    // 在寫入官方 store 前先標記合成批次啟用，避免結果看板同步過濾的 MutationObserver 藏掉新列
+    setSimilarBatchActive(true);
     const outcome = await this.deps.rpc.show({
       localId: localIdOf(updated.key),
       realm: this.deps.version === 'poe2' ? 'poe2' : 'pc',
@@ -290,6 +295,7 @@ export class SimilarSearchSession {
       inexact: updated.inexact,
     });
     if (!outcome.ok) {
+      setSimilarBatchActive(this.activeView() !== undefined);
       this.deps.notify(this.deps.translate('renderFailed'), 'error');
       return;
     }
@@ -302,6 +308,8 @@ export class SimilarSearchSession {
 
   private async showBatch(batch: SimilarBatch, league: string, token: number): Promise<void> {
     if (token !== this.runToken) return;
+    // 在寫入官方 store 前先標記合成批次啟用，避免結果看板同步過濾的 MutationObserver 藏掉新列
+    setSimilarBatchActive(true);
     const outcome = await this.deps.rpc.show({
       localId: localIdOf(batch.key),
       realm: this.deps.version === 'poe2' ? 'poe2' : 'pc',
@@ -311,8 +319,12 @@ export class SimilarSearchSession {
       total: batch.total,
       inexact: batch.inexact,
     });
-    if (token !== this.runToken) return;
+    if (token !== this.runToken) {
+      setSimilarBatchActive(this.activeView() !== undefined);
+      return;
+    }
     if (!outcome.ok) {
+      setSimilarBatchActive(this.activeView() !== undefined);
       this.deps.notify(this.deps.translate('renderFailed'), 'error');
       return;
     }
@@ -336,8 +348,10 @@ export class SimilarSearchSession {
       return;
     }
     if (!this.state.batches.some((batch) => batch.key === key)) return;
+    setSimilarBatchActive(true);
     const outcome = await this.deps.rpc.activate(localIdOf(key));
     if (outcome.ok) this.setState({ activeKey: key });
+    else setSimilarBatchActive(this.activeView() !== undefined);
   }
 
   /** 回到我的搜尋：停止執行、移除合成 search，草稿保留可以再調整 */
@@ -376,6 +390,7 @@ export class SimilarSearchSession {
   dispose(): void {
     this.stopRun();
     this.transport?.dispose();
+    setSimilarBatchActive(false);
     this.listeners.clear();
   }
 

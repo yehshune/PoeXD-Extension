@@ -1,16 +1,24 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   HOME_BATCH_KEY,
   SimilarSearchSession,
   type SimilarSessionDeps,
 } from '@/entrypoints/content/logic/similar-search-session';
 import type { DisposableSimilarTransport } from '@/entrypoints/content/logic/similar-search-transport';
-import { isSimilarSearchId } from '@/utils/similar-search-entry';
+import {
+  isSimilarBatchActive,
+  isSimilarSearchId,
+  setSimilarBatchActive,
+} from '@/utils/similar-search-ids';
 import type { SimilarShowBatchRequest } from '@/utils/similar-search-rpc';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { chestResult, englishStatText } from './helpers/similar-search-fixtures';
 
 const ANCHOR = { top: 10, left: 10, bottom: 40, right: 300 };
+
+afterEach(() => {
+  setSimilarBatchActive(false);
+});
 
 function setup(totals: number[] = [3, 40]) {
   const cache = new TradeResultCache();
@@ -288,5 +296,54 @@ describe('SimilarSearchSession 與結果看板', () => {
     expect(cache.get('source')?.sourceSearchId).toBe('user-search');
     expect(cache.entriesForSearch('user-search').map((entry) => entry.id)).toEqual(['source']);
     expect(cache.get('fresh_1')?.sourceSearchId).toBe('q_dup');
+  });
+
+  it('顯示合成批次時標記 isSimilarBatchActive，切回我的搜尋或關閉後還原；釘選物品未帶 item.league 時沿用傳入的 league', async () => {
+    const cache = new TradeResultCache();
+    const { item } = chestResult('pinned', { life: 100, fire: 90, evasion: 50 });
+    const sanitizedPinnedItem = { ...item };
+    delete (sanitizedPinnedItem as Record<string, unknown>).league;
+    const createTransport = vi.fn((): DisposableSimilarTransport => ({
+      search: vi.fn(async () => ({
+        ok: true as const,
+        data: { id: 'q_pin', result: ['r1'], total: 10 },
+      })),
+      fetch: vi.fn(async () => ({
+        ok: true as const,
+        data: [chestResult('r1', { life: 95, fire: 85, evasion: 50 })],
+      })),
+      dispose: vi.fn(),
+    }));
+    const rpc = {
+      show: vi.fn(async (request: SimilarShowBatchRequest) => ({
+        ok: true as const,
+        data: { localId: request.localId, previousLocalId: 'search_1' },
+      })),
+      activate: vi.fn(async () => ({ ok: true as const, data: null })),
+      restore: vi.fn(async () => ({ ok: true as const, data: { restored: true } })),
+    };
+    const session = new SimilarSearchSession({
+      version: 'poe1',
+      cache,
+      getLeague: () => undefined,
+      loadEnglishStats: async () => englishStatText,
+      readStatus: async () => undefined,
+      readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
+      createTransport,
+      rpc,
+      notify: vi.fn(),
+      translate: (key) => key,
+    });
+    expect(isSimilarBatchActive()).toBe(false);
+    await session.openItem(sanitizedPinnedItem, ANCHOR, 'Covens');
+    await session.start();
+    expect(createTransport).toHaveBeenCalledWith('Covens');
+    expect(isSimilarBatchActive()).toBe(true);
+    await session.activate(HOME_BATCH_KEY);
+    expect(isSimilarBatchActive()).toBe(false);
+    await session.activate('strict');
+    expect(isSimilarBatchActive()).toBe(true);
+    await session.close();
+    expect(isSimilarBatchActive()).toBe(false);
   });
 });

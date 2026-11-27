@@ -559,6 +559,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     toggleSellerExpanded,
     toggleExpandAll,
     cardSnapshot,
+    entryItem: (id: string) => runtime.readEntryItem(id),
     locate,
     travel,
     travelSeller,

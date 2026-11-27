@@ -33,7 +33,6 @@ import type { BoardSortMode } from '@/utils/result-board/board-projection';
 import { createVersionedStorageKeys } from '@/utils/storage-contracts';
 import { canFindSimilar, findSimilar } from '@/utils/similar-search-entry';
 import { getPoeVersion } from '@/utils/trade-context';
-import { getTradeResultCache } from '@/utils/trade-result-cache';
 import SidebarPane from '../layout/SidebarPane.vue';
 import SidebarEmptyState from '../layout/SidebarEmptyState.vue';
 import SidebarFilterEmptyState from '../layout/SidebarFilterEmptyState.vue';
@@ -48,8 +47,11 @@ import { currencyDisplayOf, stopMessage } from './result-board-format';
 import { parseBound, useResultBoard, type BoardView } from './useResultBoard';
 
 const board = useResultBoard();
-/** 看板的物品都在頁面的結果快取裡；找相似用它當 Source Item */
-const boardItemOf = (id: string): unknown => getTradeResultCache().get(id)?.item;
+/** 透過看板 runtime 取原始物品 JSON 供找相似使用 */
+const canFindBoardSimilar = (id: string): boolean => canFindSimilar(board.entryItem(id));
+const openBoardSimilar = (id: string, anchor: Element): void => {
+  findSimilar(board.entryItem(id), anchor);
+};
 const {
   state,
   loaderState,
@@ -725,8 +727,8 @@ function resetAllFilters(): void {
             @locate="board.locate(entry.id)"
             @travel="board.travel(entry.id)"
             @pin="board.pin(entry.id)"
-            :can-find-similar="canFindSimilar(boardItemOf(entry.id))"
-            @similar="(anchor: Element) => findSimilar(boardItemOf(entry.id), anchor)"
+            :can-find-similar="canFindBoardSimilar(entry.id)"
+            @similar="(anchor: Element) => openBoardSimilar(entry.id, anchor)"
           />
         </ul>
       </template>
@@ -762,6 +764,7 @@ function resetAllFilters(): void {
             :is-expanded="board.isExpanded"
             :expanded="board.isSellerExpanded(seller.account)"
             :card-snapshot="board.cardSnapshot"
+            :can-find-similar="canFindBoardSimilar"
             @hide="board.hideSeller(seller.account)"
             @travel-seller="board.travelSeller(seller)"
             @pick="board.togglePicked"
@@ -772,6 +775,7 @@ function resetAllFilters(): void {
             @travel="board.travel"
             @pin="board.pin"
             @copy-regex="board.copyStashRegex"
+            @similar="openBoardSimilar"
           />
         </ul>
       </template>

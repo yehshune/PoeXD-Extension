@@ -426,7 +426,10 @@ function rowBindings(item: PinnedItemSnapshot) {
             @pob="copyPob(item)"
             @source="openSource(item)"
             @unpin="unpin(item)"
-            @similar="(anchor: Element) => findSimilar(item.item, anchor, item.gameVersion)"
+            @similar="
+              (anchor: Element) =>
+                findSimilar(item.item, anchor, item.gameVersion, { league: item.league })
+            "
           />
         </ul>
 
@@ -469,7 +472,10 @@ function rowBindings(item: PinnedItemSnapshot) {
               @pob="copyPob(item)"
               @source="openSource(item)"
               @unpin="unpin(item)"
-              @similar="(anchor: Element) => findSimilar(item.item, anchor, item.gameVersion)"
+              @similar="
+                (anchor: Element) =>
+                  findSimilar(item.item, anchor, item.gameVersion, { league: item.league })
+              "
             />
           </ul>
         </section>

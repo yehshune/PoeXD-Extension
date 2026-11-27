@@ -1,15 +1,20 @@
 /**
  * 找相似（ADR-0020）在側邊欄的入口：釘選物品與結果看板透過這裡開啟市集頁上的同一個工作階段。
- * 市集頁裝上找相似時登記；沒登記（主控台頁、其他頁面）時入口不顯示。
+ * 市集頁（一般搜尋頁與線上搜尋主控台）裝上找相似時登記；未登記時入口不顯示。
  */
 import { shallowRef } from 'vue';
 import { isSimilarSearchEligible } from './similar-item-search';
 import type { PoeVersion } from './trade-context';
 
+export interface SimilarSearchOpenOptions {
+  /** 來源物品所屬聯盟（例如釘選快照的 league），在無聯盟路徑頁面作為 fallback */
+  league?: string;
+}
+
 export interface SimilarSearchEntryPoint {
   version: PoeVersion;
-  /** 以這件物品為 Source Item 開啟面板，面板放在 anchor 旁邊 */
-  open(item: unknown, anchor: Element): void;
+  /** 以這件物品為 Source Item 開啟面板，面板貼齊側邊欄外側並對齊 anchor */
+  open(item: unknown, anchor: Element, options?: SimilarSearchOpenOptions): void;
 }
 
 const current = shallowRef<SimilarSearchEntryPoint | null>(null);
@@ -28,27 +33,13 @@ export function canFindSimilar(item: unknown, gameVersion?: PoeVersion): boolean
   return isSimilarSearchEligible(item, entry.version);
 }
 
-export function findSimilar(item: unknown, anchor: Element, gameVersion?: PoeVersion): boolean {
+export function findSimilar(
+  item: unknown,
+  anchor: Element,
+  gameVersion?: PoeVersion,
+  options?: SimilarSearchOpenOptions,
+): boolean {
   if (!canFindSimilar(item, gameVersion)) return false;
-  current.value?.open(item, anchor);
+  current.value?.open(item, anchor, options);
   return true;
-}
-
-/**
- * 找相似執行時用到的官方 search id。結果看板依 fetch 跟隨搜尋，官方在找相似批次上
- * 換藏身處 token 時也會發 fetch，看板要略過這些 id，保留自己的搜尋。
- */
-const similarSearchIds = new Set<string>();
-const MAX_SIMILAR_SEARCH_IDS = 200;
-
-export function markSimilarSearchId(searchId: string): void {
-  if (similarSearchIds.size >= MAX_SIMILAR_SEARCH_IDS) {
-    const oldest = similarSearchIds.values().next().value;
-    if (oldest !== undefined) similarSearchIds.delete(oldest);
-  }
-  similarSearchIds.add(searchId);
-}
-
-export function isSimilarSearchId(searchId: string): boolean {
-  return similarSearchIds.has(searchId);
 }

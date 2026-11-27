@@ -23,7 +23,7 @@ import {
   TOAST_HOST_TAG,
 } from '@/utils/sidebar-viewport-insets';
 
-const POEXD_HOST_Z_INDEX = '2147483646';
+const POEXD_HOST_Z_INDEX = '2147483645';
 const LAYOUT_STYLE_ID = SIDEBAR_LAYOUT_STYLE_ID;
 
 interface PageLayoutState {

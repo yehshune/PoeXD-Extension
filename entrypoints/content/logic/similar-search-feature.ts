@@ -180,14 +180,12 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
   pipeline.setSimilarSearchOpener((resultId, row) => {
     void session.open(resultId, anchorOf(row));
   });
-  // 釘選物品與結果看板的入口只在一般頁提供：面板放在側邊欄裡被點的那一列旁邊
-  const stopEntry =
-    pageRole === 'normal'
-      ? provideSimilarSearchEntry({
-          version,
-          open: (item, anchor) => void session.openItem(item, anchorOf(anchor)),
-        })
-      : () => {};
+  // 釘選物品與結果看板的入口（一般搜尋頁與線上搜尋主控台皆提供）：面板貼齊側邊欄外側
+  const stopEntry = provideSimilarSearchEntry({
+    version,
+    open: (item, anchor, options) =>
+      void session.openItem(item, { ...anchorOf(anchor), placement: 'sidebar' }, options?.league),
+  });
 
   return () => {
     stopEntry();

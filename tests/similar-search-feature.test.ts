@@ -46,6 +46,60 @@ describe('找相似面板位置', () => {
       maxHeight: 484,
     });
   });
+
+  it('從左側邊欄開啟時貼齊側邊欄右緣並與被點列上緣對齊；靠近底部時改對齊下緣往上開', () => {
+    expect(
+      panelPosition(
+        { top: 180, left: 14, bottom: 250, right: 440, placement: 'sidebar' },
+        viewport,
+        440,
+        { left: 380, right: 0 },
+      ),
+    ).toEqual({
+      top: 180,
+      left: 386,
+      maxHeight: 812,
+    });
+    expect(
+      panelPosition(
+        { top: 820, left: 14, bottom: 900, right: 440, placement: 'sidebar' },
+        viewport,
+        440,
+        { left: 380, right: 0 },
+      ),
+    ).toEqual({
+      bottom: 100,
+      left: 386,
+      maxHeight: 892,
+    });
+  });
+
+  it('從右側邊欄開啟時貼齊側邊欄左緣；視窗過窄時仍不超出視窗邊界', () => {
+    expect(
+      panelPosition(
+        { top: 180, left: 1240, bottom: 250, right: 1580, placement: 'sidebar' },
+        viewport,
+        440,
+        { left: 0, right: 380 },
+      ),
+    ).toEqual({
+      top: 180,
+      left: 774,
+      maxHeight: 812,
+    });
+    expect(
+      panelPosition(
+        { top: 180, left: 14, bottom: 250, right: 360, placement: 'sidebar' },
+        { width: 700, height: 1000 },
+        440,
+        { left: 380, right: 0 },
+      ),
+    ).toEqual({
+      top: 180,
+      left: 252,
+      maxHeight: 812,
+    });
+  });
 });
 
 describe('英文市集 stat 寫法', () => {

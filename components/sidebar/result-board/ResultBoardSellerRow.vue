@@ -37,6 +37,7 @@ const props = defineProps<{
   travelStates: Readonly<Record<string, 'refreshing' | 'traveling'>>;
   isExpanded: (id: string) => boolean;
   cardSnapshot: (id: string) => PinnedItemSnapshot | undefined;
+  canFindSimilar?: (id: string) => boolean;
   expanded?: boolean;
 }>();
 
@@ -51,6 +52,7 @@ const emit = defineEmits<{
   travel: [id: string];
   pin: [id: string];
   copyRegex: [text: string];
+  similar: [id: string, anchor: Element];
 }>();
 
 const localOpen = ref(false);
@@ -343,6 +345,7 @@ const allSold = computed(
         :travel-states="travelStates"
         :is-expanded="isExpanded"
         :card-snapshot="cardSnapshot"
+        :can-find-similar="canFindSimilar"
         @pick="emit('pick', $event)"
         @pick-group="emit('pickGroup', $event)"
         @toggle="emit('toggle', $event)"
@@ -350,6 +353,7 @@ const allSold = computed(
         @travel="emit('travel', $event)"
         @pin="emit('pin', $event)"
         @copy-regex="emit('copyRegex', $event)"
+        @similar="(id: string, anchor: Element) => emit('similar', id, anchor)"
       />
     </div>
   </li>

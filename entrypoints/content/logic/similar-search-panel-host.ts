@@ -8,6 +8,11 @@ import SimilarSearchPanel from '@/components/similar-search/SimilarSearchPanel.v
 import { applyThemeToHost, type ThemeOverridesInput } from '@/lib/theme/theme-runtime';
 import { DEFAULT_THEME_ID } from '@/lib/theme/theme-contract';
 import { LAYOUT_TOKENS, syncUiRuntimeTokens } from '@/lib/tokens';
+import { listenPoeEvent } from '@/utils/event-contracts';
+import {
+  readSidebarViewportInsets,
+  type SidebarViewportInsets,
+} from '@/utils/sidebar-viewport-insets';
 import type { PoeVersion } from '@/utils/trade-context';
 import { appendShadowHostStyle } from './shadow-host-style';
 import {
@@ -45,7 +50,8 @@ const HOST_CSS = `
     width: 0 !important;
     height: 0 !important;
     overflow: visible !important;
-    z-index: 2147483647 !important;
+    /* 高於側邊欄（2147483645）、低於全域 Toast（2147483647），不依賴 DOM 掛載順序 */
+    z-index: 2147483646 !important;
   }
 `;
 
@@ -54,16 +60,46 @@ export type SimilarPanelPlacement = { left: number; maxHeight: number } & (
   | { bottom: number }
 );
 
+function clampHorizontal(left: number, viewportWidth: number, panelWidth: number): number {
+  return Math.max(MARGIN, Math.min(left, viewportWidth - panelWidth - MARGIN));
+}
+
 /**
- * 面板放在列的下方；下方放不下時往上開、貼齊列的上緣；兩邊都放不下時佔滿視窗高度。
+ * 計算面板位置：
+ * - `placement === 'sidebar'`（從釘選物品或結果看板開啟）：貼齊側邊欄外側（靠左時放右側、靠右時放左側），
+ *   垂直與被點列上緣對齊；下方空間不足時改貼齊被點列下緣往上開，兩邊都不夠則佔滿視窗高度。
+ * - 一般結果列：放在列的下方；下方放不下時往上開、貼齊列的上緣；兩邊都放不下時佔滿視窗高度。
  * 最大高度就是那一側的可用空間，內容在面板裡捲動，不會超出視窗。
  */
 export function panelPosition(
   anchor: SimilarPanelAnchor,
   viewport: { width: number; height: number },
   panelWidth: number = LAYOUT_TOKENS.similarPanelWidthPx,
+  sidebarInsets: SidebarViewportInsets = { left: 0, right: 0 },
 ): SimilarPanelPlacement {
-  const left = Math.max(MARGIN, Math.min(anchor.left, viewport.width - panelWidth - MARGIN));
+  if (anchor.placement === 'sidebar') {
+    const preferredLeft =
+      sidebarInsets.left > 0
+        ? sidebarInsets.left + GAP
+        : sidebarInsets.right > 0
+          ? viewport.width - sidebarInsets.right - GAP - panelWidth
+          : anchor.right + GAP + panelWidth + MARGIN <= viewport.width
+            ? anchor.right + GAP
+            : anchor.left - GAP - panelWidth;
+    const left = clampHorizontal(preferredLeft, viewport.width, panelWidth);
+    const alignedTop = Math.max(MARGIN, anchor.top);
+    const availBelow = viewport.height - alignedTop - MARGIN;
+    if (availBelow >= MIN_COMFORT_HEIGHT) {
+      return { top: alignedTop, left, maxHeight: availBelow };
+    }
+    const alignedBottom = Math.max(MARGIN, viewport.height - anchor.bottom);
+    const availAbove = viewport.height - alignedBottom - MARGIN;
+    if (availAbove >= MIN_COMFORT_HEIGHT) {
+      return { bottom: alignedBottom, left, maxHeight: availAbove };
+    }
+    return { top: MARGIN, left, maxHeight: viewport.height - MARGIN * 2 };
+  }
+  const left = clampHorizontal(anchor.left, viewport.width, panelWidth);
   const below = viewport.height - anchor.bottom - GAP - MARGIN;
   if (below >= MIN_COMFORT_HEIGHT) return { top: anchor.bottom + GAP, left, maxHeight: below };
   const above = anchor.top - GAP - MARGIN;
@@ -98,12 +134,18 @@ export function mountSimilarSearchPanelHost(input: {
   };
   window.addEventListener('resize', onResize);
   const scale = shallowRef(1);
+  const layoutTick = shallowRef(0);
+  const bumpLayout = () => {
+    layoutTick.value += 1;
+  };
+  const stopWidthPreview = listenPoeEvent('poexd-sidebar-width-preview', bumpLayout);
   let appearance: SimilarPanelAppearance = {};
   let mounted: MountedPanel | null = null;
   let disposed = false;
 
   const applyAppearance = () => {
     scale.value = appearance.fontSizeScale ?? 1;
+    bumpLayout();
     if (!mounted) return;
     applyThemeToHost(
       mounted.host,
@@ -118,10 +160,16 @@ export function mountSimilarSearchPanelHost(input: {
 
   const render = () => {
     const current = state.value;
+    void layoutTick.value;
     if (!current.open || !current.anchor) return null;
     const panelWidth = LAYOUT_TOKENS.similarPanelWidthPx * scale.value;
     const panelMaxHeight = LAYOUT_TOKENS.similarPanelMaxHeightPx * scale.value;
-    const placement = panelPosition(current.anchor, viewport.value, panelWidth);
+    const placement = panelPosition(
+      current.anchor,
+      viewport.value,
+      panelWidth,
+      current.anchor.placement === 'sidebar' ? readSidebarViewportInsets() : undefined,
+    );
     return h(ConfigProvider, { teleportTo: portal.value ?? undefined, scrollBody: false }, () =>
       h('div', { style: placementStyle(placement) }, [
         h(SimilarSearchPanel, {
@@ -175,6 +223,7 @@ export function mountSimilarSearchPanelHost(input: {
     dispose() {
       disposed = true;
       window.removeEventListener('resize', onResize);
+      stopWidthPreview();
       stopState();
       mounted?.remove();
       mounted = null;

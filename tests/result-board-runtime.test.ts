@@ -16,7 +16,7 @@ import {
   serializeWhisperOutcome,
 } from '@/utils/result-board/board-events';
 import { TradeResultCache } from '@/utils/trade-result-cache';
-import { markSimilarSearchId } from '@/utils/similar-search-entry';
+import { markSimilarSearchId, setSimilarBatchActive } from '@/utils/similar-search-ids';
 
 const SEARCH = 's1';
 
@@ -114,6 +114,62 @@ describe('ResultBoardRuntime', () => {
     const state = runtime.session.getState();
     expect(state.searchId).toBe(SEARCH);
     expect(state.ledger.entries.map((entry) => entry.id)).toEqual(['a', 'b']);
+  });
+
+  it('ignores poexd-fetch-failed for a Similar Item Search batch while loading board batches', async () => {
+    dispatchPoeEvent('poexd-search-result-summary', summary(20));
+    markSimilarSearchId('similar-fail-search');
+    const button = document.querySelector<HTMLButtonElement>('.load-more-btn')!;
+    button.addEventListener('click', () => {
+      dispatchPoeEvent(
+        'poexd-fetch-failed',
+        serializeFetchFailure({
+          url: '/api/trade/fetch/x?query=similar-fail-search',
+          status: 429,
+        }),
+      );
+      deliverFetch(cache, ['c']);
+    });
+    expect(await runtime.loader.loadNext()).toBeUndefined();
+    expect(runtime.session.getState().ledger.entries.map((entry) => entry.id)).toEqual(['c']);
+  });
+
+  it('pauses official filter sync while a Similar Item Search batch is active and resumes afterwards', async () => {
+    deliverFetch(cache, ['a', 'b']);
+    runtime.syncOfficialFilter({
+      matchedIds: new Set(['a']),
+      totalCount: 2,
+      onReset: vi.fn(),
+    });
+    expect(
+      document.querySelector('[data-id="b"]')?.classList.contains('poexd-board-sync-hidden'),
+    ).toBe(true);
+    expect(document.querySelector('.poexd-board-sync-banner')).not.toBeNull();
+
+    setSimilarBatchActive(true);
+    try {
+      expect(
+        document.querySelector('[data-id="b"]')?.classList.contains('poexd-board-sync-hidden'),
+      ).toBe(false);
+      expect(document.querySelector('.poexd-board-sync-banner')).toBeNull();
+
+      // 找相似批次新渲染的列不得被同步過濾隱藏
+      const syntheticRow = document.createElement('div');
+      syntheticRow.className = 'row';
+      syntheticRow.setAttribute('data-id', 'similar-99');
+      document.querySelector('.resultset')!.appendChild(syntheticRow);
+      await Promise.resolve();
+      expect(syntheticRow.classList.contains('poexd-board-sync-hidden')).toBe(false);
+      syntheticRow.remove();
+    } finally {
+      setSimilarBatchActive(false);
+    }
+
+    // 回到使用者搜尋後，原同步過濾與橫條自動恢復
+    expect(
+      document.querySelector('[data-id="b"]')?.classList.contains('poexd-board-sync-hidden'),
+    ).toBe(true);
+    expect(document.querySelector('.poexd-board-sync-banner')).not.toBeNull();
   });
 
   it('adopts the search from fetches when no search response was seen', () => {

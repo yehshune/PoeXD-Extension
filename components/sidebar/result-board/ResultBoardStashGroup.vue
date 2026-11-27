@@ -26,6 +26,7 @@ const props = defineProps<{
   travelStates: Readonly<Record<string, 'refreshing' | 'traveling'>>;
   isExpanded: (id: string) => boolean;
   cardSnapshot: (id: string) => PinnedItemSnapshot | undefined;
+  canFindSimilar?: (id: string) => boolean;
 }>();
 
 const emit = defineEmits<{
@@ -36,6 +37,7 @@ const emit = defineEmits<{
   travel: [id: string];
   pin: [id: string];
   copyRegex: [text: string];
+  similar: [id: string, anchor: Element];
 }>();
 
 const isRegexOpen = ref(false);
@@ -206,11 +208,13 @@ const warnings = computed(() => {
         :picked="isPicked(entry)"
         :pinned="isPinned(entry.id)"
         :travel-state="travelStates[entry.id]"
+        :can-find-similar="canFindSimilar?.(entry.id)"
         @pick="emit('pick', entry)"
         @toggle="emit('toggle', entry.id)"
         @locate="emit('locate', entry.id)"
         @travel="emit('travel', entry.id)"
         @pin="emit('pin', entry.id)"
+        @similar="(anchor: Element) => emit('similar', entry.id, anchor)"
       />
     </ul>
   </div>

@@ -7,7 +7,11 @@
  *
  * 只在一般頁的搜尋模式啟用；側邊欄透過 `getResultBoardRuntime()` 取用。
  */
-import { isSimilarSearchId } from '@/utils/similar-search-entry';
+import {
+  isSimilarBatchActive,
+  isSimilarSearchId,
+  subscribeSimilarBatchActive,
+} from '@/utils/similar-search-ids';
 import { listenPoeEvent, parsePoeFetchResponse } from '@/utils/event-contracts';
 import { resolvePageLocale } from '@/utils/locale-resolution';
 import { capturePinnedCardDom } from '@/utils/pinned-card-dom';
@@ -194,6 +198,11 @@ export class ResultBoardRuntime {
     this.dom.syncOfficialFilter(filter);
   }
 
+  /** 讀取結果快取內的原始物品 JSON（供找相似等側邊欄功能取用，避免 UI 直接跨 seam 讀快取） */
+  readEntryItem(id: string): unknown {
+    return this.cache.get(id)?.item;
+  }
+
   /** 擷取展開檢視用的官方卡片快照（封裝官方 DOM 與快取讀取，避免 UI 直接跨 seam 擷取） */
   captureCardSnapshot(
     id: string,
@@ -224,6 +233,7 @@ export class ResultBoardRuntime {
 
   private attach(): void {
     this.dom.ensureStyle();
+    this.dom.setOfficialFilterSuspended(isSimilarBatchActive());
     this.cleanups = [
       listenPoeEvent('poexd-search-result-summary', (detail) => {
         const summary = parseSearchResultSummary(detail);
@@ -235,7 +245,13 @@ export class ResultBoardRuntime {
       listenPoeEvent('poexd-fetch-response', (detail) => this.handleFetchResponse(detail)),
       listenPoeEvent('poexd-fetch-failed', (detail) => {
         const failure = parseFetchFailure(detail);
-        if (failure) this.resolveBatch({ kind: 'failed', status: failure.status });
+        if (!failure) return;
+        const searchId = fetchSearchId(failure.url);
+        if (searchId && isSimilarSearchId(searchId)) return;
+        this.resolveBatch({ kind: 'failed', status: failure.status });
+      }),
+      subscribeSimilarBatchActive((active) => {
+        this.dom.setOfficialFilterSuspended(active);
       }),
       listenPoeEvent('poexd-whisper-outcome', (detail) => {
         const outcome = parseWhisperOutcome(detail);

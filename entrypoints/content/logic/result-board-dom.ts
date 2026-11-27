@@ -179,6 +179,7 @@ export class ResultBoardDom {
   private goneObserver: MutationObserver | undefined;
   private observedResultset: Element | null = null;
   private officialFilter: OfficialFilterSync | null = null;
+  private officialFilterSuspended = false;
 
   constructor(private readonly deps: ResultBoardDomDeps) {
     this.doc = deps.doc;
@@ -262,9 +263,23 @@ export class ResultBoardDom {
       this.clearOfficialFilterDom();
       return;
     }
+    if (this.officialFilterSuspended) return;
     this.ensureStyle();
     if (this.deps.isEnabled()) this.ensureGoneObserver();
     this.applyOfficialFilterDom(filter);
+  }
+
+  /** 找相似合成批次顯示期間暫停套用官方同步過濾，離開批次時恢復原過濾狀態 */
+  setOfficialFilterSuspended(suspended: boolean): void {
+    if (suspended === this.officialFilterSuspended) return;
+    this.officialFilterSuspended = suspended;
+    if (suspended) {
+      this.clearOfficialFilterDom();
+    } else if (this.officialFilter) {
+      this.ensureStyle();
+      if (this.deps.isEnabled()) this.ensureGoneObserver();
+      this.applyOfficialFilterDom(this.officialFilter);
+    }
   }
 
   /** 只觀察 `.resultset` 的 `.row` 新增與 `class` 變更，同步官方「Item no longer available」(.gone) */
@@ -299,6 +314,7 @@ export class ResultBoardDom {
 
   cleanup(): void {
     this.officialFilter = null;
+    this.officialFilterSuspended = false;
     this.clearOfficialFilterDom();
     this.disconnectGoneObserver();
     this.highlightTimers.forEach((timer) => clearTimeout(timer));
@@ -387,7 +403,7 @@ export class ResultBoardDom {
         }
       }
     }
-    if (addedRow && this.officialFilter) {
+    if (addedRow && this.officialFilter && !this.officialFilterSuspended) {
       this.applyOfficialFilterDom(this.officialFilter);
     }
   }

@@ -15,8 +15,8 @@ describe('側邊欄的找相似入口', () => {
     const { item } = chestResult('pinned', { life: 100 });
 
     expect(canFindSimilar(item)).toBe(true);
-    expect(findSimilar(item, anchor, 'poe1')).toBe(true);
-    expect(open).toHaveBeenCalledWith(item, anchor);
+    expect(findSimilar(item, anchor, 'poe1', { league: 'Covens' })).toBe(true);
+    expect(open).toHaveBeenCalledWith(item, anchor, { league: 'Covens' });
     stop();
     expect(canFindSimilar(item)).toBe(false);
   });

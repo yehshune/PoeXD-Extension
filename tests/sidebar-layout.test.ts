@@ -73,7 +73,7 @@ describe('Sidebar page layout', () => {
   });
 
   it('establishes shadowHost CSS layout contract overriding WXT reset, and drives dynamic geometry via private custom properties bridge', () => {
-    expect(layoutSource).toContain("const POEXD_HOST_Z_INDEX = '2147483646';");
+    expect(layoutSource).toContain("const POEXD_HOST_Z_INDEX = '2147483645';");
 
     // 1. Host CSS in createShadowRootUi overrides WXT reset with !important
     expect(layoutSource).toContain('display: block !important;');
