@@ -186,12 +186,14 @@ export const RESULT_ROW_DOM: readonly DomCheck[] = [
   },
 ];
 
-/** 線上搜尋主控台寫入官方 Vuex store 時需要的 mutation（official-livesearch-adapter） */
+/** 寫入官方 Vuex store 時需要的 mutation（official-livesearch-adapter、official-similar-search-adapter） */
 export const STORE_MUTATIONS = [
   'addSearchQuery',
   'setSearchActive',
   'addSearchResult',
   'setItemForSearchResult',
+  'clearSearchResults',
+  'removeCurrentSearch',
 ] as const;
 
 export interface CheckResult {

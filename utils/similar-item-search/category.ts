@@ -14,6 +14,9 @@ const CATEGORY_BY_ART: Readonly<Record<string, string>> = {
   'Armours/Gloves': 'armour.gloves',
   'Armours/Boots': 'armour.boots',
   'Armours/Shields': 'armour.shield',
+  'Offhand/Shields': 'armour.shield',
+  'Offhand/Foci': 'armour.focus',
+  'Offhand/Talismans': 'weapon.talisman',
   Quivers: 'armour.quiver',
   Rings: 'accessory.ring',
   Amulets: 'accessory.amulet',
@@ -42,10 +45,16 @@ const CATEGORY_BY_ART: Readonly<Record<string, string>> = {
 /** 只在該版本存在的類別 */
 const VERSION_ONLY: Readonly<Record<string, PoeVersion>> = {
   'accessory.trinket': 'poe1',
+  'armour.buckler': 'poe2',
+  'armour.focus': 'poe2',
   'weapon.spear': 'poe2',
   'weapon.flail': 'poe2',
   'weapon.crossbow': 'poe2',
+  'weapon.talisman': 'poe2',
 };
+
+/** PoE 2 的輕盾放在 `Offhand/Shields/Buckler*`，和一般盾牌共用同一目錄 */
+const OFFHAND_BUCKLER = /^Offhand\/Shields\/Buckler/;
 
 const ART_PREFIXES = Object.keys(CATEGORY_BY_ART).sort((a, b) => b.length - a.length);
 
@@ -72,11 +81,15 @@ export function categoryOfTradeItem(
 ): string | undefined {
   const path = artPathOf(item.icon);
   if (!path) return undefined;
-  const prefix = ART_PREFIXES.find(
-    (candidate) => path === candidate || path.startsWith(`${candidate}/`),
-  );
-  if (!prefix) return undefined;
-  const category = CATEGORY_BY_ART[prefix];
+  const category = OFFHAND_BUCKLER.test(path)
+    ? 'armour.buckler'
+    : (() => {
+        const prefix = ART_PREFIXES.find(
+          (candidate) => path === candidate || path.startsWith(`${candidate}/`),
+        );
+        return prefix ? CATEGORY_BY_ART[prefix] : undefined;
+      })();
+  if (!category) return undefined;
   const only = VERSION_ONLY[category];
   return only && only !== version ? undefined : category;
 }

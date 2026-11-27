@@ -23,7 +23,7 @@ export const SIMILAR_SEARCH_SCOPES: readonly SimilarSearchScope[] = ['category',
 export type PropertyId = WeaponMode | 'aps' | 'crit' | 'ar' | 'ev' | 'es' | 'ward';
 
 export const DEFAULT_SIMILAR_TOLERANCE = 80;
-export const SIMILAR_TOLERANCE_BOUNDS = { min: 50, max: 100 } as const;
+export const SIMILAR_TOLERANCE_BOUNDS = Object.freeze({ min: 50, max: 100 } as const);
 
 export interface DraftStat {
   /** 草稿內的穩定鍵：預設搜尋用的代碼（`explicit.stat_…`、`pseudo.…`、`implicit.stat_…`） */
@@ -34,6 +34,8 @@ export interface DraftStat {
   text: string;
   /** Source Item 上的數值（合併時為加總）；負數代表越低越好 */
   value: number;
+  /** 沒有數字的詞綴（例如 `Cannot be Frozen`），搜尋時只要求存在、不套用容忍度門檻 */
+  valueless?: boolean;
   /** 最好的階級（1 = T1）；沒有階級（工藝、固定詞綴）時省略 */
   tier?: number;
   role: StatRole;

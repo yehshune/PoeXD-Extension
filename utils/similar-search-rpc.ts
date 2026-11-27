@@ -11,6 +11,10 @@ const MAX_ID_LENGTH = 200;
 /** 官方 search id 可能是壓縮後的查詢字串（`H4sI…`），長度可達數千字 */
 const MAX_SEARCH_ID_LENGTH = 8192;
 
+export interface SimilarBatchItem extends Record<string, unknown> {
+  id: string;
+}
+
 export interface SimilarShowBatchRequest {
   localId: string;
   realm: 'pc' | 'poe2';
@@ -18,7 +22,7 @@ export interface SimilarShowBatchRequest {
   /** 這一批來源搜尋的官方 search id（之後換新藏身處 token 用） */
   searchId: string;
   /** 依顯示順序排好的 `/fetch` 結果，每筆都有 `id` */
-  items: Record<string, unknown>[];
+  items: SimilarBatchItem[];
   total: number;
   inexact?: boolean;
 }
@@ -52,7 +56,7 @@ export interface SimilarStateResponse {
   activeLocalId: string | null;
   /** 已不在官方 store 裡的合成 search */
   missing: string[];
-  /** 官方搜尋取代了顯示中的合成 search（有合成 search 消失，且顯示中的不是合成 search） */
+  /** 官方搜尋取代了顯示中的合成 search（有合成 search 消失，且目前由非合成的官方搜尋接手） */
   replaced: boolean;
 }
 
@@ -69,37 +73,41 @@ const INVALID: Validation<never> = { ok: false };
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-function readId(value: unknown, maxLength = MAX_ID_LENGTH): string | undefined {
+function readNonEmptyString(value: unknown, maxLength = MAX_ID_LENGTH): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
   return trimmed.length > 0 && trimmed.length <= maxLength ? trimmed : undefined;
 }
 
 export const isSimilarLocalId = (value: unknown): value is string => {
-  const id = readId(value);
+  const id = readNonEmptyString(value);
   return id !== undefined && id.startsWith(SIMILAR_SEARCH_LOCAL_ID_PREFIX);
 };
 
 function readIdList(value: unknown): string[] | undefined {
   if (!Array.isArray(value) || value.length > MAX_LOCAL_IDS) return undefined;
-  const ids = value.map((id) => readId(id));
+  const ids = value.map((id) => readNonEmptyString(id));
   return ids.every((id): id is string => id !== undefined) ? ids : undefined;
 }
 
 const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0;
 
-function readItems(value: unknown): Record<string, unknown>[] | undefined {
+function isBatchItem(entry: unknown): entry is SimilarBatchItem {
+  return isRecord(entry) && readNonEmptyString(entry.id) !== undefined;
+}
+
+function readItems(value: unknown): SimilarBatchItem[] | undefined {
   if (!Array.isArray(value) || value.length > SIMILAR_BATCH_MAX_ITEMS) return undefined;
-  if (!value.every((entry) => isRecord(entry) && readId(entry.id) !== undefined)) return undefined;
-  const ids = new Set(value.map((entry) => (entry as { id: string }).id.trim()));
-  return ids.size === value.length ? (value as Record<string, unknown>[]) : undefined;
+  if (!value.every(isBatchItem)) return undefined;
+  const ids = new Set(value.map((entry) => entry.id.trim()));
+  return ids.size === value.length ? value : undefined;
 }
 
 function validateShowBatch(raw: unknown): Validation<SimilarShowBatchRequest> {
   if (!isRecord(raw) || !isSimilarLocalId(raw.localId)) return INVALID;
-  const league = readId(raw.league);
-  const searchId = readId(raw.searchId, MAX_SEARCH_ID_LENGTH);
+  const league = readNonEmptyString(raw.league);
+  const searchId = readNonEmptyString(raw.searchId, MAX_SEARCH_ID_LENGTH);
   const items = readItems(raw.items);
   if (!league || !searchId || !items || !isCount(raw.total)) return INVALID;
   if (raw.realm !== 'pc' && raw.realm !== 'poe2') return INVALID;
@@ -121,7 +129,8 @@ function validateShowBatch(raw: unknown): Validation<SimilarShowBatchRequest> {
 function validateRestore(raw: unknown): Validation<SimilarRestoreRequest> {
   if (!isRecord(raw)) return INVALID;
   const localIds = readIdList(raw.localIds);
-  const homeLocalId = raw.homeLocalId === undefined ? undefined : readId(raw.homeLocalId);
+  const homeLocalId =
+    raw.homeLocalId === undefined ? undefined : readNonEmptyString(raw.homeLocalId);
   if (!localIds || (raw.homeLocalId !== undefined && !homeLocalId)) return INVALID;
   return { ok: true, value: { localIds, ...(homeLocalId ? { homeLocalId } : {}) } };
 }
@@ -129,7 +138,7 @@ function validateRestore(raw: unknown): Validation<SimilarRestoreRequest> {
 function validateStateResponse(raw: unknown): Validation<SimilarStateResponse> {
   if (!isRecord(raw) || typeof raw.replaced !== 'boolean') return INVALID;
   const missing = readIdList(raw.missing);
-  const active = raw.activeLocalId === null ? null : readId(raw.activeLocalId);
+  const active = raw.activeLocalId === null ? null : readNonEmptyString(raw.activeLocalId);
   if (!missing || active === undefined) return INVALID;
   return { ok: true, value: { activeLocalId: active, missing, replaced: raw.replaced } };
 }
@@ -142,14 +151,15 @@ export const SIMILAR_SEARCH_RPC_CODECS = {
     validateRequest: validateShowBatch,
     validateResponse(raw: unknown): Validation<SimilarShowBatchResponse> {
       if (!isRecord(raw) || !isSimilarLocalId(raw.localId)) return INVALID;
-      const previous = raw.previousLocalId === null ? null : readId(raw.previousLocalId);
+      const previous =
+        raw.previousLocalId === null ? null : readNonEmptyString(raw.previousLocalId);
       if (previous === undefined) return INVALID;
       return { ok: true, value: { localId: raw.localId.trim(), previousLocalId: previous } };
     },
   },
   'similar.activate': {
     validateRequest(raw: unknown): Validation<SimilarActivateRequest> {
-      const localId = isRecord(raw) ? readId(raw.localId) : undefined;
+      const localId = isRecord(raw) ? readNonEmptyString(raw.localId) : undefined;
       return localId ? { ok: true, value: { localId } } : INVALID;
     },
     validateResponse: validateNull,

@@ -79,18 +79,34 @@ describe('createSimilarSearchDraft：哪些物品可以找相似', () => {
     ).toBeNull();
   });
 
-  it('戒指、項鍊、腰帶與珠寶都可以找相似', () => {
+  it('戒指、項鍊、腰帶、珠寶與 PoE 2 副手都可以找相似', () => {
     const cases: [string, PoeVersion, string][] = [
       ['Rings/Ring1', 'poe1', 'accessory.ring'],
       ['Amulets/Basetypes/Amulet1', 'poe2', 'accessory.amulet'],
       ['Belts/Belt1', 'poe1', 'accessory.belt'],
       ['Jewels/basicstr', 'poe1', 'jewel'],
       ['Weapons/TwoHandWeapons/WarStaves/Staff1', 'poe2', 'weapon.warstaff'],
+      ['Offhand/Shields/Tower01', 'poe2', 'armour.shield'],
+      ['Offhand/Shields/Buckler01', 'poe2', 'armour.buckler'],
+      ['Offhand/Foci/Basetypes/Focus01', 'poe2', 'armour.focus'],
+      ['Offhand/Talismans/ChangelingTalisman', 'poe2', 'weapon.talisman'],
     ];
     for (const [path, version, category] of cases) {
       const item = { ...poe1Chest, icon: iconFor(path), properties: [], extended: {} };
       expect(createSimilarSearchDraft(item, contextFor(version))?.category).toBe(category);
     }
+    expect(
+      createSimilarSearchDraft(
+        { ...poe1Chest, icon: iconFor('Offhand/Foci/Basetypes/Focus01'), properties: [] },
+        contextFor('poe1'),
+      ),
+    ).toBeNull();
+    expect(
+      createSimilarSearchDraft(
+        { ...poe1Chest, icon: iconFor('Offhand/Shields/Buckler01'), properties: [] },
+        contextFor('poe1'),
+      ),
+    ).toBeNull();
   });
 });
 
@@ -206,14 +222,50 @@ describe('createSimilarSearchDraft：stat 的預設角色與門檻', () => {
     });
   });
 
-  it('沒有數字的詞綴也列出，只要求存在', () => {
+  it('沒有數字的詞綴也列出，只要求存在且不隨容忍度產生門檻', () => {
     const chest = {
       ...poe1Chest,
       explicitMods: [mod('Cannot be Frozen', 'explicit.stat_876831634', 'explicit', 'S1')],
     };
-    expect(
-      statOf(createSimilarSearchDraft(chest, contextFor('poe1')), 'explicit.stat_876831634'),
-    ).toMatchObject({ role: 'reference', value: 1 });
+    const draft = createSimilarSearchDraft(chest, contextFor('poe1'));
+    expect(statOf(draft, 'explicit.stat_876831634')).toMatchObject({
+      role: 'reference',
+      value: 1,
+      valueless: true,
+    });
+    expect(statOf(draft, 'explicit.stat_876831634')?.threshold).toBeUndefined();
+    expect(statOf(setTolerance(draft!, 50), 'explicit.stat_876831634')?.threshold).toBeUndefined();
+  });
+
+  it('結構化詞綴缺少 domain 時沿用 entry.flags，並以 magnitudes 略過詞綴裡的固定常數', () => {
+    const chest = {
+      ...poe1Chest,
+      explicitMods: [
+        {
+          description: '28% increased Stun Duration on Enemies',
+          flags: { crafted: true },
+          hash: 'stat.explicit.stat_2517001139',
+          mods: [{ magnitudes: [{ min: '25', max: '30' }] }],
+        },
+        mod('1% increased Damage per 10 Intelligence', 'explicit.stat_111111', 'explicit', 'S1', [
+          { min: '1', max: '1' },
+        ]),
+        mod(
+          'Hits against Enemies within 6 metres have +25% to Critical Strike Multiplier',
+          'explicit.stat_222222',
+          'explicit',
+          'S1',
+          [{ min: '20', max: '30' }],
+        ),
+      ],
+    };
+    const draft = createSimilarSearchDraft(chest, contextFor('poe1'));
+    expect(statOf(draft, 'explicit.stat_2517001139')).toMatchObject({
+      role: 'reference',
+      domains: ['any', 'crafted'],
+    });
+    expect(statOf(draft, 'explicit.stat_111111')?.value).toBe(1);
+    expect(statOf(draft, 'explicit.stat_222222')?.value).toBe(25);
   });
 
   it('舊版字串詞綴沒有階級：照樣合併 pseudo，但不當參考', () => {

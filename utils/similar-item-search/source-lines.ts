@@ -6,6 +6,7 @@ import {
   normalizeStatHash,
   parseModTierCode,
   readTradeItemModLines,
+  resolveEntryCategory,
   TRADE_ITEM_MOD_FIELDS,
   unwrapItemMarkup,
 } from '../trade-item-mods';
@@ -22,17 +23,65 @@ export interface SourceLine {
   /** 不含 `stat.` 前綴，例如 `fractured.stat_1509134228` */
   statId: string;
   value: number;
+  valueless?: boolean;
   tier?: number;
+}
+
+interface MagnitudeRange {
+  lo: number;
+  hi: number;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** 一行裡所有數字的平均（`Adds 7 to 14` → 10.5） */
-function averageOf(text: string): number {
+/** 彙整各 mod 同位置的 `magnitudes` 絕對值區間（多條同 stat 詞綴相加），用來避開詞綴裡的固定常數 */
+function magnitudeSlotsOf(mods: readonly unknown[]): MagnitudeRange[] {
+  const slots: MagnitudeRange[] = [];
+  for (const entry of mods) {
+    if (!isRecord(entry) || !Array.isArray(entry.magnitudes)) continue;
+    entry.magnitudes.forEach((range, index) => {
+      if (!isRecord(range)) return;
+      const min = Math.abs(Number(range.min));
+      const max = Math.abs(Number(range.max));
+      if (!Number.isFinite(min) || !Number.isFinite(max)) return;
+      const lo = Math.min(min, max);
+      const hi = Math.max(min, max);
+      const prev = slots[index];
+      slots[index] = prev ? { lo: prev.lo + lo, hi: prev.hi + hi } : { lo, hi };
+    });
+  }
+  return slots;
+}
+
+/** 當文字中的數字多於實際浮動欄位數（例如 `per 10 Intelligence`、`within 6 metres`）時，挑出落在數值區間的數字 */
+function pickRolledNumbers(numbers: readonly number[], slots: readonly MagnitudeRange[]): number[] {
+  if (slots.length === 0 || numbers.length <= slots.length) return [...numbers];
+  const remaining = numbers.map((value, index) => ({ value, index }));
+  const picked: number[] = [];
+  for (const slot of slots) {
+    const matchIndex = remaining.findIndex(
+      (candidate) => candidate.value >= slot.lo && candidate.value <= slot.hi,
+    );
+    if (matchIndex < 0) return numbers.slice(0, slots.length);
+    picked.push(remaining[matchIndex].value);
+    remaining.splice(matchIndex, 1);
+  }
+  return picked;
+}
+
+/** 一行裡浮動數字的平均（`Adds 7 to 14` → 10.5）；無數字時標記 valueless */
+function parseValueOf(
+  text: string,
+  mods: readonly unknown[] = [],
+): { value: number; valueless: boolean } {
   const numbers = (text.match(NUMBER) ?? []).map(Number).filter(Number.isFinite);
-  if (numbers.length === 0) return VALUELESS;
-  return numbers.reduce((sum, number) => sum + number, 0) / numbers.length;
+  if (numbers.length === 0) return { value: VALUELESS, valueless: true };
+  const rolled = pickRolledNumbers(numbers, magnitudeSlotsOf(mods));
+  return {
+    value: rolled.reduce((sum, number) => sum + number, 0) / rolled.length,
+    valueless: false,
+  };
 }
 
 /** 描述文字只寫絕對值；數值範圍全為負時代表負向詞綴 */
@@ -64,16 +113,16 @@ function readStructuredLine(
   const statId = typeof entry.hash === 'string' ? normalizeStatHash(entry.hash) : '';
   if (!raw || raw.length > MAX_LINE_LENGTH || !statId) return undefined;
   const text = unwrapItemMarkup(raw).trim();
-  const average = averageOf(text);
   if (!text) return undefined;
   const mods = Array.isArray(entry.mods) ? entry.mods : [];
-  const domain = typeof entry.domain === 'string' && entry.domain.trim() ? entry.domain.trim() : '';
+  const parsed = parseValueOf(text, mods);
   const tier = bestTier(mods);
   return {
-    category: domain || fieldCategory,
+    category: resolveEntryCategory(entry, fieldCategory),
     text,
     statId,
-    value: isNegative(mods) ? -average : average,
+    value: !parsed.valueless && isNegative(mods) ? -parsed.value : parsed.value,
+    ...(parsed.valueless ? { valueless: true } : {}),
     ...(tier !== undefined ? { tier } : {}),
   };
 }
@@ -86,18 +135,19 @@ const hasStructuredMods = (item: Record<string, unknown>): boolean =>
 
 /** 舊版字串格式：沒有階級與正負號資訊 */
 function readLegacyLines(item: Record<string, unknown>): SourceLine[] {
-  return readTradeItemModLines(item, { maxLineLength: MAX_LINE_LENGTH }).flatMap((line) =>
-    line.statId
-      ? [
-          {
-            category: line.category,
-            text: line.text,
-            statId: line.statId,
-            value: averageOf(line.text),
-          },
-        ]
-      : [],
-  );
+  return readTradeItemModLines(item, { maxLineLength: MAX_LINE_LENGTH }).flatMap((line) => {
+    if (!line.statId) return [];
+    const parsed = parseValueOf(line.text);
+    return [
+      {
+        category: line.category,
+        text: line.text,
+        statId: line.statId,
+        value: parsed.value,
+        ...(parsed.valueless ? { valueless: true } : {}),
+      },
+    ];
+  });
 }
 
 export function readSourceLines(item: Record<string, unknown>): SourceLine[] {

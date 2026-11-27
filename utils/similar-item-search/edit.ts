@@ -1,6 +1,7 @@
 /**
  * 面板對 Similar Search Draft 的調整；一律回傳新的草稿，不改動傳入的物件。
  */
+import { withStatDomain } from '../stat-domain-order';
 import { thresholdFor } from './threshold';
 import {
   SIMILAR_TOLERANCE_BOUNDS,
@@ -14,8 +15,6 @@ import {
   type StatRole,
   type WeaponMode,
 } from './types';
-
-const statNumberOf = (key: string): string => key.slice(key.indexOf('.') + 1);
 
 function updateStat(
   draft: SimilarSearchDraft,
@@ -39,7 +38,9 @@ export function setTolerance(draft: SimilarSearchDraft, tolerance: number): Simi
     ...draft,
     tolerance: next,
     stats: draft.stats.map((stat) =>
-      stat.customized ? stat : { ...stat, threshold: thresholdFor(stat.value, next) },
+      stat.customized || stat.valueless
+        ? stat
+        : { ...stat, threshold: thresholdFor(stat.value, next) },
     ),
     properties: draft.properties.map((property) =>
       property.customized
@@ -79,7 +80,7 @@ export function setStatDomain(
 ): SimilarSearchDraft {
   const stat = draft.stats.find((candidate) => candidate.key === key);
   if (!stat?.domains?.includes(domain)) return draft;
-  const id = domain === 'any' ? stat.key : `${domain}.${statNumberOf(stat.key)}`;
+  const id = domain === 'any' ? stat.key : withStatDomain(stat.key, domain);
   return updateStat(draft, key, (current) => ({ ...current, domain, id }));
 }
 

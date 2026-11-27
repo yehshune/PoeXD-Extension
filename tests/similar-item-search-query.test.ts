@@ -49,7 +49,7 @@ type Query = {
 const queryOf = (body: Record<string, unknown>) => body.query as Query;
 
 describe('buildSimilarSearchQuery', () => {
-  it('嚴格搜尋：參考 stat 進加權群組（權重 1/門檻、依加權排序），同時在 and 群組要求門檻', () => {
+  it('嚴格搜尋：參考 stat 進加權群組（權重 1/目標值、依加權排序），同時在 and 群組要求門檻', () => {
     const draft = draftOf(poe2Weapon, 'poe2');
     const { body, dropped } = buildSimilarSearchQuery(draft, { phase: 'strict' });
     expect(dropped).toEqual([]);
@@ -59,9 +59,9 @@ describe('buildSimilarSearchQuery', () => {
     expect(query.stats[0]).toEqual({
       type: 'weight',
       filters: [
-        { id: 'explicit.stat_518292764', value: { weight: 0.27027 } },
-        { id: 'pseudo.pseudo_total_strength', value: { weight: 0.041667 } },
-        { id: 'explicit.stat_748522257', value: { weight: 0.0625 } },
+        { id: 'explicit.stat_518292764', value: { weight: 0.214592 } },
+        { id: 'pseudo.pseudo_total_strength', value: { weight: 0.033333 } },
+        { id: 'explicit.stat_748522257', value: { weight: 0.05 } },
       ],
     });
     expect(query.stats[1]).toEqual({
@@ -71,6 +71,36 @@ describe('buildSimilarSearchQuery', () => {
         { id: 'pseudo.pseudo_total_strength', value: { min: 24 } },
         { id: 'explicit.stat_748522257', value: { min: 16 } },
       ],
+    });
+
+    // 清空單行門檻不應改變加權分母（永遠用 Source Item 原值）
+    const cleared = setStatThreshold(draft, 'explicit.stat_748522257', undefined);
+    const clearedQuery = queryOf(buildSimilarSearchQuery(cleared, { phase: 'strict' }).body);
+    expect(clearedQuery.stats[0].filters).toEqual(query.stats[0].filters);
+    expect(clearedQuery.stats[1].filters[2]).toEqual({ id: 'explicit.stat_748522257', value: {} });
+  });
+
+  it('無數字詞綴在嚴格搜尋只要求存在（{}，不是 { min: 0 }）', () => {
+    const chest = {
+      ...poe1Chest,
+      explicitMods: [
+        {
+          description: 'Cannot be Frozen',
+          domain: 'explicit',
+          hash: 'stat.explicit.stat_876831634',
+          mods: [{ name: 'X', tier: 'S1', magnitudes: [{ min: '1', max: '1' }] }],
+        },
+      ],
+    };
+    const draft = draftOf(chest, 'poe1');
+    const query = queryOf(buildSimilarSearchQuery(draft, { phase: 'strict' }).body);
+    expect(query.stats[0]).toEqual({
+      type: 'weight',
+      filters: [{ id: 'explicit.stat_876831634', value: { weight: 1 } }],
+    });
+    expect(query.stats[1]).toEqual({
+      type: 'and',
+      filters: [{ id: 'explicit.stat_876831634', value: {} }],
     });
   });
 
@@ -160,5 +190,13 @@ describe('buildSimilarSearchQuery', () => {
     ]);
     expect(queryOf(strict.body).stats[0].filters).toHaveLength(16);
     expect(buildSimilarSearchQuery(draft, { phase: 'relaxed' }).dropped).toEqual([]);
+
+    // 多帶一個屬性篩選（+3）時，同類別（含 category + rarity）會再多捨棄一條參考 stat
+    const withCrit = setPropertyEnabled(draft, 'crit', true);
+    expect(buildSimilarSearchQuery(withCrit, { phase: 'strict' }).dropped).toHaveLength(5);
+    // 改同基底少了 category 篩選（-3），可多留回一條
+    expect(
+      buildSimilarSearchQuery(setScope(withCrit, 'base'), { phase: 'strict' }).dropped,
+    ).toHaveLength(4);
   });
 });

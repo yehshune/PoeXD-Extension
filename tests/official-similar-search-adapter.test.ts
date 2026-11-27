@@ -2,7 +2,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MainWorldBridge } from '@/entrypoints/main-world/bridge-bootstrap';
 import type { HostSearchObject, HostVuexStore } from '@/entrypoints/main-world/host-types';
-import { initOfficialSimilarSearchAdapter } from '@/entrypoints/main-world/official-similar-search-adapter';
+import {
+  initOfficialSimilarSearchAdapter,
+  readSimilarState,
+  restoreUserSearch,
+  showSimilarBatch,
+} from '@/entrypoints/main-world/official-similar-search-adapter';
 import { requestMainWorld } from '@/utils/cross-world-rpc';
 import { setupTestMainWorldBridge } from './helpers/main-world-bridge-harness';
 
@@ -11,6 +16,7 @@ function createOfficialStore() {
   const searches: HostSearchObject[] = [];
   const search: { active: HostSearchObject | null } = { active: null };
   const failing = new Set<string>();
+  const noop = new Set<string>();
   const find = (localId: unknown) => searches.find((entry) => entry.localId === localId);
   const handlers: Record<string, (payload: any) => void> = {
     addSearchQuery: (payload) => {
@@ -62,10 +68,11 @@ function createOfficialStore() {
     _withCommit: vi.fn((fn: () => void) => fn()),
     commit: vi.fn((type: string, payload: unknown) => {
       if (failing.has(type)) throw new Error(`${type} exploded`);
+      if (noop.has(type)) return;
       handlers[type]?.(payload);
     }),
   };
-  return { store, searches, search, failing, find };
+  return { store, searches, search, failing, noop, find };
 }
 
 const item = (id: string) => ({ id, listing: { price: { amount: 1 } }, item: { name: id } });
@@ -278,7 +285,7 @@ describe('官方 store adapter：找相似的合成搜尋批次', () => {
     expect(official.find('poexd_similar_strict')?.id).toBe(longId);
   });
 
-  it('只接受 PoeXD 前綴的合成搜尋代碼，缺少官方 mutation 時拒絕', async () => {
+  it('只接受 PoeXD 前綴的合成搜尋代碼；缺少官方 mutation 時依操作拒絕', async () => {
     const foreign = await showBatch('search_1', ['a']);
     expect(foreign).toMatchObject({ ok: false, code: 'INVALID_REQUEST' });
 
@@ -287,14 +294,113 @@ describe('官方 store adapter：找相似的合成搜尋批次', () => {
       realm: 'pc',
       league: 'Covens',
       searchId: 'q',
-      items: [{ name: 'no id' }],
+      items: [{ name: 'no id' } as unknown as { id: string }],
       total: 1,
     });
     expect(noId).toMatchObject({ ok: false, code: 'INVALID_REQUEST' });
 
+    // 缺少 clearSearchResults 不阻擋建立新批次，只阻擋覆寫既有批次
     delete (official.store._mutations as Record<string, unknown>).clearSearchResults;
-    const outcome = await showBatch('poexd_similar_strict', ['a']);
-    expect(outcome).toMatchObject({ ok: false, code: 'SIMILAR_SHOW_BATCH_FAILED' });
-    expect(official.searches.map((entry) => entry.localId)).toEqual(['search_1']);
+    expect(await showBatch('poexd_similar_strict', ['a'])).toMatchObject({ ok: true });
+    const overwrite = await showBatch('poexd_similar_strict', ['b']);
+    expect(overwrite).toMatchObject({ ok: false, code: 'SIMILAR_SHOW_BATCH_FAILED' });
+    expect(official.find('poexd_similar_strict')?.results[0].result).toEqual(['a']);
+
+    // 缺少 addSearchQuery 時建立新批次失敗
+    delete (official.store._mutations as Record<string, unknown>).addSearchQuery;
+    const created = await showBatch('poexd_similar_relaxed_1', ['c']);
+    expect(created).toMatchObject({ ok: false, code: 'SIMILAR_SHOW_BATCH_FAILED' });
+    expect(official.find('poexd_similar_relaxed_1')).toBeUndefined();
+  });
+
+  it('restore 失敗（中途拋錯、no-op 或切回失敗）時完整回滾', async () => {
+    await showBatch('poexd_similar_strict', ['a']);
+    await showBatch('poexd_similar_relaxed_1', ['b']);
+
+    // removeCurrentSearch 為 no-op 時失敗並還原 active
+    official.noop.add('removeCurrentSearch');
+    const noopRestore = await requestMainWorld('similar.restore', {
+      localIds: ['poexd_similar_strict', 'poexd_similar_relaxed_1'],
+      homeLocalId: 'search_1',
+    });
+    expect(noopRestore).toMatchObject({ ok: false, code: 'SIMILAR_RESTORE_FAILED' });
+    expect(official.searches.map((entry) => entry.localId)).toEqual([
+      'poexd_similar_relaxed_1',
+      'poexd_similar_strict',
+      'search_1',
+    ]);
+    expect(official.search.active?.localId).toBe('poexd_similar_relaxed_1');
+    official.noop.clear();
+
+    // 切回 homeLocalId 失敗時不靜默吞錯，而是完整回滾
+    const origCommit = official.store.commit;
+    official.store.commit = vi.fn((type: string, payload: unknown) => {
+      if (type === 'setSearchActive' && (payload as { localId?: string })?.localId === 'search_1') {
+        throw new Error('activate home failed');
+      }
+      origCommit(type, payload);
+    });
+    const failedHome = await requestMainWorld('similar.restore', {
+      localIds: ['poexd_similar_strict', 'poexd_similar_relaxed_1'],
+      homeLocalId: 'search_1',
+    });
+    expect(failedHome).toMatchObject({ ok: false, code: 'SIMILAR_RESTORE_FAILED' });
+    expect(official.searches.map((entry) => entry.localId)).toEqual([
+      'poexd_similar_relaxed_1',
+      'poexd_similar_strict',
+      'search_1',
+    ]);
+    expect(official.search.active?.localId).toBe('poexd_similar_relaxed_1');
+  });
+
+  it('activate 與 clearSearchResults 為 no-op 時回報失敗並回滾', async () => {
+    await showBatch('poexd_similar_all', ['a']);
+    official.noop.add('setSearchActive');
+    const badActivate = await requestMainWorld('similar.activate', { localId: 'search_1' });
+    expect(badActivate).toMatchObject({ ok: false, code: 'SIMILAR_ACTIVATE_FAILED' });
+    expect(official.search.active?.localId).toBe('poexd_similar_all');
+    official.noop.clear();
+
+    official.noop.add('clearSearchResults');
+    const badOverwrite = await showBatch('poexd_similar_all', ['b']);
+    expect(badOverwrite).toMatchObject({ ok: false, code: 'SIMILAR_SHOW_BATCH_FAILED' });
+    expect(official.find('poexd_similar_all')?.results[0].result).toEqual(['a']);
+  });
+
+  it('store 為 null、缺 _withCommit、或 active 為 null 時不誤報 replaced', async () => {
+    expect(readSimilarState(['poexd_similar_strict'], null)).toEqual({
+      activeLocalId: null,
+      missing: ['poexd_similar_strict'],
+      replaced: false,
+    });
+
+    await showBatch('poexd_similar_strict', ['a']);
+    // 合成搜尋消失但沒有官方搜尋接手（active === null）
+    official.store.commit('removeCurrentSearch', undefined);
+    expect(await requestMainWorld('similar.state', { localIds: ['poexd_similar_strict'] })).toEqual(
+      {
+        ok: true,
+        data: { activeLocalId: null, missing: ['poexd_similar_strict'], replaced: false },
+      },
+    );
+
+    const noWithCommit = { ...official.store, _withCommit: undefined } as unknown as HostVuexStore;
+    expect(
+      showSimilarBatch(
+        {
+          localId: 'poexd_similar_strict',
+          realm: 'pc',
+          league: 'Covens',
+          searchId: 'q',
+          items: [item('a')],
+          total: 1,
+        },
+        noWithCommit,
+      ),
+    ).toEqual({ success: false, error: 'Vuex store unavailable' });
+    expect(restoreUserSearch({ localIds: ['poexd_similar_strict'] }, null)).toEqual({
+      success: false,
+      error: 'Vuex store unavailable',
+    });
   });
 });

@@ -25,12 +25,8 @@ import { getVueStore } from './poe-runtime-reader';
 
 type Outcome<T> = { success: true; data: T } | { success: false; error: string };
 
-const SHOW_MUTATIONS = [
-  'addSearchQuery',
-  'clearSearchResults',
-  'addSearchResult',
-  'setSearchActive',
-];
+const CREATE_MUTATIONS = ['addSearchQuery', 'addSearchResult', 'setSearchActive'];
+const UPDATE_MUTATIONS = ['clearSearchResults', 'addSearchResult', 'setSearchActive'];
 const RESTORE_MUTATIONS = ['setSearchActive', 'removeCurrentSearch'];
 
 let batchSequence = 0;
@@ -52,15 +48,17 @@ function missingMutation(store: HostVuexStore, names: readonly string[]): string
   return names.find((name) => !hasStoreMutation(store, name));
 }
 
-function usableStore(
+function requireStore(
   store: HostVuexStore | null,
   mutations: readonly string[],
-): string | undefined {
+): { ok: true; store: HostVuexStore } | { ok: false; error: string } {
   if (!store || typeof store.commit !== 'function' || typeof store._withCommit !== 'function') {
-    return 'Vuex store unavailable';
+    return { ok: false, error: 'Vuex store unavailable' };
   }
   const missing = missingMutation(store, mutations);
-  return missing ? `Required official mutation missing: ${missing}` : undefined;
+  return missing
+    ? { ok: false, error: `Required official mutation missing: ${missing}` }
+    : { ok: true, store };
 }
 
 interface StoreSnapshot {
@@ -107,7 +105,7 @@ function rollback(store: HostVuexStore, snapshot: StoreSnapshot): void {
 }
 
 function fillBatch(store: HostVuexStore, params: SimilarShowBatchRequest): void {
-  const ids = params.items.map((entry) => String(entry.id).trim());
+  const ids = params.items.map((entry) => entry.id.trim());
   batchSequence += 1;
   store.commit('addSearchResult', {
     localId: params.localId,
@@ -138,19 +136,23 @@ export function showSimilarBatch(
   params: SimilarShowBatchRequest,
   store: HostVuexStore | null,
 ): Outcome<SimilarShowBatchResponse> {
-  const unusable = usableStore(store, SHOW_MUTATIONS);
-  if (unusable || !store) return { success: false, error: unusable ?? 'Vuex store unavailable' };
   if (!isSimilarLocalId(params.localId)) {
     return { success: false, error: `Not a Similar Item Search localId: ${params.localId}` };
   }
-  const existing = findSearch(store, params.localId);
-  const previousLocalId = activeLocalIdOf(store);
-  const snapshot = snapshotOf(store, existing);
+  const existing = store ? findSearch(store, params.localId) : undefined;
+  const checked = requireStore(store, existing ? UPDATE_MUTATIONS : CREATE_MUTATIONS);
+  if (!checked.ok) return { success: false, error: checked.error };
+  const activeStore = checked.store;
+  const previousLocalId = activeLocalIdOf(activeStore);
+  const snapshot = snapshotOf(activeStore, existing);
   try {
     if (existing) {
-      store.commit('clearSearchResults', { localId: params.localId });
+      activeStore.commit('clearSearchResults', { localId: params.localId });
+      if (existing.results.length !== 0) {
+        throw new Error(`clearSearchResults no-op: '${params.localId}' results not cleared`);
+      }
     } else {
-      store.commit('addSearchQuery', {
+      activeStore.commit('addSearchQuery', {
         localId: params.localId,
         type: 'search',
         realm: params.realm,
@@ -159,64 +161,61 @@ export function showSimilarBatch(
         live: false,
         status: false,
       });
-      if (!findSearch(store, params.localId)) throw new Error('addSearchQuery no-op');
+      if (!findSearch(activeStore, params.localId)) throw new Error('addSearchQuery no-op');
     }
-    fillBatch(store, params);
-    activate(store, params.localId);
+    fillBatch(activeStore, params);
+    activate(activeStore, params.localId);
   } catch (err) {
-    rollback(store, snapshot);
+    rollback(activeStore, snapshot);
     return { success: false, error: errorText(err) };
   }
   return { success: true, data: { localId: params.localId, previousLocalId } };
 }
 
 export function activateSimilarSearch(localId: string, store: HostVuexStore | null): Outcome<null> {
-  const unusable = usableStore(store, ['setSearchActive']);
-  if (unusable || !store) return { success: false, error: unusable ?? 'Vuex store unavailable' };
-  if (!findSearch(store, localId)) return { success: false, error: `Search not found: ${localId}` };
-  const snapshot = snapshotOf(store, undefined);
+  const checked = requireStore(store, ['setSearchActive']);
+  if (!checked.ok) return { success: false, error: checked.error };
+  if (!findSearch(checked.store, localId)) {
+    return { success: false, error: `Search not found: ${localId}` };
+  }
+  const snapshot = snapshotOf(checked.store, undefined);
   try {
-    activate(store, localId);
+    activate(checked.store, localId);
   } catch (err) {
-    rollback(store, snapshot);
+    rollback(checked.store, snapshot);
     return { success: false, error: errorText(err) };
   }
   return { success: true, data: null };
 }
 
-/** 移除合成 search（只動前綴相符的），再讓使用者的搜尋（沒指定時為原本顯示中的 search）顯示 */
+/** 移除合成 search（只動前綴相符的），再讓使用者的搜尋（沒指定時為原本顯示中的 search）顯示；任一步驟失敗即回滾 */
 export function restoreUserSearch(
   params: SimilarRestoreRequest,
   store: HostVuexStore | null,
 ): Outcome<{ restored: boolean }> {
-  const unusable = usableStore(store, RESTORE_MUTATIONS);
-  if (unusable || !store) return { success: false, error: unusable ?? 'Vuex store unavailable' };
-  const previous = activeLocalIdOf(store);
-  let failure: string | undefined;
-  for (const localId of params.localIds.filter(isSimilarLocalId)) {
-    if (!findSearch(store, localId)) continue;
-    try {
-      activate(store, localId);
-      store.commit('removeCurrentSearch', undefined);
-    } catch (err) {
-      failure = errorText(err);
-      break;
-    }
-  }
-  // 沒指定使用者的搜尋時（例如官方搜尋已取代合成 search），切回原本顯示中的那個
-  const home =
-    params.homeLocalId ?? (isSimilarLocalId(previous) ? undefined : (previous ?? undefined));
-  const restored =
-    home !== undefined && findSearch(store, home) !== undefined && tryActivate(store, home);
-  return failure ? { success: false, error: failure } : { success: true, data: { restored } };
-}
-
-function tryActivate(store: HostVuexStore, localId: string): boolean {
+  const checked = requireStore(store, RESTORE_MUTATIONS);
+  if (!checked.ok) return { success: false, error: checked.error };
+  const activeStore = checked.store;
+  const previous = activeLocalIdOf(activeStore);
+  const snapshot = snapshotOf(activeStore, undefined);
   try {
-    activate(store, localId);
-    return true;
-  } catch {
-    return false;
+    for (const localId of params.localIds.filter(isSimilarLocalId)) {
+      if (!findSearch(activeStore, localId)) continue;
+      activate(activeStore, localId);
+      activeStore.commit('removeCurrentSearch', undefined);
+      if (findSearch(activeStore, localId)) {
+        throw new Error(`removeCurrentSearch no-op: '${localId}' still exists`);
+      }
+    }
+    // 沒指定使用者的搜尋時（例如官方搜尋已取代合成 search），切回原本顯示中的那個
+    const home =
+      params.homeLocalId ?? (isSimilarLocalId(previous) ? undefined : (previous ?? undefined));
+    const hasHome = home !== undefined && findSearch(activeStore, home) !== undefined;
+    if (hasHome) activate(activeStore, home);
+    return { success: true, data: { restored: hasHome } };
+  } catch (err) {
+    rollback(activeStore, snapshot);
+    return { success: false, error: errorText(err) };
   }
 }
 
@@ -225,10 +224,15 @@ export function readSimilarState(
   localIds: readonly string[],
   store: HostVuexStore | null,
 ): SimilarStateResponse {
-  const activeLocalId = store ? activeLocalIdOf(store) : null;
-  const missing = localIds.filter((localId) => !store || !findSearch(store, localId));
-  const showingOurs = activeLocalId !== null && localIds.includes(activeLocalId);
-  return { activeLocalId, missing, replaced: missing.length > 0 && !showingOurs };
+  if (!store) return { activeLocalId: null, missing: [...localIds], replaced: false };
+  const activeLocalId = activeLocalIdOf(store);
+  const missing = localIds.filter((localId) => !findSearch(store, localId));
+  const replaced =
+    missing.length > 0 &&
+    activeLocalId !== null &&
+    !localIds.includes(activeLocalId) &&
+    !isSimilarLocalId(activeLocalId);
+  return { activeLocalId, missing, replaced };
 }
 
 export function initOfficialSimilarSearchAdapter(

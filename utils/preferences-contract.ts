@@ -19,7 +19,7 @@ import {
   WEAPON_MODES,
   type SimilarSearchScope,
   type WeaponModePreference,
-} from './similar-item-search/types';
+} from './similar-item-search';
 import type { PoeVersion } from './trade-context';
 
 export {

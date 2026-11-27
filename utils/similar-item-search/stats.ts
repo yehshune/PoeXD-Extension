@@ -3,6 +3,7 @@
  */
 import type { PoeVersion } from '../trade-context';
 import { pseudoContributions } from '../pob-shopping-list';
+import { splitStatId, withStatDomain } from '../stat-domain-order';
 import { readSourceLines, type SourceLine } from './source-lines';
 import { thresholdFor } from './threshold';
 import type { DraftStat, StatDomainChoice } from './types';
@@ -23,22 +24,24 @@ interface Contribution {
   qualifies: boolean;
 }
 
-const statNumberOf = (statId: string): string => statId.slice(statId.indexOf('.') + 1);
-
 function qualifiesAsReference(line: SourceLine, version: PoeVersion): boolean {
   if (!EXPLICIT_LIKE.has(line.category)) return false;
   if (line.category === 'crafted') return true;
   return line.tier !== undefined && line.tier <= REFERENCE_TIER_LIMIT[version];
 }
 
-function searchIdOf(line: SourceLine): string {
-  return EXPLICIT_LIKE.has(line.category) ? `explicit.${statNumberOf(line.statId)}` : line.statId;
+function searchIdOf(category: string, statId: string): string {
+  return EXPLICIT_LIKE.has(category) ? withStatDomain(statId, 'explicit') : statId;
 }
 
 /** 英文市集寫法換成一般詞綴文字後，交給 PoB 清單同一套 pseudo 對照 */
-function pseudoOf(line: SourceLine, englishStatText: (statId: string) => string | undefined) {
-  if (!PSEUDO_SOURCES.has(line.category)) return undefined;
-  const lookupId = line.category === 'implicit' ? line.statId : searchIdOf(line);
+function pseudoOf(
+  category: string,
+  statId: string,
+  englishStatText: (statId: string) => string | undefined,
+) {
+  if (!PSEUDO_SOURCES.has(category)) return undefined;
+  const lookupId = category === 'implicit' ? statId : searchIdOf(category, statId);
   const template = englishStatText(lookupId);
   if (!template) return undefined;
   const contributions = pseudoContributions(template.replace(/[+-]?#/g, '1'));
@@ -51,7 +54,7 @@ function contributionsOf(
   englishStatText: (statId: string) => string | undefined,
 ): Contribution[] {
   const qualifies = qualifiesAsReference(line, version);
-  const pseudo = pseudoOf(line, englishStatText);
+  const pseudo = pseudoOf(line.category, line.statId, englishStatText);
   if (pseudo) {
     return pseudo.map(({ id, weight }) => ({
       key: id,
@@ -61,7 +64,15 @@ function contributionsOf(
       qualifies,
     }));
   }
-  return [{ key: searchIdOf(line), line, value: line.value, pseudo: false, qualifies }];
+  return [
+    {
+      key: searchIdOf(line.category, line.statId),
+      line,
+      value: line.value,
+      pseudo: false,
+      qualifies,
+    },
+  ];
 }
 
 function domainsOf(parts: readonly Contribution[]): readonly StatDomainChoice[] | undefined {
@@ -81,17 +92,19 @@ function toDraftStat(key: string, parts: readonly Contribution[], tolerance: num
   const value = roundValue(parts.reduce((sum, part) => sum + part.value, 0));
   const tiers = parts.flatMap((part) => (part.line.tier !== undefined ? [part.line.tier] : []));
   const pseudo = parts[0].pseudo;
+  const valueless = !pseudo && parts.every((part) => part.line.valueless === true);
   const domains = pseudo ? undefined : domainsOf(parts);
   return {
     key,
     id: key,
     text: parts.map((part) => part.line.text).join(' / '),
     value,
+    ...(valueless ? { valueless: true } : {}),
     ...(tiers.length > 0 ? { tier: Math.min(...tiers) } : {}),
     role: parts.some((part) => part.qualifies) ? 'reference' : 'ignored',
     domain: 'any',
     ...(domains ? { domains } : {}),
-    threshold: thresholdFor(value, tolerance),
+    ...(valueless ? {} : { threshold: thresholdFor(value, tolerance) }),
     customized: false,
     pseudo,
   };
@@ -122,9 +135,8 @@ export function draftKeysOfStatId(
   statId: string,
   englishStatText: (statId: string) => string | undefined,
 ): string[] {
-  const dot = statId.indexOf('.');
-  if (dot <= 0) return [];
-  const category = statId.slice(0, dot);
-  const line: SourceLine = { category, text: '', statId, value: 0 };
-  return contributionsOf(line, 'poe1', englishStatText).map((part) => part.key);
+  const parts = splitStatId(statId);
+  if (!parts) return [];
+  const pseudo = pseudoOf(parts.domain, statId, englishStatText);
+  return pseudo ? pseudo.map((entry) => entry.id) : [searchIdOf(parts.domain, statId)];
 }

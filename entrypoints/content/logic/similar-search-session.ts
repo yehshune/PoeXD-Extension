@@ -17,6 +17,7 @@ import {
 } from '@/utils/similar-item-search';
 import {
   SIMILAR_SEARCH_LOCAL_ID_PREFIX,
+  type SimilarBatchItem,
   type SimilarRestoreRequest,
   type SimilarRestoreResponse,
   type SimilarShowBatchRequest,
@@ -219,7 +220,7 @@ export class SimilarSearchSession {
       realm: this.deps.version === 'poe2' ? 'poe2' : 'pc',
       league,
       searchId: batch.searchId ?? this.runSearchId ?? batch.key,
-      items: batch.results.map((result) => result.entry as unknown as Record<string, unknown>),
+      items: batch.results.map((result) => result.entry as unknown as SimilarBatchItem),
       total: batch.total,
       inexact: batch.inexact,
     });

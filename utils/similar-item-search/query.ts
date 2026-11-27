@@ -1,6 +1,6 @@
 /**
  * Similar Search Draft → 官方 `/search` 請求（ADR-0020 Decision 4）。
- * - `stats[0]`：參考 stat 的加權群組，權重 1/門檻，依 `statgroup.0` 由高到低排序。
+ * - `stats[0]`：參考 stat 的加權群組，權重 `1 / target`（原物品數值），依 `statgroup.0` 由高到低排序。
  *   加權群組裡的 `min` 不會篩掉物品、`max` 會，所以單一 stat 的門檻一律放在 `and` 群組。
  * - `stats[1]`：必要 stat 的 `and` 群組；嚴格搜尋另外要求每個參考 stat 達到門檻。
  * - 武器與防具屬性是篩選下限；物品等級、插槽、連線、汙染、勢力與鏡像不帶入。
@@ -35,10 +35,7 @@ type Bound = { min: number } | { max: number } | Record<string, never>;
 const boundOf = (threshold: number | undefined): Bound =>
   threshold === undefined ? {} : threshold < 0 ? { max: threshold } : { min: threshold };
 
-const targetOf = (stat: DraftStat): number => {
-  const target = stat.threshold !== undefined && stat.threshold !== 0 ? stat.threshold : stat.value;
-  return target === 0 ? 1 : target;
-};
+const targetOf = (stat: DraftStat): number => (stat.value === 0 ? 1 : stat.value);
 
 const weightOf = (stat: DraftStat): number => {
   const factor = 10 ** WEIGHT_DIGITS;
@@ -59,13 +56,13 @@ function dropOrder(stats: readonly DraftStat[]): DraftStat[] {
 function complexityOf(
   reference: number,
   required: number,
-  properties: number,
+  filters: number,
   strict: boolean,
 ): number {
   const andStats = required + (strict ? reference : 0);
   return (
     COMPLEXITY.base +
-    properties * COMPLEXITY.filter +
+    filters * COMPLEXITY.filter +
     (reference > 0 ? COMPLEXITY.weightGroup + reference * COMPLEXITY.stat : 0) +
     (andStats > 0 ? COMPLEXITY.andGroup + andStats * COMPLEXITY.stat : 0)
   );
@@ -75,14 +72,14 @@ function complexityOf(
 function fitReferenceStats(
   reference: readonly DraftStat[],
   required: number,
-  properties: number,
+  filters: number,
   strict: boolean,
 ): { kept: DraftStat[]; dropped: DraftStat[] } {
   const order = dropOrder(reference);
   const dropped: DraftStat[] = [];
   while (
     dropped.length < order.length &&
-    complexityOf(reference.length - dropped.length, required, properties, strict) > COMPLEXITY.limit
+    complexityOf(reference.length - dropped.length, required, filters, strict) > COMPLEXITY.limit
   ) {
     dropped.push(order[dropped.length]);
   }
@@ -145,10 +142,11 @@ export function buildSimilarSearchQuery(
   const required = draft.stats.filter((stat) => stat.role === 'required');
   const reference = draft.stats.filter((stat) => stat.role === 'reference');
   const properties = draft.properties.filter((property) => property.enabled);
+  const typeFilterCount = draft.scope === 'category' ? 2 : 1;
   const { kept, dropped } = fitReferenceStats(
     reference,
     required.length,
-    properties.length,
+    properties.length + typeFilterCount,
     options.phase === 'strict',
   );
   const stats = statGroups(kept, required, options);

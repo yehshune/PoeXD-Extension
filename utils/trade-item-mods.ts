@@ -114,7 +114,7 @@ export function parseModTierCode(
 }
 
 /** 判斷單筆 `ItemMod` 實際分類：優先取 `domain`，其次取 `flags`，最後退回欄位預設分類 */
-function resolveEntryCategory(entry: Record<string, unknown>, fallback: string): string {
+export function resolveEntryCategory(entry: Record<string, unknown>, fallback: string): string {
   const domain = typeof entry.domain === 'string' ? entry.domain.trim() : '';
   if (domain) return domain;
   if (isRecord(entry.flags)) {
