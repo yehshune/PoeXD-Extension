@@ -289,7 +289,7 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       replaced: false,
       dropped: [],
       priceOrderAvailable: false,
-      priceOrder: false,
+      sortMode: 'similarity',
     };
     const emitState = (next: SimilarSessionState) => {
       state = next;
@@ -304,7 +304,7 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       updateDraft: () => undefined,
       start: async () => undefined,
       activate: async () => undefined,
-      setPriceOrder: async () => undefined,
+      setSortMode: async () => undefined,
       backToMySearch: async () => undefined,
       close: async () => undefined,
     } as unknown as SimilarSearchSession;

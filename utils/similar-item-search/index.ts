@@ -18,10 +18,12 @@ export { buildSimilarSearchQuery } from './query';
 export {
   orderBySimilarity,
   scoreSimilarity,
+  SIMILAR_SORT_MODES,
   type ScoredResult,
   type SimilarityMark,
   type SimilarityOptions,
   type SimilarityScore,
+  type SimilarSortMode,
 } from './similarity';
 export { runSimilarSearch, SIMILAR_RUN_LIMITS } from './run';
 export type {

@@ -11,6 +11,7 @@ import { parsePoeFetchResultBatch } from '@/utils/event-contracts';
 import type { TradePageRole } from '@/utils/live-search-contract';
 import { createPobItemExporter } from '@/utils/pob-item-export';
 import type { Preferences } from '@/utils/preferences';
+import { isSimilarBatchActive, subscribeSimilarBatchActive } from '@/utils/similar-search-ids';
 import type { PoeVersion } from '@/utils/trade-context';
 import { getTradePageMode, type TradePageMode } from '@/utils/trade-page-mode';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
@@ -73,6 +74,7 @@ function extractPathname(href: string): string {
 export class ResultEnhancementHost {
   private frame?: number;
   private observerCleanups: (() => void)[] = [];
+  private stopSimilarBatchWatch?: () => void;
   private pageMode: TradePageMode;
   private pageRole: TradePageRole = 'normal';
   private activeSearchId?: string;
@@ -245,6 +247,11 @@ export class ResultEnhancementHost {
     if (!this.isSearchNormal()) {
       this.notifySearchNormalScopeChange(false);
     }
+
+    this.sortAdapter.setPaused(isSimilarBatchActive());
+    this.stopSimilarBatchWatch = subscribeSimilarBatchActive((active) => {
+      this.sortAdapter.setPaused(active);
+    });
   }
 
   private isSearchNormal(): boolean {
@@ -259,6 +266,8 @@ export class ResultEnhancementHost {
 
   cleanup(): void {
     this.stopObserving();
+    this.stopSimilarBatchWatch?.();
+    this.stopSimilarBatchWatch = undefined;
     this.activeSearchId = undefined;
     for (const enhancer of this.enhancers) {
       enhancer.cleanup();
@@ -321,6 +330,7 @@ export class ResultEnhancementHost {
 
   /** 顯示中的找相似批次（列標記與 Similarity 標章）；undefined 表示看使用者自己的搜尋 */
   setSimilarMarksView(view: SimilarMarksView | undefined): void {
+    this.sortAdapter.setPaused(Boolean(view) || isSimilarBatchActive());
     this.similarMarksAdapter.setView(view);
   }
 

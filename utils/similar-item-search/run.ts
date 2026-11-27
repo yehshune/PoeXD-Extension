@@ -240,6 +240,7 @@ class SimilarRun {
     if (this.fetched.size === 0) return;
     const results = orderBySimilarity(this.draft, [...this.fetched.values()], {
       englishStatText: this.deps.englishStatText,
+      ...(this.deps.sortMode ? { sortMode: this.deps.sortMode } : {}),
       ...(this.deps.priceInDivine ? { priceInDivine: this.deps.priceInDivine } : {}),
     });
     this.pushBatch({

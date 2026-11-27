@@ -28,6 +28,10 @@ export interface ScoredResult<T> {
   marks: Record<string, SimilarityMark>;
 }
 
+/** 依相似度彙整批次的排序方式：純相似度、綜合性價比（相似度＋價格）、純價格（低到高） */
+export const SIMILAR_SORT_MODES = ['similarity', 'value', 'price'] as const;
+export type SimilarSortMode = (typeof SIMILAR_SORT_MODES)[number];
+
 /** 價格分數的權重：Similarity 減去這個係數 × log10(神聖石價格) */
 const PRICE_FACTOR = 0.1;
 
@@ -108,24 +112,54 @@ export function scoreSimilarity(
   };
 }
 
-const priceScore = (price: number | undefined): number =>
-  price !== undefined && Number.isFinite(price) && price > 0 ? PRICE_FACTOR * Math.log10(price) : 0;
+const validPrice = (price: number | undefined): number | undefined =>
+  price !== undefined && Number.isFinite(price) && price > 0 ? price : undefined;
+
+const priceScore = (price: number | undefined): number => {
+  const amount = validPrice(price);
+  return amount !== undefined ? PRICE_FACTOR * Math.log10(amount) : 0;
+};
 
 /**
- * 依 Similarity 由高到低排序 `/fetch` 結果（`{ id, item }`），同分時維持原本順序。
- * 有 `priceInDivine` 時改用 Similarity − 0.1 × log10(價格) 排序；換算不出價格的結果不扣分。
+ * 依指定排序方式排列 `/fetch` 結果（`{ id, item }`），同分時維持原本順序：
+ * - `similarity`：純依 Similarity 由高到低
+ * - `value`：依 Similarity − 0.1 × log10(神聖石價格) 由高到低；換算不出價格的不扣分
+ * - `price`：依換算神聖石價格由低到高，無標價或無法換算者排最後；同價再依 Similarity 由高到低
+ * 未指定 `sortMode` 時，有提供 `priceInDivine` 則視為 `value`，否則為 `similarity`。
  */
 export function orderBySimilarity<T extends { id: string; item?: unknown }>(
   draft: SimilarSearchDraft,
   entries: readonly T[],
-  options: SimilarityOptions & { priceInDivine?: (entry: T) => number | undefined },
+  options: SimilarityOptions & {
+    sortMode?: SimilarSortMode;
+    priceInDivine?: (entry: T) => number | undefined;
+  },
 ): ScoredResult<T>[] {
-  return entries
-    .map((entry, index) => {
-      const { similarity, marks } = scoreSimilarity(draft, entry.item, options);
-      const rank = similarity - priceScore(options.priceInDivine?.(entry));
-      return { scored: { id: entry.id, entry, similarity, marks }, rank, index };
-    })
+  const mode: SimilarSortMode =
+    options.sortMode ?? (options.priceInDivine ? 'value' : 'similarity');
+  const decorated = entries.map((entry, index) => {
+    const { similarity, marks } = scoreSimilarity(draft, entry.item, options);
+    const price = mode === 'similarity' ? undefined : validPrice(options.priceInDivine?.(entry));
+    const rank = mode === 'value' ? similarity - priceScore(price) : similarity;
+    return { scored: { id: entry.id, entry, similarity, marks }, price, rank, index };
+  });
+  if (mode === 'price') {
+    return decorated
+      .sort((left, right) => {
+        if (left.price === undefined && right.price === undefined) {
+          return right.scored.similarity - left.scored.similarity || left.index - right.index;
+        }
+        if (left.price === undefined) return 1;
+        if (right.price === undefined) return -1;
+        return (
+          left.price - right.price ||
+          right.scored.similarity - left.scored.similarity ||
+          left.index - right.index
+        );
+      })
+      .map(({ scored }) => scored);
+  }
+  return decorated
     .sort((left, right) => right.rank - left.rank || left.index - right.index)
     .map(({ scored }) => scored);
 }

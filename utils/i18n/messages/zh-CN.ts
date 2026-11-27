@@ -1871,6 +1871,11 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'similarSearch.summaryStats': '{count} 词缀',
   'similarSearch.summaryRequired': '{count} 必要',
   'similarSearch.summaryProperties': '{count} 属性',
-  'similarSearch.priceOrder': '计入价格',
-  'similarSearch.priceOrderTitle': '在按相似度排序时同时考量换算价格',
+  'similarSearch.sort': '排序',
+  'similarSearch.sort.similarity': '相似度',
+  'similarSearch.sort.similarityTitle': '仅按相似度从高到低排序',
+  'similarSearch.sort.value': '性价比',
+  'similarSearch.sort.valueTitle': '同时考量相似度与换算价格',
+  'similarSearch.sort.price': '价格',
+  'similarSearch.sort.priceTitle': '按换算价格从低到高排序',
 };

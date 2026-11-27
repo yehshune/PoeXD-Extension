@@ -26,6 +26,7 @@ import type { PinnedItemOutcome, PinnedItemSnapshot } from '@/utils/pinned-items
 import { createPobTextLexicon } from '@/utils/pob-text-lexicon';
 import { DEFAULT_PREFERENCES, type Preferences } from '@/utils/preferences-contract';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
+import { setSimilarBatchActive } from '@/utils/similar-search-ids';
 import type { PoeVersion } from '@/utils/trade-context';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 
@@ -852,5 +853,62 @@ describe('ResultEnhancementHost', () => {
     expect(document.querySelector(`.${RESULT_MOD_QUICK_FILTER_ACTIONS_CLASS}`)).toBeNull();
     expect(document.querySelector('.poexd-price-comparison')).toBeNull();
     expect(document.querySelector('.poexd-filter-mod-highlight')).toBeNull();
+  });
+
+  it('顯示找相似合成批次時暫停官方結果排序不覆蓋順序，切回我的搜尋後自動恢復原排序', async () => {
+    const harness = createFakeHostHarness({
+      version: 'poe1',
+      rates: { primary: 'chaos', rates: { chaos: 1, divine: 100 } },
+    });
+    activeHost = harness.host;
+    const { rowTotal, resultSet } = mountTradeDom(
+      makeRowHtml('exp') + makeRowHtml('unpriced') + makeRowHtml('cheap'),
+    );
+    harness.host.init();
+    await harness.host.applyPreferences(makePrefs({ enablePriceComparison: true }));
+    await harness.host.handleFetchResponse(
+      makeFetchDetail('similar-pause', [
+        { id: 'exp', listing: { price: { amount: 2, currency: 'divine' } }, item: RARE_ITEM },
+        { id: 'unpriced', listing: {}, item: RARE_ITEM },
+        { id: 'cheap', listing: { price: { amount: 150, currency: 'chaos' } }, item: RARE_ITEM },
+      ]),
+      'Standard',
+    );
+
+    // 先在官方結果列啟用「換算價格（高 ➔ 低）」
+    const toolbar = rowTotal!.querySelector('.poexd-total-controls')!;
+    toolbar.querySelector<HTMLElement>('.poexd-sort-btn')!.click();
+    toolbar.querySelector<HTMLElement>('.poexd-sort-popover [data-value="price_desc"]')!.click();
+    expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
+      'exp',
+      'cheap',
+      'unpriced',
+    ]);
+
+    try {
+      // 進入找相似合成批次：隱藏官方排序工具列，且不再把合成批次的 DOM 順序強改回 price_desc
+      setSimilarBatchActive(true);
+      expect(rowTotal!.querySelector('.poexd-total-controls')).toBeNull();
+
+      resultSet.innerHTML = makeRowHtml('cheap') + makeRowHtml('exp');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
+        'cheap',
+        'exp',
+      ]);
+
+      // 回到使用者原搜尋：恢復工具列並重新套回原本選定的 price_desc 排序
+      resultSet.innerHTML = makeRowHtml('exp') + makeRowHtml('unpriced') + makeRowHtml('cheap');
+      setSimilarBatchActive(false);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(rowTotal!.querySelector('.poexd-total-controls')).not.toBeNull();
+      expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
+        'exp',
+        'cheap',
+        'unpriced',
+      ]);
+    } finally {
+      setSimilarBatchActive(false);
+    }
   });
 });

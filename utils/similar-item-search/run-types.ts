@@ -1,7 +1,7 @@
 /**
  * Similar Item Search 執行流程（ADR-0020 Decision 5）的外部介面：Trade transport、批次、事件。
  */
-import type { ScoredResult } from './similarity';
+import type { ScoredResult, SimilarSortMode } from './similarity';
 import type { SimilarSearchPhase } from './types';
 
 export type TransportOutcome<T> =
@@ -80,7 +80,9 @@ export interface SimilarRunDeps {
   onEvent?: (event: SimilarRunEvent) => void;
   /** 取得的物品交給頁面的結果快取，讓釘選、PoB 複製與外部連結讀得到 */
   remember?: (results: readonly FetchedResult[], searchId: string) => void;
-  /** 換算成神聖石的價格；提供時依 Similarity 排序的那一批會把價格算進去 */
+  /** 彙整批次的排序方式（預設 `similarity`，有提供 `priceInDivine` 且未指定時視為 `value`） */
+  sortMode?: SimilarSortMode;
+  /** 換算成神聖石的價格；用於 `value`（性價比）與 `price`（價格）排序 */
   priceInDivine?: (result: FetchedResult) => number | undefined;
   now?: () => number;
 }

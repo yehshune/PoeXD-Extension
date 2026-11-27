@@ -152,7 +152,8 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
       });
     },
     loadPriceInDivine: async (league) => {
-      if (!preferences.read().enablePriceComparison || !supportsPriceConversion()) return undefined;
+      // 與結果列「價格換算」偏好解綁：國際服只要能取得匯率就提供性價比／價格排序
+      if (!supportsPriceConversion()) return undefined;
       return createPriceInDivineConverter(await loadRates(league));
     },
     createTransport: (league) =>

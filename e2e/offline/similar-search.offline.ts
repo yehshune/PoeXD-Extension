@@ -68,12 +68,17 @@ test.describe('找相似', () => {
       'aria-pressed',
       'true',
     );
-    await expect(panel.locator('[data-similar-price-order]')).toHaveAttribute(
+    await expect(panel.locator('[data-similar-sort-mode="similarity"]')).toHaveAttribute(
       'aria-pressed',
-      'false',
+      'true',
     );
-    await panel.locator('[data-similar-price-order]').click();
-    await expect(panel.locator('[data-similar-price-order]')).toHaveAttribute(
+    await panel.locator('[data-similar-sort-mode="value"]').click();
+    await expect(panel.locator('[data-similar-sort-mode="value"]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await panel.locator('[data-similar-sort-mode="price"]').click();
+    await expect(panel.locator('[data-similar-sort-mode="price"]')).toHaveAttribute(
       'aria-pressed',
       'true',
     );

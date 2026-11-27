@@ -193,7 +193,7 @@ describe('SimilarSearchSession', () => {
     expect(savePreferences).not.toHaveBeenCalled();
   });
 
-  it('價格換算可用時提供計入價格排序，切換只更新依相似度批次不重打搜尋', async () => {
+  it('匯率可用時提供相似度／性價比／價格三段排序切換，只更新彙整批次不重打搜尋並保留原始平手順序', async () => {
     const cache = new TradeResultCache();
     cache.ingestResult(chestResult('source', { life: 100, fire: 90, evasion: 50 }), {
       sourceSearchId: 'user-search',
@@ -203,16 +203,20 @@ describe('SimilarSearchSession', () => {
       ...chestResult('pricey', { life: 100, fire: 90, evasion: 50 }),
       listing: { price: { amount: 100, currency: 'divine' } },
     };
-    const cheap = {
-      ...chestResult('cheap', { life: 95, fire: 90, evasion: 50 }),
-      listing: { price: { amount: 1, currency: 'divine' } },
+    const balanced = {
+      ...chestResult('balanced', { life: 95, fire: 90, evasion: 50 }),
+      listing: { price: { amount: 2, currency: 'divine' } },
+    };
+    const cheapLow = {
+      ...chestResult('cheapLow', { life: 70, fire: 60, evasion: 30 }),
+      listing: { price: { amount: 0.5, currency: 'divine' } },
     };
     const transport: DisposableSimilarTransport = {
       search: vi.fn(async () => ({
         ok: true as const,
-        data: { id: 'q1', result: ['pricey', 'cheap'], total: 12 },
+        data: { id: 'q1', result: ['pricey', 'balanced', 'cheapLow'], total: 12 },
       })),
-      fetch: vi.fn(async () => ({ ok: true as const, data: [pricey, cheap] })),
+      fetch: vi.fn(async () => ({ ok: true as const, data: [pricey, balanced, cheapLow] })),
       dispose: vi.fn(),
     };
     const rpc = {
@@ -241,37 +245,51 @@ describe('SimilarSearchSession', () => {
     await session.open('source', ANCHOR);
     await session.start();
     expect(session.getState().priceOrderAvailable).toBe(true);
-    expect(session.getState().priceOrder).toBe(false);
+    expect(session.getState().sortMode).toBe('similarity');
     expect(
       session
         .getState()
         .batches.find((b) => b.kind === 'similarity')
         ?.results.map((r) => r.id),
-    ).toEqual(['pricey', 'cheap']);
+    ).toEqual(['pricey', 'balanced', 'cheapLow']);
 
-    await session.setPriceOrder(true);
+    // 切到性價比：balanced（98% / 2d）排在 pricey（100% / 100d）前面
+    await session.setSortMode('value');
     expect(transport.search).toHaveBeenCalledTimes(1);
-    expect(session.getState().priceOrder).toBe(true);
+    expect(session.getState().sortMode).toBe('value');
     expect(
       session
         .getState()
         .batches.find((b) => b.kind === 'similarity')
         ?.results.map((r) => r.id),
-    ).toEqual(['cheap', 'pricey']);
+    ).toEqual(['balanced', 'pricey', 'cheapLow']);
+
+    // 切到純價格：cheapLow（0.5d）排第一
+    await session.setSortMode('price');
+    expect(transport.search).toHaveBeenCalledTimes(1);
+    expect(session.getState().sortMode).toBe('price');
+    expect(
+      session
+        .getState()
+        .batches.find((b) => b.kind === 'similarity')
+        ?.results.map((r) => r.id),
+    ).toEqual(['cheapLow', 'balanced', 'pricey']);
     expect(rpc.show).toHaveBeenLastCalledWith(
       expect.objectContaining({
         localId: 'poexd_similar_similarity',
-        items: [cheap, pricey],
+        items: [cheapLow, balanced, pricey],
       }),
     );
 
-    await session.setPriceOrder(false);
+    // 切回純相似度：還原原本順序
+    await session.setSortMode('similarity');
+    expect(session.getState().sortMode).toBe('similarity');
     expect(
       session
         .getState()
         .batches.find((b) => b.kind === 'similarity')
         ?.results.map((r) => r.id),
-    ).toEqual(['pricey', 'cheap']);
+    ).toEqual(['pricey', 'balanced', 'cheapLow']);
   });
 });
 

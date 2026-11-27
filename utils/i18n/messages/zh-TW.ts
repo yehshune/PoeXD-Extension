@@ -1868,8 +1868,13 @@ export const ZH_TW_MESSAGES = {
   'similarSearch.summaryStats': '{count} 詞綴',
   'similarSearch.summaryRequired': '{count} 必要',
   'similarSearch.summaryProperties': '{count} 屬性',
-  'similarSearch.priceOrder': '計入價格',
-  'similarSearch.priceOrderTitle': '在依相似度排序時同時考量換算價格',
+  'similarSearch.sort': '排序',
+  'similarSearch.sort.similarity': '相似度',
+  'similarSearch.sort.similarityTitle': '純依相似度由高到低排序',
+  'similarSearch.sort.value': '性價比',
+  'similarSearch.sort.valueTitle': '同時考量相似度與換算價格',
+  'similarSearch.sort.price': '價格',
+  'similarSearch.sort.priceTitle': '依換算價格由低到高排序',
 } as const;
 
 export type I18nKey = keyof typeof ZH_TW_MESSAGES;

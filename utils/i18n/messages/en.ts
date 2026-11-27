@@ -1980,6 +1980,11 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'similarSearch.summaryStats': '{count} stats',
   'similarSearch.summaryRequired': '{count} required',
   'similarSearch.summaryProperties': '{count} props',
-  'similarSearch.priceOrder': 'Factor in price',
-  'similarSearch.priceOrderTitle': 'Balance Similarity with converted price',
+  'similarSearch.sort': 'Sort',
+  'similarSearch.sort.similarity': 'Similarity',
+  'similarSearch.sort.similarityTitle': 'Sort by Similarity, highest first',
+  'similarSearch.sort.value': 'Value',
+  'similarSearch.sort.valueTitle': 'Balance Similarity with converted price',
+  'similarSearch.sort.price': 'Price',
+  'similarSearch.sort.priceTitle': 'Sort by converted price, lowest first',
 };

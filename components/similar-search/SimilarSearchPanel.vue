@@ -9,7 +9,11 @@ import {
   ScrollBar,
 } from '@/components/ui/scroll-area';
 import { t, type I18nKey } from '@/utils/i18n';
-import type { SimilarSearchDraft } from '@/utils/similar-item-search';
+import {
+  SIMILAR_SORT_MODES,
+  type SimilarSearchDraft,
+  type SimilarSortMode,
+} from '@/utils/similar-item-search';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { SimilarSessionState } from '@/entrypoints/content/logic/similar-search-session';
 import SimilarDraftEditor from './SimilarDraftEditor.vue';
@@ -41,7 +45,7 @@ const emit = defineEmits<{
   'update-draft': [update: (draft: SimilarSearchDraft) => SimilarSearchDraft];
   start: [];
   activate: [key: string];
-  'set-price-order': [enabled: boolean];
+  'set-sort-mode': [mode: SimilarSortMode];
   back: [];
   close: [];
 }>();
@@ -225,17 +229,25 @@ const statusTone = computed(() =>
           t('similarSearch.total', { total: `${tab.total}${tab.inexact ? '+' : ''}` })
         }}</span>
       </Button>
-      <Button
+      <div
         v-if="state.priceOrderAvailable && hasSimilarityBatch"
-        size="sm"
-        variant="ghost"
-        data-similar-price-order
-        :title="t('similarSearch.priceOrderTitle')"
-        :aria-pressed="state.priceOrder"
-        :disabled="running"
-        @click="emit('set-price-order', !state.priceOrder)"
-        >{{ t('similarSearch.priceOrder') }}</Button
+        class="inline-flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
+        data-similar-sort
       >
+        <span class="text-muted-foreground">{{ t('similarSearch.sort') }}</span>
+        <Button
+          v-for="mode in SIMILAR_SORT_MODES"
+          :key="mode"
+          size="sm"
+          variant="ghost"
+          :data-similar-sort-mode="mode"
+          :title="t(`similarSearch.sort.${mode}Title` as I18nKey)"
+          :aria-pressed="state.sortMode === mode"
+          :disabled="running"
+          @click="emit('set-sort-mode', mode)"
+          >{{ t(`similarSearch.sort.${mode}` as I18nKey) }}</Button
+        >
+      </div>
     </nav>
 
     <footer

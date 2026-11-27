@@ -138,6 +138,7 @@ function getSortModeOptions(includeStatModes: boolean): Array<{
 export class ResultSortControllerAdapter {
   private enabled = true;
   private scopeActive = true;
+  private paused = false;
   private activeSearchId?: string;
   private originalOrder: string[] = [];
   private hasReorderedDom = false;
@@ -162,7 +163,7 @@ export class ResultSortControllerAdapter {
   }
 
   private isFeatureActive(): boolean {
-    if (!this.enabled || !this.scopeActive) return false;
+    if (!this.enabled || !this.scopeActive || this.paused) return false;
     if (this.version === 'poe1') {
       return this.priceSource.isEnabled();
     }
@@ -259,6 +260,24 @@ export class ResultSortControllerAdapter {
     }
   }
 
+  /**
+   * 顯示找相似的合成批次時暫停官方結果排序，避免 DOM 搬移覆蓋找相似的順序；
+   * 保留使用者原本選定的 `sortMode` 與 `originalOrder`，切回使用者搜尋時自動恢復。
+   */
+  setPaused(paused: boolean): void {
+    if (paused === this.paused) return;
+    this.paused = paused;
+    if (paused) {
+      closeOpenPopovers(this.doc);
+      removeSortToolbar(this.doc);
+      return;
+    }
+    const root = this.doc.querySelector(TRADE_RESULTS_SELECTOR);
+    if (root && this.isFeatureActive()) {
+      this.apply(root);
+    }
+  }
+
   setSortMode(mode: SortMode): void {
     if (!this.isFeatureActive()) return;
     if (isPriceDependentSortMode(mode) && !this.priceSource.isEnabled()) return;
@@ -272,7 +291,7 @@ export class ResultSortControllerAdapter {
 
   apply(_container: Element): void {
     if (!this.isFeatureActive() || this.isReordering) {
-      if (!this.scopeActive) {
+      if (!this.scopeActive || this.paused) {
         removeSortToolbar(this.doc);
       }
       return;
@@ -305,6 +324,7 @@ export class ResultSortControllerAdapter {
     this.recentlyMovedRows.clear();
     this.restoreOriginalDomOrder();
     this.enabled = false;
+    this.paused = false;
     this.isReordering = false;
     this.activeSearchId = undefined;
     this.originalOrder = [];

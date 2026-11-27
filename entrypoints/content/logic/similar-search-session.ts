@@ -14,6 +14,7 @@ import {
   type SimilarBatch,
   type SimilarSearchDraft,
   type SimilarSearchScope,
+  type SimilarSortMode,
   type SimilarStopReason,
   type WeaponModePreference,
 } from '@/utils/similar-item-search';
@@ -57,10 +58,10 @@ export interface SimilarSessionState {
   /** 官方搜尋取代了找相似的結果 */
   replaced: boolean;
   dropped: string[];
-  /** 是否提供價格感知排序（僅在啟用價格換算且匯率可用時提供） */
+  /** 是否提供性價比／價格排序（國際服且匯率可用時提供，與結果列價格換算設定解綁） */
   priceOrderAvailable: boolean;
-  /** 依相似度批次是否計入換算價格 */
-  priceOrder: boolean;
+  /** 彙整批次的排序方式（相似度／性價比／價格） */
+  sortMode: SimilarSortMode;
 }
 
 export interface SimilarSessionPreferences {
@@ -103,7 +104,7 @@ const INITIAL_STATE: SimilarSessionState = {
   replaced: false,
   dropped: [],
   priceOrderAvailable: false,
-  priceOrder: false,
+  sortMode: 'similarity',
 };
 
 const localIdOf = (key: string): string => `${SIMILAR_SEARCH_LOCAL_ID_PREFIX}${key}`;
@@ -128,6 +129,8 @@ export class SimilarSearchSession {
   private sourceLeague?: string;
   private runLeague?: string;
   private priceInDivine?: (result: FetchedResult) => number | undefined;
+  /** 這次執行依取得順序去重後的全部候選物品，切換排序模式時從同一份基準重排 */
+  private readonly fetchedEntries = new Map<string, FetchedResult>();
   /** 這次執行第一個官方 search id；依 Similarity 排序的那一批沒有自己的 id，用它換藏身處 token */
   private runSearchId?: string;
   private runToken = 0;
@@ -186,6 +189,7 @@ export class SimilarSearchSession {
     this.sourceLeague = league ?? itemLeague;
     this.runLeague = undefined;
     this.priceInDivine = undefined;
+    this.fetchedEntries.clear();
     this.setState({ ...INITIAL_STATE, open: true, anchor, draft, sourceName: nameOf(item) });
     return true;
   }
@@ -215,26 +219,32 @@ export class SimilarSearchSession {
     this.transport = this.deps.createTransport(league);
     this.runSearchId = undefined;
     this.runLeague = league;
+    this.fetchedEntries.clear();
     this.setState({ phase: 'running', batches: [], activeKey: HOME_BATCH_KEY, replaced: false });
     const priceInDivine = await this.deps.loadPriceInDivine?.(league).catch(() => undefined);
     if (token !== this.runToken) return;
     this.priceInDivine = priceInDivine;
     const priceOrderAvailable = Boolean(priceInDivine);
-    const priceOrder = priceOrderAvailable ? this.state.priceOrder : false;
-    this.setState({ priceOrderAvailable, priceOrder });
+    const sortMode: SimilarSortMode = priceOrderAvailable ? this.state.sortMode : 'similarity';
+    this.setState({ priceOrderAvailable, sortMode });
     let queue = Promise.resolve();
     const result = await runSimilarSearch(draft, {
       transport: this.transport,
       englishStatText: this.englishStatText,
-      ...(priceOrder && priceInDivine ? { priceInDivine } : {}),
+      sortMode,
+      ...(priceInDivine ? { priceInDivine } : {}),
       signal: controller.signal,
       ...(this.deps.now ? { now: this.deps.now } : {}),
-      remember: (results, searchId) =>
+      remember: (results, searchId) => {
+        results.forEach((entry) => {
+          if (!this.fetchedEntries.has(entry.id)) this.fetchedEntries.set(entry.id, entry);
+        });
         this.deps.cache.ingestBatch(results, {
           sourceSearchId: searchId,
           league,
           preserveExistingSourceSearchId: true,
-        }),
+        });
+      },
       onEvent: (event) => {
         if (token !== this.runToken) return;
         if (event.type === 'searching') {
@@ -257,31 +267,37 @@ export class SimilarSearchSession {
     });
   }
 
-  /** 切換依相似度批次是否計入換算價格；不重打官方搜尋，直接重排並更新合成 search */
-  async setPriceOrder(enabled: boolean): Promise<void> {
+  /** 切換彙整批次的排序方式（相似度／性價比／價格）；不重打官方搜尋，直接重排並更新合成 search */
+  async setSortMode(mode: SimilarSortMode): Promise<void> {
     if (
-      !this.state.priceOrderAvailable ||
+      (mode !== 'similarity' && !this.state.priceOrderAvailable) ||
       !this.state.draft ||
       !this.englishStatText ||
-      this.state.phase === 'running' ||
-      enabled === this.state.priceOrder
+      this.state.phase === 'running'
     ) {
       return;
     }
     const existing = this.state.batches.find((batch) => batch.kind === 'similarity');
-    const league = this.runLeague ?? this.deps.getLeague() ?? this.sourceLeague;
-    if (!existing || !league) {
-      this.setState({ priceOrder: enabled });
+    if (mode === this.state.sortMode) {
+      if (existing && this.state.activeKey !== existing.key) {
+        await this.activate(existing.key);
+      }
       return;
     }
-    const results = orderBySimilarity(
-      this.state.draft,
-      existing.results.map((item) => item.entry),
-      {
-        englishStatText: this.englishStatText,
-        ...(enabled && this.priceInDivine ? { priceInDivine: this.priceInDivine } : {}),
-      },
-    );
+    const league = this.runLeague ?? this.deps.getLeague() ?? this.sourceLeague;
+    if (!existing || !league) {
+      this.setState({ sortMode: mode });
+      return;
+    }
+    const baseEntries =
+      this.fetchedEntries.size > 0
+        ? [...this.fetchedEntries.values()]
+        : existing.results.map((item) => item.entry);
+    const results = orderBySimilarity(this.state.draft, baseEntries, {
+      englishStatText: this.englishStatText,
+      sortMode: mode,
+      ...(this.priceInDivine ? { priceInDivine: this.priceInDivine } : {}),
+    });
     const updated: SimilarBatch = { ...existing, results };
     // 在寫入官方 store 前先標記合成批次啟用，避免結果看板同步過濾的 MutationObserver 藏掉新列
     setSimilarBatchActive(true);
@@ -302,7 +318,7 @@ export class SimilarSearchSession {
     this.setState({
       batches: this.state.batches.map((batch) => (batch.key === updated.key ? updated : batch)),
       activeKey: updated.key,
-      priceOrder: enabled,
+      sortMode: mode,
     });
   }
 

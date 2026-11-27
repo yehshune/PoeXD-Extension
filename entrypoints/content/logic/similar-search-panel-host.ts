@@ -237,7 +237,8 @@ export function mountSimilarSearchPanelHost(input: {
             session.updateDraft(update),
           onStart: () => void session.start(),
           onActivate: (key: string) => void session.activate(key),
-          onSetPriceOrder: (enabled: boolean) => void session.setPriceOrder(enabled),
+          onSetSortMode: (mode: Parameters<SimilarSearchSession['setSortMode']>[0]) =>
+            void session.setSortMode(mode),
           onBack: () => void session.backToMySearch(),
           onClose: () => void session.close(),
         }),

@@ -75,18 +75,54 @@ describe('orderBySimilarity', () => {
     expect(ordered[0].similarity).toBeCloseTo(0.9, 5);
   });
 
-  it('有換算價格時，相似度相同的物品便宜的排前面；無法換算的維持相似度排序', () => {
+  it('有換算價格時支援相似度／性價比／價格三種排序；純價格排序無標價排最後、同價以相似度決勝', () => {
     const draft = chestDraft();
-    const cheap = chestResult('cheap', { life: 100, fire: 90, evasion: 50 });
-    const pricey = chestResult('pricey', { life: 100, fire: 90, evasion: 50 });
-    const prices: Record<string, number> = { cheap: 1, pricey: 100 };
-    const ordered = orderBySimilarity(draft, [pricey, cheap], {
-      englishStatText,
-      priceInDivine: (entry) => prices[entry.id],
-    });
-    expect(ordered.map((entry) => entry.id)).toEqual(['cheap', 'pricey']);
-    const unpriced = orderBySimilarity(draft, [pricey, cheap], { englishStatText });
-    expect(unpriced.map((entry) => entry.id)).toEqual(['pricey', 'cheap']);
+    const cheapLow = chestResult('cheapLow', { life: 80, fire: 70, evasion: 40 });
+    const midBalanced = chestResult('midBalanced', { life: 95, fire: 90, evasion: 50 });
+    const priceyPerfect = chestResult('priceyPerfect', { life: 100, fire: 90, evasion: 50 });
+    const unpricedPerfect = chestResult('unpricedPerfect', { life: 100, fire: 90, evasion: 50 });
+    const prices: Record<string, number> = {
+      cheapLow: 0.5,
+      midBalanced: 1,
+      priceyPerfect: 100,
+    };
+    const entries = [priceyPerfect, cheapLow, unpricedPerfect, midBalanced];
+    const priceInDivine = (entry: { id: string }) => prices[entry.id];
+
+    // 預設（不指定 sortMode 但提供 priceInDivine）相容既有性價比排序
+    expect(
+      orderBySimilarity(draft, [priceyPerfect, midBalanced], {
+        englishStatText,
+        priceInDivine,
+      }).map((entry) => entry.id),
+    ).toEqual(['midBalanced', 'priceyPerfect']);
+
+    // 純相似度：忽略價格
+    expect(
+      orderBySimilarity(draft, entries, {
+        englishStatText,
+        sortMode: 'similarity',
+        priceInDivine,
+      }).map((entry) => entry.id),
+    ).toEqual(['priceyPerfect', 'unpricedPerfect', 'midBalanced', 'cheapLow']);
+
+    // 性價比：綜合 Similarity 與價格
+    expect(
+      orderBySimilarity(draft, [priceyPerfect, midBalanced], {
+        englishStatText,
+        sortMode: 'value',
+        priceInDivine,
+      }).map((entry) => entry.id),
+    ).toEqual(['midBalanced', 'priceyPerfect']);
+
+    // 純價格（低到高）：無標價排最後
+    expect(
+      orderBySimilarity(draft, entries, {
+        englishStatText,
+        sortMode: 'price',
+        priceInDivine,
+      }).map((entry) => entry.id),
+    ).toEqual(['cheapLow', 'midBalanced', 'priceyPerfect', 'unpricedPerfect']);
   });
 });
 
