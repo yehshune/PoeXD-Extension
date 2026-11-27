@@ -46,6 +46,7 @@ export function createSimilarSearchDraft(
     category,
     baseType: typeof item.baseType === 'string' ? item.baseType : '',
     scope: context.scope ?? 'category',
+    goal: context.goal ?? 'comparable',
     tolerance,
     status: context.status ?? INSTANT_BUYOUT,
     stats: deriveDraftStats(item, {

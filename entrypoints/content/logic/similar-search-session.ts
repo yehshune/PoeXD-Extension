@@ -13,6 +13,7 @@ import {
   type FetchedResult,
   type SimilarBatch,
   type SimilarSearchDraft,
+  type SimilarSearchGoal,
   type SimilarSearchScope,
   type SimilarSortMode,
   type SimilarStopReason,
@@ -67,6 +68,7 @@ export interface SimilarSessionState {
 export interface SimilarSessionPreferences {
   tolerance: number;
   scope: SimilarSearchScope;
+  goal?: SimilarSearchGoal;
   weaponMode: WeaponModePreference;
 }
 
@@ -177,6 +179,7 @@ export class SimilarSearchSession {
       englishStatText: this.englishStatText,
       tolerance: prefs.tolerance,
       scope: prefs.scope,
+      ...(prefs.goal ? { goal: prefs.goal } : {}),
       weaponMode: prefs.weaponMode,
       ...(status ? { status } : {}),
     });
@@ -202,6 +205,7 @@ export class SimilarSearchSession {
     const patch: Partial<SimilarSessionPreferences> = {};
     if (next.tolerance !== prev.tolerance) patch.tolerance = next.tolerance;
     if (next.scope !== prev.scope) patch.scope = next.scope;
+    if (next.goal !== prev.goal) patch.goal = next.goal;
     if (next.weaponMode && next.weaponMode !== prev.weaponMode) patch.weaponMode = next.weaponMode;
     if (Object.keys(patch).length > 0) this.deps.savePreferences?.(patch);
   }

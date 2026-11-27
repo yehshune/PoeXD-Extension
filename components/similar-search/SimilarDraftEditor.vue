@@ -8,9 +8,11 @@ import PreviewStatRow, {
 } from '@/components/sidebar/item-preview/PreviewStatRow.vue';
 import { t, type I18nKey } from '@/utils/i18n';
 import {
+  SIMILAR_SEARCH_GOALS,
   SIMILAR_SEARCH_SCOPES,
   SIMILAR_TOLERANCE_BOUNDS,
   WEAPON_MODES,
+  setGoal,
   setPropertyEnabled,
   setPropertyThreshold,
   setScope,
@@ -114,6 +116,21 @@ function selectWeaponMode(mode: WeaponMode): void {
         />
         <span class="text-muted-foreground">%</span>
       </label>
+      <span class="inline-flex items-center gap-[var(--pxd-space-xs)]">
+        <span class="text-muted-foreground">{{ t('similarSearch.goal') }}</span>
+        <Button
+          v-for="goal in SIMILAR_SEARCH_GOALS"
+          :key="goal"
+          size="sm"
+          variant="ghost"
+          :data-similar-goal="goal"
+          :title="t(`similarSearch.goal.${goal}Title` as I18nKey)"
+          :aria-pressed="draft.goal === goal"
+          :disabled="disabled"
+          @click="emit('update', (current) => setGoal(current, goal))"
+          >{{ t(`similarSearch.goal.${goal}` as I18nKey) }}</Button
+        >
+      </span>
       <span class="inline-flex items-center gap-[var(--pxd-space-xs)]">
         <span class="text-muted-foreground">{{ t('similarSearch.scope') }}</span>
         <Button

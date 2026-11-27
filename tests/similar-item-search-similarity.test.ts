@@ -13,15 +13,21 @@ const score = (lines: Parameters<typeof chestResult>[1], draft = chestDraft()) =
   scoreSimilarity(draft, chestResult('x', lines).item, { englishStatText });
 
 describe('scoreSimilarity', () => {
-  it('每個參考 stat 取 min(實際 / 目標, 1) 的平均；超過目標不加分', () => {
-    const result = score({ life: 150, fire: 45, evasion: 50 });
-    // 生命 1、抗性 45/90 = 0.5、閃避 1
-    expect(result.similarity).toBeCloseTo((1 + 0.5 + 1) / 3, 5);
-    expect(result.marks).toEqual({
+  it('每個參考 stat 取 min(實際 / 目標, 1) 的平均；未全達標時 excess 為 0，全達標時 excess 反映平均超出幅度', () => {
+    const partial = score({ life: 150, fire: 45, evasion: 50 });
+    // 生命 1、抗性 45/90 = 0.5、閃避 1（抗性未達標所以 excess 必為 0）
+    expect(partial.similarity).toBeCloseTo((1 + 0.5 + 1) / 3, 5);
+    expect(partial.excess).toBe(0);
+    expect(partial.marks).toEqual({
       'pseudo.pseudo_total_life': 'met',
       'pseudo.pseudo_total_elemental_resistance': 'missing',
       'explicit.stat_124859000': 'met',
     });
+
+    const upgraded = score({ life: 130, fire: 117, evasion: 65 });
+    // 三項皆達標且各高出 30%：Similarity 封頂 1，excess = 0.3
+    expect(upgraded.similarity).toBe(1);
+    expect(upgraded.excess).toBeCloseTo(0.3, 5);
   });
 
   it('達到門檻但未達原物品數值是「在容忍度內」，完全沒有是「缺少」', () => {
@@ -73,6 +79,25 @@ describe('orderBySimilarity', () => {
     const ordered = orderBySimilarity(draft, [lopsided, balanced], { englishStatText });
     expect(ordered.map((entry) => entry.id)).toEqual(['balanced', 'lopsided']);
     expect(ordered[0].similarity).toBeCloseTo(0.9, 5);
+  });
+
+  it('同為 100% 時：同級模式優先排貼近原數值者，升級模式優先排超出幅度高者', () => {
+    const exact = chestResult('exact', { life: 100, fire: 90, evasion: 50 });
+    const strong = chestResult('strong', { life: 150, fire: 135, evasion: 75 });
+
+    const comparableOrdered = orderBySimilarity(
+      chestDraft({ goal: 'comparable' }),
+      [strong, exact],
+      { englishStatText },
+    );
+    expect(comparableOrdered.map((entry) => entry.id)).toEqual(['exact', 'strong']);
+    expect(comparableOrdered[0].excess).toBe(0);
+    expect(comparableOrdered[1].excess).toBeCloseTo(0.5, 5);
+
+    const upgradeOrdered = orderBySimilarity(chestDraft({ goal: 'upgrade' }), [exact, strong], {
+      englishStatText,
+    });
+    expect(upgradeOrdered.map((entry) => entry.id)).toEqual(['strong', 'exact']);
   });
 
   it('有換算價格時支援相似度／性價比／價格三種排序；純價格排序無標價排最後、同價以相似度決勝', () => {

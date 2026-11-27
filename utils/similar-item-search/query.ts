@@ -58,12 +58,15 @@ function complexityOf(
   required: number,
   filters: number,
   strict: boolean,
+  includeWeightGroup: boolean,
 ): number {
   const andStats = required + (strict ? reference : 0);
   return (
     COMPLEXITY.base +
     filters * COMPLEXITY.filter +
-    (reference > 0 ? COMPLEXITY.weightGroup + reference * COMPLEXITY.stat : 0) +
+    (includeWeightGroup && reference > 0
+      ? COMPLEXITY.weightGroup + reference * COMPLEXITY.stat
+      : 0) +
     (andStats > 0 ? COMPLEXITY.andGroup + andStats * COMPLEXITY.stat : 0)
   );
 }
@@ -74,12 +77,14 @@ function fitReferenceStats(
   required: number,
   filters: number,
   strict: boolean,
+  includeWeightGroup: boolean,
 ): { kept: DraftStat[]; dropped: DraftStat[] } {
   const order = dropOrder(reference);
   const dropped: DraftStat[] = [];
   while (
     dropped.length < order.length &&
-    complexityOf(reference.length - dropped.length, required, filters, strict) > COMPLEXITY.limit
+    complexityOf(reference.length - dropped.length, required, filters, strict, includeWeightGroup) >
+      COMPLEXITY.limit
   ) {
     dropped.push(order[dropped.length]);
   }
@@ -110,10 +115,11 @@ function statGroups(
   kept: readonly DraftStat[],
   required: readonly DraftStat[],
   options: SimilarSearchQueryOptions,
+  includeWeightGroup: boolean,
 ) {
   const strict = options.phase === 'strict';
   const weightGroup =
-    kept.length > 0
+    includeWeightGroup && kept.length > 0
       ? [
           {
             type: 'weight',
@@ -143,13 +149,18 @@ export function buildSimilarSearchQuery(
   const reference = draft.stats.filter((stat) => stat.role === 'reference');
   const properties = draft.properties.filter((property) => property.enabled);
   const typeFilterCount = draft.scope === 'category' ? 2 : 1;
+  const isUpgrade = draft.goal === 'upgrade';
+  const strict = options.phase === 'strict';
+  // 同級嚴格搜尋只用 and 門檻與價格排序，省略 weight 群組可省 54+4N 複雜度；升級或放寬階段才帶 weight 群組
+  const includeWeightGroup = isUpgrade || !strict || options.weightMin !== undefined;
   const { kept, dropped } = fitReferenceStats(
     reference,
     required.length,
     properties.length + typeFilterCount,
-    options.phase === 'strict',
+    strict,
+    includeWeightGroup,
   );
-  const stats = statGroups(kept, required, options);
+  const stats = statGroups(kept, required, options, includeWeightGroup);
   const query = {
     status: { option: draft.status },
     ...(draft.scope === 'base' && draft.baseType ? { type: draft.baseType } : {}),
@@ -157,7 +168,10 @@ export function buildSimilarSearchQuery(
     filters: { ...typeFilters(draft), ...propertyFilters(draft, properties) },
   };
   return {
-    body: { query, sort: kept.length > 0 ? { 'statgroup.0': 'desc' } : { price: 'asc' } },
+    body: {
+      query,
+      sort: isUpgrade && kept.length > 0 ? { 'statgroup.0': 'desc' } : { price: 'asc' },
+    },
     dropped: dropped.map((stat) => stat.key),
   };
 }

@@ -86,6 +86,7 @@ const draftSummary = computed(() => {
   const reference = draft.stats.filter((stat) => stat.role === 'reference').length;
   const properties = draft.properties.filter((property) => property.enabled).length;
   const parts = [
+    t(`similarSearch.goal.${draft.goal}` as I18nKey),
     t(`similarSearch.scope.${draft.scope}`),
     `${t('similarSearch.tolerance')} ${draft.tolerance}%`,
     ...(required > 0 ? [t('similarSearch.summaryRequired', { count: String(required) })] : []),

@@ -10,6 +10,7 @@ import {
   type DraftStat,
   type PropertyId,
   type SimilarSearchDraft,
+  type SimilarSearchGoal,
   type SimilarSearchScope,
   type StatDomainChoice,
   type StatRole,
@@ -86,6 +87,10 @@ export function setStatDomain(
 
 export function setScope(draft: SimilarSearchDraft, scope: SimilarSearchScope): SimilarSearchDraft {
   return { ...draft, scope };
+}
+
+export function setGoal(draft: SimilarSearchDraft, goal: SimilarSearchGoal): SimilarSearchDraft {
+  return { ...draft, goal };
 }
 
 function updateProperty(

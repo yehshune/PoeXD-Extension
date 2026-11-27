@@ -58,6 +58,7 @@ describe('Preferences module interface', () => {
       sidebarModuleStatGroupTemplates: true,
       sidebarPosition: 'left',
       sidebarWidth: 380,
+      similarSearchGoal: 'comparable',
       similarSearchScope: 'category',
       similarSearchTolerance: 80,
       similarSearchWeaponMode: 'auto',

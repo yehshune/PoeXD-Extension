@@ -207,17 +207,21 @@ describe('結果列按鈕與列標記樣式隔離與屬性標記', () => {
     expect(document.getElementById('poexd-result-similar-search-button-style')).not.toBeNull();
     expect(document.querySelector('.poexd-similar-btn')).not.toBeNull();
 
+    const draft = {
+      version: 'poe1' as const,
+      category: 'armour.chest',
+      baseType: 'Coronal Leather',
+      scope: 'category' as const,
+      goal: 'comparable' as const,
+      tolerance: 80,
+      status: 'securable',
+      stats: [],
+      properties: [
+        { id: 'ev' as const, value: 600, enabled: true, threshold: 480, customized: false },
+      ],
+    };
     marksAdapter.setView({
-      draft: {
-        version: 'poe1',
-        category: 'armour.chest',
-        baseType: 'Coronal Leather',
-        scope: 'category',
-        tolerance: 80,
-        status: 'securable',
-        stats: [],
-        properties: [{ id: 'ev', value: 600, enabled: true, threshold: 480, customized: false }],
-      },
+      draft,
       englishStatText,
       batch: {
         key: 'strict',
@@ -229,6 +233,7 @@ describe('結果列按鈕與列標記樣式隔離與屬性標記', () => {
             id: 'r1',
             entry: chestResult('r1', { life: 90, evasion: 50 }),
             similarity: 0.96,
+            excess: 0,
             marks: {
               'pseudo.pseudo_total_life': 'within',
               ev: 'met',
@@ -256,6 +261,49 @@ describe('結果列按鈕與列標記樣式隔離與屬性標記', () => {
     expect(document.querySelector('.item-mod')?.getAttribute('data-poexd-similar-mark')).toBe(
       'within',
     );
+
+    // 全面達標（100%）且平均高出 ≥ 5% 時標章補顯示 (+XX%)；低於 5% 則維持純 100%
+    marksAdapter.setView({
+      draft,
+      englishStatText,
+      batch: {
+        key: 'similarity',
+        kind: 'similarity',
+        total: 1,
+        inexact: false,
+        results: [
+          {
+            id: 'r1',
+            entry: chestResult('r1', { life: 135, fire: 120, evasion: 70 }),
+            similarity: 1,
+            excess: 0.35,
+            marks: { 'pseudo.pseudo_total_life': 'met' },
+          },
+        ],
+      },
+    });
+    expect(document.querySelector('.poexd-similar-badge')?.textContent).toBe('相似 100% (+35%)');
+
+    marksAdapter.setView({
+      draft,
+      englishStatText,
+      batch: {
+        key: 'similarity',
+        kind: 'similarity',
+        total: 1,
+        inexact: false,
+        results: [
+          {
+            id: 'r1',
+            entry: chestResult('r1', { life: 102, fire: 92, evasion: 51 }),
+            similarity: 1,
+            excess: 0.02,
+            marks: { 'pseudo.pseudo_total_life': 'met' },
+          },
+        ],
+      },
+    });
+    expect(document.querySelector('.poexd-similar-badge')?.textContent).toBe('相似 100%');
 
     // 切回使用者搜尋：只移除標記樣式與 DOM，常駐按鈕與其樣式必須保留
     marksAdapter.setView(undefined);
@@ -344,6 +392,7 @@ describe('找相似面板草稿詞綴共用漢化', () => {
           category: 'armour.chest',
           baseType: 'Astral Plate',
           scope: 'category',
+          goal: 'comparable',
           tolerance: 80,
           status: 'securable',
           stats: [

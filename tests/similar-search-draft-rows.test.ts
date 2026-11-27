@@ -105,6 +105,7 @@ describe('找相似面板的列轉換', () => {
       category: 'armour.chest',
       baseType: 'Astral Plate',
       scope: 'category',
+      goal: 'comparable',
       tolerance: 80,
       status: 'securable',
       stats: [

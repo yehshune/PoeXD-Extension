@@ -141,6 +141,7 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
       return {
         tolerance: snapshot.similarSearchTolerance,
         scope: snapshot.similarSearchScope,
+        goal: snapshot.similarSearchGoal,
         weaponMode: snapshot.similarSearchWeaponMode,
       };
     },
@@ -148,6 +149,7 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
       void preferences.update?.({
         ...(patch.tolerance !== undefined ? { similarSearchTolerance: patch.tolerance } : {}),
         ...(patch.scope !== undefined ? { similarSearchScope: patch.scope } : {}),
+        ...(patch.goal !== undefined ? { similarSearchGoal: patch.goal } : {}),
         ...(patch.weaponMode !== undefined ? { similarSearchWeaponMode: patch.weaponMode } : {}),
       });
     },

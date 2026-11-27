@@ -5,6 +5,7 @@ export * from './types';
 export { createSimilarSearchDraft, isSimilarSearchEligible } from './draft';
 export { draftKeysOfStatId } from './stats';
 export {
+  setGoal,
   setPropertyEnabled,
   setPropertyThreshold,
   setScope,

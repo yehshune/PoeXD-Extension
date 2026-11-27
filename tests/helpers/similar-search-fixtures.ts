@@ -34,6 +34,7 @@ export function chestDraft(overrides: Partial<SimilarSearchDraft> = {}): Similar
     category: 'armour.chest',
     baseType: 'Eelskin Tunic',
     scope: 'category',
+    goal: 'comparable',
     tolerance: 80,
     status: 'securable',
     stats: [

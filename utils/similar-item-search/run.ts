@@ -143,10 +143,10 @@ class SimilarRun {
   }
 
   private score(entry: FetchedResult): ScoredResult<FetchedResult> {
-    const { similarity, marks } = scoreSimilarity(this.draft, entry.item, {
+    const { similarity, excess, marks } = scoreSimilarity(this.draft, entry.item, {
       englishStatText: this.deps.englishStatText,
     });
-    return { id: entry.id, entry, similarity, marks };
+    return { id: entry.id, entry, similarity, excess, marks };
   }
 
   private pushBatch(batch: SimilarBatch): void {
@@ -156,6 +156,13 @@ class SimilarRun {
 
   /** 回傳結束原因表示嚴格搜尋已結束整次執行；回傳 undefined 表示改走放寬搜尋 */
   private async runStrict(): Promise<SimilarStopReason | undefined> {
+    const isUpgrade = this.draft.goal === 'upgrade';
+    if (!isUpgrade) {
+      // 同級模式採價格由低到高排序，不會被 10,000 筆截斷成高配裝：命中 ≥ 10 筆直接結束
+      const response = await this.search('strict');
+      await this.addBatch('strict', response);
+      return response.total >= SIMILAR_RUN_LIMITS.enough ? 'enough' : undefined;
+    }
     const referenceCount = this.referenceCountFor('strict');
     const baseLo = roundMin((referenceCount * this.draft.tolerance) / 100);
     let lo = baseLo > 0 ? baseLo : referenceCount;
@@ -196,20 +203,23 @@ class SimilarRun {
   private async runRelaxed(): Promise<SimilarStopReason> {
     const referenceCount = this.referenceCountFor('relaxed');
     if (referenceCount === 0) return 'exhausted';
+    const isUpgrade = this.draft.goal === 'upgrade';
     let lo = 0;
     let hi = Infinity;
     let weightMin = roundMin((referenceCount * this.draft.tolerance) / 100);
     for (;;) {
       const response = await this.search('relaxed', weightMin);
       await this.addBatch('relaxed', response, weightMin);
-      if (response.total >= SIMILAR_RUN_LIMITS.clipped) {
+      if (isUpgrade && response.total >= SIMILAR_RUN_LIMITS.clipped) {
         lo = weightMin;
         weightMin = nextWeightMin(lo, hi, RELAXED_RAISE);
       } else if (response.total >= SIMILAR_RUN_LIMITS.enough) {
         return 'enough';
       } else {
         hi = weightMin;
-        weightMin = nextWeightMin(lo, hi, RELAXED_RAISE);
+        const next = nextWeightMin(lo, hi, RELAXED_RAISE);
+        if (next === weightMin) return 'exhausted';
+        weightMin = next;
       }
     }
   }

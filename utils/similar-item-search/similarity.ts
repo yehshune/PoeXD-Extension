@@ -12,6 +12,8 @@ export type SimilarityMark = 'met' | 'within' | 'missing';
 
 export interface SimilarityScore {
   similarity: number;
+  /** 全部參考條件皆達原數值（100%）時的平均超出倍率（例如 0.35 表示整體高出 35%）；有任何條件未達標時為 0 */
+  excess: number;
   /** 參考 stat 的鍵或屬性代碼 → 標記 */
   marks: Record<string, SimilarityMark>;
   actuals: Record<string, number>;
@@ -25,6 +27,7 @@ export interface ScoredResult<T> {
   id: string;
   entry: T;
   similarity: number;
+  excess: number;
   marks: Record<string, SimilarityMark>;
 }
 
@@ -44,9 +47,13 @@ interface Target {
   threshold?: number;
 }
 
-function ratioOf(actual: number, target: number): number {
+function rawRatioOf(actual: number, target: number): number {
   if (target === 0) return 1;
-  return Math.max(0, Math.min(actual / target, 1));
+  return Math.max(0, actual / target);
+}
+
+function ratioOf(actual: number, target: number): number {
+  return Math.min(rawRatioOf(actual, target), 1);
 }
 
 function markOf(actual: number, target: Target): SimilarityMark {
@@ -101,10 +108,16 @@ export function scoreSimilarity(
         properties.get(property.id) ?? 0,
       ]),
   ];
-  if (targets.length === 0) return { similarity: 1, marks: {}, actuals: {} };
-  const ratios = targets.map(([target, actual]) => ratioOf(actual, target.value));
+  if (targets.length === 0) return { similarity: 1, excess: 0, marks: {}, actuals: {} };
+  const rawRatios = targets.map(([target, actual]) => rawRatioOf(actual, target.value));
+  const cappedRatios = rawRatios.map((ratio) => Math.min(ratio, 1));
+  const allMet = rawRatios.every((ratio) => ratio >= 1);
+  const excess = allMet
+    ? Math.max(0, rawRatios.reduce((sum, ratio) => sum + ratio, 0) / rawRatios.length - 1)
+    : 0;
   return {
-    similarity: ratios.reduce((sum, ratio) => sum + ratio, 0) / ratios.length,
+    similarity: cappedRatios.reduce((sum, ratio) => sum + ratio, 0) / cappedRatios.length,
+    excess,
     marks: Object.fromEntries(
       targets.map(([target, actual]) => [target.key, markOf(actual, target)]),
     ),
@@ -137,29 +150,42 @@ export function orderBySimilarity<T extends { id: string; item?: unknown }>(
 ): ScoredResult<T>[] {
   const mode: SimilarSortMode =
     options.sortMode ?? (options.priceInDivine ? 'value' : 'similarity');
+  const isUpgrade = draft.goal === 'upgrade';
+  const compareExcess = (left: { excess: number }, right: { excess: number }) =>
+    isUpgrade ? right.excess - left.excess : left.excess - right.excess;
   const decorated = entries.map((entry, index) => {
-    const { similarity, marks } = scoreSimilarity(draft, entry.item, options);
+    const { similarity, excess, marks } = scoreSimilarity(draft, entry.item, options);
     const price = mode === 'similarity' ? undefined : validPrice(options.priceInDivine?.(entry));
     const rank = mode === 'value' ? similarity - priceScore(price) : similarity;
-    return { scored: { id: entry.id, entry, similarity, marks }, price, rank, index };
+    return { scored: { id: entry.id, entry, similarity, excess, marks }, price, rank, index };
   });
   if (mode === 'price') {
     return decorated
       .sort((left, right) => {
         if (left.price === undefined && right.price === undefined) {
-          return right.scored.similarity - left.scored.similarity || left.index - right.index;
+          return (
+            right.scored.similarity - left.scored.similarity ||
+            compareExcess(left.scored, right.scored) ||
+            left.index - right.index
+          );
         }
         if (left.price === undefined) return 1;
         if (right.price === undefined) return -1;
         return (
           left.price - right.price ||
           right.scored.similarity - left.scored.similarity ||
+          compareExcess(left.scored, right.scored) ||
           left.index - right.index
         );
       })
       .map(({ scored }) => scored);
   }
   return decorated
-    .sort((left, right) => right.rank - left.rank || left.index - right.index)
+    .sort(
+      (left, right) =>
+        right.rank - left.rank ||
+        compareExcess(left.scored, right.scored) ||
+        left.index - right.index,
+    )
     .map(({ scored }) => scored);
 }

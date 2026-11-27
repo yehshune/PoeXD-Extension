@@ -7,6 +7,7 @@ import poe2Weapon from './fixtures/similar-item-search/poe2-weapon.json';
 import {
   buildSimilarSearchQuery,
   createSimilarSearchDraft,
+  setGoal,
   setPropertyEnabled,
   setScope,
   setStatRole,
@@ -49,8 +50,36 @@ type Query = {
 const queryOf = (body: Record<string, unknown>) => body.query as Query;
 
 describe('buildSimilarSearchQuery', () => {
-  it('嚴格搜尋：參考 stat 進加權群組（權重 1/目標值、依加權排序），同時在 and 群組要求門檻', () => {
+  it('同級模式（預設）：嚴格搜尋只用 and 門檻與價格由低到高排序，省略 weight 群組省複雜度', () => {
     const draft = draftOf(poe2Weapon, 'poe2');
+    expect(draft.goal).toBe('comparable');
+    const { body, dropped } = buildSimilarSearchQuery(draft, { phase: 'strict' });
+    expect(dropped).toEqual([]);
+    expect(body.sort).toEqual({ price: 'asc' });
+    const query = queryOf(body);
+    expect(query.status).toEqual({ option: 'securable' });
+    expect(query.stats).toEqual([
+      {
+        type: 'and',
+        filters: [
+          { id: 'explicit.stat_518292764', value: { min: 3.7 } },
+          { id: 'pseudo.pseudo_total_strength', value: { min: 24 } },
+          { id: 'explicit.stat_748522257', value: { min: 16 } },
+        ],
+      },
+    ]);
+
+    // 放寬搜尋帶入 weight 群組與下限，但維持價格由低到高
+    const relaxed = buildSimilarSearchQuery(draft, { phase: 'relaxed', weightMin: 2.4 });
+    expect(relaxed.body.sort).toEqual({ price: 'asc' });
+    expect(queryOf(relaxed.body).stats[0]).toMatchObject({
+      type: 'weight',
+      value: { min: 2.4 },
+    });
+  });
+
+  it('升級模式嚴格搜尋：參考 stat 進加權群組（權重 1/目標值、依加權排序），同時在 and 群組要求門檻', () => {
+    const draft = setGoal(draftOf(poe2Weapon, 'poe2'), 'upgrade');
     const { body, dropped } = buildSimilarSearchQuery(draft, { phase: 'strict' });
     expect(dropped).toEqual([]);
     expect(body.sort).toEqual({ 'statgroup.0': 'desc' });
@@ -92,7 +121,7 @@ describe('buildSimilarSearchQuery', () => {
         },
       ],
     };
-    const draft = draftOf(chest, 'poe1');
+    const draft = setGoal(draftOf(chest, 'poe1'), 'upgrade');
     const query = queryOf(buildSimilarSearchQuery(draft, { phase: 'strict' }).body);
     expect(query.stats[0]).toEqual({
       type: 'weight',
@@ -167,7 +196,7 @@ describe('buildSimilarSearchQuery', () => {
   });
 
   it('超過複雜度上限 200 時，從階級最差的參考 stat 開始捨棄並回報', () => {
-    const base = draftOf(poe1Weapon, 'poe1');
+    const base = setGoal(draftOf(poe1Weapon, 'poe1'), 'upgrade');
     const stats: DraftStat[] = Array.from({ length: 20 }, (_, index) => ({
       key: `explicit.stat_${index + 1}`,
       id: `explicit.stat_${index + 1}`,

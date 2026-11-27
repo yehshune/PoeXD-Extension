@@ -90,14 +90,34 @@ describe('runSimilarSearch', () => {
     ]);
   });
 
-  it('放寬搜尋被截在 10000 筆時提高下限，太少時降低下限', async () => {
+  it('同級模式命中 10000+ 筆也不拉高 weightMin：嚴格與放寬皆直接取最便宜的達標批次', async () => {
+    const strict = scriptedTransport([{ total: 10000 }]);
+    const strictRes = await run(strict.transport);
+    expect(strictRes.reason).toBe('enough');
+    expect(strict.searches).toHaveLength(1);
+    expect(weightMinOf(strict.searches[0])).toBeUndefined();
+
+    const relaxed = scriptedTransport([{ total: 2 }, { total: 10000 }]);
+    const relaxedRes = await run(relaxed.transport);
+    expect(relaxedRes.reason).toBe('enough');
+    expect(relaxed.searches.map(weightMinOf)).toEqual([undefined, 2.4]);
+  });
+
+  it('升級模式放寬搜尋被截在 10000 筆時提高下限，太少時降低下限', async () => {
+    const upgradeDraft = chestDraft({ goal: 'upgrade' });
     const raising = scriptedTransport([{ total: 2 }, { total: 10000 }, { total: 50 }]);
-    const raised = await run(raising.transport);
+    const raised = await runSimilarSearch(upgradeDraft, {
+      transport: raising.transport,
+      englishStatText,
+    });
     expect(raising.searches.map(weightMinOf)).toEqual([undefined, 2.4, 3.6]);
     expect(raised.reason).toBe('enough');
 
     const lowering = scriptedTransport([{ total: 0 }, { total: 4 }, { total: 30 }]);
-    const lowered = await run(lowering.transport);
+    const lowered = await runSimilarSearch(upgradeDraft, {
+      transport: lowering.transport,
+      englishStatText,
+    });
     expect(lowering.searches.map(weightMinOf)).toEqual([undefined, 2.4, 1.2]);
     expect(lowered.batches.map((batch) => batch.kind)).toEqual([
       'relaxed',
@@ -106,9 +126,10 @@ describe('runSimilarSearch', () => {
     ]);
   });
 
-  it('嚴格搜尋被截在 10000 筆時先提高加權下限再取結果，太少時能在門檻與原值間二分', async () => {
+  it('升級模式嚴格搜尋被截在 10000 筆時先提高加權下限再取結果，太少時能在門檻與原值間二分', async () => {
+    const upgradeDraft = chestDraft({ goal: 'upgrade' });
     const { transport, searches, fetches } = scriptedTransport([{ total: 10000 }, { total: 120 }]);
-    const result = await run(transport);
+    const result = await runSimilarSearch(upgradeDraft, { transport, englishStatText });
     expect(searches.map(weightMinOf)).toEqual([undefined, 3]);
     expect(andIdsOf(searches[1])).toHaveLength(3);
     expect(fetches.map((call) => call.searchId)).toEqual(['q2']);
@@ -116,7 +137,10 @@ describe('runSimilarSearch', () => {
     expect(result.batches[0]).toMatchObject({ kind: 'strict', searchId: 'q2', total: 120 });
 
     const bisected = scriptedTransport([{ total: 10000 }, { total: 3 }, { total: 45 }]);
-    const bisectedResult = await run(bisected.transport);
+    const bisectedResult = await runSimilarSearch(upgradeDraft, {
+      transport: bisected.transport,
+      englishStatText,
+    });
     expect(bisected.searches.map(weightMinOf)).toEqual([undefined, 3, 2.7]);
     expect(bisectedResult.reason).toBe('enough');
     expect(bisectedResult.batches[0]).toMatchObject({
@@ -127,21 +151,24 @@ describe('runSimilarSearch', () => {
     });
   });
 
-  it('嚴格搜尋連續截斷達 4 次上限時回報 search-limit 並保留最後一批截斷結果', async () => {
+  it('升級模式嚴格搜尋連續截斷達 4 次上限時回報 search-limit 並保留最後一批截斷結果', async () => {
     const { transport, searches } = scriptedTransport([
       { total: 10000 },
       { total: 10000 },
       { total: 10000 },
       { total: 10000 },
     ]);
-    const result = await run(transport);
+    const result = await runSimilarSearch(chestDraft({ goal: 'upgrade' }), {
+      transport,
+      englishStatText,
+    });
     expect(searches).toHaveLength(4);
     expect(result.reason).toBe('search-limit');
     expect(result.batches[0]).toMatchObject({ kind: 'strict', searchId: 'q4', total: 10000 });
   });
 
   it('放寬搜尋依放寬階段的複雜度預算計算起始下限，不沿用嚴格階段的裁切數', async () => {
-    const base = chestDraft();
+    const base = chestDraft({ goal: 'upgrade' });
     const manyStats = Array.from({ length: 20 }, (_, index) => ({
       ...base.stats[0],
       key: `explicit:stat_${index + 1}`,
@@ -168,7 +195,10 @@ describe('runSimilarSearch', () => {
       { total: 10000, ids: ids('y') },
       { total: 10000, ids: ids('z') },
     ]);
-    const result = await run(transport);
+    const result = await runSimilarSearch(chestDraft({ goal: 'upgrade' }), {
+      transport,
+      englishStatText,
+    });
 
     expect(result.reason).toBe('search-limit');
     expect(searches).toHaveLength(4);

@@ -51,6 +51,8 @@ const PROPERTY_FIELD_SELECTOR = [...PROPERTY_FIELD_IDS]
   .join(', ');
 const HIGH_SIMILARITY = 0.95;
 const MID_SIMILARITY = 0.75;
+/** 全部條件達標（100%）且平均高出達這個百分比以上時，於標章補顯示 `(+XX%)` */
+const MIN_EXCESS_PERCENT = 5;
 
 export class ResultSimilarButtonAdapter {
   private opener?: SimilarSearchOpener;
@@ -129,6 +131,7 @@ export interface SimilarMarksView {
 
 interface RowScore {
   similarity: number;
+  excess: number;
   marks: Record<string, SimilarityMark>;
 }
 
@@ -147,7 +150,7 @@ export class ResultSimilarMarksAdapter {
     this.scores = new Map(
       (view?.batch.results ?? []).map((result) => [
         result.id,
-        { similarity: result.similarity, marks: result.marks },
+        { similarity: result.similarity, excess: result.excess ?? 0, marks: result.marks },
       ]),
     );
     const root = this.doc.querySelector(TRADE_RESULTS_SELECTOR);
@@ -182,7 +185,14 @@ export class ResultSimilarMarksAdapter {
       host.appendChild(badge);
     }
     const percent = Math.round(score.similarity * 100);
-    badge.textContent = t('similarSearch.badge', { percent: String(percent) });
+    const excessPercent = Math.round(score.excess * 100);
+    badge.textContent =
+      score.similarity >= 1 && excessPercent >= MIN_EXCESS_PERCENT
+        ? t('similarSearch.badgeExcess', {
+            percent: String(percent),
+            excess: String(excessPercent),
+          })
+        : t('similarSearch.badge', { percent: String(percent) });
     badge.setAttribute('data-level', levelOf(score.similarity));
     row.querySelectorAll(STAT_FIELD_SELECTOR).forEach((field) => {
       const statId = (field.getAttribute('data-field') ?? '').replace(/^stat\./, '');

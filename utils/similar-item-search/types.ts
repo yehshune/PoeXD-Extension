@@ -20,6 +20,10 @@ export type WeaponModePreference = 'auto' | WeaponMode;
 export type SimilarSearchScope = 'category' | 'base';
 export const SIMILAR_SEARCH_SCOPES: readonly SimilarSearchScope[] = ['category', 'base'];
 
+/** 搜尋目標：同級（數值相近、低價優先）或升級（同詞綴、高數值優先） */
+export type SimilarSearchGoal = 'comparable' | 'upgrade';
+export const SIMILAR_SEARCH_GOALS: readonly SimilarSearchGoal[] = ['comparable', 'upgrade'];
+
 export type PropertyId = WeaponMode | 'aps' | 'crit' | 'ar' | 'ev' | 'es' | 'ward';
 
 export const DEFAULT_SIMILAR_TOLERANCE = 80;
@@ -65,6 +69,8 @@ export interface SimilarSearchDraft {
   /** Source Item 的基底名稱（伺服器語言） */
   baseType: string;
   scope: SimilarSearchScope;
+  /** 搜尋目標：同級或升級 */
+  goal: SimilarSearchGoal;
   /** 容忍度（百分比） */
   tolerance: number;
   /** 只有武器才有 */
@@ -83,6 +89,7 @@ export interface SimilarSearchContext {
   status?: string;
   tolerance?: number;
   scope?: SimilarSearchScope;
+  goal?: SimilarSearchGoal;
   weaponMode?: WeaponModePreference;
 }
 

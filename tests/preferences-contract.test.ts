@@ -74,6 +74,7 @@ describe('Preferences Domain Contract', () => {
       sidebarModuleStatGroupTemplates: true,
       sidebarPosition: 'left',
       sidebarWidth: 380,
+      similarSearchGoal: 'comparable',
       similarSearchScope: 'category',
       similarSearchTolerance: 80,
       similarSearchWeaponMode: 'auto',
@@ -143,6 +144,7 @@ describe('Preferences Domain Contract', () => {
       'enableTierHelper',
       'similarSearchTolerance',
       'similarSearchScope',
+      'similarSearchGoal',
       'similarSearchWeaponMode',
     ]);
   });
@@ -150,7 +152,11 @@ describe('Preferences Domain Contract', () => {
   it('validates Similar Item Search preferences', () => {
     expect(DEFAULT_PREFERENCES.similarSearchTolerance).toBe(80);
     expect(DEFAULT_PREFERENCES.similarSearchScope).toBe('category');
+    expect(DEFAULT_PREFERENCES.similarSearchGoal).toBe('comparable');
     expect(DEFAULT_PREFERENCES.similarSearchWeaponMode).toBe('auto');
+    expect(isValidPreference('similarSearchGoal', 'comparable')).toBe(true);
+    expect(isValidPreference('similarSearchGoal', 'upgrade')).toBe(true);
+    expect(isValidPreference('similarSearchGoal', 'invalid')).toBe(false);
     expect(isValidPreference('similarSearchTolerance', 50)).toBe(true);
     expect(isValidPreference('similarSearchTolerance', 100)).toBe(true);
     expect(isValidPreference('similarSearchTolerance', 49)).toBe(false);

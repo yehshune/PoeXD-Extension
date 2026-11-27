@@ -14,9 +14,11 @@ import {
 } from '@/lib/theme/theme-contract';
 import {
   DEFAULT_SIMILAR_TOLERANCE,
+  SIMILAR_SEARCH_GOALS,
   SIMILAR_SEARCH_SCOPES,
   SIMILAR_TOLERANCE_BOUNDS,
   WEAPON_MODES,
+  type SimilarSearchGoal,
   type SimilarSearchScope,
   type WeaponModePreference,
 } from './similar-item-search';
@@ -256,6 +258,8 @@ export interface Preferences {
   sidebarWidth: number;
   /** 找相似（ADR-0020）預設以同類別或同基底搜尋 */
   similarSearchScope: SimilarSearchScope;
+  /** 找相似的搜尋目標：同級（數值相近、價格由低到高）或升級（同詞綴、高數值優先） */
+  similarSearchGoal: SimilarSearchGoal;
   /** 找相似的容忍度（%）：每個門檻取 Source Item 數值的這個比例 */
   similarSearchTolerance: number;
   /** 找相似的武器比較方式；auto 依 DPS 組成判斷 */
@@ -542,6 +546,11 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     scope: 'global',
     default: 'category',
     validate: isOneOf(SIMILAR_SEARCH_SCOPES),
+  },
+  similarSearchGoal: {
+    scope: 'global',
+    default: 'comparable',
+    validate: isOneOf(SIMILAR_SEARCH_GOALS),
   },
   similarSearchWeaponMode: {
     scope: 'global',
