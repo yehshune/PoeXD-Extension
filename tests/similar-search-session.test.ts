@@ -173,4 +173,17 @@ describe('SimilarSearchSession 與結果看板', () => {
     expect(isSimilarSearchId('q2')).toBe(true);
     expect(isSimilarSearchId('user-search')).toBe(false);
   });
+
+  it('找相似取回與官方搜尋重複的 id 時保留原本的官方 sourceSearchId', async () => {
+    const { session, transport, cache } = setup([10]);
+    vi.mocked(transport.search).mockResolvedValueOnce({
+      ok: true,
+      data: { id: 'q_dup', result: ['source', 'fresh_1'], total: 10 },
+    });
+    await session.open('source', ANCHOR);
+    await session.start();
+    expect(cache.get('source')?.sourceSearchId).toBe('user-search');
+    expect(cache.entriesForSearch('user-search').map((entry) => entry.id)).toEqual(['source']);
+    expect(cache.get('fresh_1')?.sourceSearchId).toBe('q_dup');
+  });
 });

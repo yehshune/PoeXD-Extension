@@ -190,7 +190,11 @@ export class SimilarSearchSession {
       signal: controller.signal,
       ...(this.deps.now ? { now: this.deps.now } : {}),
       remember: (results, searchId) =>
-        this.deps.cache.ingestBatch(results, { sourceSearchId: searchId, league }),
+        this.deps.cache.ingestBatch(results, {
+          sourceSearchId: searchId,
+          league,
+          preserveExistingSourceSearchId: true,
+        }),
       onEvent: (event) => {
         if (token !== this.runToken) return;
         if (event.type === 'searching') {

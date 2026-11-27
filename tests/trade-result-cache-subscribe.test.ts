@@ -51,4 +51,22 @@ describe('TradeResultCache subscription', () => {
     expect(cache.entriesForSearch('s1').map((entry) => entry.id)).toEqual(['a', 'b', 'd']);
     expect(cache.entriesForSearch('nope')).toEqual([]);
   });
+
+  it('preserves existing sourceSearchId and arrival order when preserveExistingSourceSearchId is set', () => {
+    const cache = new TradeResultCache();
+    cache.ingestFetchResponse(response('user-search', ['a', 'b']));
+    cache.ingestBatch(
+      [
+        { id: 'a', item: { typeLine: 'Ring' }, listing: { hideout_token: 'fresh' } },
+        { id: 'c', item: { typeLine: 'Ring' }, listing: {} },
+      ],
+      { sourceSearchId: 'similar-search', preserveExistingSourceSearchId: true },
+    );
+    expect(cache.entriesForSearch('user-search').map((entry) => entry.id)).toEqual(['a', 'b']);
+    expect(cache.get('a')).toMatchObject({
+      sourceSearchId: 'user-search',
+      listing: { hideout_token: 'fresh' },
+    });
+    expect(cache.get('c')).toMatchObject({ sourceSearchId: 'similar-search' });
+  });
 });

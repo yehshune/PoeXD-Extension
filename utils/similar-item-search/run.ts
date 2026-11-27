@@ -17,7 +17,7 @@ import type {
   SimilarSearchResponse,
   SimilarStopReason,
 } from './run-types';
-import { orderBySimilarity } from './similarity';
+import { orderBySimilarity, scoreSimilarity, type ScoredResult } from './similarity';
 import type { SimilarSearchDraft, SimilarSearchPhase } from './types';
 
 export const SIMILAR_RUN_LIMITS = {
@@ -27,7 +27,7 @@ export const SIMILAR_RUN_LIMITS = {
   clipped: 10000,
   page: 10,
 } as const;
-/** 嚴格搜尋被截斷時，下限從「每個參考 stat 剛好達到原物品數值」附近開始 */
+/** 嚴格搜尋被截斷時，下限從「全部參考 stat 達到門檻」起往上放大（80% 容忍度下第一步剛好到原物品數值） */
 const STRICT_RAISE = 1.25;
 /** 放寬搜尋被截斷且還沒有上界時，下限乘上這個倍數 */
 const RELAXED_RAISE = 1.5;
@@ -71,10 +71,10 @@ class SimilarRun {
     if (this.deps.signal?.aborted) throw new RunStop('aborted');
   }
 
-  private get referenceCount(): number {
-    return (
-      this.draft.stats.filter((stat) => stat.role === 'reference').length - this.dropped.length
-    );
+  private referenceCountFor(phase: SimilarSearchPhase): number {
+    const total = this.draft.stats.filter((stat) => stat.role === 'reference').length;
+    if (total === 0) return 0;
+    return total - buildSimilarSearchQuery(this.draft, { phase }).dropped.length;
   }
 
   private async search(
@@ -140,11 +140,11 @@ class SimilarRun {
     });
   }
 
-  private score(entry: FetchedResult) {
-    const [scored] = orderBySimilarity(this.draft, [entry], {
+  private score(entry: FetchedResult): ScoredResult<FetchedResult> {
+    const { similarity, marks } = scoreSimilarity(this.draft, entry.item, {
       englishStatText: this.deps.englishStatText,
     });
-    return scored;
+    return { id: entry.id, entry, similarity, marks };
   }
 
   private pushBatch(batch: SimilarBatch): void {
@@ -152,9 +152,11 @@ class SimilarRun {
     this.emit({ type: 'batch', at: this.now(), batch });
   }
 
-  /** 回傳 true 表示嚴格搜尋已經足夠 */
-  private async runStrict(): Promise<boolean> {
-    let lo = this.referenceCount;
+  /** 回傳結束原因表示嚴格搜尋已結束整次執行；回傳 undefined 表示改走放寬搜尋 */
+  private async runStrict(): Promise<SimilarStopReason | undefined> {
+    const referenceCount = this.referenceCountFor('strict');
+    const baseLo = roundMin((referenceCount * this.draft.tolerance) / 100);
+    let lo = baseLo > 0 ? baseLo : referenceCount;
     let hi = Infinity;
     let weightMin: number | undefined;
     let clipped: { response: SimilarSearchResponse; weightMin?: number } | undefined;
@@ -168,9 +170,9 @@ class SimilarRun {
       const isClipped = response.total >= SIMILAR_RUN_LIMITS.clipped;
       if (response.total >= SIMILAR_RUN_LIMITS.enough && !isClipped) {
         await this.addBatch('strict', response, weightMin);
-        return true;
+        return 'enough';
       }
-      if (isClipped && this.referenceCount > 0) {
+      if (isClipped && referenceCount > 0) {
         clipped = { response, ...(weightMin !== undefined ? { weightMin } : {}) };
         lo = weightMin ?? lo;
         weightMin = nextWeightMin(lo, hi, STRICT_RAISE);
@@ -182,18 +184,19 @@ class SimilarRun {
         continue;
       }
       await this.addBatch('strict', response, weightMin);
-      return isClipped;
+      return isClipped ? 'enough' : undefined;
     }
-    if (!clipped) return false;
+    if (!clipped) return undefined;
     await this.addBatch('strict', clipped.response, clipped.weightMin);
-    return true;
+    return 'search-limit';
   }
 
   private async runRelaxed(): Promise<SimilarStopReason> {
-    if (this.referenceCount === 0) return 'exhausted';
+    const referenceCount = this.referenceCountFor('relaxed');
+    if (referenceCount === 0) return 'exhausted';
     let lo = 0;
     let hi = Infinity;
-    let weightMin = roundMin((this.referenceCount * this.draft.tolerance) / 100);
+    let weightMin = roundMin((referenceCount * this.draft.tolerance) / 100);
     for (;;) {
       const response = await this.search('relaxed', weightMin);
       await this.addBatch('relaxed', response, weightMin);
@@ -213,7 +216,7 @@ class SimilarRun {
     let reason: SimilarStopReason;
     let error: string | undefined;
     try {
-      reason = (await this.runStrict()) ? 'enough' : await this.runRelaxed();
+      reason = (await this.runStrict()) ?? (await this.runRelaxed());
     } catch (caught) {
       if (!(caught instanceof RunStop)) throw caught;
       reason = caught.reason;

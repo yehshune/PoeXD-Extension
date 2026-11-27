@@ -108,24 +108,39 @@ async function send<T>(
   parse: (body: unknown) => T | undefined,
   signal?: AbortSignal,
 ): Promise<TransportOutcome<T>> {
+  if (signal?.aborted) return cancelled;
+  let cancelWait: (() => void) | undefined;
+  const onAbort = () => {
+    cancelWait?.();
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
-    const response = await gate.fetch(url, init, {
+    const requestInit: RequestInit = signal ? { ...init, signal } : init;
+    const response = await gate.fetch(url, requestInit, {
       maxRateLimitRetries: 0,
       shouldAbort: () => Boolean(signal?.aborted),
+      onRegisterCancel: (cancel) => {
+        cancelWait = cancel;
+        if (signal?.aborted) cancel();
+      },
     });
-    if (!response) return cancelled;
+    if (!response || signal?.aborted) return cancelled;
     const body = await readJson(response);
+    if (signal?.aborted) return cancelled;
     if (!response.ok) return failureOf(response, body);
     const data = parse(body);
     return data
       ? { ok: true, data }
       : { ok: false, rateLimited: false, error: 'Unexpected response' };
   } catch (error) {
+    if (signal?.aborted) return cancelled;
     return {
       ok: false,
       rateLimited: false,
       error: error instanceof Error ? error.message : 'Request failed',
     };
+  } finally {
+    signal?.removeEventListener('abort', onAbort);
   }
 }
 

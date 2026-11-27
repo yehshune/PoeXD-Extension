@@ -23,6 +23,8 @@ export interface TradeResultEntry {
 export interface TradeResultContext {
   sourceSearchId?: string;
   league?: string;
+  /** 同筆結果已有 sourceSearchId 時保留既有歸屬與順序（避免找相似覆寫官方搜尋結果） */
+  preserveExistingSourceSearchId?: boolean;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -70,13 +72,19 @@ export class TradeResultCache {
     if (!isRecord(raw)) return false;
     const { id, item, listing } = raw;
     if (typeof id !== 'string' || !id || !isRecord(item)) return false;
-    this.entries.delete(id);
+    const existing = this.entries.get(id);
+    const keepExistingSource = Boolean(
+      context.preserveExistingSourceSearchId && existing?.sourceSearchId,
+    );
+    const sourceSearchId = keepExistingSource ? existing!.sourceSearchId : context.sourceSearchId;
+    const league = context.league ?? existing?.league;
+    if (!keepExistingSource) this.entries.delete(id);
     this.entries.set(id, {
       id,
       item,
       listing: isRecord(listing) ? listing : undefined,
-      ...(context.sourceSearchId ? { sourceSearchId: context.sourceSearchId } : {}),
-      ...(context.league ? { league: context.league } : {}),
+      ...(sourceSearchId ? { sourceSearchId } : {}),
+      ...(league ? { league } : {}),
       receivedAt: this.now(),
     });
     while (this.entries.size > TRADE_RESULT_CACHE_LIMIT) {

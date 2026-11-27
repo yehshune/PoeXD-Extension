@@ -106,13 +106,54 @@ describe('runSimilarSearch', () => {
     ]);
   });
 
-  it('嚴格搜尋被截在 10000 筆時先提高加權下限再取結果', async () => {
+  it('嚴格搜尋被截在 10000 筆時先提高加權下限再取結果，太少時能在門檻與原值間二分', async () => {
     const { transport, searches, fetches } = scriptedTransport([{ total: 10000 }, { total: 120 }]);
     const result = await run(transport);
-    expect(searches.map(weightMinOf)).toEqual([undefined, 3.75]);
+    expect(searches.map(weightMinOf)).toEqual([undefined, 3]);
     expect(andIdsOf(searches[1])).toHaveLength(3);
     expect(fetches.map((call) => call.searchId)).toEqual(['q2']);
+    expect(result.reason).toBe('enough');
     expect(result.batches[0]).toMatchObject({ kind: 'strict', searchId: 'q2', total: 120 });
+
+    const bisected = scriptedTransport([{ total: 10000 }, { total: 3 }, { total: 45 }]);
+    const bisectedResult = await run(bisected.transport);
+    expect(bisected.searches.map(weightMinOf)).toEqual([undefined, 3, 2.7]);
+    expect(bisectedResult.reason).toBe('enough');
+    expect(bisectedResult.batches[0]).toMatchObject({
+      kind: 'strict',
+      searchId: 'q3',
+      total: 45,
+      weightMin: 2.7,
+    });
+  });
+
+  it('嚴格搜尋連續截斷達 4 次上限時回報 search-limit 並保留最後一批截斷結果', async () => {
+    const { transport, searches } = scriptedTransport([
+      { total: 10000 },
+      { total: 10000 },
+      { total: 10000 },
+      { total: 10000 },
+    ]);
+    const result = await run(transport);
+    expect(searches).toHaveLength(4);
+    expect(result.reason).toBe('search-limit');
+    expect(result.batches[0]).toMatchObject({ kind: 'strict', searchId: 'q4', total: 10000 });
+  });
+
+  it('放寬搜尋依放寬階段的複雜度預算計算起始下限，不沿用嚴格階段的裁切數', async () => {
+    const base = chestDraft();
+    const manyStats = Array.from({ length: 20 }, (_, index) => ({
+      ...base.stats[0],
+      key: `explicit:stat_${index + 1}`,
+      id: `explicit.stat_${index + 1}`,
+      tier: 1,
+    }));
+    const draft = { ...base, properties: [], stats: manyStats };
+    const { transport, searches } = scriptedTransport([{ total: 2 }, { total: 30 }]);
+    const result = await runSimilarSearch(draft, { transport, englishStatText });
+    expect(result.reason).toBe('enough');
+    // 嚴格模式保留 16 條、放寬模式保留全部 20 條：20 × 80% = 16
+    expect(weightMinOf(searches[1])).toBe(16);
   });
 
   it('最多 4 次搜尋、取 20 筆物品，重複的 id 不再取', async () => {

@@ -11,6 +11,7 @@ import { provideSimilarSearchEntry } from '@/utils/similar-search-entry';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
 import { createPoeEventCriteriaOverlayChannel } from './criteria-overlay-manager';
+import { LiveSearchFetchRateGate } from './live-search-fetch-rate-gate';
 import type { ResultEnhancementPipeline } from './result-enhancement-pipeline';
 import {
   mountSimilarSearchPanelHost,
@@ -84,6 +85,8 @@ function anchorOf(element: Element): SimilarPanelAnchor {
 
 export function installSimilarSearch(input: InstallSimilarSearchInput): () => void {
   const { version, pipeline, cache, preferences } = input;
+  const searchGate = new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 });
+  const fetchGate = new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 });
   const session = new SimilarSearchSession({
     version,
     cache,
@@ -99,7 +102,13 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
       };
     },
     createTransport: (league) =>
-      createSimilarTradeTransport({ origin: window.location.origin, version, league }),
+      createSimilarTradeTransport({
+        origin: window.location.origin,
+        version,
+        league,
+        searchGate,
+        fetchGate,
+      }),
     rpc: similarRpc,
     notify: (message, tone) => dispatchPoeEvent('poexd-toast', { message, tone }),
     translate: (key) => t(`similarSearch.${key}`),
@@ -132,6 +141,8 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
     stopPreferences();
     void session.close();
     session.dispose();
+    searchGate.dispose();
+    fetchGate.dispose();
     panel.dispose();
   };
 }
