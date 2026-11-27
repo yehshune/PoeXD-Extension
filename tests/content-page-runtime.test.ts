@@ -98,6 +98,10 @@ describe('ContentPageRuntime', () => {
     await primaryRuntime.start();
 
     expect(primary.deps.createLiveSearchPrimarySession).toHaveBeenCalledTimes(1);
+    expect(primary.deps.installSimilarSearch).toHaveBeenCalledTimes(1);
+    expect(primary.deps.installSimilarSearch).toHaveBeenCalledWith(
+      expect.objectContaining({ pageRole: 'live-search-primary' }),
+    );
     expect(primary.pageLoadGate.cancel).toHaveBeenCalledTimes(1);
     expect(primary.deps.markInitialPageLoadLoaded).toHaveBeenCalledTimes(1);
     expect(primary.resultBoard.setEnabled).toHaveBeenLastCalledWith(false);

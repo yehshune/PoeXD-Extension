@@ -41,6 +41,8 @@ export interface SimilarBatch {
   /** 批次內唯一鍵：`strict`、`relaxed-1`、`similarity` */
   key: string;
   kind: SimilarBatchKind;
+  /** 放寬批次的序號（1 起跳），避免 UI 解析字串鍵 */
+  relaxedIndex?: number;
   /** 來源搜尋的官方 id；依 Similarity 排序的那一批沒有 */
   searchId?: string;
   total: number;

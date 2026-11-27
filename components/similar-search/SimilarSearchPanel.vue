@@ -13,7 +13,7 @@ import type { SimilarSearchDraft } from '@/utils/similar-item-search';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { SimilarSessionState } from '@/entrypoints/content/logic/similar-search-session';
 import SimilarDraftEditor from './SimilarDraftEditor.vue';
-import { tabsOf, type SimilarTabView } from './draft-rows';
+import { droppedStatLabels, tabsOf, type SimilarTabView } from './draft-rows';
 
 /**
  * 找相似面板（ADR-0020）：草稿編輯、開始、進度、批次分頁、回到我的搜尋。
@@ -31,22 +31,55 @@ const emit = defineEmits<{
   'update-draft': [update: (draft: SimilarSearchDraft) => SimilarSearchDraft];
   start: [];
   activate: [key: string];
+  'set-price-order': [enabled: boolean];
   back: [];
   close: [];
 }>();
 
 const running = computed(() => props.state.phase === 'running');
 const hasResults = computed(() => props.state.batches.length > 0);
-/** 開始後收起草稿，使用者可以再展開調整 */
+const hasSimilarityBatch = computed(() =>
+  props.state.batches.some((batch) => batch.kind === 'similarity'),
+);
+const canCollapseEditor = computed(
+  () => hasResults.value || running.value || props.state.phase === 'done',
+);
+/** 開始後收起成單行摘要，使用者可以展開調整或再次收起 */
 const editorOpen = ref(true);
 watch(
-  () => props.state.phase,
-  (phase) => {
-    if (phase === 'running') editorOpen.value = false;
+  () => [props.state.phase, props.state.sourceName] as const,
+  ([phase], [prevPhase, prevSource]) => {
+    if (phase === 'running') {
+      editorOpen.value = false;
+    } else if (
+      phase === 'editing' &&
+      (prevPhase !== 'editing' || props.state.sourceName !== prevSource)
+    ) {
+      editorOpen.value = true;
+    }
   },
 );
 
 const tabs = computed(() => tabsOf(props.state.batches, props.homeKey));
+const droppedLabels = computed(() => droppedStatLabels(props.state.dropped, props.state.draft));
+
+const draftSummary = computed(() => {
+  const draft = props.state.draft;
+  if (!draft) return '';
+  const required = draft.stats.filter((stat) => stat.role === 'required').length;
+  const reference = draft.stats.filter((stat) => stat.role === 'reference').length;
+  const properties = draft.properties.filter((property) => property.enabled).length;
+  const parts = [
+    t(`similarSearch.scope.${draft.scope}`),
+    `${t('similarSearch.tolerance')} ${draft.tolerance}%`,
+    ...(required > 0 ? [t('similarSearch.summaryRequired', { count: String(required) })] : []),
+    ...(reference > 0 ? [t('similarSearch.summaryStats', { count: String(reference) })] : []),
+    ...(properties > 0
+      ? [t('similarSearch.summaryProperties', { count: String(properties) })]
+      : []),
+  ];
+  return parts.join(' · ');
+});
 
 function tabLabel(tab: SimilarTabView): string {
   if (tab.kind === 'relaxed') return t('similarSearch.tab.relaxed', { n: String(tab.index ?? 1) });
@@ -76,7 +109,7 @@ const statusTone = computed(() =>
 
 <template>
   <div
-    class="flex w-[440px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-md border border-border bg-background text-foreground shadow-lg"
+    class="flex w-[var(--pxd-similar-panel-width,440px)] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-md border border-border bg-background text-foreground shadow-lg"
     data-similar-panel
     :data-phase="state.phase"
     :style="{ maxHeight: `${maxHeight}px` }"
@@ -85,10 +118,14 @@ const statusTone = computed(() =>
       class="flex items-center gap-[var(--pxd-space-sm)] border-b border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
     >
       <div class="flex min-w-0 flex-1 flex-col">
-        <strong class="text-sm">{{ t('similarSearch.title') }}</strong>
-        <span v-if="state.sourceName" class="truncate text-xs text-muted-foreground">{{
-          t('similarSearch.source', { name: state.sourceName })
-        }}</span>
+        <strong class="text-[length:var(--pxd-font-section-title)]">{{
+          t('similarSearch.title')
+        }}</strong>
+        <span
+          v-if="state.sourceName"
+          class="truncate text-[length:var(--pxd-font-caption)] text-muted-foreground"
+          >{{ t('similarSearch.source', { name: state.sourceName }) }}</span
+        >
       </div>
       <Button
         size="icon-sm"
@@ -97,12 +134,28 @@ const statusTone = computed(() =>
         :aria-label="t('similarSearch.close')"
         :title="t('similarSearch.close')"
         @click="emit('close')"
-        ><X class="size-4"
+        ><X
       /></Button>
     </header>
 
+    <div
+      v-if="state.draft && !editorOpen"
+      class="flex items-center gap-[var(--pxd-space-sm)] border-b border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)]"
+      data-similar-summary
+    >
+      <span
+        class="min-w-0 flex-1 truncate text-[length:var(--pxd-font-caption)] text-muted-foreground"
+        :title="draftSummary"
+        >{{ draftSummary }}</span
+      >
+      <Button size="sm" variant="ghost" data-similar-edit @click="editorOpen = true">{{
+        t('similarSearch.editDraft')
+      }}</Button>
+    </div>
+
     <!-- 與側邊欄相同的捲軸；Root 本身是 flex 欄，Viewport 才拿得到被壓縮後的高度 -->
     <ScrollAreaRoot
+      v-if="(state.draft && editorOpen) || droppedLabels.length > 0"
       class="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       data-similar-scroll
     >
@@ -115,13 +168,25 @@ const statusTone = computed(() =>
             :disabled="running"
             @update="(update) => emit('update-draft', update)"
           />
-          <p
-            v-if="state.dropped.length > 0"
-            class="m-0 mt-[var(--pxd-space-sm)] text-xs text-muted-foreground"
+          <div
+            v-if="droppedLabels.length > 0"
+            class="mt-[var(--pxd-space-sm)] flex flex-col gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
             data-similar-dropped
           >
-            {{ t('similarSearch.dropped', { count: String(state.dropped.length) }) }}
-          </p>
+            <p class="m-0">
+              {{ t('similarSearch.dropped', { count: String(droppedLabels.length) }) }}
+            </p>
+            <ul class="m-0 list-disc pl-4">
+              <li
+                v-for="(label, index) in droppedLabels"
+                :key="index"
+                class="truncate"
+                :title="label"
+              >
+                {{ label }}
+              </li>
+            </ul>
+          </div>
         </div>
       </ScrollAreaViewport>
       <ScrollBar />
@@ -130,7 +195,7 @@ const statusTone = computed(() =>
 
     <nav
       v-if="tabs.length > 0"
-      class="flex flex-wrap gap-[var(--pxd-space-xs)] border-t border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
+      class="flex flex-wrap items-center gap-[var(--pxd-space-xs)] border-t border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
       data-similar-tabs
     >
       <Button
@@ -147,21 +212,35 @@ const statusTone = computed(() =>
           t('similarSearch.total', { total: `${tab.total}${tab.inexact ? '+' : ''}` })
         }}</span>
       </Button>
+      <Button
+        v-if="state.priceOrderAvailable && hasSimilarityBatch"
+        size="sm"
+        variant="ghost"
+        data-similar-price-order
+        :title="t('similarSearch.priceOrderTitle')"
+        :aria-pressed="state.priceOrder"
+        :disabled="running"
+        @click="emit('set-price-order', !state.priceOrder)"
+        >{{ t('similarSearch.priceOrder') }}</Button
+      >
     </nav>
 
     <footer
       class="flex flex-wrap items-center gap-[var(--pxd-space-sm)] border-t border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
     >
-      <span class="min-w-0 flex-1 text-xs" :class="statusTone" data-similar-status>{{
-        statusText
-      }}</span>
+      <span
+        class="min-w-0 flex-1 text-[length:var(--pxd-font-caption)]"
+        :class="statusTone"
+        data-similar-status
+        >{{ statusText }}</span
+      >
       <Button
-        v-if="state.draft && !editorOpen"
+        v-if="state.draft && editorOpen && canCollapseEditor"
         size="sm"
         variant="ghost"
-        data-similar-edit
-        @click="editorOpen = true"
-        >{{ t('similarSearch.editDraft') }}</Button
+        data-similar-collapse
+        @click="editorOpen = false"
+        >{{ t('similarSearch.collapseDraft') }}</Button
       >
       <Button
         v-if="hasResults || running"

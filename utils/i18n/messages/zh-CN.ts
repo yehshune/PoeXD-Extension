@@ -1868,4 +1868,9 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'similarSearch.notEligible': '只有已鉴定的稀有装备可以找相似',
   'similarSearch.renderFailed': '无法显示找相似的结果',
   'similarSearch.total': '{total} 笔',
+  'similarSearch.summaryStats': '{count} 词缀',
+  'similarSearch.summaryRequired': '{count} 必要',
+  'similarSearch.summaryProperties': '{count} 属性',
+  'similarSearch.priceOrder': '计入价格',
+  'similarSearch.priceOrderTitle': '在按相似度排序时同时考量换算价格',
 };

@@ -1977,4 +1977,9 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'similarSearch.notEligible': 'Only identified rare equipment can be searched for similar items',
   'similarSearch.renderFailed': 'Could not show similar-item results',
   'similarSearch.total': '{total}',
+  'similarSearch.summaryStats': '{count} stats',
+  'similarSearch.summaryRequired': '{count} required',
+  'similarSearch.summaryProperties': '{count} props',
+  'similarSearch.priceOrder': 'Factor in price',
+  'similarSearch.priceOrderTitle': 'Balance Similarity with converted price',
 };

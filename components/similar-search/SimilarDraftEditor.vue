@@ -85,13 +85,15 @@ function selectWeaponMode(mode: WeaponMode): void {
 
 <template>
   <div class="flex flex-col gap-[var(--pxd-space-sm)]" data-similar-draft>
-    <div class="flex flex-wrap items-center gap-[var(--pxd-space-sm)] text-xs">
+    <div
+      class="flex flex-wrap items-center gap-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)]"
+    >
       <label class="inline-flex items-center gap-[var(--pxd-space-xs)]">
         <span class="text-muted-foreground">{{ t('similarSearch.tolerance') }}</span>
         <Input
           size="sm"
           type="number"
-          class="w-20"
+          class="w-[var(--pxd-preview-bound-input-width,52px)] text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           data-similar-tolerance
           :min="SIMILAR_TOLERANCE_BOUNDS.min"
           :max="SIMILAR_TOLERANCE_BOUNDS.max"
@@ -135,7 +137,9 @@ function selectWeaponMode(mode: WeaponMode): void {
     </div>
 
     <section class="flex flex-col gap-[var(--pxd-space-xs)]">
-      <h3 class="m-0 text-xs font-bold text-muted-foreground">{{ t('similarSearch.stats') }}</h3>
+      <h3 class="m-0 text-[length:var(--pxd-font-caption)] font-bold text-muted-foreground">
+        {{ t('similarSearch.stats') }}
+      </h3>
       <div
         v-for="stat in draft.stats"
         :key="stat.key"
@@ -172,13 +176,13 @@ function selectWeaponMode(mode: WeaponMode): void {
     </section>
 
     <section v-if="draft.properties.length > 0" class="flex flex-col gap-[var(--pxd-space-xs)]">
-      <h3 class="m-0 text-xs font-bold text-muted-foreground">
+      <h3 class="m-0 text-[length:var(--pxd-font-caption)] font-bold text-muted-foreground">
         {{ t('similarSearch.properties') }}
       </h3>
       <label
         v-for="property in draft.properties"
         :key="property.id"
-        class="flex items-center gap-[var(--pxd-space-sm)] text-sm"
+        class="flex items-center gap-[var(--pxd-space-sm)] text-[length:var(--pxd-font-body)]"
         :data-similar-property="property.id"
       >
         <Checkbox
@@ -194,7 +198,7 @@ function selectWeaponMode(mode: WeaponMode): void {
         <Input
           size="sm"
           type="number"
-          class="w-20"
+          class="w-[var(--pxd-preview-bound-input-width,52px)] text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           :placeholder="t('tierDropdown.minPlaceholder')"
           :model-value="property.threshold ?? ''"
           :disabled="disabled || !property.enabled"

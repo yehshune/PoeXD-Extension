@@ -176,6 +176,11 @@ export const LAYOUT_TOKENS = Object.freeze({
   // Pinned Item expanded icon frame size (Scale-aware, Density invariant)
   pinnedIconBoxSizePx: 88,
   pinnedIconBoxSizeVar: '--pxd-pinned-icon-box-size',
+  // Similar Item Search floating panel geometry (Scale-aware, Density invariant)
+  similarPanelWidthPx: 440,
+  similarPanelWidthVar: '--pxd-similar-panel-width',
+  similarPanelMaxHeightPx: 720,
+  similarPanelMaxHeightVar: '--pxd-similar-panel-max-height',
 } as const);
 
 // --- 4. Spacing System (Density & Scale Aware) ---
@@ -656,6 +661,10 @@ export function createUiRuntimeTokenValues(
       LAYOUT_TOKENS.previewBoundInputWidthPx * scale,
     ),
     [LAYOUT_TOKENS.pinnedIconBoxSizeVar]: formatPx(LAYOUT_TOKENS.pinnedIconBoxSizePx * scale),
+    [LAYOUT_TOKENS.similarPanelWidthVar]: formatPx(LAYOUT_TOKENS.similarPanelWidthPx * scale),
+    [LAYOUT_TOKENS.similarPanelMaxHeightVar]: formatPx(
+      LAYOUT_TOKENS.similarPanelMaxHeightPx * scale,
+    ),
 
     // 3. Scale-aware Control Heights (直接依照 Scale 縮放，無 floor clamp)
     [LAYOUT_TOKENS.controlHeightSmVar]: formatPx(COMPONENT_SIZE_SPECS.sm.heightPx * scale),

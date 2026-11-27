@@ -34,6 +34,21 @@ import {
 export type SimilarSearchOpener = (resultId: string, row: Element) => void;
 
 const STAT_FIELD_SELECTOR = '[data-field^="stat."]';
+const PROPERTY_FIELD_IDS = new Set([
+  'ar',
+  'ev',
+  'es',
+  'ward',
+  'dps',
+  'pdps',
+  'edps',
+  'damage',
+  'aps',
+  'crit',
+]);
+const PROPERTY_FIELD_SELECTOR = [...PROPERTY_FIELD_IDS]
+  .map((field) => `[data-field="${field}"]`)
+  .join(', ');
 const HIGH_SIMILARITY = 0.95;
 const MID_SIMILARITY = 0.75;
 
@@ -71,7 +86,7 @@ export class ResultSimilarButtonAdapter {
       mountLeftAction(row, this.createButton(id, row), this.doc);
       injected = true;
     }
-    if (injected) ensureResultEnhancementStyle('similar-search', this.doc);
+    if (injected) ensureResultEnhancementStyle('similar-search-button', this.doc);
   }
 
   refreshLocale(): void {
@@ -102,6 +117,7 @@ export class ResultSimilarButtonAdapter {
 
   private removeInjected(): void {
     removeLeftActionsByClass(RESULT_SIMILAR_BUTTON_CLASS, this.doc);
+    removeResultEnhancementStyle('similar-search-button', this.doc);
   }
 }
 
@@ -136,7 +152,7 @@ export class ResultSimilarMarksAdapter {
     );
     const root = this.doc.querySelector(TRADE_RESULTS_SELECTOR);
     if (root) this.apply(root);
-    if (!view) removeResultEnhancementStyle('similar-search', this.doc);
+    if (!view) removeResultEnhancementStyle('similar-search-marks', this.doc);
   }
 
   apply(container: Element): void {
@@ -145,7 +161,7 @@ export class ResultSimilarMarksAdapter {
       if (score && this.view) this.markRow(row, score, this.view);
       else this.clearRow(row);
     }
-    if (this.view) ensureResultEnhancementStyle('similar-search', this.doc);
+    if (this.view) ensureResultEnhancementStyle('similar-search-marks', this.doc);
   }
 
   refreshLocale(): void {
@@ -175,6 +191,19 @@ export class ResultSimilarMarksAdapter {
       );
       const target = field.parentElement ?? field;
       if (key) target.setAttribute(RESULT_SIMILAR_MARK_ATTR, score.marks[key]);
+      else target.removeAttribute(RESULT_SIMILAR_MARK_ATTR);
+    });
+    row.querySelectorAll(PROPERTY_FIELD_SELECTOR).forEach((field) => {
+      const propertyId = field.getAttribute('data-field') ?? '';
+      if (!PROPERTY_FIELD_IDS.has(propertyId)) return;
+      const inAdditional = field.closest('.itemPopupAdditional') !== null;
+      const target = inAdditional ? field : (field.parentElement ?? field);
+      if (field.classList.contains('invisible')) {
+        target.removeAttribute(RESULT_SIMILAR_MARK_ATTR);
+        return;
+      }
+      const mark = score.marks[propertyId];
+      if (mark) target.setAttribute(RESULT_SIMILAR_MARK_ATTR, mark);
       else target.removeAttribute(RESULT_SIMILAR_MARK_ATTR);
     });
   }

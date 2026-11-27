@@ -1865,6 +1865,11 @@ export const ZH_TW_MESSAGES = {
   'similarSearch.notEligible': '只有已鑑定的稀有裝備可以找相似',
   'similarSearch.renderFailed': '無法顯示找相似的結果',
   'similarSearch.total': '{total} 筆',
+  'similarSearch.summaryStats': '{count} 詞綴',
+  'similarSearch.summaryRequired': '{count} 必要',
+  'similarSearch.summaryProperties': '{count} 屬性',
+  'similarSearch.priceOrder': '計入價格',
+  'similarSearch.priceOrderTitle': '在依相似度排序時同時考量換算價格',
 } as const;
 
 export type I18nKey = keyof typeof ZH_TW_MESSAGES;

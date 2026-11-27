@@ -7,7 +7,7 @@ import { ConfigProvider } from 'reka-ui';
 import SimilarSearchPanel from '@/components/similar-search/SimilarSearchPanel.vue';
 import { applyThemeToHost, type ThemeOverridesInput } from '@/lib/theme/theme-runtime';
 import { DEFAULT_THEME_ID } from '@/lib/theme/theme-contract';
-import { syncUiRuntimeTokens } from '@/lib/tokens';
+import { LAYOUT_TOKENS, syncUiRuntimeTokens } from '@/lib/tokens';
 import type { PoeVersion } from '@/utils/trade-context';
 import { appendShadowHostStyle } from './shadow-host-style';
 import {
@@ -33,11 +33,8 @@ export interface SimilarPanelHost {
 
 const GAP = 6;
 const MARGIN = 8;
-const PANEL_WIDTH = 440;
 /** 一側至少要有這麼高才往那一側開，否則佔滿視窗高度 */
 const MIN_COMFORT_HEIGHT = 360;
-/** 空間再多，面板也不超過這個高度 */
-const PANEL_MAX_HEIGHT = 720;
 
 const HOST_CSS = `
   :host {
@@ -64,8 +61,9 @@ export type SimilarPanelPlacement = { left: number; maxHeight: number } & (
 export function panelPosition(
   anchor: SimilarPanelAnchor,
   viewport: { width: number; height: number },
+  panelWidth: number = LAYOUT_TOKENS.similarPanelWidthPx,
 ): SimilarPanelPlacement {
-  const left = Math.max(MARGIN, Math.min(anchor.left, viewport.width - PANEL_WIDTH - MARGIN));
+  const left = Math.max(MARGIN, Math.min(anchor.left, viewport.width - panelWidth - MARGIN));
   const below = viewport.height - anchor.bottom - GAP - MARGIN;
   if (below >= MIN_COMFORT_HEIGHT) return { top: anchor.bottom + GAP, left, maxHeight: below };
   const above = anchor.top - GAP - MARGIN;
@@ -99,11 +97,13 @@ export function mountSimilarSearchPanelHost(input: {
     viewport.value = { width: window.innerWidth, height: window.innerHeight };
   };
   window.addEventListener('resize', onResize);
+  const scale = shallowRef(1);
   let appearance: SimilarPanelAppearance = {};
   let mounted: MountedPanel | null = null;
   let disposed = false;
 
   const applyAppearance = () => {
+    scale.value = appearance.fontSizeScale ?? 1;
     if (!mounted) return;
     applyThemeToHost(
       mounted.host,
@@ -111,7 +111,7 @@ export function mountSimilarSearchPanelHost(input: {
       appearance.themeCustomOverrides as ThemeOverridesInput,
     );
     syncUiRuntimeTokens(mounted.host, {
-      scale: appearance.fontSizeScale ?? 1,
+      scale: scale.value,
       density: appearance.densityScale ?? 1,
     });
   };
@@ -119,18 +119,21 @@ export function mountSimilarSearchPanelHost(input: {
   const render = () => {
     const current = state.value;
     if (!current.open || !current.anchor) return null;
-    const placement = panelPosition(current.anchor, viewport.value);
+    const panelWidth = LAYOUT_TOKENS.similarPanelWidthPx * scale.value;
+    const panelMaxHeight = LAYOUT_TOKENS.similarPanelMaxHeightPx * scale.value;
+    const placement = panelPosition(current.anchor, viewport.value, panelWidth);
     return h(ConfigProvider, { teleportTo: portal.value ?? undefined, scrollBody: false }, () =>
       h('div', { style: placementStyle(placement) }, [
         h(SimilarSearchPanel, {
           state: current,
-          maxHeight: Math.min(placement.maxHeight, PANEL_MAX_HEIGHT),
+          maxHeight: Math.min(placement.maxHeight, panelMaxHeight),
           version,
           homeKey: HOME_BATCH_KEY,
           onUpdateDraft: (update: Parameters<SimilarSearchSession['updateDraft']>[0]) =>
             session.updateDraft(update),
           onStart: () => void session.start(),
           onActivate: (key: string) => void session.activate(key),
+          onSetPriceOrder: (enabled: boolean) => void session.setPriceOrder(enabled),
           onBack: () => void session.backToMySearch(),
           onClose: () => void session.close(),
         }),
@@ -141,6 +144,7 @@ export function mountSimilarSearchPanelHost(input: {
   const onMount = (container: HTMLElement, shadow: ShadowRoot, host: HTMLElement) => {
     appendShadowHostStyle(shadow, HOST_CSS);
     container.style.fontFamily = "'Microsoft JhengHei', '微軟正黑體', sans-serif";
+    container.style.fontSize = 'var(--pxd-font-secondary)';
     container.style.color = 'var(--foreground)';
     const portalTarget = document.createElement('div');
     shadow.appendChild(portalTarget);

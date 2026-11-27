@@ -50,6 +50,12 @@ test.describe('找相似', () => {
     await panel.locator('[data-similar-start]').click();
     await expect(panel).toHaveAttribute('data-phase', 'done');
     expect(searches.length - officialSearches).toBe(4);
+    await expect(panel.locator('[data-similar-summary]')).toBeVisible();
+    await expect(panel.locator('[data-similar-draft]')).toHaveCount(0);
+    await panel.locator('[data-similar-edit]').click();
+    await expect(panel.locator('[data-similar-draft]')).toBeVisible();
+    await panel.locator('[data-similar-collapse]').click();
+    await expect(panel.locator('[data-similar-draft]')).toHaveCount(0);
     await expect(panel.locator('[data-similar-tab]')).toHaveText([
       /My search/,
       /Strict/,
@@ -62,6 +68,15 @@ test.describe('找相似', () => {
       'aria-pressed',
       'true',
     );
+    await expect(panel.locator('[data-similar-price-order]')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    await panel.locator('[data-similar-price-order]').click();
+    await expect(panel.locator('[data-similar-price-order]')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await expect(page.locator('.results .row[data-id] .poexd-similar-badge')).toHaveCount(
       POE1_FETCH.result.length,
     );
@@ -70,12 +85,52 @@ test.describe('找相似', () => {
     await panel.locator('[data-similar-tab="home"]').click();
     await expect(page.locator('.poexd-similar-badge')).toHaveCount(0);
     expect((await storeLocalIds(page)).active).toBe('search_1');
+    await expect(page.locator('#poexd-result-similar-search-button-style')).toHaveCount(1);
+    await expect(page.locator('#poexd-result-similar-search-marks-style')).toHaveCount(0);
 
     await panel.locator('[data-similar-back]').click();
     await expect(panel.locator('[data-similar-tab]')).toHaveCount(0);
     expect(await storeLocalIds(page)).toEqual({ ids: ['search_1'], active: 'search_1' });
     await expect(page.locator('.results .row[data-id]')).toHaveCount(POE1_FETCH.result.length);
+    await expect(page.locator('#poexd-result-similar-search-button-style')).toHaveCount(1);
 
+    expect(pageErrors).toEqual([]);
+    expect(network.blocked).toEqual([]);
+  });
+
+  test('不適用的物品（傳奇／未鑑定）不顯示相似按鈕', async ({ page, pageErrors, network }) => {
+    const rare = POE1_FETCH.result[0];
+    const unique = {
+      ...POE1_FETCH.result[1],
+      id: 'unique-ineligible-row',
+      item: { ...POE1_FETCH.result[1].item, rarity: 'Unique', frameType: 3, frameTypeId: 'Unique' },
+    };
+    const unidentified = {
+      ...POE1_FETCH.result[2],
+      id: 'unidentified-ineligible-row',
+      item: { ...POE1_FETCH.result[2].item, identified: false },
+    };
+    await page.route('**/api/trade/search/*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        json: {
+          id: 'mixed-eligibility-search',
+          result: [rare.id, unique.id, unidentified.id],
+          total: 3,
+        },
+      });
+    });
+    await page.route('**/api/trade/fetch/*', async (route) => {
+      await route.fulfill({ status: 200, json: { result: [rare, unique, unidentified] } });
+    });
+
+    await page.goto(TRADE1_SEARCH_URL);
+    await expect(page.locator('.results .row[data-id]')).toHaveCount(3);
+    await expect(page.locator(`.row[data-id="${rare.id}"] .poexd-similar-btn`)).toHaveCount(1);
+    await expect(page.locator(`.row[data-id="${unique.id}"] .poexd-similar-btn`)).toHaveCount(0);
+    await expect(page.locator(`.row[data-id="${unidentified.id}"] .poexd-similar-btn`)).toHaveCount(
+      0,
+    );
     expect(pageErrors).toEqual([]);
     expect(network.blocked).toEqual([]);
   });

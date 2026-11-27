@@ -1,17 +1,23 @@
 /**
- * 在一般市集頁接上找相似（ADR-0020）：結果列的「相似」按鈕 → 工作階段 → 面板與列標記。
+ * 在市集頁（一般搜尋頁與線上搜尋主控台）接上找相似（ADR-0020）：
+ * 結果列的「相似」按鈕 → 工作階段 → 面板與列標記。
  * 搜尋由頁面端以使用者自己的登入送出；每一批結果經 Cross-World RPC 交給官方 store 顯示。
  */
 import { requestMainWorld } from '@/utils/cross-world-rpc';
 import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
 import { loadExtensionJson } from '@/utils/extension-json-cache';
 import { t } from '@/utils/i18n';
+import type { TradePageRole } from '@/utils/live-search-contract';
 import type { Preferences } from '@/utils/preferences';
+import { convertPrice, type CurrencyRateSnapshot } from '@/utils/price-comparison';
+import type { FetchedResult } from '@/utils/similar-item-search';
 import { provideSimilarSearchEntry } from '@/utils/similar-search-entry';
 import type { PoeVersion } from '@/utils/trade-context';
+import { isPriceConversionSupported } from '@/utils/trade-realms';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
 import { createPoeEventCriteriaOverlayChannel } from './criteria-overlay-manager';
 import { LiveSearchFetchRateGate } from './live-search-fetch-rate-gate';
+import { fetchCurrencyRates } from './result-enhancement-host-port';
 import type { ResultEnhancementPipeline } from './result-enhancement-pipeline';
 import {
   mountSimilarSearchPanelHost,
@@ -27,13 +33,17 @@ import { createSimilarTradeTransport } from './similar-search-transport';
 export interface InstallSimilarSearchInput {
   ctx: unknown;
   version: PoeVersion;
+  pageRole?: TradePageRole;
   pipeline: Pick<ResultEnhancementPipeline, 'setSimilarSearchOpener' | 'setSimilarMarksView'>;
   cache: TradeResultCache;
   preferences: {
     read(): Readonly<Preferences>;
     subscribe(listener: (snapshot: Readonly<Preferences>) => void): () => void;
+    update?: (patch: Partial<Preferences>) => unknown;
   };
   getLeague(): string | undefined;
+  loadRates?: (league: string) => Promise<CurrencyRateSnapshot | undefined>;
+  isPriceConversionSupported?: () => boolean;
 }
 
 const RPC_TIMEOUT_MS = 5000;
@@ -83,8 +93,41 @@ function anchorOf(element: Element): SimilarPanelAnchor {
   return { top, left, bottom, right };
 }
 
+/** 依匯率快照把一筆 `/fetch` 結果的標價換算成神聖石，供價格感知排序使用 */
+export function createPriceInDivineConverter(
+  rates: CurrencyRateSnapshot | undefined,
+): ((result: FetchedResult) => number | undefined) | undefined {
+  if (!rates) return undefined;
+  const divineRate = Object.hasOwn(rates.rates, 'divine') ? rates.rates.divine : undefined;
+  if (typeof divineRate !== 'number' || !Number.isFinite(divineRate) || divineRate <= 0) {
+    return undefined;
+  }
+  return (result) => {
+    const price = (
+      result.listing as { price?: { amount?: unknown; currency?: unknown } } | undefined
+    )?.price;
+    if (
+      typeof price?.amount !== 'number' ||
+      !Number.isFinite(price.amount) ||
+      price.amount <= 0 ||
+      typeof price.currency !== 'string'
+    ) {
+      return undefined;
+    }
+    if (price.currency === 'divine') return price.amount;
+    const primaryValue =
+      price.currency === rates.primary
+        ? price.amount
+        : convertPrice({ amount: price.amount, currency: price.currency }, rates);
+    return primaryValue !== undefined ? primaryValue / divineRate : undefined;
+  };
+}
+
 export function installSimilarSearch(input: InstallSimilarSearchInput): () => void {
   const { version, pipeline, cache, preferences } = input;
+  const pageRole: TradePageRole = input.pageRole ?? 'normal';
+  const supportsPriceConversion = input.isPriceConversionSupported ?? isPriceConversionSupported;
+  const loadRates = input.loadRates ?? ((league: string) => fetchCurrencyRates(version, league));
   const searchGate = new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 });
   const fetchGate = new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 });
   const session = new SimilarSearchSession({
@@ -92,7 +135,7 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
     cache,
     getLeague: input.getLeague,
     loadEnglishStats: () => loadEnglishStatText(version),
-    readStatus: readPageStatus,
+    readStatus: pageRole === 'normal' ? readPageStatus : async () => undefined,
     readPreferences: () => {
       const snapshot = preferences.read();
       return {
@@ -100,6 +143,17 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
         scope: snapshot.similarSearchScope,
         weaponMode: snapshot.similarSearchWeaponMode,
       };
+    },
+    savePreferences: (patch) => {
+      void preferences.update?.({
+        ...(patch.tolerance !== undefined ? { similarSearchTolerance: patch.tolerance } : {}),
+        ...(patch.scope !== undefined ? { similarSearchScope: patch.scope } : {}),
+        ...(patch.weaponMode !== undefined ? { similarSearchWeaponMode: patch.weaponMode } : {}),
+      });
+    },
+    loadPriceInDivine: async (league) => {
+      if (!preferences.read().enablePriceComparison || !supportsPriceConversion()) return undefined;
+      return createPriceInDivineConverter(await loadRates(league));
     },
     createTransport: (league) =>
       createSimilarTradeTransport({
@@ -126,11 +180,14 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
   pipeline.setSimilarSearchOpener((resultId, row) => {
     void session.open(resultId, anchorOf(row));
   });
-  // 釘選物品與結果看板的入口：面板放在側邊欄裡被點的那一列旁邊
-  const stopEntry = provideSimilarSearchEntry({
-    version,
-    open: (item, anchor) => void session.openItem(item, anchorOf(anchor)),
-  });
+  // 釘選物品與結果看板的入口只在一般頁提供：面板放在側邊欄裡被點的那一列旁邊
+  const stopEntry =
+    pageRole === 'normal'
+      ? provideSimilarSearchEntry({
+          version,
+          open: (item, anchor) => void session.openItem(item, anchorOf(anchor)),
+        })
+      : () => {};
 
   return () => {
     stopEntry();

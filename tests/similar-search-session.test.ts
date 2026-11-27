@@ -42,6 +42,7 @@ function setup(totals: number[] = [3, 40]) {
     restore: vi.fn(async () => ({ ok: true as const, data: { restored: true } })),
   };
   const notify = vi.fn();
+  const savePreferences = vi.fn();
   const deps: SimilarSessionDeps = {
     version: 'poe1',
     cache,
@@ -49,12 +50,20 @@ function setup(totals: number[] = [3, 40]) {
     loadEnglishStats: async () => englishStatText,
     readStatus: async () => 'available',
     readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
+    savePreferences,
     createTransport: () => transport,
     rpc,
     notify,
     translate: (key) => key,
   };
-  return { session: new SimilarSearchSession(deps), rpc, transport, cache, notify };
+  return {
+    session: new SimilarSearchSession(deps),
+    rpc,
+    transport,
+    cache,
+    notify,
+    savePreferences,
+  };
 }
 
 describe('SimilarSearchSession', () => {
@@ -161,6 +170,100 @@ describe('SimilarSearchSession', () => {
     await session.close();
     expect(rpc.restore).toHaveBeenCalled();
     expect(session.getState()).toMatchObject({ open: false, batches: [] });
+  });
+
+  it('調整容忍度、範圍或武器模式時寫回偏好；只改詞綴狀態時不寫回', async () => {
+    const { session, savePreferences } = setup();
+    await session.open('source', ANCHOR);
+    session.updateDraft((draft) => ({ ...draft, tolerance: 70, scope: 'base' }));
+    expect(savePreferences).toHaveBeenCalledWith({ tolerance: 70, scope: 'base' });
+    savePreferences.mockClear();
+    session.updateDraft((draft) => ({
+      ...draft,
+      stats: draft.stats.map((stat, idx) => (idx === 0 ? { ...stat, role: 'required' } : stat)),
+    }));
+    expect(savePreferences).not.toHaveBeenCalled();
+  });
+
+  it('價格換算可用時提供計入價格排序，切換只更新依相似度批次不重打搜尋', async () => {
+    const cache = new TradeResultCache();
+    cache.ingestResult(chestResult('source', { life: 100, fire: 90, evasion: 50 }), {
+      sourceSearchId: 'user-search',
+      league: 'Covens',
+    });
+    const pricey = {
+      ...chestResult('pricey', { life: 100, fire: 90, evasion: 50 }),
+      listing: { price: { amount: 100, currency: 'divine' } },
+    };
+    const cheap = {
+      ...chestResult('cheap', { life: 95, fire: 90, evasion: 50 }),
+      listing: { price: { amount: 1, currency: 'divine' } },
+    };
+    const transport: DisposableSimilarTransport = {
+      search: vi.fn(async () => ({
+        ok: true as const,
+        data: { id: 'q1', result: ['pricey', 'cheap'], total: 12 },
+      })),
+      fetch: vi.fn(async () => ({ ok: true as const, data: [pricey, cheap] })),
+      dispose: vi.fn(),
+    };
+    const rpc = {
+      show: vi.fn(async (request: SimilarShowBatchRequest) => ({
+        ok: true as const,
+        data: { localId: request.localId, previousLocalId: 'search_1' },
+      })),
+      activate: vi.fn(async () => ({ ok: true as const, data: null })),
+      restore: vi.fn(async () => ({ ok: true as const, data: { restored: true } })),
+    };
+    const session = new SimilarSearchSession({
+      version: 'poe1',
+      cache,
+      // 驗證 getLeague() 為 undefined 時會退回來源物品快取的 league（主控台情境）
+      getLeague: () => undefined,
+      loadEnglishStats: async () => englishStatText,
+      readStatus: async () => undefined,
+      readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
+      loadPriceInDivine: async () => (entry) =>
+        (entry.listing as { price?: { amount?: number } } | undefined)?.price?.amount,
+      createTransport: () => transport,
+      rpc,
+      notify: vi.fn(),
+      translate: (key) => key,
+    });
+    await session.open('source', ANCHOR);
+    await session.start();
+    expect(session.getState().priceOrderAvailable).toBe(true);
+    expect(session.getState().priceOrder).toBe(false);
+    expect(
+      session
+        .getState()
+        .batches.find((b) => b.kind === 'similarity')
+        ?.results.map((r) => r.id),
+    ).toEqual(['pricey', 'cheap']);
+
+    await session.setPriceOrder(true);
+    expect(transport.search).toHaveBeenCalledTimes(1);
+    expect(session.getState().priceOrder).toBe(true);
+    expect(
+      session
+        .getState()
+        .batches.find((b) => b.kind === 'similarity')
+        ?.results.map((r) => r.id),
+    ).toEqual(['cheap', 'pricey']);
+    expect(rpc.show).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        localId: 'poexd_similar_similarity',
+        items: [cheap, pricey],
+      }),
+    );
+
+    await session.setPriceOrder(false);
+    expect(
+      session
+        .getState()
+        .batches.find((b) => b.kind === 'similarity')
+        ?.results.map((r) => r.id),
+    ).toEqual(['pricey', 'cheap']);
   });
 });
 

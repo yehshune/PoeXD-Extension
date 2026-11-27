@@ -47,6 +47,14 @@ describe('LiveSearch Floating UI Scale / Density Foundation Convergence', () => 
       expect(scale085[LAYOUT_TOKENS.mercenaryBuildWidthVar]).toBe('255px');
       expect(scale100[LAYOUT_TOKENS.mercenaryBuildWidthVar]).toBe('300px');
       expect(scale120[LAYOUT_TOKENS.mercenaryBuildWidthVar]).toBe('360px');
+
+      // Similar Item Search floating panel geometry
+      expect(scale085[LAYOUT_TOKENS.similarPanelWidthVar]).toBe('374px');
+      expect(scale100[LAYOUT_TOKENS.similarPanelWidthVar]).toBe('440px');
+      expect(scale120[LAYOUT_TOKENS.similarPanelWidthVar]).toBe('528px');
+      expect(scale085[LAYOUT_TOKENS.similarPanelMaxHeightVar]).toBe('612px');
+      expect(scale100[LAYOUT_TOKENS.similarPanelMaxHeightVar]).toBe('720px');
+      expect(scale120[LAYOUT_TOKENS.similarPanelMaxHeightVar]).toBe('864px');
     });
 
     it('enforces Density-invariant contract for overlay geometries across densities (0.8, 1.0, 1.2)', () => {
@@ -71,6 +79,8 @@ describe('LiveSearch Floating UI Scale / Density Foundation Convergence', () => 
         LAYOUT_TOKENS.temporarySearchDialogWidthVar,
         LAYOUT_TOKENS.temporarySearchDialogMaxHeightVar,
         LAYOUT_TOKENS.mercenaryBuildWidthVar,
+        LAYOUT_TOKENS.similarPanelWidthVar,
+        LAYOUT_TOKENS.similarPanelMaxHeightVar,
       ];
 
       for (const tokenVar of overlayVars) {

@@ -1,17 +1,21 @@
 /**
  * 找相似面板（ADR-0020）把草稿的一列轉成共用預覽列（PreviewStatRow）的 props，事件再轉回草稿調整。
  */
-import type { DraftStat, StatDomainChoice, SimilarBatch } from '@/utils/similar-item-search';
+import type {
+  DraftStat,
+  SimilarBatch,
+  SimilarSearchDraft,
+  StatDomainChoice,
+} from '@/utils/similar-item-search';
+import { statDomainOf } from '@/utils/stat-domain-order';
 import type {
   PreviewStatBound,
   PreviewStatBounds,
 } from '@/components/sidebar/item-preview/PreviewStatRow.vue';
 
-const prefixOf = (key: string): string => key.slice(0, key.indexOf('.'));
-
 /** 共用列用網域前綴；「不限」顯示成預設搜尋代碼的前綴 */
 export function statDomainProps(stat: DraftStat): { domain: string; domains: string[] } {
-  const base = prefixOf(stat.key);
+  const base = statDomainOf(stat.key);
   const toPrefix = (choice: StatDomainChoice): string => (choice === 'any' ? base : choice);
   return {
     domain: toPrefix(stat.domain),
@@ -20,7 +24,7 @@ export function statDomainProps(stat: DraftStat): { domain: string; domains: str
 }
 
 export function domainChoiceOf(stat: DraftStat, prefix: string): StatDomainChoice | undefined {
-  if (prefix === prefixOf(stat.key)) return 'any';
+  if (prefix === statDomainOf(stat.key)) return 'any';
   return (stat.domains ?? []).find((choice) => choice === prefix);
 }
 
@@ -52,14 +56,28 @@ export interface SimilarTabView {
 
 export function tabsOf(batches: readonly SimilarBatch[], homeKey: string): SimilarTabView[] {
   if (batches.length === 0) return [];
+  let relaxedIndex = 0;
   return [
     { key: homeKey, kind: 'home' },
-    ...batches.map((batch) => ({
-      key: batch.key,
-      kind: batch.kind,
-      ...(batch.kind === 'relaxed' ? { index: Number(batch.key.split('-')[1]) } : {}),
-      total: batch.total,
-      inexact: batch.inexact,
-    })),
+    ...batches.map((batch) => {
+      if (batch.kind === 'relaxed') relaxedIndex += 1;
+      return {
+        key: batch.key,
+        kind: batch.kind,
+        ...(batch.kind === 'relaxed' ? { index: batch.relaxedIndex ?? relaxedIndex } : {}),
+        total: batch.total,
+        inexact: batch.inexact,
+      };
+    }),
   ];
+}
+
+/** 展開時找不到的捨棄詞綴以原鍵退回，找得到的轉成詞綴文字供使用者辨識 */
+export function droppedStatLabels(
+  dropped: readonly string[],
+  draft: SimilarSearchDraft | undefined,
+): string[] {
+  if (dropped.length === 0) return [];
+  const textByKey = new Map((draft?.stats ?? []).map((stat) => [stat.key, stat.text]));
+  return dropped.map((key) => textByKey.get(key) ?? key);
 }

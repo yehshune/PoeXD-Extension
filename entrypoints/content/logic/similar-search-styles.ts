@@ -1,5 +1,6 @@
 /**
- * 找相似在官方結果列上的按鈕、Similarity 標章與詞綴標記樣式（注入到頁面 `<head>`）。
+ * 找相似在官方結果列上的按鈕、Similarity 標章與詞綴／屬性標記樣式（注入到頁面 `<head>`）。
+ * 按鈕與標記分開管理，離開合成批次只移除標記樣式，不影響常駐的「相似」按鈕。
  */
 export const RESULT_SIMILAR_BUTTON_CLASS = 'poexd-similar-btn';
 export const RESULT_SIMILAR_BADGE_CLASS = 'poexd-similar-badge';
@@ -9,7 +10,7 @@ const MET = 'oklch(0.72 0.15 150)';
 const WITHIN = 'oklch(0.8 0.13 85)';
 const MISSING = 'oklch(0.65 0.18 25)';
 
-export const SIMILAR_SEARCH_RESULT_CSS = `
+export const SIMILAR_SEARCH_BUTTON_CSS = `
   .${RESULT_SIMILAR_BUTTON_CLASS} {
     order: 0 !important;
     color: oklch(0.8 0.1 230) !important;
@@ -17,16 +18,19 @@ export const SIMILAR_SEARCH_RESULT_CSS = `
   .${RESULT_SIMILAR_BUTTON_CLASS}:hover {
     border-color: oklch(0.55 0.1 230) !important;
   }
+`;
+
+export const SIMILAR_SEARCH_MARKS_CSS = `
   .${RESULT_SIMILAR_BADGE_CLASS} {
     display: inline-block;
     margin-top: 4px;
     padding: 1px 6px;
-    border-radius: 999px;
+    border-radius: 0;
     border: 1px solid currentColor;
     font-size: 11px;
     line-height: 16px;
     font-weight: 600;
-    background: rgba(0, 0, 0, 0.55);
+    background: oklch(0 0 0 / 0.55);
     white-space: nowrap;
   }
   .${RESULT_SIMILAR_BADGE_CLASS}[data-level="high"] { color: ${MET}; }

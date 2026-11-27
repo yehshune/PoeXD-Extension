@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   boundsOf,
   domainChoiceOf,
+  droppedStatLabels,
   statDomainProps,
   tabsOf,
   thresholdFromBound,
 } from '@/components/similar-search/draft-rows';
-import type { DraftStat, SimilarBatch } from '@/utils/similar-item-search';
+import type { DraftStat, SimilarBatch, SimilarSearchDraft } from '@/utils/similar-item-search';
 
 const stat = (patch: Partial<DraftStat> = {}): DraftStat => ({
   key: 'explicit.stat_1',
@@ -43,19 +44,51 @@ describe('找相似面板的列轉換', () => {
     expect(thresholdFromBound(-8, 'max', null)).toBeUndefined();
   });
 
-  it('有批次時第一個分頁是我的搜尋，放寬批次帶序號', () => {
-    const batch = (key: string, kind: SimilarBatch['kind']): SimilarBatch => ({
+  it('有批次時第一個分頁是我的搜尋，放寬批次優先使用 relaxedIndex 並保留順序退回', () => {
+    const batch = (
+      key: string,
+      kind: SimilarBatch['kind'],
+      relaxedIndex?: number,
+    ): SimilarBatch => ({
       key,
       kind,
+      ...(relaxedIndex !== undefined ? { relaxedIndex } : {}),
       total: 12,
       inexact: false,
       results: [],
     });
     expect(tabsOf([], 'home')).toEqual([]);
-    expect(tabsOf([batch('strict', 'strict'), batch('relaxed-2', 'relaxed')], 'home')).toEqual([
+    expect(
+      tabsOf(
+        [
+          batch('strict', 'strict'),
+          batch('relaxed-1', 'relaxed'),
+          batch('relaxed-2', 'relaxed', 2),
+        ],
+        'home',
+      ),
+    ).toEqual([
       { key: 'home', kind: 'home' },
       { key: 'strict', kind: 'strict', total: 12, inexact: false },
+      { key: 'relaxed-1', kind: 'relaxed', index: 1, total: 12, inexact: false },
       { key: 'relaxed-2', kind: 'relaxed', index: 2, total: 12, inexact: false },
+    ]);
+  });
+
+  it('捨棄的詞綴鍵轉成草稿上的詞綴文字，找不到時退回原鍵', () => {
+    const draft: SimilarSearchDraft = {
+      version: 'poe1',
+      category: 'armour.chest',
+      baseType: 'Astral Plate',
+      scope: 'category',
+      tolerance: 80,
+      status: 'securable',
+      stats: [stat({ key: 'explicit.stat_1', text: '+50 to Strength' })],
+      properties: [],
+    };
+    expect(droppedStatLabels(['explicit.stat_1', 'explicit.stat_99'], draft)).toEqual([
+      '+50 to Strength',
+      'explicit.stat_99',
     ]);
   });
 });

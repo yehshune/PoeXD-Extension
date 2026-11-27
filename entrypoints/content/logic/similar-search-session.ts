@@ -8,7 +8,9 @@
 import type { RpcOutcome } from '@/utils/cross-world-rpc';
 import {
   createSimilarSearchDraft,
+  orderBySimilarity,
   runSimilarSearch,
+  type FetchedResult,
   type SimilarBatch,
   type SimilarSearchDraft,
   type SimilarSearchScope,
@@ -53,6 +55,10 @@ export interface SimilarSessionState {
   /** 官方搜尋取代了找相似的結果 */
   replaced: boolean;
   dropped: string[];
+  /** 是否提供價格感知排序（僅在啟用價格換算且匯率可用時提供） */
+  priceOrderAvailable: boolean;
+  /** 依相似度批次是否計入換算價格 */
+  priceOrder: boolean;
 }
 
 export interface SimilarSessionPreferences {
@@ -75,6 +81,11 @@ export interface SimilarSessionDeps {
   /** 頁面目前的販售狀態（`securable`、`available`…） */
   readStatus(): Promise<string | undefined>;
   readPreferences(): SimilarSessionPreferences;
+  savePreferences?: (patch: Partial<SimilarSessionPreferences>) => void;
+  /** 可換算價格時回傳單筆結果換算成神聖石的函式；不支援或關閉價格換算時回傳 undefined */
+  loadPriceInDivine?: (
+    league: string,
+  ) => Promise<((result: FetchedResult) => number | undefined) | undefined>;
   createTransport(league: string): DisposableSimilarTransport;
   rpc: SimilarSessionRpc;
   notify(message: string, tone: 'default' | 'error'): void;
@@ -89,6 +100,8 @@ const INITIAL_STATE: SimilarSessionState = {
   activeKey: HOME_BATCH_KEY,
   replaced: false,
   dropped: [],
+  priceOrderAvailable: false,
+  priceOrder: false,
 };
 
 const localIdOf = (key: string): string => `${SIMILAR_SEARCH_LOCAL_ID_PREFIX}${key}`;
@@ -110,6 +123,9 @@ export class SimilarSearchSession {
   private transport?: DisposableSimilarTransport;
   private englishStatText?: (statId: string) => string | undefined;
   private homeLocalId?: string;
+  private sourceLeague?: string;
+  private runLeague?: string;
+  private priceInDivine?: (result: FetchedResult) => number | undefined;
   /** 這次執行第一個官方 search id；依 Similarity 排序的那一批沒有自己的 id，用它換藏身處 token */
   private runSearchId?: string;
   private runToken = 0;
@@ -139,11 +155,12 @@ export class SimilarSearchSession {
 
   /** 從結果列開啟；物品不適用時提示並回傳 false */
   async open(resultId: string, anchor: SimilarPanelAnchor): Promise<boolean> {
-    return this.openItem(this.deps.cache.get(resultId)?.item, anchor);
+    const cached = this.deps.cache.get(resultId);
+    return this.openItem(cached?.item, anchor, cached?.league);
   }
 
   /** 從釘選物品或結果看板開啟：直接用物品 JSON 當 Source Item */
-  async openItem(item: unknown, anchor: SimilarPanelAnchor): Promise<boolean> {
+  async openItem(item: unknown, anchor: SimilarPanelAnchor, league?: string): Promise<boolean> {
     if (!isRecord(item)) return false;
     await this.reset();
     this.englishStatText ??= await this.deps.loadEnglishStats();
@@ -161,19 +178,31 @@ export class SimilarSearchSession {
       this.deps.notify(this.deps.translate('notEligible'), 'default');
       return false;
     }
+    const itemLeague =
+      typeof item.league === 'string' && item.league.trim() ? item.league : undefined;
+    this.sourceLeague = league ?? itemLeague;
+    this.runLeague = undefined;
+    this.priceInDivine = undefined;
     this.setState({ ...INITIAL_STATE, open: true, anchor, draft, sourceName: nameOf(item) });
     return true;
   }
 
   updateDraft(update: (draft: SimilarSearchDraft) => SimilarSearchDraft): void {
-    if (!this.state.draft || this.state.phase === 'running') return;
-    this.setState({ draft: update(this.state.draft) });
+    const prev = this.state.draft;
+    if (!prev || this.state.phase === 'running') return;
+    const next = update(prev);
+    this.setState({ draft: next });
+    const patch: Partial<SimilarSessionPreferences> = {};
+    if (next.tolerance !== prev.tolerance) patch.tolerance = next.tolerance;
+    if (next.scope !== prev.scope) patch.scope = next.scope;
+    if (next.weaponMode && next.weaponMode !== prev.weaponMode) patch.weaponMode = next.weaponMode;
+    if (Object.keys(patch).length > 0) this.deps.savePreferences?.(patch);
   }
 
   /** 新的一次執行：先移除上一次的合成 search */
   async start(): Promise<void> {
     const draft = this.state.draft;
-    const league = this.deps.getLeague();
+    const league = this.deps.getLeague() ?? this.sourceLeague;
     if (!draft || !league || this.state.phase === 'running' || !this.englishStatText) return;
     await this.removeBatches();
     const token = ++this.runToken;
@@ -182,11 +211,19 @@ export class SimilarSearchSession {
     this.transport?.dispose();
     this.transport = this.deps.createTransport(league);
     this.runSearchId = undefined;
+    this.runLeague = league;
     this.setState({ phase: 'running', batches: [], activeKey: HOME_BATCH_KEY, replaced: false });
+    const priceInDivine = await this.deps.loadPriceInDivine?.(league).catch(() => undefined);
+    if (token !== this.runToken) return;
+    this.priceInDivine = priceInDivine;
+    const priceOrderAvailable = Boolean(priceInDivine);
+    const priceOrder = priceOrderAvailable ? this.state.priceOrder : false;
+    this.setState({ priceOrderAvailable, priceOrder });
     let queue = Promise.resolve();
     const result = await runSimilarSearch(draft, {
       transport: this.transport,
       englishStatText: this.englishStatText,
+      ...(priceOrder && priceInDivine ? { priceInDivine } : {}),
       signal: controller.signal,
       ...(this.deps.now ? { now: this.deps.now } : {}),
       remember: (results, searchId) =>
@@ -214,6 +251,52 @@ export class SimilarSearchSession {
       reason: result.reason,
       dropped: result.dropped,
       progress: undefined,
+    });
+  }
+
+  /** 切換依相似度批次是否計入換算價格；不重打官方搜尋，直接重排並更新合成 search */
+  async setPriceOrder(enabled: boolean): Promise<void> {
+    if (
+      !this.state.priceOrderAvailable ||
+      !this.state.draft ||
+      !this.englishStatText ||
+      this.state.phase === 'running' ||
+      enabled === this.state.priceOrder
+    ) {
+      return;
+    }
+    const existing = this.state.batches.find((batch) => batch.kind === 'similarity');
+    const league = this.runLeague ?? this.deps.getLeague() ?? this.sourceLeague;
+    if (!existing || !league) {
+      this.setState({ priceOrder: enabled });
+      return;
+    }
+    const results = orderBySimilarity(
+      this.state.draft,
+      existing.results.map((item) => item.entry),
+      {
+        englishStatText: this.englishStatText,
+        ...(enabled && this.priceInDivine ? { priceInDivine: this.priceInDivine } : {}),
+      },
+    );
+    const updated: SimilarBatch = { ...existing, results };
+    const outcome = await this.deps.rpc.show({
+      localId: localIdOf(updated.key),
+      realm: this.deps.version === 'poe2' ? 'poe2' : 'pc',
+      league,
+      searchId: updated.searchId ?? this.runSearchId ?? updated.key,
+      items: updated.results.map((result) => result.entry as unknown as SimilarBatchItem),
+      total: updated.total,
+      inexact: updated.inexact,
+    });
+    if (!outcome.ok) {
+      this.deps.notify(this.deps.translate('renderFailed'), 'error');
+      return;
+    }
+    this.setState({
+      batches: this.state.batches.map((batch) => (batch.key === updated.key ? updated : batch)),
+      activeKey: updated.key,
+      priceOrder: enabled,
     });
   }
 

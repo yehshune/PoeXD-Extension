@@ -128,10 +128,12 @@ class SimilarRun {
       return entry ? [entry] : [];
     });
     if (shown.length === 0) return;
-    const key = kind === 'relaxed' ? `relaxed-${++this.relaxedCount}` : kind;
+    const relaxedIndex = kind === 'relaxed' ? ++this.relaxedCount : undefined;
+    const key = relaxedIndex !== undefined ? `relaxed-${relaxedIndex}` : kind;
     this.pushBatch({
       key,
       kind,
+      ...(relaxedIndex !== undefined ? { relaxedIndex } : {}),
       searchId: response.id,
       total: response.total,
       inexact: Boolean(response.inexact),

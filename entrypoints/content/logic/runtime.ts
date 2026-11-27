@@ -527,20 +527,6 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       syncTwoColumnLayout(preferences.read(), pageRole);
       resultPipeline.setPageRole(pageRole);
       resultPipeline.init();
-      if (pageRole === 'normal') {
-        // 找相似（ADR-0020）只在一般頁：主控台頁不顯示「相似」按鈕
-        disposables.add(
-          deps.installSimilarSearch({
-            ctx,
-            version,
-            pipeline: resultPipeline,
-            cache: resultCache,
-            preferences,
-            getLeague: () => deps.getTradeLeague(),
-          }),
-        );
-      }
-
       let liveSearchSession: LiveSearchPrimarySession | null = null;
       if (pageRole === 'live-search-primary') {
         liveSearchSession = deps.createLiveSearchPrimarySession({
@@ -552,6 +538,22 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
         });
         disposables.add(() => liveSearchSession?.dispose());
       }
+
+      // 找相似（ADR-0020）在一般搜尋頁與線上搜尋主控台皆提供
+      disposables.add(
+        deps.installSimilarSearch({
+          ctx,
+          version,
+          pageRole,
+          pipeline: resultPipeline,
+          cache: resultCache,
+          preferences,
+          getLeague: () =>
+            liveSearchSession?.console.primaryController?.read().runtimeLeague ??
+            liveSearchSession?.console.sourceController?.read().selectedLeague ??
+            deps.getTradeLeague(),
+        }),
+      );
 
       // 側邊欄一進官方頁就掛載（版面已先預留，掛載時頁面不位移）
       const stopSidebarPreferences = await deps.mountSidebarLayout(
