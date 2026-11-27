@@ -897,6 +897,16 @@ describe('ResultEnhancementHost', () => {
         'exp',
       ]);
 
+      // 暫停期間即使有其他偏好更新（例如切換找相似目標），也不得把使用者原排序重設為 default
+      await harness.host.applyPreferences(
+        makePrefs({ enablePriceComparison: true, similarSearchGoal: 'upgrade' }),
+      );
+      expect(rowTotal!.querySelector('.poexd-total-controls')).toBeNull();
+      expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
+        'cheap',
+        'exp',
+      ]);
+
       // 回到使用者原搜尋：恢復工具列並重新套回原本選定的 price_desc 排序
       resultSet.innerHTML = makeRowHtml('exp') + makeRowHtml('unpriced') + makeRowHtml('cheap');
       setSimilarBatchActive(false);

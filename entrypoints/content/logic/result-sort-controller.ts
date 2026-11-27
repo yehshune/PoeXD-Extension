@@ -221,6 +221,7 @@ export class ResultSortControllerAdapter {
 
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
+    if (this.paused) return;
     if (!this.isFeatureActive()) {
       this.deactivateAndRestore();
       return;
@@ -230,6 +231,7 @@ export class ResultSortControllerAdapter {
   }
 
   syncSupport(): void {
+    if (this.paused) return;
     if (!this.isFeatureActive()) {
       this.deactivateAndRestore();
       return;
@@ -272,10 +274,7 @@ export class ResultSortControllerAdapter {
       removeSortToolbar(this.doc);
       return;
     }
-    const root = this.doc.querySelector(TRADE_RESULTS_SELECTOR);
-    if (root && this.isFeatureActive()) {
-      this.apply(root);
-    }
+    this.syncSupport();
   }
 
   setSortMode(mode: SortMode): void {
