@@ -531,7 +531,11 @@ describe('createTwoColumnLayoutController', () => {
 
       // ResizeObserver 回報的 borderBoxSize 直接驅動 sync，不需量測
       callbacks[0](
-        [{ borderBoxSize: [{ inlineSize: 900, blockSize: 900 }] } as unknown as ResizeObserverEntry],
+        [
+          {
+            borderBoxSize: [{ inlineSize: 900, blockSize: 900 }],
+          } as unknown as ResizeObserverEntry,
+        ],
         {} as ResizeObserver,
       );
       expect(rectSpy).not.toHaveBeenCalled();

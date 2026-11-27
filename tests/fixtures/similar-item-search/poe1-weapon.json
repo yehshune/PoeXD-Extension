@@ -16,45 +16,25 @@
     },
     {
       "name": "Physical Damage",
-      "values": [
-        [
-          "70-160",
-          1
-        ]
-      ],
+      "values": [["70-160", 1]],
       "displayMode": 0,
       "type": 9
     },
     {
       "name": "Critical Strike Chance",
-      "values": [
-        [
-          "5.50%",
-          0
-        ]
-      ],
+      "values": [["5.50%", 0]],
       "displayMode": 0,
       "type": 12
     },
     {
       "name": "Attacks per Second",
-      "values": [
-        [
-          "1.60",
-          0
-        ]
-      ],
+      "values": [["1.60", 0]],
       "displayMode": 0,
       "type": 13
     },
     {
       "name": "Weapon Range: {0} metres",
-      "values": [
-        [
-          "1.4",
-          0
-        ]
-      ],
+      "values": [["1.4", 0]],
       "displayMode": 3,
       "type": 14
     }

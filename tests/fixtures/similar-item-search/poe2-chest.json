@@ -18,23 +18,13 @@
     },
     {
       "name": "[Armour]",
-      "values": [
-        [
-          "211",
-          1
-        ]
-      ],
+      "values": [["211", 1]],
       "displayMode": 0,
       "type": 16
     },
     {
       "name": "[Evasion|Evasion Rating]",
-      "values": [
-        [
-          "195",
-          1
-        ]
-      ],
+      "values": [["195", 1]],
       "displayMode": 0,
       "type": 17
     }

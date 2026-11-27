@@ -11,12 +11,7 @@
   "properties": [
     {
       "name": "Evasion Rating",
-      "values": [
-        [
-          "591",
-          1
-        ]
-      ],
+      "values": [["591", 1]],
       "displayMode": 0,
       "type": 17
     }

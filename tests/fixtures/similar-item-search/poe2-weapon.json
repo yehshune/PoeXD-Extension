@@ -18,56 +18,31 @@
     },
     {
       "name": "[Quality]",
-      "values": [
-        [
-          "+6%",
-          1
-        ]
-      ],
+      "values": [["+6%", 1]],
       "displayMode": 0,
       "type": 6
     },
     {
       "name": "[Physical] Damage",
-      "values": [
-        [
-          "54-89",
-          1
-        ]
-      ],
+      "values": [["54-89", 1]],
       "displayMode": 0,
       "type": 9
     },
     {
       "name": "Lightning Damage",
-      "values": [
-        [
-          "1-28",
-          6
-        ]
-      ],
+      "values": [["1-28", 6]],
       "displayMode": 0,
       "type": 10
     },
     {
       "name": "[Critical|Critical Hit] Chance",
-      "values": [
-        [
-          "9.66%",
-          1
-        ]
-      ],
+      "values": [["9.66%", 1]],
       "displayMode": 0,
       "type": 12
     },
     {
       "name": "Attacks per Second",
-      "values": [
-        [
-          "1.45",
-          0
-        ]
-      ],
+      "values": [["1.45", 0]],
       "displayMode": 0,
       "type": 13
     }
