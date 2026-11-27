@@ -3,6 +3,7 @@ import {
   boundsOf,
   domainChoiceOf,
   droppedStatLabels,
+  statDisplayLines,
   statDomainProps,
   tabsOf,
   thresholdFromBound,
@@ -75,7 +76,30 @@ describe('找相似面板的列轉換', () => {
     ]);
   });
 
-  it('捨棄的詞綴鍵轉成草稿上的詞綴文字，找不到時退回原鍵', () => {
+  it('草稿詞綴套用共用詞綴翻譯：多行合併逐句翻譯、譯文含換行會拆行、翻不到保留原文', () => {
+    const dict: Record<string, string> = {
+      '+7% to Cold Resistance': '+7% 冰冷抗性',
+      '+10% to Lightning Resistance': '+10% 閃電抗性',
+      'Line A': '譯文第一行\n譯文第二行',
+    };
+    const translate = (line: string) => dict[line];
+
+    expect(
+      statDisplayLines('+7% to Cold Resistance / +10% to Lightning Resistance', translate),
+    ).toEqual(['+7% 冰冷抗性', '+10% 閃電抗性']);
+    expect(statDisplayLines('Line A / Unknown Mod', translate)).toEqual([
+      '譯文第一行',
+      '譯文第二行',
+      'Unknown Mod',
+    ]);
+    expect(statDisplayLines('+50 最大生命', translate)).toEqual(['+50 最大生命']);
+    expect(statDisplayLines('+7% to Cold Resistance / +10% to Lightning Resistance')).toEqual([
+      '+7% to Cold Resistance',
+      '+10% to Lightning Resistance',
+    ]);
+  });
+
+  it('捨棄的詞綴鍵轉成草稿上的詞綴文字（支援翻譯），找不到時退回原鍵', () => {
     const draft: SimilarSearchDraft = {
       version: 'poe1',
       category: 'armour.chest',
@@ -83,12 +107,31 @@ describe('找相似面板的列轉換', () => {
       scope: 'category',
       tolerance: 80,
       status: 'securable',
-      stats: [stat({ key: 'explicit.stat_1', text: '+50 to Strength' })],
+      stats: [
+        stat({ key: 'explicit.stat_1', text: '+50 to Strength' }),
+        stat({
+          key: 'pseudo.pseudo_total_elemental_resistance',
+          text: '+7% to Cold Resistance / +10% to Lightning Resistance',
+        }),
+      ],
       properties: [],
     };
     expect(droppedStatLabels(['explicit.stat_1', 'explicit.stat_99'], draft)).toEqual([
       '+50 to Strength',
       'explicit.stat_99',
     ]);
+    const translate = (line: string) =>
+      ({
+        '+50 to Strength': '+50 力量',
+        '+7% to Cold Resistance': '+7% 冰冷抗性',
+        '+10% to Lightning Resistance': '+10% 閃電抗性',
+      })[line];
+    expect(
+      droppedStatLabels(
+        ['explicit.stat_1', 'pseudo.pseudo_total_elemental_resistance', 'explicit.stat_99'],
+        draft,
+        translate,
+      ),
+    ).toEqual(['+50 力量', '+7% 冰冷抗性 / +10% 閃電抗性', 'explicit.stat_99']);
   });
 });

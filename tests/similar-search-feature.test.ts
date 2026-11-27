@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { nextTick } from 'vue';
 import { describe, expect, it } from 'vitest';
 import {
   ResultSimilarButtonAdapter,
@@ -8,7 +9,16 @@ import {
   createPriceInDivineConverter,
   loadEnglishStatText,
 } from '@/entrypoints/content/logic/similar-search-feature';
-import { panelPosition } from '@/entrypoints/content/logic/similar-search-panel-host';
+import {
+  mountSimilarSearchPanelHost,
+  panelPosition,
+  SIMILAR_PANEL_HOST_TAG,
+} from '@/entrypoints/content/logic/similar-search-panel-host';
+import type {
+  SimilarSearchSession,
+  SimilarSessionState,
+} from '@/entrypoints/content/logic/similar-search-session';
+import { resetI18nStateForTests, setActiveDisplayLocale } from '@/utils/i18n';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { chestResult, englishStatText } from './helpers/similar-search-fixtures';
 
@@ -44,6 +54,29 @@ describe('找相似面板位置', () => {
       top: 8,
       left: 10,
       maxHeight: 484,
+    });
+  });
+
+  it('觸發列位於視窗外（捲出或視窗縮小）時仍夾在視窗邊界內，不會出現負的 top／bottom', () => {
+    expect(
+      panelPosition(
+        { top: 1272, left: 1053, bottom: 1500, right: 1600 },
+        { width: 2217, height: 1090 },
+      ),
+    ).toEqual({
+      bottom: 8,
+      left: 1053,
+      maxHeight: 1074,
+    });
+    expect(panelPosition({ top: 1000, left: 300, bottom: 1120, right: 900 }, viewport)).toEqual({
+      bottom: 8,
+      left: 300,
+      maxHeight: 984,
+    });
+    expect(panelPosition({ top: -300, left: 300, bottom: -50, right: 900 }, viewport)).toEqual({
+      top: 8,
+      left: 300,
+      maxHeight: 984,
     });
   });
 
@@ -234,5 +267,131 @@ describe('結果列按鈕與列標記樣式隔離與屬性標記', () => {
 
     buttonAdapter.cleanup();
     expect(document.getElementById('poexd-result-similar-search-button-style')).toBeNull();
+  });
+});
+
+describe('找相似面板草稿詞綴共用漢化', () => {
+  const flush = async () => {
+    await Promise.resolve();
+    await nextTick();
+    await Promise.resolve();
+    await nextTick();
+  };
+
+  it('未開面板不載入翻譯器；開啟後依顯示語系即時翻譯草稿詞綴，重開不重複載入', async () => {
+    resetI18nStateForTests('zh-TW');
+    const listeners = new Set<(state: SimilarSessionState) => void>();
+    let state: SimilarSessionState = {
+      open: false,
+      phase: 'editing',
+      batches: [],
+      activeKey: 'home',
+      replaced: false,
+      dropped: [],
+      priceOrderAvailable: false,
+      priceOrder: false,
+    };
+    const emitState = (next: SimilarSessionState) => {
+      state = next;
+      listeners.forEach((listener) => listener(state));
+    };
+    const fakeSession = {
+      getState: () => state,
+      subscribe: (listener: (next: SimilarSessionState) => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      updateDraft: () => undefined,
+      start: async () => undefined,
+      activate: async () => undefined,
+      setPriceOrder: async () => undefined,
+      backToMySearch: async () => undefined,
+      close: async () => undefined,
+    } as unknown as SimilarSearchSession;
+
+    const loads: string[] = [];
+    const host = mountSimilarSearchPanelHost({
+      ctx: undefined,
+      version: 'poe1',
+      session: fakeSession,
+      loadModTranslator: async (version, locale) => {
+        loads.push(`${version}:${locale}`);
+        if (locale === 'zh-TW') {
+          return {
+            translate: (line) => (line === '+128 to maximum Life' ? '+128 最大生命' : undefined),
+          };
+        }
+        if (locale === 'zh-CN') {
+          return {
+            translate: (line) => (line === '+128 to maximum Life' ? '+128 最大生命值' : undefined),
+          };
+        }
+        return undefined;
+      },
+    });
+
+    try {
+      await flush();
+      expect(loads).toEqual([]);
+
+      const openState: SimilarSessionState = {
+        ...state,
+        open: true,
+        anchor: { top: 100, left: 200, bottom: 160, right: 600 },
+        sourceName: 'Test Chest',
+        draft: {
+          version: 'poe1',
+          category: 'armour.chest',
+          baseType: 'Astral Plate',
+          scope: 'category',
+          tolerance: 80,
+          status: 'securable',
+          stats: [
+            {
+              key: 'pseudo.pseudo_total_life',
+              id: 'pseudo.pseudo_total_life',
+              text: '+128 to maximum Life',
+              value: 128,
+              role: 'reference',
+              domain: 'any',
+              threshold: 102,
+              customized: false,
+              pseudo: true,
+            },
+          ],
+          properties: [],
+        },
+      };
+      emitState(openState);
+      await flush();
+
+      const shadow = document.querySelector(SIMILAR_PANEL_HOST_TAG)?.shadowRoot;
+      const statLineText = () => shadow?.querySelector('.stat-line')?.textContent?.trim();
+      expect(loads).toEqual(['poe1:zh-TW']);
+      expect(statLineText()).toBe('+128 最大生命');
+
+      // 關閉再重開同一語系不重複載入
+      emitState({ ...openState, open: false });
+      await flush();
+      emitState(openState);
+      await flush();
+      expect(loads).toEqual(['poe1:zh-TW']);
+      expect(statLineText()).toBe('+128 最大生命');
+
+      // 切到英文語系時退回原文
+      setActiveDisplayLocale('en');
+      await flush();
+      expect(loads).toEqual(['poe1:zh-TW', 'poe1:en']);
+      expect(statLineText()).toBe('+128 to maximum Life');
+
+      // 切到簡體中文時即時換成簡中譯文
+      setActiveDisplayLocale('zh-CN');
+      await flush();
+      expect(loads).toEqual(['poe1:zh-TW', 'poe1:en', 'poe1:zh-CN']);
+      expect(statLineText()).toBe('+128 最大生命值');
+    } finally {
+      host.dispose();
+      resetI18nStateForTests('zh-TW');
+    }
   });
 });

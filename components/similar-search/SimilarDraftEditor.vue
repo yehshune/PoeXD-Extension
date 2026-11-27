@@ -25,13 +25,24 @@ import {
   type WeaponMode,
 } from '@/utils/similar-item-search';
 import type { PoeVersion } from '@/utils/trade-context';
-import { boundsOf, domainChoiceOf, statDomainProps, thresholdFromBound } from './draft-rows';
+import {
+  boundsOf,
+  domainChoiceOf,
+  statDisplayLines,
+  statDomainProps,
+  thresholdFromBound,
+  type DraftLineTranslator,
+} from './draft-rows';
 
 /** 找相似面板的草稿編輯：詞綴（帶入、必要、型態、門檻）、屬性、容忍度、範圍、武器比較方式 */
 const props = defineProps({
   draft: { type: Object as PropType<SimilarSearchDraft>, required: true },
   version: { type: String as PropType<PoeVersion>, default: 'poe1' },
   disabled: { type: Boolean, default: false },
+  translateLine: {
+    type: Function as PropType<DraftLineTranslator>,
+    default: undefined,
+  },
 });
 
 const emit = defineEmits<{ update: [update: (draft: SimilarSearchDraft) => SimilarSearchDraft] }>();
@@ -150,7 +161,7 @@ function selectWeaponMode(mode: WeaponMode): void {
           class="min-w-0 flex-1"
           v-bind="statDomainProps(stat)"
           :version="version"
-          :lines="stat.text.split(' / ')"
+          :lines="statDisplayLines(stat.text, translateLine)"
           :title="stat.id"
           :checked="stat.role !== 'ignored'"
           :toggle-disabled="disabled"

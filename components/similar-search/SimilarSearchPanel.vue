@@ -13,7 +13,12 @@ import type { SimilarSearchDraft } from '@/utils/similar-item-search';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { SimilarSessionState } from '@/entrypoints/content/logic/similar-search-session';
 import SimilarDraftEditor from './SimilarDraftEditor.vue';
-import { droppedStatLabels, tabsOf, type SimilarTabView } from './draft-rows';
+import {
+  droppedStatLabels,
+  tabsOf,
+  type DraftLineTranslator,
+  type SimilarTabView,
+} from './draft-rows';
 
 /**
  * 找相似面板（ADR-0020）：草稿編輯、開始、進度、批次分頁、回到我的搜尋。
@@ -25,6 +30,11 @@ const props = defineProps({
   homeKey: { type: String, required: true },
   /** 依擺放位置算出的可用高度；內容超過時在面板內捲動 */
   maxHeight: { type: Number, default: 640 },
+  /** 共用詞綴行翻譯器；未載入或英文語系時為 undefined，保留原文 */
+  translateLine: {
+    type: Function as PropType<DraftLineTranslator>,
+    default: undefined,
+  },
 });
 
 const emit = defineEmits<{
@@ -61,7 +71,9 @@ watch(
 );
 
 const tabs = computed(() => tabsOf(props.state.batches, props.homeKey));
-const droppedLabels = computed(() => droppedStatLabels(props.state.dropped, props.state.draft));
+const droppedLabels = computed(() =>
+  droppedStatLabels(props.state.dropped, props.state.draft, props.translateLine),
+);
 
 const draftSummary = computed(() => {
   const draft = props.state.draft;
@@ -166,6 +178,7 @@ const statusTone = computed(() =>
             :draft="state.draft"
             :version="version"
             :disabled="running"
+            :translate-line="translateLine"
             @update="(update) => emit('update-draft', update)"
           />
           <div

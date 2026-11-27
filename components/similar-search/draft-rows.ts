@@ -72,12 +72,25 @@ export function tabsOf(batches: readonly SimilarBatch[], homeKey: string): Simil
   ];
 }
 
+export type DraftLineTranslator = (line: string) => string | undefined;
+
+/** 草稿的一條詞綴拆成顯示行並套用共用翻譯；翻不到或原文已在地化時保留原文 */
+export function statDisplayLines(text: string, translate?: DraftLineTranslator): string[] {
+  return text.split(' / ').flatMap((line) => (translate?.(line) ?? line).split('\n'));
+}
+
 /** 展開時找不到的捨棄詞綴以原鍵退回，找得到的轉成詞綴文字供使用者辨識 */
 export function droppedStatLabels(
   dropped: readonly string[],
   draft: SimilarSearchDraft | undefined,
+  translate?: DraftLineTranslator,
 ): string[] {
   if (dropped.length === 0) return [];
-  const textByKey = new Map((draft?.stats ?? []).map((stat) => [stat.key, stat.text]));
+  const textByKey = new Map(
+    (draft?.stats ?? []).map((stat) => [
+      stat.key,
+      statDisplayLines(stat.text, translate).join(' / '),
+    ]),
+  );
   return dropped.map((key) => textByKey.get(key) ?? key);
 }

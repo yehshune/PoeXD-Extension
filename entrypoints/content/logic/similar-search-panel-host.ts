@@ -2,13 +2,16 @@
  * 找相似面板（ADR-0020）的 shadow host：浮在觸發的結果列附近，狀態全部來自工作階段。
  * 樣式與主題跟提示框（toast-host.ts）同一套做法。
  */
-import { createApp, h, shallowRef, type App } from 'vue';
+import { createApp, h, shallowRef, watch, type App } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import SimilarSearchPanel from '@/components/similar-search/SimilarSearchPanel.vue';
 import { applyThemeToHost, type ThemeOverridesInput } from '@/lib/theme/theme-runtime';
 import { DEFAULT_THEME_ID } from '@/lib/theme/theme-contract';
 import { LAYOUT_TOKENS, syncUiRuntimeTokens } from '@/lib/tokens';
 import { listenPoeEvent } from '@/utils/event-contracts';
+import { loadExtensionJson } from '@/utils/extension-json-cache';
+import { getActiveDisplayLocaleRef } from '@/utils/i18n';
+import { loadModLineTranslator, type ModLineTranslator } from '@/utils/pob-mod-translator';
 import {
   readSidebarViewportInsets,
   type SidebarViewportInsets,
@@ -100,13 +103,15 @@ export function panelPosition(
     return { top: MARGIN, left, maxHeight: viewport.height - MARGIN * 2 };
   }
   const left = clampHorizontal(anchor.left, viewport.width, panelWidth);
-  const below = viewport.height - anchor.bottom - GAP - MARGIN;
-  if (below >= MIN_COMFORT_HEIGHT) return { top: anchor.bottom + GAP, left, maxHeight: below };
-  const above = anchor.top - GAP - MARGIN;
+  const topBelow = Math.max(MARGIN, anchor.bottom + GAP);
+  const below = viewport.height - topBelow - MARGIN;
+  if (below >= MIN_COMFORT_HEIGHT) return { top: topBelow, left, maxHeight: below };
+  const bottomAbove = Math.max(MARGIN, viewport.height - anchor.top + GAP);
+  const above = viewport.height - bottomAbove - MARGIN;
   if (above >= MIN_COMFORT_HEIGHT) {
-    return { bottom: viewport.height - anchor.top + GAP, left, maxHeight: above };
+    return { bottom: bottomAbove, left, maxHeight: above };
   }
-  return { top: MARGIN, left, maxHeight: viewport.height - MARGIN * 2 };
+  return { top: MARGIN, left, maxHeight: Math.max(0, viewport.height - MARGIN * 2) };
 }
 
 function placementStyle(placement: SimilarPanelPlacement): Record<string, string> {
@@ -120,14 +125,38 @@ interface MountedPanel {
   remove(): void;
 }
 
+const modTranslatorCache = new Map<string, Promise<ModLineTranslator | undefined>>();
+
+function loadCachedModLineTranslator(
+  version: PoeVersion,
+  locale: string,
+): Promise<ModLineTranslator | undefined> {
+  const key = `${version}|${locale}`;
+  const cached = modTranslatorCache.get(key);
+  if (cached) return cached;
+  const task = loadModLineTranslator(loadExtensionJson, { version, locale }).catch(() => {
+    if (modTranslatorCache.get(key) === task) modTranslatorCache.delete(key);
+    return undefined;
+  });
+  modTranslatorCache.set(key, task);
+  return task;
+}
+
 export function mountSimilarSearchPanelHost(input: {
   ctx: unknown;
   version: PoeVersion;
   session: SimilarSearchSession;
+  loadModTranslator?: (
+    version: PoeVersion,
+    locale: string,
+  ) => Promise<ModLineTranslator | undefined>;
 }): SimilarPanelHost {
   const { session, version } = input;
+  const loadModTranslator = input.loadModTranslator ?? loadCachedModLineTranslator;
   const state = shallowRef<SimilarSessionState>(session.getState());
   const portal = shallowRef<HTMLElement | null>(null);
+  const modTranslator = shallowRef<ModLineTranslator | undefined>(undefined);
+  const displayLocale = getActiveDisplayLocaleRef();
   const viewport = shallowRef({ width: window.innerWidth, height: window.innerHeight });
   const onResize = () => {
     viewport.value = { width: window.innerWidth, height: window.innerHeight };
@@ -142,6 +171,28 @@ export function mountSimilarSearchPanelHost(input: {
   let appearance: SimilarPanelAppearance = {};
   let mounted: MountedPanel | null = null;
   let disposed = false;
+  let translatorToken = 0;
+  let loadedLocale: string | undefined;
+
+  // 只在面板開啟時依目前顯示語系載入共用詞綴翻譯；未開啟前零開銷，切換語系即時更新
+  const stopTranslatorWatch = watch(
+    [() => state.value.open, displayLocale],
+    ([open, locale]) => {
+      if (!open) return;
+      if (loadedLocale === locale) return;
+      const token = ++translatorToken;
+      modTranslator.value = undefined;
+      loadedLocale = undefined;
+      void Promise.resolve(loadModTranslator(version, locale))
+        .catch(() => undefined)
+        .then((loaded) => {
+          if (disposed || token !== translatorToken) return;
+          loadedLocale = locale;
+          modTranslator.value = loaded;
+        });
+    },
+    { immediate: true },
+  );
 
   const applyAppearance = () => {
     scale.value = appearance.fontSizeScale ?? 1;
@@ -170,6 +221,10 @@ export function mountSimilarSearchPanelHost(input: {
       panelWidth,
       current.anchor.placement === 'sidebar' ? readSidebarViewportInsets() : undefined,
     );
+    const activeTranslator = modTranslator.value;
+    const translateLine = activeTranslator
+      ? (line: string) => activeTranslator.translate(line)
+      : undefined;
     return h(ConfigProvider, { teleportTo: portal.value ?? undefined, scrollBody: false }, () =>
       h('div', { style: placementStyle(placement) }, [
         h(SimilarSearchPanel, {
@@ -177,6 +232,7 @@ export function mountSimilarSearchPanelHost(input: {
           maxHeight: Math.min(placement.maxHeight, panelMaxHeight),
           version,
           homeKey: HOME_BATCH_KEY,
+          translateLine,
           onUpdateDraft: (update: Parameters<SimilarSearchSession['updateDraft']>[0]) =>
             session.updateDraft(update),
           onStart: () => void session.start(),
@@ -224,6 +280,7 @@ export function mountSimilarSearchPanelHost(input: {
       disposed = true;
       window.removeEventListener('resize', onResize);
       stopWidthPreview();
+      stopTranslatorWatch();
       stopState();
       mounted?.remove();
       mounted = null;
