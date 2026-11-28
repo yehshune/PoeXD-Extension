@@ -1801,7 +1801,6 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.seller.stashTabs': '{count} 个仓库',
   'resultBoard.seller.soldCount': '{count} 件已售出',
   'resultBoard.seller.unitPrice': '单价',
-  'resultBoard.seller.listedAt': '{age}上架',
   'resultBoard.stash.tab': '仓库“{name}”',
   'resultBoard.stash.unknown': '未标注仓库',
   'resultBoard.stash.coords': '格位 ({x}, {y})',

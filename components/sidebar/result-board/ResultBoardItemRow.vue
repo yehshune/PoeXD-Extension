@@ -79,14 +79,14 @@ const converted = computed(() => {
 
 /**
  * 灰色資訊：購買狀態（展開時附上刊登多久前）。
- * 物品清單不放賣家帳號（改在展開明細），收合列也不顯示刊登時間（名稱下方改放標價）；
- * 賣家清單不放上架時間（賣家層級已顯示）與格位（改在展開明細）。
+ * 收合列不顯示刊登時間（名稱下方改放標價）；
+ * 物品清單不放賣家帳號（改在展開明細），賣家清單格位改在展開明細。
  * 需私訊／AFK／離線以顏色區分。
  */
 const metaParts = computed<MetaPart[]>(() => {
   const { seller, instantBuyout } = props.entry;
   const parts: MetaPart[] = [];
-  const age = props.expanded && !props.pickable ? formatAge(props.entry.indexedAt) : '';
+  const age = props.expanded ? formatAge(props.entry.indexedAt) : '';
   if (age) parts.push({ text: age });
   if (!instantBuyout) {
     parts.push({ text: t('common.whisperOnly'), tone: 'caution' });

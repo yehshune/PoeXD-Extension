@@ -1035,13 +1035,14 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     await flush();
     expect(writeText).toHaveBeenLastCalledWith('"Solar Edge" "Vaal Regalia" "~b/o 5 chaos"');
 
-    // 格位不放在物品列外層，展開物品後在明細顯示 1-based 座標
+    // 格位與上架時間不放在物品收合列，展開物品後顯示上架時間與 1-based 座標
     const metas = Array.from(groups[0].querySelectorAll('[data-board-entry-meta]')).map(
       (el) => el.textContent ?? '',
     );
-    expect(metas.some((meta) => meta.includes('格位'))).toBe(false);
+    expect(metas).toEqual([]);
     groups[0].querySelector<HTMLElement>('[data-board-entry-toggle]')!.click();
     await flush();
+    expect(groups[0].querySelector('[data-board-entry-meta]')?.textContent?.trim()).not.toBe('');
     expect(groups[0].querySelector('[data-board-entry-coords]')?.textContent?.trim()).toBe(
       '格位 (2, 10)',
     );
@@ -1151,11 +1152,11 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     ).map((el) => el.textContent?.trim());
     expect(headerLines[0]).toBe('SellerB#2');
     expect(headerLines[1]).not.toContain('SellerB#2');
-    // 價格區間加上「單價」前綴，不會被誤認為件數；上架時間只在賣家層級顯示一次
+    // 價格區間加上「單價」前綴，不會被誤認為件數；上架時間不在賣家外層顯示
     expect(
       sellerWithAccountOnly.querySelector('[data-board-seller-price-range]')?.textContent?.trim(),
     ).toBe('單價5');
-    expect(headerLines[1]).toContain('上架');
+    expect(headerLines[1]).not.toContain('上架');
     expect(
       sellerWithAccountOnly.querySelector('[data-board-currency-icon]')?.getAttribute('alt'),
     ).toBe('chaos');

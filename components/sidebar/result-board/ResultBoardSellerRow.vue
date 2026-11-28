@@ -22,7 +22,7 @@ import BoardCurrencyAmount from './BoardCurrencyAmount.vue';
 import BoardTotalAmount from './BoardTotalAmount.vue';
 import ResultBoardStashGroup from './ResultBoardStashGroup.vue';
 import type { StashSection } from './stash-section';
-import { formatAge, formatAmount } from './result-board-format';
+import { formatAmount } from './result-board-format';
 
 const props = defineProps<{
   seller: SellerSummary;
@@ -94,15 +94,6 @@ const distinctAccount = computed(() =>
     : '',
 );
 
-/** 最近一筆仍可購買的刊登時間：同一位賣家的物品通常一起上架，只在賣家層級顯示一次；已售出的不算 */
-const listedAge = computed(() => {
-  const times = props.seller.entries
-    .filter((entry) => !soldIds.value.has(entry.id))
-    .map((entry) => entry.indexedAt)
-    .filter((value): value is number => value !== undefined);
-  return times.length > 0 ? formatAge(Math.max(...times)) : '';
-});
-
 const extraMeta = computed(() =>
   [
     props.seller.stashTabCount > 1
@@ -111,7 +102,6 @@ const extraMeta = computed(() =>
     props.seller.soldCount > 0 && !props.seller.allSold
       ? t('resultBoard.seller.soldCount', { count: props.seller.soldCount })
       : '',
-    listedAge.value ? t('resultBoard.seller.listedAt', { age: listedAge.value }) : '',
   ].filter(Boolean),
 );
 

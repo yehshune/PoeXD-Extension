@@ -1798,7 +1798,6 @@ export const ZH_TW_MESSAGES = {
   'resultBoard.seller.stashTabs': '{count} 個倉庫',
   'resultBoard.seller.soldCount': '{count} 件已售出',
   'resultBoard.seller.unitPrice': '單價',
-  'resultBoard.seller.listedAt': '{age}上架',
   'resultBoard.stash.tab': '倉庫「{name}」',
   'resultBoard.stash.unknown': '未標示倉庫',
   'resultBoard.stash.coords': '格位 ({x}, {y})',

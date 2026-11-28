@@ -1907,7 +1907,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.seller.stashTabs': '{count} stash tabs',
   'resultBoard.seller.soldCount': '{count} sold',
   'resultBoard.seller.unitPrice': 'Each',
-  'resultBoard.seller.listedAt': 'listed {age}',
   'resultBoard.stash.tab': 'Stash "{name}"',
   'resultBoard.stash.unknown': 'Unspecified stash',
   'resultBoard.stash.coords': 'Slot ({x}, {y})',
