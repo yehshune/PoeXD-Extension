@@ -4,7 +4,7 @@ import { test, expect, POE1_FETCH, TRADE1_SEARCH_URL } from './fixtures';
 /**
  * 找相似（ADR-0020）：結果列的「相似」按鈕開面板 → 開始 → 每一批結果變成官方 store 的合成 search，
  * 在官方結果區顯示並加上 Similarity 標章；回到我的搜尋或按官方搜尋時移除合成 search。
- * 回放的 search 每次都回同樣 5 筆，所以會一路放寬到用完 4 次搜尋。
+ * 回放的 search 每次都回同樣 5 筆：嚴格搜尋不足 10 筆後進地板價探測（≤10 筆即撈完全市場並結束）。
  */
 
 const SIMILAR_PREFIX = 'poexd_similar_';
@@ -49,7 +49,7 @@ test.describe('找相似', () => {
 
     await panel.locator('[data-similar-start]').click();
     await expect(panel).toHaveAttribute('data-phase', 'done');
-    expect(searches.length - officialSearches).toBe(4);
+    expect(searches.length - officialSearches).toBe(2);
     await expect(panel.locator('[data-similar-summary]')).toBeVisible();
     await expect(panel.locator('[data-similar-draft]')).toHaveCount(0);
     await panel.locator('[data-similar-edit]').click();
@@ -60,9 +60,7 @@ test.describe('找相似', () => {
       /My search/,
       /By similarity/,
       /Strict/,
-      /Relaxed 1/,
-      /Relaxed 2/,
-      /Relaxed 3/,
+      /Floor/,
     ]);
     await expect(panel.locator('[data-similar-tab="similarity"]')).toHaveAttribute(
       'aria-pressed',

@@ -3,7 +3,9 @@
  */
 import {
   buildSimilarSearchQuery,
+  defaultCountMin,
   type DraftStat,
+  type SimilarBaseCurrency,
   type SimilarBatch,
   type SimilarSearchDraft,
   type StatDomainChoice,
@@ -53,26 +55,34 @@ export interface SimilarTabView {
   index?: number;
   total?: number;
   inexact?: boolean;
+  priceMax?: number;
+  priceCurrency?: SimilarBaseCurrency;
 }
 
 /**
  * 批次分頁順序：
  * - 「我的搜尋」固定在最前（供分隔線左側暫切對照）。
- * - 「依相似度」彙整批次一旦產生即排在相似批次第一位，其次才是嚴格與放寬批次。
+ * - 「依相似度」彙整批次一旦產生即排在相似批次第一位，其次依執行順序列出各批次。
  */
 export function tabsOf(batches: readonly SimilarBatch[], homeKey: string): SimilarTabView[] {
   if (batches.length === 0) return [];
-  let relaxedIndex = 0;
+  const counters: Partial<Record<SimilarBatch['kind'], number>> = {};
   const similarityTabs: SimilarTabView[] = [];
   const otherTabs: SimilarTabView[] = [];
   for (const batch of batches) {
-    if (batch.kind === 'relaxed') relaxedIndex += 1;
+    const numbered =
+      batch.kind === 'relaxed' || batch.kind === 'staircase' || batch.kind === 'deeper';
+    const nextCount = numbered ? (counters[batch.kind] ?? 0) + 1 : undefined;
+    if (numbered && nextCount !== undefined) counters[batch.kind] = nextCount;
+    const index = numbered ? (batch.stepIndex ?? batch.relaxedIndex ?? nextCount) : undefined;
     const view: SimilarTabView = {
       key: batch.key,
       kind: batch.kind,
-      ...(batch.kind === 'relaxed' ? { index: batch.relaxedIndex ?? relaxedIndex } : {}),
+      ...(index !== undefined ? { index } : {}),
       total: batch.total,
       inexact: batch.inexact,
+      ...(batch.priceMax !== undefined ? { priceMax: batch.priceMax } : {}),
+      ...(batch.priceCurrency !== undefined ? { priceCurrency: batch.priceCurrency } : {}),
     };
     if (batch.kind === 'similarity') similarityTabs.push(view);
     else otherTabs.push(view);
@@ -103,11 +113,16 @@ export function droppedStatLabels(
   return dropped.map((key) => textByKey.get(key) ?? key);
 }
 
-/** 編輯草稿當下預估會因查詢複雜度上限被略過的參考詞綴鍵（涵蓋嚴格與放寬階段） */
+/** 編輯草稿當下預估會因查詢複雜度上限被略過的參考詞綴鍵（涵蓋嚴格與預算階梯／放寬階段） */
 export function predictedDroppedKeys(draft: SimilarSearchDraft | undefined): string[] {
   if (!draft) return [];
+  const refCount = draft.stats.filter((stat) => stat.role === 'reference').length;
   const strictDropped = buildSimilarSearchQuery(draft, { phase: 'strict' }).dropped;
-  const relaxedDropped = buildSimilarSearchQuery(draft, { phase: 'relaxed' }).dropped;
-  if (strictDropped.length === 0 && relaxedDropped.length === 0) return [];
-  return [...new Set([...strictDropped, ...relaxedDropped])];
+  const staircaseDropped = buildSimilarSearchQuery(draft, {
+    phase: 'staircase',
+    countMin: defaultCountMin(refCount),
+    priceMax: 1,
+  }).dropped;
+  if (strictDropped.length === 0 && staircaseDropped.length === 0) return [];
+  return [...new Set([...strictDropped, ...staircaseDropped])];
 }

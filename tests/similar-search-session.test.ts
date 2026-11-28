@@ -20,7 +20,7 @@ afterEach(() => {
   setSimilarBatchActive(false);
 });
 
-function setup(totals: number[] = [3, 40]) {
+function setup(totals: number[] = [3, 8]) {
   const cache = new TradeResultCache();
   cache.ingestResult(chestResult('source', { life: 100, fire: 90, evasion: 50 }), {
     sourceSearchId: 'user-search',
@@ -107,11 +107,11 @@ describe('SimilarSearchSession', () => {
     const state = session.getState();
     expect(state.phase).toBe('done');
     expect(state.reason).toBe('enough');
-    expect(state.batches.map((batch) => batch.key)).toEqual(['strict', 'relaxed-1', 'similarity']);
+    expect(state.batches.map((batch) => batch.key)).toEqual(['strict', 'floor', 'similarity']);
     expect(state.activeKey).toBe('similarity');
     expect(rpc.show.mock.calls.map(([request]) => request.localId)).toEqual([
       'poexd_similar_strict',
-      'poexd_similar_relaxed-1',
+      'poexd_similar_floor',
       'poexd_similar_similarity',
     ]);
     expect(rpc.show.mock.calls[2][0].searchId).toBe('q1');
@@ -132,10 +132,7 @@ describe('SimilarSearchSession', () => {
     await session.open('source', ANCHOR);
     await session.start();
     expect(notify).toHaveBeenCalledWith('renderFailed', 'error');
-    expect(session.getState().batches.map((batch) => batch.key)).toEqual([
-      'relaxed-1',
-      'similarity',
-    ]);
+    expect(session.getState().batches.map((batch) => batch.key)).toEqual(['floor', 'similarity']);
     expect(rpc.show.mock.calls[2][0].searchId).toBe('q1');
   });
 
@@ -151,7 +148,7 @@ describe('SimilarSearchSession', () => {
 
     await session.backToMySearch();
     expect(rpc.restore).toHaveBeenLastCalledWith({
-      localIds: ['poexd_similar_strict', 'poexd_similar_relaxed-1', 'poexd_similar_similarity'],
+      localIds: ['poexd_similar_strict', 'poexd_similar_floor', 'poexd_similar_similarity'],
       homeLocalId: 'search_1',
     });
     expect(session.getState()).toMatchObject({ phase: 'editing', batches: [], open: true });
@@ -164,9 +161,32 @@ describe('SimilarSearchSession', () => {
     await session.start();
     await session.handleOfficialSearch();
     expect(rpc.restore).toHaveBeenLastCalledWith({
-      localIds: ['poexd_similar_strict', 'poexd_similar_relaxed-1', 'poexd_similar_similarity'],
+      localIds: ['poexd_similar_strict', 'poexd_similar_floor', 'poexd_similar_similarity'],
     });
     expect(session.getState()).toMatchObject({ replaced: true, batches: [], phase: 'editing' });
+  });
+
+  it('手動深入搜尋保留既有批次並原地更新依相似度彙整；調整草稿後停用深入搜尋', async () => {
+    const { session } = setup([15, 6]);
+    await session.open('source', ANCHOR);
+    await session.start();
+    expect(session.getState().canSearchDeeper).toBe(true);
+    expect(session.getState().batches.map((batch) => batch.key)).toEqual(['strict', 'similarity']);
+
+    await session.searchDeeper();
+    expect(session.getState().batches.map((batch) => batch.key)).toEqual([
+      'strict',
+      'similarity',
+      'deeper-1',
+    ]);
+    expect(session.getState().batches.filter((batch) => batch.kind === 'similarity')).toHaveLength(
+      1,
+    );
+    expect(session.getState().activeKey).toBe('similarity');
+
+    // 修改草稿後前次延續狀態作廢，避免拿舊進度搜新條件
+    session.updateDraft((draft) => ({ ...draft, tolerance: 70 }));
+    expect(session.getState().canSearchDeeper).toBe(false);
   });
 
   it('關閉面板時移除合成 search；草稿調整在執行中不生效', async () => {

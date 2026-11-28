@@ -17,7 +17,15 @@ export {
   setTolerance,
   setWeaponMode,
 } from './edit';
-export { buildSimilarSearchQuery } from './query';
+export { buildSimilarSearchQuery, defaultCountMin } from './query';
+export {
+  anchorTierOf,
+  combineStatWeights,
+  computeMarketWeights,
+  tierWeightOf,
+  type MarketWeightOptions,
+  type MarketWeightSample,
+} from './weights';
 export {
   orderBySimilarity,
   scoreSimilarity,
@@ -28,11 +36,20 @@ export {
   type SimilarityScore,
   type SimilarSortMode,
 } from './similarity';
-export { runSimilarSearch, SIMILAR_RUN_LIMITS } from './run';
+export {
+  computeStaircaseCaps,
+  pickDeeperCaps,
+  runDeeperSimilarSearch,
+  runSimilarSearch,
+  SIMILAR_RUN_LIMITS,
+} from './run';
 export type {
   FetchedResult,
+  SimilarBaseCurrency,
   SimilarBatch,
   SimilarBatchKind,
+  SimilarPriceProbe,
+  SimilarRunContinuation,
   SimilarRunDeps,
   SimilarRunEvent,
   SimilarRunResult,

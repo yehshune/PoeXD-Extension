@@ -6,6 +6,7 @@ import {
   ResultSimilarMarksAdapter,
 } from '@/entrypoints/content/logic/result-similar-search';
 import {
+  createPriceInBaseConverter,
   createPriceInDivineConverter,
   loadEnglishStatText,
 } from '@/entrypoints/content/logic/similar-search-feature';
@@ -129,6 +130,25 @@ describe('價格換算成神聖石（價格感知排序用）', () => {
     ).toBeCloseTo(0.1);
     expect(poe1({ id: 'd', item: {}, listing: {} })).toBeUndefined();
     expect(createPriceInDivineConverter({ primary: 'chaos', rates: { chaos: 1 } })).toBeUndefined();
+
+    // 換算成官方相對價格基準（PoE1 混沌石、PoE2 崇高石）供預算階梯使用
+    const poe1Base = createPriceInBaseConverter('poe1', {
+      primary: 'chaos',
+      rates: { chaos: 1, divine: 150 },
+    })!;
+    expect(
+      poe1Base({ id: 'a', item: {}, listing: { price: { amount: 2, currency: 'divine' } } }),
+    ).toBe(300);
+    expect(
+      poe1Base({ id: 'b', item: {}, listing: { price: { amount: 40, currency: 'chaos' } } }),
+    ).toBe(40);
+    const poe2Base = createPriceInBaseConverter('poe2', {
+      primary: 'exalted',
+      rates: { exalted: 1, divine: 120 },
+    })!;
+    expect(
+      poe2Base({ id: 'c', item: {}, listing: { price: { amount: 1.5, currency: 'divine' } } }),
+    ).toBe(180);
   });
 });
 
@@ -297,6 +317,7 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       dropped: [],
       priceOrderAvailable: false,
       sortMode: 'similarity',
+      canSearchDeeper: false,
     };
     const emitState = (next: SimilarSessionState) => {
       state = next;
@@ -439,12 +460,21 @@ describe('找相似面板草稿詞綴共用漢化', () => {
         ...openState,
         phase: 'running',
         reason: 'rate-limited',
-        progress: { search: 1, phase: 'strict' },
+        progress: { search: 1, maxSearches: 6, phase: 'strict' },
       });
       await flush();
       expect(shadow?.querySelector('[data-similar-status]')?.className).not.toContain(
         'text-destructive',
       );
+      // 完成且 canSearchDeeper 為 true 時顯示「深入搜尋」按鈕
+      emitState({
+        ...openState,
+        phase: 'done',
+        reason: 'enough',
+        canSearchDeeper: true,
+      });
+      await flush();
+      expect(shadow?.querySelector('[data-similar-deeper]')).not.toBeNull();
       emitState(openState);
       await flush();
 

@@ -93,12 +93,26 @@ export interface SimilarSearchContext {
   weaponMode?: WeaponModePreference;
 }
 
-export type SimilarSearchPhase = 'strict' | 'relaxed';
+export type SimilarSearchPhase =
+  | 'strict'
+  | 'floor'
+  | 'ceiling'
+  | 'staircase'
+  | 'relaxed'
+  | 'deeper';
 
 export interface SimilarSearchQueryOptions {
   phase: SimilarSearchPhase;
-  /** 加權群組的總和下限（執行流程依結果數調整；嚴格搜尋被截斷時也會用到） */
+  /** 加權群組的總和下限（執行流程依結果數調整；截斷時提高） */
   weightMin?: number;
+  /** 放寬時至少需符合的參考詞綴數（官方 `count` 群組，防止缺多條詞的偏科裝） */
+  countMin?: number;
+  /** 價格上限（官方相對價格基準：PoE 1 為混沌石、PoE 2 為崇高石） */
+  priceMax?: number;
+  /** 覆寫每條參考 stat 的權重倍率（預設採 Tier 權重；階梯／深入階段會再乘上動態市場權重） */
+  statWeights?: Readonly<Record<string, number>>;
+  /** 明確指定官方排序方式；省略時依階段與搜尋目標決定 */
+  sort?: 'price' | 'weight';
 }
 
 export interface SimilarSearchQuery {

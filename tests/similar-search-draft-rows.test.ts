@@ -86,6 +86,53 @@ describe('找相似面板的列轉換', () => {
       { key: 'relaxed-1', kind: 'relaxed', index: 1, total: 12, inexact: false },
       { key: 'relaxed-2', kind: 'relaxed', index: 2, total: 12, inexact: false },
     ]);
+
+    // 支援 floor / ceiling / staircase（帶預算上限）/ deeper 批次分頁
+    expect(
+      tabsOf(
+        [
+          batch('floor', 'floor'),
+          batch('ceiling', 'ceiling'),
+          {
+            ...batch('staircase-1', 'staircase'),
+            stepIndex: 1,
+            priceMax: 50,
+            priceCurrency: 'chaos',
+          },
+          {
+            ...batch('deeper-1', 'deeper'),
+            stepIndex: 1,
+            priceMax: 25,
+            priceCurrency: 'chaos',
+          },
+          batch('similarity', 'similarity'),
+        ],
+        'home',
+      ),
+    ).toEqual([
+      { key: 'home', kind: 'home' },
+      { key: 'similarity', kind: 'similarity', total: 12, inexact: false },
+      { key: 'floor', kind: 'floor', total: 12, inexact: false },
+      { key: 'ceiling', kind: 'ceiling', total: 12, inexact: false },
+      {
+        key: 'staircase-1',
+        kind: 'staircase',
+        index: 1,
+        total: 12,
+        inexact: false,
+        priceMax: 50,
+        priceCurrency: 'chaos',
+      },
+      {
+        key: 'deeper-1',
+        kind: 'deeper',
+        index: 1,
+        total: 12,
+        inexact: false,
+        priceMax: 25,
+        priceCurrency: 'chaos',
+      },
+    ]);
   });
 
   it('單邊門檻方向依正負與無數值決定；單項門檻還原恢復跟隨容忍度', () => {

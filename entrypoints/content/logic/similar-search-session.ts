@@ -9,11 +9,14 @@ import type { RpcOutcome } from '@/utils/cross-world-rpc';
 import {
   createSimilarSearchDraft,
   orderBySimilarity,
+  runDeeperSimilarSearch,
   runSimilarSearch,
   type FetchedResult,
   type SimilarBatch,
+  type SimilarRunContinuation,
   type SimilarSearchDraft,
   type SimilarSearchGoal,
+  type SimilarSearchPhase,
   type SimilarSearchScope,
   type SimilarSortMode,
   type SimilarStopReason,
@@ -53,7 +56,12 @@ export interface SimilarSessionState {
   /** 草稿是否已偏離初始推導狀態（供顯示「重設條件」） */
   draftModified: boolean;
   phase: SimilarSessionPhase;
-  progress?: { search: number; phase: 'strict' | 'relaxed' };
+  progress?: {
+    search: number;
+    maxSearches: number;
+    phase: SimilarSearchPhase;
+    priceMax?: number;
+  };
   batches: SimilarBatch[];
   /** 顯示中的批次；`home` 是使用者自己的搜尋 */
   activeKey: string;
@@ -65,6 +73,8 @@ export interface SimilarSessionState {
   priceOrderAvailable: boolean;
   /** 彙整批次的排序方式（相似度／性價比／價格） */
   sortMode: SimilarSortMode;
+  /** 是否有值得補查的價位缺口或放寬空間，供面板顯示「深入搜尋」 */
+  canSearchDeeper: boolean;
 }
 
 export interface SimilarSessionPreferences {
@@ -93,6 +103,10 @@ export interface SimilarSessionDeps {
   loadPriceInDivine?: (
     league: string,
   ) => Promise<((result: FetchedResult) => number | undefined) | undefined>;
+  /** 可換算價格時回傳單筆結果換算成官方基準通貨（PoE1 混沌石／PoE2 崇高石）的函式，用於預算階梯與市場權重 */
+  loadPriceInBase?: (
+    league: string,
+  ) => Promise<((result: FetchedResult) => number | undefined) | undefined>;
   createTransport(league: string): DisposableSimilarTransport;
   rpc: SimilarSessionRpc;
   notify(message: string, tone: 'default' | 'error'): void;
@@ -110,6 +124,7 @@ const INITIAL_STATE: SimilarSessionState = {
   dropped: [],
   priceOrderAvailable: false,
   sortMode: 'similarity',
+  canSearchDeeper: false,
 };
 
 const localIdOf = (key: string): string => `${SIMILAR_SEARCH_LOCAL_ID_PREFIX}${key}`;
@@ -174,6 +189,8 @@ export class SimilarSearchSession {
   private runLeague?: string;
   private initialDraft?: SimilarSearchDraft;
   private priceInDivine?: (result: FetchedResult) => number | undefined;
+  private priceInBase?: (result: FetchedResult) => number | undefined;
+  private continuation?: SimilarRunContinuation;
   /** 這次執行依取得順序去重後的全部候選物品，切換排序模式時從同一份基準重排 */
   private readonly fetchedEntries = new Map<string, FetchedResult>();
   /** 這次執行第一個官方 search id；依 Similarity 排序的那一批沒有自己的 id，用它換藏身處 token */
@@ -236,6 +253,8 @@ export class SimilarSearchSession {
     this.runLeague = undefined;
     this.initialDraft = draft;
     this.priceInDivine = undefined;
+    this.priceInBase = undefined;
+    this.continuation = undefined;
     this.fetchedEntries.clear();
     this.setState({
       ...INITIAL_STATE,
@@ -253,7 +272,8 @@ export class SimilarSearchSession {
     if (!prev || this.state.phase === 'running') return;
     const next = update(prev);
     const draftModified = this.initialDraft ? !draftEquals(next, this.initialDraft) : false;
-    this.setState({ draft: next, draftModified });
+    this.continuation = undefined;
+    this.setState({ draft: next, draftModified, canSearchDeeper: false });
     this.syncDraftPreferences(prev, next);
   }
 
@@ -262,7 +282,8 @@ export class SimilarSearchSession {
     if (!this.initialDraft || this.state.phase === 'running') return;
     const prev = this.state.draft;
     const next = this.initialDraft;
-    this.setState({ draft: next, draftModified: false });
+    this.continuation = undefined;
+    this.setState({ draft: next, draftModified: false, canSearchDeeper: false });
     if (prev) this.syncDraftPreferences(prev, next);
   }
 
@@ -294,6 +315,7 @@ export class SimilarSearchSession {
     this.transport = this.deps.createTransport(league);
     this.runSearchId = undefined;
     this.runLeague = league;
+    this.continuation = undefined;
     this.fetchedEntries.clear();
     this.setState({
       phase: 'running',
@@ -303,10 +325,15 @@ export class SimilarSearchSession {
       reason: undefined,
       dropped: [],
       progress: undefined,
+      canSearchDeeper: false,
     });
-    const priceInDivine = await this.deps.loadPriceInDivine?.(league).catch(() => undefined);
+    const [priceInDivine, priceInBase] = await Promise.all([
+      this.deps.loadPriceInDivine?.(league).catch(() => undefined),
+      this.deps.loadPriceInBase?.(league).catch(() => undefined),
+    ]);
     if (token !== this.runToken) return;
     this.priceInDivine = priceInDivine;
+    this.priceInBase = priceInBase;
     const priceOrderAvailable = Boolean(priceInDivine);
     const sortMode: SimilarSortMode = priceOrderAvailable ? this.state.sortMode : 'similarity';
     this.setState({ priceOrderAvailable, sortMode });
@@ -316,6 +343,7 @@ export class SimilarSearchSession {
       englishStatText: this.englishStatText,
       sortMode,
       ...(priceInDivine ? { priceInDivine } : {}),
+      ...(priceInBase ? { priceInBase } : {}),
       signal: controller.signal,
       ...(this.deps.now ? { now: this.deps.now } : {}),
       remember: (results, searchId) => {
@@ -331,7 +359,14 @@ export class SimilarSearchSession {
       onEvent: (event) => {
         if (token !== this.runToken) return;
         if (event.type === 'searching') {
-          this.setState({ progress: { search: event.search, phase: event.phase } });
+          this.setState({
+            progress: {
+              search: event.search,
+              maxSearches: event.maxSearches,
+              phase: event.phase,
+              ...(event.priceMax !== undefined ? { priceMax: event.priceMax } : {}),
+            },
+          });
         } else if (event.type === 'batch') {
           this.runSearchId ??= event.batch.searchId;
           // 每一批的官方 search id 都要讓結果看板略過（官方會用它換藏身處 token）
@@ -342,11 +377,87 @@ export class SimilarSearchSession {
     });
     await queue;
     if (token !== this.runToken) return;
+    this.continuation = result.continuation;
     this.setState({
       phase: 'done',
       reason: result.reason,
       dropped: result.dropped,
       progress: undefined,
+      canSearchDeeper: result.canSearchDeeper,
+    });
+  }
+
+  /** 手動深入搜尋：保留既有批次，補查價位缺口或再放寬一階並更新彙整排序批次 */
+  async searchDeeper(): Promise<void> {
+    const draft = this.state.draft;
+    const continuation = this.continuation;
+    const league = this.runLeague ?? this.deps.getLeague() ?? this.sourceLeague;
+    if (
+      !draft ||
+      !continuation ||
+      !league ||
+      !this.englishStatText ||
+      this.state.phase !== 'done' ||
+      !this.state.canSearchDeeper
+    ) {
+      return;
+    }
+    const token = ++this.runToken;
+    const controller = new AbortController();
+    this.controller = controller;
+    this.transport ??= this.deps.createTransport(league);
+    this.setState({
+      phase: 'running',
+      reason: undefined,
+      progress: undefined,
+      canSearchDeeper: false,
+    });
+    let queue = Promise.resolve();
+    const result = await runDeeperSimilarSearch(draft, continuation, {
+      transport: this.transport,
+      englishStatText: this.englishStatText,
+      sortMode: this.state.sortMode,
+      ...(this.priceInDivine ? { priceInDivine: this.priceInDivine } : {}),
+      ...(this.priceInBase ? { priceInBase: this.priceInBase } : {}),
+      signal: controller.signal,
+      ...(this.deps.now ? { now: this.deps.now } : {}),
+      remember: (results, searchId) => {
+        results.forEach((entry) => {
+          if (!this.fetchedEntries.has(entry.id)) this.fetchedEntries.set(entry.id, entry);
+        });
+        this.deps.cache.ingestBatch(results, {
+          sourceSearchId: searchId,
+          league,
+          preserveExistingSourceSearchId: true,
+        });
+      },
+      onEvent: (event) => {
+        if (token !== this.runToken) return;
+        if (event.type === 'searching') {
+          this.setState({
+            progress: {
+              search: event.search,
+              maxSearches: event.maxSearches,
+              phase: event.phase,
+              ...(event.priceMax !== undefined ? { priceMax: event.priceMax } : {}),
+            },
+          });
+        } else if (event.type === 'batch') {
+          this.runSearchId ??= event.batch.searchId;
+          if (event.batch.searchId) markSimilarSearchId(event.batch.searchId);
+          queue = queue.then(() => this.showBatch(event.batch, league, token));
+        }
+      },
+    });
+    await queue;
+    if (token !== this.runToken) return;
+    this.continuation = result.continuation;
+    this.setState({
+      phase: 'done',
+      reason: result.reason,
+      dropped: result.dropped.length > 0 ? result.dropped : this.state.dropped,
+      progress: undefined,
+      canSearchDeeper: result.canSearchDeeper,
     });
   }
 
@@ -435,7 +546,14 @@ export class SimilarSearchSession {
     ) {
       this.homeLocalId = previous;
     }
-    this.setState({ batches: [...this.state.batches, batch], activeKey: batch.key });
+    const existingIndex = this.state.batches.findIndex((candidate) => candidate.key === batch.key);
+    const nextBatches =
+      existingIndex >= 0
+        ? this.state.batches.map((candidate, index) =>
+            index === existingIndex ? batch : candidate,
+          )
+        : [...this.state.batches, batch];
+    this.setState({ batches: nextBatches, activeKey: batch.key });
   }
 
   async activate(key: string): Promise<void> {
@@ -457,6 +575,7 @@ export class SimilarSearchSession {
   async backToMySearch(): Promise<void> {
     this.stopRun();
     await this.removeBatches();
+    this.continuation = undefined;
     this.setState({
       phase: 'editing',
       batches: [],
@@ -464,11 +583,13 @@ export class SimilarSearchSession {
       progress: undefined,
       reason: undefined,
       dropped: [],
+      canSearchDeeper: false,
     });
   }
 
   async close(): Promise<void> {
     await this.reset();
+    this.continuation = undefined;
     this.setState({ ...INITIAL_STATE });
   }
 
@@ -478,12 +599,14 @@ export class SimilarSearchSession {
     this.stopRun();
     const localIds = this.state.batches.map((batch) => localIdOf(batch.key));
     this.homeLocalId = undefined;
+    this.continuation = undefined;
     this.setState({
       phase: 'editing',
       batches: [],
       activeKey: HOME_BATCH_KEY,
       replaced: true,
       progress: undefined,
+      canSearchDeeper: false,
     });
     if (localIds.length > 0) await this.deps.rpc.restore({ localIds });
   }

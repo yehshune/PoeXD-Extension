@@ -13,9 +13,12 @@ const score = (lines: Parameters<typeof chestResult>[1], draft = chestDraft()) =
   scoreSimilarity(draft, chestResult('x', lines).item, { englishStatText });
 
 describe('scoreSimilarity', () => {
-  it('每個參考 stat 取 min(實際 / 目標, 1) 的平均；未全達標時 excess 為 0，全達標時 excess 反映平均超出幅度', () => {
-    const partial = score({ life: 150, fire: 45, evasion: 50 });
-    // 生命 1、抗性 45/90 = 0.5、閃避 1（抗性未達標所以 excess 必為 0）
+  it('無階級（工藝／舊格式）詞綴採純等權平均；全達標時 excess 反映平均超出幅度', () => {
+    const untiered = {
+      ...chestDraft(),
+      stats: chestDraft().stats.map((stat) => ({ ...stat, tier: undefined })),
+    };
+    const partial = score({ life: 150, fire: 45, evasion: 50 }, untiered);
     expect(partial.similarity).toBeCloseTo((1 + 0.5 + 1) / 3, 5);
     expect(partial.excess).toBe(0);
     expect(partial.marks).toEqual({
@@ -24,10 +27,31 @@ describe('scoreSimilarity', () => {
       'explicit.stat_124859000': 'met',
     });
 
-    const upgraded = score({ life: 130, fire: 117, evasion: 65 });
-    // 三項皆達標且各高出 30%：Similarity 封頂 1，excess = 0.3
+    const upgraded = score({ life: 130, fire: 117, evasion: 65 }, untiered);
     expect(upgraded.similarity).toBe(1);
     expect(upgraded.excess).toBeCloseTo(0.3, 5);
+  });
+
+  it('依 Tier 加權且對最高階核心詞（T1／T2）未達標施加平方懲罰：缺 T1 比缺 T3 扣分更重', () => {
+    const mixed = {
+      ...chestDraft(),
+      stats: [
+        { ...chestDraft().stats[0], tier: 1 }, // life (T1, w=1.3, anchor)
+        { ...chestDraft().stats[1], tier: 3 }, // fire (T3, w=1.0)
+        { ...chestDraft().stats[2], tier: 3 }, // evasion (T3, w=1.0)
+      ],
+    };
+    const missT1 = score({ fire: 90, evasion: 50 }, mixed);
+    const missT3 = score({ life: 100, fire: 90 }, mixed);
+    const nearAll = score({ life: 80, fire: 72, evasion: 40 }, mixed);
+
+    // 缺 T1 核心詞：(1.0 + 1.0 - 0.35 * 1.3 * 1²) / 3.3 ≈ 0.4682
+    expect(missT1.similarity).toBeCloseTo((2.0 - 0.35 * 1.3) / 3.3, 5);
+    // 缺 T3 次要詞：(1.3 + 1.0) / 3.3 ≈ 0.6970
+    expect(missT3.similarity).toBeCloseTo(2.3 / 3.3, 5);
+    expect(missT3.similarity - missT1.similarity).toBeGreaterThan(0.2);
+    // 全部 80% 達門檻時平方懲罰極小（0.2² = 0.04），接近 80%
+    expect(nearAll.similarity).toBeGreaterThan(0.79);
   });
 
   it('達到門檻但未達原物品數值是「在容忍度內」，完全沒有是「缺少」', () => {
@@ -35,7 +59,9 @@ describe('scoreSimilarity', () => {
     expect(result.marks['pseudo.pseudo_total_life']).toBe('within');
     expect(result.marks['explicit.stat_124859000']).toBe('missing');
     expect(result.actuals['explicit.stat_124859000']).toBe(0);
-    expect(result.similarity).toBeCloseTo(0.85 / 3, 5);
+    // 三項皆 T1 缺兩項：受錨點平方懲罰後仍大於 0（優於完全沒命中者）
+    expect(result.similarity).toBeGreaterThan(0);
+    expect(result.similarity).toBeLessThan(0.2);
   });
 
   it('必要 stat 不計入 Similarity；啟用的屬性要計入', () => {
@@ -55,7 +81,8 @@ describe('scoreSimilarity', () => {
     );
     expect(result.marks).not.toHaveProperty('pseudo.pseudo_total_life');
     expect(result.marks.ev).toBe('missing');
-    expect(result.similarity).toBeCloseTo((1 + 1 + 0.5) / 3, 5);
+    // fire(1.3*1) + evasion(1.3*1) + ev(1.0*0.5) = 3.1 / 3.6
+    expect(result.similarity).toBeCloseTo((1.3 + 1.3 + 0.5) / (1.3 + 1.3 + 1), 5);
     expect(
       scoreSimilarity(setPropertyEnabled(draft, 'ev', false), chestResult('x', {}).item, {
         englishStatText,
@@ -78,7 +105,8 @@ describe('orderBySimilarity', () => {
     const balanced = chestResult('balanced', { life: 90, fire: 81, evasion: 45 });
     const ordered = orderBySimilarity(draft, [lopsided, balanced], { englishStatText });
     expect(ordered.map((entry) => entry.id)).toEqual(['balanced', 'lopsided']);
-    expect(ordered[0].similarity).toBeCloseTo(0.9, 5);
+    // 全部 90%：0.9 - 0.35 * 0.1² = 0.8965
+    expect(ordered[0].similarity).toBeCloseTo(0.8965, 5);
   });
 
   it('同為 100% 時：同級模式優先排貼近原數值者，升級模式優先排超出幅度高者', () => {

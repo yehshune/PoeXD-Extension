@@ -78,20 +78,26 @@ describe('buildSimilarSearchQuery', () => {
     });
   });
 
-  it('升級模式嚴格搜尋：參考 stat 進加權群組（權重 1/目標值、依加權排序），同時在 and 群組要求門檻', () => {
+  it('升級模式嚴格搜尋：參考 stat 進加權群組（權重 Tier/目標值、依加權排序），同時在 and 群組要求門檻', () => {
     const draft = setGoal(draftOf(poe2Weapon, 'poe2'), 'upgrade');
     const { body, dropped } = buildSimilarSearchQuery(draft, { phase: 'strict' });
     expect(dropped).toEqual([]);
     expect(body.sort).toEqual({ 'statgroup.0': 'desc' });
     const query = queryOf(body);
     expect(query.status).toEqual({ option: 'securable' });
+    const expectedWeights = draft.stats
+      .filter((stat) => stat.role === 'reference')
+      .map((stat) => ({
+        id: stat.id,
+        value: {
+          weight:
+            Math.round(((stat.tier === 1 ? 1.3 : stat.tier === 2 ? 1.15 : 1) * 1e6) / stat.value) /
+            1e6,
+        },
+      }));
     expect(query.stats[0]).toEqual({
       type: 'weight',
-      filters: [
-        { id: 'explicit.stat_518292764', value: { weight: 0.214592 } },
-        { id: 'pseudo.pseudo_total_strength', value: { weight: 0.033333 } },
-        { id: 'explicit.stat_748522257', value: { weight: 0.05 } },
-      ],
+      filters: expectedWeights,
     });
     expect(query.stats[1]).toEqual({
       type: 'and',
@@ -125,12 +131,41 @@ describe('buildSimilarSearchQuery', () => {
     const query = queryOf(buildSimilarSearchQuery(draft, { phase: 'strict' }).body);
     expect(query.stats[0]).toEqual({
       type: 'weight',
-      filters: [{ id: 'explicit.stat_876831634', value: { weight: 1 } }],
+      filters: [{ id: 'explicit.stat_876831634', value: { weight: 1.3 } }],
     });
     expect(query.stats[1]).toEqual({
       type: 'and',
       filters: [{ id: 'explicit.stat_876831634', value: {} }],
     });
+  });
+
+  it('地板價與預算階梯查詢：支援 count 群組、trade_filters.price.max 與動態市場權重覆寫', () => {
+    const draft = setStatRole(draftOf(poe2Weapon, 'poe2'), 'explicit.stat_3336890334', 'required');
+    const floor = buildSimilarSearchQuery(draft, { phase: 'floor', countMin: 2 });
+    expect(floor.body.sort).toEqual({ price: 'asc' });
+    const floorQuery = queryOf(floor.body);
+    expect(floorQuery.stats.map((group) => group.type)).toEqual(['count', 'and']);
+    expect(floorQuery.stats[0]).toMatchObject({ type: 'count', value: { min: 2 } });
+    expect(
+      floorQuery.stats[0].filters.every((filter) => Object.keys(filter.value).length === 0),
+    ).toBe(true);
+
+    const staircase = buildSimilarSearchQuery(draft, {
+      phase: 'staircase',
+      countMin: 2,
+      priceMax: 42.2,
+      statWeights: { 'pseudo.pseudo_total_strength': 2.5 },
+    });
+    expect(staircase.body.sort).toEqual({ 'statgroup.0': 'desc' });
+    const staircaseQuery = queryOf(staircase.body);
+    expect(staircaseQuery.stats.map((group) => group.type)).toEqual(['weight', 'count', 'and']);
+    expect(staircaseQuery.filters.trade_filters).toEqual({
+      filters: { price: { max: 43 } },
+    });
+    const strWeight = staircaseQuery.stats[0].filters.find(
+      (filter) => filter.id === 'pseudo.pseudo_total_strength',
+    )?.value.weight;
+    expect(strWeight).toBe(Math.round((2.5 * 1e6) / 30) / 1e6);
   });
 
   it('放寬搜尋：只留必要 stat 的門檻，加權群組用指定的總和下限', () => {

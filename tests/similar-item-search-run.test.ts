@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  computeStaircaseCaps,
+  pickDeeperCaps,
+  runDeeperSimilarSearch,
   runSimilarSearch,
   type FetchedResult,
   type SimilarRunEvent,
@@ -10,7 +13,12 @@ import { TradeResultCache } from '@/utils/trade-result-cache';
 import { chestDraft, chestResult, englishStatText } from './helpers/similar-search-fixtures';
 
 type Query = {
-  stats: { type: string; filters: { id: string }[]; value?: { min?: number } }[];
+  stats: {
+    type: string;
+    filters: { id: string; value?: Record<string, number> }[];
+    value?: { min?: number };
+  }[];
+  filters?: { trade_filters?: { filters?: { price?: { max?: number } } } };
 };
 
 interface ScriptedSearch {
@@ -21,14 +29,17 @@ interface ScriptedSearch {
 
 /** 依序回應的假官方 API：每次搜尋取下一個腳本，fetch 從物品表取 */
 function scriptedTransport(script: ScriptedSearch[], items: Record<string, FetchedResult> = {}) {
-  const searches: Query[] = [];
+  const searches: { query: Query; sort: Record<string, string> }[] = [];
   const fetches: { ids: string[]; searchId: string }[] = [];
   let index = 0;
   const transport: SimilarTradeTransport = {
     async search(body): Promise<TransportOutcome<{ id: string; result: string[]; total: number }>> {
-      searches.push(body.query as Query);
+      searches.push({
+        query: body.query as Query,
+        sort: body.sort as Record<string, string>,
+      });
       const step = script[index++];
-      if (!step) throw new Error('unexpected search');
+      if (!step) throw new Error(`unexpected search #${index}`);
       if (step.fail)
         return { ok: false, rateLimited: step.fail === 'rate-limited', error: step.fail };
       const ids =
@@ -47,22 +58,62 @@ function scriptedTransport(script: ScriptedSearch[], items: Record<string, Fetch
   return { transport, searches, fetches };
 }
 
-const weightMinOf = (query: Query) =>
-  query.stats.find((group) => group.type === 'weight')?.value?.min;
-const andIdsOf = (query: Query) =>
-  query.stats.find((group) => group.type === 'and')?.filters.map((filter) => filter.id) ?? [];
+const weightMinOf = (entry: { query: Query }) =>
+  entry.query.stats.find((group) => group.type === 'weight')?.value?.min;
+const countMinOf = (entry: { query: Query }) =>
+  entry.query.stats.find((group) => group.type === 'count')?.value?.min;
+const andIdsOf = (entry: { query: Query }) =>
+  entry.query.stats.find((group) => group.type === 'and')?.filters.map((filter) => filter.id) ?? [];
+const priceMaxOf = (entry: { query: Query }) =>
+  entry.query.filters?.trade_filters?.filters?.price?.max;
+
+const pricedChest = (
+  id: string,
+  lines: Parameters<typeof chestResult>[1],
+  amount: number,
+  currency = 'chaos',
+): FetchedResult => ({
+  ...chestResult(id, lines),
+  listing: { price: { amount, currency }, hideout_token: `token-${id}` },
+});
+
+const chaosPrice = (entry: FetchedResult): number | undefined =>
+  (entry.listing as { price?: { amount?: number } } | undefined)?.price?.amount;
 
 const run = (
   transport: SimilarTradeTransport,
   extra: Partial<Parameters<typeof runSimilarSearch>[1]> = {},
 ) => runSimilarSearch(chestDraft(), { transport, englishStatText, ...extra });
 
+describe('computeStaircaseCaps 與 pickDeeperCaps', () => {
+  it('computeStaircaseCaps 在地板價與天花板價之間等比切出預算上限，價差過窄時回傳空陣列', () => {
+    expect(computeStaircaseCaps(10, 18, 3)).toEqual([]);
+    expect(computeStaircaseCaps(10, 1000, 3)).toEqual([32, 100, 317]);
+    expect(computeStaircaseCaps(10, 100, 3)).toEqual([22, 47]);
+    expect(computeStaircaseCaps(10, 25, 3)).toEqual([16]);
+  });
+
+  it('pickDeeperCaps 優先挑出相鄰價位帶中相似度跳躍最大的區間幾何中點', () => {
+    const caps = pickDeeperCaps(
+      [
+        { cap: 10, bestSimilarity: 0.45 },
+        { cap: 40, bestSimilarity: 0.5 }, // gap 0.05
+        { cap: 160, bestSimilarity: 0.92 }, // gap 0.42（最大跳躍！）
+        { cap: 640, bestSimilarity: 0.95 }, // gap 0.03
+      ],
+      2,
+    );
+    expect(caps).toEqual([Math.ceil(Math.sqrt(40 * 160)), Math.ceil(Math.sqrt(10 * 40))]);
+  });
+});
+
 describe('runSimilarSearch', () => {
-  it('嚴格搜尋找到 10 筆以上就結束：取前 10 筆，另給一批依 Similarity 排序', async () => {
+  it('嚴格搜尋找到 10 筆以上就結束：取前 10 筆，並標記可深入搜尋探索更便宜近似裝', async () => {
     const { transport, searches, fetches } = scriptedTransport([{ total: 25 }]);
     const result = await run(transport);
 
     expect(result.reason).toBe('enough');
+    expect(result.canSearchDeeper).toBe(true);
     expect(searches).toHaveLength(1);
     expect(andIdsOf(searches[0])).toHaveLength(3);
     expect(fetches).toEqual([
@@ -76,141 +127,193 @@ describe('runSimilarSearch', () => {
     expect(result.batches[0].results[0]).toMatchObject({ id: 's1_1', similarity: 1 });
   });
 
-  it('嚴格搜尋不足 10 筆時放寬：去掉參考 stat 的門檻，加權總和下限從參考數 × 容忍度開始', async () => {
-    const { transport, searches } = scriptedTransport([{ total: 3 }, { total: 40 }]);
-    const result = await run(transport);
+  it('同級模式嚴格不足 10 筆時執行完整階梯策略：floor → ceiling → 動態市場權重 → 等比 price.max 階梯', async () => {
+    const items: Record<string, FetchedResult> = {
+      // floor：缺生命（低價 10c）
+      f1: pricedChest('f1', { fire: 80, evasion: 45 }, 10),
+      f2: pricedChest('f2', { fire: 85, evasion: 40 }, 12),
+      f3: pricedChest('f3', { fire: 70, evasion: 45 }, 14),
+      // ceiling：有生命（高價 1000c）
+      c1: pricedChest('c1', { life: 98, fire: 88, evasion: 48 }, 900),
+      c2: pricedChest('c2', { life: 96, fire: 85, evasion: 46 }, 1000),
+      c3: pricedChest('c3', { life: 95, fire: 82, evasion: 45 }, 1100),
+      // staircase 中段命中
+      m1: pricedChest('m1', { life: 80, fire: 80, evasion: 40 }, 30),
+      m2: pricedChest('m2', { life: 90, fire: 85, evasion: 45 }, 95),
+      m3: pricedChest('m3', { life: 95, fire: 88, evasion: 46 }, 300),
+    };
+    const { transport, searches } = scriptedTransport(
+      [
+        { total: 0 }, // strict
+        { total: 80, ids: ['f1', 'f2', 'f3'] }, // floor (10c)
+        { total: 80, ids: ['c1', 'c2', 'c3'] }, // ceiling (1000c)
+        { total: 20, ids: ['m1'] }, // staircase 1 (≤ 32c)
+        { total: 35, ids: ['m2'] }, // staircase 2 (≤ 100c)
+        { total: 50, ids: ['m3'] }, // staircase 3 (≤ 317c)
+      ],
+      items,
+    );
+    const result = await run(transport, { priceInBase: chaosPrice });
 
     expect(result.reason).toBe('enough');
-    expect(andIdsOf(searches[1])).toEqual([]);
-    expect(weightMinOf(searches[1])).toBe(2.4);
-    expect(result.batches.map((batch) => [batch.kind, batch.results.length])).toEqual([
-      ['strict', 3],
-      ['relaxed', 10],
-      ['similarity', 13],
-    ]);
-  });
-
-  it('同級模式命中 10000+ 筆也不拉高 weightMin：嚴格與放寬皆直接取最便宜的達標批次', async () => {
-    const strict = scriptedTransport([{ total: 10000 }]);
-    const strictRes = await run(strict.transport);
-    expect(strictRes.reason).toBe('enough');
-    expect(strict.searches).toHaveLength(1);
-    expect(weightMinOf(strict.searches[0])).toBeUndefined();
-
-    const relaxed = scriptedTransport([{ total: 2 }, { total: 10000 }]);
-    const relaxedRes = await run(relaxed.transport);
-    expect(relaxedRes.reason).toBe('enough');
-    expect(relaxed.searches.map(weightMinOf)).toEqual([undefined, 2.4]);
-  });
-
-  it('升級模式放寬搜尋被截在 10000 筆時提高下限，太少時降低下限', async () => {
-    const upgradeDraft = chestDraft({ goal: 'upgrade' });
-    const raising = scriptedTransport([{ total: 2 }, { total: 10000 }, { total: 50 }]);
-    const raised = await runSimilarSearch(upgradeDraft, {
-      transport: raising.transport,
-      englishStatText,
-    });
-    expect(raising.searches.map(weightMinOf)).toEqual([undefined, 2.4, 3.6]);
-    expect(raised.reason).toBe('enough');
-
-    const lowering = scriptedTransport([{ total: 0 }, { total: 4 }, { total: 30 }]);
-    const lowered = await runSimilarSearch(upgradeDraft, {
-      transport: lowering.transport,
-      englishStatText,
-    });
-    expect(lowering.searches.map(weightMinOf)).toEqual([undefined, 2.4, 1.2]);
-    expect(lowered.batches.map((batch) => batch.kind)).toEqual([
-      'relaxed',
-      'relaxed',
+    expect(searches).toHaveLength(6);
+    // floor：count(N-1=2) + price asc
+    expect(countMinOf(searches[1])).toBe(2);
+    expect(searches[1].sort).toEqual({ price: 'asc' });
+    // ceiling：weight + count(2) + statgroup.0 desc
+    expect(countMinOf(searches[2])).toBe(2);
+    expect(searches[2].sort).toEqual({ 'statgroup.0': 'desc' });
+    // staircase：等比 price.max 階梯 [32, 100, 317] + 市場權重已拉高生命權重
+    expect(searches.slice(3).map(priceMaxOf)).toEqual([32, 100, 317]);
+    expect(result.marketWeights?.['pseudo.pseudo_total_life']).toBeGreaterThan(3);
+    const lifeWeightInCeiling = searches[2].query.stats[0].filters.find(
+      (f) => f.id === 'pseudo.pseudo_total_life',
+    )?.value?.weight;
+    const lifeWeightInStaircase = searches[3].query.stats[0].filters.find(
+      (f) => f.id === 'pseudo.pseudo_total_life',
+    )?.value?.weight;
+    expect(lifeWeightInStaircase!).toBeGreaterThan(lifeWeightInCeiling! * 2);
+    expect(result.batches.map((b) => b.key)).toEqual([
+      'floor',
+      'ceiling',
+      'staircase-1',
+      'staircase-2',
+      'staircase-3',
       'similarity',
     ]);
+    expect(result.batches[2]).toMatchObject({ priceMax: 32, priceCurrency: 'chaos' });
   });
 
-  it('升級模式嚴格搜尋被截在 10000 筆時先提高加權下限再取結果，太少時能在門檻與原值間二分', async () => {
-    const upgradeDraft = chestDraft({ goal: 'upgrade' });
-    const { transport, searches, fetches } = scriptedTransport([{ total: 10000 }, { total: 120 }]);
-    const result = await runSimilarSearch(upgradeDraft, { transport, englishStatText });
-    expect(searches.map(weightMinOf)).toEqual([undefined, 3]);
-    expect(andIdsOf(searches[1])).toHaveLength(3);
-    expect(fetches.map((call) => call.searchId)).toEqual(['q2']);
+  it('同級模式 floor 只有 ≤ 10 筆時已撈完全市場，略過多餘的 ceiling 與階梯查詢', async () => {
+    const { transport, searches } = scriptedTransport([{ total: 1 }, { total: 6 }]);
+    const result = await run(transport);
     expect(result.reason).toBe('enough');
-    expect(result.batches[0]).toMatchObject({ kind: 'strict', searchId: 'q2', total: 120 });
+    expect(searches).toHaveLength(2);
+    expect(result.batches.map((b) => b.kind)).toEqual(['strict', 'floor', 'similarity']);
+  });
 
-    const bisected = scriptedTransport([{ total: 10000 }, { total: 3 }, { total: 45 }]);
-    const bisectedResult = await runSimilarSearch(upgradeDraft, {
-      transport: bisected.transport,
+  it('同級模式 floor 在 count(N-1) 查無結果時自動降為 count(N-2) 重試', async () => {
+    const { transport, searches } = scriptedTransport([{ total: 0 }, { total: 0 }, { total: 8 }]);
+    const result = await run(transport);
+    expect(result.reason).toBe('enough');
+    expect(searches.map(countMinOf)).toEqual([undefined, 2, 1]);
+  });
+
+  it('同級模式 ceiling 被截在 10000 筆時先拉高 weightMin 防截斷再取頂配', async () => {
+    const { transport, searches } = scriptedTransport([
+      { total: 0 }, // strict
+      { total: 500 }, // floor
+      { total: 10000 }, // ceiling clipped!
+      { total: 120 }, // ceiling unclipped with weightMin
+    ]);
+    const result = await run(transport);
+    expect(result.reason).toBe('enough');
+    expect(searches).toHaveLength(4);
+    // 3 條 T1 權重總和 3.9 × 80% × (2/3) = 2.08
+    expect(weightMinOf(searches[3])).toBe(2.08);
+    expect(result.batches.map((b) => b.kind)).toEqual(['floor', 'ceiling', 'similarity']);
+  });
+
+  it('升級模式嚴格與放寬搜尋：使用 Tier 加權總和防 10000 筆截斷並附帶 count 門檻', async () => {
+    const upgradeDraft = chestDraft({ goal: 'upgrade' });
+    // 3 條 T1 總權重 3.9，80% 為 3.12，raise 1.25 → 3.9
+    const strictBisect = scriptedTransport([{ total: 10000 }, { total: 3 }, { total: 45 }]);
+    const strictRes = await runSimilarSearch(upgradeDraft, {
+      transport: strictBisect.transport,
       englishStatText,
     });
-    expect(bisected.searches.map(weightMinOf)).toEqual([undefined, 3, 2.7]);
-    expect(bisectedResult.reason).toBe('enough');
-    expect(bisectedResult.batches[0]).toMatchObject({
-      kind: 'strict',
-      searchId: 'q3',
-      total: 45,
-      weightMin: 2.7,
+    expect(strictBisect.searches.map(weightMinOf)).toEqual([undefined, 3.9, 3.51]);
+    expect(strictRes.reason).toBe('enough');
+    expect(strictRes.batches[0]).toMatchObject({ kind: 'strict', total: 45, weightMin: 3.51 });
+
+    // 放寬：附帶 count(2)，截斷時往上升 1.5x（3.12 → 4.68）
+    const relaxed = scriptedTransport([{ total: 2 }, { total: 10000 }, { total: 50 }]);
+    const relaxedRes = await runSimilarSearch(upgradeDraft, {
+      transport: relaxed.transport,
+      englishStatText,
     });
+    expect(relaxed.searches.map(countMinOf)).toEqual([undefined, 2, 2]);
+    expect(relaxed.searches.map(weightMinOf)).toEqual([undefined, 3.12, 4.68]);
+    expect(relaxedRes.reason).toBe('enough');
   });
 
-  it('升級模式嚴格搜尋連續截斷達 4 次上限時回報 search-limit 並保留最後一批截斷結果', async () => {
-    const { transport, searches } = scriptedTransport([
-      { total: 10000 },
-      { total: 10000 },
-      { total: 10000 },
-      { total: 10000 },
-    ]);
+  it('升級模式嚴格搜尋連續截斷達 6 次上限時回報 search-limit 並保留最後一批截斷結果', async () => {
+    const { transport, searches } = scriptedTransport(
+      Array.from({ length: 6 }, () => ({ total: 10000 })),
+    );
     const result = await runSimilarSearch(chestDraft({ goal: 'upgrade' }), {
       transport,
       englishStatText,
     });
-    expect(searches).toHaveLength(4);
+    expect(searches).toHaveLength(6);
     expect(result.reason).toBe('search-limit');
-    expect(result.batches[0]).toMatchObject({ kind: 'strict', searchId: 'q4', total: 10000 });
+    expect(result.batches[0]).toMatchObject({ kind: 'strict', searchId: 'q6', total: 10000 });
   });
 
-  it('放寬搜尋依放寬階段的複雜度預算計算起始下限，不沿用嚴格階段的裁切數', async () => {
-    const base = chestDraft({ goal: 'upgrade' });
-    const manyStats = Array.from({ length: 20 }, (_, index) => ({
-      ...base.stats[0],
-      key: `explicit:stat_${index + 1}`,
-      id: `explicit.stat_${index + 1}`,
-      tier: 1,
-    }));
-    const draft = { ...base, properties: [], stats: manyStats };
-    const { transport, searches } = scriptedTransport([{ total: 2 }, { total: 30 }]);
-    const result = await runSimilarSearch(draft, { transport, englishStatText });
-    expect(result.reason).toBe('enough');
-    // 嚴格模式保留 16 條、放寬模式保留全部 20 條：20 × 80% = 16
-    expect(weightMinOf(searches[1])).toBe(16);
-  });
-
-  it('最多 4 次搜尋、取 20 筆物品，重複的 id 不再取', async () => {
+  it('去重機制：重複的 id 不再重複 fetch，跨批次保留已取回物品', async () => {
     const shared = ['a', 'b', 'c', 'd', 'e'];
     const ids = (prefix: string) => [
       ...shared,
       ...Array.from({ length: 20 }, (_, n) => `${prefix}${n}`),
     ];
-    const { transport, searches, fetches } = scriptedTransport([
+    const { transport, fetches } = scriptedTransport([
       { total: 0 },
-      { total: 10000, ids: ids('x') },
-      { total: 10000, ids: ids('y') },
-      { total: 10000, ids: ids('z') },
+      { total: 100, ids: ids('f') },
+      { total: 100, ids: ids('c') },
     ]);
-    const result = await runSimilarSearch(chestDraft({ goal: 'upgrade' }), {
-      transport,
-      englishStatText,
-    });
-
-    expect(result.reason).toBe('search-limit');
-    expect(searches).toHaveLength(4);
-    expect(fetches.map((call) => call.ids.length)).toEqual([10, 10]);
+    const result = await run(transport);
+    expect(fetches).toHaveLength(2);
+    expect(fetches[0].ids).toHaveLength(10);
     expect(fetches[1].ids).not.toContain('a');
+    expect(fetches[1].ids).toHaveLength(10);
     expect(result.fetched).toBe(20);
-    expect(result.batches.find((batch) => batch.kind === 'similarity')?.results).toHaveLength(20);
-    const second = result.batches.filter((batch) => batch.kind === 'relaxed')[1];
-    expect(second.results.slice(0, 5).map((entry) => entry.id)).toEqual(shared);
   });
 
-  it('429 結束這次執行並保留已找到的結果', async () => {
+  it('深入搜尋（runDeeperSimilarSearch）：在嚴格提早結束後可探地板價與低價階梯，在階梯後可補查相似度跳躍區間中點', async () => {
+    // 1. 嚴格提早結束（10 筆皆 200c）→ 深入搜尋補查地板價（20c）與中段預算（64c）
+    const strictItems: Record<string, FetchedResult> = Object.fromEntries(
+      Array.from({ length: 10 }, (_, i) => [
+        `s1_${i + 1}`,
+        pricedChest(`s1_${i + 1}`, { life: 100, fire: 90, evasion: 50 }, 200),
+      ]),
+    );
+    const initialTransport = scriptedTransport([{ total: 15 }], strictItems);
+    const initial = await run(initialTransport.transport, { priceInBase: chaosPrice });
+    expect(initial.canSearchDeeper).toBe(true);
+
+    const deeperItems: Record<string, FetchedResult> = {
+      d_floor: pricedChest('d_floor', { fire: 85, evasion: 45 }, 20),
+      d_mid1: pricedChest('d_mid1', { life: 85, fire: 85, evasion: 45 }, 50),
+      d_mid2: pricedChest('d_mid2', { life: 92, fire: 88, evasion: 48 }, 100),
+    };
+    const deeperTransport = scriptedTransport(
+      [
+        { total: 40, ids: ['d_floor'] },
+        { total: 20, ids: ['d_mid1'] },
+        { total: 15, ids: ['d_mid2'] },
+      ],
+      deeperItems,
+    );
+    const deeper = await runDeeperSimilarSearch(chestDraft(), initial.continuation!, {
+      transport: deeperTransport.transport,
+      englishStatText,
+      priceInBase: chaosPrice,
+    });
+    expect(deeper.reason).toBe('enough');
+    expect(deeperTransport.searches[0].sort).toEqual({ price: 'asc' });
+    expect(deeperTransport.searches.slice(1).map(priceMaxOf)).toEqual([44, 93]);
+    expect(deeper.batches.map((b) => b.key)).toEqual([
+      'deeper-1',
+      'deeper-2',
+      'deeper-3',
+      'similarity',
+    ]);
+    // 彙整批次包含原本嚴格的 10 筆 + 新增的 3 筆，且不會重複 fetch 嚴格 id
+    expect(deeper.fetched).toBe(13);
+    expect(deeperTransport.fetches.flatMap((call) => call.ids)).not.toContain('s1_1');
+  });
+
+  it('429 結束這次執行並保留已找到的結果，且停用深入搜尋', async () => {
     const { transport, searches } = scriptedTransport([
       { total: 4 },
       { total: 0, fail: 'rate-limited' },
@@ -219,6 +322,7 @@ describe('runSimilarSearch', () => {
     const result = await run(transport, { onEvent: (event) => events.push(event) });
 
     expect(result.reason).toBe('rate-limited');
+    expect(result.canSearchDeeper).toBe(false);
     expect(searches).toHaveLength(2);
     expect(result.batches.map((batch) => batch.kind)).toEqual(['strict', 'similarity']);
     expect(events.at(-1)).toMatchObject({ type: 'stopped', reason: 'rate-limited' });
@@ -238,7 +342,7 @@ describe('runSimilarSearch', () => {
   });
 
   it('依序回報搜尋進度與每一批，時間取自注入的時鐘', async () => {
-    const { transport } = scriptedTransport([{ total: 3 }, { total: 40 }]);
+    const { transport } = scriptedTransport([{ total: 3 }, { total: 8 }]);
     const events: SimilarRunEvent[] = [];
     let clock = 1000;
     await run(transport, {
@@ -253,8 +357,8 @@ describe('runSimilarSearch', () => {
       'batch',
       'stopped',
     ]);
-    expect(events[0]).toMatchObject({ phase: 'strict', search: 1 });
-    expect(events[2]).toMatchObject({ phase: 'relaxed', search: 2, weightMin: 2.4 });
+    expect(events[0]).toMatchObject({ phase: 'strict', search: 1, maxSearches: 6 });
+    expect(events[2]).toMatchObject({ phase: 'floor', search: 2, maxSearches: 6, countMin: 2 });
     expect(events.every((event) => event.at > 1000)).toBe(true);
   });
 

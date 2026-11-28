@@ -124,11 +124,58 @@ export function createPriceInDivineConverter(
   };
 }
 
+/** 依匯率快照把一筆 `/fetch` 結果的標價換算成官方相對價格基準通貨（PoE 1 混沌石、PoE 2 崇高石） */
+export function createPriceInBaseConverter(
+  version: PoeVersion,
+  rates: CurrencyRateSnapshot | undefined,
+): ((result: FetchedResult) => number | undefined) | undefined {
+  if (!rates) return undefined;
+  const baseCurrency = version === 'poe2' ? 'exalted' : 'chaos';
+  const baseRate =
+    rates.primary === baseCurrency
+      ? 1
+      : Object.hasOwn(rates.rates, baseCurrency)
+        ? rates.rates[baseCurrency]
+        : undefined;
+  if (typeof baseRate !== 'number' || !Number.isFinite(baseRate) || baseRate <= 0) {
+    return undefined;
+  }
+  return (result) => {
+    const price = (
+      result.listing as { price?: { amount?: unknown; currency?: unknown } } | undefined
+    )?.price;
+    if (
+      typeof price?.amount !== 'number' ||
+      !Number.isFinite(price.amount) ||
+      price.amount <= 0 ||
+      typeof price.currency !== 'string'
+    ) {
+      return undefined;
+    }
+    if (price.currency === baseCurrency) return price.amount;
+    const primaryValue =
+      price.currency === rates.primary
+        ? price.amount
+        : convertPrice({ amount: price.amount, currency: price.currency }, rates);
+    return primaryValue !== undefined ? primaryValue / baseRate : undefined;
+  };
+}
+
 export function installSimilarSearch(input: InstallSimilarSearchInput): () => void {
   const { version, pipeline, cache, preferences } = input;
   const pageRole: TradePageRole = input.pageRole ?? 'normal';
   const supportsPriceConversion = input.isPriceConversionSupported ?? isPriceConversionSupported;
-  const loadRates = input.loadRates ?? ((league: string) => fetchCurrencyRates(version, league));
+  const rawLoadRates = input.loadRates ?? ((league: string) => fetchCurrencyRates(version, league));
+  const inFlightRates = new Map<string, Promise<CurrencyRateSnapshot | undefined>>();
+  const loadRates = (league: string): Promise<CurrencyRateSnapshot | undefined> => {
+    const existing = inFlightRates.get(league);
+    if (existing) return existing;
+    const pending = rawLoadRates(league).finally(() => {
+      if (inFlightRates.get(league) === pending) inFlightRates.delete(league);
+    });
+    inFlightRates.set(league, pending);
+    return pending;
+  };
   const searchGate = new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 });
   const fetchGate = new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 });
   const session = new SimilarSearchSession({
@@ -158,6 +205,10 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
       // 與結果列「價格換算」偏好解綁：國際服只要能取得匯率就提供性價比／價格排序
       if (!supportsPriceConversion()) return undefined;
       return createPriceInDivineConverter(await loadRates(league));
+    },
+    loadPriceInBase: async (league) => {
+      if (!supportsPriceConversion()) return undefined;
+      return createPriceInBaseConverter(version, await loadRates(league));
     },
     createTransport: (league) =>
       createSimilarTradeTransport({

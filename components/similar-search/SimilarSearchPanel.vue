@@ -14,6 +14,7 @@ import {
   Square,
   Trash2,
   X,
+  ZoomIn,
 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -73,6 +74,7 @@ const emit = defineEmits<{
   'update-draft': [update: (draft: SimilarSearchDraft) => SimilarSearchDraft];
   'reset-draft': [];
   start: [];
+  'search-deeper': [];
   stop: [];
   activate: [key: string];
   'set-sort-mode': [mode: SimilarSortMode];
@@ -149,11 +151,29 @@ const draftSummary = computed(() => {
 const progressPercent = computed(() => {
   if (!running.value) return 0;
   const step = props.state.progress?.search ?? 0;
-  return Math.min(100, Math.max(15, Math.round((step / SIMILAR_RUN_LIMITS.searches) * 100)));
+  const max = props.state.progress?.maxSearches ?? SIMILAR_RUN_LIMITS.searches;
+  return Math.min(100, Math.max(15, Math.round((step / Math.max(1, max)) * 100)));
 });
+
+function formatPriceCap(priceMax: number, currency?: 'chaos' | 'exalted'): string {
+  const unit = currency === 'exalted' ? 'e' : 'c';
+  return `${priceMax}${unit}`;
+}
 
 function tabLabel(tab: SimilarTabView): string {
   if (tab.kind === 'relaxed') return t('similarSearch.tab.relaxed', { n: String(tab.index ?? 1) });
+  if (tab.kind === 'staircase') {
+    return tab.priceMax !== undefined
+      ? t('similarSearch.tab.staircaseCap', {
+          cap: formatPriceCap(tab.priceMax, tab.priceCurrency),
+        })
+      : t('similarSearch.tab.staircase', { n: String(tab.index ?? 1) });
+  }
+  if (tab.kind === 'deeper') {
+    return tab.priceMax !== undefined
+      ? t('similarSearch.tab.deeperCap', { cap: formatPriceCap(tab.priceMax, tab.priceCurrency) })
+      : t('similarSearch.tab.deeper', { n: String(tab.index ?? 1) });
+  }
   return t(`similarSearch.tab.${tab.kind}` as I18nKey);
 }
 
@@ -164,7 +184,7 @@ const statusText = computed(() => {
     if (progress) {
       return t(`similarSearch.progress.${progress.phase}` as I18nKey, {
         search: String(progress.search),
-        max: String(SIMILAR_RUN_LIMITS.searches),
+        max: String(progress.maxSearches),
       });
     }
     return t('similarSearch.progress.preparing');
@@ -469,6 +489,18 @@ function handleHeaderDblClick(event: MouseEvent): void {
         >
           <Trash2 aria-hidden="true" />
           {{ t('similarSearch.clearResults') }}
+        </Button>
+
+        <Button
+          v-if="!running && state.phase === 'done' && state.canSearchDeeper"
+          size="sm"
+          variant="secondary"
+          data-similar-deeper
+          :title="t('similarSearch.searchDeeperTitle')"
+          @click="emit('search-deeper')"
+        >
+          <ZoomIn aria-hidden="true" />
+          {{ t('similarSearch.searchDeeper') }}
         </Button>
 
         <Button

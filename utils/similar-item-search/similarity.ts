@@ -1,11 +1,14 @@
 /**
  * Similarity（相似度，ADR-0020 Decision 7）：在 PoeXD 本地計算，不用官方加權總和。
- * 每個參考 stat 與啟用的屬性取 `min(實際 / 目標, 1)`，再取平均；超過目標不加分、缺少就扣分。
- * 目標是 Source Item 的數值；必要 stat 每筆結果都符合，不計入。
+ * - 每個參考 stat 依 Tier 權重加權、啟用的屬性權重為 1，各取 `min(實際 / 目標, 1)`（超過目標不加分、缺少就扣分）。
+ * - 來源物品最高階（T1／T2）的核心詞綴若未達標，額外施加平方懲罰 `0.35 × w × (1 - r)²`，
+ *   避免缺關鍵詞卻靠其他詞拉高分數；接近目標（如 80%）時平方項極小，不誤傷堪用裝。
+ * - 必要 stat 每筆結果都符合，不計入。
  */
 import { deriveArmourProperties, deriveWeaponProperties } from './properties';
 import { deriveDraftStats } from './stats';
 import type { DraftProperty, DraftStat, SimilarSearchDraft } from './types';
+import { anchorTierOf, tierWeightOf } from './weights';
 
 /** 達到原物品數值、達到門檻（容忍度）、沒達到 */
 export type SimilarityMark = 'met' | 'within' | 'missing';
@@ -37,6 +40,10 @@ export type SimilarSortMode = (typeof SIMILAR_SORT_MODES)[number];
 
 /** 價格分數的權重：Similarity 減去這個係數 × log10(神聖石價格) */
 const PRICE_FACTOR = 0.1;
+/** 來源物品最高階核心詞（T1／T2）未達標時的平方懲罰係數 */
+const ANCHOR_PENALTY = 0.35;
+/** 裝備基礎屬性（DPS／護甲／閃避／護盾）在相似度裡的基礎權重 */
+const PROPERTY_WEIGHT = 1;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -45,6 +52,8 @@ interface Target {
   key: string;
   value: number;
   threshold?: number;
+  weight: number;
+  anchor: boolean;
 }
 
 function rawRatioOf(actual: number, target: number): number {
@@ -83,10 +92,17 @@ function propertyActuals(draft: SimilarSearchDraft, item: Record<string, unknown
   return new Map(properties.map((property) => [property.id as string, property.value]));
 }
 
-const toTarget = (entry: DraftStat | DraftProperty, key: string): Target => ({
+const toTarget = (
+  entry: DraftStat | DraftProperty,
+  key: string,
+  weight: number,
+  anchor: boolean,
+): Target => ({
   key,
   value: entry.value,
   ...(entry.threshold !== undefined ? { threshold: entry.threshold } : {}),
+  weight,
+  anchor,
 });
 
 export function scoreSimilarity(
@@ -97,26 +113,51 @@ export function scoreSimilarity(
   const source = isRecord(item) ? item : {};
   const stats = statActuals(draft, source, options);
   const properties = propertyActuals(draft, source);
+  const anchorTier = anchorTierOf(draft.stats);
   const targets: [Target, number][] = [
     ...draft.stats
       .filter((stat) => stat.role === 'reference')
-      .map((stat): [Target, number] => [toTarget(stat, stat.key), stats.get(stat.key) ?? 0]),
+      .map((stat): [Target, number] => [
+        toTarget(
+          stat,
+          stat.key,
+          tierWeightOf(stat.tier),
+          anchorTier !== undefined && stat.tier === anchorTier,
+        ),
+        stats.get(stat.key) ?? 0,
+      ]),
     ...draft.properties
       .filter((property) => property.enabled)
       .map((property): [Target, number] => [
-        toTarget(property, property.id),
+        toTarget(property, property.id, PROPERTY_WEIGHT, false),
         properties.get(property.id) ?? 0,
       ]),
   ];
   if (targets.length === 0) return { similarity: 1, excess: 0, marks: {}, actuals: {} };
   const rawRatios = targets.map(([target, actual]) => rawRatioOf(actual, target.value));
   const cappedRatios = rawRatios.map((ratio) => Math.min(ratio, 1));
+  const totalWeight = targets.reduce((sum, [target]) => sum + target.weight, 0);
+  const weightedSum = targets.reduce(
+    (sum, [target], index) => sum + target.weight * cappedRatios[index],
+    0,
+  );
+  const penaltySum = targets.reduce((sum, [target], index) => {
+    if (!target.anchor) return sum;
+    const deficit = 1 - cappedRatios[index];
+    return sum + ANCHOR_PENALTY * target.weight * deficit * deficit;
+  }, 0);
   const allMet = rawRatios.every((ratio) => ratio >= 1);
-  const excess = allMet
-    ? Math.max(0, rawRatios.reduce((sum, ratio) => sum + ratio, 0) / rawRatios.length - 1)
-    : 0;
+  const excess =
+    allMet && totalWeight > 0
+      ? Math.max(
+          0,
+          targets.reduce((sum, [target], index) => sum + target.weight * rawRatios[index], 0) /
+            totalWeight -
+            1,
+        )
+      : 0;
   return {
-    similarity: cappedRatios.reduce((sum, ratio) => sum + ratio, 0) / cappedRatios.length,
+    similarity: totalWeight > 0 ? Math.max(0, (weightedSum - penaltySum) / totalWeight) : 1,
     excess,
     marks: Object.fromEntries(
       targets.map(([target, actual]) => [target.key, markOf(actual, target)]),
