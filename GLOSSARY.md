@@ -101,7 +101,7 @@ Text to paste into the in-game stash search while visiting one Seller's hideout,
 _Avoid_: Filter string, search string, item regex
 
 **Similar Item Search (User-facing: 找相似)**:
-Finding listings like one rare item: the stats the user cares about, at or near the item's values, whatever modifier type carries them. The user starts it from a Source Item, tunes a Similar Search Draft, and runs a bounded series of searches whose batches (strict, market floor, top match ceiling, budget staircase, relaxed, Search Deeper, and all results by Similarity) are shown one at a time in the official result list until the user returns to their own search. It never changes the user's own search and keeps nothing after the panel closes. See ADR-0020.
+Finding listings that match or can be deterministically crafted (PoE 1 only) to match a rare item's stats at or near its values, whatever modifier type carries them, optionally evaluated against a Build Context. The user starts it from a Source Item, tunes a Similar Search Draft, and runs a bounded series of searches whose batches (strict, craft probe, market floor, top match ceiling, budget staircase, relaxed, Search Deeper, and all results by Similarity) are shown one at a time in the official result list until the user returns to their own search. It never changes the user's own search and keeps nothing after the panel closes. See ADR-0020 and ADR-0021.
 _Avoid_: Price check, upgrade search, find upgrade
 
 **Source Item (來源物品)**:
@@ -112,8 +112,20 @@ _Avoid_: Reference item, base item
 The adjustable criteria derived from a Source Item for one Similar Item Search: each stat marked **Required** (must be met), **Reference** (counts toward Similarity) or **Ignored**, weapon or armour property minimums, and one tolerance that sets the minimums. It is not stored.
 _Avoid_: Preset, saved filter, Stat Group Template
 
+**Craft Plan (加工方案)**:
+The deterministic, non-conflicting PoE 1 finishing steps (Crafting Bench addition or replacement, Harvest elemental resistance swap, quality, or catalysts) that bring an uncorrupted, unmirrored candidate closer to the Source Item, together with their estimated crafting cost. Included by default in Similar Item Search with no user toggle; not used in PoE 2.
+_Avoid_: Crafting simulation, craft suggestion, crafting base mode
+
+**Effective Cost (落地總成本)**:
+A candidate listing's listed price plus the estimated cost of its Craft Plan, used for value ordering, price ordering, and the Pareto frontier so cheaper craftable items compete fairly against finished listings while direct-equip items win ties.
+_Avoid_: Total price, craft-adjusted price
+
+**Build Context (流派上下文)**:
+An optional imported PoB build and target equipment slot attached to a Similar Item Search, shifting search weights to build marginal impact and adding simulated DPS/EHP deltas for candidates (evaluated after their Craft Plan when applicable). Off by default so guide builds stored in the sidebar are never applied unintentionally. See ADR-0021.
+_Avoid_: Active PoB, upgrade mode, build preset
+
 **Similarity (相似度)**:
-How close one result comes to the Source Item over the Reference stats and enabled properties: each counts as its value divided by the target, at most fully met, weighted by modifier Tier (properties carry weight 1), with an extra quadratic penalty when the Source Item's highest-tier anchor stats (T1/T2) fall short, so exceeding a target earns nothing and missing a core stat costs more than missing a minor stat.
+How close one result comes to the Source Item over the Reference stats and enabled properties — evaluated after applying its best deterministic Craft Plan in PoE 1 (or as-is in PoE 2): each counts as its value divided by the target, at most fully met, weighted by modifier Tier (properties carry weight 1), with an extra quadratic penalty when the Source Item's highest-tier anchor stats (T1/T2) fall short, so exceeding a target earns nothing and missing a core stat costs more than missing a minor stat.
 _Avoid_: Match score, weight, sum
 
 **Trade Wording vs Game Wording (市集寫法／遊戲寫法)**:
