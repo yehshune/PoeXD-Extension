@@ -86,6 +86,7 @@ const appearanceOf = (snapshot: Readonly<Preferences>): SimilarPanelAppearance =
   themeCustomOverrides: snapshot.themeCustomOverrides,
   fontSizeScale: snapshot.fontSizeScale,
   densityScale: snapshot.densityScale,
+  sidebarPosition: snapshot.sidebarPosition,
 });
 
 function anchorOf(element: Element): SimilarPanelAnchor {

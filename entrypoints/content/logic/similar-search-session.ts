@@ -50,6 +50,8 @@ export interface SimilarSessionState {
   anchor?: SimilarPanelAnchor;
   sourceName?: string;
   draft?: SimilarSearchDraft;
+  /** 草稿是否已偏離初始推導狀態（供顯示「重設條件」） */
+  draftModified: boolean;
   phase: SimilarSessionPhase;
   progress?: { search: number; phase: 'strict' | 'relaxed' };
   batches: SimilarBatch[];
@@ -100,6 +102,7 @@ export interface SimilarSessionDeps {
 
 const INITIAL_STATE: SimilarSessionState = {
   open: false,
+  draftModified: false,
   phase: 'editing',
   batches: [],
   activeKey: HOME_BATCH_KEY,
@@ -121,6 +124,45 @@ function nameOf(item: unknown): string {
     .join(' ');
 }
 
+function draftEquals(left: SimilarSearchDraft, right: SimilarSearchDraft): boolean {
+  if (
+    left.scope !== right.scope ||
+    left.goal !== right.goal ||
+    left.tolerance !== right.tolerance ||
+    left.weaponMode !== right.weaponMode ||
+    left.stats.length !== right.stats.length ||
+    left.properties.length !== right.properties.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < left.stats.length; i += 1) {
+    const a = left.stats[i];
+    const b = right.stats[i];
+    if (
+      a.key !== b.key ||
+      a.role !== b.role ||
+      a.domain !== b.domain ||
+      a.threshold !== b.threshold ||
+      a.customized !== b.customized
+    ) {
+      return false;
+    }
+  }
+  for (let i = 0; i < left.properties.length; i += 1) {
+    const a = left.properties[i];
+    const b = right.properties[i];
+    if (
+      a.id !== b.id ||
+      a.enabled !== b.enabled ||
+      a.threshold !== b.threshold ||
+      a.customized !== b.customized
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export class SimilarSearchSession {
   private state: SimilarSessionState = INITIAL_STATE;
   private readonly listeners = new Set<(state: SimilarSessionState) => void>();
@@ -130,6 +172,7 @@ export class SimilarSearchSession {
   private homeLocalId?: string;
   private sourceLeague?: string;
   private runLeague?: string;
+  private initialDraft?: SimilarSearchDraft;
   private priceInDivine?: (result: FetchedResult) => number | undefined;
   /** 這次執行依取得順序去重後的全部候選物品，切換排序模式時從同一份基準重排 */
   private readonly fetchedEntries = new Map<string, FetchedResult>();
@@ -191,9 +234,17 @@ export class SimilarSearchSession {
       typeof item.league === 'string' && item.league.trim() ? item.league : undefined;
     this.sourceLeague = league ?? itemLeague;
     this.runLeague = undefined;
+    this.initialDraft = draft;
     this.priceInDivine = undefined;
     this.fetchedEntries.clear();
-    this.setState({ ...INITIAL_STATE, open: true, anchor, draft, sourceName: nameOf(item) });
+    this.setState({
+      ...INITIAL_STATE,
+      open: true,
+      anchor,
+      draft,
+      draftModified: false,
+      sourceName: nameOf(item),
+    });
     return true;
   }
 
@@ -201,13 +252,35 @@ export class SimilarSearchSession {
     const prev = this.state.draft;
     if (!prev || this.state.phase === 'running') return;
     const next = update(prev);
-    this.setState({ draft: next });
+    const draftModified = this.initialDraft ? !draftEquals(next, this.initialDraft) : false;
+    this.setState({ draft: next, draftModified });
     const patch: Partial<SimilarSessionPreferences> = {};
     if (next.tolerance !== prev.tolerance) patch.tolerance = next.tolerance;
     if (next.scope !== prev.scope) patch.scope = next.scope;
     if (next.goal !== prev.goal) patch.goal = next.goal;
     if (next.weaponMode && next.weaponMode !== prev.weaponMode) patch.weaponMode = next.weaponMode;
     if (Object.keys(patch).length > 0) this.deps.savePreferences?.(patch);
+  }
+
+  /** 將草稿還原成剛開啟此物品時的初始條件 */
+  resetDraft(): void {
+    if (!this.initialDraft || this.state.phase === 'running') return;
+    const prev = this.state.draft;
+    const next = this.initialDraft;
+    this.setState({ draft: next, draftModified: false });
+    if (!prev) return;
+    const patch: Partial<SimilarSessionPreferences> = {};
+    if (next.tolerance !== prev.tolerance) patch.tolerance = next.tolerance;
+    if (next.scope !== prev.scope) patch.scope = next.scope;
+    if (next.goal !== prev.goal) patch.goal = next.goal;
+    if (next.weaponMode && next.weaponMode !== prev.weaponMode) patch.weaponMode = next.weaponMode;
+    if (Object.keys(patch).length > 0) this.deps.savePreferences?.(patch);
+  }
+
+  /** 停止進行中的搜尋並保留已找到的批次（仍會彙整已取得的結果） */
+  stop(): void {
+    if (this.state.phase !== 'running') return;
+    this.controller?.abort();
   }
 
   /** 新的一次執行：先移除上一次的合成 search */

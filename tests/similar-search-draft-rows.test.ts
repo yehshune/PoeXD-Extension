@@ -3,12 +3,22 @@ import {
   boundsOf,
   domainChoiceOf,
   droppedStatLabels,
+  predictedDroppedKeys,
+  statBoundDirection,
   statDisplayLines,
   statDomainProps,
   tabsOf,
   thresholdFromBound,
 } from '@/components/similar-search/draft-rows';
-import type { DraftStat, SimilarBatch, SimilarSearchDraft } from '@/utils/similar-item-search';
+import {
+  resetPropertyThreshold,
+  resetStatThreshold,
+  setPropertyThreshold,
+  setStatThreshold,
+  type DraftStat,
+  type SimilarBatch,
+  type SimilarSearchDraft,
+} from '@/utils/similar-item-search';
 
 const stat = (patch: Partial<DraftStat> = {}): DraftStat => ({
   key: 'explicit.stat_1',
@@ -45,7 +55,7 @@ describe('找相似面板的列轉換', () => {
     expect(thresholdFromBound(-8, 'max', null)).toBeUndefined();
   });
 
-  it('有批次時第一個分頁是我的搜尋，放寬批次優先使用 relaxedIndex 並保留順序退回', () => {
+  it('有批次時第一個分頁是我的搜尋，彙整批次排在相似批次第一位，放寬批次優先使用 relaxedIndex', () => {
     const batch = (
       key: string,
       kind: SimilarBatch['kind'],
@@ -65,15 +75,61 @@ describe('找相似面板的列轉換', () => {
           batch('strict', 'strict'),
           batch('relaxed-1', 'relaxed'),
           batch('relaxed-2', 'relaxed', 2),
+          batch('similarity', 'similarity'),
         ],
         'home',
       ),
     ).toEqual([
       { key: 'home', kind: 'home' },
+      { key: 'similarity', kind: 'similarity', total: 12, inexact: false },
       { key: 'strict', kind: 'strict', total: 12, inexact: false },
       { key: 'relaxed-1', kind: 'relaxed', index: 1, total: 12, inexact: false },
       { key: 'relaxed-2', kind: 'relaxed', index: 2, total: 12, inexact: false },
     ]);
+  });
+
+  it('單邊門檻方向依正負與無數值決定；單項門檻還原恢復跟隨容忍度', () => {
+    expect(statBoundDirection(stat({ value: 50, threshold: 40 }))).toBe('min');
+    expect(statBoundDirection(stat({ value: -10, threshold: -8 }))).toBe('max');
+    expect(statBoundDirection(stat({ value: 1, valueless: true }))).toBeNull();
+
+    const draft: SimilarSearchDraft = {
+      version: 'poe1',
+      category: 'armour.chest',
+      baseType: 'Astral Plate',
+      scope: 'category',
+      goal: 'comparable',
+      tolerance: 80,
+      status: 'securable',
+      stats: [stat({ key: 'explicit.stat_1', value: 100, threshold: 80 })],
+      properties: [{ id: 'ar', value: 500, enabled: true, threshold: 400, customized: false }],
+    };
+    const edited = setPropertyThreshold(setStatThreshold(draft, 'explicit.stat_1', 95), 'ar', 480);
+    expect(edited.stats[0]).toMatchObject({ threshold: 95, customized: true });
+    expect(edited.properties[0]).toMatchObject({ threshold: 480, customized: true });
+
+    const restored = resetPropertyThreshold(resetStatThreshold(edited, 'explicit.stat_1'), 'ar');
+    expect(restored.stats[0]).toMatchObject({ threshold: 80, customized: false });
+    expect(restored.properties[0]).toMatchObject({ threshold: 400, customized: false });
+  });
+
+  it('編輯當下可預估超出查詢複雜度上限的捨棄詞綴鍵', () => {
+    const manyStats = Array.from({ length: 20 }, (_, i) =>
+      stat({ key: `explicit.stat_${i}`, id: `explicit.stat_${i}`, tier: i + 1 }),
+    );
+    const draft: SimilarSearchDraft = {
+      version: 'poe1',
+      category: 'armour.chest',
+      baseType: 'Astral Plate',
+      scope: 'category',
+      goal: 'upgrade',
+      tolerance: 80,
+      status: 'securable',
+      stats: manyStats,
+      properties: [],
+    };
+    expect(predictedDroppedKeys(draft).length).toBeGreaterThan(0);
+    expect(predictedDroppedKeys({ ...draft, stats: manyStats.slice(0, 3) })).toEqual([]);
   });
 
   it('草稿詞綴套用共用詞綴翻譯：多行合併逐句翻譯、譯文含換行會拆行、翻不到保留原文', () => {

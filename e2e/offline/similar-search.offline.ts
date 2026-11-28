@@ -58,11 +58,11 @@ test.describe('找相似', () => {
     await expect(panel.locator('[data-similar-draft]')).toHaveCount(0);
     await expect(panel.locator('[data-similar-tab]')).toHaveText([
       /My search/,
+      /By similarity/,
       /Strict/,
       /Relaxed 1/,
       /Relaxed 2/,
       /Relaxed 3/,
-      /By similarity/,
     ]);
     await expect(panel.locator('[data-similar-tab="similarity"]')).toHaveAttribute(
       'aria-pressed',

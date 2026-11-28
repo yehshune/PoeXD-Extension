@@ -65,6 +65,18 @@ export function setStatThreshold(
   }));
 }
 
+/** 還原單一詞綴的門檻，恢復跟隨全域容忍度計算 */
+export function resetStatThreshold(draft: SimilarSearchDraft, key: string): SimilarSearchDraft {
+  return updateStat(draft, key, ({ threshold: _previous, ...stat }) => {
+    const threshold = stat.valueless ? undefined : thresholdFor(stat.value, draft.tolerance);
+    return {
+      ...stat,
+      ...(threshold !== undefined ? { threshold } : {}),
+      customized: false,
+    };
+  });
+}
+
 export function setStatRole(
   draft: SimilarSearchDraft,
   key: string,
@@ -138,5 +150,17 @@ export function setPropertyThreshold(
     ...property,
     ...(threshold !== undefined ? { threshold } : {}),
     customized: true,
+  }));
+}
+
+/** 還原單一屬性的門檻，恢復跟隨全域容忍度計算 */
+export function resetPropertyThreshold(
+  draft: SimilarSearchDraft,
+  id: PropertyId,
+): SimilarSearchDraft {
+  return updateProperty(draft, id, (property) => ({
+    ...property,
+    threshold: thresholdFor(property.value, draft.tolerance),
+    customized: false,
   }));
 }

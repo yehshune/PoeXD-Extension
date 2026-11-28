@@ -1,6 +1,8 @@
 /**
- * 找相似面板（ADR-0020）的 shadow host：浮在觸發的結果列附近，狀態全部來自工作階段。
- * 樣式與主題跟提示框（toast-host.ts）同一套做法。
+ * 找相似面板（ADR-0020）的 shadow host：
+ * - 預設貼靠側邊欄外側上緣（收合時貼靠對應側視窗上緣邊角），不遮擋中央結果區。
+ * - 支援透過標題列自由拖曳並限制在視窗範圍內，拖離後可一鍵貼回側邊欄旁。
+ * - 樣式與主題跟提示框（toast-host.ts）同一套做法。
  */
 import { createApp, h, shallowRef, watch, type App } from 'vue';
 import { ConfigProvider } from 'reka-ui';
@@ -20,18 +22,20 @@ import type { PoeVersion } from '@/utils/trade-context';
 import { appendShadowHostStyle } from './shadow-host-style';
 import {
   HOME_BATCH_KEY,
-  type SimilarPanelAnchor,
   type SimilarSearchSession,
   type SimilarSessionState,
 } from './similar-search-session';
 
 export const SIMILAR_PANEL_HOST_TAG = 'poexd-similar-search-panel';
 
+export type SimilarSidebarPosition = 'left' | 'right';
+
 export interface SimilarPanelAppearance {
   theme?: unknown;
   themeCustomOverrides?: unknown;
   fontSizeScale?: number;
   densityScale?: number;
+  sidebarPosition?: SimilarSidebarPosition;
 }
 
 export interface SimilarPanelHost {
@@ -39,10 +43,13 @@ export interface SimilarPanelHost {
   dispose(): void;
 }
 
-const GAP = 6;
+const GAP = 8;
 const MARGIN = 8;
-/** 一側至少要有這麼高才往那一側開，否則佔滿視窗高度 */
-const MIN_COMFORT_HEIGHT = 360;
+const DOCK_TOP_MARGIN = 12;
+/** 拖曳時至少保留標題列在視窗內可見，避免面板拖出視窗底部無法拖回 */
+const MIN_VISIBLE_HEADER_HEIGHT = 48;
+/** 超過此像素移動才視為開始拖曳，避免點擊／雙擊標題列時誤觸脫離停靠 */
+const DRAG_THRESHOLD_PX = 3;
 
 const HOST_CSS = `
   :host {
@@ -58,65 +65,66 @@ const HOST_CSS = `
   }
 `;
 
-export type SimilarPanelPlacement = { left: number; maxHeight: number } & (
-  | { top: number }
-  | { bottom: number }
-);
+export interface FloatingPanelPosition {
+  left: number;
+  top: number;
+}
+
+export interface SimilarPanelPlacement {
+  left: number;
+  top: number;
+  maxHeight: number;
+}
 
 function clampHorizontal(left: number, viewportWidth: number, panelWidth: number): number {
-  return Math.max(MARGIN, Math.min(left, viewportWidth - panelWidth - MARGIN));
+  return Math.max(MARGIN, Math.min(left, Math.max(MARGIN, viewportWidth - panelWidth - MARGIN)));
 }
 
 /**
- * 計算面板位置：
- * - `placement === 'sidebar'`（從釘選物品或結果看板開啟）：貼齊側邊欄外側（靠左時放右側、靠右時放左側），
- *   垂直與被點列上緣對齊；下方空間不足時改貼齊被點列下緣往上開，兩邊都不夠則佔滿視窗高度。
- * - 一般結果列：放在列的下方；下方放不下時往上開、貼齊列的上緣；兩邊都放不下時佔滿視窗高度。
- * 最大高度就是那一側的可用空間，內容在面板裡捲動，不會超出視窗。
+ * 計算預設停靠位置：
+ * - 側邊欄展開時貼齊側邊欄外側上緣（靠左放右側、靠右放左側）。
+ * - 側邊欄收合時貼齊對應側的視窗上緣邊角（依 `sidebarPosition`）。
+ * - 最大高度為該位置到視窗底緣的可用空間，內容在面板內捲動，不會超出視窗。
  */
 export function panelPosition(
-  anchor: SimilarPanelAnchor,
   viewport: { width: number; height: number },
   panelWidth: number = LAYOUT_TOKENS.similarPanelWidthPx,
   sidebarInsets: SidebarViewportInsets = { left: 0, right: 0 },
+  sidebarPosition: SimilarSidebarPosition = 'right',
 ): SimilarPanelPlacement {
-  if (anchor.placement === 'sidebar') {
-    const preferredLeft =
-      sidebarInsets.left > 0
-        ? sidebarInsets.left + GAP
-        : sidebarInsets.right > 0
-          ? viewport.width - sidebarInsets.right - GAP - panelWidth
-          : anchor.right + GAP + panelWidth + MARGIN <= viewport.width
-            ? anchor.right + GAP
-            : anchor.left - GAP - panelWidth;
-    const left = clampHorizontal(preferredLeft, viewport.width, panelWidth);
-    const alignedTop = Math.max(MARGIN, anchor.top);
-    const availBelow = viewport.height - alignedTop - MARGIN;
-    if (availBelow >= MIN_COMFORT_HEIGHT) {
-      return { top: alignedTop, left, maxHeight: availBelow };
-    }
-    const alignedBottom = Math.max(MARGIN, viewport.height - anchor.bottom);
-    const availAbove = viewport.height - alignedBottom - MARGIN;
-    if (availAbove >= MIN_COMFORT_HEIGHT) {
-      return { bottom: alignedBottom, left, maxHeight: availAbove };
-    }
-    return { top: MARGIN, left, maxHeight: viewport.height - MARGIN * 2 };
+  let preferredLeft: number;
+  if (sidebarInsets.left > 0) {
+    preferredLeft = sidebarInsets.left + GAP;
+  } else if (sidebarInsets.right > 0) {
+    preferredLeft = viewport.width - sidebarInsets.right - GAP - panelWidth;
+  } else {
+    preferredLeft = sidebarPosition === 'left' ? MARGIN : viewport.width - panelWidth - MARGIN;
   }
-  const left = clampHorizontal(anchor.left, viewport.width, panelWidth);
-  const topBelow = Math.max(MARGIN, anchor.bottom + GAP);
-  const below = viewport.height - topBelow - MARGIN;
-  if (below >= MIN_COMFORT_HEIGHT) return { top: topBelow, left, maxHeight: below };
-  const bottomAbove = Math.max(MARGIN, viewport.height - anchor.top + GAP);
-  const above = viewport.height - bottomAbove - MARGIN;
-  if (above >= MIN_COMFORT_HEIGHT) {
-    return { bottom: bottomAbove, left, maxHeight: above };
-  }
-  return { top: MARGIN, left, maxHeight: Math.max(0, viewport.height - MARGIN * 2) };
+  const left = clampHorizontal(preferredLeft, viewport.width, panelWidth);
+  const top = Math.min(DOCK_TOP_MARGIN, Math.max(0, viewport.height - MARGIN));
+  const maxHeight = Math.max(0, viewport.height - top - MARGIN);
+  return { left, top, maxHeight };
+}
+
+/** 自由拖曳座標夾限：確保標題列與左右邊緣留在視窗內，且高度自適應剩餘空間 */
+export function clampFloatingPosition(
+  position: FloatingPanelPosition,
+  viewport: { width: number; height: number },
+  panelWidth: number = LAYOUT_TOKENS.similarPanelWidthPx,
+): SimilarPanelPlacement {
+  const left = clampHorizontal(position.left, viewport.width, panelWidth);
+  const maxTop = Math.max(MARGIN, viewport.height - MIN_VISIBLE_HEADER_HEIGHT - MARGIN);
+  const top = Math.max(MARGIN, Math.min(position.top, maxTop));
+  const maxHeight = Math.max(0, viewport.height - top - MARGIN);
+  return { left, top, maxHeight };
 }
 
 function placementStyle(placement: SimilarPanelPlacement): Record<string, string> {
-  const [edge, offset] = 'top' in placement ? ['top', placement.top] : ['bottom', placement.bottom];
-  return { position: 'fixed', left: `${placement.left}px`, [edge]: `${offset}px` };
+  return {
+    position: 'fixed',
+    left: `${placement.left}px`,
+    top: `${placement.top}px`,
+  };
 }
 
 interface MountedPanel {
@@ -158,27 +166,55 @@ export function mountSimilarSearchPanelHost(input: {
   const modTranslator = shallowRef<ModLineTranslator | undefined>(undefined);
   const displayLocale = getActiveDisplayLocaleRef();
   const viewport = shallowRef({ width: window.innerWidth, height: window.innerHeight });
+  const scale = shallowRef(1);
+  const sidebarPosition = shallowRef<SimilarSidebarPosition>('right');
+  const layoutTick = shallowRef(0);
+  /** 使用者手動拖曳後記錄的自由座標；為 null 時自動停靠於側邊欄外側上緣 */
+  const dragPosition = shallowRef<FloatingPanelPosition | null>(null);
+  const isDragging = shallowRef(false);
+
+  const bumpLayout = () => {
+    layoutTick.value += 1;
+  };
+  const scheduleLayoutSync = () => {
+    bumpLayout();
+    // 側邊欄收合／換邊事件監聽順序不固定，補一次 microtask 確保讀到最新 layoutStyle inset
+    queueMicrotask(() => {
+      if (!disposed) bumpLayout();
+    });
+  };
   const onResize = () => {
     viewport.value = { width: window.innerWidth, height: window.innerHeight };
   };
   window.addEventListener('resize', onResize);
-  const scale = shallowRef(1);
-  const layoutTick = shallowRef(0);
-  const bumpLayout = () => {
-    layoutTick.value += 1;
-  };
-  const stopWidthPreview = listenPoeEvent('poexd-sidebar-width-preview', bumpLayout);
+  const stopWidthPreview = listenPoeEvent('poexd-sidebar-width-preview', scheduleLayoutSync);
+  const stopCollapsedChanged = listenPoeEvent(
+    'poexd-sidebar-collapsed-changed',
+    scheduleLayoutSync,
+  );
+  const stopResizingChanged = listenPoeEvent('poexd-sidebar-resizing-changed', scheduleLayoutSync);
+
   let appearance: SimilarPanelAppearance = {};
   let mounted: MountedPanel | null = null;
   let disposed = false;
   let translatorToken = 0;
   let loadedLocale: string | undefined;
+  let activeDragCleanup: (() => void) | null = null;
+
+  const stopActiveDrag = () => {
+    activeDragCleanup?.();
+    activeDragCleanup = null;
+    isDragging.value = false;
+  };
 
   // 只在面板開啟時依目前顯示語系載入共用詞綴翻譯；未開啟前零開銷，切換語系即時更新
   const stopTranslatorWatch = watch(
     [() => state.value.open, displayLocale],
     ([open, locale]) => {
-      if (!open) return;
+      if (!open) {
+        stopActiveDrag();
+        return;
+      }
       if (loadedLocale === locale) return;
       const token = ++translatorToken;
       modTranslator.value = undefined;
@@ -196,7 +232,10 @@ export function mountSimilarSearchPanelHost(input: {
 
   const applyAppearance = () => {
     scale.value = appearance.fontSizeScale ?? 1;
-    bumpLayout();
+    if (appearance.sidebarPosition === 'left' || appearance.sidebarPosition === 'right') {
+      sidebarPosition.value = appearance.sidebarPosition;
+    }
+    scheduleLayoutSync();
     if (!mounted) return;
     applyThemeToHost(
       mounted.host,
@@ -209,18 +248,73 @@ export function mountSimilarSearchPanelHost(input: {
     });
   };
 
+  const computePlacement = (): SimilarPanelPlacement => {
+    const panelWidth = LAYOUT_TOKENS.similarPanelWidthPx * scale.value;
+    if (dragPosition.value) {
+      return clampFloatingPosition(dragPosition.value, viewport.value, panelWidth);
+    }
+    return panelPosition(
+      viewport.value,
+      panelWidth,
+      readSidebarViewportInsets(),
+      sidebarPosition.value,
+    );
+  };
+
+  const startDrag = (event: PointerEvent) => {
+    if (event.button !== 0) return;
+    stopActiveDrag();
+    const origin = computePlacement();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const pointerId = event.pointerId;
+    let engaged = false;
+
+    const onPointerMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
+      const dx = moveEvent.clientX - startX;
+      const dy = moveEvent.clientY - startY;
+      if (!engaged && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+      if (!engaged) {
+        engaged = true;
+        isDragging.value = true;
+      }
+      const panelWidth = LAYOUT_TOKENS.similarPanelWidthPx * scale.value;
+      const next = clampFloatingPosition(
+        { left: origin.left + dx, top: origin.top + dy },
+        viewport.value,
+        panelWidth,
+      );
+      dragPosition.value = { left: next.left, top: next.top };
+    };
+
+    const finish = (endEvent: PointerEvent) => {
+      if (endEvent.pointerId !== pointerId) return;
+      stopActiveDrag();
+    };
+
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', finish);
+    window.addEventListener('pointercancel', finish);
+    activeDragCleanup = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', finish);
+    };
+  };
+
+  const redock = () => {
+    stopActiveDrag();
+    dragPosition.value = null;
+    bumpLayout();
+  };
+
   const render = () => {
     const current = state.value;
     void layoutTick.value;
-    if (!current.open || !current.anchor) return null;
-    const panelWidth = LAYOUT_TOKENS.similarPanelWidthPx * scale.value;
+    if (!current.open) return null;
     const panelMaxHeight = LAYOUT_TOKENS.similarPanelMaxHeightPx * scale.value;
-    const placement = panelPosition(
-      current.anchor,
-      viewport.value,
-      panelWidth,
-      current.anchor.placement === 'sidebar' ? readSidebarViewportInsets() : undefined,
-    );
+    const placement = computePlacement();
     const activeTranslator = modTranslator.value;
     const translateLine = activeTranslator
       ? (line: string) => activeTranslator.translate(line)
@@ -233,14 +327,21 @@ export function mountSimilarSearchPanelHost(input: {
           version,
           homeKey: HOME_BATCH_KEY,
           translateLine,
+          detached: dragPosition.value !== null,
+          dragging: isDragging.value,
+          sidebarPosition: sidebarPosition.value,
           onUpdateDraft: (update: Parameters<SimilarSearchSession['updateDraft']>[0]) =>
             session.updateDraft(update),
+          onResetDraft: () => session.resetDraft(),
           onStart: () => void session.start(),
+          onStop: () => session.stop(),
           onActivate: (key: string) => void session.activate(key),
           onSetSortMode: (mode: Parameters<SimilarSearchSession['setSortMode']>[0]) =>
             void session.setSortMode(mode),
           onBack: () => void session.backToMySearch(),
           onClose: () => void session.close(),
+          onDragStart: startDrag,
+          onRedock: redock,
         }),
       ]),
     );
@@ -279,8 +380,11 @@ export function mountSimilarSearchPanelHost(input: {
     },
     dispose() {
       disposed = true;
+      stopActiveDrag();
       window.removeEventListener('resize', onResize);
       stopWidthPreview();
+      stopCollapsedChanged();
+      stopResizingChanged();
       stopTranslatorWatch();
       stopState();
       mounted?.remove();

@@ -10,6 +10,7 @@ import {
   loadEnglishStatText,
 } from '@/entrypoints/content/logic/similar-search-feature';
 import {
+  clampFloatingPosition,
   mountSimilarSearchPanelHost,
   panelPosition,
   SIMILAR_PANEL_HOST_TAG,
@@ -22,115 +23,72 @@ import { resetI18nStateForTests, setActiveDisplayLocale } from '@/utils/i18n';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { chestResult, englishStatText } from './helpers/similar-search-fixtures';
 
-describe('找相似面板位置', () => {
+describe('找相似面板位置（方案 D：預設貼靠側邊欄外側上緣＋自由拖曳夾限）', () => {
   const viewport = { width: 1600, height: 1000 };
 
-  it('下方空間夠時放在列的下方，最大高度是到視窗底部的空間', () => {
-    expect(panelPosition({ top: 100, left: 300, bottom: 180, right: 900 }, viewport)).toEqual({
-      top: 186,
-      left: 300,
-      maxHeight: 806,
+  it('右側邊欄展開時貼齊側邊欄左緣上緣；左側邊欄展開時貼齊側邊欄右緣上緣', () => {
+    expect(panelPosition(viewport, 440, { left: 0, right: 380 }, 'right')).toEqual({
+      top: 12,
+      left: 772,
+      maxHeight: 980,
+    });
+    expect(panelPosition(viewport, 440, { left: 380, right: 0 }, 'left')).toEqual({
+      top: 12,
+      left: 388,
+      maxHeight: 980,
     });
   });
 
-  it('列靠近視窗底部時改往上開，貼齊列的上緣，右邊不超出視窗並尊重縮放寬度', () => {
-    expect(panelPosition({ top: 900, left: 1500, bottom: 980, right: 1590 }, viewport)).toEqual({
-      bottom: 106,
+  it('側邊欄收合時依停靠側貼齊視窗右上角或左上角，並尊重縮放後寬度', () => {
+    expect(panelPosition(viewport, 440, { left: 0, right: 0 }, 'right')).toEqual({
+      top: 12,
       left: 1152,
-      maxHeight: 886,
+      maxHeight: 980,
     });
-    expect(
-      panelPosition({ top: 900, left: 1500, bottom: 980, right: 1590 }, viewport, 528),
-    ).toEqual({
-      bottom: 106,
+    expect(panelPosition(viewport, 528, { left: 0, right: 0 }, 'right')).toEqual({
+      top: 12,
       left: 1064,
-      maxHeight: 886,
+      maxHeight: 980,
+    });
+    expect(panelPosition(viewport, 440, { left: 0, right: 0 }, 'left')).toEqual({
+      top: 12,
+      left: 8,
+      maxHeight: 980,
     });
   });
 
-  it('上下都放不下時佔滿視窗高度，面板內捲動', () => {
-    const small = { width: 1600, height: 500 };
-    expect(panelPosition({ top: 150, left: 10, bottom: 330, right: 600 }, small)).toEqual({
-      top: 8,
-      left: 10,
-      maxHeight: 484,
-    });
-  });
-
-  it('觸發列位於視窗外（捲出或視窗縮小）時仍夾在視窗邊界內，不會出現負的 top／bottom', () => {
+  it('視窗過窄時水平夾在視窗邊界內', () => {
     expect(
-      panelPosition(
-        { top: 1272, left: 1053, bottom: 1500, right: 1600 },
-        { width: 2217, height: 1090 },
-      ),
+      panelPosition({ width: 700, height: 1000 }, 440, { left: 380, right: 0 }, 'left'),
     ).toEqual({
-      bottom: 8,
-      left: 1053,
-      maxHeight: 1074,
-    });
-    expect(panelPosition({ top: 1000, left: 300, bottom: 1120, right: 900 }, viewport)).toEqual({
-      bottom: 8,
-      left: 300,
-      maxHeight: 984,
-    });
-    expect(panelPosition({ top: -300, left: 300, bottom: -50, right: 900 }, viewport)).toEqual({
-      top: 8,
-      left: 300,
-      maxHeight: 984,
-    });
-  });
-
-  it('從左側邊欄開啟時貼齊側邊欄右緣並與被點列上緣對齊；靠近底部時改對齊下緣往上開', () => {
-    expect(
-      panelPosition(
-        { top: 180, left: 14, bottom: 250, right: 440, placement: 'sidebar' },
-        viewport,
-        440,
-        { left: 380, right: 0 },
-      ),
-    ).toEqual({
-      top: 180,
-      left: 386,
-      maxHeight: 812,
-    });
-    expect(
-      panelPosition(
-        { top: 820, left: 14, bottom: 900, right: 440, placement: 'sidebar' },
-        viewport,
-        440,
-        { left: 380, right: 0 },
-      ),
-    ).toEqual({
-      bottom: 100,
-      left: 386,
-      maxHeight: 892,
-    });
-  });
-
-  it('從右側邊欄開啟時貼齊側邊欄左緣；視窗過窄時仍不超出視窗邊界', () => {
-    expect(
-      panelPosition(
-        { top: 180, left: 1240, bottom: 250, right: 1580, placement: 'sidebar' },
-        viewport,
-        440,
-        { left: 0, right: 380 },
-      ),
-    ).toEqual({
-      top: 180,
-      left: 774,
-      maxHeight: 812,
-    });
-    expect(
-      panelPosition(
-        { top: 180, left: 14, bottom: 250, right: 360, placement: 'sidebar' },
-        { width: 700, height: 1000 },
-        440,
-        { left: 380, right: 0 },
-      ),
-    ).toEqual({
-      top: 180,
+      top: 12,
       left: 252,
-      maxHeight: 812,
+      maxHeight: 980,
+    });
+    expect(panelPosition({ width: 400, height: 600 }, 440, { left: 0, right: 0 }, 'right')).toEqual(
+      {
+        top: 12,
+        left: 8,
+        maxHeight: 580,
+      },
+    );
+  });
+
+  it('自由拖曳座標超出視窗邊界時夾回可視範圍，確保標題列留在視窗內', () => {
+    expect(clampFloatingPosition({ left: -120, top: -50 }, viewport, 440)).toEqual({
+      left: 8,
+      top: 8,
+      maxHeight: 984,
+    });
+    expect(clampFloatingPosition({ left: 1500, top: 990 }, viewport, 440)).toEqual({
+      left: 1152,
+      top: 944,
+      maxHeight: 48,
+    });
+    expect(clampFloatingPosition({ left: 500, top: 240 }, viewport, 440)).toEqual({
+      left: 500,
+      top: 240,
+      maxHeight: 752,
     });
   });
 });
@@ -331,6 +289,7 @@ describe('找相似面板草稿詞綴共用漢化', () => {
     const listeners = new Set<(state: SimilarSessionState) => void>();
     let state: SimilarSessionState = {
       open: false,
+      draftModified: false,
       phase: 'editing',
       batches: [],
       activeKey: 'home',
@@ -350,7 +309,9 @@ describe('找相似面板草稿詞綴共用漢化', () => {
         return () => listeners.delete(listener);
       },
       updateDraft: () => undefined,
+      resetDraft: () => undefined,
       start: async () => undefined,
+      stop: () => undefined,
       activate: async () => undefined,
       setSortMode: async () => undefined,
       backToMySearch: async () => undefined,
@@ -401,6 +362,7 @@ describe('找相似面板草稿詞綴共用漢化', () => {
               id: 'pseudo.pseudo_total_life',
               text: '+128 to maximum Life',
               value: 128,
+              tier: 1,
               role: 'reference',
               domain: 'any',
               threshold: 102,
@@ -418,6 +380,46 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       const statLineText = () => shadow?.querySelector('.stat-line')?.textContent?.trim();
       expect(loads).toEqual(['poe1:zh-TW']);
       expect(statLineText()).toBe('+128 最大生命');
+      // 單邊門檻輸入與 Tier 徽章正確呈現
+      expect(shadow?.querySelectorAll('[data-stat-bound]').length).toBe(1);
+      expect(shadow?.querySelector('[data-similar-tier]')?.textContent?.trim()).toBe('T1');
+
+      // 拖曳標題列脫離停靠位置，點擊一鍵歸位鈕恢復停靠
+      const panelEl = () => shadow?.querySelector('[data-similar-panel]');
+      const handleEl = shadow?.querySelector<HTMLElement>('[data-similar-drag-handle]');
+      expect(panelEl()?.getAttribute('data-detached')).toBe('false');
+      handleEl?.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          bubbles: true,
+          button: 0,
+          pointerId: 1,
+          clientX: 400,
+          clientY: 24,
+        }),
+      );
+      window.dispatchEvent(
+        new PointerEvent('pointermove', {
+          bubbles: true,
+          pointerId: 1,
+          clientX: 280,
+          clientY: 160,
+        }),
+      );
+      window.dispatchEvent(
+        new PointerEvent('pointerup', {
+          bubbles: true,
+          pointerId: 1,
+          clientX: 280,
+          clientY: 160,
+        }),
+      );
+      await flush();
+      expect(panelEl()?.getAttribute('data-detached')).toBe('true');
+      const redockBtn = shadow?.querySelector<HTMLButtonElement>('[data-similar-redock]');
+      expect(redockBtn).not.toBeNull();
+      redockBtn?.click();
+      await flush();
+      expect(panelEl()?.getAttribute('data-detached')).toBe('false');
 
       // 關閉再重開同一語系不重複載入
       emitState({ ...openState, open: false });

@@ -191,6 +191,48 @@ describe('SimilarSearchSession', () => {
       stats: draft.stats.map((stat, idx) => (idx === 0 ? { ...stat, role: 'required' } : stat)),
     }));
     expect(savePreferences).not.toHaveBeenCalled();
+    expect(session.getState().draftModified).toBe(true);
+
+    // 重設條件還原初始草稿與偏好狀態
+    session.resetDraft();
+    expect(session.getState().draftModified).toBe(false);
+    expect(session.getState().draft?.tolerance).toBe(80);
+    expect(session.getState().draft?.scope).toBe('category');
+    expect(savePreferences).toHaveBeenCalledWith({ tolerance: 80, scope: 'category' });
+  });
+
+  it('執行中按停止搜尋會中止後續請求並保留已找到的批次與彙整結果', async () => {
+    const { session, transport } = setup([3, 40]);
+    let resolveSecondSearch!: (value: {
+      ok: true;
+      data: { id: string; result: string[]; total: number };
+    }) => void;
+    let call = 0;
+    vi.mocked(transport.search).mockImplementation(async (_body, signal) => {
+      call += 1;
+      if (call === 1) {
+        return { ok: true as const, data: { id: 'q1', result: ['r1_0', 'r1_1'], total: 2 } };
+      }
+      return new Promise((resolve) => {
+        resolveSecondSearch = resolve;
+        signal?.addEventListener('abort', () => {
+          resolve({ ok: true as const, data: { id: 'q2', result: [], total: 0 } });
+        });
+      });
+    });
+
+    await session.open('source', ANCHOR);
+    const running = session.start();
+    await vi.waitFor(() => expect(call).toBe(2));
+    session.stop();
+    resolveSecondSearch({ ok: true, data: { id: 'q2', result: [], total: 0 } });
+    await running;
+
+    const state = session.getState();
+    expect(state.phase).toBe('done');
+    expect(state.reason).toBe('aborted');
+    expect(state.batches.map((batch) => batch.key)).toEqual(['strict', 'similarity']);
+    expect(state.activeKey).toBe('similarity');
   });
 
   it('匯率可用時提供相似度／性價比／價格三段排序切換，只更新彙整批次不重打搜尋並保留原始平手順序', async () => {

@@ -1,17 +1,20 @@
 /**
- * 找相似面板（ADR-0020）把草稿的一列轉成共用預覽列（PreviewStatRow）的 props，事件再轉回草稿調整。
+ * 找相似面板（ADR-0020）把草稿的一列轉成元件顯示資料與事件轉換的純函式。
  */
-import type {
-  DraftStat,
-  SimilarBatch,
-  SimilarSearchDraft,
-  StatDomainChoice,
+import {
+  buildSimilarSearchQuery,
+  type DraftStat,
+  type SimilarBatch,
+  type SimilarSearchDraft,
+  type StatDomainChoice,
 } from '@/utils/similar-item-search';
 import { statDomainOf } from '@/utils/stat-domain-order';
 import type {
   PreviewStatBound,
   PreviewStatBounds,
 } from '@/components/sidebar/item-preview/PreviewStatRow.vue';
+
+export const TOLERANCE_PRESETS = [70, 80, 90, 100] as const;
 
 /** 共用列用網域前綴；「不限」顯示成預設搜尋代碼的前綴 */
 export function statDomainProps(stat: DraftStat): { domain: string; domains: string[] } {
@@ -26,6 +29,13 @@ export function statDomainProps(stat: DraftStat): { domain: string; domains: str
 export function domainChoiceOf(stat: DraftStat, prefix: string): StatDomainChoice | undefined {
   if (prefix === statDomainOf(stat.key)) return 'any';
   return (stat.domains ?? []).find((choice) => choice === prefix);
+}
+
+/** 單一詞綴在找相似裡只需單邊門檻：無數值詞綴省略、負數為上限、其餘為下限 */
+export function statBoundDirection(stat: DraftStat): PreviewStatBound | null {
+  if (stat.valueless) return null;
+  if (stat.value < 0 || (stat.threshold !== undefined && stat.threshold < 0)) return 'max';
+  return 'min';
 }
 
 /** 正數門檻是下限、負數是上限 */
@@ -54,22 +64,29 @@ export interface SimilarTabView {
   inexact?: boolean;
 }
 
+/**
+ * 批次分頁順序：
+ * - 「我的搜尋」固定在最前（供分隔線左側暫切對照）。
+ * - 「依相似度」彙整批次一旦產生即排在相似批次第一位，其次才是嚴格與放寬批次。
+ */
 export function tabsOf(batches: readonly SimilarBatch[], homeKey: string): SimilarTabView[] {
   if (batches.length === 0) return [];
   let relaxedIndex = 0;
-  return [
-    { key: homeKey, kind: 'home' },
-    ...batches.map((batch) => {
-      if (batch.kind === 'relaxed') relaxedIndex += 1;
-      return {
-        key: batch.key,
-        kind: batch.kind,
-        ...(batch.kind === 'relaxed' ? { index: batch.relaxedIndex ?? relaxedIndex } : {}),
-        total: batch.total,
-        inexact: batch.inexact,
-      };
-    }),
-  ];
+  const similarityTabs: SimilarTabView[] = [];
+  const otherTabs: SimilarTabView[] = [];
+  for (const batch of batches) {
+    if (batch.kind === 'relaxed') relaxedIndex += 1;
+    const view: SimilarTabView = {
+      key: batch.key,
+      kind: batch.kind,
+      ...(batch.kind === 'relaxed' ? { index: batch.relaxedIndex ?? relaxedIndex } : {}),
+      total: batch.total,
+      inexact: batch.inexact,
+    };
+    if (batch.kind === 'similarity') similarityTabs.push(view);
+    else otherTabs.push(view);
+  }
+  return [{ key: homeKey, kind: 'home' }, ...similarityTabs, ...otherTabs];
 }
 
 export type DraftLineTranslator = (line: string) => string | undefined;
@@ -93,4 +110,13 @@ export function droppedStatLabels(
     ]),
   );
   return dropped.map((key) => textByKey.get(key) ?? key);
+}
+
+/** 編輯草稿當下預估會因查詢複雜度上限被略過的參考詞綴鍵（涵蓋嚴格與放寬階段） */
+export function predictedDroppedKeys(draft: SimilarSearchDraft | undefined): string[] {
+  if (!draft) return [];
+  const strictDropped = buildSimilarSearchQuery(draft, { phase: 'strict' }).dropped;
+  const relaxedDropped = buildSimilarSearchQuery(draft, { phase: 'relaxed' }).dropped;
+  if (strictDropped.length === 0 && relaxedDropped.length === 0) return [];
+  return [...new Set([...strictDropped, ...relaxedDropped])];
 }
