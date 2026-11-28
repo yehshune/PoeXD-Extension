@@ -10,7 +10,7 @@ import { t } from '@/utils/i18n';
 import type { TradePageRole } from '@/utils/live-search-contract';
 import type { Preferences } from '@/utils/preferences';
 import { convertPrice, type CurrencyRateSnapshot } from '@/utils/price-comparison';
-import type { FetchedResult } from '@/utils/similar-item-search';
+import { baseCurrencyOf, type FetchedResult } from '@/utils/similar-item-search';
 import { provideSimilarSearchEntry } from '@/utils/similar-search-entry';
 import type { PoeVersion } from '@/utils/trade-context';
 import { isPriceConversionSupported } from '@/utils/trade-realms';
@@ -94,13 +94,19 @@ function anchorOf(element: Element): SimilarPanelAnchor {
   return { top, left, bottom, right };
 }
 
-/** 依匯率快照把一筆 `/fetch` 結果的標價換算成神聖石，供價格感知排序使用 */
-export function createPriceInDivineConverter(
+/** 依匯率快照把一筆 `/fetch` 結果的標價換算成指定的目標通貨；缺少目標匯率或無有效標價時回傳 undefined */
+function createPriceInCurrencyConverter(
+  targetCurrency: string,
   rates: CurrencyRateSnapshot | undefined,
 ): ((result: FetchedResult) => number | undefined) | undefined {
   if (!rates) return undefined;
-  const divineRate = Object.hasOwn(rates.rates, 'divine') ? rates.rates.divine : undefined;
-  if (typeof divineRate !== 'number' || !Number.isFinite(divineRate) || divineRate <= 0) {
+  const targetRate =
+    rates.primary === targetCurrency
+      ? 1
+      : Object.hasOwn(rates.rates, targetCurrency)
+        ? rates.rates[targetCurrency]
+        : undefined;
+  if (typeof targetRate !== 'number' || !Number.isFinite(targetRate) || targetRate <= 0) {
     return undefined;
   }
   return (result) => {
@@ -115,13 +121,20 @@ export function createPriceInDivineConverter(
     ) {
       return undefined;
     }
-    if (price.currency === 'divine') return price.amount;
+    if (price.currency === targetCurrency) return price.amount;
     const primaryValue =
       price.currency === rates.primary
         ? price.amount
         : convertPrice({ amount: price.amount, currency: price.currency }, rates);
-    return primaryValue !== undefined ? primaryValue / divineRate : undefined;
+    return primaryValue !== undefined ? primaryValue / targetRate : undefined;
   };
+}
+
+/** 依匯率快照把一筆 `/fetch` 結果的標價換算成神聖石，供價格感知排序使用 */
+export function createPriceInDivineConverter(
+  rates: CurrencyRateSnapshot | undefined,
+): ((result: FetchedResult) => number | undefined) | undefined {
+  return createPriceInCurrencyConverter('divine', rates);
 }
 
 /** 依匯率快照把一筆 `/fetch` 結果的標價換算成官方相對價格基準通貨（PoE 1 混沌石、PoE 2 崇高石） */
@@ -129,36 +142,7 @@ export function createPriceInBaseConverter(
   version: PoeVersion,
   rates: CurrencyRateSnapshot | undefined,
 ): ((result: FetchedResult) => number | undefined) | undefined {
-  if (!rates) return undefined;
-  const baseCurrency = version === 'poe2' ? 'exalted' : 'chaos';
-  const baseRate =
-    rates.primary === baseCurrency
-      ? 1
-      : Object.hasOwn(rates.rates, baseCurrency)
-        ? rates.rates[baseCurrency]
-        : undefined;
-  if (typeof baseRate !== 'number' || !Number.isFinite(baseRate) || baseRate <= 0) {
-    return undefined;
-  }
-  return (result) => {
-    const price = (
-      result.listing as { price?: { amount?: unknown; currency?: unknown } } | undefined
-    )?.price;
-    if (
-      typeof price?.amount !== 'number' ||
-      !Number.isFinite(price.amount) ||
-      price.amount <= 0 ||
-      typeof price.currency !== 'string'
-    ) {
-      return undefined;
-    }
-    if (price.currency === baseCurrency) return price.amount;
-    const primaryValue =
-      price.currency === rates.primary
-        ? price.amount
-        : convertPrice({ amount: price.amount, currency: price.currency }, rates);
-    return primaryValue !== undefined ? primaryValue / baseRate : undefined;
-  };
+  return createPriceInCurrencyConverter(baseCurrencyOf(version), rates);
 }
 
 export function installSimilarSearch(input: InstallSimilarSearchInput): () => void {

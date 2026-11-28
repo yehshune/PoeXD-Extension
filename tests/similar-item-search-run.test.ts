@@ -311,6 +311,70 @@ describe('runSimilarSearch', () => {
     // 彙整批次包含原本嚴格的 10 筆 + 新增的 3 筆，且不會重複 fetch 嚴格 id
     expect(deeper.fetched).toBe(13);
     expect(deeperTransport.fetches.flatMap((call) => call.ids)).not.toContain('s1_1');
+
+    // 2. 深入搜尋（strictStoppedEarly）地板價總數 ≤ 10 時應立即結束，不浪費額外階梯查詢
+    const smallFloorTransport = scriptedTransport([{ total: 5, ids: ['d_small'] }], {
+      d_small: pricedChest('d_small', { fire: 85, evasion: 45 }, 20),
+    });
+    const smallDeeper = await runDeeperSimilarSearch(chestDraft(), initial.continuation!, {
+      transport: smallFloorTransport.transport,
+      englishStatText,
+      priceInBase: chaosPrice,
+    });
+    expect(smallDeeper.reason).toBe('enough');
+    expect(smallFloorTransport.searches).toHaveLength(1);
+
+    // 3. 深入搜尋降 countMin - 1 時若被截在 10000 筆，會拉高 weightMin 防截斷
+    const clipTransport = scriptedTransport([{ total: 10000 }, { total: 60 }]);
+    const clippedDeeper = await runDeeperSimilarSearch(
+      chestDraft(),
+      {
+        fetchedEntries: [],
+        probes: [],
+        countMin: 2,
+        strictStoppedEarly: false,
+        deeperCount: 0,
+        relaxedCount: 0,
+        staircaseCount: 0,
+      },
+      { transport: clipTransport.transport, englishStatText },
+    );
+    expect(clippedDeeper.reason).toBe('enough');
+    expect(clipTransport.searches).toHaveLength(2);
+    expect(countMinOf(clipTransport.searches[0])).toBe(1);
+    expect(weightMinOf(clipTransport.searches[1])).toBe(1.04);
+  });
+
+  it('升級模式放寬二分法於迴圈前鎖定動態市場權重尺度，並於升級嚴格搜尋記錄探點', async () => {
+    const upgradeDraft = chestDraft({ goal: 'upgrade' });
+    // 嚴格取得 6 筆帶價樣本（生命達標 3 筆 100c、未達標 3 筆 10c）→ 放寬二分前一次算出市場權重，迴圈內不漂移
+    const strictItems: Record<string, FetchedResult> = {
+      u1: pricedChest('u1', { life: 95, fire: 85, evasion: 45 }, 80),
+      u2: pricedChest('u2', { life: 90, fire: 80, evasion: 45 }, 100),
+      u3: pricedChest('u3', { life: 85, fire: 80, evasion: 45 }, 120),
+      u4: pricedChest('u4', { life: 10, fire: 85, evasion: 45 }, 8),
+      u5: pricedChest('u5', { life: 0, fire: 80, evasion: 45 }, 10),
+      u6: pricedChest('u6', { life: 20, fire: 80, evasion: 45 }, 12),
+    };
+    const { transport, searches } = scriptedTransport(
+      [
+        { total: 6, ids: Object.keys(strictItems) }, // strict (<10)
+        { total: 10000 }, // relaxed clipped
+        { total: 40 }, // relaxed unclipped
+      ],
+      strictItems,
+    );
+    const res = await runSimilarSearch(upgradeDraft, {
+      transport,
+      englishStatText,
+      priceInBase: chaosPrice,
+    });
+    expect(res.reason).toBe('enough');
+    // 兩次 relaxed 查詢的 weight 權重表完全一致（未在二分途中漂移），且 weightMin 按同一尺度放大 1.5x
+    expect(searches[1].query.stats[0].filters).toEqual(searches[2].query.stats[0].filters);
+    expect(weightMinOf(searches[2])).toBeCloseTo(weightMinOf(searches[1])! * 1.5, 1);
+    // 嚴格搜尋已記錄探點供後續深入搜尋使用
+    expect(res.continuation?.probes.some((probe) => probe.cap === 8)).toBe(true);
   });
 
   it('429 結束這次執行並保留已找到的結果，且停用深入搜尋', async () => {

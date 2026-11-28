@@ -14,6 +14,8 @@ import {
   type FetchedResult,
   type SimilarBatch,
   type SimilarRunContinuation,
+  type SimilarRunDeps,
+  type SimilarRunResult,
   type SimilarSearchDraft,
   type SimilarSearchGoal,
   type SimilarSearchPhase,
@@ -337,54 +339,9 @@ export class SimilarSearchSession {
     const priceOrderAvailable = Boolean(priceInDivine);
     const sortMode: SimilarSortMode = priceOrderAvailable ? this.state.sortMode : 'similarity';
     this.setState({ priceOrderAvailable, sortMode });
-    let queue = Promise.resolve();
-    const result = await runSimilarSearch(draft, {
-      transport: this.transport,
-      englishStatText: this.englishStatText,
-      sortMode,
-      ...(priceInDivine ? { priceInDivine } : {}),
-      ...(priceInBase ? { priceInBase } : {}),
-      signal: controller.signal,
-      ...(this.deps.now ? { now: this.deps.now } : {}),
-      remember: (results, searchId) => {
-        results.forEach((entry) => {
-          if (!this.fetchedEntries.has(entry.id)) this.fetchedEntries.set(entry.id, entry);
-        });
-        this.deps.cache.ingestBatch(results, {
-          sourceSearchId: searchId,
-          league,
-          preserveExistingSourceSearchId: true,
-        });
-      },
-      onEvent: (event) => {
-        if (token !== this.runToken) return;
-        if (event.type === 'searching') {
-          this.setState({
-            progress: {
-              search: event.search,
-              maxSearches: event.maxSearches,
-              phase: event.phase,
-              ...(event.priceMax !== undefined ? { priceMax: event.priceMax } : {}),
-            },
-          });
-        } else if (event.type === 'batch') {
-          this.runSearchId ??= event.batch.searchId;
-          // 每一批的官方 search id 都要讓結果看板略過（官方會用它換藏身處 token）
-          if (event.batch.searchId) markSimilarSearchId(event.batch.searchId);
-          queue = queue.then(() => this.showBatch(event.batch, league, token));
-        }
-      },
-    });
-    await queue;
-    if (token !== this.runToken) return;
-    this.continuation = result.continuation;
-    this.setState({
-      phase: 'done',
-      reason: result.reason,
-      dropped: result.dropped,
-      progress: undefined,
-      canSearchDeeper: result.canSearchDeeper,
-    });
+    await this.executeRun(token, league, sortMode, controller.signal, (deps) =>
+      runSimilarSearch(draft, deps),
+    );
   }
 
   /** 手動深入搜尋：保留既有批次，補查價位缺口或再放寬一階並更新彙整排序批次 */
@@ -412,14 +369,28 @@ export class SimilarSearchSession {
       progress: undefined,
       canSearchDeeper: false,
     });
+    await this.executeRun(token, league, this.state.sortMode, controller.signal, (deps) =>
+      runDeeperSimilarSearch(draft, continuation, deps),
+    );
+  }
+
+  /** 共用的搜尋執行管線：處理快取寫入、進度事件、批次串列顯示與結束收尾 */
+  private async executeRun(
+    token: number,
+    league: string,
+    sortMode: SimilarSortMode,
+    signal: AbortSignal,
+    invoke: (deps: SimilarRunDeps) => Promise<SimilarRunResult>,
+  ): Promise<void> {
+    if (!this.transport || !this.englishStatText) return;
     let queue = Promise.resolve();
-    const result = await runDeeperSimilarSearch(draft, continuation, {
+    const result = await invoke({
       transport: this.transport,
       englishStatText: this.englishStatText,
-      sortMode: this.state.sortMode,
+      sortMode,
       ...(this.priceInDivine ? { priceInDivine: this.priceInDivine } : {}),
       ...(this.priceInBase ? { priceInBase: this.priceInBase } : {}),
-      signal: controller.signal,
+      signal,
       ...(this.deps.now ? { now: this.deps.now } : {}),
       remember: (results, searchId) => {
         results.forEach((entry) => {
@@ -444,6 +415,7 @@ export class SimilarSearchSession {
           });
         } else if (event.type === 'batch') {
           this.runSearchId ??= event.batch.searchId;
+          // 每一批的官方 search id 都要讓結果看板略過（官方會用它換藏身處 token）
           if (event.batch.searchId) markSimilarSearchId(event.batch.searchId);
           queue = queue.then(() => this.showBatch(event.batch, league, token));
         }

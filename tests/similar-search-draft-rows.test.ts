@@ -55,15 +55,11 @@ describe('找相似面板的列轉換', () => {
     expect(parseDraftNumberInput(fakeEvent('12', true))).toBe('invalid');
   });
 
-  it('有批次時第一個分頁是我的搜尋，彙整批次排在相似批次第一位，放寬批次優先使用 relaxedIndex', () => {
-    const batch = (
-      key: string,
-      kind: SimilarBatch['kind'],
-      relaxedIndex?: number,
-    ): SimilarBatch => ({
+  it('有批次時第一個分頁是我的搜尋，彙整批次排在相似批次第一位，放寬批次優先使用 stepIndex', () => {
+    const batch = (key: string, kind: SimilarBatch['kind'], stepIndex?: number): SimilarBatch => ({
       key,
       kind,
-      ...(relaxedIndex !== undefined ? { relaxedIndex } : {}),
+      ...(stepIndex !== undefined ? { stepIndex } : {}),
       total: 12,
       inexact: false,
       results: [],

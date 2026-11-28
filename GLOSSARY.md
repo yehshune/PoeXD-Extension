@@ -101,7 +101,7 @@ Text to paste into the in-game stash search while visiting one Seller's hideout,
 _Avoid_: Filter string, search string, item regex
 
 **Similar Item Search (User-facing: 找相似)**:
-Finding listings like one rare item: the stats the user cares about, at or near the item's values, whatever modifier type carries them. The user starts it from a Source Item, tunes a Similar Search Draft, and starts a short series of searches whose batches (strict, relaxed, and all results by Similarity) are shown one at a time in the official result list until the user returns to their own search. It never changes the user's own search and keeps nothing after the panel closes. See ADR-0020.
+Finding listings like one rare item: the stats the user cares about, at or near the item's values, whatever modifier type carries them. The user starts it from a Source Item, tunes a Similar Search Draft, and runs a bounded series of searches whose batches (strict, market floor, top match ceiling, budget staircase, relaxed, Search Deeper, and all results by Similarity) are shown one at a time in the official result list until the user returns to their own search. It never changes the user's own search and keeps nothing after the panel closes. See ADR-0020.
 _Avoid_: Price check, upgrade search, find upgrade
 
 **Source Item (來源物品)**:
@@ -113,7 +113,7 @@ The adjustable criteria derived from a Source Item for one Similar Item Search: 
 _Avoid_: Preset, saved filter, Stat Group Template
 
 **Similarity (相似度)**:
-How close one result comes to the Source Item over the Reference stats and properties: each counts as its value divided by the target, at most fully met, and Similarity is their average, so exceeding a target earns nothing and a miss costs.
+How close one result comes to the Source Item over the Reference stats and enabled properties: each counts as its value divided by the target, at most fully met, weighted by modifier Tier (properties carry weight 1), with an extra quadratic penalty when the Source Item's highest-tier anchor stats (T1/T2) fall short, so exceeding a target earns nothing and missing a core stat costs more than missing a minor stat.
 _Avoid_: Match score, weight, sum
 
 **Trade Wording vs Game Wording (市集寫法／遊戲寫法)**:

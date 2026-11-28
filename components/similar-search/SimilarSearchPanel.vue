@@ -28,6 +28,7 @@ import { t, type I18nKey } from '@/utils/i18n';
 import {
   SIMILAR_RUN_LIMITS,
   SIMILAR_SORT_MODES,
+  type SimilarBaseCurrency,
   type SimilarSearchDraft,
   type SimilarSortMode,
 } from '@/utils/similar-item-search';
@@ -155,7 +156,7 @@ const progressPercent = computed(() => {
   return Math.min(100, Math.max(15, Math.round((step / Math.max(1, max)) * 100)));
 });
 
-function formatPriceCap(priceMax: number, currency?: 'chaos' | 'exalted'): string {
+function formatPriceCap(priceMax: number, currency?: SimilarBaseCurrency): string {
   const unit = currency === 'exalted' ? 'e' : 'c';
   return `${priceMax}${unit}`;
 }

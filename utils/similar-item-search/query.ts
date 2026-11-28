@@ -7,14 +7,16 @@
  * - `trade_filters.filters.price.max`（預算階梯／深入階段）：官方相對價格上限（PoE 1 混沌石、PoE 2 崇高石）。
  * - 武器與防具屬性是篩選下限；物品等級、插槽、連線、汙染、勢力與鏡像不帶入。
  */
+import type { PoeVersion } from '../trade-context';
 import type {
   DraftProperty,
   DraftStat,
+  SimilarBaseCurrency,
   SimilarSearchDraft,
   SimilarSearchQuery,
   SimilarSearchQueryOptions,
 } from './types';
-import { tierWeightOf } from './weights';
+import { effectiveStatMultiplier } from './weights';
 
 /** 官方查詢複雜度上限與各部分的成本（沿用 Path of Building 的估算） */
 const COMPLEXITY = {
@@ -45,16 +47,17 @@ const boundOf = (threshold: number | undefined, negative = false): Bound =>
 
 const targetOf = (stat: DraftStat): number => (stat.value === 0 ? 1 : stat.value);
 
-const multiplierOf = (stat: DraftStat, statWeights?: Readonly<Record<string, number>>): number => {
-  const override = statWeights?.[stat.key];
-  if (typeof override === 'number' && Number.isFinite(override) && override > 0) return override;
-  return tierWeightOf(stat.tier);
-};
-
 const weightOf = (stat: DraftStat, statWeights?: Readonly<Record<string, number>>): number => {
   const factor = 10 ** WEIGHT_DIGITS;
-  return Math.round((multiplierOf(stat, statWeights) * factor) / targetOf(stat)) / factor;
+  return (
+    Math.round((effectiveStatMultiplier(stat, statWeights) * factor) / targetOf(stat)) / factor
+  );
 };
+
+/** 依遊戲版本回傳官方相對價格篩選的基準通貨（PoE 1 混沌石、PoE 2 崇高石） */
+export function baseCurrencyOf(version: PoeVersion): SimilarBaseCurrency {
+  return version === 'poe2' ? 'exalted' : 'chaos';
+}
 
 /** 放寬時預設的 `count` 下限：3 條以上允許缺 1 條（N - 1），1～2 條要求先保留全數詞綴（但拿掉數值下限） */
 export function defaultCountMin(referenceCount: number): number | undefined {
@@ -226,11 +229,8 @@ export function buildSimilarSearchQuery(
     options.priceMax !== undefined && Number.isFinite(options.priceMax) && options.priceMax > 0;
   const strict = options.phase === 'strict';
   const sortByWeight = resolveSortByWeight(draft, options);
-  // 嚴格同級與地板價只用價格排序時省略 weight 群組可省 54+4N 複雜度
-  const includeWeightGroup =
-    options.weightMin !== undefined ||
-    sortByWeight ||
-    (options.phase !== 'strict' && options.phase !== 'floor');
+  // 僅在需要依加權排序或篩選加權下限時才掛載 weight 群組，避免純價格排序（嚴格同級／地板價／深入地板價）浪費 54+4N 複雜度
+  const includeWeightGroup = options.weightMin !== undefined || sortByWeight;
   const includeCountGroup = !strict && options.countMin !== undefined && options.countMin > 0;
   const { kept, dropped } = fitReferenceStats(reference, {
     required: required.length,

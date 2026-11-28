@@ -24,6 +24,9 @@ export const SIMILAR_SEARCH_SCOPES: readonly SimilarSearchScope[] = ['category',
 export type SimilarSearchGoal = 'comparable' | 'upgrade';
 export const SIMILAR_SEARCH_GOALS: readonly SimilarSearchGoal[] = ['comparable', 'upgrade'];
 
+/** 官方相對價格基準通貨（PoE 1 混沌石、PoE 2 崇高石） */
+export type SimilarBaseCurrency = 'chaos' | 'exalted';
+
 export type PropertyId = WeaponMode | 'aps' | 'crit' | 'ar' | 'ev' | 'es' | 'ward';
 
 export const DEFAULT_SIMILAR_TOLERANCE = 80;

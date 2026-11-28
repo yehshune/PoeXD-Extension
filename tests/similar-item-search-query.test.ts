@@ -166,6 +166,15 @@ describe('buildSimilarSearchQuery', () => {
       (filter) => filter.id === 'pseudo.pseudo_total_strength',
     )?.value.weight;
     expect(strWeight).toBe(Math.round((2.5 * 1e6) / 30) / 1e6);
+
+    // 深入搜尋的純價格地板探測（sort: 'price' 且無 weightMin）不得掛載無用的 weight 群組
+    const deeperFloor = buildSimilarSearchQuery(draft, {
+      phase: 'deeper',
+      countMin: 2,
+      sort: 'price',
+    });
+    expect(deeperFloor.body.sort).toEqual({ price: 'asc' });
+    expect(queryOf(deeperFloor.body).stats.map((group) => group.type)).toEqual(['count', 'and']);
   });
 
   it('放寬搜尋：只留必要 stat 的門檻，加權群組用指定的總和下限', () => {

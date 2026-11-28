@@ -17,11 +17,13 @@ export {
   setTolerance,
   setWeaponMode,
 } from './edit';
-export { buildSimilarSearchQuery, defaultCountMin } from './query';
+export { baseCurrencyOf, buildSimilarSearchQuery, defaultCountMin } from './query';
 export {
   anchorTierOf,
   combineStatWeights,
   computeMarketWeights,
+  effectiveStatMultiplier,
+  medianOf,
   tierWeightOf,
   type MarketWeightOptions,
   type MarketWeightSample,
@@ -45,7 +47,6 @@ export {
 } from './run';
 export type {
   FetchedResult,
-  SimilarBaseCurrency,
   SimilarBatch,
   SimilarBatchKind,
   SimilarPriceProbe,

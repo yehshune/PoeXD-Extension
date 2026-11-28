@@ -2,25 +2,10 @@
  * Similar Item Search 執行流程（ADR-0020 Decision 5）：
  * 結合 Almost 的「`count` 防偏科 + 動態市場權重 + 預算上限階梯 + 深入補查」與 PoB 的「截斷偵測二分法」，
  * 只在使用者按下開始／深入搜尋時執行，請求數與抓取量皆有上限。
- *
- * - 同級模式（`comparable`）：
- *   1. 嚴格搜尋（`and` + `price: asc`）：命中 ≥ 10 筆即結束（可手動「深入搜尋」探更便宜的近似裝）。
- *   2. 地板價探測（`floor`：`count(N-1)` + `price: asc`）：找堪用替代品的市場最低價地板。
- *   3. 頂配探測（`ceiling`：`weight` + `count(N-1)` + `statgroup.0: desc`，被截在 10000 筆時防截斷拉高下限）。
- *   4. 動態市場權重：依前面撈回的帶價樣本計算各詞綴溢價倍率，自動拉高稀缺核心詞權重。
- *   5. 預算上限階梯（`staircase`）：在地板價與頂配價之間取等比 `price.max` 階梯，逐階查出各預算內最接近的裝備。
- * - 升級模式（`upgrade`）：
- *   1. 嚴格搜尋（`weight` + `and` + `statgroup.0: desc`）：被截斷時二分拉高 `weightMin` 直到取得真正的全域頂配。
- *   2. 放寬搜尋（`relaxed`：`weight` + `count(N-1)` + `statgroup.0: desc`）：依動態市場權重與截斷二分找升級裝。
- * - 深入搜尋（`runDeeperSimilarSearch`）：
- *   1. 若嚴格提早結束，探地板價並補查低於嚴格最低價的預算階梯。
- *   2. 否則挑出相鄰價位帶中「相似度跳躍最大」的區間，補查幾何中點 `ceil(sqrt(low * high))`。
- *   3. 若無價位缺口可補且 `countMin > 1`，再放寬 1 條詞綴門檻補查一次。
  */
-import { buildSimilarSearchQuery, defaultCountMin } from './query';
+import { baseCurrencyOf, buildSimilarSearchQuery, defaultCountMin } from './query';
 import type {
   FetchedResult,
-  SimilarBaseCurrency,
   SimilarBatch,
   SimilarBatchKind,
   SimilarPriceProbe,
@@ -36,7 +21,8 @@ import type { SimilarSearchDraft, SimilarSearchPhase } from './types';
 import {
   combineStatWeights,
   computeMarketWeights,
-  tierWeightOf,
+  effectiveStatMultiplier,
+  medianOf,
   type MarketWeightSample,
 } from './weights';
 
@@ -76,16 +62,6 @@ const roundMin = (value: number): number => Math.round(value * 100) / 100;
 /** 二分法：有上界時取中點，否則往上放大 */
 function nextWeightMin(lo: number, hi: number, raise: number): number {
   return roundMin(Number.isFinite(hi) ? (lo + hi) / 2 : lo * raise);
-}
-
-const baseCurrencyOf = (version: SimilarSearchDraft['version']): SimilarBaseCurrency =>
-  version === 'poe2' ? 'exalted' : 'chaos';
-
-function medianOf(values: readonly number[]): number | undefined {
-  if (values.length === 0) return undefined;
-  const sorted = [...values].sort((left, right) => left - right);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
 /**
@@ -240,14 +216,10 @@ class SimilarRun {
     const { dropped } = buildSimilarSearchQuery(this.draft, options);
     const droppedSet = new Set(dropped);
     const kept = reference.filter((stat) => !droppedSet.has(stat.key));
-    const weightSum = kept.reduce((sum, stat) => {
-      const override = options.statWeights?.[stat.key];
-      const multiplier =
-        typeof override === 'number' && Number.isFinite(override) && override > 0
-          ? override
-          : tierWeightOf(stat.tier);
-      return sum + multiplier;
-    }, 0);
+    const weightSum = kept.reduce(
+      (sum, stat) => sum + effectiveStatMultiplier(stat, options.statWeights),
+      0,
+    );
     return { count: kept.length, weightSum };
   }
 
@@ -317,6 +289,89 @@ class SimilarRun {
     return outcome.data;
   }
 
+  /** 執行一次加權排序查詢，若被官方截在 10,000 筆則依當下權重尺度拉高一次 `weightMin` 防截斷 */
+  private async searchUnclippedWeighted(
+    options: SearchCallOptions,
+    countMin: number | undefined,
+  ): Promise<{ response: SimilarSearchResponse; weightMin?: number }> {
+    let response = await this.search(options);
+    let weightMin = options.weightMin;
+    if (response.total >= SIMILAR_RUN_LIMITS.clipped && this.remainingSearches() > 0) {
+      const metrics = this.keptReferenceMetrics(options);
+      const countShare = countMin !== undefined && metrics.count > 0 ? countMin / metrics.count : 1;
+      const raisedMin = roundMin(metrics.weightSum * (this.draft.tolerance / 100) * countShare);
+      if (raisedMin > 0) {
+        const unclipped = await this.search({ ...options, weightMin: raisedMin });
+        if (unclipped.total > 0) {
+          response = unclipped;
+          weightMin = raisedMin;
+        }
+      }
+    }
+    return { response, ...(weightMin !== undefined ? { weightMin } : {}) };
+  }
+
+  /**
+   * 探測地板價（`count` + `price: asc`）：0 筆且可再放寬時自動降 `countMin - 1` 重試一次，
+   * 並寫入批次與地板價探點。仍 0 筆時回傳 undefined。
+   */
+  private async probeFloor(
+    phase: 'floor' | 'deeper',
+    initialCountMin: number | undefined,
+  ): Promise<{ response: SimilarSearchResponse; countMin: number | undefined } | undefined> {
+    let countMin = initialCountMin;
+    this.activeCountMin = countMin;
+    let response = await this.search({
+      phase,
+      ...(countMin !== undefined ? { countMin } : {}),
+      sort: 'price',
+    });
+    if (response.total === 0 && countMin !== undefined && countMin > 1) {
+      countMin -= 1;
+      this.activeCountMin = countMin;
+      response = await this.search({ phase, countMin, sort: 'price' });
+    }
+    if (response.total === 0) return undefined;
+    const scored = await this.addBatch(phase, response, { countMin });
+    const floorPrices = this.pricesOf(scored);
+    if (floorPrices.length > 0) {
+      this.floorPrice = Math.min(...floorPrices);
+      this.recordProbe(this.floorPrice, scored);
+    }
+    return { response, countMin };
+  }
+
+  /** 在 `[floorPrice, upperPrice]` 之間掃描等比預算上限階梯 */
+  private async scanStaircase(
+    phase: 'staircase' | 'deeper',
+    floorPrice: number | undefined,
+    upperPrice: number | undefined,
+    countMin: number | undefined,
+    statWeights: Readonly<Record<string, number>>,
+  ): Promise<void> {
+    if (
+      floorPrice === undefined ||
+      upperPrice === undefined ||
+      this.remainingSearches() === 0 ||
+      this.remainingFetchBudget() === 0
+    ) {
+      return;
+    }
+    const caps = computeStaircaseCaps(floorPrice, upperPrice, this.remainingSearches());
+    for (const cap of caps) {
+      if (this.remainingSearches() === 0 || this.remainingFetchBudget() === 0) break;
+      const response = await this.search({
+        phase,
+        ...(countMin !== undefined ? { countMin } : {}),
+        priceMax: cap,
+        statWeights,
+        sort: 'weight',
+      });
+      const scored = await this.addBatch(phase, response, { countMin, priceMax: cap });
+      this.recordProbe(cap, scored);
+    }
+  }
+
   /** 取這次搜尋前面還沒取過的物品（單次 fetch 最多 10 筆），並排成一批 */
   private async addBatch(
     kind: SimilarBatchKind,
@@ -348,8 +403,7 @@ class SimilarRun {
     });
     if (shown.length === 0) return [];
     const scored = shown.map((entry) => this.score(entry));
-    const batch = this.buildBatch(kind, response, scored, meta);
-    this.pushBatch(batch);
+    this.pushBatch(this.buildBatch(kind, response, scored, meta));
     return scored;
   }
 
@@ -361,10 +415,8 @@ class SimilarRun {
   ): SimilarBatch {
     let key: string = kind;
     let stepIndex: number | undefined;
-    let relaxedIndex: number | undefined;
     if (kind === 'relaxed') {
       stepIndex = ++this.relaxedCount;
-      relaxedIndex = stepIndex;
       key = `relaxed-${stepIndex}`;
     } else if (kind === 'staircase') {
       stepIndex = ++this.staircaseCount;
@@ -377,7 +429,6 @@ class SimilarRun {
       key,
       kind,
       ...(stepIndex !== undefined ? { stepIndex } : {}),
-      ...(relaxedIndex !== undefined ? { relaxedIndex } : {}),
       searchId: response.id,
       total: response.total,
       inexact: Boolean(response.inexact),
@@ -402,18 +453,20 @@ class SimilarRun {
     this.emit({ type: 'batch', at: this.now(), batch });
   }
 
+  private captureStrictPrice(scored: readonly ScoredResult<FetchedResult>[]): void {
+    const prices = this.pricesOf(scored);
+    if (prices.length === 0) return;
+    this.strictMinPrice = Math.min(...prices);
+    this.recordProbe(this.strictMinPrice, scored);
+  }
+
   /** 回傳結束原因表示嚴格搜尋已結束整次執行；回傳 undefined 表示改走放寬／階梯策略 */
   private async runStrict(): Promise<SimilarStopReason | undefined> {
-    const isUpgrade = this.draft.goal === 'upgrade';
-    if (!isUpgrade) {
+    if (this.draft.goal !== 'upgrade') {
       // 同級模式採價格由低到高排序，不會被 10,000 筆截斷成高配裝：命中 ≥ 10 筆直接結束
       const response = await this.search({ phase: 'strict' });
       const scored = await this.addBatch('strict', response);
-      const prices = this.pricesOf(scored);
-      if (prices.length > 0) {
-        this.strictMinPrice = Math.min(...prices);
-        this.recordProbe(this.strictMinPrice, scored);
-      }
+      this.captureStrictPrice(scored);
       if (response.total >= SIMILAR_RUN_LIMITS.enough) {
         this.strictStoppedEarly = true;
         return 'enough';
@@ -440,8 +493,7 @@ class SimilarRun {
       const isClipped = response.total >= SIMILAR_RUN_LIMITS.clipped;
       if (response.total >= SIMILAR_RUN_LIMITS.enough && !isClipped) {
         const scored = await this.addBatch('strict', response, { weightMin });
-        const prices = this.pricesOf(scored);
-        if (prices.length > 0) this.strictMinPrice = Math.min(...prices);
+        this.captureStrictPrice(scored);
         this.strictStoppedEarly = true;
         return 'enough';
       }
@@ -456,7 +508,8 @@ class SimilarRun {
         weightMin = nextWeightMin(lo, hi, STRICT_RAISE);
         continue;
       }
-      await this.addBatch('strict', response, { weightMin });
+      const scored = await this.addBatch('strict', response, { weightMin });
+      this.captureStrictPrice(scored);
       if (isClipped) {
         this.strictStoppedEarly = true;
         return 'enough';
@@ -464,7 +517,10 @@ class SimilarRun {
       return undefined;
     }
     if (!clipped) return undefined;
-    await this.addBatch('strict', clipped.response, { weightMin: clipped.weightMin });
+    const scored = await this.addBatch('strict', clipped.response, {
+      weightMin: clipped.weightMin,
+    });
+    this.captureStrictPrice(scored);
     return 'search-limit';
   }
 
@@ -476,67 +532,34 @@ class SimilarRun {
    * 4. 預算上限階梯（`staircase`：在地板價與頂配價間以等比 `price.max` 逐階查各預算最佳解）
    */
   private async runComparableStaircase(): Promise<SimilarStopReason> {
+    const rawRefCount = this.draft.stats.filter((stat) => stat.role === 'reference').length;
     const initialMetrics = this.keptReferenceMetrics({
       phase: 'ceiling',
-      countMin: defaultCountMin(
-        this.draft.stats.filter((stat) => stat.role === 'reference').length,
-      ),
+      countMin: defaultCountMin(rawRefCount),
     });
     if (initialMetrics.count === 0) return 'exhausted';
 
-    let countMin = defaultCountMin(initialMetrics.count);
-    this.activeCountMin = countMin;
-
-    // 1. 地板價探測（若 countMin 下 0 筆且可再放寬，降 1 條重試一次）
-    let floorResponse = await this.search({
-      phase: 'floor',
-      ...(countMin !== undefined ? { countMin } : {}),
-    });
-    if (floorResponse.total === 0 && countMin !== undefined && countMin > 1) {
-      countMin -= 1;
-      this.activeCountMin = countMin;
-      floorResponse = await this.search({ phase: 'floor', countMin });
-    }
-    if (floorResponse.total === 0) return 'exhausted';
-
-    const floorScored = await this.addBatch('floor', floorResponse, { countMin });
-    const floorPrices = this.pricesOf(floorScored);
-    if (floorPrices.length > 0) {
-      this.floorPrice = Math.min(...floorPrices);
-      this.recordProbe(this.floorPrice, floorScored);
-    }
-
+    const floor = await this.probeFloor('floor', defaultCountMin(initialMetrics.count));
+    if (!floor) return 'exhausted';
     // 整個市集在此 countMin 下不超過 10 筆，已全部撈完，不必再發頂配與階梯搜尋
-    if (floorResponse.total <= SIMILAR_RUN_LIMITS.page) return 'enough';
-    if (this.remainingSearches() === 0 || this.remainingFetchBudget() === 0) return 'enough';
-
-    // 2. 頂配探測（防 10,000 筆截斷）
-    let ceilingWeightMin: number | undefined;
-    let ceilingResponse = await this.search({
-      phase: 'ceiling',
-      ...(countMin !== undefined ? { countMin } : {}),
-    });
-    if (ceilingResponse.total >= SIMILAR_RUN_LIMITS.clipped && this.remainingSearches() > 0) {
-      const metrics = this.keptReferenceMetrics({
-        phase: 'ceiling',
-        ...(countMin !== undefined ? { countMin } : {}),
-      });
-      const countShare = countMin !== undefined && metrics.count > 0 ? countMin / metrics.count : 1;
-      const raisedMin = roundMin(metrics.weightSum * (this.draft.tolerance / 100) * countShare);
-      if (raisedMin > 0) {
-        const unclipped = await this.search({
-          phase: 'ceiling',
-          ...(countMin !== undefined ? { countMin } : {}),
-          weightMin: raisedMin,
-        });
-        if (unclipped.total > 0) {
-          ceilingResponse = unclipped;
-          ceilingWeightMin = raisedMin;
-        }
-      }
+    if (
+      floor.response.total <= SIMILAR_RUN_LIMITS.page ||
+      this.remainingSearches() === 0 ||
+      this.remainingFetchBudget() === 0
+    ) {
+      return 'enough';
     }
+
+    const { response: ceilingResponse, weightMin: ceilingWeightMin } =
+      await this.searchUnclippedWeighted(
+        {
+          phase: 'ceiling',
+          ...(floor.countMin !== undefined ? { countMin: floor.countMin } : {}),
+        },
+        floor.countMin,
+      );
     const ceilingScored = await this.addBatch('ceiling', ceilingResponse, {
-      countMin,
+      countMin: floor.countMin,
       weightMin: ceilingWeightMin,
     });
     const ceilingPrices = this.pricesOf(ceilingScored);
@@ -545,46 +568,30 @@ class SimilarRun {
       this.recordProbe(this.ceilingPrice, ceilingScored);
     }
 
-    // 3. 動態市場權重 + 4. 預算上限階梯掃描
     const combinedWeights = this.refreshCombinedWeights();
-    if (
-      this.floorPrice !== undefined &&
-      this.ceilingPrice !== undefined &&
-      this.remainingSearches() > 0 &&
-      this.remainingFetchBudget() > 0
-    ) {
-      const caps = computeStaircaseCaps(
-        this.floorPrice,
-        this.ceilingPrice,
-        this.remainingSearches(),
-      );
-      for (const cap of caps) {
-        if (this.remainingSearches() === 0 || this.remainingFetchBudget() === 0) break;
-        const response = await this.search({
-          phase: 'staircase',
-          ...(countMin !== undefined ? { countMin } : {}),
-          priceMax: cap,
-          statWeights: combinedWeights,
-        });
-        const scored = await this.addBatch('staircase', response, { countMin, priceMax: cap });
-        this.recordProbe(cap, scored);
-      }
-    }
-
+    await this.scanStaircase(
+      'staircase',
+      this.floorPrice,
+      this.ceilingPrice,
+      floor.countMin,
+      combinedWeights,
+    );
     return 'enough';
   }
 
   /**
    * 升級模式放寬流程：保留必要 stat，加入 `count(N-1)` 防止偏科，
-   * 並以 `weightMin` 二分法避開 10,000 筆截斷、同時在取得樣本後套用動態市場權重。
+   * 在進入二分法前先固定本次動態市場權重（確保 `lo`/`hi` 尺度單調一致），再避開 10,000 筆截斷。
    */
   private async runUpgradeRelaxed(): Promise<SimilarStopReason> {
     const rawRefCount = this.draft.stats.filter((stat) => stat.role === 'reference').length;
     if (rawRefCount === 0) return 'exhausted';
+    const combinedWeights = this.fetched.size > 0 ? this.refreshCombinedWeights() : undefined;
     let countMin = defaultCountMin(rawRefCount);
     const initialMetrics = this.keptReferenceMetrics({
       phase: 'relaxed',
       ...(countMin !== undefined ? { countMin } : {}),
+      ...(combinedWeights ? { statWeights: combinedWeights } : {}),
     });
     if (initialMetrics.count === 0) return 'exhausted';
     countMin = defaultCountMin(initialMetrics.count);
@@ -594,7 +601,6 @@ class SimilarRun {
     let hi = Infinity;
     let weightMin = roundMin((initialMetrics.weightSum * this.draft.tolerance) / 100);
     for (;;) {
-      const combinedWeights = this.fetched.size > 0 ? this.refreshCombinedWeights() : undefined;
       const response = await this.search({
         phase: 'relaxed',
         weightMin,
@@ -639,51 +645,20 @@ class SimilarRun {
       const initialMetrics = this.keptReferenceMetrics({
         phase: 'deeper',
         countMin: defaultCountMin(rawRefCount),
-      });
-      if (initialMetrics.count === 0) return 'exhausted';
-      let countMin = defaultCountMin(initialMetrics.count);
-      this.activeCountMin = countMin;
-
-      let floorResponse = await this.search({
-        phase: 'deeper',
-        ...(countMin !== undefined ? { countMin } : {}),
         sort: 'price',
       });
-      if (floorResponse.total === 0 && countMin !== undefined && countMin > 1) {
-        countMin -= 1;
-        this.activeCountMin = countMin;
-        floorResponse = await this.search({ phase: 'deeper', countMin, sort: 'price' });
-      }
-      if (floorResponse.total === 0) return 'exhausted';
-      const floorScored = await this.addBatch('deeper', floorResponse, { countMin });
-      const floorPrices = this.pricesOf(floorScored);
-      if (floorPrices.length > 0) {
-        this.floorPrice = Math.min(...floorPrices);
-        this.recordProbe(this.floorPrice, floorScored);
-      }
-
-      const upperPrice = this.strictMinPrice ?? this.ceilingPrice;
+      if (initialMetrics.count === 0) return 'exhausted';
+      const floor = await this.probeFloor('deeper', defaultCountMin(initialMetrics.count));
+      if (!floor) return 'exhausted';
+      if (floor.response.total <= SIMILAR_RUN_LIMITS.page) return 'enough';
       const combinedWeights = this.refreshCombinedWeights();
-      if (
-        this.floorPrice !== undefined &&
-        upperPrice !== undefined &&
-        this.remainingSearches() > 0 &&
-        this.remainingFetchBudget() > 0
-      ) {
-        const caps = computeStaircaseCaps(this.floorPrice, upperPrice, this.remainingSearches());
-        for (const cap of caps) {
-          if (this.remainingSearches() === 0 || this.remainingFetchBudget() === 0) break;
-          const response = await this.search({
-            phase: 'deeper',
-            ...(countMin !== undefined ? { countMin } : {}),
-            priceMax: cap,
-            statWeights: combinedWeights,
-            sort: 'weight',
-          });
-          const scored = await this.addBatch('deeper', response, { countMin, priceMax: cap });
-          this.recordProbe(cap, scored);
-        }
-      }
+      await this.scanStaircase(
+        'deeper',
+        this.floorPrice,
+        this.strictMinPrice ?? this.ceilingPrice,
+        floor.countMin,
+        combinedWeights,
+      );
       return 'enough';
     }
 
@@ -709,16 +684,22 @@ class SimilarRun {
       return 'enough';
     }
 
-    // 情況 3：已無價位缺口可補 → 若 countMin 還大於 1，再放寬 1 條詞綴補查一次
+    // 情況 3：已無價位缺口可補 → 若 countMin 還大於 1，再放寬 1 條詞綴補查一次（含防 10k 截斷）
     if (this.activeCountMin !== undefined && this.activeCountMin > 1) {
       this.activeCountMin -= 1;
-      const response = await this.search({
-        phase: 'deeper',
+      const { response, weightMin } = await this.searchUnclippedWeighted(
+        {
+          phase: 'deeper',
+          countMin: this.activeCountMin,
+          statWeights: combinedWeights,
+          sort: 'weight',
+        },
+        this.activeCountMin,
+      );
+      const scored = await this.addBatch('deeper', response, {
         countMin: this.activeCountMin,
-        statWeights: combinedWeights,
-        sort: 'weight',
+        weightMin,
       });
-      const scored = await this.addBatch('deeper', response, { countMin: this.activeCountMin });
       const prices = this.pricesOf(scored);
       if (prices.length > 0) this.recordProbe(medianOf(prices), scored);
       return 'enough';

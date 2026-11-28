@@ -2,7 +2,7 @@
  * Similar Item Search 執行流程（ADR-0020 Decision 5）的外部介面：Trade transport、批次、事件與深入搜尋延續狀態。
  */
 import type { ScoredResult, SimilarSortMode } from './similarity';
-import type { SimilarSearchPhase } from './types';
+import type { SimilarBaseCurrency, SimilarSearchPhase } from './types';
 
 export type TransportOutcome<T> =
   | { ok: true; data: T }
@@ -44,17 +44,12 @@ export type SimilarBatchKind =
   | 'deeper'
   | 'similarity';
 
-/** 官方相對價格基準通貨（PoE 1 混沌石、PoE 2 崇高石） */
-export type SimilarBaseCurrency = 'chaos' | 'exalted';
-
 export interface SimilarBatch {
   /** 批次內唯一鍵：`strict`、`floor`、`ceiling`、`staircase-1`、`relaxed-1`、`deeper-1`、`similarity` */
   key: string;
   kind: SimilarBatchKind;
   /** 同類型多批次的序號（1 起跳），避免 UI 解析字串鍵 */
   stepIndex?: number;
-  /** 放寬批次的序號（相容舊呼叫端，與 stepIndex 同步） */
-  relaxedIndex?: number;
   /** 來源搜尋的官方 id；依 Similarity 排序的那一批沒有 */
   searchId?: string;
   total: number;

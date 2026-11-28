@@ -52,10 +52,22 @@ export function anchorTierOf(stats: readonly DraftStat[]): number | undefined {
   return best !== undefined && best <= MAX_ANCHOR_TIER ? best : undefined;
 }
 
-function medianOf(values: readonly number[]): number {
+/** 計算數值陣列的中位數；空陣列回傳 undefined */
+export function medianOf(values: readonly number[]): number | undefined {
+  if (values.length === 0) return undefined;
   const sorted = [...values].sort((left, right) => left - right);
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/** 取得單條參考詞綴的有效權重倍率：優先套用外部覆寫（如 Tier × 市場權重），否則使用 Tier 權重 */
+export function effectiveStatMultiplier(
+  stat: DraftStat,
+  statWeights?: Readonly<Record<string, number>>,
+): number {
+  const override = statWeights?.[stat.key];
+  if (typeof override === 'number' && Number.isFinite(override) && override > 0) return override;
+  return tierWeightOf(stat.tier);
 }
 
 function achievedRatio(actual: number, target: number): number {
@@ -112,7 +124,7 @@ export function computeMarketWeights(
     }
     const highMedian = medianOf(highPrices);
     const lowMedian = medianOf(lowPrices);
-    if (lowMedian <= 0) {
+    if (highMedian === undefined || lowMedian === undefined || lowMedian <= 0) {
       weights[stat.key] = NEUTRAL_WEIGHT;
       continue;
     }

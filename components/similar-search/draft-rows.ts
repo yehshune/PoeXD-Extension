@@ -74,7 +74,7 @@ export function tabsOf(batches: readonly SimilarBatch[], homeKey: string): Simil
       batch.kind === 'relaxed' || batch.kind === 'staircase' || batch.kind === 'deeper';
     const nextCount = numbered ? (counters[batch.kind] ?? 0) + 1 : undefined;
     if (numbered && nextCount !== undefined) counters[batch.kind] = nextCount;
-    const index = numbered ? (batch.stepIndex ?? batch.relaxedIndex ?? nextCount) : undefined;
+    const index = numbered ? (batch.stepIndex ?? nextCount) : undefined;
     const view: SimilarTabView = {
       key: batch.key,
       kind: batch.kind,
