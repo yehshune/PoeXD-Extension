@@ -125,6 +125,78 @@ export function droppedStatLabels(
   return dropped.map((key) => textByKey.get(key) ?? key);
 }
 
+export type BatchCriteriaPart =
+  | { kind: 'aggregated'; batches: number; items: number }
+  | { kind: 'strictStats'; count: number }
+  | { kind: 'countGate'; min: number; total: number }
+  | { kind: 'requiredStats'; count: number }
+  | { kind: 'properties'; count: number }
+  | { kind: 'priceMin'; label: string }
+  | { kind: 'priceMax'; label: string }
+  | { kind: 'weightMin'; value: number }
+  | { kind: 'sortPrice' }
+  | { kind: 'sortWeight'; marketWeighted: boolean }
+  | { kind: 'dropped'; count: number };
+
+/** 整理單一批次（或彙整批次）實際啟用的搜尋條件摘要，供結果視圖逐批說明 */
+export function batchCriteriaPartsOf(
+  batch: SimilarBatch | undefined,
+  allBatches: readonly SimilarBatch[],
+): BatchCriteriaPart[] {
+  if (!batch) return [];
+  if (batch.kind === 'similarity') {
+    const searchBatchCount = allBatches.filter((item) => item.kind !== 'similarity').length;
+    return [
+      {
+        kind: 'aggregated',
+        batches: Math.max(1, searchBatchCount),
+        items: batch.results.length,
+      },
+    ];
+  }
+  const parts: BatchCriteriaPart[] = [];
+  const criteria = batch.criteria;
+  if (criteria) {
+    if (criteria.strictThresholds && criteria.keptReferenceCount > 0) {
+      parts.push({ kind: 'strictStats', count: criteria.keptReferenceCount });
+    } else if (batch.countMin !== undefined && criteria.keptReferenceCount > 0) {
+      parts.push({
+        kind: 'countGate',
+        min: Math.min(batch.countMin, criteria.keptReferenceCount),
+        total: criteria.keptReferenceCount,
+      });
+    }
+    if (criteria.requiredCount > 0) {
+      parts.push({ kind: 'requiredStats', count: criteria.requiredCount });
+    }
+    if (criteria.propertyCount > 0) {
+      parts.push({ kind: 'properties', count: criteria.propertyCount });
+    }
+  } else if (batch.countMin !== undefined) {
+    parts.push({ kind: 'countGate', min: batch.countMin, total: batch.countMin });
+  }
+  if (batch.priceMin !== undefined) {
+    parts.push({ kind: 'priceMin', label: formatBasePrice(batch.priceMin, batch.priceCurrency) });
+  }
+  if (batch.priceMax !== undefined) {
+    parts.push({ kind: 'priceMax', label: formatBasePrice(batch.priceMax, batch.priceCurrency) });
+  }
+  if (batch.weightMin !== undefined) {
+    parts.push({ kind: 'weightMin', value: Math.round(batch.weightMin * 100) / 100 });
+  }
+  if (criteria) {
+    parts.push(
+      criteria.sort === 'weight'
+        ? { kind: 'sortWeight', marketWeighted: criteria.usedMarketWeights }
+        : { kind: 'sortPrice' },
+    );
+    if (criteria.droppedCount > 0) {
+      parts.push({ kind: 'dropped', count: criteria.droppedCount });
+    }
+  }
+  return parts;
+}
+
 /** 編輯草稿當下預估會因查詢複雜度上限被略過的參考詞綴鍵（涵蓋嚴格與預算階梯／放寬階段） */
 export function predictedDroppedKeys(draft: SimilarSearchDraft | undefined): string[] {
   if (!draft) return [];

@@ -55,6 +55,7 @@ export {
 export type {
   FetchedResult,
   SimilarBatch,
+  SimilarBatchCriteria,
   SimilarBatchKind,
   SimilarPriceProbe,
   SimilarRunContinuation,

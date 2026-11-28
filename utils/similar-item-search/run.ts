@@ -13,6 +13,7 @@ import {
 import type {
   FetchedResult,
   SimilarBatch,
+  SimilarBatchCriteria,
   SimilarBatchKind,
   SimilarPriceProbe,
   SimilarRunContinuation,
@@ -153,6 +154,7 @@ interface BatchMeta {
   countMin?: number;
   priceMin?: number;
   priceMax?: number;
+  criteria?: SimilarBatchCriteria;
 }
 
 class SimilarRun {
@@ -165,6 +167,7 @@ class SimilarRun {
   private readonly maxSearches: number;
   private readonly maxNewFetched: number;
   private dropped: string[] = [];
+  private lastCriteria?: SimilarBatchCriteria;
   private marketWeights?: Record<string, number>;
   private activeCountMin?: number;
   private strictStoppedEarly = false;
@@ -283,6 +286,22 @@ class SimilarRun {
     this.checkAborted();
     const query = buildSimilarSearchQuery(this.draft, options);
     this.dropped = query.dropped;
+    const referenceCount = this.draft.stats.filter((stat) => stat.role === 'reference').length;
+    const requiredCount = this.draft.stats.filter((stat) => stat.role === 'required').length;
+    const propertyCount = this.draft.properties.filter((property) => property.enabled).length;
+    const sortRecord = query.body.sort as Record<string, unknown> | undefined;
+    const sort: 'price' | 'weight' = sortRecord && 'statgroup.0' in sortRecord ? 'weight' : 'price';
+    this.lastCriteria = {
+      sort,
+      keptReferenceCount: Math.max(0, referenceCount - query.dropped.length),
+      requiredCount,
+      strictThresholds: options.phase === 'strict',
+      propertyCount,
+      usedMarketWeights: Boolean(
+        options.statWeights && this.marketWeights && Object.keys(this.marketWeights).length > 0,
+      ),
+      droppedCount: query.dropped.length,
+    };
     this.searches += 1;
     this.emit({
       type: 'searching',
@@ -451,6 +470,7 @@ class SimilarRun {
     }
     const priceMin = normalizePriceMin(meta.priceMin);
     const priceMax = normalizePriceMax(meta.priceMax);
+    const criteria = kind === 'similarity' ? undefined : (meta.criteria ?? this.lastCriteria);
     return {
       key,
       kind,
@@ -465,6 +485,7 @@ class SimilarRun {
       ...(priceMin !== undefined || priceMax !== undefined
         ? { priceCurrency: baseCurrencyOf(this.draft.version) }
         : {}),
+      ...(criteria ? { criteria } : {}),
       results,
     };
   }
@@ -507,7 +528,13 @@ class SimilarRun {
     let lo = baseLo > 0 ? baseLo : weightSum;
     let hi = Infinity;
     let weightMin: number | undefined;
-    let clipped: { response: SimilarSearchResponse; weightMin?: number } | undefined;
+    let clipped:
+      | {
+          response: SimilarSearchResponse;
+          weightMin?: number;
+          criteria?: SimilarBatchCriteria;
+        }
+      | undefined;
     for (;;) {
       const response = await this.search({
         phase: 'strict',
@@ -526,7 +553,11 @@ class SimilarRun {
         return 'enough';
       }
       if (isClipped && referenceCount > 0) {
-        clipped = { response, ...(weightMin !== undefined ? { weightMin } : {}) };
+        clipped = {
+          response,
+          ...(weightMin !== undefined ? { weightMin } : {}),
+          ...(this.lastCriteria ? { criteria: this.lastCriteria } : {}),
+        };
         lo = weightMin ?? lo;
         weightMin = nextWeightMin(lo, hi, STRICT_RAISE);
         continue;
@@ -547,6 +578,7 @@ class SimilarRun {
     if (!clipped) return undefined;
     const { scored } = await this.addBatch('strict', clipped.response, {
       weightMin: clipped.weightMin,
+      criteria: clipped.criteria,
     });
     this.captureStrictPrice(scored);
     return 'search-limit';

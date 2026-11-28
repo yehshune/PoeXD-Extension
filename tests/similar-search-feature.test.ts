@@ -483,16 +483,34 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       expect(shadow?.querySelector('[data-similar-status]')?.className).not.toContain(
         'text-destructive',
       );
-      // 完成且 canSearchDeeper 為 true 時顯示「深入搜尋」按鈕；帶降一階建議時顯示一鍵膠囊
-      emitState({
+      // 完成且 canSearchDeeper 為 true 時進入結果步驟：顯示深入搜尋、本批條件、Pareto 圖與彙整排序
+      const doneState: SimilarSessionState = {
         ...openState,
         phase: 'done',
         reason: 'enough',
+        activeKey: 'similarity',
+        priceOrderAvailable: true,
         canSearchDeeper: true,
         tierDropSuggestions: {
           'pseudo.pseudo_total_life': { value: 90, targetTier: 2 },
         },
         batches: [
+          {
+            key: 'strict',
+            kind: 'strict',
+            total: 2,
+            inexact: false,
+            criteria: {
+              sort: 'price',
+              keptReferenceCount: 1,
+              requiredCount: 0,
+              strictThresholds: true,
+              propertyCount: 0,
+              usedMarketWeights: false,
+              droppedCount: 0,
+            },
+            results: [],
+          },
           {
             key: 'similarity',
             kind: 'similarity',
@@ -559,15 +577,44 @@ describe('找相似面板草稿詞綴共用漢化', () => {
           baseCurrency: 'chaos',
           unpricedCount: 0,
         },
-      });
+      };
+      emitState(doneState);
       await flush();
+      expect(panelEl()?.getAttribute('data-step')).toBe('results');
       expect(shadow?.querySelector('[data-similar-deeper]')).not.toBeNull();
+      expect(shadow?.querySelector('[data-similar-batch-criteria]')).not.toBeNull();
       expect(shadow?.querySelector('[data-similar-pareto]')).not.toBeNull();
+      expect(shadow?.querySelector('[data-similar-sort]')).not.toBeNull();
       expect(shadow?.querySelectorAll('[data-pareto-point]').length).toBe(2);
-      // 展開草稿後可見依階級表算出的降一階建議膠囊
+
+      // 切到單一批次（strict）：顯示該批次條件摘要，隱藏彙整排序；有價差時仍顯示本批 Pareto
+      emitState({ ...doneState, activeKey: 'strict' });
+      await flush();
+      expect(shadow?.querySelector('[data-similar-batch-criteria]')?.textContent).toContain(
+        '全 1 詞綴達門檻',
+      );
+      expect(shadow?.querySelector('[data-similar-sort]')).toBeNull();
+      expect(shadow?.querySelector('[data-similar-pareto]')?.textContent).toContain('本批');
+
+      // 切到「我的搜尋」：隱藏批次條件、Pareto 與彙整排序，顯示輕量提示與一鍵切回
+      emitState({ ...doneState, activeKey: 'home', paretoChart: undefined });
+      await flush();
+      expect(shadow?.querySelector('[data-similar-home-notice]')).not.toBeNull();
+      expect(shadow?.querySelector('[data-similar-batch-criteria]')).toBeNull();
+      expect(shadow?.querySelector('[data-similar-pareto]')).toBeNull();
+      expect(shadow?.querySelector('[data-similar-sort]')).toBeNull();
+
+      // 按「調整條件」切回設定步驟：只顯示草稿編輯器（含降一階膠囊）與返回結果鈕，隱藏分頁與圖表
+      emitState(doneState);
+      await flush();
       shadow?.querySelector<HTMLButtonElement>('[data-similar-edit]')?.click();
       await flush();
+      expect(panelEl()?.getAttribute('data-step')).toBe('configure');
       expect(shadow?.querySelector('[data-similar-tier-drop]')?.textContent?.trim()).toBe('↓T2 90');
+      expect(shadow?.querySelector('[data-similar-collapse]')).not.toBeNull();
+      expect(shadow?.querySelector('[data-similar-tabs]')).toBeNull();
+      expect(shadow?.querySelector('[data-similar-pareto]')).toBeNull();
+      expect(shadow?.querySelector('[data-similar-deeper]')).toBeNull();
       emitState(openState);
       await flush();
 

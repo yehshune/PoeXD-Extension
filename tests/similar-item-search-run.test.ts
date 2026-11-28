@@ -214,6 +214,25 @@ describe('runSimilarSearch', () => {
     // 3 條 T1 權重總和 3.9 × 80% × (2/3) = 2.08
     expect(weightMinOf(searches[3])).toBe(2.08);
     expect(result.batches.map((b) => b.kind)).toEqual(['floor', 'ceiling', 'similarity']);
+    expect(result.batches[0].criteria).toEqual({
+      sort: 'price',
+      keptReferenceCount: 3,
+      requiredCount: 0,
+      strictThresholds: false,
+      propertyCount: 0,
+      usedMarketWeights: false,
+      droppedCount: 0,
+    });
+    expect(result.batches[1].criteria).toEqual({
+      sort: 'weight',
+      keptReferenceCount: 3,
+      requiredCount: 0,
+      strictThresholds: false,
+      propertyCount: 0,
+      usedMarketWeights: false,
+      droppedCount: 0,
+    });
+    expect(result.batches[2].criteria).toBeUndefined();
   });
 
   it('升級模式嚴格與放寬搜尋：使用 Tier 加權總和防 10000 筆截斷並附帶 count 門檻', async () => {

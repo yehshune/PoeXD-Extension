@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, type PropType } from 'vue';
+import { computed, ref, watch, type PropType } from 'vue';
 import { TrendingUp } from '@lucide/vue';
 import { getActiveDisplayLocale, t } from '@/utils/i18n';
 import { formatConvertedAmount } from '@/utils/price-comparison';
@@ -17,6 +17,8 @@ import { currencyUnitShort } from './draft-rows';
  */
 const props = defineProps({
   chart: { type: Object as PropType<ParetoChartData>, required: true },
+  /** 是否為單一批次的局部散佈圖（true 時標題標示「本批」） */
+  scoped: { type: Boolean, default: false },
 });
 
 const emit = defineEmits<{
@@ -30,6 +32,12 @@ const PLOT_W = SVG_WIDTH - PAD.left - PAD.right;
 const PLOT_H = SVG_HEIGHT - PAD.top - PAD.bottom;
 
 const hoveredId = ref<string | null>(null);
+watch(
+  () => props.chart,
+  () => {
+    hoveredId.value = null;
+  },
+);
 
 const hoveredPoint = computed<ParetoPoint | undefined>(() =>
   hoveredId.value ? props.chart.points.find((point) => point.id === hoveredId.value) : undefined,
@@ -96,7 +104,7 @@ function formatPointSimilarity(point: ParetoPoint): string {
           aria-hidden="true"
         />
         <span class="truncate">{{
-          t('similarSearch.pareto.title', {
+          t(props.scoped ? 'similarSearch.pareto.batchTitle' : 'similarSearch.pareto.title', {
             frontier: String(chart.frontier.length),
             total: String(chart.points.length),
           })

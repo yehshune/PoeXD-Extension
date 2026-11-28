@@ -66,6 +66,8 @@ export interface SimilarSessionState {
     search: number;
     maxSearches: number;
     phase: SimilarSearchPhase;
+    countMin?: number;
+    priceMin?: number;
     priceMax?: number;
   };
   batches: SimilarBatch[];
@@ -437,6 +439,8 @@ export class SimilarSearchSession {
               search: event.search,
               maxSearches: event.maxSearches,
               phase: event.phase,
+              ...(event.countMin !== undefined ? { countMin: event.countMin } : {}),
+              ...(event.priceMin !== undefined ? { priceMin: event.priceMin } : {}),
               ...(event.priceMax !== undefined ? { priceMax: event.priceMax } : {}),
             },
           });
@@ -508,11 +512,36 @@ export class SimilarSearchSession {
       this.deps.notify(this.deps.translate('renderFailed'), 'error');
       return;
     }
+    const nextBatches = this.state.batches.map((batch) =>
+      batch.key === updated.key ? updated : batch,
+    );
     this.setState({
-      batches: this.state.batches.map((batch) => (batch.key === updated.key ? updated : batch)),
+      batches: nextBatches,
       activeKey: updated.key,
       sortMode: mode,
+      paretoChart: this.computeParetoForBatch(updated),
     });
+  }
+
+  /**
+   * 依目前檢視的批次決定是否提供 Pareto 散佈圖：
+   * - 「依相似度」彙整批次：帶價結果 ≥ 2 筆即提供全局總覽。
+   * - 單一批次：僅在該批次內帶價結果 ≥ 2 筆且存在實質價差（max > min × 1.05）時提供，
+   *   避免純同價地板／外掃頁畫出無意義的垂直線；且只包含該批次自己的商品，確保點擊必可定位。
+   * - 「我的搜尋」：不提供。
+   */
+  private computeParetoForBatch(batch: SimilarBatch | undefined): ParetoChartData | undefined {
+    if (!batch || !this.state.draft) return undefined;
+    const chart = buildParetoChart(batch.results, {
+      baseCurrency: baseCurrencyOf(this.state.draft.version),
+      ...(this.priceInBase ? { priceInBase: this.priceInBase } : {}),
+      ...(this.priceInDivine ? { priceInDivine: this.priceInDivine } : {}),
+    });
+    if (!chart) return undefined;
+    if (batch.kind !== 'similarity' && chart.maxAxisPrice <= chart.minAxisPrice * 1.05) {
+      return undefined;
+    }
+    return chart;
   }
 
   private async showBatch(batch: SimilarBatch, league: string, token: number): Promise<void> {
@@ -552,24 +581,24 @@ export class SimilarSearchSession {
             index === existingIndex ? batch : candidate,
           )
         : [...this.state.batches, batch];
-    const paretoChart =
-      batch.kind === 'similarity' && this.state.draft
-        ? (buildParetoChart(batch.results, {
-            baseCurrency: baseCurrencyOf(this.state.draft.version),
-            ...(this.priceInBase ? { priceInBase: this.priceInBase } : {}),
-            ...(this.priceInDivine ? { priceInDivine: this.priceInDivine } : {}),
-          }) ?? undefined)
-        : this.state.paretoChart;
-    this.setState({ batches: nextBatches, activeKey: batch.key, paretoChart });
+    this.setState({
+      batches: nextBatches,
+      activeKey: batch.key,
+      paretoChart: this.computeParetoForBatch(batch),
+    });
   }
 
-  /** 點擊 Pareto 散佈圖上的裝備點：若目前不在彙整分頁則先切過去，再捲動高亮該官方結果列 */
+  /** 點擊 Pareto 散佈圖上的裝備點：若目前顯示的批次未含此物品則切到彙整分頁，再捲動高亮該官方結果列 */
   async locateResult(id: string): Promise<void> {
     if (!id || !this.deps.locateResult) return;
-    const hasSimilarity = this.state.batches.some((batch) => batch.key === 'similarity');
-    if (hasSimilarity && this.state.activeKey !== 'similarity') {
-      await this.activate('similarity');
-      await new Promise((resolve) => setTimeout(resolve, 30));
+    const activeBatch = this.state.batches.find((batch) => batch.key === this.state.activeKey);
+    const activeContainsId = activeBatch?.results.some((item) => item.id === id) ?? false;
+    if (!activeContainsId) {
+      const hasSimilarity = this.state.batches.some((batch) => batch.key === 'similarity');
+      if (hasSimilarity && this.state.activeKey !== 'similarity') {
+        await this.activate('similarity');
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
     }
     this.deps.locateResult(id);
   }
@@ -579,14 +608,21 @@ export class SimilarSearchSession {
     if (key === HOME_BATCH_KEY) {
       if (!this.homeLocalId) return;
       const outcome = await this.deps.rpc.activate(this.homeLocalId);
-      if (outcome.ok) this.setState({ activeKey: HOME_BATCH_KEY });
+      if (outcome.ok) this.setState({ activeKey: HOME_BATCH_KEY, paretoChart: undefined });
       return;
     }
-    if (!this.state.batches.some((batch) => batch.key === key)) return;
+    const targetBatch = this.state.batches.find((batch) => batch.key === key);
+    if (!targetBatch) return;
     setSimilarBatchActive(true);
     const outcome = await this.deps.rpc.activate(localIdOf(key));
-    if (outcome.ok) this.setState({ activeKey: key });
-    else setSimilarBatchActive(this.activeView() !== undefined);
+    if (outcome.ok) {
+      this.setState({
+        activeKey: key,
+        paretoChart: this.computeParetoForBatch(targetBatch),
+      });
+    } else {
+      setSimilarBatchActive(this.activeView() !== undefined);
+    }
   }
 
   /** 回到我的搜尋：停止執行、移除合成 search，草稿保留可以再調整 */

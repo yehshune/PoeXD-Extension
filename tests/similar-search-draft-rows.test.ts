@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  batchCriteriaPartsOf,
   domainChoiceOf,
   droppedStatLabels,
   parseDraftNumberInput,
@@ -233,5 +234,93 @@ describe('找相似面板的列轉換', () => {
         translate,
       ),
     ).toEqual(['+50 力量', '+7% 冰冷抗性 / +10% 閃電抗性', 'explicit.stat_99']);
+  });
+
+  it('batchCriteriaPartsOf 依批次型態與 criteria 產出精確條件摘要', () => {
+    const strictBatch: SimilarBatch = {
+      key: 'strict',
+      kind: 'strict',
+      total: 12,
+      inexact: false,
+      criteria: {
+        sort: 'price',
+        keptReferenceCount: 3,
+        requiredCount: 1,
+        strictThresholds: true,
+        propertyCount: 1,
+        usedMarketWeights: false,
+        droppedCount: 0,
+      },
+      results: [],
+    };
+    const staircaseBatch: SimilarBatch = {
+      key: 'staircase-1',
+      kind: 'staircase',
+      stepIndex: 1,
+      total: 20,
+      inexact: false,
+      countMin: 2,
+      priceMax: 15,
+      priceCurrency: 'chaos',
+      criteria: {
+        sort: 'weight',
+        keptReferenceCount: 3,
+        requiredCount: 0,
+        strictThresholds: false,
+        propertyCount: 0,
+        usedMarketWeights: true,
+        droppedCount: 1,
+      },
+      results: [],
+    };
+    const sweepBatch: SimilarBatch = {
+      key: 'deeper-2',
+      kind: 'deeper',
+      stepIndex: 2,
+      total: 10000,
+      inexact: false,
+      countMin: 2,
+      priceMin: 2,
+      priceCurrency: 'chaos',
+      criteria: {
+        sort: 'price',
+        keptReferenceCount: 3,
+        requiredCount: 0,
+        strictThresholds: false,
+        propertyCount: 0,
+        usedMarketWeights: false,
+        droppedCount: 0,
+      },
+      results: [],
+    };
+    const similarityBatch: SimilarBatch = {
+      key: 'similarity',
+      kind: 'similarity',
+      total: 3,
+      inexact: false,
+      results: [{ id: 'a', entry: { id: 'a', item: {} }, similarity: 1, excess: 0, marks: {} }],
+    };
+    const all = [strictBatch, staircaseBatch, sweepBatch, similarityBatch];
+
+    expect(batchCriteriaPartsOf(strictBatch, all)).toEqual([
+      { kind: 'strictStats', count: 3 },
+      { kind: 'requiredStats', count: 1 },
+      { kind: 'properties', count: 1 },
+      { kind: 'sortPrice' },
+    ]);
+    expect(batchCriteriaPartsOf(staircaseBatch, all)).toEqual([
+      { kind: 'countGate', min: 2, total: 3 },
+      { kind: 'priceMax', label: '15c' },
+      { kind: 'sortWeight', marketWeighted: true },
+      { kind: 'dropped', count: 1 },
+    ]);
+    expect(batchCriteriaPartsOf(sweepBatch, all)).toEqual([
+      { kind: 'countGate', min: 2, total: 3 },
+      { kind: 'priceMin', label: '2c' },
+      { kind: 'sortPrice' },
+    ]);
+    expect(batchCriteriaPartsOf(similarityBatch, all)).toEqual([
+      { kind: 'aggregated', batches: 3, items: 1 },
+    ]);
   });
 });

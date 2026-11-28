@@ -44,6 +44,24 @@ export type SimilarBatchKind =
   | 'deeper'
   | 'similarity';
 
+/** 單一搜尋批次實際送出的查詢條件摘要，供 UI 說明本批次啟用了哪些條件 */
+export interface SimilarBatchCriteria {
+  /** 本批次官方排序方式 */
+  sort: 'price' | 'weight';
+  /** 實際帶入查詢的參考詞綴數（已扣除因複雜度略過者） */
+  keptReferenceCount: number;
+  /** 鎖定為必要的詞綴數 */
+  requiredCount: number;
+  /** 是否要求全部參考詞綴同時達到門檻（嚴格搜尋） */
+  strictThresholds: boolean;
+  /** 帶入查詢的武器／防具屬性篩選數 */
+  propertyCount: number;
+  /** 是否已套用依帶價樣本估算的動態市場權重 */
+  usedMarketWeights: boolean;
+  /** 因複雜度上限被略過的參考詞綴數 */
+  droppedCount: number;
+}
+
 export interface SimilarBatch {
   /** 批次內唯一鍵：`strict`、`floor`、`ceiling`、`staircase-1`、`relaxed-1`、`deeper-1`、`similarity` */
   key: string;
@@ -61,6 +79,8 @@ export interface SimilarBatch {
   /** 預算階梯／深入補查套用的價格上限（以官方相對價格基準計） */
   priceMax?: number;
   priceCurrency?: SimilarBaseCurrency;
+  /** 本批次實際啟用的查詢條件摘要（彙整批次省略） */
+  criteria?: SimilarBatchCriteria;
   /** 依顯示順序；每筆都已取得物品 */
   results: ScoredResult<FetchedResult>[];
 }

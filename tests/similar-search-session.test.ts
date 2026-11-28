@@ -396,9 +396,14 @@ describe('SimilarSearchSession', () => {
     ]);
   });
 
-  it('開啟草稿時載入降一階建議；點擊 Pareto 點時自動切回彙整分頁並定位官方結果列', async () => {
+  it('開啟草稿時載入降一階建議；Pareto 圖依目前分頁情境切換，且定位優先留在本批或切回彙整', async () => {
     const { session, rpc } = setup([10]);
     const locateResult = vi.fn(() => true);
+    const priced = (id: string, amount: number, life: number) => ({
+      ...chestResult(id, { life, fire: 90, evasion: 50 }),
+      listing: { price: { amount, currency: 'chaos' } },
+    });
+    let searchCall = 0;
     const sessionWithExtras = new SimilarSearchSession({
       version: 'poe1',
       cache: (() => {
@@ -412,21 +417,29 @@ describe('SimilarSearchSession', () => {
       loadEnglishStats: async () => englishStatText,
       readStatus: async () => 'available',
       readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
+      loadPriceInBase: async () => (entry) =>
+        (entry.listing as { price?: { amount?: number } } | undefined)?.price?.amount,
       loadTierDropSuggestions: async () => ({
         'explicit.stat_124859000': { value: 40, targetTier: 2 },
       }),
       locateResult,
       createTransport: () => ({
-        search: vi.fn(async () => ({
+        search: vi.fn(async () => {
+          searchCall += 1;
+          // 第 1 次 strict（2 筆具價差）；第 2 次 floor（2 筆皆同價 10c，不具價差）
+          if (searchCall === 1) {
+            return { ok: true as const, data: { id: 'q1', result: ['r1', 'r2'], total: 2 } };
+          }
+          return { ok: true as const, data: { id: 'q2', result: ['f1', 'f2'], total: 2 } };
+        }),
+        fetch: vi.fn(async (ids: readonly string[]) => ({
           ok: true as const,
-          data: { id: 'q1', result: ['r1', 'r2'], total: 10 },
-        })),
-        fetch: vi.fn(async () => ({
-          ok: true as const,
-          data: [
-            chestResult('r1', { life: 100, fire: 90, evasion: 50 }),
-            chestResult('r2', { life: 90, fire: 80, evasion: 45 }),
-          ],
+          data: ids.map((id) => {
+            if (id === 'r1') return priced('r1', 20, 90);
+            if (id === 'r2') return priced('r2', 80, 100);
+            if (id === 'f1') return priced('f1', 10, 75);
+            return priced('f2', 10, 82);
+          }),
         })),
         dispose: vi.fn(),
       }),
@@ -441,10 +454,30 @@ describe('SimilarSearchSession', () => {
       }),
     );
     await sessionWithExtras.start();
-    await sessionWithExtras.activate('strict');
-    await sessionWithExtras.locateResult('r1');
+    // 預設停在彙整分頁：全局 Pareto 包含全部 4 筆
     expect(sessionWithExtras.getState().activeKey).toBe('similarity');
+    expect(sessionWithExtras.getState().paretoChart?.points.length).toBe(4);
+
+    // 切到有價差的單一批次（strict：20c vs 80c）：顯示該批次專屬 2 點 Pareto
+    await sessionWithExtras.activate('strict');
+    expect(sessionWithExtras.getState().paretoChart?.points.map((p) => p.id)).toEqual(['r1', 'r2']);
+    // 點擊本批次內的點：維持留在 strict 分頁直接定位，不強制切走
+    await sessionWithExtras.locateResult('r1');
+    expect(sessionWithExtras.getState().activeKey).toBe('strict');
     expect(locateResult).toHaveBeenCalledWith('r1');
+
+    // 點擊不在本批次的點：自動切回 similarity 再定位
+    await sessionWithExtras.locateResult('f1');
+    expect(sessionWithExtras.getState().activeKey).toBe('similarity');
+    expect(locateResult).toHaveBeenCalledWith('f1');
+
+    // 切到純同價單一批次（floor：兩筆皆 10c）：不畫無意義的垂直線，隱藏 Pareto
+    await sessionWithExtras.activate('floor');
+    expect(sessionWithExtras.getState().paretoChart).toBeUndefined();
+
+    // 切回我的搜尋：隱藏 Pareto
+    await sessionWithExtras.activate(HOME_BATCH_KEY);
+    expect(sessionWithExtras.getState().paretoChart).toBeUndefined();
     void session;
   });
 });

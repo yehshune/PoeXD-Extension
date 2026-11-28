@@ -3,14 +3,14 @@ import { computed, ref, watch, type PropType } from 'vue';
 import {
   ArrowLeft,
   ArrowUpDown,
-  ChevronDown,
-  ChevronUp,
+  Filter,
   GripHorizontal,
   Loader2,
   PanelLeft,
   PanelRight,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Square,
   Trash2,
   X,
@@ -26,6 +26,7 @@ import {
 import { PREVIEW_TAG_CLASS } from '@/components/sidebar/item-preview/preview-classes';
 import { t, type I18nKey } from '@/utils/i18n';
 import {
+  baseCurrencyOf,
   SIMILAR_RUN_LIMITS,
   SIMILAR_SORT_MODES,
   type SimilarSearchDraft,
@@ -39,16 +40,20 @@ import SimilarDraftEditor from './SimilarDraftEditor.vue';
 import SimilarDroppedNotice from './SimilarDroppedNotice.vue';
 import SimilarParetoChart from './SimilarParetoChart.vue';
 import {
+  batchCriteriaPartsOf,
   droppedStatLabels,
   formatBasePrice,
   tabsOf,
+  type BatchCriteriaPart,
   type DraftLineTranslator,
   type SimilarTabView,
 } from './draft-rows';
 
+type SimilarPanelStep = 'configure' | 'running' | 'results';
+
 /**
- * 找相似面板（ADR-0020）：可拖曳／貼靠浮動視窗，涵蓋來源摘要、草稿編輯、進度、批次分頁、彙整排序與清除結果。
- * 狀態都來自工作階段；這裡只把使用者的操作轉成事件。
+ * 找相似面板（ADR-0020）：可拖曳／貼靠浮動視窗，依目前步驟切換「設定條件 → 搜尋中 → 檢視結果」三種清晰視圖。
+ * 狀態皆來自工作階段；這裡只把使用者操作轉成事件，並依目前分頁情境呈現本批條件、Pareto 圖與彙整排序。
  */
 const props = defineProps({
   state: { type: Object as PropType<SimilarSessionState>, required: true },
@@ -92,11 +97,13 @@ const hasResults = computed(() => props.state.batches.length > 0);
 const hasSimilarityBatch = computed(() =>
   props.state.batches.some((batch) => batch.kind === 'similarity'),
 );
+const isViewingHome = computed(() => props.state.activeKey === props.homeKey);
 const isViewingSimilarity = computed(() => props.state.activeKey === 'similarity');
-const canCollapseEditor = computed(
-  () => hasResults.value || running.value || props.state.phase === 'done',
+const activeBatch = computed(() =>
+  props.state.batches.find((batch) => batch.key === props.state.activeKey),
 );
-/** 開始後收起成精簡模式，使用者可以在同一個位置展開調整或再次收起 */
+
+/** 開始後切進結果視圖；使用者可隨時按「調整條件」切回設定視圖，再按「返回結果」切回 */
 const editorOpen = ref(true);
 watch(
   () => [props.state.phase, props.state.sourceName] as const,
@@ -111,6 +118,14 @@ watch(
     }
   },
 );
+
+const panelStep = computed<SimilarPanelStep>(() => {
+  if (running.value) return 'running';
+  if (hasResults.value && !editorOpen.value) return 'results';
+  return 'configure';
+});
+
+const stepBadgeText = computed(() => t(`similarSearch.step.${panelStep.value}` as I18nKey));
 
 const tabs = computed(() => tabsOf(props.state.batches, props.homeKey));
 const homeTab = computed(() => tabs.value.find((tab) => tab.kind === 'home'));
@@ -151,6 +166,47 @@ const draftSummary = computed(() => {
   return parts.join(' · ');
 });
 
+function formatCriteriaPart(part: BatchCriteriaPart): string {
+  switch (part.kind) {
+    case 'aggregated':
+      return t('similarSearch.batchCriteria.aggregated', {
+        batches: String(part.batches),
+        items: String(part.items),
+      });
+    case 'strictStats':
+      return t('similarSearch.batchCriteria.strictStats', { count: String(part.count) });
+    case 'countGate':
+      return t('similarSearch.batchCriteria.countGate', {
+        min: String(part.min),
+        total: String(part.total),
+      });
+    case 'requiredStats':
+      return t('similarSearch.batchCriteria.requiredStats', { count: String(part.count) });
+    case 'properties':
+      return t('similarSearch.batchCriteria.properties', { count: String(part.count) });
+    case 'priceMin':
+      return t('similarSearch.batchCriteria.priceMin', { min: part.label });
+    case 'priceMax':
+      return t('similarSearch.batchCriteria.priceMax', { max: part.label });
+    case 'weightMin':
+      return t('similarSearch.batchCriteria.weightMin', { min: String(part.value) });
+    case 'sortPrice':
+      return t('similarSearch.batchCriteria.sortPrice');
+    case 'sortWeight':
+      return t(
+        part.marketWeighted
+          ? 'similarSearch.batchCriteria.sortMarketWeight'
+          : 'similarSearch.batchCriteria.sortWeight',
+      );
+    case 'dropped':
+      return t('similarSearch.batchCriteria.dropped', { count: String(part.count) });
+  }
+}
+
+const activeBatchCriteriaLabels = computed(() =>
+  batchCriteriaPartsOf(activeBatch.value, props.state.batches).map(formatCriteriaPart),
+);
+
 const progressPercent = computed(() => {
   if (!running.value) return 0;
   const step = props.state.progress?.search ?? 0;
@@ -184,14 +240,23 @@ function tabLabel(tab: SimilarTabView): string {
 }
 
 const statusText = computed(() => {
-  const { progress, phase, reason, replaced } = props.state;
+  const { progress, phase, reason, replaced, draft } = props.state;
   if (replaced) return t('similarSearch.replaced');
   if (phase === 'running') {
     if (progress) {
-      return t(`similarSearch.progress.${progress.phase}` as I18nKey, {
+      const base = t(`similarSearch.progress.${progress.phase}` as I18nKey, {
         search: String(progress.search),
         max: String(progress.maxSearches),
       });
+      const currency = baseCurrencyOf(draft?.version ?? props.version);
+      const extras: string[] = [];
+      if (progress.priceMax !== undefined) {
+        extras.push(`≤ ${formatBasePrice(progress.priceMax, currency)}`);
+      }
+      if (progress.priceMin !== undefined) {
+        extras.push(`≥ ${formatBasePrice(progress.priceMin, currency)}`);
+      }
+      return extras.length > 0 ? `${base} · ${extras.join(' ')}` : base;
     }
     return t('similarSearch.progress.preparing');
   }
@@ -207,6 +272,11 @@ const statusTone = computed(() =>
     ? 'text-destructive'
     : 'text-muted-foreground',
 );
+
+const startButtonLabel = computed(() => {
+  if (!hasResults.value) return t('similarSearch.start');
+  return props.state.draftModified ? t('similarSearch.applyAndSearch') : t('similarSearch.restart');
+});
 
 function isInteractiveTarget(target: EventTarget | null): boolean {
   return target instanceof Element && Boolean(target.closest('button, input, a'));
@@ -229,11 +299,12 @@ function handleHeaderDblClick(event: MouseEvent): void {
     :class="dragging ? 'border-primary/60 ring-1 ring-primary/30' : ''"
     data-similar-panel
     :data-phase="state.phase"
+    :data-step="panelStep"
     :data-detached="detached ? 'true' : 'false'"
-    :data-compact="!editorOpen && canCollapseEditor ? 'true' : 'false'"
+    :data-compact="panelStep !== 'configure' ? 'true' : 'false'"
     :style="{ maxHeight: `${maxHeight}px` }"
   >
-    <!-- 可拖曳標題列：來源名稱、目前範圍／販售狀態標籤、一鍵歸位與關閉 -->
+    <!-- 可拖曳標題列：目前步驟徽章、來源名稱、範圍／販售狀態標籤、歸位與關閉 -->
     <header
       data-similar-drag-handle
       class="flex shrink-0 select-none touch-none items-center gap-[var(--pxd-space-sm)] border-b border-border/60 bg-muted/30 px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
@@ -253,6 +324,16 @@ function handleHeaderDblClick(event: MouseEvent): void {
           <strong
             class="shrink-0 text-[length:var(--pxd-font-section-title)] font-bold tracking-[0.5px]"
             >{{ t('similarSearch.title') }}</strong
+          >
+          <span
+            data-similar-step-badge
+            class="shrink-0 rounded-sm border px-[var(--pxd-space-xs)] py-0 text-[length:var(--pxd-font-micro)] font-medium leading-[1.4]"
+            :class="
+              panelStep === 'results'
+                ? 'border-primary/40 bg-primary/12 text-primary'
+                : 'border-border/70 bg-background/70 text-muted-foreground'
+            "
+            >{{ stepBadgeText }}</span
           >
           <span
             v-if="scopeTagText"
@@ -303,9 +384,33 @@ function handleHeaderDblClick(event: MouseEvent): void {
       </div>
     </header>
 
-    <!-- 固定同位摘要與展開／收起條件列（避免展開在上方、收起跳到底部） -->
+    <!-- 步驟 1：設定條件（專注編輯，不混雜結果分頁與圖表） -->
+    <ScrollAreaRoot
+      v-if="panelStep === 'configure' && state.draft"
+      class="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+      data-similar-scroll
+    >
+      <ScrollAreaViewport class="min-h-0 w-full flex-1">
+        <div class="p-[var(--pxd-space-md)]">
+          <SimilarDraftEditor
+            :draft="state.draft"
+            :version="version"
+            :disabled="false"
+            :can-reset="state.draftModified"
+            :tier-drop-suggestions="state.tierDropSuggestions"
+            :translate-line="translateLine"
+            @update="(update) => emit('update-draft', update)"
+            @reset="emit('reset-draft')"
+          />
+        </div>
+      </ScrollAreaViewport>
+      <ScrollBar />
+      <ScrollAreaCorner />
+    </ScrollAreaRoot>
+
+    <!-- 步驟 2／3 共用頂部條件摘要列（結果視圖可按「調整條件」切回步驟 1） -->
     <div
-      v-if="state.draft && canCollapseEditor"
+      v-if="panelStep !== 'configure' && state.draft"
       class="flex shrink-0 items-center gap-[var(--pxd-space-sm)] border-b border-border/60 bg-muted/20 px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)]"
       data-similar-summary
     >
@@ -315,146 +420,155 @@ function handleHeaderDblClick(event: MouseEvent): void {
         >{{ draftSummary }}</span
       >
       <Button
-        v-if="!editorOpen"
+        v-if="panelStep === 'results'"
         size="sm"
         variant="ghost"
         class="shrink-0"
         data-similar-edit
         @click="editorOpen = true"
       >
-        <ChevronDown aria-hidden="true" />
+        <SlidersHorizontal aria-hidden="true" />
         {{ t('similarSearch.editDraft') }}
-      </Button>
-      <Button
-        v-else
-        size="sm"
-        variant="ghost"
-        class="shrink-0"
-        data-similar-collapse
-        @click="editorOpen = false"
-      >
-        <ChevronUp aria-hidden="true" />
-        {{ t('similarSearch.collapseDraft') }}
       </Button>
     </div>
 
-    <!-- 與側邊欄相同的捲軸；Root 本身是 flex 欄，Viewport 才拿得到被壓縮後的高度 -->
-    <ScrollAreaRoot
-      v-if="(state.draft && editorOpen) || (!editorOpen && droppedLabels.length > 0)"
-      class="relative flex min-h-0 flex-1 flex-col overflow-hidden"
-      data-similar-scroll
-    >
-      <ScrollAreaViewport class="min-h-0 w-full flex-1">
-        <div class="p-[var(--pxd-space-md)]">
-          <SimilarDraftEditor
-            v-if="state.draft && editorOpen"
-            :draft="state.draft"
-            :version="version"
-            :disabled="running"
-            :can-reset="state.draftModified"
-            :tier-drop-suggestions="state.tierDropSuggestions"
-            :translate-line="translateLine"
-            @update="(update) => emit('update-draft', update)"
-            @reset="emit('reset-draft')"
-          />
-          <SimilarDroppedNotice
-            v-if="!editorOpen && droppedLabels.length > 0"
-            data-similar-dropped
-            :title="t('similarSearch.dropped', { count: String(droppedLabels.length) })"
-            :labels="droppedLabels"
-          />
-        </div>
-      </ScrollAreaViewport>
-      <ScrollBar />
-      <ScrollAreaCorner />
-    </ScrollAreaRoot>
-
-    <!-- 結果批次切換與彙整排序（明確分層，消除作用域混淆） -->
-    <section v-if="tabs.length > 0" class="flex shrink-0 flex-col border-t border-border/60">
-      <nav
-        class="flex flex-wrap items-center gap-[var(--pxd-space-xs)] px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
-        data-similar-tabs
-      >
-        <Button
-          v-if="homeTab"
-          size="sm"
-          :variant="state.activeKey === homeTab.key ? 'default' : 'secondary'"
-          :data-similar-tab="homeTab.key"
-          :aria-pressed="state.activeKey === homeTab.key"
-          :title="t('similarSearch.tab.homeTitle')"
-          @click="emit('activate', homeTab.key)"
-        >
-          <ArrowLeft aria-hidden="true" />
-          {{ tabLabel(homeTab) }}
-        </Button>
-        <span
-          v-if="homeTab && batchTabs.length > 0"
-          class="mx-[var(--pxd-space-xs)] h-[var(--control-icon-default)] w-px shrink-0 bg-border/60"
-          aria-hidden="true"
-        />
-        <Button
-          v-for="tab in batchTabs"
-          :key="tab.key"
-          size="sm"
-          :variant="state.activeKey === tab.key ? 'default' : 'secondary'"
-          :data-similar-tab="tab.key"
-          :aria-pressed="state.activeKey === tab.key"
-          @click="emit('activate', tab.key)"
-        >
-          {{ tabLabel(tab) }}
-          <span v-if="tab.total !== undefined" class="opacity-75 tabular-nums">{{
-            t('similarSearch.total', { total: `${tab.total}${tab.inexact ? '+' : ''}` })
-          }}</span>
-        </Button>
-      </nav>
-
-      <!-- 2D 價格 vs 相似度 Pareto 前緣散佈圖 -->
-      <SimilarParetoChart
-        v-if="state.paretoChart && hasSimilarityBatch"
-        :chart="state.paretoChart"
-        @locate="(id) => emit('locate-result', id)"
-      />
-
-      <!-- 彙整批次專屬排序列 -->
+    <!-- 步驟 3：檢視結果（與步驟 2 執行中已抵達的即時批次） -->
+    <template v-if="panelStep !== 'configure'">
       <div
-        v-if="state.priceOrderAvailable && hasSimilarityBatch"
-        class="flex flex-wrap items-center justify-between gap-[var(--pxd-space-xs)] border-t border-border/40 bg-muted/20 px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] transition-opacity"
-        :class="isViewingSimilarity ? '' : 'opacity-75'"
-        :data-sort-scoped="isViewingSimilarity ? 'active' : 'inactive'"
-        data-similar-sort
+        v-if="panelStep === 'results' && droppedLabels.length > 0"
+        class="shrink-0 border-b border-border/50 px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)]"
       >
-        <span class="inline-flex items-center gap-[var(--pxd-space-xs)] text-muted-foreground">
-          <ArrowUpDown class="size-[var(--control-icon-sm)] shrink-0" aria-hidden="true" />
-          <span>{{ t('similarSearch.sortAggregated') }}</span>
-        </span>
-        <div
-          class="inline-flex items-center gap-[var(--pxd-space-xs)] rounded-md border border-border/60 bg-background/60 p-[var(--pxd-space-xs)]"
+        <SimilarDroppedNotice
+          data-similar-dropped
+          :title="t('similarSearch.dropped', { count: String(droppedLabels.length) })"
+          :labels="droppedLabels"
+        />
+      </div>
+
+      <section v-if="tabs.length > 0" class="flex shrink-0 flex-col">
+        <nav
+          class="flex flex-wrap items-center gap-[var(--pxd-space-xs)] px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
+          data-similar-tabs
         >
           <Button
-            v-for="mode in SIMILAR_SORT_MODES"
-            :key="mode"
+            v-if="homeTab"
             size="sm"
-            variant="ghost"
-            :data-similar-sort-mode="mode"
-            :title="
-              isViewingSimilarity
-                ? t(`similarSearch.sort.${mode}Title` as I18nKey)
-                : t('similarSearch.sortSwitchHint')
-            "
-            :aria-pressed="state.sortMode === mode"
+            :variant="state.activeKey === homeTab.key ? 'default' : 'secondary'"
+            :data-similar-tab="homeTab.key"
+            :aria-pressed="state.activeKey === homeTab.key"
+            :title="t('similarSearch.tab.homeTitle')"
             :disabled="running"
-            @click="emit('set-sort-mode', mode)"
-            >{{ t(`similarSearch.sort.${mode}` as I18nKey) }}</Button
+            @click="emit('activate', homeTab.key)"
           >
-        </div>
-      </div>
-    </section>
+            <ArrowLeft aria-hidden="true" />
+            {{ tabLabel(homeTab) }}
+          </Button>
+          <span
+            v-if="homeTab && batchTabs.length > 0"
+            class="mx-[var(--pxd-space-xs)] h-[var(--control-icon-default)] w-px shrink-0 bg-border/60"
+            aria-hidden="true"
+          />
+          <Button
+            v-for="tab in batchTabs"
+            :key="tab.key"
+            size="sm"
+            :variant="state.activeKey === tab.key ? 'default' : 'secondary'"
+            :data-similar-tab="tab.key"
+            :aria-pressed="state.activeKey === tab.key"
+            :disabled="running"
+            @click="emit('activate', tab.key)"
+          >
+            {{ tabLabel(tab) }}
+            <span v-if="tab.total !== undefined" class="opacity-75 tabular-nums">{{
+              t('similarSearch.total', { total: `${tab.total}${tab.inexact ? '+' : ''}` })
+            }}</span>
+          </Button>
+        </nav>
 
-    <!-- 底部狀態列與動作鈕 -->
+        <!-- 步驟 3 情境區：依目前檢視「我的搜尋 / 彙整 / 單一批次」決定顯示內容 -->
+        <template v-if="panelStep === 'results'">
+          <!-- 切回「我的搜尋」時：隱藏所有相似分析工具，僅顯示輕量提示與一鍵切回 -->
+          <div
+            v-if="isViewingHome"
+            data-similar-home-notice
+            class="flex items-center justify-between gap-[var(--pxd-space-sm)] border-t border-border/40 bg-muted/15 px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
+          >
+            <span class="min-w-0 flex-1">{{ t('similarSearch.homeNotice') }}</span>
+            <Button
+              v-if="hasSimilarityBatch"
+              size="sm"
+              variant="secondary"
+              class="shrink-0"
+              data-similar-return-similar
+              @click="emit('activate', 'similarity')"
+            >
+              {{ t('similarSearch.returnToSimilar') }}
+            </Button>
+          </div>
+
+          <template v-else-if="activeBatch">
+            <!-- 本批次實際啟用的查詢條件摘要 -->
+            <div
+              v-if="activeBatchCriteriaLabels.length > 0"
+              data-similar-batch-criteria
+              class="flex flex-wrap items-center gap-x-[var(--pxd-space-sm)] gap-y-[var(--pxd-space-xs)] border-t border-border/40 bg-muted/15 px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
+            >
+              <span class="inline-flex shrink-0 items-center gap-[var(--pxd-space-xs)] font-medium">
+                <Filter class="size-[var(--control-icon-sm)] shrink-0" aria-hidden="true" />
+                <span>{{ t('similarSearch.batchCriteria.label') }}</span>
+              </span>
+              <span class="min-w-0 flex-1 text-foreground/90">{{
+                activeBatchCriteriaLabels.join(' · ')
+              }}</span>
+            </div>
+
+            <!-- 情境式 2D 價格 vs 相似度 Pareto 散佈圖（彙整常駐；單一批次僅在有價差分布時顯示） -->
+            <SimilarParetoChart
+              v-if="state.paretoChart"
+              :chart="state.paretoChart"
+              :scoped="!isViewingSimilarity"
+              @locate="(id) => emit('locate-result', id)"
+            />
+
+            <!-- 彙整批次專屬排序列（切到單一批次時隱藏，不造成作用域混淆） -->
+            <div
+              v-if="isViewingSimilarity && state.priceOrderAvailable && hasSimilarityBatch"
+              class="flex flex-wrap items-center justify-between gap-[var(--pxd-space-xs)] border-t border-border/40 bg-muted/20 px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
+              data-sort-scoped="active"
+              data-similar-sort
+            >
+              <span
+                class="inline-flex items-center gap-[var(--pxd-space-xs)] text-muted-foreground"
+              >
+                <ArrowUpDown class="size-[var(--control-icon-sm)] shrink-0" aria-hidden="true" />
+                <span>{{ t('similarSearch.sortAggregated') }}</span>
+              </span>
+              <div
+                class="inline-flex items-center gap-[var(--pxd-space-xs)] rounded-md border border-border/60 bg-background/60 p-[var(--pxd-space-xs)]"
+              >
+                <Button
+                  v-for="mode in SIMILAR_SORT_MODES"
+                  :key="mode"
+                  size="sm"
+                  variant="ghost"
+                  :data-similar-sort-mode="mode"
+                  :title="t(`similarSearch.sort.${mode}Title` as I18nKey)"
+                  :aria-pressed="state.sortMode === mode"
+                  @click="emit('set-sort-mode', mode)"
+                  >{{ t(`similarSearch.sort.${mode}` as I18nKey) }}</Button
+                >
+              </div>
+            </div>
+          </template>
+        </template>
+      </section>
+    </template>
+
+    <!-- 底部狀態列與依步驟聚焦的動作鈕 -->
     <footer class="relative flex shrink-0 flex-col border-t border-border/60 bg-muted/15">
       <!-- 搜尋中步驟進度條 -->
       <div
-        v-if="running"
+        v-if="panelStep === 'running'"
         class="h-0.5 w-full overflow-hidden bg-muted"
         data-similar-progress-bar
         aria-hidden="true"
@@ -468,69 +582,99 @@ function handleHeaderDblClick(event: MouseEvent): void {
       <div
         class="flex flex-wrap items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
       >
-        <span
-          class="inline-flex min-w-0 flex-1 items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
-          :class="statusTone"
-          data-similar-status
-        >
-          <Loader2
-            v-if="running"
-            class="size-[var(--control-icon-sm)] shrink-0 animate-spin text-primary"
-            aria-hidden="true"
-          />
-          <span class="truncate" :title="statusText">{{ statusText }}</span>
-        </span>
+        <!-- 步驟 1（有既有結果時）：左側返回結果，右側套用並重搜 -->
+        <template v-if="panelStep === 'configure'">
+          <Button
+            v-if="hasResults"
+            size="sm"
+            variant="ghost"
+            data-similar-collapse
+            @click="editorOpen = false"
+          >
+            <ArrowLeft aria-hidden="true" />
+            {{ t('similarSearch.backToResults') }}
+          </Button>
+          <span
+            class="inline-flex min-w-0 flex-1 items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
+            :class="statusTone"
+            data-similar-status
+          >
+            <span v-if="!hasResults && statusText" class="truncate" :title="statusText">{{
+              statusText
+            }}</span>
+          </span>
+          <Button size="sm" data-similar-start :disabled="!state.draft" @click="emit('start')">
+            <RefreshCw v-if="hasResults" aria-hidden="true" />
+            <Search v-else aria-hidden="true" />
+            {{ startButtonLabel }}
+          </Button>
+        </template>
 
-        <Button
-          v-if="running"
-          size="sm"
-          variant="outline"
-          data-similar-stop
-          :title="t('similarSearch.stopTitle')"
-          @click="emit('stop')"
-        >
-          <Square class="fill-current" aria-hidden="true" />
-          {{ t('similarSearch.stop') }}
-        </Button>
+        <!-- 步驟 2（搜尋中）：只留即時進度與停止鈕 -->
+        <template v-else-if="panelStep === 'running'">
+          <span
+            class="inline-flex min-w-0 flex-1 items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
+            data-similar-status
+          >
+            <Loader2
+              class="size-[var(--control-icon-sm)] shrink-0 animate-spin text-primary"
+              aria-hidden="true"
+            />
+            <span class="truncate" :title="statusText">{{ statusText }}</span>
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            data-similar-stop
+            :title="t('similarSearch.stopTitle')"
+            @click="emit('stop')"
+          >
+            <Square class="fill-current" aria-hidden="true" />
+            {{ t('similarSearch.stop') }}
+          </Button>
+        </template>
 
-        <Button
-          v-else-if="hasResults"
-          size="sm"
-          variant="outline"
-          data-similar-back
-          :title="t('similarSearch.clearResultsTitle')"
-          @click="emit('back')"
-        >
-          <Trash2 aria-hidden="true" />
-          {{ t('similarSearch.clearResults') }}
-        </Button>
-
-        <Button
-          v-if="!running && state.phase === 'done' && state.canSearchDeeper"
-          size="sm"
-          variant="secondary"
-          data-similar-deeper
-          :title="t('similarSearch.searchDeeperTitle')"
-          @click="emit('search-deeper')"
-        >
-          <ZoomIn aria-hidden="true" />
-          {{ t('similarSearch.searchDeeper') }}
-        </Button>
-
-        <Button
-          size="sm"
-          data-similar-start
-          :disabled="running || !state.draft"
-          @click="emit('start')"
-        >
-          <RefreshCw v-if="hasResults || state.phase === 'done'" aria-hidden="true" />
-          <Search v-else aria-hidden="true" />
-          {{
-            hasResults || state.phase === 'done'
-              ? t('similarSearch.restart')
-              : t('similarSearch.start')
-          }}
-        </Button>
+        <!-- 步驟 3（檢視結果）：聚焦「深入搜尋」主行動與「清除結果」次行動 -->
+        <template v-else>
+          <span
+            class="inline-flex min-w-0 flex-1 items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
+            :class="statusTone"
+            data-similar-status
+          >
+            <span class="truncate" :title="statusText">{{ statusText }}</span>
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            data-similar-back
+            :title="t('similarSearch.clearResultsTitle')"
+            @click="emit('back')"
+          >
+            <Trash2 aria-hidden="true" />
+            {{ t('similarSearch.clearResults') }}
+          </Button>
+          <Button
+            v-if="state.canSearchDeeper"
+            size="sm"
+            data-similar-deeper
+            :title="t('similarSearch.searchDeeperTitle')"
+            @click="emit('search-deeper')"
+          >
+            <ZoomIn aria-hidden="true" />
+            {{ t('similarSearch.searchDeeper') }}
+          </Button>
+          <Button
+            v-else
+            size="sm"
+            variant="outline"
+            data-similar-start
+            :disabled="!state.draft"
+            @click="emit('start')"
+          >
+            <RefreshCw aria-hidden="true" />
+            {{ t('similarSearch.restart') }}
+          </Button>
+        </template>
       </div>
     </footer>
   </div>
