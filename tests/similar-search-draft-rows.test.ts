@@ -1,14 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  boundsOf,
   domainChoiceOf,
   droppedStatLabels,
+  parseDraftNumberInput,
   predictedDroppedKeys,
   statBoundDirection,
   statDisplayLines,
   statDomainProps,
   tabsOf,
-  thresholdFromBound,
 } from '@/components/similar-search/draft-rows';
 import {
   resetPropertyThreshold,
@@ -45,14 +44,15 @@ describe('找相似面板的列轉換', () => {
     expect(domainChoiceOf(fractured, 'crafted')).toBeUndefined();
   });
 
-  it('正數門檻顯示在下限、負數在上限；清空另一欄不改門檻', () => {
-    expect(boundsOf(8)).toEqual({ min: 8 });
-    expect(boundsOf(-8)).toEqual({ max: -8 });
-    expect(boundsOf(undefined)).toEqual({});
-    expect(thresholdFromBound(8, 'min', 9)).toBe(9);
-    expect(thresholdFromBound(8, 'min', null)).toBeUndefined();
-    expect(thresholdFromBound(8, 'max', null)).toBe('unchanged');
-    expect(thresholdFromBound(-8, 'max', null)).toBeUndefined();
+  it('數值輸入解析支援空白、輸入中狀態與無效輸入判斷', () => {
+    const fakeEvent = (value: string, badInput = false) =>
+      ({ target: { value, validity: { badInput } } }) as unknown as Event;
+    expect(parseDraftNumberInput(fakeEvent(''))).toBeUndefined();
+    expect(parseDraftNumberInput(fakeEvent('-'))).toBe('incomplete');
+    expect(parseDraftNumberInput(fakeEvent('3.'))).toBe('incomplete');
+    expect(parseDraftNumberInput(fakeEvent('42.5'))).toBe(42.5);
+    expect(parseDraftNumberInput(fakeEvent('abc'))).toBe('invalid');
+    expect(parseDraftNumberInput(fakeEvent('12', true))).toBe('invalid');
   });
 
   it('有批次時第一個分頁是我的搜尋，彙整批次排在相似批次第一位，放寬批次優先使用 relaxedIndex', () => {

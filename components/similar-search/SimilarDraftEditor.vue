@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, type PropType } from 'vue';
-import { AlertTriangle, RotateCcw } from '@lucide/vue';
+import { RotateCcw } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -37,10 +37,12 @@ import {
 } from '@/utils/similar-item-search';
 import type { PoeVersion } from '@/utils/trade-context';
 import SimilarDraftStatRow from './SimilarDraftStatRow.vue';
+import SimilarDroppedNotice from './SimilarDroppedNotice.vue';
 import {
   TOLERANCE_PRESETS,
   domainChoiceOf,
   droppedStatLabels,
+  parseDraftNumberInput,
   predictedDroppedKeys,
   type DraftLineTranslator,
 } from './draft-rows';
@@ -141,18 +143,11 @@ function resetStatBound(stat: DraftStat): void {
   emit('update', (draft) => resetStatThreshold(draft, stat.key));
 }
 
-function numberOf(value: string | number): number | undefined {
-  const text = String(value).trim();
-  if (text === '') return undefined;
-  const parsed = Number(text);
-  return Number.isFinite(parsed) ? parsed : undefined;
-}
-
 /** 容忍度在合法範圍內即刻反應，讓下方門檻數字即時跳動 */
 function handleToleranceInput(event: Event): void {
-  const parsed = numberOf((event.target as HTMLInputElement).value);
+  const parsed = parseDraftNumberInput(event);
   if (
-    parsed !== undefined &&
+    typeof parsed === 'number' &&
     parsed >= SIMILAR_TOLERANCE_BOUNDS.min &&
     parsed <= SIMILAR_TOLERANCE_BOUNDS.max
   ) {
@@ -160,26 +155,25 @@ function handleToleranceInput(event: Event): void {
   }
 }
 
+/** 失焦／送出時夾限並同步回寫輸入框 DOM，避免原本已在邊界時殘留超界文字 */
 function commitTolerance(event: Event): void {
   const input = event.target as HTMLInputElement;
-  const tolerance = numberOf(input.value);
-  if (tolerance === undefined) {
+  const parsed = parseDraftNumberInput(event);
+  if (typeof parsed !== 'number') {
     input.value = String(props.draft.tolerance);
     return;
   }
-  emit('update', (draft) => setTolerance(draft, tolerance));
+  const clamped = Math.round(
+    Math.min(SIMILAR_TOLERANCE_BOUNDS.max, Math.max(SIMILAR_TOLERANCE_BOUNDS.min, parsed)),
+  );
+  input.value = String(clamped);
+  emit('update', (draft) => setTolerance(draft, clamped));
 }
 
-function handlePropertyInput(property: DraftProperty, event: Event): void {
-  const input = event.target as HTMLInputElement;
-  if (input.validity?.badInput) return;
-  const raw = input.value.trim();
-  if (raw === '-' || raw.endsWith('.')) return;
-  emit('update', (draft) => setPropertyThreshold(draft, property.id, numberOf(raw)));
-}
-
-function commitPropertyMin(property: DraftProperty, value: string | number): void {
-  emit('update', (draft) => setPropertyThreshold(draft, property.id, numberOf(value)));
+function handlePropertyThresholdEvent(property: DraftProperty, event: Event): void {
+  const parsed = parseDraftNumberInput(event);
+  if (parsed === 'incomplete' || parsed === 'invalid') return;
+  emit('update', (draft) => setPropertyThreshold(draft, property.id, parsed));
 }
 
 function blurTarget(event: Event): void {
@@ -262,11 +256,11 @@ function blurTarget(event: Event): void {
           </ToggleGroup>
         </div>
 
-        <label class="inline-flex items-center gap-1">
+        <label class="inline-flex items-center gap-[var(--pxd-space-xs)]">
           <Input
             size="sm"
             type="number"
-            class="h-[calc(var(--control-height-sm)-2px)] w-[var(--pxd-preview-bound-input-width,52px)] text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            class="w-[var(--pxd-preview-bound-input-width,52px)] text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             data-similar-tolerance
             :min="SIMILAR_TOLERANCE_BOUNDS.min"
             :max="SIMILAR_TOLERANCE_BOUNDS.max"
@@ -283,28 +277,12 @@ function blurTarget(event: Event): void {
     </div>
 
     <!-- 搜尋前複雜度預警：編輯當下即時提示會被略過的低優先詞綴 -->
-    <div
+    <SimilarDroppedNotice
       v-if="predictedDroppedLabels.length > 0"
       data-similar-dropped-preview
-      class="flex flex-col gap-[var(--pxd-space-xs)] rounded-md border border-destructive/40 bg-destructive/10 px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-destructive"
-    >
-      <div class="flex items-center gap-[var(--pxd-space-xs)] font-medium">
-        <AlertTriangle class="size-[var(--control-icon-sm)] shrink-0" aria-hidden="true" />
-        <span>{{
-          t('similarSearch.droppedPreview', { count: String(predictedDroppedLabels.length) })
-        }}</span>
-      </div>
-      <ul class="m-0 list-disc pl-4 text-foreground/85">
-        <li
-          v-for="(label, index) in predictedDroppedLabels"
-          :key="index"
-          class="truncate"
-          :title="label"
-        >
-          {{ label }}
-        </li>
-      </ul>
-    </div>
+      :title="t('similarSearch.droppedPreview', { count: String(predictedDroppedLabels.length) })"
+      :labels="predictedDroppedLabels"
+    />
 
     <!-- 詞綴清單區 -->
     <section class="flex flex-col gap-[var(--pxd-space-xs)]">
@@ -328,13 +306,13 @@ function blurTarget(event: Event): void {
           v-if="canReset"
           variant="ghost"
           size="sm"
-          class="ml-auto h-auto px-[var(--pxd-space-xs)] py-[2px] text-[length:var(--pxd-font-caption)] text-muted-foreground hover:text-foreground"
+          class="ml-auto shrink-0"
           data-similar-reset
           :disabled="disabled"
           :title="t('similarSearch.resetDraftTitle')"
           @click="emit('reset')"
         >
-          <RotateCcw class="size-3" aria-hidden="true" />
+          <RotateCcw aria-hidden="true" />
           {{ t('similarSearch.resetDraft') }}
         </Button>
       </div>
@@ -419,7 +397,7 @@ function blurTarget(event: Event): void {
 
           <div class="inline-flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
             <span
-              class="rounded-sm bg-muted/60 px-1.5 py-0.5 font-mono text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums"
+              class="rounded-sm bg-muted/60 px-[var(--pxd-space-xs)] py-0.5 font-mono text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums"
               :title="t('similarSearch.sourceValue', { value: String(property.value) })"
               >{{ t('similarSearch.sourceValueShort', { value: String(property.value) }) }}</span
             >
@@ -427,17 +405,16 @@ function blurTarget(event: Event): void {
               v-if="property.customized && property.enabled"
               size="icon-sm"
               variant="ghost"
-              class="size-[calc(var(--control-height-sm)-6px)] text-primary/80 hover:text-primary"
               data-similar-reset-property-bound
               :disabled="disabled"
               :title="t('similarSearch.resetBoundTitle')"
               :aria-label="t('similarSearch.resetBoundTitle')"
               @click="emit('update', (current) => resetPropertyThreshold(current, property.id))"
             >
-              <RotateCcw class="size-3" aria-hidden="true" />
+              <RotateCcw aria-hidden="true" />
             </Button>
             <span
-              class="select-none text-[length:var(--pxd-font-micro)] text-muted-foreground/70"
+              class="select-none text-[length:var(--pxd-font-micro)] text-muted-foreground"
               aria-hidden="true"
               >≥</span
             >
@@ -446,17 +423,13 @@ function blurTarget(event: Event): void {
               type="number"
               inputmode="decimal"
               step="any"
-              :class="[
-                PREVIEW_BOUND_INPUT_CLASS,
-                property.customized && property.enabled
-                  ? 'border-primary/55 bg-primary/[0.07]'
-                  : '',
-              ]"
+              :data-customized="property.customized ? 'true' : undefined"
+              :class="PREVIEW_BOUND_INPUT_CLASS"
               :placeholder="t('tierDropdown.minPlaceholder')"
               :model-value="property.threshold ?? ''"
               :disabled="disabled || !property.enabled"
-              @input="handlePropertyInput(property, $event)"
-              @change="commitPropertyMin(property, ($event.target as HTMLInputElement).value)"
+              @input="handlePropertyThresholdEvent(property, $event)"
+              @change="handlePropertyThresholdEvent(property, $event)"
               @keydown.enter.prevent="blurTarget"
             />
           </div>

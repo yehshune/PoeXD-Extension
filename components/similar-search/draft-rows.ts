@@ -9,12 +9,10 @@ import {
   type StatDomainChoice,
 } from '@/utils/similar-item-search';
 import { statDomainOf } from '@/utils/stat-domain-order';
-import type {
-  PreviewStatBound,
-  PreviewStatBounds,
-} from '@/components/sidebar/item-preview/PreviewStatRow.vue';
 
 export const TOLERANCE_PRESETS = [70, 80, 90, 100] as const;
+
+export type SimilarStatBound = 'min' | 'max';
 
 /** 共用列用網域前綴；「不限」顯示成預設搜尋代碼的前綴 */
 export function statDomainProps(stat: DraftStat): { domain: string; domains: string[] } {
@@ -32,28 +30,21 @@ export function domainChoiceOf(stat: DraftStat, prefix: string): StatDomainChoic
 }
 
 /** 單一詞綴在找相似裡只需單邊門檻：無數值詞綴省略、負數為上限、其餘為下限 */
-export function statBoundDirection(stat: DraftStat): PreviewStatBound | null {
+export function statBoundDirection(stat: DraftStat): SimilarStatBound | null {
   if (stat.valueless) return null;
   if (stat.value < 0 || (stat.threshold !== undefined && stat.threshold < 0)) return 'max';
   return 'min';
 }
 
-/** 正數門檻是下限、負數是上限 */
-export function boundsOf(threshold: number | undefined): PreviewStatBounds {
-  if (threshold === undefined) return {};
-  return threshold < 0 ? { max: threshold } : { min: threshold };
-}
-
-/** 使用者在下限或上限欄輸入的值換回門檻；清空另一欄不影響目前的門檻 */
-export function thresholdFromBound(
-  current: number | undefined,
-  bound: PreviewStatBound,
-  value: number | null,
-): number | undefined | 'unchanged' {
-  if (value !== null) return value;
-  const owner: PreviewStatBound | undefined =
-    current === undefined ? undefined : current < 0 ? 'max' : 'min';
-  return owner === bound ? undefined : 'unchanged';
+/** 解析草稿數值輸入事件：空白回傳 undefined、輸入中（負號或小數點尾）回傳 'incomplete'、無效回傳 'invalid' */
+export function parseDraftNumberInput(event: Event): number | undefined | 'incomplete' | 'invalid' {
+  const input = event.target as HTMLInputElement;
+  if (input.validity?.badInput) return 'invalid';
+  const raw = input.value.trim();
+  if (raw === '') return undefined;
+  if (raw === '-' || raw.endsWith('.')) return 'incomplete';
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : 'invalid';
 }
 
 export interface SimilarTabView {

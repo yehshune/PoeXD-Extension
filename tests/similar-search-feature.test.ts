@@ -421,6 +421,33 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       await flush();
       expect(panelEl()?.getAttribute('data-detached')).toBe('false');
 
+      // 容忍度輸入超界值失焦後，即使草稿夾限仍維持同值，DOM 輸入框也必須回寫為夾限值
+      emitState({
+        ...openState,
+        draft: { ...openState.draft!, tolerance: 100 },
+      });
+      await flush();
+      const toleranceInput = shadow?.querySelector<HTMLInputElement>('[data-similar-tolerance]');
+      expect(toleranceInput?.value).toBe('100');
+      toleranceInput!.value = '150';
+      toleranceInput!.dispatchEvent(new Event('change', { bubbles: true }));
+      await flush();
+      expect(toleranceInput?.value).toBe('100');
+
+      // 執行中即使帶有前次 reason，狀態字色不得誤呈破壞性紅色
+      emitState({
+        ...openState,
+        phase: 'running',
+        reason: 'rate-limited',
+        progress: { search: 1, phase: 'strict' },
+      });
+      await flush();
+      expect(shadow?.querySelector('[data-similar-status]')?.className).not.toContain(
+        'text-destructive',
+      );
+      emitState(openState);
+      await flush();
+
       // 關閉再重開同一語系不重複載入
       emitState({ ...openState, open: false });
       await flush();

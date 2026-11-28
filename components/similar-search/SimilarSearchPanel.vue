@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, type PropType } from 'vue';
 import {
-  AlertTriangle,
   ArrowLeft,
   ArrowUpDown,
   ChevronDown,
@@ -36,6 +35,7 @@ import { resolveFilterOptionLabel } from '@/utils/trade-label-resolver';
 import type { SimilarSessionState } from '@/entrypoints/content/logic/similar-search-session';
 import type { SimilarSidebarPosition } from '@/entrypoints/content/logic/similar-search-panel-host';
 import SimilarDraftEditor from './SimilarDraftEditor.vue';
+import SimilarDroppedNotice from './SimilarDroppedNotice.vue';
 import {
   droppedStatLabels,
   tabsOf,
@@ -176,7 +176,8 @@ const statusText = computed(() => {
 });
 
 const statusTone = computed(() =>
-  props.state.reason === 'rate-limited' || props.state.reason === 'error'
+  props.state.phase === 'done' &&
+  (props.state.reason === 'rate-limited' || props.state.reason === 'error')
     ? 'text-destructive'
     : 'text-muted-foreground',
 );
@@ -249,7 +250,7 @@ function handleHeaderDblClick(event: MouseEvent): void {
           >{{ t('similarSearch.source', { name: state.sourceName }) }}</span
         >
       </div>
-      <div class="flex shrink-0 items-center gap-0.5">
+      <div class="flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
         <Button
           v-if="detached"
           size="icon-sm"
@@ -291,7 +292,7 @@ function handleHeaderDblClick(event: MouseEvent): void {
         v-if="!editorOpen"
         size="sm"
         variant="ghost"
-        class="shrink-0 px-[var(--pxd-space-sm)] text-foreground/85"
+        class="shrink-0"
         data-similar-edit
         @click="editorOpen = true"
       >
@@ -302,7 +303,7 @@ function handleHeaderDblClick(event: MouseEvent): void {
         v-else
         size="sm"
         variant="ghost"
-        class="shrink-0 px-[var(--pxd-space-sm)] text-foreground/85"
+        class="shrink-0"
         data-similar-collapse
         @click="editorOpen = false"
       >
@@ -329,26 +330,12 @@ function handleHeaderDblClick(event: MouseEvent): void {
             @update="(update) => emit('update-draft', update)"
             @reset="emit('reset-draft')"
           />
-          <div
+          <SimilarDroppedNotice
             v-if="!editorOpen && droppedLabels.length > 0"
-            class="flex flex-col gap-[var(--pxd-space-xs)] rounded-md border border-destructive/40 bg-destructive/10 px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-destructive"
             data-similar-dropped
-          >
-            <div class="flex items-center gap-[var(--pxd-space-xs)] font-medium">
-              <AlertTriangle class="size-[var(--control-icon-sm)] shrink-0" aria-hidden="true" />
-              <span>{{ t('similarSearch.dropped', { count: String(droppedLabels.length) }) }}</span>
-            </div>
-            <ul class="m-0 list-disc pl-4 text-foreground/85">
-              <li
-                v-for="(label, index) in droppedLabels"
-                :key="index"
-                class="truncate"
-                :title="label"
-              >
-                {{ label }}
-              </li>
-            </ul>
-          </div>
+            :title="t('similarSearch.dropped', { count: String(droppedLabels.length) })"
+            :labels="droppedLabels"
+          />
         </div>
       </ScrollAreaViewport>
       <ScrollBar />
@@ -364,8 +351,7 @@ function handleHeaderDblClick(event: MouseEvent): void {
         <Button
           v-if="homeTab"
           size="sm"
-          variant="ghost"
-          class="bg-muted/40 px-[var(--pxd-space-sm)]"
+          :variant="state.activeKey === homeTab.key ? 'default' : 'secondary'"
           :data-similar-tab="homeTab.key"
           :aria-pressed="state.activeKey === homeTab.key"
           :title="t('similarSearch.tab.homeTitle')"
@@ -376,21 +362,20 @@ function handleHeaderDblClick(event: MouseEvent): void {
         </Button>
         <span
           v-if="homeTab && batchTabs.length > 0"
-          class="mx-0.5 h-4 w-px shrink-0 bg-border/60"
+          class="mx-[var(--pxd-space-xs)] h-[var(--control-icon-default)] w-px shrink-0 bg-border/60"
           aria-hidden="true"
         />
         <Button
           v-for="tab in batchTabs"
           :key="tab.key"
           size="sm"
-          variant="ghost"
-          class="bg-muted/40 px-[var(--pxd-space-sm)]"
+          :variant="state.activeKey === tab.key ? 'default' : 'secondary'"
           :data-similar-tab="tab.key"
           :aria-pressed="state.activeKey === tab.key"
           @click="emit('activate', tab.key)"
         >
           {{ tabLabel(tab) }}
-          <span v-if="tab.total !== undefined" class="ml-0.5 opacity-75 tabular-nums">{{
+          <span v-if="tab.total !== undefined" class="opacity-75 tabular-nums">{{
             t('similarSearch.total', { total: `${tab.total}${tab.inexact ? '+' : ''}` })
           }}</span>
         </Button>
@@ -404,19 +389,18 @@ function handleHeaderDblClick(event: MouseEvent): void {
         :data-sort-scoped="isViewingSimilarity ? 'active' : 'inactive'"
         data-similar-sort
       >
-        <span class="inline-flex items-center gap-1 text-muted-foreground">
-          <ArrowUpDown class="size-3.5 shrink-0" aria-hidden="true" />
+        <span class="inline-flex items-center gap-[var(--pxd-space-xs)] text-muted-foreground">
+          <ArrowUpDown class="size-[var(--control-icon-sm)] shrink-0" aria-hidden="true" />
           <span>{{ t('similarSearch.sortAggregated') }}</span>
         </span>
         <div
-          class="inline-flex items-center rounded-md border border-border/60 bg-background/60 p-0.5"
+          class="inline-flex items-center gap-[var(--pxd-space-xs)] rounded-md border border-border/60 bg-background/60 p-[var(--pxd-space-xs)]"
         >
           <Button
             v-for="mode in SIMILAR_SORT_MODES"
             :key="mode"
             size="sm"
             variant="ghost"
-            class="h-[calc(var(--control-height-sm)-4px)] px-[var(--pxd-space-sm)]"
             :data-similar-sort-mode="mode"
             :title="
               isViewingSimilarity
@@ -451,7 +435,7 @@ function handleHeaderDblClick(event: MouseEvent): void {
         class="flex flex-wrap items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
       >
         <span
-          class="inline-flex min-w-0 flex-1 items-center gap-1.5 text-[length:var(--pxd-font-caption)]"
+          class="inline-flex min-w-0 flex-1 items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
           :class="statusTone"
           data-similar-status
         >
@@ -471,7 +455,7 @@ function handleHeaderDblClick(event: MouseEvent): void {
           :title="t('similarSearch.stopTitle')"
           @click="emit('stop')"
         >
-          <Square class="size-3 fill-current" aria-hidden="true" />
+          <Square class="fill-current" aria-hidden="true" />
           {{ t('similarSearch.stop') }}
         </Button>
 

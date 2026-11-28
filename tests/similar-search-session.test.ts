@@ -235,6 +235,42 @@ describe('SimilarSearchSession', () => {
     expect(state.activeKey).toBe('similarity');
   });
 
+  it('重新開始搜尋與清除結果會重置前次的 reason 與 dropped，避免殘留錯誤語氣或舊警告', async () => {
+    const { session, transport } = setup([0]);
+    vi.mocked(transport.search).mockResolvedValueOnce({
+      ok: false,
+      rateLimited: true,
+      error: '429',
+    });
+    await session.open('source', ANCHOR);
+    await session.start();
+    expect(session.getState()).toMatchObject({ phase: 'done', reason: 'rate-limited' });
+
+    // 再次開始搜尋時，running 階段應立刻清空前次 reason 與 dropped
+    let sawRunningState: { reason?: string; dropped: string[] } | undefined;
+    const stopWatch = session.subscribe((next) => {
+      if (next.phase === 'running' && !sawRunningState) {
+        sawRunningState = { reason: next.reason, dropped: [...next.dropped] };
+      }
+    });
+    vi.mocked(transport.search).mockResolvedValueOnce({
+      ok: true,
+      data: { id: 'q_ok', result: ['r1_0'], total: 10 },
+    });
+    await session.start();
+    stopWatch();
+    expect(sawRunningState).toEqual({ reason: undefined, dropped: [] });
+    expect(session.getState().reason).toBe('enough');
+
+    // 清除結果（backToMySearch）亦會重置 reason 與 dropped
+    await session.backToMySearch();
+    expect(session.getState()).toMatchObject({
+      phase: 'editing',
+      reason: undefined,
+      dropped: [],
+    });
+  });
+
   it('匯率可用時提供相似度／性價比／價格三段排序切換，只更新彙整批次不重打搜尋並保留原始平手順序', async () => {
     const cache = new TradeResultCache();
     cache.ingestResult(chestResult('source', { life: 100, fire: 90, evasion: 50 }), {

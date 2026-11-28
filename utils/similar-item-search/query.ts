@@ -32,8 +32,12 @@ const ARMOUR_PROPERTIES = new Set(['ar', 'ev', 'es', 'ward']);
 
 type Bound = { min: number } | { max: number } | Record<string, never>;
 
-const boundOf = (threshold: number | undefined): Bound =>
-  threshold === undefined ? {} : threshold < 0 ? { max: threshold } : { min: threshold };
+const boundOf = (threshold: number | undefined, negative = false): Bound =>
+  threshold === undefined
+    ? {}
+    : negative || threshold < 0
+      ? { max: threshold }
+      : { min: threshold };
 
 const targetOf = (stat: DraftStat): number => (stat.value === 0 ? 1 : stat.value);
 
@@ -134,7 +138,10 @@ function statGroups(
       ? [
           {
             type: 'and',
-            filters: andStats.map((stat) => ({ id: stat.id, value: boundOf(stat.threshold) })),
+            filters: andStats.map((stat) => ({
+              id: stat.id,
+              value: boundOf(stat.threshold, stat.value < 0),
+            })),
           },
         ]
       : [];

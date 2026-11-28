@@ -20,6 +20,7 @@ import {
 } from '@/utils/stat-domain';
 import type { PoeVersion } from '@/utils/trade-context';
 import {
+  parseDraftNumberInput,
   statBoundDirection,
   statDisplayLines,
   statDomainProps,
@@ -29,7 +30,7 @@ import {
 /**
  * 找相似草稿的單一詞綴列：
  * - 只顯示單邊門檻輸入（正數下限／負數上限，無數值詞綴隱藏）以保留更多詞綴文字寬度。
- * - 顯示 Tier 徽章、完整折行詞綴、自訂門檻提示與還原鈕、必要鎖頭按鈕與複雜度略過警示。
+ * - 顯示 Tier 徽章、完整折行詞綴、自訂門檻還原鈕、必要鎖頭按鈕與複雜度略過警示。
  */
 const props = defineProps({
   stat: { type: Object as PropType<DraftStat>, required: true },
@@ -82,24 +83,8 @@ const tierBadgeClass = computed(() => {
   return 'border-border/60 bg-muted/60 text-muted-foreground';
 });
 
-function parseInput(event: Event): number | undefined | 'incomplete' | 'invalid' {
-  const input = event.target as HTMLInputElement;
-  if (input.validity?.badInput) return 'invalid';
-  const raw = input.value.trim();
-  if (raw === '') return undefined;
-  if (raw === '-' || raw.endsWith('.')) return 'incomplete';
-  const value = Number(raw);
-  return Number.isFinite(value) ? value : 'invalid';
-}
-
-function handleThresholdInput(event: Event): void {
-  const parsed = parseInput(event);
-  if (parsed === 'incomplete' || parsed === 'invalid') return;
-  emit('commit-threshold', parsed);
-}
-
-function handleThresholdChange(event: Event): void {
-  const parsed = parseInput(event);
+function handleThresholdEvent(event: Event): void {
+  const parsed = parseDraftNumberInput(event);
   if (parsed === 'incomplete' || parsed === 'invalid') return;
   emit('commit-threshold', parsed);
 }
@@ -146,7 +131,7 @@ function blurTarget(event: Event): void {
         :data-stat-domain="domainProps.domain"
         >{{ badgeLabel }}</span
       >
-      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div class="flex min-w-0 flex-1 flex-col">
         <span
           class="stat-name flex min-w-0 flex-1 flex-col"
           :class="textClass"
@@ -160,7 +145,7 @@ function blurTarget(event: Event): void {
       <span
         v-if="stat.tier !== undefined"
         data-similar-tier
-        class="shrink-0 rounded-sm border px-1 py-0 text-[length:var(--pxd-font-micro)] font-semibold leading-[1.4] tabular-nums"
+        class="shrink-0 rounded-sm border px-[var(--pxd-space-xs)] py-0 text-[length:var(--pxd-font-micro)] font-semibold leading-[1.4] tabular-nums"
         :class="tierBadgeClass"
         :title="t('similarSearch.tierTitle', { tier: String(stat.tier) })"
         >T{{ stat.tier }}</span
@@ -181,17 +166,16 @@ function blurTarget(event: Event): void {
           v-if="stat.customized && !isIgnored"
           size="icon-sm"
           variant="ghost"
-          class="size-[calc(var(--control-height-sm)-6px)] text-primary/80 hover:text-primary"
           data-similar-reset-bound
           :disabled="disabled"
           :title="t('similarSearch.resetBoundTitle')"
           :aria-label="t('similarSearch.resetBoundTitle')"
           @click="emit('reset-threshold')"
         >
-          <RotateCcw class="size-3" aria-hidden="true" />
+          <RotateCcw aria-hidden="true" />
         </Button>
         <span
-          class="select-none text-[length:var(--pxd-font-micro)] text-muted-foreground/70"
+          class="select-none text-[length:var(--pxd-font-micro)] text-muted-foreground"
           aria-hidden="true"
           >{{ boundDirection === 'max' ? '≤' : '≥' }}</span
         >
@@ -203,10 +187,7 @@ function blurTarget(event: Event): void {
           data-stat-bound
           :data-bound="boundDirection"
           :data-customized="stat.customized ? 'true' : undefined"
-          :class="[
-            PREVIEW_BOUND_INPUT_CLASS,
-            stat.customized && !isIgnored ? 'border-primary/55 bg-primary/[0.07]' : '',
-          ]"
+          :class="PREVIEW_BOUND_INPUT_CLASS"
           :model-value="stat.threshold ?? ''"
           :placeholder="
             t(
@@ -223,8 +204,8 @@ function blurTarget(event: Event): void {
                 : 'tierDropdown.minPlaceholder',
             )
           "
-          @input="handleThresholdInput"
-          @change="handleThresholdChange"
+          @input="handleThresholdEvent"
+          @change="handleThresholdEvent"
           @keydown.enter.prevent="blurTarget"
         />
       </template>
@@ -233,11 +214,7 @@ function blurTarget(event: Event): void {
         size="icon-sm"
         variant="ghost"
         data-similar-required
-        :class="
-          isRequired
-            ? ''
-            : 'text-muted-foreground/55 opacity-75 hover:opacity-100 group-hover/stat-row:opacity-100'
-        "
+        :class="isRequired ? '' : 'opacity-70 hover:opacity-100 group-hover/stat-row:opacity-100'"
         :title="
           isRequired ? t('similarSearch.requiredActiveTitle') : t('similarSearch.requiredTitle')
         "

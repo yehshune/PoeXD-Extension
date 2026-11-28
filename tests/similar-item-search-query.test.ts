@@ -228,4 +228,31 @@ describe('buildSimilarSearchQuery', () => {
       buildSimilarSearchQuery(setScope(withCrit, 'base'), { phase: 'strict' }).dropped,
     ).toHaveLength(4);
   });
+
+  it('負向詞綴（value < 0）即使門檻填入 0 或正數，仍送出 max 上限與畫面 ≤ 一致', () => {
+    const base = draftOf(poe1Chest, 'poe1');
+    const negativeStat: DraftStat = {
+      key: 'explicit.stat_neg',
+      id: 'explicit.stat_neg',
+      text: '-10 to Total Mana Cost',
+      value: -10,
+      role: 'reference',
+      domain: 'any',
+      threshold: 0,
+      customized: true,
+      pseudo: false,
+    };
+    const zeroQuery = queryOf(
+      buildSimilarSearchQuery({ ...base, stats: [negativeStat] }, { phase: 'strict' }).body,
+    );
+    expect(zeroQuery.stats[0].filters).toEqual([{ id: 'explicit.stat_neg', value: { max: 0 } }]);
+
+    const posQuery = queryOf(
+      buildSimilarSearchQuery(
+        { ...base, stats: [{ ...negativeStat, threshold: 2 }] },
+        { phase: 'strict' },
+      ).body,
+    );
+    expect(posQuery.stats[0].filters).toEqual([{ id: 'explicit.stat_neg', value: { max: 2 } }]);
+  });
 });

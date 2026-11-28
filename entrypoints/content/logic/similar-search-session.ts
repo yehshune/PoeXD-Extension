@@ -254,12 +254,7 @@ export class SimilarSearchSession {
     const next = update(prev);
     const draftModified = this.initialDraft ? !draftEquals(next, this.initialDraft) : false;
     this.setState({ draft: next, draftModified });
-    const patch: Partial<SimilarSessionPreferences> = {};
-    if (next.tolerance !== prev.tolerance) patch.tolerance = next.tolerance;
-    if (next.scope !== prev.scope) patch.scope = next.scope;
-    if (next.goal !== prev.goal) patch.goal = next.goal;
-    if (next.weaponMode && next.weaponMode !== prev.weaponMode) patch.weaponMode = next.weaponMode;
-    if (Object.keys(patch).length > 0) this.deps.savePreferences?.(patch);
+    this.syncDraftPreferences(prev, next);
   }
 
   /** 將草稿還原成剛開啟此物品時的初始條件 */
@@ -268,7 +263,10 @@ export class SimilarSearchSession {
     const prev = this.state.draft;
     const next = this.initialDraft;
     this.setState({ draft: next, draftModified: false });
-    if (!prev) return;
+    if (prev) this.syncDraftPreferences(prev, next);
+  }
+
+  private syncDraftPreferences(prev: SimilarSearchDraft, next: SimilarSearchDraft): void {
     const patch: Partial<SimilarSessionPreferences> = {};
     if (next.tolerance !== prev.tolerance) patch.tolerance = next.tolerance;
     if (next.scope !== prev.scope) patch.scope = next.scope;
@@ -297,7 +295,15 @@ export class SimilarSearchSession {
     this.runSearchId = undefined;
     this.runLeague = league;
     this.fetchedEntries.clear();
-    this.setState({ phase: 'running', batches: [], activeKey: HOME_BATCH_KEY, replaced: false });
+    this.setState({
+      phase: 'running',
+      batches: [],
+      activeKey: HOME_BATCH_KEY,
+      replaced: false,
+      reason: undefined,
+      dropped: [],
+      progress: undefined,
+    });
     const priceInDivine = await this.deps.loadPriceInDivine?.(league).catch(() => undefined);
     if (token !== this.runToken) return;
     this.priceInDivine = priceInDivine;
@@ -456,6 +462,8 @@ export class SimilarSearchSession {
       batches: [],
       activeKey: HOME_BATCH_KEY,
       progress: undefined,
+      reason: undefined,
+      dropped: [],
     });
   }
 
