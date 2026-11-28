@@ -419,13 +419,18 @@
                 wrap
                 :checked="canTune ? !item.filter.disabled : undefined"
                 :toggle-disabled="Boolean(group.disabled)"
+                :show-weight="canTune && isWeightedGroupType(group.type)"
+                :weight="statWeight(item.filter)"
                 :bounds="canTune ? statBounds(item.filter) : null"
                 :bounds-disabled="Boolean(item.filter.disabled || group.disabled)"
-                :range-text="rangeText(item.filter.value)"
+                :range-text="statFilterRangeText(item.filter.value, group.type)"
                 :dimmed="Boolean(item.filter.disabled)"
                 @toggle="(checked) => emit('set-stat-filter-disabled', groupIndex, idx, !checked)"
                 @select-domain="
                   (domain) => emit('set-stat-filter-domain', groupIndex, idx, domain, item.domains)
+                "
+                @commit-weight="
+                  (value) => emit('set-stat-filter-bound', groupIndex, idx, 'weight', value)
                 "
                 @commit-bound="
                   (bound, value) => emit('set-stat-filter-bound', groupIndex, idx, bound, value)
@@ -496,7 +501,30 @@
               <span class="filter-key truncate text-muted-foreground">{{
                 translateFilterKey(item.fieldKey, previewData?.gameVersion)
               }}</span>
-              <span class="filter-val shrink-0 font-mono text-foreground">{{
+              <span
+                v-if="socketColorsOf(item.value).length > 0"
+                class="filter-val inline-flex shrink-0 flex-wrap items-center justify-end gap-[var(--pxd-space-xs)] font-mono text-foreground"
+              >
+                <span
+                  v-for="socket in socketColorsOf(item.value)"
+                  :key="socket.color"
+                  class="preview-socket-badge inline-flex items-center gap-1 rounded-sm bg-muted/60 px-1.5 py-0.5 tabular-nums"
+                  :data-socket-color="socket.color"
+                  :title="socketColorLabel(socket.color, socket.count)"
+                  :aria-label="socketColorLabel(socket.color, socket.count)"
+                >
+                  <span
+                    class="size-2.5 shrink-0 rounded-full border border-foreground/25"
+                    :style="{ backgroundColor: `var(--pxd-socket-${socket.color})` }"
+                    aria-hidden="true"
+                  />
+                  <span>{{ socket.count }}</span>
+                </span>
+                <span v-if="rangeText(item.value)" class="preview-socket-range">{{
+                  rangeText(item.value)
+                }}</span>
+              </span>
+              <span v-else class="filter-val shrink-0 font-mono text-foreground">{{
                 formatFilterValue(item.value, item.fieldKey, previewData?.gameVersion)
               }}</span>
             </div>
@@ -537,13 +565,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { t } from '@/utils/i18n';
+import { t, type I18nKey } from '@/utils/i18n';
 import type { OverlayTarget, CriteriaOverlayStatGroup } from '@/utils/criteria-overlay';
 import { extractStatDomain } from '@/utils/stat-domain';
 import {
   isGroupValueEditable,
   isNumericStatFilter,
+  isWeightedGroupType,
   STAT_GROUP_TYPES,
+  type StatFilterBound,
   type StatGroupType,
 } from '@/utils/trade-query-tuning';
 import ItemPreviewHeader from '../item-preview/ItemPreviewHeader.vue';
@@ -562,11 +592,18 @@ import {
 import {
   rangeText,
   STAT_GROUP_TYPE_LABELS,
+  statFilterRangeText,
   STATUS_LABELS,
 } from '@/components/injected/criteria-overlay-labels';
 import type { TradeSearchPreviewData } from '../composables/useTradeSearchPreview';
 import type { ExtractedFilterItem } from '@/utils/trade-url-codec';
-import { formatFilterValue, translateStatLines } from '@/utils/trade-stat-dictionary';
+import {
+  extractSocketFilterColors,
+  formatFilterValue,
+  translateStatLines,
+  type SocketFilterColor,
+  type SocketFilterColorCount,
+} from '@/utils/trade-stat-dictionary';
 import {
   getOfficialStatDomains,
   translateFilterGroup,
@@ -655,7 +692,7 @@ const emit = defineEmits<{
   'set-stat-filter-bound': [
     groupIndex: number,
     filterIndex: number,
-    bound: 'min' | 'max',
+    bound: StatFilterBound,
     value: number | null,
   ];
   /** 換掉詞綴條件的網域前綴；allowed 為這個代碼可切換的前綴 */
@@ -701,13 +738,32 @@ function statBounds(filter: CriteriaOverlayStatGroup['filters'][number]): Previe
   return { min: toBound(filter.value?.min), max: toBound(filter.value?.max) };
 }
 
+function statWeight(
+  filter: CriteriaOverlayStatGroup['filters'][number],
+): number | string | undefined {
+  const value = filter.value?.weight;
+  return typeof value === 'number' || typeof value === 'string' ? value : undefined;
+}
+
+function socketColorsOf(value: unknown): SocketFilterColorCount[] {
+  return extractSocketFilterColors(value);
+}
+
+function socketColorLabel(color: SocketFilterColor, count: number | string): string {
+  return `${t(`searchPreview.socket.${color}` as I18nKey)} ${count}`;
+}
+
 /** 攤平的詞綴（舊版 metadata）只顯示範圍文字 */
-function flatRangeText(stat: { min?: number; max?: number }): string {
-  const parts = [
+function flatRangeText(stat: { weight?: number; min?: number; max?: number }): string {
+  const range = [
     stat.min !== undefined ? `≥${stat.min}` : '',
     stat.max !== undefined ? `≤${stat.max}` : '',
-  ];
-  return parts.filter(Boolean).join(' ');
+  ]
+    .filter(Boolean)
+    .join(' ');
+  if (stat.weight === undefined) return range;
+  const weightPart = `${t('searchPreview.statFilter.weightPlaceholder')} ${stat.weight}`;
+  return range ? `${weightPart} · ${range}` : weightPart;
 }
 
 function parseBoundInput(event: Event): number | null {

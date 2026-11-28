@@ -100,7 +100,7 @@ export interface ExtractedQueryMetadata {
   suggestedName: string;
   name?: string;
   type?: string;
-  stats: Array<{ id: string; min?: number; max?: number }>;
+  stats: Array<{ id: string; weight?: number; min?: number; max?: number }>;
   filters: ExtractedFilterItem[];
 }
 
@@ -208,16 +208,18 @@ export function extractQueryMetadata(
     ? [itemLabel, rarityLabel].filter(Boolean).join(' ')
     : [categoryLabel, rarityLabel].filter(Boolean).join(' ');
 
-  const statsList: Array<{ id: string; min?: number; max?: number }> = [];
+  const statsList: Array<{ id: string; weight?: number; min?: number; max?: number }> = [];
   if (Array.isArray(q.stats)) {
     for (const group of q.stats) {
       if (group?.disabled === true) continue;
+      const isWeighted = group?.type === 'weight' || group?.type === 'weight2';
       if (Array.isArray(group.filters)) {
         for (const f of group.filters) {
           if (!f || f.disabled === true) continue;
           if (f.id) {
             statsList.push({
               id: f.id,
+              ...(isWeighted && f.value?.weight !== undefined ? { weight: f.value.weight } : {}),
               min: f.value?.min,
               max: f.value?.max,
             });

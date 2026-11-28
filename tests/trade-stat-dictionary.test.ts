@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  extractSocketFilterColors,
   formatFilterValue,
   setMockDictionaries,
   setMockItemShards,
@@ -161,6 +162,51 @@ describe('trade-stat-dictionary (extension)', () => {
           'poe1',
         ),
       ).toBe('≥ 10');
+    });
+
+    it('正確提取並格式化插槽顏色數量（r/g/b/w/a/d）與總數範圍', () => {
+      expect(
+        extractSocketFilterColors({
+          r: 2,
+          g: 3,
+          b: 4,
+          w: 5,
+          a: null,
+          d: null,
+          min: null,
+          max: 7,
+        }),
+      ).toEqual([
+        { color: 'r', count: 2 },
+        { color: 'g', count: 3 },
+        { color: 'b', count: 4 },
+        { color: 'w', count: 5 },
+      ]);
+      expect(extractSocketFilterColors({ r: 0, b: 2 })).toEqual([
+        { color: 'r', count: 0 },
+        { color: 'b', count: 2 },
+      ]);
+      expect(extractSocketFilterColors({ min: 6 })).toEqual([]);
+
+      expect(
+        formatFilterValue(
+          { r: 2, g: 3, b: 4, w: 5, a: null, d: null, min: null, max: 7 },
+          'sockets',
+          'poe1',
+        ),
+      ).toBe('R2 G3 B4 W5 ≤ 7');
+      expect(formatFilterValue({ r: 3 }, 'sockets', 'poe1')).toBe('R3');
+      expect(formatFilterValue({ r: 1, g: 2, min: 4, max: 6 }, 'links', 'poe1')).toBe(
+        'R1 G2 4 ~ 6',
+      );
+      expect(formatFilterValue({ min: 6 }, 'links', 'poe1')).toBe('≥ 6');
+    });
+
+    it('正確格式化文字輸入型篩選（如 trade_filters.account 的 input）', () => {
+      expect(formatFilterValue({ input: 'ExileTrader#1234' }, 'account', 'poe1')).toBe(
+        'ExileTrader#1234',
+      );
+      expect(formatFilterValue({ input: '   ' }, 'account', 'poe1')).toBe('');
     });
   });
 

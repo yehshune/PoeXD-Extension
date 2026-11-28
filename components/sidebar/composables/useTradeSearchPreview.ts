@@ -23,6 +23,7 @@ import {
   setTradeStatGroupBound,
   setTradeStatGroupDisabled,
   setTradeStatGroupType,
+  type StatFilterBound,
   type StatGroupType,
 } from '@/utils/trade-query-tuning';
 import { isTradeSearchFormUrl } from '@/utils/trade-search-identity';
@@ -369,7 +370,7 @@ export function useSearchPreviewDraft(options: UseSearchPreviewDraftOptions) {
       applyTune((q) => setTradeStatGroupType(q, idx, type)),
     setStatFilterDisabled: (gIdx: number, fIdx: number, disabled: boolean) =>
       applyTune((q) => setTradeStatFilterDisabled(q, gIdx, fIdx, disabled)),
-    setStatFilterBound: (gIdx: number, fIdx: number, bound: 'min' | 'max', val: number | null) =>
+    setStatFilterBound: (gIdx: number, fIdx: number, bound: StatFilterBound, val: number | null) =>
       applyTune((q) => setTradeStatFilterBound(q, gIdx, fIdx, bound, val)),
     setStatFilterDomain: (gIdx: number, fIdx: number, domain: string, allowed: readonly string[]) =>
       applyTune((q) => setTradeStatFilterDomain(q, gIdx, fIdx, domain, allowed)),

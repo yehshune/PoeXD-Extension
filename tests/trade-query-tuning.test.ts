@@ -4,6 +4,7 @@ import {
   cloneTradeQuery,
   isGroupValueEditable,
   isNumericStatFilter,
+  isWeightedGroupType,
   resolveTunedTradeSearchUrl,
   setTradeQueryStatus,
   setTradeStatFilterBound,
@@ -71,6 +72,14 @@ describe('trade-query-tuning', () => {
     const tunedMax = setTradeStatFilterBound(sampleQuery, 0, 1, 'max', 45);
     const clearedMin = setTradeStatFilterBound(tunedMax, 0, 1, 'min', null);
     expect((clearedMin as any).stats[1].filters[1].value).toEqual({ weight: 1, max: 45 });
+
+    // 修改與清除 weight
+    const tunedWeight = setTradeStatFilterBound(clearedMin, 0, 1, 'weight', 2.5);
+    expect((tunedWeight as any).stats[1].filters[1].value).toEqual({ weight: 2.5, max: 45 });
+    const clearedWeight = setTradeStatFilterBound(tunedWeight, 0, 1, 'weight', null);
+    expect((clearedWeight as any).stats[1].filters[1].value).toEqual({ max: 45 });
+    const clearedAll = setTradeStatFilterBound(clearedWeight, 0, 1, 'max', null);
+    expect((clearedAll as any).stats[1].filters[1].value).toBeUndefined();
   });
 
   it('setTradeStatFilterDomain 換掉網域前綴並保留數值；不在可切換清單的前綴不更動', () => {
@@ -125,6 +134,11 @@ describe('trade-query-tuning', () => {
     expect(isGroupValueEditable('weight')).toBe(true);
     expect(isGroupValueEditable('weight2')).toBe(true);
     expect(isGroupValueEditable('and')).toBe(false);
+
+    expect(isWeightedGroupType('weight')).toBe(true);
+    expect(isWeightedGroupType('weight2')).toBe(true);
+    expect(isWeightedGroupType('count')).toBe(false);
+    expect(isWeightedGroupType('and')).toBe(false);
 
     expect(isNumericStatFilter({ value: { min: 10 } })).toBe(true);
     expect(isNumericStatFilter({ value: { option: 123 } })).toBe(false);

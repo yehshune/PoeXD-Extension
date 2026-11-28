@@ -213,6 +213,14 @@
   --pxd-rarity-divination: oklch(0.72 0.12 225);
   --pxd-foulborn: oklch(0.68 0.2 305);
   --pxd-corrupted: oklch(0.62 0.22 27);
+
+  /* 插槽顏色語意色票（供搜尋預覽插槽條件等共用） */
+  --pxd-socket-r: oklch(0.58 0.19 27);
+  --pxd-socket-g: oklch(0.66 0.17 140);
+  --pxd-socket-b: oklch(0.58 0.15 255);
+  --pxd-socket-w: oklch(0.93 0 0);
+  --pxd-socket-a: oklch(0.32 0.02 280);
+  --pxd-socket-d: oklch(0.6 0.1 70);
 }
 
 :host([data-poexd-theme='modern-dark']),
@@ -531,6 +539,13 @@
   --pxd-rarity-divination: oklch(0.46 0.14 230);
   --pxd-foulborn: oklch(0.47 0.2 305);
   --pxd-corrupted: oklch(0.5 0.22 27);
+
+  --pxd-socket-r: oklch(0.54 0.2 27);
+  --pxd-socket-g: oklch(0.56 0.17 142);
+  --pxd-socket-b: oklch(0.52 0.17 255);
+  --pxd-socket-w: oklch(0.96 0 0);
+  --pxd-socket-a: oklch(0.35 0.02 280);
+  --pxd-socket-d: oklch(0.56 0.12 70);
 }
 
 /* PoeXD 統一自訂 Native Scrollbar: Chromium 使用 ::-webkit-scrollbar-* 完整控制（不設 scrollbar-width/color 避免 Chromium 忽略 webkit 滾動條而顯示 Windows 箭頭） */

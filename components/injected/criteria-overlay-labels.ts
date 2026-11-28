@@ -6,7 +6,7 @@ import {
   type CriteriaOverlayStatGroup,
 } from '@/utils/criteria-overlay';
 import type { PoeVersion } from '@/utils/trade-context';
-import type { StatGroupType } from '@/utils/trade-query-tuning';
+import { isWeightedGroupType, type StatGroupType } from '@/utils/trade-query-tuning';
 import {
   formatFilterValue,
   translateItemName,
@@ -126,6 +126,21 @@ export function rangeText(value: Record<string, unknown> | undefined): string {
   return '';
 }
 
+/** 詞綴列的唯讀數值文字：加權總和群組會把權重放在下限／上限前面。 */
+export function statFilterRangeText(
+  value: Record<string, unknown> | undefined,
+  groupType?: string,
+): string {
+  const range = rangeText(value);
+  if (!value || !groupType || !isWeightedGroupType(groupType)) return range;
+  const { weight } = value;
+  const hasWeight =
+    typeof weight === 'number' || (typeof weight === 'string' && weight.trim() !== '');
+  if (!hasWeight) return range;
+  const weightPart = `${t('searchPreview.statFilter.weightPlaceholder')} ${weight}`;
+  return range ? `${weightPart} · ${range}` : weightPart;
+}
+
 function describeStatGroup(
   group: CriteriaOverlayStatGroup,
   version: PoeVersion,
@@ -133,7 +148,7 @@ function describeStatGroup(
   return group.filters
     .map((f) => {
       const text = translateStatLines(f.id, version).join(' / ');
-      const range = rangeText(f.value);
+      const range = statFilterRangeText(f.value, group.type);
       const suffix = f.disabled ? t('criteriaOverlay.statGroup.disabled') : '';
       return `${text}${range ? ` ${range}` : ''}${suffix}`;
     })

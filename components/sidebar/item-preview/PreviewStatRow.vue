@@ -45,6 +45,13 @@ const props = defineProps({
   toggleAriaLabel: { type: String, default: undefined },
   /** 可編輯的下限／上限；null 表示不能改 */
   bounds: { type: Object as PropType<PreviewStatBounds | null>, default: null },
+  /** 是否在最小／最大前顯示可編輯的權重輸入框（加權總和群組） */
+  showWeight: { type: Boolean, default: false },
+  /** 詞綴的權重值 */
+  weight: {
+    type: [Number, String] as PropType<number | string | undefined>,
+    default: undefined,
+  },
   boundsDisabled: { type: Boolean, default: false },
   /** 不能編輯時顯示的範圍文字 */
   rangeText: { type: String, default: '' },
@@ -56,6 +63,7 @@ const emit = defineEmits<{
   toggle: [checked: boolean];
   'select-domain': [domain: string];
   'commit-bound': [bound: PreviewStatBound, value: number | null];
+  'commit-weight': [value: number | null];
 }>();
 
 const BOUNDS: readonly PreviewStatBound[] = ['min', 'max'];
@@ -71,25 +79,40 @@ const textClass = computed(() =>
   shouldShowStatDomainBadge(domainKey.value) ? 'pxd-stat-domain-text' : 'text-foreground',
 );
 
-function commitBound(bound: PreviewStatBound, event: Event): void {
+function parseNumericEvent(
+  event: Event,
+  skipIncomplete: boolean,
+): { commit: boolean; value: number | null } {
   const input = event.target as HTMLInputElement;
-  if (input.validity?.badInput) return;
+  if (input.validity?.badInput) return { commit: false, value: null };
   const raw = input.value.trim();
-  if (raw === '') {
-    emit('commit-bound', bound, null);
-    return;
+  if (skipIncomplete && (raw === '-' || raw.endsWith('.'))) {
+    return { commit: false, value: null };
   }
+  if (raw === '') return { commit: true, value: null };
   const value = Number(raw);
-  if (Number.isFinite(value)) emit('commit-bound', bound, value);
+  return Number.isFinite(value) ? { commit: true, value } : { commit: false, value: null };
+}
+
+function commitBound(bound: PreviewStatBound, event: Event): void {
+  const parsed = parseNumericEvent(event, false);
+  if (parsed.commit) emit('commit-bound', bound, parsed.value);
 }
 
 /** 輸入當下即時同步草稿，跳過未輸入完的負號或小數點結尾 */
 function handleBoundInput(bound: PreviewStatBound, event: Event): void {
-  const input = event.target as HTMLInputElement;
-  if (input.validity?.badInput) return;
-  const raw = input.value.trim();
-  if (raw === '-' || raw.endsWith('.')) return;
-  commitBound(bound, event);
+  const parsed = parseNumericEvent(event, true);
+  if (parsed.commit) emit('commit-bound', bound, parsed.value);
+}
+
+function commitWeight(event: Event): void {
+  const parsed = parseNumericEvent(event, false);
+  if (parsed.commit) emit('commit-weight', parsed.value);
+}
+
+function handleWeightInput(event: Event): void {
+  const parsed = parseNumericEvent(event, true);
+  if (parsed.commit) emit('commit-weight', parsed.value);
 }
 
 function blurTarget(event: Event): void {
@@ -144,29 +167,51 @@ function blurTarget(event: Event): void {
         >
       </span>
     </div>
-    <span v-if="bounds" class="inline-flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
+    <span
+      v-if="showWeight || bounds"
+      class="inline-flex shrink-0 items-center gap-[var(--pxd-space-xs)]"
+    >
       <Input
-        v-for="bound in BOUNDS"
-        :key="bound"
+        v-if="showWeight"
         size="sm"
         type="number"
         inputmode="decimal"
         step="any"
         data-stat-bound
-        :data-bound="bound"
+        data-bound="weight"
         :class="PREVIEW_BOUND_INPUT_CLASS"
-        :model-value="bounds[bound] ?? ''"
-        :placeholder="
-          t(bound === 'min' ? 'tierDropdown.minPlaceholder' : 'tierDropdown.maxPlaceholder')
-        "
+        :model-value="weight ?? ''"
+        :placeholder="t('searchPreview.statFilter.weightPlaceholder')"
         :disabled="boundsDisabled"
-        :aria-label="
-          t(bound === 'min' ? 'tierDropdown.minPlaceholder' : 'tierDropdown.maxPlaceholder')
-        "
-        @input="handleBoundInput(bound, $event)"
-        @change="commitBound(bound, $event)"
+        :aria-label="t('searchPreview.statFilter.weightPlaceholder')"
+        @input="handleWeightInput($event)"
+        @change="commitWeight($event)"
         @keydown.enter.prevent="blurTarget"
       />
+      <template v-if="bounds">
+        <Input
+          v-for="bound in BOUNDS"
+          :key="bound"
+          size="sm"
+          type="number"
+          inputmode="decimal"
+          step="any"
+          data-stat-bound
+          :data-bound="bound"
+          :class="PREVIEW_BOUND_INPUT_CLASS"
+          :model-value="bounds[bound] ?? ''"
+          :placeholder="
+            t(bound === 'min' ? 'tierDropdown.minPlaceholder' : 'tierDropdown.maxPlaceholder')
+          "
+          :disabled="boundsDisabled"
+          :aria-label="
+            t(bound === 'min' ? 'tierDropdown.minPlaceholder' : 'tierDropdown.maxPlaceholder')
+          "
+          @input="handleBoundInput(bound, $event)"
+          @change="commitBound(bound, $event)"
+          @keydown.enter.prevent="blurTarget"
+        />
+      </template>
     </span>
     <span v-else-if="rangeText" class="stat-range shrink-0 font-mono text-foreground">{{
       rangeText

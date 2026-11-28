@@ -1258,6 +1258,13 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'history.toast.clearedInvalid': 'Cleared {count} invalid entries',
   'history.toast.clearedUnbookmarked': 'Cleared {count} unbookmarked entries',
   'searchPreview.statGroup.disabled': 'Disabled',
+  'searchPreview.statFilter.weightPlaceholder': 'Weight',
+  'searchPreview.socket.r': 'Red',
+  'searchPreview.socket.g': 'Green',
+  'searchPreview.socket.b': 'Blue',
+  'searchPreview.socket.w': 'White',
+  'searchPreview.socket.a': 'Abyss',
+  'searchPreview.socket.d': 'Delve',
   'searchPreview.action.overlayAll': 'Overlay All',
   'searchPreview.action.overlayAllTitle':
     'Overlay all criteria from this search onto current search',

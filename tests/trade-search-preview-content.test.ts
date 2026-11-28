@@ -503,4 +503,135 @@ describe('TradeSearchPreviewContent 詞綴群組卡片', () => {
       [0, 1, 'min', null],
     ]);
   });
+
+  it('加權總和（weight / weight2）群組在可微調模式顯示權重輸入格並送出 weight，唯讀模式顯示權重文字', () => {
+    const weightedData: TradeSearchPreviewData = {
+      loading: false,
+      gameVersion: 'poe2',
+      meta: { suggestedName: 'weighted', stats: [], filters: [] },
+      criteria: {
+        statGroups: [
+          {
+            type: 'weight',
+            value: { min: 4 },
+            filters: [{ id: 'explicit.stat_int', value: { weight: 1, min: 2, max: 3 } }],
+          },
+          {
+            type: 'weight2',
+            filters: [{ id: 'explicit.stat_int', value: { weight: 1.5 } }],
+          },
+          {
+            type: 'and',
+            filters: [{ id: 'explicit.stat_int', value: { weight: 9, min: 10 } }],
+          },
+        ],
+        fields: [],
+        sectionDisabled: {},
+      },
+    };
+
+    const events: Array<[number, number, string, number | null]> = [];
+    const container = render({
+      previewData: weightedData,
+      canTune: true,
+      onSetStatFilterBound: (g: number, f: number, b: string, v: number | null) =>
+        events.push([g, f, b, v]),
+    });
+
+    const cards = container.querySelectorAll<HTMLElement>('.preview-stat-group');
+    // weight 與 weight2 的詞綴列各有 weight / min / max 三格，且 weight 在最前面
+    const weightInputs = Array.from(
+      cards[0].querySelectorAll<HTMLInputElement>('[data-stat-bound]'),
+    );
+    expect(weightInputs.map((el) => el.dataset.bound)).toEqual(['weight', 'min', 'max']);
+    expect(weightInputs.map((el) => el.value)).toEqual(['1', '2', '3']);
+
+    const weight2Inputs = Array.from(
+      cards[1].querySelectorAll<HTMLInputElement>('[data-stat-bound]'),
+    );
+    expect(weight2Inputs.map((el) => el.dataset.bound)).toEqual(['weight', 'min', 'max']);
+    expect(weight2Inputs[0].value).toBe('1.5');
+
+    // 一般 and 群組不顯示 weight 輸入格
+    const andInputs = Array.from(cards[2].querySelectorAll<HTMLInputElement>('[data-stat-bound]'));
+    expect(andInputs.map((el) => el.dataset.bound)).toEqual(['min', 'max']);
+
+    // 編輯與清空 weight 會即時送出 set-stat-filter-bound('weight')
+    weightInputs[0].value = '2.5';
+    weightInputs[0].dispatchEvent(new Event('input'));
+    weightInputs[0].value = '';
+    weightInputs[0].dispatchEvent(new Event('input'));
+    expect(events).toEqual([
+      [0, 0, 'weight', 2.5],
+      [0, 0, 'weight', null],
+    ]);
+
+    app?.unmount();
+    // 唯讀模式顯示權重文字，非加權群組不洩漏殘留 weight
+    const readOnly = render({ previewData: weightedData, canTune: false });
+    const ranges = Array.from(readOnly.querySelectorAll('.preview-stat-row .stat-range')).map(
+      (el) => el.textContent?.trim(),
+    );
+    expect(ranges).toEqual(['權重 1 · 2 ~ 3', '權重 1.5', '≥ 10']);
+  });
+
+  it('插槽與連線篩選以帶色圓點顯示 R/G/B/W 數字並保留總數範圍，賣家帳號顯示 input 文字', () => {
+    const socketData: TradeSearchPreviewData = {
+      loading: false,
+      gameVersion: 'poe1',
+      meta: {
+        suggestedName: 'sockets',
+        stats: [],
+        filters: [
+          {
+            sectionKey: 'socket_filters',
+            fieldKey: 'sockets',
+            value: { r: 2, g: 3, b: 4, w: 5, a: null, d: null, min: null, max: 7 },
+          },
+          {
+            sectionKey: 'socket_filters',
+            fieldKey: 'links',
+            value: { min: 6 },
+          },
+          {
+            sectionKey: 'trade_filters',
+            fieldKey: 'account',
+            value: { input: 'ExileTrader#1234' },
+          },
+        ],
+      },
+      criteria: {
+        statGroups: [],
+        fields: [],
+        sectionDisabled: {},
+      },
+    };
+
+    const container = render({ previewData: socketData });
+    const rows = Array.from(container.querySelectorAll<HTMLElement>('.preview-filter-row'));
+    expect(rows).toHaveLength(3);
+
+    // 第一列：sockets 含 4 色圓點徽章與總數上限
+    const badges = Array.from(rows[0].querySelectorAll<HTMLElement>('.preview-socket-badge'));
+    expect(
+      badges.map((el) => ({
+        color: el.dataset.socketColor,
+        text: el.textContent?.trim(),
+        title: el.getAttribute('title'),
+      })),
+    ).toEqual([
+      { color: 'r', text: '2', title: '紅 2' },
+      { color: 'g', text: '3', title: '綠 3' },
+      { color: 'b', text: '4', title: '藍 4' },
+      { color: 'w', text: '5', title: '白 5' },
+    ]);
+    expect(rows[0].querySelector('.preview-socket-range')?.textContent?.trim()).toBe('≤ 7');
+
+    // 第二列：只有 min 的 links 維持純範圍文字
+    expect(rows[1].querySelector('.preview-socket-badge')).toBeNull();
+    expect(rows[1].querySelector('.filter-val')?.textContent?.trim()).toBe('≥ 6');
+
+    // 第三列：account input 正確顯示帳號字串
+    expect(rows[2].querySelector('.filter-val')?.textContent?.trim()).toBe('ExileTrader#1234');
+  });
 });

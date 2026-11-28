@@ -227,6 +227,31 @@ export function extractFilterOptionValue(rawOption: any): { value: any; disabled
   return { value: rawOption, disabled: false };
 }
 
+export type SocketFilterColor = 'r' | 'g' | 'b' | 'w' | 'a' | 'd';
+
+export interface SocketFilterColorCount {
+  color: SocketFilterColor;
+  count: number | string;
+}
+
+const SOCKET_FILTER_COLORS: readonly SocketFilterColor[] = ['r', 'g', 'b', 'w', 'a', 'd'];
+
+/** 提取插槽／連線篩選物件中的顏色數量（PoE 1 `socket_filters` 的 r/g/b/w/a/d）。 */
+export function extractSocketFilterColors(val: unknown): SocketFilterColorCount[] {
+  if (!val || typeof val !== 'object' || Array.isArray(val)) return [];
+  const record = val as Record<string, unknown>;
+  const entries: SocketFilterColorCount[] = [];
+  for (const color of SOCKET_FILTER_COLORS) {
+    const raw = record[color];
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      entries.push({ color, count: raw });
+    } else if (typeof raw === 'string' && raw.trim() !== '') {
+      entries.push({ color, count: raw.trim() });
+    }
+  }
+  return entries;
+}
+
 /**
  * 人性化格式化過濾數值，消除 raw JSON 並依當前 Display Locale 輸出
  */
@@ -253,6 +278,11 @@ export function formatFilterValue(
   if (optVal === 'false' || optVal === false) return isEn ? 'No' : '否';
 
   const parts: string[] = [];
+  const socketColors = extractSocketFilterColors(val);
+  for (const entry of socketColors) {
+    parts.push(`${entry.color.toUpperCase()}${entry.count}`);
+  }
+
   if (val.min !== undefined && val.min !== null && val.max !== undefined && val.max !== null) {
     parts.push(`${val.min} ~ ${val.max}`);
   } else if (val.min !== undefined && val.min !== null) {
@@ -264,6 +294,10 @@ export function formatFilterValue(
   if (optVal !== undefined && optVal !== null && optVal !== '') {
     const optStr = String(optVal);
     parts.push(resolveFilterOptionLabel(optStr, fieldKey, version));
+  }
+
+  if (typeof val.input === 'string' && val.input.trim() !== '') {
+    parts.push(val.input.trim());
   }
 
   return parts.length > 0 ? parts.join(' ') : '';
