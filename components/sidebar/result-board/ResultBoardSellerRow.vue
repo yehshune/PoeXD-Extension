@@ -253,7 +253,7 @@ const allSold = computed(
           v-if="open"
           variant="ghost"
           size="icon-sm"
-          class="shrink-0 text-muted-foreground hover:text-foreground"
+          class="shrink-0"
           :title="t('resultBoard.action.hideSeller')"
           :aria-label="t('resultBoard.action.hideSeller')"
           data-board-seller-hide
