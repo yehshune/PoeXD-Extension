@@ -39,6 +39,13 @@ export {
   type SimilarSortMode,
 } from './similarity';
 export {
+  buildParetoChart,
+  type BuildParetoChartOptions,
+  type ParetoChartData,
+  type ParetoPoint,
+} from './pareto';
+export { computeTierDropSuggestions, type TierDropSuggestion } from './tier-drop';
+export {
   computeStaircaseCaps,
   pickDeeperCaps,
   runDeeperSimilarSearch,

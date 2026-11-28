@@ -110,6 +110,8 @@ export interface SimilarSearchQueryOptions {
   weightMin?: number;
   /** 放寬時至少需符合的參考詞綴數（官方 `count` 群組，防止缺多條詞的偏科裝） */
   countMin?: number;
+  /** 價格下限（官方相對價格基準：PoE 1 為混沌石、PoE 2 為崇高石；用於深入搜尋往高價外掃） */
+  priceMin?: number;
   /** 價格上限（官方相對價格基準：PoE 1 為混沌石、PoE 2 為崇高石） */
   priceMax?: number;
   /** 覆寫每條參考 stat 的權重倍率（預設採 Tier 權重；階梯／深入階段會再乘上動態市場權重） */

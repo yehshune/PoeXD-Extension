@@ -38,6 +38,7 @@ import type { SimilarSessionState } from '@/entrypoints/content/logic/similar-se
 import type { SimilarSidebarPosition } from '@/entrypoints/content/logic/similar-search-panel-host';
 import SimilarDraftEditor from './SimilarDraftEditor.vue';
 import SimilarDroppedNotice from './SimilarDroppedNotice.vue';
+import SimilarParetoChart from './SimilarParetoChart.vue';
 import {
   droppedStatLabels,
   tabsOf,
@@ -79,6 +80,7 @@ const emit = defineEmits<{
   stop: [];
   activate: [key: string];
   'set-sort-mode': [mode: SimilarSortMode];
+  'locate-result': [id: string];
   back: [];
   close: [];
   'drag-start': [event: PointerEvent];
@@ -171,9 +173,17 @@ function tabLabel(tab: SimilarTabView): string {
       : t('similarSearch.tab.staircase', { n: String(tab.index ?? 1) });
   }
   if (tab.kind === 'deeper') {
-    return tab.priceMax !== undefined
-      ? t('similarSearch.tab.deeperCap', { cap: formatPriceCap(tab.priceMax, tab.priceCurrency) })
-      : t('similarSearch.tab.deeper', { n: String(tab.index ?? 1) });
+    if (tab.priceMax !== undefined) {
+      return t('similarSearch.tab.deeperCap', {
+        cap: formatPriceCap(tab.priceMax, tab.priceCurrency),
+      });
+    }
+    if (tab.priceMin !== undefined) {
+      return t('similarSearch.tab.deeperMin', {
+        min: formatPriceCap(tab.priceMin, tab.priceCurrency),
+      });
+    }
+    return t('similarSearch.tab.deeper', { n: String(tab.index ?? 1) });
   }
   return t(`similarSearch.tab.${tab.kind}` as I18nKey);
 }
@@ -347,6 +357,7 @@ function handleHeaderDblClick(event: MouseEvent): void {
             :version="version"
             :disabled="running"
             :can-reset="state.draftModified"
+            :tier-drop-suggestions="state.tierDropSuggestions"
             :translate-line="translateLine"
             @update="(update) => emit('update-draft', update)"
             @reset="emit('reset-draft')"
@@ -401,6 +412,13 @@ function handleHeaderDblClick(event: MouseEvent): void {
           }}</span>
         </Button>
       </nav>
+
+      <!-- 2D 價格 vs 相似度 Pareto 前緣散佈圖 -->
+      <SimilarParetoChart
+        v-if="state.paretoChart && hasSimilarityBatch"
+        :chart="state.paretoChart"
+        @locate="(id) => emit('locate-result', id)"
+      />
 
       <!-- 彙整批次專屬排序列 -->
       <div

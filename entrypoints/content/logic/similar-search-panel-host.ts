@@ -339,6 +339,7 @@ export function mountSimilarSearchPanelHost(input: {
           onActivate: (key: string) => void session.activate(key),
           onSetSortMode: (mode: Parameters<SimilarSearchSession['setSortMode']>[0]) =>
             void session.setSortMode(mode),
+          onLocateResult: (id: string) => void session.locateResult(id),
           onBack: () => void session.backToMySearch(),
           onClose: () => void session.close(),
           onDragStart: startDrag,

@@ -10,7 +10,7 @@ import {
   PREVIEW_STAT_ROW_CLASS,
 } from '@/components/sidebar/item-preview/preview-classes';
 import { t } from '@/utils/i18n';
-import type { DraftStat } from '@/utils/similar-item-search';
+import type { DraftStat, TierDropSuggestion } from '@/utils/similar-item-search';
 import {
   getStatDomainBadgeLabel,
   getStatDomainStyle,
@@ -37,6 +37,11 @@ const props = defineProps({
   version: { type: String as PropType<PoeVersion>, default: 'poe1' },
   disabled: { type: Boolean, default: false },
   willDrop: { type: Boolean, default: false },
+  /** 依 mods-tiers.json 算出的降一階門檻建議；存在且不同於現值時顯示一鍵套用膠囊 */
+  tierDrop: {
+    type: Object as PropType<TierDropSuggestion>,
+    default: undefined,
+  },
   translateLine: {
     type: Function as PropType<DraftLineTranslator>,
     default: undefined,
@@ -68,6 +73,13 @@ const lines = computed(() => statDisplayLines(props.stat.text, props.translateLi
 const boundDirection = computed(() => statBoundDirection(props.stat));
 const isRequired = computed(() => props.stat.role === 'required');
 const isIgnored = computed(() => props.stat.role === 'ignored');
+const showTierDrop = computed(
+  () =>
+    !isIgnored.value &&
+    boundDirection.value !== null &&
+    props.tierDrop !== undefined &&
+    props.stat.threshold !== props.tierDrop.value,
+);
 
 const statTooltip = computed(() => {
   const joined = lines.value.join(' / ');
@@ -162,6 +174,29 @@ function blurTarget(event: Event): void {
 
     <div class="inline-flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
       <template v-if="boundDirection !== null">
+        <button
+          v-if="showTierDrop && tierDrop"
+          type="button"
+          data-similar-tier-drop
+          class="inline-flex shrink-0 cursor-pointer items-center rounded-sm border border-border/60 bg-muted/45 px-1.5 py-0.5 font-mono text-[length:var(--pxd-font-micro)] leading-none text-muted-foreground tabular-nums transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="disabled"
+          :title="
+            t('similarSearch.tierDropTitle', {
+              tier: String(tierDrop.targetTier ?? ''),
+              value: String(tierDrop.value),
+            })
+          "
+          @click="emit('commit-threshold', tierDrop.value)"
+        >
+          {{
+            tierDrop.targetTier !== undefined
+              ? t('similarSearch.tierDropLabel', {
+                  tier: String(tierDrop.targetTier),
+                  value: String(tierDrop.value),
+                })
+              : `↓${tierDrop.value}`
+          }}
+        </button>
         <Button
           v-if="stat.customized && !isIgnored"
           size="icon-sm"

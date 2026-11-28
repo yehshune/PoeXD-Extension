@@ -1845,6 +1845,7 @@ export const ZH_TW_MESSAGES = {
   'similarSearch.tab.staircaseCap': '≤ {cap}',
   'similarSearch.tab.deeper': '深入 {n}',
   'similarSearch.tab.deeperCap': '深入 ≤ {cap}',
+  'similarSearch.tab.deeperMin': '深入 ≥ {min}',
   'similarSearch.tab.relaxed': '放寬 {n}',
   'similarSearch.tab.similarity': '依相似度',
   'similarSearch.tolerance': '容忍度',
@@ -1920,6 +1921,12 @@ export const ZH_TW_MESSAGES = {
   'similarSearch.statsCountWithRequired': '參考 {reference} · 必要 {required} / {total}',
   'similarSearch.sourceValue': '原物品數值 {value}',
   'similarSearch.sourceValueShort': '原 {value}',
+  'similarSearch.tierDropLabel': '↓T{tier} {value}',
+  'similarSearch.tierDropTitle': '依階級表降一階：一鍵套用 T{tier} 下限 {value}',
+  'similarSearch.pareto.title': '價格 vs 相似度（{frontier} 拐點 / {total} 筆）',
+  'similarSearch.pareto.frontierBadge': '最佳拐點',
+  'similarSearch.pareto.hint': '點擊定位結果列',
+  'similarSearch.pareto.ariaLabel': '價格與相似度散佈圖與最佳性價比前緣曲線',
 } as const;
 
 export type I18nKey = keyof typeof ZH_TW_MESSAGES;

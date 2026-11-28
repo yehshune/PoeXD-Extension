@@ -5,6 +5,7 @@
 export const RESULT_SIMILAR_BUTTON_CLASS = 'poexd-similar-btn';
 export const RESULT_SIMILAR_BADGE_CLASS = 'poexd-similar-badge';
 export const RESULT_SIMILAR_MARK_ATTR = 'data-poexd-similar-mark';
+export const RESULT_SIMILAR_LOCATE_CLASS = 'poexd-similar-locate';
 
 const MET = 'oklch(0.72 0.15 150)';
 const WITHIN = 'oklch(0.8 0.13 85)';
@@ -43,4 +44,9 @@ export const SIMILAR_SEARCH_MARKS_CSS = `
   [${RESULT_SIMILAR_MARK_ATTR}="met"] { --poexd-similar-mark-color: ${MET}; }
   [${RESULT_SIMILAR_MARK_ATTR}="within"] { --poexd-similar-mark-color: ${WITHIN}; }
   [${RESULT_SIMILAR_MARK_ATTR}="missing"] { --poexd-similar-mark-color: ${MISSING}; }
+  .resultset .row.${RESULT_SIMILAR_LOCATE_CLASS} {
+    outline: 2px solid oklch(0.858 0.068 82.8);
+    outline-offset: -2px;
+    transition: outline-color 0.3s;
+  }
 `;

@@ -136,12 +136,17 @@ function typeFilters(draft: SimilarSearchDraft) {
   };
 }
 
-function priceFilter(priceMax: number | undefined) {
-  if (priceMax === undefined || !Number.isFinite(priceMax) || priceMax <= 0) return {};
+function priceFilter(priceMin: number | undefined, priceMax: number | undefined) {
+  const hasMin = priceMin !== undefined && Number.isFinite(priceMin) && priceMin > 0;
+  const hasMax = priceMax !== undefined && Number.isFinite(priceMax) && priceMax > 0;
+  if (!hasMin && !hasMax) return {};
   return {
     trade_filters: {
       filters: {
-        price: { max: Math.ceil(priceMax) },
+        price: {
+          ...(hasMin ? { min: Math.max(1, Math.floor(priceMin)) } : {}),
+          ...(hasMax ? { max: Math.ceil(priceMax) } : {}),
+        },
       },
     },
   };
@@ -225,8 +230,11 @@ export function buildSimilarSearchQuery(
   const reference = draft.stats.filter((stat) => stat.role === 'reference');
   const properties = draft.properties.filter((property) => property.enabled);
   const typeFilterCount = draft.scope === 'category' ? 2 : 1;
+  const hasPriceMin =
+    options.priceMin !== undefined && Number.isFinite(options.priceMin) && options.priceMin > 0;
   const hasPriceMax =
     options.priceMax !== undefined && Number.isFinite(options.priceMax) && options.priceMax > 0;
+  const hasPriceFilter = hasPriceMin || hasPriceMax;
   const strict = options.phase === 'strict';
   const sortByWeight = resolveSortByWeight(draft, options);
   // 僅在需要依加權排序或篩選加權下限時才掛載 weight 群組，避免純價格排序（嚴格同級／地板價／深入地板價）浪費 54+4N 複雜度
@@ -234,7 +242,7 @@ export function buildSimilarSearchQuery(
   const includeCountGroup = !strict && options.countMin !== undefined && options.countMin > 0;
   const { kept, dropped } = fitReferenceStats(reference, {
     required: required.length,
-    filters: properties.length + typeFilterCount + (hasPriceMax ? 1 : 0),
+    filters: properties.length + typeFilterCount + (hasPriceFilter ? 1 : 0),
     strict,
     includeWeightGroup,
     includeCountGroup,
@@ -247,7 +255,7 @@ export function buildSimilarSearchQuery(
     filters: {
       ...typeFilters(draft),
       ...propertyFilters(draft, properties),
-      ...priceFilter(options.priceMax),
+      ...priceFilter(options.priceMin, options.priceMax),
     },
   };
   return {

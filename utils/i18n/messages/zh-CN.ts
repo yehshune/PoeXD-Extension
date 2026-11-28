@@ -1848,6 +1848,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'similarSearch.tab.staircaseCap': '≤ {cap}',
   'similarSearch.tab.deeper': '深入 {n}',
   'similarSearch.tab.deeperCap': '深入 ≤ {cap}',
+  'similarSearch.tab.deeperMin': '深入 ≥ {min}',
   'similarSearch.tab.relaxed': '放宽 {n}',
   'similarSearch.tab.similarity': '按相似度',
   'similarSearch.tolerance': '容忍度',
@@ -1923,4 +1924,10 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'similarSearch.statsCountWithRequired': '参考 {reference} · 必要 {required} / {total}',
   'similarSearch.sourceValue': '原物品数值 {value}',
   'similarSearch.sourceValueShort': '原 {value}',
+  'similarSearch.tierDropLabel': '↓T{tier} {value}',
+  'similarSearch.tierDropTitle': '按阶级表降一阶：一键套用 T{tier} 下限 {value}',
+  'similarSearch.pareto.title': '价格 vs 相似度（{frontier} 拐点 / {total} 笔）',
+  'similarSearch.pareto.frontierBadge': '最佳拐点',
+  'similarSearch.pareto.hint': '点击定位结果列',
+  'similarSearch.pareto.ariaLabel': '价格与相似度散点图及最佳性价比前沿曲线',
 };

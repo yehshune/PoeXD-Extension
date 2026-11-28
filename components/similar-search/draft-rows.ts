@@ -55,6 +55,7 @@ export interface SimilarTabView {
   index?: number;
   total?: number;
   inexact?: boolean;
+  priceMin?: number;
   priceMax?: number;
   priceCurrency?: SimilarBaseCurrency;
 }
@@ -81,6 +82,7 @@ export function tabsOf(batches: readonly SimilarBatch[], homeKey: string): Simil
       ...(index !== undefined ? { index } : {}),
       total: batch.total,
       inexact: batch.inexact,
+      ...(batch.priceMin !== undefined ? { priceMin: batch.priceMin } : {}),
       ...(batch.priceMax !== undefined ? { priceMax: batch.priceMax } : {}),
       ...(batch.priceCurrency !== undefined ? { priceCurrency: batch.priceCurrency } : {}),
     };

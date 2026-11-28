@@ -3,6 +3,8 @@
  * 結果列的「相似」按鈕 → 工作階段 → 面板與列標記。
  * 搜尋由頁面端以使用者自己的登入送出；每一批結果經 Cross-World RPC 交給官方 store 顯示。
  */
+import { getTradeMapping } from '@/components/sidebar/mapping-registry';
+import { loadModsTiersArtifact } from '@/utils/affix-lexicon';
 import { requestMainWorld } from '@/utils/cross-world-rpc';
 import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
 import { loadExtensionJson } from '@/utils/extension-json-cache';
@@ -10,13 +12,18 @@ import { t } from '@/utils/i18n';
 import type { TradePageRole } from '@/utils/live-search-contract';
 import type { Preferences } from '@/utils/preferences';
 import { convertPrice, type CurrencyRateSnapshot } from '@/utils/price-comparison';
-import { baseCurrencyOf, type FetchedResult } from '@/utils/similar-item-search';
+import {
+  baseCurrencyOf,
+  computeTierDropSuggestions,
+  type FetchedResult,
+} from '@/utils/similar-item-search';
 import { provideSimilarSearchEntry } from '@/utils/similar-search-entry';
 import type { PoeVersion } from '@/utils/trade-context';
 import { isPriceConversionSupported } from '@/utils/trade-realms';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
 import { createPoeEventCriteriaOverlayChannel } from './criteria-overlay-manager';
 import { LiveSearchFetchRateGate } from './live-search-fetch-rate-gate';
+import { findOfficialRow } from './result-board-dom';
 import { fetchCurrencyRates } from './result-enhancement-host-port';
 import type { ResultEnhancementPipeline } from './result-enhancement-pipeline';
 import {
@@ -28,6 +35,7 @@ import {
   type SimilarPanelAnchor,
   type SimilarSessionRpc,
 } from './similar-search-session';
+import { RESULT_SIMILAR_LOCATE_CLASS } from './similar-search-styles';
 import { createSimilarTradeTransport } from './similar-search-transport';
 
 export interface InstallSimilarSearchInput {
@@ -145,6 +153,21 @@ export function createPriceInBaseConverter(
   return createPriceInCurrencyConverter(baseCurrencyOf(version), rates);
 }
 
+/** 將官方市集類別（如 `armour.chest`、`weapon.wand`）展開為 `mods-tiers.json` `typeTable` 對應的所有基底鍵 */
+export function modTypesForTradeCategory(version: PoeVersion, category: string): Set<string> {
+  const mapping = getTradeMapping(version);
+  const mainKey = mapping?.machineOptionLookup?.[category.toLowerCase()];
+  if (!mainKey) return new Set();
+  const keys = new Set<string>([mainKey]);
+  const row = mapping.typeRowConfigs.find((candidate) => candidate.mainKey === mainKey);
+  if (row) {
+    Object.keys(row.subKeys).forEach((subKey) => keys.add(subKey));
+  }
+  return keys;
+}
+
+const LOCATE_HIGHLIGHT_MS = 2_000;
+
 export function installSimilarSearch(input: InstallSimilarSearchInput): () => void {
   const { version, pipeline, cache, preferences } = input;
   const pageRole: TradePageRole = input.pageRole ?? 'normal';
@@ -162,6 +185,22 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
   };
   const searchGate = new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 });
   const fetchGate = new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 });
+  const locateTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const locateOfficialRow = (id: string): boolean => {
+    const row = findOfficialRow(id, document);
+    if (!row) return false;
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    row.classList.add(RESULT_SIMILAR_LOCATE_CLASS);
+    clearTimeout(locateTimers.get(id));
+    locateTimers.set(
+      id,
+      setTimeout(() => {
+        row.classList.remove(RESULT_SIMILAR_LOCATE_CLASS);
+        locateTimers.delete(id);
+      }, LOCATE_HIGHLIGHT_MS),
+    );
+    return true;
+  };
   const session = new SimilarSearchSession({
     version,
     cache,
@@ -194,6 +233,15 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
       if (!supportsPriceConversion()) return undefined;
       return createPriceInBaseConverter(version, await loadRates(league));
     },
+    loadTierDropSuggestions: async (draft) => {
+      const artifact = await loadModsTiersArtifact(version);
+      return computeTierDropSuggestions(
+        draft,
+        artifact,
+        modTypesForTradeCategory(version, draft.category),
+      );
+    },
+    locateResult: locateOfficialRow,
     createTransport: (league) =>
       createSimilarTradeTransport({
         origin: window.location.origin,
@@ -235,6 +283,8 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
     stopPreferences();
     void session.close();
     session.dispose();
+    locateTimers.forEach((timer) => clearTimeout(timer));
+    locateTimers.clear();
     searchGate.dispose();
     fetchGate.dispose();
     panel.dispose();

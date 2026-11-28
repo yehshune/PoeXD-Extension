@@ -18,7 +18,7 @@ type Query = {
     filters: { id: string; value?: Record<string, number> }[];
     value?: { min?: number };
   }[];
-  filters?: { trade_filters?: { filters?: { price?: { max?: number } } } };
+  filters?: { trade_filters?: { filters?: { price?: { min?: number; max?: number } } } };
 };
 
 interface ScriptedSearch {
@@ -64,6 +64,8 @@ const countMinOf = (entry: { query: Query }) =>
   entry.query.stats.find((group) => group.type === 'count')?.value?.min;
 const andIdsOf = (entry: { query: Query }) =>
   entry.query.stats.find((group) => group.type === 'and')?.filters.map((filter) => filter.id) ?? [];
+const priceMinOf = (entry: { query: Query }) =>
+  entry.query.filters?.trade_filters?.filters?.price?.min;
 const priceMaxOf = (entry: { query: Query }) =>
   entry.query.filters?.trade_filters?.filters?.price?.max;
 
@@ -343,6 +345,46 @@ describe('runSimilarSearch', () => {
     expect(clipTransport.searches).toHaveLength(2);
     expect(countMinOf(clipTransport.searches[0])).toBe(1);
     expect(weightMinOf(clipTransport.searches[1])).toBe(1.04);
+
+    // 4. 深入搜尋無相似度跳躍缺口時改用 price.min 往高價位外掃未看過的商品，游標隨每批最高價推進
+    const sweepItems: Record<string, FetchedResult> = {
+      sw1: pricedChest('sw1', { life: 82, fire: 80 }, 15),
+      sw2: pricedChest('sw2', { life: 84, fire: 82 }, 22),
+      sw3: pricedChest('sw3', { life: 85, fire: 85 }, 40),
+    };
+    const sweepTransport = scriptedTransport(
+      [
+        { total: 30, ids: ['sw1', 'sw2'] }, // price.min = 11 → maxSeen 22 → cursor 23
+        { total: 8, ids: ['sw3'] }, // price.min = 23 → total <= 10 → 掃完結束
+      ],
+      sweepItems,
+    );
+    const swept = await runDeeperSimilarSearch(
+      chestDraft(),
+      {
+        fetchedEntries: [],
+        probes: [
+          { cap: 10, bestSimilarity: 0.7 },
+          { cap: 100, bestSimilarity: 0.7 }, // 沒有相似度跳躍，直接走 price.min 外掃
+        ],
+        countMin: 2,
+        strictStoppedEarly: false,
+        floorPrice: 10,
+        ceilingPrice: 100,
+        sweepPriceMin: 11,
+        deeperCount: 0,
+        relaxedCount: 0,
+        staircaseCount: 0,
+      },
+      { transport: sweepTransport.transport, englishStatText, priceInBase: chaosPrice },
+    );
+    expect(swept.reason).toBe('enough');
+    expect(sweepTransport.searches).toHaveLength(2);
+    expect(sweepTransport.searches.map(priceMinOf)).toEqual([11, 23]);
+    expect(sweepTransport.searches.every((call) => call.sort.price === 'asc')).toBe(true);
+    expect(swept.batches[0]).toMatchObject({ priceMin: 11, priceCurrency: 'chaos' });
+    expect(swept.batches[1]).toMatchObject({ priceMin: 23, priceCurrency: 'chaos' });
+    expect(swept.continuation?.sweepExhausted).toBe(true);
   });
 
   it('升級模式放寬二分法於迴圈前鎖定動態市場權重尺度，並於升級嚴格搜尋記錄探點', async () => {

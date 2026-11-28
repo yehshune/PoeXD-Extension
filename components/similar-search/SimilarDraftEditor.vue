@@ -33,6 +33,7 @@ import {
   type SimilarSearchDraft,
   type SimilarSearchGoal,
   type SimilarSearchScope,
+  type TierDropSuggestion,
   type WeaponMode,
 } from '@/utils/similar-item-search';
 import type { PoeVersion } from '@/utils/trade-context';
@@ -53,6 +54,10 @@ const props = defineProps({
   version: { type: String as PropType<PoeVersion>, default: 'poe1' },
   disabled: { type: Boolean, default: false },
   canReset: { type: Boolean, default: false },
+  tierDropSuggestions: {
+    type: Object as PropType<Readonly<Record<string, TierDropSuggestion>>>,
+    default: () => ({}),
+  },
   translateLine: {
     type: Function as PropType<DraftLineTranslator>,
     default: undefined,
@@ -325,6 +330,7 @@ function blurTarget(event: Event): void {
           :version="version"
           :disabled="disabled"
           :will-drop="predictedDropped.has(stat.key)"
+          :tier-drop="tierDropSuggestions[stat.key]"
           :translate-line="translateLine"
           @toggle="(checked) => toggleStat(stat, checked)"
           @toggle-required="toggleRequired(stat)"

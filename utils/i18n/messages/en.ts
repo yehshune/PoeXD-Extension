@@ -1957,6 +1957,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'similarSearch.tab.staircaseCap': '≤ {cap}',
   'similarSearch.tab.deeper': 'Deeper {n}',
   'similarSearch.tab.deeperCap': 'Deep ≤ {cap}',
+  'similarSearch.tab.deeperMin': 'Deep ≥ {min}',
   'similarSearch.tab.relaxed': 'Relaxed {n}',
   'similarSearch.tab.similarity': 'By similarity',
   'similarSearch.tolerance': 'Tolerance',
@@ -2035,4 +2036,10 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'similarSearch.statsCountWithRequired': '{reference} ref · {required} req / {total}',
   'similarSearch.sourceValue': 'Source value: {value}',
   'similarSearch.sourceValueShort': 'Src {value}',
+  'similarSearch.tierDropLabel': '↓T{tier} {value}',
+  'similarSearch.tierDropTitle': 'One tier down: apply T{tier} minimum {value}',
+  'similarSearch.pareto.title': 'Price vs Similarity ({frontier} optimal / {total})',
+  'similarSearch.pareto.frontierBadge': 'Best value',
+  'similarSearch.pareto.hint': 'Click dot to locate',
+  'similarSearch.pareto.ariaLabel': 'Price versus Similarity scatter plot with Pareto frontier',
 };

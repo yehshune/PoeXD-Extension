@@ -1,0 +1,232 @@
+<script setup lang="ts">
+import { computed, ref, type PropType } from 'vue';
+import { TrendingUp } from '@lucide/vue';
+import { getActiveDisplayLocale, t } from '@/utils/i18n';
+import { formatConvertedAmount } from '@/utils/price-comparison';
+import type {
+  ParetoChartData,
+  ParetoPoint,
+  SimilarBaseCurrency,
+} from '@/utils/similar-item-search';
+
+/**
+ * 2D 價格 vs 相似度散佈圖（Pareto 前緣圖）：
+ * - X 軸採對數價格，Y 軸採本地 Similarity。
+ * - 高亮非支配最佳性價比曲線（Pareto frontier），懸停顯示單件細節，點擊直接捲動定位到官方結果列。
+ */
+const props = defineProps({
+  chart: { type: Object as PropType<ParetoChartData>, required: true },
+});
+
+const emit = defineEmits<{
+  locate: [id: string];
+}>();
+
+const SVG_WIDTH = 380;
+const SVG_HEIGHT = 112;
+const PAD = { left: 32, right: 10, top: 10, bottom: 20 } as const;
+const PLOT_W = SVG_WIDTH - PAD.left - PAD.right;
+const PLOT_H = SVG_HEIGHT - PAD.top - PAD.bottom;
+
+const hoveredId = ref<string | null>(null);
+
+const hoveredPoint = computed<ParetoPoint | undefined>(() =>
+  hoveredId.value ? props.chart.points.find((point) => point.id === hoveredId.value) : undefined,
+);
+
+const plotX = (normalized: number): number =>
+  Math.round((PAD.left + normalized * PLOT_W) * 10) / 10;
+
+const plotY = (normalized: number): number =>
+  Math.round((PAD.top + (1 - normalized) * PLOT_H) * 10) / 10;
+
+const frontierPolyline = computed(() =>
+  props.chart.frontier.map((point) => `${plotX(point.x)},${plotY(point.y)}`).join(' '),
+);
+
+const yTicks = computed(() => {
+  const minPct = Math.round(props.chart.minY * 100);
+  const midPct = Math.round(((props.chart.minY + props.chart.maxY) / 2) * 100);
+  return [
+    { label: '100%', y: plotY(1) },
+    { label: `${midPct}%`, y: plotY(0.5) },
+    { label: `${minPct}%`, y: plotY(0) },
+  ];
+});
+
+function unitShort(currency: SimilarBaseCurrency | 'divine'): string {
+  if (currency === 'divine') return 'd';
+  return currency === 'exalted' ? 'e' : 'c';
+}
+
+function formatAxisPrice(amount: number, currency: SimilarBaseCurrency | 'divine'): string {
+  return `${formatConvertedAmount(amount, getActiveDisplayLocale())}${unitShort(currency)}`;
+}
+
+function formatPointPrice(point: ParetoPoint): string {
+  const locale = getActiveDisplayLocale();
+  if (point.divinePrice !== undefined && point.divinePrice >= 1) {
+    return `${formatConvertedAmount(point.divinePrice, locale)}d`;
+  }
+  if (point.basePrice !== undefined) {
+    return `${formatConvertedAmount(point.basePrice, locale)}${unitShort(props.chart.baseCurrency)}`;
+  }
+  return formatAxisPrice(point.axisPrice, props.chart.axisCurrency);
+}
+
+function formatPointSimilarity(point: ParetoPoint): string {
+  const pct = Math.round(point.similarity * 100);
+  const excessPct = Math.round(point.excess * 100);
+  return point.similarity >= 1 && excessPct >= 5
+    ? t('similarSearch.badgeExcess', { percent: String(pct), excess: String(excessPct) })
+    : t('similarSearch.badge', { percent: String(pct) });
+}
+</script>
+
+<template>
+  <div
+    class="flex flex-col gap-[var(--pxd-space-xs)] border-t border-border/40 bg-muted/15 px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)]"
+    data-similar-pareto
+  >
+    <div
+      class="flex min-h-[18px] items-center justify-between gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
+    >
+      <span
+        v-if="!hoveredPoint"
+        class="inline-flex min-w-0 items-center gap-[var(--pxd-space-xs)] text-muted-foreground"
+      >
+        <TrendingUp
+          class="size-[var(--control-icon-sm)] shrink-0 text-primary"
+          aria-hidden="true"
+        />
+        <span class="truncate">{{
+          t('similarSearch.pareto.title', {
+            frontier: String(chart.frontier.length),
+            total: String(chart.points.length),
+          })
+        }}</span>
+      </span>
+      <span
+        v-else
+        class="inline-flex min-w-0 flex-1 items-center gap-[var(--pxd-space-xs)] text-foreground"
+        data-similar-pareto-hover
+      >
+        <span
+          v-if="hoveredPoint.onFrontier"
+          class="shrink-0 rounded-sm border border-primary/40 bg-primary/15 px-1 text-[length:var(--pxd-font-micro)] font-semibold text-primary"
+          >{{ t('similarSearch.pareto.frontierBadge') }}</span
+        >
+        <span class="truncate font-medium">{{ hoveredPoint.label || hoveredPoint.id }}</span>
+        <span class="shrink-0 font-mono text-primary tabular-nums">{{
+          formatPointSimilarity(hoveredPoint)
+        }}</span>
+        <span class="shrink-0 font-mono text-muted-foreground tabular-nums">{{
+          formatPointPrice(hoveredPoint)
+        }}</span>
+      </span>
+      <span
+        v-if="!hoveredPoint"
+        class="shrink-0 text-[length:var(--pxd-font-micro)] text-muted-foreground/80"
+        >{{ t('similarSearch.pareto.hint') }}</span
+      >
+    </div>
+
+    <svg
+      :viewBox="`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`"
+      class="h-[112px] w-full select-none overflow-visible"
+      role="img"
+      :aria-label="t('similarSearch.pareto.ariaLabel')"
+      @mouseleave="hoveredId = null"
+    >
+      <!-- Y 軸參考格線與標籤 -->
+      <g v-for="tick in yTicks" :key="tick.label">
+        <line
+          :x1="PAD.left"
+          :x2="SVG_WIDTH - PAD.right"
+          :y1="tick.y"
+          :y2="tick.y"
+          class="stroke-border/45"
+          stroke-width="1"
+          stroke-dasharray="2 3"
+        />
+        <text
+          :x="PAD.left - 4"
+          :y="tick.y + 3"
+          text-anchor="end"
+          class="fill-muted-foreground text-[9px] tabular-nums"
+        >
+          {{ tick.label }}
+        </text>
+      </g>
+
+      <!-- X 軸對數價格刻度 -->
+      <text
+        :x="PAD.left"
+        :y="SVG_HEIGHT - 4"
+        text-anchor="start"
+        class="fill-muted-foreground text-[9px] tabular-nums"
+      >
+        {{ formatAxisPrice(chart.minAxisPrice, chart.axisCurrency) }}
+      </text>
+      <text
+        v-if="chart.maxAxisPrice > chart.minAxisPrice * 1.2"
+        :x="plotX(0.5)"
+        :y="SVG_HEIGHT - 4"
+        text-anchor="middle"
+        class="fill-muted-foreground text-[9px] tabular-nums"
+      >
+        {{ formatAxisPrice(chart.midAxisPrice, chart.axisCurrency) }}
+      </text>
+      <text
+        v-if="chart.maxAxisPrice > chart.minAxisPrice"
+        :x="SVG_WIDTH - PAD.right"
+        :y="SVG_HEIGHT - 4"
+        text-anchor="end"
+        class="fill-muted-foreground text-[9px] tabular-nums"
+      >
+        {{ formatAxisPrice(chart.maxAxisPrice, chart.axisCurrency) }}
+      </text>
+
+      <!-- Pareto 前緣折線 -->
+      <polyline
+        v-if="chart.frontier.length >= 2"
+        :points="frontierPolyline"
+        fill="none"
+        class="stroke-primary/75"
+        stroke-width="1.5"
+        stroke-linejoin="round"
+        data-similar-pareto-line
+      />
+
+      <!-- 非前緣散點（底層） -->
+      <circle
+        v-for="point in chart.points.filter((candidate) => !candidate.onFrontier)"
+        :key="point.id"
+        :cx="plotX(point.x)"
+        :cy="plotY(point.y)"
+        :r="hoveredId === point.id ? 5 : 3.2"
+        class="cursor-pointer fill-muted-foreground/55 stroke-background transition-[r] duration-100 hover:fill-foreground"
+        stroke-width="1"
+        :data-pareto-point="point.id"
+        data-pareto-frontier="false"
+        @mouseenter="hoveredId = point.id"
+        @click="emit('locate', point.id)"
+      />
+
+      <!-- Pareto 前緣拐點（頂層高亮） -->
+      <circle
+        v-for="point in chart.frontier"
+        :key="point.id"
+        :cx="plotX(point.x)"
+        :cy="plotY(point.y)"
+        :r="hoveredId === point.id ? 6 : 4.5"
+        class="cursor-pointer fill-primary stroke-background transition-[r] duration-100"
+        stroke-width="1.5"
+        :data-pareto-point="point.id"
+        data-pareto-frontier="true"
+        @mouseenter="hoveredId = point.id"
+        @click="emit('locate', point.id)"
+      />
+    </svg>
+  </div>
+</template>

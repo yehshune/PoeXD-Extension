@@ -388,6 +388,64 @@ describe('SimilarSearchSession', () => {
         .batches.find((b) => b.kind === 'similarity')
         ?.results.map((r) => r.id),
     ).toEqual(['pricey', 'balanced', 'cheapLow']);
+    // 帶價結果 ≥ 2 筆時自動建立 Pareto 散佈圖（cheapLow 0.5d、balanced 2d、pricey 100d 皆為拐點）
+    expect(session.getState().paretoChart?.frontier.map((p) => p.id)).toEqual([
+      'cheapLow',
+      'balanced',
+      'pricey',
+    ]);
+  });
+
+  it('開啟草稿時載入降一階建議；點擊 Pareto 點時自動切回彙整分頁並定位官方結果列', async () => {
+    const { session, rpc } = setup([10]);
+    const locateResult = vi.fn(() => true);
+    const sessionWithExtras = new SimilarSearchSession({
+      version: 'poe1',
+      cache: (() => {
+        const c = new TradeResultCache();
+        c.ingestResult(chestResult('source', { life: 100, fire: 90, evasion: 50 }), {
+          sourceSearchId: 'user-search',
+        });
+        return c;
+      })(),
+      getLeague: () => 'Covens',
+      loadEnglishStats: async () => englishStatText,
+      readStatus: async () => 'available',
+      readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
+      loadTierDropSuggestions: async () => ({
+        'explicit.stat_124859000': { value: 40, targetTier: 2 },
+      }),
+      locateResult,
+      createTransport: () => ({
+        search: vi.fn(async () => ({
+          ok: true as const,
+          data: { id: 'q1', result: ['r1', 'r2'], total: 10 },
+        })),
+        fetch: vi.fn(async () => ({
+          ok: true as const,
+          data: [
+            chestResult('r1', { life: 100, fire: 90, evasion: 50 }),
+            chestResult('r2', { life: 90, fire: 80, evasion: 45 }),
+          ],
+        })),
+        dispose: vi.fn(),
+      }),
+      rpc,
+      notify: vi.fn(),
+      translate: (key) => key,
+    });
+    await sessionWithExtras.open('source', ANCHOR);
+    await vi.waitFor(() =>
+      expect(sessionWithExtras.getState().tierDropSuggestions).toEqual({
+        'explicit.stat_124859000': { value: 40, targetTier: 2 },
+      }),
+    );
+    await sessionWithExtras.start();
+    await sessionWithExtras.activate('strict');
+    await sessionWithExtras.locateResult('r1');
+    expect(sessionWithExtras.getState().activeKey).toBe('similarity');
+    expect(locateResult).toHaveBeenCalledWith('r1');
+    void session;
   });
 });
 

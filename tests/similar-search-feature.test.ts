@@ -9,6 +9,7 @@ import {
   createPriceInBaseConverter,
   createPriceInDivineConverter,
   loadEnglishStatText,
+  modTypesForTradeCategory,
 } from '@/entrypoints/content/logic/similar-search-feature';
 import {
   clampFloatingPosition,
@@ -149,6 +150,12 @@ describe('價格換算成神聖石（價格感知排序用）', () => {
     expect(
       poe2Base({ id: 'c', item: {}, listing: { price: { amount: 1.5, currency: 'divine' } } }),
     ).toBe(180);
+
+    // 市集類別展開為 mods-tiers 基底鍵
+    const chestTypes = modTypesForTradeCategory('poe1', 'armour.chest');
+    expect(chestTypes.has('body-armour')).toBe(true);
+    expect(chestTypes.has('body_armours_str')).toBe(true);
+    expect(modTypesForTradeCategory('poe2', 'weapon.wand').has('wand')).toBe(true);
   });
 });
 
@@ -318,6 +325,7 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       priceOrderAvailable: false,
       sortMode: 'similarity',
       canSearchDeeper: false,
+      tierDropSuggestions: {},
     };
     const emitState = (next: SimilarSessionState) => {
       state = next;
@@ -466,15 +474,91 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       expect(shadow?.querySelector('[data-similar-status]')?.className).not.toContain(
         'text-destructive',
       );
-      // 完成且 canSearchDeeper 為 true 時顯示「深入搜尋」按鈕
+      // 完成且 canSearchDeeper 為 true 時顯示「深入搜尋」按鈕；帶降一階建議時顯示一鍵膠囊
       emitState({
         ...openState,
         phase: 'done',
         reason: 'enough',
         canSearchDeeper: true,
+        tierDropSuggestions: {
+          'pseudo.pseudo_total_life': { value: 90, targetTier: 2 },
+        },
+        batches: [
+          {
+            key: 'similarity',
+            kind: 'similarity',
+            total: 2,
+            inexact: false,
+            results: [],
+          },
+        ],
+        paretoChart: {
+          points: [
+            {
+              id: 'p1',
+              label: 'Chest A',
+              axisPrice: 10,
+              basePrice: 10,
+              similarity: 0.7,
+              excess: 0,
+              onFrontier: true,
+              x: 0,
+              y: 0.3,
+            },
+            {
+              id: 'p2',
+              label: 'Chest B',
+              axisPrice: 100,
+              basePrice: 100,
+              similarity: 0.95,
+              excess: 0,
+              onFrontier: true,
+              x: 1,
+              y: 0.9,
+            },
+          ],
+          frontier: [
+            {
+              id: 'p1',
+              label: 'Chest A',
+              axisPrice: 10,
+              basePrice: 10,
+              similarity: 0.7,
+              excess: 0,
+              onFrontier: true,
+              x: 0,
+              y: 0.3,
+            },
+            {
+              id: 'p2',
+              label: 'Chest B',
+              axisPrice: 100,
+              basePrice: 100,
+              similarity: 0.95,
+              excess: 0,
+              onFrontier: true,
+              x: 1,
+              y: 0.9,
+            },
+          ],
+          minAxisPrice: 10,
+          midAxisPrice: 31.6,
+          maxAxisPrice: 100,
+          minY: 0.6,
+          maxY: 1,
+          axisCurrency: 'chaos',
+          baseCurrency: 'chaos',
+          unpricedCount: 0,
+        },
       });
       await flush();
       expect(shadow?.querySelector('[data-similar-deeper]')).not.toBeNull();
+      expect(shadow?.querySelector('[data-similar-pareto]')).not.toBeNull();
+      expect(shadow?.querySelectorAll('[data-pareto-point]').length).toBe(2);
+      // 展開草稿後可見依階級表算出的降一階建議膠囊
+      shadow?.querySelector<HTMLButtonElement>('[data-similar-edit]')?.click();
+      await flush();
+      expect(shadow?.querySelector('[data-similar-tier-drop]')?.textContent?.trim()).toBe('↓T2 90');
       emitState(openState);
       await flush();
 

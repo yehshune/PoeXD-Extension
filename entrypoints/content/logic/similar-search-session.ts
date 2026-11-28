@@ -7,11 +7,14 @@
  */
 import type { RpcOutcome } from '@/utils/cross-world-rpc';
 import {
+  baseCurrencyOf,
+  buildParetoChart,
   createSimilarSearchDraft,
   orderBySimilarity,
   runDeeperSimilarSearch,
   runSimilarSearch,
   type FetchedResult,
+  type ParetoChartData,
   type SimilarBatch,
   type SimilarRunContinuation,
   type SimilarRunDeps,
@@ -22,6 +25,7 @@ import {
   type SimilarSearchScope,
   type SimilarSortMode,
   type SimilarStopReason,
+  type TierDropSuggestion,
   type WeaponModePreference,
 } from '@/utils/similar-item-search';
 import {
@@ -77,6 +81,10 @@ export interface SimilarSessionState {
   sortMode: SimilarSortMode;
   /** 是否有值得補查的價位缺口或放寬空間，供面板顯示「深入搜尋」 */
   canSearchDeeper: boolean;
+  /** 2D 價格 vs 相似度散佈圖與 Pareto 前緣資料（帶價結果 ≥ 2 筆時提供） */
+  paretoChart?: ParetoChartData;
+  /** 草稿詞綴的「降一階」門檻建議（由 mods-tiers.json 非同步推導） */
+  tierDropSuggestions: Readonly<Record<string, TierDropSuggestion>>;
 }
 
 export interface SimilarSessionPreferences {
@@ -109,6 +117,12 @@ export interface SimilarSessionDeps {
   loadPriceInBase?: (
     league: string,
   ) => Promise<((result: FetchedResult) => number | undefined) | undefined>;
+  /** 依 mods-tiers 計算草稿各詞綴的「降一階」門檻建議 */
+  loadTierDropSuggestions?: (
+    draft: SimilarSearchDraft,
+  ) => Promise<Record<string, TierDropSuggestion>>;
+  /** 將畫面捲動並高亮對應的官方結果列（供 Pareto 散佈圖點擊定位） */
+  locateResult?: (id: string) => boolean;
   createTransport(league: string): DisposableSimilarTransport;
   rpc: SimilarSessionRpc;
   notify(message: string, tone: 'default' | 'error'): void;
@@ -127,6 +141,7 @@ const INITIAL_STATE: SimilarSessionState = {
   priceOrderAvailable: false,
   sortMode: 'similarity',
   canSearchDeeper: false,
+  tierDropSuggestions: {},
 };
 
 const localIdOf = (key: string): string => `${SIMILAR_SEARCH_LOCAL_ID_PREFIX}${key}`;
@@ -198,6 +213,7 @@ export class SimilarSearchSession {
   /** 這次執行第一個官方 search id；依 Similarity 排序的那一批沒有自己的 id，用它換藏身處 token */
   private runSearchId?: string;
   private runToken = 0;
+  private draftToken = 0;
 
   constructor(private readonly deps: SimilarSessionDeps) {}
 
@@ -266,6 +282,16 @@ export class SimilarSearchSession {
       draftModified: false,
       sourceName: nameOf(item),
     });
+    const draftToken = ++this.draftToken;
+    if (this.deps.loadTierDropSuggestions) {
+      void this.deps
+        .loadTierDropSuggestions(draft)
+        .then((suggestions) => {
+          if (draftToken !== this.draftToken || !this.state.open) return;
+          this.setState({ tierDropSuggestions: suggestions });
+        })
+        .catch(() => undefined);
+    }
     return true;
   }
 
@@ -328,6 +354,7 @@ export class SimilarSearchSession {
       dropped: [],
       progress: undefined,
       canSearchDeeper: false,
+      paretoChart: undefined,
     });
     const [priceInDivine, priceInBase] = await Promise.all([
       this.deps.loadPriceInDivine?.(league).catch(() => undefined),
@@ -525,7 +552,26 @@ export class SimilarSearchSession {
             index === existingIndex ? batch : candidate,
           )
         : [...this.state.batches, batch];
-    this.setState({ batches: nextBatches, activeKey: batch.key });
+    const paretoChart =
+      batch.kind === 'similarity' && this.state.draft
+        ? (buildParetoChart(batch.results, {
+            baseCurrency: baseCurrencyOf(this.state.draft.version),
+            ...(this.priceInBase ? { priceInBase: this.priceInBase } : {}),
+            ...(this.priceInDivine ? { priceInDivine: this.priceInDivine } : {}),
+          }) ?? undefined)
+        : this.state.paretoChart;
+    this.setState({ batches: nextBatches, activeKey: batch.key, paretoChart });
+  }
+
+  /** 點擊 Pareto 散佈圖上的裝備點：若目前不在彙整分頁則先切過去，再捲動高亮該官方結果列 */
+  async locateResult(id: string): Promise<void> {
+    if (!id || !this.deps.locateResult) return;
+    const hasSimilarity = this.state.batches.some((batch) => batch.key === 'similarity');
+    if (hasSimilarity && this.state.activeKey !== 'similarity') {
+      await this.activate('similarity');
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    }
+    this.deps.locateResult(id);
   }
 
   async activate(key: string): Promise<void> {
@@ -556,11 +602,13 @@ export class SimilarSearchSession {
       reason: undefined,
       dropped: [],
       canSearchDeeper: false,
+      paretoChart: undefined,
     });
   }
 
   async close(): Promise<void> {
     await this.reset();
+    this.draftToken += 1;
     this.continuation = undefined;
     this.setState({ ...INITIAL_STATE });
   }
@@ -579,6 +627,7 @@ export class SimilarSearchSession {
       replaced: true,
       progress: undefined,
       canSearchDeeper: false,
+      paretoChart: undefined,
     });
     if (localIds.length > 0) await this.deps.rpc.restore({ localIds });
   }

@@ -1,0 +1,158 @@
+/**
+ * 2D 價格 vs 相似度散佈圖與 Pareto 前緣（非支配最佳性價比曲線）純函式。
+ *
+ * - X 軸採對數價格刻度（`log10(price)`），同時涵蓋幾混沌石到數百神聖石的跨度而不擠成一團。
+ * - Y 軸為本地 Similarity（0..1），自動縮放到實際區間以突顯差異。
+ * - Pareto 前緣：由低價到高價掃描，只在相似度嚴格高於目前最佳者時收錄，凸顯「每多花一階預算能買到最接近目標」的拐點裝。
+ */
+import type { FetchedResult } from './run-types';
+import type { ScoredResult } from './similarity';
+import type { SimilarBaseCurrency } from './types';
+
+export interface ParetoPoint {
+  id: string;
+  label: string;
+  /** 用於對數 X 軸定位的統一價格值（優先官方基準通貨，否則神聖石） */
+  axisPrice: number;
+  basePrice?: number;
+  divinePrice?: number;
+  similarity: number;
+  excess: number;
+  onFrontier: boolean;
+  /** 歸一化座標（0..1），供 SVG 繪製 */
+  x: number;
+  y: number;
+}
+
+export interface ParetoChartData {
+  points: ParetoPoint[];
+  frontier: ParetoPoint[];
+  minAxisPrice: number;
+  midAxisPrice: number;
+  maxAxisPrice: number;
+  minY: number;
+  maxY: number;
+  axisCurrency: SimilarBaseCurrency | 'divine';
+  baseCurrency: SimilarBaseCurrency;
+  unpricedCount: number;
+}
+
+export interface BuildParetoChartOptions {
+  baseCurrency: SimilarBaseCurrency;
+  priceInBase?: (result: FetchedResult) => number | undefined;
+  priceInDivine?: (result: FetchedResult) => number | undefined;
+}
+
+const FRONTIER_EPSILON = 1e-6;
+const MIN_POINTS = 2;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const validPrice = (value: number | undefined): number | undefined =>
+  value !== undefined && Number.isFinite(value) && value > 0 ? value : undefined;
+
+function itemLabelOf(item: unknown): string {
+  if (!isRecord(item)) return '';
+  return [item.name, item.typeLine]
+    .filter((part): part is string => typeof part === 'string' && part.length > 0)
+    .join(' ');
+}
+
+/** 建立 2D 價格 vs 相似度散佈圖資料；有效帶價點少於 2 筆時回傳 null */
+export function buildParetoChart(
+  results: readonly ScoredResult<FetchedResult>[],
+  options: BuildParetoChartOptions,
+): ParetoChartData | null {
+  const raw: {
+    id: string;
+    label: string;
+    axisPrice: number;
+    basePrice?: number;
+    divinePrice?: number;
+    similarity: number;
+    excess: number;
+  }[] = [];
+  let axisCurrency: SimilarBaseCurrency | 'divine' = options.baseCurrency;
+  let unpricedCount = 0;
+
+  for (const scored of results) {
+    const basePrice = validPrice(options.priceInBase?.(scored.entry));
+    const divinePrice = validPrice(options.priceInDivine?.(scored.entry));
+    const axisPrice = basePrice ?? divinePrice;
+    if (axisPrice === undefined) {
+      unpricedCount += 1;
+      continue;
+    }
+    if (basePrice === undefined && divinePrice !== undefined) {
+      axisCurrency = 'divine';
+    }
+    raw.push({
+      id: scored.id,
+      label: itemLabelOf(scored.entry.item),
+      axisPrice,
+      ...(basePrice !== undefined ? { basePrice } : {}),
+      ...(divinePrice !== undefined ? { divinePrice } : {}),
+      similarity: scored.similarity,
+      excess: scored.excess,
+    });
+  }
+
+  if (raw.length < MIN_POINTS) return null;
+
+  // 若混用僅有神聖石者，統一改用 divinePrice 確保 X 軸尺度一致
+  if (axisCurrency === 'divine') {
+    for (const item of raw) {
+      if (item.divinePrice !== undefined) item.axisPrice = item.divinePrice;
+    }
+  }
+
+  // 依價格低→高、同價依相似度高→低、超出幅度高→低排序，以計算 Pareto 前緣
+  raw.sort(
+    (left, right) =>
+      left.axisPrice - right.axisPrice ||
+      right.similarity - left.similarity ||
+      right.excess - left.excess,
+  );
+
+  const frontierIds = new Set<string>();
+  let bestSimSoFar = -Infinity;
+  for (const item of raw) {
+    if (item.similarity > bestSimSoFar + FRONTIER_EPSILON) {
+      frontierIds.add(item.id);
+      bestSimSoFar = item.similarity;
+    }
+  }
+
+  const minAxisPrice = raw[0].axisPrice;
+  const maxAxisPrice = raw[raw.length - 1].axisPrice;
+  const midAxisPrice = Math.sqrt(minAxisPrice * maxAxisPrice);
+  const logMin = Math.log10(minAxisPrice);
+  const logMax = Math.log10(maxAxisPrice);
+  const logSpan = logMax - logMin;
+
+  const minRawSim = raw.reduce((min, item) => Math.min(min, item.similarity), 1);
+  const minY = Math.max(0, Math.floor(minRawSim * 20) / 20 - 0.05);
+  const maxY = 1;
+  const ySpan = Math.max(0.1, maxY - minY);
+
+  const points: ParetoPoint[] = raw.map((item) => ({
+    ...item,
+    onFrontier: frontierIds.has(item.id),
+    x: logSpan > 1e-9 ? (Math.log10(item.axisPrice) - logMin) / logSpan : 0.5,
+    y: Math.max(0, Math.min(1, (item.similarity - minY) / ySpan)),
+  }));
+
+  return {
+    points,
+    frontier: points.filter((point) => point.onFrontier),
+    minAxisPrice,
+    midAxisPrice,
+    maxAxisPrice,
+    minY,
+    maxY,
+    axisCurrency,
+    baseCurrency: options.baseCurrency,
+    unpricedCount,
+  };
+}

@@ -692,6 +692,14 @@ export function getHydratedModsByGroup(
   return {};
 }
 
+/** 確保並回傳該版本已載入的 `mods-tiers.json` 原始分片（供找相似等純資料查詢使用） */
+export async function loadModsTiersArtifact(
+  version: PoeVersion,
+): Promise<ModsTiersArtifact | null> {
+  await ensureAffixLexiconLoaded(version);
+  return lexiconByVersion.get(version)?.artifact ?? null;
+}
+
 export function isLocaleShardCached(version: PoeVersion, locale: SupportedAffixLocale): boolean {
   const state = lexiconByVersion.get(version);
   return Boolean(state?.shards.has(locale));

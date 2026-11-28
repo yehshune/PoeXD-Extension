@@ -56,6 +56,8 @@ export interface SimilarBatch {
   inexact: boolean;
   weightMin?: number;
   countMin?: number;
+  /** 深入外掃套用的價格下限（以官方相對價格基準計） */
+  priceMin?: number;
   /** 預算階梯／深入補查套用的價格上限（以官方相對價格基準計） */
   priceMax?: number;
   priceCurrency?: SimilarBaseCurrency;
@@ -78,6 +80,10 @@ export interface SimilarRunContinuation {
   strictMinPrice?: number;
   floorPrice?: number;
   ceilingPrice?: number;
+  /** 下一次深入外掃的 `price.min` 游標（以官方相對基準計） */
+  sweepPriceMin?: number;
+  /** `price.min` 外掃是否已達天花板或無更多商品 */
+  sweepExhausted?: boolean;
   deeperCount: number;
   relaxedCount: number;
   staircaseCount: number;
@@ -108,6 +114,7 @@ export type SimilarRunEvent =
       maxSearches: number;
       weightMin?: number;
       countMin?: number;
+      priceMin?: number;
       priceMax?: number;
     }
   | { type: 'batch'; at: number; batch: SimilarBatch }

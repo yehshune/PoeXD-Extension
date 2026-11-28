@@ -136,6 +136,7 @@ interface SearchCallOptions {
   phase: SimilarSearchPhase;
   weightMin?: number;
   countMin?: number;
+  priceMin?: number;
   priceMax?: number;
   statWeights?: Readonly<Record<string, number>>;
   sort?: 'price' | 'weight';
@@ -144,6 +145,7 @@ interface SearchCallOptions {
 interface BatchMeta {
   weightMin?: number;
   countMin?: number;
+  priceMin?: number;
   priceMax?: number;
 }
 
@@ -163,6 +165,8 @@ class SimilarRun {
   private strictMinPrice?: number;
   private floorPrice?: number;
   private ceilingPrice?: number;
+  private sweepPriceMin?: number;
+  private sweepExhausted = false;
   private relaxedCount = 0;
   private staircaseCount = 0;
   private deeperCount = 0;
@@ -187,6 +191,8 @@ class SimilarRun {
       this.strictMinPrice = continuation.strictMinPrice;
       this.floorPrice = continuation.floorPrice;
       this.ceilingPrice = continuation.ceilingPrice;
+      this.sweepPriceMin = continuation.sweepPriceMin;
+      this.sweepExhausted = Boolean(continuation.sweepExhausted);
       this.relaxedCount = continuation.relaxedCount;
       this.staircaseCount = continuation.staircaseCount;
       this.deeperCount = continuation.deeperCount;
@@ -280,6 +286,7 @@ class SimilarRun {
       maxSearches: this.maxSearches,
       ...(options.weightMin !== undefined ? { weightMin: options.weightMin } : {}),
       ...(options.countMin !== undefined ? { countMin: options.countMin } : {}),
+      ...(options.priceMin !== undefined ? { priceMin: options.priceMin } : {}),
       ...(options.priceMax !== undefined ? { priceMax: options.priceMax } : {}),
     });
     const outcome = await this.deps.transport.search(query.body, this.deps.signal);
@@ -336,6 +343,8 @@ class SimilarRun {
     const floorPrices = this.pricesOf(scored);
     if (floorPrices.length > 0) {
       this.floorPrice = Math.min(...floorPrices);
+      this.sweepPriceMin = Math.floor(Math.max(...floorPrices)) + 1;
+      this.sweepExhausted = response.total <= SIMILAR_RUN_LIMITS.page;
       this.recordProbe(this.floorPrice, scored);
     }
     return { response, countMin };
@@ -434,8 +443,10 @@ class SimilarRun {
       inexact: Boolean(response.inexact),
       ...(meta.weightMin !== undefined ? { weightMin: meta.weightMin } : {}),
       ...(meta.countMin !== undefined ? { countMin: meta.countMin } : {}),
-      ...(meta.priceMax !== undefined
-        ? { priceMax: Math.ceil(meta.priceMax), priceCurrency: baseCurrencyOf(this.draft.version) }
+      ...(meta.priceMin !== undefined ? { priceMin: Math.max(1, Math.floor(meta.priceMin)) } : {}),
+      ...(meta.priceMax !== undefined ? { priceMax: Math.ceil(meta.priceMax) } : {}),
+      ...(meta.priceMin !== undefined || meta.priceMax !== undefined
+        ? { priceCurrency: baseCurrencyOf(this.draft.version) }
         : {}),
       results,
     };
@@ -634,6 +645,60 @@ class SimilarRun {
     }
   }
 
+  private nextSweepMin(): number | undefined {
+    if (!this.deps.priceInBase || this.sweepExhausted || this.activeCountMin === undefined) {
+      return undefined;
+    }
+    const candidate =
+      this.sweepPriceMin ??
+      (this.floorPrice !== undefined ? Math.floor(this.floorPrice) + 1 : undefined);
+    if (candidate === undefined || !Number.isFinite(candidate) || candidate <= 0) return undefined;
+    if (this.ceilingPrice !== undefined && candidate >= this.ceilingPrice) return undefined;
+    return candidate;
+  }
+
+  /** `price.min` 外掃：在同一 `countMin` 下往較高價位掃出第 11～30+ 筆尚未看過的候選裝 */
+  private async sweepOutward(): Promise<boolean> {
+    let cursor = this.nextSweepMin();
+    if (cursor === undefined) return false;
+    let ranAny = false;
+    while (this.remainingSearches() > 0 && this.remainingFetchBudget() > 0) {
+      if (this.ceilingPrice !== undefined && cursor >= this.ceilingPrice) {
+        this.sweepExhausted = true;
+        break;
+      }
+      const response = await this.search({
+        phase: 'deeper',
+        countMin: this.activeCountMin,
+        priceMin: cursor,
+        sort: 'price',
+      });
+      ranAny = true;
+      if (response.total === 0) {
+        this.sweepExhausted = true;
+        break;
+      }
+      const scored = await this.addBatch('deeper', response, {
+        countMin: this.activeCountMin,
+        priceMin: cursor,
+      });
+      const prices = this.pricesOf(scored);
+      if (prices.length > 0) {
+        const maxSeen = Math.max(...prices);
+        this.recordProbe(maxSeen, scored);
+        cursor = maxSeen >= cursor ? Math.floor(maxSeen) + 1 : Math.ceil(cursor * 1.5);
+      } else {
+        cursor = Math.ceil(cursor * 1.5);
+      }
+      this.sweepPriceMin = cursor;
+      if (response.total <= SIMILAR_RUN_LIMITS.page) {
+        this.sweepExhausted = true;
+        break;
+      }
+    }
+    return ranAny;
+  }
+
   /** 手動觸發的「深入搜尋（Search Deeper）」流程 */
   private async runDeeper(): Promise<SimilarStopReason> {
     const rawRefCount = this.draft.stats.filter((stat) => stat.role === 'reference').length;
@@ -684,9 +749,16 @@ class SimilarRun {
       return 'enough';
     }
 
-    // 情況 3：已無價位缺口可補 → 若 countMin 還大於 1，再放寬 1 條詞綴補查一次（含防 10k 截斷）
+    // 情況 3：以 `price.min` 往高價位外掃更多尚未看過的商品
+    if (await this.sweepOutward()) {
+      return 'enough';
+    }
+
+    // 情況 4：已無價位缺口與外掃空間 → 若 countMin 還大於 1，再放寬 1 條詞綴補查一次（含防 10k 截斷）
     if (this.activeCountMin !== undefined && this.activeCountMin > 1) {
       this.activeCountMin -= 1;
+      this.sweepPriceMin = undefined;
+      this.sweepExhausted = false;
       const { response, weightMin } = await this.searchUnclippedWeighted(
         {
           phase: 'deeper',
@@ -714,6 +786,7 @@ class SimilarRun {
     if (rawRefCount === 0) return false;
     if (this.strictStoppedEarly) return true;
     if (pickDeeperCaps(this.probes, 1).length > 0) return true;
+    if (this.nextSweepMin() !== undefined) return true;
     if (this.activeCountMin !== undefined && this.activeCountMin > 1) return true;
     return false;
   }
@@ -727,6 +800,8 @@ class SimilarRun {
       ...(this.strictMinPrice !== undefined ? { strictMinPrice: this.strictMinPrice } : {}),
       ...(this.floorPrice !== undefined ? { floorPrice: this.floorPrice } : {}),
       ...(this.ceilingPrice !== undefined ? { ceilingPrice: this.ceilingPrice } : {}),
+      ...(this.sweepPriceMin !== undefined ? { sweepPriceMin: this.sweepPriceMin } : {}),
+      ...(this.sweepExhausted ? { sweepExhausted: true } : {}),
       deeperCount: this.deeperCount,
       relaxedCount: this.relaxedCount,
       staircaseCount: this.staircaseCount,
