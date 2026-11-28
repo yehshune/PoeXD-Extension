@@ -771,6 +771,7 @@ function resetAllFilters(): void {
             @pick-group="board.toggleGroupPicked"
             @toggle-seller="board.toggleSellerExpanded(seller.account)"
             @toggle="board.toggleExpanded"
+            @locate="board.locate"
             @copy-regex="board.copyStashRegex"
           />
         </ul>

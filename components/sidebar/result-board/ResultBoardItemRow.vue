@@ -38,7 +38,7 @@ const props = defineProps<{
   snapshot?: PinnedItemSnapshot;
   /** 惰性擷取卡片快照：僅在展開且接近視窗時呼叫，避免 100 筆「全部展開」同步擷取全部官方 DOM */
   cardSnapshot?: (id: string) => PinnedItemSnapshot | undefined;
-  /** 賣家清單中顯示勾選框與格位；物品清單中於展開明細顯示賣家 */
+  /** 賣家清單中顯示勾選框與格位、右側 hover 只留定位；物品清單中於展開明細顯示賣家並提供完整操作 */
   pickable?: boolean;
   /** 命中目前詞綴條件的詞綴行（已翻譯並填入數值）；顯示在灰色資訊下方 */
   matchedMods?: readonly string[];
@@ -371,7 +371,7 @@ onBeforeUnmount(stopObserving);
           >{{ mark === 'sold' ? t('common.sold') : t('resultBoard.mark.visited') }}</span
         >
       </template>
-      <template v-if="!pickable" #actions>
+      <template #actions>
         <div class="flex items-center gap-[var(--pxd-space-xs)]">
           <Button
             v-if="showSameSeller"
@@ -395,7 +395,7 @@ onBeforeUnmount(stopObserving);
             <ScanSearch />
           </Button>
           <Button
-            v-if="canFindSimilar"
+            v-if="!pickable && canFindSimilar"
             variant="ghost"
             size="icon-sm"
             :title="t('similarSearch.buttonTitle')"
@@ -406,7 +406,7 @@ onBeforeUnmount(stopObserving);
             <Sparkles />
           </Button>
           <Button
-            v-if="entry.instantBuyout"
+            v-if="!pickable && entry.instantBuyout"
             variant="ghost"
             size="icon-sm"
             :disabled="mark === 'sold' || Boolean(travelState)"
@@ -419,6 +419,7 @@ onBeforeUnmount(stopObserving);
             <Home v-else />
           </Button>
           <Button
+            v-if="!pickable"
             variant="ghost"
             size="icon-sm"
             :class="pinned ? 'text-primary hover:text-primary' : ''"

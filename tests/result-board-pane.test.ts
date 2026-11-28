@@ -137,14 +137,20 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     return document.body.querySelector<T>(selector)!;
   }
 
-  /** 多段倉庫搜尋 regex 預設收合：展開 root 底下所有分段字串 */
-  async function showMultiPartRegex(root: ParentNode = container) {
+  /** 倉庫搜尋 regex 預設收合：展開 root 底下所有倉庫分頁的字串（單段用箭頭，多段用「字串分 N 段」） */
+  async function showRegex(root: ParentNode = container) {
     for (const toggle of root.querySelectorAll<HTMLElement>(
-      '[data-board-stash-regex-parts-toggle]',
+      '[data-board-stash-regex-toggle], [data-board-stash-regex-parts-toggle]',
     )) {
       if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
     }
     await flush();
+  }
+
+  function mockClipboard() {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    return writeText;
   }
 
   function ingest(entries: ReturnType<typeof rawResult>[], searchId = 'search-1') {
@@ -304,7 +310,7 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     }
   });
 
-  it('keeps the seller view compact: one seller open at a time, streamlined controls, no item-row hover actions', async () => {
+  it('keeps the seller view compact: one seller open at a time, streamlined controls, locate-only item hover', async () => {
     ingest([
       rawResult({ id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10 }),
       rawResult({ id: 'a2', account: 'SellerA#1', name: 'Beta', amount: 20 }),
@@ -351,9 +357,13 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     expect(seller('SellerA#1').querySelectorAll('[data-board-seller-travel]')).toHaveLength(1);
     expect(seller('SellerA#1').querySelector('[data-board-seller-expanded-travel]')).toBeNull();
 
-    // 賣家底下的物品列不顯示定位、找相似、單件前往與釘選按鈕
+    // 賣家底下的物品列只保留「在官方結果中定位」，不顯示找相似、單件前往與釘選按鈕
+    const locateSpy = vi.spyOn(runtime, 'locate').mockReturnValue(true);
     const row = seller('SellerA#1').querySelector<HTMLElement>('[data-board-entry-id="a2"]')!;
-    expect(row.querySelector('[data-board-locate]')).toBeNull();
+    const locateBtn = row.querySelector<HTMLElement>('[data-board-locate]');
+    expect(locateBtn).not.toBeNull();
+    locateBtn!.click();
+    expect(locateSpy).toHaveBeenCalledWith('a2');
     expect(row.querySelector('[data-board-similar]')).toBeNull();
     expect(row.querySelector('[data-board-travel]')).toBeNull();
     expect(row.querySelector('[data-board-pin]')).toBeNull();
@@ -757,9 +767,8 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     expect(container.querySelector('[data-board-price-chip]')).toBeNull();
   });
 
-  it('copies single-part stash search regex directly, warns on ambiguity, and expands multi-part regex', async () => {
-    const writeText = vi.fn(async () => undefined);
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  it('shows and copies single-part and multi-part stash search regex and warns on ambiguity', async () => {
+    const writeText = mockClipboard();
     ingest([
       rawResult({ id: 'r1', name: 'Doom Ward', priceType: '~b/o', amount: 2, currency: 'chaos' }),
       rawResult({ id: 'r2', name: 'Grim Coat', priceType: '~b/o', amount: 3, currency: 'chaos' }),
@@ -777,26 +786,35 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     container.querySelector<HTMLElement>('[data-board-seller-toggle]')!.click();
     await flush();
 
-    // 單段直接提供「複製搜尋字串」，不提供展開字串預覽箭頭
+    // 單段預設收合，提供「複製搜尋字串」一鍵複製，也可透過箭頭展開檢視字串
     expect(container.querySelector('[data-board-stash-regex]')).toBeNull();
-    expect(container.querySelector('[data-board-stash-regex-toggle]')).toBeNull();
+    expect(container.querySelector('[data-board-stash-regex-toggle]')).not.toBeNull();
     container.querySelector<HTMLElement>('[data-board-stash-regex-quick-copy]')!.click();
     await flush();
     expect(writeText).toHaveBeenLastCalledWith(
       '"Doom Ward|Grim Coat" "Vaal Regalia" "~b/o 2 chaos|~b/o 3 chaos"',
     );
+    await showRegex();
+
+    const parts = () =>
+      Array.from(container.querySelectorAll('[data-board-stash-regex-part] code'), (node) =>
+        node.textContent?.trim(),
+      );
+    expect(parts()).toEqual(['"Doom Ward|Grim Coat" "Vaal Regalia" "~b/o 2 chaos|~b/o 3 chaos"']);
+    const code = container.querySelector('[data-board-stash-regex-part] code')!;
+    expect(code.className).toContain('max-h-[4.8em]');
+    expect(code.className).toContain('select-all');
     expect(container.querySelector('[data-board-stash-regex-warning]')).toBeNull();
 
-    // 取消勾選 r3：Doom Ward + 3 chaos 的組合會誤中，明確警告（仍直接用複製按鈕複製）
+    // 取消勾選 r3：Doom Ward + 3 chaos 的組合會誤中，明確警告
     const picks = container.querySelectorAll<HTMLElement>('[data-board-pick]');
     picks[picks.length - 1].click();
     await flush();
     expect(container.querySelector('[data-board-stash-regex-warning]')?.textContent).toContain(
       '另有 1 件已載入的物品也會被標出',
     );
-    expect(container.querySelector('[data-board-stash-regex-part]')).toBeNull();
 
-    container.querySelector<HTMLElement>('[data-board-stash-regex-quick-copy]')!.click();
+    container.querySelector<HTMLElement>('[data-board-stash-regex-copy]')!.click();
     await flush();
     expect(writeText).toHaveBeenLastCalledWith(
       '"Doom Ward|Grim Coat" "Vaal Regalia" "~b/o 2 chaos|~b/o 3 chaos"',
@@ -819,11 +837,9 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     await flush();
     expect(container.querySelector('[data-board-stash-regex-quick-copy]')).toBeNull();
     expect(container.querySelector('[data-board-stash-regex-parts-toggle]')).not.toBeNull();
-    await showMultiPartRegex();
+    await showRegex();
     const partCodes = container.querySelectorAll('[data-board-stash-regex-part] code');
     expect(partCodes.length).toBeGreaterThan(1);
-    expect(partCodes[0].className).toContain('max-h-[4.8em]');
-    expect(partCodes[0].className).toContain('select-all');
     container.querySelector<HTMLElement>('[data-board-stash-regex-copy]')!.click();
     await flush();
     expect(writeText).toHaveBeenLastCalledWith(partCodes[0].textContent?.trim());
@@ -959,8 +975,7 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
   });
 
   it('groups seller items by stash tab, computes per-stash regex, and displays stash coordinates', async () => {
-    const writeText = vi.fn(async () => undefined);
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const writeText = mockClipboard();
     ingest([
       rawResult({
         id: 'r1',
@@ -1062,8 +1077,7 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
 
   it('excludes sold items from picked total and regex, supports per-stash toggle and seller travel', async () => {
     const travelSpy = vi.spyOn(runtime, 'travel').mockResolvedValue('travelled');
-    const writeText = vi.fn(async () => undefined);
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const writeText = mockClipboard();
     ingest([
       rawResult({
         id: 'a1',

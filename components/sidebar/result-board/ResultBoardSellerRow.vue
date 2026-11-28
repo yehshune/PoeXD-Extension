@@ -46,6 +46,7 @@ const emit = defineEmits<{
   pickGroup: [entries: readonly BoardEntry[]];
   toggleSeller: [];
   toggle: [id: string];
+  locate: [id: string];
   copyRegex: [text: string];
 }>();
 
@@ -283,13 +284,8 @@ const allSold = computed(
           <Loader2 v-if="sellerBusy" class="animate-spin" />
           <Home v-else />
         </Button>
-        <ChevronUp
-          v-if="open"
-          class="size-[var(--control-icon-sm)] shrink-0 text-muted-foreground/70 transition-colors group-hover/header:text-foreground"
-          aria-hidden="true"
-        />
-        <ChevronDown
-          v-else
+        <component
+          :is="open ? ChevronUp : ChevronDown"
           class="size-[var(--control-icon-sm)] shrink-0 text-muted-foreground/70 transition-colors group-hover/header:text-foreground"
           aria-hidden="true"
         />
@@ -318,6 +314,7 @@ const allSold = computed(
         @pick="emit('pick', $event)"
         @pick-group="emit('pickGroup', $event)"
         @toggle="emit('toggle', $event)"
+        @locate="emit('locate', $event)"
         @copy-regex="emit('copyRegex', $event)"
       />
     </div>

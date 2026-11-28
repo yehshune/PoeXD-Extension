@@ -1812,6 +1812,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.regex.part': '第 {index}/{count} 段',
   'resultBoard.regex.copy': '复制仓库搜索 regex',
   'resultBoard.regex.copyShort': '复制搜索字符串',
+  'resultBoard.regex.show': '显示字符串',
   'resultBoard.regex.hide': '收起字符串',
   'resultBoard.regex.parts': '字符串分 {count} 段',
   'resultBoard.regex.copied': '已复制仓库搜索 regex',

@@ -91,7 +91,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   /** 使用者取消勾選的結果 id（預設勾選每位賣家的可直購結果） */
   const unpicked = ref<ReadonlySet<string>>(new Set());
   const expandedIds = ref<ReadonlySet<string>>(new Set());
-  const expandedSellers = ref<ReadonlySet<string>>(new Set());
+  const expandedSeller = ref<string | null>(null);
   /** 釘選清單同步來的已釘選 id，用來在看板上高亮 Pin 按鈕 */
   const pinnedIds = ref<ReadonlySet<string>>(new Set());
 
@@ -330,7 +330,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   }
 
   const isExpanded = (id: string): boolean => expandedIds.value.has(id);
-  const isSellerExpanded = (account: string): boolean => expandedSellers.value.has(account);
+  const isSellerExpanded = (account: string): boolean => expandedSeller.value === account;
   const hasAnyExpanded = computed(() =>
     filteredEntries.value.some((entry) => expandedIds.value.has(entry.id)),
   );
@@ -347,9 +347,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
 
   /** 一次只展開一位賣家：展開另一位時收合其他人，避免清單攤得太長。 */
   function toggleSellerExpanded(account: string): void {
-    expandedSellers.value = expandedSellers.value.has(account)
-      ? new Set([...expandedSellers.value].filter((item) => item !== account))
-      : new Set([account]);
+    expandedSeller.value = expandedSeller.value === account ? null : account;
   }
 
   function toggleExpandAll(): void {
@@ -375,7 +373,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
         tone: 'default',
       });
     }
-    expandedSellers.value = new Set([account]);
+    expandedSeller.value = account;
     view.value = 'sellers';
   }
 
@@ -424,7 +422,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     () => {
       unpicked.value = new Set();
       expandedIds.value = new Set();
-      expandedSellers.value = new Set();
+      expandedSeller.value = null;
       modConditions.value = [];
       modPickerQuery.value = '';
       modQuickFilter.value = 'all';

@@ -1809,6 +1809,7 @@ export const ZH_TW_MESSAGES = {
   'resultBoard.regex.part': '第 {index}/{count} 段',
   'resultBoard.regex.copy': '複製倉庫搜尋 regex',
   'resultBoard.regex.copyShort': '複製搜尋字串',
+  'resultBoard.regex.show': '顯示字串',
   'resultBoard.regex.hide': '收合字串',
   'resultBoard.regex.parts': '字串分 {count} 段',
   'resultBoard.regex.copied': '已複製倉庫搜尋 regex',
