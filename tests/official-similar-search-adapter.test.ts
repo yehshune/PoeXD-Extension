@@ -5,6 +5,7 @@ import type { HostSearchObject, HostVuexStore } from '@/entrypoints/main-world/h
 import {
   initOfficialSimilarSearchAdapter,
   readSimilarState,
+  reorderSimilarSearch,
   restoreUserSearch,
   showSimilarBatch,
 } from '@/entrypoints/main-world/official-similar-search-adapter';
@@ -173,6 +174,62 @@ describe('官方 store adapter：找相似的合成搜尋批次', () => {
     const missing = await requestMainWorld('similar.activate', { localId: 'poexd_similar_gone' });
     expect(missing).toMatchObject({ ok: false, code: 'SIMILAR_ACTIVATE_FAILED' });
     expect(official.search.active?.localId).toBe('poexd_similar_strict');
+  });
+
+  it('similar.reorder 原地重排既有批次順序：不清空重建、不重送物品，ID 不符或切換失敗時回滾', async () => {
+    await showBatch('poexd_similar_similarity', ['a', 'b', 'c']);
+    const beforeBatchId = official.find('poexd_similar_similarity')?.results[0].id;
+    const commitSpy = vi.mocked(official.store.commit);
+    commitSpy.mockClear();
+
+    const ok = await requestMainWorld('similar.reorder', {
+      localId: 'poexd_similar_similarity',
+      resultIds: ['c', 'a', 'b'],
+    });
+    expect(ok).toEqual({ ok: true, data: null });
+    expect(official.find('poexd_similar_similarity')?.results[0].id).toBe(beforeBatchId);
+    expect(official.find('poexd_similar_similarity')?.results[0].result).toEqual(['c', 'a', 'b']);
+    // 已經在該批次上，不應呼叫 clearSearchResults / addSearchResult / setSearchActive
+    expect(commitSpy).not.toHaveBeenCalled();
+
+    // 不符既有已快取物品集合時拒絕，保留原本順序（讓呼叫端退回 show-batch）
+    const mismatch = await requestMainWorld('similar.reorder', {
+      localId: 'poexd_similar_similarity',
+      resultIds: ['c', 'a', 'missing'],
+    });
+    expect(mismatch).toMatchObject({ ok: false, code: 'SIMILAR_REORDER_FAILED' });
+    expect(official.find('poexd_similar_similarity')?.results[0].result).toEqual(['c', 'a', 'b']);
+
+    // 非合成搜尋與重複 ID 在驗證層與 adapter 層皆拒絕
+    expect(
+      await requestMainWorld('similar.reorder', {
+        localId: 'search_1',
+        resultIds: ['u2', 'u1'],
+      }),
+    ).toMatchObject({ ok: false, code: 'INVALID_REQUEST' });
+    expect(
+      await requestMainWorld('similar.reorder', {
+        localId: 'poexd_similar_similarity',
+        resultIds: ['a', 'a', 'b'],
+      }),
+    ).toMatchObject({ ok: false, code: 'INVALID_REQUEST' });
+    expect(
+      reorderSimilarSearch(
+        { localId: 'poexd_similar_similarity', resultIds: ['a', 'a', 'b'] },
+        official.store,
+      ),
+    ).toMatchObject({ success: false });
+
+    // 從其他分頁原地重排並切回時，若 setSearchActive 失敗需完整還原原本順序
+    await requestMainWorld('similar.activate', { localId: 'search_1' });
+    official.failing.add('setSearchActive');
+    const failedActivate = await requestMainWorld('similar.reorder', {
+      localId: 'poexd_similar_similarity',
+      resultIds: ['b', 'c', 'a'],
+    });
+    expect(failedActivate).toMatchObject({ ok: false, code: 'SIMILAR_REORDER_FAILED' });
+    expect(official.find('poexd_similar_similarity')?.results[0].result).toEqual(['c', 'a', 'b']);
+    expect(official.search.active?.localId).toBe('search_1');
   });
 
   it('回到我的搜尋：移除所有合成搜尋並讓使用者的搜尋顯示', async () => {

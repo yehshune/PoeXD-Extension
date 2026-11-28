@@ -582,67 +582,63 @@ function handleHeaderDblClick(event: MouseEvent): void {
       <div
         class="flex flex-wrap items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
       >
-        <!-- 步驟 1（有既有結果時）：左側返回結果，右側套用並重搜 -->
-        <template v-if="panelStep === 'configure'">
-          <Button
-            v-if="hasResults"
-            size="sm"
-            variant="ghost"
-            data-similar-collapse
-            @click="editorOpen = false"
-          >
-            <ArrowLeft aria-hidden="true" />
-            {{ t('similarSearch.backToResults') }}
-          </Button>
-          <span
-            class="inline-flex min-w-0 flex-1 items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
-            :class="statusTone"
-            data-similar-status
-          >
-            <span v-if="!hasResults && statusText" class="truncate" :title="statusText">{{
-              statusText
-            }}</span>
-          </span>
-          <Button size="sm" data-similar-start :disabled="!state.draft" @click="emit('start')">
-            <RefreshCw v-if="hasResults" aria-hidden="true" />
-            <Search v-else aria-hidden="true" />
-            {{ startButtonLabel }}
-          </Button>
-        </template>
+        <Button
+          v-if="panelStep === 'configure' && hasResults"
+          size="sm"
+          variant="ghost"
+          data-similar-collapse
+          @click="editorOpen = false"
+        >
+          <ArrowLeft aria-hidden="true" />
+          {{ t('similarSearch.backToResults') }}
+        </Button>
 
-        <!-- 步驟 2（搜尋中）：只留即時進度與停止鈕 -->
-        <template v-else-if="panelStep === 'running'">
+        <span
+          class="inline-flex min-w-0 flex-1 items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
+          :class="panelStep === 'running' ? 'text-muted-foreground' : statusTone"
+          data-similar-status
+        >
+          <Loader2
+            v-if="panelStep === 'running'"
+            class="size-[var(--control-icon-sm)] shrink-0 animate-spin text-primary"
+            aria-hidden="true"
+          />
           <span
-            class="inline-flex min-w-0 flex-1 items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
-            data-similar-status
+            v-if="(panelStep !== 'configure' || !hasResults) && statusText"
+            class="truncate"
+            :title="statusText"
+            >{{ statusText }}</span
           >
-            <Loader2
-              class="size-[var(--control-icon-sm)] shrink-0 animate-spin text-primary"
-              aria-hidden="true"
-            />
-            <span class="truncate" :title="statusText">{{ statusText }}</span>
-          </span>
-          <Button
-            size="sm"
-            variant="outline"
-            data-similar-stop
-            :title="t('similarSearch.stopTitle')"
-            @click="emit('stop')"
-          >
-            <Square class="fill-current" aria-hidden="true" />
-            {{ t('similarSearch.stop') }}
-          </Button>
-        </template>
+        </span>
+
+        <!-- 步驟 1（設定條件）：主動作開始／重搜 -->
+        <Button
+          v-if="panelStep === 'configure'"
+          size="sm"
+          data-similar-start
+          :disabled="!state.draft"
+          @click="emit('start')"
+        >
+          <RefreshCw v-if="hasResults" aria-hidden="true" />
+          <Search v-else aria-hidden="true" />
+          {{ startButtonLabel }}
+        </Button>
+
+        <!-- 步驟 2（搜尋中）：只留停止鈕 -->
+        <Button
+          v-else-if="panelStep === 'running'"
+          size="sm"
+          variant="outline"
+          data-similar-stop
+          :title="t('similarSearch.stopTitle')"
+          @click="emit('stop')"
+        >
+          <Square class="fill-current" aria-hidden="true" />
+          {{ t('similarSearch.stop') }}
+        </Button>
 
         <!-- 步驟 3（檢視結果）：聚焦「深入搜尋」主行動與「清除結果」次行動 -->
         <template v-else>
-          <span
-            class="inline-flex min-w-0 flex-1 items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
-            :class="statusTone"
-            data-similar-status
-          >
-            <span class="truncate" :title="statusText">{{ statusText }}</span>
-          </span>
           <Button
             size="sm"
             variant="outline"

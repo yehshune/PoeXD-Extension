@@ -37,6 +37,12 @@ export interface SimilarActivateRequest {
   localId: string;
 }
 
+export interface SimilarReorderRequest {
+  localId: string;
+  /** 重新排序後的結果 ID（必須與既有批次的已快取物品集合一致） */
+  resultIds: string[];
+}
+
 export interface SimilarRestoreRequest {
   /** 要移除的合成 search；沒有前綴的會被略過 */
   localIds: string[];
@@ -63,6 +69,7 @@ export interface SimilarStateResponse {
 export interface SimilarSearchRpcMethodMap {
   'similar.show-batch': { request: SimilarShowBatchRequest; response: SimilarShowBatchResponse };
   'similar.activate': { request: SimilarActivateRequest; response: null };
+  'similar.reorder': { request: SimilarReorderRequest; response: null };
   'similar.restore': { request: SimilarRestoreRequest; response: SimilarRestoreResponse };
   'similar.state': { request: SimilarStateRequest; response: SimilarStateResponse };
 }
@@ -126,6 +133,21 @@ function validateShowBatch(raw: unknown): Validation<SimilarShowBatchRequest> {
   };
 }
 
+function validateReorder(raw: unknown): Validation<SimilarReorderRequest> {
+  if (!isRecord(raw) || !isSimilarLocalId(raw.localId)) return INVALID;
+  if (
+    !Array.isArray(raw.resultIds) ||
+    raw.resultIds.length === 0 ||
+    raw.resultIds.length > SIMILAR_BATCH_MAX_ITEMS
+  ) {
+    return INVALID;
+  }
+  const resultIds = raw.resultIds.map((id) => readNonEmptyString(id));
+  if (!resultIds.every((id): id is string => id !== undefined)) return INVALID;
+  if (new Set(resultIds).size !== resultIds.length) return INVALID;
+  return { ok: true, value: { localId: raw.localId.trim(), resultIds } };
+}
+
 function validateRestore(raw: unknown): Validation<SimilarRestoreRequest> {
   if (!isRecord(raw)) return INVALID;
   const localIds = readIdList(raw.localIds);
@@ -162,6 +184,10 @@ export const SIMILAR_SEARCH_RPC_CODECS = {
       const localId = isRecord(raw) ? readNonEmptyString(raw.localId) : undefined;
       return localId ? { ok: true, value: { localId } } : INVALID;
     },
+    validateResponse: validateNull,
+  },
+  'similar.reorder': {
+    validateRequest: validateReorder,
     validateResponse: validateNull,
   },
   'similar.restore': {

@@ -2028,4 +2028,40 @@ describe('Tier Stat Category Ownership & Lifecycle Contracts', () => {
       type: 'wand',
     });
   });
+
+  it('53. Store subscriber skips result-only mutations (setSearchActive/addSearchResult) and still reacts to filter mutations', () => {
+    let subscriber: ((mutation: unknown, state: unknown) => void) | undefined;
+    mockStore.subscribe = vi.fn((fn) => {
+      subscriber = fn;
+      return () => {
+        subscriber = undefined;
+      };
+    });
+    (mockStore.state!.persistent as any).filters = {
+      type_filters: { filters: { category: { option: 'weapon.wand' } } },
+    };
+    tagFilterDomElements();
+    expect(subscriber).toBeTypeOf('function');
+    expect(getOfficialCategorySnapshot()).toBe('wand');
+
+    // 結果列表專用 mutation（如 setSearchActive、addSearchResult）不應觸發篩選 DOM 重標記或分類同步
+    (mockStore.state!.persistent as any).filters = {
+      type_filters: { filters: { category: { option: 'armour.helmet' } } },
+    };
+    mockBridge.dispatchEvent.mockClear();
+    subscriber!({ type: 'setSearchActive', payload: { localId: 'poexd_similar_strict' } }, {});
+    subscriber!({ type: 'addSearchResult', payload: {} }, {});
+    subscriber!({ type: 'clearSearchResults', payload: {} }, {});
+    subscriber!({ type: 'setItemForSearchResult', payload: {} }, {});
+    subscriber!({ type: 'resetActiveUnreadHits', payload: {} }, {});
+    expect(getOfficialCategorySnapshot()).toBe('wand');
+    expect(mockBridge.dispatchEvent).not.toHaveBeenCalled();
+
+    // 表單篩選 mutation 照常同步並派發分類變更
+    subscriber!({ type: 'setPropertyFilter', payload: {} }, {});
+    expect(getOfficialCategorySnapshot()).toBe('helmet');
+    expect(mockBridge.dispatchEvent).toHaveBeenCalledWith('poexd-equipment-type-changed', {
+      type: 'helmet',
+    });
+  });
 });

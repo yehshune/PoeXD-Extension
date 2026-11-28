@@ -167,7 +167,6 @@ class SimilarRun {
   private readonly maxSearches: number;
   private readonly maxNewFetched: number;
   private dropped: string[] = [];
-  private lastCriteria?: SimilarBatchCriteria;
   private marketWeights?: Record<string, number>;
   private activeCountMin?: number;
   private strictStoppedEarly = false;
@@ -281,7 +280,9 @@ class SimilarRun {
     return prices;
   }
 
-  private async search(options: SearchCallOptions): Promise<SimilarSearchResponse> {
+  private async search(
+    options: SearchCallOptions,
+  ): Promise<{ response: SimilarSearchResponse; criteria: SimilarBatchCriteria }> {
     if (this.searches >= this.maxSearches) throw new RunStop('search-limit');
     this.checkAborted();
     const query = buildSimilarSearchQuery(this.draft, options);
@@ -291,7 +292,7 @@ class SimilarRun {
     const propertyCount = this.draft.properties.filter((property) => property.enabled).length;
     const sortRecord = query.body.sort as Record<string, unknown> | undefined;
     const sort: 'price' | 'weight' = sortRecord && 'statgroup.0' in sortRecord ? 'weight' : 'price';
-    this.lastCriteria = {
+    const criteria: SimilarBatchCriteria = {
       sort,
       keptReferenceCount: Math.max(0, referenceCount - query.dropped.length),
       requiredCount,
@@ -318,15 +319,19 @@ class SimilarRun {
     this.checkAborted();
     if (!outcome.ok)
       throw new RunStop(outcome.rateLimited ? 'rate-limited' : 'error', outcome.error);
-    return outcome.data;
+    return { response: outcome.data, criteria };
   }
 
   /** 執行一次加權排序查詢，若被官方截在 10,000 筆則依當下權重尺度拉高一次 `weightMin` 防截斷 */
   private async searchUnclippedWeighted(
     options: SearchCallOptions,
     countMin: number | undefined,
-  ): Promise<{ response: SimilarSearchResponse; weightMin?: number }> {
-    let response = await this.search(options);
+  ): Promise<{
+    response: SimilarSearchResponse;
+    criteria: SimilarBatchCriteria;
+    weightMin?: number;
+  }> {
+    let { response, criteria } = await this.search(options);
     let weightMin = options.weightMin;
     if (response.total >= SIMILAR_RUN_LIMITS.clipped && this.remainingSearches() > 0) {
       const metrics = this.keptReferenceMetrics(options);
@@ -334,13 +339,14 @@ class SimilarRun {
       const raisedMin = roundMin(metrics.weightSum * (this.draft.tolerance / 100) * countShare);
       if (raisedMin > 0) {
         const unclipped = await this.search({ ...options, weightMin: raisedMin });
-        if (unclipped.total > 0) {
-          response = unclipped;
+        if (unclipped.response.total > 0) {
+          response = unclipped.response;
+          criteria = unclipped.criteria;
           weightMin = raisedMin;
         }
       }
     }
-    return { response, ...(weightMin !== undefined ? { weightMin } : {}) };
+    return { response, criteria, ...(weightMin !== undefined ? { weightMin } : {}) };
   }
 
   /**
@@ -353,7 +359,7 @@ class SimilarRun {
   ): Promise<{ response: SimilarSearchResponse; countMin: number | undefined } | undefined> {
     let countMin = initialCountMin;
     this.activeCountMin = countMin;
-    let response = await this.search({
+    let { response, criteria } = await this.search({
       phase,
       ...(countMin !== undefined ? { countMin } : {}),
       sort: 'price',
@@ -361,10 +367,10 @@ class SimilarRun {
     if (response.total === 0 && countMin !== undefined && countMin > 1) {
       countMin -= 1;
       this.activeCountMin = countMin;
-      response = await this.search({ phase, countMin, sort: 'price' });
+      ({ response, criteria } = await this.search({ phase, countMin, sort: 'price' }));
     }
     if (response.total === 0) return undefined;
-    const { scored, pageScored } = await this.addBatch(phase, response, { countMin });
+    const { scored, pageScored } = await this.addBatch(phase, response, { countMin, criteria });
     const floorPrices = this.pricesOf(pageScored);
     if (floorPrices.length > 0) {
       this.floorPrice = Math.min(...floorPrices);
@@ -394,14 +400,18 @@ class SimilarRun {
     const caps = computeStaircaseCaps(floorPrice, upperPrice, this.remainingSearches());
     for (const cap of caps) {
       if (this.remainingSearches() === 0 || this.remainingFetchBudget() === 0) break;
-      const response = await this.search({
+      const { response, criteria } = await this.search({
         phase,
         ...(countMin !== undefined ? { countMin } : {}),
         priceMax: cap,
         statWeights,
         sort: 'weight',
       });
-      const { scored } = await this.addBatch(phase, response, { countMin, priceMax: cap });
+      const { scored } = await this.addBatch(phase, response, {
+        countMin,
+        priceMax: cap,
+        criteria,
+      });
       this.recordProbe(cap, scored);
     }
   }
@@ -470,7 +480,7 @@ class SimilarRun {
     }
     const priceMin = normalizePriceMin(meta.priceMin);
     const priceMax = normalizePriceMax(meta.priceMax);
-    const criteria = kind === 'similarity' ? undefined : (meta.criteria ?? this.lastCriteria);
+    const criteria = kind === 'similarity' ? undefined : meta.criteria;
     return {
       key,
       kind,
@@ -513,8 +523,8 @@ class SimilarRun {
   private async runStrict(): Promise<SimilarStopReason | undefined> {
     if (this.draft.goal !== 'upgrade') {
       // 同級模式採價格由低到高排序，不會被 10,000 筆截斷成高配裝：命中 ≥ 10 筆直接結束
-      const response = await this.search({ phase: 'strict' });
-      const { scored } = await this.addBatch('strict', response);
+      const { response, criteria } = await this.search({ phase: 'strict' });
+      const { scored } = await this.addBatch('strict', response, { criteria });
       this.captureStrictPrice(scored);
       if (response.total >= SIMILAR_RUN_LIMITS.enough) {
         this.strictStoppedEarly = true;
@@ -532,11 +542,11 @@ class SimilarRun {
       | {
           response: SimilarSearchResponse;
           weightMin?: number;
-          criteria?: SimilarBatchCriteria;
+          criteria: SimilarBatchCriteria;
         }
       | undefined;
     for (;;) {
-      const response = await this.search({
+      const attempt = await this.search({
         phase: 'strict',
         ...(weightMin !== undefined ? { weightMin } : {}),
       }).catch((error: unknown) => {
@@ -544,10 +554,11 @@ class SimilarRun {
           return undefined;
         throw error;
       });
-      if (!response) break;
+      if (!attempt) break;
+      const { response, criteria } = attempt;
       const isClipped = response.total >= SIMILAR_RUN_LIMITS.clipped;
       if (response.total >= SIMILAR_RUN_LIMITS.enough && !isClipped) {
-        const { scored } = await this.addBatch('strict', response, { weightMin });
+        const { scored } = await this.addBatch('strict', response, { weightMin, criteria });
         this.captureStrictPrice(scored);
         this.strictStoppedEarly = true;
         return 'enough';
@@ -556,7 +567,7 @@ class SimilarRun {
         clipped = {
           response,
           ...(weightMin !== undefined ? { weightMin } : {}),
-          ...(this.lastCriteria ? { criteria: this.lastCriteria } : {}),
+          criteria,
         };
         lo = weightMin ?? lo;
         weightMin = nextWeightMin(lo, hi, STRICT_RAISE);
@@ -567,7 +578,7 @@ class SimilarRun {
         weightMin = nextWeightMin(lo, hi, STRICT_RAISE);
         continue;
       }
-      const { scored } = await this.addBatch('strict', response, { weightMin });
+      const { scored } = await this.addBatch('strict', response, { weightMin, criteria });
       this.captureStrictPrice(scored);
       if (isClipped) {
         this.strictStoppedEarly = true;
@@ -610,17 +621,21 @@ class SimilarRun {
       return 'enough';
     }
 
-    const { response: ceilingResponse, weightMin: ceilingWeightMin } =
-      await this.searchUnclippedWeighted(
-        {
-          phase: 'ceiling',
-          ...(floor.countMin !== undefined ? { countMin: floor.countMin } : {}),
-        },
-        floor.countMin,
-      );
+    const {
+      response: ceilingResponse,
+      criteria: ceilingCriteria,
+      weightMin: ceilingWeightMin,
+    } = await this.searchUnclippedWeighted(
+      {
+        phase: 'ceiling',
+        ...(floor.countMin !== undefined ? { countMin: floor.countMin } : {}),
+      },
+      floor.countMin,
+    );
     const { scored: ceilingScored } = await this.addBatch('ceiling', ceilingResponse, {
       countMin: floor.countMin,
       weightMin: ceilingWeightMin,
+      criteria: ceilingCriteria,
     });
     const ceilingPrices = this.pricesOf(ceilingScored);
     if (ceilingPrices.length > 0) {
@@ -661,13 +676,17 @@ class SimilarRun {
     let hi = Infinity;
     let weightMin = roundMin((initialMetrics.weightSum * this.draft.tolerance) / 100);
     for (;;) {
-      const response = await this.search({
+      const { response, criteria } = await this.search({
         phase: 'relaxed',
         weightMin,
         ...(countMin !== undefined ? { countMin } : {}),
         ...(combinedWeights ? { statWeights: combinedWeights } : {}),
       });
-      const { scored } = await this.addBatch('relaxed', response, { weightMin, countMin });
+      const { scored } = await this.addBatch('relaxed', response, {
+        weightMin,
+        countMin,
+        criteria,
+      });
       const prices = this.pricesOf(scored);
       if (prices.length > 0) this.recordProbe(medianOf(prices), scored);
 
@@ -716,7 +735,7 @@ class SimilarRun {
         this.sweepExhausted = true;
         break;
       }
-      const response = await this.search({
+      const { response, criteria } = await this.search({
         phase: 'deeper',
         countMin: this.activeCountMin,
         priceMin: cursor,
@@ -730,6 +749,7 @@ class SimilarRun {
       const { scored, pageScored } = await this.addBatch('deeper', response, {
         countMin: this.activeCountMin,
         priceMin: cursor,
+        criteria,
       });
       const prices = this.pricesOf(pageScored);
       if (prices.length > 0) {
@@ -782,7 +802,7 @@ class SimilarRun {
     if (gapCaps.length > 0) {
       for (const cap of gapCaps) {
         if (this.remainingSearches() === 0 || this.remainingFetchBudget() === 0) break;
-        const response = await this.search({
+        const { response, criteria } = await this.search({
           phase: 'deeper',
           ...(this.activeCountMin !== undefined ? { countMin: this.activeCountMin } : {}),
           priceMax: cap,
@@ -792,6 +812,7 @@ class SimilarRun {
         const { scored } = await this.addBatch('deeper', response, {
           countMin: this.activeCountMin,
           priceMax: cap,
+          criteria,
         });
         this.recordProbe(cap, scored);
       }
@@ -808,7 +829,7 @@ class SimilarRun {
       this.activeCountMin -= 1;
       this.sweepPriceMin = undefined;
       this.sweepExhausted = false;
-      const { response, weightMin } = await this.searchUnclippedWeighted(
+      const { response, criteria, weightMin } = await this.searchUnclippedWeighted(
         {
           phase: 'deeper',
           countMin: this.activeCountMin,
@@ -820,6 +841,7 @@ class SimilarRun {
       const { scored } = await this.addBatch('deeper', response, {
         countMin: this.activeCountMin,
         weightMin,
+        criteria,
       });
       const prices = this.pricesOf(scored);
       if (prices.length > 0) this.recordProbe(medianOf(prices), scored);

@@ -60,6 +60,7 @@ const similarRpc: SimilarSessionRpc = {
   show: (request) => requestMainWorld('similar.show-batch', request, { timeoutMs: RPC_TIMEOUT_MS }),
   activate: (localId) =>
     requestMainWorld('similar.activate', { localId }, { timeoutMs: RPC_TIMEOUT_MS }),
+  reorder: (request) => requestMainWorld('similar.reorder', request, { timeoutMs: RPC_TIMEOUT_MS }),
   restore: (request) => requestMainWorld('similar.restore', request, { timeoutMs: RPC_TIMEOUT_MS }),
 };
 

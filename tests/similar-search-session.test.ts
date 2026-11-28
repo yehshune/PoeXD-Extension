@@ -480,6 +480,155 @@ describe('SimilarSearchSession', () => {
     expect(sessionWithExtras.getState().paretoChart).toBeUndefined();
     void session;
   });
+
+  it('分頁切換採樂觀更新：RPC 未回傳前先切亮目標分頁，失敗回滾且快速連點不覆寫較新切換', async () => {
+    const { session, rpc } = setup([3, 8]);
+    await session.open('source', ANCHOR);
+    await session.start();
+    expect(session.getState().activeKey).toBe('similarity');
+
+    // 1. 樂觀更新並在失敗時回滾
+    let resolveFirst!: (value: unknown) => void;
+    rpc.activate.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        }) as never,
+    );
+    const failedSwitch = session.activate('strict');
+    expect(session.getState().activeKey).toBe('strict');
+    resolveFirst({ ok: false, code: 'SIMILAR_ACTIVATE_FAILED', error: 'boom' });
+    await failedSwitch;
+    expect(session.getState().activeKey).toBe('similarity');
+
+    // 2. 快速連點鏈式失敗（similarity → strict 敗 → floor 敗）：回滾到最後確認的 similarity 而非失敗的 strict
+    let resolveB!: (value: unknown) => void;
+    let resolveC!: (value: unknown) => void;
+    rpc.activate
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveB = resolve;
+          }) as never,
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveC = resolve;
+          }) as never,
+      );
+    const clickB = session.activate('strict');
+    const clickC = session.activate('floor');
+    expect(session.getState().activeKey).toBe('floor');
+    resolveB({ ok: false, code: 'SIMILAR_ACTIVATE_FAILED', error: 'b-fail' });
+    await clickB;
+    expect(session.getState().activeKey).toBe('floor');
+    resolveC({ ok: false, code: 'SIMILAR_ACTIVATE_FAILED', error: 'c-fail' });
+    await clickC;
+    expect(session.getState().activeKey).toBe('similarity');
+
+    // 3. 切回我的搜尋：在 RPC 確認前不得提早解除 isSimilarBatchActive（ADR-0020 Decision 8）
+    let resolveHome!: (value: unknown) => void;
+    rpc.activate.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveHome = resolve;
+        }) as never,
+    );
+    const toHome = session.activate(HOME_BATCH_KEY);
+    expect(session.getState().activeKey).toBe(HOME_BATCH_KEY);
+    expect(isSimilarBatchActive()).toBe(true);
+    resolveHome({ ok: true, data: null });
+    await toHome;
+    expect(isSimilarBatchActive()).toBe(false);
+  });
+
+  it('切換彙整排序優先走輕量 reorder RPC，失敗時自動退回完整 show-batch；中途切分頁失敗亦回滾 sortMode', async () => {
+    const cache = new TradeResultCache();
+    cache.ingestResult(chestResult('source', { life: 100, fire: 90, evasion: 50 }), {
+      sourceSearchId: 'user-search',
+      league: 'Covens',
+    });
+    const a = {
+      ...chestResult('a', { life: 100, fire: 90, evasion: 50 }),
+      listing: { price: { amount: 50, currency: 'divine' } },
+    };
+    const b = {
+      ...chestResult('b', { life: 90, fire: 80, evasion: 45 }),
+      listing: { price: { amount: 1, currency: 'divine' } },
+    };
+    const reorder = vi.fn(async () => ({ ok: true as const, data: null }));
+    const rpc = {
+      show: vi.fn(async (request: SimilarShowBatchRequest) => ({
+        ok: true as const,
+        data: { localId: request.localId, previousLocalId: 'search_1' },
+      })),
+      activate: vi.fn(async () => ({ ok: true as const, data: null })),
+      reorder,
+      restore: vi.fn(async () => ({ ok: true as const, data: { restored: true } })),
+    };
+    const session = new SimilarSearchSession({
+      version: 'poe1',
+      cache,
+      getLeague: () => 'Covens',
+      loadEnglishStats: async () => englishStatText,
+      readStatus: async () => undefined,
+      readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
+      loadPriceInDivine: async () => (entry) =>
+        (entry.listing as { price?: { amount?: number } } | undefined)?.price?.amount,
+      createTransport: () => ({
+        search: vi.fn(async () => ({
+          ok: true as const,
+          data: { id: 'q1', result: ['a', 'b'], total: 10 },
+        })),
+        fetch: vi.fn(async () => ({ ok: true as const, data: [a, b] })),
+        dispose: vi.fn(),
+      }),
+      rpc,
+      notify: vi.fn(),
+      translate: (key) => key,
+    });
+    await session.open('source', ANCHOR);
+    await session.start();
+    rpc.show.mockClear();
+
+    // 1. reorder 成功：只送 ID 陣列，不重打 show-batch
+    await session.setSortMode('price');
+    expect(reorder).toHaveBeenCalledWith({
+      localId: 'poexd_similar_similarity',
+      resultIds: ['b', 'a'],
+    });
+    expect(rpc.show).not.toHaveBeenCalled();
+    expect(session.getState().sortMode).toBe('price');
+
+    // 2. reorder 失敗：自動退回 show-batch 完成重排
+    reorder.mockResolvedValueOnce({
+      ok: false as const,
+      code: 'SIMILAR_REORDER_FAILED',
+      error: 'mismatch',
+    } as never);
+    await session.setSortMode('similarity');
+    expect(rpc.show).toHaveBeenCalledTimes(1);
+    expect(session.getState().sortMode).toBe('similarity');
+
+    // 3. 排序進行中立刻切往 strict 且 reorder 失敗：回滾 sortMode 而不搶回 activeKey
+    let resolveFailReorder!: (value: unknown) => void;
+    reorder.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFailReorder = resolve;
+        }) as never,
+    );
+    rpc.show.mockClear();
+    const sortTask = session.setSortMode('price');
+    const tabTask = session.activate('strict');
+    await tabTask;
+    resolveFailReorder({ ok: false, code: 'SIMILAR_REORDER_FAILED', error: 'mismatch' });
+    await sortTask;
+    expect(rpc.show).not.toHaveBeenCalled();
+    expect(session.getState().activeKey).toBe('strict');
+    expect(session.getState().sortMode).toBe('similarity');
+  });
 });
 
 describe('SimilarSearchSession 與結果看板', () => {

@@ -184,12 +184,31 @@ export function unsubscribeStore(): void {
   subscribedStore = null;
 }
 
+/** 僅異動搜尋結果列表與分頁的 Vuex mutation，不影響篩選表單分類或詞綴 DOM */
+const RESULT_ONLY_MUTATIONS: ReadonlySet<string> = new Set([
+  'setSearchActive',
+  'addSearchQuery',
+  'addSearchResult',
+  'clearSearchResults',
+  'removeCurrentSearch',
+  'setItemForSearchResult',
+  'resetActiveUnreadHits',
+]);
+
+function readMutationType(mutation: unknown): string | undefined {
+  if (!mutation || typeof mutation !== 'object') return undefined;
+  const type = (mutation as { type?: unknown }).type;
+  return typeof type === 'string' ? type : undefined;
+}
+
 function ensureStoreSubscribed(store: HostVuexStore) {
   if (subscribedStore === store && storeUnsubscribe) return;
   unsubscribeStore();
   subscribedStore = store;
   if (typeof store.subscribe === 'function') {
-    const unsub = store.subscribe(() => {
+    const unsub = store.subscribe((mutation) => {
+      const type = readMutationType(mutation);
+      if (type && RESULT_ONLY_MUTATIONS.has(type)) return;
       syncOfficialCategoryFromStore();
       tagFilterDomElements();
     });

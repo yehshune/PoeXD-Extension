@@ -8,11 +8,13 @@
  * - `setSearchActive({ localId })` 切換顯示中的 search；`removeCurrentSearch` 移除顯示中的 search 並清空 active。
  * - 官方「搜尋」會先移除顯示中的 search 再建立新的，所以停在合成 search 時按搜尋會取代它。
  *
- * 只動 `poexd_similar_` 前綴的 search；任何 mutation 失敗都以 `_withCommit` 還原到呼叫前的狀態。
+ * 只動 `poexd_similar_` 前綴的 search；`reorderSimilarSearch` 透過 `_withCommit` 原地更新 `batch.result`
+ * 以免重建全部結果列（失敗時呼叫端自動退回 `showSimilarBatch`）；任何寫入失敗都以 `_withCommit` 還原。
  */
 import { rpcFail } from '@/utils/cross-world-rpc';
 import {
   isSimilarLocalId,
+  type SimilarReorderRequest,
   type SimilarRestoreRequest,
   type SimilarShowBatchRequest,
   type SimilarShowBatchResponse,
@@ -188,6 +190,54 @@ export function activateSimilarSearch(localId: string, store: HostVuexStore | nu
   return { success: true, data: null };
 }
 
+/**
+ * 原地重排既有合成批次的結果 ID 順序（不重送完整物品 JSON、不清空重建批次）。
+ * 僅接受與既有已快取物品完全相同的 ID 集合；不符時回傳失敗讓呼叫端退回 `showSimilarBatch`。
+ */
+export function reorderSimilarSearch(
+  params: SimilarReorderRequest,
+  store: HostVuexStore | null,
+): Outcome<null> {
+  if (!isSimilarLocalId(params.localId)) {
+    return { success: false, error: `Not a Similar Item Search localId: ${params.localId}` };
+  }
+  const checked = requireStore(store, ['setSearchActive']);
+  if (!checked.ok) return { success: false, error: checked.error };
+  const activeStore = checked.store;
+  const target = findSearch(activeStore, params.localId);
+  const batch = target?.results[0];
+  if (!target || !batch || !batch.items) {
+    return { success: false, error: `Reorder target not ready: ${params.localId}` };
+  }
+  const nextIds = params.resultIds.map((id) => id.trim());
+  const nextSet = new Set(nextIds);
+  const exactPermutation =
+    nextIds.length === batch.result.length &&
+    nextSet.size === nextIds.length &&
+    batch.result.every((id) => nextSet.has(id)) &&
+    nextIds.every((id) => batch.items?.[id] !== undefined);
+  if (!exactPermutation) {
+    return { success: false, error: `Reorder ids mismatch cached items: ${params.localId}` };
+  }
+  const prevResult = [...batch.result];
+  const snapshot = snapshotOf(activeStore, target);
+  try {
+    activeStore._withCommit(() => {
+      batch.result = nextIds;
+    });
+    if (activeLocalIdOf(activeStore) !== params.localId) {
+      activate(activeStore, params.localId);
+    }
+  } catch (err) {
+    activeStore._withCommit(() => {
+      batch.result = prevResult;
+    });
+    rollback(activeStore, snapshot);
+    return { success: false, error: errorText(err) };
+  }
+  return { success: true, data: null };
+}
+
 /** 移除合成 search（只動前綴相符的），再讓使用者的搜尋（沒指定時為原本顯示中的 search）顯示；任一步驟失敗即回滾 */
 export function restoreUserSearch(
   params: SimilarRestoreRequest,
@@ -247,6 +297,10 @@ export function initOfficialSimilarSearchAdapter(
     bridge.handle('similar.activate', (payload) => {
       const outcome = activateSimilarSearch(payload.localId, storeProvider());
       return outcome.success ? null : rpcFail('SIMILAR_ACTIVATE_FAILED', outcome.error);
+    }),
+    bridge.handle('similar.reorder', (payload) => {
+      const outcome = reorderSimilarSearch(payload, storeProvider());
+      return outcome.success ? null : rpcFail('SIMILAR_REORDER_FAILED', outcome.error);
     }),
     bridge.handle('similar.restore', (payload) => {
       const outcome = restoreUserSearch(payload, storeProvider());
