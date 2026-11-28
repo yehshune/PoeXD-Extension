@@ -115,11 +115,18 @@ export const STAT_GROUP_TYPE_SHORT_LABELS: Record<string, string> = createActive
 export const STATUS_LABELS: Record<string, string> =
   createActiveUiLocaleProxy<Record<string, string>>(STATUS_LABELS_BY_LOCALE);
 
+function isPresentBoundValue(value: unknown): value is number | string {
+  return (
+    (typeof value === 'number' && Number.isFinite(value)) ||
+    (typeof value === 'string' && value.trim() !== '')
+  );
+}
+
 export function rangeText(value: Record<string, unknown> | undefined): string {
   if (!value) return '';
   const { min, max } = value;
-  const hasMin = typeof min === 'number' || typeof min === 'string';
-  const hasMax = typeof max === 'number' || typeof max === 'string';
+  const hasMin = isPresentBoundValue(min);
+  const hasMax = isPresentBoundValue(max);
   if (hasMin && hasMax) return `${min} ~ ${max}`;
   if (hasMin) return `≥ ${min}`;
   if (hasMax) return `≤ ${max}`;
@@ -134,9 +141,7 @@ export function statFilterRangeText(
   const range = rangeText(value);
   if (!value || !groupType || !isWeightedGroupType(groupType)) return range;
   const { weight } = value;
-  const hasWeight =
-    typeof weight === 'number' || (typeof weight === 'string' && weight.trim() !== '');
-  if (!hasWeight) return range;
+  if (!isPresentBoundValue(weight)) return range;
   const weightPart = `${t('searchPreview.statFilter.weightPlaceholder')} ${weight}`;
   return range ? `${weightPart} · ${range}` : weightPart;
 }

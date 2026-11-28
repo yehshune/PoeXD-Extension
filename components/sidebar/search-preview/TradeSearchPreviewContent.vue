@@ -502,26 +502,26 @@
                 translateFilterKey(item.fieldKey, previewData?.gameVersion)
               }}</span>
               <span
-                v-if="socketColorsOf(item.value).length > 0"
+                v-if="item.socketColors.length > 0"
                 class="filter-val inline-flex shrink-0 flex-wrap items-center justify-end gap-[var(--pxd-space-xs)] font-mono text-foreground"
               >
                 <span
-                  v-for="socket in socketColorsOf(item.value)"
+                  v-for="socket in item.socketColors"
                   :key="socket.color"
-                  class="preview-socket-badge inline-flex items-center gap-1 rounded-sm bg-muted/60 px-1.5 py-0.5 tabular-nums"
+                  class="preview-socket-badge inline-flex items-center gap-[var(--pxd-space-xs)] rounded-sm bg-muted/60 px-[var(--pxd-space-sm)] py-[calc(var(--pxd-space-xs)/2)] tabular-nums"
                   :data-socket-color="socket.color"
                   :title="socketColorLabel(socket.color, socket.count)"
                   :aria-label="socketColorLabel(socket.color, socket.count)"
                 >
                   <span
-                    class="size-2.5 shrink-0 rounded-full border border-foreground/25"
+                    class="size-[var(--radio-indicator-size)] shrink-0 rounded-full border border-foreground/25"
                     :style="{ backgroundColor: `var(--pxd-socket-${socket.color})` }"
                     aria-hidden="true"
                   />
                   <span>{{ socket.count }}</span>
                 </span>
-                <span v-if="rangeText(item.value)" class="preview-socket-range">{{
-                  rangeText(item.value)
+                <span v-if="item.socketRange" class="preview-socket-range">{{
+                  item.socketRange
                 }}</span>
               </span>
               <span v-else class="filter-val shrink-0 font-mono text-foreground">{{
@@ -600,6 +600,7 @@ import type { ExtractedFilterItem } from '@/utils/trade-url-codec';
 import {
   extractSocketFilterColors,
   formatFilterValue,
+  isSocketFilterField,
   translateStatLines,
   type SocketFilterColor,
   type SocketFilterColorCount,
@@ -745,25 +746,22 @@ function statWeight(
   return typeof value === 'number' || typeof value === 'string' ? value : undefined;
 }
 
-function socketColorsOf(value: unknown): SocketFilterColorCount[] {
-  return extractSocketFilterColors(value);
-}
+const SOCKET_COLOR_I18N_KEYS: Readonly<Record<SocketFilterColor, I18nKey>> = {
+  r: 'searchPreview.socket.r',
+  g: 'searchPreview.socket.g',
+  b: 'searchPreview.socket.b',
+  w: 'searchPreview.socket.w',
+  a: 'searchPreview.socket.a',
+  d: 'searchPreview.socket.d',
+};
 
 function socketColorLabel(color: SocketFilterColor, count: number | string): string {
-  return `${t(`searchPreview.socket.${color}` as I18nKey)} ${count}`;
+  return `${t(SOCKET_COLOR_I18N_KEYS[color])} ${count}`;
 }
 
 /** 攤平的詞綴（舊版 metadata）只顯示範圍文字 */
 function flatRangeText(stat: { weight?: number; min?: number; max?: number }): string {
-  const range = [
-    stat.min !== undefined ? `≥${stat.min}` : '',
-    stat.max !== undefined ? `≤${stat.max}` : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-  if (stat.weight === undefined) return range;
-  const weightPart = `${t('searchPreview.statFilter.weightPlaceholder')} ${stat.weight}`;
-  return range ? `${weightPart} · ${range}` : weightPart;
+  return statFilterRangeText(stat, 'weight');
 }
 
 function parseBoundInput(event: Event): number | null {
@@ -855,9 +853,14 @@ const displayedStats = computed(() =>
   })),
 );
 
+interface DisplayedFilterItem extends ExtractedFilterItem {
+  socketColors: SocketFilterColorCount[];
+  socketRange: string;
+}
+
 interface DisplayedFilterGroup {
   key: string;
-  filters: ExtractedFilterItem[];
+  filters: DisplayedFilterItem[];
 }
 
 /** 詞綴條件區塊的摺疊鍵；篩選類別直接使用其 sectionKey（皆以 `_filters` 結尾，不會衝突）。 */
@@ -876,9 +879,17 @@ const filters = computed<ExtractedFilterItem[]>(() => {
 });
 
 const filterGroups = computed<DisplayedFilterGroup[]>(() => {
-  const groupMap = new Map<string, ExtractedFilterItem[]>();
+  const groupMap = new Map<string, DisplayedFilterItem[]>();
   for (const item of filters.value) {
-    groupMap.set(item.sectionKey, [...(groupMap.get(item.sectionKey) ?? []), item]);
+    const socketColors = isSocketFilterField(item.fieldKey, item.sectionKey)
+      ? extractSocketFilterColors(item.value)
+      : [];
+    const entry: DisplayedFilterItem = {
+      ...item,
+      socketColors,
+      socketRange: socketColors.length > 0 ? rangeText(item.value) : '',
+    };
+    groupMap.set(item.sectionKey, [...(groupMap.get(item.sectionKey) ?? []), entry]);
   }
   return Array.from(groupMap, ([key, groupFilters]) => ({
     key,

@@ -633,5 +633,37 @@ describe('TradeSearchPreviewContent 詞綴群組卡片', () => {
 
     // 第三列：account input 正確顯示帳號字串
     expect(rows[2].querySelector('.filter-val')?.textContent?.trim()).toBe('ExileTrader#1234');
+
+    // 空字串 min/max 不產生 " ~ 7"，且非 socket_filters 欄位不誤渲染為插槽徽章
+    app?.unmount();
+    const edgeData: TradeSearchPreviewData = {
+      loading: false,
+      gameVersion: 'poe1',
+      meta: {
+        suggestedName: 'edge',
+        stats: [{ id: 'explicit.stat_int', weight: null as unknown as number, min: 10 }],
+        filters: [
+          {
+            sectionKey: 'socket_filters',
+            fieldKey: 'sockets',
+            value: { r: 2, min: '', max: 7 },
+          },
+          {
+            sectionKey: 'trade_filters',
+            fieldKey: 'account',
+            value: { r: 9, input: 'Exile#1' },
+          },
+        ],
+      },
+    };
+    const edgeContainer = render({ previewData: edgeData });
+    const edgeRows = Array.from(edgeContainer.querySelectorAll<HTMLElement>('.preview-filter-row'));
+    expect(edgeRows[0].querySelector('.preview-socket-range')?.textContent?.trim()).toBe('≤ 7');
+    expect(edgeRows[1].querySelector('.preview-socket-badge')).toBeNull();
+    expect(edgeRows[1].querySelector('.filter-val')?.textContent?.trim()).toBe('Exile#1');
+    // 攤平舊版詞綴遇到 weight: null 不應輸出「權重 null」
+    expect(edgeContainer.querySelector('.preview-stat-row .stat-range')?.textContent?.trim()).toBe(
+      '≥ 10',
+    );
   });
 });

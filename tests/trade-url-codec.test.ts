@@ -650,6 +650,43 @@ describe('trade-url-codec (extension)', () => {
           },
         ]);
       });
+
+      it('加權群組只保留有效數值 weight（忽略 null／空字串），且純空白 input 篩選不進入 metadata', () => {
+        const meta = extractQueryMetadata({
+          query: {
+            stats: [
+              {
+                type: 'weight',
+                filters: [
+                  { id: 'explicit.stat_a', value: { weight: 1.5, min: 10 } },
+                  { id: 'explicit.stat_b', value: { weight: null, min: 20 } },
+                  { id: 'explicit.stat_c', value: { weight: '', min: 30 } },
+                ],
+              },
+              {
+                type: 'and',
+                filters: [{ id: 'explicit.stat_d', value: { weight: 2, min: 40 } }],
+              },
+            ],
+            filters: {
+              trade_filters: {
+                filters: {
+                  account: { input: '   ' },
+                  price: { min: '' },
+                },
+              },
+            },
+          },
+        });
+
+        expect(meta.stats).toEqual([
+          { id: 'explicit.stat_a', weight: 1.5, min: 10, max: undefined },
+          { id: 'explicit.stat_b', min: 20, max: undefined },
+          { id: 'explicit.stat_c', min: 30, max: undefined },
+          { id: 'explicit.stat_d', min: 40, max: undefined },
+        ]);
+        expect(meta.filters).toEqual([]);
+      });
     });
   });
 

@@ -199,7 +199,10 @@ describe('trade-stat-dictionary (extension)', () => {
       expect(formatFilterValue({ r: 1, g: 2, min: 4, max: 6 }, 'links', 'poe1')).toBe(
         'R1 G2 4 ~ 6',
       );
+      expect(formatFilterValue({ r: 2, min: '', max: 7 }, 'sockets', 'poe1')).toBe('R2 ≤ 7');
       expect(formatFilterValue({ min: 6 }, 'links', 'poe1')).toBe('≥ 6');
+      // 非插槽欄位不應將 r/g/b/w 鍵當成插槽顏色
+      expect(formatFilterValue({ r: 2, option: 'rare' }, 'rarity', 'poe1')).toBe('稀有');
     });
 
     it('正確格式化文字輸入型篩選（如 trade_filters.account 的 input）', () => {

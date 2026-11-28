@@ -243,22 +243,22 @@ const leave = (index: number) => {
 }
 
 .pxd-socket--r {
-  --pxd-socket-color: oklch(0.58 0.19 27);
+  --pxd-socket-color: var(--pxd-socket-r);
 }
 .pxd-socket--g {
-  --pxd-socket-color: oklch(0.66 0.17 140);
+  --pxd-socket-color: var(--pxd-socket-g);
 }
 .pxd-socket--b {
-  --pxd-socket-color: oklch(0.58 0.15 255);
+  --pxd-socket-color: var(--pxd-socket-b);
 }
 .pxd-socket--w {
-  --pxd-socket-color: oklch(0.93 0 0);
+  --pxd-socket-color: var(--pxd-socket-w);
 }
 .pxd-socket--a {
-  --pxd-socket-color: oklch(0.32 0.02 280);
+  --pxd-socket-color: var(--pxd-socket-a);
 }
 .pxd-socket--d {
-  --pxd-socket-color: oklch(0.6 0.1 70);
+  --pxd-socket-color: var(--pxd-socket-d);
 }
 .pxd-socket--s {
   --pxd-socket-color: oklch(0.7 0.05 90);

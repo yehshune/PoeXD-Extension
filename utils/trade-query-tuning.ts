@@ -1,10 +1,15 @@
 import { withStatDomain } from './stat-domain-order';
-import { normalizeStatFilter, type CriteriaOverlayStatFilter } from './criteria-overlay';
+import {
+  isWeightedGroupType,
+  normalizeStatFilter,
+  type CriteriaOverlayStatFilter,
+} from './criteria-overlay';
 import { withTradeSearchId } from './trade-search-identity';
 import { encodeQueryToGzipBase64Url } from './trade-url-codec';
 
+export { isWeightedGroupType };
+
 const EDITABLE_GROUP_TYPES = new Set(['count', 'weight', 'weight2']);
-const WEIGHTED_GROUP_TYPES = new Set(['weight', 'weight2']);
 /** 市集詞綴群組的類別（且、非、若、計數、加權總和） */
 export const STAT_GROUP_TYPES = ['and', 'not', 'if', 'count', 'weight', 'weight2'] as const;
 export type StatGroupType = (typeof STAT_GROUP_TYPES)[number];
@@ -46,10 +51,6 @@ export function areTradeQueriesEqual(left: unknown, right: unknown): boolean {
 
 export function isGroupValueEditable(groupType: string): boolean {
   return EDITABLE_GROUP_TYPES.has(groupType);
-}
-
-export function isWeightedGroupType(groupType: string): boolean {
-  return WEIGHTED_GROUP_TYPES.has(groupType);
 }
 
 export function isNumericStatFilter(filter: Pick<CriteriaOverlayStatFilter, 'value'>): boolean {

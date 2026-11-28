@@ -1,3 +1,4 @@
+import { isWeightedGroupType } from './criteria-overlay';
 import { parseTradeSearchUrl, type ParsedTradeSearchIdentity } from './trade-search-identity';
 import {
   extractFilterOptionValue,
@@ -128,14 +129,17 @@ function isEffectiveFilterField(val: any): boolean {
       extracted.value !== '';
   }
 
-  const hasMin = val.min !== undefined && val.min !== null && val.min !== '';
-  const hasMax = val.max !== undefined && val.max !== null && val.max !== '';
+  const isNonEmpty = (v: unknown): boolean =>
+    typeof v === 'string' ? v.trim() !== '' : v !== undefined && v !== null;
+
+  const hasMin = isNonEmpty(val.min);
+  const hasMax = isNonEmpty(val.max);
 
   if (hasMin || hasMax || hasOption) return true;
 
   const otherKeys = Object.keys(val).filter((k) => k !== 'disabled');
   if (otherKeys.length === 0) return false;
-  return otherKeys.some((k) => val[k] !== undefined && val[k] !== null && val[k] !== '');
+  return otherKeys.some((k) => isNonEmpty(val[k]));
 }
 
 /**
@@ -212,14 +216,23 @@ export function extractQueryMetadata(
   if (Array.isArray(q.stats)) {
     for (const group of q.stats) {
       if (group?.disabled === true) continue;
-      const isWeighted = group?.type === 'weight' || group?.type === 'weight2';
+      const isWeighted = typeof group?.type === 'string' && isWeightedGroupType(group.type);
       if (Array.isArray(group.filters)) {
         for (const f of group.filters) {
           if (!f || f.disabled === true) continue;
           if (f.id) {
+            const rawWeight = isWeighted ? f.value?.weight : undefined;
+            const parsedWeight =
+              typeof rawWeight === 'number' && Number.isFinite(rawWeight)
+                ? rawWeight
+                : typeof rawWeight === 'string' &&
+                    rawWeight.trim() !== '' &&
+                    Number.isFinite(Number(rawWeight))
+                  ? Number(rawWeight)
+                  : undefined;
             statsList.push({
               id: f.id,
-              ...(isWeighted && f.value?.weight !== undefined ? { weight: f.value.weight } : {}),
+              ...(parsedWeight !== undefined ? { weight: parsedWeight } : {}),
               min: f.value?.min,
               max: f.value?.max,
             });

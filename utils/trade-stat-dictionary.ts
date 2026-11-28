@@ -235,6 +235,15 @@ export interface SocketFilterColorCount {
 }
 
 const SOCKET_FILTER_COLORS: readonly SocketFilterColor[] = ['r', 'g', 'b', 'w', 'a', 'd'];
+const SOCKET_FILTER_FIELD_KEYS = new Set(['sockets', 'links']);
+
+/** 判斷是否為插槽／連線篩選欄位（PoE 1 `socket_filters` 的 `sockets` / `links`）。 */
+export function isSocketFilterField(fieldKey?: string, sectionKey?: string): boolean {
+  if (sectionKey === 'socket_filters') return true;
+  if (!fieldKey) return false;
+  const leaf = fieldKey.includes('.') ? fieldKey.slice(fieldKey.lastIndexOf('.') + 1) : fieldKey;
+  return SOCKET_FILTER_FIELD_KEYS.has(leaf);
+}
 
 /** 提取插槽／連線篩選物件中的顏色數量（PoE 1 `socket_filters` 的 r/g/b/w/a/d）。 */
 export function extractSocketFilterColors(val: unknown): SocketFilterColorCount[] {
@@ -250,6 +259,13 @@ export function extractSocketFilterColors(val: unknown): SocketFilterColorCount[
     }
   }
   return entries;
+}
+
+function isPresentRangeBound(value: unknown): value is number | string {
+  return (
+    (typeof value === 'number' && Number.isFinite(value)) ||
+    (typeof value === 'string' && value.trim() !== '')
+  );
 }
 
 /**
@@ -278,16 +294,19 @@ export function formatFilterValue(
   if (optVal === 'false' || optVal === false) return isEn ? 'No' : '否';
 
   const parts: string[] = [];
-  const socketColors = extractSocketFilterColors(val);
-  for (const entry of socketColors) {
-    parts.push(`${entry.color.toUpperCase()}${entry.count}`);
+  if (isSocketFilterField(fieldKey)) {
+    for (const entry of extractSocketFilterColors(val)) {
+      parts.push(`${entry.color.toUpperCase()}${entry.count}`);
+    }
   }
 
-  if (val.min !== undefined && val.min !== null && val.max !== undefined && val.max !== null) {
+  const hasMin = isPresentRangeBound(val.min);
+  const hasMax = isPresentRangeBound(val.max);
+  if (hasMin && hasMax) {
     parts.push(`${val.min} ~ ${val.max}`);
-  } else if (val.min !== undefined && val.min !== null) {
+  } else if (hasMin) {
     parts.push(`≥ ${val.min}`);
-  } else if (val.max !== undefined && val.max !== null) {
+  } else if (hasMax) {
     parts.push(`≤ ${val.max}`);
   }
 

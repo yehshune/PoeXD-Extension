@@ -8,6 +8,13 @@
  * 本模組不碰 DOM、Vuex 或 chrome.*，所有輸入輸出皆為可序列化的純資料。
  */
 
+const WEIGHTED_STAT_GROUP_TYPES = new Set(['weight', 'weight2']);
+
+/** 判斷詞綴群組是否為加權總和類型（`weight` / `weight2`）。 */
+export function isWeightedGroupType(groupType: string): boolean {
+  return WEIGHTED_STAT_GROUP_TYPES.has(groupType);
+}
+
 export interface CriteriaOverlayStatFilter {
   id: string;
   value?: Record<string, unknown>;
