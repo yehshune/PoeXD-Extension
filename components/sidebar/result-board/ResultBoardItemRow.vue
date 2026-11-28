@@ -371,7 +371,7 @@ onBeforeUnmount(stopObserving);
           >{{ mark === 'sold' ? t('common.sold') : t('resultBoard.mark.visited') }}</span
         >
       </template>
-      <template #actions>
+      <template v-if="!pickable" #actions>
         <div class="flex items-center gap-[var(--pxd-space-xs)]">
           <Button
             v-if="showSameSeller"

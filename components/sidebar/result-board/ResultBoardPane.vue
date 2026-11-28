@@ -513,6 +513,7 @@ function resetAllFilters(): void {
               </DropdownMenuContent>
             </DropdownMenu>
             <Button
+              v-if="view === 'items'"
               :variant="syncOfficialFilter && hasActiveFilters ? 'default' : 'outline'"
               size="icon-sm"
               class="shrink-0"
@@ -575,6 +576,7 @@ function resetAllFilters(): void {
               <Search />
             </Button>
             <Button
+              v-if="view === 'items'"
               variant="outline"
               size="icon-sm"
               class="shrink-0"
@@ -759,23 +761,17 @@ function resetAllFilters(): void {
             :picked-total="board.pickedTotal(seller)"
             :stash-regex-for="board.stashRegexForEntries"
             :is-picked="board.isPicked"
-            :is-pinned="board.isPinned"
             :travel-states="travelStates"
             :is-expanded="board.isExpanded"
             :expanded="board.isSellerExpanded(seller.account)"
             :card-snapshot="board.cardSnapshot"
-            :can-find-similar="canFindBoardSimilar"
             @hide="board.hideSeller(seller.account)"
             @travel-seller="board.travelSeller(seller)"
             @pick="board.togglePicked"
             @pick-group="board.toggleGroupPicked"
             @toggle-seller="board.toggleSellerExpanded(seller.account)"
             @toggle="board.toggleExpanded"
-            @locate="board.locate"
-            @travel="board.travel"
-            @pin="board.pin"
             @copy-regex="board.copyStashRegex"
-            @similar="openBoardSimilar"
           />
         </ul>
       </template>

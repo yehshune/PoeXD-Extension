@@ -1918,7 +1918,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.regex.part': 'Part {index}/{count}',
   'resultBoard.regex.copy': 'Copy stash search regex',
   'resultBoard.regex.copyShort': 'Copy search string',
-  'resultBoard.regex.show': 'Show string',
   'resultBoard.regex.hide': 'Hide string',
   'resultBoard.regex.parts': 'String in {count} parts',
   'resultBoard.regex.copied': 'Stash search regex copied',

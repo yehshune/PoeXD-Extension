@@ -33,11 +33,9 @@ const props = defineProps<{
   pickedTotal: PriceTotal;
   stashRegexFor: (entries: readonly BoardEntry[]) => StashRegexResult;
   isPicked: (entry: BoardEntry) => boolean;
-  isPinned: (id: string) => boolean;
   travelStates: Readonly<Record<string, 'refreshing' | 'traveling'>>;
   isExpanded: (id: string) => boolean;
   cardSnapshot: (id: string) => PinnedItemSnapshot | undefined;
-  canFindSimilar?: (id: string) => boolean;
   expanded?: boolean;
 }>();
 
@@ -48,11 +46,7 @@ const emit = defineEmits<{
   pickGroup: [entries: readonly BoardEntry[]];
   toggleSeller: [];
   toggle: [id: string];
-  locate: [id: string];
-  travel: [id: string];
-  pin: [id: string];
   copyRegex: [text: string];
-  similar: [id: string, anchor: Element];
 }>();
 
 const localOpen = ref(false);
@@ -174,15 +168,16 @@ const allSold = computed(
     :data-board-seller-sold="allSold ? '' : undefined"
   >
     <div
-      class="group/header relative flex items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-md)] py-[var(--pxd-space-md)] transition-colors hover:bg-muted/40"
+      class="group/header relative flex cursor-pointer items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-md)] py-[var(--pxd-space-md)] transition-colors hover:bg-muted/40"
       :class="open ? 'bg-muted/20' : ''"
+      @click="toggleOpen"
     >
       <button
         type="button"
         class="flex min-w-0 flex-1 flex-col items-start gap-[var(--pxd-space-xs)] border-0 bg-transparent px-[var(--pxd-space-xs)] py-0 text-left outline-none cursor-pointer focus-visible:ring-1 focus-visible:ring-ring"
         :aria-expanded="open"
         data-board-seller-toggle
-        @click="toggleOpen"
+        @click.stop="toggleOpen"
       >
         <span class="flex w-full items-center gap-[var(--pxd-space-xs)] min-w-0">
           <span
@@ -248,9 +243,7 @@ const allSold = computed(
           </template>
         </span>
       </button>
-      <div
-        class="flex shrink-0 flex-col items-end gap-[var(--pxd-space-xs)] transition-opacity duration-150 group-hover/header:opacity-0"
-      >
+      <div class="flex shrink-0 flex-col items-end gap-[var(--pxd-space-xs)]">
         <span
           class="rounded-sm bg-muted/60 px-[var(--pxd-space-sm)] py-[2px] text-[length:var(--pxd-font-body)] font-bold tabular-nums leading-tight"
           data-board-seller-count
@@ -264,65 +257,43 @@ const allSold = computed(
           <BoardTotalAmount :total="seller.total" :currencies="currencies" />
         </span>
       </div>
-      <div
-        class="pxd-hover-actions-overlay absolute inset-y-0 z-(--pxd-z-raised) flex items-center gap-[var(--pxd-space-xs)] pr-[var(--pxd-space-xs)] pl-[var(--pxd-space-2xl)] opacity-0 pointer-events-none transition-opacity duration-150 group-hover/header:opacity-100 group-hover/header:pointer-events-auto"
-        :class="
-          open
-            ? 'right-[calc(var(--pxd-space-md)+var(--control-height-sm)*2+var(--pxd-space-sm))]'
-            : 'right-[calc(var(--pxd-space-md)+var(--control-height-sm))]'
-        "
-      >
+      <div class="flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
         <Button
+          v-if="open"
           variant="ghost"
           size="icon-sm"
           class="shrink-0 text-muted-foreground hover:text-foreground"
           :title="t('resultBoard.action.hideSeller')"
           :aria-label="t('resultBoard.action.hideSeller')"
           data-board-seller-hide
-          @click="emit('hide')"
+          @click.stop="emit('hide')"
         >
           <EyeOff />
         </Button>
         <Button
-          v-if="!open"
-          variant="ghost"
+          :variant="open ? 'secondary' : 'ghost'"
           size="icon-sm"
           class="shrink-0"
           :disabled="seller.instantBuyoutCount === 0 || sellerBusy"
           :title="t('common.travelToHideout')"
           :aria-label="t('common.travelToHideout')"
           data-board-seller-travel
-          @click="emit('travelSeller')"
+          @click.stop="emit('travelSeller')"
         >
           <Loader2 v-if="sellerBusy" class="animate-spin" />
           <Home v-else />
         </Button>
+        <ChevronUp
+          v-if="open"
+          class="size-[var(--control-icon-sm)] shrink-0 text-muted-foreground/70 transition-colors group-hover/header:text-foreground"
+          aria-hidden="true"
+        />
+        <ChevronDown
+          v-else
+          class="size-[var(--control-icon-sm)] shrink-0 text-muted-foreground/70 transition-colors group-hover/header:text-foreground"
+          aria-hidden="true"
+        />
       </div>
-      <!-- 展開時前往藏身處固定顯示在標題列（取代原本展開區的大按鈕） -->
-      <Button
-        v-if="open"
-        variant="secondary"
-        size="icon-sm"
-        class="relative z-(--pxd-z-raised) shrink-0"
-        :disabled="seller.instantBuyoutCount === 0 || sellerBusy"
-        :title="t('common.travelToHideout')"
-        :aria-label="t('common.travelToHideout')"
-        data-board-seller-travel
-        @click="emit('travelSeller')"
-      >
-        <Loader2 v-if="sellerBusy" class="animate-spin" />
-        <Home v-else />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        class="shrink-0"
-        :aria-label="open ? t('resultBoard.action.collapse') : t('resultBoard.action.expand')"
-        @click="toggleOpen"
-      >
-        <ChevronUp v-if="open" />
-        <ChevronDown v-else />
-      </Button>
     </div>
     <div v-if="open" class="flex flex-col border-0 border-t border-border">
       <p
@@ -341,19 +312,13 @@ const allSold = computed(
         :currencies="currencies"
         :marks="marks"
         :is-picked="isPicked"
-        :is-pinned="isPinned"
         :travel-states="travelStates"
         :is-expanded="isExpanded"
         :card-snapshot="cardSnapshot"
-        :can-find-similar="canFindSimilar"
         @pick="emit('pick', $event)"
         @pick-group="emit('pickGroup', $event)"
         @toggle="emit('toggle', $event)"
-        @locate="emit('locate', $event)"
-        @travel="emit('travel', $event)"
-        @pin="emit('pin', $event)"
         @copy-regex="emit('copyRegex', $event)"
-        @similar="(id: string, anchor: Element) => emit('similar', id, anchor)"
       />
     </div>
   </li>

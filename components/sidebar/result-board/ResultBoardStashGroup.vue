@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
  * 賣家展開區的一個倉庫分頁：不再包一層框，只有一行小標題（整頁勾選、分頁名稱、件數、複製搜尋字串），
- * 倉庫搜尋 regex 預設收合，需要看或分段複製時再展開；警告一律顯示。
+ * 單段倉庫搜尋 regex 直接透過按鈕一鍵複製；分段時才顯示展開切換以逐段複製；警告一律顯示。
  * 整頁都已售出時標題列淡化（物品列各自依售出狀態淡化，不重複疊加）。
  */
 import { computed, ref } from 'vue';
-import { ChevronDown, CircleHelp, Copy, TriangleAlert } from '@lucide/vue';
+import { CircleHelp, Copy, TriangleAlert } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { t } from '@/utils/i18n';
@@ -22,22 +22,16 @@ const props = defineProps<{
   currencies: Readonly<Record<string, CurrencyDisplay>>;
   marks: Readonly<Record<string, BoardMark>>;
   isPicked: (entry: BoardEntry) => boolean;
-  isPinned: (id: string) => boolean;
   travelStates: Readonly<Record<string, 'refreshing' | 'traveling'>>;
   isExpanded: (id: string) => boolean;
   cardSnapshot: (id: string) => PinnedItemSnapshot | undefined;
-  canFindSimilar?: (id: string) => boolean;
 }>();
 
 const emit = defineEmits<{
   pick: [entry: BoardEntry];
   pickGroup: [entries: readonly BoardEntry[]];
   toggle: [id: string];
-  locate: [id: string];
-  travel: [id: string];
-  pin: [id: string];
   copyRegex: [text: string];
-  similar: [id: string, anchor: Element];
 }>();
 
 const isRegexOpen = ref(false);
@@ -112,24 +106,11 @@ const warnings = computed(() => {
         >
           <CircleHelp class="size-[var(--control-icon-sm)]" />
         </span>
-        <Button
-          v-if="parts.length === 1"
-          variant="ghost"
-          size="icon-sm"
-          class="shrink-0 text-muted-foreground"
-          :aria-expanded="isRegexOpen"
-          :title="isRegexOpen ? t('resultBoard.regex.hide') : t('resultBoard.regex.show')"
-          :aria-label="isRegexOpen ? t('resultBoard.regex.hide') : t('resultBoard.regex.show')"
-          data-board-stash-regex-toggle
-          @click="isRegexOpen = !isRegexOpen"
-        >
-          <ChevronDown class="transition-transform" :class="isRegexOpen ? 'rotate-180' : ''" />
-        </Button>
       </template>
     </div>
 
     <section
-      v-if="group.regex && (isRegexOpen || parts.length !== 1 || warnings.length > 0)"
+      v-if="group.regex && (parts.length !== 1 || warnings.length > 0)"
       class="flex flex-col gap-[var(--pxd-space-xs)] px-[var(--pxd-space-md)] pb-[var(--pxd-space-xs)]"
       data-board-stash-regex
     >
@@ -154,7 +135,7 @@ const warnings = computed(() => {
             : t('resultBoard.regex.parts', { count: parts.length })
         }}
       </button>
-      <template v-if="isRegexOpen">
+      <template v-if="parts.length > 1 && isRegexOpen">
         <div
           v-for="(part, index) in parts"
           :key="index"
@@ -162,7 +143,6 @@ const warnings = computed(() => {
           data-board-stash-regex-part
         >
           <span
-            v-if="parts.length > 1"
             class="shrink-0 pt-[2px] text-[length:var(--pxd-font-micro)] text-muted-foreground tabular-nums"
             >{{ t('resultBoard.regex.part', { index: index + 1, count: parts.length }) }}</span
           >
@@ -206,15 +186,9 @@ const warnings = computed(() => {
         :card-snapshot="cardSnapshot"
         pickable
         :picked="isPicked(entry)"
-        :pinned="isPinned(entry.id)"
         :travel-state="travelStates[entry.id]"
-        :can-find-similar="canFindSimilar?.(entry.id)"
         @pick="emit('pick', entry)"
         @toggle="emit('toggle', entry.id)"
-        @locate="emit('locate', entry.id)"
-        @travel="emit('travel', entry.id)"
-        @pin="emit('pin', entry.id)"
-        @similar="(anchor: Element) => emit('similar', entry.id, anchor)"
       />
     </ul>
   </div>

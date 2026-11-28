@@ -239,14 +239,15 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   const hasActiveFilters = computed(() => projection.value.hasActiveFilters);
 
   function toggleSyncOfficialFilter(): void {
+    if (view.value !== 'items') return;
     if (!hasActiveFilters.value && !syncOfficialFilter.value) return;
     syncOfficialFilter.value = !syncOfficialFilter.value;
   }
 
   watch(
-    [syncOfficialFilter, projection, entries],
+    [syncOfficialFilter, view, projection, entries],
     () => {
-      if (!projection.value.hasActiveFilters) {
+      if (view.value !== 'items' || !projection.value.hasActiveFilters) {
         if (syncOfficialFilter.value) syncOfficialFilter.value = false;
         runtime.syncOfficialFilter(null);
         return;
@@ -331,15 +332,10 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   const isExpanded = (id: string): boolean => expandedIds.value.has(id);
   const isSellerExpanded = (account: string): boolean => expandedSellers.value.has(account);
   const hasAnyExpanded = computed(() =>
-    view.value === 'items'
-      ? filteredEntries.value.some((entry) => expandedIds.value.has(entry.id))
-      : sellers.value.some((seller) => expandedSellers.value.has(seller.account)) ||
-        expandedIds.value.size > 0,
+    filteredEntries.value.some((entry) => expandedIds.value.has(entry.id)),
   );
   const canToggleExpandAll = computed(
-    () =>
-      hasAnyExpanded.value ||
-      (view.value === 'items' ? filteredEntries.value.length > 0 : sellers.value.length > 0),
+    () => hasAnyExpanded.value || filteredEntries.value.length > 0,
   );
 
   function toggleExpanded(id: string): void {
@@ -349,10 +345,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     expandedIds.value = next;
   }
 
-  /**
-   * 一次只展開一位賣家：展開另一位時收合其他人，避免清單攤得太長。
-   * 「全部展開」是明確要求，仍會同時展開所有賣家。
-   */
+  /** 一次只展開一位賣家：展開另一位時收合其他人，避免清單攤得太長。 */
   function toggleSellerExpanded(account: string): void {
     expandedSellers.value = expandedSellers.value.has(account)
       ? new Set([...expandedSellers.value].filter((item) => item !== account))
@@ -362,16 +355,10 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   function toggleExpandAll(): void {
     if (hasAnyExpanded.value) {
       expandedIds.value = new Set();
-      if (view.value === 'sellers') expandedSellers.value = new Set();
       return;
     }
-    if (view.value === 'items') {
-      if (filteredEntries.value.length === 0) return;
-      expandedIds.value = new Set(filteredEntries.value.map((entry) => entry.id));
-      return;
-    }
-    if (sellers.value.length === 0) return;
-    expandedSellers.value = new Set(sellers.value.map((seller) => seller.account));
+    if (filteredEntries.value.length === 0) return;
+    expandedIds.value = new Set(filteredEntries.value.map((entry) => entry.id));
   }
 
   /**
