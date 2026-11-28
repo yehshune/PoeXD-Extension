@@ -23,7 +23,7 @@ import { isPriceConversionSupported } from '@/utils/trade-realms';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
 import { createPoeEventCriteriaOverlayChannel } from './criteria-overlay-manager';
 import { LiveSearchFetchRateGate } from './live-search-fetch-rate-gate';
-import { findOfficialRow } from './result-board-dom';
+import { createOfficialRowLocator } from './result-board-dom';
 import { fetchCurrencyRates } from './result-enhancement-host-port';
 import type { ResultEnhancementPipeline } from './result-enhancement-pipeline';
 import {
@@ -153,10 +153,25 @@ export function createPriceInBaseConverter(
   return createPriceInCurrencyConverter(baseCurrencyOf(version), rates);
 }
 
-/** 將官方市集類別（如 `armour.chest`、`weapon.wand`）展開為 `mods-tiers.json` `typeTable` 對應的所有基底鍵 */
-export function modTypesForTradeCategory(version: PoeVersion, category: string): Set<string> {
+function resolveJewelMainKeyPoe1(baseType: string | undefined): string {
+  const lower = (baseType ?? '').toLowerCase();
+  if (lower.includes('cluster jewel')) return 'cluster_jewel';
+  if (lower.includes('eye jewel')) return 'abyss_jewel';
+  return 'jewel';
+}
+
+/** 將官方市集類別（如 `armour.chest`、`weapon.wand`、`jewel`）展開為 `mods-tiers.json` `typeTable` 對應的所有基底鍵 */
+export function modTypesForTradeCategory(
+  version: PoeVersion,
+  category: string,
+  baseType?: string,
+): Set<string> {
   const mapping = getTradeMapping(version);
-  const mainKey = mapping?.machineOptionLookup?.[category.toLowerCase()];
+  if (!mapping) return new Set();
+  const normalized = category.toLowerCase();
+  const mainKey =
+    mapping.machineOptionLookup?.[normalized] ??
+    (version === 'poe1' && normalized === 'jewel' ? resolveJewelMainKeyPoe1(baseType) : undefined);
   if (!mainKey) return new Set();
   const keys = new Set<string>([mainKey]);
   const row = mapping.typeRowConfigs.find((candidate) => candidate.mainKey === mainKey);
@@ -165,8 +180,6 @@ export function modTypesForTradeCategory(version: PoeVersion, category: string):
   }
   return keys;
 }
-
-const LOCATE_HIGHLIGHT_MS = 2_000;
 
 export function installSimilarSearch(input: InstallSimilarSearchInput): () => void {
   const { version, pipeline, cache, preferences } = input;
@@ -185,22 +198,7 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
   };
   const searchGate = new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 });
   const fetchGate = new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 });
-  const locateTimers = new Map<string, ReturnType<typeof setTimeout>>();
-  const locateOfficialRow = (id: string): boolean => {
-    const row = findOfficialRow(id, document);
-    if (!row) return false;
-    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    row.classList.add(RESULT_SIMILAR_LOCATE_CLASS);
-    clearTimeout(locateTimers.get(id));
-    locateTimers.set(
-      id,
-      setTimeout(() => {
-        row.classList.remove(RESULT_SIMILAR_LOCATE_CLASS);
-        locateTimers.delete(id);
-      }, LOCATE_HIGHLIGHT_MS),
-    );
-    return true;
-  };
+  const rowLocator = createOfficialRowLocator(document, RESULT_SIMILAR_LOCATE_CLASS);
   const session = new SimilarSearchSession({
     version,
     cache,
@@ -238,10 +236,10 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
       return computeTierDropSuggestions(
         draft,
         artifact,
-        modTypesForTradeCategory(version, draft.category),
+        modTypesForTradeCategory(version, draft.category, draft.baseType),
       );
     },
-    locateResult: locateOfficialRow,
+    locateResult: (id) => rowLocator.locate(id),
     createTransport: (league) =>
       createSimilarTradeTransport({
         origin: window.location.origin,
@@ -283,8 +281,7 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
     stopPreferences();
     void session.close();
     session.dispose();
-    locateTimers.forEach((timer) => clearTimeout(timer));
-    locateTimers.clear();
+    rowLocator.clear();
     searchGate.dispose();
     fetchGate.dispose();
     panel.dispose();

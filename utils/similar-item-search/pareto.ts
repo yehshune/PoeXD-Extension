@@ -132,9 +132,10 @@ export function buildParetoChart(
   const logSpan = logMax - logMin;
 
   const minRawSim = raw.reduce((min, item) => Math.min(min, item.similarity), 1);
-  const minY = Math.max(0, Math.floor(minRawSim * 20) / 20 - 0.05);
+  // 至少保留 0.1 的縱軸跨度（minY ≤ 0.9），確保全為 100% 時點位落在頂部 100% 而非中線
+  const minY = Math.min(0.9, Math.max(0, Math.floor(minRawSim * 20) / 20 - 0.05));
   const maxY = 1;
-  const ySpan = Math.max(0.1, maxY - minY);
+  const ySpan = maxY - minY;
 
   const points: ParetoPoint[] = raw.map((item) => ({
     ...item,

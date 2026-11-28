@@ -28,7 +28,6 @@ import { t, type I18nKey } from '@/utils/i18n';
 import {
   SIMILAR_RUN_LIMITS,
   SIMILAR_SORT_MODES,
-  type SimilarBaseCurrency,
   type SimilarSearchDraft,
   type SimilarSortMode,
 } from '@/utils/similar-item-search';
@@ -41,6 +40,7 @@ import SimilarDroppedNotice from './SimilarDroppedNotice.vue';
 import SimilarParetoChart from './SimilarParetoChart.vue';
 import {
   droppedStatLabels,
+  formatBasePrice,
   tabsOf,
   type DraftLineTranslator,
   type SimilarTabView,
@@ -158,29 +158,24 @@ const progressPercent = computed(() => {
   return Math.min(100, Math.max(15, Math.round((step / Math.max(1, max)) * 100)));
 });
 
-function formatPriceCap(priceMax: number, currency?: SimilarBaseCurrency): string {
-  const unit = currency === 'exalted' ? 'e' : 'c';
-  return `${priceMax}${unit}`;
-}
-
 function tabLabel(tab: SimilarTabView): string {
   if (tab.kind === 'relaxed') return t('similarSearch.tab.relaxed', { n: String(tab.index ?? 1) });
   if (tab.kind === 'staircase') {
     return tab.priceMax !== undefined
       ? t('similarSearch.tab.staircaseCap', {
-          cap: formatPriceCap(tab.priceMax, tab.priceCurrency),
+          cap: formatBasePrice(tab.priceMax, tab.priceCurrency),
         })
       : t('similarSearch.tab.staircase', { n: String(tab.index ?? 1) });
   }
   if (tab.kind === 'deeper') {
     if (tab.priceMax !== undefined) {
       return t('similarSearch.tab.deeperCap', {
-        cap: formatPriceCap(tab.priceMax, tab.priceCurrency),
+        cap: formatBasePrice(tab.priceMax, tab.priceCurrency),
       });
     }
     if (tab.priceMin !== undefined) {
       return t('similarSearch.tab.deeperMin', {
-        min: formatPriceCap(tab.priceMin, tab.priceCurrency),
+        min: formatBasePrice(tab.priceMin, tab.priceCurrency),
       });
     }
     return t('similarSearch.tab.deeper', { n: String(tab.index ?? 1) });

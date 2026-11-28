@@ -151,10 +151,19 @@ describe('價格換算成神聖石（價格感知排序用）', () => {
       poe2Base({ id: 'c', item: {}, listing: { price: { amount: 1.5, currency: 'divine' } } }),
     ).toBe(180);
 
-    // 市集類別展開為 mods-tiers 基底鍵
+    // 市集類別展開為 mods-tiers 基底鍵（含 PoE 1 珠寶細分）
     const chestTypes = modTypesForTradeCategory('poe1', 'armour.chest');
     expect(chestTypes.has('body-armour')).toBe(true);
     expect(chestTypes.has('body_armours_str')).toBe(true);
+    expect(modTypesForTradeCategory('poe1', 'jewel', 'Crimson Jewel').has('crimson_jewel')).toBe(
+      true,
+    );
+    expect(
+      modTypesForTradeCategory('poe1', 'jewel', 'Murderous Eye Jewel').has('abyss_jewel'),
+    ).toBe(true);
+    expect(
+      modTypesForTradeCategory('poe1', 'jewel', 'Large Cluster Jewel').has('cluster_jewel'),
+    ).toBe(true);
     expect(modTypesForTradeCategory('poe2', 'weapon.wand').has('wand')).toBe(true);
   });
 });

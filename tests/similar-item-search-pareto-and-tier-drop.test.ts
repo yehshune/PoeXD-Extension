@@ -65,6 +65,15 @@ describe('buildParetoChart', () => {
     expect(chart.points.find((p) => p.id === 'top_end')?.x).toBeCloseTo(1, 5);
     expect(chart.midAxisPrice).toBeCloseTo(100, 5);
   });
+
+  it('全部結果為 100% 時 minY 夾在 0.90，確保所有 100% 點落在頂部 y = 1 而非中線', () => {
+    const chart = buildParetoChart([scoredItem('a', 1, 20), scoredItem('b', 1, 80, 0.2)], {
+      baseCurrency: 'chaos',
+      priceInBase: chaosOf,
+    })!;
+    expect(chart.minY).toBeCloseTo(0.9, 5);
+    expect(chart.points.every((point) => point.y === 1)).toBe(true);
+  });
 });
 
 describe('computeTierDropSuggestions', () => {
@@ -236,6 +245,121 @@ describe('computeTierDropSuggestions', () => {
       ),
     ).toEqual({
       'explicit.stat_3299347043': { value: 100, targetTier: 2 },
+    });
+
+    // allowedTypes 為空時拒絕比對，避免未識別類別混入全部裝備池；無階級（工藝）詞綴不給建議
+    expect(computeTierDropSuggestions(lifeChestDraft, artifact, new Set())).toEqual({});
+    const craftedDraft: SimilarSearchDraft = {
+      ...lifeChestDraft,
+      stats: [{ ...lifeChestDraft.stats[0], tier: undefined }],
+    };
+    expect(
+      computeTierDropSuggestions(
+        craftedDraft,
+        artifact,
+        new Set(['body-armour', 'body_armours_str']),
+      ),
+    ).toEqual({});
+  });
+
+  it('正確處理雙數值詞綴（Adds X to Y Damage 取平均）、dummy 0、精華排除與槽位不對齊複合詞', () => {
+    const richArtifact: ModsTiersArtifact = {
+      schemaVersion: 2,
+      typeTable: [['wand']],
+      groups: ['AddedFire', 'LocalPhys', 'HybridMismatch'],
+      tiers: [
+        // 雙數值 Adds X to Y Fire Damage：T1 avg (10+20)/2=15..(15+25)/2=20；T2 avg (5+11)/2=8..(9+15)/2=12
+        {
+          modId: 'AddedFire1',
+          level: 80,
+          params: [
+            [10, 15],
+            [20, 25],
+          ],
+          values: [],
+          groupIdx: 0,
+          typeIdx: 0,
+          affinities: ['normal'],
+          generation_type: '1',
+          id: 'explicit.stat_1573130764',
+        },
+        {
+          modId: 'AddedFire2',
+          level: 60,
+          params: [
+            [5, 9],
+            [11, 15],
+          ],
+          values: [],
+          groupIdx: 0,
+          typeIdx: 0,
+          affinities: ['normal'],
+          generation_type: '1',
+          id: 'explicit.stat_1573130764',
+        },
+        // 精華詞（essence affinity）不應混入一般階級池
+        {
+          modId: 'AddedFireEssence',
+          level: 1,
+          params: [
+            [8, 12],
+            [16, 20],
+          ],
+          values: [],
+          groupIdx: 0,
+          typeIdx: 0,
+          affinities: ['essence'],
+          generation_type: '1',
+          id: 'explicit.stat_1573130764',
+        },
+        // 單 stat 帶 dummy 0：[[80, 99], 0] / [[60, 79], 0]
+        {
+          modId: 'LocalPhys1',
+          level: 70,
+          params: [[80, 99], 0],
+          values: [],
+          groupIdx: 1,
+          typeIdx: 0,
+          affinities: ['normal'],
+          generation_type: '1',
+          id: 'explicit.stat_1509134228',
+        },
+        {
+          modId: 'LocalPhys2',
+          level: 50,
+          params: [[60, 79], 0],
+          values: [],
+          groupIdx: 1,
+          typeIdx: 0,
+          affinities: ['normal'],
+          generation_type: '1',
+          id: 'explicit.stat_1509134228',
+        },
+        // 槽位不對齊複合詞（3 params vs 2 ids）應被安全略過
+        {
+          modId: 'HybridBad',
+          level: 50,
+          params: [[50, 60], 0, [100, 120]],
+          values: [],
+          groupIdx: 2,
+          typeIdx: 0,
+          affinities: ['normal'],
+          generation_type: '1',
+          ids: ['explicit.stat_a', 'explicit.stat_b'],
+        },
+      ],
+    };
+    const draft: SimilarSearchDraft = {
+      ...chestDraft({ version: 'poe1', category: 'weapon.wand' }),
+      stats: [
+        referenceStat('explicit.stat_1573130764', 18, 14), // T1 avg 18 → T2 avg floor 8
+        referenceStat('explicit.stat_1509134228', 90, 72), // T1 90 → T2 floor 60（不受 dummy 0 干擾）
+        referenceStat('explicit.stat_b', 110, 88), // 槽位不對齊 → 略過
+      ],
+    };
+    expect(computeTierDropSuggestions(draft, richArtifact, new Set(['wand']))).toEqual({
+      'explicit.stat_1573130764': { value: 8, targetTier: 2 },
+      'explicit.stat_1509134228': { value: 60, targetTier: 2 },
     });
   });
 });

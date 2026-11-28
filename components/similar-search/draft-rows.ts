@@ -14,6 +14,16 @@ import { statDomainOf } from '@/utils/stat-domain-order';
 
 export const TOLERANCE_PRESETS = [70, 80, 90, 100] as const;
 
+/** 官方相對價格基準通貨簡寫（供分頁標籤與 Pareto 圖共用） */
+export function currencyUnitShort(currency?: SimilarBaseCurrency | 'divine'): string {
+  if (currency === 'divine') return 'd';
+  return currency === 'exalted' ? 'e' : 'c';
+}
+
+export function formatBasePrice(amount: number, currency?: SimilarBaseCurrency): string {
+  return `${amount}${currencyUnitShort(currency)}`;
+}
+
 export type SimilarStatBound = 'min' | 'max';
 
 /** 共用列用網域前綴；「不限」顯示成預設搜尋代碼的前綴 */

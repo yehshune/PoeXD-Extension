@@ -174,29 +174,28 @@ function blurTarget(event: Event): void {
 
     <div class="inline-flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
       <template v-if="boundDirection !== null">
-        <button
+        <Button
           v-if="showTierDrop && tierDrop"
-          type="button"
+          size="sm"
+          variant="outline"
           data-similar-tier-drop
-          class="inline-flex shrink-0 cursor-pointer items-center rounded-sm border border-border/60 bg-muted/45 px-1.5 py-0.5 font-mono text-[length:var(--pxd-font-micro)] leading-none text-muted-foreground tabular-nums transition-colors hover:border-primary/50 hover:bg-primary/10 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
+          class="shrink-0 font-mono text-[length:var(--pxd-font-micro)] tabular-nums"
           :disabled="disabled"
           :title="
             t('similarSearch.tierDropTitle', {
-              tier: String(tierDrop.targetTier ?? ''),
+              tier: String(tierDrop.targetTier),
               value: String(tierDrop.value),
             })
           "
           @click="emit('commit-threshold', tierDrop.value)"
         >
           {{
-            tierDrop.targetTier !== undefined
-              ? t('similarSearch.tierDropLabel', {
-                  tier: String(tierDrop.targetTier),
-                  value: String(tierDrop.value),
-                })
-              : `↓${tierDrop.value}`
+            t('similarSearch.tierDropLabel', {
+              tier: String(tierDrop.targetTier),
+              value: String(tierDrop.value),
+            })
           }}
-        </button>
+        </Button>
         <Button
           v-if="stat.customized && !isIgnored"
           size="icon-sm"

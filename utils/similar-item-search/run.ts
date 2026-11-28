@@ -3,7 +3,13 @@
  * 結合 Almost 的「`count` 防偏科 + 動態市場權重 + 預算上限階梯 + 深入補查」與 PoB 的「截斷偵測二分法」，
  * 只在使用者按下開始／深入搜尋時執行，請求數與抓取量皆有上限。
  */
-import { baseCurrencyOf, buildSimilarSearchQuery, defaultCountMin } from './query';
+import {
+  baseCurrencyOf,
+  buildSimilarSearchQuery,
+  defaultCountMin,
+  normalizePriceMax,
+  normalizePriceMin,
+} from './query';
 import type {
   FetchedResult,
   SimilarBatch,
@@ -339,8 +345,8 @@ class SimilarRun {
       response = await this.search({ phase, countMin, sort: 'price' });
     }
     if (response.total === 0) return undefined;
-    const scored = await this.addBatch(phase, response, { countMin });
-    const floorPrices = this.pricesOf(scored);
+    const { scored, pageScored } = await this.addBatch(phase, response, { countMin });
+    const floorPrices = this.pricesOf(pageScored);
     if (floorPrices.length > 0) {
       this.floorPrice = Math.min(...floorPrices);
       this.sweepPriceMin = Math.floor(Math.max(...floorPrices)) + 1;
@@ -376,28 +382,33 @@ class SimilarRun {
         statWeights,
         sort: 'weight',
       });
-      const scored = await this.addBatch(phase, response, { countMin, priceMax: cap });
+      const { scored } = await this.addBatch(phase, response, { countMin, priceMax: cap });
       this.recordProbe(cap, scored);
     }
   }
 
-  /** 取這次搜尋前面還沒取過的物品（單次 fetch 最多 10 筆），並排成一批 */
+  /**
+   * 取這次搜尋前面還沒取過的物品（單次 fetch 最多 10 筆），並排成一批。
+   * 回傳 `scored`（本次所有可顯示項目）與 `pageScored`（本次實際新抓的那一頁，若無新抓則取前 10 筆），
+   * 避免 `price.min` 外掃被先前已抓過的高價裝誤拉游標。
+   */
   private async addBatch(
     kind: SimilarBatchKind,
     response: SimilarSearchResponse,
     meta: BatchMeta = {},
-  ): Promise<ScoredResult<FetchedResult>[]> {
+  ): Promise<{ scored: ScoredResult<FetchedResult>[]; pageScored: ScoredResult<FetchedResult>[] }> {
     const budget = this.remainingFetchBudget();
     const wanted = response.result
       .filter((id) => !this.fetched.has(id))
       .slice(0, Math.min(SIMILAR_RUN_LIMITS.page, budget));
+    const wantedSet = new Set(wanted);
     if (wanted.length > 0) {
       this.checkAborted();
       const outcome = await this.deps.transport.fetch(wanted, response.id, this.deps.signal);
       this.checkAborted();
       if (!outcome.ok)
         throw new RunStop(outcome.rateLimited ? 'rate-limited' : 'error', outcome.error);
-      const results = outcome.data.filter((entry) => wanted.includes(entry.id));
+      const results = outcome.data.filter((entry) => wantedSet.has(entry.id));
       results.forEach((entry) => {
         if (!this.fetched.has(entry.id)) {
           this.fetched.set(entry.id, entry);
@@ -410,10 +421,14 @@ class SimilarRun {
       const entry = this.fetched.get(id);
       return entry ? [entry] : [];
     });
-    if (shown.length === 0) return [];
+    if (shown.length === 0) return { scored: [], pageScored: [] };
     const scored = shown.map((entry) => this.score(entry));
+    const pageScored =
+      wantedSet.size > 0
+        ? scored.filter((item) => wantedSet.has(item.id))
+        : scored.slice(0, SIMILAR_RUN_LIMITS.page);
     this.pushBatch(this.buildBatch(kind, response, scored, meta));
-    return scored;
+    return { scored, pageScored };
   }
 
   private buildBatch(
@@ -434,6 +449,8 @@ class SimilarRun {
       stepIndex = ++this.deeperCount;
       key = `deeper-${stepIndex}`;
     }
+    const priceMin = normalizePriceMin(meta.priceMin);
+    const priceMax = normalizePriceMax(meta.priceMax);
     return {
       key,
       kind,
@@ -443,9 +460,9 @@ class SimilarRun {
       inexact: Boolean(response.inexact),
       ...(meta.weightMin !== undefined ? { weightMin: meta.weightMin } : {}),
       ...(meta.countMin !== undefined ? { countMin: meta.countMin } : {}),
-      ...(meta.priceMin !== undefined ? { priceMin: Math.max(1, Math.floor(meta.priceMin)) } : {}),
-      ...(meta.priceMax !== undefined ? { priceMax: Math.ceil(meta.priceMax) } : {}),
-      ...(meta.priceMin !== undefined || meta.priceMax !== undefined
+      ...(priceMin !== undefined ? { priceMin } : {}),
+      ...(priceMax !== undefined ? { priceMax } : {}),
+      ...(priceMin !== undefined || priceMax !== undefined
         ? { priceCurrency: baseCurrencyOf(this.draft.version) }
         : {}),
       results,
@@ -476,7 +493,7 @@ class SimilarRun {
     if (this.draft.goal !== 'upgrade') {
       // 同級模式採價格由低到高排序，不會被 10,000 筆截斷成高配裝：命中 ≥ 10 筆直接結束
       const response = await this.search({ phase: 'strict' });
-      const scored = await this.addBatch('strict', response);
+      const { scored } = await this.addBatch('strict', response);
       this.captureStrictPrice(scored);
       if (response.total >= SIMILAR_RUN_LIMITS.enough) {
         this.strictStoppedEarly = true;
@@ -503,7 +520,7 @@ class SimilarRun {
       if (!response) break;
       const isClipped = response.total >= SIMILAR_RUN_LIMITS.clipped;
       if (response.total >= SIMILAR_RUN_LIMITS.enough && !isClipped) {
-        const scored = await this.addBatch('strict', response, { weightMin });
+        const { scored } = await this.addBatch('strict', response, { weightMin });
         this.captureStrictPrice(scored);
         this.strictStoppedEarly = true;
         return 'enough';
@@ -519,7 +536,7 @@ class SimilarRun {
         weightMin = nextWeightMin(lo, hi, STRICT_RAISE);
         continue;
       }
-      const scored = await this.addBatch('strict', response, { weightMin });
+      const { scored } = await this.addBatch('strict', response, { weightMin });
       this.captureStrictPrice(scored);
       if (isClipped) {
         this.strictStoppedEarly = true;
@@ -528,7 +545,7 @@ class SimilarRun {
       return undefined;
     }
     if (!clipped) return undefined;
-    const scored = await this.addBatch('strict', clipped.response, {
+    const { scored } = await this.addBatch('strict', clipped.response, {
       weightMin: clipped.weightMin,
     });
     this.captureStrictPrice(scored);
@@ -569,7 +586,7 @@ class SimilarRun {
         },
         floor.countMin,
       );
-    const ceilingScored = await this.addBatch('ceiling', ceilingResponse, {
+    const { scored: ceilingScored } = await this.addBatch('ceiling', ceilingResponse, {
       countMin: floor.countMin,
       weightMin: ceilingWeightMin,
     });
@@ -618,7 +635,7 @@ class SimilarRun {
         ...(countMin !== undefined ? { countMin } : {}),
         ...(combinedWeights ? { statWeights: combinedWeights } : {}),
       });
-      const scored = await this.addBatch('relaxed', response, { weightMin, countMin });
+      const { scored } = await this.addBatch('relaxed', response, { weightMin, countMin });
       const prices = this.pricesOf(scored);
       if (prices.length > 0) this.recordProbe(medianOf(prices), scored);
 
@@ -678,14 +695,14 @@ class SimilarRun {
         this.sweepExhausted = true;
         break;
       }
-      const scored = await this.addBatch('deeper', response, {
+      const { scored, pageScored } = await this.addBatch('deeper', response, {
         countMin: this.activeCountMin,
         priceMin: cursor,
       });
-      const prices = this.pricesOf(scored);
+      const prices = this.pricesOf(pageScored);
       if (prices.length > 0) {
         const maxSeen = Math.max(...prices);
-        this.recordProbe(maxSeen, scored);
+        this.recordProbe(maxSeen, pageScored.length > 0 ? pageScored : scored);
         cursor = maxSeen >= cursor ? Math.floor(maxSeen) + 1 : Math.ceil(cursor * 1.5);
       } else {
         cursor = Math.ceil(cursor * 1.5);
@@ -740,7 +757,7 @@ class SimilarRun {
           statWeights: combinedWeights,
           sort: 'weight',
         });
-        const scored = await this.addBatch('deeper', response, {
+        const { scored } = await this.addBatch('deeper', response, {
           countMin: this.activeCountMin,
           priceMax: cap,
         });
@@ -768,7 +785,7 @@ class SimilarRun {
         },
         this.activeCountMin,
       );
-      const scored = await this.addBatch('deeper', response, {
+      const { scored } = await this.addBatch('deeper', response, {
         countMin: this.activeCountMin,
         weightMin,
       });

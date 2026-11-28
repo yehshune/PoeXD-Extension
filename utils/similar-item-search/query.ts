@@ -136,16 +136,28 @@ function typeFilters(draft: SimilarSearchDraft) {
   };
 }
 
-function priceFilter(priceMin: number | undefined, priceMax: number | undefined) {
-  const hasMin = priceMin !== undefined && Number.isFinite(priceMin) && priceMin > 0;
-  const hasMax = priceMax !== undefined && Number.isFinite(priceMax) && priceMax > 0;
-  if (!hasMin && !hasMax) return {};
+/** 將價格下限正規化為官方查詢用的正整數；無效或 ≤ 0 回傳 undefined */
+export function normalizePriceMin(priceMin: number | undefined): number | undefined {
+  return priceMin !== undefined && Number.isFinite(priceMin) && priceMin > 0
+    ? Math.max(1, Math.floor(priceMin))
+    : undefined;
+}
+
+/** 將價格上限正規化為官方查詢用的正整數；無效或 ≤ 0 回傳 undefined */
+export function normalizePriceMax(priceMax: number | undefined): number | undefined {
+  return priceMax !== undefined && Number.isFinite(priceMax) && priceMax > 0
+    ? Math.ceil(priceMax)
+    : undefined;
+}
+
+function priceFilter(min: number | undefined, max: number | undefined) {
+  if (min === undefined && max === undefined) return {};
   return {
     trade_filters: {
       filters: {
         price: {
-          ...(hasMin ? { min: Math.max(1, Math.floor(priceMin)) } : {}),
-          ...(hasMax ? { max: Math.ceil(priceMax) } : {}),
+          ...(min !== undefined ? { min } : {}),
+          ...(max !== undefined ? { max } : {}),
         },
       },
     },
@@ -230,11 +242,9 @@ export function buildSimilarSearchQuery(
   const reference = draft.stats.filter((stat) => stat.role === 'reference');
   const properties = draft.properties.filter((property) => property.enabled);
   const typeFilterCount = draft.scope === 'category' ? 2 : 1;
-  const hasPriceMin =
-    options.priceMin !== undefined && Number.isFinite(options.priceMin) && options.priceMin > 0;
-  const hasPriceMax =
-    options.priceMax !== undefined && Number.isFinite(options.priceMax) && options.priceMax > 0;
-  const hasPriceFilter = hasPriceMin || hasPriceMax;
+  const priceMin = normalizePriceMin(options.priceMin);
+  const priceMax = normalizePriceMax(options.priceMax);
+  const hasPriceFilter = priceMin !== undefined || priceMax !== undefined;
   const strict = options.phase === 'strict';
   const sortByWeight = resolveSortByWeight(draft, options);
   // 僅在需要依加權排序或篩選加權下限時才掛載 weight 群組，避免純價格排序（嚴格同級／地板價／深入地板價）浪費 54+4N 複雜度
@@ -255,7 +265,7 @@ export function buildSimilarSearchQuery(
     filters: {
       ...typeFilters(draft),
       ...propertyFilters(draft, properties),
-      ...priceFilter(options.priceMin, options.priceMax),
+      ...priceFilter(priceMin, priceMax),
     },
   };
   return {

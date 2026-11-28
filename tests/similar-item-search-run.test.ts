@@ -346,15 +346,17 @@ describe('runSimilarSearch', () => {
     expect(countMinOf(clipTransport.searches[0])).toBe(1);
     expect(weightMinOf(clipTransport.searches[1])).toBe(1.04);
 
-    // 4. 深入搜尋無相似度跳躍缺口時改用 price.min 往高價位外掃未看過的商品，游標隨每批最高價推進
+    // 4. 深入搜尋無相似度跳躍缺口時改用 price.min 往高價位外掃未看過的商品，
+    //    即使 response.result 後段混入先前已抓過的高價裝（ceiling 500c），游標也只依本頁新抓最高價推進
     const sweepItems: Record<string, FetchedResult> = {
+      already_expensive: pricedChest('already_expensive', { life: 98, fire: 88, evasion: 48 }, 500),
       sw1: pricedChest('sw1', { life: 82, fire: 80 }, 15),
       sw2: pricedChest('sw2', { life: 84, fire: 82 }, 22),
       sw3: pricedChest('sw3', { life: 85, fire: 85 }, 40),
     };
     const sweepTransport = scriptedTransport(
       [
-        { total: 30, ids: ['sw1', 'sw2'] }, // price.min = 11 → maxSeen 22 → cursor 23
+        { total: 30, ids: ['sw1', 'sw2', 'already_expensive'] }, // price.min = 11 → 新抓 max 22 → cursor 23（不被 500c 拉跳！）
         { total: 8, ids: ['sw3'] }, // price.min = 23 → total <= 10 → 掃完結束
       ],
       sweepItems,
@@ -362,15 +364,15 @@ describe('runSimilarSearch', () => {
     const swept = await runDeeperSimilarSearch(
       chestDraft(),
       {
-        fetchedEntries: [],
+        fetchedEntries: [sweepItems.already_expensive],
         probes: [
           { cap: 10, bestSimilarity: 0.7 },
-          { cap: 100, bestSimilarity: 0.7 }, // 沒有相似度跳躍，直接走 price.min 外掃
+          { cap: 500, bestSimilarity: 0.7 }, // 沒有相似度跳躍，直接走 price.min 外掃
         ],
         countMin: 2,
         strictStoppedEarly: false,
         floorPrice: 10,
-        ceilingPrice: 100,
+        ceilingPrice: 500,
         sweepPriceMin: 11,
         deeperCount: 0,
         relaxedCount: 0,

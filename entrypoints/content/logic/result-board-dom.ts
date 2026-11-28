@@ -142,6 +142,44 @@ export function findOfficialRow(id: string, doc: Document = document): HTMLEleme
   return doc.querySelector<HTMLElement>(`${ROW_SELECTOR}[data-id="${CSS.escape(id)}"]`);
 }
 
+export interface OfficialRowLocator {
+  locate(id: string): boolean;
+  clear(): void;
+}
+
+/** 共用的官方結果列捲動與短暫高亮定位器（供結果看板與找相似 Pareto 圖共用） */
+export function createOfficialRowLocator(
+  doc: Document,
+  highlightClass: string,
+  durationMs: number = LOCATE_HIGHLIGHT_MS,
+): OfficialRowLocator {
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  return {
+    locate(id) {
+      const row = findOfficialRow(id, doc);
+      if (!row) return false;
+      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      row.classList.add(highlightClass);
+      clearTimeout(timers.get(id));
+      timers.set(
+        id,
+        setTimeout(() => {
+          row.classList.remove(highlightClass);
+          timers.delete(id);
+        }, durationMs),
+      );
+      return true;
+    },
+    clear() {
+      timers.forEach((timer) => clearTimeout(timer));
+      timers.clear();
+      doc.querySelectorAll(`.${highlightClass}`).forEach((element) => {
+        element.classList.remove(highlightClass);
+      });
+    },
+  };
+}
+
 /** 官方結果列上的通貨圖示與名稱；網址不是 PoE CDN 時不採用 */
 export function readRowCurrency(row: Element): CurrencyDisplay | undefined {
   const raw = readOfficialRowCurrency(row);
@@ -175,7 +213,7 @@ export interface ResultBoardDomDeps {
 
 export class ResultBoardDom {
   private readonly doc: Document;
-  private readonly highlightTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly rowLocator: OfficialRowLocator;
   private goneObserver: MutationObserver | undefined;
   private observedResultset: Element | null = null;
   private officialFilter: OfficialFilterSync | null = null;
@@ -183,6 +221,7 @@ export class ResultBoardDom {
 
   constructor(private readonly deps: ResultBoardDomDeps) {
     this.doc = deps.doc;
+    this.rowLocator = createOfficialRowLocator(this.doc, LOCATE_CLASS);
   }
 
   ensureStyle(): void {
@@ -195,19 +234,7 @@ export class ResultBoardDom {
 
   /** 捲到官方結果列並短暫高亮；找不到時回傳 false */
   locate(id: string): boolean {
-    const row = findOfficialRow(id, this.doc);
-    if (!row) return false;
-    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    row.classList.add(LOCATE_CLASS);
-    clearTimeout(this.highlightTimers.get(id));
-    this.highlightTimers.set(
-      id,
-      setTimeout(() => {
-        row.classList.remove(LOCATE_CLASS);
-        this.highlightTimers.delete(id);
-      }, LOCATE_HIGHLIGHT_MS),
-    );
-    return true;
+    return this.rowLocator.locate(id);
   }
 
   /** 讀取官方結果列上的顯示文字（含市集漢化後的品名、基底、詞綴與階級）供看板搜尋 */
@@ -317,12 +344,8 @@ export class ResultBoardDom {
     this.officialFilterSuspended = false;
     this.clearOfficialFilterDom();
     this.disconnectGoneObserver();
-    this.highlightTimers.forEach((timer) => clearTimeout(timer));
-    this.highlightTimers.clear();
+    this.rowLocator.clear();
     this.doc.querySelectorAll(`.${SHORTCUT_CLASS}`).forEach((element) => element.remove());
-    this.doc.querySelectorAll(`.${LOCATE_CLASS}`).forEach((element) => {
-      element.classList.remove(LOCATE_CLASS);
-    });
     this.doc.getElementById(STYLE_ID)?.remove();
   }
 

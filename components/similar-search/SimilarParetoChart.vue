@@ -8,6 +8,7 @@ import type {
   ParetoPoint,
   SimilarBaseCurrency,
 } from '@/utils/similar-item-search';
+import { currencyUnitShort } from './draft-rows';
 
 /**
  * 2D 價格 vs 相似度散佈圖（Pareto 前緣圖）：
@@ -23,8 +24,8 @@ const emit = defineEmits<{
 }>();
 
 const SVG_WIDTH = 380;
-const SVG_HEIGHT = 112;
-const PAD = { left: 32, right: 10, top: 10, bottom: 20 } as const;
+const SVG_HEIGHT = 120;
+const PAD = { left: 38, right: 10, top: 10, bottom: 22 } as const;
 const PLOT_W = SVG_WIDTH - PAD.left - PAD.right;
 const PLOT_H = SVG_HEIGHT - PAD.top - PAD.bottom;
 
@@ -54,13 +55,8 @@ const yTicks = computed(() => {
   ];
 });
 
-function unitShort(currency: SimilarBaseCurrency | 'divine'): string {
-  if (currency === 'divine') return 'd';
-  return currency === 'exalted' ? 'e' : 'c';
-}
-
 function formatAxisPrice(amount: number, currency: SimilarBaseCurrency | 'divine'): string {
-  return `${formatConvertedAmount(amount, getActiveDisplayLocale())}${unitShort(currency)}`;
+  return `${formatConvertedAmount(amount, getActiveDisplayLocale())}${currencyUnitShort(currency)}`;
 }
 
 function formatPointPrice(point: ParetoPoint): string {
@@ -69,7 +65,7 @@ function formatPointPrice(point: ParetoPoint): string {
     return `${formatConvertedAmount(point.divinePrice, locale)}d`;
   }
   if (point.basePrice !== undefined) {
-    return `${formatConvertedAmount(point.basePrice, locale)}${unitShort(props.chart.baseCurrency)}`;
+    return `${formatConvertedAmount(point.basePrice, locale)}${currencyUnitShort(props.chart.baseCurrency)}`;
   }
   return formatAxisPrice(point.axisPrice, props.chart.axisCurrency);
 }
@@ -133,12 +129,12 @@ function formatPointSimilarity(point: ParetoPoint): string {
 
     <svg
       :viewBox="`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`"
-      class="h-[112px] w-full select-none overflow-visible"
+      class="h-[120px] w-full select-none overflow-visible"
       role="img"
       :aria-label="t('similarSearch.pareto.ariaLabel')"
       @mouseleave="hoveredId = null"
     >
-      <!-- Y 軸參考格線與標籤 -->
+      <!-- Y 軸參考格線與標籤（使用 --pxd-font-micro 遵守 ≥ 11px 語意字級契約） -->
       <g v-for="tick in yTicks" :key="tick.label">
         <line
           :x1="PAD.left"
@@ -151,9 +147,9 @@ function formatPointSimilarity(point: ParetoPoint): string {
         />
         <text
           :x="PAD.left - 4"
-          :y="tick.y + 3"
+          :y="tick.y + 3.5"
           text-anchor="end"
-          class="fill-muted-foreground text-[9px] tabular-nums"
+          class="fill-muted-foreground text-[length:var(--pxd-font-micro)] tabular-nums"
         >
           {{ tick.label }}
         </text>
@@ -164,7 +160,7 @@ function formatPointSimilarity(point: ParetoPoint): string {
         :x="PAD.left"
         :y="SVG_HEIGHT - 4"
         text-anchor="start"
-        class="fill-muted-foreground text-[9px] tabular-nums"
+        class="fill-muted-foreground text-[length:var(--pxd-font-micro)] tabular-nums"
       >
         {{ formatAxisPrice(chart.minAxisPrice, chart.axisCurrency) }}
       </text>
@@ -173,7 +169,7 @@ function formatPointSimilarity(point: ParetoPoint): string {
         :x="plotX(0.5)"
         :y="SVG_HEIGHT - 4"
         text-anchor="middle"
-        class="fill-muted-foreground text-[9px] tabular-nums"
+        class="fill-muted-foreground text-[length:var(--pxd-font-micro)] tabular-nums"
       >
         {{ formatAxisPrice(chart.midAxisPrice, chart.axisCurrency) }}
       </text>
@@ -182,7 +178,7 @@ function formatPointSimilarity(point: ParetoPoint): string {
         :x="SVG_WIDTH - PAD.right"
         :y="SVG_HEIGHT - 4"
         text-anchor="end"
-        class="fill-muted-foreground text-[9px] tabular-nums"
+        class="fill-muted-foreground text-[length:var(--pxd-font-micro)] tabular-nums"
       >
         {{ formatAxisPrice(chart.maxAxisPrice, chart.axisCurrency) }}
       </text>
