@@ -7,7 +7,7 @@
  */
 import type { CraftPlan } from './craft-types';
 import type { CurrencyConverter } from './currency';
-import { craftCostIn, needsCraft } from './effective-cost';
+import { craftCostIn, craftTieRank } from './effective-cost';
 import { deriveArmourProperties, deriveWeaponProperties } from './properties';
 import { deriveDraftStats } from './stats';
 import type { DraftProperty, DraftStat, SimilarSearchDraft } from './types';
@@ -274,11 +274,10 @@ export function orderBySimilarity<T extends { id: string; item?: unknown }>(
       ? options.evaluate(entry)
       : { ...scoreSimilarity(draft, entry.item, options), craftPlan: undefined };
     const listed = mode === 'similarity' ? undefined : validPrice(priceOf?.(entry));
-    // Effective Cost：標價 + Craft Plan 成本（成本以同一條價格軸的通貨換算 seam 換算）
-    const price =
-      listed !== undefined && craftPlan
-        ? listed + craftCostIn(craftPlan, options.convertCost).amount
-        : listed;
+    // Effective Cost：標價 + Craft Plan 成本（成本以同一條價格軸的通貨換算 seam 換算）；
+    // 成本換算不了時只用標價定位，再以決勝順位排在同價的直接可用物品後面
+    const cost = craftPlan ? craftCostIn(craftPlan, options.convertCost) : undefined;
+    const price = listed !== undefined && cost ? listed + cost.amount : listed;
     return {
       scored: {
         id: entry.id,
@@ -289,13 +288,12 @@ export function orderBySimilarity<T extends { id: string; item?: unknown }>(
         ...(craftPlan ? { craftPlan } : {}),
       },
       price,
+      tieRank: craftTieRank(craftPlan, cost?.unpriced ?? false),
     };
   });
-  /** Effective Cost 與 Similarity 相同時，直接可用（不需加工）的物品優先 */
-  const directFirst = (
-    left: { scored: { craftPlan?: CraftPlan } },
-    right: { scored: { craftPlan?: CraftPlan } },
-  ) => Number(needsCraft(left.scored.craftPlan)) - Number(needsCraft(right.scored.craftPlan));
+  /** Effective Cost 與 Similarity 相同時：直接可用、已知成本的加工品、成本未知的加工品依序 */
+  const directFirst = (left: { tieRank: number }, right: { tieRank: number }) =>
+    left.tieRank - right.tieRank;
   const penalties =
     mode === 'value' ? valuePenalties(scoredEntries.map(({ price }) => price)) : undefined;
   const decorated = scoredEntries.map((item, index) => ({

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildParetoChart,
+  craftCostIn,
   createCraftPlanner,
   effectiveCostOf,
   listingPriceIn,
@@ -97,6 +98,92 @@ describe('Effective Cost（落地總成本）', () => {
       expect(ordered.map((item) => item.id)).toEqual(['direct', 'craftable']);
     },
   );
+});
+
+describe('Craft Plan 成本有換算不了的通貨時（#47：退回只當決勝）', () => {
+  /** 1 神聖石換得了，Armourer's Scrap 沒有匯率 */
+  const partialPlan = plan([
+    { currency: 'divine', amount: 1 },
+    { currency: 'scrap', amount: 2 },
+  ]);
+
+  it('不加部分成本：加工成本視為未知，Effective Cost 停在標價', () => {
+    expect(craftCostIn(partialPlan, toChaos)).toEqual({ amount: 0, unpriced: true });
+    expect(effectiveCostOf(listed('partial', 30), partialPlan, priceInChaos, toChaos)).toBe(30);
+  });
+
+  it.each(['value', 'price'] as const)(
+    '%s 排序：成本未知的加工品不會比同標價的直接可用物品或已知成本的加工品便宜',
+    (sortMode) => {
+      const unknown = listed('unknown', 30);
+      const known = listed('known', 26);
+      const direct = listed('direct', 30);
+      const plans: Record<string, CraftPlan | undefined> = {
+        unknown: partialPlan,
+        known: plan([{ currency: 'chaos', amount: 4 }]),
+      };
+      const ordered = orderBySimilarity(draft, [unknown, known, direct], {
+        englishStatText,
+        sortMode,
+        priceOf: priceInChaos,
+        convertCost: toChaos,
+        evaluate: (entry) => ({
+          similarity: 1,
+          excess: 0,
+          marks: {},
+          ...(plans[entry.id] ? { craftPlan: plans[entry.id] } : {}),
+        }),
+      });
+      expect(ordered.map((item) => item.id)).toEqual(['direct', 'known', 'unknown']);
+    },
+  );
+
+  it('沒有換算 seam 時任何加工成本都是未知，價格排序只用標價、同價時直接可用優先', () => {
+    const craft = listed('craft', 10);
+    const direct = listed('direct', 10);
+    const pricey = listed('pricey', 40);
+    const ordered = orderBySimilarity(draft, [craft, pricey, direct], {
+      englishStatText,
+      sortMode: 'price',
+      priceOf: priceInChaos,
+      evaluate: (entry) => ({
+        similarity: 1,
+        excess: 0,
+        marks: {},
+        ...(entry.id === 'craft' ? { craftPlan: plan([{ currency: 'chaos', amount: 4 }]) } : {}),
+      }),
+    });
+    expect(ordered.map((item) => item.id)).toEqual(['direct', 'craft', 'pricey']);
+  });
+
+  it('Pareto 圖：成本未知的加工點以標價定位並標示 craftCostUnknown，同價同分時前緣取直接可用的點', () => {
+    const results: ScoredResult<FetchedResult>[] = [
+      {
+        id: 'unknown',
+        entry: listed('unknown', 30),
+        similarity: 1,
+        excess: 0,
+        marks: {},
+        craftPlan: partialPlan,
+      },
+      { id: 'direct', entry: listed('direct', 30), similarity: 1, excess: 0, marks: {} },
+      { id: 'cheap', entry: listed('cheap', 5), similarity: 0.5, excess: 0, marks: {} },
+    ];
+    const chart = buildParetoChart(results, {
+      baseCurrency: 'chaos',
+      priceInBase: priceInChaos,
+      convertToBase: toChaos,
+    });
+    const byId = Object.fromEntries((chart?.points ?? []).map((point) => [point.id, point]));
+    expect(byId.unknown).toMatchObject({
+      craftable: true,
+      craftCostUnknown: true,
+      basePrice: 30,
+      onFrontier: false,
+    });
+    expect(byId.direct).toMatchObject({ onFrontier: true });
+    expect(byId.direct.craftCostUnknown).toBeUndefined();
+  });
 });
 
 describe('官方工藝台成本進入 Effective Cost', () => {

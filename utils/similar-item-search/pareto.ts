@@ -8,7 +8,7 @@
  */
 import type { CraftPlan } from './craft-types';
 import type { CurrencyConverter } from './currency';
-import { effectiveCostOf, needsCraft } from './effective-cost';
+import { craftCostIn, craftTieRank, effectiveCostOf, needsCraft } from './effective-cost';
 import type { FetchedResult, SimilarPriceCurrency } from './run-types';
 import type { ScoredResult } from './similarity';
 
@@ -28,6 +28,8 @@ export interface ParetoPoint {
   excess: number;
   /** 需要加工才達到這個 Similarity（PoE 1 Craft Plan） */
   craftable: boolean;
+  /** 加工成本有換算不了的通貨：價格只有標價（不含加工），同價時排在直接可用的點後面 */
+  craftCostUnknown?: boolean;
   craftPlan?: CraftPlan;
   onFrontier: boolean;
   /** 歸一化座標（0..1），供 SVG 繪製 */
@@ -93,6 +95,8 @@ export function buildParetoChart(
     ) => (priceOf ? validPrice(effectiveCostOf(scored.entry, plan, priceOf, convert)) : undefined);
     const basePrice = effective(options.priceInBase, options.convertToBase);
     const divinePrice = effective(options.priceInDivine, options.convertToDivine);
+    const axisConvert = basePrice !== undefined ? options.convertToBase : options.convertToDivine;
+    const craftCostUnknown = craftable && craftCostIn(plan, axisConvert).unpriced;
     const listedBasePrice = craftable ? validPrice(options.priceInBase?.(scored.entry)) : undefined;
     const listedDivinePrice = craftable
       ? validPrice(options.priceInDivine?.(scored.entry))
@@ -116,6 +120,7 @@ export function buildParetoChart(
       similarity: scored.similarity,
       excess: scored.excess,
       craftable,
+      ...(craftCostUnknown ? { craftCostUnknown: true } : {}),
       ...(plan && craftable ? { craftPlan: plan } : {}),
     });
   }
@@ -134,7 +139,8 @@ export function buildParetoChart(
     (left, right) =>
       left.axisPrice - right.axisPrice ||
       right.similarity - left.similarity ||
-      Number(left.craftable) - Number(right.craftable) ||
+      craftTieRank(left.craftPlan, left.craftCostUnknown ?? false) -
+        craftTieRank(right.craftPlan, right.craftCostUnknown ?? false) ||
       right.excess - left.excess,
   );
 

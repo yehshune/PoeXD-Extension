@@ -14,7 +14,13 @@ export {
   type Poe1BaseStats,
   type Poe1WeaponBase,
 } from './base-stats';
-export { craftCostIn, effectiveCostOf, needsCraft, type CraftCost } from './effective-cost';
+export {
+  craftCostIn,
+  craftTieRank,
+  effectiveCostOf,
+  needsCraft,
+  type CraftCost,
+} from './effective-cost';
 export type {
   CraftAffix,
   CraftCostItem,

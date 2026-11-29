@@ -91,6 +91,8 @@ function formatPointCostBreakdown(point: ParetoPoint): string | undefined {
   if (listed === undefined || effective === undefined) return undefined;
   const unit =
     point.listedBasePrice !== undefined ? currencyUnitShort(props.chart.baseCurrency) : 'd';
+  // 加工成本有換算不了的通貨：只知道標價，加工成本以「?」標示，不顯示低估的數字
+  if (point.craftCostUnknown) return `${formatConvertedAmount(listed, locale)}${unit} + ?`;
   return `${formatConvertedAmount(listed, locale)}${unit} + ${formatConvertedAmount(
     Math.max(0, effective - listed),
     locale,
