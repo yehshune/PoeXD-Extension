@@ -13,6 +13,7 @@ import type {
   DraftProperty,
   DraftStat,
   SimilarBaseCurrency,
+  SimilarCraftProbeTarget,
   SimilarSearchDraft,
   SimilarSearchQuery,
   SimilarSearchQueryOptions,
@@ -179,6 +180,19 @@ function propertyFilters(draft: SimilarSearchDraft, properties: readonly DraftPr
   }, {});
 }
 
+/** craft 探測的局部屬性下限取代草稿門檻；放寬到 0 以下的屬性不帶篩選 */
+function craftPropertyThresholds(
+  properties: readonly DraftProperty[],
+  minimums: SimilarCraftProbeTarget['propertyMinimums'],
+): DraftProperty[] {
+  if (!minimums) return [...properties];
+  return properties.flatMap((property) => {
+    const minimum = minimums[property.id];
+    if (minimum === undefined) return [property];
+    return minimum > 0 ? [{ ...property, threshold: minimum }] : [];
+  });
+}
+
 function typeFilters(draft: SimilarSearchDraft) {
   return {
     type_filters: {
@@ -318,7 +332,10 @@ export function buildSimilarSearchQuery(
   const reference = draft.stats.filter(
     (stat) => stat.role === 'reference' && stat.key !== craft?.statKey,
   );
-  const properties = draft.properties.filter((property) => property.enabled);
+  const properties = craftPropertyThresholds(
+    draft.properties.filter((property) => property.enabled),
+    craft?.propertyMinimums,
+  );
   const typeFilterCount = (draft.scope === 'category' ? 2 : 1) + (craft ? CRAFT_MISC_FILTERS : 0);
   const priceMin = normalizePriceMin(options.priceMin);
   const priceMax = normalizePriceMax(options.priceMax);

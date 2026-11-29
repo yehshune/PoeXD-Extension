@@ -5,6 +5,14 @@ export * from './types';
 export { createSimilarSearchDraft, isSimilarSearchEligible } from './draft';
 export { draftContributionsOfStatId, draftKeysOfStatId } from './stats';
 export { createCraftPlanner, type CreateCraftPlannerInput } from './craft';
+export {
+  findPoe1Base,
+  parsePoe1BaseStats,
+  type Poe1ArmourBase,
+  type Poe1BaseMatch,
+  type Poe1BaseStats,
+  type Poe1WeaponBase,
+} from './base-stats';
 export { craftCostIn, effectiveCostOf, needsCraft } from './effective-cost';
 export type {
   CraftAffix,

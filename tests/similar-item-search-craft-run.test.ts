@@ -81,6 +81,45 @@ describe('craft 探測的官方查詢', () => {
   });
 });
 
+describe('craft 探測放寬局部屬性門檻', () => {
+  const armourDraft = chestDraft({
+    properties: [
+      { id: 'ev', value: 1000, enabled: true, threshold: 800, customized: false },
+      { id: 'es', value: 200, enabled: true, threshold: 160, customized: false },
+    ],
+  });
+  type PropertyQuery = { filters: { armour_filters?: { filters: Record<string, unknown> } } };
+
+  it('探測帶的屬性下限取代草稿門檻，沒帶的屬性照草稿', () => {
+    const { body } = buildSimilarSearchQuery(armourDraft, {
+      phase: 'craft',
+      craft: { statKey: STAT.evasion, affix: 'prefix', propertyMinimums: { ev: 620 } },
+    });
+    expect((body.query as PropertyQuery).filters.armour_filters?.filters).toEqual({
+      ev: { min: 620 },
+      es: { min: 160 },
+    });
+  });
+
+  it('放寬到 0 以下時不帶那個屬性篩選', () => {
+    const { body } = buildSimilarSearchQuery(armourDraft, {
+      phase: 'craft',
+      craft: { statKey: STAT.evasion, affix: 'prefix', propertyMinimums: { ev: 0 } },
+    });
+    expect((body.query as PropertyQuery).filters.armour_filters?.filters).toEqual({
+      es: { min: 160 },
+    });
+  });
+
+  it('非 craft 階段忽略探測的屬性下限', () => {
+    const { body } = buildSimilarSearchQuery(armourDraft, { phase: 'strict' });
+    expect((body.query as PropertyQuery).filters.armour_filters?.filters).toEqual({
+      ev: { min: 800 },
+      es: { min: 160 },
+    });
+  });
+});
+
 interface ScriptedSearch {
   total: number;
   ids?: string[];
@@ -158,6 +197,36 @@ describe('PoE 1 craft 探測的執行流程', () => {
     expect(craftBatch).toMatchObject({ kind: 'craft', stepIndex: 1, priceMax: 1 });
     expect(craftBatch?.craft).toEqual({ statKey: 'pseudo.pseudo_total_life', affix: 'prefix' });
     expect(result.continuation?.strictStoppedEarly).toBe(true);
+  });
+
+  it('探測帶局部屬性下限時，craft 搜尋改用放寬後的屬性篩選', async () => {
+    const evasionDraft = chestDraft({
+      properties: [{ id: 'ev', value: 1000, enabled: true, threshold: 800, customized: false }],
+    });
+    const relaxing: CraftPlanner = {
+      probes: () => [
+        { statKey: STAT.evasion, affix: 'prefix', benchMax: 74, propertyMinimums: { ev: 620 } },
+      ],
+      plan: () => undefined,
+    };
+    const { transport, searches } = scriptedTransport([{ total: 25 }, { total: 4 }]);
+    const result = await runSimilarSearch(evasionDraft, {
+      transport,
+      englishStatText,
+      craftPlanner: relaxing,
+    });
+    type Armour = { armour_filters?: { filters: Record<string, unknown> } };
+    expect((searches[0].query.filters as Armour).armour_filters?.filters).toEqual({
+      ev: { min: 800 },
+    });
+    expect((searches[1].query.filters as Armour).armour_filters?.filters).toEqual({
+      ev: { min: 620 },
+    });
+    expect(result.batches.find((batch) => batch.kind === 'craft')?.craft).toEqual({
+      statKey: STAT.evasion,
+      affix: 'prefix',
+      propertyMinimums: { ev: 620 },
+    });
   });
 
   it('嚴格搜尋沒有帶價結果時，craft 探測不設價格上限', async () => {

@@ -138,6 +138,11 @@ export interface SimilarSearchQueryOptions {
 export interface SimilarCraftProbeTarget {
   statKey: string;
   affix: 'prefix' | 'suffix';
+  /**
+   * 拿掉的是武器 / 防具局部工藝時，加工前的屬性下限（取代草稿門檻；≤ 0 時不帶該屬性篩選），
+   * 讓還沒做工藝、面板數值暫時較低的半成品也能通過官方屬性篩選。
+   */
+  propertyMinimums?: Readonly<Partial<Record<PropertyId, number>>>;
 }
 
 export interface SimilarSearchQuery {

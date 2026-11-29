@@ -729,7 +729,11 @@ class SimilarRun {
     const priceMax = this.strictMinPrice;
     for (const probe of probes) {
       if (this.remainingSearches() === 0 || this.remainingFetchBudget() === 0) break;
-      const craft: SimilarCraftProbeTarget = { statKey: probe.statKey, affix: probe.affix };
+      const craft: SimilarCraftProbeTarget = {
+        statKey: probe.statKey,
+        affix: probe.affix,
+        ...(probe.propertyMinimums ? { propertyMinimums: probe.propertyMinimums } : {}),
+      };
       const { response, criteria } = await this.search({
         phase: 'craft',
         craft,

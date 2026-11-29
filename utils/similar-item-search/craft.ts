@@ -4,7 +4,9 @@
  * - `groupIdx` 互斥：候選物品已有同組的一般 / 破裂詞綴時不能再做那個工藝（例如已有生命就不能工藝生命）。
  * - 工藝台只能加一條工藝詞綴：沒有工藝詞綴時需要空的同類詞綴位置；已有一條時只能洗掉後在同類位置重做。
  * - Harvest 元素抗性互換：已同時有火、冰、雷三種抗性時拒絕。
- * - 品質補到 20%（加工後的防禦 / 物理 DPS 以保守的局部增幅估算；精確的 PoB 局部公式由 #47 接上）。
+ * - 局部武器 / 防具工藝（局部物理、平傷害、局部防禦）以 PoB 局部公式重算加工後的 DPS 與防禦（需 `poe1/base-stats.json`）；
+ *   craft 探測拿掉局部工藝時一併放寬對應的屬性下限。
+ * - 品質補到 20%（品質 20% 相乘，與局部增幅無關）。
  * - 汙染、鏡像物品與 PoE 2 一律不加工。
  * 成本優先讀 `mods-tiers.json` 工藝台詞綴的官方 `craftCost`（`poexd-data` 提供），沒有時用保守的預設值。
  */
@@ -18,11 +20,19 @@ import type {
   CraftProbe,
   CraftStep,
 } from './craft-types';
+import { findPoe1Base, type Poe1BaseStats } from './base-stats';
+import {
+  localItemModel,
+  localModKind,
+  roundProperty,
+  type LocalChange,
+  type LocalItemModel,
+} from './local-item';
 import type { FetchedResult } from './run-types';
 import { candidateActuals, scoreSimilarity } from './similarity';
 import { readSourceLines, type SourceLine } from './source-lines';
 import { draftContributionsOfStatId } from './stats';
-import type { DraftStat, SimilarSearchDraft } from './types';
+import type { DraftProperty, DraftStat, PropertyId, SimilarSearchDraft } from './types';
 import { anchorTierOf, tierWeightOf } from './weights';
 
 /** 稀有物品的前綴 / 後綴上限 */
@@ -42,8 +52,6 @@ const REMOVE_CRAFTED_COST: readonly CraftCostItem[] = [{ currency: 'scour', amou
 const HARVEST_SWAP_COST: readonly CraftCostItem[] = [{ currency: 'chaos', amount: 20 }];
 const QUALITY_COST: readonly CraftCostItem[] = [{ currency: 'chaos', amount: 1 }];
 const QUALITY_TARGET = 20;
-/** 沒有基底表時估算品質效果用的局部增幅（%）；偏高讓品質的效果偏保守 */
-const ASSUMED_LOCAL_INCREASE = 100;
 const QUALITY_PROPERTIES = new Set(['ar', 'ev', 'es', 'ward', 'pdps']);
 const ELEMENT_HASHES = ['stat_3372524247', 'stat_4220027924', 'stat_1671376347'] as const;
 const IMPROVE_EPSILON = 1e-9;
@@ -78,6 +86,10 @@ export interface CreateCraftPlannerInput {
   /** 市集類別展開後的 `typeTable` 基底鍵（`modTypesForTradeCategory`） */
   allowedTypes: ReadonlySet<string>;
   englishStatText: (statId: string) => string | undefined;
+  /** `poe1/base-stats.json`；沒有時不推算局部武器 / 防具屬性（工藝詞綴照常） */
+  baseStats?: Poe1BaseStats | null;
+  /** Source Item：craft 探測拿掉局部工藝時，依它的基底與局部詞綴放寬屬性下限 */
+  source?: Record<string, unknown>;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -85,15 +97,21 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const hashOf = (statId: string): string => statId.slice(statId.indexOf('.') + 1);
 
+/**
+ * 工藝台詞綴的數值範圍。平加傷害（`Adds # to #`）有最小、最大兩段範圍，和詞綴讀值一樣取兩段的平均。
+ */
 function rangeOf(params: readonly unknown[]): { min: number; max: number } | undefined {
-  for (const param of params) {
+  const ranges = params.flatMap((param) => {
     const pair = Array.isArray(param) ? param : [param, param];
     const lo = Number(pair[0]);
     const hi = Number(pair.length > 1 ? pair[1] : pair[0]);
-    if (!Number.isFinite(lo) || !Number.isFinite(hi) || (lo === 0 && hi === 0)) continue;
-    return { min: Math.min(lo, hi), max: Math.max(lo, hi) };
-  }
-  return undefined;
+    if (!Number.isFinite(lo) || !Number.isFinite(hi) || (lo === 0 && hi === 0)) return [];
+    return [{ min: Math.min(lo, hi), max: Math.max(lo, hi) }];
+  });
+  if (ranges.length === 0) return undefined;
+  const average = (pick: (range: { min: number; max: number }) => number) =>
+    ranges.reduce((sum, range) => sum + pick(range), 0) / ranges.length;
+  return { min: average((range) => range.min), max: average((range) => range.max) };
 }
 
 /**
@@ -206,7 +224,19 @@ class DeterministicCraftPlanner implements CraftPlanner {
   constructor(
     private readonly bench: CraftBench,
     private readonly englishStatText: (statId: string) => string | undefined,
+    private readonly baseStats: Poe1BaseStats | undefined,
+    private readonly source: Record<string, unknown> | undefined,
   ) {}
+
+  /** 物品的 PoB 局部公式模型；沒有基底資料、找不到基底或不是武器 / 防具時回傳 undefined */
+  private localModelOf(
+    draft: SimilarSearchDraft,
+    item: Record<string, unknown>,
+    lines: readonly SourceLine[],
+  ): LocalItemModel | undefined {
+    if (!this.baseStats) return undefined;
+    return localItemModel(draft.category, findPoe1Base(this.baseStats, item), item, lines);
+  }
 
   private contributionsOf(statId: string) {
     let cached = this.contributions.get(statId);
@@ -218,15 +248,51 @@ class DeterministicCraftPlanner implements CraftPlanner {
   }
 
   /** 工藝台對某個草稿鍵的最大貢獻與對應的詞綴位置 */
-  private benchMaxOf(key: string): { max: number; affix: CraftAffix } | undefined {
-    let best: { max: number; affix: CraftAffix } | undefined;
+  private benchMaxOf(
+    key: string,
+  ): { max: number; affix: CraftAffix; family: BenchFamily } | undefined {
+    let best: { max: number; affix: CraftAffix; family: BenchFamily } | undefined;
     for (const family of this.bench.families) {
       const weight = this.contributionsOf(family.statId).find((part) => part.key === key)?.weight;
       if (!weight || weight <= 0) continue;
       const max = family.tiers[family.tiers.length - 1].max * weight;
-      if (!best || max > best.max) best = { max, affix: family.affix };
+      if (!best || max > best.max) best = { max, affix: family.affix, family };
     }
     return best;
+  }
+
+  /**
+   * craft 探測拿掉局部武器 / 防具工藝時，加工前的屬性下限（PoB 局部公式，以 Source Item 為模型）：
+   * 拿掉來源上的同一條詞綴、再做上工藝台最高階，增幅類以比例放寬（門檻 × 加工前 ÷ 加工後），
+   * 平加類以差值放寬（門檻 − 工藝增加量）。沒有 Source Item、基底資料或不是局部詞綴時回傳 undefined。
+   */
+  private relaxedPropertiesOf(
+    draft: SimilarSearchDraft,
+    family: BenchFamily,
+  ): Partial<Record<PropertyId, number>> | undefined {
+    const kind = localModKind(draft.category, family.statId);
+    if (!kind || !this.source) return undefined;
+    const lines = readSourceLines(this.source);
+    const model = this.localModelOf(draft, this.source, lines);
+    if (!model) return undefined;
+    const removed = lines
+      .filter((line) => hashOf(line.statId) === family.hash && !line.valueless)
+      .map((line) => ({ statId: line.statId, value: -line.value }));
+    const added = { statId: family.statId, value: family.tiers[family.tiers.length - 1].max };
+    const before = model.values(removed);
+    const after = model.values([...removed, added]);
+    const minimums: Partial<Record<PropertyId, number>> = {};
+    for (const property of draft.properties) {
+      const old = before[property.id];
+      const next = after[property.id];
+      const threshold = property.threshold ?? property.value;
+      if (!property.enabled || old === undefined || next === undefined || threshold <= 0) continue;
+      if (Math.abs(next - old) < IMPROVE_EPSILON) continue;
+      const relaxed =
+        kind === 'flat' || next <= 0 ? threshold - (next - old) : (threshold * old) / next;
+      minimums[property.id] = Math.max(0, floorProperty(property.id, relaxed));
+    }
+    return Object.keys(minimums).length > 0 ? minimums : undefined;
   }
 
   probes(draft: SimilarSearchDraft): CraftProbe[] {
@@ -253,7 +319,13 @@ class DeterministicCraftPlanner implements CraftPlanner {
     for (const { stat, bench } of eligible) {
       if (seen.has(stat.key) || probes.length >= MAX_PROBES) continue;
       seen.add(stat.key);
-      probes.push({ statKey: stat.key, affix: bench.affix, benchMax: bench.max });
+      const propertyMinimums = this.relaxedPropertiesOf(draft, bench.family);
+      probes.push({
+        statKey: stat.key,
+        affix: bench.affix,
+        benchMax: bench.max,
+        ...(propertyMinimums ? { propertyMinimums } : {}),
+      });
     }
     return probes;
   }
@@ -265,6 +337,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
       return undefined;
     }
     const lines = readSourceLines(item);
+    const model = this.localModelOf(draft, item, lines);
     const truth: PlanState = candidateActuals(draft, item, {
       englishStatText: this.englishStatText,
     });
@@ -285,7 +358,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
       const candidates = [
         ...(used.has('quality') || !quality ? [] : [this.qualityCandidate(quality.restore, state)]),
         ...(used.has('harvest') ? [] : this.harvestCandidates(lines, state)),
-        ...(used.has('bench') ? [] : this.benchCandidates(draft, item, lines, state)),
+        ...(used.has('bench') ? [] : this.benchCandidates(draft, item, lines, state, model)),
       ];
       let chosen: { candidate: Candidate; score: number } | undefined;
       for (const candidate of candidates) {
@@ -324,6 +397,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
     item: Record<string, unknown>,
     lines: readonly SourceLine[],
     state: PlanState,
+    model: LocalItemModel | undefined,
   ): Candidate[] {
     const craftedLines = lines.filter((line) => line.category === 'crafted');
     const craftedHashes = [...new Set(craftedLines.map((line) => hashOf(line.statId)))];
@@ -333,9 +407,13 @@ class DeterministicCraftPlanner implements CraftPlanner {
     if (craftedHashes.length === 1 && !replaced) return [];
     let base = state;
     let openAffixes: Set<CraftAffix>;
+    const removed: LocalChange[] = replaced
+      ? craftedLines.map((line) => ({ statId: line.statId, value: -line.value }))
+      : [];
     if (replaced) {
       base = cloneState(state);
       for (const line of craftedLines) this.addContribution(base, line.statId, -line.value);
+      applyLocalChanges(base, state, model, removed, draft.properties);
       openAffixes = new Set([replaced.affix]);
     } else {
       const counts = affixCountsOf(item, this.bench);
@@ -360,24 +438,58 @@ class DeterministicCraftPlanner implements CraftPlanner {
         .filter((stat) => stat.role === 'reference' && !stat.valueless && stat.value > 0)
         .map((stat) => [stat.key, stat.value]),
     );
+    const enabled = draft.properties.filter((property) => property.enabled && property.value > 0);
     const candidates: Candidate[] = [];
     for (const family of this.bench.families) {
       if (!openAffixes.has(family.affix) || blocked.has(family.groupIdx)) continue;
+      const local = localModKind(draft.category, family.statId) ? model : undefined;
+      const project = (tier: BenchTier): PlanState => {
+        const next = cloneState(base);
+        this.addContribution(next, family.statId, tier.max);
+        applyLocalChanges(
+          next,
+          state,
+          local,
+          [...removed, { statId: family.statId, value: tier.max }],
+          draft.properties,
+        );
+        return next;
+      };
       const parts = this.contributionsOf(family.statId).filter(
         (part) => part.weight > 0 && targets.has(part.key),
       );
-      if (parts.length === 0) continue;
-      const need = Math.max(
-        ...parts.map(
-          (part) => (targets.get(part.key)! - (base.stats.get(part.key) ?? 0)) / part.weight,
-        ),
-      );
-      if (need <= 0) continue;
-      const tier =
-        family.tiers.find((candidate) => candidate.max >= need) ??
-        family.tiers[family.tiers.length - 1];
-      const next = cloneState(base);
-      this.addContribution(next, family.statId, tier.max);
+      const need =
+        parts.length > 0
+          ? Math.max(
+              ...parts.map(
+                (part) => (targets.get(part.key)! - (base.stats.get(part.key) ?? 0)) / part.weight,
+              ),
+            )
+          : 0;
+      const top = family.tiers[family.tiers.length - 1];
+      // 局部工藝只為了屬性（pDPS、能量護盾…）時：挑最便宜、能讓受影響屬性達到原數值的階級
+      const affected = local
+        ? enabled.filter(
+            (property) =>
+              (project(top).properties.get(property.id) ?? 0) >
+              (base.properties.get(property.id) ?? 0) + IMPROVE_EPSILON,
+          )
+        : [];
+      let tier: BenchTier;
+      if (need > 0) {
+        tier = family.tiers.find((candidate) => candidate.max >= need) ?? top;
+      } else if (affected.length > 0) {
+        tier =
+          family.tiers.find((candidate) => {
+            const projected = project(candidate);
+            return affected.every(
+              (property) => (projected.properties.get(property.id) ?? 0) >= property.value,
+            );
+          }) ?? top;
+      } else {
+        continue;
+      }
+      const next = project(tier);
       candidates.push({
         family: 'bench',
         state: next,
@@ -435,7 +547,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
   }
 
   /**
-   * 品質未滿 20% 時，目前品質下的防禦 / 物理 DPS（以保守的局部增幅估算）；
+   * 品質未滿 20% 時，目前品質下的防禦 / 物理 DPS；
    * 只有某個屬性在目前品質下未達門檻、補滿後才達到時回傳（否則品質不影響結果，不列入 Craft Plan）。
    */
   private qualityGap(
@@ -445,8 +557,8 @@ class DeterministicCraftPlanner implements CraftPlanner {
   ): { raw: PlanState; restore: Record<string, number> } | undefined {
     const quality = qualityOf(item);
     if (quality === undefined || quality >= QUALITY_TARGET) return undefined;
-    const ratio =
-      (100 + ASSUMED_LOCAL_INCREASE + quality) / (100 + ASSUMED_LOCAL_INCREASE + QUALITY_TARGET);
+    // 品質 20% 與局部增幅相乘（PoB 對齊），目前品質下的數值 = 20 品質數值 × (1 + 品質) ÷ 1.2
+    const ratio = (100 + quality) / (100 + QUALITY_TARGET);
     const raw = cloneState(truth);
     const restore: Record<string, number> = {};
     for (const property of draft.properties) {
@@ -477,6 +589,42 @@ class DeterministicCraftPlanner implements CraftPlanner {
       },
     };
   }
+}
+
+/**
+ * 局部工藝改動的屬性：`target` 的屬性 = `reference` 的實際值 + 公式差值（PoB 局部公式，品質 20% 相乘）。
+ * 只更新物品上已有或草稿有列的屬性；沒有模型時不動。
+ */
+function applyLocalChanges(
+  target: PlanState,
+  reference: PlanState,
+  model: LocalItemModel | undefined,
+  changes: readonly LocalChange[],
+  properties: readonly DraftProperty[],
+): void {
+  if (!model || changes.length === 0) return;
+  const before = model.values();
+  const after = model.values(changes);
+  const listed = new Set<string>(properties.map((property) => property.id));
+  for (const id of Object.keys(after) as PropertyId[]) {
+    const delta = (after[id] ?? 0) - (before[id] ?? 0);
+    if (Math.abs(delta) < IMPROVE_EPSILON) continue;
+    const actual = reference.properties.get(id);
+    if (actual === undefined && !listed.has(id)) continue;
+    target.properties.set(id, Math.max(0, roundProperty(id, (actual ?? 0) + delta)));
+  }
+}
+
+/** 放寬後的屬性下限往下取到顯示精度，避免剛好卡在門檻上的物品被擋掉 */
+function floorProperty(id: PropertyId, value: number): number {
+  const digits =
+    id === 'aps' || id === 'crit'
+      ? 2
+      : id === 'ar' || id === 'ev' || id === 'es' || id === 'ward'
+        ? 0
+        : 1;
+  const factor = 10 ** digits;
+  return Math.floor(value * factor + IMPROVE_EPSILON) / factor;
 }
 
 const pick = (source: Map<string, number>, keys: readonly string[]): Record<string, number> =>
@@ -553,5 +701,12 @@ export function createCraftPlanner(input: CreateCraftPlannerInput): CraftPlanner
     return undefined;
   }
   const bench = buildCraftBench(input.artifact, input.allowedTypes);
-  return bench ? new DeterministicCraftPlanner(bench, input.englishStatText) : undefined;
+  return bench
+    ? new DeterministicCraftPlanner(
+        bench,
+        input.englishStatText,
+        input.baseStats ?? undefined,
+        input.source,
+      )
+    : undefined;
 }

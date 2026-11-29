@@ -182,6 +182,17 @@ describe('SimilarSearchSession：PoE 1 craft 探測與 Craft Plan', () => {
     expect(similarity.results[0].craftPlan?.steps[0].estimated).toBeUndefined();
   });
 
+  it('載入 CraftPlanner 時帶上 Source Item（局部武器 / 防具工藝依它放寬屬性下限）', async () => {
+    const { session, loadCraftPlanner } = setup('poe1', [25, 4, 3]);
+    await session.open('source', ANCHOR);
+    await session.start();
+    expect(loadCraftPlanner).toHaveBeenCalledWith(
+      expect.objectContaining({ category: 'armour.chest' }),
+      englishStatText,
+      expect.objectContaining({ id: 'source', baseType: 'Eelskin Tunic' }),
+    );
+  });
+
   it('PoE 2 不載入 CraftPlanner、不跑 craft 探測', async () => {
     const { session, transport, loadCraftPlanner, searchBodies } = setup('poe2', [25]);
     await session.open('source', ANCHOR);

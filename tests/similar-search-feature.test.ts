@@ -10,6 +10,7 @@ import {
   createPriceInDivineConverter,
   installSimilarSortClickInterceptor,
   loadEnglishStatText,
+  loadPoe1BaseStats,
   modTypesForTradeCategory,
 } from '@/entrypoints/content/logic/similar-search-feature';
 import {
@@ -24,6 +25,7 @@ import type {
 } from '@/entrypoints/content/logic/similar-search-session';
 import { resetI18nStateForTests, setActiveDisplayLocale } from '@/utils/i18n';
 import { TradeResultCache } from '@/utils/trade-result-cache';
+import { RAW_BASE_STATS } from './helpers/local-craft-fixtures';
 import { chestResult, englishStatText } from './helpers/similar-search-fixtures';
 
 describe('找相似面板位置（方案 D：預設貼靠側邊欄外側上緣＋自由拖曳夾限）', () => {
@@ -112,6 +114,24 @@ describe('英文市集 stat 寫法', () => {
     expect(lookup('explicit.stat_1')).toBe('+# to Strength');
     expect(lookup('explicit.stat_2')).toBe('+#% to Fire Resistance');
     expect(lookup('missing')).toBeUndefined();
+  });
+});
+
+describe('PoE 1 基底數值（poe1/base-stats.json）', () => {
+  it('載入並驗證；檔案不存在或格式不符時回傳 undefined（不推算局部屬性）', async () => {
+    const paths: string[] = [];
+    const loaded = await loadPoe1BaseStats(async (path) => {
+      paths.push(path);
+      return RAW_BASE_STATS;
+    });
+    expect(paths).toEqual(['json/poe1/base-stats.json']);
+    expect(loaded?.weapons['Two Hand Axe'][0].name).toBe('Vaal Axe');
+    expect(await loadPoe1BaseStats(async () => ({ schemaVersion: 9 }))).toBeUndefined();
+    expect(
+      await loadPoe1BaseStats(async () => {
+        throw new Error('json/poe1/base-stats.json: HTTP 404');
+      }),
+    ).toBeUndefined();
   });
 });
 

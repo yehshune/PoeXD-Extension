@@ -16,6 +16,8 @@ import {
   baseCurrencyOf,
   computeTierDropSuggestions,
   createCraftPlanner,
+  parsePoe1BaseStats,
+  type Poe1BaseStats,
   type FetchedResult,
 } from '@/utils/similar-item-search';
 import { provideSimilarSearchEntry } from '@/utils/similar-search-entry';
@@ -58,6 +60,8 @@ export interface InstallSimilarSearchInput {
 
 const RPC_TIMEOUT_MS = 5000;
 
+const BASE_STATS_PATH = 'json/poe1/base-stats.json';
+
 const similarRpc: SimilarSessionRpc = {
   show: (request) => requestMainWorld('similar.show-batch', request, { timeoutMs: RPC_TIMEOUT_MS }),
   activate: (localId) =>
@@ -79,6 +83,21 @@ export async function loadEnglishStatText(
     const text = stats[statId];
     return Array.isArray(text) ? text[0] : text;
   };
+}
+
+/**
+ * PoE 1 武器 / 防具基底數值（`poexd-data` 的 `poe1/base-stats.json`），供 Craft Plan 的 PoB 局部公式使用；
+ * 檔案缺少或格式不符時回傳 undefined，找相似照常、只是不推算局部屬性。
+ */
+export async function loadPoe1BaseStats(
+  load: (path: string) => Promise<unknown> = loadExtensionJson,
+): Promise<Poe1BaseStats | undefined> {
+  try {
+    return parsePoe1BaseStats(await load(BASE_STATS_PATH));
+  } catch (error) {
+    console.warn('[PoeXD] 無法載入 PoE 1 基底數值，局部屬性不推算', error);
+    return undefined;
+  }
 }
 
 async function readPageStatus(): Promise<string | undefined> {
@@ -268,12 +287,19 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
       );
     },
     // PoE 1 Craft Plan：同一份 mods-tiers.json 的工藝台池（session 只在 PoE 1 呼叫）
-    loadCraftPlanner: async (draft, englishStatText) =>
-      createCraftPlanner({
-        artifact: await loadModsTiersArtifact(version),
+    loadCraftPlanner: async (draft, englishStatText, source) => {
+      const [artifact, baseStats] = await Promise.all([
+        loadModsTiersArtifact(version),
+        version === 'poe1' ? loadPoe1BaseStats() : undefined,
+      ]);
+      return createCraftPlanner({
+        artifact,
         allowedTypes: modTypesForTradeCategory(version, draft.category, draft.baseType),
         englishStatText,
-      }),
+        baseStats,
+        ...(source ? { source } : {}),
+      });
+    },
     locateResult: (id) => rowLocator.locate(id),
     createTransport: (league) =>
       createSimilarTradeTransport({

@@ -137,6 +137,7 @@ export interface SimilarSessionDeps {
   loadCraftPlanner?: (
     draft: SimilarSearchDraft,
     englishStatText: (statId: string) => string | undefined,
+    source: Record<string, unknown> | undefined,
   ) => Promise<CraftPlanner | undefined>;
   loadTierDropSuggestions?: (
     draft: SimilarSearchDraft,
@@ -234,6 +235,8 @@ export class SimilarSearchSession {
   private sourceLeague?: string;
   private runLeague?: string;
   private initialDraft?: SimilarSearchDraft;
+  /** 目前面板的 Source Item（CraftPlanner 依它放寬局部武器 / 防具屬性下限） */
+  private sourceItem?: Record<string, unknown>;
   private priceInDivine?: (result: FetchedResult) => number | undefined;
   private priceInBase?: (result: FetchedResult) => number | undefined;
   /** 這次執行的 PoE 1 CraftPlanner（PoE 2 或載入失敗時為 undefined） */
@@ -321,6 +324,7 @@ export class SimilarSearchSession {
     this.sourceLeague = league ?? itemLeague;
     this.runLeague = undefined;
     this.initialDraft = draft;
+    this.sourceItem = item;
     this.priceInDivine = undefined;
     this.priceInBase = undefined;
     this.sameCurrency = undefined;
@@ -422,7 +426,9 @@ export class SimilarSearchSession {
       this.deps.loadPriceInDivine?.(league).catch(() => undefined),
       this.deps.loadPriceInBase?.(league).catch(() => undefined),
       this.deps.version === 'poe1'
-        ? this.deps.loadCraftPlanner?.(draft, englishStatText).catch(() => undefined)
+        ? this.deps
+            .loadCraftPlanner?.(draft, englishStatText, this.sourceItem)
+            .catch(() => undefined)
         : undefined,
     ]);
     if (token !== this.runToken) return;

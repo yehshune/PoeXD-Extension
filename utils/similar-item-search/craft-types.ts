@@ -2,7 +2,7 @@
  * Craft Plan（加工方案，ADR-0020 Decision 7）的外部型別：PoE 1 確定性加工步驟、成本與加工後的虛擬數值。
  */
 import type { FetchedResult } from './run-types';
-import type { SimilarSearchDraft } from './types';
+import type { PropertyId, SimilarSearchDraft } from './types';
 
 export type CraftAffix = 'prefix' | 'suffix';
 
@@ -56,6 +56,8 @@ export interface CraftProbe {
   affix: CraftAffix;
   /** 該類別工藝台對這條詞綴的最大貢獻 */
   benchMax: number;
+  /** 拿掉的是局部武器 / 防具工藝時，加工前的屬性下限（PoB 局部公式；沒有基底資料時省略） */
+  propertyMinimums?: Partial<Record<PropertyId, number>>;
 }
 
 /** PoE 1 Craft Plan 的 seam（PoE 2 不提供；執行流程沒有 planner 時跳過所有加工邏輯） */
