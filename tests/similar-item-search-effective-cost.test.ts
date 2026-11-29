@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildParetoChart,
+  createCraftPlanner,
   effectiveCostOf,
   orderBySimilarity,
   type CraftPlan,
   type FetchedResult,
   type ScoredResult,
 } from '@/utils/similar-item-search';
+import {
+  CHEST_TYPES,
+  STAT,
+  chestBenchArtifact,
+  craftCandidate,
+} from './helpers/craft-bench-fixtures';
 import { chestDraft, chestResult, englishStatText } from './helpers/similar-search-fixtures';
 
 /** 1 神聖石 = 150 混沌石 */
@@ -83,6 +90,88 @@ describe('Effective Cost（落地總成本）', () => {
       expect(ordered.map((item) => item.id)).toEqual(['direct', 'craftable']);
     },
   );
+});
+
+describe('官方工藝台成本進入 Effective Cost', () => {
+  const planner = createCraftPlanner({
+    artifact: chestBenchArtifact({
+      craftCost: {
+        EinharMasterIncreasedLife5_: { divine: 1 },
+        EinharMasterLightningResist3_: { chaos: 4 },
+      },
+    }),
+    allowedTypes: CHEST_TYPES,
+    englishStatText,
+  })!;
+  /** 1.5 神聖石、缺生命：要做 1 神聖石的最高階生命 */
+  const divineCraft = craftCandidate(
+    'divine-craft',
+    [
+      { stat: STAT.evasion, value: 50, tier: 'P1' },
+      { stat: STAT.fire, value: 45, tier: 'S1' },
+      { stat: STAT.cold, value: 45, tier: 'S2' },
+    ],
+    { price: { amount: 1.5, currency: 'divine' } },
+  );
+  /** 2 神聖石、缺雷抗：要做 4 混沌石的雷抗 */
+  const chaosCraft = craftCandidate(
+    'chaos-craft',
+    [
+      { stat: STAT.life, value: 100, tier: 'P1' },
+      { stat: STAT.evasion, value: 50, tier: 'P2' },
+      { stat: STAT.fire, value: 45, tier: 'S1' },
+      { stat: STAT.cold, value: 20, tier: 'S5' },
+    ],
+    { price: { amount: 2, currency: 'divine' } },
+  );
+
+  it('1 神聖石與 4 混沌石的工藝分得出來：標價較便宜的 1.5 div 落地成本反而較高', () => {
+    const divinePlan = planner.plan(draft, divineCraft);
+    const chaosPlan = planner.plan(draft, chaosCraft);
+    expect(divinePlan?.cost).toEqual([{ currency: 'divine', amount: 1 }]);
+    expect(chaosPlan?.cost).toEqual([{ currency: 'chaos', amount: 4 }]);
+    expect(effectiveCostOf(divineCraft, divinePlan, priceInChaos)).toBe(375);
+    expect(effectiveCostOf(chaosCraft, chaosPlan, priceInChaos)).toBe(304);
+
+    const ordered = orderBySimilarity(draft, [divineCraft, chaosCraft], {
+      englishStatText,
+      sortMode: 'price',
+      priceOf: priceInChaos,
+      evaluate: (entry) => ({
+        similarity: 1,
+        excess: 0,
+        marks: {},
+        craftPlan: planner.plan(draft, entry),
+      }),
+    });
+    expect(ordered.map((item) => item.id)).toEqual(['chaos-craft', 'divine-craft']);
+  });
+
+  it('沒有匯率（同幣別價格軸換算不了加工通貨）時，加工成本只用來決定同分時直接可用的優先', () => {
+    /** 沒有 poe.ninja 匯率：同幣別 fallback 以神聖石為價格軸，混沌石換算不了 */
+    const divineAxis = (entry: FetchedResult): number | undefined => {
+      const price = (entry.listing as { price?: { amount: number; currency: string } }).price;
+      return price?.currency === 'divine' ? price.amount : undefined;
+    };
+    const chaosPlan = planner.plan(draft, chaosCraft);
+    expect(effectiveCostOf(chaosCraft, chaosPlan, divineAxis)).toBe(2);
+    const direct = {
+      ...chestResult('direct', { life: 100 }),
+      listing: { price: { amount: 2, currency: 'divine' } },
+    };
+    const ordered = orderBySimilarity(draft, [chaosCraft, direct], {
+      englishStatText,
+      sortMode: 'price',
+      priceOf: divineAxis,
+      evaluate: (entry) => ({
+        similarity: 1,
+        excess: 0,
+        marks: {},
+        ...(entry.id === 'chaos-craft' ? { craftPlan: chaosPlan } : {}),
+      }),
+    });
+    expect(ordered.map((item) => item.id)).toEqual(['direct', 'chaos-craft']);
+  });
 });
 
 describe('Pareto 圖以 Effective Cost 為 X 軸並區分加工品', () => {

@@ -6,7 +6,7 @@
  * - Harvest 元素抗性互換：已同時有火、冰、雷三種抗性時拒絕。
  * - 品質補到 20%（加工後的防禦 / 物理 DPS 以保守的局部增幅估算；精確的 PoB 局部公式由 #47 接上）。
  * - 汙染、鏡像物品與 PoE 2 一律不加工。
- * 成本優先讀 `mods-tiers.json` 工藝台詞綴的 `cost`（`poexd-data` 同步後提供），否則用保守的預設值。
+ * 成本優先讀 `mods-tiers.json` 工藝台詞綴的官方 `craftCost`（`poexd-data` 提供），沒有時用保守的預設值。
  */
 import type { ModsTiersArtifact } from '../affix-lexicon';
 import { parseModTierCode } from '../trade-item-mods';
@@ -30,7 +30,7 @@ const MAX_AFFIXES = 3;
 const MAX_PROBES = 2;
 /**
  * 保守的工藝台預設成本（依同一條工藝由高到低的階級排名）：最高階 1 神聖石、次高 20 混沌石、其餘 4 混沌石。
- * 官方 `CraftingBenchOptions` 成本同步後（#47）改讀 `mods-tiers.json` 的 `cost`。
+ * 只在 `mods-tiers.json` 沒有官方 `craftCost` 時使用。
  */
 const FALLBACK_BENCH_COST_BY_RANK: readonly (readonly CraftCostItem[])[] = [
   [{ currency: 'divine', amount: 1 }],
@@ -96,18 +96,24 @@ function rangeOf(params: readonly unknown[]): { min: number; max: number } | und
   return undefined;
 }
 
-/** `poexd-data` 同步後的官方成本（跨信任邊界，逐筆驗證）；沒有或格式不對時回傳 undefined */
+/**
+ * `poexd-data` 同步後的官方成本（`craftCost`：市集通貨代碼 → 數量；跨信任邊界，逐筆驗證）；
+ * 沒有或任何一筆格式不對時回傳 undefined，改用保守估算，避免低估成本。
+ */
 function officialCostOf(tier: unknown): CraftCostItem[] | undefined {
-  const raw = isRecord(tier) ? tier.cost : undefined;
-  if (!Array.isArray(raw) || raw.length === 0) return undefined;
-  const items = raw.flatMap((entry) => {
-    if (!isRecord(entry)) return [];
-    const { currency, amount } = entry;
-    if (typeof currency !== 'string' || !CURRENCY_CODE.test(currency)) return [];
-    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) return [];
-    return [{ currency, amount }];
-  });
-  return items.length === raw.length ? items : undefined;
+  const raw = isRecord(tier) ? tier.craftCost : undefined;
+  if (!isRecord(raw)) return undefined;
+  const entries = Object.entries(raw);
+  if (entries.length === 0) return undefined;
+  const items = entries.flatMap(([currency, amount]) =>
+    CURRENCY_CODE.test(currency) &&
+    typeof amount === 'number' &&
+    Number.isFinite(amount) &&
+    amount > 0
+      ? [{ currency, amount }]
+      : [],
+  );
+  return items.length === entries.length ? items : undefined;
 }
 
 function buildCraftBench(

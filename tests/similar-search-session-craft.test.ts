@@ -30,7 +30,7 @@ const priceInChaos = (entry: FetchedResult): number | undefined => {
 };
 
 /** 腳本化的官方 API：第 n 次搜尋回 `totals[n]` 筆；craft 探測（有 `pseudo_number_of_*`）回可加工的半成品 */
-function setup(version: 'poe1' | 'poe2', totals: number[]) {
+function setup(version: 'poe1' | 'poe2', totals: number[], artifact = chestBenchArtifact()) {
   const cache = new TradeResultCache();
   cache.ingestResult(chestResult('source', { life: 100, fire: 90, evasion: 50 }), {
     sourceSearchId: 'user-search',
@@ -81,7 +81,7 @@ function setup(version: 'poe1' | 'poe2', totals: number[]) {
   };
   const loadCraftPlanner = vi.fn(async () =>
     createCraftPlanner({
-      artifact: chestBenchArtifact(),
+      artifact,
       allowedTypes: CHEST_TYPES,
       englishStatText,
     }),
@@ -162,6 +162,24 @@ describe('SimilarSearchSession：PoE 1 craft 探測與 Craft Plan', () => {
     expect(similarity.results[0].craftPlan).toBeUndefined();
     expect(similarity.results[firstCraft].marks['pseudo.pseudo_total_life']).toBe('craftable');
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('官方工藝台成本（4 混沌石）進入 Effective Cost：5c 半成品落地 9c，價格排序排在 40c 成品前面', async () => {
+    const { session } = setup(
+      'poe1',
+      [25, 4, 3],
+      chestBenchArtifact({ craftCost: { EinharMasterIncreasedLife5_: { chaos: 4 } } }),
+    );
+    await session.open('source', ANCHOR);
+    await session.start();
+    const craftable = (session.getState().paretoChart?.points ?? []).filter(
+      (point) => point.craftable,
+    );
+    expect(craftable[0].basePrice).toBe(9);
+    await session.setSortMode('price');
+    const similarity = session.getState().batches.find((batch) => batch.kind === 'similarity')!;
+    expect(similarity.results[0].craftPlan?.cost).toEqual([{ currency: 'chaos', amount: 4 }]);
+    expect(similarity.results[0].craftPlan?.steps[0].estimated).toBeUndefined();
   });
 
   it('PoE 2 不載入 CraftPlanner、不跑 craft 探測', async () => {

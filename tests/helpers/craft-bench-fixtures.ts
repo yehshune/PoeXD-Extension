@@ -54,17 +54,17 @@ function tier(
 }
 
 export function chestBenchArtifact(
-  options: { benchCost?: Record<string, { currency: string; amount: number }[]> } = {},
+  options: { craftCost?: Record<string, Record<string, number>> } = {},
 ): ModsTiersArtifact {
   const cost = (modId: string) =>
-    options.benchCost?.[modId] ? { cost: options.benchCost[modId] } : {};
+    options.craftCost?.[modId] ? { craftCost: options.craftCost[modId] } : {};
   const master = (
     modId: string,
     stat: string,
     generation: Generation,
     range: [number, number],
     groupIdx: number,
-  ) => tier(modId, stat, generation, range, groupIdx, 'master', cost(modId) as never);
+  ) => tier(modId, stat, generation, range, groupIdx, 'master', cost(modId));
   return {
     typeTable: [['body-armour', 'body_armours_dex'], ['ring']],
     groups: GROUPS,

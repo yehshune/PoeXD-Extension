@@ -232,7 +232,7 @@ describe('CraftPlanner：候選物品的 Craft Plan', () => {
   it('官方工藝台成本同步後改用官方成本、不再標示為估算', () => {
     const official = planner(
       chestBenchArtifact({
-        benchCost: { EinharMasterIncreasedLife5_: [{ currency: 'exalted', amount: 3 }] },
+        craftCost: { EinharMasterIncreasedLife5_: { exalted: 3 } },
       }),
     );
     const plan = official.plan(
@@ -244,6 +244,24 @@ describe('CraftPlanner：候選物品的 Craft Plan', () => {
     );
     expect(plan?.steps[0]).toMatchObject({ cost: [{ currency: 'exalted', amount: 3 }] });
     expect(plan?.steps[0].estimated).toBeUndefined();
+  });
+
+  it('官方成本可以有多種通貨（divine + sacred-orb），格式不對的成本退回保守估算', () => {
+    const plannerWith = (craftCost: Record<string, number>) =>
+      planner(chestBenchArtifact({ craftCost: { EinharMasterIncreasedLife5_: craftCost } }));
+    const candidate = craftCandidate('multi', [
+      { stat: STAT.evasion, value: 50, tier: 'P1' },
+      ...resistanceSuffixes,
+    ]);
+    expect(plannerWith({ divine: 4, 'sacred-orb': 1 }).plan(draft, candidate)?.cost).toEqual([
+      { currency: 'divine', amount: 4 },
+      { currency: 'sacred-orb', amount: 1 },
+    ]);
+    const invalid = plannerWith({ divine: -1 }).plan(draft, candidate);
+    expect(invalid?.steps[0]).toMatchObject({
+      cost: [{ currency: 'divine', amount: 1 }],
+      estimated: true,
+    });
   });
 });
 
