@@ -66,19 +66,27 @@ describe('relaxedSoftFloors：放寬到來源往下兩階', () => {
     expect(relaxedSoftFloors(draft, { [APS]: apsLadder, [LIFE]: lifeLadder })).toEqual({});
   });
 
-  it('softFloors 覆寫 count 群組的預設 70% 軟下限', () => {
+  it('softFloors 與預設 70% 取較嚴者：階距寬的詞綴不會放到一半', () => {
     const draft = chestDraft({
-      stats: [referenceStat(APS, 27), referenceStat('pseudo.pseudo_total_life', 100)],
+      stats: [
+        referenceStat(APS, 27),
+        referenceStat(LIFE, 100),
+        { ...referenceStat('explicit.stat_1256719186', -30, -24), tier: 2 },
+      ],
     });
     const { body } = buildSimilarSearchQuery(draft, {
       phase: 'floor',
       countMin: 2,
-      softFloors: { [APS]: 16 },
+      softFloors: { [APS]: 16, [LIFE]: 80, 'explicit.stat_1256719186': -28 },
     });
     const count = (body.query as { stats: Group[] }).stats.find((g) => g.type === 'count')!;
     expect(count.filters).toEqual([
-      { id: APS, value: { min: 16 } },
-      { id: 'pseudo.pseudo_total_life', value: { min: 70 } },
+      // 往下兩階 16 比 70%（18）鬆：守住 70%
+      { id: APS, value: { min: 18 } },
+      // 往下兩階 80 比 70% 緊：用階級表
+      { id: LIFE, value: { min: 80 } },
+      // 負向詞的上限同樣取較嚴（較負）者，但不超過使用者門檻
+      { id: 'explicit.stat_1256719186', value: { max: -24 } },
     ]);
   });
 });

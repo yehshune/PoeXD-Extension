@@ -141,7 +141,7 @@ export interface SimilarSearchQueryOptions {
   statDivisors?: Readonly<Record<string, number>>;
   /** `count` 群組是否帶每條詞綴的軟下限（預設 `soft`；軟下限查無結果時執行流程改用 `none` 重查） */
   countFloor?: SimilarCountFloor;
-  /** 放寬查詢每條參考 stat 的軟下限（依階級表往下放兩階，`relaxedSoftFloors`）；省略的 stat 用來源數值的 70% */
+  /** 放寬查詢每條參考 stat 依階級表往下兩階的下限（`relaxedSoftFloors`）；與來源數值的 70% 取較嚴者，省略的 stat 只用 70% */
   softFloors?: Readonly<Record<string, number>>;
   /** 價格篩選的官方通貨選項；只在沒有匯率、改用同幣別作價格軸時指定 */
   priceCurrency?: string;

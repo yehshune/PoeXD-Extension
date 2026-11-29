@@ -76,14 +76,14 @@ function setup(totals: number[] = [3, 8], overrides: Partial<SimilarSessionDeps>
 }
 
 describe('SimilarSearchSession', () => {
-  it('放寬搜尋以階級表推算每條詞綴的軟下限：T1 閃避放寬到 T3 下限', async () => {
+  it('放寬搜尋以階級表推算每條詞綴的軟下限：T1 閃避放寬到 T3 下限（比 70% 緊時）', async () => {
     const { session, transport } = setup([0, 8], {
       loadTierLadders: async () => ({
         'explicit.stat_124859000': {
           steps: [
-            { tier: 1, lo: 40, hi: 50, floor: 40 },
-            { tier: 2, lo: 30, hi: 39, floor: 30 },
-            { tier: 3, lo: 20, hi: 29, floor: 20 },
+            { tier: 1, lo: 48, hi: 52, floor: 48 },
+            { tier: 2, lo: 44, hi: 47, floor: 44 },
+            { tier: 3, lo: 40, hi: 43, floor: 40 },
           ],
           sourceTier: 1,
         },
@@ -94,7 +94,7 @@ describe('SimilarSearchSession', () => {
     await session.start();
     const bodies = vi.mocked(transport.search).mock.calls.map((call) => JSON.stringify(call));
     const relaxed = bodies.find((body) => body.includes('"count"'));
-    expect(relaxed).toContain('{"id":"explicit.stat_124859000","value":{"min":20}}');
+    expect(relaxed).toContain('{"id":"explicit.stat_124859000","value":{"min":40}}');
   });
 
   it('從結果列開啟：依 Source Item 建立草稿，販售狀態跟著頁面', async () => {

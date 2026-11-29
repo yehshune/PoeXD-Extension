@@ -113,10 +113,14 @@ export function referenceWeightAtTarget(
 function softFloorOf(stat: DraftStat, override?: number): Bound {
   if (stat.valueless) return {};
   // 飾品觸媒：軟下限以 0% 品質基準計算，不擋掉同階未上觸媒的物品
+  const percent = thresholdFor(stat.baselineValue ?? stat.value, COUNT_SOFT_FLOOR);
+  // 階級表的下限（往下兩階）只會收緊：階距寬的詞綴（生命回復）往下兩階可能只剩一半
   const soft =
-    override !== undefined && Number.isFinite(override) && override !== 0
-      ? override
-      : thresholdFor(stat.baselineValue ?? stat.value, COUNT_SOFT_FLOOR);
+    override === undefined || !Number.isFinite(override) || override === 0
+      ? percent
+      : stat.value < 0
+        ? Math.min(percent, override)
+        : Math.max(percent, override);
   if (soft === 0) return limitBoundOf(stat);
   if (stat.value < 0) {
     return {
