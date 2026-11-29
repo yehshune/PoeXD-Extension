@@ -67,6 +67,7 @@ export {
 export {
   orderBySimilarity,
   scoreSimilarity,
+  similarityPercent,
   SIMILAR_SORT_MODES,
   type ScoredResult,
   type SimilarityMark,

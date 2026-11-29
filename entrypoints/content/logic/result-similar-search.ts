@@ -12,6 +12,7 @@ import { t } from '@/utils/i18n';
 import {
   draftKeysOfStatId,
   isSimilarSearchEligible,
+  similarityPercent,
   type CraftPlan,
   type SimilarBatch,
   type SimilarSearchDraft,
@@ -200,7 +201,7 @@ export class ResultSimilarMarksAdapter {
       badge.className = RESULT_SIMILAR_BADGE_CLASS;
       host.appendChild(badge);
     }
-    const percent = Math.round(score.similarity * 100);
+    const percent = similarityPercent(score.similarity);
     const excessPercent = Math.round(score.excess * 100);
     const similarityText =
       score.similarity >= 1 && excessPercent >= MIN_EXCESS_PERCENT

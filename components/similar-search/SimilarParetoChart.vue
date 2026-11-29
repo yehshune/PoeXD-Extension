@@ -3,10 +3,11 @@ import { computed, ref, watch, type PropType } from 'vue';
 import { TrendingUp } from '@lucide/vue';
 import { getActiveDisplayLocale, t } from '@/utils/i18n';
 import { formatConvertedAmount } from '@/utils/price-comparison';
-import type {
-  ParetoChartData,
-  ParetoPoint,
-  SimilarPriceCurrency,
+import {
+  similarityPercent,
+  type ParetoChartData,
+  type ParetoPoint,
+  type SimilarPriceCurrency,
 } from '@/utils/similar-item-search';
 import {
   craftPlanDetailLines,
@@ -128,7 +129,7 @@ function diamondPoints(point: ParetoPoint, radius: number): string {
 const hasCraftable = computed(() => props.chart.points.some((point) => point.craftable));
 
 function formatPointSimilarity(point: ParetoPoint): string {
-  const pct = Math.round(point.similarity * 100);
+  const pct = similarityPercent(point.similarity);
   const excessPct = Math.round(point.excess * 100);
   return point.similarity >= 1 && excessPct >= 5
     ? t('similarSearch.badgeExcess', { percent: String(pct), excess: String(excessPct) })

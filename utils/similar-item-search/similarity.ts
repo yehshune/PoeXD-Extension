@@ -135,6 +135,16 @@ export function candidateActuals(
   };
 }
 
+/**
+ * 比較目標：來源數值，或使用者把門檻調得比來源更嚴時的門檻（等於在找升級），
+ * 否則數值只有門檻三分之一的物品也會因為「跟來源一樣」拿到 100%。
+ */
+function targetValueOf(entry: DraftStat | DraftProperty): number {
+  const threshold = entry.threshold;
+  if (threshold === undefined) return entry.value;
+  return entry.value < 0 ? Math.min(entry.value, threshold) : Math.max(entry.value, threshold);
+}
+
 const toTarget = (
   entry: DraftStat | DraftProperty,
   key: string,
@@ -142,7 +152,7 @@ const toTarget = (
   anchor: boolean,
 ): Target => ({
   key,
-  value: entry.value,
+  value: targetValueOf(entry),
   ...(entry.threshold !== undefined ? { threshold: entry.threshold } : {}),
   weight,
   anchor,
@@ -259,6 +269,15 @@ function valuePenalties(prices: readonly (number | undefined)[]): number[] {
  * 價格可以是任何一致的通貨（`priceOf`；舊名 `priceInDivine`）。未指定 `sortMode` 時，有價格則視為 `value`，否則為 `similarity`。
  * `evaluate` 可換掉預設的 Similarity 計算（執行流程傳入已由 CandidateEvaluator 算好的分數）。
  */
+/**
+ * 相似度的顯示百分比：無條件捨去，100% 只留給每個目標都達到的物品。
+ * 四捨五入會讓「生命 130／131」這種差一點的物品也顯示 100%。
+ */
+export function similarityPercent(similarity: number): number {
+  if (!Number.isFinite(similarity) || similarity <= 0) return 0;
+  return similarity >= 1 ? 100 : Math.min(99, Math.floor(similarity * 100));
+}
+
 export function orderBySimilarity<T extends { id: string; item?: unknown }>(
   draft: SimilarSearchDraft,
   entries: readonly T[],

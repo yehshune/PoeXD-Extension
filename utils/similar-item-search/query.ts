@@ -19,7 +19,7 @@ import type {
   SimilarSearchQuery,
   SimilarSearchQueryOptions,
 } from './types';
-import { thresholdFor } from './threshold';
+import { statThresholdFor, thresholdFor } from './threshold';
 import { defaultStatDivisor, effectiveStatMultiplier } from './weights';
 
 /** 官方查詢複雜度上限與各部分的成本（沿用 Path of Building 的估算） */
@@ -110,6 +110,24 @@ export function referenceWeightAtTarget(
  * 放寬查詢的軟下限：有階級表時取往下兩階的下限（`override`），否則來源數值的 70%（負數為上限）；
  * 使用者門檻更寬時以門檻為準；沒有數字的詞綴不設
  */
+/**
+ * 使用者親手改過的門檻（不是容忍度算出來的值）：放寬階段照樣要求，不套軟下限。
+ * 只改上限時 `customized` 也會是 true，所以要跟容忍度算出的門檻比對。
+ */
+export function isUserThreshold(stat: DraftStat, tolerance: number): boolean {
+  return (
+    stat.customized &&
+    !stat.valueless &&
+    stat.threshold !== undefined &&
+    stat.threshold !== statThresholdFor(stat.baselineValue ?? stat.value, tolerance)
+  );
+}
+
+function userThresholdBound(stat: DraftStat): Bound {
+  const threshold = stat.threshold as number;
+  return { ...(stat.value < 0 ? { max: threshold } : { min: threshold }), ...limitBoundOf(stat) };
+}
+
 function softFloorOf(stat: DraftStat, override?: number): Bound {
   if (stat.valueless) return {};
   // 飾品觸媒：軟下限以 0% 品質基準計算，不擋掉同階未上觸媒的物品
@@ -323,9 +341,11 @@ function statGroups(
       ? Math.max(1, Math.min(options.countMin, kept.length))
       : undefined;
   const relaxedBound = (stat: DraftStat): Bound =>
-    options.countFloor === 'none'
-      ? limitBoundOf(stat)
-      : softFloorOf(stat, options.softFloors?.[stat.key]);
+    isUserThreshold(stat, draft.tolerance)
+      ? userThresholdBound(stat)
+      : options.countFloor === 'none'
+        ? limitBoundOf(stat)
+        : softFloorOf(stat, options.softFloors?.[stat.key]);
   // 核心詞綴（T1／T2）放寬時一定要有：移到 and 群組（同樣用軟下限），其餘詞綴才進「至少 N 條」
   const core = countMin !== undefined ? coreStatsOf(kept, countMin) : [];
   const rest = kept.filter((stat) => !core.includes(stat));
