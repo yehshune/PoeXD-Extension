@@ -58,6 +58,8 @@ export interface DraftStat {
   customized: boolean;
   /** 合併成 pseudo 總和的條件 */
   pseudo: boolean;
+  /** Source Item 上至少有一行是工藝（`crafted`）詞綴；craft 探測優先挑這種詞綴 */
+  crafted?: boolean;
 }
 
 export interface DraftProperty {
@@ -101,6 +103,7 @@ export interface SimilarSearchContext {
 
 export type SimilarSearchPhase =
   | 'strict'
+  | 'craft'
   | 'floor'
   | 'ceiling'
   | 'staircase'
@@ -127,6 +130,14 @@ export interface SimilarSearchQueryOptions {
   priceCurrency?: string;
   /** 明確指定官方排序方式；省略時依階段與搜尋目標決定 */
   sort?: 'price' | 'weight';
+  /** `craft` 階段：拿掉的參考詞綴與要求空位 / 工藝位置的詞綴類型（PoE 1） */
+  craft?: SimilarCraftProbeTarget;
+}
+
+/** craft 探測拿掉的參考詞綴與對應的前綴 / 後綴 */
+export interface SimilarCraftProbeTarget {
+  statKey: string;
+  affix: 'prefix' | 'suffix';
 }
 
 export interface SimilarSearchQuery {

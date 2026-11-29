@@ -1,10 +1,12 @@
 /**
  * Similar Item Search 執行流程（ADR-0020 Decision 5）的外部介面：Trade transport、批次、事件與深入搜尋延續狀態。
  */
+import type { CraftPlan, CraftPlanner } from './craft-types';
 import type { ScoredResult, SimilarityMark, SimilarSortMode } from './similarity';
 import type {
   SimilarBaseCurrency,
   SimilarCountFloor,
+  SimilarCraftProbeTarget,
   SimilarSearchDraft,
   SimilarSearchPhase,
 } from './types';
@@ -47,6 +49,8 @@ export interface CandidateEvaluation {
   similarity: number;
   excess: number;
   marks: Record<string, SimilarityMark>;
+  /** 評估時採用的 Craft Plan（省略時沿用 CraftPlanner 給的方案） */
+  craftPlan?: CraftPlan;
 }
 
 /** 本地候選評估的 seam（ADR-0021 的 ΔDPS／ΔEHP 從這裡接上）；可回傳 Promise */
@@ -54,7 +58,11 @@ export interface CandidateEvaluator {
   evaluate(
     draft: SimilarSearchDraft,
     entry: FetchedResult,
-    context: { englishStatText: (statId: string) => string | undefined },
+    context: {
+      englishStatText: (statId: string) => string | undefined;
+      /** PoE 1 CraftPlanner 為這件物品找到的最佳 Craft Plan；評估應以加工後的狀態計分 */
+      craftPlan?: CraftPlan;
+    },
   ): CandidateEvaluation | Promise<CandidateEvaluation>;
 }
 
@@ -91,6 +99,7 @@ export interface SimilarTradeTransport {
 
 export type SimilarBatchKind =
   | 'strict'
+  | 'craft'
   | 'floor'
   | 'ceiling'
   | 'staircase'
@@ -114,6 +123,8 @@ export interface SimilarBatchCriteria {
   usedMarketWeights: boolean;
   /** 因複雜度上限被略過的參考詞綴數 */
   droppedCount: number;
+  /** craft 探測要求的空位 / 工藝位置（並限定未汙染、未鏡像） */
+  craftAffix?: 'prefix' | 'suffix';
 }
 
 export interface SimilarBatch {
@@ -135,6 +146,8 @@ export interface SimilarBatch {
   priceCurrency?: SimilarPriceCurrency;
   /** 本批次實際啟用的查詢條件摘要（彙整批次省略） */
   criteria?: SimilarBatchCriteria;
+  /** craft 探測拿掉的參考詞綴與詞綴類型 */
+  craft?: SimilarCraftProbeTarget;
   /** 依顯示順序；每筆都已取得物品 */
   results: ScoredResult<FetchedResult>[];
 }
@@ -165,6 +178,7 @@ export interface SimilarRunContinuation {
   deeperCount: number;
   relaxedCount: number;
   staircaseCount: number;
+  craftCount?: number;
 }
 
 /**
@@ -222,8 +236,10 @@ export interface SimilarRunDeps {
   priceInBase?: (result: FetchedResult) => number | undefined;
   /** 伺服器端查詢權重；省略時為 Tier × 動態市場權重 */
   weightProvider?: WeightProvider;
-  /** 本地候選評估；省略時為 Tier 加權的 Similarity */
+  /** 本地候選評估；省略時為 Tier 加權的 Similarity（有 Craft Plan 時以加工後計分） */
   candidateEvaluator?: CandidateEvaluator;
+  /** PoE 1 的 CraftPlanner：自動 craft 探測與每件候選物品的 Craft Plan；PoE 2 或省略時不加工 */
+  craftPlanner?: CraftPlanner;
   now?: () => number;
 }
 

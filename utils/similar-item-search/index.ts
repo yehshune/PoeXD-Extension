@@ -3,7 +3,18 @@
  */
 export * from './types';
 export { createSimilarSearchDraft, isSimilarSearchEligible } from './draft';
-export { draftKeysOfStatId } from './stats';
+export { draftContributionsOfStatId, draftKeysOfStatId } from './stats';
+export { createCraftPlanner, type CreateCraftPlannerInput } from './craft';
+export { craftCostIn, effectiveCostOf, needsCraft } from './effective-cost';
+export type {
+  CraftAffix,
+  CraftCostItem,
+  CraftPlan,
+  CraftPlanner,
+  CraftProbe,
+  CraftStep,
+  CraftStepKind,
+} from './craft-types';
 export {
   resetPropertyThreshold,
   resetStatThreshold,
@@ -42,6 +53,7 @@ export {
   type ScoredResult,
   type SimilarityMark,
   type SimilarityOptions,
+  type SimilarityProjection,
   type SimilarityScore,
   type SimilarSortMode,
 } from './similarity';

@@ -132,6 +132,7 @@ function toDraftStat(key: string, parts: readonly Contribution[], tolerance: num
   const pseudo = parts[0].pseudo;
   const valueless = !pseudo && parts.every((part) => part.line.valueless === true);
   const domains = pseudo ? undefined : domainsOf(parts);
+  const crafted = parts.some((part) => part.line.category === 'crafted');
   return {
     key,
     id: key,
@@ -145,6 +146,7 @@ function toDraftStat(key: string, parts: readonly Contribution[], tolerance: num
     ...(valueless ? {} : { threshold: statThresholdFor(value, tolerance) }),
     customized: false,
     pseudo,
+    ...(crafted ? { crafted: true } : {}),
   };
 }
 
@@ -175,8 +177,22 @@ export function draftKeysOfStatId(
   englishStatText: (statId: string) => string | undefined,
   version: PoeVersion,
 ): string[] {
+  return draftContributionsOfStatId(statId, englishStatText, version).map((entry) => entry.key);
+}
+
+/**
+ * 一行詞綴（`explicit.stat_…`、`crafted.stat_…`…）的數值會加到草稿哪些 stat 鍵、以什麼倍率
+ * （例如全抗對元素抗性總和是 3 倍）；Craft Plan 用它把工藝台詞綴投影到草稿上。
+ */
+export function draftContributionsOfStatId(
+  statId: string,
+  englishStatText: (statId: string) => string | undefined,
+  version: PoeVersion,
+): { key: string; weight: number }[] {
   const parts = splitStatId(statId);
   if (!parts) return [];
   const pseudo = pseudoOf(parts.domain, statId, englishStatText, version);
-  return pseudo ? pseudo.map((entry) => entry.id) : [searchIdOf(parts.domain, statId)];
+  return pseudo
+    ? pseudo.map((entry) => ({ key: entry.id, weight: entry.weight }))
+    : [{ key: searchIdOf(parts.domain, statId), weight: 1 }];
 }

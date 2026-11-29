@@ -32,7 +32,12 @@ import type {
 } from './run-types';
 import { defaultCandidateEvaluator, defaultWeightProvider } from './seams';
 import { orderBySimilarity, type ScoredResult } from './similarity';
-import type { SimilarCountFloor, SimilarSearchDraft, SimilarSearchPhase } from './types';
+import type {
+  SimilarCountFloor,
+  SimilarCraftProbeTarget,
+  SimilarSearchDraft,
+  SimilarSearchPhase,
+} from './types';
 import { medianOf, type MarketWeightSample } from './weights';
 
 export const SIMILAR_RUN_LIMITS = {
@@ -43,6 +48,10 @@ export const SIMILAR_RUN_LIMITS = {
   enough: 10,
   clipped: 10000,
   page: 10,
+  /** craft 探測最多幾個（PoE 1） */
+  craftProbes: 2,
+  /** 嚴格搜尋不足 10 筆時，每個 craft 探測最多新抓幾件，保留 fetch 預算給地板 / 頂配 / 階梯 */
+  craftPage: 5,
 } as const;
 
 /** 嚴格搜尋被截斷時，下限往上放大的倍率（80% 容忍度下第一步剛好到原物品數值） */
@@ -150,6 +159,7 @@ interface SearchCallOptions {
   /** 省略時沿用目前的權重（執行一開始為 WeightProvider 不帶樣本的結果） */
   weighting?: StatWeighting;
   sort?: 'price' | 'weight';
+  craft?: SimilarCraftProbeTarget;
 }
 
 interface BatchMeta {
@@ -158,6 +168,9 @@ interface BatchMeta {
   priceMin?: number;
   priceMax?: number;
   criteria?: SimilarBatchCriteria;
+  craft?: SimilarCraftProbeTarget;
+  /** 本批最多新抓幾件（預設一頁 10 件） */
+  fetchCap?: number;
 }
 
 class SimilarRun {
@@ -189,6 +202,7 @@ class SimilarRun {
   private relaxedCount = 0;
   private staircaseCount = 0;
   private deeperCount = 0;
+  private craftCount = 0;
 
   constructor(
     private readonly draft: SimilarSearchDraft,
@@ -224,6 +238,7 @@ class SimilarRun {
       this.relaxedCount = continuation.relaxedCount;
       this.staircaseCount = continuation.staircaseCount;
       this.deeperCount = continuation.deeperCount;
+      this.craftCount = continuation.craftCount ?? 0;
     }
   }
 
@@ -349,12 +364,14 @@ class SimilarRun {
       ...(weighting.divisors ? { statDivisors: weighting.divisors } : {}),
       countFloor: this.countFloor,
       ...(hasPriceFilter && this.sameCurrency ? { priceCurrency: this.sameCurrency } : {}),
+      ...(options.craft ? { craft: options.craft } : {}),
     });
     this.dropped = query.dropped;
     const hasWeightGroup = (query.body.query as { stats: { type: string }[] }).stats.some(
       (group) => group.type === 'weight',
     );
-    const referenceCount = this.draft.stats.filter((stat) => stat.role === 'reference').length;
+    const referenceCount =
+      this.draft.stats.filter((stat) => stat.role === 'reference').length - (options.craft ? 1 : 0);
     const requiredCount = this.draft.stats.filter((stat) => stat.role === 'required').length;
     const propertyCount = this.draft.properties.filter((property) => property.enabled).length;
     const sortRecord = query.body.sort as Record<string, unknown> | undefined;
@@ -363,10 +380,11 @@ class SimilarRun {
       sort,
       keptReferenceCount: Math.max(0, referenceCount - query.dropped.length),
       requiredCount,
-      strictThresholds: options.phase === 'strict',
+      strictThresholds: options.phase === 'strict' || options.phase === 'craft',
       propertyCount,
       usedMarketWeights: hasWeightGroup && weighting.usedMarketWeights,
       droppedCount: query.dropped.length,
+      ...(options.craft ? { craftAffix: options.craft.affix } : {}),
     };
     this.searches += 1;
     this.emit({
@@ -499,7 +517,7 @@ class SimilarRun {
     const budget = this.remainingFetchBudget();
     const wanted = response.result
       .filter((id) => !this.fetched.has(id))
-      .slice(0, Math.min(SIMILAR_RUN_LIMITS.page, budget));
+      .slice(0, Math.min(SIMILAR_RUN_LIMITS.page, budget, meta.fetchCap ?? Infinity));
     const wantedSet = new Set(wanted);
     if (wanted.length > 0) {
       this.checkAborted();
@@ -548,6 +566,9 @@ class SimilarRun {
     } else if (kind === 'deeper') {
       stepIndex = ++this.deeperCount;
       key = `deeper-${stepIndex}`;
+    } else if (kind === 'craft') {
+      stepIndex = ++this.craftCount;
+      key = `craft-${stepIndex}`;
     }
     const priceMin = normalizePriceMin(meta.priceMin);
     const priceMax = normalizePriceMax(meta.priceMax);
@@ -566,24 +587,42 @@ class SimilarRun {
       ...(priceMax !== undefined ? { priceMax } : {}),
       ...(priceMin !== undefined || priceMax !== undefined ? { priceCurrency } : {}),
       ...(criteria ? { criteria } : {}),
+      ...(meta.craft ? { craft: meta.craft } : {}),
       results,
     };
   }
 
-  /** 交給 CandidateEvaluator 評估（每件只評估一次，彙整批次重用） */
+  /** PoE 1 的 CraftPlanner；PoE 2 一律不加工 */
+  private craftPlanner() {
+    return this.draft.version === 'poe1' ? this.deps.craftPlanner : undefined;
+  }
+
+  /**
+   * CraftPlanner → CandidateEvaluator（每件只評估一次，彙整批次重用）：
+   * PoE 1 先找出最佳 Craft Plan，再以加工後的狀態評估 Similarity。
+   */
   private async evaluate(entry: FetchedResult): Promise<CandidateEvaluation> {
     const cached = this.evaluations.get(entry.id);
     if (cached) return cached;
+    const plan = this.craftPlanner()?.plan(this.draft, entry);
     const evaluation = await this.evaluator.evaluate(this.draft, entry, {
       englishStatText: this.deps.englishStatText,
+      ...(plan ? { craftPlan: plan } : {}),
     });
-    this.evaluations.set(entry.id, evaluation);
-    return evaluation;
+    const craftPlan = evaluation.craftPlan ?? plan;
+    const stored: CandidateEvaluation = {
+      similarity: evaluation.similarity,
+      excess: evaluation.excess,
+      marks: evaluation.marks,
+      ...(craftPlan ? { craftPlan } : {}),
+    };
+    this.evaluations.set(entry.id, stored);
+    return stored;
   }
 
   private async score(entry: FetchedResult): Promise<ScoredResult<FetchedResult>> {
-    const { similarity, excess, marks } = await this.evaluate(entry);
-    return { id: entry.id, entry, similarity, excess, marks };
+    const { similarity, excess, marks, craftPlan } = await this.evaluate(entry);
+    return { id: entry.id, entry, similarity, excess, marks, ...(craftPlan ? { craftPlan } : {}) };
   }
 
   private pushBatch(batch: SimilarBatch): void {
@@ -603,11 +642,13 @@ class SimilarRun {
   /** 回傳結束原因表示嚴格搜尋已結束整次執行；回傳 undefined 表示改走放寬／階梯策略 */
   private async runStrict(): Promise<SimilarStopReason | undefined> {
     if (this.draft.goal !== 'upgrade') {
-      // 同級模式採價格由低到高排序，不會被 10,000 筆截斷成高配裝：命中 ≥ 10 筆直接結束
+      // 同級模式採價格由低到高排序，不會被 10,000 筆截斷成高配裝：命中 ≥ 10 筆時只再跑 craft 探測就結束
       const { response, criteria } = await this.search({ phase: 'strict' });
       const { scored } = await this.addBatch('strict', response, { criteria });
       this.captureStrictPrice(scored);
-      if (response.total >= SIMILAR_RUN_LIMITS.enough) {
+      const enough = response.total >= SIMILAR_RUN_LIMITS.enough;
+      await this.runCraftProbes(enough);
+      if (enough) {
         this.strictStoppedEarly = true;
         return 'enough';
       }
@@ -674,6 +715,34 @@ class SimilarRun {
     });
     this.captureStrictPrice(scored);
     return 'search-limit';
+  }
+
+  /**
+   * PoE 1 craft 探測（最多 2 個）：每個拿掉一條可由工藝台補足的參考詞綴，改要求同類詞綴有空位或可重做的工藝詞綴，
+   * 限定未汙染、未鏡像；嚴格搜尋有帶價結果時以嚴格最低價為價格上限，只找比成品便宜的半成品。
+   * 嚴格搜尋已達標時（最多共 3 次搜尋）每批抓滿一頁，否則每批少抓一些，把 fetch 預算留給地板 / 頂配 / 階梯。
+   */
+  private async runCraftProbes(strictEnough: boolean): Promise<void> {
+    const planner = this.craftPlanner();
+    if (!planner) return;
+    const probes = planner.probes(this.draft).slice(0, SIMILAR_RUN_LIMITS.craftProbes);
+    const priceMax = this.strictMinPrice;
+    for (const probe of probes) {
+      if (this.remainingSearches() === 0 || this.remainingFetchBudget() === 0) break;
+      const craft: SimilarCraftProbeTarget = { statKey: probe.statKey, affix: probe.affix };
+      const { response, criteria } = await this.search({
+        phase: 'craft',
+        craft,
+        ...(priceMax !== undefined ? { priceMax } : {}),
+        sort: 'price',
+      });
+      await this.addBatch('craft', response, {
+        criteria,
+        craft,
+        ...(priceMax !== undefined ? { priceMax } : {}),
+        ...(strictEnough ? {} : { fetchCap: SIMILAR_RUN_LIMITS.craftPage }),
+      });
+    }
   }
 
   /**
@@ -967,6 +1036,7 @@ class SimilarRun {
       deeperCount: this.deeperCount,
       relaxedCount: this.relaxedCount,
       staircaseCount: this.staircaseCount,
+      craftCount: this.craftCount,
     };
   }
 
