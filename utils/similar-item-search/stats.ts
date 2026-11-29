@@ -5,7 +5,7 @@ import type { PoeVersion } from '../trade-context';
 import { pseudoContributions } from '../pob-shopping-list';
 import { splitStatId, withStatDomain } from '../stat-domain-order';
 import { readSourceLines, type SourceLine } from './source-lines';
-import { thresholdFor } from './threshold';
+import { statThresholdFor } from './threshold';
 import type { DraftStat, StatDomainChoice } from './types';
 
 /** 預設當參考的最差階級（含） */
@@ -15,6 +15,40 @@ const REFERENCE_TIER_LIMIT: Readonly<Record<PoeVersion, number>> = { poe1: 3, po
 const NARROWABLE = new Set<StatDomainChoice>(['fractured', 'crafted', 'desecrated']);
 const EXPLICIT_LIKE = new Set(['explicit', ...NARROWABLE]);
 const PSEUDO_SOURCES = new Set([...EXPLICIT_LIKE, 'implicit']);
+
+type PseudoContribution = { id: string; weight: number };
+
+const ALL_ATTRIBUTES_PSEUDO = 'pseudo.pseudo_total_all_attributes';
+/** `+# to all Attributes` 合成一條，不像 PoB 購物清單那樣拆成力量、敏捷、智慧三條 */
+const ALL_ATTRIBUTES_TEMPLATE = /^[+-]?# to all Attributes$/i;
+
+/** 兩個版本官方都有、以 stat hash 對應的 pseudo 總和（只收全域詞綴，`(Local)` 的 hash 不同） */
+const SHARED_PSEUDO_BY_HASH: Readonly<Record<string, string>> = {
+  stat_1050105434: 'pseudo.pseudo_total_mana',
+  stat_3489782002: 'pseudo.pseudo_total_energy_shield',
+  stat_2482852589: 'pseudo.pseudo_increased_energy_shield',
+  stat_2250533757: 'pseudo.pseudo_increased_movement_speed',
+  stat_1379411836: ALL_ATTRIBUTES_PSEUDO,
+};
+
+/** 只有 PoE 1 官方提供的攻擊、施法與稀有度 pseudo 總和 */
+const POE1_PSEUDO_BY_HASH: Readonly<Record<string, string>> = {
+  stat_681332047: 'pseudo.pseudo_total_attack_speed',
+  stat_2891184298: 'pseudo.pseudo_total_cast_speed',
+  stat_587431675: 'pseudo.pseudo_global_critical_strike_chance',
+  stat_737908626: 'pseudo.pseudo_critical_strike_chance_for_spells',
+  stat_3556824919: 'pseudo.pseudo_global_critical_strike_multiplier',
+  stat_2974417149: 'pseudo.pseudo_increased_spell_damage',
+  stat_387439868: 'pseudo.pseudo_increased_elemental_damage_with_attack_skills',
+  stat_3917489142: 'pseudo.pseudo_increased_rarity',
+};
+
+const PSEUDO_BY_HASH: Readonly<Record<PoeVersion, Readonly<Record<string, string>>>> = {
+  poe1: { ...SHARED_PSEUDO_BY_HASH, ...POE1_PSEUDO_BY_HASH },
+  poe2: SHARED_PSEUDO_BY_HASH,
+};
+
+const statHashOf = (statId: string): string => statId.slice(statId.indexOf('.') + 1);
 
 interface Contribution {
   key: string;
@@ -39,11 +73,15 @@ function pseudoOf(
   category: string,
   statId: string,
   englishStatText: (statId: string) => string | undefined,
-) {
+  version: PoeVersion,
+): PseudoContribution[] | undefined {
   if (!PSEUDO_SOURCES.has(category)) return undefined;
+  const byHash = PSEUDO_BY_HASH[version][statHashOf(statId)];
+  if (byHash) return [{ id: byHash, weight: 1 }];
   const lookupId = category === 'implicit' ? statId : searchIdOf(category, statId);
   const template = englishStatText(lookupId);
   if (!template) return undefined;
+  if (ALL_ATTRIBUTES_TEMPLATE.test(template)) return [{ id: ALL_ATTRIBUTES_PSEUDO, weight: 1 }];
   const contributions = pseudoContributions(template.replace(/[+-]?#/g, '1'));
   return contributions && contributions.length > 0 ? contributions : undefined;
 }
@@ -54,7 +92,7 @@ function contributionsOf(
   englishStatText: (statId: string) => string | undefined,
 ): Contribution[] {
   const qualifies = qualifiesAsReference(line, version);
-  const pseudo = pseudoOf(line.category, line.statId, englishStatText);
+  const pseudo = pseudoOf(line.category, line.statId, englishStatText, version);
   if (pseudo) {
     return pseudo.map(({ id, weight }) => ({
       key: id,
@@ -104,7 +142,7 @@ function toDraftStat(key: string, parts: readonly Contribution[], tolerance: num
     role: parts.some((part) => part.qualifies) ? 'reference' : 'ignored',
     domain: 'any',
     ...(domains ? { domains } : {}),
-    ...(valueless ? {} : { threshold: thresholdFor(value, tolerance) }),
+    ...(valueless ? {} : { threshold: statThresholdFor(value, tolerance) }),
     customized: false,
     pseudo,
   };
@@ -129,14 +167,16 @@ export function deriveDraftStats(
 
 /**
  * 結果列上一行詞綴（`data-field` 去掉 `stat.` 的代碼）對應到草稿的哪些 stat 鍵：
- * 單一抗性、屬性與生命對到 pseudo 總和，其他對到 `explicit.`（破裂、工藝、褻瀆也一樣）或原本的代碼。
+ * 可合併的詞綴（抗性、屬性、生命、魔力、護盾…，依版本而定）對到 pseudo 總和，
+ * 其他對到 `explicit.`（破裂、工藝、褻瀆也一樣）或原本的代碼。
  */
 export function draftKeysOfStatId(
   statId: string,
   englishStatText: (statId: string) => string | undefined,
+  version: PoeVersion,
 ): string[] {
   const parts = splitStatId(statId);
   if (!parts) return [];
-  const pseudo = pseudoOf(parts.domain, statId, englishStatText);
+  const pseudo = pseudoOf(parts.domain, statId, englishStatText, version);
   return pseudo ? pseudo.map((entry) => entry.id) : [searchIdOf(parts.domain, statId)];
 }

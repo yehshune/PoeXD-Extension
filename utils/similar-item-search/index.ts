@@ -17,13 +17,20 @@ export {
   setTolerance,
   setWeaponMode,
 } from './edit';
-export { baseCurrencyOf, buildSimilarSearchQuery, defaultCountMin } from './query';
+export {
+  baseCurrencyOf,
+  buildSimilarSearchQuery,
+  defaultCountMin,
+  referenceWeightAtTarget,
+} from './query';
 export {
   anchorTierOf,
   combineStatWeights,
   computeMarketWeights,
+  defaultStatDivisor,
   effectiveStatMultiplier,
   medianOf,
+  slotSoftCapOf,
   tierWeightOf,
   type MarketWeightOptions,
   type MarketWeightSample,
@@ -60,11 +67,17 @@ export {
   runSimilarSearch,
   SIMILAR_RUN_LIMITS,
 } from './run';
+export { defaultCandidateEvaluator, defaultWeightProvider } from './seams';
+export { dominantListingCurrency, listingPriceOf, sameCurrencyPriceOf } from './currency';
 export type {
+  CandidateEvaluation,
+  CandidateEvaluator,
   FetchedResult,
   SimilarBatch,
   SimilarBatchCriteria,
   SimilarBatchKind,
+  SimilarPriceAxis,
+  SimilarPriceCurrency,
   SimilarPriceProbe,
   SimilarRunContinuation,
   SimilarRunDeps,
@@ -73,5 +86,8 @@ export type {
   SimilarSearchResponse,
   SimilarStopReason,
   SimilarTradeTransport,
+  StatWeighting,
   TransportOutcome,
+  WeightProvider,
+  WeightProviderInput,
 } from './run-types';

@@ -3,15 +3,20 @@
  * 結合 Almost 的「`count` 防偏科 + 動態市場權重 + 預算上限階梯 + 深入補查」與 PoB 的「截斷偵測二分法」，
  * 只在使用者按下開始／深入搜尋時執行，請求數與抓取量皆有上限。
  */
+import { dominantListingCurrency, listingPriceOf, sameCurrencyPriceOf } from './currency';
 import {
   baseCurrencyOf,
   buildSimilarSearchQuery,
   defaultCountMin,
   normalizePriceMax,
   normalizePriceMin,
+  referenceWeightAtTarget,
 } from './query';
 import type {
+  CandidateEvaluation,
+  CandidateEvaluator,
   FetchedResult,
+  SimilarPriceAxis,
   SimilarBatch,
   SimilarBatchCriteria,
   SimilarBatchKind,
@@ -22,16 +27,13 @@ import type {
   SimilarRunResult,
   SimilarSearchResponse,
   SimilarStopReason,
+  StatWeighting,
+  WeightProvider,
 } from './run-types';
-import { orderBySimilarity, scoreSimilarity, type ScoredResult } from './similarity';
-import type { SimilarSearchDraft, SimilarSearchPhase } from './types';
-import {
-  combineStatWeights,
-  computeMarketWeights,
-  effectiveStatMultiplier,
-  medianOf,
-  type MarketWeightSample,
-} from './weights';
+import { defaultCandidateEvaluator, defaultWeightProvider } from './seams';
+import { orderBySimilarity, type ScoredResult } from './similarity';
+import type { SimilarCountFloor, SimilarSearchDraft, SimilarSearchPhase } from './types';
+import { medianOf, type MarketWeightSample } from './weights';
 
 export const SIMILAR_RUN_LIMITS = {
   searches: 6,
@@ -145,7 +147,8 @@ interface SearchCallOptions {
   countMin?: number;
   priceMin?: number;
   priceMax?: number;
-  statWeights?: Readonly<Record<string, number>>;
+  /** 省略時沿用目前的權重（執行一開始為 WeightProvider 不帶樣本的結果） */
+  weighting?: StatWeighting;
   sort?: 'price' | 'weight';
 }
 
@@ -168,6 +171,14 @@ class SimilarRun {
   private readonly maxNewFetched: number;
   private dropped: string[] = [];
   private marketWeights?: Record<string, number>;
+  private readonly weightProvider: WeightProvider;
+  private readonly evaluator: CandidateEvaluator;
+  private readonly evaluations = new Map<string, CandidateEvaluation>();
+  private weighting: StatWeighting;
+  /** `count` 群組的 55% 軟下限；軟下限查無結果時改為 `none`，之後的放寬查詢沿用 */
+  private countFloor: SimilarCountFloor = 'soft';
+  /** 沒有匯率時鎖定的同幣別價格軸通貨（第一次判定出過半通貨後就不再變動，確保階梯價位一致） */
+  private sameCurrency?: string;
   private activeCountMin?: number;
   private strictStoppedEarly = false;
   private strictMinPrice?: number;
@@ -185,6 +196,13 @@ class SimilarRun {
     continuation?: SimilarRunContinuation,
   ) {
     this.now = deps.now ?? Date.now;
+    this.weightProvider = deps.weightProvider ?? defaultWeightProvider;
+    this.evaluator = deps.candidateEvaluator ?? defaultCandidateEvaluator;
+    this.weighting = this.weightProvider.weigh({
+      draft,
+      samples: [],
+      englishStatText: deps.englishStatText,
+    });
     this.maxSearches = continuation
       ? SIMILAR_RUN_LIMITS.deeperSearches
       : SIMILAR_RUN_LIMITS.searches;
@@ -195,6 +213,8 @@ class SimilarRun {
       continuation.fetchedEntries.forEach((entry) => this.fetched.set(entry.id, entry));
       this.probes.push(...continuation.probes.map((probe) => ({ ...probe })));
       this.activeCountMin = continuation.countMin;
+      this.countFloor = continuation.countFloor ?? 'soft';
+      this.sameCurrency = continuation.sameCurrency;
       this.strictStoppedEarly = continuation.strictStoppedEarly;
       this.strictMinPrice = continuation.strictMinPrice;
       this.floorPrice = continuation.floorPrice;
@@ -230,16 +250,46 @@ class SimilarRun {
     const { dropped } = buildSimilarSearchQuery(this.draft, options);
     const droppedSet = new Set(dropped);
     const kept = reference.filter((stat) => !droppedSet.has(stat.key));
+    const weighting = options.weighting ?? this.weighting;
     const weightSum = kept.reduce(
-      (sum, stat) => sum + effectiveStatMultiplier(stat, options.statWeights),
+      (sum, stat) =>
+        sum +
+        referenceWeightAtTarget(stat, this.draft.category, {
+          statWeights: weighting.multipliers,
+          ...(weighting.divisors ? { statDivisors: weighting.divisors } : {}),
+        }),
       0,
     );
     return { count: kept.length, weightSum };
   }
 
+  /** 沒有匯率時，從已取回的帶價樣本判定過半的通貨並鎖定為價格軸 */
+  private resolveSameCurrency(): string | undefined {
+    if (this.deps.priceInBase) return undefined;
+    this.sameCurrency ??= dominantListingCurrency(this.fetched.values());
+    return this.sameCurrency;
+  }
+
+  private hasPriceAxis(): boolean {
+    return Boolean(this.deps.priceInBase) || this.resolveSameCurrency() !== undefined;
+  }
+
+  private priceAxis(): SimilarPriceAxis | undefined {
+    if (this.deps.priceInBase) {
+      return { currency: baseCurrencyOf(this.draft.version), source: 'rates' };
+    }
+    return this.sameCurrency ? { currency: this.sameCurrency, source: 'same-currency' } : undefined;
+  }
+
+  /** 價格軸上的價格：有匯率時換算成官方基準通貨，否則為同幣別標價 */
   private basePriceOf(entry: FetchedResult): number | undefined {
-    const price = this.deps.priceInBase?.(entry);
-    return price !== undefined && Number.isFinite(price) && price > 0 ? price : undefined;
+    if (this.deps.priceInBase) {
+      const price = this.deps.priceInBase(entry);
+      return price !== undefined && Number.isFinite(price) && price > 0 ? price : undefined;
+    }
+    const currency = this.resolveSameCurrency();
+    const price = currency ? listingPriceOf(entry) : undefined;
+    return price && price.currency === currency ? price.amount : undefined;
   }
 
   private collectPricedSamples(): MarketWeightSample[] {
@@ -251,15 +301,16 @@ class SimilarRun {
     return samples;
   }
 
-  /** 由目前所有帶價樣本計算動態市場權重，並與 Tier 權重合併成查詢權重表 */
-  private refreshCombinedWeights(): Record<string, number> {
+  /** 以目前所有帶價樣本向 WeightProvider 重新取得查詢權重（預設：Tier × 動態市場權重） */
+  private refreshCombinedWeights(): StatWeighting {
     const samples = this.collectPricedSamples();
-    if (samples.length > 0) {
-      this.marketWeights = computeMarketWeights(this.draft, samples, {
-        englishStatText: this.deps.englishStatText,
-      });
-    }
-    return combineStatWeights(this.draft.stats, this.marketWeights);
+    this.weighting = this.weightProvider.weigh({
+      draft: this.draft,
+      samples,
+      englishStatText: this.deps.englishStatText,
+    });
+    if (this.weighting.marketWeights) this.marketWeights = this.weighting.marketWeights;
+    return this.weighting;
   }
 
   private recordProbe(
@@ -285,8 +336,24 @@ class SimilarRun {
   ): Promise<{ response: SimilarSearchResponse; criteria: SimilarBatchCriteria }> {
     if (this.searches >= this.maxSearches) throw new RunStop('search-limit');
     this.checkAborted();
-    const query = buildSimilarSearchQuery(this.draft, options);
+    const weighting = options.weighting ?? this.weighting;
+    const hasPriceFilter = options.priceMin !== undefined || options.priceMax !== undefined;
+    const query = buildSimilarSearchQuery(this.draft, {
+      phase: options.phase,
+      ...(options.weightMin !== undefined ? { weightMin: options.weightMin } : {}),
+      ...(options.countMin !== undefined ? { countMin: options.countMin } : {}),
+      ...(options.priceMin !== undefined ? { priceMin: options.priceMin } : {}),
+      ...(options.priceMax !== undefined ? { priceMax: options.priceMax } : {}),
+      ...(options.sort ? { sort: options.sort } : {}),
+      statWeights: weighting.multipliers,
+      ...(weighting.divisors ? { statDivisors: weighting.divisors } : {}),
+      countFloor: this.countFloor,
+      ...(hasPriceFilter && this.sameCurrency ? { priceCurrency: this.sameCurrency } : {}),
+    });
     this.dropped = query.dropped;
+    const hasWeightGroup = (query.body.query as { stats: { type: string }[] }).stats.some(
+      (group) => group.type === 'weight',
+    );
     const referenceCount = this.draft.stats.filter((stat) => stat.role === 'reference').length;
     const requiredCount = this.draft.stats.filter((stat) => stat.role === 'required').length;
     const propertyCount = this.draft.properties.filter((property) => property.enabled).length;
@@ -298,9 +365,7 @@ class SimilarRun {
       requiredCount,
       strictThresholds: options.phase === 'strict',
       propertyCount,
-      usedMarketWeights: Boolean(
-        options.statWeights && this.marketWeights && Object.keys(this.marketWeights).length > 0,
-      ),
+      usedMarketWeights: hasWeightGroup && weighting.usedMarketWeights,
       droppedCount: query.dropped.length,
     };
     this.searches += 1;
@@ -364,6 +429,11 @@ class SimilarRun {
       ...(countMin !== undefined ? { countMin } : {}),
       sort: 'price',
     });
+    // 軟下限擋掉所有物品時，先在同一個 countMin 拿掉每條詞綴的數值下限重查，再考慮少要求一條
+    if (response.total === 0 && countMin !== undefined && this.countFloor === 'soft') {
+      this.countFloor = 'none';
+      ({ response, criteria } = await this.search({ phase, countMin, sort: 'price' }));
+    }
     if (response.total === 0 && countMin !== undefined && countMin > 1) {
       countMin -= 1;
       this.activeCountMin = countMin;
@@ -387,7 +457,7 @@ class SimilarRun {
     floorPrice: number | undefined,
     upperPrice: number | undefined,
     countMin: number | undefined,
-    statWeights: Readonly<Record<string, number>>,
+    weighting: StatWeighting,
   ): Promise<void> {
     if (
       floorPrice === undefined ||
@@ -404,7 +474,7 @@ class SimilarRun {
         phase,
         ...(countMin !== undefined ? { countMin } : {}),
         priceMax: cap,
-        statWeights,
+        weighting,
         sort: 'weight',
       });
       const { scored } = await this.addBatch(phase, response, {
@@ -451,7 +521,8 @@ class SimilarRun {
       return entry ? [entry] : [];
     });
     if (shown.length === 0) return { scored: [], pageScored: [] };
-    const scored = shown.map((entry) => this.score(entry));
+    const scored = await Promise.all(shown.map((entry) => this.score(entry)));
+    this.checkAborted();
     const pageScored =
       wantedSet.size > 0
         ? scored.filter((item) => wantedSet.has(item.id))
@@ -481,6 +552,7 @@ class SimilarRun {
     const priceMin = normalizePriceMin(meta.priceMin);
     const priceMax = normalizePriceMax(meta.priceMax);
     const criteria = kind === 'similarity' ? undefined : meta.criteria;
+    const priceCurrency = this.sameCurrency ?? baseCurrencyOf(this.draft.version);
     return {
       key,
       kind,
@@ -492,24 +564,33 @@ class SimilarRun {
       ...(meta.countMin !== undefined ? { countMin: meta.countMin } : {}),
       ...(priceMin !== undefined ? { priceMin } : {}),
       ...(priceMax !== undefined ? { priceMax } : {}),
-      ...(priceMin !== undefined || priceMax !== undefined
-        ? { priceCurrency: baseCurrencyOf(this.draft.version) }
-        : {}),
+      ...(priceMin !== undefined || priceMax !== undefined ? { priceCurrency } : {}),
       ...(criteria ? { criteria } : {}),
       results,
     };
   }
 
-  private score(entry: FetchedResult): ScoredResult<FetchedResult> {
-    const { similarity, excess, marks } = scoreSimilarity(this.draft, entry.item, {
+  /** 交給 CandidateEvaluator 評估（每件只評估一次，彙整批次重用） */
+  private async evaluate(entry: FetchedResult): Promise<CandidateEvaluation> {
+    const cached = this.evaluations.get(entry.id);
+    if (cached) return cached;
+    const evaluation = await this.evaluator.evaluate(this.draft, entry, {
       englishStatText: this.deps.englishStatText,
     });
+    this.evaluations.set(entry.id, evaluation);
+    return evaluation;
+  }
+
+  private async score(entry: FetchedResult): Promise<ScoredResult<FetchedResult>> {
+    const { similarity, excess, marks } = await this.evaluate(entry);
     return { id: entry.id, entry, similarity, excess, marks };
   }
 
   private pushBatch(batch: SimilarBatch): void {
     this.batches.push(batch);
-    this.emit({ type: 'batch', at: this.now(), batch });
+    this.resolveSameCurrency();
+    const priceAxis = this.priceAxis();
+    this.emit({ type: 'batch', at: this.now(), batch, ...(priceAxis ? { priceAxis } : {}) });
   }
 
   private captureStrictPrice(scored: readonly ScoredResult<FetchedResult>[]): void {
@@ -666,7 +747,7 @@ class SimilarRun {
     const initialMetrics = this.keptReferenceMetrics({
       phase: 'relaxed',
       ...(countMin !== undefined ? { countMin } : {}),
-      ...(combinedWeights ? { statWeights: combinedWeights } : {}),
+      ...(combinedWeights ? { weighting: combinedWeights } : {}),
     });
     if (initialMetrics.count === 0) return 'exhausted';
     countMin = defaultCountMin(initialMetrics.count);
@@ -680,7 +761,7 @@ class SimilarRun {
         phase: 'relaxed',
         weightMin,
         ...(countMin !== undefined ? { countMin } : {}),
-        ...(combinedWeights ? { statWeights: combinedWeights } : {}),
+        ...(combinedWeights ? { weighting: combinedWeights } : {}),
       });
       const { scored } = await this.addBatch('relaxed', response, {
         weightMin,
@@ -695,6 +776,14 @@ class SimilarRun {
         weightMin = nextWeightMin(lo, hi, RELAXED_RAISE);
       } else if (response.total >= SIMILAR_RUN_LIMITS.enough) {
         return 'enough';
+      } else if (
+        response.total === 0 &&
+        countMin !== undefined &&
+        lo === 0 &&
+        this.countFloor === 'soft'
+      ) {
+        // 軟下限擋掉所有物品：同一個 countMin 與 weightMin 拿掉每條詞綴的數值下限重查
+        this.countFloor = 'none';
       } else if (response.total === 0 && countMin !== undefined && countMin > 1 && lo === 0) {
         // 目前 countMin 過嚴導致 0 筆時降 1 條詞綴重試，避免把 weightMin 降到接近 0 仍無解
         countMin -= 1;
@@ -714,7 +803,7 @@ class SimilarRun {
   }
 
   private nextSweepMin(): number | undefined {
-    if (!this.deps.priceInBase || this.sweepExhausted || this.activeCountMin === undefined) {
+    if (!this.hasPriceAxis() || this.sweepExhausted || this.activeCountMin === undefined) {
       return undefined;
     }
     const candidate =
@@ -806,7 +895,7 @@ class SimilarRun {
           phase: 'deeper',
           ...(this.activeCountMin !== undefined ? { countMin: this.activeCountMin } : {}),
           priceMax: cap,
-          statWeights: combinedWeights,
+          weighting: combinedWeights,
           sort: 'weight',
         });
         const { scored } = await this.addBatch('deeper', response, {
@@ -833,7 +922,7 @@ class SimilarRun {
         {
           phase: 'deeper',
           countMin: this.activeCountMin,
-          statWeights: combinedWeights,
+          weighting: combinedWeights,
           sort: 'weight',
         },
         this.activeCountMin,
@@ -867,6 +956,8 @@ class SimilarRun {
       fetchedEntries: [...this.fetched.values()],
       probes: this.probes.map((probe) => ({ ...probe })),
       ...(this.activeCountMin !== undefined ? { countMin: this.activeCountMin } : {}),
+      countFloor: this.countFloor,
+      ...(this.sameCurrency ? { sameCurrency: this.sameCurrency } : {}),
       strictStoppedEarly: this.strictStoppedEarly,
       ...(this.strictMinPrice !== undefined ? { strictMinPrice: this.strictMinPrice } : {}),
       ...(this.floorPrice !== undefined ? { floorPrice: this.floorPrice } : {}),
@@ -879,12 +970,27 @@ class SimilarRun {
     };
   }
 
-  private addSimilarityBatch(): void {
+  /** 性價比與價格排序用的價格：有匯率時為神聖石，否則為同幣別價格軸 */
+  private orderingPriceOf(): ((entry: FetchedResult) => number | undefined) | undefined {
+    if (this.deps.priceInDivine) return this.deps.priceInDivine;
+    const currency = this.resolveSameCurrency();
+    return currency ? sameCurrencyPriceOf(currency) : undefined;
+  }
+
+  private async addSimilarityBatch(): Promise<void> {
     if (this.fetched.size === 0) return;
-    const results = orderBySimilarity(this.draft, [...this.fetched.values()], {
+    const entries = [...this.fetched.values()];
+    const evaluations = new Map(
+      await Promise.all(
+        entries.map(async (entry) => [entry.id, await this.evaluate(entry)] as const),
+      ),
+    );
+    const priceOf = this.orderingPriceOf();
+    const results = orderBySimilarity(this.draft, entries, {
       englishStatText: this.deps.englishStatText,
       ...(this.deps.sortMode ? { sortMode: this.deps.sortMode } : {}),
-      ...(this.deps.priceInDivine ? { priceInDivine: this.deps.priceInDivine } : {}),
+      ...(priceOf ? { priceOf } : {}),
+      evaluate: (entry) => evaluations.get(entry.id)!,
     });
     this.pushBatch({
       key: 'similarity',
@@ -913,7 +1019,8 @@ class SimilarRun {
       reason = caught.reason;
       if (caught.message !== caught.reason) error = caught.message;
     }
-    this.addSimilarityBatch();
+    await this.addSimilarityBatch();
+    const priceAxis = this.priceAxis();
     this.emit({ type: 'stopped', at: this.now(), reason, ...(error ? { error } : {}) });
     return {
       batches: this.batches,
@@ -925,6 +1032,7 @@ class SimilarRun {
       canSearchDeeper: this.computeCanSearchDeeper(reason),
       continuation: this.buildContinuation(),
       ...(this.marketWeights ? { marketWeights: this.marketWeights } : {}),
+      ...(priceAxis ? { priceAxis } : {}),
     };
   }
 }

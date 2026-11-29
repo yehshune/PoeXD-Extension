@@ -7,6 +7,7 @@ import poe2Weapon from './fixtures/similar-item-search/poe2-weapon.json';
 import {
   buildSimilarSearchQuery,
   createSimilarSearchDraft,
+  defaultStatDivisor,
   setGoal,
   setPropertyEnabled,
   setScope,
@@ -78,7 +79,7 @@ describe('buildSimilarSearchQuery', () => {
     });
   });
 
-  it('升級模式嚴格搜尋：參考 stat 進加權群組（權重 Tier/目標值、依加權排序），同時在 and 群組要求門檻', () => {
+  it('升級模式嚴格搜尋：參考 stat 進加權群組（權重 Tier / max(目標值, 欄位軟上限)、依加權排序），同時在 and 群組要求門檻', () => {
     const draft = setGoal(draftOf(poe2Weapon, 'poe2'), 'upgrade');
     const { body, dropped } = buildSimilarSearchQuery(draft, { phase: 'strict' });
     expect(dropped).toEqual([]);
@@ -91,8 +92,10 @@ describe('buildSimilarSearchQuery', () => {
         id: stat.id,
         value: {
           weight:
-            Math.round(((stat.tier === 1 ? 1.3 : stat.tier === 2 ? 1.15 : 1) * 1e6) / stat.value) /
-            1e6,
+            Math.round(
+              ((stat.tier === 1 ? 1.3 : stat.tier === 2 ? 1.15 : 1) * 1e6) /
+                defaultStatDivisor(stat, draft.category),
+            ) / 1e6,
         },
       }));
     expect(query.stats[0]).toEqual({
@@ -146,9 +149,8 @@ describe('buildSimilarSearchQuery', () => {
     const floorQuery = queryOf(floor.body);
     expect(floorQuery.stats.map((group) => group.type)).toEqual(['count', 'and']);
     expect(floorQuery.stats[0]).toMatchObject({ type: 'count', value: { min: 2 } });
-    expect(
-      floorQuery.stats[0].filters.every((filter) => Object.keys(filter.value).length === 0),
-    ).toBe(true);
+    // 放寬的 count 群組每條詞綴都帶 55% 軟下限
+    expect(floorQuery.stats[0].filters.every((filter) => 'min' in filter.value)).toBe(true);
 
     const staircase = buildSimilarSearchQuery(draft, {
       phase: 'staircase',
@@ -165,7 +167,8 @@ describe('buildSimilarSearchQuery', () => {
     const strWeight = staircaseQuery.stats[0].filters.find(
       (filter) => filter.id === 'pseudo.pseudo_total_strength',
     )?.value.weight;
-    expect(strWeight).toBe(Math.round((2.5 * 1e6) / 30) / 1e6);
+    // 力量 30 低於武器欄位軟上限 40，分母用軟上限
+    expect(strWeight).toBe(Math.round((2.5 * 1e6) / 40) / 1e6);
 
     // 深入搜尋的純價格地板探測與 price.min 外掃（sort: 'price' 且無 weightMin）不得掛載無用的 weight 群組
     const deeperFloor = buildSimilarSearchQuery(draft, {

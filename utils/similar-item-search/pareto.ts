@@ -5,9 +5,8 @@
  * - Y 軸為本地 Similarity（0..1），自動縮放到實際區間以突顯差異。
  * - Pareto 前緣：由低價到高價掃描，只在相似度嚴格高於目前最佳者時收錄，凸顯「每多花一階預算能買到最接近目標」的拐點裝。
  */
-import type { FetchedResult } from './run-types';
+import type { FetchedResult, SimilarPriceCurrency } from './run-types';
 import type { ScoredResult } from './similarity';
-import type { SimilarBaseCurrency } from './types';
 
 export interface ParetoPoint {
   id: string;
@@ -32,13 +31,14 @@ export interface ParetoChartData {
   maxAxisPrice: number;
   minY: number;
   maxY: number;
-  axisCurrency: SimilarBaseCurrency | 'divine';
-  baseCurrency: SimilarBaseCurrency;
+  axisCurrency: SimilarPriceCurrency | 'divine';
+  /** 價格軸通貨：官方相對基準通貨，或沒有匯率時的同幣別 */
+  baseCurrency: SimilarPriceCurrency;
   unpricedCount: number;
 }
 
 export interface BuildParetoChartOptions {
-  baseCurrency: SimilarBaseCurrency;
+  baseCurrency: SimilarPriceCurrency;
   priceInBase?: (result: FetchedResult) => number | undefined;
   priceInDivine?: (result: FetchedResult) => number | undefined;
 }
@@ -73,7 +73,7 @@ export function buildParetoChart(
     similarity: number;
     excess: number;
   }[] = [];
-  let axisCurrency: SimilarBaseCurrency | 'divine' = options.baseCurrency;
+  let axisCurrency: SimilarPriceCurrency | 'divine' = options.baseCurrency;
   let unpricedCount = 0;
 
   for (const scored of results) {

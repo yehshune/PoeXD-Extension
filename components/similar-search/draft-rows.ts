@@ -5,8 +5,8 @@ import {
   buildSimilarSearchQuery,
   defaultCountMin,
   type DraftStat,
-  type SimilarBaseCurrency,
   type SimilarBatch,
+  type SimilarPriceCurrency,
   type SimilarSearchDraft,
   type StatDomainChoice,
 } from '@/utils/similar-item-search';
@@ -14,13 +14,18 @@ import { statDomainOf } from '@/utils/stat-domain-order';
 
 export const TOLERANCE_PRESETS = [70, 80, 90, 100] as const;
 
-/** 官方相對價格基準通貨簡寫（供分頁標籤與 Pareto 圖共用） */
-export function currencyUnitShort(currency?: SimilarBaseCurrency | 'divine'): string {
-  if (currency === 'divine') return 'd';
-  return currency === 'exalted' ? 'e' : 'c';
+const CURRENCY_SHORT: Readonly<Record<string, string>> = { chaos: 'c', exalted: 'e', divine: 'd' };
+
+/**
+ * 價格軸通貨簡寫（供分頁標籤與 Pareto 圖共用）：混沌石 c、崇高石 e、神聖石 d；
+ * 沒有匯率時退回的其他同幣別以官方代碼顯示；省略時為混沌石。
+ */
+export function currencyUnitShort(currency?: SimilarPriceCurrency): string {
+  if (currency === undefined) return 'c';
+  return CURRENCY_SHORT[currency] ?? ` ${currency}`;
 }
 
-export function formatBasePrice(amount: number, currency?: SimilarBaseCurrency): string {
+export function formatBasePrice(amount: number, currency?: SimilarPriceCurrency): string {
   return `${amount}${currencyUnitShort(currency)}`;
 }
 
@@ -67,7 +72,7 @@ export interface SimilarTabView {
   inexact?: boolean;
   priceMin?: number;
   priceMax?: number;
-  priceCurrency?: SimilarBaseCurrency;
+  priceCurrency?: SimilarPriceCurrency;
 }
 
 /**

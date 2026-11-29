@@ -14,3 +14,17 @@ export function thresholdFor(value: number, tolerance: number): number {
     : Math.floor(scaled + EPSILON);
   return value < 0 ? -rounded : rounded;
 }
+
+/** 預設容忍度下保留原值的小離散整數上限（技能寶石等級、額外投射物…） */
+const SMALL_DISCRETE_MAX = 5;
+
+const isSmallDiscrete = (value: number): boolean =>
+  Number.isInteger(value) && Math.abs(value) >= 1 && Math.abs(value) <= SMALL_DISCRETE_MAX;
+
+/**
+ * 草稿詞綴的預設門檻：`1..5` 的整數（`+2 to Level of …`）一律保留原值，不因容忍度掉一階；
+ * 使用者要放寬時用降一階建議或手動改門檻。其他數值同 `thresholdFor`。
+ */
+export function statThresholdFor(value: number, tolerance: number): number {
+  return isSmallDiscrete(value) ? value : thresholdFor(value, tolerance);
+}

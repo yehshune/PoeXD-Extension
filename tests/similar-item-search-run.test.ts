@@ -194,11 +194,16 @@ describe('runSimilarSearch', () => {
     expect(result.batches.map((b) => b.kind)).toEqual(['strict', 'floor', 'similarity']);
   });
 
-  it('同級模式 floor 在 count(N-1) 查無結果時自動降為 count(N-2) 重試', async () => {
-    const { transport, searches } = scriptedTransport([{ total: 0 }, { total: 0 }, { total: 8 }]);
+  it('同級模式 floor 在 count(N-1) 軟下限與不帶數值都查無結果時，自動降為 count(N-2) 重試', async () => {
+    const { transport, searches } = scriptedTransport([
+      { total: 0 },
+      { total: 0 },
+      { total: 0 },
+      { total: 8 },
+    ]);
     const result = await run(transport);
     expect(result.reason).toBe('enough');
-    expect(searches.map(countMinOf)).toEqual([undefined, 2, 1]);
+    expect(searches.map(countMinOf)).toEqual([undefined, 2, 2, 1]);
   });
 
   it('同級模式 ceiling 被截在 10000 筆時先拉高 weightMin 防截斷再取頂配', async () => {
