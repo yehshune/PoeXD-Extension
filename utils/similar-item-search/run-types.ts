@@ -5,6 +5,7 @@ import type { CraftPlan, CraftPlanner } from './craft-types';
 import type { CurrencyConverter } from './currency';
 import type { ScoredResult, SimilarityMark, SimilarSortMode } from './similarity';
 import type {
+  CraftAffix,
   SimilarBaseCurrency,
   SimilarCountFloor,
   SimilarCraftProbeTarget,
@@ -125,7 +126,7 @@ export interface SimilarBatchCriteria {
   /** 因複雜度上限被略過的參考詞綴數 */
   droppedCount: number;
   /** craft 探測要求的空位 / 工藝位置（並限定未汙染、未鏡像） */
-  craftAffix?: 'prefix' | 'suffix';
+  craftAffix?: CraftAffix;
 }
 
 export interface SimilarBatch {

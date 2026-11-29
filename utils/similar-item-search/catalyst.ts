@@ -6,6 +6,7 @@
  */
 import type { PoeVersion } from '../trade-context';
 import type { SourceLine } from './source-lines';
+import { isRecord } from './guards';
 
 export type CatalystFamily =
   | 'attack'
@@ -82,9 +83,6 @@ const FAMILY_TEXT: Readonly<Partial<Record<CatalystFamily, RegExp>>> = {
 const CATALYST_CATEGORIES = new Set(['explicit', 'crafted', 'fractured']);
 const JEWELLERY = new Set(['accessory.ring', 'accessory.amulet', 'accessory.belt']);
 const QUALITY_LABEL = /^Quality \((.+) Modifiers\)$/;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** 只有 PoE 1 的戒指、項鍊、腰帶有觸媒 */
 export const isCatalystJewellery = (version: PoeVersion, category: string): boolean =>

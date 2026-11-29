@@ -2,9 +2,9 @@
  * Craft Plan（加工方案，ADR-0020 Decision 7）的外部型別：PoE 1 確定性加工步驟、成本與加工後的虛擬數值。
  */
 import type { FetchedResult } from './run-types';
-import type { PropertyId, SimilarSearchDraft } from './types';
+import type { CraftAffix, PropertyId, SimilarSearchDraft } from './types';
 
-export type CraftAffix = 'prefix' | 'suffix';
+export type { CraftAffix } from './types';
 
 /** 一筆加工成本：官方通貨代碼（`chaos`、`divine`、`scour`…）與數量 */
 export interface CraftCostItem {
@@ -32,7 +32,10 @@ export interface CraftStep {
   /** 工藝台：該階最小值 */
   min?: number;
   cost: CraftCostItem[];
-  /** 成本是保守預設值（官方工藝台成本尚未由 `poexd-data` 同步） */
+  /**
+   * 成本是估算值：工藝台詞綴在 `mods-tiers.json` 沒有官方 `craftCost` 時的保守預設，
+   * 或 Harvest、品質、觸媒這類沒有官方成本資料的步驟
+   */
   estimated?: boolean;
 }
 

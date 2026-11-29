@@ -36,6 +36,7 @@ import {
   localItemModel,
   localModKind,
   propertiesAtQuality,
+  propertyDecimals,
   roundProperty,
   type LocalChange,
   type LocalItemModel,
@@ -46,6 +47,7 @@ import { readSourceLines, type SourceLine } from './source-lines';
 import { draftContributionsOfStatId } from './stats';
 import type { DraftProperty, DraftStat, PropertyId, SimilarSearchDraft } from './types';
 import { anchorTierOf, tierWeightOf } from './weights';
+import { isRecord, statHashOf } from './guards';
 
 /** 稀有物品的前綴 / 後綴上限 */
 const MAX_AFFIXES = 3;
@@ -101,11 +103,6 @@ export interface CreateCraftPlannerInput {
   /** Source Item：craft 探測拿掉局部工藝時，依它的基底與局部詞綴放寬屬性下限 */
   source?: Record<string, unknown>;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const hashOf = (statId: string): string => statId.slice(statId.indexOf('.') + 1);
 
 /**
  * 工藝台詞綴的數值範圍。平加傷害（`Adds # to #`）有最小、最大兩段範圍，和詞綴讀值一樣取兩段的平均。
@@ -164,7 +161,7 @@ function buildCraftBench(
     if (!Array.isArray(types) || !types.some((type) => allowedTypes.has(type))) continue;
     const statIds = tier.statIds ?? tier.ids ?? (tier.id ? [tier.id] : []);
     if (statIds.length !== 1) continue;
-    const hash = hashOf(statIds[0]);
+    const hash = statHashOf(statIds[0]);
     const groups = groupsByHash.get(hash) ?? new Set<number>();
     groups.add(tier.groupIdx);
     groupsByHash.set(hash, groups);
@@ -286,7 +283,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
     const model = this.localModelOf(draft, this.source, lines);
     if (!model) return undefined;
     const removed = lines
-      .filter((line) => hashOf(line.statId) === family.hash && !line.valueless)
+      .filter((line) => statHashOf(line.statId) === family.hash && !line.valueless)
       .map((line) => ({ statId: line.statId, value: -line.value }));
     const added = { statId: family.statId, value: family.tiers[family.tiers.length - 1].max };
     const before = model.values(removed);
@@ -424,7 +421,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
     model: LocalItemModel | undefined,
   ): Candidate[] {
     const craftedLines = lines.filter((line) => line.category === 'crafted');
-    const craftedHashes = [...new Set(craftedLines.map((line) => hashOf(line.statId)))];
+    const craftedHashes = [...new Set(craftedLines.map((line) => statHashOf(line.statId)))];
     if (craftedHashes.length > 1) return [];
     const replaced =
       craftedHashes.length === 1 ? this.bench.familyByHash.get(craftedHashes[0]) : undefined;
@@ -455,7 +452,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
             line.category !== 'implicit' &&
             line.category !== 'enchant',
         )
-        .flatMap((line) => [...(this.bench.groupsByHash.get(hashOf(line.statId)) ?? [])]),
+        .flatMap((line) => [...(this.bench.groupsByHash.get(statHashOf(line.statId)) ?? [])]),
     );
     const targets = new Map(
       draft.stats
@@ -576,7 +573,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
     const present = new Set(
       lines
         .filter((line) => line.category !== 'implicit' && line.category !== 'enchant')
-        .map((line) => hashOf(line.statId))
+        .map((line) => statHashOf(line.statId))
         .filter((hash) => (ELEMENT_HASHES as readonly string[]).includes(hash)),
     );
     if (present.size >= ELEMENT_HASHES.length) return [];
@@ -584,7 +581,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
     const candidates: Candidate[] = [];
     for (const line of lines) {
       if (line.category !== 'explicit' || line.value <= 0) continue;
-      const from = hashOf(line.statId);
+      const from = statHashOf(line.statId);
       if (!(ELEMENT_HASHES as readonly string[]).includes(from)) continue;
       for (const to of missing) {
         const next = cloneState(state);
@@ -690,13 +687,7 @@ function applyLocalChanges(
 
 /** 放寬後的屬性下限往下取到顯示精度，避免剛好卡在門檻上的物品被擋掉 */
 function floorProperty(id: PropertyId, value: number): number {
-  const digits =
-    id === 'aps' || id === 'crit'
-      ? 2
-      : id === 'ar' || id === 'ev' || id === 'es' || id === 'ward'
-        ? 0
-        : 1;
-  const factor = 10 ** digits;
+  const factor = 10 ** propertyDecimals(id);
   return Math.floor(value * factor + IMPROVE_EPSILON) / factor;
 }
 
@@ -748,7 +739,8 @@ function affixCountsOf(
     if (!Array.isArray(list)) continue;
     for (const entry of list) {
       if (!isRecord(entry)) return undefined;
-      const hash = typeof entry.hash === 'string' ? hashOf(entry.hash.replace(/^stat\./, '')) : '';
+      const hash =
+        typeof entry.hash === 'string' ? statHashOf(entry.hash.replace(/^stat\./, '')) : '';
       const mods = Array.isArray(entry.mods) ? entry.mods.filter(isRecord) : [];
       let placed = false;
       for (const mod of mods) {

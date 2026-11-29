@@ -8,6 +8,7 @@ import { catalystAffects, type CatalystQuality } from './catalyst';
 import { readSourceLines, type SourceLine } from './source-lines';
 import { statThresholdFor } from './threshold';
 import type { DraftStat, StatDomainChoice } from './types';
+import { statHashOf } from './guards';
 
 /** 預設當參考的最差階級（含） */
 const REFERENCE_TIER_LIMIT: Readonly<Record<PoeVersion, number>> = { poe1: 3, poe2: 3 };
@@ -48,8 +49,6 @@ const PSEUDO_BY_HASH: Readonly<Record<PoeVersion, Readonly<Record<string, string
   poe1: { ...SHARED_PSEUDO_BY_HASH, ...POE1_PSEUDO_BY_HASH },
   poe2: SHARED_PSEUDO_BY_HASH,
 };
-
-const statHashOf = (statId: string): string => statId.slice(statId.indexOf('.') + 1);
 
 interface Contribution {
   key: string;

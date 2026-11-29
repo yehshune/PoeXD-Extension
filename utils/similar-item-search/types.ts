@@ -142,10 +142,13 @@ export interface SimilarSearchQueryOptions {
   craft?: SimilarCraftProbeTarget;
 }
 
+/** 詞綴位置：前綴 / 後綴（craft 探測、Craft Plan 與詞綴讀取共用） */
+export type CraftAffix = 'prefix' | 'suffix';
+
 /** craft 探測拿掉的參考詞綴與對應的前綴 / 後綴 */
 export interface SimilarCraftProbeTarget {
   statKey: string;
-  affix: 'prefix' | 'suffix';
+  affix: CraftAffix;
   /**
    * 拿掉的是武器 / 防具局部工藝時，加工前的屬性下限（取代草稿門檻；≤ 0 時不帶該屬性篩選），
    * 讓還沒做工藝、面板數值暫時較低的半成品也能通過官方屬性篩選。

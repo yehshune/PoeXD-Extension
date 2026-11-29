@@ -11,6 +11,7 @@ import type { CurrencyConverter } from './currency';
 import { craftCostIn, craftTieRank, effectiveCostOf, needsCraft } from './effective-cost';
 import type { FetchedResult, SimilarPriceCurrency } from './run-types';
 import type { ScoredResult } from './similarity';
+import { isRecord } from './guards';
 
 export interface ParetoPoint {
   id: string;
@@ -63,9 +64,6 @@ export interface BuildParetoChartOptions {
 
 const FRONTIER_EPSILON = 1e-6;
 const MIN_POINTS = 2;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const validPrice = (value: number | undefined): number | undefined =>
   value !== undefined && Number.isFinite(value) && value > 0 ? value : undefined;

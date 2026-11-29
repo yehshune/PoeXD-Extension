@@ -9,6 +9,7 @@
 import type { Poe1BaseMatch } from './base-stats';
 import type { SourceLine } from './source-lines';
 import type { PropertyId } from './types';
+import { isRecord, statHashOf } from './guards';
 
 type LocalKey =
   | 'physFlat'
@@ -77,15 +78,13 @@ const DEFENCES = [
 /** 計入局部加總的詞綴分類（附魔不算） */
 const LOCAL_CATEGORIES = new Set(['explicit', 'crafted', 'fractured', 'implicit', 'desecrated']);
 
-const hashOf = (statId: string): string => statId.slice(statId.indexOf('.') + 1);
-
 type Kind = 'weapon' | 'armour';
 
 const kindOfCategory = (category: string): Kind | undefined =>
   category.startsWith('weapon.') ? 'weapon' : category.startsWith('armour.') ? 'armour' : undefined;
 
 function localKeysOf(kind: Kind, statId: string): readonly LocalKey[] {
-  return (kind === 'weapon' ? WEAPON_LOCAL : ARMOUR_LOCAL)[hashOf(statId)] ?? [];
+  return (kind === 'weapon' ? WEAPON_LOCAL : ARMOUR_LOCAL)[statHashOf(statId)] ?? [];
 }
 
 /** 這個類別上，這條詞綴是否為局部武器 / 防具詞綴，以及是平加還是增幅 */
@@ -106,9 +105,6 @@ export interface LocalItemModel {
   /** 依目前局部加總、套用增減後的公式數值 */
   values(changes?: readonly LocalChange[]): Partial<Record<PropertyId, number>>;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function addTo(totals: Partial<Record<LocalKey, number>>, kind: Kind, change: LocalChange): void {
   for (const key of localKeysOf(kind, change.statId)) {
@@ -244,14 +240,15 @@ export function propertiesAtQuality(
   return result;
 }
 
-/** 屬性的顯示精度（與官方面板一致） */
+/** 屬性的顯示小數位數（與官方面板一致）：攻速、暴擊 2 位，防禦 0 位，其餘 1 位 */
+export function propertyDecimals(id: PropertyId): number {
+  if (id === 'aps' || id === 'crit') return 2;
+  if (id === 'ar' || id === 'ev' || id === 'es' || id === 'ward') return 0;
+  return 1;
+}
+
+/** 四捨五入到屬性的顯示精度 */
 export function roundProperty(id: PropertyId, value: number): number {
-  const digits =
-    id === 'aps' || id === 'crit'
-      ? 2
-      : id === 'ar' || id === 'ev' || id === 'es' || id === 'ward'
-        ? 0
-        : 1;
-  const factor = 10 ** digits;
+  const factor = 10 ** propertyDecimals(id);
   return Math.round(value * factor) / factor;
 }

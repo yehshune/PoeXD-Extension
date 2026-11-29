@@ -3,6 +3,7 @@
  * 供 Craft Plan 以 PoB 局部公式推算加工前後的 DPS 與防禦（ADR-0020；ADR-0021 之後也會用到）。
  * 檔案跨信任邊界載入，逐筆驗證；格式不對的單筆基底略過，整份不可用時回傳 undefined（執行流程照常、不推算局部屬性）。
  */
+import { isRecord } from './guards';
 
 export type Range = readonly [number, number];
 
@@ -44,9 +45,6 @@ const EXTENDED_DEFENCE: Readonly<Record<string, (typeof DEFENCE_FIELDS)[number]>
   es: 'energyShield',
   ward: 'ward',
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const finiteNonNegative = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0;

@@ -4,14 +4,12 @@
  * 讓動態市場權重、預算階梯、性價比排序與 Pareto 圖不必整個關掉。
  */
 import type { FetchedResult } from './run-types';
+import { isRecord } from './guards';
 
 /** 判定主要通貨所需的最少帶價樣本數 */
 const MIN_DOMINANT_SAMPLES = 3;
 /** 通貨代碼會原樣寫進官方查詢的 `price.option`，只接受官方代碼的字元 */
 const CURRENCY_CODE = /^[a-z0-9-]{1,40}$/i;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** 讀出一筆 `/fetch` 結果的標價；沒有標價或格式不對時回傳 undefined */
 export function listingPriceOf(

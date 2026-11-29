@@ -12,6 +12,7 @@ import { deriveArmourProperties, deriveWeaponProperties } from './properties';
 import { deriveDraftStats } from './stats';
 import type { DraftProperty, DraftStat, SimilarSearchDraft } from './types';
 import { anchorTierOf, tierWeightOf } from './weights';
+import { isRecord } from './guards';
 
 /**
  * 達到原物品數值、達到門檻（容忍度）、本身沒達到但套用 Craft Plan 後達到（PoE 1）、沒達到
@@ -68,9 +69,6 @@ const MIN_VALUE_LOG_SPAN = 2;
 const ANCHOR_PENALTY = 0.35;
 /** 裝備基礎屬性（DPS／護甲／閃避／護盾）在相似度裡的基礎權重 */
 const PROPERTY_WEIGHT = 1;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 interface Target {
   key: string;

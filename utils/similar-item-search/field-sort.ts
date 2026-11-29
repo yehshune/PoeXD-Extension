@@ -10,6 +10,7 @@
  * 方向規則同官方：同欄位再點一次反向；新欄位時 `price`／`fee` 預設升冪，其餘降冪。沒有值的一律排最後。
  */
 import type { FetchedResult } from './run-types';
+import { isRecord } from './guards';
 
 export type ResultSortDirection = 'asc' | 'desc';
 
@@ -125,9 +126,6 @@ const NUMBER_PATTERN = /[+-]?\d+(?:\.\d+)?/g;
 const RANGE_PATTERN = /(\d+(?:\.\d+)?)\s*(?:-|to)\s*(\d+(?:\.\d+)?)/i;
 /** 詞綴描述裡的關鍵字標記：`[tag|顯示文字]` 或 `[顯示文字]`，tag 可能含數字 */
 const KEYWORD_MARKUP = /\[(?:[^\]|]*\|)?([^\]]*)\]/g;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const finite = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) ? value : undefined;

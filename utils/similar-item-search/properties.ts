@@ -4,15 +4,13 @@
  */
 import { thresholdFor } from './threshold';
 import type { DraftProperty, PropertyId, WeaponMode, WeaponModePreference } from './types';
+import { isRecord } from './guards';
 
 const PROPERTY_TYPE = { crit: 12, aps: 13 } as const;
 /** 某一種傷害佔總 DPS 的比例達到這個值時，預設只比該種傷害 */
 const DOMINANT_SHARE = 0.6;
 const DEFENCES = ['ar', 'ev', 'es', 'ward'] as const;
 const NUMBER = /\d+(?:\.\d+)?/;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const positive = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;

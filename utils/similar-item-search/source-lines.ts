@@ -13,6 +13,8 @@ import {
   TRADE_ITEM_MOD_FIELDS,
   unwrapItemMarkup,
 } from '../trade-item-mods';
+import { isRecord } from './guards';
+import type { CraftAffix } from './types';
 
 const MAX_LINE_LENGTH = 300;
 /** 第 1 組是可能的負號；只有在行首或空白、括號後才算負號，`7-14` 的 `-` 是範圍 */
@@ -30,7 +32,7 @@ export interface SourceLine {
   valueless?: boolean;
   tier?: number;
   /** 詞綴位置（讀自 `mods[].tier` 的 `P` / `S`）；讀不到時省略 */
-  affix?: 'prefix' | 'suffix';
+  affix?: CraftAffix;
 }
 
 interface MagnitudeRange {
@@ -54,9 +56,6 @@ function numbersOf(text: string): ParsedNumber[] {
     return [{ value, negative }];
   });
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** 彙整各 mod 同位置的 `magnitudes` 絕對值區間（多條同 stat 詞綴相加），用來避開詞綴裡的固定常數 */
 function magnitudeSlotsOf(mods: readonly unknown[]): MagnitudeRange[] {
@@ -124,7 +123,7 @@ function isNegative(mods: readonly unknown[]): boolean {
   );
 }
 
-function affixOf(mods: readonly unknown[]): 'prefix' | 'suffix' | undefined {
+function affixOf(mods: readonly unknown[]): CraftAffix | undefined {
   for (const entry of mods) {
     const code = parseModTierCode(
       isRecord(entry) && typeof entry.tier === 'string' ? entry.tier : undefined,

@@ -3,6 +3,7 @@
  */
 import {
   buildSimilarSearchQuery,
+  type CraftAffix,
   defaultCountMin,
   type DraftStat,
   type SimilarBatch,
@@ -140,7 +141,7 @@ export function droppedStatLabels(
 export type BatchCriteriaPart =
   | { kind: 'aggregated'; batches: number; items: number }
   | { kind: 'strictStats'; count: number }
-  | { kind: 'craftSlot'; affix: 'prefix' | 'suffix' }
+  | { kind: 'craftSlot'; affix: CraftAffix }
   | { kind: 'countGate'; min: number; total: number }
   | { kind: 'requiredStats'; count: number }
   | { kind: 'properties'; count: number }
