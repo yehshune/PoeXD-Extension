@@ -13,6 +13,7 @@ import {
   type StatDomainChoice,
 } from '@/utils/similar-item-search';
 import { statDomainOf } from '@/utils/stat-domain-order';
+import { t, type I18nKey } from '@/utils/i18n';
 
 export const TOLERANCE_PRESETS = [70, 80, 90, 100] as const;
 
@@ -137,7 +138,30 @@ export function statDisplayLines(text: string, translate?: DraftLineTranslator):
   return text.split(' / ').flatMap((line) => (translate?.(line) ?? line).split('\n'));
 }
 
-/** 展開時找不到的捨棄詞綴以原鍵退回，找得到的轉成詞綴文字供使用者辨識 */
+const PSEUDO_LABEL_KEYS: Readonly<Record<string, I18nKey>> = {
+  'pseudo.pseudo_total_life': 'similarSearch.pseudoLabel.total_life',
+  'pseudo.pseudo_total_mana': 'similarSearch.pseudoLabel.total_mana',
+  'pseudo.pseudo_total_energy_shield': 'similarSearch.pseudoLabel.total_energy_shield',
+  'pseudo.pseudo_total_elemental_resistance':
+    'similarSearch.pseudoLabel.total_elemental_resistance',
+  'pseudo.pseudo_total_chaos_resistance': 'similarSearch.pseudoLabel.total_chaos_resistance',
+  'pseudo.pseudo_total_strength': 'similarSearch.pseudoLabel.total_strength',
+  'pseudo.pseudo_total_dexterity': 'similarSearch.pseudoLabel.total_dexterity',
+  'pseudo.pseudo_total_intelligence': 'similarSearch.pseudoLabel.total_intelligence',
+  'pseudo.pseudo_total_all_attributes': 'similarSearch.pseudoLabel.total_all_attributes',
+};
+
+/**
+ * pseudo 總和列的名稱（總力量、總元素抗性…）。一行混合詞綴（力量和智慧、火焰和混沌抗性）
+ * 會同時加到兩條總和，只顯示詞綴原文時兩列看起來一模一樣，名稱用來區分。
+ */
+export function pseudoStatLabel(stat: Pick<DraftStat, 'key' | 'pseudo'>): string | undefined {
+  if (!stat.pseudo) return undefined;
+  const key = PSEUDO_LABEL_KEYS[stat.key];
+  return key ? t(key) : undefined;
+}
+
+/** 展開時找不到的捨棄詞綴以原鍵退回，有 pseudo 名稱的用名稱，其餘轉成詞綴文字供使用者辨識 */
 export function droppedStatLabels(
   dropped: readonly string[],
   draft: SimilarSearchDraft | undefined,
@@ -147,7 +171,7 @@ export function droppedStatLabels(
   const textByKey = new Map(
     (draft?.stats ?? []).map((stat) => [
       stat.key,
-      statDisplayLines(stat.text, translate).join(' / '),
+      pseudoStatLabel(stat) ?? statDisplayLines(stat.text, translate).join(' / '),
     ]),
   );
   return dropped.map((key) => textByKey.get(key) ?? key);

@@ -194,3 +194,59 @@ export function computeTierLadders(
     }),
   );
 }
+
+/** 放寬搜尋時，每條參考詞綴的下限最多往下放幾階 */
+export const RELAX_TIER_STEPS = 2;
+
+/** 詞綴在階級表上的位置：優先用 Source Item 的實際階級，否則以數值落在哪一階推算 */
+function tierIndexOf(ladder: TierLadder, value: number): number {
+  const tier = ladder.sourceTier ?? tierOfThreshold(ladder, value);
+  return tier === undefined ? -1 : ladder.steps.findIndex((step) => step.tier === tier);
+}
+
+/**
+ * 放寬搜尋（`count` 群組）每條參考詞綴的軟下限：來源所在階往下 `RELAX_TIER_STEPS` 階的下限。
+ * 比一律原值 55% 貼近「同級」：T1 攻速放寬到 T3，而不是放到 T5 也算符合。
+ * 沒有階級表（pseudo 總和、觸媒飾品、沒有數值的詞綴）的詞綴不在結果裡，交給預設百分比。
+ */
+export function relaxedSoftFloors(
+  draft: SimilarSearchDraft,
+  ladders: Readonly<Record<string, TierLadder>>,
+): Record<string, number> {
+  const floors: Record<string, number> = {};
+  for (const stat of draft.stats) {
+    if (stat.role !== 'reference' || stat.valueless || stat.baselineValue !== undefined) continue;
+    const ladder = ladders[stat.key];
+    if (!ladder || ladder.steps.length === 0) continue;
+    const index = tierIndexOf(ladder, stat.value);
+    if (index < 0) continue;
+    const step = ladder.steps[Math.min(index + RELAX_TIER_STEPS, ladder.steps.length - 1)];
+    floors[stat.key] = step.floor;
+  }
+  return floors;
+}
+
+/**
+ * 來源物品完全沒有詞綴階級時（PoB 購物清單的裝備），以階級表推算每條詞綴的階級，
+ * 並比照市集物品的預設：第 `referenceTierLimit` 階以下的隨機詞綴不帶入（工藝詞綴照常）。
+ * 已有任何階級資料的草稿原樣回傳。
+ */
+export function withLadderTiers(
+  draft: SimilarSearchDraft,
+  ladders: Readonly<Record<string, TierLadder>>,
+  referenceTierLimit: number,
+): SimilarSearchDraft {
+  if (draft.stats.some((stat) => stat.tier !== undefined)) return draft;
+  let changed = false;
+  const stats = draft.stats.map((stat): DraftStat => {
+    const ladder = ladders[stat.key];
+    if (!ladder || stat.valueless) return stat;
+    const index = tierIndexOf(ladder, stat.value);
+    if (index < 0) return stat;
+    changed = true;
+    const tier = ladder.steps[index].tier;
+    const demote = stat.role === 'reference' && !stat.crafted && tier > referenceTierLimit;
+    return { ...stat, tier, ...(demote ? { role: 'ignored' as const } : {}) };
+  });
+  return changed ? { ...draft, stats } : draft;
+}

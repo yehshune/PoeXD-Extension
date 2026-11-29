@@ -63,7 +63,7 @@ describe('找相似的最小／最大值', () => {
 
   it('放寬的 count 群組保留使用者上限（軟下限照算）', () => {
     const draft = setStatLimit(chestDraft(), LIFE, 120);
-    expect(filterOf(statGroupsOf(draft, 'floor'), 'count', LIFE)).toEqual({ min: 55, max: 120 });
+    expect(filterOf(statGroupsOf(draft, 'floor'), 'count', LIFE)).toEqual({ min: 70, max: 120 });
   });
 
   it('只清掉門檻時仍保留上限；還原詞綴時連上限一起清掉', () => {

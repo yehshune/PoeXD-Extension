@@ -11,7 +11,7 @@ import type { DraftStat, StatDomainChoice } from './types';
 import { statHashOf } from './guards';
 
 /** 預設當參考的最差階級（含） */
-const REFERENCE_TIER_LIMIT: Readonly<Record<PoeVersion, number>> = { poe1: 3, poe2: 3 };
+export const REFERENCE_TIER_LIMIT: Readonly<Record<PoeVersion, number>> = { poe1: 3, poe2: 3 };
 
 /** 以 `explicit.` 搜尋即可涵蓋的型態（ADR-0020 實測：破裂、工藝與 PoE 2 褻瀆） */
 const NARROWABLE = new Set<StatDomainChoice>(['fractured', 'crafted', 'desecrated']);

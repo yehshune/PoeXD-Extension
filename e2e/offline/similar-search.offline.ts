@@ -66,11 +66,7 @@ test.describe('找相似', () => {
       'aria-pressed',
       'true',
     );
-    await expect(panel.locator('[data-similar-sort-mode="similarity"]')).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await panel.locator('[data-similar-sort-mode="value"]').click();
+    // 有匯率時預設性價比
     await expect(panel.locator('[data-similar-sort-mode="value"]')).toHaveAttribute(
       'aria-pressed',
       'true',

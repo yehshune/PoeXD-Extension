@@ -39,7 +39,7 @@ describe('batchFiltersOf', () => {
     expect(floor.stats.find((filter) => filter.id === LIFE)).toEqual({
       id: LIFE,
       group: 'count',
-      bound: { min: 55 },
+      bound: { min: 70 },
     });
 
     const craft = batchFiltersOf(
@@ -86,7 +86,7 @@ describe('batchFilterRows', () => {
       key: LIFE,
       status: 'relaxed',
       draft: { min: 80, max: 120 },
-      batch: { min: 55, max: 120 },
+      batch: { min: 70, max: 120 },
     });
   });
 

@@ -16,6 +16,9 @@ import {
   runDeeperSimilarSearch,
   listingPriceIn,
   runSimilarSearch,
+  relaxedSoftFloors,
+  REFERENCE_TIER_LIMIT,
+  withLadderTiers,
   sameCurrencyConverter,
   scoreCandidate,
   type CraftPlanner,
@@ -167,7 +170,8 @@ const INITIAL_STATE: SimilarSessionState = {
   replaced: false,
   dropped: [],
   priceOrderAvailable: false,
-  sortMode: 'similarity',
+  // 買家通常要「夠像又便宜」：預設性價比；沒有匯率時開始搜尋會退回純相似度
+  sortMode: 'value',
   fieldSorts: {},
   canSearchDeeper: false,
   tierLadders: {},
@@ -370,7 +374,21 @@ export class SimilarSearchSession {
         .loadTierLadders(draft)
         .then((ladders) => {
           if (draftToken !== this.draftToken || !this.state.open) return;
-          this.setState({ tierLadders: ladders });
+          // PoB 裝備沒有詞綴階級：以階級表補上，並比照市集物品不帶入低階隨機詞綴（使用者還沒改過時才套用）
+          const tiered = this.state.draft
+            ? withLadderTiers(this.state.draft, ladders, REFERENCE_TIER_LIMIT[this.deps.version])
+            : undefined;
+          if (
+            tiered &&
+            tiered !== this.state.draft &&
+            !this.state.draftModified &&
+            this.state.phase === 'editing'
+          ) {
+            this.initialDraft = tiered;
+            this.setState({ tierLadders: ladders, draft: tiered });
+          } else {
+            this.setState({ tierLadders: ladders });
+          }
         })
         .catch((error: unknown) => {
           // 階級表只是輔助：失敗時面板仍可手動輸入門檻
@@ -528,6 +546,9 @@ export class SimilarSearchSession {
         : {}),
       ...(this.convertToBase ? { priceInBase: listingPriceIn(this.convertToBase) } : {}),
       ...(this.craftPlanner ? { craftPlanner: this.craftPlanner } : {}),
+      ...(this.state.draft && this.state.tierLadders
+        ? { softFloors: relaxedSoftFloors(this.state.draft, this.state.tierLadders) }
+        : {}),
       signal,
       ...(this.deps.now ? { now: this.deps.now } : {}),
       remember: (results, searchId) => {

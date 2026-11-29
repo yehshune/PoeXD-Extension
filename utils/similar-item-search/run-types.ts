@@ -248,6 +248,8 @@ export interface SimilarRunDeps {
   weightProvider?: WeightProvider;
   /** 本地候選評估；省略時為 Tier 加權的 Similarity（有 Craft Plan 時以加工後計分） */
   candidateEvaluator?: CandidateEvaluator;
+  /** 放寬查詢每條參考詞綴的軟下限（依階級表往下放兩階）；省略時用來源數值的 70% */
+  softFloors?: Readonly<Record<string, number>>;
   /** PoE 1 的 CraftPlanner：自動 craft 探測與每件候選物品的 Craft Plan；PoE 2 或省略時不加工 */
   craftPlanner?: CraftPlanner;
   now?: () => number;

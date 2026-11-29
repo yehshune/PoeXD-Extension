@@ -5,7 +5,7 @@ export * from './types';
 export type { CatalystFamily, CatalystQuality } from './catalyst';
 export { createSimilarSearchDraft, isSimilarSearchEligible } from './draft';
 export { withDerivedWeaponProperties } from './source-properties';
-export { draftContributionsOfStatId, draftKeysOfStatId } from './stats';
+export { draftContributionsOfStatId, draftKeysOfStatId, REFERENCE_TIER_LIMIT } from './stats';
 export { createCraftPlanner, type CreateCraftPlannerInput } from './craft';
 export {
   findPoe1Base,
@@ -83,7 +83,10 @@ export {
 } from './pareto';
 export {
   computeTierLadders,
+  relaxedSoftFloors,
+  RELAX_TIER_STEPS,
   tierOfThreshold,
+  withLadderTiers,
   type TierLadder,
   type TierLadderStep,
 } from './tier-ladder';

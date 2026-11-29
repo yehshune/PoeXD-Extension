@@ -17,8 +17,8 @@ describe('similar-item-search weights', () => {
     expect(tierWeightOf(1)).toBe(1.3);
     expect(tierWeightOf(2)).toBe(1.15);
     expect(tierWeightOf(3)).toBe(1.0);
-    expect(tierWeightOf(4)).toBe(0.85);
-    expect(tierWeightOf(9)).toBe(0.85);
+    expect(tierWeightOf(4)).toBe(0.6);
+    expect(tierWeightOf(9)).toBe(0.6);
     expect(tierWeightOf(undefined)).toBe(1.0);
   });
 

@@ -57,8 +57,13 @@ const boundOf = (threshold: number | undefined, negative = false, limit?: number
   };
 };
 
-/** 放寬 `count` 群組裡每條參考詞綴的軟下限（來源數值的百分比） */
-const COUNT_SOFT_FLOOR = 55;
+/**
+ * 放寬 `count` 群組裡每條參考詞綴的軟下限（來源數值的百分比）：沒有階級表可用時的預設
+ * （pseudo 總和、觸媒飾品）。有階級表時改用 `softFloors`（往下放兩階的下限）。
+ */
+const COUNT_SOFT_FLOOR = 70;
+/** 放寬時一定要有的核心詞綴：來源物品 T1／T2 的參考詞綴 */
+const MAX_CORE_TIER = 2;
 
 /** 伺服器端加權分母：外部（WeightProvider）指定優先，否則 `max(|target|, slotSoftCap)` */
 function divisorOf(
@@ -101,11 +106,17 @@ export function referenceWeightAtTarget(
   );
 }
 
-/** `count` 群組的軟下限：來源數值的 55%（負數為上限），使用者門檻更寬時以門檻為準；沒有數字的詞綴不設 */
-function softFloorOf(stat: DraftStat): Bound {
+/**
+ * 放寬查詢的軟下限：有階級表時取往下兩階的下限（`override`），否則來源數值的 70%（負數為上限）；
+ * 使用者門檻更寬時以門檻為準；沒有數字的詞綴不設
+ */
+function softFloorOf(stat: DraftStat, override?: number): Bound {
   if (stat.valueless) return {};
   // 飾品觸媒：軟下限以 0% 品質基準計算，不擋掉同階未上觸媒的物品
-  const soft = thresholdFor(stat.baselineValue ?? stat.value, COUNT_SOFT_FLOOR);
+  const soft =
+    override !== undefined && Number.isFinite(override) && override !== 0
+      ? override
+      : thresholdFor(stat.baselineValue ?? stat.value, COUNT_SOFT_FLOOR);
   if (soft === 0) return limitBoundOf(stat);
   if (stat.value < 0) {
     return {
@@ -266,6 +277,16 @@ function craftSlotGroup(affix: CraftAffix) {
   };
 }
 
+/**
+ * 放寬時一定要有的核心詞綴：T1／T2 的參考詞綴。只有全部核心詞綴都放得進 `countMin - 1` 條時才套用，
+ * 讓「至少 N 條」群組至少要求一條、可缺的條數不變，而且缺的只能是次要詞綴；
+ * 核心詞綴太多（例如全是 T1）時不挑其中幾條硬性要求，維持原本的「任 N 條」。
+ */
+function coreStatsOf(kept: readonly DraftStat[], countMin: number): DraftStat[] {
+  const core = kept.filter((stat) => stat.tier !== undefined && stat.tier <= MAX_CORE_TIER);
+  return core.length > 0 && core.length <= countMin - 1 ? core : [];
+}
+
 function statGroups(
   draft: SimilarSearchDraft,
   kept: readonly DraftStat[],
@@ -293,36 +314,41 @@ function statGroups(
           },
         ]
       : [];
-  const effectiveCountMin =
+  const countMin =
     includeCountGroup && kept.length > 0 && options.countMin !== undefined
       ? Math.max(1, Math.min(options.countMin, kept.length))
       : undefined;
+  const relaxedBound = (stat: DraftStat): Bound =>
+    options.countFloor === 'none'
+      ? limitBoundOf(stat)
+      : softFloorOf(stat, options.softFloors?.[stat.key]);
+  // 核心詞綴（T1／T2）放寬時一定要有：移到 and 群組（同樣用軟下限），其餘詞綴才進「至少 N 條」
+  const core = countMin !== undefined ? coreStatsOf(kept, countMin) : [];
+  const rest = kept.filter((stat) => !core.includes(stat));
+  const restCountMin = countMin !== undefined ? countMin - core.length : undefined;
   const countGroup =
-    effectiveCountMin !== undefined
+    restCountMin !== undefined && rest.length > 0
       ? [
           {
             type: 'count',
-            value: { min: effectiveCountMin },
-            filters: kept.map((stat) => ({
-              id: stat.id,
-              value: options.countFloor === 'none' ? limitBoundOf(stat) : softFloorOf(stat),
-            })),
+            value: { min: restCountMin },
+            filters: rest.map((stat) => ({ id: stat.id, value: relaxedBound(stat) })),
           },
         ]
       : [];
-  const andStats = [...required, ...(strict ? kept : [])];
-  const andGroup =
-    andStats.length > 0
-      ? [
-          {
-            type: 'and',
-            filters: andStats.map((stat) => ({
-              id: stat.id,
-              value: boundOf(stat.threshold, stat.value < 0, stat.limit),
-            })),
-          },
-        ]
-      : [];
+  const andFilters = [
+    ...required.map((stat) => ({
+      id: stat.id,
+      value: boundOf(stat.threshold, stat.value < 0, stat.limit),
+    })),
+    ...(strict
+      ? kept.map((stat) => ({
+          id: stat.id,
+          value: boundOf(stat.threshold, stat.value < 0, stat.limit),
+        }))
+      : core.map((stat) => ({ id: stat.id, value: relaxedBound(stat) }))),
+  ];
+  const andGroup = andFilters.length > 0 ? [{ type: 'and', filters: andFilters }] : [];
   return [...weightGroup, ...countGroup, ...craftGroup, ...andGroup];
 }
 

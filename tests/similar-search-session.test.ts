@@ -76,6 +76,27 @@ function setup(totals: number[] = [3, 8], overrides: Partial<SimilarSessionDeps>
 }
 
 describe('SimilarSearchSession', () => {
+  it('放寬搜尋以階級表推算每條詞綴的軟下限：T1 閃避放寬到 T3 下限', async () => {
+    const { session, transport } = setup([0, 8], {
+      loadTierLadders: async () => ({
+        'explicit.stat_124859000': {
+          steps: [
+            { tier: 1, lo: 40, hi: 50, floor: 40 },
+            { tier: 2, lo: 30, hi: 39, floor: 30 },
+            { tier: 3, lo: 20, hi: 29, floor: 20 },
+          ],
+          sourceTier: 1,
+        },
+      }),
+    });
+    await session.open('source', ANCHOR);
+    await vi.waitFor(() => expect(session.getState().tierLadders).not.toEqual({}));
+    await session.start();
+    const bodies = vi.mocked(transport.search).mock.calls.map((call) => JSON.stringify(call));
+    const relaxed = bodies.find((body) => body.includes('"count"'));
+    expect(relaxed).toContain('{"id":"explicit.stat_124859000","value":{"min":20}}');
+  });
+
   it('從結果列開啟：依 Source Item 建立草稿，販售狀態跟著頁面', async () => {
     const { session } = setup();
     expect(await session.open('source', ANCHOR)).toBe(true);
@@ -366,17 +387,7 @@ describe('SimilarSearchSession', () => {
     await session.open('source', ANCHOR);
     await session.start();
     expect(session.getState().priceOrderAvailable).toBe(true);
-    expect(session.getState().sortMode).toBe('similarity');
-    expect(
-      session
-        .getState()
-        .batches.find((b) => b.kind === 'similarity')
-        ?.results.map((r) => r.id),
-    ).toEqual(['pricey', 'balanced', 'cheapLow']);
-
-    // 切到性價比：balanced（98% / 2d）排在 pricey（100% / 100d）前面
-    await session.setSortMode('value');
-    expect(transport.search).toHaveBeenCalledTimes(1);
+    // 有匯率時預設性價比：balanced（98% / 2d）排在 pricey（100% / 100d）前面
     expect(session.getState().sortMode).toBe('value');
     expect(
       session

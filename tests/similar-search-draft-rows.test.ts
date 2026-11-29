@@ -5,6 +5,7 @@ import {
   droppedStatLabels,
   parseDraftNumberInput,
   predictedDroppedKeys,
+  pseudoStatLabel,
   statBoundDirection,
   statDisplayLines,
   statDomainProps,
@@ -234,6 +235,26 @@ describe('找相似面板的列轉換', () => {
         translate,
       ),
     ).toEqual(['+50 力量', '+7% 冰冷抗性 / +10% 閃電抗性', 'explicit.stat_99']);
+  });
+
+  it('混合屬性詞綴拆到兩條 pseudo 總和時以總和名稱區分', () => {
+    const strength = stat({
+      key: 'pseudo.pseudo_total_strength',
+      text: '+24 to Strength and Intelligence',
+      pseudo: true,
+    });
+    const intelligence = { ...strength, key: 'pseudo.pseudo_total_intelligence' };
+    expect(pseudoStatLabel(strength)).toBe('總力量');
+    expect(pseudoStatLabel(intelligence)).toBe('總智慧');
+    expect(pseudoStatLabel(stat())).toBeUndefined();
+    expect(
+      pseudoStatLabel(stat({ key: 'pseudo.pseudo_total_attack_speed', pseudo: true })),
+    ).toBeUndefined();
+    const draft = { stats: [strength, intelligence] } as unknown as SimilarSearchDraft;
+    expect(droppedStatLabels([strength.key, intelligence.key], draft)).toEqual([
+      '總力量',
+      '總智慧',
+    ]);
   });
 
   it('batchCriteriaPartsOf 依批次型態與 criteria 產出精確條件摘要', () => {

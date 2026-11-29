@@ -195,7 +195,7 @@ class SimilarRun {
   private readonly evaluator: CandidateEvaluator;
   private readonly evaluations = new Map<string, CandidateEvaluation>();
   private weighting: StatWeighting;
-  /** `count` 群組的 55% 軟下限；軟下限查無結果時改為 `none`，之後的放寬查詢沿用 */
+  /** `count` 群組的軟下限；軟下限查無結果時改為 `none`，之後的放寬查詢沿用 */
   private countFloor: SimilarCountFloor = 'soft';
   /** 沒有匯率時鎖定的同幣別價格軸通貨（第一次判定出過半通貨後就不再變動，確保階梯價位一致） */
   private sameCurrency?: string;
@@ -370,6 +370,7 @@ class SimilarRun {
       statWeights: weighting.multipliers,
       ...(weighting.divisors ? { statDivisors: weighting.divisors } : {}),
       countFloor: this.countFloor,
+      ...(this.deps.softFloors ? { softFloors: this.deps.softFloors } : {}),
       ...(hasPriceFilter && this.sameCurrency ? { priceCurrency: this.sameCurrency } : {}),
       ...(options.craft ? { craft: options.craft } : {}),
     });

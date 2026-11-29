@@ -10,7 +10,8 @@ import { isRecord } from './guards';
 
 /** 各階級的基礎權重倍率（1 = T1） */
 const TIER_WEIGHTS: readonly number[] = [1.3, 1.15, 1.0];
-const LOW_TIER_WEIGHT = 0.85;
+/** T4 以下的次要詞綴：命中、低階能力值這類不該跟核心詞綴差不多重 */
+const LOW_TIER_WEIGHT = 0.6;
 const NEUTRAL_WEIGHT = 1.0;
 
 /** 只有出現 T1 或 T2 時才將最高階詞綴視為核心錨點 */
@@ -30,7 +31,7 @@ export interface MarketWeightOptions {
   englishStatText: (statId: string) => string | undefined;
 }
 
-/** 依詞綴階級回傳基礎權重倍率（T1=1.3、T2=1.15、T3=1.0、T4+=0.85、無階級=1.0） */
+/** 依詞綴階級回傳基礎權重倍率（T1=1.3、T2=1.15、T3=1.0、T4+=0.6、無階級=1.0） */
 export function tierWeightOf(tier: number | undefined): number {
   if (tier === undefined || !Number.isFinite(tier) || tier < 1) return NEUTRAL_WEIGHT;
   const index = Math.floor(tier) - 1;

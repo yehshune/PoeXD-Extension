@@ -237,9 +237,22 @@ const progressPercent = computed(() => {
   return Math.min(100, Math.max(15, Math.round((step / Math.max(1, max)) * 100)));
 });
 
-/** craft 分頁提示：要求哪一類空的或工藝詞綴位置、拿掉了哪條參考詞綴 */
+const TAB_TITLE_KEYS: Partial<Record<SimilarTabView['kind'], I18nKey>> = {
+  strict: 'similarSearch.tab.strictTitle',
+  floor: 'similarSearch.tab.floorTitle',
+  ceiling: 'similarSearch.tab.ceilingTitle',
+  staircase: 'similarSearch.tab.staircaseTitle',
+  relaxed: 'similarSearch.tab.relaxedTitle',
+  deeper: 'similarSearch.tab.deeperTitle',
+  similarity: 'similarSearch.tab.similarityTitle',
+};
+
+/** 分頁提示：這一批用什麼條件找、怎麼排；craft 另外說明要求的詞綴位置與拿掉的參考詞綴 */
 function tabTitle(tab: SimilarTabView): string | undefined {
-  if (tab.kind !== 'craft' || !tab.craft) return undefined;
+  if (tab.kind !== 'craft' || !tab.craft) {
+    const key = TAB_TITLE_KEYS[tab.kind];
+    return key ? t(key) : undefined;
+  }
   const [stat] = droppedStatLabels([tab.craft.statKey], props.state.draft, props.translateLine);
   return t('similarSearch.tab.craftTitle', {
     affix: t(`similarSearch.craft.affix.${tab.craft.affix}` as I18nKey),

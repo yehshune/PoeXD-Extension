@@ -28,7 +28,7 @@ export const SIMILAR_SEARCH_GOALS: readonly SimilarSearchGoal[] = ['comparable',
 /** 官方相對價格基準通貨（PoE 1 混沌石、PoE 2 崇高石） */
 export type SimilarBaseCurrency = 'chaos' | 'exalted';
 
-/** 放寬 `count` 群組的每條詞綴下限：`soft` 帶 55% 軟下限，`none` 不帶數值 */
+/** 放寬 `count` 群組的每條詞綴下限：`soft` 帶軟下限（階級表或 70%），`none` 不帶數值 */
 export type SimilarCountFloor = 'soft' | 'none';
 
 export type PropertyId = WeaponMode | 'aps' | 'crit' | 'ar' | 'ev' | 'es' | 'ward';
@@ -139,8 +139,10 @@ export interface SimilarSearchQueryOptions {
   statWeights?: Readonly<Record<string, number>>;
   /** 伺服器端加權分母（WeightProvider 產生）；省略的 stat 採 `max(|target|, slotSoftCap)` */
   statDivisors?: Readonly<Record<string, number>>;
-  /** `count` 群組是否帶每條詞綴的 55% 軟下限（預設 `soft`；軟下限查無結果時執行流程改用 `none` 重查） */
+  /** `count` 群組是否帶每條詞綴的軟下限（預設 `soft`；軟下限查無結果時執行流程改用 `none` 重查） */
   countFloor?: SimilarCountFloor;
+  /** 放寬查詢每條參考 stat 的軟下限（依階級表往下放兩階，`relaxedSoftFloors`）；省略的 stat 用來源數值的 70% */
+  softFloors?: Readonly<Record<string, number>>;
   /** 價格篩選的官方通貨選項；只在沒有匯率、改用同幣別作價格軸時指定 */
   priceCurrency?: string;
   /** 明確指定官方排序方式；省略時依階段與搜尋目標決定 */

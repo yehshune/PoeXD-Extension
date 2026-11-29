@@ -23,6 +23,7 @@ import type { PoeVersion } from '@/utils/trade-context';
 import SimilarTierSelect from './SimilarTierSelect.vue';
 import {
   parseDraftNumberInput,
+  pseudoStatLabel,
   statBoundField,
   statBoundValue,
   statDisplayLines,
@@ -74,6 +75,8 @@ const textClass = computed(() =>
   shouldShowStatDomainBadge(domainKey.value) ? 'pxd-stat-domain-text' : 'text-foreground',
 );
 const lines = computed(() => statDisplayLines(props.stat.text, props.translateLine));
+const pseudoLabel = computed(() => pseudoStatLabel(props.stat));
+const title = computed(() => [pseudoLabel.value, ...lines.value].filter(Boolean).join(' / '));
 const isRequired = computed(() => props.stat.role === 'required');
 const isIgnored = computed(() => props.stat.role === 'ignored');
 
@@ -111,7 +114,7 @@ function blurTarget(event: Event): void {
       data-stat-toggle
       :model-value="!isIgnored"
       :disabled="disabled"
-      :aria-label="lines.join(' ')"
+      :aria-label="title"
       @update:model-value="(value) => emit('toggle', value === true)"
     />
 
@@ -134,14 +137,17 @@ function blurTarget(event: Event): void {
         :data-stat-domain="domainProps.domain"
         >{{ badgeLabel }}</span
       >
-      <span
-        class="stat-name flex min-w-0 flex-1 flex-col"
-        :class="textClass"
-        :title="lines.join(' / ')"
-      >
-        <span v-for="(line, index) in lines" :key="index" class="stat-line break-words">{{
-          line
+      <span class="stat-name flex min-w-0 flex-1 flex-col" :class="textClass" :title="title">
+        <span v-if="pseudoLabel" data-similar-pseudo-label class="break-words">{{
+          pseudoLabel
         }}</span>
+        <span
+          v-for="(line, index) in lines"
+          :key="index"
+          class="stat-line break-words"
+          :class="pseudoLabel ? 'text-[length:var(--pxd-font-caption)] text-muted-foreground' : ''"
+          >{{ line }}</span
+        >
       </span>
       <AlertTriangle
         v-if="willDrop && !isIgnored"

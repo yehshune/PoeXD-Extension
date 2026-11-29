@@ -34,8 +34,8 @@ function ringDraft(stats: DraftStat[] = []): SimilarSearchDraft {
   });
 }
 
-describe('放寬查詢的 count 群組：每條參考詞綴 55% 軟下限', () => {
-  it('正向詞取 55% 為下限、負向詞取 55% 為上限，沒有數字的詞綴不設', () => {
+describe('放寬查詢的 count 群組：每條參考詞綴 70% 軟下限', () => {
+  it('正向詞取 70% 為下限、負向詞取 70% 為上限，沒有數字的詞綴不設', () => {
     const draft = chestDraft({
       stats: [
         referenceStat('pseudo.pseudo_total_life', 100),
@@ -45,13 +45,13 @@ describe('放寬查詢的 count 群組：每條參考詞綴 55% 軟下限', () =
     });
     const count = groupOf(groupsOf(draft, { phase: 'floor', countMin: 2 }), 'count');
     expect(count?.filters).toEqual([
-      { id: 'pseudo.pseudo_total_life', value: { min: 55 } },
-      { id: 'explicit.stat_1256719186', value: { max: -16 } },
+      { id: 'pseudo.pseudo_total_life', value: { min: 70 } },
+      { id: 'explicit.stat_1256719186', value: { max: -21 } },
       { id: 'explicit.stat_3', value: {} },
     ]);
   });
 
-  it('使用者把門檻調得比 55% 更低時，軟下限跟著放寬到門檻', () => {
+  it('使用者把門檻調得比 70% 更低時，軟下限跟著放寬到門檻', () => {
     const draft = chestDraft({
       stats: [
         referenceStat('pseudo.pseudo_total_life', 100, 40),

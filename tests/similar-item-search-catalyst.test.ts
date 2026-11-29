@@ -94,7 +94,7 @@ describe('PoE 1 飾品 20% 觸媒：門檻還原到 0% 品質', () => {
       body.query as { stats: { type: string; filters: { id: string; value: unknown }[] }[] }
     ).stats.find((group) => group.type === 'count')!;
     const resistance = count.filters.find((filter) => filter.id.includes('resistance'));
-    expect(resistance?.value).toEqual({ min: 22 });
+    expect(resistance?.value).toEqual({ min: 28 });
   });
 
   it('PoE 2 或沒有觸媒品質時不還原', () => {
