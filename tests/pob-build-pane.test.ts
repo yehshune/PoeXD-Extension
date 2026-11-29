@@ -831,6 +831,67 @@ describe('PobBuildPane', () => {
     expect(queryBody('[data-pob-build-mods-popover]')).toBeNull();
   });
 
+  it('稀有裝備的預覽有找相似按鈕：以 PoB 詞綴組成的物品開啟市集頁的找相似並關閉預覽', async () => {
+    const { provideSimilarSearchEntry } = await import('@/utils/similar-search-entry');
+    const open = vi.fn();
+    const stopEntry = provideSimilarSearchEntry({ version: 'poe1', open });
+    try {
+      const build = sampleBuild();
+      const rare = build.groups[0].rows[1];
+      build.groups[0].rows[1] = {
+        ...rare,
+        icon: 'https://web.poecdn.com/image/Art/2DItems/Armours/Gloves/GlovesStr3.png',
+        // 換成市集真實格式的代碼（數字 stat）
+        mods: rare.mods!.map((mod) =>
+          mod.stat
+            ? {
+                ...mod,
+                stat: {
+                  ...mod.stat,
+                  id: mod.stat.value! > 0 ? 'explicit.stat_3299347043' : 'explicit.stat_295075366',
+                },
+              }
+            : mod,
+        ),
+      };
+      buildsRef.value = [build];
+      await mount();
+      row(1).querySelector<HTMLElement>('[data-pob-build-search]')!.click();
+      await flushAsync();
+
+      const button = queryBody<HTMLButtonElement>('[data-pob-build-popover-similar]');
+      expect(button).not.toBeNull();
+      button!.click();
+      await flushAsync();
+      expect(open).toHaveBeenCalledTimes(1);
+      const [item, anchor] = open.mock.calls[0];
+      expect(anchor).toBe(button);
+      expect(item).toMatchObject({
+        rarity: 'Rare',
+        baseType: 'y',
+        explicitMods: [
+          { description: '+100 to maximum Life', hash: 'stat.explicit.stat_3299347043' },
+          {
+            description: '-10 to Strength Requirement',
+            mods: [{ magnitudes: [{ min: -10, max: -10 }] }],
+          },
+        ],
+      });
+      expect(queryBody('[data-pob-build-mods-popover]')).toBeNull();
+    } finally {
+      stopEntry();
+    }
+  });
+
+  it('沒有找相似入口或不是稀有裝備時不顯示找相似按鈕', async () => {
+    buildsRef.value = [sampleBuild()];
+    await mount();
+    row(1).querySelector<HTMLElement>('[data-pob-build-search]')!.click();
+    await flushAsync();
+    expect(queryBody('[data-pob-build-mods-popover]')).not.toBeNull();
+    expect(queryBody('[data-pob-build-popover-similar]')).toBeNull();
+  });
+
   it('PoB 五連以上的裝備在預覽顯示物品條件，可把連結改成不限並存回', async () => {
     const build = sampleBuild();
     const [equipment] = build.groups;

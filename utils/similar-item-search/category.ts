@@ -1,11 +1,15 @@
 /**
  * 從物品 icon 網址解出美術路徑，對應到市集類別。
  * icon 的 `/gen/image/<base64>/` 段落是 `[n, n, { f: '2DItems/…' }]`，兩代都有、與伺服器語言無關。
+ * PoB 購物清單的圖示是美術檔的直接網址（`/image/Art/2DItems/…png`、poexd-art 的 `poe2/…webp`），一併辨識。
  */
 import type { PoeVersion } from '../trade-context';
 
 const ICON_SEGMENT = /\/gen\/image\/([A-Za-z0-9_\-+/=]+?)\//;
 const MAX_ICON_LENGTH = 2048;
+/** 直接指向美術檔的網址：第 1 組是 `2DItems/` 之後（或 poexd-art 版本目錄之後）的路徑 */
+const PLAIN_ART_PATH =
+  /(?:\/Art\/2DItems\/|\/poexd-art\/poe[12]\/)([A-Za-z0-9_' -]+(?:\/[A-Za-z0-9_' -]+)*)\.(?:png|webp)(?:[?#]|$)/;
 
 /** 美術路徑前綴 → 市集類別；越長的前綴越先比對 */
 const CATEGORY_BY_ART: Readonly<Record<string, string>> = {
@@ -61,7 +65,7 @@ const ART_PREFIXES = Object.keys(CATEGORY_BY_ART).sort((a, b) => b.length - a.le
 function artPathOf(icon: unknown): string | undefined {
   if (typeof icon !== 'string' || icon.length > MAX_ICON_LENGTH) return undefined;
   const segment = ICON_SEGMENT.exec(icon)?.[1];
-  if (!segment) return undefined;
+  if (!segment) return PLAIN_ART_PATH.exec(icon)?.[1];
   try {
     const decoded: unknown = JSON.parse(atob(segment.replace(/-/g, '+').replace(/_/g, '/')));
     const meta = Array.isArray(decoded)
