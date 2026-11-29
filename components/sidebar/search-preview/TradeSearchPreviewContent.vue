@@ -335,52 +335,6 @@
                   >{{ groupTypeLabel(group) }}</span
                 >
                 <span
-                  v-if="canTune && isGroupValueEditable(group.type)"
-                  class="inline-flex items-center gap-[var(--pxd-space-xs)]"
-                >
-                  <Input
-                    size="sm"
-                    type="number"
-                    inputmode="decimal"
-                    step="any"
-                    data-test="preview-stat-group-min"
-                    :class="PREVIEW_BOUND_INPUT_CLASS"
-                    :model-value="boundInputValue(group.value?.min)"
-                    :placeholder="t('tierDropdown.minPlaceholder')"
-                    :disabled="Boolean(group.disabled)"
-                    :aria-label="t('tierDropdown.minPlaceholder')"
-                    @input="(e: Event) => handleGroupBoundInput(groupIndex, 'min', e)"
-                    @change="
-                      (e: Event) =>
-                        emit('set-stat-group-bound', groupIndex, 'min', parseBoundInput(e))
-                    "
-                    @keydown.enter.prevent="blurInputTarget"
-                  />
-                  <Input
-                    size="sm"
-                    type="number"
-                    inputmode="decimal"
-                    step="any"
-                    data-test="preview-stat-group-max"
-                    :class="PREVIEW_BOUND_INPUT_CLASS"
-                    :model-value="boundInputValue(group.value?.max)"
-                    :placeholder="t('tierDropdown.maxPlaceholder')"
-                    :disabled="Boolean(group.disabled)"
-                    :aria-label="t('tierDropdown.maxPlaceholder')"
-                    @input="(e: Event) => handleGroupBoundInput(groupIndex, 'max', e)"
-                    @change="
-                      (e: Event) =>
-                        emit('set-stat-group-bound', groupIndex, 'max', parseBoundInput(e))
-                    "
-                    @keydown.enter.prevent="blurInputTarget"
-                  />
-                </span>
-                <span
-                  v-else-if="rangeText(group.value)"
-                  class="whitespace-nowrap font-mono text-foreground"
-                  >{{ rangeText(group.value) }}</span
-                >
-                <span
                   v-if="group.disabled"
                   class="preview-stat-group-disabled whitespace-nowrap rounded-sm bg-muted px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
                   >{{ t('searchPreview.statGroup.disabled') }}</span
@@ -394,18 +348,67 @@
                       : t('criteriaOverlay.statGroup.filterUnitPlural')
                   }}</span
                 >
-                <Button
-                  v-if="canOverlay && !isSingleStatGroupOnly"
-                  variant="ghost"
-                  size="sm"
-                  class="preview-overlay-btn ml-auto px-[var(--pxd-space-xs)] text-foreground/85"
-                  data-test="preview-overlay-stat-group"
-                  :title="t('searchPreview.action.overlayStatGroupTitle')"
-                  :disabled="overlayBusy"
-                  @click="emit('overlay', { kind: 'stat-group', index: groupIndex })"
-                >
-                  <Plus aria-hidden="true" />{{ t('searchPreview.action.overlay') }}
-                </Button>
+                <!-- 群組數值靠右，與下方詞綴列的上下限欄對齊 -->
+                <span class="ml-auto inline-flex items-center gap-[var(--pxd-space-xs)]">
+                  <Button
+                    v-if="canOverlay && !isSingleStatGroupOnly"
+                    variant="ghost"
+                    size="sm"
+                    class="preview-overlay-btn px-[var(--pxd-space-xs)] text-foreground/85"
+                    data-test="preview-overlay-stat-group"
+                    :title="t('searchPreview.action.overlayStatGroupTitle')"
+                    :disabled="overlayBusy"
+                    @click="emit('overlay', { kind: 'stat-group', index: groupIndex })"
+                  >
+                    <Plus aria-hidden="true" />{{ t('searchPreview.action.overlay') }}
+                  </Button>
+                  <span
+                    v-if="canTune && isGroupValueEditable(group.type)"
+                    class="inline-flex items-center gap-[var(--pxd-space-xs)]"
+                  >
+                    <Input
+                      size="sm"
+                      type="number"
+                      inputmode="decimal"
+                      step="any"
+                      data-test="preview-stat-group-min"
+                      :class="PREVIEW_BOUND_INPUT_CLASS"
+                      :model-value="boundInputValue(group.value?.min)"
+                      :placeholder="t('tierDropdown.minPlaceholder')"
+                      :disabled="Boolean(group.disabled)"
+                      :aria-label="t('tierDropdown.minPlaceholder')"
+                      @input="(e: Event) => handleGroupBoundInput(groupIndex, 'min', e)"
+                      @change="
+                        (e: Event) =>
+                          emit('set-stat-group-bound', groupIndex, 'min', parseBoundInput(e))
+                      "
+                      @keydown.enter.prevent="blurInputTarget"
+                    />
+                    <Input
+                      size="sm"
+                      type="number"
+                      inputmode="decimal"
+                      step="any"
+                      data-test="preview-stat-group-max"
+                      :class="PREVIEW_BOUND_INPUT_CLASS"
+                      :model-value="boundInputValue(group.value?.max)"
+                      :placeholder="t('tierDropdown.maxPlaceholder')"
+                      :disabled="Boolean(group.disabled)"
+                      :aria-label="t('tierDropdown.maxPlaceholder')"
+                      @input="(e: Event) => handleGroupBoundInput(groupIndex, 'max', e)"
+                      @change="
+                        (e: Event) =>
+                          emit('set-stat-group-bound', groupIndex, 'max', parseBoundInput(e))
+                      "
+                      @keydown.enter.prevent="blurInputTarget"
+                    />
+                  </span>
+                  <span
+                    v-else-if="rangeText(group.value)"
+                    class="whitespace-nowrap font-mono text-foreground"
+                    >{{ rangeText(group.value) }}</span
+                  >
+                </span>
               </div>
               <PreviewStatRow
                 v-for="(item, idx) in displayedStatGroups[groupIndex].rows"
