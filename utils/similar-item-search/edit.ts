@@ -65,9 +65,23 @@ export function setStatThreshold(
   }));
 }
 
-/** 還原單一詞綴的門檻，恢復跟隨全域容忍度計算 */
+/** 使用者自訂反方向界線（一般詞綴的上限、負數詞綴的下限）；undefined 表示不設 */
+export function setStatLimit(
+  draft: SimilarSearchDraft,
+  key: string,
+  limit: number | undefined,
+): SimilarSearchDraft {
+  if (limit !== undefined && !Number.isFinite(limit)) return draft;
+  return updateStat(draft, key, ({ limit: _previous, ...stat }) => ({
+    ...stat,
+    ...(limit !== undefined ? { limit } : {}),
+    customized: true,
+  }));
+}
+
+/** 還原單一詞綴的門檻（連同反方向界線），恢復跟隨全域容忍度計算 */
 export function resetStatThreshold(draft: SimilarSearchDraft, key: string): SimilarSearchDraft {
-  return updateStat(draft, key, ({ threshold: _previous, ...stat }) => {
+  return updateStat(draft, key, ({ threshold: _previous, limit: _limit, ...stat }) => {
     const threshold = stat.valueless
       ? undefined
       : statThresholdFor(stat.baselineValue ?? stat.value, draft.tolerance);
@@ -160,9 +174,23 @@ export function resetPropertyThreshold(
   draft: SimilarSearchDraft,
   id: PropertyId,
 ): SimilarSearchDraft {
-  return updateProperty(draft, id, (property) => ({
+  return updateProperty(draft, id, ({ limit: _limit, ...property }) => ({
     ...property,
     threshold: thresholdFor(property.value, draft.tolerance),
     customized: false,
+  }));
+}
+
+/** 使用者自訂屬性上限；undefined 表示不設 */
+export function setPropertyLimit(
+  draft: SimilarSearchDraft,
+  id: PropertyId,
+  limit: number | undefined,
+): SimilarSearchDraft {
+  if (limit !== undefined && !Number.isFinite(limit)) return draft;
+  return updateProperty(draft, id, ({ limit: _previous, ...property }) => ({
+    ...property,
+    ...(limit !== undefined ? { limit } : {}),
+    customized: true,
   }));
 }

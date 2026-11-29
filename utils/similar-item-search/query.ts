@@ -44,14 +44,18 @@ const CRAFT_SLOT_STATS = 2;
 /** craft 探測的 `corrupted: false`、`mirrored: false` */
 const CRAFT_MISC_FILTERS = 2;
 
-type Bound = { min: number } | { max: number } | Record<string, never>;
+type Bound = { min?: number; max?: number };
 
-const boundOf = (threshold: number | undefined, negative = false): Bound =>
-  threshold === undefined
-    ? {}
-    : negative || threshold < 0
-      ? { max: threshold }
-      : { min: threshold };
+/**
+ * 門檻與反方向界線 → 官方 `{ min, max }`：門檻是下限（負數詞綴則為上限），`limit` 是另一側。
+ */
+const boundOf = (threshold: number | undefined, negative = false, limit?: number): Bound => {
+  const upper = negative || (threshold !== undefined && threshold < 0);
+  return {
+    ...(threshold !== undefined ? (upper ? { max: threshold } : { min: threshold }) : {}),
+    ...(limit !== undefined ? (upper ? { min: limit } : { max: limit }) : {}),
+  };
+};
 
 /** 放寬 `count` 群組裡每條參考詞綴的軟下限（來源數值的百分比） */
 const COUNT_SOFT_FLOOR = 55;
@@ -102,11 +106,23 @@ function softFloorOf(stat: DraftStat): Bound {
   if (stat.valueless) return {};
   // 飾品觸媒：軟下限以 0% 品質基準計算，不擋掉同階未上觸媒的物品
   const soft = thresholdFor(stat.baselineValue ?? stat.value, COUNT_SOFT_FLOOR);
-  if (soft === 0) return {};
+  if (soft === 0) return limitBoundOf(stat);
   if (stat.value < 0) {
-    return { max: stat.threshold !== undefined ? Math.max(soft, stat.threshold) : soft };
+    return {
+      max: stat.threshold !== undefined ? Math.max(soft, stat.threshold) : soft,
+      ...limitBoundOf(stat),
+    };
   }
-  return { min: stat.threshold !== undefined ? Math.min(soft, stat.threshold) : soft };
+  return {
+    min: stat.threshold !== undefined ? Math.min(soft, stat.threshold) : soft,
+    ...limitBoundOf(stat),
+  };
+}
+
+/** 使用者設的反方向界線：放寬（軟下限或拿掉下限重試）時照樣保留 */
+function limitBoundOf(stat: DraftStat): Bound {
+  if (stat.limit === undefined) return {};
+  return stat.value < 0 ? { min: stat.limit } : { max: stat.limit };
 }
 
 /** 依遊戲版本回傳官方相對價格篩選的基準通貨（PoE 1 混沌石、PoE 2 崇高石） */
@@ -177,7 +193,10 @@ function propertyFilters(draft: SimilarSearchDraft, properties: readonly DraftPr
   const sections = PROPERTY_SECTION[draft.version];
   return properties.reduce<Record<string, { filters: Record<string, Bound> }>>((acc, property) => {
     const section = ARMOUR_PROPERTIES.has(property.id) ? sections.armour : sections.weapon;
-    const filters = { ...acc[section]?.filters, [property.id]: boundOf(property.threshold) };
+    const filters = {
+      ...acc[section]?.filters,
+      [property.id]: boundOf(property.threshold, false, property.limit),
+    };
     return { ...acc, [section]: { filters } };
   }, {});
 }
@@ -286,7 +305,7 @@ function statGroups(
             value: { min: effectiveCountMin },
             filters: kept.map((stat) => ({
               id: stat.id,
-              value: options.countFloor === 'none' ? {} : softFloorOf(stat),
+              value: options.countFloor === 'none' ? limitBoundOf(stat) : softFloorOf(stat),
             })),
           },
         ]
@@ -299,7 +318,7 @@ function statGroups(
             type: 'and',
             filters: andStats.map((stat) => ({
               id: stat.id,
-              value: boundOf(stat.threshold, stat.value < 0),
+              value: boundOf(stat.threshold, stat.value < 0, stat.limit),
             })),
           },
         ]

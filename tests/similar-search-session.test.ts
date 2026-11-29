@@ -417,8 +417,11 @@ describe('SimilarSearchSession', () => {
       readStatus: async () => 'available',
       readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
       loadPriceInBase: async () => (_currency, amount) => amount,
-      loadTierDropSuggestions: async () => ({
-        'explicit.stat_124859000': { value: 40, targetTier: 2 },
+      loadTierLadders: async () => ({
+        'explicit.stat_124859000': {
+          steps: [{ tier: 1, lo: 40, hi: 49, floor: 40 }],
+          sourceTier: 1,
+        },
       }),
       locateResult,
       createTransport: () => ({
@@ -447,8 +450,11 @@ describe('SimilarSearchSession', () => {
     });
     await sessionWithExtras.open('source', ANCHOR);
     await vi.waitFor(() =>
-      expect(sessionWithExtras.getState().tierDropSuggestions).toEqual({
-        'explicit.stat_124859000': { value: 40, targetTier: 2 },
+      expect(sessionWithExtras.getState().tierLadders).toEqual({
+        'explicit.stat_124859000': {
+          steps: [{ tier: 1, lo: 40, hi: 49, floor: 40 }],
+          sourceTier: 1,
+        },
       }),
     );
     await sessionWithExtras.start();

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { ModsTiersArtifact } from '@/utils/affix-lexicon';
 import {
   buildParetoChart,
-  computeTierDropSuggestions,
+  computeTierLadders,
+  tierOfThreshold,
   type FetchedResult,
   type ScoredResult,
   type SimilarSearchDraft,
@@ -76,7 +77,7 @@ describe('buildParetoChart', () => {
   });
 });
 
-describe('computeTierDropSuggestions', () => {
+describe('computeTierLadders', () => {
   const artifact: ModsTiersArtifact = {
     schemaVersion: 2,
     typeTable: [['wand'], ['staff'], ['body_armours_str', 'body-armour']],
@@ -210,56 +211,89 @@ describe('computeTierDropSuggestions', () => {
     ],
   };
 
-  it('依裝備類別找出精準的降一階下限，不混入其他裝備類別且略過 pseudo 與最低階', () => {
+  it('依裝備類別列出由高到低的階級表並標出來源階級，不混入其他裝備類別且略過 pseudo', () => {
     const wandDraft: SimilarSearchDraft = {
       ...chestDraft({ version: 'poe2', category: 'weapon.wand' }),
       stats: [
-        referenceStat('explicit.stat_124131830', 5, 5), // +5 寶石 → 建議降到 T2: 4
-        { ...referenceStat('explicit.stat_neg', -10, -8), tier: 1 }, // 負向詞綴 -10 → 建議降到 T2: -6
-        referenceStat('pseudo.pseudo_total_life', 100, 80), // pseudo 不給降階建議
+        referenceStat('explicit.stat_124131830', 5, 5),
+        { ...referenceStat('explicit.stat_neg', -10, -8), tier: 1 },
+        referenceStat('pseudo.pseudo_total_life', 100, 80), // pseudo 沒有階級表
       ],
     };
-    const wandSuggestions = computeTierDropSuggestions(wandDraft, artifact, new Set(['wand']));
-    expect(wandSuggestions).toEqual({
-      'explicit.stat_124131830': { value: 4, targetTier: 2 },
-      'explicit.stat_neg': { value: -6, targetTier: 2 },
+    const wandLadders = computeTierLadders(wandDraft, artifact, new Set(['wand']));
+    expect(Object.keys(wandLadders)).toEqual(['explicit.stat_124131830', 'explicit.stat_neg']);
+    // Staff +7 不混入 wand 的階級池
+    expect(wandLadders['explicit.stat_124131830']).toEqual({
+      steps: [5, 4, 3, 2, 1].map((value, index) => ({
+        tier: index + 1,
+        lo: value,
+        hi: value,
+        floor: value,
+      })),
+      sourceTier: 1,
+    });
+    // 負數詞綴：門檻是上限，取每階幅度較小的一端
+    expect(wandLadders['explicit.stat_neg']).toEqual({
+      steps: [
+        { tier: 1, lo: -10, hi: -9, floor: -9 },
+        { tier: 2, lo: -8, hi: -6, floor: -6 },
+      ],
+      sourceTier: 1,
     });
 
-    // 已經是最低階 (+1) 沒有下一階可降 → 不給建議
+    // 最低階的來源數值落在最後一階
     const lowestDraft: SimilarSearchDraft = {
       ...wandDraft,
       stats: [referenceStat('explicit.stat_124131830', 1, 1)],
     };
-    expect(computeTierDropSuggestions(lowestDraft, artifact, new Set(['wand']))).toEqual({});
+    expect(
+      computeTierLadders(lowestDraft, artifact, new Set(['wand']))['explicit.stat_124131830']
+        ?.sourceTier,
+    ).toBe(5);
 
-    // 胸甲 T1 Life 115（110–119）→ 建議 T2 下限 100（即使 80% 容忍度是 92）
     const lifeChestDraft: SimilarSearchDraft = {
       ...chestDraft(),
       stats: [{ ...referenceStat('explicit.stat_3299347043', 115, 92), pseudo: false, tier: 1 }],
     };
-    expect(
-      computeTierDropSuggestions(
-        lifeChestDraft,
-        artifact,
-        new Set(['body-armour', 'body_armours_str']),
-      ),
-    ).toEqual({
-      'explicit.stat_3299347043': { value: 100, targetTier: 2 },
-    });
+    const chestTypes = new Set(['body-armour', 'body_armours_str']);
+    const lifeLadder = computeTierLadders(lifeChestDraft, artifact, chestTypes)[
+      'explicit.stat_3299347043'
+    ];
+    expect(lifeLadder?.steps.map((step) => step.floor)).toEqual([110, 100, 90]);
+    expect(lifeLadder?.sourceTier).toBe(1);
 
-    // allowedTypes 為空時拒絕比對，避免未識別類別混入全部裝備池；無階級（工藝）詞綴不給建議
-    expect(computeTierDropSuggestions(lifeChestDraft, artifact, new Set())).toEqual({});
+    // allowedTypes 為空時拒絕比對；沒有階級資訊的工藝詞綴仍可用階級表
+    expect(computeTierLadders(lifeChestDraft, artifact, new Set())).toEqual({});
     const craftedDraft: SimilarSearchDraft = {
       ...lifeChestDraft,
       stats: [{ ...lifeChestDraft.stats[0], tier: undefined }],
     };
-    expect(
-      computeTierDropSuggestions(
-        craftedDraft,
-        artifact,
-        new Set(['body-armour', 'body_armours_str']),
-      ),
-    ).toEqual({});
+    expect(computeTierLadders(craftedDraft, artifact, chestTypes)).toHaveProperty(
+      'explicit.stat_3299347043',
+    );
+  });
+
+  it('tierOfThreshold：門檻達到哪一階的下限就是哪一階，低於最低階或未設時沒有階級', () => {
+    const ladder = {
+      steps: [
+        { tier: 1, lo: 110, hi: 119, floor: 110 },
+        { tier: 2, lo: 100, hi: 109, floor: 100 },
+        { tier: 3, lo: 90, hi: 99, floor: 90 },
+      ],
+      sourceTier: 1,
+    };
+    expect(tierOfThreshold(ladder, 100)).toBe(2);
+    expect(tierOfThreshold(ladder, 92)).toBe(3);
+    expect(tierOfThreshold(ladder, 85)).toBeUndefined();
+    expect(tierOfThreshold(ladder, undefined)).toBeUndefined();
+    const negative = {
+      steps: [
+        { tier: 1, lo: -10, hi: -9, floor: -9 },
+        { tier: 2, lo: -8, hi: -6, floor: -6 },
+      ],
+    };
+    expect(tierOfThreshold(negative, -7)).toBe(2);
+    expect(tierOfThreshold(negative, -9)).toBe(1);
   });
 
   it('正確處理雙數值詞綴（Adds X to Y Damage 取平均）、dummy 0、精華排除與槽位不對齊複合詞', () => {
@@ -352,14 +386,26 @@ describe('computeTierDropSuggestions', () => {
     const draft: SimilarSearchDraft = {
       ...chestDraft({ version: 'poe1', category: 'weapon.wand' }),
       stats: [
-        referenceStat('explicit.stat_1573130764', 18, 14), // T1 avg 18 → T2 avg floor 8
-        referenceStat('explicit.stat_1509134228', 90, 72), // T1 90 → T2 floor 60（不受 dummy 0 干擾）
+        referenceStat('explicit.stat_1573130764', 18, 14), // T1 avg 15–20、T2 avg 8–12
+        referenceStat('explicit.stat_1509134228', 90, 72), // 不受 dummy 0 干擾
         referenceStat('explicit.stat_b', 110, 88), // 槽位不對齊 → 略過
       ],
     };
-    expect(computeTierDropSuggestions(draft, richArtifact, new Set(['wand']))).toEqual({
-      'explicit.stat_1573130764': { value: 8, targetTier: 2 },
-      'explicit.stat_1509134228': { value: 60, targetTier: 2 },
+    expect(computeTierLadders(draft, richArtifact, new Set(['wand']))).toEqual({
+      'explicit.stat_1573130764': {
+        steps: [
+          { tier: 1, lo: 15, hi: 20, floor: 15 },
+          { tier: 2, lo: 8, hi: 12, floor: 8 },
+        ],
+        sourceTier: 1,
+      },
+      'explicit.stat_1509134228': {
+        steps: [
+          { tier: 1, lo: 80, hi: 99, floor: 80 },
+          { tier: 2, lo: 60, hi: 79, floor: 60 },
+        ],
+        sourceTier: 1,
+      },
     });
   });
 });

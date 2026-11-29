@@ -49,9 +49,9 @@ describe('LiveSearch Floating UI Scale / Density Foundation Convergence', () => 
       expect(scale120[LAYOUT_TOKENS.mercenaryBuildWidthVar]).toBe('360px');
 
       // Similar Item Search floating panel geometry
-      expect(scale085[LAYOUT_TOKENS.similarPanelWidthVar]).toBe('374px');
-      expect(scale100[LAYOUT_TOKENS.similarPanelWidthVar]).toBe('440px');
-      expect(scale120[LAYOUT_TOKENS.similarPanelWidthVar]).toBe('528px');
+      expect(scale085[LAYOUT_TOKENS.similarPanelWidthVar]).toBe('442px');
+      expect(scale100[LAYOUT_TOKENS.similarPanelWidthVar]).toBe('520px');
+      expect(scale120[LAYOUT_TOKENS.similarPanelWidthVar]).toBe('624px');
       expect(scale085[LAYOUT_TOKENS.similarPanelMaxHeightVar]).toBe('612px');
       expect(scale100[LAYOUT_TOKENS.similarPanelMaxHeightVar]).toBe('720px');
       expect(scale120[LAYOUT_TOKENS.similarPanelMaxHeightVar]).toBe('864px');

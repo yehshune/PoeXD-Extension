@@ -46,3 +46,20 @@ export const PREVIEW_GROUP_HEADER_CLASS =
 export type PreviewAnchor =
   | HTMLElement
   | { getBoundingClientRect: () => DOMRect; contextElement?: HTMLElement };
+
+/**
+ * 對齊欄位版型（找相似草稿、物品預覽共用）：欄位寬度由容器的 `--pxd-stat-grid` 決定，
+ * 欄首列與每一列共用同一組欄寬，數字欄靠右、等寬數字。區塊之間只用一條細分隔線，不再框中有框。
+ */
+export const STAT_GRID_ROW_CLASS =
+  'group/stat-row grid grid-cols-[var(--pxd-stat-grid)] items-center gap-x-[var(--pxd-space-sm)] px-[var(--pxd-pane-padding)] py-[3px] text-[length:var(--pxd-font-body)] leading-[1.25] transition-colors hover:bg-muted/30';
+
+/** 欄首列：區塊標題放在名稱欄，其餘是欄名 */
+export const STAT_GRID_HEADER_CLASS =
+  'grid grid-cols-[var(--pxd-stat-grid)] items-end gap-x-[var(--pxd-space-sm)] px-[var(--pxd-pane-padding)] pb-[var(--pxd-space-xs)] pt-[var(--pxd-space-sm)] text-[length:var(--pxd-font-micro)] text-muted-foreground';
+
+/** 欄首的數字欄名與數值格：靠右、等寬數字 */
+export const STAT_GRID_NUMBER_CLASS = 'text-right tabular-nums';
+
+/** 區塊：上方一條細分隔線，第一個區塊不畫 */
+export const STAT_GRID_SECTION_CLASS = 'border-t border-border/50 first:border-t-0';

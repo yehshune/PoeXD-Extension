@@ -34,7 +34,7 @@ import {
   type SimilarSearchScope,
   type SimilarSortMode,
   type SimilarStopReason,
-  type TierDropSuggestion,
+  type TierLadder,
   type WeaponModePreference,
 } from '@/utils/similar-item-search';
 import {
@@ -96,8 +96,8 @@ export interface SimilarSessionState {
   canSearchDeeper: boolean;
   /** 2D 價格 vs 相似度散佈圖與 Pareto 前緣資料（帶價結果 ≥ 2 筆時提供） */
   paretoChart?: ParetoChartData;
-  /** 草稿詞綴的「降一階」門檻建議（由 mods-tiers.json 非同步推導） */
-  tierDropSuggestions: Readonly<Record<string, TierDropSuggestion>>;
+  /** 草稿詞綴的階級表（由 mods-tiers.json 非同步推導），供面板的階級選單使用 */
+  tierLadders: Readonly<Record<string, TierLadder>>;
 }
 
 export interface SimilarSessionPreferences {
@@ -142,10 +142,8 @@ export interface SimilarSessionDeps {
     englishStatText: (statId: string) => string | undefined,
     source: Record<string, unknown> | undefined,
   ) => Promise<CraftPlanner | undefined>;
-  /** 依 mods-tiers 計算草稿各詞綴的「降一階」門檻建議 */
-  loadTierDropSuggestions?: (
-    draft: SimilarSearchDraft,
-  ) => Promise<Record<string, TierDropSuggestion>>;
+  /** 依 mods-tiers 計算草稿各詞綴的階級表 */
+  loadTierLadders?: (draft: SimilarSearchDraft) => Promise<Record<string, TierLadder>>;
   /** 將畫面捲動並高亮對應的官方結果列（供 Pareto 散佈圖點擊定位） */
   locateResult?: (id: string) => boolean;
   createTransport(league: string): DisposableSimilarTransport;
@@ -167,7 +165,7 @@ const INITIAL_STATE: SimilarSessionState = {
   sortMode: 'similarity',
   fieldSorts: {},
   canSearchDeeper: false,
-  tierDropSuggestions: {},
+  tierLadders: {},
 };
 
 /** 沒有官方欄位排序：寫到合成 search 讓官方不顯示排序箭頭 */
@@ -209,6 +207,7 @@ function draftEquals(left: SimilarSearchDraft, right: SimilarSearchDraft): boole
       a.role !== b.role ||
       a.domain !== b.domain ||
       a.threshold !== b.threshold ||
+      a.limit !== b.limit ||
       a.customized !== b.customized
     ) {
       return false;
@@ -221,6 +220,7 @@ function draftEquals(left: SimilarSearchDraft, right: SimilarSearchDraft): boole
       a.id !== b.id ||
       a.enabled !== b.enabled ||
       a.threshold !== b.threshold ||
+      a.limit !== b.limit ||
       a.customized !== b.customized
     ) {
       return false;
@@ -348,14 +348,17 @@ export class SimilarSearchSession {
       sourceName: nameOf(item),
     });
     const draftToken = ++this.draftToken;
-    if (this.deps.loadTierDropSuggestions) {
+    if (this.deps.loadTierLadders) {
       void this.deps
-        .loadTierDropSuggestions(draft)
-        .then((suggestions) => {
+        .loadTierLadders(draft)
+        .then((ladders) => {
           if (draftToken !== this.draftToken || !this.state.open) return;
-          this.setState({ tierDropSuggestions: suggestions });
+          this.setState({ tierLadders: ladders });
         })
-        .catch(() => undefined);
+        .catch((error: unknown) => {
+          // 階級表只是輔助：失敗時面板仍可手動輸入門檻
+          console.warn('[PoeXD] 無法載入階級表，找相似改用手動門檻', error);
+        });
     }
     return true;
   }

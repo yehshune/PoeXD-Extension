@@ -35,9 +35,11 @@ export {
   resetStatThreshold,
   setGoal,
   setPropertyEnabled,
+  setPropertyLimit,
   setPropertyThreshold,
   setScope,
   setStatDomain,
+  setStatLimit,
   setStatRole,
   setStatThreshold,
   setTolerance,
@@ -78,7 +80,12 @@ export {
   type ParetoChartData,
   type ParetoPoint,
 } from './pareto';
-export { computeTierDropSuggestions, type TierDropSuggestion } from './tier-drop';
+export {
+  computeTierLadders,
+  tierOfThreshold,
+  type TierLadder,
+  type TierLadderStep,
+} from './tier-ladder';
 export {
   nextFieldSortDirection,
   orderByField,

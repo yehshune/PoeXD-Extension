@@ -14,7 +14,7 @@ import type { Preferences } from '@/utils/preferences';
 import { convertPrice, type CurrencyRateSnapshot } from '@/utils/price-comparison';
 import {
   baseCurrencyOf,
-  computeTierDropSuggestions,
+  computeTierLadders,
   createCraftPlanner,
   parsePoe1BaseStats,
   type CurrencyConverter,
@@ -269,9 +269,9 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
       if (!supportsPriceConversion()) return undefined;
       return createPriceInBaseConverter(version, await loadRates(league));
     },
-    loadTierDropSuggestions: async (draft) => {
+    loadTierLadders: async (draft) => {
       const artifact = await loadModsTiersArtifact(version);
-      return computeTierDropSuggestions(
+      return computeTierLadders(
         draft,
         artifact,
         modTypesForTradeCategory(version, draft.category, draft.baseType),

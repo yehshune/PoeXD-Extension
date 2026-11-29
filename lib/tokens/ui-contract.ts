@@ -177,7 +177,7 @@ export const LAYOUT_TOKENS = Object.freeze({
   pinnedIconBoxSizePx: 88,
   pinnedIconBoxSizeVar: '--pxd-pinned-icon-box-size',
   // Similar Item Search floating panel geometry (Scale-aware, Density invariant)
-  similarPanelWidthPx: 440,
+  similarPanelWidthPx: 520,
   similarPanelWidthVar: '--pxd-similar-panel-width',
   similarPanelMaxHeightPx: 720,
   similarPanelMaxHeightVar: '--pxd-similar-panel-max-height',

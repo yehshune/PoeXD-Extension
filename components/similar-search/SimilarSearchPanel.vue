@@ -23,7 +23,6 @@ import {
   ScrollAreaViewport,
   ScrollBar,
 } from '@/components/ui/scroll-area';
-import { PREVIEW_TAG_CLASS } from '@/components/sidebar/item-preview/preview-classes';
 import { t, type I18nKey } from '@/utils/i18n';
 import {
   baseCurrencyOf,
@@ -154,6 +153,12 @@ const statusTagText = computed(() => {
   if (!status) return '';
   return resolveFilterOptionLabel(status, 'status', props.version);
 });
+
+const headerContext = computed(() =>
+  [props.state.sourceName, scopeTagText.value, statusTagText.value]
+    .filter((part): part is string => Boolean(part))
+    .join(' · '),
+);
 
 const draftSummary = computed(() => {
   const draft = props.state.draft;
@@ -318,7 +323,7 @@ function handleHeaderDblClick(event: MouseEvent): void {
 
 <template>
   <div
-    class="flex w-[var(--pxd-similar-panel-width,440px)] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-md border border-border/80 bg-background text-foreground shadow-2xl transition-[border-color,box-shadow] duration-150"
+    class="flex w-[var(--pxd-similar-panel-width,520px)] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-md border border-border/80 bg-background text-foreground shadow-2xl transition-[border-color,box-shadow] duration-150"
     :class="dragging ? 'border-primary/60 ring-1 ring-primary/30' : ''"
     data-similar-panel
     :data-phase="state.phase"
@@ -358,26 +363,14 @@ function handleHeaderDblClick(event: MouseEvent): void {
             "
             >{{ stepBadgeText }}</span
           >
-          <span
-            v-if="scopeTagText"
-            data-similar-scope-tag
-            :class="PREVIEW_TAG_CLASS.secondary"
-            :title="scopeTagText"
-            >{{ scopeTagText }}</span
-          >
-          <span
-            v-if="statusTagText"
-            data-similar-status-tag
-            :class="PREVIEW_TAG_CLASS.muted"
-            :title="statusTagText"
-            >{{ statusTagText }}</span
-          >
         </div>
+        <!-- 來源物品與搜尋範圍、販售狀態合成一行淡色說明，不再堆疊標籤 -->
         <span
-          v-if="state.sourceName"
+          v-if="headerContext"
+          data-similar-header-context
           class="truncate text-[length:var(--pxd-font-caption)] text-muted-foreground"
-          :title="state.sourceName"
-          >{{ t('similarSearch.source', { name: state.sourceName }) }}</span
+          :title="headerContext"
+          >{{ headerContext }}</span
         >
       </div>
       <div class="flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
@@ -414,13 +407,13 @@ function handleHeaderDblClick(event: MouseEvent): void {
       data-similar-scroll
     >
       <ScrollAreaViewport class="min-h-0 w-full flex-1">
-        <div class="p-[var(--pxd-space-md)]">
+        <div class="pb-[var(--pxd-space-xs)]">
           <SimilarDraftEditor
             :draft="state.draft"
             :version="version"
             :disabled="false"
             :can-reset="state.draftModified"
-            :tier-drop-suggestions="state.tierDropSuggestions"
+            :tier-ladders="state.tierLadders"
             :translate-line="translateLine"
             @update="(update) => emit('update-draft', update)"
             @reset="emit('reset-draft')"

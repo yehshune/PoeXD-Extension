@@ -7,10 +7,11 @@ import { Input } from '@/components/ui/input';
 import StatDomainMenu from '@/components/sidebar/stat-domain/StatDomainMenu.vue';
 import {
   PREVIEW_BOUND_INPUT_CLASS,
-  PREVIEW_STAT_ROW_CLASS,
+  STAT_GRID_NUMBER_CLASS,
+  STAT_GRID_ROW_CLASS,
 } from '@/components/sidebar/item-preview/preview-classes';
 import { t } from '@/utils/i18n';
-import type { DraftStat, TierDropSuggestion } from '@/utils/similar-item-search';
+import type { DraftStat, TierLadder, TierLadderStep } from '@/utils/similar-item-search';
 import {
   getStatDomainBadgeLabel,
   getStatDomainStyle,
@@ -19,29 +20,30 @@ import {
   toStatDomainKey,
 } from '@/utils/stat-domain';
 import type { PoeVersion } from '@/utils/trade-context';
+import SimilarTierSelect from './SimilarTierSelect.vue';
 import {
   parseDraftNumberInput,
-  statBoundDirection,
+  statBoundField,
+  statBoundValue,
   statDisplayLines,
   statDomainProps,
   type DraftLineTranslator,
+  type SimilarBoundField,
+  type SimilarStatBound,
 } from './draft-rows';
 
 /**
- * 找相似草稿的單一詞綴列：
- * - 只顯示單邊門檻輸入（正數下限／負數上限，無數值詞綴隱藏）以保留更多詞綴文字寬度。
- * - 顯示 Tier 徽章、完整折行詞綴、自訂門檻還原鈕、必要鎖頭按鈕與複雜度略過警示。
+ * 找相似草稿的一列詞綴，欄位與 `SimilarDraftEditor` 的欄首對齊：
+ * 勾選｜詞綴（網域標籤、文字、會被略過的警示）｜來源數值｜階級｜最小｜最大｜還原與必要。
+ * 欄寬由外層的 `--pxd-stat-grid` 決定。
  */
 const props = defineProps({
   stat: { type: Object as PropType<DraftStat>, required: true },
   version: { type: String as PropType<PoeVersion>, default: 'poe1' },
   disabled: { type: Boolean, default: false },
   willDrop: { type: Boolean, default: false },
-  /** 依 mods-tiers.json 算出的降一階門檻建議；存在且不同於現值時顯示一鍵套用膠囊 */
-  tierDrop: {
-    type: Object as PropType<TierDropSuggestion>,
-    default: undefined,
-  },
+  /** 依 mods-tiers.json 算出的階級表；有的話階級欄是選單 */
+  ladder: { type: Object as PropType<TierLadder>, default: undefined },
   translateLine: {
     type: Function as PropType<DraftLineTranslator>,
     default: undefined,
@@ -52,9 +54,11 @@ const emit = defineEmits<{
   toggle: [checked: boolean];
   'toggle-required': [];
   'select-domain': [prefix: string];
-  'commit-threshold': [value: number | undefined];
+  'commit-bound': [field: SimilarBoundField, value: number | undefined];
   'reset-threshold': [];
 }>();
+
+const BOUNDS: readonly SimilarStatBound[] = ['min', 'max'];
 
 const domainProps = computed(() => statDomainProps(props.stat));
 const domainKey = computed(() => toStatDomainKey(domainProps.value.domain));
@@ -70,35 +74,18 @@ const textClass = computed(() =>
   shouldShowStatDomainBadge(domainKey.value) ? 'pxd-stat-domain-text' : 'text-foreground',
 );
 const lines = computed(() => statDisplayLines(props.stat.text, props.translateLine));
-const boundDirection = computed(() => statBoundDirection(props.stat));
 const isRequired = computed(() => props.stat.role === 'required');
 const isIgnored = computed(() => props.stat.role === 'ignored');
-const showTierDrop = computed(
-  () =>
-    !isIgnored.value &&
-    boundDirection.value !== null &&
-    props.tierDrop !== undefined &&
-    props.stat.threshold !== props.tierDrop.value,
-);
 
-const statTooltip = computed(() => {
-  const joined = lines.value.join(' / ');
-  if (props.stat.valueless) return joined;
-  return `${joined} (${t('similarSearch.sourceValue', { value: String(props.stat.value) })})`;
-});
-
-const tierBadgeClass = computed(() => {
-  const tier = props.stat.tier;
-  if (tier !== undefined && tier <= 2) {
-    return 'border-primary/40 bg-primary/15 text-primary';
-  }
-  return 'border-border/60 bg-muted/60 text-muted-foreground';
-});
-
-function handleThresholdEvent(event: Event): void {
+function handleBoundEvent(bound: SimilarStatBound, event: Event): void {
+  const field = statBoundField(props.stat, bound);
   const parsed = parseDraftNumberInput(event);
-  if (parsed === 'incomplete' || parsed === 'invalid') return;
-  emit('commit-threshold', parsed);
+  if (field === null || parsed === 'incomplete' || parsed === 'invalid') return;
+  emit('commit-bound', field, parsed);
+}
+
+function selectTier(step: TierLadderStep): void {
+  emit('commit-bound', 'threshold', step.floor);
 }
 
 function blurTarget(event: Event): void {
@@ -110,9 +97,9 @@ function blurTarget(event: Event): void {
   <div
     class="preview-stat-row"
     :class="[
-      PREVIEW_STAT_ROW_CLASS,
-      isIgnored ? 'opacity-55' : '',
-      isRequired ? 'border-l-2 border-l-primary bg-primary/[0.06]' : '',
+      STAT_GRID_ROW_CLASS,
+      isIgnored ? 'text-muted-foreground' : '',
+      isRequired ? 'bg-primary/[0.06] shadow-[inset_2px_0_0_var(--primary)]' : '',
     ]"
     :data-similar-stat="stat.key"
     :data-stat-domain="domainProps.domain"
@@ -120,14 +107,18 @@ function blurTarget(event: Event): void {
     :data-searched="isIgnored ? 'false' : 'true'"
     :style="getStatDomainStyle(domainKey)"
   >
-    <div class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-sm)]">
-      <Checkbox
-        data-stat-toggle
-        :model-value="!isIgnored"
-        :disabled="disabled"
-        :aria-label="lines.join(' ')"
-        @update:model-value="(value) => emit('toggle', value === true)"
-      />
+    <Checkbox
+      data-stat-toggle
+      :model-value="!isIgnored"
+      :disabled="disabled"
+      :aria-label="lines.join(' ')"
+      @update:model-value="(value) => emit('toggle', value === true)"
+    />
+
+    <div
+      class="flex min-w-0 items-center gap-[var(--pxd-space-xs)]"
+      :class="isIgnored ? 'opacity-60' : ''"
+    >
       <StatDomainMenu
         v-if="canSwitchDomain"
         data-stat-domain-trigger
@@ -143,112 +134,98 @@ function blurTarget(event: Event): void {
         :data-stat-domain="domainProps.domain"
         >{{ badgeLabel }}</span
       >
-      <div class="flex min-w-0 flex-1 flex-col">
-        <span
-          class="stat-name flex min-w-0 flex-1 flex-col"
-          :class="textClass"
-          :title="statTooltip"
-        >
-          <span v-for="(line, index) in lines" :key="index" class="stat-line break-words">{{
-            line
-          }}</span>
-        </span>
-      </div>
       <span
-        v-if="stat.tier !== undefined"
-        data-similar-tier
-        class="shrink-0 rounded-sm border px-[var(--pxd-space-xs)] py-0 text-[length:var(--pxd-font-micro)] font-semibold leading-[1.4] tabular-nums"
-        :class="tierBadgeClass"
-        :title="t('similarSearch.tierTitle', { tier: String(stat.tier) })"
-        >T{{ stat.tier }}</span
+        class="stat-name flex min-w-0 flex-1 flex-col"
+        :class="textClass"
+        :title="lines.join(' / ')"
       >
-      <span
+        <span v-for="(line, index) in lines" :key="index" class="stat-line break-words">{{
+          line
+        }}</span>
+      </span>
+      <AlertTriangle
         v-if="willDrop && !isIgnored"
         data-similar-will-drop
-        class="inline-flex shrink-0 items-center text-destructive"
-        :title="t('similarSearch.willDropTitle')"
-      >
-        <AlertTriangle class="size-[var(--control-icon-sm)]" aria-hidden="true" />
-      </span>
+        class="size-[var(--control-icon-sm)] shrink-0 text-destructive"
+        :aria-label="t('similarSearch.willDropTitle')"
+      />
     </div>
 
-    <div class="inline-flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
-      <template v-if="boundDirection !== null">
-        <Button
-          v-if="showTierDrop && tierDrop"
-          size="sm"
-          variant="outline"
-          data-similar-tier-drop
-          class="shrink-0 font-mono text-[length:var(--pxd-font-micro)] tabular-nums"
-          :disabled="disabled"
-          :title="
-            t('similarSearch.tierDropTitle', {
-              tier: String(tierDrop.targetTier),
-              value: String(tierDrop.value),
-            })
-          "
-          @click="emit('commit-threshold', tierDrop.value)"
-        >
-          {{
-            t('similarSearch.tierDropLabel', {
-              tier: String(tierDrop.targetTier),
-              value: String(tierDrop.value),
-            })
-          }}
-        </Button>
-        <Button
-          v-if="stat.customized && !isIgnored"
-          size="icon-sm"
-          variant="ghost"
-          data-similar-reset-bound
-          :disabled="disabled"
-          :title="t('similarSearch.resetBoundTitle')"
-          :aria-label="t('similarSearch.resetBoundTitle')"
-          @click="emit('reset-threshold')"
-        >
-          <RotateCcw aria-hidden="true" />
-        </Button>
-        <span
-          class="select-none text-[length:var(--pxd-font-micro)] text-muted-foreground"
-          aria-hidden="true"
-          >{{ boundDirection === 'max' ? '≤' : '≥' }}</span
-        >
-        <Input
-          size="sm"
-          type="number"
-          inputmode="decimal"
-          step="any"
-          data-stat-bound
-          :data-bound="boundDirection"
-          :data-customized="stat.customized ? 'true' : undefined"
-          :class="PREVIEW_BOUND_INPUT_CLASS"
-          :model-value="stat.threshold ?? ''"
-          :placeholder="
-            t(
-              boundDirection === 'max'
-                ? 'tierDropdown.maxPlaceholder'
-                : 'tierDropdown.minPlaceholder',
-            )
-          "
-          :disabled="disabled || isIgnored"
-          :aria-label="
-            t(
-              boundDirection === 'max'
-                ? 'tierDropdown.maxPlaceholder'
-                : 'tierDropdown.minPlaceholder',
-            )
-          "
-          @input="handleThresholdEvent"
-          @change="handleThresholdEvent"
-          @keydown.enter.prevent="blurTarget"
-        />
-      </template>
+    <span
+      data-similar-source-value
+      :class="[
+        STAT_GRID_NUMBER_CLASS,
+        'font-mono text-[length:var(--pxd-font-caption)] text-muted-foreground',
+      ]"
+      :title="
+        stat.valueless ? undefined : t('similarSearch.sourceValue', { value: String(stat.value) })
+      "
+      >{{ stat.valueless ? '' : stat.value }}</span
+    >
 
+    <SimilarTierSelect
+      :ladder="ladder"
+      :source-tier="stat.tier"
+      :threshold="stat.threshold"
+      :disabled="disabled || isIgnored || stat.valueless"
+      @select="selectTier"
+    />
+
+    <template v-if="!stat.valueless">
+      <Input
+        v-for="bound in BOUNDS"
+        :key="bound"
+        size="sm"
+        type="number"
+        inputmode="decimal"
+        step="any"
+        data-stat-bound
+        :data-bound="bound"
+        :data-bound-field="statBoundField(stat, bound)"
+        :data-customized="stat.customized ? 'true' : undefined"
+        :class="[PREVIEW_BOUND_INPUT_CLASS, 'w-full']"
+        :model-value="statBoundValue(stat, bound) ?? ''"
+        :placeholder="
+          t(bound === 'min' ? 'tierDropdown.minPlaceholder' : 'tierDropdown.maxPlaceholder')
+        "
+        :disabled="disabled || isIgnored"
+        :aria-label="
+          t(bound === 'min' ? 'tierDropdown.minPlaceholder' : 'tierDropdown.maxPlaceholder')
+        "
+        @input="handleBoundEvent(bound, $event)"
+        @change="handleBoundEvent(bound, $event)"
+        @keydown.enter.prevent="blurTarget"
+      />
+    </template>
+    <template v-else>
+      <span
+        class="col-span-2 text-center text-[length:var(--pxd-font-caption)] text-muted-foreground"
+        >{{ t('similarSearch.valuelessBound') }}</span
+      >
+    </template>
+
+    <div class="inline-flex items-center justify-end">
+      <Button
+        size="icon-sm"
+        variant="ghost"
+        data-similar-reset-bound
+        :class="stat.customized && !isIgnored ? '' : 'invisible'"
+        :disabled="disabled || !stat.customized || isIgnored"
+        :title="t('similarSearch.resetBoundTitle')"
+        :aria-label="t('similarSearch.resetBoundTitle')"
+        @click="emit('reset-threshold')"
+      >
+        <RotateCcw aria-hidden="true" />
+      </Button>
       <Button
         size="icon-sm"
         variant="ghost"
         data-similar-required
-        :class="isRequired ? '' : 'opacity-70 hover:opacity-100 group-hover/stat-row:opacity-100'"
+        :class="
+          isRequired
+            ? 'text-primary'
+            : 'opacity-60 hover:opacity-100 group-hover/stat-row:opacity-100'
+        "
         :title="
           isRequired ? t('similarSearch.requiredActiveTitle') : t('similarSearch.requiredTitle')
         "

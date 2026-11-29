@@ -55,6 +55,11 @@ export interface DraftStat {
   domains?: readonly StatDomainChoice[];
   /** 依容忍度或使用者輸入的門檻：正數是下限、負數是上限；省略表示不設 */
   threshold?: number;
+  /**
+   * 使用者另外設的反方向界線（門檻是下限時為上限，負數詞綴則為下限）；只由使用者輸入，
+   * 容忍度不會產生它。省略表示不設。
+   */
+  limit?: number;
   /** 使用者改過門檻，容忍度變動時不再跟著調整 */
   customized: boolean;
   /** 合併成 pseudo 總和的條件 */
@@ -73,6 +78,8 @@ export interface DraftProperty {
   value: number;
   enabled: boolean;
   threshold?: number;
+  /** 使用者另外設的上限；只由使用者輸入，省略表示不設 */
+  limit?: number;
   customized: boolean;
 }
 
