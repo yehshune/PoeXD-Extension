@@ -80,6 +80,57 @@ describe('CraftPlanner：craft 探測的工藝台上限檢查', () => {
     expect(probes.map((probe) => probe.affix)).toEqual(['prefix', 'suffix']);
   });
 
+  it('第二個探測優先換另一種詞綴位置（後綴）；沒有其他位置可探測時才用同一種', () => {
+    /** 沒有工藝台可補的 T1 詞綴：只當核心錨點 */
+    const anchor = referenceStat('explicit.stat_1000000001', 10);
+    const spread: SimilarSearchDraft = {
+      ...draft,
+      stats: [
+        anchor,
+        { ...referenceStat('pseudo.pseudo_total_elemental_resistance', 30), tier: 2 },
+        { ...referenceStat('pseudo.pseudo_total_life', 100), tier: 3 },
+        { ...referenceStat(STAT.evasion, 50), tier: 4 },
+      ],
+    };
+    const probes = planner().probes(spread);
+    expect(probes.map((probe) => [probe.statKey, probe.affix])).toEqual([
+      [STAT.evasion, 'prefix'],
+      ['pseudo.pseudo_total_elemental_resistance', 'suffix'],
+    ]);
+
+    const prefixesOnly: SimilarSearchDraft = {
+      ...spread,
+      stats: spread.stats.filter((stat) => stat.key !== 'pseudo.pseudo_total_elemental_resistance'),
+    };
+    expect(
+      planner()
+        .probes(prefixesOnly)
+        .map((probe) => probe.statKey),
+    ).toEqual([STAT.evasion, 'pseudo.pseudo_total_life']);
+  });
+
+  it('同一條工藝台詞綴只探測一次（混合抗性工藝同時補元素抗性總和與混沌抗性）', () => {
+    /** 把火抗工藝當成「火焰與混沌抗性」混合工藝：兩個草稿鍵都只能靠它補足 */
+    const hybridText = (statId: string) =>
+      statId === STAT.fire ? '+#% to Fire and Chaos Resistances' : englishStatText(statId);
+    const hybrid = createCraftPlanner({
+      artifact: chestBenchArtifact(),
+      allowedTypes: CHEST_TYPES,
+      englishStatText: hybridText,
+    })!;
+    const duplicated: SimilarSearchDraft = {
+      ...draft,
+      stats: [
+        { ...referenceStat('pseudo.pseudo_total_chaos_resistance', 30), tier: 4 },
+        { ...referenceStat('pseudo.pseudo_total_elemental_resistance', 30), tier: 3 },
+      ],
+    };
+    // 混沌抗性只能靠火焰混合工藝；元素抗性總和最好的也是它（同為 35），不再探測第二次
+    expect(hybrid.probes(duplicated).map((probe) => probe.statKey)).toEqual([
+      'pseudo.pseudo_total_chaos_resistance',
+    ]);
+  });
+
   it('從 Source Item 推導草稿時，工藝詞綴的那一行標記為 crafted', () => {
     const source = craftCandidate('source', [
       { stat: STAT.life, value: 80, tier: 'P2' },

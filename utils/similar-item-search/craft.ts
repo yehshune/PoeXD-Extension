@@ -324,20 +324,33 @@ class DeterministicCraftPlanner implements CraftPlanner {
         tierWeightOf(left.stat.tier) - tierWeightOf(right.stat.tier) ||
         left.index - right.index,
     );
-    const seen = new Set<string>();
-    const probes: CraftProbe[] = [];
-    for (const { stat, bench } of eligible) {
-      if (seen.has(stat.key) || probes.length >= MAX_PROBES) continue;
-      seen.add(stat.key);
+    // 不重複探測（#44）：同一條工藝台詞綴只探測一次；之後優先換另一種詞綴位置，沒有時才用同一種
+    const chosen: typeof eligible = [];
+    while (chosen.length < MAX_PROBES) {
+      const fresh = eligible.filter(
+        (candidate) =>
+          !chosen.some(
+            (picked) =>
+              picked.stat.key === candidate.stat.key ||
+              picked.bench.family.statId === candidate.bench.family.statId,
+          ),
+      );
+      const next =
+        fresh.find(
+          (candidate) => !chosen.some((picked) => picked.bench.affix === candidate.bench.affix),
+        ) ?? fresh[0];
+      if (!next) break;
+      chosen.push(next);
+    }
+    return chosen.map(({ stat, bench }) => {
       const propertyMinimums = this.relaxedPropertiesOf(draft, bench.family);
-      probes.push({
+      return {
         statKey: stat.key,
         affix: bench.affix,
         benchMax: bench.max,
         ...(propertyMinimums ? { propertyMinimums } : {}),
-      });
-    }
-    return probes;
+      };
+    });
   }
 
   plan(draft: SimilarSearchDraft, entry: FetchedResult): CraftPlan | undefined {
