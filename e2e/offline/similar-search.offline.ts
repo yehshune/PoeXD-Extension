@@ -138,6 +138,126 @@ test.describe('找相似', () => {
     expect(network.blocked).toEqual([]);
   });
 
+  test('PoE 1：自動 craft 探測成為獨立分頁，加工品顯示加工標章、craftable 詞綴與 Pareto 空心菱形', async ({
+    page,
+    pageErrors,
+    network,
+  }) => {
+    const base = POE1_FETCH.result[0];
+    const mod = (description: string, hash: string, tier: string) => ({
+      description,
+      domain: 'explicit',
+      hash: `stat.explicit.${hash}`,
+      mods: [{ name: tier, tier, magnitudes: [{ min: '1', max: '100' }] }],
+    });
+    const life = (value: number) => mod(`+${value} to maximum Life`, 'stat_3299347043', 'P1');
+    const fire = (value: number, tier = 'S1') =>
+      mod(`+${value}% to Fire Resistance`, 'stat_3372524247', tier);
+    const listing = (id: string, name: string, explicitMods: unknown[], chaos: number) => ({
+      id,
+      item: { ...base.item, id, name, explicitMods },
+      listing: { ...base.listing, price: { type: '~b/o', amount: chaos, currency: 'chaos' } },
+    });
+    // 來源：生命 90、火抗 30 → 生命（前綴）與元素抗性總和（後綴）都能由胸甲工藝台補足
+    const source = listing('craft-source', 'Source Shell', [life(90), fire(30)], 100);
+    const direct = listing('craft-direct', 'Direct Shell', [life(90), fire(30)], 50);
+    // craft 探測 1（拿掉生命）：沒有生命、前綴全空 → 工藝台補生命
+    const openPrefix = listing('craft-open-prefix', 'Open Prefix Shell', [fire(30)], 5);
+    // craft 探測 2（拿掉抗性）：火抗只有 10、後綴有空 → 工藝冰抗後達標，火抗那一行標記 craftable
+    const openSuffix = listing(
+      'craft-open-suffix',
+      'Open Suffix Shell',
+      [life(90), fire(10, 'S8')],
+      8,
+    );
+    const items = new Map(
+      [source, direct, openPrefix, openSuffix].map((entry) => [entry.id, entry]),
+    );
+    const searches: string[] = [];
+    await page.route('**/api/trade/search/*', async (route) => {
+      const body = route.request().postData() ?? '';
+      searches.push(body);
+      const result = body.includes('pseudo_number_of_empty_prefix_mods')
+        ? [openPrefix.id]
+        : body.includes('pseudo_number_of_empty_suffix_mods')
+          ? [openSuffix.id]
+          : [source.id, direct.id];
+      await route.fulfill({
+        status: 200,
+        json: { id: `craft-e2e-${searches.length}`, result, total: result.length === 2 ? 12 : 1 },
+      });
+    });
+    await page.route('**/api/trade/fetch/*', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      const ids = decodeURIComponent(path.slice(path.lastIndexOf('/') + 1)).split(',');
+      await route.fulfill({
+        status: 200,
+        json: { result: ids.flatMap((id) => (items.has(id) ? [items.get(id)] : [])) },
+      });
+    });
+
+    await page.goto(TRADE1_SEARCH_URL);
+    await expect(page.locator('.results .row[data-id]')).toHaveCount(2);
+    const sourceRow = page.locator(`.results .row[data-id="${source.id}"]`);
+    await sourceRow.hover();
+    await sourceRow.locator('.poexd-similar-btn').click();
+    const panel = page.locator('[data-similar-panel]');
+    await expect(panel).toBeVisible();
+    const officialSearches = searches.length;
+
+    await panel.locator('[data-similar-start]').click();
+    await expect(panel).toHaveAttribute('data-phase', 'done');
+    // 嚴格搜尋 12 筆（≥ 10）：只再跑 2 個 craft 探測，共 3 次搜尋；探測限定未汙染、未鏡像
+    const runSearches = searches.slice(officialSearches);
+    expect(runSearches).toHaveLength(3);
+    for (const body of runSearches.slice(1)) {
+      expect(body).toContain('"corrupted":{"option":"false"}');
+      expect(body).toContain('"mirrored":{"option":"false"}');
+    }
+    await expect(panel.locator('[data-similar-tab]')).toHaveText([
+      /My search/,
+      /By similarity/,
+      /Strict/,
+      /Craftable 1/,
+      /Craftable 2/,
+    ]);
+
+    // 依相似度彙整：加工品的標章附加工標籤與 Craft Plan 提示，直接可用的不附
+    const badgeOf = (id: string) => page.locator(`.row[data-id="${id}"] .poexd-similar-badge`);
+    await expect(page.locator('.results .row[data-id] .poexd-similar-badge')).toHaveCount(4);
+    await expect(badgeOf(openPrefix.id)).toHaveText(/· Bench$/);
+    await expect(badgeOf(openPrefix.id)).toHaveAttribute(
+      'title',
+      /Craft Plan[\s\S]*Crafting Bench/,
+    );
+    await expect(badgeOf(direct.id)).not.toHaveAttribute('data-craft', 'true');
+    await expect(
+      page
+        .locator(`.row[data-id="${openSuffix.id}"] [data-field="stat.explicit.stat_3372524247"]`)
+        .locator('..'),
+    ).toHaveAttribute('data-poexd-similar-mark', 'craftable');
+
+    // Pareto：直接可用為實心圓、加工品為空心菱形；點菱形定位到官方結果列
+    const pareto = panel.locator('[data-similar-pareto]');
+    await expect(pareto.locator('[data-pareto-shape="diamond"]')).toHaveCount(2);
+    await expect(pareto.locator('[data-pareto-shape="circle"]')).toHaveCount(2);
+    await pareto.locator(`[data-pareto-point="${openPrefix.id}"]`).click();
+    await expect(page.locator(`.row[data-id="${openPrefix.id}"]`)).toHaveClass(
+      /poexd-similar-locate/,
+    );
+
+    // 切到 craft 分頁：只顯示該探測的半成品，標章同樣附加工標籤
+    await panel.locator('[data-similar-tab="craft-1"]').click();
+    await expect(page.locator('.results .row[data-id]')).toHaveCount(1);
+    await expect(badgeOf(openPrefix.id)).toHaveText(/· Bench$/);
+    await expect(panel.locator('[data-similar-batch-criteria]')).toContainText(
+      'Open/crafted prefix',
+    );
+
+    expect(pageErrors).toEqual([]);
+    expect(network.blocked).toEqual([]);
+  });
+
   test('按官方搜尋時移除找相似的合成 search，留下官方的新搜尋', async ({ page, pageErrors }) => {
     await page.goto(TRADE1_SEARCH_URL);
     const panel = await openPanel(page);
