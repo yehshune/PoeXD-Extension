@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { nextTick } from 'vue';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   ResultSimilarButtonAdapter,
   ResultSimilarMarksAdapter,
@@ -8,6 +8,7 @@ import {
 import {
   createPriceInBaseConverter,
   createPriceInDivineConverter,
+  installSimilarSortClickInterceptor,
   loadEnglishStatText,
   modTypesForTradeCategory,
 } from '@/entrypoints/content/logic/similar-search-feature';
@@ -333,6 +334,7 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       dropped: [],
       priceOrderAvailable: false,
       sortMode: 'similarity',
+      fieldSorts: {},
       canSearchDeeper: false,
       tierDropSuggestions: {},
     };
@@ -641,5 +643,53 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       host.dispose();
       resetI18nStateForTests('zh-TW');
     }
+  });
+});
+
+describe('installSimilarSortClickInterceptor', () => {
+  function render() {
+    document.body.innerHTML = `
+      <div class="results"><div class="resultset"><div class="row" data-id="r1">
+        <span class="s" data-field="stat.explicit.stat_1"><span id="inner">+10 Life</span></span>
+        <span class="s" data-field="price"><a id="link" href="#">profile</a></span>
+        <span id="plain">no sort</span>
+      </div></div></div>`;
+  }
+
+  it('顯示找相似批次時攔下官方排序欄位的點擊，不讓官方 handler 收到', () => {
+    render();
+    let active = true;
+    const onSort = vi.fn();
+    const official = vi.fn();
+    document.querySelector('.row')!.addEventListener('click', official);
+    const stop = installSimilarSortClickInterceptor(document, { isActive: () => active, onSort });
+
+    const click = (selector: string) => {
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+      document.querySelector(selector)!.dispatchEvent(event);
+      return event;
+    };
+
+    const intercepted = click('#inner');
+    expect(onSort).toHaveBeenCalledWith('stat.explicit.stat_1');
+    expect(intercepted.defaultPrevented).toBe(true);
+    expect(official).not.toHaveBeenCalled();
+
+    // 連結與非排序欄位照常交給官方
+    click('#link');
+    click('#plain');
+    expect(onSort).toHaveBeenCalledTimes(1);
+    expect(official).toHaveBeenCalledTimes(2);
+
+    // 顯示使用者自己的搜尋時不攔
+    active = false;
+    click('#inner');
+    expect(onSort).toHaveBeenCalledTimes(1);
+    expect(official).toHaveBeenCalledTimes(3);
+
+    active = true;
+    stop();
+    click('#inner');
+    expect(onSort).toHaveBeenCalledTimes(1);
   });
 });

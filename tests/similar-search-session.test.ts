@@ -597,6 +597,7 @@ describe('SimilarSearchSession', () => {
     expect(reorder).toHaveBeenCalledWith({
       localId: 'poexd_similar_similarity',
       resultIds: ['b', 'a'],
+      sort: {},
     });
     expect(rpc.show).not.toHaveBeenCalled();
     expect(session.getState().sortMode).toBe('price');
@@ -628,6 +629,104 @@ describe('SimilarSearchSession', () => {
     expect(rpc.show).not.toHaveBeenCalled();
     expect(session.getState().activeKey).toBe('strict');
     expect(session.getState().sortMode).toBe('similarity');
+  });
+
+  it('點官方排序欄位時在本地排序顯示中的批次並寫入官方 sort；同欄位反向、面板排序或失敗時清除', async () => {
+    const cache = new TradeResultCache();
+    cache.ingestResult(chestResult('source', { life: 100, fire: 90, evasion: 50 }), {
+      sourceSearchId: 'user-search',
+      league: 'Covens',
+    });
+    const withFee = (id: string, fee: number | undefined, divine: number) => ({
+      ...chestResult(id, { life: 100, fire: 90, evasion: 50 }),
+      listing: {
+        price: { amount: divine, currency: 'divine' },
+        ...(fee === undefined ? {} : { fee }),
+      },
+    });
+    const entries = [withFee('a', 300, 3), withFee('b', 100, 1), withFee('c', undefined, 2)];
+    const reorder = vi.fn(async () => ({ ok: true as const, data: null }));
+    const rpc = {
+      show: vi.fn(async (request: SimilarShowBatchRequest) => ({
+        ok: true as const,
+        data: { localId: request.localId, previousLocalId: 'search_1' },
+      })),
+      activate: vi.fn(async () => ({ ok: true as const, data: null })),
+      reorder,
+      restore: vi.fn(async () => ({ ok: true as const, data: { restored: true } })),
+    };
+    const notify = vi.fn();
+    const session = new SimilarSearchSession({
+      version: 'poe1',
+      cache,
+      getLeague: () => 'Covens',
+      loadEnglishStats: async () => englishStatText,
+      readStatus: async () => undefined,
+      readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
+      loadPriceInDivine: async () => (entry) =>
+        (entry.listing as { price?: { amount?: number } } | undefined)?.price?.amount,
+      createTransport: () => ({
+        search: vi.fn(async () => ({
+          ok: true as const,
+          data: { id: 'q1', result: ['a', 'b', 'c'], total: 10 },
+        })),
+        fetch: vi.fn(async () => ({ ok: true as const, data: entries })),
+        dispose: vi.fn(),
+      }),
+      rpc,
+      notify,
+      translate: (key) => key,
+    });
+    await session.open('source', ANCHOR);
+    // 顯示使用者自己的搜尋時不處理
+    await session.sortActiveByField('fee');
+    expect(reorder).not.toHaveBeenCalled();
+
+    await session.start();
+    // 新批次顯示時清掉官方排序箭頭
+    expect(rpc.show.mock.calls.every(([request]) => request.sort !== undefined)).toBe(true);
+    expect(session.getState().activeKey).toBe('similarity');
+    rpc.show.mockClear();
+
+    // 1. 手續費預設升冪，沒有值的排最後
+    await session.sortActiveByField('fee');
+    expect(reorder).toHaveBeenLastCalledWith({
+      localId: 'poexd_similar_similarity',
+      resultIds: ['b', 'a', 'c'],
+      sort: { fee: 'asc' },
+    });
+    expect(session.getState().fieldSorts).toEqual({
+      similarity: { field: 'fee', direction: 'asc' },
+    });
+    expect(session.activeView()?.batch.results.map((result) => result.id)).toEqual(['b', 'a', 'c']);
+
+    // 2. 同欄位再點一次反向
+    await session.sortActiveByField('fee');
+    expect(reorder).toHaveBeenLastCalledWith({
+      localId: 'poexd_similar_similarity',
+      resultIds: ['a', 'b', 'c'],
+      sort: { fee: 'desc' },
+    });
+
+    // 3. 面板選回同一個排序模式也會清掉欄位排序並重排
+    await session.setSortMode(session.getState().sortMode);
+    expect(reorder).toHaveBeenLastCalledWith(expect.objectContaining({ sort: {} }));
+    expect(session.getState().fieldSorts).toEqual({});
+
+    // 4. reorder 與 show-batch 都失敗時回滾順序與欄位排序並提示
+    const before = session.activeView()?.batch.results.map((result) => result.id);
+    reorder.mockResolvedValueOnce({ ok: false, code: 'X', error: 'x' } as never);
+    rpc.show.mockResolvedValueOnce({ ok: false, code: 'X', error: 'x' } as never);
+    await session.sortActiveByField('fee');
+    expect(rpc.show).toHaveBeenLastCalledWith(expect.objectContaining({ sort: { fee: 'asc' } }));
+    expect(session.getState().fieldSorts).toEqual({});
+    expect(session.activeView()?.batch.results.map((result) => result.id)).toEqual(before);
+    expect(notify).toHaveBeenCalledWith('renderFailed', 'error');
+
+    // 5. 回到我的搜尋時清掉
+    await session.sortActiveByField('fee');
+    await session.backToMySearch();
+    expect(session.getState().fieldSorts).toEqual({});
   });
 });
 

@@ -46,6 +46,14 @@ export {
 } from './pareto';
 export { computeTierDropSuggestions, type TierDropSuggestion } from './tier-drop';
 export {
+  nextFieldSortDirection,
+  orderByField,
+  readSortFieldValue,
+  type FieldSortOptions,
+  type ResultFieldSort,
+  type ResultSortDirection,
+} from './field-sort';
+export {
   computeStaircaseCaps,
   pickDeeperCaps,
   runDeeperSimilarSearch,

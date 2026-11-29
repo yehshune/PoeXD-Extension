@@ -10,10 +10,13 @@
  *
  * 只動 `poexd_similar_` 前綴的 search；`reorderSimilarSearch` 透過 `_withCommit` 原地更新 `batch.result`
  * 以免重建全部結果列（失敗時呼叫端自動退回 `showSimilarBatch`）；任何寫入失敗都以 `_withCommit` 還原。
+ * 請求帶 `sort` 時一併寫到合成 search 的 `sort`：官方結果列的排序箭頭只讀 active search 的 `sort`，
+ * 找相似在本地依官方欄位排序後用它讓箭頭與實際順序一致（空物件代表不顯示箭頭）。
  */
 import { rpcFail } from '@/utils/cross-world-rpc';
 import {
   isSimilarLocalId,
+  type SimilarOfficialSort,
   type SimilarReorderRequest,
   type SimilarRestoreRequest,
   type SimilarShowBatchRequest,
@@ -71,6 +74,7 @@ interface StoreSnapshot {
     id: HostSearchObject['id'];
     total: number;
     inexact: boolean;
+    sort: unknown;
     results: HostResultBatch[];
   };
 }
@@ -86,6 +90,7 @@ function snapshotOf(store: HostVuexStore, target: HostSearchObject | undefined):
             id: target.id,
             total: target.total,
             inexact: target.inexact,
+            sort: target.sort,
             results: [...target.results],
           },
         }
@@ -98,8 +103,8 @@ function rollback(store: HostVuexStore, snapshot: StoreSnapshot): void {
     const searches = searchesOf(store);
     searches.splice(0, searches.length, ...snapshot.searches);
     if (snapshot.target) {
-      const { search, id, total, inexact, results } = snapshot.target;
-      Object.assign(search, { id, total, inexact, results: [...results] });
+      const { search, id, total, inexact, sort, results } = snapshot.target;
+      Object.assign(search, { id, total, inexact, sort, results: [...results] });
     }
     const transientSearch = store.state?.transient?.search;
     if (transientSearch) transientSearch.active = snapshot.active;
@@ -124,6 +129,19 @@ function fillBatch(store: HostVuexStore, params: SimilarShowBatchRequest): void 
     batch.result.join('\n') === ids.join('\n') &&
     ids.every((id) => batch.items?.[id] !== undefined);
   if (!filled) throw new Error('addSearchResult no-op: batch was not rendered as given');
+}
+
+function applySort(
+  store: HostVuexStore,
+  localId: string,
+  sort: SimilarOfficialSort | undefined,
+): void {
+  if (!sort) return;
+  const search = findSearch(store, localId);
+  if (!search) throw new Error(`Sort target missing: ${localId}`);
+  store._withCommit(() => {
+    search.sort = { ...sort };
+  });
 }
 
 function activate(store: HostVuexStore, localId: string): void {
@@ -166,6 +184,7 @@ export function showSimilarBatch(
       if (!findSearch(activeStore, params.localId)) throw new Error('addSearchQuery no-op');
     }
     fillBatch(activeStore, params);
+    applySort(activeStore, params.localId, params.sort);
     activate(activeStore, params.localId);
   } catch (err) {
     rollback(activeStore, snapshot);
@@ -225,6 +244,7 @@ export function reorderSimilarSearch(
     activeStore._withCommit(() => {
       batch.result = nextIds;
     });
+    applySort(activeStore, params.localId, params.sort);
     if (activeLocalIdOf(activeStore) !== params.localId) {
       activate(activeStore, params.localId);
     }

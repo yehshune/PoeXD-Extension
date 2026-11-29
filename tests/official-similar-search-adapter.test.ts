@@ -232,6 +232,57 @@ describe('官方 store adapter：找相似的合成搜尋批次', () => {
     expect(official.search.active?.localId).toBe('search_1');
   });
 
+  it('reorder／show-batch 帶 sort 時寫到合成 search 的官方 sort（排序箭頭），失敗時一併還原', async () => {
+    await requestMainWorld('similar.show-batch', {
+      localId: 'poexd_similar_strict',
+      realm: 'pc',
+      league: 'Covens',
+      searchId: 'q_strict',
+      items: ['a', 'b'].map(item),
+      total: 2,
+      sort: {},
+    });
+    expect(official.find('poexd_similar_strict')?.sort).toEqual({});
+
+    const sorted = await requestMainWorld('similar.reorder', {
+      localId: 'poexd_similar_strict',
+      resultIds: ['b', 'a'],
+      sort: { 'stat.explicit.stat_1': 'desc' },
+    });
+    expect(sorted).toEqual({ ok: true, data: null });
+    expect(official.find('poexd_similar_strict')?.sort).toEqual({ 'stat.explicit.stat_1': 'desc' });
+    expect(userSearch().sort).toBeUndefined();
+
+    // 沒帶 sort 時保留原本的 sort
+    await requestMainWorld('similar.reorder', {
+      localId: 'poexd_similar_strict',
+      resultIds: ['a', 'b'],
+    });
+    expect(official.find('poexd_similar_strict')?.sort).toEqual({ 'stat.explicit.stat_1': 'desc' });
+
+    // 切換失敗時 sort 也回到重排前
+    await requestMainWorld('similar.activate', { localId: 'search_1' });
+    official.failing.add('setSearchActive');
+    const failed = await requestMainWorld('similar.reorder', {
+      localId: 'poexd_similar_strict',
+      resultIds: ['b', 'a'],
+      sort: { price: 'asc' },
+    });
+    expect(failed).toMatchObject({ ok: false, code: 'SIMILAR_REORDER_FAILED' });
+    expect(official.find('poexd_similar_strict')?.sort).toEqual({ 'stat.explicit.stat_1': 'desc' });
+
+    // 多個欄位或不合法方向在驗證層拒絕
+    for (const sort of [{ a: 'asc', b: 'desc' }, { a: 'up' }, ['a']]) {
+      expect(
+        await requestMainWorld('similar.reorder', {
+          localId: 'poexd_similar_strict',
+          resultIds: ['a', 'b'],
+          sort: sort as never,
+        }),
+      ).toMatchObject({ ok: false, code: 'INVALID_REQUEST' });
+    }
+  });
+
   it('回到我的搜尋：移除所有合成搜尋並讓使用者的搜尋顯示', async () => {
     await showBatch('poexd_similar_strict', ['a']);
     await showBatch('poexd_similar_relaxed_1', ['b']);

@@ -21,6 +21,7 @@ import { provideSimilarSearchEntry } from '@/utils/similar-search-entry';
 import type { PoeVersion } from '@/utils/trade-context';
 import { isPriceConversionSupported } from '@/utils/trade-realms';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
+import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
 import { createPoeEventCriteriaOverlayChannel } from './criteria-overlay-manager';
 import { LiveSearchFetchRateGate } from './live-search-fetch-rate-gate';
 import { createOfficialRowLocator } from './result-board-dom';
@@ -154,6 +155,31 @@ export function createPriceInBaseConverter(
   return createPriceInCurrencyConverter(baseCurrencyOf(version), rates);
 }
 
+/** 官方結果列上可點擊排序的欄位；點下去官方會帶新的 sort 重新搜尋 */
+const OFFICIAL_SORT_FIELD_SELECTOR = `${TRADE_RESULTS_SELECTOR} .row .s[data-field]`;
+
+/**
+ * 顯示找相似批次時攔下官方排序欄位的點擊（document capture 階段，早於官方 Vue handler），
+ * 避免官方重新搜尋取代合成批次，改交給 `onSort` 在本地排序。官方本身略過連結上的點擊，這裡也一樣。
+ */
+export function installSimilarSortClickInterceptor(
+  doc: Document,
+  options: { isActive(): boolean; onSort(field: string): void },
+): () => void {
+  const handler = (event: MouseEvent) => {
+    if (!options.isActive()) return;
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest('a')) return;
+    const field = target.closest(OFFICIAL_SORT_FIELD_SELECTOR)?.getAttribute('data-field');
+    if (!field) return;
+    event.preventDefault();
+    event.stopPropagation();
+    options.onSort(field);
+  };
+  doc.addEventListener('click', handler, true);
+  return () => doc.removeEventListener('click', handler, true);
+}
+
 function resolveJewelMainKeyPoe1(baseType: string | undefined): string {
   const lower = (baseType ?? '').toLowerCase();
   if (lower.includes('cluster jewel')) return 'cluster_jewel';
@@ -263,6 +289,10 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
   const stopOfficialSearch = listenPoeEvent('poexd-search-triggered', () => {
     void session.handleOfficialSearch();
   });
+  const stopSortClicks = installSimilarSortClickInterceptor(document, {
+    isActive: () => session.activeView() !== undefined,
+    onSort: (field) => void session.sortActiveByField(field),
+  });
   pipeline.setSimilarSearchOpener((resultId, row) => {
     void session.open(resultId, anchorOf(row));
   });
@@ -275,6 +305,7 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
 
   return () => {
     stopEntry();
+    stopSortClicks();
     pipeline.setSimilarSearchOpener(undefined);
     pipeline.setSimilarMarksView(undefined);
     stopOfficialSearch();

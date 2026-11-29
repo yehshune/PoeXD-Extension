@@ -10,11 +10,14 @@ import {
   baseCurrencyOf,
   buildParetoChart,
   createSimilarSearchDraft,
+  nextFieldSortDirection,
+  orderByField,
   orderBySimilarity,
   runDeeperSimilarSearch,
   runSimilarSearch,
   type FetchedResult,
   type ParetoChartData,
+  type ResultFieldSort,
   type SimilarBatch,
   type SimilarRunContinuation,
   type SimilarRunDeps,
@@ -81,6 +84,8 @@ export interface SimilarSessionState {
   priceOrderAvailable: boolean;
   /** 彙整批次的排序方式（相似度／性價比／價格） */
   sortMode: SimilarSortMode;
+  /** 各批次目前套用的官方欄位排序（點結果列上的官方排序欄位，本地排序）；沒有時依批次預設順序 */
+  fieldSorts: Readonly<Record<string, ResultFieldSort>>;
   /** 是否有值得補查的價位缺口或放寬空間，供面板顯示「深入搜尋」 */
   canSearchDeeper: boolean;
   /** 2D 價格 vs 相似度散佈圖與 Pareto 前緣資料（帶價結果 ≥ 2 筆時提供） */
@@ -143,9 +148,18 @@ const INITIAL_STATE: SimilarSessionState = {
   dropped: [],
   priceOrderAvailable: false,
   sortMode: 'similarity',
+  fieldSorts: {},
   canSearchDeeper: false,
   tierDropSuggestions: {},
 };
+
+/** 沒有官方欄位排序：寫到合成 search 讓官方不顯示排序箭頭 */
+const NO_OFFICIAL_SORT = {};
+
+function withoutKey<T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> {
+  if (!Object.hasOwn(record, key)) return { ...record };
+  return Object.fromEntries(Object.entries(record).filter(([candidate]) => candidate !== key));
+}
 
 const localIdOf = (key: string): string => `${SIMILAR_SEARCH_LOCAL_ID_PREFIX}${key}`;
 
@@ -376,6 +390,7 @@ export class SimilarSearchSession {
     this.setState({
       phase: 'running',
       batches: [],
+      fieldSorts: {},
       activeKey: HOME_BATCH_KEY,
       replaced: false,
       reason: undefined,
@@ -503,7 +518,8 @@ export class SimilarSearchSession {
       return;
     }
     const existing = this.state.batches.find((batch) => batch.kind === 'similarity');
-    if (mode === this.state.sortMode) {
+    const hasFieldSort = existing ? Object.hasOwn(this.state.fieldSorts, existing.key) : false;
+    if (mode === this.state.sortMode && !hasFieldSort) {
       if (existing && this.state.activeKey !== existing.key) {
         await this.activate(existing.key);
       }
@@ -527,6 +543,7 @@ export class SimilarSearchSession {
     const nextBatches = this.state.batches.map((batch) =>
       batch.key === updated.key ? updated : batch,
     );
+    const previousFieldSorts = this.state.fieldSorts;
     const sortToken = ++this.sortToken;
     const activateToken = ++this.activateToken;
     const localId = localIdOf(updated.key);
@@ -537,12 +554,14 @@ export class SimilarSearchSession {
         ? this.deps.rpc.reorder({
             localId,
             resultIds: updated.results.map((item) => item.id),
+            sort: NO_OFFICIAL_SORT,
           })
         : undefined;
     this.setState({
       batches: nextBatches,
       activeKey: updated.key,
       sortMode: mode,
+      fieldSorts: withoutKey(previousFieldSorts, updated.key),
       paretoChart: this.computeParetoForBatch(updated),
     });
 
@@ -562,6 +581,7 @@ export class SimilarSearchSession {
         items: updated.results.map((result) => result.entry as unknown as SimilarBatchItem),
         total: updated.total,
         inexact: updated.inexact,
+        sort: NO_OFFICIAL_SORT,
       });
       if (sortToken !== this.sortToken) return;
       ok = showOutcome.ok;
@@ -591,14 +611,81 @@ export class SimilarSearchSession {
         batches: rolledBatches,
         activeKey: fallbackKey,
         sortMode: this.committedSortMode,
+        fieldSorts: previousFieldSorts,
         paretoChart: this.computeParetoForBatch(fallbackBatch),
       });
     } else {
       this.setState({
         batches: rolledBatches,
         sortMode: this.committedSortMode,
+        fieldSorts: previousFieldSorts,
       });
     }
+    this.deps.notify(this.deps.translate('renderFailed'), 'error');
+  }
+
+  /**
+   * 使用者點了結果列上的官方排序欄位（`data-field`）：不讓官方重新搜尋，改以已取得的物品 JSON
+   * 在本地排序顯示中的合成批次，並把官方 `sort` 寫到合成 search 讓排序箭頭一致。
+   * 同欄位再點一次反向；搜尋進行中或顯示使用者自己的搜尋時不處理。
+   */
+  async sortActiveByField(field: string): Promise<void> {
+    if (this.state.phase === 'running') return;
+    const batch = this.state.batches.find((candidate) => candidate.key === this.state.activeKey);
+    const league = this.runLeague ?? this.deps.getLeague() ?? this.sourceLeague;
+    if (!batch || batch.results.length === 0 || !league) return;
+    const fieldSort: ResultFieldSort = {
+      field,
+      direction: nextFieldSortDirection(field, this.state.fieldSorts[batch.key]),
+    };
+    const results = orderByField(
+      batch.results,
+      (result) => result.entry,
+      fieldSort,
+      this.priceInBase ? { priceOf: this.priceInBase } : {},
+    );
+    const updated: SimilarBatch = { ...batch, results };
+    const previousBatches = this.state.batches;
+    const previousFieldSorts = this.state.fieldSorts;
+    const sortToken = ++this.sortToken;
+    const localId = localIdOf(batch.key);
+    const officialSort = { [field]: fieldSort.direction };
+    this.setState({
+      batches: previousBatches.map((candidate) =>
+        candidate.key === updated.key ? updated : candidate,
+      ),
+      fieldSorts: { ...previousFieldSorts, [batch.key]: fieldSort },
+    });
+
+    let ok = false;
+    if (this.deps.rpc.reorder) {
+      const outcome = await this.deps.rpc.reorder({
+        localId,
+        resultIds: results.map((result) => result.id),
+        sort: officialSort,
+      });
+      if (sortToken !== this.sortToken) return;
+      ok = outcome.ok;
+    }
+    if (!ok) {
+      const outcome = await this.deps.rpc.show({
+        localId,
+        realm: this.deps.version === 'poe2' ? 'poe2' : 'pc',
+        league,
+        searchId: updated.searchId ?? this.runSearchId ?? updated.key,
+        items: results.map((result) => result.entry as unknown as SimilarBatchItem),
+        total: updated.total,
+        inexact: updated.inexact,
+        sort: officialSort,
+      });
+      if (sortToken !== this.sortToken) return;
+      ok = outcome.ok;
+    }
+    if (ok) {
+      if (updated.kind === 'similarity') this.committedSimilarityBatch = updated;
+      return;
+    }
+    this.setState({ batches: previousBatches, fieldSorts: previousFieldSorts });
     this.deps.notify(this.deps.translate('renderFailed'), 'error');
   }
 
@@ -635,6 +722,7 @@ export class SimilarSearchSession {
       items: batch.results.map((result) => result.entry as unknown as SimilarBatchItem),
       total: batch.total,
       inexact: batch.inexact,
+      sort: NO_OFFICIAL_SORT,
     });
     if (token !== this.runToken) {
       setSimilarBatchActive(this.activeView() !== undefined);
@@ -667,6 +755,7 @@ export class SimilarSearchSession {
     }
     this.setState({
       batches: nextBatches,
+      fieldSorts: withoutKey(this.state.fieldSorts, batch.key),
       activeKey: batch.key,
       paretoChart: this.computeParetoForBatch(batch),
     });
@@ -731,6 +820,7 @@ export class SimilarSearchSession {
     this.setState({
       phase: 'editing',
       batches: [],
+      fieldSorts: {},
       activeKey: HOME_BATCH_KEY,
       progress: undefined,
       reason: undefined,
@@ -762,6 +852,7 @@ export class SimilarSearchSession {
     this.setState({
       phase: 'editing',
       batches: [],
+      fieldSorts: {},
       activeKey: HOME_BATCH_KEY,
       replaced: true,
       progress: undefined,

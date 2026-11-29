@@ -15,6 +15,9 @@ export interface SimilarBatchItem extends Record<string, unknown> {
   id: string;
 }
 
+/** 寫到合成 search 的官方 `sort`（`{ 欄位: 方向 }`，最多一個欄位）；空物件代表沒有欄位排序、不顯示箭頭 */
+export type SimilarOfficialSort = Record<string, 'asc' | 'desc'>;
+
 export interface SimilarShowBatchRequest {
   localId: string;
   realm: 'pc' | 'poe2';
@@ -25,6 +28,7 @@ export interface SimilarShowBatchRequest {
   items: SimilarBatchItem[];
   total: number;
   inexact?: boolean;
+  sort?: SimilarOfficialSort;
 }
 
 export interface SimilarShowBatchResponse {
@@ -41,6 +45,7 @@ export interface SimilarReorderRequest {
   localId: string;
   /** 重新排序後的結果 ID（必須與既有批次的已快取物品集合一致） */
   resultIds: string[];
+  sort?: SimilarOfficialSort;
 }
 
 export interface SimilarRestoreRequest {
@@ -100,6 +105,20 @@ function readIdList(value: unknown): string[] | undefined {
 const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0;
 
+/** undefined 代表欄位不存在；null 代表格式不合法 */
+function readOfficialSort(value: unknown): SimilarOfficialSort | undefined | null {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)) return null;
+  const entries = Object.entries(value);
+  if (entries.length > 1) return null;
+  for (const [field, direction] of entries) {
+    if (readNonEmptyString(field) !== field || (direction !== 'asc' && direction !== 'desc')) {
+      return null;
+    }
+  }
+  return Object.fromEntries(entries) as SimilarOfficialSort;
+}
+
 function isBatchItem(entry: unknown): entry is SimilarBatchItem {
   return isRecord(entry) && readNonEmptyString(entry.id) !== undefined;
 }
@@ -119,6 +138,8 @@ function validateShowBatch(raw: unknown): Validation<SimilarShowBatchRequest> {
   if (!league || !searchId || !items || !isCount(raw.total)) return INVALID;
   if (raw.realm !== 'pc' && raw.realm !== 'poe2') return INVALID;
   if (raw.inexact !== undefined && typeof raw.inexact !== 'boolean') return INVALID;
+  const sort = readOfficialSort(raw.sort);
+  if (sort === null) return INVALID;
   return {
     ok: true,
     value: {
@@ -129,6 +150,7 @@ function validateShowBatch(raw: unknown): Validation<SimilarShowBatchRequest> {
       items,
       total: raw.total,
       ...(raw.inexact !== undefined ? { inexact: raw.inexact } : {}),
+      ...(sort ? { sort } : {}),
     },
   };
 }
@@ -145,7 +167,12 @@ function validateReorder(raw: unknown): Validation<SimilarReorderRequest> {
   const resultIds = raw.resultIds.map((id) => readNonEmptyString(id));
   if (!resultIds.every((id): id is string => id !== undefined)) return INVALID;
   if (new Set(resultIds).size !== resultIds.length) return INVALID;
-  return { ok: true, value: { localId: raw.localId.trim(), resultIds } };
+  const sort = readOfficialSort(raw.sort);
+  if (sort === null) return INVALID;
+  return {
+    ok: true,
+    value: { localId: raw.localId.trim(), resultIds, ...(sort ? { sort } : {}) },
+  };
 }
 
 function validateRestore(raw: unknown): Validation<SimilarRestoreRequest> {

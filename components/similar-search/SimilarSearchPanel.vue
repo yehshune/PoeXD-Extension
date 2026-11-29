@@ -99,6 +99,8 @@ const hasSimilarityBatch = computed(() =>
 );
 const isViewingHome = computed(() => props.state.activeKey === props.homeKey);
 const isViewingSimilarity = computed(() => props.state.activeKey === 'similarity');
+/** 彙整批次改用官方欄位排序時，相似度／性價比／價格都不是目前的順序 */
+const similarityFieldSorted = computed(() => Object.hasOwn(props.state.fieldSorts, 'similarity'));
 const activeBatch = computed(() =>
   props.state.batches.find((batch) => batch.key === props.state.activeKey),
 );
@@ -553,7 +555,7 @@ function handleHeaderDblClick(event: MouseEvent): void {
                   variant="ghost"
                   :data-similar-sort-mode="mode"
                   :title="t(`similarSearch.sort.${mode}Title` as I18nKey)"
-                  :aria-pressed="state.sortMode === mode"
+                  :aria-pressed="state.sortMode === mode && !similarityFieldSorted"
                   @click="emit('set-sort-mode', mode)"
                   >{{ t(`similarSearch.sort.${mode}` as I18nKey) }}</Button
                 >
