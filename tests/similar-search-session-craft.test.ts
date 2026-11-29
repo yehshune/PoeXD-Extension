@@ -6,7 +6,8 @@ import {
 import type { DisposableSimilarTransport } from '@/entrypoints/content/logic/similar-search-transport';
 import { createCraftPlanner } from '@/utils/similar-item-search';
 import { setSimilarBatchActive } from '@/utils/similar-search-ids';
-import type { SimilarShowBatchRequest } from '@/utils/similar-search-rpc';
+import type { RpcOutcome } from '@/utils/cross-world-rpc';
+import type { SimilarShowBatchRequest, SimilarShowBatchResponse } from '@/utils/similar-search-rpc';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import {
   CHEST_TYPES,
@@ -32,12 +33,14 @@ function setup(version: 'poe1' | 'poe2', totals: number[], artifact = chestBench
   });
   const searchBodies: Record<string, unknown>[] = [];
   const craftIds = new Set<string>();
+  /** 之後每次搜尋的結果都是可加工的半成品（模擬深入搜尋取回的加工候選） */
+  let allCraft = false;
   let search = 0;
   const transport: DisposableSimilarTransport = {
     search: vi.fn(async (body: Record<string, unknown>) => {
       searchBodies.push(body);
       const total = totals[search++] ?? 0;
-      const isCraft = JSON.stringify(body).includes('pseudo_number_of_');
+      const isCraft = allCraft || JSON.stringify(body).includes('pseudo_number_of_');
       const result = Array.from({ length: Math.min(total, 10) }, (_, n) => `r${search}_${n}`);
       if (isCraft) result.forEach((id) => craftIds.add(id));
       return { ok: true as const, data: { id: `q${search}`, result, total } };
@@ -66,10 +69,12 @@ function setup(version: 'poe1' | 'poe2', totals: number[], artifact = chestBench
     dispose: vi.fn(),
   };
   const rpc = {
-    show: vi.fn(async (request: SimilarShowBatchRequest) => ({
-      ok: true as const,
-      data: { localId: request.localId, previousLocalId: 'search_1' },
-    })),
+    show: vi.fn(
+      async (request: SimilarShowBatchRequest): Promise<RpcOutcome<SimilarShowBatchResponse>> => ({
+        ok: true as const,
+        data: { localId: request.localId, previousLocalId: 'search_1' },
+      }),
+    ),
     activate: vi.fn(async () => ({ ok: true as const, data: null })),
     reorder: vi.fn(async () => ({ ok: true as const, data: null })),
     restore: vi.fn(async () => ({ ok: true as const, data: { restored: true } })),
@@ -105,6 +110,9 @@ function setup(version: 'poe1' | 'poe2', totals: number[], artifact = chestBench
     rpc,
     loadCraftPlanner,
     searchBodies,
+    markAllCraft: () => {
+      allCraft = true;
+    },
   };
 }
 
@@ -157,6 +165,41 @@ describe('SimilarSearchSession：PoE 1 craft 探測與 Craft Plan', () => {
     expect(similarity.results[0].craftPlan).toBeUndefined();
     expect(similarity.results[firstCraft].marks['pseudo.pseudo_total_life']).toBe('craftable');
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('重排時依相似度批次沒收錄的候選物品也以加工後的狀態計分並保留 Craft Plan', async () => {
+    const { session, rpc, markAllCraft } = setup('poe1', [25, 4, 3, 10, 10, 10, 10, 10]);
+    await session.open('source', ANCHOR);
+    await session.start();
+    expect(session.getState().canSearchDeeper).toBe(true);
+    // 深入搜尋取回新的加工候選，但新的依相似度批次寫入官方 store 失敗：面板仍是舊批次
+    markAllCraft();
+    rpc.show.mockImplementation(async (request: SimilarShowBatchRequest) =>
+      request.localId === 'poexd_similar_similarity'
+        ? { ok: false as const, code: 'TIMEOUT', error: 'boom' }
+        : { ok: true as const, data: { localId: request.localId, previousLocalId: 'search_1' } },
+    );
+    const before = new Set(
+      session
+        .getState()
+        .batches.find((batch) => batch.kind === 'similarity')!
+        .results.map((item) => item.id),
+    );
+    await session.searchDeeper();
+    rpc.show.mockImplementation(async (request: SimilarShowBatchRequest) => ({
+      ok: true as const,
+      data: { localId: request.localId, previousLocalId: 'search_1' },
+    }));
+    await session.setSortMode('price');
+    const results = session
+      .getState()
+      .batches.find((batch) => batch.kind === 'similarity')!.results;
+    const added = results.filter((item) => !before.has(item.id));
+    expect(added.length).toBeGreaterThan(0);
+    for (const item of added) {
+      expect(item.craftPlan?.steps[0]).toMatchObject({ kind: 'bench', statId: STAT.life });
+      expect(item.marks['pseudo.pseudo_total_life']).toBe('craftable');
+    }
   });
 
   it('官方工藝台成本（4 混沌石）進入 Effective Cost：5c 半成品落地 9c，價格排序排在 40c 成品前面', async () => {

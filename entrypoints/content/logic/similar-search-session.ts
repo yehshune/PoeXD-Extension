@@ -17,7 +17,7 @@ import {
   listingPriceIn,
   runSimilarSearch,
   sameCurrencyConverter,
-  scoreSimilarity,
+  scoreCandidate,
   type CraftPlanner,
   type CurrencyConverter,
   type FetchedResult,
@@ -582,16 +582,22 @@ export class SimilarSearchSession {
         ? [...this.fetchedEntries.values()]
         : existing.results.map((item) => item.entry);
     const ordering = this.convertToDivine ?? this.sameCurrencyConvert();
-    // 沿用執行流程已算好的分數與 Craft Plan（加工後的 Similarity 與 Effective Cost），不重新評估
+    // 沿用執行流程已算好的分數與 Craft Plan（加工後的 Similarity 與 Effective Cost）；
+    // 批次沒收錄的候選物品（例如新批次寫入失敗）同樣以 CraftPlanner 加工後的狀態補算
     const scoredById = new Map(existing.results.map((item) => [item.id, item]));
     const draft = this.state.draft;
     const englishStatText = this.englishStatText;
+    const craftPlanner = this.craftPlanner;
     const results = orderBySimilarity(draft, baseEntries, {
       englishStatText,
       sortMode: mode,
       ...(ordering ? { priceOf: listingPriceIn(ordering), convertCost: ordering } : {}),
       evaluate: (entry) =>
-        scoredById.get(entry.id) ?? scoreSimilarity(draft, entry.item, { englishStatText }),
+        scoredById.get(entry.id) ??
+        scoreCandidate(draft, entry, {
+          englishStatText,
+          ...(craftPlanner ? { craftPlanner } : {}),
+        }),
     });
     const updated: SimilarBatch = { ...existing, results };
     const nextBatches = this.state.batches.map((batch) =>

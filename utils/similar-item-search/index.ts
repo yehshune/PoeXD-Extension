@@ -94,7 +94,7 @@ export {
   runSimilarSearch,
   SIMILAR_RUN_LIMITS,
 } from './run';
-export { defaultCandidateEvaluator, defaultWeightProvider } from './seams';
+export { defaultCandidateEvaluator, defaultWeightProvider, scoreCandidate } from './seams';
 export {
   dominantListingCurrency,
   listingPriceIn,
