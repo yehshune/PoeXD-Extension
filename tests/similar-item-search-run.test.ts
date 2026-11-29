@@ -219,7 +219,13 @@ describe('runSimilarSearch', () => {
     // 3 條 T1 權重總和 3.9 × 80% × (2/3) = 2.08
     expect(weightMinOf(searches[3])).toBe(2.08);
     expect(result.batches.map((b) => b.kind)).toEqual(['floor', 'ceiling', 'similarity']);
-    expect(result.batches[0].criteria).toEqual({
+    // 地板價批次：三條參考詞綴都改成「至少符合 N 條」的放寬群組
+    expect(result.batches[0].criteria?.filterRows?.map((row) => row.status)).toEqual([
+      'relaxed',
+      'relaxed',
+      'relaxed',
+    ]);
+    expect(result.batches[0].criteria).toMatchObject({
       sort: 'price',
       keptReferenceCount: 3,
       requiredCount: 0,
@@ -228,7 +234,7 @@ describe('runSimilarSearch', () => {
       usedMarketWeights: false,
       droppedCount: 0,
     });
-    expect(result.batches[1].criteria).toEqual({
+    expect(result.batches[1].criteria).toMatchObject({
       sort: 'weight',
       keptReferenceCount: 3,
       requiredCount: 0,

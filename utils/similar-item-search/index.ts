@@ -132,3 +132,12 @@ export type {
   WeightProvider,
   WeightProviderInput,
 } from './run-types';
+export {
+  batchFilterRows,
+  batchFiltersOf,
+  draftStatBound,
+  type SimilarBatchFilterRow,
+  type SimilarBatchFilterStatus,
+  type SimilarBatchFilters,
+  type SimilarFilterBound,
+} from './batch-filters';

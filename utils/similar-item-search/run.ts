@@ -3,6 +3,7 @@
  * 結合 Almost 的「`count` 防偏科 + 動態市場權重 + 預算上限階梯 + 深入補查」與 PoB 的「截斷偵測二分法」，
  * 只在使用者按下開始／深入搜尋時執行，請求數與抓取量皆有上限。
  */
+import { batchFilterRows, batchFiltersOf } from './batch-filters';
 import {
   dominantListingCurrency,
   listingPriceOf,
@@ -391,6 +392,7 @@ class SimilarRun {
       usedMarketWeights: hasWeightGroup && weighting.usedMarketWeights,
       droppedCount: query.dropped.length,
       ...(options.craft ? { craftAffix: options.craft.affix } : {}),
+      filterRows: batchFilterRows(this.draft, batchFiltersOf(query.body)),
     };
     this.searches += 1;
     this.emit({

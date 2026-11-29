@@ -3,6 +3,7 @@ import { computed, ref, watch, type PropType } from 'vue';
 import {
   ArrowLeft,
   ArrowUpDown,
+  ChevronDown,
   Filter,
   GripHorizontal,
   Loader2,
@@ -35,6 +36,7 @@ import type { PoeVersion } from '@/utils/trade-context';
 import { resolveFilterOptionLabel } from '@/utils/trade-label-resolver';
 import type { SimilarSessionState } from '@/entrypoints/content/logic/similar-search-session';
 import type { SimilarSidebarPosition } from '@/entrypoints/content/logic/similar-search-panel-host';
+import SimilarBatchFilters from './SimilarBatchFilters.vue';
 import SimilarDraftEditor from './SimilarDraftEditor.vue';
 import SimilarDroppedNotice from './SimilarDroppedNotice.vue';
 import SimilarParetoChart from './SimilarParetoChart.vue';
@@ -219,6 +221,10 @@ function formatCriteriaPart(part: BatchCriteriaPart): string {
       return t('similarSearch.batchCriteria.dropped', { count: String(part.count) });
   }
 }
+
+/** 「本批條件」展開狀態：切換分頁時保留，方便逐批比對 */
+const batchFiltersOpen = ref(false);
+const activeFilterRows = computed(() => activeBatch.value?.criteria?.filterRows ?? []);
 
 const activeBatchCriteriaLabels = computed(() =>
   batchCriteriaPartsOf(activeBatch.value, props.state.batches).map(formatCriteriaPart),
@@ -538,7 +544,30 @@ function handleHeaderDblClick(event: MouseEvent): void {
               <span class="min-w-0 flex-1 text-foreground/90">{{
                 activeBatchCriteriaLabels.join(' · ')
               }}</span>
+              <Button
+                v-if="activeFilterRows.length > 0"
+                size="sm"
+                variant="ghost"
+                class="-my-[var(--pxd-space-xs)] shrink-0"
+                data-similar-batch-filters-toggle
+                :aria-expanded="batchFiltersOpen"
+                @click="batchFiltersOpen = !batchFiltersOpen"
+              >
+                {{ t('similarSearch.batchFilter.toggle') }}
+                <ChevronDown
+                  class="size-[var(--control-icon-sm)] transition-transform"
+                  :class="batchFiltersOpen ? 'rotate-180' : ''"
+                  aria-hidden="true"
+                />
+              </Button>
             </div>
+            <SimilarBatchFilters
+              v-if="batchFiltersOpen && activeFilterRows.length > 0"
+              class="border-t border-border/40 bg-muted/10"
+              :rows="activeFilterRows"
+              :draft="state.draft"
+              :translate-line="translateLine"
+            />
 
             <!-- 情境式 2D 價格 vs 相似度 Pareto 散佈圖（彙整常駐；單一批次僅在有價差分布時顯示） -->
             <SimilarParetoChart
