@@ -16,6 +16,8 @@ import {
   runDeeperSimilarSearch,
   runSimilarSearch,
   sameCurrencyPriceOf,
+  scoreSimilarity,
+  type CraftPlanner,
   type FetchedResult,
   type ParetoChartData,
   type ResultFieldSort,
@@ -128,6 +130,14 @@ export interface SimilarSessionDeps {
     league: string,
   ) => Promise<((result: FetchedResult) => number | undefined) | undefined>;
   /** 依 mods-tiers 計算草稿各詞綴的「降一階」門檻建議 */
+  /**
+   * PoE 1 的 CraftPlanner（依 `mods-tiers.json` 的工藝台池）；載入失敗或沒有資料時回傳 undefined，執行照常、不加工。
+   * PoE 2 不會呼叫。
+   */
+  loadCraftPlanner?: (
+    draft: SimilarSearchDraft,
+    englishStatText: (statId: string) => string | undefined,
+  ) => Promise<CraftPlanner | undefined>;
   loadTierDropSuggestions?: (
     draft: SimilarSearchDraft,
   ) => Promise<Record<string, TierDropSuggestion>>;
@@ -226,6 +236,8 @@ export class SimilarSearchSession {
   private initialDraft?: SimilarSearchDraft;
   private priceInDivine?: (result: FetchedResult) => number | undefined;
   private priceInBase?: (result: FetchedResult) => number | undefined;
+  /** 這次執行的 PoE 1 CraftPlanner（PoE 2 或載入失敗時為 undefined） */
+  private craftPlanner?: CraftPlanner;
   /** 沒有匯率時，取回的帶價物品中過半的通貨（同幣別價格軸；判定後本次執行不再變動） */
   private sameCurrency?: string;
   private continuation?: SimilarRunContinuation;
@@ -405,13 +417,18 @@ export class SimilarSearchSession {
       canSearchDeeper: false,
       paretoChart: undefined,
     });
-    const [priceInDivine, priceInBase] = await Promise.all([
+    const englishStatText = this.englishStatText;
+    const [priceInDivine, priceInBase, craftPlanner] = await Promise.all([
       this.deps.loadPriceInDivine?.(league).catch(() => undefined),
       this.deps.loadPriceInBase?.(league).catch(() => undefined),
+      this.deps.version === 'poe1'
+        ? this.deps.loadCraftPlanner?.(draft, englishStatText).catch(() => undefined)
+        : undefined,
     ]);
     if (token !== this.runToken) return;
     this.priceInDivine = priceInDivine;
     this.priceInBase = priceInBase;
+    this.craftPlanner = craftPlanner;
     const priceOrderAvailable = Boolean(priceInDivine);
     const sortMode: SimilarSortMode = priceOrderAvailable ? this.state.sortMode : 'similarity';
     this.committedSortMode = sortMode;
@@ -469,6 +486,7 @@ export class SimilarSearchSession {
       sortMode,
       ...(this.priceInDivine ? { priceInDivine: this.priceInDivine } : {}),
       ...(this.priceInBase ? { priceInBase: this.priceInBase } : {}),
+      ...(this.craftPlanner ? { craftPlanner: this.craftPlanner } : {}),
       signal,
       ...(this.deps.now ? { now: this.deps.now } : {}),
       remember: (results, searchId) => {
@@ -543,10 +561,16 @@ export class SimilarSearchSession {
         ? [...this.fetchedEntries.values()]
         : existing.results.map((item) => item.entry);
     const orderingPrice = this.priceInDivine ?? this.sameCurrencyPrice();
-    const results = orderBySimilarity(this.state.draft, baseEntries, {
-      englishStatText: this.englishStatText,
+    // 沿用執行流程已算好的分數與 Craft Plan（加工後的 Similarity 與 Effective Cost），不重新評估
+    const scoredById = new Map(existing.results.map((item) => [item.id, item]));
+    const draft = this.state.draft;
+    const englishStatText = this.englishStatText;
+    const results = orderBySimilarity(draft, baseEntries, {
+      englishStatText,
       sortMode: mode,
       ...(orderingPrice ? { priceOf: orderingPrice } : {}),
+      evaluate: (entry) =>
+        scoredById.get(entry.id) ?? scoreSimilarity(draft, entry.item, { englishStatText }),
     });
     const updated: SimilarBatch = { ...existing, results };
     const nextBatches = this.state.batches.map((batch) =>

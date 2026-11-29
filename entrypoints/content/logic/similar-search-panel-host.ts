@@ -327,6 +327,7 @@ export function mountSimilarSearchPanelHost(input: {
           version,
           homeKey: HOME_BATCH_KEY,
           translateLine,
+          craftStatText: (statId: string) => session.activeView()?.englishStatText(statId),
           detached: dragPosition.value !== null,
           dragging: isDragging.value,
           sidebarPosition: sidebarPosition.value,

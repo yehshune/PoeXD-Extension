@@ -39,6 +39,7 @@ import type { SimilarSidebarPosition } from '@/entrypoints/content/logic/similar
 import SimilarDraftEditor from './SimilarDraftEditor.vue';
 import SimilarDroppedNotice from './SimilarDroppedNotice.vue';
 import SimilarParetoChart from './SimilarParetoChart.vue';
+import type { CraftStatText } from './craft-plan-text';
 import {
   batchCriteriaPartsOf,
   droppedStatLabels,
@@ -73,6 +74,11 @@ const props = defineProps({
   /** 共用詞綴行翻譯器；未載入或英文語系時為 undefined，保留原文 */
   translateLine: {
     type: Function as PropType<DraftLineTranslator>,
+    default: undefined,
+  },
+  /** 詞綴代碼 → 市集寫法（Pareto 圖的 Craft Plan 提示用） */
+  craftStatText: {
+    type: Function as PropType<CraftStatText>,
     default: undefined,
   },
 });
@@ -177,6 +183,10 @@ function formatCriteriaPart(part: BatchCriteriaPart): string {
       });
     case 'strictStats':
       return t('similarSearch.batchCriteria.strictStats', { count: String(part.count) });
+    case 'craftSlot':
+      return t('similarSearch.batchCriteria.craftSlot', {
+        affix: t(`similarSearch.craft.affix.${part.affix}` as I18nKey),
+      });
     case 'countGate':
       return t('similarSearch.batchCriteria.countGate', {
         min: String(part.min),
@@ -216,7 +226,18 @@ const progressPercent = computed(() => {
   return Math.min(100, Math.max(15, Math.round((step / Math.max(1, max)) * 100)));
 });
 
+/** craft 分頁提示：要求哪一類空的或工藝詞綴位置、拿掉了哪條參考詞綴 */
+function tabTitle(tab: SimilarTabView): string | undefined {
+  if (tab.kind !== 'craft' || !tab.craft) return undefined;
+  const [stat] = droppedStatLabels([tab.craft.statKey], props.state.draft, props.translateLine);
+  return t('similarSearch.tab.craftTitle', {
+    affix: t(`similarSearch.craft.affix.${tab.craft.affix}` as I18nKey),
+    stat: stat ?? tab.craft.statKey,
+  });
+}
+
 function tabLabel(tab: SimilarTabView): string {
+  if (tab.kind === 'craft') return t('similarSearch.tab.craft', { n: String(tab.index ?? 1) });
   if (tab.kind === 'relaxed') return t('similarSearch.tab.relaxed', { n: String(tab.index ?? 1) });
   if (tab.kind === 'staircase') {
     return tab.priceMax !== undefined
@@ -476,7 +497,9 @@ function handleHeaderDblClick(event: MouseEvent): void {
             size="sm"
             :variant="state.activeKey === tab.key ? 'default' : 'secondary'"
             :data-similar-tab="tab.key"
+            :data-similar-tab-kind="tab.kind"
             :aria-pressed="state.activeKey === tab.key"
+            :title="tabTitle(tab)"
             :disabled="running"
             @click="emit('activate', tab.key)"
           >
@@ -529,6 +552,7 @@ function handleHeaderDblClick(event: MouseEvent): void {
               v-if="state.paretoChart"
               :chart="state.paretoChart"
               :scoped="!isViewingSimilarity"
+              :stat-text="craftStatText"
               @locate="(id) => emit('locate-result', id)"
             />
 

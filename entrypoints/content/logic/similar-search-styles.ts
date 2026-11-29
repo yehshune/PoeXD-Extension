@@ -10,6 +10,8 @@ export const RESULT_SIMILAR_LOCATE_CLASS = 'poexd-similar-locate';
 const MET = 'oklch(0.72 0.15 150)';
 const WITHIN = 'oklch(0.8 0.13 85)';
 const MISSING = 'oklch(0.65 0.18 25)';
+/** 本身沒達到、套用 Craft Plan 後達到（PoE 1）：與缺少的紅色區分 */
+const CRAFTABLE = 'oklch(0.74 0.12 300)';
 
 export const SIMILAR_SEARCH_BUTTON_CSS = `
   .${RESULT_SIMILAR_BUTTON_CLASS} {
@@ -44,6 +46,14 @@ export const SIMILAR_SEARCH_MARKS_CSS = `
   [${RESULT_SIMILAR_MARK_ATTR}="met"] { --poexd-similar-mark-color: ${MET}; }
   [${RESULT_SIMILAR_MARK_ATTR}="within"] { --poexd-similar-mark-color: ${WITHIN}; }
   [${RESULT_SIMILAR_MARK_ATTR}="missing"] { --poexd-similar-mark-color: ${MISSING}; }
+  [${RESULT_SIMILAR_MARK_ATTR}="craftable"] {
+    --poexd-similar-mark-color: ${CRAFTABLE};
+    background-image: repeating-linear-gradient(135deg, color-mix(in oklch, ${CRAFTABLE} 18%, transparent) 0 4px, transparent 4px 8px);
+  }
+  .${RESULT_SIMILAR_BADGE_CLASS}[data-craft="true"] {
+    border-style: dashed;
+    cursor: help;
+  }
   .resultset .row.${RESULT_SIMILAR_LOCATE_CLASS} {
     outline: 2px solid oklch(0.858 0.068 82.8);
     outline-offset: -2px;

@@ -323,4 +323,49 @@ describe('找相似面板的列轉換', () => {
       { kind: 'aggregated', batches: 3, items: 1 },
     ]);
   });
+
+  it('craft 探測各自是一個帶序號的分頁，條件摘要標示空的或工藝詞綴位置', () => {
+    const craftBatch = (stepIndex: number, affix: 'prefix' | 'suffix'): SimilarBatch => ({
+      key: `craft-${stepIndex}`,
+      kind: 'craft',
+      stepIndex,
+      total: 4,
+      inexact: false,
+      priceMax: 120,
+      priceCurrency: 'chaos',
+      craft: { statKey: 'pseudo.pseudo_total_life', affix },
+      criteria: {
+        sort: 'price',
+        keptReferenceCount: 2,
+        requiredCount: 0,
+        strictThresholds: true,
+        propertyCount: 0,
+        usedMarketWeights: false,
+        droppedCount: 0,
+        craftAffix: affix,
+      },
+      results: [],
+    });
+    const strict: SimilarBatch = {
+      key: 'strict',
+      kind: 'strict',
+      total: 12,
+      inexact: false,
+      results: [],
+    };
+    const tabs = tabsOf([strict, craftBatch(1, 'prefix'), craftBatch(2, 'suffix')], 'home');
+    expect(tabs.map((tab) => [tab.key, tab.kind, tab.index])).toEqual([
+      ['home', 'home', undefined],
+      ['strict', 'strict', undefined],
+      ['craft-1', 'craft', 1],
+      ['craft-2', 'craft', 2],
+    ]);
+    expect(tabs[2].craft).toEqual({ statKey: 'pseudo.pseudo_total_life', affix: 'prefix' });
+    expect(batchCriteriaPartsOf(craftBatch(2, 'suffix'), [])).toEqual([
+      { kind: 'strictStats', count: 2 },
+      { kind: 'craftSlot', affix: 'suffix' },
+      { kind: 'priceMax', label: '120c' },
+      { kind: 'sortPrice' },
+    ]);
+  });
 });

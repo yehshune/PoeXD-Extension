@@ -6,6 +6,7 @@ import {
   defaultCountMin,
   type DraftStat,
   type SimilarBatch,
+  type SimilarCraftProbeTarget,
   type SimilarPriceCurrency,
   type SimilarSearchDraft,
   type StatDomainChoice,
@@ -73,6 +74,8 @@ export interface SimilarTabView {
   priceMin?: number;
   priceMax?: number;
   priceCurrency?: SimilarPriceCurrency;
+  /** craft 探測拿掉的參考詞綴與詞綴類型（分頁提示用） */
+  craft?: SimilarCraftProbeTarget;
 }
 
 /**
@@ -87,7 +90,10 @@ export function tabsOf(batches: readonly SimilarBatch[], homeKey: string): Simil
   const otherTabs: SimilarTabView[] = [];
   for (const batch of batches) {
     const numbered =
-      batch.kind === 'relaxed' || batch.kind === 'staircase' || batch.kind === 'deeper';
+      batch.kind === 'relaxed' ||
+      batch.kind === 'staircase' ||
+      batch.kind === 'deeper' ||
+      batch.kind === 'craft';
     const nextCount = numbered ? (counters[batch.kind] ?? 0) + 1 : undefined;
     if (numbered && nextCount !== undefined) counters[batch.kind] = nextCount;
     const index = numbered ? (batch.stepIndex ?? nextCount) : undefined;
@@ -100,6 +106,7 @@ export function tabsOf(batches: readonly SimilarBatch[], homeKey: string): Simil
       ...(batch.priceMin !== undefined ? { priceMin: batch.priceMin } : {}),
       ...(batch.priceMax !== undefined ? { priceMax: batch.priceMax } : {}),
       ...(batch.priceCurrency !== undefined ? { priceCurrency: batch.priceCurrency } : {}),
+      ...(batch.craft ? { craft: batch.craft } : {}),
     };
     if (batch.kind === 'similarity') similarityTabs.push(view);
     else otherTabs.push(view);
@@ -133,6 +140,7 @@ export function droppedStatLabels(
 export type BatchCriteriaPart =
   | { kind: 'aggregated'; batches: number; items: number }
   | { kind: 'strictStats'; count: number }
+  | { kind: 'craftSlot'; affix: 'prefix' | 'suffix' }
   | { kind: 'countGate'; min: number; total: number }
   | { kind: 'requiredStats'; count: number }
   | { kind: 'properties'; count: number }
@@ -164,6 +172,7 @@ export function batchCriteriaPartsOf(
   if (criteria) {
     if (criteria.strictThresholds && criteria.keptReferenceCount > 0) {
       parts.push({ kind: 'strictStats', count: criteria.keptReferenceCount });
+      if (criteria.craftAffix) parts.push({ kind: 'craftSlot', affix: criteria.craftAffix });
     } else if (batch.countMin !== undefined && criteria.keptReferenceCount > 0) {
       parts.push({
         kind: 'countGate',

@@ -15,6 +15,7 @@ import { convertPrice, type CurrencyRateSnapshot } from '@/utils/price-compariso
 import {
   baseCurrencyOf,
   computeTierDropSuggestions,
+  createCraftPlanner,
   type FetchedResult,
 } from '@/utils/similar-item-search';
 import { provideSimilarSearchEntry } from '@/utils/similar-search-entry';
@@ -266,6 +267,13 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
         modTypesForTradeCategory(version, draft.category, draft.baseType),
       );
     },
+    // PoE 1 Craft Plan：同一份 mods-tiers.json 的工藝台池（session 只在 PoE 1 呼叫）
+    loadCraftPlanner: async (draft, englishStatText) =>
+      createCraftPlanner({
+        artifact: await loadModsTiersArtifact(version),
+        allowedTypes: modTypesForTradeCategory(version, draft.category, draft.baseType),
+        englishStatText,
+      }),
     locateResult: (id) => rowLocator.locate(id),
     createTransport: (league) =>
       createSimilarTradeTransport({

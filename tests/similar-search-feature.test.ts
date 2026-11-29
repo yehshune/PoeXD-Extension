@@ -344,6 +344,7 @@ describe('找相似面板草稿詞綴共用漢化', () => {
     };
     const fakeSession = {
       getState: () => state,
+      activeView: () => ({ englishStatText }),
       subscribe: (listener: (next: SimilarSessionState) => void) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -530,6 +531,7 @@ describe('找相似面板草稿詞綴共用漢化', () => {
               basePrice: 10,
               similarity: 0.7,
               excess: 0,
+              craftable: false,
               onFrontier: true,
               x: 0,
               y: 0.3,
@@ -541,6 +543,27 @@ describe('找相似面板草稿詞綴共用漢化', () => {
               basePrice: 100,
               similarity: 0.95,
               excess: 0,
+              listedBasePrice: 70,
+              craftable: true,
+              craftPlan: {
+                steps: [
+                  {
+                    kind: 'bench',
+                    statId: 'explicit.stat_3299347043',
+                    affix: 'prefix',
+                    value: 85,
+                    min: 71,
+                    cost: [{ currency: 'chaos', amount: 30 }],
+                    estimated: true,
+                  },
+                ],
+                cost: [{ currency: 'chaos', amount: 30 }],
+                projection: {
+                  stats: {},
+                  properties: {},
+                  baseline: { stats: {}, properties: {} },
+                },
+              },
               onFrontier: true,
               x: 1,
               y: 0.9,
@@ -554,6 +577,7 @@ describe('找相似面板草稿詞綴共用漢化', () => {
               basePrice: 10,
               similarity: 0.7,
               excess: 0,
+              craftable: false,
               onFrontier: true,
               x: 0,
               y: 0.3,
@@ -565,6 +589,27 @@ describe('找相似面板草稿詞綴共用漢化', () => {
               basePrice: 100,
               similarity: 0.95,
               excess: 0,
+              listedBasePrice: 70,
+              craftable: true,
+              craftPlan: {
+                steps: [
+                  {
+                    kind: 'bench',
+                    statId: 'explicit.stat_3299347043',
+                    affix: 'prefix',
+                    value: 85,
+                    min: 71,
+                    cost: [{ currency: 'chaos', amount: 30 }],
+                    estimated: true,
+                  },
+                ],
+                cost: [{ currency: 'chaos', amount: 30 }],
+                projection: {
+                  stats: {},
+                  properties: {},
+                  baseline: { stats: {}, properties: {} },
+                },
+              },
               onFrontier: true,
               x: 1,
               y: 0.9,
@@ -588,6 +633,17 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       expect(shadow?.querySelector('[data-similar-pareto]')).not.toBeNull();
       expect(shadow?.querySelector('[data-similar-sort]')).not.toBeNull();
       expect(shadow?.querySelectorAll('[data-pareto-point]').length).toBe(2);
+      // 直接可用為實心圓、需要加工為空心菱形（附圖例與 Craft Plan 提示）
+      expect(
+        shadow?.querySelector('[data-pareto-point="p1"]')?.getAttribute('data-pareto-shape'),
+      ).toBe('circle');
+      const diamond = shadow?.querySelector('[data-pareto-point="p2"]');
+      expect(diamond?.getAttribute('data-pareto-shape')).toBe('diamond');
+      expect(diamond?.getAttribute('fill')).toBe('none');
+      expect(diamond?.querySelector('title')?.textContent).toContain('加工方案');
+      expect(
+        shadow?.querySelector('[data-similar-pareto-legend="diamond"]')?.textContent,
+      ).toContain('可加工');
 
       // 切到單一批次（strict）：顯示該批次條件摘要，隱藏彙整排序；有價差時仍顯示本批 Pareto
       emitState({ ...doneState, activeKey: 'strict' });
