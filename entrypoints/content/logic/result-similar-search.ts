@@ -1,12 +1,18 @@
 /**
  * 找相似（ADR-0020）在官方結果列上的兩件事：
  * - 「相似」按鈕：只出現在可以找相似的稀有裝備上，按下時交給工作階段開啟面板。
- * - 顯示找相似的批次時，每列加上 Similarity 標章，詞綴行標記達到原數值／在容忍度內／缺少。
+ * - 顯示找相似的批次時，每列加上 Similarity 標章，詞綴行標記達到原數值／在容忍度內／加工後達到／缺少；
+ *   PoE 1 需要加工的物品在標章後附簡短加工標籤，懸停顯示 Craft Plan 的步驟與成本。
  */
+import {
+  craftPlanDetailLines,
+  craftPlanShortLabel,
+} from '@/utils/similar-item-search/craft-plan-text';
 import { t } from '@/utils/i18n';
 import {
   draftKeysOfStatId,
   isSimilarSearchEligible,
+  type CraftPlan,
   type SimilarBatch,
   type SimilarSearchDraft,
   type SimilarityMark,
@@ -127,12 +133,15 @@ export interface SimilarMarksView {
   batch: SimilarBatch;
   draft: SimilarSearchDraft;
   englishStatText: (statId: string) => string | undefined;
+  /** 面板共用的詞綴行翻譯器（ADR-0011，Craft Plan 提示用）；省略或翻不到時保留英文 */
+  translateLine?: (line: string) => string | undefined;
 }
 
 interface RowScore {
   similarity: number;
   excess: number;
   marks: Record<string, SimilarityMark>;
+  craftPlan?: CraftPlan;
 }
 
 const levelOf = (similarity: number): string =>
@@ -150,7 +159,14 @@ export class ResultSimilarMarksAdapter {
     this.scores = new Map(
       (view?.batch.results ?? []).map((result) => [
         result.id,
-        { similarity: result.similarity, excess: result.excess ?? 0, marks: result.marks },
+        {
+          similarity: result.similarity,
+          excess: result.excess ?? 0,
+          marks: result.marks,
+          ...(result.craftPlan && result.craftPlan.steps.length > 0
+            ? { craftPlan: result.craftPlan }
+            : {}),
+        },
       ]),
     );
     const root = this.doc.querySelector(TRADE_RESULTS_SELECTOR);
@@ -186,13 +202,30 @@ export class ResultSimilarMarksAdapter {
     }
     const percent = Math.round(score.similarity * 100);
     const excessPercent = Math.round(score.excess * 100);
-    badge.textContent =
+    const similarityText =
       score.similarity >= 1 && excessPercent >= MIN_EXCESS_PERCENT
         ? t('similarSearch.badgeExcess', {
             percent: String(percent),
             excess: String(excessPercent),
           })
         : t('similarSearch.badge', { percent: String(percent) });
+    if (score.craftPlan) {
+      badge.textContent = t('similarSearch.craft.badge', {
+        similarity: similarityText,
+        craft: craftPlanShortLabel(score.craftPlan),
+      });
+      badge.setAttribute('data-craft', 'true');
+      badge.setAttribute(
+        'title',
+        craftPlanDetailLines(score.craftPlan, view.englishStatText, {
+          ...(view.translateLine ? { translateLine: view.translateLine } : {}),
+        }).join('\n'),
+      );
+    } else {
+      badge.textContent = similarityText;
+      badge.removeAttribute('data-craft');
+      badge.removeAttribute('title');
+    }
     badge.setAttribute('data-level', levelOf(score.similarity));
     row.querySelectorAll(STAT_FIELD_SELECTOR).forEach((field) => {
       const statId = (field.getAttribute('data-field') ?? '').replace(/^stat\./, '');

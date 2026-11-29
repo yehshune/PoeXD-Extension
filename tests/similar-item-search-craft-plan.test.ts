@@ -1,0 +1,405 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createCraftPlanner,
+  createSimilarSearchDraft,
+  scoreSimilarity,
+  type CraftPlanner,
+  type SimilarSearchDraft,
+} from '@/utils/similar-item-search';
+import {
+  CHEST_TYPES,
+  STAT,
+  chestBenchArtifact,
+  craftCandidate,
+} from './helpers/craft-bench-fixtures';
+import { chestDraft, englishStatText, referenceStat } from './helpers/similar-search-fixtures';
+
+function planner(artifact = chestBenchArtifact()): CraftPlanner {
+  const created = createCraftPlanner({ artifact, allowedTypes: CHEST_TYPES, englishStatText });
+  if (!created) throw new Error('planner expected');
+  return created;
+}
+
+/** 生命 100（門檻 80）、元素抗性總和 90（門檻 72）、閃避增幅 50（門檻 40）；全為 T1 */
+const draft = chestDraft();
+
+describe('CraftPlanner：craft 探測的工藝台上限檢查', () => {
+  it('只挑門檻不超過該類別工藝台最大值的參考詞綴（生命 85、閃避 74 可以；抗性總和 72 > 單抗 35 不行）', () => {
+    const probes = planner().probes(draft);
+    expect(probes.map((probe) => probe.statKey).sort()).toEqual(
+      ['explicit.stat_124859000', 'pseudo.pseudo_total_life'].sort(),
+    );
+    expect(probes.every((probe) => probe.affix === 'prefix')).toBe(true);
+    expect(probes.find((probe) => probe.statKey === 'pseudo.pseudo_total_life')?.benchMax).toBe(85);
+  });
+
+  it('門檻高於工藝台最大值時拒絕，即使來源那一行本身就是工藝詞綴', () => {
+    const raised: SimilarSearchDraft = {
+      ...draft,
+      stats: draft.stats.map((stat) =>
+        stat.key === 'pseudo.pseudo_total_life'
+          ? { ...stat, threshold: 90, customized: true, crafted: true }
+          : stat,
+      ),
+    };
+    expect(
+      planner()
+        .probes(raised)
+        .map((probe) => probe.statKey),
+    ).toEqual(['explicit.stat_124859000']);
+  });
+
+  it('其他類別專用的工藝（戒指 +120 生命）不算進胸甲的工藝台上限', () => {
+    const raised: SimilarSearchDraft = {
+      ...draft,
+      stats: draft.stats.map((stat) =>
+        stat.key === 'pseudo.pseudo_total_life' ? { ...stat, threshold: 100 } : stat,
+      ),
+    };
+    expect(
+      planner()
+        .probes(raised)
+        .map((probe) => probe.statKey),
+    ).not.toContain('pseudo.pseudo_total_life');
+  });
+
+  it('來源是工藝詞綴的行優先，其次是非核心錨點的詞綴，最多 2 個且不重複', () => {
+    const mixed: SimilarSearchDraft = {
+      ...draft,
+      stats: [
+        referenceStat('pseudo.pseudo_total_life', 100),
+        { ...referenceStat('pseudo.pseudo_total_elemental_resistance', 30), tier: 4 },
+        { ...referenceStat(STAT.evasion, 50), tier: undefined, crafted: true },
+      ],
+    };
+    const probes = planner().probes(mixed);
+    expect(probes.map((probe) => probe.statKey)).toEqual([
+      STAT.evasion,
+      'pseudo.pseudo_total_elemental_resistance',
+    ]);
+    expect(probes.map((probe) => probe.affix)).toEqual(['prefix', 'suffix']);
+  });
+
+  it('第二個探測優先換另一種詞綴位置（後綴）；沒有其他位置可探測時才用同一種', () => {
+    /** 沒有工藝台可補的 T1 詞綴：只當核心錨點 */
+    const anchor = referenceStat('explicit.stat_1000000001', 10);
+    const spread: SimilarSearchDraft = {
+      ...draft,
+      stats: [
+        anchor,
+        { ...referenceStat('pseudo.pseudo_total_elemental_resistance', 30), tier: 2 },
+        { ...referenceStat('pseudo.pseudo_total_life', 100), tier: 3 },
+        { ...referenceStat(STAT.evasion, 50), tier: 4 },
+      ],
+    };
+    const probes = planner().probes(spread);
+    expect(probes.map((probe) => [probe.statKey, probe.affix])).toEqual([
+      [STAT.evasion, 'prefix'],
+      ['pseudo.pseudo_total_elemental_resistance', 'suffix'],
+    ]);
+
+    const prefixesOnly: SimilarSearchDraft = {
+      ...spread,
+      stats: spread.stats.filter((stat) => stat.key !== 'pseudo.pseudo_total_elemental_resistance'),
+    };
+    expect(
+      planner()
+        .probes(prefixesOnly)
+        .map((probe) => probe.statKey),
+    ).toEqual([STAT.evasion, 'pseudo.pseudo_total_life']);
+  });
+
+  it('同一條工藝台詞綴只探測一次（混合抗性工藝同時補元素抗性總和與混沌抗性）', () => {
+    /** 把火抗工藝當成「火焰與混沌抗性」混合工藝：兩個草稿鍵都只能靠它補足 */
+    const hybridText = (statId: string) =>
+      statId === STAT.fire ? '+#% to Fire and Chaos Resistances' : englishStatText(statId);
+    const hybrid = createCraftPlanner({
+      artifact: chestBenchArtifact(),
+      allowedTypes: CHEST_TYPES,
+      englishStatText: hybridText,
+    })!;
+    const duplicated: SimilarSearchDraft = {
+      ...draft,
+      stats: [
+        { ...referenceStat('pseudo.pseudo_total_chaos_resistance', 30), tier: 4 },
+        { ...referenceStat('pseudo.pseudo_total_elemental_resistance', 30), tier: 3 },
+      ],
+    };
+    // 混沌抗性只能靠火焰混合工藝；元素抗性總和最好的也是它（同為 35），不再探測第二次
+    expect(hybrid.probes(duplicated).map((probe) => probe.statKey)).toEqual([
+      'pseudo.pseudo_total_chaos_resistance',
+    ]);
+  });
+
+  it('從 Source Item 推導草稿時，工藝詞綴的那一行標記為 crafted', () => {
+    const source = craftCandidate('source', [
+      { stat: STAT.life, value: 80, tier: 'P2' },
+      { stat: STAT.evasion, value: 60, domain: 'crafted' },
+    ]);
+    const derived = createSimilarSearchDraft(source.item, { version: 'poe1', englishStatText });
+    const evasion = derived?.stats.find((stat) => stat.key === 'explicit.stat_124859000');
+    expect(evasion?.crafted).toBe(true);
+    expect(derived?.stats.find((stat) => stat.key === 'pseudo.pseudo_total_life')?.crafted).toBe(
+      undefined,
+    );
+  });
+
+  it('PoE 2 不跑 craft 探測', () => {
+    expect(planner().probes({ ...draft, version: 'poe2' })).toEqual([]);
+  });
+});
+
+describe('CraftPlanner：候選物品的 Craft Plan', () => {
+  const resistanceSuffixes = [
+    { stat: STAT.fire, value: 45, tier: 'S1' },
+    { stat: STAT.cold, value: 45, tier: 'S2' },
+  ];
+
+  it('有空前綴、缺生命：工藝台補上最高階生命，Similarity 以加工後計算，生命標記為 craftable', () => {
+    const candidate = craftCandidate('open-prefix', [
+      { stat: STAT.evasion, value: 50, tier: 'P1' },
+      ...resistanceSuffixes,
+    ]);
+    const plan = planner().plan(draft, candidate);
+    expect(plan?.steps).toEqual([
+      {
+        kind: 'bench',
+        statId: STAT.life,
+        affix: 'prefix',
+        value: 85,
+        min: 71,
+        cost: [{ currency: 'divine', amount: 1 }],
+        estimated: true,
+      },
+    ]);
+    expect(plan?.cost).toEqual([{ currency: 'divine', amount: 1 }]);
+    expect(plan?.projection.stats).toEqual({ 'pseudo.pseudo_total_life': 85 });
+
+    const raw = scoreSimilarity(draft, candidate.item, { englishStatText });
+    const crafted = scoreSimilarity(draft, candidate.item, {
+      englishStatText,
+      projection: plan!.projection,
+    });
+    expect(raw.marks['pseudo.pseudo_total_life']).toBe('missing');
+    expect(crafted.marks['pseudo.pseudo_total_life']).toBe('craftable');
+    expect(crafted.similarity).toBeGreaterThan(raw.similarity);
+  });
+
+  it('只差一點時選最便宜、剛好補足的階級', () => {
+    const lowLife = chestDraft({
+      stats: [
+        referenceStat('pseudo.pseudo_total_life', 30),
+        referenceStat('pseudo.pseudo_total_elemental_resistance', 90),
+      ],
+    });
+    const plan = planner().plan(
+      lowLife,
+      craftCandidate('cheap', [
+        { stat: STAT.evasion, value: 50, tier: 'P1' },
+        ...resistanceSuffixes,
+      ]),
+    );
+    expect(plan?.steps[0]).toMatchObject({ statId: STAT.life, value: 40, min: 26 });
+    expect(plan?.cost).toEqual([{ currency: 'chaos', amount: 4 }]);
+  });
+
+  it('groupIdx 互斥：已有一般生命詞綴時不能再工藝生命', () => {
+    const candidate = craftCandidate('has-life', [
+      { stat: STAT.life, value: 30, tier: 'P6' },
+      { stat: STAT.evasion, value: 50, tier: 'P1' },
+      ...resistanceSuffixes,
+    ]);
+    expect(planner().plan(draft, candidate)).toBeUndefined();
+  });
+
+  it('前綴已滿且沒有工藝詞綴時不建議工藝', () => {
+    const candidate = craftCandidate(
+      'full',
+      [{ stat: STAT.evasion, value: 50, tier: 'P1' }, ...resistanceSuffixes],
+      { item: { extended: { prefixes: 3, suffixes: 2 } } },
+    );
+    expect(planner().plan(draft, candidate)).toBeUndefined();
+  });
+
+  it('已有一條工藝詞綴時，洗掉後在同類位置重做（成本含重鑄石）', () => {
+    const candidate = craftCandidate(
+      'replace',
+      [
+        { stat: STAT.life, value: 100, tier: 'P1' },
+        { stat: STAT.evasion, value: 50, tier: 'P2' },
+        { stat: STAT.fire, value: 45, tier: 'S1' },
+        { stat: STAT.cold, value: 25, tier: 'S4' },
+        { stat: STAT.lightning, value: 16, domain: 'crafted' },
+      ],
+      { item: { extended: { prefixes: 3, suffixes: 3 } } },
+    );
+    const plan = planner().plan(draft, candidate);
+    expect(plan?.steps).toEqual([
+      {
+        kind: 'bench',
+        statId: STAT.lightning,
+        fromStatId: STAT.lightning,
+        affix: 'suffix',
+        value: 20,
+        min: 16,
+        cost: [
+          { currency: 'scour', amount: 1 },
+          { currency: 'chaos', amount: 20 },
+        ],
+        estimated: true,
+      },
+    ]);
+    expect(plan?.projection.stats['pseudo.pseudo_total_elemental_resistance']).toBe(90);
+  });
+
+  it('已有一條後綴工藝詞綴時，不能另外在空前綴補生命（工藝台一次只能一條）', () => {
+    const candidate = craftCandidate('suffix-crafted', [
+      { stat: STAT.evasion, value: 50, tier: 'P1' },
+      { stat: STAT.fire, value: 45, tier: 'S1' },
+      { stat: STAT.cold, value: 45, tier: 'S2' },
+      { stat: STAT.lightning, value: 16, domain: 'crafted' },
+    ]);
+    expect(planner().plan(draft, candidate)).toBeUndefined();
+  });
+
+  it('汙染或鏡像的物品不加工', () => {
+    const lines = [{ stat: STAT.evasion, value: 50, tier: 'P1' }, ...resistanceSuffixes];
+    expect(
+      planner().plan(draft, craftCandidate('corrupted', lines, { item: { corrupted: true } })),
+    ).toBeUndefined();
+    expect(
+      planner().plan(draft, craftCandidate('mirrored', lines, { item: { duplicated: true } })),
+    ).toBeUndefined();
+  });
+
+  it('PoE 2 不產生 Craft Plan', () => {
+    const candidate = craftCandidate('poe2', [
+      { stat: STAT.evasion, value: 50, tier: 'P1' },
+      ...resistanceSuffixes,
+    ]);
+    expect(planner().plan({ ...draft, version: 'poe2' }, candidate)).toBeUndefined();
+  });
+
+  it('官方工藝台成本同步後改用官方成本、不再標示為估算', () => {
+    const official = planner(
+      chestBenchArtifact({
+        craftCost: { EinharMasterIncreasedLife5_: { exalted: 3 } },
+      }),
+    );
+    const plan = official.plan(
+      draft,
+      craftCandidate('official', [
+        { stat: STAT.evasion, value: 50, tier: 'P1' },
+        ...resistanceSuffixes,
+      ]),
+    );
+    expect(plan?.steps[0]).toMatchObject({ cost: [{ currency: 'exalted', amount: 3 }] });
+    expect(plan?.steps[0].estimated).toBeUndefined();
+  });
+
+  it('官方成本可以有多種通貨（divine + sacred-orb），格式不對的成本退回保守估算', () => {
+    const plannerWith = (craftCost: Record<string, number>) =>
+      planner(chestBenchArtifact({ craftCost: { EinharMasterIncreasedLife5_: craftCost } }));
+    const candidate = craftCandidate('multi', [
+      { stat: STAT.evasion, value: 50, tier: 'P1' },
+      ...resistanceSuffixes,
+    ]);
+    expect(plannerWith({ divine: 4, 'sacred-orb': 1 }).plan(draft, candidate)?.cost).toEqual([
+      { currency: 'divine', amount: 4 },
+      { currency: 'sacred-orb', amount: 1 },
+    ]);
+    const invalid = plannerWith({ divine: -1 }).plan(draft, candidate);
+    expect(invalid?.steps[0]).toMatchObject({
+      cost: [{ currency: 'divine', amount: 1 }],
+      estimated: true,
+    });
+  });
+});
+
+describe('CraftPlanner：Harvest 元素抗性互換與品質', () => {
+  /** 讓單一抗性不合併成總和，直接以各元素的代碼比較（驗證互換本身） */
+  const perElementText = (statId: string) =>
+    /stat_(3372524247|4220027924|1671376347)$/.test(statId) ? undefined : englishStatText(statId);
+  const perElementPlanner = () =>
+    createCraftPlanner({
+      artifact: chestBenchArtifact(),
+      allowedTypes: CHEST_TYPES,
+      englishStatText: perElementText,
+    })!;
+  const fireDraft = chestDraft({
+    stats: [referenceStat(STAT.fire, 40), referenceStat(STAT.cold, 40)],
+  });
+  const full = { item: { extended: { prefixes: 1, suffixes: 3 } } };
+
+  it('缺火抗、有雷抗：把雷抗轉成火抗', () => {
+    const candidate = craftCandidate(
+      'swap',
+      [
+        { stat: STAT.cold, value: 40, tier: 'S1' },
+        { stat: STAT.lightning, value: 40, tier: 'S2' },
+      ],
+      full,
+    );
+    const plan = perElementPlanner().plan(fireDraft, candidate);
+    expect(plan?.steps).toEqual([
+      {
+        kind: 'harvest',
+        fromStatId: STAT.lightning,
+        statId: STAT.fire,
+        value: 40,
+        cost: [{ currency: 'chaos', amount: 20 }],
+        estimated: true,
+      },
+    ]);
+    expect(plan?.projection.stats[STAT.fire]).toBe(40);
+  });
+
+  it('火、冰、雷三種抗性都已在物品上時不能互換', () => {
+    const candidate = craftCandidate(
+      'locked',
+      [
+        { stat: STAT.fire, value: 5, tier: 'S9' },
+        { stat: STAT.cold, value: 40, tier: 'S1' },
+        { stat: STAT.lightning, value: 40, tier: 'S2' },
+      ],
+      full,
+    );
+    expect(perElementPlanner().plan(fireDraft, candidate)).toBeUndefined();
+  });
+
+  it('汙染或鏡像的物品不能互換', () => {
+    const lines = [
+      { stat: STAT.cold, value: 40, tier: 'S1' },
+      { stat: STAT.lightning, value: 40, tier: 'S2' },
+    ];
+    for (const extra of [{ corrupted: true }, { duplicated: true }]) {
+      const candidate = craftCandidate('blocked', lines, { item: { ...full.item, ...extra } });
+      expect(perElementPlanner().plan(fireDraft, candidate)).toBeUndefined();
+    }
+  });
+
+  it('品質未滿 20% 且防禦只在補滿品質後才達門檻時，Craft Plan 加上補品質', () => {
+    const evasionDraft = chestDraft({
+      stats: [],
+      properties: [{ id: 'ev', value: 600, enabled: true, threshold: 480, customized: false }],
+    });
+    const quality = (value: string) => [
+      { name: 'Quality', values: [[value, 1]], displayMode: 0, type: 6 },
+    ];
+    const candidate = craftCandidate('quality', [{ stat: STAT.evasion, value: 50, tier: 'P1' }], {
+      item: { extended: { ev: 500 }, properties: quality('+0%') },
+    });
+    const plan = planner().plan(evasionDraft, candidate);
+    expect(plan?.steps.map((step) => step.kind)).toEqual(['quality']);
+    const scored = scoreSimilarity(evasionDraft, candidate.item, {
+      englishStatText,
+      projection: plan!.projection,
+    });
+    expect(scored.marks.ev).toBe('craftable');
+
+    const highQuality = craftCandidate('q20', [{ stat: STAT.evasion, value: 50, tier: 'P1' }], {
+      item: { extended: { ev: 500 }, properties: quality('+20%') },
+    });
+    expect(planner().plan(evasionDraft, highQuality)).toBeUndefined();
+  });
+});

@@ -40,6 +40,8 @@ export interface SimilarPanelAppearance {
 
 export interface SimilarPanelHost {
   syncAppearance(appearance: SimilarPanelAppearance): void;
+  /** 以面板目前載入的共用詞綴翻譯（ADR-0011）翻譯英文詞綴行；未載入或翻不到時回傳 undefined */
+  translateLine(line: string): string | undefined;
   dispose(): void;
 }
 
@@ -158,6 +160,8 @@ export function mountSimilarSearchPanelHost(input: {
     version: PoeVersion,
     locale: string,
   ) => Promise<ModLineTranslator | undefined>;
+  /** 詞綴翻譯載入或隨語系切換後通知（結果列的 Craft Plan 提示據此重繪） */
+  onTranslatorChange?: () => void;
 }): SimilarPanelHost {
   const { session, version } = input;
   const loadModTranslator = input.loadModTranslator ?? loadCachedModLineTranslator;
@@ -225,6 +229,7 @@ export function mountSimilarSearchPanelHost(input: {
           if (disposed || token !== translatorToken) return;
           loadedLocale = locale;
           modTranslator.value = loaded;
+          input.onTranslatorChange?.();
         });
     },
     { immediate: true },
@@ -327,6 +332,7 @@ export function mountSimilarSearchPanelHost(input: {
           version,
           homeKey: HOME_BATCH_KEY,
           translateLine,
+          craftStatText: (statId: string) => session.activeView()?.englishStatText(statId),
           detached: dragPosition.value !== null,
           dragging: isDragging.value,
           sidebarPosition: sidebarPosition.value,
@@ -379,6 +385,9 @@ export function mountSimilarSearchPanelHost(input: {
     syncAppearance(next) {
       appearance = { ...appearance, ...next };
       applyAppearance();
+    },
+    translateLine(line) {
+      return modTranslator.value?.translate(line);
     },
     dispose() {
       disposed = true;

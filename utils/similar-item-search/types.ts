@@ -3,6 +3,7 @@
  * 草稿從 Source Item 推導、只活在面板開著的期間，不寫進儲存（ADR-0008）。
  */
 import type { PoeVersion } from '../trade-context';
+import type { CatalystQuality } from './catalyst';
 
 /** 一個 stat 在草稿裡的角色：必要（and 群組）、參考（加權群組，計入 Similarity）、忽略 */
 export type StatRole = 'required' | 'reference' | 'ignored';
@@ -58,6 +59,13 @@ export interface DraftStat {
   customized: boolean;
   /** 合併成 pseudo 總和的條件 */
   pseudo: boolean;
+  /** Source Item 上至少有一行是工藝（`crafted`）詞綴；craft 探測優先挑這種詞綴 */
+  crafted?: boolean;
+  /**
+   * PoE 1 飾品觸媒還原到 0% 品質的基準值（只在有詞綴受觸媒影響時存在）：
+   * 容忍度門檻與 `count` 軟下限以它計算，Similarity 目標仍是 `value`。
+   */
+  baselineValue?: number;
 }
 
 export interface DraftProperty {
@@ -85,6 +93,8 @@ export interface SimilarSearchDraft {
   status: string;
   stats: DraftStat[];
   properties: DraftProperty[];
+  /** PoE 1 飾品 Source Item 的觸媒品質；Craft Plan 對未上觸媒的候選物品計入同種觸媒 */
+  catalyst?: CatalystQuality;
 }
 
 export interface SimilarSearchContext {
@@ -101,6 +111,7 @@ export interface SimilarSearchContext {
 
 export type SimilarSearchPhase =
   | 'strict'
+  | 'craft'
   | 'floor'
   | 'ceiling'
   | 'staircase'
@@ -127,6 +138,22 @@ export interface SimilarSearchQueryOptions {
   priceCurrency?: string;
   /** 明確指定官方排序方式；省略時依階段與搜尋目標決定 */
   sort?: 'price' | 'weight';
+  /** `craft` 階段：拿掉的參考詞綴與要求空位 / 工藝位置的詞綴類型（PoE 1） */
+  craft?: SimilarCraftProbeTarget;
+}
+
+/** 詞綴位置：前綴 / 後綴（craft 探測、Craft Plan 與詞綴讀取共用） */
+export type CraftAffix = 'prefix' | 'suffix';
+
+/** craft 探測拿掉的參考詞綴與對應的前綴 / 後綴 */
+export interface SimilarCraftProbeTarget {
+  statKey: string;
+  affix: CraftAffix;
+  /**
+   * 拿掉的是武器 / 防具局部工藝時，加工前的屬性下限（取代草稿門檻；≤ 0 時不帶該屬性篩選），
+   * 讓還沒做工藝、面板數值暫時較低的半成品也能通過官方屬性篩選。
+   */
+  propertyMinimums?: Readonly<Partial<Record<PropertyId, number>>>;
 }
 
 export interface SimilarSearchQuery {

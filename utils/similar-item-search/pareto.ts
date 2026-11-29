@@ -1,22 +1,37 @@
 /**
- * 2D 價格 vs 相似度散佈圖與 Pareto 前緣（非支配最佳性價比曲線）純函式。
+ * 2D Effective Cost vs 相似度散佈圖與 Pareto 前緣（非支配最佳性價比曲線）純函式。
  *
+ * - 價格一律是 Effective Cost（標價 + Craft Plan 成本）；需要加工的點標記 `craftable`（畫成空心菱形）。
  * - X 軸採對數價格刻度（`log10(price)`），同時涵蓋幾混沌石到數百神聖石的跨度而不擠成一團。
  * - Y 軸為本地 Similarity（0..1），自動縮放到實際區間以突顯差異。
  * - Pareto 前緣：由低價到高價掃描，只在相似度嚴格高於目前最佳者時收錄，凸顯「每多花一階預算能買到最接近目標」的拐點裝。
  */
+import type { CraftPlan } from './craft-types';
+import type { CurrencyConverter } from './currency';
+import { craftCostIn, craftTieRank, effectiveCostOf, needsCraft } from './effective-cost';
 import type { FetchedResult, SimilarPriceCurrency } from './run-types';
 import type { ScoredResult } from './similarity';
+import { isRecord } from './guards';
 
 export interface ParetoPoint {
   id: string;
   label: string;
   /** 用於對數 X 軸定位的統一價格值（優先官方基準通貨，否則神聖石） */
   axisPrice: number;
+  /** Effective Cost（官方基準通貨或同幣別） */
   basePrice?: number;
+  /** Effective Cost（神聖石） */
   divinePrice?: number;
+  /** 標價本身（需要加工時才提供，供提示拆分成本） */
+  listedBasePrice?: number;
+  listedDivinePrice?: number;
   similarity: number;
   excess: number;
+  /** 需要加工才達到這個 Similarity（PoE 1 Craft Plan） */
+  craftable: boolean;
+  /** 加工成本有換算不了的通貨：價格只有標價（不含加工），同價時排在直接可用的點後面 */
+  craftCostUnknown?: boolean;
+  craftPlan?: CraftPlan;
   onFrontier: boolean;
   /** 歸一化座標（0..1），供 SVG 繪製 */
   x: number;
@@ -41,13 +56,14 @@ export interface BuildParetoChartOptions {
   baseCurrency: SimilarPriceCurrency;
   priceInBase?: (result: FetchedResult) => number | undefined;
   priceInDivine?: (result: FetchedResult) => number | undefined;
+  /** Craft Plan 成本換算成 `priceInBase` 的價格軸；省略時加工成本視為換算不了 */
+  convertToBase?: CurrencyConverter;
+  /** Craft Plan 成本換算成神聖石；省略時加工成本視為換算不了 */
+  convertToDivine?: CurrencyConverter;
 }
 
 const FRONTIER_EPSILON = 1e-6;
 const MIN_POINTS = 2;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const validPrice = (value: number | undefined): number | undefined =>
   value !== undefined && Number.isFinite(value) && value > 0 ? value : undefined;
@@ -64,21 +80,25 @@ export function buildParetoChart(
   results: readonly ScoredResult<FetchedResult>[],
   options: BuildParetoChartOptions,
 ): ParetoChartData | null {
-  const raw: {
-    id: string;
-    label: string;
-    axisPrice: number;
-    basePrice?: number;
-    divinePrice?: number;
-    similarity: number;
-    excess: number;
-  }[] = [];
+  const raw: Omit<ParetoPoint, 'onFrontier' | 'x' | 'y'>[] = [];
   let axisCurrency: SimilarPriceCurrency | 'divine' = options.baseCurrency;
   let unpricedCount = 0;
 
   for (const scored of results) {
-    const basePrice = validPrice(options.priceInBase?.(scored.entry));
-    const divinePrice = validPrice(options.priceInDivine?.(scored.entry));
+    const plan = scored.craftPlan;
+    const craftable = needsCraft(plan);
+    const effective = (
+      priceOf: ((result: FetchedResult) => number | undefined) | undefined,
+      convert: CurrencyConverter | undefined,
+    ) => (priceOf ? validPrice(effectiveCostOf(scored.entry, plan, priceOf, convert)) : undefined);
+    const basePrice = effective(options.priceInBase, options.convertToBase);
+    const divinePrice = effective(options.priceInDivine, options.convertToDivine);
+    const axisConvert = basePrice !== undefined ? options.convertToBase : options.convertToDivine;
+    const craftCostUnknown = craftable && craftCostIn(plan, axisConvert).unpriced;
+    const listedBasePrice = craftable ? validPrice(options.priceInBase?.(scored.entry)) : undefined;
+    const listedDivinePrice = craftable
+      ? validPrice(options.priceInDivine?.(scored.entry))
+      : undefined;
     const axisPrice = basePrice ?? divinePrice;
     if (axisPrice === undefined) {
       unpricedCount += 1;
@@ -93,8 +113,13 @@ export function buildParetoChart(
       axisPrice,
       ...(basePrice !== undefined ? { basePrice } : {}),
       ...(divinePrice !== undefined ? { divinePrice } : {}),
+      ...(listedBasePrice !== undefined ? { listedBasePrice } : {}),
+      ...(listedDivinePrice !== undefined ? { listedDivinePrice } : {}),
       similarity: scored.similarity,
       excess: scored.excess,
+      craftable,
+      ...(craftCostUnknown ? { craftCostUnknown: true } : {}),
+      ...(plan && craftable ? { craftPlan: plan } : {}),
     });
   }
 
@@ -112,6 +137,8 @@ export function buildParetoChart(
     (left, right) =>
       left.axisPrice - right.axisPrice ||
       right.similarity - left.similarity ||
+      craftTieRank(left.craftPlan, left.craftCostUnknown ?? false) -
+        craftTieRank(right.craftPlan, right.craftCostUnknown ?? false) ||
       right.excess - left.excess,
   );
 

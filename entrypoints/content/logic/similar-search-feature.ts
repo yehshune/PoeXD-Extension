@@ -15,7 +15,10 @@ import { convertPrice, type CurrencyRateSnapshot } from '@/utils/price-compariso
 import {
   baseCurrencyOf,
   computeTierDropSuggestions,
-  type FetchedResult,
+  createCraftPlanner,
+  parsePoe1BaseStats,
+  type CurrencyConverter,
+  type Poe1BaseStats,
 } from '@/utils/similar-item-search';
 import { provideSimilarSearchEntry } from '@/utils/similar-search-entry';
 import type { PoeVersion } from '@/utils/trade-context';
@@ -57,6 +60,8 @@ export interface InstallSimilarSearchInput {
 
 const RPC_TIMEOUT_MS = 5000;
 
+const BASE_STATS_PATH = 'json/poe1/base-stats.json';
+
 const similarRpc: SimilarSessionRpc = {
   show: (request) => requestMainWorld('similar.show-batch', request, { timeoutMs: RPC_TIMEOUT_MS }),
   activate: (localId) =>
@@ -78,6 +83,21 @@ export async function loadEnglishStatText(
     const text = stats[statId];
     return Array.isArray(text) ? text[0] : text;
   };
+}
+
+/**
+ * PoE 1 武器 / 防具基底數值（`poexd-data` 的 `poe1/base-stats.json`），供 Craft Plan 的 PoB 局部公式使用；
+ * 檔案缺少或格式不符時回傳 undefined，找相似照常、只是不推算局部屬性。
+ */
+export async function loadPoe1BaseStats(
+  load: (path: string) => Promise<unknown> = loadExtensionJson,
+): Promise<Poe1BaseStats | undefined> {
+  try {
+    return parsePoe1BaseStats(await load(BASE_STATS_PATH));
+  } catch (error) {
+    console.warn('[PoeXD] 無法載入 PoE 1 基底數值，局部屬性不推算', error);
+    return undefined;
+  }
 }
 
 async function readPageStatus(): Promise<string | undefined> {
@@ -104,11 +124,14 @@ function anchorOf(element: Element): SimilarPanelAnchor {
   return { top, left, bottom, right };
 }
 
-/** 依匯率快照把一筆 `/fetch` 結果的標價換算成指定的目標通貨；缺少目標匯率或無有效標價時回傳 undefined */
-function createPriceInCurrencyConverter(
+/**
+ * 依匯率快照建立換算成指定目標通貨的通貨換算 seam（標價與 Craft Plan 成本共用）；
+ * 缺少目標匯率時回傳 undefined，換算不了的通貨（沒有匯率、數量無效）回傳 undefined。
+ */
+function createCurrencyConverter(
   targetCurrency: string,
   rates: CurrencyRateSnapshot | undefined,
-): ((result: FetchedResult) => number | undefined) | undefined {
+): CurrencyConverter | undefined {
   if (!rates) return undefined;
   const targetRate =
     rates.primary === targetCurrency
@@ -119,40 +142,28 @@ function createPriceInCurrencyConverter(
   if (typeof targetRate !== 'number' || !Number.isFinite(targetRate) || targetRate <= 0) {
     return undefined;
   }
-  return (result) => {
-    const price = (
-      result.listing as { price?: { amount?: unknown; currency?: unknown } } | undefined
-    )?.price;
-    if (
-      typeof price?.amount !== 'number' ||
-      !Number.isFinite(price.amount) ||
-      price.amount <= 0 ||
-      typeof price.currency !== 'string'
-    ) {
-      return undefined;
-    }
-    if (price.currency === targetCurrency) return price.amount;
+  return (currency, amount) => {
+    if (!Number.isFinite(amount) || amount <= 0 || typeof currency !== 'string') return undefined;
+    if (currency === targetCurrency) return amount;
     const primaryValue =
-      price.currency === rates.primary
-        ? price.amount
-        : convertPrice({ amount: price.amount, currency: price.currency }, rates);
+      currency === rates.primary ? amount : convertPrice({ amount, currency }, rates);
     return primaryValue !== undefined ? primaryValue / targetRate : undefined;
   };
 }
 
-/** 依匯率快照把一筆 `/fetch` 結果的標價換算成神聖石，供價格感知排序使用 */
+/** 依匯率快照換算成神聖石，供價格感知排序與 Effective Cost 使用 */
 export function createPriceInDivineConverter(
   rates: CurrencyRateSnapshot | undefined,
-): ((result: FetchedResult) => number | undefined) | undefined {
-  return createPriceInCurrencyConverter('divine', rates);
+): CurrencyConverter | undefined {
+  return createCurrencyConverter('divine', rates);
 }
 
-/** 依匯率快照把一筆 `/fetch` 結果的標價換算成官方相對價格基準通貨（PoE 1 混沌石、PoE 2 崇高石） */
+/** 依匯率快照換算成官方相對價格基準通貨（PoE 1 混沌石、PoE 2 崇高石） */
 export function createPriceInBaseConverter(
   version: PoeVersion,
   rates: CurrencyRateSnapshot | undefined,
-): ((result: FetchedResult) => number | undefined) | undefined {
-  return createPriceInCurrencyConverter(baseCurrencyOf(version), rates);
+): CurrencyConverter | undefined {
+  return createCurrencyConverter(baseCurrencyOf(version), rates);
 }
 
 /** 官方結果列上可點擊排序的欄位；點下去官方會帶新的 sort 重新搜尋 */
@@ -266,6 +277,20 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
         modTypesForTradeCategory(version, draft.category, draft.baseType),
       );
     },
+    // PoE 1 Craft Plan：同一份 mods-tiers.json 的工藝台池（session 只在 PoE 1 呼叫）
+    loadCraftPlanner: async (draft, englishStatText, source) => {
+      const [artifact, baseStats] = await Promise.all([
+        loadModsTiersArtifact(version),
+        version === 'poe1' ? loadPoe1BaseStats() : undefined,
+      ]);
+      return createCraftPlanner({
+        artifact,
+        allowedTypes: modTypesForTradeCategory(version, draft.category, draft.baseType),
+        englishStatText,
+        baseStats,
+        ...(source ? { source } : {}),
+      });
+    },
     locateResult: (id) => rowLocator.locate(id),
     createTransport: (league) =>
       createSimilarTradeTransport({
@@ -279,13 +304,25 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
     notify: (message, tone) => dispatchPoeEvent('poexd-toast', { message, tone }),
     translate: (key) => t(`similarSearch.${key}`),
   });
-  const panel = mountSimilarSearchPanelHost({ ctx: input.ctx, version, session });
+  // 結果列標記沿用面板的共用詞綴翻譯（ADR-0011），讓 Craft Plan 提示與面板同語系
+  const syncMarks = () => {
+    const view = session.activeView();
+    pipeline.setSimilarMarksView(
+      view ? { ...view, translateLine: (line: string) => panel.translateLine(line) } : undefined,
+    );
+  };
+  const panel = mountSimilarSearchPanelHost({
+    ctx: input.ctx,
+    version,
+    session,
+    onTranslatorChange: syncMarks,
+  });
   panel.syncAppearance(appearanceOf(preferences.read()));
 
   const stopPreferences = preferences.subscribe((snapshot) =>
     panel.syncAppearance(appearanceOf(snapshot)),
   );
-  const stopMarks = session.subscribe(() => pipeline.setSimilarMarksView(session.activeView()));
+  const stopMarks = session.subscribe(syncMarks);
   const stopOfficialSearch = listenPoeEvent('poexd-search-triggered', () => {
     void session.handleOfficialSearch();
   });

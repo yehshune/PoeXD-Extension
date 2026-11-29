@@ -10,6 +10,7 @@ import {
   createPriceInDivineConverter,
   installSimilarSortClickInterceptor,
   loadEnglishStatText,
+  loadPoe1BaseStats,
   modTypesForTradeCategory,
 } from '@/entrypoints/content/logic/similar-search-feature';
 import {
@@ -24,6 +25,7 @@ import type {
 } from '@/entrypoints/content/logic/similar-search-session';
 import { resetI18nStateForTests, setActiveDisplayLocale } from '@/utils/i18n';
 import { TradeResultCache } from '@/utils/trade-result-cache';
+import { RAW_BASE_STATS } from './helpers/local-craft-fixtures';
 import { chestResult, englishStatText } from './helpers/similar-search-fixtures';
 
 describe('找相似面板位置（方案 D：預設貼靠側邊欄外側上緣＋自由拖曳夾限）', () => {
@@ -115,22 +117,35 @@ describe('英文市集 stat 寫法', () => {
   });
 });
 
+describe('PoE 1 基底數值（poe1/base-stats.json）', () => {
+  it('載入並驗證；檔案不存在或格式不符時回傳 undefined（不推算局部屬性）', async () => {
+    const paths: string[] = [];
+    const loaded = await loadPoe1BaseStats(async (path) => {
+      paths.push(path);
+      return RAW_BASE_STATS;
+    });
+    expect(paths).toEqual(['json/poe1/base-stats.json']);
+    expect(loaded?.weapons['Two Hand Axe'][0].name).toBe('Vaal Axe');
+    expect(await loadPoe1BaseStats(async () => ({ schemaVersion: 9 }))).toBeUndefined();
+    expect(
+      await loadPoe1BaseStats(async () => {
+        throw new Error('json/poe1/base-stats.json: HTTP 404');
+      }),
+    ).toBeUndefined();
+  });
+});
+
 describe('價格換算成神聖石（價格感知排序用）', () => {
-  it('支援 PoE1 混沌石、PoE2 崇高石與直接神聖石標價，缺少匯率或無標價回傳 undefined', () => {
+  it('支援 PoE1 混沌石、PoE2 崇高石與直接神聖石，缺少匯率或數量無效回傳 undefined', () => {
     const poe1 = createPriceInDivineConverter({
       primary: 'chaos',
       rates: { chaos: 1, alch: 0.1, divine: 150 },
     })!;
-    expect(poe1({ id: 'a', item: {}, listing: { price: { amount: 2, currency: 'divine' } } })).toBe(
-      2,
-    );
-    expect(poe1({ id: 'b', item: {}, listing: { price: { amount: 75, currency: 'chaos' } } })).toBe(
-      0.5,
-    );
-    expect(
-      poe1({ id: 'c', item: {}, listing: { price: { amount: 150, currency: 'alch' } } }),
-    ).toBeCloseTo(0.1);
-    expect(poe1({ id: 'd', item: {}, listing: {} })).toBeUndefined();
+    expect(poe1('divine', 2)).toBe(2);
+    expect(poe1('chaos', 75)).toBe(0.5);
+    expect(poe1('alch', 150)).toBeCloseTo(0.1);
+    expect(poe1('mirror', 1)).toBeUndefined();
+    expect(poe1('chaos', 0)).toBeUndefined();
     expect(createPriceInDivineConverter({ primary: 'chaos', rates: { chaos: 1 } })).toBeUndefined();
 
     // 換算成官方相對價格基準（PoE1 混沌石、PoE2 崇高石）供預算階梯使用
@@ -138,19 +153,13 @@ describe('價格換算成神聖石（價格感知排序用）', () => {
       primary: 'chaos',
       rates: { chaos: 1, divine: 150 },
     })!;
-    expect(
-      poe1Base({ id: 'a', item: {}, listing: { price: { amount: 2, currency: 'divine' } } }),
-    ).toBe(300);
-    expect(
-      poe1Base({ id: 'b', item: {}, listing: { price: { amount: 40, currency: 'chaos' } } }),
-    ).toBe(40);
+    expect(poe1Base('divine', 2)).toBe(300);
+    expect(poe1Base('chaos', 40)).toBe(40);
     const poe2Base = createPriceInBaseConverter('poe2', {
       primary: 'exalted',
       rates: { exalted: 1, divine: 120 },
     })!;
-    expect(
-      poe2Base({ id: 'c', item: {}, listing: { price: { amount: 1.5, currency: 'divine' } } }),
-    ).toBe(180);
+    expect(poe2Base('divine', 1.5)).toBe(180);
 
     // 市集類別展開為 mods-tiers 基底鍵（含 PoE 1 珠寶細分）
     const chestTypes = modTypesForTradeCategory('poe1', 'armour.chest');
@@ -344,6 +353,7 @@ describe('找相似面板草稿詞綴共用漢化', () => {
     };
     const fakeSession = {
       getState: () => state,
+      activeView: () => ({ englishStatText }),
       subscribe: (listener: (next: SimilarSessionState) => void) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -530,6 +540,7 @@ describe('找相似面板草稿詞綴共用漢化', () => {
               basePrice: 10,
               similarity: 0.7,
               excess: 0,
+              craftable: false,
               onFrontier: true,
               x: 0,
               y: 0.3,
@@ -541,6 +552,27 @@ describe('找相似面板草稿詞綴共用漢化', () => {
               basePrice: 100,
               similarity: 0.95,
               excess: 0,
+              listedBasePrice: 70,
+              craftable: true,
+              craftPlan: {
+                steps: [
+                  {
+                    kind: 'bench',
+                    statId: 'explicit.stat_3299347043',
+                    affix: 'prefix',
+                    value: 85,
+                    min: 71,
+                    cost: [{ currency: 'chaos', amount: 30 }],
+                    estimated: true,
+                  },
+                ],
+                cost: [{ currency: 'chaos', amount: 30 }],
+                projection: {
+                  stats: {},
+                  properties: {},
+                  baseline: { stats: {}, properties: {} },
+                },
+              },
               onFrontier: true,
               x: 1,
               y: 0.9,
@@ -554,6 +586,7 @@ describe('找相似面板草稿詞綴共用漢化', () => {
               basePrice: 10,
               similarity: 0.7,
               excess: 0,
+              craftable: false,
               onFrontier: true,
               x: 0,
               y: 0.3,
@@ -565,6 +598,27 @@ describe('找相似面板草稿詞綴共用漢化', () => {
               basePrice: 100,
               similarity: 0.95,
               excess: 0,
+              listedBasePrice: 70,
+              craftable: true,
+              craftPlan: {
+                steps: [
+                  {
+                    kind: 'bench',
+                    statId: 'explicit.stat_3299347043',
+                    affix: 'prefix',
+                    value: 85,
+                    min: 71,
+                    cost: [{ currency: 'chaos', amount: 30 }],
+                    estimated: true,
+                  },
+                ],
+                cost: [{ currency: 'chaos', amount: 30 }],
+                projection: {
+                  stats: {},
+                  properties: {},
+                  baseline: { stats: {}, properties: {} },
+                },
+              },
               onFrontier: true,
               x: 1,
               y: 0.9,
@@ -588,6 +642,17 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       expect(shadow?.querySelector('[data-similar-pareto]')).not.toBeNull();
       expect(shadow?.querySelector('[data-similar-sort]')).not.toBeNull();
       expect(shadow?.querySelectorAll('[data-pareto-point]').length).toBe(2);
+      // 直接可用為實心圓、需要加工為空心菱形（附圖例與 Craft Plan 提示）
+      expect(
+        shadow?.querySelector('[data-pareto-point="p1"]')?.getAttribute('data-pareto-shape'),
+      ).toBe('circle');
+      const diamond = shadow?.querySelector('[data-pareto-point="p2"]');
+      expect(diamond?.getAttribute('data-pareto-shape')).toBe('diamond');
+      expect(diamond?.getAttribute('fill')).toBe('none');
+      expect(diamond?.querySelector('title')?.textContent).toContain('加工方案');
+      expect(
+        shadow?.querySelector('[data-similar-pareto-legend="diamond"]')?.textContent,
+      ).toContain('可加工');
 
       // 切到單一批次（strict）：顯示該批次條件摘要，隱藏彙整排序；有價差時仍顯示本批 Pareto
       emitState({ ...doneState, activeKey: 'strict' });

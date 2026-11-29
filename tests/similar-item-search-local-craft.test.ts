@@ -1,0 +1,226 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createCraftPlanner,
+  findPoe1Base,
+  parsePoe1BaseStats,
+  scoreSimilarity,
+  type CraftPlanner,
+  type Poe1BaseStats,
+} from '@/utils/similar-item-search';
+import {
+  INT_CHEST_TYPES,
+  LOCAL,
+  RAW_BASE_STATS,
+  TWO_HAND_AXE_TYPES,
+  localBenchArtifact,
+  localDraft,
+  localItem,
+  property,
+  stat,
+  weaponProperties,
+} from './helpers/local-craft-fixtures';
+import { englishStatText } from './helpers/similar-search-fixtures';
+
+const baseStats = parsePoe1BaseStats(RAW_BASE_STATS) as Poe1BaseStats;
+
+function planner(
+  allowedTypes: ReadonlySet<string>,
+  options: { source?: Record<string, unknown>; baseStats?: Poe1BaseStats | null } = {},
+): CraftPlanner {
+  const created = createCraftPlanner({
+    artifact: localBenchArtifact(),
+    allowedTypes,
+    englishStatText,
+    baseStats: options.baseStats === undefined ? baseStats : options.baseStats,
+    ...(options.source ? { source: options.source } : {}),
+  });
+  if (!created) throw new Error('planner expected');
+  return created;
+}
+
+describe('poe1/base-stats.json 的驗證與基底查詢', () => {
+  it('schemaVersion 不符或不是物件時不使用；格式不對的單筆基底略過', () => {
+    expect(parsePoe1BaseStats(null)).toBeUndefined();
+    expect(parsePoe1BaseStats({ ...RAW_BASE_STATS, schemaVersion: 2 })).toBeUndefined();
+    const parsed = parsePoe1BaseStats({
+      ...RAW_BASE_STATS,
+      weapons: {
+        'Two Hand Axe': [
+          ...RAW_BASE_STATS.weapons['Two Hand Axe'],
+          { name: 'Broken Axe', physical: [10], critChance: 5, attackRate: 1.2 },
+        ],
+      },
+    });
+    expect(parsed?.weapons['Two Hand Axe'].map((base) => base.name)).toEqual(['Vaal Axe']);
+  });
+
+  it('同名基底（Two-Toned Boots）依物品上的防禦種類區分', () => {
+    const boots = (extended: Record<string, number>) =>
+      findPoe1Base(baseStats, { baseType: 'Two-Toned Boots', extended });
+    expect(boots({ ev: 300, es: 60 })).toMatchObject({
+      kind: 'armour',
+      base: { evasion: [126, 145], energyShield: [26, 30] },
+    });
+    expect(boots({ ar: 300, es: 60 })).toMatchObject({
+      kind: 'armour',
+      base: { armour: [126, 145], energyShield: [26, 30] },
+    });
+    expect(boots({})).toBeUndefined();
+    expect(findPoe1Base(baseStats, { baseType: 'Vaal Axe' })).toMatchObject({ kind: 'weapon' });
+  });
+});
+
+/**
+ * Vaal Axe（物理 104–174、攻速 1.15）+「Adds 20 to 40 Physical Damage」+ 工藝「99% increased Physical Damage」：
+ * PoB 局部公式（品質 20% 相乘）pDPS = (139 + 30) × 1.99 × 1.2 × 1.15 = 464.1
+ */
+const weaponSource = localItem(
+  'source-axe',
+  'Vaal Axe',
+  [
+    { stat: LOCAL.physFlat, value: 30, tier: 'P2' },
+    { stat: LOCAL.physPercent, value: 99, domain: 'crafted' },
+  ],
+  { extended: { pdps: 464.1, dps: 464.1 }, properties: weaponProperties(1.15) },
+);
+const weaponDraft = localDraft('weapon.twoaxe', 'Vaal Axe', {
+  weaponMode: 'pdps',
+  stats: [
+    stat(LOCAL.physPercent, 99, { tier: undefined, crafted: true }),
+    stat(LOCAL.physFlat, 30, { tier: 2 }),
+  ],
+  properties: [property('pdps', 464.1, 371)],
+});
+
+describe('craft 探測放寬局部武器屬性門檻（PoB 局部公式）', () => {
+  it('拿掉局部物理增幅：pDPS 下限 = 門檻 × 不含該詞的 pDPS ÷ 做上工藝台最高階（129%）後的 pDPS', () => {
+    const probes = planner(TWO_HAND_AXE_TYPES, { source: weaponSource.item }).probes(weaponDraft);
+    expect(probes.map((probe) => probe.statKey)).toEqual([LOCAL.physPercent, LOCAL.physFlat]);
+    // 371 × 1 ÷ 2.29 = 162.0
+    expect(probes[0].propertyMinimums).toEqual({ pdps: 162 });
+    // 平物理工藝台最高階平均 33：371 − 33 × 1.99 × 1.2 × 1.15 = 280.375，取到 0.1 往下
+    expect(probes[1].propertyMinimums).toEqual({ pdps: 280.3 });
+  });
+
+  it('沒有基底資料或沒有 Source Item 時不放寬屬性門檻', () => {
+    const noBase = planner(TWO_HAND_AXE_TYPES, { source: weaponSource.item, baseStats: null });
+    expect(noBase.probes(weaponDraft).every((probe) => !probe.propertyMinimums)).toBe(true);
+    const noSource = planner(TWO_HAND_AXE_TYPES);
+    expect(noSource.probes(weaponDraft).every((probe) => !probe.propertyMinimums)).toBe(true);
+  });
+});
+
+describe('Craft Plan 重算加工後的武器 pDPS / eDPS / DPS', () => {
+  /** 同基底、只有平物理、前綴有空位：pDPS = 169 × 1.2 × 1.15 = 233.2 */
+  const candidate = localItem(
+    'open-axe',
+    'Vaal Axe',
+    [{ stat: LOCAL.physFlat, value: 30, tier: 'P2' }],
+    { extended: { pdps: 233.2, dps: 233.2 }, properties: weaponProperties(1.15) },
+  );
+
+  it('工藝局部物理增幅 99%（4 混沌石）：pDPS 與 DPS 回到 464.1，pDPS 標記 craftable', () => {
+    const plan = planner(TWO_HAND_AXE_TYPES).plan(weaponDraft, candidate);
+    expect(plan?.steps).toEqual([
+      {
+        kind: 'bench',
+        statId: LOCAL.physPercent,
+        affix: 'prefix',
+        value: 99,
+        min: 80,
+        cost: [{ currency: 'chaos', amount: 4 }],
+      },
+    ]);
+    expect(plan?.projection.properties).toMatchObject({ pdps: 464.1, dps: 464.1 });
+    const scored = scoreSimilarity(weaponDraft, candidate.item, {
+      englishStatText,
+      projection: plan!.projection,
+    });
+    expect(scored.marks.pdps).toBe('craftable');
+    expect(scored.similarity).toBe(1);
+  });
+
+  it('只比 eDPS 時，平火焰工藝（兩段範圍取平均 100）讓 eDPS 從 0 變 100 × 1.15 = 115', () => {
+    const edpsDraft = localDraft('weapon.twoaxe', 'Vaal Axe', {
+      weaponMode: 'edps',
+      properties: [property('edps', 115, 92)],
+    });
+    const plan = planner(TWO_HAND_AXE_TYPES).plan(edpsDraft, candidate);
+    expect(plan?.steps[0]).toMatchObject({ statId: LOCAL.fireFlat, value: 100, min: 85 });
+    expect(plan?.projection.properties).toMatchObject({ edps: 115, dps: 348.2 });
+  });
+
+  it('補品質重算總 DPS：品質只放大物理，DPS 跟著 pDPS 的差值變動、eDPS 不變', () => {
+    const dpsDraft = localDraft('weapon.twoaxe', 'Vaal Axe', {
+      weaponMode: 'dps',
+      properties: [property('dps', 300, 290)],
+    });
+    /** 0% 品質、前後綴全滿（不能工藝）：20 品質 pDPS 200 + eDPS 100 = DPS 300 */
+    const lowQuality = localItem('low-quality-axe', 'Vaal Axe', [], {
+      extended: { pdps: 200, edps: 100, dps: 300, prefixes: 3, suffixes: 3 },
+      properties: [
+        ...weaponProperties(1.15),
+        { name: 'Quality', values: [['+0%', 1]], displayMode: 0, type: 6 },
+      ],
+    });
+    const plan = planner(TWO_HAND_AXE_TYPES).plan(dpsDraft, lowQuality);
+    expect(plan?.steps.map((step) => step.kind)).toEqual(['quality']);
+    // 目前品質：pDPS 200 × 100 ÷ 120 = 166.7，DPS = 300 − 33.3 = 266.7
+    expect(plan?.projection.properties).toMatchObject({ dps: 300, pdps: 200 });
+    expect(plan?.projection.baseline.properties).toMatchObject({ dps: 266.7, pdps: 166.7 });
+    expect(plan?.projection.properties).not.toHaveProperty('edps');
+    const scored = scoreSimilarity(dpsDraft, lowQuality.item, {
+      englishStatText,
+      projection: plan!.projection,
+    });
+    expect(scored.marks.dps).toBe('craftable');
+  });
+
+  it('沒有基底資料時照樣工藝詞綴，但不推算局部屬性', () => {
+    const plan = planner(TWO_HAND_AXE_TYPES, { baseStats: null }).plan(weaponDraft, candidate);
+    expect(plan?.steps[0]).toMatchObject({ statId: LOCAL.physPercent, value: 99 });
+    expect(plan?.projection.properties).toEqual({});
+  });
+});
+
+describe('局部防具工藝：放寬門檻與加工後的能量護盾', () => {
+  it('拿掉工藝的局部能量護盾增幅 74%：ES 下限 = 328 ÷ 1.74 = 188', () => {
+    const source = localItem(
+      'source-regalia',
+      'Vaal Regalia',
+      [{ stat: LOCAL.esPercent, value: 74, domain: 'crafted' }],
+      { extended: { es: 411 } },
+    );
+    const draft = localDraft('armour.chest', 'Vaal Regalia', {
+      stats: [stat(LOCAL.esPercent, 74, { tier: undefined, crafted: true })],
+      properties: [property('es', 411, 328)],
+    });
+    const [probe] = planner(INT_CHEST_TYPES, { source: source.item }).probes(draft);
+    expect(probe).toMatchObject({ statKey: LOCAL.esPercent, propertyMinimums: { es: 188 } });
+  });
+
+  it('只有屬性目標時也會挑能拉高能量護盾的局部工藝：236 × 1.74 = 411（優於平 ES 的 319）', () => {
+    const draft = localDraft('armour.chest', 'Vaal Regalia', {
+      stats: [stat(LOCAL.life, 80, { tier: 3 })],
+      properties: [property('es', 600, 480)],
+    });
+    const candidate = localItem(
+      'plain-regalia',
+      'Vaal Regalia',
+      [{ stat: LOCAL.life, value: 80, tier: 'P3' }],
+      { extended: { es: 236 } },
+    );
+    const plan = planner(INT_CHEST_TYPES).plan(draft, candidate);
+    expect(plan?.steps).toEqual([
+      {
+        kind: 'bench',
+        statId: LOCAL.esPercent,
+        affix: 'prefix',
+        value: 74,
+        min: 56,
+        cost: [{ currency: 'chaos', amount: 2 }],
+      },
+    ]);
+    expect(plan?.projection.properties).toEqual({ es: 411 });
+  });
+});

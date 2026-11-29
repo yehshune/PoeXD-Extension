@@ -5,13 +5,30 @@
  *   避免缺關鍵詞卻靠其他詞拉高分數；接近目標（如 80%）時平方項極小，不誤傷堪用裝。
  * - 必要 stat 每筆結果都符合，不計入。
  */
+import type { CraftPlan } from './craft-types';
+import type { CurrencyConverter } from './currency';
+import { craftCostIn, craftTieRank } from './effective-cost';
 import { deriveArmourProperties, deriveWeaponProperties } from './properties';
 import { deriveDraftStats } from './stats';
 import type { DraftProperty, DraftStat, SimilarSearchDraft } from './types';
 import { anchorTierOf, tierWeightOf } from './weights';
+import { isRecord } from './guards';
 
-/** 達到原物品數值、達到門檻（容忍度）、沒達到 */
-export type SimilarityMark = 'met' | 'within' | 'missing';
+/**
+ * 達到原物品數值、達到門檻（容忍度）、本身沒達到但套用 Craft Plan 後達到（PoE 1）、沒達到
+ */
+export type SimilarityMark = 'met' | 'within' | 'craftable' | 'missing';
+
+/** Craft Plan 加工後的虛擬數值：覆寫對應參考 stat 鍵或屬性代碼的實際值 */
+export interface SimilarityProjection {
+  stats?: Readonly<Record<string, number>>;
+  properties?: Readonly<Record<string, number>>;
+  /** 加工前的數值；省略的鍵以物品本身的數值為準 */
+  baseline?: {
+    stats?: Readonly<Record<string, number>>;
+    properties?: Readonly<Record<string, number>>;
+  };
+}
 
 export interface SimilarityScore {
   similarity: number;
@@ -24,6 +41,8 @@ export interface SimilarityScore {
 
 export interface SimilarityOptions {
   englishStatText: (statId: string) => string | undefined;
+  /** 以加工後的數值計分；本身未達門檻、加工後達到的條件標記為 `craftable` */
+  projection?: SimilarityProjection;
 }
 
 export interface ScoredResult<T> {
@@ -32,6 +51,8 @@ export interface ScoredResult<T> {
   similarity: number;
   excess: number;
   marks: Record<string, SimilarityMark>;
+  /** PoE 1 候選物品採用的 Craft Plan；直接可用（不需加工）時省略 */
+  craftPlan?: CraftPlan;
 }
 
 /** 依相似度彙整批次的排序方式：純相似度、綜合性價比（相似度＋價格）、純價格（低到高） */
@@ -48,9 +69,6 @@ const MIN_VALUE_LOG_SPAN = 2;
 const ANCHOR_PENALTY = 0.35;
 /** 裝備基礎屬性（DPS／護甲／閃避／護盾）在相似度裡的基礎權重 */
 const PROPERTY_WEIGHT = 1;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 interface Target {
   key: string;
@@ -96,6 +114,19 @@ function propertyActuals(draft: SimilarSearchDraft, item: Record<string, unknown
   return new Map(properties.map((property) => [property.id as string, property.value]));
 }
 
+/** 候選物品本身（加工前）的草稿 stat 鍵與屬性實際值 */
+export function candidateActuals(
+  draft: SimilarSearchDraft,
+  item: unknown,
+  options: Pick<SimilarityOptions, 'englishStatText'>,
+): { stats: Map<string, number>; properties: Map<string, number> } {
+  const source = isRecord(item) ? item : {};
+  return {
+    stats: statActuals(draft, source, options),
+    properties: propertyActuals(draft, source),
+  };
+}
+
 const toTarget = (
   entry: DraftStat | DraftProperty,
   key: string,
@@ -114,9 +145,18 @@ export function scoreSimilarity(
   item: unknown,
   options: SimilarityOptions,
 ): SimilarityScore {
-  const source = isRecord(item) ? item : {};
-  const stats = statActuals(draft, source, options);
-  const properties = propertyActuals(draft, source);
+  const { stats, properties } = candidateActuals(draft, item, options);
+  const projected = options.projection;
+  /** 加工前的實際值（只有被 Craft Plan 改動的鍵），用來判斷 `craftable` */
+  const rawByKey = new Map<string, number>();
+  for (const [key, value] of Object.entries(projected?.stats ?? {})) {
+    rawByKey.set(key, projected?.baseline?.stats?.[key] ?? stats.get(key) ?? 0);
+    stats.set(key, value);
+  }
+  for (const [key, value] of Object.entries(projected?.properties ?? {})) {
+    rawByKey.set(key, projected?.baseline?.properties?.[key] ?? properties.get(key) ?? 0);
+    properties.set(key, value);
+  }
   const anchorTier = anchorTierOf(draft.stats);
   const targets: [Target, number][] = [
     ...draft.stats
@@ -164,7 +204,13 @@ export function scoreSimilarity(
     similarity: totalWeight > 0 ? Math.max(0, (weightedSum - penaltySum) / totalWeight) : 1,
     excess,
     marks: Object.fromEntries(
-      targets.map(([target, actual]) => [target.key, markOf(actual, target)]),
+      targets.map(([target, actual]) => {
+        const mark = markOf(actual, target);
+        const raw = rawByKey.get(target.key);
+        const craftable =
+          raw !== undefined && mark !== 'missing' && markOf(raw, target) === 'missing';
+        return [target.key, craftable ? 'craftable' : mark];
+      }),
     ),
     actuals: Object.fromEntries(targets.map(([target, actual]) => [target.key, actual])),
   };
@@ -209,7 +255,11 @@ export function orderBySimilarity<T extends { id: string; item?: unknown }>(
     sortMode?: SimilarSortMode;
     priceOf?: (entry: T) => number | undefined;
     priceInDivine?: (entry: T) => number | undefined;
-    evaluate?: (entry: T) => Pick<SimilarityScore, 'similarity' | 'excess' | 'marks'>;
+    /** Craft Plan 成本換算到 `priceOf` 同一條價格軸（Effective Cost）；省略時加工成本視為換算不了 */
+    convertCost?: CurrencyConverter;
+    evaluate?: (
+      entry: T,
+    ) => Pick<SimilarityScore, 'similarity' | 'excess' | 'marks'> & { craftPlan?: CraftPlan };
   },
 ): ScoredResult<T>[] {
   const priceOf = options.priceOf ?? options.priceInDivine;
@@ -218,12 +268,30 @@ export function orderBySimilarity<T extends { id: string; item?: unknown }>(
   const compareExcess = (left: { excess: number }, right: { excess: number }) =>
     isUpgrade ? right.excess - left.excess : left.excess - right.excess;
   const scoredEntries = entries.map((entry) => {
-    const { similarity, excess, marks } = options.evaluate
+    const { similarity, excess, marks, craftPlan } = options.evaluate
       ? options.evaluate(entry)
-      : scoreSimilarity(draft, entry.item, options);
-    const price = mode === 'similarity' ? undefined : validPrice(priceOf?.(entry));
-    return { scored: { id: entry.id, entry, similarity, excess, marks }, price };
+      : { ...scoreSimilarity(draft, entry.item, options), craftPlan: undefined };
+    const listed = mode === 'similarity' ? undefined : validPrice(priceOf?.(entry));
+    // Effective Cost：標價 + Craft Plan 成本（成本以同一條價格軸的通貨換算 seam 換算）；
+    // 成本換算不了時只用標價定位，再以決勝順位排在同價的直接可用物品後面
+    const cost = craftPlan ? craftCostIn(craftPlan, options.convertCost) : undefined;
+    const price = listed !== undefined && cost ? listed + cost.amount : listed;
+    return {
+      scored: {
+        id: entry.id,
+        entry,
+        similarity,
+        excess,
+        marks,
+        ...(craftPlan ? { craftPlan } : {}),
+      },
+      price,
+      tieRank: craftTieRank(craftPlan, cost?.unpriced ?? false),
+    };
   });
+  /** Effective Cost 與 Similarity 相同時：直接可用、已知成本的加工品、成本未知的加工品依序 */
+  const directFirst = (left: { tieRank: number }, right: { tieRank: number }) =>
+    left.tieRank - right.tieRank;
   const penalties =
     mode === 'value' ? valuePenalties(scoredEntries.map(({ price }) => price)) : undefined;
   const decorated = scoredEntries.map((item, index) => ({
@@ -236,7 +304,8 @@ export function orderBySimilarity<T extends { id: string; item?: unknown }>(
       .sort((left, right) => {
         if (left.price === undefined && right.price === undefined) {
           return (
-            right.scored.similarity - left.scored.similarity ||
+            rankDiff(left.scored.similarity, right.scored.similarity) ||
+            directFirst(left, right) ||
             compareExcess(left.scored, right.scored) ||
             left.index - right.index
           );
@@ -244,8 +313,9 @@ export function orderBySimilarity<T extends { id: string; item?: unknown }>(
         if (left.price === undefined) return 1;
         if (right.price === undefined) return -1;
         return (
-          left.price - right.price ||
-          right.scored.similarity - left.scored.similarity ||
+          (Math.abs(left.price - right.price) > RANK_EPSILON ? left.price - right.price : 0) ||
+          rankDiff(left.scored.similarity, right.scored.similarity) ||
+          directFirst(left, right) ||
           compareExcess(left.scored, right.scored) ||
           left.index - right.index
         );
@@ -259,6 +329,7 @@ export function orderBySimilarity<T extends { id: string; item?: unknown }>(
       (left, right) =>
         rankDiff(left.rank, right.rank) ||
         unpricedLast(left, right) ||
+        directFirst(left, right) ||
         compareExcess(left.scored, right.scored) ||
         left.index - right.index,
     )

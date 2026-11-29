@@ -2,8 +2,34 @@
  * Similar Item Search（找相似，ADR-0020）的 Similar Search Draft 與市集 query：單一外部介面。
  */
 export * from './types';
+export type { CatalystFamily, CatalystQuality } from './catalyst';
 export { createSimilarSearchDraft, isSimilarSearchEligible } from './draft';
-export { draftKeysOfStatId } from './stats';
+export { draftContributionsOfStatId, draftKeysOfStatId } from './stats';
+export { createCraftPlanner, type CreateCraftPlannerInput } from './craft';
+export {
+  findPoe1Base,
+  parsePoe1BaseStats,
+  type Poe1ArmourBase,
+  type Poe1BaseMatch,
+  type Poe1BaseStats,
+  type Poe1WeaponBase,
+} from './base-stats';
+export {
+  craftCostIn,
+  craftTieRank,
+  effectiveCostOf,
+  needsCraft,
+  type CraftCost,
+} from './effective-cost';
+export type {
+  CraftAffix,
+  CraftCostItem,
+  CraftPlan,
+  CraftPlanner,
+  CraftProbe,
+  CraftStep,
+  CraftStepKind,
+} from './craft-types';
 export {
   resetPropertyThreshold,
   resetStatThreshold,
@@ -42,6 +68,7 @@ export {
   type ScoredResult,
   type SimilarityMark,
   type SimilarityOptions,
+  type SimilarityProjection,
   type SimilarityScore,
   type SimilarSortMode,
 } from './similarity';
@@ -67,8 +94,15 @@ export {
   runSimilarSearch,
   SIMILAR_RUN_LIMITS,
 } from './run';
-export { defaultCandidateEvaluator, defaultWeightProvider } from './seams';
-export { dominantListingCurrency, listingPriceOf, sameCurrencyPriceOf } from './currency';
+export { defaultCandidateEvaluator, defaultWeightProvider, scoreCandidate } from './seams';
+export {
+  dominantListingCurrency,
+  listingPriceIn,
+  listingPriceOf,
+  sameCurrencyConverter,
+  sameCurrencyPriceOf,
+  type CurrencyConverter,
+} from './currency';
 export type {
   CandidateEvaluation,
   CandidateEvaluator,

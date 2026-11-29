@@ -32,6 +32,8 @@ export interface CompactModTier {
   ids?: string[];
   statIds?: string[];
   weight?: Record<string, number>;
+  /** PoE 1 工藝台（`master`）詞綴的官方成本：市集通貨代碼 → 數量（poexd-data `CraftingBenchOptions`） */
+  craftCost?: Record<string, number>;
 }
 
 export interface ModsTiersArtifact {

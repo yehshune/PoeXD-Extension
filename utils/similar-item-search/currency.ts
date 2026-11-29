@@ -4,14 +4,12 @@
  * 讓動態市場權重、預算階梯、性價比排序與 Pareto 圖不必整個關掉。
  */
 import type { FetchedResult } from './run-types';
+import { isRecord } from './guards';
 
 /** 判定主要通貨所需的最少帶價樣本數 */
 const MIN_DOMINANT_SAMPLES = 3;
 /** 通貨代碼會原樣寫進官方查詢的 `price.option`，只接受官方代碼的字元 */
 const CURRENCY_CODE = /^[a-z0-9-]{1,40}$/i;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** 讀出一筆 `/fetch` 結果的標價；沒有標價或格式不對時回傳 undefined */
 export function listingPriceOf(
@@ -43,12 +41,30 @@ export function dominantListingCurrency(entries: Iterable<FetchedResult>): strin
   return undefined;
 }
 
+/**
+ * 通貨換算 seam：把「某種通貨 × 數量」換成價格軸上的數字（匯率換算或同幣別）；換算不了時回傳 undefined。
+ * 標價與 Craft Plan 成本共用同一個換算，Effective Cost 才會在同一種通貨上相加。
+ */
+export type CurrencyConverter = (currency: string, amount: number) => number | undefined;
+
+/** 以換算 seam 讀出一筆 `/fetch` 結果的標價；沒有標價或換算不了時回傳 undefined */
+export function listingPriceIn(
+  convert: CurrencyConverter,
+): (entry: FetchedResult) => number | undefined {
+  return (entry) => {
+    const price = listingPriceOf(entry);
+    return price ? convert(price.currency, price.amount) : undefined;
+  };
+}
+
+/** 同幣別價格軸的換算：只有這種通貨換算得了（數字原樣），其他通貨視為無法換算 */
+export function sameCurrencyConverter(currency: string): CurrencyConverter {
+  return (from, amount) => (from === currency ? amount : undefined);
+}
+
 /** 以單一通貨為價格軸的換算：標價是這種通貨時回傳數字，其他通貨視為無法換算 */
 export function sameCurrencyPriceOf(
   currency: string,
 ): (entry: FetchedResult) => number | undefined {
-  return (entry) => {
-    const price = listingPriceOf(entry);
-    return price?.currency === currency ? price.amount : undefined;
-  };
+  return listingPriceIn(sameCurrencyConverter(currency));
 }

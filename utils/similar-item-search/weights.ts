@@ -6,6 +6,7 @@
  */
 import { deriveDraftStats } from './stats';
 import type { DraftStat, SimilarSearchDraft } from './types';
+import { isRecord } from './guards';
 
 /** 各階級的基礎權重倍率（1 = T1） */
 const TIER_WEIGHTS: readonly number[] = [1.3, 1.15, 1.0];
@@ -28,9 +29,6 @@ export interface MarketWeightSample {
 export interface MarketWeightOptions {
   englishStatText: (statId: string) => string | undefined;
 }
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** 依詞綴階級回傳基礎權重倍率（T1=1.3、T2=1.15、T3=1.0、T4+=0.85、無階級=1.0） */
 export function tierWeightOf(tier: number | undefined): number {

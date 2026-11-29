@@ -4,9 +4,11 @@
 import type { PoeVersion } from '../trade-context';
 import { pseudoContributions } from '../pob-shopping-list';
 import { splitStatId, withStatDomain } from '../stat-domain-order';
+import { catalystAffects, type CatalystQuality } from './catalyst';
 import { readSourceLines, type SourceLine } from './source-lines';
 import { statThresholdFor } from './threshold';
 import type { DraftStat, StatDomainChoice } from './types';
+import { statHashOf } from './guards';
 
 /** 預設當參考的最差階級（含） */
 const REFERENCE_TIER_LIMIT: Readonly<Record<PoeVersion, number>> = { poe1: 3, poe2: 3 };
@@ -48,12 +50,12 @@ const PSEUDO_BY_HASH: Readonly<Record<PoeVersion, Readonly<Record<string, string
   poe2: SHARED_PSEUDO_BY_HASH,
 };
 
-const statHashOf = (statId: string): string => statId.slice(statId.indexOf('.') + 1);
-
 interface Contribution {
   key: string;
   line: SourceLine;
   value: number;
+  /** 觸媒還原到 0% 品質後的數值 */
+  baseline: number;
   pseudo: boolean;
   qualifies: boolean;
 }
@@ -90,14 +92,20 @@ function contributionsOf(
   line: SourceLine,
   version: PoeVersion,
   englishStatText: (statId: string) => string | undefined,
+  catalyst: CatalystQuality | undefined,
 ): Contribution[] {
   const qualifies = qualifiesAsReference(line, version);
+  const scale =
+    catalyst && catalystAffects(catalyst.family, line, englishStatText)
+      ? 1 / (1 + catalyst.quality / 100)
+      : 1;
   const pseudo = pseudoOf(line.category, line.statId, englishStatText, version);
   if (pseudo) {
     return pseudo.map(({ id, weight }) => ({
       key: id,
       line,
       value: line.value * weight,
+      baseline: line.value * weight * scale,
       pseudo: true,
       qualifies,
     }));
@@ -107,6 +115,7 @@ function contributionsOf(
       key: searchIdOf(line.category, line.statId),
       line,
       value: line.value,
+      baseline: line.value * scale,
       pseudo: false,
       qualifies,
     },
@@ -128,10 +137,12 @@ const roundValue = (value: number): number => Math.round(value * 100) / 100;
 
 function toDraftStat(key: string, parts: readonly Contribution[], tolerance: number): DraftStat {
   const value = roundValue(parts.reduce((sum, part) => sum + part.value, 0));
+  const baseline = roundValue(parts.reduce((sum, part) => sum + part.baseline, 0));
   const tiers = parts.flatMap((part) => (part.line.tier !== undefined ? [part.line.tier] : []));
   const pseudo = parts[0].pseudo;
   const valueless = !pseudo && parts.every((part) => part.line.valueless === true);
   const domains = pseudo ? undefined : domainsOf(parts);
+  const crafted = parts.some((part) => part.line.category === 'crafted');
   return {
     key,
     id: key,
@@ -142,9 +153,11 @@ function toDraftStat(key: string, parts: readonly Contribution[], tolerance: num
     role: parts.some((part) => part.qualifies) ? 'reference' : 'ignored',
     domain: 'any',
     ...(domains ? { domains } : {}),
-    ...(valueless ? {} : { threshold: statThresholdFor(value, tolerance) }),
+    ...(valueless ? {} : { threshold: statThresholdFor(baseline, tolerance) }),
     customized: false,
     pseudo,
+    ...(crafted ? { crafted: true } : {}),
+    ...(!valueless && baseline !== value ? { baselineValue: baseline } : {}),
   };
 }
 
@@ -154,11 +167,18 @@ export function deriveDraftStats(
     version: PoeVersion;
     tolerance: number;
     englishStatText: (statId: string) => string | undefined;
+    /** PoE 1 飾品的觸媒品質：受影響詞綴的門檻還原到 0% 品質 */
+    catalyst?: CatalystQuality;
   },
 ): DraftStat[] {
   const groups = new Map<string, Contribution[]>();
   for (const line of readSourceLines(item)) {
-    for (const part of contributionsOf(line, options.version, options.englishStatText)) {
+    for (const part of contributionsOf(
+      line,
+      options.version,
+      options.englishStatText,
+      options.catalyst,
+    )) {
       groups.set(part.key, [...(groups.get(part.key) ?? []), part]);
     }
   }
@@ -175,8 +195,22 @@ export function draftKeysOfStatId(
   englishStatText: (statId: string) => string | undefined,
   version: PoeVersion,
 ): string[] {
+  return draftContributionsOfStatId(statId, englishStatText, version).map((entry) => entry.key);
+}
+
+/**
+ * 一行詞綴（`explicit.stat_…`、`crafted.stat_…`…）的數值會加到草稿哪些 stat 鍵、以什麼倍率
+ * （例如全抗對元素抗性總和是 3 倍）；Craft Plan 用它把工藝台詞綴投影到草稿上。
+ */
+export function draftContributionsOfStatId(
+  statId: string,
+  englishStatText: (statId: string) => string | undefined,
+  version: PoeVersion,
+): { key: string; weight: number }[] {
   const parts = splitStatId(statId);
   if (!parts) return [];
   const pseudo = pseudoOf(parts.domain, statId, englishStatText, version);
-  return pseudo ? pseudo.map((entry) => entry.id) : [searchIdOf(parts.domain, statId)];
+  return pseudo
+    ? pseudo.map((entry) => ({ key: entry.id, weight: entry.weight }))
+    : [{ key: searchIdOf(parts.domain, statId), weight: 1 }];
 }

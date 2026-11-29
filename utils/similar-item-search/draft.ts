@@ -1,6 +1,7 @@
 /**
  * 從官方 `/fetch` 物品推導 Similar Search Draft。
  */
+import { catalystOfItem, isCatalystJewellery } from './catalyst';
 import { categoryOfTradeItem } from './category';
 import { deriveArmourProperties, deriveWeaponProperties } from './properties';
 import { deriveDraftStats } from './stats';
@@ -37,6 +38,9 @@ export function createSimilarSearchDraft(
 ): SimilarSearchDraft | null {
   if (!isSimilarSearchEligible(item, context.version)) return null;
   const category = categoryOfTradeItem(item, context.version) as string;
+  const catalyst = isCatalystJewellery(context.version, category)
+    ? catalystOfItem(item)
+    : undefined;
   const tolerance = context.tolerance ?? DEFAULT_SIMILAR_TOLERANCE;
   const weapon = category.startsWith(WEAPON_PREFIX)
     ? deriveWeaponProperties(item, tolerance, context.weaponMode)
@@ -53,6 +57,7 @@ export function createSimilarSearchDraft(
       version: context.version,
       tolerance,
       englishStatText: context.englishStatText,
+      ...(catalyst ? { catalyst } : {}),
     }),
     ...(weapon ? { weaponMode: weapon.weaponMode } : {}),
     properties: weapon
@@ -60,5 +65,6 @@ export function createSimilarSearchDraft(
       : category.startsWith(ARMOUR_PREFIX)
         ? deriveArmourProperties(item, tolerance)
         : [],
+    ...(catalyst ? { catalyst } : {}),
   };
 }

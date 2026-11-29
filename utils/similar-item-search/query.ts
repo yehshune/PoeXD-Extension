@@ -10,9 +10,11 @@
  */
 import type { PoeVersion } from '../trade-context';
 import type {
+  CraftAffix,
   DraftProperty,
   DraftStat,
   SimilarBaseCurrency,
+  SimilarCraftProbeTarget,
   SimilarSearchDraft,
   SimilarSearchQuery,
   SimilarSearchQueryOptions,
@@ -37,6 +39,10 @@ const PROPERTY_SECTION = {
   poe2: { weapon: 'equipment_filters', armour: 'equipment_filters' },
 } as const;
 const ARMOUR_PROPERTIES = new Set(['ar', 'ev', 'es', 'ward']);
+/** craft 探測的 `count(min: 1)` 群組有 2 條 pseudo（4 + 2 × 4 = 12 複雜度） */
+const CRAFT_SLOT_STATS = 2;
+/** craft 探測的 `corrupted: false`、`mirrored: false` */
+const CRAFT_MISC_FILTERS = 2;
 
 type Bound = { min: number } | { max: number } | Record<string, never>;
 
@@ -94,7 +100,8 @@ export function referenceWeightAtTarget(
 /** `count` 群組的軟下限：來源數值的 55%（負數為上限），使用者門檻更寬時以門檻為準；沒有數字的詞綴不設 */
 function softFloorOf(stat: DraftStat): Bound {
   if (stat.valueless) return {};
-  const soft = thresholdFor(stat.value, COUNT_SOFT_FLOOR);
+  // 飾品觸媒：軟下限以 0% 品質基準計算，不擋掉同階未上觸媒的物品
+  const soft = thresholdFor(stat.baselineValue ?? stat.value, COUNT_SOFT_FLOOR);
   if (soft === 0) return {};
   if (stat.value < 0) {
     return { max: stat.threshold !== undefined ? Math.max(soft, stat.threshold) : soft };
@@ -131,6 +138,7 @@ interface ComplexityShape {
   strict: boolean;
   includeWeightGroup: boolean;
   includeCountGroup: boolean;
+  includeCraftGroup?: boolean;
 }
 
 function complexityOf(shape: ComplexityShape): number {
@@ -144,7 +152,8 @@ function complexityOf(shape: ComplexityShape): number {
     (shape.includeCountGroup && shape.reference > 0
       ? COMPLEXITY.countGroup + shape.reference * COMPLEXITY.stat
       : 0) +
-    (andStats > 0 ? COMPLEXITY.andGroup + andStats * COMPLEXITY.stat : 0)
+    (andStats > 0 ? COMPLEXITY.andGroup + andStats * COMPLEXITY.stat : 0) +
+    (shape.includeCraftGroup ? COMPLEXITY.countGroup + CRAFT_SLOT_STATS * COMPLEXITY.stat : 0)
   );
 }
 
@@ -171,6 +180,19 @@ function propertyFilters(draft: SimilarSearchDraft, properties: readonly DraftPr
     const filters = { ...acc[section]?.filters, [property.id]: boundOf(property.threshold) };
     return { ...acc, [section]: { filters } };
   }, {});
+}
+
+/** craft 探測的局部屬性下限取代草稿門檻；放寬到 0 以下的屬性不帶篩選 */
+function craftPropertyThresholds(
+  properties: readonly DraftProperty[],
+  minimums: SimilarCraftProbeTarget['propertyMinimums'],
+): DraftProperty[] {
+  if (!minimums) return [...properties];
+  return properties.flatMap((property) => {
+    const minimum = minimums[property.id];
+    if (minimum === undefined) return [property];
+    return minimum > 0 ? [{ ...property, threshold: minimum }] : [];
+  });
 }
 
 function typeFilters(draft: SimilarSearchDraft) {
@@ -213,15 +235,32 @@ function priceFilter(min: number | undefined, max: number | undefined, currency?
   };
 }
 
+/** craft 探測：同類詞綴有空位，或有一條可以洗掉重做的工藝詞綴 */
+function craftSlotGroup(affix: CraftAffix) {
+  return {
+    type: 'count',
+    value: { min: 1 },
+    filters: [
+      { id: `pseudo.pseudo_number_of_empty_${affix}_mods`, value: { min: 1 } },
+      { id: `pseudo.pseudo_number_of_crafted_${affix}_mods`, value: { min: 1 } },
+    ],
+  };
+}
+
 function statGroups(
   draft: SimilarSearchDraft,
   kept: readonly DraftStat[],
   required: readonly DraftStat[],
   options: SimilarSearchQueryOptions,
-  includeWeightGroup: boolean,
-  includeCountGroup: boolean,
+  shape: {
+    strict: boolean;
+    craft: SimilarCraftProbeTarget | undefined;
+    includeWeightGroup: boolean;
+    includeCountGroup: boolean;
+  },
 ) {
-  const strict = options.phase === 'strict';
+  const { strict, craft, includeWeightGroup, includeCountGroup } = shape;
+  const craftGroup = craft ? [craftSlotGroup(craft.affix)] : [];
   const weightGroup =
     includeWeightGroup && kept.length > 0
       ? [
@@ -265,7 +304,7 @@ function statGroups(
           },
         ]
       : [];
-  return [...weightGroup, ...countGroup, ...andGroup];
+  return [...weightGroup, ...countGroup, ...craftGroup, ...andGroup];
 }
 
 function resolveSortByWeight(
@@ -276,6 +315,7 @@ function resolveSortByWeight(
   if (options.sort === 'price') return false;
   switch (options.phase) {
     case 'floor':
+    case 'craft':
       return false;
     case 'ceiling':
     case 'staircase':
@@ -291,14 +331,22 @@ export function buildSimilarSearchQuery(
   draft: SimilarSearchDraft,
   options: SimilarSearchQueryOptions,
 ): SimilarSearchQuery {
+  const craft = options.phase === 'craft' ? options.craft : undefined;
   const required = draft.stats.filter((stat) => stat.role === 'required');
-  const reference = draft.stats.filter((stat) => stat.role === 'reference');
-  const properties = draft.properties.filter((property) => property.enabled);
-  const typeFilterCount = draft.scope === 'category' ? 2 : 1;
+  // craft 探測拿掉可由工藝台補足的那一條參考詞綴
+  const reference = draft.stats.filter(
+    (stat) => stat.role === 'reference' && stat.key !== craft?.statKey,
+  );
+  const properties = craftPropertyThresholds(
+    draft.properties.filter((property) => property.enabled),
+    craft?.propertyMinimums,
+  );
+  const typeFilterCount = (draft.scope === 'category' ? 2 : 1) + (craft ? CRAFT_MISC_FILTERS : 0);
   const priceMin = normalizePriceMin(options.priceMin);
   const priceMax = normalizePriceMax(options.priceMax);
   const hasPriceFilter = priceMin !== undefined || priceMax !== undefined;
-  const strict = options.phase === 'strict';
+  // craft 階段一律視為嚴格（即使沒有帶探測目標），與 `statGroups` 共用同一個判斷
+  const strict = options.phase === 'strict' || options.phase === 'craft';
   const sortByWeight = resolveSortByWeight(draft, options);
   // 僅在需要依加權排序或篩選加權下限時才掛載 weight 群組，避免純價格排序（嚴格同級／地板價／深入地板價）浪費 54+4N 複雜度
   const includeWeightGroup = options.weightMin !== undefined || sortByWeight;
@@ -309,8 +357,14 @@ export function buildSimilarSearchQuery(
     strict,
     includeWeightGroup,
     includeCountGroup,
+    includeCraftGroup: craft !== undefined,
   });
-  const stats = statGroups(draft, kept, required, options, includeWeightGroup, includeCountGroup);
+  const stats = statGroups(draft, kept, required, options, {
+    strict,
+    craft,
+    includeWeightGroup,
+    includeCountGroup,
+  });
   const query = {
     status: { option: draft.status },
     ...(draft.scope === 'base' && draft.baseType ? { type: draft.baseType } : {}),
@@ -319,6 +373,13 @@ export function buildSimilarSearchQuery(
       ...typeFilters(draft),
       ...propertyFilters(draft, properties),
       ...priceFilter(priceMin, priceMax, options.priceCurrency),
+      ...(craft
+        ? {
+            misc_filters: {
+              filters: { corrupted: { option: 'false' }, mirrored: { option: 'false' } },
+            },
+          }
+        : {}),
     },
   };
   return {

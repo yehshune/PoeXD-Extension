@@ -117,6 +117,8 @@ export default defineConfig({
             'json/poe1/item-art.json',
             'json/poe1/locales/*/result-labels.json',
             'json/poe1/mercenary.json',
+            // 找相似 Craft Plan 的 PoB 局部公式（ADR-0020）
+            'json/poe1/base-stats.json',
             'json/poe1/locales/*/mercenary.json',
             'json/poe2/mods-tiers.json',
             'json/poe2/locales/*/stats.json',

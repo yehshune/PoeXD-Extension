@@ -8,17 +8,28 @@ import type {
   ParetoPoint,
   SimilarPriceCurrency,
 } from '@/utils/similar-item-search';
+import {
+  craftPlanDetailLines,
+  craftPlanShortLabel,
+  type CraftLineTranslator,
+  type CraftStatText,
+} from '@/utils/similar-item-search/craft-plan-text';
 import { currencyUnitShort } from './draft-rows';
 
 /**
- * 2D 價格 vs 相似度散佈圖（Pareto 前緣圖）：
- * - X 軸採對數價格，Y 軸採本地 Similarity。
+ * 2D Effective Cost vs 相似度散佈圖（Pareto 前緣圖）：
+ * - X 軸採對數 Effective Cost（標價 + Craft Plan 成本），Y 軸採本地 Similarity。
+ * - 直接可用的物品畫實心圓，需要加工的物品畫空心菱形（提示含 Craft Plan 步驟與成本拆分）。
  * - 高亮非支配最佳性價比曲線（Pareto frontier），懸停顯示單件細節，點擊直接捲動定位到官方結果列。
  */
 const props = defineProps({
   chart: { type: Object as PropType<ParetoChartData>, required: true },
   /** 是否為單一批次的局部散佈圖（true 時標題標示「本批」） */
   scoped: { type: Boolean, default: false },
+  /** 詞綴代碼 → 市集寫法（Craft Plan 提示）；省略時以代碼顯示 */
+  statText: { type: Function as PropType<CraftStatText>, default: undefined },
+  /** 共用詞綴行翻譯器（ADR-0011）；省略時 Craft Plan 提示保留英文寫法 */
+  translateLine: { type: Function as PropType<CraftLineTranslator>, default: undefined },
 });
 
 const emit = defineEmits<{
@@ -78,6 +89,44 @@ function formatPointPrice(point: ParetoPoint): string {
   return formatAxisPrice(point.axisPrice, props.chart.axisCurrency);
 }
 
+/** 需要加工時拆分標價與加工成本：`155c（5c + 150c）` */
+function formatPointCostBreakdown(point: ParetoPoint): string | undefined {
+  if (!point.craftable) return undefined;
+  const locale = getActiveDisplayLocale();
+  const listed = point.listedBasePrice ?? point.listedDivinePrice;
+  const effective = point.listedBasePrice !== undefined ? point.basePrice : point.divinePrice;
+  if (listed === undefined || effective === undefined) return undefined;
+  const unit =
+    point.listedBasePrice !== undefined ? currencyUnitShort(props.chart.baseCurrency) : 'd';
+  // 加工成本有換算不了的通貨：只知道標價，加工成本以「?」標示，不顯示低估的數字
+  if (point.craftCostUnknown) return `${formatConvertedAmount(listed, locale)}${unit} + ?`;
+  return `${formatConvertedAmount(listed, locale)}${unit} + ${formatConvertedAmount(
+    Math.max(0, effective - listed),
+    locale,
+  )}${unit}`;
+}
+
+function pointTitle(point: ParetoPoint): string {
+  const head = `${point.label || point.id} · ${formatPointSimilarity(point)} · ${formatPointPrice(point)}`;
+  if (!point.craftPlan) return head;
+  const statText: CraftStatText = props.statText ?? (() => undefined);
+  return [
+    head,
+    ...craftPlanDetailLines(point.craftPlan, statText, {
+      ...(props.translateLine ? { translateLine: props.translateLine } : {}),
+    }),
+  ].join('\n');
+}
+
+/** 空心菱形的四個頂點 */
+function diamondPoints(point: ParetoPoint, radius: number): string {
+  const cx = plotX(point.x);
+  const cy = plotY(point.y);
+  return `${cx},${cy - radius} ${cx + radius},${cy} ${cx},${cy + radius} ${cx - radius},${cy}`;
+}
+
+const hasCraftable = computed(() => props.chart.points.some((point) => point.craftable));
+
 function formatPointSimilarity(point: ParetoPoint): string {
   const pct = Math.round(point.similarity * 100);
   const excessPct = Math.round(point.excess * 100);
@@ -124,15 +173,46 @@ function formatPointSimilarity(point: ParetoPoint): string {
         <span class="shrink-0 font-mono text-primary tabular-nums">{{
           formatPointSimilarity(hoveredPoint)
         }}</span>
+        <span
+          v-if="hoveredPoint.craftPlan"
+          class="shrink-0 rounded-sm border border-dashed border-muted-foreground/60 px-1 text-[length:var(--pxd-font-micro)] text-muted-foreground"
+          data-similar-pareto-hover-craft
+          >{{ craftPlanShortLabel(hoveredPoint.craftPlan) }}</span
+        >
         <span class="shrink-0 font-mono text-muted-foreground tabular-nums">{{
           formatPointPrice(hoveredPoint)
         }}</span>
+        <span
+          v-if="formatPointCostBreakdown(hoveredPoint)"
+          class="shrink-0 font-mono text-[length:var(--pxd-font-micro)] text-muted-foreground/80 tabular-nums"
+          >({{ formatPointCostBreakdown(hoveredPoint) }})</span
+        >
       </span>
       <span
         v-if="!hoveredPoint"
-        class="shrink-0 text-[length:var(--pxd-font-micro)] text-muted-foreground/80"
-        >{{ t('similarSearch.pareto.hint') }}</span
+        class="inline-flex shrink-0 items-center gap-[var(--pxd-space-sm)] text-[length:var(--pxd-font-micro)] text-muted-foreground/80"
       >
+        <template v-if="hasCraftable">
+          <span class="inline-flex items-center gap-1" data-similar-pareto-legend="circle">
+            <svg viewBox="0 0 10 10" class="size-2.5" aria-hidden="true">
+              <circle cx="5" cy="5" r="3.5" class="fill-muted-foreground" />
+            </svg>
+            {{ t('similarSearch.pareto.legendDirect') }}
+          </span>
+          <span class="inline-flex items-center gap-1" data-similar-pareto-legend="diamond">
+            <svg viewBox="0 0 10 10" class="size-2.5" aria-hidden="true">
+              <polygon
+                points="5,1 9,5 5,9 1,5"
+                fill="none"
+                class="stroke-muted-foreground"
+                stroke-width="1.4"
+              />
+            </svg>
+            {{ t('similarSearch.pareto.legendCraftable') }}
+          </span>
+        </template>
+        <span>{{ t('similarSearch.pareto.hint') }}</span>
+      </span>
     </div>
 
     <svg
@@ -202,35 +282,76 @@ function formatPointSimilarity(point: ParetoPoint): string {
         data-similar-pareto-line
       />
 
-      <!-- 非前緣散點（底層） -->
-      <circle
+      <!-- 非前緣散點（底層）：直接可用為實心圓、需要加工為空心菱形 -->
+      <template
         v-for="point in chart.points.filter((candidate) => !candidate.onFrontier)"
         :key="point.id"
-        :cx="plotX(point.x)"
-        :cy="plotY(point.y)"
-        :r="hoveredId === point.id ? 5 : 3.2"
-        class="cursor-pointer fill-muted-foreground/55 stroke-background transition-[r] duration-100 hover:fill-foreground"
-        stroke-width="1"
-        :data-pareto-point="point.id"
-        data-pareto-frontier="false"
-        @mouseenter="hoveredId = point.id"
-        @click="emit('locate', point.id)"
-      />
+      >
+        <polygon
+          v-if="point.craftable"
+          :points="diamondPoints(point, hoveredId === point.id ? 6 : 4.2)"
+          fill="none"
+          pointer-events="all"
+          class="cursor-pointer stroke-muted-foreground/80 hover:stroke-foreground"
+          stroke-width="1.4"
+          :data-pareto-point="point.id"
+          data-pareto-frontier="false"
+          data-pareto-shape="diamond"
+          @mouseenter="hoveredId = point.id"
+          @click="emit('locate', point.id)"
+        >
+          <title>{{ pointTitle(point) }}</title>
+        </polygon>
+        <circle
+          v-else
+          :cx="plotX(point.x)"
+          :cy="plotY(point.y)"
+          :r="hoveredId === point.id ? 5 : 3.2"
+          class="cursor-pointer fill-muted-foreground/55 stroke-background transition-[r] duration-100 hover:fill-foreground"
+          stroke-width="1"
+          :data-pareto-point="point.id"
+          data-pareto-frontier="false"
+          data-pareto-shape="circle"
+          @mouseenter="hoveredId = point.id"
+          @click="emit('locate', point.id)"
+        >
+          <title>{{ pointTitle(point) }}</title>
+        </circle>
+      </template>
 
-      <!-- Pareto 前緣拐點（頂層高亮） -->
-      <circle
-        v-for="point in chart.frontier"
-        :key="point.id"
-        :cx="plotX(point.x)"
-        :cy="plotY(point.y)"
-        :r="hoveredId === point.id ? 6 : 4.5"
-        class="cursor-pointer fill-primary stroke-background transition-[r] duration-100"
-        stroke-width="1.5"
-        :data-pareto-point="point.id"
-        data-pareto-frontier="true"
-        @mouseenter="hoveredId = point.id"
-        @click="emit('locate', point.id)"
-      />
+      <!-- Pareto 前緣拐點（頂層高亮）：直接可用為實心圓、需要加工為空心菱形 -->
+      <template v-for="point in chart.frontier" :key="point.id">
+        <polygon
+          v-if="point.craftable"
+          :points="diamondPoints(point, hoveredId === point.id ? 7 : 5.6)"
+          fill="none"
+          pointer-events="all"
+          class="cursor-pointer stroke-primary"
+          stroke-width="1.8"
+          :data-pareto-point="point.id"
+          data-pareto-frontier="true"
+          data-pareto-shape="diamond"
+          @mouseenter="hoveredId = point.id"
+          @click="emit('locate', point.id)"
+        >
+          <title>{{ pointTitle(point) }}</title>
+        </polygon>
+        <circle
+          v-else
+          :cx="plotX(point.x)"
+          :cy="plotY(point.y)"
+          :r="hoveredId === point.id ? 6 : 4.5"
+          class="cursor-pointer fill-primary stroke-background transition-[r] duration-100"
+          stroke-width="1.5"
+          :data-pareto-point="point.id"
+          data-pareto-frontier="true"
+          data-pareto-shape="circle"
+          @mouseenter="hoveredId = point.id"
+          @click="emit('locate', point.id)"
+        >
+          <title>{{ pointTitle(point) }}</title>
+        </circle>
+      </template>
     </svg>
   </div>
 </template>
