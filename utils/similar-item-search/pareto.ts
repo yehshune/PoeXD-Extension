@@ -7,6 +7,7 @@
  * - Pareto 前緣：由低價到高價掃描，只在相似度嚴格高於目前最佳者時收錄，凸顯「每多花一階預算能買到最接近目標」的拐點裝。
  */
 import type { CraftPlan } from './craft-types';
+import type { CurrencyConverter } from './currency';
 import { effectiveCostOf, needsCraft } from './effective-cost';
 import type { FetchedResult, SimilarPriceCurrency } from './run-types';
 import type { ScoredResult } from './similarity';
@@ -52,6 +53,10 @@ export interface BuildParetoChartOptions {
   baseCurrency: SimilarPriceCurrency;
   priceInBase?: (result: FetchedResult) => number | undefined;
   priceInDivine?: (result: FetchedResult) => number | undefined;
+  /** Craft Plan 成本換算成 `priceInBase` 的價格軸；省略時加工成本視為換算不了 */
+  convertToBase?: CurrencyConverter;
+  /** Craft Plan 成本換算成神聖石；省略時加工成本視為換算不了 */
+  convertToDivine?: CurrencyConverter;
 }
 
 const FRONTIER_EPSILON = 1e-6;
@@ -82,10 +87,12 @@ export function buildParetoChart(
   for (const scored of results) {
     const plan = scored.craftPlan;
     const craftable = needsCraft(plan);
-    const effective = (priceOf?: (result: FetchedResult) => number | undefined) =>
-      priceOf ? validPrice(effectiveCostOf(scored.entry, plan, priceOf)) : undefined;
-    const basePrice = effective(options.priceInBase);
-    const divinePrice = effective(options.priceInDivine);
+    const effective = (
+      priceOf: ((result: FetchedResult) => number | undefined) | undefined,
+      convert: CurrencyConverter | undefined,
+    ) => (priceOf ? validPrice(effectiveCostOf(scored.entry, plan, priceOf, convert)) : undefined);
+    const basePrice = effective(options.priceInBase, options.convertToBase);
+    const divinePrice = effective(options.priceInDivine, options.convertToDivine);
     const listedBasePrice = craftable ? validPrice(options.priceInBase?.(scored.entry)) : undefined;
     const listedDivinePrice = craftable
       ? validPrice(options.priceInDivine?.(scored.entry))

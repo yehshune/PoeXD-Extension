@@ -2,6 +2,7 @@
  * Similar Item Search 執行流程（ADR-0020 Decision 5）的外部介面：Trade transport、批次、事件與深入搜尋延續狀態。
  */
 import type { CraftPlan, CraftPlanner } from './craft-types';
+import type { CurrencyConverter } from './currency';
 import type { ScoredResult, SimilarityMark, SimilarSortMode } from './similarity';
 import type {
   SimilarBaseCurrency,
@@ -234,6 +235,11 @@ export interface SimilarRunDeps {
    * 省略時（沒有匯率）若帶價樣本有一種通貨過半，改以該通貨作同幣別價格軸。
    */
   priceInBase?: (result: FetchedResult) => number | undefined;
+  /**
+   * Craft Plan 成本換算成神聖石（與 `priceInDivine` 同一份匯率），讓 Effective Cost 進入性價比與價格排序；
+   * 省略時加工成本視為換算不了（沒有匯率時改用同幣別價格軸的換算）。
+   */
+  convertToDivine?: CurrencyConverter;
   /** 伺服器端查詢權重；省略時為 Tier × 動態市場權重 */
   weightProvider?: WeightProvider;
   /** 本地候選評估；省略時為 Tier 加權的 Similarity（有 Craft Plan 時以加工後計分） */

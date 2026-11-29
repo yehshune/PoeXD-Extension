@@ -14,10 +14,12 @@ import {
   orderByField,
   orderBySimilarity,
   runDeeperSimilarSearch,
+  listingPriceIn,
   runSimilarSearch,
-  sameCurrencyPriceOf,
+  sameCurrencyConverter,
   scoreSimilarity,
   type CraftPlanner,
+  type CurrencyConverter,
   type FetchedResult,
   type ParetoChartData,
   type ResultFieldSort,
@@ -121,14 +123,16 @@ export interface SimilarSessionDeps {
   readStatus(): Promise<string | undefined>;
   readPreferences(): SimilarSessionPreferences;
   savePreferences?: (patch: Partial<SimilarSessionPreferences>) => void;
-  /** 可換算價格時回傳單筆結果換算成神聖石的函式；不支援或關閉價格換算時回傳 undefined */
-  loadPriceInDivine?: (
-    league: string,
-  ) => Promise<((result: FetchedResult) => number | undefined) | undefined>;
-  /** 可換算價格時回傳單筆結果換算成官方基準通貨（PoE1 混沌石／PoE2 崇高石）的函式，用於預算階梯與市場權重 */
-  loadPriceInBase?: (
-    league: string,
-  ) => Promise<((result: FetchedResult) => number | undefined) | undefined>;
+  /**
+   * 可換算價格時回傳換算成神聖石的通貨換算 seam（標價與 Craft Plan 成本共用）；
+   * 不支援或沒有匯率時回傳 undefined
+   */
+  loadPriceInDivine?: (league: string) => Promise<CurrencyConverter | undefined>;
+  /**
+   * 可換算價格時回傳換算成官方基準通貨（PoE1 混沌石／PoE2 崇高石）的通貨換算 seam，
+   * 用於預算階梯、市場權重與 Pareto 圖
+   */
+  loadPriceInBase?: (league: string) => Promise<CurrencyConverter | undefined>;
   /** 依 mods-tiers 計算草稿各詞綴的「降一階」門檻建議 */
   /**
    * PoE 1 的 CraftPlanner（依 `mods-tiers.json` 的工藝台池）；載入失敗或沒有資料時回傳 undefined，執行照常、不加工。
@@ -237,8 +241,10 @@ export class SimilarSearchSession {
   private initialDraft?: SimilarSearchDraft;
   /** 目前面板的 Source Item（CraftPlanner 依它放寬局部武器 / 防具屬性下限） */
   private sourceItem?: Record<string, unknown>;
-  private priceInDivine?: (result: FetchedResult) => number | undefined;
-  private priceInBase?: (result: FetchedResult) => number | undefined;
+  /** 換算成神聖石的通貨換算 seam（沒有匯率時為 undefined） */
+  private convertToDivine?: CurrencyConverter;
+  /** 換算成官方基準通貨的通貨換算 seam（沒有匯率時為 undefined） */
+  private convertToBase?: CurrencyConverter;
   /** 這次執行的 PoE 1 CraftPlanner（PoE 2 或載入失敗時為 undefined） */
   private craftPlanner?: CraftPlanner;
   /** 沒有匯率時，取回的帶價物品中過半的通貨（同幣別價格軸；判定後本次執行不再變動） */
@@ -325,8 +331,8 @@ export class SimilarSearchSession {
     this.runLeague = undefined;
     this.initialDraft = draft;
     this.sourceItem = item;
-    this.priceInDivine = undefined;
-    this.priceInBase = undefined;
+    this.convertToDivine = undefined;
+    this.convertToBase = undefined;
     this.sameCurrency = undefined;
     this.continuation = undefined;
     this.committedActiveKey = HOME_BATCH_KEY;
@@ -422,7 +428,7 @@ export class SimilarSearchSession {
       paretoChart: undefined,
     });
     const englishStatText = this.englishStatText;
-    const [priceInDivine, priceInBase, craftPlanner] = await Promise.all([
+    const [convertToDivine, convertToBase, craftPlanner] = await Promise.all([
       this.deps.loadPriceInDivine?.(league).catch(() => undefined),
       this.deps.loadPriceInBase?.(league).catch(() => undefined),
       this.deps.version === 'poe1'
@@ -432,10 +438,10 @@ export class SimilarSearchSession {
         : undefined,
     ]);
     if (token !== this.runToken) return;
-    this.priceInDivine = priceInDivine;
-    this.priceInBase = priceInBase;
+    this.convertToDivine = convertToDivine;
+    this.convertToBase = convertToBase;
     this.craftPlanner = craftPlanner;
-    const priceOrderAvailable = Boolean(priceInDivine);
+    const priceOrderAvailable = Boolean(convertToDivine);
     const sortMode: SimilarSortMode = priceOrderAvailable ? this.state.sortMode : 'similarity';
     this.committedSortMode = sortMode;
     this.setState({ priceOrderAvailable, sortMode });
@@ -490,8 +496,13 @@ export class SimilarSearchSession {
       transport: this.transport,
       englishStatText: this.englishStatText,
       sortMode,
-      ...(this.priceInDivine ? { priceInDivine: this.priceInDivine } : {}),
-      ...(this.priceInBase ? { priceInBase: this.priceInBase } : {}),
+      ...(this.convertToDivine
+        ? {
+            priceInDivine: listingPriceIn(this.convertToDivine),
+            convertToDivine: this.convertToDivine,
+          }
+        : {}),
+      ...(this.convertToBase ? { priceInBase: listingPriceIn(this.convertToBase) } : {}),
       ...(this.craftPlanner ? { craftPlanner: this.craftPlanner } : {}),
       signal,
       ...(this.deps.now ? { now: this.deps.now } : {}),
@@ -566,7 +577,7 @@ export class SimilarSearchSession {
       this.fetchedEntries.size > 0
         ? [...this.fetchedEntries.values()]
         : existing.results.map((item) => item.entry);
-    const orderingPrice = this.priceInDivine ?? this.sameCurrencyPrice();
+    const ordering = this.convertToDivine ?? this.sameCurrencyConvert();
     // 沿用執行流程已算好的分數與 Craft Plan（加工後的 Similarity 與 Effective Cost），不重新評估
     const scoredById = new Map(existing.results.map((item) => [item.id, item]));
     const draft = this.state.draft;
@@ -574,7 +585,7 @@ export class SimilarSearchSession {
     const results = orderBySimilarity(draft, baseEntries, {
       englishStatText,
       sortMode: mode,
-      ...(orderingPrice ? { priceOf: orderingPrice } : {}),
+      ...(ordering ? { priceOf: listingPriceIn(ordering), convertCost: ordering } : {}),
       evaluate: (entry) =>
         scoredById.get(entry.id) ?? scoreSimilarity(draft, entry.item, { englishStatText }),
     });
@@ -677,12 +688,12 @@ export class SimilarSearchSession {
       field,
       direction: nextFieldSortDirection(field, this.state.fieldSorts[batch.key]),
     };
-    const axisPrice = this.priceInBase ?? this.sameCurrencyPrice();
+    const axis = this.convertToBase ?? this.sameCurrencyConvert();
     const results = orderByField(
       batch.results,
       (result) => result.entry,
       fieldSort,
-      axisPrice ? { priceOf: axisPrice } : {},
+      axis ? { priceOf: listingPriceIn(axis) } : {},
     );
     const updated: SimilarBatch = { ...batch, results };
     const previousBatches = this.state.batches;
@@ -738,11 +749,16 @@ export class SimilarSearchSession {
    */
   private computeParetoForBatch(batch: SimilarBatch | undefined): ParetoChartData | undefined {
     if (!batch || !this.state.draft) return undefined;
-    const axisPrice = this.priceInBase ?? this.sameCurrencyPrice();
+    const axis = this.convertToBase ?? this.sameCurrencyConvert();
     const chart = buildParetoChart(batch.results, {
       baseCurrency: this.sameCurrency ?? baseCurrencyOf(this.state.draft.version),
-      ...(axisPrice ? { priceInBase: axisPrice } : {}),
-      ...(this.priceInDivine ? { priceInDivine: this.priceInDivine } : {}),
+      ...(axis ? { priceInBase: listingPriceIn(axis), convertToBase: axis } : {}),
+      ...(this.convertToDivine
+        ? {
+            priceInDivine: listingPriceIn(this.convertToDivine),
+            convertToDivine: this.convertToDivine,
+          }
+        : {}),
     });
     if (!chart) return undefined;
     if (batch.kind !== 'similarity' && chart.maxAxisPrice <= chart.minAxisPrice * 1.05) {
@@ -751,9 +767,9 @@ export class SimilarSearchSession {
     return chart;
   }
 
-  /** 同幣別價格軸的換算；有匯率或還沒判定出過半通貨時回傳 undefined */
-  private sameCurrencyPrice(): ((result: FetchedResult) => number | undefined) | undefined {
-    return this.sameCurrency ? sameCurrencyPriceOf(this.sameCurrency) : undefined;
+  /** 同幣別價格軸的換算 seam；還沒判定出過半通貨時回傳 undefined */
+  private sameCurrencyConvert(): CurrencyConverter | undefined {
+    return this.sameCurrency ? sameCurrencyConverter(this.sameCurrency) : undefined;
   }
 
   /**

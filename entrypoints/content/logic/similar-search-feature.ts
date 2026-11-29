@@ -17,8 +17,8 @@ import {
   computeTierDropSuggestions,
   createCraftPlanner,
   parsePoe1BaseStats,
+  type CurrencyConverter,
   type Poe1BaseStats,
-  type FetchedResult,
 } from '@/utils/similar-item-search';
 import { provideSimilarSearchEntry } from '@/utils/similar-search-entry';
 import type { PoeVersion } from '@/utils/trade-context';
@@ -124,11 +124,14 @@ function anchorOf(element: Element): SimilarPanelAnchor {
   return { top, left, bottom, right };
 }
 
-/** 依匯率快照把一筆 `/fetch` 結果的標價換算成指定的目標通貨；缺少目標匯率或無有效標價時回傳 undefined */
-function createPriceInCurrencyConverter(
+/**
+ * 依匯率快照建立換算成指定目標通貨的通貨換算 seam（標價與 Craft Plan 成本共用）；
+ * 缺少目標匯率時回傳 undefined，換算不了的通貨（沒有匯率、數量無效）回傳 undefined。
+ */
+function createCurrencyConverter(
   targetCurrency: string,
   rates: CurrencyRateSnapshot | undefined,
-): ((result: FetchedResult) => number | undefined) | undefined {
+): CurrencyConverter | undefined {
   if (!rates) return undefined;
   const targetRate =
     rates.primary === targetCurrency
@@ -139,40 +142,28 @@ function createPriceInCurrencyConverter(
   if (typeof targetRate !== 'number' || !Number.isFinite(targetRate) || targetRate <= 0) {
     return undefined;
   }
-  return (result) => {
-    const price = (
-      result.listing as { price?: { amount?: unknown; currency?: unknown } } | undefined
-    )?.price;
-    if (
-      typeof price?.amount !== 'number' ||
-      !Number.isFinite(price.amount) ||
-      price.amount <= 0 ||
-      typeof price.currency !== 'string'
-    ) {
-      return undefined;
-    }
-    if (price.currency === targetCurrency) return price.amount;
+  return (currency, amount) => {
+    if (!Number.isFinite(amount) || amount <= 0 || typeof currency !== 'string') return undefined;
+    if (currency === targetCurrency) return amount;
     const primaryValue =
-      price.currency === rates.primary
-        ? price.amount
-        : convertPrice({ amount: price.amount, currency: price.currency }, rates);
+      currency === rates.primary ? amount : convertPrice({ amount, currency }, rates);
     return primaryValue !== undefined ? primaryValue / targetRate : undefined;
   };
 }
 
-/** 依匯率快照把一筆 `/fetch` 結果的標價換算成神聖石，供價格感知排序使用 */
+/** 依匯率快照換算成神聖石，供價格感知排序與 Effective Cost 使用 */
 export function createPriceInDivineConverter(
   rates: CurrencyRateSnapshot | undefined,
-): ((result: FetchedResult) => number | undefined) | undefined {
-  return createPriceInCurrencyConverter('divine', rates);
+): CurrencyConverter | undefined {
+  return createCurrencyConverter('divine', rates);
 }
 
-/** 依匯率快照把一筆 `/fetch` 結果的標價換算成官方相對價格基準通貨（PoE 1 混沌石、PoE 2 崇高石） */
+/** 依匯率快照換算成官方相對價格基準通貨（PoE 1 混沌石、PoE 2 崇高石） */
 export function createPriceInBaseConverter(
   version: PoeVersion,
   rates: CurrencyRateSnapshot | undefined,
-): ((result: FetchedResult) => number | undefined) | undefined {
-  return createPriceInCurrencyConverter(baseCurrencyOf(version), rates);
+): CurrencyConverter | undefined {
+  return createCurrencyConverter(baseCurrencyOf(version), rates);
 }
 
 /** 官方結果列上可點擊排序的欄位；點下去官方會帶新的 sort 重新搜尋 */

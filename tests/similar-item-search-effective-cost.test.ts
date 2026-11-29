@@ -3,7 +3,10 @@ import {
   buildParetoChart,
   createCraftPlanner,
   effectiveCostOf,
+  listingPriceIn,
   orderBySimilarity,
+  sameCurrencyConverter,
+  type CurrencyConverter,
   type CraftPlan,
   type FetchedResult,
   type ScoredResult,
@@ -16,15 +19,10 @@ import {
 } from './helpers/craft-bench-fixtures';
 import { chestDraft, chestResult, englishStatText } from './helpers/similar-search-fixtures';
 
-/** 1 神聖石 = 150 混沌石 */
-const priceInChaos = (entry: FetchedResult): number | undefined => {
-  const price = (entry.listing as { price?: { amount: number; currency: string } } | undefined)
-    ?.price;
-  if (!price) return undefined;
-  if (price.currency === 'chaos') return price.amount;
-  if (price.currency === 'divine') return price.amount * 150;
-  return undefined;
-};
+/** 1 神聖石 = 150 混沌石；其他通貨沒有匯率 */
+const toChaos: CurrencyConverter = (currency, amount) =>
+  currency === 'chaos' ? amount : currency === 'divine' ? amount * 150 : undefined;
+const priceInChaos = listingPriceIn(toChaos);
 
 const plan = (cost: CraftPlan['cost']): CraftPlan => ({
   steps: [{ kind: 'bench', statId: 'explicit.stat_3299347043', affix: 'prefix', value: 85, cost }],
@@ -42,10 +40,17 @@ const draft = chestDraft();
 describe('Effective Cost（落地總成本）', () => {
   it('= 標價 + Craft Plan 成本（換算成同一種通貨）；直接可用的物品就是標價', () => {
     expect(
-      effectiveCostOf(listed('a', 30), plan([{ currency: 'divine', amount: 1 }]), priceInChaos),
+      effectiveCostOf(
+        listed('a', 30),
+        plan([{ currency: 'divine', amount: 1 }]),
+        priceInChaos,
+        toChaos,
+      ),
     ).toBe(180);
-    expect(effectiveCostOf(listed('b', 30), undefined, priceInChaos)).toBe(30);
-    expect(effectiveCostOf(listed('c', 1, 'mirror'), undefined, priceInChaos)).toBeUndefined();
+    expect(effectiveCostOf(listed('b', 30), undefined, priceInChaos, toChaos)).toBe(30);
+    expect(
+      effectiveCostOf(listed('c', 1, 'mirror'), undefined, priceInChaos, toChaos),
+    ).toBeUndefined();
   });
 
   it('價格排序依 Effective Cost：標價便宜但要 1 神聖石工藝的物品排在 100c 成品後面', () => {
@@ -58,6 +63,7 @@ describe('Effective Cost（落地總成本）', () => {
       englishStatText,
       sortMode: 'price',
       priceOf: priceInChaos,
+      convertCost: toChaos,
       evaluate: (entry) => ({
         similarity: 1,
         excess: 0,
@@ -78,6 +84,7 @@ describe('Effective Cost（落地總成本）', () => {
         englishStatText,
         sortMode,
         priceOf: priceInChaos,
+        convertCost: toChaos,
         evaluate: (entry) => ({
           similarity: 0.9,
           excess: 0,
@@ -130,13 +137,14 @@ describe('官方工藝台成本進入 Effective Cost', () => {
     const chaosPlan = planner.plan(draft, chaosCraft);
     expect(divinePlan?.cost).toEqual([{ currency: 'divine', amount: 1 }]);
     expect(chaosPlan?.cost).toEqual([{ currency: 'chaos', amount: 4 }]);
-    expect(effectiveCostOf(divineCraft, divinePlan, priceInChaos)).toBe(375);
-    expect(effectiveCostOf(chaosCraft, chaosPlan, priceInChaos)).toBe(304);
+    expect(effectiveCostOf(divineCraft, divinePlan, priceInChaos, toChaos)).toBe(375);
+    expect(effectiveCostOf(chaosCraft, chaosPlan, priceInChaos, toChaos)).toBe(304);
 
     const ordered = orderBySimilarity(draft, [divineCraft, chaosCraft], {
       englishStatText,
       sortMode: 'price',
       priceOf: priceInChaos,
+      convertCost: toChaos,
       evaluate: (entry) => ({
         similarity: 1,
         excess: 0,
@@ -149,12 +157,10 @@ describe('官方工藝台成本進入 Effective Cost', () => {
 
   it('沒有匯率（同幣別價格軸換算不了加工通貨）時，加工成本只用來決定同分時直接可用的優先', () => {
     /** 沒有 poe.ninja 匯率：同幣別 fallback 以神聖石為價格軸，混沌石換算不了 */
-    const divineAxis = (entry: FetchedResult): number | undefined => {
-      const price = (entry.listing as { price?: { amount: number; currency: string } }).price;
-      return price?.currency === 'divine' ? price.amount : undefined;
-    };
+    const divineCurrency = sameCurrencyConverter('divine');
+    const divineAxis = listingPriceIn(divineCurrency);
     const chaosPlan = planner.plan(draft, chaosCraft);
-    expect(effectiveCostOf(chaosCraft, chaosPlan, divineAxis)).toBe(2);
+    expect(effectiveCostOf(chaosCraft, chaosPlan, divineAxis, divineCurrency)).toBe(2);
     const direct = {
       ...chestResult('direct', { life: 100 }),
       listing: { price: { amount: 2, currency: 'divine' } },
@@ -163,6 +169,7 @@ describe('官方工藝台成本進入 Effective Cost', () => {
       englishStatText,
       sortMode: 'price',
       priceOf: divineAxis,
+      convertCost: divineCurrency,
       evaluate: (entry) => ({
         similarity: 1,
         excess: 0,
@@ -187,7 +194,11 @@ describe('Pareto 圖以 Effective Cost 為 X 軸並區分加工品', () => {
         craftPlan: plan([{ currency: 'chaos', amount: 20 }]),
       },
     ];
-    const chart = buildParetoChart(results, { baseCurrency: 'chaos', priceInBase: priceInChaos });
+    const chart = buildParetoChart(results, {
+      baseCurrency: 'chaos',
+      priceInBase: priceInChaos,
+      convertToBase: toChaos,
+    });
     const byId = Object.fromEntries((chart?.points ?? []).map((point) => [point.id, point]));
     expect(byId.direct).toMatchObject({ craftable: false, axisPrice: 50, basePrice: 50 });
     expect(byId.craftable).toMatchObject({

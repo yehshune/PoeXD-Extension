@@ -333,8 +333,7 @@ describe('SimilarSearchSession', () => {
       loadEnglishStats: async () => englishStatText,
       readStatus: async () => undefined,
       readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
-      loadPriceInDivine: async () => (entry) =>
-        (entry.listing as { price?: { amount?: number } } | undefined)?.price?.amount,
+      loadPriceInDivine: async () => (_currency, amount) => amount,
       createTransport: () => transport,
       rpc,
       notify: vi.fn(),
@@ -417,8 +416,7 @@ describe('SimilarSearchSession', () => {
       loadEnglishStats: async () => englishStatText,
       readStatus: async () => 'available',
       readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
-      loadPriceInBase: async () => (entry) =>
-        (entry.listing as { price?: { amount?: number } } | undefined)?.price?.amount,
+      loadPriceInBase: async () => (_currency, amount) => amount,
       loadTierDropSuggestions: async () => ({
         'explicit.stat_124859000': { value: 40, targetTier: 2 },
       }),
@@ -574,8 +572,7 @@ describe('SimilarSearchSession', () => {
       loadEnglishStats: async () => englishStatText,
       readStatus: async () => undefined,
       readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
-      loadPriceInDivine: async () => (entry) =>
-        (entry.listing as { price?: { amount?: number } } | undefined)?.price?.amount,
+      loadPriceInDivine: async () => (_currency, amount) => amount,
       createTransport: () => ({
         search: vi.fn(async () => ({
           ok: true as const,
@@ -663,8 +660,7 @@ describe('SimilarSearchSession', () => {
       loadEnglishStats: async () => englishStatText,
       readStatus: async () => undefined,
       readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
-      loadPriceInDivine: async () => (entry) =>
-        (entry.listing as { price?: { amount?: number } } | undefined)?.price?.amount,
+      loadPriceInDivine: async () => (_currency, amount) => amount,
       createTransport: () => ({
         search: vi.fn(async () => ({
           ok: true as const,

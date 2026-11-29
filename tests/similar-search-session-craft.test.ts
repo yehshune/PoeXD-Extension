@@ -4,7 +4,7 @@ import {
   type SimilarSessionDeps,
 } from '@/entrypoints/content/logic/similar-search-session';
 import type { DisposableSimilarTransport } from '@/entrypoints/content/logic/similar-search-transport';
-import { createCraftPlanner, type FetchedResult } from '@/utils/similar-item-search';
+import { createCraftPlanner } from '@/utils/similar-item-search';
 import { setSimilarBatchActive } from '@/utils/similar-search-ids';
 import type { SimilarShowBatchRequest } from '@/utils/similar-search-rpc';
 import { TradeResultCache } from '@/utils/trade-result-cache';
@@ -20,14 +20,9 @@ const ANCHOR = { top: 10, left: 10, bottom: 40, right: 300 };
 
 afterEach(() => setSimilarBatchActive(false));
 
-const priceInChaos = (entry: FetchedResult): number | undefined => {
-  const price = (entry.listing as { price?: { amount: number; currency: string } } | undefined)
-    ?.price;
-  if (!price) return undefined;
-  if (price.currency === 'chaos') return price.amount;
-  if (price.currency === 'divine') return price.amount * 150;
-  return undefined;
-};
+/** 1 神聖石 = 150 混沌石；其他通貨沒有匯率 */
+const chaosOf = (currency: string, amount: number): number | undefined =>
+  currency === 'chaos' ? amount : currency === 'divine' ? amount * 150 : undefined;
 
 /** 腳本化的官方 API：第 n 次搜尋回 `totals[n]` 筆；craft 探測（有 `pseudo_number_of_*`）回可加工的半成品 */
 function setup(version: 'poe1' | 'poe2', totals: number[], artifact = chestBenchArtifact()) {
@@ -93,11 +88,11 @@ function setup(version: 'poe1' | 'poe2', totals: number[], artifact = chestBench
     loadEnglishStats: async () => englishStatText,
     readStatus: async () => 'available',
     readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
-    loadPriceInDivine: async () => (entry) => {
-      const chaos = priceInChaos(entry);
+    loadPriceInDivine: async () => (currency, amount) => {
+      const chaos = chaosOf(currency, amount);
       return chaos === undefined ? undefined : chaos / 150;
     },
-    loadPriceInBase: async () => priceInChaos,
+    loadPriceInBase: async () => chaosOf,
     loadCraftPlanner,
     createTransport: () => transport,
     rpc,

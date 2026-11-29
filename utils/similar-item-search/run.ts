@@ -3,7 +3,13 @@
  * 結合 Almost 的「`count` 防偏科 + 動態市場權重 + 預算上限階梯 + 深入補查」與 PoB 的「截斷偵測二分法」，
  * 只在使用者按下開始／深入搜尋時執行，請求數與抓取量皆有上限。
  */
-import { dominantListingCurrency, listingPriceOf, sameCurrencyPriceOf } from './currency';
+import {
+  dominantListingCurrency,
+  listingPriceOf,
+  sameCurrencyConverter,
+  sameCurrencyPriceOf,
+  type CurrencyConverter,
+} from './currency';
 import {
   baseCurrencyOf,
   buildSimilarSearchQuery,
@@ -1051,6 +1057,13 @@ class SimilarRun {
     return currency ? sameCurrencyPriceOf(currency) : undefined;
   }
 
+  /** 性價比與價格排序時，Craft Plan 成本換算到同一條價格軸的換算 seam */
+  private orderingConverter(): CurrencyConverter | undefined {
+    if (this.deps.priceInDivine) return this.deps.convertToDivine;
+    const currency = this.resolveSameCurrency();
+    return currency ? sameCurrencyConverter(currency) : undefined;
+  }
+
   private async addSimilarityBatch(): Promise<void> {
     if (this.fetched.size === 0) return;
     const entries = [...this.fetched.values()];
@@ -1060,10 +1073,12 @@ class SimilarRun {
       ),
     );
     const priceOf = this.orderingPriceOf();
+    const convertCost = this.orderingConverter();
     const results = orderBySimilarity(this.draft, entries, {
       englishStatText: this.deps.englishStatText,
       ...(this.deps.sortMode ? { sortMode: this.deps.sortMode } : {}),
       ...(priceOf ? { priceOf } : {}),
+      ...(convertCost ? { convertCost } : {}),
       evaluate: (entry) => evaluations.get(entry.id)!,
     });
     this.pushBatch({

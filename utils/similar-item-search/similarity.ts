@@ -6,8 +6,8 @@
  * - 必要 stat 每筆結果都符合，不計入。
  */
 import type { CraftPlan } from './craft-types';
+import type { CurrencyConverter } from './currency';
 import { craftCostIn, needsCraft } from './effective-cost';
-import type { FetchedResult } from './run-types';
 import { deriveArmourProperties, deriveWeaponProperties } from './properties';
 import { deriveDraftStats } from './stats';
 import type { DraftProperty, DraftStat, SimilarSearchDraft } from './types';
@@ -257,6 +257,8 @@ export function orderBySimilarity<T extends { id: string; item?: unknown }>(
     sortMode?: SimilarSortMode;
     priceOf?: (entry: T) => number | undefined;
     priceInDivine?: (entry: T) => number | undefined;
+    /** Craft Plan 成本換算到 `priceOf` 同一條價格軸（Effective Cost）；省略時加工成本視為換算不了 */
+    convertCost?: CurrencyConverter;
     evaluate?: (
       entry: T,
     ) => Pick<SimilarityScore, 'similarity' | 'excess' | 'marks'> & { craftPlan?: CraftPlan };
@@ -272,12 +274,10 @@ export function orderBySimilarity<T extends { id: string; item?: unknown }>(
       ? options.evaluate(entry)
       : { ...scoreSimilarity(draft, entry.item, options), craftPlan: undefined };
     const listed = mode === 'similarity' ? undefined : validPrice(priceOf?.(entry));
-    // Effective Cost：標價 + Craft Plan 成本（同一個換算函式；成本項目包成標價換算）
+    // Effective Cost：標價 + Craft Plan 成本（成本以同一條價格軸的通貨換算 seam 換算）
     const price =
-      listed !== undefined && craftPlan && priceOf
-        ? listed +
-          craftCostIn(craftPlan, priceOf as unknown as (entry: FetchedResult) => number | undefined)
-            .amount
+      listed !== undefined && craftPlan
+        ? listed + craftCostIn(craftPlan, options.convertCost).amount
         : listed;
     return {
       scored: {

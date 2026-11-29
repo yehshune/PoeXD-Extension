@@ -14,7 +14,7 @@ export {
   type Poe1BaseStats,
   type Poe1WeaponBase,
 } from './base-stats';
-export { craftCostIn, effectiveCostOf, needsCraft } from './effective-cost';
+export { craftCostIn, effectiveCostOf, needsCraft, type CraftCost } from './effective-cost';
 export type {
   CraftAffix,
   CraftCostItem,
@@ -89,7 +89,14 @@ export {
   SIMILAR_RUN_LIMITS,
 } from './run';
 export { defaultCandidateEvaluator, defaultWeightProvider } from './seams';
-export { dominantListingCurrency, listingPriceOf, sameCurrencyPriceOf } from './currency';
+export {
+  dominantListingCurrency,
+  listingPriceIn,
+  listingPriceOf,
+  sameCurrencyConverter,
+  sameCurrencyPriceOf,
+  type CurrencyConverter,
+} from './currency';
 export type {
   CandidateEvaluation,
   CandidateEvaluator,
