@@ -3,6 +3,7 @@ import { computed, ref, watch, type PropType } from 'vue';
 import {
   ArrowLeft,
   ArrowUpDown,
+  ChevronDown,
   Filter,
   GripHorizontal,
   Loader2,
@@ -23,7 +24,6 @@ import {
   ScrollAreaViewport,
   ScrollBar,
 } from '@/components/ui/scroll-area';
-import { PREVIEW_TAG_CLASS } from '@/components/sidebar/item-preview/preview-classes';
 import { t, type I18nKey } from '@/utils/i18n';
 import {
   baseCurrencyOf,
@@ -36,6 +36,7 @@ import type { PoeVersion } from '@/utils/trade-context';
 import { resolveFilterOptionLabel } from '@/utils/trade-label-resolver';
 import type { SimilarSessionState } from '@/entrypoints/content/logic/similar-search-session';
 import type { SimilarSidebarPosition } from '@/entrypoints/content/logic/similar-search-panel-host';
+import SimilarBatchFilters from './SimilarBatchFilters.vue';
 import SimilarDraftEditor from './SimilarDraftEditor.vue';
 import SimilarDroppedNotice from './SimilarDroppedNotice.vue';
 import SimilarParetoChart from './SimilarParetoChart.vue';
@@ -155,6 +156,12 @@ const statusTagText = computed(() => {
   return resolveFilterOptionLabel(status, 'status', props.version);
 });
 
+const headerContext = computed(() =>
+  [props.state.sourceName, scopeTagText.value, statusTagText.value]
+    .filter((part): part is string => Boolean(part))
+    .join(' · '),
+);
+
 const draftSummary = computed(() => {
   const draft = props.state.draft;
   if (!draft) return '';
@@ -214,6 +221,10 @@ function formatCriteriaPart(part: BatchCriteriaPart): string {
       return t('similarSearch.batchCriteria.dropped', { count: String(part.count) });
   }
 }
+
+/** 「本批條件」展開狀態：切換分頁時保留，方便逐批比對 */
+const batchFiltersOpen = ref(false);
+const activeFilterRows = computed(() => activeBatch.value?.criteria?.filterRows ?? []);
 
 const activeBatchCriteriaLabels = computed(() =>
   batchCriteriaPartsOf(activeBatch.value, props.state.batches).map(formatCriteriaPart),
@@ -318,7 +329,7 @@ function handleHeaderDblClick(event: MouseEvent): void {
 
 <template>
   <div
-    class="flex w-[var(--pxd-similar-panel-width,440px)] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-md border border-border/80 bg-background text-foreground shadow-2xl transition-[border-color,box-shadow] duration-150"
+    class="flex w-[var(--pxd-similar-panel-width,600px)] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-md border border-border/80 bg-background text-foreground shadow-2xl transition-[border-color,box-shadow] duration-150"
     :class="dragging ? 'border-primary/60 ring-1 ring-primary/30' : ''"
     data-similar-panel
     :data-phase="state.phase"
@@ -358,26 +369,14 @@ function handleHeaderDblClick(event: MouseEvent): void {
             "
             >{{ stepBadgeText }}</span
           >
-          <span
-            v-if="scopeTagText"
-            data-similar-scope-tag
-            :class="PREVIEW_TAG_CLASS.secondary"
-            :title="scopeTagText"
-            >{{ scopeTagText }}</span
-          >
-          <span
-            v-if="statusTagText"
-            data-similar-status-tag
-            :class="PREVIEW_TAG_CLASS.muted"
-            :title="statusTagText"
-            >{{ statusTagText }}</span
-          >
         </div>
+        <!-- 來源物品與搜尋範圍、販售狀態合成一行淡色說明，不再堆疊標籤 -->
         <span
-          v-if="state.sourceName"
+          v-if="headerContext"
+          data-similar-header-context
           class="truncate text-[length:var(--pxd-font-caption)] text-muted-foreground"
-          :title="state.sourceName"
-          >{{ t('similarSearch.source', { name: state.sourceName }) }}</span
+          :title="headerContext"
+          >{{ headerContext }}</span
         >
       </div>
       <div class="flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
@@ -414,13 +413,13 @@ function handleHeaderDblClick(event: MouseEvent): void {
       data-similar-scroll
     >
       <ScrollAreaViewport class="min-h-0 w-full flex-1">
-        <div class="p-[var(--pxd-space-md)]">
+        <div class="pb-[var(--pxd-space-xs)]">
           <SimilarDraftEditor
             :draft="state.draft"
             :version="version"
             :disabled="false"
             :can-reset="state.draftModified"
-            :tier-drop-suggestions="state.tierDropSuggestions"
+            :tier-ladders="state.tierLadders"
             :translate-line="translateLine"
             @update="(update) => emit('update-draft', update)"
             @reset="emit('reset-draft')"
@@ -545,7 +544,30 @@ function handleHeaderDblClick(event: MouseEvent): void {
               <span class="min-w-0 flex-1 text-foreground/90">{{
                 activeBatchCriteriaLabels.join(' · ')
               }}</span>
+              <Button
+                v-if="activeFilterRows.length > 0"
+                size="sm"
+                variant="ghost"
+                class="-my-[var(--pxd-space-xs)] shrink-0"
+                data-similar-batch-filters-toggle
+                :aria-expanded="batchFiltersOpen"
+                @click="batchFiltersOpen = !batchFiltersOpen"
+              >
+                {{ t('similarSearch.batchFilter.toggle') }}
+                <ChevronDown
+                  class="size-[var(--control-icon-sm)] transition-transform"
+                  :class="batchFiltersOpen ? 'rotate-180' : ''"
+                  aria-hidden="true"
+                />
+              </Button>
             </div>
+            <SimilarBatchFilters
+              v-if="batchFiltersOpen && activeFilterRows.length > 0"
+              class="border-t border-border/40 bg-muted/10"
+              :rows="activeFilterRows"
+              :draft="state.draft"
+              :translate-line="translateLine"
+            />
 
             <!-- 情境式 2D 價格 vs 相似度 Pareto 散佈圖（彙整常駐；單一批次僅在有價差分布時顯示） -->
             <SimilarParetoChart

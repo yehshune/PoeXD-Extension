@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, type PropType } from 'vue';
-import { ExternalLink, RotateCcw, Save, Search } from '@lucide/vue';
+import { ExternalLink, RotateCcw, Save, Search, Sparkles } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -18,11 +18,13 @@ import {
   RARE_SEARCH_MODES,
   relaxSelectionBounds,
   resolveEntrySearch,
+  similarSourceOfPobEntry,
   type BuildSearchDefaults,
   type EntrySearchSelection,
   type RareSearchMode,
   type ShoppingMod,
 } from '@/utils/pob-entry-search';
+import { canFindSimilar, findSimilar } from '@/utils/similar-search-entry';
 import { statDomainOf } from '@/utils/stat-domain-order';
 import ItemPreviewHeader from '../item-preview/ItemPreviewHeader.vue';
 import ItemPreviewPopover from '../item-preview/ItemPreviewPopover.vue';
@@ -97,6 +99,21 @@ const emit = defineEmits<{
   (e: 'reset-search'): void;
   (e: 'open-search', mode: 'current' | 'new-tab', row: ShoppingRow): void;
 }>();
+
+/** 稀有裝備可以當找相似的 Source Item（市集頁有登記入口時才顯示按鈕） */
+const similarSource = computed(() =>
+  props.effectiveRow ? similarSourceOfPobEntry(props.effectiveRow) : undefined,
+);
+const showFindSimilar = computed(
+  () => similarSource.value !== undefined && canFindSimilar(similarSource.value),
+);
+
+function openSimilar(event: MouseEvent): void {
+  const anchor = event.currentTarget;
+  if (!similarSource.value || !(anchor instanceof Element)) return;
+  // 找相似面板也開在側邊欄外側：先記下位置再關掉預覽，避免兩者疊在一起
+  if (findSimilar(similarSource.value, anchor)) emit('update:open', false);
+}
 
 /** PoB 裝備五連以上（或單件已指定連結）時顯示連結條件 */
 const showLinks = computed(() =>
@@ -361,7 +378,7 @@ function clearBounds(): void {
 
       <!-- 工具列：搜尋、存回條件與還原 -->
       <div
-        v-if="canSearch || effectiveRow.searchCustomized || isDraftModified"
+        v-if="canSearch || showFindSimilar || effectiveRow.searchCustomized || isDraftModified"
         :class="PREVIEW_TOOLBAR_CLASS"
       >
         <Button
@@ -388,6 +405,19 @@ function clearBounds(): void {
         >
           <ExternalLink aria-hidden="true" />
           <span class="sr-only">{{ t('pobBuild.openNewTabTitle') }}</span>
+        </Button>
+        <Button
+          v-if="showFindSimilar"
+          variant="ghost"
+          size="icon-sm"
+          class="shrink-0 text-foreground/80"
+          data-pob-build-popover-similar
+          :title="t('similarSearch.buttonTitle')"
+          :aria-label="t('similarSearch.buttonTitle')"
+          @click="openSimilar"
+        >
+          <Sparkles aria-hidden="true" />
+          <span class="sr-only">{{ t('similarSearch.buttonTitle') }}</span>
         </Button>
         <Button
           v-if="isDraftModified"

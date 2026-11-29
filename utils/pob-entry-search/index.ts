@@ -54,3 +54,5 @@ export {
   relaxSelectionBounds,
   selectionFromRowState,
 } from './draft';
+
+export { similarSourceOfPobEntry, type PobSimilarSourceEntry } from './similar-source';

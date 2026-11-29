@@ -85,6 +85,13 @@ test.describe('找相似', () => {
     );
     expect((await storeLocalIds(page)).active).toBe(`${SIMILAR_PREFIX}similarity`);
 
+    // 單一批次可展開「條件明細」：每條帶入的詞綴在這一批跟設定比對（地板價批次改成放寬群組）
+    await panel.locator('[data-similar-tab="floor"]').click();
+    await panel.locator('[data-similar-batch-filters-toggle]').click();
+    const filterRows = panel.locator('[data-similar-batch-filters] [data-batch-filter]');
+    await expect(filterRows.first()).toBeVisible();
+    await expect(filterRows.first()).toHaveAttribute('data-batch-filter-status', 'relaxed');
+
     await panel.locator('[data-similar-tab="home"]').click();
     await expect(page.locator('.poexd-similar-badge')).toHaveCount(0);
     expect((await storeLocalIds(page)).active).toBe('search_1');

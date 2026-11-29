@@ -2,6 +2,7 @@
  * Similar Item Search 執行流程（ADR-0020 Decision 5）的外部介面：Trade transport、批次、事件與深入搜尋延續狀態。
  */
 import type { CraftPlan, CraftPlanner } from './craft-types';
+import type { SimilarBatchFilterRow } from './batch-filters';
 import type { CurrencyConverter } from './currency';
 import type { ScoredResult, SimilarityMark, SimilarSortMode } from './similarity';
 import type {
@@ -127,6 +128,8 @@ export interface SimilarBatchCriteria {
   droppedCount: number;
   /** craft 探測要求的空位 / 工藝位置（並限定未汙染、未鏡像） */
   craftAffix?: CraftAffix;
+  /** 每條帶入的詞綴與啟用的屬性在這一批的實際條件，跟執行當時的草稿比對 */
+  filterRows?: readonly SimilarBatchFilterRow[];
 }
 
 export interface SimilarBatch {

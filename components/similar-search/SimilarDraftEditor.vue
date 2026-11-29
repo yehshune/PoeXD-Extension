@@ -7,9 +7,10 @@ import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import {
   PREVIEW_BOUND_INPUT_CLASS,
-  PREVIEW_CARD_CLASS,
-  PREVIEW_GROUP_HEADER_CLASS,
-  PREVIEW_STAT_ROW_CLASS,
+  STAT_GRID_HEADER_CLASS,
+  STAT_GRID_NUMBER_CLASS,
+  STAT_GRID_ROW_CLASS,
+  STAT_GRID_SECTION_CLASS,
 } from '@/components/sidebar/item-preview/preview-classes';
 import { t, type I18nKey } from '@/utils/i18n';
 import {
@@ -21,9 +22,11 @@ import {
   resetStatThreshold,
   setGoal,
   setPropertyEnabled,
+  setPropertyLimit,
   setPropertyThreshold,
   setScope,
   setStatDomain,
+  setStatLimit,
   setStatRole,
   setStatThreshold,
   setTolerance,
@@ -33,7 +36,7 @@ import {
   type SimilarSearchDraft,
   type SimilarSearchGoal,
   type SimilarSearchScope,
-  type TierDropSuggestion,
+  type TierLadder,
   type WeaponMode,
 } from '@/utils/similar-item-search';
 import type { PoeVersion } from '@/utils/trade-context';
@@ -46,16 +49,24 @@ import {
   parseDraftNumberInput,
   predictedDroppedKeys,
   type DraftLineTranslator,
+  type SimilarBoundField,
+  type SimilarStatBound,
 } from './draft-rows';
 
-/** 找相似面板的草稿編輯：目標／範圍／容忍度、詞綴（帶入、必要、型態、單邊門檻、Tier）、屬性與武器比較方式 */
+/** 草稿欄寬：勾選｜名稱｜來源｜階級｜最小｜最大｜還原與必要（欄首與每一列共用） */
+const SIMILAR_STAT_GRID =
+  'var(--checkbox-size,18px) minmax(0,1fr) 3.75rem 3rem var(--pxd-preview-bound-input-width,68px) var(--pxd-preview-bound-input-width,68px) calc(var(--control-height-sm)*2)';
+
+const PROPERTY_BOUNDS: readonly SimilarStatBound[] = ['min', 'max'];
+
+/** 找相似面板的草稿編輯：目標／範圍／容忍度、詞綴（帶入、必要、型態、階級、最小／最大）、屬性與武器比較方式 */
 const props = defineProps({
   draft: { type: Object as PropType<SimilarSearchDraft>, required: true },
   version: { type: String as PropType<PoeVersion>, default: 'poe1' },
   disabled: { type: Boolean, default: false },
   canReset: { type: Boolean, default: false },
-  tierDropSuggestions: {
-    type: Object as PropType<Readonly<Record<string, TierDropSuggestion>>>,
+  tierLadders: {
+    type: Object as PropType<Readonly<Record<string, TierLadder>>>,
     default: () => ({}),
   },
   translateLine: {
@@ -101,6 +112,10 @@ const predictedDroppedLabels = computed(() =>
 const propertyLabel = (property: DraftProperty): string =>
   t(`similarSearch.property.${property.id}` as I18nKey);
 
+/** 屬性一律越高越好：最小是門檻、最大是上限 */
+const propertyBoundValue = (property: DraftProperty, bound: SimilarStatBound): number | undefined =>
+  bound === 'min' ? property.threshold : property.limit;
+
 function selectGoal(value: unknown): void {
   if (typeof value !== 'string' || !SIMILAR_SEARCH_GOALS.includes(value as SimilarSearchGoal)) {
     return;
@@ -140,8 +155,16 @@ function selectDomain(stat: DraftStat, prefix: string): void {
   if (choice) emit('update', (draft) => setStatDomain(draft, stat.key, choice));
 }
 
-function commitStatThreshold(stat: DraftStat, value: number | undefined): void {
-  emit('update', (draft) => setStatThreshold(draft, stat.key, value));
+function commitStatBound(
+  stat: DraftStat,
+  field: SimilarBoundField,
+  value: number | undefined,
+): void {
+  emit('update', (draft) =>
+    field === 'threshold'
+      ? setStatThreshold(draft, stat.key, value)
+      : setStatLimit(draft, stat.key, value),
+  );
 }
 
 function resetStatBound(stat: DraftStat): void {
@@ -175,10 +198,18 @@ function commitTolerance(event: Event): void {
   emit('update', (draft) => setTolerance(draft, clamped));
 }
 
-function handlePropertyThresholdEvent(property: DraftProperty, event: Event): void {
+function handlePropertyBoundEvent(
+  property: DraftProperty,
+  bound: SimilarStatBound,
+  event: Event,
+): void {
   const parsed = parseDraftNumberInput(event);
   if (parsed === 'incomplete' || parsed === 'invalid') return;
-  emit('update', (draft) => setPropertyThreshold(draft, property.id, parsed));
+  emit('update', (draft) =>
+    bound === 'min'
+      ? setPropertyThreshold(draft, property.id, parsed)
+      : setPropertyLimit(draft, property.id, parsed),
+  );
 }
 
 function blurTarget(event: Event): void {
@@ -187,91 +218,89 @@ function blurTarget(event: Event): void {
 </script>
 
 <template>
-  <div class="flex flex-col gap-[var(--pxd-space-md)]" data-similar-draft>
-    <!-- 核心參數卡片：目標／範圍／容忍度 -->
-    <div :class="[PREVIEW_CARD_CLASS, 'flex flex-col divide-y divide-border/40']">
-      <div
-        class="flex flex-wrap items-center justify-between gap-x-[var(--pxd-space-md)] gap-y-[var(--pxd-space-sm)] p-[var(--pxd-space-sm)] text-[length:var(--pxd-font-secondary)]"
+  <div class="flex flex-col" data-similar-draft :style="{ '--pxd-stat-grid': SIMILAR_STAT_GRID }">
+    <!-- 核心參數：固定寬度的標籤欄，控制項全部從同一條線開始 -->
+    <section
+      :class="[
+        STAT_GRID_SECTION_CLASS,
+        'grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-[var(--pxd-space-sm)] gap-y-[var(--pxd-space-xs)] px-[var(--pxd-pane-padding)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-secondary)]',
+      ]"
+      data-similar-settings
+    >
+      <span class="text-muted-foreground">{{ t('similarSearch.goal') }}</span>
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        size="sm"
+        class="justify-self-start"
+        :model-value="draft.goal"
+        :disabled="disabled"
+        @update:model-value="selectGoal"
       >
-        <div class="inline-flex items-center gap-[var(--pxd-space-xs)]">
-          <span class="shrink-0 text-muted-foreground">{{ t('similarSearch.goal') }}</span>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            :model-value="draft.goal"
-            :disabled="disabled"
-            @update:model-value="selectGoal"
-          >
-            <ToggleGroupItem
-              v-for="goal in SIMILAR_SEARCH_GOALS"
-              :key="goal"
-              :value="goal"
-              :data-similar-goal="goal"
-              :title="t(`similarSearch.goal.${goal}Title` as I18nKey)"
-              :aria-pressed="draft.goal === goal"
-              >{{ t(`similarSearch.goal.${goal}` as I18nKey) }}</ToggleGroupItem
-            >
-          </ToggleGroup>
-        </div>
+        <ToggleGroupItem
+          v-for="goal in SIMILAR_SEARCH_GOALS"
+          :key="goal"
+          :value="goal"
+          :data-similar-goal="goal"
+          :title="t(`similarSearch.goal.${goal}Title` as I18nKey)"
+          :aria-pressed="draft.goal === goal"
+          >{{ t(`similarSearch.goal.${goal}` as I18nKey) }}</ToggleGroupItem
+        >
+      </ToggleGroup>
 
-        <div class="inline-flex items-center gap-[var(--pxd-space-xs)]">
-          <span class="shrink-0 text-muted-foreground">{{ t('similarSearch.scope') }}</span>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            :model-value="draft.scope"
-            :disabled="disabled"
-            @update:model-value="selectScope"
-          >
-            <ToggleGroupItem
-              v-for="scope in SIMILAR_SEARCH_SCOPES"
-              :key="scope"
-              :value="scope"
-              :data-similar-scope="scope"
-              :aria-pressed="draft.scope === scope"
-              >{{ t(`similarSearch.scope.${scope}`) }}</ToggleGroupItem
-            >
-          </ToggleGroup>
-        </div>
-      </div>
-
-      <div
-        class="flex flex-wrap items-center justify-between gap-x-[var(--pxd-space-sm)] gap-y-[var(--pxd-space-xs)] p-[var(--pxd-space-sm)] text-[length:var(--pxd-font-secondary)]"
+      <span class="text-muted-foreground">{{ t('similarSearch.scope') }}</span>
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        size="sm"
+        class="justify-self-start"
+        :model-value="draft.scope"
+        :disabled="disabled"
+        @update:model-value="selectScope"
       >
-        <div class="inline-flex items-center gap-[var(--pxd-space-xs)]">
-          <span class="shrink-0 text-muted-foreground">{{ t('similarSearch.tolerance') }}</span>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            :model-value="tolerancePresetValue"
-            :disabled="disabled"
-            @update:model-value="selectTolerancePreset"
-          >
-            <ToggleGroupItem
-              v-for="preset in TOLERANCE_PRESETS"
-              :key="preset"
-              :value="String(preset)"
-              :data-similar-tolerance-preset="preset"
-              class="tabular-nums"
-              >{{ preset }}%</ToggleGroupItem
-            >
-          </ToggleGroup>
-        </div>
+        <ToggleGroupItem
+          v-for="scope in SIMILAR_SEARCH_SCOPES"
+          :key="scope"
+          :value="scope"
+          :data-similar-scope="scope"
+          :aria-pressed="draft.scope === scope"
+          >{{ t(`similarSearch.scope.${scope}`) }}</ToggleGroupItem
+        >
+      </ToggleGroup>
 
-        <label class="inline-flex items-center gap-[var(--pxd-space-xs)]">
+      <span class="text-muted-foreground">{{ t('similarSearch.tolerance') }}</span>
+      <div class="inline-flex items-center gap-[var(--pxd-space-sm)] justify-self-start">
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          :model-value="tolerancePresetValue"
+          :disabled="disabled"
+          @update:model-value="selectTolerancePreset"
+        >
+          <ToggleGroupItem
+            v-for="preset in TOLERANCE_PRESETS"
+            :key="preset"
+            :value="String(preset)"
+            :data-similar-tolerance-preset="preset"
+            class="tabular-nums"
+            >{{ preset }}%</ToggleGroupItem
+          >
+        </ToggleGroup>
+        <label
+          class="inline-flex items-center gap-[var(--pxd-space-xs)]"
+          :title="t('similarSearch.toleranceCustomTitle')"
+        >
           <Input
             size="sm"
             type="number"
-            class="w-[var(--pxd-preview-bound-input-width,52px)] text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            :class="PREVIEW_BOUND_INPUT_CLASS"
             data-similar-tolerance
             :min="SIMILAR_TOLERANCE_BOUNDS.min"
             :max="SIMILAR_TOLERANCE_BOUNDS.max"
             :model-value="draft.tolerance"
             :disabled="disabled"
-            :aria-label="t('similarSearch.tolerance')"
+            :aria-label="t('similarSearch.toleranceCustomTitle')"
             @input="handleToleranceInput"
             @change="commitTolerance"
             @keydown.enter.prevent="blurTarget"
@@ -279,166 +308,186 @@ function blurTarget(event: Event): void {
           <span class="text-[length:var(--pxd-font-caption)] text-muted-foreground">%</span>
         </label>
       </div>
-    </div>
+    </section>
 
     <!-- 搜尋前複雜度預警：編輯當下即時提示會被略過的低優先詞綴 -->
-    <SimilarDroppedNotice
+    <div
       v-if="predictedDroppedLabels.length > 0"
-      data-similar-dropped-preview
-      :title="t('similarSearch.droppedPreview', { count: String(predictedDroppedLabels.length) })"
-      :labels="predictedDroppedLabels"
-    />
+      :class="[STAT_GRID_SECTION_CLASS, 'px-[var(--pxd-pane-padding)] py-[var(--pxd-space-xs)]']"
+    >
+      <SimilarDroppedNotice
+        data-similar-dropped-preview
+        :title="t('similarSearch.droppedPreview', { count: String(predictedDroppedLabels.length) })"
+        :labels="predictedDroppedLabels"
+      />
+    </div>
 
-    <!-- 詞綴清單區 -->
-    <section class="flex flex-col gap-[var(--pxd-space-xs)]">
-      <div class="flex items-center gap-[var(--pxd-space-xs)]">
-        <h3 class="m-0 text-[length:var(--pxd-font-section-title)] font-semibold text-foreground">
-          {{ t('similarSearch.stats') }}
-        </h3>
-        <span class="text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums">
-          <template v-if="statCounts.required > 0">
-            ({{
+    <!-- 詞綴：欄首與每一列共用 --pxd-stat-grid -->
+    <section :class="[STAT_GRID_SECTION_CLASS, 'pb-[var(--pxd-space-xs)]']" data-similar-stats>
+      <div :class="STAT_GRID_HEADER_CLASS">
+        <span aria-hidden="true" />
+        <span class="flex min-w-0 items-baseline gap-[var(--pxd-space-xs)]">
+          <span class="text-[length:var(--pxd-font-secondary)] font-semibold text-foreground">{{
+            t('similarSearch.stats')
+          }}</span>
+          <span class="tabular-nums">
+            <template v-if="statCounts.required > 0">{{
               t('similarSearch.statsCountWithRequired', {
                 reference: String(statCounts.reference),
                 required: String(statCounts.required),
                 total: String(statCounts.total),
               })
-            }})
-          </template>
-          <template v-else>({{ statCounts.reference }}/{{ statCounts.total }})</template>
+            }}</template>
+            <template v-else>{{ statCounts.reference }}/{{ statCounts.total }}</template>
+          </span>
         </span>
-        <Button
-          v-if="canReset"
-          variant="ghost"
-          size="sm"
-          class="ml-auto shrink-0"
-          data-similar-reset
-          :disabled="disabled"
-          :title="t('similarSearch.resetDraftTitle')"
-          @click="emit('reset')"
-        >
-          <RotateCcw aria-hidden="true" />
-          {{ t('similarSearch.resetDraft') }}
-        </Button>
+        <span :class="STAT_GRID_NUMBER_CLASS">{{ t('similarSearch.column.source') }}</span>
+        <span class="text-center">{{ t('similarSearch.column.tier') }}</span>
+        <span :class="STAT_GRID_NUMBER_CLASS">{{ t('tierDropdown.minPlaceholder') }}</span>
+        <span :class="STAT_GRID_NUMBER_CLASS">{{ t('tierDropdown.maxPlaceholder') }}</span>
+        <span class="flex justify-end">
+          <Button
+            v-if="canReset"
+            variant="ghost"
+            size="icon-sm"
+            data-similar-reset
+            :disabled="disabled"
+            :title="t('similarSearch.resetDraftTitle')"
+            :aria-label="t('similarSearch.resetDraft')"
+            @click="emit('reset')"
+          >
+            <RotateCcw aria-hidden="true" />
+          </Button>
+        </span>
       </div>
 
-      <div :class="PREVIEW_CARD_CLASS">
-        <SimilarDraftStatRow
-          v-for="stat in draft.stats"
-          :key="stat.key"
-          :stat="stat"
-          :version="version"
-          :disabled="disabled"
-          :will-drop="predictedDropped.has(stat.key)"
-          :tier-drop="tierDropSuggestions[stat.key]"
-          :translate-line="translateLine"
-          @toggle="(checked) => toggleStat(stat, checked)"
-          @toggle-required="toggleRequired(stat)"
-          @select-domain="(prefix) => selectDomain(stat, prefix)"
-          @commit-threshold="(value) => commitStatThreshold(stat, value)"
-          @reset-threshold="resetStatBound(stat)"
-        />
-      </div>
+      <SimilarDraftStatRow
+        v-for="stat in draft.stats"
+        :key="stat.key"
+        :stat="stat"
+        :version="version"
+        :disabled="disabled"
+        :will-drop="predictedDropped.has(stat.key)"
+        :ladder="tierLadders[stat.key]"
+        :translate-line="translateLine"
+        @toggle="(checked) => toggleStat(stat, checked)"
+        @toggle-required="toggleRequired(stat)"
+        @select-domain="(prefix) => selectDomain(stat, prefix)"
+        @commit-bound="(field, value) => commitStatBound(stat, field, value)"
+        @reset-threshold="resetStatBound(stat)"
+      />
     </section>
 
-    <!-- 屬性區（武器／防具數值） -->
-    <section v-if="draft.properties.length > 0" class="flex flex-col gap-[var(--pxd-space-xs)]">
-      <div class="flex items-center gap-[var(--pxd-space-xs)]">
-        <h3 class="m-0 text-[length:var(--pxd-font-section-title)] font-semibold text-foreground">
-          {{ t('similarSearch.properties') }}
-        </h3>
-        <span class="text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums">
-          ({{ enabledPropertyCount }}/{{ draft.properties.length }})
+    <!-- 屬性（武器／防具數值）：同一組欄寬，階級欄留白 -->
+    <section
+      v-if="draft.properties.length > 0"
+      :class="[STAT_GRID_SECTION_CLASS, 'pb-[var(--pxd-space-xs)]']"
+      data-similar-properties
+    >
+      <div :class="STAT_GRID_HEADER_CLASS">
+        <span aria-hidden="true" />
+        <span class="flex min-w-0 items-baseline gap-[var(--pxd-space-xs)]">
+          <span class="text-[length:var(--pxd-font-secondary)] font-semibold text-foreground">{{
+            t('similarSearch.properties')
+          }}</span>
+          <span class="tabular-nums">{{ enabledPropertyCount }}/{{ draft.properties.length }}</span>
         </span>
+        <span :class="STAT_GRID_NUMBER_CLASS">{{ t('similarSearch.column.source') }}</span>
+        <span aria-hidden="true" />
+        <span :class="STAT_GRID_NUMBER_CLASS">{{ t('tierDropdown.minPlaceholder') }}</span>
+        <span :class="STAT_GRID_NUMBER_CLASS">{{ t('tierDropdown.maxPlaceholder') }}</span>
+        <span aria-hidden="true" />
       </div>
 
-      <div :class="PREVIEW_CARD_CLASS">
-        <!-- 武器比較方式歸位至屬性卡片標頭 -->
-        <div
-          v-if="draft.weaponMode && weaponModes.length > 1"
-          :class="[PREVIEW_GROUP_HEADER_CLASS, 'justify-between']"
+      <div
+        v-if="draft.weaponMode && weaponModes.length > 1"
+        class="flex items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-pane-padding)] pb-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)]"
+      >
+        <span class="shrink-0 text-muted-foreground">{{ t('similarSearch.weaponMode') }}</span>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          :model-value="draft.weaponMode"
+          :disabled="disabled"
+          @update:model-value="selectWeaponMode"
         >
-          <span class="shrink-0 text-muted-foreground">{{ t('similarSearch.weaponMode') }}</span>
-          <ToggleGroup
-            type="single"
-            variant="outline"
-            size="sm"
-            :model-value="draft.weaponMode"
-            :disabled="disabled"
-            @update:model-value="selectWeaponMode"
+          <ToggleGroupItem
+            v-for="mode in weaponModes"
+            :key="mode"
+            :value="mode"
+            :data-similar-weapon-mode="mode"
+            :aria-pressed="draft.weaponMode === mode"
+            >{{ t(`similarSearch.property.${mode}`) }}</ToggleGroupItem
           >
-            <ToggleGroupItem
-              v-for="mode in weaponModes"
-              :key="mode"
-              :value="mode"
-              :data-similar-weapon-mode="mode"
-              :aria-pressed="draft.weaponMode === mode"
-              >{{ t(`similarSearch.property.${mode}`) }}</ToggleGroupItem
-            >
-          </ToggleGroup>
-        </div>
+        </ToggleGroup>
+      </div>
 
-        <div
-          v-for="property in draft.properties"
-          :key="property.id"
-          :class="[PREVIEW_STAT_ROW_CLASS, !property.enabled ? 'opacity-55' : '']"
-          :data-similar-property="property.id"
+      <div
+        v-for="property in draft.properties"
+        :key="property.id"
+        :class="[STAT_GRID_ROW_CLASS, property.enabled ? '' : 'text-muted-foreground']"
+        :data-similar-property="property.id"
+      >
+        <Checkbox
+          :model-value="property.enabled"
+          :disabled="disabled"
+          :aria-label="propertyLabel(property)"
+          @update:model-value="
+            (value) =>
+              emit('update', (current) => setPropertyEnabled(current, property.id, value === true))
+          "
+        />
+        <span
+          class="min-w-0 truncate"
+          :class="property.enabled ? 'text-foreground' : 'opacity-60'"
+          >{{ propertyLabel(property) }}</span
         >
-          <div class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-sm)]">
-            <Checkbox
-              :model-value="property.enabled"
-              :disabled="disabled"
-              :aria-label="propertyLabel(property)"
-              @update:model-value="
-                (value) =>
-                  emit('update', (current) =>
-                    setPropertyEnabled(current, property.id, value === true),
-                  )
-              "
-            />
-            <span class="min-w-0 flex-1 truncate text-foreground">{{
-              propertyLabel(property)
-            }}</span>
-          </div>
-
-          <div class="inline-flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
-            <span
-              class="rounded-sm bg-muted/60 px-[var(--pxd-space-xs)] py-0.5 font-mono text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums"
-              :title="t('similarSearch.sourceValue', { value: String(property.value) })"
-              >{{ t('similarSearch.sourceValueShort', { value: String(property.value) }) }}</span
-            >
-            <Button
-              v-if="property.customized && property.enabled"
-              size="icon-sm"
-              variant="ghost"
-              data-similar-reset-property-bound
-              :disabled="disabled"
-              :title="t('similarSearch.resetBoundTitle')"
-              :aria-label="t('similarSearch.resetBoundTitle')"
-              @click="emit('update', (current) => resetPropertyThreshold(current, property.id))"
-            >
-              <RotateCcw aria-hidden="true" />
-            </Button>
-            <span
-              class="select-none text-[length:var(--pxd-font-micro)] text-muted-foreground"
-              aria-hidden="true"
-              >≥</span
-            >
-            <Input
-              size="sm"
-              type="number"
-              inputmode="decimal"
-              step="any"
-              :data-customized="property.customized ? 'true' : undefined"
-              :class="PREVIEW_BOUND_INPUT_CLASS"
-              :placeholder="t('tierDropdown.minPlaceholder')"
-              :model-value="property.threshold ?? ''"
-              :disabled="disabled || !property.enabled"
-              @input="handlePropertyThresholdEvent(property, $event)"
-              @change="handlePropertyThresholdEvent(property, $event)"
-              @keydown.enter.prevent="blurTarget"
-            />
-          </div>
+        <span
+          :class="[
+            STAT_GRID_NUMBER_CLASS,
+            'truncate text-[length:var(--pxd-font-body)] text-muted-foreground',
+          ]"
+          :title="t('similarSearch.sourceValue', { value: String(property.value) })"
+          >{{ property.value }}</span
+        >
+        <span aria-hidden="true" />
+        <Input
+          v-for="bound in PROPERTY_BOUNDS"
+          :key="bound"
+          size="sm"
+          type="number"
+          inputmode="decimal"
+          step="any"
+          data-property-bound
+          :data-bound="bound"
+          :data-customized="property.customized ? 'true' : undefined"
+          :class="[PREVIEW_BOUND_INPUT_CLASS, 'w-full']"
+          :placeholder="
+            t(bound === 'min' ? 'tierDropdown.minPlaceholder' : 'tierDropdown.maxPlaceholder')
+          "
+          :model-value="propertyBoundValue(property, bound) ?? ''"
+          :disabled="disabled || !property.enabled"
+          :aria-label="
+            t(bound === 'min' ? 'tierDropdown.minPlaceholder' : 'tierDropdown.maxPlaceholder')
+          "
+          @input="handlePropertyBoundEvent(property, bound, $event)"
+          @change="handlePropertyBoundEvent(property, bound, $event)"
+          @keydown.enter.prevent="blurTarget"
+        />
+        <div class="inline-flex items-center justify-end">
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            data-similar-reset-property-bound
+            :class="property.customized && property.enabled ? '' : 'invisible'"
+            :disabled="disabled || !property.customized || !property.enabled"
+            :title="t('similarSearch.resetBoundTitle')"
+            :aria-label="t('similarSearch.resetBoundTitle')"
+            @click="emit('update', (current) => resetPropertyThreshold(current, property.id))"
+          >
+            <RotateCcw aria-hidden="true" />
+          </Button>
         </div>
       </div>
     </section>

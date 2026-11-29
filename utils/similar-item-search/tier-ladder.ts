@@ -1,18 +1,10 @@
 /**
- * 依 `mods-tiers.json` 詞綴階級池計算「降一階門檻建議（One-Tier-Down）」：
- * 例如 `+5 全部法術技能寶石等級`（T1）或 `T1 +115 最大生命`（110–119），
- * 自動找出同裝備類別一般池（`normal` affinity）下一個階級（T2）的下限數值，
- * 供使用者在草稿中一鍵套用，避免純百分比容忍度過度放寬或無感。
+ * 依 `mods-tiers.json` 詞綴階級池算出草稿每條詞綴的「階級表」：同裝備類別一般池（`normal` affinity）
+ * 由高到低的每一階數值範圍，並標出 Source Item 落在哪一階。面板的階級選單用它把門檻設成某一階的下限，
+ * 避免純百分比容忍度過度放寬或無感。
  */
 import type { CompactModTier, ModsTiersArtifact } from '../affix-lexicon';
 import type { DraftStat, SimilarSearchDraft } from './types';
-
-export interface TierDropSuggestion {
-  /** 建議的降一階門檻值（正數為下限、負數為上限） */
-  value: number;
-  /** 建議目標的階級編號（1 = T1） */
-  targetTier: number;
-}
 
 /** 一般隨機詞綴（前綴 1／後綴 2），排除基底、腐化、地圖等特殊池 */
 const REGULAR_GENERATION_TYPES = new Set(['1', '2']);
@@ -97,67 +89,72 @@ function tierMatchesAllowedTypes(
   return types.some((typeKey) => allowedTypes.has(typeKey));
 }
 
-/** 從符合條件的階級區間中找出「來源數值往下降一階」的門檻值 */
-function pickOneTierDown(
-  ranges: readonly TierRange[],
-  statValue: number,
-  currentTier: number,
-): TierDropSuggestion | undefined {
-  if (ranges.length === 0) return undefined;
-  const negative = statValue < 0;
-  const targetMag = Math.abs(statValue);
+/** 階級表的一階：`lo`／`hi` 帶正負號（負數詞綴越低越好），`floor` 是選這一階時套用的門檻 */
+export interface TierLadderStep {
+  /** 1 = 最高階 */
+  tier: number;
+  lo: number;
+  hi: number;
+  /** 正數詞綴是下限 `lo`、負數詞綴是上限 `hi` */
+  floor: number;
+}
 
-  // 依幅度由大（最高階）到小（最低階）排序，同下限保留最大上限去重
+export interface TierLadder {
+  steps: readonly TierLadderStep[];
+  /** Source Item 數值落在哪一階；高於表內所有階級（精華、勢力等）時省略 */
+  sourceTier?: number;
+}
+
+/** 依幅度由大到小排序，同下限保留最大上限 */
+function ladderOf(ranges: readonly TierRange[], statValue: number): TierLadder | undefined {
+  const negative = statValue < 0;
+  const floorMagOf = (range: TierRange) => (negative ? Math.abs(range.hi) : Math.abs(range.lo));
+  const ceilMagOf = (range: TierRange) => (negative ? Math.abs(range.lo) : Math.abs(range.hi));
   const byFloor = new Map<number, TierRange>();
   for (const range of ranges) {
-    const floorMag = negative ? Math.abs(range.hi) : Math.abs(range.lo);
-    const ceilMag = negative ? Math.abs(range.lo) : Math.abs(range.hi);
-    const prev = byFloor.get(floorMag);
-    const prevCeil = prev ? (negative ? Math.abs(prev.lo) : Math.abs(prev.hi)) : -1;
-    if (!prev || ceilMag > prevCeil) {
-      byFloor.set(floorMag, range);
-    }
+    const previous = byFloor.get(floorMagOf(range));
+    if (!previous || ceilMagOf(range) > ceilMagOf(previous)) byFloor.set(floorMagOf(range), range);
   }
   const ordered = [...byFloor.entries()]
     .sort((left, right) => right[0] - left[0])
     .map(([, range]) => range);
-
   if (ordered.length === 0) return undefined;
+  const steps = ordered.map((range, index) => ({
+    tier: index + 1,
+    lo: range.lo,
+    hi: range.hi,
+    floor: negative ? range.hi : range.lo,
+  }));
+  // 能擲出來源數值的最低階（最末尾滿足上限 >= 來源幅度的階級）
+  const magnitude = Math.abs(statValue);
+  let sourceIndex = -1;
+  ordered.forEach((range, index) => {
+    if (ceilMagOf(range) >= magnitude) sourceIndex = index;
+  });
+  return sourceIndex >= 0 ? { steps, sourceTier: sourceIndex + 1 } : { steps };
+}
 
-  const ceilMagOf = (range: TierRange) => (negative ? Math.abs(range.lo) : Math.abs(range.hi));
-  const floorValOf = (range: TierRange) => (negative ? range.hi : range.lo);
-
-  // 找出能擲出目前數值的最低階（最末尾滿足 ceilMag >= targetMag 的階級）
-  let matchedIdx = -1;
-  for (let idx = 0; idx < ordered.length; idx += 1) {
-    if (ceilMagOf(ordered[idx]) >= targetMag) matchedIdx = idx;
-  }
-
-  // 若數值高於表內所有階級（例如精華／勢力高於普通 T1），降一階即建議 T1 下限；否則取下一個階級
-  const nextIdx = matchedIdx < 0 ? 0 : matchedIdx + 1;
-  if (nextIdx >= ordered.length) return undefined;
-
-  const candidate = floorValOf(ordered[nextIdx]);
-  const strictlyLooser = negative
-    ? candidate < 0 && candidate > statValue
-    : candidate > 0 && candidate < statValue;
-  if (!strictlyLooser) return undefined;
-
-  const targetTier = matchedIdx >= 0 ? currentTier + 1 : nextIdx + 1;
-  return { value: candidate, targetTier };
+/** 門檻落在哪一階（以下限判斷：門檻 >= 該階下限的最高階）；不在表內時回傳 undefined */
+export function tierOfThreshold(
+  ladder: TierLadder,
+  threshold: number | undefined,
+): number | undefined {
+  if (threshold === undefined) return undefined;
+  const magnitude = Math.abs(threshold);
+  return ladder.steps.find((step) => magnitude >= Math.abs(step.floor))?.tier;
 }
 
 /**
- * 計算草稿內每條適用詞綴的「降一階」門檻建議。
- * - 只處理已分階、有數值的非 pseudo 詞綴；`allowedTypes` 為空時拒絕比對，避免混入其他裝備類別。
+ * 計算草稿內每條適用詞綴的階級表。
+ * - 只處理有數值的非 pseudo 詞綴；`allowedTypes` 為空時拒絕比對，避免混入其他裝備類別。
  * - 只取一般池（`normal` affinity），排除精華、勢力、隱匿等特殊池污染。
  * - 優先使用單一詞綴池（pure），找不到才退回槽位數完全對齊的複合詞綴。
  */
-export function computeTierDropSuggestions(
+export function computeTierLadders(
   draft: SimilarSearchDraft,
   artifact: ModsTiersArtifact | null | undefined,
   allowedTypes: ReadonlySet<string>,
-): Record<string, TierDropSuggestion> {
+): Record<string, TierLadder> {
   if (
     !artifact ||
     !Array.isArray(artifact.tiers) ||
@@ -166,16 +163,14 @@ export function computeTierDropSuggestions(
   ) {
     return {};
   }
-
   const candidates = draft.stats.filter(
-    (stat): stat is DraftStat & { tier: number } =>
-      !stat.pseudo && !stat.valueless && stat.value !== 0 && stat.tier !== undefined,
+    (stat) => !stat.pseudo && !stat.valueless && stat.value !== 0,
   );
   if (candidates.length === 0) return {};
 
   const pureRanges = new Map<string, TierRange[]>();
   const hybridRanges = new Map<string, TierRange[]>();
-  const targetStats = new Map(candidates.map((stat) => [stat.key, stat]));
+  const targetStats = new Map<string, DraftStat>(candidates.map((stat) => [stat.key, stat]));
 
   for (const tier of artifact.tiers) {
     if (!REGULAR_GENERATION_TYPES.has(tier.generation_type)) continue;
@@ -187,18 +182,15 @@ export function computeTierDropSuggestions(
       const range = paramRangeOf(tier, matched.slot, matched.pure, stat.value < 0);
       if (!range) continue;
       const bucket = matched.pure ? pureRanges : hybridRanges;
-      const list = bucket.get(statKey);
-      if (list) list.push(range);
-      else bucket.set(statKey, [range]);
+      bucket.set(statKey, [...(bucket.get(statKey) ?? []), range]);
     }
   }
 
-  const suggestions: Record<string, TierDropSuggestion> = {};
-  for (const stat of candidates) {
-    const pool = pureRanges.get(stat.key) ?? hybridRanges.get(stat.key);
-    if (!pool || pool.length === 0) continue;
-    const suggestion = pickOneTierDown(pool, stat.value, stat.tier);
-    if (suggestion) suggestions[stat.key] = suggestion;
-  }
-  return suggestions;
+  return Object.fromEntries(
+    candidates.flatMap((stat) => {
+      const pool = pureRanges.get(stat.key) ?? hybridRanges.get(stat.key);
+      const ladder = pool ? ladderOf(pool, stat.value) : undefined;
+      return ladder ? [[stat.key, ladder] as const] : [];
+    }),
+  );
 }

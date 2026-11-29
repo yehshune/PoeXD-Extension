@@ -48,11 +48,26 @@ export function domainChoiceOf(stat: DraftStat, prefix: string): StatDomainChoic
   return (stat.domains ?? []).find((choice) => choice === prefix);
 }
 
-/** 單一詞綴在找相似裡只需單邊門檻：無數值詞綴省略、負數為上限、其餘為下限 */
+/** 門檻的方向：無數值詞綴省略、負數為上限、其餘為下限 */
 export function statBoundDirection(stat: DraftStat): SimilarStatBound | null {
   if (stat.valueless) return null;
   if (stat.value < 0 || (stat.threshold !== undefined && stat.threshold < 0)) return 'max';
   return 'min';
+}
+
+export type SimilarBoundField = 'threshold' | 'limit';
+
+/** 最小／最大欄各對應草稿的哪個欄位：門檻在它的方向，另一側是反方向界線；無數值詞綴回傳 null */
+export function statBoundField(stat: DraftStat, bound: SimilarStatBound): SimilarBoundField | null {
+  const direction = statBoundDirection(stat);
+  if (direction === null) return null;
+  return bound === direction ? 'threshold' : 'limit';
+}
+
+/** 最小／最大欄的顯示值 */
+export function statBoundValue(stat: DraftStat, bound: SimilarStatBound): number | undefined {
+  const field = statBoundField(stat, bound);
+  return field === null ? undefined : stat[field];
 }
 
 /** 解析草稿數值輸入事件：空白回傳 undefined、輸入中（負號或小數點尾）回傳 'incomplete'、無效回傳 'invalid' */

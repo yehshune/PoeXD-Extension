@@ -160,7 +160,7 @@ export const LAYOUT_TOKENS = Object.freeze({
   overlayInspectWidthVar: '--pxd-overlay-inspect-width',
   overlayInspectMaxHeightPx: 220,
   overlayInspectMaxHeightVar: '--pxd-overlay-inspect-max-height',
-  searchPreviewWidthPx: 460,
+  searchPreviewWidthPx: 520,
   searchPreviewWidthVar: '--pxd-search-preview-width',
   tooltipMaxWidthPx: 280,
   tooltipMaxWidthVar: '--pxd-tooltip-max-width',
@@ -171,13 +171,13 @@ export const LAYOUT_TOKENS = Object.freeze({
   mercenaryBuildWidthPx: 300,
   mercenaryBuildWidthVar: '--pxd-mercenary-build-width',
   // Item Preview bound input width (Scale-aware, Density invariant)
-  previewBoundInputWidthPx: 52,
+  previewBoundInputWidthPx: 68,
   previewBoundInputWidthVar: '--pxd-preview-bound-input-width',
   // Pinned Item expanded icon frame size (Scale-aware, Density invariant)
   pinnedIconBoxSizePx: 88,
   pinnedIconBoxSizeVar: '--pxd-pinned-icon-box-size',
   // Similar Item Search floating panel geometry (Scale-aware, Density invariant)
-  similarPanelWidthPx: 440,
+  similarPanelWidthPx: 600,
   similarPanelWidthVar: '--pxd-similar-panel-width',
   similarPanelMaxHeightPx: 720,
   similarPanelMaxHeightVar: '--pxd-similar-panel-max-height',

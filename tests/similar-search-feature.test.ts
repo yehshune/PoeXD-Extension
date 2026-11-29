@@ -345,7 +345,7 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       sortMode: 'similarity',
       fieldSorts: {},
       canSearchDeeper: false,
-      tierDropSuggestions: {},
+      tierLadders: {},
     };
     const emitState = (next: SimilarSessionState) => {
       state = next;
@@ -430,8 +430,9 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       const statLineText = () => shadow?.querySelector('.stat-line')?.textContent?.trim();
       expect(loads).toEqual(['poe1:zh-TW']);
       expect(statLineText()).toBe('+128 最大生命');
-      // 單邊門檻輸入與 Tier 徽章正確呈現
-      expect(shadow?.querySelectorAll('[data-stat-bound]').length).toBe(1);
+      // 最小／最大輸入與 Tier 徽章正確呈現（沒有階級表時只顯示來源階級）
+      const bounds = shadow?.querySelectorAll<HTMLInputElement>('[data-stat-bound]');
+      expect([...(bounds ?? [])].map((input) => input.dataset.bound)).toEqual(['min', 'max']);
       expect(shadow?.querySelector('[data-similar-tier]')?.textContent?.trim()).toBe('T1');
 
       // 拖曳標題列脫離停靠位置，點擊一鍵歸位鈕恢復停靠
@@ -503,8 +504,14 @@ describe('找相似面板草稿詞綴共用漢化', () => {
         activeKey: 'similarity',
         priceOrderAvailable: true,
         canSearchDeeper: true,
-        tierDropSuggestions: {
-          'pseudo.pseudo_total_life': { value: 90, targetTier: 2 },
+        tierLadders: {
+          'pseudo.pseudo_total_life': {
+            steps: [
+              { tier: 1, lo: 100, hi: 109, floor: 100 },
+              { tier: 2, lo: 90, hi: 99, floor: 90 },
+            ],
+            sourceTier: 1,
+          },
         },
         batches: [
           {
@@ -671,13 +678,13 @@ describe('找相似面板草稿詞綴共用漢化', () => {
       expect(shadow?.querySelector('[data-similar-pareto]')).toBeNull();
       expect(shadow?.querySelector('[data-similar-sort]')).toBeNull();
 
-      // 按「調整條件」切回設定步驟：只顯示草稿編輯器（含降一階膠囊）與返回結果鈕，隱藏分頁與圖表
+      // 按「調整條件」切回設定步驟：只顯示草稿編輯器（含階級選單）與返回結果鈕，隱藏分頁與圖表
       emitState(doneState);
       await flush();
       shadow?.querySelector<HTMLButtonElement>('[data-similar-edit]')?.click();
       await flush();
       expect(panelEl()?.getAttribute('data-step')).toBe('configure');
-      expect(shadow?.querySelector('[data-similar-tier-drop]')?.textContent?.trim()).toBe('↓T2 90');
+      expect(shadow?.querySelector('[data-similar-tier-select]')).not.toBeNull();
       expect(shadow?.querySelector('[data-similar-collapse]')).not.toBeNull();
       expect(shadow?.querySelector('[data-similar-tabs]')).toBeNull();
       expect(shadow?.querySelector('[data-similar-pareto]')).toBeNull();
