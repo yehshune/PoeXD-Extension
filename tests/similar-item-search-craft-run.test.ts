@@ -68,6 +68,17 @@ describe('craft 探測的官方查詢', () => {
     expect(query.filters.trade_filters?.filters?.price).toEqual({ max: 50 });
   });
 
+  it('craft 階段沒帶探測目標時仍一律嚴格：不帶 count 群組，參考詞綴全在 and 群組', () => {
+    const { body } = buildSimilarSearchQuery(draft, { phase: 'craft', countMin: 2 });
+    const stats = (body.query as Query).stats;
+    expect(stats.map((group) => group.type)).toEqual(['and']);
+    expect(stats[0].filters.map((filter) => filter.id)).toEqual([
+      'pseudo.pseudo_total_life',
+      'pseudo.pseudo_total_elemental_resistance',
+      'explicit.stat_124859000',
+    ]);
+  });
+
   it('後綴探測用 suffix 的空位 / 工藝位置', () => {
     const { body } = buildSimilarSearchQuery(draft, {
       phase: 'craft',

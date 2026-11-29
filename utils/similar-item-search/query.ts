@@ -10,6 +10,7 @@
  */
 import type { PoeVersion } from '../trade-context';
 import type {
+  CraftAffix,
   DraftProperty,
   DraftStat,
   SimilarBaseCurrency,
@@ -235,7 +236,7 @@ function priceFilter(min: number | undefined, max: number | undefined, currency?
 }
 
 /** craft 探測：同類詞綴有空位，或有一條可以洗掉重做的工藝詞綴 */
-function craftSlotGroup(affix: 'prefix' | 'suffix') {
+function craftSlotGroup(affix: CraftAffix) {
   return {
     type: 'count',
     value: { min: 1 },
@@ -251,12 +252,15 @@ function statGroups(
   kept: readonly DraftStat[],
   required: readonly DraftStat[],
   options: SimilarSearchQueryOptions,
-  includeWeightGroup: boolean,
-  includeCountGroup: boolean,
+  shape: {
+    strict: boolean;
+    craft: SimilarCraftProbeTarget | undefined;
+    includeWeightGroup: boolean;
+    includeCountGroup: boolean;
+  },
 ) {
-  const strict = options.phase === 'strict' || options.phase === 'craft';
-  const craftGroup =
-    options.phase === 'craft' && options.craft ? [craftSlotGroup(options.craft.affix)] : [];
+  const { strict, craft, includeWeightGroup, includeCountGroup } = shape;
+  const craftGroup = craft ? [craftSlotGroup(craft.affix)] : [];
   const weightGroup =
     includeWeightGroup && kept.length > 0
       ? [
@@ -341,7 +345,8 @@ export function buildSimilarSearchQuery(
   const priceMin = normalizePriceMin(options.priceMin);
   const priceMax = normalizePriceMax(options.priceMax);
   const hasPriceFilter = priceMin !== undefined || priceMax !== undefined;
-  const strict = options.phase === 'strict' || craft !== undefined;
+  // craft 階段一律視為嚴格（即使沒有帶探測目標），與 `statGroups` 共用同一個判斷
+  const strict = options.phase === 'strict' || options.phase === 'craft';
   const sortByWeight = resolveSortByWeight(draft, options);
   // 僅在需要依加權排序或篩選加權下限時才掛載 weight 群組，避免純價格排序（嚴格同級／地板價／深入地板價）浪費 54+4N 複雜度
   const includeWeightGroup = options.weightMin !== undefined || sortByWeight;
@@ -354,7 +359,12 @@ export function buildSimilarSearchQuery(
     includeCountGroup,
     includeCraftGroup: craft !== undefined,
   });
-  const stats = statGroups(draft, kept, required, options, includeWeightGroup, includeCountGroup);
+  const stats = statGroups(draft, kept, required, options, {
+    strict,
+    craft,
+    includeWeightGroup,
+    includeCountGroup,
+  });
   const query = {
     status: { option: draft.status },
     ...(draft.scope === 'base' && draft.baseType ? { type: draft.baseType } : {}),
