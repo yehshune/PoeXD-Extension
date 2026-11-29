@@ -107,6 +107,31 @@ describe('結果列：Craft Plan 標章與 craftable 詞綴標記', () => {
     ).toContain('="craftable"');
   });
 
+  it('中文介面以面板共用的詞綴翻譯顯示加工步驟（ADR-0011），數值範圍保留', () => {
+    setActiveDisplayLocale('zh-TW');
+    mountRow('r1');
+    const adapter = new ResultSimilarMarksAdapter(document);
+    const translateLine = (line: string) =>
+      line === '+20% to Cold Resistance' ? '+20% 冰冷抗性' : undefined;
+    adapter.setView({ ...view(plan), translateLine });
+    const title = document
+      .querySelector<HTMLElement>('.poexd-similar-badge')!
+      .getAttribute('title');
+    expect(title).toContain('+16–20% 冰冷抗性');
+    expect(title).not.toContain('Cold Resistance');
+  });
+
+  it('翻譯不到的詞綴退回英文寫法', () => {
+    setActiveDisplayLocale('zh-TW');
+    mountRow('r1');
+    const adapter = new ResultSimilarMarksAdapter(document);
+    adapter.setView({ ...view(plan), translateLine: () => undefined });
+    const title = document
+      .querySelector<HTMLElement>('.poexd-similar-badge')!
+      .getAttribute('title');
+    expect(title).toContain('+16–20% to Cold Resistance');
+  });
+
   it('直接可用的物品維持原本的標章，沒有加工提示', () => {
     mountRow('r1');
     const adapter = new ResultSimilarMarksAdapter(document);

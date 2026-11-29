@@ -39,7 +39,7 @@ import type { SimilarSidebarPosition } from '@/entrypoints/content/logic/similar
 import SimilarDraftEditor from './SimilarDraftEditor.vue';
 import SimilarDroppedNotice from './SimilarDroppedNotice.vue';
 import SimilarParetoChart from './SimilarParetoChart.vue';
-import type { CraftStatText } from './craft-plan-text';
+import type { CraftStatText } from '@/utils/similar-item-search/craft-plan-text';
 import {
   batchCriteriaPartsOf,
   droppedStatLabels,
@@ -553,6 +553,7 @@ function handleHeaderDblClick(event: MouseEvent): void {
               :chart="state.paretoChart"
               :scoped="!isViewingSimilarity"
               :stat-text="craftStatText"
+              :translate-line="translateLine"
               @locate="(id) => emit('locate-result', id)"
             />
 

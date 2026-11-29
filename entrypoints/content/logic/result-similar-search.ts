@@ -7,7 +7,7 @@
 import {
   craftPlanDetailLines,
   craftPlanShortLabel,
-} from '@/components/similar-search/craft-plan-text';
+} from '@/utils/similar-item-search/craft-plan-text';
 import { t } from '@/utils/i18n';
 import {
   draftKeysOfStatId,
@@ -133,6 +133,8 @@ export interface SimilarMarksView {
   batch: SimilarBatch;
   draft: SimilarSearchDraft;
   englishStatText: (statId: string) => string | undefined;
+  /** 面板共用的詞綴行翻譯器（ADR-0011，Craft Plan 提示用）；省略或翻不到時保留英文 */
+  translateLine?: (line: string) => string | undefined;
 }
 
 interface RowScore {
@@ -215,7 +217,9 @@ export class ResultSimilarMarksAdapter {
       badge.setAttribute('data-craft', 'true');
       badge.setAttribute(
         'title',
-        craftPlanDetailLines(score.craftPlan, view.englishStatText).join('\n'),
+        craftPlanDetailLines(score.craftPlan, view.englishStatText, {
+          ...(view.translateLine ? { translateLine: view.translateLine } : {}),
+        }).join('\n'),
       );
     } else {
       badge.textContent = similarityText;

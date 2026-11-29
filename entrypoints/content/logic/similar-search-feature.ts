@@ -304,13 +304,25 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
     notify: (message, tone) => dispatchPoeEvent('poexd-toast', { message, tone }),
     translate: (key) => t(`similarSearch.${key}`),
   });
-  const panel = mountSimilarSearchPanelHost({ ctx: input.ctx, version, session });
+  // 結果列標記沿用面板的共用詞綴翻譯（ADR-0011），讓 Craft Plan 提示與面板同語系
+  const syncMarks = () => {
+    const view = session.activeView();
+    pipeline.setSimilarMarksView(
+      view ? { ...view, translateLine: (line: string) => panel.translateLine(line) } : undefined,
+    );
+  };
+  const panel = mountSimilarSearchPanelHost({
+    ctx: input.ctx,
+    version,
+    session,
+    onTranslatorChange: syncMarks,
+  });
   panel.syncAppearance(appearanceOf(preferences.read()));
 
   const stopPreferences = preferences.subscribe((snapshot) =>
     panel.syncAppearance(appearanceOf(snapshot)),
   );
-  const stopMarks = session.subscribe(() => pipeline.setSimilarMarksView(session.activeView()));
+  const stopMarks = session.subscribe(syncMarks);
   const stopOfficialSearch = listenPoeEvent('poexd-search-triggered', () => {
     void session.handleOfficialSearch();
   });

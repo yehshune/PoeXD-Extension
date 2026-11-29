@@ -8,7 +8,12 @@ import type {
   ParetoPoint,
   SimilarPriceCurrency,
 } from '@/utils/similar-item-search';
-import { craftPlanDetailLines, craftPlanShortLabel, type CraftStatText } from './craft-plan-text';
+import {
+  craftPlanDetailLines,
+  craftPlanShortLabel,
+  type CraftLineTranslator,
+  type CraftStatText,
+} from '@/utils/similar-item-search/craft-plan-text';
 import { currencyUnitShort } from './draft-rows';
 
 /**
@@ -23,6 +28,8 @@ const props = defineProps({
   scoped: { type: Boolean, default: false },
   /** 詞綴代碼 → 市集寫法（Craft Plan 提示）；省略時以代碼顯示 */
   statText: { type: Function as PropType<CraftStatText>, default: undefined },
+  /** 共用詞綴行翻譯器（ADR-0011）；省略時 Craft Plan 提示保留英文寫法 */
+  translateLine: { type: Function as PropType<CraftLineTranslator>, default: undefined },
 });
 
 const emit = defineEmits<{
@@ -103,7 +110,12 @@ function pointTitle(point: ParetoPoint): string {
   const head = `${point.label || point.id} · ${formatPointSimilarity(point)} · ${formatPointPrice(point)}`;
   if (!point.craftPlan) return head;
   const statText: CraftStatText = props.statText ?? (() => undefined);
-  return [head, ...craftPlanDetailLines(point.craftPlan, statText)].join('\n');
+  return [
+    head,
+    ...craftPlanDetailLines(point.craftPlan, statText, {
+      ...(props.translateLine ? { translateLine: props.translateLine } : {}),
+    }),
+  ].join('\n');
 }
 
 /** 空心菱形的四個頂點 */
