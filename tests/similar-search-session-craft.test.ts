@@ -188,6 +188,23 @@ describe('SimilarSearchSession：PoE 1 craft 探測與 Craft Plan', () => {
     );
   });
 
+  it('CraftPlanner 載入失敗時記錄警告並照常執行、不跑 craft 探測', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const { session, transport, loadCraftPlanner, searchBodies } = setup('poe1', [25, 4, 3]);
+      const failure = new Error('json/poe1/mods-tiers.json: HTTP 404');
+      loadCraftPlanner.mockRejectedValueOnce(failure);
+      await session.open('source', ANCHOR);
+      await session.start();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('[PoeXD]'), failure);
+      expect(transport.search).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(searchBodies)).not.toContain('pseudo_number_of_');
+      expect(session.getState().phase).toBe('done');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it('PoE 2 不載入 CraftPlanner、不跑 craft 探測', async () => {
     const { session, transport, loadCraftPlanner, searchBodies } = setup('poe2', [25]);
     await session.open('source', ANCHOR);

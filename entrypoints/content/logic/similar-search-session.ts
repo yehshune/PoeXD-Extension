@@ -133,7 +133,6 @@ export interface SimilarSessionDeps {
    * 用於預算階梯、市場權重與 Pareto 圖
    */
   loadPriceInBase?: (league: string) => Promise<CurrencyConverter | undefined>;
-  /** 依 mods-tiers 計算草稿各詞綴的「降一階」門檻建議 */
   /**
    * PoE 1 的 CraftPlanner（依 `mods-tiers.json` 的工藝台池）；載入失敗或沒有資料時回傳 undefined，執行照常、不加工。
    * PoE 2 不會呼叫。
@@ -143,6 +142,7 @@ export interface SimilarSessionDeps {
     englishStatText: (statId: string) => string | undefined,
     source: Record<string, unknown> | undefined,
   ) => Promise<CraftPlanner | undefined>;
+  /** 依 mods-tiers 計算草稿各詞綴的「降一階」門檻建議 */
   loadTierDropSuggestions?: (
     draft: SimilarSearchDraft,
   ) => Promise<Record<string, TierDropSuggestion>>;
@@ -434,7 +434,11 @@ export class SimilarSearchSession {
       this.deps.version === 'poe1'
         ? this.deps
             .loadCraftPlanner?.(draft, englishStatText, this.sourceItem)
-            .catch(() => undefined)
+            .catch((error: unknown) => {
+              // 載入失敗只影響 Craft Plan：記錄後照常執行、不加工
+              console.warn('[PoeXD] 無法載入 CraftPlanner，本次找相似不加工', error);
+              return undefined;
+            })
         : undefined,
     ]);
     if (token !== this.runToken) return;
