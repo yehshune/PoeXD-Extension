@@ -131,6 +131,7 @@ export type {
   SimilarRunResult,
   SimilarSearchResponse,
   SimilarStopReason,
+  SimilarStrictResult,
   SimilarTradeTransport,
   StatWeighting,
   TransportOutcome,

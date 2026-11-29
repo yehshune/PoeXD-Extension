@@ -4,6 +4,8 @@ import {
   pickDeeperCaps,
   runDeeperSimilarSearch,
   runSimilarSearch,
+  setStatRole,
+  setStatThreshold,
   type FetchedResult,
   type SimilarRunEvent,
   type SimilarTradeTransport,
@@ -526,5 +528,90 @@ describe('runSimilarSearch', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(2);
     expect(result.reason).toBe('error');
     expect(result.batches.map((batch) => batch.kind)).toEqual(['strict', 'similarity']);
+  });
+});
+
+describe('放寬條件跟嚴格一樣時不重複搜尋', () => {
+  const RES = 'pseudo.pseudo_total_elemental_resistance';
+  /** 只比抗性、門檻 120 是使用者親手設的：地板價查詢會跟嚴格一模一樣 */
+  const singleStatDraft = () =>
+    setStatThreshold(
+      setStatRole(
+        setStatRole(chestDraft(), 'pseudo.pseudo_total_life', 'ignored'),
+        'explicit.stat_124859000',
+        'ignored',
+      ),
+      RES,
+      120,
+    );
+
+  it('嚴格不足 10 筆時不送出相同的地板價查詢', async () => {
+    const { transport, searches } = scriptedTransport([{ total: 4 }]);
+    const result = await runSimilarSearch(singleStatDraft(), { transport, englishStatText });
+    expect(searches).toHaveLength(1);
+    expect(result.batches.map((batch) => batch.key)).toEqual(['strict', 'similarity']);
+  });
+
+  it('深入改往後取嚴格結果清單：不再搜尋，一次補 20 筆', async () => {
+    const initialTransport = scriptedTransport([{ total: 70 }]);
+    const initial = await runSimilarSearch(singleStatDraft(), {
+      transport: initialTransport.transport,
+      englishStatText,
+    });
+    expect(initial.canSearchDeeper).toBe(true);
+
+    const deeperTransport = scriptedTransport([]);
+    const deeper = await runDeeperSimilarSearch(singleStatDraft(), initial.continuation!, {
+      transport: deeperTransport.transport,
+      englishStatText,
+    });
+    expect(deeperTransport.searches).toHaveLength(0);
+    expect(deeperTransport.fetches.map((call) => call.ids)).toEqual([
+      Array.from({ length: 10 }, (_, n) => `s1_${n + 11}`),
+      Array.from({ length: 10 }, (_, n) => `s1_${n + 21}`),
+    ]);
+    expect(deeperTransport.fetches.every((call) => call.searchId === 'q1')).toBe(true);
+    const batch = deeper.batches.find((entry) => entry.key === 'deeper-1');
+    expect(batch?.results).toHaveLength(30);
+    expect(deeper.canSearchDeeper).toBe(true);
+  });
+
+  it('嚴格清單取完就不能再深入', async () => {
+    const initial = await runSimilarSearch(singleStatDraft(), {
+      transport: scriptedTransport([{ total: 25 }]).transport,
+      englishStatText,
+    });
+    const deeper = await runDeeperSimilarSearch(singleStatDraft(), initial.continuation!, {
+      transport: scriptedTransport([]).transport,
+      englishStatText,
+    });
+    expect(deeper.fetched).toBe(25);
+    expect(deeper.canSearchDeeper).toBe(false);
+    // 有價格的情況下也不會再用同樣條件換價位帶搜尋
+    const priced = Object.fromEntries(
+      Array.from({ length: 25 }, (_, n) => [
+        `s1_${n + 1}`,
+        pricedChest(`s1_${n + 1}`, { fire: 130 }, 10 + n * 20),
+      ]),
+    );
+    const pricedInitial = await runSimilarSearch(singleStatDraft(), {
+      transport: scriptedTransport([{ total: 25 }], priced).transport,
+      englishStatText,
+      priceInBase: chaosPrice,
+    });
+    const paged = await runDeeperSimilarSearch(singleStatDraft(), pricedInitial.continuation!, {
+      transport: scriptedTransport([], priced).transport,
+      englishStatText,
+      priceInBase: chaosPrice,
+    });
+    expect(paged.canSearchDeeper).toBe(false);
+    const again = scriptedTransport([], priced);
+    const exhausted = await runDeeperSimilarSearch(singleStatDraft(), paged.continuation!, {
+      transport: again.transport,
+      englishStatText,
+      priceInBase: chaosPrice,
+    });
+    expect(exhausted.reason).toBe('exhausted');
+    expect(again.searches).toHaveLength(0);
   });
 });

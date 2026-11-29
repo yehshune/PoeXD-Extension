@@ -4,7 +4,7 @@ import { test, expect, POE1_FETCH, TRADE1_SEARCH_URL } from './fixtures';
 /**
  * 找相似（ADR-0020）：結果列的「相似」按鈕開面板 → 開始 → 每一批結果變成官方 store 的合成 search，
  * 在官方結果區顯示並加上 Similarity 標章；回到我的搜尋或按官方搜尋時移除合成 search。
- * 回放的 search 每次都回同樣 5 筆：嚴格搜尋不足 10 筆後進地板價探測（≤10 筆即撈完全市場並結束）。
+ * 回放的 search 每次都回同樣 5 筆：嚴格搜尋不足 10 筆，但只有一條詞綴、地板價條件跟嚴格一樣，不再重搜。
  */
 
 const SIMILAR_PREFIX = 'poexd_similar_';
@@ -49,7 +49,7 @@ test.describe('找相似', () => {
 
     await panel.locator('[data-similar-start]').click();
     await expect(panel).toHaveAttribute('data-phase', 'done');
-    expect(searches.length - officialSearches).toBe(2);
+    expect(searches.length - officialSearches).toBe(1);
     await expect(panel.locator('[data-similar-summary]')).toBeVisible();
     await expect(panel.locator('[data-similar-draft]')).toHaveCount(0);
     await panel.locator('[data-similar-edit]').click();
@@ -60,7 +60,6 @@ test.describe('找相似', () => {
       /My search/,
       /By similarity/,
       /Strict/,
-      /Floor/,
     ]);
     await expect(panel.locator('[data-similar-tab="similarity"]')).toHaveAttribute(
       'aria-pressed',
@@ -81,12 +80,12 @@ test.describe('找相似', () => {
     );
     expect((await storeLocalIds(page)).active).toBe(`${SIMILAR_PREFIX}similarity`);
 
-    // 單一批次可展開「條件明細」：每條帶入的詞綴在這一批跟設定比對（地板價批次改成放寬群組）
-    await panel.locator('[data-similar-tab="floor"]').click();
+    // 單一批次可展開「條件明細」：每條帶入的詞綴在這一批跟設定比對
+    await panel.locator('[data-similar-tab="strict"]').click();
     await panel.locator('[data-similar-batch-filters-toggle]').click();
     const filterRows = panel.locator('[data-similar-batch-filters] [data-batch-filter]');
     await expect(filterRows.first()).toBeVisible();
-    await expect(filterRows.first()).toHaveAttribute('data-batch-filter-status', 'relaxed');
+    await expect(filterRows.first()).toHaveAttribute('data-batch-filter-status', 'same');
 
     await panel.locator('[data-similar-tab="home"]').click();
     await expect(page.locator('.poexd-similar-badge')).toHaveCount(0);

@@ -164,6 +164,15 @@ export interface SimilarPriceProbe {
 }
 
 /** 供「深入搜尋（Search Deeper）」承接的執行狀態，不重複 fetch 已取過的物品 */
+/** 嚴格搜尋的官方結果清單（最多 100 筆 ID）與條件摘要，深入時可直接往後取 */
+export interface SimilarStrictResult {
+  id: string;
+  result: string[];
+  total: number;
+  inexact?: boolean;
+  criteria: SimilarBatchCriteria;
+}
+
 export interface SimilarRunContinuation {
   fetchedEntries: FetchedResult[];
   probes: SimilarPriceProbe[];
@@ -173,6 +182,7 @@ export interface SimilarRunContinuation {
   /** 沒有匯率時鎖定的同幣別價格軸通貨 */
   sameCurrency?: string;
   strictStoppedEarly: boolean;
+  strictResult?: SimilarStrictResult;
   strictMinPrice?: number;
   floorPrice?: number;
   ceilingPrice?: number;

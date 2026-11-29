@@ -36,6 +36,7 @@ import type {
   SimilarStopReason,
   StatWeighting,
   WeightProvider,
+  SimilarStrictResult,
 } from './run-types';
 import { defaultCandidateEvaluator, defaultWeightProvider } from './seams';
 import { orderBySimilarity, type ScoredResult } from './similarity';
@@ -201,6 +202,8 @@ class SimilarRun {
   private sameCurrency?: string;
   private activeCountMin?: number;
   private strictStoppedEarly = false;
+  /** 嚴格搜尋的結果清單：放寬條件跟嚴格一樣時，深入改往後取這份清單 */
+  private strictResult?: SimilarStrictResult;
   private strictMinPrice?: number;
   private floorPrice?: number;
   private ceilingPrice?: number;
@@ -237,6 +240,7 @@ class SimilarRun {
       this.countFloor = continuation.countFloor ?? 'soft';
       this.sameCurrency = continuation.sameCurrency;
       this.strictStoppedEarly = continuation.strictStoppedEarly;
+      this.strictResult = continuation.strictResult;
       this.strictMinPrice = continuation.strictMinPrice;
       this.floorPrice = continuation.floorPrice;
       this.ceilingPrice = continuation.ceilingPrice;
@@ -353,14 +357,9 @@ class SimilarRun {
     return prices;
   }
 
-  private async search(
-    options: SearchCallOptions,
-  ): Promise<{ response: SimilarSearchResponse; criteria: SimilarBatchCriteria }> {
-    if (this.searches >= this.maxSearches) throw new RunStop('search-limit');
-    this.checkAborted();
-    const weighting = options.weighting ?? this.weighting;
+  private queryFor(options: SearchCallOptions, weighting: StatWeighting = this.weighting) {
     const hasPriceFilter = options.priceMin !== undefined || options.priceMax !== undefined;
-    const query = buildSimilarSearchQuery(this.draft, {
+    return buildSimilarSearchQuery(this.draft, {
       phase: options.phase,
       ...(options.weightMin !== undefined ? { weightMin: options.weightMin } : {}),
       ...(options.countMin !== undefined ? { countMin: options.countMin } : {}),
@@ -374,6 +373,31 @@ class SimilarRun {
       ...(hasPriceFilter && this.sameCurrency ? { priceCurrency: this.sameCurrency } : {}),
       ...(options.craft ? { craft: options.craft } : {}),
     });
+  }
+
+  /**
+   * 放寬查詢的條件是否跟嚴格搜尋一模一樣：只有 1～2 條參考詞綴（不少要一條）、
+   * 門檻又都是使用者親手設的（不套軟下限）時會發生，這時再搜一次只會拿到同一份結果。
+   */
+  private sameAsStrict(options: SearchCallOptions): boolean {
+    const rowsOf = (body: Record<string, unknown>) =>
+      JSON.stringify(
+        batchFilterRows(this.draft, batchFiltersOf(body)).map((row) => [
+          row.key,
+          row.status,
+          row.batch,
+        ]),
+      );
+    return rowsOf(this.queryFor(options).body) === rowsOf(this.queryFor({ phase: 'strict' }).body);
+  }
+
+  private async search(
+    options: SearchCallOptions,
+  ): Promise<{ response: SimilarSearchResponse; criteria: SimilarBatchCriteria }> {
+    if (this.searches >= this.maxSearches) throw new RunStop('search-limit');
+    this.checkAborted();
+    const weighting = options.weighting ?? this.weighting;
+    const query = this.queryFor(options, weighting);
     this.dropped = query.dropped;
     const hasWeightGroup = (query.body.query as { stats: { type: string }[] }).stats.some(
       (group) => group.type === 'weight',
@@ -449,23 +473,34 @@ class SimilarRun {
     phase: 'floor' | 'deeper',
     initialCountMin: number | undefined,
   ): Promise<{ response: SimilarSearchResponse; countMin: number | undefined } | undefined> {
+    // 條件跟嚴格一樣的查詢不送出：嚴格有結果就沒有新東西可找，嚴格 0 筆才繼續往下放寬
+    const attempt = async (count: number | undefined) => {
+      const options: SearchCallOptions = {
+        phase,
+        ...(count !== undefined ? { countMin: count } : {}),
+        sort: 'price',
+      };
+      if (this.strictResult && this.sameAsStrict(options)) {
+        return { total: this.strictResult.total, found: undefined };
+      }
+      const found = await this.search(options);
+      return { total: found.response.total, found };
+    };
     let countMin = initialCountMin;
     this.activeCountMin = countMin;
-    let { response, criteria } = await this.search({
-      phase,
-      ...(countMin !== undefined ? { countMin } : {}),
-      sort: 'price',
-    });
+    let outcome = await attempt(countMin);
     // 軟下限擋掉所有物品時，先在同一個 countMin 拿掉每條詞綴的數值下限重查，再考慮少要求一條
-    if (response.total === 0 && countMin !== undefined && this.countFloor === 'soft') {
+    if (outcome.total === 0 && countMin !== undefined && this.countFloor === 'soft') {
       this.countFloor = 'none';
-      ({ response, criteria } = await this.search({ phase, countMin, sort: 'price' }));
+      outcome = await attempt(countMin);
     }
-    if (response.total === 0 && countMin !== undefined && countMin > 1) {
+    if (outcome.total === 0 && countMin !== undefined && countMin > 1) {
       countMin -= 1;
       this.activeCountMin = countMin;
-      ({ response, criteria } = await this.search({ phase, countMin, sort: 'price' }));
+      outcome = await attempt(countMin);
     }
+    if (!outcome.found) return undefined;
+    const { response, criteria } = outcome.found;
     if (response.total === 0) return undefined;
     const { scored, pageScored } = await this.addBatch(phase, response, { countMin, criteria });
     const floorPrices = this.pricesOf(pageScored);
@@ -526,15 +561,18 @@ class SimilarRun {
     const budget = this.remainingFetchBudget();
     const wanted = response.result
       .filter((id) => !this.fetched.has(id))
-      .slice(0, Math.min(SIMILAR_RUN_LIMITS.page, budget, meta.fetchCap ?? Infinity));
+      .slice(0, Math.min(budget, meta.fetchCap ?? SIMILAR_RUN_LIMITS.page));
     const wantedSet = new Set(wanted);
-    if (wanted.length > 0) {
+    // 官方 `/fetch` 一次最多 10 筆：超過時分頁取
+    for (let start = 0; start < wanted.length; start += SIMILAR_RUN_LIMITS.page) {
+      const chunk = wanted.slice(start, start + SIMILAR_RUN_LIMITS.page);
+      const chunkSet = new Set(chunk);
       this.checkAborted();
-      const outcome = await this.deps.transport.fetch(wanted, response.id, this.deps.signal);
+      const outcome = await this.deps.transport.fetch(chunk, response.id, this.deps.signal);
       this.checkAborted();
       if (!outcome.ok)
         throw new RunStop(outcome.rateLimited ? 'rate-limited' : 'error', outcome.error);
-      const results = outcome.data.filter((entry) => wantedSet.has(entry.id));
+      const results = outcome.data.filter((entry) => chunkSet.has(entry.id));
       results.forEach((entry) => {
         if (!this.fetched.has(entry.id)) {
           this.fetched.set(entry.id, entry);
@@ -653,6 +691,13 @@ class SimilarRun {
     if (this.draft.goal !== 'upgrade') {
       // 同級模式採價格由低到高排序，不會被 10,000 筆截斷成高配裝：命中 ≥ 10 筆時只再跑 craft 探測就結束
       const { response, criteria } = await this.search({ phase: 'strict' });
+      this.strictResult = {
+        id: response.id,
+        result: response.result,
+        total: response.total,
+        ...(response.inexact ? { inexact: true } : {}),
+        criteria,
+      };
       const { scored } = await this.addBatch('strict', response, { criteria });
       this.captureStrictPrice(scored);
       const enough = response.total >= SIMILAR_RUN_LIMITS.enough;
@@ -939,6 +984,45 @@ class SimilarRun {
     return ranAny;
   }
 
+  /**
+   * 放寬條件跟嚴格一樣時的深入：不再搜尋，往後取嚴格結果清單裡還沒抓的物品
+   * （官方一次回傳最多 100 筆 ID，嚴格只抓了最便宜的一頁）。
+   */
+  private async pageStrict(): Promise<SimilarStopReason> {
+    const strict = this.strictResult;
+    if (!strict || strict.result.every((id) => this.fetched.has(id))) {
+      this.strictStoppedEarly = false;
+      return 'exhausted';
+    }
+    await this.addBatch(
+      'deeper',
+      {
+        id: strict.id,
+        result: strict.result,
+        total: strict.total,
+        ...(strict.inexact ? { inexact: true } : {}),
+      },
+      { criteria: strict.criteria, fetchCap: SIMILAR_RUN_LIMITS.deeperFetched },
+    );
+    this.strictStoppedEarly = strict.result.some((id) => !this.fetched.has(id));
+    return 'enough';
+  }
+
+  /**
+   * 放寬條件跟嚴格一樣、嚴格的全部結果也都抓過了：同樣條件換價位帶或外掃都找不到新物品。
+   * 嚴格超過 100 筆（官方只回前 100 個 ID）時仍可以用價位帶往下找。
+   */
+  private strictFullyCovered(): boolean {
+    const strict = this.strictResult;
+    if (!strict || strict.total > strict.result.length) return false;
+    if (strict.result.some((id) => !this.fetched.has(id))) return false;
+    return this.sameAsStrict({
+      phase: 'deeper',
+      ...(this.activeCountMin !== undefined ? { countMin: this.activeCountMin } : {}),
+      sort: 'price',
+    });
+  }
+
   /** 手動觸發的「深入搜尋（Search Deeper）」流程 */
   private async runDeeper(): Promise<SimilarStopReason> {
     const rawRefCount = this.draft.stats.filter((stat) => stat.role === 'reference').length;
@@ -953,7 +1037,18 @@ class SimilarRun {
         sort: 'price',
       });
       if (initialMetrics.count === 0) return 'exhausted';
-      const floor = await this.probeFloor('deeper', defaultCountMin(initialMetrics.count));
+      const countMin = defaultCountMin(initialMetrics.count);
+      if (
+        this.strictResult &&
+        this.sameAsStrict({
+          phase: 'deeper',
+          ...(countMin !== undefined ? { countMin } : {}),
+          sort: 'price',
+        })
+      ) {
+        return this.pageStrict();
+      }
+      const floor = await this.probeFloor('deeper', countMin);
       if (!floor) return 'exhausted';
       if (floor.response.total <= SIMILAR_RUN_LIMITS.page) return 'enough';
       const combinedWeights = this.refreshCombinedWeights();
@@ -966,6 +1061,8 @@ class SimilarRun {
       );
       return 'enough';
     }
+
+    if (this.strictFullyCovered()) return 'exhausted';
 
     // 情況 2：挑出相鄰價位帶中「相似度跳躍最大」的區間補查幾何中點
     const combinedWeights = this.refreshCombinedWeights();
@@ -1027,6 +1124,7 @@ class SimilarRun {
     const rawRefCount = this.draft.stats.filter((stat) => stat.role === 'reference').length;
     if (rawRefCount === 0) return false;
     if (this.strictStoppedEarly) return true;
+    if (this.strictFullyCovered()) return false;
     if (pickDeeperCaps(this.probes, 1).length > 0) return true;
     if (this.nextSweepMin() !== undefined) return true;
     if (this.activeCountMin !== undefined && this.activeCountMin > 1) return true;
@@ -1041,6 +1139,7 @@ class SimilarRun {
       countFloor: this.countFloor,
       ...(this.sameCurrency ? { sameCurrency: this.sameCurrency } : {}),
       strictStoppedEarly: this.strictStoppedEarly,
+      ...(this.strictResult ? { strictResult: this.strictResult } : {}),
       ...(this.strictMinPrice !== undefined ? { strictMinPrice: this.strictMinPrice } : {}),
       ...(this.floorPrice !== undefined ? { floorPrice: this.floorPrice } : {}),
       ...(this.ceilingPrice !== undefined ? { ceilingPrice: this.ceilingPrice } : {}),
