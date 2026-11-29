@@ -6,7 +6,7 @@ import { formatConvertedAmount } from '@/utils/price-comparison';
 import type {
   ParetoChartData,
   ParetoPoint,
-  SimilarBaseCurrency,
+  SimilarPriceCurrency,
 } from '@/utils/similar-item-search';
 import { currencyUnitShort } from './draft-rows';
 
@@ -63,7 +63,7 @@ const yTicks = computed(() => {
   ];
 });
 
-function formatAxisPrice(amount: number, currency: SimilarBaseCurrency | 'divine'): string {
+function formatAxisPrice(amount: number, currency: SimilarPriceCurrency | 'divine'): string {
   return `${formatConvertedAmount(amount, getActiveDisplayLocale())}${currencyUnitShort(currency)}`;
 }
 

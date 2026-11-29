@@ -196,7 +196,7 @@ export class ResultSimilarMarksAdapter {
     badge.setAttribute('data-level', levelOf(score.similarity));
     row.querySelectorAll(STAT_FIELD_SELECTOR).forEach((field) => {
       const statId = (field.getAttribute('data-field') ?? '').replace(/^stat\./, '');
-      const key = draftKeysOfStatId(statId, view.englishStatText).find(
+      const key = draftKeysOfStatId(statId, view.englishStatText, view.draft.version).find(
         (candidate) => score.marks[candidate],
       );
       const target = field.parentElement ?? field;

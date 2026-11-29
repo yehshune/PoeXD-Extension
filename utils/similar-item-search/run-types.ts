@@ -1,8 +1,62 @@
 /**
  * Similar Item Search 執行流程（ADR-0020 Decision 5）的外部介面：Trade transport、批次、事件與深入搜尋延續狀態。
  */
-import type { ScoredResult, SimilarSortMode } from './similarity';
-import type { SimilarBaseCurrency, SimilarSearchPhase } from './types';
+import type { ScoredResult, SimilarityMark, SimilarSortMode } from './similarity';
+import type {
+  SimilarBaseCurrency,
+  SimilarCountFloor,
+  SimilarSearchDraft,
+  SimilarSearchPhase,
+} from './types';
+import type { MarketWeightSample } from './weights';
+
+/** 價格軸的通貨：官方相對基準通貨，或沒有匯率時退回的同幣別（官方通貨代碼，例如 `divine`） */
+export type SimilarPriceCurrency = SimilarBaseCurrency | (string & {});
+
+/** 本次執行實際使用的價格軸：有匯率時換算成官方基準通貨，否則為同幣別退路 */
+export interface SimilarPriceAxis {
+  currency: SimilarPriceCurrency;
+  source: 'rates' | 'same-currency';
+}
+
+/** 伺服器端 weight 群組的權重：每條參考 stat 的倍率與（選擇性的）分母 */
+export interface StatWeighting {
+  multipliers: Readonly<Record<string, number>>;
+  /** 省略的 stat 採預設分母 `max(|target|, slotSoftCap)` */
+  divisors?: Readonly<Record<string, number>>;
+  /** 是否已依帶價樣本（或外部 Build Context）調整，供批次條件摘要 */
+  usedMarketWeights: boolean;
+  /** 動態市場權重本身（供診斷與測試） */
+  marketWeights?: Record<string, number>;
+}
+
+export interface WeightProviderInput {
+  draft: SimilarSearchDraft;
+  /** 目前取回的帶價樣本（價格軸通貨）；執行一開始為空陣列 */
+  samples: readonly MarketWeightSample[];
+  englishStatText: (statId: string) => string | undefined;
+}
+
+/** 伺服器端查詢權重的 seam（ADR-0021 的 PoB 邊際權重從這裡接上） */
+export interface WeightProvider {
+  weigh(input: WeightProviderInput): StatWeighting;
+}
+
+/** 單件候選物品的本地評估結果 */
+export interface CandidateEvaluation {
+  similarity: number;
+  excess: number;
+  marks: Record<string, SimilarityMark>;
+}
+
+/** 本地候選評估的 seam（ADR-0021 的 ΔDPS／ΔEHP 從這裡接上）；可回傳 Promise */
+export interface CandidateEvaluator {
+  evaluate(
+    draft: SimilarSearchDraft,
+    entry: FetchedResult,
+    context: { englishStatText: (statId: string) => string | undefined },
+  ): CandidateEvaluation | Promise<CandidateEvaluation>;
+}
 
 export type TransportOutcome<T> =
   | { ok: true; data: T }
@@ -78,7 +132,7 @@ export interface SimilarBatch {
   priceMin?: number;
   /** 預算階梯／深入補查套用的價格上限（以官方相對價格基準計） */
   priceMax?: number;
-  priceCurrency?: SimilarBaseCurrency;
+  priceCurrency?: SimilarPriceCurrency;
   /** 本批次實際啟用的查詢條件摘要（彙整批次省略） */
   criteria?: SimilarBatchCriteria;
   /** 依顯示順序；每筆都已取得物品 */
@@ -96,6 +150,10 @@ export interface SimilarRunContinuation {
   fetchedEntries: FetchedResult[];
   probes: SimilarPriceProbe[];
   countMin?: number;
+  /** `count` 群組的軟下限是否因查無結果而關閉 */
+  countFloor?: SimilarCountFloor;
+  /** 沒有匯率時鎖定的同幣別價格軸通貨 */
+  sameCurrency?: string;
   strictStoppedEarly: boolean;
   strictMinPrice?: number;
   floorPrice?: number;
@@ -137,7 +195,13 @@ export type SimilarRunEvent =
       priceMin?: number;
       priceMax?: number;
     }
-  | { type: 'batch'; at: number; batch: SimilarBatch }
+  | {
+      type: 'batch';
+      at: number;
+      batch: SimilarBatch;
+      /** 到這一批為止執行流程採用的價格軸（同幣別退路判定後即固定），頁面端據此畫 Pareto 與排序 */
+      priceAxis?: SimilarPriceAxis;
+    }
   | { type: 'stopped'; at: number; reason: SimilarStopReason; error?: string };
 
 export interface SimilarRunDeps {
@@ -151,8 +215,15 @@ export interface SimilarRunDeps {
   sortMode?: SimilarSortMode;
   /** 換算成神聖石的價格；用於 `value`（性價比）與 `price`（價格）排序 */
   priceInDivine?: (result: FetchedResult) => number | undefined;
-  /** 換算成官方相對價格基準通貨的價格（PoE 1 混沌石、PoE 2 崇高石），用於動態市場權重與預算階梯 */
+  /**
+   * 換算成官方相對價格基準通貨的價格（PoE 1 混沌石、PoE 2 崇高石），用於動態市場權重與預算階梯。
+   * 省略時（沒有匯率）若帶價樣本有一種通貨過半，改以該通貨作同幣別價格軸。
+   */
   priceInBase?: (result: FetchedResult) => number | undefined;
+  /** 伺服器端查詢權重；省略時為 Tier × 動態市場權重 */
+  weightProvider?: WeightProvider;
+  /** 本地候選評估；省略時為 Tier 加權的 Similarity */
+  candidateEvaluator?: CandidateEvaluator;
   now?: () => number;
 }
 
@@ -170,4 +241,6 @@ export interface SimilarRunResult {
   continuation?: SimilarRunContinuation;
   /** 本次依帶價樣本估算出的動態市場權重（供診斷與測試驗證） */
   marketWeights?: Record<string, number>;
+  /** 本次實際使用的價格軸；沒有匯率也沒有過半的同幣別時省略 */
+  priceAxis?: SimilarPriceAxis;
 }

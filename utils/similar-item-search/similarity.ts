@@ -38,8 +38,12 @@ export interface ScoredResult<T> {
 export const SIMILAR_SORT_MODES = ['similarity', 'value', 'price'] as const;
 export type SimilarSortMode = (typeof SIMILAR_SORT_MODES)[number];
 
-/** 價格分數的權重：Similarity 減去這個係數 × log10(神聖石價格) */
-const PRICE_FACTOR = 0.1;
+/**
+ * 性價比的價格懲罰：以批次內 `[最低價, 最高價]` 的對數跨度正規化，最高扣 `VALUE_PRICE_WEIGHT`。
+ * 跨度不足 `MIN_VALUE_LOG_SPAN`（兩個數量級）時以它為分母，等於每差 10 倍扣 0.1，避免價差很小時被放大。
+ */
+const VALUE_PRICE_WEIGHT = 0.2;
+const MIN_VALUE_LOG_SPAN = 2;
 /** 來源物品最高階核心詞（T1／T2）未達標時的平方懲罰係數 */
 const ANCHOR_PENALTY = 0.35;
 /** 裝備基礎屬性（DPS／護甲／閃避／護盾）在相似度裡的基礎權重 */
@@ -169,37 +173,64 @@ export function scoreSimilarity(
 const validPrice = (price: number | undefined): number | undefined =>
   price !== undefined && Number.isFinite(price) && price > 0 ? price : undefined;
 
-const priceScore = (price: number | undefined): number => {
-  const amount = validPrice(price);
-  return amount !== undefined ? PRICE_FACTOR * Math.log10(amount) : 0;
-};
+/** 浮點誤差內視為同分，交給後面的決勝規則 */
+const RANK_EPSILON = 1e-9;
+const rankDiff = (left: number, right: number): number =>
+  Math.abs(right - left) > RANK_EPSILON ? right - left : 0;
+
+/**
+ * 每筆的價格懲罰（0..VALUE_PRICE_WEIGHT）：帶價者依批次相對的對數價格，
+ * 沒有標價者給最重的懲罰，所以同 Similarity 時永遠排在帶價者後面。
+ */
+function valuePenalties(prices: readonly (number | undefined)[]): number[] {
+  const logs = prices.flatMap((price) => (price !== undefined ? [Math.log10(price)] : []));
+  if (logs.length === 0) return prices.map(() => 0);
+  const logMin = Math.min(...logs);
+  const span = Math.max(Math.max(...logs) - logMin, MIN_VALUE_LOG_SPAN);
+  return prices.map((price) =>
+    price === undefined
+      ? VALUE_PRICE_WEIGHT
+      : (VALUE_PRICE_WEIGHT * (Math.log10(price) - logMin)) / span,
+  );
+}
 
 /**
  * 依指定排序方式排列 `/fetch` 結果（`{ id, item }`），同分時維持原本順序：
  * - `similarity`：純依 Similarity 由高到低
- * - `value`：依 Similarity − 0.1 × log10(神聖石價格) 由高到低；換算不出價格的不扣分
- * - `price`：依換算神聖石價格由低到高，無標價或無法換算者排最後；同價再依 Similarity 由高到低
- * 未指定 `sortMode` 時，有提供 `priceInDivine` 則視為 `value`，否則為 `similarity`。
+ * - `value`：依 Similarity − 批次相對對數價格懲罰由高到低；沒有標價者懲罰最重，同分時帶價者優先
+ * - `price`：依價格由低到高，無標價或無法換算者排最後；同價再依 Similarity 由高到低
+ * 價格可以是任何一致的通貨（`priceOf`；舊名 `priceInDivine`）。未指定 `sortMode` 時，有價格則視為 `value`，否則為 `similarity`。
+ * `evaluate` 可換掉預設的 Similarity 計算（執行流程傳入已由 CandidateEvaluator 算好的分數）。
  */
 export function orderBySimilarity<T extends { id: string; item?: unknown }>(
   draft: SimilarSearchDraft,
   entries: readonly T[],
   options: SimilarityOptions & {
     sortMode?: SimilarSortMode;
+    priceOf?: (entry: T) => number | undefined;
     priceInDivine?: (entry: T) => number | undefined;
+    evaluate?: (entry: T) => Pick<SimilarityScore, 'similarity' | 'excess' | 'marks'>;
   },
 ): ScoredResult<T>[] {
-  const mode: SimilarSortMode =
-    options.sortMode ?? (options.priceInDivine ? 'value' : 'similarity');
+  const priceOf = options.priceOf ?? options.priceInDivine;
+  const mode: SimilarSortMode = options.sortMode ?? (priceOf ? 'value' : 'similarity');
   const isUpgrade = draft.goal === 'upgrade';
   const compareExcess = (left: { excess: number }, right: { excess: number }) =>
     isUpgrade ? right.excess - left.excess : left.excess - right.excess;
-  const decorated = entries.map((entry, index) => {
-    const { similarity, excess, marks } = scoreSimilarity(draft, entry.item, options);
-    const price = mode === 'similarity' ? undefined : validPrice(options.priceInDivine?.(entry));
-    const rank = mode === 'value' ? similarity - priceScore(price) : similarity;
-    return { scored: { id: entry.id, entry, similarity, excess, marks }, price, rank, index };
+  const scoredEntries = entries.map((entry) => {
+    const { similarity, excess, marks } = options.evaluate
+      ? options.evaluate(entry)
+      : scoreSimilarity(draft, entry.item, options);
+    const price = mode === 'similarity' ? undefined : validPrice(priceOf?.(entry));
+    return { scored: { id: entry.id, entry, similarity, excess, marks }, price };
   });
+  const penalties =
+    mode === 'value' ? valuePenalties(scoredEntries.map(({ price }) => price)) : undefined;
+  const decorated = scoredEntries.map((item, index) => ({
+    ...item,
+    rank: item.scored.similarity - (penalties?.[index] ?? 0),
+    index,
+  }));
   if (mode === 'price') {
     return decorated
       .sort((left, right) => {
@@ -221,10 +252,13 @@ export function orderBySimilarity<T extends { id: string; item?: unknown }>(
       })
       .map(({ scored }) => scored);
   }
+  const unpricedLast = (left: { price?: number }, right: { price?: number }) =>
+    mode === 'value' ? Number(left.price === undefined) - Number(right.price === undefined) : 0;
   return decorated
     .sort(
       (left, right) =>
-        right.rank - left.rank ||
+        rankDiff(left.rank, right.rank) ||
+        unpricedLast(left, right) ||
         compareExcess(left.scored, right.scored) ||
         left.index - right.index,
     )

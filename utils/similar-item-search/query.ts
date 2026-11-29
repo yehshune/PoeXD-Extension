@@ -1,8 +1,9 @@
 /**
  * Similar Search Draft → 官方 `/search` 請求（ADR-0020 Decision 4）。
- * - `stats[0]`：參考 stat 的加權群組，權重為 `(Tier 權重 × 動態市場權重) / target`，依 `statgroup.0` 由高到低排序。
+ * - `stats[0]`：參考 stat 的加權群組，權重為 `(Tier 權重 × 動態市場權重) / max(target, slotSoftCap)`，依 `statgroup.0` 由高到低排序。
  *   加權群組裡的 `min` 不會篩掉物品、`max` 會，所以單一 stat 的門檻一律放在 `and` 群組。
- * - `stats[1]`（放寬／地板／階梯階段）：參考 stat 的 `count` 群組，要求至少符合 `countMin` 條詞綴，避免偏科裝混入。
+ * - `stats[1]`（放寬／地板／階梯階段）：參考 stat 的 `count` 群組，要求至少符合 `countMin` 條詞綴，避免偏科裝混入；
+ *   每條詞綴帶 55% 軟下限，擋掉 1c 低階垃圾裝拉低地板價（`countFloor: 'none'` 退回不帶數值）。
  * - `stats[最後]`：必要 stat 的 `and` 群組；嚴格搜尋另外要求每個參考 stat 達到門檻。
  * - `trade_filters.filters.price.max`（預算階梯／深入階段）：官方相對價格上限（PoE 1 混沌石、PoE 2 崇高石）。
  * - 武器與防具屬性是篩選下限；物品等級、插槽、連線、汙染、勢力與鏡像不帶入。
@@ -16,7 +17,8 @@ import type {
   SimilarSearchQuery,
   SimilarSearchQueryOptions,
 } from './types';
-import { effectiveStatMultiplier } from './weights';
+import { thresholdFor } from './threshold';
+import { defaultStatDivisor, effectiveStatMultiplier } from './weights';
 
 /** 官方查詢複雜度上限與各部分的成本（沿用 Path of Building 的估算） */
 const COMPLEXITY = {
@@ -45,14 +47,60 @@ const boundOf = (threshold: number | undefined, negative = false): Bound =>
       ? { max: threshold }
       : { min: threshold };
 
-const targetOf = (stat: DraftStat): number => (stat.value === 0 ? 1 : stat.value);
+/** 放寬 `count` 群組裡每條參考詞綴的軟下限（來源數值的百分比） */
+const COUNT_SOFT_FLOOR = 55;
 
-const weightOf = (stat: DraftStat, statWeights?: Readonly<Record<string, number>>): number => {
+/** 伺服器端加權分母：外部（WeightProvider）指定優先，否則 `max(|target|, slotSoftCap)` */
+function divisorOf(
+  stat: DraftStat,
+  category: string,
+  statDivisors?: Readonly<Record<string, number>>,
+): number {
+  const override = statDivisors?.[stat.key];
+  if (typeof override === 'number' && Number.isFinite(override) && override !== 0) return override;
+  return defaultStatDivisor(stat, category);
+}
+
+const weightOf = (
+  stat: DraftStat,
+  category: string,
+  options: Pick<SimilarSearchQueryOptions, 'statWeights' | 'statDivisors'>,
+): number => {
   const factor = 10 ** WEIGHT_DIGITS;
   return (
-    Math.round((effectiveStatMultiplier(stat, statWeights) * factor) / targetOf(stat)) / factor
+    Math.round(
+      (effectiveStatMultiplier(stat, options.statWeights) * factor) /
+        divisorOf(stat, category, options.statDivisors),
+    ) / factor
   );
 };
+
+/**
+ * 參考 stat 剛好達到來源數值時在 weight 群組貢獻的加權總和（正規化分母後可能小於倍率本身），
+ * 供執行流程估算 `weightMin`。
+ */
+export function referenceWeightAtTarget(
+  stat: DraftStat,
+  category: string,
+  options: Pick<SimilarSearchQueryOptions, 'statWeights' | 'statDivisors'> = {},
+): number {
+  const target = stat.value === 0 ? 1 : stat.value;
+  return (
+    (effectiveStatMultiplier(stat, options.statWeights) * target) /
+    divisorOf(stat, category, options.statDivisors)
+  );
+}
+
+/** `count` 群組的軟下限：來源數值的 55%（負數為上限），使用者門檻更寬時以門檻為準；沒有數字的詞綴不設 */
+function softFloorOf(stat: DraftStat): Bound {
+  if (stat.valueless) return {};
+  const soft = thresholdFor(stat.value, COUNT_SOFT_FLOOR);
+  if (soft === 0) return {};
+  if (stat.value < 0) {
+    return { max: stat.threshold !== undefined ? Math.max(soft, stat.threshold) : soft };
+  }
+  return { min: stat.threshold !== undefined ? Math.min(soft, stat.threshold) : soft };
+}
 
 /** 依遊戲版本回傳官方相對價格篩選的基準通貨（PoE 1 混沌石、PoE 2 崇高石） */
 export function baseCurrencyOf(version: PoeVersion): SimilarBaseCurrency {
@@ -150,7 +198,7 @@ export function normalizePriceMax(priceMax: number | undefined): number | undefi
     : undefined;
 }
 
-function priceFilter(min: number | undefined, max: number | undefined) {
+function priceFilter(min: number | undefined, max: number | undefined, currency?: string) {
   if (min === undefined && max === undefined) return {};
   return {
     trade_filters: {
@@ -158,6 +206,7 @@ function priceFilter(min: number | undefined, max: number | undefined) {
         price: {
           ...(min !== undefined ? { min } : {}),
           ...(max !== undefined ? { max } : {}),
+          ...(currency ? { option: currency } : {}),
         },
       },
     },
@@ -165,6 +214,7 @@ function priceFilter(min: number | undefined, max: number | undefined) {
 }
 
 function statGroups(
+  draft: SimilarSearchDraft,
   kept: readonly DraftStat[],
   required: readonly DraftStat[],
   options: SimilarSearchQueryOptions,
@@ -179,7 +229,7 @@ function statGroups(
             type: 'weight',
             filters: kept.map((stat) => ({
               id: stat.id,
-              value: { weight: weightOf(stat, options.statWeights) },
+              value: { weight: weightOf(stat, draft.category, options) },
             })),
             ...(options.weightMin !== undefined ? { value: { min: options.weightMin } } : {}),
           },
@@ -195,7 +245,10 @@ function statGroups(
           {
             type: 'count',
             value: { min: effectiveCountMin },
-            filters: kept.map((stat) => ({ id: stat.id, value: {} })),
+            filters: kept.map((stat) => ({
+              id: stat.id,
+              value: options.countFloor === 'none' ? {} : softFloorOf(stat),
+            })),
           },
         ]
       : [];
@@ -257,7 +310,7 @@ export function buildSimilarSearchQuery(
     includeWeightGroup,
     includeCountGroup,
   });
-  const stats = statGroups(kept, required, options, includeWeightGroup, includeCountGroup);
+  const stats = statGroups(draft, kept, required, options, includeWeightGroup, includeCountGroup);
   const query = {
     status: { option: draft.status },
     ...(draft.scope === 'base' && draft.baseType ? { type: draft.baseType } : {}),
@@ -265,7 +318,7 @@ export function buildSimilarSearchQuery(
     filters: {
       ...typeFilters(draft),
       ...propertyFilters(draft, properties),
-      ...priceFilter(priceMin, priceMax),
+      ...priceFilter(priceMin, priceMax, options.priceCurrency),
     },
   };
   return {

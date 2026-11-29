@@ -15,10 +15,12 @@ import {
   orderBySimilarity,
   runDeeperSimilarSearch,
   runSimilarSearch,
+  sameCurrencyPriceOf,
   type FetchedResult,
   type ParetoChartData,
   type ResultFieldSort,
   type SimilarBatch,
+  type SimilarPriceAxis,
   type SimilarRunContinuation,
   type SimilarRunDeps,
   type SimilarRunResult,
@@ -224,6 +226,8 @@ export class SimilarSearchSession {
   private initialDraft?: SimilarSearchDraft;
   private priceInDivine?: (result: FetchedResult) => number | undefined;
   private priceInBase?: (result: FetchedResult) => number | undefined;
+  /** 沒有匯率時，取回的帶價物品中過半的通貨（同幣別價格軸；判定後本次執行不再變動） */
+  private sameCurrency?: string;
   private continuation?: SimilarRunContinuation;
   /** 這次執行依取得順序去重後的全部候選物品，切換排序模式時從同一份基準重排 */
   private readonly fetchedEntries = new Map<string, FetchedResult>();
@@ -307,6 +311,7 @@ export class SimilarSearchSession {
     this.initialDraft = draft;
     this.priceInDivine = undefined;
     this.priceInBase = undefined;
+    this.sameCurrency = undefined;
     this.continuation = undefined;
     this.committedActiveKey = HOME_BATCH_KEY;
     this.committedSortMode = 'similarity';
@@ -387,6 +392,7 @@ export class SimilarSearchSession {
     this.committedActiveKey = HOME_BATCH_KEY;
     this.committedSimilarityBatch = undefined;
     this.fetchedEntries.clear();
+    this.sameCurrency = undefined;
     this.setState({
       phase: 'running',
       batches: [],
@@ -488,6 +494,7 @@ export class SimilarSearchSession {
             },
           });
         } else if (event.type === 'batch') {
+          this.adoptPriceAxis(event.priceAxis);
           this.runSearchId ??= event.batch.searchId;
           // 每一批的官方 search id 都要讓結果看板略過（官方會用它換藏身處 token）
           if (event.batch.searchId) markSimilarSearchId(event.batch.searchId);
@@ -498,6 +505,7 @@ export class SimilarSearchSession {
     await queue;
     if (token !== this.runToken) return;
     this.continuation = result.continuation;
+    this.adoptPriceAxis(result.priceAxis);
     this.setState({
       phase: 'done',
       reason: result.reason,
@@ -534,10 +542,11 @@ export class SimilarSearchSession {
       this.fetchedEntries.size > 0
         ? [...this.fetchedEntries.values()]
         : existing.results.map((item) => item.entry);
+    const orderingPrice = this.priceInDivine ?? this.sameCurrencyPrice();
     const results = orderBySimilarity(this.state.draft, baseEntries, {
       englishStatText: this.englishStatText,
       sortMode: mode,
-      ...(this.priceInDivine ? { priceInDivine: this.priceInDivine } : {}),
+      ...(orderingPrice ? { priceOf: orderingPrice } : {}),
     });
     const updated: SimilarBatch = { ...existing, results };
     const nextBatches = this.state.batches.map((batch) =>
@@ -638,11 +647,12 @@ export class SimilarSearchSession {
       field,
       direction: nextFieldSortDirection(field, this.state.fieldSorts[batch.key]),
     };
+    const axisPrice = this.priceInBase ?? this.sameCurrencyPrice();
     const results = orderByField(
       batch.results,
       (result) => result.entry,
       fieldSort,
-      this.priceInBase ? { priceOf: this.priceInBase } : {},
+      axisPrice ? { priceOf: axisPrice } : {},
     );
     const updated: SimilarBatch = { ...batch, results };
     const previousBatches = this.state.batches;
@@ -698,9 +708,10 @@ export class SimilarSearchSession {
    */
   private computeParetoForBatch(batch: SimilarBatch | undefined): ParetoChartData | undefined {
     if (!batch || !this.state.draft) return undefined;
+    const axisPrice = this.priceInBase ?? this.sameCurrencyPrice();
     const chart = buildParetoChart(batch.results, {
-      baseCurrency: baseCurrencyOf(this.state.draft.version),
-      ...(this.priceInBase ? { priceInBase: this.priceInBase } : {}),
+      baseCurrency: this.sameCurrency ?? baseCurrencyOf(this.state.draft.version),
+      ...(axisPrice ? { priceInBase: axisPrice } : {}),
       ...(this.priceInDivine ? { priceInDivine: this.priceInDivine } : {}),
     });
     if (!chart) return undefined;
@@ -708,6 +719,21 @@ export class SimilarSearchSession {
       return undefined;
     }
     return chart;
+  }
+
+  /** 同幣別價格軸的換算；有匯率或還沒判定出過半通貨時回傳 undefined */
+  private sameCurrencyPrice(): ((result: FetchedResult) => number | undefined) | undefined {
+    return this.sameCurrency ? sameCurrencyPriceOf(this.sameCurrency) : undefined;
+  }
+
+  /**
+   * 沿用執行流程判定的同幣別價格軸（與預算階梯的 `price.option` 同一種通貨），
+   * 讓 Pareto 圖與價格排序在執行中就能使用。
+   */
+  private adoptPriceAxis(axis: SimilarPriceAxis | undefined): void {
+    if (axis?.source !== 'same-currency' || this.sameCurrency === axis.currency) return;
+    this.sameCurrency = axis.currency;
+    if (!this.state.priceOrderAvailable) this.setState({ priceOrderAvailable: true });
   }
 
   private async showBatch(batch: SimilarBatch, league: string, token: number): Promise<void> {

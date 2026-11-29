@@ -149,3 +149,35 @@ export function combineStatWeights(
   }
   return result;
 }
+
+/**
+ * 會跨多條詞綴累加、容易被單一偏科裝灌爆的聚合 stat 的欄位軟上限（依裝備欄位大類）。
+ * 來源數值低於軟上限時，伺服器端加權分母改用軟上限（`multiplier / max(target, slotSoftCap)`），
+ * 避免三抗 120 的戒指在 `statgroup.0` 由高到低排序裡壓過生命、攻速都到位的均衡戒指。
+ */
+const SLOT_SOFT_CAPS: Readonly<Record<string, { jewel: number; weapon: number; other: number }>> = {
+  'pseudo.pseudo_total_elemental_resistance': { jewel: 30, weapon: 60, other: 90 },
+  'pseudo.pseudo_total_resistance': { jewel: 35, weapon: 70, other: 110 },
+  'pseudo.pseudo_total_chaos_resistance': { jewel: 13, weapon: 25, other: 35 },
+  'pseudo.pseudo_total_strength': { jewel: 16, weapon: 40, other: 40 },
+  'pseudo.pseudo_total_dexterity': { jewel: 16, weapon: 40, other: 40 },
+  'pseudo.pseudo_total_intelligence': { jewel: 16, weapon: 40, other: 40 },
+  'pseudo.pseudo_total_all_attributes': { jewel: 10, weapon: 16, other: 20 },
+};
+
+/** 聚合 stat 在這個市集類別的欄位軟上限；不是聚合 stat 時回傳 undefined */
+export function slotSoftCapOf(statKey: string, category: string): number | undefined {
+  const caps = SLOT_SOFT_CAPS[statKey];
+  if (!caps) return undefined;
+  if (category.startsWith('jewel')) return caps.jewel;
+  if (category.startsWith('weapon.')) return caps.weapon;
+  return caps.other;
+}
+
+/** 預設的伺服器端加權分母：`max(|target|, slotSoftCap)`，保留來源數值的正負號（負數代表越低越好） */
+export function defaultStatDivisor(stat: DraftStat, category: string): number {
+  const magnitude = Math.abs(stat.value) || 1;
+  const cap = stat.value < 0 ? undefined : slotSoftCapOf(stat.key, category);
+  const divisor = Math.max(magnitude, cap ?? 0);
+  return stat.value < 0 ? -divisor : divisor;
+}

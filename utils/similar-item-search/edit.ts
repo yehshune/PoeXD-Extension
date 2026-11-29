@@ -2,7 +2,7 @@
  * 面板對 Similar Search Draft 的調整；一律回傳新的草稿，不改動傳入的物件。
  */
 import { withStatDomain } from '../stat-domain-order';
-import { thresholdFor } from './threshold';
+import { statThresholdFor, thresholdFor } from './threshold';
 import {
   SIMILAR_TOLERANCE_BOUNDS,
   WEAPON_MODES,
@@ -41,7 +41,7 @@ export function setTolerance(draft: SimilarSearchDraft, tolerance: number): Simi
     stats: draft.stats.map((stat) =>
       stat.customized || stat.valueless
         ? stat
-        : { ...stat, threshold: thresholdFor(stat.value, next) },
+        : { ...stat, threshold: statThresholdFor(stat.value, next) },
     ),
     properties: draft.properties.map((property) =>
       property.customized
@@ -68,7 +68,7 @@ export function setStatThreshold(
 /** 還原單一詞綴的門檻，恢復跟隨全域容忍度計算 */
 export function resetStatThreshold(draft: SimilarSearchDraft, key: string): SimilarSearchDraft {
   return updateStat(draft, key, ({ threshold: _previous, ...stat }) => {
-    const threshold = stat.valueless ? undefined : thresholdFor(stat.value, draft.tolerance);
+    const threshold = stat.valueless ? undefined : statThresholdFor(stat.value, draft.tolerance);
     return {
       ...stat,
       ...(threshold !== undefined ? { threshold } : {}),

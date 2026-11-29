@@ -132,8 +132,8 @@ describe('createSimilarSearchDraft：stat 的預設角色與門檻', () => {
   it('T1–T3 是參考、其餘忽略，沒有任何必要條件；門檻是數值的 80% 無條件捨去', () => {
     const draft = createSimilarSearchDraft(poe1Weapon, contextFor('poe1'));
     expect(draft?.stats.map(({ key, role, threshold }) => [key, role, threshold])).toEqual([
-      ['implicit.stat_3556824919', 'ignored', 20],
-      ['explicit.stat_829382474', 'reference', 1],
+      ['pseudo.pseudo_global_critical_strike_multiplier', 'ignored', 20],
+      ['explicit.stat_829382474', 'reference', 2],
       ['explicit.stat_1509134228', 'ignored', 84],
       ['explicit.stat_1940865751', 'ignored', 8],
       ['explicit.stat_821021828', 'ignored', 6],
@@ -288,7 +288,7 @@ describe('createSimilarSearchDraft：stat 的預設角色與門檻', () => {
       ],
     };
     const draft = createSimilarSearchDraft(amulet, contextFor('poe1'));
-    expect(statOf(draft, 'explicit.stat_4283407333')).toMatchObject({ value: -2, threshold: -1 });
+    expect(statOf(draft, 'explicit.stat_4283407333')).toMatchObject({ value: -2, threshold: -2 });
     expect(statOf(draft, 'explicit.stat_1256719186')?.value).toBe(-29);
     expect(statOf(draft, 'pseudo.pseudo_total_elemental_resistance')?.value).toBe(-10);
     expect(statOf(draft, 'explicit.stat_333333')?.value).toBe(10.5);
@@ -296,7 +296,7 @@ describe('createSimilarSearchDraft：stat 的預設角色與門檻', () => {
     const query = buildSimilarSearchQuery(draft!, { phase: 'strict' });
     const { stats } = query.body.query as { stats: { type: string; filters: unknown[] }[] };
     const andFilters = stats.find((group) => group.type === 'and')?.filters;
-    expect(andFilters).toContainEqual({ id: 'explicit.stat_4283407333', value: { max: -1 } });
+    expect(andFilters).toContainEqual({ id: 'explicit.stat_4283407333', value: { max: -2 } });
   });
 
   it('舊版字串詞綴沒有階級：照樣合併 pseudo，但不當參考', () => {

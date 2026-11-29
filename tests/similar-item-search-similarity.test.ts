@@ -181,16 +181,18 @@ describe('orderBySimilarity', () => {
 
 describe('draftKeysOfStatId', () => {
   it('結果列的詞綴行對到草稿 stat：抗性與生命對 pseudo，破裂詞對 explicit', () => {
-    expect(draftKeysOfStatId('explicit.stat_3372524247', englishStatText)).toEqual([
+    expect(draftKeysOfStatId('explicit.stat_3372524247', englishStatText, 'poe1')).toEqual([
       'pseudo.pseudo_total_elemental_resistance',
     ]);
-    expect(draftKeysOfStatId('implicit.stat_3299347043', englishStatText)).toEqual([
+    expect(draftKeysOfStatId('implicit.stat_3299347043', englishStatText, 'poe1')).toEqual([
       'pseudo.pseudo_total_life',
     ]);
-    expect(draftKeysOfStatId('fractured.stat_124859000', englishStatText)).toEqual([
+    expect(draftKeysOfStatId('fractured.stat_124859000', englishStatText, 'poe1')).toEqual([
       'explicit.stat_124859000',
     ]);
-    expect(draftKeysOfStatId('enchant.stat_1', englishStatText)).toEqual(['enchant.stat_1']);
-    expect(draftKeysOfStatId('nonsense', englishStatText)).toEqual([]);
+    expect(draftKeysOfStatId('enchant.stat_1', englishStatText, 'poe1')).toEqual([
+      'enchant.stat_1',
+    ]);
+    expect(draftKeysOfStatId('nonsense', englishStatText, 'poe1')).toEqual([]);
   });
 });

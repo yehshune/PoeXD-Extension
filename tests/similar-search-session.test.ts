@@ -801,4 +801,93 @@ describe('SimilarSearchSession 與結果看板', () => {
     await session.close();
     expect(isSimilarBatchActive()).toBe(false);
   });
+
+  it('沒有匯率時以過半的同幣別作價格軸：階梯、Pareto 圖與價格排序照常提供', async () => {
+    const cache = new TradeResultCache();
+    cache.ingestResult(chestResult('source', { life: 100, fire: 90, evasion: 50 }), {
+      sourceSearchId: 'user-search',
+      league: 'Covens',
+    });
+    const listed = (id: string, life: number, amount: number, currency = 'divine') => ({
+      ...chestResult(id, { life, fire: 90, evasion: 50 }),
+      listing: { price: { amount, currency }, hideout_token: `token-${id}` },
+    });
+    const pages: string[][] = [
+      [],
+      Array.from({ length: 10 }, (_, n) => `f${n}`),
+      Array.from({ length: 10 }, (_, n) => `c${n}`),
+      ['s1'],
+      ['s2'],
+      ['s3'],
+    ];
+    const totals = [0, 300, 300, 40, 40, 40];
+    const items: Record<string, ReturnType<typeof listed>> = {};
+    pages[1].forEach((id, n) => (items[id] = listed(id, 40, 1 + n * 0.1)));
+    pages[2].forEach((id) => (items[id] = listed(id, 100, 80)));
+    items.s1 = listed('s1', 90, 3);
+    items.s2 = listed('s2', 95, 9);
+    items.s3 = listed('s3', 98, 27, 'chaos');
+    const bodies: Record<string, unknown>[] = [];
+    let search = 0;
+    const transport: DisposableSimilarTransport = {
+      search: vi.fn(async (body: Record<string, unknown>) => {
+        bodies.push(body);
+        const index = search++;
+        return {
+          ok: true as const,
+          data: { id: `q${index + 1}`, result: pages[index] ?? [], total: totals[index] ?? 0 },
+        };
+      }),
+      fetch: vi.fn(async (ids: readonly string[]) => ({
+        ok: true as const,
+        data: ids.map((id) => items[id]),
+      })),
+      dispose: vi.fn(),
+    };
+    const session = new SimilarSearchSession({
+      version: 'poe1',
+      cache,
+      getLeague: () => 'Covens',
+      loadEnglishStats: async () => englishStatText,
+      readStatus: async () => undefined,
+      readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
+      createTransport: () => transport,
+      rpc: {
+        show: vi.fn(async (request: SimilarShowBatchRequest) => ({
+          ok: true as const,
+          data: { localId: request.localId, previousLocalId: 'search_1' },
+        })),
+        activate: vi.fn(async () => ({ ok: true as const, data: null })),
+        restore: vi.fn(async () => ({ ok: true as const, data: { restored: true } })),
+      },
+      notify: vi.fn(),
+      translate: (key) => key,
+    });
+    await session.open('source', ANCHOR);
+    await session.start();
+
+    const state = session.getState();
+    expect(state.batches.filter((batch) => batch.kind === 'staircase').length).toBeGreaterThan(0);
+    expect(
+      state.batches
+        .filter((batch) => batch.kind === 'staircase')
+        .every((batch) => batch.priceCurrency === 'divine'),
+    ).toBe(true);
+    const staircasePrice = (
+      bodies[3].query as { filters: { trade_filters: { filters: { price: unknown } } } }
+    ).filters.trade_filters.filters.price;
+    expect(staircasePrice).toMatchObject({ option: 'divine' });
+    expect(state.priceOrderAvailable).toBe(true);
+    expect(state.paretoChart?.baseCurrency).toBe('divine');
+    expect(state.paretoChart?.points.length).toBeGreaterThanOrEqual(2);
+
+    await session.setSortMode('price');
+    const ordered = session
+      .getState()
+      .batches.find((batch) => batch.kind === 'similarity')
+      ?.results.map((result) => result.id);
+    expect(ordered?.[0]).toBe('f0');
+    // 標價不是主要通貨的物品視為無法換算，排在最後
+    expect(ordered?.at(-1)).toBe('s3');
+  });
 });
