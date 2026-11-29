@@ -150,6 +150,32 @@ describe('Craft Plan 重算加工後的武器 pDPS / eDPS / DPS', () => {
     expect(plan?.projection.properties).toMatchObject({ edps: 115, dps: 348.2 });
   });
 
+  it('補品質重算總 DPS：品質只放大物理，DPS 跟著 pDPS 的差值變動、eDPS 不變', () => {
+    const dpsDraft = localDraft('weapon.twoaxe', 'Vaal Axe', {
+      weaponMode: 'dps',
+      properties: [property('dps', 300, 290)],
+    });
+    /** 0% 品質、前後綴全滿（不能工藝）：20 品質 pDPS 200 + eDPS 100 = DPS 300 */
+    const lowQuality = localItem('low-quality-axe', 'Vaal Axe', [], {
+      extended: { pdps: 200, edps: 100, dps: 300, prefixes: 3, suffixes: 3 },
+      properties: [
+        ...weaponProperties(1.15),
+        { name: 'Quality', values: [['+0%', 1]], displayMode: 0, type: 6 },
+      ],
+    });
+    const plan = planner(TWO_HAND_AXE_TYPES).plan(dpsDraft, lowQuality);
+    expect(plan?.steps.map((step) => step.kind)).toEqual(['quality']);
+    // 目前品質：pDPS 200 × 100 ÷ 120 = 166.7，DPS = 300 − 33.3 = 266.7
+    expect(plan?.projection.properties).toMatchObject({ dps: 300, pdps: 200 });
+    expect(plan?.projection.baseline.properties).toMatchObject({ dps: 266.7, pdps: 166.7 });
+    expect(plan?.projection.properties).not.toHaveProperty('edps');
+    const scored = scoreSimilarity(dpsDraft, lowQuality.item, {
+      englishStatText,
+      projection: plan!.projection,
+    });
+    expect(scored.marks.dps).toBe('craftable');
+  });
+
   it('沒有基底資料時照樣工藝詞綴，但不推算局部屬性', () => {
     const plan = planner(TWO_HAND_AXE_TYPES, { baseStats: null }).plan(weaponDraft, candidate);
     expect(plan?.steps[0]).toMatchObject({ statId: LOCAL.physPercent, value: 99 });

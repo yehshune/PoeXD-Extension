@@ -31,8 +31,11 @@ import {
   isCatalystJewellery,
 } from './catalyst';
 import {
+  FULL_QUALITY,
+  QUALITY_PROPERTIES,
   localItemModel,
   localModKind,
+  propertiesAtQuality,
   roundProperty,
   type LocalChange,
   type LocalItemModel,
@@ -60,8 +63,6 @@ const FALLBACK_BENCH_COST_BY_RANK: readonly (readonly CraftCostItem[])[] = [
 const REMOVE_CRAFTED_COST: readonly CraftCostItem[] = [{ currency: 'scour', amount: 1 }];
 const HARVEST_SWAP_COST: readonly CraftCostItem[] = [{ currency: 'chaos', amount: 20 }];
 const QUALITY_COST: readonly CraftCostItem[] = [{ currency: 'chaos', amount: 1 }];
-const QUALITY_TARGET = 20;
-const QUALITY_PROPERTIES = new Set(['ar', 'ev', 'es', 'ward', 'pdps']);
 const ELEMENT_HASHES = ['stat_3372524247', 'stat_4220027924', 'stat_1671376347'] as const;
 const IMPROVE_EPSILON = 1e-9;
 const CURRENCY_CODE = /^[a-z0-9-]{1,40}$/i;
@@ -594,8 +595,9 @@ class DeterministicCraftPlanner implements CraftPlanner {
   }
 
   /**
-   * 品質未滿 20% 時，目前品質下的防禦 / 物理 DPS；
-   * 只有某個屬性在目前品質下未達門檻、補滿後才達到時回傳（否則品質不影響結果，不列入 Craft Plan）。
+   * 品質未滿 20% 時，目前品質下的防禦 / 物理 DPS / 總 DPS（`propertiesAtQuality`，eDPS 不變）；
+   * 只有某個啟用的屬性在目前品質下未達門檻、補滿後才達到時回傳（否則品質不影響結果，不列入 Craft Plan）。
+   * 回傳時所有受品質影響的屬性一起換成目前品質的數值，讓 DPS 與 pDPS 保持一致。
    */
   private qualityGap(
     draft: SimilarSearchDraft,
@@ -603,23 +605,34 @@ class DeterministicCraftPlanner implements CraftPlanner {
     truth: PlanState,
   ): { raw: PlanState; restore: Record<string, number> } | undefined {
     const quality = qualityOf(item);
-    if (quality === undefined || quality >= QUALITY_TARGET) return undefined;
-    // 品質 20% 與局部增幅相乘（PoB 對齊），目前品質下的數值 = 20 品質數值 × (1 + 品質) ÷ 1.2
-    const ratio = (100 + quality) / (100 + QUALITY_TARGET);
+    if (quality === undefined || quality >= FULL_QUALITY) return undefined;
+    const full = Object.fromEntries(
+      [...truth.properties].filter(([, value]) => value > 0),
+    ) as Partial<Record<PropertyId, number>>;
+    const current = propertiesAtQuality(full, quality);
+    const crosses = draft.properties.some((property) => {
+      if (!property.enabled || !QUALITY_PROPERTIES.has(property.id)) return false;
+      const actual = full[property.id];
+      const now = current[property.id];
+      const threshold = property.threshold ?? property.value;
+      return (
+        actual !== undefined &&
+        now !== undefined &&
+        threshold > 0 &&
+        actual >= threshold &&
+        now < threshold
+      );
+    });
+    if (!crosses) return undefined;
     const raw = cloneState(truth);
     const restore: Record<string, number> = {};
-    for (const property of draft.properties) {
-      if (!property.enabled || !QUALITY_PROPERTIES.has(property.id)) continue;
-      const actual = truth.properties.get(property.id);
-      const threshold = property.threshold ?? property.value;
-      if (actual === undefined || actual <= 0 || threshold <= 0) continue;
-      const current = Math.round(actual * ratio * 10) / 10;
-      if (actual >= threshold && current < threshold) {
-        raw.properties.set(property.id, current);
-        restore[property.id] = actual;
-      }
+    for (const [id, value] of Object.entries(current) as [PropertyId, number][]) {
+      const actual = full[id];
+      if (actual === undefined || Math.abs(actual - value) < IMPROVE_EPSILON) continue;
+      raw.properties.set(id, value);
+      restore[id] = actual;
     }
-    return Object.keys(restore).length > 0 ? { raw, restore } : undefined;
+    return { raw, restore };
   }
 
   private qualityCandidate(restore: Record<string, number>, state: PlanState): Candidate {
@@ -630,7 +643,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
       state: next,
       step: {
         kind: 'quality',
-        value: QUALITY_TARGET,
+        value: FULL_QUALITY,
         cost: QUALITY_COST.map((cost) => ({ ...cost })),
         estimated: true,
       },

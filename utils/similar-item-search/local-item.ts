@@ -204,6 +204,46 @@ export function localItemModel(
   return { values: (changes = []) => armourValues(bases, withChanges(changes)) };
 }
 
+/** 官方 `extended` 換算的品質（%）；Craft Plan 補品質的目標 */
+export const FULL_QUALITY = 20;
+
+/** 品質會放大的屬性：防禦、物理 DPS，以及含物理部分的總 DPS 與單次傷害（元素 DPS 不受品質影響） */
+export const QUALITY_PROPERTIES: ReadonlySet<PropertyId> = new Set<PropertyId>([
+  'ar',
+  'ev',
+  'es',
+  'ward',
+  'pdps',
+  'dps',
+  'damage',
+]);
+
+/**
+ * 20 品質的屬性（官方 `extended`）換算成指定品質下的數值（只回傳 `QUALITY_PROPERTIES` 裡有值的屬性）：
+ * 防禦與 pDPS 乘以 `(100 + 品質) ÷ 120`；總 DPS 扣掉同一份物理差值、單次傷害扣掉差值 ÷ 攻速，eDPS 不變，
+ * 讓 DPS = pDPS + eDPS 在補品質前後都成立。
+ */
+export function propertiesAtQuality(
+  values: Readonly<Partial<Record<PropertyId, number>>>,
+  quality: number,
+): Partial<Record<PropertyId, number>> {
+  const ratio = (100 + quality) / (100 + FULL_QUALITY);
+  const result: Partial<Record<PropertyId, number>> = {};
+  for (const id of ['ar', 'ev', 'es', 'ward', 'pdps'] as const) {
+    const value = values[id];
+    if (value !== undefined) result[id] = roundProperty(id, value * ratio);
+  }
+  const physicalLoss = (values.pdps ?? 0) * (1 - ratio);
+  if (values.dps !== undefined) {
+    result.dps = roundProperty('dps', Math.max(0, values.dps - physicalLoss));
+  }
+  const aps = values.aps;
+  if (values.damage !== undefined && aps !== undefined && aps > 0) {
+    result.damage = roundProperty('damage', Math.max(0, values.damage - physicalLoss / aps));
+  }
+  return result;
+}
+
 /** 屬性的顯示精度（與官方面板一致） */
 export function roundProperty(id: PropertyId, value: number): number {
   const digits =
