@@ -329,7 +329,7 @@ function handleHeaderDblClick(event: MouseEvent): void {
 
 <template>
   <div
-    class="flex w-[var(--pxd-similar-panel-width,520px)] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-md border border-border/80 bg-background text-foreground shadow-2xl transition-[border-color,box-shadow] duration-150"
+    class="flex w-[var(--pxd-similar-panel-width,600px)] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-md border border-border/80 bg-background text-foreground shadow-2xl transition-[border-color,box-shadow] duration-150"
     :class="dragging ? 'border-primary/60 ring-1 ring-primary/30' : ''"
     data-similar-panel
     :data-phase="state.phase"

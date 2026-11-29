@@ -36,9 +36,12 @@ export const PREVIEW_CARD_CLASS = '-mx-[var(--pxd-space-sm)] border-t border-bor
 export const PREVIEW_COMPACT_SELECT_CLASS =
   'h-[calc(var(--control-height-sm)-4px)] w-auto shrink-0 border-border/50 bg-background/70 shadow-none hover:bg-background';
 
-/** 數值輸入框（詞綴與群組的下限／上限、至少符合 N 項）搭配 `<Input size="sm">`；空值與未勾選列收起邊框降噪 */
+/**
+ * 數值輸入框（詞綴與群組的下限／上限、至少符合 N 項）搭配 `<Input size="sm">`；空值與未勾選列收起邊框降噪。
+ * 尺寸比照官方市集的 min／max 輸入框（13px 字、5px 內距）：寬度要完整顯示 `0.123456` 這類 8 位數值。
+ */
 export const PREVIEW_BOUND_INPUT_CLASS =
-  'h-[calc(var(--control-height-sm)-4px)] w-[var(--pxd-preview-bound-input-width,52px)] shrink-0 rounded-sm border-border/60 bg-background/75 py-0 text-right tabular-nums shadow-none transition-colors placeholder:text-muted-foreground/40 placeholder-shown:border-transparent placeholder-shown:bg-transparent group-hover/stat-row:enabled:placeholder-shown:bg-muted/40 hover:enabled:border-input hover:enabled:bg-background focus-visible:border-ring focus-visible:bg-background disabled:border-transparent disabled:bg-transparent [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
+  'h-[calc(var(--control-height-sm)-2px)] w-[var(--pxd-preview-bound-input-width,68px)] shrink-0 rounded-sm px-[5px] text-[length:var(--pxd-font-body)] border-border/60 bg-background/75 py-0 text-right tabular-nums shadow-none transition-colors placeholder:text-muted-foreground/40 placeholder-shown:border-transparent placeholder-shown:bg-transparent group-hover/stat-row:enabled:placeholder-shown:bg-muted/40 hover:enabled:border-input hover:enabled:bg-background focus-visible:border-ring focus-visible:bg-background disabled:border-transparent disabled:bg-transparent [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none';
 
 /** 詞綴列：本文字級、淡化分隔線與懸停底色 */
 export const PREVIEW_STAT_ROW_CLASS =

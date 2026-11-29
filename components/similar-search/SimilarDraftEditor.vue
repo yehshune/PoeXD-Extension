@@ -55,7 +55,7 @@ import {
 
 /** 草稿欄寬：勾選｜名稱｜來源｜階級｜最小｜最大｜還原與必要（欄首與每一列共用） */
 const SIMILAR_STAT_GRID =
-  'var(--checkbox-size,18px) minmax(0,1fr) 2.75rem 3rem 3.25rem 3.25rem calc(var(--control-height-sm)*2)';
+  'var(--checkbox-size,18px) minmax(0,1fr) 3.75rem 3rem var(--pxd-preview-bound-input-width,68px) var(--pxd-preview-bound-input-width,68px) calc(var(--control-height-sm)*2)';
 
 const PROPERTY_BOUNDS: readonly SimilarStatBound[] = ['min', 'max'];
 
@@ -446,7 +446,7 @@ function blurTarget(event: Event): void {
         <span
           :class="[
             STAT_GRID_NUMBER_CLASS,
-            'font-mono text-[length:var(--pxd-font-caption)] text-muted-foreground',
+            'truncate text-[length:var(--pxd-font-body)] text-muted-foreground',
           ]"
           :title="t('similarSearch.sourceValue', { value: String(property.value) })"
           >{{ property.value }}</span

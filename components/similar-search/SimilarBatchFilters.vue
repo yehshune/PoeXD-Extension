@@ -20,7 +20,7 @@ const props = defineProps({
   translateLine: { type: Function as PropType<DraftLineTranslator>, default: undefined },
 });
 
-const GRID = 'minmax(0,1fr) 5rem 5rem 3.75rem';
+const GRID = 'minmax(0,1fr) 6.5rem 6.5rem 4rem';
 
 const STATUS_CLASS: Readonly<Record<SimilarBatchFilterStatus, string>> = {
   same: 'text-muted-foreground',

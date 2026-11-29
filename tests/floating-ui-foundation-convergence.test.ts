@@ -25,9 +25,9 @@ describe('LiveSearch Floating UI Scale / Density Foundation Convergence', () => 
       expect(scale120[LAYOUT_TOKENS.overlayInspectMaxHeightVar]).toBe('264px');
 
       // Trade Search Preview overlay width
-      expect(scale085[LAYOUT_TOKENS.searchPreviewWidthVar]).toBe('391px');
-      expect(scale100[LAYOUT_TOKENS.searchPreviewWidthVar]).toBe('460px');
-      expect(scale120[LAYOUT_TOKENS.searchPreviewWidthVar]).toBe('552px');
+      expect(scale085[LAYOUT_TOKENS.searchPreviewWidthVar]).toBe('442px');
+      expect(scale100[LAYOUT_TOKENS.searchPreviewWidthVar]).toBe('520px');
+      expect(scale120[LAYOUT_TOKENS.searchPreviewWidthVar]).toBe('624px');
 
       // Tooltip max width
       expect(scale085[LAYOUT_TOKENS.tooltipMaxWidthVar]).toBe('238px');
@@ -49,9 +49,9 @@ describe('LiveSearch Floating UI Scale / Density Foundation Convergence', () => 
       expect(scale120[LAYOUT_TOKENS.mercenaryBuildWidthVar]).toBe('360px');
 
       // Similar Item Search floating panel geometry
-      expect(scale085[LAYOUT_TOKENS.similarPanelWidthVar]).toBe('442px');
-      expect(scale100[LAYOUT_TOKENS.similarPanelWidthVar]).toBe('520px');
-      expect(scale120[LAYOUT_TOKENS.similarPanelWidthVar]).toBe('624px');
+      expect(scale085[LAYOUT_TOKENS.similarPanelWidthVar]).toBe('510px');
+      expect(scale100[LAYOUT_TOKENS.similarPanelWidthVar]).toBe('600px');
+      expect(scale120[LAYOUT_TOKENS.similarPanelWidthVar]).toBe('720px');
       expect(scale085[LAYOUT_TOKENS.similarPanelMaxHeightVar]).toBe('612px');
       expect(scale100[LAYOUT_TOKENS.similarPanelMaxHeightVar]).toBe('720px');
       expect(scale120[LAYOUT_TOKENS.similarPanelMaxHeightVar]).toBe('864px');

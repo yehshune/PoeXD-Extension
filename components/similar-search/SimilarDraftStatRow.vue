@@ -155,7 +155,7 @@ function blurTarget(event: Event): void {
       data-similar-source-value
       :class="[
         STAT_GRID_NUMBER_CLASS,
-        'font-mono text-[length:var(--pxd-font-caption)] text-muted-foreground',
+        'truncate text-[length:var(--pxd-font-body)] text-muted-foreground',
       ]"
       :title="
         stat.valueless ? undefined : t('similarSearch.sourceValue', { value: String(stat.value) })
