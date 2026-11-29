@@ -6,6 +6,7 @@ import poe1Weapon from './fixtures/similar-item-search/poe1-weapon.json';
 import poe2Chest from './fixtures/similar-item-search/poe2-chest.json';
 import poe2Weapon from './fixtures/similar-item-search/poe2-weapon.json';
 import {
+  buildSimilarSearchQuery,
   createSimilarSearchDraft,
   setPropertyEnabled,
   setPropertyThreshold,
@@ -266,6 +267,36 @@ describe('createSimilarSearchDraft：stat 的預設角色與門檻', () => {
     });
     expect(statOf(draft, 'explicit.stat_111111')?.value).toBe(1);
     expect(statOf(draft, 'explicit.stat_222222')?.value).toBe(25);
+  });
+
+  it('負號：描述明確的負號優先於 magnitudes，reduced 靠 magnitudes，範圍的連字號不算負號', () => {
+    const amulet = {
+      ...poe1Chest,
+      explicitMods: [
+        // 實機（2026-11-29）：Focused Amulet 上描述為 -2，但 Exalter's 的 magnitudes 是 +1
+        mod('-2 to Level of all Skill Gems', 'explicit.stat_4283407333', 'explicit', 'P1'),
+        mod('29% reduced Duration', 'explicit.stat_1256719186', 'explicit', 'S1', [
+          { min: '-32', max: '-28' },
+        ]),
+        mod('-10% to Fire Resistance', 'explicit.stat_3372524247', 'explicit', 'S1', [
+          { min: '-12', max: '-8' },
+        ]),
+        mod('Adds 7-14 Physical Damage', 'explicit.stat_333333', 'explicit', 'P1', [
+          { min: '5', max: '8' },
+          { min: '12', max: '16' },
+        ]),
+      ],
+    };
+    const draft = createSimilarSearchDraft(amulet, contextFor('poe1'));
+    expect(statOf(draft, 'explicit.stat_4283407333')).toMatchObject({ value: -2, threshold: -1 });
+    expect(statOf(draft, 'explicit.stat_1256719186')?.value).toBe(-29);
+    expect(statOf(draft, 'pseudo.pseudo_total_elemental_resistance')?.value).toBe(-10);
+    expect(statOf(draft, 'explicit.stat_333333')?.value).toBe(10.5);
+
+    const query = buildSimilarSearchQuery(draft!, { phase: 'strict' });
+    const { stats } = query.body.query as { stats: { type: string; filters: unknown[] }[] };
+    const andFilters = stats.find((group) => group.type === 'and')?.filters;
+    expect(andFilters).toContainEqual({ id: 'explicit.stat_4283407333', value: { max: -1 } });
   });
 
   it('舊版字串詞綴沒有階級：照樣合併 pseudo，但不當參考', () => {

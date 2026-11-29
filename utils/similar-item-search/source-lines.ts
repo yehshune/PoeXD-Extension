@@ -1,6 +1,9 @@
 /**
  * 讀出 Source Item 上每一行詞綴的分類、stat 代碼、數值與階級。
- * 文字與 stat 代碼沿用共用的 `trade-item-mods`；階級與正負號讀自結構化詞綴的 `mods[]`。
+ * 文字與 stat 代碼沿用共用的 `trade-item-mods`；階級讀自結構化詞綴的 `mods[]`。
+ * 正負號：描述裡數字前明確的 `-`（`-2 to Level of all Skill Gems`），或 `mods[].magnitudes` 全為負
+ * （`29% reduced Duration`）。實際值不一定落在詞綴階級的範圍內（例如 magnitudes 為 +1、描述為 -2），
+ * 所以描述的負號優先。
  */
 import {
   normalizeStatHash,
@@ -12,7 +15,8 @@ import {
 } from '../trade-item-mods';
 
 const MAX_LINE_LENGTH = 300;
-const NUMBER = /\d+(?:\.\d+)?/g;
+/** 第 1 組是可能的負號；只有在行首或空白、括號後才算負號，`7-14` 的 `-` 是範圍 */
+const SIGNED_NUMBER = /(-?)(\d+(?:\.\d+)?)/g;
 /** 沒有數字的詞綴（`Cannot be Frozen`）以 1 計，搜尋時只要求存在 */
 const VALUELESS = 1;
 
@@ -30,6 +34,23 @@ export interface SourceLine {
 interface MagnitudeRange {
   lo: number;
   hi: number;
+}
+
+interface ParsedNumber {
+  /** 絕對值 */
+  value: number;
+  /** 描述裡數字前有明確的負號 */
+  negative: boolean;
+}
+
+function numbersOf(text: string): ParsedNumber[] {
+  return [...text.matchAll(SIGNED_NUMBER)].flatMap((match) => {
+    const value = Number(match[2]);
+    if (!Number.isFinite(value)) return [];
+    const before = match.index > 0 ? text[match.index - 1] : '';
+    const negative = match[1] === '-' && (before === '' || /[\s(]/.test(before));
+    return [{ value, negative }];
+  });
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -55,36 +76,40 @@ function magnitudeSlotsOf(mods: readonly unknown[]): MagnitudeRange[] {
 }
 
 /** 當文字中的數字多於實際浮動欄位數（例如 `per 10 Intelligence`、`within 6 metres`）時，挑出落在數值區間的數字 */
-function pickRolledNumbers(numbers: readonly number[], slots: readonly MagnitudeRange[]): number[] {
+function pickRolledNumbers(
+  numbers: readonly ParsedNumber[],
+  slots: readonly MagnitudeRange[],
+): ParsedNumber[] {
   if (slots.length === 0 || numbers.length <= slots.length) return [...numbers];
-  const remaining = numbers.map((value, index) => ({ value, index }));
-  const picked: number[] = [];
+  const remaining = [...numbers];
+  const picked: ParsedNumber[] = [];
   for (const slot of slots) {
     const matchIndex = remaining.findIndex(
       (candidate) => candidate.value >= slot.lo && candidate.value <= slot.hi,
     );
     if (matchIndex < 0) return numbers.slice(0, slots.length);
-    picked.push(remaining[matchIndex].value);
+    picked.push(remaining[matchIndex]);
     remaining.splice(matchIndex, 1);
   }
   return picked;
 }
 
-/** 一行裡浮動數字的平均（`Adds 7 to 14` → 10.5）；無數字時標記 valueless */
+/** 一行裡浮動數字的平均（`Adds 7 to 14` → 10.5，取絕對值）；無數字時標記 valueless */
 function parseValueOf(
   text: string,
   mods: readonly unknown[] = [],
-): { value: number; valueless: boolean } {
-  const numbers = (text.match(NUMBER) ?? []).map(Number).filter(Number.isFinite);
-  if (numbers.length === 0) return { value: VALUELESS, valueless: true };
+): { value: number; valueless: boolean; negative: boolean } {
+  const numbers = numbersOf(text);
+  if (numbers.length === 0) return { value: VALUELESS, valueless: true, negative: false };
   const rolled = pickRolledNumbers(numbers, magnitudeSlotsOf(mods));
   return {
-    value: rolled.reduce((sum, number) => sum + number, 0) / rolled.length,
+    value: rolled.reduce((sum, number) => sum + number.value, 0) / rolled.length,
     valueless: false,
+    negative: rolled.some((number) => number.negative),
   };
 }
 
-/** 描述文字只寫絕對值；數值範圍全為負時代表負向詞綴 */
+/** 描述文字寫成 reduced／less 時只有絕對值；數值範圍全為負時代表負向詞綴 */
 function isNegative(mods: readonly unknown[]): boolean {
   const bounds = mods
     .flatMap((entry) =>
@@ -121,7 +146,8 @@ function readStructuredLine(
     category: resolveEntryCategory(entry, fieldCategory),
     text,
     statId,
-    value: !parsed.valueless && isNegative(mods) ? -parsed.value : parsed.value,
+    value:
+      !parsed.valueless && (parsed.negative || isNegative(mods)) ? -parsed.value : parsed.value,
     ...(parsed.valueless ? { valueless: true } : {}),
     ...(tier !== undefined ? { tier } : {}),
   };
@@ -133,7 +159,7 @@ const hasStructuredMods = (item: Record<string, unknown>): boolean =>
     return Array.isArray(list) && list.some(isRecord);
   });
 
-/** 舊版字串格式：沒有階級與正負號資訊 */
+/** 舊版字串格式：沒有階級與 magnitudes，正負號只看描述 */
 function readLegacyLines(item: Record<string, unknown>): SourceLine[] {
   return readTradeItemModLines(item, { maxLineLength: MAX_LINE_LENGTH }).flatMap((line) => {
     if (!line.statId) return [];
@@ -143,7 +169,7 @@ function readLegacyLines(item: Record<string, unknown>): SourceLine[] {
         category: line.category,
         text: line.text,
         statId: line.statId,
-        value: parsed.value,
+        value: parsed.negative ? -parsed.value : parsed.value,
         ...(parsed.valueless ? { valueless: true } : {}),
       },
     ];
