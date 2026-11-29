@@ -2000,6 +2000,12 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'similarSearch.goal.upgrade': 'Upgrade',
   'similarSearch.goal.upgradeTitle': 'Find higher-rolled upgrades with the same stats',
   'similarSearch.weaponMode': 'Compare',
+  'similarSearch.weaponModeTitle.dps':
+    'Total DPS: physical + elemental + chaos, including attack speed',
+  'similarSearch.weaponModeTitle.pdps': 'Physical DPS, including attack speed',
+  'similarSearch.weaponModeTitle.edps': 'Elemental DPS, including attack speed',
+  'similarSearch.weaponModeTitle.damage':
+    'Damage per hit: compares the hit only, ignoring attack speed',
   'similarSearch.required': 'Required',
   'similarSearch.requiredTitle':
     'Required: results must have this modifier at or above the minimum',

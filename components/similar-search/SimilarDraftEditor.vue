@@ -418,6 +418,7 @@ function blurTarget(event: Event): void {
             :value="mode"
             :data-similar-weapon-mode="mode"
             :aria-pressed="draft.weaponMode === mode"
+            :title="t(`similarSearch.weaponModeTitle.${mode}`)"
             >{{ t(`similarSearch.property.${mode}`) }}</ToggleGroupItem
           >
         </ToggleGroup>

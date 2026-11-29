@@ -4,6 +4,7 @@
 export * from './types';
 export type { CatalystFamily, CatalystQuality } from './catalyst';
 export { createSimilarSearchDraft, isSimilarSearchEligible } from './draft';
+export { withDerivedWeaponProperties } from './source-properties';
 export { draftContributionsOfStatId, draftKeysOfStatId } from './stats';
 export { createCraftPlanner, type CreateCraftPlannerInput } from './craft';
 export {

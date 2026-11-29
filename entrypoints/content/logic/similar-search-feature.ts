@@ -17,6 +17,7 @@ import {
   computeTierLadders,
   createCraftPlanner,
   parsePoe1BaseStats,
+  withDerivedWeaponProperties,
   type CurrencyConverter,
   type Poe1BaseStats,
 } from '@/utils/similar-item-search';
@@ -237,6 +238,7 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
   const searchGate = new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 });
   const fetchGate = new LiveSearchFetchRateGate({ maxRateLimitRetries: 0 });
   const rowLocator = createOfficialRowLocator(document, RESULT_SIMILAR_LOCATE_CLASS);
+  let baseStatsPromise: Promise<Poe1BaseStats | undefined> | undefined;
   const session = new SimilarSearchSession({
     version,
     cache,
@@ -269,6 +271,13 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
       if (!supportsPriceConversion()) return undefined;
       return createPriceInBaseConverter(version, await loadRates(league));
     },
+    // PoB 購物清單的武器沒有官方 DPS：以 PoE 1 基底數值＋局部詞綴推算，讓武器能以 DPS／單次傷害比較
+    ...(version === 'poe1'
+      ? {
+          prepareSource: async (item: Record<string, unknown>) =>
+            withDerivedWeaponProperties(item, await (baseStatsPromise ??= loadPoe1BaseStats())),
+        }
+      : {}),
     loadTierLadders: async (draft) => {
       const artifact = await loadModsTiersArtifact(version);
       return computeTierLadders(

@@ -142,6 +142,11 @@ export interface SimilarSessionDeps {
     englishStatText: (statId: string) => string | undefined,
     source: Record<string, unknown> | undefined,
   ) => Promise<CraftPlanner | undefined>;
+  /**
+   * 建立草稿前補齊 Source Item（例如 PoB 裝備沒有官方武器數值時，以基底推算 DPS）；
+   * 失敗時沿用原物品
+   */
+  prepareSource?: (item: Record<string, unknown>) => Promise<Record<string, unknown>>;
   /** 依 mods-tiers 計算草稿各詞綴的階級表 */
   loadTierLadders?: (draft: SimilarSearchDraft) => Promise<Record<string, TierLadder>>;
   /** 將畫面捲動並高亮對應的官方結果列（供 Pareto 散佈圖點擊定位） */
@@ -299,6 +304,17 @@ export class SimilarSearchSession {
     return { batch, draft: this.state.draft, englishStatText: this.englishStatText };
   }
 
+  private async prepareSource(item: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (!this.deps.prepareSource) return item;
+    try {
+      return await this.deps.prepareSource(item);
+    } catch (error) {
+      // 推算只是補強：失敗時照原物品找相似（武器沒有 DPS 可比）
+      console.warn('[PoeXD] 無法推算來源物品的武器數值，改用原物品', error);
+      return item;
+    }
+  }
+
   /** 從結果列開啟；物品不適用時提示並回傳 false */
   async open(resultId: string, anchor: SimilarPanelAnchor): Promise<boolean> {
     const cached = this.deps.cache.get(resultId);
@@ -306,9 +322,10 @@ export class SimilarSearchSession {
   }
 
   /** 從釘選物品或結果看板開啟：直接用物品 JSON 當 Source Item */
-  async openItem(item: unknown, anchor: SimilarPanelAnchor, league?: string): Promise<boolean> {
-    if (!isRecord(item)) return false;
+  async openItem(raw: unknown, anchor: SimilarPanelAnchor, league?: string): Promise<boolean> {
+    if (!isRecord(raw)) return false;
     await this.reset();
+    const item = await this.prepareSource(raw);
     this.englishStatText ??= await this.deps.loadEnglishStats();
     const prefs = this.deps.readPreferences();
     const status = await this.deps.readStatus().catch(() => undefined);

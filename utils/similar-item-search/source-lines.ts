@@ -166,7 +166,8 @@ function readStructuredLine(
   };
 }
 
-const hasStructuredMods = (item: Record<string, unknown>): boolean =>
+/** 物品詞綴是官方結構化格式（`ItemMod` 物件）；舊版字串格式為 false */
+export const hasStructuredMods = (item: Record<string, unknown>): boolean =>
   TRADE_ITEM_MOD_FIELDS.some(([field]) => {
     const list = item[field];
     return Array.isArray(list) && list.some(isRecord);

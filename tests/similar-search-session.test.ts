@@ -20,7 +20,7 @@ afterEach(() => {
   setSimilarBatchActive(false);
 });
 
-function setup(totals: number[] = [3, 8]) {
+function setup(totals: number[] = [3, 8], overrides: Partial<SimilarSessionDeps> = {}) {
   const cache = new TradeResultCache();
   cache.ingestResult(chestResult('source', { life: 100, fire: 90, evasion: 50 }), {
     sourceSearchId: 'user-search',
@@ -63,6 +63,7 @@ function setup(totals: number[] = [3, 8]) {
     rpc,
     notify,
     translate: (key) => key,
+    ...overrides,
   };
   return {
     session: new SimilarSearchSession(deps),
@@ -87,6 +88,29 @@ describe('SimilarSearchSession', () => {
     });
     expect(state.draft?.status).toBe('available');
     expect(state.draft?.stats.length).toBeGreaterThan(0);
+  });
+
+  it('建立草稿前先補齊 Source Item（例如推算武器數值）；補齊失敗時沿用原物品', async () => {
+    const prepareSource = vi.fn(async (item: Record<string, unknown>) => ({
+      ...item,
+      extended: { ...(item.extended as object), ev: 777 },
+    }));
+    const { session } = setup(undefined, { prepareSource });
+    await session.open('source', ANCHOR);
+    expect(prepareSource).toHaveBeenCalledTimes(1);
+    expect(session.getState().draft?.properties.find((p) => p.id === 'ev')?.value).toBe(777);
+
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const failing = setup(undefined, {
+      prepareSource: vi.fn(async () => {
+        throw new Error('base stats missing');
+      }),
+    });
+    expect(await failing.session.open('source', ANCHOR)).toBe(true);
+    // 原物品沒有閃避數值，草稿也就沒有閃避
+    expect(failing.session.getState().draft?.properties).toEqual([]);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it('不適用的物品只提示、不開面板', async () => {

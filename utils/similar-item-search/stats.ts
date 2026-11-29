@@ -5,7 +5,7 @@ import type { PoeVersion } from '../trade-context';
 import { pseudoContributions } from '../pob-shopping-list';
 import { splitStatId, withStatDomain } from '../stat-domain-order';
 import { catalystAffects, type CatalystQuality } from './catalyst';
-import { readSourceLines, type SourceLine } from './source-lines';
+import { hasStructuredMods, readSourceLines, type SourceLine } from './source-lines';
 import { statThresholdFor } from './threshold';
 import type { DraftStat, StatDomainChoice } from './types';
 import { statHashOf } from './guards';
@@ -60,9 +60,13 @@ interface Contribution {
   qualifies: boolean;
 }
 
-function qualifiesAsReference(line: SourceLine, version: PoeVersion): boolean {
+/**
+ * 預設帶入的詞綴：工藝詞綴，以及前 N 階的隨機詞綴。結構化詞綴整件都沒有階級資料時
+ * （PoB 購物清單的裝備）無從判斷高低階，隨機詞綴一律帶入，交給使用者取捨。
+ */
+function qualifiesAsReference(line: SourceLine, version: PoeVersion, tiered: boolean): boolean {
   if (!EXPLICIT_LIKE.has(line.category)) return false;
-  if (line.category === 'crafted') return true;
+  if (line.category === 'crafted' || !tiered) return true;
   return line.tier !== undefined && line.tier <= REFERENCE_TIER_LIMIT[version];
 }
 
@@ -93,8 +97,9 @@ function contributionsOf(
   version: PoeVersion,
   englishStatText: (statId: string) => string | undefined,
   catalyst: CatalystQuality | undefined,
+  tiered: boolean,
 ): Contribution[] {
-  const qualifies = qualifiesAsReference(line, version);
+  const qualifies = qualifiesAsReference(line, version, tiered);
   const scale =
     catalyst && catalystAffects(catalyst.family, line, englishStatText)
       ? 1 / (1 + catalyst.quality / 100)
@@ -172,12 +177,16 @@ export function deriveDraftStats(
   },
 ): DraftStat[] {
   const groups = new Map<string, Contribution[]>();
-  for (const line of readSourceLines(item)) {
+  const lines = readSourceLines(item);
+  // 結構化詞綴卻完全沒有階級（PoB 購物清單轉出的物品）才全部帶入；舊版字串格式維持只帶工藝詞綴
+  const tiered = !hasStructuredMods(item) || lines.some((line) => line.tier !== undefined);
+  for (const line of lines) {
     for (const part of contributionsOf(
       line,
       options.version,
       options.englishStatText,
       options.catalyst,
+      tiered,
     )) {
       groups.set(part.key, [...(groups.get(part.key) ?? []), part]);
     }

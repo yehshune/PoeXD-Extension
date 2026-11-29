@@ -87,6 +87,26 @@ function localKeysOf(kind: Kind, statId: string): readonly LocalKey[] {
   return (kind === 'weapon' ? WEAPON_LOCAL : ARMOUR_LOCAL)[statHashOf(statId)] ?? [];
 }
 
+/** 會算進武器 DPS 與單次傷害的局部加總（暴擊不算） */
+const WEAPON_DAMAGE_KEYS = new Set<LocalKey>([
+  'physFlat',
+  'physInc',
+  'eleFlat',
+  'chaosFlat',
+  'apsInc',
+]);
+
+/**
+ * 這條詞綴是否已經反映在武器的 DPS／單次傷害裡（局部增傷、平加傷害、攻速）。
+ * 以 DPS 比較武器時這些詞綴不再另外計分，否則同一份傷害會算兩次。
+ */
+export function isWeaponDamageLocal(category: string, statId: string): boolean {
+  return (
+    kindOfCategory(category) === 'weapon' &&
+    localKeysOf('weapon', statId).some((key) => WEAPON_DAMAGE_KEYS.has(key))
+  );
+}
+
 /** 這個類別上，這條詞綴是否為局部武器 / 防具詞綴，以及是平加還是增幅 */
 export function localModKind(category: string, statId: string): 'flat' | 'increased' | undefined {
   const kind = kindOfCategory(category);

@@ -3,6 +3,8 @@
  * - 每個參考 stat 依 Tier 權重加權、啟用的屬性權重為 1，各取 `min(實際 / 目標, 1)`（超過目標不加分、缺少就扣分）。
  * - 來源物品最高階（T1／T2）的核心詞綴若未達標，額外施加平方懲罰 `0.35 × w × (1 - r)²`，
  *   避免缺關鍵詞卻靠其他詞拉高分數；接近目標（如 80%）時平方項極小，不誤傷堪用裝。
+ * - 武器比較的 DPS／單次傷害是主要指標：權重 `WEAPON_DAMAGE_WEIGHT`，未達標時同樣施加平方懲罰；
+ *   局部增傷、平加傷害與攻速在草稿裡預設不帶入（已反映在 DPS 裡），不會重複計分。
  * - 必要 stat 每筆結果都符合，不計入。
  */
 import type { CraftPlan } from './craft-types';
@@ -10,7 +12,7 @@ import type { CurrencyConverter } from './currency';
 import { craftCostIn, craftTieRank } from './effective-cost';
 import { deriveArmourProperties, deriveWeaponProperties } from './properties';
 import { deriveDraftStats } from './stats';
-import type { DraftProperty, DraftStat, SimilarSearchDraft } from './types';
+import { WEAPON_MODES, type DraftProperty, type DraftStat, type SimilarSearchDraft } from './types';
 import { anchorTierOf, tierWeightOf } from './weights';
 import { isRecord } from './guards';
 
@@ -67,8 +69,14 @@ const VALUE_PRICE_WEIGHT = 0.2;
 const MIN_VALUE_LOG_SPAN = 2;
 /** 來源物品最高階核心詞（T1／T2）未達標時的平方懲罰係數 */
 const ANCHOR_PENALTY = 0.35;
-/** 裝備基礎屬性（DPS／護甲／閃避／護盾）在相似度裡的基礎權重 */
+/** 裝備基礎屬性（護甲／閃避／護盾、攻速、暴擊）在相似度裡的基礎權重 */
 const PROPERTY_WEIGHT = 1;
+/**
+ * 武器比較用的 DPS／物理 DPS／元素 DPS／單次傷害：買武器主要看傷害，權重約等於三條 T1 詞綴，
+ * 讓傷害差很多的武器不會靠命中、能力值這類次要詞綴拉高分數
+ */
+const WEAPON_DAMAGE_WEIGHT = 3;
+const WEAPON_DAMAGE_PROPERTIES: ReadonlySet<string> = new Set(WEAPON_MODES);
 
 interface Target {
   key: string;
@@ -172,10 +180,13 @@ export function scoreSimilarity(
       ]),
     ...draft.properties
       .filter((property) => property.enabled)
-      .map((property): [Target, number] => [
-        toTarget(property, property.id, PROPERTY_WEIGHT, false),
-        properties.get(property.id) ?? 0,
-      ]),
+      .map((property): [Target, number] => {
+        const damage = WEAPON_DAMAGE_PROPERTIES.has(property.id);
+        return [
+          toTarget(property, property.id, damage ? WEAPON_DAMAGE_WEIGHT : PROPERTY_WEIGHT, damage),
+          properties.get(property.id) ?? 0,
+        ];
+      }),
   ];
   if (targets.length === 0) return { similarity: 1, excess: 0, marks: {}, actuals: {} };
   const rawRatios = targets.map(([target, actual]) => rawRatioOf(actual, target.value));
