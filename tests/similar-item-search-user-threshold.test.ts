@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  batchFilterRows,
+  batchFiltersOf,
   buildSimilarSearchQuery,
   scoreSimilarity,
   setStatLimit,
@@ -40,6 +42,14 @@ describe('使用者親手調的門檻是硬條件', () => {
     expect(
       countFilterOf(raisedDraft(), { phase: 'deeper', countMin: 1, countFloor: 'none' }, RES),
     ).toEqual({ min: 120 });
+  });
+
+  it('只剩一條詞綴、門檻沒變的深入批次在條件明細顯示「相同」', () => {
+    const draft = raisedDraft();
+    const filters = batchFiltersOf(
+      buildSimilarSearchQuery(draft, { phase: 'deeper', countMin: 1 }).body,
+    );
+    expect(batchFilterRows(draft, filters).find((row) => row.key === RES)?.status).toBe('same');
   });
 
   it('只改上限時門檻仍跟著容忍度，照常套軟下限', () => {

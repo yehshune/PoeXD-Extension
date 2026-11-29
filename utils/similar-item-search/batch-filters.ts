@@ -132,8 +132,18 @@ function statRow(stat: DraftStat, filters: SimilarBatchFilters): SimilarBatchFil
       batch: strict.bound,
     };
   }
-  if (counted)
-    return { kind: 'stat', key: stat.key, status: 'relaxed', draft, batch: counted.bound };
+  if (counted) {
+    // 「至少 N 條」的 N 等於群組條數、數值也沒變時，實際上跟設定一樣（只剩一條詞綴的深入批次）
+    const countedTotal = filters.stats.filter((filter) => filter.group === 'count').length;
+    const everyRequired = filters.countMin !== undefined && filters.countMin >= countedTotal;
+    return {
+      kind: 'stat',
+      key: stat.key,
+      status: everyRequired && sameBound(counted.bound, draft) ? 'same' : 'relaxed',
+      draft,
+      batch: counted.bound,
+    };
+  }
   if (weighted) return { kind: 'stat', key: stat.key, status: 'weighted', draft, batch: {} };
   return { kind: 'stat', key: stat.key, status: 'dropped', draft };
 }
