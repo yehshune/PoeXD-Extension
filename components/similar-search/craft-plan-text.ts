@@ -7,7 +7,36 @@ import type { CraftCostItem, CraftPlan, CraftStep } from '@/utils/similar-item-s
 
 export type CraftStatText = (statId: string) => string | undefined;
 
-const KNOWN_CURRENCIES = new Set(['chaos', 'divine', 'exalted', 'scour']);
+/** 有顯示名稱的通貨：工藝台官方成本、洗掉工藝詞綴、Harvest 與觸媒 */
+const KNOWN_CURRENCIES = new Set([
+  'chaos',
+  'divine',
+  'exalted',
+  'scour',
+  'alch',
+  'alt',
+  'aug',
+  'transmute',
+  'regal',
+  'vaal',
+  'bauble',
+  'blessed',
+  'gcp',
+  'sacred-orb',
+  'scrap',
+  'abrasive-catalyst',
+  'intrinsic-catalyst',
+  'imbued-catalyst',
+  'unstable-catalyst',
+  'tempering-catalyst',
+  'turbulent-catalyst',
+  'fertile-catalyst',
+  'noxious-catalyst',
+  'prismatic-catalyst',
+  'accelerating-catalyst',
+  'sinistral-catalyst',
+  'dextral-catalyst',
+]);
 
 const roundAmount = (amount: number): string => String(Math.round(amount * 100) / 100);
 
@@ -69,6 +98,8 @@ export function craftStepText(step: CraftStep, statText: CraftStatText): string 
       });
     case 'quality':
       return t('similarSearch.craft.step.quality', { quality: String(step.value ?? 20) });
+    case 'catalyst':
+      return t('similarSearch.craft.step.catalyst', { quality: String(step.value ?? 20) });
   }
 }
 

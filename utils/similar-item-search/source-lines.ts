@@ -29,6 +29,8 @@ export interface SourceLine {
   value: number;
   valueless?: boolean;
   tier?: number;
+  /** 詞綴位置（讀自 `mods[].tier` 的 `P` / `S`）；讀不到時省略 */
+  affix?: 'prefix' | 'suffix';
 }
 
 interface MagnitudeRange {
@@ -122,6 +124,16 @@ function isNegative(mods: readonly unknown[]): boolean {
   );
 }
 
+function affixOf(mods: readonly unknown[]): 'prefix' | 'suffix' | undefined {
+  for (const entry of mods) {
+    const code = parseModTierCode(
+      isRecord(entry) && typeof entry.tier === 'string' ? entry.tier : undefined,
+    );
+    if (code) return code.affixKind;
+  }
+  return undefined;
+}
+
 function bestTier(mods: readonly unknown[]): number | undefined {
   const tiers = mods
     .map((entry) => (isRecord(entry) && typeof entry.tier === 'string' ? entry.tier : undefined))
@@ -142,6 +154,7 @@ function readStructuredLine(
   const mods = Array.isArray(entry.mods) ? entry.mods : [];
   const parsed = parseValueOf(text, mods);
   const tier = bestTier(mods);
+  const affix = affixOf(mods);
   return {
     category: resolveEntryCategory(entry, fieldCategory),
     text,
@@ -150,6 +163,7 @@ function readStructuredLine(
       !parsed.valueless && (parsed.negative || isNegative(mods)) ? -parsed.value : parsed.value,
     ...(parsed.valueless ? { valueless: true } : {}),
     ...(tier !== undefined ? { tier } : {}),
+    ...(affix ? { affix } : {}),
   };
 }
 

@@ -16,8 +16,9 @@ export interface CraftCostItem {
  * - `bench`：工藝台加上詞綴（`fromStatId` 存在時表示先洗掉原本的工藝詞綴再重做）
  * - `harvest`：Harvest 元素抗性互換（`fromStatId` → `statId`）
  * - `quality`：品質補到 20%
+ * - `catalyst`：PoE 1 飾品補上與 Source Item 同種的觸媒到 20%
  */
-export type CraftStepKind = 'bench' | 'harvest' | 'quality';
+export type CraftStepKind = 'bench' | 'harvest' | 'quality' | 'catalyst';
 
 export interface CraftStep {
   kind: CraftStepKind;
@@ -26,7 +27,7 @@ export interface CraftStep {
   /** 被洗掉的工藝詞綴或被轉換的抗性代碼 */
   fromStatId?: string;
   affix?: CraftAffix;
-  /** 工藝台：採用的數值（該階最大值）；Harvest：轉換的數值；品質：目標品質 */
+  /** 工藝台：採用的數值（該階最大值）；Harvest：轉換的數值；品質 / 觸媒：目標品質 */
   value?: number;
   /** 工藝台：該階最小值 */
   min?: number;

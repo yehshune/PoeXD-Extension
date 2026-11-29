@@ -7,6 +7,7 @@
  * - 局部武器 / 防具工藝（局部物理、平傷害、局部防禦）以 PoB 局部公式重算加工後的 DPS 與防禦（需 `poe1/base-stats.json`）；
  *   craft 探測拿掉局部工藝時一併放寬對應的屬性下限。
  * - 品質補到 20%（品質 20% 相乘，與局部增幅無關）。
+ * - PoE 1 飾品：Source Item 有觸媒品質時，未上觸媒的候選物品計入同種 20% 觸媒（含估算成本）。
  * - 汙染、鏡像物品與 PoE 2 一律不加工。
  * 成本優先讀 `mods-tiers.json` 工藝台詞綴的官方 `craftCost`（`poexd-data` 提供），沒有時用保守的預設值。
  */
@@ -21,6 +22,14 @@ import type {
   CraftStep,
 } from './craft-types';
 import { findPoe1Base, type Poe1BaseStats } from './base-stats';
+import {
+  CATALYST_CURRENCY,
+  CATALYST_MAX_QUALITY,
+  CATALYSTS_PER_FULL_QUALITY,
+  catalystAffects,
+  catalystOfItem,
+  isCatalystJewellery,
+} from './catalyst';
 import {
   localItemModel,
   localModKind,
@@ -208,7 +217,7 @@ interface PlanState {
 }
 
 interface Candidate {
-  family: 'bench' | 'harvest' | 'quality';
+  family: 'bench' | 'harvest' | 'quality' | 'catalyst';
   step: CraftStep;
   state: PlanState;
 }
@@ -358,6 +367,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
       const candidates = [
         ...(used.has('quality') || !quality ? [] : [this.qualityCandidate(quality.restore, state)]),
         ...(used.has('harvest') ? [] : this.harvestCandidates(lines, state)),
+        ...(used.has('catalyst') ? [] : this.catalystCandidates(draft, item, lines, state)),
         ...(used.has('bench') ? [] : this.benchCandidates(draft, item, lines, state, model)),
       ];
       let chosen: { candidate: Candidate; score: number } | undefined;
@@ -509,6 +519,43 @@ class DeterministicCraftPlanner implements CraftPlanner {
       });
     }
     return candidates;
+  }
+
+  /**
+   * PoE 1 飾品：Source Item 有觸媒品質、候選物品未上任何觸媒時，計入同種觸媒補到 20%
+   * （只放大受影響的詞綴；汙染、鏡像物品在 `plan` 一開始就排除）。
+   */
+  private catalystCandidates(
+    draft: SimilarSearchDraft,
+    item: Record<string, unknown>,
+    lines: readonly SourceLine[],
+    state: PlanState,
+  ): Candidate[] {
+    const catalyst = draft.catalyst;
+    if (!catalyst || !isCatalystJewellery(draft.version, draft.category)) return [];
+    if (catalystOfItem(item)) return [];
+    const affected = lines.filter((line) =>
+      catalystAffects(catalyst.family, line, this.englishStatText),
+    );
+    if (affected.length === 0) return [];
+    const next = cloneState(state);
+    for (const line of affected) {
+      this.addContribution(next, line.statId, (line.value * CATALYST_MAX_QUALITY) / 100);
+    }
+    return [
+      {
+        family: 'catalyst',
+        state: next,
+        step: {
+          kind: 'catalyst',
+          value: CATALYST_MAX_QUALITY,
+          cost: [
+            { currency: CATALYST_CURRENCY[catalyst.family], amount: CATALYSTS_PER_FULL_QUALITY },
+          ],
+          estimated: true,
+        },
+      },
+    ];
   }
 
   private harvestCandidates(lines: readonly SourceLine[], state: PlanState): Candidate[] {

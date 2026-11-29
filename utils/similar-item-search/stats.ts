@@ -4,6 +4,7 @@
 import type { PoeVersion } from '../trade-context';
 import { pseudoContributions } from '../pob-shopping-list';
 import { splitStatId, withStatDomain } from '../stat-domain-order';
+import { catalystAffects, type CatalystQuality } from './catalyst';
 import { readSourceLines, type SourceLine } from './source-lines';
 import { statThresholdFor } from './threshold';
 import type { DraftStat, StatDomainChoice } from './types';
@@ -54,6 +55,8 @@ interface Contribution {
   key: string;
   line: SourceLine;
   value: number;
+  /** 觸媒還原到 0% 品質後的數值 */
+  baseline: number;
   pseudo: boolean;
   qualifies: boolean;
 }
@@ -90,14 +93,20 @@ function contributionsOf(
   line: SourceLine,
   version: PoeVersion,
   englishStatText: (statId: string) => string | undefined,
+  catalyst: CatalystQuality | undefined,
 ): Contribution[] {
   const qualifies = qualifiesAsReference(line, version);
+  const scale =
+    catalyst && catalystAffects(catalyst.family, line, englishStatText)
+      ? 1 / (1 + catalyst.quality / 100)
+      : 1;
   const pseudo = pseudoOf(line.category, line.statId, englishStatText, version);
   if (pseudo) {
     return pseudo.map(({ id, weight }) => ({
       key: id,
       line,
       value: line.value * weight,
+      baseline: line.value * weight * scale,
       pseudo: true,
       qualifies,
     }));
@@ -107,6 +116,7 @@ function contributionsOf(
       key: searchIdOf(line.category, line.statId),
       line,
       value: line.value,
+      baseline: line.value * scale,
       pseudo: false,
       qualifies,
     },
@@ -128,6 +138,7 @@ const roundValue = (value: number): number => Math.round(value * 100) / 100;
 
 function toDraftStat(key: string, parts: readonly Contribution[], tolerance: number): DraftStat {
   const value = roundValue(parts.reduce((sum, part) => sum + part.value, 0));
+  const baseline = roundValue(parts.reduce((sum, part) => sum + part.baseline, 0));
   const tiers = parts.flatMap((part) => (part.line.tier !== undefined ? [part.line.tier] : []));
   const pseudo = parts[0].pseudo;
   const valueless = !pseudo && parts.every((part) => part.line.valueless === true);
@@ -143,10 +154,11 @@ function toDraftStat(key: string, parts: readonly Contribution[], tolerance: num
     role: parts.some((part) => part.qualifies) ? 'reference' : 'ignored',
     domain: 'any',
     ...(domains ? { domains } : {}),
-    ...(valueless ? {} : { threshold: statThresholdFor(value, tolerance) }),
+    ...(valueless ? {} : { threshold: statThresholdFor(baseline, tolerance) }),
     customized: false,
     pseudo,
     ...(crafted ? { crafted: true } : {}),
+    ...(!valueless && baseline !== value ? { baselineValue: baseline } : {}),
   };
 }
 
@@ -156,11 +168,18 @@ export function deriveDraftStats(
     version: PoeVersion;
     tolerance: number;
     englishStatText: (statId: string) => string | undefined;
+    /** PoE 1 飾品的觸媒品質：受影響詞綴的門檻還原到 0% 品質 */
+    catalyst?: CatalystQuality;
   },
 ): DraftStat[] {
   const groups = new Map<string, Contribution[]>();
   for (const line of readSourceLines(item)) {
-    for (const part of contributionsOf(line, options.version, options.englishStatText)) {
+    for (const part of contributionsOf(
+      line,
+      options.version,
+      options.englishStatText,
+      options.catalyst,
+    )) {
       groups.set(part.key, [...(groups.get(part.key) ?? []), part]);
     }
   }

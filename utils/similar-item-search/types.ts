@@ -3,6 +3,7 @@
  * 草稿從 Source Item 推導、只活在面板開著的期間，不寫進儲存（ADR-0008）。
  */
 import type { PoeVersion } from '../trade-context';
+import type { CatalystQuality } from './catalyst';
 
 /** 一個 stat 在草稿裡的角色：必要（and 群組）、參考（加權群組，計入 Similarity）、忽略 */
 export type StatRole = 'required' | 'reference' | 'ignored';
@@ -60,6 +61,11 @@ export interface DraftStat {
   pseudo: boolean;
   /** Source Item 上至少有一行是工藝（`crafted`）詞綴；craft 探測優先挑這種詞綴 */
   crafted?: boolean;
+  /**
+   * PoE 1 飾品觸媒還原到 0% 品質的基準值（只在有詞綴受觸媒影響時存在）：
+   * 容忍度門檻與 `count` 軟下限以它計算，Similarity 目標仍是 `value`。
+   */
+  baselineValue?: number;
 }
 
 export interface DraftProperty {
@@ -87,6 +93,8 @@ export interface SimilarSearchDraft {
   status: string;
   stats: DraftStat[];
   properties: DraftProperty[];
+  /** PoE 1 飾品 Source Item 的觸媒品質；Craft Plan 對未上觸媒的候選物品計入同種觸媒 */
+  catalyst?: CatalystQuality;
 }
 
 export interface SimilarSearchContext {

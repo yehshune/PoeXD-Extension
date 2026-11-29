@@ -99,7 +99,8 @@ export function referenceWeightAtTarget(
 /** `count` 群組的軟下限：來源數值的 55%（負數為上限），使用者門檻更寬時以門檻為準；沒有數字的詞綴不設 */
 function softFloorOf(stat: DraftStat): Bound {
   if (stat.valueless) return {};
-  const soft = thresholdFor(stat.value, COUNT_SOFT_FLOOR);
+  // 飾品觸媒：軟下限以 0% 品質基準計算，不擋掉同階未上觸媒的物品
+  const soft = thresholdFor(stat.baselineValue ?? stat.value, COUNT_SOFT_FLOOR);
   if (soft === 0) return {};
   if (stat.value < 0) {
     return { max: stat.threshold !== undefined ? Math.max(soft, stat.threshold) : soft };

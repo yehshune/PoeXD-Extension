@@ -121,4 +121,37 @@ describe('結果列：Craft Plan 標章與 craftable 詞綴標記', () => {
     )!.parentElement!;
     expect(fire.getAttribute('data-poexd-similar-mark')).toBe('missing');
   });
+
+  it('觸媒步驟與官方工藝台的各種通貨都有可讀的名稱', () => {
+    mountRow('r1');
+    const adapter = new ResultSimilarMarksAdapter(document);
+    adapter.setView(
+      view({
+        ...plan,
+        steps: [
+          {
+            kind: 'catalyst',
+            value: 20,
+            cost: [{ currency: 'prismatic-catalyst', amount: 20 }],
+            estimated: true,
+          },
+          { ...plan.steps[0], cost: [{ currency: 'alch', amount: 2 }], estimated: undefined },
+        ],
+        cost: [
+          { currency: 'prismatic-catalyst', amount: 20 },
+          { currency: 'alch', amount: 2 },
+        ],
+      }),
+    );
+    const badge = document.querySelector<HTMLElement>('.poexd-similar-badge')!;
+    expect(badge.textContent).toBe('Similar 95% · Catalyst+Bench');
+    expect(badge.getAttribute('title')).toBe(
+      [
+        'Craft Plan',
+        '1. Apply catalysts to 20% quality · 20 Prismatic Catalyst',
+        '2. Crafting Bench: +16–20% to Cold Resistance (suffix) · 2 Alchemy',
+        'Craft cost: 20 Prismatic Catalyst + 2 Alchemy (estimated)',
+      ].join('\n'),
+    );
+  });
 });
