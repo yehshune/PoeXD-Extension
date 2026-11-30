@@ -227,7 +227,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
     '当前可用宽度不足，已暂时维持单栏；拉宽窗口或收起侧边栏后会自动启用双栏',
   'settings.autoHideOfficialHeader.label': '自动收起顶部官方标头',
   'settings.autoHideOfficialHeader.tooltip':
-    '先收起顶部账号、金币、Logo 与语系列以增加可视高度（单栏与双栏模式皆适用）；鼠标移到顶部中央把手即可下拉显示',
+    '先收起顶部账号、金币与语系列以增加可视高度（单栏与双栏模式皆适用），仅保留顶部中央官方 Logo；鼠标移到 Logo 上即可下拉显示完整标头',
   'settings.autoHideOfficialHeader.keywords': '标头 顶部 隐藏 账号 金币 语系 Logo 高度',
   'settings.twoColumnMaxWidth.label': '布局最大宽度',
   'settings.twoColumnMaxWidth.tooltip':
@@ -239,7 +239,6 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'twoColumnLayout.splitter.ariaLabel': '拖拽调整筛选栏宽度，双击重置',
   'twoColumnLayout.collapse.tooltip': '收起筛选栏',
   'twoColumnLayout.expand.tooltip': '展开筛选栏',
-  'twoColumnLayout.headerPullTab.tooltip': '显示官方顶部栏（账号／金币／语系）',
   'twoColumnLayout.scrollTop.tooltip': '回到结果顶端',
 
   'settings.marketTranslation.label': '市集汉化',

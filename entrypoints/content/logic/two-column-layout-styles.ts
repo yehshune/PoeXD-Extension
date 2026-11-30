@@ -30,7 +30,6 @@ import {
   TWO_COLUMN_RESULTS_ATTR,
   TWO_COLUMN_SPLITTER_CLASS,
   TWO_COLUMN_COLLAPSE_BTN_CLASS,
-  TWO_COLUMN_HEADER_TAB_CLASS,
   TWO_COLUMN_HEADER_BACKDROP_CLASS,
   TWO_COLUMN_TOP_BTN_CLASS,
 } from '@/utils/two-column-dom-contract';
@@ -48,7 +47,6 @@ export {
   TWO_COLUMN_RESULTS_ATTR,
   TWO_COLUMN_SPLITTER_CLASS,
   TWO_COLUMN_COLLAPSE_BTN_CLASS,
-  TWO_COLUMN_HEADER_TAB_CLASS,
   TWO_COLUMN_HEADER_BACKDROP_CLASS,
   TWO_COLUMN_TOP_BTN_CLASS,
 };
@@ -142,18 +140,13 @@ export function buildTwoColumnLayoutCss(): string {
       max-width: 72px !important;
     }
 
-    /* 自動收合頂部官方標頭（單欄／雙欄共用；市集原生暗黑／暖金風格，不使用 PoeXD 側欄主題） */
+    /* 自動收合頂部官方標頭（單欄／雙欄共用；保留頂部中央官方 Logo，hover Logo 時顯示完整標頭） */
     ${HIDE_HEADER_SCOPE} .wrapper {
       position: relative !important;
     }
 
-    ${HIDE_HEADER_SCOPE} .wrapper > .logo a {
-      max-width: 72px !important;
-    }
-
     ${HIDE_HEADER_SCOPE} .wrapper > #statusBar,
     ${HIDE_HEADER_SCOPE} .wrapper > .linkBack,
-    ${HIDE_HEADER_SCOPE} .wrapper > .logo,
     ${HIDE_HEADER_SCOPE} .wrapper > .language-select {
       position: absolute !important;
       z-index: 42 !important;
@@ -175,12 +168,38 @@ export function buildTwoColumnLayoutCss(): string {
     }
 
     ${HIDE_HEADER_SCOPE} .wrapper > .logo {
+      position: absolute !important;
       top: 4px !important;
       left: 50% !important;
       width: auto !important;
-      height: 62px !important;
+      height: 40px !important;
+      padding: 0 !important;
       margin: 0 !important;
-      transform: translate(-50%, -16px) !important;
+      z-index: 43 !important;
+      opacity: 1 !important;
+      pointer-events: auto !important;
+      transform: translateX(-50%) !important;
+      transition: top 0.16s ease, height 0.16s ease !important;
+    }
+
+    ${HIDE_HEADER_SCOPE} .wrapper > .logo a {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      width: auto !important;
+      max-width: none !important;
+      height: 100% !important;
+      margin: 0 !important;
+      padding: 0 !important;
+    }
+
+    ${HIDE_HEADER_SCOPE} .wrapper > .logo img {
+      display: block !important;
+      width: auto !important;
+      height: 100% !important;
+      max-width: 120px !important;
+      max-height: 100% !important;
+      object-fit: contain !important;
     }
 
     ${HIDE_HEADER_SCOPE} .wrapper > .language-select {
@@ -205,36 +224,13 @@ export function buildTwoColumnLayoutCss(): string {
       transition: opacity 0.16s ease, transform 0.16s ease !important;
     }
 
-    ${HIDE_HEADER_SCOPE} .wrapper > .${TWO_COLUMN_HEADER_TAB_CLASS} {
-      position: absolute !important;
-      top: 0 !important;
-      left: 50% !important;
-      transform: translateX(-50%) !important;
-      width: 112px !important;
-      height: 14px !important;
-      padding: 0 !important;
-      margin: 0 !important;
-      z-index: 43 !important;
-      display: inline-flex !important;
-      align-items: center !important;
-      justify-content: center !important;
-      border: 1px solid oklch(0.36 0.008 250) !important;
-      border-top: 0 !important;
-      border-radius: 0 !important;
-      background: oklch(0.18 0.005 250) !important;
-      color: oklch(0.858 0.068 82.8) !important;
-      cursor: pointer !important;
-      transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, opacity 0.15s ease !important;
-    }
-
-    ${HIDE_HEADER_SCOPE} .wrapper > .${TWO_COLUMN_HEADER_TAB_CLASS}:hover {
-      background: oklch(0.26 0.006 250) !important;
-      border-color: oklch(0.52 0.04 76) !important;
-      color: oklch(0.95 0.025 82) !important;
-    }
-
     ${HIDE_HEADER_SCOPE} #trade > .navigation {
       padding-top: 8px !important;
+    }
+
+    ${HIDE_HEADER_SCOPE} #trade > .navigation > .nav-tabs,
+    ${ACTIVE_SCOPE} #trade > .navigation > .nav-tabs {
+      border-bottom: none !important;
     }
 
     ${HEADER_OPEN_SCOPE} .wrapper > .${TWO_COLUMN_HEADER_BACKDROP_CLASS} {
@@ -252,14 +248,12 @@ export function buildTwoColumnLayoutCss(): string {
     }
 
     ${HEADER_OPEN_SCOPE} .wrapper > .logo {
-      opacity: 1 !important;
-      pointer-events: auto !important;
-      transform: translate(-50%, 0) !important;
+      top: 9px !important;
+      height: 54px !important;
     }
 
-    ${HEADER_OPEN_SCOPE} .wrapper > .${TWO_COLUMN_HEADER_TAB_CLASS} {
-      opacity: 0 !important;
-      pointer-events: none !important;
+    ${HEADER_OPEN_SCOPE} .wrapper > .logo img {
+      max-width: 140px !important;
     }
 
     ${ACTIVE_SCOPE} #trade {
@@ -320,7 +314,7 @@ export function buildTwoColumnLayoutCss(): string {
       flex-direction: column !important;
       box-sizing: border-box !important;
       background: oklch(0.115 0.005 250) !important;
-      border: 1px solid oklch(0.27 0.008 250) !important;
+      border: none !important;
       overflow: visible !important;
     }
 

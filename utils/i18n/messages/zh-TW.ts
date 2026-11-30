@@ -225,7 +225,7 @@ export const ZH_TW_MESSAGES = {
     '目前可用寬度不足，已暫時維持單欄；拉寬視窗或收合側邊欄後會自動啟用雙欄',
   'settings.autoHideOfficialHeader.label': '自動收合頂部官方標頭',
   'settings.autoHideOfficialHeader.tooltip':
-    '先收起頂部帳號、金幣、Logo 與語系列以增加可視高度（單欄與雙欄模式皆適用）；滑鼠移到頂部中央把手即可下拉顯示',
+    '先收起頂部帳號、金幣與語系列以增加可視高度（單欄與雙欄模式皆適用），僅保留頂部中央官方 Logo；滑鼠移到 Logo 上即可下拉顯示完整標頭',
   'settings.autoHideOfficialHeader.keywords': '標頭 頂部 隱藏 帳號 金幣 語系 Logo 高度',
   'settings.twoColumnMaxWidth.label': '版面最大寬度',
   'settings.twoColumnMaxWidth.tooltip':
@@ -237,7 +237,6 @@ export const ZH_TW_MESSAGES = {
   'twoColumnLayout.splitter.ariaLabel': '拖曳調整篩選欄寬度，雙擊重設',
   'twoColumnLayout.collapse.tooltip': '收合篩選欄',
   'twoColumnLayout.expand.tooltip': '展開篩選欄',
-  'twoColumnLayout.headerPullTab.tooltip': '顯示官方頂部列（帳號／金幣／語系）',
   'twoColumnLayout.scrollTop.tooltip': '回到結果頂端',
 
   'settings.marketTranslation.label': '市集漢化',

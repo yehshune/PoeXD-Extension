@@ -232,7 +232,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Window space is currently too narrow, staying in single-column; widen the window or collapse the sidebar to activate two-column layout',
   'settings.autoHideOfficialHeader.label': 'Auto-Hide Top Official Header',
   'settings.autoHideOfficialHeader.tooltip':
-    'Hide the top account, gold, logo and language bar in both single- and two-column layouts for more vertical space; hover the top-center handle to reveal it',
+    'Hide the top account, gold, and language bar in both single- and two-column layouts for more vertical space while keeping the top-center official logo visible; hover the logo to reveal the full header',
   'settings.autoHideOfficialHeader.keywords': 'header top hide account gold logo language height',
   'settings.twoColumnMaxWidth.label': 'Max Layout Width',
   'settings.twoColumnMaxWidth.tooltip':
@@ -244,7 +244,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'twoColumnLayout.splitter.ariaLabel': 'Drag to resize filter column, double-click to reset',
   'twoColumnLayout.collapse.tooltip': 'Collapse filters column',
   'twoColumnLayout.expand.tooltip': 'Expand filters column',
-  'twoColumnLayout.headerPullTab.tooltip': 'Show official top bar (account / gold / language)',
   'twoColumnLayout.scrollTop.tooltip': 'Scroll back to top',
 
   'settings.marketTranslation.label': 'Chinese Trade Site',

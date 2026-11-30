@@ -16,6 +16,5 @@ export const TWO_COLUMN_FILTERS_ATTR = 'data-poexd-two-col-filters';
 export const TWO_COLUMN_RESULTS_ATTR = 'data-poexd-two-col-results';
 export const TWO_COLUMN_SPLITTER_CLASS = 'poexd-two-col-splitter';
 export const TWO_COLUMN_COLLAPSE_BTN_CLASS = 'poexd-two-col-collapse-btn';
-export const TWO_COLUMN_HEADER_TAB_CLASS = 'poexd-two-col-header-tab';
 export const TWO_COLUMN_HEADER_BACKDROP_CLASS = 'poexd-two-col-header-backdrop';
 export const TWO_COLUMN_TOP_BTN_CLASS = 'poexd-two-col-top-btn';

@@ -7,8 +7,8 @@ import {
   TWO_COLUMN_COLLAPSE_BTN_CLASS,
   TWO_COLUMN_CONTROLS_ATTR,
   TWO_COLUMN_FILTERS_ATTR,
+  TWO_COLUMN_HEADER_BACKDROP_CLASS,
   TWO_COLUMN_HEADER_OPEN_ATTR,
-  TWO_COLUMN_HEADER_TAB_CLASS,
   TWO_COLUMN_HIDE_HEADER_ATTR,
   TWO_COLUMN_RESULTS_ATTR,
   TWO_COLUMN_SEARCH_BAR_ATTR,
@@ -245,6 +245,12 @@ describe('createTwoColumnLayoutController', () => {
     expect(css).toContain('max-width: 760px !important;');
     expect(css).toContain('clamp(280px, 42vh, 460px)');
     expect(css).toContain('text-overflow: ellipsis !important;');
+    expect(css).toContain('.wrapper > .logo');
+    expect(css).toContain('padding-top: 8px !important;');
+    expect(css).toContain('#trade > .navigation > .nav-tabs');
+    expect(css).toContain('border-bottom: none !important;');
+    expect(css).toContain('border: none !important;');
+    expect(css).not.toContain('poexd-two-col-header-tab');
     expect(css).not.toContain('repeat(3, minmax(0, 1fr))');
     expect(css).not.toContain('.search-advanced-pane.brown {\n      order: -1');
     // 寬度與上限改由 inline 樣式寫在 #trade／.wrapper，CSS 不再引用 <html> 變數
@@ -279,20 +285,33 @@ describe('createTwoColumnLayoutController', () => {
     expect(document.documentElement.getAttribute(TWO_COLUMN_HIDE_HEADER_ATTR)).toBe('true');
     expect(document.getElementById(TWO_COLUMN_STYLE_ID)).not.toBeNull();
 
-    const headerTab = document.querySelector<HTMLButtonElement>(`.${TWO_COLUMN_HEADER_TAB_CLASS}`);
-    expect(headerTab).not.toBeNull();
-    headerTab!.dispatchEvent(new Event('pointerenter'));
+    const officialLogo = document.querySelector<HTMLElement>('.wrapper > .logo')!;
+    const headerBackdrop = document.querySelector<HTMLElement>(
+      `.${TWO_COLUMN_HEADER_BACKDROP_CLASS}`,
+    )!;
+    const statusBar = document.querySelector<HTMLElement>('#statusBar')!;
+    expect(officialLogo).not.toBeNull();
+    expect(headerBackdrop).not.toBeNull();
+    expect(document.querySelector('.poexd-two-col-header-tab')).toBeNull();
+
+    officialLogo.dispatchEvent(new Event('pointerenter'));
     expect(document.documentElement.hasAttribute(TWO_COLUMN_HEADER_OPEN_ATTR)).toBe(false);
     vi.advanceTimersByTime(150);
     expect(document.documentElement.getAttribute(TWO_COLUMN_HEADER_OPEN_ATTR)).toBe('true');
 
-    headerTab!.dispatchEvent(new Event('pointerleave'));
+    // Moving pointer from official logo onto backdrop/statusBar keeps header revealed
+    officialLogo.dispatchEvent(new Event('pointerleave'));
+    statusBar.dispatchEvent(new Event('pointerenter'));
+    vi.advanceTimersByTime(300);
+    expect(document.documentElement.getAttribute(TWO_COLUMN_HEADER_OPEN_ATTR)).toBe('true');
+
+    statusBar.dispatchEvent(new Event('pointerleave'));
     vi.advanceTimersByTime(300);
     expect(document.documentElement.hasAttribute(TWO_COLUMN_HEADER_OPEN_ATTR)).toBe(false);
 
     controller.applyConfig({ autoHideHeader: false });
     expect(document.documentElement.hasAttribute(TWO_COLUMN_HIDE_HEADER_ATTR)).toBe(false);
-    expect(document.querySelector(`.${TWO_COLUMN_HEADER_TAB_CLASS}`)).toBeNull();
+    expect(document.querySelector(`.${TWO_COLUMN_HEADER_BACKDROP_CLASS}`)).toBeNull();
 
     const splitter = document.querySelector<HTMLElement>(`.${TWO_COLUMN_SPLITTER_CLASS}`);
     const collapseBtn = document.querySelector<HTMLButtonElement>(
@@ -413,7 +432,7 @@ describe('createTwoColumnLayoutController', () => {
     controller.applyConfig({ enabled: false, autoHideHeader: true });
     expect(document.documentElement.hasAttribute(TWO_COLUMN_ATTR)).toBe(false);
     expect(document.documentElement.getAttribute(TWO_COLUMN_HIDE_HEADER_ATTR)).toBe('true');
-    expect(document.querySelector(`.${TWO_COLUMN_HEADER_TAB_CLASS}`)).not.toBeNull();
+    expect(document.querySelector(`.${TWO_COLUMN_HEADER_BACKDROP_CLASS}`)).not.toBeNull();
     expect(document.getElementById(TWO_COLUMN_STYLE_ID)).not.toBeNull();
 
     // Narrow fallback sets TWO_COLUMN_NARROW_ATTR while keeping single-column header hide intact
@@ -425,7 +444,7 @@ describe('createTwoColumnLayoutController', () => {
     // Disabling autoHideHeader removes header controls while keeping narrow marker for two-column
     controller.applyConfig({ autoHideHeader: false });
     expect(document.documentElement.hasAttribute(TWO_COLUMN_HIDE_HEADER_ATTR)).toBe(false);
-    expect(document.querySelector(`.${TWO_COLUMN_HEADER_TAB_CLASS}`)).toBeNull();
+    expect(document.querySelector(`.${TWO_COLUMN_HEADER_BACKDROP_CLASS}`)).toBeNull();
     expect(document.documentElement.getAttribute(TWO_COLUMN_NARROW_ATTR)).toBe('true');
 
     // Disabling two-column clears narrow marker too
@@ -458,7 +477,7 @@ describe('createTwoColumnLayoutController', () => {
       await Promise.resolve();
 
       expect(document.documentElement.getAttribute(TWO_COLUMN_HIDE_HEADER_ATTR)).toBe('true');
-      expect(document.querySelector(`.${TWO_COLUMN_HEADER_TAB_CLASS}`)).not.toBeNull();
+      expect(document.querySelector(`.${TWO_COLUMN_HEADER_BACKDROP_CLASS}`)).not.toBeNull();
       expect(disconnectSpy.mock.calls.length).toBeGreaterThan(disconnectsBefore);
 
       // Re-syncing while .wrapper exists (still no #trade) does not re-attach a body observer

@@ -32,7 +32,6 @@ import {
   TWO_COLUMN_FILTERS_ATTR,
   TWO_COLUMN_HEADER_BACKDROP_CLASS,
   TWO_COLUMN_HEADER_OPEN_ATTR,
-  TWO_COLUMN_HEADER_TAB_CLASS,
   TWO_COLUMN_HIDE_HEADER_ATTR,
   TWO_COLUMN_RESULTS_ATTR,
   TWO_COLUMN_SEARCH_BAR_ATTR,
@@ -51,7 +50,6 @@ export {
   TWO_COLUMN_FILTERS_ATTR,
   TWO_COLUMN_HEADER_BACKDROP_CLASS,
   TWO_COLUMN_HEADER_OPEN_ATTR,
-  TWO_COLUMN_HEADER_TAB_CLASS,
   TWO_COLUMN_HIDE_HEADER_ATTR,
   TWO_COLUMN_RESULTS_ATTR,
   TWO_COLUMN_SEARCH_BAR_ATTR,
@@ -61,8 +59,9 @@ export {
   buildTwoColumnLayoutCss,
 };
 
-const OFFICIAL_HEADER_SELECTOR =
-  '.wrapper > #statusBar, .wrapper > .linkBack, .wrapper > .logo, .wrapper > .language-select';
+const OFFICIAL_HEADER_TRIGGER_SELECTOR = '.wrapper > .logo';
+const OFFICIAL_HEADER_OVERLAY_SELECTOR =
+  '.wrapper > #statusBar, .wrapper > .linkBack, .wrapper > .language-select';
 const LOAD_MORE_BTN_SELECTOR = '.results .controls .load-more-btn, .results .load-more-btn';
 const LOAD_MORE_TRIGGER_MARGIN_PX = 240;
 const LOAD_MORE_COOLDOWN_MS = 1200;
@@ -84,7 +83,6 @@ const CHEVRON_SVG_ATTRS = {
 
 const CHEVRON_LEFT_PATHS = ['m15 18-6-6 6-6'] as const;
 const CHEVRON_RIGHT_PATHS = ['m9 18 6-6-6-6'] as const;
-const CHEVRON_DOWN_PATHS = ['m6 9 6 6 6-6'] as const;
 const CHEVRON_UP_PATHS = ['m18 15-6-6-6 6'] as const;
 
 export interface TwoColumnLayoutConfig {
@@ -129,7 +127,6 @@ export function createTwoColumnLayoutController(
   let styleEl: HTMLStyleElement | null = null;
   let splitterEl: HTMLDivElement | null = null;
   let collapseBtnEl: HTMLButtonElement | null = null;
-  let headerTabEl: HTMLButtonElement | null = null;
   let headerBackdropEl: HTMLDivElement | null = null;
   let topBtnEl: HTMLButtonElement | null = null;
   let topBtnVisible = false;
@@ -164,6 +161,7 @@ export function createTwoColumnLayoutController(
   let headerOpenTimer: ReturnType<typeof setTimeout> | null = null;
   let headerCloseTimer: ReturnType<typeof setTimeout> | null = null;
   let headerHoverCleanups: (() => void)[] = [];
+  const attachedHeaderEls = new Set<HTMLElement>();
 
   let eventCleanups: (() => void)[] = [];
   let listenersAttached = false;
@@ -275,7 +273,6 @@ export function createTwoColumnLayoutController(
 
   const updateControlsLocale = () => {
     if (splitterEl) setLabelIfChanged(splitterEl, t('twoColumnLayout.splitter.ariaLabel'));
-    if (headerTabEl) setLabelIfChanged(headerTabEl, t('twoColumnLayout.headerPullTab.tooltip'));
     if (topBtnEl) setLabelIfChanged(topBtnEl, t('twoColumnLayout.scrollTop.tooltip'));
     updateCollapseButtonUi();
   };
@@ -305,6 +302,9 @@ export function createTwoColumnLayoutController(
     }
   };
 
+  const isHeaderRevealed = () =>
+    doc.documentElement.getAttribute(TWO_COLUMN_HEADER_OPEN_ATTR) === 'true';
+
   const setHeaderRevealed = (open: boolean) => {
     setRootAttr(TWO_COLUMN_HEADER_OPEN_ATTR, open ? 'true' : null);
   };
@@ -329,13 +329,25 @@ export function createTwoColumnLayoutController(
     }, HEADER_CLOSE_DELAY_MS);
   };
 
+  const onOverlayEnter = () => {
+    clearHeaderTimers();
+    setHeaderRevealed(true);
+  };
+  const onOverlayLeave = () => scheduleHeaderClose();
+  const onLogoEnter = () => {
+    if (isHeaderRevealed()) {
+      onOverlayEnter();
+    } else {
+      scheduleHeaderOpen(false);
+    }
+  };
+
   const detachHeaderControls = () => {
     clearHeaderTimers();
     setHeaderRevealed(false);
     headerHoverCleanups.forEach((fn) => fn());
     headerHoverCleanups = [];
-    headerTabEl?.remove();
-    headerTabEl = null;
+    attachedHeaderEls.clear();
     headerBackdropEl?.remove();
     headerBackdropEl = null;
   };
@@ -354,60 +366,42 @@ export function createTwoColumnLayoutController(
     }
 
     setRootAttr(TWO_COLUMN_HIDE_HEADER_ATTR, 'true');
-    if (headerTabEl && headerTabEl.parentElement === wrapper && headerBackdropEl?.isConnected) {
-      return;
+
+    if (!headerBackdropEl || headerBackdropEl.parentElement !== wrapper) {
+      detachHeaderControls();
+      const backdrop = doc.createElement('div');
+      backdrop.className = TWO_COLUMN_HEADER_BACKDROP_CLASS;
+      backdrop.addEventListener('pointerenter', onOverlayEnter);
+      backdrop.addEventListener('pointerleave', onOverlayLeave);
+      headerHoverCleanups.push(
+        () => backdrop.removeEventListener('pointerenter', onOverlayEnter),
+        () => backdrop.removeEventListener('pointerleave', onOverlayLeave),
+      );
+      wrapper.prepend(backdrop);
+      headerBackdropEl = backdrop;
     }
 
-    detachHeaderControls();
+    const logoEl = doc.querySelector<HTMLElement>(OFFICIAL_HEADER_TRIGGER_SELECTOR);
+    if (logoEl && !attachedHeaderEls.has(logoEl)) {
+      logoEl.addEventListener('pointerenter', onLogoEnter);
+      logoEl.addEventListener('pointerleave', onOverlayLeave);
+      attachedHeaderEls.add(logoEl);
+      headerHoverCleanups.push(() => {
+        logoEl.removeEventListener('pointerenter', onLogoEnter);
+        logoEl.removeEventListener('pointerleave', onOverlayLeave);
+      });
+    }
 
-    const backdrop = doc.createElement('div');
-    backdrop.className = TWO_COLUMN_HEADER_BACKDROP_CLASS;
-
-    const tab = doc.createElement('button');
-    tab.type = 'button';
-    tab.className = TWO_COLUMN_HEADER_TAB_CLASS;
-    tab.appendChild(createSvgIcon({ attrs: CHEVRON_SVG_ATTRS, paths: CHEVRON_DOWN_PATHS }, doc));
-
-    const onTabEnter = () => scheduleHeaderOpen(false);
-    const onTabClick = (event: MouseEvent) => {
-      event.preventDefault();
-      scheduleHeaderOpen(true);
-    };
-    const onOverlayEnter = () => {
-      clearHeaderTimers();
-      setHeaderRevealed(true);
-    };
-    const onOverlayLeave = () => scheduleHeaderClose();
-
-    tab.addEventListener('pointerenter', onTabEnter);
-    tab.addEventListener('pointerleave', onOverlayLeave);
-    tab.addEventListener('click', onTabClick);
-    backdrop.addEventListener('pointerenter', onOverlayEnter);
-    backdrop.addEventListener('pointerleave', onOverlayLeave);
-
-    const cleanups: (() => void)[] = [
-      () => tab.removeEventListener('pointerenter', onTabEnter),
-      () => tab.removeEventListener('pointerleave', onOverlayLeave),
-      () => tab.removeEventListener('click', onTabClick),
-      () => backdrop.removeEventListener('pointerenter', onOverlayEnter),
-      () => backdrop.removeEventListener('pointerleave', onOverlayLeave),
-    ];
-
-    doc.querySelectorAll<HTMLElement>(OFFICIAL_HEADER_SELECTOR).forEach((el) => {
+    doc.querySelectorAll<HTMLElement>(OFFICIAL_HEADER_OVERLAY_SELECTOR).forEach((el) => {
+      if (attachedHeaderEls.has(el)) return;
       el.addEventListener('pointerenter', onOverlayEnter);
       el.addEventListener('pointerleave', onOverlayLeave);
-      cleanups.push(() => {
+      attachedHeaderEls.add(el);
+      headerHoverCleanups.push(() => {
         el.removeEventListener('pointerenter', onOverlayEnter);
         el.removeEventListener('pointerleave', onOverlayLeave);
       });
     });
-
-    wrapper.prepend(backdrop);
-    wrapper.prepend(tab);
-    headerBackdropEl = backdrop;
-    headerTabEl = tab;
-    headerHoverCleanups = cleanups;
-    updateControlsLocale();
   };
 
   const cancelPendingScrollRaf = () => {
