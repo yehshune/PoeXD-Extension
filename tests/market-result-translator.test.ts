@@ -1035,4 +1035,78 @@ describe('createResultTranslator：技能寶石按需懶載入與 PoE 2 SkillGem
       '螺旋長矛',
     ]);
   });
+
+  it('翻譯最後通牒雕刻的需求獻祭（多節點品名＋數量）、獎勵敘述與挑戰名稱', () => {
+    document.body.innerHTML = `
+      <div class="item-popup">
+        <div class="item-popup__content">
+          <div class="item-property"><span class="lc"><span>Challenge</span>: <span>Defeat waves of enemies</span></span></div>
+          <div class="item-property"><span class="lc" type="51"><span>Requires Sacrifice: <span style="color: var(--colour-divination)">The Immortal Resolve</span> <span style="color: var(--colour-reward-quantity)">x3</span></span></span></div>
+          <div class="item-property"><span class="lc" type="52"><span>Reward: <span>Doubles sacrificed Divination Cards</span></span></span></div>
+        </div>
+      </div>`;
+    createResultTranslator({
+      ...DATA,
+      items: {
+        ...DATA.items,
+        'the immortal resolve': '不朽決心',
+      },
+      labels: {
+        ...DATA.labels,
+        Challenge: '挑戰',
+        'Defeat waves of enemies': '擊敗數波怪物',
+        'Doubles sacrificed Divination Cards': '翻倍獻祭的命運卡',
+      },
+      templates: [
+        ['Requires Sacrifice: {0}', '需求獻祭: {0}'],
+        ['Reward: {0}', '獎勵: {0}'],
+        ['Requires {0}', '需要 {0}'],
+      ],
+    }).translate(document.body);
+
+    expect(texts('.item-property')).toEqual([
+      '挑戰: 擊敗數波怪物',
+      '需求獻祭: 不朽決心 x3',
+      '獎勵: 翻倍獻祭的命運卡',
+    ]);
+  });
+
+  it('永恆珠寶（pseudo_timeless_jewel_*）透過 extraModLines 補翻雙行詞綴並支援英文副標', () => {
+    document.body.innerHTML = `
+      <div class="item-popup__content">
+        <div class="item-mod item-mod--explicit">
+          <span data-field="stat.explicit.pseudo_timeless_jewel_ahuana" class="s lc"><span>Bathed in the blood of 5277 sacrificed in the name of Mazcotl</span><br><span>Passives in radius are Conquered by the Vaal</span></span>
+        </div>
+      </div>`;
+    createResultTranslator(
+      {
+        ...DATA,
+        tradeStats: {
+          en: {
+            'explicit.pseudo_timeless_jewel_ahuana':
+              'Bathed in the blood of # sacrificed in the name of Ahuana',
+          },
+          localized: {
+            'explicit.pseudo_timeless_jewel_ahuana': '浸泡在以阿呼阿娜之名獻祭的 # 條生命中',
+          },
+        },
+        extraModLines: {
+          '999001': [
+            [
+              'Bathed in the blood of {0:d} sacrificed in the name of Mazcotl\\nPassives in radius are Conquered by the Vaal',
+              '浸泡在以瑪茲科特爾之名獻祭的{0:d}條生命中\\n範圍內的天賦臣服於瓦爾',
+            ],
+          ],
+        },
+      },
+      { resultBilingual: true },
+    ).translate(document.body);
+
+    expect(document.querySelector('[data-field="stat.explicit.pseudo_timeless_jewel_ahuana"]')?.textContent).toBe(
+      '浸泡在以瑪茲科特爾之名獻祭的5277條生命中範圍內的天賦臣服於瓦爾',
+    );
+    expect(document.querySelector(`.${RESULT_MOD_ENGLISH_SUBTITLE_CLASS}`)?.textContent).toBe(
+      'Bathed in the blood of 5277 sacrificed in the name of Mazcotl\nPassives in radius are Conquered by the Vaal',
+    );
+  });
 });

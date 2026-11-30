@@ -448,12 +448,8 @@ export function createResultTranslator(
       removeSubtitle(element);
       return;
     }
-    const candidates = pairsFor(field[1], field[2].match(STAT_HASH)?.[1]);
-    if (!candidates.length) {
-      originalEnglish.delete(element);
-      removeSubtitle(element);
-      return;
-    }
+    const hash = field[2].match(STAT_HASH)?.[1];
+    const candidates = pairsFor(field[1], hash);
     const nodes = textNodesOf(element);
     if (!nodes.length || nodes.every(isCurrent)) {
       syncSubtitle(element);
@@ -461,9 +457,9 @@ export function createResultTranslator(
     }
     const byLine = element.querySelector('br') !== null;
     const english = nodes.map((node) => node.data).join(byLine ? '\n' : '');
-    for (const pairs of candidates) {
+    const apply = (pairs: ModLinePairs | undefined): boolean => {
       const translated = translateModLine(english, pairs);
-      if (translated === null) continue;
+      if (translated === null) return false;
       distribute(nodes, translated, byLine).forEach((text, i) => setText(nodes[i], text));
       const trimmedEnglish = english.trim();
       if (trimmedEnglish && translated.trim() !== trimmedEnglish) {
@@ -473,8 +469,13 @@ export function createResultTranslator(
         originalEnglish.delete(element);
         removeSubtitle(element);
       }
-      return;
+      return true;
+    };
+    for (const pairs of candidates) {
+      if (apply(pairs)) return;
     }
+    // 非 stat_<hash> 的代碼（例如永恆珠寶 pseudo_timeless_jewel_*）若市集寫法不完整，改比對遊戲寫法句型表
+    if (!hash && apply(pairsForSentence(english))) return;
     originalEnglish.delete(element);
     removeSubtitle(element);
   };
@@ -626,17 +627,36 @@ export function createResultTranslator(
     }
   };
 
+  const findSlotSpan = (nodes: Text[], startAt: number, target: string): [number, number] | null => {
+    for (let i = startAt; i < nodes.length; i++) {
+      if (normalizeSpace(nodes[i].data) === target) return [i, i];
+    }
+    for (let start = startAt; start < nodes.length; start++) {
+      if (!nodes[start].data.trim()) continue;
+      let joined = '';
+      for (let end = start; end < nodes.length; end++) {
+        joined += nodes[end].data;
+        if (!nodes[end].data.trim()) continue;
+        if (normalizeSpace(joined) === target) return [start, end];
+      }
+    }
+    return null;
+  };
+
   /**
-   * 整行套用模板。每個數值都要對得到自己的節點（避免開頭是佔位符的模板吞掉標籤），
-   * 整行只有一個文字節點時例外。佔位順序與英文相同且每段文字都有節點可放時，只換文字段、
-   * 保留數值節點（數值的顏色樣式不變）；否則整行寫進第一個節點、其餘清空。
+   * 整行套用模板。每個數值都要對得到自己的節點（或連續數值節點段，如「品名 + 數量」，
+   * 避免開頭是佔位符的模板吞掉標籤），整行只有一個文字節點時例外。佔位順序與英文相同且每段文字
+   * 都有節點可放時，只換文字段、保留數值節點（數值的顏色樣式不變）；否則整行寫進第一個節點、其餘清空。
    */
   const applyLine = (nodes: Text[], match: TemplateMatch): boolean => {
-    const slots: number[] = [];
-    nodes.forEach((node, i) => {
-      const next = match.englishOrder[slots.length];
-      if (next !== undefined && normalizeSpace(node.data) === match.values[next]) slots.push(i);
-    });
+    const slots: Array<[number, number]> = [];
+    let cursor = 0;
+    for (const next of match.englishOrder) {
+      const span = findSlotSpan(nodes, cursor, match.values[next]);
+      if (!span) break;
+      slots.push(span);
+      cursor = span[1] + 1;
+    }
     const complete = slots.length === match.englishOrder.length;
     if (!complete) {
       if (nodes.filter((node) => node.data.trim()).length > 1) return false;
@@ -645,10 +665,11 @@ export function createResultTranslator(
     }
     const gaps: Text[][] = [];
     let previous = -1;
-    for (const slot of [...slots, nodes.length]) {
-      gaps.push(nodes.slice(previous + 1, slot));
-      previous = slot;
+    for (const [start, end] of slots) {
+      gaps.push(nodes.slice(previous + 1, start));
+      previous = end;
     }
+    gaps.push(nodes.slice(previous + 1));
     if (
       match.localizedOrder.join() === match.englishOrder.join() &&
       gaps.every((gap, i) => gap.length > 0 || !match.localizedLiterals[i].trim())
@@ -656,11 +677,14 @@ export function createResultTranslator(
       gaps.forEach((gap, i) =>
         gap.forEach((node, j) => setText(node, j === 0 ? match.localizedLiterals[i] : '')),
       );
-      // 數值節點本身可能是「5 Mana」這類數值加標籤
-      slots.forEach((slot) => {
-        written.delete(nodes[slot]);
-        replace(nodes[slot], (text) => keepPadding(text, lookup.translateText));
-        if (!written.has(nodes[slot])) written.set(nodes[slot], nodes[slot].data);
+      // 數值節點本身可能是「5 Mana」或「品名 + 數量」這類數值加標籤
+      slots.forEach(([start, end]) => {
+        for (let slot = start; slot <= end; slot++) {
+          if (!nodes[slot].data.trim()) continue;
+          written.delete(nodes[slot]);
+          replace(nodes[slot], (text) => keepPadding(text, lookup.translateText));
+          if (!written.has(nodes[slot])) written.set(nodes[slot], nodes[slot].data);
+        }
       });
     } else {
       nodes.forEach((node, i) => setText(node, i === 0 ? match.translated : ''));
