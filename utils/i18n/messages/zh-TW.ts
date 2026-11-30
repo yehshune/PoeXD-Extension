@@ -1993,7 +1993,7 @@ export const ZH_TW_MESSAGES = {
   'similarSearch.craft.short.catalyst': '觸媒',
   'similarSearch.craft.title': '加工方案',
   'similarSearch.craft.step.bench': '工藝台：{stat}（{affix}）',
-  'similarSearch.craft.step.recraft': '洗掉工藝詞綴後重做：{stat}（{affix}）',
+  'similarSearch.craft.step.recraft': '洗掉工藝詞綴「{from}」，重做：{stat}（{affix}）',
   'similarSearch.craft.step.harvest': '豐收轉換抗性：{from} → {to}',
   'similarSearch.craft.step.quality': '品質補到 {quality}%',
   'similarSearch.craft.step.catalyst': '觸媒補到 {quality}%',

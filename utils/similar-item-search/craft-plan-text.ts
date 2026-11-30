@@ -73,25 +73,31 @@ export interface CraftPlanTextOptions {
   translateLine?: CraftLineTranslator;
 }
 
+/** 要顯示的數值：工藝台的 `min`–`max` 範圍，或單一數值 */
+interface StatValue {
+  value?: number;
+  min?: number;
+  max?: number;
+}
+
 /**
  * 詞綴代碼 → 顯示寫法，`#` 換成工藝台的數值範圍（`+71–85 to maximum Life`）。
- * 以單一數值（最大值）的英文行查翻譯，再把譯文裡的該數值換回範圍；翻不到時用英文，查不到模板時以代碼顯示。
+ * 以單一數值（範圍上限）的英文行查翻譯，再把譯文裡的該數值換回範圍；翻不到時用英文，查不到模板時以代碼顯示。
  */
 function statLabel(
   statId: string | undefined,
   statText: CraftStatText,
-  step: CraftStep | undefined,
+  shown: StatValue | undefined,
   options: CraftPlanTextOptions,
 ): string {
   if (!statId) return '';
   const template = statText(statId);
   if (!template) return statId;
-  if (step?.value === undefined) return options.translateLine?.(template) ?? template;
-  const single = roundAmount(step.value);
-  const range =
-    step.min !== undefined && step.min !== step.value
-      ? `${roundAmount(step.min)}–${single}`
-      : single;
+  const high = shown?.max ?? shown?.value;
+  if (high === undefined) return options.translateLine?.(template) ?? template;
+  const single = roundAmount(high);
+  const low = shown?.min;
+  const range = low !== undefined && low !== high ? `${roundAmount(low)}–${single}` : single;
   const translated = options.translateLine?.(template.replace('#', single));
   if (translated !== undefined && translated.includes(single)) {
     return translated.replace(single, range);
@@ -111,6 +117,7 @@ export function craftStepText(
         {
           stat: statLabel(step.statId, statText, step, options),
           affix: t(`similarSearch.craft.affix.${step.affix ?? 'prefix'}` as I18nKey),
+          from: statLabel(step.fromStatId, statText, { value: step.fromValue }, options),
         },
       );
     case 'harvest':

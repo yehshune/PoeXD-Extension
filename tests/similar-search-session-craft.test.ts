@@ -28,7 +28,8 @@ const chaosOf = (currency: string, amount: number): number | undefined =>
 /** 腳本化的官方 API：第 n 次搜尋回 `totals[n]` 筆；craft 探測（有 `pseudo_number_of_*`）回可加工的半成品 */
 function setup(version: 'poe1' | 'poe2', totals: number[], artifact = chestBenchArtifact()) {
   const cache = new TradeResultCache();
-  cache.ingestResult(chestResult('source', { life: 100, fire: 90, evasion: 50 }), {
+  // 生命 85（門檻 68）：工藝台最高階 71–85 保證 71 就達門檻，生命可以 craft 探測與加工
+  cache.ingestResult(chestResult('source', { life: 85, fire: 90, evasion: 50 }), {
     sourceSearchId: 'user-search',
   });
   const searchBodies: Record<string, unknown>[] = [];

@@ -2113,7 +2113,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'similarSearch.craft.short.catalyst': 'Catalyst',
   'similarSearch.craft.title': 'Craft Plan',
   'similarSearch.craft.step.bench': 'Crafting Bench: {stat} ({affix})',
-  'similarSearch.craft.step.recraft': 'Remove crafted mod, then bench: {stat} ({affix})',
+  'similarSearch.craft.step.recraft': 'Remove crafted "{from}", then bench: {stat} ({affix})',
   'similarSearch.craft.step.harvest': 'Harvest swap: {from} → {to}',
   'similarSearch.craft.step.quality': 'Raise quality to {quality}%',
   'similarSearch.craft.step.catalyst': 'Apply catalysts to {quality}% quality',

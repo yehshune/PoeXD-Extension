@@ -121,6 +121,37 @@ describe('結果列：Craft Plan 標章與 craftable 詞綴標記', () => {
     expect(title).not.toContain('Cold Resistance');
   });
 
+  it('重做工藝：提示標出被洗掉的工藝現值，與保證值起算的新範圍', () => {
+    setActiveDisplayLocale('zh-TW');
+    mountRow('r1');
+    const adapter = new ResultSimilarMarksAdapter(document);
+    const recraft: CraftPlan = {
+      ...plan,
+      steps: [
+        {
+          kind: 'bench',
+          statId: COLD,
+          fromStatId: COLD,
+          fromValue: 18,
+          affix: 'suffix',
+          value: 29,
+          min: 29,
+          max: 35,
+          cost: [
+            { currency: 'scour', amount: 1 },
+            { currency: 'chaos', amount: 20 },
+          ],
+        },
+      ],
+    };
+    adapter.setView({ ...view(recraft), translateLine: () => undefined });
+    const badge = document.querySelector<HTMLElement>('.poexd-similar-badge')!;
+    expect(badge.textContent).toBe('相似 95% · 重做工藝');
+    expect(badge.getAttribute('title')).toContain(
+      '1. 洗掉工藝詞綴「+18% to Cold Resistance」，重做：+29–35% to Cold Resistance（後綴）',
+    );
+  });
+
   it('翻譯不到的詞綴退回英文寫法', () => {
     setActiveDisplayLocale('zh-TW');
     mountRow('r1');

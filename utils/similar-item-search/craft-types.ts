@@ -27,10 +27,14 @@ export interface CraftStep {
   /** 被洗掉的工藝詞綴或被轉換的抗性代碼 */
   fromStatId?: string;
   affix?: CraftAffix;
-  /** 工藝台：採用的數值（該階最大值）；Harvest：轉換的數值；品質 / 觸媒：目標品質 */
+  /** 工藝台：推算採用的數值（該階最小值，保證拿到）；Harvest：轉換的數值；品質 / 觸媒：目標品質 */
   value?: number;
   /** 工藝台：該階最小值 */
   min?: number;
+  /** 工藝台：該階最大值（只供顯示範圍，不用於推算） */
+  max?: number;
+  /** 工藝台重做：被洗掉的工藝詞綴目前的數值 */
+  fromValue?: number;
   cost: CraftCostItem[];
   /**
    * 成本是估算值：工藝台詞綴在 `mods-tiers.json` 沒有官方 `craftCost` 時的保守預設，
@@ -58,8 +62,8 @@ export interface CraftPlan {
 export interface CraftProbe {
   statKey: string;
   affix: CraftAffix;
-  /** 該類別工藝台對這條詞綴的最大貢獻 */
-  benchMax: number;
+  /** 該類別工藝台對這條詞綴保證能加上的最大貢獻（最高階的最小值） */
+  benchGuaranteed: number;
   /** 拿掉的是局部武器 / 防具工藝時，加工前的屬性下限（PoB 局部公式；沒有基底資料時省略） */
   propertyMinimums?: Partial<Record<PropertyId, number>>;
 }

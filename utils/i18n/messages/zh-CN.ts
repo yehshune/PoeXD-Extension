@@ -1996,7 +1996,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'similarSearch.craft.short.catalyst': '催化剂',
   'similarSearch.craft.title': '加工方案',
   'similarSearch.craft.step.bench': '工艺台：{stat}（{affix}）',
-  'similarSearch.craft.step.recraft': '洗掉工艺词缀后重做：{stat}（{affix}）',
+  'similarSearch.craft.step.recraft': '洗掉工艺词缀「{from}」，重做：{stat}（{affix}）',
   'similarSearch.craft.step.harvest': '丰收转换抗性：{from} → {to}',
   'similarSearch.craft.step.quality': '品质补到 {quality}%',
   'similarSearch.craft.step.catalyst': '催化剂补到 {quality}%',

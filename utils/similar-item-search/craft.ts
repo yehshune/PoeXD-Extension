@@ -3,6 +3,8 @@
  * - 工藝台池：`mods-tiers.json` 裡該類別可用的 `master` 單一詞綴（前綴 / 後綴），依階級排序。
  * - `groupIdx` 互斥：候選物品已有同組的一般 / 破裂詞綴時不能再做那個工藝（例如已有生命就不能工藝生命）。
  * - 工藝台只能加一條工藝詞綴：沒有工藝詞綴時需要空的同類詞綴位置；已有一條時只能洗掉後在同類位置重做。
+ * - 工藝台詞綴會在該階範圍內隨機擲值，推算一律用該階的最小值（保證拿到的數值）：
+ *   挑階級時選最小值就能補足的最便宜階級；重做同一條工藝只有保證值高於現有數值時才會被採用，不把重擲當成加工。
  * - Harvest 元素抗性互換：已同時有火、冰、雷三種抗性時拒絕。
  * - 局部武器 / 防具工藝（局部物理、平傷害、局部防禦）以 PoB 局部公式重算加工後的 DPS 與防禦（需 `poe1/base-stats.json`）；
  *   craft 探測拿掉局部工藝時一併放寬對應的屬性下限。
@@ -255,22 +257,23 @@ class DeterministicCraftPlanner implements CraftPlanner {
   }
 
   /** 工藝台對某個草稿鍵的最大貢獻與對應的詞綴位置 */
-  private benchMaxOf(
+  /** 工藝台對這個草稿鍵保證能加上的最大貢獻（最高階的最小值 × 權重） */
+  private benchGuaranteedOf(
     key: string,
-  ): { max: number; affix: CraftAffix; family: BenchFamily } | undefined {
-    let best: { max: number; affix: CraftAffix; family: BenchFamily } | undefined;
+  ): { guaranteed: number; affix: CraftAffix; family: BenchFamily } | undefined {
+    let best: { guaranteed: number; affix: CraftAffix; family: BenchFamily } | undefined;
     for (const family of this.bench.families) {
       const weight = this.contributionsOf(family.statId).find((part) => part.key === key)?.weight;
       if (!weight || weight <= 0) continue;
-      const max = family.tiers[family.tiers.length - 1].max * weight;
-      if (!best || max > best.max) best = { max, affix: family.affix, family };
+      const guaranteed = family.tiers[family.tiers.length - 1].min * weight;
+      if (!best || guaranteed > best.guaranteed) best = { guaranteed, affix: family.affix, family };
     }
     return best;
   }
 
   /**
    * craft 探測拿掉局部武器 / 防具工藝時，加工前的屬性下限（PoB 局部公式，以 Source Item 為模型）：
-   * 拿掉來源上的同一條詞綴、再做上工藝台最高階，增幅類以比例放寬（門檻 × 加工前 ÷ 加工後），
+   * 拿掉來源上的同一條詞綴、再做上工藝台最高階（保證值），增幅類以比例放寬（門檻 × 加工前 ÷ 加工後），
    * 平加類以差值放寬（門檻 − 工藝增加量）。沒有 Source Item、基底資料或不是局部詞綴時回傳 undefined。
    */
   private relaxedPropertiesOf(
@@ -285,7 +288,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
     const removed = lines
       .filter((line) => statHashOf(line.statId) === family.hash && !line.valueless)
       .map((line) => ({ statId: line.statId, value: -line.value }));
-    const added = { statId: family.statId, value: family.tiers[family.tiers.length - 1].max };
+    const added = { statId: family.statId, value: family.tiers[family.tiers.length - 1].min };
     const before = model.values(removed);
     const after = model.values([...removed, added]);
     const minimums: Partial<Record<PropertyId, number>> = {};
@@ -310,8 +313,8 @@ class DeterministicCraftPlanner implements CraftPlanner {
       if (stat.role !== 'reference' || stat.valueless || stat.value <= 0) return [];
       const threshold = stat.threshold ?? stat.value;
       if (threshold <= 0) return [];
-      const bench = this.benchMaxOf(stat.key);
-      if (!bench || bench.max < threshold) return [];
+      const bench = this.benchGuaranteedOf(stat.key);
+      if (!bench || bench.guaranteed < threshold) return [];
       return [{ stat, index, bench }];
     });
     eligible.sort(
@@ -344,7 +347,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
       return {
         statKey: stat.key,
         affix: bench.affix,
-        benchMax: bench.max,
+        benchGuaranteed: bench.guaranteed,
         ...(propertyMinimums ? { propertyMinimums } : {}),
       };
     });
@@ -431,6 +434,10 @@ class DeterministicCraftPlanner implements CraftPlanner {
     const removed: LocalChange[] = replaced
       ? craftedLines.map((line) => ({ statId: line.statId, value: -line.value }))
       : [];
+    const replacedValue = replaced
+      ? craftedLines.find((line) => statHashOf(line.statId) === replaced.hash && !line.valueless)
+          ?.value
+      : undefined;
     if (replaced) {
       base = cloneState(state);
       for (const line of craftedLines) this.addContribution(base, line.statId, -line.value);
@@ -464,14 +471,15 @@ class DeterministicCraftPlanner implements CraftPlanner {
     for (const family of this.bench.families) {
       if (!openAffixes.has(family.affix) || blocked.has(family.groupIdx)) continue;
       const local = localModKind(draft.category, family.statId) ? model : undefined;
+      // 工藝台詞綴在範圍內隨機擲值：一律以保證拿到的最小值推算（ADR-0020 只算確定的結果）
       const project = (tier: BenchTier): PlanState => {
         const next = cloneState(base);
-        this.addContribution(next, family.statId, tier.max);
+        this.addContribution(next, family.statId, tier.min);
         applyLocalChanges(
           next,
           state,
           local,
-          [...removed, { statId: family.statId, value: tier.max }],
+          [...removed, { statId: family.statId, value: tier.min }],
           draft.properties,
         );
         return next;
@@ -498,7 +506,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
         : [];
       let tier: BenchTier;
       if (need > 0) {
-        tier = family.tiers.find((candidate) => candidate.max >= need) ?? top;
+        tier = family.tiers.find((candidate) => candidate.min >= need) ?? top;
       } else if (affected.length > 0) {
         tier =
           family.tiers.find((candidate) => {
@@ -518,9 +526,11 @@ class DeterministicCraftPlanner implements CraftPlanner {
           kind: 'bench',
           statId: family.statId,
           affix: family.affix,
-          value: tier.max,
+          value: tier.min,
           min: tier.min,
+          max: tier.max,
           ...(replaced ? { fromStatId: replaced.statId } : {}),
+          ...(replacedValue !== undefined ? { fromValue: replacedValue } : {}),
           cost: [
             ...(replaced ? REMOVE_CRAFTED_COST.map((cost) => ({ ...cost })) : []),
             ...tier.cost.map((cost) => ({ ...cost })),

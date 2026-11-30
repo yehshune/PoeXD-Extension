@@ -15,7 +15,12 @@ import {
   chestBenchArtifact,
   craftCandidate,
 } from './helpers/craft-bench-fixtures';
-import { chestDraft, chestResult, englishStatText } from './helpers/similar-search-fixtures';
+import {
+  chestDraft,
+  chestResult,
+  englishStatText,
+  referenceStat,
+} from './helpers/similar-search-fixtures';
 
 type Filter = { id: string; value?: Record<string, number> };
 type Query = {
@@ -33,8 +38,17 @@ const planner = (): CraftPlanner =>
     englishStatText,
   })!;
 
-/** 生命 100（門檻 80）、元素抗性總和 90（門檻 72）、閃避增幅 50（門檻 40） */
-const draft = chestDraft();
+/**
+ * 生命 85（門檻 68）、元素抗性總和 90（門檻 72）、閃避增幅 50（門檻 40）。
+ * 生命工藝台最高階 71–85 保證 71 ≥ 門檻 68，所以生命與閃避都能 craft 探測。
+ */
+const draft = chestDraft({
+  stats: [
+    referenceStat('pseudo.pseudo_total_life', 85),
+    referenceStat('pseudo.pseudo_total_elemental_resistance', 90),
+    referenceStat('explicit.stat_124859000', 50),
+  ],
+});
 
 describe('craft 探測的官方查詢', () => {
   it('拿掉可工藝的那條、其餘參考詞綴照嚴格門檻，加上「空的或工藝的同類詞綴 ≥ 1」與未汙染、未鏡像', () => {
@@ -216,7 +230,12 @@ describe('PoE 1 craft 探測的執行流程', () => {
     });
     const relaxing: CraftPlanner = {
       probes: () => [
-        { statKey: STAT.evasion, affix: 'prefix', benchMax: 74, propertyMinimums: { ev: 620 } },
+        {
+          statKey: STAT.evasion,
+          affix: 'prefix',
+          benchGuaranteed: 56,
+          propertyMinimums: { ev: 620 },
+        },
       ],
       plan: () => undefined,
     };

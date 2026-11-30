@@ -24,13 +24,21 @@ function planner(artifact = chestBenchArtifact()): CraftPlanner {
 const draft = chestDraft();
 
 describe('CraftPlanner：craft 探測的工藝台上限檢查', () => {
-  it('只挑門檻不超過該類別工藝台最大值的參考詞綴（生命 85、閃避 74 可以；抗性總和 72 > 單抗 35 不行）', () => {
+  it('只挑門檻不超過該類別工藝台保證值（最高階最小值）的參考詞綴', () => {
+    // 閃避保證 56 ≥ 門檻 40 可以；生命保證 71 < 門檻 80、抗性總和 72 > 單抗保證 29 不行
     const probes = planner().probes(draft);
-    expect(probes.map((probe) => probe.statKey).sort()).toEqual(
-      ['explicit.stat_124859000', 'pseudo.pseudo_total_life'].sort(),
-    );
-    expect(probes.every((probe) => probe.affix === 'prefix')).toBe(true);
-    expect(probes.find((probe) => probe.statKey === 'pseudo.pseudo_total_life')?.benchMax).toBe(85);
+    expect(probes.map((probe) => probe.statKey)).toEqual(['explicit.stat_124859000']);
+    expect(probes[0]).toMatchObject({ affix: 'prefix', benchGuaranteed: 56 });
+
+    // 生命門檻降到 68 時，保證 71 就夠，生命也能探測
+    const lowLife = chestDraft({
+      stats: [referenceStat('pseudo.pseudo_total_life', 85), ...draft.stats.slice(1)],
+    });
+    expect(
+      planner()
+        .probes(lowLife)
+        .find((probe) => probe.statKey === 'pseudo.pseudo_total_life')?.benchGuaranteed,
+    ).toBe(71);
   });
 
   it('門檻高於工藝台最大值時拒絕，即使來源那一行本身就是工藝詞綴', () => {
@@ -88,7 +96,7 @@ describe('CraftPlanner：craft 探測的工藝台上限檢查', () => {
       stats: [
         anchor,
         { ...referenceStat('pseudo.pseudo_total_elemental_resistance', 30), tier: 2 },
-        { ...referenceStat('pseudo.pseudo_total_life', 100), tier: 3 },
+        { ...referenceStat('pseudo.pseudo_total_life', 85), tier: 3 },
         { ...referenceStat(STAT.evasion, 50), tier: 4 },
       ],
     };
@@ -155,7 +163,7 @@ describe('CraftPlanner：候選物品的 Craft Plan', () => {
     { stat: STAT.cold, value: 45, tier: 'S2' },
   ];
 
-  it('有空前綴、缺生命：工藝台補上最高階生命，Similarity 以加工後計算，生命標記為 craftable', () => {
+  it('有空前綴、缺生命：工藝台補上最高階生命（以保證拿到的最小值推算），生命標記為 craftable', () => {
     const candidate = craftCandidate('open-prefix', [
       { stat: STAT.evasion, value: 50, tier: 'P1' },
       ...resistanceSuffixes,
@@ -166,26 +174,43 @@ describe('CraftPlanner：候選物品的 Craft Plan', () => {
         kind: 'bench',
         statId: STAT.life,
         affix: 'prefix',
-        value: 85,
+        value: 71,
         min: 71,
+        max: 85,
         cost: [{ currency: 'divine', amount: 1 }],
         estimated: true,
       },
     ]);
     expect(plan?.cost).toEqual([{ currency: 'divine', amount: 1 }]);
-    expect(plan?.projection.stats).toEqual({ 'pseudo.pseudo_total_life': 85 });
+    expect(plan?.projection.stats).toEqual({ 'pseudo.pseudo_total_life': 71 });
 
+    // 保證值 71 未達門檻 80：加工後仍算缺少，但 Similarity 提高
     const raw = scoreSimilarity(draft, candidate.item, { englishStatText });
     const crafted = scoreSimilarity(draft, candidate.item, {
       englishStatText,
       projection: plan!.projection,
     });
     expect(raw.marks['pseudo.pseudo_total_life']).toBe('missing');
-    expect(crafted.marks['pseudo.pseudo_total_life']).toBe('craftable');
+    expect(crafted.marks['pseudo.pseudo_total_life']).toBe('missing');
+    expect(crafted.similarity).toBeGreaterThan(raw.similarity);
+
+    // 門檻 68 時保證值 71 就達標，標記為 craftable
+    const lowerTarget = chestDraft({
+      stats: [
+        referenceStat('pseudo.pseudo_total_life', 85),
+        referenceStat('pseudo.pseudo_total_elemental_resistance', 90),
+      ],
+    });
+    const lowerPlan = planner().plan(lowerTarget, candidate);
+    const lowerCrafted = scoreSimilarity(lowerTarget, candidate.item, {
+      englishStatText,
+      projection: lowerPlan!.projection,
+    });
+    expect(lowerCrafted.marks['pseudo.pseudo_total_life']).toBe('craftable');
     expect(crafted.similarity).toBeGreaterThan(raw.similarity);
   });
 
-  it('只差一點時選最便宜、剛好補足的階級', () => {
+  it('只差一點時選最便宜、保證補足（最小值也達標）的階級', () => {
     const lowLife = chestDraft({
       stats: [
         referenceStat('pseudo.pseudo_total_life', 30),
@@ -199,7 +224,8 @@ describe('CraftPlanner：候選物品的 Craft Plan', () => {
         ...resistanceSuffixes,
       ]),
     );
-    expect(plan?.steps[0]).toMatchObject({ statId: STAT.life, value: 40, min: 26 });
+    // 26–40 擲到 26 會不夠，保證補足 30 的最便宜階級是 41–55
+    expect(plan?.steps[0]).toMatchObject({ statId: STAT.life, value: 41, min: 41, max: 55 });
     expect(plan?.cost).toEqual([{ currency: 'chaos', amount: 4 }]);
   });
 
@@ -221,7 +247,7 @@ describe('CraftPlanner：候選物品的 Craft Plan', () => {
     expect(planner().plan(draft, candidate)).toBeUndefined();
   });
 
-  it('已有一條工藝詞綴時，洗掉後在同類位置重做（成本含重鑄石）', () => {
+  it('已有一條工藝詞綴時，洗掉後在同類位置重做到保證更高的階級（成本含重鑄石）', () => {
     const candidate = craftCandidate(
       'replace',
       [
@@ -239,17 +265,36 @@ describe('CraftPlanner：候選物品的 Craft Plan', () => {
         kind: 'bench',
         statId: STAT.lightning,
         fromStatId: STAT.lightning,
+        fromValue: 16,
         affix: 'suffix',
-        value: 20,
-        min: 16,
+        value: 29,
+        min: 29,
+        max: 35,
         cost: [
           { currency: 'scour', amount: 1 },
-          { currency: 'chaos', amount: 20 },
+          { currency: 'divine', amount: 1 },
         ],
         estimated: true,
       },
     ]);
-    expect(plan?.projection.stats['pseudo.pseudo_total_elemental_resistance']).toBe(90);
+    // 45 + 25 + 保證 29 = 99
+    expect(plan?.projection.stats['pseudo.pseudo_total_elemental_resistance']).toBe(99);
+  });
+
+  it('同一條工藝重擲不算加工：最高階的最小值沒有高於現有數值時不建議重做', () => {
+    // 現有 30% 雷抗工藝（29–35）：還差 2 才到 90，但重做只保證 29，不是確定的改善
+    const candidate = craftCandidate(
+      'reroll',
+      [
+        { stat: STAT.life, value: 100, tier: 'P1' },
+        { stat: STAT.evasion, value: 50, tier: 'P2' },
+        { stat: STAT.fire, value: 45, tier: 'S1' },
+        { stat: STAT.cold, value: 13, tier: 'S8' },
+        { stat: STAT.lightning, value: 30, domain: 'crafted' },
+      ],
+      { item: { extended: { prefixes: 3, suffixes: 3 } } },
+    );
+    expect(planner().plan(draft, candidate)).toBeUndefined();
   });
 
   it('已有一條後綴工藝詞綴時，不能另外在空前綴補生命（工藝台一次只能一條）', () => {
