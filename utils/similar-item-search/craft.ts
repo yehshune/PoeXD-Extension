@@ -256,8 +256,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
     return cached;
   }
 
-  /** 工藝台對某個草稿鍵的最大貢獻與對應的詞綴位置 */
-  /** 工藝台對這個草稿鍵保證能加上的最大貢獻（最高階的最小值 × 權重） */
+  /** 工藝台對這個草稿鍵保證能加上的最大貢獻（最高階的最小值 × 權重）與對應的詞綴位置 */
   private benchGuaranteedOf(
     key: string,
   ): { guaranteed: number; affix: CraftAffix; family: BenchFamily } | undefined {
@@ -461,10 +460,12 @@ class DeterministicCraftPlanner implements CraftPlanner {
         )
         .flatMap((line) => [...(this.bench.groupsByHash.get(statHashOf(line.statId)) ?? [])]),
     );
-    const targets = new Map(
-      draft.stats
-        .filter((stat) => stat.role === 'reference' && !stat.valueless && stat.value > 0)
-        .map((stat) => [stat.key, stat.value]),
+    const referenced = draft.stats.filter(
+      (stat) => stat.role === 'reference' && !stat.valueless && stat.value > 0,
+    );
+    const targets = new Map(referenced.map((stat) => [stat.key, stat.value]));
+    const thresholds = new Map(
+      referenced.map((stat) => [stat.key, Math.min(stat.threshold ?? stat.value, stat.value)]),
     );
     const enabled = draft.properties.filter((property) => property.enabled && property.value > 0);
     const candidates: Candidate[] = [];
@@ -487,14 +488,21 @@ class DeterministicCraftPlanner implements CraftPlanner {
       const parts = this.contributionsOf(family.statId).filter(
         (part) => part.weight > 0 && targets.has(part.key),
       );
-      const need =
+      const needFor = (goals: ReadonlyMap<string, number>): number =>
         parts.length > 0
           ? Math.max(
               ...parts.map(
-                (part) => (targets.get(part.key)! - (base.stats.get(part.key) ?? 0)) / part.weight,
+                (part) => (goals.get(part.key)! - (base.stats.get(part.key) ?? 0)) / part.weight,
               ),
             )
           : 0;
+      const need = needFor(targets);
+      // 挑階級以門檻為目標：保證值過門檻的最便宜階級就夠，不為了補滿來源數值選更貴的階級。
+      // 目前（含要洗掉的工藝）已經過門檻時，加工只為了補滿來源數值，才以來源數值為目標
+      const meetsThreshold = parts.every(
+        (part) => (state.stats.get(part.key) ?? 0) >= thresholds.get(part.key)!,
+      );
+      const goal = meetsThreshold ? need : needFor(thresholds);
       const top = family.tiers[family.tiers.length - 1];
       // 局部工藝只為了屬性（pDPS、能量護盾…）時：挑最便宜、能讓受影響屬性達到原數值的階級
       const affected = local
@@ -506,7 +514,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
         : [];
       let tier: BenchTier;
       if (need > 0) {
-        tier = family.tiers.find((candidate) => candidate.min >= need) ?? top;
+        tier = family.tiers.find((candidate) => candidate.min >= goal) ?? top;
       } else if (affected.length > 0) {
         tier =
           family.tiers.find((candidate) => {

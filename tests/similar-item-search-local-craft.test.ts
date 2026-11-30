@@ -119,27 +119,29 @@ describe('Craft Plan 重算加工後的武器 pDPS / eDPS / DPS', () => {
     { extended: { pdps: 233.2, dps: 233.2 }, properties: weaponProperties(1.15) },
   );
 
-  it('工藝局部物理增幅：80–99 保證不到 99%，改挑 100–129（保證 100%），pDPS 回到 466.4，pDPS 標記 craftable', () => {
+  it('工藝局部物理增幅：門檻 79% 由 80–99（4 混沌石）保證 80% 補足，pDPS 過門檻、標記 craftable', () => {
     const plan = planner(TWO_HAND_AXE_TYPES).plan(weaponDraft, candidate);
     expect(plan?.steps).toEqual([
       {
         kind: 'bench',
         statId: LOCAL.physPercent,
         affix: 'prefix',
-        value: 100,
-        min: 100,
-        max: 129,
-        cost: [{ currency: 'exalted', amount: 4 }],
+        value: 80,
+        min: 80,
+        max: 99,
+        cost: [{ currency: 'chaos', amount: 4 }],
       },
     ]);
-    // 233.2 × 2.00 = 466.4
-    expect(plan?.projection.properties).toMatchObject({ pdps: 466.4, dps: 466.4 });
+    // 233.2 × 1.80 ≈ 419.8，過 pDPS 門檻 371
+    expect(plan?.projection.properties).toMatchObject({ pdps: 419.8, dps: 419.8 });
     const scored = scoreSimilarity(weaponDraft, candidate.item, {
       englishStatText,
       projection: plan!.projection,
     });
     expect(scored.marks.pdps).toBe('craftable');
-    expect(scored.similarity).toBe(1);
+    // 保證值只到門檻內（80% < 99%），Similarity 接近但不到 1
+    expect(scored.similarity).toBeGreaterThan(0.9);
+    expect(scored.similarity).toBeLessThan(1);
   });
 
   it('只比 eDPS 時，平火焰工藝以保證值（兩段範圍最小值平均 85）推算：eDPS 從 0 變 85 × 1.15 ≈ 97.7', () => {
@@ -185,7 +187,7 @@ describe('Craft Plan 重算加工後的武器 pDPS / eDPS / DPS', () => {
 
   it('沒有基底資料時照樣工藝詞綴，但不推算局部屬性', () => {
     const plan = planner(TWO_HAND_AXE_TYPES, { baseStats: null }).plan(weaponDraft, candidate);
-    expect(plan?.steps[0]).toMatchObject({ statId: LOCAL.physPercent, value: 100 });
+    expect(plan?.steps[0]).toMatchObject({ statId: LOCAL.physPercent, value: 80 });
     expect(plan?.projection.properties).toEqual({});
   });
 });

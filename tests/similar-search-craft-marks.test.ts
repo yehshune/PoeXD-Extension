@@ -152,6 +152,21 @@ describe('結果列：Craft Plan 標章與 craftable 詞綴標記', () => {
     );
   });
 
+  it('重做工藝讀不到被洗掉工藝的數值時，不顯示原始的 # 模板', () => {
+    mountRow('r1');
+    const adapter = new ResultSimilarMarksAdapter(document);
+    const recraft: CraftPlan = {
+      ...plan,
+      steps: [{ ...plan.steps[0], fromStatId: COLD, value: 29, min: 29, max: 35 }],
+    };
+    adapter.setView(view(recraft));
+    const title = document
+      .querySelector<HTMLElement>('.poexd-similar-badge')!
+      .getAttribute('title')!;
+    expect(title).toContain('"to Cold Resistance"');
+    expect(title).not.toContain('#');
+  });
+
   it('翻譯不到的詞綴退回英文寫法', () => {
     setActiveDisplayLocale('zh-TW');
     mountRow('r1');

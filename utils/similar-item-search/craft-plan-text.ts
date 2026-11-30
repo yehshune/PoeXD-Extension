@@ -73,6 +73,11 @@ export interface CraftPlanTextOptions {
   translateLine?: CraftLineTranslator;
 }
 
+/** 沒有數值可代入時拿掉 `#` 佔位（`+#% to Cold Resistance` → `to Cold Resistance`），避免提示出現原始模板 */
+function withoutPlaceholder(template: string): string {
+  return template.replace(/[+-]?#%?\s*/g, '').trim();
+}
+
 /** 要顯示的數值：工藝台的 `min`–`max` 範圍，或單一數值 */
 interface StatValue {
   value?: number;
@@ -94,7 +99,7 @@ function statLabel(
   const template = statText(statId);
   if (!template) return statId;
   const high = shown?.max ?? shown?.value;
-  if (high === undefined) return options.translateLine?.(template) ?? template;
+  if (high === undefined) return options.translateLine?.(template) ?? withoutPlaceholder(template);
   const single = roundAmount(high);
   const low = shown?.min;
   const range = low !== undefined && low !== high ? `${roundAmount(low)}–${single}` : single;

@@ -210,7 +210,7 @@ describe('CraftPlanner：候選物品的 Craft Plan', () => {
     expect(crafted.similarity).toBeGreaterThan(raw.similarity);
   });
 
-  it('只差一點時選最便宜、保證補足（最小值也達標）的階級', () => {
+  it('只差一點時選最便宜、保證值就過門檻的階級', () => {
     const lowLife = chestDraft({
       stats: [
         referenceStat('pseudo.pseudo_total_life', 30),
@@ -224,9 +224,28 @@ describe('CraftPlanner：候選物品的 Craft Plan', () => {
         ...resistanceSuffixes,
       ]),
     );
-    // 26–40 擲到 26 會不夠，保證補足 30 的最便宜階級是 41–55
-    expect(plan?.steps[0]).toMatchObject({ statId: STAT.life, value: 41, min: 41, max: 55 });
+    // 生命 30（門檻 24）：26–40 保證 26 就過門檻，最便宜
+    expect(plan?.steps[0]).toMatchObject({ statId: STAT.life, value: 26, min: 26, max: 40 });
     expect(plan?.cost).toEqual([{ currency: 'chaos', amount: 4 }]);
+  });
+
+  it('挑階級以門檻為目標，不為了補滿來源數值而選更貴的階級', () => {
+    // 生命 60（門檻 48）：56–70（20 混沌石）保證 56 已過門檻，不必用 71–85（1 神聖石）保證 60
+    const midLife = chestDraft({
+      stats: [
+        referenceStat('pseudo.pseudo_total_life', 60),
+        referenceStat('pseudo.pseudo_total_elemental_resistance', 90),
+      ],
+    });
+    const plan = planner().plan(
+      midLife,
+      craftCandidate('mid', [
+        { stat: STAT.evasion, value: 50, tier: 'P1' },
+        ...resistanceSuffixes,
+      ]),
+    );
+    expect(plan?.steps[0]).toMatchObject({ statId: STAT.life, value: 56, min: 56, max: 70 });
+    expect(plan?.cost).toEqual([{ currency: 'chaos', amount: 20 }]);
   });
 
   it('groupIdx 互斥：已有一般生命詞綴時不能再工藝生命', () => {

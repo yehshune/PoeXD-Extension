@@ -191,7 +191,8 @@ describe('官方工藝台成本進入 Effective Cost', () => {
     artifact: chestBenchArtifact({
       craftCost: {
         EinharMasterIncreasedLife5_: { divine: 1 },
-        EinharMasterLightningResist3_: { chaos: 4 },
+        // 缺雷抗 7 才到門檻：保證 16 的 16–20 就夠，成本 4 混沌石
+        HelenaMasterLightningResist1: { chaos: 4 },
       },
     }),
     allowedTypes: CHEST_TYPES,
