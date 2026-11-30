@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "patches": {
-    "poe1": "3.30.0.4.3",
+    "poe1": "3.30.0.6",
     "poe2": "0.5.5.10"
   },
   "icons": [
