@@ -997,4 +997,42 @@ describe('createResultTranslator：技能寶石按需懶載入與 PoE 2 SkillGem
     expect(lc.textContent).toBe('投擲一顆火焰法球。');
     stop();
   });
+
+  it('輔助寶石的混合子技能標題（.item-popup__header--subGem）在 items 查不到時改查 labels，一般稀有品名不套用 labels', () => {
+    document.body.innerHTML = `
+      <div class="item-popup item-popup--gem">
+        <div class="item-popup__header item-popup__header--item item-popup__header--gem">
+          <div class="item-popup__header-line">Prismatic Burst Support</div>
+        </div>
+        <div class="item-popup__content">
+          <div class="item-popup__header item-popup__header--hybrid item-popup__header--subGem">
+            <div class="item-popup__header-line">Prismatic Burst</div>
+          </div>
+        </div>
+      </div>
+      <div class="item-popup item-popup--rare">
+        <div class="item-popup__header">
+          <div class="item-popup__header-line">Prismatic Burst</div>
+          <div class="item-popup__header-line">Helix Spear</div>
+        </div>
+      </div>`;
+    createResultTranslator({
+      ...DATA,
+      items: {
+        ...DATA.items,
+        'prismatic burst support': '三相爆發輔助',
+      },
+      labels: {
+        ...DATA.labels,
+        'Prismatic Burst': '三相爆發',
+      },
+    }).translate(document.body);
+
+    expect(texts('.item-popup__header-line')).toEqual([
+      '三相爆發輔助',
+      '三相爆發',
+      'Prismatic Burst',
+      '螺旋長矛',
+    ]);
+  });
 });

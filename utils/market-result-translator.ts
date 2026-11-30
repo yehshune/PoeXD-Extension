@@ -827,12 +827,18 @@ export function createResultTranslator(
       translateStat(element);
     } else if (element.matches(HEADER_SELECTOR)) {
       const partial = isSingleLineHeader(element);
+      const isSubGemHeader = Boolean(
+        element.closest('.item-popup__header--subGem, .item-popup__header--hybrid') ||
+          element.matches('.gem-popup__header-line'),
+      );
       for (const node of textNodesOf(element)) {
         replace(node, (text) =>
           keepPadding(
             text,
             (name) =>
-              translateResultItemName(name, data.items, partial) ?? translateNameTemplate(name),
+              translateResultItemName(name, data.items, partial) ??
+              translateNameTemplate(name) ??
+              (isSubGemHeader ? (data.labels[normalizeSpace(name)] ?? null) : null),
           ),
         );
       }
