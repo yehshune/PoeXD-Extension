@@ -360,12 +360,12 @@ describe('tour state machine', () => {
   it('frames the mock row once it renders for the result step', async () => {
     const guide = createPageGuideSession(createFakeHost(), { steps: [steps[2]!] });
     const mock = addElement(
-      '<div data-poexd-guide-mock><div class="row"><div class="poexd-left-actions"></div></div></div>',
+      '<div data-poexd-guide-mock><div class="row"><div data-mock-actions></div></div></div>',
     );
-    visible(mock.querySelector('.poexd-left-actions')!);
+    visible(mock.querySelector('[data-mock-actions]')!);
 
     await guide.startTour();
-    expect(guide.element.value).toBe(mock.querySelector('.poexd-left-actions'));
+    expect(guide.element.value).toBe(mock.querySelector('[data-mock-actions]'));
   });
 
   it('ends after the last step and on stop, always restoring the demo', async () => {

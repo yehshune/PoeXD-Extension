@@ -12,6 +12,7 @@ import type {
 import {
   RESULT_EXTERNAL_LINKS_CLASS,
   RESULT_LEFT_ACTIONS_CLASS,
+  RESULT_LEFT_ACTIONS_SECONDARY_CLASS,
   RESULT_MOD_QUICK_FILTER_ACTIONS_CLASS,
   RESULT_MOD_QUICK_FILTER_BUTTON_CLASS,
   RESULT_MOD_QUICK_FILTER_HOST_CLASS,
@@ -615,6 +616,10 @@ describe('ResultEnhancementHost', () => {
     // 只有可匯出裝備有按鈕
     expect(document.querySelectorAll(`.${RESULT_POB_COPY_BUTTON_CLASS}`)).toHaveLength(1);
     expect(document.querySelectorAll(`.${RESULT_EXTERNAL_LINKS_CLASS}`)).toHaveLength(1);
+    // PoB 與 PoEDB 是次要動作，放在左欄底部的次要列（compact-two 左欄只有 100px）
+    const secondary = document.querySelector(`.${RESULT_LEFT_ACTIONS_SECONDARY_CLASS}`);
+    expect(secondary?.querySelector(`.${RESULT_POB_COPY_BUTTON_CLASS}`)).not.toBeNull();
+    expect(secondary?.querySelector(`.${RESULT_EXTERNAL_LINKS_CLASS}`)).not.toBeNull();
 
     // 先按 PoB 再按 PoEDB -> 共用同一個英文反查字典，只載入一次
     document.querySelector<HTMLButtonElement>(`.${RESULT_POB_COPY_BUTTON_CLASS}`)!.click();

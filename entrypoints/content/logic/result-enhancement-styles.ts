@@ -11,6 +11,7 @@ import { removeTradeResultStyle } from '@/utils/trade-results-root';
 import { SIMILAR_SEARCH_BUTTON_CSS, SIMILAR_SEARCH_MARKS_CSS } from './similar-search-styles';
 
 export const RESULT_LEFT_ACTIONS_CLASS = 'poexd-left-actions';
+export const RESULT_LEFT_ACTIONS_SECONDARY_CLASS = 'poexd-left-actions--secondary';
 export const RESULT_LEFT_ACTION_BUTTON_CLASS = 'poexd-left-actions-btn';
 export const RESULT_PIN_BUTTON_CLASS = 'poexd-pin-btn';
 export const RESULT_PINNED_ROW_CLASS = 'poexd-row-pinned';
@@ -70,6 +71,24 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
         visibility: hidden !important;
         pointer-events: none !important;
         transition: opacity 0.12s ease, visibility 0.12s ease !important;
+      }
+
+      /* 次要列：左欄底部、官方複製／以此搜尋鈕（bottom 8px、高 30px）正上方 */
+      .${RESULT_LEFT_ACTIONS_CLASS}.${RESULT_LEFT_ACTIONS_SECONDARY_CLASS} {
+        top: auto !important;
+        bottom: 42px !important;
+        left: 8px !important;
+        height: 20px !important;
+      }
+
+      /* compact-two 左欄只有 100px：主要列從 40px 起、間距收窄，避免蓋到物品名稱 */
+      .results.compact.two .${RESULT_LEFT_ACTIONS_CLASS}:not(.${RESULT_LEFT_ACTIONS_SECONDARY_CLASS}) {
+        left: 40px !important;
+        gap: 3px !important;
+      }
+
+      .results.compact.two .${RESULT_LEFT_ACTIONS_CLASS}:not(.${RESULT_LEFT_ACTIONS_SECONDARY_CLASS}) .${RESULT_LEFT_ACTION_BUTTON_CLASS} {
+        padding: 0 3px !important;
       }
 
       .row:hover .${RESULT_LEFT_ACTIONS_CLASS},
@@ -604,6 +623,7 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
 const PAGE_GUIDE_STYLE_KEYS: readonly ResultEnhancementStyleKey[] = [
   'left-actions',
   'pin',
+  'similar-search-button',
   'pob-copy',
   'external-links',
   'mod-highlight',
@@ -646,7 +666,7 @@ export function removeAllResultEnhancementStyles(doc?: Document): void {
 }
 
 /**
- * 一次注入導覽示意結果列所需的 7 組結果強化樣式。
+ * 一次注入導覽示意結果列所需的 8 組結果強化樣式。
  * 導覽的示意結果列在還沒搜尋過的頁面上也要長得和真的一樣。
  */
 export function ensureResultEnhancementStyles(doc?: Document): void {

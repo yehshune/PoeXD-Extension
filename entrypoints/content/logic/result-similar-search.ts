@@ -63,6 +63,8 @@ const MIN_EXCESS_PERCENT = 5;
 
 export class ResultSimilarButtonAdapter {
   private opener?: SimilarSearchOpener;
+  /** 偏好設定 `enableResultSimilarSearch`；關閉時不顯示按鈕，但保留 opener 供重新開啟 */
+  private enabled = true;
 
   constructor(
     private readonly version: PoeVersion,
@@ -73,11 +75,14 @@ export class ResultSimilarButtonAdapter {
   /** 設定按下按鈕時的動作；未設定時不顯示按鈕 */
   setOpener(opener: SimilarSearchOpener | undefined): void {
     this.opener = opener;
-    if (!opener) {
-      this.removeInjected();
-      return;
-    }
-    this.refresh();
+    this.sync();
+  }
+
+  /** 套用偏好設定的開關；opener 與開關都成立才顯示按鈕 */
+  setEnabled(enabled: boolean): void {
+    if (this.enabled === enabled) return;
+    this.enabled = enabled;
+    this.sync();
   }
 
   refresh(): void {
@@ -86,7 +91,7 @@ export class ResultSimilarButtonAdapter {
   }
 
   apply(container: Element): void {
-    if (!this.opener) return;
+    if (!this.isActive()) return;
     let injected = false;
     for (const row of collectResultRows(container)) {
       const id = resolveRowId(row);
@@ -108,6 +113,15 @@ export class ResultSimilarButtonAdapter {
   cleanup(): void {
     this.opener = undefined;
     this.removeInjected();
+  }
+
+  private isActive(): boolean {
+    return this.enabled && this.opener !== undefined;
+  }
+
+  private sync(): void {
+    if (this.isActive()) this.refresh();
+    else this.removeInjected();
   }
 
   private createButton(resultId: string, row: Element): HTMLButtonElement {

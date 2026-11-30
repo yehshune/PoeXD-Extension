@@ -5,6 +5,7 @@ import type { PageGuideDemoFocus } from './page-guide-tour';
 /** 結果列示意裡可以直接開關的功能（偏好設定 key） */
 export type ResultFeatureKey =
   | 'sidebarModulePinnedItems'
+  | 'enableResultSimilarSearch'
   | 'enableResultPobCopy'
   | 'enableResultExternalLinks'
   | 'enableResultModHighlight'
@@ -15,6 +16,7 @@ export type ResultFeatureFlags = Readonly<Record<ResultFeatureKey, boolean>>;
 
 export const RESULT_FEATURE_KEYS: readonly ResultFeatureKey[] = Object.freeze([
   'sidebarModulePinnedItems',
+  'enableResultSimilarSearch',
   'enableResultPobCopy',
   'enableResultExternalLinks',
   'enableResultModHighlight',
@@ -59,6 +61,7 @@ export const RESULT_FEATURE_TOGGLES: Readonly<
 > = Object.freeze({
   actions: [
     { key: 'sidebarModulePinnedItems', labelKey: 'sidebar.nav.pinnedItems' },
+    { key: 'enableResultSimilarSearch', labelKey: 'settings.resultSimilarSearch.label' },
     { key: 'enableResultPobCopy', labelKey: 'settings.resultPobCopy.label' },
     { key: 'enableResultExternalLinks', labelKey: 'settings.resultExternalLinks.label' },
   ],

@@ -55,7 +55,7 @@ export class ResultPobCopyAdapter {
       const id = resolveRowId(row);
       if (!id || !isPobExportableItem(this.cache.get(id)?.item)) continue;
       if (row.querySelector(`.${RESULT_POB_COPY_BUTTON_CLASS}`)) continue;
-      mountLeftAction(row, this.createButton(id), this.doc);
+      mountLeftAction(row, this.createButton(id), this.doc, 'secondary');
       injected = true;
     }
     if (injected) ensureResultEnhancementStyle('pob-copy', this.doc);

@@ -211,6 +211,14 @@ describe('結果列按鈕與列標記樣式隔離與屬性標記', () => {
     expect(document.getElementById('poexd-result-similar-search-button-style')).not.toBeNull();
     expect(document.querySelector('.poexd-similar-btn')).not.toBeNull();
 
+    // 偏好設定 enableResultSimilarSearch 只控制結果列按鈕：關閉移除、重新開啟恢復（opener 保留）
+    buttonAdapter.setEnabled(false);
+    expect(document.querySelector('.poexd-similar-btn')).toBeNull();
+    buttonAdapter.refresh();
+    expect(document.querySelector('.poexd-similar-btn')).toBeNull();
+    buttonAdapter.setEnabled(true);
+    expect(document.querySelector('.poexd-similar-btn')).not.toBeNull();
+
     const draft = {
       version: 'poe1' as const,
       category: 'armour.chest',

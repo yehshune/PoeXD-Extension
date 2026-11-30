@@ -202,11 +202,15 @@ export const ZH_TW_MESSAGES = {
   'settings.resultExternalLinks.label': 'PoEDB 連結',
   'settings.resultExternalLinks.infoAria': 'PoEDB 連結說明',
   'settings.resultExternalLinks.tooltip':
-    '滑鼠懸浮於搜尋結果時，於左上角顯示 DB 按鈕，一鍵開啟該物品的 PoEDB 資料頁',
+    '滑鼠懸浮於搜尋結果時，於左下角顯示 DB 按鈕，一鍵開啟該物品的 PoEDB 資料頁',
+  'settings.resultSimilarSearch.label': '找相似按鈕',
+  'settings.resultSimilarSearch.infoAria': '找相似按鈕說明',
+  'settings.resultSimilarSearch.tooltip':
+    '滑鼠懸浮於稀有裝備的搜尋結果時，於左上角顯示「相似」按鈕，一鍵開啟找相似面板；側邊欄釘選物品與結果看板的入口不受影響',
   'settings.resultPobCopy.label': '複製 PoB 物品文字',
   'settings.resultPobCopy.infoAria': '複製 PoB 物品文字說明',
   'settings.resultPobCopy.tooltip':
-    '滑鼠懸浮於搜尋結果時，於左上角顯示 PoB 按鈕，一鍵複製可貼到 Path of Building 的英文物品文字；台服與騰訊服頁面會自動轉成英文',
+    '滑鼠懸浮於搜尋結果時，於左下角顯示 PoB 按鈕，一鍵複製可貼到 Path of Building 的英文物品文字；台服與騰訊服頁面會自動轉成英文',
 
   'settings.pureBackground.label': '隱藏官方網頁背景',
   'settings.pureBackground.infoAria': '隱藏官方網頁背景說明',
@@ -340,6 +344,7 @@ export const ZH_TW_MESSAGES = {
   'popup.module.enableResultModHighlight.description': '搜尋結果中符合過濾條件的詞綴樣式高亮',
   'popup.module.enableResultModQuickFilter.description': '懸浮結果詞綴右側快速加入 和 / 不 篩選',
   'popup.module.enableResultExternalLinks.description': '搜尋結果一鍵開啟物品的 PoEDB 頁面',
+  'popup.module.enableResultSimilarSearch.description': '搜尋結果一鍵找相似的稀有裝備',
   'popup.module.enableResultPobCopy.description': '搜尋結果一鍵複製英文 PoB 物品文字',
   'popup.module.enableItemNormalizer.description': '搜尋結果頂欄提供自訂符文覆寫與數值標準化',
   'popup.module.enablePureBackground.description': '去除官方網頁背景圖片轉為純黑以提升對比',
@@ -1546,7 +1551,7 @@ export const ZH_TW_MESSAGES = {
   'pageGuide.setup.demo.playing': '示範播放中…',
   'pageGuide.tour.resultActions.title': '結果列：物品操作',
   'pageGuide.tour.resultActions.body':
-    '每筆結果左側會有這些按鈕：釘選物品（之後在側邊欄比較）、複製到 Path of Building、在 PoEDB 查看。用下面的開關決定要不要顯示。',
+    '每筆結果左側會有這些按鈕：左上角是釘選物品（之後在側邊欄比較）與找相似，左下角是複製到 Path of Building 與在 PoEDB 查看。用下面的開關決定要不要顯示。',
   'pageGuide.tour.resultMods.title': '結果列：詞綴',
   'pageGuide.tour.resultMods.body':
     '符合篩選的詞綴會被框起來，右側標出階級。滑鼠移到詞綴上，按「+和」或「+不」直接加進篩選。用下面的開關決定要不要啟用。',

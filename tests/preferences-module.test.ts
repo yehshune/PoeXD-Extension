@@ -30,6 +30,7 @@ describe('Preferences module interface', () => {
       enableResultModHighlight: true,
       enableResultModQuickFilter: true,
       enableResultPobCopy: true,
+      enableResultSimilarSearch: true,
       enableSearchTilde: true,
       enableTierHelper: true,
       enableTwoColumnLayout: false,

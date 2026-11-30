@@ -48,7 +48,7 @@ export const PAGE_GUIDE_TARGETS = {
   // 導覽的示意結果列（PageGuideOfficialResult），只在結果步驟出現
   'mock-result-actions': {
     scope: 'page',
-    selectors: [`${MOCK_ROW} .poexd-left-actions`, `${MOCK_ROW} .left`],
+    selectors: [`${MOCK_ROW} [data-mock-actions]`, `${MOCK_ROW} .left`],
   },
   'mock-result-mods': {
     scope: 'page',
@@ -83,6 +83,11 @@ export const PAGE_GUIDE_TARGETS = {
       `${RESULT_ROW} .poexd-result-mod-actions`,
       `${RESULT_ROW} [data-field^="stat."]`,
     ],
+    needs: 'results',
+  },
+  'result-similar-search': {
+    scope: 'page',
+    selectors: [`${RESULT_ROW} .poexd-similar-btn`],
     needs: 'results',
   },
   'result-pob-copy': {

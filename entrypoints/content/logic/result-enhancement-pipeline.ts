@@ -233,7 +233,8 @@ export class ResultEnhancementHost {
           this.similarButtonAdapter.apply(target);
           this.similarMarksAdapter.apply(target);
         },
-        applyPreferences: () => {
+        applyPreferences: (snapshot) => {
+          this.similarButtonAdapter.setEnabled(snapshot.enableResultSimilarSearch);
           this.similarButtonAdapter.refreshLocale();
           this.similarMarksAdapter.refreshLocale();
         },

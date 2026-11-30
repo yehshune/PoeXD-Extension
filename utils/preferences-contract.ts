@@ -211,6 +211,8 @@ export interface Preferences {
   enableResultModHighlight: boolean;
   enableResultModQuickFilter: boolean;
   enableResultPobCopy: boolean;
+  /** 結果列左上角的「相似」按鈕（找相似，ADR-0020）；釘選物品與 Result Board 的入口不受影響 */
+  enableResultSimilarSearch: boolean;
   enableSearchTilde: boolean;
   enableTierHelper: boolean;
   /** 寬螢幕雙欄版面：固定篩選條件與結果並排顯示（窄視窗自動退回單欄） */
@@ -524,6 +526,11 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     default: true,
     validate: isBoolean,
     legacyVersionedGlobal: true,
+  },
+  enableResultSimilarSearch: {
+    scope: 'global',
+    default: true,
+    validate: isBoolean,
   },
   enableTierHelper: {
     scope: 'global',

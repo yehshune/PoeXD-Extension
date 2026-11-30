@@ -208,11 +208,15 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.resultExternalLinks.label': 'PoEDB Link',
   'settings.resultExternalLinks.infoAria': 'PoEDB Link info',
   'settings.resultExternalLinks.tooltip':
-    'Show a DB button in the top-left corner when hovering a search result to open the item page on PoEDB',
+    'Show a DB button in the bottom-left corner when hovering a search result to open the item page on PoEDB',
+  'settings.resultSimilarSearch.label': 'Find Similar Button',
+  'settings.resultSimilarSearch.infoAria': 'Find Similar Button info',
+  'settings.resultSimilarSearch.tooltip':
+    'Show a Similar button in the top-left corner when hovering a rare equipment result to open the Similar Item Search panel; the entries in Pinned Items and the Result Board are not affected',
   'settings.resultPobCopy.label': 'Copy PoB Item Text',
   'settings.resultPobCopy.infoAria': 'Copy PoB Item Text info',
   'settings.resultPobCopy.tooltip':
-    'Show a PoB button in the top-left corner when hovering a search result to copy English item text for Path of Building; Taiwan and China realm pages are converted to English automatically',
+    'Show a PoB button in the bottom-left corner when hovering a search result to copy English item text for Path of Building; Taiwan and China realm pages are converted to English automatically',
 
   'settings.pureBackground.label': 'Hide Official Page Background',
   'settings.pureBackground.infoAria': 'Hide Official Page Background info',
@@ -367,6 +371,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Hover result affixes to quickly add to AND / NOT filters',
   'popup.module.enableResultExternalLinks.description':
     'Open the PoEDB page of an item from search results',
+  'popup.module.enableResultSimilarSearch.description': 'Find similar rare equipment from search results',
   'popup.module.enableResultPobCopy.description': 'Copy English PoB item text from search results',
   'popup.module.enableItemNormalizer.description':
     'Custom rune override calculation and normalization bar above results',
@@ -1639,7 +1644,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pageGuide.setup.demo.playing': 'Playing demo…',
   'pageGuide.tour.resultActions.title': 'Results: item actions',
   'pageGuide.tour.resultActions.body':
-    'Every result has these buttons on its left: pin the item to compare later in the side bar, copy it to Path of Building, or open it on PoEDB. Use the switches below to show or hide them.',
+    'Every result has these buttons on its left: at the top, pin the item to compare later in the side bar or find similar items; at the bottom, copy it to Path of Building or open it on PoEDB. Use the switches below to show or hide them.',
   'pageGuide.tour.resultMods.title': 'Results: stats',
   'pageGuide.tour.resultMods.body':
     'Stats that match your filters are outlined, with their tier on the right. Hover a stat and click "+AND" or "+NOT" to add it to your filters. Use the switches below to turn these on or off.',

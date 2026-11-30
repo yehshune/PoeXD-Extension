@@ -5,11 +5,23 @@ import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
 import {
   RESULT_LEFT_ACTION_BUTTON_CLASS,
   RESULT_LEFT_ACTIONS_CLASS,
+  RESULT_LEFT_ACTIONS_SECONDARY_CLASS,
   ensureResultEnhancementStyle,
   removeResultEnhancementStyle,
 } from './result-enhancement-styles';
 
-export { RESULT_LEFT_ACTION_BUTTON_CLASS, RESULT_LEFT_ACTIONS_CLASS };
+export {
+  RESULT_LEFT_ACTION_BUTTON_CLASS,
+  RESULT_LEFT_ACTIONS_CLASS,
+  RESULT_LEFT_ACTIONS_SECONDARY_CLASS,
+};
+
+/**
+ * 工具列位置：`primary` 在左上角（官方重新整理鈕右側，放釘選、找相似等主要動作）；
+ * `secondary` 在左欄底部、官方複製／以此搜尋鈕正上方（放 PoB、外部連結等次要動作）。
+ * 分成兩排是因為 compact-two 的左欄只有 100px，四顆按鈕排成一排會蓋到物品名稱。
+ */
+export type LeftActionPlacement = 'primary' | 'secondary';
 
 const BUTTON_HOST_SELECTOR = '.left';
 export const RESULT_ITEM_ROW_SELECTOR = '.row[data-id], .row[id]';
@@ -36,16 +48,29 @@ export function collectResultRows(container: Element): Element[] {
   return rows;
 }
 
-/** 將單一功能節點掛載到結果列 `.left` 的左上角 hover 工具列 */
-export function mountLeftAction(row: Element, action: HTMLElement, doc?: Document): void {
+const stripSelectorOf = (placement: LeftActionPlacement): string =>
+  placement === 'secondary'
+    ? `.${RESULT_LEFT_ACTIONS_CLASS}.${RESULT_LEFT_ACTIONS_SECONDARY_CLASS}`
+    : `.${RESULT_LEFT_ACTIONS_CLASS}:not(.${RESULT_LEFT_ACTIONS_SECONDARY_CLASS})`;
+
+/** 將單一功能節點掛載到結果列 `.left` 的 hover 工具列（預設左上角主要列） */
+export function mountLeftAction(
+  row: Element,
+  action: HTMLElement,
+  doc?: Document,
+  placement: LeftActionPlacement = 'primary',
+): void {
   const targetDoc =
     doc ?? row.ownerDocument ?? (typeof document !== 'undefined' ? document : undefined);
   if (!targetDoc) return;
   const host = row.querySelector(BUTTON_HOST_SELECTOR) ?? row;
-  let strip = host.querySelector(`.${RESULT_LEFT_ACTIONS_CLASS}`) as HTMLElement | null;
+  let strip = host.querySelector(stripSelectorOf(placement)) as HTMLElement | null;
   if (!strip) {
     strip = targetDoc.createElement('div');
-    strip.className = RESULT_LEFT_ACTIONS_CLASS;
+    strip.className =
+      placement === 'secondary'
+        ? `${RESULT_LEFT_ACTIONS_CLASS} ${RESULT_LEFT_ACTIONS_SECONDARY_CLASS}`
+        : RESULT_LEFT_ACTIONS_CLASS;
     host.appendChild(strip);
   }
   strip.appendChild(action);

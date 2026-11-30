@@ -204,11 +204,15 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.resultExternalLinks.label': 'PoEDB 链接',
   'settings.resultExternalLinks.infoAria': 'PoEDB 链接说明',
   'settings.resultExternalLinks.tooltip':
-    '鼠标悬停于搜索结果时，在左上角显示 DB 按钮，一键打开该物品的 PoEDB 资料页',
+    '鼠标悬停于搜索结果时，在左下角显示 DB 按钮，一键打开该物品的 PoEDB 资料页',
+  'settings.resultSimilarSearch.label': '找相似按钮',
+  'settings.resultSimilarSearch.infoAria': '找相似按钮说明',
+  'settings.resultSimilarSearch.tooltip':
+    '鼠标悬停于稀有装备的搜索结果时，在左上角显示「相似」按钮，一键打开找相似面板；侧边栏置顶物品与结果看板的入口不受影响',
   'settings.resultPobCopy.label': '复制 PoB 物品文字',
   'settings.resultPobCopy.infoAria': '复制 PoB 物品文字说明',
   'settings.resultPobCopy.tooltip':
-    '鼠标悬停于搜索结果时，在左上角显示 PoB 按钮，一键复制可粘贴到 Path of Building 的英文物品文字；台服与腾讯服页面会自动转成英文',
+    '鼠标悬停于搜索结果时，在左下角显示 PoB 按钮，一键复制可粘贴到 Path of Building 的英文物品文字；台服与腾讯服页面会自动转成英文',
 
   'settings.pureBackground.label': '隐藏官方网页背景',
   'settings.pureBackground.infoAria': '隐藏官方网页背景说明',
@@ -342,6 +346,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'popup.module.enableResultModHighlight.description': '搜索结果中符合筛选条件的词缀样式高亮',
   'popup.module.enableResultModQuickFilter.description': '悬停结果词缀右侧快速加入 和 / 不 筛选',
   'popup.module.enableResultExternalLinks.description': '搜索结果一键打开物品的 PoEDB 页面',
+  'popup.module.enableResultSimilarSearch.description': '搜索结果一键找相似的稀有装备',
   'popup.module.enableResultPobCopy.description': '搜索结果一键复制英文 PoB 物品文字',
   'popup.module.enableItemNormalizer.description': '搜索结果顶栏提供自定义符文覆写与数值标准化',
   'popup.module.enablePureBackground.description': '移除官方网页背景图片转为纯黑以提升对比',
@@ -1549,7 +1554,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pageGuide.setup.demo.playing': '示范播放中…',
   'pageGuide.tour.resultActions.title': '结果列：物品操作',
   'pageGuide.tour.resultActions.body':
-    '每条结果左侧会有这些按钮：置顶物品（之后在侧边栏比较）、复制到 Path of Building、在 PoEDB 查看。用下面的开关决定要不要显示。',
+    '每条结果左侧会有这些按钮：左上角是置顶物品（之后在侧边栏比较）与找相似，左下角是复制到 Path of Building 与在 PoEDB 查看。用下面的开关决定要不要显示。',
   'pageGuide.tour.resultMods.title': '结果列：词缀',
   'pageGuide.tour.resultMods.body':
     '符合筛选的词缀会被框起来，右侧标出阶级。鼠标移到词缀上，按「+和」或「+不」直接加进筛选。用下面的开关决定要不要启用。',

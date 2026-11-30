@@ -66,6 +66,14 @@ export const RESULT_TOGGLE_ROWS: readonly SettingsToggleRow[] = Object.freeze([
     guideTarget: 'result-mod',
   },
   {
+    id: 'enable-result-similar-search',
+    key: 'enableResultSimilarSearch',
+    labelKey: 'settings.resultSimilarSearch.label',
+    detailsKey: 'settings.resultSimilarSearch.tooltip',
+    keywordsKey: 'popup.module.enableResultSimilarSearch.description',
+    guideTarget: 'result-similar-search',
+  },
+  {
     id: 'enable-result-pob-copy',
     key: 'enableResultPobCopy',
     labelKey: 'settings.resultPobCopy.label',

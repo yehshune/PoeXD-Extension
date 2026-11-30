@@ -57,7 +57,7 @@ export class ResultExternalLinksAdapter {
       const id = resolveRowId(row);
       if (!id || !isPobExportableItem(this.cache.get(id)?.item)) continue;
       if (row.querySelector(`.${RESULT_EXTERNAL_LINKS_CLASS}`)) continue;
-      mountLeftAction(row, this.createStrip(id), this.port.doc);
+      mountLeftAction(row, this.createStrip(id), this.port.doc, 'secondary');
       injected = true;
     }
     if (injected) ensureResultEnhancementStyle('external-links', this.port.doc);

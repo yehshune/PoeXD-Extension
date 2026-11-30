@@ -239,44 +239,63 @@ const highlightAttrs = computed(() => ({
                   <div class="icon"><img :src="ITEM_ICON" alt="" /></div>
                 </div>
               </div>
-              <div class="poexd-left-actions">
-                <button
-                  v-if="features.enableResultPobCopy"
-                  type="button"
-                  tabindex="-1"
-                  class="poexd-left-actions-btn poexd-pob-copy-btn"
-                >
-                  PoB
-                </button>
-                <div v-if="features.enableResultExternalLinks" class="poexd-result-links">
+              <!-- 與真實結果列相同：左上角主要列（釘選、找相似），左欄底部次要列（PoB、外部連結） -->
+              <div
+                data-mock-actions
+                style="position: absolute; top: 0; bottom: 0; left: 0; width: 200px"
+              >
+                <div class="poexd-left-actions">
                   <button
+                    v-if="features.sidebarModulePinnedItems"
                     type="button"
                     tabindex="-1"
-                    class="poexd-left-actions-btn poexd-result-link-btn"
+                    class="poexd-left-actions-btn poexd-pin-btn"
+                    aria-pressed="false"
                   >
-                    {{ t('resultLinks.poedb.button') }}
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="12"
+                      height="12"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path v-for="d in PIN_PATHS" :key="d" :d="d" />
+                    </svg>
+                  </button>
+                  <button
+                    v-if="features.enableResultSimilarSearch"
+                    type="button"
+                    tabindex="-1"
+                    class="poexd-left-actions-btn poexd-similar-btn"
+                  >
+                    {{ t('similarSearch.button') }}
                   </button>
                 </div>
-                <button
-                  v-if="features.sidebarModulePinnedItems"
-                  type="button"
-                  tabindex="-1"
-                  class="poexd-left-actions-btn poexd-pin-btn"
-                  aria-pressed="false"
+                <div
+                  v-if="features.enableResultPobCopy || features.enableResultExternalLinks"
+                  class="poexd-left-actions poexd-left-actions--secondary"
                 >
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="12"
-                    height="12"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
+                  <button
+                    v-if="features.enableResultPobCopy"
+                    type="button"
+                    tabindex="-1"
+                    class="poexd-left-actions-btn poexd-pob-copy-btn"
                   >
-                    <path v-for="d in PIN_PATHS" :key="d" :d="d" />
-                  </svg>
-                </button>
+                    PoB
+                  </button>
+                  <div v-if="features.enableResultExternalLinks" class="poexd-result-links">
+                    <button
+                      type="button"
+                      tabindex="-1"
+                      class="poexd-left-actions-btn poexd-result-link-btn"
+                    >
+                      {{ t('resultLinks.poedb.button') }}
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
 
