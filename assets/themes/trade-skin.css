@@ -691,7 +691,7 @@
 }
 
 /* 資料夾＝一個框：外圈分隔線、標題是一條實心色帶，框內的書籤不加左線。
- * 子資料夾是平鋪的兄弟節點，每層內縮一階（12px）、三層封頂（bookmark-folder-depth.ts），更深的在標題前顯示上層路徑 */
+ * 子資料夾是平鋪的兄弟節點，每層內縮一階（12px）、不設上限（bookmark-folder-depth.ts） */
 :host([data-poexd-theme]) .group-container,
 [data-poexd-theme] .group-container {
   border: 1px solid var(--pxd-o-divider);
@@ -757,11 +757,6 @@
   > .group-header-row
   .pxd-hover-actions-overlay {
   --pxd-hover-overlay-bg: var(--pxd-o-cell-hover);
-}
-
-:host([data-poexd-theme]) [data-folder-overflow-path],
-[data-poexd-theme] [data-folder-overflow-path] {
-  font-family: var(--pxd-o-font);
 }
 
 /* 展開狀態：官方的實心三角，展開向下、收合向右；滑過時被操作鈕蓋住 */
