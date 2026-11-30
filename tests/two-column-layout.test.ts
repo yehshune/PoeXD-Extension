@@ -401,6 +401,50 @@ describe('createTwoColumnLayoutController', () => {
     controller.cleanup();
   });
 
+  it('anchors the official bottom-center toast to the results column and releases it when deactivated', async () => {
+    mountMockTradeDom(2560);
+    const resultsEl = document.querySelector<HTMLElement>('#trade .results')!;
+    vi.spyOn(resultsEl, 'getBoundingClientRect').mockReturnValue({
+      width: 1400,
+      height: 900,
+      top: 80,
+      left: 700,
+      right: 2100,
+      bottom: 980,
+      x: 700,
+      y: 80,
+      toJSON: () => ({}),
+    });
+    const controller = createTwoColumnLayoutController();
+    controller.applyConfig({ enabled: true });
+
+    // 官方 Teleport 到 body 的底部置中 toast（前往藏身處回饋）
+    const toast = document.createElement('div');
+    toast.className = 'poe-toast-container poe-toast-container--position-bottom-center';
+    document.body.appendChild(toast);
+    await Promise.resolve();
+
+    expect(toast.style.getPropertyValue('left')).toBe('700px');
+    expect(toast.style.getPropertyValue('width')).toBe('1400px');
+    expect(toast.style.getPropertyValue('right')).toBe('auto');
+    expect(toast.style.getPropertyValue('margin')).toBe('0px');
+
+    // 右上角等其他官方 toast 位置不受影響
+    const topEnd = document.createElement('div');
+    topEnd.className = 'poe-toast-container poe-toast-container--position-top-end';
+    document.body.appendChild(topEnd);
+    await Promise.resolve();
+    expect(topEnd.getAttribute('style')).toBeNull();
+
+    controller.applyConfig({ enabled: false });
+    expect(toast.style.getPropertyValue('left')).toBe('');
+    expect(toast.style.getPropertyValue('width')).toBe('');
+    expect(toast.style.getPropertyValue('right')).toBe('');
+    expect(toast.style.getPropertyValue('margin')).toBe('');
+
+    controller.cleanup();
+  });
+
   it('stays active on exchange route and deactivates automatically on live-search-primary role or history route', () => {
     mountMockTradeDom(1400);
     const controller = createTwoColumnLayoutController();

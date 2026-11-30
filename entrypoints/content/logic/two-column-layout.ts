@@ -10,6 +10,8 @@ import { t } from '@/utils/i18n';
 import type { TradePageRole } from '@/utils/live-search-contract';
 import type { TwoColumnMaxWidth } from '@/utils/preferences-contract';
 import { createSvgIcon, setAttrIfChanged } from '@/utils/safe-dom';
+import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
+import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
 import {
   TWO_COLUMN_COLUMN_GAP,
   TWO_COLUMN_DEFAULT_FILTER_WIDTH,
@@ -59,6 +61,13 @@ export {
   buildTwoColumnLayoutCss,
 };
 
+/**
+ * 官方底部置中 toast 容器（「正在傳送！」「商品需求十分競爭」等前往藏身處回饋）。
+ * 官方以 Teleport 掛在 `body` 直屬子層、`position: fixed` 並以整個視窗置中；
+ * 雙欄時改為對齊右側結果欄的水平中間，避免浮在左側篩選欄下方。
+ */
+const OFFICIAL_BOTTOM_TOAST_CLASS = 'poe-toast-container--position-bottom-center';
+const BOTTOM_TOAST_ANCHOR_PROPS = ['left', 'right', 'width', 'margin'] as const;
 const OFFICIAL_HEADER_TRIGGER_SELECTOR = '.wrapper > .logo';
 const OFFICIAL_HEADER_OVERLAY_SELECTOR =
   '.wrapper > #statusBar, .wrapper > .linkBack, .wrapper > .language-select';
@@ -162,6 +171,11 @@ export function createTwoColumnLayoutController(
   let headerCloseTimer: ReturnType<typeof setTimeout> | null = null;
   let headerHoverCleanups: (() => void)[] = [];
   const attachedHeaderEls = new Set<HTMLElement>();
+
+  // 官方底部置中 toast 對齊右欄（僅淺層監看 body 直屬子節點）
+  let bottomToastObserver: MutationObserver | null = null;
+  let observedToastBody: HTMLElement | null = null;
+  let anchoredToastEl: HTMLElement | null = null;
 
   let eventCleanups: (() => void)[] = [];
   let listenersAttached = false;
@@ -409,6 +423,80 @@ export function createTwoColumnLayoutController(
       win.cancelAnimationFrame(scrollCheckRafId);
     }
     scrollCheckRafId = null;
+  };
+
+  const releaseBottomToast = () => {
+    if (!anchoredToastEl) return;
+    for (const prop of BOTTOM_TOAST_ANCHOR_PROPS) anchoredToastEl.style.removeProperty(prop);
+    anchoredToastEl = null;
+  };
+
+  const findBottomToast = (): HTMLElement | null => {
+    const children = doc.body?.children;
+    if (!children) return null;
+    for (let i = children.length - 1; i >= 0; i--) {
+      const child = children[i];
+      if (child.classList.contains(OFFICIAL_BOTTOM_TOAST_CLASS)) return child as HTMLElement;
+    }
+    return null;
+  };
+
+  const setInlineIfChanged = (el: HTMLElement, prop: string, value: string) => {
+    if (el.style.getPropertyValue(prop) !== value) el.style.setProperty(prop, value);
+  };
+
+  /**
+   * 官方底部 toast 以整個視窗置中；雙欄時改成對齊右側結果欄（`.results`）的水平範圍，
+   * 讓「前往藏身處」等回饋出現在結果區中間下方。只有 toast 存在時才量測，平常不觸發排版。
+   */
+  const anchorBottomToastToResults = () => {
+    const toast = findBottomToast();
+    if (anchoredToastEl && anchoredToastEl !== toast) releaseBottomToast();
+    if (!toast) return;
+    const root = doc.documentElement;
+    const active =
+      root.getAttribute(TWO_COLUMN_ATTR) === 'active' &&
+      root.getAttribute(CONSOLE_RESULT_ONLY_ATTR) !== 'true';
+    const results = active
+      ? doc.querySelector<HTMLElement>(`#trade .results:not([${PAGE_GUIDE_MOCK_ATTR}])`)
+      : null;
+    const rect = results?.getBoundingClientRect();
+    if (!rect || !(rect.width > 0)) {
+      if (toast === anchoredToastEl) releaseBottomToast();
+      return;
+    }
+    setInlineIfChanged(toast, 'left', `${Math.round(rect.left)}px`);
+    setInlineIfChanged(toast, 'right', 'auto');
+    setInlineIfChanged(toast, 'width', `${Math.round(rect.width)}px`);
+    setInlineIfChanged(toast, 'margin', '0px');
+    anchoredToastEl = toast;
+  };
+
+  const ensureBottomToastObserver = () => {
+    const body = doc.body;
+    if (!body || typeof MutationObserver === 'undefined') return;
+    if (bottomToastObserver && observedToastBody === body) return;
+    bottomToastObserver?.disconnect();
+    bottomToastObserver = new MutationObserver((mutations) => {
+      if (disposed) return;
+      const touched = mutations.some((mutation) =>
+        [...mutation.addedNodes, ...mutation.removedNodes].some(
+          (node) =>
+            node.nodeType === Node.ELEMENT_NODE &&
+            (node as Element).classList.contains(OFFICIAL_BOTTOM_TOAST_CLASS),
+        ),
+      );
+      if (touched) anchorBottomToastToResults();
+    });
+    bottomToastObserver.observe(body, { childList: true });
+    observedToastBody = body;
+  };
+
+  const detachBottomToastAnchor = () => {
+    bottomToastObserver?.disconnect();
+    bottomToastObserver = null;
+    observedToastBody = null;
+    releaseBottomToast();
   };
 
   const detachResultsBridge = () => {
@@ -660,6 +748,7 @@ export function createTwoColumnLayoutController(
         Math.floor(effectiveContainerWidth - clamped - TWO_COLUMN_COLUMN_GAP),
       );
       syncResponsiveBreakpointAttrs(clamped, nextResultsWidth);
+      anchorBottomToastToResults();
     };
 
     const handleMove = (moveEvent: PointerEvent) => {
@@ -898,6 +987,7 @@ export function createTwoColumnLayoutController(
     clearDirectGridGeometry();
     detachSplitter();
     detachResultsBridge();
+    detachBottomToastAnchor();
   };
 
   const clearHeaderHostState = () => {
@@ -977,6 +1067,8 @@ export function createTwoColumnLayoutController(
     syncResponsiveBreakpointAttrs(geometry.leftWidth, geometry.resultsWidth);
     ensureSplitterMounted();
     ensureResultsBridgeMounted();
+    ensureBottomToastObserver();
+    anchorBottomToastToResults();
     return geometry;
   };
 
