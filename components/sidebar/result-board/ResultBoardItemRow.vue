@@ -4,9 +4,15 @@
  * 定位、前往藏身處、釘選都交給官方結果列（ADR-0018）。
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { Home, Loader2, Pin, ScanSearch, Sparkles, Users } from '@lucide/vue';
+import { Home, Loader2, MoreVertical, Pin, ScanSearch, Sparkles, Users } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { t } from '@/utils/i18n';
 import { GOLD_COIN_ICON_URL } from '@/utils/poe-cdn-url';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
@@ -133,6 +139,14 @@ const showSameSeller = computed(
     props.mark !== 'sold' &&
     props.entry.instantBuyout &&
     (props.sameSellerCount ?? 0) >= 2,
+);
+
+const menuOpen = ref(false);
+
+/** 物品清單的次要操作（直購時的定位、找相似、同賣家）收進「⋯」選單；至少有一項時才顯示選單按鈕 */
+const hasMenuActions = computed(
+  () =>
+    !props.pickable && (props.entry.instantBuyout || props.canFindSimilar || showSameSeller.value),
 );
 
 const matchedModText = computed(() => (props.matchedMods ?? []).join(' · '));
@@ -372,19 +386,9 @@ onBeforeUnmount(stopObserving);
         >
       </template>
       <template #actions>
-        <div class="flex items-center gap-[var(--pxd-space-xs)]">
+        <div class="flex items-center gap-[var(--pxd-space-xs)]" @pointerdown.stop>
           <Button
-            v-if="showSameSeller"
-            variant="ghost"
-            size="icon-sm"
-            :title="t('resultBoard.action.focusSeller')"
-            :aria-label="t('resultBoard.action.focusSeller')"
-            data-board-focus-seller
-            @click.stop="emit('focusSeller')"
-          >
-            <Users />
-          </Button>
-          <Button
+            v-if="pickable || !entry.instantBuyout"
             variant="ghost"
             size="icon-sm"
             :title="t('resultBoard.action.locate')"
@@ -393,17 +397,6 @@ onBeforeUnmount(stopObserving);
             @click.stop="emit('locate')"
           >
             <ScanSearch />
-          </Button>
-          <Button
-            v-if="!pickable && canFindSimilar"
-            variant="ghost"
-            size="icon-sm"
-            :title="t('similarSearch.buttonTitle')"
-            :aria-label="t('similarSearch.buttonTitle')"
-            data-board-similar
-            @click.stop="rowEl && emit('similar', rowEl)"
-          >
-            <Sparkles />
           </Button>
           <Button
             v-if="!pickable && entry.instantBuyout"
@@ -432,6 +425,46 @@ onBeforeUnmount(stopObserving);
           >
             <Pin :class="pinned ? 'fill-current' : ''" />
           </Button>
+          <DropdownMenu v-if="hasMenuActions" v-model:open="menuOpen">
+            <DropdownMenuTrigger as-child>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                data-board-item-menu
+                :title="t('common.moreActions')"
+                :aria-label="t('common.moreActions')"
+                @click.stop
+              >
+                <MoreVertical />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent v-if="menuOpen" align="end">
+              <DropdownMenuItem
+                v-if="entry.instantBuyout"
+                data-board-locate
+                @click="emit('locate')"
+              >
+                <ScanSearch class="text-muted-foreground" />
+                {{ t('resultBoard.action.locate') }}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                v-if="canFindSimilar"
+                data-board-similar
+                @click="rowEl && emit('similar', rowEl)"
+              >
+                <Sparkles class="text-muted-foreground" />
+                {{ t('similarSearch.buttonTitle') }}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                v-if="showSameSeller"
+                data-board-focus-seller
+                @click="emit('focusSeller')"
+              >
+                <Users class="text-muted-foreground" />
+                {{ t('resultBoard.action.focusSeller') }}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </template>
     </ResultSummaryRow>

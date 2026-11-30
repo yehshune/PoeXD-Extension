@@ -9,6 +9,7 @@ import { setActiveDisplayLocalePreference } from '@/utils/i18n';
 import { createResultTranslator } from '@/utils/market-result-translator';
 import { receiveResultTranslationRequests } from '@/utils/market-result-translation-request';
 import { getTradeResultCache, TradeResultCache } from '@/utils/trade-result-cache';
+import { provideSimilarSearchEntry } from '@/utils/similar-search-entry';
 import { rawResult } from './helpers/result-board-fixtures';
 
 const { runtimeHolder, mockFetchCurrencyRates, prefState, prefListeners, tradeContextState } =
@@ -260,6 +261,20 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
 
       const inRow = (id: string, selector: string) =>
         container.querySelector<HTMLElement>(`[data-board-entry-id="${id}"] ${selector}`);
+      const openItemMenu = async (id: string) => {
+        const trigger = inRow(id, '[data-board-item-menu]')!;
+        expect(trigger).not.toBeNull();
+        trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+        trigger.click();
+        await flush();
+      };
+      const closeItemMenu = async (id: string) => {
+        inRow(id, '[data-board-item-menu]')?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+        );
+        await flush();
+      };
+
       expect(inRow('r1', '[data-board-same-seller]')?.textContent?.trim()).toBe('同賣家 ×3');
       // 標記只是資訊，不是巢狀在可點擊列裡的按鈕
       expect(inRow('r1', '[data-board-same-seller]')?.tagName).toBe('SPAN');
@@ -267,7 +282,9 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
       // 需私訊與已售出的物品不標示
       expect(inRow('r4', '[data-board-same-seller]')).toBeNull();
       expect(inRow('r5', '[data-board-same-seller]')).toBeNull();
-      expect(inRow('r5', '[data-board-focus-seller]')).toBeNull();
+      await openItemMenu('r5');
+      expect(document.body.querySelector('[data-board-focus-seller]')).toBeNull();
+      await closeItemMenu('r5');
 
       // 門檻高於該賣家件數時先降低門檻（並提示），切過去才看得到
       container.querySelector<HTMLElement>('[data-board-view="sellers"]')!.click();
@@ -280,7 +297,8 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
       container.querySelector<HTMLElement>('[data-board-view="items"]')!.click();
       await flush();
 
-      inRow('r1', '[data-board-focus-seller]')!.click();
+      await openItemMenu('r1');
+      document.body.querySelector<HTMLElement>('[data-board-focus-seller]')!.click();
       await flush();
 
       expect(
@@ -302,7 +320,8 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
       // 門檻已足夠時不再調整也不提示
       container.querySelector<HTMLElement>('[data-board-view="items"]')!.click();
       await flush();
-      inRow('r1', '[data-board-focus-seller]')!.click();
+      await openItemMenu('r1');
+      document.body.querySelector<HTMLElement>('[data-board-focus-seller]')!.click();
       await flush();
       expect(toasts).toHaveLength(1);
     } finally {
@@ -1392,5 +1411,93 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     expect(container.querySelector('[data-board-no-match]')).toBeNull();
     expect(container.querySelectorAll('[data-board-entry-id]')).toHaveLength(2);
     expect(storageData.resultBoardHideSold_poe1).toBe(false);
+  });
+
+  it('keeps only primary actions outside on item rows and moves secondary actions into the overflow menu', async () => {
+    const openSimilar = vi.fn();
+    const unregisterSimilar = provideSimilarSearchEntry({
+      version: 'poe1',
+      open: openSimilar,
+    });
+    const locateSpy = vi.spyOn(runtime, 'locate').mockReturnValue(true);
+
+    try {
+      const rareChestIcon =
+        'https://web.poecdn.com/image/Art/2DItems/Armours/BodyArmours/BodyStrInt1.png';
+      const r1 = rawResult({
+        id: 'r1',
+        account: 'Bulk#1',
+        instantBuyout: true,
+        frameType: 2,
+        explicitMods: ['+80 to maximum Life'],
+      });
+      r1.item = { ...(r1.item as Record<string, unknown>), icon: rareChestIcon };
+      const r2 = rawResult({
+        id: 'r2',
+        account: 'Bulk#1',
+        instantBuyout: true,
+        frameType: 2,
+        explicitMods: ['+60 to maximum Life'],
+      });
+      r2.item = { ...(r2.item as Record<string, unknown>), icon: rareChestIcon };
+
+      ingest([
+        r1,
+        r2,
+        rawResult({
+          id: 'r3',
+          account: 'SoloWhisper#2',
+          instantBuyout: false,
+          frameType: 3,
+        }),
+      ]);
+
+      const app = createApp({ render: () => h(ResultBoardPane) });
+      app.mount(container);
+      unmount = () => app.unmount();
+      await flush();
+
+      const row = (id: string) =>
+        container.querySelector<HTMLElement>(`[data-board-entry-id="${id}"]`)!;
+
+      // 直購物品外層只留前往藏身處、釘選與「⋯」選單（不直接放定位、找相似、同賣家）
+      expect(row('r1').querySelector('[data-board-travel]')).not.toBeNull();
+      expect(row('r1').querySelector('[data-board-pin]')).not.toBeNull();
+      expect(row('r1').querySelector('[data-board-item-menu]')).not.toBeNull();
+      expect(row('r1').querySelector('[data-board-locate]')).toBeNull();
+      expect(row('r1').querySelector('[data-board-similar]')).toBeNull();
+      expect(row('r1').querySelector('[data-board-focus-seller]')).toBeNull();
+
+      // 打開「⋯」選單可看到定位、找相似、同賣家並可正常觸發
+      const menuTrigger = row('r1').querySelector<HTMLElement>('[data-board-item-menu]')!;
+      menuTrigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+      menuTrigger.click();
+      await flush();
+
+      const menuContent = () =>
+        document.body.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]')!;
+      expect(menuContent().querySelector('[data-board-locate]')).not.toBeNull();
+      expect(menuContent().querySelector('[data-board-similar]')).not.toBeNull();
+      expect(menuContent().querySelector('[data-board-focus-seller]')).not.toBeNull();
+
+      menuContent().querySelector<HTMLElement>('[data-board-locate]')!.click();
+      await flush();
+      expect(locateSpy).toHaveBeenCalledWith('r1');
+
+      menuTrigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+      menuTrigger.click();
+      await flush();
+      menuContent().querySelector<HTMLElement>('[data-board-similar]')!.click();
+      await flush();
+      expect(openSimilar).toHaveBeenCalledTimes(1);
+
+      // 非直購且無找相似／同賣家時，由定位補位在前往藏身處的位置，且不渲染空的「⋯」選單
+      expect(row('r3').querySelector('[data-board-travel]')).toBeNull();
+      expect(row('r3').querySelector('[data-board-locate]')).not.toBeNull();
+      expect(row('r3').querySelector('[data-board-pin]')).not.toBeNull();
+      expect(row('r3').querySelector('[data-board-item-menu]')).toBeNull();
+    } finally {
+      unregisterSimilar();
+    }
   });
 });
