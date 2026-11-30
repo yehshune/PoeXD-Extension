@@ -169,10 +169,10 @@ export function buildTwoColumnLayoutCss(): string {
 
     ${HIDE_HEADER_SCOPE} .wrapper > .logo {
       position: absolute !important;
-      top: 4px !important;
+      top: 2px !important;
       left: 50% !important;
       width: auto !important;
-      height: 40px !important;
+      height: 36px !important;
       padding: 0 !important;
       margin: 0 !important;
       z-index: 43 !important;
