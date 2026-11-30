@@ -54,7 +54,7 @@ describe('Search Preview & Criteria Overlay i18n (Seam 5)', () => {
 
       // zh-TW default
       expect(host.textContent).toContain('My Custom Search Bookmark'); // Unmutated user name!
-      expect(host.textContent).toContain('全部疊加');
+      expect(host.textContent).toContain('全部加到目前搜尋');
       expect(host.textContent).toContain('復原');
       expect(host.textContent).toContain('物品：');
       expect(host.textContent).toContain('詞綴條件');
@@ -63,7 +63,7 @@ describe('Search Preview & Criteria Overlay i18n (Seam 5)', () => {
       setActiveDisplayLocale('zh-CN');
       await nextTick();
       expect(host.textContent).toContain('My Custom Search Bookmark');
-      expect(host.textContent).toContain('全部叠加');
+      expect(host.textContent).toContain('全部加到当前搜索');
       expect(host.textContent).toContain('复原');
       expect(host.textContent).toContain('物品：');
       expect(host.textContent).toContain('词缀条件');
@@ -72,7 +72,7 @@ describe('Search Preview & Criteria Overlay i18n (Seam 5)', () => {
       setActiveDisplayLocale('en');
       await nextTick();
       expect(host.textContent).toContain('My Custom Search Bookmark');
-      expect(host.textContent).toContain('Overlay All');
+      expect(host.textContent).toContain('Add all to search');
       expect(host.textContent).toContain('Undo');
       expect(host.textContent).toContain('Stat Criteria');
 
@@ -123,18 +123,18 @@ describe('Search Preview & Criteria Overlay i18n (Seam 5)', () => {
       await nextTick();
 
       // zh-TW
-      expect(document.body.textContent).toContain('在官方搜尋頁才能疊加條件');
+      expect(document.body.textContent).toContain('在官方搜尋頁才能加到目前搜尋');
 
       // zh-CN
       setActiveDisplayLocale('zh-CN');
       await nextTick();
-      expect(document.body.textContent).toContain('在官方搜索页才能叠加条件');
+      expect(document.body.textContent).toContain('在官方搜索页才能加到当前搜索');
 
       // en
       setActiveDisplayLocale('en');
       await nextTick();
       expect(document.body.textContent).toContain(
-        'Criteria overlay is only available on official search pages',
+        'Adding to the current search only works on official search pages',
       );
 
       app.unmount();

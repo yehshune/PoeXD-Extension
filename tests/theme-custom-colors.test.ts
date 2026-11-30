@@ -6,12 +6,10 @@ import {
   PRESET_THEME_IDS,
   THEME_ATTRIBUTE,
   THEME_COLOR_SCHEME_ATTRIBUTE,
-  THEME_CUSTOM_RADIUS_VALUES,
   THEME_PRESETS,
   getOklabLightness,
   isLightColor,
   isValidHexColor,
-  isValidThemeCustomRadius,
   isValidThemeOverridesJson,
   normalizeThemeOverridesJson,
   parseCustomThemeOverride,
@@ -34,26 +32,20 @@ import { createInMemoryPreferencesStorage, createPreferencesModule } from '@/uti
 
 describe('Standalone custom theme slot + 3 built-in presets', () => {
   describe('contract', () => {
-    it('validates #rrggbb hex colors and radius steps', () => {
+    it('validates #rrggbb hex colors', () => {
       expect(isValidHexColor('#1a2B3c')).toBe(true);
       expect(isValidHexColor('#fff')).toBe(false);
       expect(isValidHexColor('oklch(0.5 0 0)')).toBe(false);
-
-      for (const radius of THEME_CUSTOM_RADIUS_VALUES) {
-        expect(isValidThemeCustomRadius(radius)).toBe(true);
-      }
-      expect(isValidThemeCustomRadius('1rem')).toBe(false);
     });
 
     it('provides valid factory defaults for all 3 built-in presets', () => {
       for (const presetId of PRESET_THEME_IDS) {
         const preset = THEME_PRESETS[presetId];
         expect(isValidHexColor(preset.background)).toBe(true);
-        expect(isValidHexColor(preset.card)).toBe(true);
         expect(isValidHexColor(preset.foreground)).toBe(true);
         expect(isValidHexColor(preset.primary)).toBe(true);
         expect(isValidHexColor(preset.destructive)).toBe(true);
-        expect(isValidThemeCustomRadius(preset.radius)).toBe(true);
+        expect(Object.keys(preset).sort()).toEqual(['background', 'destructive', 'foreground', 'primary']);
       }
     });
 
@@ -61,17 +53,21 @@ describe('Standalone custom theme slot + 3 built-in presets', () => {
       const json = serializeCustomThemeOverride({
         background: DEFAULT_CUSTOM_THEME_VALUES.background, // default -> stripped
         primary: '#FF8800', // normalized to lowercase
-        radius: '0rem',
       });
       expect(parseCustomThemeOverride(json)).toEqual({
         primary: '#ff8800',
-        radius: '0rem',
       });
       expect(parseCustomThemeValues(json)).toEqual({
         ...DEFAULT_CUSTOM_THEME_VALUES,
         primary: '#ff8800',
-        radius: '0rem',
       });
+    });
+
+    it('drops the retired card color and corner radius from stored overrides', () => {
+      expect(
+        parseCustomThemeOverride('{"card":"#123456","radius":"0rem","primary":"#ff8800"}'),
+      ).toEqual({ primary: '#ff8800' });
+      expect(parseCustomThemeOverride('{"card":"#123456","radius":"0.5rem"}')).toEqual({});
     });
 
     it('validates and repairs themeCustomOverrides JSON strings', () => {
@@ -88,7 +84,6 @@ describe('Standalone custom theme slot + 3 built-in presets', () => {
       expect(resolveThemeEffectiveValues('custom', customJson)).toEqual({
         ...DEFAULT_CUSTOM_THEME_VALUES,
         primary: '#ff8800',
-        radius: '0rem',
       });
     });
 
@@ -121,12 +116,12 @@ describe('Standalone custom theme slot + 3 built-in presets', () => {
         ),
       ).toEqual({
         background: '#f8fafc',
-        card: '#e2e8f0',
         foreground: '#0f172a',
         primary: '#2563eb',
         destructive: '#dc2626',
-        radius: '0.25rem',
       });
+      // 只有已移除欄位（卡片色、圓角）的舊匯出檔視為無效
+      expect(parseThemeImportJson('{"card":"#123456","radius":"0rem"}')).toBeNull();
 
       expect(parseThemeImportJson('invalid')).toBeNull();
       expect(parseThemeImportJson('{}')).toBeNull();
@@ -136,7 +131,7 @@ describe('Standalone custom theme slot + 3 built-in presets', () => {
   describe('runtime', () => {
     it('applies inline overrides only for custom theme and clears them for presets', () => {
       const host = document.createElement('div');
-      const customJson = serializeCustomThemeOverride({ primary: '#ff8800', radius: '0rem' });
+      const customJson = serializeCustomThemeOverride({ primary: '#ff8800' });
 
       // Preset theme keeps zero inline overrides
       applyThemeToHost(host, 'caffeine', customJson);
@@ -152,24 +147,20 @@ describe('Standalone custom theme slot + 3 built-in presets', () => {
       expect(host.style.getPropertyValue('--primary-foreground')).toBe('oklch(0.2 0 0)');
       expect(host.style.getPropertyValue('--ring')).toBe('var(--primary)');
       expect(host.style.getPropertyValue('--accent')).toContain('color-mix');
-      expect(host.style.getPropertyValue('--radius')).toBe('0rem');
-      expect(host.style.getPropertyValue('--shadow-sm')).toBe('none');
+      expect(host.style.getPropertyValue('--radius')).toBe('');
 
       // Switching back to a preset clears inline overrides and color-scheme attribute
       applyThemeToHost(host, 'catppuccin', customJson);
       expect(host.getAttribute(THEME_ATTRIBUTE)).toBe('catppuccin');
       expect(host.getAttribute(THEME_COLOR_SCHEME_ATTRIBUTE)).toBeNull();
       expect(host.style.getPropertyValue('--primary')).toBe('');
-      expect(host.style.getPropertyValue('--radius')).toBe('');
 
       // Light custom background automatically switches color-scheme to light
       const lightJson = serializeCustomThemeOverride({
         background: '#f8fafc',
-        card: '#e2e8f0',
         foreground: '#0f172a',
         primary: '#2563eb',
         destructive: '#dc2626',
-        radius: '0.25rem',
       });
       applyThemeToHost(host, 'custom', lightJson);
       expect(host.getAttribute(THEME_COLOR_SCHEME_ATTRIBUTE)).toBe('light');
@@ -177,7 +168,8 @@ describe('Standalone custom theme slot + 3 built-in presets', () => {
       expect(host.style.getPropertyValue('--input')).toContain('22%');
       expect(host.style.getPropertyValue('--secondary')).toContain('color-mix');
       expect(host.style.getPropertyValue('--popover')).toContain('oklch(1 0 0)');
-      expect(host.style.getPropertyValue('--shadow-sm')).toBe('');
+      // 卡片色改由背景推算
+      expect(host.style.getPropertyValue('--card')).toContain('var(--background)');
       // Light built-in presets set data-poexd-color-scheme="light" with zero inline overrides
       applyThemeToHost(host, 'slate-mist', customJson);
       expect(host.getAttribute(THEME_ATTRIBUTE)).toBe('slate-mist');

@@ -71,9 +71,11 @@ const badgeLabel = computed(() =>
     ? getStatDomainBadgeLabel(domainKey.value, props.version)
     : null,
 );
-const textClass = computed(() =>
-  shouldShowStatDomainBadge(domainKey.value) ? 'pxd-stat-domain-text' : 'text-foreground',
-);
+/** 未勾選（不納入搜尋）的詞綴文字淡出，和物品預覽一致 */
+const textClass = computed(() => {
+  if (props.stat.role === 'ignored') return 'text-muted-foreground';
+  return shouldShowStatDomainBadge(domainKey.value) ? 'pxd-stat-domain-text' : 'text-foreground';
+});
 const lines = computed(() => statDisplayLines(props.stat.text, props.translateLine));
 const pseudoLabel = computed(() => pseudoStatLabel(props.stat));
 const title = computed(() => [pseudoLabel.value, ...lines.value].filter(Boolean).join(' / '));

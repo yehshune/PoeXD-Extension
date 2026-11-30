@@ -17,14 +17,6 @@ import {
   syncPageThemeBridge,
 } from './page-theme-bridge';
 
-/** 直角 (`0rem`) 模式下收斂為 `none` 的基礎陰影變數 */
-const FLAT_SHADOW_CSS_VARIABLES = [
-  '--shadow-2xs',
-  '--shadow-xs',
-  '--shadow-sm',
-  '--shadow',
-] as const;
-
 /** 自訂主題寫入 host inline style 的語意變數清單 */
 export const THEME_OVERRIDE_CSS_VARIABLES = [
   '--background',
@@ -46,8 +38,6 @@ export const THEME_OVERRIDE_CSS_VARIABLES = [
   '--border',
   '--input',
   '--ring',
-  '--radius',
-  ...FLAT_SHADOW_CSS_VARIABLES,
 ] as const;
 
 export type ThemeOverridesInput = string | ThemeOverride | null | undefined;
@@ -72,7 +62,7 @@ function getPopoverExpression(isLight: boolean): string {
 }
 
 function applyThemeOverrideVariables(host: HTMLElement, override: ThemeOverride) {
-  const { background, card, foreground, primary, destructive, radius } = override;
+  const { background, foreground, primary, destructive } = override;
   const currentScheme = background
     ? resolveColorSchemeForHex(background)
     : host.getAttribute(THEME_COLOR_SCHEME_ATTRIBUTE) === 'light'
@@ -103,11 +93,11 @@ function applyThemeOverrideVariables(host: HTMLElement, override: ThemeOverride)
       '--accent',
       'color-mix(in oklch, var(--background), var(--primary) 18%)',
     );
-    host.style.setProperty('--popover', getPopoverExpression(isLight));
-  }
-
-  if (card) {
-    host.style.setProperty('--card', card);
+    // 卡片色不再由使用者指定，從背景推算（側欄內另由 trade-skin.css 的色階接手，這裡供官方頁上的注入元件使用）
+    host.style.setProperty(
+      '--card',
+      'color-mix(in oklch, var(--background), var(--foreground) 5%)',
+    );
     host.style.setProperty('--popover', getPopoverExpression(isLight));
     host.style.setProperty('--secondary', 'color-mix(in oklch, var(--card), var(--foreground) 6%)');
   }
@@ -137,15 +127,6 @@ function applyThemeOverrideVariables(host: HTMLElement, override: ThemeOverride)
   if (destructive) {
     host.style.setProperty('--destructive', destructive);
     host.style.setProperty('--destructive-foreground', pickContrastForeground(destructive));
-  }
-
-  if (radius) {
-    host.style.setProperty('--radius', radius);
-    if (radius === '0rem') {
-      for (const s of FLAT_SHADOW_CSS_VARIABLES) host.style.setProperty(s, 'none');
-    } else {
-      for (const s of FLAT_SHADOW_CSS_VARIABLES) host.style.removeProperty(s);
-    }
   }
 }
 

@@ -633,32 +633,6 @@
                   </div>
                 </template>
               </SettingsRow>
-              <SettingsRow
-                :label="t('settings.theme.custom.radius')"
-                :keywords="[t('settings.theme.label')]"
-                layout="stack"
-              >
-                <div
-                  role="group"
-                  data-test="theme-custom-radius"
-                  class="flex flex-wrap gap-[var(--pxd-space-xs)]"
-                >
-                  <Button
-                    v-for="radius in THEME_CUSTOM_RADIUS_VALUES"
-                    :key="radius"
-                    type="button"
-                    :variant="activeThemeValues.radius === radius ? 'default' : 'outline'"
-                    size="sm"
-                    :aria-pressed="activeThemeValues.radius === radius"
-                    :data-custom-radius="radius"
-                    class="flex-1"
-                    @click="handleThemeCustomRadiusChange(radius)"
-                  >
-                    {{ t(`settings.theme.custom.radius.${radius}`) }}
-                  </Button>
-                </div>
-              </SettingsRow>
-
               <!-- 即時元件與詞綴對比預覽 -->
               <div
                 data-test="theme-live-preview"
@@ -905,14 +879,11 @@ import {
 } from '@/utils/sidebar-modules';
 import {
   DEFAULT_PREFERENCES,
-  THEME_CUSTOM_RADIUS_VALUES,
   THEME_IDS,
   isValidHexColor,
-  isValidThemeCustomRadius,
   type Preferences,
   type ResultModHighlightColor,
   type ResultModHighlightStyle,
-  type ThemeCustomRadius,
   type ThemeId,
 } from '@/utils/preferences-contract';
 import {
@@ -1253,7 +1224,6 @@ export default defineComponent({
     // 每個主題皆可獨立微調五個核心色與圓角段位，其餘語意色依此自動推導
     const themeCustomColorRows = [
       { key: 'background', labelKey: 'settings.theme.custom.background' },
-      { key: 'card', labelKey: 'settings.theme.custom.card' },
       { key: 'foreground', labelKey: 'settings.theme.custom.foreground' },
       { key: 'primary', labelKey: 'settings.theme.custom.primary' },
       { key: 'destructive', labelKey: 'settings.theme.custom.destructive' },
@@ -1331,12 +1301,6 @@ export default defineComponent({
       const value = (event.target as HTMLInputElement | null)?.value;
       if (!isValidHexColor(value)) return;
       pendingPreviewPatch = { ...pendingPreviewPatch, [key]: value.toLowerCase() };
-      flushPendingColorSave();
-    };
-
-    const handleThemeCustomRadiusChange = (radius: ThemeCustomRadius) => {
-      if (!isValidThemeCustomRadius(radius)) return;
-      pendingPreviewPatch = { ...pendingPreviewPatch, radius };
       flushPendingColorSave();
     };
 
@@ -1573,7 +1537,6 @@ export default defineComponent({
         t('settings.section.appearance'),
         t('settings.theme.label'),
         t('settings.theme.custom.toggle'),
-        t('settings.theme.custom.radius'),
         ...themeCustomColorRows.map((row) => t(row.labelKey)),
       ]);
     });
@@ -1741,7 +1704,6 @@ export default defineComponent({
       theme,
       THEME_IDS,
       THEME_LABELS,
-      THEME_CUSTOM_RADIUS_VALUES,
       themeCustomColorRows,
       isThemeCustomExpanded,
       themeCustomMatchesSearch,
@@ -1754,7 +1716,6 @@ export default defineComponent({
       hasActiveThemeOverride,
       handleThemeCustomColorInput,
       handleThemeCustomColorChange,
-      handleThemeCustomRadiusChange,
       getThemeHexDisplayValue,
       handleThemeHexTextInput,
       handleThemeHexTextBlur,

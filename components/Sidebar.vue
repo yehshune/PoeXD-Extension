@@ -22,6 +22,7 @@
           'pointer-events-none': showCollapsedTab,
         }"
         :data-collapse-animation="collapseAnimation ?? undefined"
+        :data-sidebar-position="sidebarPosition"
         :style="{
           right: sidebarPosition === 'right' ? '0' : 'auto',
           left: sidebarPosition === 'left' ? '0' : 'auto',

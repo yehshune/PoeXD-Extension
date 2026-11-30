@@ -22,8 +22,9 @@ describe('Theme Foundation — Formal Theme System (Modern-Dark, Caffeine & Catp
   // 1. Theme Contract SSOT & Normalization
   // ---------------------------------------------------------------------------
   describe('1. Theme Contract SSOT & Normalization', () => {
-    it('defines canonical THEME_IDS with all 11 built-in presets + custom and DEFAULT_THEME_ID as "modern-dark"', () => {
+    it('defines canonical THEME_IDS with all 12 built-in presets + custom and DEFAULT_THEME_ID as "ledger"', () => {
       expect(THEME_IDS).toEqual([
+        'ledger',
         'modern-dark',
         'caffeine',
         'catppuccin',
@@ -37,12 +38,13 @@ describe('Theme Foundation — Formal Theme System (Modern-Dark, Caffeine & Catp
         'morandi-ash',
         'custom',
       ]);
-      expect(DEFAULT_THEME_ID).toBe('modern-dark');
+      expect(DEFAULT_THEME_ID).toBe('ledger');
       expect(THEME_ATTRIBUTE).toBe('data-poexd-theme');
     });
 
     it('strictly validates ThemeId allowing only built-in presets and custom', () => {
       expect(isValidThemeId('modern-dark')).toBe(true);
+      expect(isValidThemeId('ledger')).toBe(true);
       expect(isValidThemeId('caffeine')).toBe(true);
       expect(isValidThemeId('catppuccin')).toBe(true);
       expect(isValidThemeId('graphite-hud')).toBe(true);
@@ -55,6 +57,7 @@ describe('Theme Foundation — Formal Theme System (Modern-Dark, Caffeine & Catp
       expect(isValidThemeId('morandi-ash')).toBe(true);
       expect(isValidThemeId('custom')).toBe(true);
       expect(isValidThemeId('poexd-dark')).toBe(false);
+      expect(isValidThemeId('official')).toBe(false);
       expect(isValidThemeId('light')).toBe(false);
       expect(isValidThemeId('dark')).toBe(false);
       expect(isValidThemeId('system')).toBe(false);
@@ -69,13 +72,14 @@ describe('Theme Foundation — Formal Theme System (Modern-Dark, Caffeine & Catp
       expect(normalizeThemeId('modern-dark')).toBe('modern-dark');
       expect(normalizeThemeId('caffeine')).toBe('caffeine');
       expect(normalizeThemeId('catppuccin')).toBe('catppuccin');
-      expect(normalizeThemeId('poexd-dark')).toBe('modern-dark');
-      expect(normalizeThemeId('light')).toBe('modern-dark');
-      expect(normalizeThemeId('dark')).toBe('modern-dark');
-      expect(normalizeThemeId('system')).toBe('modern-dark');
-      expect(normalizeThemeId('auto')).toBe('modern-dark');
-      expect(normalizeThemeId('unknown')).toBe('modern-dark');
-      expect(normalizeThemeId(undefined)).toBe('modern-dark');
+      expect(normalizeThemeId('poexd-dark')).toBe('ledger');
+      expect(normalizeThemeId('official')).toBe('ledger');
+      expect(normalizeThemeId('light')).toBe('ledger');
+      expect(normalizeThemeId('dark')).toBe('ledger');
+      expect(normalizeThemeId('system')).toBe('ledger');
+      expect(normalizeThemeId('auto')).toBe('ledger');
+      expect(normalizeThemeId('unknown')).toBe('ledger');
+      expect(normalizeThemeId(undefined)).toBe('ledger');
     });
   });
 
@@ -134,7 +138,7 @@ describe('Theme Foundation — Formal Theme System (Modern-Dark, Caffeine & Catp
       if (!outcome.ok) throw new Error(outcome.error.message);
 
       const setSpy = vi.spyOn(storage, 'set');
-      const res = await outcome.value.update({ theme: 'modern-dark' });
+      const res = await outcome.value.update({ theme: 'ledger' });
       expect(res).toEqual({ ok: true, changed: false });
       expect(setSpy).not.toHaveBeenCalled();
       expect(storage.inspect().theme).toBeUndefined();
@@ -246,7 +250,7 @@ describe('Theme Foundation — Formal Theme System (Modern-Dark, Caffeine & Catp
       const shadowHost = document.createElement('div');
       applyThemeToHost(shadowHost, 'invalid-theme');
       expect(shadowHost.getAttribute(THEME_ATTRIBUTE)).toBe(DEFAULT_THEME_ID);
-      expect(shadowHost.getAttribute(THEME_ATTRIBUTE)).toBe('modern-dark');
+      expect(shadowHost.getAttribute(THEME_ATTRIBUTE)).toBe('ledger');
     });
   });
 

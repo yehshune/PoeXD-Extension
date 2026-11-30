@@ -56,6 +56,7 @@ describe('Settings UI Metadata', () => {
   it('maps correct labels for all settings options in zh-TW, zh-CN, and en', () => {
     setActiveDisplayLocale('zh-TW');
     expect(THEME_LABELS).toEqual({
+      ledger: '預設',
       'modern-dark': '現代暗色',
       caffeine: '暖黑拿鐵',
       catppuccin: '深紫藍',

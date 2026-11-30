@@ -268,43 +268,9 @@ describe('Bookmark Tree UI & Hierarchy Semantics', () => {
       // Depth 0: 0 indentation (no marginLeft)
       expect((equipEl as HTMLElement).style.marginLeft).toBe('');
 
-      // Depth 1: 1 x nesting step using runtime tokens without typed arithmetic
-      expect((weaponEl as HTMLElement).style.marginLeft).toBe(
-        'calc(var(--pxd-space-lg) + var(--pxd-space-md))',
-      );
-
-      // Depth 2: 2 x nesting step using accumulated step addition without typed multiplication
-      expect((bowEl as HTMLElement).style.marginLeft).toBe(
-        'calc((var(--pxd-space-lg) + var(--pxd-space-md)) + (var(--pxd-space-lg) + var(--pxd-space-md)))',
-      );
-
-      // Visual indentation regression: verify usable, strictly increasing indentation across depth 0 -> 1 -> 2
-      const parseIndentPixels = (styleVal: string, lg = 12, md = 8) => {
-        if (!styleVal) return 0;
-        const lgMatches = (styleVal.match(/var\(--pxd-space-lg\)/g) || []).length;
-        const mdMatches = (styleVal.match(/var\(--pxd-space-md\)/g) || []).length;
-        return lgMatches * lg + mdMatches * md;
-      };
-
-      const indent0 = parseIndentPixels((equipEl as HTMLElement).style.marginLeft);
-      const indent1 = parseIndentPixels((weaponEl as HTMLElement).style.marginLeft);
-      const indent2 = parseIndentPixels((bowEl as HTMLElement).style.marginLeft);
-
-      expect(indent0).toBe(0);
-      expect(indent1).toBe(20);
-      expect(indent2).toBe(40);
-      expect(indent0).toBeLessThan(indent1);
-      expect(indent1).toBeLessThan(indent2);
-
-      // Verify dynamic synchronization under Scale 1.2 tokens (14.4px + 9.6px = 24px)
-      const indent1Scaled = parseIndentPixels(
-        (weaponEl as HTMLElement).style.marginLeft,
-        14.4,
-        9.6,
-      );
-      const indent2Scaled = parseIndentPixels((bowEl as HTMLElement).style.marginLeft, 14.4, 9.6);
-      expect(indent1Scaled).toBe(24);
-      expect(indent2Scaled).toBe(48);
+      // Depth 1/2: 每層固定一階（--pxd-space-lg，跟著縮放與密度），側欄窄、資料夾可多層，靠外框分組而不是縮排
+      expect((weaponEl as HTMLElement).style.marginLeft).toBe('var(--pxd-space-lg)');
+      expect((bowEl as HTMLElement).style.marginLeft).toBe('calc(var(--pxd-space-lg) * 2)');
 
       // equipBody contains only direct bookmarks, NO folder-children-list or nested folder cards!
       const equipBody = equipEl?.querySelector(':scope > .group-body');

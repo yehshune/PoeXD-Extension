@@ -75,9 +75,11 @@ const badgeLabel = computed(() =>
     ? getStatDomainBadgeLabel(domainKey.value, props.version)
     : null,
 );
-const textClass = computed(() =>
-  shouldShowStatDomainBadge(domainKey.value) ? 'pxd-stat-domain-text' : 'text-foreground',
-);
+/** 未勾選（不納入搜尋）的詞綴文字淡出，勾選中的才用來源顏色 */
+const textClass = computed(() => {
+  if (props.checked === false) return 'text-muted-foreground';
+  return shouldShowStatDomainBadge(domainKey.value) ? 'pxd-stat-domain-text' : 'text-foreground';
+});
 
 function parseNumericEvent(
   event: Event,

@@ -574,7 +574,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
 
   it('switches theme live across modern-dark, caffeine, and catppuccin and updates preferences', async () => {
     const { container } = await mountSettingsPane();
-    expect(currentModule?.read().theme).toBe('modern-dark');
+    expect(currentModule?.read().theme).toBe('ledger');
 
     // Select 'caffeine'
     container.querySelector<HTMLButtonElement>('[data-custom-preset="caffeine"]')!.click();
@@ -1149,7 +1149,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     confirmSpy.mockResolvedValueOnce(true);
     resetAgain.click();
     await flushAsync();
-    expect(currentModule?.read().theme).toBe('modern-dark');
+    expect(currentModule?.read().theme).toBe('ledger');
     expect(currentModule?.read().enableHotkeys).toBe(true);
     delete (window as any).poexdConfirm;
   });
@@ -1688,10 +1688,10 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     const triggers = container.querySelectorAll('[data-slot="select-trigger"]');
     // Display locale: 'auto' (default unmutated, in top Localization section)
     expect(triggers[0].textContent).toContain('自動偵測');
-    // Theme: 'modern-dark' preset button remains active (in Appearance section)
-    const modernDarkBtn = container.querySelector('[data-custom-preset="modern-dark"]');
-    expect(modernDarkBtn?.textContent).toContain('現代暗色');
-    expect(modernDarkBtn?.getAttribute('aria-pressed')).toBe('true');
+    // Theme: default 'ledger' preset button remains active (in Appearance section)
+    const defaultThemeBtn = container.querySelector('[data-custom-preset="ledger"]');
+    expect(defaultThemeBtn?.textContent).toContain('預設');
+    expect(defaultThemeBtn?.getAttribute('aria-pressed')).toBe('true');
     // Font size trigger reflects 120%
     const scaleTrigger = container.querySelector('[data-font-scale-trigger]') as HTMLButtonElement;
     expect(scaleTrigger.textContent).toContain('120%');
@@ -1988,16 +1988,16 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
 
     const { container } = await mountSettingsPane();
 
-    // Twelve theme buttons (11 presets + custom) and controls are always visible
-    expect(container.querySelectorAll('[data-custom-preset]')).toHaveLength(12);
+    // Thirteen theme buttons (12 presets + custom) and controls are always visible
+    expect(container.querySelectorAll('[data-custom-preset]')).toHaveLength(13);
     const group = container.querySelector('[data-settings-group="theme-custom-colors"]');
     expect(group).not.toBeNull();
 
     const colorInputs = Array.from(
       group!.querySelectorAll<HTMLInputElement>('input[type="color"]'),
     );
-    expect(colorInputs).toHaveLength(5);
-    const primaryInput = colorInputs[3]!;
+    expect(colorInputs).toHaveLength(4);
+    const primaryInput = colorInputs[2]!;
     const resetBtn = group!.querySelector<HTMLButtonElement>('[data-test="theme-custom-reset"]')!;
     expect(resetBtn.disabled).toBe(true);
 
@@ -2018,11 +2018,9 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(currentModule!.read().theme).toBe('custom');
     expect(JSON.parse(currentModule!.read().themeCustomOverrides)).toEqual({
       background: '#111111',
-      card: '#191919',
       foreground: '#eeeeee',
       primary: '#ff8800',
       destructive: '#e54d2e',
-      radius: '0.5rem',
     });
     expect(resetBtn.disabled).toBe(false);
 
@@ -2078,7 +2076,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     container.querySelector<HTMLButtonElement>('[data-settings-search-toggle]')!.click();
     await flushAsync();
     const searchInput = container.querySelector<HTMLInputElement>('[data-settings-search]')!;
-    searchInput.value = '圓角';
+    searchInput.value = '主色';
     searchInput.dispatchEvent(new Event('input', { bubbles: true }));
     await new Promise((r) => setTimeout(r, 200));
     await flushAsync();

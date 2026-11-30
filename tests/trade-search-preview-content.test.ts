@@ -60,7 +60,7 @@ describe('TradeSearchPreviewContent 標題列', () => {
     const actionRow = container.querySelector('.preview-action-row')!;
     const buttons = Array.from(actionRow.querySelectorAll('button'));
     // 只有單一摺疊區段且無復原紀錄時，不顯示全部收合與復原按鈕
-    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['全部疊加']);
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['全部加到目前搜尋']);
     for (const button of buttons) expect(button.className).toContain('whitespace-nowrap');
 
     app?.unmount();
@@ -83,7 +83,7 @@ describe('TradeSearchPreviewContent 標題列', () => {
     const multiButtons = Array.from(multi.querySelectorAll('.preview-action-row button'));
     expect(multiButtons.map((b) => b.textContent?.trim())).toEqual([
       '全部收合',
-      '全部疊加',
+      '全部加到目前搜尋',
       '復原',
     ]);
   });
@@ -128,11 +128,11 @@ describe('TradeSearchPreviewContent 標題列', () => {
   });
 
   it('無法疊加時在操作列顯示原因', () => {
-    const container = render({ overlayHint: '在官方搜尋頁才能疊加條件' });
+    const container = render({ overlayHint: '在官方搜尋頁才能加到目前搜尋' });
     expect(
       container.querySelector('.preview-action-row [data-test="preview-overlay-hint"]')
         ?.textContent,
-    ).toBe('在官方搜尋頁才能疊加條件');
+    ).toBe('在官方搜尋頁才能加到目前搜尋');
   });
 });
 
@@ -151,7 +151,7 @@ describe('TradeSearchPreviewContent 詞綴群組卡片', () => {
     expect(disabledHeader.textContent).toContain('2 條');
     expect(
       disabledHeader.querySelector('[data-test="preview-overlay-stat-group"]')?.textContent?.trim(),
-    ).toBe('疊加');
+    ).toBe('加到目前搜尋');
 
     expect(countCard.dataset.disabled).toBeUndefined();
     expect(countCard.querySelector('.preview-stat-group-header')?.textContent).toContain('≥ 2');

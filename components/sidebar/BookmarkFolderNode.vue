@@ -59,6 +59,13 @@
         </template>
         <template v-else>
           <span
+            v-if="folderOverflowPath.length > 0"
+            data-folder-overflow-path
+            class="min-w-0 max-w-[45%] shrink truncate text-[length:var(--pxd-font-micro)] text-muted-foreground"
+            :title="folderOverflowPath.join(' › ')"
+            >{{ folderOverflowPath.join(' › ') }} ›</span
+          >
+          <span
             class="truncate text-[length:var(--pxd-font-body)] font-bold text-foreground"
             :title="node.folder.name"
             >{{ node.folder.name }}</span
@@ -383,6 +390,7 @@ import FolderIcon from './FolderIcon.vue';
 import FolderIconPicker from './FolderIconPicker.vue';
 import { t } from '@/utils/i18n';
 import type { BookmarkGroup } from './bookmark-types';
+import { getFolderNestIndent, getFolderOverflowPath } from './bookmark-folder-depth';
 import {
   BOOKMARK_PANE_CONTEXT_KEY,
   getFlattenedFolderTree,
@@ -498,21 +506,14 @@ export default defineComponent({
     });
 
     const folderContainerStyle = computed(() => {
-      const depth = props.node.depth ?? 0;
-      if (depth <= 0) {
-        return undefined;
-      }
-      if (depth === 1) {
-        return {
-          marginLeft: 'calc(var(--pxd-space-lg) + var(--pxd-space-md))',
-        };
-      }
-      const singleStep = '(var(--pxd-space-lg) + var(--pxd-space-md))';
-      const terms = Array.from({ length: depth }, () => singleStep).join(' + ');
-      return {
-        marginLeft: `calc(${terms})`,
-      };
+      const marginLeft = getFolderNestIndent(props.node.depth ?? 0);
+      return marginLeft ? { marginLeft } : undefined;
     });
+
+    /** 縮排到頂後，標題前顯示共用同一縮排的上層路徑，深層資料夾仍看得出位置 */
+    const folderOverflowPath = computed(() =>
+      getFolderOverflowPath(tree.groups.value, props.node.folder.id),
+    );
 
     const isMoveFolderSubMenu = ref(false);
 
@@ -557,6 +558,7 @@ export default defineComponent({
       handleSelectFolderAppearance,
       openIconPickerFromMenu,
       folderContainerStyle,
+      folderOverflowPath,
       isMoveFolderSubMenu,
       eligibleMoveTargetFolders,
       getFolderItemIndentLevel,

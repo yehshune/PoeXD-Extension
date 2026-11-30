@@ -62,7 +62,7 @@ describe('Preferences module interface', () => {
       similarSearchScope: 'category',
       similarSearchTolerance: 80,
       similarSearchWeaponMode: 'auto',
-      theme: 'modern-dark',
+      theme: 'ledger',
       themeCustomOverrides: '{}',
       twoColumnFilterWidth: 560,
       twoColumnMaxWidth: 'full',

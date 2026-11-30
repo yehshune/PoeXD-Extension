@@ -80,13 +80,13 @@ describe('Formal Multi-Theme Switching Smoke Test (Modern-Dark <-> Caffeine <-> 
     const bridgeStyle = document.getElementById(PAGE_THEME_BRIDGE_STYLE_ID) as HTMLStyleElement;
     expect(bridgeStyle).not.toBeNull();
 
-    // Round 0: Initial Modern-Dark (canonical default for empty storage)
-    expect(prefModule.read().theme).toBe('modern-dark');
-    expect(shadowHost.getAttribute(THEME_ATTRIBUTE)).toBe('modern-dark');
+    // Round 0: Initial ledger (canonical default for empty storage)
+    expect(prefModule.read().theme).toBe('ledger');
+    expect(shadowHost.getAttribute(THEME_ATTRIBUTE)).toBe('ledger');
     expect(document.documentElement.getAttribute(THEME_ATTRIBUTE)).toBeNull();
     expect(document.body.getAttribute(THEME_ATTRIBUTE)).toBeNull();
 
-    // Cycle 1 - Step 1: Modern-Dark -> Caffeine
+    // Cycle 1 - Step 1: Ledger (default) -> Caffeine
     await prefModule.update({ theme: 'caffeine' });
     applyThemeToHost(shadowHost, prefModule.read().theme);
     expect(shadowHost.getAttribute(THEME_ATTRIBUTE)).toBe('caffeine');

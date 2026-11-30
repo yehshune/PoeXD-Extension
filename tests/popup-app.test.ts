@@ -66,8 +66,8 @@ describe('Popup App Component (Quick Trade Links, Theme Token & Locale Reactivit
 
     const root = container.firstElementChild as HTMLElement;
     expect(root).toBeDefined();
-    expect(root.getAttribute('data-poexd-theme')).toBe('modern-dark');
-    expect(document.documentElement.getAttribute('data-poexd-theme')).toBe('modern-dark');
+    expect(root.getAttribute('data-poexd-theme')).toBe('ledger');
+    expect(document.documentElement.getAttribute('data-poexd-theme')).toBe('ledger');
   });
 
   it('renders brand emblem and quick trade website links with NO module toggle popover menu', async () => {

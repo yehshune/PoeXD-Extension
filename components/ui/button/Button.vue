@@ -20,6 +20,7 @@ const props = withDefaults(defineProps<Props>(), {
 <template>
   <button
     data-slot="button"
+    :data-variant="variant ?? 'default'"
     :type="type"
     :disabled="disabled"
     :class="cn(buttonVariants({ variant, size }), props.class)"

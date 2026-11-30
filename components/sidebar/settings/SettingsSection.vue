@@ -68,7 +68,7 @@ function handleToggleCollapse() {
       />
       <h3
         :id="headingId"
-        class="m-0 min-w-0 flex-1 truncate text-[length:var(--pxd-font-section-title)] font-bold text-foreground"
+        class="pxd-section-title m-0 min-w-0 flex-1 truncate text-[length:var(--pxd-font-section-title)] font-bold text-foreground"
       >
         {{ title }}
       </h3>

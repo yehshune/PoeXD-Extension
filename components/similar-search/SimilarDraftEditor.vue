@@ -10,6 +10,7 @@ import {
   STAT_GRID_HEADER_CLASS,
   STAT_GRID_NUMBER_CLASS,
   STAT_GRID_ROW_CLASS,
+  STAT_GRID_CARD_CLASS,
   STAT_GRID_SECTION_CLASS,
 } from '@/components/sidebar/item-preview/preview-classes';
 import { t, type I18nKey } from '@/utils/i18n';
@@ -322,8 +323,8 @@ function blurTarget(event: Event): void {
       />
     </div>
 
-    <!-- 詞綴：欄首與每一列共用 --pxd-stat-grid -->
-    <section :class="[STAT_GRID_SECTION_CLASS, 'pb-[var(--pxd-space-xs)]']" data-similar-stats>
+    <!-- 詞綴：卡片；欄首（標頭列）與每一列共用 --pxd-stat-grid -->
+    <section :class="STAT_GRID_CARD_CLASS" data-similar-stats>
       <div :class="STAT_GRID_HEADER_CLASS">
         <span aria-hidden="true" />
         <span class="flex min-w-0 items-baseline gap-[var(--pxd-space-xs)]">
@@ -381,7 +382,7 @@ function blurTarget(event: Event): void {
     <!-- 屬性（武器／防具數值）：同一組欄寬，階級欄留白 -->
     <section
       v-if="draft.properties.length > 0"
-      :class="[STAT_GRID_SECTION_CLASS, 'pb-[var(--pxd-space-xs)]']"
+      :class="STAT_GRID_CARD_CLASS"
       data-similar-properties
     >
       <div :class="STAT_GRID_HEADER_CLASS">
@@ -401,7 +402,7 @@ function blurTarget(event: Event): void {
 
       <div
         v-if="draft.weaponMode && weaponModes.length > 1"
-        class="flex items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-pane-padding)] pb-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)]"
+        class="flex items-center gap-[var(--pxd-space-sm)] border-t border-border/60 px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)]"
       >
         <span class="shrink-0 text-muted-foreground">{{ t('similarSearch.weaponMode') }}</span>
         <ToggleGroup
