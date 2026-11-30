@@ -105,7 +105,7 @@ Finding listings that match or can be deterministically crafted (PoE 1 only) to 
 _Avoid_: Price check, upgrade search, find upgrade
 
 **Source Item (來源物品)**:
-The rare item a Similar Item Search starts from: a result row, a Pinned Item or a Result Board entry.
+The rare item a Similar Item Search starts from: a result row, a Pinned Item, a Result Board entry or a PoB shopping list entry.
 _Avoid_: Reference item, base item
 
 **Similar Search Draft (搜尋草稿)**:

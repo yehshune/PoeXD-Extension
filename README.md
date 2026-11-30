@@ -28,18 +28,19 @@
 
 ## 功能一覽
 
-| 功能                                                                        | 說明                                                                                                        |
-| :-------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------- |
-| [⚡ 線上搜尋主控台](https://yehshune.github.io/poexd/#live-search)          | 單一分頁監聽多組即時搜尋，斷線自動重連，支援提示音與桌面通知                                                |
-| [🎯 常用詞綴群組與搜尋預覽](https://yehshune.github.io/poexd/#stat-groups)  | 把常用條件存成群組疊加到目前搜尋，開啟前先預覽並微調                                                        |
-| [🔍 詞綴篩選與 T 階工具](https://yehshune.github.io/poexd/#affix)           | 依物品類別與物等瀏覽詞綴，選階級自動填入數值範圍                                                            |
-| [💰 搜尋結果強化](https://yehshune.github.io/poexd/#results)                | poe.ninja 價格換算排序、詞綴高亮快篩、PoB 複製、PoEDB 連結、符文試算                                        |
-| [📌 釘選物品](https://yehshune.github.io/poexd/#pinned)                     | 把結果連同價格與賣家存到側邊欄回頭比較，賣出會標示                                                          |
-| [🧾 搜尋結果看板](https://yehshune.github.io/poexd/#result-board)           | 集中篩選排序這次搜尋的結果，找出可一次直購多件的賣家並產生倉庫 regex                                        |
-| [🧩 PoB 購物清單](https://yehshune.github.io/poexd/#pob)                    | 匯入 PoB 代碼或分享網址，以裝備紙娃娃檢視並一鍵產生搜尋                                                     |
-| [📁 書籤、歷史紀錄與 TFT 互通](https://yehshune.github.io/poexd/#bookmarks) | 樹狀資料夾（可自訂圖示與顏色）、自動歷史紀錄、與 TFT 互相匯入匯出                                           |
-| [🌐 市集漢化](https://yehshune.github.io/poexd/#translation)                | 國際服市集顯示為繁體／簡體中文，可中英並列                                                                  |
-| [⚙️ 設定與常見問題](https://yehshune.github.io/poexd/#settings)             | 主題與自訂配色、介面縮放、快捷鍵、模組開關、備份還原；另見[常見問題](https://yehshune.github.io/poexd/#faq) |
+| 功能                                                                        | 說明                                                                                                                        |
+| :-------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------- |
+| [⚡ 線上搜尋主控台](https://yehshune.github.io/poexd/#live-search)          | 單一分頁監聽多組即時搜尋，斷線自動重連，支援提示音與桌面通知                                                                |
+| [🎯 常用詞綴群組與搜尋預覽](https://yehshune.github.io/poexd/#stat-groups)  | 把常用條件存成群組疊加到目前搜尋，開啟前先預覽並微調                                                                        |
+| [🔍 詞綴篩選與 T 階工具](https://yehshune.github.io/poexd/#affix)           | 依物品類別與物等瀏覽詞綴，選階級自動填入數值範圍                                                                            |
+| [💰 搜尋結果強化](https://yehshune.github.io/poexd/#results)                | poe.ninja 價格換算排序、自訂詞綴高亮與快篩、PoB 複製、PoEDB 連結、符文試算                                                  |
+| 🔎 找相似                                                                   | 依稀有裝備詞綴搜尋同級或升級商品，提供 Pareto 價格相似度圖與 PoE 1 加工方案成本試算                                         |
+| [📌 釘選物品](https://yehshune.github.io/poexd/#pinned)                     | 把結果連同價格與賣家存到側邊欄回頭比較，賣出會標示                                                                          |
+| [🧾 搜尋結果看板](https://yehshune.github.io/poexd/#result-board)           | 集中篩選排序這次搜尋的結果，找出可一次直購多件的賣家並產生倉庫 regex                                                        |
+| [🧩 PoB 購物清單](https://yehshune.github.io/poexd/#pob)                    | 匯入 PoB 代碼或分享網址，以裝備紙娃娃檢視並一鍵產生搜尋                                                                     |
+| [📁 書籤、歷史紀錄與 TFT 互通](https://yehshune.github.io/poexd/#bookmarks) | 樹狀資料夾（可自訂圖示與顏色）、自動歷史紀錄、與 TFT 互相匯入匯出                                                           |
+| [🌐 市集漢化](https://yehshune.github.io/poexd/#translation)                | 國際服市集顯示為繁體／簡體中文，可中英並列                                                                                  |
+| [⚙️ 設定與常見問題](https://yehshune.github.io/poexd/#settings)             | 寬螢幕雙欄版面、主題與自訂配色、介面縮放、快捷鍵、模組開關、備份還原；另見[常見問題](https://yehshune.github.io/poexd/#faq) |
 
 更新紀錄見 [Releases](https://github.com/yehshune/PoeXD-Extension/releases)。
 
