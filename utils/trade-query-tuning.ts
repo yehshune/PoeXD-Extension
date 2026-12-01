@@ -1,13 +1,7 @@
 import { withStatDomain } from './stat-domain-order';
-import {
-  isWeightedGroupType,
-  normalizeStatFilter,
-  type CriteriaOverlayStatFilter,
-} from './criteria-overlay';
+import { normalizeStatFilter, type CriteriaOverlayStatFilter } from './criteria-overlay';
 import { withTradeSearchId } from './trade-search-identity';
 import { encodeQueryToGzipBase64Url } from './trade-url-codec';
-
-export { isWeightedGroupType };
 
 const EDITABLE_GROUP_TYPES = new Set(['count', 'weight', 'weight2']);
 /** 市集詞綴群組的類別（且、非、若、計數、加權總和） */

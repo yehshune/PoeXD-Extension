@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { isWeightedGroupType } from '@/utils/criteria-overlay';
 import {
   areTradeQueriesEqual,
   cloneTradeQuery,
   isGroupValueEditable,
   isNumericStatFilter,
-  isWeightedGroupType,
   resolveTunedTradeSearchUrl,
   setTradeQueryStatus,
   setTradeStatFilterBound,

@@ -61,6 +61,16 @@ export default defineConfig({
   },
   vite: () => ({
     plugins: [tailwindcss()],
+    build: {
+      // 擴充 HTML 頁面從本機載入，共用 chunk 含同步多語系 UI 字典與 Vue 執行期（約 514 kB）
+      chunkSizeWarningLimit: 1000,
+      rolldownOptions: {
+        checks: {
+          // Vue SFC、Tailwind v4 與 WXT unimport 皆為 JS 外掛，建置時間主要落在外掛回呼屬正常現象
+          bundlerTimings: false,
+        },
+      },
+    },
   }),
   hooks: {
     // dev server 啟動後、瀏覽器開啟前觸發。Firefox 每次以暫時附加元件載入，沒有快取問題

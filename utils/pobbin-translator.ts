@@ -149,8 +149,6 @@ export function resolvePobbinTranslationConfig(input: {
   };
 }
 
-export { extractPassiveNameMap, readPassiveNames } from './passive-names';
-
 function keepPadding(text: string, translate: (core: string) => string | null): string | null {
   const match = text.match(/^(\s*)([\s\S]*?)(\s*)$/);
   if (!match || !match[2]) return null;

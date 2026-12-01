@@ -322,8 +322,6 @@ export function formatFilterValue(
   return parts.length > 0 ? parts.join(' ') : '';
 }
 
-export { HYBRID_STAT_SEPARATOR };
-
 /** 翻譯詞綴並把混合詞綴（`|||||`）拆成多行；單一詞綴內的折行壓成空白以維持單句完整。 */
 export function translateStatLines(statId: string, version: PoeVersion = 'poe1'): string[] {
   const lines = translateStat(statId, version)

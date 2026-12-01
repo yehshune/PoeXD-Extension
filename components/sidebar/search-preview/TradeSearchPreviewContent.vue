@@ -569,12 +569,15 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { t, type I18nKey } from '@/utils/i18n';
-import type { OverlayTarget, CriteriaOverlayStatGroup } from '@/utils/criteria-overlay';
+import {
+  isWeightedGroupType,
+  type CriteriaOverlayStatGroup,
+  type OverlayTarget,
+} from '@/utils/criteria-overlay';
 import { extractStatDomain } from '@/utils/stat-domain';
 import {
   isGroupValueEditable,
   isNumericStatFilter,
-  isWeightedGroupType,
   STAT_GROUP_TYPES,
   type StatFilterBound,
   type StatGroupType,

@@ -1,12 +1,13 @@
 import {
   fieldPartKey,
+  isWeightedGroupType,
   statGroupPartKey,
   type OverlayCriteria,
   type OverlayTarget,
   type CriteriaOverlayStatGroup,
 } from '@/utils/criteria-overlay';
 import type { PoeVersion } from '@/utils/trade-context';
-import { isWeightedGroupType, type StatGroupType } from '@/utils/trade-query-tuning';
+import type { StatGroupType } from '@/utils/trade-query-tuning';
 import {
   formatFilterValue,
   translateItemName,

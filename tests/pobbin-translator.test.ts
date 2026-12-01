@@ -3,11 +3,11 @@ import { publishedLines } from './helpers/game-data-fixtures';
 import { deflateSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { createLabelLookup } from '@/utils/market-result-labels';
+import { extractPassiveNameMap } from '@/utils/passive-names';
 import { createModLineTranslator } from '@/utils/pob-mod-translator';
 import { createTradeNameCatalog } from '@/utils/pob-shopping-list';
 import {
   createPobbinTranslator,
-  extractPassiveNameMap,
   isPobbinAssetPath,
   loadPobbinTranslatorData,
   POBBIN_ENGLISH_SUBTITLE_CLASS,
