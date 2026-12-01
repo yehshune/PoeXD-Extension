@@ -170,7 +170,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.priceComparison.label': 'Price Conversion',
   'settings.priceComparison.infoAria': 'Price Conversion info',
   'settings.priceComparison.tooltip':
-    'Convert and compare item prices across Divine and Chaos Orbs using live poe.ninja rates (International realm only)',
+    'Show inline converted prices next to listings in search results and pinned items using live poe.ninja rates (International realm only; price sorting and filtering remain available when off)',
 
   'settings.resultModHighlight.label': 'Highlight Matched Affixes',
   'settings.resultModHighlight.infoAria': 'Highlight Matched Affixes info',

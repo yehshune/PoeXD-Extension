@@ -4,7 +4,12 @@
 import { getActiveUiLocale, t, type I18nKey } from '@/utils/i18n';
 import type { BoardEntry, BoardPrice } from '@/utils/result-board/board-entry';
 import type { LoadStopReason } from '@/utils/result-board/board-loader';
-import { PRICE_COMPARISON_CURRENCIES, formatConvertedAmount } from '@/utils/price-comparison';
+import {
+  PRICE_COMPARISON_CURRENCIES,
+  formatConvertedAmount,
+  getPriceComparisonCurrency,
+} from '@/utils/price-comparison';
+import { getPoeVersion, type PoeVersion } from '@/utils/trade-context';
 import type { PriceTotal } from '@/utils/result-board/board-projection';
 import type { CurrencyDisplay } from '@/utils/result-board/board-session';
 import { RARITY_COLOURS, resolveRarityClass } from '../pinned-items/pinned-item-card';
@@ -81,15 +86,18 @@ export function stopMessage(reason: LoadStopReason): string {
   return t(STOP_MESSAGE_KEYS[reason]);
 }
 
-/** 通貨圖示：先用官方結果列上學到的，再退回內建的換算通貨圖示（chaos、divine 等） */
+/** 通貨圖示：先用官方結果列上學到的，再退回對應遊戲版本內建的換算通貨圖示（chaos、divine、exalted） */
 export function currencyDisplayOf(
   code: string | undefined,
   learned: Readonly<Record<string, CurrencyDisplay>>,
+  version: PoeVersion = typeof window !== 'undefined' ? getPoeVersion() : 'poe1',
 ): CurrencyDisplay | undefined {
   if (!code) return undefined;
   if (Object.hasOwn(learned, code)) return learned[code];
-  const builtIn = Object.hasOwn(PRICE_COMPARISON_CURRENCIES, code)
-    ? PRICE_COMPARISON_CURRENCIES[code as keyof typeof PRICE_COMPARISON_CURRENCIES]
-    : undefined;
-  return builtIn ? { icon: builtIn.icon, name: t(builtIn.labelKey) } : undefined;
+  if (!Object.hasOwn(PRICE_COMPARISON_CURRENCIES, code)) return undefined;
+  const builtIn = getPriceComparisonCurrency(
+    code as keyof typeof PRICE_COMPARISON_CURRENCIES,
+    version,
+  );
+  return { icon: builtIn.icon, name: t(builtIn.labelKey) };
 }

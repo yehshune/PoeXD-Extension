@@ -15,13 +15,18 @@ import { rawResult } from './helpers/result-board-fixtures';
 const { runtimeHolder, mockFetchCurrencyRates, prefState, prefListeners, tradeContextState } =
   vi.hoisted(() => ({
     runtimeHolder: { current: undefined as ResultBoardRuntime | undefined },
-    mockFetchCurrencyRates: vi.fn(async () => ({
+    mockFetchCurrencyRates: vi.fn<
+      () => Promise<{ primary: string; rates: Record<string, number> }>
+    >(async () => ({
       primary: 'chaos',
       rates: { chaos: 1, divine: 200 },
     })),
     prefState: { enablePriceComparison: true },
     prefListeners: new Set<(snapshot: { enablePriceComparison: boolean }) => void>(),
-    tradeContextState: { league: 'Covens' as string | undefined },
+    tradeContextState: {
+      version: 'poe1' as 'poe1' | 'poe2',
+      league: 'Covens' as string | undefined,
+    },
   }));
 
 vi.mock('@/utils/preferences', () => ({
@@ -59,7 +64,7 @@ vi.mock('@/entrypoints/content/logic/result-enhancement-host-port', async (impor
 });
 
 vi.mock('@/utils/trade-context', () => ({
-  getPoeVersion: () => 'poe1',
+  getPoeVersion: () => tradeContextState.version,
   getTradeLeague: () => tradeContextState.league,
 }));
 
@@ -79,10 +84,15 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
   };
 
   beforeEach(() => {
+    tradeContextState.version = 'poe1';
     tradeContextState.league = 'Covens';
     prefState.enablePriceComparison = true;
     prefListeners.clear();
-    mockFetchCurrencyRates.mockClear();
+    mockFetchCurrencyRates.mockReset();
+    mockFetchCurrencyRates.mockResolvedValue({
+      primary: 'chaos',
+      rates: { chaos: 1, divine: 200 },
+    });
     setActiveDisplayLocalePreference('zh-TW');
     storageData = {};
     previousChrome = (globalThis as { chrome?: unknown }).chrome;
@@ -864,10 +874,11 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     expect(writeText).toHaveBeenLastCalledWith(partCodes[0].textContent?.trim());
   });
 
-  it('follows enablePriceComparison for rate fetching, price inputs, summary, sorting and filtering', async () => {
+  it('keeps rate fetching, price inputs, summary, sorting and filtering enabled on international realm regardless of enablePriceComparison, and omits inline converted row text', async () => {
     ingest([
       rawResult({ id: 'r1', amount: 1, currency: 'divine' }),
       rawResult({ id: 'r2', amount: 50, currency: 'chaos' }),
+      rawResult({ id: 'r3', amount: 300, currency: 'chaos' }),
     ]);
 
     const app = createApp({ render: () => h(ResultBoardPane) });
@@ -880,39 +891,35 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     expect(container.querySelector('[data-board-price-summary]')).not.toBeNull();
     expect(container.querySelector('[data-board-no-conversion]')).toBeNull();
 
-    // Filter with min price 100c -> only 1 divine (200c) remains
+    // 看板列不顯示行內 ≈ 換算價，改以標價 title 提示換算參考值
+    expect(container.querySelector('[data-board-entry-converted]')).toBeNull();
+    const chaosRowPrice = container.querySelector<HTMLElement>(
+      '[data-board-entry-id="r3"] [data-board-entry-price]',
+    );
+    expect(chaosRowPrice?.getAttribute('title')).toContain('1.5');
+
+    // Filter with min price 100c -> 1 divine (200c) and 300c remain
     await setPriceMin('100');
-    expect(container.querySelectorAll('[data-board-entry-id]')).toHaveLength(1);
-
-    // Disable enablePriceComparison -> inputs, summary & filtering disable, no realm-unavailable notice
-    prefState.enablePriceComparison = false;
-    prefListeners.forEach((fn) => fn({ enablePriceComparison: false }));
-    await flush();
-
-    expect(container.querySelector('[data-board-price-toggle]')).toBeNull();
-    expect(container.querySelector('[data-board-price-chip]')).toBeNull();
-    expect(container.querySelector('[data-board-price-summary]')).toBeNull();
-    expect(container.querySelector('[data-board-no-conversion]')).toBeNull();
     expect(container.querySelectorAll('[data-board-entry-id]')).toHaveLength(2);
 
-    // Sort menu omits price options when disabled
-    container.querySelector<HTMLElement>('[data-board-sort]')!.click();
-    await flush();
-    expect(document.querySelector('[data-board-sort-mode="price-asc"]')).toBeNull();
-    expect(document.querySelector('[data-board-sort-mode="price-desc"]')).toBeNull();
-
-    // Re-enable -> price inputs, summary & price sort options return
-    prefState.enablePriceComparison = true;
-    prefListeners.forEach((fn) => fn({ enablePriceComparison: true }));
+    // Disable enablePriceComparison -> board rates, price filter, summary & price sort all stay active
+    prefState.enablePriceComparison = false;
+    prefListeners.forEach((fn) => fn({ enablePriceComparison: false }));
     await flush();
 
     expect(container.querySelector('[data-board-price-toggle]')).not.toBeNull();
     expect(container.querySelector('[data-board-price-chip]')?.textContent).toContain('100–');
     expect(container.querySelector('[data-board-price-summary]')).not.toBeNull();
-    expect(container.querySelectorAll('[data-board-entry-id]')).toHaveLength(1);
+    expect(container.querySelector('[data-board-no-conversion]')).toBeNull();
+    expect(container.querySelectorAll('[data-board-entry-id]')).toHaveLength(2);
+
+    container.querySelector<HTMLElement>('[data-board-sort]')!.click();
+    await flush();
+    expect(document.querySelector('[data-board-sort-mode="price-asc"]')).not.toBeNull();
+    expect(document.querySelector('[data-board-sort-mode="price-desc"]')).not.toBeNull();
   });
 
-  it('does not fetch currency rates on mount when enablePriceComparison starts disabled', async () => {
+  it('still fetches currency rates on mount when enablePriceComparison starts disabled', async () => {
     prefState.enablePriceComparison = false;
     ingest([rawResult({ id: 'r1', amount: 10, currency: 'chaos' })]);
 
@@ -921,9 +928,46 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     unmount = () => app.unmount();
     await flush();
 
-    expect(mockFetchCurrencyRates).not.toHaveBeenCalled();
-    expect(container.querySelector('[data-board-price-toggle]')).toBeNull();
+    expect(mockFetchCurrencyRates).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-board-price-toggle]')).not.toBeNull();
+    expect(container.querySelector('[data-board-price-summary]')).not.toBeNull();
     expect(container.querySelector('[data-board-no-conversion]')).toBeNull();
+  });
+
+  it('uses PoE 2 icons and displays sub-1 divine summary amounts in Exalted Orbs on PoE 2', async () => {
+    tradeContextState.version = 'poe2';
+    mockFetchCurrencyRates.mockResolvedValue({
+      primary: 'divine',
+      rates: { divine: 1, exalted: 0.0025, transmute: 0.000275, regal: 0.006 },
+    });
+    ingest([
+      rawResult({ id: 'p2-1', amount: 1, currency: 'transmute' }),
+      rawResult({ id: 'p2-2', amount: 1, currency: 'regal' }),
+      rawResult({ id: 'p2-3', amount: 2, currency: 'divine' }),
+    ]);
+
+    const app = createApp({ render: () => h(ResultBoardPane) });
+    app.mount(container);
+    unmount = () => app.unmount();
+    await flush();
+
+    const summary = container.querySelector<HTMLElement>('[data-board-price-summary]');
+    expect(summary?.textContent).toContain('0.11');
+    expect(summary?.textContent).toContain('2.4');
+    const summaryIcons = Array.from(
+      summary?.querySelectorAll<HTMLImageElement>('[data-board-currency-icon]') ?? [],
+      (img) => img.getAttribute('src'),
+    );
+    expect(summaryIcons).toHaveLength(2);
+    expect(summaryIcons.every((src) => src?.includes('ad7c366789/CurrencyAddModToRare.png'))).toBe(
+      true,
+    );
+
+    // Price filter popover uses PoE 2 Divine Orb icon rather than PoE 1 icon
+    container.querySelector<HTMLElement>('[data-board-price-toggle]')!.click();
+    await flush();
+    const filterIcon = document.querySelector<HTMLImageElement>('[data-board-price-popover] img');
+    expect(filterIcon?.getAttribute('src')).toContain('2986e220b3/CurrencyModValues.png');
   });
 
   it('resolves league and loads card details and currency rates after searching from a new page without league in URL', async () => {

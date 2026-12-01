@@ -111,7 +111,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     return undefined;
   }
 
-  const { enablePriceComparison, rates, ensureRates } = useCurrencyRates({
+  const { rates, ensureRates } = useCurrencyRates({
     version,
     resolveLeague,
   });
@@ -490,7 +490,6 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     state,
     loaderState,
     rates,
-    enablePriceComparison,
     isLiveMode,
     view,
     sortMode,

@@ -61,11 +61,14 @@ describe('result board format', () => {
 });
 
 describe('currencyDisplayOf', () => {
-  it('prefers learned icons, falls back to built-in comparison currencies', () => {
+  it('prefers learned icons and falls back to version-specific comparison currencies', () => {
     const learned = { alch: { icon: 'https://web.poecdn.com/alch.png' } };
-    expect(currencyDisplayOf('alch', learned)).toEqual(learned.alch);
-    expect(currencyDisplayOf('chaos', learned)?.icon).toContain('poecdn.com');
-    expect(currencyDisplayOf('mystery', learned)).toBeUndefined();
-    expect(currencyDisplayOf(undefined, learned)).toBeUndefined();
+    expect(currencyDisplayOf('alch', learned, 'poe1')).toEqual(learned.alch);
+    expect(currencyDisplayOf('chaos', learned, 'poe1')?.icon).toContain('46a2347805');
+    expect(currencyDisplayOf('divine', learned, 'poe1')?.icon).toContain('ec48896769');
+    expect(currencyDisplayOf('chaos', learned, 'poe2')?.icon).toContain('c0ca392a78');
+    expect(currencyDisplayOf('divine', learned, 'poe2')?.icon).toContain('2986e220b3');
+    expect(currencyDisplayOf('mystery', learned, 'poe2')).toBeUndefined();
+    expect(currencyDisplayOf(undefined, learned, 'poe2')).toBeUndefined();
   });
 });

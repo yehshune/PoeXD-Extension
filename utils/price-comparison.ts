@@ -23,23 +23,59 @@ export interface PriceComparisonCurrencyUnit {
   icon: string;
 }
 
-/** 換算後顯示的目標通貨名稱鍵與官方 CDN 圖示，供結果列表與釘選物品共用 */
-export const PRICE_COMPARISON_CURRENCIES: Readonly<
+const POE1_COMPARISON_CURRENCIES: Readonly<
   Record<PriceComparison['currency'], PriceComparisonCurrencyUnit>
 > = Object.freeze({
   chaos: {
     labelKey: 'pricePresenter.currency.chaos',
-    icon: 'https://webtw.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lSZXJvbGxSYXJlIiwic2NhbGUiOjF9XQ/46a2347805/CurrencyRerollRare.png',
+    icon: 'https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lSZXJvbGxSYXJlIiwic2NhbGUiOjF9XQ/46a2347805/CurrencyRerollRare.png',
   },
   divine: {
     labelKey: 'pricePresenter.currency.divine',
-    icon: 'https://webtw.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lNb2RWYWx1ZXMiLCJzY2FsZSI6MX1d/ec48896769/CurrencyModValues.png',
+    icon: 'https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lNb2RWYWx1ZXMiLCJzY2FsZSI6MX1d/ec48896769/CurrencyModValues.png',
   },
   exalted: {
     labelKey: 'pricePresenter.currency.exalted',
     icon: 'https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lBZGRNb2RUb1JhcmUiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/ad7c366789/CurrencyAddModToRare.png',
   },
 });
+
+const POE2_COMPARISON_CURRENCIES: Readonly<
+  Record<PriceComparison['currency'], PriceComparisonCurrencyUnit>
+> = Object.freeze({
+  chaos: {
+    labelKey: 'pricePresenter.currency.chaos',
+    icon: 'https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lSZXJvbGxSYXJlIiwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/c0ca392a78/CurrencyRerollRare.png',
+  },
+  divine: {
+    labelKey: 'pricePresenter.currency.divine',
+    icon: 'https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lNb2RWYWx1ZXMiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/2986e220b3/CurrencyModValues.png',
+  },
+  exalted: {
+    labelKey: 'pricePresenter.currency.exalted',
+    icon: 'https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lBZGRNb2RUb1JhcmUiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/ad7c366789/CurrencyAddModToRare.png',
+  },
+});
+
+/** 各遊戲版本換算後顯示的目標通貨名稱鍵與官方 CDN 圖示，供結果列表、釘選物品與看板共用 */
+export const PRICE_COMPARISON_CURRENCIES_BY_VERSION: Readonly<
+  Record<PoeVersion, Readonly<Record<PriceComparison['currency'], PriceComparisonCurrencyUnit>>>
+> = Object.freeze({
+  poe1: POE1_COMPARISON_CURRENCIES,
+  poe2: POE2_COMPARISON_CURRENCIES,
+});
+
+/** 換算後顯示的目標通貨名稱鍵與官方 CDN 圖示（預設 PoE 1；分版本請使用 `getPriceComparisonCurrency`） */
+export const PRICE_COMPARISON_CURRENCIES: Readonly<
+  Record<PriceComparison['currency'], PriceComparisonCurrencyUnit>
+> = PRICE_COMPARISON_CURRENCIES_BY_VERSION.poe1;
+
+export function getPriceComparisonCurrency(
+  currency: PriceComparison['currency'],
+  version: PoeVersion = 'poe1',
+): PriceComparisonCurrencyUnit {
+  return PRICE_COMPARISON_CURRENCIES_BY_VERSION[version][currency];
+}
 
 export function parseCurrencyRateSnapshot(value: unknown): CurrencyRateSnapshot | undefined {
   if (!value || typeof value !== 'object') return undefined;
@@ -164,4 +200,27 @@ export function formatConvertedAmount(amount: number, locale: string): string {
         ? { maximumFractionDigits: 2 }
         : { maximumSignificantDigits: 2 };
   return new Intl.NumberFormat(locale, options).format(amount);
+}
+
+/**
+ * 將主通貨換算後的金額轉為適合呈現的通貨單位：
+ * PoE 2 的匯率主通貨是 `divine`，金額小於 1 divine 時改以 `exalted` 顯示，
+ * 避免看板摘要與賣家總價出現 `0` 或 `0.00027 divine` 這類難以判讀的數值。
+ */
+export function resolveReadableConvertedPrice(
+  amount: number,
+  rates: CurrencyRateSnapshot | undefined,
+  version: PoeVersion,
+): ListingPrice | undefined {
+  if (!rates || !Number.isFinite(amount)) return undefined;
+  if (version === 'poe2' && rates.primary === 'divine' && amount > 0 && amount < 1) {
+    const exaltedRate = rates.rates.exalted;
+    if (typeof exaltedRate === 'number' && Number.isFinite(exaltedRate) && exaltedRate > 0) {
+      const exaltedAmount = amount / exaltedRate;
+      if (Number.isFinite(exaltedAmount)) {
+        return { amount: exaltedAmount, currency: 'exalted' };
+      }
+    }
+  }
+  return { amount, currency: rates.primary };
 }

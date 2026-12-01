@@ -11,13 +11,13 @@ export interface UseCurrencyRatesOptions {
 }
 
 /**
- * 依 Preference (`enablePriceComparison`) 與目前聯盟載入通貨匯率快照，
+ * 依目前聯盟載入通貨匯率快照（國際服一律啟用），並同步訂閱 `enablePriceComparison` 偏好供 UI 決定是否顯示行內換算標註。
  * 具備聯盟切換失效與請求世代 (requestId) 防競態保護，供 Result Board 與 Pinned Item 共用。
  */
 export function useCurrencyRates({ version, resolveLeague }: UseCurrencyRatesOptions) {
   const enablePriceComparison = ref(true);
   const loadedRates = shallowRef<CurrencyRateSnapshot | undefined>(undefined);
-  const rates = computed(() => (enablePriceComparison.value ? loadedRates.value : undefined));
+  const rates = computed(() => loadedRates.value);
 
   let loadedRatesLeague: string | undefined;
   let loadingRatesLeague: string | undefined;
@@ -28,7 +28,7 @@ export function useCurrencyRates({ version, resolveLeague }: UseCurrencyRatesOpt
 
   async function ensureRates(): Promise<void> {
     const currentLeague = resolveLeague();
-    if (!enablePriceComparison.value || !currentLeague || !isPriceConversionSupported()) {
+    if (!currentLeague || !isPriceConversionSupported()) {
       return;
     }
     if (loadedRates.value && loadedRatesLeague === currentLeague) return;
@@ -60,17 +60,11 @@ export function useCurrencyRates({ version, resolveLeague }: UseCurrencyRatesOpt
   }
 
   onMounted(() => {
+    void ensureRates();
     void getPreferences(version).then((outcome) => {
-      if (disposed) return;
-      if (!outcome.ok) {
-        void ensureRates();
-        return;
-      }
+      if (disposed || !outcome.ok) return;
       unsubscribePrefs = outcome.value.subscribe((snapshot) => {
         enablePriceComparison.value = snapshot.enablePriceComparison;
-        if (snapshot.enablePriceComparison) {
-          void ensureRates();
-        }
       });
     });
   });

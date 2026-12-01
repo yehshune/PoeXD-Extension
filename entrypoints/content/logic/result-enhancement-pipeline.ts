@@ -165,8 +165,8 @@ export class ResultEnhancementHost {
         applyPreferences: (snapshot) => {
           this.sortAdapter.setEnabled(
             version === 'poe1'
-              ? snapshot.enablePriceComparison
-              : snapshot.enableItemNormalizer || snapshot.enablePriceComparison,
+              ? this.priceAdapter.isEnabled()
+              : snapshot.enableItemNormalizer || this.priceAdapter.isEnabled(),
           );
           this.sortAdapter.syncSupport();
           this.sortAdapter.refreshLocale();

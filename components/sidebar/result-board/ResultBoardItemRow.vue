@@ -16,7 +16,12 @@ import {
 import { t } from '@/utils/i18n';
 import { GOLD_COIN_ICON_URL } from '@/utils/poe-cdn-url';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
-import { convertPrice, type CurrencyRateSnapshot } from '@/utils/price-comparison';
+import {
+  compareListingPrice,
+  getPriceComparisonCurrency,
+  type CurrencyRateSnapshot,
+} from '@/utils/price-comparison';
+import { getPoeVersion } from '@/utils/trade-context';
 import ResultMetaLine from '../result-row/ResultMetaLine.vue';
 import type { MetaPart } from '../result-row/result-meta';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
@@ -70,17 +75,22 @@ const emit = defineEmits<{
   similar: [anchor: Element];
 }>();
 
-const currency = computed(() => currencyDisplayOf(props.entry.price?.currency, props.currencies));
+const version = getPoeVersion();
 
-const primaryIcon = computed(() => currencyDisplayOf(props.rates?.primary, props.currencies)?.icon);
+const currency = computed(() =>
+  currencyDisplayOf(props.entry.price?.currency, props.currencies, version),
+);
 
-/** 換算成主要通貨的價格（本來就是主要通貨時不顯示） */
-const converted = computed(() => {
-  const value = convertPrice(props.entry.price, props.rates);
-  if (value === undefined || !props.rates || props.entry.price?.currency === props.rates.primary) {
-    return '';
-  }
-  return formatConverted(value);
+/** 懸停標價時提示換算後金額（與官方結果列同口徑），不在列內佔用版面 */
+const convertedTooltip = computed(() => {
+  if (!props.entry.price || !props.rates) return undefined;
+  const comparison = compareListingPrice(version, props.rates, props.entry.price);
+  if (!comparison) return undefined;
+  const currencyMeta = getPriceComparisonCurrency(comparison.currency, version);
+  return t('pricePresenter.tooltip', {
+    amount: formatConverted(comparison.amount),
+    currency: t(currencyMeta.labelKey),
+  });
 });
 
 /**
@@ -342,24 +352,9 @@ onBeforeUnmount(stopObserving);
           :icon="currency?.icon"
           :currency-name="currency?.name"
           :struck="mark === 'sold'"
+          :title="convertedTooltip"
           data-board-entry-price
         />
-        <span
-          v-if="converted"
-          class="inline-flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-section-title)] font-medium tabular-nums leading-none text-muted-foreground"
-          data-board-entry-converted
-        >
-          ≈ {{ converted }}
-          <img
-            v-if="primaryIcon"
-            :src="primaryIcon"
-            :alt="rates?.primary"
-            class="size-[var(--control-icon-lg)] object-contain"
-            referrerpolicy="no-referrer"
-            draggable="false"
-          />
-          <template v-else>{{ rates?.primary }}</template>
-        </span>
         <span
           v-if="travelState"
           class="inline-flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)]"

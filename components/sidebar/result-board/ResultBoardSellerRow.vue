@@ -245,7 +245,7 @@ const allSold = computed(
           data-board-seller-total
         >
           <span>{{ totalPrefix }}</span>
-          <BoardTotalAmount :total="seller.total" :currencies="currencies" />
+          <BoardTotalAmount :total="seller.total" :currencies="currencies" :rates="rates" />
         </span>
       </div>
       <div class="flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
@@ -288,7 +288,7 @@ const allSold = computed(
         data-board-seller-picked
       >
         <span>{{ pickedPrefix }}</span>
-        <BoardTotalAmount :total="pickedTotal" :currencies="currencies" />
+        <BoardTotalAmount :total="pickedTotal" :currencies="currencies" :rates="rates" />
       </p>
       <ResultBoardStashGroup
         v-for="group in stashSections"

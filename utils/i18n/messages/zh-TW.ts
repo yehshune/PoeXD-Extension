@@ -165,7 +165,7 @@ export const ZH_TW_MESSAGES = {
   'settings.priceComparison.label': '價格換算',
   'settings.priceComparison.infoAria': '價格換算說明',
   'settings.priceComparison.tooltip':
-    '依當前市場匯率自動將神聖石與混沌石等不同通貨標價進行換算比較（匯率來自 poe.ninja，僅支援國際服）',
+    '在搜尋結果與釘選清單標價旁顯示即時匯率換算（匯率來自 poe.ninja，僅支援國際服；關閉時不影響價格排序與篩選）',
 
   'settings.resultModHighlight.label': '結果詞綴高亮',
   'settings.resultModHighlight.infoAria': '結果詞綴高亮說明',

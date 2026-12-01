@@ -167,7 +167,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.priceComparison.label': '价格换算',
   'settings.priceComparison.infoAria': '价格换算说明',
   'settings.priceComparison.tooltip':
-    '按当前市场汇率自动将神圣石与混沌石等不同通货标价进行换算比较（汇率来自 poe.ninja，仅支持国际服）',
+    '在搜索结果与置顶列表标价旁显示实时汇率换算（汇率来自 poe.ninja，仅支持国际服；关闭时不影响价格排序与筛选）',
 
   'settings.resultModHighlight.label': '结果词缀高亮',
   'settings.resultModHighlight.infoAria': '结果词缀高亮说明',

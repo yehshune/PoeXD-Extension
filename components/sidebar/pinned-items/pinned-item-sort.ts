@@ -1,9 +1,9 @@
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
 import {
-  PRICE_COMPARISON_CURRENCIES,
   compareListingPrice,
   convertPrice,
   formatConvertedAmount,
+  getPriceComparisonCurrency,
   type CurrencyRateSnapshot,
   type PriceComparison,
 } from '@/utils/price-comparison';
@@ -79,7 +79,7 @@ export function resolvePinnedPriceComparison(
     currency: price.currency,
   });
   if (!comparison) return undefined;
-  const currencyMeta = PRICE_COMPARISON_CURRENCIES[comparison.currency];
+  const currencyMeta = getPriceComparisonCurrency(comparison.currency, version);
   const currencyName = translate(currencyMeta.labelKey);
   const amount = formatConvertedAmount(comparison.amount, locale);
   return {

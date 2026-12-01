@@ -210,36 +210,31 @@ describe('PinnedItemPane gold fee, price comparison toggle & mod range display',
     expect(container.querySelector('[data-pinned-item-price-conversion]')).not.toBeNull();
   });
 
-  it('does not fetch currency rates on mount or sort when enablePriceComparison starts disabled', async () => {
+  it('still fetches rates for price sorting when enablePriceComparison starts disabled, while hiding inline badges', async () => {
     prefState.enablePriceComparison = false;
-    mockList.mockResolvedValue([
-      makeSnapshot('cmp-div', undefined, 1),
-      makeSnapshot('cmp-chaos', undefined, 300),
-    ]);
-    // Set cmp-div currency to divine (1 div = 200c < 300c)
-    const snapshots = await mockList();
-    snapshots[0].listing.price = { amount: 1, currency: 'divine' };
-    mockList.mockResolvedValue(snapshots);
+    const divSnap = makeSnapshot('cmp-div', undefined, 1);
+    divSnap.listing.price = { amount: 1, currency: 'divine' };
+    const chaosSnap = makeSnapshot('cmp-chaos', undefined, 150);
+    mockList.mockResolvedValue([divSnap, chaosSnap]);
 
     const app = createApp({ render: () => h(PinnedItemPane) });
     app.mount(container);
     unmount = () => app.unmount();
     await flush();
 
-    expect(mockFetchCurrencyRates).not.toHaveBeenCalled();
+    expect(mockFetchCurrencyRates).toHaveBeenCalledTimes(1);
 
-    // Selecting price-asc does not fetch rates or convert currencies when disabled (raw 1 < 300)
+    // Selecting price-asc still converts currencies (150c < 1 div = 200c) even with inline display disabled
     container.querySelector<HTMLElement>('[data-pinned-items-sort]')!.click();
     await flush();
     document.querySelector<HTMLElement>('[data-pinned-sort-mode="price-asc"]')!.click();
     await flush();
 
-    expect(mockFetchCurrencyRates).not.toHaveBeenCalled();
     const sortedIds = Array.from(
       container.querySelectorAll<HTMLElement>('.pinned-item-row'),
       (el) => el.getAttribute('data-pinned-item-id'),
     );
-    expect(sortedIds).toEqual(['cmp-div', 'cmp-chaos']);
+    expect(sortedIds).toEqual(['cmp-chaos', 'cmp-div']);
 
     container.querySelector<HTMLElement>('[data-pinned-item-toggle]')!.click();
     await flush();

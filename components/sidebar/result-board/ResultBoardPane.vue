@@ -29,10 +29,12 @@ import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { t, type I18nKey } from '@/utils/i18n';
 import { requestResultTranslation } from '@/utils/market-result-translation-request';
+import { resolveReadableConvertedPrice } from '@/utils/price-comparison';
 import type { BoardSortMode } from '@/utils/result-board/board-projection';
 import { createVersionedStorageKeys } from '@/utils/storage-contracts';
 import { canFindSimilar, findSimilar } from '@/utils/similar-search-entry';
 import { getPoeVersion } from '@/utils/trade-context';
+import { isPriceConversionSupported } from '@/utils/trade-realms';
 import SidebarPane from '../layout/SidebarPane.vue';
 import SidebarEmptyState from '../layout/SidebarEmptyState.vue';
 import SidebarFilterEmptyState from '../layout/SidebarFilterEmptyState.vue';
@@ -56,7 +58,6 @@ const {
   state,
   loaderState,
   rates,
-  enablePriceComparison,
   isLiveMode,
   view,
   sortMode,
@@ -90,9 +91,26 @@ const {
   canLoadMore,
 } = board;
 
+const version = getPoeVersion();
+const priceConversionSupported = isPriceConversionSupported();
+
 const primaryCurrency = computed(() =>
-  currencyDisplayOf(rates.value?.primary, state.value.currencies),
+  currencyDisplayOf(rates.value?.primary, state.value.currencies, version),
 );
+
+const readablePriceSummary = computed(() => {
+  const summary = priceSummary.value;
+  if (!summary) return undefined;
+  const min = resolveReadableConvertedPrice(summary.min, rates.value, version) ?? {
+    amount: summary.min,
+    currency: summary.currency,
+  };
+  const median = resolveReadableConvertedPrice(summary.median, rates.value, version) ?? {
+    amount: summary.median,
+    currency: summary.currency,
+  };
+  return { min, median };
+});
 
 const LOAD_PRESETS = [10, 20, 30, 50, 'all'] as const;
 type BoardLoadPreset = (typeof LOAD_PRESETS)[number];
@@ -106,7 +124,7 @@ const isModFilterOpen = ref(false);
 const searchInputRef = ref<InstanceType<typeof Input> | null>(null);
 const itemsListRef = ref<HTMLElement | null>(null);
 const sellersListRef = ref<HTMLElement | null>(null);
-const storageKeys = createVersionedStorageKeys(getPoeVersion());
+const storageKeys = createVersionedStorageKeys(version);
 const searchStorageKey = storageKeys.resultBoardSearchVisible;
 const viewStorageKey = storageKeys.resultBoardView;
 const hideSoldStorageKey = storageKeys.resultBoardHideSold;
@@ -425,22 +443,24 @@ function resetAllFilters(): void {
             {{ stopMessage(loaderState.lastStop) }}
           </p>
           <p
-            v-if="priceSummary"
+            v-if="readablePriceSummary"
             class="m-0 flex flex-wrap items-center gap-[3px] text-[length:var(--pxd-font-micro)] text-muted-foreground tabular-nums"
             data-board-price-summary
           >
             <template v-for="(token, index) in summaryTokens" :key="index">
               <BoardCurrencyAmount
                 v-if="token === 'min'"
-                :amount="priceSummary.min"
-                :currency="priceSummary.currency"
+                :amount="readablePriceSummary.min.amount"
+                :currency="readablePriceSummary.min.currency"
                 :currencies="state.currencies"
+                converted
               />
               <BoardCurrencyAmount
                 v-else-if="token === 'median'"
-                :amount="priceSummary.median"
-                :currency="priceSummary.currency"
+                :amount="readablePriceSummary.median.amount"
+                :currency="readablePriceSummary.median.currency"
                 :currencies="state.currencies"
+                converted
               />
               <span v-else-if="token">{{ token }}</span>
             </template>
@@ -667,7 +687,7 @@ function resetAllFilters(): void {
         </div>
 
         <p
-          v-if="enablePriceComparison && !conversionAvailable && entries.length > 0"
+          v-if="!priceConversionSupported && entries.length > 0"
           class="m-0 text-[length:var(--pxd-font-micro)] text-muted-foreground"
           data-board-no-conversion
         >

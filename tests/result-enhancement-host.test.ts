@@ -393,13 +393,21 @@ describe('ResultEnhancementHost', () => {
     );
     expect(imgEn?.alt).toBe('Divine Orb');
 
-    // 停用價格換算後移除換算與工具列，再重新開啟時從 TradeResultCache 重算
+    // 停用價格換算顯示後只移除行內換算標籤，排序工具列與價格排序仍常駐可用；再重新開啟時直接重繪不重複抓匯率
+    const loadCallsBeforeToggle = harness.loadRates.mock.calls.length;
     await harness.host.applyPreferences(makePrefs({ enablePriceComparison: false }));
     expect(document.querySelector('.poexd-price-comparison')).toBeNull();
-    expect(rowTotal!.querySelector('.poexd-total-controls')).toBeNull();
+    expect(rowTotal!.querySelector('.poexd-total-controls')).not.toBeNull();
+    rowTotal!.querySelector<HTMLElement>('.poexd-sort-popover [data-value="price_asc"]')!.click();
+    expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
+      'cheap',
+      'exp',
+      'unpriced',
+    ]);
 
     await harness.host.applyPreferences(makePrefs({ enablePriceComparison: true }));
     expect(document.querySelectorAll('.poexd-price-comparison').length).toBeGreaterThan(0);
+    expect(harness.loadRates.mock.calls.length).toBe(loadCallsBeforeToggle);
 
     // 非國際服不取匯率也不顯示換算與排序工具列
     harness.host.cleanup();
