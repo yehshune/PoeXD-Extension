@@ -371,7 +371,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Hover result affixes to quickly add to AND / NOT filters',
   'popup.module.enableResultExternalLinks.description':
     'Open the PoEDB page of an item from search results',
-  'popup.module.enableResultSimilarSearch.description': 'Find similar rare equipment from search results',
+  'popup.module.enableResultSimilarSearch.description':
+    'Find similar rare equipment from search results',
   'popup.module.enableResultPobCopy.description': 'Copy English PoB item text from search results',
   'popup.module.enableItemNormalizer.description':
     'Custom rune override calculation and normalization bar above results',

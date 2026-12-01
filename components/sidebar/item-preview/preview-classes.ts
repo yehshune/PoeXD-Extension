@@ -31,8 +31,7 @@ export const PREVIEW_META_BLOCK_CLASS =
  * 有標頭列時標頭列再深一階（見 PREVIEW_GROUP_HEADER_CLASS），列與列之間用細分隔線。
  * 結構對所有主題通用，主題只透過 token 改變顏色。
  */
-export const PREVIEW_CARD_CLASS =
-  'overflow-hidden rounded-md border border-border/70 bg-muted/10';
+export const PREVIEW_CARD_CLASS = 'overflow-hidden rounded-md border border-border/70 bg-muted/10';
 
 /** 預覽內部緊湊型下拉選單觸發器（群組類別、上架狀態） */
 export const PREVIEW_COMPACT_SELECT_CLASS =

@@ -627,7 +627,11 @@ export function createResultTranslator(
     }
   };
 
-  const findSlotSpan = (nodes: Text[], startAt: number, target: string): [number, number] | null => {
+  const findSlotSpan = (
+    nodes: Text[],
+    startAt: number,
+    target: string,
+  ): [number, number] | null => {
     for (let i = startAt; i < nodes.length; i++) {
       if (normalizeSpace(nodes[i].data) === target) return [i, i];
     }
@@ -853,7 +857,7 @@ export function createResultTranslator(
       const partial = isSingleLineHeader(element);
       const isSubGemHeader = Boolean(
         element.closest('.item-popup__header--subGem, .item-popup__header--hybrid') ||
-          element.matches('.gem-popup__header-line'),
+        element.matches('.gem-popup__header-line'),
       );
       for (const node of textNodesOf(element)) {
         replace(node, (text) =>

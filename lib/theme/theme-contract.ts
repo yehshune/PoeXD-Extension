@@ -139,8 +139,7 @@ export const THEME_PRESETS: Readonly<Record<PresetThemeId, Readonly<ThemePresetV
     }),
   });
 
-export const DEFAULT_CUSTOM_THEME_VALUES: Readonly<ThemePresetValues> =
-  THEME_PRESETS.ledger;
+export const DEFAULT_CUSTOM_THEME_VALUES: Readonly<ThemePresetValues> = THEME_PRESETS.ledger;
 
 const HEX_COLOR_PATTERN = /^#[0-9a-f]{6}$/i;
 

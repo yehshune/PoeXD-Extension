@@ -239,10 +239,7 @@ describe('CraftPlanner：候選物品的 Craft Plan', () => {
     });
     const plan = planner().plan(
       midLife,
-      craftCandidate('mid', [
-        { stat: STAT.evasion, value: 50, tier: 'P1' },
-        ...resistanceSuffixes,
-      ]),
+      craftCandidate('mid', [{ stat: STAT.evasion, value: 50, tier: 'P1' }, ...resistanceSuffixes]),
     );
     expect(plan?.steps[0]).toMatchObject({ statId: STAT.life, value: 56, min: 56, max: 70 });
     expect(plan?.cost).toEqual([{ currency: 'chaos', amount: 20 }]);

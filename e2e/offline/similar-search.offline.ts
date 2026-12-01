@@ -160,16 +160,16 @@ test.describe('找相似', () => {
       item: { ...base.item, id, name, explicitMods },
       listing: { ...base.listing, price: { type: '~b/o', amount: chaos, currency: 'chaos' } },
     });
-    // 來源：生命 90、火抗 30 → 生命（前綴）與元素抗性總和（後綴）都能由胸甲工藝台補足
-    const source = listing('craft-source', 'Source Shell', [life(90), fire(30)], 100);
-    const direct = listing('craft-direct', 'Direct Shell', [life(90), fire(30)], 50);
+    // 來源：生命 85、火抗 30 → 容差門檻（68、24）都能由胸甲工藝台最高階保證值（71、29）補足
+    const source = listing('craft-source', 'Source Shell', [life(85), fire(30)], 100);
+    const direct = listing('craft-direct', 'Direct Shell', [life(85), fire(30)], 50);
     // craft 探測 1（拿掉生命）：沒有生命、前綴全空 → 工藝台補生命
     const openPrefix = listing('craft-open-prefix', 'Open Prefix Shell', [fire(30)], 5);
     // craft 探測 2（拿掉抗性）：火抗只有 10、後綴有空 → 工藝冰抗後達標，火抗那一行標記 craftable
     const openSuffix = listing(
       'craft-open-suffix',
       'Open Suffix Shell',
-      [life(90), fire(10, 'S8')],
+      [life(85), fire(10, 'S8')],
       8,
     );
     const items = new Map(

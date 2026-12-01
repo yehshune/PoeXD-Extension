@@ -41,7 +41,8 @@ test.describe('搜尋結果看板', () => {
     // 定位：捲到並標示那一筆官方結果列，不改動官方列表
     const target = entries.last();
     await target.hover();
-    await target.getByRole('button', { name: 'Show in official results' }).click();
+    await target.locator('[data-board-item-menu]').click();
+    await sidebar.getByRole('menuitem', { name: 'Show in official results' }).click();
     await expect(page.locator(`.results .row[data-id="${mostExpensive.id}"]`)).toHaveClass(
       /poexd-board-locate/,
     );

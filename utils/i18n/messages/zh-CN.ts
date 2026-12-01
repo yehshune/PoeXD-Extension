@@ -1194,7 +1194,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'searchPreview.socket.a': '深渊',
   'searchPreview.socket.d': '掘狱',
   'searchPreview.action.overlayAll': '全部加到当前搜索',
-  'searchPreview.action.overlayAllTitle': '把这笔搜索的全部条件加到当前页面的搜索（页面原有条件保留）',
+  'searchPreview.action.overlayAllTitle':
+    '把这笔搜索的全部条件加到当前页面的搜索（页面原有条件保留）',
   'searchPreview.action.overlay': '加到当前搜索',
   'searchPreview.action.overlayItemTitle': '把物品名称／基底加到当前搜索',
   'searchPreview.action.overlayStatusTitle': '把在线状态加到当前搜索',

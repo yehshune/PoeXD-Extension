@@ -45,7 +45,12 @@ describe('Standalone custom theme slot + 3 built-in presets', () => {
         expect(isValidHexColor(preset.foreground)).toBe(true);
         expect(isValidHexColor(preset.primary)).toBe(true);
         expect(isValidHexColor(preset.destructive)).toBe(true);
-        expect(Object.keys(preset).sort()).toEqual(['background', 'destructive', 'foreground', 'primary']);
+        expect(Object.keys(preset).sort()).toEqual([
+          'background',
+          'destructive',
+          'foreground',
+          'primary',
+        ]);
       }
     });
 

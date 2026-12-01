@@ -1192,7 +1192,8 @@ export const ZH_TW_MESSAGES = {
   'searchPreview.socket.a': '深淵',
   'searchPreview.socket.d': '掘獄',
   'searchPreview.action.overlayAll': '全部加到目前搜尋',
-  'searchPreview.action.overlayAllTitle': '把這筆搜尋的全部條件加到目前頁面的搜尋（頁面原有條件保留）',
+  'searchPreview.action.overlayAllTitle':
+    '把這筆搜尋的全部條件加到目前頁面的搜尋（頁面原有條件保留）',
   'searchPreview.action.overlay': '加到目前搜尋',
   'searchPreview.action.overlayItemTitle': '把物品名稱／基底加到目前搜尋',
   'searchPreview.action.overlayStatusTitle': '把上架狀態加到目前搜尋',

@@ -1102,9 +1102,10 @@ describe('createResultTranslator：技能寶石按需懶載入與 PoE 2 SkillGem
       { resultBilingual: true },
     ).translate(document.body);
 
-    expect(document.querySelector('[data-field="stat.explicit.pseudo_timeless_jewel_ahuana"]')?.textContent).toBe(
-      '浸泡在以瑪茲科特爾之名獻祭的5277條生命中範圍內的天賦臣服於瓦爾',
-    );
+    expect(
+      document.querySelector('[data-field="stat.explicit.pseudo_timeless_jewel_ahuana"]')
+        ?.textContent,
+    ).toBe('浸泡在以瑪茲科特爾之名獻祭的5277條生命中範圍內的天賦臣服於瓦爾');
     expect(document.querySelector(`.${RESULT_MOD_ENGLISH_SUBTITLE_CLASS}`)?.textContent).toBe(
       'Bathed in the blood of 5277 sacrificed in the name of Mazcotl\nPassives in radius are Conquered by the Vaal',
     );
