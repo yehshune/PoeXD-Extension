@@ -466,24 +466,35 @@ const folderBadge = computed(() => {
   return folder;
 });
 
-const rowClasses = computed<Record<string, boolean>>(() => {
+const rowClasses = computed<Array<string | Record<string, boolean>>>(() => {
   const item = props.item;
   const isActive = item.status === 'active';
   const isPendingOrConnecting =
     item.status === 'connecting' || item.status === 'reconnecting' || Boolean(item.pending);
   const isError = item.status === 'error';
-  return {
-    'border-l-2 border-l-emerald-500 border border-border/40': isActive,
-    'bg-muted/30': isActive && !props.isResultFilterTarget,
-    'border-l-2 border-l-amber-500 border border-border/40': !isActive && isPendingOrConnecting,
-    'bg-muted/20': !isActive && isPendingOrConnecting && !props.isResultFilterTarget,
-    'border-l-2 border-l-destructive border border-destructive/30': isError,
-    'bg-destructive/5': isError && !props.isResultFilterTarget,
-    'bg-background/60 hover:bg-muted/40':
-      !isActive && !isPendingOrConnecting && !isError && !props.isResultFilterTarget,
-    'opacity-60': !isItemCompatible(item) && !isItemActiveOrError(item.status),
-    'cursor-grab active:cursor-grabbing': Boolean(item.removable),
-    'ring-1 ring-primary/60 bg-primary/10': props.isResultFilterTarget,
-  };
+
+  let surfaceClass: string;
+  if (props.isResultFilterTarget) {
+    surfaceClass = 'ring-1 ring-primary/60 bg-primary/10';
+  } else if (isActive) {
+    surfaceClass = 'bg-muted/30';
+  } else if (isPendingOrConnecting) {
+    surfaceClass = 'bg-muted/20';
+  } else if (isError) {
+    surfaceClass = 'bg-destructive/5';
+  } else {
+    surfaceClass = 'bg-background/60 hover:bg-muted/40';
+  }
+
+  return [
+    surfaceClass,
+    {
+      'border-l-2 border-l-emerald-500 border border-border/40': isActive,
+      'border-l-2 border-l-amber-500 border border-border/40': !isActive && isPendingOrConnecting,
+      'border-l-2 border-l-destructive border border-destructive/30': isError,
+      'opacity-60': !isItemCompatible(item) && !isItemActiveOrError(item.status),
+      'cursor-grab active:cursor-grabbing': Boolean(item.removable),
+    },
+  ];
 });
 </script>

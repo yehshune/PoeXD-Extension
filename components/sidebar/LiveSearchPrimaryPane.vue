@@ -173,17 +173,25 @@
                 <DropdownMenuItem
                   data-test="btn-batch-enable-filtered"
                   :disabled="filteredSourceIds.length === 0 || isBatchRunning"
+                  class="group"
                   @click="handleBatchEnableFiltered"
                 >
-                  <Play class="text-primary" aria-hidden="true" />
+                  <Play
+                    class="text-primary group-focus:text-accent-foreground group-data-[highlighted]:text-current"
+                    aria-hidden="true"
+                  />
                   {{ t('liveSearch.primary.enableFiltered') }}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   data-test="btn-batch-stop-filtered"
                   :disabled="filteredSourceIds.length === 0 || isBatchRunning"
+                  class="group"
                   @click="handleBatchStopFiltered"
                 >
-                  <Square class="text-muted-foreground" aria-hidden="true" />
+                  <Square
+                    class="text-muted-foreground group-focus:text-accent-foreground group-data-[highlighted]:text-current"
+                    aria-hidden="true"
+                  />
                   {{ t('liveSearch.primary.stopFiltered') }}
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -309,7 +317,7 @@
       <div
         v-if="resultFilterKey"
         data-test="result-filter-banner"
-        class="shrink-0 flex items-center justify-between gap-[var(--pxd-space-xs)] mx-[var(--pxd-pane-padding)] mb-[var(--pxd-space-sm)] mt-[var(--pxd-space-xs)] px-[var(--pxd-space-sm)] py-1 rounded-sm border border-primary/40 bg-primary/10 text-[length:var(--pxd-font-caption)]"
+        class="shrink-0 flex items-center justify-between gap-[var(--pxd-space-xs)] mx-[var(--pxd-pane-padding)] mb-[var(--pxd-space-sm)] mt-[var(--pxd-space-xs)] px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] rounded-sm border border-primary/40 bg-primary/10 text-[length:var(--pxd-font-caption)]"
       >
         <span class="truncate min-w-0 text-foreground">
           {{ t('liveSearch.resultFilter.banner', { name: resultFilterName }) }}

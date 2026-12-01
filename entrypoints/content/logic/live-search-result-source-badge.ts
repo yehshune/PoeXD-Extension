@@ -1,9 +1,10 @@
 /**
  * 主控台結果卡片來源標籤（Result Source Badge）
  *
- * 在 Live Search 主控台的每筆官方結果列（`.results .row[data-id]`）左下角留白區
- *（所有三種官方版型 Default / Compact / Compact Two 中 `.left` 寬度皆為 25%，左下角皆不與圖示、操作按鈕或報價列重疊）
+ * 在 Live Search 主控台的每筆官方結果列（`.results .row[data-id]`）左下角（`left: 8px; bottom: 8px`）
  * 顯示命中的監聽來源名稱；點擊標籤可直接篩選／取消篩選該連線的結果。
+ * 為避免與官方左下角 `.left > .copy`／`.left > .searchBy` 及次要工具列重疊，
+ * 透過 `:has(> .poexd-live-source-badge)` 僅在含來源標籤的列將上述按鈕順移至標籤上方並保留最小列高。
  * - 只使用安全 DOM API（createElement / textContent），絕不使用 innerHTML。
  * - CSS 不含任何硬編碼 hex 色票，僅使用 rgba / currentColor 以相容官網深色版型。
  */

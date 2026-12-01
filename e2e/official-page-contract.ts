@@ -137,6 +137,18 @@ export const RESULT_ROW_DOM: readonly DomCheck[] = [
     offline: true,
   },
   {
+    id: 'row-copy-btn',
+    selector: ':scope > .left > .copy',
+    usedBy: 'live-search-result-source-badge（主控台來源標籤防重疊順移）',
+    offline: false,
+  },
+  {
+    id: 'row-search-by-btn',
+    selector: ':scope > .left > .searchBy',
+    usedBy: 'live-search-result-source-badge（主控台來源標籤防重疊順移）',
+    offline: false,
+  },
+  {
     id: 'row-item-popup',
     selector: ':scope > .middle .item-popup',
     usedBy: 'result-pob-copy, market-result-translator',

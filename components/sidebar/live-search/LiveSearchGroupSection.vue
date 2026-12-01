@@ -127,18 +127,22 @@
             <DropdownMenuItem
               :data-test="`btn-group-enable-all-${group.id}`"
               :disabled="isBatchRunning"
+              class="group"
               @click="emit('batch-enable-group', group.id)"
             >
-              <RotateCcw class="text-primary" aria-hidden="true" />
+              <RotateCcw
+                class="text-primary group-focus:text-accent-foreground group-data-[highlighted]:text-current"
+                aria-hidden="true"
+              />
               {{ t('liveSearch.console.restoreAll') }}
             </DropdownMenuItem>
             <DropdownMenuItem
               :data-test="`btn-group-clear-${group.id}`"
               :disabled="isBatchRunning"
-              class="text-destructive focus:text-destructive"
+              variant="destructive"
               @click="emit('clear-previous-connections')"
             >
-              <Trash2 class="text-destructive" aria-hidden="true" />
+              <Trash2 aria-hidden="true" />
               {{ t('liveSearch.primary.clearPreviousRecords') }}
             </DropdownMenuItem>
           </template>
@@ -146,26 +150,34 @@
             <DropdownMenuItem
               :data-test="`btn-group-enable-all-${group.id}`"
               :disabled="isBatchRunning"
+              class="group"
               @click="emit('batch-enable-group', group.id)"
             >
-              <Play class="text-primary" aria-hidden="true" />
+              <Play
+                class="text-primary group-focus:text-accent-foreground group-data-[highlighted]:text-current"
+                aria-hidden="true"
+              />
               {{ t('liveSearch.primary.enableAll') }}
             </DropdownMenuItem>
             <DropdownMenuItem
               :data-test="`btn-group-stop-all-${group.id}`"
               :disabled="isBatchRunning"
+              class="group"
               @click="emit('batch-stop-group', group.id)"
             >
-              <Square class="text-muted-foreground" aria-hidden="true" />
+              <Square
+                class="text-muted-foreground group-focus:text-accent-foreground group-data-[highlighted]:text-current"
+                aria-hidden="true"
+              />
               {{ t('liveSearch.primary.stopAll') }}
             </DropdownMenuItem>
             <DropdownMenuItem
               :data-test="`btn-group-clear-stopped-${group.id}`"
               :disabled="isBatchRunning || !hasStoppedSources"
-              class="text-destructive focus:text-destructive"
+              variant="destructive"
               @click="emit('clear-stopped-session-connections')"
             >
-              <Trash2 class="text-destructive" aria-hidden="true" />
+              <Trash2 aria-hidden="true" />
               {{ t('liveSearch.console.removeStopped') }}
             </DropdownMenuItem>
           </template>
@@ -173,9 +185,13 @@
             <DropdownMenuItem
               :data-test="`btn-group-enable-all-${group.id}`"
               :disabled="isBatchRunning"
+              class="group"
               @click="emit('batch-enable-group', group.id)"
             >
-              <Play class="text-primary" aria-hidden="true" />
+              <Play
+                class="text-primary group-focus:text-accent-foreground group-data-[highlighted]:text-current"
+                aria-hidden="true"
+              />
               {{
                 group.kind === 'custom'
                   ? t('liveSearch.primary.enableAllInGroup')
@@ -185,9 +201,13 @@
             <DropdownMenuItem
               :data-test="`btn-group-stop-all-${group.id}`"
               :disabled="isBatchRunning"
+              class="group"
               @click="emit('batch-stop-group', group.id)"
             >
-              <Square class="text-muted-foreground" aria-hidden="true" />
+              <Square
+                class="text-muted-foreground group-focus:text-accent-foreground group-data-[highlighted]:text-current"
+                aria-hidden="true"
+              />
               {{
                 group.kind === 'custom'
                   ? t('liveSearch.primary.stopAllInGroup')

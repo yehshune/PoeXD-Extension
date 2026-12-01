@@ -5291,6 +5291,35 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
     unmount();
   });
 
+  function createStaticSourceController(
+    snap: LiveSearchSourceSnapshot,
+  ): LiveSearchSourceController {
+    const emptyBatchOutcome = {
+      requested: 0,
+      started: 0,
+      alreadyActive: 0,
+      skippedIncompatible: 0,
+      failed: 0,
+      rejectedReason: null,
+    };
+    return {
+      read: () => snap,
+      subscribe: (cb) => {
+        cb(snap);
+        return () => {};
+      },
+      enable: vi.fn(async () => ({ success: true })),
+      enableMany: vi.fn(async () => emptyBatchOutcome),
+      stop: vi.fn(),
+      stopMany: vi.fn(() => emptyBatchOutcome),
+      retry: vi.fn(() => ({ success: true })),
+      addTemporarySearch: vi.fn(async () => ({ success: true })),
+      removeTemporarySearch: vi.fn(),
+      switchLeague: vi.fn(async () => true),
+      dispose: vi.fn(),
+    };
+  }
+
   it('renders icons for enable-all / stop-all dropdown actions and scopes bookmark-only trade-skin group header rules away from live-search groups', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
@@ -5376,40 +5405,9 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
         },
       ],
     };
-    const mockSourceController: LiveSearchSourceController = {
-      read: () => mockSnap,
-      subscribe: (cb) => {
-        cb(mockSnap);
-        return () => {};
-      },
-      enable: vi.fn(async () => ({ success: true })),
-      enableMany: vi.fn(async () => ({
-        requested: 0,
-        started: 0,
-        alreadyActive: 0,
-        skippedIncompatible: 0,
-        failed: 0,
-        rejectedReason: null,
-      })),
-      stop: vi.fn(),
-      stopMany: vi.fn(() => ({
-        requested: 0,
-        started: 0,
-        alreadyActive: 0,
-        skippedIncompatible: 0,
-        failed: 0,
-        rejectedReason: null,
-      })),
-      retry: vi.fn(() => ({ success: true })),
-      addTemporarySearch: vi.fn(async () => ({ success: true })),
-      removeTemporarySearch: vi.fn(),
-      switchLeague: vi.fn(async () => true),
-      dispose: vi.fn(),
-    };
-
     const { container, unmount } = mountComponent({
       controller,
-      sourceController: mockSourceController,
+      sourceController: createStaticSourceController(mockSnap),
     });
     await flushAsync();
 
@@ -5551,40 +5549,9 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
         },
       ],
     };
-    const mockSourceController: LiveSearchSourceController = {
-      read: () => mockSnap,
-      subscribe: (cb) => {
-        cb(mockSnap);
-        return () => {};
-      },
-      enable: vi.fn(async () => ({ success: true })),
-      enableMany: vi.fn(async () => ({
-        requested: 0,
-        started: 0,
-        alreadyActive: 0,
-        skippedIncompatible: 0,
-        failed: 0,
-        rejectedReason: null,
-      })),
-      stop: vi.fn(),
-      stopMany: vi.fn(() => ({
-        requested: 0,
-        started: 0,
-        alreadyActive: 0,
-        skippedIncompatible: 0,
-        failed: 0,
-        rejectedReason: null,
-      })),
-      retry: vi.fn(() => ({ success: true })),
-      addTemporarySearch: vi.fn(async () => ({ success: true })),
-      removeTemporarySearch: vi.fn(),
-      switchLeague: vi.fn(async () => true),
-      dispose: vi.fn(),
-    };
-
     const { container, unmount } = mountComponent({
       controller: mockController,
-      sourceController: mockSourceController,
+      sourceController: createStaticSourceController(mockSnap),
     });
     await flushAsync();
 
