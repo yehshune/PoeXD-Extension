@@ -589,9 +589,22 @@
 }
 
 :host([data-poexd-theme]) .history-row-item:hover,
-[data-poexd-theme] .history-row-item:hover {
+:host([data-poexd-theme]) .history-row-item:has([data-state='open']),
+[data-poexd-theme] .history-row-item:hover,
+[data-poexd-theme] .history-row-item:has([data-state='open']) {
   background-color: var(--pxd-o-cell-hover);
   box-shadow: inset 2px 0 0 var(--pxd-o-mark);
+}
+
+:host([data-poexd-theme]) .history-row-item:is([data-current='true'], [data-preview='true']),
+[data-poexd-theme] .history-row-item:is([data-current='true'], [data-preview='true']) {
+  background-color: var(--pxd-o-selected);
+  box-shadow: inset 2px 0 0 var(--pxd-o-mark);
+}
+
+:host([data-poexd-theme]) .history-row-item[data-current='true'] a,
+[data-poexd-theme] .history-row-item[data-current='true'] a {
+  color: var(--pxd-o-tab-fg);
 }
 
 /* 設定列：整列連續底色格，標籤靠左、控制項貼右（不切中縫，也不強留右側最小寬度以免擠壓長標籤） */
@@ -711,6 +724,7 @@
 :host([data-poexd-theme]) .group-header-row:has([data-state='open']),
 [data-poexd-theme] .group-header-row:hover,
 [data-poexd-theme] .group-header-row:has([data-state='open']) {
+  padding-right: var(--pxd-space-lg);
   background-color: var(--pxd-o-ctl);
 }
 
@@ -733,23 +747,7 @@
   text-shadow: var(--pxd-o-title-shadow);
 }
 
-:host([data-poexd-theme]) .group-header-row .pxd-hover-actions-overlay,
-[data-poexd-theme] .group-header-row .pxd-hover-actions-overlay {
-  --pxd-hover-overlay-bg: var(--pxd-o-ctl);
-}
-
-:host([data-poexd-theme])
-  .group-container:not([data-depth='0'])
-  > .group-header-row
-  .pxd-hover-actions-overlay,
-[data-poexd-theme]
-  .group-container:not([data-depth='0'])
-  > .group-header-row
-  .pxd-hover-actions-overlay {
-  --pxd-hover-overlay-bg: var(--pxd-o-cell-hover);
-}
-
-/* 展開狀態：官方的實心三角，展開向下、收合向右；滑過時被操作鈕蓋住 */
+/* 展開狀態：官方的實心三角，展開向下、收合向右；滑過或展開選單時隱藏，避免與透明操作鈕重疊 */
 :host([data-poexd-theme]) .group-header-row::after,
 [data-poexd-theme] .group-header-row::after {
   position: absolute;
@@ -763,6 +761,13 @@
   border-right: 4.5px solid transparent;
   border-left: 4.5px solid transparent;
   pointer-events: none;
+}
+
+:host([data-poexd-theme]) .group-header-row:hover::after,
+:host([data-poexd-theme]) .group-header-row:has([data-state='open'])::after,
+[data-poexd-theme] .group-header-row:hover::after,
+[data-poexd-theme] .group-header-row:has([data-state='open'])::after {
+  opacity: 0;
 }
 
 :host([data-poexd-theme]) .group-header-row.collapsed::after,
@@ -806,18 +811,15 @@
 }
 
 :host([data-poexd-theme]) .bookmark-row-item:hover,
-[data-poexd-theme] .bookmark-row-item:hover {
+:host([data-poexd-theme]) .bookmark-row-item:has([data-state='open']),
+[data-poexd-theme] .bookmark-row-item:hover,
+[data-poexd-theme] .bookmark-row-item:has([data-state='open']) {
   background-color: var(--pxd-o-cell);
 }
 
-:host([data-poexd-theme]) .bookmark-row-item .pxd-hover-actions-overlay,
-[data-poexd-theme] .bookmark-row-item .pxd-hover-actions-overlay {
-  --pxd-hover-overlay-bg: var(--pxd-o-cell);
-}
-
-/* 目前開著的書籤：唯一有左線的列（主色）＋主色字 */
-:host([data-poexd-theme]) .bookmark-row-item[data-current='true'],
-[data-poexd-theme] .bookmark-row-item[data-current='true'] {
+/* 目前開著或預覽中的書籤：唯一有左線的列（主色）＋主色字 */
+:host([data-poexd-theme]) .bookmark-row-item:is([data-current='true'], [data-preview='true']),
+[data-poexd-theme] .bookmark-row-item:is([data-current='true'], [data-preview='true']) {
   background-color: var(--pxd-o-selected);
   box-shadow: inset 2px 0 0 var(--pxd-o-mark);
 }
@@ -825,11 +827,6 @@
 :host([data-poexd-theme]) .bookmark-row-item[data-current='true'] .bookmark-link,
 [data-poexd-theme] .bookmark-row-item[data-current='true'] .bookmark-link {
   color: var(--pxd-o-tab-fg);
-}
-
-:host([data-poexd-theme]) .bookmark-row-item[data-current='true'] .pxd-hover-actions-overlay,
-[data-poexd-theme] .bookmark-row-item[data-current='true'] .pxd-hover-actions-overlay {
-  --pxd-hover-overlay-bg: var(--pxd-o-selected);
 }
 
 :host([data-poexd-theme]) .empty-group-text,

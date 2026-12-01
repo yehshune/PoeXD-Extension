@@ -10,10 +10,11 @@
     "
     :data-id="bm.id"
     :data-current="isCurrentBookmark ? 'true' : undefined"
+    :data-preview="isPreviewActive ? 'true' : undefined"
     @pointerenter.once="activateActions"
     @focusin.once="activateActions"
   >
-    <span class="flex w-full min-w-0 items-center gap-[var(--pxd-space-sm)] outline-none">
+    <span class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-sm)] outline-none">
       <img
         v-if="bm.coverImageUrl"
         :key="bm.coverImageUrl"
@@ -71,12 +72,7 @@
     <!-- 操作列採延遲掛載：書籤一多時避免每列都建立選單元件，首次 hover / focus 才建立 -->
     <div
       v-if="showActions"
-      class="bookmark-item-actions pxd-hover-actions-overlay absolute inset-y-0 right-0 z-(--pxd-z-raised) pr-[var(--pxd-space-md)] pl-[var(--pxd-space-2xl)] flex items-center shrink-0 opacity-0 pointer-events-none transition-opacity duration-150 group-hover:opacity-100 group-hover:pointer-events-auto has-[[data-state=open]]:opacity-100 has-[[data-state=open]]:pointer-events-auto"
-      :class="
-        isCurrentBookmark || isPreviewActive
-          ? '[--pxd-hover-overlay-bg:color-mix(in_srgb,var(--primary)_15%,var(--card))]'
-          : '[--pxd-hover-overlay-bg:color-mix(in_srgb,var(--muted)_40%,var(--card))]'
-      "
+      class="bookmark-item-actions hidden shrink-0 items-center group-hover:flex group-has-[[data-state=open]]:flex"
     >
       <Button
         v-if="preview.bookmarkClickAction.value === 'preview'"

@@ -139,7 +139,7 @@ describe('Bookmark Folder Header & Density Ownership Contracts', () => {
     Array.from(appRoot.querySelectorAll<HTMLElement>('.group-container'));
 
   describe('1. Bookmark Folder Header Layout & Actions Overlay', () => {
-    it('verifies group-header-row is relative and title container spans full width without reserving flex space for actions', async () => {
+    it('verifies group-header-row is relative and title container flexes to full width without reserving space for hidden actions', async () => {
       const containers = getGroupContainers();
       expect(containers.length).toBeGreaterThanOrEqual(2);
 
@@ -147,10 +147,10 @@ describe('Bookmark Folder Header & Density Ownership Contracts', () => {
       expect(headerRow).not.toBeNull();
       expect(headerRow?.className).toContain('relative');
 
-      // Title wrapper has w-full and min-w-0
+      // Title wrapper uses flex-1 and min-w-0 so it takes 100% width at rest and truncates cleanly when flex actions appear
       const titleWrapper = headerRow?.firstElementChild as HTMLElement;
       expect(titleWrapper).not.toBeNull();
-      expect(titleWrapper.className).toContain('w-full');
+      expect(titleWrapper.className).toContain('flex-1');
       expect(titleWrapper.className).toContain('min-w-0');
 
       // Title text has truncate
@@ -208,20 +208,15 @@ describe('Bookmark Folder Header & Density Ownership Contracts', () => {
       );
     });
 
-    it('enforces absolute overlay positioning for group-actions without focus-within trigger', () => {
+    it('uses flex-flow transparent actions for group-actions without focus-within trigger or fake overlay bg', () => {
       const source = readBookmarkNodeSource();
 
-      // group-actions spans full row height flush-right with smooth left-fade opaque theme mask
+      // group-actions participates in flex flow so right-side buttons always share the row background
       expect(source).toContain('group-actions');
-      expect(source).toContain('absolute');
-      expect(source).toContain('inset-y-0 right-0');
-      expect(source).toContain('z-(--pxd-z-raised)');
-      expect(source).toContain('pxd-hover-actions-overlay');
-      expect(source).toContain(
-        '[--pxd-hover-overlay-bg:color-mix(in_srgb,var(--muted)_50%,var(--card))]',
-      );
-      expect(source).toContain('group-hover:opacity-100');
-      expect(source).toContain('group-hover:pointer-events-auto');
+      expect(source).toContain('group-hover:flex');
+      expect(source).toContain('group-has-[[data-state=open]]:flex');
+      expect(source).not.toContain('pxd-hover-actions-overlay');
+      expect(source).not.toContain('--pxd-hover-overlay-bg');
 
       // Must NOT show on focus-within
       expect(source).not.toContain('group-header-row:focus-within');

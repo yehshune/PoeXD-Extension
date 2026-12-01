@@ -65,20 +65,17 @@
         </span>
         <span
           v-if="tierSummary"
-          class="mod-tier-summary ml-auto pl-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-muted-foreground group-hover/mod-row:opacity-0 transition-opacity shrink-0 tabular-nums whitespace-nowrap"
+          class="mod-tier-summary ml-auto pl-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-muted-foreground shrink-0 tabular-nums whitespace-nowrap"
+          :class="demoHighlighted ? 'hidden' : 'group-hover/mod-row:hidden'"
         >
           {{ tierSummary }}
         </span>
       </button>
 
-      <!-- 右側浮動加入按鈕區 (形式 A: 行內文字連結 + 長距平滑漸層，無硬切線且極致輕量) -->
+      <!-- 右側加入按鈕區（原生 Flex 透明底色，永遠與列底色一致） -->
       <div
-        class="mod-action-zone pxd-hover-actions-overlay [--pxd-hover-overlay-bg:var(--accent)] absolute right-0 top-0 bottom-0 flex items-center pl-[var(--pxd-space-2xl)] pr-[var(--pxd-space-sm)] transition-opacity z-(--pxd-z-sticky)"
-        :class="
-          demoHighlighted
-            ? 'opacity-100 pointer-events-auto'
-            : 'pointer-events-none opacity-0 group-hover/mod-row:opacity-100 group-hover/mod-row:pointer-events-auto'
-        "
+        class="mod-action-zone shrink-0 items-center pr-[var(--pxd-space-sm)]"
+        :class="demoHighlighted ? 'flex' : 'hidden group-hover/mod-row:flex'"
       >
         <Button
           type="button"
@@ -171,7 +168,7 @@
         </div>
         <div
           v-if="!isTierItemLevelLocked(tier)"
-          class="tier-action-zone pxd-hover-actions-overlay [--pxd-hover-overlay-bg:var(--accent)] absolute right-0 top-0 bottom-0 flex items-center pl-[var(--pxd-space-2xl)] pr-[var(--pxd-space-sm)] pointer-events-none opacity-0 group-hover/tier-row:opacity-100 group-hover/tier-row:pointer-events-auto transition-opacity z-(--pxd-z-sticky)"
+          class="tier-action-zone hidden shrink-0 items-center group-hover/tier-row:flex"
         >
           <Button
             type="button"

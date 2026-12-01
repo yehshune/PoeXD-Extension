@@ -181,8 +181,8 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       expect(historyPaneSource).toContain('useTradeSearchPreview');
     });
 
-    it('enforces single-line row layout and opaque hover action overlay', () => {
-      // Row must use truncate and shrink-0 timestamp, and never break-all
+    it('enforces single-line row layout and transparent flex-flow hover actions', () => {
+      // Row must use truncate and shrink-0 metadata, and never break-all
       expect(historyPaneSource).toContain('truncate');
       expect(historyPaneSource).toContain('shrink-0');
       expect(historyPaneSource).not.toContain('break-all');
@@ -190,12 +190,14 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       // Zero scoped styles
       expect(historyPaneSource).not.toContain('<style');
 
-      // Actions must be absolute overlay with z-index: 1 and inherit opaque color-mix background from row hover
+      // Actions must stay in native flex flow with transparent background (never fake overlay bg)
       expect(historyPaneSource).toContain(
         'hover:bg-[color-mix(in_srgb,var(--muted)_40%,var(--card))]',
       );
-      expect(historyPaneSource).toContain('group-hover:opacity-100');
-      expect(historyPaneSource).toContain('group-hover:pointer-events-auto');
+      expect(historyPaneSource).toContain('group-hover:flex');
+      expect(historyPaneSource).toContain('group-has-[[data-state=open]]:flex');
+      expect(historyPaneSource).not.toContain('pxd-hover-actions-overlay');
+      expect(historyPaneSource).not.toContain('--pxd-hover-overlay-bg');
 
       // Preview is a single click-toggled popover anchored to the toggled row, not a hover wrapper
       expect(historyPaneSource).not.toContain('<TradeSearchPreviewTooltip');

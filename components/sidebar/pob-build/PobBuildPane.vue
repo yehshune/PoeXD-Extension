@@ -128,11 +128,11 @@
           data-pob-build
         >
           <header
-            class="group relative flex items-center justify-between cursor-pointer select-none border-0 border-solid border-l-2 border-l-primary bg-card hover:bg-muted/50 has-[[data-state=open]]:bg-muted/50 py-[var(--pxd-bookmark-folder-header-padding-y)] px-[var(--pxd-space-lg)]"
+            class="group relative flex items-center justify-between gap-[var(--pxd-space-sm)] cursor-pointer select-none border-0 border-solid border-l-2 border-l-primary bg-card hover:bg-muted/50 has-[[data-state=open]]:bg-muted/50 py-[var(--pxd-bookmark-folder-header-padding-y)] px-[var(--pxd-space-lg)]"
             :class="{ 'border-b border-border': !build.collapsed || isFiltering }"
             @click="toggleCollapsed(build.id)"
           >
-            <div class="flex w-full min-w-0 items-center gap-[var(--pxd-space-sm)]">
+            <div class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-sm)]">
               <button
                 type="button"
                 data-pob-build-toggle
@@ -174,13 +174,13 @@
                 <EyeOff
                   v-if="build.hideDone"
                   data-pob-build-hide-done-indicator
-                  class="size-[var(--control-icon-sm,14px)] shrink-0 text-primary group-hover:opacity-0"
-                  :class="{ 'opacity-0': isHeaderActive(build.id) }"
+                  class="size-[var(--control-icon-sm,14px)] shrink-0 text-primary group-hover:hidden"
+                  :class="{ hidden: isHeaderActive(build.id) }"
                   :aria-label="t('pobBuild.hideDoneOn')"
                 />
                 <span
-                  class="shrink-0 text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums group-hover:opacity-0"
-                  :class="{ 'opacity-0': isHeaderActive(build.id) }"
+                  class="shrink-0 text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums group-hover:hidden"
+                  :class="{ hidden: isHeaderActive(build.id) }"
                   data-pob-build-progress
                   :title="
                     t('pobBuild.progress', {
@@ -196,8 +196,8 @@
 
             <div
               v-if="renamingId !== build.id"
-              :class="{ '!opacity-100 !pointer-events-auto': isHeaderActive(build.id) }"
-              class="pxd-hover-actions-overlay [--pxd-hover-overlay-bg:color-mix(in_srgb,var(--muted)_50%,var(--card))] absolute inset-y-0 right-0 z-(--pxd-z-raised) pr-[var(--pxd-space-lg)] pl-[var(--pxd-space-2xl)] opacity-0 pointer-events-none transition-opacity duration-150 group-hover:opacity-100 group-hover:pointer-events-auto flex items-center"
+              :class="isHeaderActive(build.id) ? 'flex' : 'hidden group-hover:flex'"
+              class="shrink-0 items-center"
               @click.stop
             >
               <Button
@@ -568,21 +568,18 @@
                         />
                       </span>
                       <span
-                        class="flex shrink-0 items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground group-hover/row:opacity-0"
-                        :class="{ 'opacity-0': isMenuOpen(build.id, row.key) }"
+                        class="flex shrink-0 items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground group-hover/row:hidden"
+                        :class="{ hidden: isMenuOpen(build.id, row.key) }"
                       >
                         <span>{{ rowDetail(row) }}</span>
                       </span>
                     </component>
 
                     <div
-                      :class="[
-                        isPreviewPinned(build.id, row.key)
-                          ? '[--pxd-hover-overlay-bg:color-mix(in_srgb,var(--primary)_15%,var(--card))]'
-                          : '[--pxd-hover-overlay-bg:color-mix(in_srgb,var(--muted)_40%,var(--card))]',
-                        { '!opacity-100 !pointer-events-auto': isMenuOpen(build.id, row.key) },
-                      ]"
-                      class="pxd-hover-actions-overlay absolute inset-y-0 right-0 z-(--pxd-z-raised) flex items-center gap-[var(--pxd-space-xs)] pr-[var(--pxd-space-md)] pl-[var(--pxd-space-2xl)] opacity-0 pointer-events-none transition-opacity duration-150 group-hover/row:opacity-100 group-hover/row:pointer-events-auto"
+                      :class="
+                        isMenuOpen(build.id, row.key) ? 'flex' : 'hidden group-hover/row:flex'
+                      "
+                      class="shrink-0 items-center gap-[var(--pxd-space-xs)]"
                     >
                       <Button
                         v-if="canSearch(row)"

@@ -53,7 +53,13 @@ describe('ResultSummaryRow', () => {
     row.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
     await nextTick();
     expect(toggles).toBe(3);
-    expect(container.querySelector('[data-result-row-expanded-actions] [data-act]')).not.toBeNull();
+    const actBtn = container.querySelector<HTMLButtonElement>(
+      '[data-result-row-expanded-actions] [data-act]',
+    )!;
+    expect(actBtn).not.toBeNull();
+    actBtn.click();
+    await nextTick();
+    expect(toggles).toBe(3);
   });
 
   it('hides the icon box when expanded and renders expanded-icon slot when provided', () => {
@@ -95,17 +101,21 @@ describe('ResultSummaryRow', () => {
     const price = container.querySelector<HTMLElement>('[data-result-row-price]')!;
     expect(price.querySelector('[data-price]')).not.toBeNull();
     expect(price.className).not.toContain('group-hover:opacity-0');
-    // 操作浮在上方區域的右下角：不蓋住價格，也不在版面上預留一列
+    // 展開後右側欄底列與明細左右並排（不另起下方一列、不推動頂部收合箭頭），hover 以透明原生 Flex 顯示操作列且不巢狀在 role="button" 內
+    const rowButton = container.querySelector<HTMLElement>('[role="button"]')!;
+    const footer = container.querySelector<HTMLElement>('[data-result-row-expanded-footer]')!;
     const actions = container.querySelector<HTMLElement>('[data-result-row-expanded-actions]')!;
+    expect(footer.className).toContain('mt-auto');
+    expect(footer.contains(actions)).toBe(true);
     expect(actions.contains(price)).toBe(false);
-    expect(actions.className).toContain('absolute');
-    expect(actions.className).toContain('bottom-[var(--pxd-space-md)]');
-    expect(container.querySelector('[role="button"]')?.contains(actions)).toBe(false);
-    expect(actions.className).toContain('group-hover:opacity-100');
-    expect(actions.style.getPropertyValue('--pxd-hover-overlay-bg')).toContain('20%');
+    expect(actions.className).toContain('hidden');
+    expect(actions.className).toContain('group-hover:flex');
+    expect(actions.className).toContain('group-has-[[data-state=open]]:flex');
+    expect(rowButton.contains(actions)).toBe(false);
+    expect(actions.style.getPropertyValue('--pxd-hover-overlay-bg')).toBe('');
   });
 
-  it('renders price below the title without hiding on hover and keeps actions in the hover overlay when collapsed', () => {
+  it('renders price below the title without hiding on hover and keeps actions in flex flow when collapsed', () => {
     const container = mount(() =>
       h('ul', [
         h('li', { class: 'group' }, [
@@ -124,13 +134,14 @@ describe('ResultSummaryRow', () => {
     const price = container.querySelector<HTMLElement>('[data-result-row-price]')!;
     expect(price.querySelector('[data-price]')).not.toBeNull();
     expect(price.className).not.toContain('group-hover:opacity-0');
-    expect(container.querySelector('.pxd-hover-actions-overlay [data-act]')).not.toBeNull();
+    expect(container.querySelector('[data-result-row-actions] [data-act]')).not.toBeNull();
     expect(container.querySelector('[data-result-row-expanded-actions]')).toBeNull();
   });
 
-  it('omits the actions overlay when there are no actions', () => {
+  it('omits the actions container when there are no actions', () => {
     const container = mount(() => h(ResultSummaryRow, {}));
-    expect(container.querySelector('.pxd-hover-actions-overlay')).toBeNull();
+    expect(container.querySelector('[data-result-row-actions]')).toBeNull();
+    expect(container.querySelector('[data-result-row-expanded-actions]')).toBeNull();
   });
 });
 

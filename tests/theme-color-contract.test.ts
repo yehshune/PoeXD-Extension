@@ -343,6 +343,33 @@ describe('Theme Foundation Phase 2D — Theme Color Contract Tests', () => {
         );
       }
     });
+
+    it('enforces NO fake hover-action background overlay (pxd-hover-actions-overlay / --pxd-hover-overlay-bg)', () => {
+      const scanDirs = [
+        path.resolve(__dirname, '../components'),
+        path.resolve(__dirname, '../assets'),
+      ];
+      const collect = (dir: string): string[] => {
+        const out: string[] = [];
+        for (const entry of readdirSync(dir, { withFileTypes: true })) {
+          const fullPath = path.join(dir, entry.name);
+          if (entry.isDirectory()) out.push(...collect(fullPath));
+          else if (/\.(vue|ts|css)$/.test(entry.name)) out.push(fullPath);
+        }
+        return out;
+      };
+      for (const dir of scanDirs) {
+        for (const file of collect(dir)) {
+          const content = readFileSync(file, 'utf-8');
+          expect(content, `${file} must not use pxd-hover-actions-overlay`).not.toContain(
+            'pxd-hover-actions-overlay',
+          );
+          expect(content, `${file} must not use --pxd-hover-overlay-bg`).not.toContain(
+            '--pxd-hover-overlay-bg',
+          );
+        }
+      }
+    });
   });
 
   // ---------------------------------------------------------------------------

@@ -170,16 +170,17 @@
             <div
               :data-history-id="h.id"
               :data-current="isCurrentEntry(h) ? 'true' : undefined"
+              :data-preview="previewHistory?.id === h.id ? 'true' : undefined"
               :class="
                 previewHistory?.id === h.id || isCurrentEntry(h)
                   ? 'bg-[color-mix(in_srgb,var(--primary)_12%,var(--card))] hover:bg-[color-mix(in_srgb,var(--primary)_15%,var(--card))] has-[[data-state=open]]:bg-[color-mix(in_srgb,var(--primary)_15%,var(--card))] shadow-[inset_2px_0_0_var(--primary)]'
                   : 'bg-card hover:bg-[color-mix(in_srgb,var(--muted)_40%,var(--card))] has-[[data-state=open]]:bg-[color-mix(in_srgb,var(--muted)_40%,var(--card))]'
               "
-              class="history-row-item group relative flex items-center justify-between rounded-md border border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-secondary)] transition-colors"
+              class="history-row-item group relative flex items-center justify-between gap-[var(--pxd-space-sm)] rounded-md border border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-secondary)] transition-colors"
               @pointerenter="activateRowActions(h.id)"
               @focusin="activateRowActions(h.id)"
             >
-              <div class="flex min-w-0 w-full items-center gap-[var(--pxd-space-md)]">
+              <div class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-md)]">
                 <div
                   v-if="h.icon"
                   class="flex size-[var(--control-height-sm)] shrink-0 items-center justify-center"
@@ -216,19 +217,19 @@
                 </div>
                 <div
                   data-test="history-row-meta"
-                  class="flex shrink-0 items-center gap-[var(--pxd-space-sm)]"
+                  class="flex shrink-0 items-center gap-[var(--pxd-space-sm)] group-hover:hidden group-has-[[data-state=open]]:hidden"
                 >
                   <span
                     v-if="isLiveTradeSearchUrl(h.url)"
                     data-test="history-live-badge"
-                    class="shrink-0 rounded-sm bg-primary/15 px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] font-medium text-primary group-hover:opacity-0 group-has-[[data-state=open]]:opacity-0"
+                    class="shrink-0 rounded-sm bg-primary/15 px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] font-medium text-primary"
                   >
                     {{ t('history.row.liveBadge') }}
                   </span>
                   <span
                     v-if="getOtherLeague(h)"
                     data-test="history-league-badge"
-                    class="shrink-0 max-w-[7.5em] truncate rounded-sm bg-muted px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-muted-foreground group-hover:opacity-0 group-has-[[data-state=open]]:opacity-0"
+                    class="shrink-0 max-w-[7.5em] truncate rounded-sm bg-muted px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-muted-foreground"
                     :title="
                       t('history.row.otherLeagueTooltip', { league: getOtherLeague(h) ?? '' })
                     "
@@ -243,7 +244,7 @@
                   >
                   <span
                     data-test="history-timestamp"
-                    class="shrink-0 text-right leading-none tabular-nums text-[length:var(--pxd-font-micro)] text-muted-foreground group-hover:opacity-0 group-has-[[data-state=open]]:opacity-0"
+                    class="shrink-0 text-right leading-none tabular-nums text-[length:var(--pxd-font-micro)] text-muted-foreground"
                   >
                     {{ formatTime(h.visitedAt) }}
                   </span>
@@ -251,7 +252,7 @@
                     v-if="hasBookmarkedHistory"
                     data-test="history-bookmarked-slot"
                     :aria-hidden="isBookmarked(h) ? undefined : 'true'"
-                    class="inline-flex size-[var(--control-icon-sm,14px)] shrink-0 items-center justify-center group-hover:opacity-0 group-has-[[data-state=open]]:opacity-0"
+                    class="inline-flex size-[var(--control-icon-sm,14px)] shrink-0 items-center justify-center"
                   >
                     <span
                       v-if="isBookmarked(h)"
@@ -268,12 +269,7 @@
               <!-- 操作列採延遲掛載：歷史列表一多時避免每列初次都建立按鈕與 DropdownMenu，首次 hover / focus 才建立 -->
               <div
                 v-if="isRowActionsActive(h.id)"
-                :class="
-                  previewHistory?.id === h.id || isCurrentEntry(h)
-                    ? '[--pxd-hover-overlay-bg:color-mix(in_srgb,var(--primary)_15%,var(--card))]'
-                    : undefined
-                "
-                class="history-row-actions pxd-hover-actions-overlay absolute inset-y-0 right-0 rounded-r-md z-(--pxd-z-raised) pr-[var(--pxd-space-md)] pl-[var(--pxd-space-2xl)] flex items-center gap-[var(--pxd-space-xs)] opacity-0 pointer-events-none transition-opacity duration-150 ease-out group-hover:opacity-100 group-hover:pointer-events-auto has-[[data-state=open]]:opacity-100 has-[[data-state=open]]:pointer-events-auto"
+                class="history-row-actions hidden shrink-0 items-center gap-[var(--pxd-space-xs)] group-hover:flex group-has-[[data-state=open]]:flex"
               >
                 <Button
                   v-if="historyClickAction === 'preview'"

@@ -225,16 +225,12 @@ describe('Business Layer Migration Phase 2B — BookmarkPane Group / Bookmark Ro
       expect(styleSection).not.toContain('.group-actions');
     });
 
-    it('enforces absolute overlay with opaque Theme background and local z-index for bookmark-item-actions', () => {
+    it('uses flex-flow transparent actions for bookmark-item-actions without fake overlay bg', () => {
       expect(bookmarkFolderNodeSource).toContain('bookmark-item-actions');
-      expect(bookmarkFolderNodeSource).toContain('absolute');
-      expect(bookmarkFolderNodeSource).toContain('inset-y-0 right-0');
-      expect(bookmarkFolderNodeSource).toContain('pr-[var(--pxd-space-md)]');
-      expect(bookmarkFolderNodeSource).toContain('pl-[var(--pxd-space-2xl)]');
-      expect(bookmarkFolderNodeSource).toContain('z-(--pxd-z-raised)');
-      expect(bookmarkFolderNodeSource).toContain('pxd-hover-actions-overlay');
-      expect(bookmarkFolderNodeSource).toContain('group-hover:opacity-100');
-      expect(bookmarkFolderNodeSource).toContain('group-hover:pointer-events-auto');
+      expect(bookmarkFolderNodeSource).toContain('group-hover:flex');
+      expect(bookmarkFolderNodeSource).toContain('group-has-[[data-state=open]]:flex');
+      expect(bookmarkFolderNodeSource).not.toContain('pxd-hover-actions-overlay');
+      expect(bookmarkFolderNodeSource).not.toContain('--pxd-hover-overlay-bg');
     });
   });
 
@@ -309,10 +305,10 @@ describe('Business Layer Migration Phase 2B — BookmarkPane Group / Bookmark Ro
       expect(row).not.toBeNull();
       expect(row?.className).toContain('last:border-b-0');
 
-      // 1. Title wrapper uses full available width
+      // 1. Title wrapper flexes to full available width at rest and truncates cleanly when actions appear
       const titleWrapper = row?.firstElementChild as HTMLElement;
       expect(titleWrapper).not.toBeNull();
-      expect(titleWrapper.className).toContain('w-full');
+      expect(titleWrapper.className).toContain('flex-1');
       expect(titleWrapper.className).toContain('min-w-0');
 
       // 2. Quick action: ExternalLink quick button exists on row

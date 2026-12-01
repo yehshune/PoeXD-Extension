@@ -9,7 +9,7 @@
     <div
       class="group-header-row group"
       :class="[
-        'relative flex items-center justify-between cursor-pointer select-none border-0 border-solid border-l-2 border-l-primary bg-card hover:bg-muted/50 has-[[data-state=open]]:bg-muted/50 py-[var(--pxd-bookmark-folder-header-padding-y)] px-[var(--pxd-space-lg)]',
+        'relative flex items-center justify-between gap-[var(--pxd-space-sm)] cursor-pointer select-none border-0 border-solid border-l-2 border-l-primary bg-card hover:bg-muted/50 has-[[data-state=open]]:bg-muted/50 py-[var(--pxd-bookmark-folder-header-padding-y)] px-[var(--pxd-space-lg)]',
         isBodyVisible ? 'rounded-t-md border-b border-border' : 'rounded-md',
         {
           collapsed: tree.isGroupCollapsed(node.folder.id),
@@ -17,7 +17,7 @@
       ]"
       @click="tree.toggleGroupCollapse(node.folder.id)"
     >
-      <div class="flex w-full min-w-0 items-center gap-[var(--pxd-space-md)]">
+      <div class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-md)]">
         <FolderIconPicker
           v-model:open="isIconPickerOpen"
           :game-version="tree.gameVersion"
@@ -71,7 +71,7 @@
 
       <div
         v-if="editing.editingGroupId.value !== node.folder.id && !tree.isDragging.value"
-        class="group-actions pxd-hover-actions-overlay [--pxd-hover-overlay-bg:color-mix(in_srgb,var(--muted)_50%,var(--card))] absolute inset-y-0 right-0 rounded-r-[inherit] z-(--pxd-z-raised) pr-[var(--pxd-space-lg)] pl-[var(--pxd-space-2xl)] opacity-0 pointer-events-none transition-opacity duration-150 group-hover:opacity-100 group-hover:pointer-events-auto has-[[data-state=open]]:opacity-100 has-[[data-state=open]]:pointer-events-auto flex items-center gap-[var(--pxd-space-sm)]"
+        class="group-actions hidden shrink-0 items-center gap-[var(--pxd-space-sm)] group-hover:flex group-has-[[data-state=open]]:flex"
       >
         <!-- 拖曳排序把手（隨懸停動作列一併浮現，不佔用左側圖示對齊空間） -->
         <button

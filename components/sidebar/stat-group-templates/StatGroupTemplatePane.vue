@@ -286,7 +286,7 @@ onMounted(async () => {
 
           <span
             v-if="editingTemplateId !== template.id"
-            class="flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100"
+            class="hidden shrink-0 items-center group-hover:flex group-focus-within:flex"
           >
             <Button
               variant="ghost"
