@@ -21,6 +21,7 @@ import {
   WEAPON_MODES,
   resetPropertyThreshold,
   resetStatThreshold,
+  setBudget,
   setGoal,
   setPropertyEnabled,
   setPropertyLimit,
@@ -34,6 +35,7 @@ import {
   setWeaponMode,
   type DraftProperty,
   type DraftStat,
+  type SimilarBudget,
   type SimilarSearchDraft,
   type SimilarSearchGoal,
   type SimilarSearchScope,
@@ -41,6 +43,7 @@ import {
   type WeaponMode,
 } from '@/utils/similar-item-search';
 import type { PoeVersion } from '@/utils/trade-context';
+import SimilarBudgetField from './SimilarBudgetField.vue';
 import SimilarDraftStatRow from './SimilarDraftStatRow.vue';
 import SimilarDroppedNotice from './SimilarDroppedNotice.vue';
 import {
@@ -60,7 +63,7 @@ const SIMILAR_STAT_GRID =
 
 const PROPERTY_BOUNDS: readonly SimilarStatBound[] = ['min', 'max'];
 
-/** 找相似面板的草稿編輯：目標／範圍／容忍度、詞綴（帶入、必要、型態、階級、最小／最大）、屬性與武器比較方式 */
+/** 找相似面板的草稿編輯：目標／範圍／容忍度／預算、詞綴（帶入、必要、型態、階級、最小／最大）、屬性與武器比較方式 */
 const props = defineProps({
   draft: { type: Object as PropType<SimilarSearchDraft>, required: true },
   version: { type: String as PropType<PoeVersion>, default: 'poe1' },
@@ -213,6 +216,10 @@ function handlePropertyBoundEvent(
   );
 }
 
+function updateBudget(budget: SimilarBudget | undefined): void {
+  emit('update', (draft) => setBudget(draft, budget));
+}
+
 function blurTarget(event: Event): void {
   (event.target as HTMLInputElement).blur();
 }
@@ -309,6 +316,14 @@ function blurTarget(event: Event): void {
           <span class="text-[length:var(--pxd-font-caption)] text-muted-foreground">%</span>
         </label>
       </div>
+
+      <span class="text-muted-foreground">{{ t('similarSearch.budget') }}</span>
+      <SimilarBudgetField
+        :budget="draft.budget"
+        :version="version"
+        :disabled="disabled"
+        @update="updateBudget"
+      />
     </section>
 
     <!-- 搜尋前複雜度預警：編輯當下即時提示會被略過的低優先詞綴 -->

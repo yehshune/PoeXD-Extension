@@ -2,6 +2,7 @@
  * 面板對 Similar Search Draft 的調整；一律回傳新的草稿，不改動傳入的物件。
  */
 import { withStatDomain } from '../stat-domain-order';
+import { isValidBudget, type SimilarBudget } from './budget';
 import { statThresholdFor, thresholdFor } from './threshold';
 import {
   SIMILAR_TOLERANCE_BOUNDS,
@@ -193,4 +194,17 @@ export function setPropertyLimit(
     ...(limit !== undefined ? { limit } : {}),
     customized: true,
   }));
+}
+
+/** 設定價格預算上限；undefined 清除。金額無效或通貨不屬於此版本時不變 */
+export function setBudget(
+  draft: SimilarSearchDraft,
+  budget: SimilarBudget | undefined,
+): SimilarSearchDraft {
+  if (budget === undefined) {
+    const { budget: _previous, ...rest } = draft;
+    return rest;
+  }
+  if (!isValidBudget(draft.version, budget)) return draft;
+  return { ...draft, budget: { max: budget.max, currency: budget.currency } };
 }

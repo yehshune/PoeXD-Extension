@@ -109,7 +109,7 @@ The rare item a Similar Item Search starts from: a result row, a Pinned Item, a 
 _Avoid_: Reference item, base item
 
 **Similar Search Draft (搜尋草稿)**:
-The adjustable criteria derived from a Source Item for one Similar Item Search: each stat marked **Required** (must be met), **Reference** (counts toward Similarity) or **Ignored**, weapon or armour property minimums, and one tolerance that sets the minimums. It is not stored.
+The adjustable criteria derived from a Source Item for one Similar Item Search: each stat marked **Required** (must be met), **Reference** (counts toward Similarity) or **Ignored**, weapon or armour property minimums, one tolerance that sets the minimums, and an optional Budget (an amount in one of the official price options) that caps the price of every search. It is not stored.
 _Avoid_: Preset, saved filter, Stat Group Template
 
 **Craft Plan (加工方案)**:

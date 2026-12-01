@@ -32,8 +32,15 @@ export type {
   CraftStepKind,
 } from './craft-types';
 export {
+  SIMILAR_BUDGET_CURRENCIES,
+  activeBudget,
+  type SimilarBudget,
+  type SimilarBudgetCurrency,
+} from './budget';
+export {
   resetPropertyThreshold,
   resetStatThreshold,
+  setBudget,
   setGoal,
   setPropertyEnabled,
   setPropertyLimit,

@@ -203,6 +203,8 @@ function draftEquals(left: SimilarSearchDraft, right: SimilarSearchDraft): boole
     left.goal !== right.goal ||
     left.tolerance !== right.tolerance ||
     left.weaponMode !== right.weaponMode ||
+    left.budget?.max !== right.budget?.max ||
+    left.budget?.currency !== right.budget?.currency ||
     left.stats.length !== right.stats.length ||
     left.properties.length !== right.properties.length
   ) {

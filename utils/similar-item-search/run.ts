@@ -3,6 +3,7 @@
  * 結合 Almost 的「`count` 防偏科 + 動態市場權重 + 預算上限階梯 + 深入補查」與 PoB 的「截斷偵測二分法」，
  * 只在使用者按下開始／深入搜尋時執行，請求數與抓取量皆有上限。
  */
+import { activeBudget, budgetAxisCurrency } from './budget';
 import { batchFilterRows, batchFiltersOf } from './batch-filters';
 import {
   dominantListingCurrency,
@@ -158,6 +159,16 @@ export function pickDeeperCaps(probes: readonly SimilarPriceProbe[], maxSteps: n
   return candidates.slice(0, maxSteps).map((candidate) => candidate.midpoint);
 }
 
+/** 批次顯示的價格上限：執行流程的上限與使用者預算取較低者 */
+function cappedByBudget(
+  draft: SimilarSearchDraft,
+  priceMax: number | undefined,
+): number | undefined {
+  const budget = normalizePriceMax(activeBudget(draft)?.max);
+  if (budget === undefined) return priceMax;
+  return priceMax === undefined ? budget : Math.min(priceMax, budget);
+}
+
 interface SearchCallOptions {
   phase: SimilarSearchPhase;
   weightMin?: number;
@@ -200,6 +211,8 @@ class SimilarRun {
   private countFloor: SimilarCountFloor = 'soft';
   /** 沒有匯率時鎖定的同幣別價格軸通貨（第一次判定出過半通貨後就不再變動，確保階梯價位一致） */
   private sameCurrency?: string;
+  /** 單一通貨預算鎖定的價格軸通貨（例如 `divine`）；等值或沒有預算時省略 */
+  private readonly budgetCurrency?: string;
   private activeCountMin?: number;
   private strictStoppedEarly = false;
   /** 嚴格搜尋的結果清單：放寬條件跟嚴格一樣時，深入改往後取這份清單 */
@@ -220,6 +233,8 @@ class SimilarRun {
     continuation?: SimilarRunContinuation,
   ) {
     this.now = deps.now ?? Date.now;
+    this.budgetCurrency = budgetAxisCurrency(draft);
+    this.sameCurrency = this.budgetCurrency;
     this.weightProvider = deps.weightProvider ?? defaultWeightProvider;
     this.evaluator = deps.candidateEvaluator ?? defaultCandidateEvaluator;
     this.weighting = this.weightProvider.weigh({
@@ -238,7 +253,7 @@ class SimilarRun {
       this.probes.push(...continuation.probes.map((probe) => ({ ...probe })));
       this.activeCountMin = continuation.countMin;
       this.countFloor = continuation.countFloor ?? 'soft';
-      this.sameCurrency = continuation.sameCurrency;
+      this.sameCurrency = this.budgetCurrency ?? continuation.sameCurrency;
       this.strictStoppedEarly = continuation.strictStoppedEarly;
       this.strictResult = continuation.strictResult;
       this.strictMinPrice = continuation.strictMinPrice;
@@ -289,18 +304,27 @@ class SimilarRun {
     return { count: kept.length, weightSum };
   }
 
-  /** 沒有匯率時，從已取回的帶價樣本判定過半的通貨並鎖定為價格軸 */
+  /**
+   * 同幣別價格軸：單一通貨預算直接鎖定該通貨；否則沒有匯率時，從已取回的帶價樣本判定過半的通貨。
+   * 等值預算沒有匯率時不判定（官方篩選以基準通貨計，同幣別階梯會跟預算單位不一致）。
+   */
   private resolveSameCurrency(): string | undefined {
-    if (this.deps.priceInBase) return undefined;
+    if (this.budgetCurrency) return this.budgetCurrency;
+    if (this.deps.priceInBase || activeBudget(this.draft)) return undefined;
     this.sameCurrency ??= dominantListingCurrency(this.fetched.values());
     return this.sameCurrency;
   }
 
   private hasPriceAxis(): boolean {
-    return Boolean(this.deps.priceInBase) || this.resolveSameCurrency() !== undefined;
+    return (
+      Boolean(this.budgetCurrency) ||
+      Boolean(this.deps.priceInBase) ||
+      this.resolveSameCurrency() !== undefined
+    );
   }
 
   private priceAxis(): SimilarPriceAxis | undefined {
+    if (this.budgetCurrency) return { currency: this.budgetCurrency, source: 'same-currency' };
     if (this.deps.priceInBase) {
       return { currency: baseCurrencyOf(this.draft.version), source: 'rates' };
     }
@@ -309,7 +333,7 @@ class SimilarRun {
 
   /** 價格軸上的價格：有匯率時換算成官方基準通貨，否則為同幣別標價 */
   private basePriceOf(entry: FetchedResult): number | undefined {
-    if (this.deps.priceInBase) {
+    if (this.deps.priceInBase && !this.budgetCurrency) {
       const price = this.deps.priceInBase(entry);
       return price !== undefined && Number.isFinite(price) && price > 0 ? price : undefined;
     }
@@ -618,7 +642,7 @@ class SimilarRun {
       key = `craft-${stepIndex}`;
     }
     const priceMin = normalizePriceMin(meta.priceMin);
-    const priceMax = normalizePriceMax(meta.priceMax);
+    const priceMax = cappedByBudget(this.draft, normalizePriceMax(meta.priceMax));
     const criteria = kind === 'similarity' ? undefined : meta.criteria;
     const priceCurrency = this.sameCurrency ?? baseCurrencyOf(this.draft.version);
     return {
@@ -937,8 +961,16 @@ class SimilarRun {
       this.sweepPriceMin ??
       (this.floorPrice !== undefined ? Math.floor(this.floorPrice) + 1 : undefined);
     if (candidate === undefined || !Number.isFinite(candidate) || candidate <= 0) return undefined;
-    if (this.ceilingPrice !== undefined && candidate >= this.ceilingPrice) return undefined;
+    const ceiling = this.sweepCeiling();
+    if (ceiling !== undefined && candidate >= ceiling) return undefined;
     return candidate;
+  }
+
+  /** 外掃的上界：頂配價與預算（此時與價格軸同單位）取較低者 */
+  private sweepCeiling(): number | undefined {
+    const budget = activeBudget(this.draft)?.max;
+    if (budget === undefined) return this.ceilingPrice;
+    return this.ceilingPrice === undefined ? budget : Math.min(this.ceilingPrice, budget);
   }
 
   /** `price.min` 外掃：在同一 `countMin` 下往較高價位掃出第 11～30+ 筆尚未看過的候選裝 */
@@ -947,7 +979,8 @@ class SimilarRun {
     if (cursor === undefined) return false;
     let ranAny = false;
     while (this.remainingSearches() > 0 && this.remainingFetchBudget() > 0) {
-      if (this.ceilingPrice !== undefined && cursor >= this.ceilingPrice) {
+      const ceiling = this.sweepCeiling();
+      if (ceiling !== undefined && cursor >= ceiling) {
         this.sweepExhausted = true;
         break;
       }

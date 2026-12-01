@@ -19,6 +19,7 @@ import type {
   SimilarSearchQuery,
   SimilarSearchQueryOptions,
 } from './types';
+import { activeBudget, budgetPriceOption } from './budget';
 import { statThresholdFor, thresholdFor } from './threshold';
 import { defaultStatDivisor, effectiveStatMultiplier } from './weights';
 
@@ -272,6 +273,33 @@ export function normalizePriceMax(priceMax: number | undefined): number | undefi
     : undefined;
 }
 
+/**
+ * 執行流程的價格區間與使用者預算合併：上限取較低者；有預算時通貨選項固定為預算的官方 option
+ * （執行流程保證此時價格軸與預算同單位，見 `run.ts`）。
+ */
+function resolvePriceFilter(
+  draft: SimilarSearchDraft,
+  options: SimilarSearchQueryOptions,
+): { priceMin?: number; priceMax?: number; priceCurrency?: string } {
+  const priceMin = normalizePriceMin(options.priceMin);
+  const runMax = normalizePriceMax(options.priceMax);
+  const budget = activeBudget(draft);
+  if (!budget) {
+    return {
+      ...(priceMin !== undefined ? { priceMin } : {}),
+      ...(runMax !== undefined ? { priceMax: runMax } : {}),
+      ...(options.priceCurrency ? { priceCurrency: options.priceCurrency } : {}),
+    };
+  }
+  const budgetMax = normalizePriceMax(budget.max)!;
+  const priceCurrency = budgetPriceOption(budget);
+  return {
+    ...(priceMin !== undefined ? { priceMin } : {}),
+    priceMax: runMax !== undefined ? Math.min(runMax, budgetMax) : budgetMax,
+    ...(priceCurrency ? { priceCurrency } : {}),
+  };
+}
+
 function priceFilter(min: number | undefined, max: number | undefined, currency?: string) {
   if (min === undefined && max === undefined) return {};
   return {
@@ -411,8 +439,7 @@ export function buildSimilarSearchQuery(
     craft?.propertyMinimums,
   );
   const typeFilterCount = (draft.scope === 'category' ? 2 : 1) + (craft ? CRAFT_MISC_FILTERS : 0);
-  const priceMin = normalizePriceMin(options.priceMin);
-  const priceMax = normalizePriceMax(options.priceMax);
+  const { priceMin, priceMax, priceCurrency } = resolvePriceFilter(draft, options);
   const hasPriceFilter = priceMin !== undefined || priceMax !== undefined;
   // craft 階段一律視為嚴格（即使沒有帶探測目標），與 `statGroups` 共用同一個判斷
   const strict = options.phase === 'strict' || options.phase === 'craft';
@@ -441,7 +468,7 @@ export function buildSimilarSearchQuery(
     filters: {
       ...typeFilters(draft),
       ...propertyFilters(draft, properties),
-      ...priceFilter(priceMin, priceMax, options.priceCurrency),
+      ...priceFilter(priceMin, priceMax, priceCurrency),
       ...(craft
         ? {
             misc_filters: {

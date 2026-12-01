@@ -4,6 +4,7 @@
  */
 import type { PoeVersion } from '../trade-context';
 import type { CatalystQuality } from './catalyst';
+import type { SimilarBudget } from './budget';
 
 /** 一個 stat 在草稿裡的角色：必要（and 群組）、參考（加權群組，計入 Similarity）、忽略 */
 export type StatRole = 'required' | 'reference' | 'ignored';
@@ -102,6 +103,8 @@ export interface SimilarSearchDraft {
   properties: DraftProperty[];
   /** PoE 1 飾品 Source Item 的觸媒品質；Craft Plan 對未上觸媒的候選物品計入同種觸媒 */
   catalyst?: CatalystQuality;
+  /** 使用者設的價格預算上限；每一次搜尋都帶上，省略表示不限 */
+  budget?: SimilarBudget;
 }
 
 export interface SimilarSearchContext {
