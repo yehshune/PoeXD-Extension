@@ -29,11 +29,11 @@ const MOD_FIELD: Readonly<Record<ShoppingModKind, string>> = {
 
 /** 代碼前綴就是詞綴型態（`fractured.stat_…` 放在 explicitMods 也要算破裂） */
 const STAT_DOMAIN = /^([a-z]+)\.stat_\d+$/;
-const NUMBER = /\d+(?:\.\d+)?/g;
 
 /**
  * 一行 PoB 詞綴 → 官方結構化詞綴。負向數值（`reduced`、`less` 的文字沒有負號）
- * 以每個數字一個負的 magnitudes 表示，找相似據此把門檻當上限。
+ * 以 PoB 比對出的數值當唯一一個負的 magnitude：找相似據此把門檻當上限，
+ * 也只會把描述裡等於這個數值的數字當成詞綴數值（句中寫死的 `per 10 Strength` 不算）。
  */
 function toTradeMod(mod: ShoppingMod): Record<string, unknown> | undefined {
   const stat = mod.stat;
@@ -43,12 +43,7 @@ function toTradeMod(mod: ShoppingMod): Record<string, unknown> | undefined {
   const text = mod.text.trim();
   if (!text) return undefined;
   const negative = stat.value !== undefined && stat.value < 0;
-  const magnitudes = negative
-    ? [...text.matchAll(NUMBER)].map((match) => ({
-        min: -Number(match[0]),
-        max: -Number(match[0]),
-      }))
-    : [];
+  const magnitudes = negative ? [{ min: stat.value, max: stat.value }] : [];
   return {
     description: text,
     hash: `stat.${stat.id}`,

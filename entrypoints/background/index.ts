@@ -33,6 +33,7 @@ import {
   ONBOARDING_STORAGE_KEY,
   parseOnboardingState,
 } from '@/utils/onboarding';
+import { legacyThemeDefaultOnUpdate, THEME_STORAGE_KEY } from '@/utils/legacy-theme-default';
 
 let searchRecordModule: SearchRecordRuntime | undefined;
 let searchRecordReady: Promise<SearchRecordOutcome> | undefined;
@@ -56,6 +57,18 @@ export default defineBackground(() => {
       void clearMarketTranslationLiveCache(browser.storage.local).catch((error: unknown) =>
         console.error('[MarketTranslation] 無法清除舊版即時翻譯快取:', error),
       );
+      // 預設主題改成 ledger 前就在用、且沒選過主題的使用者，維持原本的 modern-dark
+      void browser.storage.local
+        .get([THEME_STORAGE_KEY])
+        .then((stored) => {
+          const legacy = legacyThemeDefaultOnUpdate({
+            reason,
+            previousVersion,
+            storedTheme: stored[THEME_STORAGE_KEY],
+          });
+          if (legacy) return browser.storage.local.set(legacy);
+        })
+        .catch((error: unknown) => console.error('[Theme] 無法保留舊版預設主題:', error));
       void browser.storage.local
         .get([ONBOARDING_STORAGE_KEY])
         .then((stored) => {

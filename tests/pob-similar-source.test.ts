@@ -79,6 +79,22 @@ describe('similarSourceOfPobEntry', () => {
     expect(byKey.get('explicit.stat_3639275092')?.value).toBe(-15);
   });
 
+  it('負向詞綴只用 PoB 比對出的數值當 magnitude，不把句中寫死的數字算進去', () => {
+    const item = similarSourceOfPobEntry(
+      helmet({
+        mods: [
+          {
+            text: '8% reduced Movement Speed per 10 Dexterity',
+            kind: 'explicit',
+            searched: false,
+            stat: { id: 'explicit.stat_2250533757', value: -8, defaultEnabled: false },
+          },
+        ],
+      }),
+    ) as { explicitMods: { mods?: { magnitudes: unknown[] }[] }[] };
+    expect(item.explicitMods[0]?.mods).toEqual([{ magnitudes: [{ min: -8, max: -8 }] }]);
+  });
+
   it('PoE 2 的 poexd-art 圖示網址也能推得類別', () => {
     const item = similarSourceOfPobEntry(
       helmet({

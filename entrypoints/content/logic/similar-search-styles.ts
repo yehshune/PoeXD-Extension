@@ -15,7 +15,8 @@ const CRAFTABLE = 'oklch(0.74 0.12 300)';
 
 export const SIMILAR_SEARCH_BUTTON_CSS = `
   .${RESULT_SIMILAR_BUTTON_CLASS} {
-    order: 0 !important;
+    /* 釘選鈕是 0：固定排在釘選之後，不受開關模組的先後影響 */
+    order: 1 !important;
     color: oklch(0.8 0.1 230) !important;
   }
   .${RESULT_SIMILAR_BUTTON_CLASS}:hover {
