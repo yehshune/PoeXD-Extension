@@ -257,24 +257,22 @@ describe('Theme Foundation Phase 2D — Theme Color Contract Tests', () => {
   // Gate D: Phase 1 Boundary Enforcement
   // ---------------------------------------------------------------------------
   describe('Gate D: Phase 1 Boundary Enforcement', () => {
+    const collectFiles = (dir: string, pattern: RegExp): string[] => {
+      const files: string[] = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          files.push(...collectFiles(fullPath, pattern));
+        } else if (pattern.test(entry.name)) {
+          files.push(fullPath);
+        }
+      }
+      return files;
+    };
+
     it('enforces NO data-theme attributes in any Vue templates', () => {
       const componentsDir = path.resolve(__dirname, '../components');
-      const getVueFiles = (dir: string): string[] => {
-        const entries = readdirSync(dir, { withFileTypes: true });
-        let files: string[] = [];
-        for (const entry of entries) {
-          const fullPath = path.join(dir, entry.name);
-          if (entry.isDirectory()) {
-            files = files.concat(getVueFiles(fullPath));
-          } else if (entry.name.endsWith('.vue')) {
-            files.push(fullPath);
-          }
-        }
-        return files;
-      };
-
-      const vueFiles = getVueFiles(componentsDir);
-      for (const file of vueFiles) {
+      for (const file of collectFiles(componentsDir, /\.vue$/)) {
         const content = readFileSync(file, 'utf-8');
         expect(
           content,
@@ -291,21 +289,7 @@ describe('Theme Foundation Phase 2D — Theme Color Contract Tests', () => {
 
     it('enforces NO Tailwind dark: utilities in components/ (themes use data-poexd-color-scheme)', () => {
       const componentsDir = path.resolve(__dirname, '../components');
-      const getSourceFiles = (dir: string): string[] => {
-        const entries = readdirSync(dir, { withFileTypes: true });
-        let files: string[] = [];
-        for (const entry of entries) {
-          const fullPath = path.join(dir, entry.name);
-          if (entry.isDirectory()) {
-            files = files.concat(getSourceFiles(fullPath));
-          } else if (entry.name.endsWith('.vue') || entry.name.endsWith('.ts')) {
-            files.push(fullPath);
-          }
-        }
-        return files;
-      };
-
-      for (const file of getSourceFiles(componentsDir)) {
+      for (const file of collectFiles(componentsDir, /\.(vue|ts)$/)) {
         const content = readFileSync(file, 'utf-8');
         const matches = content.match(/(?:^|[\s'"`])dark:[a-z0-9-]+/gm) || [];
         expect(
@@ -349,17 +333,8 @@ describe('Theme Foundation Phase 2D — Theme Color Contract Tests', () => {
         path.resolve(__dirname, '../components'),
         path.resolve(__dirname, '../assets'),
       ];
-      const collect = (dir: string): string[] => {
-        const out: string[] = [];
-        for (const entry of readdirSync(dir, { withFileTypes: true })) {
-          const fullPath = path.join(dir, entry.name);
-          if (entry.isDirectory()) out.push(...collect(fullPath));
-          else if (/\.(vue|ts|css)$/.test(entry.name)) out.push(fullPath);
-        }
-        return out;
-      };
       for (const dir of scanDirs) {
-        for (const file of collect(dir)) {
+        for (const file of collectFiles(dir, /\.(vue|ts|css)$/)) {
           const content = readFileSync(file, 'utf-8');
           expect(content, `${file} must not use pxd-hover-actions-overlay`).not.toContain(
             'pxd-hover-actions-overlay',

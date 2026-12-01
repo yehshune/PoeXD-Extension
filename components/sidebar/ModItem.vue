@@ -168,7 +168,7 @@
         </div>
         <div
           v-if="!isTierItemLevelLocked(tier)"
-          class="tier-action-zone hidden shrink-0 items-center group-hover/tier-row:flex"
+          class="tier-action-zone invisible flex shrink-0 items-center group-hover/tier-row:visible"
         >
           <Button
             type="button"

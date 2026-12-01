@@ -311,7 +311,7 @@ onBeforeUnmount(stopObserving);
           v-if="feeText || sellerName || coordsText"
           class="flex flex-col gap-[2px] text-[length:var(--pxd-font-micro)] leading-snug text-muted-foreground"
         >
-          <span v-if="coordsText" class="tabular-nums" data-board-entry-coords>{{
+          <span v-if="coordsText" class="truncate tabular-nums" data-board-entry-coords>{{
             coordsText
           }}</span>
           <span v-if="sellerName" class="truncate" data-board-entry-seller>{{
@@ -321,9 +321,9 @@ onBeforeUnmount(stopObserving);
             v-if="feeText"
             data-board-entry-fee
             :title="`${t('pinnedItem.meta.fee')}${feeText}`"
-            class="inline-flex items-center gap-[3px] leading-none tabular-nums text-foreground/85"
+            class="inline-flex max-w-full items-center gap-[3px] overflow-hidden whitespace-nowrap leading-none tabular-nums text-foreground/85"
           >
-            <span class="leading-none">{{ t('pinnedItem.meta.fee') }}</span>
+            <span class="shrink-0 leading-none">{{ t('pinnedItem.meta.fee') }}</span>
             <img
               :src="GOLD_COIN_ICON_URL"
               alt="Gold"
@@ -331,7 +331,7 @@ onBeforeUnmount(stopObserving);
               referrerpolicy="no-referrer"
               draggable="false"
             />
-            <span class="leading-none">{{ feeText }}</span>
+            <span class="min-w-0 truncate leading-none">{{ feeText }}</span>
           </span>
         </div>
       </template>

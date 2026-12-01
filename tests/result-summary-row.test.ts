@@ -62,6 +62,22 @@ describe('ResultSummaryRow', () => {
     expect(toggles).toBe(3);
   });
 
+  it('applies passed class and dimmed state on the outer row without duplicating class on role="button"', () => {
+    const container = mount(() =>
+      h(
+        ResultSummaryRow,
+        { 'data-row-toggle': '', expanded: true, dimmed: true, class: 'opacity-80' },
+        { title: () => h('span', 'Name') },
+      ),
+    );
+    const outer = container.firstElementChild as HTMLElement;
+    const toggle = container.querySelector<HTMLElement>('[data-row-toggle]')!;
+    expect(outer.className).toContain('opacity-65');
+    expect(outer.className).toContain('opacity-80');
+    expect(toggle.className).not.toContain('opacity-80');
+    expect(toggle.className).not.toContain('opacity-65');
+  });
+
   it('hides the icon box when expanded and renders expanded-icon slot when provided', () => {
     const container = mount(() =>
       h('ul', [

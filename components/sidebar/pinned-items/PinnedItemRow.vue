@@ -184,9 +184,9 @@ const actionState = computed<PinnedItemTransientState | undefined>(() =>
             v-if="feeText"
             data-pinned-item-fee
             :title="`${t('pinnedItem.meta.fee')}${feeText}`"
-            class="inline-flex items-center gap-[3px] leading-none tabular-nums text-foreground/85"
+            class="inline-flex max-w-full items-center gap-[3px] overflow-hidden whitespace-nowrap leading-none tabular-nums text-foreground/85"
           >
-            <span class="leading-none">{{ t('pinnedItem.meta.fee') }}</span>
+            <span class="shrink-0 leading-none">{{ t('pinnedItem.meta.fee') }}</span>
             <img
               :src="GOLD_COIN_ICON_URL"
               alt="Gold"
@@ -195,7 +195,7 @@ const actionState = computed<PinnedItemTransientState | undefined>(() =>
               draggable="false"
               data-pinned-item-fee-icon
             />
-            <span class="leading-none">{{ feeText }}</span>
+            <span class="min-w-0 truncate leading-none">{{ feeText }}</span>
           </span>
           <span v-if="pinnedAtText" data-pinned-item-pinned-at class="truncate tabular-nums">
             {{ t('pinnedItem.meta.pinnedAt', { time: pinnedAtText }) }}

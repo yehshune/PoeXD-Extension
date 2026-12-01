@@ -10,12 +10,12 @@
  *
  * 外層的 `<li>` 由呼叫端提供，需帶 `group`；傳入的屬性（例如 data-*）會放在可點擊的切換元素上。
  */
-import { useAttrs } from 'vue';
+import { computed, useAttrs } from 'vue';
 import { ChevronDown, ChevronUp } from '@lucide/vue';
 
 defineOptions({ inheritAttrs: false });
 
-defineProps<{
+const props = defineProps<{
   /** 物品圖示；沒有時仍保留圖示區，讓每一列的文字對齊 */
   icon?: string;
   /** 已售出等狀態時淡化整列 */
@@ -28,22 +28,30 @@ defineProps<{
 
 const emit = defineEmits<{ toggle: [] }>();
 const attrs = useAttrs();
+
+// 將呼叫端傳入的 class 留在外層（讓整列包含展開箭頭同步套用淡化等狀態），其餘 data-*/title 屬性綁在切換按鈕上避免重複套用 class
+const rowStateClasses = computed(() => [
+  props.draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
+  props.dimmed ? 'opacity-65' : '',
+  attrs.class,
+]);
+
+const buttonAttrs = computed(() => {
+  const { class: _class, ...rest } = attrs;
+  return rest;
+});
 </script>
 
 <template>
   <div
     v-if="expanded"
     class="relative flex items-stretch gap-[var(--pxd-space-md)] px-[var(--pxd-space-md)] py-[var(--pxd-space-md)]"
-    :class="[
-      draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
-      dimmed ? 'opacity-65' : '',
-      attrs.class,
-    ]"
+    :class="rowStateClasses"
     @click="emit('toggle')"
   >
     <!-- 鋪滿展開摘要區的無障礙切換按鈕（不包住操作列與 leading checkbox，避免巢狀互動元素） -->
     <div
-      v-bind="$attrs"
+      v-bind="buttonAttrs"
       role="button"
       tabindex="0"
       class="absolute inset-0 outline-none focus-visible:ring-1 focus-visible:ring-ring"
@@ -87,7 +95,7 @@ const attrs = useAttrs();
         class="mt-auto flex min-h-[var(--control-height-sm)] items-end gap-[var(--pxd-space-sm)]"
         data-result-row-expanded-footer
       >
-        <div v-if="$slots['expanded-details']" class="min-w-0 flex-1">
+        <div v-if="$slots['expanded-details']" class="min-w-0 flex-1 overflow-hidden">
           <slot name="expanded-details" />
         </div>
         <div
@@ -102,16 +110,12 @@ const attrs = useAttrs();
     </div>
   </div>
 
-  <div v-else class="relative flex items-center">
+  <div v-else class="relative flex items-center" :class="rowStateClasses">
     <div
-      v-bind="$attrs"
+      v-bind="buttonAttrs"
       role="button"
       tabindex="0"
       class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-md)] py-[var(--pxd-space-lg)] pl-[var(--pxd-space-md)] pr-[var(--pxd-space-sm)] outline-none focus-visible:ring-1 focus-visible:ring-ring"
-      :class="[
-        draggable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer',
-        dimmed ? 'opacity-65' : '',
-      ]"
       :aria-expanded="false"
       @click="emit('toggle')"
       @keydown.enter.self.prevent="emit('toggle')"
@@ -153,7 +157,7 @@ const attrs = useAttrs();
       <slot name="actions" />
     </div>
     <span
-      class="flex shrink-0 cursor-pointer items-center pr-[var(--pxd-space-md)]"
+      class="flex shrink-0 items-center pr-[var(--pxd-space-md)]"
       aria-hidden="true"
       @click="emit('toggle')"
     >
