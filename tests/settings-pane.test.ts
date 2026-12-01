@@ -14,6 +14,7 @@ import {
 } from '@/utils/preferences';
 import { resetI18nStateForTests } from '@/utils/i18n';
 import { DEFAULT_PREFERENCES } from '@/utils/preferences-contract';
+import { THEME_PRESETS } from '@/lib/theme/theme-contract';
 import {
   rememberPageLoadPreferences,
   resetPageLoadPreferencesForTests,
@@ -2005,22 +2006,22 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     container.querySelector<HTMLButtonElement>('[data-custom-preset="caffeine"]')!.click();
     await flushAsync();
     expect(currentModule!.read().theme).toBe('caffeine');
-    expect(primaryInput.value).toBe('#f0d1b4');
+    expect(primaryInput.value).toBe(THEME_PRESETS.caffeine.primary);
 
     primaryInput.value = '#ff8800';
     primaryInput.dispatchEvent(new Event('input', { bubbles: true }));
     expect(host.getAttribute('data-poexd-theme')).toBe('custom');
-    expect(host.style.getPropertyValue('--background')).toBe('#111111');
+    expect(host.style.getPropertyValue('--background')).toBe(THEME_PRESETS.caffeine.background);
     expect(host.style.getPropertyValue('--primary')).toBe('#ff8800');
 
     primaryInput.dispatchEvent(new Event('change', { bubbles: true }));
     await flushAsync();
     expect(currentModule!.read().theme).toBe('custom');
     expect(JSON.parse(currentModule!.read().themeCustomOverrides)).toEqual({
-      background: '#111111',
-      foreground: '#eeeeee',
+      background: THEME_PRESETS.caffeine.background,
+      foreground: THEME_PRESETS.caffeine.foreground,
       primary: '#ff8800',
-      destructive: '#e54d2e',
+      destructive: THEME_PRESETS.caffeine.destructive,
     });
     expect(resetBtn.disabled).toBe(false);
 
@@ -2028,7 +2029,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     container.querySelector<HTMLButtonElement>('[data-custom-preset="catppuccin"]')!.click();
     await flushAsync();
     expect(currentModule!.read().theme).toBe('catppuccin');
-    expect(primaryInput.value).toBe('#cba6f7');
+    expect(primaryInput.value).toBe(THEME_PRESETS.catppuccin.primary);
     expect(resetBtn.disabled).toBe(true);
 
     // Clicking custom restores our saved custom slot intact

@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   THEME_IDS,
+  PRESET_THEME_IDS,
+  THEME_PRESETS,
   DEFAULT_THEME_ID,
   THEME_ATTRIBUTE,
   isValidThemeId,
@@ -266,53 +268,52 @@ describe('Theme Foundation — Formal Theme System (Modern-Dark, Caffeine & Catp
       );
     });
 
-    it('declares :host([data-poexd-theme="caffeine"]) with color-scheme: dark and explicit overrides', () => {
-      expect(mainCssSource).toMatch(
-        /:host\(\[data-poexd-theme=['"]caffeine['"]\]\)(?:,\s*\[data-poexd-theme=['"]caffeine['"]\])?\s*\{\s*color-scheme:\s*dark;/,
-      );
+    it('declares :host([data-poexd-theme="caffeine"]) and keeps its core colors synced with THEME_PRESETS', () => {
       const caffeineBlockMatch = mainCssSource.match(
         /:host\(\[data-poexd-theme=['"]caffeine['"]\]\)(?:,\s*\[data-poexd-theme=['"]caffeine['"]\])?\s*\{([^}]+)\}/,
       );
       expect(caffeineBlockMatch).not.toBeNull();
       const block = caffeineBlockMatch![1];
-      expect(block).toContain('--background: oklch(0.1776 0 0);');
-      expect(block).toContain('--radius: 0.5rem;');
+      expect(block).toContain(`--background: ${THEME_PRESETS.caffeine.background};`);
+      expect(block).toContain(`--primary: ${THEME_PRESETS.caffeine.primary};`);
     });
 
-    it('declares :host([data-poexd-theme="catppuccin"]) with color-scheme: dark', () => {
-      expect(mainCssSource).toMatch(
-        /:host\(\[data-poexd-theme=['"]catppuccin['"]\]\)(?:,\s*\[data-poexd-theme=['"]catppuccin['"]\])?\s*\{\s*color-scheme:\s*dark;/,
-      );
-    });
-
-    it('overrides semantic colors, radius, and shadows in catppuccin selector', () => {
+    it('declares :host([data-poexd-theme="catppuccin"]) and keeps its core colors synced with THEME_PRESETS', () => {
       const catppuccinBlockMatch = mainCssSource.match(
         /:host\(\[data-poexd-theme=['"]catppuccin['"]\]\)(?:,\s*\[data-poexd-theme=['"]catppuccin['"]\])?\s*\{([^}]+)\}/,
       );
       expect(catppuccinBlockMatch).not.toBeNull();
       const block = catppuccinBlockMatch![1];
+      expect(block).toContain(`--background: ${THEME_PRESETS.catppuccin.background};`);
+      expect(block).toContain(`--foreground: ${THEME_PRESETS.catppuccin.foreground};`);
+      expect(block).toContain(`--primary: ${THEME_PRESETS.catppuccin.primary};`);
+      expect(block).toContain(`--destructive: ${THEME_PRESETS.catppuccin.destructive};`);
+    });
 
-      // Semantic colors overridden
-      expect(block).toContain('--background:');
-      expect(block).toContain('--foreground:');
-      expect(block).toContain('--card:');
-      expect(block).toContain('--primary:');
-      expect(block).toContain('--muted:');
-      expect(block).toContain('--border:');
-
-      // Radius overridden
-      expect(block).toContain('--radius:');
-
-      // Shadows overridden
-      expect(block).toContain('--shadow:');
-      expect(block).toContain('--shadow-md:');
-      expect(block).toContain('--shadow-2xl:');
+    it('keeps all 12 built-in preset core colors in main.css synced 1:1 with THEME_PRESETS', () => {
+      for (const presetId of PRESET_THEME_IDS) {
+        const preset = THEME_PRESETS[presetId];
+        const blockMatch =
+          presetId === 'modern-dark'
+            ? mainCssSource.match(/:root,\s*:host\s*\{([^}]+)\}/)
+            : mainCssSource.match(
+                new RegExp(
+                  `:host\\(\\[data-poexd-theme=['"]${presetId}['"]\\]\\)(?:,\\s*\\[data-poexd-theme=['"]${presetId}['"]\\])?\\s*\\{([^}]+)\\}`,
+                ),
+              );
+        expect(blockMatch, `Missing CSS block for ${presetId}`).not.toBeNull();
+        const block = blockMatch![1];
+        expect(block).toContain(`--background: ${preset.background};`);
+        expect(block).toContain(`--foreground: ${preset.foreground};`);
+        expect(block).toContain(`--primary: ${preset.primary};`);
+        expect(block).toContain(`--destructive: ${preset.destructive};`);
+      }
     });
 
     it('defines canonical baseline in :root, :host matching modern-dark contract', () => {
-      expect(mainCssSource).toContain('--background: oklch(0.2046 0 0);');
-      expect(mainCssSource).toContain('--foreground: oklch(0.9219 0 0);');
-      expect(mainCssSource).toContain('--radius: 0.375rem;');
+      expect(mainCssSource).toContain(`--background: ${THEME_PRESETS['modern-dark'].background};`);
+      expect(mainCssSource).toContain(`--foreground: ${THEME_PRESETS['modern-dark'].foreground};`);
+      expect(mainCssSource).toContain('--radius: 0.25rem;');
     });
 
     it('strictly forbids legacy poexd-dark, system, or auto theme selectors', () => {
