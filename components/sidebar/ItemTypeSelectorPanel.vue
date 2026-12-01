@@ -85,7 +85,7 @@
               {{ group.groupLabel }}
             </div>
 
-            <!-- 橫向排列的多屬性類別行 (例如胸甲、手套、珠寶等)：子項附 PoE 語意色點 -->
+            <!-- 橫向排列的多屬性類別行 (例如胸甲、手套、珠寶等)：子項以 PoE 語意字色區分 -->
             <div
               v-if="group.rows && group.rows.length > 0"
               class="type-rows-container flex flex-col gap-[var(--pxd-space-xs)] mb-[var(--pxd-space-xs)] last:mb-0"
@@ -123,7 +123,7 @@
                   </span>
                 </div>
 
-                <!-- 子屬性按鈕列表 (如: 力, 敏, 智, 保護)：以語意色點加速掃描 -->
+                <!-- 子屬性按鈕列表 (如: 力, 敏, 智, 保護)：以語意字色加速掃描 -->
                 <div
                   v-if="row.subOptions && row.subOptions.length > 0"
                   class="sub-options-wrapper flex flex-wrap gap-[var(--pxd-space-xs)] flex-1 min-w-0"
@@ -134,30 +134,37 @@
                     type="button"
                     :variant="subOpt.key === activeCategory ? 'accent' : 'outline'"
                     size="sm"
-                    class="w-auto min-w-[34px] gap-1 px-1.5 truncate font-normal"
+                    class="w-auto min-w-[34px] px-1.5 truncate font-normal"
                     :class="
                       highlightedKey === subOpt.key
                         ? 'ring-2 ring-primary ring-offset-1 ring-offset-background'
                         : ''
                     "
+                    :data-category-toned="hasCategoryTone(subOpt.key) ? 'true' : undefined"
                     :data-selected="subOpt.key === activeCategory ? 'true' : undefined"
                     :data-highlighted="highlightedKey === subOpt.key ? 'true' : undefined"
                     :title="subOpt.fullLabel"
                     @click="$emit('select', subOpt.key)"
                   >
-                    <span
-                      v-if="getSubDots(subOpt.key).length > 0"
-                      aria-hidden="true"
-                      class="inline-flex items-center gap-[2px] shrink-0"
-                    >
-                      <span
-                        v-for="(tone, tIdx) in getSubDots(subOpt.key)"
-                        :key="`${tone}-${tIdx}`"
-                        class="size-[5px] rounded-full shrink-0"
-                        :class="getCategoryDotToneClass(tone)"
-                      />
+                    <span class="truncate">
+                      <template
+                        v-for="(seg, sIdx) in getSubLabelSegments(subOpt.key, subOpt.label)"
+                        :key="`${sIdx}-${seg.text}`"
+                      >
+                        <span
+                          v-if="seg.tone"
+                          :class="getCategoryToneClass(seg.tone)"
+                          :data-category-tone="seg.tone"
+                          >{{ seg.text }}</span
+                        >
+                        <span
+                          v-else-if="hasCategoryTone(subOpt.key)"
+                          class="text-muted-foreground/80"
+                          >{{ seg.text }}</span
+                        >
+                        <template v-else>{{ seg.text }}</template>
+                      </template>
                     </span>
-                    <span class="truncate">{{ subOpt.label }}</span>
                   </Button>
                 </div>
               </div>
@@ -222,8 +229,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { t } from '@/utils/i18n';
 import {
-  getCategoryColorDots,
-  getCategoryDotToneClass,
+  getCategoryColorTones,
+  getCategoryLabelSegments,
+  getCategoryToneClass,
   splitTypeGroupsIntoColumns,
 } from '@/utils/item-category-visuals';
 import SidebarFilterEmptyState from './layout/SidebarFilterEmptyState.vue';
@@ -321,7 +329,8 @@ watch(
   },
 );
 
-const getSubDots = (key: string) => getCategoryColorDots(key);
+const hasCategoryTone = (key: string) => getCategoryColorTones(key).length > 0;
+const getSubLabelSegments = (key: string, label: string) => getCategoryLabelSegments(key, label);
 
 const handleSearchInput = (value: string | number) => {
   emit('update:searchQuery', String(value ?? ''));

@@ -1,26 +1,40 @@
 /**
  * 物品類別選擇器的視覺與雙欄排版輔助：
- * - 為防具屬性、珠寶顏色、藥劑類型等子選項提供語意色點（PoE 紅力／綠敏／藍智／琥珀保護／紫召喚）。
+ * - 為防具屬性、珠寶顏色、藥劑類型等子選項提供語意字色（PoE 紅力／綠敏／藍智／琥珀保護／紫召喚）。
  * - 將分組依估算視覺高度平衡分配到左右雙欄，縮短長清單捲動距離。
  */
 
-export type CategoryDotTone = 'str' | 'dex' | 'int' | 'ward' | 'minion' | 'prismatic' | 'utility';
+export type CategoryTextTone =
+  | 'str'
+  | 'dex'
+  | 'int'
+  | 'ward'
+  | 'minion'
+  | 'prismatic'
+  | 'utility'
+  | 'hybrid';
 
-const DOT_TONE_CLASSES: Readonly<Record<CategoryDotTone, string>> = {
-  str: 'bg-red-500 ring-1 ring-red-950/30',
-  dex: 'bg-emerald-500 ring-1 ring-emerald-950/30',
-  int: 'bg-blue-500 ring-1 ring-blue-950/30',
-  ward: 'bg-amber-400 ring-1 ring-amber-950/30',
-  minion: 'bg-purple-400 ring-1 ring-purple-950/30',
-  prismatic: 'bg-gradient-to-tr from-red-400 via-amber-200 to-sky-400 ring-1 ring-black/25',
-  utility: 'bg-cyan-400 ring-1 ring-cyan-950/30',
-};
-
-export function getCategoryDotToneClass(tone: CategoryDotTone): string {
-  return DOT_TONE_CLASSES[tone];
+export interface CategoryLabelSegment {
+  readonly text: string;
+  readonly tone?: CategoryTextTone;
 }
 
-const EXACT_SUB_DOTS: Readonly<Record<string, readonly CategoryDotTone[]>> = {
+const TONE_CLASSES: Readonly<Record<CategoryTextTone, string>> = {
+  str: 'pxd-category-tone-str',
+  dex: 'pxd-category-tone-dex',
+  int: 'pxd-category-tone-int',
+  ward: 'pxd-category-tone-ward',
+  minion: 'pxd-category-tone-minion',
+  prismatic: 'pxd-category-tone-prismatic',
+  utility: 'pxd-category-tone-utility',
+  hybrid: 'pxd-category-tone-hybrid',
+};
+
+export function getCategoryToneClass(tone: CategoryTextTone): string {
+  return TONE_CLASSES[tone];
+}
+
+const EXACT_SUB_TONES: Readonly<Record<string, readonly CategoryTextTone[]>> = {
   // PoE 1 珠寶
   crimson_jewel: ['str'],
   viridian_jewel: ['dex'],
@@ -38,16 +52,16 @@ const EXACT_SUB_DOTS: Readonly<Record<string, readonly CategoryDotTone[]>> = {
   // 藥劑
   'life-flask': ['str'],
   'mana-flask': ['int'],
-  'hybrid-flask': ['str', 'int'],
+  'hybrid-flask': ['hybrid'],
   'utility-flask': ['utility'],
   'iron-flask': ['ward'],
 };
 
 /**
- * 依子類別鍵回傳語意色點（PoE 紅力／綠敏／藍智／琥珀保護／紫召喚）。
+ * 依子類別鍵回傳語意字色序列（PoE 紅力／綠敏／藍智／琥珀保護／紫召喚）。
  */
-export function getCategoryColorDots(key: string): readonly CategoryDotTone[] {
-  const exact = EXACT_SUB_DOTS[key];
+export function getCategoryColorTones(key: string): readonly CategoryTextTone[] {
+  const exact = EXACT_SUB_TONES[key];
   if (exact) return exact;
 
   if (key.endsWith('_str_dex_int')) return ['str', 'dex', 'int'];
@@ -61,6 +75,34 @@ export function getCategoryColorDots(key: string): readonly CategoryDotTone[] {
   if (key.endsWith('_minion')) return ['minion'];
 
   return [];
+}
+
+/**
+ * 將子類別按鈕標籤拆成帶語意字色的文字片段：
+ * - 單色直接整段上色（含三相／複合漸層）。
+ * - 雙／三屬性（如「力敏」、「力敏智」、「S/D」、「S/D/I」）依分隔符或單字拆分各自上色，保留中性斜線。
+ */
+export function getCategoryLabelSegments(
+  key: string,
+  label: string,
+): readonly CategoryLabelSegment[] {
+  const tones = getCategoryColorTones(key);
+  if (tones.length === 0) return [{ text: label }];
+  if (tones.length === 1) return [{ text: label, tone: tones[0] }];
+
+  const slashParts = label.split(/([/／])/);
+  if (slashParts.length > 1 && (slashParts.length + 1) / 2 === tones.length) {
+    return slashParts.map((part, idx) =>
+      idx % 2 === 0 ? { text: part, tone: tones[idx / 2] } : { text: part },
+    );
+  }
+
+  const chars = Array.from(label);
+  if (chars.length === tones.length) {
+    return chars.map((ch, idx) => ({ text: ch, tone: tones[idx] }));
+  }
+
+  return [{ text: label }];
 }
 
 export interface GroupLayoutMeasurable {

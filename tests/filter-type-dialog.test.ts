@@ -869,4 +869,53 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
     expect(buttons).toContain('披風');
     expect(buttons).toContain('胸針');
   });
+
+  it('子類別按鈕改以語意字色取代圓點，多屬性（力敏）分別著色且選中保留 data-category-toned', async () => {
+    mockModsData({
+      armour: [
+        {
+          id: 'explicit.stat_armour',
+          level: '1',
+          types: ['body-armour', 'body_armours_str', 'body_armours_str_dex', 'helmets_ward'],
+          affinities: ['normal'],
+          values: [['10', '20']],
+        },
+      ],
+    });
+
+    await mountFilterPane();
+    const triggerBtn = appRoot.querySelector(
+      '[data-filter-action="open-type-dialog"]',
+    ) as HTMLButtonElement;
+    triggerBtn.click();
+    await nextTick();
+    await nextTick();
+
+    const strDexBtn = Array.from(portalRoot.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === '力敏',
+    ) as HTMLButtonElement;
+    expect(strDexBtn).toBeTruthy();
+    expect(strDexBtn.getAttribute('data-category-toned')).toBe('true');
+    expect(strDexBtn.querySelector('.rounded-full')).toBeNull();
+
+    const segments = Array.from(strDexBtn.querySelectorAll('[data-category-tone]'));
+    expect(segments.map((el) => [el.textContent, el.getAttribute('data-category-tone')])).toEqual([
+      ['力', 'str'],
+      ['敏', 'dex'],
+    ]);
+    expect(segments[0].classList.contains('pxd-category-tone-str')).toBe(true);
+    expect(segments[1].classList.contains('pxd-category-tone-dex')).toBe(true);
+
+    strDexBtn.click();
+    await nextTick();
+    triggerBtn.click();
+    await nextTick();
+    await nextTick();
+
+    const selectedStrDexBtn = Array.from(portalRoot.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === '力敏',
+    ) as HTMLButtonElement;
+    expect(selectedStrDexBtn.getAttribute('data-selected')).toBe('true');
+    expect(selectedStrDexBtn.getAttribute('data-category-toned')).toBe('true');
+  });
 });
