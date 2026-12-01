@@ -71,6 +71,12 @@ export interface SimilarStateResponse {
   replaced: boolean;
 }
 
+/**
+ * `similar.activate` 的失敗代碼：合成 search 已不在官方 store（例如官方「清除」以 `removeCurrentSearch`
+ * 移除了顯示中的那個）。呼叫端以快取的物品重新 `similar.show-batch` 重建。
+ */
+export const SIMILAR_SEARCH_MISSING = 'SIMILAR_SEARCH_MISSING';
+
 export interface SimilarSearchRpcMethodMap {
   'similar.show-batch': { request: SimilarShowBatchRequest; response: SimilarShowBatchResponse };
   'similar.activate': { request: SimilarActivateRequest; response: null };

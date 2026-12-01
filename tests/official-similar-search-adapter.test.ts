@@ -10,6 +10,7 @@ import {
   showSimilarBatch,
 } from '@/entrypoints/main-world/official-similar-search-adapter';
 import { requestMainWorld } from '@/utils/cross-world-rpc';
+import { SIMILAR_SEARCH_MISSING } from '@/utils/similar-search-rpc';
 import { setupTestMainWorldBridge } from './helpers/main-world-bridge-harness';
 
 /** 依 2026-11-27 官方 bundle 的 mutation 實作模擬：以 localId 尋找 search、新 search 與新批次都放在最前面 */
@@ -171,8 +172,9 @@ describe('官方 store adapter：找相似的合成搜尋批次', () => {
     expect(official.find('poexd_similar_strict')?.results[0].result).toEqual(['a']);
     expect(userSearch().results[0].result).toEqual(['u1', 'u2']);
 
+    // 官方「清除」以 removeCurrentSearch 移除了合成 search：回報「不存在」讓呼叫端以快取重建
     const missing = await requestMainWorld('similar.activate', { localId: 'poexd_similar_gone' });
-    expect(missing).toMatchObject({ ok: false, code: 'SIMILAR_ACTIVATE_FAILED' });
+    expect(missing).toMatchObject({ ok: false, code: SIMILAR_SEARCH_MISSING });
     expect(official.search.active?.localId).toBe('poexd_similar_strict');
   });
 

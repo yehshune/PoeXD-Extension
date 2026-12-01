@@ -42,6 +42,7 @@ import {
 } from '@/utils/similar-item-search';
 import {
   SIMILAR_SEARCH_LOCAL_ID_PREFIX,
+  SIMILAR_SEARCH_MISSING,
   type SimilarBatchItem,
   type SimilarReorderRequest,
   type SimilarRestoreRequest,
@@ -914,8 +915,12 @@ export class SimilarSearchSession {
     this.deps.locateResult(id);
   }
 
+  /**
+   * 切換顯示中的批次。合成批次可以再點同一個分頁：官方「清除」會移除顯示中的合成 search
+   * 卻不發請求，面板仍以為它在顯示；這時 `similar.activate` 回報不存在，改以快取物品重建。
+   */
   async activate(key: string): Promise<void> {
-    if (key === this.state.activeKey) return;
+    if (key === this.state.activeKey && key === HOME_BATCH_KEY) return;
     const targetBatch =
       key === HOME_BATCH_KEY ? undefined : this.state.batches.find((batch) => batch.key === key);
     const targetLocalId =
@@ -929,8 +934,17 @@ export class SimilarSearchSession {
       activeKey: key,
       paretoChart: this.computeParetoForBatch(targetBatch),
     });
-    const outcome = await pending;
+    let outcome: { ok: boolean; code?: string } = await pending;
     if (runToken !== this.runToken) return;
+    if (
+      !outcome.ok &&
+      outcome.code === SIMILAR_SEARCH_MISSING &&
+      targetBatch &&
+      token === this.activateToken
+    ) {
+      outcome = await this.rebuildBatch(targetBatch);
+      if (runToken !== this.runToken) return;
+    }
     if (outcome.ok) {
       this.committedActiveKey = key;
       this.syncSimilarBatchActive();
@@ -945,6 +959,23 @@ export class SimilarSearchSession {
     this.setState({
       activeKey: fallbackKey,
       paretoChart: this.computeParetoForBatch(fallbackBatch),
+    });
+  }
+
+  /** 以快取的物品與目前順序重建已被官方移除的合成批次（沿用該批次的官方欄位排序箭頭） */
+  private async rebuildBatch(batch: SimilarBatch): Promise<{ ok: boolean }> {
+    const league = this.runLeague ?? this.deps.getLeague() ?? this.sourceLeague;
+    if (!league) return { ok: false };
+    const fieldSort = this.state.fieldSorts[batch.key];
+    return this.deps.rpc.show({
+      localId: localIdOf(batch.key),
+      realm: this.deps.version === 'poe2' ? 'poe2' : 'pc',
+      league,
+      searchId: batch.searchId ?? this.runSearchId ?? batch.key,
+      items: batch.results.map((result) => result.entry as unknown as SimilarBatchItem),
+      total: batch.total,
+      inexact: batch.inexact,
+      sort: fieldSort ? { [fieldSort.field]: fieldSort.direction } : NO_OFFICIAL_SORT,
     });
   }
 

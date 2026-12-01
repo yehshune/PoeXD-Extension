@@ -7,6 +7,8 @@
  *   `items` 預先帶好時官方直接渲染，不發 `/fetch`。
  * - `setSearchActive({ localId })` 切換顯示中的 search；`removeCurrentSearch` 移除顯示中的 search 並清空 active。
  * - 官方「搜尋」會先移除顯示中的 search 再建立新的，所以停在合成 search 時按搜尋會取代它。
+ * - 官方「清除」依序 commit `removeCurrentSearch`、`clearSearchForm`，不發請求（2026-12-01 實測）：
+ *   停在合成 search 時按清除會移除它，`similar.activate` 以 `SIMILAR_SEARCH_MISSING` 回報，呼叫端以快取重建。
  *
  * 只動 `poexd_similar_` 前綴的 search；`reorderSimilarSearch` 透過 `_withCommit` 原地更新 `batch.result`
  * 以免重建全部結果列（失敗時呼叫端自動退回 `showSimilarBatch`）；任何寫入失敗都以 `_withCommit` 還原。
@@ -15,6 +17,7 @@
  */
 import { rpcFail } from '@/utils/cross-world-rpc';
 import {
+  SIMILAR_SEARCH_MISSING,
   isSimilarLocalId,
   type SimilarOfficialSort,
   type SimilarReorderRequest,
@@ -28,7 +31,7 @@ import type { HostResultBatch, HostSearchObject, HostVuexStore } from './host-ty
 import { hasStoreMutation } from './official-livesearch-adapter';
 import { getVueStore } from './poe-runtime-reader';
 
-type Outcome<T> = { success: true; data: T } | { success: false; error: string };
+type Outcome<T> = { success: true; data: T } | { success: false; error: string; missing?: true };
 
 const CREATE_MUTATIONS = ['addSearchQuery', 'addSearchResult', 'setSearchActive'];
 const UPDATE_MUTATIONS = ['clearSearchResults', 'addSearchResult', 'setSearchActive'];
@@ -197,7 +200,7 @@ export function activateSimilarSearch(localId: string, store: HostVuexStore | nu
   const checked = requireStore(store, ['setSearchActive']);
   if (!checked.ok) return { success: false, error: checked.error };
   if (!findSearch(checked.store, localId)) {
-    return { success: false, error: `Search not found: ${localId}` };
+    return { success: false, error: `Search not found: ${localId}`, missing: true };
   }
   const snapshot = snapshotOf(checked.store, undefined);
   try {
@@ -316,7 +319,11 @@ export function initOfficialSimilarSearchAdapter(
     }),
     bridge.handle('similar.activate', (payload) => {
       const outcome = activateSimilarSearch(payload.localId, storeProvider());
-      return outcome.success ? null : rpcFail('SIMILAR_ACTIVATE_FAILED', outcome.error);
+      if (outcome.success) return null;
+      return rpcFail(
+        outcome.missing ? SIMILAR_SEARCH_MISSING : 'SIMILAR_ACTIVATE_FAILED',
+        outcome.error,
+      );
     }),
     bridge.handle('similar.reorder', (payload) => {
       const outcome = reorderSimilarSearch(payload, storeProvider());

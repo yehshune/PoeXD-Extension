@@ -11,7 +11,7 @@ import {
   setSimilarBatchActive,
 } from '@/utils/similar-search-ids';
 import { setPropertiesOff } from '@/utils/similar-item-search';
-import type { SimilarShowBatchRequest } from '@/utils/similar-search-rpc';
+import { SIMILAR_SEARCH_MISSING, type SimilarShowBatchRequest } from '@/utils/similar-search-rpc';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { chestResult, englishStatText } from './helpers/similar-search-fixtures';
 
@@ -290,6 +290,41 @@ describe('SimilarSearchSession', () => {
     next.cache.ingestResult(armoured, { sourceSearchId: 'user-search' });
     await next.session.open('armoured', ANCHOR);
     expect(next.session.getState().draft?.propertiesOff).toBe(true);
+  });
+
+  it('官方「清除」移除了合成 search 後，切換或再點同一分頁會以快取物品重建該批次', async () => {
+    const { session, rpc } = setup([3, 8]);
+    await session.open('source', ANCHOR);
+    await session.start();
+    const similarity = session.getState().batches.find((batch) => batch.key === 'similarity')!;
+    rpc.show.mockClear();
+
+    // 顯示中的批次被清除：再點同一個分頁也要能還原
+    rpc.activate.mockResolvedValueOnce({
+      ok: false,
+      code: SIMILAR_SEARCH_MISSING,
+      error: 'Search not found',
+    } as never);
+    await session.activate('similarity');
+    expect(rpc.activate).toHaveBeenLastCalledWith('poexd_similar_similarity');
+    expect(rpc.show).toHaveBeenCalledTimes(1);
+    expect(rpc.show.mock.calls[0][0]).toMatchObject({
+      localId: 'poexd_similar_similarity',
+      items: similarity.results.map((result) => result.entry),
+    });
+    expect(session.getState().activeKey).toBe('similarity');
+
+    // 切到其他已被清除的批次同樣重建
+    rpc.activate.mockResolvedValueOnce({
+      ok: false,
+      code: SIMILAR_SEARCH_MISSING,
+      error: 'Search not found',
+    } as never);
+    await session.activate('strict');
+    expect(rpc.show).toHaveBeenLastCalledWith(
+      expect.objectContaining({ localId: 'poexd_similar_strict' }),
+    );
+    expect(session.getState().activeKey).toBe('strict');
   });
 
   it('執行中按停止搜尋會中止後續請求並保留已找到的批次與彙整結果', async () => {
