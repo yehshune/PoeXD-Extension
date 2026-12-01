@@ -39,6 +39,7 @@ type ExpectedMainToContent =
   | 'poexd-fetch-response'
   | 'poexd-search-query-observed'
   | 'poexd-search-triggered'
+  | 'poexd-similar-search-removed'
   | 'poexd-live-trade-data'
   | 'poexd-equipment-type-changed'
   | 'poexd-search-result-summary'

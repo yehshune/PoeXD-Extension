@@ -273,6 +273,20 @@ export function normalizePriceMax(priceMax: number | undefined): number | undefi
     : undefined;
 }
 
+const BUDGET_PRECISION = 100;
+
+/**
+ * 將使用者預算正規化為官方查詢用的上限：保留兩位小數並無條件捨去，確保不超過預算
+ * （官方價格篩選接受小數；`normalizePriceMax` 的進位只適用於執行流程自己的價格軸）。
+ */
+export function normalizeBudgetMax(budgetMax: number | undefined): number | undefined {
+  if (budgetMax === undefined || !Number.isFinite(budgetMax) || budgetMax <= 0) return undefined;
+  return Math.max(
+    1 / BUDGET_PRECISION,
+    Math.floor(budgetMax * BUDGET_PRECISION) / BUDGET_PRECISION,
+  );
+}
+
 /**
  * 執行流程的價格區間與使用者預算合併：上限取較低者；有預算時通貨選項固定為預算的官方 option
  * （執行流程保證此時價格軸與預算同單位，見 `run.ts`）。
@@ -291,7 +305,7 @@ function resolvePriceFilter(
       ...(options.priceCurrency ? { priceCurrency: options.priceCurrency } : {}),
     };
   }
-  const budgetMax = normalizePriceMax(budget.max)!;
+  const budgetMax = normalizeBudgetMax(budget.max)!;
   const priceCurrency = budgetPriceOption(budget);
   return {
     ...(priceMin !== undefined ? { priceMin } : {}),

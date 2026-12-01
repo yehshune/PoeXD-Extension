@@ -105,6 +105,8 @@ export interface SimilarSearchDraft {
   weaponMode?: WeaponMode;
   /** 不比較武器的傷害屬性或防具的防禦屬性（改以局部詞綴參考）；`weaponMode` 保留切回時的比較方式 */
   propertiesOff?: true;
+  /** 防具切到不比較前勾著的防禦屬性；切回比較時還原（沒有時全部勾回） */
+  enabledBeforeOff?: readonly PropertyId[];
   /** 販售狀態（`securable`、`available`…） */
   status: string;
   stats: DraftStat[];

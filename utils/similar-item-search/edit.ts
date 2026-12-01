@@ -145,23 +145,31 @@ const switchablePropertyIds = (draft: SimilarSearchDraft): ReadonlySet<PropertyI
 
 /**
  * 不比較（`off`）武器傷害或防具防禦屬性：該組屬性全部不勾，已反映在屬性裡的局部詞綴
- * （`coveredByProperty`）恢復成參考；切回比較時武器只勾 `weaponMode`、防具勾回所有防禦，
- * 局部詞綴再改回忽略。使用者改過角色的詞綴不受影響；沒有可切換的屬性時不變。
+ * （`coveredByProperty`）恢復成參考；切回比較時武器只勾 `weaponMode`，防具還原切換前勾著的防禦
+ * （沒有記錄或當時一項都沒勾時全部勾回），局部詞綴再改回忽略。使用者改過角色的詞綴不受影響；
+ * 沒有可切換的屬性時不變。
  */
 export function setPropertiesOff(draft: SimilarSearchDraft, off: boolean): SimilarSearchDraft {
   const ids = switchablePropertyIds(draft);
   if (!draft.properties.some((property) => ids.has(property.id))) return draft;
   if (off === Boolean(draft.propertiesOff)) return draft;
-  const { propertiesOff: _previous, ...rest } = draft;
+  const { propertiesOff: _previous, enabledBeforeOff: remembered, ...rest } = draft;
   const [from, to]: [StatRole, StatRole] = off
     ? ['ignored', 'reference']
     : ['reference', 'ignored'];
+  const enabledNow = draft.properties
+    .filter((property) => ids.has(property.id) && property.enabled)
+    .map((property) => property.id);
+  const restore = remembered && remembered.length > 0 ? new Set(remembered) : undefined;
+  const enabledWhenOn = (id: PropertyId): boolean =>
+    draft.weaponMode ? id === draft.weaponMode : (restore?.has(id) ?? true);
   return {
     ...rest,
     ...(off ? { propertiesOff: true as const } : {}),
+    ...(off && !draft.weaponMode && enabledNow.length > 0 ? { enabledBeforeOff: enabledNow } : {}),
     properties: draft.properties.map((property) =>
       ids.has(property.id)
-        ? { ...property, enabled: !off && (!draft.weaponMode || property.id === draft.weaponMode) }
+        ? { ...property, enabled: !off && enabledWhenOn(property.id) }
         : property,
     ),
     stats: draft.stats.map((stat) =>
@@ -185,12 +193,28 @@ export function setWeaponMode(draft: SimilarSearchDraft, mode: WeaponMode): Simi
   };
 }
 
+/**
+ * 勾選或取消單一屬性。不比較時勾選該組屬性等同切回比較：清掉 `propertiesOff`、
+ * 已反映在屬性裡的局部詞綴改回忽略，只勾這一項（武器的比較方式也換成它）。
+ */
 export function setPropertyEnabled(
   draft: SimilarSearchDraft,
   id: PropertyId,
   enabled: boolean,
 ): SimilarSearchDraft {
-  return updateProperty(draft, id, (property) => ({ ...property, enabled }));
+  if (!draft.properties.some((property) => property.id === id)) return draft;
+  if (!enabled || !draft.propertiesOff || !switchablePropertyIds(draft).has(id)) {
+    return updateProperty(draft, id, (property) => ({ ...property, enabled }));
+  }
+  const comparing = setPropertiesOff(draft, false);
+  const ids = switchablePropertyIds(draft);
+  return {
+    ...comparing,
+    ...(draft.weaponMode ? { weaponMode: id as WeaponMode } : {}),
+    properties: comparing.properties.map((property) =>
+      ids.has(property.id) ? { ...property, enabled: property.id === id } : property,
+    ),
+  };
 }
 
 export function setPropertyThreshold(

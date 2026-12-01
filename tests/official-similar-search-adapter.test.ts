@@ -10,6 +10,7 @@ import {
   showSimilarBatch,
 } from '@/entrypoints/main-world/official-similar-search-adapter';
 import { requestMainWorld } from '@/utils/cross-world-rpc';
+import { listenPoeEvent } from '@/utils/event-contracts';
 import { SIMILAR_SEARCH_MISSING } from '@/utils/similar-search-rpc';
 import { setupTestMainWorldBridge } from './helpers/main-world-bridge-harness';
 
@@ -64,6 +65,7 @@ function createOfficialStore() {
       if (index >= 0) searches.splice(index, 1);
     },
   };
+  const subscribers = new Set<(mutation: unknown, state: unknown) => void>();
   const store: HostVuexStore = {
     _mutations: Object.fromEntries(Object.keys(handlers).map((name) => [name, [() => {}]])),
     state: { transient: { searches, search } },
@@ -72,7 +74,12 @@ function createOfficialStore() {
       if (failing.has(type)) throw new Error(`${type} exploded`);
       if (noop.has(type)) return;
       handlers[type]?.(payload);
+      for (const fn of subscribers) fn({ type, payload }, store.state);
     }),
+    subscribe: (fn) => {
+      subscribers.add(fn);
+      return () => subscribers.delete(fn);
+    },
   };
   return { store, searches, search, failing, noop, find };
 }
@@ -145,6 +152,29 @@ describe('官方 store adapter：找相似的合成搜尋批次', () => {
     expect(official.search.active?.localId).toBe('poexd_similar_strict');
     expect(userSearch().results[0].result).toEqual(['u1', 'u2']);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('官方以 removeCurrentSearch 移除顯示中的合成 search 時發事件；自己移除時不發', async () => {
+    const removed: unknown[] = [];
+    const stop = listenPoeEvent('poexd-similar-search-removed', (payload) => removed.push(payload));
+    await showBatch('poexd_similar_strict', ['a']);
+    await showBatch('poexd_similar_relaxed_1', ['b']);
+
+    // 官方「清除」：移除顯示中的 relaxed_1
+    official.store.commit('removeCurrentSearch', undefined);
+    official.store.commit('clearSearchForm', undefined);
+    expect(removed).toEqual([{ localId: 'poexd_similar_relaxed_1' }]);
+
+    // 停在使用者的搜尋時清除不算
+    await requestMainWorld('similar.activate', { localId: 'search_1' });
+    official.store.commit('removeCurrentSearch', undefined);
+    expect(removed).toHaveLength(1);
+
+    // 自己的 restore 也用 removeCurrentSearch，不回報
+    await requestMainWorld('similar.restore', { localIds: ['poexd_similar_strict'] });
+    expect(official.find('poexd_similar_strict')).toBeUndefined();
+    expect(removed).toHaveLength(1);
+    stop();
   });
 
   it('同一批再次顯示時換成新的結果，不累積批次', async () => {

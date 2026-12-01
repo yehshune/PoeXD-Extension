@@ -292,6 +292,21 @@ describe('SimilarSearchSession', () => {
     expect(next.session.getState().draft?.propertiesOff).toBe(true);
   });
 
+  it('自動判斷的「不比」不是偏好：重設條件時不寫回防禦比較偏好', async () => {
+    const lifeOnly = chestResult('life-only', { life: 100 }, { extended: { ev: 300 } });
+    const { session, savePreferences, cache } = setup();
+    cache.ingestResult(lifeOnly, { sourceSearchId: 'user-search' });
+    await session.open('life-only', ANCHOR);
+    expect(session.getState().draft?.propertiesOff).toBe(true);
+    session.updateDraft((draft) => setPropertiesOff(draft, false));
+    expect(savePreferences).toHaveBeenLastCalledWith({ compareDefences: true });
+    savePreferences.mockClear();
+
+    session.resetDraft();
+    expect(session.getState().draft?.propertiesOff).toBe(true);
+    expect(savePreferences).not.toHaveBeenCalled();
+  });
+
   it('官方「清除」移除了合成 search 後，切換或再點同一分頁會以快取物品重建該批次', async () => {
     const { session, rpc } = setup([3, 8]);
     await session.open('source', ANCHOR);
@@ -299,7 +314,15 @@ describe('SimilarSearchSession', () => {
     const similarity = session.getState().batches.find((batch) => batch.key === 'similarity')!;
     rpc.show.mockClear();
 
-    // 顯示中的批次被清除：再點同一個分頁也要能還原
+    // 官方還在顯示目前的分頁時，再點一次不動作
+    rpc.activate.mockClear();
+    await session.activate('similarity');
+    expect(rpc.activate).not.toHaveBeenCalled();
+
+    // 顯示中的批次被官方清除：面板改回我的搜尋，再點該分頁時重建
+    session.handleSimilarSearchRemoved('poexd_similar_similarity');
+    expect(session.getState().activeKey).toBe('home');
+    expect(session.activeView()).toBeUndefined();
     rpc.activate.mockResolvedValueOnce({
       ok: false,
       code: SIMILAR_SEARCH_MISSING,
@@ -324,6 +347,39 @@ describe('SimilarSearchSession', () => {
     expect(rpc.show).toHaveBeenLastCalledWith(
       expect.objectContaining({ localId: 'poexd_similar_strict' }),
     );
+    expect(session.getState().activeKey).toBe('strict');
+  });
+
+  it('重建期間切到別的分頁：重建完成後讓官方改回顯示目前選的分頁', async () => {
+    const { session, rpc } = setup([3, 8]);
+    await session.open('source', ANCHOR);
+    await session.start();
+    session.handleSimilarSearchRemoved('poexd_similar_similarity');
+    let finishShow!: () => void;
+    rpc.show.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishShow = () =>
+            resolve({ ok: true, data: { previousLocalId: 'poexd_similar_x' } } as never);
+        }),
+    );
+    rpc.activate.mockResolvedValueOnce({
+      ok: false,
+      code: SIMILAR_SEARCH_MISSING,
+      error: 'Search not found',
+    } as never);
+    const rebuilding = session.activate('similarity');
+    await vi.waitFor(() =>
+      expect(rpc.show).toHaveBeenLastCalledWith(
+        expect.objectContaining({ localId: 'poexd_similar_similarity' }),
+      ),
+    );
+    await session.activate('strict');
+    rpc.activate.mockClear();
+
+    finishShow();
+    await rebuilding;
+    expect(rpc.activate).toHaveBeenCalledWith('poexd_similar_strict');
     expect(session.getState().activeKey).toBe('strict');
   });
 

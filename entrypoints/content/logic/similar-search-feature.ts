@@ -339,6 +339,10 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
   const stopOfficialSearch = listenPoeEvent('poexd-search-triggered', () => {
     void session.handleOfficialSearch();
   });
+  const stopRemoved = listenPoeEvent('poexd-similar-search-removed', (payload) => {
+    if (payload && typeof payload.localId === 'string')
+      session.handleSimilarSearchRemoved(payload.localId);
+  });
   const stopSortClicks = installSimilarSortClickInterceptor(document, {
     isActive: () => session.activeView() !== undefined,
     onSort: (field) => void session.sortActiveByField(field),
@@ -359,6 +363,7 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
     pipeline.setSimilarSearchOpener(undefined);
     pipeline.setSimilarMarksView(undefined);
     stopOfficialSearch();
+    stopRemoved();
     stopMarks();
     stopPreferences();
     void session.close();

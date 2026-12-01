@@ -530,6 +530,16 @@ describe('createSimilarSearchDraft：武器與防具屬性', () => {
       expect(statOf(on, 'explicit.stat_53045048')?.role).toBe('ignored');
     });
 
+    it('防具切到不比再切回時，還原切換前勾著的防禦屬性', () => {
+      const hybrid = { ...chest, extended: { ...(chest.extended ?? {}), ar: 400, ev: 300 } };
+      const draft = createSimilarSearchDraft(hybrid, contextFor('poe1'))!;
+      expect(enabledIds(draft)).toEqual(['ar', 'ev']);
+      const dropped = setPropertyEnabled(draft, 'ar', false);
+      const back = setPropertiesOff(setPropertiesOff(dropped, true), false);
+      expect(enabledIds(back)).toEqual(['ev']);
+      expect(back.enabledBeforeOff).toBeUndefined();
+    });
+
     it('物品上沒有影響 DPS／防禦的局部詞綴時預設為不比，仍可切回比較', () => {
       const casterSword = createSimilarSearchDraft(
         {
@@ -569,6 +579,28 @@ describe('createSimilarSearchDraft：武器與防具屬性', () => {
         contextFor('poe1'),
       );
       expect(lowTier?.propertiesOff).toBeUndefined();
+    });
+
+    it('不比時手動勾選該組屬性等同切回比較，局部詞綴改回忽略、只勾這一項', () => {
+      const off = setPropertiesOff(createSimilarSearchDraft(sword, contextFor('poe1'))!, true);
+      const edps = off.properties.some((property) => property.id === 'edps') ? 'edps' : 'dps';
+      const picked = setPropertyEnabled(off, edps, true);
+      expect(picked.propertiesOff).toBeUndefined();
+      expect(picked.weaponMode).toBe(edps);
+      expect(enabledIds(picked)).toEqual([edps]);
+      expect(statOf(picked, INC_PHYS)?.role).toBe('ignored');
+
+      const chestOff = createSimilarSearchDraft(
+        chest,
+        contextFor('poe1', { compareDefences: false }),
+      )!;
+      const ev = setPropertyEnabled(chestOff, 'ev', true);
+      expect(ev.propertiesOff).toBeUndefined();
+      expect(enabledIds(ev)).toEqual(['ev']);
+      expect(statOf(ev, 'explicit.stat_53045048')?.role).toBe('ignored');
+
+      // 取消勾選或不比時勾選其他屬性照舊
+      expect(setPropertyEnabled(ev, 'ev', false).propertiesOff).toBeUndefined();
     });
 
     it('沒有該組屬性可比時也是不比', () => {

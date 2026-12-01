@@ -122,7 +122,7 @@ export interface PoeLiveSearchConsoleGuardPayload {
 // -------------------------------------------------------------
 
 /**
- * Main World -> Content World (10 個事件)
+ * Main World -> Content World (11 個事件)
  * 帶有 JSON 結構之事件在 CustomEvent 傳輸時採用 serialized JSON string 以維持 wire 相容。
  */
 export interface PoeMainToContentEventMap {
@@ -130,6 +130,7 @@ export interface PoeMainToContentEventMap {
   'poexd-fetch-response': string; // Wire format: serialized JSON of PoeFetchResponsePayload
   'poexd-search-query-observed': string; // Wire format: serialized JSON of PoeSearchQueryObservedPayload
   'poexd-search-triggered': void;
+  'poexd-similar-search-removed': { localId: string };
   'poexd-live-trade-data': string; // Wire format: serialized JSON of PoeLiveTradeDataWire
   'poexd-equipment-type-changed': { type: string | null };
   'poexd-search-result-summary': string; // Wire format: serialized JSON of SearchResultSummary
@@ -154,7 +155,7 @@ export interface PoeContentToMainEventMap {
 }
 
 /**
- * 19 個跨世界通訊事件合約（Main World <-> Content World）
+ * 20 個跨世界通訊事件合約（Main World <-> Content World）
  */
 export type PoeCrossWorldEventMap = PoeMainToContentEventMap & PoeContentToMainEventMap;
 
@@ -166,6 +167,7 @@ export interface PoeCrossWorldPayloadMap {
   'poexd-fetch-response': PoeFetchResponsePayload;
   'poexd-search-query-observed': PoeSearchQueryObservedPayload;
   'poexd-search-triggered': void;
+  'poexd-similar-search-removed': { localId: string };
   'poexd-live-trade-data': PoeLiveTradeDataPayload;
   'poexd-equipment-type-changed': { type: string | null };
   'poexd-request-known-stats': void;

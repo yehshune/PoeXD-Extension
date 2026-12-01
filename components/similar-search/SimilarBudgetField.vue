@@ -49,11 +49,21 @@ const currencyLabel = (value: SimilarBudgetCurrency): string =>
       : `similarSearch.budgetCurrency.${value}`) as I18nKey,
   );
 
+/** 輸入框顯示回草稿的預算：草稿沒變時 Vue 不會重設 DOM 值，無效輸入會殘留 */
+function showBudget(event: Event): void {
+  (event.target as HTMLInputElement).value = props.budget ? String(props.budget.max) : '';
+}
+
 function commitAmount(event: Event): void {
   const parsed = parseDraftNumberInput(event);
-  if (parsed === 'incomplete' || parsed === 'invalid') return;
+  if (parsed === 'incomplete') return;
+  if (parsed === 'invalid') {
+    showBudget(event);
+    return;
+  }
   if (parsed === undefined || parsed <= 0) {
     if (props.budget) emit('update', undefined);
+    else showBudget(event);
     return;
   }
   emit('update', { max: parsed, currency: currency.value });

@@ -16,6 +16,7 @@ import {
   baseCurrencyOf,
   buildSimilarSearchQuery,
   defaultCountMin,
+  normalizeBudgetMax,
   normalizePriceMax,
   normalizePriceMin,
   referenceWeightAtTarget,
@@ -164,7 +165,7 @@ function cappedByBudget(
   draft: SimilarSearchDraft,
   priceMax: number | undefined,
 ): number | undefined {
-  const budget = normalizePriceMax(activeBudget(draft)?.max);
+  const budget = normalizeBudgetMax(activeBudget(draft)?.max);
   if (budget === undefined) return priceMax;
   return priceMax === undefined ? budget : Math.min(priceMax, budget);
 }

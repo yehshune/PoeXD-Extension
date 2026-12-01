@@ -136,22 +136,19 @@ const addTemplate = (index: TemplateIndex, skeleton: string, template: Template)
 const isNegated = (template: Template): boolean => template.slots.includes('negated');
 
 /**
- * 同一個骨架有多個候選時，先排掉取負（`{0:n}`）的句型：例如舊的「減少魔力保留」
- * （1269219558）取負後也寫成「increased Mana Reservation Efficiency」，但市集只以現行代碼
- * （4237190083）的正值建立索引。只剩取負的句型時才用它（能力值需求這類本來就是負值的詞綴）。
+ * 同一個骨架有多個候選時，先依 Local 偏好分組，再在同一組裡排掉取負（`{0:n}`）的句型：
+ * 例如舊的「減少魔力保留」（1269219558）取負後也寫成「increased Mana Reservation Efficiency」，
+ * 但市集只以現行代碼（4237190083）的正值建立索引。組裡只剩取負的句型時才用它
+ * （能力值需求這類本來就是負值的詞綴）。Local 偏好優先，避免取負過濾把詞綴換到另一個網域。
  */
 function choose(all: readonly Template[] | undefined, preferLocal: LocalPreference) {
   if (!all?.length) return undefined;
-  const direct = all.filter((template) => !isNegated(template));
-  const candidates = direct.length > 0 ? direct : all;
-  if (preferLocal === 'defence') {
-    return (
-      candidates.find((template) => template.localDefence) ??
-      candidates.find((template) => !template.local) ??
-      candidates[0]
-    );
-  }
-  return candidates.find((template) => template.local === preferLocal) ?? candidates[0];
+  const preferred =
+    preferLocal === 'defence'
+      ? [all.filter((template) => template.localDefence), all.filter((template) => !template.local)]
+      : [all.filter((template) => template.local === preferLocal)];
+  const group = preferred.find((candidates) => candidates.length > 0) ?? all;
+  return group.find((template) => !isNegated(template)) ?? group[0];
 }
 
 const localFlags = (text: string): Pick<Template, 'local' | 'localDefence'> => {

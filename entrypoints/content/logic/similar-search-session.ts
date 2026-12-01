@@ -204,6 +204,12 @@ function nameOf(item: unknown): string {
 const weaponModePreferenceOf = (draft: SimilarSearchDraft): WeaponModePreference | undefined =>
   draft.propertiesOff ? 'none' : draft.weaponMode;
 
+/** 開啟時的偏好是否本來就要求不比較（武器 `none`、防具 `compareDefences: false`） */
+const prefersCompareOff = (
+  draft: SimilarSearchDraft,
+  prefs: Pick<SimilarSessionPreferences, 'weaponMode' | 'compareDefences'>,
+): boolean => (draft.weaponMode ? prefs.weaponMode === 'none' : prefs.compareDefences === false);
+
 function draftEquals(left: SimilarSearchDraft, right: SimilarSearchDraft): boolean {
   if (
     left.scope !== right.scope ||
@@ -280,6 +286,8 @@ export class SimilarSearchSession {
   private sortToken = 0;
   /** 最後一次經官方 store RPC 確認的狀態（作為失敗回滾基準與 ADR-0020 Decision 8 守衛） */
   private committedActiveKey: string = HOME_BATCH_KEY;
+  /** 初始草稿的「不比」是依物品自動判斷（不是偏好） */
+  private initialPropertiesOffAuto = false;
   private committedSortMode: SimilarSortMode = 'similarity';
   private committedSimilarityBatch?: SimilarBatch;
 
@@ -362,6 +370,8 @@ export class SimilarSearchSession {
     this.sourceLeague = league ?? itemLeague;
     this.runLeague = undefined;
     this.initialDraft = draft;
+    this.initialPropertiesOffAuto =
+      Boolean(draft.propertiesOff) && !prefersCompareOff(draft, prefs);
     this.sourceItem = item;
     this.convertToDivine = undefined;
     this.convertToBase = undefined;
@@ -426,18 +436,23 @@ export class SimilarSearchSession {
     const next = this.initialDraft;
     this.continuation = undefined;
     this.setState({ draft: next, draftModified: false, canSearchDeeper: false });
-    if (prev) this.syncDraftPreferences(prev, next);
+    // 初始的「不比」是依物品自動判斷時不是使用者的選擇，重設不寫回比較偏好
+    if (prev) this.syncDraftPreferences(prev, next, !this.initialPropertiesOffAuto);
   }
 
-  private syncDraftPreferences(prev: SimilarSearchDraft, next: SimilarSearchDraft): void {
+  private syncDraftPreferences(
+    prev: SimilarSearchDraft,
+    next: SimilarSearchDraft,
+    syncComparison = true,
+  ): void {
     const patch: Partial<SimilarSessionPreferences> = {};
     if (next.tolerance !== prev.tolerance) patch.tolerance = next.tolerance;
     if (next.scope !== prev.scope) patch.scope = next.scope;
     if (next.goal !== prev.goal) patch.goal = next.goal;
-    if (next.weaponMode) {
+    if (syncComparison && next.weaponMode) {
       const mode = weaponModePreferenceOf(next);
       if (mode !== weaponModePreferenceOf(prev)) patch.weaponMode = mode;
-    } else if (Boolean(next.propertiesOff) !== Boolean(prev.propertiesOff)) {
+    } else if (syncComparison && Boolean(next.propertiesOff) !== Boolean(prev.propertiesOff)) {
       patch.compareDefences = !next.propertiesOff;
     }
     if (Object.keys(patch).length > 0) this.deps.savePreferences?.(patch);
@@ -916,11 +931,26 @@ export class SimilarSearchSession {
   }
 
   /**
-   * 切換顯示中的批次。合成批次可以再點同一個分頁：官方「清除」會移除顯示中的合成 search
-   * 卻不發請求，面板仍以為它在顯示；這時 `similar.activate` 回報不存在，改以快取物品重建。
+   * 官方（清除、搜尋）移除了顯示中的合成 search：面板改回「我的搜尋」，結果看板不再當成找相似批次。
+   * 批次與快取物品保留，之後切回該分頁時 `similar.activate` 回報不存在，改以快取物品重建。
+   */
+  handleSimilarSearchRemoved(localId: string): void {
+    const removedKey = this.state.batches.find((batch) => localIdOf(batch.key) === localId)?.key;
+    if (!removedKey || removedKey !== this.committedActiveKey) return;
+    this.activateToken += 1;
+    this.committedActiveKey = HOME_BATCH_KEY;
+    this.setState({
+      activeKey: HOME_BATCH_KEY,
+      paretoChart: this.computeParetoForBatch(undefined),
+    });
+  }
+
+  /**
+   * 切換顯示中的批次；官方已在顯示這個分頁時不動作。
+   * 被官方移除的批次 `similar.activate` 會回報不存在，改以快取物品重建。
    */
   async activate(key: string): Promise<void> {
-    if (key === this.state.activeKey && key === HOME_BATCH_KEY) return;
+    if (key === this.state.activeKey && key === this.committedActiveKey) return;
     const targetBatch =
       key === HOME_BATCH_KEY ? undefined : this.state.batches.find((batch) => batch.key === key);
     const targetLocalId =
@@ -944,6 +974,11 @@ export class SimilarSearchSession {
     ) {
       outcome = await this.rebuildBatch(targetBatch);
       if (runToken !== this.runToken) return;
+      if (token !== this.activateToken) {
+        // 重建期間已切到別的分頁：show 會把官方顯示切回重建的批次，改回目前選的分頁
+        await this.reassertActive();
+        return;
+      }
     }
     if (outcome.ok) {
       this.committedActiveKey = key;
@@ -960,6 +995,19 @@ export class SimilarSearchSession {
       activeKey: fallbackKey,
       paretoChart: this.computeParetoForBatch(fallbackBatch),
     });
+  }
+
+  /** 讓官方顯示面板目前選的分頁（重建的 show 搶走顯示之後） */
+  private async reassertActive(): Promise<void> {
+    const key = this.state.activeKey;
+    const localId = key === HOME_BATCH_KEY ? this.homeLocalId : localIdOf(key);
+    if (!localId) return;
+    const token = this.activateToken;
+    const outcome = await this.deps.rpc.activate(localId);
+    if (outcome.ok && token === this.activateToken) {
+      this.committedActiveKey = key;
+      this.syncSimilarBatchActive();
+    }
   }
 
   /** 以快取的物品與目前順序重建已被官方移除的合成批次（沿用該批次的官方欄位排序箭頭） */

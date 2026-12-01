@@ -99,7 +99,20 @@ describe('預算上限：查詢的 price 篩選', () => {
   it('與基準通貨等值：每個階段都帶 price.max，不帶 option', () => {
     const draft = budgetDraft({ max: 150.4, currency: 'equivalent' });
     expect(priceOf(buildSimilarSearchQuery(draft, { phase: 'strict' }).body)).toEqual({
-      max: 151,
+      max: 150.4,
+    });
+  });
+
+  it('小數預算不進位：保留兩位小數並捨去，上限不超過預算', () => {
+    const half = budgetDraft({ max: 0.5, currency: 'divine' });
+    expect(priceOf(buildSimilarSearchQuery(half, { phase: 'strict' }).body)).toEqual({
+      max: 0.5,
+      option: 'divine',
+    });
+    const fine = budgetDraft({ max: 1.239, currency: 'divine' });
+    expect(priceOf(buildSimilarSearchQuery(fine, { phase: 'strict' }).body)).toEqual({
+      max: 1.23,
+      option: 'divine',
     });
   });
 

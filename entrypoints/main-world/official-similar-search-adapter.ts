@@ -8,7 +8,8 @@
  * - `setSearchActive({ localId })` 切換顯示中的 search；`removeCurrentSearch` 移除顯示中的 search 並清空 active。
  * - 官方「搜尋」會先移除顯示中的 search 再建立新的，所以停在合成 search 時按搜尋會取代它。
  * - 官方「清除」依序 commit `removeCurrentSearch`、`clearSearchForm`，不發請求（2026-12-01 實測）：
- *   停在合成 search 時按清除會移除它，`similar.activate` 以 `SIMILAR_SEARCH_MISSING` 回報，呼叫端以快取重建。
+ *   停在合成 search 時按清除會移除它：訂閱 store 偵測到後發 `poexd-similar-search-removed` 讓面板同步，
+ *   之後再切到該批次時 `similar.activate` 以 `SIMILAR_SEARCH_MISSING` 回報，呼叫端以快取重建。
  *
  * 只動 `poexd_similar_` 前綴的 search；`reorderSimilarSearch` 透過 `_withCommit` 原地更新 `batch.result`
  * 以免重建全部結果列（失敗時呼叫端自動退回 `showSimilarBatch`）；任何寫入失敗都以 `_withCommit` 還原。
@@ -38,6 +39,17 @@ const UPDATE_MUTATIONS = ['clearSearchResults', 'addSearchResult', 'setSearchAct
 const RESTORE_MUTATIONS = ['setSearchActive', 'removeCurrentSearch'];
 
 let batchSequence = 0;
+/** 自己的寫入期間不回報移除（`restoreUserSearch` 也用 `removeCurrentSearch`） */
+let ownWrites = 0;
+
+function ownWrite<T>(run: () => T): T {
+  ownWrites += 1;
+  try {
+    return run();
+  } finally {
+    ownWrites -= 1;
+  }
+}
 
 const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
@@ -292,6 +304,26 @@ export function restoreUserSearch(
   }
 }
 
+/**
+ * 訂閱官方 store：官方（清除、搜尋）以 `removeCurrentSearch` 移除顯示中的合成 search 時回報它的 localId。
+ * 回傳取消訂閱；store 不支援訂閱時回傳 no-op。
+ */
+export function watchSimilarSearchRemoval(
+  store: HostVuexStore,
+  onRemoved: (localId: string) => void,
+): () => void {
+  if (typeof store.subscribe !== 'function') return () => {};
+  let lastActive = activeLocalIdOf(store);
+  const unsubscribe = store.subscribe((mutation) => {
+    const removed = lastActive;
+    lastActive = activeLocalIdOf(store);
+    const type = (mutation as { type?: unknown } | undefined)?.type;
+    if (type !== 'removeCurrentSearch' || ownWrites > 0) return;
+    if (removed && isSimilarLocalId(removed) && !findSearch(store, removed)) onRemoved(removed);
+  });
+  return typeof unsubscribe === 'function' ? unsubscribe : () => {};
+}
+
 /** 回報合成 search 是否還在，以及官方搜尋是否取代了顯示中的合成 search */
 export function readSimilarState(
   localIds: readonly string[],
@@ -312,13 +344,26 @@ export function initOfficialSimilarSearchAdapter(
   bridge: MainWorldBridge,
   storeProvider: () => HostVuexStore | null = getVueStore,
 ): () => void {
+  let watched: HostVuexStore | undefined;
+  let stopWatching = (): void => {};
+  /** 第一次寫入合成 search 時才訂閱（初始化時 store 可能還沒好） */
+  const watchStore = (store: HostVuexStore | null): void => {
+    if (!store || store === watched) return;
+    stopWatching();
+    watched = store;
+    stopWatching = watchSimilarSearchRemoval(store, (localId) =>
+      bridge.dispatchEvent('poexd-similar-search-removed', { localId }),
+    );
+  };
   const unsubs = [
     bridge.handle('similar.show-batch', (payload) => {
-      const outcome = showSimilarBatch(payload, storeProvider());
+      const store = storeProvider();
+      const outcome = ownWrite(() => showSimilarBatch(payload, store));
+      if (outcome.success) watchStore(store);
       return outcome.success ? outcome.data : rpcFail('SIMILAR_SHOW_BATCH_FAILED', outcome.error);
     }),
     bridge.handle('similar.activate', (payload) => {
-      const outcome = activateSimilarSearch(payload.localId, storeProvider());
+      const outcome = ownWrite(() => activateSimilarSearch(payload.localId, storeProvider()));
       if (outcome.success) return null;
       return rpcFail(
         outcome.missing ? SIMILAR_SEARCH_MISSING : 'SIMILAR_ACTIVATE_FAILED',
@@ -326,11 +371,11 @@ export function initOfficialSimilarSearchAdapter(
       );
     }),
     bridge.handle('similar.reorder', (payload) => {
-      const outcome = reorderSimilarSearch(payload, storeProvider());
+      const outcome = ownWrite(() => reorderSimilarSearch(payload, storeProvider()));
       return outcome.success ? null : rpcFail('SIMILAR_REORDER_FAILED', outcome.error);
     }),
     bridge.handle('similar.restore', (payload) => {
-      const outcome = restoreUserSearch(payload, storeProvider());
+      const outcome = ownWrite(() => restoreUserSearch(payload, storeProvider()));
       return outcome.success ? outcome.data : rpcFail('SIMILAR_RESTORE_FAILED', outcome.error);
     }),
     bridge.handle('similar.state', (payload) =>
@@ -338,6 +383,7 @@ export function initOfficialSimilarSearchAdapter(
     ),
   ];
   return () => {
+    stopWatching();
     for (const unsub of unsubs) unsub();
   };
 }

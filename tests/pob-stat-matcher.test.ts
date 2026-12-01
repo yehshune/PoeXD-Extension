@@ -93,6 +93,25 @@ describe('createStatMatcher', () => {
     ).toEqual({ statId: 'explicit.stat_1269219558', value: 5 });
   });
 
+  it('Local 偏好先於取負過濾：裝備本身的代碼只有取負寫法時仍選它', () => {
+    const local = createStatMatcher({
+      modLines: {
+        '111': [['{0:n}% increased Attack Speed', '…']],
+        '222': [['{0:d}% increased Attack Speed', '…']],
+      },
+      tradeStats: {
+        'explicit.stat_111': '#% increased Attack Speed (Local)',
+        'explicit.stat_222': '#% increased Attack Speed',
+      },
+    });
+    expect(local.match('10% increased Attack Speed', { preferLocal: true })?.statId).toBe(
+      'explicit.stat_111',
+    );
+    expect(local.match('10% increased Attack Speed', { preferLocal: false })?.statId).toBe(
+      'explicit.stat_222',
+    );
+  });
+
   it('同一句話有裝備本身與全域兩種代碼時，依部位偏好選擇', () => {
     expect(matcher.match('+35 to Armour', { preferLocal: true })?.statId).toBe(
       'explicit.stat_3484657501',
