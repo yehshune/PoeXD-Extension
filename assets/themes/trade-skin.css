@@ -504,7 +504,7 @@
 
 /* ---- 群組標題與卡片 ---- */
 
-/* 設定區塊：和書籤資料夾同一套框（外圈分隔線、標題實心色帶），框內維持兩欄格子 */
+/* 設定區塊：和書籤資料夾同一套框（外圈分隔線、標題實心色帶），框內每列為連續底色格 */
 :host([data-poexd-theme]) [data-settings-section],
 [data-poexd-theme] [data-settings-section] {
   padding: 0;
@@ -577,10 +577,11 @@
   box-shadow: inset 2px 0 0 var(--primary);
 }
 
-/* 設定列：「標籤格｜值格」兩欄，值格固定最小寬度、控制項靠右，每一列的邊緣與控制項欄都對齊（官方篩選列） */
+/* 設定列：整列連續底色格，標籤靠左、控制項貼右（不切中縫，也不強留右側最小寬度以免擠壓長標籤） */
 :host([data-poexd-theme]) [data-settings-row] > .justify-between,
 [data-poexd-theme] [data-settings-row] > .justify-between {
-  column-gap: 2px;
+  column-gap: var(--pxd-space-md);
+  background-color: var(--pxd-o-cell);
 }
 
 :host([data-poexd-theme]) [data-settings-row-lead],
@@ -592,16 +593,19 @@
   background-color: var(--pxd-o-cell);
 }
 
+:host([data-poexd-theme]) [data-settings-row] > .justify-between > [data-settings-row-lead],
+[data-poexd-theme] [data-settings-row] > .justify-between > [data-settings-row-lead] {
+  padding-right: 0;
+}
+
 :host([data-poexd-theme]) [data-settings-row] > .justify-between > [data-settings-row-lead] + div,
 [data-poexd-theme] [data-settings-row] > .justify-between > [data-settings-row-lead] + div {
   display: flex;
-  min-width: 140px;
   align-self: stretch;
   align-items: center;
   justify-content: flex-end;
   gap: var(--pxd-space-xs);
-  padding: 2px 4px;
-  background-color: var(--pxd-o-cell);
+  padding: 2px 4px 2px 0;
 }
 
 :host([data-poexd-theme]) [data-settings-row-lead] > div > div:first-child > :is(label, span),
