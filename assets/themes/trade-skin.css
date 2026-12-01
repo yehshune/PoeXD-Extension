@@ -524,7 +524,7 @@
   padding: 0 var(--pxd-space-md);
   border: 0;
   background-color: var(--pxd-o-cell-hover);
-  transition: background-color 300ms;
+  transition: background-color 150ms;
 }
 
 :host([data-poexd-theme]) [data-settings-section] > header[role='button']:hover,
@@ -1130,5 +1130,10 @@
   :host([data-poexd-theme]) [data-slot='button']:active:not(:disabled),
   [data-poexd-theme] [data-slot='button']:active:not(:disabled) {
     transform: none;
+  }
+
+  :host([data-poexd-theme]) [data-settings-section] > header,
+  [data-poexd-theme] [data-settings-section] > header {
+    transition: none;
   }
 }

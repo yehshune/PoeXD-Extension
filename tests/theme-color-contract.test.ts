@@ -288,6 +288,61 @@ describe('Theme Foundation Phase 2D — Theme Color Contract Tests', () => {
       expect(mainCssSource).not.toMatch(/\[data-theme=["']?light["']?\]/);
       expect(mainCssSource).not.toMatch(/\.light\s*\{/);
     });
+
+    it('enforces NO Tailwind dark: utilities in components/ (themes use data-poexd-color-scheme)', () => {
+      const componentsDir = path.resolve(__dirname, '../components');
+      const getSourceFiles = (dir: string): string[] => {
+        const entries = readdirSync(dir, { withFileTypes: true });
+        let files: string[] = [];
+        for (const entry of entries) {
+          const fullPath = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            files = files.concat(getSourceFiles(fullPath));
+          } else if (entry.name.endsWith('.vue') || entry.name.endsWith('.ts')) {
+            files.push(fullPath);
+          }
+        }
+        return files;
+      };
+
+      for (const file of getSourceFiles(componentsDir)) {
+        const content = readFileSync(file, 'utf-8');
+        const matches = content.match(/(?:^|[\s'"`])dark:[a-z0-9-]+/gm) || [];
+        expect(
+          matches,
+          `${path.relative(componentsDir, file)} must not use OS-bound Tailwind dark: classes (${matches.join(', ')})`,
+        ).toEqual([]);
+      }
+    });
+
+    it('declares status and folder icon color tokens in both default (dark) and light color-scheme blocks', () => {
+      const rootMatch = mainCssSource.match(/(:root,\s*:host|:host,\s*:root)\s*\{([^}]+)\}/s);
+      const lightMatch = mainCssSource.match(
+        /:host\(\[data-poexd-color-scheme='light'\]\),\s*\[data-poexd-color-scheme='light'\]\s*\{([^}]+)\}/s,
+      );
+      expect(rootMatch).toBeTruthy();
+      expect(lightMatch).toBeTruthy();
+
+      const pairedTokens = [
+        '--pxd-status-warning',
+        '--pxd-status-success',
+        '--pxd-folder-amber',
+        '--pxd-folder-red',
+        '--pxd-folder-rose',
+        '--pxd-folder-purple',
+        '--pxd-folder-blue',
+        '--pxd-folder-cyan',
+        '--pxd-folder-emerald',
+        '--pxd-folder-lime',
+      ];
+      for (const token of pairedTokens) {
+        const regex = new RegExp(`${token}:\\s*[^;]+;`);
+        expect(rootMatch![2], `Missing ${token} in :root, :host`).toMatch(regex);
+        expect(lightMatch![1], `Missing ${token} in [data-poexd-color-scheme='light']`).toMatch(
+          regex,
+        );
+      }
+    });
   });
 
   // ---------------------------------------------------------------------------
