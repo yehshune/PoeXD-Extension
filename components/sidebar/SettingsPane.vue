@@ -50,10 +50,10 @@
             :data-settings-nav-target="item.id"
             :data-active="activeSection === item.id ? 'true' : undefined"
             :class="[
-              'inline-flex cursor-pointer items-center rounded-sm border px-[var(--pxd-space-xs)] py-[2px] text-[length:var(--pxd-font-caption)] leading-snug transition-colors',
+              'inline-flex cursor-pointer items-center rounded-sm border-0 border-b-2 px-[var(--pxd-space-xs)] py-[2px] text-[length:var(--pxd-font-caption)] leading-snug transition-colors',
               activeSection === item.id
-                ? 'border-primary/50 bg-primary/15 font-medium text-foreground'
-                : 'border-border/60 bg-card text-muted-foreground hover:bg-muted/60 hover:text-foreground',
+                ? 'border-b-primary bg-transparent font-medium text-foreground'
+                : 'border-b-transparent bg-transparent text-muted-foreground hover:bg-muted/40 hover:text-foreground',
             ]"
             @click="openSection(item.id)"
           >
@@ -89,7 +89,7 @@
         <div
           v-show="!isSearching"
           data-settings-group-heading="officialPage"
-          class="flex items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-xs)] pt-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] font-semibold tracking-wider text-muted-foreground"
+          class="flex items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-xs)] pt-[var(--pxd-space-lg)] text-[length:var(--pxd-font-micro)] font-semibold tracking-wider text-muted-foreground"
         >
           <span class="shrink-0">{{ t('settings.group.officialPage') }}</span>
           <span class="h-px flex-1 bg-border/60" aria-hidden="true" />
@@ -152,7 +152,7 @@
               <div
                 v-show="!isSearching || marketTranslationBilingualMatchesSearch"
                 data-settings-group="market-translation-bilingual"
-                class="flex flex-col gap-[var(--pxd-space-sm)]"
+                class="flex flex-col gap-[var(--pxd-space-sm)] border-l-2 border-border pl-[var(--pxd-space-md)]"
               >
                 <p
                   class="m-0 text-[length:var(--pxd-font-caption)] font-medium text-muted-foreground"
@@ -194,7 +194,7 @@
               </div>
               <div
                 v-if="marketTranslationTargetLocale"
-                class="flex flex-col gap-[var(--pxd-space-sm)] border-t border-border/50 pt-[var(--pxd-space-md)]"
+                class="flex flex-col gap-[var(--pxd-space-sm)] border-t border-border/80 pt-[var(--pxd-space-md)]"
               >
                 <SettingsRow
                   :label="t('settings.marketTranslation.refresh.label')"
@@ -226,7 +226,7 @@
                 </p>
               </div>
               <div
-                class="flex flex-col gap-[var(--pxd-space-sm)] border-t border-border/50 pt-[var(--pxd-space-md)]"
+                class="flex flex-col gap-[var(--pxd-space-sm)] border-t border-border/80 pt-[var(--pxd-space-md)]"
               >
                 <SettingsRow
                   :label="t('settings.marketTranslation.pobbin.label')"
@@ -330,7 +330,7 @@
             <div
               v-show="!isSearching || twoColumnOptionsMatchSearch"
               data-settings-group="two-column-layout-options"
-              class="flex flex-col gap-[var(--pxd-space-sm)] pl-[var(--pxd-space-lg)]"
+              class="flex flex-col gap-[var(--pxd-space-sm)] pl-[var(--pxd-space-md)]"
             >
               <p
                 v-if="twoColumnNarrowFallback"
@@ -434,20 +434,32 @@
             />
           </SettingsRow>
           <template v-if="enableHotkeys">
-            <SettingsRow nested :label="t('settings.hotkeys.focusLabel')">
-              <SettingsHotkeyInput
-                :model-value="hotkeyFocus"
-                :aria-label="t('settings.hotkeys.focusLabel')"
-                @update:model-value="handleHotkeyChange('hotkeyFocus', $event)"
-              />
-            </SettingsRow>
-            <SettingsRow nested :label="t('settings.hotkeys.clearLabel')">
-              <SettingsHotkeyInput
-                :model-value="hotkeyClear"
-                :aria-label="t('settings.hotkeys.clearLabel')"
-                @update:model-value="handleHotkeyChange('hotkeyClear', $event)"
-              />
-            </SettingsRow>
+            <div
+              v-show="!isSearching || hotkeysBindingsMatchSearch"
+              data-settings-group="hotkeys-bindings"
+              class="flex flex-col gap-[var(--pxd-space-sm)] pl-[var(--pxd-space-md)]"
+            >
+              <SettingsRow
+                :label="t('settings.hotkeys.focusLabel')"
+                :keywords="[t('settings.hotkeys.enable')]"
+              >
+                <SettingsHotkeyInput
+                  :model-value="hotkeyFocus"
+                  :aria-label="t('settings.hotkeys.focusLabel')"
+                  @update:model-value="handleHotkeyChange('hotkeyFocus', $event)"
+                />
+              </SettingsRow>
+              <SettingsRow
+                :label="t('settings.hotkeys.clearLabel')"
+                :keywords="[t('settings.hotkeys.enable')]"
+              >
+                <SettingsHotkeyInput
+                  :model-value="hotkeyClear"
+                  :aria-label="t('settings.hotkeys.clearLabel')"
+                  @update:model-value="handleHotkeyChange('hotkeyClear', $event)"
+                />
+              </SettingsRow>
+            </div>
           </template>
 
           <SettingsRow
@@ -1531,6 +1543,15 @@ export default defineComponent({
         ])
       );
     });
+    const hotkeysBindingsMatchSearch = computed(() => {
+      if (!isSearching.value) return false;
+      return matchesSettingsQuery(debouncedSearchQuery.value, [
+        t('settings.section.searchHotkeys'),
+        t('settings.hotkeys.enable'),
+        t('settings.hotkeys.focusLabel'),
+        t('settings.hotkeys.clearLabel'),
+      ]);
+    });
     const themeCustomMatchesSearch = computed(() => {
       if (!isSearching.value) return false;
       return matchesSettingsQuery(debouncedSearchQuery.value, [
@@ -1710,6 +1731,7 @@ export default defineComponent({
       marketTranslationBilingualMatchesSearch,
       twoColumnHintMatchesSearch,
       twoColumnOptionsMatchSearch,
+      hotkeysBindingsMatchSearch,
       toggleThemeCustom,
       previewColors,
       activeThemeValues,

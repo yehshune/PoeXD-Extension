@@ -3,7 +3,7 @@
     v-show="!isSearching || matchesSearch"
     data-settings-group="result-mod-highlight-appearance"
     :data-expanded="isExpanded ? 'true' : 'false'"
-    class="flex flex-col gap-[var(--pxd-space-sm)] pl-[var(--pxd-space-lg)]"
+    class="flex flex-col gap-[var(--pxd-space-sm)] pl-[var(--pxd-space-md)]"
   >
     <button
       type="button"

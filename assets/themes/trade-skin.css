@@ -409,12 +409,17 @@
   height: 2px;
 }
 
-/* 開關：方形槽，開啟時是實心主色 */
+/* 開關：方形槽，開啟時是實心主色；關閉態用 --pxd-o-divider 維持清晰軌道輪廓 */
 :host([data-poexd-theme]) [data-slot='switch'],
 [data-poexd-theme] [data-slot='switch'] {
-  border: 1px solid var(--pxd-o-line);
+  border: 1px solid var(--pxd-o-divider);
   border-radius: 0;
   background-color: var(--pxd-o-well);
+}
+
+:host([data-poexd-theme]) [data-slot='switch']:hover:not(:disabled):not([data-state='checked']),
+[data-poexd-theme] [data-slot='switch']:hover:not(:disabled):not([data-state='checked']) {
+  border-color: var(--pxd-o-edge);
 }
 
 :host([data-poexd-theme]) [data-slot='switch'][data-state='checked'],
@@ -477,29 +482,30 @@
   color: var(--pxd-o-title);
 }
 
-/* 設定分頁：官方「搜尋道具／以物易物」分頁 */
+/* 設定目錄跳轉（頁內 Scroll-spy 錨點）：透明底＋底線指示，與側欄實心分頁區塊拉開層級 */
 :host([data-poexd-theme]) [data-settings-nav-target],
 [data-poexd-theme] [data-settings-nav-target] {
-  min-height: 28px;
-  padding-right: var(--pxd-space-md);
-  padding-left: var(--pxd-space-md);
+  min-height: 26px;
+  padding: 2px var(--pxd-space-sm);
   font-size: var(--pxd-font-body);
-  border: 1px solid transparent;
-  background-color: var(--pxd-o-well);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background-color: transparent;
   color: var(--muted-foreground);
   font-family: var(--pxd-o-font);
 }
 
 :host([data-poexd-theme]) [data-settings-nav-target]:hover,
 [data-poexd-theme] [data-settings-nav-target]:hover {
+  background-color: var(--pxd-o-cell);
   color: var(--foreground);
 }
 
 :host([data-poexd-theme]) [data-settings-nav-target][data-active='true'],
 [data-poexd-theme] [data-settings-nav-target][data-active='true'] {
-  border-color: var(--pxd-o-tab-border);
-  background-color: var(--pxd-o-tab);
-  color: var(--pxd-o-tab-fg);
+  border-bottom-color: var(--pxd-o-mark);
+  background-color: transparent;
+  color: var(--pxd-o-title);
 }
 
 /* ---- 群組標題與卡片 ---- */
@@ -615,7 +621,7 @@
   text-shadow: var(--pxd-o-title-shadow);
 }
 
-/* 子設定不縮排（側欄窄），改用小型分組標題表示歸屬 */
+/* 子設定避免過度縮排（側欄窄），統一以細左引導線＋小幅內縮呈現父子歸屬 */
 :host([data-poexd-theme]) [data-settings-row][class*='pl-'],
 :host([data-poexd-theme]) :has(> [data-settings-group]),
 [data-poexd-theme] [data-settings-row][class*='pl-'],
@@ -623,8 +629,86 @@
   padding-left: 0;
 }
 
-:host([data-poexd-theme]) [data-settings-group] > p:first-child,
-[data-poexd-theme] [data-settings-group] > p:first-child {
+:host([data-poexd-theme]) [data-settings-group='market-translation-bilingual'],
+[data-poexd-theme] [data-settings-group='market-translation-bilingual'] {
+  padding-left: var(--pxd-space-md);
+  border-left: 2px solid var(--pxd-o-divider);
+}
+
+/* 掛在 SettingsSection divide-y 下的子設定群組：用 ::before 對齊內距上下緣，避免引導線撞到列分隔線 */
+:host([data-poexd-theme])
+  [data-settings-section]
+  > header
+  + div
+  > :is(
+    [data-settings-group='two-column-layout-options'],
+    [data-settings-group='hotkeys-bindings'],
+    [data-settings-group='result-mod-highlight-appearance']
+  ),
+[data-poexd-theme]
+  [data-settings-section]
+  > header
+  + div
+  > :is(
+    [data-settings-group='two-column-layout-options'],
+    [data-settings-group='hotkeys-bindings'],
+    [data-settings-group='result-mod-highlight-appearance']
+  ) {
+  position: relative;
+  padding-left: calc(var(--pxd-space-md) + 2px);
+}
+
+:host([data-poexd-theme])
+  [data-settings-section]
+  > header
+  + div
+  > :is(
+    [data-settings-group='two-column-layout-options'],
+    [data-settings-group='hotkeys-bindings'],
+    [data-settings-group='result-mod-highlight-appearance']
+  )::before,
+[data-poexd-theme]
+  [data-settings-section]
+  > header
+  + div
+  > :is(
+    [data-settings-group='two-column-layout-options'],
+    [data-settings-group='hotkeys-bindings'],
+    [data-settings-group='result-mod-highlight-appearance']
+  )::before {
+  content: '';
+  position: absolute;
+  top: var(--pxd-space-md);
+  bottom: var(--pxd-space-md);
+  left: 0;
+  width: 2px;
+  background-color: var(--pxd-o-divider);
+  pointer-events: none;
+}
+
+:host([data-poexd-theme])
+  [data-settings-section]
+  > header
+  + div
+  > :is(
+    [data-settings-group='two-column-layout-options'],
+    [data-settings-group='hotkeys-bindings'],
+    [data-settings-group='result-mod-highlight-appearance']
+  ):last-child::before,
+[data-poexd-theme]
+  [data-settings-section]
+  > header
+  + div
+  > :is(
+    [data-settings-group='two-column-layout-options'],
+    [data-settings-group='hotkeys-bindings'],
+    [data-settings-group='result-mod-highlight-appearance']
+  ):last-child::before {
+  bottom: var(--pxd-space-xs);
+}
+
+:host([data-poexd-theme]) [data-settings-group] > p:first-child:not([role='status']),
+[data-poexd-theme] [data-settings-group] > p:first-child:not([role='status']) {
   padding-bottom: 2px;
   border-bottom: 1px solid var(--pxd-o-rule-faint);
   font-family: var(--pxd-o-font);
