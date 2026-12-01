@@ -71,7 +71,7 @@
 
       <div
         v-if="editing.editingGroupId.value !== node.folder.id && !tree.isDragging.value"
-        class="group-actions hidden shrink-0 items-center gap-[var(--pxd-space-sm)] group-hover:flex group-has-[[data-state=open]]:flex"
+        class="group-actions -my-[var(--pxd-bookmark-folder-header-padding-y)] hidden shrink-0 items-center gap-[var(--pxd-space-sm)] group-hover:flex group-has-[[data-state=open]]:flex"
       >
         <!-- 拖曳排序把手（隨懸停動作列一併浮現，不佔用左側圖示對齊空間） -->
         <button

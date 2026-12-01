@@ -212,7 +212,9 @@ describe('Bookmark Folder Header & Density Ownership Contracts', () => {
       const source = readBookmarkNodeSource();
 
       // group-actions participates in flex flow so right-side buttons always share the row background
+      // and absorbs the header vertical padding so hover never changes the folder header height
       expect(source).toContain('group-actions');
+      expect(source).toContain('-my-[var(--pxd-bookmark-folder-header-padding-y)]');
       expect(source).toContain('group-hover:flex');
       expect(source).toContain('group-has-[[data-state=open]]:flex');
       expect(source).not.toContain('pxd-hover-actions-overlay');

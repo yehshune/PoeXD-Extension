@@ -197,7 +197,7 @@
             <div
               v-if="renamingId !== build.id"
               :class="isHeaderActive(build.id) ? 'flex' : 'hidden group-hover:flex'"
-              class="shrink-0 items-center"
+              class="-my-[var(--pxd-bookmark-folder-header-padding-y)] shrink-0 items-center"
               @click.stop
             >
               <Button
