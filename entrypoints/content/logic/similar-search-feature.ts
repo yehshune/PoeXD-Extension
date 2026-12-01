@@ -252,6 +252,7 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
         scope: snapshot.similarSearchScope,
         goal: snapshot.similarSearchGoal,
         weaponMode: snapshot.similarSearchWeaponMode,
+        compareDefences: snapshot.similarSearchCompareDefences,
       };
     },
     savePreferences: (patch) => {
@@ -260,6 +261,9 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
         ...(patch.scope !== undefined ? { similarSearchScope: patch.scope } : {}),
         ...(patch.goal !== undefined ? { similarSearchGoal: patch.goal } : {}),
         ...(patch.weaponMode !== undefined ? { similarSearchWeaponMode: patch.weaponMode } : {}),
+        ...(patch.compareDefences !== undefined
+          ? { similarSearchCompareDefences: patch.compareDefences }
+          : {}),
       });
     },
     loadPriceInDivine: async (league) => {

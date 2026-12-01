@@ -16,7 +16,8 @@ export type StatDomainChoice = 'any' | 'fractured' | 'crafted' | 'desecrated';
 /** 武器比較方式：總 DPS、物理 DPS、元素 DPS 或單次傷害 */
 export type WeaponMode = 'dps' | 'pdps' | 'edps' | 'damage';
 export const WEAPON_MODES: readonly WeaponMode[] = ['dps', 'pdps', 'edps', 'damage'];
-export type WeaponModePreference = 'auto' | WeaponMode;
+/** 偏好的武器比較方式：`auto` 依 DPS 組成判斷，`none` 不比較傷害屬性 */
+export type WeaponModePreference = 'auto' | WeaponMode | 'none';
 
 /** 以同基底或同類別搜尋 */
 export type SimilarSearchScope = 'category' | 'base';
@@ -72,6 +73,11 @@ export interface DraftStat {
    * 容忍度門檻與 `count` 軟下限以它計算，Similarity 目標仍是 `value`。
    */
   baselineValue?: number;
+  /**
+   * 預設會是參考、但數值已反映在武器傷害或防具防禦屬性裡的局部詞綴：比較屬性時忽略，
+   * 不比較屬性時恢復成參考。使用者改過角色後不再跟著切換。
+   */
+  coveredByProperty?: true;
 }
 
 export interface DraftProperty {
@@ -97,6 +103,8 @@ export interface SimilarSearchDraft {
   tolerance: number;
   /** 只有武器才有 */
   weaponMode?: WeaponMode;
+  /** 不比較武器的傷害屬性或防具的防禦屬性（改以局部詞綴參考）；`weaponMode` 保留切回時的比較方式 */
+  propertiesOff?: true;
   /** 販售狀態（`securable`、`available`…） */
   status: string;
   stats: DraftStat[];
@@ -117,6 +125,8 @@ export interface SimilarSearchContext {
   scope?: SimilarSearchScope;
   goal?: SimilarSearchGoal;
   weaponMode?: WeaponModePreference;
+  /** 防具是否比較防禦屬性；省略時比較 */
+  compareDefences?: boolean;
 }
 
 export type SimilarSearchPhase =

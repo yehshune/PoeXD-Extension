@@ -10,6 +10,7 @@ import {
   isSimilarSearchId,
   setSimilarBatchActive,
 } from '@/utils/similar-search-ids';
+import { setPropertiesOff } from '@/utils/similar-item-search';
 import type { SimilarShowBatchRequest } from '@/utils/similar-search-rpc';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { chestResult, englishStatText } from './helpers/similar-search-fixtures';
@@ -264,6 +265,31 @@ describe('SimilarSearchSession', () => {
     expect(session.getState().draft?.tolerance).toBe(80);
     expect(session.getState().draft?.scope).toBe('category');
     expect(savePreferences).toHaveBeenCalledWith({ tolerance: 80, scope: 'category' });
+  });
+
+  it('防具切換不比較防禦時寫回偏好；偏好不比較時開啟就是不比較', async () => {
+    const armoured = chestResult('armoured', { life: 100, evasion: 50 }, { extended: { ev: 300 } });
+    const { session, savePreferences, cache } = setup();
+    cache.ingestResult(armoured, { sourceSearchId: 'user-search' });
+    await session.open('armoured', ANCHOR);
+    const evasionRole = () =>
+      session.getState().draft?.stats.find((stat) => stat.key === 'explicit.stat_124859000')?.role;
+    expect(evasionRole()).toBe('ignored');
+    session.updateDraft((draft) => setPropertiesOff(draft, true));
+    expect(evasionRole()).toBe('reference');
+    expect(savePreferences).toHaveBeenCalledWith({ compareDefences: false });
+
+    const next = setup([3, 8], {
+      readPreferences: () => ({
+        tolerance: 80,
+        scope: 'category',
+        weaponMode: 'auto',
+        compareDefences: false,
+      }),
+    });
+    next.cache.ingestResult(armoured, { sourceSearchId: 'user-search' });
+    await next.session.open('armoured', ANCHOR);
+    expect(next.session.getState().draft?.propertiesOff).toBe(true);
   });
 
   it('執行中按停止搜尋會中止後續請求並保留已找到的批次與彙整結果', async () => {

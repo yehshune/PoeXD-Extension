@@ -51,6 +51,7 @@ export {
   setStatRole,
   setStatThreshold,
   setTolerance,
+  setPropertiesOff,
   setWeaponMode,
 } from './edit';
 export {

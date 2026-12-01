@@ -75,6 +75,7 @@ describe('Preferences Domain Contract', () => {
       sidebarModuleStatGroupTemplates: true,
       sidebarPosition: 'left',
       sidebarWidth: 380,
+      similarSearchCompareDefences: true,
       similarSearchGoal: 'comparable',
       similarSearchScope: 'category',
       similarSearchTolerance: 80,
@@ -148,6 +149,7 @@ describe('Preferences Domain Contract', () => {
       'similarSearchScope',
       'similarSearchGoal',
       'similarSearchWeaponMode',
+      'similarSearchCompareDefences',
     ]);
   });
 
@@ -167,6 +169,10 @@ describe('Preferences Domain Contract', () => {
     expect(isValidPreference('similarSearchScope', 'item')).toBe(false);
     expect(isValidPreference('similarSearchWeaponMode', 'damage')).toBe(true);
     expect(isValidPreference('similarSearchWeaponMode', 'crit')).toBe(false);
+    expect(isValidPreference('similarSearchWeaponMode', 'none')).toBe(true);
+    expect(DEFAULT_PREFERENCES.similarSearchCompareDefences).toBe(true);
+    expect(isValidPreference('similarSearchCompareDefences', false)).toBe(true);
+    expect(isValidPreference('similarSearchCompareDefences', 'off')).toBe(false);
   });
 
   it('defines frozen numeric bounds', () => {

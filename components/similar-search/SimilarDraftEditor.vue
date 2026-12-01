@@ -23,6 +23,7 @@ import {
   resetStatThreshold,
   setBudget,
   setGoal,
+  setPropertiesOff,
   setPropertyEnabled,
   setPropertyLimit,
   setPropertyThreshold,
@@ -88,6 +89,22 @@ const weaponModes = computed(() =>
   WEAPON_MODES.filter((mode) => props.draft.properties.some((property) => property.id === mode)),
 );
 
+const COMPARE_OFF = 'none';
+const DEFENCE_PROPERTIES: readonly DraftProperty['id'][] = ['ar', 'ev', 'es', 'ward'];
+const DEFENCE_COMPARE = ['on', 'off'] as const;
+
+/** 武器切換列目前的選項：不比較時是 `none` */
+const weaponModeValue = computed(() =>
+  props.draft.propertiesOff ? COMPARE_OFF : props.draft.weaponMode,
+);
+
+/** 防具有防禦屬性時才顯示「比較／不比」 */
+const hasDefenceProperties = computed(
+  () =>
+    !props.draft.weaponMode &&
+    props.draft.properties.some((property) => DEFENCE_PROPERTIES.includes(property.id)),
+);
+
 const tolerancePresetValue = computed(() =>
   TOLERANCE_PRESETS.includes(props.draft.tolerance as (typeof TOLERANCE_PRESETS)[number])
     ? String(props.draft.tolerance)
@@ -141,8 +158,17 @@ function selectTolerancePreset(value: unknown): void {
 }
 
 function selectWeaponMode(value: unknown): void {
+  if (value === COMPARE_OFF) {
+    emit('update', (draft) => setPropertiesOff(draft, true));
+    return;
+  }
   if (typeof value !== 'string' || !WEAPON_MODES.includes(value as WeaponMode)) return;
   emit('update', (draft) => setWeaponMode(draft, value as WeaponMode));
+}
+
+function selectDefenceCompare(value: unknown): void {
+  if (value !== 'on' && value !== 'off') return;
+  emit('update', (draft) => setPropertiesOff(draft, value === 'off'));
 }
 
 function toggleStat(stat: DraftStat, checked: boolean): void {
@@ -416,7 +442,7 @@ function blurTarget(event: Event): void {
       </div>
 
       <div
-        v-if="draft.weaponMode && weaponModes.length > 1"
+        v-if="draft.weaponMode && weaponModes.length > 0"
         class="flex items-center gap-[var(--pxd-space-sm)] border-t border-border/60 px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)]"
       >
         <span class="shrink-0 text-muted-foreground">{{ t('similarSearch.weaponMode') }}</span>
@@ -424,7 +450,7 @@ function blurTarget(event: Event): void {
           type="single"
           variant="outline"
           size="sm"
-          :model-value="draft.weaponMode"
+          :model-value="weaponModeValue"
           :disabled="disabled"
           @update:model-value="selectWeaponMode"
         >
@@ -433,9 +459,43 @@ function blurTarget(event: Event): void {
             :key="mode"
             :value="mode"
             :data-similar-weapon-mode="mode"
-            :aria-pressed="draft.weaponMode === mode"
+            :aria-pressed="weaponModeValue === mode"
             :title="t(`similarSearch.weaponModeTitle.${mode}`)"
             >{{ t(`similarSearch.property.${mode}`) }}</ToggleGroupItem
+          >
+          <ToggleGroupItem
+            :value="COMPARE_OFF"
+            :data-similar-weapon-mode="COMPARE_OFF"
+            :aria-pressed="weaponModeValue === COMPARE_OFF"
+            :title="t('similarSearch.weaponModeTitle.none')"
+            >{{ t('similarSearch.compareOff') }}</ToggleGroupItem
+          >
+        </ToggleGroup>
+      </div>
+
+      <div
+        v-if="hasDefenceProperties"
+        class="flex items-center gap-[var(--pxd-space-sm)] border-t border-border/60 px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)]"
+      >
+        <span class="shrink-0 text-muted-foreground">{{ t('similarSearch.defenceMode') }}</span>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          :model-value="draft.propertiesOff ? 'off' : 'on'"
+          :disabled="disabled"
+          @update:model-value="selectDefenceCompare"
+        >
+          <ToggleGroupItem
+            v-for="choice in DEFENCE_COMPARE"
+            :key="choice"
+            :value="choice"
+            :data-similar-defence-compare="choice"
+            :aria-pressed="(draft.propertiesOff ? 'off' : 'on') === choice"
+            :title="t(`similarSearch.defenceModeTitle.${choice}`)"
+            >{{
+              t(choice === 'on' ? 'similarSearch.compareOn' : 'similarSearch.compareOff')
+            }}</ToggleGroupItem
           >
         </ToggleGroup>
       </div>

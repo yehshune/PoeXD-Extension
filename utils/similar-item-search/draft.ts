@@ -2,6 +2,7 @@
  * 從官方 `/fetch` 物品推導 Similar Search Draft。
  */
 import { catalystOfItem, isCatalystJewellery } from './catalyst';
+import { setPropertiesOff } from './edit';
 import { categoryOfTradeItem } from './category';
 import { isArmourDefenceLocal, isWeaponDamageLocal } from './local-item';
 import { deriveArmourProperties, deriveWeaponProperties } from './properties';
@@ -42,6 +43,7 @@ const DAMAGE_PROPERTIES: readonly PropertyId[] = WEAPON_MODES;
  * 已經反映在屬性數值裡的局部詞綴預設不帶入，避免同一份數值在相似度與放寬條件裡算兩次：
  * 武器有 DPS／單次傷害可比時的局部增傷、平加傷害與攻速（暴擊照常），
  * 以及防具有對應防禦屬性時的局部平加／增幅護甲、閃避、能量護盾、結界。
+ * 標上 `coveredByProperty`，不比較屬性（`setPropertiesOff`）時恢復成參考。
  */
 function withoutPropertyLocals(
   stats: DraftStat[],
@@ -54,8 +56,15 @@ function withoutPropertyLocals(
     (hasDamageProperty && isWeaponDamageLocal(category, key)) ||
     isArmourDefenceLocal(category, key, ids);
   return stats.map((stat) =>
-    stat.role === 'reference' && covered(stat.key) ? { ...stat, role: 'ignored' } : stat,
+    stat.role === 'reference' && covered(stat.key)
+      ? { ...stat, role: 'ignored', coveredByProperty: true }
+      : stat,
   );
+}
+
+/** 偏好不比較：武器 `weaponMode: 'none'`、防具 `compareDefences: false` */
+function prefersPropertiesOff(context: SimilarSearchContext, isWeapon: boolean): boolean {
+  return isWeapon ? context.weaponMode === 'none' : context.compareDefences === false;
 }
 
 /** 稀有的武器、防具、飾品與珠寶才產生草稿；其他物品回傳 null */
@@ -77,7 +86,7 @@ export function createSimilarSearchDraft(
     : category.startsWith(ARMOUR_PREFIX)
       ? deriveArmourProperties(item, tolerance)
       : [];
-  return {
+  const draft: SimilarSearchDraft = {
     version: context.version,
     category,
     baseType: typeof item.baseType === 'string' ? item.baseType : '',
@@ -99,4 +108,5 @@ export function createSimilarSearchDraft(
     properties,
     ...(catalyst ? { catalyst } : {}),
   };
+  return prefersPropertiesOff(context, Boolean(weapon)) ? setPropertiesOff(draft, true) : draft;
 }

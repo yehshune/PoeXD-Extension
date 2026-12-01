@@ -8,6 +8,7 @@ import poe2Weapon from './fixtures/similar-item-search/poe2-weapon.json';
 import {
   buildSimilarSearchQuery,
   createSimilarSearchDraft,
+  setPropertiesOff,
   setPropertyEnabled,
   setPropertyThreshold,
   setStatDomain,
@@ -466,6 +467,76 @@ describe('createSimilarSearchDraft：武器與防具屬性', () => {
     // 沒有任何防禦數值（例如 PoB 物品缺防禦）時照原規則帶入
     const bare = createSimilarSearchDraft({ ...chest, extended: {} }, contextFor('poe1'));
     expect(statOf(bare, 'explicit.stat_3484657501')?.role).toBe('reference');
+  });
+
+  describe('不比較 DPS／防禦屬性', () => {
+    const INC_PHYS = 'explicit.stat_1509134228';
+    const FLAT_PHYS = 'explicit.stat_1940865751';
+    const sword = {
+      ...poe1Weapon,
+      explicitMods: [
+        mod('105% increased Physical Damage', INC_PHYS, 'explicit', 'P1'),
+        mod('Adds 7 to 14 Physical Damage', FLAT_PHYS, 'explicit', 'P2'),
+        mod('+90 to maximum Life', 'explicit.stat_3299347043', 'explicit', 'P1'),
+      ],
+    };
+    const chest = {
+      ...poe1Chest,
+      explicitMods: [
+        mod('+40 to Evasion Rating', 'explicit.stat_53045048', 'explicit', 'P1'),
+        mod('+90 to maximum Life', 'explicit.stat_3299347043', 'explicit', 'P1'),
+      ],
+    };
+    const enabledIds = (draft: SimilarSearchDraft | null) =>
+      draft?.properties.filter((property) => property.enabled).map((property) => property.id);
+
+    it('武器偏好「不比」：傷害屬性全部不勾，局部傷害詞綴恢復成參考', () => {
+      const draft = createSimilarSearchDraft(sword, contextFor('poe1', { weaponMode: 'none' }));
+      expect(draft?.propertiesOff).toBe(true);
+      expect(draft?.weaponMode).toBe('pdps');
+      expect(enabledIds(draft)).toEqual([]);
+      expect(statOf(draft, INC_PHYS)?.role).toBe('reference');
+      expect(statOf(draft, FLAT_PHYS)?.role).toBe('reference');
+    });
+
+    it('切換不比／比較時一起翻轉屬性與局部詞綴，使用者改過的詞綴不動', () => {
+      const draft = createSimilarSearchDraft(sword, contextFor('poe1'))!;
+      expect(statOf(draft, INC_PHYS)?.role).toBe('ignored');
+      const pinned = setStatRole(draft, FLAT_PHYS, 'required');
+
+      const off = setPropertiesOff(pinned, true);
+      expect(off.propertiesOff).toBe(true);
+      expect(enabledIds(off)).toEqual([]);
+      expect(statOf(off, INC_PHYS)?.role).toBe('reference');
+      expect(statOf(off, FLAT_PHYS)?.role).toBe('required');
+
+      const back = setWeaponMode(off, 'dps');
+      expect(back.propertiesOff).toBeUndefined();
+      expect(enabledIds(back)).toEqual(['dps']);
+      expect(statOf(back, INC_PHYS)?.role).toBe('ignored');
+      expect(statOf(back, FLAT_PHYS)?.role).toBe('required');
+      expect(statOf(back, 'pseudo.pseudo_total_life')?.role).toBe('reference');
+    });
+
+    it('防具偏好不比較防禦：防禦屬性不勾、局部防禦詞綴恢復參考；切回比較再排除', () => {
+      const off = createSimilarSearchDraft(chest, contextFor('poe1', { compareDefences: false }))!;
+      expect(off.propertiesOff).toBe(true);
+      expect(enabledIds(off)).toEqual([]);
+      expect(statOf(off, 'explicit.stat_53045048')?.role).toBe('reference');
+
+      const on = setPropertiesOff(off, false);
+      expect(on.propertiesOff).toBeUndefined();
+      expect(enabledIds(on)).toEqual(['ev']);
+      expect(statOf(on, 'explicit.stat_53045048')?.role).toBe('ignored');
+    });
+
+    it('沒有可切換的屬性時不變', () => {
+      const ring = createSimilarSearchDraft(
+        { ...poe1Chest, icon: iconFor('Rings/Ring1'), extended: {} },
+        contextFor('poe1'),
+      )!;
+      expect(setPropertiesOff(ring, true)).toBe(ring);
+    });
   });
 
   it('切換比較方式、開關屬性與自訂門檻', () => {

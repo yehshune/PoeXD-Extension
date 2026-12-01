@@ -68,13 +68,16 @@ export interface WeaponProperties {
   properties: DraftProperty[];
 }
 
-/** 偏好的比較方式在這把武器上沒有數值時，退回依 DPS 組成自動判斷 */
+/**
+ * 偏好的比較方式在這把武器上沒有數值時，退回依 DPS 組成自動判斷；
+ * `none`（不比較）也以自動判斷的方式當作切回比較時的預設。
+ */
 function resolveWeaponMode(
   available: readonly PropertyId[],
   values: Partial<Record<PropertyId, number>>,
   preference: WeaponModePreference = 'auto',
 ): WeaponMode {
-  return preference !== 'auto' && available.includes(preference)
+  return preference !== 'auto' && preference !== 'none' && available.includes(preference)
     ? preference
     : autoWeaponMode(values);
 }

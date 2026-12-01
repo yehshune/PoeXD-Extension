@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { localItemModel } from '@/utils/similar-item-search/local-item';
 import {
   createCraftPlanner,
   findPoe1Base,
@@ -233,5 +234,21 @@ describe('局部防具工藝：放寬門檻與加工後的能量護盾', () => {
       },
     ]);
     expect(plan?.projection.properties).toEqual({ es: 368 });
+  });
+});
+
+describe('局部公式的品質倍率跟官方一致：max(目前品質, 20%)', () => {
+  const quality = (value: number) => [{ name: 'Quality', type: 6, values: [[`+${value}%`, 1]] }];
+  const axe = (q: number) =>
+    localItem('axe', 'Vaal Axe', [], { properties: quality(q), extended: {} }).item;
+  const pdpsOf = (item: Record<string, unknown>) =>
+    localItemModel('weapon.twoaxe', findPoe1Base(baseStats, item), item, [])?.values().pdps;
+
+  it('品質超過 20% 時照實際品質計算：Vaal Axe 28% 品質 pDPS = 139 × 1.28 × 1.15', () => {
+    expect(pdpsOf(axe(28))).toBeCloseTo(139 * 1.28 * 1.15, 6);
+  });
+
+  it('品質未滿 20% 時跟官方一樣補到 20%', () => {
+    expect(pdpsOf(axe(5))).toBeCloseTo(139 * 1.2 * 1.15, 6);
   });
 });

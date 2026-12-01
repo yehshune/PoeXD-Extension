@@ -108,6 +108,8 @@ export interface SimilarSessionPreferences {
   scope: SimilarSearchScope;
   goal?: SimilarSearchGoal;
   weaponMode: WeaponModePreference;
+  /** 防具是否比較防禦屬性；省略時比較 */
+  compareDefences?: boolean;
 }
 
 export interface SimilarSessionRpc {
@@ -197,12 +199,17 @@ function nameOf(item: unknown): string {
     .join(' ');
 }
 
+/** 草稿目前的武器比較偏好：不比較時是 `none` */
+const weaponModePreferenceOf = (draft: SimilarSearchDraft): WeaponModePreference | undefined =>
+  draft.propertiesOff ? 'none' : draft.weaponMode;
+
 function draftEquals(left: SimilarSearchDraft, right: SimilarSearchDraft): boolean {
   if (
     left.scope !== right.scope ||
     left.goal !== right.goal ||
     left.tolerance !== right.tolerance ||
     left.weaponMode !== right.weaponMode ||
+    left.propertiesOff !== right.propertiesOff ||
     left.budget?.max !== right.budget?.max ||
     left.budget?.currency !== right.budget?.currency ||
     left.stats.length !== right.stats.length ||
@@ -342,6 +349,7 @@ export class SimilarSearchSession {
       scope: prefs.scope,
       ...(prefs.goal ? { goal: prefs.goal } : {}),
       weaponMode: prefs.weaponMode,
+      ...(prefs.compareDefences !== undefined ? { compareDefences: prefs.compareDefences } : {}),
       ...(status ? { status } : {}),
     });
     if (!draft) {
@@ -425,7 +433,12 @@ export class SimilarSearchSession {
     if (next.tolerance !== prev.tolerance) patch.tolerance = next.tolerance;
     if (next.scope !== prev.scope) patch.scope = next.scope;
     if (next.goal !== prev.goal) patch.goal = next.goal;
-    if (next.weaponMode && next.weaponMode !== prev.weaponMode) patch.weaponMode = next.weaponMode;
+    if (next.weaponMode) {
+      const mode = weaponModePreferenceOf(next);
+      if (mode !== weaponModePreferenceOf(prev)) patch.weaponMode = mode;
+    } else if (Boolean(next.propertiesOff) !== Boolean(prev.propertiesOff)) {
+      patch.compareDefences = !next.propertiesOff;
+    }
     if (Object.keys(patch).length > 0) this.deps.savePreferences?.(patch);
   }
 

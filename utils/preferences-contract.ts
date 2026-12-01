@@ -258,8 +258,10 @@ export interface Preferences {
   similarSearchGoal: SimilarSearchGoal;
   /** 找相似的容忍度（%）：每個門檻取 Source Item 數值的這個比例 */
   similarSearchTolerance: number;
-  /** 找相似的武器比較方式；auto 依 DPS 組成判斷 */
+  /** 找相似的武器比較方式；auto 依 DPS 組成判斷，none 不比較傷害屬性 */
   similarSearchWeaponMode: WeaponModePreference;
+  /** 找相似的防具是否比較防禦屬性（不比較時改以局部防禦詞綴參考） */
+  similarSearchCompareDefences: boolean;
   theme: ThemeId;
   /** 各主題獨立保存的色彩與圓角覆寫（正規化 JSON 字串） */
   themeCustomOverrides: string;
@@ -319,7 +321,11 @@ const normalizeTokenMaxAgeSec = (value: unknown): number => {
   );
 };
 
-const SIMILAR_WEAPON_MODE_VALUES: readonly WeaponModePreference[] = ['auto', ...WEAPON_MODES];
+const SIMILAR_WEAPON_MODE_VALUES: readonly WeaponModePreference[] = [
+  'auto',
+  ...WEAPON_MODES,
+  'none',
+];
 
 const isDensityScale = isOneOf(DENSITY_SCALE_VALUES);
 const normalizeDensityScale = (value: unknown): number => {
@@ -557,6 +563,11 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     scope: 'global',
     default: 'auto',
     validate: isOneOf(SIMILAR_WEAPON_MODE_VALUES),
+  },
+  similarSearchCompareDefences: {
+    scope: 'global',
+    default: true,
+    validate: isBoolean,
   },
   enableItemNormalizer: {
     scope: 'versioned',

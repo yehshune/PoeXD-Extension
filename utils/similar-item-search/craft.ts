@@ -39,6 +39,7 @@ import {
   localModKind,
   propertiesAtQuality,
   propertyDecimals,
+  qualityOfItem,
   roundProperty,
   type LocalChange,
   type LocalItemModel,
@@ -632,7 +633,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
     item: Record<string, unknown>,
     truth: PlanState,
   ): { raw: PlanState; restore: Record<string, number> } | undefined {
-    const quality = qualityOf(item);
+    const quality = qualityOfItem(item);
     if (quality === undefined || quality >= FULL_QUALITY) return undefined;
     const full = Object.fromEntries(
       [...truth.properties].filter(([, value]) => value > 0),
@@ -722,19 +723,6 @@ function projectionOf(
     stats: diff(original.stats, state.stats),
     properties: diff(original.properties, state.properties),
   };
-}
-
-/** 物品品質（`properties` 裡的 `Quality: +12%`）；沒有品質欄位時視為 0，讀不到數字時回傳 undefined */
-function qualityOf(item: Record<string, unknown>): number | undefined {
-  const properties = Array.isArray(item.properties) ? item.properties : [];
-  const entry = properties.find(
-    (property) => isRecord(property) && (property.name === 'Quality' || property.type === 6),
-  );
-  if (!isRecord(entry)) return 0;
-  const raw =
-    Array.isArray(entry.values) && Array.isArray(entry.values[0]) ? entry.values[0][0] : undefined;
-  const value = typeof raw === 'string' ? Number(raw.replace(/[^\d.]/g, '')) : NaN;
-  return Number.isFinite(value) ? value : undefined;
 }
 
 const AFFIX_FIELDS = ['explicitMods', 'fracturedMods', 'craftedMods', 'desecratedMods'] as const;

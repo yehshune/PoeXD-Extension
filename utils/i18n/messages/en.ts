@@ -2019,6 +2019,14 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'similarSearch.weaponModeTitle.edps': 'Elemental DPS, including attack speed',
   'similarSearch.weaponModeTitle.damage':
     'Damage per hit: compares the hit only, ignoring attack speed',
+  'similarSearch.weaponModeTitle.none':
+    'Skip DPS: compare local increased/added damage and attack speed modifiers instead',
+  'similarSearch.compareOn': 'Compare',
+  'similarSearch.compareOff': 'Skip',
+  'similarSearch.defenceMode': 'Defences',
+  'similarSearch.defenceModeTitle.on':
+    'Compare armour, evasion, energy shield and ward (local defence modifiers are skipped)',
+  'similarSearch.defenceModeTitle.off': 'Skip defences: compare local defence modifiers instead',
   'similarSearch.required': 'Required',
   'similarSearch.requiredTitle':
     'Required: results must have this modifier at or above the minimum',

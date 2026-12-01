@@ -1,6 +1,7 @@
 /**
- * PoB 對齊的 PoE 1 局部武器 / 防具公式（ADR-0020 Decision 4、7）：基底數值 + 局部詞綴，品質 20% 相乘。
- * 官方 `/fetch` 的 `extended` 與屬性篩選都以 20 品質計算，所以這裡固定用 20 品質。
+ * PoB 對齊的 PoE 1 局部武器 / 防具公式（ADR-0020 Decision 4、7）：基底數值 + 局部詞綴，品質相乘。
+ * 官方 `/fetch` 的 `extended` 與屬性篩選以 max(目前品質, 20%) 計算（未滿 20% 補到 20%、超過照實際，
+ * 2026-12-01 Covens 實測），這裡用同一個品質，下文的 1.2 即 20% 品質時的倍率。
  * - 武器：物理 = (基底平均 + 平物理) × (1 + 局部物理增幅) × 1.2；攻速 = 基底 × (1 + 局部攻速)；
  *   pDPS = 物理 × 攻速、eDPS = 平元素 × 攻速、DPS = pDPS + eDPS + 混沌、單次傷害 = DPS ÷ 攻速、暴擊 = 基底 × (1 + 局部暴擊)。
  * - 防具：每種防禦 = (基底 + 平防禦) × (1 + 局部增幅) × 1.2。基底防禦有浮動範圍，以物品實際數值反推、限制在範圍內。
@@ -28,8 +29,6 @@ type LocalKey =
   | 'wardInc';
 
 type Totals = Readonly<Partial<Record<LocalKey, number>>>;
-
-const QUALITY_MULTIPLIER = 1.2;
 
 /** 局部詞綴的 stat hash → 影響的局部加總 */
 const WEAPON_LOCAL: Readonly<Record<string, readonly LocalKey[]>> = {
@@ -167,12 +166,11 @@ function addTo(totals: Partial<Record<LocalKey, number>>, kind: Kind, change: Lo
 function weaponValues(
   base: Extract<Poe1BaseMatch, { kind: 'weapon' }>['base'],
   totals: Totals,
+  multiplier: number,
 ): Partial<Record<PropertyId, number>> {
   const [min, max] = base.physical;
   const physical =
-    ((min + max) / 2 + (totals.physFlat ?? 0)) *
-    (1 + (totals.physInc ?? 0) / 100) *
-    QUALITY_MULTIPLIER;
+    ((min + max) / 2 + (totals.physFlat ?? 0)) * (1 + (totals.physInc ?? 0) / 100) * multiplier;
   const aps = base.attackRate * (1 + (totals.apsInc ?? 0) / 100);
   const hit = physical + (totals.eleFlat ?? 0) + (totals.chaosFlat ?? 0);
   return {
@@ -188,13 +186,12 @@ function weaponValues(
 function armourValues(
   bases: Readonly<Partial<Record<PropertyId, number>>>,
   totals: Totals,
+  multiplier: number,
 ): Partial<Record<PropertyId, number>> {
   return Object.fromEntries(
     DEFENCES.map(({ id, flat, inc }) => [
       id,
-      ((bases[id] ?? 0) + (totals[flat] ?? 0)) *
-        (1 + (totals[inc] ?? 0) / 100) *
-        QUALITY_MULTIPLIER,
+      ((bases[id] ?? 0) + (totals[flat] ?? 0)) * (1 + (totals[inc] ?? 0) / 100) * multiplier,
     ]),
   );
 }
@@ -204,6 +201,7 @@ function armourBases(
   base: Extract<Poe1BaseMatch, { kind: 'armour' }>['base'],
   totals: Totals,
   item: Record<string, unknown>,
+  multiplier: number,
 ): Partial<Record<PropertyId, number>> {
   const extended = isRecord(item.extended) ? item.extended : {};
   return Object.fromEntries(
@@ -214,8 +212,7 @@ function armourBases(
       if (typeof actual !== 'number' || !Number.isFinite(actual) || actual <= 0) {
         return [[id, range[1]]];
       }
-      const inferred =
-        actual / ((1 + (totals[inc] ?? 0) / 100) * QUALITY_MULTIPLIER) - (totals[flat] ?? 0);
+      const inferred = actual / ((1 + (totals[inc] ?? 0) / 100) * multiplier) - (totals[flat] ?? 0);
       return [[id, Math.min(range[1], Math.max(range[0], inferred))]];
     }),
   );
@@ -244,16 +241,35 @@ export function localItemModel(
     for (const change of changes) addTo(next, kind, change);
     return next;
   };
+  const multiplier = qualityMultiplierOf(item);
   if (match.kind === 'weapon') {
     const base = match.base;
-    return { values: (changes = []) => weaponValues(base, withChanges(changes)) };
+    return { values: (changes = []) => weaponValues(base, withChanges(changes), multiplier) };
   }
-  const bases = armourBases(match.base, totals, item);
-  return { values: (changes = []) => armourValues(bases, withChanges(changes)) };
+  const bases = armourBases(match.base, totals, item, multiplier);
+  return { values: (changes = []) => armourValues(bases, withChanges(changes), multiplier) };
 }
 
-/** 官方 `extended` 換算的品質（%）；Craft Plan 補品質的目標 */
+/** 官方 `extended` 至少換算到的品質（%）；Craft Plan 補品質的目標 */
 export const FULL_QUALITY = 20;
+
+/** 物品品質（`properties` 裡的 `Quality: +12%`）；沒有品質欄位時視為 0，讀不到數字時回傳 undefined */
+export function qualityOfItem(item: Record<string, unknown>): number | undefined {
+  const properties = Array.isArray(item.properties) ? item.properties : [];
+  const entry = properties.find(
+    (property) => isRecord(property) && (property.name === 'Quality' || property.type === 6),
+  );
+  if (!isRecord(entry)) return 0;
+  const raw =
+    Array.isArray(entry.values) && Array.isArray(entry.values[0]) ? entry.values[0][0] : undefined;
+  const value = typeof raw === 'string' ? Number(raw.replace(/[^\d.]/g, '')) : NaN;
+  return Number.isFinite(value) ? value : undefined;
+}
+
+/** 官方 `extended` 的品質倍率：max(目前品質, 20%) */
+function qualityMultiplierOf(item: Record<string, unknown>): number {
+  return 1 + Math.max(qualityOfItem(item) ?? 0, FULL_QUALITY) / 100;
+}
 
 /** 品質會放大的屬性：防禦、物理 DPS，以及含物理部分的總 DPS 與單次傷害（元素 DPS 不受品質影響） */
 export const QUALITY_PROPERTIES: ReadonlySet<PropertyId> = new Set<PropertyId>([

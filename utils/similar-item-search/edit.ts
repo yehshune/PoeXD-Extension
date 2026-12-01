@@ -99,7 +99,7 @@ export function setStatRole(
   key: string,
   role: StatRole,
 ): SimilarSearchDraft {
-  return updateStat(draft, key, (stat) => ({ ...stat, role }));
+  return updateStat(draft, key, ({ coveredByProperty: _covered, ...stat }) => ({ ...stat, role }));
 }
 
 /** 縮小到單一詞綴型態；只接受這行在物品上出現過的型態 */
@@ -136,15 +136,51 @@ function updateProperty(
   };
 }
 
-/** 換武器比較方式：只開啟該方式的屬性；這把武器沒有該數值時不變 */
+const DAMAGE_PROPERTY_IDS: ReadonlySet<PropertyId> = new Set(WEAPON_MODES);
+const DEFENCE_PROPERTY_IDS: ReadonlySet<PropertyId> = new Set(['ar', 'ev', 'es', 'ward']);
+
+/** 「不比較」切換的屬性組：武器是四種傷害屬性，防具是防禦屬性 */
+const switchablePropertyIds = (draft: SimilarSearchDraft): ReadonlySet<PropertyId> =>
+  draft.weaponMode ? DAMAGE_PROPERTY_IDS : DEFENCE_PROPERTY_IDS;
+
+/**
+ * 不比較（`off`）武器傷害或防具防禦屬性：該組屬性全部不勾，已反映在屬性裡的局部詞綴
+ * （`coveredByProperty`）恢復成參考；切回比較時武器只勾 `weaponMode`、防具勾回所有防禦，
+ * 局部詞綴再改回忽略。使用者改過角色的詞綴不受影響；沒有可切換的屬性時不變。
+ */
+export function setPropertiesOff(draft: SimilarSearchDraft, off: boolean): SimilarSearchDraft {
+  const ids = switchablePropertyIds(draft);
+  if (!draft.properties.some((property) => ids.has(property.id))) return draft;
+  if (off === Boolean(draft.propertiesOff)) return draft;
+  const { propertiesOff: _previous, ...rest } = draft;
+  const [from, to]: [StatRole, StatRole] = off
+    ? ['ignored', 'reference']
+    : ['reference', 'ignored'];
+  return {
+    ...rest,
+    ...(off ? { propertiesOff: true as const } : {}),
+    properties: draft.properties.map((property) =>
+      ids.has(property.id)
+        ? { ...property, enabled: !off && (!draft.weaponMode || property.id === draft.weaponMode) }
+        : property,
+    ),
+    stats: draft.stats.map((stat) =>
+      stat.coveredByProperty && stat.role === from ? { ...stat, role: to } : stat,
+    ),
+  };
+}
+
+/** 換武器比較方式：只開啟該方式的屬性（從不比較切回時一併恢復）；這把武器沒有該數值時不變 */
 export function setWeaponMode(draft: SimilarSearchDraft, mode: WeaponMode): SimilarSearchDraft {
   if (!draft.weaponMode || !draft.properties.some((property) => property.id === mode)) return draft;
-  const modes: readonly PropertyId[] = WEAPON_MODES;
+  const comparing = setPropertiesOff(draft, false);
   return {
-    ...draft,
+    ...comparing,
     weaponMode: mode,
-    properties: draft.properties.map((property) =>
-      modes.includes(property.id) ? { ...property, enabled: property.id === mode } : property,
+    properties: comparing.properties.map((property) =>
+      DAMAGE_PROPERTY_IDS.has(property.id)
+        ? { ...property, enabled: property.id === mode }
+        : property,
     ),
   };
 }
