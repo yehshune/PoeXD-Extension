@@ -50,13 +50,13 @@ export class ResultPricePresenterAdapter {
   }
 
   /** 目前網域支援匯率換算（僅國際服），供價格與性價比排序判斷，不受行內顯示開關影響。 */
-  isEnabled(): boolean {
+  isPriceAvailable(): boolean {
     return !this.disposed && this.isSupported();
   }
 
   /** 是否在官方結果列行內渲染 `≈` 換算標籤。 */
   private isDisplayEnabled(): boolean {
-    return this.isEnabled() && this.displayEnabled;
+    return this.isPriceAvailable() && this.displayEnabled;
   }
 
   private resetSessionState(): void {
@@ -69,7 +69,7 @@ export class ResultPricePresenterAdapter {
   }
 
   async onFetchBatch(batch: ResultFetchBatch): Promise<void> {
-    if (!this.isEnabled() || !batch.league || !this.scopeActive) return;
+    if (!this.isPriceAvailable() || !batch.league || !this.scopeActive) return;
 
     const isSameSearch = !batch.isNewSearch && batch.searchId === this.activeSearchId;
     if (!isSameSearch) {
@@ -90,7 +90,7 @@ export class ResultPricePresenterAdapter {
     }
   }
 
-  async setEnabled(enabled: boolean): Promise<void> {
+  async setDisplayEnabled(enabled: boolean): Promise<void> {
     this.displayEnabled = enabled;
     if (!this.isDisplayEnabled() || !this.scopeActive) {
       this.comparisons = {};
@@ -160,7 +160,7 @@ export class ResultPricePresenterAdapter {
    * 國際服常駐啟用，僅在非國際服、非一般搜尋、尚未取得匯率或該物品無標價時回傳 undefined。
    */
   getPrimaryPrice(resultId: string): number | undefined {
-    if (!this.isEnabled() || !this.scopeActive || !this.latestRates) return undefined;
+    if (!this.isPriceAvailable() || !this.scopeActive || !this.latestRates) return undefined;
     const listing = this.cache.get(resultId)?.listing as RawListingPrice | undefined;
     const price = listing?.price;
     if (
@@ -199,7 +199,12 @@ export class ResultPricePresenterAdapter {
 
   private async loadAndApply(results: readonly unknown[], searchId: string, league: string) {
     const snapshot = await this.port.loadRates(league);
-    if (!snapshot || !this.isEnabled() || !this.scopeActive || searchId !== this.activeSearchId) {
+    if (
+      !snapshot ||
+      !this.isPriceAvailable() ||
+      !this.scopeActive ||
+      searchId !== this.activeSearchId
+    ) {
       return;
     }
     this.latestRates = snapshot;

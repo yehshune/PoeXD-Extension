@@ -14,6 +14,8 @@ const props = defineProps<{
   currencyName?: string;
   /** 已售出時加刪除線 */
   struck?: boolean;
+  /** 整塊標價的懸停提示（例如換算參考價）；提供時優先顯示於外層且不讓通貨圖示蓋掉 */
+  tooltip?: string;
 }>();
 
 const text = computed(() =>
@@ -25,13 +27,14 @@ const text = computed(() =>
   <span
     class="inline-flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-section-title)] font-bold tabular-nums leading-none text-foreground"
     :class="{ 'line-through': struck }"
+    :title="tooltip"
   >
     {{ text }}
     <img
       v-if="icon"
       :src="icon"
       :alt="currency"
-      :title="currencyName ?? currency"
+      :title="tooltip ? undefined : (currencyName ?? currency)"
       class="size-[var(--control-icon-lg)] object-contain"
       referrerpolicy="no-referrer"
       draggable="false"

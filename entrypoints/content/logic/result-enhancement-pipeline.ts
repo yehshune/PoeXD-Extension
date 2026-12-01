@@ -141,7 +141,7 @@ export class ResultEnhancementHost {
         scope: 'search-normal',
         apply: (target) => this.priceAdapter.apply(target),
         applyPreferences: async (snapshot) => {
-          await this.priceAdapter.setEnabled(snapshot.enablePriceComparison);
+          await this.priceAdapter.setDisplayEnabled(snapshot.enablePriceComparison);
           this.priceAdapter.refreshLocale();
         },
         onScopeActiveChange: (active) => this.priceAdapter.onScopeActiveChange(active),
@@ -165,8 +165,8 @@ export class ResultEnhancementHost {
         applyPreferences: (snapshot) => {
           this.sortAdapter.setEnabled(
             version === 'poe1'
-              ? this.priceAdapter.isEnabled()
-              : snapshot.enableItemNormalizer || this.priceAdapter.isEnabled(),
+              ? this.priceAdapter.isPriceAvailable()
+              : snapshot.enableItemNormalizer || this.priceAdapter.isPriceAvailable(),
           );
           this.sortAdapter.syncSupport();
           this.sortAdapter.refreshLocale();

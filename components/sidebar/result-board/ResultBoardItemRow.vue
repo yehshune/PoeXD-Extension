@@ -352,7 +352,7 @@ onBeforeUnmount(stopObserving);
           :icon="currency?.icon"
           :currency-name="currency?.name"
           :struck="mark === 'sold'"
-          :title="convertedTooltip"
+          :tooltip="convertedTooltip"
           data-board-entry-price
         />
         <span

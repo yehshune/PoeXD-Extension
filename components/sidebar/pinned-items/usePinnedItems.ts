@@ -23,6 +23,7 @@ import {
   type PinnedItemSnapshot,
 } from '@/utils/pinned-items';
 import { isPobExportableItem } from '@/utils/pob-item-text';
+import { getPreferences } from '@/utils/preferences';
 import { getPoeVersion, getTradeLeague } from '@/utils/trade-context';
 import { getTradeResultCache } from '@/utils/trade-result-cache';
 
@@ -61,16 +62,15 @@ export function usePinnedItems() {
   const states = ref<Record<string, PinnedItemTransientState>>({});
   const currentLeague = getTradeLeague();
   const currentOrigin = window.location.origin;
-  const {
-    enablePriceComparison,
-    rates: currencyRates,
-    ensureRates: ensureCurrencyRates,
-  } = useCurrencyRates({
+  const enablePriceComparison = ref(true);
+  const { rates: currencyRates, ensureRates: ensureCurrencyRates } = useCurrencyRates({
     version,
     resolveLeague: () => currentLeague,
   });
   let pobExporter: PobItemExporter | undefined;
   let unsubscribe: (() => void) | undefined;
+  let unsubscribePrefs: (() => void) | undefined;
+  let disposed = false;
 
   const visibleItems = computed(() =>
     showAllLeagues.value || !currentLeague
@@ -103,6 +103,12 @@ export function usePinnedItems() {
   };
 
   onMounted(() => {
+    void getPreferences(version).then((outcome) => {
+      if (disposed || !outcome.ok) return;
+      unsubscribePrefs = outcome.value.subscribe((snapshot) => {
+        enablePriceComparison.value = snapshot.enablePriceComparison;
+      });
+    });
     unsubscribe = client.subscribe((next) => {
       items.value = next;
       reconcileSoldStates(next);
@@ -116,7 +122,9 @@ export function usePinnedItems() {
       .catch((error: unknown) => console.warn('[PoeXD] 讀取釘選清單失敗:', error));
   });
   onUnmounted(() => {
+    disposed = true;
     unsubscribe?.();
+    unsubscribePrefs?.();
   });
 
   const sameRealm = (item: PinnedItemSnapshot) => isSameRealm(item, currentOrigin);

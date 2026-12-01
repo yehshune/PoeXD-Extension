@@ -101,15 +101,10 @@ const primaryCurrency = computed(() =>
 const readablePriceSummary = computed(() => {
   const summary = priceSummary.value;
   if (!summary) return undefined;
-  const min = resolveReadableConvertedPrice(summary.min, rates.value, version) ?? {
-    amount: summary.min,
-    currency: summary.currency,
+  return {
+    min: resolveReadableConvertedPrice(summary.min, summary.currency, rates.value, version),
+    median: resolveReadableConvertedPrice(summary.median, summary.currency, rates.value, version),
   };
-  const median = resolveReadableConvertedPrice(summary.median, rates.value, version) ?? {
-    amount: summary.median,
-    currency: summary.currency,
-  };
-  return { min, median };
 });
 
 const LOAD_PRESETS = [10, 20, 30, 50, 'all'] as const;

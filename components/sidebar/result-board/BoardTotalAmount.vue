@@ -18,11 +18,11 @@ const version = getPoeVersion();
 
 const convertedTotal = computed(() => {
   if (props.total.kind !== 'converted') return undefined;
-  return (
-    resolveReadableConvertedPrice(props.total.amount, props.rates, version) ?? {
-      amount: props.total.amount,
-      currency: props.total.currency,
-    }
+  return resolveReadableConvertedPrice(
+    props.total.amount,
+    props.total.currency,
+    props.rates,
+    version,
   );
 });
 </script>

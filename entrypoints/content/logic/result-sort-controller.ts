@@ -52,7 +52,7 @@ export interface SortExtraControl {
 }
 
 export interface SortPriceSource {
-  isEnabled(): boolean;
+  isPriceAvailable(): boolean;
   getPrimaryPrice(id: string): number | undefined;
 }
 
@@ -165,9 +165,9 @@ export class ResultSortControllerAdapter {
   private isFeatureActive(): boolean {
     if (!this.enabled || !this.scopeActive || this.paused) return false;
     if (this.version === 'poe1') {
-      return this.priceSource.isEnabled();
+      return this.priceSource.isPriceAvailable();
     }
-    return this.hasActiveStats() || this.priceSource.isEnabled();
+    return this.hasActiveStats() || this.priceSource.isPriceAvailable();
   }
 
   onRatesUpdated(): void {
@@ -237,7 +237,7 @@ export class ResultSortControllerAdapter {
       return;
     }
 
-    const priceDisabled = !this.priceSource.isEnabled();
+    const priceDisabled = !this.priceSource.isPriceAvailable();
     const statsDisabled = !this.hasActiveStats();
     if (
       (priceDisabled && isPriceDependentSortMode(this.sortMode)) ||
@@ -279,7 +279,7 @@ export class ResultSortControllerAdapter {
 
   setSortMode(mode: SortMode): void {
     if (!this.isFeatureActive()) return;
-    if (isPriceDependentSortMode(mode) && !this.priceSource.isEnabled()) return;
+    if (isPriceDependentSortMode(mode) && !this.priceSource.isPriceAvailable()) return;
     if (isStatDependentSortMode(mode) && !this.hasActiveStats()) return;
 
     this.sortMode = mode;
@@ -427,7 +427,7 @@ export class ResultSortControllerAdapter {
       titleText: t('normalizer.activeSort', { label: currentSortOpt?.label || '' }),
       headerText: t('normalizer.btn.sortHeader'),
       isActive: this.sortMode !== 'default',
-      hiddenKeys: !this.priceSource.isEnabled() ? PRICE_DEPENDENT_SORT_MODES : undefined,
+      hiddenKeys: !this.priceSource.isPriceAvailable() ? PRICE_DEPENDENT_SORT_MODES : undefined,
     });
 
     syncSortToolbarStates(this.doc, states);
@@ -478,7 +478,7 @@ export class ResultSortControllerAdapter {
   private reorderDomRows(container: Element): void {
     if (this.isReordering) return;
     if (!this.scopeActive && this.originalOrder.length === 0) return;
-    if (isPriceDependentSortMode(this.sortMode) && !this.priceSource.isEnabled()) return;
+    if (isPriceDependentSortMode(this.sortMode) && !this.priceSource.isPriceAvailable()) return;
     if (isStatDependentSortMode(this.sortMode) && !this.hasActiveStats()) return;
 
     const rows = collectResultRows(container);

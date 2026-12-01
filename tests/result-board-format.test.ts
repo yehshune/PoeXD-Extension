@@ -66,8 +66,10 @@ describe('currencyDisplayOf', () => {
     expect(currencyDisplayOf('alch', learned, 'poe1')).toEqual(learned.alch);
     expect(currencyDisplayOf('chaos', learned, 'poe1')?.icon).toContain('46a2347805');
     expect(currencyDisplayOf('divine', learned, 'poe1')?.icon).toContain('ec48896769');
+    expect(currencyDisplayOf('exalted', learned, 'poe1')?.icon).toContain('33f2656aea');
     expect(currencyDisplayOf('chaos', learned, 'poe2')?.icon).toContain('c0ca392a78');
     expect(currencyDisplayOf('divine', learned, 'poe2')?.icon).toContain('2986e220b3');
+    expect(currencyDisplayOf('exalted', learned, 'poe2')?.icon).toContain('ad7c366789');
     expect(currencyDisplayOf('mystery', learned, 'poe2')).toBeUndefined();
     expect(currencyDisplayOf(undefined, learned, 'poe2')).toBeUndefined();
   });

@@ -891,12 +891,15 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     expect(container.querySelector('[data-board-price-summary]')).not.toBeNull();
     expect(container.querySelector('[data-board-no-conversion]')).toBeNull();
 
-    // 看板列不顯示行內 ≈ 換算價，改以標價 title 提示換算參考值
+    // 看板列不顯示行內 ≈ 換算價，改以標價 title 提示換算參考值（且內層通貨圖示不蓋掉外層提示）
     expect(container.querySelector('[data-board-entry-converted]')).toBeNull();
     const chaosRowPrice = container.querySelector<HTMLElement>(
       '[data-board-entry-id="r3"] [data-board-entry-price]',
     );
     expect(chaosRowPrice?.getAttribute('title')).toContain('1.5');
+    expect(
+      chaosRowPrice?.querySelector('[data-result-price-icon]')?.getAttribute('title'),
+    ).toBeNull();
 
     // Filter with min price 100c -> 1 divine (200c) and 300c remain
     await setPriceMin('100');
