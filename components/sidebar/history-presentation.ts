@@ -207,17 +207,9 @@ export async function deriveHistoryCriteriaHint(
   version: PoeVersion,
   displayName?: string,
 ): Promise<string> {
-  if (!url || isLegacyTradeSearchUrl(url)) return '';
-  try {
-    const [decoded] = await Promise.all([
-      decodeTradeSearchUrl(url),
-      loadTradeDictionaries(version).catch(() => {}),
-    ]);
-    if (!decoded) return '';
-    return formatHistoryCriteriaHintFromQuery(decoded.query, version, displayName);
-  } catch {
-    return '';
-  }
+  if (!url) return '';
+  const batch = await deriveHistoryCriteriaHintsBatch([{ url, displayName }], version);
+  return batch[url] ?? '';
 }
 
 export async function deriveHistoryCriteriaHintsBatch(

@@ -76,7 +76,9 @@
             </DropdownMenuItem>
             <DropdownMenuItem
               data-history-action="clear-unbookmarked"
-              :disabled="!bookmarksLoaded || unbookmarkedHistoryEntries.length === 0"
+              :disabled="
+                isInitialLoading || !bookmarksLoaded || unbookmarkedHistoryEntries.length === 0
+              "
               @click="clearUnbookmarkedHistory"
             >
               <Trash2 class="text-muted-foreground" />
@@ -877,6 +879,16 @@ export default defineComponent({
       }
     };
 
+    watch(history, (entries) => {
+      const activeIds = new Set(entries.map((entry) => entry.id));
+      for (const id of Object.keys(activatedActionRowIds)) {
+        if (!activeIds.has(id)) delete activatedActionRowIds[id];
+      }
+      if (openRowMenuId.value && !activeIds.has(openRowMenuId.value)) {
+        openRowMenuId.value = null;
+      }
+    });
+
     onMounted(async () => {
       syncCurrentPageRoute();
       if (typeof window !== 'undefined') {
@@ -899,13 +911,16 @@ export default defineComponent({
       const initialBookmarksRead = refreshBookmarks();
 
       try {
-        await Promise.allSettled([prefPromise, initialDomainRead, initialBookmarksRead]);
+        await Promise.allSettled([initialDomainRead, initialBookmarksRead]);
         if (isUnmounted) return;
         await resolvePendingCriteriaKeys(history.value, bookmarks.value);
         if (isUnmounted) return;
-        if (disambiguationEntryIds.value.size > 0) {
-          await resolvePendingCriteriaHints(filteredHistory.value, disambiguationEntryIds.value);
-        }
+        await Promise.allSettled([
+          prefPromise,
+          disambiguationEntryIds.value.size > 0
+            ? resolvePendingCriteriaHints(filteredHistory.value, disambiguationEntryIds.value)
+            : Promise.resolve(),
+        ]);
       } finally {
         if (!isUnmounted) {
           isInitialLoading.value = false;
@@ -1070,7 +1085,7 @@ export default defineComponent({
     };
 
     const clearUnbookmarkedHistory = async () => {
-      if (!bookmarksLoaded.value) return;
+      if (isInitialLoading.value || !bookmarksLoaded.value) return;
       // 等條件比對解析完，避免把「ID 不同但條件相同」的已收藏紀錄當成未收藏刪掉
       await criteriaKeysReady;
       const entryIds = unbookmarkedHistoryEntries.value.map((h) => h.id);

@@ -10,24 +10,32 @@ import {
 import { getTradeVersionProfile, type PoeVersion } from './trade-context';
 import { t } from './i18n';
 
+function decodeBase64UrlToBinary(hash: string): string | null {
+  if (typeof hash !== 'string' || hash.length < 4) return null;
+  try {
+    let base64 = hash.replace(/-/g, '+').replace(/_/g, '/');
+    while (base64.length % 4) base64 += '=';
+    return atob(base64);
+  } catch {
+    return null;
+  }
+}
+
+function hasGzipMagicHeader(binary: string | null): binary is string {
+  return (
+    binary !== null &&
+    binary.length >= 3 &&
+    binary.charCodeAt(0) === 0x1f &&
+    binary.charCodeAt(1) === 0x8b &&
+    binary.charCodeAt(2) === 0x08
+  );
+}
+
 /**
  * 檢查 Base64URL 字串是否為合法的 Gzip 格式（包含 0x1f, 0x8b, 0x08 magic header）
  */
 export function isGzipHash(hash: string): boolean {
-  if (typeof hash !== 'string' || hash.length < 4) return false;
-  try {
-    let base64 = hash.replace(/-/g, '+').replace(/_/g, '/');
-    while (base64.length % 4) base64 += '=';
-    const binary = atob(base64);
-    if (binary.length < 3) return false;
-    return (
-      binary.charCodeAt(0) === 0x1f &&
-      binary.charCodeAt(1) === 0x8b &&
-      binary.charCodeAt(2) === 0x08
-    );
-  } catch {
-    return false;
-  }
+  return hasGzipMagicHeader(decodeBase64UrlToBinary(hash));
 }
 
 const DECODED_GZIP_QUERY_CACHE_LIMIT = 1024;
@@ -63,40 +71,6 @@ function parseDecodedQueryJson(text: string | null): any | null {
   }
 }
 
-function decompressGzipBase64UrlToText(hash: string): Promise<string | null> {
-  const cached = getCachedDecodedGzipText(hash);
-  if (cached !== undefined) return Promise.resolve(cached);
-  const pending = inflightGzipDecode.get(hash);
-  if (pending) return pending;
-
-  const task = (async (): Promise<string | null> => {
-    try {
-      let base64 = hash.replace(/-/g, '+').replace(/_/g, '/');
-      while (base64.length % 4) base64 += '=';
-      const binary = atob(base64);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) {
-        bytes[i] = binary.charCodeAt(i);
-      }
-      const stream = new Blob([bytes]).stream();
-      const decompressedStream = stream.pipeThrough(new DecompressionStream('gzip'));
-      const response = new Response(decompressedStream);
-      const text = await response.text();
-      const validated = parseDecodedQueryJson(text) ? text : null;
-      setCachedDecodedGzipText(hash, validated);
-      return validated;
-    } catch {
-      setCachedDecodedGzipText(hash, null);
-      return null;
-    } finally {
-      inflightGzipDecode.delete(hash);
-    }
-  })();
-
-  inflightGzipDecode.set(hash, task);
-  return task;
-}
-
 /** 測試用：清除 gzip 查詢解碼快取，避免不同測試之間互相影響 */
 export function resetDecodedGzipQueryCacheForTests(): void {
   decodedGzipTextCache.clear();
@@ -108,14 +82,45 @@ export function resetDecodedGzipQueryCacheForTests(): void {
  * 若為舊版短網址（非 Gzip 格式）或解碼失敗，回傳 null（明確不支援舊版短網址）
  *
  * 解壓後的 JSON 原文以有上限的 LRU 快取並去重並發請求，避免同一搜尋 ID 在書籤比對、
- * 歷史副標與條件預覽之間重複建立 DecompressionStream；每次回傳皆重新 JSON.parse 以防呼叫端原地修改。
+ * 歷史副標與條件預覽之間重複建立 DecompressionStream；每次回傳皆提供獨立物件以防呼叫端原地修改。
  */
 export async function decodeGzipBase64UrlToQuery(hash: string): Promise<any | null> {
-  if (!isGzipHash(hash)) return null;
+  if (typeof hash !== 'string' || hash.length < 4) return null;
   const cached = getCachedDecodedGzipText(hash);
   if (cached !== undefined) return parseDecodedQueryJson(cached);
-  const text = await decompressGzipBase64UrlToText(hash);
-  return parseDecodedQueryJson(text);
+
+  const pending = inflightGzipDecode.get(hash);
+  if (pending) return parseDecodedQueryJson(await pending);
+
+  const binary = decodeBase64UrlToBinary(hash);
+  if (!hasGzipMagicHeader(binary)) return null;
+
+  let firstParsed: any | null = null;
+  const task = (async (): Promise<string | null> => {
+    try {
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      const stream = new Blob([bytes]).stream();
+      const decompressedStream = stream.pipeThrough(new DecompressionStream('gzip'));
+      const response = new Response(decompressedStream);
+      const text = await response.text();
+      firstParsed = parseDecodedQueryJson(text);
+      const validated = firstParsed ? text : null;
+      setCachedDecodedGzipText(hash, validated);
+      return validated;
+    } catch {
+      setCachedDecodedGzipText(hash, null);
+      return null;
+    } finally {
+      inflightGzipDecode.delete(hash);
+    }
+  })();
+
+  inflightGzipDecode.set(hash, task);
+  await task;
+  return firstParsed;
 }
 
 /**

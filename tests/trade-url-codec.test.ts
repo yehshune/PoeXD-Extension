@@ -58,7 +58,7 @@ describe('trade-url-codec (extension)', () => {
       expect(await decodeGzipBase64UrlToQuery('X8QWk6')).toBeNull();
     });
 
-    it('快取解壓結果並去重並發請求，且每次回傳獨立物件避免呼叫端汙染快取', async () => {
+    it('快取解壓結果並去重並發請求，快取命中不再重做 atob，且每次回傳獨立物件避免呼叫端汙染快取', async () => {
       resetDecodedGzipQueryCacheForTests();
       const hash = createGzipHash(sampleQuery);
       const OriginalDecompressionStream = globalThis.DecompressionStream;
@@ -69,6 +69,8 @@ describe('trade-url-codec (extension)', () => {
           streamCount += 1;
         }
       }
+      const atobSpy = vi.spyOn(globalThis, 'atob');
+      const jsonParseSpy = vi.spyOn(JSON, 'parse');
       vi.stubGlobal('DecompressionStream', CountingDecompressionStream);
       try {
         const [first, second] = await Promise.all([
@@ -78,13 +80,20 @@ describe('trade-url-codec (extension)', () => {
         expect(first).toEqual(sampleQuery);
         expect(second).toEqual(sampleQuery);
         expect(streamCount).toBe(1);
+        expect(atobSpy).toHaveBeenCalledTimes(1);
+        // 首次解碼 1 次 JSON.parse + 並發請求獨立物件 1 次 JSON.parse
+        expect(jsonParseSpy).toHaveBeenCalledTimes(2);
 
-        // 原地修改不應影響後續快取命中結果
+        // 原地修改不應影響後續快取命中結果，且快取命中不再呼叫 atob / DecompressionStream
         first.query.name = 'MUTATED';
         const third = await decodeGzipBase64UrlToQuery(hash);
         expect(third).toEqual(sampleQuery);
         expect(streamCount).toBe(1);
+        expect(atobSpy).toHaveBeenCalledTimes(1);
+        expect(jsonParseSpy).toHaveBeenCalledTimes(3);
       } finally {
+        atobSpy.mockRestore();
+        jsonParseSpy.mockRestore();
         vi.unstubAllGlobals();
         resetDecodedGzipQueryCacheForTests();
       }

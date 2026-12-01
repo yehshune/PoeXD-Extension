@@ -115,14 +115,16 @@ vi.mock('@/components/sidebar/history-domain-feed', () => ({
   },
 }));
 
+const getPreferencesMock = vi.fn(async () => ({
+  ok: true,
+  value: {
+    sidebarPosition: 'left',
+    subscribe: vi.fn(() => () => {}),
+  },
+}));
+
 vi.mock('@/utils/preferences', () => ({
-  getPreferences: vi.fn(async () => ({
-    ok: true,
-    value: {
-      sidebarPosition: 'left',
-      subscribe: vi.fn(() => () => {}),
-    },
-  })),
+  getPreferences: (...args: any[]) => getPreferencesMock(...args),
 }));
 
 import HistoryPane from '@/components/sidebar/HistoryPane.vue';
@@ -897,6 +899,77 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       expect(row?.querySelector('[data-test="history-bookmarked-indicator"]')).not.toBeNull();
       expect(row?.querySelector('a')?.textContent?.trim()).toBe('已收藏魔血');
       expect(row?.querySelector('.history-row-actions')).toBeNull();
+    });
+
+    it('blocks clearUnbookmarkedHistory while initial loading is still pending even if bookmarks have settled', async () => {
+      const query = {
+        query: { status: { option: 'online' }, name: 'Headhunter' },
+        sort: { price: 'asc' },
+      };
+      const encode = (value: unknown, level: number, osByte: number) => {
+        const bytes = gzipSync(Buffer.from(JSON.stringify(value)), { level });
+        bytes[9] = osByte;
+        return bytes.toString('base64url');
+      };
+      const bookmarkId = encode(query, 6, 0x0a);
+      const historyId = encode(query, 9, 0x03);
+
+      historyEntriesMock.value = [
+        {
+          id: 'hist-guarded',
+          searchRecordId: `poe1:standard:${historyId}`,
+          url: `https://www.pathofexile.com/trade/search/Standard/${historyId}`,
+          name: '未命名搜尋',
+          visitedAt: Date.now() - 1000,
+        },
+      ];
+      bookmarkGroupsMock.value = [{ id: 'g-1', name: '主力裝備', order: 0 }];
+      bookmarksMock.value = [
+        {
+          id: 'bm-guarded',
+          name: '已收藏獵首',
+          groupId: 'g-1',
+          order: 0,
+          url: `https://www.pathofexile.com/trade/search/Standard/${bookmarkId}`,
+          searchRecordId: `poe1:standard:${bookmarkId}`,
+        },
+      ];
+
+      let resolvePrefs!: (value: any) => void;
+      getPreferencesMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolvePrefs = resolve;
+          }),
+      );
+
+      const confirmSpy = vi.fn(async () => true);
+      (window as any).poexdConfirm = confirmSpy;
+
+      app = createApp(HistoryPane);
+      const vm: any = app.mount(container);
+      await flushPromises();
+      await nextTick();
+
+      // 歷史與書籤已回來，但偏好尚未就緒 -> 仍在 isInitialLoading，不可執行清除未收藏
+      expect(vm.bookmarksLoaded).toBe(true);
+      expect(vm.isInitialLoading).toBe(true);
+      await vm.clearUnbookmarkedHistory();
+      expect(confirmSpy).not.toHaveBeenCalled();
+      expect(historyEntriesMock.value).toHaveLength(1);
+
+      resolvePrefs({
+        ok: true,
+        value: { sidebarPosition: 'left', subscribe: vi.fn(() => () => {}) },
+      });
+      await vi.waitFor(() => {
+        expect(vm.isInitialLoading).toBe(false);
+      });
+
+      // 初次載入完成後，該項目已配對到書籤，清除未收藏也不會誤刪它
+      await vm.clearUnbookmarkedHistory();
+      expect(confirmSpy).not.toHaveBeenCalled();
+      expect(historyEntriesMock.value).toHaveLength(1);
     });
   });
 });
