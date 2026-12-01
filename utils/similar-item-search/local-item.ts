@@ -107,6 +107,38 @@ export function isWeaponDamageLocal(category: string, statId: string): boolean {
   );
 }
 
+/** 防具局部加總 → 反映在哪個防禦屬性 */
+const ARMOUR_KEY_PROPERTY: Readonly<Partial<Record<LocalKey, PropertyId>>> = {
+  arFlat: 'ar',
+  arInc: 'ar',
+  evFlat: 'ev',
+  evInc: 'ev',
+  esFlat: 'es',
+  esInc: 'es',
+  wardFlat: 'ward',
+  wardInc: 'ward',
+};
+
+/**
+ * 這條防具詞綴是否已經完全反映在草稿的防禦屬性裡（局部的平加與增幅防禦）。
+ * 混合詞綴要每一種防禦都有對應屬性才算，例如護甲＋能量護盾增幅需要兩個屬性都在。
+ */
+export function isArmourDefenceLocal(
+  category: string,
+  statId: string,
+  properties: ReadonlySet<PropertyId>,
+): boolean {
+  if (kindOfCategory(category) !== 'armour') return false;
+  const keys = localKeysOf('armour', statId);
+  return (
+    keys.length > 0 &&
+    keys.every((key) => {
+      const property = ARMOUR_KEY_PROPERTY[key];
+      return property !== undefined && properties.has(property);
+    })
+  );
+}
+
 /** 這個類別上，這條詞綴是否為局部武器 / 防具詞綴，以及是平加還是增幅 */
 export function localModKind(category: string, statId: string): 'flat' | 'increased' | undefined {
   const kind = kindOfCategory(category);

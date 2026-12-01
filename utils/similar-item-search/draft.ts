@@ -3,12 +3,13 @@
  */
 import { catalystOfItem, isCatalystJewellery } from './catalyst';
 import { categoryOfTradeItem } from './category';
-import { isWeaponDamageLocal } from './local-item';
+import { isArmourDefenceLocal, isWeaponDamageLocal } from './local-item';
 import { deriveArmourProperties, deriveWeaponProperties } from './properties';
 import { deriveDraftStats } from './stats';
 import {
   DEFAULT_SIMILAR_TOLERANCE,
   WEAPON_MODES,
+  type DraftProperty,
   type DraftStat,
   type PropertyId,
   type SimilarSearchContext,
@@ -35,24 +36,27 @@ export function isSimilarSearchEligible(
   );
 }
 
+const DAMAGE_PROPERTIES: readonly PropertyId[] = WEAPON_MODES;
+
 /**
- * 武器有 DPS／單次傷害可比時，局部增傷、平加傷害與攻速已經反映在那個數值裡：預設不帶入，
- * 避免同一份傷害在相似度與放寬條件裡算兩次（暴擊等其他詞綴照常）。
+ * 已經反映在屬性數值裡的局部詞綴預設不帶入，避免同一份數值在相似度與放寬條件裡算兩次：
+ * 武器有 DPS／單次傷害可比時的局部增傷、平加傷害與攻速（暴擊照常），
+ * 以及防具有對應防禦屬性時的局部平加／增幅護甲、閃避、能量護盾、結界。
  */
-function withoutWeaponDamageLocals(
+function withoutPropertyLocals(
   stats: DraftStat[],
   category: string,
-  hasDamageProperty: boolean,
+  properties: readonly DraftProperty[],
 ): DraftStat[] {
-  if (!hasDamageProperty) return stats;
+  const ids = new Set(properties.map((property) => property.id));
+  const hasDamageProperty = DAMAGE_PROPERTIES.some((id) => ids.has(id));
+  const covered = (key: string): boolean =>
+    (hasDamageProperty && isWeaponDamageLocal(category, key)) ||
+    isArmourDefenceLocal(category, key, ids);
   return stats.map((stat) =>
-    stat.role === 'reference' && isWeaponDamageLocal(category, stat.key)
-      ? { ...stat, role: 'ignored' }
-      : stat,
+    stat.role === 'reference' && covered(stat.key) ? { ...stat, role: 'ignored' } : stat,
   );
 }
-
-const DAMAGE_PROPERTIES: readonly PropertyId[] = WEAPON_MODES;
 
 /** 稀有的武器、防具、飾品與珠寶才產生草稿；其他物品回傳 null */
 export function createSimilarSearchDraft(
@@ -68,6 +72,11 @@ export function createSimilarSearchDraft(
   const weapon = category.startsWith(WEAPON_PREFIX)
     ? deriveWeaponProperties(item, tolerance, context.weaponMode)
     : undefined;
+  const properties = weapon
+    ? weapon.properties
+    : category.startsWith(ARMOUR_PREFIX)
+      ? deriveArmourProperties(item, tolerance)
+      : [];
   return {
     version: context.version,
     category,
@@ -76,7 +85,7 @@ export function createSimilarSearchDraft(
     goal: context.goal ?? 'comparable',
     tolerance,
     status: context.status ?? INSTANT_BUYOUT,
-    stats: withoutWeaponDamageLocals(
+    stats: withoutPropertyLocals(
       deriveDraftStats(item, {
         version: context.version,
         tolerance,
@@ -84,14 +93,10 @@ export function createSimilarSearchDraft(
         ...(catalyst ? { catalyst } : {}),
       }),
       category,
-      Boolean(weapon?.properties.some((property) => DAMAGE_PROPERTIES.includes(property.id))),
+      properties,
     ),
     ...(weapon ? { weaponMode: weapon.weaponMode } : {}),
-    properties: weapon
-      ? weapon.properties
-      : category.startsWith(ARMOUR_PREFIX)
-        ? deriveArmourProperties(item, tolerance)
-        : [],
+    properties,
     ...(catalyst ? { catalyst } : {}),
   };
 }

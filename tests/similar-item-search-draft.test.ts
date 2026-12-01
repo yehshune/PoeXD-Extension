@@ -443,6 +443,31 @@ describe('createSimilarSearchDraft：武器與防具屬性', () => {
     expect(createSimilarSearchDraft(poe1Chest, contextFor('poe1'))?.weaponMode).toBeUndefined();
   });
 
+  it('防具的局部防禦詞綴已反映在防禦屬性裡：有對應屬性時預設不帶，其他詞綴照常', () => {
+    const chest = {
+      ...poe1Chest,
+      explicitMods: [
+        mod('+60 to Armour', 'explicit.stat_3484657501', 'explicit', 'P1'),
+        mod('50% increased Armour and Energy Shield', 'explicit.stat_3321629045', 'explicit', 'P1'),
+        mod('+30 to maximum Energy Shield', 'explicit.stat_4052037485', 'explicit', 'P2'),
+        mod('+40 to Evasion Rating', 'explicit.stat_53045048', 'explicit', 'P1'),
+        mod('+90 to maximum Life', 'explicit.stat_3299347043', 'explicit', 'P1'),
+      ],
+      extended: { ar: 500, es: 200 },
+    };
+    const draft = createSimilarSearchDraft(chest, contextFor('poe1'));
+    expect(statOf(draft, 'explicit.stat_3484657501')?.role).toBe('ignored');
+    expect(statOf(draft, 'explicit.stat_3321629045')?.role).toBe('ignored');
+    expect(statOf(draft, 'explicit.stat_4052037485')?.role).toBe('ignored');
+    // 物品沒有閃避屬性可比，閃避詞綴仍是參考
+    expect(statOf(draft, 'explicit.stat_53045048')?.role).toBe('reference');
+    expect(statOf(draft, 'pseudo.pseudo_total_life')?.role).toBe('reference');
+
+    // 沒有任何防禦數值（例如 PoB 物品缺防禦）時照原規則帶入
+    const bare = createSimilarSearchDraft({ ...chest, extended: {} }, contextFor('poe1'));
+    expect(statOf(bare, 'explicit.stat_3484657501')?.role).toBe('reference');
+  });
+
   it('切換比較方式、開關屬性與自訂門檻', () => {
     const draft = createSimilarSearchDraft(poe2Weapon, contextFor('poe2'));
     if (!draft) throw new Error('no draft');
