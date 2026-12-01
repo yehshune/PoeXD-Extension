@@ -19,6 +19,7 @@
     />
     <TooltipContent
       v-if="open"
+      data-search-preview-tooltip
       :side="side"
       align="start"
       :side-offset="10"

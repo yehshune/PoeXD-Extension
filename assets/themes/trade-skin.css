@@ -873,11 +873,14 @@
     0 12px 28px rgb(0 0 0 / 0.5);
 }
 
-/* 大面板（物品預覽、對話框、找相似）：和側欄同一個底，裡面的標籤格與控制項才會照同一套階梯分層 */
-:host([data-poexd-theme]) [data-slot='popover-content']:has([data-item-preview]),
+/* 大面板（物品預覽、對話框、找相似）：和側欄同一個底，裡面的標籤格與控制項才會照同一套階梯分層。
+ * data-item-preview 掛在 popover-content 本身（ItemPreviewPopover），所以用複合選擇器而非 :has() */
+:host([data-poexd-theme]) [data-slot='popover-content'][data-item-preview],
+:host([data-poexd-theme]) [data-slot='tooltip-content'][data-search-preview-tooltip],
 :host([data-poexd-theme]) [data-slot='dialog-content'],
 :host([data-poexd-theme]) [data-similar-panel],
-[data-poexd-theme] [data-slot='popover-content']:has([data-item-preview]),
+[data-poexd-theme] [data-slot='popover-content'][data-item-preview],
+[data-poexd-theme] [data-slot='tooltip-content'][data-search-preview-tooltip],
 [data-poexd-theme] [data-slot='dialog-content'],
 [data-poexd-theme] [data-similar-panel] {
   border-color: var(--pxd-o-line);
@@ -939,6 +942,12 @@
   border: 1px solid var(--pxd-o-edge-strong);
   background-color: var(--pxd-o-well);
   color: var(--pxd-o-title);
+}
+
+/* 書籤／歷史的懸停搜尋預覽是大面板（底色見上方大面板規則），內文回到一般文字色 */
+:host([data-poexd-theme]) [data-slot='tooltip-content'][data-search-preview-tooltip],
+[data-poexd-theme] [data-slot='tooltip-content'][data-search-preview-tooltip] {
+  color: var(--pxd-o-text);
 }
 
 :host([data-poexd-theme]) [data-slot='dialog-header'],
