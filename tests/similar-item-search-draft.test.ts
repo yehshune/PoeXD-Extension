@@ -530,6 +530,57 @@ describe('createSimilarSearchDraft：武器與防具屬性', () => {
       expect(statOf(on, 'explicit.stat_53045048')?.role).toBe('ignored');
     });
 
+    it('物品上沒有影響 DPS／防禦的局部詞綴時預設為不比，仍可切回比較', () => {
+      const casterSword = createSimilarSearchDraft(
+        {
+          ...sword,
+          explicitMods: [
+            mod('+90 to maximum Life', 'explicit.stat_3299347043', 'explicit', 'P1'),
+            mod(
+              '25% increased Critical Strike Chance',
+              'explicit.stat_2375316951',
+              'explicit',
+              'P1',
+            ),
+          ],
+        },
+        contextFor('poe1'),
+      )!;
+      expect(casterSword.propertiesOff).toBe(true);
+      expect(enabledIds(casterSword)).toEqual([]);
+      expect(enabledIds(setWeaponMode(casterSword, 'pdps'))).toEqual(['pdps']);
+
+      const lifeChest = createSimilarSearchDraft(
+        {
+          ...chest,
+          explicitMods: [mod('+90 to maximum Life', 'explicit.stat_3299347043', 'explicit', 'P1')],
+        },
+        contextFor('poe1'),
+      )!;
+      expect(lifeChest.propertiesOff).toBe(true);
+      expect(enabledIds(setPropertiesOff(lifeChest, false))).toEqual(['ev']);
+
+      // 有相關局部詞綴（即使階級低、預設不參考）就照常比較
+      const lowTier = createSimilarSearchDraft(
+        {
+          ...chest,
+          explicitMods: [mod('+18 to Evasion Rating', 'explicit.stat_53045048', 'explicit', 'P10')],
+        },
+        contextFor('poe1'),
+      );
+      expect(lowTier?.propertiesOff).toBeUndefined();
+    });
+
+    it('沒有該組屬性可比時也是不比', () => {
+      const bareSword = createSimilarSearchDraft(
+        { ...sword, extended: {}, properties: [] },
+        contextFor('poe1'),
+      )!;
+      expect(bareSword.propertiesOff).toBe(true);
+      expect(statOf(bareSword, INC_PHYS)?.role).toBe('reference');
+      expect(setPropertiesOff(bareSword, false)).toBe(bareSword);
+    });
+
     it('沒有可切換的屬性時不變', () => {
       const ring = createSimilarSearchDraft(
         { ...poe1Chest, icon: iconFor('Rings/Ring1'), extended: {} },

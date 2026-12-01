@@ -4,7 +4,7 @@
 import { catalystOfItem, isCatalystJewellery } from './catalyst';
 import { setPropertiesOff } from './edit';
 import { categoryOfTradeItem } from './category';
-import { isArmourDefenceLocal, isWeaponDamageLocal } from './local-item';
+import { isArmourDefenceLocal, isWeaponDamageLocal, localModKind } from './local-item';
 import { deriveArmourProperties, deriveWeaponProperties } from './properties';
 import { deriveDraftStats } from './stats';
 import {
@@ -62,9 +62,43 @@ function withoutPropertyLocals(
   );
 }
 
+const DEFENCE_PROPERTIES: readonly PropertyId[] = ['ar', 'ev', 'es', 'ward'];
+
 /** 偏好不比較：武器 `weaponMode: 'none'`、防具 `compareDefences: false` */
 function prefersPropertiesOff(context: SimilarSearchContext, isWeapon: boolean): boolean {
   return isWeapon ? context.weaponMode === 'none' : context.compareDefences === false;
+}
+
+/**
+ * 物品上有沒有會影響該組屬性的局部詞綴：武器是局部增傷、平加傷害、攻速，
+ * 防具是局部平加／增幅的護甲、閃避、能量護盾、結界（不論階級與預設角色）。
+ */
+function hasRelatedLocalMods(draft: SimilarSearchDraft, isWeapon: boolean): boolean {
+  return draft.stats.some((stat) =>
+    isWeapon
+      ? isWeaponDamageLocal(draft.category, stat.key)
+      : localModKind(draft.category, stat.key) !== undefined,
+  );
+}
+
+/**
+ * 不比較屬性的初始狀態：沒有該組屬性可比，或物品上沒有會影響它的局部詞綴
+ * （DPS／防禦全來自基底，物品本來就不是往這方向做的）時預設不比；其餘依偏好。
+ * 飾品與珠寶沒有這個切換。
+ */
+function withInitialPropertiesOff(
+  draft: SimilarSearchDraft,
+  context: SimilarSearchContext,
+): SimilarSearchDraft {
+  const isWeapon = draft.category.startsWith(WEAPON_PREFIX);
+  if (!isWeapon && !draft.category.startsWith(ARMOUR_PREFIX)) return draft;
+  const group = isWeapon ? DAMAGE_PROPERTIES : DEFENCE_PROPERTIES;
+  if (!draft.properties.some((property) => group.includes(property.id))) {
+    return { ...draft, propertiesOff: true };
+  }
+  return prefersPropertiesOff(context, isWeapon) || !hasRelatedLocalMods(draft, isWeapon)
+    ? setPropertiesOff(draft, true)
+    : draft;
 }
 
 /** 稀有的武器、防具、飾品與珠寶才產生草稿；其他物品回傳 null */
@@ -108,5 +142,5 @@ export function createSimilarSearchDraft(
     properties,
     ...(catalyst ? { catalyst } : {}),
   };
-  return prefersPropertiesOff(context, Boolean(weapon)) ? setPropertiesOff(draft, true) : draft;
+  return withInitialPropertiesOff(draft, context);
 }
