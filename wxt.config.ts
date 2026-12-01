@@ -3,6 +3,7 @@ import { rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { defineConfig } from 'wxt';
 import tailwindcss from '@tailwindcss/vite';
+import { attachCssImportHotReload } from './lib/dev/css-import-watcher';
 
 // See https://wxt.dev/api/config.html
 /**
@@ -63,7 +64,8 @@ export default defineConfig({
   }),
   hooks: {
     // dev server 啟動後、瀏覽器開啟前觸發。Firefox 每次以暫時附加元件載入，沒有快取問題
-    'server:started': async (wxt) => {
+    'server:started': async (wxt, server) => {
+      attachCssImportHotReload(server);
       const profileDir = wxt.config.webExt.config?.chromiumProfile;
       if (wxt.config.browser === 'firefox' || !profileDir) return;
       try {
