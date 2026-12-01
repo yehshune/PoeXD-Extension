@@ -353,6 +353,7 @@ export default defineComponent({
     Button,
     ExternalLink,
     Heart,
+    MessageCircle,
     Newspaper,
     Play,
     RefreshCw,
@@ -412,14 +413,14 @@ export default defineComponent({
     });
 
     const cacheStatusDotClass = computed(() => {
-      if (cacheStatusState.value === 'valid') return 'bg-emerald-500';
-      if (cacheStatusState.value === 'expired') return 'bg-amber-500';
+      if (cacheStatusState.value === 'valid') return 'bg-status-success';
+      if (cacheStatusState.value === 'expired') return 'bg-status-warning';
       return 'bg-muted-foreground/50';
     });
 
     const cacheStatusTextClass = computed(() => {
       if (cacheStatusState.value === 'valid') return 'text-foreground';
-      if (cacheStatusState.value === 'expired') return 'text-amber-500';
+      if (cacheStatusState.value === 'expired') return 'text-status-warning';
       return 'text-muted-foreground';
     });
 

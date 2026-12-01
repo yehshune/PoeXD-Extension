@@ -181,7 +181,7 @@ const warnings = computed(() => {
       <p
         v-for="warning in warnings"
         :key="warning"
-        class="m-0 flex items-start gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-amber-700 dark:text-amber-400"
+        class="m-0 flex items-start gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-status-warning"
         data-board-stash-regex-warning
       >
         <TriangleAlert class="mt-[1px] size-3 shrink-0" />

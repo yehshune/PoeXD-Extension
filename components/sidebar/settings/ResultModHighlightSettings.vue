@@ -129,7 +129,7 @@
             @click="handleColorChange(opt.value)"
           >
             <span
-              class="size-2.5 shrink-0 rounded-full border border-white/25"
+              class="size-2.5 shrink-0 rounded-full border border-border/80"
               :style="{ backgroundColor: RESULT_MOD_HIGHLIGHT_PALETTES[opt.value].swatch }"
               aria-hidden="true"
             />

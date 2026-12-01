@@ -10,6 +10,6 @@ export interface MetaPart {
 }
 
 export const META_TONE_CLASSES: Readonly<Record<MetaTone, string>> = {
-  caution: 'font-medium text-amber-700 dark:text-amber-400',
+  caution: 'font-medium text-status-warning',
   danger: 'font-medium text-destructive',
 };

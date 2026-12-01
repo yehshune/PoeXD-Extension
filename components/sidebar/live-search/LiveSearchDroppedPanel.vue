@@ -2,7 +2,7 @@
   <div
     v-if="groups.length > 0"
     data-test="dropped-items-panel"
-    class="flex flex-col rounded-md border border-amber-500/30 bg-amber-500/5 text-[length:var(--pxd-font-caption)] overflow-hidden"
+    class="flex flex-col rounded-md border border-status-warning/30 bg-status-warning/5 text-[length:var(--pxd-font-caption)] overflow-hidden"
   >
     <!-- 摘要列：點擊展開/收合 -->
     <div
@@ -11,7 +11,7 @@
       <button
         type="button"
         data-test="btn-toggle-dropped-items"
-        class="flex items-center gap-[var(--pxd-space-xs)] min-w-0 flex-1 text-left font-medium text-amber-600 dark:text-amber-400 hover:opacity-85 transition-opacity cursor-pointer"
+        class="flex items-center gap-[var(--pxd-space-xs)] min-w-0 flex-1 text-left font-medium text-status-warning hover:opacity-85 transition-opacity cursor-pointer"
         :aria-expanded="isExpanded"
         @click="isExpanded = !isExpanded"
       >
@@ -42,7 +42,7 @@
     <p
       v-show="isExpanded"
       data-test="dropped-items-hint"
-      class="border-t border-amber-500/20 px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-muted-foreground leading-snug"
+      class="border-t border-status-warning/20 px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-muted-foreground leading-snug"
     >
       {{ t('liveSearch.dropped.hint') }}
     </p>
@@ -51,7 +51,7 @@
     <ScrollAreaRoot
       v-show="isExpanded"
       data-test="dropped-items-list"
-      class="border-t border-amber-500/20 bg-card/60 max-h-[10rem] overflow-hidden"
+      class="border-t border-status-warning/20 bg-card/60 max-h-[10rem] overflow-hidden"
     >
       <ScrollAreaViewport class="max-h-[10rem] w-full">
         <div class="flex flex-col divide-y divide-border/50">
@@ -81,7 +81,7 @@
             <div class="flex items-center gap-[var(--pxd-space-xs)] shrink-0">
               <span
                 data-test="dropped-group-total"
-                class="font-mono tabular-nums text-amber-600 dark:text-amber-400"
+                class="font-mono tabular-nums text-status-warning"
               >
                 {{ group.total }}
               </span>

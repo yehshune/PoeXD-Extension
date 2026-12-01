@@ -22,6 +22,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-status-warning: var(--pxd-status-warning);
+  --color-status-success: var(--pxd-status-success);
 
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -222,6 +224,20 @@
   --pxd-socket-w: oklch(0.93 0 0);
   --pxd-socket-a: oklch(0.32 0.02 280);
   --pxd-socket-d: oklch(0.6 0.1 70);
+
+  /* 狀態語意色票（警告／成功，避免硬寫死 amber/emerald 與誤觸系統明暗的 dark:） */
+  --pxd-status-warning: oklch(0.8 0.155 76);
+  --pxd-status-success: oklch(0.76 0.145 160);
+
+  /* 書籤資料夾自訂圖示色票（與 FOLDER_COLORS 對應，亮色主題自動壓深） */
+  --pxd-folder-amber: oklch(0.82 0.155 82);
+  --pxd-folder-red: oklch(0.71 0.165 24);
+  --pxd-folder-rose: oklch(0.72 0.165 12);
+  --pxd-folder-purple: oklch(0.72 0.175 304);
+  --pxd-folder-blue: oklch(0.71 0.15 255);
+  --pxd-folder-cyan: oklch(0.78 0.13 210);
+  --pxd-folder-emerald: oklch(0.77 0.15 162);
+  --pxd-folder-lime: oklch(0.83 0.17 130);
 }
 
 :host([data-poexd-theme='modern-dark']),
@@ -498,7 +514,7 @@
   --pxd-stat-skill: oklch(0.47 0.17 305);
 
   --pxd-rarity-magic: oklch(0.45 0.17 258);
-  --pxd-rarity-rare: oklch(0.56 0.155 92);
+  --pxd-rarity-rare: oklch(0.46 0.11 86);
   --pxd-rarity-unique: oklch(0.49 0.165 44);
   --pxd-rarity-gem: oklch(0.45 0.115 190);
   --pxd-rarity-currency: oklch(0.48 0.085 75);
@@ -512,6 +528,18 @@
   --pxd-socket-w: oklch(0.96 0 0);
   --pxd-socket-a: oklch(0.35 0.02 280);
   --pxd-socket-d: oklch(0.56 0.12 70);
+
+  --pxd-status-warning: oklch(0.46 0.12 62);
+  --pxd-status-success: oklch(0.44 0.1 160);
+
+  --pxd-folder-amber: oklch(0.47 0.115 72);
+  --pxd-folder-red: oklch(0.48 0.185 25);
+  --pxd-folder-rose: oklch(0.48 0.185 12);
+  --pxd-folder-purple: oklch(0.46 0.185 302);
+  --pxd-folder-blue: oklch(0.46 0.165 258);
+  --pxd-folder-cyan: oklch(0.46 0.095 215);
+  --pxd-folder-emerald: oklch(0.45 0.105 162);
+  --pxd-folder-lime: oklch(0.46 0.125 132);
 }
 
 /* PoeXD 統一自訂 Native Scrollbar: Chromium 使用 ::-webkit-scrollbar-* 完整控制（不設 scrollbar-width/color 避免 Chromium 忽略 webkit 滾動條而顯示 Windows 箭頭） */

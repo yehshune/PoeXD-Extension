@@ -25,7 +25,7 @@ const GRID = 'minmax(0,1fr) 6.5rem 6.5rem 4rem';
 const STATUS_CLASS: Readonly<Record<SimilarBatchFilterStatus, string>> = {
   same: 'text-muted-foreground',
   changed: 'text-primary',
-  relaxed: 'text-amber-500 dark:text-amber-400',
+  relaxed: 'text-status-warning',
   weighted: 'text-muted-foreground',
   dropped: 'text-destructive',
 };

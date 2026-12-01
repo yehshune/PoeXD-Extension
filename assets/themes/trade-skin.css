@@ -524,6 +524,7 @@
   padding: 0 var(--pxd-space-md);
   border: 0;
   background-color: var(--pxd-o-cell-hover);
+  transition: background-color 300ms;
 }
 
 :host([data-poexd-theme]) [data-settings-section] > header[role='button']:hover,
@@ -538,10 +539,20 @@
   padding: var(--pxd-space-xs) var(--pxd-space-xs) var(--pxd-space-xs);
 }
 
-/* 搜尋跳轉的高亮：框線換主色 */
+/* 跳轉高亮：用校準後的主色標記（--pxd-o-mark）加粗外框與外圈柔光，並淡染標題列，避免亮色主題下 1px 框線與 --pxd-o-divider 混在一起 */
 :host([data-poexd-theme]) [data-settings-section][data-settings-section-highlighted='true'],
 [data-poexd-theme] [data-settings-section][data-settings-section-highlighted='true'] {
-  border-color: var(--primary);
+  border-color: var(--pxd-o-mark);
+  box-shadow:
+    0 0 0 1px var(--pxd-o-mark),
+    0 0 0 4px color-mix(in oklab, var(--pxd-o-mark) 24%, transparent);
+}
+
+:host([data-poexd-theme])
+  [data-settings-section][data-settings-section-highlighted='true']
+  > header,
+[data-poexd-theme] [data-settings-section][data-settings-section-highlighted='true'] > header {
+  background-color: color-mix(in oklab, var(--pxd-o-cell-hover), var(--pxd-o-mark) 14%);
 }
 
 :host([data-poexd-theme]) .pxd-section-title,
@@ -580,7 +591,7 @@
 :host([data-poexd-theme]) .history-row-item:hover,
 [data-poexd-theme] .history-row-item:hover {
   background-color: var(--pxd-o-cell-hover);
-  box-shadow: inset 2px 0 0 var(--primary);
+  box-shadow: inset 2px 0 0 var(--pxd-o-mark);
 }
 
 /* 設定列：整列連續底色格，標籤靠左、控制項貼右（不切中縫，也不強留右側最小寬度以免擠壓長標籤） */
@@ -629,82 +640,22 @@
   padding-left: 0;
 }
 
-:host([data-poexd-theme]) [data-settings-group='market-translation-bilingual'],
-[data-poexd-theme] [data-settings-group='market-translation-bilingual'] {
-  padding-left: var(--pxd-space-md);
-  border-left: 2px solid var(--pxd-o-divider);
-}
-
-/* 掛在 SettingsSection divide-y 下的子設定群組：用 ::before 對齊內距上下緣，避免引導線撞到列分隔線 */
 :host([data-poexd-theme])
-  [data-settings-section]
-  > header
-  + div
-  > :is(
+  :is(
+    [data-settings-group='market-translation-bilingual'],
     [data-settings-group='two-column-layout-options'],
     [data-settings-group='hotkeys-bindings'],
     [data-settings-group='result-mod-highlight-appearance']
   ),
 [data-poexd-theme]
-  [data-settings-section]
-  > header
-  + div
-  > :is(
+  :is(
+    [data-settings-group='market-translation-bilingual'],
     [data-settings-group='two-column-layout-options'],
     [data-settings-group='hotkeys-bindings'],
     [data-settings-group='result-mod-highlight-appearance']
   ) {
-  position: relative;
-  padding-left: calc(var(--pxd-space-md) + 2px);
-}
-
-:host([data-poexd-theme])
-  [data-settings-section]
-  > header
-  + div
-  > :is(
-    [data-settings-group='two-column-layout-options'],
-    [data-settings-group='hotkeys-bindings'],
-    [data-settings-group='result-mod-highlight-appearance']
-  )::before,
-[data-poexd-theme]
-  [data-settings-section]
-  > header
-  + div
-  > :is(
-    [data-settings-group='two-column-layout-options'],
-    [data-settings-group='hotkeys-bindings'],
-    [data-settings-group='result-mod-highlight-appearance']
-  )::before {
-  content: '';
-  position: absolute;
-  top: var(--pxd-space-md);
-  bottom: var(--pxd-space-md);
-  left: 0;
-  width: 2px;
-  background-color: var(--pxd-o-divider);
-  pointer-events: none;
-}
-
-:host([data-poexd-theme])
-  [data-settings-section]
-  > header
-  + div
-  > :is(
-    [data-settings-group='two-column-layout-options'],
-    [data-settings-group='hotkeys-bindings'],
-    [data-settings-group='result-mod-highlight-appearance']
-  ):last-child::before,
-[data-poexd-theme]
-  [data-settings-section]
-  > header
-  + div
-  > :is(
-    [data-settings-group='two-column-layout-options'],
-    [data-settings-group='hotkeys-bindings'],
-    [data-settings-group='result-mod-highlight-appearance']
-  ):last-child::before {
-  bottom: var(--pxd-space-xs);
+  padding-left: var(--pxd-space-md);
+  border-left: 2px solid var(--pxd-o-divider);
 }
 
 :host([data-poexd-theme]) [data-settings-group] > p:first-child:not([role='status']),
@@ -868,7 +819,7 @@
 :host([data-poexd-theme]) .bookmark-row-item[data-current='true'],
 [data-poexd-theme] .bookmark-row-item[data-current='true'] {
   background-color: var(--pxd-o-selected);
-  box-shadow: inset 2px 0 0 var(--primary);
+  box-shadow: inset 2px 0 0 var(--pxd-o-mark);
 }
 
 :host([data-poexd-theme]) .bookmark-row-item[data-current='true'] .bookmark-link,

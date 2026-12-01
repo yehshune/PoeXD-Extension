@@ -302,7 +302,7 @@
             v-if="soundFeedbackMessage"
             data-test="sound-preview-message"
             role="status"
-            class="m-0 text-[length:var(--pxd-font-caption)] leading-[1.45] text-amber-500"
+            class="m-0 text-[length:var(--pxd-font-caption)] leading-[1.45] text-status-warning"
           >
             {{ soundFeedbackMessage }}
           </p>
@@ -346,7 +346,7 @@
               v-if="desktopNotifyFeedbackMessage"
               data-test="desktop-notification-message"
               role="status"
-              class="m-0 text-[length:var(--pxd-font-caption)] leading-[1.45] text-amber-500"
+              class="m-0 text-[length:var(--pxd-font-caption)] leading-[1.45] text-status-warning"
             >
               {{ desktopNotifyFeedbackMessage }}
             </p>

@@ -100,6 +100,7 @@
           section-id="localization"
           :title="t('settings.section.localization')"
           :icon="Languages"
+          :divided="false"
           :highlighted="highlightedSection === 'localization'"
           :collapsed="collapsedSections.has('localization')"
           @toggle-collapse="toggleSectionCollapse('localization')"
@@ -194,7 +195,7 @@
               </div>
               <div
                 v-if="marketTranslationTargetLocale"
-                class="flex flex-col gap-[var(--pxd-space-sm)] border-t border-border/80 pt-[var(--pxd-space-md)]"
+                class="flex flex-col gap-[var(--pxd-space-sm)]"
               >
                 <SettingsRow
                   :label="t('settings.marketTranslation.refresh.label')"
@@ -225,9 +226,7 @@
                   {{ t('settings.marketTranslation.refresh.failed') }}
                 </p>
               </div>
-              <div
-                class="flex flex-col gap-[var(--pxd-space-sm)] border-t border-border/80 pt-[var(--pxd-space-md)]"
-              >
+              <div class="flex flex-col gap-[var(--pxd-space-sm)]">
                 <SettingsRow
                   :label="t('settings.marketTranslation.pobbin.label')"
                   :details="t('settings.marketTranslation.pobbin.tooltip')"
@@ -307,6 +306,7 @@
           section-id="pageLayout"
           :title="t('settings.section.pageLayout')"
           :icon="PanelsTopLeft"
+          :divided="false"
           :highlighted="highlightedSection === 'pageLayout'"
           :collapsed="collapsedSections.has('pageLayout')"
           @toggle-collapse="toggleSectionCollapse('pageLayout')"
@@ -422,6 +422,7 @@
           section-id="searchHotkeys"
           :title="t('settings.section.searchHotkeys')"
           :icon="Keyboard"
+          :divided="false"
           :highlighted="highlightedSection === 'searchHotkeys'"
           :collapsed="collapsedSections.has('searchHotkeys')"
           @toggle-collapse="toggleSectionCollapse('searchHotkeys')"
@@ -498,6 +499,7 @@
           section-id="resultDisplay"
           :title="t('settings.section.resultDisplay')"
           :icon="ListChecks"
+          :divided="false"
           :highlighted="highlightedSection === 'resultDisplay'"
           :collapsed="collapsedSections.has('resultDisplay')"
           @toggle-collapse="toggleSectionCollapse('resultDisplay')"
@@ -545,6 +547,7 @@
           section-id="appearance"
           :title="t('settings.section.appearance')"
           :icon="Palette"
+          :divided="false"
           :highlighted="highlightedSection === 'appearance'"
           :collapsed="collapsedSections.has('appearance')"
           @toggle-collapse="toggleSectionCollapse('appearance')"
@@ -777,6 +780,7 @@
           section-id="modules"
           :title="t('settings.section.modules')"
           :icon="LayoutGrid"
+          :divided="false"
           :highlighted="highlightedSection === 'modules'"
           :collapsed="collapsedSections.has('modules')"
           @toggle-collapse="toggleSectionCollapse('modules')"

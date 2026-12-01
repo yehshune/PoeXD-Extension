@@ -117,10 +117,10 @@
             :data-status="getItemStatusText(item)"
             :title="getItemConnectingTitle(item)"
             :aria-label="getItemConnectingTitle(item)"
-            class="shrink-0 text-amber-500 disabled:opacity-100"
+            class="shrink-0 text-status-warning disabled:opacity-100"
             disabled
           >
-            <Loader2 class="animate-spin text-amber-500" />
+            <Loader2 class="animate-spin text-status-warning" />
           </Button>
 
           <!-- 2. 監聽中 (active)：點擊暫停 -->
@@ -133,7 +133,7 @@
             data-status="監聽中"
             :title="t('liveSearch.primary.pauseTooltip')"
             :aria-label="t('liveSearch.primary.pause')"
-            class="shrink-0 text-emerald-500 hover:text-foreground hover:bg-muted/60"
+            class="shrink-0 text-status-success hover:text-foreground hover:bg-muted/60"
             :disabled="isBatchRunning"
             @click="emit('stop', item)"
           >

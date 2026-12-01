@@ -720,7 +720,7 @@ onUnmounted(() => {
                       </div>
                       <span
                         v-if="!isBookmarkSelectable(item)"
-                        class="shrink-0 text-[length:var(--pxd-font-micro)] text-emerald-500 font-medium"
+                        class="shrink-0 text-[length:var(--pxd-font-micro)] text-status-success font-medium"
                       >
                         {{ getPickerItemBadge(item) }}
                       </span>

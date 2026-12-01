@@ -121,7 +121,7 @@
         <span
           data-test="rate-limit-status"
           class="font-medium font-mono"
-          :class="isRateWaiting ? 'text-amber-500' : 'text-emerald-500'"
+          :class="isRateWaiting ? 'text-status-warning' : 'text-status-success'"
         >
           {{
             isRateWaiting
@@ -143,12 +143,12 @@
     v-if="isSoundBlocked"
     type="button"
     data-test="sound-blocked-notice"
-    class="flex items-center gap-[var(--pxd-space-xs)] px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)] rounded-md border border-amber-500/25 bg-amber-500/10 text-left text-[length:var(--pxd-font-caption)] text-foreground cursor-pointer hover:bg-amber-500/15 transition-colors"
+    class="flex items-center gap-[var(--pxd-space-xs)] px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)] rounded-md border border-status-warning/25 bg-status-warning/10 text-left text-[length:var(--pxd-font-caption)] text-foreground cursor-pointer hover:bg-status-warning/15 transition-colors"
     :title="t('liveSearch.sound.blockedTitle')"
     @pointerdown="emit('enable-sound')"
     @keydown.enter.space.prevent="emit('enable-sound')"
   >
-    <VolumeX class="size-[var(--control-icon-sm,14px)] shrink-0 text-amber-500" />
+    <VolumeX class="size-[var(--control-icon-sm,14px)] shrink-0 text-status-warning" />
     <span class="min-w-0 flex-1">{{ t('liveSearch.sound.blockedNotice') }}</span>
   </button>
 
@@ -168,7 +168,7 @@
       <span
         data-test="rate-limit-next-allowed"
         class="shrink-0 font-mono"
-        :class="isRateWaiting ? 'text-amber-500' : ''"
+        :class="isRateWaiting ? 'text-status-warning' : ''"
       >
         {{
           t('liveSearch.primary.rateNextRequest', {
@@ -452,8 +452,8 @@ function buildWindowView(win: TradeRateLimitWindow, elapsedSeconds: number): Rat
       statusText: t('liveSearch.rateLimit.restricted', { seconds: cooldownLeft }),
       percent: 100,
       state: 'restricted',
-      barClass: 'bg-red-500',
-      textClass: 'text-red-500',
+      barClass: 'bg-destructive',
+      textClass: 'text-destructive',
     };
   }
   // 距上次更新已超過整個區間：當時計入的請求都已滑出區間
@@ -466,7 +466,7 @@ ${t('liveSearch.rateLimit.expiredTitle', { span })}`,
       statusText: t('liveSearch.rateLimit.expired'),
       percent: 0,
       state: 'expired',
-      barClass: 'bg-emerald-500',
+      barClass: 'bg-status-success',
       textClass: 'text-muted-foreground',
     };
   }
@@ -478,8 +478,8 @@ ${t('liveSearch.rateLimit.expiredTitle', { span })}`,
     statusText: '',
     percent: Math.min(100, Math.round(ratio * 100)),
     state: high ? 'high' : 'normal',
-    barClass: high ? 'bg-amber-500' : 'bg-emerald-500',
-    textClass: high ? 'text-amber-500' : 'text-foreground',
+    barClass: high ? 'bg-status-warning' : 'bg-status-success',
+    textClass: high ? 'text-status-warning' : 'text-foreground',
   };
 }
 
