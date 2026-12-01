@@ -169,6 +169,39 @@ function normalizeComparableText(text: string): string {
     .toLowerCase();
 }
 
+function formatHistoryCriteriaHintFromQuery(
+  query: unknown,
+  version: PoeVersion,
+  displayName?: string,
+): string {
+  const meta = extractQueryMetadata(query, version);
+  const parts: string[] = [];
+
+  const priceFilter = meta.filters.find(
+    (f) => f.sectionKey === 'trade_filters' && f.fieldKey === 'price',
+  );
+  const priceHint = priceFilter ? formatPriceHint(priceFilter.value) : null;
+  if (priceHint) parts.push(priceHint);
+
+  for (const stat of meta.stats) {
+    if (parts.length >= 2) break;
+    const hint = formatStatHint(stat, version);
+    if (hint) parts.push(hint);
+  }
+
+  if (parts.length === 0 && meta.suggestedName?.trim()) {
+    const candidate = meta.suggestedName.trim();
+    const isSameAsTitle =
+      Boolean(displayName) &&
+      normalizeComparableText(candidate) === normalizeComparableText(displayName!);
+    if (!isSameAsTitle) {
+      parts.push(candidate);
+    }
+  }
+
+  return parts.slice(0, 2).join(' · ');
+}
+
 export async function deriveHistoryCriteriaHint(
   url: string,
   version: PoeVersion,
@@ -176,40 +209,54 @@ export async function deriveHistoryCriteriaHint(
 ): Promise<string> {
   if (!url || isLegacyTradeSearchUrl(url)) return '';
   try {
-    const decoded = await decodeTradeSearchUrl(url);
+    const [decoded] = await Promise.all([
+      decodeTradeSearchUrl(url),
+      loadTradeDictionaries(version).catch(() => {}),
+    ]);
     if (!decoded) return '';
-    try {
-      await loadTradeDictionaries(version);
-    } catch {
-      // Dictionary load failure falls back to raw stat text/ID
-    }
-    const meta = extractQueryMetadata(decoded.query, version);
-    const parts: string[] = [];
-
-    const priceFilter = meta.filters.find(
-      (f) => f.sectionKey === 'trade_filters' && f.fieldKey === 'price',
-    );
-    const priceHint = priceFilter ? formatPriceHint(priceFilter.value) : null;
-    if (priceHint) parts.push(priceHint);
-
-    for (const stat of meta.stats) {
-      if (parts.length >= 2) break;
-      const hint = formatStatHint(stat, version);
-      if (hint) parts.push(hint);
-    }
-
-    if (parts.length === 0 && meta.suggestedName?.trim()) {
-      const candidate = meta.suggestedName.trim();
-      const isSameAsTitle =
-        Boolean(displayName) &&
-        normalizeComparableText(candidate) === normalizeComparableText(displayName!);
-      if (!isSameAsTitle) {
-        parts.push(candidate);
-      }
-    }
-
-    return parts.slice(0, 2).join(' · ');
+    return formatHistoryCriteriaHintFromQuery(decoded.query, version, displayName);
   } catch {
     return '';
   }
+}
+
+export async function deriveHistoryCriteriaHintsBatch(
+  items: ReadonlyArray<{ url: string; displayName?: string }>,
+  version: PoeVersion,
+): Promise<Record<string, string>> {
+  const results: Record<string, string> = {};
+  const validItems: Array<{ url: string; displayName?: string }> = [];
+  for (const item of items) {
+    if (!item.url || isLegacyTradeSearchUrl(item.url)) {
+      if (item.url) results[item.url] = '';
+      continue;
+    }
+    validItems.push(item);
+  }
+  if (validItems.length === 0) return results;
+
+  const [, decodedList] = await Promise.all([
+    loadTradeDictionaries(version).catch(() => {}),
+    Promise.all(validItems.map((item) => decodeTradeSearchUrl(item.url).catch(() => null))),
+  ]);
+
+  for (let i = 0; i < validItems.length; i++) {
+    const item = validItems[i];
+    const decoded = decodedList[i];
+    if (!decoded) {
+      results[item.url] = '';
+      continue;
+    }
+    try {
+      results[item.url] = formatHistoryCriteriaHintFromQuery(
+        decoded.query,
+        version,
+        item.displayName,
+      );
+    } catch {
+      results[item.url] = '';
+    }
+  }
+
+  return results;
 }

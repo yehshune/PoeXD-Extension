@@ -359,7 +359,12 @@ describe('HistoryPane shadcn migration & runtime integration', () => {
     const menuTrigger = container.querySelector('[data-history-menu]');
     expect(menuTrigger?.getAttribute('title')).toBe('歷史紀錄操作');
 
-    // Verifies action buttons (ExternalLink and row menu) exist
+    // Verifies action buttons (ExternalLink and row menu) mount lazily on hover
+    const firstRow = container.querySelector('.history-row-item');
+    expect(firstRow).not.toBeNull();
+    firstRow!.dispatchEvent(new Event('pointerenter'));
+    await nextTick();
+
     const newTabBtn = container.querySelector('button[title="在新分頁開啟"]');
     expect(newTabBtn).not.toBeNull();
 

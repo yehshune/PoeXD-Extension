@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   deriveHistoryCriteriaHint,
+  deriveHistoryCriteriaHintsBatch,
   extractTradeLeagueFromUrl,
   findDisambiguationEntryIds,
   getOtherLeagueLabel,
@@ -141,6 +142,32 @@ describe('history-presentation helpers', () => {
     const url = `https://www.pathofexile.com/trade/search/Standard/${hash}`;
     expect(await deriveHistoryCriteriaHint(url, 'poe1', 'Amethyst Ring')).toBe('');
     expect(await deriveHistoryCriteriaHint(url, 'poe1', '未命名搜尋')).toBe('Amethyst Ring');
+  });
+
+  it('derives multiple criteria hints in one batch and skips legacy URLs', async () => {
+    const hash1 = await encodeQueryToGzipBase64Url({
+      query: {
+        filters: { trade_filters: { filters: { price: { max: 20, option: 'chaos' } } } },
+      },
+    });
+    const hash2 = await encodeQueryToGzipBase64Url({
+      query: { type: 'Hubris Circlet' },
+    });
+    const url1 = `https://www.pathofexile.com/trade/search/Standard/${hash1}`;
+    const url2 = `https://www.pathofexile.com/trade/search/Standard/${hash2}`;
+    const legacyUrl = 'https://www.pathofexile.com/trade/search/Standard/short123';
+
+    const batch = await deriveHistoryCriteriaHintsBatch(
+      [
+        { url: url1, displayName: '未命名搜尋' },
+        { url: url2, displayName: '未命名搜尋' },
+        { url: legacyUrl, displayName: '未命名搜尋' },
+      ],
+      'poe1',
+    );
+    expect(batch[url1]).toBe('≤ 20 chaos');
+    expect(batch[url2]).toBe('Hubris Circlet');
+    expect(batch[legacyUrl]).toBe('');
   });
 });
 

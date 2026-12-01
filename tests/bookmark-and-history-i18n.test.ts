@@ -107,6 +107,7 @@ describe('Bookmarks, History & Bookmark Import i18n (Seam 4)', () => {
         },
       });
       app.mount(host);
+      await new Promise((resolve) => setTimeout(resolve, 0));
       await nextTick();
 
       // zh-TW default

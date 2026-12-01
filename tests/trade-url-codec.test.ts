@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { gzipSync } from 'node:zlib';
 import {
   isGzipHash,
@@ -8,6 +8,7 @@ import {
   encodeQueryToGzipBase64Url,
   extractQueryMetadata,
   isGenericTradePageTitle,
+  resetDecodedGzipQueryCacheForTests,
 } from '../utils/trade-url-codec';
 
 describe('trade-url-codec (extension)', () => {
@@ -55,6 +56,38 @@ describe('trade-url-codec (extension)', () => {
 
     it('舊版短網址回傳 null', async () => {
       expect(await decodeGzipBase64UrlToQuery('X8QWk6')).toBeNull();
+    });
+
+    it('快取解壓結果並去重並發請求，且每次回傳獨立物件避免呼叫端汙染快取', async () => {
+      resetDecodedGzipQueryCacheForTests();
+      const hash = createGzipHash(sampleQuery);
+      const OriginalDecompressionStream = globalThis.DecompressionStream;
+      let streamCount = 0;
+      class CountingDecompressionStream extends OriginalDecompressionStream {
+        constructor(format: CompressionFormat) {
+          super(format);
+          streamCount += 1;
+        }
+      }
+      vi.stubGlobal('DecompressionStream', CountingDecompressionStream);
+      try {
+        const [first, second] = await Promise.all([
+          decodeGzipBase64UrlToQuery(hash),
+          decodeGzipBase64UrlToQuery(hash),
+        ]);
+        expect(first).toEqual(sampleQuery);
+        expect(second).toEqual(sampleQuery);
+        expect(streamCount).toBe(1);
+
+        // 原地修改不應影響後續快取命中結果
+        first.query.name = 'MUTATED';
+        const third = await decodeGzipBase64UrlToQuery(hash);
+        expect(third).toEqual(sampleQuery);
+        expect(streamCount).toBe(1);
+      } finally {
+        vi.unstubAllGlobals();
+        resetDecodedGzipQueryCacheForTests();
+      }
     });
   });
 

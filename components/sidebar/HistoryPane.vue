@@ -40,7 +40,7 @@
           @update:click-action="updateHistoryClickAction"
         />
         <!-- 低頻設定與破壞性操作收進選單，釋放頁首空間並避免誤按 -->
-        <DropdownMenu>
+        <DropdownMenu v-model:open="isToolbarMenuOpen">
           <DropdownMenuTrigger as-child>
             <Button
               variant="outline"
@@ -53,7 +53,7 @@
               <MoreVertical />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent v-if="isToolbarMenuOpen" align="end">
             <DropdownMenuCheckboxItem
               data-history-action="toggle-recording"
               :model-value="enableHistory"
@@ -144,7 +144,14 @@
     </template>
 
     <template #scroll>
-      <div v-if="groupedHistory.length > 0" class="flex flex-col gap-[var(--pxd-space-md)]">
+      <div
+        v-if="isInitialLoading"
+        data-history-loading
+        class="text-center text-muted-foreground text-[length:var(--pxd-font-secondary)] py-[var(--pxd-space-2xl)]"
+      >
+        {{ t('common.loading') }}
+      </div>
+      <div v-else-if="groupedHistory.length > 0" class="flex flex-col gap-[var(--pxd-space-md)]">
         <section
           v-for="group in groupedHistory"
           :key="group.key"
@@ -167,6 +174,8 @@
                   : 'bg-card hover:bg-[color-mix(in_srgb,var(--muted)_40%,var(--card))] has-[[data-state=open]]:bg-[color-mix(in_srgb,var(--muted)_40%,var(--card))]'
               "
               class="history-row-item group relative flex items-center justify-between rounded-md border border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-secondary)] transition-colors"
+              @pointerenter="activateRowActions(h.id)"
+              @focusin="activateRowActions(h.id)"
             >
               <div class="flex min-w-0 w-full items-center gap-[var(--pxd-space-md)]">
                 <div
@@ -254,7 +263,9 @@
                   </span>
                 </div>
               </div>
+              <!-- 操作列採延遲掛載：歷史列表一多時避免每列初次都建立按鈕與 DropdownMenu，首次 hover / focus 才建立 -->
               <div
+                v-if="isRowActionsActive(h.id)"
                 :class="
                   previewHistory?.id === h.id || isCurrentEntry(h)
                     ? '[--pxd-hover-overlay-bg:color-mix(in_srgb,var(--primary)_15%,var(--card))]'
@@ -291,7 +302,10 @@
                 >
                   <ExternalLink />
                 </Button>
-                <DropdownMenu>
+                <DropdownMenu
+                  :open="openRowMenuId === h.id"
+                  @update:open="(open) => setRowMenuOpen(h.id, open)"
+                >
                   <DropdownMenuTrigger as-child>
                     <Button
                       variant="ghost"
@@ -304,7 +318,7 @@
                       <MoreVertical />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
+                  <DropdownMenuContent v-if="openRowMenuId === h.id" align="end">
                     <DropdownMenuSub v-if="flattenedBookmarkFolders.length > 1 && !isBookmarked(h)">
                       <DropdownMenuSubTrigger
                         :disabled="isLegacyTradeSearchUrl(h.url)"
@@ -447,7 +461,7 @@ import {
 } from '@/utils/search-records';
 import { createHistoryDomainFeed } from './history-domain-feed';
 import {
-  deriveHistoryCriteriaHint,
+  deriveHistoryCriteriaHintsBatch,
   extractTradeLeagueFromUrl,
   findDisambiguationEntryIds,
   getOtherLeagueLabel,
@@ -524,6 +538,7 @@ export default defineComponent({
     const bookmarkClient = createChromeBookmarkClient(version);
 
     const history = ref<HistoryEntry[]>([]);
+    const isInitialLoading = ref(true);
     const enableHistory = ref(true);
     const searchQuery = ref('');
     const bookmarks = ref<BookmarkViewItem[]>([]);
@@ -532,10 +547,17 @@ export default defineComponent({
     const sidebarPosition = ref<'left' | 'right'>('left');
     const historyClickAction = ref<SearchEntryClickAction>(DEFAULT_PREFERENCES.historyClickAction);
     const isSettingsOpen = ref(false);
+    const isToolbarMenuOpen = ref(false);
+    const activatedActionRowIds = reactive<Record<string, boolean>>({});
+    const openRowMenuId = ref<string | null>(null);
     watch(
       () => props.active,
       (active) => {
-        if (!active) isSettingsOpen.value = false;
+        if (!active) {
+          isSettingsOpen.value = false;
+          isToolbarMenuOpen.value = false;
+          openRowMenuId.value = null;
+        }
       },
     );
     const currentPageUrl = ref(typeof window !== 'undefined' ? window.location.href : '');
@@ -599,45 +621,61 @@ export default defineComponent({
       return { byRecordId, byCleanUrl, byCriteriaKey };
     });
 
+    const resolvePendingCriteriaKeys = (
+      entries: readonly HistoryEntry[],
+      bms: readonly BookmarkViewItem[],
+    ): Promise<void> => {
+      if (entries.length === 0 || bms.length === 0) return Promise.resolve();
+      const { byRecordId, byCleanUrl } = bookmarkLookup.value;
+      const unmatchedHistoryIdentities = entries
+        .filter((h) => {
+          if (h.searchRecordId && byRecordId.has(h.searchRecordId)) return false;
+          return !byCleanUrl.has(stripLiveSuffix(h.url));
+        })
+        .map((h) => parseTradeSearchUrl(stripLiveSuffix(h.url)))
+        .filter((identity): identity is NonNullable<typeof identity> => Boolean(identity));
+      if (unmatchedHistoryIdentities.length === 0) return Promise.resolve();
+
+      const targetLeagues = new Set(
+        unmatchedHistoryIdentities.map((id) => `${id.gameVersion}:${id.league}`),
+      );
+      const candidateBookmarkIdentities = bms
+        .map((bm) => (bm?.url ? parseTradeSearchUrl(stripLiveSuffix(bm.url)) : undefined))
+        .filter(
+          (identity): identity is NonNullable<typeof identity> =>
+            identity !== undefined &&
+            targetLeagues.has(`${identity.gameVersion}:${identity.league}`),
+        );
+      const seenSearchIds = new Set<string>();
+      const pending = [...unmatchedHistoryIdentities, ...candidateBookmarkIdentities].filter(
+        (identity) => {
+          if (criteriaKeyResolver.peek(identity)) return false;
+          const sid = identity.searchId.trim();
+          if (seenSearchIds.has(sid)) return false;
+          seenSearchIds.add(sid);
+          return true;
+        },
+      );
+      if (pending.length === 0) return Promise.resolve();
+
+      const prev = criteriaKeysReady;
+      const next = criteriaKeyResolver.resolveMany(pending).then(() => {
+        if (!isUnmounted) criteriaKeysRevision.value += 1;
+      });
+      criteriaKeysReady = Promise.all([prev, next]).then(() => undefined);
+      return criteriaKeysReady;
+    };
+
     watch(
-      [history, bookmarks],
-      ([entries, bms]) => {
-        if (entries.length === 0 || bms.length === 0) return;
-        const { byRecordId, byCleanUrl } = bookmarkLookup.value;
-        const unmatchedHistoryIdentities = entries
-          .filter((h) => {
-            if (h.searchRecordId && byRecordId.has(h.searchRecordId)) return false;
-            return !byCleanUrl.has(stripLiveSuffix(h.url));
-          })
-          .map((h) => parseTradeSearchUrl(stripLiveSuffix(h.url)))
-          .filter((identity): identity is NonNullable<typeof identity> => Boolean(identity));
-        if (unmatchedHistoryIdentities.length === 0) return;
-
-        const targetLeagues = new Set(
-          unmatchedHistoryIdentities.map((id) => `${id.gameVersion}:${id.league}`),
-        );
-        const candidateBookmarkIdentities = bms
-          .map((bm) => (bm?.url ? parseTradeSearchUrl(stripLiveSuffix(bm.url)) : undefined))
-          .filter(
-            (identity): identity is NonNullable<typeof identity> =>
-              identity !== undefined &&
-              targetLeagues.has(`${identity.gameVersion}:${identity.league}`),
-          );
-        const pending = [...unmatchedHistoryIdentities, ...candidateBookmarkIdentities].filter(
-          (identity) => !criteriaKeyResolver.peek(identity),
-        );
-        if (pending.length === 0) return;
-
-        const prev = criteriaKeysReady;
-        const next = criteriaKeyResolver.resolveMany(pending).then(() => {
-          if (!isUnmounted) criteriaKeysRevision.value += 1;
-        });
-        criteriaKeysReady = Promise.all([prev, next]).then(() => undefined);
+      [isInitialLoading, history, bookmarks],
+      ([loading, entries, bms]) => {
+        if (loading) return;
+        void resolvePendingCriteriaKeys(entries, bms);
       },
       { immediate: true },
     );
 
-    const findMatchedBookmark = (h: HistoryEntry) => {
+    const resolveMatchedBookmark = (h: HistoryEntry): BookmarkViewItem | undefined => {
       const { byRecordId, byCleanUrl, byCriteriaKey } = bookmarkLookup.value;
       if (h.searchRecordId) {
         const matchedByRecord = byRecordId.get(h.searchRecordId);
@@ -647,6 +685,19 @@ export default defineComponent({
       if (matchedByUrl) return matchedByUrl;
       const key = peekCriteriaKey(h.url);
       return key ? byCriteriaKey.get(key) : undefined;
+    };
+
+    const matchedBookmarkByHistoryId = computed(() => {
+      const matched = new Map<string, BookmarkViewItem | undefined>();
+      for (const h of history.value) {
+        matched.set(h.id, resolveMatchedBookmark(h));
+      }
+      return matched;
+    });
+
+    const findMatchedBookmark = (h: HistoryEntry) => {
+      const map = matchedBookmarkByHistoryId.value;
+      return map.has(h.id) ? map.get(h.id) : resolveMatchedBookmark(h);
     };
 
     const isBookmarked = (h: HistoryEntry) => Boolean(findMatchedBookmark(h));
@@ -693,23 +744,39 @@ export default defineComponent({
       return criteriaHintByUrl[h.url] ?? '';
     };
 
-    watch(
-      [filteredHistory, disambiguationEntryIds],
-      ([entries, ids]) => {
-        for (const entry of entries) {
-          if (!ids.has(entry.id)) continue;
-          if (entry.url in criteriaHintByUrl || inFlightHintUrls.has(entry.url)) continue;
-          inFlightHintUrls.add(entry.url);
-          void deriveHistoryCriteriaHint(entry.url, version, getHistoryName(entry))
-            .then((hint) => {
-              if (!isUnmounted) {
-                criteriaHintByUrl[entry.url] = hint;
-              }
-            })
-            .finally(() => {
-              inFlightHintUrls.delete(entry.url);
-            });
+    const resolvePendingCriteriaHints = async (
+      entries: readonly HistoryEntry[],
+      ids: ReadonlySet<string>,
+    ): Promise<void> => {
+      const pending: Array<{ url: string; displayName: string }> = [];
+      const seenUrls = new Set<string>();
+      for (const entry of entries) {
+        if (!ids.has(entry.id)) continue;
+        if (entry.url in criteriaHintByUrl || inFlightHintUrls.has(entry.url)) continue;
+        if (seenUrls.has(entry.url)) continue;
+        seenUrls.add(entry.url);
+        inFlightHintUrls.add(entry.url);
+        pending.push({ url: entry.url, displayName: getHistoryName(entry) });
+      }
+      if (pending.length === 0) return;
+
+      try {
+        const updates = await deriveHistoryCriteriaHintsBatch(pending, version);
+        if (!isUnmounted) {
+          Object.assign(criteriaHintByUrl, updates);
         }
+      } finally {
+        for (const item of pending) {
+          inFlightHintUrls.delete(item.url);
+        }
+      }
+    };
+
+    watch(
+      [isInitialLoading, filteredHistory, disambiguationEntryIds],
+      ([loading, entries, ids]) => {
+        if (loading) return;
+        void resolvePendingCriteriaHints(entries, ids);
       },
       { immediate: true },
     );
@@ -788,26 +855,62 @@ export default defineComponent({
       pendingUndoEntry.value = null;
     };
 
+    const activateRowActions = (rowId: string) => {
+      if (!activatedActionRowIds[rowId]) {
+        activatedActionRowIds[rowId] = true;
+      }
+    };
+
+    const isRowActionsActive = (rowId: string) =>
+      Boolean(
+        activatedActionRowIds[rowId] ||
+        openRowMenuId.value === rowId ||
+        previewHistory.value?.id === rowId,
+      );
+
+    const setRowMenuOpen = (rowId: string, open: boolean) => {
+      if (open) {
+        activateRowActions(rowId);
+        openRowMenuId.value = rowId;
+      } else if (openRowMenuId.value === rowId) {
+        openRowMenuId.value = null;
+      }
+    };
+
     onMounted(async () => {
       syncCurrentPageRoute();
       if (typeof window !== 'undefined') {
         window.addEventListener('popstate', syncCurrentPageRoute);
         stopRouteListener = listenPoeEvent('poexd-history-changed', syncCurrentPageRoute);
       }
-      const prefResult = await getPreferences(version);
-      if (prefResult.ok) {
+      // 並行啟動偏好設定、歷史紀錄與書籤讀取，並在書籤條件比對與副標就緒後收斂為一次完整繪製
+      const prefPromise = getPreferences(version).then((prefResult) => {
+        if (isUnmounted || !prefResult.ok) return;
         preferencesModule = prefResult.value;
         stopPreferences = prefResult.value.subscribe((snapshot) => {
           sidebarPosition.value = snapshot.sidebarPosition;
           historyClickAction.value = snapshot.historyClickAction;
         });
-      }
+      });
       const initialDomainRead = domainFeed.start();
       stopBookmarkFeed = bookmarkClient.subscribe(() => {
         void refreshBookmarks();
       });
-      await refreshBookmarks();
-      await initialDomainRead;
+      const initialBookmarksRead = refreshBookmarks();
+
+      try {
+        await Promise.allSettled([prefPromise, initialDomainRead, initialBookmarksRead]);
+        if (isUnmounted) return;
+        await resolvePendingCriteriaKeys(history.value, bookmarks.value);
+        if (isUnmounted) return;
+        if (disambiguationEntryIds.value.size > 0) {
+          await resolvePendingCriteriaHints(filteredHistory.value, disambiguationEntryIds.value);
+        }
+      } finally {
+        if (!isUnmounted) {
+          isInitialLoading.value = false;
+        }
+      }
     });
 
     onUnmounted(() => {
@@ -1042,6 +1145,7 @@ export default defineComponent({
       isLiveTradeSearchUrl,
       getFolderItemIndentLevel,
       history,
+      isInitialLoading,
       filteredHistory,
       groupedHistory,
       invalidHistoryEntries,
@@ -1077,6 +1181,11 @@ export default defineComponent({
       previewHistory,
       historyClickAction,
       isSettingsOpen,
+      isToolbarMenuOpen,
+      openRowMenuId,
+      activateRowActions,
+      isRowActionsActive,
+      setRowMenuOpen,
       updateHistoryClickAction,
       previewAnchorEl,
       previewSourceName,

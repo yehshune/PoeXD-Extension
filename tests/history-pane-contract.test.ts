@@ -80,12 +80,14 @@ vi.mock('@/utils/search-record-messaging', () => ({
   }),
 }));
 
+const readCollectionMock = vi.fn(async () => ({
+  ok: true,
+  value: { bookmarks: bookmarksMock.value, groups: bookmarkGroupsMock.value },
+}));
+
 vi.mock('@/utils/bookmark-messaging', () => ({
   createChromeBookmarkClient: () => ({
-    readCollection: vi.fn(async () => ({
-      ok: true,
-      value: { bookmarks: bookmarksMock.value, groups: bookmarkGroupsMock.value },
-    })),
+    readCollection: readCollectionMock,
     putBookmark: putBookmarkMock,
     putGroup: putGroupMock,
     subscribe: vi.fn(() => () => {}),
@@ -126,6 +128,12 @@ vi.mock('@/utils/preferences', () => ({
 import HistoryPane from '@/components/sidebar/HistoryPane.vue';
 
 const flushPromises = () => new Promise((resolve) => setTimeout(resolve, 0));
+const activateHistoryRows = async (root: ParentNode) => {
+  root.querySelectorAll<HTMLElement>('.history-row-item').forEach((row) => {
+    row.dispatchEvent(new Event('pointerenter'));
+  });
+  await nextTick();
+};
 const historyPaneSource = readFileSync('components/sidebar/HistoryPane.vue', 'utf8');
 
 describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
@@ -298,7 +306,10 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       );
       expect(timestamp?.className).toContain('text-[length:var(--pxd-font-micro)]');
 
-      // Row action buttons use icon-sm
+      // Row action buttons are lazily mounted on hover/focus and use icon-sm
+      expect(itemRows[0].querySelectorAll('button').length).toBe(0);
+      await activateHistoryRows(container);
+
       // 預覽（或前往）、新分頁、⋮ 操作選單
       const actionButtons = itemRows[0].querySelectorAll('button');
       expect(actionButtons.length).toBe(3);
@@ -379,6 +390,7 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       await flushPromises();
       await nextTick();
 
+      await activateHistoryRows(container);
       expect(container.querySelector('[data-test="history-row-menu"]')).not.toBeNull();
       await vm.deleteHistory('hist-1');
       await nextTick();
@@ -427,6 +439,8 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       expect(titleLink?.className).toContain('truncate');
       expect(titleLink?.className).not.toContain('break-all');
 
+      expect(rowItem?.querySelector('.history-row-actions')).toBeNull();
+      await activateHistoryRows(container);
       const actions = rowItem?.querySelector('.history-row-actions');
       expect(actions).not.toBeNull();
     });
@@ -650,6 +664,7 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       await nextTick();
 
       expect(vm.flattenedBookmarkFolders).toHaveLength(2);
+      await activateHistoryRows(container);
       expect(container.querySelector('[data-test="history-row-menu"]')).not.toBeNull();
     });
 
@@ -810,6 +825,78 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       expect(container.querySelector('[data-history-capacity]')?.textContent?.trim()).toBe(
         '共 1 / 50 筆紀錄',
       );
+    });
+
+    it('holds loading state until bookmarks and criteria keys resolve so first rendered frame already shows bookmarked icon and name', async () => {
+      const query = {
+        query: { status: { option: 'online' }, name: 'Mageblood' },
+        sort: { price: 'asc' },
+      };
+      const encode = (value: unknown, level: number, osByte: number) => {
+        const bytes = gzipSync(Buffer.from(JSON.stringify(value)), { level });
+        bytes[9] = osByte;
+        return bytes.toString('base64url');
+      };
+      const bookmarkId = encode(query, 6, 0x0a);
+      const historyId = encode(query, 9, 0x03);
+      expect(bookmarkId).not.toBe(historyId);
+
+      historyEntriesMock.value = [
+        {
+          id: 'hist-converge',
+          searchRecordId: `poe1:standard:${historyId}`,
+          url: `https://www.pathofexile.com/trade/search/Standard/${historyId}`,
+          name: '未命名搜尋',
+          visitedAt: Date.now() - 1000,
+        },
+      ];
+      bookmarkGroupsMock.value = [{ id: 'g-1', name: '主力裝備', order: 0 }];
+      bookmarksMock.value = [
+        {
+          id: 'bm-mb',
+          name: '已收藏魔血',
+          groupId: 'g-1',
+          order: 0,
+          url: `https://www.pathofexile.com/trade/search/Standard/${bookmarkId}`,
+          searchRecordId: `poe1:standard:${bookmarkId}`,
+        },
+      ];
+
+      let resolveBookmarks!: (value: {
+        ok: true;
+        value: { bookmarks: any[]; groups: any[] };
+      }) => void;
+      readCollectionMock.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveBookmarks = resolve;
+          }),
+      );
+
+      app = createApp(HistoryPane);
+      app.mount(container);
+      await flushPromises();
+      await nextTick();
+
+      // 歷史已回來但書籤尚未回來時：維持載入中，不閃空狀態、也不先畫沒有書籤圖示的半成品列
+      expect(container.querySelector('[data-history-loading]')).not.toBeNull();
+      expect(container.querySelectorAll('.history-row-item')).toHaveLength(0);
+      expect(container.textContent).not.toContain('尚無歷史搜尋紀錄');
+
+      resolveBookmarks({
+        ok: true,
+        value: { bookmarks: bookmarksMock.value, groups: bookmarkGroupsMock.value },
+      });
+
+      await vi.waitFor(() => {
+        expect(container.querySelector('[data-history-loading]')).toBeNull();
+      });
+
+      const row = container.querySelector('[data-history-id="hist-converge"]');
+      expect(row).not.toBeNull();
+      expect(row?.querySelector('[data-test="history-bookmarked-indicator"]')).not.toBeNull();
+      expect(row?.querySelector('a')?.textContent?.trim()).toBe('已收藏魔血');
+      expect(row?.querySelector('.history-row-actions')).toBeNull();
     });
   });
 });
