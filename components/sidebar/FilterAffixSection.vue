@@ -29,7 +29,7 @@
     </div>
 
     <!-- 展開狀態下顯示內容：前後綴分欄列＋其他世代單欄列，皆由 layoutRows 描述 -->
-    <div v-if="expanded" class="group-content mb-[var(--pxd-space-lg)]">
+    <div v-if="expanded" class="group-content @container mb-[var(--pxd-space-lg)]">
       <div v-for="row in layoutRows" :key="row.key" :class="row.className">
         <template v-for="column in row.columns" :key="column.key">
           <!-- 佔位欄：單側命中時維持左前綴／右後綴的對齊 -->
@@ -41,9 +41,7 @@
             >
               {{ column.title }}
             </div>
-            <div
-              class="mods-list-grid grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-[var(--pxd-space-sm)] items-start"
-            >
+            <div :class="column.listClass">
               <!-- v-memo 依賴需涵蓋所有會影響 ModItem 的 prop；tier 勾選狀態由 ModItem 渲染時自行讀取 -->
               <ModItem
                 v-for="mod in column.mods"
@@ -124,6 +122,7 @@ const emit = defineEmits<{
 interface AffixColumn {
   key: string;
   className: string;
+  listClass?: string;
   title?: string;
   mods?: ModGroup[];
 }
@@ -138,25 +137,30 @@ const TWO_COLUMN_ROW = 'category-columns flex flex-row flex-wrap gap-[var(--pxd-
 const SINGLE_COLUMN_ROW = 'category-single-column w-full';
 const LEFT_COLUMN = 'column-left flex-1 min-w-[280px]';
 const RIGHT_COLUMN = 'column-right flex-1 min-w-[280px]';
+const SPLIT_MODS_LIST = 'mods-list-grid grid grid-cols-1 gap-[var(--pxd-space-sm)] items-start';
+const FULL_WIDTH_MODS_LIST =
+  'mods-list-grid grid grid-cols-1 @[572px]:grid-cols-2 gap-x-[var(--pxd-space-lg)] gap-y-[var(--pxd-space-sm)] items-start';
 
 /**
  * 排版規則：
- * - 前後綴皆有：左前綴、右後綴雙欄。
- * - 僅前綴／僅後綴：「全部」模式維持左前綴／右後綴對齊（另一側放佔位欄），前／後綴篩選模式展全寬。
- * - 其他世代（固定詞、腐化等）：單欄網格；與前後綴同區塊時加上分隔標題。
+ * - 前後綴雙欄：左前綴、右後綴各佔半寬，欄內固定單列（每列 1 詞綴），避免寬螢幕變成 4 欄擁擠與展開階級產生跨欄空白。
+ * - 僅前綴／僅後綴：「全部」模式維持左前綴／右後綴對齊（另一側放佔位欄），前／後綴篩選模式展全寬並最多 2 欄。
+ * - 其他世代（固定詞、腐化等）：全寬最多 2 欄，欄寬與中縫對齊前後綴雙欄；與前後綴同區塊時加上分隔標題。
  */
 const layoutRows = computed<AffixRow[]>(() => {
   const cat = props.category;
   const keepAligned = props.generationFilter === 'all';
-  const prefixColumn = (className: string): AffixColumn => ({
+  const prefixColumn = (className: string, listClass: string): AffixColumn => ({
     key: 'prefixes',
     className,
+    listClass,
     title: t('filterPane.column.prefixes', { count: cat.totals.prefixes }),
     mods: cat.prefixes,
   });
-  const suffixColumn = (className: string): AffixColumn => ({
+  const suffixColumn = (className: string, listClass: string): AffixColumn => ({
     key: 'suffixes',
     className,
+    listClass,
     title: t('filterPane.column.suffixes', { count: cat.totals.suffixes }),
     mods: cat.suffixes,
   });
@@ -166,23 +170,32 @@ const layoutRows = computed<AffixRow[]>(() => {
     rows.push({
       key: 'split',
       className: TWO_COLUMN_ROW,
-      columns: [prefixColumn(LEFT_COLUMN), suffixColumn(RIGHT_COLUMN)],
+      columns: [
+        prefixColumn(LEFT_COLUMN, SPLIT_MODS_LIST),
+        suffixColumn(RIGHT_COLUMN, SPLIT_MODS_LIST),
+      ],
     });
   } else if (cat.hasOnlyPrefix) {
     rows.push({
       key: 'split',
       className: keepAligned ? TWO_COLUMN_ROW : SINGLE_COLUMN_ROW,
       columns: keepAligned
-        ? [prefixColumn(LEFT_COLUMN), { key: 'suffix-spacer', className: RIGHT_COLUMN }]
-        : [prefixColumn('')],
+        ? [
+            prefixColumn(LEFT_COLUMN, SPLIT_MODS_LIST),
+            { key: 'suffix-spacer', className: RIGHT_COLUMN },
+          ]
+        : [prefixColumn('', FULL_WIDTH_MODS_LIST)],
     });
   } else if (cat.hasOnlySuffix) {
     rows.push({
       key: 'split',
       className: keepAligned ? TWO_COLUMN_ROW : SINGLE_COLUMN_ROW,
       columns: keepAligned
-        ? [{ key: 'prefix-spacer', className: LEFT_COLUMN }, suffixColumn(RIGHT_COLUMN)]
-        : [suffixColumn('')],
+        ? [
+            { key: 'prefix-spacer', className: LEFT_COLUMN },
+            suffixColumn(RIGHT_COLUMN, SPLIT_MODS_LIST),
+          ]
+        : [suffixColumn('', FULL_WIDTH_MODS_LIST)],
     });
   }
 
@@ -197,7 +210,7 @@ const layoutRows = computed<AffixRow[]>(() => {
     rows.push({
       key: 'all',
       className: cat.hasSplit ? 'mt-[var(--pxd-space-md)] w-full' : 'w-full',
-      columns: [{ key: 'all', className: '', title, mods: cat.all }],
+      columns: [{ key: 'all', className: '', listClass: FULL_WIDTH_MODS_LIST, title, mods: cat.all }],
     });
   }
   return rows;

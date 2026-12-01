@@ -629,6 +629,30 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
     expect(tierActionBtn.className).toContain('text-accent-foreground');
   });
 
+  it('keeps constant trailing width on hover by stacking tier summary and action zone in one grid cell', async () => {
+    const { host, emitted } = await mountModItem({ isExpanded: false });
+
+    const trailing = host.querySelector('.mod-row-trailing') as HTMLElement;
+    const summary = host.querySelector('.mod-tier-summary') as HTMLElement;
+    const actionZone = host.querySelector('.mod-action-zone') as HTMLElement;
+    expect(trailing).toBeTruthy();
+    expect(trailing.className).toContain('grid');
+    expect(summary.className).toContain('col-start-1');
+    expect(summary.className).toContain('row-start-1');
+    expect(summary.className).toContain('group-hover/mod-row:invisible');
+    expect(summary.className).not.toContain('group-hover/mod-row:hidden');
+
+    expect(actionZone.className).toContain('col-start-1');
+    expect(actionZone.className).toContain('row-start-1');
+    expect(actionZone.className).toContain('invisible');
+    expect(actionZone.className).toContain('group-hover/mod-row:visible');
+    expect(actionZone.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+
+    summary.click();
+    await nextTick();
+    expect(emitted['toggle-expand']).toEqual([['mod_life_normal']]);
+  });
+
   it('locks higher tiers above itemLevelMax with disabled checkbox, lock indicator, and available/total summary', async () => {
     const { host, emitted } = await mountModItem({
       isExpanded: true,

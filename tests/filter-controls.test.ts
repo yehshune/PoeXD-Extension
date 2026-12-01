@@ -538,6 +538,34 @@ describe('FilterPane Category Group Header Presentation & Contract', () => {
     expect(header.querySelector('.lucide-plus')).toBeFalsy();
     expect(appRoot.querySelector('.group-content')).toBeTruthy();
   });
+
+  it('uses single-item rows inside split prefix/suffix columns and caps full-width blocks at 2 columns', async () => {
+    await mountFilterPane();
+
+    const splitLists = Array.from(
+      appRoot.querySelectorAll('.category-columns .mods-list-grid'),
+    ) as HTMLElement[];
+    expect(splitLists.length).toBe(2);
+    for (const list of splitLists) {
+      expect(list.className).toContain('grid-cols-1');
+      expect(list.className).not.toContain('grid-cols-2');
+      expect(list.className).not.toContain('auto-fill');
+    }
+
+    // Switch to prefix-only mode -> full-width single column block capped at 2 columns
+    const prefixToggle = Array.from(
+      appRoot.querySelectorAll<HTMLButtonElement>('[data-slot="toggle-group-item"]'),
+    ).find((el) => el.textContent?.trim() === '前綴');
+    expect(prefixToggle).toBeTruthy();
+    prefixToggle!.click();
+    await nextTick();
+
+    const fullWidthList = appRoot.querySelector(
+      '.category-single-column .mods-list-grid',
+    ) as HTMLElement;
+    expect(fullWidthList).toBeTruthy();
+    expect(fullWidthList.className).toContain('@[572px]:grid-cols-2');
+  });
 });
 
 describe('FilterPane Item Level Filter (Runtime Contracts)', () => {

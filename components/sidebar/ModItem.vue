@@ -63,40 +63,51 @@
         >
           {{ t('modItem.badge.noOfficialId') }}
         </span>
+      </button>
+
+      <!-- 右側共用槽位：階級摘要與加入按鈕疊在同一 Grid 格內，寬度固定為兩者最大值，hover 時不改變詞綴文字寬度以避免換行抖動 -->
+      <div
+        class="mod-row-trailing grid shrink-0 items-center justify-items-end pr-[var(--pxd-space-sm)]"
+      >
         <span
           v-if="tierSummary"
-          class="mod-tier-summary ml-auto pl-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-muted-foreground shrink-0 tabular-nums whitespace-nowrap"
-          :class="demoHighlighted ? 'hidden' : 'group-hover/mod-row:hidden'"
+          class="mod-tier-summary col-start-1 row-start-1 flex h-full items-center cursor-pointer text-[length:var(--pxd-font-micro)] text-muted-foreground tabular-nums whitespace-nowrap"
+          :class="demoHighlighted ? 'invisible' : 'group-hover/mod-row:invisible'"
+          @click.stop="$emit('toggle-expand', mod.id)"
         >
           {{ tierSummary }}
         </span>
-      </button>
 
-      <!-- 右側加入按鈕區（原生 Flex 透明底色，永遠與列底色一致） -->
-      <div
-        class="mod-action-zone shrink-0 items-center pr-[var(--pxd-space-sm)]"
-        :class="demoHighlighted ? 'flex' : 'hidden group-hover/mod-row:flex'"
-      >
-        <Button
-          type="button"
-          variant="link"
-          size="sm"
-          data-mod-action="add-now"
-          class="h-full p-0 border-0 shadow-none text-[length:var(--pxd-font-micro)] text-accent-foreground hover:text-accent-foreground/85 font-medium gap-0.5 shrink-0 transition-colors"
-          :aria-label="
-            hasOfficialId ? t('modItem.actions.addNowTitle') : t('modItem.actions.fillSearchTitle')
+        <!-- 右側加入按鈕區（原生透明底色，永遠與列底色一致） -->
+        <div
+          class="mod-action-zone col-start-1 row-start-1 flex h-full items-center"
+          :class="
+            demoHighlighted
+              ? 'visible pointer-events-auto'
+              : 'invisible pointer-events-none group-hover/mod-row:visible group-hover/mod-row:pointer-events-auto'
           "
-          :title="
-            hasOfficialId ? t('modItem.actions.addNowTitle') : t('modItem.actions.fillSearchTitle')
-          "
-          @click.stop="$emit('add-filter', mod, affinity)"
         >
-          <ArrowRight v-if="hasOfficialId" class="size-[var(--control-icon-sm,12px)]" />
-          <Search v-else class="size-[var(--control-icon-sm,12px)]" />
-          <span>{{
-            hasOfficialId ? t('modItem.actions.addNow') : t('modItem.actions.fillSearch')
-          }}</span>
-        </Button>
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            data-mod-action="add-now"
+            class="h-full p-0 border-0 shadow-none text-[length:var(--pxd-font-micro)] text-accent-foreground hover:text-accent-foreground/85 font-medium gap-0.5 shrink-0 transition-colors"
+            :aria-label="
+              hasOfficialId ? t('modItem.actions.addNowTitle') : t('modItem.actions.fillSearchTitle')
+            "
+            :title="
+              hasOfficialId ? t('modItem.actions.addNowTitle') : t('modItem.actions.fillSearchTitle')
+            "
+            @click.stop="$emit('add-filter', mod, affinity)"
+          >
+            <ArrowRight v-if="hasOfficialId" class="size-[var(--control-icon-sm,12px)]" />
+            <Search v-else class="size-[var(--control-icon-sm,12px)]" />
+            <span>{{
+              hasOfficialId ? t('modItem.actions.addNow') : t('modItem.actions.fillSearch')
+            }}</span>
+          </Button>
+        </div>
       </div>
     </div>
 
