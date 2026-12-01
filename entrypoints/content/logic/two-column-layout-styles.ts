@@ -691,6 +691,7 @@ export function buildTwoColumnLayoutCss(): string {
     ${ACTIVE_SCOPE} #trade .results:not([${PAGE_GUIDE_MOCK_ATTR}]) .resultset > .row {
       content-visibility: auto !important;
       contain-intrinsic-block-size: auto 280px !important;
+      scroll-margin-top: 52px !important;
     }
 
     /* 以物易物結果列：確保在窄右欄下三段欄位可彈性收縮不溢出，並設定貼近 81px 的預設高度 */

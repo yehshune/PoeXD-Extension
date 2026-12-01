@@ -221,13 +221,123 @@ describe('ResultBoardRuntime', () => {
 
   it('locates and briefly highlights an official row', () => {
     const row = document.querySelector<HTMLElement>('[data-id="b"]')!;
-    row.scrollIntoView = vi.fn();
-    expect(runtime.locate('b')).toBe(true);
-    expect(row.scrollIntoView).toHaveBeenCalled();
-    expect(row.classList.contains('poexd-board-locate')).toBe(true);
-    vi.advanceTimersByTime(2_000);
-    expect(row.classList.contains('poexd-board-locate')).toBe(false);
-    expect(runtime.locate('missing')).toBe(false);
+    const scrollIntoView = vi.fn();
+    row.scrollIntoView = scrollIntoView;
+    const locateEvents = vi.fn();
+    const stop = listenPoeEvent('poexd-locate-result-row', locateEvents);
+    try {
+      expect(runtime.locate('b')).toBe(true);
+      expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'instant', block: 'center' });
+      expect(locateEvents).toHaveBeenCalledTimes(1);
+      expect(row.classList.contains('poexd-board-locate')).toBe(true);
+      vi.advanceTimersByTime(2_000);
+      expect(row.classList.contains('poexd-board-locate')).toBe(false);
+      expect(runtime.locate('missing')).toBe(false);
+    } finally {
+      stop();
+    }
+  });
+
+  it('re-centers across animation frames when offscreen virtualization shifts the target and stops once stable or cancelled by user input', () => {
+    const results = document.querySelector<HTMLElement>('.results')!;
+    const row = document.querySelector<HTMLElement>('[data-id="b"]')!;
+    results.style.overflowY = 'auto';
+    Object.defineProperty(results, 'clientHeight', { value: 600, configurable: true });
+    Object.defineProperty(results, 'scrollHeight', { value: 6000, configurable: true });
+    results.scrollTop = 2000;
+    vi.spyOn(results, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      bottom: 600,
+      height: 600,
+      left: 0,
+      right: 900,
+      width: 900,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    // 模擬首次跳轉後相鄰列因 content-visibility: auto 展開把目標往下推 140px，補捲一次後即置中
+    let rowTop = 340; // center = 440 vs viewport center = 300 (+140px)
+    vi.spyOn(row, 'getBoundingClientRect').mockImplementation(() => ({
+      top: rowTop,
+      bottom: rowTop + 200,
+      height: 200,
+      left: 0,
+      right: 900,
+      width: 900,
+      x: 0,
+      y: rowTop,
+      toJSON: () => ({}),
+    }));
+
+    const scrollIntoView = vi.fn(() => {
+      // 第二次補捲後貼齊正中（top = 200, height = 200 -> center = 300）
+      if (scrollIntoView.mock.calls.length >= 2) rowTop = 200;
+    });
+    row.scrollIntoView = scrollIntoView;
+
+    const rafQueue: FrameRequestCallback[] = [];
+    const rafSpy = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((cb: FrameRequestCallback) => {
+        rafQueue.push(cb);
+        return rafQueue.length;
+      });
+    const cafSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+
+    try {
+      expect(runtime.locate('b')).toBe(true);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+
+      // Frame 1: 偵測到 +140px 偏移 -> 補做一次 instant 校準
+      rafQueue.shift()!(16);
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
+
+      // Frame 2 & Frame 3: 連續兩幀維持置中 -> 自動結束，不再排程
+      rafQueue.shift()!(32);
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
+      expect(rafQueue).toHaveLength(1);
+      rafQueue.shift()!(48);
+      expect(rafQueue).toHaveLength(0);
+
+      // 使用者主動滾輪時立刻中止進行中的收斂
+      rowTop = 360;
+      scrollIntoView.mockClear();
+      expect(runtime.locate('b')).toBe(true);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(rafQueue).toHaveLength(1);
+      window.dispatchEvent(new WheelEvent('wheel', { deltaY: 120 }));
+      expect(cafSpy).toHaveBeenCalled();
+
+      // 位於捲動頂端邊界（無法再往上捲）時不重複補捲
+      rafQueue.length = 0;
+      scrollIntoView.mockClear();
+      results.scrollTop = 0;
+      rowTop = 10; // center = 110 < 300，但已在 scrollTop = 0
+      expect(runtime.locate('b')).toBe(true);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      rafQueue.shift()!(64);
+      rafQueue.shift()!(80);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(rafQueue).toHaveLength(0);
+
+      // 雙欄套用 scroll-margin-top（避開 sticky 總數列）時，scrollIntoView 會把視覺框中心下移 scrollMarginTop/2，不應誤判為偏移而重複補捲
+      rafQueue.length = 0;
+      scrollIntoView.mockClear();
+      results.scrollTop = 2000;
+      row.style.scrollMarginTop = '52px';
+      rowTop = 226; // 視覺中心 = 326，扣除 scrollMarginTop/2 (26) 後對齊容器中心 300
+      expect(runtime.locate('b')).toBe(true);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      rafQueue.shift()!(96);
+      rafQueue.shift()!(112);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(rafQueue).toHaveLength(0);
+    } finally {
+      rafSpy.mockRestore();
+      cafSpy.mockRestore();
+    }
   });
 
   it('travels through the official button and marks visited only after whisper succeeds', async () => {

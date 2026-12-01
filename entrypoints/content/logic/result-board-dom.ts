@@ -16,6 +16,10 @@ export interface OfficialFilterSync {
 }
 
 const LOCATE_HIGHLIGHT_MS = 2_000;
+const LOCATE_MAX_CONVERGE_FRAMES = 5;
+const LOCATE_STABLE_FRAMES_REQUIRED = 2;
+const LOCATE_CENTER_TOLERANCE_PX = 2;
+const LOCATE_USER_CANCEL_EVENTS = ['wheel', 'pointerdown', 'touchstart', 'keydown'] as const;
 const STYLE_ID = 'poexd-result-board-style';
 const SHORTCUT_CLASS = 'poexd-board-shortcut';
 const LOCATE_CLASS = 'poexd-board-locate';
@@ -147,18 +151,157 @@ export interface OfficialRowLocator {
   clear(): void;
 }
 
-/** 共用的官方結果列捲動與短暫高亮定位器（供結果看板與找相似 Pareto 圖共用） */
+interface LocateScrollViewport {
+  top: number;
+  height: number;
+  scrollTop: number;
+  maxScrollTop: number;
+  hasScrollMetrics: boolean;
+}
+
+function resolveLocateScrollViewport(row: HTMLElement, doc: Document): LocateScrollViewport {
+  const win = doc.defaultView;
+  const results = row.closest<HTMLElement>('.results');
+  const overflowY = results ? win?.getComputedStyle?.(results)?.overflowY : '';
+  const isContainerScroll =
+    Boolean(results) && (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay');
+
+  if (isContainerScroll && results) {
+    const rect = results.getBoundingClientRect();
+    const scrollHeight = results.scrollHeight;
+    const clientHeight = results.clientHeight;
+    return {
+      top: rect.top,
+      height: rect.height,
+      scrollTop: results.scrollTop,
+      maxScrollTop: Math.max(0, scrollHeight - clientHeight),
+      hasScrollMetrics: scrollHeight > 0 && clientHeight > 0,
+    };
+  }
+
+  const height = win?.innerHeight ?? 0;
+  const scrollingEl = doc.scrollingElement ?? doc.documentElement;
+  const scrollHeight = scrollingEl?.scrollHeight ?? 0;
+  const clientHeight = height > 0 ? height : (scrollingEl?.clientHeight ?? 0);
+  return {
+    top: 0,
+    height,
+    scrollTop: win?.scrollY ?? scrollingEl?.scrollTop ?? 0,
+    maxScrollTop: Math.max(0, scrollHeight - clientHeight),
+    hasScrollMetrics: scrollHeight > 0 && clientHeight > 0,
+  };
+}
+
+/**
+ * 共用的官方結果列捲動與短暫高亮定位器（供結果看板與找相似 Pareto 圖共用）。
+ *
+ * 官方結果列啟用 `content-visibility: auto` 與 `contain-intrinsic-block-size` 離屏虛擬化；
+ * 若用 `behavior: 'smooth'` 跨越多筆未渲染列，沿途卡片排版後高度改變會讓平滑捲動偏離目標。
+ * 改採 `behavior: 'instant'` 直接跳至目標區段，再於接下來數幀 rAF 確認目標與相鄰列實際排版後
+ * 是否仍有位移並補做即時校準（使用者主動捲動或再次定位時立即中止）。
+ */
 export function createOfficialRowLocator(
   doc: Document,
   highlightClass: string,
   durationMs: number = LOCATE_HIGHLIGHT_MS,
 ): OfficialRowLocator {
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  let activeRafId: number | null = null;
+  let cancelListenersCleanup: (() => void) | null = null;
+
+  const cancelActiveConvergence = () => {
+    const win = doc.defaultView;
+    if (activeRafId !== null && typeof win?.cancelAnimationFrame === 'function') {
+      win.cancelAnimationFrame(activeRafId);
+    }
+    activeRafId = null;
+    cancelListenersCleanup?.();
+    cancelListenersCleanup = null;
+  };
+
+  const scrollRowInstant = (row: HTMLElement) => {
+    dispatchPoeEvent('poexd-locate-result-row');
+    row.scrollIntoView({ behavior: 'instant', block: 'center' });
+  };
+
+  const startConvergence = (row: HTMLElement) => {
+    const win = doc.defaultView;
+    if (typeof win?.requestAnimationFrame !== 'function') return;
+
+    const onUserInteract = () => cancelActiveConvergence();
+    for (const eventType of LOCATE_USER_CANCEL_EVENTS) {
+      win.addEventListener(eventType, onUserInteract, { passive: true, capture: true });
+    }
+    cancelListenersCleanup = () => {
+      for (const eventType of LOCATE_USER_CANCEL_EVENTS) {
+        win.removeEventListener(eventType, onUserInteract, { capture: true });
+      }
+    };
+
+    let frame = 0;
+    let stableFrames = 0;
+
+    const step = () => {
+      activeRafId = null;
+      if (!row.isConnected) {
+        cancelActiveConvergence();
+        return;
+      }
+
+      frame += 1;
+      const viewport = resolveLocateScrollViewport(row, doc);
+      const rowRect = row.getBoundingClientRect();
+      if (!(viewport.height > 0) || !(rowRect.height > 0)) {
+        cancelActiveConvergence();
+        return;
+      }
+
+      const rowStyle = win.getComputedStyle?.(row);
+      const scrollMarginTop = Number.parseFloat(rowStyle?.scrollMarginTop ?? '0') || 0;
+      const scrollMarginBottom = Number.parseFloat(rowStyle?.scrollMarginBottom ?? '0') || 0;
+      // CSSOM scrollIntoView({ block: 'center' }) 對齊的是含 scroll-margin 的目標框中心
+      const targetCenter =
+        rowRect.top + rowRect.height / 2 + (scrollMarginBottom - scrollMarginTop) / 2;
+      const centerErr = targetCenter - (viewport.top + viewport.height / 2);
+      const atTopBound =
+        viewport.hasScrollMetrics &&
+        centerErr < -LOCATE_CENTER_TOLERANCE_PX &&
+        viewport.scrollTop <= 1;
+      const atBottomBound =
+        viewport.hasScrollMetrics &&
+        centerErr > LOCATE_CENTER_TOLERANCE_PX &&
+        viewport.scrollTop >= viewport.maxScrollTop - 1;
+      const centered =
+        Math.abs(centerErr) <= LOCATE_CENTER_TOLERANCE_PX || atTopBound || atBottomBound;
+
+      if (centered) {
+        stableFrames += 1;
+        if (stableFrames >= LOCATE_STABLE_FRAMES_REQUIRED || frame >= LOCATE_MAX_CONVERGE_FRAMES) {
+          cancelActiveConvergence();
+          return;
+        }
+      } else {
+        stableFrames = 0;
+        scrollRowInstant(row);
+        if (frame >= LOCATE_MAX_CONVERGE_FRAMES) {
+          cancelActiveConvergence();
+          return;
+        }
+      }
+
+      activeRafId = win.requestAnimationFrame(step);
+    };
+
+    activeRafId = win.requestAnimationFrame(step);
+  };
+
   return {
     locate(id) {
+      cancelActiveConvergence();
       const row = findOfficialRow(id, doc);
       if (!row) return false;
-      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      scrollRowInstant(row);
+      startConvergence(row);
       row.classList.add(highlightClass);
       clearTimeout(timers.get(id));
       timers.set(
@@ -171,6 +314,7 @@ export function createOfficialRowLocator(
       return true;
     },
     clear() {
+      cancelActiveConvergence();
       timers.forEach((timer) => clearTimeout(timer));
       timers.clear();
       doc.querySelectorAll(`.${highlightClass}`).forEach((element) => {

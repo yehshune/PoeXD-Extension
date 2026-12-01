@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { dispatchPoeEvent } from '@/utils/event-contracts';
 import {
   TWO_COLUMN_ATTR,
   TWO_COLUMN_NARROW_ATTR,
@@ -228,6 +229,7 @@ describe('createTwoColumnLayoutController', () => {
     expect(css).toContain('content-visibility: auto !important;');
     expect(css).toContain('contain-intrinsic-block-size: auto 280px !important;');
     expect(css).toContain('contain-intrinsic-block-size: auto 81px !important;');
+    expect(css).toContain('scroll-margin-top: 52px !important;');
     expect(css).toContain('overscroll-behavior: contain !important;');
     expect(css).toContain('contain: paint !important;');
     expect(css).toContain('contain: strict !important;');
@@ -397,6 +399,45 @@ describe('createTwoColumnLayoutController', () => {
     resultsEl.dispatchEvent(new Event('scroll'));
     vi.advanceTimersByTime(32);
     expect(clickSpy).toHaveBeenCalledTimes(2);
+
+    controller.cleanup();
+  });
+
+  it('suppresses auto load-more during programmatic row locate while keeping scroll-to-top visible and resuming on user wheel', () => {
+    vi.useFakeTimers();
+    mountMockTradeDom(2560);
+    let currentTime = 5000;
+    const controller = createTwoColumnLayoutController({ now: () => currentTime });
+    controller.applyConfig({ enabled: true });
+
+    const resultsEl = document.querySelector<HTMLElement>('#trade .results')!;
+    const loadMoreBtn = document.querySelector<HTMLButtonElement>('.load-more-btn')!;
+    const topBtn = document.querySelector<HTMLButtonElement>(`.${TWO_COLUMN_TOP_BTN_CLASS}`)!;
+    const clickSpy = vi.fn();
+    loadMoreBtn.addEventListener('click', clickSpy);
+
+    Object.defineProperty(resultsEl, 'clientHeight', { value: 600, configurable: true });
+    Object.defineProperty(resultsEl, 'scrollHeight', { value: 1200, configurable: true });
+
+    // 程式化定位跳到接近底部：不應誤觸自動載入更多，但回到頂端鈕仍要顯示
+    dispatchPoeEvent('poexd-locate-result-row');
+    resultsEl.scrollTop = 580;
+    resultsEl.dispatchEvent(new Event('scroll'));
+    vi.advanceTimersByTime(32);
+    expect(clickSpy).not.toHaveBeenCalled();
+    expect(topBtn.getAttribute('data-visible')).toBe('true');
+
+    // 抑制期過後若使用者往上捲動（即使仍在距底 240px 內），也不應觸發自動載入更多
+    currentTime += 600;
+    resultsEl.scrollTop = 520;
+    resultsEl.dispatchEvent(new Event('scroll'));
+    vi.advanceTimersByTime(32);
+    expect(clickSpy).not.toHaveBeenCalled();
+
+    // 使用者主動滾輪往下時立刻恢復自動載入更多
+    resultsEl.dispatchEvent(new WheelEvent('wheel', { deltaY: 120 }));
+    vi.advanceTimersByTime(32);
+    expect(clickSpy).toHaveBeenCalledTimes(1);
 
     controller.cleanup();
   });

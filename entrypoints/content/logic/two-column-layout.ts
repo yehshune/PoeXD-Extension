@@ -74,6 +74,7 @@ const OFFICIAL_HEADER_OVERLAY_SELECTOR =
 const LOAD_MORE_BTN_SELECTOR = '.results .controls .load-more-btn, .results .load-more-btn';
 const LOAD_MORE_TRIGGER_MARGIN_PX = 240;
 const LOAD_MORE_COOLDOWN_MS = 1200;
+const LOCATE_LOAD_MORE_SUPPRESS_MS = 450;
 const SCROLL_TOP_SHOW_THRESHOLD_PX = 320;
 const NARROW_FILTER_PANE_BREAKPOINT = 460;
 const HEADER_OPEN_DELAY_MS = 120;
@@ -163,7 +164,10 @@ export function createTwoColumnLayoutController(
   let loadMoreIntersectionObserver: IntersectionObserver | null = null;
   let observedLoadMoreBtn: HTMLButtonElement | null = null;
   let hasUserScrolledResults = false;
+  let allowLoadMoreFromScroll = false;
+  let lastResultsScrollTop = 0;
   let lastLoadMoreClickAt = 0;
+  let suppressLoadMoreUntil = 0;
   let scrollCheckRafId: number | null = null;
 
   // 頂部官方標頭自動收合 hover 狀態
@@ -510,6 +514,9 @@ export function createTwoColumnLayoutController(
     observedLoadMoreBtn = null;
     observedResultsEl = null;
     hasUserScrolledResults = false;
+    allowLoadMoreFromScroll = false;
+    lastResultsScrollTop = 0;
+    suppressLoadMoreUntil = 0;
     topBtnVisible = false;
     topBtnEl?.remove();
     topBtnEl = null;
@@ -528,12 +535,15 @@ export function createTwoColumnLayoutController(
   };
 
   const maybeTriggerLoadMore = (forceFromIntersection = false) => {
-    if (disposed || !observedResultsEl || !hasUserScrolledResults) return;
+    if (disposed || !observedResultsEl || !hasUserScrolledResults || !allowLoadMoreFromScroll) {
+      return;
+    }
     const btn = observedLoadMoreBtn;
     if (!btn || !btn.isConnected || btn.disabled || btn.classList.contains('disabled')) return;
     if (btn.getAttribute('aria-disabled') === 'true') return;
 
     const currentTime = now();
+    if (currentTime < suppressLoadMoreUntil) return;
     if (currentTime - lastLoadMoreClickAt < LOAD_MORE_COOLDOWN_MS) return;
     if (/\/live(?:\/|$)/i.test(readPathname())) return;
 
@@ -621,18 +631,32 @@ export function createTwoColumnLayoutController(
     loadMoreIntersectionObserver?.disconnect();
     observedLoadMoreBtn = null;
     observedResultsEl = resultsEl;
-    hasUserScrolledResults = resultsEl.scrollTop > 0;
+    lastResultsScrollTop = resultsEl.scrollTop;
+    hasUserScrolledResults = lastResultsScrollTop > 0;
+    allowLoadMoreFromScroll = hasUserScrolledResults;
 
     // 熱路徑只更新布林並合併進單一 rAF，避免每幀 scroll/wheel 觸發同步排版導致卡頓
     const handleResultsScroll = () => {
       if (disposed || !observedResultsEl) return;
-      hasUserScrolledResults = observedResultsEl.scrollTop > 0;
+      const currentScrollTop = observedResultsEl.scrollTop;
+      const scrollingUp = currentScrollTop < lastResultsScrollTop;
+      lastResultsScrollTop = currentScrollTop;
+      if (now() >= suppressLoadMoreUntil) {
+        if (scrollingUp) {
+          allowLoadMoreFromScroll = false;
+        } else {
+          hasUserScrolledResults = currentScrollTop > 0;
+          allowLoadMoreFromScroll = hasUserScrolledResults;
+        }
+      }
       scheduleScrollFrameCheck();
     };
 
     const handleResultsWheel = (event: WheelEvent) => {
       if (disposed || !observedResultsEl || event.deltaY <= 0) return;
+      suppressLoadMoreUntil = 0;
       hasUserScrolledResults = true;
+      allowLoadMoreFromScroll = true;
       scheduleScrollFrameCheck();
     };
 
@@ -951,6 +975,11 @@ export function createTwoColumnLayoutController(
       'poexd-sidebar-width-preview',
       handleContentGeometryEvent,
     );
+    const stopLocateResult = listenPoeEvent('poexd-locate-result-row', () => {
+      if (disposed) return;
+      suppressLoadMoreUntil = now() + LOCATE_LOAD_MORE_SUPPRESS_MS;
+      allowLoadMoreFromScroll = false;
+    });
 
     eventCleanups = [
       () => win.removeEventListener('resize', handleContentGeometryEvent),
@@ -958,6 +987,7 @@ export function createTwoColumnLayoutController(
       stopHistory,
       stopCollapsed,
       stopWidthPreview,
+      stopLocateResult,
     ];
   };
 
