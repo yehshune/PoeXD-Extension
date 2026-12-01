@@ -78,10 +78,10 @@ export const THEME_PRESETS: Readonly<Record<PresetThemeId, Readonly<ThemePresetV
       destructive: '#cf5d5a',
     }),
     caffeine: Object.freeze({
-      background: '#15100e',
-      foreground: '#ebe3d8',
-      primary: '#dea279',
-      destructive: '#cb5b50',
+      background: '#111111',
+      foreground: '#eeeeee',
+      primary: '#f0d1b4',
+      destructive: '#d55f46',
     }),
     catppuccin: Object.freeze({
       background: '#191926',

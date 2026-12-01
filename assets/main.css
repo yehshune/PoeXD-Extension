@@ -332,12 +332,12 @@
 
 :host([data-poexd-theme='caffeine']),
 [data-poexd-theme='caffeine'] {
-  --background: #15100e;
-  --foreground: #ebe3d8;
-  --card: #1e1917;
-  --primary: #dea279;
+  --background: #111111;
+  --foreground: #eeeeee;
+  --card: #191919;
+  --primary: #f0d1b4;
   --primary-foreground: oklch(0.2 0 0);
-  --destructive: #cb5b50;
+  --destructive: #d55f46;
   --destructive-foreground: oklch(1 0 0);
 }
 

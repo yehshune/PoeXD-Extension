@@ -648,59 +648,6 @@
                   </div>
                 </template>
               </SettingsRow>
-              <!-- 即時元件與詞綴對比預覽 -->
-              <div
-                data-test="theme-live-preview"
-                class="flex flex-col gap-[var(--pxd-space-sm)] rounded-md border border-border bg-background p-[var(--pxd-space-md)]"
-              >
-                <div class="flex items-center justify-between gap-[var(--pxd-space-xs)]">
-                  <span class="text-[length:var(--pxd-font-micro)] text-muted-foreground">
-                    {{ t('settings.theme.custom.preview') }}
-                  </span>
-                  <div class="flex items-center gap-[var(--pxd-space-xs)]">
-                    <span
-                      class="inline-flex items-center rounded-sm bg-primary px-1.5 py-0.5 text-[length:var(--pxd-font-micro)] font-medium text-primary-foreground"
-                    >
-                      {{ t('settings.theme.custom.previewPrimary') }}
-                    </span>
-                    <span
-                      class="inline-flex items-center rounded-sm border border-border bg-secondary px-1.5 py-0.5 text-[length:var(--pxd-font-micro)] font-medium text-secondary-foreground"
-                    >
-                      {{ t('settings.theme.custom.previewSecondary') }}
-                    </span>
-                    <span
-                      class="inline-flex items-center rounded-sm bg-destructive px-1.5 py-0.5 text-[length:var(--pxd-font-micro)] font-medium text-destructive-foreground"
-                    >
-                      {{ t('settings.theme.custom.previewDestructive') }}
-                    </span>
-                  </div>
-                </div>
-                <div
-                  class="flex flex-wrap items-center gap-[var(--pxd-space-xs)] rounded-sm border border-border bg-card px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)]"
-                >
-                  <span
-                    class="pxd-stat-domain-badge rounded-sm px-1.5 py-0.5 font-medium"
-                    data-stat-domain="implicit"
-                    style="--pxd-stat-color: var(--pxd-stat-implicit)"
-                  >
-                    {{ t('settings.theme.custom.previewImplicit') }}
-                  </span>
-                  <span
-                    class="pxd-stat-domain-badge rounded-sm px-1.5 py-0.5 font-medium"
-                    data-stat-domain="crafted"
-                    style="--pxd-stat-color: var(--pxd-stat-crafted)"
-                  >
-                    {{ t('settings.theme.custom.previewCrafted') }}
-                  </span>
-                  <span
-                    class="pxd-stat-domain-badge rounded-sm px-1.5 py-0.5 font-medium"
-                    data-stat-domain="fractured"
-                    style="--pxd-stat-color: var(--pxd-stat-fractured)"
-                  >
-                    {{ t('settings.theme.custom.previewFractured') }}
-                  </span>
-                </div>
-              </div>
 
               <div class="flex items-center gap-[var(--pxd-space-xs)]">
                 <Button
