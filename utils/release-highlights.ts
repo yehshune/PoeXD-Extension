@@ -29,6 +29,12 @@ export const RELEASE_HIGHLIGHTS: readonly ReleaseHighlight[] = Object.freeze([
     labelKey: 'onboarding.update.highlight.modules',
   },
   {
+    id: 'similar-search',
+    release: '1.15',
+    section: 'resultDisplay',
+    labelKey: 'onboarding.update.highlight.similarSearch',
+  },
+  {
     id: 'two-column-layout',
     release: '1.15',
     section: 'pageLayout',

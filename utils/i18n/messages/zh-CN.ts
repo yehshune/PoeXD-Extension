@@ -1610,6 +1610,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'onboarding.update.highlight.modules': '模块开关',
   'onboarding.update.highlight.twoColumnLayout': '双栏布局',
   'onboarding.update.highlight.highlightStyle': '词缀高亮样式',
+  'onboarding.update.highlight.similarSearch': '找相似',
   'common.promptTitle': '输入',
   'common.alertTitle': '提示',
   'affixSelector.dialog.title': '词缀选择器',

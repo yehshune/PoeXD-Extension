@@ -1607,6 +1607,7 @@ export const ZH_TW_MESSAGES = {
   'onboarding.update.highlight.modules': '模組開關',
   'onboarding.update.highlight.twoColumnLayout': '雙欄版面',
   'onboarding.update.highlight.highlightStyle': '詞綴高亮樣式',
+  'onboarding.update.highlight.similarSearch': '找相似',
   'common.promptTitle': '輸入',
   'common.alertTitle': '提示',
   'affixSelector.dialog.title': '詞綴選擇器',

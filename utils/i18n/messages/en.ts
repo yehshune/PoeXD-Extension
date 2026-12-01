@@ -1701,6 +1701,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'onboarding.update.highlight.modules': 'Module toggles',
   'onboarding.update.highlight.twoColumnLayout': 'Two-column layout',
   'onboarding.update.highlight.highlightStyle': 'Highlight styles',
+  'onboarding.update.highlight.similarSearch': 'Similar Item Search',
   'common.promptTitle': 'Input',
   'common.alertTitle': 'Notice',
   'affixSelector.dialog.title': 'Affix Selector',
