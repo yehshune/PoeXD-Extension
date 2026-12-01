@@ -113,28 +113,6 @@
             </ToggleGroupItem>
           </ToggleGroup>
 
-          <!-- 結果區依連線篩選提示 -->
-          <div
-            v-if="resultFilterKey"
-            data-test="result-filter-banner"
-            class="flex items-center justify-between gap-[var(--pxd-space-xs)] px-[var(--pxd-space-sm)] py-0.5 rounded-sm border border-primary/40 bg-primary/10 text-[length:var(--pxd-font-caption)]"
-          >
-            <span class="truncate min-w-0 text-foreground">
-              {{ t('liveSearch.resultFilter.banner', { name: resultFilterName }) }}
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              data-test="btn-clear-result-filter"
-              :title="t('liveSearch.resultFilter.clear')"
-              :aria-label="t('liveSearch.resultFilter.clear')"
-              @click="clearResultFilter"
-            >
-              <X />
-            </Button>
-          </div>
-
           <!-- 開發模式：注入假結果測試官方展示區（不建立連線、不 fetch） -->
           <div
             v-if="isDevBuild && controller?.injectDevResults"
@@ -197,6 +175,7 @@
                   :disabled="filteredSourceIds.length === 0 || isBatchRunning"
                   @click="handleBatchEnableFiltered"
                 >
+                  <Play class="text-primary" aria-hidden="true" />
                   {{ t('liveSearch.primary.enableFiltered') }}
                 </DropdownMenuItem>
                 <DropdownMenuItem
@@ -204,6 +183,7 @@
                   :disabled="filteredSourceIds.length === 0 || isBatchRunning"
                   @click="handleBatchStopFiltered"
                 >
+                  <Square class="text-muted-foreground" aria-hidden="true" />
                   {{ t('liveSearch.primary.stopFiltered') }}
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -325,6 +305,28 @@
         </ScrollAreaRoot>
       </TooltipProvider>
 
+      <!-- 結果區依連線篩選提示：固定於清單底部，切換篩選時不推動上方連線清單造成游標錯位 -->
+      <div
+        v-if="resultFilterKey"
+        data-test="result-filter-banner"
+        class="shrink-0 flex items-center justify-between gap-[var(--pxd-space-xs)] mx-[var(--pxd-pane-padding)] mb-[var(--pxd-space-sm)] mt-[var(--pxd-space-xs)] px-[var(--pxd-space-sm)] py-1 rounded-sm border border-primary/40 bg-primary/10 text-[length:var(--pxd-font-caption)]"
+      >
+        <span class="truncate min-w-0 text-foreground">
+          {{ t('liveSearch.resultFilter.banner', { name: resultFilterName }) }}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          data-test="btn-clear-result-filter"
+          :title="t('liveSearch.resultFilter.clear')"
+          :aria-label="t('liveSearch.resultFilter.clear')"
+          @click="clearResultFilter"
+        >
+          <X />
+        </Button>
+      </div>
+
       <!-- 拖曳刪除垃圾桶區 -->
       <DragTrashZone
         :ref="setTrashZoneRef"
@@ -347,7 +349,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted, type PropType } from 'vue';
-import { ChevronDown, Plus, Radio, Search, X } from '@lucide/vue';
+import { ChevronDown, Play, Plus, Radio, Search, Square, X } from '@lucide/vue';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';

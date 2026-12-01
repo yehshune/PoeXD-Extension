@@ -5290,4 +5290,332 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
     sourceController.dispose();
     unmount();
   });
+
+  it('renders icons for enable-all / stop-all dropdown actions and scopes bookmark-only trade-skin group header rules away from live-search groups', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const tradeSkinCss = fs.readFileSync(
+      path.resolve(__dirname, '../assets/themes/trade-skin.css'),
+      'utf-8',
+    );
+
+    // Bookmark-only ::after triangle and hover padding-right shift must exclude live-search groups ([data-group-kind])
+    expect(tradeSkinCss).toContain('.group-container:not([data-group-kind]) > .group-header-row');
+    expect(tradeSkinCss).toContain(
+      '.group-container:not([data-group-kind]) > .group-header-row::after',
+    );
+    expect(tradeSkinCss).not.toMatch(/\]\s+\.group-header-row::after\s*[,{]/);
+
+    const controller = runtime;
+    const mockSnap: LiveSearchSourceSnapshot = {
+      selectedLeague: 'Standard',
+      availableLeagues: ['Standard'],
+      isSwitchingLeague: false,
+      loading: false,
+      error: null,
+      groups: [
+        {
+          id: 'session_connections',
+          name: '本次連線',
+          kind: 'session',
+          order: 0,
+          depth: 0,
+          items: [
+            {
+              id: 's_icon_1',
+              name: '本次神聖裝',
+              url: 'https://www.pathofexile.com/trade/search/Standard/H4sIiconSession',
+              kind: 'temporary',
+              groupId: 'session_connections',
+              groupName: '本次連線',
+              compatibility: 'compatible',
+              status: 'idle',
+              removable: true,
+            },
+          ],
+        },
+        {
+          id: 'previous_connections',
+          name: '上次連線',
+          kind: 'previous',
+          order: 1,
+          depth: 0,
+          items: [
+            {
+              id: 'p_icon_1',
+              name: '上次神聖裝',
+              url: 'https://www.pathofexile.com/trade/search/Standard/H4sIiconPrev',
+              kind: 'bookmark',
+              groupId: 'previous_connections',
+              groupName: '上次連線',
+              compatibility: 'compatible',
+              status: 'idle',
+              removable: true,
+            },
+          ],
+        },
+        {
+          id: 'grp_icons',
+          name: '裝備',
+          kind: 'bookmark',
+          order: 2,
+          depth: 0,
+          items: [
+            {
+              id: 'bm_icon_1',
+              name: '神聖頭盔',
+              url: 'https://www.pathofexile.com/trade/search/Standard/H4sIicon1',
+              kind: 'bookmark',
+              groupId: 'grp_icons',
+              groupName: '裝備',
+              compatibility: 'compatible',
+              status: 'idle',
+              removable: false,
+            },
+          ],
+        },
+      ],
+    };
+    const mockSourceController: LiveSearchSourceController = {
+      read: () => mockSnap,
+      subscribe: (cb) => {
+        cb(mockSnap);
+        return () => {};
+      },
+      enable: vi.fn(async () => ({ success: true })),
+      enableMany: vi.fn(async () => ({
+        requested: 0,
+        started: 0,
+        alreadyActive: 0,
+        skippedIncompatible: 0,
+        failed: 0,
+        rejectedReason: null,
+      })),
+      stop: vi.fn(),
+      stopMany: vi.fn(() => ({
+        requested: 0,
+        started: 0,
+        alreadyActive: 0,
+        skippedIncompatible: 0,
+        failed: 0,
+        rejectedReason: null,
+      })),
+      retry: vi.fn(() => ({ success: true })),
+      addTemporarySearch: vi.fn(async () => ({ success: true })),
+      removeTemporarySearch: vi.fn(),
+      switchLeague: vi.fn(async () => true),
+      dispose: vi.fn(),
+    };
+
+    const { container, unmount } = mountComponent({
+      controller,
+      sourceController: mockSourceController,
+    });
+    await flushAsync();
+
+    // 1. Session group menu: enableAll, stopAll, removeStopped all have icons
+    const sessionMenuBtn = container.querySelector<HTMLButtonElement>(
+      '[data-test="btn-group-menu-session_connections"]',
+    )!;
+    sessionMenuBtn.click();
+    await flushAsync();
+    expect(
+      document.body.querySelector('[data-test="btn-group-enable-all-session_connections"] svg'),
+    ).not.toBeNull();
+    expect(
+      document.body.querySelector('[data-test="btn-group-stop-all-session_connections"] svg'),
+    ).not.toBeNull();
+    expect(
+      document.body.querySelector('[data-test="btn-group-clear-stopped-session_connections"] svg'),
+    ).not.toBeNull();
+    sessionMenuBtn.click();
+    await flushAsync();
+
+    // 2. Previous group menu: restoreAll and clearPreviousRecords have icons
+    const prevMenuBtn = container.querySelector<HTMLButtonElement>(
+      '[data-test="btn-group-menu-previous_connections"]',
+    )!;
+    prevMenuBtn.click();
+    await flushAsync();
+    expect(
+      document.body.querySelector('[data-test="btn-group-enable-all-previous_connections"] svg'),
+    ).not.toBeNull();
+    expect(
+      document.body.querySelector('[data-test="btn-group-clear-previous_connections"] svg'),
+    ).not.toBeNull();
+    prevMenuBtn.click();
+    await flushAsync();
+
+    // 3. Folder group menu: enableAllInFolder and stopAllInFolder have icons
+    const folderMenuBtn = container.querySelector<HTMLButtonElement>(
+      '[data-test="btn-group-menu-grp_icons"]',
+    )!;
+    folderMenuBtn.click();
+    await flushAsync();
+    expect(
+      document.body.querySelector('[data-test="btn-group-enable-all-grp_icons"] svg'),
+    ).not.toBeNull();
+    expect(
+      document.body.querySelector('[data-test="btn-group-stop-all-grp_icons"] svg'),
+    ).not.toBeNull();
+    folderMenuBtn.click();
+    await flushAsync();
+
+    // 4. Filtered batch menu: enableFiltered and stopFiltered have icons
+    const searchInput = container.querySelector<HTMLInputElement>(
+      '[data-test="search-connections-input"]',
+    )!;
+    searchInput.value = '神聖';
+    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    await flushAsync(180);
+
+    const filteredMenuBtn = container.querySelector<HTMLButtonElement>(
+      '[data-test="btn-filtered-batch-menu"]',
+    )!;
+    filteredMenuBtn.click();
+    await flushAsync();
+    expect(
+      document.body.querySelector('[data-test="btn-batch-enable-filtered"] svg'),
+    ).not.toBeNull();
+    expect(
+      document.body.querySelector('[data-test="btn-batch-stop-filtered"] svg'),
+    ).not.toBeNull();
+
+    unmount();
+  });
+
+  it('docks result-filter-banner below the connections list instead of primary-fixed-area to prevent cursor jump', async () => {
+    let currentFilterKey: string | null = null;
+    let emitRuntimeSnap: ((snap: any) => void) | null = null;
+    const makeRuntimeSnap = () => ({
+      subscriptions: [],
+      droppedGroups: [],
+      displayedResultCount: 3,
+      resultCountsByOwner: { 'poe1:standard:H4sIfilter1': 3 },
+      ...(currentFilterKey ? { resultFilterKey: currentFilterKey } : {}),
+    });
+    const mockController: any = {
+      subscribe: (cb: (snap: any) => void) => {
+        emitRuntimeSnap = cb;
+        cb(makeRuntimeSnap());
+        return () => {
+          emitRuntimeSnap = null;
+        };
+      },
+      setResultFilter: vi.fn((key: string | null) => {
+        currentFilterKey = key;
+        emitRuntimeSnap?.(makeRuntimeSnap());
+      }),
+    };
+    const mockSnap: LiveSearchSourceSnapshot = {
+      selectedLeague: 'Standard',
+      availableLeagues: ['Standard'],
+      isSwitchingLeague: false,
+      loading: false,
+      error: null,
+      sessionConnections: [
+        {
+          id: 's_filter_1',
+          canonicalKey: 'poe1:standard:H4sIfilter1',
+          name: '神聖衣監聽',
+          url: 'https://www.pathofexile.com/trade/search/Standard/H4sIfilter1',
+          kind: 'temporary',
+          groupId: 'session_connections',
+          groupName: '本次連線',
+          compatibility: 'compatible',
+          status: 'active',
+          removable: true,
+        },
+      ],
+      groups: [
+        {
+          id: 'session_connections',
+          name: '本次連線',
+          kind: 'session',
+          order: 0,
+          depth: 0,
+          items: [
+            {
+              id: 's_filter_1',
+              canonicalKey: 'poe1:standard:H4sIfilter1',
+              name: '神聖衣監聽',
+              url: 'https://www.pathofexile.com/trade/search/Standard/H4sIfilter1',
+              kind: 'temporary',
+              groupId: 'session_connections',
+              groupName: '本次連線',
+              compatibility: 'compatible',
+              status: 'active',
+              removable: true,
+            },
+          ],
+        },
+      ],
+    };
+    const mockSourceController: LiveSearchSourceController = {
+      read: () => mockSnap,
+      subscribe: (cb) => {
+        cb(mockSnap);
+        return () => {};
+      },
+      enable: vi.fn(async () => ({ success: true })),
+      enableMany: vi.fn(async () => ({
+        requested: 0,
+        started: 0,
+        alreadyActive: 0,
+        skippedIncompatible: 0,
+        failed: 0,
+        rejectedReason: null,
+      })),
+      stop: vi.fn(),
+      stopMany: vi.fn(() => ({
+        requested: 0,
+        started: 0,
+        alreadyActive: 0,
+        skippedIncompatible: 0,
+        failed: 0,
+        rejectedReason: null,
+      })),
+      retry: vi.fn(() => ({ success: true })),
+      addTemporarySearch: vi.fn(async () => ({ success: true })),
+      removeTemporarySearch: vi.fn(),
+      switchLeague: vi.fn(async () => true),
+      dispose: vi.fn(),
+    };
+
+    const { container, unmount } = mountComponent({
+      controller: mockController,
+      sourceController: mockSourceController,
+    });
+    await flushAsync();
+
+    // Click connection row to activate result filter
+    const identity = container.querySelector<HTMLElement>('[data-test="connection-item-identity"]')!;
+    identity.click();
+    await flushAsync();
+
+    const fixedArea = container.querySelector<HTMLElement>('[data-test="primary-fixed-area"]')!;
+    const listViewport = container.querySelector<HTMLElement>(
+      '[data-test="search-connections-list"]',
+    )!;
+    const banner = container.querySelector<HTMLElement>('[data-test="result-filter-banner"]')!;
+    expect(banner).not.toBeNull();
+    // Banner must NOT live in primary-fixed-area above the list
+    expect(fixedArea.contains(banner)).toBe(false);
+    // Banner must follow the connections list in DOM order
+    expect(
+      listViewport.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Active row receives highlighted ring and tint
+    const row = container.querySelector<HTMLElement>('[data-test="connection-item"]')!;
+    expect(row.className).toContain('bg-primary/10');
+    expect(row.className).toContain('ring-primary/60');
+
+    // Clear button dismisses the filter
+    container.querySelector<HTMLButtonElement>('[data-test="btn-clear-result-filter"]')!.click();
+    await flushAsync();
+    expect(container.querySelector('[data-test="result-filter-banner"]')).toBeNull();
+
+    unmount();
+  });
 });

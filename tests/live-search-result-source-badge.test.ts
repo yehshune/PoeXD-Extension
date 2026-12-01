@@ -66,7 +66,13 @@ describe('live-search-result-source-badge', () => {
     expect(btn?.textContent).toBe('神聖衣監聽');
     expect(btn?.getAttribute('title')).toBe('來源：神聖衣監聽');
     expect(btn?.hasAttribute('data-active')).toBe(false);
-    expect(document.getElementById(RESULT_SOURCE_BADGE_STYLE_ID)).not.toBeNull();
+    const styleEl = document.getElementById(RESULT_SOURCE_BADGE_STYLE_ID);
+    expect(styleEl).not.toBeNull();
+    expect(styleEl?.textContent).toContain('> .left > .copy');
+    expect(styleEl?.textContent).toContain('> .left > .searchBy');
+    expect(styleEl?.textContent).toContain('poexd-left-actions--secondary');
+    expect(styleEl?.textContent).toContain('bottom: 34px !important');
+    expect(styleEl?.textContent).toContain('bottom: 68px !important');
 
     btn?.click();
     expect(onSelectOwner).toHaveBeenCalledWith('poe1:covens:abc');

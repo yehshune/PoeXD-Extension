@@ -832,7 +832,12 @@ import {
   filterRowsForVersion,
   type SettingsToggleRow,
 } from './settings/settings-toggle-rows';
-import { findSettingsScrollParent, scrollToSettingsSection } from './settings/settings-scroll';
+import {
+  createSettingsScrollSpy,
+  findSettingsScrollParent,
+  scrollToSettingsSection,
+  type SettingsScrollSpy,
+} from './settings/settings-scroll';
 import {
   SIDEBAR_MODULES,
   SIDEBAR_MODULE_PREFERENCE_KEYS,
@@ -1118,9 +1123,7 @@ export default defineComponent({
 
       const scrollEl = findSettingsScrollParent(sectionsRef.value);
       if (scrollEl) {
-        const onScroll = () => syncActiveSectionFromScroll();
-        scrollEl.addEventListener('scroll', onScroll, { passive: true });
-        stopScrollSpy = () => scrollEl.removeEventListener('scroll', onScroll);
+        scrollSpy = createSettingsScrollSpy(scrollEl, syncActiveSectionFromScroll);
         syncActiveSectionFromScroll();
       }
 
@@ -1146,7 +1149,8 @@ export default defineComponent({
       twoColumnAttrObserver?.disconnect();
       twoColumnAttrObserver = null;
       stopPreferences?.();
-      stopScrollSpy?.();
+      scrollSpy?.stop();
+      scrollSpy = undefined;
       clearTimeout(highlightTimer);
       clearPendingColorSave();
       if (themeJsonCopiedTimer !== undefined) {
@@ -1561,7 +1565,8 @@ export default defineComponent({
       new Set(DEFAULT_COLLAPSED_SECTIONS),
     );
     let highlightTimer: ReturnType<typeof setTimeout> | undefined;
-    let stopScrollSpy: (() => void) | undefined;
+    let scrollSpy: SettingsScrollSpy | undefined;
+    let openSectionSeq = 0;
 
     const toggleSectionCollapse = (section: SettingsSectionId) => {
       const next = new Set(collapsedSections.value);
@@ -1599,13 +1604,19 @@ export default defineComponent({
       }, 1600);
     };
     const openSection = (section: SettingsSectionId) => {
+      const seq = ++openSectionSeq;
       const wasSearching = isSearching.value || isSearchVisible.value;
       const wasCollapsed = collapsedSections.value.has(section);
+      scrollSpy?.beginProgrammaticScroll();
       closeSearch();
       expandSection(section);
       activeSection.value = section;
       triggerSectionHighlight(section);
-      const scroll = () => scrollToSettingsSection(sectionsRef.value, section);
+      const scroll = () => {
+        if (seq !== openSectionSeq) return;
+        const willScroll = scrollToSettingsSection(sectionsRef.value, section);
+        scrollSpy?.commitProgrammaticScroll(willScroll);
+      };
       // 清除搜尋或展開區塊會改變版面高度，等更新後再捲
       if (wasSearching || wasCollapsed) void nextTick(scroll);
       else scroll();

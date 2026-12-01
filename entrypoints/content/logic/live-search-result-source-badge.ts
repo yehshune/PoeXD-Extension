@@ -8,6 +8,8 @@
  * - CSS 不含任何硬編碼 hex 色票，僅使用 rgba / currentColor 以相容官網深色版型。
  */
 
+import { RESULT_LEFT_ACTIONS_SECONDARY_CLASS } from './result-enhancement-styles';
+
 export const RESULT_SOURCE_BADGE_STYLE_ID = 'poexd-live-search-source-badge-style';
 export const RESULT_SOURCE_BADGE_CLASS = 'poexd-live-source-badge';
 const MAX_TRACKED_ITEMS = 2000;
@@ -28,17 +30,27 @@ export interface LiveSearchResultSourceBadge {
 }
 
 const BADGE_CSS = `
+.results .row[data-id]:has(> .${RESULT_SOURCE_BADGE_CLASS}) {
+  min-height: 132px;
+}
+.results .row[data-id]:has(> .${RESULT_SOURCE_BADGE_CLASS}) > .left > .copy,
+.results .row[data-id]:has(> .${RESULT_SOURCE_BADGE_CLASS}) > .left > .searchBy {
+  bottom: 34px !important;
+}
+.results .row[data-id]:has(> .${RESULT_SOURCE_BADGE_CLASS}) > .left > .${RESULT_LEFT_ACTIONS_SECONDARY_CLASS} {
+  bottom: 68px !important;
+}
 .results .row[data-id] > .${RESULT_SOURCE_BADGE_CLASS} {
   position: absolute;
-  left: 10px;
-  bottom: 10px;
+  left: 8px;
+  bottom: 8px;
   z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   box-sizing: border-box;
   height: 22px;
-  max-width: calc(25% - 20px);
+  max-width: calc(25% - 16px);
   margin: 0;
   padding: 0 8px 0 7px;
   border-radius: 2px;

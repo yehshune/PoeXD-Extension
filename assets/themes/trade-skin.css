@@ -710,9 +710,14 @@
 /* 標題色帶：頂層最亮，子層暗一階 */
 :host([data-poexd-theme]) .group-header-row,
 [data-poexd-theme] .group-header-row {
-  padding-right: calc(var(--pxd-space-lg) + 16px);
   border: 0;
   background-color: var(--pxd-o-cell-hover);
+}
+
+/* 書籤資料夾（無 data-group-kind）：右側預留官方實心三角空間，滑過或展開選單時隱藏三角並顯示操作鈕 */
+:host([data-poexd-theme]) .group-container:not([data-group-kind]) > .group-header-row,
+[data-poexd-theme] .group-container:not([data-group-kind]) > .group-header-row {
+  padding-right: calc(var(--pxd-space-lg) + 16px);
 }
 
 :host([data-poexd-theme]) .group-container:not([data-depth='0']) > .group-header-row,
@@ -724,8 +729,18 @@
 :host([data-poexd-theme]) .group-header-row:has([data-state='open']),
 [data-poexd-theme] .group-header-row:hover,
 [data-poexd-theme] .group-header-row:has([data-state='open']) {
-  padding-right: var(--pxd-space-lg);
   background-color: var(--pxd-o-ctl);
+}
+
+:host([data-poexd-theme]) .group-container:not([data-group-kind]) > .group-header-row:hover,
+:host([data-poexd-theme])
+  .group-container:not([data-group-kind])
+  > .group-header-row:has([data-state='open']),
+[data-poexd-theme] .group-container:not([data-group-kind]) > .group-header-row:hover,
+[data-poexd-theme]
+  .group-container:not([data-group-kind])
+  > .group-header-row:has([data-state='open']) {
+  padding-right: var(--pxd-space-lg);
 }
 
 :host([data-poexd-theme]) .group-container:not([data-depth='0']) > .group-header-row:hover,
@@ -747,9 +762,9 @@
   text-shadow: var(--pxd-o-title-shadow);
 }
 
-/* 展開狀態：官方的實心三角，展開向下、收合向右；滑過或展開選單時隱藏，避免與透明操作鈕重疊 */
-:host([data-poexd-theme]) .group-header-row::after,
-[data-poexd-theme] .group-header-row::after {
+/* 展開狀態（僅書籤資料夾；線上搜尋主控台分組左側已有 ChevronDown 且右側按鈕常駐，不加 ::after 三角） */
+:host([data-poexd-theme]) .group-container:not([data-group-kind]) > .group-header-row::after,
+[data-poexd-theme] .group-container:not([data-group-kind]) > .group-header-row::after {
   position: absolute;
   top: 50%;
   right: calc(var(--pxd-space-lg) - 2px);
@@ -763,15 +778,21 @@
   pointer-events: none;
 }
 
-:host([data-poexd-theme]) .group-header-row:hover::after,
-:host([data-poexd-theme]) .group-header-row:has([data-state='open'])::after,
-[data-poexd-theme] .group-header-row:hover::after,
-[data-poexd-theme] .group-header-row:has([data-state='open'])::after {
+:host([data-poexd-theme]) .group-container:not([data-group-kind]) > .group-header-row:hover::after,
+:host([data-poexd-theme])
+  .group-container:not([data-group-kind])
+  > .group-header-row:has([data-state='open'])::after,
+[data-poexd-theme] .group-container:not([data-group-kind]) > .group-header-row:hover::after,
+[data-poexd-theme]
+  .group-container:not([data-group-kind])
+  > .group-header-row:has([data-state='open'])::after {
   opacity: 0;
 }
 
-:host([data-poexd-theme]) .group-header-row.collapsed::after,
-[data-poexd-theme] .group-header-row.collapsed::after {
+:host([data-poexd-theme])
+  .group-container:not([data-group-kind])
+  > .group-header-row.collapsed::after,
+[data-poexd-theme] .group-container:not([data-group-kind]) > .group-header-row.collapsed::after {
   margin-top: -4.5px;
   border-top: 4.5px solid transparent;
   border-bottom: 4.5px solid transparent;

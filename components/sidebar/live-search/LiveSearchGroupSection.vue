@@ -129,6 +129,7 @@
               :disabled="isBatchRunning"
               @click="emit('batch-enable-group', group.id)"
             >
+              <RotateCcw class="text-primary" aria-hidden="true" />
               {{ t('liveSearch.console.restoreAll') }}
             </DropdownMenuItem>
             <DropdownMenuItem
@@ -137,6 +138,7 @@
               class="text-destructive focus:text-destructive"
               @click="emit('clear-previous-connections')"
             >
+              <Trash2 class="text-destructive" aria-hidden="true" />
               {{ t('liveSearch.primary.clearPreviousRecords') }}
             </DropdownMenuItem>
           </template>
@@ -146,6 +148,7 @@
               :disabled="isBatchRunning"
               @click="emit('batch-enable-group', group.id)"
             >
+              <Play class="text-primary" aria-hidden="true" />
               {{ t('liveSearch.primary.enableAll') }}
             </DropdownMenuItem>
             <DropdownMenuItem
@@ -153,6 +156,7 @@
               :disabled="isBatchRunning"
               @click="emit('batch-stop-group', group.id)"
             >
+              <Square class="text-muted-foreground" aria-hidden="true" />
               {{ t('liveSearch.primary.stopAll') }}
             </DropdownMenuItem>
             <DropdownMenuItem
@@ -161,6 +165,7 @@
               class="text-destructive focus:text-destructive"
               @click="emit('clear-stopped-session-connections')"
             >
+              <Trash2 class="text-destructive" aria-hidden="true" />
               {{ t('liveSearch.console.removeStopped') }}
             </DropdownMenuItem>
           </template>
@@ -170,6 +175,7 @@
               :disabled="isBatchRunning"
               @click="emit('batch-enable-group', group.id)"
             >
+              <Play class="text-primary" aria-hidden="true" />
               {{
                 group.kind === 'custom'
                   ? t('liveSearch.primary.enableAllInGroup')
@@ -181,6 +187,7 @@
               :disabled="isBatchRunning"
               @click="emit('batch-stop-group', group.id)"
             >
+              <Square class="text-muted-foreground" aria-hidden="true" />
               {{
                 group.kind === 'custom'
                   ? t('liveSearch.primary.stopAllInGroup')
@@ -235,7 +242,17 @@
 
 <script setup lang="ts">
 import { computed, type PropType } from 'vue';
-import { ChevronDown, Folder, MoreHorizontal, Play, Plus, Radio, RotateCcw } from '@lucide/vue';
+import {
+  ChevronDown,
+  Folder,
+  MoreHorizontal,
+  Play,
+  Plus,
+  Radio,
+  RotateCcw,
+  Square,
+  Trash2,
+} from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,

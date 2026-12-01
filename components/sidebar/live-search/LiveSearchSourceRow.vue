@@ -473,14 +473,17 @@ const rowClasses = computed<Record<string, boolean>>(() => {
     item.status === 'connecting' || item.status === 'reconnecting' || Boolean(item.pending);
   const isError = item.status === 'error';
   return {
-    'border-l-2 border-l-emerald-500 bg-muted/30 border border-border/40': isActive,
-    'border-l-2 border-l-amber-500 bg-muted/20 border border-border/40':
-      !isActive && isPendingOrConnecting,
-    'border-l-2 border-l-destructive bg-destructive/5 border border-destructive/30': isError,
-    'bg-background/60 hover:bg-muted/40': !isActive && !isPendingOrConnecting && !isError,
+    'border-l-2 border-l-emerald-500 border border-border/40': isActive,
+    'bg-muted/30': isActive && !props.isResultFilterTarget,
+    'border-l-2 border-l-amber-500 border border-border/40': !isActive && isPendingOrConnecting,
+    'bg-muted/20': !isActive && isPendingOrConnecting && !props.isResultFilterTarget,
+    'border-l-2 border-l-destructive border border-destructive/30': isError,
+    'bg-destructive/5': isError && !props.isResultFilterTarget,
+    'bg-background/60 hover:bg-muted/40':
+      !isActive && !isPendingOrConnecting && !isError && !props.isResultFilterTarget,
     'opacity-60': !isItemCompatible(item) && !isItemActiveOrError(item.status),
     'cursor-grab active:cursor-grabbing': Boolean(item.removable),
-    'ring-1 ring-primary/60': props.isResultFilterTarget,
+    'ring-1 ring-primary/60 bg-primary/10': props.isResultFilterTarget,
   };
 });
 </script>

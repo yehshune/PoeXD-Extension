@@ -2144,4 +2144,223 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
       stopListening();
     }
   });
+
+  it('preserves the clicked top nav section across programmatic scroll and bottom clamping, then resumes scrollspy on manual scroll', async () => {
+    const originalGetComputedStyle = window.getComputedStyle;
+    const getComputedStyleSpy = vi
+      .spyOn(window, 'getComputedStyle')
+      .mockImplementation((elt, pseudoElt) => {
+        const style = originalGetComputedStyle.call(window, elt, pseudoElt);
+        if (elt instanceof HTMLElement && elt.hasAttribute('data-reka-scroll-area-viewport')) {
+          return new Proxy(style, {
+            get(target, prop, receiver) {
+              if (prop === 'overflowY') return 'scroll';
+              const value = Reflect.get(target, prop, receiver);
+              return typeof value === 'function' ? value.bind(target) : value;
+            },
+          });
+        }
+        return style;
+      });
+
+    vi.useFakeTimers();
+    try {
+      let readyCalled = false;
+      app = createApp(SettingsPane, {
+        onReady: () => {
+          readyCalled = true;
+        },
+      });
+      app.mount(container);
+      for (let i = 0; i < 10 && !readyCalled; i++) {
+        await nextTick();
+        await vi.advanceTimersByTimeAsync(10);
+      }
+
+      const viewport = container.querySelector<HTMLElement>('[data-reka-scroll-area-viewport]')!;
+      const scrollRoot = container.querySelector<HTMLElement>(
+        '[data-slot="sidebar-pane-scroll-root"]',
+      )!;
+      expect(viewport).not.toBeNull();
+      expect(scrollRoot).not.toBeNull();
+
+      // Simulate a scrollable viewport where appearance & modules sit below maxScroll clamp
+      let simulatedScrollTop = 0;
+      Object.defineProperty(viewport, 'scrollHeight', { configurable: true, value: 2000 });
+      Object.defineProperty(viewport, 'clientHeight', { configurable: true, value: 1000 });
+      Object.defineProperty(viewport, 'scrollTop', {
+        configurable: true,
+        get: () => simulatedScrollTop,
+        set: (val: number) => {
+          simulatedScrollTop = Math.max(0, Math.min(1000, val));
+        },
+      });
+      viewport.getBoundingClientRect = () =>
+        ({ top: 100, bottom: 1100, left: 0, right: 400, width: 400, height: 1000 }) as DOMRect;
+
+      const sectionOffsets: Record<string, number> = {
+        localization: 40,
+        pageLayout: 360,
+        searchHotkeys: 620,
+        resultDisplay: 860,
+        appearance: 1240,
+        modules: 1620,
+      };
+      for (const [id, offsetTop] of Object.entries(sectionOffsets)) {
+        const el = container.querySelector<HTMLElement>(`[data-settings-section="${id}"]`)!;
+        Object.defineProperty(el, 'offsetParent', { configurable: true, value: viewport });
+        el.getBoundingClientRect = () =>
+          ({
+            top: 100 + offsetTop - simulatedScrollTop,
+            bottom: 100 + offsetTop - simulatedScrollTop + 240,
+            left: 0,
+            right: 400,
+            width: 400,
+            height: 240,
+          }) as DOMRect;
+      }
+
+      const scrollToCalls: ScrollToOptions[] = [];
+      viewport.scrollTo = vi.fn((options?: ScrollToOptions | number, y?: number) => {
+        const opts: ScrollToOptions =
+          typeof options === 'number' ? { left: options, top: y } : (options ?? {});
+        scrollToCalls.push(opts);
+        const target = typeof opts.top === 'number' ? opts.top : 0;
+        const clamped = Math.max(0, Math.min(1000, target));
+        // Simulate intermediate smooth-scroll frame followed by landing frame
+        simulatedScrollTop = Math.round((simulatedScrollTop + clamped) / 2);
+        viewport.dispatchEvent(new Event('scroll'));
+        simulatedScrollTop = clamped;
+        viewport.dispatchEvent(new Event('scroll'));
+      }) as typeof viewport.scrollTo;
+
+      const getActiveNav = () =>
+        container
+          .querySelector<HTMLElement>('[data-settings-nav-target][data-active="true"]')
+          ?.getAttribute('data-settings-nav-target');
+
+      // 1. Click 'modules' (collapsed by default, and clamped at maxScroll=1000 where resultDisplay is at top)
+      container.querySelector<HTMLButtonElement>('[data-settings-nav-target="modules"]')!.click();
+      await nextTick();
+      expect(scrollToCalls.length).toBeGreaterThan(0);
+      expect(simulatedScrollTop).toBe(1000);
+      expect(getActiveNav()).toBe('modules');
+
+      // Additional scroll events during the smooth animation must not override 'modules'
+      await vi.advanceTimersByTimeAsync(100);
+      viewport.dispatchEvent(new Event('scroll'));
+      await nextTick();
+      expect(getActiveNav()).toBe('modules');
+
+      // Even after the programmatic scroll finishes, 'modules' stays selected
+      await vi.advanceTimersByTimeAsync(700);
+      await nextTick();
+      expect(getActiveNav()).toBe('modules');
+
+      // 2. Manual scroll afterwards resumes scrollspy and updates active section
+      simulatedScrollTop = 360;
+      viewport.dispatchEvent(new Event('scroll'));
+      await nextTick();
+      expect(getActiveNav()).toBe('pageLayout');
+
+      // 3. Clicking inside scroll content during programmatic scroll does not prematurely unlock,
+      //    while wheel / scrollbar interaction immediately releases the lock for manual scrolling.
+      container
+        .querySelector<HTMLButtonElement>('[data-settings-nav-target="appearance"]')!
+        .click();
+      await nextTick();
+      expect(getActiveNav()).toBe('appearance');
+
+      // Pointerdown on regular content inside viewport keeps lock intact
+      const contentButton = viewport.querySelector<HTMLElement>('button')!;
+      contentButton.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      viewport.dispatchEvent(new Event('scroll'));
+      await nextTick();
+      expect(getActiveNav()).toBe('appearance');
+
+      // Wheel scroll immediately unlocks and lets scrollspy follow the manual scroll
+      viewport.dispatchEvent(new Event('wheel', { bubbles: true }));
+      simulatedScrollTop = 620;
+      viewport.dispatchEvent(new Event('scroll'));
+      await nextTick();
+      expect(getActiveNav()).toBe('searchHotkeys');
+
+      // 4. Scrollbar pointerdown also immediately unlocks during programmatic scroll
+      container.querySelector<HTMLButtonElement>('[data-settings-nav-target="modules"]')!.click();
+      await nextTick();
+      expect(getActiveNav()).toBe('modules');
+
+      const fakeScrollbar = document.createElement('div');
+      fakeScrollbar.setAttribute('data-slot', 'scroll-area-scrollbar');
+      scrollRoot.appendChild(fakeScrollbar);
+      fakeScrollbar.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      simulatedScrollTop = 40;
+      viewport.dispatchEvent(new Event('scroll'));
+      await nextTick();
+      expect(getActiveNav()).toBe('localization');
+
+      // 5. Rapid clicks across collapsed sections only scroll to the latest target and keep it active
+      container
+        .querySelector<HTMLButtonElement>('[data-settings-nav-target="resultDisplay"]')!
+        .click();
+      container
+        .querySelector<HTMLButtonElement>('[data-settings-nav-target="pageLayout"]')!
+        .click();
+      await nextTick();
+      expect(getActiveNav()).toBe('pageLayout');
+      await vi.advanceTimersByTimeAsync(700);
+      await nextTick();
+      expect(getActiveNav()).toBe('pageLayout');
+    } finally {
+      vi.useRealTimers();
+      getComputedStyleSpy.mockRestore();
+    }
+  });
+
+  it('unlocks settings scrollspy immediately on scrollend without re-syncing and ignores stale locks', async () => {
+    const { createSettingsScrollSpy } = await import('@/components/sidebar/settings/settings-scroll');
+    const scrollEl = document.createElement('div');
+    Object.defineProperty(scrollEl, 'onscrollend', {
+      configurable: true,
+      writable: true,
+      value: null,
+    });
+    const onSync = vi.fn();
+
+    vi.useFakeTimers();
+    try {
+      const spy = createSettingsScrollSpy(scrollEl, onSync);
+
+      // Programmatic scroll ignores scroll events and unlocks immediately on scrollend without calling onSync
+      spy.beginProgrammaticScroll();
+      spy.commitProgrammaticScroll(true);
+      scrollEl.dispatchEvent(new Event('scroll'));
+      scrollEl.dispatchEvent(new Event('scroll'));
+      expect(onSync).not.toHaveBeenCalled();
+
+      scrollEl.dispatchEvent(new Event('scrollend'));
+      expect(onSync).not.toHaveBeenCalled();
+
+      // Subsequent manual scroll invokes onSync immediately (no need to wait for fallback timer)
+      scrollEl.dispatchEvent(new Event('scroll'));
+      expect(onSync).toHaveBeenCalledTimes(1);
+
+      // Superseding an in-flight programmatic scroll ignores scrollend until the latest scroll commits
+      spy.beginProgrammaticScroll();
+      spy.commitProgrammaticScroll(true);
+      spy.beginProgrammaticScroll();
+      scrollEl.dispatchEvent(new Event('scrollend'));
+      scrollEl.dispatchEvent(new Event('scroll'));
+      expect(onSync).toHaveBeenCalledTimes(1);
+
+      spy.commitProgrammaticScroll(false);
+      await vi.advanceTimersByTimeAsync(120);
+      scrollEl.dispatchEvent(new Event('scroll'));
+      expect(onSync).toHaveBeenCalledTimes(2);
+
+      spy.stop();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
