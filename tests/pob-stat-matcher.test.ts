@@ -56,6 +56,43 @@ describe('createStatMatcher', () => {
     expect(matcher.match('  +7  to MAXIMUM life ', { preferLocal: false })?.value).toBe(7);
   });
 
+  it('同一句話對到取負與不取負兩個代碼時，選不取負的現行代碼', () => {
+    // 取自 PoE1 3.30 mod-lines.json：1269219558 是舊的「減少魔力保留」，取負後也寫成「increased … Efficiency」；
+    // 市集上只有 4237190083 有物品（實測 1269219558 正負值都搜不到）
+    const reservation = createStatMatcher({
+      modLines: {
+        '1269219558': [
+          ['{0:d}% reduced Mana Reservation Efficiency of Skills', '…'],
+          ['{0:n}% increased Mana Reservation Efficiency of Skills', '…'],
+        ],
+        '4237190083': [
+          ['{0:d}% increased Mana Reservation Efficiency of Skills', '…'],
+          ['{0:n}% reduced Mana Reservation Efficiency of Skills', '…'],
+        ],
+      },
+      tradeStats: {
+        'explicit.stat_1269219558': '#% increased Mana Reservation Efficiency of Skills',
+        'explicit.stat_4237190083': '#% increased Mana Reservation Efficiency of Skills',
+        'implicit.stat_1269219558': '#% increased Mana Reservation Efficiency of Skills',
+        'implicit.stat_4237190083': '#% increased Mana Reservation Efficiency of Skills',
+      },
+    });
+    expect(
+      reservation.match('9% increased Mana Reservation Efficiency of Skills', {
+        preferLocal: 'defence',
+      }),
+    ).toEqual({ statId: 'explicit.stat_4237190083', value: 9 });
+    expect(
+      reservation.match('8% increased Mana Reservation Efficiency of Skills', {
+        preferLocal: 'defence',
+        domain: 'implicit',
+      }),
+    ).toEqual({ statId: 'implicit.stat_4237190083', value: 8 });
+    expect(
+      reservation.match('5% reduced Mana Reservation Efficiency of Skills', { preferLocal: false }),
+    ).toEqual({ statId: 'explicit.stat_1269219558', value: 5 });
+  });
+
   it('同一句話有裝備本身與全域兩種代碼時，依部位偏好選擇', () => {
     expect(matcher.match('+35 to Armour', { preferLocal: true })?.statId).toBe(
       'explicit.stat_3484657501',

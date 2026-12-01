@@ -133,8 +133,17 @@ const addTemplate = (index: TemplateIndex, skeleton: string, template: Template)
   index.set(skeleton, [...(index.get(skeleton) ?? []), template]);
 };
 
-function choose(candidates: readonly Template[] | undefined, preferLocal: LocalPreference) {
-  if (!candidates?.length) return undefined;
+const isNegated = (template: Template): boolean => template.slots.includes('negated');
+
+/**
+ * 同一個骨架有多個候選時，先排掉取負（`{0:n}`）的句型：例如舊的「減少魔力保留」
+ * （1269219558）取負後也寫成「increased Mana Reservation Efficiency」，但市集只以現行代碼
+ * （4237190083）的正值建立索引。只剩取負的句型時才用它（能力值需求這類本來就是負值的詞綴）。
+ */
+function choose(all: readonly Template[] | undefined, preferLocal: LocalPreference) {
+  if (!all?.length) return undefined;
+  const direct = all.filter((template) => !isNegated(template));
+  const candidates = direct.length > 0 ? direct : all;
   if (preferLocal === 'defence') {
     return (
       candidates.find((template) => template.localDefence) ??
