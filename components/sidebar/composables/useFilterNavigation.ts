@@ -15,6 +15,9 @@ export interface UseFilterNavigationOptions<
   revealMod?: (label: string, modId: string) => void;
 }
 
+const ACTIVE_HEADER_OFFSET = 12;
+const BOTTOM_THRESHOLD = 10;
+
 export function useFilterNavigation<
   T extends FilterNavigationCategoryGroup = FilterNavigationCategoryGroup,
 >({
@@ -27,8 +30,10 @@ export function useFilterNavigation<
   const currentActiveCategory = ref('');
   const navAnchorsRef = ref<HTMLElement | null>(null);
   const scrollContainerRef = ref<HTMLElement | null>(null);
+  let programmaticScrollTop: number | null = null;
 
   const scrollToCategory = (label: string) => {
+    currentActiveCategory.value = label;
     const container = scrollContainerRef.value;
     if (!container) return;
 
@@ -38,7 +43,10 @@ export function useFilterNavigation<
       const targetRect = target.getBoundingClientRect();
       const relativeTop = targetRect.top - containerRect.top + container.scrollTop;
 
+      const prevScrollTop = container.scrollTop;
       container.scrollTop = relativeTop;
+      programmaticScrollTop =
+        Math.abs(container.scrollTop - prevScrollTop) > 0.5 ? container.scrollTop : null;
     }
   };
 
@@ -46,12 +54,23 @@ export function useFilterNavigation<
     const container = scrollContainerRef.value;
     if (!container) return;
 
-    const isAtBottom = container.scrollHeight - container.scrollTop <= container.clientHeight + 10;
+    if (programmaticScrollTop !== null) {
+      const matched = Math.abs(container.scrollTop - programmaticScrollTop) <= 1;
+      programmaticScrollTop = null;
+      if (matched) return;
+    }
+
+    const isScrollable = container.scrollHeight > container.clientHeight + BOTTOM_THRESHOLD;
+    const isAtBottom =
+      isScrollable &&
+      container.scrollTop > 0 &&
+      container.scrollHeight - container.scrollTop <= container.clientHeight + BOTTOM_THRESHOLD;
     if (isAtBottom && groupedAffixes.value.length > 0) {
       currentActiveCategory.value = groupedAffixes.value[groupedAffixes.value.length - 1].label;
       return;
     }
 
+    const containerRect = container.getBoundingClientRect();
     const headers = container.querySelectorAll<HTMLElement>('.group-header');
     let activeLabel = '';
 
@@ -61,10 +80,9 @@ export function useFilterNavigation<
       const label = id.replace('category_', '');
 
       const rect = header.getBoundingClientRect();
-      const containerRect = container.getBoundingClientRect();
       const relativeTop = rect.top - containerRect.top;
 
-      if (relativeTop <= 50) {
+      if (relativeTop <= ACTIVE_HEADER_OFFSET) {
         activeLabel = label;
       }
     });

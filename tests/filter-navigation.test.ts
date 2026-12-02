@@ -130,9 +130,10 @@ describe('useFilterNavigation Composable (Unit Contracts)', () => {
 
     // relativeTop = targetRect.top (250) - containerRect.top (50) + container.scrollTop (100) = 300
     expect(container.scrollTop).toBe(300);
+    expect(nav.currentActiveCategory.value).toBe('精髓');
   });
 
-  it('C. handleScroll normal case: selects the last group-header with relativeTop <= 50', () => {
+  it('C. handleScroll normal case: selects the last group-header within the top threshold without skipping collapsed groups', () => {
     const groupedAffixes = ref([{ label: 'A' }, { label: 'B' }, { label: 'C' }]);
     const expandedCategories = ref(new Set<string>());
     const expandedKeys = ref(new Set<string>());
@@ -161,51 +162,51 @@ describe('useFilterNavigation Composable (Unit Contracts)', () => {
       toJSON: () => {},
     });
 
-    // Header A: top = 60 -> relativeTop = 10 <= 50
+    // Header A: top = 3 -> relativeTop = -47 <= 12 (已捲過頂部)
     const headerA = document.createElement('div');
     headerA.className = 'group-header';
     headerA.id = 'category_A';
     vi.spyOn(headerA, 'getBoundingClientRect').mockReturnValue({
-      top: 60,
-      bottom: 90,
+      top: 3,
+      bottom: 32,
       left: 0,
       right: 300,
       width: 300,
-      height: 30,
+      height: 29,
       x: 0,
-      y: 60,
+      y: 3,
       toJSON: () => {},
     });
 
-    // Header B: top = 95 -> relativeTop = 45 <= 50
+    // Header B: top = 50 -> relativeTop = 0 <= 12 (收合群組對齊頂部)
     const headerB = document.createElement('div');
     headerB.className = 'group-header';
     headerB.id = 'category_B';
     vi.spyOn(headerB, 'getBoundingClientRect').mockReturnValue({
-      top: 95,
-      bottom: 125,
+      top: 50,
+      bottom: 79,
       left: 0,
       right: 300,
       width: 300,
-      height: 30,
+      height: 29,
       x: 0,
-      y: 95,
+      y: 50,
       toJSON: () => {},
     });
 
-    // Header C: top = 160 -> relativeTop = 110 > 50
+    // Header C: top = 97 -> relativeTop = 47 > 12 (下一個收合群組不該搶走焦點)
     const headerC = document.createElement('div');
     headerC.className = 'group-header';
     headerC.id = 'category_C';
     vi.spyOn(headerC, 'getBoundingClientRect').mockReturnValue({
-      top: 160,
-      bottom: 190,
+      top: 97,
+      bottom: 126,
       left: 0,
       right: 300,
       width: 300,
-      height: 30,
+      height: 29,
       x: 0,
-      y: 160,
+      y: 97,
       toJSON: () => {},
     });
 
@@ -217,6 +218,184 @@ describe('useFilterNavigation Composable (Unit Contracts)', () => {
     nav.handleScroll();
 
     expect(nav.currentActiveCategory.value).toBe('B');
+  });
+
+  it('C2. handleScroll at top with collapsed groups keeps first category active', () => {
+    const groupedAffixes = ref([{ label: '一般' }, { label: '灼烙總督' }, { label: '吞噬天地' }]);
+    const expandedCategories = ref(new Set<string>());
+    const expandedKeys = ref(new Set<string>());
+    const nav = useFilterNavigation({
+      groupedAffixes,
+      expandedCategories,
+      expandedKeys,
+      getCategoryLabel: (aff: string) => aff,
+    });
+
+    const container = document.createElement('div');
+    Object.defineProperty(container, 'scrollHeight', { value: 975, configurable: true });
+    Object.defineProperty(container, 'clientHeight', { value: 438, configurable: true });
+    container.scrollTop = 0;
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({
+      top: 100,
+      bottom: 538,
+      left: 0,
+      right: 300,
+      width: 300,
+      height: 438,
+      x: 0,
+      y: 100,
+      toJSON: () => {},
+    });
+
+    [
+      { label: '一般', relTop: 0 },
+      { label: '灼烙總督', relTop: 47 },
+      { label: '吞噬天地', relTop: 94 },
+    ].forEach(({ label, relTop }) => {
+      const header = document.createElement('div');
+      header.className = 'group-header';
+      header.id = `category_${label}`;
+      vi.spyOn(header, 'getBoundingClientRect').mockReturnValue({
+        top: 100 + relTop,
+        bottom: 100 + relTop + 29,
+        left: 0,
+        right: 300,
+        width: 300,
+        height: 29,
+        x: 0,
+        y: 100 + relTop,
+        toJSON: () => {},
+      });
+      container.appendChild(header);
+    });
+
+    nav.scrollContainerRef.value = container;
+    nav.handleScroll();
+
+    expect(nav.currentActiveCategory.value).toBe('一般');
+  });
+
+  it('C3. scrollToCategory preserves clicked near-bottom category when scrollTop clamps, then resumes tracking on manual scroll', () => {
+    const groupedAffixes = ref([{ label: '一般' }, { label: '隱匿' }, { label: '附魔' }]);
+    const expandedCategories = ref(new Set<string>());
+    const expandedKeys = ref(new Set<string>());
+    const nav = useFilterNavigation({
+      groupedAffixes,
+      expandedCategories,
+      expandedKeys,
+      getCategoryLabel: (aff: string) => aff,
+    });
+
+    const container = document.createElement('div');
+    Object.defineProperty(container, 'scrollHeight', { value: 975, configurable: true });
+    Object.defineProperty(container, 'clientHeight', { value: 438, configurable: true });
+    let scrollTopValue = 0;
+    Object.defineProperty(container, 'scrollTop', {
+      get: () => scrollTopValue,
+      set: (val: number) => {
+        scrollTopValue = Math.max(0, Math.min(537, val));
+      },
+      configurable: true,
+    });
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      bottom: 438,
+      left: 0,
+      right: 300,
+      width: 300,
+      height: 438,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+
+    const positions: Record<string, number> = { 一般: 0, 隱匿: 564, 附魔: 940 };
+    Object.entries(positions).forEach(([label, docTop]) => {
+      const header = document.createElement('div');
+      header.className = 'group-header';
+      header.id = `category_${label}`;
+      vi.spyOn(header, 'getBoundingClientRect').mockImplementation(() => ({
+        top: docTop - scrollTopValue,
+        bottom: docTop - scrollTopValue + 29,
+        left: 0,
+        right: 300,
+        width: 300,
+        height: 29,
+        x: 0,
+        y: docTop - scrollTopValue,
+        toJSON: () => {},
+      }));
+      container.appendChild(header);
+    });
+
+    nav.scrollContainerRef.value = container;
+
+    // 點擊無法捲到頂端的貼底群組：scrollTop 被夾在 537，隨後的 scroll 事件不該改成「附魔」
+    nav.scrollToCategory('隱匿');
+    expect(container.scrollTop).toBe(537);
+    expect(nav.currentActiveCategory.value).toBe('隱匿');
+    nav.handleScroll();
+    expect(nav.currentActiveCategory.value).toBe('隱匿');
+
+    // 使用者之後手動捲回頂端時，恢復正常追蹤
+    container.scrollTop = 0;
+    nav.handleScroll();
+    expect(nav.currentActiveCategory.value).toBe('一般');
+  });
+
+  it('C4. handleScroll does not jump to last category when content fits without scrolling', () => {
+    const groupedAffixes = ref([{ label: '一般' }, { label: '精髓' }, { label: '附魔' }]);
+    const expandedCategories = ref(new Set<string>());
+    const expandedKeys = ref(new Set<string>());
+    const nav = useFilterNavigation({
+      groupedAffixes,
+      expandedCategories,
+      expandedKeys,
+      getCategoryLabel: (aff: string) => aff,
+    });
+
+    const container = document.createElement('div');
+    Object.defineProperty(container, 'scrollHeight', { value: 150, configurable: true });
+    Object.defineProperty(container, 'clientHeight', { value: 400, configurable: true });
+    container.scrollTop = 0;
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      bottom: 400,
+      left: 0,
+      right: 300,
+      width: 300,
+      height: 400,
+      x: 0,
+      y: 0,
+      toJSON: () => {},
+    });
+
+    [
+      { label: '一般', relTop: 0 },
+      { label: '精髓', relTop: 47 },
+      { label: '附魔', relTop: 94 },
+    ].forEach(({ label, relTop }) => {
+      const header = document.createElement('div');
+      header.className = 'group-header';
+      header.id = `category_${label}`;
+      vi.spyOn(header, 'getBoundingClientRect').mockReturnValue({
+        top: relTop,
+        bottom: relTop + 29,
+        left: 0,
+        right: 300,
+        width: 300,
+        height: 29,
+        x: 0,
+        y: relTop,
+        toJSON: () => {},
+      });
+      container.appendChild(header);
+    });
+
+    nav.scrollContainerRef.value = container;
+    nav.handleScroll();
+
+    expect(nav.currentActiveCategory.value).toBe('一般');
   });
 
   it('D. handleScroll bottom: activates the last group label when scrolled to bottom', () => {
