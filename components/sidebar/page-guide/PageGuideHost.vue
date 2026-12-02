@@ -51,6 +51,7 @@ const props = defineProps<{
 
 const RING_PADDING = 6;
 const RING_TRANSITION_MS = 220;
+const BUBBLE_TRANSITION_MS = 300;
 
 const guide = props.guide ?? usePageGuide();
 const anchor = ref<HTMLElement | null>(null);
@@ -65,7 +66,9 @@ const calloutMetrics = ref<SidebarCalloutMetrics | null>(null);
 const resizeIndicator = shallowRef<ResizeHandleIndicator | null>(null);
 const collapseIndicator = shallowRef<CollapsedTabIndicator | null>(null);
 const ringTransitioning = ref(false);
+const bubbleTransitioning = ref(false);
 let ringTransitionTimer: ReturnType<typeof setTimeout> | undefined;
+let bubbleTransitionTimer: ReturnType<typeof setTimeout> | undefined;
 let frame = 0;
 
 const mode = computed(() => guide.state.mode);
@@ -82,6 +85,8 @@ const progressPercent = computed(() => {
 const isInteractive = computed(() => isTour.value && Boolean(step.value?.interactive));
 /** 僅開放操作擴充側欄／微縮拉耳、同時於 #poexd-app-root 內側欄之前蓋整面無挖洞黑幕封鎖官方頁 */
 const usesUnderlayBackdrop = computed(() => isTour.value && step.value?.interactive === 'sidebar');
+/** 開放直接操作官方頁面時，仍保留不擋點擊的輕量遮罩與全視窗主色外框，維持導覽進行中的視覺連續性 */
+const usesInteractivePageFrame = computed(() => isTour.value && step.value?.interactive === 'page');
 const showReload = computed(() => isTour.value && isLastStep.value && guide.setup.reloadRequired);
 const demoCursor = computed(() => (isTour.value ? guide.setup.demoCursor : null));
 const activeRingElements = computed<readonly Element[]>(() => {
@@ -304,7 +309,9 @@ watch(
     if (value === 'idle') {
       stopTracking();
       clearTimeout(ringTransitionTimer);
+      clearTimeout(bubbleTransitionTimer);
       ringTransitioning.value = false;
+      bubbleTransitioning.value = false;
       ringRect.value = null;
       spotlightRect.value = null;
       bubblePosition.value = null;
@@ -333,6 +340,20 @@ watch(
     ringTransitionTimer = setTimeout(() => {
       ringTransitioning.value = false;
     }, RING_TRANSITION_MS);
+  },
+);
+
+// 切換步驟或切換詞綴示範面板時讓說明框平滑滑移至新位置（例如第 5 步滑往第 6 步右下角），拖曳調整時維持零延遲
+watch(
+  [() => guide.state.stepId, () => guide.demoState.affixMode],
+  ([stepId, affixMode], [prevStepId, prevAffixMode]) => {
+    if (mode.value !== 'tour' || !bubblePosition.value) return;
+    if (stepId === prevStepId && affixMode === prevAffixMode) return;
+    bubbleTransitioning.value = true;
+    clearTimeout(bubbleTransitionTimer);
+    bubbleTransitionTimer = setTimeout(() => {
+      bubbleTransitioning.value = false;
+    }, BUBBLE_TRANSITION_MS);
   },
 );
 
@@ -392,6 +413,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stopTracking();
   clearTimeout(ringTransitionTimer);
+  clearTimeout(bubbleTransitionTimer);
   window.removeEventListener('keydown', handleKeydown, true);
   void guide.stop();
 });
@@ -467,6 +489,14 @@ const previewBarStyle = computed(() => {
         data-page-guide-blocker
         class="fixed inset-0 z-(--pxd-z-guide-blocker)"
         :class="ringRect || spotlightRect ? 'bg-transparent' : 'bg-black/65'"
+      />
+
+      <!-- 開放直接檢視與操作官方頁面的步驟：不擋點擊，以輕量遮罩與全視窗主色框線維持導覽進行中的視覺連續性 -->
+      <div
+        v-if="usesInteractivePageFrame"
+        data-page-guide-page-frame
+        aria-hidden="true"
+        class="pointer-events-none fixed inset-0 z-(--pxd-z-guide-ring) bg-black/25 shadow-[inset_0_0_0_2px_var(--primary),inset_0_0_28px_color-mix(in_oklch,var(--primary)_22%,transparent)]"
       />
 
       <div
@@ -654,10 +684,19 @@ const previewBarStyle = computed(() => {
         v-if="isTour && step"
         ref="bubble"
         data-page-guide-bubble
+        :data-interactive-page="usesInteractivePageFrame ? 'true' : undefined"
         role="dialog"
         aria-modal="true"
         :aria-label="t('pageGuide.nav.aria')"
-        class="fixed z-(--pxd-z-guide-overlay) flex flex-col gap-[var(--pxd-space-md)] overflow-hidden rounded-md border border-border bg-popover p-[var(--pxd-pane-padding)] text-popover-foreground shadow-lg w-[min(360px,calc(100vw-16px))]"
+        class="fixed z-(--pxd-z-guide-overlay) flex flex-col gap-[var(--pxd-space-md)] overflow-hidden rounded-md border bg-popover p-[var(--pxd-pane-padding)] text-popover-foreground w-[min(360px,calc(100vw-16px))]"
+        :class="[
+          usesInteractivePageFrame
+            ? 'border-primary ring-2 ring-primary/35 shadow-[0_12px_36px_rgb(0_0_0/0.8),0_0_20px_color-mix(in_oklch,var(--primary)_28%,transparent)]'
+            : 'border-border shadow-lg',
+          bubbleTransitioning
+            ? 'motion-safe:transition-[top,left] motion-safe:duration-300 motion-safe:ease-out'
+            : '',
+        ]"
         :style="bubbleStyle"
       >
         <div

@@ -237,7 +237,7 @@ describe('PageGuideHost', () => {
     expandBtn.remove();
   });
 
-  it('keeps the official page bright and interactive on the page-layout step', async () => {
+  it('keeps the official page interactive while showing a non-blocking tour frame and emphasized bubble on the page-layout step', async () => {
     const portal = document.createElement('div');
     document.body.appendChild(portal);
 
@@ -246,6 +246,8 @@ describe('PageGuideHost', () => {
 
     await guide.startTour();
     await flush();
+    expect(portal.querySelector('[data-page-guide-page-frame]')).toBeNull();
+
     while (guide.state.stepId !== 'page-layout') {
       await guide.nextStep();
     }
@@ -257,7 +259,22 @@ describe('PageGuideHost', () => {
     expect(container.querySelector('[data-page-guide-underlay-blocker]')).toBeNull();
     expect(portal.querySelector('[data-page-guide-ring]')).toBeNull();
     expect(portal.querySelector('[data-page-guide-spotlight]')).toBeNull();
+
+    const pageFrame = portal.querySelector<HTMLElement>('[data-page-guide-page-frame]');
+    expect(pageFrame).not.toBeNull();
+    expect(pageFrame?.classList.contains('pointer-events-none')).toBe(true);
+
+    const bubble = portal.querySelector<HTMLElement>('[data-page-guide-bubble]');
+    expect(bubble?.getAttribute('data-interactive-page')).toBe('true');
     expect(portal.querySelector('[data-setup-kind="page-layout"]')).not.toBeNull();
+
+    // 離開 page-layout 後應移除全視窗導覽外框與強調狀態
+    await guide.nextStep();
+    await flush();
+    expect(portal.querySelector('[data-page-guide-page-frame]')).toBeNull();
+    expect(
+      portal.querySelector('[data-page-guide-bubble]')?.getAttribute('data-interactive-page'),
+    ).toBeNull();
   });
 
   it('does not stop the tour on Escape when a select dropdown is open', async () => {
@@ -440,15 +457,26 @@ describe('PageGuideOfficialResult', () => {
       ...allOn,
       enableResultPobCopy: false,
       enableResultModHighlight: false,
+      enableResultModQuickFilter: false,
       enablePriceComparison: false,
     };
     await flush();
 
     const mock = document.querySelector<HTMLElement>('[data-poexd-guide-mock]')!;
+    expect(mock.getAttribute('data-poexd-result-mod-ranges')).toBe('on');
     expect(mock.querySelector('.poexd-pob-copy-btn')).toBeNull();
     expect(mock.querySelector('.poexd-filter-mod-highlight')).toBeNull();
+    expect(mock.querySelector('.poexd-result-mod-actions')).toBeNull();
+    expect(mock.querySelector('.poexd-result-mod-host')).toBeNull();
     expect(mock.querySelector('.poexd-price-comparison')).toBeNull();
     expect(mock.querySelector('.poexd-pin-btn')).not.toBeNull();
+
+    features.value = {
+      ...features.value,
+      enableResultModRanges: false,
+    };
+    await flush();
+    expect(mock.getAttribute('data-poexd-result-mod-ranges')).toBeNull();
   });
 
   it('rebuilds the row when a feature comes back after a cleanup removed its nodes', async () => {
