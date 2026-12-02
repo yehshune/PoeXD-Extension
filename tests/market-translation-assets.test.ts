@@ -164,6 +164,54 @@ describe('loadResultTranslatorData', () => {
     expect(data.locale).toBe('zh-TW');
   });
 
+  it('解析 result-labels.json 的 affixes 與 rareNames：鍵名轉小寫、略過無效值、空表或畸形回傳 undefined', async () => {
+    const withMaps = {
+      ...RESULT_ASSETS,
+      'json/poe2/locales/zh-TW/result-labels.json': {
+        ...(RESULT_ASSETS['json/poe2/locales/zh-TW/result-labels.json'] as Record<string, unknown>),
+        affixes: {
+          prefix: { "Rhex's": '雛鳥的', Empty: '', Bad: 123 },
+          suffix: { 'Of The Troll': '食人之' },
+        },
+        rareNames: {
+          prefix: { Storm: '暴風' },
+          suffix: { Nail: '寶戒', Bad: null },
+        },
+      },
+    };
+    const parsed = await loadResultTranslatorData(loader(withMaps), {
+      version: 'poe2',
+      locale: 'zh-TW',
+      dictionary,
+      ui: {},
+    });
+    expect(parsed.affixes).toEqual({
+      prefix: { "rhex's": '雛鳥的' },
+      suffix: { 'of the troll': '食人之' },
+    });
+    expect(parsed.rareNames).toEqual({
+      prefix: { storm: '暴風' },
+      suffix: { nail: '寶戒' },
+    });
+
+    const malformed = {
+      ...RESULT_ASSETS,
+      'json/poe2/locales/zh-TW/result-labels.json': {
+        ...(RESULT_ASSETS['json/poe2/locales/zh-TW/result-labels.json'] as Record<string, unknown>),
+        affixes: { prefix: {}, suffix: { Bad: '' } },
+        rareNames: 'invalid',
+      },
+    };
+    const fallback = await loadResultTranslatorData(loader(malformed), {
+      version: 'poe2',
+      locale: 'zh-TW',
+      dictionary,
+      ui: {},
+    });
+    expect(fallback.affixes).toBeUndefined();
+    expect(fallback.rareNames).toBeUndefined();
+  });
+
   it('以 liveEn 覆蓋或補齊即時官方英文詞綴與篩選欄位', async () => {
     const data = await loadResultTranslatorData(loader(RESULT_ASSETS), {
       version: 'poe2',

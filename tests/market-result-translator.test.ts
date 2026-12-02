@@ -1477,4 +1477,91 @@ describe('createResultTranslator：技能寶石按需懶載入與 PoE 2 SkillGem
     expect(rareName.textContent).toBe('UnknownName');
     expect(rareName.getAttribute('title')).toBeNull();
   });
+
+  it('Superior / Synthesised 等外層樣板優先於同名魔法前綴，且普通物品與稀有第一行撞名 items.json 不會誤譯', () => {
+    document.body.innerHTML = `
+      <div class="item-popup item-popup--normal"><div class="item-popup__header item-popup__header--normal">
+        <div class="item-popup__header-line" id="normal-sup">Superior Closed Helm</div>
+      </div></div>
+      <div class="item-popup item-popup--normal"><div class="item-popup__header item-popup__header--normal">
+        <div class="item-popup__header-line" id="normal-syn-sup">Synthesised Superior Closed Helm</div>
+      </div></div>
+      <div class="item-popup item-popup--magic"><div class="item-popup__header item-popup__header--magic">
+        <div class="item-popup__header-line" id="magic-sup">Superior Closed Helm of Thick Skin</div>
+      </div></div>
+      <div class="item-popup item-popup--magic"><div class="item-popup__header item-popup__header--magic">
+        <div class="item-popup__header-line" id="magic-syn-sup">Synthesised Superior Closed Helm of Thick Skin</div>
+      </div></div>
+      <div class="item-popup item-popup--rare"><div class="item-popup__header item-popup__header--rare">
+        <div class="item-popup__header-line" id="rare-collision">Chaos Orb</div>
+        <div class="item-popup__header-line" id="rare-collision-base">Closed Helm</div>
+      </div></div>`;
+    createResultTranslator({
+      modLines: {},
+      items: { 'closed helm': '緊閉之盔', 'chaos orb': '混沌石' },
+      labels: {},
+      templates: [
+        ['Superior {0}', '精良的 {0}'],
+        ['Synthesised {0}', '追憶之 {0}'],
+      ],
+      // 真實 result-labels.json 的 affixes.prefix 確實含有同名詞綴
+      affixes: {
+        prefix: { superior: '優越的', synthesised: '合成的' },
+        suffix: { 'of thick skin': '厚皮之' },
+      },
+      // 模擬簡中（無 rareNames）或未收錄稀有名撞名 items.json
+      rareNames: undefined,
+    }).translate(document.body);
+
+    expect(byId('normal-sup').textContent).toBe('精良的 緊閉之盔');
+    expect(byId('normal-syn-sup').textContent).toBe('追憶之 精良的 緊閉之盔');
+    expect(byId('magic-sup').textContent).toBe('精良的 厚皮之緊閉之盔');
+    expect(byId('magic-syn-sup').textContent).toBe('追憶之 精良的 厚皮之緊閉之盔');
+    expect(byId('rare-collision').textContent).toBe('Chaos Orb');
+    expect(byId('rare-collision').getAttribute('title')).toBeNull();
+    expect(byId('rare-collision-base').textContent).toBe('緊閉之盔');
+  });
+
+  it('單一 .lc.r 內含多個 .d 節點時各自翻譯並獨立掛載與切換英文副標', () => {
+    document.body.innerHTML = `
+      <div class="item-popup__content">
+        <div class="item-mod item-mod--explicit" id="mod-multi-d">
+          <span class="lc r pr"><span class="d" id="d1">Rhex's</span><span class="d" id="d2">Vaporous</span></span>
+        </div>
+      </div>`;
+    const translator = createResultTranslator(
+      {
+        ...DATA,
+        affixes: {
+          prefix: { "rhex's": '雛鳥的', vaporous: '氣態的' },
+          suffix: {},
+        },
+      },
+      { resultBilingual: true },
+    );
+    const stop = translator.observe(document.body);
+
+    const d1 = byId('d1');
+    const d2 = byId('d2');
+    expect(d1.firstChild?.nodeValue).toBe('雛鳥的');
+    expect(d1.querySelector(`.${RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS}`)?.textContent).toBe(
+      "Rhex's",
+    );
+    expect(d2.firstChild?.nodeValue).toBe('氣態的');
+    expect(d2.querySelector(`.${RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS}`)?.textContent).toBe(
+      'Vaporous',
+    );
+
+    translator.setResultBilingual(false);
+    expect(document.querySelectorAll(`.${RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS}`).length).toBe(0);
+
+    translator.setResultBilingual(true);
+    expect(d1.querySelector(`.${RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS}`)?.textContent).toBe(
+      "Rhex's",
+    );
+    expect(d2.querySelector(`.${RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS}`)?.textContent).toBe(
+      'Vaporous',
+    );
+    stop();
+  });
 });

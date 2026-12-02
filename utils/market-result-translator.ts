@@ -107,7 +107,8 @@ const TARGET_SELECTOR = [
 const OWN_NODE_SELECTOR = `[class*="poexd"], [${PAGE_GUIDE_MOCK_ATTR}]`;
 /** 我們自己插入的節點（價格比較等）不翻譯 */
 const SKIP_SELECTOR = `${STAT_SELECTOR}, ${OWN_NODE_SELECTOR}`;
-const MOD_SUBTITLE_TARGET_SELECTOR = `${STAT_SELECTOR}, ${MOD_SELECTOR}, ${MOD_TIER_SELECTOR}`;
+const MOD_TIER_SUBTITLE_SELECTOR = `${MOD_TIER_SELECTOR}, ${MOD_TIER_SELECTOR} .d`;
+const MOD_SUBTITLE_TARGET_SELECTOR = `${STAT_SELECTOR}, ${MOD_SELECTOR}, ${MOD_TIER_SUBTITLE_SELECTOR}`;
 const MOD_MARKER_SELECTOR = '.lc.l, .lc.r';
 export const RESULT_MOD_ENGLISH_SUBTITLE_CLASS = 'poexd-result-mod-en';
 export const RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS = `${RESULT_MOD_ENGLISH_SUBTITLE_CLASS}--tier`;
@@ -169,12 +170,23 @@ function textNodesOf(element: Element, includeBlank = false): Text[] {
   return nodes;
 }
 
-/** 保留前後空白，只換中間的文字 */
-function keepPadding(text: string, translate: (core: string) => string | null): string | null {
+/** 切出前後空白與中間正文；全空白回傳 null */
+function splitPadding(text: string): readonly [string, string, string] | null {
   const match = text.match(/^(\s*)([\s\S]*?)(\s*)$/);
   if (!match || !match[2]) return null;
-  const translated = translate(match[2]);
-  return translated ? `${match[1]}${translated}${match[3]}` : null;
+  return [match[1], match[2], match[3]];
+}
+
+/** 保留前後空白，只換中間的文字 */
+function keepPadding(text: string, translate: (core: string) => string | null): string | null {
+  const parts = splitPadding(text);
+  if (!parts) return null;
+  const translated = translate(parts[1]);
+  return translated ? `${parts[0]}${translated}${parts[2]}` : null;
+}
+
+function lookupCaseInsensitive(map: TextMap, key: string): string | undefined {
+  return map[key] ?? map[key.toLowerCase()];
 }
 
 /** 標題只有一行（普通、魔法、寶石、通貨、未鑑定）；稀有、傳奇的第一行是名稱、第二行才是基底 */
@@ -184,10 +196,15 @@ function isSingleLineHeader(line: Element): boolean {
   return Array.from(parent.children).filter((el) => el.matches(HEADER_SELECTOR)).length === 1;
 }
 
+/** 魔法物品標題列（排除普通、傳奇、寶石等單行標題，避免誤拆 Superior／Vaal 等字） */
+function isMagicHeaderLine(line: Element): boolean {
+  return Boolean(line.closest('.item-popup__header--magic, .item-popup--magic'));
+}
+
 /** 稀有物品雙行標題的第一行（隨機名稱），不含傳奇與單行標題 */
 function isRareFirstHeaderLine(line: Element): boolean {
   const parent = line.parentElement;
-  if (!parent || !parent.classList.contains('item-popup__header--rare')) return false;
+  if (!parent || !line.closest('.item-popup__header--rare, .item-popup--rare')) return false;
   const lines = Array.from(parent.children).filter((el) => el.matches(HEADER_SELECTOR));
   return lines.length >= 2 && lines[0] === line;
 }
@@ -205,9 +222,9 @@ export function translateRareItemName(
   for (let i = 1; i < words.length; i += 1) {
     const left = words.slice(0, i).join(' ');
     const right = words.slice(i).join(' ');
-    const leftZh = rareNames.prefix[left] ?? rareNames.prefix[left.toLowerCase()];
+    const leftZh = lookupCaseInsensitive(rareNames.prefix, left);
     if (!leftZh) continue;
-    const rightZh = rareNames.suffix[right] ?? rareNames.suffix[right.toLowerCase()];
+    const rightZh = lookupCaseInsensitive(rareNames.suffix, right);
     if (!rightZh) continue;
     return `${leftZh} ${rightZh}`;
   }
@@ -241,9 +258,9 @@ export function translateMagicItemName(
       const left = words.slice(0, start).join(' ');
       const right = words.slice(start + size).join(' ');
       if (!left && !right) continue;
-      const prefix = left ? (affixes.prefix[left] ?? affixes.prefix[left.toLowerCase()]) : '';
+      const prefix = left ? lookupCaseInsensitive(affixes.prefix, left) : '';
       if (left && !prefix) continue;
-      const suffix = right ? (affixes.suffix[right] ?? affixes.suffix[right.toLowerCase()]) : '';
+      const suffix = right ? lookupCaseInsensitive(affixes.suffix, right) : '';
       if (right && !suffix) continue;
       if (suffix && POSTFIX_SUFFIX.test(suffix)) {
         return `${prefix}${base}${suffix}`;
@@ -437,7 +454,7 @@ export function createResultTranslator(
 
   /**
    * 物品名套句型（如異變傳奇 `Foulborn {0}` → `穢生 {0}`、品質／追憶 `Superior {0}` → `精良的 {0}`）。
-   * 每個佔位值都要是查得到的物品名（單行標題也接受完整覆蓋的魔法物品名），避免隨機稀有名稱誤套其他句型。
+   * 每個佔位值都要是查得到的物品名（先遞迴剝除內層樣板，再於魔法標題接受完整覆蓋的魔法物品名），避免被前綴詞 `Superior` 等搶先誤拆。
    */
   const translateNameTemplate = (name: string, allowMagic: boolean, depth = 0): string | null => {
     if (depth > 2) return null;
@@ -446,10 +463,8 @@ export function createResultTranslator(
     const values = match.values.map(
       (value) =>
         data.items[value.toLowerCase()] ??
-        (allowMagic
-          ? (translateMagicItemName(value, data.items, data.affixes) ??
-            translateNameTemplate(value, true, depth + 1))
-          : null),
+        translateNameTemplate(value, allowMagic, depth + 1) ??
+        (allowMagic ? translateMagicItemName(value, data.items, data.affixes) : null),
     );
     if (values.some((value) => !value)) return null;
     return match.localizedLiterals
@@ -548,7 +563,7 @@ export function createResultTranslator(
       return;
     }
     ensureSubtitleStyle(element);
-    const isTier = element.matches(MOD_TIER_SELECTOR);
+    const isTier = element.matches(MOD_TIER_SUBTITLE_SELECTOR);
     let subtitle = subtitles.get(element);
     if (!subtitle) {
       subtitle = element.ownerDocument.createElement('span');
@@ -559,9 +574,8 @@ export function createResultTranslator(
     }
     if (subtitle.textContent !== english) subtitle.textContent = english;
     if (isTier) {
-      const container = element.querySelector('.d') ?? element;
-      if (subtitle.parentElement !== container || subtitle !== container.lastElementChild) {
-        container.append(subtitle);
+      if (subtitle.parentElement !== element || subtitle !== element.lastElementChild) {
+        element.append(subtitle);
       }
       return;
     }
@@ -1031,49 +1045,52 @@ export function createResultTranslator(
     const rawName = match[1].trim();
     const tail = match[2] ?? '';
     if (!rawName) return null;
-    const lower = rawName.toLowerCase();
-    const lookupIn = (map: TextMap) => map[rawName] ?? map[lower];
     const localized =
       kind === 'prefix'
-        ? lookupIn(affixes.prefix)
+        ? lookupCaseInsensitive(affixes.prefix, rawName)
         : kind === 'suffix'
-          ? lookupIn(affixes.suffix)
-          : (lookupIn(affixes.prefix) ?? lookupIn(affixes.suffix));
+          ? lookupCaseInsensitive(affixes.suffix, rawName)
+          : (lookupCaseInsensitive(affixes.prefix, rawName) ??
+            lookupCaseInsensitive(affixes.suffix, rawName));
     if (!localized || localized === rawName) return null;
     return { translated: `${localized}${tail}`, englishName: rawName };
   };
 
-  /** 翻譯詞綴右側的前／後綴階級名稱（`.item-mod > .lc.r`），並支援中英並列副標 */
+  /** 翻譯詞綴右側的前／後綴階級名稱（`.item-mod > .lc.r`），並於每個 `.d` 節點獨立掛載中英並列副標 */
   const translateModTier = (element: Element) => {
     if (!data.affixes) return;
-    const nodes = textNodesOf(element).filter((node) => !isSkipped(node, element));
-    if (!nodes.length || nodes.every(isCurrent)) {
-      syncSubtitle(element);
-      return;
-    }
     const kind: 'prefix' | 'suffix' | 'any' = element.classList.contains('pr')
       ? 'prefix'
       : element.classList.contains('su')
         ? 'suffix'
         : 'any';
-    const englishNames: string[] = [];
-    let anyTranslated = false;
-    for (const node of nodes) {
-      if (isCurrent(node)) continue;
-      const match = node.data.match(/^(\s*)([\s\S]*?)(\s*)$/);
-      if (!match || !match[2]) continue;
-      const result = translateAffixTierName(match[2], kind);
-      if (!result) continue;
-      setText(node, `${match[1]}${result.translated}${match[3]}`);
-      englishNames.push(result.englishName);
-      anyTranslated = true;
-    }
-    if (anyTranslated) {
-      originalEnglish.set(element, englishNames.join('\n'));
-      syncSubtitle(element);
-    } else if (!nodes.some(isCurrent)) {
-      originalEnglish.delete(element);
-      removeSubtitle(element);
+    const details = Array.from(element.querySelectorAll('.d'));
+    const targets = details.length > 0 ? details : [element];
+    for (const target of targets) {
+      const nodes = textNodesOf(target).filter((node) => !isSkipped(node, target));
+      if (!nodes.length || nodes.every(isCurrent)) {
+        syncSubtitle(target);
+        continue;
+      }
+      const englishNames: string[] = [];
+      let anyTranslated = false;
+      for (const node of nodes) {
+        if (isCurrent(node)) continue;
+        const parts = splitPadding(node.data);
+        if (!parts) continue;
+        const result = translateAffixTierName(parts[1], kind);
+        if (!result) continue;
+        setText(node, `${parts[0]}${result.translated}${parts[2]}`);
+        englishNames.push(result.englishName);
+        anyTranslated = true;
+      }
+      if (anyTranslated) {
+        originalEnglish.set(target, englishNames.join('\n'));
+        syncSubtitle(target);
+      } else if (!nodes.some(isCurrent)) {
+        originalEnglish.delete(target);
+        removeSubtitle(target);
+      }
     }
   };
 
@@ -1095,6 +1112,7 @@ export function createResultTranslator(
 
     const partial = isSingleLineHeader(element);
     const isRareFirst = !partial && isRareFirstHeaderLine(element);
+    const allowMagic = partial && isMagicHeaderLine(element);
     const isSubGemHeader = Boolean(
       element.closest('.item-popup__header--subGem, .item-popup__header--hybrid') ||
       element.matches('.gem-popup__header-line'),
@@ -1105,16 +1123,16 @@ export function createResultTranslator(
     for (const node of nodes) {
       if (isCurrent(node)) continue;
       const raw = node.data;
-      const translated = keepPadding(
-        raw,
-        (name) =>
-          (isRareFirst ? translateRareItemName(name, data.rareNames) : null) ??
+      const translated = keepPadding(raw, (name) => {
+        if (isRareFirst) return translateRareItemName(name, data.rareNames);
+        return (
           data.items[name.toLowerCase()] ??
-          (partial ? translateMagicItemName(name, data.items, data.affixes) : null) ??
-          translateNameTemplate(name, partial) ??
+          translateNameTemplate(name, allowMagic) ??
+          (allowMagic ? translateMagicItemName(name, data.items, data.affixes) : null) ??
           (partial ? translateResultItemName(name, data.items, true) : null) ??
-          (isSubGemHeader ? (data.labels[normalizeSpace(name)] ?? null) : null),
-      );
+          (isSubGemHeader ? (data.labels[normalizeSpace(name)] ?? null) : null)
+        );
+      });
       if (translated === null || translated === raw) continue;
       setText(node, translated);
       const trimmed = raw.trim();

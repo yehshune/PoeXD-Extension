@@ -13,17 +13,17 @@ export interface NameParts {
   suffix: TextMap;
 }
 
-/** 魔法物品的前／後綴譯名（英文小寫 → 譯文） */
-export interface MagicAffixNames {
+/** 前／後段譯名對照（英文小寫 → 譯文，供魔法前後綴與稀有品名共用） */
+export interface PrefixSuffixMap {
   prefix: TextMap;
   suffix: TextMap;
 }
 
+/** 魔法物品的前／後綴譯名（英文小寫 → 譯文） */
+export type MagicAffixNames = PrefixSuffixMap;
+
 /** 稀有物品隨機名稱的前／後字譯名（英文小寫 → 譯文） */
-export interface RareNameParts {
-  prefix: TextMap;
-  suffix: TextMap;
-}
+export type RareNameParts = PrefixSuffixMap;
 
 export interface TemplateMatch {
   /** 依佔位符編號的數值 */

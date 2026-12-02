@@ -161,6 +161,13 @@ export const RESULT_ROW_DOM: readonly DomCheck[] = [
     offline: true,
   },
   {
+    id: 'row-item-header-rarity',
+    selector:
+      '.item-popup__header--rare, .item-popup__header--magic, .item-popup__header--unique, .item-popup__header--normal',
+    usedBy: 'market-result-translator（依稀有／魔法標題樣式決定隨機名與魔法前後綴還原）',
+    offline: false,
+  },
+  {
     id: 'row-stat-field',
     selector: '[data-field^="stat."]',
     usedBy: 'result-mod-quick-filter, market-result-translator, result-board-runtime',
@@ -182,6 +189,12 @@ export const RESULT_ROW_DOM: readonly DomCheck[] = [
     id: 'row-mod-range',
     selector: '.item-mod > .lc.l .d',
     usedBy: 'result-mod-ranges（常駐顯示詞綴階級與數值範圍）',
+    offline: false,
+  },
+  {
+    id: 'row-mod-tier-name',
+    selector: '.item-mod > .lc.r .d',
+    usedBy: 'market-result-translator（詞綴右側前／後綴階級名稱翻譯與中英並列副標）',
     offline: false,
   },
   {

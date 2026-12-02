@@ -10,7 +10,12 @@ import type { MarketTradeDictionary } from './market-translation-data';
 import type { ModLinePairs } from './market-mod-lines';
 import { loadPairedLineShard } from './paired-line-shards';
 import { extractPassiveNameMap, readPassiveNames } from './passive-names';
-import type { MagicAffixNames, NameParts, RareNameParts } from './market-result-labels';
+import type {
+  MagicAffixNames,
+  NameParts,
+  PrefixSuffixMap,
+  RareNameParts,
+} from './market-result-labels';
 import type { ResultTranslatorData } from './market-result-translator';
 import { getMarketUiAssetPath, type MarketTranslationLocale } from './market-translation';
 import type { TradeStatTexts } from './pob-mod-translator';
@@ -182,7 +187,7 @@ function parseNameParts(value: unknown): NameParts | undefined {
 }
 
 /** 前／後段譯名對照（英文小寫 → 譯文，供魔法前後綴與稀有品名共用）；格式不符時略過 */
-function parsePrefixSuffixMap(value: unknown): MagicAffixNames | undefined {
+function parsePrefixSuffixMap(value: unknown): PrefixSuffixMap | undefined {
   if (!isRecord(value) || !isRecord(value.prefix) || !isRecord(value.suffix)) return undefined;
   const toLowerMap = (raw: Record<string, unknown>): Record<string, string> => {
     const out: Record<string, string> = {};
@@ -480,8 +485,6 @@ export interface PobbinGameDataBundle {
   labels: Record<string, string>;
   templates: Array<[string, string]>;
   names?: NameParts;
-  affixes?: MagicAffixNames;
-  rareNames?: RareNameParts;
 }
 
 /**
