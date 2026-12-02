@@ -552,13 +552,6 @@
                           >{{ t('pobBuild.corrupted') }}</span
                         >
                         <span
-                          v-if="row.count > 1"
-                          data-pob-build-count
-                          class="shrink-0 rounded-sm bg-muted px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] font-bold text-foreground tabular-nums"
-                          :title="t('pobBuild.countTitle', { count: row.count })"
-                          >×{{ row.count }}</span
-                        >
-                        <span
                           v-if="row.searchCustomized"
                           data-pob-build-customized
                           role="img"

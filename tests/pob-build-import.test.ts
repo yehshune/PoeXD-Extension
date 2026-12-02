@@ -391,7 +391,6 @@ describe('buildShoppingList', () => {
     ).toEqual([
       {
         kind: 'unique',
-        count: 1,
         label: 'Rise of the Phoenix',
         slot: 'Weapon 2',
         query: {
@@ -402,7 +401,6 @@ describe('buildShoppingList', () => {
       },
       {
         kind: 'unique',
-        count: 1,
         label: "Xoph's Heart",
         foulborn: true,
         slot: 'Amulet',
@@ -410,21 +408,18 @@ describe('buildShoppingList', () => {
       },
       {
         kind: 'equipment',
-        count: 1,
         label: 'Amethyst Flask',
         slot: 'Flask 1',
         query: { status: { option: 'securable' }, type: 'Amethyst Flask', filters: NON_UNIQUE },
       },
       {
         kind: 'equipment',
-        count: 1,
         label: 'Crimson Jewel',
         slot: 'Jewel',
         query: { status: { option: 'securable' }, type: 'Crimson Jewel', filters: NON_UNIQUE },
       },
       {
         kind: 'gem',
-        count: 1,
         label: 'Lifetap Support',
         gemGroup: { id: 'Weapon 1', slot: 'Weapon 1' },
         level: 1,
@@ -433,7 +428,6 @@ describe('buildShoppingList', () => {
       },
       {
         kind: 'gem',
-        count: 1,
         label: 'Punishment',
         gemGroup: { id: 'Gloves', slot: 'Gloves' },
         level: 20,
@@ -446,7 +440,6 @@ describe('buildShoppingList', () => {
       },
       {
         kind: 'gem',
-        count: 1,
         label: 'Lifetap Support',
         gemGroup: { id: 'Gloves', slot: 'Gloves' },
         level: 1,
@@ -455,7 +448,6 @@ describe('buildShoppingList', () => {
       },
       {
         kind: 'gem',
-        count: 1,
         label: 'Blessed Call Support',
         gemGroup: { id: 'Gloves', slot: 'Gloves' },
         level: 20,
@@ -679,17 +671,18 @@ describe('清單排序與寶石分組', () => {
 	</Skills>
 </PathOfBuilding>`;
 
-  it('同一部位的寶石一組（相同寶石合併計數），沒有部位的以連線為一組並排在最後', () => {
+  it('同一部位的寶石一組（相同寶石拆開個別列出），沒有部位的以連線為一組並排在最後', () => {
     const build = parsePobBuildXml(skillsXml);
     const list = buildShoppingList(build, createTradeNameCatalog({ englishItems: [] }));
-    expect(list.map((entry) => [entry.gemGroup?.id, entry.label, entry.count])).toEqual([
-      ['Weapon 1', 'Arc', 1],
-      ['Helmet', 'Arc', 1],
-      ['Helmet', 'Lifetap', 2],
-      ['link:Auras', 'Clarity', 1],
+    expect(list.map((entry) => [entry.gemGroup?.id, entry.label])).toEqual([
+      ['Weapon 1', 'Arc'],
+      ['Helmet', 'Arc'],
+      ['Helmet', 'Lifetap'],
+      ['Helmet', 'Lifetap'],
+      ['link:Auras', 'Clarity'],
       // 沒有標籤的連線以第一顆主動寶石命名
-      ['link:Frostblink', 'Lifetap', 1],
-      ['link:Frostblink', 'Frostblink', 1],
+      ['link:Frostblink', 'Lifetap'],
+      ['link:Frostblink', 'Frostblink'],
     ]);
     expect(list.find((entry) => entry.label === 'Clarity')?.gemGroup).toEqual({
       id: 'link:Auras',
@@ -698,20 +691,23 @@ describe('清單排序與寶石分組', () => {
     expect(new Set(list.map((entry) => entry.key)).size).toBe(list.length);
   });
 
-  it('舊版不分組的寶石 key 換成每個分組各一個，其他 key 原樣保留', () => {
+  it('舊版不分組的寶石 key 換成每個分組的各筆獨立 key，其他 key 原樣保留', () => {
     const build = parsePobBuildXml(skillsXml);
     const list = buildShoppingList(build, createTradeNameCatalog({ englishItems: [] }));
-    const keyOf = (group: string, label: string) =>
-      list.find((entry) => entry.gemGroup?.id === group && entry.label === label)?.key;
+    const keysOf = (group: string, label: string) =>
+      list
+        .filter((entry) => entry.gemGroup?.id === group && entry.label === label)
+        .map((entry) => entry.key);
     const legacyLifetap = ['gem', 'Lifetap', 1, 0].join('\u0000');
     const legacyArc = ['gem', 'Arc', 20, 0].join('\u0000');
 
     expect(migrateLegacyGemKeys(build, [legacyLifetap, 'item-key', legacyArc])).toEqual([
-      keyOf('Helmet', 'Lifetap'),
-      keyOf('link:Frostblink', 'Lifetap'),
+      keysOf('Helmet', 'Lifetap')[0],
+      keysOf('link:Frostblink', 'Lifetap')[0],
+      keysOf('Helmet', 'Lifetap')[1],
       'item-key',
-      keyOf('Helmet', 'Arc'),
-      keyOf('Weapon 1', 'Arc'),
+      keysOf('Helmet', 'Arc')[0],
+      keysOf('Weapon 1', 'Arc')[0],
     ]);
     const migrated = migrateLegacyGemKeys(build, [legacyLifetap]);
     expect(migrateLegacyGemKeys(build, migrated)).toEqual(migrated);

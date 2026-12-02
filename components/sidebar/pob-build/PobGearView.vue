@@ -351,7 +351,6 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
               :foulborn="row.foulborn && !row.iconFoulborn"
             />
             <span v-else class="pxd-gear-tile__name">{{ row.label }}</span>
-            <span v-if="row.count > 1" class="pxd-gear-tile__count">×{{ row.count }}</span>
             <span
               v-if="row.searchCustomized"
               data-pob-build-gear-customized
@@ -559,22 +558,6 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
   inset: 0;
   border-radius: inherit;
   box-shadow: inset 0 0 10px color-mix(in srgb, var(--pxd-corrupted) 70%, transparent);
-  pointer-events: none;
-}
-
-.pxd-gear-tile__count {
-  position: absolute;
-  bottom: 2px;
-  left: 2px;
-  padding: 0 3px;
-  border: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--card) 88%, transparent);
-  color: var(--foreground);
-  font-size: var(--pxd-font-caption);
-  font-weight: 700;
-  line-height: 1.25;
-  font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
 

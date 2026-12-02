@@ -320,10 +320,11 @@ describe('buildShoppingList：搜尋條件', () => {
     });
   });
 
-  it('星團珠寶：附魔帶入精確數值與選項，兩顆相同的合併計數', () => {
-    const cluster = entry('Large Cluster Jewel');
-    expect(cluster.count).toBe(2);
-    expect(cluster.query).toEqual({
+  it('星團珠寶：附魔帶入精確數值與選項，兩顆相同的拆開個別列出且 key 不同', () => {
+    const clusters = list.filter((item) => item.label === 'Large Cluster Jewel');
+    expect(clusters).toHaveLength(2);
+    expect(clusters[0].key).not.toBe(clusters[1].key);
+    const expectedQuery = {
       status: { option: 'securable' },
       type: 'Large Cluster Jewel',
       filters: NON_UNIQUE,
@@ -338,6 +339,49 @@ describe('buildShoppingList：搜尋條件', () => {
           ],
         },
       ],
+    };
+    expect(clusters[0].query).toEqual(expectedQuery);
+    expect(clusters[1].query).toEqual(expectedQuery);
+  });
+
+  it('同名同基底但詞綴不同的珠寶各自獨立保留自己的詞綴與搜尋條件', () => {
+    const distinctSameNameXml = `<PathOfBuilding>
+	<Build className="Duelist" level="100"/>
+	<Items activeItemSet="1">
+		<Item id="1">
+			Rarity: RARE
+New Item
+Large Cluster Jewel
+Implicits: 0
++100 to maximum Life
+		</Item>
+		<Item id="2">
+			Rarity: RARE
+New Item
+Large Cluster Jewel
+Implicits: 0
++46% to Fire Resistance
+		</Item>
+		<ItemSet id="1"/>
+	</Items>
+	<Tree activeSpec="1">
+		<Spec>
+			<Sockets>
+				<Socket itemId="1" nodeId="10"/>
+				<Socket itemId="2" nodeId="20"/>
+			</Sockets>
+		</Spec>
+	</Tree>
+	<Skills/>
+</PathOfBuilding>`;
+    const entries = buildShoppingList(parsePobBuildXml(distinctSameNameXml), catalog, {}, matcher);
+    expect(entries).toHaveLength(2);
+    expect(entries[0].key).not.toBe(entries[1].key);
+    expect(entries[0].query).toMatchObject({
+      stats: [{ filters: [{ id: 'explicit.stat_3299347043', value: { min: 80 } }] }],
+    });
+    expect(entries[1].query).toMatchObject({
+      stats: [{ filters: [{ id: 'explicit.stat_3372524247', value: { min: 36 } }] }],
     });
   });
 

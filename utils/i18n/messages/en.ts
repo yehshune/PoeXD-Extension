@@ -518,7 +518,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pobBuild.slot.flask': 'Flask {n}',
   'pobBuild.slot.charm': 'Charm {n}',
   'pobBuild.slot.abyssal': '{slot} Abyssal Socket {n}',
-  'pobBuild.countTitle': 'Need {count}',
   'pobBuild.customizedTitle': 'Search filters customized',
   'pobBuild.view.label': 'View',
   'pobBuild.view.list': 'List',

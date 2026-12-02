@@ -98,7 +98,6 @@ const sampleBuild = (): BuildView => ({
           slot: 'Weapon 2',
           rarity: 'UNIQUE',
           mods: [],
-          count: 1,
           searchBase: { type: 'x' },
           query: { type: 'x' },
           done: true,
@@ -138,7 +137,6 @@ const sampleBuild = (): BuildView => ({
             },
             { text: '12% increased Area of Effect', kind: 'crafted', searched: false },
           ],
-          count: 2,
           searchBase: { type: 'y' },
           query: { type: 'y' },
           done: false,
@@ -173,7 +171,6 @@ const sampleBuild = (): BuildView => ({
           slot: 'Helmet',
           rarity: 'RARE',
           mods: [],
-          count: 1,
           searchBase: null,
           query: null,
           done: false,
@@ -196,7 +193,6 @@ const sampleBuild = (): BuildView => ({
           englishName: 'Punishment',
           level: 20,
           quality: 20,
-          count: 1,
           searchBase: { type: 'z' },
           query: { type: 'z' },
           done: false,
@@ -735,11 +731,9 @@ describe('PobBuildPane', () => {
     expect(fake.selectItemSet).toHaveBeenCalledWith('b1', '2');
   });
 
-  it('相同項目顯示數量，調整過搜尋條件的項目有標示', async () => {
+  it('調整過搜尋條件的項目有標示', async () => {
     buildsRef.value = [sampleBuild()];
     await mount();
-    expect(row(1).querySelector('[data-pob-build-count]')?.textContent).toBe('×2');
-    expect(row(0).querySelector('[data-pob-build-count]')).toBeNull();
     expect(row(1).querySelector('[data-pob-build-customized]')).not.toBeNull();
     expect(row(3).querySelector('[data-pob-build-customized]')).toBeNull();
   });

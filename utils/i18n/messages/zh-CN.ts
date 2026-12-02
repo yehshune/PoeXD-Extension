@@ -485,7 +485,6 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pobBuild.slot.flask': '药剂 {n}',
   'pobBuild.slot.charm': '护符 {n}',
   'pobBuild.slot.abyssal': '{slot}深渊插槽 {n}',
-  'pobBuild.countTitle': '需要 {count} 个',
   'pobBuild.customizedTitle': '已自定义搜索条件',
   'pobBuild.view.label': '视图',
   'pobBuild.view.list': '列表',

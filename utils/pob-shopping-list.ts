@@ -74,7 +74,8 @@ export interface ShoppingSelection {
 export interface ShoppingEntry {
   /**
    * 由內容決定的識別字串，用來記住「已完成」與「已刪除」。同一件裝備出現在不同套裝時
-   * 是同一個 key，買過一次就不必在每個階段重新勾選。
+   * 是同一個 key，買過一次就不必在每個階段重新勾選；同一套裡有多個完全相同的項目時，
+   * 依出現順序加上序號區分，方便各自勾選完成。
    */
   key: string;
   kind: ShoppingEntryKind;
@@ -84,8 +85,6 @@ export interface ShoppingEntry {
   englishName: string;
   /** 名稱後的補充（永恆珠寶的種子編號） */
   suffix?: string;
-  /** 同一套裡完全相同的項目數（兩顆一樣的珠寶、兩組連結各用一顆相同的寶石） */
-  count: number;
   /** 寶石才有：所屬的分組（同一部位或同一連線） */
   gemGroup?: ShoppingGemGroup;
   /** 部位（裝備）或等級／品質（寶石），依 kind 由介面決定怎麼顯示 */
@@ -533,8 +532,8 @@ function itemEntry(
     isUnique,
     isClusterJewel: CLUSTER_JEWEL_BASE.test(base.english ?? ''),
   });
-  const finish = (entry: Omit<ShoppingEntry, 'query' | 'count' | 'mods'>): ShoppingEntry => {
-    const full = { ...entry, count: 1, mods };
+  const finish = (entry: Omit<ShoppingEntry, 'query' | 'mods'>): ShoppingEntry => {
+    const full = { ...entry, mods };
     return { ...full, query: resolveEntrySearch(full).query };
   };
 
@@ -639,8 +638,21 @@ const gemGroupOf = (gem: PobBuildGem): ShoppingGemGroup =>
     ? { id: gem.slot, slot: gem.slot }
     : { id: `${LINK_GROUP_PREFIX}${gem.skill}`, skill: gem.skill };
 
-/** 寶石在購物清單裡的 key（同分組、同等級品質的寶石合併成一列） */
-export const gemKey = (gem: PobBuildGem): string =>
+/**
+ * 為同一套裡重複出現的基礎 key 依序加上序號：第 1 筆維持原本的 key（與既有進度和單一項目相容），
+ * 第 2 筆起加上序號區分，讓每個項目都能個別勾選完成與調整搜尋。
+ */
+function createKeyDisambiguator(): (baseKey: string) => string {
+  const seen = new Map<string, number>();
+  return (baseKey) => {
+    const occurrence = (seen.get(baseKey) ?? 0) + 1;
+    seen.set(baseKey, occurrence);
+    return occurrence === 1 ? baseKey : `${baseKey}${KEY_SEPARATOR}#${occurrence}`;
+  };
+}
+
+/** 寶石在購物清單裡的基礎 key（同一分組出現多顆相同寶石時，由清單依序加上序號區分） */
+const gemKey = (gem: PobBuildGem): string =>
   ['gem', gemGroupOf(gem).id, gem.name, gem.level, gem.quality].join(KEY_SEPARATOR);
 
 /** 寶石分組前的 key（不含分組），舊版存下的進度用這個格式 */
@@ -648,14 +660,19 @@ const legacyGemKey = (gem: PobBuildGem): string =>
   ['gem', gem.name, gem.level, gem.quality].join(KEY_SEPARATOR);
 
 /**
- * 把舊版（寶石不分組）存下的 key 換成新格式：同一顆寶石在幾個分組出現，就換成幾個 key。
+ * 把舊版（寶石不分組）存下的 key 換成新格式：同一顆寶石在技能組裡出現幾次，就換成對應的各個 key。
  * 不是舊格式的 key 原樣保留。
  */
 export function migrateLegacyGemKeys(build: PobBuild, keys: readonly string[]): string[] {
   const replacements = new Map<string, Set<string>>();
-  for (const gem of build.skillSets.flatMap((set) => set.gems)) {
-    const legacy = legacyGemKey(gem);
-    replacements.set(legacy, new Set([...(replacements.get(legacy) ?? []), gemKey(gem)]));
+  for (const set of build.skillSets) {
+    const nextKey = createKeyDisambiguator();
+    for (const gem of set.gems) {
+      const legacy = legacyGemKey(gem);
+      const current = replacements.get(legacy) ?? new Set<string>();
+      current.add(nextKey(gemKey(gem)));
+      replacements.set(legacy, current);
+    }
   }
   return [...new Set(keys.flatMap((key) => [...(replacements.get(key) ?? [key])]))];
 }
@@ -676,7 +693,6 @@ function gemEntry(
     gemGroup: gemGroupOf(gem),
     label: tradeName ?? gem.name,
     englishName,
-    count: 1,
     level: gem.level,
     quality: gem.quality,
     ...(gem.sockets !== undefined ? { gemSockets: gem.sockets } : {}),
@@ -724,15 +740,15 @@ export function buildShoppingList(
     )
     .map((item) => itemEntry(item, catalog, matcher, build.gameVersion));
   const gems = (skillSet?.gems ?? []).map((gem) => gemEntry(gem, catalog, build.gameVersion));
-  // 同一套裡內容完全相同的項目（例如兩顆一樣的珠寶）共用一個 key，合併成一列並計數
-  const merged = new Map<string, ShoppingEntry>();
-  for (const entry of [...items, ...gems]) {
-    const existing = merged.get(entry.key);
-    merged.set(entry.key, existing ? { ...existing, count: existing.count + 1 } : entry);
-  }
+  // 同一套裡相同的項目各自獨立成一筆（例如兩顆一樣的珠寶或同部位兩顆相同寶石），
+  // 依出現順序為重複項目加上序號區分 key，讓每一件都能個別勾選完成
+  const nextKey = createKeyDisambiguator();
+  const entries = [...items, ...gems].map((entry) => {
+    const key = nextKey(entry.key);
+    return key === entry.key ? entry : { ...entry, key };
+  });
   // 裝備依部位排序（傳奇與其他裝備不再分開）；寶石依分組的部位排序，沒有部位的連線在最後，
   // 分組內維持 PoB 的順序。sort 是穩定排序，同部位維持原本的先後
-  const entries = [...merged.values()];
   const equipment = entries
     .filter((entry) => entry.kind !== 'gem')
     .sort((left, right) => slotRank(left.slot ?? '') - slotRank(right.slot ?? ''));

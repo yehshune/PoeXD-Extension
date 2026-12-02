@@ -698,6 +698,85 @@ describe('usePobBuild', () => {
       expect(labels(first(pob))).toContain('Not On Trade');
       expect(stored()[0].removed).toEqual([]);
     });
+
+    it('相同物品與同部位相同寶石各自獨立成一筆，可個別勾選完成與對應插槽', async () => {
+      const duplicateXml = `<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding>
+	<Build ascendClassName="Chieftain" className="Marauder" level="97" targetVersion="3_0"/>
+	<Items activeItemSet="1">
+		<Item id="1">
+			Rarity: UNIQUE
+Rise of the Phoenix
+Mosaic Kite Shield
+Sockets: R-R
+		</Item>
+		<Item id="2">
+			Rarity: RARE
+New Item
+Large Cluster Jewel
+		</Item>
+		<ItemSet id="1" title="Endgame">
+			<Slot itemId="1" name="Weapon 2"/>
+		</ItemSet>
+	</Items>
+	<Tree activeSpec="1">
+		<Spec title="Endgame">
+			<Sockets>
+				<Socket itemId="2" nodeId="100"/>
+				<Socket itemId="2" nodeId="200"/>
+			</Sockets>
+		</Spec>
+	</Tree>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Endgame">
+			<Skill enabled="true" slot="Weapon 2">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SupportGemEmpower" level="4" nameSpec="Empower" quality="0"/>
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SupportGemEmpower" level="4" nameSpec="Empower" quality="0"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+</PathOfBuilding>`;
+      const pob = usePobBuild('poe1', deps);
+      await pob.importCode(toCode(duplicateXml));
+      await flush();
+
+      const allRows = () => first(pob).groups.flatMap((group) => group.rows);
+      const jewels = () => allRows().filter((row) => row.label === 'Large Cluster Jewel');
+      const gems = () => allRows().filter((row) => row.kind === 'gem');
+
+      expect(jewels()).toHaveLength(2);
+      expect(jewels()[0].key).not.toBe(jewels()[1].key);
+      expect(gems()).toHaveLength(2);
+      expect(gems()[0].key).not.toBe(gems()[1].key);
+      expect(first(pob).progress).toEqual({ done: 0, total: 5 });
+
+      // 勾選第 1 顆珠寶與第 2 顆寶石，各自獨立不影響另一筆
+      pob.toggleDone('build-1', jewels()[0].key);
+      pob.toggleDone('build-1', gems()[1].key);
+      await flush();
+      expect(jewels().map((row) => row.done)).toEqual([true, false]);
+      expect(gems().map((row) => row.done)).toEqual([false, true]);
+      expect(first(pob).progress).toEqual({ done: 2, total: 5 });
+
+      // 開啟隱藏已完成只藏起已勾選的那筆，另一筆仍顯示
+      pob.setHideDone('build-1', true);
+      expect(jewels()).toHaveLength(1);
+      expect(gems()).toHaveLength(1);
+
+      // 裝備插槽裡的兩顆相同寶石分別對應各自的 rowKey
+      pob.setHideDone('build-1', false);
+      const shield = rowByLabel(first(pob), 'Rise of the Phoenix');
+      expect(shield.socketContents?.map((content) => content?.rowKey)).toEqual([
+        gems()[0].key,
+        gems()[1].key,
+      ]);
+
+      // 更新代碼少掉一顆珠寶時，第 1 顆的完成進度保留、第 2 顆被清除
+      const oneJewelXml = duplicateXml.replace('<Socket itemId="2" nodeId="200"/>', '');
+      expect(await pob.updateCode('build-1', toCode(oneJewelXml))).toBe(true);
+      expect(jewels()).toHaveLength(1);
+      expect(jewels()[0].done).toBe(true);
+    });
   });
 
   describe('插槽內容物', () => {

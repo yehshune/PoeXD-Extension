@@ -471,7 +471,7 @@ const activeSkillName = (skill: Element, includeDisabled: boolean): string =>
   mainActiveGemName(skill, 1, includeDisabled);
 
 /**
- * 每一顆啟用的寶石都列出（不同連結各用一顆相同的寶石時要買兩顆），由購物清單合併計數。
+ * 每一顆啟用的寶石都列出（不同連結或同一部位用到多顆相同寶石時各自獨立列出一筆，方便個別勾選）。
  * 插在裝備上的寶石即使在 PoB 停用（例如手動施放、不想算進 DPS）也實際佔著插槽，一樣列出
  */
 function parseGems(skillSet: Element, version: PoeVersion): PobBuildGem[] {

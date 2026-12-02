@@ -483,7 +483,6 @@ export const ZH_TW_MESSAGES = {
   'pobBuild.slot.flask': '藥劑 {n}',
   'pobBuild.slot.charm': '護符 {n}',
   'pobBuild.slot.abyssal': '{slot}深淵插槽 {n}',
-  'pobBuild.countTitle': '需要 {count} 個',
   'pobBuild.customizedTitle': '已自訂搜尋條件',
   'pobBuild.view.label': '檢視',
   'pobBuild.view.list': '清單',

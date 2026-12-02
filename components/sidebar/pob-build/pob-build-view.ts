@@ -15,7 +15,6 @@ import {
 } from '@/utils/pob-entry-search';
 import {
   buildShoppingList,
-  gemKey,
   type ShoppingEntry,
   type ShoppingMod,
   type TradeNameCatalog,
@@ -125,6 +124,12 @@ const ABYSS_SOCKET = 'A';
 
 /** 裝備部位 → 插在它深淵孔裡的珠寶（依孔的順序） */
 type AbyssJewels = ReadonlyMap<string, readonly SocketContent[]>;
+/** 裝備部位 → 清單裡插在該部位的寶石 key（與技能組內同部位寶石順序一致） */
+type SlotGemKeys = ReadonlyMap<string, readonly string[]>;
+interface SocketLookup {
+  abyss: AbyssJewels;
+  gemKeys: SlotGemKeys;
+}
 
 /** PoB 的輔助寶石名稱不含「Support」，市集與圖片對照用的英文名稱有 */
 const SUPPORT_NAME_SUFFIX = ' Support';
@@ -246,7 +251,7 @@ export function createPobBuildView(data: PobBuildViewData): PobBuildView {
   const socketContentsOf = (
     session: Session,
     entry: ShoppingEntry,
-    abyss: AbyssJewels,
+    sockets: SocketLookup,
   ): Pick<ShoppingRow, 'socketContents'> => {
     if (entry.kind === 'gem' || !entry.sockets || !entry.slot) return {};
     const colors = entry.sockets.replace(/[^A-Z]/g, '').split('');
@@ -261,7 +266,11 @@ export function createPobBuildView(data: PobBuildViewData): PobBuildView {
               }
             : null;
         })
-      : fillSockets(colors, gemContents(session, entry.slot), abyss.get(entry.slot) ?? []);
+      : fillSockets(
+          colors,
+          gemContents(session, entry.slot, sockets.gemKeys.get(entry.slot) ?? []),
+          sockets.abyss.get(entry.slot) ?? [],
+        );
     return contents.some(Boolean) ? { socketContents: contents } : {};
   };
 
@@ -278,18 +287,34 @@ export function createPobBuildView(data: PobBuildViewData): PobBuildView {
     );
   };
 
-  const gemContents = (session: Session, slot: string): SocketContent[] =>
-    gemsInSlot(session, slot).map((gem) => {
+  const gemContents = (
+    session: Session,
+    slot: string,
+    gemKeys: readonly string[],
+  ): SocketContent[] =>
+    gemsInSlot(session, slot).map((gem, index) => {
       const englishName = gem.support ? `${gem.name}${SUPPORT_NAME_SUFFIX}` : gem.name;
+      const rowKey = gemKeys[index];
       return {
         kind: 'gem' as const,
         label: displayName(englishName),
         detail: t('pobBuild.gemDetail', { level: gem.level, quality: gem.quality }),
         ...(gem.support ? { support: true } : {}),
-        rowKey: gemKey(gem),
+        ...(rowKey ? { rowKey } : {}),
         ...contentArt('gem', gem.support ? [englishName, gem.name] : [gem.name]),
       };
     });
+
+  /** 依清單裡已編號好的寶石條目建立部位 → key 對照，避免 View 層重算 key 規則 */
+  const slotGemKeysOf = (entries: readonly ShoppingEntry[]): SlotGemKeys => {
+    const map = new Map<string, string[]>();
+    for (const entry of entries) {
+      const slot = entry.kind === 'gem' ? entry.gemGroup?.slot : undefined;
+      if (!slot) continue;
+      map.set(slot, [...(map.get(slot) ?? []), entry.key]);
+    }
+    return map;
+  };
 
   /** 插在裝備深淵孔裡的珠寶：`<部位> Abyssal Socket N` → 依部位分組、依 N 排序 */
   const abyssJewelsOf = (entries: readonly ShoppingEntry[]): AbyssJewels => {
@@ -332,7 +357,7 @@ export function createPobBuildView(data: PobBuildViewData): PobBuildView {
     return art.iconLayers ? undefined : art.icon;
   };
 
-  const toRow = (session: Session, entry: ShoppingEntry, abyss: AbyssJewels): ShoppingRow => {
+  const toRow = (session: Session, entry: ShoppingEntry, sockets: SocketLookup): ShoppingRow => {
     const selection = session.searchSelections[entry.key];
     const resolved = resolveEntrySearch(entry, selection, session.searchDefaults);
     return {
@@ -345,7 +370,7 @@ export function createPobBuildView(data: PobBuildViewData): PobBuildView {
       ...(resolved.mods ? { mods: resolved.mods.map(localizeMod) } : {}),
       done: session.done.has(entry.key),
       ...artOf(entry),
-      ...socketContentsOf(session, entry, abyss),
+      ...socketContentsOf(session, entry, sockets),
       searchCustomized: selection !== undefined || session.searchOverrides[entry.key] !== undefined,
       ...(selection ? { searchSelection: selection } : {}),
       searchOverride: session.searchOverrides[entry.key] !== undefined,
@@ -356,7 +381,7 @@ export function createPobBuildView(data: PobBuildViewData): PobBuildView {
   const toGroups = (
     session: Session,
     entries: readonly ShoppingEntry[],
-    abyss: AbyssJewels,
+    sockets: SocketLookup,
   ): ShoppingGroup[] => {
     const groups = new Map<string, ShoppingGroup>();
     for (const entry of entries) {
@@ -369,7 +394,7 @@ export function createPobBuildView(data: PobBuildViewData): PobBuildView {
         ...(gemGroup?.skill !== undefined ? { skill: skillLabel(gemGroup.skill) } : {}),
         rows: [],
       };
-      groups.set(id, { ...group, rows: [...group.rows, toRow(session, entry, abyss)] });
+      groups.set(id, { ...group, rows: [...group.rows, toRow(session, entry, sockets)] });
     }
     return [...groups.values()]
       .map((group) => ({
@@ -397,8 +422,11 @@ export function createPobBuildView(data: PobBuildViewData): PobBuildView {
       skillSetOptions: toOptions(session.build.skillSets),
       itemSetId: session.itemSetId,
       skillSetId: session.skillSetId,
-      // 刪掉的深淵珠寶仍插在裝備上，插槽照樣顯示
-      groups: toGroups(session, visible, abyssJewelsOf(entries)),
+      // 刪掉的深淵珠寶與寶石仍插在裝備上，插槽照樣對應原本的項目
+      groups: toGroups(session, visible, {
+        abyss: abyssJewelsOf(entries),
+        gemKeys: slotGemKeysOf(entries),
+      }),
       progress: {
         done: visible.filter((entry) => session.done.has(entry.key)).length,
         total: visible.length,

@@ -15,7 +15,6 @@ const gem: ShoppingEntry = {
   kind: 'gem',
   label: 'Arc',
   englishName: 'Arc',
-  count: 1,
   level: 21,
   quality: 20,
   searchBase: {
