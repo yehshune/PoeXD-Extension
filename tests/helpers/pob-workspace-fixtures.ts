@@ -73,13 +73,21 @@ Amber Amulet
 export const toPobCode = (xml: string) =>
   deflateSync(Buffer.from(xml, 'utf8')).toString('base64').replace(/\+/g, '-').replace(/\//g, '_');
 
+/** 記憶體儲存；寫入後像 chrome.storage 一樣通知所有訂閱者（模擬多個分頁共用同一份資料） */
 export function createMemoryPobStorage(): PobBuildStorage & { data: Record<string, unknown> } {
   const data: Record<string, unknown> = {};
+  const listeners = new Set<(keys: readonly string[]) => void>();
   return {
     data,
     get: async (keys) => Object.fromEntries(keys.filter((k) => k in data).map((k) => [k, data[k]])),
     set: async (values) => {
       Object.assign(data, values);
+      const keys = Object.keys(values);
+      queueMicrotask(() => listeners.forEach((listener) => listener(keys)));
+    },
+    onChanged: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
   };
 }

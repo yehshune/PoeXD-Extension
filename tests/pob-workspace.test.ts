@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { pobPageLocation } from '@/components/sidebar/pob-workspace/fake-host';
 import { createPobWorkspace } from '@/components/sidebar/pob-workspace/workspace';
+import { createPobBuildStore } from '@/utils/pob-build-store';
+import { encodeQueryToGzipBase64Url } from '@/utils/trade-url-codec';
 import {
   createPobWorkspaceDeps,
   flushPromises,
@@ -28,7 +30,19 @@ async function setup() {
     workspace.preview.updateDraft((draft) => ({ ...draft, pseudo: !plate().pseudo }));
     expect(workspace.preview.isDraftModified.value).toBe(true);
   };
-  return { ...deps, workspace, build, plate, draftPlate };
+  /** 另一個分頁：同一份本機儲存、各自的 Workspace */
+  const openOtherTab = async () => {
+    const other = createPobWorkspace(deps.host, {
+      version: 'poe1',
+      store: createPobBuildStore('poe1', { storage: deps.storage }),
+      dataLoader: deps.dataLoader,
+      bookmarks: deps.bookmarks,
+      timers: deps.timers,
+    });
+    await other.start();
+    return other;
+  };
+  return { ...deps, workspace, build, plate, draftPlate, openOtherTab };
 }
 
 describe('PoB Workspace', () => {
@@ -182,6 +196,65 @@ describe('PoB Workspace', () => {
       expect(workspace.builds.search.isVisible.value).toBe(false);
       expect(workspace.builds.search.query.value).toBe('');
       expect(workspace.builds.isFiltering.value).toBe(false);
+    });
+  });
+
+  describe('跨分頁同步', () => {
+    it('另一個分頁移除了這一項：同步後這裡的草稿作廢', async () => {
+      const { workspace, build, plate, draftPlate, openOtherTab } = await setup();
+      const other = await openOtherTab();
+      draftPlate();
+      const key = plate().key;
+
+      other.actions.removeEntry(build().id, key);
+      await flushPromises();
+      expect(workspace.builds.all.value[0].removedCount).toBe(1);
+      workspace.actions.restoreRemoved(build().id);
+      await flushPromises();
+      workspace.preview.toggle(build().id, key, 'anchor');
+
+      expect(workspace.preview.isDraftModified.value).toBe(false);
+    });
+
+    it('另一個分頁更新了代碼：同步後這份 build 的草稿全部作廢', async () => {
+      const { workspace, build, draftPlate, openOtherTab } = await setup();
+      const other = await openOtherTab();
+      draftPlate();
+
+      other.editing.importDialog.openUpdate(other.builds.all.value[0]);
+      expect(await other.editing.importDialog.submit(toPobCode(pobBuildXml(98)))).toBe(true);
+      await flushPromises();
+
+      expect(workspace.preview.active.value?.buildId).toBe(build().id);
+      expect(workspace.preview.isDraftModified.value).toBe(false);
+    });
+
+    it('另一個分頁把目前頁面的搜尋存回同一項：同步後這裡的草稿作廢', async () => {
+      const { workspace, host, build, plate, draftPlate, openOtherTab } = await setup();
+      const other = await openOtherTab();
+      draftPlate();
+      const code = await encodeQueryToGzipBase64Url({ type: 'Plate Vest' });
+      host.state.location = pobPageLocation(
+        `https://www.pathofexile.com/trade/search/Standard/${code}`,
+      );
+
+      expect(other.actions.saveCurrentSearch(build().id, plate())).toBe(true);
+      await flushPromises();
+
+      expect(plate().searchOverride).toBe(true);
+      expect(workspace.preview.isDraftModified.value).toBe(false);
+    });
+
+    it('另一個分頁只勾了完成：已存條件沒變，這裡的草稿保留', async () => {
+      const { workspace, build, plate, draftPlate, openOtherTab } = await setup();
+      const other = await openOtherTab();
+      draftPlate();
+
+      other.actions.toggleDone(build().id, plate().key);
+      await flushPromises();
+
+      expect(plate().done).toBe(true);
+      expect(workspace.preview.isDraftModified.value).toBe(true);
     });
   });
 

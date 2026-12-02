@@ -67,6 +67,7 @@ const fake = {
   setSearchDefaults: vi.fn(),
   openSharePermissionPage: vi.fn(),
   addToNewBuildFolder: vi.fn(async () => true),
+  onEntriesInvalidated: vi.fn(() => () => {}),
   dispose: vi.fn(),
 } satisfies PobBuilds;
 

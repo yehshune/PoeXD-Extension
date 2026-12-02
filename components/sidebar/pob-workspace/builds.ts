@@ -121,9 +121,19 @@ export interface PobBuilds {
   listBookmarkFolders(): Promise<PobBookmarkFolder[]>;
   addToBookmarks(buildId: string, entry: ShoppingEntry, groupId: string): Promise<boolean>;
   addToNewBuildFolder(buildId: string, entry: ShoppingEntry): Promise<boolean>;
+  /**
+   * 以本機資料同步畫面（多半是其他分頁的變更）時，若某些項目被移除、已存條件改變，或整份 build
+   * 換了代碼或被刪除，通知受影響的項目；`'all'` 表示整份 build。回傳取消訂閱。
+   */
+  onEntriesInvalidated(listener: PobEntriesInvalidatedListener): () => void;
   /** 停止等待搜尋結果圖片（元件卸載時呼叫） */
   dispose(): void;
 }
+
+export type PobEntriesInvalidatedListener = (
+  buildId: string,
+  keys: readonly string[] | 'all',
+) => void;
 
 class VersionMismatchError extends Error {}
 class ShareFetchError extends Error {
@@ -235,6 +245,26 @@ const isSameSession = (left: Session, right: Session): boolean =>
   sameJson(left.searchSelections, right.searchSelections) &&
   sameJson(left.searchDefaults, right.searchDefaults) &&
   sameJson(left.searchOverrides, right.searchOverrides);
+
+/** 兩份紀錄中值不同的 key（任一邊有即算） */
+const changedKeys = <T>(left: Readonly<Record<string, T>>, right: Readonly<Record<string, T>>) =>
+  [...new Set([...Object.keys(left), ...Object.keys(right)])].filter(
+    (key) => !sameJson(left[key], right[key]),
+  );
+
+/**
+ * 同步前後比較同一份 build，找出已存條件不再相同的項目：build 消失或換代碼時為整份，
+ * 否則為新被移除、搜尋調整或存回搜尋有變的項目。
+ */
+const invalidatedEntries = (previous: Session, next: Session | undefined): string[] | 'all' => {
+  if (!next || next.code !== previous.code) return 'all';
+  const keys = new Set([
+    ...[...next.removed].filter((key) => !previous.removed.has(key)),
+    ...changedKeys(previous.searchSelections, next.searchSelections),
+    ...changedKeys(previous.searchOverrides, next.searchOverrides),
+  ]);
+  return [...keys];
+};
 
 type PatchSource = StoredPobBuildPatch | ((current: StoredPobBuild) => StoredPobBuildPatch);
 
@@ -535,8 +565,23 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
     const unchanged =
       synced.length === sessions.value.length &&
       synced.every((session, index) => session === sessions.value[index]);
-    if (!unchanged) sessions.value = synced;
+    if (unchanged) return;
+    const previous = sessions.value;
+    sessions.value = synced;
+    notifyInvalidated(previous, synced);
   }
+
+  const invalidationListeners = new Set<PobEntriesInvalidatedListener>();
+
+  const notifyInvalidated = (previous: readonly Session[], next: readonly Session[]) => {
+    if (invalidationListeners.size === 0) return;
+    const nextById = new Map(next.map((session) => [session.id, session]));
+    for (const session of previous) {
+      const keys = invalidatedEntries(session, nextById.get(session.id));
+      if (keys !== 'all' && keys.length === 0) continue;
+      invalidationListeners.forEach((listener) => listener(session.id, keys));
+    }
+  };
 
   const unsubscribeStore = store.subscribe(() => void syncFromStore());
 
@@ -889,8 +934,13 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
       );
       return result.ok;
     },
+    onEntriesInvalidated(listener) {
+      invalidationListeners.add(listener);
+      return () => invalidationListeners.delete(listener);
+    },
     dispose() {
       unsubscribeStore();
+      invalidationListeners.clear();
       bookmarks.dispose();
     },
   };

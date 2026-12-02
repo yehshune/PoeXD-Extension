@@ -44,6 +44,12 @@ export function createPobWorkspace<TAnchor = unknown>(
     timers,
   });
 
+  // 其他分頁改了已存條件、移除項目、換代碼或刪除 build：同步後這裡對應的草稿也作廢
+  const stopInvalidation = builds.onEntriesInvalidated((buildId, keys) => {
+    if (keys === 'all') session.clearBuildDrafts(buildId);
+    else keys.forEach((key) => session.clearDraft(buildId, key));
+  });
+
   const isLoading = ref(true);
   const liveSearchEnabled = ref<boolean>(DEFAULT_PREFERENCES.sidebarModuleLiveSearch);
   const hasExpandedBuild = computed(() => builds.builds.value.some((build) => !build.collapsed));
@@ -119,6 +125,7 @@ export function createPobWorkspace<TAnchor = unknown>(
   const menus = createPobMenus(builds.listBookmarkFolders);
 
   const dispose = () => {
+    stopInvalidation();
     search.dispose();
     session.dispose();
     builds.dispose();
