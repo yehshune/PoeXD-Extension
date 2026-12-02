@@ -27,7 +27,6 @@ import {
   TWO_COLUMN_SEARCH_BAR_ATTR,
   TWO_COLUMN_CONTROLS_ATTR,
   TWO_COLUMN_FILTERS_ATTR,
-  TWO_COLUMN_RESULTS_ATTR,
   TWO_COLUMN_SPLITTER_CLASS,
   TWO_COLUMN_COLLAPSE_BTN_CLASS,
   TWO_COLUMN_HEADER_BACKDROP_CLASS,
@@ -44,7 +43,6 @@ export {
   TWO_COLUMN_SEARCH_BAR_ATTR,
   TWO_COLUMN_CONTROLS_ATTR,
   TWO_COLUMN_FILTERS_ATTR,
-  TWO_COLUMN_RESULTS_ATTR,
   TWO_COLUMN_SPLITTER_CLASS,
   TWO_COLUMN_COLLAPSE_BTN_CLASS,
   TWO_COLUMN_HEADER_BACKDROP_CLASS,
@@ -60,8 +58,6 @@ const SINGLE_SEARCH_BAR_SCOPE = `${ACTIVE_SCOPE}[${TWO_COLUMN_SEARCH_BAR_ATTR}="
 const SINGLE_CONTROLS_SCOPE = `${ACTIVE_SCOPE}[${TWO_COLUMN_CONTROLS_ATTR}="single"]`;
 const WIDE_FILTERS_SCOPE = `${ACTIVE_SCOPE}[${TWO_COLUMN_FILTERS_ATTR}="wide"]`;
 const NARROW_FILTERS_SCOPE = `${ACTIVE_SCOPE}[${TWO_COLUMN_FILTERS_ATTR}="narrow"]`;
-const WIDE_RESULTS_SCOPE = `${ACTIVE_SCOPE}[${TWO_COLUMN_RESULTS_ATTR}="wide"]`;
-const NARROW_RESULTS_SCOPE = `${ACTIVE_SCOPE}[${TWO_COLUMN_RESULTS_ATTR}="narrow"]`;
 
 function buildSingleColumnResultsetCss(selector: string): string {
   return `
@@ -745,9 +741,10 @@ export function buildTwoColumnLayoutCss(): string {
     /* 單欄 compact：強制維持 1 列 1 張卡片（防止寬螢幕超過 1840px 時 flex-wrap 誤折成 2 欄） */
     ${buildSingleColumnResultsetCss(`${ACTIVE_SCOPE} #trade .results.compact:not(.two) .resultset`)}
 
-    /* 雙欄 compact-two：改用 CSS Grid 鎖定左右等寬等高（上限 1520px、單卡最高 760px）；
+    /* 雙欄 compact-two：一律尊重使用者選擇的 2 欄版面（不因右欄較窄而擅自切回單欄），
+       改用 CSS Grid 鎖定左右等寬等高（上限 1520px、單卡最高 760px）；
        停用此模式的 content-visibility 避免雙卡並排捲動時高度重算抖動，並讓 .row.controls（「讀取更多」）橫跨雙欄 */
-    ${WIDE_RESULTS_SCOPE} #trade .results.two .resultset {
+    ${ACTIVE_SCOPE} #trade .results.two .resultset {
       display: grid !important;
       grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
       align-items: stretch !important;
@@ -755,7 +752,7 @@ export function buildTwoColumnLayoutCss(): string {
       max-width: 1520px !important;
       margin: 0 auto 12px !important;
     }
-    ${WIDE_RESULTS_SCOPE} #trade .results.two .resultset > .row:not(.controls) {
+    ${ACTIVE_SCOPE} #trade .results.two .resultset > .row:not(.controls) {
       width: 100% !important;
       max-width: 760px !important;
       min-width: 0 !important;
@@ -765,7 +762,7 @@ export function buildTwoColumnLayoutCss(): string {
       content-visibility: visible !important;
       contain: layout style !important;
     }
-    ${WIDE_RESULTS_SCOPE} #trade .results.two .resultset > .row.controls {
+    ${ACTIVE_SCOPE} #trade .results.two .resultset > .row.controls {
       grid-column: 1 / -1 !important;
       width: 100% !important;
       max-width: none !important;
@@ -774,25 +771,6 @@ export function buildTwoColumnLayoutCss(): string {
       margin-right: 0 !important;
       border-left: none !important;
       content-visibility: visible !important;
-    }
-
-    /* 右欄窄於 1060px 時，compact-two 自動退回單欄避免卡片過擠 */
-    ${NARROW_RESULTS_SCOPE} #trade .results.two .resultset {
-      display: flex !important;
-      flex-direction: column !important;
-      flex-wrap: nowrap !important;
-      align-items: center !important;
-      width: 100% !important;
-      max-width: none !important;
-      margin: 0 0 12px !important;
-    }
-    ${NARROW_RESULTS_SCOPE} #trade .results.two .resultset > .row {
-      flex: 0 0 auto !important;
-      width: 100% !important;
-      max-width: 920px !important;
-      box-sizing: border-box !important;
-      margin-left: auto !important;
-      margin-right: auto !important;
     }
 
     /* 右下角「回到結果頂端」按鈕（市集原生暗黑方角＋暖金風格，不跟隨 PoeXD 主題） */

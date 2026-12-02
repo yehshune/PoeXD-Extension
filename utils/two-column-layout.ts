@@ -17,9 +17,6 @@ export const TWO_COLUMN_COLUMN_GAP = 12;
 /** 左側篩選欄收合時的寬度（px） */
 export const TWO_COLUMN_COLLAPSED_WIDTH = 34;
 
-/** 結果容器寬度低於此值時，將官網 `compact two` 改為單欄卡片以避免過窄 */
-export const TWO_COLUMN_RESULTS_SINGLE_CARD_BREAKPOINT = 1060;
-
 /** 左側篩選欄寬度達到此值時，底部操作按鈕列合併為單列（窄於此值改為精簡 2 列，不佔 3 列） */
 export const TWO_COLUMN_SINGLE_ROW_CONTROLS_BREAKPOINT = 480;
 

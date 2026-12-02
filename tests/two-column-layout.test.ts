@@ -11,7 +11,6 @@ import {
   TWO_COLUMN_HEADER_BACKDROP_CLASS,
   TWO_COLUMN_HEADER_OPEN_ATTR,
   TWO_COLUMN_HIDE_HEADER_ATTR,
-  TWO_COLUMN_RESULTS_ATTR,
   TWO_COLUMN_SEARCH_BAR_ATTR,
   TWO_COLUMN_SPLITTER_CLASS,
   TWO_COLUMN_STYLE_ID,
@@ -194,7 +193,6 @@ describe('createTwoColumnLayoutController', () => {
     document.documentElement.removeAttribute(TWO_COLUMN_SEARCH_BAR_ATTR);
     document.documentElement.removeAttribute(TWO_COLUMN_CONTROLS_ATTR);
     document.documentElement.removeAttribute(TWO_COLUMN_FILTERS_ATTR);
-    document.documentElement.removeAttribute(TWO_COLUMN_RESULTS_ATTR);
     document.documentElement.removeAttribute('style');
   });
 
@@ -210,7 +208,6 @@ describe('createTwoColumnLayoutController', () => {
     document.documentElement.removeAttribute(TWO_COLUMN_SEARCH_BAR_ATTR);
     document.documentElement.removeAttribute(TWO_COLUMN_CONTROLS_ATTR);
     document.documentElement.removeAttribute(TWO_COLUMN_FILTERS_ATTR);
-    document.documentElement.removeAttribute(TWO_COLUMN_RESULTS_ATTR);
     document.documentElement.removeAttribute('style');
   });
 
@@ -255,6 +252,11 @@ describe('createTwoColumnLayoutController', () => {
     expect(css).toContain('grid-template-columns: repeat(2, minmax(0, 1fr)) !important;');
     expect(css).toContain('content-visibility: visible !important;');
     expect(css).toContain('.results.two .resultset > .row.controls');
+    // compact-two 不因右欄較窄而擅自切回單欄，全程尊重官方 2 欄版面
+    expect(css).toContain(
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade .results.two .resultset {`,
+    );
+    expect(css).not.toContain('data-poexd-two-col-results');
     expect(css).toContain('max-width: 760px !important;');
     expect(css).toContain('clamp(280px, 42vh, 460px)');
     expect(css).toContain('text-overflow: ellipsis !important;');
@@ -314,8 +316,8 @@ describe('createTwoColumnLayoutController', () => {
     expect(document.documentElement.getAttribute(TWO_COLUMN_SEARCH_BAR_ATTR)).toBe('single');
     expect(document.documentElement.getAttribute(TWO_COLUMN_CONTROLS_ATTR)).toBe('single');
     expect(document.documentElement.getAttribute(TWO_COLUMN_FILTERS_ATTR)).toBe('wide');
-    // At 1920px maxWidth with 960px left column, resultsWidth = 948px (< 1060px -> narrow)
-    expect(document.documentElement.getAttribute(TWO_COLUMN_RESULTS_ATTR)).toBe('narrow');
+    // compact-two 不寫入窄欄單卡降級旗標
+    expect(document.documentElement.hasAttribute('data-poexd-two-col-results')).toBe(false);
     expect(document.documentElement.getAttribute(TWO_COLUMN_HIDE_HEADER_ATTR)).toBe('true');
     expect(document.getElementById(TWO_COLUMN_STYLE_ID)).not.toBeNull();
 
@@ -354,10 +356,9 @@ describe('createTwoColumnLayoutController', () => {
     expect(splitter).not.toBeNull();
     expect(collapseBtn).not.toBeNull();
 
-    // Collapsing left pane widens results pane past 1060px -> results becomes 'wide'
+    // Collapsing left pane narrows filter column to collapsed bar
     collapseBtn!.click();
     expect(document.documentElement.getAttribute(TWO_COLUMN_COLLAPSED_ATTR)).toBe('true');
-    expect(document.documentElement.getAttribute(TWO_COLUMN_RESULTS_ATTR)).toBe('wide');
     expect(tradeEl.style.getPropertyValue('grid-template-columns')).toBe(
       `${TWO_COLUMN_COLLAPSED_WIDTH}px minmax(0, 1fr)`,
     );
@@ -371,7 +372,6 @@ describe('createTwoColumnLayoutController', () => {
 
     controller.applyConfig({ enabled: false });
     expect(document.documentElement.hasAttribute(TWO_COLUMN_ATTR)).toBe(false);
-    expect(document.documentElement.hasAttribute(TWO_COLUMN_RESULTS_ATTR)).toBe(false);
     expect(tradeEl.style.getPropertyValue('grid-template-columns')).toBe('');
     expect(wrapperEl.style.getPropertyValue('max-width')).toBe('');
     expect(document.getElementById(TWO_COLUMN_STYLE_ID)).toBeNull();

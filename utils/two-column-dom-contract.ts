@@ -13,7 +13,6 @@ export const TWO_COLUMN_HEADER_OPEN_ATTR = 'data-poexd-two-column-header-open';
 export const TWO_COLUMN_SEARCH_BAR_ATTR = 'data-poexd-two-col-search-bar';
 export const TWO_COLUMN_CONTROLS_ATTR = 'data-poexd-two-col-controls';
 export const TWO_COLUMN_FILTERS_ATTR = 'data-poexd-two-col-filters';
-export const TWO_COLUMN_RESULTS_ATTR = 'data-poexd-two-col-results';
 export const TWO_COLUMN_SPLITTER_CLASS = 'poexd-two-col-splitter';
 export const TWO_COLUMN_COLLAPSE_BTN_CLASS = 'poexd-two-col-collapse-btn';
 export const TWO_COLUMN_HEADER_BACKDROP_CLASS = 'poexd-two-col-header-backdrop';

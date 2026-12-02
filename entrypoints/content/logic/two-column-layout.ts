@@ -13,16 +13,13 @@ import { createSvgIcon, setAttrIfChanged } from '@/utils/safe-dom';
 import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
 import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
 import {
-  TWO_COLUMN_COLUMN_GAP,
   TWO_COLUMN_DEFAULT_FILTER_WIDTH,
   TWO_COLUMN_DEFAULT_MAX_WIDTH,
-  TWO_COLUMN_RESULTS_SINGLE_CARD_BREAKPOINT,
   TWO_COLUMN_SINGLE_ROW_CONTROLS_BREAKPOINT,
   TWO_COLUMN_SINGLE_ROW_SEARCH_BAR_BREAKPOINT,
   TWO_COLUMN_WIDE_FILTER_BREAKPOINT,
   clampTwoColumnFilterWidth,
   resolveTwoColumnGeometry,
-  resolveTwoColumnMaxWidthPx,
   type TwoColumnGeometry,
 } from '@/utils/two-column-layout';
 import {
@@ -35,7 +32,6 @@ import {
   TWO_COLUMN_HEADER_BACKDROP_CLASS,
   TWO_COLUMN_HEADER_OPEN_ATTR,
   TWO_COLUMN_HIDE_HEADER_ATTR,
-  TWO_COLUMN_RESULTS_ATTR,
   TWO_COLUMN_SEARCH_BAR_ATTR,
   TWO_COLUMN_SPLITTER_CLASS,
   TWO_COLUMN_STYLE_ID,
@@ -53,7 +49,6 @@ export {
   TWO_COLUMN_HEADER_BACKDROP_CLASS,
   TWO_COLUMN_HEADER_OPEN_ATTR,
   TWO_COLUMN_HIDE_HEADER_ATTR,
-  TWO_COLUMN_RESULTS_ATTR,
   TWO_COLUMN_SEARCH_BAR_ATTR,
   TWO_COLUMN_SPLITTER_CLASS,
   TWO_COLUMN_STYLE_ID,
@@ -213,8 +208,8 @@ export function createTwoColumnLayoutController(
     }
   };
 
-  /** 僅於左右欄寬度變動時同步響應式斷點旗標，避免在捲動容器上使用 container-type 影響合成捲動 */
-  const syncResponsiveBreakpointAttrs = (leftWidth: number, resultsWidth: number) => {
+  /** 僅於左欄寬度變動時同步響應式斷點旗標，避免在捲動容器上使用 container-type 影響合成捲動 */
+  const syncResponsiveBreakpointAttrs = (leftWidth: number) => {
     setRootAttr(
       TWO_COLUMN_SEARCH_BAR_ATTR,
       leftWidth >= TWO_COLUMN_SINGLE_ROW_SEARCH_BAR_BREAKPOINT ? 'single' : 'stacked',
@@ -231,17 +226,12 @@ export function createTwoColumnLayoutController(
           ? 'narrow'
           : 'normal',
     );
-    setRootAttr(
-      TWO_COLUMN_RESULTS_ATTR,
-      resultsWidth >= TWO_COLUMN_RESULTS_SINGLE_CARD_BREAKPOINT ? 'wide' : 'narrow',
-    );
   };
 
   const clearResponsiveBreakpointAttrs = () => {
     setRootAttr(TWO_COLUMN_SEARCH_BAR_ATTR, null);
     setRootAttr(TWO_COLUMN_CONTROLS_ATTR, null);
     setRootAttr(TWO_COLUMN_FILTERS_ATTR, null);
-    setRootAttr(TWO_COLUMN_RESULTS_ATTR, null);
   };
 
   const ensureStyle = () => {
@@ -741,9 +731,6 @@ export function createTwoColumnLayoutController(
 
     const startX = event.clientX;
     const dragContentWidth = readContentWidth();
-    const maxWidthPx = resolveTwoColumnMaxWidthPx(maxWidth);
-    const effectiveContainerWidth =
-      maxWidthPx !== null ? Math.min(dragContentWidth, maxWidthPx) : dragContentWidth;
     const { clamped: startWidth } = clampTwoColumnFilterWidth(
       preferredFilterWidth,
       dragContentWidth,
@@ -767,11 +754,7 @@ export function createTwoColumnLayoutController(
       if (clamped === draggingWidth) return;
       draggingWidth = clamped;
       applyLeftColumnWidth(clamped);
-      const nextResultsWidth = Math.max(
-        0,
-        Math.floor(effectiveContainerWidth - clamped - TWO_COLUMN_COLUMN_GAP),
-      );
-      syncResponsiveBreakpointAttrs(clamped, nextResultsWidth);
+      syncResponsiveBreakpointAttrs(clamped);
       anchorBottomToastToResults();
     };
 
@@ -1094,7 +1077,7 @@ export function createTwoColumnLayoutController(
     setRootAttr(TWO_COLUMN_COLLAPSED_ATTR, geometry.filtersCollapsed ? 'true' : null);
     applyLeftColumnWidth(geometry.leftWidth);
     applyWrapperMaxWidth(geometry.maxWidthCss);
-    syncResponsiveBreakpointAttrs(geometry.leftWidth, geometry.resultsWidth);
+    syncResponsiveBreakpointAttrs(geometry.leftWidth);
     ensureSplitterMounted();
     ensureResultsBridgeMounted();
     ensureBottomToastObserver();
