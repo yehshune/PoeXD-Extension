@@ -24,6 +24,7 @@ export const RESULT_MOD_QUICK_FILTER_BUTTON_CLASS = 'poexd-result-mod-btn';
 export const RESULT_MOD_QUICK_FILTER_GROUP_ATTR = 'data-poexd-quick-group';
 export const RESULT_MOD_QUICK_FILTER_OFFSET_VAR = '--poexd-result-mod-quick-filter-offset';
 export const RESULT_MOD_RANGES_ATTR = 'data-poexd-result-mod-ranges';
+export const RESULT_MOD_HOVER_GUIDE_ATTR = 'data-poexd-result-mod-hover-guide';
 
 /** Lucide `pin` 的 path（與 Sidebar 導覽列的 `Pin` 圖示相同；注入頁面的 DOM 不能用 Vue 元件） */
 export const PIN_ICON_PATHS = [
@@ -45,6 +46,7 @@ export type ResultEnhancementStyleKey =
   | 'similar-search-marks'
   | 'external-links'
   | 'mod-highlight'
+  | 'mod-hover-guide'
   | 'mod-quick-filter'
   | 'mod-ranges'
   | 'price-comparison'
@@ -101,6 +103,42 @@ function buildResultModRangesCss(): string {
       ${scope(':not(.compact)', `${activeBackdropMod} > .lc.l`)} {
         padding-right: 5px !important;
         background: oklch(0.14 0 0 / 0.96) !important;
+      }
+    `;
+}
+
+function buildResultModHoverGuideCss(): string {
+  const scope = (resultsVariant: string, tail: string) =>
+    `html[${RESULT_MOD_HOVER_GUIDE_ATTR}="on"] #trade .results${resultsVariant}:not([${PAGE_GUIDE_MOCK_ATTR}]) ${tail},
+      #trade .results${resultsVariant}[${PAGE_GUIDE_MOCK_ATTR}][${RESULT_MOD_HOVER_GUIDE_ATTR}="on"] ${tail}`;
+  const hoverMod = `.item-mod:not(.poexd-filter-mod-highlight):is(:hover, [${PAGE_GUIDE_REVEAL_ATTR}])`;
+
+  return `
+      ${scope('', '.item-mod:not(.poexd-filter-mod-highlight)')} {
+        position: relative !important;
+        isolation: isolate !important;
+      }
+
+      ${scope('', `${hoverMod}::before`)} {
+        content: '' !important;
+        position: absolute !important;
+        inset: -1px 0 !important;
+        z-index: -1 !important;
+        background: oklch(0.858 0.068 82.8 / 0.085) !important;
+        box-shadow: inset 2px 0 0 oklch(0.858 0.068 82.8 / 0.68) !important;
+        pointer-events: none !important;
+      }
+
+      ${scope('.compact', `${hoverMod}::before`)} {
+        inset: -1px 0 -1px -6px !important;
+      }
+
+      /* 同時啟用常駐數值範圍時，讓 hover 狀態下 .lc.l 遮罩底色與暖金橫帶融合，不出現深色缺口 */
+      html[${RESULT_MOD_HOVER_GUIDE_ATTR}="on"][${RESULT_MOD_RANGES_ATTR}="on"] #trade .results.compact:not([${PAGE_GUIDE_MOCK_ATTR}]) ${hoverMod} > .lc.l,
+      html[${RESULT_MOD_HOVER_GUIDE_ATTR}="on"][${RESULT_MOD_RANGES_ATTR}="on"] #trade .results:not(.compact):not([${PAGE_GUIDE_MOCK_ATTR}]) ${hoverMod} > .lc.l,
+      #trade .results.compact[${PAGE_GUIDE_MOCK_ATTR}][${RESULT_MOD_HOVER_GUIDE_ATTR}="on"][${RESULT_MOD_RANGES_ATTR}="on"] ${hoverMod} > .lc.l,
+      #trade .results:not(.compact)[${PAGE_GUIDE_MOCK_ATTR}][${RESULT_MOD_HOVER_GUIDE_ATTR}="on"][${RESULT_MOD_RANGES_ATTR}="on"] ${hoverMod} > .lc.l {
+        background: oklch(0.185 0.012 82 / 0.96) !important;
       }
     `;
 }
@@ -362,6 +400,10 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
   'mod-ranges': {
     id: 'poexd-result-mod-ranges-style',
     content: buildResultModRangesCss(),
+  },
+  'mod-hover-guide': {
+    id: 'poexd-result-mod-hover-guide-style',
+    content: buildResultModHoverGuideCss(),
   },
   'price-comparison': {
     id: 'poexd-price-comparison-style',

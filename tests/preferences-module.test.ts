@@ -28,6 +28,7 @@ describe('Preferences module interface', () => {
       enablePureBackground: false,
       enableResultExternalLinks: true,
       enableResultModHighlight: true,
+      enableResultModHoverGuide: true,
       enableResultModQuickFilter: true,
       enableResultModRanges: false,
       enableResultPobCopy: true,

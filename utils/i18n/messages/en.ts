@@ -203,6 +203,10 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.resultModRanges.infoAria': 'Always Show Affix Tiers & Ranges info',
   'settings.resultModRanges.tooltip':
     'Keep prefix/suffix tiers (P/S) and numerical roll ranges (e.g. [33—37]) visible next to every result affix without hovering each line',
+  'settings.resultModHoverGuide.label': 'Affix Row Hover Guide',
+  'settings.resultModHoverGuide.infoAria': 'Affix Row Hover Guide info',
+  'settings.resultModHoverGuide.tooltip':
+    'Highlight the hovered result affix row with a subtle band and warm gold left bar so your eyes can easily track from the left text to right-side tiers, ranges, and quick-filter buttons',
   'settings.resultExternalLinks.label': 'PoEDB Link',
   'settings.resultExternalLinks.infoAria': 'PoEDB Link info',
   'settings.resultExternalLinks.tooltip':
@@ -369,6 +373,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Hover result affixes to quickly add to AND / NOT filters',
   'popup.module.enableResultModRanges.description':
     'Always show affix tiers and numerical roll ranges on search results',
+  'popup.module.enableResultModHoverGuide.description':
+    'Highlight hovered result affix rows with a soft band and gold accent bar for horizontal alignment',
   'popup.module.enableResultExternalLinks.description':
     'Open the PoEDB page of an item from search results',
   'popup.module.enableResultSimilarSearch.description':

@@ -24,6 +24,7 @@ import {
 import { ResultExternalLinksAdapter } from './result-external-links';
 import { ResultItemNormalizerAdapter } from './result-item-normalizer';
 import { ResultModHighlighterAdapter } from './result-mod-highlighter';
+import { ResultModHoverGuideAdapter } from './result-mod-hover-guide';
 import { ResultModQuickFilterAdapter } from './result-mod-quick-filter';
 import { ResultModRangesAdapter } from './result-mod-ranges';
 import { ResultPinButtonAdapter } from './result-pin-button';
@@ -87,6 +88,7 @@ export class ResultEnhancementHost {
   private readonly sortAdapter: ResultSortControllerAdapter;
   private readonly modQuickFilterAdapter: ResultModQuickFilterAdapter;
   private readonly modRangesAdapter: ResultModRangesAdapter;
+  private readonly modHoverGuideAdapter: ResultModHoverGuideAdapter;
   private readonly pobCopyAdapter: ResultPobCopyAdapter;
   private readonly externalLinksAdapter: ResultExternalLinksAdapter;
   private readonly modHighlighterAdapter: ResultModHighlighterAdapter;
@@ -127,6 +129,7 @@ export class ResultEnhancementHost {
     );
     this.modQuickFilterAdapter = new ResultModQuickFilterAdapter(port);
     this.modRangesAdapter = new ResultModRangesAdapter(port.doc);
+    this.modHoverGuideAdapter = new ResultModHoverGuideAdapter(port.doc);
     this.pobCopyAdapter = new ResultPobCopyAdapter(port.doc, resultCache, pobExporter);
     this.externalLinksAdapter = new ResultExternalLinksAdapter(
       version,
@@ -194,6 +197,14 @@ export class ResultEnhancementHost {
           this.modRangesAdapter.setEnabled(snapshot.enableResultModRanges);
         },
         cleanup: () => this.modRangesAdapter.cleanup(),
+      },
+      {
+        scope: 'always',
+        apply: () => this.modHoverGuideAdapter.apply(),
+        applyPreferences: (snapshot) => {
+          this.modHoverGuideAdapter.setEnabled(snapshot.enableResultModHoverGuide);
+        },
+        cleanup: () => this.modHoverGuideAdapter.cleanup(),
       },
       {
         // PoB 複製在一般搜尋、即時搜尋與主控台皆提供（共用 TradeResultCache，見 ADR-0017）

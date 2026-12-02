@@ -209,6 +209,8 @@ export interface Preferences {
   enablePureBackground: boolean;
   enableResultExternalLinks: boolean;
   enableResultModHighlight: boolean;
+  /** 懸停結果列詞綴時顯示整列淡底與左側暖金指示條，方便從左側詞綴橫向對齊右側階級與快捷按鈕 */
+  enableResultModHoverGuide: boolean;
   enableResultModQuickFilter: boolean;
   /** 結果列詞綴常駐顯示官方前後綴階級與數值範圍（`.lc.l .d`），不需逐行懸停 */
   enableResultModRanges: boolean;
@@ -532,6 +534,11 @@ export const PREFERENCE_SCHEMA = Object.freeze({
   enableResultModRanges: {
     scope: 'global',
     default: false,
+    validate: isBoolean,
+  },
+  enableResultModHoverGuide: {
+    scope: 'global',
+    default: true,
     validate: isBoolean,
   },
   enableResultPobCopy: {

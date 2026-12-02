@@ -13,6 +13,7 @@ import {
   RESULT_EXTERNAL_LINKS_CLASS,
   RESULT_LEFT_ACTIONS_CLASS,
   RESULT_LEFT_ACTIONS_SECONDARY_CLASS,
+  RESULT_MOD_HOVER_GUIDE_ATTR,
   RESULT_MOD_QUICK_FILTER_ACTIONS_CLASS,
   RESULT_MOD_QUICK_FILTER_BUTTON_CLASS,
   RESULT_MOD_QUICK_FILTER_HOST_CLASS,
@@ -876,6 +877,25 @@ describe('ResultEnhancementHost', () => {
     expect(document.getElementById('poexd-result-mod-ranges-style')).toBeNull();
   });
 
+  it('懸停詞綴橫向對齊高亮（enableResultModHoverGuide）可即時切換並於清理時復原', async () => {
+    const harness = createFakeHostHarness();
+    activeHost = harness.host;
+    mountTradeDom(makeRowHtml('m-hover-guide'), { compact: true });
+
+    // 開啟：設 data 屬性並注入柔和橫帶＋左側暖金細線樣式（排除篩選命中高亮列）
+    await harness.host.applyPreferences(makePrefs({ enableResultModHoverGuide: true }));
+    expect(document.documentElement.getAttribute(RESULT_MOD_HOVER_GUIDE_ATTR)).toBe('on');
+    const styleEl = document.getElementById('poexd-result-mod-hover-guide-style');
+    expect(styleEl?.textContent).toContain('.item-mod:not(.poexd-filter-mod-highlight)');
+    expect(styleEl?.textContent).toContain('inset 2px 0 0 oklch(');
+    expect(styleEl?.textContent).toContain('isolation: isolate !important');
+
+    // 關閉與清理皆會移除屬性與樣式
+    await harness.host.applyPreferences(makePrefs({ enableResultModHoverGuide: false }));
+    expect(document.documentElement.getAttribute(RESULT_MOD_HOVER_GUIDE_ATTR)).toBeNull();
+    expect(document.getElementById('poexd-result-mod-hover-guide-style')).toBeNull();
+  });
+
   it('無結果列或缺少 .row.row-total 時不掛載排序工具列，有結果與 .row.row-total 後才掛載且清空後移除', async () => {
     const harness = createFakeHostHarness({
       rates: { primary: 'chaos', rates: { chaos: 1, divine: 150 } },
@@ -911,7 +931,7 @@ describe('ResultEnhancementHost', () => {
     expect(document.querySelector('.poexd-total-controls')).toBeNull();
   });
 
-  it('cleanup() 完整移除所有注入 DOM 與全部 9 個結果增強樣式', async () => {
+  it('cleanup() 完整移除所有注入 DOM 與全部 10 個結果增強樣式', async () => {
     const harness = createFakeHostHarness({
       version: 'poe2',
       rates: { primary: 'exalted', rates: { exalted: 1, divine: 15 } },
@@ -932,10 +952,11 @@ describe('ResultEnhancementHost', () => {
       'Standard',
     );
 
-    expect(document.head.querySelectorAll('style[id^="poexd-"]')).toHaveLength(9);
+    expect(document.head.querySelectorAll('style[id^="poexd-"]')).toHaveLength(10);
 
     harness.host.cleanup();
     expect(document.head.querySelectorAll('style[id^="poexd-"]')).toHaveLength(0);
+    expect(document.documentElement.getAttribute(RESULT_MOD_HOVER_GUIDE_ATTR)).toBeNull();
     expect(document.querySelector('.poexd-total-controls')).toBeNull();
     expect(document.querySelector(`.${RESULT_LEFT_ACTIONS_CLASS}`)).toBeNull();
     expect(document.querySelector(`.${RESULT_MOD_QUICK_FILTER_ACTIONS_CLASS}`)).toBeNull();

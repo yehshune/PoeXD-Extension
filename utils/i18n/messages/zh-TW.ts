@@ -197,6 +197,10 @@ export const ZH_TW_MESSAGES = {
   'settings.resultModRanges.infoAria': '常駐顯示詞綴階級與數值範圍說明',
   'settings.resultModRanges.tooltip':
     '在搜尋結果的每條詞綴旁直接顯示前後綴階級（P／S）與數值範圍（如 [33—37]），不需逐行懸停即可檢視浮動區間',
+  'settings.resultModHoverGuide.label': '懸停詞綴橫向對齊高亮',
+  'settings.resultModHoverGuide.infoAria': '懸停詞綴橫向對齊高亮說明',
+  'settings.resultModHoverGuide.tooltip':
+    '滑鼠移至搜尋結果的詞綴列時，顯示整列柔和橫帶與左側暖金細線，方便從左側詞綴橫向對齊右側階級、數值範圍與快篩按鈕',
   'settings.resultExternalLinks.label': 'PoEDB 連結',
   'settings.resultExternalLinks.infoAria': 'PoEDB 連結說明',
   'settings.resultExternalLinks.tooltip':
@@ -342,6 +346,8 @@ export const ZH_TW_MESSAGES = {
   'popup.module.enableResultModHighlight.description': '搜尋結果中符合過濾條件的詞綴樣式高亮',
   'popup.module.enableResultModQuickFilter.description': '懸浮結果詞綴右側快速加入 和 / 不 篩選',
   'popup.module.enableResultModRanges.description': '結果列常駐顯示前後綴階級與數值浮動範圍',
+  'popup.module.enableResultModHoverGuide.description':
+    '懸停結果詞綴列時顯示柔和橫帶與左側暖金指示線輔助對齊',
   'popup.module.enableResultExternalLinks.description': '搜尋結果一鍵開啟物品的 PoEDB 頁面',
   'popup.module.enableResultSimilarSearch.description': '搜尋結果一鍵找相似的稀有裝備',
   'popup.module.enableResultPobCopy.description': '搜尋結果一鍵複製英文 PoB 物品文字',
