@@ -22,7 +22,7 @@ poexd-data 依序請求各語言官方市集網域的 `/api/trade/data/{filters,
 | zh-CN                       | poe.game.qq.com（騰訊服）           |
 | ja / ru / de / fr / es / th | {jp,ru,de,fr,es,th}.pathofexile.com |
 | pt                          | br.pathofexile.com                  |
-| ko                          | poe.game.daum.net（Kakao）          |
+| ko                          | poe.kakaogames.com（Kakao）         |
 
 - `en` 一定會抓取：它是執行期的最終後備，也用來偵測其他網域是否誤回傳英文；`en` 失敗時整批不發布。
 - 其他語系失敗（例如 Kakao 連不上）時沿用上一版檔案，並記在 `batches.json` 的 `staleLocales`；同步 PR 會列出這些語系，執行期退回 UI 語系或 en。
