@@ -20,6 +20,20 @@ _Avoid_: Saved Search Record
 The single module behind the Sidebar Bookmark pane that owns Bookmark tree presentation, editing and organization (collapse, search, rename, context menus, covers, league replacement, add/move/delete write-through, Search Preview and the sortable state that follows the tree). It exposes grouped read-only interfaces (`tree`, `editing`, `menus`, `actions`, `preview`) and talks to the browser, Chrome and the DOM only through an injectable `BookmarkWorkspaceHost` (`navigation`, `feedback`, `sources`), with a Chrome/Vue adapter in production and an in-memory fake in tests. Persistence stays on the existing Bookmark model / messaging path, and Bookmark Transfer, the PoB bookmark bridge and `useDragTrash` sit outside it.
 _Avoid_: Bookmark pane logic, bookmark composables
 
+**PoB Workspace**:
+The single module behind the Sidebar PoB shopping list pane. It owns:
+- imported PoB build persistence and cross-tab sync
+- the per-build list projection (categories, list/gear view, group collapse)
+- the hover/pin preview with its unsaved search drafts
+- the search box, row/build menus, rename, the import/update-code dialog and delete confirmation
+
+It keeps drafts consistent with stored searches: saving, resetting or replacing an entry's search, removing the entry, updating the build's code or deleting the build all discard the affected drafts.
+
+It exposes grouped read-only interfaces (`builds`, `list`, `preview`, `editing`, `menus`, `actions`). It talks to the browser, the official page and extension messaging only through an injectable `PobWorkspaceHost` (`navigation`, `feedback`, `sources`), with a Chrome adapter in production and an in-memory fake in tests.
+
+The PoB build store, the reference-data loader and the PoB bookmark bridge are passed in as options rather than through the Host. Preferences are pushed in by the pane, and the Alt-key socket reveal stays in the view.
+_Avoid_: PoB pane logic, usePobBuild, PoB composables
+
 **Stat Group Template (User-facing: 常用詞綴群組)**:
 A user-named, durable bundle of one or more stat groups (each with its group type, count/weight value, and stat filters) that the user treats as one reusable category, for example "life + resistances + movement speed". It holds no other criteria (item, listing status, or non-stat filter fields). It is captured from the stat groups on the current official search form, after the user confirms which of them to keep, and is stored as-is (no duplicate detection). It is game-version-specific but independent of realm and league, lives only on the local device, is never part of Bookmark Transfer, and is kept as one flat, user-ordered list managed in its own Sidebar pane. It is used through the official "add stat group" entry, where choosing one overlays its stat groups onto the current search.
 _Avoid_: Filter Preset, 常用篩選, Saved Group, affix package (詞綴套件), filter bookmark
