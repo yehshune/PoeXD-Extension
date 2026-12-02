@@ -89,7 +89,7 @@
           role="group"
           :aria-label="t('settings.resultModHighlight.style.label')"
           data-test="result-mod-highlight-style"
-          class="flex flex-wrap gap-[var(--pxd-space-xs)]"
+          class="grid grid-cols-2 gap-[var(--pxd-space-xs)]"
         >
           <Button
             v-for="opt in RESULT_MOD_HIGHLIGHT_STYLE_OPTIONS"
@@ -99,7 +99,7 @@
             size="sm"
             :aria-pressed="highlightStyle === opt.value"
             :data-highlight-style="opt.value"
-            class="flex-1"
+            class="w-full"
             @click="handleStyleChange(opt.value)"
           >
             {{ opt.label }}

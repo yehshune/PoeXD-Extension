@@ -115,6 +115,13 @@ const HIGHLIGHT_STYLE_SPECS: Readonly<Record<ResultModHighlightStyle, StyleLayou
       padding: '1px 4px 1px 8px',
       margin: '1px 0',
     },
+    fill: {
+      boxShadow: () => 'none',
+      backgroundColor: (p) => p.bg,
+      border: () => 'none',
+      padding: '1px 4px',
+      margin: '1px 0',
+    },
   });
 
 function formatStyleDeclarations(

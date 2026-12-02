@@ -188,6 +188,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.resultModHighlight.style.option.glow': 'Glow Frame',
   'settings.resultModHighlight.style.option.subtle': 'Subtle Box',
   'settings.resultModHighlight.style.option.bar': 'Left Bar',
+  'settings.resultModHighlight.style.option.fill': 'Tint Fill',
   'settings.resultModHighlight.color.label': 'Accent Color',
   'settings.resultModHighlight.color.option.indigo': 'Indigo',
   'settings.resultModHighlight.color.option.gold': 'Exile Gold',

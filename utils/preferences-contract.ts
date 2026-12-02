@@ -39,8 +39,8 @@ export type SidebarPosition = (typeof SIDEBAR_POSITIONS)[number];
 export const BOOKMARK_BUTTON_POSITIONS = ['top', 'bottom'] as const;
 export type BookmarkButtonPosition = (typeof BOOKMARK_BUTTON_POSITIONS)[number];
 
-/** 結果詞綴高亮的外觀樣式預設：glow（原版發光框線）、subtle（簡約框線）、bar（邊緣色條） */
-export const RESULT_MOD_HIGHLIGHT_STYLES = ['glow', 'subtle', 'bar'] as const;
+/** 結果詞綴高亮的外觀樣式預設：glow（原版發光框線）、subtle（簡約框線）、bar（邊緣色條）、fill（純底色） */
+export const RESULT_MOD_HIGHLIGHT_STYLES = ['glow', 'subtle', 'bar', 'fill'] as const;
 export type ResultModHighlightStyle = (typeof RESULT_MOD_HIGHLIGHT_STYLES)[number];
 
 /** 結果詞綴高亮的強調色票（深色交易頁驗證過的 oklch 配色） */

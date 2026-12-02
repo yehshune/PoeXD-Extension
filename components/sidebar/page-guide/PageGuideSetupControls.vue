@@ -308,7 +308,7 @@ const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-
           <div
             role="group"
             :aria-label="t('settings.resultModHighlight.style.label')"
-            class="flex flex-wrap gap-[var(--pxd-space-xs)]"
+            class="grid grid-cols-2 gap-[var(--pxd-space-xs)]"
           >
             <Button
               v-for="opt in RESULT_MOD_HIGHLIGHT_STYLE_OPTIONS"
@@ -318,7 +318,7 @@ const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-
               :variant="setup.resultModHighlightStyle === opt.value ? 'default' : 'outline'"
               :aria-pressed="setup.resultModHighlightStyle === opt.value"
               :data-setup-highlight-style="opt.value"
-              class="flex-1"
+              class="w-full"
               @click="void guide.setResultModHighlightStyle(opt.value)"
             >
               {{ opt.label }}

@@ -510,7 +510,7 @@
 
 /* ---- 群組標題與卡片 ---- */
 
-/* 設定區塊：和書籤資料夾同一套框（外圈分隔線、標題實心色帶），框內每列為連續底色格 */
+/* 設定區塊：和書籤資料夾同一套框（外圈分隔線、標題實心色帶），框內每列透明平鋪、滑過亮一階 */
 :host([data-poexd-theme]) [data-settings-section],
 [data-poexd-theme] [data-settings-section] {
   padding: 0;
@@ -607,10 +607,18 @@
   color: var(--pxd-o-tab-fg);
 }
 
-/* 設定列：整列連續底色格，標籤靠左、控制項貼右（不切中縫，也不強留右側最小寬度以免擠壓長標籤） */
+/* 設定列：與書籤列一致採透明底、滑過亮一階；標籤靠左、控制項貼右（不切中縫，也不強留右側最小寬度以免擠壓長標籤） */
 :host([data-poexd-theme]) [data-settings-row] > .justify-between,
 [data-poexd-theme] [data-settings-row] > .justify-between {
   column-gap: var(--pxd-space-md);
+  background-color: transparent;
+  transition: background-color 150ms;
+}
+
+:host([data-poexd-theme]) [data-settings-row] > .justify-between:hover,
+:host([data-poexd-theme]) [data-settings-row] > .justify-between:has([data-state='open']),
+[data-poexd-theme] [data-settings-row] > .justify-between:hover,
+[data-poexd-theme] [data-settings-row] > .justify-between:has([data-state='open']) {
   background-color: var(--pxd-o-cell);
 }
 
@@ -620,7 +628,12 @@
   align-self: stretch;
   align-items: center;
   padding: 4px var(--pxd-space-md);
-  background-color: var(--pxd-o-cell);
+  background-color: transparent;
+}
+
+:host([data-poexd-theme]) [data-settings-row-layout='stack'] [data-settings-row-lead],
+[data-poexd-theme] [data-settings-row-layout='stack'] [data-settings-row-lead] {
+  padding: 2px 0;
 }
 
 :host([data-poexd-theme]) [data-settings-row] > .justify-between > [data-settings-row-lead],
@@ -1151,7 +1164,9 @@
   }
 
   :host([data-poexd-theme]) [data-settings-section] > header,
-  [data-poexd-theme] [data-settings-section] > header {
+  :host([data-poexd-theme]) [data-settings-row] > .justify-between,
+  [data-poexd-theme] [data-settings-section] > header,
+  [data-poexd-theme] [data-settings-row] > .justify-between {
     transition: none;
   }
 }

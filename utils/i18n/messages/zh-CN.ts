@@ -184,6 +184,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.resultModHighlight.style.option.glow': '发光框线',
   'settings.resultModHighlight.style.option.subtle': '简约框线',
   'settings.resultModHighlight.style.option.bar': '左侧色条',
+  'settings.resultModHighlight.style.option.fill': '纯底色',
   'settings.resultModHighlight.color.label': '强调色',
   'settings.resultModHighlight.color.option.indigo': '靛蓝',
   'settings.resultModHighlight.color.option.gold': '流亡金',

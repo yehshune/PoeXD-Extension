@@ -1,3 +1,4 @@
+import { isWeightedGroupType } from '@/utils/criteria-overlay';
 import type {
   ResultModHighlightColor,
   ResultModHighlightStyle,
@@ -88,13 +89,19 @@ export function extractEnabledStatIds(criteria: unknown): Set<string> {
   const ids = new Set<string>();
   stats.forEach((group) => {
     if (!isRecord(group) || group.disabled === true || !Array.isArray(group.filters)) return;
+    if (group.type === 'not') return;
+    const isWeighted = typeof group.type === 'string' && isWeightedGroupType(group.type);
     group.filters.forEach((filter: unknown) => {
-      if (isRecord(filter) && filter.disabled !== true && typeof filter.id === 'string') {
-        ids.add(filter.id);
-      }
+      if (!isRecord(filter) || filter.disabled === true || typeof filter.id !== 'string') return;
+      if (isWeighted && hasNegativeWeight(filter.value)) return;
+      ids.add(filter.id);
     });
   });
   return ids;
+}
+
+function hasNegativeWeight(value: unknown): boolean {
+  return isRecord(value) && typeof value.weight === 'number' && value.weight < 0;
 }
 
 function normalizeDataFieldId(dataField: string): string {

@@ -60,6 +60,7 @@ const describedBy = computed(() => (props.description ? descriptionId : undefine
   <div
     v-show="visible"
     data-settings-row
+    :data-settings-row-layout="layout"
     :class="[
       'flex min-w-0 flex-col gap-[var(--pxd-space-xs)]',
       nested ? 'pl-[var(--pxd-space-lg)]' : '',

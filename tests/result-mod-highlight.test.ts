@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, afterEach } from 'vitest';
-import { ResultModHighlighterAdapter } from '@/entrypoints/content/logic/result-mod-highlighter';
+import {
+  ResultModHighlighterAdapter,
+  extractEnabledStatIds,
+} from '@/entrypoints/content/logic/result-mod-highlighter';
 import {
   RESULT_MOD_HIGHLIGHT_COLORS,
   RESULT_MOD_HIGHLIGHT_STYLES,
@@ -44,12 +47,60 @@ describe('result-mod-highlight customization', () => {
         } else if (style === 'subtle') {
           expect(preview.backgroundColor).toBe(palette.bgSubtle);
           expect(preview.boxShadow).toBe('none');
-        } else {
+        } else if (style === 'bar') {
           expect(preview.backgroundColor).toBe(palette.bgSubtle);
           expect(preview.boxShadow).toContain(palette.bar);
+        } else {
+          expect(preview.backgroundColor).toBe(palette.bg);
+          expect(preview.boxShadow).toBe('none');
+          expect(preview.border).toBe('none');
         }
       }
     }
+  });
+
+  it('excludes disabled groups/filters, NOT groups, and negative-weight filters from highlight stat IDs', () => {
+    const ids = extractEnabledStatIds({
+      stats: [
+        {
+          type: 'and',
+          filters: [{ id: 'explicit.stat_life' }, { id: 'explicit.stat_disabled', disabled: true }],
+        },
+        {
+          type: 'not',
+          filters: [{ id: 'explicit.stat_excluded_by_not' }],
+        },
+        {
+          type: 'weight',
+          filters: [
+            { id: 'explicit.stat_weight_pos', value: { weight: 2 } },
+            { id: 'explicit.stat_weight_default', value: {} },
+            { id: 'explicit.stat_weight_neg', value: { weight: -1 } },
+          ],
+        },
+        {
+          type: 'weight2',
+          filters: [
+            { id: 'explicit.stat_weight2_pos', value: { weight: 1.5 } },
+            { id: 'explicit.stat_weight2_neg', value: { weight: -0.5 } },
+          ],
+        },
+        {
+          type: 'count',
+          disabled: true,
+          filters: [{ id: 'explicit.stat_disabled_group' }],
+        },
+      ],
+    });
+
+    expect(ids).toEqual(
+      new Set([
+        'explicit.stat_life',
+        'explicit.stat_weight_pos',
+        'explicit.stat_weight_default',
+        'explicit.stat_weight2_pos',
+      ]),
+    );
   });
 
   it('syncs and cleans up root appearance attributes via ResultModHighlighterAdapter', () => {

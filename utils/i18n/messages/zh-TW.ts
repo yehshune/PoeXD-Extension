@@ -182,6 +182,7 @@ export const ZH_TW_MESSAGES = {
   'settings.resultModHighlight.style.option.glow': '發光框線',
   'settings.resultModHighlight.style.option.subtle': '簡約框線',
   'settings.resultModHighlight.style.option.bar': '左側色條',
+  'settings.resultModHighlight.style.option.fill': '純底色',
   'settings.resultModHighlight.color.label': '強調色',
   'settings.resultModHighlight.color.option.indigo': '靛藍',
   'settings.resultModHighlight.color.option.gold': '流亡金',
