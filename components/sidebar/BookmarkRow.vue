@@ -1,6 +1,6 @@
 <template>
   <div
-    class="bookmark-row-item group relative flex items-center justify-between py-[var(--pxd-bookmark-row-padding-y)] px-[var(--pxd-space-md)] gap-[var(--pxd-space-lg)] border-0 border-b border-dashed border-border cursor-grab active:cursor-grabbing last:border-b-0 transition-colors"
+    class="bookmark-row-item group relative flex items-center justify-between py-[var(--pxd-bookmark-row-padding-y)] px-[var(--pxd-space-lg)] gap-[var(--pxd-space-lg)] border-0 border-b border-dashed border-border cursor-grab active:cursor-grabbing last:border-b-0 transition-colors"
     :class="
       isCurrentBookmark
         ? 'is-current-bookmark bg-primary/12 hover:bg-primary/15 has-[[data-state=open]]:bg-primary/15 shadow-[inset_2px_0_0_var(--primary)]'
@@ -14,22 +14,24 @@
     @pointerenter.once="activateActions"
     @focusin.once="activateActions"
   >
-    <span class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-sm)] outline-none">
-      <img
-        v-if="bm.coverImageUrl"
-        :key="bm.coverImageUrl"
-        :src="bm.coverImageUrl"
-        class="size-[var(--control-height-sm)] shrink-0 object-contain"
-        alt=""
-        draggable="false"
-        referrerpolicy="no-referrer"
-        @error="actions.handleCoverImageError"
-      />
+    <span class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-md)] outline-none">
       <span
-        v-else
-        class="flex size-[var(--control-height-sm)] shrink-0 items-center justify-center text-[length:var(--pxd-font-body)] leading-none text-muted-foreground"
-        >•</span
+        class="inline-flex h-[var(--control-height-sm)] w-[var(--pxd-folder-icon-slot-width,32px)] shrink-0 items-center justify-center"
       >
+        <img
+          v-if="bm.coverImageUrl"
+          :key="bm.coverImageUrl"
+          :src="bm.coverImageUrl"
+          class="max-h-[var(--pxd-folder-icon-slot-height,24px)] max-w-full object-contain"
+          alt=""
+          draggable="false"
+          referrerpolicy="no-referrer"
+          @error="actions.handleCoverImageError"
+        />
+        <span v-else class="text-[length:var(--pxd-font-body)] leading-none text-muted-foreground"
+          >•</span
+        >
+      </span>
       <Input
         v-if="isEditing"
         v-model="editing.editingBookmarkName.value"

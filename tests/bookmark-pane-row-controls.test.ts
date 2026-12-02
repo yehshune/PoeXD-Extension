@@ -206,8 +206,9 @@ describe('Business Layer Migration Phase 2B — BookmarkPane Group / Bookmark Ro
         'py-[var(--pxd-bookmark-folder-header-padding-y)] px-[var(--pxd-space-lg)]',
       );
       expect(bookmarkFolderNodeSource).toContain(
-        'py-[var(--pxd-bookmark-row-padding-y)] px-[var(--pxd-space-md)]',
+        'py-[var(--pxd-bookmark-row-padding-y)] px-[var(--pxd-space-lg)]',
       );
+      expect(bookmarkFolderNodeSource).toContain('w-[var(--pxd-folder-icon-slot-width,32px)]');
       expect(bookmarkFolderNodeSource).toContain('gap-[var(--pxd-space-lg)]');
       expect(bookmarkFolderNodeSource).toContain('gap-[var(--pxd-space-md)]');
       expect(bookmarkFolderNodeSource).toContain('gap-[var(--pxd-space-sm)]');
