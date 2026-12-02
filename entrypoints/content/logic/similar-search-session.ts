@@ -5,26 +5,27 @@
  * MAIN world 變成官方 store 的合成 search → 分頁切換批次 → 回到我的搜尋或關閉面板時移除合成 search。
  * 使用者按官方「搜尋」時停止執行，並移除剩下的合成 search。草稿不寫進儲存（ADR-0008）。
  */
-import type { RpcOutcome } from '@/utils/cross-world-rpc';
 import {
-  baseCurrencyOf,
-  buildParetoChart,
+  basePriceReading,
   createSimilarSearchDraft,
+  draftEquals,
   nextFieldSortDirection,
   orderByField,
-  orderBySimilarity,
+  paretoChartForBatch,
+  priceAxisSourcesOf,
+  rankSimilarityBatch,
   runDeeperSimilarSearch,
   listingPriceIn,
   runSimilarSearch,
   relaxedSoftFloors,
   REFERENCE_TIER_LIMIT,
   withLadderTiers,
-  sameCurrencyConverter,
-  scoreCandidate,
+  type CandidateEvaluation,
   type CraftPlanner,
   type CurrencyConverter,
   type FetchedResult,
   type ParetoChartData,
+  type PriceAxisSources,
   type ResultFieldSort,
   type SimilarBatch,
   type SimilarPriceAxis,
@@ -40,22 +41,17 @@ import {
   type TierLadder,
   type WeaponModePreference,
 } from '@/utils/similar-item-search';
+import { SIMILAR_SEARCH_MISSING } from '@/utils/similar-search-rpc';
+import type { SimilarSearchHost, SimilarSessionPreferences } from './similar-search-host';
 import {
-  SIMILAR_SEARCH_LOCAL_ID_PREFIX,
-  SIMILAR_SEARCH_MISSING,
-  type SimilarBatchItem,
-  type SimilarReorderRequest,
-  type SimilarRestoreRequest,
-  type SimilarRestoreResponse,
-  type SimilarShowBatchRequest,
-  type SimilarShowBatchResponse,
-} from '@/utils/similar-search-rpc';
-import { markSimilarSearchId, setSimilarBatchActive } from '@/utils/similar-search-ids';
-import type { PoeVersion } from '@/utils/trade-context';
-import type { TradeResultCache } from '@/utils/trade-result-cache';
+  HOME_BATCH_KEY,
+  localIdOf,
+  officialSortOf,
+  SyntheticStorePresenter,
+} from './similar-search-store-presenter';
 import type { DisposableSimilarTransport } from './similar-search-transport';
 
-export const HOME_BATCH_KEY = 'home';
+export { HOME_BATCH_KEY, type SimilarSessionRpc } from './similar-search-store-presenter';
 
 export type SimilarSessionPhase = 'editing' | 'running' | 'done';
 
@@ -104,65 +100,7 @@ export interface SimilarSessionState {
   tierLadders: Readonly<Record<string, TierLadder>>;
 }
 
-export interface SimilarSessionPreferences {
-  tolerance: number;
-  scope: SimilarSearchScope;
-  goal?: SimilarSearchGoal;
-  weaponMode: WeaponModePreference;
-  /** 防具是否比較防禦屬性；省略時比較 */
-  compareDefences?: boolean;
-}
-
-export interface SimilarSessionRpc {
-  show(request: SimilarShowBatchRequest): Promise<RpcOutcome<SimilarShowBatchResponse>>;
-  activate(localId: string): Promise<RpcOutcome<null>>;
-  reorder?(request: SimilarReorderRequest): Promise<RpcOutcome<null>>;
-  restore(request: SimilarRestoreRequest): Promise<RpcOutcome<SimilarRestoreResponse>>;
-}
-
-export interface SimilarSessionDeps {
-  version: PoeVersion;
-  cache: TradeResultCache;
-  getLeague(): string | undefined;
-  loadEnglishStats(): Promise<(statId: string) => string | undefined>;
-  /** 頁面目前的販售狀態（`securable`、`available`…） */
-  readStatus(): Promise<string | undefined>;
-  readPreferences(): SimilarSessionPreferences;
-  savePreferences?: (patch: Partial<SimilarSessionPreferences>) => void;
-  /**
-   * 可換算價格時回傳換算成神聖石的通貨換算 seam（標價與 Craft Plan 成本共用）；
-   * 不支援或沒有匯率時回傳 undefined
-   */
-  loadPriceInDivine?: (league: string) => Promise<CurrencyConverter | undefined>;
-  /**
-   * 可換算價格時回傳換算成官方基準通貨（PoE1 混沌石／PoE2 崇高石）的通貨換算 seam，
-   * 用於預算階梯、市場權重與 Pareto 圖
-   */
-  loadPriceInBase?: (league: string) => Promise<CurrencyConverter | undefined>;
-  /**
-   * PoE 1 的 CraftPlanner（依 `mods-tiers.json` 的工藝台池）；載入失敗或沒有資料時回傳 undefined，執行照常、不加工。
-   * PoE 2 不會呼叫。
-   */
-  loadCraftPlanner?: (
-    draft: SimilarSearchDraft,
-    englishStatText: (statId: string) => string | undefined,
-    source: Record<string, unknown> | undefined,
-  ) => Promise<CraftPlanner | undefined>;
-  /**
-   * 建立草稿前補齊 Source Item（例如 PoB 裝備沒有官方武器數值時，以基底推算 DPS）；
-   * 失敗時沿用原物品
-   */
-  prepareSource?: (item: Record<string, unknown>) => Promise<Record<string, unknown>>;
-  /** 依 mods-tiers 計算草稿各詞綴的階級表 */
-  loadTierLadders?: (draft: SimilarSearchDraft) => Promise<Record<string, TierLadder>>;
-  /** 將畫面捲動並高亮對應的官方結果列（供 Pareto 散佈圖點擊定位） */
-  locateResult?: (id: string) => boolean;
-  createTransport(league: string): DisposableSimilarTransport;
-  rpc: SimilarSessionRpc;
-  notify(message: string, tone: 'default' | 'error'): void;
-  translate(key: 'notEligible' | 'renderFailed'): string;
-  now?: () => number;
-}
+export type { SimilarSearchHost, SimilarSessionPreferences } from './similar-search-host';
 
 const INITIAL_STATE: SimilarSessionState = {
   open: false,
@@ -180,15 +118,10 @@ const INITIAL_STATE: SimilarSessionState = {
   tierLadders: {},
 };
 
-/** 沒有官方欄位排序：寫到合成 search 讓官方不顯示排序箭頭 */
-const NO_OFFICIAL_SORT = {};
-
 function withoutKey<T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> {
   if (!Object.hasOwn(record, key)) return { ...record };
   return Object.fromEntries(Object.entries(record).filter(([candidate]) => candidate !== key));
 }
-
-const localIdOf = (key: string): string => `${SIMILAR_SEARCH_LOCAL_ID_PREFIX}${key}`;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -210,57 +143,12 @@ const prefersCompareOff = (
   prefs: Pick<SimilarSessionPreferences, 'weaponMode' | 'compareDefences'>,
 ): boolean => (draft.weaponMode ? prefs.weaponMode === 'none' : prefs.compareDefences === false);
 
-function draftEquals(left: SimilarSearchDraft, right: SimilarSearchDraft): boolean {
-  if (
-    left.scope !== right.scope ||
-    left.goal !== right.goal ||
-    left.tolerance !== right.tolerance ||
-    left.weaponMode !== right.weaponMode ||
-    left.propertiesOff !== right.propertiesOff ||
-    left.budget?.max !== right.budget?.max ||
-    left.budget?.currency !== right.budget?.currency ||
-    left.stats.length !== right.stats.length ||
-    left.properties.length !== right.properties.length
-  ) {
-    return false;
-  }
-  for (let i = 0; i < left.stats.length; i += 1) {
-    const a = left.stats[i];
-    const b = right.stats[i];
-    if (
-      a.key !== b.key ||
-      a.role !== b.role ||
-      a.domain !== b.domain ||
-      a.threshold !== b.threshold ||
-      a.limit !== b.limit ||
-      a.customized !== b.customized
-    ) {
-      return false;
-    }
-  }
-  for (let i = 0; i < left.properties.length; i += 1) {
-    const a = left.properties[i];
-    const b = right.properties[i];
-    if (
-      a.id !== b.id ||
-      a.enabled !== b.enabled ||
-      a.threshold !== b.threshold ||
-      a.limit !== b.limit ||
-      a.customized !== b.customized
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
 export class SimilarSearchSession {
   private state: SimilarSessionState = INITIAL_STATE;
   private readonly listeners = new Set<(state: SimilarSessionState) => void>();
   private controller?: AbortController;
   private transport?: DisposableSimilarTransport;
   private englishStatText?: (statId: string) => string | undefined;
-  private homeLocalId?: string;
   private sourceLeague?: string;
   private runLeague?: string;
   private initialDraft?: SimilarSearchDraft;
@@ -277,21 +165,28 @@ export class SimilarSearchSession {
   private continuation?: SimilarRunContinuation;
   /** 這次執行依取得順序去重後的全部候選物品，切換排序模式時從同一份基準重排 */
   private readonly fetchedEntries = new Map<string, FetchedResult>();
-  /** 這次執行第一個官方 search id；依 Similarity 排序的那一批沒有自己的 id，用它換藏身處 token */
-  private runSearchId?: string;
+  /** 最近一次執行經 CandidateEvaluator 的評估；切換排序模式時重用，不重新計分 */
+  private evaluations: ReadonlyMap<string, CandidateEvaluation> = new Map();
   private runToken = 0;
   private draftToken = 0;
   /** 分離分頁切換與排序的遞增序號，避免快速連點時舊回應覆寫較新切換或中斷排序退回 */
   private activateToken = 0;
   private sortToken = 0;
-  /** 最後一次經官方 store RPC 確認的狀態（作為失敗回滾基準與 ADR-0020 Decision 8 守衛） */
-  private committedActiveKey: string = HOME_BATCH_KEY;
   /** 初始草稿的「不比」是依物品自動判斷（不是偏好） */
   private initialPropertiesOffAuto = false;
   private committedSortMode: SimilarSortMode = 'similarity';
   private committedSimilarityBatch?: SimilarBatch;
 
-  constructor(private readonly deps: SimilarSessionDeps) {}
+  /** 批次寫進官方 store 的唯一路徑，也持有官方確認顯示中的分頁 */
+  private readonly store: SyntheticStorePresenter;
+
+  constructor(private readonly host: SimilarSearchHost) {
+    this.store = new SyntheticStorePresenter({
+      version: host.version,
+      rpc: host.store.rpc,
+      visibility: host.store.visibility,
+    });
+  }
 
   getState(): SimilarSessionState {
     return this.state;
@@ -302,20 +197,9 @@ export class SimilarSearchSession {
     return () => this.listeners.delete(listener);
   }
 
-  /**
-   * 同步合成批次啟用旗標（ADR-0020 Decision 8）：
-   * - 切進合成批次時提早暫停結果看板與排序（activeView 立即生效）。
-   * - 切回使用者搜尋時須待官方 store 確認離開合成批次（committedActiveKey === HOME_BATCH_KEY）才恢復。
-   */
-  private syncSimilarBatchActive(): void {
-    setSimilarBatchActive(
-      this.committedActiveKey !== HOME_BATCH_KEY || this.activeView() !== undefined,
-    );
-  }
-
   private setState(patch: Partial<SimilarSessionState>): void {
     this.state = { ...this.state, ...patch };
-    this.syncSimilarBatchActive();
+    this.store.syncActive(this.activeView() !== undefined);
     this.listeners.forEach((listener) => listener(this.state));
   }
 
@@ -327,9 +211,9 @@ export class SimilarSearchSession {
   }
 
   private async prepareSource(item: Record<string, unknown>): Promise<Record<string, unknown>> {
-    if (!this.deps.prepareSource) return item;
+    if (!this.host.assets.prepareSource) return item;
     try {
-      return await this.deps.prepareSource(item);
+      return await this.host.assets.prepareSource(item);
     } catch (error) {
       // 推算只是補強：失敗時照原物品找相似（武器沒有 DPS 可比）
       console.warn('[PoeXD] 無法推算來源物品的武器數值，改用原物品', error);
@@ -339,7 +223,7 @@ export class SimilarSearchSession {
 
   /** 從結果列開啟；物品不適用時提示並回傳 false */
   async open(resultId: string, anchor: SimilarPanelAnchor): Promise<boolean> {
-    const cached = this.deps.cache.get(resultId);
+    const cached = this.host.page.cache.get(resultId);
     return this.openItem(cached?.item, anchor, cached?.league);
   }
 
@@ -348,11 +232,11 @@ export class SimilarSearchSession {
     if (!isRecord(raw)) return false;
     await this.reset();
     const item = await this.prepareSource(raw);
-    this.englishStatText ??= await this.deps.loadEnglishStats();
-    const prefs = this.deps.readPreferences();
-    const status = await this.deps.readStatus().catch(() => undefined);
+    this.englishStatText ??= await this.host.assets.loadEnglishStats();
+    const prefs = this.host.page.readPreferences();
+    const status = await this.host.page.readStatus().catch(() => undefined);
     const draft = createSimilarSearchDraft(item, {
-      version: this.deps.version,
+      version: this.host.version,
       englishStatText: this.englishStatText,
       tolerance: prefs.tolerance,
       scope: prefs.scope,
@@ -362,7 +246,7 @@ export class SimilarSearchSession {
       ...(status ? { status } : {}),
     });
     if (!draft) {
-      this.deps.notify(this.deps.translate('notEligible'), 'default');
+      this.host.page.notify(this.host.page.translate('notEligible'), 'default');
       return false;
     }
     const itemLeague =
@@ -377,10 +261,11 @@ export class SimilarSearchSession {
     this.convertToBase = undefined;
     this.sameCurrency = undefined;
     this.continuation = undefined;
-    this.committedActiveKey = HOME_BATCH_KEY;
+    this.store.commit(HOME_BATCH_KEY);
     this.committedSortMode = 'similarity';
     this.committedSimilarityBatch = undefined;
     this.fetchedEntries.clear();
+    this.evaluations = new Map();
     this.setState({
       ...INITIAL_STATE,
       open: true,
@@ -390,14 +275,14 @@ export class SimilarSearchSession {
       sourceName: nameOf(item),
     });
     const draftToken = ++this.draftToken;
-    if (this.deps.loadTierLadders) {
-      void this.deps
+    if (this.host.assets.loadTierLadders) {
+      void this.host.assets
         .loadTierLadders(draft)
         .then((ladders) => {
           if (draftToken !== this.draftToken || !this.state.open) return;
           // PoB 裝備沒有詞綴階級：以階級表補上，並比照市集物品不帶入低階隨機詞綴（使用者還沒改過時才套用）
           const tiered = this.state.draft
-            ? withLadderTiers(this.state.draft, ladders, REFERENCE_TIER_LIMIT[this.deps.version])
+            ? withLadderTiers(this.state.draft, ladders, REFERENCE_TIER_LIMIT[this.host.version])
             : undefined;
           if (
             tiered &&
@@ -455,7 +340,7 @@ export class SimilarSearchSession {
     } else if (syncComparison && Boolean(next.propertiesOff) !== Boolean(prev.propertiesOff)) {
       patch.compareDefences = !next.propertiesOff;
     }
-    if (Object.keys(patch).length > 0) this.deps.savePreferences?.(patch);
+    if (Object.keys(patch).length > 0) this.host.page.savePreferences?.(patch);
   }
 
   /** 停止進行中的搜尋並保留已找到的批次（仍會彙整已取得的結果） */
@@ -467,7 +352,7 @@ export class SimilarSearchSession {
   /** 新的一次執行：先移除上一次的合成 search */
   async start(): Promise<void> {
     const draft = this.state.draft;
-    const league = this.deps.getLeague() ?? this.sourceLeague;
+    const league = this.host.page.getLeague() ?? this.sourceLeague;
     if (!draft || !league || this.state.phase === 'running' || !this.englishStatText) return;
     await this.removeBatches();
     const token = ++this.runToken;
@@ -476,13 +361,14 @@ export class SimilarSearchSession {
     const controller = new AbortController();
     this.controller = controller;
     this.transport?.dispose();
-    this.transport = this.deps.createTransport(league);
-    this.runSearchId = undefined;
+    this.transport = this.host.transport.create(league);
+    this.store.beginRun();
     this.runLeague = league;
     this.continuation = undefined;
-    this.committedActiveKey = HOME_BATCH_KEY;
+    this.store.commit(HOME_BATCH_KEY);
     this.committedSimilarityBatch = undefined;
     this.fetchedEntries.clear();
+    this.evaluations = new Map();
     this.sameCurrency = undefined;
     this.setState({
       phase: 'running',
@@ -498,10 +384,10 @@ export class SimilarSearchSession {
     });
     const englishStatText = this.englishStatText;
     const [convertToDivine, convertToBase, craftPlanner] = await Promise.all([
-      this.deps.loadPriceInDivine?.(league).catch(() => undefined),
-      this.deps.loadPriceInBase?.(league).catch(() => undefined),
-      this.deps.version === 'poe1'
-        ? this.deps
+      this.host.assets.loadPriceInDivine?.(league).catch(() => undefined),
+      this.host.assets.loadPriceInBase?.(league).catch(() => undefined),
+      this.host.version === 'poe1'
+        ? this.host.assets
             .loadCraftPlanner?.(draft, englishStatText, this.sourceItem)
             .catch((error: unknown) => {
               // 載入失敗只影響 Craft Plan：記錄後照常執行、不加工
@@ -527,7 +413,7 @@ export class SimilarSearchSession {
   async searchDeeper(): Promise<void> {
     const draft = this.state.draft;
     const continuation = this.continuation;
-    const league = this.runLeague ?? this.deps.getLeague() ?? this.sourceLeague;
+    const league = this.runLeague ?? this.host.page.getLeague() ?? this.sourceLeague;
     if (
       !draft ||
       !continuation ||
@@ -543,7 +429,7 @@ export class SimilarSearchSession {
     this.sortToken += 1;
     const controller = new AbortController();
     this.controller = controller;
-    this.transport ??= this.deps.createTransport(league);
+    this.transport ??= this.host.transport.create(league);
     this.setState({
       phase: 'running',
       reason: undefined,
@@ -581,12 +467,12 @@ export class SimilarSearchSession {
         ? { softFloors: relaxedSoftFloors(this.state.draft, this.state.tierLadders) }
         : {}),
       signal,
-      ...(this.deps.now ? { now: this.deps.now } : {}),
+      ...(this.host.page.now ? { now: this.host.page.now } : {}),
       remember: (results, searchId) => {
         results.forEach((entry) => {
           if (!this.fetchedEntries.has(entry.id)) this.fetchedEntries.set(entry.id, entry);
         });
-        this.deps.cache.ingestBatch(results, {
+        this.host.page.cache.ingestBatch(results, {
           sourceSearchId: searchId,
           league,
           preserveExistingSourceSearchId: true,
@@ -606,9 +492,7 @@ export class SimilarSearchSession {
           });
         } else if (event.type === 'batch') {
           this.adoptPriceAxis(event.priceAxis);
-          this.runSearchId ??= event.batch.searchId;
-          // 每一批的官方 search id 都要讓結果看板略過（官方會用它換藏身處 token）
-          if (event.batch.searchId) markSimilarSearchId(event.batch.searchId);
+          this.store.noteSearchId(event.batch.searchId);
           queue = queue.then(() => this.showBatch(event.batch, league, token));
         }
       },
@@ -616,6 +500,7 @@ export class SimilarSearchSession {
     await queue;
     if (token !== this.runToken) return;
     this.continuation = result.continuation;
+    this.evaluations = result.evaluations;
     this.adoptPriceAxis(result.priceAxis);
     this.setState({
       phase: 'done',
@@ -644,7 +529,7 @@ export class SimilarSearchSession {
       }
       return;
     }
-    const league = this.runLeague ?? this.deps.getLeague() ?? this.sourceLeague;
+    const league = this.runLeague ?? this.host.page.getLeague() ?? this.sourceLeague;
     if (!existing || !league) {
       this.setState({ sortMode: mode });
       return;
@@ -653,23 +538,12 @@ export class SimilarSearchSession {
       this.fetchedEntries.size > 0
         ? [...this.fetchedEntries.values()]
         : existing.results.map((item) => item.entry);
-    const ordering = this.convertToDivine ?? this.sameCurrencyConvert();
-    // 沿用執行流程已算好的分數與 Craft Plan（加工後的 Similarity 與 Effective Cost）；
-    // 批次沒收錄的候選物品（例如新批次寫入失敗）同樣以 CraftPlanner 加工後的狀態補算
-    const scoredById = new Map(existing.results.map((item) => [item.id, item]));
-    const draft = this.state.draft;
-    const englishStatText = this.englishStatText;
-    const craftPlanner = this.craftPlanner;
-    const results = orderBySimilarity(draft, baseEntries, {
-      englishStatText,
+    // 沿用執行流程經 CandidateEvaluator 算好的評估（含 Craft Plan），只換排序方式
+    const results = rankSimilarityBatch(this.state.draft, baseEntries, {
       sortMode: mode,
-      ...(ordering ? { priceOf: listingPriceIn(ordering), convertCost: ordering } : {}),
-      evaluate: (entry) =>
-        scoredById.get(entry.id) ??
-        scoreCandidate(draft, entry, {
-          englishStatText,
-          ...(craftPlanner ? { craftPlanner } : {}),
-        }),
+      pricing: this.pricing(),
+      evaluations: this.evaluations,
+      englishStatText: this.englishStatText,
     });
     const updated: SimilarBatch = { ...existing, results };
     const nextBatches = this.state.batches.map((batch) =>
@@ -678,17 +552,13 @@ export class SimilarSearchSession {
     const previousFieldSorts = this.state.fieldSorts;
     const sortToken = ++this.sortToken;
     const activateToken = ++this.activateToken;
-    const localId = localIdOf(updated.key);
-    // 在寫入官方 store 前先標記合成批次啟用，並立即樂觀更新面板狀態讓按鈕即時回饋
-    setSimilarBatchActive(true);
-    const reorderPromise =
-      this.deps.rpc.reorder && updated.results.length > 0
-        ? this.deps.rpc.reorder({
-            localId,
-            resultIds: updated.results.map((item) => item.id),
-            sort: NO_OFFICIAL_SORT,
-          })
-        : undefined;
+    // 在寫入官方 store 前先標記合成批次啟用，送出後立即樂觀更新面板狀態讓按鈕即時回饋
+    this.store.markActive();
+    const written = this.store.rewrite(updated, league, officialSortOf(undefined), {
+      stillCurrent: () => sortToken === this.sortToken,
+      // 使用者已切走分頁時不退回完整寫入，避免把官方顯示搶回這一批
+      canFallBack: () => activateToken === this.activateToken,
+    });
     this.setState({
       batches: nextBatches,
       activeKey: updated.key,
@@ -696,34 +566,14 @@ export class SimilarSearchSession {
       fieldSorts: withoutKey(previousFieldSorts, updated.key),
       paretoChart: this.computeParetoForBatch(updated),
     });
-
-    let ok = false;
-    if (reorderPromise) {
-      const reorderOutcome = await reorderPromise;
-      if (sortToken !== this.sortToken) return;
-      ok = reorderOutcome.ok;
-    }
-    // 若使用者未切走分頁且 reorder 不可用或失敗，自動退回完整 show-batch
-    if (!ok && activateToken === this.activateToken) {
-      const showOutcome = await this.deps.rpc.show({
-        localId,
-        realm: this.deps.version === 'poe2' ? 'poe2' : 'pc',
-        league,
-        searchId: updated.searchId ?? this.runSearchId ?? updated.key,
-        items: updated.results.map((result) => result.entry as unknown as SimilarBatchItem),
-        total: updated.total,
-        inexact: updated.inexact,
-        sort: NO_OFFICIAL_SORT,
-      });
-      if (sortToken !== this.sortToken) return;
-      ok = showOutcome.ok;
-    }
+    const ok = await written;
+    if (ok === 'stale') return;
     if (ok) {
       this.committedSortMode = mode;
       this.committedSimilarityBatch = updated;
       if (activateToken === this.activateToken) {
-        this.committedActiveKey = updated.key;
-        this.syncSimilarBatchActive();
+        this.store.commit(updated.key);
+        this.store.syncActive(this.activeView() !== undefined);
       }
       return;
     }
@@ -734,7 +584,7 @@ export class SimilarSearchSession {
         )
       : this.state.batches;
     if (activateToken === this.activateToken) {
-      const fallbackKey = this.committedActiveKey;
+      const fallbackKey = this.store.committedKey;
       const fallbackBatch =
         fallbackKey === HOME_BATCH_KEY
           ? undefined
@@ -753,7 +603,7 @@ export class SimilarSearchSession {
         fieldSorts: previousFieldSorts,
       });
     }
-    this.deps.notify(this.deps.translate('renderFailed'), 'error');
+    this.host.page.notify(this.host.page.translate('renderFailed'), 'error');
   }
 
   /**
@@ -764,94 +614,54 @@ export class SimilarSearchSession {
   async sortActiveByField(field: string): Promise<void> {
     if (this.state.phase === 'running') return;
     const batch = this.state.batches.find((candidate) => candidate.key === this.state.activeKey);
-    const league = this.runLeague ?? this.deps.getLeague() ?? this.sourceLeague;
+    const league = this.runLeague ?? this.host.page.getLeague() ?? this.sourceLeague;
     if (!batch || batch.results.length === 0 || !league) return;
     const fieldSort: ResultFieldSort = {
       field,
       direction: nextFieldSortDirection(field, this.state.fieldSorts[batch.key]),
     };
-    const axis = this.convertToBase ?? this.sameCurrencyConvert();
+    const axis = basePriceReading(this.pricing());
     const results = orderByField(
       batch.results,
       (result) => result.entry,
       fieldSort,
-      axis ? { priceOf: listingPriceIn(axis) } : {},
+      axis ? { priceOf: axis.priceOf } : {},
     );
     const updated: SimilarBatch = { ...batch, results };
     const previousBatches = this.state.batches;
     const previousFieldSorts = this.state.fieldSorts;
     const sortToken = ++this.sortToken;
-    const localId = localIdOf(batch.key);
-    const officialSort = { [field]: fieldSort.direction };
     this.setState({
       batches: previousBatches.map((candidate) =>
         candidate.key === updated.key ? updated : candidate,
       ),
       fieldSorts: { ...previousFieldSorts, [batch.key]: fieldSort },
     });
-
-    let ok = false;
-    if (this.deps.rpc.reorder) {
-      const outcome = await this.deps.rpc.reorder({
-        localId,
-        resultIds: results.map((result) => result.id),
-        sort: officialSort,
-      });
-      if (sortToken !== this.sortToken) return;
-      ok = outcome.ok;
-    }
-    if (!ok) {
-      const outcome = await this.deps.rpc.show({
-        localId,
-        realm: this.deps.version === 'poe2' ? 'poe2' : 'pc',
-        league,
-        searchId: updated.searchId ?? this.runSearchId ?? updated.key,
-        items: results.map((result) => result.entry as unknown as SimilarBatchItem),
-        total: updated.total,
-        inexact: updated.inexact,
-        sort: officialSort,
-      });
-      if (sortToken !== this.sortToken) return;
-      ok = outcome.ok;
-    }
+    const ok = await this.store.rewrite(updated, league, officialSortOf(fieldSort), {
+      stillCurrent: () => sortToken === this.sortToken,
+    });
+    if (ok === 'stale') return;
     if (ok) {
       if (updated.kind === 'similarity') this.committedSimilarityBatch = updated;
       return;
     }
     this.setState({ batches: previousBatches, fieldSorts: previousFieldSorts });
-    this.deps.notify(this.deps.translate('renderFailed'), 'error');
+    this.host.page.notify(this.host.page.translate('renderFailed'), 'error');
   }
 
-  /**
-   * 依目前檢視的批次決定是否提供 Pareto 散佈圖：
-   * - 「依相似度」彙整批次：帶價結果 ≥ 2 筆即提供全局總覽。
-   * - 單一批次：僅在該批次內帶價結果 ≥ 2 筆且存在實質價差（max > min × 1.05）時提供，
-   *   避免純同價地板／外掃頁畫出無意義的垂直線；且只包含該批次自己的商品，確保點擊必可定位。
-   * - 「我的搜尋」：不提供。
-   */
+  /** 依目前檢視的批次決定是否提供 Pareto 散佈圖（規則見 Price Axis 的 `paretoChartForBatch`） */
   private computeParetoForBatch(batch: SimilarBatch | undefined): ParetoChartData | undefined {
-    if (!batch || !this.state.draft) return undefined;
-    const axis = this.convertToBase ?? this.sameCurrencyConvert();
-    const chart = buildParetoChart(batch.results, {
-      baseCurrency: this.sameCurrency ?? baseCurrencyOf(this.state.draft.version),
-      ...(axis ? { priceInBase: listingPriceIn(axis), convertToBase: axis } : {}),
-      ...(this.convertToDivine
-        ? {
-            priceInDivine: listingPriceIn(this.convertToDivine),
-            convertToDivine: this.convertToDivine,
-          }
-        : {}),
-    });
-    if (!chart) return undefined;
-    if (batch.kind !== 'similarity' && chart.maxAxisPrice <= chart.minAxisPrice * 1.05) {
-      return undefined;
-    }
-    return chart;
+    if (!this.state.draft) return undefined;
+    return paretoChartForBatch(batch, this.state.draft, this.pricing());
   }
 
-  /** 同幣別價格軸的換算 seam；還沒判定出過半通貨時回傳 undefined */
-  private sameCurrencyConvert(): CurrencyConverter | undefined {
-    return this.sameCurrency ? sameCurrencyConverter(this.sameCurrency) : undefined;
+  /** 這次執行的價格來源（Price Axis） */
+  private pricing(): PriceAxisSources {
+    return priceAxisSourcesOf({
+      ...(this.convertToDivine ? { convertToDivine: this.convertToDivine } : {}),
+      ...(this.convertToBase ? { convertToBase: this.convertToBase } : {}),
+      ...(this.sameCurrency ? { sameCurrency: this.sameCurrency } : {}),
+    });
   }
 
   /**
@@ -866,34 +676,16 @@ export class SimilarSearchSession {
 
   private async showBatch(batch: SimilarBatch, league: string, token: number): Promise<void> {
     if (token !== this.runToken) return;
-    // 在寫入官方 store 前先標記合成批次啟用，避免結果看板同步過濾的 MutationObserver 藏掉新列
-    setSimilarBatchActive(true);
-    const outcome = await this.deps.rpc.show({
-      localId: localIdOf(batch.key),
-      realm: this.deps.version === 'poe2' ? 'poe2' : 'pc',
-      league,
-      searchId: batch.searchId ?? this.runSearchId ?? batch.key,
-      items: batch.results.map((result) => result.entry as unknown as SimilarBatchItem),
-      total: batch.total,
-      inexact: batch.inexact,
-      sort: NO_OFFICIAL_SORT,
-    });
+    this.store.markActive();
+    const ok = await this.store.show(batch, league);
     if (token !== this.runToken) {
-      setSimilarBatchActive(this.activeView() !== undefined);
+      this.store.syncActive(this.activeView() !== undefined);
       return;
     }
-    if (!outcome.ok) {
-      setSimilarBatchActive(this.activeView() !== undefined);
-      this.deps.notify(this.deps.translate('renderFailed'), 'error');
+    if (!ok) {
+      this.store.syncActive(this.activeView() !== undefined);
+      this.host.page.notify(this.host.page.translate('renderFailed'), 'error');
       return;
-    }
-    const previous = outcome.data.previousLocalId;
-    if (
-      this.homeLocalId === undefined &&
-      previous &&
-      !previous.startsWith(SIMILAR_SEARCH_LOCAL_ID_PREFIX)
-    ) {
-      this.homeLocalId = previous;
     }
     const existingIndex = this.state.batches.findIndex((candidate) => candidate.key === batch.key);
     const nextBatches =
@@ -902,7 +694,7 @@ export class SimilarSearchSession {
             index === existingIndex ? batch : candidate,
           )
         : [...this.state.batches, batch];
-    this.committedActiveKey = batch.key;
+    this.store.commit(batch.key);
     if (batch.kind === 'similarity') {
       this.committedSimilarityBatch = batch;
       this.committedSortMode = this.state.sortMode;
@@ -917,7 +709,7 @@ export class SimilarSearchSession {
 
   /** 點擊 Pareto 散佈圖上的裝備點：若目前顯示的批次未含此物品則切到彙整分頁，再捲動高亮該官方結果列 */
   async locateResult(id: string): Promise<void> {
-    if (!id || !this.deps.locateResult) return;
+    if (!id || !this.host.page.locateResult) return;
     const activeBatch = this.state.batches.find((batch) => batch.key === this.state.activeKey);
     const activeContainsId = activeBatch?.results.some((item) => item.id === id) ?? false;
     if (!activeContainsId) {
@@ -927,7 +719,7 @@ export class SimilarSearchSession {
         await new Promise((resolve) => setTimeout(resolve, 30));
       }
     }
-    this.deps.locateResult(id);
+    this.host.page.locateResult(id);
   }
 
   /**
@@ -936,9 +728,9 @@ export class SimilarSearchSession {
    */
   handleSimilarSearchRemoved(localId: string): void {
     const removedKey = this.state.batches.find((batch) => localIdOf(batch.key) === localId)?.key;
-    if (!removedKey || removedKey !== this.committedActiveKey) return;
+    if (!removedKey || removedKey !== this.store.committedKey) return;
     this.activateToken += 1;
-    this.committedActiveKey = HOME_BATCH_KEY;
+    this.store.commit(HOME_BATCH_KEY);
     this.setState({
       activeKey: HOME_BATCH_KEY,
       paretoChart: this.computeParetoForBatch(undefined),
@@ -950,16 +742,16 @@ export class SimilarSearchSession {
    * 被官方移除的批次 `similar.activate` 會回報不存在，改以快取物品重建。
    */
   async activate(key: string): Promise<void> {
-    if (key === this.state.activeKey && key === this.committedActiveKey) return;
+    if (key === this.state.activeKey && key === this.store.committedKey) return;
     const targetBatch =
       key === HOME_BATCH_KEY ? undefined : this.state.batches.find((batch) => batch.key === key);
-    const targetLocalId =
-      key === HOME_BATCH_KEY ? this.homeLocalId : targetBatch ? localIdOf(key) : undefined;
-    if (!targetLocalId) return;
+    if (key !== HOME_BATCH_KEY && !targetBatch) return;
     const runToken = this.runToken;
-    const token = ++this.activateToken;
-    if (key !== HOME_BATCH_KEY) setSimilarBatchActive(true);
-    const pending = this.deps.rpc.activate(targetLocalId);
+    const token = this.activateToken + 1;
+    if (key !== HOME_BATCH_KEY) this.store.markActive();
+    const pending = this.store.activate(key);
+    if (!pending) return;
+    this.activateToken = token;
     this.setState({
       activeKey: key,
       paretoChart: this.computeParetoForBatch(targetBatch),
@@ -972,7 +764,7 @@ export class SimilarSearchSession {
       targetBatch &&
       token === this.activateToken
     ) {
-      outcome = await this.rebuildBatch(targetBatch);
+      outcome = { ok: await this.rebuildBatch(targetBatch) };
       if (runToken !== this.runToken) return;
       if (token !== this.activateToken) {
         // 重建期間已切到別的分頁：show 會把官方顯示切回重建的批次，改回目前選的分頁
@@ -981,12 +773,12 @@ export class SimilarSearchSession {
       }
     }
     if (outcome.ok) {
-      this.committedActiveKey = key;
-      this.syncSimilarBatchActive();
+      this.store.commit(key);
+      this.store.syncActive(this.activeView() !== undefined);
       return;
     }
     if (token !== this.activateToken) return;
-    const fallbackKey = this.committedActiveKey;
+    const fallbackKey = this.store.committedKey;
     const fallbackBatch =
       fallbackKey === HOME_BATCH_KEY
         ? undefined
@@ -1000,31 +792,19 @@ export class SimilarSearchSession {
   /** 讓官方顯示面板目前選的分頁（重建的 show 搶走顯示之後） */
   private async reassertActive(): Promise<void> {
     const key = this.state.activeKey;
-    const localId = key === HOME_BATCH_KEY ? this.homeLocalId : localIdOf(key);
-    if (!localId) return;
     const token = this.activateToken;
-    const outcome = await this.deps.rpc.activate(localId);
-    if (outcome.ok && token === this.activateToken) {
-      this.committedActiveKey = key;
-      this.syncSimilarBatchActive();
+    const outcome = await this.store.activate(key);
+    if (outcome?.ok && token === this.activateToken) {
+      this.store.commit(key);
+      this.store.syncActive(this.activeView() !== undefined);
     }
   }
 
   /** 以快取的物品與目前順序重建已被官方移除的合成批次（沿用該批次的官方欄位排序箭頭） */
-  private async rebuildBatch(batch: SimilarBatch): Promise<{ ok: boolean }> {
-    const league = this.runLeague ?? this.deps.getLeague() ?? this.sourceLeague;
-    if (!league) return { ok: false };
-    const fieldSort = this.state.fieldSorts[batch.key];
-    return this.deps.rpc.show({
-      localId: localIdOf(batch.key),
-      realm: this.deps.version === 'poe2' ? 'poe2' : 'pc',
-      league,
-      searchId: batch.searchId ?? this.runSearchId ?? batch.key,
-      items: batch.results.map((result) => result.entry as unknown as SimilarBatchItem),
-      total: batch.total,
-      inexact: batch.inexact,
-      sort: fieldSort ? { [fieldSort.field]: fieldSort.direction } : NO_OFFICIAL_SORT,
-    });
+  private async rebuildBatch(batch: SimilarBatch): Promise<boolean> {
+    const league = this.runLeague ?? this.host.page.getLeague() ?? this.sourceLeague;
+    if (!league) return false;
+    return this.store.show(batch, league, officialSortOf(this.state.fieldSorts[batch.key]));
   }
 
   /** 回到我的搜尋：停止執行、移除合成 search，草稿保留可以再調整 */
@@ -1032,7 +812,7 @@ export class SimilarSearchSession {
     this.stopRun();
     await this.removeBatches();
     this.continuation = undefined;
-    this.committedActiveKey = HOME_BATCH_KEY;
+    this.store.commit(HOME_BATCH_KEY);
     this.committedSimilarityBatch = undefined;
     this.setState({
       phase: 'editing',
@@ -1051,7 +831,7 @@ export class SimilarSearchSession {
     await this.reset();
     this.draftToken += 1;
     this.continuation = undefined;
-    this.committedActiveKey = HOME_BATCH_KEY;
+    this.store.commit(HOME_BATCH_KEY);
     this.committedSortMode = 'similarity';
     this.committedSimilarityBatch = undefined;
     this.setState({ ...INITIAL_STATE });
@@ -1061,10 +841,9 @@ export class SimilarSearchSession {
   async handleOfficialSearch(): Promise<void> {
     if (this.state.phase !== 'running' && this.state.batches.length === 0) return;
     this.stopRun();
-    const localIds = this.state.batches.map((batch) => localIdOf(batch.key));
-    this.homeLocalId = undefined;
+    const keys = this.state.batches.map((batch) => batch.key);
     this.continuation = undefined;
-    this.committedActiveKey = HOME_BATCH_KEY;
+    this.store.commit(HOME_BATCH_KEY);
     this.committedSimilarityBatch = undefined;
     this.setState({
       phase: 'editing',
@@ -1076,14 +855,13 @@ export class SimilarSearchSession {
       canSearchDeeper: false,
       paretoChart: undefined,
     });
-    if (localIds.length > 0) await this.deps.rpc.restore({ localIds });
+    await this.store.discardBatches(keys);
   }
 
   dispose(): void {
     this.stopRun();
     this.transport?.dispose();
-    this.committedActiveKey = HOME_BATCH_KEY;
-    setSimilarBatchActive(false);
+    this.store.dispose();
     this.listeners.clear();
   }
 
@@ -1101,10 +879,6 @@ export class SimilarSearchSession {
   }
 
   private async removeBatches(): Promise<void> {
-    const localIds = this.state.batches.map((batch) => localIdOf(batch.key));
-    const home = this.homeLocalId;
-    this.homeLocalId = undefined;
-    if (localIds.length === 0) return;
-    await this.deps.rpc.restore({ localIds, ...(home ? { homeLocalId: home } : {}) });
+    await this.store.removeBatches(this.state.batches.map((batch) => batch.key));
   }
 }

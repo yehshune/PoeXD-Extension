@@ -35,3 +35,18 @@ export function subscribeSimilarBatchActive(listener: (active: boolean) => void)
   batchActiveListeners.add(listener);
   return () => batchActiveListeners.delete(listener);
 }
+
+/**
+ * 找相似合成批次在頁面上的可見狀態 port：工作階段只透過它登記 search id 與切換啟用旗標，
+ * 正式環境接上面的模組狀態（結果看板與排序讀取），測試可換成記憶體實作。
+ */
+export interface SimilarBatchVisibility {
+  markSearchId(searchId: string): void;
+  setActive(active: boolean): void;
+}
+
+/** 正式環境的 adapter：寫入結果看板與結果強化管線讀取的模組狀態 */
+export const pageSimilarBatchVisibility: SimilarBatchVisibility = {
+  markSearchId: markSimilarSearchId,
+  setActive: setSimilarBatchActive,
+};

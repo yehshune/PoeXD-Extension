@@ -5,13 +5,9 @@
  */
 import { activeBudget, budgetAxisCurrency } from './budget';
 import { batchFilterRows, batchFiltersOf } from './batch-filters';
-import {
-  dominantListingCurrency,
-  listingPriceOf,
-  sameCurrencyConverter,
-  sameCurrencyPriceOf,
-  type CurrencyConverter,
-} from './currency';
+import { dominantListingCurrency, listingPriceOf } from './currency';
+import type { PriceAxisSources } from './price-axis';
+import { rankSimilarityBatch } from './ranking';
 import {
   baseCurrencyOf,
   buildSimilarSearchQuery,
@@ -41,7 +37,7 @@ import type {
   SimilarStrictResult,
 } from './run-types';
 import { defaultCandidateEvaluator, defaultWeightProvider } from './seams';
-import { orderBySimilarity, type ScoredResult } from './similarity';
+import type { ScoredResult } from './similarity';
 import type {
   SimilarCountFloor,
   SimilarCraftProbeTarget,
@@ -1186,36 +1182,29 @@ class SimilarRun {
     };
   }
 
-  /** 性價比與價格排序用的價格：有匯率時為神聖石，否則為同幣別價格軸 */
-  private orderingPriceOf(): ((entry: FetchedResult) => number | undefined) | undefined {
-    if (this.deps.priceInDivine) return this.deps.priceInDivine;
-    const currency = this.resolveSameCurrency();
-    return currency ? sameCurrencyPriceOf(currency) : undefined;
-  }
-
-  /** 性價比與價格排序時，Craft Plan 成本換算到同一條價格軸的換算 seam */
-  private orderingConverter(): CurrencyConverter | undefined {
-    if (this.deps.priceInDivine) return this.deps.convertToDivine;
-    const currency = this.resolveSameCurrency();
-    return currency ? sameCurrencyConverter(currency) : undefined;
+  /** 這次執行的價格來源（Price Axis）；同幣別只在沒有神聖石匯率時才需要判定 */
+  private pricingSources(): PriceAxisSources {
+    if (this.deps.priceInDivine) {
+      return {
+        divine: {
+          priceOf: this.deps.priceInDivine,
+          ...(this.deps.convertToDivine ? { convert: this.deps.convertToDivine } : {}),
+        },
+      };
+    }
+    const sameCurrency = this.resolveSameCurrency();
+    return sameCurrency ? { sameCurrency } : {};
   }
 
   private async addSimilarityBatch(): Promise<void> {
     if (this.fetched.size === 0) return;
     const entries = [...this.fetched.values()];
-    const evaluations = new Map(
-      await Promise.all(
-        entries.map(async (entry) => [entry.id, await this.evaluate(entry)] as const),
-      ),
-    );
-    const priceOf = this.orderingPriceOf();
-    const convertCost = this.orderingConverter();
-    const results = orderBySimilarity(this.draft, entries, {
-      englishStatText: this.deps.englishStatText,
+    await Promise.all(entries.map((entry) => this.evaluate(entry)));
+    const results = rankSimilarityBatch(this.draft, entries, {
       ...(this.deps.sortMode ? { sortMode: this.deps.sortMode } : {}),
-      ...(priceOf ? { priceOf } : {}),
-      ...(convertCost ? { convertCost } : {}),
-      evaluate: (entry) => evaluations.get(entry.id)!,
+      pricing: this.pricingSources(),
+      evaluations: this.evaluations,
+      englishStatText: this.deps.englishStatText,
     });
     this.pushBatch({
       key: 'similarity',
@@ -1256,6 +1245,7 @@ class SimilarRun {
       dropped: this.dropped,
       canSearchDeeper: this.computeCanSearchDeeper(reason),
       continuation: this.buildContinuation(),
+      evaluations: new Map(this.evaluations),
       ...(this.marketWeights ? { marketWeights: this.marketWeights } : {}),
       ...(priceAxis ? { priceAxis } : {}),
     };

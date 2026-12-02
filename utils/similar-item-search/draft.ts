@@ -144,3 +144,47 @@ export function createSimilarSearchDraft(
   };
   return withInitialPropertiesOff(draft, context);
 }
+
+/**
+ * 兩份草稿的搜尋條件是否相同（供面板判斷「重設條件」）：比較範圍、目標、容許值、比較模式、預算，
+ * 以及每條 stat／屬性的角色、門檻與上限；順序不同視為不同
+ */
+export function draftEquals(left: SimilarSearchDraft, right: SimilarSearchDraft): boolean {
+  if (
+    left.scope !== right.scope ||
+    left.goal !== right.goal ||
+    left.tolerance !== right.tolerance ||
+    left.weaponMode !== right.weaponMode ||
+    left.propertiesOff !== right.propertiesOff ||
+    left.budget?.max !== right.budget?.max ||
+    left.budget?.currency !== right.budget?.currency ||
+    left.stats.length !== right.stats.length ||
+    left.properties.length !== right.properties.length
+  ) {
+    return false;
+  }
+  const statsEqual = left.stats.every((a, i) => {
+    const b = right.stats[i];
+    return (
+      a.key === b.key &&
+      a.role === b.role &&
+      a.domain === b.domain &&
+      a.threshold === b.threshold &&
+      a.limit === b.limit &&
+      a.customized === b.customized
+    );
+  });
+  return (
+    statsEqual &&
+    left.properties.every((a, i) => {
+      const b = right.properties[i];
+      return (
+        a.id === b.id &&
+        a.enabled === b.enabled &&
+        a.threshold === b.threshold &&
+        a.limit === b.limit &&
+        a.customized === b.customized
+      );
+    })
+  );
+}

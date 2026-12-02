@@ -1,11 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  SimilarSearchSession,
-  type SimilarSessionDeps,
-} from '@/entrypoints/content/logic/similar-search-session';
+import { describe, expect, it, vi } from 'vitest';
+import { SimilarSearchSession } from '@/entrypoints/content/logic/similar-search-session';
 import type { DisposableSimilarTransport } from '@/entrypoints/content/logic/similar-search-transport';
 import { createCraftPlanner } from '@/utils/similar-item-search';
-import { setSimilarBatchActive } from '@/utils/similar-search-ids';
 import type { RpcOutcome } from '@/utils/cross-world-rpc';
 import type { SimilarShowBatchRequest, SimilarShowBatchResponse } from '@/utils/similar-search-rpc';
 import { TradeResultCache } from '@/utils/trade-result-cache';
@@ -15,11 +11,10 @@ import {
   chestBenchArtifact,
   craftCandidate,
 } from './helpers/craft-bench-fixtures';
+import { createFakeSimilarHost } from './helpers/similar-search-fakes';
 import { chestResult, englishStatText } from './helpers/similar-search-fixtures';
 
 const ANCHOR = { top: 10, left: 10, bottom: 40, right: 300 };
-
-afterEach(() => setSimilarBatchActive(false));
 
 /** 1 神聖石 = 150 混沌石；其他通貨沒有匯率 */
 const chaosOf = (currency: string, amount: number): number | undefined =>
@@ -87,26 +82,28 @@ function setup(version: 'poe1' | 'poe2', totals: number[], artifact = chestBench
       englishStatText,
     }),
   );
-  const deps: SimilarSessionDeps = {
+  const host = createFakeSimilarHost({
     version,
-    cache,
-    getLeague: () => 'Standard',
-    loadEnglishStats: async () => englishStatText,
-    readStatus: async () => 'available',
-    readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
-    loadPriceInDivine: async () => (currency, amount) => {
-      const chaos = chaosOf(currency, amount);
-      return chaos === undefined ? undefined : chaos / 150;
-    },
-    loadPriceInBase: async () => chaosOf,
-    loadCraftPlanner,
-    createTransport: () => transport,
     rpc,
-    notify: vi.fn(),
-    translate: (key) => key,
-  };
+    createTransport: () => transport,
+    assets: {
+      loadPriceInDivine: async () => (currency, amount) => {
+        const chaos = chaosOf(currency, amount);
+        return chaos === undefined ? undefined : chaos / 150;
+      },
+      loadPriceInBase: async () => chaosOf,
+      loadCraftPlanner,
+    },
+    page: {
+      cache,
+      getLeague: () => 'Standard',
+      readStatus: async () => 'available',
+      notify: vi.fn(),
+    },
+  });
+
   return {
-    session: new SimilarSearchSession(deps),
+    session: new SimilarSearchSession(host),
     transport,
     rpc,
     loadCraftPlanner,

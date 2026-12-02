@@ -6,10 +6,9 @@
  *   之後可加上 ΔDPS／ΔEHP。
  * 執行流程只透過這兩個介面取權重與分數，不需要知道實作。
  */
-import type { CraftPlan, CraftPlanner } from './craft-types';
 import type { CandidateEvaluator, FetchedResult, WeightProvider } from './run-types';
 import type { SimilarSearchDraft } from './types';
-import { scoreSimilarity, type SimilarityMark } from './similarity';
+import { scoreSimilarity } from './similarity';
 import { combineStatWeights, computeMarketWeights } from './weights';
 
 export const defaultWeightProvider: WeightProvider = {
@@ -25,31 +24,6 @@ export const defaultWeightProvider: WeightProvider = {
     };
   },
 };
-
-/**
- * 同步評估一件候選物品（與執行流程的預設評估一致）：PoE 1 有 CraftPlanner 時先找最佳 Craft Plan，
- * 再以加工後的狀態計分。執行流程之外（例如面板重排時補算）用它，避免漏掉 Craft Plan。
- */
-export function scoreCandidate(
-  draft: SimilarSearchDraft,
-  entry: FetchedResult,
-  options: {
-    englishStatText: (statId: string) => string | undefined;
-    craftPlanner?: CraftPlanner;
-  },
-): {
-  similarity: number;
-  excess: number;
-  marks: Record<string, SimilarityMark>;
-  craftPlan?: CraftPlan;
-} {
-  const craftPlan = draft.version === 'poe1' ? options.craftPlanner?.plan(draft, entry) : undefined;
-  const { similarity, excess, marks } = scoreSimilarity(draft, entry.item, {
-    englishStatText: options.englishStatText,
-    ...(craftPlan ? { projection: craftPlan.projection } : {}),
-  });
-  return { similarity, excess, marks, ...(craftPlan ? { craftPlan } : {}) };
-}
 
 export const defaultCandidateEvaluator: CandidateEvaluator = {
   evaluate(draft, entry, { englishStatText, craftPlan }) {
