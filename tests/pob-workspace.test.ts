@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
+import { pobPageLocation } from '@/components/sidebar/pob-workspace/fake-host';
 import { createPobWorkspace } from '@/components/sidebar/pob-workspace/workspace';
 import {
   createPobWorkspaceDeps,
@@ -69,6 +70,16 @@ describe('PoB Workspace', () => {
       // 胸甲仍在新代碼裡，預覽維持開啟
       expect(workspace.preview.active.value?.row.key).toBe(key);
       expect(workspace.preview.isDraftModified.value).toBe(false);
+    });
+
+    it('目前頁面不是可存回的搜尋時，存回失敗且草稿保留', async () => {
+      const { workspace, host, build, plate, draftPlate } = await setup();
+      draftPlate();
+      host.state.location = pobPageLocation('https://www.pathofexile.com/trade/search/Standard');
+
+      expect(workspace.actions.saveCurrentSearch(build().id, plate())).toBe(false);
+      expect(host.state.toasts.at(-1)?.tone).toBe('error');
+      expect(workspace.preview.isDraftModified.value).toBe(true);
     });
 
     it('刪除 build：確認後才刪，該 build 的草稿一併清掉；取消則保留', async () => {

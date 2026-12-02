@@ -71,9 +71,11 @@ export function createPobWorkspace<TAnchor = unknown>(
     builds.resetSearch(buildId, key);
   };
 
+  /** 存回失敗（目前頁面不是同版本的搜尋）時已存條件沒變，草稿保留 */
   const saveCurrentSearch = (buildId: string, entry: ShoppingEntry) => {
-    session.clearDraft(buildId, entry.key);
-    return builds.saveCurrentSearch(buildId, entry);
+    const saved = builds.saveCurrentSearch(buildId, entry);
+    if (saved) session.clearDraft(buildId, entry.key);
+    return saved;
   };
 
   const removeEntry = (buildId: string, key: string) => {

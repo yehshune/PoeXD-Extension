@@ -22,6 +22,7 @@ _Avoid_: Bookmark pane logic, bookmark composables
 
 **PoB Workspace**:
 The single module behind the Sidebar PoB shopping list pane. It owns:
+
 - imported PoB build persistence and cross-tab sync
 - the per-build list projection (categories, list/gear view, group collapse)
 - the hover/pin preview with its unsaved search drafts
