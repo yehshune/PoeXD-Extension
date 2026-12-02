@@ -240,6 +240,9 @@ describe('createTwoColumnLayoutController', () => {
     expect(css).toContain('height: 100vh !important;');
     expect(css).toContain('overflow-y: auto !important;');
     expect(css).toContain('.results > .row.row-total');
+    expect(css).toContain('min-height: 51px !important;');
+    expect(css).toContain('.results > .row.row-total > .poexd-total-controls');
+    expect(css).toContain('top: 10px !important;');
     expect(css).toContain('.results.compact:not(.two) .resultset');
     expect(css).toContain('.search-advanced-items.exchange > .search-advanced-pane');
     expect(css).toContain('.resultset.exchange > .row.exchange');

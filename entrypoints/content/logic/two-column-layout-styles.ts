@@ -657,17 +657,29 @@ export function buildTwoColumnLayoutCss(): string {
       scrollbar-color: oklch(0.36 0.01 250) transparent !important;
     }
 
-    /* 結果頂部總數／排序／看板列：純不透明深色底（避免毛玻璃濾鏡重繪），滿寬固定於右欄頂端 */
+    /* 結果頂部總數／排序／看板列：純不透明深色底（避免毛玻璃濾鏡重繪），滿寬固定於右欄頂端，
+       高度對齊左欄單列搜尋列（51px）並將頂部按鈕下移置中，避免操作左上排列／排序鈕時誤觸上方收合 Logo */
     ${ACTIVE_SCOPE} #trade .results > .row.row-total {
       position: sticky !important;
       top: 0 !important;
       z-index: 12 !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
       width: 100% !important;
+      min-height: 51px !important;
       max-width: none !important;
       margin: 0 !important;
+      padding: 10px 0 !important;
       box-sizing: border-box !important;
       background: oklch(0.115 0.005 250) !important;
       border-bottom: 1px solid oklch(0.24 0.008 250) !important;
+    }
+
+    ${ACTIVE_SCOPE} #trade .results > .row.row-total > .poexd-total-controls,
+    ${ACTIVE_SCOPE} #trade .results > .row.row-total > .poexd-board-shortcut,
+    ${ACTIVE_SCOPE} #trade .results > .row.row-total > .layout-btn {
+      top: 10px !important;
     }
 
     ${ACTIVE_SCOPE} #trade .results > .controls {
