@@ -15,7 +15,7 @@ The extension consumes that output only through `pnpm data:sync` (`scripts/sync-
 - **Keep the Trade generators in the extension**: rejected; the same official sources and validation rules were split across two repositories in two languages, the extension's weekly workflow refreshed only `trade-filters` while Market Translation was refreshed by hand, and nothing guaranteed that files from one batch were built together.
 - **Sync from the jsDelivr branch URL**: rejected; jsDelivr caches branch URLs for up to a week and can serve a mix of old and new files. Pinning a commit SHA and fetching from GitHub raw gives a consistent snapshot.
 - **Copy files from a local `git archive` of `gh-pages`**: rejected; on Windows with `core.autocrlf=true` it rewrites line endings and the hashes no longer match the manifest.
-- **Load data remotely at runtime so users get new translations without an extension update**: deferred, not rejected. The manifest and batch metadata are designed so a later phase can verify remote data at runtime, but it needs a new `host_permissions` entry, which makes Chrome disable the extension on update until the user re-approves it, and a privacy policy update (see ADR-0012).
+- **Load data remotely at runtime so users get new translations without an extension update**: deferred here, now proposed as Data Update (ADR-0022). This entry used to say it needs a new `host_permissions` entry. It does not: the data is public and served with CORS, so the background can fetch it without one. It still needs a privacy policy update.
 
 ## Consequences
 

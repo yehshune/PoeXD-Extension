@@ -1,0 +1,62 @@
+---
+status: proposed
+---
+
+# Data Update overlays Bundled Data between releases
+
+Bundled Data reaches users only with an extension release (ADR-0013), so after a game patch the game-client layer lags until we sync, release and pass store review. That layer covers item names, Game Wording, result-row labels and tiers, and it has no official runtime source (ADR-0014). Live Trade Data and the Market Translation cache already keep the Trade layer current, so the gap is specifically the game-client layer. Example: v1.14.0 shows "Originator's Exalted Orb" in English on the Taiwan realm, while the next sync already has 開創者的崇高石. We add **Data Update (遊戲資料更新)**. The extension fetches newer poexd-data publishes on its own and uses them in place of Bundled Data, a whole batch at a time. It is on by default and can be turned off in settings.
+
+## Decision
+
+- **Scope.** The mechanism works for any consistency batch, but only the batches we enable get updated. Phase 1 enables `poe1/game` and `poe2/game` as they are. The batches are not split, because each locale's `stats.json` is index-aligned to `mods-tiers.json` (ADR-0019), so affix wording cannot update without tiers. Mercenary, Trade filters, Market Translation and folder icons follow later. Data only, never logic. Chrome Web Store MV3 policy allows that as long as the extension's full behaviour is in the package.
+- **Size.** For the Display Locale plus `en`, a full Phase 1 batch is about 1.9 MB (`poe1/game`) and 1.5 MB (`poe2/game`) gzip-compressed, 9.2 MB and 6.1 MB uncompressed. The largest single file is under 4 MB. Because files are content-addressed, a later update downloads only the files whose hash changed.
+- **Hosting.**
+  - Primary source: Cloudflare Pages on `*.pages.dev`. Static requests are not metered on the free plan, and its limits (20,000 files per site, 25 MiB per file) leave ample room: one publish is about 130 files, and 30 days of retained blobs stay far below the file limit.
+  - Fallback: GitHub Pages (`poexd-data-dist`), which we already publish. It has a soft bandwidth limit of about 100 GB a month and fixed cache headers, so it cannot carry all traffic on its own, but it is enough when the primary fails.
+  - Both mirrors use the same layout. Files are content-addressed (`blobs/<sha256>.json`), so unchanged files are shared between publishes. On Cloudflare a `_headers` file marks blobs `immutable` and gives the manifest a short cache lifetime.
+  - We keep every blob that a manifest from the last 30 days references. `scripts/sync-data.mjs` reads the same layout.
+  - All responses send `Access-Control-Allow-Origin: *`. GitHub Pages does so by default; on Cloudflare it is set in `_headers`.
+  - No custom domain for now: the fallback to Bundled Data covers mainland China, where neither host is reliable.
+- **Trust.**
+  - poexd-data's CI signs `manifest.json` with ECDSA P-256. The private key is a CI secret with an offline backup.
+  - The extension ships two public keys, current and standby, and accepts either. Rotating the key therefore needs no gap in service.
+  - A response that is not the expected JSON, such as an HTML challenge or error page from a host or network in between, is rejected before hashing.
+  - Every file is checked against its sha256 in the manifest, then each batch is checked for consistency with the same rules as `sync-data.mjs`: one patch, aligned indexes.
+- **Compatibility.**
+  - The manifest carries a `schemaVersion` per batch, plus `minExtensionVersion` and `generatedAt`.
+  - An extension that cannot read a batch skips it silently. The settings page says newer data needs an update.
+  - A Data Update is used only when it is newer than the batch's Bundled Data. After an extension update ships newer Bundled Data, older Data Updates are dropped.
+  - Raising `minExtensionVersion` is the kill switch for an extension version that mishandles Data Updates.
+- **Fetching.**
+  - Only the background service worker fetches, and never while a Trade page is loading.
+  - A check runs when the service worker starts, or when a Trade page of a game version opens, if the last check for that game version is more than 6 hours old. There is no periodic timer, so users who are not trading generate no requests.
+  - It downloads only the Display Locale plus `en`, and only for game versions whose Trade page the user has opened. A file whose sha256 is already stored is not downloaded again.
+  - Downloaded files go to `chrome.storage.local`. The index that activates a batch is written last, so a failed update never activates a partial batch.
+  - Any failure keeps the current state, and no data about the user is sent.
+- **Reading.**
+  - A Data Update takes Bundled Data's place in every existing fallback chain: Live Trade Data → Market Translation cache → Data Update → Bundled Data. Features and the Trade Label Resolver do not know it exists.
+  - A batch is active only when every file it needs for the current Display Locale has arrived. Otherwise the whole batch reads Bundled Data, so files from different publishes are never mixed, for example `en` from one publish and `zh-TW` from another.
+- **Permissions and privacy.**
+  - No new permission. `unlimitedStorage` is already declared. No `host_permissions` entry is needed, because the data is public and served with CORS, so Chrome does not disable the extension on update.
+  - `PRIVACY.md` names Cloudflare Pages and GitHub Pages and says they see the user's IP address.
+  - Turning the setting off deletes downloaded Data Updates. "還原內建資料" clears them once.
+  - Settings shows each batch's source and patch, with a "立即檢查" button.
+
+## Considered Options
+
+- **Keep data bundled-only (ADR-0013)**: rejected for the game-client layer. Releases are frequent today, but the lag is worst at league launch, Edge review can take a week, and in maintenance mode data would stop reaching users entirely.
+- **Split `poe*/game` into wording and tier batches and enable only wording**: rejected. Affix Game Wording (`stats.json`) has to stay with `mods-tiers.json`, the split needs catalog, validator and sync changes, and recent patch syncs needed no runtime code changes anyway. A brand-new item category still needs a release, and until then an older extension just doesn't show it.
+- **Serve files from `raw.githubusercontent.com`**: rejected. GitHub tightened rate limits for unauthenticated raw downloads in 2025, and users have reported 429 responses that correlate with a Chinese `Accept-Language`, which is our audience. A branch URL is not an atomic snapshot of one publish, and the cache headers cannot be controlled.
+- **GitHub Pages as the only host**: rejected. Its soft bandwidth limit would be exceeded as users grow, and it cannot mark content-addressed blobs `immutable`. It stays as the fallback.
+- **Add the CDN to `host_permissions`**: rejected. A new host warning makes Chrome disable the extension until the user re-approves it, and CORS makes the permission unnecessary.
+- **Periodic checks with `chrome.alarms`**: rejected. It adds a permission and wakes the extension for users who are not trading, while a check on service worker start or Trade page open, with a 6-hour minimum interval, reaches active users just as quickly.
+- **Store Data Updates in IndexedDB**: rejected. Content scripts, the main readers through `loadExtensionJson`, run in the page's origin and cannot read the extension's IndexedDB. `chrome.storage.local` with `unlimitedStorage` is readable from both.
+- **jsDelivr as the host**: rejected. Branch caching serves stale or mixed snapshots (ADR-0013), and it no longer has mainland China nodes.
+- **Unsigned manifest, or per-file hashes only**: rejected. A hash list published next to the files proves only that they match each other; a compromised host account could replace the data together with its hashes. The signature removes host trust from the chain and lets us add mirrors later, for example Hong Kong object storage for China.
+- **Opt-in (off by default)**: rejected. Almost nobody would enable it, and it sends nothing beyond the request itself.
+
+## Consequences
+
+- To be verified before implementation: that background `fetch` works with CORS alone, without `host_permissions`, in Chrome, Edge and Firefox, and how fast `chrome.storage.local` reads large shards compared with fetching packaged files. If reads are too slow, the background parses once and serves the data in memory; the rest of this decision stands.
+- poexd-data's deploy workflow gains a Cloudflare Pages deploy (a Cloudflare account and an API token as a CI secret), signing, content-addressed publishing with a `_headers` file, and blob retention. `sync-data.mjs` switches to the new layout.
+- Once Data Update ships, a change to a data file's shape must bump that batch's `schemaVersion`. Recent examples of such changes are the ModFamily groups and curated mod tags added to `mods-tiers.json` and the magic and rare name parts added to `result-labels.json`. Without the bump, extensions already installed would read data they do not understand.
