@@ -1,31 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  MARKET_LIVE_ERROR_COOLDOWN_MS,
   createMarketTranslationLiveService,
   type MarketLiveHttpClient,
-  type MarketLiveStorage,
 } from '@/utils/market-translation-live';
 import {
-  MARKET_LIVE_ALL_CACHE_KEYS,
+  MARKET_LIVE_ERROR_COOLDOWN_MS,
   MARKET_LIVE_TTL_MS,
-  clearMarketTranslationLiveCache,
-  getMarketLiveDataCacheKey,
-  getMarketLiveEnglishCacheKey,
-  getMarketLiveErrorCacheKey,
-  getMarketLiveUiCacheKey,
-  mergeMarketTradeDictionary,
-  mergeMarketUiStrings,
+  createMarketLiveCache,
+  type MarketLiveCacheStorage,
 } from '@/utils/market-live-cache';
-import {
-  alignLiveStatsWithEnglish,
-  alignLiveTradeItemsWithEnglish,
-  parseOfficialEnglishTradeItems,
-  parseOfficialTradeFilters,
-  parseOfficialTradeItems,
-  parseOfficialTradeStatic,
-  parseOfficialTradeStats,
-  parseOfficialTranslateJs,
-} from '@/utils/market-live-parsers';
 
 function buildTranslateJs(count = 110, extraLines: string[] = []): string {
   const lines = [
@@ -47,7 +30,7 @@ function buildTranslateJs(count = 110, extraLines: string[] = []): string {
 function buildStatsResponse(
   count = 510,
   label = '偽屬性',
-  options: { prefix?: string; dupCount?: number } = {},
+  options: { prefix?: string; dupCount?: number; extraGroups?: unknown[] } = {},
 ) {
   const prefix = options.prefix ?? '詞綴';
   const dupCount = options.dupCount ?? 2;
@@ -72,6 +55,7 @@ function buildStatsResponse(
     result: [
       { id: 'pseudo', label, entries },
       { id: 'explicit', label: '隨機屬性', entries: explicitEntries },
+      ...(options.extraGroups ?? []),
     ],
   };
 }
@@ -132,13 +116,18 @@ function buildStaticResponse() {
   };
 }
 
-function buildFiltersResponse() {
-  const filters = Array.from({ length: 10 }, (_, i) => ({ id: `field_${i}`, text: `欄位 ${i}` }));
+function buildFiltersResponse(options: { fieldPrefix?: string; groupTitle?: string } = {}) {
+  const fieldPrefix = options.fieldPrefix ?? '欄位';
+  const groupTitle = options.groupTitle ?? '類別過濾';
+  const filters = Array.from({ length: 10 }, (_, i) => ({
+    id: `field_${i}`,
+    text: `${fieldPrefix} ${i}`,
+  }));
   return {
     result: [
       {
         id: 'type_filters',
-        title: '類別過濾',
+        title: groupTitle,
         filters: [
           {
             id: 'sale_type',
@@ -208,13 +197,12 @@ function buildEnglishItemsResponse() {
   };
 }
 
-function createMemoryStorage(initial: Record<string, unknown> = {}): MarketLiveStorage {
+function createMemoryStorage(initial: Record<string, unknown> = {}) {
   const store: Record<string, unknown> = { ...initial };
-  return {
+  const storage: MarketLiveCacheStorage = {
     get: vi.fn(async (keys) => {
-      const list = Array.isArray(keys) ? keys : [keys];
       const result: Record<string, unknown> = {};
-      for (const k of list) {
+      for (const k of keys) {
         if (k in store) result[k] = store[k];
       }
       return result;
@@ -222,7 +210,13 @@ function createMemoryStorage(initial: Record<string, unknown> = {}): MarketLiveS
     set: vi.fn(async (items) => {
       Object.assign(store, items);
     }),
+    remove: vi.fn(async (keys) => {
+      for (const k of keys) {
+        delete store[k];
+      }
+    }),
   };
+  return { store, storage };
 }
 
 function okResponse(body: unknown): Pick<Response, 'ok' | 'status' | 'text' | 'json'> {
@@ -234,38 +228,113 @@ function okResponse(body: unknown): Pick<Response, 'ok' | 'status' | 'text' | 'j
   };
 }
 
-describe('parseOfficialTranslateJs', () => {
-  it('嚴格解析官方 __ 字典，處理跳脫字元並略過未翻譯鍵', () => {
-    const parsed = parseOfficialTranslateJs(buildTranslateJs());
-    expect(parsed).not.toBeNull();
-    expect(parsed?.['Search Listed Items']).toBe('搜尋道具');
-    expect(parsed?.["Gemcutter's Prism"]).toBe('珠寶匠的稜鏡');
-    expect(parsed?.Escaped).toBe("第一行\n第二行\\'引號!");
-    expect(parsed?.Same).toBeUndefined();
+function failResponse(status = 503): Pick<Response, 'ok' | 'status' | 'text' | 'json'> {
+  return {
+    ok: false,
+    status,
+    text: async () => '',
+    json: async () => ({}),
+  };
+}
+
+function createTwHttp(overrides: Partial<Record<string, unknown>> = {}) {
+  const defaults: Record<string, unknown> = {
+    'https://webtw.poecdn.com/js/translate.zh_TW.js': buildTranslateJs(),
+    'https://pathofexile.tw/api/trade/data/stats': buildStatsResponse(),
+    'https://pathofexile.tw/api/trade/data/static': buildStaticResponse(),
+    'https://pathofexile.tw/api/trade/data/filters': buildFiltersResponse(),
+    'https://pathofexile.tw/api/trade/data/items': buildItemsResponse(),
+    'https://www.pathofexile.com/api/trade/data/stats': buildEnglishStatsResponse(),
+    'https://www.pathofexile.com/api/trade/data/filters': buildEnglishFiltersResponse(),
+    'https://www.pathofexile.com/api/trade/data/items': buildEnglishItemsResponse(),
+  };
+  const responses = { ...defaults, ...overrides };
+  return vi.fn<MarketLiveHttpClient>(async (url) => {
+    if (url in responses) return okResponse(responses[url]);
+    throw new Error(`unexpected ${url}`);
+  });
+}
+
+describe('createMarketTranslationLiveService', () => {
+  it('解析官方 translate.js（含跳脫字元與雙引號、略過未翻譯鍵）並拒絕 HTML、非法腳本、過少條目與純英文', async () => {
+    const { storage } = createMemoryStorage();
+    const cache = createMarketLiveCache({ storage, now: () => 1_000_000 });
+    const service = createMarketTranslationLiveService({ cache, http: createTwHttp() });
+
+    await service.refresh({ version: 'poe1', locale: 'zh-TW' });
+    const uiRead = await cache.readUi('zh-TW');
+    expect(uiRead.strings?.['Search Listed Items']).toBe('搜尋道具');
+    expect(uiRead.strings?.["Gemcutter's Prism"]).toBe('珠寶匠的稜鏡');
+    expect(uiRead.strings?.Escaped).toBe("第一行\n第二行\\'引號!");
+    expect(uiRead.strings?.Same).toBeUndefined();
+
+    const invalidUiPayloads = [
+      '<html><body>cf</body></html>',
+      buildTranslateJs(110, ['alert(1);']),
+      buildTranslateJs(5),
+      Array.from({ length: 120 }, (_, i) => `__['K${i}'] = 'V${i}';`).join('\n'),
+    ];
+    for (const badUi of invalidUiPayloads) {
+      const freshStorage = createMemoryStorage().storage;
+      const freshCache = createMarketLiveCache({ storage: freshStorage, now: () => 1_000_000 });
+      const res = await createMarketTranslationLiveService({
+        cache: freshCache,
+        http: createTwHttp({ 'https://webtw.poecdn.com/js/translate.zh_TW.js': badUi }),
+      }).refresh({ version: 'poe1', locale: 'zh-TW' });
+      expect(res.ok && res.sources).not.toContain('ui');
+      expect((await freshCache.readUi('zh-TW')).entry).toBeNull();
+    }
   });
 
-  it('拒絕 HTML、非賦值腳本、純英文或過少條目', () => {
-    expect(parseOfficialTranslateJs('<html><body>cf</body></html>')).toBeNull();
-    expect(parseOfficialTranslateJs(buildTranslateJs(110, ['alert(1);']))).toBeNull();
-    expect(parseOfficialTranslateJs(buildTranslateJs(5))).toBeNull();
-    const englishOnly = Array.from({ length: 120 }, (_, i) => `__['K${i}'] = 'V${i}';`).join('\n');
-    expect(parseOfficialTranslateJs(englishOnly)).toBeNull();
-  });
-});
-
-describe('parseOfficialTrade{Stats,Static,Filters}', () => {
-  it('stats 保留重複 id 順序為陣列，並解析選項文字', () => {
-    const parsed = parseOfficialTradeStats(buildStatsResponse());
-    expect(parsed?.labels.pseudo).toBe('偽屬性');
-    expect(parsed?.stats['pseudo.pseudo_total_life']).toBe('+# 最大生命');
-    expect(parsed?.stats['explicit.stat_dup']).toEqual([
+  it('解析並依國際服英文對齊 stats：保留同次數重複 id 與選項、略過次數不符或單服 id、拒絕退回英文回應', async () => {
+    // 1) 同次數重複 id 與選項、非中文群組標題仍通過，且 static 略過 sep 分隔列
+    const baseCache = createMarketLiveCache({
+      storage: createMemoryStorage().storage,
+      now: () => 1_000_000,
+    });
+    await createMarketTranslationLiveService({
+      cache: baseCache,
+      http: createTwHttp({
+        'https://pathofexile.tw/api/trade/data/stats': buildStatsResponse(510, 'Pseudo'),
+      }),
+    }).refresh({ version: 'poe1', locale: 'zh-TW' });
+    const baseData = (await baseCache.readData('poe1', 'zh-TW')).entry;
+    expect(baseData?.stats?.stats['pseudo.pseudo_total_life']).toBe('+# 最大生命');
+    expect(baseData?.stats?.stats['explicit.stat_dup']).toEqual([
       '魔法怪物增加 #%',
       '增加 #% 地圖中魔法怪物數量 (1)',
     ]);
-    expect(parsed?.options['pseudo.pseudo_searing_implicit_tier']).toEqual({ '1': '低階' });
-    expect(parseOfficialTradeStats(buildStatsResponse(510, 'Pseudo'))).not.toBeNull();
-    expect(
-      parseOfficialTradeStats({
+    expect(baseData?.stats?.options['pseudo.pseudo_searing_implicit_tier']).toEqual({
+      '1': '低階',
+    });
+    expect(baseData?.static?.entries.Currency.curr_0).toBe('通貨 0');
+    expect(baseData?.static?.entries.Currency.sep).toBeUndefined();
+
+    // 2) 重複 id 次數不同 (1 vs 2) 與不存在於國際服的 id 皆略過
+    const mismatchCache = createMarketLiveCache({
+      storage: createMemoryStorage().storage,
+      now: () => 1_000_000,
+    });
+    await createMarketTranslationLiveService({
+      cache: mismatchCache,
+      http: createTwHttp({
+        'https://pathofexile.tw/api/trade/data/stats': buildStatsResponse(510, '偽屬性', {
+          dupCount: 1,
+          extraGroups: [
+            { id: 'extra', label: '額外', entries: [{ id: 'realm.only', text: '僅此服存在' }] },
+          ],
+        }),
+      }),
+    }).refresh({ version: 'poe1', locale: 'zh-TW' });
+    const mismatchStats = (await mismatchCache.readData('poe1', 'zh-TW')).entry?.stats?.stats;
+    expect(mismatchStats?.['explicit.stat_dup']).toBeUndefined();
+    expect(mismatchStats?.['realm.only']).toBeUndefined();
+    expect(mismatchStats?.['pseudo.pseudo_total_life']).toBe('+# 最大生命');
+
+    // 3) 與英文完全相同超過 50% 或純英文 stats 整份拒絕
+    for (const badStats of [
+      buildStatsResponse(510, 'Pseudo', { prefix: 'Mod' }),
+      {
         result: [
           {
             id: 'pseudo',
@@ -273,233 +342,255 @@ describe('parseOfficialTrade{Stats,Static,Filters}', () => {
             entries: Array.from({ length: 500 }, (_, i) => ({ id: `p${i}`, text: `Stat ${i}` })),
           },
         ],
-      }),
-    ).toBeNull();
+      },
+    ]) {
+      const badCache = createMarketLiveCache({
+        storage: createMemoryStorage().storage,
+        now: () => 1_000_000,
+      });
+      const res = await createMarketTranslationLiveService({
+        cache: badCache,
+        http: createTwHttp({ 'https://pathofexile.tw/api/trade/data/stats': badStats }),
+      }).refresh({ version: 'poe1', locale: 'zh-TW' });
+      expect(res.ok && res.sources).not.toContain('stats');
+      expect((await badCache.readData('poe1', 'zh-TW')).entry?.stats).toBeUndefined();
+    }
   });
 
-  it('alignLiveStatsWithEnglish 僅保留國際服同出現次數 id 並拒絕超過 50% 為英文的回應', () => {
-    const enStats = buildEnglishStatsResponse()
-      .result.flatMap((g) => g.entries)
-      .reduce<Record<string, string | string[]>>((acc, entry) => {
-        const prev = acc[entry.id];
-        acc[entry.id] = prev
-          ? Array.isArray(prev)
-            ? [...prev, entry.text]
-            : [prev, entry.text]
-          : entry.text;
-        return acc;
-      }, {});
+  it('解析 filters 並拒絕純英文或超過半數與英文相同的回應', async () => {
+    const validCache = createMarketLiveCache({
+      storage: createMemoryStorage().storage,
+      now: () => 1_000_000,
+    });
+    await createMarketTranslationLiveService({
+      cache: validCache,
+      http: createTwHttp(),
+    }).refresh({ version: 'poe1', locale: 'zh-TW' });
+    const filters = (await validCache.readData('poe1', 'zh-TW')).entry?.filters;
+    expect(filters?.groups.type_filters).toBe('類別過濾');
+    expect(filters?.options.sale_type).toEqual({ priced: '直購價' });
 
-    // 1) 重複 id 出現次數不同 (1 vs 2) 與不存在於國際服的 id 皆應略過
-    const mismatched = parseOfficialTradeStats({
-      result: [
-        ...buildStatsResponse(510, '偽屬性', { dupCount: 1 }).result,
-        { id: 'extra', label: '額外', entries: [{ id: 'realm.only', text: '僅此服存在' }] },
-      ],
-    })!;
-    const aligned = alignLiveStatsWithEnglish(mismatched, enStats);
-    expect(aligned).not.toBeNull();
-    expect(aligned?.stats['explicit.stat_dup']).toBeUndefined();
-    expect(aligned?.stats['realm.only']).toBeUndefined();
-    expect(aligned?.stats['pseudo.pseudo_total_life']).toBe('+# 最大生命');
-
-    // 2) 重複 id 次數相同 (2 vs 2) 則保留
-    const matched = parseOfficialTradeStats(buildStatsResponse())!;
-    expect(alignLiveStatsWithEnglish(matched, enStats)?.stats['explicit.stat_dup']).toEqual([
-      '魔法怪物增加 #%',
-      '增加 #% 地圖中魔法怪物數量 (1)',
-    ]);
-
-    // 3) 與英文完全相同超過 50% 時整份拒絕（即使含有少量中文詞綴）
-    const mostlyEnglish = parseOfficialTradeStats(
-      buildStatsResponse(510, 'Pseudo', { prefix: 'Mod' }),
-    )!;
-    expect(alignLiveStatsWithEnglish(mostlyEnglish, enStats)).toBeNull();
-  });
-
-  it('static 依群組收錄條目並略過 sep 分隔列', () => {
-    const parsed = parseOfficialTradeStatic(buildStaticResponse());
-    expect(parsed?.labels.Currency).toBe('通貨');
-    expect(parsed?.entries.Currency.curr_0).toBe('通貨 0');
-    expect(parsed?.entries.Currency.sep).toBeUndefined();
-  });
-
-  it('filters 沿用 parseLiveTradeFilters 並拒絕純英文回應', () => {
-    const parsed = parseOfficialTradeFilters(buildFiltersResponse());
-    expect(parsed?.groups.type_filters).toBe('類別過濾');
-    expect(parsed?.options.sale_type).toEqual({ priced: '直購價' });
-
-    const english = {
+    const pureEnglishFilters = {
       result: [
         {
           id: 'type_filters',
           title: 'Type Filters',
-          filters: Array.from({ length: 10 }, (_, i) => ({ id: `f_${i}`, text: `Field ${i}` })),
+          filters: Array.from({ length: 10 }, (_, i) => ({ id: `field_${i}`, text: `Field ${i}` })),
         },
       ],
     };
-    expect(parseOfficialTradeFilters(english)).toBeNull();
+    const mostlyEnglishFilters = buildFiltersResponse({
+      fieldPrefix: 'Field',
+      groupTitle: '類別過濾',
+    });
+
+    for (const badFilters of [pureEnglishFilters, mostlyEnglishFilters]) {
+      const badCache = createMarketLiveCache({
+        storage: createMemoryStorage().storage,
+        now: () => 1_000_000,
+      });
+      const res = await createMarketTranslationLiveService({
+        cache: badCache,
+        http: createTwHttp({ 'https://pathofexile.tw/api/trade/data/filters': badFilters }),
+      }).refresh({ version: 'poe1', locale: 'zh-TW' });
+      expect(res.ok && res.sources).not.toContain('filters');
+      expect((await badCache.readData('poe1', 'zh-TW')).entry?.filters).toBeUndefined();
+    }
   });
 
-  it('items 依英文比對只收錄跨服代碼 discEntries 與 legacy 後綴，拒絕英文回應', () => {
-    const raw = parseOfficialTradeItems(buildItemsResponse());
-    const en = parseOfficialEnglishTradeItems(buildEnglishItemsResponse());
-    expect(raw).not.toBeNull();
-    expect(en).not.toBeNull();
-    expect(alignLiveTradeItemsWithEnglish(raw!, en!)).toEqual({
+  it('依英文比對 items 的 disc 群組與已翻譯後綴，拒絕退回英文的項目與後綴', async () => {
+    // 1) 完整 items：保留跨服代碼 discEntries 與 legacy 後綴
+    const fullCache = createMarketLiveCache({
+      storage: createMemoryStorage().storage,
+      now: () => 1_000_000,
+    });
+    await createMarketTranslationLiveService({
+      cache: fullCache,
+      http: createTwHttp(),
+    }).refresh({ version: 'poe1', locale: 'zh-TW' });
+    expect((await fullCache.readData('poe1', 'zh-TW')).entry?.tradeItems).toEqual({
       discEntries: { mercenary_warrant: { Crit1HShadowPhysSpell: '傭兵委任狀（刃法師）' } },
       discSuffixes: { legacy: ' (舊版)' },
     });
 
-    // PoE 2 僅有 legacy 後綴而無跨服代碼 discEntries 時仍通過
-    const poe2Raw = parseOfficialTradeItems({
-      result: [
-        {
-          id: 'accessory',
-          entries: [
+    // 2) PoE 2 僅有 legacy 後綴而無跨服代碼 discEntries，且過濾退回英文的 alt_x 後綴
+    const suffixOnlyCache = createMarketLiveCache({
+      storage: createMemoryStorage().storage,
+      now: () => 1_000_000,
+    });
+    await createMarketTranslationLiveService({
+      cache: suffixOnlyCache,
+      http: createTwHttp({
+        'https://pathofexile.tw/api/trade/data/items': {
+          result: [
             {
-              type: '金光戒指',
-              name: '貪慾之記',
-              text: '貪慾之記 金光戒指 (舊版)',
-              disc: 'legacy',
+              id: 'accessory',
+              entries: [
+                {
+                  type: '金光戒指',
+                  name: '貪慾之記',
+                  text: '貪慾之記 金光戒指 (舊版)',
+                  disc: 'legacy',
+                },
+                {
+                  type: '寶石',
+                  name: '技能',
+                  text: '技能 寶石 (Alternate)',
+                  disc: 'alt_x',
+                },
+              ],
             },
           ],
         },
-      ],
-    });
-    expect(alignLiveTradeItemsWithEnglish(poe2Raw!, en!)).toEqual({
+      }),
+    }).refresh({ version: 'poe1', locale: 'zh-TW' });
+    expect((await suffixOnlyCache.readData('poe1', 'zh-TW')).entry?.tradeItems).toEqual({
       discEntries: {},
       discSuffixes: { legacy: ' (舊版)' },
     });
 
-    // 只收已翻譯的後綴：alt_x 退回英文時不覆蓋內建中文後綴；沒有任何可用內容時不更新
-    expect(
-      alignLiveTradeItemsWithEnglish(
-        { byDisc: {}, discSuffixes: { legacy: ' (舊版)', alt_x: ' (Alternate)' } },
-        en!,
-      ),
-    ).toEqual({ discEntries: {}, discSuffixes: { legacy: ' (舊版)' } });
-    expect(
-      alignLiveTradeItemsWithEnglish({ byDisc: {}, discSuffixes: { alt_x: ' (Alternate)' } }, en!),
-    ).toBeNull();
-
-    // 目標網域退回英文時拒絕
-    expect(parseOfficialTradeItems(buildEnglishItemsResponse())).toBeNull();
-    expect(
-      alignLiveTradeItemsWithEnglish(
-        {
-          byDisc: { legacy: [{ type: 'Gold Ring', text: 'Andvarius Gold Ring (Legacy)' }] },
-          discSuffixes: { legacy: ' (Legacy)' },
-        },
-        en!,
-      ),
-    ).toBeNull();
+    // 3) 目標網域退回英文（純英文或 legacy 後綴退回英文）時拒絕更新 items
+    for (const badItems of [
+      buildEnglishItemsResponse(),
+      {
+        result: [
+          {
+            id: 'map',
+            entries: [
+              {
+                type: '金光戒指',
+                name: '貪慾之記',
+                text: '貪慾之記 金光戒指 (Legacy)',
+                disc: 'legacy',
+              },
+            ],
+          },
+        ],
+      },
+    ]) {
+      const badCache = createMarketLiveCache({
+        storage: createMemoryStorage().storage,
+        now: () => 1_000_000,
+      });
+      const res = await createMarketTranslationLiveService({
+        cache: badCache,
+        http: createTwHttp({ 'https://pathofexile.tw/api/trade/data/items': badItems }),
+      }).refresh({ version: 'poe1', locale: 'zh-TW' });
+      expect(res.ok && res.sources).not.toContain('items');
+      expect((await badCache.readData('poe1', 'zh-TW')).entry?.tradeItems).toBeUndefined();
+    }
   });
-});
 
-function createTwHttp() {
-  return vi.fn<MarketLiveHttpClient>(async (url) => {
-    if (url === 'https://webtw.poecdn.com/js/translate.zh_TW.js')
-      return okResponse(buildTranslateJs());
-    if (url === 'https://pathofexile.tw/api/trade/data/stats')
-      return okResponse(buildStatsResponse());
-    if (url === 'https://pathofexile.tw/api/trade/data/static')
-      return okResponse(buildStaticResponse());
-    if (url === 'https://pathofexile.tw/api/trade/data/filters')
-      return okResponse(buildFiltersResponse());
-    if (url === 'https://pathofexile.tw/api/trade/data/items')
-      return okResponse(buildItemsResponse());
-    if (url === 'https://www.pathofexile.com/api/trade/data/stats')
-      return okResponse(buildEnglishStatsResponse());
-    if (url === 'https://www.pathofexile.com/api/trade/data/filters')
-      return okResponse(buildEnglishFiltersResponse());
-    if (url === 'https://www.pathofexile.com/api/trade/data/items')
-      return okResponse(buildEnglishItemsResponse());
-    throw new Error(`unexpected ${url}`);
-  });
-}
-
-describe('createMarketTranslationLiveService', () => {
-  it('英文資料另存一筆：頁面啟動讀的 data 快取不含英文欄位', async () => {
-    const storage = createMemoryStorage();
-    const service = createMarketTranslationLiveService({
-      storage,
-      http: createTwHttp(),
-      now: () => 1_000_000,
-    });
+  it('英文資料另存獨立槽位：頁面啟動讀的 data 快取不含英文欄位，英文槽位延遲可讀', async () => {
+    const { storage } = createMemoryStorage();
+    const cache = createMarketLiveCache({ storage, now: () => 1_000_000 });
+    const service = createMarketTranslationLiveService({ cache, http: createTwHttp() });
 
     await service.refresh({ version: 'poe1', locale: 'zh-TW' });
 
-    const dataKey = getMarketLiveDataCacheKey('poe1', 'zh-TW');
-    const englishKey = getMarketLiveEnglishCacheKey('poe1', 'zh-TW');
-    const cached = await storage.get([dataKey, englishKey]);
-    const data = cached[dataKey] as Record<string, unknown>;
-    expect(data).not.toHaveProperty('enStats');
-    expect(data).not.toHaveProperty('enFields');
-    expect(data).not.toHaveProperty('enItems');
-    expect(data.stats).toBeDefined();
-    expect(data.endpointUpdatedAt).toMatchObject({ enStats: 1_000_000, enItems: 1_000_000 });
-    expect(cached[englishKey]).toMatchObject({
-      version: 'poe1',
-      locale: 'zh-TW',
-      enStats: expect.any(Object),
-      enFields: expect.any(Object),
-      enItems: expect.any(Object),
-    });
+    const dataRead = await cache.readData('poe1', 'zh-TW');
+    expect(dataRead.isLegacy).toBe(false);
+    expect(dataRead.fresh).toBe(true);
+    expect(dataRead.entry?.stats).toBeDefined();
+    expect(dataRead.entry?.enStats).toBeUndefined();
+    expect(dataRead.entry?.enFields).toBeUndefined();
+    expect(dataRead.entry?.enItems).toBeUndefined();
+
+    const enData = await cache.readEnglish('poe1', 'zh-TW', dataRead.entry);
+    expect(enData?.stats?.['pseudo.pseudo_total_life']).toBe('+# to maximum Life');
+    expect(enData?.fields?.sale_type).toBe('Sale Type');
   });
 
   it('舊格式快取在 TTL 內也會拆開存放，不重抓官方 API 且保留英文資料', async () => {
     const nowMs = 1_000_000;
-    const dataKey = getMarketLiveDataCacheKey('poe1', 'zh-TW');
-    const englishKey = getMarketLiveEnglishCacheKey('poe1', 'zh-TW');
-    // 先用新版寫一份完整快取，再合併回舊版的單筆格式
-    const seed = createMemoryStorage();
+    // 先透過服務產出一份完整快取，再將其合併回舊版單筆格式
+    const seedMem = createMemoryStorage();
+    const seedCache = createMarketLiveCache({ storage: seedMem.storage, now: () => nowMs });
     await createMarketTranslationLiveService({
-      storage: seed,
+      cache: seedCache,
       http: createTwHttp(),
-      now: () => nowMs,
     }).refresh({ version: 'poe1', locale: 'zh-TW' });
-    const seeded = await seed.get([getMarketLiveUiCacheKey('zh-TW'), dataKey, englishKey]);
-    const english = seeded[englishKey] as Record<string, unknown>;
-    const legacy = {
-      ...(seeded[dataKey] as Record<string, unknown>),
-      enStats: english.enStats,
-      enFields: english.enFields,
-      enItems: english.enItems,
-    };
-    const storage = createMemoryStorage({
-      [getMarketLiveUiCacheKey('zh-TW')]: seeded[getMarketLiveUiCacheKey('zh-TW')],
-      [dataKey]: legacy,
+
+    const englishSlot = seedMem.store['poexd_market_live_en_poe1_zh-TW'] as Record<string, unknown>;
+    const legacyMem = createMemoryStorage({
+      'poexd_market_live_ui_zh-TW': seedMem.store['poexd_market_live_ui_zh-TW'],
+      'poexd_market_live_data_poe1_zh-TW': {
+        ...(seedMem.store['poexd_market_live_data_poe1_zh-TW'] as Record<string, unknown>),
+        enStats: englishSlot.enStats,
+        enFields: englishSlot.enFields,
+        enItems: englishSlot.enItems,
+      },
     });
+    const cache = createMarketLiveCache({ storage: legacyMem.storage, now: () => nowMs + 1000 });
     const http = createTwHttp();
 
-    const outcome = await createMarketTranslationLiveService({
-      storage,
-      http,
-      now: () => nowMs + 1000,
-    }).refresh({ version: 'poe1', locale: 'zh-TW' });
+    const outcome = await createMarketTranslationLiveService({ cache, http }).refresh({
+      version: 'poe1',
+      locale: 'zh-TW',
+    });
 
     expect(outcome).toEqual({ ok: true, updated: false, sources: [] });
     expect(http).not.toHaveBeenCalled();
-    const migrated = await storage.get([dataKey, englishKey]);
-    expect(migrated[dataKey]).not.toHaveProperty('enStats');
-    expect(migrated[englishKey]).toMatchObject({
-      enStats: english.enStats,
-      enFields: english.enFields,
-      enItems: english.enItems,
+
+    const afterData = await cache.readData('poe1', 'zh-TW');
+    expect(afterData.isLegacy).toBe(false);
+    expect(afterData.fresh).toBe(true);
+    expect(await cache.readEnglish('poe1', 'zh-TW', afterData.entry)).toEqual({
+      stats: englishSlot.enStats,
+      fields: englishSlot.enFields,
     });
   });
 
-  it('只重抓在地化端點時沿用英文快取對齊，英文快取保持不變', async () => {
-    let nowMs = 1_000_000;
-    const storage = createMemoryStorage();
-    const http = createTwHttp();
-    const service = createMarketTranslationLiveService({ storage, http, now: () => nowMs });
-    await service.refresh({ version: 'poe1', locale: 'zh-TW' });
-    const englishKey = getMarketLiveEnglishCacheKey('poe1', 'zh-TW');
-    const before = (await storage.get([englishKey]))[englishKey];
+  it('舊格式 data 仍新鮮但僅 ui 過期時，單獨重抓 ui 並同次拆分舊格式快取', async () => {
+    const nowMs = 1_000_000;
+    const seedMem = createMemoryStorage();
+    const seedCache = createMarketLiveCache({ storage: seedMem.storage, now: () => nowMs });
+    await createMarketTranslationLiveService({
+      cache: seedCache,
+      http: createTwHttp(),
+    }).refresh({ version: 'poe1', locale: 'zh-TW' });
 
-    // 英文端點全部失敗：重抓的 stats 仍要用既有英文快取對齊
+    const englishSlot = seedMem.store['poexd_market_live_en_poe1_zh-TW'] as Record<string, unknown>;
+    const legacyMem = createMemoryStorage({
+      'poexd_market_live_data_poe1_zh-TW': {
+        ...(seedMem.store['poexd_market_live_data_poe1_zh-TW'] as Record<string, unknown>),
+        enStats: englishSlot.enStats,
+        enFields: englishSlot.enFields,
+        enItems: englishSlot.enItems,
+      },
+    });
+    const cache = createMarketLiveCache({ storage: legacyMem.storage, now: () => nowMs + 1000 });
+    const http = createTwHttp();
+
+    const outcome = await createMarketTranslationLiveService({ cache, http }).refresh({
+      version: 'poe1',
+      locale: 'zh-TW',
+    });
+
+    expect(outcome).toEqual({ ok: true, updated: true, sources: ['ui'] });
+    expect(http.mock.calls.map(([u]) => u)).toEqual([
+      'https://webtw.poecdn.com/js/translate.zh_TW.js',
+    ]);
+    const afterData = await cache.readData('poe1', 'zh-TW');
+    expect(afterData.isLegacy).toBe(false);
+    expect(afterData.fresh).toBe(true);
+    expect(await cache.readEnglish('poe1', 'zh-TW', afterData.entry)).toEqual({
+      stats: englishSlot.enStats,
+      fields: englishSlot.enFields,
+    });
+  });
+
+  it('只重抓在地化端點時沿用既有英文快取對齊，英文快取保持不變', async () => {
+    let nowMs = 1_000_000;
+    const { storage } = createMemoryStorage();
+    const cache = createMarketLiveCache({ storage, now: () => nowMs });
+    const http = createTwHttp();
+    const service = createMarketTranslationLiveService({ cache, http });
+
+    await service.refresh({ version: 'poe1', locale: 'zh-TW' });
+    const beforeEn = await cache.readEnglish('poe1', 'zh-TW');
+
+    // 英文端點全部失敗：重抓的 stats 仍用既有英文快取對齊
     http.mockImplementation(async (url) => {
       if (url.startsWith('https://www.pathofexile.com/')) throw new Error('down');
       return createTwHttp()(url);
@@ -509,32 +600,15 @@ describe('createMarketTranslationLiveService', () => {
 
     expect(outcome).toMatchObject({ ok: true, updated: true });
     expect(outcome.ok && outcome.sources).toContain('stats');
-    expect((await storage.get([englishKey]))[englishKey]).toEqual(before);
+    expect(await cache.readEnglish('poe1', 'zh-TW')).toEqual(beforeEn);
   });
 
-  it('抓取台服官方 API 與 UI 字典並寫入快取，TTL 內不重抓', async () => {
+  it('抓取台服官方 API 與 UI 字典並寫入快取，TTL 內不重抓、過期後重抓', async () => {
     let nowMs = 1_000_000;
-    const storage = createMemoryStorage();
-    const http = vi.fn<MarketLiveHttpClient>(async (url) => {
-      if (url === 'https://webtw.poecdn.com/js/translate.zh_TW.js')
-        return okResponse(buildTranslateJs());
-      if (url === 'https://pathofexile.tw/api/trade/data/stats')
-        return okResponse(buildStatsResponse());
-      if (url === 'https://pathofexile.tw/api/trade/data/static')
-        return okResponse(buildStaticResponse());
-      if (url === 'https://pathofexile.tw/api/trade/data/filters')
-        return okResponse(buildFiltersResponse());
-      if (url === 'https://pathofexile.tw/api/trade/data/items')
-        return okResponse(buildItemsResponse());
-      if (url === 'https://www.pathofexile.com/api/trade/data/stats')
-        return okResponse(buildEnglishStatsResponse());
-      if (url === 'https://www.pathofexile.com/api/trade/data/filters')
-        return okResponse(buildEnglishFiltersResponse());
-      if (url === 'https://www.pathofexile.com/api/trade/data/items')
-        return okResponse(buildEnglishItemsResponse());
-      throw new Error(`unexpected ${url}`);
-    });
-    const service = createMarketTranslationLiveService({ storage, http, now: () => nowMs });
+    const { storage } = createMemoryStorage();
+    const cache = createMarketLiveCache({ storage, now: () => nowMs });
+    const http = createTwHttp();
+    const service = createMarketTranslationLiveService({ cache, http });
 
     const first = await service.refresh({ version: 'poe1', locale: 'zh-TW' });
     expect(first).toEqual({
@@ -542,20 +616,10 @@ describe('createMarketTranslationLiveService', () => {
       updated: true,
       sources: ['ui', 'stats', 'static', 'filters', 'items', 'enStats', 'enFilters', 'enItems'],
     });
-    const cached = await storage.get([
-      getMarketLiveUiCacheKey('zh-TW'),
-      getMarketLiveDataCacheKey('poe1', 'zh-TW'),
-    ]);
-    expect((cached[getMarketLiveUiCacheKey('zh-TW')] as any).strings['Search Listed Items']).toBe(
-      '搜尋道具',
+    expect((await cache.readUi('zh-TW')).strings?.['Search Listed Items']).toBe('搜尋道具');
+    expect((await cache.readData('poe1', 'zh-TW')).entry?.filters?.groups.type_filters).toBe(
+      '類別過濾',
     );
-    expect(
-      (cached[getMarketLiveDataCacheKey('poe1', 'zh-TW')] as any).filters.groups.type_filters,
-    ).toBe('類別過濾');
-    expect((cached[getMarketLiveDataCacheKey('poe1', 'zh-TW')] as any).tradeItems).toEqual({
-      discEntries: { mercenary_warrant: { Crit1HShadowPhysSpell: '傭兵委任狀（刃法師）' } },
-      discSuffixes: { legacy: ' (舊版)' },
-    });
 
     // TTL 內不再發請求
     http.mockClear();
@@ -571,10 +635,10 @@ describe('createMarketTranslationLiveService', () => {
   });
 
   it('簡中 UI 字典在 poecdn.game.qq.com 失敗時自動退回 poe.game.qq.com，並合併並發請求', async () => {
-    const storage = createMemoryStorage();
+    const { storage } = createMemoryStorage();
+    const cache = createMarketLiveCache({ storage, now: () => 5_000_000 });
     const http = vi.fn<MarketLiveHttpClient>(async (url) => {
-      if (url === 'https://poecdn.game.qq.com/js/translate.zh_CN.js')
-        return { ok: false, status: 504, text: async () => '', json: async () => ({}) };
+      if (url === 'https://poecdn.game.qq.com/js/translate.zh_CN.js') return failResponse(504);
       if (url === 'https://poe.game.qq.com/js/translate.zh_CN.js')
         return okResponse(buildTranslateJs());
       if (url === 'https://poe.game.qq.com/api/trade2/data/stats')
@@ -593,7 +657,7 @@ describe('createMarketTranslationLiveService', () => {
         return okResponse(buildEnglishItemsResponse());
       throw new Error(`unexpected ${url}`);
     });
-    const service = createMarketTranslationLiveService({ storage, http, now: () => 5_000_000 });
+    const service = createMarketTranslationLiveService({ cache, http });
 
     const [a, b] = await Promise.all([
       service.refresh({ version: 'poe2', locale: 'zh-CN' }),
@@ -604,21 +668,15 @@ describe('createMarketTranslationLiveService', () => {
     expect(http.mock.calls.filter(([u]) => u.includes('/api/trade2/data/stats'))).toHaveLength(2);
   });
 
-  it('全部端點失敗時寫入冷卻時間，冷卻期內不重複請求；部分成功不覆寫既有快取', async () => {
+  it('全部端點失敗時進入冷卻期不再重複請求', async () => {
     let nowMs = 10_000_000;
-    const storage = createMemoryStorage();
-    const http = vi.fn<MarketLiveHttpClient>(async () => ({
-      ok: false,
-      status: 503,
-      text: async () => '',
-      json: async () => ({}),
-    }));
-    const service = createMarketTranslationLiveService({ storage, http, now: () => nowMs });
+    const { storage } = createMemoryStorage();
+    const cache = createMarketLiveCache({ storage, now: () => nowMs });
+    const http = vi.fn<MarketLiveHttpClient>(async () => failResponse(503));
+    const service = createMarketTranslationLiveService({ cache, http });
 
     const failed = await service.refresh({ version: 'poe1', locale: 'zh-TW' });
     expect(failed.ok).toBe(false);
-    const errStored = await storage.get(getMarketLiveErrorCacheKey('poe1', 'zh-TW'));
-    expect((errStored[getMarketLiveErrorCacheKey('poe1', 'zh-TW')] as any).failedAt).toBe(nowMs);
 
     http.mockClear();
     nowMs += MARKET_LIVE_ERROR_COOLDOWN_MS - 1000;
@@ -630,30 +688,16 @@ describe('createMarketTranslationLiveService', () => {
   it('部分端點失敗時只冷卻失敗端點並在冷卻後單獨重試，不凍結 6 小時也不重抓已成功端點', async () => {
     let nowMs = 20_000_000;
     let failStatic = true;
-    const storage = createMemoryStorage();
-    const http = vi.fn<MarketLiveHttpClient>(async (url) => {
-      if (url === 'https://webtw.poecdn.com/js/translate.zh_TW.js')
-        return okResponse(buildTranslateJs());
-      if (url === 'https://pathofexile.tw/api/trade/data/stats')
-        return okResponse(buildStatsResponse());
-      if (url === 'https://pathofexile.tw/api/trade/data/static') {
-        if (failStatic)
-          return { ok: false, status: 503, text: async () => '', json: async () => ({}) };
-        return okResponse(buildStaticResponse());
+    const { storage } = createMemoryStorage();
+    const cache = createMarketLiveCache({ storage, now: () => nowMs });
+    const baseHttp = createTwHttp();
+    const http = vi.fn<MarketLiveHttpClient>(async (url, init) => {
+      if (url === 'https://pathofexile.tw/api/trade/data/static' && failStatic) {
+        return failResponse(503);
       }
-      if (url === 'https://pathofexile.tw/api/trade/data/filters')
-        return okResponse(buildFiltersResponse());
-      if (url === 'https://pathofexile.tw/api/trade/data/items')
-        return okResponse(buildItemsResponse());
-      if (url === 'https://www.pathofexile.com/api/trade/data/stats')
-        return okResponse(buildEnglishStatsResponse());
-      if (url === 'https://www.pathofexile.com/api/trade/data/filters')
-        return okResponse(buildEnglishFiltersResponse());
-      if (url === 'https://www.pathofexile.com/api/trade/data/items')
-        return okResponse(buildEnglishItemsResponse());
-      throw new Error(`unexpected ${url}`);
+      return baseHttp(url, init);
     });
-    const service = createMarketTranslationLiveService({ storage, http, now: () => nowMs });
+    const service = createMarketTranslationLiveService({ cache, http });
 
     const first = await service.refresh({ version: 'poe1', locale: 'zh-TW' });
     expect(first).toEqual({
@@ -669,7 +713,7 @@ describe('createMarketTranslationLiveService', () => {
     expect(withinCooldown).toEqual({ ok: true, updated: false, sources: [] });
     expect(http).not.toHaveBeenCalled();
 
-    // 冷卻過後只單獨補抓之前失敗的 static，不再重抓其他 5 個新鮮端點
+    // 冷卻過後只單獨補抓之前失敗的 static
     failStatic = false;
     nowMs += 2000;
     const retry = await service.refresh({ version: 'poe1', locale: 'zh-TW' });
@@ -686,76 +730,41 @@ describe('createMarketTranslationLiveService', () => {
     expect(http).not.toHaveBeenCalled();
   });
 
-  it('merge helpers 以即時資料同 id 覆蓋打包資料並保留未覆蓋的打包鍵', () => {
-    const mergedUi = mergeMarketUiStrings({ Keep: '保留', Update: '舊' }, { Update: '新' });
-    expect(mergedUi).toEqual({ Keep: '保留', Update: '新' });
-
-    const mergedDict = mergeMarketTradeDictionary(
-      {
-        filters: {
-          groups: { type_filters: '舊群組', keep_group: '保留群組' },
-          fields: { category: '舊欄位' },
-          options: { category: { weapon: '武器', gem: '寶石' } },
-        },
-        items: { 'gold ring': '金光戒指' },
-        tradeItems: {
-          discEntries: {
-            mercenary_warrant: { Crit1HShadowPhysSpell: '舊委任狀' },
-            chart: { AbyssalPlain: '深淵平原星圖' },
-          },
-          discSuffixes: { legacy: ' (舊版)' },
-        },
-      },
-      {
-        schemaVersion: 1,
-        version: 'poe1',
-        locale: 'zh-TW',
-        updatedAt: 1,
-        filters: {
-          groups: { type_filters: '新群組', map_filters: '地圖篩選' },
-          fields: { map_bonus: '輿圖掉落' },
-          options: { category: { weapon: '新武器' } },
-        },
-        tradeItems: {
-          discEntries: { mercenary_warrant: { Crit1HShadowPhysSpell: '傭兵委任狀（刃法師）' } },
-          discSuffixes: { legacy: ' (舊版)' },
-        },
-      },
-    );
-    expect(mergedDict.filters?.groups).toEqual({
-      type_filters: '新群組',
-      keep_group: '保留群組',
-      map_filters: '地圖篩選',
+  it('補抓到 enStats 時會一併修剪既有尚未對齊的 stats 快取', async () => {
+    let nowMs = 30_000_000;
+    let failEnStats = true;
+    const { storage } = createMemoryStorage();
+    const cache = createMarketLiveCache({ storage, now: () => nowMs });
+    const baseHttp = createTwHttp({
+      'https://pathofexile.tw/api/trade/data/stats': buildStatsResponse(510, '偽屬性', {
+        dupCount: 1,
+        extraGroups: [
+          { id: 'extra', label: '額外', entries: [{ id: 'realm.only', text: '僅此服存在' }] },
+        ],
+      }),
     });
-    expect(mergedDict.filters?.options.category).toEqual({ weapon: '新武器', gem: '寶石' });
-    expect(mergedDict.items).toEqual({ 'gold ring': '金光戒指' });
-    expect(mergedDict.tradeItems).toEqual({
-      discEntries: {
-        mercenary_warrant: { Crit1HShadowPhysSpell: '傭兵委任狀（刃法師）' },
-        chart: { AbyssalPlain: '深淵平原星圖' },
-      },
-      discSuffixes: { legacy: ' (舊版)' },
-    });
-  });
-
-  it('clears all live market translation cache keys without touching unrelated storage keys', async () => {
-    const store: Record<string, unknown> = {
-      [getMarketLiveUiCacheKey('zh-TW')]: { updatedAt: 1 },
-      [getMarketLiveDataCacheKey('poe1', 'zh-CN')]: { updatedAt: 1 },
-      [getMarketLiveEnglishCacheKey('poe2', 'zh-TW')]: { enStats: {} },
-      [getMarketLiveErrorCacheKey('poe1', 'zh-TW')]: { failedAt: 1 },
-      unrelatedUserPref: 'keep-me',
-    };
-    const remove = vi.fn(async (keys: string | string[]) => {
-      for (const key of Array.isArray(keys) ? keys : [keys]) {
-        delete store[key];
+    const http = vi.fn<MarketLiveHttpClient>(async (url, init) => {
+      if (url === 'https://www.pathofexile.com/api/trade/data/stats' && failEnStats) {
+        return failResponse(503);
       }
+      return baseHttp(url, init);
     });
+    const service = createMarketTranslationLiveService({ cache, http });
 
-    await clearMarketTranslationLiveCache({ remove });
+    // 第一次抓取時 enStats 失敗，stats 先保留未對齊條目
+    await service.refresh({ version: 'poe1', locale: 'zh-TW' });
+    expect((await cache.readData('poe1', 'zh-TW')).entry?.stats?.stats['realm.only']).toBe(
+      '僅此服存在',
+    );
 
-    expect(remove).toHaveBeenCalledTimes(1);
-    expect(remove).toHaveBeenCalledWith([...MARKET_LIVE_ALL_CACHE_KEYS]);
-    expect(store).toEqual({ unrelatedUserPref: 'keep-me' });
+    // 冷卻過後補抓 enStats，既有 stats 自動修剪掉不對齊與單服條目
+    failEnStats = false;
+    nowMs += MARKET_LIVE_ERROR_COOLDOWN_MS + 1000;
+    const retry = await service.refresh({ version: 'poe1', locale: 'zh-TW' });
+    expect(retry).toEqual({ ok: true, updated: true, sources: ['enStats'] });
+    const prunedStats = (await cache.readData('poe1', 'zh-TW')).entry?.stats?.stats;
+    expect(prunedStats?.['realm.only']).toBeUndefined();
+    expect(prunedStats?.['explicit.stat_dup']).toBeUndefined();
+    expect(prunedStats?.['pseudo.pseudo_total_life']).toBe('+# 最大生命');
   });
 });

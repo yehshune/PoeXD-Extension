@@ -25,7 +25,7 @@ import { createPinnedItemStore } from '@/utils/pinned-items';
 import { LiveSearchCoordinator } from '@/utils/live-search-coordinator';
 import { TRADE_PAGE_MATCH_PATTERNS } from '@/utils/trade-realms';
 import { registerMarketTranslationBackgroundHandlers } from '@/utils/market-translation-live';
-import { clearMarketTranslationLiveCache } from '@/utils/market-live-cache';
+import { createMarketLiveCache } from '@/utils/market-live-cache';
 import { registerActionSidebarToggle } from '@/utils/action-sidebar-toggle';
 import {
   createInstallOnboardingState,
@@ -54,9 +54,11 @@ export default defineBackground(() => {
     }
     if (reason === 'update') {
       // 擴充升級時清掉舊版即時翻譯快取，避免過時快取覆蓋新版內建分片
-      void clearMarketTranslationLiveCache(browser.storage.local).catch((error: unknown) =>
-        console.error('[MarketTranslation] 無法清除舊版即時翻譯快取:', error),
-      );
+      void createMarketLiveCache({ storage: browser.storage.local })
+        .clearAll()
+        .catch((error: unknown) =>
+          console.error('[MarketTranslation] 無法清除舊版即時翻譯快取:', error),
+        );
       // 預設主題改成 ledger 前就在用、且沒選過主題的使用者，維持原本的 modern-dark
       void browser.storage.local
         .get([THEME_STORAGE_KEY])

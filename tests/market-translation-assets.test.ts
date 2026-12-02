@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { publishedLines } from './helpers/game-data-fixtures';
 import {
   loadMarketTradeDictionary,
+  loadPobbinGameDataBundle,
   loadResultTranslatorData,
+  parseMarketUiAsset,
 } from '@/utils/market-translation-assets';
 
 const ASSETS: Record<string, unknown> = {
@@ -202,7 +204,8 @@ describe('loadResultTranslatorData', () => {
         labels: [],
       },
     };
-    const data = await loadResultTranslatorData(loader(assets), {
+    const loadJson = loader(assets);
+    const data = await loadResultTranslatorData(loadJson, {
       version: 'poe2',
       locale: 'zh-TW',
       dictionary: {},
@@ -212,6 +215,11 @@ describe('loadResultTranslatorData', () => {
     expect(data.tradeStats).toBeUndefined();
     expect(data.items).toEqual({});
     expect(data.templates).toEqual([]);
+    // dictionary 缺少 stats / filters 時不可回頭重抓在地化分片或 trade-ui
+    const requestedPaths = loadJson.mock.calls.map(([path]) => path);
+    expect(requestedPaths).not.toContain('json/poe2/locales/zh-TW/trade-stats.json');
+    expect(requestedPaths).not.toContain('json/poe2/locales/zh-TW/trade-filters.json');
+    expect(requestedPaths).not.toContain('json/locales/zh-TW/trade-ui.json');
   });
 
   it('載入 stat-text-items、stat-text-passives 與天賦名稱（市集抽出名優先於 passive-names.json）', async () => {
@@ -319,5 +327,168 @@ describe('loadResultTranslatorData', () => {
     expect(
       loadJson.mock.calls.filter(([path]) => path.endsWith('stat-text-skills.json')),
     ).toHaveLength(2);
+  });
+});
+
+describe('parseMarketUiAsset', () => {
+  const uiAsset = {
+    schemaVersion: 1,
+    locale: 'zh-TW',
+    source: 'https://webtw.poecdn.com/js/translate.zh_TW.js',
+    strings: { 'Search Listed Items': '搜尋道具' },
+  };
+
+  it('驗證並取出 trade-ui.json 字串表，格式或語系不符時拋出錯誤', () => {
+    expect(parseMarketUiAsset(uiAsset, 'zh-TW')).toEqual({ 'Search Listed Items': '搜尋道具' });
+    expect(() => parseMarketUiAsset({ ...uiAsset, locale: 'zh-CN' }, 'zh-TW')).toThrow();
+    expect(() => parseMarketUiAsset({ ...uiAsset, schemaVersion: 2 }, 'zh-TW')).toThrow();
+    expect(() => parseMarketUiAsset({ ...uiAsset, strings: { a: 1 } }, 'zh-TW')).toThrow();
+    expect(() => parseMarketUiAsset(null, 'zh-TW')).toThrow();
+  });
+});
+
+describe('loadPobbinGameDataBundle', () => {
+  const modLines = publishedLines(
+    {
+      'zh-TW': {
+        '1': [['{0:+d} to maximum Life', '{0:+d} 最大生命']],
+        '30': [['1 Added Passive Skill is Fuel the Fight', '1 個附加的天賦為刺激戰鬥']],
+      },
+      'zh-CN': {
+        '1': [['{0:+d} to maximum Life', '{0:+d} 最大生命']],
+      },
+    },
+    '3.30',
+  );
+  const itemLines = publishedLines(
+    { 'zh-TW': { '10': [['Cannot be Stunned', '不會被暈眩']] } },
+    '3.30',
+  );
+  const passiveLines = publishedLines(
+    { 'zh-TW': { '10': [['Passive Variant', '天賦變體']] } },
+    '3.30',
+  );
+
+  const POBBIN_ASSETS: Record<string, unknown> = {
+    'json/poe1/locales/en/mod-lines.json': modLines.en,
+    'json/poe1/locales/zh-TW/mod-lines.json': modLines['zh-TW'],
+    'json/poe1/locales/en/stat-text-items.json': itemLines.en,
+    'json/poe1/locales/zh-TW/stat-text-items.json': itemLines['zh-TW'],
+    'json/poe1/locales/en/stat-text-passives.json': passiveLines.en,
+    'json/poe1/locales/zh-TW/stat-text-passives.json': passiveLines['zh-TW'],
+    'json/poe1/locales/en/items.json': { items: ['Gold Ring', 'Herald of Ash'] },
+    'json/poe1/locales/zh-TW/items.json': { items: ['金光戒指', '灰燼之捷'] },
+    'json/poe1/locales/en/trade-stats.json': {
+      schemaVersion: 1,
+      locale: 'en',
+      stats: { 'enchant.stat_1': 'Allocates Exceptional Performance' },
+    },
+    'json/poe1/locales/zh-TW/trade-stats.json': {
+      schemaVersion: 1,
+      locale: 'zh-TW',
+      stats: { 'enchant.stat_1': '配置 卓越的表現' },
+    },
+    'json/poe1/locales/en/trade-filters.json': {
+      groups: {},
+      fields: { ilvl: 'Item Level', quality: 'Item Quality' },
+    },
+    'json/poe1/locales/zh-TW/trade-filters.json': {
+      groups: {},
+      fields: { ilvl: '物品等級（篩選）', quality: '物品品質（篩選）' },
+    },
+    'json/poe1/locales/zh-TW/result-labels.json': {
+      schemaVersion: 1,
+      locale: 'zh-TW',
+      labels: {
+        'Item Level': '物品等級（遊戲）',
+        'Item Quality': '物品品質（遊戲）',
+        Armour: '護甲（遊戲）',
+      },
+      templates: [['Act {0}', '第 {0} 章']],
+      names: { first: { Nessa: '奈莎' }, suffix: {} },
+    },
+    'json/poe1/locales/zh-TW/passive-names.json': {
+      names: {
+        'Chaos Inoculation': '異靈之體',
+        'Exceptional Performance': '舊版譯名',
+      },
+    },
+    'json/locales/zh-TW/trade-ui.json': {
+      schemaVersion: 1,
+      locale: 'zh-TW',
+      strings: { 'Item Level': '道具等級（介面）', Requires: '需求' },
+    },
+  };
+
+  it('嚴格對齊 items 陣列、依序合併 stat-text、抽出天賦名，並套用三層標籤優先序 (result-labels < fieldLabels < ui)', async () => {
+    const bundle = await loadPobbinGameDataBundle(loader(POBBIN_ASSETS), {
+      version: 'poe1',
+      locale: 'zh-TW',
+    });
+
+    expect(bundle.englishItems).toEqual(['Gold Ring', 'Herald of Ash']);
+    expect(bundle.localizedItems).toEqual(['金光戒指', '灰燼之捷']);
+    expect(bundle.items).toEqual({
+      'gold ring': '金光戒指',
+      'herald of ash': '灰燼之捷',
+    });
+    expect(bundle.exactItems.get('Gold Ring')).toBe('金光戒指');
+    // 同 hash 下 stat-text-items 排在 stat-text-passives 前面
+    expect(bundle.extraModLines?.['10']).toEqual([
+      ['Cannot be Stunned', '不會被暈眩'],
+      ['Passive Variant', '天賦變體'],
+    ]);
+    // 市集／mod-lines 抽出的天賦名優先於 passive-names.json
+    expect(bundle.passives).toEqual({
+      'chaos inoculation': '異靈之體',
+      'exceptional performance': '卓越的表現',
+      'fuel the fight': '刺激戰鬥',
+    });
+    // 三層標籤優先序：result-labels < fieldLabels < ui
+    expect(bundle.labels).toEqual({
+      Armour: '護甲（遊戲）',
+      'Item Quality': '物品品質（篩選）',
+      'Item Level': '道具等級（介面）',
+      Requires: '需求',
+    });
+    expect(bundle.templates).toEqual([['Act {0}', '第 {0} 章']]);
+    expect(bundle.names?.first.Nessa).toBe('奈莎');
+  });
+
+  it('mod-lines 缺失或 items.json 無法對齊／為空時嚴格拋出錯誤', async () => {
+    const noModLines = { ...POBBIN_ASSETS };
+    delete noModLines['json/poe1/locales/zh-TW/mod-lines.json'];
+    await expect(
+      loadPobbinGameDataBundle(loader(noModLines), { version: 'poe1', locale: 'zh-TW' }),
+    ).rejects.toThrow();
+
+    await expect(
+      loadPobbinGameDataBundle(
+        loader({ ...POBBIN_ASSETS, 'json/poe1/locales/zh-TW/items.json': { items: ['只有一筆'] } }),
+        { version: 'poe1', locale: 'zh-TW' },
+      ),
+    ).rejects.toThrow('items.json 索引無法對齊');
+
+    await expect(
+      loadPobbinGameDataBundle(
+        loader({
+          ...POBBIN_ASSETS,
+          'json/poe1/locales/en/items.json': { items: [] },
+          'json/poe1/locales/zh-TW/items.json': { items: [] },
+        }),
+        { version: 'poe1', locale: 'zh-TW' },
+      ),
+    ).rejects.toThrow('items.json 索引無法對齊');
+  });
+
+  it('簡中不請求 passive-names.json', async () => {
+    const loadJson = loader({
+      'json/poe1/locales/en/mod-lines.json': modLines.en,
+      'json/poe1/locales/zh-CN/mod-lines.json': modLines['zh-CN'],
+      'json/poe1/locales/en/items.json': { items: ['Gold Ring'] },
+      'json/poe1/locales/zh-CN/items.json': { items: ['金光戒指'] },
+    });
+    await loadPobbinGameDataBundle(loadJson, { version: 'poe1', locale: 'zh-CN' });
+    expect(loadJson.mock.calls.some(([path]) => path.endsWith('passive-names.json'))).toBe(false);
   });
 });

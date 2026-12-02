@@ -2,7 +2,11 @@
  * 市集漢化（Market Translation，ADR-0012）的共用判定：何時翻譯、翻成哪個語系、分片放在哪裡。
  * 純函式、不持有狀態，isolated world 與測試共用；MAIN world 腳本不 import 這支（避免打包 i18n 相依）。
  */
-import type { DisplayLocalePreference, Preferences } from './preferences-contract';
+import {
+  LEGACY_DISPLAY_LOCALE_KEYS,
+  type DisplayLocalePreference,
+  type Preferences,
+} from './preferences-contract';
 import {
   resolveDisplayLocale,
   resolvePreferredChineseLocale,
@@ -11,6 +15,13 @@ import {
 
 export const MARKET_TRANSLATION_LOCALES = ['zh-TW', 'zh-CN'] as const;
 export type MarketTranslationLocale = (typeof MARKET_TRANSLATION_LOCALES)[number];
+
+export const MARKET_TRANSLATION_STORAGE_KEYS = [
+  'marketTranslation',
+  'marketTranslationBilingual',
+  'displayLocale',
+  ...LEGACY_DISPLAY_LOCALE_KEYS,
+] as const;
 
 /** 國際服英文市集的主機；在地化子網域（jp.、ru.…）頁面本身已是當地語言，不處理 */
 const MARKET_TRANSLATION_HOSTS = new Set(['www.pathofexile.com', 'pathofexile.com']);

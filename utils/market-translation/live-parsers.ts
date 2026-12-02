@@ -1,10 +1,10 @@
 /**
- * 官方即時資料的解析與驗證：把官方 translate.js 與 trade data API 的回應轉成字典片段，
- * 並以國際服英文資料對齊、拒絕退回英文的在地化內容。全部是純函式。
+ * @internal 僅供 `./market-translation-live` 使用的官方即時資料解析與英文對齊實作（非對外介面）：
+ * 把官方 translate.js 與 trade data API 的回應轉成字典片段，並以國際服英文資料對齊、拒絕退回英文的在地化內容。
  */
-import { parseLiveTradeFilters } from './live-trade-data';
-import type { MarketTradeDictionary } from './market-translation-data';
-import type { MarketLiveDiscItemsRaw, MarketLiveEnglishItems } from './market-live-cache';
+import { parseLiveTradeFilters } from '../live-trade-data';
+import type { MarketTradeDictionary } from '../market-translation-data';
+import type { MarketLiveDiscItemsRaw, MarketLiveEnglishItems } from '../market-live-cache';
 
 const MIN_UI_STRINGS = 100;
 const MIN_STATS_COUNT = 500;

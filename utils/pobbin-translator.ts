@@ -11,26 +11,14 @@
 import { detectBrowserLocale, resolveDisplayLocale } from './locale-resolution';
 import { parsePobBuildXml } from './pob-build';
 import { decodePobBuildCode } from './pob-build-code';
-import { type ModLinePairs } from './market-mod-lines';
 import { createLabelLookup, type LabelLookup } from './market-result-labels';
 import {
-  getMarketUiAssetPath,
   isMarketTranslationLocale,
+  MARKET_TRANSLATION_STORAGE_KEYS,
   type MarketTranslationLocale,
 } from './market-translation';
-import { fieldLabels, parseResultLabels } from './market-translation-assets';
-import { MARKET_TRANSLATION_STORAGE_KEYS, parseMarketUiAsset } from './market-translation-bridge';
-import {
-  createModLineTranslator,
-  readAliases,
-  readStatText,
-  readTradeStats,
-  type ModLineTranslator,
-  type TradeStatTexts,
-} from './pob-mod-translator';
-import { loadPairedLineShard } from './paired-line-shards';
-import { extractPassiveNameMap, readPassiveNames } from './passive-names';
-import { POB_SHARE_OPTIONAL_ORIGINS } from './pob-share-url';
+import { loadPobbinGameDataBundle } from './market-translation-assets';
+import { createModLineTranslator, readAliases, type ModLineTranslator } from './pob-mod-translator';
 import { createTradeNameCatalog, type TradeNameCatalog } from './pob-shopping-list';
 import {
   lookupPobSummaryLabel,
@@ -39,15 +27,18 @@ import {
   translateTimelessConqueredLine,
 } from './pobbin-pob-terms';
 import { resolveStoredDisplayLocale } from './preferences-contract';
-import {
-  getLocaleItemsAssetPath,
-  getLocalePassiveNamesAssetPath,
-  getLocaleResultLabelsAssetPath,
-  getLocaleTradeFiltersAssetPath,
-  getLocaleTradeStatsAssetPath,
-  getStatAliasesAssetPath,
-  type PoeVersion,
-} from './trade-context';
+import { getStatAliasesAssetPath, type PoeVersion } from './trade-context';
+
+export {
+  isPobbinAssetPath,
+  isPobbinSenderUrl,
+  POBBIN_ORIGIN,
+  POBBIN_TRANSLATION_SCRIPT_FILE,
+  POBBIN_TRANSLATION_SCRIPT_ID,
+  registerPobbinBackgroundHandlers,
+  syncPobbinTranslationContentScript,
+  type PobbinScriptingPort,
+} from './pobbin/scripting';
 
 export interface PobbinTranslationConfig {
   locale: MarketTranslationLocale;
@@ -656,142 +647,43 @@ export function createPobbinTranslator(data: PobbinTranslatorData): PobbinTransl
   return { translate, observe, setBilingual };
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const isStringArray = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every((entry) => typeof entry === 'string');
-
-/** 兩份 stat 文字（hash → 句型）合併；同一 hash 兩邊都有時依序串接 */
-function mergeStatText(
-  ...sources: ReadonlyArray<Readonly<Record<string, ModLinePairs>> | undefined>
-): Record<string, ModLinePairs> | undefined {
-  const present = sources.filter((source): source is Readonly<Record<string, ModLinePairs>> =>
-    Boolean(source),
-  );
-  if (present.length === 0) return undefined;
-  const merged: Record<string, ModLinePairs> = {};
-  for (const source of present) {
-    for (const [hash, pairs] of Object.entries(source)) {
-      if (!Array.isArray(pairs)) continue;
-      merged[hash] = merged[hash] ? [...merged[hash], ...pairs] : pairs;
-    }
-  }
-  return merged;
-}
-
-function readItemsArray(data: unknown): string[] {
-  const items = isRecord(data) ? data.items : undefined;
-  return isStringArray(items) ? items : [];
-}
-
 export async function loadPobbinTranslatorData(
   loadJson: (path: string) => Promise<unknown>,
   options: { version: PoeVersion; locale: MarketTranslationLocale; bilingual: boolean },
 ): Promise<PobbinTranslatorData> {
   const { version, locale, bilingual } = options;
-  const optional = (path: string) => loadJson(path).catch(() => undefined);
-
-  const [
-    modLinesRaw,
-    enItemsRaw,
-    zhItemsRaw,
-    resultLabelsRaw,
-    enStatsRaw,
-    zhStatsRaw,
-    statTextRaw,
-    passiveStatTextRaw,
-    passiveNamesRaw,
-    aliasesRaw,
-    uiRaw,
-    enFiltersRaw,
-    zhFiltersRaw,
-  ] = await Promise.all([
-    loadPairedLineShard(loadJson, 'mod-lines', version, locale),
-    loadJson(getLocaleItemsAssetPath(version, 'en')),
-    loadJson(getLocaleItemsAssetPath(version, locale)),
-    optional(getLocaleResultLabelsAssetPath(version, locale)),
-    optional(getLocaleTradeStatsAssetPath(version, 'en')),
-    optional(getLocaleTradeStatsAssetPath(version, locale)),
-    loadPairedLineShard(loadJson, 'stat-text-items', version, locale).catch(() => undefined),
-    loadPairedLineShard(loadJson, 'stat-text-passives', version, locale).catch(() => undefined),
-    // 天賦名稱表只有 zh-TW（官方 CDN 沒有簡中資料表），其他語系不要求
-    locale === 'zh-TW' ? optional(getLocalePassiveNamesAssetPath(version, locale)) : undefined,
-    optional(getStatAliasesAssetPath(version)),
-    optional(getMarketUiAssetPath(locale)),
-    optional(getLocaleTradeFiltersAssetPath(version, 'en')),
-    optional(getLocaleTradeFiltersAssetPath(version, locale)),
+  const [bundle, aliasesRaw] = await Promise.all([
+    loadPobbinGameDataBundle(loadJson, { version, locale }),
+    loadJson(getStatAliasesAssetPath(version)).catch(() => undefined),
   ]);
 
-  const modLines = readStatText(modLinesRaw);
-  if (!modLines) throw new Error('mod-lines.json 格式錯誤');
-
-  const englishItems = readItemsArray(enItemsRaw);
-  const localizedItems = readItemsArray(zhItemsRaw);
-  if (englishItems.length === 0 || englishItems.length !== localizedItems.length) {
-    throw new Error('items.json 索引無法對齊');
-  }
-
-  const items: Record<string, string> = {};
-  const exactItems = new Map<string, string>();
-  englishItems.forEach((en, index) => {
-    const zh = localizedItems[index];
-    if (!en || !zh) return;
-    if (!exactItems.has(en)) exactItems.set(en, zh);
-    const lower = en.toLowerCase();
-    if (!(lower in items)) items[lower] = zh;
+  const catalog = createTradeNameCatalog({
+    englishItems: bundle.englishItems,
+    localizedItems: bundle.localizedItems,
   });
-
-  const catalog = createTradeNameCatalog({ englishItems, localizedItems });
-  const resultLabels = resultLabelsRaw
-    ? parseResultLabels(resultLabelsRaw, locale)
-    : { labels: {}, templates: [], names: undefined };
-  const uiStrings = uiRaw ? parseMarketUiAsset(uiRaw, locale) : {};
-  const zhFilterFields =
-    isRecord(zhFiltersRaw) && isRecord(zhFiltersRaw.fields)
-      ? (zhFiltersRaw.fields as Record<string, string>)
-      : undefined;
-  const mergedLabels: Record<string, string> = {
-    ...resultLabels.labels,
-    ...fieldLabels(enFiltersRaw, zhFilterFields),
-    ...uiStrings,
-  };
-
-  const enStats = readTradeStats(enStatsRaw);
-  const zhStats = readTradeStats(zhStatsRaw);
-  const tradeStats = enStats && zhStats ? { english: enStats, localized: zhStats } : undefined;
-  const statText = mergeStatText(readStatText(statTextRaw), readStatText(passiveStatTextRaw));
   const aliases = readAliases(aliasesRaw);
 
-  const modTranslator = createModLineTranslator(modLines, {
-    toLocalizedName: (en) => exactItems.get(en) ?? items[en.toLowerCase()],
-    labels: mergedLabels,
-    tradeStats,
-    statText,
+  const modTranslator = createModLineTranslator(bundle.modLines, {
+    toLocalizedName: (en) => bundle.exactItems.get(en) ?? bundle.items[en.toLowerCase()],
+    labels: bundle.labels,
+    tradeStats: bundle.tradeStats,
+    statText: bundle.extraModLines,
     aliases,
   });
 
-  const passives = {
-    ...readPassiveNames(passiveNamesRaw),
-    ...extractPassiveNameMap({
-      tradeStats,
-      modLines: [modLines, ...(statText ? [statText] : [])],
-    }),
-  };
-
   const labelLookup = createLabelLookup(
-    mergedLabels,
-    resultLabels.templates,
-    items,
-    resultLabels.names,
+    bundle.labels,
+    bundle.templates,
+    bundle.items,
+    bundle.names,
   );
 
   return {
     modTranslator,
     labelLookup,
     catalog,
-    items,
-    passives,
+    items: bundle.items,
+    passives: bundle.passives,
     locale,
     bilingual,
   };
@@ -848,102 +740,5 @@ export async function startPobbinTranslation(deps: {
   return () => {
     stopBilingual?.();
     stopObserver();
-  };
-}
-
-export const POBBIN_ORIGIN = POB_SHARE_OPTIONAL_ORIGINS[0];
-
-/**
- * pobb.in 翻譯腳本可以向 background 要的資料檔。資料改由 background 讀取後經訊息傳回，
- * 不把這些檔案列入 pobb.in 的 web_accessible_resources（否則網站能藉此偵測擴充是否安裝）。
- */
-const POBBIN_ASSET_PATH =
-  /^json\/(?:poe1|poe2)\/(?:locales\/(?:en|zh-TW|zh-CN)\/(?:items|mod-lines|stat-text-items|stat-text-passives|passive-names|result-labels|trade-stats|trade-filters)\.json|stat-aliases\.json)$|^json\/locales\/(?:zh-TW|zh-CN)\/trade-ui\.json$/;
-
-export const isPobbinAssetPath = (value: unknown): value is string =>
-  typeof value === 'string' && POBBIN_ASSET_PATH.test(value);
-
-/** 訊息必須來自 pobb.in 分頁裡的翻譯腳本 */
-export function isPobbinSenderUrl(value: unknown): boolean {
-  if (typeof value !== 'string') return false;
-  try {
-    return new URL(value).origin === 'https://pobb.in';
-  } catch {
-    return false;
-  }
-}
-export const POBBIN_TRANSLATION_SCRIPT_ID = 'pobbin-translation';
-export const POBBIN_TRANSLATION_SCRIPT_FILE = 'content-scripts/pobbin-translation.js';
-
-export interface PobbinScriptingPort {
-  getRegisteredContentScripts: (filter?: { ids?: string[] }) => Promise<Array<{ id: string }>>;
-  registerContentScripts: (
-    scripts: Array<{
-      id: string;
-      matches: string[];
-      js: string[];
-      runAt?: 'document_start' | 'document_end' | 'document_idle';
-      persistAcrossSessions?: boolean;
-    }>,
-  ) => Promise<void>;
-  unregisterContentScripts: (filter: { ids: string[] }) => Promise<void>;
-}
-
-/** 依 `https://pobb.in/*` 選用權限狀態，動態註冊或移除 pobb.in 翻譯腳本 */
-export async function syncPobbinTranslationContentScript(deps: {
-  hasPermission: (origin: string) => Promise<boolean>;
-  scripting?: PobbinScriptingPort;
-}): Promise<void> {
-  const scripting = deps.scripting;
-  if (!scripting) return;
-  try {
-    const [granted, registered] = await Promise.all([
-      deps.hasPermission(POBBIN_ORIGIN).catch(() => false),
-      scripting
-        .getRegisteredContentScripts({ ids: [POBBIN_TRANSLATION_SCRIPT_ID] })
-        .catch(() => []),
-    ]);
-    const isRegistered = registered.some((script) => script.id === POBBIN_TRANSLATION_SCRIPT_ID);
-    if (granted && !isRegistered) {
-      await scripting.registerContentScripts([
-        {
-          id: POBBIN_TRANSLATION_SCRIPT_ID,
-          matches: [POBBIN_ORIGIN],
-          js: [POBBIN_TRANSLATION_SCRIPT_FILE],
-          runAt: 'document_idle',
-          persistAcrossSessions: true,
-        },
-      ]);
-    } else if (!granted && isRegistered) {
-      await scripting.unregisterContentScripts({ ids: [POBBIN_TRANSLATION_SCRIPT_ID] });
-    }
-  } catch (error) {
-    console.warn('[PoeXD] 無法同步 pobb.in 翻譯腳本註冊狀態:', error);
-  }
-}
-
-export function registerPobbinBackgroundHandlers(options?: {
-  hasPermission?: (origin: string) => Promise<boolean>;
-  scripting?: PobbinScriptingPort;
-}): () => void {
-  const chromeApi = (globalThis as { chrome?: typeof chrome }).chrome;
-  const hasPermission =
-    options?.hasPermission ??
-    ((origin: string) =>
-      chromeApi?.permissions?.contains({ origins: [origin] }) ?? Promise.resolve(false));
-  const scripting = options?.scripting ?? chromeApi?.scripting;
-  const syncScript = () => {
-    void syncPobbinTranslationContentScript({
-      hasPermission,
-      scripting,
-    });
-  };
-
-  syncScript();
-  chromeApi?.permissions?.onAdded?.addListener(syncScript);
-  chromeApi?.permissions?.onRemoved?.addListener(syncScript);
-  return () => {
-    chromeApi?.permissions?.onAdded?.removeListener(syncScript);
-    chromeApi?.permissions?.onRemoved?.removeListener(syncScript);
   };
 }

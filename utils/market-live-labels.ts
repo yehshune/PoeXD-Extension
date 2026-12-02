@@ -8,13 +8,12 @@
  */
 import type { LiveStatLabels } from './live-trade-data';
 import type { LiveTradeDataSnapshot } from './trade-label-resolver';
-import { resolveMarketTranslationLocale, type MarketTranslationLocale } from './market-translation';
-import { MARKET_TRANSLATION_STORAGE_KEYS } from './market-translation-bridge';
 import {
-  getMarketLiveDataCacheKey,
-  readValidMarketLiveDataCache,
-  type MarketLiveDataCache,
-} from './market-live-cache';
+  MARKET_TRANSLATION_STORAGE_KEYS,
+  resolveMarketTranslationLocale,
+  type MarketTranslationLocale,
+} from './market-translation';
+import { createMarketLiveCache, type MarketLiveDataCache } from './market-live-cache';
 import { resolveStoredDisplayLocale } from './preferences-contract';
 import type { PoeVersion } from './trade-context';
 
@@ -60,9 +59,12 @@ export interface MarketLiveLabelsSyncDeps {
  * 回傳停止函式。讀取失敗時清空並記錄，不影響其他功能。
  */
 export function startMarketLiveLabelsSync(deps: MarketLiveLabelsSyncDeps): () => void {
+  const cache = createMarketLiveCache({
+    storage: { get: deps.readStorage },
+  });
   let stopped = false;
   let generation = 0;
-  let watchedCacheKey: string | null = null;
+  let activeLocale: MarketTranslationLocale | null = null;
 
   const resolveLocale = async (): Promise<MarketTranslationLocale | null> => {
     const stored = await deps.readStorage(MARKET_TRANSLATION_STORAGE_KEYS);
@@ -81,16 +83,14 @@ export function startMarketLiveLabelsSync(deps: MarketLiveLabelsSyncDeps): () =>
       const locale = await resolveLocale();
       if (!isCurrent()) return;
       if (!locale) {
-        watchedCacheKey = null;
+        activeLocale = null;
         deps.apply(null);
         return;
       }
-      const cacheKey = getMarketLiveDataCacheKey(deps.version, locale);
-      watchedCacheKey = cacheKey;
-      const stored = await deps.readStorage([cacheKey]);
+      activeLocale = locale;
+      const { entry } = await cache.readData(deps.version, locale);
       if (!isCurrent()) return;
-      const cache = readValidMarketLiveDataCache(stored[cacheKey], deps.version, locale);
-      deps.apply(cache ? toMarketLiveSnapshot(cache) : null);
+      deps.apply(entry ? toMarketLiveSnapshot(entry) : null);
     } catch (error) {
       if (!isCurrent()) return;
       console.warn('[PoeXD] 讀取市集漢化即時資料失敗，側邊欄改用打包資料:', error);
@@ -100,7 +100,12 @@ export function startMarketLiveLabelsSync(deps: MarketLiveLabelsSyncDeps): () =>
 
   const preferenceKeys = new Set<string>(MARKET_TRANSLATION_STORAGE_KEYS);
   const unsubscribe = deps.subscribeStorage((changedKeys) => {
-    if (changedKeys.some((key) => key === watchedCacheKey || preferenceKeys.has(key))) void load();
+    if (
+      changedKeys.some((key) => preferenceKeys.has(key)) ||
+      (activeLocale !== null && cache.matchesDataChange(changedKeys, deps.version, activeLocale))
+    ) {
+      void load();
+    }
   });
   void load();
 
