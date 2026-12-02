@@ -1428,4 +1428,53 @@ describe('createResultTranslator：技能寶石按需懶載入與 PoE 2 SkillGem
     );
     stop();
   });
+
+  it('稀有裝備第一行隨機名稱透過 rareNames 翻譯，且翻譯過的標題一律掛上 title 英文原文（重繪為未翻名時清掉舊 title）', () => {
+    document.body.innerHTML = `
+      <div class="item-popup item-popup--rare"><div class="item-popup__header item-popup__header--rare">
+        <div class="item-popup__header-line" id="rare-name">Storm Nail</div>
+        <div class="item-popup__header-line" id="rare-base">Helix Spear</div>
+      </div></div>
+      <div class="item-popup item-popup--rare"><div class="item-popup__header item-popup__header--rare">
+        <div class="item-popup__header-line" id="beast-name">Terrorcrusher</div>
+        <div class="item-popup__header-line" id="beast-base">Helix Spear</div>
+      </div></div>
+      <div class="item-popup item-popup--magic"><div class="item-popup__header item-popup__header--magic">
+        <div class="item-popup__header-line" id="magic-name">Rhex's Helix Spear of the Troll</div>
+      </div></div>`;
+    const translator = createResultTranslator({
+      ...DATA,
+      affixes: {
+        prefix: { "rhex's": '雛鳥的' },
+        suffix: { 'of the troll': '食人之' },
+      },
+      rareNames: {
+        prefix: { storm: '風暴' },
+        suffix: { nail: '寶戒' },
+      },
+    });
+    translator.translate(document.body);
+
+    const rareName = byId('rare-name');
+    expect(rareName.textContent).toBe('風暴 寶戒');
+    expect(rareName.getAttribute('title')).toBe('Storm Nail');
+
+    const rareBase = byId('rare-base');
+    expect(rareBase.textContent).toBe('螺旋長矛');
+    expect(rareBase.getAttribute('title')).toBe('Helix Spear');
+
+    const beastName = byId('beast-name');
+    expect(beastName.textContent).toBe('Terrorcrusher');
+    expect(beastName.getAttribute('title')).toBeNull();
+
+    const magicName = byId('magic-name');
+    expect(magicName.textContent).toBe('雛鳥的食人之螺旋長矛');
+    expect(magicName.getAttribute('title')).toBe("Rhex's Helix Spear of the Troll");
+
+    // 元件重用換成無法翻譯的名稱時清掉舊 title
+    rareName.firstChild!.nodeValue = 'UnknownName';
+    translator.translate(document.body);
+    expect(rareName.textContent).toBe('UnknownName');
+    expect(rareName.getAttribute('title')).toBeNull();
+  });
 });

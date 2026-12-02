@@ -19,6 +19,12 @@ export interface MagicAffixNames {
   suffix: TextMap;
 }
 
+/** 稀有物品隨機名稱的前／後字譯名（英文小寫 → 譯文） */
+export interface RareNameParts {
+  prefix: TextMap;
+  suffix: TextMap;
+}
+
 export interface TemplateMatch {
   /** 依佔位符編號的數值 */
   values: string[];

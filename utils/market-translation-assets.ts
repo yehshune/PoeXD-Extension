@@ -10,7 +10,7 @@ import type { MarketTradeDictionary } from './market-translation-data';
 import type { ModLinePairs } from './market-mod-lines';
 import { loadPairedLineShard } from './paired-line-shards';
 import { extractPassiveNameMap, readPassiveNames } from './passive-names';
-import type { MagicAffixNames, NameParts } from './market-result-labels';
+import type { MagicAffixNames, NameParts, RareNameParts } from './market-result-labels';
 import type { ResultTranslatorData } from './market-result-translator';
 import { getMarketUiAssetPath, type MarketTranslationLocale } from './market-translation';
 import type { TradeStatTexts } from './pob-mod-translator';
@@ -181,8 +181,8 @@ function parseNameParts(value: unknown): NameParts | undefined {
   };
 }
 
-/** 魔法物品前／後綴譯名（英文小寫 → 譯文）；格式不符時略過 */
-function parseMagicAffixes(value: unknown): MagicAffixNames | undefined {
+/** 前／後段譯名對照（英文小寫 → 譯文，供魔法前後綴與稀有品名共用）；格式不符時略過 */
+function parsePrefixSuffixMap(value: unknown): MagicAffixNames | undefined {
   if (!isRecord(value) || !isRecord(value.prefix) || !isRecord(value.suffix)) return undefined;
   const toLowerMap = (raw: Record<string, unknown>): Record<string, string> => {
     const out: Record<string, string> = {};
@@ -206,7 +206,8 @@ function parseResultLabels(data: unknown, locale: string) {
     labels: shard.labels as Record<string, string>,
     templates: shard.templates as Array<[string, string]>,
     names: parseNameParts(shard.names),
-    affixes: parseMagicAffixes(shard.affixes),
+    affixes: parsePrefixSuffixMap(shard.affixes),
+    rareNames: parsePrefixSuffixMap(shard.rareNames),
   };
 }
 
@@ -297,6 +298,7 @@ interface CoreGameTranslationResult {
   templates: Array<[string, string]>;
   names?: NameParts;
   affixes?: MagicAffixNames;
+  rareNames?: RareNameParts;
 }
 
 /**
@@ -407,6 +409,7 @@ async function loadCoreGameTranslationShards(
     templates: gameLabels?.templates ?? [],
     names: gameLabels?.names,
     affixes: gameLabels?.affixes,
+    rareNames: gameLabels?.rareNames,
   };
 }
 
@@ -460,6 +463,7 @@ export async function loadResultTranslatorData(
     templates: core.templates,
     names: core.names,
     affixes: core.affixes,
+    rareNames: core.rareNames,
     locale,
   };
 }
@@ -477,6 +481,7 @@ export interface PobbinGameDataBundle {
   templates: Array<[string, string]>;
   names?: NameParts;
   affixes?: MagicAffixNames;
+  rareNames?: RareNameParts;
 }
 
 /**

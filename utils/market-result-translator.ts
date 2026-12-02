@@ -21,6 +21,7 @@ import {
   type LabelTemplates,
   type MagicAffixNames,
   type NameParts,
+  type RareNameParts,
   type TemplateMatch,
   type TextMap,
 } from './market-result-labels';
@@ -50,6 +51,8 @@ export interface ResultTranslatorData {
   names?: NameParts;
   /** 魔法物品前／後綴譯名 */
   affixes?: MagicAffixNames;
+  /** 稀有物品隨機名稱前／後字譯名 */
+  rareNames?: RareNameParts;
 }
 
 const STAT_SELECTOR = '[data-field^="stat."]';
@@ -181,6 +184,36 @@ function isSingleLineHeader(line: Element): boolean {
   return Array.from(parent.children).filter((el) => el.matches(HEADER_SELECTOR)).length === 1;
 }
 
+/** 稀有物品雙行標題的第一行（隨機名稱），不含傳奇與單行標題 */
+function isRareFirstHeaderLine(line: Element): boolean {
+  const parent = line.parentElement;
+  if (!parent || !parent.classList.contains('item-popup__header--rare')) return false;
+  const lines = Array.from(parent.children).filter((el) => el.matches(HEADER_SELECTOR));
+  return lines.length >= 2 && lines[0] === line;
+}
+
+/**
+ * 翻譯稀有裝備第一行隨機名稱（`Words.datc64` Wordlist 1 + 2，如 `Storm Nail` → `風暴 寶戒`）。
+ * 必須整行切成「前字 ＋ 後字」且兩段都查得到才套用，避免誤翻稀有怪物或未收錄名稱。
+ */
+export function translateRareItemName(
+  name: string,
+  rareNames: RareNameParts | undefined,
+): string | null {
+  if (!rareNames) return null;
+  const words = name.split(' ');
+  for (let i = 1; i < words.length; i += 1) {
+    const left = words.slice(0, i).join(' ');
+    const right = words.slice(i).join(' ');
+    const leftZh = rareNames.prefix[left] ?? rareNames.prefix[left.toLowerCase()];
+    if (!leftZh) continue;
+    const rightZh = rareNames.suffix[right] ?? rareNames.suffix[right.toLowerCase()];
+    if (!rightZh) continue;
+    return `${leftZh} ${rightZh}`;
+  }
+  return null;
+}
+
 const POSTFIX_SUFFIX = /^[之－-]/;
 
 /**
@@ -303,6 +336,8 @@ export function createResultTranslator(
   // 已翻譯詞綴元素 → 英文原文，用於即時切換結果列中英並列副標
   const originalEnglish = new WeakMap<Element, string>();
   const subtitles = new WeakMap<Element, HTMLSpanElement>();
+  // 我們寫入標題列的 title 英文提示：DOM 被官網重用為未翻譯名稱時用來清掉舊提示
+  const headerTitles = new WeakMap<Element, string>();
   const observedRoots = new Set<WeakRef<Node>>();
   let resultBilingual = options.resultBilingual === true;
   const fallbackPairs = new Map<string, ModLinePairs>();
@@ -1042,29 +1077,66 @@ export function createResultTranslator(
     }
   };
 
+  const clearHeaderTitle = (element: Element) => {
+    const stale = headerTitles.get(element);
+    if (stale === undefined) return;
+    if (element.getAttribute('title') === stale) element.removeAttribute('title');
+    headerTitles.delete(element);
+  };
+
+  /** 翻譯物品／寶石標題列，並於翻譯後附加原生 `title` 英文提示（不更動官網固定高度標題框） */
+  const translateHeader = (element: Element) => {
+    const nodes = textNodesOf(element);
+    if (!nodes.length) {
+      clearHeaderTitle(element);
+      return;
+    }
+    if (nodes.every(isCurrent)) return;
+
+    const partial = isSingleLineHeader(element);
+    const isRareFirst = !partial && isRareFirstHeaderLine(element);
+    const isSubGemHeader = Boolean(
+      element.closest('.item-popup__header--subGem, .item-popup__header--hybrid') ||
+      element.matches('.gem-popup__header-line'),
+    );
+
+    const englishParts: string[] = [];
+    let anyTranslated = false;
+    for (const node of nodes) {
+      if (isCurrent(node)) continue;
+      const raw = node.data;
+      const translated = keepPadding(
+        raw,
+        (name) =>
+          (isRareFirst ? translateRareItemName(name, data.rareNames) : null) ??
+          data.items[name.toLowerCase()] ??
+          (partial ? translateMagicItemName(name, data.items, data.affixes) : null) ??
+          translateNameTemplate(name, partial) ??
+          (partial ? translateResultItemName(name, data.items, true) : null) ??
+          (isSubGemHeader ? (data.labels[normalizeSpace(name)] ?? null) : null),
+      );
+      if (translated === null || translated === raw) continue;
+      setText(node, translated);
+      const trimmed = raw.trim();
+      if (trimmed) englishParts.push(trimmed);
+      anyTranslated = true;
+    }
+
+    if (anyTranslated && englishParts.length > 0) {
+      const original = englishParts.join(' ');
+      if (element.getAttribute('title') !== original) element.setAttribute('title', original);
+      headerTitles.set(element, original);
+    } else if (!nodes.some(isCurrent)) {
+      clearHeaderTitle(element);
+    }
+  };
+
   const translateElement = (element: Element) => {
     if (element.closest(`[${PAGE_GUIDE_MOCK_ATTR}]`)) return;
     if (element.matches(STAT_SELECTOR)) {
       translateStat(element);
     } else if (element.matches(HEADER_SELECTOR)) {
-      const partial = isSingleLineHeader(element);
-      const isSubGemHeader = Boolean(
-        element.closest('.item-popup__header--subGem, .item-popup__header--hybrid') ||
-        element.matches('.gem-popup__header-line'),
-      );
-      for (const node of textNodesOf(element)) {
-        replace(node, (text) =>
-          keepPadding(
-            text,
-            (name) =>
-              data.items[name.toLowerCase()] ??
-              (partial ? translateMagicItemName(name, data.items, data.affixes) : null) ??
-              translateNameTemplate(name, partial) ??
-              (partial ? translateResultItemName(name, data.items, true) : null) ??
-              (isSubGemHeader ? (data.labels[normalizeSpace(name)] ?? null) : null),
-          ),
-        );
-      }
+      translateHeader(element);
     } else if (element.matches(PROPERTY_SELECTOR)) {
       translateProperty(element);
     } else if (element.matches(MOD_SELECTOR)) {
