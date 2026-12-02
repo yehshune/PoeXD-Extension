@@ -120,6 +120,8 @@ const STAT_HASH = /^stat_(\d+)$/;
 const SEPARATOR_NODE = /^[^\p{L}\p{N}]+$/u;
 const LINE_BREAK = /\\n|\n/;
 const TRAILING_PAREN = /\s*\([^()]*\)\s*$/;
+/** PoE 2 trade-stats `skill.*` 條目的等級片段（中英文皆統一格式） */
+const SKILL_LEVEL_TOKEN = /\bLevel #\s+|等級 #\s+|等级 #\s+/;
 
 /** 節點在 root 內部是否屬於要略過的區塊（root 外層的祖先不算） */
 /** target（含）到 root（含）之間有我們自己插入的節點；root 外層不看 */
@@ -273,9 +275,27 @@ export function createResultTranslator(
                 tradeTextToModTemplate(text, { stripTrailingParen: false }),
                 tradeTextToModTemplate(zh, { stripTrailingParen: false }),
               ] as const;
-              return TRAILING_PAREN.test(text)
-                ? [exact, [tradeTextToModTemplate(text), tradeTextToModTemplate(zh)] as const]
-                : [exact];
+              const pairs: Array<readonly [string, string]> = [exact];
+              if (TRAILING_PAREN.test(text)) {
+                pairs.push([tradeTextToModTemplate(text), tradeTextToModTemplate(zh)] as const);
+              }
+              // PoE 2 trade-stats 的 skill.* 條目一律帶等級佔位符（如 `Grants Skill: Level # Raise Shield`），
+              // 但盾牌／輕盾等無等級賦予技能在結果列省略 `Level #`，一併衍生無等級寫法。
+              if (
+                statId.startsWith('skill.') &&
+                SKILL_LEVEL_TOKEN.test(text) &&
+                SKILL_LEVEL_TOKEN.test(zh)
+              ) {
+                pairs.push([
+                  tradeTextToModTemplate(text.replace(SKILL_LEVEL_TOKEN, ''), {
+                    stripTrailingParen: false,
+                  }),
+                  tradeTextToModTemplate(zh.replace(SKILL_LEVEL_TOKEN, ''), {
+                    stripTrailingParen: false,
+                  }),
+                ] as const);
+              }
+              return pairs;
             })
           : [];
       fallbackPairs.set(statId, fallback);
@@ -476,6 +496,25 @@ export function createResultTranslator(
     }
     // 非 stat_<hash> 的代碼（例如永恆珠寶 pseudo_timeless_jewel_*）若市集寫法不完整，改比對遊戲寫法句型表
     if (!hash && apply(pairsForSentence(english))) return;
+    // 尚不在 trade-stats 的賦予技能（如新版本技能）退回查 labels（Grants Skill + 技能名）
+    if (!hash && field[1].startsWith('skill.')) {
+      const skillMatch = english.trim().match(/^(Grants Skill)(:\s*)(?:(Level)\s+(\d+)\s+)?(.+)$/);
+      if (skillMatch) {
+        const [, grantEn, sep, levelEn, levelNum, skillEn] = skillMatch;
+        const grantZh = data.labels[grantEn];
+        const skillZh = data.labels[normalizeSpace(skillEn)];
+        const levelZh = levelEn ? data.labels[levelEn] : undefined;
+        if (grantZh && skillZh && (!levelEn || levelZh)) {
+          const translated = levelEn
+            ? `${grantZh}${sep}${levelZh} ${levelNum} ${skillZh}`
+            : `${grantZh}${sep}${skillZh}`;
+          distribute(nodes, translated, byLine).forEach((text, i) => setText(nodes[i], text));
+          originalEnglish.set(element, english.trim());
+          syncSubtitle(element);
+          return;
+        }
+      }
+    }
     originalEnglish.delete(element);
     removeSubtitle(element);
   };
@@ -547,6 +586,30 @@ export function createResultTranslator(
       });
   };
 
+  const translateModLabel = (text: string): string | null =>
+    data.labels[normalizeSpace(text)] ?? null;
+
+  /**
+   * 翻譯無 data-field 詞綴（含 PoE 2 符文／靈魂核心／傳承的 `<部位>: <詞綴>` 或獨立 `<部位>:` 標題行）。
+   * 拆前綴時要求前綴在 `labels` 查得到、且冒號後若有詞綴本體也須成功翻譯，避免誤吃一般含冒號的詞綴。
+   */
+  const translateModSentence = (text: string): string | null => {
+    const direct = translateModLine(text, pairsForSentence(text)) ?? translateModLabel(text);
+    if (direct !== null) return direct;
+    const match = text.match(/^([^:\n]+?):(?:[ \t]+([\s\S]+))?$/);
+    if (!match) return null;
+    const prefix = normalizeSpace(match[1]);
+    const prefixLabel =
+      data.labels[`${prefix}:`] ?? (data.labels[prefix] ? `${data.labels[prefix]}：` : null);
+    if (!prefixLabel) return null;
+    const rest = match[2];
+    if (!rest) return prefixLabel;
+    const translatedRest =
+      translateModLine(rest, pairsForSentence(rest)) ?? translateModLabel(rest);
+    if (translatedRest === null) return null;
+    return `${prefixLabel}${translatedRest}`;
+  };
+
   const translateMod = (element: Element) => {
     const groups = splitModLinesByBr(element);
     const allNodes = groups.flat();
@@ -566,9 +629,9 @@ export function createResultTranslator(
       .filter(Boolean)
       .join('\n');
 
-    // 先試整段多行句型（例如有 <br> 分行的寶石效果）
+    // 先試整段多行句型（例如有 <br> 分行的寶石效果、屍體怪物能力、帶部位前綴的多行符文詞綴）
     if (groups.length > 1 && !hasPriorTranslated) {
-      const wholeTranslated = translateModLine(english, pairsForSentence(english));
+      const wholeTranslated = translateModSentence(english);
       if (wholeTranslated !== null && wholeTranslated.trim() !== english) {
         const lines = wholeTranslated.split('\n');
         if (lines.length === groups.length) {
@@ -591,7 +654,7 @@ export function createResultTranslator(
     for (const group of groups) {
       if (group.every(isCurrent)) continue;
       const raw = group.map((node) => node.data).join('');
-      const translated = keepPadding(raw, (core) => translateModLine(core, pairsForSentence(core)));
+      const translated = keepPadding(raw, translateModSentence);
       if (translated === null || translated === raw) {
         anyMissed = true;
         planned.push({ group, translated: null });

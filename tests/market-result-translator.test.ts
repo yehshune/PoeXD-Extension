@@ -1110,4 +1110,210 @@ describe('createResultTranslator：技能寶石按需懶載入與 PoE 2 SkillGem
       'Bathed in the blood of 5277 sacrificed in the name of Mazcotl\nPassives in radius are Conquered by the Vaal',
     );
   });
+
+  it('無 data-field 的胎贈說明與多行幽魂屍體能力透過 labels 備援翻譯，並保留英文副標', () => {
+    document.body.innerHTML = `
+      <div class="item-popup__content">
+        <div class="item-mod item-mod--explicit" id="wombgift">
+          <span class="lc"><span>Can grow into an Armour or Jewellery item on the Genesis Tree</span></span>
+        </div>
+        <div class="item-mod item-mod--implicit" id="corpse">
+          <span class="lc"><span>Attacks with Dualstrike</span><br><span>Periodically enrages</span></span>
+        </div>
+        <div class="item-mod item-mod--explicit" id="altar">
+          <span class="lc"><span>10% chance not to be consumed when sacrificed at the Blood Altar</span></span>
+        </div>
+      </div>`;
+    let skillLoads = 0;
+    createResultTranslator(
+      {
+        modLines: {},
+        extraModLines: {
+          '1326058155': [
+            [
+              '{0:d}% chance not to be consumed when sacrificed at the Blood Altar',
+              '{0:d}% 的機率在血腥神壇獻祭時不會被消耗',
+            ],
+          ],
+        },
+        loadSkillModLines: async () => {
+          skillLoads += 1;
+          return {};
+        },
+        items: {},
+        labels: {
+          'Can grow into an Armour or Jewellery item on the Genesis Tree':
+            '可在創世之樹上成長為裝備物品',
+          'Attacks with Dualstrike Periodically enrages': '雙持打擊攻擊\n持續盛怒',
+        },
+      },
+      { resultBilingual: true },
+    ).translate(document.body);
+
+    expect(skillLoads).toBe(0);
+    expect(byId('wombgift').querySelector('span.lc')?.textContent).toBe(
+      '可在創世之樹上成長為裝備物品',
+    );
+    expect(
+      byId('wombgift').querySelector(`.${RESULT_MOD_ENGLISH_SUBTITLE_CLASS}`)?.textContent,
+    ).toBe('Can grow into an Armour or Jewellery item on the Genesis Tree');
+    expect(
+      Array.from(byId('corpse').querySelectorAll('span.lc > span')).map((el) => el.textContent),
+    ).toEqual(['雙持打擊攻擊', '持續盛怒']);
+    expect(byId('corpse').querySelector(`.${RESULT_MOD_ENGLISH_SUBTITLE_CLASS}`)?.textContent).toBe(
+      'Attacks with Dualstrike\nPeriodically enrages',
+    );
+    expect(byId('altar').querySelector('span.lc')?.textContent).toBe(
+      '10% 的機率在血腥神壇獻祭時不會被消耗',
+    );
+  });
+
+  it('PoE 2 傳承／符文詞綴：支援單行部位前綴、獨立部位標題行、多行前綴詞綴與 Armour: 優先譯名', () => {
+    document.body.innerHTML = `
+      <div class="item-popup__content">
+        <div class="item-property" id="rune-prop"><span class="lc"><span>Rune</span></span></div>
+        <div class="item-mod item-mod--explicit" id="single-slot">
+          <span class="lc"><span>Boots: +15% to Thorns Critical Hit Chance</span></span>
+        </div>
+        <div class="item-mod item-mod--explicit" id="armour-slot">
+          <span class="lc"><span>Armour: +15% to Thorns Critical Hit Chance</span></span>
+        </div>
+        <div class="item-mod item-mod--explicit" id="header-only">
+          <span class="lc"><span>Body Armours:</span></span>
+        </div>
+        <div class="item-mod item-mod--explicit" id="multi-slot">
+          <span class="lc"><span>Helmets: Alternating every 5 seconds:</span><br><span>Take 20% less Damage from Hits</span><br><span>Take 20% less Damage over time</span></span>
+        </div>
+        <div class="item-mod item-mod--explicit" id="unmatched-rest">
+          <span class="lc"><span>Boots: Unknown mod body</span></span>
+        </div>
+      </div>`;
+    createResultTranslator(
+      {
+        modLines: {
+          '1': [['{0:+d}% to Thorns Critical Hit Chance', '{0:+d}%荊棘的暴擊率']],
+          '2': [
+            [
+              'Alternating every 5 seconds:\\nTake {0:n}% less Damage from Hits\\nTake {0:n}% less Damage over time',
+              '每隔5秒替換：\\n承受{0:n}%更少擊中傷害\\n承受{0:n}%更少持續傷害',
+            ],
+          ],
+        },
+        items: {},
+        labels: {
+          Rune: '符文',
+          Boots: '鞋子',
+          'Body Armours': '胸甲',
+          Helmets: '頭部',
+          Armour: '護甲值',
+          'Armour:': '護甲：',
+        },
+      },
+      { resultBilingual: true },
+    ).translate(document.body);
+
+    expect(byId('rune-prop').textContent).toBe('符文');
+    expect(byId('single-slot').querySelector('span.lc')?.textContent).toBe(
+      '鞋子：+15%荊棘的暴擊率',
+    );
+    expect(
+      byId('single-slot').querySelector(`.${RESULT_MOD_ENGLISH_SUBTITLE_CLASS}`)?.textContent,
+    ).toBe('Boots: +15% to Thorns Critical Hit Chance');
+    expect(byId('armour-slot').querySelector('span.lc')?.textContent).toBe(
+      '護甲：+15%荊棘的暴擊率',
+    );
+    expect(byId('header-only').querySelector('span.lc')?.textContent).toBe('胸甲：');
+    expect(
+      Array.from(byId('multi-slot').querySelectorAll('span.lc > span')).map((el) => el.textContent),
+    ).toEqual(['頭部：每隔5秒替換：', '承受20%更少擊中傷害', '承受20%更少持續傷害']);
+    expect(
+      byId('multi-slot').querySelector(`.${RESULT_MOD_ENGLISH_SUBTITLE_CLASS}`)?.textContent,
+    ).toBe(
+      'Helmets: Alternating every 5 seconds:\nTake 20% less Damage from Hits\nTake 20% less Damage over time',
+    );
+    // 詞綴本體查不到時不半翻前綴
+    expect(byId('unmatched-rest').querySelector('span.lc')?.textContent).toBe(
+      'Boots: Unknown mod body',
+    );
+  });
+
+  it('PoE 2 無等級的 Grants Skill（如盾牌舉盾、輕盾招架）從帶 Level # 的 trade-stats 衍生翻譯，新技能退回 labels', () => {
+    document.body.innerHTML = `
+      <div class="item-popup__content">
+        <div class="item-property item-popup__property item-popup__property--skill">
+          <span data-field="stat.skill.shield_block" class="s lc"><img class="lci"><span>Grants Skill</span>: <span class="keyword">Raise Shield</span></span>
+        </div>
+        <div class="item-property item-popup__property item-popup__property--skill">
+          <span data-field="stat.skill.parry" class="s lc"><img class="lci"><span>Grants Skill</span>: <span class="keyword">Parry</span></span>
+        </div>
+        <div class="item-property item-popup__property item-popup__property--skill">
+          <span data-field="stat.skill.new_unlisted_skill" class="s lc"><img class="lci"><span>Grants Skill</span>: <span class="keyword">Shield Wall</span></span>
+        </div>
+      </div>`;
+    createResultTranslator({
+      modLines: {},
+      tradeStats: {
+        en: {
+          'skill.shield_block': 'Grants Skill: Level # Raise Shield',
+          'skill.parry': 'Grants Skill: Level # Parry',
+        },
+        localized: {
+          'skill.shield_block': '賦予技能: 等級 # 舉盾',
+          'skill.parry': '賦予技能: 等級 # 招架',
+        },
+      },
+      items: {},
+      labels: {
+        'Grants Skill': '賦予技能',
+        'Shield Wall': '盾牆',
+      },
+    }).translate(document.body);
+
+    const shield = document.querySelector('[data-field="stat.skill.shield_block"]')!;
+    expect(shield.textContent).toBe('賦予技能: 舉盾');
+    expect(shield.querySelector('.keyword')?.textContent).toBe('舉盾');
+
+    const parry = document.querySelector('[data-field="stat.skill.parry"]')!;
+    expect(parry.textContent).toBe('賦予技能: 招架');
+    expect(parry.querySelector('.keyword')?.textContent).toBe('招架');
+
+    const unlisted = document.querySelector('[data-field="stat.skill.new_unlisted_skill"]')!;
+    expect(unlisted.textContent).toBe('賦予技能: 盾牆');
+    expect(unlisted.querySelector('.keyword')?.textContent).toBe('盾牆');
+  });
+
+  it('PoE 2 單數物品類別與 Origin 起源模板（Ezomyte / Kalguuran / Vaal）正確組譯', () => {
+    document.body.innerHTML = `
+      <div class="item-popup__content">
+        <div class="item-property"><span class="lc" type="109"><span>Two Hand Mace</span></span></div>
+        <div class="item-property"><span class="lc" type="109"><span>Ezomyte Body Armour</span></span></div>
+        <div class="item-property"><span class="lc" type="109"><span>Ezomyte Buckler</span></span></div>
+        <div class="item-property"><span class="lc" type="109"><span>Ezomyte Shield</span></span></div>
+        <div class="item-property"><span class="lc" type="109"><span>Kalguuran Focus</span></span></div>
+      </div>`;
+    createResultTranslator({
+      modLines: {},
+      items: {},
+      labels: {
+        'Two Hand Mace': '雙手錘',
+        'Body Armour': '胸甲',
+        Buckler: '輕盾',
+        Shield: '盾',
+        Focus: '法器',
+      },
+      templates: [
+        ['Kalguuran {0}', '卡爾葛{0}'],
+        ['Ezomyte {0}', '艾茲麥{0}'],
+        ['Vaal {0}', '瓦爾{0}'],
+      ],
+    }).translate(document.body);
+
+    expect(texts('.item-property')).toEqual([
+      '雙手錘',
+      '艾茲麥胸甲',
+      '艾茲麥輕盾',
+      '艾茲麥盾',
+      '卡爾葛法器',
+    ]);
+  });
 });
