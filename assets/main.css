@@ -751,7 +751,7 @@
   background: color-mix(in srgb, var(--primary) 55%, transparent);
 }
 
-/* 收合側邊欄貼邊微縮拉耳：平時露 20px 圓角抽屜耳＋方向箭頭（清楚可辨且不壓雙欄篩選區），滑鼠移入／聚焦／拖曳時滑出完整 64px 圖示＋箭頭 */
+/* 收合側邊欄貼邊微縮拉耳：平時露 20px 抽屜耳＋方向箭頭（與 page-guide-layout.ts 的 COLLAPSED_TAB_PEEK_WIDTH 同步；圓角與陰影跟隨 Theme token），滑鼠移入／聚焦／拖曳時滑出完整 64px 圖示＋箭頭 */
 .pxd-collapsed-tab {
   --pxd-collapsed-tab-peek: 20px;
   pointer-events: auto;
@@ -760,9 +760,7 @@
   border-style: solid;
   border-width: 1px;
   border-color: color-mix(in oklab, var(--primary) 52%, var(--border) 48%);
-  box-shadow:
-    0 2px 8px oklch(0 0 0 / 0.48),
-    inset 0 0 0 1px color-mix(in oklab, var(--primary) 14%, transparent);
+  box-shadow: var(--shadow-sm);
   transition:
     transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 160ms ease,
@@ -774,13 +772,13 @@
 
 .pxd-collapsed-tab[data-edge='right'] {
   border-right-width: 0;
-  border-radius: 6px 0 0 6px;
+  border-radius: var(--radius) 0 0 var(--radius);
   transform: translateX(calc(100% - var(--pxd-collapsed-tab-peek)));
 }
 
 .pxd-collapsed-tab[data-edge='left'] {
   border-left-width: 0;
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 var(--radius) var(--radius) 0;
   transform: translateX(calc(-100% + var(--pxd-collapsed-tab-peek)));
 }
 
@@ -817,7 +815,7 @@
   transform: translateX(0);
   opacity: 1;
   border-color: color-mix(in oklab, var(--primary) 75%, var(--border) 25%);
-  box-shadow: 0 2px 12px oklch(0 0 0 / 0.55);
+  box-shadow: var(--shadow-md);
 }
 
 .pxd-collapsed-tab:hover .pxd-collapsed-tab-icon,

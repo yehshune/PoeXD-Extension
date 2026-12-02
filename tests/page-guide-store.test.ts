@@ -652,7 +652,7 @@ describe('preferences binding, conditional steps, reload detection, and expandOn
         titleKey: 'pageGuide.tour.pageLayout.title',
         bodyKey: 'pageGuide.tour.pageLayout.body',
         setup: 'page-layout',
-        interactive: true,
+        interactive: 'page',
       },
       {
         id: 'affix-selector',
@@ -703,6 +703,44 @@ describe('preferences binding, conditional steps, reload detection, and expandOn
     expect(guide.currentStep.value?.id).toBe('sidebar');
     expect(collapsed).toBe(false);
     expect(requestDemo).toHaveBeenCalledWith('restore');
+  });
+
+  it('expands previously collapsed two-column filters when re-enabling two-column layout inside the page-layout step', async () => {
+    const preferences = await createTestPreferences({ enableTwoColumnLayout: false });
+    const revealTwoColumnFilters = vi.fn((enabled: boolean) => enabled);
+    const guide = createPageGuideSession(
+      createFakeHost({
+        preferences,
+        revealTwoColumnFilters,
+      }),
+      {
+        steps: [
+          {
+            id: 'page-layout',
+            scope: 'page',
+            needs: 'filters',
+            titleKey: 'pageGuide.tour.pageLayout.title',
+            bodyKey: 'pageGuide.tour.pageLayout.body',
+            setup: 'page-layout',
+            interactive: 'page',
+          },
+        ],
+      },
+    );
+
+    // 進入步驟時尚未開雙欄，模擬 revealTwoColumnFilters 回傳 false（未觸發暫時展開）
+    revealTwoColumnFilters.mockReturnValueOnce(false);
+    await guide.startTour();
+    revealTwoColumnFilters.mockClear();
+
+    // 在 page-layout 步驟內開啟雙欄後，應自動確保左側篩選欄展開
+    revealTwoColumnFilters.mockReturnValueOnce(true);
+    await guide.setEnableTwoColumnLayout(true);
+    expect(revealTwoColumnFilters).toHaveBeenCalledWith(true);
+
+    // 結束導覽時自動還原
+    await guide.stop();
+    expect(revealTwoColumnFilters).toHaveBeenCalledWith(false);
   });
 
   it('detaches host cleanly without triggering sidebar expand on unmount', async () => {
@@ -767,7 +805,7 @@ describe('deterministic interactive demo scripts', () => {
             scope: 'page',
             titleKey: 'pageGuide.tour.collapse.title',
             bodyKey: 'pageGuide.tour.collapse.body',
-            interactive: true,
+            interactive: 'sidebar',
           },
         ],
       },

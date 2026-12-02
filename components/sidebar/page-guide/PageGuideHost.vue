@@ -23,10 +23,8 @@ import {
 import {
   SIDEBAR_CALLOUT_SPECS,
   buildCollapsedTabIndicator,
-  buildPageBlockerClipPath,
   buildResizeIndicator,
   buildSidebarCallouts,
-  computeInteractiveCutout,
   computeSidebarCalloutMetrics,
   expandTargetRectForCallouts,
   placeAffixDemoBubble,
@@ -45,10 +43,8 @@ import {
 import { usePageGuide, type PageGuideSession } from './usePageGuide';
 
 const props = defineProps<{
-  /** 側欄 shadow root 內的 portal；內容區有 container 查詢會困住 fixed 定位 */
+  /** 側欄 shadow root 內的唯一 portal；內容區有 container 查詢會困住 fixed 定位 */
   portalTarget: HTMLElement | null;
-  /** 位於側欄本體（#poexd-app-root）之下的遮罩掛載點，供互動步驟完整封鎖官方頁面且不擋側欄／拉耳 */
-  backdropTarget?: HTMLElement | null;
   /** 測試可注入隔離的 PageGuideSession；正式環境預設使用共用單例 */
   guide?: PageGuideSession;
 }>();
@@ -68,7 +64,6 @@ const sidebarCallouts = shallowRef<SidebarCallout[]>([]);
 const calloutMetrics = ref<SidebarCalloutMetrics | null>(null);
 const resizeIndicator = shallowRef<ResizeHandleIndicator | null>(null);
 const collapseIndicator = shallowRef<CollapsedTabIndicator | null>(null);
-const interactiveCutout = shallowRef<GuideRect | null>(null);
 const ringTransitioning = ref(false);
 let ringTransitionTimer: ReturnType<typeof setTimeout> | undefined;
 let frame = 0;
@@ -84,15 +79,9 @@ const progressPercent = computed(() => {
   return Math.min(100, Math.max(0, (guide.stepNumber.value / total) * 100));
 });
 /** 需要使用者直接操作側欄或官方頁面的步驟，不放頂層全頁遮罩 */
-const isInteractive = computed(() => isTour.value && step.value?.interactive === true);
-/** 僅開放操作擴充側欄／微縮拉耳、同時 100% 封鎖背後官方頁面的步驟（第 3 步外觀、第 5 步收合與拖曳） */
-const isSidebarOnlyInteractive = computed(
-  () => isInteractive.value && (step.value?.id === 'appearance' || step.value?.id === 'collapse'),
-);
-/** 有 #poexd-backdrop-root 可掛載時，直接在側欄下方蓋整面無挖洞遮罩，徹底擋住官方頁且不透出亮窗 */
-const usesUnderlayBackdrop = computed(
-  () => isSidebarOnlyInteractive.value && Boolean(props.backdropTarget),
-);
+const isInteractive = computed(() => isTour.value && Boolean(step.value?.interactive));
+/** 僅開放操作擴充側欄／微縮拉耳、同時於 #poexd-app-root 內側欄之前蓋整面無挖洞黑幕封鎖官方頁 */
+const usesUnderlayBackdrop = computed(() => isTour.value && step.value?.interactive === 'sidebar');
 const showReload = computed(() => isTour.value && isLastStep.value && guide.setup.reloadRequired);
 const demoCursor = computed(() => (isTour.value ? guide.setup.demoCursor : null));
 const activeRingElements = computed<readonly Element[]>(() => {
@@ -139,22 +128,6 @@ function expandTargetForCallouts(
     return { top: r.top, left: r.left, width: r.width, height: r.height };
   });
   return expandTargetRectForCallouts(target, rects);
-}
-
-function measureInteractiveCutout(): GuideRect | null {
-  if (!isTour.value || !isInteractive.value) return null;
-  const sidebarRoot = getSidebarRoot();
-  return computeInteractiveCutout({
-    stepId: step.value?.id,
-    expandRect: readRect(sidebarRoot.querySelector<HTMLElement>('[data-sidebar-action="expand"]')),
-    collapseRect: readRect(
-      sidebarRoot.querySelector<HTMLElement>('[data-sidebar-action="collapse"]'),
-    ),
-    wrapperRect: readRect(sidebarRoot.querySelector<HTMLElement>('.pxd-sidebar-wrapper')),
-    viewportWidth: window.innerWidth,
-    viewportHeight: window.innerHeight,
-    sidebarPosition: guide.setup.sidebarPosition,
-  });
 }
 
 function syncSidebarCalloutMetrics(callouts: readonly SidebarCallout[]) {
@@ -262,8 +235,6 @@ function measure() {
     sidebarCallouts.value = nextCallouts;
   }
   syncSidebarCalloutMetrics(nextCallouts);
-  const nextCutout = measureInteractiveCutout();
-  if (!sameGuideRect(nextCutout, interactiveCutout.value)) interactiveCutout.value = nextCutout;
   const box = bubble.value;
   let nextBubblePosition: GuideBubblePosition | null = null;
   if (box) {
@@ -341,7 +312,6 @@ watch(
       calloutMetrics.value = null;
       resizeIndicator.value = null;
       collapseIndicator.value = null;
-      interactiveCutout.value = null;
     } else if (!frame) {
       frame = requestAnimationFrame(track);
     }
@@ -455,14 +425,6 @@ const bubbleStyle = computed(() => {
   return { top: `${position.top}px`, left: `${position.left}px` };
 });
 
-const pageBlockerStyle = computed(() => {
-  const clipPath = buildPageBlockerClipPath(interactiveCutout.value, {
-    width: window.innerWidth,
-    height: window.innerHeight,
-  });
-  return clipPath ? { clipPath } : { pointerEvents: 'none' as const };
-});
-
 const calloutLayoutStyle = computed(() => {
   const m = calloutMetrics.value;
   if (!m) {
@@ -491,14 +453,12 @@ const previewBarStyle = computed(() => {
 
 <template>
   <span ref="anchor" hidden />
-  <!-- 第 3／5 步（只開放操作擴充）：在 #poexd-app-root 之下的 backdrop root 放整面無挖洞黑幕，100% 封鎖官方頁並讓側欄／拉耳保持明亮可操作 -->
-  <Teleport v-if="props.backdropTarget" :to="props.backdropTarget">
-    <div
-      v-if="usesUnderlayBackdrop"
-      data-page-guide-underlay-blocker
-      class="pointer-events-auto fixed inset-0 bg-black/65"
-    />
-  </Teleport>
+  <!-- 僅開放操作擴充的步驟（interactive === 'sidebar'）：就地渲染於 #poexd-app-root 內 .pxd-sidebar-wrapper 之前，100% 封鎖官方頁並讓側欄／拉耳自然浮在上方，維持單一 Portal 契約 -->
+  <div
+    v-if="usesUnderlayBackdrop"
+    data-page-guide-underlay-blocker
+    class="pointer-events-auto fixed inset-0 bg-black/65"
+  />
   <Teleport :to="props.portalTarget" :disabled="!props.portalTarget">
     <template v-if="mode !== 'idle'">
       <!-- 導覽中擋住頁面與示範視窗點擊；沒有外框時整片變暗 -->
@@ -507,13 +467,6 @@ const previewBarStyle = computed(() => {
         data-page-guide-blocker
         class="fixed inset-0 z-(--pxd-z-guide-blocker)"
         :class="ringRect || spotlightRect ? 'bg-transparent' : 'bg-black/65'"
-      />
-      <!-- 無 backdropTarget 的測試環境退回以挖空遮罩擋住背後官方頁面 -->
-      <div
-        v-else-if="isTour && isInteractive && !usesUnderlayBackdrop"
-        data-page-guide-page-blocker
-        class="fixed inset-0 z-(--pxd-z-guide-blocker) bg-transparent"
-        :style="pageBlockerStyle"
       />
 
       <div

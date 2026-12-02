@@ -119,100 +119,10 @@ describe('PageGuideHost', () => {
     expect(portal.querySelector('[data-page-guide-bubble]')).toBeNull();
   });
 
-  it('blocks official page pointer events around the collapse target while keeping the cutout interactive', async () => {
-    const portal = document.createElement('div');
-    document.body.appendChild(portal);
-
-    const collapseBtn = document.createElement('button');
-    collapseBtn.dataset.sidebarAction = 'collapse';
-    collapseBtn.getBoundingClientRect = () =>
-      ({
-        top: 100,
-        left: 340,
-        width: 28,
-        height: 28,
-        right: 368,
-        bottom: 128,
-        x: 340,
-        y: 100,
-        toJSON: () => ({}),
-      }) as DOMRect;
-    document.body.appendChild(collapseBtn);
-
-    const guide = await createIsolatedSession();
-    mountComponent(() => h(PageGuideHost, { portalTarget: portal, guide }));
-
-    await guide.startTour();
-    await flush();
-    while (guide.state.stepId !== 'collapse') {
-      await guide.nextStep();
-    }
-    await flush();
-    await new Promise((r) => setTimeout(r, 30));
-    await flush();
-
-    expect(portal.querySelector('[data-page-guide-blocker]')).toBeNull();
-    const pageBlocker = portal.querySelector<HTMLElement>('[data-page-guide-page-blocker]');
-    expect(pageBlocker).not.toBeNull();
-    expect(pageBlocker?.getAttribute('style')).toContain('clip-path');
-
-    collapseBtn.remove();
-  });
-
   it('shows static vertical drag rails and callout beside the collapsed edge tab without cursor animation', async () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
     const portal = document.createElement('div');
-    document.body.appendChild(portal);
-
-    const expandBtn = document.createElement('button');
-    expandBtn.dataset.sidebarAction = 'expand';
-    expandBtn.dataset.edge = 'left';
-    expandBtn.getBoundingClientRect = () =>
-      ({
-        top: 140,
-        left: -50,
-        width: 64,
-        height: 34,
-        right: 14,
-        bottom: 174,
-        x: -50,
-        y: 140,
-        toJSON: () => ({}),
-      }) as DOMRect;
-    document.body.appendChild(expandBtn);
-
-    const guide = await createIsolatedSession();
-    mountComponent(() => h(PageGuideHost, { portalTarget: portal, guide }));
-
-    await guide.startTour();
-    await flush();
-    while (guide.state.stepId !== 'collapse') {
-      await guide.nextStep();
-    }
-    await flush();
-    await new Promise((r) => setTimeout(r, 30));
-    await flush();
-
-    expect(portal.querySelector('[data-page-guide-cursor]')).toBeNull();
-    expect(portal.querySelector('[data-page-guide-ring]')).toBeNull();
-    expect(portal.querySelector('[data-page-guide-spotlight]')).not.toBeNull();
-    expect(portal.querySelector('[data-page-guide-collapse-track="upper"]')).not.toBeNull();
-    expect(portal.querySelector('[data-page-guide-collapse-track="lower"]')).not.toBeNull();
-    const callout = portal.querySelector<HTMLElement>('[data-page-guide-collapse-callout]');
-    expect(callout).not.toBeNull();
-    expect(callout?.textContent).toContain('移入滑出 · 點擊展開 · 上下拖曳');
-    expect(callout?.style.left).toBe('92px');
-
-    expandBtn.remove();
-  });
-
-  it('mounts a solid hole-free underlay blocker in backdropTarget on appearance and collapse steps', async () => {
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
-    const backdrop = document.createElement('div');
-    const portal = document.createElement('div');
-    document.body.appendChild(backdrop);
     document.body.appendChild(portal);
 
     const expandBtn = document.createElement('button');
@@ -233,16 +143,10 @@ describe('PageGuideHost', () => {
     document.body.appendChild(expandBtn);
 
     const guide = await createIsolatedSession();
-    mountComponent(() =>
-      h(PageGuideHost, { portalTarget: portal, backdropTarget: backdrop, guide }),
-    );
+    mountComponent(() => h(PageGuideHost, { portalTarget: portal, guide }));
 
     await guide.startTour();
     await flush();
-    // 第 1 步（locale）不是互動步驟，不掛底層遮罩
-    expect(backdrop.querySelector('[data-page-guide-underlay-blocker]')).toBeNull();
-
-    // 第 5 步（collapse）：底層整面無挖洞黑幕封鎖官方頁，頂層不再畫挖空遮罩或亮窗
     while (guide.state.stepId !== 'collapse') {
       await guide.nextStep();
     }
@@ -250,17 +154,85 @@ describe('PageGuideHost', () => {
     await new Promise((r) => setTimeout(r, 30));
     await flush();
 
-    const underlay = backdrop.querySelector<HTMLElement>('[data-page-guide-underlay-blocker]');
-    expect(underlay).not.toBeNull();
-    expect(underlay?.getAttribute('style')).toBeNull();
-    expect(portal.querySelector('[data-page-guide-page-blocker]')).toBeNull();
+    expect(portal.querySelector('[data-page-guide-cursor]')).toBeNull();
+    expect(portal.querySelector('[data-page-guide-ring]')).toBeNull();
+    expect(portal.querySelector('[data-page-guide-spotlight]')).toBeNull();
+    expect(container.querySelector('[data-page-guide-underlay-blocker]')).not.toBeNull();
+    expect(portal.querySelector('[data-page-guide-collapse-track="upper"]')).not.toBeNull();
+    expect(portal.querySelector('[data-page-guide-collapse-track="lower"]')).not.toBeNull();
+    const callout = portal.querySelector<HTMLElement>('[data-page-guide-collapse-callout]');
+    expect(callout).not.toBeNull();
+    expect(callout?.textContent).toContain('移入滑出 · 點擊展開 · 上下拖曳');
+    expect(callout?.style.left).toBe('92px');
+
+    expandBtn.remove();
+  });
+
+  it('renders a hole-free underlay blocker in place on both appearance and collapse steps under single portal contract', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
+    const portal = document.createElement('div');
+    document.body.appendChild(portal);
+
+    const expandBtn = document.createElement('button');
+    expandBtn.dataset.sidebarAction = 'expand';
+    expandBtn.dataset.edge = 'left';
+    expandBtn.getBoundingClientRect = () =>
+      ({
+        top: 140,
+        left: -44,
+        width: 64,
+        height: 34,
+        right: 20,
+        bottom: 174,
+        x: -44,
+        y: 140,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    document.body.appendChild(expandBtn);
+
+    const guide = await createIsolatedSession();
+    mountComponent(() => h(PageGuideHost, { portalTarget: portal, guide }));
+
+    const advanceTo = async (targetStepId: string) => {
+      while (guide.state.stepId !== targetStepId) {
+        await guide.nextStep();
+      }
+    };
+
+    await guide.startTour();
+    await flush();
+    // 第 1 步（locale）不是互動步驟，不掛底層遮罩
+    expect(container.querySelector('[data-page-guide-underlay-blocker]')).toBeNull();
+
+    // 第 3 步（appearance）：就地掛整面無挖洞黑幕，portal 不再畫亮窗或全頁遮罩
+    await advanceTo('appearance');
+    await flush();
+    await new Promise((r) => setTimeout(r, 30));
+    await flush();
+    const appearanceUnderlay = container.querySelector<HTMLElement>(
+      '[data-page-guide-underlay-blocker]',
+    );
+    expect(appearanceUnderlay).not.toBeNull();
+    expect(appearanceUnderlay?.getAttribute('style')).toBeNull();
+    expect(portal.querySelector('[data-page-guide-blocker]')).toBeNull();
+    expect(portal.querySelector('[data-page-guide-spotlight]')).toBeNull();
+
+    // 第 5 步（collapse）：同樣掛整面無挖洞黑幕並顯示靜態軌道標註
+    await advanceTo('collapse');
+    await flush();
+    await new Promise((r) => setTimeout(r, 30));
+    await flush();
+    expect(container.querySelector('[data-page-guide-underlay-blocker]')).not.toBeNull();
+    expect(portal.querySelector('[data-page-guide-blocker]')).toBeNull();
     expect(portal.querySelector('[data-page-guide-spotlight]')).toBeNull();
     expect(portal.querySelector('[data-page-guide-collapse-callout]')).not.toBeNull();
 
-    // 下一步（page-layout）開放操作官方頁，應卸除底層遮罩
+    // 下一步（page-layout）開放操作官方頁，應卸除底層遮罩且不掛任何阻擋層
     await guide.nextStep();
     await flush();
-    expect(backdrop.querySelector('[data-page-guide-underlay-blocker]')).toBeNull();
+    expect(container.querySelector('[data-page-guide-underlay-blocker]')).toBeNull();
+    expect(portal.querySelector('[data-page-guide-blocker]')).toBeNull();
 
     expandBtn.remove();
   });
@@ -282,9 +254,7 @@ describe('PageGuideHost', () => {
     await flush();
 
     expect(portal.querySelector('[data-page-guide-blocker]')).toBeNull();
-    const pageBlocker = portal.querySelector<HTMLElement>('[data-page-guide-page-blocker]');
-    expect(pageBlocker).not.toBeNull();
-    expect(pageBlocker?.style.pointerEvents).toBe('none');
+    expect(container.querySelector('[data-page-guide-underlay-blocker]')).toBeNull();
     expect(portal.querySelector('[data-page-guide-ring]')).toBeNull();
     expect(portal.querySelector('[data-page-guide-spotlight]')).toBeNull();
     expect(portal.querySelector('[data-setup-kind="page-layout"]')).not.toBeNull();

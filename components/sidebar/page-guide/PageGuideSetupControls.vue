@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { PanelLeft, PanelRight, RotateCcw } from '@lucide/vue';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import FontSizeScaleControl from '@/components/sidebar/settings/FontSizeScaleControl.vue';
+import { useTwoColumnNarrowFallback } from '@/components/sidebar/composables/useTwoColumnNarrowFallback';
 import {
   RESULT_MOD_HIGHLIGHT_COLOR_OPTIONS,
   RESULT_MOD_HIGHLIGHT_STYLE_OPTIONS,
@@ -19,7 +20,6 @@ import { t } from '@/utils/i18n';
 import { resolvePreferredChineseLocale } from '@/utils/locale-resolution';
 import { SIDEBAR_POSITIONS, type DisplayLocalePreference } from '@/utils/preferences-contract';
 import { RESULT_MOD_HIGHLIGHT_PALETTES } from '@/utils/result-mod-highlight';
-import { TWO_COLUMN_NARROW_ATTR } from '@/utils/two-column-dom-contract';
 import type { PageGuideDemoFocus, PageGuideSetupKind } from './page-guide-tour';
 import { PAGE_GUIDE_LOCALE_CHOICES, RESULT_FEATURE_TOGGLES } from './page-guide-setup';
 import { usePageGuide, type PageGuideSession } from './usePageGuide';
@@ -64,29 +64,7 @@ const isDemoPlaying = computed(() =>
   Boolean(setup.value.demoPlaying || setup.value.demoCursor !== null),
 );
 
-const twoColumnNarrowFallback = ref(false);
-const syncTwoColumnNarrowState = () => {
-  twoColumnNarrowFallback.value =
-    typeof document !== 'undefined' &&
-    document.documentElement.getAttribute(TWO_COLUMN_NARROW_ATTR) === 'true';
-};
-let twoColumnAttrObserver: MutationObserver | null = null;
-
-onMounted(() => {
-  syncTwoColumnNarrowState();
-  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
-    twoColumnAttrObserver = new MutationObserver(() => syncTwoColumnNarrowState());
-    twoColumnAttrObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: [TWO_COLUMN_NARROW_ATTR],
-    });
-  }
-});
-
-onBeforeUnmount(() => {
-  twoColumnAttrObserver?.disconnect();
-  twoColumnAttrObserver = null;
-});
+const twoColumnNarrowFallback = useTwoColumnNarrowFallback();
 
 const segmentClass = 'grid gap-[var(--pxd-space-xs)]';
 const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-muted-foreground';

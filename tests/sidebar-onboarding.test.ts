@@ -371,9 +371,9 @@ describe('Sidebar first-install onboarding', () => {
     expect(expandBtn.getAttribute('data-peek-expanded')).toBeNull();
     expect(queryDoc('[data-page-guide-cursor]')).toBeNull();
     expect(queryDoc('[data-setup-action="replay-collapse-demo"]')).toBeNull();
-    // 允許移入與上下拖曳拉耳，但以挖空遮罩擋住背後官方頁面
+    // 允許移入與上下拖曳拉耳，同時以側欄下方的無挖洞黑幕 100% 擋住背後官方頁面
     expect(queryDoc('[data-page-guide-blocker]')).toBeNull();
-    expect(queryDoc('[data-page-guide-page-blocker]')).not.toBeNull();
+    expect(query('[data-page-guide-underlay-blocker]')).not.toBeNull();
     // 靜態上下拖曳軌道與就地標註卡片
     expect(queryDoc('[data-page-guide-collapse-track="upper"]')).not.toBeNull();
     expect(queryDoc('[data-page-guide-collapse-track="lower"]')).not.toBeNull();
@@ -514,7 +514,8 @@ describe('Sidebar first-install onboarding', () => {
     expect(callout!.dataset.calloutSide).toBe('right');
     expect(callout!.style.left).toBe('400px');
     expect(callout!.textContent).toContain('拖曳這裡調整寬度');
-    expect(document.querySelector('[data-page-guide-spotlight]')).not.toBeNull();
+    expect(query('[data-page-guide-underlay-blocker]')).not.toBeNull();
+    expect(document.querySelector('[data-page-guide-spotlight]')).toBeNull();
     expect(document.querySelector('[data-page-guide-ring]')).toBeNull();
 
     // 切換側欄位置到右側後，高亮與標註應同步換邊

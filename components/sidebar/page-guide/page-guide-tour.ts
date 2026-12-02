@@ -41,8 +41,12 @@ export interface PageGuideTourStep {
   /** 示範播放後外框改指向的位置 */
   demoTargetId?: PageGuideTargetId;
   setup?: PageGuideSetupKind;
-  /** 步驟需要使用者直接操作頁面或側欄，不放擋點擊的遮罩 */
-  interactive?: boolean;
+  /**
+   * 步驟開放互動的範圍：
+   * - `'sidebar'`：僅開放操作擴充側欄／微縮拉耳，於側欄下方蓋整面無挖洞黑幕封鎖官方頁面；
+   * - `'page'`：開放直接檢視與操作官方頁面（不蓋遮罩）。
+   */
+  interactive?: PageGuideScope;
   when?: PageGuideStepCondition;
 }
 
@@ -70,8 +74,8 @@ export const PAGE_GUIDE_TOUR_STEPS: readonly PageGuideTourStep[] = Object.freeze
     titleKey: 'pageGuide.tour.appearance.title',
     bodyKey: 'pageGuide.tour.appearance.body',
     setup: 'appearance',
-    // 讓使用者能直接拖曳側欄內側邊緣調整寬度
-    interactive: true,
+    // 讓使用者能直接拖曳側欄內側邊緣調整寬度，同時封鎖背後官方頁面
+    interactive: 'sidebar',
   },
   {
     id: 'sidebar',
@@ -82,11 +86,11 @@ export const PAGE_GUIDE_TOUR_STEPS: readonly PageGuideTourStep[] = Object.freeze
   {
     id: 'collapse',
     targetId: 'sidebar-collapse',
-    // 進入步驟時直接收合側邊欄，讓使用者實際看到貼邊 14px 微縮拉耳並可直接移入、點擊或上下拖曳
+    // 進入步驟時直接收合側邊欄，讓使用者實際看到貼邊 20px 微縮拉耳並可直接移入、點擊或上下拖曳
     scope: 'page',
     titleKey: 'pageGuide.tour.collapse.title',
     bodyKey: 'pageGuide.tour.collapse.body',
-    interactive: true,
+    interactive: 'sidebar',
   },
   {
     id: 'page-layout',
@@ -96,7 +100,7 @@ export const PAGE_GUIDE_TOUR_STEPS: readonly PageGuideTourStep[] = Object.freeze
     bodyKey: 'pageGuide.tour.pageLayout.body',
     setup: 'page-layout',
     // 保持整張官方頁面明亮且可直接滑過頂部 Logo 或拖曳雙欄分隔線
-    interactive: true,
+    interactive: 'page',
   },
   {
     id: 'affix-selector',

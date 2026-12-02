@@ -4,12 +4,7 @@ import {
   type SidebarDescriptor,
   type SidebarDescriptorId,
 } from '@/utils/sidebar-modules';
-import {
-  padGuideRect,
-  type GuideBubblePosition,
-  type GuideRect,
-  type GuideSize,
-} from './page-guide-geometry';
+import { type GuideBubblePosition, type GuideRect, type GuideSize } from './page-guide-geometry';
 
 export interface SidebarCalloutSpec {
   readonly id: SidebarDescriptorId;
@@ -279,6 +274,7 @@ export function expandTargetRectForCallouts(
   };
 }
 
+/** 與 `assets/main.css` 的 `.pxd-collapsed-tab { --pxd-collapsed-tab-peek: 20px }` 保持同步 */
 const COLLAPSED_TAB_PEEK_WIDTH = 20;
 const COLLAPSED_TAB_SPOTLIGHT_EXTRA = 12;
 const COLLAPSED_TAB_RAIL_LENGTH = 48;
@@ -346,63 +342,6 @@ export function buildCollapsedTabIndicator(
       ? { calloutLeft: spotlightWidth + COLLAPSED_TAB_CALLOUT_GAP }
       : { calloutRight: spotlightWidth + COLLAPSED_TAB_CALLOUT_GAP }),
   };
-}
-
-export function computeInteractiveCutout(input: {
-  stepId: string | undefined;
-  expandRect: GuideRect | null;
-  collapseRect: GuideRect | null;
-  wrapperRect: GuideRect | null;
-  viewportWidth: number;
-  viewportHeight: number;
-  sidebarPosition?: 'left' | 'right';
-}): GuideRect | null {
-  if (input.stepId === 'collapse') {
-    if (input.expandRect && input.expandRect.width > 0 && input.expandRect.height > 0) {
-      const edge =
-        input.sidebarPosition ??
-        (input.expandRect.left + input.expandRect.width / 2 < input.viewportWidth / 2
-          ? 'left'
-          : 'right');
-      const trackWidth = Math.min(
-        input.viewportWidth,
-        Math.max(COLLAPSED_TAB_PEEK_WIDTH, Math.ceil(input.expandRect.width)) +
-          COLLAPSED_TAB_SPOTLIGHT_EXTRA,
-      );
-      // 收合後沿螢幕邊緣挖出完整拉耳滑出寬度與全高，確保滑鼠移入滑出與上下拖曳不撞到遮罩
-      return {
-        top: 0,
-        left: edge === 'left' ? 0 : Math.max(0, input.viewportWidth - trackWidth),
-        width: trackWidth,
-        height: input.viewportHeight,
-      };
-    }
-    if (input.collapseRect && input.collapseRect.width > 0 && input.collapseRect.height > 0) {
-      return padGuideRect(input.collapseRect, 4);
-    }
-    return null;
-  }
-  if (input.stepId === 'appearance') {
-    if (input.wrapperRect && input.wrapperRect.width > 0 && input.wrapperRect.height > 0) {
-      return padGuideRect(input.wrapperRect, 10);
-    }
-  }
-  return null;
-}
-
-export function buildPageBlockerClipPath(
-  cutout: GuideRect | null,
-  viewport: GuideSize,
-): string | null {
-  if (!cutout) return null;
-  const vw = viewport.width;
-  const vh = viewport.height;
-  const L = Math.max(0, cutout.left);
-  const T = Math.max(0, cutout.top);
-  const R = Math.min(vw, cutout.left + cutout.width);
-  const B = Math.min(vh, cutout.top + cutout.height);
-  if (R <= L || B <= T) return null;
-  return `polygon(evenodd, 0px 0px, ${vw}px 0px, ${vw}px ${vh}px, 0px ${vh}px, 0px 0px, ${L}px ${T}px, ${L}px ${B}px, ${R}px ${B}px, ${R}px ${T}px, ${L}px ${T}px)`;
 }
 
 export function resolveResizeHandleSide(
@@ -484,7 +423,8 @@ export function placePageLayoutBubble(
   viewport: GuideSize,
   sidebarPosition: 'left' | 'right',
 ): GuideBubblePosition {
-  const rightInset = sidebarPosition === 'right' ? 56 : 24;
+  // 側欄在右側時預留 76px，完整避開滑出後的 64px 拉耳＋邊距
+  const rightInset = sidebarPosition === 'right' ? 76 : 24;
   const bottomInset = 24;
   const maxLeft = Math.max(8, viewport.width - bubbleSize.width - 8);
   const maxTop = Math.max(8, viewport.height - bubbleSize.height - 8);

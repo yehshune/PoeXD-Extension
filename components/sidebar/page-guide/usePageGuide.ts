@@ -474,8 +474,14 @@ export function createPageGuideSession(
   const setCompactDensity = (value: boolean) =>
     updatePreference({ densityScale: value ? 0.8 : 1 }, '緊湊介面');
 
-  const setEnableTwoColumnLayout = (value: boolean) =>
-    updatePreference({ enableTwoColumnLayout: value }, '寬螢幕雙欄版面');
+  const setEnableTwoColumnLayout = async (value: boolean) => {
+    await updatePreference({ enableTwoColumnLayout: value }, '寬螢幕雙欄版面');
+    // 在官方頁面版面步驟開啟雙欄時，若使用者先前曾收起左篩選欄，一併展開以便即時看到雙欄效果
+    if (value && stateWritable.mode === 'tour' && currentStep.value?.needs === 'filters') {
+      await nextTick();
+      ensureTwoColumnFiltersVisible();
+    }
+  };
 
   const setEnableAutoHideOfficialHeader = (value: boolean) =>
     updatePreference({ enableAutoHideOfficialHeader: value }, '自動收合頂部官方標頭');

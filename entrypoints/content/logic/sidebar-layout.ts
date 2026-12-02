@@ -206,41 +206,32 @@ export async function mountSidebarLayout(
       container.style.fontFamily = "'Microsoft JhengHei', '微軟正黑體', sans-serif";
       container.style.color = 'var(--foreground)';
       container.style.fontSize = 'var(--pxd-font-secondary)';
-      const backdropRoot = document.createElement('div');
-      backdropRoot.id = 'poexd-backdrop-root';
-      backdropRoot.style.position = 'relative';
-      backdropRoot.style.zIndex = '0';
-      backdropRoot.style.pointerEvents = 'auto';
-
       const appRoot = document.createElement('div');
       appRoot.id = 'poexd-app-root';
       appRoot.style.position = 'relative';
-      appRoot.style.zIndex = '1';
+      appRoot.style.zIndex = '0';
       appRoot.style.width = '100%';
       appRoot.style.height = '100%';
 
       const portalRoot = document.createElement('div');
       portalRoot.id = 'poexd-portal-root';
       portalRoot.style.position = 'relative';
-      portalRoot.style.zIndex = '2';
+      portalRoot.style.zIndex = '1';
       portalRoot.style.pointerEvents = 'auto';
 
-      container.appendChild(backdropRoot);
       container.appendChild(appRoot);
       container.appendChild(portalRoot);
 
       const app = createApp(Sidebar, {
         portalTarget: portalRoot,
-        backdropTarget: backdropRoot,
         pageRole,
         liveSearchConsole,
       });
       app.mount(appRoot);
-      return { app, backdropRoot, appRoot, portalRoot };
+      return { app, appRoot, portalRoot };
     },
     onRemove: (mounted: any) => {
       mounted?.app?.unmount();
-      mounted?.backdropRoot?.remove();
       mounted?.appRoot?.remove();
       mounted?.portalRoot?.remove();
       clearDirectContentLayout(styledContentEl);

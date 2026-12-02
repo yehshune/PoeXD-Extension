@@ -794,6 +794,7 @@ import {
   type PropType,
 } from 'vue';
 import { useDebouncedRef } from './composables/useDebouncedSearch';
+import { useTwoColumnNarrowFallback } from './composables/useTwoColumnNarrowFallback';
 import type { SettingsFocusRequest } from '@/utils/release-highlights';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -888,7 +889,6 @@ import {
 import { getPreferences, type PreferencesModule } from '@/utils/preferences';
 import { getPoeVersion } from '@/utils/trade-context';
 import { getPageLoadPreferences } from '@/utils/page-load-preferences';
-import { TWO_COLUMN_NARROW_ATTR } from '@/utils/two-column-dom-contract';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 
@@ -1101,25 +1101,11 @@ export default defineComponent({
       }
     };
 
-    const twoColumnNarrowFallback = ref(false);
-    const syncTwoColumnNarrowState = () => {
-      twoColumnNarrowFallback.value =
-        typeof document !== 'undefined' &&
-        document.documentElement.getAttribute(TWO_COLUMN_NARROW_ATTR) === 'true';
-    };
-    let twoColumnAttrObserver: MutationObserver | null = null;
+    const twoColumnNarrowFallback = useTwoColumnNarrowFallback();
 
     onMounted(async () => {
       void refreshPobbinPermission();
       window.addEventListener('focus', refreshPobbinPermission);
-      syncTwoColumnNarrowState();
-      if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
-        twoColumnAttrObserver = new MutationObserver(() => syncTwoColumnNarrowState());
-        twoColumnAttrObserver.observe(document.documentElement, {
-          attributes: true,
-          attributeFilter: [TWO_COLUMN_NARROW_ATTR],
-        });
-      }
 
       const scrollEl = findSettingsScrollParent(sectionsRef.value);
       if (scrollEl) {
@@ -1146,8 +1132,6 @@ export default defineComponent({
 
     onUnmounted(() => {
       window.removeEventListener('focus', refreshPobbinPermission);
-      twoColumnAttrObserver?.disconnect();
-      twoColumnAttrObserver = null;
       stopPreferences?.();
       scrollSpy?.stop();
       scrollSpy = undefined;

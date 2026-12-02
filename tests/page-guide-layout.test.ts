@@ -2,10 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   SIDEBAR_CALLOUT_SPECS,
   buildCollapsedTabIndicator,
-  buildPageBlockerClipPath,
   buildResizeIndicator,
   buildSidebarCallouts,
-  computeInteractiveCutout,
   computeResizeAnchorY,
   computeSidebarCalloutMetrics,
   expandTargetRectForCallouts,
@@ -275,90 +273,6 @@ describe('collapsed edge tab static drag indicator', () => {
   });
 });
 
-describe('interactive cutout & page blocker clip-path', () => {
-  it('returns full-height edge track cutout covering the entire slide-out width on both edges', () => {
-    expect(
-      computeInteractiveCutout({
-        stepId: 'collapse',
-        expandRect: { top: 100, left: -50, width: 64, height: 34 },
-        collapseRect: null,
-        wrapperRect: null,
-        viewportWidth: 1440,
-        viewportHeight: 900,
-        sidebarPosition: 'left',
-      }),
-    ).toEqual({
-      top: 0,
-      left: 0,
-      width: 76,
-      height: 900,
-    });
-
-    expect(
-      computeInteractiveCutout({
-        stepId: 'collapse',
-        expandRect: { top: 100, left: 1426, width: 64, height: 34 },
-        collapseRect: null,
-        wrapperRect: null,
-        viewportWidth: 1440,
-        viewportHeight: 900,
-        sidebarPosition: 'right',
-      }),
-    ).toEqual({
-      top: 0,
-      left: 1364,
-      width: 76,
-      height: 900,
-    });
-  });
-
-  it('pads collapse button in collapse step and wrapper in appearance step', () => {
-    expect(
-      computeInteractiveCutout({
-        stepId: 'collapse',
-        expandRect: null,
-        collapseRect: { top: 100, left: 340, width: 28, height: 28 },
-        wrapperRect: null,
-        viewportWidth: 1440,
-        viewportHeight: 900,
-      }),
-    ).toEqual({
-      top: 96,
-      left: 336,
-      width: 36,
-      height: 36,
-    });
-
-    expect(
-      computeInteractiveCutout({
-        stepId: 'appearance',
-        expandRect: null,
-        collapseRect: null,
-        wrapperRect: { top: 0, left: 0, width: 380, height: 900 },
-        viewportWidth: 1440,
-        viewportHeight: 900,
-      }),
-    ).toEqual({
-      top: -10,
-      left: -10,
-      width: 400,
-      height: 920,
-    });
-  });
-
-  it('builds evenodd polygon clip-path and returns null for empty cutout', () => {
-    expect(buildPageBlockerClipPath(null, { width: 1000, height: 800 })).toBeNull();
-    expect(
-      buildPageBlockerClipPath(
-        { top: 10, left: 20, width: 100, height: 50 },
-        { width: 1000, height: 800 },
-      ),
-    ).toBe(
-      'polygon(evenodd, 0px 0px, 1000px 0px, 1000px 800px, 0px 800px, 0px 0px, 20px 10px, 20px 60px, 120px 60px, 120px 10px, 20px 10px)',
-    );
-  });
-});
-
 describe('affix-demo & collapse-demo bubble placement helpers', () => {
   it('places affix-demo bubble inside the right whitespace area of the spotlight clamped to viewport', () => {
     expect(
@@ -387,7 +301,7 @@ describe('affix-demo & collapse-demo bubble placement helpers', () => {
       placePageLayoutBubble({ width: 360, height: 240 }, { width: 1440, height: 900 }, 'right'),
     ).toEqual({
       top: 636,
-      left: 1024,
+      left: 1004,
       placement: 'bottom',
     });
 

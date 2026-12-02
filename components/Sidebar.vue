@@ -13,6 +13,9 @@
         aria-hidden="true"
       ></div>
 
+      <!-- 頁面導覽置於 .pxd-sidebar-wrapper 之前（同在 #poexd-app-root），讓底層黑幕自然排在側欄與拉耳之下，維持單一 Portal 契約 -->
+      <PageGuideHost v-if="pageRole === 'normal'" :portal-target="portalTarget" />
+
       <div
         ref="sidebarWrapperEl"
         class="pxd-sidebar-wrapper fixed box-border text-[length:var(--pxd-font-secondary)]"
@@ -338,13 +341,6 @@
 
         <!-- Injected UI: 傭兵技能群組選擇器（PoE 1 一般頁面） -->
         <MercenaryPickerHost v-if="pageRole === 'normal' && version === 'poe1'" />
-
-        <!-- 頁面導覽：設定裡的「在頁面上指出」與初始導覽 -->
-        <PageGuideHost
-          v-if="pageRole === 'normal'"
-          :portal-target="portalTarget"
-          :backdrop-target="backdropTarget"
-        />
       </div>
     </TooltipProvider>
   </ConfigProvider>
@@ -467,10 +463,6 @@ export default defineComponent({
       type: Object as PropType<HTMLElement | null>,
       default: null,
     },
-    backdropTarget: {
-      type: Object as PropType<HTMLElement | null>,
-      default: null,
-    },
     pageRole: {
       type: String as PropType<TradePageRole>,
       default: 'normal',
@@ -517,7 +509,6 @@ export default defineComponent({
   },
   setup(props) {
     const portalTarget = computed(() => props.portalTarget);
-    const backdropTarget = computed(() => props.backdropTarget);
     const appVersion = resolveExtensionVersion();
     const version = getPoeVersion();
     const keys = createVersionedStorageKeys(version);
@@ -866,7 +857,6 @@ export default defineComponent({
       collapsedTabTop,
       collapsedTabTopStyle,
       isCollapsedTabDragging,
-      previewCollapsedTabTop,
       handleCollapsedTabPointerDown,
       handleCollapsedTabPointerMove,
       handleCollapsedTabPointerUp,
@@ -1085,7 +1075,7 @@ export default defineComponent({
     };
     attachPageGuideHost();
 
-    // 僅初次安裝尚未展開過時保持展開提示；其餘時候（包含導覽中）皆維持真實貼邊 14px 微縮拉耳，滑鼠移入再滑出
+    // 僅初次安裝尚未展開過時保持展開提示；其餘時候（包含導覽中）皆維持真實貼邊 20px 微縮拉耳，滑鼠移入再滑出
     const isCollapsedTabExpanded = computed(() => showExpandHint.value);
 
     watch([activeTab, isCollapsed], ([tab, collapsed]) => {
@@ -1189,7 +1179,6 @@ export default defineComponent({
       openSettingsSection,
       t,
       portalTarget,
-      backdropTarget,
       isCollapsed,
       sidebarPosition,
       sidebarWidth,
