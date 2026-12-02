@@ -8,11 +8,11 @@ import {
 import {
   createPriceInBaseConverter,
   createPriceInDivineConverter,
-  installSimilarSortClickInterceptor,
   loadEnglishStatText,
   loadPoe1BaseStats,
   modTypesForTradeCategory,
-} from '@/entrypoints/content/logic/similar-search-feature';
+} from '@/entrypoints/content/logic/similar-search-chrome-host';
+import { installSimilarSortClickInterceptor } from '@/entrypoints/content/logic/similar-search-feature';
 import {
   clampFloatingPosition,
   mountSimilarSearchPanelHost,

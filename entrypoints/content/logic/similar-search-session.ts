@@ -41,16 +41,13 @@ import {
   type TierLadder,
   type WeaponModePreference,
 } from '@/utils/similar-item-search';
-import type { SimilarBatchVisibility } from '@/utils/similar-search-ids';
 import { SIMILAR_SEARCH_MISSING } from '@/utils/similar-search-rpc';
-import type { PoeVersion } from '@/utils/trade-context';
-import type { TradeResultCache } from '@/utils/trade-result-cache';
+import type { SimilarSearchHost, SimilarSessionPreferences } from './similar-search-host';
 import {
   HOME_BATCH_KEY,
   localIdOf,
   officialSortOf,
   SyntheticStorePresenter,
-  type SimilarSessionRpc,
 } from './similar-search-store-presenter';
 import type { DisposableSimilarTransport } from './similar-search-transport';
 
@@ -103,60 +100,7 @@ export interface SimilarSessionState {
   tierLadders: Readonly<Record<string, TierLadder>>;
 }
 
-export interface SimilarSessionPreferences {
-  tolerance: number;
-  scope: SimilarSearchScope;
-  goal?: SimilarSearchGoal;
-  weaponMode: WeaponModePreference;
-  /** 防具是否比較防禦屬性；省略時比較 */
-  compareDefences?: boolean;
-}
-
-export interface SimilarSessionDeps {
-  version: PoeVersion;
-  cache: TradeResultCache;
-  getLeague(): string | undefined;
-  loadEnglishStats(): Promise<(statId: string) => string | undefined>;
-  /** 頁面目前的販售狀態（`securable`、`available`…） */
-  readStatus(): Promise<string | undefined>;
-  readPreferences(): SimilarSessionPreferences;
-  savePreferences?: (patch: Partial<SimilarSessionPreferences>) => void;
-  /**
-   * 可換算價格時回傳換算成神聖石的通貨換算 seam（標價與 Craft Plan 成本共用）；
-   * 不支援或沒有匯率時回傳 undefined
-   */
-  loadPriceInDivine?: (league: string) => Promise<CurrencyConverter | undefined>;
-  /**
-   * 可換算價格時回傳換算成官方基準通貨（PoE1 混沌石／PoE2 崇高石）的通貨換算 seam，
-   * 用於預算階梯、市場權重與 Pareto 圖
-   */
-  loadPriceInBase?: (league: string) => Promise<CurrencyConverter | undefined>;
-  /**
-   * PoE 1 的 CraftPlanner（依 `mods-tiers.json` 的工藝台池）；載入失敗或沒有資料時回傳 undefined，執行照常、不加工。
-   * PoE 2 不會呼叫。
-   */
-  loadCraftPlanner?: (
-    draft: SimilarSearchDraft,
-    englishStatText: (statId: string) => string | undefined,
-    source: Record<string, unknown> | undefined,
-  ) => Promise<CraftPlanner | undefined>;
-  /**
-   * 建立草稿前補齊 Source Item（例如 PoB 裝備沒有官方武器數值時，以基底推算 DPS）；
-   * 失敗時沿用原物品
-   */
-  prepareSource?: (item: Record<string, unknown>) => Promise<Record<string, unknown>>;
-  /** 依 mods-tiers 計算草稿各詞綴的階級表 */
-  loadTierLadders?: (draft: SimilarSearchDraft) => Promise<Record<string, TierLadder>>;
-  /** 將畫面捲動並高亮對應的官方結果列（供 Pareto 散佈圖點擊定位） */
-  locateResult?: (id: string) => boolean;
-  createTransport(league: string): DisposableSimilarTransport;
-  rpc: SimilarSessionRpc;
-  /** 合成批次在頁面上的可見狀態（結果看板據此略過與暫停） */
-  batchVisibility: SimilarBatchVisibility;
-  notify(message: string, tone: 'default' | 'error'): void;
-  translate(key: 'notEligible' | 'renderFailed'): string;
-  now?: () => number;
-}
+export type { SimilarSearchHost, SimilarSessionPreferences } from './similar-search-host';
 
 const INITIAL_STATE: SimilarSessionState = {
   open: false,
@@ -236,11 +180,11 @@ export class SimilarSearchSession {
   /** 批次寫進官方 store 的唯一路徑，也持有官方確認顯示中的分頁 */
   private readonly store: SyntheticStorePresenter;
 
-  constructor(private readonly deps: SimilarSessionDeps) {
+  constructor(private readonly host: SimilarSearchHost) {
     this.store = new SyntheticStorePresenter({
-      version: deps.version,
-      rpc: deps.rpc,
-      visibility: deps.batchVisibility,
+      version: host.version,
+      rpc: host.store.rpc,
+      visibility: host.store.visibility,
     });
   }
 
@@ -267,9 +211,9 @@ export class SimilarSearchSession {
   }
 
   private async prepareSource(item: Record<string, unknown>): Promise<Record<string, unknown>> {
-    if (!this.deps.prepareSource) return item;
+    if (!this.host.assets.prepareSource) return item;
     try {
-      return await this.deps.prepareSource(item);
+      return await this.host.assets.prepareSource(item);
     } catch (error) {
       // 推算只是補強：失敗時照原物品找相似（武器沒有 DPS 可比）
       console.warn('[PoeXD] 無法推算來源物品的武器數值，改用原物品', error);
@@ -279,7 +223,7 @@ export class SimilarSearchSession {
 
   /** 從結果列開啟；物品不適用時提示並回傳 false */
   async open(resultId: string, anchor: SimilarPanelAnchor): Promise<boolean> {
-    const cached = this.deps.cache.get(resultId);
+    const cached = this.host.page.cache.get(resultId);
     return this.openItem(cached?.item, anchor, cached?.league);
   }
 
@@ -288,11 +232,11 @@ export class SimilarSearchSession {
     if (!isRecord(raw)) return false;
     await this.reset();
     const item = await this.prepareSource(raw);
-    this.englishStatText ??= await this.deps.loadEnglishStats();
-    const prefs = this.deps.readPreferences();
-    const status = await this.deps.readStatus().catch(() => undefined);
+    this.englishStatText ??= await this.host.assets.loadEnglishStats();
+    const prefs = this.host.page.readPreferences();
+    const status = await this.host.page.readStatus().catch(() => undefined);
     const draft = createSimilarSearchDraft(item, {
-      version: this.deps.version,
+      version: this.host.version,
       englishStatText: this.englishStatText,
       tolerance: prefs.tolerance,
       scope: prefs.scope,
@@ -302,7 +246,7 @@ export class SimilarSearchSession {
       ...(status ? { status } : {}),
     });
     if (!draft) {
-      this.deps.notify(this.deps.translate('notEligible'), 'default');
+      this.host.page.notify(this.host.page.translate('notEligible'), 'default');
       return false;
     }
     const itemLeague =
@@ -331,14 +275,14 @@ export class SimilarSearchSession {
       sourceName: nameOf(item),
     });
     const draftToken = ++this.draftToken;
-    if (this.deps.loadTierLadders) {
-      void this.deps
+    if (this.host.assets.loadTierLadders) {
+      void this.host.assets
         .loadTierLadders(draft)
         .then((ladders) => {
           if (draftToken !== this.draftToken || !this.state.open) return;
           // PoB 裝備沒有詞綴階級：以階級表補上，並比照市集物品不帶入低階隨機詞綴（使用者還沒改過時才套用）
           const tiered = this.state.draft
-            ? withLadderTiers(this.state.draft, ladders, REFERENCE_TIER_LIMIT[this.deps.version])
+            ? withLadderTiers(this.state.draft, ladders, REFERENCE_TIER_LIMIT[this.host.version])
             : undefined;
           if (
             tiered &&
@@ -396,7 +340,7 @@ export class SimilarSearchSession {
     } else if (syncComparison && Boolean(next.propertiesOff) !== Boolean(prev.propertiesOff)) {
       patch.compareDefences = !next.propertiesOff;
     }
-    if (Object.keys(patch).length > 0) this.deps.savePreferences?.(patch);
+    if (Object.keys(patch).length > 0) this.host.page.savePreferences?.(patch);
   }
 
   /** 停止進行中的搜尋並保留已找到的批次（仍會彙整已取得的結果） */
@@ -408,7 +352,7 @@ export class SimilarSearchSession {
   /** 新的一次執行：先移除上一次的合成 search */
   async start(): Promise<void> {
     const draft = this.state.draft;
-    const league = this.deps.getLeague() ?? this.sourceLeague;
+    const league = this.host.page.getLeague() ?? this.sourceLeague;
     if (!draft || !league || this.state.phase === 'running' || !this.englishStatText) return;
     await this.removeBatches();
     const token = ++this.runToken;
@@ -417,7 +361,7 @@ export class SimilarSearchSession {
     const controller = new AbortController();
     this.controller = controller;
     this.transport?.dispose();
-    this.transport = this.deps.createTransport(league);
+    this.transport = this.host.transport.create(league);
     this.store.beginRun();
     this.runLeague = league;
     this.continuation = undefined;
@@ -440,10 +384,10 @@ export class SimilarSearchSession {
     });
     const englishStatText = this.englishStatText;
     const [convertToDivine, convertToBase, craftPlanner] = await Promise.all([
-      this.deps.loadPriceInDivine?.(league).catch(() => undefined),
-      this.deps.loadPriceInBase?.(league).catch(() => undefined),
-      this.deps.version === 'poe1'
-        ? this.deps
+      this.host.assets.loadPriceInDivine?.(league).catch(() => undefined),
+      this.host.assets.loadPriceInBase?.(league).catch(() => undefined),
+      this.host.version === 'poe1'
+        ? this.host.assets
             .loadCraftPlanner?.(draft, englishStatText, this.sourceItem)
             .catch((error: unknown) => {
               // 載入失敗只影響 Craft Plan：記錄後照常執行、不加工
@@ -469,7 +413,7 @@ export class SimilarSearchSession {
   async searchDeeper(): Promise<void> {
     const draft = this.state.draft;
     const continuation = this.continuation;
-    const league = this.runLeague ?? this.deps.getLeague() ?? this.sourceLeague;
+    const league = this.runLeague ?? this.host.page.getLeague() ?? this.sourceLeague;
     if (
       !draft ||
       !continuation ||
@@ -485,7 +429,7 @@ export class SimilarSearchSession {
     this.sortToken += 1;
     const controller = new AbortController();
     this.controller = controller;
-    this.transport ??= this.deps.createTransport(league);
+    this.transport ??= this.host.transport.create(league);
     this.setState({
       phase: 'running',
       reason: undefined,
@@ -523,12 +467,12 @@ export class SimilarSearchSession {
         ? { softFloors: relaxedSoftFloors(this.state.draft, this.state.tierLadders) }
         : {}),
       signal,
-      ...(this.deps.now ? { now: this.deps.now } : {}),
+      ...(this.host.page.now ? { now: this.host.page.now } : {}),
       remember: (results, searchId) => {
         results.forEach((entry) => {
           if (!this.fetchedEntries.has(entry.id)) this.fetchedEntries.set(entry.id, entry);
         });
-        this.deps.cache.ingestBatch(results, {
+        this.host.page.cache.ingestBatch(results, {
           sourceSearchId: searchId,
           league,
           preserveExistingSourceSearchId: true,
@@ -585,7 +529,7 @@ export class SimilarSearchSession {
       }
       return;
     }
-    const league = this.runLeague ?? this.deps.getLeague() ?? this.sourceLeague;
+    const league = this.runLeague ?? this.host.page.getLeague() ?? this.sourceLeague;
     if (!existing || !league) {
       this.setState({ sortMode: mode });
       return;
@@ -659,7 +603,7 @@ export class SimilarSearchSession {
         fieldSorts: previousFieldSorts,
       });
     }
-    this.deps.notify(this.deps.translate('renderFailed'), 'error');
+    this.host.page.notify(this.host.page.translate('renderFailed'), 'error');
   }
 
   /**
@@ -670,7 +614,7 @@ export class SimilarSearchSession {
   async sortActiveByField(field: string): Promise<void> {
     if (this.state.phase === 'running') return;
     const batch = this.state.batches.find((candidate) => candidate.key === this.state.activeKey);
-    const league = this.runLeague ?? this.deps.getLeague() ?? this.sourceLeague;
+    const league = this.runLeague ?? this.host.page.getLeague() ?? this.sourceLeague;
     if (!batch || batch.results.length === 0 || !league) return;
     const fieldSort: ResultFieldSort = {
       field,
@@ -702,7 +646,7 @@ export class SimilarSearchSession {
       return;
     }
     this.setState({ batches: previousBatches, fieldSorts: previousFieldSorts });
-    this.deps.notify(this.deps.translate('renderFailed'), 'error');
+    this.host.page.notify(this.host.page.translate('renderFailed'), 'error');
   }
 
   /** 依目前檢視的批次決定是否提供 Pareto 散佈圖（規則見 Price Axis 的 `paretoChartForBatch`） */
@@ -740,7 +684,7 @@ export class SimilarSearchSession {
     }
     if (!ok) {
       this.store.syncActive(this.activeView() !== undefined);
-      this.deps.notify(this.deps.translate('renderFailed'), 'error');
+      this.host.page.notify(this.host.page.translate('renderFailed'), 'error');
       return;
     }
     const existingIndex = this.state.batches.findIndex((candidate) => candidate.key === batch.key);
@@ -765,7 +709,7 @@ export class SimilarSearchSession {
 
   /** 點擊 Pareto 散佈圖上的裝備點：若目前顯示的批次未含此物品則切到彙整分頁，再捲動高亮該官方結果列 */
   async locateResult(id: string): Promise<void> {
-    if (!id || !this.deps.locateResult) return;
+    if (!id || !this.host.page.locateResult) return;
     const activeBatch = this.state.batches.find((batch) => batch.key === this.state.activeKey);
     const activeContainsId = activeBatch?.results.some((item) => item.id === id) ?? false;
     if (!activeContainsId) {
@@ -775,7 +719,7 @@ export class SimilarSearchSession {
         await new Promise((resolve) => setTimeout(resolve, 30));
       }
     }
-    this.deps.locateResult(id);
+    this.host.page.locateResult(id);
   }
 
   /**
@@ -858,7 +802,7 @@ export class SimilarSearchSession {
 
   /** 以快取的物品與目前順序重建已被官方移除的合成批次（沿用該批次的官方欄位排序箭頭） */
   private async rebuildBatch(batch: SimilarBatch): Promise<boolean> {
-    const league = this.runLeague ?? this.deps.getLeague() ?? this.sourceLeague;
+    const league = this.runLeague ?? this.host.page.getLeague() ?? this.sourceLeague;
     if (!league) return false;
     return this.store.show(batch, league, officialSortOf(this.state.fieldSorts[batch.key]));
   }

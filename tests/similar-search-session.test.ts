@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  SimilarSearchAssets,
+  SimilarSearchPage,
+} from '@/entrypoints/content/logic/similar-search-host';
 import {
   HOME_BATCH_KEY,
   SimilarSearchSession,
-  type SimilarSessionDeps,
 } from '@/entrypoints/content/logic/similar-search-session';
 import type { DisposableSimilarTransport } from '@/entrypoints/content/logic/similar-search-transport';
 import { setPropertiesOff } from '@/utils/similar-item-search';
 import { SIMILAR_SEARCH_MISSING, type SimilarShowBatchRequest } from '@/utils/similar-search-rpc';
 import { TradeResultCache } from '@/utils/trade-result-cache';
-import { createFakeBatchVisibility } from './helpers/similar-search-fakes';
+import { createFakeBatchVisibility, createFakeSimilarHost } from './helpers/similar-search-fakes';
 import { chestResult, englishStatText } from './helpers/similar-search-fixtures';
 
 const ANCHOR = { top: 10, left: 10, bottom: 40, right: 300 };
@@ -19,7 +22,10 @@ beforeEach(() => {
   visibility = createFakeBatchVisibility();
 });
 
-function setup(totals: number[] = [3, 8], overrides: Partial<SimilarSessionDeps> = {}) {
+function setup(
+  totals: number[] = [3, 8],
+  overrides: { assets?: Partial<SimilarSearchAssets>; page?: Partial<SimilarSearchPage> } = {},
+) {
   const cache = new TradeResultCache();
   cache.ingestResult(chestResult('source', { life: 100, fire: 90, evasion: 50 }), {
     sourceSearchId: 'user-search',
@@ -50,23 +56,21 @@ function setup(totals: number[] = [3, 8], overrides: Partial<SimilarSessionDeps>
   };
   const notify = vi.fn();
   const savePreferences = vi.fn();
-  const deps: SimilarSessionDeps = {
-    version: 'poe1',
-    cache,
-    getLeague: () => 'Covens',
-    loadEnglishStats: async () => englishStatText,
-    readStatus: async () => 'available',
-    readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
-    savePreferences,
-    createTransport: () => transport,
+  const host = createFakeSimilarHost({
     rpc,
-    batchVisibility: visibility,
-    notify,
-    translate: (key) => key,
-    ...overrides,
-  };
+    visibility,
+    createTransport: () => transport,
+    ...(overrides.assets ? { assets: overrides.assets } : {}),
+    page: {
+      cache,
+      readStatus: async () => 'available',
+      savePreferences,
+      notify,
+      ...overrides.page,
+    },
+  });
   return {
-    session: new SimilarSearchSession(deps),
+    session: new SimilarSearchSession(host),
     rpc,
     transport,
     cache,
@@ -78,16 +82,18 @@ function setup(totals: number[] = [3, 8], overrides: Partial<SimilarSessionDeps>
 describe('SimilarSearchSession', () => {
   it('放寬搜尋以階級表推算每條詞綴的軟下限：T1 閃避放寬到 T3 下限（比 70% 緊時）', async () => {
     const { session, transport } = setup([0, 8], {
-      loadTierLadders: async () => ({
-        'explicit.stat_124859000': {
-          steps: [
-            { tier: 1, lo: 48, hi: 52, floor: 48 },
-            { tier: 2, lo: 44, hi: 47, floor: 44 },
-            { tier: 3, lo: 40, hi: 43, floor: 40 },
-          ],
-          sourceTier: 1,
-        },
-      }),
+      assets: {
+        loadTierLadders: async () => ({
+          'explicit.stat_124859000': {
+            steps: [
+              { tier: 1, lo: 48, hi: 52, floor: 48 },
+              { tier: 2, lo: 44, hi: 47, floor: 44 },
+              { tier: 3, lo: 40, hi: 43, floor: 40 },
+            ],
+            sourceTier: 1,
+          },
+        }),
+      },
     });
     await session.open('source', ANCHOR);
     await vi.waitFor(() => expect(session.getState().tierLadders).not.toEqual({}));
@@ -116,16 +122,18 @@ describe('SimilarSearchSession', () => {
       ...item,
       extended: { ...(item.extended as object), ev: 777 },
     }));
-    const { session } = setup(undefined, { prepareSource });
+    const { session } = setup(undefined, { assets: { prepareSource } });
     await session.open('source', ANCHOR);
     expect(prepareSource).toHaveBeenCalledTimes(1);
     expect(session.getState().draft?.properties.find((p) => p.id === 'ev')?.value).toBe(777);
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const failing = setup(undefined, {
-      prepareSource: vi.fn(async () => {
-        throw new Error('base stats missing');
-      }),
+      assets: {
+        prepareSource: vi.fn(async () => {
+          throw new Error('base stats missing');
+        }),
+      },
     });
     expect(await failing.session.open('source', ANCHOR)).toBe(true);
     // 原物品沒有閃避數值，草稿也就沒有閃避
@@ -279,12 +287,14 @@ describe('SimilarSearchSession', () => {
     expect(savePreferences).toHaveBeenCalledWith({ compareDefences: false });
 
     const next = setup([3, 8], {
-      readPreferences: () => ({
-        tolerance: 80,
-        scope: 'category',
-        weaponMode: 'auto',
-        compareDefences: false,
-      }),
+      page: {
+        readPreferences: () => ({
+          tolerance: 80,
+          scope: 'category',
+          weaponMode: 'auto',
+          compareDefences: false,
+        }),
+      },
     });
     next.cache.ingestResult(armoured, { sourceSearchId: 'user-search' });
     await next.session.open('armoured', ANCHOR);
@@ -486,21 +496,27 @@ describe('SimilarSearchSession', () => {
       activate: vi.fn(async () => ({ ok: true as const, data: null })),
       restore: vi.fn(async () => ({ ok: true as const, data: { restored: true } })),
     };
-    const session = new SimilarSearchSession({
-      version: 'poe1',
-      cache,
-      // 驗證 getLeague() 為 undefined 時會退回來源物品快取的 league（主控台情境）
-      getLeague: () => undefined,
-      loadEnglishStats: async () => englishStatText,
-      readStatus: async () => undefined,
-      readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
-      loadPriceInDivine: async () => (_currency, amount) => amount,
-      createTransport: () => transport,
-      rpc,
-      batchVisibility: visibility,
-      notify: vi.fn(),
-      translate: (key) => key,
-    });
+    const session = new SimilarSearchSession(
+      createFakeSimilarHost({
+        version: 'poe1',
+        createTransport: () => transport,
+        rpc,
+        visibility,
+        assets: {
+          loadEnglishStats: async () => englishStatText,
+          loadPriceInDivine: async () => (_currency, amount) => amount,
+        },
+        page: {
+          cache,
+          // 驗證 getLeague() 為 undefined 時會退回來源物品快取的 league（主控台情境）
+          getLeague: () => undefined,
+          readStatus: async () => undefined,
+          readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
+          notify: vi.fn(),
+          translate: (key) => key,
+        },
+      }),
+    );
     await session.open('source', ANCHOR);
     await session.start();
     expect(session.getState().priceOrderAvailable).toBe(true);
@@ -555,52 +571,58 @@ describe('SimilarSearchSession', () => {
       listing: { price: { amount, currency: 'chaos' } },
     });
     let searchCall = 0;
-    const sessionWithExtras = new SimilarSearchSession({
-      version: 'poe1',
-      cache: (() => {
-        const c = new TradeResultCache();
-        c.ingestResult(chestResult('source', { life: 100, fire: 90, evasion: 50 }), {
-          sourceSearchId: 'user-search',
-        });
-        return c;
-      })(),
-      getLeague: () => 'Covens',
-      loadEnglishStats: async () => englishStatText,
-      readStatus: async () => 'available',
-      readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
-      loadPriceInBase: async () => (_currency, amount) => amount,
-      loadTierLadders: async () => ({
-        'explicit.stat_124859000': {
-          steps: [{ tier: 1, lo: 40, hi: 49, floor: 40 }],
-          sourceTier: 1,
+    const sessionWithExtras = new SimilarSearchSession(
+      createFakeSimilarHost({
+        version: 'poe1',
+        createTransport: () => ({
+          search: vi.fn(async () => {
+            searchCall += 1;
+            // 第 1 次 strict（2 筆具價差）；第 2 次 floor（2 筆皆同價 10c，不具價差）
+            if (searchCall === 1) {
+              return { ok: true as const, data: { id: 'q1', result: ['r1', 'r2'], total: 2 } };
+            }
+            return { ok: true as const, data: { id: 'q2', result: ['f1', 'f2'], total: 2 } };
+          }),
+          fetch: vi.fn(async (ids: readonly string[]) => ({
+            ok: true as const,
+            data: ids.map((id) => {
+              if (id === 'r1') return priced('r1', 20, 90);
+              if (id === 'r2') return priced('r2', 80, 100);
+              if (id === 'f1') return priced('f1', 10, 75);
+              return priced('f2', 10, 82);
+            }),
+          })),
+          dispose: vi.fn(),
+        }),
+        rpc,
+        visibility,
+        assets: {
+          loadEnglishStats: async () => englishStatText,
+          loadPriceInBase: async () => (_currency, amount) => amount,
+          loadTierLadders: async () => ({
+            'explicit.stat_124859000': {
+              steps: [{ tier: 1, lo: 40, hi: 49, floor: 40 }],
+              sourceTier: 1,
+            },
+          }),
+        },
+        page: {
+          cache: (() => {
+            const c = new TradeResultCache();
+            c.ingestResult(chestResult('source', { life: 100, fire: 90, evasion: 50 }), {
+              sourceSearchId: 'user-search',
+            });
+            return c;
+          })(),
+          getLeague: () => 'Covens',
+          readStatus: async () => 'available',
+          readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
+          locateResult,
+          notify: vi.fn(),
+          translate: (key) => key,
         },
       }),
-      locateResult,
-      createTransport: () => ({
-        search: vi.fn(async () => {
-          searchCall += 1;
-          // 第 1 次 strict（2 筆具價差）；第 2 次 floor（2 筆皆同價 10c，不具價差）
-          if (searchCall === 1) {
-            return { ok: true as const, data: { id: 'q1', result: ['r1', 'r2'], total: 2 } };
-          }
-          return { ok: true as const, data: { id: 'q2', result: ['f1', 'f2'], total: 2 } };
-        }),
-        fetch: vi.fn(async (ids: readonly string[]) => ({
-          ok: true as const,
-          data: ids.map((id) => {
-            if (id === 'r1') return priced('r1', 20, 90);
-            if (id === 'r2') return priced('r2', 80, 100);
-            if (id === 'f1') return priced('f1', 10, 75);
-            return priced('f2', 10, 82);
-          }),
-        })),
-        dispose: vi.fn(),
-      }),
-      rpc,
-      batchVisibility: visibility,
-      notify: vi.fn(),
-      translate: (key) => key,
-    });
+    );
     await sessionWithExtras.open('source', ANCHOR);
     await vi.waitFor(() =>
       expect(sessionWithExtras.getState().tierLadders).toEqual({
@@ -724,27 +746,33 @@ describe('SimilarSearchSession', () => {
       reorder,
       restore: vi.fn(async () => ({ ok: true as const, data: { restored: true } })),
     };
-    const session = new SimilarSearchSession({
-      version: 'poe1',
-      cache,
-      getLeague: () => 'Covens',
-      loadEnglishStats: async () => englishStatText,
-      readStatus: async () => undefined,
-      readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
-      loadPriceInDivine: async () => (_currency, amount) => amount,
-      createTransport: () => ({
-        search: vi.fn(async () => ({
-          ok: true as const,
-          data: { id: 'q1', result: ['a', 'b'], total: 10 },
-        })),
-        fetch: vi.fn(async () => ({ ok: true as const, data: [a, b] })),
-        dispose: vi.fn(),
+    const session = new SimilarSearchSession(
+      createFakeSimilarHost({
+        version: 'poe1',
+        createTransport: () => ({
+          search: vi.fn(async () => ({
+            ok: true as const,
+            data: { id: 'q1', result: ['a', 'b'], total: 10 },
+          })),
+          fetch: vi.fn(async () => ({ ok: true as const, data: [a, b] })),
+          dispose: vi.fn(),
+        }),
+        rpc,
+        visibility,
+        assets: {
+          loadEnglishStats: async () => englishStatText,
+          loadPriceInDivine: async () => (_currency, amount) => amount,
+        },
+        page: {
+          cache,
+          getLeague: () => 'Covens',
+          readStatus: async () => undefined,
+          readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
+          notify: vi.fn(),
+          translate: (key) => key,
+        },
       }),
-      rpc,
-      batchVisibility: visibility,
-      notify: vi.fn(),
-      translate: (key) => key,
-    });
+    );
     await session.open('source', ANCHOR);
     await session.start();
     rpc.show.mockClear();
@@ -813,27 +841,33 @@ describe('SimilarSearchSession', () => {
       restore: vi.fn(async () => ({ ok: true as const, data: { restored: true } })),
     };
     const notify = vi.fn();
-    const session = new SimilarSearchSession({
-      version: 'poe1',
-      cache,
-      getLeague: () => 'Covens',
-      loadEnglishStats: async () => englishStatText,
-      readStatus: async () => undefined,
-      readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
-      loadPriceInDivine: async () => (_currency, amount) => amount,
-      createTransport: () => ({
-        search: vi.fn(async () => ({
-          ok: true as const,
-          data: { id: 'q1', result: ['a', 'b', 'c'], total: 10 },
-        })),
-        fetch: vi.fn(async () => ({ ok: true as const, data: entries })),
-        dispose: vi.fn(),
+    const session = new SimilarSearchSession(
+      createFakeSimilarHost({
+        version: 'poe1',
+        createTransport: () => ({
+          search: vi.fn(async () => ({
+            ok: true as const,
+            data: { id: 'q1', result: ['a', 'b', 'c'], total: 10 },
+          })),
+          fetch: vi.fn(async () => ({ ok: true as const, data: entries })),
+          dispose: vi.fn(),
+        }),
+        rpc,
+        visibility,
+        assets: {
+          loadEnglishStats: async () => englishStatText,
+          loadPriceInDivine: async () => (_currency, amount) => amount,
+        },
+        page: {
+          cache,
+          getLeague: () => 'Covens',
+          readStatus: async () => undefined,
+          readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
+          notify,
+          translate: (key) => key,
+        },
       }),
-      rpc,
-      batchVisibility: visibility,
-      notify,
-      translate: (key) => key,
-    });
+    );
     await session.open('source', ANCHOR);
     // 顯示使用者自己的搜尋時不處理
     await session.sortActiveByField('fee');
@@ -934,19 +968,25 @@ describe('SimilarSearchSession 與結果看板', () => {
       activate: vi.fn(async () => ({ ok: true as const, data: null })),
       restore: vi.fn(async () => ({ ok: true as const, data: { restored: true } })),
     };
-    const session = new SimilarSearchSession({
-      version: 'poe1',
-      cache,
-      getLeague: () => undefined,
-      loadEnglishStats: async () => englishStatText,
-      readStatus: async () => undefined,
-      readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
-      createTransport,
-      rpc,
-      batchVisibility: visibility,
-      notify: vi.fn(),
-      translate: (key) => key,
-    });
+    const session = new SimilarSearchSession(
+      createFakeSimilarHost({
+        version: 'poe1',
+        createTransport,
+        rpc,
+        visibility,
+        assets: {
+          loadEnglishStats: async () => englishStatText,
+        },
+        page: {
+          cache,
+          getLeague: () => undefined,
+          readStatus: async () => undefined,
+          readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
+          notify: vi.fn(),
+          translate: (key) => key,
+        },
+      }),
+    );
     expect(visibility.active).toBe(false);
     await session.openItem(sanitizedPinnedItem, ANCHOR, 'Covens');
     await session.start();
@@ -1002,26 +1042,32 @@ describe('SimilarSearchSession 與結果看板', () => {
       })),
       dispose: vi.fn(),
     };
-    const session = new SimilarSearchSession({
-      version: 'poe1',
-      cache,
-      getLeague: () => 'Covens',
-      loadEnglishStats: async () => englishStatText,
-      readStatus: async () => undefined,
-      readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
-      createTransport: () => transport,
-      batchVisibility: visibility,
-      rpc: {
-        show: vi.fn(async (request: SimilarShowBatchRequest) => ({
-          ok: true as const,
-          data: { localId: request.localId, previousLocalId: 'search_1' },
-        })),
-        activate: vi.fn(async () => ({ ok: true as const, data: null })),
-        restore: vi.fn(async () => ({ ok: true as const, data: { restored: true } })),
-      },
-      notify: vi.fn(),
-      translate: (key) => key,
-    });
+    const session = new SimilarSearchSession(
+      createFakeSimilarHost({
+        version: 'poe1',
+        createTransport: () => transport,
+        visibility,
+        rpc: {
+          show: vi.fn(async (request: SimilarShowBatchRequest) => ({
+            ok: true as const,
+            data: { localId: request.localId, previousLocalId: 'search_1' },
+          })),
+          activate: vi.fn(async () => ({ ok: true as const, data: null })),
+          restore: vi.fn(async () => ({ ok: true as const, data: { restored: true } })),
+        },
+        assets: {
+          loadEnglishStats: async () => englishStatText,
+        },
+        page: {
+          cache,
+          getLeague: () => 'Covens',
+          readStatus: async () => undefined,
+          readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
+          notify: vi.fn(),
+          translate: (key) => key,
+        },
+      }),
+    );
     await session.open('source', ANCHOR);
     await session.start();
 
