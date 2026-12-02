@@ -17,9 +17,9 @@ import {
   type LiveSearchDesktopNotifier,
 } from './live-search-desktop-notifier';
 import {
-  createLiveSearchResultSourceBadge,
-  type LiveSearchResultSourceBadge,
-} from './live-search-result-source-badge';
+  createLiveSearchResultDisplay,
+  type LiveSearchResultDisplay,
+} from './live-search-result-display';
 import {
   createLiveSearchSoundNotifier,
   type LiveSearchSoundNotifier,
@@ -69,7 +69,7 @@ export interface LiveSearchPrimarySessionFactories {
   createHostGuard: typeof createLiveSearchConsoleHostGuard;
   createSoundNotifier: typeof createLiveSearchSoundNotifier;
   createDesktopNotifier: typeof createLiveSearchDesktopNotifier;
-  createResultSourceBadge: typeof createLiveSearchResultSourceBadge;
+  createResultDisplay: typeof createLiveSearchResultDisplay;
   createRuntime: (
     version: PoeVersion,
     options: ConstructorParameters<typeof LiveSearchPrimaryRuntime>[1],
@@ -98,7 +98,7 @@ const DEFAULT_FACTORIES: LiveSearchPrimarySessionFactories = {
   createHostGuard: createLiveSearchConsoleHostGuard,
   createSoundNotifier: createLiveSearchSoundNotifier,
   createDesktopNotifier: createLiveSearchDesktopNotifier,
-  createResultSourceBadge: createLiveSearchResultSourceBadge,
+  createResultDisplay: createLiveSearchResultDisplay,
   createRuntime: (version, options) => new LiveSearchPrimaryRuntime(version, options),
   createResumeStore: createLiveSearchResumeStore,
   createBookmarkClient: createChromeBookmarkClient,
@@ -130,9 +130,8 @@ export function createLiveSearchPrimarySession(
   let hostGuard: ReturnType<LiveSearchPrimarySessionFactories['createHostGuard']> | null = null;
   let soundNotifier: LiveSearchSoundNotifier | null = null;
   let desktopNotifier: LiveSearchDesktopNotifier | null = null;
-  let resultSourceBadge: LiveSearchResultSourceBadge | null = null;
-  let unsubBadgeSync: (() => void) | null = null;
-  let unsubSourceBadgeSync: (() => void) | null = null;
+  let resultDisplay: LiveSearchResultDisplay | null = null;
+  let unsubSourceDisplaySync: (() => void) | null = null;
   let primaryRuntime: ReturnType<LiveSearchPrimarySessionFactories['createRuntime']> | null = null;
   let sourceController: LiveSearchSourceController | null = null;
   let exitGuard: ReturnType<LiveSearchPrimarySessionFactories['createExitGuard']> | null = null;
@@ -141,14 +140,13 @@ export function createLiveSearchPrimarySession(
   /** 依固定順序釋放已建立的子模組；建構中途失敗時也只釋放已建立者 */
   function disposeCreated(): void {
     cleanupEnqueueListener?.();
-    unsubSourceBadgeSync?.();
-    unsubBadgeSync?.();
-    resultSourceBadge?.dispose();
+    unsubSourceDisplaySync?.();
     titleGuard?.dispose();
     hostGuard?.dispose();
     exitGuard?.dispose();
     sourceController?.dispose();
     primaryRuntime?.dispose();
+    resultDisplay?.dispose();
     desktopNotifier?.dispose();
     soundNotifier?.dispose();
   }
@@ -182,8 +180,7 @@ export function createLiveSearchPrimarySession(
     desktopNotifier = desktop;
 
     // 來源名稱查表：source controller 的 read() 每次都重建整份快照（解析全部書籤 URL），
-    // 結果來源標籤每次同步會對每一列查名稱，直接呼叫 read() 會讓主控台每次互動卡上數秒。
-    // 因此只在 source 快照通知時重建一次查表，查名稱為 O(1)。
+    // 因此只在 source 快照通知時重建一次 O(1) 查表，同時推送給 Result Display 與桌面通知共用。
     let sourceNames: ReadonlyMap<string, string> | null = null;
     const buildSourceNames = (
       snap: ReturnType<LiveSearchSourceController['read']>,
@@ -212,10 +209,8 @@ export function createLiveSearchPrimarySession(
       return names?.get(ownerKey);
     };
 
-    const badge = f.createResultSourceBadge({
+    const display = f.createResultDisplay({
       document: doc,
-      resolveSourceName,
-      getFilterOwner: () => primaryRuntime?.getResultFilter() ?? null,
       onSelectOwner: (ownerKey) => {
         if (!primaryRuntime) return;
         const current = primaryRuntime.getResultFilter();
@@ -223,7 +218,7 @@ export function createLiveSearchPrimarySession(
       },
       formatTooltip: (name) => t('liveSearch.resultFilter.badgeTooltip', { name }),
     });
-    resultSourceBadge = badge;
+    resultDisplay = display;
 
     primaryRuntime = f.createRuntime(version, {
       origin: env.origin,
@@ -231,6 +226,7 @@ export function createLiveSearchPrimarySession(
       getMaxDisplayedResults: () => preferences.read().liveSearchMaxDisplayedResults,
       getFetchOrder: () => preferences.read().liveSearchFetchOrder,
       getTokenMaxAgeSec: () => preferences.read().liveSearchTokenMaxAgeSec,
+      resultDisplay: display,
       onResultDelivered: (event) => {
         if (event?.ownerKey && sourceController?.isMuted?.(event.ownerKey)) {
           return;
@@ -244,15 +240,7 @@ export function createLiveSearchPrimarySession(
       // 主控台自己打的 /fetch 不經過 MAIN world 攔截，結果要另外交給共用快取
       onResultFetched: ({ itemData, searchId, league }) =>
         resultCache.ingestResult(itemData, { sourceSearchId: searchId, league }),
-      onResultRendered: ({ itemId, ownerKey }) => badge.record(itemId, ownerKey),
-      onResultsCleared: () => badge.clear(),
     });
-    unsubBadgeSync =
-      typeof primaryRuntime.subscribe === 'function'
-        ? primaryRuntime.subscribe(() => {
-            badge.syncAll();
-          })
-        : null;
 
     primaryController = primaryRuntime;
     const resumeStore = f.createResumeStore(version);
@@ -264,11 +252,11 @@ export function createLiveSearchPrimarySession(
       canFetchOfficialLeagues: env.canFetchOfficialLeagues,
     });
     sourceController = sources;
-    unsubSourceBadgeSync =
+    unsubSourceDisplaySync =
       typeof sources.subscribe === 'function'
         ? sources.subscribe((snapshot) => {
             sourceNames = buildSourceNames(snapshot);
-            badge.syncAll();
+            display.setSourceNames(sourceNames);
           })
         : null;
     exitGuard = f.createExitGuard({

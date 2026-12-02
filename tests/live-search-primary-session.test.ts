@@ -3,6 +3,7 @@ import {
   createLiveSearchPrimarySession,
   type LiveSearchPrimarySessionFactories,
 } from '@/entrypoints/content/logic/live-search-primary-session';
+import type { LiveSearchResultDisplay } from '@/entrypoints/content/logic/live-search-result-display';
 import type { PreferencesModule } from '@/utils/preferences';
 
 function createStubPreferences(overrides?: {
@@ -256,17 +257,49 @@ describe('createLiveSearchPrimarySession', () => {
     ]);
   });
 
-  it('將結果卡片來源標籤接至 runtime 與 sourceController（含更名同步與釋放）', () => {
+  function createStubResultDisplay(overrides?: {
+    setSourceNames?: ReturnType<typeof vi.fn<(names: ReadonlyMap<string, string>) => void>>;
+    dispose?: ReturnType<typeof vi.fn<() => void>>;
+  }) {
+    const setSourceNames =
+      overrides?.setSourceNames ?? vi.fn<(names: ReadonlyMap<string, string>) => void>();
+    const dispose = overrides?.dispose ?? vi.fn<() => void>();
+    const display: LiveSearchResultDisplay = {
+      record: vi.fn(),
+      projectDisplayTotal: vi.fn(() => 0),
+      displayTotal: vi.fn(() => 0),
+      setFilter: vi.fn(),
+      getFilter: vi.fn(() => null),
+      countFor: vi.fn(() => 0),
+      totalCount: vi.fn(() => 0),
+      getOwnerCounts: vi.fn(() => ({})),
+      setSourceNames,
+      clear: vi.fn(),
+      dispose,
+    };
+    return { display, setSourceNames, dispose };
+  }
+
+  it('建立單一 Result Display 注入 runtime seam，來源快照推送名稱表且不訂閱 runtime 逐秒重掃', () => {
     const events: string[] = [];
     const { factories } = createRecordingFactories(events);
     let capturedRuntimeOpts: any;
+    let capturedDisplayOpts: any;
+    const runtimeSubscribe = vi.fn(() => () => {});
+    let currentFilter: string | null = null;
+    const setResultFilter = vi.fn((next: string | null) => {
+      currentFilter = next;
+    });
     const sourceListener: { fn: ((snapshot: unknown) => void) | null } = { fn: null };
-    const badge = {
-      record: vi.fn(),
-      syncAll: vi.fn(),
-      clear: vi.fn(),
-      dispose: vi.fn(),
-    };
+    const {
+      display: resultDisplay,
+      setSourceNames,
+      dispose: disposeDisplay,
+    } = createStubResultDisplay({
+      dispose: vi.fn(() => {
+        events.push('display:dispose');
+      }),
+    });
 
     const session = createLiveSearchPrimarySession({
       version: 'poe1',
@@ -275,13 +308,18 @@ describe('createLiveSearchPrimarySession', () => {
       doc: stubDoc,
       factories: {
         ...factories,
-        createResultSourceBadge: () => badge,
+        createResultDisplay: (opts) => {
+          capturedDisplayOpts = opts;
+          return resultDisplay;
+        },
         createRuntime: (_v, opts) => {
           capturedRuntimeOpts = opts;
           return {
             read: () => ({ subscriptions: [] }),
-            subscribe: () => () => {},
-            dispose: vi.fn(),
+            subscribe: runtimeSubscribe,
+            getResultFilter: () => currentFilter,
+            setResultFilter,
+            dispose: vi.fn(() => events.push('runtime:dispose')),
           } as any;
         },
         createSourceController: () =>
@@ -294,31 +332,55 @@ describe('createLiveSearchPrimarySession', () => {
               };
             },
             enqueueIncomingConnections: vi.fn(),
-            dispose: vi.fn(),
+            dispose: vi.fn(() => events.push('source:dispose')),
           }) as any,
       },
     });
 
-    capturedRuntimeOpts.onResultRendered({ itemId: 'item-1', ownerKey: 'poe1:std:abc' });
-    expect(badge.record).toHaveBeenCalledWith('item-1', 'poe1:std:abc');
+    // 單一 Result Display 透過 resultDisplay seam 注入，不再傳舊 hook 也不訂閱 runtime
+    expect(capturedRuntimeOpts.resultDisplay).toBe(resultDisplay);
+    expect('onResultRendered' in capturedRuntimeOpts).toBe(false);
+    expect('onResultsCleared' in capturedRuntimeOpts).toBe(false);
+    expect(runtimeSubscribe).not.toHaveBeenCalled();
 
-    capturedRuntimeOpts.onResultsCleared();
-    expect(badge.clear).toHaveBeenCalledTimes(1);
+    // 點擊標籤經由 runtime.setResultFilter 切換篩選（再點同連線解除）
+    capturedDisplayOpts.onSelectOwner('poe1:std:abc');
+    expect(setResultFilter).toHaveBeenLastCalledWith('poe1:std:abc');
+    capturedDisplayOpts.onSelectOwner('poe1:std:abc');
+    expect(setResultFilter).toHaveBeenLastCalledWith(null);
 
-    // 來源（如書籤更名）變動時應同步重刷卡片來源標籤
-    sourceListener.fn?.({ sessionConnections: [], groups: [] });
-    expect(badge.syncAll).toHaveBeenCalledTimes(1);
+    // 來源快照更新時推送來源名稱 Map（本次連線名稱優先）
+    sourceListener.fn?.({
+      sessionConnections: [{ canonicalKey: 'k1', name: '本次連線' }],
+      groups: [
+        {
+          items: [
+            { canonicalKey: 'k1', name: '書籤名稱' },
+            { canonicalKey: 'k2', name: 'B' },
+          ],
+        },
+      ],
+    });
+    expect(setSourceNames).toHaveBeenCalledTimes(1);
+    const pushedMap = setSourceNames.mock.calls[0][0];
+    expect(pushedMap.get('k1')).toBe('本次連線');
+    expect(pushedMap.get('k2')).toBe('B');
 
+    events.length = 0;
     session.dispose();
-    expect(badge.dispose).toHaveBeenCalledTimes(1);
     expect(sourceListener.fn).toBeNull();
+    expect(disposeDisplay).toHaveBeenCalledTimes(1);
+    expect(events.indexOf('source:dispose')).toBeLessThan(events.indexOf('runtime:dispose'));
+    expect(events.indexOf('runtime:dispose')).toBeLessThan(events.indexOf('display:dispose'));
   });
 
-  it('來源標籤查名稱使用快照通知建立的查表，不會每列重建整份 source 快照', () => {
+  it('來源名稱查表由快照通知共用給 Result Display 與桌面通知，不會重複重建 source 快照', () => {
     const events: string[] = [];
     const { factories } = createRecordingFactories(events);
-    let badgeOpts: any;
+    let capturedRuntimeOpts: any;
     let sourceListener: ((snapshot: unknown) => void) | null = null;
+    const desktopNotify = vi.fn();
+    const setSourceNames = vi.fn<(names: ReadonlyMap<string, string>) => void>();
     const read = vi.fn(() => ({
       sessionConnections: [],
       groups: [{ items: [{ canonicalKey: 'k1', name: '舊名稱' }] }],
@@ -331,16 +393,22 @@ describe('createLiveSearchPrimarySession', () => {
       doc: stubDoc,
       factories: {
         ...factories,
-        createResultSourceBadge: (opts) => {
-          badgeOpts = opts;
-          return { record: vi.fn(), syncAll: vi.fn(), clear: vi.fn(), dispose: vi.fn() };
-        },
-        createRuntime: () =>
+        createDesktopNotifier: () =>
           ({
-            read: () => ({ subscriptions: [] }),
-            subscribe: () => () => {},
+            notify: desktopNotify,
+            test: vi.fn(() => ({ ok: true as const })),
+            getPermission: vi.fn(() => 'granted' as const),
+            requestPermission: vi.fn(async () => 'granted' as const),
             dispose: vi.fn(),
           }) as any,
+        createResultDisplay: () => createStubResultDisplay({ setSourceNames }).display,
+        createRuntime: (_v, opts) => {
+          capturedRuntimeOpts = opts;
+          return {
+            read: () => ({ subscriptions: [] }),
+            dispose: vi.fn(),
+          } as any;
+        },
         createSourceController: () =>
           ({
             read,
@@ -356,10 +424,16 @@ describe('createLiveSearchPrimarySession', () => {
     });
 
     read.mockClear();
-    for (let i = 0; i < 100; i++) expect(badgeOpts.resolveSourceName('k1')).toBe('舊名稱');
+    for (let i = 0; i < 10; i++) {
+      capturedRuntimeOpts.onResultDelivered({ ownerKey: 'k1' });
+    }
     expect(read).not.toHaveBeenCalled();
+    expect(desktopNotify).toHaveBeenLastCalledWith({ ownerKey: 'k1', sourceName: '舊名稱' });
+    expect((setSourceNames.mock.calls.at(-1)?.[0] as ReadonlyMap<string, string>)?.get('k1')).toBe(
+      '舊名稱',
+    );
 
-    // 快照通知（如更名）後查表隨之更新；工作階段連線名稱優先
+    // 快照通知（如更名）後同時更新 Result Display 與桌面通知查表；工作階段連線名稱優先
     sourceListener!({
       sessionConnections: [{ canonicalKey: 'k1', name: '本次連線' }],
       groups: [
@@ -371,9 +445,12 @@ describe('createLiveSearchPrimarySession', () => {
         },
       ],
     });
-    expect(badgeOpts.resolveSourceName('k1')).toBe('本次連線');
-    expect(badgeOpts.resolveSourceName('k2')).toBe('B');
-    expect(badgeOpts.resolveSourceName('missing')).toBeUndefined();
+    capturedRuntimeOpts.onResultDelivered({ ownerKey: 'k1' });
+    expect(desktopNotify).toHaveBeenLastCalledWith({ ownerKey: 'k1', sourceName: '本次連線' });
+    const latestMap = setSourceNames.mock.calls.at(-1)?.[0] as ReadonlyMap<string, string>;
+    expect(latestMap.get('k1')).toBe('本次連線');
+    expect(latestMap.get('k2')).toBe('B');
+    expect(latestMap.get('missing')).toBeUndefined();
 
     session.dispose();
   });

@@ -139,13 +139,13 @@ export const RESULT_ROW_DOM: readonly DomCheck[] = [
   {
     id: 'row-copy-btn',
     selector: ':scope > .left > .copy',
-    usedBy: 'live-search-result-source-badge（主控台來源標籤防重疊順移）',
+    usedBy: 'live-search-result-display（主控台來源標籤防重疊順移）',
     offline: false,
   },
   {
     id: 'row-search-by-btn',
     selector: ':scope > .left > .searchBy',
-    usedBy: 'live-search-result-source-badge（主控台來源標籤防重疊順移）',
+    usedBy: 'live-search-result-display（主控台來源標籤防重疊順移）',
     offline: false,
   },
   {

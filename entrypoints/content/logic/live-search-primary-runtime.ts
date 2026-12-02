@@ -6,9 +6,9 @@ import {
   isSameTradeSearchIdentity,
 } from '@/utils/trade-search-identity';
 import {
-  createLiveSearchResultFilter,
-  type LiveSearchResultFilter,
-} from './live-search-result-filter';
+  createLiveSearchResultDisplay,
+  type LiveSearchResultDisplay,
+} from './live-search-result-display';
 import {
   createLiveSearchSubscriptionFromUrl,
   validateSubscriptionIdentity,
@@ -74,7 +74,7 @@ export interface LiveSearchPrimaryRuntimeOptions {
   getTokenMaxAgeSec?: () => number | undefined;
   /** 取得目前時間戳（毫秒），預設 Date.now，供測試注入 */
   now?: () => number;
-  resultFilter?: LiveSearchResultFilter;
+  resultDisplay?: LiveSearchResultDisplay;
   /**
    * 連線收到新的結果 token（通過 dedup、送進 /fetch 佇列之前）時呼叫。
    * 監聽者拋出的例外會被隔離，不影響 pipeline。
@@ -90,21 +90,6 @@ export interface LiveSearchPrimaryRuntimeOptions {
    * 監聽者拋出的例外會被隔離，不影響 pipeline。
    */
   onResultFetched?: (event: LiveSearchResultFetchedEvent) => void;
-  /**
-   * 單筆結果成功渲染進官方展示區後呼叫（涵蓋真實與開發注入結果），供來源標籤等展示增強使用。
-   */
-  onResultRendered?: (event: LiveSearchResultRenderedEvent) => void;
-  /**
-   * 展示區結果被清空（清空結果或切換聯盟）時呼叫。
-   */
-  onResultsCleared?: () => void;
-}
-
-export interface LiveSearchResultRenderedEvent {
-  /** 官方結果列 `data-id`（即 `itemData.id`） */
-  itemId: string;
-  /** 結果所屬連線的 canonical key */
-  ownerKey: string;
 }
 
 export interface LiveSearchResultFetchedEvent {
@@ -198,12 +183,10 @@ export class LiveSearchPrimaryRuntime implements LiveSearchPrimaryController {
   private readonly getFetchOrder?: () => LiveSearchFetchOrder | undefined;
   private readonly getTokenMaxAgeSec?: () => number | undefined;
   private readonly now: () => number;
-  private readonly resultFilter: LiveSearchResultFilter;
+  private readonly resultDisplay: LiveSearchResultDisplay;
   private readonly onResultTokenAccepted?: (event: LiveSearchResultTokenAcceptedEvent) => void;
   private readonly onResultDelivered?: (event: LiveSearchResultTokenAcceptedEvent) => void;
   private readonly onResultFetched?: (event: LiveSearchResultFetchedEvent) => void;
-  private readonly onResultRendered?: (event: LiveSearchResultRenderedEvent) => void;
-  private readonly onResultsCleared?: () => void;
 
   private runtimeLeague: string | null = null;
   private activeTargetLeague: string | null = null;
@@ -286,12 +269,16 @@ export class LiveSearchPrimaryRuntime implements LiveSearchPrimaryController {
     this.getFetchOrder = options?.getFetchOrder;
     this.getTokenMaxAgeSec = options?.getTokenMaxAgeSec;
     this.now = options?.now ?? (() => Date.now());
-    this.resultFilter = options?.resultFilter ?? createLiveSearchResultFilter();
+    this.resultDisplay =
+      options?.resultDisplay ??
+      createLiveSearchResultDisplay({
+        onSelectOwner: (ownerKey) => {
+          this.setResultFilter(this.getResultFilter() === ownerKey ? null : ownerKey);
+        },
+      });
     this.onResultTokenAccepted = options?.onResultTokenAccepted;
     this.onResultDelivered = options?.onResultDelivered;
     this.onResultFetched = options?.onResultFetched;
-    this.onResultRendered = options?.onResultRendered;
-    this.onResultsCleared = options?.onResultsCleared;
   }
 
   private readFetchOrder(): LiveSearchFetchOrder {
@@ -371,8 +358,8 @@ export class LiveSearchPrimaryRuntime implements LiveSearchPrimaryController {
     // 同一 token 可能帶多件物品，以 token + itemId 區分展示區的每一格
     const entryKey = itemId ? `${input.token}#${itemId}` : input.token;
     const displayTotal = itemId
-      ? this.resultFilter.projectDisplayTotal(entryKey, input.ownerKey, maxResults)
-      : this.resultFilter.displayTotal();
+      ? this.resultDisplay.projectDisplayTotal(entryKey, input.ownerKey, maxResults)
+      : this.resultDisplay.displayTotal();
     const outcome = await this.hostClient.renderResult({
       localId: this.displayLocalId,
       batchId: input.batchId,
@@ -391,12 +378,7 @@ export class LiveSearchPrimaryRuntime implements LiveSearchPrimaryController {
     }
     this.cumulativeRenderedTotal += 1;
     if (itemId) {
-      this.resultFilter.record(itemId, input.ownerKey, maxResults, entryKey);
-      try {
-        this.onResultRendered?.({ itemId, ownerKey: input.ownerKey });
-      } catch (err) {
-        console.error('[PoeXD LiveSearch] Result rendered listener failed:', err);
-      }
+      this.resultDisplay.record(itemId, input.ownerKey, maxResults, entryKey);
     }
     return true;
   }
@@ -405,7 +387,7 @@ export class LiveSearchPrimaryRuntime implements LiveSearchPrimaryController {
   private syncHostDisplayTotal(): void {
     if (this.disposed || typeof this.hostClient.syncTotal !== 'function') return;
     void this.hostClient
-      .syncTotal({ localId: this.displayLocalId, total: this.resultFilter.displayTotal() })
+      .syncTotal({ localId: this.displayLocalId, total: this.resultDisplay.displayTotal() })
       .catch(() => {});
   }
 
@@ -413,8 +395,8 @@ export class LiveSearchPrimaryRuntime implements LiveSearchPrimaryController {
   public setResultFilter(ownerKey: string | null): void {
     if (this.disposed) return;
     const next = typeof ownerKey === 'string' && ownerKey.trim() ? ownerKey.trim() : null;
-    if (next === this.resultFilter.getFilter()) return;
-    this.resultFilter.setFilter(next);
+    if (next === this.resultDisplay.getFilter()) return;
+    this.resultDisplay.setFilter(next);
     this.syncHostDisplayTotal();
     this.notifyListeners();
   }
@@ -422,13 +404,7 @@ export class LiveSearchPrimaryRuntime implements LiveSearchPrimaryController {
   /** 重置本地展示結果計數、篩選狀態與來源標籤（共用 clearResults 與 teardownAllSubscriptions） */
   private resetDisplayedResultsState(): void {
     this.cumulativeRenderedTotal = 0;
-    this.resultFilter.setFilter(null);
-    this.resultFilter.clear();
-    try {
-      this.onResultsCleared?.();
-    } catch (err) {
-      console.error('[PoeXD LiveSearch] Results cleared listener failed:', err);
-    }
+    this.resultDisplay.clear();
   }
 
   /**
@@ -466,7 +442,7 @@ export class LiveSearchPrimaryRuntime implements LiveSearchPrimaryController {
   }
 
   public getResultFilter(): string | null {
-    return this.resultFilter.getFilter();
+    return this.resultDisplay.getFilter();
   }
 
   public getRuntimeLeague(): string | null {
@@ -503,15 +479,9 @@ export class LiveSearchPrimaryRuntime implements LiveSearchPrimaryController {
   }
 
   public getSnapshot(): Readonly<LiveSearchPrimaryViewSnapshot> {
-    const resultFilterKey = this.resultFilter.getFilter();
-    const displayedResultCount =
-      typeof this.resultFilter.totalCount === 'function'
-        ? this.resultFilter.totalCount()
-        : this.resultFilter.displayTotal();
-    const resultCountsByOwner =
-      typeof this.resultFilter.getOwnerCounts === 'function'
-        ? this.resultFilter.getOwnerCounts()
-        : undefined;
+    const resultFilterKey = this.resultDisplay.getFilter();
+    const displayedResultCount = this.resultDisplay.totalCount();
+    const resultCountsByOwner = this.resultDisplay.getOwnerCounts();
     return {
       gameVersion: this.gameVersion,
       runtimeLeague: this.runtimeLeague,
@@ -520,7 +490,7 @@ export class LiveSearchPrimaryRuntime implements LiveSearchPrimaryController {
       rateLimit: this.fetchRateGate.getStateSnapshot(),
       ...(this.droppedGroups.size > 0 ? { droppedGroups: this.readDroppedGroups() } : {}),
       ...(displayedResultCount > 0 ? { displayedResultCount } : {}),
-      ...(displayedResultCount > 0 && resultCountsByOwner ? { resultCountsByOwner } : {}),
+      ...(displayedResultCount > 0 ? { resultCountsByOwner } : {}),
       ...(resultFilterKey ? { resultFilterKey } : {}),
     };
   }
@@ -948,7 +918,7 @@ export class LiveSearchPrimaryRuntime implements LiveSearchPrimaryController {
     this.activeQueueWaitCancel?.();
     this.activeQueueWaitCancel = undefined;
     this.droppedGroups = new Map();
-    this.resultFilter.dispose();
+    this.resultDisplay.dispose();
     this.hostClient.dispose();
     this.notifyListeners();
     this.listeners.clear();
