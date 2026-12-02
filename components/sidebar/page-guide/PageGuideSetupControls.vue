@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { PanelLeft, PanelRight, RotateCcw } from '@lucide/vue';
+import { ChevronDown, PanelLeft, PanelRight, RotateCcw } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -59,6 +59,16 @@ const previewResultZhText = computed(() =>
   t('pageGuide.setup.marketTranslation.previewModZh', undefined, previewLocale.value),
 );
 const previewResultEnText = computed(() => t('pageGuide.setup.marketTranslation.previewModEn'));
+const previewMinPlaceholder = computed(() =>
+  setup.value.marketTranslation
+    ? t('tierDropdown.minPlaceholder', undefined, previewLocale.value)
+    : t('tierDropdown.minPlaceholder', undefined, 'en').toLowerCase(),
+);
+const previewMaxPlaceholder = computed(() =>
+  setup.value.marketTranslation
+    ? t('tierDropdown.maxPlaceholder', undefined, previewLocale.value)
+    : t('tierDropdown.maxPlaceholder', undefined, 'en').toLowerCase(),
+);
 
 const isDemoPlaying = computed(() =>
   Boolean(setup.value.demoPlaying || setup.value.demoCursor !== null),
@@ -165,29 +175,54 @@ const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-
         </div>
       </div>
 
-      <!-- 即時效果預覽：依開關組合顯示篩選下拉與結果列詞綴 -->
+      <!-- 即時效果預覽：依開關組合模擬官方詞綴篩選列（含最小／最大框）與結果列詞綴 -->
       <div
         data-setup-preview="market-translation"
-        class="mt-[var(--pxd-space-xs)] flex flex-col gap-[var(--pxd-space-xs)] rounded-sm border border-border/80 bg-muted/40 p-[var(--pxd-space-md)] text-[length:var(--pxd-font-secondary)]"
+        class="mt-[var(--pxd-space-xs)] flex flex-col gap-[var(--pxd-space-sm)] rounded-sm border border-border/80 bg-muted/40 p-[var(--pxd-space-md)] text-[length:var(--pxd-font-secondary)]"
       >
         <span class="font-medium text-muted-foreground">
           {{ t('pageGuide.setup.marketTranslation.previewLabel') }}
         </span>
-        <div class="flex items-baseline gap-[var(--pxd-space-xs)]">
+
+        <div class="flex flex-col gap-[var(--pxd-space-xs)]">
           <span
-            class="shrink-0 rounded bg-background px-1 py-0.5 text-[length:var(--pxd-font-micro)] text-muted-foreground"
+            class="w-fit rounded bg-background px-1 py-0.5 text-[length:var(--pxd-font-micro)] text-muted-foreground"
           >
             {{ t('pageGuide.setup.marketTranslation.previewDropdownTag') }}
           </span>
-          <span class="min-w-0 break-words text-foreground">{{ previewDropdownText }}</span>
+          <div data-setup-preview-filter-row class="flex items-stretch gap-[var(--pxd-space-xs)]">
+            <div
+              class="flex min-w-0 flex-1 items-center justify-between gap-[var(--pxd-space-xs)] rounded-sm border border-border bg-background px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)]"
+            >
+              <span class="min-w-0 break-words text-foreground">{{ previewDropdownText }}</span>
+              <ChevronDown class="size-3.5 shrink-0 text-muted-foreground/70" aria-hidden="true" />
+            </div>
+            <div class="flex shrink-0 items-stretch gap-1" aria-hidden="true">
+              <span
+                data-setup-preview-min
+                class="inline-flex w-10 select-none items-center justify-center rounded-sm border border-border bg-background px-1 text-[length:var(--pxd-font-caption)] text-muted-foreground/75"
+              >
+                {{ previewMinPlaceholder }}
+              </span>
+              <span
+                data-setup-preview-max
+                class="inline-flex w-10 select-none items-center justify-center rounded-sm border border-border bg-background px-1 text-[length:var(--pxd-font-caption)] text-muted-foreground/75"
+              >
+                {{ previewMaxPlaceholder }}
+              </span>
+            </div>
+          </div>
         </div>
-        <div class="flex items-start gap-[var(--pxd-space-xs)]">
+
+        <div class="flex flex-col gap-[var(--pxd-space-xs)]">
           <span
-            class="mt-0.5 shrink-0 rounded bg-background px-1 py-0.5 text-[length:var(--pxd-font-micro)] text-muted-foreground"
+            class="w-fit rounded bg-background px-1 py-0.5 text-[length:var(--pxd-font-micro)] text-muted-foreground"
           >
             {{ t('pageGuide.setup.marketTranslation.previewResultTag') }}
           </span>
-          <div class="flex min-w-0 flex-col">
+          <div
+            class="flex min-w-0 flex-col rounded-sm border border-border/70 bg-background/70 px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)]"
+          >
             <span class="text-foreground">
               {{ setup.marketTranslation ? previewResultZhText : previewResultEnText }}
             </span>

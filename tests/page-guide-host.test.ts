@@ -646,6 +646,8 @@ describe('PageGuideSetupControls via isolated PageGuideSession', () => {
       container.querySelector('[data-setup-preview="market-translation"]')?.textContent ?? '';
     expect(preview()).toContain('+# to maximum Life');
     expect(preview()).toContain('Adds 20 to 31 Cold Damage');
+    expect(container.querySelector('[data-setup-preview-min]')?.textContent?.trim()).toBe('min');
+    expect(container.querySelector('[data-setup-preview-max]')?.textContent?.trim()).toBe('max');
 
     await guide.setMarketTranslation(true);
     await flush();
@@ -653,6 +655,8 @@ describe('PageGuideSetupControls via isolated PageGuideSession', () => {
       container.querySelector('[data-setup-group="market-translation-bilingual"]'),
     ).not.toBeNull();
     expect(preview()).toContain('+# 最大生命 (+# to maximum Life)');
+    expect(container.querySelector('[data-setup-preview-min]')?.textContent?.trim()).toBe('最小');
+    expect(container.querySelector('[data-setup-preview-max]')?.textContent?.trim()).toBe('最大');
     expect(container.querySelector('[data-setup-preview-en]')).toBeNull();
 
     await guide.setMarketTranslationResultBilingual(true);
