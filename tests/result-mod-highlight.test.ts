@@ -34,6 +34,12 @@ describe('result-mod-highlight customization', () => {
     for (const color of RESULT_MOD_HIGHLIGHT_COLORS) {
       expect(css).toContain(`[${RESULT_MOD_HIGHLIGHT_COLOR_ATTR}="${color}"]`);
     }
+    // 無外框樣式（bar／fill）以負左外距抵銷左內距，使詞綴文字左緣與其他詞綴對齊；沉浸模式維持零負外距避免破框
+    expect(css).toContain('padding: 1px 0 1px 8px;\n        margin: 1px 0 1px -8px;');
+    expect(css).toContain('padding: 1px 0 1px 6px;\n        margin: 1px 0 1px -6px;');
+    expect(css).toContain(
+      `[${RESULT_MOD_HIGHLIGHT_STYLE_ATTR}="bar"] #trade .results:not(.compact) .poexd-filter-mod-highlight`,
+    );
   });
 
   it('produces matching preview inline styles for all style and color combinations', () => {

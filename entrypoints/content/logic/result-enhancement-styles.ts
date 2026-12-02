@@ -119,7 +119,7 @@ function buildResultModHoverGuideCss(): string {
   const scope = (resultsVariant: string, tail: string) =>
     buildResultAttrScopedSelector(RESULT_MOD_HOVER_GUIDE_ATTR, resultsVariant, tail);
   const hoverMod = `.item-mod:not(.poexd-filter-mod-highlight):is(:hover, [${PAGE_GUIDE_REVEAL_ATTR}])`;
-  const accentBar = 'inset 2px 0 0 oklch(0.858 0.068 82.8 / 0.68)';
+  const accentBar = 'inset 3px 0 0 oklch(0.858 0.068 82.8 / 0.68)';
 
   return `
       ${scope('', '.item-mod:not(.poexd-filter-mod-highlight)')} {
@@ -138,7 +138,7 @@ function buildResultModHoverGuideCss(): string {
       }
 
       ${scope('.compact', `${hoverMod}::before`)} {
-        inset: -1px 0 -1px -6px !important;
+        inset: -1px 0 -1px -8px !important;
       }
 
       /* 找相似標記列已有左側 3px 語意豎線，懸停時保留橫帶但不重複疊加暖金左線 */
@@ -159,6 +159,21 @@ function buildResultModHoverGuideCss(): string {
       /* 沉浸模式下 .lc.l 位於左緣（left: 0），補上同色暖金左線避免蓋掉 ::before 的左側指示條 */
       ${scope(':not(.compact)', `${hoverMod}:not([${RESULT_SIMILAR_MARK_ATTR}]) > .lc.l`)} {
         box-shadow: ${accentBar} !important;
+      }
+
+      /* 已命中篩選高亮的詞綴列：不覆寫原色系與外框，僅以極輕純白微提亮標示目前懸停列（多條連續高亮時仍可辨識焦點） */
+      ${scope('', '.item-mod.poexd-filter-mod-highlight')} {
+        position: relative !important;
+        isolation: isolate !important;
+      }
+
+      ${scope('', `.item-mod.poexd-filter-mod-highlight:is(:hover, [${PAGE_GUIDE_REVEAL_ATTR}])::before`)} {
+        content: '' !important;
+        position: absolute !important;
+        inset: 0 !important;
+        z-index: -1 !important;
+        background: oklch(1 0 0 / 0.065) !important;
+        pointer-events: none !important;
       }
     `;
 }

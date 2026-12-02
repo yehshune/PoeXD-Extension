@@ -887,10 +887,13 @@ describe('ResultEnhancementHost', () => {
     expect(document.documentElement.getAttribute(RESULT_MOD_HOVER_GUIDE_ATTR)).toBe('on');
     const styleEl = document.getElementById('poexd-result-mod-hover-guide-style');
     expect(styleEl?.textContent).toContain('.item-mod:not(.poexd-filter-mod-highlight)');
-    expect(styleEl?.textContent).toContain('inset 2px 0 0 oklch(');
+    expect(styleEl?.textContent).toContain('inset 3px 0 0 oklch(');
+    expect(styleEl?.textContent).toContain('inset: -1px 0 -1px -8px !important');
     expect(styleEl?.textContent).toContain('isolation: isolate !important');
     expect(styleEl?.textContent).toContain('[data-poexd-similar-mark]::before');
     expect(styleEl?.textContent).toContain(':not(.compact)');
+    expect(styleEl?.textContent).toContain('.item-mod.poexd-filter-mod-highlight:is(:hover,');
+    expect(styleEl?.textContent).toContain('oklch(1 0 0 / 0.065)');
 
     // 關閉與清理皆會移除屬性與樣式
     await harness.host.applyPreferences(makePrefs({ enableResultModHoverGuide: false }));

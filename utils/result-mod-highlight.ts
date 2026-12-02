@@ -79,6 +79,8 @@ interface StyleLayoutSpec {
   readonly border: (p: ResultModHighlightPalette) => string;
   readonly padding: string;
   readonly margin: string;
+  /** 設定頁置中預覽條用內距（不帶負外距）；省略時沿用 padding */
+  readonly previewPadding?: string;
 }
 
 const CSS_VAR_PALETTE: ResultModHighlightPalette = {
@@ -112,15 +114,17 @@ const HIGHLIGHT_STYLE_SPECS: Readonly<Record<ResultModHighlightStyle, StyleLayou
       boxShadow: (p) => `inset 3px 0 0 ${p.bar}`,
       backgroundColor: (p) => p.bgSubtle,
       border: () => 'none',
-      padding: '1px 4px 1px 8px',
-      margin: '1px 0',
+      padding: '1px 0 1px 8px',
+      margin: '1px 0 1px -8px',
+      previewPadding: '1px 8px',
     },
     fill: {
       boxShadow: () => 'none',
       backgroundColor: (p) => p.bg,
       border: () => 'none',
-      padding: '1px 4px',
-      margin: '1px 0',
+      padding: '1px 0 1px 6px',
+      margin: '1px 0 1px -6px',
+      previewPadding: '1px 6px',
     },
   });
 
@@ -181,6 +185,13 @@ export function buildResultModHighlightCss(): string {
       }
 ${colorRules}
 ${styleRules}
+      /* 沉浸模式為置中排版且外圍有官方道具框線，無外框樣式（bar／fill）改採內縮對稱內距避免左溢破框 */
+      [${RESULT_MOD_HIGHLIGHT_STYLE_ATTR}="bar"] #trade .results:not(.compact) .poexd-filter-mod-highlight,
+      [${RESULT_MOD_HIGHLIGHT_STYLE_ATTR}="fill"] #trade .results:not(.compact) .poexd-filter-mod-highlight {
+        margin-left: 0;
+        padding-left: 8px;
+        padding-right: 8px;
+      }
     `;
 }
 
@@ -195,6 +206,6 @@ export function getResultModHighlightPreviewStyle(
     boxShadow: spec.boxShadow(palette),
     backgroundColor: spec.backgroundColor(palette),
     border: spec.border(palette),
-    padding: spec.padding,
+    padding: spec.previewPadding ?? spec.padding,
   };
 }
