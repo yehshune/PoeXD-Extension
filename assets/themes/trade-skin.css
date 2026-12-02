@@ -52,8 +52,8 @@
   --pxd-o-line: oklab(from var(--pxd-o-base) calc(l - 0.06) a b);
   --pxd-o-divider: oklab(from var(--pxd-o-base) calc(l + 0.145) a b);
   --pxd-o-divider-soft: oklab(from var(--pxd-o-base) calc(l + 0.115) a b);
-  --pxd-o-rule: oklch(from var(--ring) 0.46 min(c, 0.05) h);
-  --pxd-o-rule-faint: oklch(from var(--ring) 0.46 min(c, 0.05) h / 0.4);
+  --pxd-o-rule: oklch(from var(--primary) 0.46 min(c, 0.05) h);
+  --pxd-o-rule-faint: oklch(from var(--primary) 0.46 min(c, 0.05) h / 0.4);
   --pxd-o-edge: oklch(from var(--primary) 0.43 calc(min(c, 0.125) * 0.7) h);
   --pxd-o-edge-strong: oklch(from var(--primary) 0.55 calc(min(c, 0.125) * 0.75) h);
   --pxd-o-tab: oklch(from var(--primary) 0.37 calc(min(c, 0.125) * 0.85) h);
@@ -105,8 +105,8 @@
   --pxd-o-line: oklab(from var(--pxd-o-base) calc(l - 0.24) a b);
   --pxd-o-divider: oklab(from var(--pxd-o-base) calc(l - 0.18) a b);
   --pxd-o-divider-soft: oklab(from var(--pxd-o-base) calc(l - 0.12) a b);
-  --pxd-o-rule: oklch(from var(--ring) 0.6 min(c, 0.06) h);
-  --pxd-o-rule-faint: oklch(from var(--ring) 0.6 min(c, 0.06) h / 0.4);
+  --pxd-o-rule: oklch(from var(--primary) 0.6 min(c, 0.06) h);
+  --pxd-o-rule-faint: oklch(from var(--primary) 0.6 min(c, 0.06) h / 0.4);
   --pxd-o-edge: oklch(from var(--primary) 0.62 calc(min(c, 0.13) * 0.7) h);
   --pxd-o-edge-strong: oklch(from var(--primary) 0.5 calc(min(c, 0.13) * 0.8) h);
   --pxd-o-tab: oklch(from var(--primary) 0.86 calc(min(c, 0.13) * 0.4) h);

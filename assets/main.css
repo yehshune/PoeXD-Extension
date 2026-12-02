@@ -441,7 +441,7 @@
 }
 
 /*
- * 預設主題（ledger，原名「石板帳冊」）：沿用官方市集的暖石色，可互動與選中一律用青銅，鍵盤焦點用鋼藍。
+ * 預設主題（ledger，原名「石板帳冊」）：沿用官方市集的暖石色，可互動、選中與焦點一律用青銅。
  * 造型（零圓角、官方分頁與篩選列樣式）所有主題共用，在 assets/themes/trade-skin.css。
  * THEME_PRESETS.ledger 的十六進位值僅供色票顯示與進入自訂時的起點。
  */
@@ -467,7 +467,7 @@
   --destructive-foreground: #fff6e6;
   --border: rgb(221 211 192 / 0.1);
   --input: rgb(221 211 192 / 0.14);
-  --ring: #79a6d2;
+  --ring: var(--primary);
   --radius: 0.25rem;
   --shadow-2xs: none;
   --shadow-xs: none;
