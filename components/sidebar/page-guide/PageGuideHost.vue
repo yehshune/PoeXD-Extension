@@ -2,7 +2,14 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
-import { MousePointer2, MoveHorizontal, X } from '@lucide/vue';
+import {
+  ChevronDown,
+  ChevronUp,
+  MousePointer2,
+  MoveHorizontal,
+  MoveVertical,
+  X,
+} from '@lucide/vue';
 import PageGuideOfficialResult from './PageGuideOfficialResult.vue';
 import PageGuideSetupControls from './PageGuideSetupControls.vue';
 import {
@@ -15,6 +22,7 @@ import {
 } from './page-guide-geometry';
 import {
   SIDEBAR_CALLOUT_SPECS,
+  buildCollapsedTabIndicator,
   buildPageBlockerClipPath,
   buildResizeIndicator,
   buildSidebarCallouts,
@@ -24,10 +32,11 @@ import {
   placeAffixDemoBubble,
   placePageLayoutBubble,
   resolveResizeHandleSide,
+  sameCollapsedTabIndicator,
   sameGuideRect,
   sameResizeIndicator,
   sameSidebarCallouts,
-  shouldKeepCollapseDemoBubblePosition,
+  type CollapsedTabIndicator,
   type ResizeHandleGeometry,
   type ResizeHandleIndicator,
   type SidebarCallout,
@@ -38,6 +47,8 @@ import { usePageGuide, type PageGuideSession } from './usePageGuide';
 const props = defineProps<{
   /** 側欄 shadow root 內的 portal；內容區有 container 查詢會困住 fixed 定位 */
   portalTarget: HTMLElement | null;
+  /** 位於側欄本體（#poexd-app-root）之下的遮罩掛載點，供互動步驟完整封鎖官方頁面且不擋側欄／拉耳 */
+  backdropTarget?: HTMLElement | null;
   /** 測試可注入隔離的 PageGuideSession；正式環境預設使用共用單例 */
   guide?: PageGuideSession;
 }>();
@@ -56,6 +67,7 @@ const bubblePosition = shallowRef<GuideBubblePosition | null>(null);
 const sidebarCallouts = shallowRef<SidebarCallout[]>([]);
 const calloutMetrics = ref<SidebarCalloutMetrics | null>(null);
 const resizeIndicator = shallowRef<ResizeHandleIndicator | null>(null);
+const collapseIndicator = shallowRef<CollapsedTabIndicator | null>(null);
 const interactiveCutout = shallowRef<GuideRect | null>(null);
 const ringTransitioning = ref(false);
 let ringTransitionTimer: ReturnType<typeof setTimeout> | undefined;
@@ -71,8 +83,16 @@ const progressPercent = computed(() => {
   if (total <= 0) return 0;
   return Math.min(100, Math.max(0, (guide.stepNumber.value / total) * 100));
 });
-/** 需要使用者直接操作側欄的步驟不放擋點擊的遮罩，只用外框陰影把其他地方變暗 */
+/** 需要使用者直接操作側欄或官方頁面的步驟，不放頂層全頁遮罩 */
 const isInteractive = computed(() => isTour.value && step.value?.interactive === true);
+/** 僅開放操作擴充側欄／微縮拉耳、同時 100% 封鎖背後官方頁面的步驟（第 3 步外觀、第 5 步收合與拖曳） */
+const isSidebarOnlyInteractive = computed(
+  () => isInteractive.value && (step.value?.id === 'appearance' || step.value?.id === 'collapse'),
+);
+/** 有 #poexd-backdrop-root 可掛載時，直接在側欄下方蓋整面無挖洞遮罩，徹底擋住官方頁且不透出亮窗 */
+const usesUnderlayBackdrop = computed(
+  () => isSidebarOnlyInteractive.value && Boolean(props.backdropTarget),
+);
 const showReload = computed(() => isTour.value && isLastStep.value && guide.setup.reloadRequired);
 const demoCursor = computed(() => (isTour.value ? guide.setup.demoCursor : null));
 const activeRingElements = computed<readonly Element[]>(() => {
@@ -131,7 +151,9 @@ function measureInteractiveCutout(): GuideRect | null {
       sidebarRoot.querySelector<HTMLElement>('[data-sidebar-action="collapse"]'),
     ),
     wrapperRect: readRect(sidebarRoot.querySelector<HTMLElement>('.pxd-sidebar-wrapper')),
+    viewportWidth: window.innerWidth,
     viewportHeight: window.innerHeight,
+    sidebarPosition: guide.setup.sidebarPosition,
   });
 }
 
@@ -191,6 +213,18 @@ function findResizeHandle(): ResizeHandleGeometry | null {
   };
 }
 
+function findCollapsedTab(): { rect: GuideRect; edge: 'left' | 'right' } | null {
+  if (!isTour.value || step.value?.id !== 'collapse') return null;
+  const expandEl = getSidebarRoot().querySelector<HTMLElement>('[data-sidebar-action="expand"]');
+  const rect = readRect(expandEl);
+  if (!expandEl || !rect || rect.width <= 0 || rect.height <= 0) return null;
+  const edge =
+    expandEl.dataset.edge === 'right' || expandEl.dataset.edge === 'left'
+      ? expandEl.dataset.edge
+      : guide.setup.sidebarPosition;
+  return { rect, edge };
+}
+
 function measure() {
   guide.refreshElement();
   const viewport = { width: window.innerWidth, height: window.innerHeight };
@@ -202,17 +236,26 @@ function measure() {
     ? clampGuideRectToViewport(padGuideRect(union, RING_PADDING), viewport)
     : null;
   const resizeHandle = findResizeHandle();
-  // 外觀步驟直接改以拖曳把手高亮取代整面側欄外框，避免雙重垂直線條
-  const nextRing = resizeHandle ? null : paddedTarget;
+  const collapsedTab = findCollapsedTab();
+  const nextCollapseIndicator = collapsedTab
+    ? buildCollapsedTabIndicator(collapsedTab.rect, collapsedTab.edge, viewport)
+    : null;
+  if (!sameCollapsedTabIndicator(nextCollapseIndicator, collapseIndicator.value)) {
+    collapseIndicator.value = nextCollapseIndicator;
+  }
+  // 外觀步驟以拖曳把手高亮取代整面外框；收合步驟在微縮拉耳可見時以靜態拖曳軌道標註取代硬方框，避免滑鼠移入滑出時外框抖動
+  const nextRing = resizeHandle || nextCollapseIndicator ? null : paddedTarget;
   if (!sameGuideRect(nextRing, ringRect.value)) ringRect.value = nextRing;
   const frameEl =
     guide.demoSpotlightElement.value ??
     (guide.state.demoFocus ? document.querySelector('[data-page-guide-mock-frame]') : null);
   const spotlight = resizeHandle
     ? paddedTarget
-    : frameEl
-      ? padGuideRect(frameEl.getBoundingClientRect(), RING_PADDING)
-      : null;
+    : nextCollapseIndicator
+      ? nextCollapseIndicator.spotlightRect
+      : frameEl
+        ? padGuideRect(frameEl.getBoundingClientRect(), RING_PADDING)
+        : null;
   if (!sameGuideRect(spotlight, spotlightRect.value)) spotlightRect.value = spotlight;
   const nextCallouts = measureSidebarCallouts();
   if (!sameSidebarCallouts(nextCallouts, sidebarCallouts.value)) {
@@ -229,17 +272,22 @@ function measure() {
       nextBubblePosition = placeAffixDemoBubble(spotlight, bubbleSize, viewport);
     } else if (step.value?.id === 'page-layout') {
       nextBubblePosition = placePageLayoutBubble(bubbleSize, viewport, guide.setup.sidebarPosition);
-    } else if (
-      shouldKeepCollapseDemoBubblePosition({
-        stepId: step.value?.id,
-        currentBubblePosition: bubblePosition.value,
-        bubbleSize,
-        nextRing,
-        isDemoActive: guide.setup.demoPlaying || guide.setup.demoCursor !== null,
-      })
-    ) {
-      // 收合示範播放中保持說明框穩定不跳動（只要不擋到目前高亮目標）
-      nextBubblePosition = bubblePosition.value;
+    } else if (nextCollapseIndicator) {
+      const container = props.portalTarget ?? document;
+      const calloutRect = readRect(
+        container.querySelector<HTMLElement>('[data-page-guide-collapse-callout]'),
+      );
+      // 用整條視窗高度的邊緣保留帶（涵蓋完整拉耳滑出寬度與標註卡片）定位說明框，拖曳拉耳上下移動時說明框穩固不跳動
+      const edgeBand: GuideRect = {
+        top: 0,
+        left: nextCollapseIndicator.spotlightRect.left,
+        width: nextCollapseIndicator.spotlightRect.width,
+        height: viewport.height,
+      };
+      const bubbleTarget = calloutRect
+        ? expandTargetRectForCallouts(edgeBand, [calloutRect])
+        : edgeBand;
+      nextBubblePosition = placeGuideBubble(bubbleTarget, bubbleSize, viewport);
     } else {
       const bubbleTarget = expandTargetForCallouts(spotlight ?? nextRing, nextCallouts);
       nextBubblePosition = placeGuideBubble(bubbleTarget, bubbleSize, viewport);
@@ -292,6 +340,7 @@ watch(
       sidebarCallouts.value = [];
       calloutMetrics.value = null;
       resizeIndicator.value = null;
+      collapseIndicator.value = null;
       interactiveCutout.value = null;
     } else if (!frame) {
       frame = requestAnimationFrame(track);
@@ -442,6 +491,14 @@ const previewBarStyle = computed(() => {
 
 <template>
   <span ref="anchor" hidden />
+  <!-- 第 3／5 步（只開放操作擴充）：在 #poexd-app-root 之下的 backdrop root 放整面無挖洞黑幕，100% 封鎖官方頁並讓側欄／拉耳保持明亮可操作 -->
+  <Teleport v-if="props.backdropTarget" :to="props.backdropTarget">
+    <div
+      v-if="usesUnderlayBackdrop"
+      data-page-guide-underlay-blocker
+      class="pointer-events-auto fixed inset-0 bg-black/65"
+    />
+  </Teleport>
   <Teleport :to="props.portalTarget" :disabled="!props.portalTarget">
     <template v-if="mode !== 'idle'">
       <!-- 導覽中擋住頁面與示範視窗點擊；沒有外框時整片變暗 -->
@@ -451,16 +508,16 @@ const previewBarStyle = computed(() => {
         class="fixed inset-0 z-(--pxd-z-guide-blocker)"
         :class="ringRect || spotlightRect ? 'bg-transparent' : 'bg-black/65'"
       />
-      <!-- 可互動步驟只挖空側邊欄目標區，擋住背後官方頁面物件的滑鼠 hover 與點擊 -->
+      <!-- 無 backdropTarget 的測試環境退回以挖空遮罩擋住背後官方頁面 -->
       <div
-        v-else-if="isTour && isInteractive"
+        v-else-if="isTour && isInteractive && !usesUnderlayBackdrop"
         data-page-guide-page-blocker
         class="fixed inset-0 z-(--pxd-z-guide-blocker) bg-transparent"
         :style="pageBlockerStyle"
       />
 
       <div
-        v-if="isTour && spotlightRect"
+        v-if="isTour && spotlightRect && !usesUnderlayBackdrop"
         data-page-guide-spotlight
         class="pointer-events-none fixed z-(--pxd-z-guide-ring) rounded-md shadow-[0_0_0_9999px_rgb(0_0_0/0.65)]"
         :style="spotlightStyle"
@@ -471,7 +528,9 @@ const previewBarStyle = computed(() => {
         data-page-guide-ring
         class="pointer-events-none fixed z-(--pxd-z-guide-ring) rounded-md border-2 border-primary"
         :class="[
-          isTour && !spotlightRect ? 'shadow-[0_0_0_9999px_rgb(0_0_0/0.65)]' : '',
+          isTour && !spotlightRect && !usesUnderlayBackdrop
+            ? 'shadow-[0_0_0_9999px_rgb(0_0_0/0.65)]'
+            : '',
           ringTransitioning
             ? 'motion-safe:transition-[top,left,width,height] motion-safe:duration-200'
             : '',
@@ -543,6 +602,67 @@ const previewBarStyle = computed(() => {
           </span>
           <MoveHorizontal class="size-3.5 shrink-0 text-primary" />
           <span>{{ t('pageGuide.tour.appearance.resizeCallout') }}</span>
+        </div>
+      </template>
+
+      <!-- 第 5 步：微縮拉耳旁的靜態上下拖曳軌道與就地標註 -->
+      <template v-if="collapseIndicator">
+        <div
+          v-if="collapseIndicator.upperRail"
+          data-page-guide-collapse-track="upper"
+          aria-hidden="true"
+          class="pointer-events-none fixed z-(--pxd-z-guide-overlay) flex -translate-x-1/2 flex-col items-center text-primary/85"
+          :style="{
+            top: `${collapseIndicator.upperRail.top}px`,
+            left: `${collapseIndicator.railX}px`,
+            height: `${collapseIndicator.upperRail.height}px`,
+          }"
+        >
+          <ChevronUp class="size-3.5 shrink-0" />
+          <span class="mt-0.5 flex-1 border-l-2 border-dashed border-primary/65" />
+        </div>
+
+        <div
+          v-if="collapseIndicator.lowerRail"
+          data-page-guide-collapse-track="lower"
+          aria-hidden="true"
+          class="pointer-events-none fixed z-(--pxd-z-guide-overlay) flex -translate-x-1/2 flex-col items-center text-primary/85"
+          :style="{
+            top: `${collapseIndicator.lowerRail.top}px`,
+            left: `${collapseIndicator.railX}px`,
+            height: `${collapseIndicator.lowerRail.height}px`,
+          }"
+        >
+          <span class="mb-0.5 flex-1 border-l-2 border-dashed border-primary/65" />
+          <ChevronDown class="size-3.5 shrink-0" />
+        </div>
+
+        <div
+          data-page-guide-collapse-callout
+          :data-callout-side="collapseIndicator.edge === 'left' ? 'right' : 'left'"
+          class="pointer-events-none fixed z-(--pxd-z-guide-overlay) flex -translate-y-1/2 items-center gap-[var(--pxd-space-sm)] rounded-md border border-primary/80 bg-popover/95 px-[var(--pxd-space-md)] py-1.5 text-[length:var(--pxd-font-secondary)] font-medium whitespace-nowrap text-popover-foreground shadow-md"
+          :style="{
+            top: `${collapseIndicator.anchorY}px`,
+            ...(collapseIndicator.calloutLeft !== undefined
+              ? { left: `${collapseIndicator.calloutLeft}px` }
+              : {}),
+            ...(collapseIndicator.calloutRight !== undefined
+              ? { right: `${collapseIndicator.calloutRight}px` }
+              : {}),
+          }"
+        >
+          <span
+            aria-hidden="true"
+            class="pointer-events-none absolute top-1/2 flex -translate-y-1/2 items-center"
+            :class="
+              collapseIndicator.edge === 'left' ? '-left-3 flex-row' : '-right-3 flex-row-reverse'
+            "
+          >
+            <span class="size-1.5 rounded-full bg-primary" />
+            <span class="h-px w-1.5 bg-primary/70" />
+          </span>
+          <MoveVertical class="size-3.5 shrink-0 text-primary" />
+          <span>{{ t('pageGuide.tour.collapse.callout') }}</span>
         </div>
       </template>
 

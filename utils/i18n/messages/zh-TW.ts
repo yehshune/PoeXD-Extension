@@ -1582,7 +1582,8 @@ export const ZH_TW_MESSAGES = {
   'pageGuide.tour.sidebar.item.settings': '外觀、語言與功能開關',
   'pageGuide.tour.collapse.title': '收合與拖曳',
   'pageGuide.tour.collapse.body':
-    '看示範：點關閉鈕收合側邊欄，邊緣會留一個小把手，按住上下拖曳到順手的位置，點它再展開（也可按 Alt + ↑ / ↓）。示範結束後可以直接試拖看看。',
+    '側邊欄已收成螢幕邊緣的微縮拉耳。滑鼠移入即可滑出完整按鈕，點擊展開（也可按 Alt + ↑ / ↓），或按住沿邊緣上下拖曳到順手的位置。現在就可以直接試試看。',
+  'pageGuide.tour.collapse.callout': '移入滑出 · 點擊展開 · 上下拖曳',
   'pageGuide.tour.pageLayout.title': '官方頁面版面',
   'pageGuide.tour.pageLayout.body':
     '接下來看官方市集頁面。你可以在這裡切換寬螢幕雙欄（左篩選、右結果）、自動收合頂部標頭（滑過 Logo 下拉顯示）與隱藏背景，改了馬上生效。',

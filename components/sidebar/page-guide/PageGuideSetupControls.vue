@@ -333,14 +333,14 @@ const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-
     </div>
 
     <Button
-      v-else-if="kind === 'collapse-drag' || kind === 'demo-replay'"
+      v-else-if="kind === 'demo-replay'"
       type="button"
       size="sm"
       variant="outline"
       class="self-start"
-      :data-setup-action="kind === 'collapse-drag' ? 'replay-collapse-demo' : 'replay-step-demo'"
+      data-setup-action="replay-step-demo"
       :disabled="isDemoPlaying"
-      @click="void guide.replayStepDemo(kind === 'collapse-drag' ? 'collapse' : (stepId ?? ''))"
+      @click="void guide.replayStepDemo(stepId ?? '')"
     >
       <RotateCcw :class="isDemoPlaying ? 'motion-safe:animate-spin' : ''" />
       {{ isDemoPlaying ? t('pageGuide.setup.demo.playing') : t('pageGuide.setup.collapse.replay') }}

@@ -104,11 +104,14 @@ describe('Sidebar page layout', () => {
     expect(layoutSource).toContain("wrapper.style.setProperty('--poexd-host-right',");
     expect(layoutSource).toContain("wrapper.style.setProperty('--poexd-host-pointer-events',");
 
-    // 4. appRoot & portalRoot stacking contexts preserved
+    // 4. backdropRoot (0) < appRoot (1) < portalRoot (2) stacking contexts preserved
+    expect(layoutSource).toContain("backdropRoot.style.position = 'relative';");
+    expect(layoutSource).toContain("backdropRoot.style.zIndex = '0';");
+    expect(layoutSource).toContain("backdropRoot.style.pointerEvents = 'auto';");
     expect(layoutSource).toContain("appRoot.style.position = 'relative';");
-    expect(layoutSource).toContain("appRoot.style.zIndex = '0';");
+    expect(layoutSource).toContain("appRoot.style.zIndex = '1';");
     expect(layoutSource).toContain("portalRoot.style.position = 'relative';");
-    expect(layoutSource).toContain("portalRoot.style.zIndex = '1';");
+    expect(layoutSource).toContain("portalRoot.style.zIndex = '2';");
     expect(layoutSource).toContain("portalRoot.style.pointerEvents = 'auto';");
   });
 });

@@ -5,7 +5,6 @@ import {
   TWO_COLUMN_COLLAPSED_ATTR,
 } from '@/utils/two-column-dom-contract';
 import { clampFontSizeScale } from '@/utils/appearance-preferences';
-import { clampCollapsedTabTop } from '@/utils/collapsed-tab-position';
 import { requestMainWorld, type PageGuideDemoAction } from '@/utils/cross-world-rpc';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
@@ -58,8 +57,6 @@ const DEMO_TARGET_RETRIES = 10;
 const DEMO_TARGET_RETRY_MS = 50;
 
 const DEMO_CURSOR_MOVE_MS = 550;
-const DEMO_DRAG_DISTANCE = 120;
-const DEMO_DRAG_MS = 600;
 const DEMO_STAT_ID = 'explicit.stat_3299347043';
 const DEMO_CATEGORY = 'body-armour';
 
@@ -99,9 +96,6 @@ export interface PageGuideHost {
   // Sidebar shell actions
   isCollapsed?: () => boolean;
   toggleCollapse?: () => void;
-  getSidebarPosition?: () => SidebarPosition;
-  getCollapsedTabTop?: () => number;
-  previewCollapsedTabTop?: (top: number) => void;
   openAffixModal?: () => void;
   closeAffixModal?: () => void;
   getFilterPaneHandle?: () => FilterPaneDemoHandle | null;
@@ -118,11 +112,8 @@ export interface PageGuideHost {
 
   // Deterministic timing & DOM queries
   wait?: (ms: number) => Promise<void>;
-  now?: () => number;
-  nextAnimationFrame?: () => Promise<void>;
   queryPage?: <E extends Element = HTMLElement>(selector: string) => E | null;
   querySidebar?: <E extends Element = HTMLElement>(selector: string) => E | null;
-  getViewportHeight?: () => number;
 }
 
 export interface PageGuideSessionOptions {
@@ -274,7 +265,6 @@ export function createPageGuideSession(
 
   // 互動示範腳本私有狀態
   let activeDemoRun = 0;
-  let collapseDemoTabTopChanged = false;
   let affixSnapshot: FilterPaneSnapshot | null = null;
   let affixOpenedByDemo = false;
 
@@ -305,35 +295,10 @@ export function createPageGuideSession(
       ? attachedHost.value.wait(ms)
       : new Promise((resolve) => setTimeout(resolve, ms));
 
-  const now = (): number =>
-    attachedHost.value?.now ? attachedHost.value.now() : performance.now();
-
-  const nextAnimationFrame = (): Promise<void> =>
-    attachedHost.value?.nextAnimationFrame
-      ? attachedHost.value.nextAnimationFrame()
-      : new Promise((resolve) => requestAnimationFrame(() => resolve()));
-
-  const getViewportHeight = (): number =>
-    attachedHost.value?.getViewportHeight
-      ? attachedHost.value.getViewportHeight()
-      : typeof window !== 'undefined'
-        ? window.innerHeight
-        : 800;
-
   const isCollapsed = (): boolean => attachedHost.value?.isCollapsed?.() ?? false;
 
   const toggleCollapse = (): void => {
     attachedHost.value?.toggleCollapse?.();
-  };
-
-  const getSidebarPosition = (): SidebarPosition =>
-    attachedHost.value?.getSidebarPosition?.() ?? setupWritable.sidebarPosition;
-
-  const getCollapsedTabTop = (): number =>
-    attachedHost.value?.getCollapsedTabTop?.() ?? DEFAULT_PREFERENCES.collapsedTabTop;
-
-  const previewCollapsedTabTop = (top: number): void => {
-    attachedHost.value?.previewCollapsedTabTop?.(top);
   };
 
   const getPoeVersion = (): PoeVersion => {
@@ -565,11 +530,6 @@ export function createPageGuideSession(
     demoStateWritable.tierMenuSlotKey = null;
     demoStateWritable.tierTriggerSlotKey = null;
     restoreAffixDemoModal();
-    if (collapseDemoTabTopChanged) {
-      collapseDemoTabTopChanged = false;
-      const storedTop = attachedHost.value?.preferences?.read().collapsedTabTop;
-      previewCollapsedTabTop(storedTop ?? getCollapsedTabTop());
-    }
     setDemoElements({ ring: null, spotlight: null });
   };
 
@@ -598,81 +558,6 @@ export function createPageGuideSession(
       setupWritable.demoCursor = { x: target.x, y: target.y, pressed: false };
     }
     return true;
-  };
-
-  const playCollapseDemo = async () => {
-    stopStepDemo();
-    const run = activeDemoRun;
-    const alive = () => run === activeDemoRun;
-    setupWritable.demoPlaying = true;
-    try {
-      if (isCollapsed()) {
-        toggleCollapse();
-        await wait(SIDEBAR_LAYOUT_TRANSITION_MS + 120);
-        if (!alive()) return;
-      }
-      const closeButton = querySidebar('[data-sidebar-action="collapse"]');
-      if (!closeButton) return;
-      const close = centerOf(closeButton);
-      const startX = getSidebarPosition() === 'right' ? close.x - 120 : close.x + 120;
-      if (
-        !(await moveAndPressCursor(close, alive, {
-          startPos: { x: startX, y: close.y + 140 },
-          movePauseMs: 150,
-          pressHoldMs: 150,
-        }))
-      ) {
-        return;
-      }
-      if (!isCollapsed()) toggleCollapse();
-      await wait(SIDEBAR_LAYOUT_TRANSITION_MS + 250);
-      if (!alive()) return;
-
-      const tab = querySidebar('[data-sidebar-action="expand"]');
-      if (!tab) return;
-      const grip = centerOf(tab);
-      if (
-        !(await moveAndPressCursor(grip, alive, {
-          movePauseMs: 150,
-          pressHoldMs: 200,
-          release: false,
-        }))
-      ) {
-        return;
-      }
-      const tabRect = tab.getBoundingClientRect();
-      const tabHeight = tabRect.height || 32;
-      const startTop = tabRect.top;
-      const endTop = clampCollapsedTabTop(
-        startTop + DEMO_DRAG_DISTANCE,
-        getViewportHeight(),
-        tabHeight,
-      );
-      // 按住時游標不補間，逐格同步移動標籤與游標
-      const drag = async (from: number, to: number) => {
-        const startedAt = now();
-        for (;;) {
-          if (!alive()) return false;
-          const progress = Math.min(1, (now() - startedAt) / DEMO_DRAG_MS);
-          const eased = progress < 0.5 ? 2 * progress * progress : 1 - (-2 * progress + 2) ** 2 / 2;
-          const top = from + (to - from) * eased;
-          collapseDemoTabTopChanged = true;
-          previewCollapsedTabTop(top);
-          setupWritable.demoCursor = { x: grip.x, y: grip.y + (top - startTop), pressed: true };
-          if (progress >= 1) return true;
-          await nextAnimationFrame();
-        }
-      };
-      if (!(await drag(startTop, endTop))) return;
-      await wait(300);
-      if (!(await drag(endTop, startTop))) return;
-      setupWritable.demoCursor = { x: grip.x, y: grip.y, pressed: false };
-      await wait(400);
-      if (!alive()) return;
-      stopStepDemo();
-    } finally {
-      if (alive()) setupWritable.demoPlaying = false;
-    }
   };
 
   const playAffixSelectorDemo = async () => {
@@ -841,10 +726,6 @@ export function createPageGuideSession(
   };
 
   const runStepDemo = async (demo: PageGuideStepDemo) => {
-    if (demo === 'collapse') {
-      void playCollapseDemo();
-      return;
-    }
     if (demo === 'affix-selector') {
       void playAffixSelectorDemo();
       return;
@@ -855,8 +736,7 @@ export function createPageGuideSession(
   };
 
   const replayStepDemo = async (stepId: string): Promise<void> => {
-    if (stepId === 'collapse') await playCollapseDemo();
-    else if (stepId === 'affix-selector') await playAffixSelectorDemo();
+    if (stepId === 'affix-selector') await playAffixSelectorDemo();
   };
 
   // ---- Step visibility & state machine ----

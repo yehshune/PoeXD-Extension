@@ -1585,7 +1585,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pageGuide.tour.sidebar.item.settings': '外观、语言与功能开关',
   'pageGuide.tour.collapse.title': '收起与拖动',
   'pageGuide.tour.collapse.body':
-    '看示范：点关闭按钮收起侧边栏，边缘会留一个小把手，按住上下拖动到顺手的位置，点它再展开（也可按 Alt + ↑ / ↓）。示范结束后可以直接试拖看看。',
+    '侧边栏已收成屏幕边缘的微缩拉耳。鼠标移入即可滑出完整按钮，点击展开（也可按 Alt + ↑ / ↓），或按住沿边缘上下拖动到顺手的位置。现在就可以直接试试看。',
+  'pageGuide.tour.collapse.callout': '移入滑出 · 点击展开 · 上下拖动',
   'pageGuide.tour.pageLayout.title': '官方页面布局',
   'pageGuide.tour.pageLayout.body':
     '接下来看官方市集页面。你可以在这里切换宽屏双栏（左筛选、右结果）、自动收起顶部标头（悬停 Logo 下拉显示）与隐藏背景，改了马上生效。',

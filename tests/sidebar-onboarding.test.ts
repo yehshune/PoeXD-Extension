@@ -250,11 +250,11 @@ describe('Sidebar first-install onboarding', () => {
     expect(updatePreferencesSpy).toHaveBeenCalledWith({ sidebarPosition: 'right' });
     expect(queryDoc('[data-setup-action="pure-background"]')).toBeNull();
 
-    // sidebar → collapse → page-layout
-    await clickNext();
+    // sidebar → collapse（會觸發側欄收合過場 310ms）→ page-layout
     await clickNext();
     await clickNext();
     await new Promise((r) => setTimeout(r, DEMO_STEP_WAIT_MS));
+    await clickNext();
     await settle();
     expect(queryDoc('[data-setup-kind="page-layout"]')).not.toBeNull();
     expect(mockStorage.isCollapsed_poe2).toBe(true);
@@ -351,33 +351,44 @@ describe('Sidebar first-install onboarding', () => {
     expect(queryDoc('[data-setup-kind="appearance"]')).not.toBeNull();
   });
 
-  it('plays the collapse demo with a simulated cursor and re-expands for side bar steps', async () => {
+  it('collapses into the real micro edge tab with static drag rails on the collapse step and re-expands on previous', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 900 });
     await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall, isCollapsed_poe2: false });
+
+    const expandBtn = query('[data-sidebar-action="expand"]')!;
+    expandBtn.getBoundingClientRect = () =>
+      ({ top: 140, bottom: 174, left: -50, right: 14, width: 64, height: 34 }) as DOMRect;
+
     // locale → market translation → appearance → sidebar → collapse
     for (let i = 0; i < 4; i += 1) await clickNext();
-    expect(queryDoc('[data-setup-kind="collapse-drag"]')).not.toBeNull();
-    // 這一步允許點擊側欄收合鈕，但以挖空遮罩擋住背後官方頁面
+    await new Promise((r) => setTimeout(r, DEMO_STEP_WAIT_MS));
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    await settle();
+
+    // 直接收合為真實 14px 微縮拉耳（不再強制 data-peek-expanded），且不播假游標動畫
+    expect(mockStorage.isCollapsed_poe2).toBe(true);
+    expect(expandBtn.getAttribute('data-peek-expanded')).toBeNull();
+    expect(queryDoc('[data-page-guide-cursor]')).toBeNull();
+    expect(queryDoc('[data-setup-action="replay-collapse-demo"]')).toBeNull();
+    // 允許移入與上下拖曳拉耳，但以挖空遮罩擋住背後官方頁面
     expect(queryDoc('[data-page-guide-blocker]')).toBeNull();
     expect(queryDoc('[data-page-guide-page-blocker]')).not.toBeNull();
-    expect(queryDoc('[data-page-guide-cursor]')).not.toBeNull();
-    const replay = queryDoc('[data-setup-action="replay-collapse-demo"]') as HTMLButtonElement;
-    expect(replay.disabled).toBe(true);
-
-    // 游標移到關閉鈕、按下後收合
-    await new Promise((r) => setTimeout(r, 1200));
-    await settle();
-    expect(mockStorage.isCollapsed_poe2).toBe(true);
-
-    // 回到上一步（指向側欄）時停止示範並自動展開
-    queryDoc('[data-page-guide-action="previous"]')!.click();
-    await new Promise((r) => setTimeout(r, 200));
-    await settle();
-    expect(queryDoc('[data-page-guide-cursor]')).toBeNull();
-    expect(mockStorage.isCollapsed_poe2).toBe(false);
-    // 示範只預覽標籤位置，不寫入設定
-    expect(updatePreferencesSpy).not.toHaveBeenCalledWith(
-      expect.objectContaining({ collapsedTabTop: expect.anything() }),
+    // 靜態上下拖曳軌道與就地標註卡片
+    expect(queryDoc('[data-page-guide-collapse-track="upper"]')).not.toBeNull();
+    expect(queryDoc('[data-page-guide-collapse-track="lower"]')).not.toBeNull();
+    expect(queryDoc('[data-page-guide-collapse-callout]')?.textContent).toContain(
+      '移入滑出 · 點擊展開 · 上下拖曳',
     );
+
+    // 回到上一步（指向側欄）時自動展開並清除軌道標註
+    queryDoc('[data-page-guide-action="previous"]')!.click();
+    await new Promise((r) => setTimeout(r, DEMO_STEP_WAIT_MS));
+    await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+    await settle();
+    expect(mockStorage.isCollapsed_poe2).toBe(false);
+    expect(queryDoc('[data-page-guide-collapse-callout]')).toBeNull();
+    expect(queryDoc('[data-page-guide-collapse-track="upper"]')).toBeNull();
   });
 
   it('toggles result features from the mock result steps', async () => {

@@ -3,23 +3,22 @@ import type { PageGuideNeed, PageGuideScope, PageGuideTargetId } from './page-gu
 
 /**
  * 導覽中可以直接調整的基礎設定；說明框裡會放對應的控制項（見 PageGuideSetupControls）。
- * collapse-drag 與 page-layout 需要使用者直接操作側欄或官方頁面，因此該步驟不擋點擊。
+ * 設為 interactive 的步驟需要使用者直接操作側欄或官方頁面，因此不放擋點擊的遮罩。
  */
 export type PageGuideSetupKind =
   | 'locale'
   | 'market-translation'
   | 'appearance'
-  | 'collapse-drag'
   | 'page-layout'
   | 'demo-replay'
   | 'result-features';
 
 /**
- * 步驟顯示後自動播放的示範：collapse 由側欄播放滑鼠點擊收合與拖曳把手；
+ * 步驟顯示後自動播放的示範：
  * affix-selector 示範開啟詞綴面板挑選胸甲與生命詞綴；
  * tier-menu 示範點擊 T 按鈕並展開清單，外框改框住清單。
  */
-export type PageGuideStepDemo = 'collapse' | 'affix-selector' | 'tier-menu';
+export type PageGuideStepDemo = 'affix-selector' | 'tier-menu';
 
 /** 只在特定條件下出現的步驟；條件由側欄提供（見 usePageGuide 的 setTourContext） */
 export type PageGuideStepCondition = 'market-translation-offer';
@@ -83,10 +82,10 @@ export const PAGE_GUIDE_TOUR_STEPS: readonly PageGuideTourStep[] = Object.freeze
   {
     id: 'collapse',
     targetId: 'sidebar-collapse',
+    // 進入步驟時直接收合側邊欄，讓使用者實際看到貼邊 14px 微縮拉耳並可直接移入、點擊或上下拖曳
+    scope: 'page',
     titleKey: 'pageGuide.tour.collapse.title',
     bodyKey: 'pageGuide.tour.collapse.body',
-    setup: 'collapse-drag',
-    demo: 'collapse',
     interactive: true,
   },
   {

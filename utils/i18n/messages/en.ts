@@ -1676,7 +1676,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pageGuide.tour.sidebar.item.settings': 'Appearance, language and toggles',
   'pageGuide.tour.collapse.title': 'Collapse and drag',
   'pageGuide.tour.collapse.body':
-    'Watch: clicking the close button collapses the side bar into a small edge handle. Drag it up or down to where you like, or click to expand (Alt + ↑ / ↓ works too). Try dragging it once the demo finishes.',
+    'The side bar is now collapsed into a slim edge tab. Hover over it to slide out the button, click to reopen (Alt + ↑ / ↓ works too), or drag it up and down along the edge. Try it right now.',
+  'pageGuide.tour.collapse.callout': 'Hover to slide out · Click to open · Drag up/down',
   'pageGuide.tour.pageLayout.title': 'Official page layout',
   'pageGuide.tour.pageLayout.body':
     'Next, customize the official trade page itself. Toggle wide-screen two-column layout (filters on the left, results on the right), auto-hide the top header (hover the Logo to reveal), or hide the background — changes apply right away.',

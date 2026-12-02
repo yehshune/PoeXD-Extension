@@ -86,11 +86,8 @@ function createFakeHost(overrides: Partial<PageGuideHost> = {}): PageGuideHost {
     }),
     notify: vi.fn(),
     wait: async () => {},
-    now: () => 0,
-    nextAnimationFrame: async () => {},
     scrollIntoView: vi.fn(),
     revealResults: vi.fn(),
-    getViewportHeight: () => 900,
     ...overrides,
   };
 }
@@ -734,107 +731,61 @@ describe('preferences binding, conditional steps, reload detection, and expandOn
 });
 
 describe('deterministic interactive demo scripts', () => {
-  it('plays the collapse drag demo smoothly and restores stored collapsedTabTop on completion and mid-flight cancellation', async () => {
-    const preferences = await createTestPreferences({
-      sidebarPosition: 'left',
-      collapsedTabTop: 140,
-    });
-    const clock = createControllableClock();
+  it('collapses the sidebar directly on the collapse step without playing a simulated cursor demo', async () => {
     const sidebarRoot = document.createElement('div');
     sidebarRoot.innerHTML =
-      '<button data-sidebar-action="collapse"></button><button data-sidebar-action="expand"></button>';
+      '<div class="sidebar-nav"></div><button data-sidebar-action="expand"></button>';
     document.body.appendChild(sidebarRoot);
-    const collapseBtn = visible(sidebarRoot.querySelector('[data-sidebar-action="collapse"]')!, {
-      top: 12,
-      left: 10,
-      width: 28,
-      height: 28,
-    });
+    visible(sidebarRoot.querySelector('.sidebar-nav')!);
     const expandBtn = visible(sidebarRoot.querySelector('[data-sidebar-action="expand"]')!, {
       top: 140,
-      left: 0,
-      width: 42,
+      left: -50,
+      width: 64,
       height: 34,
     });
 
     let collapsed = false;
-    let previewedTop = 140;
-    const previewPositions: number[] = [];
-    const host = createFakeHost({
-      preferences,
-      isCollapsed: () => collapsed,
-      toggleCollapse: vi.fn(() => {
-        collapsed = !collapsed;
+    const guide = createPageGuideSession(
+      createFakeHost({
+        isCollapsed: () => collapsed,
+        toggleCollapse: vi.fn(() => {
+          collapsed = !collapsed;
+        }),
+        getSidebarRoot: () => sidebarRoot,
       }),
-      getSidebarPosition: () => 'left',
-      getCollapsedTabTop: () => previewedTop,
-      previewCollapsedTabTop: vi.fn((top: number) => {
-        previewedTop = top;
-        previewPositions.push(top);
-      }),
-      getSidebarRoot: () => sidebarRoot,
-      querySidebar: (selector) => {
-        if (selector === '[data-sidebar-action="collapse"]') return collapseBtn as any;
-        if (selector === '[data-sidebar-action="expand"]') return expandBtn as any;
-        return null;
+      {
+        steps: [
+          {
+            id: 'sidebar',
+            targetId: 'sidebar-nav',
+            titleKey: 'pageGuide.tour.sidebar.title',
+            bodyKey: 'pageGuide.tour.sidebar.body',
+          },
+          {
+            id: 'collapse',
+            targetId: 'sidebar-collapse',
+            scope: 'page',
+            titleKey: 'pageGuide.tour.collapse.title',
+            bodyKey: 'pageGuide.tour.collapse.body',
+            interactive: true,
+          },
+        ],
       },
-      wait: clock.wait,
-      now: clock.now,
-      nextAnimationFrame: clock.nextAnimationFrame,
-      getViewportHeight: () => 900,
-    });
+    );
 
-    const collapseStep: PageGuideTourStep = {
-      id: 'collapse',
-      targetId: 'sidebar-collapse',
-      titleKey: 'pageGuide.tour.collapse.title',
-      bodyKey: 'pageGuide.tour.collapse.body',
-      setup: 'collapse-drag',
-      demo: 'collapse',
-      interactive: true,
-    };
-    const guide = createPageGuideSession(host, { steps: [collapseStep] });
+    await guide.startTour();
+    expect(collapsed).toBe(false);
 
-    // 1. 完整播放：游標點擊收合鈕 -> 拖曳展開把手 -> 拖回原位 -> 結束還原
-    const replayPromise = guide.replayStepDemo('collapse');
-    expect(guide.setup.demoPlaying).toBe(true);
-    expect(guide.setup.demoCursor).not.toBeNull();
-
-    // 逐步推進 wait / rAF 直到完成
-    for (let i = 0; i < 60; i += 1) {
-      if (clock.pendingWaitCount() > 0) await clock.flushNextWait();
-      else if (clock.pendingFrameCount() > 0) await clock.flushNextFrame(200);
-      else break;
-    }
-    await replayPromise;
-
+    await guide.nextStep();
+    expect(guide.currentStep.value?.id).toBe('collapse');
     expect(collapsed).toBe(true);
-    expect(previewPositions.some((top) => top > 200)).toBe(true);
-    expect(previewedTop).toBe(140);
+    expect(guide.element.value).toBe(expandBtn);
     expect(guide.setup.demoPlaying).toBe(false);
     expect(guide.setup.demoCursor).toBeNull();
 
-    // 2. 中途取消：在拖曳進行一半時呼叫 stop()，應立即還原 collapsedTabTop 與游標
-    collapsed = false;
-    previewPositions.length = 0;
-    const midFlight = guide.replayStepDemo('collapse');
-    // 推進到已經開始拖曳並改動 previewCollapsedTabTop
-    for (let i = 0; i < 30 && previewPositions.length < 2; i += 1) {
-      if (clock.pendingWaitCount() > 0) await clock.flushNextWait();
-      else if (clock.pendingFrameCount() > 0) await clock.flushNextFrame(150);
-    }
-    expect(previewPositions.length).toBeGreaterThanOrEqual(2);
-    expect(previewedTop).not.toBe(140);
-
-    await guide.stop();
-    // 釋放任何殘留 wait/rAF，不應再改寫狀態
-    while (clock.pendingWaitCount() > 0) await clock.flushNextWait();
-    while (clock.pendingFrameCount() > 0) await clock.flushNextFrame(150);
-    await midFlight;
-
-    expect(previewedTop).toBe(140);
-    expect(guide.setup.demoPlaying).toBe(false);
-    expect(guide.setup.demoCursor).toBeNull();
+    await guide.previousStep();
+    expect(guide.currentStep.value?.id).toBe('sidebar');
+    expect(collapsed).toBe(false);
   });
 
   it('plays the affix-selector demo, locks demoState, inserts demo filter, and restores snapshot on completion and cancellation', async () => {
@@ -927,8 +878,6 @@ describe('deterministic interactive demo scripts', () => {
         return true;
       }),
       wait: clock.wait,
-      now: clock.now,
-      nextAnimationFrame: clock.nextAnimationFrame,
     });
 
     const guide = createPageGuideSession(host, { steps });

@@ -33,18 +33,14 @@
           ...runtimeTokens,
         }"
       >
-        <!-- 收合狀態下的貼邊微縮拉耳（平時僅露 14px 細條，滑鼠移入／聚焦／拖曳時滑出完整圖示＋箭頭） -->
+        <!-- 收合狀態下的貼邊微縮拉耳（平時露 20px 圓角抽屜耳與方向箭頭，滑鼠移入／聚焦／拖曳時滑出完整圖示＋箭頭） -->
         <Button
           v-show="showCollapsedTab"
           type="button"
           variant="secondary"
           size="default"
-          class="pxd-collapsed-tab relative w-[var(--pxd-sidebar-collapsed-width)] border-x-0 rounded-none px-[var(--pxd-sidebar-collapsed-padding-x)] flex items-center justify-between touch-none select-none"
+          class="pxd-collapsed-tab relative w-[var(--pxd-sidebar-collapsed-width)] px-[var(--pxd-sidebar-collapsed-padding-x)] flex items-center justify-between touch-none select-none"
           :class="isCollapsedTabDragging ? 'cursor-grabbing' : 'cursor-grab'"
-          :style="{
-            borderRight: sidebarPosition === 'right' ? 'none' : '1px solid var(--border)',
-            borderLeft: sidebarPosition === 'left' ? 'none' : '1px solid var(--border)',
-          }"
           :title="t('sidebar.header.expandDraggable')"
           :aria-label="t('sidebar.header.expand')"
           data-sidebar-action="expand"
@@ -58,7 +54,12 @@
           @keydown="handleCollapsedTabKeydown"
           @click="handleCollapsedTabClick"
         >
-          <span class="pxd-collapsed-tab-grip" aria-hidden="true"></span>
+          <span class="pxd-collapsed-tab-grip" aria-hidden="true">
+            <ChevronLeft
+              class="size-3.5 text-primary"
+              :class="sidebarPosition === 'left' ? 'rotate-180' : ''"
+            />
+          </span>
           <ToolboxIcon
             data-sidebar-brand-placeholder
             :size="'var(--pxd-brand-icon-collapsed-size)'"
@@ -339,7 +340,11 @@
         <MercenaryPickerHost v-if="pageRole === 'normal' && version === 'poe1'" />
 
         <!-- 頁面導覽：設定裡的「在頁面上指出」與初始導覽 -->
-        <PageGuideHost v-if="pageRole === 'normal'" :portal-target="portalTarget" />
+        <PageGuideHost
+          v-if="pageRole === 'normal'"
+          :portal-target="portalTarget"
+          :backdrop-target="backdropTarget"
+        />
       </div>
     </TooltipProvider>
   </ConfigProvider>
@@ -462,6 +467,10 @@ export default defineComponent({
       type: Object as PropType<HTMLElement | null>,
       default: null,
     },
+    backdropTarget: {
+      type: Object as PropType<HTMLElement | null>,
+      default: null,
+    },
     pageRole: {
       type: String as PropType<TradePageRole>,
       default: 'normal',
@@ -508,6 +517,7 @@ export default defineComponent({
   },
   setup(props) {
     const portalTarget = computed(() => props.portalTarget);
+    const backdropTarget = computed(() => props.backdropTarget);
     const appVersion = resolveExtensionVersion();
     const version = getPoeVersion();
     const keys = createVersionedStorageKeys(version);
@@ -1059,9 +1069,6 @@ export default defineComponent({
         reload: () => window.location.reload(),
         isCollapsed: () => isCollapsed.value,
         toggleCollapse,
-        getSidebarPosition: () => sidebarPosition.value,
-        getCollapsedTabTop: () => collapsedTabTop.value,
-        previewCollapsedTabTop,
         openAffixModal: () => {
           isAffixPaneMounted.value = true;
           targetGroupIndex.value = 0;
@@ -1078,10 +1085,8 @@ export default defineComponent({
     };
     attachPageGuideHost();
 
-    // 初次安裝提示、導覽進行中或拖曳示範期間保持完整展開，平時收成貼邊 14px 微縮拉耳
-    const isCollapsedTabExpanded = computed(
-      () => showExpandHint.value || pageGuide.setup.demoPlaying || pageGuide.state.mode === 'tour',
-    );
+    // 僅初次安裝尚未展開過時保持展開提示；其餘時候（包含導覽中）皆維持真實貼邊 14px 微縮拉耳，滑鼠移入再滑出
+    const isCollapsedTabExpanded = computed(() => showExpandHint.value);
 
     watch([activeTab, isCollapsed], ([tab, collapsed]) => {
       if (tab !== 'settings' || collapsed) {
@@ -1184,6 +1189,7 @@ export default defineComponent({
       openSettingsSection,
       t,
       portalTarget,
+      backdropTarget,
       isCollapsed,
       sidebarPosition,
       sidebarWidth,

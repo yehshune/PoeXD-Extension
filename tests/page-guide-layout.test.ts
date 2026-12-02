@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   SIDEBAR_CALLOUT_SPECS,
+  buildCollapsedTabIndicator,
   buildPageBlockerClipPath,
   buildResizeIndicator,
   buildSidebarCallouts,
@@ -12,10 +13,10 @@ import {
   placePageLayoutBubble,
   rectsOverlap,
   resolveResizeHandleSide,
+  sameCollapsedTabIndicator,
   sameGuideRect,
   sameResizeIndicator,
   sameSidebarCallouts,
-  shouldKeepCollapseDemoBubblePosition,
 } from '@/components/sidebar/page-guide/page-guide-layout';
 import { SIDEBAR_DESCRIPTORS } from '@/utils/sidebar-modules';
 
@@ -218,20 +219,95 @@ describe('resize handle indicator layout', () => {
   });
 });
 
+describe('collapsed edge tab static drag indicator', () => {
+  it('builds left-edge and right-edge tracks with spotlight covering full slide-out width', () => {
+    const leftIndicator = buildCollapsedTabIndicator(
+      // 14px 微縮狀態：按鈕本體 64px 寬，50px 藏在左緣外
+      { top: 140, left: -50, width: 64, height: 34 },
+      'left',
+      { width: 1440, height: 900 },
+    );
+    expect(leftIndicator).toEqual({
+      edge: 'left',
+      spotlightRect: { top: 80, left: 0, width: 76, height: 154 },
+      anchorY: 157,
+      railX: 10,
+      upperRail: { top: 86, height: 48 },
+      lowerRail: { top: 180, height: 48 },
+      calloutLeft: 92,
+    });
+
+    const rightIndicator = buildCollapsedTabIndicator(
+      { top: 140, left: 1420, width: 64, height: 34 },
+      'right',
+      { width: 1440, height: 900 },
+    );
+    expect(rightIndicator).toEqual({
+      edge: 'right',
+      spotlightRect: { top: 80, left: 1364, width: 76, height: 154 },
+      anchorY: 157,
+      railX: 1430,
+      upperRail: { top: 86, height: 48 },
+      lowerRail: { top: 180, height: 48 },
+      calloutRight: 92,
+    });
+
+    expect(sameCollapsedTabIndicator(leftIndicator, { ...leftIndicator })).toBe(true);
+    expect(sameCollapsedTabIndicator(leftIndicator, rightIndicator)).toBe(false);
+  });
+
+  it('omits upper or lower rail when the edge tab is dragged against viewport bounds', () => {
+    const nearTop = buildCollapsedTabIndicator(
+      { top: 10, left: -50, width: 64, height: 34 },
+      'left',
+      { width: 1440, height: 900 },
+    );
+    expect(nearTop.upperRail).toBeNull();
+    expect(nearTop.lowerRail).toEqual({ top: 50, height: 48 });
+
+    const nearBottom = buildCollapsedTabIndicator(
+      { top: 860, left: -50, width: 64, height: 34 },
+      'left',
+      { width: 1440, height: 900 },
+    );
+    expect(nearBottom.lowerRail).toBeNull();
+    expect(nearBottom.upperRail).toEqual({ top: 806, height: 48 });
+  });
+});
+
 describe('interactive cutout & page blocker clip-path', () => {
-  it('returns full-height edge track cutout when expand handle is visible in collapse step', () => {
+  it('returns full-height edge track cutout covering the entire slide-out width on both edges', () => {
     expect(
       computeInteractiveCutout({
         stepId: 'collapse',
-        expandRect: { top: 100, left: 0, width: 42, height: 34 },
+        expandRect: { top: 100, left: -50, width: 64, height: 34 },
         collapseRect: null,
         wrapperRect: null,
+        viewportWidth: 1440,
         viewportHeight: 900,
+        sidebarPosition: 'left',
       }),
     ).toEqual({
       top: 0,
       left: 0,
-      width: 50,
+      width: 76,
+      height: 900,
+    });
+
+    expect(
+      computeInteractiveCutout({
+        stepId: 'collapse',
+        expandRect: { top: 100, left: 1426, width: 64, height: 34 },
+        collapseRect: null,
+        wrapperRect: null,
+        viewportWidth: 1440,
+        viewportHeight: 900,
+        sidebarPosition: 'right',
+      }),
+    ).toEqual({
+      top: 0,
+      left: 1364,
+      width: 76,
       height: 900,
     });
   });
@@ -243,6 +319,7 @@ describe('interactive cutout & page blocker clip-path', () => {
         expandRect: null,
         collapseRect: { top: 100, left: 340, width: 28, height: 28 },
         wrapperRect: null,
+        viewportWidth: 1440,
         viewportHeight: 900,
       }),
     ).toEqual({
@@ -258,6 +335,7 @@ describe('interactive cutout & page blocker clip-path', () => {
         expandRect: null,
         collapseRect: null,
         wrapperRect: { top: 0, left: 0, width: 380, height: 900 },
+        viewportWidth: 1440,
         viewportHeight: 900,
       }),
     ).toEqual({
@@ -320,38 +398,6 @@ describe('affix-demo & collapse-demo bubble placement helpers', () => {
       left: 8,
       placement: 'bottom',
     });
-  });
-
-  it('keeps collapse-demo bubble steady while demo is active and bubble does not overlap ring', () => {
-    expect(
-      shouldKeepCollapseDemoBubblePosition({
-        stepId: 'collapse',
-        currentBubblePosition: { top: 200, left: 500, placement: 'right' },
-        bubbleSize: { width: 300, height: 180 },
-        nextRing: { top: 100, left: 0, width: 60, height: 40 },
-        isDemoActive: true,
-      }),
-    ).toBe(true);
-
-    expect(
-      shouldKeepCollapseDemoBubblePosition({
-        stepId: 'collapse',
-        currentBubblePosition: { top: 100, left: 40, placement: 'right' },
-        bubbleSize: { width: 300, height: 180 },
-        nextRing: { top: 100, left: 0, width: 60, height: 40 },
-        isDemoActive: true,
-      }),
-    ).toBe(false);
-
-    expect(
-      shouldKeepCollapseDemoBubblePosition({
-        stepId: 'collapse',
-        currentBubblePosition: { top: 200, left: 500, placement: 'right' },
-        bubbleSize: { width: 300, height: 180 },
-        nextRing: null,
-        isDemoActive: false,
-      }),
-    ).toBe(false);
   });
 });
 

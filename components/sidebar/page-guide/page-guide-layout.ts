@@ -53,6 +53,22 @@ export interface ResizeHandleIndicator {
   calloutRight?: number;
 }
 
+export interface CollapsedTabRailSegment {
+  top: number;
+  height: number;
+}
+
+export interface CollapsedTabIndicator {
+  edge: 'left' | 'right';
+  spotlightRect: GuideRect;
+  anchorY: number;
+  railX: number;
+  upperRail: CollapsedTabRailSegment | null;
+  lowerRail: CollapsedTabRailSegment | null;
+  calloutLeft?: number;
+  calloutRight?: number;
+}
+
 type SidebarActionDescriptorId = Extract<SidebarDescriptor, { readonly kind: 'action' }>['id'];
 
 const SIDEBAR_CALLOUT_DESC_KEYS: Readonly<Record<SidebarDescriptorId, I18nKey>> = Object.freeze({
@@ -125,6 +141,31 @@ export function sameResizeIndicator(
     a.centerX === b.centerX &&
     a.anchorY === b.anchorY &&
     a.side === b.side &&
+    a.calloutLeft === b.calloutLeft &&
+    a.calloutRight === b.calloutRight
+  );
+}
+
+function sameRailSegment(
+  a: CollapsedTabRailSegment | null,
+  b: CollapsedTabRailSegment | null,
+): boolean {
+  if (!a || !b) return a === b;
+  return a.top === b.top && a.height === b.height;
+}
+
+export function sameCollapsedTabIndicator(
+  a: CollapsedTabIndicator | null,
+  b: CollapsedTabIndicator | null,
+): boolean {
+  if (!a || !b) return a === b;
+  return (
+    a.edge === b.edge &&
+    sameGuideRect(a.spotlightRect, b.spotlightRect) &&
+    a.anchorY === b.anchorY &&
+    a.railX === b.railX &&
+    sameRailSegment(a.upperRail, b.upperRail) &&
+    sameRailSegment(a.lowerRail, b.lowerRail) &&
     a.calloutLeft === b.calloutLeft &&
     a.calloutRight === b.calloutRight
   );
@@ -238,20 +279,101 @@ export function expandTargetRectForCallouts(
   };
 }
 
+const COLLAPSED_TAB_PEEK_WIDTH = 20;
+const COLLAPSED_TAB_SPOTLIGHT_EXTRA = 12;
+const COLLAPSED_TAB_RAIL_LENGTH = 48;
+const COLLAPSED_TAB_RAIL_GAP = 6;
+const COLLAPSED_TAB_MIN_RAIL_HEIGHT = 16;
+const COLLAPSED_TAB_VIEWPORT_PAD = 12;
+const COLLAPSED_TAB_CALLOUT_GAP = 16;
+
+export function buildCollapsedTabIndicator(
+  expandRect: GuideRect,
+  edge: 'left' | 'right',
+  viewport: GuideSize,
+): CollapsedTabIndicator {
+  const fullWidth = Math.max(COLLAPSED_TAB_PEEK_WIDTH, Math.ceil(expandRect.width));
+  const spotlightWidth = Math.min(viewport.width, fullWidth + COLLAPSED_TAB_SPOTLIGHT_EXTRA);
+  const tabTop = Math.round(expandRect.top);
+  const tabBottom = Math.round(expandRect.top + expandRect.height);
+
+  const upperTop = Math.max(
+    COLLAPSED_TAB_VIEWPORT_PAD,
+    tabTop - COLLAPSED_TAB_RAIL_GAP - COLLAPSED_TAB_RAIL_LENGTH,
+  );
+  const upperHeight = tabTop - COLLAPSED_TAB_RAIL_GAP - upperTop;
+  const upperRail =
+    upperHeight >= COLLAPSED_TAB_MIN_RAIL_HEIGHT ? { top: upperTop, height: upperHeight } : null;
+
+  const lowerTop = tabBottom + COLLAPSED_TAB_RAIL_GAP;
+  const lowerBottom = Math.min(
+    viewport.height - COLLAPSED_TAB_VIEWPORT_PAD,
+    lowerTop + COLLAPSED_TAB_RAIL_LENGTH,
+  );
+  const lowerHeight = lowerBottom - lowerTop;
+  const lowerRail =
+    lowerHeight >= COLLAPSED_TAB_MIN_RAIL_HEIGHT ? { top: lowerTop, height: lowerHeight } : null;
+
+  const spotlightTop = Math.max(0, upperRail ? upperRail.top - 6 : tabTop - 8);
+  const spotlightBottom = Math.min(
+    viewport.height,
+    lowerRail ? lowerRail.top + lowerRail.height + 6 : tabBottom + 8,
+  );
+  const spotlightRect: GuideRect = {
+    top: spotlightTop,
+    left: edge === 'left' ? 0 : Math.max(0, viewport.width - spotlightWidth),
+    width: spotlightWidth,
+    height: Math.max(0, spotlightBottom - spotlightTop),
+  };
+
+  const railX =
+    edge === 'left'
+      ? Math.round(COLLAPSED_TAB_PEEK_WIDTH / 2)
+      : Math.round(viewport.width - COLLAPSED_TAB_PEEK_WIDTH / 2);
+  const anchorY = Math.min(
+    viewport.height - 24,
+    Math.max(24, Math.round(expandRect.top + expandRect.height / 2)),
+  );
+
+  return {
+    edge,
+    spotlightRect,
+    anchorY,
+    railX,
+    upperRail,
+    lowerRail,
+    ...(edge === 'left'
+      ? { calloutLeft: spotlightWidth + COLLAPSED_TAB_CALLOUT_GAP }
+      : { calloutRight: spotlightWidth + COLLAPSED_TAB_CALLOUT_GAP }),
+  };
+}
+
 export function computeInteractiveCutout(input: {
   stepId: string | undefined;
   expandRect: GuideRect | null;
   collapseRect: GuideRect | null;
   wrapperRect: GuideRect | null;
+  viewportWidth: number;
   viewportHeight: number;
+  sidebarPosition?: 'left' | 'right';
 }): GuideRect | null {
   if (input.stepId === 'collapse') {
     if (input.expandRect && input.expandRect.width > 0 && input.expandRect.height > 0) {
-      // 收合後允許沿著整條邊緣上下拖曳位置
+      const edge =
+        input.sidebarPosition ??
+        (input.expandRect.left + input.expandRect.width / 2 < input.viewportWidth / 2
+          ? 'left'
+          : 'right');
+      const trackWidth = Math.min(
+        input.viewportWidth,
+        Math.max(COLLAPSED_TAB_PEEK_WIDTH, Math.ceil(input.expandRect.width)) +
+          COLLAPSED_TAB_SPOTLIGHT_EXTRA,
+      );
+      // 收合後沿螢幕邊緣挖出完整拉耳滑出寬度與全高，確保滑鼠移入滑出與上下拖曳不撞到遮罩
       return {
         top: 0,
-        left: Math.max(0, input.expandRect.left - 4),
-        width: input.expandRect.width + 8,
+        left: edge === 'left' ? 0 : Math.max(0, input.viewportWidth - trackWidth),
+        width: trackWidth,
         height: input.viewportHeight,
       };
     }
@@ -371,26 +493,4 @@ export function placePageLayoutBubble(
     left: Math.max(8, Math.min(viewport.width - bubbleSize.width - rightInset, maxLeft)),
     placement: 'bottom',
   };
-}
-
-export function shouldKeepCollapseDemoBubblePosition(input: {
-  stepId: string | undefined;
-  currentBubblePosition: GuideBubblePosition | null;
-  bubbleSize: GuideSize;
-  nextRing: GuideRect | null;
-  isDemoActive: boolean;
-}): boolean {
-  if (input.stepId !== 'collapse' || !input.currentBubblePosition || !input.isDemoActive) {
-    return false;
-  }
-  if (!input.nextRing) return true;
-  return !rectsOverlap(
-    {
-      top: input.currentBubblePosition.top,
-      left: input.currentBubblePosition.left,
-      width: input.bubbleSize.width,
-      height: input.bubbleSize.height,
-    },
-    input.nextRing,
-  );
 }
