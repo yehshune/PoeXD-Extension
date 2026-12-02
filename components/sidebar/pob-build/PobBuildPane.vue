@@ -158,7 +158,7 @@
                 :maxlength="NAME_MAX_LENGTH"
                 class="w-full min-w-0"
                 @keydown.enter.prevent="commitRename(build.id)"
-                @keydown.esc.prevent="renamingId = null"
+                @keydown.esc.prevent="cancelRename()"
                 @blur="commitRename(build.id)"
                 @click.stop
               />
@@ -765,7 +765,7 @@
         :build-name="updateTarget?.name ?? ''"
         :preview-name="previewDefaultName"
         @submit="handleImport"
-        @clear-error="errorKey = null"
+        @clear-error="clearError()"
         @open-permission="openSharePermissionPage"
       />
     </template>
@@ -780,10 +780,9 @@ import {
   onMounted,
   onUnmounted,
   ref,
-  watch,
   type PropType,
 } from 'vue';
-import { useDebouncedRef } from '../composables/useDebouncedSearch';
+import { useModifierKeyHeld } from '../composables/useModifierKeyHeld';
 import {
   ArrowRight,
   BookmarkPlus,
@@ -835,10 +834,9 @@ import SidebarFilterEmptyState from '../layout/SidebarFilterEmptyState.vue';
 import { rowAnchorFromEvent } from '../composables/useTradeSearchPreview';
 import type { PreviewAnchor } from '../item-preview/preview-classes';
 import { t, type I18nKey } from '@/utils/i18n';
-import { createPobBuildStore, POB_BUILD_NAME_MAX_LENGTH } from '@/utils/pob-build-store';
+import { POB_BUILD_NAME_MAX_LENGTH } from '@/utils/pob-build-store';
 import type { ShoppingEntry } from '@/utils/pob-shopping-list';
 import { getPreferences } from '@/utils/preferences';
-import { DEFAULT_PREFERENCES } from '@/utils/preferences-contract';
 import { getPoeVersion } from '@/utils/trade-context';
 import FolderIcon from '../FolderIcon.vue';
 import { getFolderItemIndentLevel } from '../bookmark-tree';
@@ -847,12 +845,7 @@ import PobBuildSearchSettings from './PobBuildSearchSettings.vue';
 import PobEntryPreviewPopover from './PobEntryPreviewPopover.vue';
 import PobGearView from './PobGearView.vue';
 import PobItemImage from './PobItemImage.vue';
-import type { PobBookmarkFolder } from './pob-bookmark-bridge';
 import { formatPobSlot } from './pob-slot-label';
-import { createPobBuilds } from '../pob-workspace/builds';
-import { createChromePobWorkspaceHost } from '../pob-workspace/chrome-host';
-import { createPobBookmarkBridge } from './pob-bookmark-bridge';
-import { defaultPobDataLoader } from './pob-data-loader';
 import type {
   BuildView,
   SetOption,
@@ -861,10 +854,11 @@ import type {
   SocketContent,
 } from './pob-build-view';
 import {
-  usePobWorkspaceSession,
+  formatPobRowDetail,
+  usePobWorkspace,
   VIEW_MODES,
   type ShoppingCategory,
-} from '../pob-workspace/session';
+} from '../pob-workspace';
 
 // 稀有度與技能寶石顏色統一引用 CSS 語意變數，自動隨明暗配色切換高對比色票
 const RARITY_CLASSES: Readonly<Record<string, string>> = {
@@ -944,66 +938,23 @@ export default defineComponent({
   },
   setup(props) {
     const version = getPoeVersion();
-    const pob = createPobBuilds(createChromePobWorkspaceHost(), {
-      version,
-      store: createPobBuildStore(version),
-      dataLoader: defaultPobDataLoader,
-      bookmarks: createPobBookmarkBridge(version),
-    });
-    const isLoading = ref(true);
-    const isImportOpen = ref(false);
-    /** 匯入對話框以「更新代碼」模式開啟時的目標 build */
-    const updateTarget = ref<{ id: string; name: string } | null>(null);
-    const isSearchVisible = ref(false);
-    const searchQuery = ref('');
-    const debouncedSearchQuery = useDebouncedRef(searchQuery);
+    const workspace = usePobWorkspace<PreviewAnchor>({ version });
+    const { builds, list, preview, editing, menus, actions } = workspace;
     const searchInputRef = ref<InstanceType<typeof Input> | null>(null);
-    const renamingId = ref<string | null>(null);
-    const renameInput = ref('');
-    /** 目前開啟「更多動作」選單的那一列 */
-    const openMenuRow = ref<string | null>(null);
-    /** 目前開啟操作選單的那份 build */
-    const openBuildMenuId = ref<string | null>(null);
-    /** 書籤資料夾；null 表示載入中 */
-    const bookmarkFolders = ref<PobBookmarkFolder[] | null>(null);
 
-    const rowId = (buildId: string, key: string) => `${buildId}\u0000${key}`;
-
-    const isBuildMenuOpen = (buildId: string) => openBuildMenuId.value === buildId;
-    const setBuildMenuOpen = (buildId: string, open: boolean) => {
-      if (!open) {
-        if (openBuildMenuId.value === buildId) openBuildMenuId.value = null;
-        return;
-      }
-      openBuildMenuId.value = buildId;
-    };
-
-    /** 目前開啟整體搜尋設定的那份 build */
-    const openSettingsId = ref<string | null>(null);
-    const isSettingsOpen = (buildId: string) => openSettingsId.value === buildId;
-    const setSettingsOpen = (buildId: string, open: boolean) => {
-      if (open) openSettingsId.value = buildId;
-      else if (openSettingsId.value === buildId) openSettingsId.value = null;
-    };
-    /** 標題的懸停操作在選單或設定開啟時保持顯示 */
-    const isHeaderActive = (buildId: string) => isBuildMenuOpen(buildId) || isSettingsOpen(buildId);
-
-    const isMenuOpen = (buildId: string, key: string) => openMenuRow.value === rowId(buildId, key);
-    const setMenuOpen = (buildId: string, key: string, open: boolean) => {
-      const id = rowId(buildId, key);
-      if (!open) {
-        if (openMenuRow.value === id) openMenuRow.value = null;
-        return;
-      }
-      openMenuRow.value = id;
-      // 每次開啟都重新讀資料夾，書籤面板的變動才會反映在這裡
-      bookmarkFolders.value = null;
-      void pob.listBookmarkFolders().then((folders) => {
-        if (openMenuRow.value === id) bookmarkFolders.value = folders;
-      });
-    };
-
-    const liveSearchEnabled = ref<boolean>(DEFAULT_PREFERENCES.sidebarModuleLiveSearch);
+    // 對話框與輸入框以 v-model 綁定，寫入一律經過 Workspace
+    const searchQuery = computed({
+      get: () => builds.search.query.value,
+      set: (value: string) => builds.search.setQuery(value),
+    });
+    const renameInput = computed({
+      get: () => editing.renameInput.value,
+      set: (value: string) => editing.setRenameInput(value),
+    });
+    const isImportOpen = computed({
+      get: () => editing.importDialog.isOpen.value,
+      set: (open: boolean) => editing.importDialog.setOpen(open),
+    });
 
     const showSkillSets = (build: BuildView) => build.skillSetOptions.length > 1;
 
@@ -1044,24 +995,13 @@ export default defineComponent({
         : t('pobBuild.group.gemLink', { skill: group.skill ?? '' });
     };
 
-    const rowDetail = (entry: ShoppingEntry): string =>
-      entry.kind === 'gem'
-        ? t('pobBuild.gemDetail', { level: entry.level ?? 1, quality: entry.quality ?? 0 })
-        : formatPobSlot(entry.slot ?? '');
-
     const nameClass = (entry: ShoppingEntry): string =>
       entry.kind === 'gem' ? GEM_CLASS : (RARITY_CLASSES[entry.rarity ?? 'NORMAL'] ?? '');
-
-    const workspace = usePobWorkspaceSession<PreviewAnchor>({
-      builds: pob.builds,
-      searchQuery: debouncedSearchQuery,
-      formatRowDetail: rowDetail,
-    });
 
     const setViewMode = (buildId: string, value: unknown) => {
       // ToggleGroup 再點一次已選的項目會送出空值，維持原選擇
       if (value !== 'list' && value !== 'gear') return;
-      workspace.setViewMode(buildId, value);
+      list.setViewMode(buildId, value);
     };
 
     /** 預覽的錨點：清單為該列、裝備欄為該物品格，讓詞綴調整框直接出現在物品旁邊 */
@@ -1069,11 +1009,11 @@ export default defineComponent({
       rowAnchorFromEvent(event, PREVIEW_ANCHOR);
 
     const hoverPreview = (buildId: string, row: ShoppingRow, event: Event) => {
-      workspace.hoverPreview(buildId, row, previewAnchorFromEvent(event));
+      preview.hover(buildId, row, previewAnchorFromEvent(event));
     };
 
     const togglePreview = (buildId: string, key: string, event: Event) => {
-      workspace.togglePreview(buildId, key, previewAnchorFromEvent(event));
+      preview.toggle(buildId, key, previewAnchorFromEvent(event));
     };
 
     /**
@@ -1081,97 +1021,54 @@ export default defineComponent({
      * 沒有可調的條件時點擊直接搜尋
      */
     const handleGearSelect = (buildId: string, row: ShoppingRow, event: Event) => {
-      if (
-        workspace.canSearch(row) &&
-        event instanceof MouseEvent &&
-        (event.ctrlKey || event.metaKey)
-      ) {
-        pob.openSearch(buildId, row, 'new-tab');
+      if (list.canSearch(row) && event instanceof MouseEvent && (event.ctrlKey || event.metaKey)) {
+        actions.openSearch(buildId, row, 'new-tab');
         return;
       }
-      if (workspace.canPreview(row)) togglePreview(buildId, row.key, event);
-      else if (workspace.canSearch(row)) pob.openSearch(buildId, row, 'current');
+      if (list.canPreview(row)) togglePreview(buildId, row.key, event);
+      else if (list.canSearch(row)) actions.openSearch(buildId, row, 'current');
     };
 
     /** 點裝備插槽裡的寶石或深淵珠寶：開關它的設定框，位置對齊所在的裝備格 */
     const selectSocketContent = (build: BuildView, content: SocketContent, event: Event) => {
-      workspace.selectSocketContent(build, content, previewAnchorFromEvent(event));
+      preview.selectSocket(build, content, previewAnchorFromEvent(event));
     };
 
     const rowTooltip = (row: ShoppingRow) => {
-      if (!workspace.canSearch(row)) return t('pobBuild.noSearchTitle');
-      if (workspace.canPreview(row)) return t('pobBuild.toggleModsTitle');
+      if (!list.canSearch(row)) return t('pobBuild.noSearchTitle');
+      if (list.canPreview(row)) return t('pobBuild.toggleModsTitle');
       return t('pobBuild.searchTitle');
     };
 
     /** 左鍵／Enter 點擊項目：與裝備欄一致，有詞綴可調時開關預覽，否則直接前往搜尋 */
     const handleEntryPrimaryClick = (buildId: string, row: ShoppingRow, event: Event) => {
-      if (!workspace.canSearch(row)) return;
+      if (!list.canSearch(row)) return;
       if (event instanceof MouseEvent && (event.ctrlKey || event.metaKey)) {
-        pob.openSearch(buildId, row, 'new-tab');
+        actions.openSearch(buildId, row, 'new-tab');
         return;
       }
-      if (workspace.canPreview(row)) {
+      if (list.canPreview(row)) {
         togglePreview(buildId, row.key, event);
         return;
       }
-      pob.openSearch(buildId, row, 'current');
+      actions.openSearch(buildId, row, 'current');
     };
 
     /** 中鍵點擊 `<a href>`：有有效網址時由瀏覽器原生開新分頁；無聯盟時改走 openSearch 提示錯誤 */
     const handleEntryAuxClick = (buildId: string, row: ShoppingRow, event: MouseEvent) => {
-      if (event.button !== 1 || !workspace.canSearch(row)) return;
-      if (pob.resolveSearchUrl(buildId, row)) return;
-      pob.openSearch(buildId, row, 'new-tab');
-    };
-
-    const hasExpandedBuild = computed(() => pob.builds.value.some((build) => !build.collapsed));
-
-    const collapseAll = () => {
-      pob.builds.value
-        .filter((build) => !build.collapsed)
-        .forEach((build) => pob.toggleCollapsed(build.id));
-    };
-
-    const closeSearch = () => {
-      isSearchVisible.value = false;
-      searchQuery.value = '';
+      if (event.button !== 1 || !list.canSearch(row)) return;
+      if (actions.resolveSearchUrl(buildId, row)) return;
+      actions.openSearch(buildId, row, 'new-tab');
     };
 
     const toggleSearch = async () => {
-      if (isSearchVisible.value) {
-        closeSearch();
+      if (builds.search.isVisible.value) {
+        builds.search.close();
         return;
       }
-      isSearchVisible.value = true;
+      builds.search.open();
       await nextTick();
       (searchInputRef.value?.$el as HTMLInputElement | undefined)?.focus?.();
-    };
-
-    const openImportDialog = () => {
-      updateTarget.value = null;
-      isImportOpen.value = true;
-    };
-
-    const openUpdateDialog = (build: BuildView) => {
-      updateTarget.value = { id: build.id, name: build.name };
-      isImportOpen.value = true;
-    };
-
-    const handleImport = async (code: string, name?: string) => {
-      const target = updateTarget.value;
-      const trimmedName = name?.trim();
-      const ok = target
-        ? await pob.updateCode(target.id, code)
-        : trimmedName
-          ? await pob.importCode(code, trimmedName)
-          : await pob.importCode(code);
-      if (ok) isImportOpen.value = false;
-    };
-
-    const startRename = (build: BuildView) => {
-      renamingId.value = build.id;
-      renameInput.value = build.name;
     };
 
     const focusRenameInput = (el: unknown) => {
@@ -1181,208 +1078,127 @@ export default defineComponent({
       }
     };
 
-    const commitRename = (buildId: string) => {
-      if (renamingId.value !== buildId) return;
-      pob.rename(buildId, renameInput.value);
-      renamingId.value = null;
-    };
-
-    const confirmDeleteBuild = async (build: BuildView) => {
-      const confirmed = await (window as any).poexdConfirm?.(
-        t('pobBuild.deleteBuildConfirm', { name: build.name }),
-        t('pobBuild.deleteBuildTitle'),
-      );
-      if (!confirmed) return;
-      pob.removeBuild(build.id);
-    };
-
     /** 按住 Alt／AltGraph 鍵時，裝備欄同步顯示所有裝備的插槽技能與鑲嵌物（僅在分頁可見時啟用） */
-    const isAltHeld = ref(false);
-    const isAltKey = (event: KeyboardEvent) => event.key === 'Alt' || event.key === 'AltGraph';
-    const handleAltKeyDown = (event: KeyboardEvent) => {
-      if (isAltKey(event)) isAltHeld.value = true;
-    };
-    const handleAltKeyUp = (event: KeyboardEvent) => {
-      if (isAltKey(event)) isAltHeld.value = false;
-    };
-    const clearAltHeld = () => {
-      isAltHeld.value = false;
-    };
-
-    let altListenersAttached = false;
-    const attachAltListeners = () => {
-      if (altListenersAttached) return;
-      altListenersAttached = true;
-      window.addEventListener('keydown', handleAltKeyDown);
-      window.addEventListener('keyup', handleAltKeyUp);
-      window.addEventListener('blur', clearAltHeld);
-      document.addEventListener('visibilitychange', clearAltHeld);
-    };
-    const detachAltListeners = () => {
-      if (!altListenersAttached) return;
-      altListenersAttached = false;
-      window.removeEventListener('keydown', handleAltKeyDown);
-      window.removeEventListener('keyup', handleAltKeyUp);
-      window.removeEventListener('blur', clearAltHeld);
-      document.removeEventListener('visibilitychange', clearAltHeld);
-      isAltHeld.value = false;
-    };
-
-    let mounted = false;
-    watch(
-      () => props.active,
-      (active) => {
-        if (!mounted) return;
-        if (active) attachAltListeners();
-        else detachAltListeners();
-      },
-    );
+    const isAltHeld = useModifierKeyHeld(() => props.active);
 
     let stopPreferences: (() => void) | undefined;
     let disposed = false;
-
-    onMounted(async () => {
-      mounted = true;
-      if (props.active) attachAltListeners();
+    onMounted(() => {
       void getPreferences(version).then((outcome) => {
         if (disposed || !outcome.ok) return;
-        stopPreferences = outcome.value.subscribe((snapshot) => {
-          liveSearchEnabled.value = snapshot.sidebarModuleLiveSearch !== false;
-        });
+        stopPreferences = outcome.value.subscribe((snapshot) => workspace.setPreferences(snapshot));
       });
-      try {
-        await pob.restore();
-      } finally {
-        isLoading.value = false;
-      }
     });
     onUnmounted(() => {
-      mounted = false;
-      detachAltListeners();
-      workspace.dispose();
       disposed = true;
       stopPreferences?.();
       stopPreferences = undefined;
-      pob.dispose();
     });
-
-    const saveActiveDraft = () => {
-      const saved = workspace.saveActiveDraft();
-      if (saved) pob.saveSelection(saved.buildId, saved.rowKey, saved.selection);
-    };
-
-    const resetSearch = (buildId: string, key: string) => {
-      workspace.clearDraft(buildId, key);
-      pob.resetSearch(buildId, key);
-    };
-
-    const saveCurrentSearch = (buildId: string, row: ShoppingRow) => {
-      workspace.clearDraft(buildId, row.key);
-      pob.saveCurrentSearch(buildId, row);
-    };
 
     return {
       t,
       NAME_MAX_LENGTH: POB_BUILD_NAME_MAX_LENGTH,
-      isLoading,
+      isLoading: builds.isLoading,
       isImportOpen,
-      updateTarget,
-      isSearchVisible,
+      updateTarget: editing.importDialog.target,
+      isSearchVisible: builds.search.isVisible,
       searchQuery,
       searchInputRef,
-      renamingId,
+      renamingId: editing.renamingId,
       renameInput,
-      isFiltering: workspace.isFiltering,
-      visibleBuilds: workspace.visibleBuilds,
-      hasExpandedBuild,
-      activePreview: workspace.activePreview,
-      activeEffectiveRow: workspace.activeEffectiveRow,
-      isActiveDraftModified: workspace.isActiveDraftModified,
-      previewAnchor: workspace.previewAnchor,
-      isPreviewOpen: workspace.isPreviewOpen,
-      previewPinned: workspace.previewPinned,
-      isPreviewPinned: workspace.isPreviewPinned,
-      pinnedPreviewKey: workspace.pinnedPreviewKey,
-      isPreviewActive: workspace.isPreviewActive,
+      isFiltering: builds.isFiltering,
+      visibleBuilds: builds.visible,
+      hasExpandedBuild: builds.hasExpanded,
+      activePreview: preview.active,
+      activeEffectiveRow: preview.effectiveRow,
+      isActiveDraftModified: preview.isDraftModified,
+      previewAnchor: preview.anchor,
+      isPreviewOpen: preview.isOpen,
+      previewPinned: preview.pinned,
+      isPreviewPinned: preview.isPinned,
+      pinnedPreviewKey: preview.pinnedKey,
+      isPreviewActive: preview.isActive,
       togglePreview,
-      closePreview: workspace.closePreview,
+      closePreview: preview.close,
       hoverPreview,
-      leavePreviewTrigger: workspace.leavePreviewTrigger,
-      pinPreview: workspace.pinPreview,
-      updateActiveDraft: workspace.updateActiveDraft,
-      saveActiveDraft,
-      discardActiveDraft: workspace.discardActiveDraft,
-      liveSearchEnabled,
-      canSearch: workspace.canSearch,
-      canPreview: workspace.canPreview,
+      leavePreviewTrigger: preview.leave,
+      pinPreview: preview.pin,
+      updateActiveDraft: preview.updateDraft,
+      saveActiveDraft: preview.saveDraft,
+      discardActiveDraft: preview.discardDraft,
+      liveSearchEnabled: builds.liveSearchEnabled,
+      canSearch: list.canSearch,
+      canPreview: list.canPreview,
       rowTooltip,
       handleEntryPrimaryClick,
       handleEntryAuxClick,
-      isBuildMenuOpen,
-      setBuildMenuOpen,
-      isSettingsOpen,
-      setSettingsOpen,
-      isHeaderActive,
-      activePreviewDefaults: workspace.activePreviewDefaults,
-      setSearchDefaults: pob.setSearchDefaults,
-      isMenuOpen,
-      setMenuOpen,
-      bookmarkFolders,
+      isBuildMenuOpen: menus.isBuildMenuOpen,
+      setBuildMenuOpen: menus.setBuildMenuOpen,
+      isSettingsOpen: menus.isSettingsOpen,
+      setSettingsOpen: menus.setSettingsOpen,
+      isHeaderActive: menus.isHeaderActive,
+      activePreviewDefaults: preview.defaults,
+      setSearchDefaults: actions.setSearchDefaults,
+      isMenuOpen: menus.isRowMenuOpen,
+      setMenuOpen: menus.setRowMenuOpen,
+      bookmarkFolders: menus.bookmarkFolders,
       getFolderItemIndentLevel,
       showSkillSets,
       setLabel,
       activeSetLabel,
-      buildCategories: workspace.buildCategories,
-      activeCategory: workspace.activeCategory,
-      setActiveCategory: workspace.setActiveCategory,
+      buildCategories: list.categories,
+      activeCategory: list.activeCategory,
+      setActiveCategory: list.setActiveCategory,
       categoryLabel,
-      listGroups: workspace.listGroups,
+      listGroups: list.listGroups,
       VIEW_MODES,
-      viewMode: workspace.viewMode,
+      viewMode: list.viewMode,
       setViewMode,
-      isGearView: workspace.isGearView,
+      isGearView: list.isGearView,
       isAltHeld,
-      hasEquipment: workspace.hasEquipment,
-      equipmentRows: workspace.equipmentRows,
+      hasEquipment: list.hasEquipment,
+      equipmentRows: list.equipmentRows,
       handleGearSelect,
       selectSocketContent,
-      isGroupCollapsed: workspace.isGroupCollapsed,
-      toggleGroupCollapsed: workspace.toggleGroupCollapsed,
+      isGroupCollapsed: list.isGroupCollapsed,
+      toggleGroupCollapsed: list.toggleGroupCollapsed,
       groupCountLabel,
       isGroupAllDone,
       groupTitle,
-      rowDetail,
+      rowDetail: formatPobRowDetail,
       nameClass,
-      openImportDialog,
-      openUpdateDialog,
-      handleImport,
-      previewDefaultName: pob.previewDefaultName,
-      collapseAll,
+      openImportDialog: editing.importDialog.openImport,
+      openUpdateDialog: editing.importDialog.openUpdate,
+      handleImport: editing.importDialog.submit,
+      previewDefaultName: editing.importDialog.previewDefaultName,
+      collapseAll: actions.collapseAll,
       toggleSearch,
-      closeSearch,
-      startRename,
+      closeSearch: builds.search.close,
+      startRename: editing.startRename,
       focusRenameInput,
-      commitRename,
-      confirmDeleteBuild,
-      builds: pob.builds,
-      errorKey: pob.errorKey,
-      isBusy: pob.isBusy,
-      toggleCollapsed: pob.toggleCollapsed,
-      selectItemSet: pob.selectItemSet,
-      selectSkillSet: pob.selectSkillSet,
-      toggleDone: pob.toggleDone,
-      removeEntry: pob.removeEntry,
-      restoreRemoved: pob.restoreRemoved,
-      openSearch: pob.openSearch,
-      resolveSearchUrl: pob.resolveSearchUrl,
-      resetSearch,
-      setHideDone: pob.setHideDone,
-      openSharePermissionPage: pob.openSharePermissionPage,
-      sendToLiveSearch: pob.sendToLiveSearch,
-      openLiveSearch: pob.openLiveSearch,
-      saveCurrentSearch,
-      addToBookmarks: pob.addToBookmarks,
-      addToNewBuildFolder: pob.addToNewBuildFolder,
+      commitRename: editing.commitRename,
+      cancelRename: editing.cancelRename,
+      confirmDeleteBuild: actions.deleteBuild,
+      builds: builds.all,
+      errorKey: builds.errorKey,
+      clearError: builds.clearError,
+      isBusy: builds.isBusy,
+      toggleCollapsed: actions.toggleCollapsed,
+      selectItemSet: actions.selectItemSet,
+      selectSkillSet: actions.selectSkillSet,
+      toggleDone: actions.toggleDone,
+      removeEntry: actions.removeEntry,
+      restoreRemoved: actions.restoreRemoved,
+      openSearch: actions.openSearch,
+      resolveSearchUrl: actions.resolveSearchUrl,
+      resetSearch: actions.resetSearch,
+      setHideDone: actions.setHideDone,
+      openSharePermissionPage: actions.openSharePermissionPage,
+      sendToLiveSearch: actions.sendToLiveSearch,
+      openLiveSearch: actions.openLiveSearch,
+      saveCurrentSearch: actions.saveCurrentSearch,
+      addToBookmarks: actions.addToBookmarks,
+      addToNewBuildFolder: actions.addToNewBuildFolder,
     };
   },
 });

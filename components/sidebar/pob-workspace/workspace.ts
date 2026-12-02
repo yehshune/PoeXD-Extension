@@ -133,6 +133,9 @@ export function createPobWorkspace<TAnchor = unknown>(
       isLoading: readonly(isLoading),
       isBusy: readonly(builds.isBusy),
       errorKey: readonly(builds.errorKey),
+      clearError: () => {
+        builds.errorKey.value = null;
+      },
       isFiltering: session.isFiltering,
       hasExpanded: hasExpandedBuild,
       liveSearchEnabled: readonly(liveSearchEnabled),
