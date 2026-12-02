@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { computed, createApp, h, nextTick, ref, type App, type Component } from 'vue';
 import { ConfigProvider } from 'reka-ui';
-import type { UsePobBuild } from '@/components/sidebar/pob-build/usePobBuild';
+import type { PobBuilds } from '@/components/sidebar/pob-workspace/builds';
 import type { BuildView } from '@/components/sidebar/pob-build/pob-build-view';
 import { resetI18nStateForTests } from '@/utils/i18n';
 
@@ -30,7 +30,7 @@ vi.mock('@/utils/preferences', () => ({
 }));
 
 const buildsRef = ref<BuildView[]>([]);
-const errorKey = ref<UsePobBuild['errorKey']['value']>(null);
+const errorKey = ref<PobBuilds['errorKey']['value']>(null);
 const fake = {
   builds: computed(() => buildsRef.value),
   errorKey,
@@ -68,9 +68,9 @@ const fake = {
   openSharePermissionPage: vi.fn(),
   addToNewBuildFolder: vi.fn(async () => true),
   dispose: vi.fn(),
-} satisfies UsePobBuild;
+} satisfies PobBuilds;
 
-vi.mock('@/components/sidebar/pob-build/usePobBuild', () => ({ usePobBuild: () => fake }));
+vi.mock('@/components/sidebar/pob-workspace/builds', () => ({ createPobBuilds: () => fake }));
 
 const ICON = 'https://web.poecdn.com/gen/image/abc/Shield.png';
 

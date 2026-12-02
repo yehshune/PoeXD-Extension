@@ -3,12 +3,6 @@
  * 搜尋結果擷取的圖片。代碼與進度都存在本機。
  */
 import { computed, shallowRef, ref, type ComputedRef, type Ref } from 'vue';
-import { dispatchPoeEvent } from '@/utils/event-contracts';
-import { enqueueLiveSearchConnections, extensionMessaging } from '@/utils/extension-protocol';
-import type {
-  LiveSearchEnqueueRequest,
-  LiveSearchEnqueueResponse,
-} from '@/utils/live-search-contract';
 import {
   findAscendancyFolderIcon,
   isDefaultAscendancyBuildName,
@@ -20,7 +14,6 @@ import { PobBuildCodeError } from '@/utils/pob-build-code';
 import type { PobShareFetchError, PobShareFetchOutcome } from '@/utils/pob-share-fetch';
 import { looksLikePobShareUrl } from '@/utils/pob-share-url';
 import {
-  createPobBuildStore,
   isValidSearchCode,
   MAX_POB_BUILDS,
   PobBuildLimitError,
@@ -49,53 +42,34 @@ import { getTradeLeague, type PoeVersion } from '@/utils/trade-context';
 import { parseTradeSearchUrl } from '@/utils/trade-search-identity';
 import { encodeQueryToGzipBase64Url } from '@/utils/trade-url-codec';
 import { resolveSingleEnqueueToast } from '../live-search-presentation';
-import {
-  createPobBookmarkBridge,
-  type PobBookmarkBridge,
-  type PobBookmarkFolder,
-} from './pob-bookmark-bridge';
-import { defaultPobDataLoader, type PobDataLoader } from './pob-data-loader';
+import type { PobBookmarkBridge, PobBookmarkFolder } from '../pob-build/pob-bookmark-bridge';
+import type { PobDataLoader } from '../pob-build/pob-data-loader';
 import {
   createPobBuildView,
   type BuildView,
   type PobBuildSession as Session,
   type PobBuildView,
-  type ShoppingRow,
-} from './pob-build-view';
-import { initialPageLoadSignal } from '@/utils/initial-page-load-signal';
+} from '../pob-build/pob-build-view';
+import type { PobNavigationTarget, PobWorkspaceHost } from './host';
 
 /** 開啟搜尋的方式：目前分頁或新分頁 */
-export type PobSearchOpenMode = 'current' | 'new-tab';
+export type PobSearchOpenMode = PobNavigationTarget;
 
-export interface UsePobBuildDeps {
+/** PoB build 的持久化與資料來源；不經 Host，由 Workspace options 傳入。 */
+export interface PobBuildsOptions {
+  version: PoeVersion;
   store: PobBuildStore;
   /** 對照資料、物品圖片與 build 解碼快取載入器 */
   dataLoader: PobDataLoader;
-  getLeague: () => string | undefined;
-  getOrigin: () => string;
-  /** 在目前分頁開啟 */
-  navigate: (url: string) => void;
-  /** 在新分頁開啟 */
-  openUrl: (url: string) => void;
-  /** 顯示短暫提示 */
-  showToast: (message: string, tone?: 'default' | 'error') => void;
-  /** 目前頁面的網址（存回搜尋時讀取） */
-  getCurrentUrl: () => string;
-  /** 送進線上搜尋主控台 */
-  enqueueLiveSearch: (request: LiveSearchEnqueueRequest) => Promise<LiveSearchEnqueueResponse>;
+  /** 寫入 Bookmark Collection 的橋接；由本模組負責 dispose */
   bookmarks: PobBookmarkBridge;
-  /** 在 background 取回分享網址的原始代碼 */
-  fetchShareCode: (url: string) => Promise<PobShareFetchOutcome>;
-  /** 開啟選用權限的授權頁 */
-  openSharePermissionPage: () => Promise<boolean>;
-  /**
-   * 還原本機 build 前等官方頁面完成首次載入：對照資料解析要佔住主執行緒數百毫秒，
-   * 分頁一開就做會拖慢官方首屏。未提供時不等待。
-   */
-  waitForInitialPageLoad?: () => Promise<void>;
 }
 
-export interface UsePobBuild {
+/**
+ * Workspace 內部的 build 部件：多份 build 的持久化、跨分頁同步、對照資料與搜尋網址。
+ * 不處理搜尋草稿：草稿與已存條件的一致性由 Workspace 負責。
+ */
+export interface PobBuilds {
   builds: ComputedRef<BuildView[]>;
   errorKey: Ref<I18nKey | null>;
   isBusy: Ref<boolean>;
@@ -169,33 +143,6 @@ const SHARE_ERROR_KEYS: Readonly<Record<PobShareFetchError, I18nKey>> = {
   invalid: 'pobBuild.error.share.invalid',
 };
 class TooManyBuildsError extends Error {}
-
-function createDefaultDeps(version: PoeVersion): UsePobBuildDeps {
-  return {
-    store: createPobBuildStore(version),
-    dataLoader: defaultPobDataLoader,
-    getLeague: () => getTradeLeague(window.location.pathname),
-    getOrigin: () => window.location.origin,
-    navigate: (url) => {
-      window.location.href = url;
-    },
-    openUrl: (url) => {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    },
-    showToast: (message, tone = 'default') => {
-      dispatchPoeEvent('poexd-toast', { message, tone, durationMs: 4000 });
-    },
-    getCurrentUrl: () => window.location.href,
-    enqueueLiveSearch: (request) =>
-      enqueueLiveSearchConnections(request, {
-        timeoutMessage: t('pobBuild.toast.consoleFailed'),
-      }),
-    bookmarks: createPobBookmarkBridge(version),
-    fetchShareCode: (url) => extensionMessaging.sendMessage('pobShare:fetchCode', { url }),
-    openSharePermissionPage: () => extensionMessaging.sendMessage('pobShare:openPermissionPage'),
-    waitForInitialPageLoad: () => initialPageLoadSignal.wait(),
-  };
-}
 
 function toErrorKey(error: unknown): I18nKey {
   if (error instanceof VersionMismatchError) return 'pobBuild.error.versionMismatch';
@@ -291,11 +238,10 @@ const isSameSession = (left: Session, right: Session): boolean =>
 
 type PatchSource = StoredPobBuildPatch | ((current: StoredPobBuild) => StoredPobBuildPatch);
 
-export function usePobBuild(
-  version: PoeVersion,
-  overrides: Partial<UsePobBuildDeps> = {},
-): UsePobBuild {
-  const deps = { ...createDefaultDeps(version), ...overrides };
+export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOptions): PobBuilds {
+  const { version, store, dataLoader, bookmarks } = options;
+  const { navigation, feedback, sources } = host;
+  const getLeague = () => getTradeLeague(navigation.readLocation().pathname);
   const sessions = shallowRef<Session[]>([]);
   const catalog = shallowRef<TradeNameCatalog | null>(null);
   const matcher = shallowRef<StatMatcher | undefined>(undefined);
@@ -330,13 +276,13 @@ export function usePobBuild(
   const ensureData = async (): Promise<void> => {
     if (catalog.value) return;
     // 圖片對照與名稱資料無關，背景載入；載完後清單重新計算即帶上圖片
-    void deps.dataLoader
+    void dataLoader
       .loadItemArt(version)
       .then((art) => {
         itemArt.value = art;
       })
       .catch(() => undefined);
-    const loaded = await deps.dataLoader.loadReferenceData(version);
+    const loaded = await dataLoader.loadReferenceData(version);
     displayNames.value = loaded.displayNames;
     catalog.value = loaded.catalog;
     matcher.value = loaded.matcher;
@@ -349,7 +295,7 @@ export function usePobBuild(
   /** 存回本機失敗：記下錯誤、提示使用者，寫入結束後以本機實際內容重新同步畫面 */
   const reportStorageError = (error: unknown) => {
     console.error('[PoeXD] PoB 購物清單無法存到本機:', error);
-    deps.showToast(t('pobBuild.toast.saveFailed'), 'error');
+    feedback.toast(t('pobBuild.toast.saveFailed'), 'error');
     resyncRequested = true;
   };
 
@@ -387,14 +333,14 @@ export function usePobBuild(
       session.id === buildId ? { ...session, ...change } : session,
     );
     const compute = typeof patch === 'function' ? patch : () => patch;
-    persist(() => deps.store.mutate(buildId, compute));
+    persist(() => store.mutate(buildId, compute));
   };
 
   /** 輸入是分享網址時先取回原始代碼；其餘視為 PoB 代碼，去掉空白 */
   const resolveInputCode = async (input: unknown): Promise<string> => {
     const text = typeof input === 'string' ? input : '';
     if (!looksLikePobShareUrl(text)) return text.replace(/\s+/g, '');
-    const outcome = await deps
+    const outcome = await sources
       .fetchShareCode(text.trim())
       .catch((): PobShareFetchOutcome => ({ ok: false, error: 'network' }));
     if (!outcome?.ok) throw new ShareFetchError(outcome?.error ?? 'network');
@@ -403,7 +349,7 @@ export function usePobBuild(
 
   /** 解開代碼並確認遊戲版本與目前頁面相同 */
   const decodeBuild = async (code: string): Promise<PobBuild> => {
-    const build = await deps.dataLoader.decodeBuild(code);
+    const build = await dataLoader.decodeBuild(code);
     if (build.gameVersion !== version) throw new VersionMismatchError();
     return build;
   };
@@ -417,7 +363,7 @@ export function usePobBuild(
     }
     persist(
       () =>
-        deps.store.mutate(stored.id, (current) => ({
+        store.mutate(stored.id, (current) => ({
           done: migrateLegacyGemKeys(build, current.done),
           removed: migrateLegacyGemKeys(build, current.removed),
         })),
@@ -481,7 +427,7 @@ export function usePobBuild(
 
   /** 目前頁面的聯盟；沒有時記下錯誤並回傳 undefined */
   const requireLeague = (): string | undefined => {
-    const league = deps.getLeague();
+    const league = getLeague();
     if (!league) {
       errorKey.value = 'pobBuild.error.noLeague';
       return undefined;
@@ -504,7 +450,7 @@ export function usePobBuild(
     const league = requireLeague();
     if (!league) return undefined;
     const code = override ?? (await encodeQueryToGzipBase64Url(entry.query));
-    return buildTradeCodeUrl({ origin: deps.getOrigin(), version, league, code });
+    return buildTradeCodeUrl({ origin: navigation.readLocation().origin, version, league, code });
   };
 
   /** 依項目查詢或存回覆寫同步組出市集搜尋網址（供點擊、中鍵 `<a href>` 共用） */
@@ -516,9 +462,9 @@ export function usePobBuild(
     const session = find(buildId);
     const override = session?.searchOverrides[entry.key];
     if (!session || (!override && !entry.query)) return undefined;
-    const league = reportNoLeague ? requireLeague() : deps.getLeague();
+    const league = reportNoLeague ? requireLeague() : getLeague();
     if (!league) return undefined;
-    const origin = deps.getOrigin();
+    const origin = navigation.readLocation().origin;
     return override
       ? buildTradeCodeUrl({ origin, version, league, code: override })
       : buildTradeSearchUrl({ origin, version, league, query: entry.query! });
@@ -549,7 +495,7 @@ export function usePobBuild(
     const isStale = () => generation !== syncGeneration;
     let stored: StoredPobBuild[];
     try {
-      stored = await deps.store.list();
+      stored = await store.list();
     } catch (error) {
       console.error('[PoeXD] 無法讀取本機的 PoB 購物清單:', error);
       return;
@@ -592,7 +538,7 @@ export function usePobBuild(
     if (!unchanged) sessions.value = synced;
   }
 
-  const unsubscribeStore = deps.store.subscribe(() => void syncFromStore());
+  const unsubscribeStore = store.subscribe(() => void syncFromStore());
 
   return {
     builds: computed(() => {
@@ -605,14 +551,14 @@ export function usePobBuild(
       let generation = ++syncGeneration;
       let stored: StoredPobBuild[];
       try {
-        stored = await deps.store.list();
+        stored = await store.list();
       } catch (error) {
         console.error('[PoeXD] 無法讀取本機的 PoB 購物清單:', error);
         return;
       }
       if (stored.length === 0) return;
-      if (!catalog.value && deps.waitForInitialPageLoad) {
-        await deps.waitForInitialPageLoad();
+      if (!catalog.value) {
+        await sources.waitForInitialPageLoad();
         if (pendingWrites > 0) {
           resyncRequested = true;
           return;
@@ -620,7 +566,7 @@ export function usePobBuild(
         generation = ++syncGeneration;
         // 等待可能長達數秒，期間使用者可能已匯入或刪除 build：重讀，免得用舊清單蓋掉畫面
         try {
-          stored = await deps.store.list();
+          stored = await store.list();
         } catch (error) {
           console.error('[PoeXD] 無法讀取本機的 PoB 購物清單:', error);
           return;
@@ -659,7 +605,7 @@ export function usePobBuild(
         const trimmedName = customName?.trim();
         const resolvedName = trimmedName || defaultName(build, activeDisplayNames());
         await withPendingWrite(async () => {
-          const stored = await deps.store.add({ name: resolvedName, code: compactCode });
+          const stored = await store.add({ name: resolvedName, code: compactCode });
           const session = await toSession(stored);
           sessions.value = [session, ...sessions.value.filter((entry) => entry.id !== session.id)];
         });
@@ -712,7 +658,7 @@ export function usePobBuild(
             .map((entry) => entry.key),
         );
         const next = await withPendingWrite(async () => {
-          const replaced = await deps.store.replaceCode(buildId, compactCode, (current) => {
+          const replaced = await store.replaceCode(buildId, compactCode, (current) => {
             patch = prune(current);
             return patch;
           });
@@ -736,7 +682,7 @@ export function usePobBuild(
         const after = view()
           .entriesOf(next)
           .map((entry) => entry.key);
-        deps.showToast(
+        feedback.toast(
           t('pobBuild.updateCode.summary', {
             kept: after.filter((key) => before.has(key) && next.done.has(key)).length,
             added: after.filter((key) => !before.has(key)).length,
@@ -752,14 +698,14 @@ export function usePobBuild(
       }
     },
     openSharePermissionPage() {
-      void deps
+      void sources
         .openSharePermissionPage()
         .catch((error: unknown) => {
           console.error('[PoeXD] 無法開啟 PoB 分享網址授權頁:', error);
           return false;
         })
         .then((opened) => {
-          if (!opened) deps.showToast(t('pobBuild.toast.permissionPageFailed'), 'error');
+          if (!opened) feedback.toast(t('pobBuild.toast.permissionPageFailed'), 'error');
         });
     },
     setHideDone(buildId, on) {
@@ -772,7 +718,7 @@ export function usePobBuild(
     },
     removeBuild(buildId) {
       sessions.value = sessions.value.filter((session) => session.id !== buildId);
-      persist(() => deps.store.remove(buildId));
+      persist(() => store.remove(buildId));
     },
     toggleCollapsed(buildId) {
       const collapsed = !find(buildId)?.collapsed;
@@ -824,7 +770,7 @@ export function usePobBuild(
         .find((item) => item.key === key);
       if (entry) {
         const label = displayNames.value?.toTradeName(entry.englishName) ?? entry.label;
-        deps.showToast(t('pobBuild.toast.selectionSaved', { name: label }));
+        feedback.toast(t('pobBuild.toast.selectionSaved', { name: label }));
       }
     },
     resetSearch(buildId, key) {
@@ -840,8 +786,7 @@ export function usePobBuild(
     openSearch(buildId, entry, mode) {
       const url = buildEntryUrl(buildId, entry, { reportNoLeague: true });
       if (!url) return false;
-      if (mode === 'current') deps.navigate(url);
-      else deps.openUrl(url);
+      navigation.navigate(url, mode);
       return true;
     },
     resolveSearchUrl(buildId, entry) {
@@ -850,7 +795,7 @@ export function usePobBuild(
     async openLiveSearch(buildId, entry) {
       const url = await resolveCodeUrl(buildId, entry);
       if (!url) return false;
-      deps.openUrl(`${url}/live`);
+      navigation.navigate(`${url}/live`, 'new-tab');
       return true;
     },
     async sendToLiveSearch(buildId, entry) {
@@ -860,15 +805,15 @@ export function usePobBuild(
       const name = `${session.name} · ${entry.label}`;
       const icon = view().coverOf(entry);
       try {
-        const response = await deps.enqueueLiveSearch({
+        const response = await sources.enqueueLiveSearch({
           gameVersion: version,
           items: [{ url, name, ...(icon ? { coverImageUrl: icon } : {}) }],
         });
         const toast = resolveSingleEnqueueToast(response, name);
-        deps.showToast(toast.message, toast.tone === 'error' ? 'error' : 'default');
+        feedback.toast(toast.message, toast.tone === 'error' ? 'error' : 'default');
         return response.success;
       } catch (error) {
-        deps.showToast(
+        feedback.toast(
           error instanceof Error && error.message
             ? error.message
             : t('pobBuild.toast.consoleFailed'),
@@ -879,27 +824,27 @@ export function usePobBuild(
     },
     saveCurrentSearch(buildId, entry) {
       if (!find(buildId)) return false;
-      const parsed = parseTradeSearchUrl(deps.getCurrentUrl());
+      const parsed = parseTradeSearchUrl(navigation.readLocation().url);
       const code = parsed?.searchId;
       if (!parsed || parsed.gameVersion !== version || !isValidSearchCode(code)) {
-        deps.showToast(t('pobBuild.toast.overrideInvalid'), 'error');
+        feedback.toast(t('pobBuild.toast.overrideInvalid'), 'error');
         return false;
       }
       updateOverrides(buildId, (current) => ({ ...current, [entry.key]: code }));
-      deps.showToast(t('pobBuild.toast.overrideSaved', { name: entry.label }));
+      feedback.toast(t('pobBuild.toast.overrideSaved', { name: entry.label }));
       return true;
     },
     listBookmarkFolders() {
-      return deps.bookmarks.listFolders().catch(() => []);
+      return bookmarks.listFolders().catch(() => []);
     },
     async addToBookmarks(buildId, entry, groupId) {
       const url = await resolveCodeUrl(buildId, entry);
       if (!url) return false;
       const icon = view().coverOf(entry);
-      const result = await deps.bookmarks
+      const result = await bookmarks
         .add({ groupId, name: entry.label, url, ...(icon ? { coverImageUrl: icon } : {}) })
         .catch(() => ({ ok: false as const }));
-      deps.showToast(
+      feedback.toast(
         result.ok
           ? t('pobBuild.toast.bookmarkAdded', { name: result.name })
           : t('pobBuild.toast.bookmarkFailed'),
@@ -909,7 +854,7 @@ export function usePobBuild(
     },
     async addToNewBuildFolder(buildId, entry) {
       const session = find(buildId);
-      if (!session || !deps.bookmarks.createFolder) return false;
+      if (!session || !bookmarks.createFolder) return false;
       const url = await resolveCodeUrl(buildId, entry);
       if (!url) return false;
       const folderIcon = findAscendancyFolderIcon(
@@ -917,18 +862,18 @@ export function usePobBuild(
         session.build.ascendancy,
         session.build.className,
       );
-      const created = await deps.bookmarks
+      const created = await bookmarks
         .createFolder({
           name: session.name,
           ...(folderIcon ? { icon: folderIcon } : {}),
         })
         .catch(() => ({ ok: false as const }));
       if (!created.ok) {
-        deps.showToast(t('pobBuild.toast.bookmarkFailed'), 'error');
+        feedback.toast(t('pobBuild.toast.bookmarkFailed'), 'error');
         return false;
       }
       const cover = view().coverOf(entry);
-      const result = await deps.bookmarks
+      const result = await bookmarks
         .add({
           groupId: created.folder.id,
           name: entry.label,
@@ -936,7 +881,7 @@ export function usePobBuild(
           ...(cover ? { coverImageUrl: cover } : {}),
         })
         .catch(() => ({ ok: false as const }));
-      deps.showToast(
+      feedback.toast(
         result.ok
           ? t('pobBuild.toast.bookmarkAdded', { name: result.name })
           : t('pobBuild.toast.bookmarkFailed'),
@@ -946,7 +891,7 @@ export function usePobBuild(
     },
     dispose() {
       unsubscribeStore();
-      deps.bookmarks.dispose();
+      bookmarks.dispose();
     },
   };
 }

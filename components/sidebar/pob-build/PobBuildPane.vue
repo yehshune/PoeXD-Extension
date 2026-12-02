@@ -835,7 +835,7 @@ import SidebarFilterEmptyState from '../layout/SidebarFilterEmptyState.vue';
 import { rowAnchorFromEvent } from '../composables/useTradeSearchPreview';
 import type { PreviewAnchor } from '../item-preview/preview-classes';
 import { t, type I18nKey } from '@/utils/i18n';
-import { POB_BUILD_NAME_MAX_LENGTH } from '@/utils/pob-build-store';
+import { createPobBuildStore, POB_BUILD_NAME_MAX_LENGTH } from '@/utils/pob-build-store';
 import type { ShoppingEntry } from '@/utils/pob-shopping-list';
 import { getPreferences } from '@/utils/preferences';
 import { DEFAULT_PREFERENCES } from '@/utils/preferences-contract';
@@ -849,7 +849,10 @@ import PobGearView from './PobGearView.vue';
 import PobItemImage from './PobItemImage.vue';
 import type { PobBookmarkFolder } from './pob-bookmark-bridge';
 import { formatPobSlot } from './pob-slot-label';
-import { usePobBuild } from './usePobBuild';
+import { createPobBuilds } from '../pob-workspace/builds';
+import { createChromePobWorkspaceHost } from '../pob-workspace/chrome-host';
+import { createPobBookmarkBridge } from './pob-bookmark-bridge';
+import { defaultPobDataLoader } from './pob-data-loader';
 import type {
   BuildView,
   SetOption,
@@ -861,7 +864,7 @@ import {
   usePobWorkspaceSession,
   VIEW_MODES,
   type ShoppingCategory,
-} from './usePobWorkspaceSession';
+} from '../pob-workspace/session';
 
 // 稀有度與技能寶石顏色統一引用 CSS 語意變數，自動隨明暗配色切換高對比色票
 const RARITY_CLASSES: Readonly<Record<string, string>> = {
@@ -941,7 +944,12 @@ export default defineComponent({
   },
   setup(props) {
     const version = getPoeVersion();
-    const pob = usePobBuild(version);
+    const pob = createPobBuilds(createChromePobWorkspaceHost(), {
+      version,
+      store: createPobBuildStore(version),
+      dataLoader: defaultPobDataLoader,
+      bookmarks: createPobBookmarkBridge(version),
+    });
     const isLoading = ref(true);
     const isImportOpen = ref(false);
     /** 匯入對話框以「更新代碼」模式開啟時的目標 build */

@@ -40,7 +40,7 @@ import {
   type PreviewAnchor,
 } from '../item-preview/preview-classes';
 import type { ShoppingRow, StatBound } from './pob-build-view';
-import { canSearchPobRow } from './usePobWorkspaceSession';
+import { canSearchPobRow } from '../pob-workspace/session';
 
 /** PoB 項目的詞綴群組只有兩種：全部符合（且）或至少符合 N 項（計數） */
 const POB_GROUP_TYPES = ['and', 'count'] as const;
@@ -72,7 +72,7 @@ const props = defineProps({
     default: null,
   },
   buildId: { type: String, default: '' },
-  /** 由 usePobWorkspaceSession 推導出的有效項目（已套用進行中的草稿） */
+  /** 由 PoB Workspace 推導出的有效項目（已套用進行中的草稿） */
   effectiveRow: {
     type: Object as PropType<ShoppingRow | null>,
     default: null,

@@ -3,7 +3,7 @@
  *
  * - 把對照資料（catalog / matcher / modTranslator / displayNames / visceraMods）、物品圖片對照
  *   （itemArt）與已解碼的 `PobBuild` 收在同一個可注入 adapter 的實例裡。
- * - 正式環境由 `Sidebar.vue`（閒置／滑鼠預熱）與 `usePobBuild` 共用 `defaultPobDataLoader`，
+ * - 正式環境由 `Sidebar.vue`（閒置／滑鼠預熱）與 PoB Workspace 共用 `defaultPobDataLoader`，
  *   使用者切進購物清單分頁時直接命中快取，不必再等載入與重複建索引。
  * - 只在 `chrome.storage.local` 確實存有 build 時才預熱對照資料、圖片與解碼 XML；空清單零開銷。
  * - 測試透過 `createPobDataLoader(fakeAdapter)` 建立獨立實例，直接經過真實的快取、去重與失敗清除路徑。
@@ -200,7 +200,7 @@ export function createPobDataLoader(overrides: Partial<PobDataLoaderAdapter> = {
   };
 }
 
-/** 正式環境共用的預設實例（Sidebar 預熱與 usePobBuild 命中同一份快取） */
+/** 正式環境共用的預設實例（Sidebar 預熱與 PoB Workspace 命中同一份快取） */
 export const defaultPobDataLoader = createPobDataLoader();
 
 export interface PobIdlePrewarmScheduler {

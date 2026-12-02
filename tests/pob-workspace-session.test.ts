@@ -6,7 +6,7 @@ import {
   HOVER_WARM_WINDOW_MS,
   usePobWorkspaceSession,
   type PobWorkspaceTimer,
-} from '@/components/sidebar/pob-build/usePobWorkspaceSession';
+} from '@/components/sidebar/pob-workspace/session';
 
 interface FakeTimers extends PobWorkspaceTimer {
   advanceBy: (ms: number) => void;

@@ -5,11 +5,11 @@ import {
   createPobDataLoader,
   type PobDataLoaderAdapter,
 } from '@/components/sidebar/pob-build/pob-data-loader';
-import {
-  usePobBuild,
-  type UsePobBuild,
-  type UsePobBuildDeps,
-} from '@/components/sidebar/pob-build/usePobBuild';
+import { createPobBuilds, type PobBuilds } from '@/components/sidebar/pob-workspace/builds';
+import type { PobWorkspaceHost } from '@/components/sidebar/pob-workspace/host';
+import type { PobBookmarkBridge } from '@/components/sidebar/pob-build/pob-bookmark-bridge';
+import type { PobDataLoader } from '@/components/sidebar/pob-build/pob-data-loader';
+import type { PobBuildStore } from '@/utils/pob-build-store';
 import type { BuildView } from '@/components/sidebar/pob-build/pob-build-view';
 import {
   createPobBuildStore,
@@ -103,13 +103,62 @@ function createMemoryStorage(): PobBuildStorage & { data: Record<string, unknown
   };
 }
 
+/** 以 vi.fn 驅動的平鋪依賴，透過 testHost 轉成 PobWorkspaceHost，斷言可以直接檢查各個 spy */
+interface TestDeps {
+  store: PobBuildStore;
+  dataLoader: PobDataLoader;
+  bookmarks: PobBookmarkBridge;
+  getLeague: () => string | undefined;
+  getOrigin: () => string;
+  navigate: (url: string) => void;
+  openUrl: (url: string) => void;
+  showToast: (message: string, tone?: 'default' | 'error') => void;
+  getCurrentUrl: () => string;
+  enqueueLiveSearch: PobWorkspaceHost['sources']['enqueueLiveSearch'];
+  fetchShareCode: PobWorkspaceHost['sources']['fetchShareCode'];
+  openSharePermissionPage: PobWorkspaceHost['sources']['openSharePermissionPage'];
+  waitForInitialPageLoad: () => Promise<void>;
+}
+
+const testHost = (deps: TestDeps): PobWorkspaceHost => ({
+  navigation: {
+    navigate: (url, target) => (target === 'current' ? deps.navigate(url) : deps.openUrl(url)),
+    readLocation: () => {
+      const league = deps.getLeague();
+      return {
+        url: deps.getCurrentUrl(),
+        origin: deps.getOrigin(),
+        pathname: league ? `/trade/search/${encodeURIComponent(league)}` : '/trade/search',
+      };
+    },
+  },
+  feedback: {
+    confirm: async () => true,
+    toast: (message, tone) => (tone ? deps.showToast(message, tone) : deps.showToast(message)),
+  },
+  sources: {
+    enqueueLiveSearch: (request) => deps.enqueueLiveSearch(request),
+    fetchShareCode: (url) => deps.fetchShareCode(url),
+    openSharePermissionPage: () => deps.openSharePermissionPage(),
+    waitForInitialPageLoad: () => deps.waitForInitialPageLoad(),
+  },
+});
+
+const createBuilds = (deps: TestDeps): PobBuilds =>
+  createPobBuilds(testHost(deps), {
+    version: 'poe1',
+    store: deps.store,
+    dataLoader: deps.dataLoader,
+    bookmarks: deps.bookmarks,
+  });
+
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** 非傳奇裝備的搜尋都帶「非傳奇」稀有度條件 */
 const NON_UNIQUE = { type_filters: { filters: { rarity: { option: 'nonunique' } } } };
-describe('usePobBuild', () => {
+describe('PoB Workspace builds', () => {
   let storage: ReturnType<typeof createMemoryStorage>;
-  let deps: UsePobBuildDeps;
+  let deps: TestDeps;
   let loadCatalog: ReturnType<typeof vi.fn>;
   let loadMatcher: ReturnType<typeof vi.fn>;
   let loadModTranslator: ReturnType<typeof vi.fn>;
@@ -125,7 +174,7 @@ describe('usePobBuild', () => {
   let nextId: number;
 
   const stored = () => (storage.data[pobBuildsStorageKey('poe1')] ?? []) as StoredPobBuild[];
-  const first = (pob: UsePobBuild): BuildView => pob.builds.value[0];
+  const first = (pob: PobBuilds): BuildView => pob.builds.value[0];
   const labels = (build: BuildView) =>
     build.groups.flatMap((group) => group.rows.map((row) => row.label));
   const rowByLabel = (build: BuildView, label: string) =>
@@ -203,7 +252,7 @@ describe('usePobBuild', () => {
 
   describe('還原時機', () => {
     it('還原本機 build 時，等官方頁面首批結果處理完才載入對照資料', async () => {
-      const original = usePobBuild('poe1', deps);
+      const original = createBuilds(deps);
       expect(await original.importCode(toCode(buildXml()))).toBe(true);
       loadCatalog.mockClear();
 
@@ -211,7 +260,7 @@ describe('usePobBuild', () => {
       const pageLoaded = new Promise<void>((resolve) => {
         markLoaded = resolve;
       });
-      const reopened = usePobBuild('poe1', {
+      const reopened = createBuilds({
         ...deps,
         dataLoader: makeDataLoader(),
         waitForInitialPageLoad: () => pageLoaded,
@@ -227,8 +276,8 @@ describe('usePobBuild', () => {
       expect(reopened.builds.value).toHaveLength(1);
     });
 
-    it('預熱共用 dataLoader 後，usePobBuild.restore() 直接命中快取不再重複載入', async () => {
-      const original = usePobBuild('poe1', deps);
+    it('預熱共用 dataLoader 後，builds.restore() 直接命中快取不再重複載入', async () => {
+      const original = createBuilds(deps);
       expect(await original.importCode(toCode(buildXml()))).toBe(true);
       loadCatalog.mockClear();
       loadMatcher.mockClear();
@@ -239,7 +288,7 @@ describe('usePobBuild', () => {
       expect(loadCatalog).toHaveBeenCalledTimes(2);
       expect(loadMatcher).toHaveBeenCalledTimes(1);
 
-      const reopened = usePobBuild('poe1', {
+      const reopened = createBuilds({
         ...deps,
         dataLoader: sharedLoader,
       });
@@ -251,14 +300,14 @@ describe('usePobBuild', () => {
     });
 
     it('等待期間匯入的 build，還原完成後不會被等待前的舊清單蓋掉', async () => {
-      const original = usePobBuild('poe1', deps);
+      const original = createBuilds(deps);
       expect(await original.importCode(toCode(buildXml()))).toBe(true);
 
       let markLoaded!: () => void;
       const pageLoaded = new Promise<void>((resolve) => {
         markLoaded = resolve;
       });
-      const reopened = usePobBuild('poe1', {
+      const reopened = createBuilds({
         ...deps,
         dataLoader: makeDataLoader(),
         waitForInitialPageLoad: () => pageLoaded,
@@ -276,14 +325,14 @@ describe('usePobBuild', () => {
 
     it('本機沒有 build 時不必等待也不載入資料', async () => {
       const waitForInitialPageLoad = vi.fn(() => new Promise<void>(() => {}));
-      const pob = usePobBuild('poe1', { ...deps, waitForInitialPageLoad });
+      const pob = createBuilds({ ...deps, waitForInitialPageLoad });
       await pob.restore();
       expect(waitForInitialPageLoad).not.toHaveBeenCalled();
       expect(loadCatalog).not.toHaveBeenCalled();
     });
 
     it('使用者主動匯入不等官方頁面載入', async () => {
-      const pob = usePobBuild('poe1', {
+      const pob = createBuilds({
         ...deps,
         waitForInitialPageLoad: () => new Promise<void>(() => {}),
       });
@@ -293,7 +342,7 @@ describe('usePobBuild', () => {
 
   describe('匯入與多份 build', () => {
     it('匯入後顯示匯出當下選用的套裝，依類別分組，並存到本機', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       expect(await pob.importCode(`  ${toCode(buildXml())}\n`)).toBe(true);
 
       const build = first(pob);
@@ -335,7 +384,7 @@ describe('usePobBuild', () => {
     });
 
     it('再匯入一份會並存，新的排在最前面，各自的進度互不影響', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       await pob.importCode(toCode(buildXml({ ascendancy: 'Juggernaut' })));
 
@@ -363,7 +412,7 @@ describe('usePobBuild', () => {
 		</SkillSet>
 	</Skills>
 </PathOfBuilding>`;
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       const code = toCode(xmlWithMainSkill);
 
       expect(await pob.previewDefaultName(code)).toBe('酋長 · Punishment');
@@ -373,7 +422,7 @@ describe('usePobBuild', () => {
         englishItems: ['Punishment'],
         localizedItems: ['懲戒'],
       });
-      const localizedPob = usePobBuild('poe1', {
+      const localizedPob = createBuilds({
         ...deps,
         dataLoader: makeDataLoader({
           loadCatalog: vi.fn(async (_v, locale) =>
@@ -397,7 +446,7 @@ describe('usePobBuild', () => {
     });
 
     it('改名、收合、刪除都會記住', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       await pob.importCode(toCode(buildXml({ ascendancy: 'Juggernaut' })));
 
@@ -413,14 +462,14 @@ describe('usePobBuild', () => {
     });
 
     it('重新開啟時讀回所有 build、選用的套裝與進度', async () => {
-      const original = usePobBuild('poe1', deps);
+      const original = createBuilds(deps);
       await original.importCode(toCode(buildXml()));
       original.selectItemSet('build-1', '2');
       original.toggleDone('build-1', rowByLabel(first(original), 'Plate Vest').key);
       original.removeEntry('build-1', rowByLabel(first(original), "Xoph's Heart").key);
       await flush();
 
-      const reopened = usePobBuild('poe1', { ...deps, dataLoader: makeDataLoader() });
+      const reopened = createBuilds({ ...deps, dataLoader: makeDataLoader() });
       await reopened.restore();
       const build = first(reopened);
       expect(build.itemSetId).toBe('2');
@@ -430,14 +479,14 @@ describe('usePobBuild', () => {
     });
 
     it('讀回時解不開的 build 略過，其餘照常顯示', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       storage.data[pobBuildsStorageKey('poe1')] = [
         { id: 'broken', name: 'x', code: 'broken!', importedAt: 1 },
         ...stored(),
       ];
 
-      const reopened = usePobBuild('poe1', { ...deps, dataLoader: makeDataLoader() });
+      const reopened = createBuilds({ ...deps, dataLoader: makeDataLoader() });
       await reopened.restore();
       expect(reopened.builds.value.map((build) => build.id)).toEqual(['build-1']);
       expect(reopened.errorKey.value).toBeNull();
@@ -446,7 +495,7 @@ describe('usePobBuild', () => {
 
   describe('匯入失敗', () => {
     it('代碼無效時回報錯誤，既有的 build 不受影響', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
 
       expect(await pob.importCode('not a code!')).toBe(false);
@@ -463,7 +512,7 @@ describe('usePobBuild', () => {
         ok: true,
         code: `${code.slice(0, 10)}\n${code.slice(10)}\n`,
       });
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       expect(await pob.importCode('  https://poe.ninja/poe1/pob/abc123  ')).toBe(true);
       expect(fetchShareCode).toHaveBeenCalledWith('https://poe.ninja/poe1/pob/abc123');
       expect(first(pob).name).toBe('酋長 Lv.97');
@@ -471,7 +520,7 @@ describe('usePobBuild', () => {
     });
 
     it('分享網址取回失敗時依原因回報錯誤，不新增 build', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       const cases = [
         ['permission', 'pobBuild.error.share.permission'],
         ['not-found', 'pobBuild.error.share.notFound'],
@@ -494,21 +543,21 @@ describe('usePobBuild', () => {
 
     it('分享網址取回的代碼仍須是同版本的 PoB 代碼', async () => {
       fetchShareCode.mockResolvedValue({ ok: true, code: 'not-a-code' });
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       expect(await pob.importCode('https://poe.ninja/pob/abc')).toBe(false);
       expect(pob.errorKey.value).toBe('pobBuild.error.invalid');
     });
 
     it('開啟授權頁交給 background，失敗不拋錯', async () => {
       openSharePermissionPage.mockRejectedValueOnce(new Error('no receiver'));
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       expect(() => pob.openSharePermissionPage()).not.toThrow();
       await Promise.resolve();
       expect(openSharePermissionPage).toHaveBeenCalledTimes(1);
     });
 
     it('另一個遊戲版本的代碼不匯入', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       expect(await pob.importCode(toCode(buildXml({ root: 'PathOfBuilding2' })))).toBe(false);
       expect(pob.errorKey.value).toBe('pobBuild.error.versionMismatch');
       expect(pob.builds.value).toEqual([]);
@@ -517,7 +566,7 @@ describe('usePobBuild', () => {
 
     it('物品名稱資料載入失敗時回報錯誤且不儲存', async () => {
       loadCatalog.mockRejectedValue(new Error('HTTP 404'));
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       expect(await pob.importCode(toCode(buildXml()))).toBe(false);
       expect(pob.errorKey.value).toBe('pobBuild.error.catalog');
       expect(storage.data).toEqual({});
@@ -525,7 +574,7 @@ describe('usePobBuild', () => {
 
     it('詞綴對應資料載不到時仍可匯入，只是稀有裝沒有詞綴條件', async () => {
       loadMatcher.mockRejectedValue(new Error('HTTP 404'));
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       expect(await pob.importCode(toCode(buildXml()))).toBe(true);
       pob.selectItemSet('build-1', '2');
       expect(rowByLabel(first(pob), 'Plate Vest').query).toEqual({
@@ -538,7 +587,7 @@ describe('usePobBuild', () => {
 
   describe('套裝、完成與移除', () => {
     it('切換裝備套裝與技能組會換清單，選擇會記住', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
 
       pob.selectItemSet('build-1', '2');
@@ -554,7 +603,7 @@ describe('usePobBuild', () => {
     });
 
     it('稀有裝備帶入對得到的詞綴（下限八成），工藝詞綴不列入', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       pob.selectItemSet('build-1', '2');
 
@@ -578,7 +627,7 @@ describe('usePobBuild', () => {
           '3299347043': [['{0:+d} to maximum Life', '{0:+d} 最大生命']],
         }),
       );
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       pob.selectItemSet('build-1', '2');
 
@@ -602,7 +651,7 @@ describe('usePobBuild', () => {
             : {}),
         }),
       );
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       pob.selectItemSet('build-1', '2');
 
@@ -620,14 +669,14 @@ describe('usePobBuild', () => {
         if (locale !== 'en') throw new Error('HTTP 404');
         return createTradeNameCatalog({ englishItems: ['Plate Vest', 'Punishment'] });
       });
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       expect(await pob.importCode(toCode(buildXml()))).toBe(true);
       pob.selectItemSet('build-1', '2');
       expect(labels(first(pob))).toContain('Plate Vest');
     });
 
     it('顯示語言與頁面伺服器相同時不重複載入名稱資料', async () => {
-      const sameLocale = usePobBuild('poe1', {
+      const sameLocale = createBuilds({
         ...deps,
         dataLoader: makeDataLoader({ getDisplayLocale: () => 'en' }),
       });
@@ -637,14 +686,14 @@ describe('usePobBuild', () => {
 
     it('翻譯資料載不到時詞綴維持英文', async () => {
       loadModTranslator.mockRejectedValue(new Error('HTTP 404'));
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       expect(await pob.importCode(toCode(buildXml()))).toBe(true);
       pob.selectItemSet('build-1', '2');
       expect(rowByLabel(first(pob), 'Plate Vest').mods?.[0].text).toBe('+100 to maximum Life');
     });
 
     it('標記完成會計入進度並記住；同一件裝備在另一個套裝也是已完成', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       const amuletKey = rowByLabel(first(pob), "Xoph's Heart").key;
 
@@ -664,7 +713,7 @@ describe('usePobBuild', () => {
     });
 
     it('連續操作不會互相覆蓋', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       const keys = first(pob).groups.flatMap((group) => group.rows.map((row) => row.key));
 
@@ -677,7 +726,7 @@ describe('usePobBuild', () => {
     });
 
     it('移除的項目不再列出也不計入進度，可以全部還原', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       const helmetKey = rowByLabel(first(pob), 'Not On Trade').key;
 
@@ -736,7 +785,7 @@ Large Cluster Jewel
 		</SkillSet>
 	</Skills>
 </PathOfBuilding>`;
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(duplicateXml));
       await flush();
 
@@ -794,7 +843,7 @@ Large Cluster Jewel
           '<SkillSet id="1" title="Endgame">',
           `<SkillSet id="1" title="Endgame">\n${supports}`,
         );
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(xml));
       await flush();
       const shield = rowByLabel(first(pob), 'Rise of the Phoenix');
@@ -835,7 +884,7 @@ Large Cluster Jewel
             '</Skill>',
           ].join('\n'),
         );
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(xml));
       await flush();
       const jewel = first(pob)
@@ -852,7 +901,7 @@ Large Cluster Jewel
 
   describe('隱藏已完成與排序', () => {
     it('已完成的項目留在原位；隱藏已完成時不列出但仍計入進度，並記住', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       expect(labels(first(pob))).toEqual([
         'Rise of the Phoenix',
@@ -891,7 +940,7 @@ Large Cluster Jewel
       );
 
     it('保留名稱、進度與搜尋調整，清掉新代碼已沒有的項目，並提示變動', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       pob.rename('build-1', '我的 build');
       const phoenixKey = rowByLabel(first(pob), 'Rise of the Phoenix').key;
@@ -927,7 +976,7 @@ Large Cluster Jewel
     });
 
     it('代碼無效或遊戲版本不同時拒絕，原本的清單不變', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       await flush();
 
@@ -943,7 +992,7 @@ Large Cluster Jewel
     });
 
     it('本機儲存：不存在的 build 或空代碼不寫入', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       await flush();
       expect(await deps.store.replaceCode('missing', 'CODE', {})).toBe(false);
@@ -968,7 +1017,7 @@ Large Cluster Jewel
           searchSelections: {},
         },
       ];
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.restore();
       await flush();
 
@@ -982,10 +1031,10 @@ Large Cluster Jewel
 
   describe('調整搜尋條件', () => {
     const LIFE = 'explicit.stat_3299347043';
-    const plateOf = (pob: UsePobBuild) => rowByLabel(first(pob), 'Plate Vest');
+    const plateOf = (pob: PobBuilds) => rowByLabel(first(pob), 'Plate Vest');
 
     it('取消勾選與改下限會更新搜尋、標示已調整並記住', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       pob.selectItemSet('build-1', '2');
       expect(plateOf(pob).filters).toEqual([
@@ -1013,14 +1062,14 @@ Large Cluster Jewel
       });
 
       // 重新開啟時讀回調整
-      const reopened = usePobBuild('poe1', { ...deps, dataLoader: makeDataLoader() });
+      const reopened = createBuilds({ ...deps, dataLoader: makeDataLoader() });
       await reopened.restore();
       reopened.selectItemSet('build-1', '2');
       expect(plateOf(reopened).filters[0]).toMatchObject({ enabled: false, min: 95 });
     });
 
     it('至少符合 N 項與總和條件；還原預設會清掉調整', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       pob.selectItemSet('build-1', '2');
       const key = plateOf(pob).key;
@@ -1046,7 +1095,7 @@ Large Cluster Jewel
     });
 
     it('saveSelection 整批存回條件、更新 searchSelection 與提示，傳入 undefined 則清回預設', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       pob.selectItemSet('build-1', '2');
       const key = plateOf(pob).key;
@@ -1078,7 +1127,7 @@ Large Cluster Jewel
     });
 
     it('build 整體設定：數值比例套用到沒調整過的條件，存回本機並重新讀回', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       pob.selectItemSet('build-1', '2');
       expect(first(pob).searchDefaults).toEqual({});
@@ -1103,7 +1152,7 @@ Large Cluster Jewel
       await flush();
       expect(stored()[0].searchDefaults).toEqual({ statPercent: 70 });
 
-      const reopened = usePobBuild('poe1', { ...deps, dataLoader: makeDataLoader() });
+      const reopened = createBuilds({ ...deps, dataLoader: makeDataLoader() });
       await reopened.restore();
       expect(first(reopened).searchDefaults).toEqual({ statPercent: 70 });
 
@@ -1115,7 +1164,7 @@ Large Cluster Jewel
     });
 
     it('build 整體設定：稀有裝改以類別搜尋，單件可以改回基底', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       pob.selectItemSet('build-1', '2');
       expect(plateOf(pob)).toMatchObject({ searchBy: 'base', category: { id: 'armour.chest' } });
@@ -1135,7 +1184,7 @@ Large Cluster Jewel
     });
 
     it('build 整體設定：預設改用總和，單件關掉時存成 false，回到預設時不存', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       pob.selectItemSet('build-1', '2');
       expect(plateOf(pob).pseudo).toBe(false);
@@ -1154,7 +1203,7 @@ Large Cluster Jewel
       await flush();
       expect(stored()[0].searchSelections[plateOf(pob).key]).toBeUndefined();
 
-      const reopened = usePobBuild('poe1', { ...deps, dataLoader: makeDataLoader() });
+      const reopened = createBuilds({ ...deps, dataLoader: makeDataLoader() });
       await reopened.restore();
       expect(first(reopened).searchDefaults).toEqual({ defenceMin: true, pseudo: true });
     });
@@ -1196,7 +1245,7 @@ Large Cluster Jewel
     });
 
     it('開啟搜尋使用調整後的條件', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       pob.selectItemSet('build-1', '2');
       pob.saveSelection('build-1', plateOf(pob).key, { stats: { [LIFE]: { min: 120 } } });
@@ -1254,7 +1303,7 @@ Large Cluster Jewel
       };
     };
     const tab = (shared: PobBuildStorage) =>
-      usePobBuild('poe1', {
+      createBuilds({
         ...deps,
         store: createPobBuildStore('poe1', {
           storage: shared,
@@ -1393,7 +1442,7 @@ Large Cluster Jewel
         code: toCode(buildXml()),
       }));
       // 這個分頁的畫面還沒讀到其他分頁新增的 build
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       expect(await pob.importCode(toCode(buildXml()))).toBe(false);
       expect(pob.errorKey.value).toBe('pobBuild.error.tooMany');
       expect(stored()).toHaveLength(20);
@@ -1401,7 +1450,7 @@ Large Cluster Jewel
     });
 
     it('存不進本機時提示使用者並記錄錯誤，畫面回到本機實際內容', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const original = storage.set;
@@ -1421,7 +1470,7 @@ Large Cluster Jewel
 
     it('授權頁開不起來時提示使用者', async () => {
       openSharePermissionPage.mockResolvedValueOnce(false);
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       pob.openSharePermissionPage();
       await flush();
       expect(showToast).toHaveBeenCalledWith(expect.any(String), 'error');
@@ -1432,7 +1481,7 @@ Large Cluster Jewel
     const codeOf = (url: string) => parseTradeSearchUrl(url)?.searchId ?? '';
 
     it('送進主控台的網址可被解析，代碼解回該項目的條件，名稱帶清單名與項目名', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       const phoenix = rowByLabel(first(pob), 'Rise of the Phoenix');
 
@@ -1450,7 +1499,7 @@ Large Cluster Jewel
     });
 
     it('主控台拒絕或頁面沒有聯盟時說明原因', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       const phoenix = rowByLabel(first(pob), 'Rise of the Phoenix');
 
@@ -1469,7 +1518,7 @@ Large Cluster Jewel
     });
 
     it('線上搜尋開啟用代碼網址加 /live', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       await pob.openLiveSearch('build-1', rowByLabel(first(pob), 'Rise of the Phoenix'));
       expect(openUrl.mock.calls[0][0]).toMatch(
@@ -1478,7 +1527,7 @@ Large Cluster Jewel
     });
 
     it('存回目前頁面的搜尋：之後開啟改用該代碼與目前聯盟，還原預設會清掉', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       const code = await encodeQueryToGzipBase64Url({ status: { option: 'online' }, type: 'X' });
       currentUrl = `https://www.pathofexile.com/trade/search/Hardcore/${code}`;
@@ -1508,7 +1557,7 @@ Large Cluster Jewel
     });
 
     it('目前頁面不是同版本、gzip 代碼的搜尋時不存回', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       const phoenix = rowByLabel(first(pob), 'Rise of the Phoenix');
       const code = await encodeQueryToGzipBase64Url({ type: 'X' });
@@ -1529,7 +1578,7 @@ Large Cluster Jewel
     });
 
     it('更新代碼時清掉已不存在項目的存回搜尋', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       currentUrl = `https://www.pathofexile.com/trade/search/Standard/${await encodeQueryToGzipBase64Url({ type: 'X' })}`;
       pob.saveCurrentSearch('build-1', rowByLabel(first(pob), 'Not On Trade'));
@@ -1542,7 +1591,7 @@ Large Cluster Jewel
     });
 
     it('加入書籤帶入項目名與代碼網址，失敗時提示', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       const phoenix = rowByLabel(first(pob), 'Rise of the Phoenix');
 
@@ -1561,7 +1610,7 @@ Large Cluster Jewel
 
   describe('開啟搜尋', () => {
     it('預設在目前頁面開啟；也可以在新分頁開啟', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       const phoenix = rowByLabel(first(pob), 'Rise of the Phoenix');
 
@@ -1581,7 +1630,7 @@ Large Cluster Jewel
     });
 
     it('無法搜尋的項目、頁面沒有聯盟時不開啟', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
 
       expect(pob.openSearch('build-1', rowByLabel(first(pob), 'Not On Trade'), 'current')).toBe(
@@ -1599,7 +1648,7 @@ Large Cluster Jewel
 
   describe('物品圖片', () => {
     it('依物品圖片對照給圖片與背包尺寸：傳奇用自己的圖、尺寸取底材；查不到的沒有圖片', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       await flush();
       expect(rowByLabel(first(pob), 'Rise of the Phoenix')).toMatchObject({
@@ -1611,7 +1660,7 @@ Large Cluster Jewel
     });
 
     it('送進主控台與加入書籤時以物品圖片當封面', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       await flush();
       const phoenix = rowByLabel(first(pob), 'Rise of the Phoenix');
@@ -1624,7 +1673,7 @@ Large Cluster Jewel
     });
 
     it('物品圖片對照載不到時清單照常顯示', async () => {
-      const pob = usePobBuild('poe1', {
+      const pob = createBuilds({
         ...deps,
         dataLoader: makeDataLoader({ loadItemArt: async () => undefined }),
       });
@@ -1634,7 +1683,7 @@ Large Cluster Jewel
     });
 
     it('resolveSearchUrl 可供 <a href> 中鍵原生開新分頁；沒有聯盟時不報錯', async () => {
-      const pob = usePobBuild('poe1', deps);
+      const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
       const build = first(pob);
       const rare = rowByLabel(build, 'Rise of the Phoenix');
