@@ -1583,6 +1583,9 @@ export const ZH_TW_MESSAGES = {
   'pageGuide.tour.collapse.title': '收合與拖曳',
   'pageGuide.tour.collapse.body':
     '看示範：點關閉鈕收合側邊欄，邊緣會留一個小把手，按住上下拖曳到順手的位置，點它再展開（也可按 Alt + ↑ / ↓）。示範結束後可以直接試拖看看。',
+  'pageGuide.tour.pageLayout.title': '官方頁面版面',
+  'pageGuide.tour.pageLayout.body':
+    '接下來看官方市集頁面。你可以在這裡切換寬螢幕雙欄（左篩選、右結果）、自動收合頂部標頭（滑過 Logo 下拉顯示）與隱藏背景，改了馬上生效。',
   'pageGuide.tour.affixSelector.title': '挑選詞綴',
   'pageGuide.tour.affixSelector.body':
     '看示範：點篩選面板旁的按鈕打開詞綴選擇器（預設胸甲類別），搜尋生命詞綴並一鍵加入篩選。',

@@ -22,6 +22,7 @@ import {
   computeSidebarCalloutMetrics,
   expandTargetRectForCallouts,
   placeAffixDemoBubble,
+  placePageLayoutBubble,
   resolveResizeHandleSide,
   sameGuideRect,
   sameResizeIndicator,
@@ -226,6 +227,8 @@ function measure() {
     const bubbleSize = { width: box.offsetWidth, height: box.offsetHeight };
     if (guide.demoState.affixMode) {
       nextBubblePosition = placeAffixDemoBubble(spotlight, bubbleSize, viewport);
+    } else if (step.value?.id === 'page-layout') {
+      nextBubblePosition = placePageLayoutBubble(bubbleSize, viewport, guide.setup.sidebarPosition);
     } else if (
       shouldKeepCollapseDemoBubblePosition({
         stepId: step.value?.id,

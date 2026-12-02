@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { PanelLeft, PanelRight, RotateCcw } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -19,6 +19,7 @@ import { t } from '@/utils/i18n';
 import { resolvePreferredChineseLocale } from '@/utils/locale-resolution';
 import { SIDEBAR_POSITIONS, type DisplayLocalePreference } from '@/utils/preferences-contract';
 import { RESULT_MOD_HIGHLIGHT_PALETTES } from '@/utils/result-mod-highlight';
+import { TWO_COLUMN_NARROW_ATTR } from '@/utils/two-column-dom-contract';
 import type { PageGuideDemoFocus, PageGuideSetupKind } from './page-guide-tour';
 import { PAGE_GUIDE_LOCALE_CHOICES, RESULT_FEATURE_TOGGLES } from './page-guide-setup';
 import { usePageGuide, type PageGuideSession } from './usePageGuide';
@@ -62,6 +63,30 @@ const previewResultEnText = computed(() => t('pageGuide.setup.marketTranslation.
 const isDemoPlaying = computed(() =>
   Boolean(setup.value.demoPlaying || setup.value.demoCursor !== null),
 );
+
+const twoColumnNarrowFallback = ref(false);
+const syncTwoColumnNarrowState = () => {
+  twoColumnNarrowFallback.value =
+    typeof document !== 'undefined' &&
+    document.documentElement.getAttribute(TWO_COLUMN_NARROW_ATTR) === 'true';
+};
+let twoColumnAttrObserver: MutationObserver | null = null;
+
+onMounted(() => {
+  syncTwoColumnNarrowState();
+  if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+    twoColumnAttrObserver = new MutationObserver(() => syncTwoColumnNarrowState());
+    twoColumnAttrObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: [TWO_COLUMN_NARROW_ATTR],
+    });
+  }
+});
+
+onBeforeUnmount(() => {
+  twoColumnAttrObserver?.disconnect();
+  twoColumnAttrObserver = null;
+});
 
 const segmentClass = 'grid gap-[var(--pxd-space-xs)]';
 const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-muted-foreground';
@@ -246,11 +271,55 @@ const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-
           @update:model-value="(value: boolean) => void guide.setCompactDensity(value)"
         />
       </div>
+    </template>
+
+    <div v-else-if="kind === 'page-layout'" class="flex flex-col gap-[var(--pxd-space-sm)]">
+      <div class="flex flex-col gap-[var(--pxd-space-xs)]">
+        <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
+          <label
+            for="page-guide-two-column-layout"
+            class="cursor-pointer select-none text-[length:var(--pxd-font-secondary)] font-medium text-foreground"
+          >
+            {{ t('settings.twoColumnLayout.label') }}
+          </label>
+          <Switch
+            id="page-guide-two-column-layout"
+            :model-value="setup.enableTwoColumnLayout"
+            data-setup-action="two-column-layout"
+            @update:model-value="(value: boolean) => void guide.setEnableTwoColumnLayout(value)"
+          />
+        </div>
+        <p
+          v-if="setup.enableTwoColumnLayout && twoColumnNarrowFallback"
+          data-setup-hint="two-column-narrow"
+          role="status"
+          class="m-0 rounded-sm border border-border bg-muted/50 px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
+        >
+          {{ t('settings.twoColumnLayout.narrowHint') }}
+        </p>
+      </div>
+
+      <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
+        <label
+          for="page-guide-auto-hide-official-header"
+          class="cursor-pointer select-none text-[length:var(--pxd-font-secondary)] font-medium text-foreground"
+        >
+          {{ t('settings.autoHideOfficialHeader.label') }}
+        </label>
+        <Switch
+          id="page-guide-auto-hide-official-header"
+          :model-value="setup.enableAutoHideOfficialHeader"
+          data-setup-action="auto-hide-official-header"
+          @update:model-value="
+            (value: boolean) => void guide.setEnableAutoHideOfficialHeader(value)
+          "
+        />
+      </div>
 
       <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
         <label
           for="page-guide-pure-background"
-          :class="[rowLabelClass, 'cursor-pointer select-none']"
+          class="cursor-pointer select-none text-[length:var(--pxd-font-secondary)] font-medium text-foreground"
         >
           {{ t('settings.pureBackground.label') }}
         </label>
@@ -261,7 +330,7 @@ const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-
           @update:model-value="(value: boolean) => void guide.setEnablePureBackground(value)"
         />
       </div>
-    </template>
+    </div>
 
     <Button
       v-else-if="kind === 'collapse-drag' || kind === 'demo-replay'"

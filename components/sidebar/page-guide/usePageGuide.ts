@@ -138,6 +138,8 @@ export interface PageGuideSetupState {
   readonly sidebarPosition: SidebarPosition;
   readonly fontSizeScale: number;
   readonly compactDensity: boolean;
+  readonly enableTwoColumnLayout: boolean;
+  readonly enableAutoHideOfficialHeader: boolean;
   readonly enablePureBackground: boolean;
   readonly resultFeatures: ResultFeatureFlags;
   readonly resultModHighlightStyle: ResultModHighlightStyle;
@@ -199,6 +201,8 @@ function createInitialSetupState(): {
   sidebarPosition: SidebarPosition;
   fontSizeScale: number;
   compactDensity: boolean;
+  enableTwoColumnLayout: boolean;
+  enableAutoHideOfficialHeader: boolean;
   enablePureBackground: boolean;
   resultFeatures: ResultFeatureFlags;
   resultModHighlightStyle: ResultModHighlightStyle;
@@ -215,6 +219,8 @@ function createInitialSetupState(): {
     sidebarPosition: DEFAULT_PREFERENCES.sidebarPosition,
     fontSizeScale: DEFAULT_PREFERENCES.fontSizeScale,
     compactDensity: DEFAULT_PREFERENCES.densityScale === 0.8,
+    enableTwoColumnLayout: DEFAULT_PREFERENCES.enableTwoColumnLayout,
+    enableAutoHideOfficialHeader: DEFAULT_PREFERENCES.enableAutoHideOfficialHeader,
     enablePureBackground: DEFAULT_PREFERENCES.enablePureBackground,
     resultFeatures: readResultFeatures(DEFAULT_PREFERENCES),
     resultModHighlightStyle: DEFAULT_PREFERENCES.resultModHighlightStyle,
@@ -442,6 +448,8 @@ export function createPageGuideSession(
     setupWritable.sidebarPosition = snapshot.sidebarPosition ?? DEFAULT_PREFERENCES.sidebarPosition;
     setupWritable.fontSizeScale = snapshot.fontSizeScale ?? DEFAULT_PREFERENCES.fontSizeScale;
     setupWritable.compactDensity = snapshot.densityScale === 0.8;
+    setupWritable.enableTwoColumnLayout = snapshot.enableTwoColumnLayout === true;
+    setupWritable.enableAutoHideOfficialHeader = snapshot.enableAutoHideOfficialHeader === true;
     setupWritable.enablePureBackground = snapshot.enablePureBackground === true;
     const nextResultFeatures = readResultFeatures(snapshot);
     if (
@@ -500,6 +508,12 @@ export function createPageGuideSession(
 
   const setCompactDensity = (value: boolean) =>
     updatePreference({ densityScale: value ? 0.8 : 1 }, '緊湊介面');
+
+  const setEnableTwoColumnLayout = (value: boolean) =>
+    updatePreference({ enableTwoColumnLayout: value }, '寬螢幕雙欄版面');
+
+  const setEnableAutoHideOfficialHeader = (value: boolean) =>
+    updatePreference({ enableAutoHideOfficialHeader: value }, '自動收合頂部官方標頭');
 
   const setEnablePureBackground = (value: boolean) =>
     updatePreference({ enablePureBackground: value }, '隱藏官方網頁背景');
@@ -892,8 +906,9 @@ export function createPageGuideSession(
   };
 
   const prepareStep = async (step: PageGuideTourStep) => {
-    if (!step.targetId || !attachedHost.value?.toggleCollapse) return;
-    const scope = getPageGuideTarget(step.targetId).scope;
+    const scope =
+      step.scope ?? (step.targetId ? getPageGuideTarget(step.targetId).scope : undefined);
+    if (!scope || !attachedHost.value?.toggleCollapse) return;
     const collapsed = isCollapsed();
     const needsToggle = (scope === 'sidebar' && collapsed) || (scope === 'page' && !collapsed);
     if (!needsToggle) return;
@@ -952,7 +967,8 @@ export function createPageGuideSession(
     clearTimeout(pointTimer);
     const step = visibleSteps.value[index];
     if (!step) return;
-    const needs = step.targetId ? getPageGuideTarget(step.targetId).needs : undefined;
+    const needs =
+      step.needs ?? (step.targetId ? getPageGuideTarget(step.targetId).needs : undefined);
     const nextDemoAction = needs ? DEMO_ACTION_BY_NEED[needs] : undefined;
     if (
       !nextDemoAction ||
@@ -967,6 +983,14 @@ export function createPageGuideSession(
     stateWritable.demoFocus = step.demoFocus ?? null;
     if (step.demoFocus) await nextTick();
     if (!step.targetId) revealResults(false);
+    // 無單一目標但需要顯示官方篩選區（例如官方頁面版面步驟）時，確保篩選面板已展開以即時觀察雙欄效果
+    if (!step.targetId && nextDemoAction === 'show-filters') {
+      ensureTwoColumnFiltersVisible();
+      if (!activeDemoAction && (await requestDemo('show-filters'))) {
+        activeDemoAction = 'show-filters';
+      }
+      if (token !== runToken) return;
+    }
     // 導覽的階級步驟一律優先確保專用示範詞綴存在，避免在尚未等第 6 步播完就跳步時誤抓到頁面原本的其他詞綴
     if (nextDemoAction === 'add-stat-filter') {
       await ensureDemoStatFilter();
@@ -1160,6 +1184,8 @@ export function createPageGuideSession(
     setSidebarPosition,
     setFontSizeScale,
     setCompactDensity,
+    setEnableTwoColumnLayout,
+    setEnableAutoHideOfficialHeader,
     setEnablePureBackground,
     setResultFeature,
     setResultModHighlightStyle,

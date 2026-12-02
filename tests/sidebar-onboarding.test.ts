@@ -248,6 +248,24 @@ describe('Sidebar first-install onboarding', () => {
     queryDoc('[data-setup-position="right"]')!.click();
     await settle();
     expect(updatePreferencesSpy).toHaveBeenCalledWith({ sidebarPosition: 'right' });
+    expect(queryDoc('[data-setup-action="pure-background"]')).toBeNull();
+
+    // sidebar → collapse → page-layout
+    await clickNext();
+    await clickNext();
+    await clickNext();
+    await new Promise((r) => setTimeout(r, DEMO_STEP_WAIT_MS));
+    await settle();
+    expect(queryDoc('[data-setup-kind="page-layout"]')).not.toBeNull();
+    expect(mockStorage.isCollapsed_poe2).toBe(true);
+
+    queryDoc('[data-setup-action="two-column-layout"]')!.click();
+    await settle();
+    expect(updatePreferencesSpy).toHaveBeenCalledWith({ enableTwoColumnLayout: true });
+
+    queryDoc('[data-setup-action="auto-hide-official-header"]')!.click();
+    await settle();
+    expect(updatePreferencesSpy).toHaveBeenCalledWith({ enableAutoHideOfficialHeader: true });
 
     queryDoc('[data-setup-action="pure-background"]')!.click();
     await settle();
@@ -365,9 +383,9 @@ describe('Sidebar first-install onboarding', () => {
   it('toggles result features from the mock result steps', async () => {
     snapshot = { ...snapshot, displayLocale: 'en' };
     await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall, isCollapsed_poe2: false });
-    // locale → appearance → sidebar → collapse → affix → tier → result actions
-    // 詞綴與階級步驟會向頁面要示範並等畫面更新，每步多等一下
-    for (let i = 0; i < 6; i += 1) {
+    // locale → appearance → sidebar → collapse → page-layout → affix → tier → result actions
+    // 官方頁面與詞綴／階級步驟會收合側欄或向頁面要示範並等畫面更新，每步多等一下
+    for (let i = 0; i < 7; i += 1) {
       await clickNext();
       await new Promise((r) => setTimeout(r, DEMO_STEP_WAIT_MS));
     }

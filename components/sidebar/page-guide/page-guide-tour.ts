@@ -1,15 +1,16 @@
 import type { I18nKey } from '@/utils/i18n';
-import type { PageGuideTargetId } from './page-guide-targets';
+import type { PageGuideNeed, PageGuideScope, PageGuideTargetId } from './page-guide-targets';
 
 /**
  * 導覽中可以直接調整的基礎設定；說明框裡會放對應的控制項（見 PageGuideSetupControls）。
- * collapse-drag 要使用者實際操作側欄，因此該步驟不擋頁面點擊。
+ * collapse-drag 與 page-layout 需要使用者直接操作側欄或官方頁面，因此該步驟不擋點擊。
  */
 export type PageGuideSetupKind =
   | 'locale'
   | 'market-translation'
   | 'appearance'
   | 'collapse-drag'
+  | 'page-layout'
   | 'demo-replay'
   | 'result-features';
 
@@ -28,8 +29,12 @@ export type PageGuideDemoFocus = 'actions' | 'mods' | 'price';
 
 export interface PageGuideTourStep {
   id: string;
-  /** 不指定時說明框置中、整頁變暗 */
+  /** 不指定時說明框置中（或依步驟自訂位置），沒有外框高亮 */
   targetId?: PageGuideTargetId;
+  /** 無 targetId 時仍可指定步驟屬於側欄或官方頁面，讓導覽自動展開／收合側邊欄 */
+  scope?: PageGuideScope;
+  /** 無 targetId 時的前置頁面狀態需求（例如先展開官方篩選面板） */
+  needs?: PageGuideNeed;
   titleKey: I18nKey;
   bodyKey: I18nKey;
   demoFocus?: PageGuideDemoFocus;
@@ -82,6 +87,16 @@ export const PAGE_GUIDE_TOUR_STEPS: readonly PageGuideTourStep[] = Object.freeze
     bodyKey: 'pageGuide.tour.collapse.body',
     setup: 'collapse-drag',
     demo: 'collapse',
+    interactive: true,
+  },
+  {
+    id: 'page-layout',
+    scope: 'page',
+    needs: 'filters',
+    titleKey: 'pageGuide.tour.pageLayout.title',
+    bodyKey: 'pageGuide.tour.pageLayout.body',
+    setup: 'page-layout',
+    // 保持整張官方頁面明亮且可直接滑過頂部 Logo 或拖曳雙欄分隔線
     interactive: true,
   },
   {

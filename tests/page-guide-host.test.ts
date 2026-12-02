@@ -161,6 +161,31 @@ describe('PageGuideHost', () => {
     collapseBtn.remove();
   });
 
+  it('keeps the official page bright and interactive on the page-layout step', async () => {
+    const portal = document.createElement('div');
+    document.body.appendChild(portal);
+
+    const guide = await createIsolatedSession();
+    mountComponent(() => h(PageGuideHost, { portalTarget: portal, guide }));
+
+    await guide.startTour();
+    await flush();
+    while (guide.state.stepId !== 'page-layout') {
+      await guide.nextStep();
+    }
+    await flush();
+    await new Promise((r) => setTimeout(r, 30));
+    await flush();
+
+    expect(portal.querySelector('[data-page-guide-blocker]')).toBeNull();
+    const pageBlocker = portal.querySelector<HTMLElement>('[data-page-guide-page-blocker]');
+    expect(pageBlocker).not.toBeNull();
+    expect(pageBlocker?.style.pointerEvents).toBe('none');
+    expect(portal.querySelector('[data-page-guide-ring]')).toBeNull();
+    expect(portal.querySelector('[data-page-guide-spotlight]')).toBeNull();
+    expect(portal.querySelector('[data-setup-kind="page-layout"]')).not.toBeNull();
+  });
+
   it('does not stop the tour on Escape when a select dropdown is open', async () => {
     const portal = document.createElement('div');
     document.body.appendChild(portal);
@@ -540,7 +565,7 @@ describe('PageGuideSetupControls via isolated PageGuideSession', () => {
     expect(preview()).toContain('附加 20 至 31 冰霜伤害');
   });
 
-  it('toggles compact density and pure background in the appearance setup step', async () => {
+  it('toggles compact density in the appearance step without official-page controls', async () => {
     const guide = await createIsolatedSession({
       densityScale: 1,
       enablePureBackground: false,
@@ -560,16 +585,58 @@ describe('PageGuideSetupControls via isolated PageGuideSession', () => {
     expect(guide.setup.compactDensity).toBe(true);
     expect(compactToggle?.getAttribute('aria-checked')).toBe('true');
 
+    // 官方頁面的背景開關已集中至 page-layout 步驟
+    expect(container.querySelector('[data-setup-action="pure-background"]')).toBeNull();
+  });
+
+  it('toggles two-column layout, auto-hide header, and pure background in the page-layout setup step with narrow hint', async () => {
+    const guide = await createIsolatedSession({
+      enableTwoColumnLayout: false,
+      enableAutoHideOfficialHeader: false,
+      enablePureBackground: false,
+    });
+
+    mountComponent(() => h(PageGuideSetupControls, { kind: 'page-layout', guide }));
+    await flush();
+
+    const twoColToggle = container.querySelector<HTMLElement>(
+      '[data-setup-action="two-column-layout"]',
+    );
+    const hideHeaderToggle = container.querySelector<HTMLElement>(
+      '[data-setup-action="auto-hide-official-header"]',
+    );
     const pureBgToggle = container.querySelector<HTMLElement>(
       '[data-setup-action="pure-background"]',
     );
-    expect(pureBgToggle).not.toBeNull();
+    expect(twoColToggle?.getAttribute('aria-checked')).toBe('false');
+    expect(hideHeaderToggle?.getAttribute('aria-checked')).toBe('false');
     expect(pureBgToggle?.getAttribute('aria-checked')).toBe('false');
+    expect(container.querySelector('[data-setup-hint="two-column-narrow"]')).toBeNull();
 
+    twoColToggle?.click();
+    hideHeaderToggle?.click();
     pureBgToggle?.click();
     await flush();
+
+    expect(guide.setup.enableTwoColumnLayout).toBe(true);
+    expect(guide.setup.enableAutoHideOfficialHeader).toBe(true);
     expect(guide.setup.enablePureBackground).toBe(true);
+    expect(twoColToggle?.getAttribute('aria-checked')).toBe('true');
+    expect(hideHeaderToggle?.getAttribute('aria-checked')).toBe('true');
     expect(pureBgToggle?.getAttribute('aria-checked')).toBe('true');
+
+    // 窄視窗回退旗標出現時，在雙欄開關下方顯示即時提示
+    try {
+      document.documentElement.setAttribute('data-poexd-two-column-narrow', 'true');
+      await flush();
+      expect(container.querySelector('[data-setup-hint="two-column-narrow"]')).not.toBeNull();
+
+      document.documentElement.removeAttribute('data-poexd-two-column-narrow');
+      await flush();
+      expect(container.querySelector('[data-setup-hint="two-column-narrow"]')).toBeNull();
+    } finally {
+      document.documentElement.removeAttribute('data-poexd-two-column-narrow');
+    }
   });
 
   it('lets the mods step customize highlight style and color and reflects them on the mock result frame', async () => {

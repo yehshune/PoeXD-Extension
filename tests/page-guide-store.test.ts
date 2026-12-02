@@ -550,6 +550,8 @@ describe('preferences binding, conditional steps, reload detection, and expandOn
     await guide.setSidebarPosition('right');
     await guide.setFontSizeScale(1.15);
     await guide.setCompactDensity(true);
+    await guide.setEnableTwoColumnLayout(true);
+    await guide.setEnableAutoHideOfficialHeader(true);
     await guide.setEnablePureBackground(true);
     await guide.setResultFeature('enableResultPobCopy', false);
     await guide.setResultModHighlightStyle('bar');
@@ -561,6 +563,8 @@ describe('preferences binding, conditional steps, reload detection, and expandOn
       sidebarPosition: 'right',
       fontSizeScale: 1.15,
       densityScale: 0.8,
+      enableTwoColumnLayout: true,
+      enableAutoHideOfficialHeader: true,
       enablePureBackground: true,
       enableResultPobCopy: false,
       resultModHighlightStyle: 'bar',
@@ -571,6 +575,8 @@ describe('preferences binding, conditional steps, reload detection, and expandOn
     expect(guide.setup.sidebarPosition).toBe('right');
     expect(guide.setup.fontSizeScale).toBe(1.15);
     expect(guide.setup.compactDensity).toBe(true);
+    expect(guide.setup.enableTwoColumnLayout).toBe(true);
+    expect(guide.setup.enableAutoHideOfficialHeader).toBe(true);
     expect(guide.setup.enablePureBackground).toBe(true);
     expect(guide.setup.resultFeatures.enableResultPobCopy).toBe(false);
     expect(guide.setup.resultModHighlightStyle).toBe('bar');
@@ -627,6 +633,79 @@ describe('preferences binding, conditional steps, reload detection, and expandOn
     expect(collapsed).toBe(true);
     await guide.stop();
     expect(collapsed).toBe(true);
+  });
+
+  it('collapses sidebar and reveals filters for targetless page-scoped steps like page-layout', async () => {
+    const sidebarRoot = document.createElement('div');
+    sidebarRoot.innerHTML = '<div class="sidebar-nav"></div>';
+    document.body.appendChild(sidebarRoot);
+    visible(sidebarRoot.firstElementChild!);
+
+    const pageLayoutSteps: PageGuideTourStep[] = [
+      {
+        id: 'sidebar',
+        targetId: 'sidebar-nav',
+        titleKey: 'pageGuide.tour.sidebar.title',
+        bodyKey: 'pageGuide.tour.sidebar.body',
+      },
+      {
+        id: 'page-layout',
+        scope: 'page',
+        needs: 'filters',
+        titleKey: 'pageGuide.tour.pageLayout.title',
+        bodyKey: 'pageGuide.tour.pageLayout.body',
+        setup: 'page-layout',
+        interactive: true,
+      },
+      {
+        id: 'affix-selector',
+        targetId: 'affix-selector',
+        titleKey: 'pageGuide.tour.affixSelector.title',
+        bodyKey: 'pageGuide.tour.affixSelector.body',
+      },
+    ];
+
+    let collapsed = false;
+    const requestDemo = vi.fn(async (action: string) => {
+      if (action === 'show-filters') {
+        addElement('<button class="poexd-filter-select-btn"></button>');
+      }
+      return true;
+    });
+    const guide = createPageGuideSession(
+      createFakeHost({
+        isCollapsed: () => collapsed,
+        toggleCollapse: () => {
+          collapsed = !collapsed;
+        },
+        getSidebarRoot: () => sidebarRoot,
+        requestDemo,
+      }),
+      { steps: pageLayoutSteps },
+    );
+
+    await guide.startTour();
+    expect(collapsed).toBe(false);
+
+    // 進入 page-layout：自動收合側邊欄並展開官方篩選區
+    await guide.nextStep();
+    expect(guide.currentStep.value?.id).toBe('page-layout');
+    expect(collapsed).toBe(true);
+    expect(requestDemo).toHaveBeenCalledWith('show-filters');
+
+    // 前進到 affix-selector 時延續已展開的篩選區，不重複 restore
+    requestDemo.mockClear();
+    await guide.nextStep();
+    expect(guide.currentStep.value?.id).toBe('affix-selector');
+    expect(requestDemo).not.toHaveBeenCalledWith('restore');
+
+    // 回到上一步再退回側欄步驟時還原示範狀態並重新展開側欄
+    await guide.previousStep();
+    expect(guide.currentStep.value?.id).toBe('page-layout');
+    await guide.previousStep();
+    expect(guide.currentStep.value?.id).toBe('sidebar');
+    expect(collapsed).toBe(false);
+    expect(requestDemo).toHaveBeenCalledWith('restore');
   });
 
   it('detaches host cleanly without triggering sidebar expand on unmount', async () => {

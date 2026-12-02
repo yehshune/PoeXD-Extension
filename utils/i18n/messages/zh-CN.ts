@@ -1586,6 +1586,9 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pageGuide.tour.collapse.title': '收起与拖动',
   'pageGuide.tour.collapse.body':
     '看示范：点关闭按钮收起侧边栏，边缘会留一个小把手，按住上下拖动到顺手的位置，点它再展开（也可按 Alt + ↑ / ↓）。示范结束后可以直接试拖看看。',
+  'pageGuide.tour.pageLayout.title': '官方页面布局',
+  'pageGuide.tour.pageLayout.body':
+    '接下来看官方市集页面。你可以在这里切换宽屏双栏（左筛选、右结果）、自动收起顶部标头（悬停 Logo 下拉显示）与隐藏背景，改了马上生效。',
   'pageGuide.tour.affixSelector.title': '挑选词缀',
   'pageGuide.tour.affixSelector.body':
     '看示范：点筛选面板旁的按钮打开词缀选择器（默认胸甲类别），搜索生命词缀并一键加入筛选。',

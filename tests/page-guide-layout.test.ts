@@ -9,6 +9,7 @@ import {
   computeSidebarCalloutMetrics,
   expandTargetRectForCallouts,
   placeAffixDemoBubble,
+  placePageLayoutBubble,
   rectsOverlap,
   resolveResizeHandleSide,
   sameGuideRect,
@@ -292,6 +293,32 @@ describe('affix-demo & collapse-demo bubble placement helpers', () => {
       top: 275,
       left: 800,
       placement: 'right',
+    });
+  });
+
+  it('places page-layout bubble at bottom-right and leaves extra margin when sidebar is on the right', () => {
+    expect(
+      placePageLayoutBubble({ width: 360, height: 240 }, { width: 1440, height: 900 }, 'left'),
+    ).toEqual({
+      top: 636,
+      left: 1056,
+      placement: 'bottom',
+    });
+
+    expect(
+      placePageLayoutBubble({ width: 360, height: 240 }, { width: 1440, height: 900 }, 'right'),
+    ).toEqual({
+      top: 636,
+      left: 1024,
+      placement: 'bottom',
+    });
+
+    expect(
+      placePageLayoutBubble({ width: 360, height: 240 }, { width: 380, height: 260 }, 'right'),
+    ).toEqual({
+      top: 8,
+      left: 8,
+      placement: 'bottom',
     });
   });
 

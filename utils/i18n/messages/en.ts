@@ -1677,6 +1677,9 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pageGuide.tour.collapse.title': 'Collapse and drag',
   'pageGuide.tour.collapse.body':
     'Watch: clicking the close button collapses the side bar into a small edge handle. Drag it up or down to where you like, or click to expand (Alt + ↑ / ↓ works too). Try dragging it once the demo finishes.',
+  'pageGuide.tour.pageLayout.title': 'Official page layout',
+  'pageGuide.tour.pageLayout.body':
+    'Next, customize the official trade page itself. Toggle wide-screen two-column layout (filters on the left, results on the right), auto-hide the top header (hover the Logo to reveal), or hide the background — changes apply right away.',
   'pageGuide.tour.affixSelector.title': 'Pick stats',
   'pageGuide.tour.affixSelector.body':
     'Watch: click the filter button to open the affix selector (Body Armour selected), search for Life, and add it to your filters.',

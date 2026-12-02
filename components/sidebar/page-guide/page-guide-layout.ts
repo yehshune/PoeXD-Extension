@@ -353,6 +353,26 @@ export function placeAffixDemoBubble(
   };
 }
 
+/**
+ * 官方頁面版面步驟：固定浮在視窗右下方，避開頂部官方標頭、左側篩選欄與雙欄分隔線，
+ * 讓使用者切換開關時整頁變化不被遮擋且說明框不跳動。
+ */
+export function placePageLayoutBubble(
+  bubbleSize: GuideSize,
+  viewport: GuideSize,
+  sidebarPosition: 'left' | 'right',
+): GuideBubblePosition {
+  const rightInset = sidebarPosition === 'right' ? 56 : 24;
+  const bottomInset = 24;
+  const maxLeft = Math.max(8, viewport.width - bubbleSize.width - 8);
+  const maxTop = Math.max(8, viewport.height - bubbleSize.height - 8);
+  return {
+    top: Math.max(8, Math.min(viewport.height - bubbleSize.height - bottomInset, maxTop)),
+    left: Math.max(8, Math.min(viewport.width - bubbleSize.width - rightInset, maxLeft)),
+    placement: 'bottom',
+  };
+}
+
 export function shouldKeepCollapseDemoBubblePosition(input: {
   stepId: string | undefined;
   currentBubblePosition: GuideBubblePosition | null;
