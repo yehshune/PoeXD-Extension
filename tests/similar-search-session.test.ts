@@ -3,10 +3,8 @@ import type {
   SimilarSearchAssets,
   SimilarSearchPage,
 } from '@/entrypoints/content/logic/similar-search-host';
-import {
-  HOME_BATCH_KEY,
-  SimilarSearchSession,
-} from '@/entrypoints/content/logic/similar-search-session';
+import { SimilarSearchSession } from '@/entrypoints/content/logic/similar-search-session';
+import { HOME_BATCH_KEY } from '@/entrypoints/content/logic/similar-search-store-presenter';
 import type { DisposableSimilarTransport } from '@/entrypoints/content/logic/similar-search-transport';
 import { setPropertiesOff } from '@/utils/similar-item-search';
 import { SIMILAR_SEARCH_MISSING, type SimilarShowBatchRequest } from '@/utils/similar-search-rpc';

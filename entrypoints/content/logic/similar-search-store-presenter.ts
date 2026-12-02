@@ -8,28 +8,17 @@
  */
 import type { RpcOutcome } from '@/utils/cross-world-rpc';
 import type { ResultFieldSort, SimilarBatch } from '@/utils/similar-item-search';
-import type { SimilarBatchVisibility } from '@/utils/similar-search-ids';
 import {
   SIMILAR_SEARCH_LOCAL_ID_PREFIX,
   type SimilarBatchItem,
   type SimilarOfficialSort,
-  type SimilarReorderRequest,
-  type SimilarRestoreRequest,
-  type SimilarRestoreResponse,
   type SimilarShowBatchRequest,
-  type SimilarShowBatchResponse,
 } from '@/utils/similar-search-rpc';
 import type { PoeVersion } from '@/utils/trade-context';
+import type { SimilarSearchStorePort } from './similar-search-host';
 
 /** 使用者自己的搜尋（不是合成批次）的分頁 key */
 export const HOME_BATCH_KEY = 'home';
-
-export interface SimilarSessionRpc {
-  show(request: SimilarShowBatchRequest): Promise<RpcOutcome<SimilarShowBatchResponse>>;
-  activate(localId: string): Promise<RpcOutcome<null>>;
-  reorder?(request: SimilarReorderRequest): Promise<RpcOutcome<null>>;
-  restore(request: SimilarRestoreRequest): Promise<RpcOutcome<SimilarRestoreResponse>>;
-}
 
 /** 沒有官方欄位排序：寫空物件讓官方不顯示排序箭頭 */
 const NO_OFFICIAL_SORT: SimilarOfficialSort = {};
@@ -39,28 +28,31 @@ export const officialSortOf = (fieldSort: ResultFieldSort | undefined): SimilarO
 
 export const localIdOf = (key: string): string => `${SIMILAR_SEARCH_LOCAL_ID_PREFIX}${key}`;
 
-export interface SyntheticStorePresenterDeps {
-  version: PoeVersion;
-  rpc: SimilarSessionRpc;
-  /** 結果看板據此略過找相似的 search id、暫停同步過濾官方列 */
-  visibility: SimilarBatchVisibility;
-}
-
 export class SyntheticStorePresenter {
   private homeLocalId?: string;
   /** 這次執行第一個官方 search id；依 Similarity 排序的那一批沒有自己的 id，用它換藏身處 token */
   private runSearchId?: string;
   private committed: string = HOME_BATCH_KEY;
 
-  constructor(private readonly deps: SyntheticStorePresenterDeps) {}
+  constructor(
+    private readonly version: PoeVersion,
+    private readonly store: SimilarSearchStorePort,
+  ) {}
 
   /** 最後一次經官方確認顯示中的分頁 key（失敗回滾基準與 Decision 8 守衛） */
   get committedKey(): string {
     return this.committed;
   }
 
+  /** 記下官方顯示中的分頁，但不同步啟用旗標（呼叫端接著會更新面板狀態，由它同步） */
   commit(key: string): void {
     this.committed = key;
+  }
+
+  /** 官方確認顯示這個分頁：記下並立即同步啟用旗標 */
+  confirm(key: string, viewActive: boolean): void {
+    this.committed = key;
+    this.syncActive(viewActive);
   }
 
   /** 新的一次執行：忘掉上一次的官方 search id */
@@ -72,12 +64,12 @@ export class SyntheticStorePresenter {
   noteSearchId(searchId: string | undefined): void {
     if (!searchId) return;
     this.runSearchId ??= searchId;
-    this.deps.visibility.markSearchId(searchId);
+    this.store.visibility.markSearchId(searchId);
   }
 
   /** 寫入官方 store 之前先暫停結果看板同步過濾，避免 MutationObserver 藏掉新列 */
   markActive(): void {
-    this.deps.visibility.setActive(true);
+    this.store.visibility.setActive(true);
   }
 
   /**
@@ -85,15 +77,25 @@ export class SyntheticStorePresenter {
    * 切進合成批次時立即生效（`viewActive`）；切回使用者搜尋時要等官方確認（committed key 為 home）才恢復。
    */
   syncActive(viewActive: boolean): void {
-    this.deps.visibility.setActive(this.committed !== HOME_BATCH_KEY || viewActive);
+    this.store.visibility.setActive(this.committed !== HOME_BATCH_KEY || viewActive);
   }
 
-  /** 完整寫入一批（新增或取代同 key 的合成 search）；成功時記下使用者自己 search 的 `localId` */
-  async show(batch: SimilarBatch, league: string, sort: SimilarOfficialSort = NO_OFFICIAL_SORT) {
-    const outcome = await this.deps.rpc.show(this.showRequest(batch, league, sort));
+  /**
+   * 完整寫入一批（新增或取代同 key 的合成 search）。
+   * 執行中寫入新批次時傳 `recordHomeIf`：成功且它回報這次寫入仍有效時，
+   * 記下官方原本顯示的使用者自己 search 的 `localId`（回到我的搜尋用）；重排與重建不記。
+   */
+  async show(
+    batch: SimilarBatch,
+    league: string,
+    options: { sort?: SimilarOfficialSort; recordHomeIf?(): boolean } = {},
+  ): Promise<boolean> {
+    const request = this.showRequest(batch, league, options.sort ?? NO_OFFICIAL_SORT);
+    const outcome = await this.store.rpc.show(request);
     if (!outcome.ok) return false;
     const previous = outcome.data.previousLocalId;
     if (
+      options.recordHomeIf?.() === true &&
       this.homeLocalId === undefined &&
       previous &&
       !previous.startsWith(SIMILAR_SEARCH_LOCAL_ID_PREFIX)
@@ -114,7 +116,7 @@ export class SyntheticStorePresenter {
     sort: SimilarOfficialSort,
     guards: { stillCurrent(): boolean; canFallBack?(): boolean },
   ): Promise<boolean | 'stale'> {
-    const reorder = this.deps.rpc.reorder;
+    const reorder = this.store.rpc.reorder;
     let ok = false;
     if (reorder && batch.results.length > 0) {
       const outcome = await reorder({
@@ -126,14 +128,14 @@ export class SyntheticStorePresenter {
       ok = outcome.ok;
     }
     if (ok || guards.canFallBack?.() === false) return ok;
-    const shown = await this.show(batch, league, sort);
+    const shown = await this.show(batch, league, { sort });
     return guards.stillCurrent() ? shown : 'stale';
   }
 
   /** 讓官方顯示指定分頁；home 還沒記下使用者自己的 search 時回傳 undefined（沒有可切換的目標） */
   activate(key: string): Promise<RpcOutcome<null>> | undefined {
     const localId = key === HOME_BATCH_KEY ? this.homeLocalId : localIdOf(key);
-    return localId ? this.deps.rpc.activate(localId) : undefined;
+    return localId ? this.store.rpc.activate(localId) : undefined;
   }
 
   /** 移除這些批次的合成 search，並切回使用者自己的 search */
@@ -141,7 +143,7 @@ export class SyntheticStorePresenter {
     const home = this.homeLocalId;
     this.homeLocalId = undefined;
     if (keys.length === 0) return;
-    await this.deps.rpc.restore({
+    await this.store.rpc.restore({
       localIds: keys.map(localIdOf),
       ...(home ? { homeLocalId: home } : {}),
     });
@@ -150,13 +152,13 @@ export class SyntheticStorePresenter {
   /** 官方搜尋已取代顯示中的合成 search：只移除剩下的批次，不切換顯示 */
   async discardBatches(keys: readonly string[]): Promise<void> {
     this.homeLocalId = undefined;
-    if (keys.length > 0) await this.deps.rpc.restore({ localIds: keys.map(localIdOf) });
+    if (keys.length > 0) await this.store.rpc.restore({ localIds: keys.map(localIdOf) });
   }
 
   /** 卸載：官方顯示視為回到使用者自己的搜尋，結果看板恢復 */
   dispose(): void {
     this.committed = HOME_BATCH_KEY;
-    this.deps.visibility.setActive(false);
+    this.store.visibility.setActive(false);
   }
 
   private showRequest(
@@ -166,7 +168,7 @@ export class SyntheticStorePresenter {
   ): SimilarShowBatchRequest {
     return {
       localId: localIdOf(batch.key),
-      realm: this.deps.version === 'poe2' ? 'poe2' : 'pc',
+      realm: this.version === 'poe2' ? 'poe2' : 'pc',
       league,
       searchId: batch.searchId ?? this.runSearchId ?? batch.key,
       items: batch.results.map((result) => result.entry as unknown as SimilarBatchItem),

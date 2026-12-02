@@ -2,8 +2,8 @@ import type {
   SimilarSearchAssets,
   SimilarSearchHost,
   SimilarSearchPage,
+  SimilarSessionRpc,
 } from '@/entrypoints/content/logic/similar-search-host';
-import type { SimilarSessionRpc } from '@/entrypoints/content/logic/similar-search-store-presenter';
 import type { DisposableSimilarTransport } from '@/entrypoints/content/logic/similar-search-transport';
 import type { SimilarBatchVisibility } from '@/utils/similar-search-ids';
 import type { PoeVersion } from '@/utils/trade-context';

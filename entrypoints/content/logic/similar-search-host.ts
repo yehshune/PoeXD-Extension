@@ -17,10 +17,17 @@ import type {
   TierLadder,
   WeaponModePreference,
 } from '@/utils/similar-item-search';
+import type { RpcOutcome } from '@/utils/cross-world-rpc';
 import type { SimilarBatchVisibility } from '@/utils/similar-search-ids';
+import type {
+  SimilarReorderRequest,
+  SimilarRestoreRequest,
+  SimilarRestoreResponse,
+  SimilarShowBatchRequest,
+  SimilarShowBatchResponse,
+} from '@/utils/similar-search-rpc';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
-import type { SimilarSessionRpc } from './similar-search-store-presenter';
 import type { DisposableSimilarTransport } from './similar-search-transport';
 
 export interface SimilarSessionPreferences {
@@ -30,6 +37,14 @@ export interface SimilarSessionPreferences {
   weaponMode: WeaponModePreference;
   /** 防具是否比較防禦屬性；省略時比較 */
   compareDefences?: boolean;
+}
+
+/** 官方 store 的 Cross-World RPC（MAIN world 的 `similar.*` 指令） */
+export interface SimilarSessionRpc {
+  show(request: SimilarShowBatchRequest): Promise<RpcOutcome<SimilarShowBatchResponse>>;
+  activate(localId: string): Promise<RpcOutcome<null>>;
+  reorder?(request: SimilarReorderRequest): Promise<RpcOutcome<null>>;
+  restore(request: SimilarRestoreRequest): Promise<RpcOutcome<SimilarRestoreResponse>>;
 }
 
 export interface SimilarSearchStorePort {

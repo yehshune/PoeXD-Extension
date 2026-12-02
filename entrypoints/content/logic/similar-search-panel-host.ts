@@ -20,11 +20,9 @@ import {
 } from '@/utils/sidebar-viewport-insets';
 import type { PoeVersion } from '@/utils/trade-context';
 import { appendShadowHostStyle } from './shadow-host-style';
-import {
-  HOME_BATCH_KEY,
-  type SimilarSearchSession,
-  type SimilarSessionState,
-} from './similar-search-session';
+import type { SimilarSearchSession } from './similar-search-session';
+import type { SimilarSessionState } from './similar-search-session-state';
+import { HOME_BATCH_KEY } from './similar-search-store-presenter';
 
 export const SIMILAR_PANEL_HOST_TAG = 'poexd-similar-search-panel';
 
