@@ -248,9 +248,28 @@ describe('createTwoColumnLayoutController', () => {
     expect(css).toContain('clamp(280px, 42vh, 460px)');
     expect(css).toContain('text-overflow: ellipsis !important;');
     expect(css).toContain('.wrapper > .logo');
-    expect(css).toContain('padding-top: 8px !important;');
-    expect(css).toContain('#trade > .navigation > .nav-tabs');
-    expect(css).toContain('border-bottom: none !important;');
+    // 雙欄未啟用收合頂部時保留原生 .logo 高度（不可縮成 54px），避免 #trade > .navigation 與左上角 .linkBack 重疊
+    expect(css).toContain(
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) .wrapper > .logo {\n      flex: 0 0 auto !important;\n    }`,
+    );
+    expect(css).not.toContain('max-width: 72px !important;');
+    // 收合頂部時的上緣間距加在 #trade，避免擠壓單欄模式下固定高度 .navigation 與下方搜尋框的原生間距
+    expect(css).toContain(
+      `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([data-poexd-console-result-only="true"]) #trade {\n      padding-top: 8px !important;`,
+    );
+    expect(css).not.toContain(
+      `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([data-poexd-console-result-only="true"]) #trade > .navigation {`,
+    );
+    // 僅雙欄模式隱藏官方導覽列底部的貫穿橫線，單純收合頂部時保留原生底線
+    expect(css).toContain(
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .navigation > .nav-tabs {\n      border-bottom: none !important;`,
+    );
+    expect(css).not.toContain(
+      `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([data-poexd-console-result-only="true"]) #trade > .navigation > .nav-tabs`,
+    );
+    // 雙欄導覽列下方不額外加 margin-bottom，讓「搜尋道具」與下方搜尋框間距貼近官方原生
+    expect(css).toContain('margin-bottom: 0 !important;');
+    expect(css).not.toContain('margin-bottom: 6px !important;');
     expect(css).toContain('border: none !important;');
     expect(css).not.toContain('poexd-two-col-header-tab');
     expect(css).not.toContain('repeat(3, minmax(0, 1fr))');

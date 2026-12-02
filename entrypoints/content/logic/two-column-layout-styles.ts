@@ -131,13 +131,9 @@ export function buildTwoColumnLayoutCss(): string {
       position: relative !important;
     }
 
+    /* 未啟用收合頂部時保留官方原生 .logo 高度，避免雙欄 #trade > .navigation 與左上角絕對定位的 #statusBar／.linkBack 重疊 */
     ${ACTIVE_SCOPE} .wrapper > .logo {
       flex: 0 0 auto !important;
-      height: 54px !important;
-      margin-bottom: 4px !important;
-    }
-    ${ACTIVE_SCOPE} .wrapper > .logo a {
-      max-width: 72px !important;
     }
 
     /* 自動收合頂部官方標頭（單欄／雙欄共用；保留頂部中央官方 Logo，hover Logo 時顯示完整標頭） */
@@ -224,11 +220,12 @@ export function buildTwoColumnLayoutCss(): string {
       transition: opacity 0.16s ease, transform 0.16s ease !important;
     }
 
-    ${HIDE_HEADER_SCOPE} #trade > .navigation {
+    /* 留出頂部收合 Logo 的上緣空間；加在 #trade 而非固定高度 31px 的 .navigation，避免單欄模式擠壓搜尋分頁與搜尋框的原生間距 */
+    ${HIDE_HEADER_SCOPE} #trade {
       padding-top: 8px !important;
     }
 
-    ${HIDE_HEADER_SCOPE} #trade > .navigation > .nav-tabs,
+    /* 僅雙欄模式隱藏官方導覽列底部的貫穿橫線，單純收合頂部時保留原生底線 */
     ${ACTIVE_SCOPE} #trade > .navigation > .nav-tabs {
       border-bottom: none !important;
     }
@@ -280,7 +277,7 @@ export function buildTwoColumnLayoutCss(): string {
       grid-row: 1 !important;
       display: flow-root !important;
       height: auto !important;
-      margin-bottom: 6px !important;
+      margin-bottom: 0 !important;
     }
 
     ${ACTIVE_SCOPE} #trade > .clear,
