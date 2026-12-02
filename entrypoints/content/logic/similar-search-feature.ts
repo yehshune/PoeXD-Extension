@@ -22,6 +22,7 @@ import {
   type Poe1BaseStats,
 } from '@/utils/similar-item-search';
 import { provideSimilarSearchEntry } from '@/utils/similar-search-entry';
+import { pageSimilarBatchVisibility } from '@/utils/similar-search-ids';
 import type { PoeVersion } from '@/utils/trade-context';
 import { isPriceConversionSupported } from '@/utils/trade-realms';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
@@ -314,6 +315,7 @@ export function installSimilarSearch(input: InstallSimilarSearchInput): () => vo
         fetchGate,
       }),
     rpc: similarRpc,
+    batchVisibility: pageSimilarBatchVisibility,
     notify: (message, tone) => dispatchPoeEvent('poexd-toast', { message, tone }),
     translate: (key) => t(`similarSearch.${key}`),
   });

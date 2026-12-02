@@ -1,11 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   SimilarSearchSession,
   type SimilarSessionDeps,
 } from '@/entrypoints/content/logic/similar-search-session';
 import type { DisposableSimilarTransport } from '@/entrypoints/content/logic/similar-search-transport';
 import { createCraftPlanner } from '@/utils/similar-item-search';
-import { setSimilarBatchActive } from '@/utils/similar-search-ids';
 import type { RpcOutcome } from '@/utils/cross-world-rpc';
 import type { SimilarShowBatchRequest, SimilarShowBatchResponse } from '@/utils/similar-search-rpc';
 import { TradeResultCache } from '@/utils/trade-result-cache';
@@ -15,11 +14,10 @@ import {
   chestBenchArtifact,
   craftCandidate,
 } from './helpers/craft-bench-fixtures';
+import { createFakeBatchVisibility } from './helpers/similar-search-fakes';
 import { chestResult, englishStatText } from './helpers/similar-search-fixtures';
 
 const ANCHOR = { top: 10, left: 10, bottom: 40, right: 300 };
-
-afterEach(() => setSimilarBatchActive(false));
 
 /** 1 神聖石 = 150 混沌石；其他通貨沒有匯率 */
 const chaosOf = (currency: string, amount: number): number | undefined =>
@@ -102,6 +100,7 @@ function setup(version: 'poe1' | 'poe2', totals: number[], artifact = chestBench
     loadCraftPlanner,
     createTransport: () => transport,
     rpc,
+    batchVisibility: createFakeBatchVisibility(),
     notify: vi.fn(),
     translate: (key) => key,
   };

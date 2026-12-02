@@ -1,24 +1,22 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   HOME_BATCH_KEY,
   SimilarSearchSession,
   type SimilarSessionDeps,
 } from '@/entrypoints/content/logic/similar-search-session';
 import type { DisposableSimilarTransport } from '@/entrypoints/content/logic/similar-search-transport';
-import {
-  isSimilarBatchActive,
-  isSimilarSearchId,
-  setSimilarBatchActive,
-} from '@/utils/similar-search-ids';
 import { setPropertiesOff } from '@/utils/similar-item-search';
 import { SIMILAR_SEARCH_MISSING, type SimilarShowBatchRequest } from '@/utils/similar-search-rpc';
 import { TradeResultCache } from '@/utils/trade-result-cache';
+import { createFakeBatchVisibility } from './helpers/similar-search-fakes';
 import { chestResult, englishStatText } from './helpers/similar-search-fixtures';
 
 const ANCHOR = { top: 10, left: 10, bottom: 40, right: 300 };
 
-afterEach(() => {
-  setSimilarBatchActive(false);
+let visibility = createFakeBatchVisibility();
+
+beforeEach(() => {
+  visibility = createFakeBatchVisibility();
 });
 
 function setup(totals: number[] = [3, 8], overrides: Partial<SimilarSessionDeps> = {}) {
@@ -62,6 +60,7 @@ function setup(totals: number[] = [3, 8], overrides: Partial<SimilarSessionDeps>
     savePreferences,
     createTransport: () => transport,
     rpc,
+    batchVisibility: visibility,
     notify,
     translate: (key) => key,
     ...overrides,
@@ -498,6 +497,7 @@ describe('SimilarSearchSession', () => {
       loadPriceInDivine: async () => (_currency, amount) => amount,
       createTransport: () => transport,
       rpc,
+      batchVisibility: visibility,
       notify: vi.fn(),
       translate: (key) => key,
     });
@@ -597,6 +597,7 @@ describe('SimilarSearchSession', () => {
         dispose: vi.fn(),
       }),
       rpc,
+      batchVisibility: visibility,
       notify: vi.fn(),
       translate: (key) => key,
     });
@@ -693,10 +694,10 @@ describe('SimilarSearchSession', () => {
     );
     const toHome = session.activate(HOME_BATCH_KEY);
     expect(session.getState().activeKey).toBe(HOME_BATCH_KEY);
-    expect(isSimilarBatchActive()).toBe(true);
+    expect(visibility.active).toBe(true);
     resolveHome({ ok: true, data: null });
     await toHome;
-    expect(isSimilarBatchActive()).toBe(false);
+    expect(visibility.active).toBe(false);
   });
 
   it('切換彙整排序優先走輕量 reorder RPC，失敗時自動退回完整 show-batch；中途切分頁失敗亦回滾 sortMode', async () => {
@@ -740,6 +741,7 @@ describe('SimilarSearchSession', () => {
         dispose: vi.fn(),
       }),
       rpc,
+      batchVisibility: visibility,
       notify: vi.fn(),
       translate: (key) => key,
     });
@@ -828,6 +830,7 @@ describe('SimilarSearchSession', () => {
         dispose: vi.fn(),
       }),
       rpc,
+      batchVisibility: visibility,
       notify,
       translate: (key) => key,
     });
@@ -889,9 +892,9 @@ describe('SimilarSearchSession 與結果看板', () => {
     const { session } = setup();
     await session.open('source', ANCHOR);
     await session.start();
-    expect(isSimilarSearchId('q1')).toBe(true);
-    expect(isSimilarSearchId('q2')).toBe(true);
-    expect(isSimilarSearchId('user-search')).toBe(false);
+    expect(visibility.searchIds.has('q1')).toBe(true);
+    expect(visibility.searchIds.has('q2')).toBe(true);
+    expect(visibility.searchIds.has('user-search')).toBe(false);
   });
 
   it('找相似取回與官方搜尋重複的 id 時保留原本的官方 sourceSearchId', async () => {
@@ -940,20 +943,21 @@ describe('SimilarSearchSession 與結果看板', () => {
       readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
       createTransport,
       rpc,
+      batchVisibility: visibility,
       notify: vi.fn(),
       translate: (key) => key,
     });
-    expect(isSimilarBatchActive()).toBe(false);
+    expect(visibility.active).toBe(false);
     await session.openItem(sanitizedPinnedItem, ANCHOR, 'Covens');
     await session.start();
     expect(createTransport).toHaveBeenCalledWith('Covens');
-    expect(isSimilarBatchActive()).toBe(true);
+    expect(visibility.active).toBe(true);
     await session.activate(HOME_BATCH_KEY);
-    expect(isSimilarBatchActive()).toBe(false);
+    expect(visibility.active).toBe(false);
     await session.activate('strict');
-    expect(isSimilarBatchActive()).toBe(true);
+    expect(visibility.active).toBe(true);
     await session.close();
-    expect(isSimilarBatchActive()).toBe(false);
+    expect(visibility.active).toBe(false);
   });
 
   it('沒有匯率時以過半的同幣別作價格軸：階梯、Pareto 圖與價格排序照常提供', async () => {
@@ -1006,6 +1010,7 @@ describe('SimilarSearchSession 與結果看板', () => {
       readStatus: async () => undefined,
       readPreferences: () => ({ tolerance: 80, scope: 'category', weaponMode: 'auto' }),
       createTransport: () => transport,
+      batchVisibility: visibility,
       rpc: {
         show: vi.fn(async (request: SimilarShowBatchRequest) => ({
           ok: true as const,

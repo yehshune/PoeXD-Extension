@@ -8,7 +8,7 @@
  */
 import type { RpcOutcome } from '@/utils/cross-world-rpc';
 import type { ResultFieldSort, SimilarBatch } from '@/utils/similar-item-search';
-import { markSimilarSearchId, setSimilarBatchActive } from '@/utils/similar-search-ids';
+import type { SimilarBatchVisibility } from '@/utils/similar-search-ids';
 import {
   SIMILAR_SEARCH_LOCAL_ID_PREFIX,
   type SimilarBatchItem,
@@ -42,6 +42,8 @@ export const localIdOf = (key: string): string => `${SIMILAR_SEARCH_LOCAL_ID_PRE
 export interface SyntheticStorePresenterDeps {
   version: PoeVersion;
   rpc: SimilarSessionRpc;
+  /** 結果看板據此略過找相似的 search id、暫停同步過濾官方列 */
+  visibility: SimilarBatchVisibility;
 }
 
 export class SyntheticStorePresenter {
@@ -70,12 +72,12 @@ export class SyntheticStorePresenter {
   noteSearchId(searchId: string | undefined): void {
     if (!searchId) return;
     this.runSearchId ??= searchId;
-    markSimilarSearchId(searchId);
+    this.deps.visibility.markSearchId(searchId);
   }
 
   /** 寫入官方 store 之前先暫停結果看板同步過濾，避免 MutationObserver 藏掉新列 */
   markActive(): void {
-    setSimilarBatchActive(true);
+    this.deps.visibility.setActive(true);
   }
 
   /**
@@ -83,7 +85,7 @@ export class SyntheticStorePresenter {
    * 切進合成批次時立即生效（`viewActive`）；切回使用者搜尋時要等官方確認（committed key 為 home）才恢復。
    */
   syncActive(viewActive: boolean): void {
-    setSimilarBatchActive(this.committed !== HOME_BATCH_KEY || viewActive);
+    this.deps.visibility.setActive(this.committed !== HOME_BATCH_KEY || viewActive);
   }
 
   /** 完整寫入一批（新增或取代同 key 的合成 search）；成功時記下使用者自己 search 的 `localId` */
@@ -154,7 +156,7 @@ export class SyntheticStorePresenter {
   /** 卸載：官方顯示視為回到使用者自己的搜尋，結果看板恢復 */
   dispose(): void {
     this.committed = HOME_BATCH_KEY;
-    setSimilarBatchActive(false);
+    this.deps.visibility.setActive(false);
   }
 
   private showRequest(

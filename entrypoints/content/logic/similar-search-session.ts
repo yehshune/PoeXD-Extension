@@ -41,6 +41,7 @@ import {
   type TierLadder,
   type WeaponModePreference,
 } from '@/utils/similar-item-search';
+import type { SimilarBatchVisibility } from '@/utils/similar-search-ids';
 import { SIMILAR_SEARCH_MISSING } from '@/utils/similar-search-rpc';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
@@ -150,6 +151,8 @@ export interface SimilarSessionDeps {
   locateResult?: (id: string) => boolean;
   createTransport(league: string): DisposableSimilarTransport;
   rpc: SimilarSessionRpc;
+  /** 合成批次在頁面上的可見狀態（結果看板據此略過與暫停） */
+  batchVisibility: SimilarBatchVisibility;
   notify(message: string, tone: 'default' | 'error'): void;
   translate(key: 'notEligible' | 'renderFailed'): string;
   now?: () => number;
@@ -234,7 +237,11 @@ export class SimilarSearchSession {
   private readonly store: SyntheticStorePresenter;
 
   constructor(private readonly deps: SimilarSessionDeps) {
-    this.store = new SyntheticStorePresenter({ version: deps.version, rpc: deps.rpc });
+    this.store = new SyntheticStorePresenter({
+      version: deps.version,
+      rpc: deps.rpc,
+      visibility: deps.batchVisibility,
+    });
   }
 
   getState(): SimilarSessionState {
