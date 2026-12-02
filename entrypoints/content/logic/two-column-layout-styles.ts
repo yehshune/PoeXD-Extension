@@ -6,7 +6,7 @@
  * - 為確保左右獨立捲動區與 PoeXD 側邊欄在 80～100 筆結果下皆維持流暢：
  *   1. 禁止使用 `backdrop-filter: blur(...)`（避免每幀 GPU readback 重繪）。
  *   2. 禁止在捲動容器上使用 `container-type: inline-size`（改由控制器僅於寬度變化時寫入 `data-*` 旗標）。
- *   3. 雙捲動區設 100% 不透明底色、`contain: paint` 與 `overscroll-behavior: contain`（避免對超大內捲動區加 `will-change: scroll-position` 造成 GPU 層重配尖峰）。
+ *   3. 捲動容器套用 `contain` 與 `overscroll-behavior: contain`（避免對超大內捲動區加 `will-change: scroll-position` 造成 GPU 層重配尖峰）；左篩選欄與 sticky `.row.row-total` 採不透明深色底，右欄 `.results` 則維持透明以保留官方結果卡微透背景的視覺質感。
  *   4. 對 `.resultset > .row` 套用 `content-visibility: auto` 與 `contain-intrinsic-block-size: auto ...`，跳過畫面外結果卡的排版與繪製。
  */
 import {
@@ -278,6 +278,9 @@ export function buildTwoColumnLayoutCss(): string {
       display: flow-root !important;
       height: auto !important;
       margin-bottom: 0 !important;
+      /* 預留與右欄 6px 細捲軸等寬的右內距，讓右上角 HISTORY／設定／關於與下方 .row-total 及卡片右緣對齊 */
+      padding-right: 6px !important;
+      box-sizing: border-box !important;
     }
 
     ${ACTIVE_SCOPE} #trade > .clear,
@@ -631,7 +634,7 @@ export function buildTwoColumnLayoutCss(): string {
       display: none !important;
     }
 
-    /* 右欄：不透明底色＋GPU 合成層獨立捲動的搜尋結果區 */
+    /* 右欄：維持透明以還原官方結果卡微透背景質感，搭配 contain: strict 獨立捲動 */
     ${ACTIVE_SCOPE} #trade > #vue3-portal {
       display: contents !important;
     }
@@ -646,15 +649,39 @@ export function buildTwoColumnLayoutCss(): string {
       max-width: none !important;
       max-height: 100% !important;
       margin: 0 !important;
-      padding-right: 4px !important;
+      padding-right: 0 !important;
       box-sizing: border-box !important;
-      background: oklch(0.08 0.004 250) !important;
+      background: transparent !important;
       overflow-y: auto !important;
       overflow-x: hidden !important;
       overscroll-behavior: contain !important;
+      scrollbar-gutter: stable !important;
       contain: strict !important;
-      scrollbar-width: thin !important;
-      scrollbar-color: oklch(0.36 0.01 250) transparent !important;
+    }
+
+    ${ACTIVE_SCOPE} #trade .results:not([${PAGE_GUIDE_MOCK_ATTR}])::-webkit-scrollbar {
+      width: 6px !important;
+      height: 6px !important;
+    }
+
+    ${ACTIVE_SCOPE} #trade .results:not([${PAGE_GUIDE_MOCK_ATTR}])::-webkit-scrollbar-track {
+      background: transparent !important;
+    }
+
+    ${ACTIVE_SCOPE} #trade .results:not([${PAGE_GUIDE_MOCK_ATTR}])::-webkit-scrollbar-thumb {
+      background: oklch(0.36 0.01 250) !important;
+      border-radius: 3px !important;
+    }
+
+    ${ACTIVE_SCOPE} #trade .results:not([${PAGE_GUIDE_MOCK_ATTR}])::-webkit-scrollbar-thumb:hover {
+      background: oklch(0.48 0.014 250) !important;
+    }
+
+    @supports not selector(::-webkit-scrollbar) {
+      ${ACTIVE_SCOPE} #trade .results:not([${PAGE_GUIDE_MOCK_ATTR}]) {
+        scrollbar-width: thin !important;
+        scrollbar-color: oklch(0.36 0.01 250) transparent !important;
+      }
     }
 
     /* 結果頂部總數／排序／看板列：純不透明深色底（避免毛玻璃濾鏡重繪），滿寬固定於右欄頂端，
@@ -718,23 +745,35 @@ export function buildTwoColumnLayoutCss(): string {
     /* 單欄 compact：強制維持 1 列 1 張卡片（防止寬螢幕超過 1840px 時 flex-wrap 誤折成 2 欄） */
     ${buildSingleColumnResultsetCss(`${ACTIVE_SCOPE} #trade .results.compact:not(.two) .resultset`)}
 
-    /* 雙欄 compact-two：還原官方原生 flex-wrap 等高對齊與 1520px 上限（單卡 50%、最高 760px） */
+    /* 雙欄 compact-two：改用 CSS Grid 鎖定左右等寬等高（上限 1520px、單卡最高 760px）；
+       停用此模式的 content-visibility 避免雙卡並排捲動時高度重算抖動，並讓 .row.controls（「讀取更多」）橫跨雙欄 */
     ${WIDE_RESULTS_SCOPE} #trade .results.two .resultset {
-      display: flex !important;
-      flex-direction: row !important;
-      flex-wrap: wrap !important;
+      display: grid !important;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
       align-items: stretch !important;
       width: 100% !important;
       max-width: 1520px !important;
       margin: 0 auto 12px !important;
     }
-    ${WIDE_RESULTS_SCOPE} #trade .results.two .resultset > .row {
-      flex: 0 0 50% !important;
-      width: 50% !important;
+    ${WIDE_RESULTS_SCOPE} #trade .results.two .resultset > .row:not(.controls) {
+      width: 100% !important;
       max-width: 760px !important;
+      min-width: 0 !important;
       box-sizing: border-box !important;
       margin-left: 0 !important;
       margin-right: 0 !important;
+      content-visibility: visible !important;
+      contain: layout style !important;
+    }
+    ${WIDE_RESULTS_SCOPE} #trade .results.two .resultset > .row.controls {
+      grid-column: 1 / -1 !important;
+      width: 100% !important;
+      max-width: none !important;
+      box-sizing: border-box !important;
+      margin-left: 0 !important;
+      margin-right: 0 !important;
+      border-left: none !important;
+      content-visibility: visible !important;
     }
 
     /* 右欄窄於 1060px 時，compact-two 自動退回單欄避免卡片過擠 */
@@ -796,7 +835,8 @@ export function buildTwoColumnLayoutCss(): string {
     ${ACTIVE_SCOPE} #trade > .top > .${TWO_COLUMN_SPLITTER_CLASS} {
       position: absolute !important;
       top: 0 !important;
-      right: -${Math.floor(TWO_COLUMN_COLUMN_GAP / 2) + 4}px !important;
+      /* 拉桿寬度為 gap + 4px；中心對準 gap 正中央（+gap/2）時右緣位於 +(gap + 2) */
+      right: -${TWO_COLUMN_COLUMN_GAP + 2}px !important;
       width: ${TWO_COLUMN_COLUMN_GAP + 4}px !important;
       height: 100% !important;
       cursor: col-resize !important;

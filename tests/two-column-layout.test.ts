@@ -235,6 +235,11 @@ describe('createTwoColumnLayoutController', () => {
     expect(css).toContain('contain: strict !important;');
     // 雙欄 .results 容器與離屏虛擬化必須排除導覽示意卡，避免 contain: strict 讓示意卡塌陷成 0px
     expect(css).toContain('#trade .results:not([data-poexd-guide-mock]) {');
+    expect(css).toContain('background: transparent !important;');
+    expect(css).toContain('padding-right: 0 !important;');
+    expect(css).toContain('scrollbar-gutter: stable !important;');
+    expect(css).toContain('::-webkit-scrollbar {\n      width: 6px !important;');
+    expect(css).toContain('padding-right: 6px !important;');
     expect(css).toContain('#trade .results:not([data-poexd-guide-mock]) .resultset > .row');
     expect(css).toContain('display: flow-root !important;');
     expect(css).toContain('height: 100vh !important;');
@@ -247,6 +252,9 @@ describe('createTwoColumnLayoutController', () => {
     expect(css).toContain('.search-advanced-items.exchange > .search-advanced-pane');
     expect(css).toContain('.resultset.exchange > .row.exchange');
     expect(css).toContain('align-items: stretch !important;');
+    expect(css).toContain('grid-template-columns: repeat(2, minmax(0, 1fr)) !important;');
+    expect(css).toContain('content-visibility: visible !important;');
+    expect(css).toContain('.results.two .resultset > .row.controls');
     expect(css).toContain('max-width: 760px !important;');
     expect(css).toContain('clamp(280px, 42vh, 460px)');
     expect(css).toContain('text-overflow: ellipsis !important;');
@@ -273,6 +281,8 @@ describe('createTwoColumnLayoutController', () => {
     // 雙欄導覽列下方不額外加 margin-bottom，讓「搜尋道具」與下方搜尋框間距貼近官方原生
     expect(css).toContain('margin-bottom: 0 !important;');
     expect(css).not.toContain('margin-bottom: 6px !important;');
+    // 分隔線拉桿（寬 gap + 4 = 16px）中心對齊 12px 欄距正中央（right: -14px）
+    expect(css).toContain('right: -14px !important;');
     expect(css).toContain('border: none !important;');
     expect(css).not.toContain('poexd-two-col-header-tab');
     expect(css).not.toContain('repeat(3, minmax(0, 1fr))');
