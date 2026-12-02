@@ -11,7 +11,13 @@ import type {
   ResultModHighlightColor,
   ResultModHighlightStyle,
 } from '@/utils/preferences-contract';
-import { ensureResultEnhancementStyles } from '@/entrypoints/content/logic/result-enhancement-styles';
+import {
+  RESULT_MOD_QUICK_FILTER_HOST_CLASS,
+  RESULT_MOD_QUICK_FILTER_OFFSET_VAR,
+  RESULT_MOD_RANGES_ATTR,
+  ensureResultEnhancementStyles,
+} from '@/entrypoints/content/logic/result-enhancement-styles';
+import { resolveQuickFilterActionsOffsetPx } from '@/entrypoints/content/logic/result-mod-quick-filter';
 import { SIDEBAR_LAYOUT_TRANSITION_MS } from '@/utils/sidebar-motion';
 import {
   SIDEBAR_INSET_LEFT_ATTR,
@@ -191,7 +197,11 @@ watch(featureKey, () => {
   ensureResultEnhancementStyles();
 });
 
-const mockAttrs = { [PAGE_GUIDE_MOCK_ATTR]: '' };
+const mockAttrs = computed(() => ({
+  [PAGE_GUIDE_MOCK_ATTR]: '',
+  ...(props.features.enableResultModRanges ? { [RESULT_MOD_RANGES_ATTR]: 'on' } : {}),
+}));
+const quickFilterFallbackOffset = computed(() => `${resolveQuickFilterActionsOffsetPx(null)}px`);
 const revealAttrs = { [PAGE_GUIDE_REVEAL_ATTR]: '' };
 const highlightAttrs = computed(() => ({
   ...(props.highlightStyle ? { [RESULT_MOD_HIGHLIGHT_STYLE_ATTR]: props.highlightStyle } : {}),
@@ -224,7 +234,11 @@ const highlightAttrs = computed(() => ({
         v-bind="mockAttrs"
         class="results"
         :class="{ compact: effectiveCompact }"
-        style="width: 100%; margin: 0"
+        :style="{
+          width: '100%',
+          margin: 0,
+          [RESULT_MOD_QUICK_FILTER_OFFSET_VAR]: quickFilterFallbackOffset,
+        }"
       >
         <div :key="featureKey" class="resultset">
           <div class="row" v-bind="revealAttrs">
@@ -347,8 +361,9 @@ const highlightAttrs = computed(() => ({
                   <div
                     v-for="mod in mods"
                     :key="mod.key"
-                    class="item-mod item-mod--explicit poexd-result-mod-host"
+                    class="item-mod item-mod--explicit"
                     :class="{
+                      [RESULT_MOD_QUICK_FILTER_HOST_CLASS]: features.enableResultModQuickFilter,
                       'poexd-filter-mod-highlight':
                         mod.highlight && features.enableResultModHighlight,
                     }"

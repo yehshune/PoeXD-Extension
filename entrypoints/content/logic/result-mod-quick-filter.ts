@@ -8,6 +8,7 @@ import {
   RESULT_MOD_QUICK_FILTER_BUTTON_CLASS,
   RESULT_MOD_QUICK_FILTER_GROUP_ATTR,
   RESULT_MOD_QUICK_FILTER_HOST_CLASS,
+  RESULT_MOD_QUICK_FILTER_OFFSET_VAR,
   ensureResultEnhancementStyle,
   removeResultEnhancementStyle,
 } from './result-enhancement-styles';
@@ -23,6 +24,23 @@ const ROW_SELECTOR = `${TRADE_RESULTS_SELECTOR} .row[data-id], ${TRADE_RESULTS_S
 const MOD_FIELD_SELECTOR = '[data-field^="stat."]';
 const STAT_FIELD_PREFIX = 'stat.';
 const STAT_ID_ATTR = 'data-poexd-stat-id';
+/** 右側 6px 邊距 + 與官方 P/S 標籤之間保留 6px 間距 */
+const QUICK_FILTER_OFFSET_EXTRA_PX = 12;
+const QUICK_FILTER_FALLBACK_OFFSET_CJK_PX = 78;
+const QUICK_FILTER_FALLBACK_OFFSET_WIDE_PX = 102;
+
+/** 依按鈕實際寬度計算推開官方 `.lc.l`／`.lc.r` 所需偏移；未排版環境（寬度 0）依按鈕字數回退 */
+export function resolveQuickFilterActionsOffsetPx(actions: HTMLElement | null): number {
+  const measured = actions?.getBoundingClientRect?.().width ?? 0;
+  if (measured > 0) {
+    return Math.ceil(measured) + QUICK_FILTER_OFFSET_EXTRA_PX;
+  }
+  const andText = t('resultModQuickFilter.andButton');
+  const notText = t('resultModQuickFilter.notButton');
+  return andText.length + notText.length > 4
+    ? QUICK_FILTER_FALLBACK_OFFSET_WIDE_PX
+    : QUICK_FILTER_FALLBACK_OFFSET_CJK_PX;
+}
 
 function extractStatId(fieldValue: string | null): string | null {
   if (!fieldValue || !fieldValue.startsWith(STAT_FIELD_PREFIX)) return null;
@@ -75,6 +93,9 @@ export class ResultModQuickFilterAdapter {
 
   refreshLocale(): void {
     this.syncButtonsLocale(this.port.doc);
+    if (this.isActive()) {
+      this.syncActionsOffset();
+    }
   }
 
   apply(root?: Element): void {
@@ -86,6 +107,7 @@ export class ResultModQuickFilterAdapter {
     for (const row of this.collectTargetRows(root)) {
       this.applyToRow(row);
     }
+    this.syncActionsOffset();
   }
 
   cleanup(): void {
@@ -97,6 +119,18 @@ export class ResultModQuickFilterAdapter {
   private applyAll(): void {
     ensureResultEnhancementStyle('mod-quick-filter', this.port.doc);
     this.port.doc.querySelectorAll(ROW_SELECTOR).forEach((row) => this.applyToRow(row));
+    this.syncActionsOffset();
+  }
+
+  private syncActionsOffset(): void {
+    const sample = this.port.doc.querySelector<HTMLElement>(
+      `${TRADE_RESULTS_SELECTOR} .${RESULT_MOD_QUICK_FILTER_ACTIONS_CLASS}`,
+    );
+    const offsetPx = resolveQuickFilterActionsOffsetPx(sample);
+    this.port.doc.documentElement?.style.setProperty(
+      RESULT_MOD_QUICK_FILTER_OFFSET_VAR,
+      `${offsetPx}px`,
+    );
   }
 
   private clearAllInjected(): void {
@@ -106,6 +140,7 @@ export class ResultModQuickFilterAdapter {
     this.port.doc
       .querySelectorAll(`${TRADE_RESULTS_SELECTOR} .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}`)
       .forEach((el) => el.classList.remove(RESULT_MOD_QUICK_FILTER_HOST_CLASS));
+    this.port.doc.documentElement?.style.removeProperty(RESULT_MOD_QUICK_FILTER_OFFSET_VAR);
   }
 
   private collectTargetRows(root?: Element): Element[] {

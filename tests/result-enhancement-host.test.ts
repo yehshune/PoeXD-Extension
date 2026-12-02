@@ -16,10 +16,13 @@ import {
   RESULT_MOD_QUICK_FILTER_ACTIONS_CLASS,
   RESULT_MOD_QUICK_FILTER_BUTTON_CLASS,
   RESULT_MOD_QUICK_FILTER_HOST_CLASS,
+  RESULT_MOD_QUICK_FILTER_OFFSET_VAR,
+  RESULT_MOD_RANGES_ATTR,
   RESULT_PIN_BUTTON_CLASS,
   RESULT_PINNED_ROW_CLASS,
   RESULT_POB_COPY_BUTTON_CLASS,
 } from '@/entrypoints/content/logic/result-enhancement-styles';
+import { resolveQuickFilterActionsOffsetPx } from '@/entrypoints/content/logic/result-mod-quick-filter';
 import { resetI18nStateForTests, setActiveDisplayLocale } from '@/utils/i18n';
 import { RESULT_MOD_ENGLISH_SUBTITLE_CLASS } from '@/utils/market-result-translator';
 import type { PinnedItemClient } from '@/utils/pinned-item-client';
@@ -799,6 +802,78 @@ describe('ResultEnhancementHost', () => {
     mountTradeDom(makeRowHtml('m2'));
     await exchangeHarness.host.applyPreferences(makePrefs({ enableResultModQuickFilter: true }));
     expect(document.querySelectorAll(`.${RESULT_MOD_QUICK_FILTER_ACTIONS_CLASS}`)).toHaveLength(0);
+  });
+
+  it('詞綴快篩依實際按鈕寬度／語系更新推開偏移變數，停用與清理時移除', async () => {
+    const harness = createFakeHostHarness();
+    activeHost = harness.host;
+    mountTradeDom(makeRowHtml('m-offset'), { compact: true });
+
+    setActiveDisplayLocale('zh-TW');
+    await harness.host.applyPreferences(makePrefs({ enableResultModQuickFilter: true }));
+
+    const styleEl = document.getElementById('poexd-result-mod-quick-filter-style');
+    expect(styleEl?.textContent).toContain(`var(${RESULT_MOD_QUICK_FILTER_OFFSET_VAR}, 78px)`);
+    expect(styleEl?.textContent).not.toContain('112px');
+    expect(
+      document.documentElement.style.getPropertyValue(RESULT_MOD_QUICK_FILTER_OFFSET_VAR),
+    ).toBe('78px');
+
+    // 切換成英文（+AND / +NOT）後自動更新為較寬的回退值
+    setActiveDisplayLocale('en');
+    await harness.host.applyPreferences(makePrefs({ enableResultModQuickFilter: true }));
+    expect(
+      document.documentElement.style.getPropertyValue(RESULT_MOD_QUICK_FILTER_OFFSET_VAR),
+    ).toBe('102px');
+
+    // 有實際量測寬度時以 ceil(width) + 12 精準計算
+    const sample = document.querySelector<HTMLElement>(
+      `.${RESULT_MOD_QUICK_FILTER_ACTIONS_CLASS}`,
+    )!;
+    vi.spyOn(sample, 'getBoundingClientRect').mockReturnValue({
+      width: 65.78,
+      height: 19,
+      top: 0,
+      left: 0,
+      right: 65.78,
+      bottom: 19,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    expect(resolveQuickFilterActionsOffsetPx(sample)).toBe(78);
+
+    // 停用時移除 CSS 變數
+    await harness.host.applyPreferences(makePrefs({ enableResultModQuickFilter: false }));
+    expect(
+      document.documentElement.style.getPropertyValue(RESULT_MOD_QUICK_FILTER_OFFSET_VAR),
+    ).toBe('');
+  });
+
+  it('常駐顯示詞綴階級與數值範圍（enableResultModRanges）可即時切換並於清理時復原', async () => {
+    const harness = createFakeHostHarness();
+    activeHost = harness.host;
+    mountTradeDom(makeRowHtml('m-ranges'), { compact: true });
+
+    // 預設關閉：不設屬性也不注入樣式
+    await harness.host.applyPreferences(makePrefs({ enableResultModRanges: false }));
+    expect(document.documentElement.getAttribute(RESULT_MOD_RANGES_ATTR)).toBeNull();
+    expect(document.getElementById('poexd-result-mod-ranges-style')).toBeNull();
+
+    // 開啟：設 data 屬性並注入樣式（展開 .lc.l .d）
+    await harness.host.applyPreferences(makePrefs({ enableResultModRanges: true }));
+    expect(document.documentElement.getAttribute(RESULT_MOD_RANGES_ATTR)).toBe('on');
+    const styleEl = document.getElementById('poexd-result-mod-ranges-style');
+    expect(styleEl?.textContent).toContain('.item-mod > .lc.l .d');
+    expect(styleEl?.textContent).toContain('display: inline !important');
+    expect(styleEl?.textContent).toContain(
+      '.item-mod:is(:hover, [data-poexd-guide-reveal]):not(.poexd-filter-mod-highlight) > .lc.l',
+    );
+
+    // 關閉與清理皆會移除屬性與樣式
+    await harness.host.applyPreferences(makePrefs({ enableResultModRanges: false }));
+    expect(document.documentElement.getAttribute(RESULT_MOD_RANGES_ATTR)).toBeNull();
+    expect(document.getElementById('poexd-result-mod-ranges-style')).toBeNull();
   });
 
   it('無結果列或缺少 .row.row-total 時不掛載排序工具列，有結果與 .row.row-total 後才掛載且清空後移除', async () => {

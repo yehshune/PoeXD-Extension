@@ -29,6 +29,7 @@ describe('Preferences module interface', () => {
       enableResultExternalLinks: true,
       enableResultModHighlight: true,
       enableResultModQuickFilter: true,
+      enableResultModRanges: false,
       enableResultPobCopy: true,
       enableResultSimilarSearch: true,
       enableSearchTilde: true,

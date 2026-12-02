@@ -179,6 +179,12 @@ export const RESULT_ROW_DOM: readonly DomCheck[] = [
     offline: false,
   },
   {
+    id: 'row-mod-range',
+    selector: '.item-mod > .lc.l .d',
+    usedBy: 'result-mod-ranges（常駐顯示詞綴階級與數值範圍）',
+    offline: false,
+  },
+  {
     id: 'row-price-field',
     selector: '[data-field="price"]',
     usedBy: 'result-price-presenter, result-sort-controller',

@@ -199,6 +199,10 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.resultModQuickFilter.infoAria': 'Result Affix Quick Filter info',
   'settings.resultModQuickFilter.tooltip':
     'Show +AND / +NOT buttons when hovering result affixes to quickly add the mod to filters without auto-searching',
+  'settings.resultModRanges.label': 'Always Show Affix Tiers & Ranges',
+  'settings.resultModRanges.infoAria': 'Always Show Affix Tiers & Ranges info',
+  'settings.resultModRanges.tooltip':
+    'Keep prefix/suffix tiers (P/S) and numerical roll ranges (e.g. [33—37]) visible next to every result affix without hovering each line',
   'settings.resultExternalLinks.label': 'PoEDB Link',
   'settings.resultExternalLinks.infoAria': 'PoEDB Link info',
   'settings.resultExternalLinks.tooltip':
@@ -363,6 +367,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Highlight affixes on search results matching your filters',
   'popup.module.enableResultModQuickFilter.description':
     'Hover result affixes to quickly add to AND / NOT filters',
+  'popup.module.enableResultModRanges.description':
+    'Always show affix tiers and numerical roll ranges on search results',
   'popup.module.enableResultExternalLinks.description':
     'Open the PoEDB page of an item from search results',
   'popup.module.enableResultSimilarSearch.description':

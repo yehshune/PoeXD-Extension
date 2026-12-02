@@ -210,6 +210,8 @@ export interface Preferences {
   enableResultExternalLinks: boolean;
   enableResultModHighlight: boolean;
   enableResultModQuickFilter: boolean;
+  /** 結果列詞綴常駐顯示官方前後綴階級與數值範圍（`.lc.l .d`），不需逐行懸停 */
+  enableResultModRanges: boolean;
   enableResultPobCopy: boolean;
   /** 結果列左上角的「相似」按鈕（找相似，ADR-0020）；釘選物品與 Result Board 的入口不受影響 */
   enableResultSimilarSearch: boolean;
@@ -526,6 +528,11 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     default: true,
     validate: isBoolean,
     legacyVersionedGlobal: true,
+  },
+  enableResultModRanges: {
+    scope: 'global',
+    default: false,
+    validate: isBoolean,
   },
   enableResultPobCopy: {
     scope: 'global',

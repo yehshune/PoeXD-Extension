@@ -66,6 +66,14 @@ export const RESULT_TOGGLE_ROWS: readonly SettingsToggleRow[] = Object.freeze([
     guideTarget: 'result-mod',
   },
   {
+    id: 'enable-result-mod-ranges',
+    key: 'enableResultModRanges',
+    labelKey: 'settings.resultModRanges.label',
+    detailsKey: 'settings.resultModRanges.tooltip',
+    keywordsKey: 'popup.module.enableResultModRanges.description',
+    guideTarget: 'result-mod-ranges',
+  },
+  {
     id: 'enable-result-similar-search',
     key: 'enableResultSimilarSearch',
     labelKey: 'settings.resultSimilarSearch.label',

@@ -1,5 +1,5 @@
 /**
- * 統一管理所有 9 個結果增強 `<style>` 註冊與清理。
+ * 統一管理所有結果增強 `<style>` 註冊與清理。
  *
  * 顏色一律用 oklch()（主題契約不允許原始 hex 色碼）。
  * 清理一律透過 `removeTradeResultStyle` 保護導覽示意結果列。
@@ -7,7 +7,7 @@
 import { RESULT_MOD_ENGLISH_SUBTITLE_CLASS } from '@/utils/market-result-translator';
 import { PAGE_GUIDE_REVEAL_ATTR } from '@/utils/page-guide-reveal';
 import { buildResultModHighlightCss } from '@/utils/result-mod-highlight';
-import { removeTradeResultStyle } from '@/utils/trade-results-root';
+import { PAGE_GUIDE_MOCK_ATTR, removeTradeResultStyle } from '@/utils/trade-results-root';
 import { SIMILAR_SEARCH_BUTTON_CSS, SIMILAR_SEARCH_MARKS_CSS } from './similar-search-styles';
 
 export const RESULT_LEFT_ACTIONS_CLASS = 'poexd-left-actions';
@@ -22,6 +22,8 @@ export const RESULT_MOD_QUICK_FILTER_HOST_CLASS = 'poexd-result-mod-host';
 export const RESULT_MOD_QUICK_FILTER_ACTIONS_CLASS = 'poexd-result-mod-actions';
 export const RESULT_MOD_QUICK_FILTER_BUTTON_CLASS = 'poexd-result-mod-btn';
 export const RESULT_MOD_QUICK_FILTER_GROUP_ATTR = 'data-poexd-quick-group';
+export const RESULT_MOD_QUICK_FILTER_OFFSET_VAR = '--poexd-result-mod-quick-filter-offset';
+export const RESULT_MOD_RANGES_ATTR = 'data-poexd-result-mod-ranges';
 
 /** Lucide `pin` 的 path（與 Sidebar 導覽列的 `Pin` 圖示相同；注入頁面的 DOM 不能用 Vue 元件） */
 export const PIN_ICON_PATHS = [
@@ -44,6 +46,7 @@ export type ResultEnhancementStyleKey =
   | 'external-links'
   | 'mod-highlight'
   | 'mod-quick-filter'
+  | 'mod-ranges'
   | 'price-comparison'
   | 'item-normalizer'
   | 'sort-controls';
@@ -52,6 +55,54 @@ interface StyleEntry {
   readonly id: string;
   readonly content: string;
   readonly legacyIds?: readonly string[];
+}
+
+function buildResultModRangesCss(): string {
+  const scope = (resultsVariant: string, tail: string) =>
+    `html[${RESULT_MOD_RANGES_ATTR}="on"] #trade .results${resultsVariant}:not([${PAGE_GUIDE_MOCK_ATTR}]) ${tail},
+      #trade .results${resultsVariant}[${PAGE_GUIDE_MOCK_ATTR}][${RESULT_MOD_RANGES_ATTR}="on"] ${tail}`;
+  const fadeBackdrop = (direction: 'right' | 'left') =>
+    `linear-gradient(to ${direction}, transparent 0%, oklch(0.14 0 0 / 0.92) 10px, oklch(0.14 0 0 / 0.92) 100%)`;
+  const inactiveMod = `.item-mod:not(:hover):not([${PAGE_GUIDE_REVEAL_ATTR}]):not(.poexd-filter-mod-highlight)`;
+  const activeMod = `.item-mod:is(:hover, [${PAGE_GUIDE_REVEAL_ATTR}])`;
+  const activeBackdropMod = `${activeMod}:not(.poexd-filter-mod-highlight)`;
+
+  return `
+      ${scope('', '.item-mod > .lc.l')} {
+        opacity: 1 !important;
+        visibility: visible !important;
+        white-space: nowrap !important;
+      }
+
+      ${scope('', '.item-mod > .lc.l .d')} {
+        display: inline !important;
+        opacity: 0.78 !important;
+      }
+
+      ${scope('', `${activeMod} > .lc.l .d`)} {
+        opacity: 1 !important;
+      }
+
+      ${scope('.compact', `${inactiveMod} > .lc.l`)} {
+        padding-left: 12px !important;
+        background: ${fadeBackdrop('right')} !important;
+      }
+
+      ${scope('.compact', `${activeBackdropMod} > .lc.l`)} {
+        padding-left: 5px !important;
+        background: oklch(0.14 0 0 / 0.96) !important;
+      }
+
+      ${scope(':not(.compact)', `${inactiveMod} > .lc.l`)} {
+        padding-right: 12px !important;
+        background: ${fadeBackdrop('left')} !important;
+      }
+
+      ${scope(':not(.compact)', `${activeBackdropMod} > .lc.l`)} {
+        padding-right: 5px !important;
+        background: oklch(0.14 0 0 / 0.96) !important;
+      }
+    `;
 }
 
 const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
@@ -248,12 +299,12 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
 
       #trade .results.compact .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}:hover > .lc.l,
       #trade .results.compact .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}[${PAGE_GUIDE_REVEAL_ATTR}] > .lc.l {
-        right: 112px !important;
+        right: var(${RESULT_MOD_QUICK_FILTER_OFFSET_VAR}, 78px) !important;
       }
 
       #trade .results:not(.compact) .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}:hover > .lc.r,
       #trade .results:not(.compact) .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}[${PAGE_GUIDE_REVEAL_ATTR}] > .lc.r {
-        right: 112px !important;
+        right: var(${RESULT_MOD_QUICK_FILTER_OFFSET_VAR}, 78px) !important;
       }
 
       .${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS} {
@@ -307,6 +358,10 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
         cursor: progress !important;
       }
     `,
+  },
+  'mod-ranges': {
+    id: 'poexd-result-mod-ranges-style',
+    content: buildResultModRangesCss(),
   },
   'price-comparison': {
     id: 'poexd-price-comparison-style',
@@ -628,6 +683,7 @@ const PAGE_GUIDE_STYLE_KEYS: readonly ResultEnhancementStyleKey[] = [
   'external-links',
   'mod-highlight',
   'mod-quick-filter',
+  'mod-ranges',
   'price-comparison',
 ];
 
@@ -666,7 +722,7 @@ export function removeAllResultEnhancementStyles(doc?: Document): void {
 }
 
 /**
- * 一次注入導覽示意結果列所需的 8 組結果強化樣式。
+ * 一次注入導覽示意結果列所需的結果強化樣式。
  * 導覽的示意結果列在還沒搜尋過的頁面上也要長得和真的一樣。
  */
 export function ensureResultEnhancementStyles(doc?: Document): void {

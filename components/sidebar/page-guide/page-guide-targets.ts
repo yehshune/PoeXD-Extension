@@ -85,6 +85,11 @@ export const PAGE_GUIDE_TARGETS = {
     ],
     needs: 'results',
   },
+  'result-mod-ranges': {
+    scope: 'page',
+    selectors: [`${RESULT_ROW} .item-mod > .lc.l`, `${RESULT_ROW} [data-field^="stat."]`],
+    needs: 'results',
+  },
   'result-similar-search': {
     scope: 'page',
     selectors: [`${RESULT_ROW} .poexd-similar-btn`],

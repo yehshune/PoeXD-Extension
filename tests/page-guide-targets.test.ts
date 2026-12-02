@@ -172,6 +172,32 @@ describe('findPageGuideElement', () => {
       })?.id,
     ).toBe('revealed-actions');
   });
+
+  it('points result-mod-ranges at .item-mod > .lc.l instead of quick-filter action buttons', () => {
+    document.body.innerHTML = `
+      <div id="trade">
+        <div class="results">
+          <div class="row" data-id="r1">
+            <div class="item-mod poexd-result-mod-host" data-poexd-guide-reveal>
+              <span data-field="stat.explicit.stat_1">+37 敏捷</span>
+              <span class="lc l su" id="tier-and-range">S5<span class="d">&nbsp;[33—37]</span></span>
+              <span class="poexd-result-mod-actions" id="revealed-actions"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    document
+      .querySelectorAll('[data-field], .lc.l, .poexd-result-mod-actions')
+      .forEach((el) => setVisible(el, true));
+
+    expect(
+      findPageGuideElement(getPageGuideTarget('result-mod-ranges'), {
+        page: document,
+        sidebar: null,
+      })?.id,
+    ).toBe('tier-and-range');
+  });
 });
 
 describe('page guide tour', () => {

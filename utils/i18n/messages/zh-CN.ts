@@ -195,6 +195,10 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.resultModQuickFilter.infoAria': '结果词缀快筛说明',
   'settings.resultModQuickFilter.tooltip':
     '鼠标悬停于搜索结果词缀时，在右侧显示 +和 / +不 按钮快速加入筛选（仅带入词缀、不自动搜索）',
+  'settings.resultModRanges.label': '常驻显示词缀阶级与数值范围',
+  'settings.resultModRanges.infoAria': '常驻显示词缀阶级与数值范围说明',
+  'settings.resultModRanges.tooltip':
+    '在搜索结果的每条词缀旁直接显示前后缀阶级（P／S）与数值范围（如 [33—37]），无需逐行悬停即可查看浮动区间',
   'settings.resultExternalLinks.label': 'PoEDB 链接',
   'settings.resultExternalLinks.infoAria': 'PoEDB 链接说明',
   'settings.resultExternalLinks.tooltip':
@@ -339,6 +343,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'popup.module.enablePriceComparison.description': '搜索结果列表的通货价格实时汇率换算',
   'popup.module.enableResultModHighlight.description': '搜索结果中符合筛选条件的词缀样式高亮',
   'popup.module.enableResultModQuickFilter.description': '悬停结果词缀右侧快速加入 和 / 不 筛选',
+  'popup.module.enableResultModRanges.description': '结果列常驻显示前后缀阶级与数值浮动范围',
   'popup.module.enableResultExternalLinks.description': '搜索结果一键打开物品的 PoEDB 页面',
   'popup.module.enableResultSimilarSearch.description': '搜索结果一键找相似的稀有装备',
   'popup.module.enableResultPobCopy.description': '搜索结果一键复制英文 PoB 物品文字',

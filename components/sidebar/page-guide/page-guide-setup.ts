@@ -1,5 +1,5 @@
 import type { I18nKey } from '@/utils/i18n';
-import type { DisplayLocalePreference } from '@/utils/preferences-contract';
+import { DEFAULT_PREFERENCES, type DisplayLocalePreference } from '@/utils/preferences-contract';
 import type { PageGuideDemoFocus } from './page-guide-tour';
 
 /** 結果列示意裡可以直接開關的功能（偏好設定 key） */
@@ -10,6 +10,7 @@ export type ResultFeatureKey =
   | 'enableResultExternalLinks'
   | 'enableResultModHighlight'
   | 'enableResultModQuickFilter'
+  | 'enableResultModRanges'
   | 'enablePriceComparison';
 
 export type ResultFeatureFlags = Readonly<Record<ResultFeatureKey, boolean>>;
@@ -21,15 +22,21 @@ export const RESULT_FEATURE_KEYS: readonly ResultFeatureKey[] = Object.freeze([
   'enableResultExternalLinks',
   'enableResultModHighlight',
   'enableResultModQuickFilter',
+  'enableResultModRanges',
   'enablePriceComparison',
 ]);
 
-/** 從偏好設定讀出結果列功能開關；只有明確關閉（false）才算關閉，與側欄模組的規則一致 */
+/** 從偏好設定讀出結果列功能開關；未提供時沿用 DEFAULT_PREFERENCES 的預設值 */
 export function readResultFeatures(
   preferences: Readonly<Partial<Record<ResultFeatureKey, unknown>>>,
 ): ResultFeatureFlags {
   return Object.freeze(
-    Object.fromEntries(RESULT_FEATURE_KEYS.map((key) => [key, preferences[key] !== false])),
+    Object.fromEntries(
+      RESULT_FEATURE_KEYS.map((key) => [
+        key,
+        typeof preferences[key] === 'boolean' ? preferences[key] : DEFAULT_PREFERENCES[key],
+      ]),
+    ),
   ) as ResultFeatureFlags;
 }
 
@@ -68,6 +75,7 @@ export const RESULT_FEATURE_TOGGLES: Readonly<
   mods: [
     { key: 'enableResultModHighlight', labelKey: 'settings.resultModHighlight.label' },
     { key: 'enableResultModQuickFilter', labelKey: 'settings.resultModQuickFilter.label' },
+    { key: 'enableResultModRanges', labelKey: 'settings.resultModRanges.label' },
   ],
   price: [{ key: 'enablePriceComparison', labelKey: 'settings.priceComparison.label' }],
 });

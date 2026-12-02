@@ -5,7 +5,7 @@
  * - 單次解析 `/fetch` 回應並寫入 `TradeResultCache`
  * - 集中持有 `pageMode`、`pageRole`、`activeSearchId`、`MutationObserver` 與 rAF 批次排程
  * - 統一透過 `ResultEnhancementHostPort` 隔離所有外部副作用
- * - 驅動 8 個內部結果增強 adapter，並在模式切換與釋放時一致清理
+ * - 驅動各結果增強 adapter，並在模式切換與釋放時一致清理
  */
 import { parsePoeFetchResultBatch } from '@/utils/event-contracts';
 import type { TradePageRole } from '@/utils/live-search-contract';
@@ -25,6 +25,7 @@ import { ResultExternalLinksAdapter } from './result-external-links';
 import { ResultItemNormalizerAdapter } from './result-item-normalizer';
 import { ResultModHighlighterAdapter } from './result-mod-highlighter';
 import { ResultModQuickFilterAdapter } from './result-mod-quick-filter';
+import { ResultModRangesAdapter } from './result-mod-ranges';
 import { ResultPinButtonAdapter } from './result-pin-button';
 import { ResultPobCopyAdapter } from './result-pob-copy';
 import {
@@ -85,6 +86,7 @@ export class ResultEnhancementHost {
   private readonly normalizerAdapter: ResultItemNormalizerAdapter;
   private readonly sortAdapter: ResultSortControllerAdapter;
   private readonly modQuickFilterAdapter: ResultModQuickFilterAdapter;
+  private readonly modRangesAdapter: ResultModRangesAdapter;
   private readonly pobCopyAdapter: ResultPobCopyAdapter;
   private readonly externalLinksAdapter: ResultExternalLinksAdapter;
   private readonly modHighlighterAdapter: ResultModHighlighterAdapter;
@@ -124,6 +126,7 @@ export class ResultEnhancementHost {
       this.normalizerAdapter,
     );
     this.modQuickFilterAdapter = new ResultModQuickFilterAdapter(port);
+    this.modRangesAdapter = new ResultModRangesAdapter(port.doc);
     this.pobCopyAdapter = new ResultPobCopyAdapter(port.doc, resultCache, pobExporter);
     this.externalLinksAdapter = new ResultExternalLinksAdapter(
       version,
@@ -183,6 +186,14 @@ export class ResultEnhancementHost {
         },
         onScopeActiveChange: (active) => this.modQuickFilterAdapter.onScopeActiveChange(active),
         cleanup: () => this.modQuickFilterAdapter.cleanup(),
+      },
+      {
+        scope: 'always',
+        apply: () => this.modRangesAdapter.apply(),
+        applyPreferences: (snapshot) => {
+          this.modRangesAdapter.setEnabled(snapshot.enableResultModRanges);
+        },
+        cleanup: () => this.modRangesAdapter.cleanup(),
       },
       {
         // PoB 複製在一般搜尋、即時搜尋與主控台皆提供（共用 TradeResultCache，見 ADR-0017）
