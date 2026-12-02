@@ -120,6 +120,10 @@ _Avoid_: Crafting simulation, craft suggestion, crafting base mode
 A candidate listing's listed price plus the estimated cost of its Craft Plan, used for value ordering, price ordering, and the Pareto frontier so cheaper craftable items compete fairly against finished listings while direct-equip items win ties.
 _Avoid_: Total price, craft-adjusted price
 
+**Price Axis (價格軸)**:
+The single currency one Similar Item Search reads prices and Craft Plan costs in for a given purpose: divine orbs for value and price ordering, the official relative base currency (PoE 1 chaos, PoE 2 exalted) for market weights, the budget staircase, field sorting and the Pareto chart, and, when no exchange rates are available, the currency most priced results share (or the single Budget currency). Listed price and Craft Plan cost are always converted on the same axis so an Effective Cost never adds two currencies.
+_Avoid_: Price currency, conversion target
+
 **Build Context (流派上下文)**:
 An optional imported PoB build and target equipment slot attached to a Similar Item Search, shifting search weights to build marginal impact and adding simulated DPS/EHP deltas for candidates (evaluated after their Craft Plan when applicable). Off by default so guide builds stored in the sidebar are never applied unintentionally. See ADR-0021.
 _Avoid_: Active PoB, upgrade mode, build preset

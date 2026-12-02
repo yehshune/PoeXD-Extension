@@ -7,24 +7,26 @@
  */
 import type { RpcOutcome } from '@/utils/cross-world-rpc';
 import {
-  baseCurrencyOf,
-  buildParetoChart,
+  basePriceReading,
   createSimilarSearchDraft,
+  draftEquals,
   nextFieldSortDirection,
   orderByField,
-  orderBySimilarity,
+  paretoChartForBatch,
+  priceAxisSourcesOf,
+  rankSimilarityBatch,
   runDeeperSimilarSearch,
   listingPriceIn,
   runSimilarSearch,
   relaxedSoftFloors,
   REFERENCE_TIER_LIMIT,
   withLadderTiers,
-  sameCurrencyConverter,
-  scoreCandidate,
+  type CandidateEvaluation,
   type CraftPlanner,
   type CurrencyConverter,
   type FetchedResult,
   type ParetoChartData,
+  type PriceAxisSources,
   type ResultFieldSort,
   type SimilarBatch,
   type SimilarPriceAxis,
@@ -210,50 +212,6 @@ const prefersCompareOff = (
   prefs: Pick<SimilarSessionPreferences, 'weaponMode' | 'compareDefences'>,
 ): boolean => (draft.weaponMode ? prefs.weaponMode === 'none' : prefs.compareDefences === false);
 
-function draftEquals(left: SimilarSearchDraft, right: SimilarSearchDraft): boolean {
-  if (
-    left.scope !== right.scope ||
-    left.goal !== right.goal ||
-    left.tolerance !== right.tolerance ||
-    left.weaponMode !== right.weaponMode ||
-    left.propertiesOff !== right.propertiesOff ||
-    left.budget?.max !== right.budget?.max ||
-    left.budget?.currency !== right.budget?.currency ||
-    left.stats.length !== right.stats.length ||
-    left.properties.length !== right.properties.length
-  ) {
-    return false;
-  }
-  for (let i = 0; i < left.stats.length; i += 1) {
-    const a = left.stats[i];
-    const b = right.stats[i];
-    if (
-      a.key !== b.key ||
-      a.role !== b.role ||
-      a.domain !== b.domain ||
-      a.threshold !== b.threshold ||
-      a.limit !== b.limit ||
-      a.customized !== b.customized
-    ) {
-      return false;
-    }
-  }
-  for (let i = 0; i < left.properties.length; i += 1) {
-    const a = left.properties[i];
-    const b = right.properties[i];
-    if (
-      a.id !== b.id ||
-      a.enabled !== b.enabled ||
-      a.threshold !== b.threshold ||
-      a.limit !== b.limit ||
-      a.customized !== b.customized
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
-
 export class SimilarSearchSession {
   private state: SimilarSessionState = INITIAL_STATE;
   private readonly listeners = new Set<(state: SimilarSessionState) => void>();
@@ -277,6 +235,8 @@ export class SimilarSearchSession {
   private continuation?: SimilarRunContinuation;
   /** 這次執行依取得順序去重後的全部候選物品，切換排序模式時從同一份基準重排 */
   private readonly fetchedEntries = new Map<string, FetchedResult>();
+  /** 最近一次執行經 CandidateEvaluator 的評估；切換排序模式時重用，不重新計分 */
+  private evaluations: ReadonlyMap<string, CandidateEvaluation> = new Map();
   /** 這次執行第一個官方 search id；依 Similarity 排序的那一批沒有自己的 id，用它換藏身處 token */
   private runSearchId?: string;
   private runToken = 0;
@@ -381,6 +341,7 @@ export class SimilarSearchSession {
     this.committedSortMode = 'similarity';
     this.committedSimilarityBatch = undefined;
     this.fetchedEntries.clear();
+    this.evaluations = new Map();
     this.setState({
       ...INITIAL_STATE,
       open: true,
@@ -483,6 +444,7 @@ export class SimilarSearchSession {
     this.committedActiveKey = HOME_BATCH_KEY;
     this.committedSimilarityBatch = undefined;
     this.fetchedEntries.clear();
+    this.evaluations = new Map();
     this.sameCurrency = undefined;
     this.setState({
       phase: 'running',
@@ -616,6 +578,7 @@ export class SimilarSearchSession {
     await queue;
     if (token !== this.runToken) return;
     this.continuation = result.continuation;
+    this.evaluations = result.evaluations;
     this.adoptPriceAxis(result.priceAxis);
     this.setState({
       phase: 'done',
@@ -653,23 +616,12 @@ export class SimilarSearchSession {
       this.fetchedEntries.size > 0
         ? [...this.fetchedEntries.values()]
         : existing.results.map((item) => item.entry);
-    const ordering = this.convertToDivine ?? this.sameCurrencyConvert();
-    // 沿用執行流程已算好的分數與 Craft Plan（加工後的 Similarity 與 Effective Cost）；
-    // 批次沒收錄的候選物品（例如新批次寫入失敗）同樣以 CraftPlanner 加工後的狀態補算
-    const scoredById = new Map(existing.results.map((item) => [item.id, item]));
-    const draft = this.state.draft;
-    const englishStatText = this.englishStatText;
-    const craftPlanner = this.craftPlanner;
-    const results = orderBySimilarity(draft, baseEntries, {
-      englishStatText,
+    // 沿用執行流程經 CandidateEvaluator 算好的評估（含 Craft Plan），只換排序方式
+    const results = rankSimilarityBatch(this.state.draft, baseEntries, {
       sortMode: mode,
-      ...(ordering ? { priceOf: listingPriceIn(ordering), convertCost: ordering } : {}),
-      evaluate: (entry) =>
-        scoredById.get(entry.id) ??
-        scoreCandidate(draft, entry, {
-          englishStatText,
-          ...(craftPlanner ? { craftPlanner } : {}),
-        }),
+      pricing: this.pricing(),
+      evaluations: this.evaluations,
+      englishStatText: this.englishStatText,
     });
     const updated: SimilarBatch = { ...existing, results };
     const nextBatches = this.state.batches.map((batch) =>
@@ -770,12 +722,12 @@ export class SimilarSearchSession {
       field,
       direction: nextFieldSortDirection(field, this.state.fieldSorts[batch.key]),
     };
-    const axis = this.convertToBase ?? this.sameCurrencyConvert();
+    const axis = basePriceReading(this.pricing());
     const results = orderByField(
       batch.results,
       (result) => result.entry,
       fieldSort,
-      axis ? { priceOf: listingPriceIn(axis) } : {},
+      axis ? { priceOf: axis.priceOf } : {},
     );
     const updated: SimilarBatch = { ...batch, results };
     const previousBatches = this.state.batches;
@@ -822,36 +774,19 @@ export class SimilarSearchSession {
     this.deps.notify(this.deps.translate('renderFailed'), 'error');
   }
 
-  /**
-   * 依目前檢視的批次決定是否提供 Pareto 散佈圖：
-   * - 「依相似度」彙整批次：帶價結果 ≥ 2 筆即提供全局總覽。
-   * - 單一批次：僅在該批次內帶價結果 ≥ 2 筆且存在實質價差（max > min × 1.05）時提供，
-   *   避免純同價地板／外掃頁畫出無意義的垂直線；且只包含該批次自己的商品，確保點擊必可定位。
-   * - 「我的搜尋」：不提供。
-   */
+  /** 依目前檢視的批次決定是否提供 Pareto 散佈圖（規則見 Price Axis 的 `paretoChartForBatch`） */
   private computeParetoForBatch(batch: SimilarBatch | undefined): ParetoChartData | undefined {
-    if (!batch || !this.state.draft) return undefined;
-    const axis = this.convertToBase ?? this.sameCurrencyConvert();
-    const chart = buildParetoChart(batch.results, {
-      baseCurrency: this.sameCurrency ?? baseCurrencyOf(this.state.draft.version),
-      ...(axis ? { priceInBase: listingPriceIn(axis), convertToBase: axis } : {}),
-      ...(this.convertToDivine
-        ? {
-            priceInDivine: listingPriceIn(this.convertToDivine),
-            convertToDivine: this.convertToDivine,
-          }
-        : {}),
-    });
-    if (!chart) return undefined;
-    if (batch.kind !== 'similarity' && chart.maxAxisPrice <= chart.minAxisPrice * 1.05) {
-      return undefined;
-    }
-    return chart;
+    if (!this.state.draft) return undefined;
+    return paretoChartForBatch(batch, this.state.draft, this.pricing());
   }
 
-  /** 同幣別價格軸的換算 seam；還沒判定出過半通貨時回傳 undefined */
-  private sameCurrencyConvert(): CurrencyConverter | undefined {
-    return this.sameCurrency ? sameCurrencyConverter(this.sameCurrency) : undefined;
+  /** 這次執行的價格來源（Price Axis） */
+  private pricing(): PriceAxisSources {
+    return priceAxisSourcesOf({
+      ...(this.convertToDivine ? { convertToDivine: this.convertToDivine } : {}),
+      ...(this.convertToBase ? { convertToBase: this.convertToBase } : {}),
+      ...(this.sameCurrency ? { sameCurrency: this.sameCurrency } : {}),
+    });
   }
 
   /**

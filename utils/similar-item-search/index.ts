@@ -3,7 +3,7 @@
  */
 export * from './types';
 export type { CatalystFamily, CatalystQuality } from './catalyst';
-export { createSimilarSearchDraft, isSimilarSearchEligible } from './draft';
+export { createSimilarSearchDraft, draftEquals, isSimilarSearchEligible } from './draft';
 export { withDerivedWeaponProperties } from './source-properties';
 export { draftContributionsOfStatId, draftKeysOfStatId, REFERENCE_TIER_LIMIT } from './stats';
 export { createCraftPlanner, type CreateCraftPlannerInput } from './craft';
@@ -114,7 +114,17 @@ export {
   runSimilarSearch,
   SIMILAR_RUN_LIMITS,
 } from './run';
-export { defaultCandidateEvaluator, defaultWeightProvider, scoreCandidate } from './seams';
+export { defaultCandidateEvaluator, defaultWeightProvider } from './seams';
+export {
+  basePriceReading,
+  orderingPriceReading,
+  paretoChartForBatch,
+  priceAxisSourcesOf,
+  priceReadingOf,
+  type PriceAxisSources,
+  type PriceReading,
+} from './price-axis';
+export { rankSimilarityBatch, type RankSimilarityBatchOptions } from './ranking';
 export {
   dominantListingCurrency,
   listingPriceIn,

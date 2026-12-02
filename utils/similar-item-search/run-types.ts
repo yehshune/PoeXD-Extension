@@ -277,6 +277,11 @@ export interface SimilarRunResult {
   canSearchDeeper: boolean;
   /** 供下一次「深入搜尋」接續使用的狀態 */
   continuation?: SimilarRunContinuation;
+  /**
+   * 每件已取得候選物品經 CandidateEvaluator 的評估（以結果 id 為鍵），
+   * 頁面端切換彙整批次的排序模式時重用，不重新計分
+   */
+  evaluations: ReadonlyMap<string, CandidateEvaluation>;
   /** 本次依帶價樣本估算出的動態市場權重（供診斷與測試驗證） */
   marketWeights?: Record<string, number>;
   /** 本次實際使用的價格軸；沒有匯率也沒有過半的同幣別時省略 */
