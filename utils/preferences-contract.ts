@@ -209,7 +209,7 @@ export interface Preferences {
   enablePureBackground: boolean;
   enableResultExternalLinks: boolean;
   enableResultModHighlight: boolean;
-  /** 懸停結果列詞綴時顯示整列淡底與左側暖金指示條，方便從左側詞綴橫向對齊右側階級與快捷按鈕 */
+  /** 懸停結果列詞綴時顯示整列淡底與行首暖金指示條，方便沿橫向對齊詞綴、階級與快捷按鈕 */
   enableResultModHoverGuide: boolean;
   enableResultModQuickFilter: boolean;
   /** 結果列詞綴常駐顯示官方前後綴階級與數值範圍（`.lc.l .d`），不需逐行懸停 */
