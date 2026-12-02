@@ -74,8 +74,11 @@ describe('result-mod-highlight customization', () => {
           type: 'weight',
           filters: [
             { id: 'explicit.stat_weight_pos', value: { weight: 2 } },
+            { id: 'explicit.stat_weight_pos_str', value: { weight: '2' } },
             { id: 'explicit.stat_weight_default', value: {} },
+            { id: 'explicit.stat_weight_empty_str', value: { weight: '' } },
             { id: 'explicit.stat_weight_neg', value: { weight: -1 } },
+            { id: 'explicit.stat_weight_neg_str', value: { weight: '-2' } },
           ],
         },
         {
@@ -97,7 +100,9 @@ describe('result-mod-highlight customization', () => {
       new Set([
         'explicit.stat_life',
         'explicit.stat_weight_pos',
+        'explicit.stat_weight_pos_str',
         'explicit.stat_weight_default',
+        'explicit.stat_weight_empty_str',
         'explicit.stat_weight2_pos',
       ]),
     );

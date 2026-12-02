@@ -648,7 +648,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--pxd-space-xs);
-  padding: 2px 4px 2px 0;
+  padding: 2px var(--pxd-space-md) 2px 0;
 }
 
 :host([data-poexd-theme]) [data-settings-row-lead] > div > div:first-child > :is(label, span),

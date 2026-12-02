@@ -101,7 +101,15 @@ export function extractEnabledStatIds(criteria: unknown): Set<string> {
 }
 
 function hasNegativeWeight(value: unknown): boolean {
-  return isRecord(value) && typeof value.weight === 'number' && value.weight < 0;
+  if (!isRecord(value)) return false;
+  const raw = value.weight;
+  const parsed =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim() !== ''
+        ? Number(raw)
+        : Number.NaN;
+  return Number.isFinite(parsed) && parsed < 0;
 }
 
 function normalizeDataFieldId(dataField: string): string {
