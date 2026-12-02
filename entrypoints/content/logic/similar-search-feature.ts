@@ -17,7 +17,8 @@ import {
   mountSimilarSearchPanelHost,
   type SimilarPanelAppearance,
 } from './similar-search-panel-host';
-import { SimilarSearchSession, type SimilarPanelAnchor } from './similar-search-session';
+import { SimilarSearchSession } from './similar-search-session';
+import type { SimilarPanelAnchor } from './similar-search-session-state';
 
 export interface InstallSimilarSearchInput {
   ctx: unknown;

@@ -37,9 +37,9 @@ export function priceReadingOf(convert: CurrencyConverter): PriceReading {
 
 /** 由通貨換算 seam 組出價格來源（頁面端持有換算器時用） */
 export function priceAxisSourcesOf(input: {
-  convertToDivine?: CurrencyConverter;
-  convertToBase?: CurrencyConverter;
-  sameCurrency?: string;
+  convertToDivine?: CurrencyConverter | undefined;
+  convertToBase?: CurrencyConverter | undefined;
+  sameCurrency?: string | undefined;
 }): PriceAxisSources {
   return {
     ...(input.convertToDivine ? { divine: priceReadingOf(input.convertToDivine) } : {}),

@@ -19,10 +19,8 @@ import {
   panelPosition,
   SIMILAR_PANEL_HOST_TAG,
 } from '@/entrypoints/content/logic/similar-search-panel-host';
-import type {
-  SimilarSearchSession,
-  SimilarSessionState,
-} from '@/entrypoints/content/logic/similar-search-session';
+import type { SimilarSearchSession } from '@/entrypoints/content/logic/similar-search-session';
+import type { SimilarSessionState } from '@/entrypoints/content/logic/similar-search-session-state';
 import { resetI18nStateForTests, setActiveDisplayLocale } from '@/utils/i18n';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { RAW_BASE_STATS } from './helpers/local-craft-fixtures';

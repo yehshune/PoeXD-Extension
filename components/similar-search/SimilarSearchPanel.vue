@@ -34,7 +34,7 @@ import {
 } from '@/utils/similar-item-search';
 import type { PoeVersion } from '@/utils/trade-context';
 import { resolveFilterOptionLabel } from '@/utils/trade-label-resolver';
-import type { SimilarSessionState } from '@/entrypoints/content/logic/similar-search-session';
+import type { SimilarSessionState } from '@/entrypoints/content/logic/similar-search-session-state';
 import type { SimilarSidebarPosition } from '@/entrypoints/content/logic/similar-search-panel-host';
 import SimilarBatchFilters from './SimilarBatchFilters.vue';
 import SimilarDraftEditor from './SimilarDraftEditor.vue';

@@ -33,8 +33,8 @@ import type {
   SimilarSearchHost,
   SimilarSearchPage,
   SimilarSessionPreferences,
+  SimilarSessionRpc,
 } from './similar-search-host';
-import type { SimilarSessionRpc } from './similar-search-store-presenter';
 import { RESULT_SIMILAR_LOCATE_CLASS } from './similar-search-styles';
 import { createSimilarTradeTransport } from './similar-search-transport';
 
