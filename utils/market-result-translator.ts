@@ -19,6 +19,7 @@ import {
   normalizeSpace,
   translateListedTime,
   type LabelTemplates,
+  type MagicAffixNames,
   type NameParts,
   type TemplateMatch,
   type TextMap,
@@ -47,6 +48,8 @@ export interface ResultTranslatorData {
   locale?: string;
   /** 傭兵名字的名與稱號 */
   names?: NameParts;
+  /** 魔法物品前／後綴譯名 */
+  affixes?: MagicAffixNames;
 }
 
 const STAT_SELECTOR = '[data-field^="stat."]';
@@ -54,6 +57,8 @@ const HEADER_SELECTOR = '.item-popup__header-line, .gem-popup__header-line';
 /** 整行先比對句型、再逐節點查標籤的行：屬性行與傭兵技能、輔助的每一段 */
 const PROPERTY_SELECTOR = '.item-property, .item-mod--mercenary > div > span';
 const MOD_SELECTOR = '.item-mod > span.lc:not([data-field]):not(.l):not(.r)';
+/** 詞綴右側的官方前／後綴階級名稱（如 `Rhex's (≥16)`、`of the Troll (≥35)`） */
+const MOD_TIER_SELECTOR = '.item-mod > span.lc.r';
 const TIME_SELECTOR = '[data-field="indexed"] small';
 /** 物品與技能寶石說明（PoE 2 內嵌 `<span class="keyword">` 時需先合併整句比對） */
 const DESC_SELECTOR = [
@@ -81,6 +86,7 @@ const NOTABLE_SELECTOR = '.item-popup__content > div:not([class]):not([style])';
 const RECHECK_PARENT_SELECTOR = [
   PROPERTY_SELECTOR,
   MOD_SELECTOR,
+  MOD_TIER_SELECTOR,
   DESC_SELECTOR,
   NOTABLE_SELECTOR,
 ].join(', ');
@@ -89,6 +95,7 @@ const TARGET_SELECTOR = [
   HEADER_SELECTOR,
   PROPERTY_SELECTOR,
   MOD_SELECTOR,
+  MOD_TIER_SELECTOR,
   TIME_SELECTOR,
   DESC_SELECTOR,
   LABEL_SELECTOR,
@@ -97,9 +104,10 @@ const TARGET_SELECTOR = [
 const OWN_NODE_SELECTOR = `[class*="poexd"], [${PAGE_GUIDE_MOCK_ATTR}]`;
 /** 我們自己插入的節點（價格比較等）不翻譯 */
 const SKIP_SELECTOR = `${STAT_SELECTOR}, ${OWN_NODE_SELECTOR}`;
-const MOD_SUBTITLE_TARGET_SELECTOR = `${STAT_SELECTOR}, ${MOD_SELECTOR}`;
+const MOD_SUBTITLE_TARGET_SELECTOR = `${STAT_SELECTOR}, ${MOD_SELECTOR}, ${MOD_TIER_SELECTOR}`;
 const MOD_MARKER_SELECTOR = '.lc.l, .lc.r';
 export const RESULT_MOD_ENGLISH_SUBTITLE_CLASS = 'poexd-result-mod-en';
+export const RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS = `${RESULT_MOD_ENGLISH_SUBTITLE_CLASS}--tier`;
 const RESULT_MOD_ENGLISH_STYLE_ID = 'poexd-result-mod-en-style';
 const RESULT_MOD_ENGLISH_STYLE_CSS = `
   .${RESULT_MOD_ENGLISH_SUBTITLE_CLASS} {
@@ -111,6 +119,13 @@ const RESULT_MOD_ENGLISH_STYLE_CSS = `
     white-space: pre-line !important;
     margin-top: 1px;
     margin-bottom: 2px;
+  }
+  .${RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS} {
+    text-align: right;
+    font-size: 0.88em;
+    line-height: 1.15;
+    margin-top: 0;
+    margin-bottom: 0;
   }
 `;
 /** `stat.<category>.<id>`；id 可能是 `stat_<hash>`、`stat_<hash>|<option>` 或技能代碼 */
@@ -164,6 +179,46 @@ function isSingleLineHeader(line: Element): boolean {
   const parent = line.parentElement;
   if (!parent) return true;
   return Array.from(parent.children).filter((el) => el.matches(HEADER_SELECTOR)).length === 1;
+}
+
+const POSTFIX_SUFFIX = /^[之－-]/;
+
+/**
+ * 完整還原魔法物品標題（如 `Rhex's Closed Helm of the Troll` → `雛鳥的食人之緊閉之盔`）。
+ * 必須整行所有單字都被「可選前綴 ＋ 基底 ＋ 可選後綴」合法覆蓋才重組，避免誤拆未知詞或基底名中的 `of`。
+ * 繁中一般後綴（`XX之`／`XX的`）置於基底前；極少數以 `之`／`－` 開頭的後綴（如 `之修復`、`－動亂`）接在基底後。
+ */
+export function translateMagicItemName(
+  name: string,
+  items: TextMap,
+  affixes: MagicAffixNames | undefined,
+): string | null {
+  if (!affixes) return null;
+  const words = name.split(' ');
+  for (let size = words.length - 1; size > 0; size -= 1) {
+    for (let start = 0; start + size <= words.length; start += 1) {
+      const base =
+        items[
+          words
+            .slice(start, start + size)
+            .join(' ')
+            .toLowerCase()
+        ];
+      if (!base) continue;
+      const left = words.slice(0, start).join(' ');
+      const right = words.slice(start + size).join(' ');
+      if (!left && !right) continue;
+      const prefix = left ? (affixes.prefix[left] ?? affixes.prefix[left.toLowerCase()]) : '';
+      if (left && !prefix) continue;
+      const suffix = right ? (affixes.suffix[right] ?? affixes.suffix[right.toLowerCase()]) : '';
+      if (right && !suffix) continue;
+      if (suffix && POSTFIX_SUFFIX.test(suffix)) {
+        return `${prefix}${base}${suffix}`;
+      }
+      return `${prefix}${suffix}${base}`;
+    }
+  }
+  return null;
 }
 
 /**
@@ -346,13 +401,21 @@ export function createResultTranslator(
     ensureSentenceIndex().get(modLineSkeleton(english));
 
   /**
-   * 物品名套句型（如異變傳奇 `Foulborn {0}` → `穢生 {0}`）。每個佔位值都要是查得到的物品名，
-   * 避免隨機稀有名稱誤套其他句型。
+   * 物品名套句型（如異變傳奇 `Foulborn {0}` → `穢生 {0}`、品質／追憶 `Superior {0}` → `精良的 {0}`）。
+   * 每個佔位值都要是查得到的物品名（單行標題也接受完整覆蓋的魔法物品名），避免隨機稀有名稱誤套其他句型。
    */
-  const translateNameTemplate = (name: string): string | null => {
+  const translateNameTemplate = (name: string, allowMagic: boolean, depth = 0): string | null => {
+    if (depth > 2) return null;
     const match = lookup.matchTemplate(name);
     if (!match) return null;
-    const values = match.values.map((value) => data.items[value.toLowerCase()]);
+    const values = match.values.map(
+      (value) =>
+        data.items[value.toLowerCase()] ??
+        (allowMagic
+          ? (translateMagicItemName(value, data.items, data.affixes) ??
+            translateNameTemplate(value, true, depth + 1))
+          : null),
+    );
     if (values.some((value) => !value)) return null;
     return match.localizedLiterals
       .map((literal, i) =>
@@ -450,13 +513,23 @@ export function createResultTranslator(
       return;
     }
     ensureSubtitleStyle(element);
+    const isTier = element.matches(MOD_TIER_SELECTOR);
     let subtitle = subtitles.get(element);
     if (!subtitle) {
       subtitle = element.ownerDocument.createElement('span');
-      subtitle.className = RESULT_MOD_ENGLISH_SUBTITLE_CLASS;
+      subtitle.className = isTier
+        ? `${RESULT_MOD_ENGLISH_SUBTITLE_CLASS} ${RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS}`
+        : RESULT_MOD_ENGLISH_SUBTITLE_CLASS;
       subtitles.set(element, subtitle);
     }
     if (subtitle.textContent !== english) subtitle.textContent = english;
+    if (isTier) {
+      const container = element.querySelector('.d') ?? element;
+      if (subtitle.parentElement !== container || subtitle !== container.lastElementChild) {
+        container.append(subtitle);
+      }
+      return;
+    }
     const anchor = findSubtitleAnchor(element, subtitle);
     if (subtitle.previousElementSibling !== anchor) anchor.after(subtitle);
   };
@@ -912,6 +985,63 @@ export function createResultTranslator(
     translateTitles(element);
   };
 
+  const translateAffixTierName = (
+    text: string,
+    kind: 'prefix' | 'suffix' | 'any',
+  ): { translated: string; englishName: string } | null => {
+    const affixes = data.affixes;
+    if (!affixes) return null;
+    const match = text.match(/^(.+?)(\s*\([^()]*\))?$/);
+    if (!match) return null;
+    const rawName = match[1].trim();
+    const tail = match[2] ?? '';
+    if (!rawName) return null;
+    const lower = rawName.toLowerCase();
+    const lookupIn = (map: TextMap) => map[rawName] ?? map[lower];
+    const localized =
+      kind === 'prefix'
+        ? lookupIn(affixes.prefix)
+        : kind === 'suffix'
+          ? lookupIn(affixes.suffix)
+          : (lookupIn(affixes.prefix) ?? lookupIn(affixes.suffix));
+    if (!localized || localized === rawName) return null;
+    return { translated: `${localized}${tail}`, englishName: rawName };
+  };
+
+  /** 翻譯詞綴右側的前／後綴階級名稱（`.item-mod > .lc.r`），並支援中英並列副標 */
+  const translateModTier = (element: Element) => {
+    if (!data.affixes) return;
+    const nodes = textNodesOf(element).filter((node) => !isSkipped(node, element));
+    if (!nodes.length || nodes.every(isCurrent)) {
+      syncSubtitle(element);
+      return;
+    }
+    const kind: 'prefix' | 'suffix' | 'any' = element.classList.contains('pr')
+      ? 'prefix'
+      : element.classList.contains('su')
+        ? 'suffix'
+        : 'any';
+    const englishNames: string[] = [];
+    let anyTranslated = false;
+    for (const node of nodes) {
+      if (isCurrent(node)) continue;
+      const match = node.data.match(/^(\s*)([\s\S]*?)(\s*)$/);
+      if (!match || !match[2]) continue;
+      const result = translateAffixTierName(match[2], kind);
+      if (!result) continue;
+      setText(node, `${match[1]}${result.translated}${match[3]}`);
+      englishNames.push(result.englishName);
+      anyTranslated = true;
+    }
+    if (anyTranslated) {
+      originalEnglish.set(element, englishNames.join('\n'));
+      syncSubtitle(element);
+    } else if (!nodes.some(isCurrent)) {
+      originalEnglish.delete(element);
+      removeSubtitle(element);
+    }
+  };
+
   const translateElement = (element: Element) => {
     if (element.closest(`[${PAGE_GUIDE_MOCK_ATTR}]`)) return;
     if (element.matches(STAT_SELECTOR)) {
@@ -927,8 +1057,10 @@ export function createResultTranslator(
           keepPadding(
             text,
             (name) =>
-              translateResultItemName(name, data.items, partial) ??
-              translateNameTemplate(name) ??
+              data.items[name.toLowerCase()] ??
+              (partial ? translateMagicItemName(name, data.items, data.affixes) : null) ??
+              translateNameTemplate(name, partial) ??
+              (partial ? translateResultItemName(name, data.items, true) : null) ??
               (isSubGemHeader ? (data.labels[normalizeSpace(name)] ?? null) : null),
           ),
         );
@@ -937,6 +1069,8 @@ export function createResultTranslator(
       translateProperty(element);
     } else if (element.matches(MOD_SELECTOR)) {
       translateMod(element);
+    } else if (element.matches(MOD_TIER_SELECTOR)) {
+      translateModTier(element);
     } else if (element.matches(TIME_SELECTOR)) {
       translateTime(element);
     } else if (element.matches(DESC_SELECTOR)) {

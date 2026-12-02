@@ -10,7 +10,7 @@ import type { MarketTradeDictionary } from './market-translation-data';
 import type { ModLinePairs } from './market-mod-lines';
 import { loadPairedLineShard } from './paired-line-shards';
 import { extractPassiveNameMap, readPassiveNames } from './passive-names';
-import type { NameParts } from './market-result-labels';
+import type { MagicAffixNames, NameParts } from './market-result-labels';
 import type { ResultTranslatorData } from './market-result-translator';
 import { getMarketUiAssetPath, type MarketTranslationLocale } from './market-translation';
 import type { TradeStatTexts } from './pob-mod-translator';
@@ -181,6 +181,22 @@ function parseNameParts(value: unknown): NameParts | undefined {
   };
 }
 
+/** 魔法物品前／後綴譯名（英文小寫 → 譯文）；格式不符時略過 */
+function parseMagicAffixes(value: unknown): MagicAffixNames | undefined {
+  if (!isRecord(value) || !isRecord(value.prefix) || !isRecord(value.suffix)) return undefined;
+  const toLowerMap = (raw: Record<string, unknown>): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const [key, entry] of Object.entries(raw)) {
+      if (typeof entry === 'string' && entry) out[key.toLowerCase()] = entry;
+    }
+    return out;
+  };
+  const prefix = toLowerMap(value.prefix);
+  const suffix = toLowerMap(value.suffix);
+  if (Object.keys(prefix).length === 0 && Object.keys(suffix).length === 0) return undefined;
+  return { prefix, suffix };
+}
+
 function parseResultLabels(data: unknown, locale: string) {
   const shard = requireMarketShard(data, locale, 'result-labels.json');
   if (!isRecord(shard.labels) || !Array.isArray(shard.templates)) {
@@ -190,6 +206,7 @@ function parseResultLabels(data: unknown, locale: string) {
     labels: shard.labels as Record<string, string>,
     templates: shard.templates as Array<[string, string]>,
     names: parseNameParts(shard.names),
+    affixes: parseMagicAffixes(shard.affixes),
   };
 }
 
@@ -279,6 +296,7 @@ interface CoreGameTranslationResult {
   labels: Record<string, string>;
   templates: Array<[string, string]>;
   names?: NameParts;
+  affixes?: MagicAffixNames;
 }
 
 /**
@@ -388,6 +406,7 @@ async function loadCoreGameTranslationShards(
     labels,
     templates: gameLabels?.templates ?? [],
     names: gameLabels?.names,
+    affixes: gameLabels?.affixes,
   };
 }
 
@@ -440,6 +459,7 @@ export async function loadResultTranslatorData(
     labels: core.labels,
     templates: core.templates,
     names: core.names,
+    affixes: core.affixes,
     locale,
   };
 }
@@ -456,6 +476,7 @@ export interface PobbinGameDataBundle {
   labels: Record<string, string>;
   templates: Array<[string, string]>;
   names?: NameParts;
+  affixes?: MagicAffixNames;
 }
 
 /**

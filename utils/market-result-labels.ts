@@ -13,6 +13,12 @@ export interface NameParts {
   suffix: TextMap;
 }
 
+/** 魔法物品的前／後綴譯名（英文小寫 → 譯文） */
+export interface MagicAffixNames {
+  prefix: TextMap;
+  suffix: TextMap;
+}
+
 export interface TemplateMatch {
   /** 依佔位符編號的數值 */
   values: string[];

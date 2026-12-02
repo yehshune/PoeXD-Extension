@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   RESULT_MOD_ENGLISH_SUBTITLE_CLASS,
+  RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS,
   createResultTranslator,
   translateResultItemName,
   type ResultTranslatorData,
@@ -1315,5 +1316,116 @@ describe('createResultTranslator：技能寶石按需懶載入與 PoE 2 SkillGem
       '艾茲麥盾',
       '卡爾葛法器',
     ]);
+  });
+
+  it('魔法物品前後綴完整還原（含單前綴、單後綴、雙詞綴、之開頭後綴、Superior/Synthesised 與雙行稀有名防誤翻）', () => {
+    document.body.innerHTML = `
+      <div class="item-popup item-popup--magic"><div class="item-popup__header">
+        <div class="item-popup__header-line">Rhex's Closed Helm of the Troll</div>
+      </div></div>
+      <div class="item-popup item-popup--magic"><div class="item-popup__header">
+        <div class="item-popup__header-line">Vaporous Closed Helm</div>
+      </div></div>
+      <div class="item-popup item-popup--magic"><div class="item-popup__header">
+        <div class="item-popup__header-line">Closed Helm of Thick Skin</div>
+      </div></div>
+      <div class="item-popup item-popup--magic"><div class="item-popup__header">
+        <div class="item-popup__header-line">Closed Helm of Repairing</div>
+      </div></div>
+      <div class="item-popup item-popup--magic"><div class="item-popup__header">
+        <div class="item-popup__header-line">Superior Rhex's Closed Helm of the Troll</div>
+      </div></div>
+      <div class="item-popup item-popup--magic"><div class="item-popup__header">
+        <div class="item-popup__header-line">Synthesised Superior Closed Helm of Thick Skin</div>
+      </div></div>
+      <div class="item-popup item-popup--magic"><div class="item-popup__header">
+        <div class="item-popup__header-line">UnknownPrefix Closed Helm of the Troll</div>
+      </div></div>
+      <div class="item-popup item-popup--rare"><div class="item-popup__header">
+        <div class="item-popup__header-line">Rhex's Closed Helm</div>
+        <div class="item-popup__header-line">Closed Helm</div>
+      </div></div>`;
+    createResultTranslator({
+      modLines: {},
+      items: { 'closed helm': '緊閉之盔' },
+      labels: {},
+      templates: [
+        ['Superior {0}', '精良的 {0}'],
+        ['Synthesised {0}', '追憶之 {0}'],
+      ],
+      affixes: {
+        prefix: { "rhex's": '雛鳥的', vaporous: '氣態的' },
+        suffix: { 'of the troll': '食人之', 'of thick skin': '厚皮之', 'of repairing': '之修復' },
+      },
+    }).translate(document.body);
+
+    expect(texts('.item-popup__header-line')).toEqual([
+      '雛鳥的食人之緊閉之盔',
+      '氣態的緊閉之盔',
+      '厚皮之緊閉之盔',
+      '緊閉之盔之修復',
+      '精良的 雛鳥的食人之緊閉之盔',
+      '追憶之 精良的 厚皮之緊閉之盔',
+      // 前綴未命中時不半翻，退回原本只翻基底
+      'UnknownPrefix 緊閉之盔 of the Troll',
+      // 雙行稀有品第一行不套魔法還原
+      "Rhex's Closed Helm",
+      '緊閉之盔',
+    ]);
+  });
+
+  it('詞綴右側階級名稱（.lc.r.pr / .lc.r.su）翻譯並隨 resultBilingual 切換下方英文副標', () => {
+    document.body.innerHTML = `
+      <div class="item-popup__content">
+        <div class="item-mod item-mod--explicit" id="mod-pr">
+          <span data-field="stat.explicit.stat_3639275092" class="s lc"><span>30% reduced Attribute Requirements</span></span>
+          <span class="lc l pr">P5<span class="d">&nbsp;[14—20]</span></span>
+          <span class="lc r pr"><span class="d">Rhex's (≥16)</span></span>
+        </div>
+        <div class="item-mod item-mod--explicit" id="mod-su">
+          <span data-field="stat.explicit.stat_3639275092" class="s lc"><span>30% reduced Attribute Requirements</span></span>
+          <span class="lc l su">S10<span class="d">&nbsp;[6—11]</span></span>
+          <span class="lc r su"><span class="d">of Thick Skin</span></span>
+        </div>
+      </div>`;
+    const translator = createResultTranslator(
+      {
+        ...DATA,
+        affixes: {
+          prefix: { "rhex's": '雛鳥的' },
+          suffix: { 'of thick skin': '厚皮之' },
+        },
+      },
+      { resultBilingual: true },
+    );
+    const stop = translator.observe(document.body);
+
+    const prD = byId('mod-pr').querySelector('.lc.r.pr > .d')!;
+    expect(prD.firstChild?.nodeValue).toBe('雛鳥的 (≥16)');
+    expect(prD.querySelector(`.${RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS}`)?.textContent).toBe(
+      "Rhex's",
+    );
+
+    const suD = byId('mod-su').querySelector('.lc.r.su > .d')!;
+    expect(suD.firstChild?.nodeValue).toBe('厚皮之');
+    expect(suD.querySelector(`.${RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS}`)?.textContent).toBe(
+      'of Thick Skin',
+    );
+
+    // 關閉中英並列時只移掉副標，保留中文階級名稱
+    translator.setResultBilingual(false);
+    expect(document.querySelectorAll(`.${RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS}`).length).toBe(0);
+    expect(prD.textContent).toBe('雛鳥的 (≥16)');
+    expect(suD.textContent).toBe('厚皮之');
+
+    // 再開啟時自動恢復副標
+    translator.setResultBilingual(true);
+    expect(prD.querySelector(`.${RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS}`)?.textContent).toBe(
+      "Rhex's",
+    );
+    expect(suD.querySelector(`.${RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS}`)?.textContent).toBe(
+      'of Thick Skin',
+    );
+    stop();
   });
 });
