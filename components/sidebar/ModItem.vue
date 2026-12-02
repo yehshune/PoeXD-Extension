@@ -94,10 +94,14 @@
             data-mod-action="add-now"
             class="h-full p-0 border-0 shadow-none text-[length:var(--pxd-font-micro)] text-accent-foreground hover:text-accent-foreground/85 font-medium gap-0.5 shrink-0 transition-colors"
             :aria-label="
-              hasOfficialId ? t('modItem.actions.addNowTitle') : t('modItem.actions.fillSearchTitle')
+              hasOfficialId
+                ? t('modItem.actions.addNowTitle')
+                : t('modItem.actions.fillSearchTitle')
             "
             :title="
-              hasOfficialId ? t('modItem.actions.addNowTitle') : t('modItem.actions.fillSearchTitle')
+              hasOfficialId
+                ? t('modItem.actions.addNowTitle')
+                : t('modItem.actions.fillSearchTitle')
             "
             @click.stop="$emit('add-filter', mod, affinity)"
           >

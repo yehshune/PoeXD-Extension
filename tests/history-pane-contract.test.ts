@@ -115,7 +115,7 @@ vi.mock('@/components/sidebar/history-domain-feed', () => ({
   },
 }));
 
-const getPreferencesMock = vi.fn(async () => ({
+const getPreferencesMock = vi.fn(async (..._args: unknown[]) => ({
   ok: true,
   value: {
     sidebarPosition: 'left',

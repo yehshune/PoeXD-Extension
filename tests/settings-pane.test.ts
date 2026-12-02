@@ -2318,7 +2318,8 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
   });
 
   it('unlocks settings scrollspy immediately on scrollend without re-syncing and ignores stale locks', async () => {
-    const { createSettingsScrollSpy } = await import('@/components/sidebar/settings/settings-scroll');
+    const { createSettingsScrollSpy } =
+      await import('@/components/sidebar/settings/settings-scroll');
     const scrollEl = document.createElement('div');
     Object.defineProperty(scrollEl, 'onscrollend', {
       configurable: true,

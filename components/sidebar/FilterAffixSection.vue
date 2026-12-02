@@ -210,7 +210,9 @@ const layoutRows = computed<AffixRow[]>(() => {
     rows.push({
       key: 'all',
       className: cat.hasSplit ? 'mt-[var(--pxd-space-md)] w-full' : 'w-full',
-      columns: [{ key: 'all', className: '', listClass: FULL_WIDTH_MODS_LIST, title, mods: cat.all }],
+      columns: [
+        { key: 'all', className: '', listClass: FULL_WIDTH_MODS_LIST, title, mods: cat.all },
+      ],
     });
   }
   return rows;

@@ -5294,13 +5294,22 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
   function createStaticSourceController(
     snap: LiveSearchSourceSnapshot,
   ): LiveSearchSourceController {
-    const emptyBatchOutcome = {
+    const emptyBatchOutcome: LiveSearchBatchOutcome = {
+      success: true,
       requested: 0,
-      started: 0,
-      alreadyActive: 0,
-      skippedIncompatible: 0,
+      succeeded: 0,
+      skipped: 0,
       failed: 0,
-      rejectedReason: null,
+      skipReasons: {
+        alreadyActive: 0,
+        pending: 0,
+        incompatible: 0,
+        duplicateInBatch: 0,
+        notFound: 0,
+        inactive: 0,
+      },
+      incompatibleBreakdown: { invalidUrl: 0, wrongVersion: 0, wrongLeague: 0 },
+      runtimeFailureCount: 0,
     };
     return {
       read: () => snap,
@@ -5316,6 +5325,8 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       addTemporarySearch: vi.fn(async () => ({ success: true })),
       removeTemporarySearch: vi.fn(),
       switchLeague: vi.fn(async () => true),
+      getSelectedLeague: () => snap.selectedLeague,
+      getAvailableLeagues: () => snap.availableLeagues,
       dispose: vi.fn(),
     };
   }
@@ -5341,12 +5352,12 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       availableLeagues: ['Standard'],
       isSwitchingLeague: false,
       loading: false,
-      error: null,
+      leagueResolved: true,
       groups: [
         {
           id: 'session_connections',
           name: '本次連線',
-          kind: 'session',
+          kind: 'custom',
           order: 0,
           depth: 0,
           items: [
@@ -5354,19 +5365,22 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
               id: 's_icon_1',
               name: '本次神聖裝',
               url: 'https://www.pathofexile.com/trade/search/Standard/H4sIiconSession',
-              kind: 'temporary',
+              kind: 'custom',
               groupId: 'session_connections',
               groupName: '本次連線',
               compatibility: 'compatible',
               status: 'idle',
               removable: true,
+              canonicalKey: null,
+              canonicalIdentity: null,
+              pending: false,
             },
           ],
         },
         {
           id: 'previous_connections',
           name: '上次連線',
-          kind: 'previous',
+          kind: 'custom',
           order: 1,
           depth: 0,
           items: [
@@ -5380,6 +5394,9 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
               compatibility: 'compatible',
               status: 'idle',
               removable: true,
+              canonicalKey: null,
+              canonicalIdentity: null,
+              pending: false,
             },
           ],
         },
@@ -5400,6 +5417,9 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
               compatibility: 'compatible',
               status: 'idle',
               removable: false,
+              canonicalKey: null,
+              canonicalIdentity: null,
+              pending: false,
             },
           ],
         },
@@ -5475,9 +5495,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
     expect(
       document.body.querySelector('[data-test="btn-batch-enable-filtered"] svg'),
     ).not.toBeNull();
-    expect(
-      document.body.querySelector('[data-test="btn-batch-stop-filtered"] svg'),
-    ).not.toBeNull();
+    expect(document.body.querySelector('[data-test="btn-batch-stop-filtered"] svg')).not.toBeNull();
 
     unmount();
   });
@@ -5510,26 +5528,28 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       availableLeagues: ['Standard'],
       isSwitchingLeague: false,
       loading: false,
-      error: null,
+      leagueResolved: true,
       sessionConnections: [
         {
           id: 's_filter_1',
           canonicalKey: 'poe1:standard:H4sIfilter1',
           name: '神聖衣監聽',
           url: 'https://www.pathofexile.com/trade/search/Standard/H4sIfilter1',
-          kind: 'temporary',
+          kind: 'custom',
           groupId: 'session_connections',
           groupName: '本次連線',
           compatibility: 'compatible',
           status: 'active',
           removable: true,
+          canonicalIdentity: null,
+          pending: false,
         },
       ],
       groups: [
         {
           id: 'session_connections',
           name: '本次連線',
-          kind: 'session',
+          kind: 'custom',
           order: 0,
           depth: 0,
           items: [
@@ -5538,12 +5558,14 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
               canonicalKey: 'poe1:standard:H4sIfilter1',
               name: '神聖衣監聽',
               url: 'https://www.pathofexile.com/trade/search/Standard/H4sIfilter1',
-              kind: 'temporary',
+              kind: 'custom',
               groupId: 'session_connections',
               groupName: '本次連線',
               compatibility: 'compatible',
               status: 'active',
               removable: true,
+              canonicalIdentity: null,
+              pending: false,
             },
           ],
         },
@@ -5556,7 +5578,9 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
     await flushAsync();
 
     // Click connection row to activate result filter
-    const identity = container.querySelector<HTMLElement>('[data-test="connection-item-identity"]')!;
+    const identity = container.querySelector<HTMLElement>(
+      '[data-test="connection-item-identity"]',
+    )!;
     identity.click();
     await flushAsync();
 

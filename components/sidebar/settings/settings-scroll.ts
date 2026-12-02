@@ -1,12 +1,4 @@
-const SCROLL_KEYS = new Set([
-  'ArrowUp',
-  'ArrowDown',
-  'PageUp',
-  'PageDown',
-  'Home',
-  'End',
-  ' ',
-]);
+const SCROLL_KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
 
 const PROGRAMMATIC_SCROLL_SETTLE_MS = 180;
 const PROGRAMMATIC_SCROLL_NO_MOVE_MS = 100;
