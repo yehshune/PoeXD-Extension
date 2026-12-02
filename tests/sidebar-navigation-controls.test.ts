@@ -235,8 +235,19 @@ describe('Sidebar Navigation Controls Migration', () => {
       );
     });
 
-    it('enforces collapsed handle fixed rounded-none and [placeholder][arrow] geometry exception in template', () => {
-      expect(sidebarSource).toMatch(/rounded-none[\s\S]*?data-sidebar-action="expand"/);
+    it('leaves collapsed handle edge rounding to CSS and keeps [placeholder][arrow] geometry in template', () => {
+      // 貼邊抽屜耳：圓角由 main.css 依 data-edge 只給內側兩角，template 不再強制 rounded-none
+      expect(sidebarSource).not.toMatch(/rounded-none[\s\S]*?data-sidebar-action="expand"/);
+      expect(sidebarSource).toMatch(
+        /data-sidebar-action="expand"[\s\S]*?:data-edge="sidebarPosition"/,
+      );
+      const mainCss = readFileSync('assets/main.css', 'utf8');
+      expect(mainCss).toMatch(
+        /\.pxd-collapsed-tab\[data-edge='right'\]\s*\{[^}]*border-radius: var\(--radius\) 0 0 var\(--radius\)/,
+      );
+      expect(mainCss).toMatch(
+        /\.pxd-collapsed-tab\[data-edge='left'\]\s*\{[^}]*border-radius: 0 var\(--radius\) var\(--radius\) 0/,
+      );
       expect(sidebarSource).toContain('data-sidebar-brand-placeholder');
       expect(sidebarSource).toMatch(
         /<(ToolboxIcon|Box)[^>]*data-sidebar-brand-placeholder[\s\S]*?<ChevronLeft/,
@@ -367,21 +378,27 @@ describe('Sidebar Navigation Controls Migration', () => {
       expect(sidebarContainer?.style.display).toBe('none');
     });
 
-    it('C2. renders collapsed handle with fixed rounded-none and [placeholder][arrow] icons', async () => {
+    it('C2. renders collapsed handle as an edge tab with [placeholder][arrow] icons', async () => {
       await mountSidebar();
 
       const expandBtn = container.querySelector<HTMLElement>('[data-sidebar-action="expand"]');
       expect(expandBtn).not.toBeNull();
-      expect(expandBtn?.className).toContain('rounded-none');
+      expect(expandBtn?.className).toContain('pxd-collapsed-tab');
+      expect(expandBtn?.className).not.toContain('rounded-none');
+      expect(expandBtn?.getAttribute('data-edge')).toMatch(/^(left|right)$/);
 
       const placeholder = expandBtn?.querySelector('[data-sidebar-brand-placeholder]');
       expect(placeholder).not.toBeNull();
 
-      const svgs = expandBtn?.querySelectorAll('svg');
-      expect(svgs?.length).toBe(2);
-      expect(svgs?.[0]).toBe(placeholder);
-      // Left position rotates chevron 180
-      expect(svgs?.[1]?.classList.contains('rotate-180')).toBe(true);
+      // 平時露出的貼邊耳只有 grip 箭頭；完整把手為 [placeholder][arrow]
+      const gripChevron = expandBtn?.querySelector('.pxd-collapsed-tab-grip svg');
+      expect(gripChevron).not.toBeNull();
+      const svgs = [...(expandBtn?.querySelectorAll(':scope > svg') ?? [])];
+      expect(svgs).toHaveLength(2);
+      expect(svgs[0]).toBe(placeholder);
+      // Left position rotates chevrons 180
+      expect(gripChevron?.classList.contains('rotate-180')).toBe(true);
+      expect(svgs[1]?.classList.contains('rotate-180')).toBe(true);
     });
 
     it('D. expands sidebar upon clicking expand button and updates storage', async () => {

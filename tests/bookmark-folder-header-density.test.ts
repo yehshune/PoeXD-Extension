@@ -254,9 +254,9 @@ describe('Bookmark Folder Header & Density Ownership Contracts', () => {
         'pt-[var(--pxd-bookmark-folder-body-padding-y)] pb-[var(--pxd-bookmark-folder-body-padding-y)]',
       );
       expect(nodeSource).toContain('pr-[var(--pxd-space-sm)] pl-[var(--pxd-space-lg)]');
-      // Bookmark row padding & gap (semantic vertical token)
+      // Bookmark row padding & gap (semantic vertical token; horizontal space-lg aligns with folder header)
       expect(nodeSource).toContain(
-        'py-[var(--pxd-bookmark-row-padding-y)] px-[var(--pxd-space-md)]',
+        'py-[var(--pxd-bookmark-row-padding-y)] px-[var(--pxd-space-lg)]',
       );
       expect(nodeSource).toContain('gap-[var(--pxd-space-lg)]');
       // Bookmark row list gap
