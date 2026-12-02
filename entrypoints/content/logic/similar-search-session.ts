@@ -5,7 +5,6 @@
  * MAIN world 變成官方 store 的合成 search → 分頁切換批次 → 回到我的搜尋或關閉面板時移除合成 search。
  * 使用者按官方「搜尋」時停止執行，並移除剩下的合成 search。草稿不寫進儲存（ADR-0008）。
  */
-import type { RpcOutcome } from '@/utils/cross-world-rpc';
 import {
   basePriceReading,
   createSimilarSearchDraft,
@@ -42,22 +41,19 @@ import {
   type TierLadder,
   type WeaponModePreference,
 } from '@/utils/similar-item-search';
-import {
-  SIMILAR_SEARCH_LOCAL_ID_PREFIX,
-  SIMILAR_SEARCH_MISSING,
-  type SimilarBatchItem,
-  type SimilarReorderRequest,
-  type SimilarRestoreRequest,
-  type SimilarRestoreResponse,
-  type SimilarShowBatchRequest,
-  type SimilarShowBatchResponse,
-} from '@/utils/similar-search-rpc';
-import { markSimilarSearchId, setSimilarBatchActive } from '@/utils/similar-search-ids';
+import { SIMILAR_SEARCH_MISSING } from '@/utils/similar-search-rpc';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
+import {
+  HOME_BATCH_KEY,
+  localIdOf,
+  officialSortOf,
+  SyntheticStorePresenter,
+  type SimilarSessionRpc,
+} from './similar-search-store-presenter';
 import type { DisposableSimilarTransport } from './similar-search-transport';
 
-export const HOME_BATCH_KEY = 'home';
+export { HOME_BATCH_KEY, type SimilarSessionRpc } from './similar-search-store-presenter';
 
 export type SimilarSessionPhase = 'editing' | 'running' | 'done';
 
@@ -113,13 +109,6 @@ export interface SimilarSessionPreferences {
   weaponMode: WeaponModePreference;
   /** 防具是否比較防禦屬性；省略時比較 */
   compareDefences?: boolean;
-}
-
-export interface SimilarSessionRpc {
-  show(request: SimilarShowBatchRequest): Promise<RpcOutcome<SimilarShowBatchResponse>>;
-  activate(localId: string): Promise<RpcOutcome<null>>;
-  reorder?(request: SimilarReorderRequest): Promise<RpcOutcome<null>>;
-  restore(request: SimilarRestoreRequest): Promise<RpcOutcome<SimilarRestoreResponse>>;
 }
 
 export interface SimilarSessionDeps {
@@ -182,15 +171,10 @@ const INITIAL_STATE: SimilarSessionState = {
   tierLadders: {},
 };
 
-/** 沒有官方欄位排序：寫到合成 search 讓官方不顯示排序箭頭 */
-const NO_OFFICIAL_SORT = {};
-
 function withoutKey<T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> {
   if (!Object.hasOwn(record, key)) return { ...record };
   return Object.fromEntries(Object.entries(record).filter(([candidate]) => candidate !== key));
 }
-
-const localIdOf = (key: string): string => `${SIMILAR_SEARCH_LOCAL_ID_PREFIX}${key}`;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -218,7 +202,6 @@ export class SimilarSearchSession {
   private controller?: AbortController;
   private transport?: DisposableSimilarTransport;
   private englishStatText?: (statId: string) => string | undefined;
-  private homeLocalId?: string;
   private sourceLeague?: string;
   private runLeague?: string;
   private initialDraft?: SimilarSearchDraft;
@@ -237,21 +220,22 @@ export class SimilarSearchSession {
   private readonly fetchedEntries = new Map<string, FetchedResult>();
   /** 最近一次執行經 CandidateEvaluator 的評估；切換排序模式時重用，不重新計分 */
   private evaluations: ReadonlyMap<string, CandidateEvaluation> = new Map();
-  /** 這次執行第一個官方 search id；依 Similarity 排序的那一批沒有自己的 id，用它換藏身處 token */
-  private runSearchId?: string;
   private runToken = 0;
   private draftToken = 0;
   /** 分離分頁切換與排序的遞增序號，避免快速連點時舊回應覆寫較新切換或中斷排序退回 */
   private activateToken = 0;
   private sortToken = 0;
-  /** 最後一次經官方 store RPC 確認的狀態（作為失敗回滾基準與 ADR-0020 Decision 8 守衛） */
-  private committedActiveKey: string = HOME_BATCH_KEY;
   /** 初始草稿的「不比」是依物品自動判斷（不是偏好） */
   private initialPropertiesOffAuto = false;
   private committedSortMode: SimilarSortMode = 'similarity';
   private committedSimilarityBatch?: SimilarBatch;
 
-  constructor(private readonly deps: SimilarSessionDeps) {}
+  /** 批次寫進官方 store 的唯一路徑，也持有官方確認顯示中的分頁 */
+  private readonly store: SyntheticStorePresenter;
+
+  constructor(private readonly deps: SimilarSessionDeps) {
+    this.store = new SyntheticStorePresenter({ version: deps.version, rpc: deps.rpc });
+  }
 
   getState(): SimilarSessionState {
     return this.state;
@@ -262,20 +246,9 @@ export class SimilarSearchSession {
     return () => this.listeners.delete(listener);
   }
 
-  /**
-   * 同步合成批次啟用旗標（ADR-0020 Decision 8）：
-   * - 切進合成批次時提早暫停結果看板與排序（activeView 立即生效）。
-   * - 切回使用者搜尋時須待官方 store 確認離開合成批次（committedActiveKey === HOME_BATCH_KEY）才恢復。
-   */
-  private syncSimilarBatchActive(): void {
-    setSimilarBatchActive(
-      this.committedActiveKey !== HOME_BATCH_KEY || this.activeView() !== undefined,
-    );
-  }
-
   private setState(patch: Partial<SimilarSessionState>): void {
     this.state = { ...this.state, ...patch };
-    this.syncSimilarBatchActive();
+    this.store.syncActive(this.activeView() !== undefined);
     this.listeners.forEach((listener) => listener(this.state));
   }
 
@@ -337,7 +310,7 @@ export class SimilarSearchSession {
     this.convertToBase = undefined;
     this.sameCurrency = undefined;
     this.continuation = undefined;
-    this.committedActiveKey = HOME_BATCH_KEY;
+    this.store.commit(HOME_BATCH_KEY);
     this.committedSortMode = 'similarity';
     this.committedSimilarityBatch = undefined;
     this.fetchedEntries.clear();
@@ -438,10 +411,10 @@ export class SimilarSearchSession {
     this.controller = controller;
     this.transport?.dispose();
     this.transport = this.deps.createTransport(league);
-    this.runSearchId = undefined;
+    this.store.beginRun();
     this.runLeague = league;
     this.continuation = undefined;
-    this.committedActiveKey = HOME_BATCH_KEY;
+    this.store.commit(HOME_BATCH_KEY);
     this.committedSimilarityBatch = undefined;
     this.fetchedEntries.clear();
     this.evaluations = new Map();
@@ -568,9 +541,7 @@ export class SimilarSearchSession {
           });
         } else if (event.type === 'batch') {
           this.adoptPriceAxis(event.priceAxis);
-          this.runSearchId ??= event.batch.searchId;
-          // 每一批的官方 search id 都要讓結果看板略過（官方會用它換藏身處 token）
-          if (event.batch.searchId) markSimilarSearchId(event.batch.searchId);
+          this.store.noteSearchId(event.batch.searchId);
           queue = queue.then(() => this.showBatch(event.batch, league, token));
         }
       },
@@ -630,17 +601,13 @@ export class SimilarSearchSession {
     const previousFieldSorts = this.state.fieldSorts;
     const sortToken = ++this.sortToken;
     const activateToken = ++this.activateToken;
-    const localId = localIdOf(updated.key);
-    // 在寫入官方 store 前先標記合成批次啟用，並立即樂觀更新面板狀態讓按鈕即時回饋
-    setSimilarBatchActive(true);
-    const reorderPromise =
-      this.deps.rpc.reorder && updated.results.length > 0
-        ? this.deps.rpc.reorder({
-            localId,
-            resultIds: updated.results.map((item) => item.id),
-            sort: NO_OFFICIAL_SORT,
-          })
-        : undefined;
+    // 在寫入官方 store 前先標記合成批次啟用，送出後立即樂觀更新面板狀態讓按鈕即時回饋
+    this.store.markActive();
+    const written = this.store.rewrite(updated, league, officialSortOf(undefined), {
+      stillCurrent: () => sortToken === this.sortToken,
+      // 使用者已切走分頁時不退回完整寫入，避免把官方顯示搶回這一批
+      canFallBack: () => activateToken === this.activateToken,
+    });
     this.setState({
       batches: nextBatches,
       activeKey: updated.key,
@@ -648,34 +615,14 @@ export class SimilarSearchSession {
       fieldSorts: withoutKey(previousFieldSorts, updated.key),
       paretoChart: this.computeParetoForBatch(updated),
     });
-
-    let ok = false;
-    if (reorderPromise) {
-      const reorderOutcome = await reorderPromise;
-      if (sortToken !== this.sortToken) return;
-      ok = reorderOutcome.ok;
-    }
-    // 若使用者未切走分頁且 reorder 不可用或失敗，自動退回完整 show-batch
-    if (!ok && activateToken === this.activateToken) {
-      const showOutcome = await this.deps.rpc.show({
-        localId,
-        realm: this.deps.version === 'poe2' ? 'poe2' : 'pc',
-        league,
-        searchId: updated.searchId ?? this.runSearchId ?? updated.key,
-        items: updated.results.map((result) => result.entry as unknown as SimilarBatchItem),
-        total: updated.total,
-        inexact: updated.inexact,
-        sort: NO_OFFICIAL_SORT,
-      });
-      if (sortToken !== this.sortToken) return;
-      ok = showOutcome.ok;
-    }
+    const ok = await written;
+    if (ok === 'stale') return;
     if (ok) {
       this.committedSortMode = mode;
       this.committedSimilarityBatch = updated;
       if (activateToken === this.activateToken) {
-        this.committedActiveKey = updated.key;
-        this.syncSimilarBatchActive();
+        this.store.commit(updated.key);
+        this.store.syncActive(this.activeView() !== undefined);
       }
       return;
     }
@@ -686,7 +633,7 @@ export class SimilarSearchSession {
         )
       : this.state.batches;
     if (activateToken === this.activateToken) {
-      const fallbackKey = this.committedActiveKey;
+      const fallbackKey = this.store.committedKey;
       const fallbackBatch =
         fallbackKey === HOME_BATCH_KEY
           ? undefined
@@ -733,39 +680,16 @@ export class SimilarSearchSession {
     const previousBatches = this.state.batches;
     const previousFieldSorts = this.state.fieldSorts;
     const sortToken = ++this.sortToken;
-    const localId = localIdOf(batch.key);
-    const officialSort = { [field]: fieldSort.direction };
     this.setState({
       batches: previousBatches.map((candidate) =>
         candidate.key === updated.key ? updated : candidate,
       ),
       fieldSorts: { ...previousFieldSorts, [batch.key]: fieldSort },
     });
-
-    let ok = false;
-    if (this.deps.rpc.reorder) {
-      const outcome = await this.deps.rpc.reorder({
-        localId,
-        resultIds: results.map((result) => result.id),
-        sort: officialSort,
-      });
-      if (sortToken !== this.sortToken) return;
-      ok = outcome.ok;
-    }
-    if (!ok) {
-      const outcome = await this.deps.rpc.show({
-        localId,
-        realm: this.deps.version === 'poe2' ? 'poe2' : 'pc',
-        league,
-        searchId: updated.searchId ?? this.runSearchId ?? updated.key,
-        items: results.map((result) => result.entry as unknown as SimilarBatchItem),
-        total: updated.total,
-        inexact: updated.inexact,
-        sort: officialSort,
-      });
-      if (sortToken !== this.sortToken) return;
-      ok = outcome.ok;
-    }
+    const ok = await this.store.rewrite(updated, league, officialSortOf(fieldSort), {
+      stillCurrent: () => sortToken === this.sortToken,
+    });
+    if (ok === 'stale') return;
     if (ok) {
       if (updated.kind === 'similarity') this.committedSimilarityBatch = updated;
       return;
@@ -801,34 +725,16 @@ export class SimilarSearchSession {
 
   private async showBatch(batch: SimilarBatch, league: string, token: number): Promise<void> {
     if (token !== this.runToken) return;
-    // 在寫入官方 store 前先標記合成批次啟用，避免結果看板同步過濾的 MutationObserver 藏掉新列
-    setSimilarBatchActive(true);
-    const outcome = await this.deps.rpc.show({
-      localId: localIdOf(batch.key),
-      realm: this.deps.version === 'poe2' ? 'poe2' : 'pc',
-      league,
-      searchId: batch.searchId ?? this.runSearchId ?? batch.key,
-      items: batch.results.map((result) => result.entry as unknown as SimilarBatchItem),
-      total: batch.total,
-      inexact: batch.inexact,
-      sort: NO_OFFICIAL_SORT,
-    });
+    this.store.markActive();
+    const ok = await this.store.show(batch, league);
     if (token !== this.runToken) {
-      setSimilarBatchActive(this.activeView() !== undefined);
+      this.store.syncActive(this.activeView() !== undefined);
       return;
     }
-    if (!outcome.ok) {
-      setSimilarBatchActive(this.activeView() !== undefined);
+    if (!ok) {
+      this.store.syncActive(this.activeView() !== undefined);
       this.deps.notify(this.deps.translate('renderFailed'), 'error');
       return;
-    }
-    const previous = outcome.data.previousLocalId;
-    if (
-      this.homeLocalId === undefined &&
-      previous &&
-      !previous.startsWith(SIMILAR_SEARCH_LOCAL_ID_PREFIX)
-    ) {
-      this.homeLocalId = previous;
     }
     const existingIndex = this.state.batches.findIndex((candidate) => candidate.key === batch.key);
     const nextBatches =
@@ -837,7 +743,7 @@ export class SimilarSearchSession {
             index === existingIndex ? batch : candidate,
           )
         : [...this.state.batches, batch];
-    this.committedActiveKey = batch.key;
+    this.store.commit(batch.key);
     if (batch.kind === 'similarity') {
       this.committedSimilarityBatch = batch;
       this.committedSortMode = this.state.sortMode;
@@ -871,9 +777,9 @@ export class SimilarSearchSession {
    */
   handleSimilarSearchRemoved(localId: string): void {
     const removedKey = this.state.batches.find((batch) => localIdOf(batch.key) === localId)?.key;
-    if (!removedKey || removedKey !== this.committedActiveKey) return;
+    if (!removedKey || removedKey !== this.store.committedKey) return;
     this.activateToken += 1;
-    this.committedActiveKey = HOME_BATCH_KEY;
+    this.store.commit(HOME_BATCH_KEY);
     this.setState({
       activeKey: HOME_BATCH_KEY,
       paretoChart: this.computeParetoForBatch(undefined),
@@ -885,16 +791,16 @@ export class SimilarSearchSession {
    * 被官方移除的批次 `similar.activate` 會回報不存在，改以快取物品重建。
    */
   async activate(key: string): Promise<void> {
-    if (key === this.state.activeKey && key === this.committedActiveKey) return;
+    if (key === this.state.activeKey && key === this.store.committedKey) return;
     const targetBatch =
       key === HOME_BATCH_KEY ? undefined : this.state.batches.find((batch) => batch.key === key);
-    const targetLocalId =
-      key === HOME_BATCH_KEY ? this.homeLocalId : targetBatch ? localIdOf(key) : undefined;
-    if (!targetLocalId) return;
+    if (key !== HOME_BATCH_KEY && !targetBatch) return;
     const runToken = this.runToken;
-    const token = ++this.activateToken;
-    if (key !== HOME_BATCH_KEY) setSimilarBatchActive(true);
-    const pending = this.deps.rpc.activate(targetLocalId);
+    const token = this.activateToken + 1;
+    if (key !== HOME_BATCH_KEY) this.store.markActive();
+    const pending = this.store.activate(key);
+    if (!pending) return;
+    this.activateToken = token;
     this.setState({
       activeKey: key,
       paretoChart: this.computeParetoForBatch(targetBatch),
@@ -907,7 +813,7 @@ export class SimilarSearchSession {
       targetBatch &&
       token === this.activateToken
     ) {
-      outcome = await this.rebuildBatch(targetBatch);
+      outcome = { ok: await this.rebuildBatch(targetBatch) };
       if (runToken !== this.runToken) return;
       if (token !== this.activateToken) {
         // 重建期間已切到別的分頁：show 會把官方顯示切回重建的批次，改回目前選的分頁
@@ -916,12 +822,12 @@ export class SimilarSearchSession {
       }
     }
     if (outcome.ok) {
-      this.committedActiveKey = key;
-      this.syncSimilarBatchActive();
+      this.store.commit(key);
+      this.store.syncActive(this.activeView() !== undefined);
       return;
     }
     if (token !== this.activateToken) return;
-    const fallbackKey = this.committedActiveKey;
+    const fallbackKey = this.store.committedKey;
     const fallbackBatch =
       fallbackKey === HOME_BATCH_KEY
         ? undefined
@@ -935,31 +841,19 @@ export class SimilarSearchSession {
   /** 讓官方顯示面板目前選的分頁（重建的 show 搶走顯示之後） */
   private async reassertActive(): Promise<void> {
     const key = this.state.activeKey;
-    const localId = key === HOME_BATCH_KEY ? this.homeLocalId : localIdOf(key);
-    if (!localId) return;
     const token = this.activateToken;
-    const outcome = await this.deps.rpc.activate(localId);
-    if (outcome.ok && token === this.activateToken) {
-      this.committedActiveKey = key;
-      this.syncSimilarBatchActive();
+    const outcome = await this.store.activate(key);
+    if (outcome?.ok && token === this.activateToken) {
+      this.store.commit(key);
+      this.store.syncActive(this.activeView() !== undefined);
     }
   }
 
   /** 以快取的物品與目前順序重建已被官方移除的合成批次（沿用該批次的官方欄位排序箭頭） */
-  private async rebuildBatch(batch: SimilarBatch): Promise<{ ok: boolean }> {
+  private async rebuildBatch(batch: SimilarBatch): Promise<boolean> {
     const league = this.runLeague ?? this.deps.getLeague() ?? this.sourceLeague;
-    if (!league) return { ok: false };
-    const fieldSort = this.state.fieldSorts[batch.key];
-    return this.deps.rpc.show({
-      localId: localIdOf(batch.key),
-      realm: this.deps.version === 'poe2' ? 'poe2' : 'pc',
-      league,
-      searchId: batch.searchId ?? this.runSearchId ?? batch.key,
-      items: batch.results.map((result) => result.entry as unknown as SimilarBatchItem),
-      total: batch.total,
-      inexact: batch.inexact,
-      sort: fieldSort ? { [fieldSort.field]: fieldSort.direction } : NO_OFFICIAL_SORT,
-    });
+    if (!league) return false;
+    return this.store.show(batch, league, officialSortOf(this.state.fieldSorts[batch.key]));
   }
 
   /** 回到我的搜尋：停止執行、移除合成 search，草稿保留可以再調整 */
@@ -967,7 +861,7 @@ export class SimilarSearchSession {
     this.stopRun();
     await this.removeBatches();
     this.continuation = undefined;
-    this.committedActiveKey = HOME_BATCH_KEY;
+    this.store.commit(HOME_BATCH_KEY);
     this.committedSimilarityBatch = undefined;
     this.setState({
       phase: 'editing',
@@ -986,7 +880,7 @@ export class SimilarSearchSession {
     await this.reset();
     this.draftToken += 1;
     this.continuation = undefined;
-    this.committedActiveKey = HOME_BATCH_KEY;
+    this.store.commit(HOME_BATCH_KEY);
     this.committedSortMode = 'similarity';
     this.committedSimilarityBatch = undefined;
     this.setState({ ...INITIAL_STATE });
@@ -996,10 +890,9 @@ export class SimilarSearchSession {
   async handleOfficialSearch(): Promise<void> {
     if (this.state.phase !== 'running' && this.state.batches.length === 0) return;
     this.stopRun();
-    const localIds = this.state.batches.map((batch) => localIdOf(batch.key));
-    this.homeLocalId = undefined;
+    const keys = this.state.batches.map((batch) => batch.key);
     this.continuation = undefined;
-    this.committedActiveKey = HOME_BATCH_KEY;
+    this.store.commit(HOME_BATCH_KEY);
     this.committedSimilarityBatch = undefined;
     this.setState({
       phase: 'editing',
@@ -1011,14 +904,13 @@ export class SimilarSearchSession {
       canSearchDeeper: false,
       paretoChart: undefined,
     });
-    if (localIds.length > 0) await this.deps.rpc.restore({ localIds });
+    await this.store.discardBatches(keys);
   }
 
   dispose(): void {
     this.stopRun();
     this.transport?.dispose();
-    this.committedActiveKey = HOME_BATCH_KEY;
-    setSimilarBatchActive(false);
+    this.store.dispose();
     this.listeners.clear();
   }
 
@@ -1036,10 +928,6 @@ export class SimilarSearchSession {
   }
 
   private async removeBatches(): Promise<void> {
-    const localIds = this.state.batches.map((batch) => localIdOf(batch.key));
-    const home = this.homeLocalId;
-    this.homeLocalId = undefined;
-    if (localIds.length === 0) return;
-    await this.deps.rpc.restore({ localIds, ...(home ? { homeLocalId: home } : {}) });
+    await this.store.removeBatches(this.state.batches.map((batch) => batch.key));
   }
 }
