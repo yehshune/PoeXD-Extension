@@ -106,12 +106,14 @@ export interface PobWorkspaceSession<TAnchor = unknown> {
   saveActiveDraft: () => SavedActiveDraft | null;
   discardActiveDraft: () => void;
   clearDraft: (buildId: string, rowKey: string) => void;
+  /** 清掉某份 build 的全部草稿 */
+  clearBuildDrafts: (buildId: string) => void;
 
   // Lifecycle
   dispose: () => void;
 }
 
-const DEFAULT_TIMERS: PobWorkspaceTimer = {
+export const DEFAULT_TIMERS: PobWorkspaceTimer = {
   setTimeout: (callback, ms) => globalThis.setTimeout(callback, ms),
   clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
@@ -456,6 +458,12 @@ export function usePobWorkspaceSession<TAnchor = unknown>(
     draftsByTarget.value = next;
   };
 
+  const clearBuildDrafts = (buildId: string) => {
+    const prefix = compositeKey(buildId, '');
+    const next = new Map([...draftsByTarget.value].filter(([key]) => !key.startsWith(prefix)));
+    if (next.size !== draftsByTarget.value.size) draftsByTarget.value = next;
+  };
+
   const updateActiveDraft = (update: (draft: EntrySearchSelection) => EntrySearchSelection) => {
     const active = activePreview.value;
     if (!active) return;
@@ -535,6 +543,7 @@ export function usePobWorkspaceSession<TAnchor = unknown>(
     saveActiveDraft,
     discardActiveDraft,
     clearDraft,
+    clearBuildDrafts,
     dispose,
   };
 }
