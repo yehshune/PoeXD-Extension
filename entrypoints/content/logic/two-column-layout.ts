@@ -138,11 +138,13 @@ export function createTwoColumnLayoutController(
   /** 收合鈕目前畫的是哪個方向的箭頭；null 表示尚未繪製（新建按鈕時重設） */
   let renderedCollapseState: boolean | null = null;
 
-  // 直接寫在 #trade / .wrapper 的非繼承屬性並做 dirty check，避免改動 <html> CSS 變數觸發 2 萬+ 節點樣式重算
+  // 直接寫在 #trade / .wrapper / .navigation 的非繼承屬性並做 dirty check，避免改動 <html> CSS 變數觸發 2 萬+ 節點樣式重算
   let appliedTradeEl: HTMLElement | null = null;
   let appliedWrapperEl: HTMLElement | null = null;
+  let appliedNavEl: HTMLElement | null = null;
   let appliedLeftWidth: number | null = null;
   let appliedMaxWidthCss: string | null = null;
+  let appliedNavPaddingRight: number | null = null;
 
   let resizeObserver: ResizeObserver | null = null;
   let observedContentEl: Element | null = null;
@@ -612,6 +614,7 @@ export function createTwoColumnLayoutController(
     if (observedResultsEl === resultsEl) {
       reobserveLoadMoreButton();
       syncTopButtonVisibility();
+      syncNavigationScrollbarInset(resultsEl);
       return;
     }
 
@@ -681,6 +684,7 @@ export function createTwoColumnLayoutController(
 
     reobserveLoadMoreButton();
     syncTopButtonVisibility();
+    syncNavigationScrollbarInset(resultsEl);
   };
 
   const applyLeftColumnWidth = (leftWidth: number) => {
@@ -711,6 +715,30 @@ export function createTwoColumnLayoutController(
     appliedMaxWidthCss = maxWidthCss;
   };
 
+  /** 依 `.results` 實際捲軸寬度（Chrome 6px／Firefox thin／macOS 疊加 0px）同步 `#trade > .navigation` 右內距 */
+  const syncNavigationScrollbarInset = (resultsEl?: HTMLElement | null) => {
+    const navEl = doc.querySelector<HTMLElement>('#trade > .navigation');
+    if (appliedNavEl && appliedNavEl !== navEl) {
+      appliedNavEl.style.removeProperty('padding-right');
+      appliedNavPaddingRight = null;
+    }
+    appliedNavEl = navEl;
+    if (!navEl) return;
+    const targetResults =
+      resultsEl ?? doc.querySelector<HTMLElement>(`#trade .results:not([${PAGE_GUIDE_MOCK_ATTR}])`);
+    const rawInset =
+      targetResults && targetResults.offsetWidth > 0
+        ? Math.max(0, Math.round(targetResults.offsetWidth - targetResults.clientWidth))
+        : 0;
+    if (appliedNavPaddingRight === rawInset) return;
+    if (rawInset > 0) {
+      navEl.style.setProperty('padding-right', `${rawInset}px`, 'important');
+    } else {
+      navEl.style.removeProperty('padding-right');
+    }
+    appliedNavPaddingRight = rawInset;
+  };
+
   const clearDirectGridGeometry = () => {
     appliedTradeEl?.style.removeProperty('grid-template-columns');
     doc.querySelector<HTMLElement>('#trade')?.style.removeProperty('grid-template-columns');
@@ -721,6 +749,11 @@ export function createTwoColumnLayoutController(
     doc.querySelector<HTMLElement>('.wrapper')?.style.removeProperty('max-width');
     appliedWrapperEl = null;
     appliedMaxWidthCss = null;
+
+    appliedNavEl?.style.removeProperty('padding-right');
+    doc.querySelector<HTMLElement>('#trade > .navigation')?.style.removeProperty('padding-right');
+    appliedNavEl = null;
+    appliedNavPaddingRight = null;
   };
 
   const startResizeDrag = (event: PointerEvent) => {
@@ -1080,6 +1113,7 @@ export function createTwoColumnLayoutController(
     syncResponsiveBreakpointAttrs(geometry.leftWidth);
     ensureSplitterMounted();
     ensureResultsBridgeMounted();
+    syncNavigationScrollbarInset();
     ensureBottomToastObserver();
     anchorBottomToastToResults();
     return geometry;

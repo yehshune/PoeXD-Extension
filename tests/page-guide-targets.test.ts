@@ -198,6 +198,50 @@ describe('findPageGuideElement', () => {
       })?.id,
     ).toBe('tier-and-range');
   });
+
+  it('points result-mod-hover-guide at a non-highlighted .item-mod row', () => {
+    document.body.innerHTML = `
+      <div id="trade">
+        <div class="results">
+          <div class="row" data-id="r1">
+            <div class="item-mod poexd-filter-mod-highlight" id="highlighted-mod"></div>
+            <div class="item-mod" id="plain-mod"></div>
+          </div>
+        </div>
+      </div>
+    `;
+    document.querySelectorAll('.item-mod').forEach((el) => setVisible(el, true));
+
+    expect(
+      findPageGuideElement(getPageGuideTarget('result-mod-hover-guide'), {
+        page: document,
+        sidebar: null,
+      })?.id,
+    ).toBe('plain-mod');
+  });
+
+  it('points mock-result-mods at the whole mods container rather than a single highlighted row', () => {
+    document.body.innerHTML = `
+      <div id="trade">
+        <div class="results" data-poexd-guide-mock>
+          <div class="row">
+            <div data-mock-mods id="mods-group">
+              <div class="item-mod poexd-filter-mod-highlight" data-mock-mod="highlight" id="mod-1"></div>
+              <div class="item-mod" data-mock-mod="hover" data-poexd-guide-reveal id="mod-2"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    document.querySelectorAll('#mods-group, .item-mod').forEach((el) => setVisible(el, true));
+
+    expect(
+      findPageGuideElement(getPageGuideTarget('mock-result-mods'), {
+        page: document,
+        sidebar: null,
+      })?.id,
+    ).toBe('mods-group');
+  });
 });
 
 describe('page guide tour', () => {

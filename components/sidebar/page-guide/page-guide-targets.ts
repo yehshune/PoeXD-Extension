@@ -52,7 +52,7 @@ export const PAGE_GUIDE_TARGETS = {
   },
   'mock-result-mods': {
     scope: 'page',
-    selectors: [`${MOCK_ROW} [data-mock-mod="highlight"]`],
+    selectors: [`${MOCK_ROW} [data-mock-mods]`],
   },
   'mock-result-price': {
     scope: 'page',
@@ -88,6 +88,14 @@ export const PAGE_GUIDE_TARGETS = {
   'result-mod-ranges': {
     scope: 'page',
     selectors: [`${RESULT_ROW} .item-mod > .lc.l`, `${RESULT_ROW} [data-field^="stat."]`],
+    needs: 'results',
+  },
+  'result-mod-hover-guide': {
+    scope: 'page',
+    selectors: [
+      `${RESULT_ROW} .item-mod:not(.poexd-filter-mod-highlight)`,
+      `${RESULT_ROW} [data-field^="stat."]`,
+    ],
     needs: 'results',
   },
   'result-similar-search': {

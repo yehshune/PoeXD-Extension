@@ -274,8 +274,7 @@ export function buildTwoColumnLayoutCss(): string {
       display: flow-root !important;
       height: auto !important;
       margin-bottom: 0 !important;
-      /* 預留與右欄 6px 細捲軸等寬的右內距，讓右上角 HISTORY／設定／關於與下方 .row-total 及卡片右緣對齊 */
-      padding-right: 6px !important;
+      /* 右內距由控制器依 .results 實際捲軸寬度（Chrome 6px／Firefox thin／macOS 疊加 0px）動態同步 */
       box-sizing: border-box !important;
     }
 

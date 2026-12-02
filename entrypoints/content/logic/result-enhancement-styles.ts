@@ -8,7 +8,11 @@ import { RESULT_MOD_ENGLISH_SUBTITLE_CLASS } from '@/utils/market-result-transla
 import { PAGE_GUIDE_REVEAL_ATTR } from '@/utils/page-guide-reveal';
 import { buildResultModHighlightCss } from '@/utils/result-mod-highlight';
 import { PAGE_GUIDE_MOCK_ATTR, removeTradeResultStyle } from '@/utils/trade-results-root';
-import { SIMILAR_SEARCH_BUTTON_CSS, SIMILAR_SEARCH_MARKS_CSS } from './similar-search-styles';
+import {
+  RESULT_SIMILAR_MARK_ATTR,
+  SIMILAR_SEARCH_BUTTON_CSS,
+  SIMILAR_SEARCH_MARKS_CSS,
+} from './similar-search-styles';
 
 export const RESULT_LEFT_ACTIONS_CLASS = 'poexd-left-actions';
 export const RESULT_LEFT_ACTIONS_SECONDARY_CLASS = 'poexd-left-actions--secondary';
@@ -59,10 +63,14 @@ interface StyleEntry {
   readonly legacyIds?: readonly string[];
 }
 
+function buildResultAttrScopedSelector(attr: string, resultsVariant: string, tail: string): string {
+  return `html[${attr}="on"] #trade .results${resultsVariant}:not([${PAGE_GUIDE_MOCK_ATTR}]) ${tail},
+      #trade .results${resultsVariant}[${PAGE_GUIDE_MOCK_ATTR}][${attr}="on"] ${tail}`;
+}
+
 function buildResultModRangesCss(): string {
   const scope = (resultsVariant: string, tail: string) =>
-    `html[${RESULT_MOD_RANGES_ATTR}="on"] #trade .results${resultsVariant}:not([${PAGE_GUIDE_MOCK_ATTR}]) ${tail},
-      #trade .results${resultsVariant}[${PAGE_GUIDE_MOCK_ATTR}][${RESULT_MOD_RANGES_ATTR}="on"] ${tail}`;
+    buildResultAttrScopedSelector(RESULT_MOD_RANGES_ATTR, resultsVariant, tail);
   const fadeBackdrop = (direction: 'right' | 'left') =>
     `linear-gradient(to ${direction}, transparent 0%, oklch(0.14 0 0 / 0.92) 10px, oklch(0.14 0 0 / 0.92) 100%)`;
   const inactiveMod = `.item-mod:not(:hover):not([${PAGE_GUIDE_REVEAL_ATTR}]):not(.poexd-filter-mod-highlight)`;
@@ -109,9 +117,9 @@ function buildResultModRangesCss(): string {
 
 function buildResultModHoverGuideCss(): string {
   const scope = (resultsVariant: string, tail: string) =>
-    `html[${RESULT_MOD_HOVER_GUIDE_ATTR}="on"] #trade .results${resultsVariant}:not([${PAGE_GUIDE_MOCK_ATTR}]) ${tail},
-      #trade .results${resultsVariant}[${PAGE_GUIDE_MOCK_ATTR}][${RESULT_MOD_HOVER_GUIDE_ATTR}="on"] ${tail}`;
+    buildResultAttrScopedSelector(RESULT_MOD_HOVER_GUIDE_ATTR, resultsVariant, tail);
   const hoverMod = `.item-mod:not(.poexd-filter-mod-highlight):is(:hover, [${PAGE_GUIDE_REVEAL_ATTR}])`;
+  const accentBar = 'inset 2px 0 0 oklch(0.858 0.068 82.8 / 0.68)';
 
   return `
       ${scope('', '.item-mod:not(.poexd-filter-mod-highlight)')} {
@@ -125,7 +133,7 @@ function buildResultModHoverGuideCss(): string {
         inset: -1px 0 !important;
         z-index: -1 !important;
         background: oklch(0.858 0.068 82.8 / 0.085) !important;
-        box-shadow: inset 2px 0 0 oklch(0.858 0.068 82.8 / 0.68) !important;
+        box-shadow: ${accentBar} !important;
         pointer-events: none !important;
       }
 
@@ -133,12 +141,24 @@ function buildResultModHoverGuideCss(): string {
         inset: -1px 0 -1px -6px !important;
       }
 
-      /* 同時啟用常駐數值範圍時，讓 hover 狀態下 .lc.l 遮罩底色與暖金橫帶融合，不出現深色缺口 */
+      /* 找相似標記列已有左側 3px 語意豎線，懸停時保留橫帶但不重複疊加暖金左線 */
+      ${scope('', `${hoverMod}[${RESULT_SIMILAR_MARK_ATTR}]::before`)} {
+        box-shadow: none !important;
+      }
+
+      /* 讓 hover 狀態下 .lc.l 底色與暖金橫帶融合（無論是否啟用常駐數值範圍皆不出現深色破塊） */
+      ${scope('.compact', `${hoverMod} > .lc.l`)},
+      ${scope(':not(.compact)', `${hoverMod} > .lc.l`)},
       html[${RESULT_MOD_HOVER_GUIDE_ATTR}="on"][${RESULT_MOD_RANGES_ATTR}="on"] #trade .results.compact:not([${PAGE_GUIDE_MOCK_ATTR}]) ${hoverMod} > .lc.l,
       html[${RESULT_MOD_HOVER_GUIDE_ATTR}="on"][${RESULT_MOD_RANGES_ATTR}="on"] #trade .results:not(.compact):not([${PAGE_GUIDE_MOCK_ATTR}]) ${hoverMod} > .lc.l,
       #trade .results.compact[${PAGE_GUIDE_MOCK_ATTR}][${RESULT_MOD_HOVER_GUIDE_ATTR}="on"][${RESULT_MOD_RANGES_ATTR}="on"] ${hoverMod} > .lc.l,
       #trade .results:not(.compact)[${PAGE_GUIDE_MOCK_ATTR}][${RESULT_MOD_HOVER_GUIDE_ATTR}="on"][${RESULT_MOD_RANGES_ATTR}="on"] ${hoverMod} > .lc.l {
         background: oklch(0.185 0.012 82 / 0.96) !important;
+      }
+
+      /* 沉浸模式下 .lc.l 位於左緣（left: 0），補上同色暖金左線避免蓋掉 ::before 的左側指示條 */
+      ${scope(':not(.compact)', `${hoverMod}:not([${RESULT_SIMILAR_MARK_ATTR}]) > .lc.l`)} {
+        box-shadow: ${accentBar} !important;
       }
     `;
 }
@@ -726,6 +746,7 @@ const PAGE_GUIDE_STYLE_KEYS: readonly ResultEnhancementStyleKey[] = [
   'mod-highlight',
   'mod-quick-filter',
   'mod-ranges',
+  'mod-hover-guide',
   'price-comparison',
 ];
 
@@ -770,5 +791,45 @@ export function removeAllResultEnhancementStyles(doc?: Document): void {
 export function ensureResultEnhancementStyles(doc?: Document): void {
   for (const key of PAGE_GUIDE_STYLE_KEYS) {
     ensureResultEnhancementStyle(key, doc);
+  }
+}
+
+/**
+ * 純 CSS + `<html>` data 屬性驅動的結果增強共用語意 Adapter：
+ * 集中管理開關狀態、樣式掛載與清理，避免各純樣式結果增強重複實作相同生命週期。
+ */
+export class ResultStyleAttributeAdapter {
+  private enabled = false;
+
+  constructor(
+    private readonly doc: Document,
+    private readonly styleKey: ResultEnhancementStyleKey,
+    private readonly rootAttr: string,
+  ) {}
+
+  setEnabled(enabled: boolean): void {
+    if (this.enabled === enabled) return;
+    this.enabled = enabled;
+    if (enabled) {
+      this.apply();
+    } else {
+      this.clear();
+    }
+  }
+
+  apply(): void {
+    if (!this.enabled) return;
+    ensureResultEnhancementStyle(this.styleKey, this.doc);
+    this.doc.documentElement?.setAttribute(this.rootAttr, 'on');
+  }
+
+  cleanup(): void {
+    this.enabled = false;
+    this.clear();
+  }
+
+  private clear(): void {
+    this.doc.documentElement?.removeAttribute(this.rootAttr);
+    removeResultEnhancementStyle(this.styleKey, this.doc);
   }
 }

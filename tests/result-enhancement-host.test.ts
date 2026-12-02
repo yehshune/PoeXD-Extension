@@ -889,11 +889,50 @@ describe('ResultEnhancementHost', () => {
     expect(styleEl?.textContent).toContain('.item-mod:not(.poexd-filter-mod-highlight)');
     expect(styleEl?.textContent).toContain('inset 2px 0 0 oklch(');
     expect(styleEl?.textContent).toContain('isolation: isolate !important');
+    expect(styleEl?.textContent).toContain('[data-poexd-similar-mark]::before');
+    expect(styleEl?.textContent).toContain(':not(.compact)');
 
     // 關閉與清理皆會移除屬性與樣式
     await harness.host.applyPreferences(makePrefs({ enableResultModHoverGuide: false }));
     expect(document.documentElement.getAttribute(RESULT_MOD_HOVER_GUIDE_ATTR)).toBeNull();
     expect(document.getElementById('poexd-result-mod-hover-guide-style')).toBeNull();
+  });
+
+  it('雙欄模式下掛載排序工具列不會將 top: 10px 永久快取為單欄基準，退回單欄後恢復原生對齊', async () => {
+    const harness = createFakeHostHarness({
+      version: 'poe2',
+      rates: { primary: 'exalted', rates: { exalted: 1, divine: 15 } },
+    });
+    activeHost = harness.host;
+    mountTradeDom(makeRowHtml('r-two-col-top'));
+    const layoutBtn = document.createElement('button');
+    layoutBtn.className = 'layout-btn';
+    Object.defineProperty(layoutBtn, 'offsetHeight', { configurable: true, value: 30 });
+    Object.defineProperty(layoutBtn, 'offsetTop', { configurable: true, value: 10 });
+    document.querySelector('.row.row-total')!.appendChild(layoutBtn);
+
+    document.documentElement.setAttribute('data-poexd-two-column', 'active');
+    try {
+      await harness.host.applyPreferences(makePrefs());
+      await harness.host.handleFetchResponse(
+        makeFetchDetail('q-top', [POE2_WEAPON('r-two-col-top', 400)], 'trade2'),
+        'Standard',
+      );
+      const controls = document.querySelector<HTMLElement>('.poexd-total-controls')!;
+      expect(controls).not.toBeNull();
+      expect(controls.style.getPropertyValue('--poexd-native-btn-size')).toBe('30px');
+      expect(controls.style.getPropertyValue('--poexd-native-btn-top')).toBe('');
+      expect(controls.dataset.poexdLayoutSynced).toBeUndefined();
+
+      // 退回單欄（.layout-btn offsetTop 回到 0）後再次同步，應寫入 0px 並鎖定單欄基準
+      document.documentElement.removeAttribute('data-poexd-two-column');
+      Object.defineProperty(layoutBtn, 'offsetTop', { configurable: true, value: 0 });
+      await harness.host.applyPreferences(makePrefs());
+      expect(controls.style.getPropertyValue('--poexd-native-btn-top')).toBe('0px');
+      expect(controls.dataset.poexdLayoutSynced).toBe('1');
+    } finally {
+      document.documentElement.removeAttribute('data-poexd-two-column');
+    }
   });
 
   it('無結果列或缺少 .row.row-total 時不掛載排序工具列，有結果與 .row.row-total 後才掛載且清空後移除', async () => {

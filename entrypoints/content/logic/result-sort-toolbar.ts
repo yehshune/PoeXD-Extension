@@ -6,6 +6,7 @@
 import { createSvgIcon, type SvgIconSpec } from '@/utils/safe-dom';
 import type { PoeVersion } from '@/utils/trade-context';
 import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
+import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 
 export interface ToolbarDropdownOption {
   key: string;
@@ -182,12 +183,16 @@ function syncWithNativeLayoutButtons(controls: HTMLElement, rowTotal: Element): 
   if (!nativeBtn) return;
   const size = nativeBtn.offsetHeight;
   if (!Number.isFinite(size) || size < 16 || size > 64) return;
-  const top = Number.isFinite(nativeBtn.offsetTop) ? nativeBtn.offsetTop : 0;
   const sizeValue = `${size}px`;
-  const topValue = `${top}px`;
   if (controls.style.getPropertyValue('--poexd-native-btn-size') !== sizeValue) {
     controls.style.setProperty('--poexd-native-btn-size', sizeValue);
   }
+  // 雙欄模式由樣式表覆寫 `.layout-btn` 為 `top: 10px !important`，此處不得將雙欄偏移永久快取為單欄基準
+  const isTwoColumnActive =
+    controls.ownerDocument?.documentElement?.getAttribute(TWO_COLUMN_ATTR) === 'active';
+  if (isTwoColumnActive) return;
+  const top = Number.isFinite(nativeBtn.offsetTop) ? nativeBtn.offsetTop : 0;
+  const topValue = `${top}px`;
   if (controls.style.getPropertyValue('--poexd-native-btn-top') !== topValue) {
     controls.style.setProperty('--poexd-native-btn-top', topValue);
   }

@@ -236,7 +236,8 @@ describe('createTwoColumnLayoutController', () => {
     expect(css).toContain('padding-right: 0 !important;');
     expect(css).toContain('scrollbar-gutter: stable !important;');
     expect(css).toContain('::-webkit-scrollbar {\n      width: 6px !important;');
-    expect(css).toContain('padding-right: 6px !important;');
+    // #trade > .navigation 右內距改由控制器依實際捲軸寬度動態同步，不在 CSS 寫死 6px
+    expect(css).not.toContain('padding-right: 6px !important;');
     expect(css).toContain('#trade .results:not([data-poexd-guide-mock]) .resultset > .row');
     expect(css).toContain('display: flow-root !important;');
     expect(css).toContain('height: 100vh !important;');
@@ -308,6 +309,19 @@ describe('createTwoColumnLayoutController', () => {
 
     const tradeEl = document.querySelector<HTMLElement>('#trade')!;
     const wrapperEl = document.querySelector<HTMLElement>('.wrapper')!;
+    const navEl = document.querySelector<HTMLElement>('#trade > .navigation')!;
+    const resultsEl = document.querySelector<HTMLElement>('#trade .results')!;
+    Object.defineProperty(resultsEl, 'offsetWidth', { configurable: true, value: 948 });
+    Object.defineProperty(resultsEl, 'clientWidth', { configurable: true, value: 942 });
+    controller.sync();
+    expect(navEl.style.getPropertyValue('padding-right')).toBe('6px');
+    // macOS 疊加捲軸（offsetWidth === clientWidth）時自動清除右內距
+    Object.defineProperty(resultsEl, 'clientWidth', { configurable: true, value: 948 });
+    controller.sync();
+    expect(navEl.style.getPropertyValue('padding-right')).toBe('');
+    Object.defineProperty(resultsEl, 'clientWidth', { configurable: true, value: 942 });
+    controller.sync();
+    expect(navEl.style.getPropertyValue('padding-right')).toBe('6px');
     expect(document.documentElement.getAttribute(TWO_COLUMN_ATTR)).toBe('active');
     expect(tradeEl.style.getPropertyValue('grid-template-columns')).toBe('960px minmax(0, 1fr)');
     expect(wrapperEl.style.getPropertyValue('max-width')).toBe('1920px');
@@ -374,6 +388,7 @@ describe('createTwoColumnLayoutController', () => {
     expect(document.documentElement.hasAttribute(TWO_COLUMN_ATTR)).toBe(false);
     expect(tradeEl.style.getPropertyValue('grid-template-columns')).toBe('');
     expect(wrapperEl.style.getPropertyValue('max-width')).toBe('');
+    expect(navEl.style.getPropertyValue('padding-right')).toBe('');
     expect(document.getElementById(TWO_COLUMN_STYLE_ID)).toBeNull();
     expect(document.querySelector(`.${TWO_COLUMN_SPLITTER_CLASS}`)).toBeNull();
     expect(document.querySelector(`.${TWO_COLUMN_TOP_BTN_CLASS}`)).toBeNull();

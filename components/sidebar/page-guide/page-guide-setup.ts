@@ -11,6 +11,7 @@ export type ResultFeatureKey =
   | 'enableResultModHighlight'
   | 'enableResultModQuickFilter'
   | 'enableResultModRanges'
+  | 'enableResultModHoverGuide'
   | 'enablePriceComparison';
 
 export type ResultFeatureFlags = Readonly<Record<ResultFeatureKey, boolean>>;
@@ -23,6 +24,7 @@ export const RESULT_FEATURE_KEYS: readonly ResultFeatureKey[] = Object.freeze([
   'enableResultModHighlight',
   'enableResultModQuickFilter',
   'enableResultModRanges',
+  'enableResultModHoverGuide',
   'enablePriceComparison',
 ]);
 
@@ -76,6 +78,7 @@ export const RESULT_FEATURE_TOGGLES: Readonly<
     { key: 'enableResultModHighlight', labelKey: 'settings.resultModHighlight.label' },
     { key: 'enableResultModQuickFilter', labelKey: 'settings.resultModQuickFilter.label' },
     { key: 'enableResultModRanges', labelKey: 'settings.resultModRanges.label' },
+    { key: 'enableResultModHoverGuide', labelKey: 'settings.resultModHoverGuide.label' },
   ],
   price: [{ key: 'enablePriceComparison', labelKey: 'settings.priceComparison.label' }],
 });

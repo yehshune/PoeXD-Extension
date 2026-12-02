@@ -12,6 +12,7 @@ import type {
   ResultModHighlightStyle,
 } from '@/utils/preferences-contract';
 import {
+  RESULT_MOD_HOVER_GUIDE_ATTR,
   RESULT_MOD_QUICK_FILTER_HOST_CLASS,
   RESULT_MOD_QUICK_FILTER_OFFSET_VAR,
   RESULT_MOD_RANGES_ATTR,
@@ -67,6 +68,7 @@ const mods = [
     range: '[16—23 to 25—35]',
     kind: 'pr',
     highlight: true,
+    hoverDemo: false,
   },
   {
     key: 'pageGuide.mock.mod2',
@@ -75,6 +77,7 @@ const mods = [
     range: '[34—47]',
     kind: 'pr',
     highlight: false,
+    hoverDemo: true,
   },
   {
     key: 'pageGuide.mock.mod3',
@@ -83,6 +86,7 @@ const mods = [
     range: '[17—19]',
     kind: 'su',
     highlight: false,
+    hoverDemo: false,
   },
 ] as const;
 
@@ -200,6 +204,7 @@ watch(featureKey, () => {
 const mockAttrs = computed(() => ({
   [PAGE_GUIDE_MOCK_ATTR]: '',
   ...(props.features.enableResultModRanges ? { [RESULT_MOD_RANGES_ATTR]: 'on' } : {}),
+  ...(props.features.enableResultModHoverGuide ? { [RESULT_MOD_HOVER_GUIDE_ATTR]: 'on' } : {}),
 }));
 const quickFilterFallbackOffset = computed(() => `${resolveQuickFilterActionsOffsetPx(null)}px`);
 const revealAttrs = { [PAGE_GUIDE_REVEAL_ATTR]: '' };
@@ -358,46 +363,52 @@ const highlightAttrs = computed(() => ({
                     >
                   </div>
                   <hr class="item-popup__separator" />
-                  <div
-                    v-for="mod in mods"
-                    :key="mod.key"
-                    class="item-mod item-mod--explicit"
-                    :class="{
-                      [RESULT_MOD_QUICK_FILTER_HOST_CLASS]: features.enableResultModQuickFilter,
-                      'poexd-filter-mod-highlight':
-                        mod.highlight && features.enableResultModHighlight,
-                    }"
-                    v-bind="mod.highlight ? revealAttrs : {}"
-                    :data-mock-mod="mod.highlight ? 'highlight' : undefined"
-                  >
-                    <span class="s lc"
-                      ><span>{{ t(mod.key) }}</span
-                      ><span
-                        v-if="resultBilingual && t(mod.key) !== t(mod.enKey)"
-                        class="poexd-result-mod-en"
-                        >{{ t(mod.enKey) }}</span
-                      ></span
-                    ><span class="lc l" :class="mod.kind"
-                      >{{ mod.tier }}<span class="d">&nbsp;{{ mod.range }}</span></span
-                    ><span
-                      v-if="features.enableResultModQuickFilter"
-                      class="poexd-result-mod-actions"
-                      ><button
-                        type="button"
-                        tabindex="-1"
-                        class="poexd-result-mod-btn"
-                        data-poexd-quick-group="and"
-                      >
-                        {{ t('resultModQuickFilter.andButton') }}</button
-                      ><button
-                        type="button"
-                        tabindex="-1"
-                        class="poexd-result-mod-btn"
-                        data-poexd-quick-group="not"
-                      >
-                        {{ t('resultModQuickFilter.notButton') }}
-                      </button></span
+                  <!-- 整塊詞綴區由 data-mock-mods 包裹供第 10 步導覽外框定位，與單行高亮外框／左側暖金線保持外圍淨空；
+                       三行分工：第 1 行示範詞綴高亮、第 2 行示範懸停對齊與快篩、第 3 行示範非懸停常駐數值範圍 -->
+                  <div data-mock-mods style="margin: 0 -4px; padding: 4px">
+                    <div
+                      v-for="mod in mods"
+                      :key="mod.key"
+                      class="item-mod item-mod--explicit"
+                      :class="{
+                        [RESULT_MOD_QUICK_FILTER_HOST_CLASS]: features.enableResultModQuickFilter,
+                        'poexd-filter-mod-highlight':
+                          mod.highlight && features.enableResultModHighlight,
+                      }"
+                      v-bind="mod.hoverDemo ? revealAttrs : {}"
+                      :data-mock-mod="
+                        mod.highlight ? 'highlight' : mod.hoverDemo ? 'hover' : undefined
+                      "
                     >
+                      <span class="s lc"
+                        ><span>{{ t(mod.key) }}</span
+                        ><span
+                          v-if="resultBilingual && t(mod.key) !== t(mod.enKey)"
+                          class="poexd-result-mod-en"
+                          >{{ t(mod.enKey) }}</span
+                        ></span
+                      ><span class="lc l" :class="mod.kind"
+                        >{{ mod.tier }}<span class="d">&nbsp;{{ mod.range }}</span></span
+                      ><span
+                        v-if="features.enableResultModQuickFilter"
+                        class="poexd-result-mod-actions"
+                        ><button
+                          type="button"
+                          tabindex="-1"
+                          class="poexd-result-mod-btn"
+                          data-poexd-quick-group="and"
+                        >
+                          {{ t('resultModQuickFilter.andButton') }}</button
+                        ><button
+                          type="button"
+                          tabindex="-1"
+                          class="poexd-result-mod-btn"
+                          data-poexd-quick-group="not"
+                        >
+                          {{ t('resultModQuickFilter.notButton') }}
+                        </button></span
+                      >
+                    </div>
                   </div>
                   <hr class="item-popup__separator" />
                   <div style="color: var(--colour-currency)">~b/o 1 exalted</div>
