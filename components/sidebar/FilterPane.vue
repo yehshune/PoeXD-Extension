@@ -33,7 +33,7 @@
               aria-hidden="true"
             />
             <div
-              class="anchor-btn-inline shrink-0 flex items-center justify-center gap-1 min-h-[28px] border border-transparent border-l-[3px] py-[var(--pxd-space-xs)] px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-center cursor-pointer break-all whitespace-normal leading-[1.2] rounded-[var(--radius)] transition-colors select-none box-border"
+              class="anchor-btn-inline shrink-0 flex items-center justify-center gap-1 min-h-[var(--control-height-sm,28px)] border border-transparent border-l-[3px] py-[var(--pxd-space-xs)] px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-center cursor-pointer break-all whitespace-normal leading-[1.2] rounded-[var(--radius)] transition-colors select-none box-border"
               :class="
                 currentActiveCategory === cat.label
                   ? 'active bg-primary/12 text-foreground border-l-primary font-semibold'
