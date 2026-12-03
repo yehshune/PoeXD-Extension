@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BATCH_IDS,
+  buildDataSource,
   checkDataPath,
   parseArgs,
   parseManifest,
@@ -278,5 +279,45 @@ describe('arguments', () => {
     expect(() => parseArgs(['--batch', 'poe3/game'])).toThrow('未知的批次');
     expect(() => parseArgs(['--ref', 'a'.repeat(40), '--source', 'x'])).toThrow('不能同時使用');
     expect(() => parseArgs(['--version'])).toThrow('需要參數');
+  });
+});
+
+describe('buildDataSource', () => {
+  it('記錄每個遊戲批次的 builtAt 與 patch，讓 Data Update 判斷是否比 Bundled Data 新', () => {
+    const manifest = parseManifest({
+      manifestVersion: 1,
+      generatedAt: '2026-12-02T00:00:00.000Z',
+      sourceCommit: 'a'.repeat(40),
+      batches: {
+        'poe1/game': { builtAt: '2026-12-01T00:00:00.000Z', patch: '3.27.0', schemaVersion: 1 },
+        'poe2/game': { builtAt: '2026-11-30T00:00:00.000Z' },
+        'folder-icons': { builtAt: '2026-11-01T00:00:00.000Z' },
+      },
+      files: {},
+    });
+
+    expect(buildDataSource('b'.repeat(40), manifest)).toEqual({
+      ref: 'b'.repeat(40),
+      sourceCommit: 'a'.repeat(40),
+      generatedAt: '2026-12-02T00:00:00.000Z',
+      batches: {
+        'poe1/game': { builtAt: '2026-12-01T00:00:00.000Z', patch: '3.27.0' },
+        'poe2/game': { builtAt: '2026-11-30T00:00:00.000Z' },
+      },
+    });
+  });
+
+  it('批次紀錄缺少有效 builtAt 時略過，manifest 沒有紀錄時不寫 batches', () => {
+    const broken = parseManifest({
+      manifestVersion: 1,
+      batches: { 'poe1/game': 'oops' },
+      files: {},
+    });
+    expect(buildDataSource('c'.repeat(40), broken)).toEqual({ ref: 'c'.repeat(40) });
+    expect(
+      buildDataSource('c'.repeat(40), parseManifest({ manifestVersion: 1, files: {} })),
+    ).toEqual({
+      ref: 'c'.repeat(40),
+    });
   });
 });

@@ -134,6 +134,28 @@ export function parseManifest(raw) {
   };
 }
 
+/** Data Update 用 builtAt 判斷遠端批次是否比 Bundled Data 新（ADR-0022） */
+const DATA_UPDATE_BATCH_IDS = ['poe1/game', 'poe2/game'];
+
+/** data-source.json 的內容：資料來自哪一次發布，以及各遊戲批次的建置時間與 patch */
+export function buildDataSource(ref, manifest) {
+  const batches = {};
+  for (const batchId of DATA_UPDATE_BATCH_IDS) {
+    const record = manifest.batchRecords[batchId];
+    if (typeof record?.builtAt !== 'string') continue;
+    batches[batchId] = {
+      builtAt: record.builtAt,
+      ...(typeof record.patch === 'string' ? { patch: record.patch } : {}),
+    };
+  }
+  return {
+    ref,
+    ...(manifest.sourceCommit ? { sourceCommit: manifest.sourceCommit } : {}),
+    ...(manifest.generatedAt ? { generatedAt: manifest.generatedAt } : {}),
+    ...(Object.keys(batches).length > 0 ? { batches } : {}),
+  };
+}
+
 export const sha256Of = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 /**
@@ -297,11 +319,7 @@ async function main() {
   // 資料沒有變動時保留原本的來源紀錄：每次發布都會產生新 commit，只改這個檔案的 PR 沒有意義
   const existingDataSource = await readLocal(DATA_SOURCE_FILE);
   if (ref && fullSync && plan.failures.length === 0 && (writes.length > 0 || !existingDataSource)) {
-    const dataSource = {
-      ref,
-      ...(manifest.sourceCommit ? { sourceCommit: manifest.sourceCommit } : {}),
-      ...(manifest.generatedAt ? { generatedAt: manifest.generatedAt } : {}),
-    };
+    const dataSource = buildDataSource(ref, manifest);
     const content = Buffer.from(`${JSON.stringify(dataSource, null, 2)}\n`);
     if (!existingDataSource?.equals(content)) {
       writes.push({ path: join(TARGET_DIR, DATA_SOURCE_FILE), content });
