@@ -193,10 +193,10 @@ export const SPACING_TOKENS = Object.freeze({
   spaceXlPx: 16,
   space2xlPx: 24,
 
-  // Semantic Layout Baseline: Generic spacing != Semantic layout spacing (基準留白 15px)
-  panePaddingPx: 15,
-  fieldGapPx: 15,
-  sectionGapPx: 15,
+  // Semantic Layout Baseline: Generic spacing != Semantic layout spacing (基準留白 16px)
+  panePaddingPx: 16,
+  fieldGapPx: 16,
+  sectionGapPx: 16,
 
   // Scroll End Reading Space: 最後內容後方的閱讀呼吸空間 (基準 72px, Scale-aware, Density invariant)
   paneScrollEndSpacePx: 72,
@@ -779,7 +779,7 @@ export function createUiRuntimeTokenValues(
     ),
 
     // 10. Semantic Layout Spacings (Generic spacing != Semantic layout spacing)
-    // 基準為 15px (pane, field, section) 與 8px (row)
+    // 基準為 16px (pane, field, section) 與 8px (row)
     [SPACING_TOKENS.rowGapVar]: formatPx(
       calcEffectiveSpacing(SPACING_TOKENS.spaceMdPx, density, scale),
     ),

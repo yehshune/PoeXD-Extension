@@ -504,7 +504,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pobBuild.deleteBuildTitle': 'Delete this build',
   'pobBuild.deleteBuildConfirm': 'Delete build "{name}"?',
   'pobBuild.searchTooltip': 'Filter list items',
-  'pobBuild.searchPlaceholder': 'Search gear or gems…',
+  'pobBuild.searchPlaceholder': 'Search gear or gems',
   'pobBuild.noMatch': 'No items matching "{query}"',
   'pobBuild.toggleModsTitle': 'Preview & tune mods',
   'pobBuild.statusInstantBuyout': 'Instant Buyout',
@@ -636,7 +636,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   // Affix Selector (FilterPane & ModItem)
   'filterPane.loading': 'Loading affix data...',
   'filterPane.nav.jumpTo': 'Jump to: {category}',
-  'filterPane.search.placeholder': 'Search affix keywords...',
+  'filterPane.search.placeholder': 'Search affixes',
   'filterPane.search.clearTitle': 'Clear search',
   'filterPane.itemLevel.label': 'iLvl',
   'filterPane.itemLevel.minPlaceholder': 'Min',
@@ -683,7 +683,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'filterPane.toast.unmatchedSite':
     'No official ID, page locale affix filled into search input and focused:\n{query}',
   'filterPane.dialog.description': 'Item category selection dialog',
-  'filterPane.dialog.searchPlaceholder': 'Search categories...',
+  'filterPane.dialog.searchPlaceholder': 'Search categories',
   'filterPane.dialog.recent': 'Recent',
   'filterPane.dialog.empty': 'No matching item categories found',
   'filterPane.dialog.syncOfficialCategory': 'Also apply to official item filter',
@@ -929,7 +929,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'bookmarkTransfer.failure.default': 'Import failed. Please try again later.',
 
   // Bookmarks & Folders
-  'bookmark.search.placeholder': 'Search bookmarks or folders...',
+  'bookmark.search.placeholder': 'Search bookmarks or folders',
   'bookmark.action.newFolder': 'New Folder',
   'bookmark.action.importExport': 'Import / Export',
   'bookmark.empty.noBookmarks': 'No bookmarks yet',
@@ -975,7 +975,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'bookmarkImport.diff.empty': 'Empty',
 
   // History Pane
-  'history.search.placeholder': 'Search history...',
+  'history.search.placeholder': 'Search history',
   'history.action.clearAll': 'Clear History',
   'history.dialog.clearAllTitle': 'Clear History',
   'history.dialog.clearAllConfirm':
@@ -1299,7 +1299,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'statGroupTemplate.toolbar.saveTitle': 'Save current form stat groups as template',
   'statGroupTemplate.toolbar.saveDisabledTitle': 'Only available on official search pages',
   'statGroupTemplate.toolbar.searchTooltip': 'Search stat templates',
-  'statGroupTemplate.toolbar.searchPlaceholder': 'Search stat template names...',
+  'statGroupTemplate.toolbar.searchPlaceholder': 'Search stat templates',
   'statGroupTemplate.toolbar.import': 'Import Stat Templates…',
   'statGroupTemplate.toolbar.clearAll': 'Clear All Stat Templates',
   'statGroupTemplate.host.menuLabel': 'Click to add to search',

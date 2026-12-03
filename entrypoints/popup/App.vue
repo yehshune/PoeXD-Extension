@@ -93,7 +93,7 @@ onUnmounted(() => {
 <template>
   <div
     ref="containerRef"
-    class="w-[300px] bg-background text-foreground p-[var(--pxd-pane-padding,15px)] flex flex-col gap-[var(--pxd-space-sm,6px)] font-sans select-none box-border"
+    class="w-[300px] bg-background text-foreground p-[var(--pxd-pane-padding,16px)] flex flex-col gap-[var(--pxd-space-sm,6px)] font-sans select-none box-border"
   >
     <!-- Header -->
     <div class="flex items-center justify-between">
@@ -102,7 +102,7 @@ onUnmounted(() => {
         <div class="flex flex-col">
           <div class="flex items-center gap-1.5">
             <h1
-              class="text-[length:var(--pxd-font-section-title,14px)] font-bold tracking-tight text-foreground leading-none"
+              class="text-[length:var(--pxd-font-section-title,14px)] font-medium text-foreground leading-none"
             >
               PoeXD
             </h1>
@@ -147,7 +147,7 @@ onUnmounted(() => {
               :data-open-realm="realm.id"
               :data-open-trade="version"
               :title="buildTradeRootUrl(realm.origin, version)"
-              class="flex items-center justify-between gap-1 px-2.5 py-2 rounded-md border border-border/80 bg-card hover:bg-muted/60 hover:border-primary/50 text-foreground transition-all cursor-pointer text-left select-none"
+              class="flex items-center justify-between gap-1 px-2.5 py-2 rounded-md border border-border/80 bg-card hover:bg-muted/60 hover:border-primary/50 text-foreground transition-colors cursor-pointer text-left select-none"
               @click="openTradePage(realm.origin, version)"
             >
               <span class="text-[length:var(--pxd-font-body,13px)] font-medium leading-tight">

@@ -557,7 +557,7 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
     await nextTick();
 
     const searchInput = appRoot.querySelector(
-      'input[placeholder="搜尋書籤或資料夾名稱..."]',
+      'input[placeholder="搜尋書籤或資料夾"]',
     ) as HTMLInputElement;
     expect(searchInput).not.toBeNull();
     searchInput.value = 'Beta';
@@ -611,7 +611,7 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
     await nextTick();
 
     const searchInput = appRoot.querySelector(
-      'input[placeholder="搜尋書籤或資料夾名稱..."]',
+      'input[placeholder="搜尋書籤或資料夾"]',
     ) as HTMLInputElement;
     searchInput.value = 'Beta';
     searchInput.dispatchEvent(new Event('input'));

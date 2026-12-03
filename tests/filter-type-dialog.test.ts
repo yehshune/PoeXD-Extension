@@ -266,7 +266,7 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
     await new Promise((r) => setTimeout(r, 20));
 
     const searchInput = portalRoot.querySelector(
-      'input[placeholder="搜尋種類..."]',
+      'input[placeholder="搜尋種類"]',
     ) as HTMLInputElement;
     expect(searchInput).toBeTruthy();
 
@@ -551,7 +551,7 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
     // Watcher has setTimeout 100ms
     await new Promise((r) => setTimeout(r, 120));
 
-    const input = portalRoot.querySelector('input[placeholder="搜尋種類..."]') as HTMLInputElement;
+    const input = portalRoot.querySelector('input[placeholder="搜尋種類"]') as HTMLInputElement;
     expect(input).toBeTruthy();
     // In happy-dom shadow root activeElement or document activeElement
     const active = shadowRoot.activeElement || document.activeElement;
@@ -569,7 +569,7 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
     await new Promise((r) => setTimeout(r, 30));
 
     const searchInput = portalRoot.querySelector(
-      'input[placeholder="搜尋種類..."]',
+      'input[placeholder="搜尋種類"]',
     ) as HTMLInputElement;
     expect(searchInput.className).toContain('h-[var(--control-height-default,2rem)]');
     expect(searchInput.className).not.toContain('h-8');

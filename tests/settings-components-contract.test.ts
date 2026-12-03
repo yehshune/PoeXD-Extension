@@ -422,9 +422,9 @@ describe('Phase 1A: Settings Components UI Contract & Regression', () => {
       expect(relaxed['--pxd-font-caption']).toBe('12px');
 
       // Layout spacing (Field Gap & Row Gap) correctly scales with density
-      expect(standard['--pxd-field-gap']).toBe('15px');
-      expect(compact['--pxd-field-gap']).toBe('12px'); // 15 * 0.8
-      expect(relaxed['--pxd-field-gap']).toBe('18px'); // 15 * 1.2
+      expect(standard['--pxd-field-gap']).toBe('16px');
+      expect(compact['--pxd-field-gap']).toBe('12.8px'); // 16 * 0.8
+      expect(relaxed['--pxd-field-gap']).toBe('19.2px'); // 16 * 1.2
 
       expect(standard['--pxd-row-gap']).toBe('8px');
       expect(compact['--pxd-row-gap']).toBe('6.4px'); // 8 * 0.8
@@ -437,7 +437,7 @@ describe('Phase 1A: Settings Components UI Contract & Regression', () => {
       expect(scaled['--control-height-default']).toBe('38.4px'); // 32 * 1.2
       expect(scaled['--control-font-default']).toBe('15.6px'); // 13 * 1.2
       expect(scaled['--pxd-font-caption']).toBe('14.4px'); // 12 * 1.2
-      expect(scaled['--pxd-field-gap']).toBe('18px'); // 15 * 1.2
+      expect(scaled['--pxd-field-gap']).toBe('19.2px'); // 16 * 1.2
       expect(scaled['--pxd-row-gap']).toBe('9.6px'); // 8 * 1.2
     });
   });

@@ -160,11 +160,11 @@
   --pxd-space-xl: 16px;
   --pxd-space-2xl: 24px;
 
-  /* Semantic Layout Spacing (Generic spacing != Semantic layout spacing, 基準 15px) */
+  /* Semantic Layout Spacing (Generic spacing != Semantic layout spacing, 基準 16px) */
   --pxd-row-gap: var(--pxd-space-md);
-  --pxd-section-gap: 15px;
-  --pxd-pane-padding: 15px;
-  --pxd-field-gap: 15px;
+  --pxd-section-gap: 16px;
+  --pxd-pane-padding: 16px;
+  --pxd-field-gap: 16px;
   --pxd-pane-scroll-end-space: 72px;
 
   /*

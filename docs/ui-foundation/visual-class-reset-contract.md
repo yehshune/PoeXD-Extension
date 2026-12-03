@@ -325,7 +325,7 @@ PoeXD 有少數 UI 直接注入 PoE 官方 document DOM，無法透過 Shadow DO
 <Button class="bg-secondary border-border hover:border-highlight rounded-none shadow-none" />
 
 <!-- ✅ 正確做法：直接使用 Primitive 契約與 variant -->
-<Input size="sm" placeholder="搜尋詞綴關鍵字..." class="w-full pr-7" />
+<Input size="sm" placeholder="搜尋詞綴" class="w-full pr-7" />
 <Button variant="secondary" size="sm" class="shrink-0" />
 ```
 

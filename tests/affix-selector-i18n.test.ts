@@ -142,7 +142,7 @@ describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingua
 
     // Check search placeholder & item level label/placeholders
     const searchInput = appRoot.querySelector<HTMLInputElement>('.item-search input');
-    expect(searchInput?.placeholder).toBe('搜尋詞綴關鍵字...');
+    expect(searchInput?.placeholder).toBe('搜尋詞綴');
     const itemLevelLabel = appRoot.querySelector<HTMLElement>('.item-level span');
     const itemLevelMinInput = appRoot.querySelector<HTMLInputElement>(
       '#filter-pane-item-level-min',
@@ -163,7 +163,7 @@ describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingua
     expect(enGenTexts).toContain('All');
     expect(enGenTexts).toContain('Prefix');
     expect(enGenTexts).toContain('Suffix');
-    expect(searchInput?.placeholder).toBe('Search affix keywords...');
+    expect(searchInput?.placeholder).toBe('Search affixes');
     expect(itemLevelLabel?.textContent?.trim()).toBe('iLvl');
     expect(itemLevelMinInput?.placeholder).toBe('Min');
     expect(itemLevelMaxInput?.placeholder).toBe('Max');
@@ -177,7 +177,7 @@ describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingua
     expect(cnGenTexts).toContain('全部');
     expect(cnGenTexts).toContain('前缀');
     expect(cnGenTexts).toContain('后缀');
-    expect(searchInput?.placeholder).toBe('搜索词缀关键词...');
+    expect(searchInput?.placeholder).toBe('搜索词缀');
     expect(itemLevelLabel?.textContent?.trim()).toBe('物等');
     expect(itemLevelMinInput?.placeholder).toBe('下限');
     expect(itemLevelMaxInput?.placeholder).toBe('上限');

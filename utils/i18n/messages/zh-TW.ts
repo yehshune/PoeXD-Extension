@@ -468,7 +468,7 @@ export const ZH_TW_MESSAGES = {
   'pobBuild.deleteBuildTitle': '刪除這份 build',
   'pobBuild.deleteBuildConfirm': '確定要刪除 build「{name}」嗎？',
   'pobBuild.searchTooltip': '篩選清單項目',
-  'pobBuild.searchPlaceholder': '搜尋裝備或寶石…',
+  'pobBuild.searchPlaceholder': '搜尋裝備或寶石',
   'pobBuild.noMatch': '找不到符合「{query}」的項目',
   'pobBuild.toggleModsTitle': '預覽與調整詞綴',
   'pobBuild.statusInstantBuyout': '即刻購買',
@@ -594,7 +594,7 @@ export const ZH_TW_MESSAGES = {
   // Affix Selector (FilterPane & ModItem)
   'filterPane.loading': '載入詞綴資料中...',
   'filterPane.nav.jumpTo': '快速跳轉到: {category}',
-  'filterPane.search.placeholder': '搜尋詞綴關鍵字...',
+  'filterPane.search.placeholder': '搜尋詞綴',
   'filterPane.search.clearTitle': '清空篩選器',
   'filterPane.itemLevel.label': '物等',
   'filterPane.itemLevel.minPlaceholder': '下限',
@@ -640,7 +640,7 @@ export const ZH_TW_MESSAGES = {
   'filterPane.toast.unmatchedEn': '無官方ID，已將英文詞綴填入搜尋框並聚焦:\n{query}',
   'filterPane.toast.unmatchedSite': '無官方ID，已將網站語系詞綴填入搜尋框並聚焦:\n{query}',
   'filterPane.dialog.description': '選擇物品類別對話框',
-  'filterPane.dialog.searchPlaceholder': '搜尋種類...',
+  'filterPane.dialog.searchPlaceholder': '搜尋種類',
   'filterPane.dialog.recent': '最近使用',
   'filterPane.dialog.empty': '找不到相符的物品類別',
   'filterPane.dialog.syncOfficialCategory': '同時套用到官方道具過濾',
@@ -875,7 +875,7 @@ export const ZH_TW_MESSAGES = {
   'bookmarkTransfer.failure.default': '匯入失敗，請稍後再試',
 
   // Bookmarks & Folders
-  'bookmark.search.placeholder': '搜尋書籤或資料夾名稱...',
+  'bookmark.search.placeholder': '搜尋書籤或資料夾',
   'bookmark.action.newFolder': '新建資料夾',
   'bookmark.action.importExport': '匯入／匯出',
   'bookmark.empty.noBookmarks': '尚無書籤資料',
@@ -920,7 +920,7 @@ export const ZH_TW_MESSAGES = {
   'bookmarkImport.diff.empty': '無內容',
 
   // History Pane
-  'history.search.placeholder': '搜尋歷史紀錄...',
+  'history.search.placeholder': '搜尋歷史',
   'history.action.clearAll': '清空歷史紀錄',
   'history.dialog.clearAllTitle': '清除歷史紀錄',
   'history.dialog.clearAllConfirm': '確定要清除全部搜尋歷史紀錄嗎？此操作無法復原。',
@@ -1221,7 +1221,7 @@ export const ZH_TW_MESSAGES = {
   'statGroupTemplate.toolbar.saveTitle': '把目前表單的詞綴群組存為常用',
   'statGroupTemplate.toolbar.saveDisabledTitle': '在官方搜尋頁才能儲存',
   'statGroupTemplate.toolbar.searchTooltip': '搜尋常用詞綴群組',
-  'statGroupTemplate.toolbar.searchPlaceholder': '搜尋常用詞綴群組名稱...',
+  'statGroupTemplate.toolbar.searchPlaceholder': '搜尋常用詞綴群組',
   'statGroupTemplate.toolbar.import': '匯入常用詞綴群組…',
   'statGroupTemplate.toolbar.clearAll': '清空所有常用詞綴群組',
   'statGroupTemplate.host.menuLabel': '點選加入目前搜尋',

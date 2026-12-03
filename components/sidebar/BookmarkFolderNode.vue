@@ -27,7 +27,7 @@
         >
           <button
             type="button"
-            class="folder-icon-trigger relative flex items-center justify-center shrink-0 rounded px-1 py-0.5 -mx-1 -my-0.5 hover:bg-muted/80 hover:ring-1 hover:ring-border focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-all cursor-pointer"
+            class="folder-icon-trigger relative flex items-center justify-center shrink-0 rounded px-1 py-0.5 -mx-1 -my-0.5 hover:bg-muted/80 hover:ring-1 hover:ring-border focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-[background-color,box-shadow] cursor-pointer"
             :class="{
               'bg-primary/10 ring-1 ring-dashed ring-primary/70 gap-1':
                 editing.editingGroupId.value === node.folder.id,
@@ -305,8 +305,7 @@
       ]"
     >
       <div
-        class="bookmark-list-wrapper flex flex-col gap-[var(--pxd-space-xs)]"
-        :class="[isParentWithoutBookmarks ? 'min-h-[24px]' : 'min-h-[25px]']"
+        class="bookmark-list-wrapper flex min-h-6 flex-col gap-[var(--pxd-space-xs)]"
         :data-group-id="node.folder.id"
       >
         <div
@@ -317,7 +316,7 @@
         </div>
         <div
           v-else-if="directBookmarks.length === 0"
-          class="empty-group-text text-[length:var(--pxd-font-secondary)] text-muted-foreground p-[var(--pxd-space-md)] italic text-center pointer-events-none"
+          class="empty-group-text text-[length:var(--pxd-font-secondary)] text-muted-foreground p-[var(--pxd-space-md)] text-center pointer-events-none"
         >
           {{ t('bookmark.folder.emptyFolderDropHint') }}
         </div>

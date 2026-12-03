@@ -470,7 +470,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pobBuild.deleteBuildTitle': '删除这份 build',
   'pobBuild.deleteBuildConfirm': '确定要删除 build「{name}」吗？',
   'pobBuild.searchTooltip': '筛选列表项目',
-  'pobBuild.searchPlaceholder': '搜索装备或宝石…',
+  'pobBuild.searchPlaceholder': '搜索装备或宝石',
   'pobBuild.noMatch': '找不到符合「{query}」的项目',
   'pobBuild.toggleModsTitle': '预览与调整词缀',
   'pobBuild.statusInstantBuyout': '即刻购买',
@@ -596,7 +596,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   // Affix Selector (FilterPane & ModItem)
   'filterPane.loading': '加载词缀数据中...',
   'filterPane.nav.jumpTo': '快速跳转到: {category}',
-  'filterPane.search.placeholder': '搜索词缀关键词...',
+  'filterPane.search.placeholder': '搜索词缀',
   'filterPane.search.clearTitle': '清空筛选器',
   'filterPane.itemLevel.label': '物等',
   'filterPane.itemLevel.minPlaceholder': '下限',
@@ -642,7 +642,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'filterPane.toast.unmatchedEn': '无官方ID，已将英文词缀填入搜索框并聚焦:\n{query}',
   'filterPane.toast.unmatchedSite': '无官方ID，已将网站语系词缀填入搜索框并聚焦:\n{query}',
   'filterPane.dialog.description': '选择物品类别对话框',
-  'filterPane.dialog.searchPlaceholder': '搜索种类...',
+  'filterPane.dialog.searchPlaceholder': '搜索种类',
   'filterPane.dialog.recent': '最近使用',
   'filterPane.dialog.empty': '找不到相符的物品类别',
   'filterPane.dialog.syncOfficialCategory': '同时应用到官方道具过滤',
@@ -877,7 +877,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'bookmarkTransfer.failure.default': '导入失败，请稍后再试',
 
   // Bookmarks & Folders
-  'bookmark.search.placeholder': '搜索书签或文件夹名称...',
+  'bookmark.search.placeholder': '搜索书签或文件夹',
   'bookmark.action.newFolder': '新建资料夹',
   'bookmark.action.importExport': '导入／导出',
   'bookmark.empty.noBookmarks': '尚无书签数据',
@@ -922,7 +922,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'bookmarkImport.diff.empty': '无内容',
 
   // History Pane
-  'history.search.placeholder': '搜索历史记录...',
+  'history.search.placeholder': '搜索历史',
   'history.action.clearAll': '清空历史记录',
   'history.dialog.clearAllTitle': '清除历史记录',
   'history.dialog.clearAllConfirm': '确定要清除全部搜索历史记录吗？此操作无法撤销。',
@@ -1223,7 +1223,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'statGroupTemplate.toolbar.saveTitle': '把当前表单的词缀分组存为常用',
   'statGroupTemplate.toolbar.saveDisabledTitle': '在官方搜索页才能保存',
   'statGroupTemplate.toolbar.searchTooltip': '搜索常用词缀分组',
-  'statGroupTemplate.toolbar.searchPlaceholder': '搜索常用词缀分组名称...',
+  'statGroupTemplate.toolbar.searchPlaceholder': '搜索常用词缀分组',
   'statGroupTemplate.toolbar.import': '导入常用词缀分组…',
   'statGroupTemplate.toolbar.clearAll': '清空所有常用词缀分组',
   'statGroupTemplate.host.menuLabel': '点击加入当前搜索',

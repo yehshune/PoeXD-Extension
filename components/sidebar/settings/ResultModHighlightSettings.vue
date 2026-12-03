@@ -54,7 +54,7 @@
           </div>
           <div
             data-test="result-mod-highlight-preview-mod"
-            class="transition-all duration-150"
+            class="transition-[background-color,border-color,box-shadow] duration-150"
             :style="[previewHighlightStyle, { color: 'oklch(0.73 0.12 268)' }]"
           >
             {{ t('settings.resultModHighlight.previewMatched') }}
