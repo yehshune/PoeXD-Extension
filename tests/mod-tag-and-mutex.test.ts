@@ -1,21 +1,28 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref } from 'vue';
-import type { ModGroup, SelectedModInfo } from '@/components/sidebar/types';
-import type { RenderedCategoryGroup } from '@/components/sidebar/composables/useProgressiveAffixRender';
+import type { CategoryGroup, ModGroup, SelectedModInfo } from '@/components/sidebar/types';
+import {
+  sliceCategoryGroup,
+  type RenderedCategoryGroup,
+} from '@/components/sidebar/composables/useProgressiveAffixRender';
 import { useAffixFilter } from '@/components/sidebar/composables/useAffixFilter';
+import AffixActiveTagChips from '@/components/sidebar/AffixActiveTagChips.vue';
 import AffixTagFilterControl from '@/components/sidebar/AffixTagFilterControl.vue';
 import FilterAffixSection from '@/components/sidebar/FilterAffixSection.vue';
 import FilterSelectedPanel from '@/components/sidebar/FilterSelectedPanel.vue';
 import {
   collectAvailableModTagGroups,
-  computeSelectedMutexConflicts,
   getModTagTone,
   modMatchesSelectedTags,
   orderDisplayModTags,
+} from '@/utils/mod-tag-catalog';
+import {
+  computeSelectedMutexConflicts,
+  formatMutexModLabel,
   orderModsByMutexCluster,
   partitionModsByMutexCluster,
-} from '@/utils/mod-tag-catalog';
+} from '@/utils/mod-mutex';
 
 const makeMod = (overrides: Partial<ModGroup> & { id: string; key: string }): ModGroup => ({
   officialId: `explicit.${overrides.id}`,
@@ -260,6 +267,33 @@ describe('mod-tag-catalog pure helpers', () => {
     expect(getModTagTone('energy_shield')).toBe('defences');
     expect(getModTagTone('unknown_future_tag')).toBeUndefined();
   });
+
+  it('formats hybrid mod labels cleanly for mutex tooltips without leaking ||||| or newlines', () => {
+    expect(formatMutexModLabel('增加 #% 護甲|||||+# 最大生命')).toBe('增加 #% 護甲 / +# 最大生命');
+    expect(formatMutexModLabel('+# 護甲值\n+# 閃避值')).toBe('+# 護甲值 / +# 閃避值');
+  });
+
+  it('snaps progressive render slices to mutex cluster boundaries so clusters never split mid-frame', () => {
+    const m1 = makeMod({ id: 'c1', key: 'mod1', families: ['SharedFam'] });
+    const m2 = makeMod({ id: 'c2', key: 'mod2', families: ['SharedFam'] });
+    const m3 = makeMod({ id: 'c3', key: 'mod3', families: ['SharedFam'] });
+    const solo = makeMod({ id: 'solo', key: 'solo', families: ['SoloFam'] });
+    const cat: CategoryGroup = {
+      affinity: 'normal',
+      label: '一般',
+      prefixes: [m1, m2, m3, solo],
+      suffixes: [],
+      all: [],
+      hasSplit: true,
+      hasOnlyPrefix: true,
+      priority: 0,
+    };
+    // 預算 1 落在 SharedFam 群組內，應延展納入整組 3 條（不含後面的 solo）
+    const sliced = sliceCategoryGroup(cat, 1);
+    expect(sliced.prefixes.map((m) => m.id)).toEqual(['c1', 'c2', 'c3']);
+    expect(partitionModsByMutexCluster(sliced.prefixes)).toHaveLength(1);
+    expect(partitionModsByMutexCluster(sliced.prefixes)[0].kind).toBe('cluster');
+  });
 });
 
 describe('useAffixFilter tag filtering and same-category mutex ordering', () => {
@@ -430,11 +464,12 @@ describe('FilterAffixSection & FilterSelectedPanel UI rendering', () => {
     expect(clusters[0].getAttribute('data-mutex-family')).toBe('WeaponCasterDamagePrefix');
     expect(clusters[0].querySelectorAll('[data-mod-id]')).toHaveLength(2);
 
-    // 2. 未展開時標籤採同行單列自適應區 [data-mod-tags-inline]，並支援左鍵包含與右鍵排除
+    // 2. 未展開時標籤採同行單列自適應區 [data-mod-tags-inline]，設 tabindex=-1 避免聚焦隱藏按鈕，並支援左鍵包含與右鍵排除
     const spellEl = mountHost.querySelector('[data-mod-id="spell_1_normal"]')!;
     expect(spellEl.querySelector('[data-mod-tags-inline]')).not.toBeNull();
     expect(spellEl.querySelector('[data-mod-tags-expanded]')).toBeNull();
     const fireTagBtn = spellEl.querySelector('[data-mod-tag="fire"]') as HTMLButtonElement;
+    expect(fireTagBtn.getAttribute('tabindex')).toBe('-1');
     expect(fireTagBtn.getAttribute('data-mod-tag-tone')).toBe('fire');
     expect(fireTagBtn.getAttribute('data-active')).toBe('true');
     const gemTagBtn = spellEl.querySelector('[data-mod-tag="gem"]') as HTMLButtonElement;
@@ -444,12 +479,13 @@ describe('FilterAffixSection & FilterSelectedPanel UI rendering', () => {
     gemTagBtn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     expect(onToggleExcludeTag).toHaveBeenCalledWith('gem');
 
-    // 展開 spell 後改於階級清單頂端完整顯示 [data-mod-tags-expanded]，同行區不重複顯示
+    // 展開 spell 後改於階級清單頂端完整顯示 [data-mod-tags-expanded]（可鍵盤聚焦），同行區不重複顯示
     expandedKeys.value = new Set(['spell_1_normal']);
     await nextTick();
     expect(spellEl.querySelector('[data-mod-tags-inline]')).toBeNull();
     expect(spellEl.querySelector('[data-mod-tags-expanded]')).not.toBeNull();
     expect(spellEl.querySelectorAll('[data-mod-tag]')).toHaveLength(5);
+    expect(spellEl.querySelector('[data-mod-tag="fire"]')?.getAttribute('tabindex')).toBeNull();
 
     // 關閉 showModTags 後隱藏詞綴列上的標籤
     showModTags.value = false;
@@ -538,6 +574,36 @@ describe('FilterAffixSection & FilterSelectedPanel UI rendering', () => {
     toggleCheckbox.click();
     await nextTick();
     expect(onUpdateShowModTags).toHaveBeenCalledWith(false);
+
+    app.unmount();
+    mountHost.remove();
+  });
+
+  it('AffixActiveTagChips renders included and excluded chips and forwards remove/clear events', async () => {
+    const onToggleTag = vi.fn();
+    const onToggleExcludeTag = vi.fn();
+    const onClearTags = vi.fn();
+
+    const mountHost = document.createElement('div');
+    document.body.appendChild(mountHost);
+    const app = createApp({
+      render: () =>
+        h(AffixActiveTagChips, {
+          selectedTags: ['fire'],
+          excludedTags: ['resistance'],
+          tagMatchMode: 'all',
+          'onToggle-tag': onToggleTag,
+          'onToggle-exclude-tag': onToggleExcludeTag,
+          'onClear-tags': onClearTags,
+        }),
+    });
+    app.mount(mountHost);
+    await nextTick();
+
+    (mountHost.querySelector('[data-active-tag-chip="fire"]') as HTMLButtonElement).click();
+    expect(onToggleTag).toHaveBeenCalledWith('fire');
+    (mountHost.querySelector('[data-excluded-tag-chip="resistance"]') as HTMLButtonElement).click();
+    expect(onToggleExcludeTag).toHaveBeenCalledWith('resistance');
 
     app.unmount();
     mountHost.remove();

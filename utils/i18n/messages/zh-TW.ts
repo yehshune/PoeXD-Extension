@@ -18,6 +18,7 @@ export const ZH_TW_MESSAGES = {
   'common.undo': '復原',
   'common.undoLastOverlay': '復原上次套用',
   'common.clearSearch': '清除搜尋',
+  'common.listSeparator': '、',
   'common.resetFilters': '重設篩選',
   'common.activeFiltersHint': '目前篩選：{filters}',
   'common.filterTag.keyword': '關鍵字「{query}」',
@@ -682,7 +683,6 @@ export const ZH_TW_MESSAGES = {
   'modItem.badge.mutex': '互斥',
   'modItem.badge.mutexTitle':
     '與已選的「{mods}」屬於同一互斥群組，無法同時出現在同一物品上（不影響勾選與套用）',
-  'modItem.tagOverflowTitle': '其餘標籤：{tags}',
   'modItem.tagFilterTitle': '左鍵依「{tag}」篩選・右鍵排除',
   'filterPane.tagFilter.label': '標籤',
   'filterPane.tagFilter.title': '依詞綴標籤篩選（左鍵包含・右鍵排除）',

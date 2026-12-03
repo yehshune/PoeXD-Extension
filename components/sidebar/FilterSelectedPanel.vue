@@ -68,7 +68,7 @@
                 class="mutex-conflict-badge ml-[var(--pxd-space-xs)] inline-flex items-center px-1.5 py-0.5 rounded-[var(--radius-sm)] text-[length:var(--pxd-font-micro)] text-status-warning bg-status-warning/10 border border-status-warning/30 shrink-0 select-none align-middle"
                 :title="
                   t('modItem.badge.mutexTitle', {
-                    mods: selectedConflictsByKey.get(key)!.join('、'),
+                    mods: formatMutexConflictList(selectedConflictsByKey.get(key)!),
                   })
                 "
                 data-badge="selected-mutex-conflict"
@@ -162,6 +162,7 @@ import { AlertTriangle, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import type { ModGroup, SelectedModInfo } from './types';
 import { formatAffixDisplayText } from '@/utils/affix-lexicon';
+import { formatMutexConflictList } from '@/utils/mod-mutex';
 import { t, getActiveUiLocale } from '@/utils/i18n';
 
 export interface SelectedModGroup {

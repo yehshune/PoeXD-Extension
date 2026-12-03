@@ -1,5 +1,6 @@
 import { computed, nextTick, onScopeDispose, shallowRef, watch, type Ref } from 'vue';
 import type { CategoryGroup } from '../types';
+import { snapSliceCountToClusterBoundary } from '@/utils/mod-mutex';
 
 export interface CategoryGroupTotals {
   prefixes: number;
@@ -55,10 +56,14 @@ export function sliceCategoryGroup(cat: CategoryGroup, budget: number): Rendered
   }
   remaining -= prefixCount + suffixCount;
 
+  // 若切點落在同組互斥群組中間，延展至群組尾端避免首幀以 single 掛載、下幀重掛為 cluster
+  const snappedPrefixCount = snapSliceCountToClusterBoundary(cat.prefixes, prefixCount);
+  const snappedSuffixCount = snapSliceCountToClusterBoundary(cat.suffixes, suffixCount);
+
   return {
     ...cat,
-    prefixes: cat.prefixes.slice(0, prefixCount),
-    suffixes: cat.suffixes.slice(0, suffixCount),
+    prefixes: cat.prefixes.slice(0, snappedPrefixCount),
+    suffixes: cat.suffixes.slice(0, snappedSuffixCount),
     all: cat.all.slice(0, remaining),
     totals,
   };

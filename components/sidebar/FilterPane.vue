@@ -387,58 +387,14 @@
           </div>
 
           <!-- 已選／已排除詞綴標籤膠囊列（僅在有篩選標籤時顯示） -->
-          <div
-            v-if="hasTagFilter"
-            data-active-tag-chips
-            class="mb-[var(--pxd-space-sm)] flex flex-wrap items-center gap-1.5"
-          >
-            <button
-              v-for="tag in selectedTags"
-              :key="'inc_' + tag"
-              type="button"
-              :data-active-tag-chip="tag"
-              :data-mod-tag-tone="getModTagTone(tag)"
-              data-active="true"
-              class="pxd-mod-tag-chip inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 text-[length:var(--pxd-font-caption)] transition-colors cursor-pointer select-none"
-              @click="toggleTagFilter(tag)"
-            >
-              <span>{{ getModTagLabel(tag) }}</span>
-              <X class="size-3 opacity-70" />
-            </button>
-            <button
-              v-for="tag in excludedTags"
-              :key="'exc_' + tag"
-              type="button"
-              :data-excluded-tag-chip="tag"
-              :data-mod-tag-tone="getModTagTone(tag)"
-              data-excluded="true"
-              class="pxd-mod-tag-chip inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 text-[length:var(--pxd-font-caption)] transition-colors cursor-pointer select-none"
-              @click="toggleExcludeTagFilter(tag)"
-            >
-              <span class="leading-none">−</span>
-              <span>{{ getModTagLabel(tag) }}</span>
-              <X class="size-3 opacity-70" />
-            </button>
-            <span
-              v-if="selectedTags.length > 1"
-              class="text-[length:var(--pxd-font-micro)] text-muted-foreground select-none"
-            >
-              ({{
-                tagMatchMode === 'all'
-                  ? t('filterPane.tagFilter.matchAll')
-                  : t('filterPane.tagFilter.matchAny')
-              }})
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              class="h-6 px-1.5 text-[length:var(--pxd-font-micro)] text-muted-foreground hover:text-foreground"
-              @click="clearTagFilter"
-            >
-              {{ t('filterPane.tagFilter.clear') }}
-            </Button>
-          </div>
+          <AffixActiveTagChips
+            :selected-tags="selectedTags"
+            :excluded-tags="excludedTags"
+            :tag-match-mode="tagMatchMode"
+            @toggle-tag="toggleTagFilter"
+            @toggle-exclude-tag="toggleExcludeTagFilter"
+            @clear-tags="clearTagFilter"
+          />
 
           <!-- 詞綴清單區 -->
           <div
@@ -574,6 +530,7 @@
 import { defineComponent, ref, onMounted, onUnmounted, computed, watch } from 'vue';
 import { filterModGroupsByItemLevel, getTierFilterBounds, isTradeStatId } from './utils';
 import type { ModTier, ModGroup, SelectedModInfo, StatFilterModPayload } from './types';
+import AffixActiveTagChips from './AffixActiveTagChips.vue';
 import AffixTagFilterControl from './AffixTagFilterControl.vue';
 import FilterAffixSection from './FilterAffixSection.vue';
 import FilterSelectedPanel from './FilterSelectedPanel.vue';
@@ -596,11 +553,12 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ChevronDown, X } from '@lucide/vue';
 import { ArrowUpRight, ChevronsDownUp, ChevronsUpDown } from '@lucide/vue';
+import { getModTagLabel } from '@/utils/mod-tag-catalog';
 import {
   computeSelectedMutexConflicts,
-  getModTagTone,
+  formatMutexModLabel,
   type SelectedMutexInput,
-} from '@/utils/mod-tag-catalog';
+} from '@/utils/mod-mutex';
 import { DEFAULT_PREFERENCES, getPreferences, type PreferencesModule } from '@/utils/preferences';
 import { useModSelection } from './composables/useModSelection';
 import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
@@ -635,6 +593,7 @@ import { usePageGuide } from './page-guide/usePageGuide';
 export default defineComponent({
   name: 'FilterPane',
   components: {
+    AffixActiveTagChips,
     AffixTagFilterControl,
     FilterAffixSection,
     FilterSelectedPanel,
@@ -1560,12 +1519,19 @@ export default defineComponent({
     let removeSelectTypeModalListener = () => {};
     let unsubscribePreferences = () => {};
     let preferencesModule: PreferencesModule | null = null;
+    let pendingShowAffixModTags: boolean | null = null;
     let isUnmounted = false;
     const showAffixModTags = ref<boolean>(DEFAULT_PREFERENCES.showAffixModTags);
 
     const setShowAffixModTags = (show: boolean) => {
       showAffixModTags.value = show;
-      void preferencesModule?.update({ showAffixModTags: show });
+      if (preferencesModule) {
+        pendingShowAffixModTags = null;
+        void preferencesModule.update({ showAffixModTags: show });
+      } else {
+        // getPreferences 尚未完成時暫存使用者最新切換，待載入後立即補寫，避免被舊 snapshot 覆蓋
+        pendingShowAffixModTags = show;
+      }
     };
 
     onMounted(() => {
@@ -1581,9 +1547,18 @@ export default defineComponent({
       void getPreferences(version).then((outcome) => {
         if (isUnmounted || !outcome.ok) return;
         preferencesModule = outcome.value;
+        const queued = pendingShowAffixModTags;
         unsubscribePreferences = outcome.value.subscribe((snapshot) => {
+          if (pendingShowAffixModTags !== null) return;
           showAffixModTags.value = snapshot.showAffixModTags;
         });
+        if (queued !== null) {
+          void outcome.value.update({ showAffixModTags: queued }).finally(() => {
+            if (pendingShowAffixModTags === queued) {
+              pendingShowAffixModTags = null;
+            }
+          });
+        }
       });
     });
 
@@ -1700,8 +1675,6 @@ export default defineComponent({
       },
     });
 
-    const getModTagLabel = (tag: string) => t(`modTag.${tag}` as Parameters<typeof t>[0]);
-
     const mutexConflicts = computed(() => {
       const selectedInputs: SelectedMutexInput[] = [];
       selectedModsMap.value.forEach((info, selectionKey) => {
@@ -1710,7 +1683,7 @@ export default defineComponent({
         selectedInputs.push({
           selectionKey,
           modId: modObj.id,
-          label: modObj.displayTemplate || modObj.displayKey || modObj.key,
+          label: formatMutexModLabel(modObj.displayTemplate || modObj.displayKey || modObj.key),
           generationType: modObj.generation_type,
           families: modObj.families,
         });
@@ -1784,8 +1757,6 @@ export default defineComponent({
       toggleExcludeTagFilter,
       clearTagFilter,
       availableTagGroups,
-      getModTagLabel,
-      getModTagTone,
       showAffixModTags,
       setShowAffixModTags,
       mutexConflicts,

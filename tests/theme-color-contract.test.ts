@@ -318,6 +318,21 @@ describe('Theme Foundation Phase 2D — Theme Color Contract Tests', () => {
         '--pxd-folder-cyan',
         '--pxd-folder-emerald',
         '--pxd-folder-lime',
+        '--pxd-mod-tag-fire',
+        '--pxd-mod-tag-cold',
+        '--pxd-mod-tag-lightning',
+        '--pxd-mod-tag-chaos',
+        '--pxd-mod-tag-physical',
+        '--pxd-mod-tag-elemental',
+        '--pxd-mod-tag-life',
+        '--pxd-mod-tag-mana',
+        '--pxd-mod-tag-defences',
+        '--pxd-mod-tag-caster',
+        '--pxd-mod-tag-attack',
+        '--pxd-mod-tag-speed',
+        '--pxd-mod-tag-critical',
+        '--pxd-mod-tag-minion',
+        '--pxd-mod-tag-gem',
       ];
       for (const token of pairedTokens) {
         const regex = new RegExp(`${token}:\\s*[^;]+;`);

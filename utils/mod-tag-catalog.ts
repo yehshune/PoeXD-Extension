@@ -6,6 +6,7 @@
  * - 提供標籤分組、未展開列優先排序、同類別互斥分群，以及已選詞綴衝突偵測。
  */
 import type { ModGroup } from '@/components/sidebar/types';
+import { t, type I18nKey } from '@/utils/i18n';
 
 export type ModTagGroupId = 'element' | 'combat' | 'defence';
 export type TagMatchMode = 'all' | 'any';
@@ -158,6 +159,26 @@ export function getModTagTone(tag: string): ModTagTone | undefined {
   return MOD_TAG_TONES[tag];
 }
 
+/** 取得詞綴標籤的本地化顯示文字 */
+export function getModTagLabel(tag: string): string {
+  const key = `modTag.${tag}` as I18nKey;
+  return t(key);
+}
+
+/** 統一處理標籤點擊：Alt+左鍵切換排除，一般左鍵切換包含（或取消排除） */
+export function dispatchModTagClick(
+  event: MouseEvent,
+  tag: string,
+  onInclude: (tag: string) => void,
+  onExclude: (tag: string) => void,
+): void {
+  if (event.altKey) {
+    onExclude(tag);
+    return;
+  }
+  onInclude(tag);
+}
+
 /** 判斷詞綴是否符合已選（包含／排除）標籤條件 */
 export function modMatchesSelectedTags(
   mod: Pick<ModGroup, 'tags'>,
@@ -264,183 +285,4 @@ export function collectAvailableModTagGroups(
     }
   }
   return groups;
-}
-
-const isAffixGeneration = (generationType: string): boolean =>
-  generationType === '1' || generationType === '2';
-
-/** 決定單一欄內（同大類、同前／後綴）每條詞綴的主互斥群組（僅 ≥2 條共用時才成群） */
-function resolveColumnClusterKeys(mods: readonly ModGroup[]): Map<string, string> {
-  const familyCounts = new Map<string, number>();
-  for (const mod of mods) {
-    if (!isAffixGeneration(String(mod.generation_type)) || !mod.families?.length) continue;
-    for (const fam of mod.families) {
-      familyCounts.set(fam, (familyCounts.get(fam) ?? 0) + 1);
-    }
-  }
-  const clusterByModId = new Map<string, string>();
-  for (const mod of mods) {
-    if (!isAffixGeneration(String(mod.generation_type)) || !mod.families?.length) continue;
-    const shared = mod.families.find((fam) => (familyCounts.get(fam) ?? 0) >= 2);
-    if (shared) clusterByModId.set(mod.id, shared);
-  }
-  return clusterByModId;
-}
-
-/**
- * 將同大類、同前／後綴欄內共用 `ModFamily`（≥2 條）的詞綴排在相鄰位置；
- * 每個群組維持其第一條詞綴原本出現的位置，單獨 1 條的詞綴順序不變。
- */
-export function orderModsByMutexCluster(mods: readonly ModGroup[]): ModGroup[] {
-  if (mods.length < 2) return [...mods];
-  const clusterByModId = resolveColumnClusterKeys(mods);
-  if (clusterByModId.size === 0) return [...mods];
-
-  const buckets = new Map<string, ModGroup[]>();
-  for (const mod of mods) {
-    const cluster = clusterByModId.get(mod.id);
-    if (!cluster) continue;
-    const list = buckets.get(cluster);
-    if (list) list.push(mod);
-    else buckets.set(cluster, [mod]);
-  }
-
-  const emittedClusters = new Set<string>();
-  const ordered: ModGroup[] = [];
-  for (const mod of mods) {
-    const cluster = clusterByModId.get(mod.id);
-    if (!cluster) {
-      ordered.push(mod);
-      continue;
-    }
-    if (emittedClusters.has(cluster)) continue;
-    emittedClusters.add(cluster);
-    ordered.push(...(buckets.get(cluster) ?? []));
-  }
-  return ordered;
-}
-
-export type ColumnRenderSegment =
-  | { kind: 'single'; key: string; mod: ModGroup }
-  | { kind: 'cluster'; key: string; family: string; mods: ModGroup[] };
-
-/**
- * 把已依 `orderModsByMutexCluster` 排序的單欄詞綴切成渲染區塊：
- * 相鄰且共享主互斥群組（≥2 條）者包成 `cluster`，其餘維持 `single`。
- */
-export function partitionModsByMutexCluster(mods: readonly ModGroup[]): ColumnRenderSegment[] {
-  if (mods.length === 0) return [];
-  const clusterByModId = resolveColumnClusterKeys(mods);
-  const segments: ColumnRenderSegment[] = [];
-
-  let i = 0;
-  while (i < mods.length) {
-    const mod = mods[i];
-    const cluster = clusterByModId.get(mod.id);
-    if (!cluster) {
-      segments.push({ kind: 'single', key: mod.id, mod });
-      i++;
-      continue;
-    }
-    const group: ModGroup[] = [mod];
-    let j = i + 1;
-    while (j < mods.length && clusterByModId.get(mods[j].id) === cluster) {
-      group.push(mods[j]);
-      j++;
-    }
-    if (group.length >= 2) {
-      segments.push({
-        kind: 'cluster',
-        key: `mutex_${cluster}_${group[0].id}`,
-        family: cluster,
-        mods: group,
-      });
-    } else {
-      segments.push({ kind: 'single', key: mod.id, mod });
-    }
-    i = j;
-  }
-
-  return segments;
-}
-
-export interface SelectedMutexInput {
-  /** `selectedModsMap` 的鍵（`${modId}_${affinity}`） */
-  selectionKey: string;
-  modId: string;
-  label: string;
-  generationType: string;
-  families?: readonly string[];
-}
-
-export interface MutexConflictSummary {
-  /** 某個 `mod.id` 與哪些「其他已選前後綴」互斥（供左側列表顯示衝突提示） */
-  conflictsByModId: ReadonlyMap<string, readonly string[]>;
-  /** `selectedModsMap` 中彼此互斥的已選鍵 → 衝突對象名稱（供右側已選面板標示） */
-  selectedConflictsByKey: ReadonlyMap<string, readonly string[]>;
-  /** 存在 ≥2 條已選前後綴衝突的群組數量 */
-  conflictGroupCount: number;
-}
-
-/**
- * 計算已選詞綴與詞綴池之間的 `ModFamily` 互斥提示（只針對前／後綴，固定詞與附魔不參與）。
- */
-export function computeSelectedMutexConflicts(
-  selectedItems: readonly SelectedMutexInput[],
-  candidateMods: readonly ModGroup[],
-): MutexConflictSummary {
-  const selectedByFamily = new Map<string, SelectedMutexInput[]>();
-
-  for (const item of selectedItems) {
-    if (!isAffixGeneration(String(item.generationType)) || !item.families?.length) continue;
-    for (const fam of item.families) {
-      const list = selectedByFamily.get(fam);
-      if (list) list.push(item);
-      else selectedByFamily.set(fam, [item]);
-    }
-  }
-
-  const selectedConflictsByKey = new Map<string, string[]>();
-  let conflictGroupCount = 0;
-
-  for (const entries of selectedByFamily.values()) {
-    if (entries.length < 2) continue;
-    conflictGroupCount++;
-    for (const entry of entries) {
-      const others = entries
-        .filter((other) => other.selectionKey !== entry.selectionKey)
-        .map((other) => other.label);
-      if (others.length === 0) continue;
-      const existing = selectedConflictsByKey.get(entry.selectionKey) ?? [];
-      for (const label of others) {
-        if (!existing.includes(label)) existing.push(label);
-      }
-      selectedConflictsByKey.set(entry.selectionKey, existing);
-    }
-  }
-
-  const conflictsByModId = new Map<string, string[]>();
-  if (selectedByFamily.size > 0) {
-    for (const mod of candidateMods) {
-      if (!isAffixGeneration(String(mod.generation_type)) || !mod.families?.length) continue;
-      const labels: string[] = [];
-      for (const fam of mod.families) {
-        const selected = selectedByFamily.get(fam);
-        if (!selected) continue;
-        for (const item of selected) {
-          if (item.modId === mod.id) continue;
-          if (!labels.includes(item.label)) labels.push(item.label);
-        }
-      }
-      if (labels.length > 0) {
-        conflictsByModId.set(mod.id, labels);
-      }
-    }
-  }
-
-  return {
-    conflictsByModId,
-    selectedConflictsByKey,
-    conflictGroupCount,
-  };
 }

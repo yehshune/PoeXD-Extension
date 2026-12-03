@@ -6,21 +6,14 @@
         variant="outline"
         size="sm"
         data-filter-action="open-tag-filter"
-        class="shrink-0 font-normal gap-1"
-        :class="
-          hasExcludedOnly
-            ? 'border-destructive/60 text-foreground'
-            : totalActiveCount > 0
-              ? 'border-primary/60 text-foreground'
-              : ''
-        "
+        class="shrink-0 font-normal"
         :title="t('filterPane.tagFilter.title')"
       >
-        <Tag class="size-[var(--control-icon-sm,14px)] shrink-0" />
+        <Tag class="shrink-0" />
         <span>{{ t('filterPane.tagFilter.label') }}</span>
         <span
           v-if="totalActiveCount > 0"
-          class="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full text-[length:var(--pxd-font-micro)] font-bold tabular-nums leading-none"
+          class="inline-flex items-center justify-center min-w-[calc(var(--pxd-font-micro)+5px)] h-[calc(var(--pxd-font-micro)+5px)] px-1 rounded-full text-[length:var(--pxd-font-micro)] font-bold tabular-nums leading-none"
           :class="
             hasExcludedOnly ? 'bg-destructive/15 text-destructive' : 'bg-primary/20 text-primary'
           "
@@ -28,7 +21,7 @@
         >
           {{ totalActiveCount }}
         </span>
-        <ChevronDown class="size-[var(--control-icon-sm,12px)] text-muted-foreground" />
+        <ChevronDown class="text-muted-foreground shrink-0" />
       </Button>
     </PopoverTrigger>
     <PopoverContent
@@ -36,7 +29,7 @@
       side="bottom"
       :side-offset="6"
       data-sidebar-dialog="affix-tag-filter"
-      class="w-[min(360px,calc(100vw-48px))] p-[var(--pxd-space-md)]"
+      class="w-[min(var(--pxd-sidebar-shared-dialog-width),var(--reka-popover-content-available-width,calc(100vw-32px)))]"
     >
       <div
         class="mb-[var(--pxd-space-sm)] flex items-center justify-between gap-[var(--pxd-space-sm)] border-b border-border pb-[var(--pxd-space-xs)]"
@@ -55,14 +48,14 @@
             <ToggleGroupItem
               value="all"
               data-tag-match-mode="all"
-              class="h-6 px-2 text-[length:var(--pxd-font-micro)] select-none"
+              class="select-none data-[state=on]:font-bold"
             >
               {{ t('filterPane.tagFilter.matchAll') }}
             </ToggleGroupItem>
             <ToggleGroupItem
               value="any"
               data-tag-match-mode="any"
-              class="h-6 px-2 text-[length:var(--pxd-font-micro)] select-none"
+              class="select-none data-[state=on]:font-bold"
             >
               {{ t('filterPane.tagFilter.matchAny') }}
             </ToggleGroupItem>
@@ -73,7 +66,7 @@
             variant="ghost"
             size="sm"
             data-filter-action="clear-tag-filter"
-            class="h-6 px-2 text-[length:var(--pxd-font-micro)] text-muted-foreground hover:text-foreground"
+            class="text-muted-foreground"
             @click="emit('clear-tags')"
           >
             {{ t('filterPane.tagFilter.clear') }}
@@ -155,6 +148,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { t } from '@/utils/i18n';
 import {
+  dispatchModTagClick,
+  getModTagLabel,
   getModTagTone,
   type AvailableModTagGroup,
   type TagMatchMode,
@@ -181,17 +176,18 @@ const hasExcludedOnly = computed(
   () => props.excludedTags.length > 0 && props.selectedTags.length === 0,
 );
 
-const getTagLabel = (tag: string) => t(`modTag.${tag}` as Parameters<typeof t>[0]);
+const getTagLabel = getModTagLabel;
 
 const isOptionDimmed = (tag: string, count: number) =>
   count === 0 && !props.selectedTags.includes(tag) && !props.excludedTags.includes(tag);
 
 const handleTagOptionClick = (event: MouseEvent, tag: string) => {
-  if (event.altKey) {
-    emit('toggle-exclude-tag', tag);
-    return;
-  }
-  emit('toggle-tag', tag);
+  dispatchModTagClick(
+    event,
+    tag,
+    (id) => emit('toggle-tag', id),
+    (id) => emit('toggle-exclude-tag', id),
+  );
 };
 
 const handleMatchModeChange = (value: unknown) => {

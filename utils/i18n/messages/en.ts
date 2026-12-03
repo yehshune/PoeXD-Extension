@@ -20,6 +20,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'common.undo': 'Undo',
   'common.undoLastOverlay': 'Undo last applied overlay',
   'common.clearSearch': 'Clear search',
+  'common.listSeparator': ', ',
   'common.resetFilters': 'Reset filters',
   'common.activeFiltersHint': 'Active filters: {filters}',
   'common.filterTag.keyword': 'Keyword "{query}"',
@@ -727,7 +728,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'modItem.badge.mutex': 'Mutex',
   'modItem.badge.mutexTitle':
     'Shares a mod group with selected "{mods}" and cannot roll together on one item (does not block selection or applying)',
-  'modItem.tagOverflowTitle': 'More tags: {tags}',
   'modItem.tagFilterTitle': 'Left-click to filter by "{tag}" · Right-click to exclude',
   'filterPane.tagFilter.label': 'Tags',
   'filterPane.tagFilter.title': 'Filter by mod tags (Left-click include · Right-click exclude)',

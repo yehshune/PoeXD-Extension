@@ -6,9 +6,9 @@ import { getActiveDisplayLocale } from '@/utils/i18n';
 import {
   collectAvailableModTagGroups,
   modMatchesSelectedTags,
-  orderModsByMutexCluster,
   type TagMatchMode,
 } from '@/utils/mod-tag-catalog';
+import { orderModsByMutexCluster } from '@/utils/mod-mutex';
 import { useDebouncedRef } from './useDebouncedSearch';
 
 export type GenerationFilter = 'all' | 'prefix' | 'suffix';

@@ -20,6 +20,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'common.undo': '复原',
   'common.undoLastOverlay': '复原上次应用',
   'common.clearSearch': '清除搜索',
+  'common.listSeparator': '、',
   'common.resetFilters': '重置筛选',
   'common.activeFiltersHint': '当前筛选：{filters}',
   'common.filterTag.keyword': '关键字「{query}」',
@@ -684,7 +685,6 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'modItem.badge.mutex': '互斥',
   'modItem.badge.mutexTitle':
     '与已选的「{mods}」属于同一互斥群组，无法同时出现在同一物品上（不影响勾选与套用）',
-  'modItem.tagOverflowTitle': '其余标签：{tags}',
   'modItem.tagFilterTitle': '左键按「{tag}」筛选・右键排除',
   'filterPane.tagFilter.label': '标签',
   'filterPane.tagFilter.title': '按词缀标签筛选（左键包含・右键排除）',

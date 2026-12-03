@@ -81,32 +81,13 @@
                         showModTags,
                       ]"
                       class="[&:last-child]:border-b-0"
+                      v-bind="sharedModItemProps"
                       :mod="mod"
-                      :affinity="category.affinity"
-                      :search-query="searchQuery"
                       :is-expanded="expandedKeys.has(mod.id)"
                       :is-selected="isModSelected(mod.id, category.affinity)"
-                      :is-tier-selected="isTierSelected"
-                      :get-tier-number="getTierNumber"
-                      :item-level-max="itemLevelMax"
                       :demo-highlighted="affixDemoHoveredModId === mod.id"
                       :mutex-conflict-labels="conflictsByModId?.get(mod.id)"
-                      :selected-tags="selectedTags"
-                      :excluded-tags="excludedTags"
-                      :show-mod-tags="showModTags"
-                      @toggle-expand="(key: string) => emit('toggle-expand', key)"
-                      @toggle-select="(m: ModGroup, aff: string) => emit('toggle-select', m, aff)"
-                      @toggle-tier-select="
-                        (m: ModGroup, tier: ModTier, idx: number, aff: string) =>
-                          emit('toggle-tier-select', m, tier, idx, aff)
-                      "
-                      @add-filter="(m: ModGroup, aff: string) => emit('add-filter', m, aff)"
-                      @add-tier-filter="
-                        (m: ModGroup, tier: ModTier, aff: string) =>
-                          emit('add-tier-filter', m, tier, aff)
-                      "
-                      @toggle-tag="(tag: string) => emit('toggle-tag', tag)"
-                      @toggle-exclude-tag="(tag: string) => emit('toggle-exclude-tag', tag)"
+                      v-on="sharedModItemListeners"
                     />
                   </div>
                 </div>
@@ -128,32 +109,13 @@
                     showModTags,
                   ]"
                   class="mb-[2px]"
+                  v-bind="sharedModItemProps"
                   :mod="segment.mod"
-                  :affinity="category.affinity"
-                  :search-query="searchQuery"
                   :is-expanded="expandedKeys.has(segment.mod.id)"
                   :is-selected="isModSelected(segment.mod.id, category.affinity)"
-                  :is-tier-selected="isTierSelected"
-                  :get-tier-number="getTierNumber"
-                  :item-level-max="itemLevelMax"
                   :demo-highlighted="affixDemoHoveredModId === segment.mod.id"
                   :mutex-conflict-labels="conflictsByModId?.get(segment.mod.id)"
-                  :selected-tags="selectedTags"
-                  :excluded-tags="excludedTags"
-                  :show-mod-tags="showModTags"
-                  @toggle-expand="(key: string) => emit('toggle-expand', key)"
-                  @toggle-select="(m: ModGroup, aff: string) => emit('toggle-select', m, aff)"
-                  @toggle-tier-select="
-                    (m: ModGroup, tier: ModTier, idx: number, aff: string) =>
-                      emit('toggle-tier-select', m, tier, idx, aff)
-                  "
-                  @add-filter="(m: ModGroup, aff: string) => emit('add-filter', m, aff)"
-                  @add-tier-filter="
-                    (m: ModGroup, tier: ModTier, aff: string) =>
-                      emit('add-tier-filter', m, tier, aff)
-                  "
-                  @toggle-tag="(tag: string) => emit('toggle-tag', tag)"
-                  @toggle-exclude-tag="(tag: string) => emit('toggle-exclude-tag', tag)"
+                  v-on="sharedModItemListeners"
                 />
               </template>
             </div>
@@ -172,7 +134,7 @@ import type { ModGroup, ModTier } from './types';
 import type { RenderedCategoryGroup } from './composables/useProgressiveAffixRender';
 import type { GenerationFilter } from './composables/useAffixFilter';
 import { t } from '@/utils/i18n';
-import { partitionModsByMutexCluster, type ColumnRenderSegment } from '@/utils/mod-tag-catalog';
+import { partitionModsByMutexCluster, type ColumnRenderSegment } from '@/utils/mod-mutex';
 import { usePageGuide } from './page-guide/usePageGuide';
 
 const pageGuide = usePageGuide();
@@ -207,6 +169,29 @@ const emit = defineEmits<{
   'toggle-tag': [tag: string];
   'toggle-exclude-tag': [tag: string];
 }>();
+
+const sharedModItemProps = computed(() => ({
+  affinity: props.category.affinity,
+  searchQuery: props.searchQuery,
+  isTierSelected: props.isTierSelected,
+  getTierNumber: props.getTierNumber,
+  itemLevelMax: props.itemLevelMax,
+  selectedTags: props.selectedTags,
+  excludedTags: props.excludedTags,
+  showModTags: props.showModTags,
+}));
+
+const sharedModItemListeners = {
+  'toggle-expand': (key: string) => emit('toggle-expand', key),
+  'toggle-select': (m: ModGroup, aff: string) => emit('toggle-select', m, aff),
+  'toggle-tier-select': (m: ModGroup, tier: ModTier, idx: number, aff: string) =>
+    emit('toggle-tier-select', m, tier, idx, aff),
+  'add-filter': (m: ModGroup, aff: string) => emit('add-filter', m, aff),
+  'add-tier-filter': (m: ModGroup, tier: ModTier, aff: string) =>
+    emit('add-tier-filter', m, tier, aff),
+  'toggle-tag': (tag: string) => emit('toggle-tag', tag),
+  'toggle-exclude-tag': (tag: string) => emit('toggle-exclude-tag', tag),
+};
 
 /** 沒有 mods 的欄位為對齊用佔位欄 */
 interface AffixColumn {

@@ -81,7 +81,7 @@
           </span>
         </button>
 
-        <!-- 未展開時在同行剩餘空間顯示放得下的標籤；w-0 哨兵確保連第一顆放不下也不會半截裁切 -->
+        <!-- 未展開時在同行剩餘空間顯示放得下的標籤；w-0 哨兵確保連第一顆放不下也不會半截裁切，tabindex=-1 避免鍵盤聚焦到被裁切隱藏的按鈕 -->
         <div
           v-if="showModTags && !isExpanded && allDisplayTags.length > 0"
           class="mod-tags-inline flex flex-[1_1_0%] min-w-0 h-[calc(var(--pxd-font-micro)+7px)] overflow-hidden flex-wrap justify-end items-start content-start gap-y-2"
@@ -93,6 +93,7 @@
             v-for="tag in allDisplayTags"
             :key="tag"
             type="button"
+            tabindex="-1"
             class="pxd-mod-tag-chip ml-1 inline-flex h-[calc(var(--pxd-font-micro)+7px)] shrink-0 items-center whitespace-nowrap rounded-sm border px-1.5 text-[length:var(--pxd-font-micro)] leading-none transition-colors select-none cursor-pointer"
             :data-mod-tag="tag"
             :data-mod-tag-tone="getTagTone(tag)"
@@ -298,7 +299,13 @@ import { ArrowRight } from '@lucide/vue';
 import { Lock, Search } from '@lucide/vue';
 import { t } from '@/utils/i18n';
 import { formatAffixDisplayText } from '@/utils/affix-lexicon';
-import { getModTagTone, orderDisplayModTags } from '@/utils/mod-tag-catalog';
+import {
+  dispatchModTagClick,
+  getModTagLabel,
+  getModTagTone,
+  orderDisplayModTags,
+} from '@/utils/mod-tag-catalog';
+import { formatMutexConflictList } from '@/utils/mod-mutex';
 import { isTierLockedByItemLevelMax, parseTierLevel } from './utils';
 
 export default defineComponent({
@@ -525,16 +532,17 @@ export default defineComponent({
     });
 
     const allDisplayTags = computed(() => orderDisplayModTags(props.mod.tags));
-    const getTagLabel = (tag: string) => t(`modTag.${tag}` as Parameters<typeof t>[0]);
-    const getTagTone = (tag: string) => getModTagTone(tag);
+    const getTagLabel = getModTagLabel;
+    const getTagTone = getModTagTone;
     const isTagActive = (tag: string) => Boolean(props.selectedTags?.includes(tag));
     const isTagExcluded = (tag: string) => Boolean(props.excludedTags?.includes(tag));
     const handleTagClick = (event: MouseEvent, tag: string) => {
-      if (event.altKey) {
-        emit('toggle-exclude-tag', tag);
-        return;
-      }
-      emit('toggle-tag', tag);
+      dispatchModTagClick(
+        event,
+        tag,
+        (id) => emit('toggle-tag', id),
+        (id) => emit('toggle-exclude-tag', id),
+      );
     };
 
     const hasMutexConflict = computed(
@@ -543,7 +551,7 @@ export default defineComponent({
     const mutexConflictTitle = computed(() => {
       if (!hasMutexConflict.value) return '';
       return t('modItem.badge.mutexTitle', {
-        mods: props.mutexConflictLabels!.join('、'),
+        mods: formatMutexConflictList(props.mutexConflictLabels!),
       });
     });
 
