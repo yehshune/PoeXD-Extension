@@ -5,10 +5,10 @@
 export const SUPPORT_PAGE_URL = 'https://yehshune.github.io/support/';
 
 /**
- * Discord 社群永久邀請連結；尚未建立時為 null，側邊欄只顯示 GitHub Issues。
- * 設定時請使用「永不過期、無次數限制」的邀請連結。
+ * Discord 永久邀請連結（永不過期、無次數限制，自動帶入 PoeXD 身分組）；
+ * 設為 null 時側邊欄只顯示 GitHub Issues。
  */
-export const DISCORD_INVITE_URL: string | null = null;
+export const DISCORD_INVITE_URL: string | null = 'https://discord.gg/pSVjxmnBP7';
 
 /** GitHub Issues：bug 與功能需求的追蹤處 */
 export const ISSUES_PAGE_URL = 'https://github.com/yehshune/PoeXD-Extension/issues';

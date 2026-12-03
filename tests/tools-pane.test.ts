@@ -161,13 +161,14 @@ describe('ToolsPane & time formatters', () => {
       app.mount(container);
       await nextTick();
 
-      expect(container.textContent).toContain('社群與問題回報');
+      expect(container.textContent).toContain('問題回報與建議');
       const issuesLink = container.querySelector<HTMLAnchorElement>(
         'a[data-community-link="github-issues"]',
       );
       expect(issuesLink?.href).toBe('https://github.com/yehshune/PoeXD-Extension/issues');
       expect(issuesLink?.target).toBe('_blank');
       expect(issuesLink?.rel).toBe('noopener noreferrer');
+      expect(issuesLink?.textContent).toContain('GitHub Issues');
 
       const discordLink = container.querySelector<HTMLAnchorElement>(
         'a[data-community-link="discord"]',
@@ -175,7 +176,9 @@ describe('ToolsPane & time formatters', () => {
       if (DISCORD_INVITE_URL) {
         expect(DISCORD_INVITE_URL).toMatch(/^https:\/\/discord\.(gg|com)\//);
         expect(discordLink?.href).toBe(DISCORD_INVITE_URL);
+        expect(discordLink?.target).toBe('_blank');
         expect(discordLink?.rel).toBe('noopener noreferrer');
+        expect(discordLink?.textContent).toContain('Discord');
       } else {
         expect(discordLink).toBeNull();
         expect(container.textContent).toContain('到 GitHub Issues 回報錯誤與功能建議');

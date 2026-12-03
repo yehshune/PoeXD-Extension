@@ -446,12 +446,12 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'tools.support.description':
     'PoeXD is free and open source. If it saves you time, you can support its development.',
   'tools.support.linkLabel': 'Open support page',
-  'tools.community.title': 'Community & Feedback',
+  'tools.community.title': 'Feedback & Support',
   'tools.community.description':
-    'Join the Discord to ask questions and chat, or report bugs and feature requests on GitHub Issues.',
+    'Found a bug or have a suggestion? Reach out on Discord or open an issue on GitHub.',
   'tools.community.descriptionIssuesOnly': 'Report bugs and feature requests on GitHub Issues.',
-  'tools.community.discordLabel': 'Join Discord',
-  'tools.community.issuesLabel': 'Report an issue',
+  'tools.community.discordLabel': 'Discord',
+  'tools.community.issuesLabel': 'GitHub Issues',
   'tools.releases.title': 'Release Notes',
   'tools.releases.description': 'View version history and release notes on GitHub.',
   'tools.releases.linkLabel': 'View GitHub Releases',
