@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadExtensionJson } from '@/utils/extension-json-cache';
+import { loadExtensionJson, resetExtensionJsonCacheForTests } from '@/utils/extension-json-cache';
 
 function stubFetch(handler: (url: string) => unknown | Promise<unknown>) {
   const fetchMock = vi.fn(async (url: string) => {
@@ -66,5 +66,104 @@ describe('loadExtensionJson', () => {
     ok = true;
     await expect(loadExtensionJson('json/d.json')).resolves.toEqual({ ok: true });
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('loadExtensionJson with a Data Update', () => {
+  const HASH_A = 'a'.repeat(64);
+  const HASH_B = 'b'.repeat(64);
+
+  function stubStorage(initial: Record<string, unknown>) {
+    const data: Record<string, unknown> = { ...initial };
+    const get = vi.fn(async (keys: string[]) =>
+      Object.fromEntries(keys.filter((key) => key in data).map((key) => [key, data[key]])),
+    );
+    vi.stubGlobal('chrome', {
+      runtime: { getURL: (path: string) => `chrome-extension://id${path}` },
+      storage: { local: { get } },
+    });
+    return { data, get };
+  }
+
+  const indexWith = (files: Record<string, string>) => ({
+    version: 1,
+    batches: {
+      'poe1/game': {
+        builtAt: '2026-12-10T00:00:00.000Z',
+        schemaVersion: 1,
+        mirror: 'https://primary.example',
+        files,
+      },
+    },
+  });
+
+  afterEach(() => resetExtensionJsonCacheForTests());
+
+  it('reads a file of an active batch from the Data Update instead of the package', async () => {
+    const fetchMock = stubFetch(() => ({ items: ['bundled'] }));
+    stubStorage({
+      'dataUpdate:index': indexWith({ 'poe1/locales/zh-TW/items.json': HASH_A }),
+      [`dataUpdate:blob:${HASH_A}`]: JSON.stringify({ items: ['開創者的崇高石'] }),
+    });
+
+    const data = await loadExtensionJson('json/poe1/locales/zh-TW/items.json');
+
+    expect(data).toEqual({ items: ['開創者的崇高石'] });
+    expect(Object.isFrozen(data)).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reads the package for paths outside every active batch', async () => {
+    const fetchMock = stubFetch(() => ({ filters: 'bundled' }));
+    stubStorage({
+      'dataUpdate:index': indexWith({ 'poe1/locales/zh-TW/items.json': HASH_A }),
+      [`dataUpdate:blob:${HASH_A}`]: '{}',
+    });
+
+    await expect(loadExtensionJson('json/poe1/locales/zh-TW/trade-filters.json')).resolves.toEqual({
+      filters: 'bundled',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to the package when the stored file is missing or corrupt', async () => {
+    stubFetch(() => ({ items: ['bundled'] }));
+    stubStorage({
+      'dataUpdate:index': indexWith({
+        'poe1/locales/en/items.json': HASH_A,
+        'poe1/locales/zh-TW/items.json': HASH_B,
+      }),
+      [`dataUpdate:blob:${HASH_B}`]: '{not json',
+    });
+
+    await expect(loadExtensionJson('json/poe1/locales/en/items.json')).resolves.toEqual({
+      items: ['bundled'],
+    });
+    await expect(loadExtensionJson('json/poe1/locales/zh-TW/items.json')).resolves.toEqual({
+      items: ['bundled'],
+    });
+  });
+
+  it('keeps using the index it first read for the rest of the page', async () => {
+    stubFetch(() => ({ items: ['bundled'] }));
+    const storage = stubStorage({ 'dataUpdate:index': indexWith({}) });
+    await loadExtensionJson('json/poe1/locales/en/items.json');
+
+    storage.data['dataUpdate:index'] = indexWith({ 'poe1/locales/zh-TW/items.json': HASH_A });
+    storage.data[`dataUpdate:blob:${HASH_A}`] = JSON.stringify({ items: ['新'] });
+
+    await expect(loadExtensionJson('json/poe1/locales/zh-TW/items.json')).resolves.toEqual({
+      items: ['bundled'],
+    });
+  });
+
+  it('reads the package when the extension has no storage access', async () => {
+    const fetchMock = stubFetch(() => ({ items: ['bundled'] }));
+    vi.stubGlobal('chrome', { runtime: { getURL: (path: string) => path } });
+
+    await expect(loadExtensionJson('json/poe1/locales/en/items.json')).resolves.toEqual({
+      items: ['bundled'],
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

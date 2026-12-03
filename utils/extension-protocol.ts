@@ -41,6 +41,7 @@ import type {
   MarketTranslationRefreshOutcome,
   MarketTranslationRefreshRequest,
 } from './market-translation-live';
+import type { DataUpdateStatusReport } from './data-update-background';
 
 export interface ExtensionProtocolMap {
   'searchRecord:execute': (command: SearchRecordCommand) => SearchRecordOutcome;
@@ -84,6 +85,14 @@ export interface ExtensionProtocolMap {
   'pobbin:loadAsset': (request: { path: string }) => PobbinAssetJson;
   /** 釘選物品的寫入（background 依序執行；內容在 background 重新驗證） */
   'pinnedItem:execute': (command: PinnedItemCommand) => PinnedItemOutcome;
+  /** 官方市集頁首次載入完成：Data Update 檢查這個遊戲版本（6 小時內檢查過就略過） */
+  'dataUpdate:tradePageOpened': (request: { gameVersion: PoeVersion }) => void;
+  /** 設定頁讀取 Data Update 狀態 */
+  'dataUpdate:status': () => DataUpdateStatusReport;
+  /** 設定頁「立即檢查」：不受 6 小時間隔限制 */
+  'dataUpdate:checkNow': () => DataUpdateStatusReport;
+  /** 設定頁「還原內建資料」 */
+  'dataUpdate:reset': () => DataUpdateStatusReport;
 }
 
 export const extensionMessaging = defineExtensionMessaging<ExtensionProtocolMap>();

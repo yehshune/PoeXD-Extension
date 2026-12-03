@@ -26,6 +26,14 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { replaceFilesWithRollback } from './file-update-rollback.mjs';
+import {
+  GAME_VERSIONS,
+  validateBatchContent,
+  validateGameDataBatch,
+  validateMercenaryBatch,
+} from '../utils/data-batch-validation.ts';
+
+export { GAME_VERSIONS, validateBatchContent, validateGameDataBatch, validateMercenaryBatch };
 
 const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const TARGET_DIR = join(ROOT, 'public/json');
@@ -39,7 +47,6 @@ const REQUEST_TIMEOUT_MS = 60000;
 const MAX_FILE_BYTES = 32 * 1024 * 1024;
 const COMMIT_SHA = /^[0-9a-f]{40}$/;
 
-export const GAME_VERSIONS = Object.freeze(['poe1', 'poe2']);
 export const BATCH_IDS = Object.freeze([
   'poe1/game',
   'poe2/game',
@@ -84,298 +91,6 @@ export function checkDataPath(path, batchId) {
   return null;
 }
 
-// ── 批次一致性 ────────────────────────────────────────────
-
-/** mods-tiers／stats 與英文共用句型分片的格式版本（poexd-data 的 src/publish/batch-validation.ts） */
-const ALIGNED_SCHEMA_VERSION = 2;
-
-const isNonEmptyString = (value) => typeof value === 'string' && value.length > 0;
-const isIndexInRange = (value, length) =>
-  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < length;
-
-/** 驗證 mods-tiers.json 可選的 families / tagTable 字典與各階級索引是否對齊 */
-function validateModsTiersMetadata(modsTiers, errors) {
-  if (typeof modsTiers !== 'object' || modsTiers === null || Array.isArray(modsTiers)) return;
-
-  const hasFamilies = modsTiers.families !== undefined;
-  const familiesValid =
-    hasFamilies && Array.isArray(modsTiers.families) && modsTiers.families.every(isNonEmptyString);
-  if (hasFamilies && !familiesValid) {
-    errors.push('mods-tiers.json families 格式不符');
-  }
-
-  const hasTagTable = modsTiers.tagTable !== undefined;
-  const tagTableValid =
-    hasTagTable &&
-    Array.isArray(modsTiers.tagTable) &&
-    modsTiers.tagTable.every(
-      (entry) => Array.isArray(entry) && entry.length > 0 && entry.every(isNonEmptyString),
-    );
-  if (hasTagTable && !tagTableValid) {
-    errors.push('mods-tiers.json tagTable 格式不符');
-  }
-
-  if (!Array.isArray(modsTiers.tiers)) return;
-  const familyCount = familiesValid ? modsTiers.families.length : 0;
-  const tagTableCount = tagTableValid ? modsTiers.tagTable.length : 0;
-  let badFamilyIdx = 0;
-  let badTagIdx = 0;
-
-  for (const tier of modsTiers.tiers) {
-    if (typeof tier !== 'object' || tier === null || Array.isArray(tier)) continue;
-    if (tier.familyIdx !== undefined) {
-      const ok = Array.isArray(tier.familyIdx)
-        ? tier.familyIdx.length > 0 &&
-          tier.familyIdx.every((idx) => isIndexInRange(idx, familyCount))
-        : isIndexInRange(tier.familyIdx, familyCount);
-      if (!ok) badFamilyIdx++;
-    }
-    if (tier.tagIdx !== undefined && !isIndexInRange(tier.tagIdx, tagTableCount)) {
-      badTagIdx++;
-    }
-  }
-
-  if (badFamilyIdx > 0) {
-    errors.push(`mods-tiers.json 有 ${badFamilyIdx} 筆 tier 的 familyIdx 越界或格式不符`);
-  }
-  if (badTagIdx > 0) {
-    errors.push(`mods-tiers.json 有 ${badTagIdx} 筆 tier 的 tagIdx 越界或格式不符`);
-  }
-}
-
-/**
- * 檢查一個版本的整批分片是否一致；回傳錯誤訊息陣列（空陣列表示一致）。
- * @param {{ modsTiers: any, stats: Record<string, any>, items: Record<string, any>, modLines?: Record<string, any>, statText?: Record<string, any>, passiveStatText?: Record<string, any>, passiveNames?: Record<string, any>, resultLabels?: Record<string, any>, statAliases?: any }} batch
- */
-export function validateGameDataBatch(batch) {
-  const errors = [];
-  const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
-  const modsTiers = batch.modsTiers;
-  const patch = modsTiers?.patch;
-  const tierCount = modsTiers?.tiers?.length;
-  const templateCount = modsTiers?.templateCount;
-  if (!patch) errors.push('mods-tiers.json 缺少 patch');
-  if (!Number.isInteger(tierCount)) errors.push('mods-tiers.json 缺少 tiers');
-  // schemaVersion 2：模板索引共用，放在 mods-tiers.json；語系 stats.json 只有模板陣列
-  if (
-    modsTiers?.schemaVersion !== ALIGNED_SCHEMA_VERSION ||
-    !Number.isInteger(templateCount) ||
-    !isObject(modsTiers?.statTemplates)
-  ) {
-    errors.push('mods-tiers.json 缺少共用模板索引');
-  } else if (modsTiers.tierTemplates?.length !== tierCount) {
-    errors.push(
-      `mods-tiers.json tierTemplates ${modsTiers.tierTemplates?.length} 筆 ≠ tiers ${tierCount} 筆`,
-    );
-  }
-
-  validateModsTiersMetadata(modsTiers, errors);
-
-  for (const [locale, shard] of Object.entries(batch.stats)) {
-    if (shard?.patch !== patch) {
-      errors.push(`stats.json (${locale}) patch ${shard?.patch ?? '缺少'} ≠ ${patch}`);
-    }
-    if (
-      shard?.schemaVersion !== ALIGNED_SCHEMA_VERSION ||
-      shard?.locale !== locale ||
-      !Array.isArray(shard?.templates)
-    ) {
-      errors.push(`stats.json (${locale}) 語系或格式不符`);
-    } else if (shard.templates.length !== templateCount) {
-      errors.push(
-        `stats.json (${locale}) templates ${shard.templates.length} 筆 ≠ templateCount ${templateCount} 筆`,
-      );
-    }
-  }
-
-  const enItems = batch.items.en?.items?.length;
-  if (Object.keys(batch.items).length > 0 && !Number.isInteger(enItems)) {
-    errors.push('缺少 en/items.json，無法檢查物品分片對齊');
-  }
-  for (const [locale, shard] of Object.entries(batch.items)) {
-    if (shard?.patch !== patch) {
-      errors.push(`items.json (${locale}) patch ${shard?.patch ?? '缺少'} ≠ ${patch}`);
-    }
-    if (shard?.items?.length !== enItems) {
-      errors.push(`items.json (${locale}) ${shard?.items?.length} 筆 ≠ en ${enItems} 筆`);
-    }
-  }
-  const localeShards = [
-    ['mod-lines.json', batch.modLines, ALIGNED_SCHEMA_VERSION, (shard) => isObject(shard.lines)],
-    [
-      'stat-text-items.json',
-      batch.statText,
-      ALIGNED_SCHEMA_VERSION,
-      (shard) => isObject(shard.lines),
-    ],
-    [
-      'stat-text-passives.json',
-      batch.passiveStatText,
-      ALIGNED_SCHEMA_VERSION,
-      (shard) => isObject(shard.lines),
-    ],
-    [
-      'stat-text-skills.json',
-      batch.skillStatText,
-      ALIGNED_SCHEMA_VERSION,
-      (shard) => isObject(shard.lines),
-    ],
-    ['passive-names.json', batch.passiveNames, 1, (shard) => isObject(shard.names)],
-    [
-      'result-labels.json',
-      batch.resultLabels,
-      1,
-      (shard) => isObject(shard.labels) && Array.isArray(shard.templates),
-    ],
-  ];
-  for (const [file, shards, schemaVersion, hasValidBody] of localeShards) {
-    for (const [locale, shard] of Object.entries(shards ?? {})) {
-      if (shard?.patch !== patch) {
-        errors.push(`${file} (${locale}) patch ${shard?.patch ?? '缺少'} ≠ ${patch}`);
-      }
-      if (
-        shard?.schemaVersion !== schemaVersion ||
-        shard?.locale !== locale ||
-        !hasValidBody(shard)
-      ) {
-        errors.push(`${file} (${locale}) 語系或格式不符`);
-      }
-    }
-  }
-  // 英文共用的句型分片：譯文分片的每個 hash 都要在 en 分片裡、且陣列長度相同
-  const alignedShards = [
-    ['mod-lines.json', batch.modLines],
-    ['stat-text-items.json', batch.statText],
-    ['stat-text-passives.json', batch.passiveStatText],
-    ['stat-text-skills.json', batch.skillStatText],
-  ];
-  for (const [file, shards] of alignedShards) {
-    const localized = Object.entries(shards ?? {}).filter(([locale]) => locale !== 'en');
-    if (localized.length === 0) continue;
-    if (!shards?.en) {
-      errors.push(`缺少 en/${file}，無法還原英文`);
-      continue;
-    }
-    const englishLines = isObject(shards.en.lines) ? shards.en.lines : {};
-    for (const [locale, shard] of localized) {
-      const misaligned = Object.entries(isObject(shard?.lines) ? shard.lines : {})
-        .filter(
-          ([hash, texts]) => !Array.isArray(texts) || englishLines[hash]?.length !== texts.length,
-        )
-        .map(([hash]) => hash);
-      if (misaligned.length > 0) {
-        errors.push(
-          `${file} (${locale}) ${misaligned.length} 個 hash 與 en 對不齊（例如 ${misaligned[0]}）`,
-        );
-      }
-    }
-  }
-  if (batch.statAliases !== undefined && batch.statAliases !== null) {
-    if (batch.statAliases?.patch !== patch) {
-      errors.push(`stat-aliases.json patch ${batch.statAliases?.patch ?? '缺少'} ≠ ${patch}`);
-    }
-    if (batch.statAliases?.schemaVersion !== 1 || !isObject(batch.statAliases?.aliases)) {
-      errors.push('stat-aliases.json 格式不符');
-    }
-  }
-  return errors;
-}
-
-/**
- * 檢查傭兵資料批次；回傳錯誤訊息陣列（空陣列表示一致）。
- * @param {{ data: any, names: Record<string, any> }} batch
- */
-export function validateMercenaryBatch(batch) {
-  const errors = [];
-  const patch = batch.data?.patch;
-  if (!patch) errors.push('mercenary.json 缺少 patch');
-  const lengths = {
-    builds: batch.data?.builds?.length,
-    skills: batch.data?.skills?.length,
-    supports: batch.data?.supports?.length,
-  };
-  for (const [key, length] of Object.entries(lengths)) {
-    if (!Number.isInteger(length) || length === 0) errors.push(`mercenary.json 缺少 ${key}`);
-  }
-  if (!batch.names.en) errors.push('缺少 en/mercenary.json');
-  for (const [locale, shard] of Object.entries(batch.names)) {
-    if (shard?.patch !== patch) {
-      errors.push(`mercenary.json (${locale}) patch ${shard?.patch ?? '缺少'} ≠ ${patch}`);
-    }
-    for (const [key, length] of Object.entries(lengths)) {
-      if (shard?.[key]?.length !== length) {
-        errors.push(`mercenary.json (${locale}) ${key} ${shard?.[key]?.length} 筆 ≠ ${length} 筆`);
-      }
-    }
-  }
-  return errors;
-}
-
-const localeOf = (path) => /\/locales\/([^/]+)\//.exec(`/${path}`)?.[1];
-
-/** 依批次 ID 檢查已解析的檔案內容；回傳錯誤訊息陣列 */
-export function validateBatchContent(batchId, filesByPath) {
-  const entries = Object.entries(filesByPath);
-  if (batchId.endsWith('/game')) {
-    const version = batchId.split('/')[0];
-    const batch = {
-      modsTiers: filesByPath[`${version}/mods-tiers.json`],
-      stats: {},
-      items: {},
-      modLines: {},
-      statText: {},
-      passiveStatText: {},
-      skillStatText: {},
-      passiveNames: {},
-      resultLabels: {},
-      statAliases: filesByPath[`${version}/stat-aliases.json`],
-    };
-    const keyByFile = {
-      'stats.json': 'stats',
-      'items.json': 'items',
-      'mod-lines.json': 'modLines',
-      'stat-text-items.json': 'statText',
-      'stat-text-passives.json': 'passiveStatText',
-      'stat-text-skills.json': 'skillStatText',
-      'passive-names.json': 'passiveNames',
-      'result-labels.json': 'resultLabels',
-    };
-    for (const [path, data] of entries) {
-      const key = keyByFile[path.split('/').pop()];
-      if (key && localeOf(path)) batch[key][localeOf(path)] = data;
-    }
-    return validateGameDataBatch(batch);
-  }
-  if (batchId === 'poe1/mercenary') {
-    const names = {};
-    for (const [path, data] of entries) if (localeOf(path)) names[localeOf(path)] = data;
-    return validateMercenaryBatch({ data: filesByPath['poe1/mercenary.json'], names });
-  }
-  if (batchId === 'folder-icons') {
-    const index = filesByPath['folder-icons/index.json'];
-    if (
-      !index ||
-      index.schemaVersion !== 1 ||
-      !Array.isArray(index.icons) ||
-      index.icons.length === 0
-    ) {
-      return ['folder-icons/index.json 缺少或格式不符'];
-    }
-    const missing = [];
-    for (const icon of index.icons) {
-      const filePath = `folder-icons/${icon?.file ?? ''}`;
-      if (!(filePath in filesByPath)) missing.push(`缺少 ${filePath}`);
-    }
-    return missing;
-  }
-  // 篩選翻譯與市集漢化：en 是執行期後備語系，必須存在
-  const required =
-    batchId === 'market'
-      ? GAME_VERSIONS.map((version) => `${version}/locales/en/trade-stats.json`)
-      : [`${batchId.split('/')[0]}/locales/en/trade-filters.json`];
-  return required.filter((path) => !(path in filesByPath)).map((path) => `缺少 ${path}`);
-}
-
 // ── manifest ─────────────────────────────────────────────
 
 /**
@@ -416,6 +131,28 @@ export function parseManifest(raw) {
         : undefined,
     batchRecords: raw.batches && typeof raw.batches === 'object' ? raw.batches : {},
     batches,
+  };
+}
+
+/** Data Update 用 builtAt 判斷遠端批次是否比 Bundled Data 新（ADR-0022） */
+const DATA_UPDATE_BATCH_IDS = ['poe1/game', 'poe2/game'];
+
+/** data-source.json 的內容：資料來自哪一次發布，以及各遊戲批次的建置時間與 patch */
+export function buildDataSource(ref, manifest) {
+  const batches = {};
+  for (const batchId of DATA_UPDATE_BATCH_IDS) {
+    const record = manifest.batchRecords[batchId];
+    if (typeof record?.builtAt !== 'string') continue;
+    batches[batchId] = {
+      builtAt: record.builtAt,
+      ...(typeof record.patch === 'string' ? { patch: record.patch } : {}),
+    };
+  }
+  return {
+    ref,
+    ...(manifest.sourceCommit ? { sourceCommit: manifest.sourceCommit } : {}),
+    ...(manifest.generatedAt ? { generatedAt: manifest.generatedAt } : {}),
+    ...(Object.keys(batches).length > 0 ? { batches } : {}),
   };
 }
 
@@ -582,11 +319,7 @@ async function main() {
   // 資料沒有變動時保留原本的來源紀錄：每次發布都會產生新 commit，只改這個檔案的 PR 沒有意義
   const existingDataSource = await readLocal(DATA_SOURCE_FILE);
   if (ref && fullSync && plan.failures.length === 0 && (writes.length > 0 || !existingDataSource)) {
-    const dataSource = {
-      ref,
-      ...(manifest.sourceCommit ? { sourceCommit: manifest.sourceCommit } : {}),
-      ...(manifest.generatedAt ? { generatedAt: manifest.generatedAt } : {}),
-    };
+    const dataSource = buildDataSource(ref, manifest);
     const content = Buffer.from(`${JSON.stringify(dataSource, null, 2)}\n`);
     if (!existingDataSource?.equals(content)) {
       writes.push({ path: join(TARGET_DIR, DATA_SOURCE_FILE), content });

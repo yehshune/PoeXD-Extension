@@ -204,6 +204,8 @@ export interface Preferences {
   /** 自動收合頂部官方標頭（帳號、金幣、Logo 與語系列；單欄與雙欄模式皆可用） */
   enableAutoHideOfficialHeader: boolean;
   enableAutoTitle: boolean;
+  /** 遊戲資料更新（ADR-0022）：兩次發版之間自動取得較新的遊戲資料；關閉時刪除已下載的資料 */
+  enableDataUpdate: boolean;
   enableFilterTilde: boolean;
   enableHotkeys: boolean;
   enableItemNormalizer: boolean;
@@ -378,6 +380,11 @@ export const PREFERENCE_SCHEMA = Object.freeze({
   marketTranslationResultBilingual: {
     scope: 'global',
     default: false,
+    validate: isBoolean,
+  },
+  enableDataUpdate: {
+    scope: 'global',
+    default: true,
     validate: isBoolean,
   },
   collapsedTabTop: {

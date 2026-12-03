@@ -435,7 +435,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     // On/off settings use Switch (18 settings + 7 Sidebar Modules), sized by the checkbox token
     expect(container.querySelectorAll('[data-slot="checkbox"]').length).toBe(0);
     const switches = container.querySelectorAll('[data-slot="switch"]');
-    expect(switches.length).toBe(25);
+    expect(switches.length).toBe(26);
     switches.forEach((sw) => {
       expect(sw.className).toContain('h-[var(--checkbox-size,18px)]');
     });

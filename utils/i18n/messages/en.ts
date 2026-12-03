@@ -275,6 +275,21 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.marketTranslation.refresh.updated': 'Latest translation data fetched — reload to apply',
   'settings.marketTranslation.refresh.failed':
     'Could not fetch official translation data; keeping existing cache',
+  'settings.dataUpdate.label': 'Game data updates',
+  'settings.dataUpdate.tooltip':
+    'After a game patch, get newer item names, mods and tiers without waiting for an extension release. Checked only when a trade page opens, at most every 6 hours. Turning this off switches back to the built-in data and deletes downloaded data within a day',
+  'settings.dataUpdate.keywords': 'data update patch translation built-in',
+  'settings.dataUpdate.game.poe1': 'PoE 1',
+  'settings.dataUpdate.game.poe2': 'PoE 2',
+  'settings.dataUpdate.source.bundled': 'Built-in data',
+  'settings.dataUpdate.source.update': 'Updated',
+  'settings.dataUpdate.checkNow': 'Check now',
+  'settings.dataUpdate.checking': 'Checking…',
+  'settings.dataUpdate.reset': 'Restore built-in data',
+  'settings.dataUpdate.needsExtensionUpdate':
+    'Newer game data is available but requires an extension update',
+  'settings.dataUpdate.failed': 'Could not get game data status; try again later',
+  'settings.dataUpdate.reloadHint': 'Reload the trade page for updated data to take effect',
   'settings.marketTranslation.pobbin.label': 'Translate pobb.in share pages',
   'settings.marketTranslation.pobbin.tooltip':
     'After granting pobb.in access, enabling Chinese Trade Site also translates gear, gems, passives, and summaries on pobb.in using the same language and bilingual settings',

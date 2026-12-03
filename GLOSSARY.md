@@ -104,7 +104,7 @@ The game data packaged with an extension release, produced by poexd-data. Every 
 _Avoid_: Static data, local data, default data
 
 **Data Update (User-facing: 遊戲資料更新)**:
-A newer poexd-data publish of game data that the extension obtains on its own between releases and keeps until a newer Data Update or a newer Bundled Data replaces it. It takes effect a whole batch at a time, only when every file that batch needs for the current Display Locale has arrived and verified, so files from different publishes are never mixed; otherwise that batch keeps using Bundled Data. It carries data only, never logic, and is skipped when it needs a newer extension than the one installed. It is on by default and can be turned off. Unlike Live Trade Data, it is not read from the current page and it persists.
+A newer poexd-data publish of game data that the extension obtains on its own between releases and keeps until a newer Data Update or a newer Bundled Data replaces it. It takes effect a whole batch at a time, only when every file of that batch, in every locale, has arrived and verified, so files from different publishes are never mixed; otherwise that batch keeps using Bundled Data. It carries data only, never logic, and is skipped when it needs a newer extension than the one installed. It is on by default and can be turned off. Unlike Live Trade Data, it is not read from the current page and it persists.
 _Avoid_: Remote data, hot update, OTA, live data
 
 **Pinned Item (User-facing: 釘選物品)**:

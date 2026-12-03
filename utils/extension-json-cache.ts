@@ -12,17 +12,69 @@
  * 快取掛在 `globalThis`，因此同一頁的多個 content script（各自打包）也共用同一份。
  */
 
+import {
+  DATA_UPDATE_INDEX_KEY,
+  blobStorageKey,
+  parseDataUpdateIndex,
+  type DataUpdateIndex,
+} from './data-update-store';
+
 const CACHE_KEY = Symbol.for('poexd.extensionJsonCache');
 
 interface ExtensionJsonCache {
   pending: Map<string, Promise<unknown>>;
   settled: Map<string, WeakRef<object>>;
+  /** 這一頁讀到的 Data Update index；整頁只讀一次，避免背景中途啟用新發布而混用兩次發布 */
+  dataUpdateIndex?: Promise<DataUpdateIndex | null>;
 }
 
 function getCache(): ExtensionJsonCache {
   const holder = globalThis as typeof globalThis & { [CACHE_KEY]?: ExtensionJsonCache };
   holder[CACHE_KEY] ??= { pending: new Map(), settled: new Map() };
   return holder[CACHE_KEY];
+}
+
+interface StorageAreaLike {
+  get(keys: string[]): Promise<Record<string, unknown>>;
+}
+
+function getLocalStorage(): StorageAreaLike | null {
+  const local = (globalThis as any).chrome?.storage?.local;
+  return typeof local?.get === 'function' ? local : null;
+}
+
+/**
+ * Data Update 取代 Bundled Data（ADR-0022）：路徑屬於已啟用的批次時，回傳儲存區裡的檔案原文；
+ * 否則回傳 null，改讀擴充包內的檔案。讀取失敗一律退回擴充包。
+ */
+async function readDataUpdateText(path: string): Promise<string | null> {
+  const storage = getLocalStorage();
+  if (!storage) return null;
+  const cache = getCache();
+  cache.dataUpdateIndex ??= storage
+    .get([DATA_UPDATE_INDEX_KEY])
+    .then((stored) => parseDataUpdateIndex(stored[DATA_UPDATE_INDEX_KEY]))
+    .catch(() => null);
+  const index = await cache.dataUpdateIndex;
+  if (!index) return null;
+  const publishedPath = path.replace(/^\/+/, '').replace(/^json\//, '');
+  const hash = Object.values(index.batches)
+    .map((batch) => batch.files[publishedPath])
+    .find((value) => value !== undefined);
+  if (!hash) return null;
+  const key = blobStorageKey(hash);
+  const stored = await storage.get([key]);
+  const text = stored[key];
+  return typeof text === 'string' ? text : null;
+}
+
+async function readDataUpdateJson(path: string): Promise<{ data: unknown } | null> {
+  try {
+    const text = await readDataUpdateText(path);
+    return text === null ? null : { data: JSON.parse(text) as unknown };
+  } catch {
+    return null;
+  }
 }
 
 function resolveAssetUrl(path: string): string {
@@ -52,9 +104,16 @@ export function loadExtensionJson(path: string): Promise<unknown> {
   if (inflight) return inflight;
 
   const request = (async () => {
-    const response = await fetch(url);
-    if (!response?.ok) throw new Error(`${path}: HTTP ${response?.status ?? 'no response'}`);
-    const data = deepFreeze((await response.json()) as unknown);
+    const overlay = await readDataUpdateJson(path);
+    let raw: unknown;
+    if (overlay) {
+      raw = overlay.data;
+    } else {
+      const response = await fetch(url);
+      if (!response?.ok) throw new Error(`${path}: HTTP ${response?.status ?? 'no response'}`);
+      raw = (await response.json()) as unknown;
+    }
+    const data = deepFreeze(raw);
     if (data !== null && typeof data === 'object') cache.settled.set(url, new WeakRef(data));
     return data;
   })().finally(() => {
@@ -69,4 +128,5 @@ export function resetExtensionJsonCacheForTests(): void {
   const cache = getCache();
   cache.pending.clear();
   cache.settled.clear();
+  cache.dataUpdateIndex = undefined;
 }

@@ -204,6 +204,7 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     markInitialPageLoadLoaded: vi.fn(() => {
       order.push('signal:markLoaded');
     }),
+    notifyTradePageOpened: vi.fn(),
     initHotkeysAndTildeListeners: vi.fn(() => hotkeysCleanup),
     installSearchEnterCommit: vi.fn(() => enterCommitCleanup),
     whenTradePageReady: vi.fn((onReady) => {
