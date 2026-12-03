@@ -1,7 +1,7 @@
 /**
  * 從官方 `/fetch` 物品推導 Similar Search Draft。
  */
-import { catalystOfItem, isCatalystJewellery } from './catalyst';
+import { catalystOfItem, createCatalystTagLookup, isCatalystJewellery } from './catalyst';
 import { setPropertiesOff } from './edit';
 import { categoryOfTradeItem } from './category';
 import { isArmourDefenceLocal, isWeaponDamageLocal, localModKind } from './local-item';
@@ -111,6 +111,9 @@ export function createSimilarSearchDraft(
   const catalyst = isCatalystJewellery(context.version, category)
     ? catalystOfItem(item)
     : undefined;
+  const catalystTagsOf = catalyst
+    ? createCatalystTagLookup(context.modsTiers, category)
+    : undefined;
   const tolerance = context.tolerance ?? DEFAULT_SIMILAR_TOLERANCE;
   const weapon = category.startsWith(WEAPON_PREFIX)
     ? deriveWeaponProperties(item, tolerance, context.weaponMode)
@@ -134,6 +137,7 @@ export function createSimilarSearchDraft(
         tolerance,
         englishStatText: context.englishStatText,
         ...(catalyst ? { catalyst } : {}),
+        ...(catalystTagsOf ? { catalystTagsOf } : {}),
       }),
       category,
       properties,

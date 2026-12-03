@@ -248,6 +248,7 @@ function createAssets(input: ChromeSimilarHostInput): SimilarSearchAssets {
         modTypesForTradeCategory(version, draft.category, draft.baseType),
       );
     },
+    loadModsTiers: () => loadModsTiersArtifact(version),
     // PoE 1 Craft Plan：同一份 mods-tiers.json 的工藝台池（session 只在 PoE 1 呼叫）
     loadCraftPlanner: async (draft, englishStatText, source) => {
       const [artifact, baseStats] = await Promise.all([

@@ -8,8 +8,11 @@ import {
   getHydratedModsByGroup,
   renderGenericTemplate,
   renderTierKey,
+  resolveCompactTierFamilies,
+  resolveCompactTierTags,
   resolveFallbackQueryForUnmatchedMod,
   resetAffixLexiconCacheForTests,
+  setAffixLexiconMockData,
   translateAffixStat,
   type LocaleStatsShard,
   type ModsTiersArtifact,
@@ -782,5 +785,82 @@ describe('Seam 2C: useFilterData multilingual search, lazy pageLocale fallbackQu
     ).toBe(
       'grants immunity to ignite for seconds if used while ignited removes all burning when used',
     );
+  });
+
+  it('hydrates single/multi ModFamily and curated ImplicitTags onto ModTier and ignores out-of-bounds indices', () => {
+    resetAffixLexiconCacheForTests();
+    const artifact: ModsTiersArtifact = {
+      schemaVersion: 2,
+      patch: '3.30.0.6',
+      typeTable: [['wand']],
+      groups: ['#% increased spell damage', '#% increased attack and cast speed'],
+      families: ['WeaponCasterDamagePrefix', 'IncreasedAttackSpeed', 'IncreasedCastSpeed'],
+      tagTable: [
+        ['caster', 'damage'],
+        ['attack', 'caster', 'speed'],
+      ],
+      templateCount: 2,
+      tierTemplates: [0, 1],
+      statTemplates: { 'explicit.stat_spell': 0, 'explicit.stat_speed': 1 },
+      tiers: [
+        {
+          modId: 'SpellDamageOnWeapon1',
+          level: 1,
+          params: [[10, 20]],
+          values: [['10', '20']],
+          groupIdx: 0,
+          typeIdx: 0,
+          familyIdx: 0,
+          tagIdx: 0,
+          affinities: ['normal'],
+          generation_type: '1',
+          id: 'explicit.stat_spell',
+        },
+        {
+          modId: 'HybridSpeed1',
+          level: 1,
+          params: [[5, 10]],
+          values: [['5', '10']],
+          groupIdx: 1,
+          typeIdx: 0,
+          familyIdx: [1, 2, 99],
+          tagIdx: 1,
+          affinities: ['normal'],
+          generation_type: '2',
+          id: 'explicit.stat_speed',
+        },
+      ],
+    };
+
+    expect(resolveCompactTierFamilies(artifact, artifact.tiers[0])).toEqual([
+      'WeaponCasterDamagePrefix',
+    ]);
+    expect(resolveCompactTierFamilies(artifact, artifact.tiers[1])).toEqual([
+      'IncreasedAttackSpeed',
+      'IncreasedCastSpeed',
+    ]);
+    expect(resolveCompactTierTags(artifact, artifact.tiers[0])).toEqual(['caster', 'damage']);
+    expect(resolveCompactTierTags(artifact, { ...artifact.tiers[0], tagIdx: 99 })).toEqual([]);
+
+    setAffixLexiconMockData('poe1', artifact, {
+      en: {
+        schemaVersion: 2,
+        patch: '3.30.0.6',
+        locale: 'en',
+        templates: ['{0:d}% increased Spell Damage', '{0:d}% increased Attack and Cast Speed'],
+      },
+    });
+    const hydrated = getHydratedModsByGroup('poe1', 'en');
+    expect(hydrated['#% increased spell damage'][0].families).toEqual(['WeaponCasterDamagePrefix']);
+    expect(hydrated['#% increased spell damage'][0].tags).toEqual(['caster', 'damage']);
+    expect(hydrated['#% increased attack and cast speed'][0].families).toEqual([
+      'IncreasedAttackSpeed',
+      'IncreasedCastSpeed',
+    ]);
+    expect(hydrated['#% increased attack and cast speed'][0].tags).toEqual([
+      'attack',
+      'caster',
+      'speed',
+    ]);
   });
 });

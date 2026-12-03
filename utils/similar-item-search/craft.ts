@@ -1,7 +1,7 @@
 /**
  * PoE 1 確定性 `CraftPlanner`（ADR-0020 Decision 7）：
  * - 工藝台池：`mods-tiers.json` 裡該類別可用的 `master` 單一詞綴（前綴 / 後綴），依階級排序。
- * - `groupIdx` 互斥：候選物品已有同組的一般 / 破裂詞綴時不能再做那個工藝（例如已有生命就不能工藝生命）。
+ * - `ModFamily` 互斥（缺少 `families` 時退回 `groupIdx`）：候選物品已有同互斥群組的一般 / 破裂詞綴時不能再做那個工藝（例如已有生命就不能工藝生命、法杖已有火傷就不能工藝法傷）。
  * - 工藝台只能加一條工藝詞綴：沒有工藝詞綴時需要空的同類詞綴位置；已有一條時只能洗掉後在同類位置重做。
  * - 工藝台詞綴會在該階範圍內隨機擲值，推算一律用該階的最小值（保證拿到的數值）：
  *   挑階級時選最小值就能補足的最便宜階級；重做同一條工藝只有保證值高於現有數值時才會被採用，不把重擲當成加工。
@@ -13,7 +13,7 @@
  * - 汙染、鏡像物品與 PoE 2 一律不加工。
  * 成本優先讀 `mods-tiers.json` 工藝台詞綴的官方 `craftCost`（`poexd-data` 提供），沒有時用保守的預設值。
  */
-import type { ModsTiersArtifact } from '../affix-lexicon';
+import { resolveCompactTierFamilies, type ModsTiersArtifact } from '../affix-lexicon';
 import { parseModTierCode } from '../trade-item-mods';
 import type {
   CraftAffix,
@@ -30,7 +30,9 @@ import {
   CATALYSTS_PER_FULL_QUALITY,
   catalystAffects,
   catalystOfItem,
+  createCatalystTagLookup,
   isCatalystJewellery,
+  type StatTagsLookup,
 } from './catalyst';
 import {
   FULL_QUALITY,
@@ -85,6 +87,8 @@ interface BenchFamily {
   hash: string;
   affix: CraftAffix;
   groupIdx: number;
+  /** 官方互斥群組（`ModFamily.Id`）；舊資料無此欄時為空集合，退回 `groupIdx` 判斷 */
+  modFamilies: ReadonlySet<string>;
   /** 依最大值由低到高 */
   tiers: BenchTier[];
 }
@@ -94,6 +98,10 @@ interface CraftBench {
   familyByHash: Map<string, BenchFamily>;
   /** stat hash → 單一詞綴池裡出現過的 `groupIdx` */
   groupsByHash: Map<string, Set<number>>;
+  /** stat hash → 單一詞綴池裡出現過的 `ModFamily.Id` */
+  familiesByHash: Map<string, Set<string>>;
+  /** 該裝備類別的官方詞綴標籤查詢器（供觸媒判斷） */
+  catalystTagsOf?: StatTagsLookup;
 }
 
 export interface CreateCraftPlannerInput {
@@ -151,11 +159,12 @@ function buildCraftBench(
   const pending = new Map<
     string,
     {
-      family: Omit<BenchFamily, 'tiers'>;
+      family: Omit<BenchFamily, 'tiers' | 'modFamilies'> & { modFamilies: Set<string> };
       tiers: (Omit<BenchTier, 'cost' | 'estimated'> & { official?: CraftCostItem[] })[];
     }
   >();
   const groupsByHash = new Map<string, Set<number>>();
+  const familiesByHash = new Map<string, Set<string>>();
   for (const tier of artifact.tiers) {
     const affix: CraftAffix | undefined =
       tier.generation_type === '1' ? 'prefix' : tier.generation_type === '2' ? 'suffix' : undefined;
@@ -168,14 +177,21 @@ function buildCraftBench(
     const groups = groupsByHash.get(hash) ?? new Set<number>();
     groups.add(tier.groupIdx);
     groupsByHash.set(hash, groups);
+    const tierFamilies = resolveCompactTierFamilies(artifact, tier);
+    if (tierFamilies.length > 0) {
+      const fams = familiesByHash.get(hash) ?? new Set<string>();
+      for (const fam of tierFamilies) fams.add(fam);
+      familiesByHash.set(hash, fams);
+    }
     if (!tier.affinities?.includes('master')) continue;
     const range = rangeOf(tier.params);
     if (!range || range.min < 0) continue;
     const statId = `explicit.${hash}`;
     const bucket = pending.get(statId) ?? {
-      family: { statId, hash, affix, groupIdx: tier.groupIdx },
+      family: { statId, hash, affix, groupIdx: tier.groupIdx, modFamilies: new Set<string>() },
       tiers: [],
     };
+    for (const fam of tierFamilies) bucket.family.modFamilies.add(fam);
     const official = officialCostOf(tier);
     bucket.tiers.push({ ...range, ...(official ? { official } : {}) });
     pending.set(statId, bucket);
@@ -201,6 +217,8 @@ function buildCraftBench(
     families,
     familyByHash: new Map(families.map((family) => [family.hash, family])),
     groupsByHash,
+    familiesByHash,
+    catalystTagsOf: createCatalystTagLookup(artifact, allowedTypes),
   };
 }
 
@@ -451,16 +469,25 @@ class DeterministicCraftPlanner implements CraftPlanner {
       );
     }
     if (openAffixes.size === 0) return [];
-    const blocked = new Set(
-      lines
-        .filter(
-          (line) =>
-            line.category !== 'crafted' &&
-            line.category !== 'implicit' &&
-            line.category !== 'enchant',
-        )
-        .flatMap((line) => [...(this.bench.groupsByHash.get(statHashOf(line.statId)) ?? [])]),
-    );
+    const existingHashes = lines
+      .filter(
+        (line) =>
+          line.category !== 'crafted' &&
+          line.category !== 'implicit' &&
+          line.category !== 'enchant',
+      )
+      .map((line) => statHashOf(line.statId));
+    const isBlockedByExisting = (family: BenchFamily): boolean =>
+      existingHashes.some((hash) => {
+        const lineFamilies = this.bench.familiesByHash.get(hash);
+        if (family.modFamilies.size > 0 && lineFamilies && lineFamilies.size > 0) {
+          for (const fam of family.modFamilies) {
+            if (lineFamilies.has(fam)) return true;
+          }
+          return false;
+        }
+        return this.bench.groupsByHash.get(hash)?.has(family.groupIdx) ?? false;
+      });
     const referenced = draft.stats.filter(
       (stat) => stat.role === 'reference' && !stat.valueless && stat.value > 0,
     );
@@ -471,7 +498,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
     const enabled = draft.properties.filter((property) => property.enabled && property.value > 0);
     const candidates: Candidate[] = [];
     for (const family of this.bench.families) {
-      if (!openAffixes.has(family.affix) || blocked.has(family.groupIdx)) continue;
+      if (!openAffixes.has(family.affix) || isBlockedByExisting(family)) continue;
       const local = localModKind(draft.category, family.statId) ? model : undefined;
       // 工藝台詞綴在範圍內隨機擲值：一律以保證拿到的最小值推算（ADR-0020 只算確定的結果）
       const project = (tier: BenchTier): PlanState => {
@@ -565,7 +592,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
     if (!catalyst || !isCatalystJewellery(draft.version, draft.category)) return [];
     if (catalystOfItem(item)) return [];
     const affected = lines.filter((line) =>
-      catalystAffects(catalyst.family, line, this.englishStatText),
+      catalystAffects(catalyst.family, line, this.englishStatText, this.bench.catalystTagsOf),
     );
     if (affected.length === 0) return [];
     const next = cloneState(state);

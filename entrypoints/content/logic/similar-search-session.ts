@@ -7,6 +7,7 @@
  */
 import {
   basePriceReading,
+  catalystOfItem,
   createSimilarSearchDraft,
   draftEquals,
   nextFieldSortDirection,
@@ -144,9 +145,14 @@ export class SimilarSearchSession {
     this.englishStatText ??= await this.host.assets.loadEnglishStats();
     const prefs = this.host.page.readPreferences();
     const status = await this.host.page.readStatus().catch(() => undefined);
+    const modsTiers =
+      this.host.version === 'poe1' && catalystOfItem(item) && this.host.assets.loadModsTiers
+        ? await this.host.assets.loadModsTiers().catch(() => null)
+        : undefined;
     const draft = createSimilarSearchDraft(item, {
       version: this.host.version,
       englishStatText: this.englishStatText,
+      ...(modsTiers ? { modsTiers } : {}),
       tolerance: prefs.tolerance,
       scope: prefs.scope,
       ...(prefs.goal ? { goal: prefs.goal } : {}),

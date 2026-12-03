@@ -2,6 +2,7 @@
  * Similar Item Search（找相似，ADR-0020）的 Similar Search Draft 型別。
  * 草稿從 Source Item 推導、只活在面板開著的期間，不寫進儲存（ADR-0008）。
  */
+import type { ModsTiersArtifact } from '../affix-lexicon';
 import type { PoeVersion } from '../trade-context';
 import type { CatalystQuality } from './catalyst';
 import type { SimilarBudget } from './budget';
@@ -121,6 +122,8 @@ export interface SimilarSearchContext {
   version: PoeVersion;
   /** stat 代碼的英文市集寫法（`explicit.stat_…` → `+#% to Fire Resistance`），用來對 pseudo 總和 */
   englishStatText: (statId: string) => string | undefined;
+  /** 可選的 `mods-tiers.json`（PoE 1 飾品觸媒用來查官方詞綴標籤，省略時退回英文寫法判斷） */
+  modsTiers?: ModsTiersArtifact | null;
   /** 目前頁面的販售狀態；省略時為直購 */
   status?: string;
   tolerance?: number;

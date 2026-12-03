@@ -2,7 +2,13 @@
  * Similar Item Search（找相似，ADR-0020）的 Similar Search Draft 與市集 query：單一外部介面。
  */
 export * from './types';
-export type { CatalystFamily, CatalystQuality } from './catalyst';
+export {
+  catalystOfItem,
+  createCatalystTagLookup,
+  type CatalystFamily,
+  type CatalystQuality,
+  type StatTagsLookup,
+} from './catalyst';
 export { createSimilarSearchDraft, draftEquals, isSimilarSearchEligible } from './draft';
 export { withDerivedWeaponProperties } from './source-properties';
 export { draftContributionsOfStatId, draftKeysOfStatId, REFERENCE_TIER_LIMIT } from './stats';

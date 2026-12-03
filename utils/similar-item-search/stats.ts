@@ -4,7 +4,7 @@
 import type { PoeVersion } from '../trade-context';
 import { pseudoContributions } from '../pob-shopping-list';
 import { splitStatId, withStatDomain } from '../stat-domain-order';
-import { catalystAffects, type CatalystQuality } from './catalyst';
+import { catalystAffects, type CatalystQuality, type StatTagsLookup } from './catalyst';
 import { hasStructuredMods, readSourceLines, type SourceLine } from './source-lines';
 import { statThresholdFor } from './threshold';
 import type { DraftStat, StatDomainChoice } from './types';
@@ -98,10 +98,11 @@ function contributionsOf(
   englishStatText: (statId: string) => string | undefined,
   catalyst: CatalystQuality | undefined,
   tiered: boolean,
+  catalystTagsOf?: StatTagsLookup,
 ): Contribution[] {
   const qualifies = qualifiesAsReference(line, version, tiered);
   const scale =
-    catalyst && catalystAffects(catalyst.family, line, englishStatText)
+    catalyst && catalystAffects(catalyst.family, line, englishStatText, catalystTagsOf)
       ? 1 / (1 + catalyst.quality / 100)
       : 1;
   const pseudo = pseudoOf(line.category, line.statId, englishStatText, version);
@@ -174,6 +175,8 @@ export function deriveDraftStats(
     englishStatText: (statId: string) => string | undefined;
     /** PoE 1 飾品的觸媒品質：受影響詞綴的門檻還原到 0% 品質 */
     catalyst?: CatalystQuality;
+    /** 可選的官方詞綴標籤查詢器（供觸媒判斷，省略時退回英文寫法） */
+    catalystTagsOf?: StatTagsLookup;
   },
 ): DraftStat[] {
   const groups = new Map<string, Contribution[]>();
@@ -187,6 +190,7 @@ export function deriveDraftStats(
       options.englishStatText,
       options.catalyst,
       tiered,
+      options.catalystTagsOf,
     )) {
       groups.set(part.key, [...(groups.get(part.key) ?? []), part]);
     }

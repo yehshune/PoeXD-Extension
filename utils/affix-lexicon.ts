@@ -26,6 +26,10 @@ export interface CompactModTier {
   values: string[][];
   groupIdx: number;
   typeIdx: number;
+  /** 互斥群組索引（指向 `ModsTiersArtifact.families`；單群組為 number，多群組為 number[]） */
+  familyIdx?: number | number[];
+  /** 精選詞綴標籤組合索引（指向 `ModsTiersArtifact.tagTable`） */
+  tagIdx?: number;
   affinities: string[];
   generation_type: string;
   id?: string;
@@ -43,6 +47,10 @@ export interface ModsTiersArtifact {
   schemaVersion?: number;
   typeTable: string[][];
   groups: string[];
+  /** 互斥群組字典（`Mods.Families` → `ModFamily.Id`） */
+  families?: string[];
+  /** 精選詞綴標籤組合去重表（`Mods.ImplicitTags` 白名單） */
+  tagTable?: string[][];
   tiers: CompactModTier[];
   /** 每個語系模板陣列的長度（schemaVersion 2） */
   templateCount?: number;
@@ -446,6 +454,43 @@ export function isAffixLexiconReady(
   return getRequiredLocalesForDisplay(targetLocale).every((loc) => state.shards.has(loc));
 }
 
+/** 還原單一 tier 的互斥群組（`ModFamily.Id`）清單；無資料或越界時回傳空陣列 */
+export function resolveCompactTierFamilies(
+  artifact: ModsTiersArtifact,
+  tier: CompactModTier,
+): string[] {
+  const dict = artifact.families;
+  const raw = tier.familyIdx;
+  if (!Array.isArray(dict) || raw === undefined) return [];
+  if (typeof raw === 'number') {
+    const name = Number.isInteger(raw) ? dict[raw] : undefined;
+    return typeof name === 'string' && name.length > 0 ? [name] : [];
+  }
+  if (!Array.isArray(raw)) return [];
+  const result: string[] = [];
+  for (const idx of raw) {
+    if (typeof idx !== 'number' || !Number.isInteger(idx)) continue;
+    const name = dict[idx];
+    if (typeof name === 'string' && name.length > 0 && !result.includes(name)) {
+      result.push(name);
+    }
+  }
+  return result;
+}
+
+/** 還原單一 tier 的精選詞綴標籤清單；無資料或越界時回傳空陣列 */
+export function resolveCompactTierTags(
+  artifact: ModsTiersArtifact,
+  tier: CompactModTier,
+): string[] {
+  const table = artifact.tagTable;
+  const idx = tier.tagIdx;
+  if (!Array.isArray(table) || typeof idx !== 'number' || !Number.isInteger(idx)) return [];
+  const entry = table[idx];
+  if (!Array.isArray(entry)) return [];
+  return entry.filter((tag): tag is string => typeof tag === 'string' && tag.length > 0);
+}
+
 function hydrateCompactTier(
   state: VersionLexiconState,
   tierIdx: number,
@@ -458,6 +503,8 @@ function hydrateCompactTier(
 
   const groupKey = artifact.groups[cTier.groupIdx] ?? '';
   const types = artifact.typeTable[cTier.typeIdx] ?? [];
+  const families = resolveCompactTierFamilies(artifact, cTier);
+  const tags = resolveCompactTierTags(artifact, cTier);
 
   const displayShard = state.shards.get(displayLocale) ?? state.shards.get('en');
   const enShard = state.shards.get('en');
@@ -490,6 +537,8 @@ function hydrateCompactTier(
     level: String(cTier.level),
     values: cTier.values,
     types,
+    ...(families.length > 0 ? { families } : {}),
+    ...(tags.length > 0 ? { tags } : {}),
     id: cTier.id,
     ids,
     ...(tradeNegated ? { tradeNegated } : {}),

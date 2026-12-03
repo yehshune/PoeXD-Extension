@@ -2,11 +2,12 @@
  * PoE 1 飾品觸媒（ADR-0020 Decision 3、7）：戒指、項鍊、腰帶的觸媒品質只放大對應種類的詞綴（不含固定詞綴）。
  * - 推導草稿時，受影響詞綴的門檻以 0% 品質基準（顯示值 ÷ (1 + 品質)）計算，避免擋掉同階未上觸媒的物品。
  * - Craft Plan 對未上觸媒、未汙染的候選物品計入 20% 觸媒（含估算的觸媒成本）。
- * 詞綴種類依官方英文寫法判斷（`mods-tiers.json` 沒有詞綴標籤），是近似值。
+ * 優先依 `mods-tiers.json` 的官方詞綴標籤（`ImplicitTags`）判定；缺少標籤表或查無代碼時退回英文寫法近似判斷。
  */
+import { resolveCompactTierTags, type ModsTiersArtifact } from '../affix-lexicon';
 import type { PoeVersion } from '../trade-context';
 import type { SourceLine } from './source-lines';
-import { isRecord } from './guards';
+import { isRecord, statHashOf } from './guards';
 
 export type CatalystFamily =
   | 'attack'
@@ -65,7 +66,21 @@ export const CATALYST_CURRENCY: Readonly<Record<CatalystFamily, string>> = {
   suffix: 'dextral-catalyst',
 };
 
-/** 依英文市集寫法判斷詞綴種類（前綴 / 後綴觸媒另以詞綴位置判斷） */
+/** 觸媒種類 → 官方 `ImplicitTags`（前綴 / 後綴觸媒另以詞綴位置判斷） */
+const FAMILY_MOD_TAGS: Readonly<Partial<Record<CatalystFamily, readonly string[]>>> = {
+  attack: ['attack'],
+  attribute: ['attribute'],
+  caster: ['caster'],
+  critical: ['critical'],
+  defence: ['defences'],
+  elemental: ['elemental_damage'],
+  'life-mana': ['life', 'mana'],
+  'physical-chaos': ['physical_damage', 'chaos_damage'],
+  resistance: ['resistance'],
+  speed: ['speed'],
+};
+
+/** 依英文市集寫法判斷詞綴種類（缺少官方詞綴標籤時的備援；前綴 / 後綴觸媒另以詞綴位置判斷） */
 const FAMILY_TEXT: Readonly<Partial<Record<CatalystFamily, RegExp>>> = {
   attack: /\bAttacks?\b|Accuracy/i,
   attribute: /Strength|Dexterity|Intelligence|Attributes/i,
@@ -82,7 +97,59 @@ const FAMILY_TEXT: Readonly<Partial<Record<CatalystFamily, RegExp>>> = {
 /** 觸媒會放大的詞綴分類（固定詞綴、附魔不受影響） */
 const CATALYST_CATEGORIES = new Set(['explicit', 'crafted', 'fractured']);
 const JEWELLERY = new Set(['accessory.ring', 'accessory.amulet', 'accessory.belt']);
+const JEWELLERY_MOD_TYPES_BY_CATEGORY: Readonly<Record<string, ReadonlySet<string>>> = {
+  'accessory.ring': new Set(['ring', 'rings_minion', 'unset_ring']),
+  'accessory.amulet': new Set(['amulet']),
+  'accessory.belt': new Set(['belt']),
+};
+const ALL_JEWELLERY_MOD_TYPES = new Set(['ring', 'rings_minion', 'unset_ring', 'amulet', 'belt']);
 const QUALITY_LABEL = /^Quality \((.+) Modifiers\)$/;
+
+export type StatTagsLookup = (statHash: string) => ReadonlySet<string> | undefined;
+
+/**
+ * 由 `mods-tiers.json` 建立 stat hash → 官方詞綴標籤查詢器（僅涵蓋前後綴）。
+ * 單一詞綴優先於混合詞綴，避免混合詞綴（例如「火抗 + 火焰偷取生命」）污染單純抗性的標籤；
+ * `artifact` 缺少 `tagTable` 時回傳 undefined，由呼叫端退回英文寫法判斷。
+ */
+export function createCatalystTagLookup(
+  artifact: ModsTiersArtifact | null | undefined,
+  allowedTypesOrCategory?: ReadonlySet<string> | string,
+): StatTagsLookup | undefined {
+  if (!artifact || !Array.isArray(artifact.tagTable) || artifact.tagTable.length === 0) {
+    return undefined;
+  }
+  const allowedTypes =
+    typeof allowedTypesOrCategory === 'string'
+      ? (JEWELLERY_MOD_TYPES_BY_CATEGORY[allowedTypesOrCategory] ?? ALL_JEWELLERY_MOD_TYPES)
+      : allowedTypesOrCategory && allowedTypesOrCategory.size > 0
+        ? allowedTypesOrCategory
+        : ALL_JEWELLERY_MOD_TYPES;
+
+  const singleByHash = new Map<string, Set<string>>();
+  const hybridByHash = new Map<string, Set<string>>();
+
+  for (const tier of artifact.tiers) {
+    if (tier.generation_type !== '1' && tier.generation_type !== '2') continue;
+    const types = artifact.typeTable[tier.typeIdx];
+    if (!Array.isArray(types) || !types.some((type) => allowedTypes.has(type))) continue;
+    const statIds = tier.statIds ?? tier.ids ?? (tier.id ? [tier.id] : []);
+    if (statIds.length === 0) continue;
+    const target = statIds.length === 1 ? singleByHash : hybridByHash;
+    const tags = resolveCompactTierTags(artifact, tier);
+    for (const statId of statIds) {
+      const hash = statHashOf(statId);
+      let set = target.get(hash);
+      if (!set) {
+        set = new Set<string>();
+        target.set(hash, set);
+      }
+      for (const tag of tags) set.add(tag);
+    }
+  }
+
+  return (statHash: string) => singleByHash.get(statHash) ?? hybridByHash.get(statHash);
+}
 
 /** 只有 PoE 1 的戒指、項鍊、腰帶有觸媒 */
 export const isCatalystJewellery = (version: PoeVersion, category: string): boolean =>
@@ -111,9 +178,17 @@ export function catalystAffects(
   family: CatalystFamily,
   line: SourceLine,
   englishStatText: (statId: string) => string | undefined,
+  statTagsOf?: StatTagsLookup,
 ): boolean {
   if (!CATALYST_CATEGORIES.has(line.category) || line.valueless) return false;
   if (family === 'prefix' || family === 'suffix') return line.affix === family;
+  const requiredTags = FAMILY_MOD_TAGS[family];
+  if (requiredTags && statTagsOf) {
+    const tags = statTagsOf(statHashOf(line.statId));
+    if (tags) {
+      return requiredTags.some((tag) => tags.has(tag));
+    }
+  }
   const statId = `explicit.${line.statId.slice(line.statId.indexOf('.') + 1)}`;
   const text = englishStatText(statId) ?? line.text;
   return FAMILY_TEXT[family]?.test(text) ?? false;

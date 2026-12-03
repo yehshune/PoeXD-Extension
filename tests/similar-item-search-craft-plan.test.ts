@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ModsTiersArtifact } from '@/utils/affix-lexicon';
 import {
   createCraftPlanner,
   createSimilarSearchDraft,
@@ -462,5 +463,99 @@ describe('CraftPlanner：Harvest 元素抗性互換與品質', () => {
       item: { extended: { ev: 500 }, properties: quality('+20%') },
     });
     expect(planner().plan(evasionDraft, highQuality)).toBeUndefined();
+  });
+
+  it('不同文字模板但同一個 ModFamily 時禁止工藝（例如法杖已有自然火傷前綴時，不能再工藝法術傷害）', () => {
+    const SPELL_DMG = 'stat_2974417149';
+    const FIRE_DMG = 'stat_3962278098';
+    const CAST_SPEED = 'stat_2891184298';
+    const wandArtifact: ModsTiersArtifact = {
+      typeTable: [['wand']],
+      groups: ['#% increased spell damage', '#% increased fire damage', '#% increased cast speed'],
+      families: ['WeaponCasterDamagePrefix', 'IncreasedCastSpeed'],
+      tiers: [
+        {
+          modId: 'FireDamagePrefixOnWeapon1',
+          level: 1,
+          params: [[50, 59]],
+          values: [['50', '59']],
+          groupIdx: 1,
+          typeIdx: 0,
+          familyIdx: 0,
+          affinities: ['normal'],
+          generation_type: '1',
+          id: `explicit.${FIRE_DMG}`,
+        },
+        {
+          modId: 'MasterSpellDamage3',
+          level: 1,
+          params: [[45, 54]],
+          values: [['45', '54']],
+          groupIdx: 0,
+          typeIdx: 0,
+          familyIdx: 0,
+          affinities: ['master'],
+          generation_type: '1',
+          id: `crafted.${SPELL_DMG}`,
+        },
+        {
+          modId: 'MasterCastSpeed3',
+          level: 1,
+          params: [[16, 20]],
+          values: [['16', '20']],
+          groupIdx: 2,
+          typeIdx: 0,
+          familyIdx: 1,
+          affinities: ['master'],
+          generation_type: '2',
+          id: `crafted.${CAST_SPEED}`,
+        },
+      ],
+    };
+    const wandText = (statId: string) =>
+      ({
+        [`explicit.${SPELL_DMG}`]: '#% increased Spell Damage',
+        [`explicit.${FIRE_DMG}`]: '#% increased Fire Damage',
+        [`explicit.${CAST_SPEED}`]: '#% increased Cast Speed',
+      })[statId] ?? englishStatText(statId);
+    const wandPlanner = createCraftPlanner({
+      artifact: wandArtifact,
+      allowedTypes: new Set(['wand']),
+      englishStatText: wandText,
+    })!;
+    const wandDraft: SimilarSearchDraft = {
+      ...chestDraft({
+        category: 'weapon.wand',
+        stats: [
+          referenceStat('pseudo.pseudo_increased_spell_damage', 50),
+          referenceStat('pseudo.pseudo_total_cast_speed', 18),
+        ],
+        properties: [],
+      }),
+    };
+    const candidate = {
+      id: 'wand-with-fire',
+      item: {
+        id: 'wand-with-fire',
+        rarity: 'Rare',
+        frameType: 2,
+        baseType: 'Imbued Wand',
+        typeLine: 'Imbued Wand',
+        explicitMods: [
+          {
+            description: '55% increased Fire Damage',
+            domain: 'explicit',
+            hash: `stat.explicit.${FIRE_DMG}`,
+            mods: [{ name: 'Fire', tier: 'P1' }],
+          },
+        ],
+        extended: { prefixes: 1, suffixes: 0 },
+      },
+      listing: { price: { amount: 10, currency: 'chaos' }, hideout_token: 'tok-wand' },
+    };
+
+    const plan = wandPlanner.plan(wandDraft, candidate);
+    // 同為 WeaponCasterDamagePrefix 的法傷工藝必須被擋下，改選不衝突的施法速度後綴
+    expect(plan?.steps.map((step) => step.statId)).toEqual([`explicit.${CAST_SPEED}`]);
   });
 });

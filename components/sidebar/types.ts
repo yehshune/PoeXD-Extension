@@ -9,6 +9,10 @@ export interface ModTier {
   level: string;
   values: string[][];
   types: string[];
+  /** 互斥群組（`ModFamily.Id`），同一物品上前後綴有交集時無法共存 */
+  families?: string[];
+  /** 精選詞綴標籤（`ImplicitTags` 白名單，涵蓋分類與催化劑／工藝標籤） */
+  tags?: string[];
   id?: string;
   ids?: string[];
   officialId?: string;
