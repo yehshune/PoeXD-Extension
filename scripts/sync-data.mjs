@@ -89,6 +89,60 @@ export function checkDataPath(path, batchId) {
 /** mods-tiers／stats 與英文共用句型分片的格式版本（poexd-data 的 src/publish/batch-validation.ts） */
 const ALIGNED_SCHEMA_VERSION = 2;
 
+const isNonEmptyString = (value) => typeof value === 'string' && value.length > 0;
+const isIndexInRange = (value, length) =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < length;
+
+/** 驗證 mods-tiers.json 可選的 families / tagTable 字典與各階級索引是否對齊 */
+function validateModsTiersMetadata(modsTiers, errors) {
+  if (typeof modsTiers !== 'object' || modsTiers === null || Array.isArray(modsTiers)) return;
+
+  const hasFamilies = modsTiers.families !== undefined;
+  const familiesValid =
+    hasFamilies && Array.isArray(modsTiers.families) && modsTiers.families.every(isNonEmptyString);
+  if (hasFamilies && !familiesValid) {
+    errors.push('mods-tiers.json families 格式不符');
+  }
+
+  const hasTagTable = modsTiers.tagTable !== undefined;
+  const tagTableValid =
+    hasTagTable &&
+    Array.isArray(modsTiers.tagTable) &&
+    modsTiers.tagTable.every(
+      (entry) => Array.isArray(entry) && entry.length > 0 && entry.every(isNonEmptyString),
+    );
+  if (hasTagTable && !tagTableValid) {
+    errors.push('mods-tiers.json tagTable 格式不符');
+  }
+
+  if (!Array.isArray(modsTiers.tiers)) return;
+  const familyCount = familiesValid ? modsTiers.families.length : 0;
+  const tagTableCount = tagTableValid ? modsTiers.tagTable.length : 0;
+  let badFamilyIdx = 0;
+  let badTagIdx = 0;
+
+  for (const tier of modsTiers.tiers) {
+    if (typeof tier !== 'object' || tier === null || Array.isArray(tier)) continue;
+    if (tier.familyIdx !== undefined) {
+      const ok = Array.isArray(tier.familyIdx)
+        ? tier.familyIdx.length > 0 &&
+          tier.familyIdx.every((idx) => isIndexInRange(idx, familyCount))
+        : isIndexInRange(tier.familyIdx, familyCount);
+      if (!ok) badFamilyIdx++;
+    }
+    if (tier.tagIdx !== undefined && !isIndexInRange(tier.tagIdx, tagTableCount)) {
+      badTagIdx++;
+    }
+  }
+
+  if (badFamilyIdx > 0) {
+    errors.push(`mods-tiers.json 有 ${badFamilyIdx} 筆 tier 的 familyIdx 越界或格式不符`);
+  }
+  if (badTagIdx > 0) {
+    errors.push(`mods-tiers.json 有 ${badTagIdx} 筆 tier 的 tagIdx 越界或格式不符`);
+  }
+}
+
 /**
  * 檢查一個版本的整批分片是否一致；回傳錯誤訊息陣列（空陣列表示一致）。
  * @param {{ modsTiers: any, stats: Record<string, any>, items: Record<string, any>, modLines?: Record<string, any>, statText?: Record<string, any>, passiveStatText?: Record<string, any>, passiveNames?: Record<string, any>, resultLabels?: Record<string, any>, statAliases?: any }} batch
@@ -114,6 +168,8 @@ export function validateGameDataBatch(batch) {
       `mods-tiers.json tierTemplates ${modsTiers.tierTemplates?.length} 筆 ≠ tiers ${tierCount} 筆`,
     );
   }
+
+  validateModsTiersMetadata(modsTiers, errors);
 
   for (const [locale, shard] of Object.entries(batch.stats)) {
     if (shard?.patch !== patch) {

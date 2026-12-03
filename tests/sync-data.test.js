@@ -154,6 +154,42 @@ describe('validateGameDataBatch', () => {
       'mods-tiers.json 缺少 patch',
     );
   });
+
+  it('驗證 mods-tiers.json 可選的 families / tagTable 與階級索引邊界', () => {
+    const valid = {
+      schemaVersion: 2,
+      patch: '1.0',
+      families: ['WeaponCasterDamagePrefix', 'IncreasedCastSpeed'],
+      tagTable: [
+        ['caster', 'damage'],
+        ['caster', 'speed'],
+      ],
+      tiers: [
+        { familyIdx: 0, tagIdx: 0 },
+        { familyIdx: [0, 1], tagIdx: 1 },
+      ],
+      templateCount: 2,
+      tierTemplates: [0, 1],
+      statTemplates: {},
+    };
+    expect(validateGameDataBatch(batch({ modsTiers: valid }))).toEqual([]);
+
+    const invalid = {
+      ...valid,
+      families: ['WeaponCasterDamagePrefix', ''],
+      tagTable: [[]],
+      tiers: [
+        { familyIdx: 5, tagIdx: 0 },
+        { familyIdx: [], tagIdx: 3 },
+      ],
+    };
+    expect(validateGameDataBatch(batch({ modsTiers: invalid }))).toEqual([
+      'mods-tiers.json families 格式不符',
+      'mods-tiers.json tagTable 格式不符',
+      'mods-tiers.json 有 2 筆 tier 的 familyIdx 越界或格式不符',
+      'mods-tiers.json 有 2 筆 tier 的 tagIdx 越界或格式不符',
+    ]);
+  });
 });
 
 describe('validateMercenaryBatch', () => {

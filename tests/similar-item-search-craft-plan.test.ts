@@ -558,4 +558,255 @@ describe('CraftPlanner：Harvest 元素抗性互換與品質', () => {
     // 同為 WeaponCasterDamagePrefix 的法傷工藝必須被擋下，改選不衝突的施法速度後綴
     expect(plan?.steps.map((step) => step.statId)).toEqual([`explicit.${CAST_SPEED}`]);
   });
+
+  it('ModFamily 互斥依前後綴與物品勢力區分，且複合詞完整存在時正確阻擋', () => {
+    const SPELL_CRIT = 'stat_737908626';
+    const LOCAL_CRIT = 'stat_2375316951';
+    const FIRE_DMG = 'stat_3962278098';
+    const NON_CHAOS_EXTRA = 'stat_999000111';
+    const SPELL_DMG = 'stat_2974417149';
+
+    const wandArtifact: ModsTiersArtifact = {
+      typeTable: [['wand']],
+      groups: [
+        '#% increased critical strike chance for spells',
+        '#% increased critical strike chance',
+        '#% increased fire damage',
+        '#% increased spell damage',
+        '#% increased spell damage|||||gain #% of non-chaos damage as extra chaos damage',
+      ],
+      families: [
+        'SpellCriticalStrikeChanceIncrease',
+        'CriticalStrikeChanceIncrease',
+        'FireDamagePercentagePrefix',
+        'FireDamagePercentage',
+        'WeaponCasterDamagePrefix',
+      ],
+      tiers: [
+        // 一般法術暴率（SpellCriticalStrikeChanceIncrease）與塑界法術暴率（CriticalStrikeChanceIncrease）共用同一 hash
+        {
+          modId: 'SpellCriticalStrikeChance1',
+          level: 1,
+          params: [[80, 100]],
+          values: [['80', '100']],
+          groupIdx: 0,
+          typeIdx: 0,
+          familyIdx: 0,
+          affinities: ['normal'],
+          generation_type: '2',
+          id: `explicit.${SPELL_CRIT}`,
+        },
+        {
+          modId: 'CriticalStrikeChanceSpellsSupportedUber1',
+          level: 1,
+          params: [[80, 100]],
+          values: [['80', '100']],
+          groupIdx: 0,
+          typeIdx: 0,
+          familyIdx: 1,
+          affinities: ['shaper'],
+          generation_type: '2',
+          id: `explicit.${SPELL_CRIT}`,
+        },
+        {
+          modId: 'MasterLocalCrit3',
+          level: 1,
+          params: [[25, 30]],
+          values: [['25', '30']],
+          groupIdx: 1,
+          typeIdx: 0,
+          familyIdx: 1,
+          affinities: ['master'],
+          generation_type: '2',
+          id: `crafted.${LOCAL_CRIT}`,
+        },
+        // 同 hash 的掘獄前綴（FireDamagePercentagePrefix）與後綴工藝（FireDamagePercentage）不同群組
+        {
+          modId: 'DelveFireDamagePrefix1',
+          level: 1,
+          params: [[25, 30]],
+          values: [['25', '30']],
+          groupIdx: 2,
+          typeIdx: 0,
+          familyIdx: 2,
+          affinities: ['delve'],
+          generation_type: '1',
+          id: `explicit.${FIRE_DMG}`,
+        },
+        {
+          modId: 'MasterFireDamageSuffix1',
+          level: 1,
+          params: [[20, 25]],
+          values: [['20', '25']],
+          groupIdx: 2,
+          typeIdx: 0,
+          familyIdx: 3,
+          affinities: ['master'],
+          generation_type: '2',
+          id: `crafted.${FIRE_DMG}`,
+        },
+        // 複合詞（含 SPELL_DMG + NON_CHAOS_EXTRA）屬於 WeaponCasterDamagePrefix，與法傷工藝互斥
+        {
+          modId: 'IncursionSpellAndNonChaos1',
+          level: 1,
+          params: [
+            [70, 80],
+            [4, 5],
+          ],
+          values: [
+            ['70', '80'],
+            ['4', '5'],
+          ],
+          groupIdx: 4,
+          typeIdx: 0,
+          familyIdx: 4,
+          affinities: ['incursion'],
+          generation_type: '1',
+          ids: [`explicit.${SPELL_DMG}`, `explicit.${NON_CHAOS_EXTRA}`],
+        },
+        {
+          modId: 'MasterSpellDamage3',
+          level: 1,
+          params: [[45, 54]],
+          values: [['45', '54']],
+          groupIdx: 3,
+          typeIdx: 0,
+          familyIdx: 4,
+          affinities: ['master'],
+          generation_type: '1',
+          id: `crafted.${SPELL_DMG}`,
+        },
+      ],
+    };
+
+    const wandText = (statId: string) =>
+      ({
+        [`explicit.${SPELL_CRIT}`]: '#% increased Critical Strike Chance for Spells',
+        [`explicit.${LOCAL_CRIT}`]: '#% increased Critical Strike Chance',
+        [`explicit.${FIRE_DMG}`]: '#% increased Fire Damage',
+        [`explicit.${SPELL_DMG}`]: '#% increased Spell Damage',
+        [`explicit.${NON_CHAOS_EXTRA}`]: 'Gain #% of Non-Chaos Damage as extra Chaos Damage',
+      })[statId] ?? englishStatText(statId);
+
+    const wandPlanner = createCraftPlanner({
+      artifact: wandArtifact,
+      allowedTypes: new Set(['wand']),
+      englishStatText: wandText,
+    })!;
+
+    // 1. 無勢力法杖有一般法術暴率：不得被塑界詞污染，仍可工藝局部暴率
+    const critDraft = chestDraft({
+      category: 'weapon.wand',
+      stats: [referenceStat(`explicit.${LOCAL_CRIT}`, 25)],
+      properties: [],
+    });
+    const uninfluencedWand = {
+      id: 'wand-uninfluenced',
+      item: {
+        id: 'wand-uninfluenced',
+        rarity: 'Rare',
+        frameType: 2,
+        baseType: 'Imbued Wand',
+        typeLine: 'Imbued Wand',
+        explicitMods: [
+          {
+            description: '90% increased Critical Strike Chance for Spells',
+            domain: 'explicit',
+            hash: `stat.explicit.${SPELL_CRIT}`,
+            mods: [{ name: 'SpellCrit', tier: 'S1' }],
+          },
+        ],
+        extended: { prefixes: 0, suffixes: 1 },
+      },
+      listing: { price: { amount: 10, currency: 'chaos' }, hideout_token: 'tok-1' },
+    };
+    expect(wandPlanner.plan(critDraft, uninfluencedWand)?.steps[0]?.statId).toBe(
+      `explicit.${LOCAL_CRIT}`,
+    );
+
+    // 2. 塑界法杖有法術暴率：套用塑界 ModFamily，正確擋下局部暴率工藝
+    const shaperWand = {
+      ...uninfluencedWand,
+      id: 'wand-shaper',
+      item: { ...uninfluencedWand.item, id: 'wand-shaper', influences: { shaper: true } },
+    };
+    expect(wandPlanner.plan(critDraft, shaperWand)).toBeUndefined();
+
+    // 3. 跨前後綴：已有掘獄火傷前綴（P1），仍可工藝不同群組的火傷後綴
+    const fireDraft = chestDraft({
+      category: 'weapon.wand',
+      stats: [referenceStat(`explicit.${FIRE_DMG}`, 45)],
+      properties: [],
+    });
+    const delvePrefixWand = {
+      id: 'wand-delve-prefix',
+      item: {
+        id: 'wand-delve-prefix',
+        rarity: 'Rare',
+        frameType: 2,
+        baseType: 'Imbued Wand',
+        typeLine: 'Imbued Wand',
+        explicitMods: [
+          {
+            description: '28% increased Fire Damage',
+            domain: 'explicit',
+            hash: `stat.explicit.${FIRE_DMG}`,
+            mods: [{ name: 'Subterranean', tier: 'P1' }],
+          },
+        ],
+        extended: { prefixes: 1, suffixes: 0 },
+      },
+      listing: { price: { amount: 10, currency: 'chaos' }, hideout_token: 'tok-2' },
+    };
+    expect(wandPlanner.plan(fireDraft, delvePrefixWand)?.steps[0]?.statId).toBe(
+      `explicit.${FIRE_DMG}`,
+    );
+
+    // 4. 複合詞：同時具備兩條 stat 的神廟複合詞正確擋下同 ModFamily 的法傷工藝；只含其中一條無關詞時不誤擋
+    const spellDraft = chestDraft({
+      category: 'weapon.wand',
+      stats: [referenceStat('pseudo.pseudo_increased_spell_damage', 120)],
+      properties: [],
+    });
+    const hybridWand = {
+      id: 'wand-hybrid',
+      item: {
+        id: 'wand-hybrid',
+        rarity: 'Rare',
+        frameType: 2,
+        baseType: 'Imbued Wand',
+        typeLine: 'Imbued Wand',
+        explicitMods: [
+          {
+            description: '75% increased Spell Damage',
+            domain: 'explicit',
+            hash: `stat.explicit.${SPELL_DMG}`,
+            mods: [{ name: 'Tacati', tier: 'P1' }],
+          },
+          {
+            description: 'Gain 5% of Non-Chaos Damage as extra Chaos Damage',
+            domain: 'explicit',
+            hash: `stat.explicit.${NON_CHAOS_EXTRA}`,
+            mods: [{ name: 'Tacati', tier: 'P1' }],
+          },
+        ],
+        extended: { prefixes: 1, suffixes: 0 },
+      },
+      listing: { price: { amount: 10, currency: 'chaos' }, hideout_token: 'tok-3' },
+    };
+    expect(wandPlanner.plan(spellDraft, hybridWand)).toBeUndefined();
+
+    const partialNonChaosOnly = {
+      id: 'wand-partial',
+      item: {
+        ...hybridWand.item,
+        id: 'wand-partial',
+        explicitMods: [hybridWand.item.explicitMods[1]],
+      },
+      listing: { price: { amount: 10, currency: 'chaos' }, hideout_token: 'tok-4' },
+    };
+    expect(wandPlanner.plan(spellDraft, partialNonChaosOnly)?.steps[0]?.statId).toBe(
+      `explicit.${SPELL_DMG}`,
+    );
+  });
 });

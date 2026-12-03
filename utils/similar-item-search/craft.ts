@@ -31,6 +31,7 @@ import {
   catalystAffects,
   catalystOfItem,
   createCatalystTagLookup,
+  hasJewelleryModType,
   isCatalystJewellery,
   type StatTagsLookup,
 } from './catalyst';
@@ -73,6 +74,15 @@ const QUALITY_COST: readonly CraftCostItem[] = [{ currency: 'chaos', amount: 1 }
 const ELEMENT_HASHES = ['stat_3372524247', 'stat_4220027924', 'stat_1671376347'] as const;
 const IMPROVE_EPSILON = 1e-9;
 const CURRENCY_CODE = /^[a-z0-9-]{1,40}$/i;
+/** PoE 1 六種勢力詞綴屬性標籤（對應官方物品 JSON 的 `influences` 鍵名） */
+const INFLUENCE_AFFINITIES = new Set([
+  'shaper',
+  'elder',
+  'crusader',
+  'redeemer',
+  'hunter',
+  'warlord',
+]);
 
 interface BenchTier {
   min: number;
@@ -93,14 +103,23 @@ interface BenchFamily {
   tiers: BenchTier[];
 }
 
+interface ModFamilyRule {
+  affix: CraftAffix;
+  /** 單一詞綴為 `[hash]`；複合詞綴為該詞綴的全部 stat hash（皆存在於物品上才套用） */
+  requiredHashes: readonly string[];
+  /** 勢力詞綴所屬勢力（空陣列為一般／非勢力詞綴；非空時僅在物品具對應勢力時套用） */
+  influences: readonly string[];
+  modFamilies: readonly string[];
+}
+
 interface CraftBench {
   families: BenchFamily[];
   familyByHash: Map<string, BenchFamily>;
-  /** stat hash → 單一詞綴池裡出現過的 `groupIdx` */
+  /** stat hash → 單一詞綴池裡出現過的 `groupIdx`（舊資料無 `families` 時備援） */
   groupsByHash: Map<string, Set<number>>;
-  /** stat hash → 單一詞綴池裡出現過的 `ModFamily.Id` */
-  familiesByHash: Map<string, Set<string>>;
-  /** 該裝備類別的官方詞綴標籤查詢器（供觸媒判斷） */
+  /** stat hash → 可觸發的 `ModFamily` 規則（依前後綴、勢力與複合詞完整存在過濾） */
+  modFamilyRulesByHash: Map<string, ModFamilyRule[]>;
+  /** 飾品類別的官方詞綴標籤查詢器（非飾品類別為 undefined） */
   catalystTagsOf?: StatTagsLookup;
 }
 
@@ -152,6 +171,19 @@ function officialCostOf(tier: unknown): CraftCostItem[] | undefined {
   return items.length === entries.length ? items : undefined;
 }
 
+/** 讀出物品身上的 PoE 1 勢力鍵（支援 `influences` 物件與舊版頂層 `shaper` / `elder` 布林欄） */
+function itemInfluencesOf(item: Record<string, unknown>): Set<string> {
+  const result = new Set<string>();
+  if (isRecord(item.influences)) {
+    for (const [key, active] of Object.entries(item.influences)) {
+      if (active === true && INFLUENCE_AFFINITIES.has(key)) result.add(key);
+    }
+  }
+  if (item.shaper === true) result.add('shaper');
+  if (item.elder === true) result.add('elder');
+  return result;
+}
+
 function buildCraftBench(
   artifact: ModsTiersArtifact,
   allowedTypes: ReadonlySet<string>,
@@ -164,7 +196,9 @@ function buildCraftBench(
     }
   >();
   const groupsByHash = new Map<string, Set<number>>();
-  const familiesByHash = new Map<string, Set<string>>();
+  const modFamilyRulesByHash = new Map<string, ModFamilyRule[]>();
+  const seenRuleKeysByHash = new Map<string, Set<string>>();
+
   for (const tier of artifact.tiers) {
     const affix: CraftAffix | undefined =
       tier.generation_type === '1' ? 'prefix' : tier.generation_type === '2' ? 'suffix' : undefined;
@@ -172,18 +206,46 @@ function buildCraftBench(
     const types = artifact.typeTable[tier.typeIdx];
     if (!Array.isArray(types) || !types.some((type) => allowedTypes.has(type))) continue;
     const statIds = tier.statIds ?? tier.ids ?? (tier.id ? [tier.id] : []);
+    if (statIds.length === 0) continue;
+
+    const hashes = [...new Set(statIds.map(statHashOf))];
+    const tierFamilies = resolveCompactTierFamilies(artifact, tier);
+    const isMaster = tier.affinities?.includes('master') ?? false;
+
+    // 記錄非工藝台詞綴（含單一詞與複合詞）的 ModFamily 互斥規則
+    if (!isMaster && tierFamilies.length > 0) {
+      const influences = (tier.affinities ?? [])
+        .filter((affinity) => INFLUENCE_AFFINITIES.has(affinity))
+        .sort();
+      const sortedHashes = [...hashes].sort();
+      const sortedFamilies = [...tierFamilies].sort();
+      const ruleKey = `${affix}|${sortedHashes.join(',')}|${influences.join(',')}|${sortedFamilies.join(',')}`;
+      const rule: ModFamilyRule = {
+        affix,
+        requiredHashes: sortedHashes,
+        influences,
+        modFamilies: sortedFamilies,
+      };
+      for (const hash of sortedHashes) {
+        let seen = seenRuleKeysByHash.get(hash);
+        if (!seen) {
+          seen = new Set<string>();
+          seenRuleKeysByHash.set(hash, seen);
+        }
+        if (seen.has(ruleKey)) continue;
+        seen.add(ruleKey);
+        const list = modFamilyRulesByHash.get(hash) ?? [];
+        list.push(rule);
+        modFamilyRulesByHash.set(hash, list);
+      }
+    }
+
     if (statIds.length !== 1) continue;
-    const hash = statHashOf(statIds[0]);
+    const hash = hashes[0];
     const groups = groupsByHash.get(hash) ?? new Set<number>();
     groups.add(tier.groupIdx);
     groupsByHash.set(hash, groups);
-    const tierFamilies = resolveCompactTierFamilies(artifact, tier);
-    if (tierFamilies.length > 0) {
-      const fams = familiesByHash.get(hash) ?? new Set<string>();
-      for (const fam of tierFamilies) fams.add(fam);
-      familiesByHash.set(hash, fams);
-    }
-    if (!tier.affinities?.includes('master')) continue;
+    if (!isMaster) continue;
     const range = rangeOf(tier.params);
     if (!range || range.min < 0) continue;
     const statId = `explicit.${hash}`;
@@ -217,8 +279,10 @@ function buildCraftBench(
     families,
     familyByHash: new Map(families.map((family) => [family.hash, family])),
     groupsByHash,
-    familiesByHash,
-    catalystTagsOf: createCatalystTagLookup(artifact, allowedTypes),
+    modFamilyRulesByHash,
+    ...(hasJewelleryModType(allowedTypes)
+      ? { catalystTagsOf: createCatalystTagLookup(artifact, allowedTypes) }
+      : {}),
   };
 }
 
@@ -469,24 +533,49 @@ class DeterministicCraftPlanner implements CraftPlanner {
       );
     }
     if (openAffixes.size === 0) return [];
-    const existingHashes = lines
-      .filter(
-        (line) =>
-          line.category !== 'crafted' &&
-          line.category !== 'implicit' &&
-          line.category !== 'enchant',
-      )
-      .map((line) => statHashOf(line.statId));
+    const existingLines = lines.filter(
+      (line) =>
+        line.category !== 'crafted' && line.category !== 'implicit' && line.category !== 'enchant',
+    );
+    const existingHashes = new Set(existingLines.map((line) => statHashOf(line.statId)));
+    const itemInfluences = itemInfluencesOf(item);
+    const lineFamiliesCache = new Map<SourceLine, Set<string>>();
+    const modFamiliesOfLine = (line: SourceLine): Set<string> => {
+      let cached = lineFamiliesCache.get(line);
+      if (cached) return cached;
+      cached = new Set<string>();
+      const rules = this.bench.modFamilyRulesByHash.get(statHashOf(line.statId));
+      if (rules) {
+        for (const rule of rules) {
+          if (line.affix !== undefined && rule.affix !== line.affix) continue;
+          if (
+            rule.influences.length > 0 &&
+            !rule.influences.some((inf) => itemInfluences.has(inf))
+          ) {
+            continue;
+          }
+          if (
+            rule.requiredHashes.length > 1 &&
+            !rule.requiredHashes.every((hash) => existingHashes.has(hash))
+          ) {
+            continue;
+          }
+          for (const fam of rule.modFamilies) cached.add(fam);
+        }
+      }
+      lineFamiliesCache.set(line, cached);
+      return cached;
+    };
     const isBlockedByExisting = (family: BenchFamily): boolean =>
-      existingHashes.some((hash) => {
-        const lineFamilies = this.bench.familiesByHash.get(hash);
-        if (family.modFamilies.size > 0 && lineFamilies && lineFamilies.size > 0) {
+      existingLines.some((line) => {
+        const lineFamilies = modFamiliesOfLine(line);
+        if (family.modFamilies.size > 0 && lineFamilies.size > 0) {
           for (const fam of family.modFamilies) {
             if (lineFamilies.has(fam)) return true;
           }
           return false;
         }
-        return this.bench.groupsByHash.get(hash)?.has(family.groupIdx) ?? false;
+        return this.bench.groupsByHash.get(statHashOf(line.statId))?.has(family.groupIdx) ?? false;
       });
     const referenced = draft.stats.filter(
       (stat) => stat.role === 'reference' && !stat.valueless && stat.value > 0,

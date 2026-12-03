@@ -96,16 +96,26 @@ const FAMILY_TEXT: Readonly<Partial<Record<CatalystFamily, RegExp>>> = {
 
 /** 觸媒會放大的詞綴分類（固定詞綴、附魔不受影響） */
 const CATALYST_CATEGORIES = new Set(['explicit', 'crafted', 'fractured']);
-const JEWELLERY = new Set(['accessory.ring', 'accessory.amulet', 'accessory.belt']);
 const JEWELLERY_MOD_TYPES_BY_CATEGORY: Readonly<Record<string, ReadonlySet<string>>> = {
   'accessory.ring': new Set(['ring', 'rings_minion', 'unset_ring']),
   'accessory.amulet': new Set(['amulet']),
   'accessory.belt': new Set(['belt']),
 };
-const ALL_JEWELLERY_MOD_TYPES = new Set(['ring', 'rings_minion', 'unset_ring', 'amulet', 'belt']);
+const JEWELLERY = new Set(Object.keys(JEWELLERY_MOD_TYPES_BY_CATEGORY));
+const ALL_JEWELLERY_MOD_TYPES = new Set(
+  Object.values(JEWELLERY_MOD_TYPES_BY_CATEGORY).flatMap((types) => [...types]),
+);
 const QUALITY_LABEL = /^Quality \((.+) Modifiers\)$/;
 
 export type StatTagsLookup = (statHash: string) => ReadonlySet<string> | undefined;
+
+/** 裝備類別集合是否包含飾品部位（非飾品不必建立觸媒標籤查詢表） */
+export const hasJewelleryModType = (allowedTypes: ReadonlySet<string>): boolean => {
+  for (const type of allowedTypes) {
+    if (ALL_JEWELLERY_MOD_TYPES.has(type)) return true;
+  }
+  return false;
+};
 
 /**
  * 由 `mods-tiers.json` 建立 stat hash → 官方詞綴標籤查詢器（僅涵蓋前後綴）。
