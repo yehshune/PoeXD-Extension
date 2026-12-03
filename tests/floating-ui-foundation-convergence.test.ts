@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
-import { createApp, defineComponent, h, nextTick } from 'vue';
+import { describe, expect, it, vi } from 'vitest';
+import { createApp, defineComponent, h } from 'vue';
 import { createUiRuntimeTokenValues, LAYOUT_TOKENS } from '@/lib/tokens';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
@@ -121,13 +121,14 @@ describe('LiveSearch Floating UI Scale / Density Foundation Convergence', () => 
       );
 
       app.mount(container);
-      await nextTick();
-      await nextTick();
 
       try {
-        const tooltipEl = document.body.querySelector('[data-slot="tooltip-content"]');
-        expect(tooltipEl).not.toBeNull();
-        const cls = tooltipEl?.getAttribute('class') ?? '';
+        const tooltipEl = await vi.waitFor(() => {
+          const el = document.body.querySelector('[data-slot="tooltip-content"]');
+          expect(el).not.toBeNull();
+          return el!;
+        });
+        const cls = tooltipEl.getAttribute('class') ?? '';
         expect(cls).toContain(
           'max-w-[min(var(--pxd-tooltip-max-width,280px),var(--reka-tooltip-content-available-width,calc(100vw-32px)))]',
         );
@@ -185,13 +186,14 @@ describe('LiveSearch Floating UI Scale / Density Foundation Convergence', () => 
       );
 
       app.mount(container);
-      await nextTick();
-      await nextTick();
 
       try {
-        const tooltipEl = document.body.querySelector('[data-slot="tooltip-content"]');
-        expect(tooltipEl).not.toBeNull();
-        const cls = tooltipEl?.getAttribute('class') ?? '';
+        const tooltipEl = await vi.waitFor(() => {
+          const el = document.body.querySelector('[data-slot="tooltip-content"]');
+          expect(el).not.toBeNull();
+          return el!;
+        });
+        const cls = tooltipEl.getAttribute('class') ?? '';
         expect(cls).toContain(
           'max-w-[var(--reka-tooltip-content-available-width,calc(100vw-32px))]',
         );

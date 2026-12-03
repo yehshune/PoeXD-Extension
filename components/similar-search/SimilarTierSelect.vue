@@ -79,7 +79,6 @@ function onSelect(value: unknown): void {
         :value="String(step.tier)"
         data-similar-tier-option
         :data-tier="step.tier"
-        @click="onSelect(step.tier)"
       >
         <span class="grid w-full grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-2">
           <span class="font-semibold tabular-nums">T{{ step.tier }}</span>
