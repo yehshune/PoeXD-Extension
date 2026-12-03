@@ -484,23 +484,26 @@ const TYPE_NAMES_POE2_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<strin
 export const typeNamesPoe2: Record<string, string> =
   createActiveUiLocaleProxy(TYPE_NAMES_POE2_BY_LOCALE);
 
-const POE2_WEAPON_KEYS = [
+const POE2_ONE_HAND_WEAPON_KEYS = [
   'claw',
   'dagger',
   'wand',
   'one-hand-sword',
-  'two-hand-sword',
   'one-hand-axe',
-  'two-hand-axe',
   'one-hand-mace',
-  'two-hand-mace',
   'sceptre',
   'spear',
   'flail',
+];
+
+const POE2_TWO_HAND_WEAPON_KEYS = [
+  'two-hand-sword',
+  'two-hand-axe',
+  'two-hand-mace',
   'bow',
+  'crossbow',
   'staff',
   'quarterstaff',
-  'crossbow',
   'talisman',
   'fishing-rod',
 ];
@@ -535,6 +538,9 @@ const POE2_ARMOUR_KEYS = [
   'boots_str_dex',
   'boots_str_int',
   'boots_dex_int',
+];
+
+const POE2_OFFHAND_KEYS = [
   'shield',
   'shields_str',
   'shields_str_dex',
@@ -542,9 +548,10 @@ const POE2_ARMOUR_KEYS = [
   'shields_str_dex_int',
   'buckler',
   'focus',
+  'quiver',
 ];
 
-const POE2_ACCESSORY_KEYS = ['amulet', 'ring', 'belt', 'quiver'];
+const POE2_ACCESSORY_KEYS = ['amulet', 'ring', 'belt'];
 
 const POE2_JEWEL_KEYS = [
   'jewel',
@@ -588,9 +595,11 @@ const POE2_RELIC_KEYS = [
 
 const POE2_GROUPS_BY_LOCALE: Readonly<Record<SupportedUiLocale, CategoryGroup[]>> = {
   'zh-TW': [
-    { groupLabel: '武器', keys: POE2_WEAPON_KEYS },
+    { groupLabel: '單手武器', keys: POE2_ONE_HAND_WEAPON_KEYS },
+    { groupLabel: '雙手武器', keys: POE2_TWO_HAND_WEAPON_KEYS },
     { groupLabel: '防具', keys: POE2_ARMOUR_KEYS },
-    { groupLabel: '飾品與其他', keys: POE2_ACCESSORY_KEYS },
+    { groupLabel: '副手', keys: POE2_OFFHAND_KEYS },
+    { groupLabel: '飾品', keys: POE2_ACCESSORY_KEYS },
     { groupLabel: '珠寶', keys: POE2_JEWEL_KEYS },
     { groupLabel: '藥劑與護符', keys: POE2_FLASK_KEYS },
     { groupLabel: '換界石', keys: POE2_WAYSTONE_KEYS },
@@ -598,9 +607,11 @@ const POE2_GROUPS_BY_LOCALE: Readonly<Record<SupportedUiLocale, CategoryGroup[]>
     { groupLabel: '聖物', keys: POE2_RELIC_KEYS },
   ],
   'zh-CN': [
-    { groupLabel: '武器', keys: POE2_WEAPON_KEYS },
+    { groupLabel: '单手武器', keys: POE2_ONE_HAND_WEAPON_KEYS },
+    { groupLabel: '双手武器', keys: POE2_TWO_HAND_WEAPON_KEYS },
     { groupLabel: '防具', keys: POE2_ARMOUR_KEYS },
-    { groupLabel: '饰品与其他', keys: POE2_ACCESSORY_KEYS },
+    { groupLabel: '副手', keys: POE2_OFFHAND_KEYS },
+    { groupLabel: '饰品', keys: POE2_ACCESSORY_KEYS },
     { groupLabel: '珠宝', keys: POE2_JEWEL_KEYS },
     { groupLabel: '药剂与护符', keys: POE2_FLASK_KEYS },
     { groupLabel: '引路石', keys: POE2_WAYSTONE_KEYS },
@@ -608,9 +619,11 @@ const POE2_GROUPS_BY_LOCALE: Readonly<Record<SupportedUiLocale, CategoryGroup[]>
     { groupLabel: '圣物', keys: POE2_RELIC_KEYS },
   ],
   en: [
-    { groupLabel: 'Weapons', keys: POE2_WEAPON_KEYS },
+    { groupLabel: 'One-Handed Weapons', keys: POE2_ONE_HAND_WEAPON_KEYS },
+    { groupLabel: 'Two-Handed Weapons', keys: POE2_TWO_HAND_WEAPON_KEYS },
     { groupLabel: 'Armour', keys: POE2_ARMOUR_KEYS },
-    { groupLabel: 'Accessories & Offhand', keys: POE2_ACCESSORY_KEYS },
+    { groupLabel: 'Off-hand', keys: POE2_OFFHAND_KEYS },
+    { groupLabel: 'Accessories', keys: POE2_ACCESSORY_KEYS },
     { groupLabel: 'Jewels', keys: POE2_JEWEL_KEYS },
     { groupLabel: 'Flasks & Charms', keys: POE2_FLASK_KEYS },
     { groupLabel: 'Waystones', keys: POE2_WAYSTONE_KEYS },

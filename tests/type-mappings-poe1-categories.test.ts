@@ -90,6 +90,13 @@ describe('PoE 1 item categories', () => {
       ghastly_eye_jewel: '極懼',
     });
     expect(groupOf('amulet')).toBe('配件');
+    expect(groupOf('claw')).toBe('單手武器');
+    expect(groupOf('wands_minion')).toBe('單手武器');
+    expect(groupOf('bow')).toBe('雙手武器');
+    expect(groupOf('warstaff')).toBe('雙手武器');
+    expect(groupOf('shield')).toBe('副手');
+    expect(groupOf('shields_minion')).toBe('副手');
+    expect(groupOf('quiver')).toBe('副手');
 
     setActiveDisplayLocale('zh-CN');
     expect(poe1.typeNames.tincture).toBe('酊剂');

@@ -141,20 +141,20 @@ describe('trade mapping registry', () => {
   it('resolves category names, group titles, and subcategory short labels in active Display Locale without bilingual parenthetical suffixes', () => {
     setActiveDisplayLocale('zh-TW');
     expect(tradeMappings.poe1.typeNames['body-armour']).toBe('胸甲');
-    expect(tradeMappings.poe1.groups[0].groupLabel).toBe('武器');
+    expect(tradeMappings.poe1.groups[0].groupLabel).toBe('單手武器');
     expect(tradeMappings.poe1.typeRowConfigs[0].subKeys.body_armours_str).toBe('力');
     expect(tradeMappings.poe2.typeNames['waystone-t1']).toBe('低階換界石');
 
     setActiveDisplayLocale('zh-CN');
     expect(tradeMappings.poe1.typeNames['one-hand-sword']).toBe('单手剑');
-    expect(tradeMappings.poe1.groups[0].groupLabel).toBe('武器');
+    expect(tradeMappings.poe1.groups[0].groupLabel).toBe('单手武器');
     expect(tradeMappings.poe1.typeRowConfigs[0].subKeys.body_armours_dex).toBe('敏');
     expect(tradeMappings.poe2.typeNames['waystone-t1']).toBe('低阶引路石');
 
     setActiveDisplayLocale('en');
     expect(tradeMappings.poe1.typeNames['body-armour']).toBe('Body Armour');
     expect(tradeMappings.poe1.typeNames['one-hand-sword']).toBe('One-Handed Sword');
-    expect(tradeMappings.poe1.groups[0].groupLabel).toBe('Weapons');
+    expect(tradeMappings.poe1.groups[0].groupLabel).toBe('One-Handed Weapons');
     expect(tradeMappings.poe1.typeRowConfigs[0].subKeys.body_armours_str).toBe('STR');
     expect(tradeMappings.poe2.typeNames['waystone-t1']).toBe('Low Tier Waystone');
 
@@ -201,6 +201,18 @@ describe('trade mapping registry', () => {
     const groupOf = (key: string) => poe2.groups.find((g) => g.keys.includes(key))?.groupLabel;
     const rowOf = (mainKey: string) => poe2.typeRowConfigs.find((r) => r.mainKey === mainKey);
 
+    expect(groupOf('sceptre')).toBe('單手武器');
+    expect(groupOf('spear')).toBe('單手武器');
+    expect(groupOf('bow')).toBe('雙手武器');
+    expect(groupOf('quarterstaff')).toBe('雙手武器');
+    expect(groupOf('talisman')).toBe('雙手武器');
+    expect(groupOf('body-armour')).toBe('防具');
+    expect(groupOf('shield')).toBe('副手');
+    expect(groupOf('shields_str')).toBe('副手');
+    expect(groupOf('buckler')).toBe('副手');
+    expect(groupOf('focus')).toBe('副手');
+    expect(groupOf('quiver')).toBe('副手');
+    expect(groupOf('amulet')).toBe('飾品');
     expect(groupOf('jewel')).toBe('珠寶');
     expect(groupOf('flask')).toBe('藥劑與護符');
     expect(groupOf('charm')).toBe('藥劑與護符');

@@ -426,13 +426,35 @@ const armourKeys = (prefix: string, main: string) => [
   ...attributesFor(prefix).map((a) => `${prefix}_${a.suffix}`),
 ];
 
-const POE1_WEAPON_KEYS = Object.keys(WEAPON_DEFS);
+const POE1_ONE_HAND_WEAPON_KEYS = [
+  'claw',
+  'dagger',
+  'rune-dagger',
+  'wand',
+  'wands_minion',
+  'one-hand-sword',
+  'thrusting-one-hand-sword',
+  'one-hand-axe',
+  'one-hand-mace',
+  'sceptre',
+];
+const POE1_TWO_HAND_WEAPON_KEYS = [
+  'two-hand-sword',
+  'two-hand-axe',
+  'two-hand-mace',
+  'bow',
+  'staff',
+  'warstaff',
+  'fishing-rod',
+];
 const POE1_ARMOUR_KEYS = [
-  ...ARMOUR_SLOTS.flatMap((slot) => armourKeys(slot.prefix, slot.main)),
-  'shields_minion',
+  ...ARMOUR_SLOTS.filter((slot) => slot.main !== 'shield').flatMap((slot) =>
+    armourKeys(slot.prefix, slot.main),
+  ),
   ...WARD_ARMOUR.map((w) => w.key),
 ];
-const POE1_ACCESSORY_KEYS = Object.keys(ACCESSORY_DEFS);
+const POE1_OFFHAND_KEYS = [...armourKeys('shields', 'shield'), 'shields_minion', 'quiver'];
+const POE1_ACCESSORY_KEYS = Object.keys(ACCESSORY_DEFS).filter((key) => key !== 'quiver');
 const POE1_JEWEL_KEYS = Object.keys(JEWEL_DEFS);
 const POE1_FLASK_KEYS = Object.keys(FLASK_DEFS);
 const POE1_MAP_KEYS = ['map'];
@@ -449,8 +471,10 @@ const POE1_HEIST_KEYS = [
 const POE1_VISCERA_KEYS = Object.keys(VISCERA_DEFS);
 
 const GROUP_DEFS: ReadonlyArray<{ readonly label: Localized; readonly keys: string[] }> = [
-  { label: L('武器', '武器', 'Weapons'), keys: POE1_WEAPON_KEYS },
+  { label: L('單手武器', '单手武器', 'One-Handed Weapons'), keys: POE1_ONE_HAND_WEAPON_KEYS },
+  { label: L('雙手武器', '双手武器', 'Two-Handed Weapons'), keys: POE1_TWO_HAND_WEAPON_KEYS },
   { label: L('防具', '防具', 'Armour'), keys: POE1_ARMOUR_KEYS },
+  { label: L('副手', '副手', 'Off-hand'), keys: POE1_OFFHAND_KEYS },
   { label: L('配件', '配件', 'Accessories'), keys: POE1_ACCESSORY_KEYS },
   { label: L('珠寶', '珠宝', 'Jewels'), keys: POE1_JEWEL_KEYS },
   { label: L('藥劑與萃取物', '药剂与酊剂', 'Flasks & Tinctures'), keys: POE1_FLASK_KEYS },
