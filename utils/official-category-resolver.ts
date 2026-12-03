@@ -108,6 +108,8 @@ const SPECIAL_SUBTYPE_TO_MAIN: Readonly<Record<string, string>> = {
   wands_minion: 'wand',
   rings_minion: 'ring',
   unset_ring: 'ring',
+  // PoE 2 官方市集將泛用 flask 對應到虛擬容器 any-flask；PoE 1 的 machineOptionLookup 會先命中 flask 本身，不受影響
+  flask: 'any-flask',
 };
 
 /**

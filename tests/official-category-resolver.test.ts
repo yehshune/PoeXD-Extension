@@ -358,6 +358,14 @@ describe('official category structured query resolver', () => {
       option: 'map.waystone',
       mainCategory: 'waystone',
     });
+    expect(resolveOfficialCategoryOption('poe1', 'flask')).toEqual({
+      option: 'flask',
+      mainCategory: 'flask',
+    });
+    expect(resolveOfficialCategoryOption('poe2', 'flask')).toEqual({
+      option: 'flask',
+      mainCategory: 'any-flask',
+    });
     expect(resolveOfficialCategoryOption('poe2', 'life-flask')).toEqual({
       option: 'flask.life',
       mainCategory: 'life-flask',

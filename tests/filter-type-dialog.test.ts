@@ -995,4 +995,77 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
       stopSetListener();
     }
   });
+
+  it('PoE 2 選取藥劑主類並同步官方類別，收到官方回傳 any-flask 時維持在藥劑主類且不退回生命藥劑', async () => {
+    const originalPath = window.location.pathname;
+    window.history.replaceState({}, '', '/trade2/search/poe2/Standard');
+
+    mockModsData({
+      flask_mod: [
+        {
+          id: 'explicit.stat_flask',
+          level: '1',
+          types: ['flask', 'life-flask', 'mana-flask', 'charm', 'helmet'],
+          affinities: ['normal'],
+          values: [['10', '20']],
+        },
+      ],
+    });
+
+    const syncedOptions: string[] = [];
+    const stopSetListener = listenPoeEvent('poexd-set-official-category', ({ option }) => {
+      syncedOptions.push(option);
+      if (option === 'flask') {
+        dispatchPoeEvent('poexd-equipment-type-changed', { type: 'any-flask' });
+      }
+    });
+
+    try {
+      const header = document.createElement('div');
+      header.setAttribute('data-test', 'header-portal');
+      await mountFilterPane({ headerPortalTarget: header });
+
+      dispatchPoeEvent('poexd-equipment-type-changed', { type: 'helmet' });
+      await nextTick();
+
+      const triggerBtn = header.querySelector(
+        '[data-filter-action="open-type-dialog"]',
+      ) as HTMLButtonElement;
+      expect(triggerBtn.textContent?.trim()).toBe('頭盔');
+
+      // 在選擇器中點選「藥劑」主類按鈕
+      triggerBtn.click();
+      await nextTick();
+      await nextTick();
+      const flaskBtn = Array.from(portalRoot.querySelectorAll('button')).find(
+        (btn) => btn.getAttribute('title') === '藥劑',
+      ) as HTMLButtonElement;
+      expect(flaskBtn).toBeTruthy();
+      flaskBtn.click();
+      await nextTick();
+      expect(triggerBtn.textContent?.trim()).toBe('藥劑');
+
+      const searchInput = appRoot.querySelector('[data-filter-search]') as HTMLInputElement;
+      searchInput.value = '充能';
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+
+      // 點擊同步官方類別（任何藥劑）
+      const syncBtn = header.querySelector(
+        '[data-filter-action="sync-official-category"]',
+      ) as HTMLButtonElement;
+      expect(syncBtn).toBeTruthy();
+      syncBtn.click();
+      await nextTick();
+
+      expect(syncedOptions).toEqual(['flask']);
+      // 收到 any-flask 回報後必須維持在藥劑主類，不可被容器分支覆寫成生命藥劑，也不清空搜尋詞
+      expect(triggerBtn.textContent?.trim()).toBe('藥劑');
+      expect(searchInput.value).toBe('充能');
+      expect(header.querySelector('[data-filter-action="sync-official-category"]')).toBeNull();
+    } finally {
+      stopSetListener();
+      window.history.replaceState({}, '', originalPath);
+    }
+  });
 });

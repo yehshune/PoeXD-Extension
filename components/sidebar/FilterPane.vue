@@ -1405,7 +1405,14 @@ export default defineComponent({
         );
         if (containerSubKeys.length > 0) {
           if (detectedType !== lastDetectedType) {
-            if (!containerSubKeys.includes(selectedType.value)) {
+            // 目前已選的是對應該容器主類別的分類（例如 PoE 2 的 flask 同步官方 flask 後回傳 any-flask）時，維持原選取不覆寫成第一個子類
+            const selectedMainCategory =
+              resolveOfficialCategoryOption(version, selectedType.value)?.mainCategory ??
+              selectedType.value;
+            if (
+              !containerSubKeys.includes(selectedType.value) &&
+              selectedMainCategory !== detectedType
+            ) {
               selectedType.value = containerSubKeys[0];
               searchQuery.value = '';
             }

@@ -89,6 +89,25 @@ describe('shipped PoE 2 mod categories', () => {
           artifact.typeTable[tier.typeIdx]?.includes('ruby'),
       ),
     ).toBe(true);
+
+    // 輕盾（buckler）與盾牌（shield）隔離：純閃避詞綴存在於輕盾、不滲漏進盾牌
+    expect(
+      artifact.tiers.some(
+        (tier) =>
+          tier.modId.startsWith('LocalIncreasedEvasionRating') &&
+          artifact.typeTable[tier.typeIdx]?.includes('buckler'),
+      ),
+    ).toBe(true);
+    expect(
+      artifact.tiers.some((tier) => {
+        const types = artifact.typeTable[tier.typeIdx] ?? [];
+        return (
+          tier.modId.startsWith('LocalIncreasedEvasionRating') &&
+          types.includes('shield') &&
+          !types.includes('shields_str_dex')
+        );
+      }),
+    ).toBe(false);
   });
 
   it('only ships categories the sidebar knows how to label', () => {

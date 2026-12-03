@@ -120,7 +120,7 @@ const D = (cat: string[], name: Localized, sub?: string[]): CategoryDef => ({
   name,
 });
 
-const WEAPON_DEFS: Readonly<Record<string, CategoryDef>> = {
+const ONE_HAND_WEAPON_DEFS: Readonly<Record<string, CategoryDef>> = {
   claw: D(['爪', 'Claw'], L('爪', '爪', 'Claw')),
   dagger: D(['匕首', 'Dagger'], L('匕首', '匕首', 'Dagger')),
   'rune-dagger': D(
@@ -141,31 +141,39 @@ const WEAPON_DEFS: Readonly<Record<string, CategoryDef>> = {
     ['細劍', '细剑', 'Thrusting One-Handed Sword'],
     L('細劍', '细剑', 'Thrusting One-Handed Sword'),
   ),
-  'two-hand-sword': D(
-    ['雙手劍', '双手剑', 'Two-Handed Sword'],
-    L('雙手劍', '双手剑', 'Two-Handed Sword'),
-  ),
   'one-hand-axe': D(
     ['單手斧', '单手斧', 'One-Handed Axe'],
     L('單手斧', '单手斧', 'One-Handed Axe'),
-  ),
-  'two-hand-axe': D(
-    ['雙手斧', '双手斧', 'Two-Handed Axe'],
-    L('雙手斧', '双手斧', 'Two-Handed Axe'),
   ),
   'one-hand-mace': D(
     ['單手錘', '单手锤', 'One-Handed Mace'],
     L('單手錘', '单手锤', 'One-Handed Mace'),
   ),
+  sceptre: D(['權杖', '短杖', 'Sceptre'], L('權杖', '短杖', 'Sceptre')),
+};
+
+const TWO_HAND_WEAPON_DEFS: Readonly<Record<string, CategoryDef>> = {
+  'two-hand-sword': D(
+    ['雙手劍', '双手剑', 'Two-Handed Sword'],
+    L('雙手劍', '双手剑', 'Two-Handed Sword'),
+  ),
+  'two-hand-axe': D(
+    ['雙手斧', '双手斧', 'Two-Handed Axe'],
+    L('雙手斧', '双手斧', 'Two-Handed Axe'),
+  ),
   'two-hand-mace': D(
     ['雙手錘', '双手锤', 'Two-Handed Mace'],
     L('雙手錘', '双手锤', 'Two-Handed Mace'),
   ),
-  sceptre: D(['權杖', '短杖', 'Sceptre'], L('權杖', '短杖', 'Sceptre')),
   bow: D(['弓', 'Bow'], L('弓', '弓', 'Bow')),
   staff: D(['長杖', '长杖', 'Staff'], L('長杖', '长杖', 'Staff')),
   warstaff: D(['征戰長杖', '战争长杖', 'Warstaff'], L('征戰長杖', '战争长杖', 'Warstaff')),
   'fishing-rod': D(['釣竿', '魚竿', '鱼竿', 'Fishing Rod'], L('釣竿', '鱼竿', 'Fishing Rod')),
+};
+
+const WEAPON_DEFS: Readonly<Record<string, CategoryDef>> = {
+  ...ONE_HAND_WEAPON_DEFS,
+  ...TWO_HAND_WEAPON_DEFS,
 };
 
 const ACCESSORY_DEFS: Readonly<Record<string, CategoryDef>> = {
@@ -426,27 +434,8 @@ const armourKeys = (prefix: string, main: string) => [
   ...attributesFor(prefix).map((a) => `${prefix}_${a.suffix}`),
 ];
 
-const POE1_ONE_HAND_WEAPON_KEYS = [
-  'claw',
-  'dagger',
-  'rune-dagger',
-  'wand',
-  'wands_minion',
-  'one-hand-sword',
-  'thrusting-one-hand-sword',
-  'one-hand-axe',
-  'one-hand-mace',
-  'sceptre',
-];
-const POE1_TWO_HAND_WEAPON_KEYS = [
-  'two-hand-sword',
-  'two-hand-axe',
-  'two-hand-mace',
-  'bow',
-  'staff',
-  'warstaff',
-  'fishing-rod',
-];
+const POE1_ONE_HAND_WEAPON_KEYS = Object.keys(ONE_HAND_WEAPON_DEFS);
+const POE1_TWO_HAND_WEAPON_KEYS = Object.keys(TWO_HAND_WEAPON_DEFS);
 const POE1_ARMOUR_KEYS = [
   ...ARMOUR_SLOTS.filter((slot) => slot.main !== 'shield').flatMap((slot) =>
     armourKeys(slot.prefix, slot.main),
