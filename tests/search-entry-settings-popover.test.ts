@@ -145,11 +145,14 @@ describe('SearchEntrySettingsPopover', () => {
     expect(trigger).not.toBeNull();
     expect(trigger?.getAttribute('aria-label')).toBe('書籤設定');
 
-    const panel = portalRoot.querySelector<HTMLElement>('[data-bookmark-settings-panel]');
-    expect(panel).not.toBeNull();
-    expect(panel?.textContent).toContain('加入書籤按鈕位置');
-    expect(panel?.textContent).toContain('左鍵點選書籤');
-    expect(panel?.textContent).not.toContain('同步套用');
+    const panel = await vi.waitFor(() => {
+      const el = portalRoot.querySelector<HTMLElement>('[data-bookmark-settings-panel]');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(panel.textContent).toContain('加入書籤按鈕位置');
+    expect(panel.textContent).toContain('左鍵點選書籤');
+    expect(panel.textContent).not.toContain('同步套用');
 
     // Toggle addBookmarkBtnPosition -> bottom -> re-click bottom (guarded)
     const bottomBtn = panel!.querySelector<HTMLButtonElement>(
@@ -203,12 +206,15 @@ describe('SearchEntrySettingsPopover', () => {
     expect(trigger).not.toBeNull();
     expect(trigger?.getAttribute('aria-label')).toBe('歷史設定');
 
-    const panel = portalRoot.querySelector<HTMLElement>('[data-history-settings-panel]');
-    expect(panel).not.toBeNull();
-    expect(panel?.textContent).toContain('左鍵點選紀錄');
-    expect(panel?.textContent).not.toContain('同步套用');
-    expect(panel?.querySelector('[data-test="bookmark-btn-position"]')).toBeNull();
-    expect(panel?.querySelector('[data-test="search-entry-click-action"]')).not.toBeNull();
+    const panel = await vi.waitFor(() => {
+      const el = portalRoot.querySelector<HTMLElement>('[data-history-settings-panel]');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(panel.textContent).toContain('左鍵點選紀錄');
+    expect(panel.textContent).not.toContain('同步套用');
+    expect(panel.querySelector('[data-test="bookmark-btn-position"]')).toBeNull();
+    expect(panel.querySelector('[data-test="search-entry-click-action"]')).not.toBeNull();
 
     const openBtn = panel!.querySelector<HTMLButtonElement>(
       '[data-test="search-entry-click-action"] [value="open"]',

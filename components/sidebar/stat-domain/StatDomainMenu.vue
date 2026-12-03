@@ -86,7 +86,6 @@ function onSelect(value: unknown): void {
         :data-stat-domain="option"
         :class="option === 'explicit' ? undefined : 'pxd-stat-domain-text'"
         :style="getStatDomainStyle(keyOf(option))"
-        @click="onSelect(option)"
       >
         {{ labelOf(option) }}
       </SelectItem>

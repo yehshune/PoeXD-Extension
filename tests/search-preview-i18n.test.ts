@@ -120,10 +120,11 @@ describe('Search Preview & Criteria Overlay i18n (Seam 5)', () => {
         },
       });
       app.mount(host);
-      await nextTick();
 
       // zh-TW
-      expect(document.body.textContent).toContain('在官方搜尋頁才能加到目前搜尋');
+      await vi.waitFor(() => {
+        expect(document.body.textContent).toContain('在官方搜尋頁才能加到目前搜尋');
+      });
 
       // zh-CN
       setActiveDisplayLocale('zh-CN');
