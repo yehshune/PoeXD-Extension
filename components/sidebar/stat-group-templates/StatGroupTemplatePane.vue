@@ -240,6 +240,7 @@ onMounted(async () => {
           :key="template.id"
           :data-template-id="template.id"
           data-test="stat-group-template-item"
+          :data-preview="preview.activeItem.value?.id === template.id ? 'true' : undefined"
           class="template-row-item group flex items-center gap-[var(--pxd-space-xs)] border-0 border-b border-border px-[var(--pxd-space-md)] py-[var(--pxd-bookmark-row-padding-y)] last:border-b-0 transition-colors"
           :class="[
             canDrag ? 'cursor-grab active:cursor-grabbing' : '',

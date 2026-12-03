@@ -136,6 +136,8 @@ PoeXD 的尺寸架構由**四大明確劃分、職責互不混淆**的層級組�
   | `--pxd-settings-row-padding-y`                               | 2          | 4          | 6              |
   | `--control-height-sm`／`default`／`lg`                       | 24／28／36 | 28／32／40 | 28／32／40     |
 
+- **書籤列最小高度只在緊湊模式生效**：列內容本身約 28px（24px 圖示格＋上下內距）；標準與寬鬆模式的內距會把列撐到約 41／45px，表中的 30／34 只是保底，所以緊湊的 32 看起來比標準大並不矛盾。
+- **控制項高度跟著密度**：側欄與擴充浮動面板（相似搜尋、toast）的 `--control-height-*` 依密度查表。例外是嵌在官方頁面上、沿用官網 `.btn` 樣式的按鈕（`HOST_CATEGORY_BUTTON_SPEC`），刻意固定幾何、不隨密度變動。元件要對齊控制項高度時，用 `var(--control-height-*)`，不要寫死 px。
 - **Single Source of Truth**：所有密度相關數值由 `lib/tokens/ui-contract.ts` 集中派生；元件與主題（`trade-skin.css`）只引用 CSS 變數，**嚴格禁止在 scoped CSS 或主題裡寫死**會跟著密度變的列高與留白。
 
 ### 2.1 Scroll End Breathing Room / Content End Space (捲動底端閱讀留白契約)

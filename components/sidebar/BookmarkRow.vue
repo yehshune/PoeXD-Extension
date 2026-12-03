@@ -309,9 +309,9 @@ import {
 } from '@lucide/vue';
 import { BOOKMARK_NAME_MAX_LENGTH } from '@/utils/bookmark-collection-schema';
 import {
+  getTradeSearchLeagueLabel,
   isLegacyTradeSearchUrl,
   isSameTradeSearchPageUrl,
-  parseTradeSearchUrl,
 } from '@/utils/trade-search-identity';
 import { t } from '@/utils/i18n';
 import FolderIcon from './FolderIcon.vue';
@@ -388,7 +388,7 @@ export default defineComponent({
     });
     const pinnedLeagueLabel = computed(() => {
       if (!props.bookmark.leaguePinned) return '';
-      return parseTradeSearchUrl(props.bookmark.canonicalUrl ?? props.bookmark.url)?.league ?? '';
+      return getTradeSearchLeagueLabel(props.bookmark.canonicalUrl ?? props.bookmark.url) ?? '';
     });
     const isPreviewActive = computed(() => preview.activeBookmarkId.value === props.bookmark.id);
     const actionsActivated = ref(false);

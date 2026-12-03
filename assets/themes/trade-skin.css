@@ -597,7 +597,9 @@
 }
 
 :host([data-poexd-theme]) .history-row-item:is([data-current='true'], [data-preview='true']),
-[data-poexd-theme] .history-row-item:is([data-current='true'], [data-preview='true']) {
+:host([data-poexd-theme]) :is([data-pob-build-row], .template-row-item)[data-preview='true'],
+[data-poexd-theme] .history-row-item:is([data-current='true'], [data-preview='true']),
+[data-poexd-theme] :is([data-pob-build-row], .template-row-item)[data-preview='true'] {
   background-color: var(--pxd-o-selected);
   box-shadow: inset 2px 0 0 var(--pxd-o-mark);
 }

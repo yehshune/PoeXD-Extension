@@ -468,6 +468,7 @@
                   <div
                     data-pob-build-row
                     :data-done="row.done ? 'true' : 'false'"
+                    :data-preview="isPreviewPinned(build.id, row.key) ? 'true' : undefined"
                     :class="[
                       isPreviewPinned(build.id, row.key) ? SELECTED_ROW_CLASS : IDLE_ROW_CLASS,
                     ]"

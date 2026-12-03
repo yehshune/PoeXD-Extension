@@ -242,6 +242,10 @@ export interface DensityGeometry {
   readonly bookmarkRowPaddingY: number;
   readonly bookmarkFolderBodyPaddingY: number;
   readonly bookmarkTreeGap: number;
+  /**
+   * 書籤列最小高度。列內容本身約 28px（24px 圖示格＋上下內距），加上標準／寬鬆的內距後會被撐到約 41／45px，
+   * 所以實際只有緊湊模式會用到這個下限；標準與寬鬆的值只是保底。
+   */
   readonly bookmarkRowMinHeight: number;
   readonly settingsRowPaddingY: number;
   readonly controlHeight: Readonly<Record<'sm' | 'default' | 'lg', number>>;
