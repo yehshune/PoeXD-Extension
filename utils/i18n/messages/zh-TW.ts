@@ -1594,15 +1594,15 @@ export const ZH_TW_MESSAGES = {
   'pageGuide.nav.aria': '使用導覽',
   'common.reloadToApply': '重新整理頁面後生效',
   'common.reload': '重新整理',
-  'pageGuide.tour.locale.title': '歡迎使用 PoeXD',
+  'pageGuide.tour.locale.title': 'PoeXD 初始設定',
   'pageGuide.tour.locale.body':
-    '跟著簡短導覽快速完成基本設定，並認識 PoeXD 為市集加入的功能。先選擇顯示語言，「自動偵測」會依市集網域與瀏覽器語言判斷。',
+    '用約一分鐘完成基本設定並認識市集輔助功能。先選擇顯示語言，「自動偵測」會依市集網域與瀏覽器判斷。',
   'pageGuide.tour.marketTranslation.title': '中文市集',
   'pageGuide.tour.marketTranslation.body':
     '這是英文的國際服市集。開啟後，官網上的物品、詞綴與篩選會改用中文顯示。',
   'pageGuide.tour.appearance.title': '外觀：位置、寬度與字體',
   'pageGuide.tour.appearance.body':
-    '選側邊欄放哪一側，也可以直接拖曳側邊欄內側邊緣調整寬度。點比例按鈕可調整介面縮放，改了馬上套用。',
+    '調整側邊欄位置、介面縮放與緊湊模式，改動即時套用；寬度可直接拖曳內側邊緣。',
   'pageGuide.tour.appearance.resizeCallout': '拖曳這裡調整寬度',
   'pageGuide.setup.marketTranslation.label': '用中文顯示這個市集',
   'pageGuide.setup.marketTranslation.bilingual': '篩選下拉中英並列',
@@ -1657,7 +1657,7 @@ export const ZH_TW_MESSAGES = {
   'pageGuide.tour.sidebar.item.settings': '外觀、語言與功能開關',
   'pageGuide.tour.collapse.title': '收合與拖曳',
   'pageGuide.tour.collapse.body':
-    '側邊欄已收成螢幕邊緣的微縮拉耳。滑鼠移入即可滑出完整按鈕，點擊展開（也可按 Alt + ↑ / ↓），或按住沿邊緣上下拖曳到順手的位置。現在就可以直接試試看。',
+    '側邊欄已收成貼邊微縮拉耳。現在就可以移入展開、按住上下調整位置，或隨時按 Alt + ↑ / ↓ 切換收合。',
   'pageGuide.tour.collapse.callout': '移入滑出 · 點擊展開 · 上下拖曳',
   'pageGuide.tour.pageLayout.title': '官方頁面版面',
   'pageGuide.tour.pageLayout.body':

@@ -141,7 +141,13 @@
     [data-slot='dropdown-menu-sub-content'],
     [data-slot='select-content'],
     [data-slot='dialog-content'],
-    [data-slot='tooltip-content']
+    [data-slot='tooltip-content'],
+    [data-page-guide-bubble],
+    [data-page-guide-callout],
+    [data-page-guide-resize-callout],
+    [data-page-guide-collapse-callout],
+    [data-page-guide-resize-grip],
+    [data-page-guide-preview-bar]
   ),
 :host([data-poexd-theme]) [data-similar-panel],
 [data-poexd-theme] .sidebar-container,
@@ -152,7 +158,13 @@
     [data-slot='dropdown-menu-sub-content'],
     [data-slot='select-content'],
     [data-slot='dialog-content'],
-    [data-slot='tooltip-content']
+    [data-slot='tooltip-content'],
+    [data-page-guide-bubble],
+    [data-page-guide-callout],
+    [data-page-guide-resize-callout],
+    [data-page-guide-collapse-callout],
+    [data-page-guide-resize-grip],
+    [data-page-guide-preview-bar]
   ),
 [data-poexd-theme] [data-similar-panel] {
   --background: var(--pxd-o-base);
@@ -1047,6 +1059,114 @@
 :host([data-poexd-theme]) [data-slot='dialog-overlay'],
 [data-poexd-theme] [data-slot='dialog-overlay'] {
   background-color: rgb(0 0 0 / 0.6);
+}
+
+/* ---- 導覽浮層 ---- */
+
+/* 導覽氣泡：比照對話框使用 --pxd-o-base 實心底＋暗線與外圍細線，讓內部預覽卡片與控制項自然分層 */
+:host([data-poexd-theme]) [data-page-guide-bubble],
+[data-poexd-theme] [data-page-guide-bubble] {
+  border-color: var(--pxd-o-line);
+  background-color: var(--pxd-o-base);
+  box-shadow:
+    0 0 0 1px var(--pxd-o-divider),
+    0 16px 36px rgb(0 0 0 / 0.6);
+}
+
+/* 官方頁面互動步驟（無黑幕遮罩）：以主色外框＋深陰影明確區隔頁面，不使用發光光暈 */
+:host([data-poexd-theme]) [data-page-guide-bubble][data-interactive-page='true'],
+[data-poexd-theme] [data-page-guide-bubble][data-interactive-page='true'] {
+  border-color: var(--pxd-o-mark);
+  box-shadow:
+    0 0 0 1px var(--pxd-o-edge-strong),
+    0 18px 40px rgb(0 0 0 / 0.72);
+}
+
+:host([data-poexd-theme]) [data-page-guide-header],
+[data-poexd-theme] [data-page-guide-header] {
+  padding-bottom: var(--pxd-space-md);
+  border-bottom: 1px solid var(--pxd-o-rule);
+}
+
+:host([data-poexd-theme]) [data-page-guide-title],
+[data-poexd-theme] [data-page-guide-title] {
+  font-family: var(--pxd-o-font);
+  font-weight: 400;
+  color: var(--pxd-o-title);
+  text-shadow: var(--pxd-o-title-shadow);
+}
+
+:host([data-poexd-theme]) [data-page-guide-footer],
+[data-poexd-theme] [data-page-guide-footer] {
+  padding-top: var(--pxd-space-lg);
+  border-top: 1px solid var(--pxd-o-divider-soft);
+}
+
+:host([data-poexd-theme]) [data-page-guide-shortcuts] kbd,
+[data-poexd-theme] [data-page-guide-shortcuts] kbd {
+  border-color: var(--pxd-o-divider);
+  background-color: var(--pxd-o-ctl);
+  color: var(--pxd-o-text);
+}
+
+/* 側欄圖示標註、寬度／拉耳就地標註與預覽列：100% 實心浮層底＋雙線外框，隔絕背景文字干擾 */
+:host([data-poexd-theme])
+  :is(
+    [data-page-guide-callout],
+    [data-page-guide-resize-callout],
+    [data-page-guide-collapse-callout],
+    [data-page-guide-preview-bar]
+  ),
+[data-poexd-theme]
+  :is(
+    [data-page-guide-callout],
+    [data-page-guide-resize-callout],
+    [data-page-guide-collapse-callout],
+    [data-page-guide-preview-bar]
+  ) {
+  border-color: var(--pxd-o-line);
+  background-color: var(--pxd-o-float);
+  box-shadow:
+    0 0 0 1px var(--pxd-o-divider),
+    0 8px 20px rgb(0 0 0 / 0.55);
+}
+
+:host([data-poexd-theme]) :is([data-page-guide-resize-callout], [data-page-guide-collapse-callout]),
+[data-poexd-theme] :is([data-page-guide-resize-callout], [data-page-guide-collapse-callout]) {
+  border-color: var(--pxd-o-edge-strong);
+}
+
+:host([data-poexd-theme]) [data-page-guide-callout] [data-callout-title],
+[data-poexd-theme] [data-page-guide-callout] [data-callout-title] {
+  font-family: var(--pxd-o-font);
+  font-weight: 400;
+  color: var(--pxd-o-title);
+  text-shadow: var(--pxd-o-title-shadow);
+}
+
+:host([data-poexd-theme]) [data-page-guide-callout] [data-callout-divider],
+[data-poexd-theme] [data-page-guide-callout] [data-callout-divider] {
+  background-color: var(--pxd-o-divider);
+}
+
+:host([data-poexd-theme]) [data-page-guide-resize-grip],
+[data-poexd-theme] [data-page-guide-resize-grip] {
+  border-color: var(--pxd-o-mark);
+  background-color: var(--pxd-o-float);
+  color: var(--pxd-o-mark);
+  box-shadow:
+    0 0 0 1px var(--pxd-o-line),
+    0 4px 12px rgb(0 0 0 / 0.55);
+}
+
+:host([data-poexd-theme]) [data-page-guide-page-frame],
+[data-poexd-theme] [data-page-guide-page-frame] {
+  box-shadow: inset 0 0 0 2px var(--pxd-o-mark);
+}
+
+:host([data-poexd-theme]) [data-page-guide-ring],
+[data-poexd-theme] [data-page-guide-ring] {
+  border-color: var(--pxd-o-mark);
 }
 
 /* ---- 物品類別選擇器語意字色 ---- */

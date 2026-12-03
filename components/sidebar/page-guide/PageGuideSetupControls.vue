@@ -77,20 +77,20 @@ const isDemoPlaying = computed(() =>
 const twoColumnNarrowFallback = useTwoColumnNarrowFallback();
 
 const segmentClass = 'grid gap-[var(--pxd-space-xs)]';
-const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-muted-foreground';
+const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-foreground';
 </script>
 
 <template>
   <div
     data-page-guide-setup
     :data-setup-kind="kind"
-    class="flex flex-col gap-[var(--pxd-space-sm)]"
+    class="flex flex-col gap-[var(--pxd-space-md)]"
   >
     <div
       v-if="kind === 'locale'"
       class="flex items-center justify-between gap-[var(--pxd-space-md)]"
     >
-      <span class="text-[length:var(--pxd-font-secondary)] font-medium text-foreground">
+      <span :class="rowLabelClass">
         {{ t('settings.displayLocale.label') }}
       </span>
       <Select
@@ -120,93 +120,93 @@ const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-
       </Select>
     </div>
 
-    <div v-else-if="kind === 'market-translation'" class="flex flex-col gap-[var(--pxd-space-sm)]">
-      <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
-        <label
-          for="page-guide-market-translation"
-          class="cursor-pointer select-none text-[length:var(--pxd-font-secondary)] font-medium text-foreground"
-        >
-          {{ t('pageGuide.setup.marketTranslation.label') }}
-        </label>
-        <Switch
-          id="page-guide-market-translation"
-          :model-value="setup.marketTranslation"
-          data-setup-action="market-translation"
-          @update:model-value="(value: boolean) => void guide.setMarketTranslation(value)"
-        />
-      </div>
-
-      <div
-        v-if="setup.marketTranslation"
-        data-setup-group="market-translation-bilingual"
-        class="ml-[var(--pxd-space-sm)] flex flex-col gap-[var(--pxd-space-xs)] border-l border-border/70 pl-[var(--pxd-space-md)]"
-      >
+    <div v-else-if="kind === 'market-translation'" class="flex flex-col gap-[var(--pxd-space-md)]">
+      <div class="flex flex-col gap-[var(--pxd-space-sm)]">
         <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
           <label
-            for="page-guide-market-bilingual"
-            class="cursor-pointer select-none text-[length:var(--pxd-font-secondary)] text-foreground"
+            for="page-guide-market-translation"
+            :class="[rowLabelClass, 'cursor-pointer select-none']"
           >
-            {{ t('pageGuide.setup.marketTranslation.bilingual') }}
+            {{ t('pageGuide.setup.marketTranslation.label') }}
           </label>
           <Switch
-            id="page-guide-market-bilingual"
-            :model-value="setup.marketTranslationBilingual"
-            data-setup-action="market-translation-bilingual"
-            @update:model-value="
-              (value: boolean) => void guide.setMarketTranslationBilingual(value)
-            "
+            id="page-guide-market-translation"
+            :model-value="setup.marketTranslation"
+            data-setup-action="market-translation"
+            @update:model-value="(value: boolean) => void guide.setMarketTranslation(value)"
           />
         </div>
-        <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
-          <label
-            for="page-guide-market-result-bilingual"
-            class="cursor-pointer select-none text-[length:var(--pxd-font-secondary)] text-foreground"
-          >
-            {{ t('pageGuide.setup.marketTranslation.resultBilingual') }}
-          </label>
-          <Switch
-            id="page-guide-market-result-bilingual"
-            :model-value="setup.marketTranslationResultBilingual"
-            data-setup-action="market-translation-result-bilingual"
-            @update:model-value="
-              (value: boolean) => void guide.setMarketTranslationResultBilingual(value)
-            "
-          />
+
+        <div
+          v-if="setup.marketTranslation"
+          data-setup-group="market-translation-bilingual"
+          class="ml-[var(--pxd-space-xs)] flex flex-col gap-[var(--pxd-space-sm)] border-l border-border pl-[var(--pxd-space-lg)]"
+        >
+          <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
+            <label
+              for="page-guide-market-bilingual"
+              class="cursor-pointer select-none text-[length:var(--pxd-font-secondary)] text-foreground"
+            >
+              {{ t('pageGuide.setup.marketTranslation.bilingual') }}
+            </label>
+            <Switch
+              id="page-guide-market-bilingual"
+              :model-value="setup.marketTranslationBilingual"
+              data-setup-action="market-translation-bilingual"
+              @update:model-value="
+                (value: boolean) => void guide.setMarketTranslationBilingual(value)
+              "
+            />
+          </div>
+          <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
+            <label
+              for="page-guide-market-result-bilingual"
+              class="cursor-pointer select-none text-[length:var(--pxd-font-secondary)] text-foreground"
+            >
+              {{ t('pageGuide.setup.marketTranslation.resultBilingual') }}
+            </label>
+            <Switch
+              id="page-guide-market-result-bilingual"
+              :model-value="setup.marketTranslationResultBilingual"
+              data-setup-action="market-translation-result-bilingual"
+              @update:model-value="
+                (value: boolean) => void guide.setMarketTranslationResultBilingual(value)
+              "
+            />
+          </div>
         </div>
       </div>
 
       <!-- 即時效果預覽：依開關組合模擬官方詞綴篩選列（含最小／最大框）與結果列詞綴 -->
       <div
         data-setup-preview="market-translation"
-        class="mt-[var(--pxd-space-xs)] flex flex-col gap-[var(--pxd-space-sm)] rounded-sm border border-border/80 bg-muted/40 p-[var(--pxd-space-md)] text-[length:var(--pxd-font-secondary)]"
+        class="flex flex-col gap-[var(--pxd-space-md)] rounded-sm border border-border bg-card p-[var(--pxd-space-lg)] text-[length:var(--pxd-font-secondary)]"
       >
-        <span class="font-medium text-muted-foreground">
+        <span class="text-[length:var(--pxd-font-caption)] font-medium text-muted-foreground">
           {{ t('pageGuide.setup.marketTranslation.previewLabel') }}
         </span>
 
         <div class="flex flex-col gap-[var(--pxd-space-xs)]">
-          <span
-            class="w-fit rounded bg-background px-1 py-0.5 text-[length:var(--pxd-font-micro)] text-muted-foreground"
-          >
+          <span class="text-[length:var(--pxd-font-micro)] text-muted-foreground">
             {{ t('pageGuide.setup.marketTranslation.previewDropdownTag') }}
           </span>
           <div data-setup-preview-filter-row class="flex items-stretch gap-[var(--pxd-space-xs)]">
             <div
-              class="flex min-w-0 flex-1 items-center justify-between gap-[var(--pxd-space-xs)] rounded-sm border border-border bg-background px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)]"
+              class="flex min-w-0 flex-1 items-center justify-between gap-[var(--pxd-space-xs)] rounded-sm border border-border bg-background px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)]"
             >
               <span class="min-w-0 break-words text-foreground">{{ previewDropdownText }}</span>
-              <ChevronDown class="size-3.5 shrink-0 text-muted-foreground/70" aria-hidden="true" />
+              <ChevronDown class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             </div>
-            <div class="flex shrink-0 items-stretch gap-1" aria-hidden="true">
+            <div class="flex shrink-0 items-stretch gap-[var(--pxd-space-xs)]" aria-hidden="true">
               <span
                 data-setup-preview-min
-                class="inline-flex w-10 select-none items-center justify-center rounded-sm border border-border bg-background px-1 text-[length:var(--pxd-font-caption)] text-muted-foreground/75"
+                class="inline-flex min-w-11 select-none items-center justify-center whitespace-nowrap rounded-sm border border-border bg-background px-1.5 text-[length:var(--pxd-font-caption)] text-muted-foreground"
               >
                 {{ previewMinPlaceholder }}
               </span>
               <span
                 data-setup-preview-max
-                class="inline-flex w-10 select-none items-center justify-center rounded-sm border border-border bg-background px-1 text-[length:var(--pxd-font-caption)] text-muted-foreground/75"
+                class="inline-flex min-w-11 select-none items-center justify-center whitespace-nowrap rounded-sm border border-border bg-background px-1.5 text-[length:var(--pxd-font-caption)] text-muted-foreground"
               >
                 {{ previewMaxPlaceholder }}
               </span>
@@ -215,13 +215,11 @@ const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-
         </div>
 
         <div class="flex flex-col gap-[var(--pxd-space-xs)]">
-          <span
-            class="w-fit rounded bg-background px-1 py-0.5 text-[length:var(--pxd-font-micro)] text-muted-foreground"
-          >
+          <span class="text-[length:var(--pxd-font-micro)] text-muted-foreground">
             {{ t('pageGuide.setup.marketTranslation.previewResultTag') }}
           </span>
           <div
-            class="flex min-w-0 flex-col rounded-sm border border-border/70 bg-background/70 px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)]"
+            class="flex min-w-0 flex-col gap-0.5 rounded-sm border border-border bg-background px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)]"
           >
             <span class="text-foreground">
               {{ setup.marketTranslation ? previewResultZhText : previewResultEnText }}
@@ -229,7 +227,7 @@ const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-
             <span
               v-if="setup.marketTranslation && setup.marketTranslationResultBilingual"
               data-setup-preview-en
-              class="text-[length:var(--pxd-font-caption)] leading-tight text-muted-foreground/75"
+              class="text-[length:var(--pxd-font-caption)] leading-tight text-muted-foreground"
             >
               {{ previewResultEnText }}
             </span>
@@ -239,26 +237,28 @@ const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-
     </div>
 
     <template v-else-if="kind === 'appearance'">
-      <span :class="rowLabelClass">{{ t('settings.sidebarPosition.label') }}</span>
-      <div
-        role="radiogroup"
-        :aria-label="t('settings.sidebarPosition.label')"
-        :class="[segmentClass, 'grid-cols-2']"
-      >
-        <Button
-          v-for="position in SIDEBAR_POSITIONS"
-          :key="position"
-          type="button"
-          size="sm"
-          role="radio"
-          :variant="setup.sidebarPosition === position ? 'default' : 'outline'"
-          :aria-checked="setup.sidebarPosition === position"
-          :data-setup-position="position"
-          @click="void guide.setSidebarPosition(position)"
+      <div class="flex flex-col gap-[var(--pxd-space-xs)]">
+        <span :class="rowLabelClass">{{ t('settings.sidebarPosition.label') }}</span>
+        <div
+          role="radiogroup"
+          :aria-label="t('settings.sidebarPosition.label')"
+          :class="[segmentClass, 'grid-cols-2']"
         >
-          <component :is="POSITION_ICONS[position]" />
-          {{ t(`settings.sidebarPosition.option.${position}`) }}
-        </Button>
+          <Button
+            v-for="position in SIDEBAR_POSITIONS"
+            :key="position"
+            type="button"
+            size="sm"
+            role="radio"
+            :variant="setup.sidebarPosition === position ? 'default' : 'outline'"
+            :aria-checked="setup.sidebarPosition === position"
+            :data-setup-position="position"
+            @click="void guide.setSidebarPosition(position)"
+          >
+            <component :is="POSITION_ICONS[position]" />
+            {{ t(`settings.sidebarPosition.option.${position}`) }}
+          </Button>
+        </div>
       </div>
 
       <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
@@ -286,12 +286,12 @@ const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-
       </div>
     </template>
 
-    <div v-else-if="kind === 'page-layout'" class="flex flex-col gap-[var(--pxd-space-sm)]">
+    <div v-else-if="kind === 'page-layout'" class="flex flex-col gap-[var(--pxd-space-md)]">
       <div class="flex flex-col gap-[var(--pxd-space-xs)]">
         <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
           <label
             for="page-guide-two-column-layout"
-            class="cursor-pointer select-none text-[length:var(--pxd-font-secondary)] font-medium text-foreground"
+            :class="[rowLabelClass, 'cursor-pointer select-none']"
           >
             {{ t('settings.twoColumnLayout.label') }}
           </label>
@@ -306,7 +306,7 @@ const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-
           v-if="setup.enableTwoColumnLayout && twoColumnNarrowFallback"
           data-setup-hint="two-column-narrow"
           role="status"
-          class="m-0 rounded-sm border border-border bg-muted/50 px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
+          class="m-0 rounded-sm border border-border bg-card px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
         >
           {{ t('settings.twoColumnLayout.narrowHint') }}
         </p>
@@ -315,7 +315,7 @@ const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-
       <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
         <label
           for="page-guide-auto-hide-official-header"
-          class="cursor-pointer select-none text-[length:var(--pxd-font-secondary)] font-medium text-foreground"
+          :class="[rowLabelClass, 'cursor-pointer select-none']"
         >
           {{ t('settings.autoHideOfficialHeader.label') }}
         </label>
@@ -332,7 +332,7 @@ const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-
       <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
         <label
           for="page-guide-pure-background"
-          class="cursor-pointer select-none text-[length:var(--pxd-font-secondary)] font-medium text-foreground"
+          :class="[rowLabelClass, 'cursor-pointer select-none']"
         >
           {{ t('settings.pureBackground.label') }}
         </label>
@@ -361,15 +361,18 @@ const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-
 
     <ul
       v-else-if="kind === 'result-features'"
-      class="m-0 flex list-none flex-col gap-[var(--pxd-space-xs)] p-0"
+      class="m-0 flex list-none flex-col gap-[var(--pxd-space-md)] p-0"
     >
       <li
         v-for="toggle in featureToggles"
         :key="toggle.key"
-        class="flex flex-col gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)]"
+        class="flex flex-col gap-[var(--pxd-space-sm)]"
       >
         <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
-          <label :for="`page-guide-feature-${toggle.key}`" class="cursor-pointer select-none">
+          <label
+            :for="`page-guide-feature-${toggle.key}`"
+            :class="[rowLabelClass, 'cursor-pointer select-none']"
+          >
             {{ t(toggle.labelKey) }}
           </label>
           <Switch
@@ -385,7 +388,7 @@ const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-
             setup.resultFeatures.enableResultModHighlight
           "
           data-setup-group="result-mod-highlight-appearance"
-          class="ml-[var(--pxd-space-sm)] flex flex-col gap-[var(--pxd-space-xs)] border-l border-border/70 pl-[var(--pxd-space-md)]"
+          class="ml-[var(--pxd-space-xs)] flex flex-col gap-[var(--pxd-space-sm)] border-l border-border pl-[var(--pxd-space-lg)]"
         >
           <div
             role="group"

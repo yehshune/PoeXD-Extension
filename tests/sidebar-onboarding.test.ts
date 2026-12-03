@@ -175,7 +175,7 @@ describe('Sidebar first-install onboarding', () => {
       tourPending: false,
       lastSeenVersion: '1.5.0',
     });
-    expect(bubbleTitle()).toBe('歡迎使用 PoeXD');
+    expect(bubbleTitle()).toBe('PoeXD 初始設定');
     expect(queryDoc('[data-setup-kind="locale"]')).not.toBeNull();
   });
 
@@ -200,7 +200,7 @@ describe('Sidebar first-install onboarding', () => {
       [ONBOARDING_STORAGE_KEY]: { welcomePending: true, expandHintPending: false },
       isCollapsed_poe2: false,
     });
-    expect(bubbleTitle()).toBe('歡迎使用 PoeXD');
+    expect(bubbleTitle()).toBe('PoeXD 初始設定');
     expect(mockStorage[ONBOARDING_STORAGE_KEY]).toEqual({
       tourPending: false,
       expandHintPending: false,

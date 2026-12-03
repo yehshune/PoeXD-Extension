@@ -479,7 +479,7 @@ const previewBarStyle = computed(() => {
   <div
     v-if="usesUnderlayBackdrop"
     data-page-guide-underlay-blocker
-    class="pointer-events-auto fixed inset-0 bg-black/65"
+    class="pointer-events-auto fixed inset-0 bg-black/72"
   />
   <Teleport :to="props.portalTarget" :disabled="!props.portalTarget">
     <template v-if="mode !== 'idle'">
@@ -488,7 +488,7 @@ const previewBarStyle = computed(() => {
         v-if="isTour && !isInteractive"
         data-page-guide-blocker
         class="fixed inset-0 z-(--pxd-z-guide-blocker)"
-        :class="ringRect || spotlightRect ? 'bg-transparent' : 'bg-black/65'"
+        :class="ringRect || spotlightRect ? 'bg-transparent' : 'bg-black/72'"
       />
 
       <!-- 開放直接檢視與操作官方頁面的步驟：不擋點擊，以輕量遮罩與全視窗主色框線維持導覽進行中的視覺連續性 -->
@@ -496,13 +496,13 @@ const previewBarStyle = computed(() => {
         v-if="usesInteractivePageFrame"
         data-page-guide-page-frame
         aria-hidden="true"
-        class="pointer-events-none fixed inset-0 z-(--pxd-z-guide-ring) bg-black/25 shadow-[inset_0_0_0_2px_var(--primary),inset_0_0_28px_color-mix(in_oklch,var(--primary)_22%,transparent)]"
+        class="pointer-events-none fixed inset-0 z-(--pxd-z-guide-ring) bg-black/20 shadow-[inset_0_0_0_2px_var(--primary)]"
       />
 
       <div
         v-if="isTour && spotlightRect && !usesUnderlayBackdrop"
         data-page-guide-spotlight
-        class="pointer-events-none fixed z-(--pxd-z-guide-ring) rounded-md shadow-[0_0_0_9999px_rgb(0_0_0/0.65)]"
+        class="pointer-events-none fixed z-(--pxd-z-guide-ring) rounded-md shadow-[0_0_0_9999px_rgb(0_0_0/0.72)]"
         :style="spotlightStyle"
       />
 
@@ -512,17 +512,17 @@ const previewBarStyle = computed(() => {
         class="pointer-events-none fixed z-(--pxd-z-guide-ring) rounded-md border-2 border-primary"
         :class="[
           isTour && !spotlightRect && !usesUnderlayBackdrop
-            ? 'shadow-[0_0_0_9999px_rgb(0_0_0/0.65)]'
+            ? 'shadow-[0_0_0_9999px_rgb(0_0_0/0.72)]'
             : '',
           ringTransitioning
-            ? 'motion-safe:transition-[top,left,width,height] motion-safe:duration-200'
+            ? 'motion-safe:transition-[top,left,width,height] motion-safe:duration-200 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]'
             : '',
         ]"
         :style="ringStyle"
       >
         <span
           v-if="!isTour"
-          class="absolute inset-[-4px] rounded-[inherit] border-2 border-primary/50 motion-safe:animate-pulse"
+          class="absolute inset-[-4px] rounded-[inherit] border border-primary/55"
         />
       </div>
 
@@ -539,18 +539,14 @@ const previewBarStyle = computed(() => {
             height: `${resizeIndicator.height}px`,
           }"
         >
-          <span
-            class="absolute inset-y-0 left-1/2 w-[3px] -translate-x-1/2 bg-primary shadow-[0_0_12px_var(--primary)]"
-          />
-          <span
-            class="absolute inset-y-0 left-1/2 w-[8px] -translate-x-1/2 bg-primary/25 motion-safe:animate-pulse"
-          />
+          <span class="absolute inset-y-0 left-1/2 w-[6px] -translate-x-1/2 bg-primary/15" />
+          <span class="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-primary" />
         </div>
 
         <div
           data-page-guide-resize-grip
           aria-hidden="true"
-          class="pointer-events-none fixed z-(--pxd-z-guide-overlay) flex h-9 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-primary bg-popover text-primary shadow-md"
+          class="pointer-events-none fixed z-(--pxd-z-guide-overlay) flex h-8 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-sm border border-primary bg-popover text-primary shadow-md"
           :style="{
             top: `${resizeIndicator.anchorY}px`,
             left: `${resizeIndicator.centerX}px`,
@@ -562,7 +558,7 @@ const previewBarStyle = computed(() => {
         <div
           data-page-guide-resize-callout
           :data-callout-side="resizeIndicator.side"
-          class="pointer-events-none fixed z-(--pxd-z-guide-overlay) flex -translate-y-1/2 items-center gap-[var(--pxd-space-sm)] rounded-md border border-primary/80 bg-popover/95 px-[var(--pxd-space-md)] py-1.5 text-[length:var(--pxd-font-secondary)] font-medium whitespace-nowrap text-popover-foreground shadow-md"
+          class="pointer-events-none fixed z-(--pxd-z-guide-overlay) flex -translate-y-1/2 items-center gap-[var(--pxd-space-sm)] rounded-md border border-primary/80 bg-popover px-[var(--pxd-space-lg)] py-1.5 text-[length:var(--pxd-font-secondary)] font-medium whitespace-nowrap text-popover-foreground shadow-md"
           :style="{
             top: `${resizeIndicator.anchorY}px`,
             ...(resizeIndicator.calloutLeft !== undefined
@@ -602,7 +598,7 @@ const previewBarStyle = computed(() => {
           }"
         >
           <ChevronUp class="size-3.5 shrink-0" />
-          <span class="mt-0.5 flex-1 border-l-2 border-dashed border-primary/65" />
+          <span class="mt-0.5 flex-1 border-l border-dashed border-primary/75" />
         </div>
 
         <div
@@ -616,14 +612,14 @@ const previewBarStyle = computed(() => {
             height: `${collapseIndicator.lowerRail.height}px`,
           }"
         >
-          <span class="mb-0.5 flex-1 border-l-2 border-dashed border-primary/65" />
+          <span class="mb-0.5 flex-1 border-l border-dashed border-primary/75" />
           <ChevronDown class="size-3.5 shrink-0" />
         </div>
 
         <div
           data-page-guide-collapse-callout
           :data-callout-side="collapseIndicator.edge === 'left' ? 'right' : 'left'"
-          class="pointer-events-none fixed z-(--pxd-z-guide-overlay) flex -translate-y-1/2 items-center gap-[var(--pxd-space-sm)] rounded-md border border-primary/80 bg-popover/95 px-[var(--pxd-space-md)] py-1.5 text-[length:var(--pxd-font-secondary)] font-medium whitespace-nowrap text-popover-foreground shadow-md"
+          class="pointer-events-none fixed z-(--pxd-z-guide-overlay) flex -translate-y-1/2 items-center gap-[var(--pxd-space-sm)] rounded-md border border-primary/80 bg-popover px-[var(--pxd-space-lg)] py-1.5 text-[length:var(--pxd-font-secondary)] font-medium whitespace-nowrap text-popover-foreground shadow-md"
           :style="{
             top: `${collapseIndicator.anchorY}px`,
             ...(collapseIndicator.calloutLeft !== undefined
@@ -655,7 +651,7 @@ const previewBarStyle = computed(() => {
         :key="callout.id"
         data-page-guide-callout
         :data-callout-id="callout.id"
-        class="pointer-events-none fixed z-(--pxd-z-guide-overlay) grid -translate-y-1/2 items-center gap-x-[var(--pxd-space-md)] rounded-md border border-border/90 bg-popover/95 px-[var(--pxd-space-lg)] py-1.5 text-[length:var(--pxd-font-secondary)] leading-snug text-popover-foreground shadow-md"
+        class="pointer-events-none fixed z-(--pxd-z-guide-overlay) grid -translate-y-1/2 items-center gap-x-[var(--pxd-space-lg)] rounded-md border border-border bg-popover px-[var(--pxd-space-lg)] py-1.5 text-[length:var(--pxd-font-secondary)] leading-snug text-popover-foreground shadow-md"
         :style="{
           top: `${callout.top}px`,
           ...(callout.left !== undefined ? { left: `${callout.left}px` } : {}),
@@ -671,10 +667,10 @@ const previewBarStyle = computed(() => {
           <span class="size-1.5 rounded-full bg-primary" />
           <span class="h-px w-1.5 bg-primary/70" />
         </span>
-        <span data-callout-title class="whitespace-nowrap font-semibold text-foreground">
+        <span data-callout-title class="whitespace-nowrap font-medium text-foreground">
           {{ t(callout.titleKey) }}
         </span>
-        <span class="h-3.5 w-px bg-border" aria-hidden="true" />
+        <span data-callout-divider class="h-3.5 w-px bg-border" aria-hidden="true" />
         <span data-callout-desc class="text-muted-foreground">
           {{ t(callout.descKey) }}
         </span>
@@ -688,13 +684,11 @@ const previewBarStyle = computed(() => {
         role="dialog"
         aria-modal="true"
         :aria-label="t('pageGuide.nav.aria')"
-        class="fixed z-(--pxd-z-guide-overlay) flex flex-col gap-[var(--pxd-space-md)] overflow-hidden rounded-md border bg-popover p-[var(--pxd-pane-padding)] text-popover-foreground w-[min(360px,calc(100vw-16px))]"
+        class="fixed z-(--pxd-z-guide-overlay) flex w-[min(360px,calc(100vw-16px))] flex-col gap-[var(--pxd-space-lg)] overflow-hidden rounded-md border bg-popover p-[var(--pxd-pane-padding)] text-popover-foreground"
         :class="[
-          usesInteractivePageFrame
-            ? 'border-primary ring-2 ring-primary/35 shadow-[0_12px_36px_rgb(0_0_0/0.8),0_0_20px_color-mix(in_oklch,var(--primary)_28%,transparent)]'
-            : 'border-border shadow-lg',
+          usesInteractivePageFrame ? 'border-primary shadow-xl' : 'border-border shadow-lg',
           bubbleTransitioning
-            ? 'motion-safe:transition-[top,left] motion-safe:duration-300 motion-safe:ease-out'
+            ? 'motion-safe:transition-[top,left] motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]'
             : '',
         ]"
         :style="bubbleStyle"
@@ -702,36 +696,24 @@ const previewBarStyle = computed(() => {
         <div
           data-page-guide-progress
           aria-hidden="true"
-          class="pointer-events-none absolute inset-x-0 top-0 h-[2.5px] bg-muted/60"
+          class="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-muted/60"
         >
           <div
-            class="h-full bg-primary motion-safe:transition-[width] motion-safe:duration-200"
-            :style="{ width: `${progressPercent}%` }"
+            class="h-full w-full origin-left bg-primary motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]"
+            :style="{ transform: `scaleX(${progressPercent / 100})` }"
           />
         </div>
-        <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
-          <h2 class="m-0 text-[length:var(--pxd-font-section-title)] font-bold leading-snug">
+        <div
+          data-page-guide-header
+          class="flex items-center justify-between gap-[var(--pxd-space-md)]"
+        >
+          <h2
+            data-page-guide-title
+            class="m-0 text-[length:var(--pxd-font-heading)] font-medium leading-snug"
+          >
             {{ t(step.titleKey) }}
           </h2>
           <div class="flex shrink-0 items-center gap-[var(--pxd-space-sm)]">
-            <span
-              data-page-guide-shortcuts
-              :title="t('pageGuide.nav.shortcutHint')"
-              class="inline-flex items-center gap-1 text-[length:var(--pxd-font-caption)] text-muted-foreground/85"
-            >
-              <kbd
-                class="inline-flex h-4 min-w-4 items-center justify-center rounded border border-border/80 bg-muted/60 px-1 font-sans text-[length:var(--pxd-font-micro)] leading-none"
-                aria-hidden="true"
-              >
-                ←
-              </kbd>
-              <kbd
-                class="inline-flex h-4 min-w-4 items-center justify-center rounded border border-border/80 bg-muted/60 px-1 font-sans text-[length:var(--pxd-font-micro)] leading-none"
-                aria-hidden="true"
-              >
-                →
-              </kbd>
-            </span>
             <span
               data-page-guide-counter
               class="text-[length:var(--pxd-font-secondary)] tabular-nums text-muted-foreground"
@@ -755,7 +737,7 @@ const previewBarStyle = computed(() => {
             </button>
           </div>
         </div>
-        <p class="m-0 text-[length:var(--pxd-font-body)] leading-[1.6] text-muted-foreground">
+        <p class="m-0 text-[length:var(--pxd-font-body)] leading-[1.6] text-foreground">
           {{ t(step.bodyKey) }}
         </p>
         <PageGuideSetupControls
@@ -768,7 +750,7 @@ const previewBarStyle = computed(() => {
         <div
           v-if="showReload"
           data-page-guide-reload
-          class="flex items-center justify-between gap-[var(--pxd-space-sm)] rounded-sm bg-muted/50 px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)] text-muted-foreground"
+          class="flex items-center justify-between gap-[var(--pxd-space-sm)] rounded-sm border border-border bg-card px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-secondary)] text-foreground"
         >
           <span>{{ t('common.reloadToApply') }}</span>
           <Button
@@ -781,19 +763,37 @@ const previewBarStyle = computed(() => {
             {{ t('common.reload') }}
           </Button>
         </div>
-        <div class="mt-[var(--pxd-space-xs)] flex items-center gap-[var(--pxd-space-sm)]">
-          <Button
-            v-if="!isLastStep"
-            type="button"
-            variant="ghost"
-            size="sm"
-            data-page-guide-action="skip"
-            class="mr-auto"
-            @click="guide.stop()"
-          >
-            {{ t('pageGuide.nav.skip') }}
-          </Button>
-          <span v-else class="mr-auto" />
+        <div data-page-guide-footer class="flex items-center gap-[var(--pxd-space-sm)]">
+          <div class="mr-auto flex items-center gap-[var(--pxd-space-sm)]">
+            <Button
+              v-if="!isLastStep"
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-page-guide-action="skip"
+              @click="guide.stop()"
+            >
+              {{ t('pageGuide.nav.skip') }}
+            </Button>
+            <span
+              data-page-guide-shortcuts
+              :title="t('pageGuide.nav.shortcutHint')"
+              class="inline-flex items-center gap-1 text-[length:var(--pxd-font-caption)] text-muted-foreground"
+            >
+              <kbd
+                class="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-muted px-1 font-sans text-[length:var(--pxd-font-micro)] leading-none"
+                aria-hidden="true"
+              >
+                ←
+              </kbd>
+              <kbd
+                class="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-muted px-1 font-sans text-[length:var(--pxd-font-micro)] leading-none"
+                aria-hidden="true"
+              >
+                →
+              </kbd>
+            </span>
+          </div>
           <Button
             v-if="guide.stepNumber.value > 1"
             type="button"
@@ -820,7 +820,7 @@ const previewBarStyle = computed(() => {
       <div
         v-if="isPreview && previewBarStyle"
         data-page-guide-preview-bar
-        class="fixed z-(--pxd-z-guide-overlay) flex items-center justify-between gap-[var(--pxd-space-sm)] rounded-sm border border-border/80 bg-popover/95 px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] shadow-md"
+        class="fixed z-(--pxd-z-guide-overlay) flex items-center justify-between gap-[var(--pxd-space-sm)] rounded-sm border border-border bg-popover px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)] shadow-md"
         :style="previewBarStyle"
       >
         <span class="text-[length:var(--pxd-font-caption)] font-medium text-popover-foreground">
@@ -857,7 +857,7 @@ const previewBarStyle = computed(() => {
         :class="
           demoCursor.pressed
             ? ''
-            : 'motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-in-out'
+            : 'motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]'
         "
         :style="{ transform: `translate(${demoCursor.x}px, ${demoCursor.y}px)` }"
       >

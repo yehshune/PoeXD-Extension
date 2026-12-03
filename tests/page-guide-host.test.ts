@@ -96,7 +96,7 @@ describe('PageGuideHost', () => {
     await flush();
 
     const bubble = portal.querySelector('[data-page-guide-bubble]');
-    expect(bubble?.textContent).toContain('歡迎使用 PoeXD');
+    expect(bubble?.textContent).toContain('PoeXD 初始設定');
     const shortcuts = portal.querySelector('[data-page-guide-shortcuts]');
     expect(shortcuts?.textContent).toContain('←');
     expect(shortcuts?.textContent).toContain('→');

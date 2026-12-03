@@ -1690,15 +1690,15 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pageGuide.nav.aria': 'Guided tour',
   'common.reloadToApply': 'Takes effect after a page reload',
   'common.reload': 'Reload',
-  'pageGuide.tour.locale.title': 'Welcome to PoeXD',
+  'pageGuide.tour.locale.title': 'PoeXD quick setup',
   'pageGuide.tour.locale.body':
-    'Take a quick tour to configure basic settings and see what PoeXD adds to the trade site. Start by picking a display language — Auto detect follows the site domain and browser.',
+    'Configure basic settings and preview what PoeXD adds to Trade in about a minute. Pick a display language — Auto detect follows the site domain and browser.',
   'pageGuide.tour.marketTranslation.title': 'Chinese trade site',
   'pageGuide.tour.marketTranslation.body':
     'This is the English international trade site. Turn this on to show its items, stats and filters in Chinese.',
   'pageGuide.tour.appearance.title': 'Appearance: side, width and text size',
   'pageGuide.tour.appearance.body':
-    'Pick a side, and drag the inner edge of the side bar to resize its width anytime. Click the scale button to adjust UI size — changes apply right away.',
+    'Choose the side bar side, UI scale and compact density — changes apply right away. Drag the inner edge anytime to resize width.',
   'pageGuide.tour.appearance.resizeCallout': 'Drag here to resize',
   'pageGuide.setup.marketTranslation.label': 'Show this trade site in Chinese',
   'pageGuide.setup.marketTranslation.bilingual': 'Show English in filter dropdowns',
@@ -1754,7 +1754,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pageGuide.tour.sidebar.item.settings': 'Appearance, language and toggles',
   'pageGuide.tour.collapse.title': 'Collapse and drag',
   'pageGuide.tour.collapse.body':
-    'The side bar is now collapsed into a slim edge tab. Hover over it to slide out the button, click to reopen (Alt + ↑ / ↓ works too), or drag it up and down along the edge. Try it right now.',
+    'The side bar is now a slim edge tab. Try hovering to expand, dragging it along the edge, or pressing Alt + ↑ / ↓ to toggle anytime.',
   'pageGuide.tour.collapse.callout': 'Hover to slide out · Click to open · Drag up/down',
   'pageGuide.tour.pageLayout.title': 'Official page layout',
   'pageGuide.tour.pageLayout.body':
