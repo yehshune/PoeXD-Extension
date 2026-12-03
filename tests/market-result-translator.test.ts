@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   RESULT_MOD_ENGLISH_SUBTITLE_CLASS,
+  RESULT_MOD_TIER_ALIGN_STYLE_ID,
   RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS,
   createResultTranslator,
   translateResultItemName,
@@ -1563,5 +1564,113 @@ describe('createResultTranslator：技能寶石按需懶載入與 PoE 2 SkillGem
       'Vaporous',
     );
     stop();
+  });
+
+  it('以 + 合併的前／後綴階級名稱（含 pr su 混合與同名詞性消歧）逐段翻譯並正確掛載雙語副標', () => {
+    document.body.innerHTML = `
+      <div class="item-popup__content">
+        <div class="item-mod item-mod--explicit" id="mod-pr-pr">
+          <span class="lc l pr">P4<span class="d">&nbsp;[21—26]</span> + P5<span class="d">&nbsp;[56—67]</span></span>
+          <span class="lc r pr"><span class="d">Mouflon's (≥33) + Wraith's (≥46)</span></span>
+        </div>
+        <div class="item-mod item-mod--explicit" id="mod-pr-no-ilvl">
+          <span class="lc l pr">P13<span class="d">&nbsp;[10—19]</span> + P4<span class="d">&nbsp;[20—25]</span></span>
+          <span class="lc r pr"><span class="d">Hale + Mouflon's (≥33)</span></span>
+        </div>
+        <div class="item-mod item-mod--explicit" id="mod-su-pr">
+          <span class="lc l pr su">S3<span class="d">&nbsp;[207—253]</span> + P2<span class="d">&nbsp;[64—94]</span></span>
+          <span class="lc r pr su"><span class="d">of Corundum Skin (≥63) + Mentalist's (≥63)</span></span>
+        </div>
+        <div class="item-mod item-mod--explicit" id="mod-overlap">
+          <span class="lc l pr su">S2<span class="d">&nbsp;[10—20]</span> + P1<span class="d">&nbsp;[30—40]</span></span>
+          <span class="lc r pr su"><span class="d">Flaming (≥20) + Flaming (≥60)</span></span>
+        </div>
+        <div class="item-mod item-mod--explicit" id="mod-partial">
+          <span class="lc l pr">P13<span class="d">&nbsp;[10—19]</span> + P4<span class="d">&nbsp;[20—25]</span></span>
+          <span class="lc r pr"><span class="d">Hale + UnknownAffix (≥33)</span></span>
+        </div>
+        <div class="item-mod item-mod--explicit" id="mod-none">
+          <span class="lc l pr">P1<span class="d">&nbsp;[1—2]</span> + P2<span class="d">&nbsp;[3—4]</span></span>
+          <span class="lc r pr"><span class="d">UnknownA (≥10) + UnknownB (≥20)</span></span>
+        </div>
+      </div>`;
+    const translator = createResultTranslator(
+      {
+        ...DATA,
+        affixes: {
+          prefix: {
+            "mouflon's": '巨角羊的',
+            "wraith's": '幽靈的',
+            hale: '健壯之',
+            "mentalist's": '超感者的',
+            flaming: '火焰的',
+          },
+          suffix: {
+            'of corundum skin': '玉皮之',
+            flaming: '烈火的',
+          },
+        },
+      },
+      { resultBilingual: true },
+    );
+    const stop = translator.observe(document.body);
+
+    const prPrD = byId('mod-pr-pr').querySelector('.lc.r > .d')!;
+    expect(prPrD.firstChild?.nodeValue).toBe('巨角羊的 (≥33) + 幽靈的 (≥46)');
+    expect(prPrD.querySelector(`.${RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS}`)?.textContent).toBe(
+      "Mouflon's + Wraith's",
+    );
+
+    const noIlvlD = byId('mod-pr-no-ilvl').querySelector('.lc.r > .d')!;
+    expect(noIlvlD.firstChild?.nodeValue).toBe('健壯之 + 巨角羊的 (≥33)');
+    expect(noIlvlD.querySelector(`.${RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS}`)?.textContent).toBe(
+      "Hale + Mouflon's",
+    );
+
+    const suPrD = byId('mod-su-pr').querySelector('.lc.r > .d')!;
+    expect(suPrD.firstChild?.nodeValue).toBe('玉皮之 (≥63) + 超感者的 (≥63)');
+    expect(suPrD.querySelector(`.${RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS}`)?.textContent).toBe(
+      "of Corundum Skin + Mentalist's",
+    );
+
+    // 同名詞綴依相鄰 .lc.l 的 S/P 順序分別命中後綴與前綴譯名
+    const overlapD = byId('mod-overlap').querySelector('.lc.r > .d')!;
+    expect(overlapD.firstChild?.nodeValue).toBe('烈火的 (≥20) + 火焰的 (≥60)');
+
+    // 單段命中時翻譯已知段並保留未知段
+    const partialD = byId('mod-partial').querySelector('.lc.r > .d')!;
+    expect(partialD.firstChild?.nodeValue).toBe('健壯之 + UnknownAffix (≥33)');
+    expect(partialD.querySelector(`.${RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS}`)?.textContent).toBe(
+      'Hale + UnknownAffix',
+    );
+
+    // 兩段皆未知時不更動也不掛副標
+    const noneD = byId('mod-none').querySelector('.lc.r > .d')!;
+    expect(noneD.textContent).toBe('UnknownA (≥10) + UnknownB (≥20)');
+    expect(noneD.querySelector(`.${RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS}`)).toBeNull();
+
+    // 翻譯後即注入對齊樣式（含 .lc.l 與 .lc.r > .d 的 CJK strut）
+    const alignStyle = document.getElementById(RESULT_MOD_TIER_ALIGN_STYLE_ID);
+    expect(alignStyle).not.toBeNull();
+    expect(alignStyle?.textContent).toContain('.item-mod > .lc.l::before');
+    expect(alignStyle?.textContent).toContain('.item-mod > .lc.r > .d::before');
+
+    stop();
+  });
+
+  it('非雙語模式翻譯結果列詞綴時也會於主文件與 ShadowRoot 注入階級對齊樣式', () => {
+    const host = document.createElement('div');
+    const shadow = host.attachShadow({ mode: 'open' });
+    shadow.innerHTML = `
+      <div class="item-mod item-mod--explicit">
+        <span data-field="stat.explicit.stat_3639275092" class="s lc"><span>30% reduced Attribute Requirements</span></span>
+        <span class="lc l su">S5<span class="d">&nbsp;[21—25]</span></span>
+      </div>`;
+    document.body.appendChild(host);
+
+    createResultTranslator(DATA, { resultBilingual: false }).translate(shadow);
+
+    expect(shadow.querySelector(`#${RESULT_MOD_TIER_ALIGN_STYLE_ID}`)).not.toBeNull();
+    expect(shadow.querySelector('#poexd-result-mod-en-style')).toBeNull();
   });
 });

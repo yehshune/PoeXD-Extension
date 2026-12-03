@@ -132,6 +132,25 @@ const RESULT_MOD_ENGLISH_STYLE_CSS = `
     margin-bottom: 0;
   }
 `;
+export const RESULT_MOD_TIER_ALIGN_STYLE_ID = 'poexd-result-mod-tier-align-style';
+/**
+ * 漢化後 `.s.lc` 與 `.lc.r` 含中文字元會觸發系統 CJK 後備字型（行盒較高、基線偏低），
+ * 但純 ASCII 的 `.lc.l`（如 `S5 [21—25]`）仍停留在較矮的 `FontinSmallCaps` 並貼齊 top: 0。
+ * 以零寬不可見的 CJK 字元作為行內 strut，讓 `.lc.l` 與 `.lc.r > .d` 共用相同的 CJK 行盒高度與基線，
+ * 在精簡／沉浸／雙語副標與任意字體縮放、各作業系統下皆自然對齊。
+ */
+const RESULT_MOD_TIER_ALIGN_STYLE_CSS = `
+  .item-mod > .lc.l::before,
+  .item-mod > .lc.r > .d::before {
+    content: "\\4e00" / "";
+    display: inline-block;
+    width: 0;
+    overflow: clip;
+    visibility: hidden;
+    pointer-events: none;
+  }
+`;
+const COMBINED_AFFIX_SEPARATOR = /\s+\+\s+/;
 /** `stat.<category>.<id>`；id 可能是 `stat_<hash>`、`stat_<hash>|<option>` 或技能代碼 */
 const STAT_FIELD = /^stat\.([a-z_]+\.(\S+))$/;
 const STAT_HASH = /^stat_(\d+)$/;
@@ -326,22 +345,45 @@ function findSubtitleAnchor(element: Element, subtitle: Element): Element {
   return anchor;
 }
 
-function ensureSubtitleStyle(element: Element): void {
+function ensureStyle(element: Element, styleId: string, cssText: string): void {
   const rootNode = element.getRootNode();
   const doc = element.ownerDocument;
   if (typeof ShadowRoot !== 'undefined' && rootNode instanceof ShadowRoot) {
-    if (rootNode.querySelector(`#${RESULT_MOD_ENGLISH_STYLE_ID}`)) return;
+    if (rootNode.querySelector(`#${styleId}`)) return;
     const style = doc.createElement('style');
-    style.id = RESULT_MOD_ENGLISH_STYLE_ID;
-    style.textContent = RESULT_MOD_ENGLISH_STYLE_CSS;
+    style.id = styleId;
+    style.textContent = cssText;
     rootNode.appendChild(style);
     return;
   }
-  if (doc.getElementById(RESULT_MOD_ENGLISH_STYLE_ID)) return;
+  if (doc.getElementById(styleId)) return;
   const style = doc.createElement('style');
-  style.id = RESULT_MOD_ENGLISH_STYLE_ID;
-  style.textContent = RESULT_MOD_ENGLISH_STYLE_CSS;
+  style.id = styleId;
+  style.textContent = cssText;
   (doc.head || doc.documentElement)?.appendChild(style);
+}
+
+function ensureSubtitleStyle(element: Element): void {
+  ensureStyle(element, RESULT_MOD_ENGLISH_STYLE_ID, RESULT_MOD_ENGLISH_STYLE_CSS);
+}
+
+function ensureTierAlignStyle(element: Element): void {
+  ensureStyle(element, RESULT_MOD_TIER_ALIGN_STYLE_ID, RESULT_MOD_TIER_ALIGN_STYLE_CSS);
+}
+
+type AffixTierKind = 'prefix' | 'suffix' | 'any';
+
+/** 前後綴合併（`class="lc r pr su"`）時從相鄰 `.lc.l` 的 `P#`／`S#` 順序推斷各段詞性 */
+function parseTierKindsFromSibling(sibling: Element | null): AffixTierKind[] | undefined {
+  if (!sibling?.matches('.lc.l')) return undefined;
+  const text = sibling.textContent?.trim();
+  if (!text || !COMBINED_AFFIX_SEPARATOR.test(text)) return undefined;
+  return text.split(COMBINED_AFFIX_SEPARATOR).map((part) => {
+    const trimmed = part.trim();
+    if (/^P\d/i.test(trimmed)) return 'prefix';
+    if (/^S\d/i.test(trimmed)) return 'suffix';
+    return 'any';
+  });
 }
 
 export function createResultTranslator(
@@ -605,6 +647,7 @@ export function createResultTranslator(
       distribute(nodes, translated, byLine).forEach((text, i) => setText(nodes[i], text));
       const trimmedEnglish = english.trim();
       if (trimmedEnglish && translated.trim() !== trimmedEnglish) {
+        ensureTierAlignStyle(element);
         originalEnglish.set(element, trimmedEnglish);
         syncSubtitle(element);
       } else {
@@ -1034,9 +1077,9 @@ export function createResultTranslator(
     translateTitles(element);
   };
 
-  const translateAffixTierName = (
+  const translateSingleAffixTierName = (
     text: string,
-    kind: 'prefix' | 'suffix' | 'any',
+    kind: AffixTierKind,
   ): { translated: string; englishName: string } | null => {
     const affixes = data.affixes;
     if (!affixes) return null;
@@ -1056,14 +1099,51 @@ export function createResultTranslator(
     return { translated: `${localized}${tail}`, englishName: rawName };
   };
 
+  /** 翻譯單段或 ` + ` 合併的前／後綴階級名稱（如 `Mouflon's (≥33) + Wraith's (≥46)`） */
+  const translateAffixTierName = (
+    text: string,
+    kind: AffixTierKind,
+    segmentKinds?: readonly AffixTierKind[],
+  ): { translated: string; englishName: string } | null => {
+    if (!COMBINED_AFFIX_SEPARATOR.test(text)) {
+      return translateSingleAffixTierName(text, kind);
+    }
+    const segments = text.split(COMBINED_AFFIX_SEPARATOR);
+    const useSegmentKinds = segmentKinds && segmentKinds.length === segments.length;
+    const translatedParts: string[] = [];
+    const englishParts: string[] = [];
+    let anyTranslated = false;
+    for (let i = 0; i < segments.length; i += 1) {
+      const seg = segments[i];
+      const segKind = useSegmentKinds ? segmentKinds[i] : kind;
+      const result =
+        translateSingleAffixTierName(seg, segKind) ??
+        (segKind !== 'any' && kind === 'any' ? translateSingleAffixTierName(seg, 'any') : null);
+      if (result) {
+        translatedParts.push(result.translated);
+        englishParts.push(result.englishName);
+        anyTranslated = true;
+      } else {
+        translatedParts.push(seg);
+        const rawMatch = seg.match(/^(.+?)(\s*\([^()]*\))?$/);
+        englishParts.push((rawMatch?.[1] ?? seg).trim());
+      }
+    }
+    if (!anyTranslated) return null;
+    return {
+      translated: translatedParts.join(' + '),
+      englishName: englishParts.join(' + '),
+    };
+  };
+
   /** 翻譯詞綴右側的前／後綴階級名稱（`.item-mod > .lc.r`），並於每個 `.d` 節點獨立掛載中英並列副標 */
   const translateModTier = (element: Element) => {
     if (!data.affixes) return;
-    const kind: 'prefix' | 'suffix' | 'any' = element.classList.contains('pr')
-      ? 'prefix'
-      : element.classList.contains('su')
-        ? 'suffix'
-        : 'any';
+    const hasPr = element.classList.contains('pr');
+    const hasSu = element.classList.contains('su');
+    const kind: AffixTierKind = hasPr && !hasSu ? 'prefix' : hasSu && !hasPr ? 'suffix' : 'any';
+    const segmentKinds =
+      hasPr && hasSu ? parseTierKindsFromSibling(element.previousElementSibling) : undefined;
     const details = Array.from(element.querySelectorAll('.d'));
     const targets = details.length > 0 ? details : [element];
     for (const target of targets) {
@@ -1078,13 +1158,14 @@ export function createResultTranslator(
         if (isCurrent(node)) continue;
         const parts = splitPadding(node.data);
         if (!parts) continue;
-        const result = translateAffixTierName(parts[1], kind);
+        const result = translateAffixTierName(parts[1], kind, segmentKinds);
         if (!result) continue;
         setText(node, `${parts[0]}${result.translated}${parts[2]}`);
         englishNames.push(result.englishName);
         anyTranslated = true;
       }
       if (anyTranslated) {
+        ensureTierAlignStyle(element);
         originalEnglish.set(target, englishNames.join('\n'));
         syncSubtitle(target);
       } else if (!nodes.some(isCurrent)) {
