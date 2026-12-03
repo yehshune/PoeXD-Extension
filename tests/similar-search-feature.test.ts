@@ -255,6 +255,14 @@ describe('結果列按鈕與列標記樣式隔離與屬性標記', () => {
     });
 
     expect(document.getElementById('poexd-result-similar-search-marks-style')).not.toBeNull();
+    const marksCss =
+      document.getElementById('poexd-result-similar-search-marks-style')?.textContent ?? '';
+    expect(marksCss).toContain('.results.compact .item-mod[data-poexd-similar-mark]');
+    expect(marksCss).toContain('.results.compact .item-property[data-poexd-similar-mark]');
+    expect(marksCss).toContain('padding-left: 8px;');
+    expect(marksCss).toContain('margin-left: -8px;');
+    expect(marksCss).toContain('.results .itemPopupAdditional [data-poexd-similar-mark]');
+    expect(marksCss).toContain('padding-left: 6px;');
     expect(document.querySelector('.item-property')?.getAttribute('data-poexd-similar-mark')).toBe(
       'met',
     );

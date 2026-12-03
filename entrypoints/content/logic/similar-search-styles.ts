@@ -44,6 +44,16 @@ export const SIMILAR_SEARCH_MARKS_CSS = `
     box-shadow: inset 3px 0 0 var(--poexd-similar-mark-color);
     background-image: linear-gradient(90deg, color-mix(in oklch, var(--poexd-similar-mark-color) 22%, transparent), transparent 70%);
   }
+  /* 精簡模式比照 bar 篩選高亮與懸停橫帶：以負左外距抵銷左內距，使 3px 語意豎線落在 -8px 且詞綴首字齊平不重疊 */
+  .results.compact .item-mod[${RESULT_SIMILAR_MARK_ATTR}],
+  .results.compact .item-property[${RESULT_SIMILAR_MARK_ATTR}] {
+    padding-left: 8px;
+    margin-left: -8px;
+  }
+  /* 附加屬性列（.itemPopupAdditional）為右靠浮層或橫排 flex 格，僅補左內距避免豎線貼字，不用負外距以免擠壓鄰格 */
+  .results .itemPopupAdditional [${RESULT_SIMILAR_MARK_ATTR}] {
+    padding-left: 6px;
+  }
   [${RESULT_SIMILAR_MARK_ATTR}="met"] { --poexd-similar-mark-color: ${MET}; }
   [${RESULT_SIMILAR_MARK_ATTR}="within"] { --poexd-similar-mark-color: ${WITHIN}; }
   [${RESULT_SIMILAR_MARK_ATTR}="missing"] { --poexd-similar-mark-color: ${MISSING}; }

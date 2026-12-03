@@ -141,9 +141,13 @@ function buildResultModHoverGuideCss(): string {
         inset: -1px 0 -1px -8px !important;
       }
 
-      /* 找相似標記列已有左側 3px 語意豎線，懸停時保留橫帶但不重複疊加暖金左線 */
+      /* 找相似標記列已有左側 3px 語意豎線，懸停時保留橫帶但不重複疊加暖金左線；精簡模式本體已左移 -8px，橫帶齊平本體左緣避免雙倍位移 */
       ${scope('', `${hoverMod}[${RESULT_SIMILAR_MARK_ATTR}]::before`)} {
         box-shadow: none !important;
+      }
+
+      ${scope('.compact', `${hoverMod}[${RESULT_SIMILAR_MARK_ATTR}]::before`)} {
+        inset: -1px 0 !important;
       }
 
       /* 讓 hover 狀態下 .lc.l 底色與暖金橫帶融合（無論是否啟用常駐數值範圍皆不出現深色破塊） */
@@ -156,9 +160,13 @@ function buildResultModHoverGuideCss(): string {
         background: oklch(0.185 0.012 82 / 0.96) !important;
       }
 
-      /* 沉浸模式下 .lc.l 位於左緣（left: 0），補上同色暖金左線避免蓋掉 ::before 的左側指示條 */
+      /* 沉浸模式下 .lc.l 位於左緣（left: 0），補上同色左線避免蓋掉 ::before 或找相似標記的左側指示條 */
       ${scope(':not(.compact)', `${hoverMod}:not([${RESULT_SIMILAR_MARK_ATTR}]) > .lc.l`)} {
         box-shadow: ${accentBar} !important;
+      }
+
+      ${scope(':not(.compact)', `${hoverMod}[${RESULT_SIMILAR_MARK_ATTR}] > .lc.l`)} {
+        box-shadow: inset 3px 0 0 var(--poexd-similar-mark-color) !important;
       }
 
       /* 已命中篩選高亮的詞綴列：不覆寫原色系與外框，僅以極輕純白微提亮標示目前懸停列（多條連續高亮時仍可辨識焦點） */

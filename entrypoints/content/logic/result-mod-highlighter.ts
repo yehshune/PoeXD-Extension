@@ -17,6 +17,7 @@ type UnknownRecord = Record<string, unknown>;
 
 export class ResultModHighlighterAdapter {
   private enabled = false;
+  private paused = false;
   private activeStatIds = new Set<string>();
 
   constructor(private readonly doc: Document) {}
@@ -40,12 +41,26 @@ export class ResultModHighlighterAdapter {
       this.removeHighlights();
       return;
     }
+    if (this.paused) return;
+    const root = this.doc.querySelector(TRADE_RESULTS_SELECTOR);
+    if (root) this.apply(root);
+  }
+
+  /** 找相似合成批次顯示中暫停套用原搜尋篩選高亮，避免覆蓋語意達標標記與破版；切回原搜尋時自動復原 */
+  setPaused(paused: boolean): void {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    if (paused) {
+      this.removeHighlights();
+      return;
+    }
+    if (!this.enabled) return;
     const root = this.doc.querySelector(TRADE_RESULTS_SELECTOR);
     if (root) this.apply(root);
   }
 
   apply(container: Element): void {
-    if (!this.enabled) return;
+    if (!this.enabled || this.paused) return;
 
     const targets = new Map<Element, boolean>();
     container
@@ -67,6 +82,7 @@ export class ResultModHighlighterAdapter {
 
   cleanup(): void {
     this.enabled = false;
+    this.paused = false;
     this.activeStatIds.clear();
     this.removeHighlights();
     this.doc.documentElement?.removeAttribute(RESULT_MOD_HIGHLIGHT_STYLE_ATTR);

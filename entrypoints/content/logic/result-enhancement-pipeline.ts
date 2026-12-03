@@ -80,6 +80,7 @@ export class ResultEnhancementHost {
   private pageMode: TradePageMode;
   private pageRole: TradePageRole = 'normal';
   private activeSearchId?: string;
+  private hasSimilarMarksView = false;
   private pendingRoots = new Set<Element>();
   private pendingRows = new Set<Element>();
 
@@ -271,9 +272,9 @@ export class ResultEnhancementHost {
       this.notifySearchNormalScopeChange(false);
     }
 
-    this.sortAdapter.setPaused(isSimilarBatchActive());
-    this.stopSimilarBatchWatch = subscribeSimilarBatchActive((active) => {
-      this.sortAdapter.setPaused(active);
+    this.syncSimilarBatchPause();
+    this.stopSimilarBatchWatch = subscribeSimilarBatchActive(() => {
+      this.syncSimilarBatchPause();
     });
   }
 
@@ -292,6 +293,7 @@ export class ResultEnhancementHost {
     this.stopSimilarBatchWatch?.();
     this.stopSimilarBatchWatch = undefined;
     this.activeSearchId = undefined;
+    this.hasSimilarMarksView = false;
     for (const enhancer of this.enhancers) {
       enhancer.cleanup();
     }
@@ -353,8 +355,15 @@ export class ResultEnhancementHost {
 
   /** 顯示中的找相似批次（列標記與 Similarity 標章）；undefined 表示看使用者自己的搜尋 */
   setSimilarMarksView(view: SimilarMarksView | undefined): void {
-    this.sortAdapter.setPaused(Boolean(view) || isSimilarBatchActive());
+    this.hasSimilarMarksView = Boolean(view);
+    this.syncSimilarBatchPause();
     this.similarMarksAdapter.setView(view);
+  }
+
+  private syncSimilarBatchPause(): void {
+    const paused = this.hasSimilarMarksView || isSimilarBatchActive();
+    this.sortAdapter.setPaused(paused);
+    this.modHighlighterAdapter.setPaused(paused);
   }
 
   handleSearchQuery(searchId: string, criteria: unknown): void {

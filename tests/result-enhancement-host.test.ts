@@ -922,7 +922,10 @@ describe('ResultEnhancementHost', () => {
     expect(styleEl?.textContent).toContain('inset: -1px 0 -1px -8px !important');
     expect(styleEl?.textContent).toContain('isolation: isolate !important');
     expect(styleEl?.textContent).toContain('[data-poexd-similar-mark]::before');
+    expect(styleEl?.textContent).toContain('inset: -1px 0 !important');
     expect(styleEl?.textContent).toContain(':not(.compact)');
+    expect(styleEl?.textContent).toContain('[data-poexd-similar-mark] > .lc.l');
+    expect(styleEl?.textContent).toContain('var(--poexd-similar-mark-color)');
     expect(styleEl?.textContent).toContain('.item-mod.poexd-filter-mod-highlight:is(:hover,');
     expect(styleEl?.textContent).toContain('oklch(1 0 0 / 0.065)');
 
@@ -1099,6 +1102,44 @@ describe('ResultEnhancementHost', () => {
         'cheap',
         'unpriced',
       ]);
+    } finally {
+      setSimilarBatchActive(false);
+    }
+  });
+
+  it('找相似合成批次顯示中暫停套用原搜尋詞綴高亮，切回原搜尋時自動復原', async () => {
+    const harness = createFakeHostHarness();
+    activeHost = harness.host;
+    const { resultSet } = mountTradeDom(makeRowHtml('r-hl'), { compact: true });
+    harness.host.init();
+    await harness.host.applyPreferences(makePrefs({ enableResultModHighlight: true }));
+    harness.host.handleSearchQuery('q-hl', {
+      stats: [
+        {
+          type: 'and',
+          filters: [{ id: 'explicit.stat_3299347043', disabled: false }],
+        },
+      ],
+    });
+    expect(resultSet.querySelector('.poexd-filter-mod-highlight')).not.toBeNull();
+
+    try {
+      setSimilarBatchActive(true);
+      expect(resultSet.querySelector('.poexd-filter-mod-highlight')).toBeNull();
+
+      // 合成批次顯示期間即使新增結果列或更新外觀偏好，也不得重新套上原搜尋高亮
+      resultSet.innerHTML = makeRowHtml('r-hl-2');
+      await harness.host.applyPreferences(
+        makePrefs({ enableResultModHighlight: true, resultModHighlightStyle: 'bar' }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(resultSet.querySelector('.poexd-filter-mod-highlight')).toBeNull();
+
+      // 切回原搜尋：自動恢復篩選詞綴高亮
+      resultSet.innerHTML = makeRowHtml('r-hl');
+      setSimilarBatchActive(false);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(resultSet.querySelector('.poexd-filter-mod-highlight')).not.toBeNull();
     } finally {
       setSimilarBatchActive(false);
     }
