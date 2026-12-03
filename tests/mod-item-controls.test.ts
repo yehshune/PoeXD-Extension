@@ -849,7 +849,7 @@ describe('ModItem Scale & Density Integration Contracts', () => {
     expect(tScale12['--pxd-font-micro']).toBe('13px'); // 11 * 1.2 = 13.2
     expect(tScale12['--pxd-font-caption']).toBe('14.5px'); // 12 * 1.2 = 14.4
     expect(tScale12['--pxd-font-secondary']).toBe('14.5px');
-    expect(tScale12['--pxd-font-body']).toBe('15.5px'); // 13 * 1.2 = 15.6
+    expect(tScale12['--pxd-font-body']).toBe('17px'); // 14 * 1.2 = 16.8
 
     // 2. Compact / comfortable
     const tCompact = createUiRuntimeTokenValues({ scale: 1.2, density: 0.8 });
@@ -867,7 +867,7 @@ describe('ModItem Scale & Density Integration Contracts', () => {
       expect(tokens['--pxd-font-micro']).toBe('13px');
       expect(tokens['--pxd-font-caption']).toBe('14.5px');
       expect(tokens['--pxd-font-secondary']).toBe('14.5px');
-      expect(tokens['--pxd-font-body']).toBe('15.5px');
+      expect(tokens['--pxd-font-body']).toBe('17px');
     }
 
     // 留白依密度查表後乘 Scale：緊湊 xs 2 / sm 4 / lg 8，寬鬆 xs 6 / sm 8 / lg 16

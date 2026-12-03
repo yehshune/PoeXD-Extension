@@ -92,7 +92,7 @@ PoeXD 的尺寸架構由**四大明確劃分、職責互不混淆**的層級組�
   - **micro** = 11px (`--pxd-font-micro`，微型標籤、統計數字、時間戳與次要角標)
   - **caption** = 12px (`--pxd-font-caption`，表單次要標籤、輔助說明文字、選單與狀態次要值)
   - **secondary** = 12px (`--pxd-font-secondary`，次要內文、小按鈕文字)
-  - **body** = 13px (`--pxd-font-body`，一般內文文字、主要列表列與設定列標籤)
+  - **body** = 14px (`--pxd-font-body`，一般內文文字、主要列表列與設定列標籤)
   - **control** = 13px (`--pxd-font-control`，主要輸入框、預設按鈕文字)
   - **section-title** = 14px (`--pxd-font-section-title`，區塊標題、分頁標題、大控制項文字)
   - **heading** = 16px (`--pxd-font-heading`，主要面板標題)

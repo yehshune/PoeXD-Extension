@@ -119,7 +119,7 @@ describe('Tailwind v4 Preflight Integration Contracts', () => {
           expect(tokens['--pxd-mod-tier-level-width']).toBe(expectedTierWidth);
 
           // Typography scales with Scale only
-          const expectedBodyFont = font(13);
+          const expectedBodyFont = font(14);
           const expectedMicroFont = font(11);
           expect(tokens['--pxd-font-body']).toBe(expectedBodyFont);
           expect(tokens['--pxd-font-micro']).toBe(expectedMicroFont);

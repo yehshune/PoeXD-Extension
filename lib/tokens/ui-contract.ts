@@ -82,7 +82,7 @@ export const SEMANTIC_TYPOGRAPHY_TOKENS = Object.freeze({
   captionVar: '--pxd-font-caption',
   secondaryPx: 12,
   secondaryVar: '--pxd-font-secondary',
-  bodyPx: 13,
+  bodyPx: 14,
   bodyVar: '--pxd-font-body',
   controlPx: 13,
   controlVar: '--pxd-font-control',
