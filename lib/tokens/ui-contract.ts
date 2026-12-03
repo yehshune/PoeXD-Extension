@@ -3,10 +3,10 @@
  *
  * 核心原則：
  * 1. UI Scale: 視覺尺寸倍率 (基準 default = 1.0，不使用 CSS transform: scale())
- * 2. UI Density: 排版緊湊度 (控制留白 padding / gap / row spacing，不縮放字級與圖標)
+ * 2. UI Density: 排版緊湊度。每個 preset 是一張固定的整數 px 表（留白、列高、控制項高度），不縮放字級與圖標
  * 3. Component Size: Primitive 控制項規格 ('sm' | 'default' | 'lg')，由 COMPONENT_SIZE_SPECS 統一派生
  * 4. Layout Baseline: 標準 Sidebar / 選單基準寬度 = 380px (Preferences 存 baseline，render 使用 effective width)
- * 5. Component Geometry: Final Component Geometry = Component Baseline × UI Scale (無 floor clamp，Density 僅影響排版留白)
+ * 5. Component Geometry: Final Component Geometry = Density preset 值 × UI Scale，幾何尺寸四捨五入到整數 px、字級取到 0.5px
  */
 
 // --- 1. UI Scale ---
@@ -184,7 +184,7 @@ export const LAYOUT_TOKENS = Object.freeze({
 } as const);
 
 // --- 4. Spacing System (Density & Scale Aware) ---
-// Generic spacing scale: xs(4), sm(6), md(8), lg(12), xl(16), 2xl(24)
+// 標準密度的留白：xs(4), sm(6), md(8), lg(12), xl(16), 2xl(24)；其他密度見 DENSITY_GEOMETRY_PRESETS
 export const SPACING_TOKENS = Object.freeze({
   spaceXsPx: 4,
   spaceSmPx: 6,
@@ -219,18 +219,110 @@ export const SPACING_TOKENS = Object.freeze({
   bookmarkRowPaddingYVar: '--pxd-bookmark-row-padding-y',
   bookmarkFolderBodyPaddingYVar: '--pxd-bookmark-folder-body-padding-y',
   bookmarkTreeGapVar: '--pxd-bookmark-tree-gap',
+  bookmarkRowMinHeightVar: '--pxd-bookmark-row-min-height',
+  settingsRowPaddingYVar: '--pxd-settings-row-padding-y',
 } as const);
 
 /**
- * 計算 Density 與 Scale 共同作用後的有效間距
- * 公式：basePx * densityFactor * scaleFactor
+ * 每個密度一張固定的整數 px 表（業界做法：Material density step、Fluent compact sizing）。
+ * 不再用倍數相乘，避免 3.2、6.4 這類小數，也讓緊湊模式能縮到列高與控制項高度。
  */
-export function calcEffectiveSpacing(
-  basePx: number,
-  densityFactor: number,
-  scaleFactor: number,
-): number {
-  return Number((basePx * densityFactor * scaleFactor).toFixed(2));
+export interface DensityGeometry {
+  readonly spaceXs: number;
+  readonly spaceSm: number;
+  readonly spaceMd: number;
+  readonly spaceLg: number;
+  readonly spaceXl: number;
+  readonly space2xl: number;
+  readonly rowGap: number;
+  readonly panePadding: number;
+  readonly fieldGap: number;
+  readonly sectionGap: number;
+  readonly bookmarkFolderHeaderPaddingY: number;
+  readonly bookmarkRowPaddingY: number;
+  readonly bookmarkFolderBodyPaddingY: number;
+  readonly bookmarkTreeGap: number;
+  readonly bookmarkRowMinHeight: number;
+  readonly settingsRowPaddingY: number;
+  readonly controlHeight: Readonly<Record<'sm' | 'default' | 'lg', number>>;
+}
+
+export const DENSITY_GEOMETRY_PRESETS: Readonly<Record<UiDensityPreset, DensityGeometry>> =
+  Object.freeze({
+    compact: Object.freeze({
+      spaceXs: 2,
+      spaceSm: 4,
+      spaceMd: 6,
+      spaceLg: 8,
+      spaceXl: 12,
+      space2xl: 16,
+      rowGap: 6,
+      panePadding: 12,
+      fieldGap: 12,
+      sectionGap: 12,
+      bookmarkFolderHeaderPaddingY: 6,
+      bookmarkRowPaddingY: 2,
+      bookmarkFolderBodyPaddingY: 2,
+      bookmarkTreeGap: 4,
+      bookmarkRowMinHeight: 26,
+      settingsRowPaddingY: 2,
+      controlHeight: Object.freeze({ sm: 24, default: 28, lg: 36 }),
+    }),
+    default: Object.freeze({
+      spaceXs: 4,
+      spaceSm: 6,
+      spaceMd: 8,
+      spaceLg: 12,
+      spaceXl: 16,
+      space2xl: 24,
+      rowGap: 8,
+      panePadding: 16,
+      fieldGap: 16,
+      sectionGap: 16,
+      bookmarkFolderHeaderPaddingY: 12,
+      bookmarkRowPaddingY: 6,
+      bookmarkFolderBodyPaddingY: 6,
+      bookmarkTreeGap: 8,
+      bookmarkRowMinHeight: 30,
+      settingsRowPaddingY: 4,
+      controlHeight: Object.freeze({ sm: 28, default: 32, lg: 40 }),
+    }),
+    comfortable: Object.freeze({
+      spaceXs: 6,
+      spaceSm: 8,
+      spaceMd: 10,
+      spaceLg: 16,
+      spaceXl: 20,
+      space2xl: 28,
+      rowGap: 10,
+      panePadding: 20,
+      fieldGap: 20,
+      sectionGap: 20,
+      bookmarkFolderHeaderPaddingY: 14,
+      bookmarkRowPaddingY: 8,
+      bookmarkFolderBodyPaddingY: 8,
+      bookmarkTreeGap: 10,
+      bookmarkRowMinHeight: 34,
+      settingsRowPaddingY: 6,
+      controlHeight: Object.freeze({ sm: 28, default: 32, lg: 40 }),
+    }),
+  });
+
+/** 偏好設定存的是數值（0.8／1／1.2），這裡對應回 preset */
+export function resolveDensityPreset(density: number): UiDensityPreset {
+  if (density < 1) return 'compact';
+  if (density > 1) return 'comfortable';
+  return 'default';
+}
+
+/** 幾何尺寸（高度、留白、圖示、寬度）：乘上 UI Scale 後四捨五入到整數 px */
+export function scaleGeometryPx(basePx: number, scale: number): number {
+  return Math.round(basePx * scale);
+}
+
+/** 字級：乘上 UI Scale 後取到 0.5px，保留細緻的字級級距 */
+export function scaleFontPx(basePx: number, scale: number): number {
+  return Math.round(basePx * scale * 2) / 2;
 }
 
 // --- 5. Component Size: Single Source of Truth ---
@@ -546,9 +638,8 @@ export function getComponentSizeClasses(
   ].join(' ');
 }
 
-function formatPx(val: number): string {
-  const rounded = Number(val.toFixed(2));
-  return `${rounded}px`;
+function px(val: number): string {
+  return `${val}px`;
 }
 
 export interface UiRuntimeTokenOptions {
@@ -569,6 +660,8 @@ export function createUiRuntimeTokenValues(
   const scale = options.scale ?? options.fontSizeScale ?? 1.0;
   const density = options.density ?? options.densityScale ?? 1.0;
   const sidebarWidth = options.sidebarWidth ?? LAYOUT_TOKENS.sidebarDefaultWidthPx;
+  const geometry = DENSITY_GEOMETRY_PRESETS[resolveDensityPreset(density)];
+  const space = (presetPx: number) => px(scaleGeometryPx(presetPx, scale));
 
   const tokens: Record<string, string> = {
     // 1. Scale & Density factor tokens
@@ -583,247 +676,260 @@ export function createUiRuntimeTokenValues(
     [LAYOUT_TOKENS.sidebarWidthVar]: `${sidebarWidth}px`,
 
     // 2.5 FilterPane semantic layout tokens (baseline * scale, Density invariant)
-    [LAYOUT_TOKENS.filterNavWidthVar]: formatPx(LAYOUT_TOKENS.filterNavWidthPx * scale),
-    [LAYOUT_TOKENS.filterAnchorMinHeightVar]: formatPx(
-      LAYOUT_TOKENS.filterAnchorMinHeightPx * scale,
+    [LAYOUT_TOKENS.filterNavWidthVar]: px(scaleGeometryPx(LAYOUT_TOKENS.filterNavWidthPx, scale)),
+    [LAYOUT_TOKENS.filterAnchorMinHeightVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.filterAnchorMinHeightPx, scale),
     ),
 
     // 2.6 SettingsPane semantic layout tokens (baseline * scale, Density invariant)
-    [LAYOUT_TOKENS.settingsHotkeyWidthVar]: formatPx(LAYOUT_TOKENS.settingsHotkeyWidthPx * scale),
+    [LAYOUT_TOKENS.settingsHotkeyWidthVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.settingsHotkeyWidthPx, scale),
+    ),
 
     // 2.7 ModItem semantic layout tokens (baseline * scale, Density invariant)
-    [LAYOUT_TOKENS.modTierLevelWidthVar]: formatPx(LAYOUT_TOKENS.modTierLevelWidthPx * scale),
+    [LAYOUT_TOKENS.modTierLevelWidthVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.modTierLevelWidthPx, scale),
+    ),
 
     // 2.8 Sidebar shell & dialog semantic layout tokens (baseline * scale, Density invariant)
-    [LAYOUT_TOKENS.sidebarCollapsedWidthVar]: formatPx(
-      LAYOUT_TOKENS.sidebarCollapsedWidthPx * scale,
+    [LAYOUT_TOKENS.sidebarCollapsedWidthVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.sidebarCollapsedWidthPx, scale),
     ),
-    [LAYOUT_TOKENS.sidebarCollapsedPaddingXVar]: formatPx(
-      LAYOUT_TOKENS.sidebarCollapsedPaddingXPx * scale,
+    [LAYOUT_TOKENS.sidebarCollapsedPaddingXVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.sidebarCollapsedPaddingXPx, scale),
     ),
-    [LAYOUT_TOKENS.brandIconExpandedVar]: formatPx(LAYOUT_TOKENS.brandIconExpandedPx * scale),
-    [LAYOUT_TOKENS.brandIconCollapsedVar]: formatPx(LAYOUT_TOKENS.brandIconCollapsedPx * scale),
-    [LAYOUT_TOKENS.sidebarNavWidthVar]: formatPx(LAYOUT_TOKENS.sidebarNavWidthPx * scale),
-    [LAYOUT_TOKENS.sidebarHeaderHeightVar]: formatPx(LAYOUT_TOKENS.sidebarHeaderHeightPx * scale),
-    [LAYOUT_TOKENS.sidebarAffixDialogHeaderHeightVar]: formatPx(
-      LAYOUT_TOKENS.sidebarAffixDialogHeaderHeightPx * scale,
+    [LAYOUT_TOKENS.brandIconExpandedVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.brandIconExpandedPx, scale),
     ),
-    [LAYOUT_TOKENS.sidebarSharedDialogWidthVar]: formatPx(
-      LAYOUT_TOKENS.sidebarSharedDialogWidthPx * scale,
+    [LAYOUT_TOKENS.brandIconCollapsedVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.brandIconCollapsedPx, scale),
     ),
-    [LAYOUT_TOKENS.sidebarSharedDialogMaxHeightVar]: formatPx(
-      LAYOUT_TOKENS.sidebarSharedDialogMaxHeightPx * scale,
+    [LAYOUT_TOKENS.sidebarNavWidthVar]: px(scaleGeometryPx(LAYOUT_TOKENS.sidebarNavWidthPx, scale)),
+    [LAYOUT_TOKENS.sidebarHeaderHeightVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.sidebarHeaderHeightPx, scale),
+    ),
+    [LAYOUT_TOKENS.sidebarAffixDialogHeaderHeightVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.sidebarAffixDialogHeaderHeightPx, scale),
+    ),
+    [LAYOUT_TOKENS.sidebarSharedDialogWidthVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.sidebarSharedDialogWidthPx, scale),
+    ),
+    [LAYOUT_TOKENS.sidebarSharedDialogMaxHeightVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.sidebarSharedDialogMaxHeightPx, scale),
     ),
 
     // 2.9 Dropdown & Menu semantic visual layout tokens (baseline * scale, Density invariant)
-    [LAYOUT_TOKENS.menuMinWidthVar]: formatPx(LAYOUT_TOKENS.menuMinWidthPx * scale),
-    [LAYOUT_TOKENS.menuSubPreferredWidthVar]: formatPx(
-      LAYOUT_TOKENS.menuSubPreferredWidthPx * scale,
+    [LAYOUT_TOKENS.menuMinWidthVar]: px(scaleGeometryPx(LAYOUT_TOKENS.menuMinWidthPx, scale)),
+    [LAYOUT_TOKENS.menuSubPreferredWidthVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.menuSubPreferredWidthPx, scale),
     ),
-    [LAYOUT_TOKENS.menuMaxHeightVar]: formatPx(LAYOUT_TOKENS.menuMaxHeightPx * scale),
-    [LAYOUT_TOKENS.menuSubMaxHeightVar]: formatPx(LAYOUT_TOKENS.menuSubMaxHeightPx * scale),
-    [LAYOUT_TOKENS.coverPickerItemSizeVar]: formatPx(LAYOUT_TOKENS.coverPickerItemSizePx * scale),
-    [LAYOUT_TOKENS.coverPickerWidthVar]: formatPx(LAYOUT_TOKENS.coverPickerWidthPx * scale),
-    [LAYOUT_TOKENS.coverPickerMaxHeightVar]: formatPx(LAYOUT_TOKENS.coverPickerMaxHeightPx * scale),
-    [LAYOUT_TOKENS.folderIconSlotWidthVar]: formatPx(LAYOUT_TOKENS.folderIconSlotWidthPx * scale),
-    [LAYOUT_TOKENS.folderIconSlotHeightVar]: formatPx(LAYOUT_TOKENS.folderIconSlotHeightPx * scale),
-    [LAYOUT_TOKENS.folderIconPickerWidthVar]: formatPx(
-      LAYOUT_TOKENS.folderIconPickerWidthPx * scale,
+    [LAYOUT_TOKENS.menuMaxHeightVar]: px(scaleGeometryPx(LAYOUT_TOKENS.menuMaxHeightPx, scale)),
+    [LAYOUT_TOKENS.menuSubMaxHeightVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.menuSubMaxHeightPx, scale),
     ),
-    [LAYOUT_TOKENS.folderIconPickerPanelHeightVar]: formatPx(
-      LAYOUT_TOKENS.folderIconPickerPanelHeightPx * scale,
+    [LAYOUT_TOKENS.coverPickerItemSizeVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.coverPickerItemSizePx, scale),
     ),
-    [LAYOUT_TOKENS.folderIconPickerWideThumbWidthVar]: formatPx(
-      LAYOUT_TOKENS.folderIconPickerWideThumbWidthPx * scale,
+    [LAYOUT_TOKENS.coverPickerWidthVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.coverPickerWidthPx, scale),
     ),
-    [LAYOUT_TOKENS.folderIconPickerWideThumbHeightVar]: formatPx(
-      LAYOUT_TOKENS.folderIconPickerWideThumbHeightPx * scale,
+    [LAYOUT_TOKENS.coverPickerMaxHeightVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.coverPickerMaxHeightPx, scale),
     ),
-    [LAYOUT_TOKENS.folderIconPickerSwatchSizeVar]: formatPx(
-      LAYOUT_TOKENS.folderIconPickerSwatchSizePx * scale,
+    [LAYOUT_TOKENS.folderIconSlotWidthVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.folderIconSlotWidthPx, scale),
+    ),
+    [LAYOUT_TOKENS.folderIconSlotHeightVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.folderIconSlotHeightPx, scale),
+    ),
+    [LAYOUT_TOKENS.folderIconPickerWidthVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.folderIconPickerWidthPx, scale),
+    ),
+    [LAYOUT_TOKENS.folderIconPickerPanelHeightVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.folderIconPickerPanelHeightPx, scale),
+    ),
+    [LAYOUT_TOKENS.folderIconPickerWideThumbWidthVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.folderIconPickerWideThumbWidthPx, scale),
+    ),
+    [LAYOUT_TOKENS.folderIconPickerWideThumbHeightVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.folderIconPickerWideThumbHeightPx, scale),
+    ),
+    [LAYOUT_TOKENS.folderIconPickerSwatchSizeVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.folderIconPickerSwatchSizePx, scale),
     ),
 
     // 2.10 Overlay & Floating UI semantic geometry tokens (baseline * scale, Density invariant)
-    [LAYOUT_TOKENS.overlayInspectWidthVar]: formatPx(LAYOUT_TOKENS.overlayInspectWidthPx * scale),
-    [LAYOUT_TOKENS.overlayInspectMaxHeightVar]: formatPx(
-      LAYOUT_TOKENS.overlayInspectMaxHeightPx * scale,
+    [LAYOUT_TOKENS.overlayInspectWidthVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.overlayInspectWidthPx, scale),
     ),
-    [LAYOUT_TOKENS.searchPreviewWidthVar]: formatPx(LAYOUT_TOKENS.searchPreviewWidthPx * scale),
-    [LAYOUT_TOKENS.tooltipMaxWidthVar]: formatPx(LAYOUT_TOKENS.tooltipMaxWidthPx * scale),
-    [LAYOUT_TOKENS.temporarySearchDialogWidthVar]: formatPx(
-      LAYOUT_TOKENS.temporarySearchDialogWidthPx * scale,
+    [LAYOUT_TOKENS.overlayInspectMaxHeightVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.overlayInspectMaxHeightPx, scale),
     ),
-    [LAYOUT_TOKENS.temporarySearchDialogMaxHeightVar]: formatPx(
-      LAYOUT_TOKENS.temporarySearchDialogMaxHeightPx * scale,
+    [LAYOUT_TOKENS.searchPreviewWidthVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.searchPreviewWidthPx, scale),
     ),
-    [LAYOUT_TOKENS.mercenaryBuildWidthVar]: formatPx(LAYOUT_TOKENS.mercenaryBuildWidthPx * scale),
-    [LAYOUT_TOKENS.previewBoundInputWidthVar]: formatPx(
-      LAYOUT_TOKENS.previewBoundInputWidthPx * scale,
+    [LAYOUT_TOKENS.tooltipMaxWidthVar]: px(scaleGeometryPx(LAYOUT_TOKENS.tooltipMaxWidthPx, scale)),
+    [LAYOUT_TOKENS.temporarySearchDialogWidthVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.temporarySearchDialogWidthPx, scale),
     ),
-    [LAYOUT_TOKENS.pinnedIconBoxSizeVar]: formatPx(LAYOUT_TOKENS.pinnedIconBoxSizePx * scale),
-    [LAYOUT_TOKENS.similarPanelWidthVar]: formatPx(LAYOUT_TOKENS.similarPanelWidthPx * scale),
-    [LAYOUT_TOKENS.similarPanelMaxHeightVar]: formatPx(
-      LAYOUT_TOKENS.similarPanelMaxHeightPx * scale,
+    [LAYOUT_TOKENS.temporarySearchDialogMaxHeightVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.temporarySearchDialogMaxHeightPx, scale),
+    ),
+    [LAYOUT_TOKENS.mercenaryBuildWidthVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.mercenaryBuildWidthPx, scale),
+    ),
+    [LAYOUT_TOKENS.previewBoundInputWidthVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.previewBoundInputWidthPx, scale),
+    ),
+    [LAYOUT_TOKENS.pinnedIconBoxSizeVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.pinnedIconBoxSizePx, scale),
+    ),
+    [LAYOUT_TOKENS.similarPanelWidthVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.similarPanelWidthPx, scale),
+    ),
+    [LAYOUT_TOKENS.similarPanelMaxHeightVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.similarPanelMaxHeightPx, scale),
     ),
 
-    // 3. Scale-aware Control Heights (直接依照 Scale 縮放，無 floor clamp)
-    [LAYOUT_TOKENS.controlHeightSmVar]: formatPx(COMPONENT_SIZE_SPECS.sm.heightPx * scale),
-    [LAYOUT_TOKENS.controlHeightDefaultVar]: formatPx(
-      COMPONENT_SIZE_SPECS.default.heightPx * scale,
-    ),
-    [LAYOUT_TOKENS.controlHeightLgVar]: formatPx(COMPONENT_SIZE_SPECS.lg.heightPx * scale),
+    // 3. Control Heights（密度 preset 決定基準高度，再乘 Scale，無 floor clamp）
+    [LAYOUT_TOKENS.controlHeightSmVar]: space(geometry.controlHeight.sm),
+    [LAYOUT_TOKENS.controlHeightDefaultVar]: space(geometry.controlHeight.default),
+    [LAYOUT_TOKENS.controlHeightLgVar]: space(geometry.controlHeight.lg),
 
     // 3.5 Form Indicator Tokens (Checkbox / Radio)
-    [FORM_INDICATOR_SPECS.checkbox.sizeVar]: formatPx(FORM_INDICATOR_SPECS.checkbox.sizePx * scale),
-    [FORM_INDICATOR_SPECS.checkbox.indicatorVar]: formatPx(
-      FORM_INDICATOR_SPECS.checkbox.indicatorPx * scale,
+    [FORM_INDICATOR_SPECS.checkbox.sizeVar]: px(
+      scaleGeometryPx(FORM_INDICATOR_SPECS.checkbox.sizePx, scale),
     ),
-    [FORM_INDICATOR_SPECS.radio.sizeVar]: formatPx(FORM_INDICATOR_SPECS.radio.sizePx * scale),
-    [FORM_INDICATOR_SPECS.radio.indicatorVar]: formatPx(
-      FORM_INDICATOR_SPECS.radio.indicatorPx * scale,
+    [FORM_INDICATOR_SPECS.checkbox.indicatorVar]: px(
+      scaleGeometryPx(FORM_INDICATOR_SPECS.checkbox.indicatorPx, scale),
+    ),
+    [FORM_INDICATOR_SPECS.radio.sizeVar]: px(
+      scaleGeometryPx(FORM_INDICATOR_SPECS.radio.sizePx, scale),
+    ),
+    [FORM_INDICATOR_SPECS.radio.indicatorVar]: px(
+      scaleGeometryPx(FORM_INDICATOR_SPECS.radio.indicatorPx, scale),
     ),
 
     // 3.6 Collection Profile Tokens (Indicator reserve, indicator position, radio dot)
     // Scale-aware only, Density does NOT affect collection geometry
-    [COLLECTION_ITEM_SPECS.sm.indicatorReserveVar]: formatPx(
-      COLLECTION_ITEM_SPECS.sm.indicatorReservePx * scale,
+    [COLLECTION_ITEM_SPECS.sm.indicatorReserveVar]: px(
+      scaleGeometryPx(COLLECTION_ITEM_SPECS.sm.indicatorReservePx, scale),
     ),
-    [COLLECTION_ITEM_SPECS.default.indicatorReserveVar]: formatPx(
-      COLLECTION_ITEM_SPECS.default.indicatorReservePx * scale,
+    [COLLECTION_ITEM_SPECS.default.indicatorReserveVar]: px(
+      scaleGeometryPx(COLLECTION_ITEM_SPECS.default.indicatorReservePx, scale),
     ),
-    [COLLECTION_ITEM_SPECS.sm.indicatorLeftVar]: formatPx(
-      COLLECTION_ITEM_SPECS.sm.indicatorLeftPx * scale,
+    [COLLECTION_ITEM_SPECS.sm.indicatorLeftVar]: px(
+      scaleGeometryPx(COLLECTION_ITEM_SPECS.sm.indicatorLeftPx, scale),
     ),
-    [COLLECTION_ITEM_SPECS.default.indicatorLeftVar]: formatPx(
-      COLLECTION_ITEM_SPECS.default.indicatorLeftPx * scale,
+    [COLLECTION_ITEM_SPECS.default.indicatorLeftVar]: px(
+      scaleGeometryPx(COLLECTION_ITEM_SPECS.default.indicatorLeftPx, scale),
     ),
-    [COLLECTION_ITEM_SPECS.sm.radioDotVar]: formatPx(COLLECTION_ITEM_SPECS.sm.radioDotPx * scale),
-    [COLLECTION_ITEM_SPECS.default.radioDotVar]: formatPx(
-      COLLECTION_ITEM_SPECS.default.radioDotPx * scale,
+    [COLLECTION_ITEM_SPECS.sm.radioDotVar]: px(
+      scaleGeometryPx(COLLECTION_ITEM_SPECS.sm.radioDotPx, scale),
+    ),
+    [COLLECTION_ITEM_SPECS.default.radioDotVar]: px(
+      scaleGeometryPx(COLLECTION_ITEM_SPECS.default.radioDotPx, scale),
     ),
 
     // 5. Scale-aware Control Fonts
-    [COMPONENT_SIZE_SPECS.sm.fontVar]: formatPx(COMPONENT_SIZE_SPECS.sm.fontPx * scale),
-    [COMPONENT_SIZE_SPECS.default.fontVar]: formatPx(COMPONENT_SIZE_SPECS.default.fontPx * scale),
-    [COMPONENT_SIZE_SPECS.lg.fontVar]: formatPx(COMPONENT_SIZE_SPECS.lg.fontPx * scale),
+    [COMPONENT_SIZE_SPECS.sm.fontVar]: px(scaleFontPx(COMPONENT_SIZE_SPECS.sm.fontPx, scale)),
+    [COMPONENT_SIZE_SPECS.default.fontVar]: px(
+      scaleFontPx(COMPONENT_SIZE_SPECS.default.fontPx, scale),
+    ),
+    [COMPONENT_SIZE_SPECS.lg.fontVar]: px(scaleFontPx(COMPONENT_SIZE_SPECS.lg.fontPx, scale)),
 
     // 5.5 Semantic Typography Contract (final px = baseline * scale, 集中計算無 CSS arithmetic)
-    [SEMANTIC_TYPOGRAPHY_TOKENS.microVar]: formatPx(SEMANTIC_TYPOGRAPHY_TOKENS.microPx * scale),
-    [SEMANTIC_TYPOGRAPHY_TOKENS.captionVar]: formatPx(SEMANTIC_TYPOGRAPHY_TOKENS.captionPx * scale),
-    [SEMANTIC_TYPOGRAPHY_TOKENS.secondaryVar]: formatPx(
-      SEMANTIC_TYPOGRAPHY_TOKENS.secondaryPx * scale,
+    [SEMANTIC_TYPOGRAPHY_TOKENS.microVar]: px(
+      scaleFontPx(SEMANTIC_TYPOGRAPHY_TOKENS.microPx, scale),
     ),
-    [SEMANTIC_TYPOGRAPHY_TOKENS.bodyVar]: formatPx(SEMANTIC_TYPOGRAPHY_TOKENS.bodyPx * scale),
-    [SEMANTIC_TYPOGRAPHY_TOKENS.controlVar]: formatPx(SEMANTIC_TYPOGRAPHY_TOKENS.controlPx * scale),
-    [SEMANTIC_TYPOGRAPHY_TOKENS.sectionTitleVar]: formatPx(
-      SEMANTIC_TYPOGRAPHY_TOKENS.sectionTitlePx * scale,
+    [SEMANTIC_TYPOGRAPHY_TOKENS.captionVar]: px(
+      scaleFontPx(SEMANTIC_TYPOGRAPHY_TOKENS.captionPx, scale),
     ),
-    [SEMANTIC_TYPOGRAPHY_TOKENS.headingVar]: formatPx(SEMANTIC_TYPOGRAPHY_TOKENS.headingPx * scale),
+    [SEMANTIC_TYPOGRAPHY_TOKENS.secondaryVar]: px(
+      scaleFontPx(SEMANTIC_TYPOGRAPHY_TOKENS.secondaryPx, scale),
+    ),
+    [SEMANTIC_TYPOGRAPHY_TOKENS.bodyVar]: px(scaleFontPx(SEMANTIC_TYPOGRAPHY_TOKENS.bodyPx, scale)),
+    [SEMANTIC_TYPOGRAPHY_TOKENS.controlVar]: px(
+      scaleFontPx(SEMANTIC_TYPOGRAPHY_TOKENS.controlPx, scale),
+    ),
+    [SEMANTIC_TYPOGRAPHY_TOKENS.sectionTitleVar]: px(
+      scaleFontPx(SEMANTIC_TYPOGRAPHY_TOKENS.sectionTitlePx, scale),
+    ),
+    [SEMANTIC_TYPOGRAPHY_TOKENS.headingVar]: px(
+      scaleFontPx(SEMANTIC_TYPOGRAPHY_TOKENS.headingPx, scale),
+    ),
 
     // 6. Scale-aware Icons
-    [COMPONENT_SIZE_SPECS.sm.iconVar]: formatPx(COMPONENT_SIZE_SPECS.sm.iconPx * scale),
-    [COMPONENT_SIZE_SPECS.default.iconVar]: formatPx(COMPONENT_SIZE_SPECS.default.iconPx * scale),
-    [COMPONENT_SIZE_SPECS.lg.iconVar]: formatPx(COMPONENT_SIZE_SPECS.lg.iconPx * scale),
+    [COMPONENT_SIZE_SPECS.sm.iconVar]: px(scaleGeometryPx(COMPONENT_SIZE_SPECS.sm.iconPx, scale)),
+    [COMPONENT_SIZE_SPECS.default.iconVar]: px(
+      scaleGeometryPx(COMPONENT_SIZE_SPECS.default.iconPx, scale),
+    ),
+    [COMPONENT_SIZE_SPECS.lg.iconVar]: px(scaleGeometryPx(COMPONENT_SIZE_SPECS.lg.iconPx, scale)),
 
     // 7. Scale-aware Gaps
-    [COMPONENT_SIZE_SPECS.sm.gapVar]: formatPx(COMPONENT_SIZE_SPECS.sm.gapPx * scale),
-    [COMPONENT_SIZE_SPECS.default.gapVar]: formatPx(COMPONENT_SIZE_SPECS.default.gapPx * scale),
-    [COMPONENT_SIZE_SPECS.lg.gapVar]: formatPx(COMPONENT_SIZE_SPECS.lg.gapPx * scale),
+    [COMPONENT_SIZE_SPECS.sm.gapVar]: px(scaleGeometryPx(COMPONENT_SIZE_SPECS.sm.gapPx, scale)),
+    [COMPONENT_SIZE_SPECS.default.gapVar]: px(
+      scaleGeometryPx(COMPONENT_SIZE_SPECS.default.gapPx, scale),
+    ),
+    [COMPONENT_SIZE_SPECS.lg.gapVar]: px(scaleGeometryPx(COMPONENT_SIZE_SPECS.lg.gapPx, scale)),
 
     // 8. Scale-aware Paddings
-    [COMPONENT_SIZE_SPECS.sm.buttonPaddingXVar]: formatPx(
-      COMPONENT_SIZE_SPECS.sm.buttonPaddingXPx * scale,
+    [COMPONENT_SIZE_SPECS.sm.buttonPaddingXVar]: px(
+      scaleGeometryPx(COMPONENT_SIZE_SPECS.sm.buttonPaddingXPx, scale),
     ),
-    [COMPONENT_SIZE_SPECS.default.buttonPaddingXVar]: formatPx(
-      COMPONENT_SIZE_SPECS.default.buttonPaddingXPx * scale,
+    [COMPONENT_SIZE_SPECS.default.buttonPaddingXVar]: px(
+      scaleGeometryPx(COMPONENT_SIZE_SPECS.default.buttonPaddingXPx, scale),
     ),
-    [COMPONENT_SIZE_SPECS.lg.buttonPaddingXVar]: formatPx(
-      COMPONENT_SIZE_SPECS.lg.buttonPaddingXPx * scale,
-    ),
-
-    [COMPONENT_SIZE_SPECS.sm.inputPaddingXVar]: formatPx(
-      COMPONENT_SIZE_SPECS.sm.inputPaddingXPx * scale,
-    ),
-    [COMPONENT_SIZE_SPECS.default.inputPaddingXVar]: formatPx(
-      COMPONENT_SIZE_SPECS.default.inputPaddingXPx * scale,
-    ),
-    [COMPONENT_SIZE_SPECS.lg.inputPaddingXVar]: formatPx(
-      COMPONENT_SIZE_SPECS.lg.inputPaddingXPx * scale,
+    [COMPONENT_SIZE_SPECS.lg.buttonPaddingXVar]: px(
+      scaleGeometryPx(COMPONENT_SIZE_SPECS.lg.buttonPaddingXPx, scale),
     ),
 
-    [COMPONENT_SIZE_SPECS.sm.paddingXVar]: formatPx(COMPONENT_SIZE_SPECS.sm.paddingXPx * scale),
-    [COMPONENT_SIZE_SPECS.default.paddingXVar]: formatPx(
-      COMPONENT_SIZE_SPECS.default.paddingXPx * scale,
+    [COMPONENT_SIZE_SPECS.sm.inputPaddingXVar]: px(
+      scaleGeometryPx(COMPONENT_SIZE_SPECS.sm.inputPaddingXPx, scale),
     ),
-    [COMPONENT_SIZE_SPECS.lg.paddingXVar]: formatPx(COMPONENT_SIZE_SPECS.lg.paddingXPx * scale),
+    [COMPONENT_SIZE_SPECS.default.inputPaddingXVar]: px(
+      scaleGeometryPx(COMPONENT_SIZE_SPECS.default.inputPaddingXPx, scale),
+    ),
+    [COMPONENT_SIZE_SPECS.lg.inputPaddingXVar]: px(
+      scaleGeometryPx(COMPONENT_SIZE_SPECS.lg.inputPaddingXPx, scale),
+    ),
 
-    // 9. Generic Spacings (Density & Scale aware: basePx * density * scale)
-    // Scale: xs(4), sm(6), md(8), lg(12), xl(16), 2xl(24)
-    [SPACING_TOKENS.spaceXsVar]: formatPx(
-      calcEffectiveSpacing(SPACING_TOKENS.spaceXsPx, density, scale),
+    [COMPONENT_SIZE_SPECS.sm.paddingXVar]: px(
+      scaleGeometryPx(COMPONENT_SIZE_SPECS.sm.paddingXPx, scale),
     ),
-    [SPACING_TOKENS.spaceSmVar]: formatPx(
-      calcEffectiveSpacing(SPACING_TOKENS.spaceSmPx, density, scale),
+    [COMPONENT_SIZE_SPECS.default.paddingXVar]: px(
+      scaleGeometryPx(COMPONENT_SIZE_SPECS.default.paddingXPx, scale),
     ),
-    [SPACING_TOKENS.spaceMdVar]: formatPx(
-      calcEffectiveSpacing(SPACING_TOKENS.spaceMdPx, density, scale),
+    [COMPONENT_SIZE_SPECS.lg.paddingXVar]: px(
+      scaleGeometryPx(COMPONENT_SIZE_SPECS.lg.paddingXPx, scale),
     ),
-    [SPACING_TOKENS.spaceLgVar]: formatPx(
-      calcEffectiveSpacing(SPACING_TOKENS.spaceLgPx, density, scale),
-    ),
-    [SPACING_TOKENS.spaceXlVar]: formatPx(
-      calcEffectiveSpacing(SPACING_TOKENS.spaceXlPx, density, scale),
-    ),
-    [SPACING_TOKENS.space2xlVar]: formatPx(
-      calcEffectiveSpacing(SPACING_TOKENS.space2xlPx, density, scale),
-    ),
+
+    // 9. Generic Spacings（密度 preset 的整數表 × Scale，四捨五入）
+    [SPACING_TOKENS.spaceXsVar]: space(geometry.spaceXs),
+    [SPACING_TOKENS.spaceSmVar]: space(geometry.spaceSm),
+    [SPACING_TOKENS.spaceMdVar]: space(geometry.spaceMd),
+    [SPACING_TOKENS.spaceLgVar]: space(geometry.spaceLg),
+    [SPACING_TOKENS.spaceXlVar]: space(geometry.spaceXl),
+    [SPACING_TOKENS.space2xlVar]: space(geometry.space2xl),
 
     // 10. Semantic Layout Spacings (Generic spacing != Semantic layout spacing)
-    // 基準為 16px (pane, field, section) 與 8px (row)
-    [SPACING_TOKENS.rowGapVar]: formatPx(
-      calcEffectiveSpacing(SPACING_TOKENS.spaceMdPx, density, scale),
-    ),
-    [SPACING_TOKENS.sectionGapVar]: formatPx(
-      calcEffectiveSpacing(SPACING_TOKENS.sectionGapPx, density, scale),
-    ),
-    [SPACING_TOKENS.panePaddingVar]: formatPx(
-      calcEffectiveSpacing(SPACING_TOKENS.panePaddingPx, density, scale),
-    ),
-    [SPACING_TOKENS.fieldGapVar]: formatPx(
-      calcEffectiveSpacing(SPACING_TOKENS.fieldGapPx, density, scale),
-    ),
+    [SPACING_TOKENS.rowGapVar]: space(geometry.rowGap),
+    [SPACING_TOKENS.sectionGapVar]: space(geometry.sectionGap),
+    [SPACING_TOKENS.panePaddingVar]: space(geometry.panePadding),
+    [SPACING_TOKENS.fieldGapVar]: space(geometry.fieldGap),
 
-    // 10.5 Bookmark Semantic Layout Spacings (Single SSOT: Scale & Density aware)
-    // Default (density >= 1.0): 100% matches pre-convergence baseline (header: 12px, row: 6px, body: 6px, tree gap: 8px)
-    // Compact (density < 1.0): selective spacing convergence (header: space-md 6.4px, row: space-xs 3.2px, body: space-xs 3.2px, tree gap: space-sm 4.8px)
-    // Comfortable (density > 1.0): default baseline scaled proportionally without distortion
-    ...(() => {
-      const isCompact = density < 1.0;
-      const bookmarkHeaderPadYBase = isCompact
-        ? SPACING_TOKENS.spaceMdPx
-        : SPACING_TOKENS.spaceLgPx;
-      const bookmarkRowPadYBase = isCompact ? SPACING_TOKENS.spaceXsPx : SPACING_TOKENS.spaceSmPx;
-      const bookmarkBodyPadYBase = isCompact ? SPACING_TOKENS.spaceXsPx : SPACING_TOKENS.spaceSmPx;
-      const bookmarkTreeGapBase = isCompact ? SPACING_TOKENS.spaceSmPx : SPACING_TOKENS.spaceMdPx;
-
-      return {
-        [SPACING_TOKENS.bookmarkFolderHeaderPaddingYVar]: formatPx(
-          calcEffectiveSpacing(bookmarkHeaderPadYBase, density, scale),
-        ),
-        [SPACING_TOKENS.bookmarkRowPaddingYVar]: formatPx(
-          calcEffectiveSpacing(bookmarkRowPadYBase, density, scale),
-        ),
-        [SPACING_TOKENS.bookmarkFolderBodyPaddingYVar]: formatPx(
-          calcEffectiveSpacing(bookmarkBodyPadYBase, density, scale),
-        ),
-        [SPACING_TOKENS.bookmarkTreeGapVar]: formatPx(
-          calcEffectiveSpacing(bookmarkTreeGapBase, density, scale),
-        ),
-      };
-    })(),
+    // 10.2 Bookmark & Settings row geometry（主題 trade-skin.css 引用，跟著密度縮放）
+    [SPACING_TOKENS.bookmarkFolderHeaderPaddingYVar]: space(geometry.bookmarkFolderHeaderPaddingY),
+    [SPACING_TOKENS.bookmarkRowPaddingYVar]: space(geometry.bookmarkRowPaddingY),
+    [SPACING_TOKENS.bookmarkFolderBodyPaddingYVar]: space(geometry.bookmarkFolderBodyPaddingY),
+    [SPACING_TOKENS.bookmarkTreeGapVar]: space(geometry.bookmarkTreeGap),
+    [SPACING_TOKENS.bookmarkRowMinHeightVar]: space(geometry.bookmarkRowMinHeight),
+    [SPACING_TOKENS.settingsRowPaddingYVar]: space(geometry.settingsRowPaddingY),
 
     // 10.5 Scroll End Reading Space (Scale-aware, Density invariant)
-    [SPACING_TOKENS.paneScrollEndSpaceVar]: formatPx(SPACING_TOKENS.paneScrollEndSpacePx * scale),
+    [SPACING_TOKENS.paneScrollEndSpaceVar]: px(
+      scaleGeometryPx(SPACING_TOKENS.paneScrollEndSpacePx, scale),
+    ),
   };
 
   return tokens;

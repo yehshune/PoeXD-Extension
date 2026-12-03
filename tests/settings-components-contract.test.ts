@@ -401,14 +401,14 @@ describe('Phase 1A: Settings Components UI Contract & Regression', () => {
   });
 
   describe('Foundation Token Values & Purity Matrix', () => {
-    it('confirms Density strictly alters layout spacing and NEVER alters control height or typography', () => {
+    it('confirms Density changes control height and spacing from its preset but NEVER alters typography', () => {
       const standard = createUiRuntimeTokenValues({ scale: 1.0, density: 1.0 });
       const compact = createUiRuntimeTokenValues({ scale: 1.0, density: 0.8 });
       const relaxed = createUiRuntimeTokenValues({ scale: 1.0, density: 1.2 });
 
-      // Control height invariant against density
+      // 控制項高度由密度表決定：緊湊縮一階，寬鬆沿用標準
       expect(standard['--control-height-default']).toBe('32px');
-      expect(compact['--control-height-default']).toBe('32px');
+      expect(compact['--control-height-default']).toBe('28px');
       expect(relaxed['--control-height-default']).toBe('32px');
 
       // Control typography invariant against density
@@ -421,24 +421,25 @@ describe('Phase 1A: Settings Components UI Contract & Regression', () => {
       expect(compact['--pxd-font-caption']).toBe('12px');
       expect(relaxed['--pxd-font-caption']).toBe('12px');
 
-      // Layout spacing (Field Gap & Row Gap) correctly scales with density
+      // 留白依密度查表（整數 px）
       expect(standard['--pxd-field-gap']).toBe('16px');
-      expect(compact['--pxd-field-gap']).toBe('12.8px'); // 16 * 0.8
-      expect(relaxed['--pxd-field-gap']).toBe('19.2px'); // 16 * 1.2
+      expect(compact['--pxd-field-gap']).toBe('12px');
+      expect(relaxed['--pxd-field-gap']).toBe('20px');
 
       expect(standard['--pxd-row-gap']).toBe('8px');
-      expect(compact['--pxd-row-gap']).toBe('6.4px'); // 8 * 0.8
-      expect(relaxed['--pxd-row-gap']).toBe('9.6px'); // 8 * 1.2
+      expect(compact['--pxd-row-gap']).toBe('6px');
+      expect(relaxed['--pxd-row-gap']).toBe('10px');
     });
 
     it('confirms Scale properly scales control height, typography, and spacing', () => {
       const scaled = createUiRuntimeTokenValues({ scale: 1.2, density: 1.0 });
 
-      expect(scaled['--control-height-default']).toBe('38.4px'); // 32 * 1.2
-      expect(scaled['--control-font-default']).toBe('15.6px'); // 13 * 1.2
-      expect(scaled['--pxd-font-caption']).toBe('14.4px'); // 12 * 1.2
-      expect(scaled['--pxd-field-gap']).toBe('19.2px'); // 16 * 1.2
-      expect(scaled['--pxd-row-gap']).toBe('9.6px'); // 8 * 1.2
+      // 幾何四捨五入到整數 px，字級取到 0.5px
+      expect(scaled['--control-height-default']).toBe('38px'); // 32 * 1.2 = 38.4
+      expect(scaled['--control-font-default']).toBe('15.5px'); // 13 * 1.2 = 15.6
+      expect(scaled['--pxd-font-caption']).toBe('14.5px'); // 12 * 1.2 = 14.4
+      expect(scaled['--pxd-field-gap']).toBe('19px'); // 16 * 1.2 = 19.2
+      expect(scaled['--pxd-row-gap']).toBe('10px'); // 8 * 1.2 = 9.6
     });
   });
 });

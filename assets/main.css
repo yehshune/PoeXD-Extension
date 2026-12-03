@@ -166,6 +166,8 @@
   --pxd-pane-padding: 16px;
   --pxd-field-gap: 16px;
   --pxd-pane-scroll-end-space: 72px;
+  --pxd-bookmark-row-min-height: 30px;
+  --pxd-settings-row-padding-y: 4px;
 
   /*
    * 疊層（z-index）分層：元件一律用 z-(--pxd-z-*)，不要寫數字。

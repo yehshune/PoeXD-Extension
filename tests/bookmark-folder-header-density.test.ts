@@ -297,67 +297,41 @@ describe('Bookmark Folder Header & Density Ownership Contracts', () => {
       expect(bookmarkRowHeight).toBe(41);
     });
 
-    it('verifies Compact density 0.8 activates tighter spacing tier and achieves 15-25% viewport capacity gain', () => {
+    it('verifies Compact density 0.8 uses its own integer spacing tier and fits at least 15% more folders', () => {
       const defaultTokens = createUiRuntimeTokenValues({ scale: 1.0, density: 1.0 });
       const compactTokens = createUiRuntimeTokenValues({ scale: 1.0, density: 0.8 });
 
-      // Compact activates tightened spacing tier:
-      // - header padding-y: space-md scale (8 * 0.8 = 6.4px)
-      // - bookmark row padding-y: space-xs scale (4 * 0.8 = 3.2px)
-      // - folder body padding-y: space-xs scale (4 * 0.8 = 3.2px)
-      // - tree gap: space-sm scale (6 * 0.8 = 4.8px)
-      expect(compactTokens[SPACING_TOKENS.bookmarkFolderHeaderPaddingYVar]).toBe('6.4px');
-      expect(compactTokens[SPACING_TOKENS.bookmarkRowPaddingYVar]).toBe('3.2px');
-      expect(compactTokens[SPACING_TOKENS.bookmarkFolderBodyPaddingYVar]).toBe('3.2px');
-      expect(compactTokens[SPACING_TOKENS.bookmarkTreeGapVar]).toBe('4.8px');
+      // 緊湊密度查表（整數 px）：標題 6、列 2、資料夾內 2、樹間距 4、書籤列最小高度 26
+      expect(compactTokens[SPACING_TOKENS.bookmarkFolderHeaderPaddingYVar]).toBe('6px');
+      expect(compactTokens[SPACING_TOKENS.bookmarkRowPaddingYVar]).toBe('2px');
+      expect(compactTokens[SPACING_TOKENS.bookmarkFolderBodyPaddingYVar]).toBe('2px');
+      expect(compactTokens[SPACING_TOKENS.bookmarkTreeGapVar]).toBe('4px');
+      expect(compactTokens[SPACING_TOKENS.bookmarkRowMinHeightVar]).toBe('26px');
+      expect(defaultTokens[SPACING_TOKENS.bookmarkRowMinHeightVar]).toBe('30px');
 
-      // Horizontal dimensions remain intact (preserving hierarchy / readability)
-      expect(compactTokens[SPACING_TOKENS.spaceLgVar]).toBe('9.6px');
-      expect(compactTokens[SPACING_TOKENS.spaceMdVar]).toBe('6.4px');
-
-      // Compact Mode Height Comparison:
-      // Collapsed folder height: ~18px title content + 2px border + 2 * padding
-      // Before (p-space-lg): 18 + 2 + 19.2 = 39.2px
-      // After (py-bookmarkFolderHeaderPaddingY): 18 + 2 + 12.8 = 32.8px -> 16.3% height reduction per collapsed card
-      const collapsedBeforeCompact =
-        18 + 2 + parseFloat(compactTokens[SPACING_TOKENS.spaceLgVar]) * 2;
-      const collapsedAfterCompact =
-        18 + 2 + parseFloat(compactTokens[SPACING_TOKENS.bookmarkFolderHeaderPaddingYVar]) * 2;
-      const collapsedReductionPct =
-        ((collapsedBeforeCompact - collapsedAfterCompact) / collapsedBeforeCompact) * 100;
-      expect(collapsedReductionPct).toBeGreaterThan(15);
-
-      // Total card footprint including gap: before 39.2 + 6.4 = 45.6px; after 32.8 + 4.8 = 37.6px
-      // Viewport item capacity increase = (45.6 - 37.6) / 37.6 = 21.3% more items in same viewport height (meets 15-25% target)
-      const footprintBefore =
-        collapsedBeforeCompact + parseFloat(compactTokens[SPACING_TOKENS.rowGapVar]);
-      const footprintAfter =
-        collapsedAfterCompact + parseFloat(compactTokens[SPACING_TOKENS.bookmarkTreeGapVar]);
-      const capacityIncreasePct = ((footprintBefore - footprintAfter) / footprintAfter) * 100;
+      // 收合資料夾佔高：18px 標題 + 2px 框線 + 上下留白，再加上樹間距
+      const footprint = (tokens: Record<string, string>) =>
+        18 +
+        2 +
+        parseFloat(tokens[SPACING_TOKENS.bookmarkFolderHeaderPaddingYVar]) * 2 +
+        parseFloat(tokens[SPACING_TOKENS.bookmarkTreeGapVar]);
+      const capacityIncreasePct =
+        ((footprint(defaultTokens) - footprint(compactTokens)) / footprint(compactTokens)) * 100;
       expect(capacityIncreasePct).toBeGreaterThanOrEqual(15);
-      expect(capacityIncreasePct).toBeLessThanOrEqual(25);
 
-      // Bookmark row height: 28px cover + 1px border + 2 * padding
-      // Before (py-space-sm): 28 + 1 + 9.6 = 38.6px
-      // After (py-bookmarkRowPaddingY): 28 + 1 + 6.4 = 35.4px -> 3.2px reduction per row
-      const rowBeforeCompact = 28 + 1 + parseFloat(compactTokens[SPACING_TOKENS.spaceSmVar]) * 2;
-      const rowAfterCompact =
-        28 + 1 + parseFloat(compactTokens[SPACING_TOKENS.bookmarkRowPaddingYVar]) * 2;
-      expect(rowBeforeCompact - rowAfterCompact).toBeCloseTo(3.2, 1);
+      // 所有密度相關數值都是整數 px
+      for (const key of Object.keys(compactTokens).filter((k) => k.startsWith('--pxd-bookmark-'))) {
+        expect(compactTokens[key]).toMatch(/^\d+px$/);
+      }
     });
 
-    it('verifies Comfortable density 1.2 scales default baseline proportionally without distortion', () => {
+    it('verifies Comfortable density 1.2 uses its own integer spacing tier', () => {
       const comfortableTokens = createUiRuntimeTokenValues({ scale: 1.0, density: 1.2 });
 
-      // Comfortable mode scales default baseline smoothly:
-      // - header: 12 * 1.2 = 14.4px
-      // - row: 6 * 1.2 = 7.2px
-      // - body: 6 * 1.2 = 7.2px
-      // - tree gap: 8 * 1.2 = 9.6px
-      expect(comfortableTokens[SPACING_TOKENS.bookmarkFolderHeaderPaddingYVar]).toBe('14.4px');
-      expect(comfortableTokens[SPACING_TOKENS.bookmarkRowPaddingYVar]).toBe('7.2px');
-      expect(comfortableTokens[SPACING_TOKENS.bookmarkFolderBodyPaddingYVar]).toBe('7.2px');
-      expect(comfortableTokens[SPACING_TOKENS.bookmarkTreeGapVar]).toBe('9.6px');
+      expect(comfortableTokens[SPACING_TOKENS.bookmarkFolderHeaderPaddingYVar]).toBe('14px');
+      expect(comfortableTokens[SPACING_TOKENS.bookmarkRowPaddingYVar]).toBe('8px');
+      expect(comfortableTokens[SPACING_TOKENS.bookmarkFolderBodyPaddingYVar]).toBe('8px');
+      expect(comfortableTokens[SPACING_TOKENS.bookmarkTreeGapVar]).toBe('10px');
     });
   });
 });

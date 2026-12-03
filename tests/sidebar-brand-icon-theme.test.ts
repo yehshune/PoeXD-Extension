@@ -115,24 +115,24 @@ describe('Sidebar UI Final Polish Contract & Verification', () => {
       const scale120 = createUiRuntimeTokenValues({ scale: 1.2, density: 1.0 });
 
       // Brand icon expanded (baseline 28px)
-      expect(scale85['--pxd-brand-icon-expanded-size']).toBe('23.8px');
+      expect(scale85['--pxd-brand-icon-expanded-size']).toBe('24px');
       expect(scale100['--pxd-brand-icon-expanded-size']).toBe('28px');
-      expect(scale120['--pxd-brand-icon-expanded-size']).toBe('33.6px');
+      expect(scale120['--pxd-brand-icon-expanded-size']).toBe('34px');
 
       // Brand icon collapsed (baseline 24px)
-      expect(scale85['--pxd-brand-icon-collapsed-size']).toBe('20.4px');
+      expect(scale85['--pxd-brand-icon-collapsed-size']).toBe('20px');
       expect(scale100['--pxd-brand-icon-collapsed-size']).toBe('24px');
-      expect(scale120['--pxd-brand-icon-collapsed-size']).toBe('28.8px');
+      expect(scale120['--pxd-brand-icon-collapsed-size']).toBe('29px');
 
       // Collapsed width (baseline 64px)
-      expect(scale85['--pxd-sidebar-collapsed-width']).toBe('54.4px');
+      expect(scale85['--pxd-sidebar-collapsed-width']).toBe('54px');
       expect(scale100['--pxd-sidebar-collapsed-width']).toBe('64px');
-      expect(scale120['--pxd-sidebar-collapsed-width']).toBe('76.8px');
+      expect(scale120['--pxd-sidebar-collapsed-width']).toBe('77px');
 
       // Collapsed padding (baseline 8px)
-      expect(scale85['--pxd-sidebar-collapsed-padding-x']).toBe('6.8px');
+      expect(scale85['--pxd-sidebar-collapsed-padding-x']).toBe('7px');
       expect(scale100['--pxd-sidebar-collapsed-padding-x']).toBe('8px');
-      expect(scale120['--pxd-sidebar-collapsed-padding-x']).toBe('9.6px');
+      expect(scale120['--pxd-sidebar-collapsed-padding-x']).toBe('10px');
 
       // Density invariance check (compact 0.8 vs comfortable 1.2 must NOT alter brand geometry or collapsed width)
       const compactDensity = createUiRuntimeTokenValues({ scale: 1.0, density: 0.8 });

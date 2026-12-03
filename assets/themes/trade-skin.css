@@ -627,7 +627,7 @@
   flex: 1 1 auto;
   align-self: stretch;
   align-items: center;
-  padding: 4px var(--pxd-space-md);
+  padding: var(--pxd-settings-row-padding-y) var(--pxd-space-md);
   background-color: transparent;
 }
 
@@ -828,7 +828,7 @@
 /* 書籤列：框內平鋪，列與列之間一條淡分隔線，滑過亮一階 */
 :host([data-poexd-theme]) .bookmark-row-item,
 [data-poexd-theme] .bookmark-row-item {
-  min-height: 30px;
+  min-height: var(--pxd-bookmark-row-min-height);
   border: 0;
   background-color: transparent;
 }
