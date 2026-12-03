@@ -921,7 +921,7 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
       expect(scrollArea.textContent).not.toContain('最大生命');
 
       const searchInput = appRoot.querySelector(
-        'input[placeholder="搜尋詞綴關鍵字..."]',
+        'input[placeholder="搜尋詞綴"]',
       ) as HTMLInputElement;
       expect(searchInput).toBeTruthy();
       expect(shadowRoot.activeElement).toBe(searchInput);

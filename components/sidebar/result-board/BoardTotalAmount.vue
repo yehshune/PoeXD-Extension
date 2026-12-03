@@ -28,7 +28,7 @@ const convertedTotal = computed(() => {
 </script>
 
 <template>
-  <span class="inline-flex flex-wrap items-center gap-[3px] tabular-nums">
+  <span class="inline-flex flex-wrap items-center gap-1 tabular-nums">
     <template v-if="total.kind === 'converted'">
       <BoardCurrencyAmount
         :amount="convertedTotal?.amount ?? total.amount"

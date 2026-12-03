@@ -10,6 +10,10 @@ import {
   SEMANTIC_TYPOGRAPHY_TOKENS,
   SPACING_TOKENS,
   createUiRuntimeTokenValues,
+  DENSITY_GEOMETRY_PRESETS,
+  resolveDensityPreset,
+  scaleFontPx,
+  scaleGeometryPx,
   getComponentSizeClasses,
 } from '@/lib/tokens';
 import { Button } from '@/components/ui/button';
@@ -89,36 +93,40 @@ describe('Tailwind v4 Preflight Integration Contracts', () => {
     const scales = [0.85, 1.0, 1.2];
     const densities = [0.8, 1.0, 1.2];
 
-    it('guarantees control and indicator geometry scales strictly with Scale and remains invariant to Density', () => {
+    it('derives control height from the density preset and keeps indicator geometry invariant to Density', () => {
       for (const scale of scales) {
         for (const density of densities) {
           const tokens = createUiRuntimeTokenValues({ scale, density });
 
-          // Height scales with Scale only
-          const expectedSmHeight = `${Number((28 * scale).toFixed(2))}px`;
-          const expectedDefHeight = `${Number((32 * scale).toFixed(2))}px`;
+          const geometry = DENSITY_GEOMETRY_PRESETS[resolveDensityPreset(density)];
+          const geo = (presetPx: number) => `${scaleGeometryPx(presetPx, scale)}px`;
+          const font = (basePx: number) => `${scaleFontPx(basePx, scale)}px`;
+
+          // 控制項高度：密度表的基準高度 × Scale，四捨五入
+          const expectedSmHeight = geo(geometry.controlHeight.sm);
+          const expectedDefHeight = geo(geometry.controlHeight.default);
           expect(tokens['--control-height-sm']).toBe(expectedSmHeight);
           expect(tokens['--control-height-default']).toBe(expectedDefHeight);
 
           // Checkbox scales with Scale only
-          const expectedCheckboxSize = `${Number((18 * scale).toFixed(2))}px`;
-          const expectedIndicatorSize = `${Number((12 * scale).toFixed(2))}px`;
+          const expectedCheckboxSize = geo(18);
+          const expectedIndicatorSize = geo(12);
           expect(tokens['--checkbox-size']).toBe(expectedCheckboxSize);
           expect(tokens['--checkbox-indicator-size']).toBe(expectedIndicatorSize);
 
           // Tier level width scales with Scale only
-          const expectedTierWidth = `${Number((38 * scale).toFixed(2))}px`;
+          const expectedTierWidth = geo(38);
           expect(tokens['--pxd-mod-tier-level-width']).toBe(expectedTierWidth);
 
           // Typography scales with Scale only
-          const expectedBodyFont = `${Number((13 * scale).toFixed(2))}px`;
-          const expectedMicroFont = `${Number((11 * scale).toFixed(2))}px`;
+          const expectedBodyFont = font(14);
+          const expectedMicroFont = font(11);
           expect(tokens['--pxd-font-body']).toBe(expectedBodyFont);
           expect(tokens['--pxd-font-micro']).toBe(expectedMicroFont);
 
-          // Layout spacing scales with both Scale and Density
-          const expectedXsSpace = `${Number((4 * density * scale).toFixed(2))}px`;
-          const expectedSmSpace = `${Number((6 * density * scale).toFixed(2))}px`;
+          // Layout spacing：密度表 × Scale
+          const expectedXsSpace = geo(geometry.spaceXs);
+          const expectedSmSpace = geo(geometry.spaceSm);
           expect(tokens['--pxd-space-xs']).toBe(expectedXsSpace);
           expect(tokens['--pxd-space-sm']).toBe(expectedSmSpace);
         }

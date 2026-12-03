@@ -5,12 +5,7 @@ import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import BookmarkPane from '@/components/sidebar/BookmarkPane.vue';
-import {
-  COMPONENT_SIZE_SPECS,
-  calcEffectiveSpacing,
-  createUiRuntimeTokenValues,
-  SPACING_TOKENS,
-} from '@/lib/tokens';
+import { COMPONENT_SIZE_SPECS, createUiRuntimeTokenValues, SPACING_TOKENS } from '@/lib/tokens';
 
 const bookmarkPaneSource = readFileSync('components/sidebar/BookmarkPane.vue', 'utf8');
 const bookmarkFolderNodeSource = readBookmarkNodeSource();
@@ -370,7 +365,7 @@ describe('Business Layer Migration Phase 2B — BookmarkPane Group / Bookmark Ro
       expect(bookmarkLink?.className).toContain('focus-visible:ring-ring');
     });
 
-    it('proves Scale changes control geometry while Density exclusively alters layout spacing', () => {
+    it('proves Scale changes control geometry while Density only changes control height and spacing', () => {
       // Default: scale 1.0, density 1.0
       const tDefault = createUiRuntimeTokenValues({ scale: 1.0, density: 1.0 });
       // Scaled: scale 1.2, density 1.0
@@ -382,14 +377,12 @@ describe('Business Layer Migration Phase 2B — BookmarkPane Group / Bookmark Ro
       expect(tScale[COMPONENT_SIZE_SPECS.sm.heightVar]).not.toBe(
         tDefault[COMPONENT_SIZE_SPECS.sm.heightVar],
       );
-      expect(tScale[COMPONENT_SIZE_SPECS.sm.heightVar]).toBe('33.6px'); // 28 * 1.2 = 33.6px
-      expect(tScale[COMPONENT_SIZE_SPECS.sm.fontVar]).toBe('14.4px'); // 12 * 1.2 = 14.4px
-      expect(tScale[COMPONENT_SIZE_SPECS.sm.iconVar]).toBe('16.8px'); // 14 * 1.2 = 16.8px
+      expect(tScale[COMPONENT_SIZE_SPECS.sm.heightVar]).toBe('34px'); // 28 * 1.2 = 33.6 -> 34px
+      expect(tScale[COMPONENT_SIZE_SPECS.sm.fontVar]).toBe('14.5px'); // 12 * 1.2 = 14.4 -> 14.5px
+      expect(tScale[COMPONENT_SIZE_SPECS.sm.iconVar]).toBe('17px'); // 14 * 1.2 = 16.8 -> 17px
 
-      // 2. Control Geometry is NEVER affected by Density:
-      expect(tDensity[COMPONENT_SIZE_SPECS.sm.heightVar]).toBe(
-        tDefault[COMPONENT_SIZE_SPECS.sm.heightVar],
-      );
+      // 2. 緊湊密度只縮控制項高度（查表 sm 24px），字級、圖示與左右留白不變
+      expect(tDensity[COMPONENT_SIZE_SPECS.sm.heightVar]).toBe('24px');
       expect(tDensity[COMPONENT_SIZE_SPECS.sm.fontVar]).toBe(
         tDefault[COMPONENT_SIZE_SPECS.sm.fontVar],
       );
@@ -405,11 +398,11 @@ describe('Business Layer Migration Phase 2B — BookmarkPane Group / Bookmark Ro
       expect(tDefault[SPACING_TOKENS.spaceSmVar]).toBe('6px');
       expect(tDefault[SPACING_TOKENS.spaceMdVar]).toBe('8px');
 
-      // Density compact (0.8) shrinks layout spacing:
-      expect(tDensity[SPACING_TOKENS.spaceXsVar]).toBe('3.2px'); // 4 * 0.8 = 3.2px
-      expect(tDensity[SPACING_TOKENS.spaceSmVar]).toBe('4.8px'); // 6 * 0.8 = 4.8px
-      expect(tDensity[SPACING_TOKENS.spaceMdVar]).toBe('6.4px'); // 8 * 0.8 = 6.4px
-      expect(tDensity[SPACING_TOKENS.rowGapVar]).toBe('6.4px'); // 8 * 0.8 = 6.4px
+      // 緊湊密度查表的整數留白
+      expect(tDensity[SPACING_TOKENS.spaceXsVar]).toBe('2px');
+      expect(tDensity[SPACING_TOKENS.spaceSmVar]).toBe('4px');
+      expect(tDensity[SPACING_TOKENS.spaceMdVar]).toBe('6px');
+      expect(tDensity[SPACING_TOKENS.rowGapVar]).toBe('6px');
     });
 
     it('removes bottom dashed divider on last bookmark row item', () => {

@@ -420,10 +420,10 @@ const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-
               :aria-pressed="setup.resultModHighlightColor === opt.value"
               :data-setup-highlight-color="opt.value"
               :class="[
-                'inline-flex size-5 cursor-pointer items-center justify-center rounded-full border transition-transform',
+                'inline-flex size-5 cursor-pointer items-center justify-center rounded-full border transition-colors',
                 setup.resultModHighlightColor === opt.value
-                  ? 'scale-110 border-primary ring-2 ring-primary/40'
-                  : 'border-border/80 hover:scale-105',
+                  ? 'border-primary ring-2 ring-primary/40'
+                  : 'border-border/80 hover:border-foreground/50',
               ]"
               @click="void guide.setResultModHighlightColor(opt.value)"
             >

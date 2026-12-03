@@ -137,6 +137,7 @@ const activateHistoryRows = async (root: ParentNode) => {
   await nextTick();
 };
 const historyPaneSource = readFileSync('components/sidebar/HistoryPane.vue', 'utf8');
+const rowStateSource = readFileSync('components/sidebar/row-state-classes.ts', 'utf8');
 
 describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
   describe('Static Source Code Contract Enforcement', () => {
@@ -191,7 +192,8 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       expect(historyPaneSource).not.toContain('<style');
 
       // Actions must stay in native flex flow with transparent background (never fake overlay bg)
-      expect(historyPaneSource).toContain(
+      expect(historyPaneSource).toContain('IDLE_ROW_CLASS');
+      expect(rowStateSource).toContain(
         'hover:bg-[color-mix(in_srgb,var(--muted)_40%,var(--card))]',
       );
       expect(historyPaneSource).toContain('group-hover:flex');

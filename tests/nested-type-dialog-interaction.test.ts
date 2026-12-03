@@ -176,7 +176,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
 
     // 7. 對搜尋 Input dispatch input 進行篩選
     const searchInput = typeContent!.querySelector(
-      'input[placeholder="搜尋種類..."]',
+      'input[placeholder="搜尋種類"]',
     ) as HTMLInputElement;
     expect(searchInput).toBeTruthy();
     searchInput.value = '弓';

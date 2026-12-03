@@ -12,8 +12,8 @@ PoeXD 的尺寸架構由**四大明確劃分、職責互不混淆**的層級組�
 ```text
 ┌─────────────────────────────────────────────────────────────┐
 │ 核心計算模型                                                  │
-│ Final Component Geometry = Component Baseline × UI Scale    │
-│ Density = only layout spacing                               │
+│ Final Geometry = round(Density preset px × UI Scale)        │
+│ Font = round(Baseline × UI Scale, 0.5px)；Density 不影響字級 │
 └─────────────────────────────────────────────────────────────┘
                                │
 ┌──────────────────────────────┴──────────────────────────────┐
@@ -24,6 +24,7 @@ PoeXD 的尺寸架構由**四大明確劃分、職責互不混淆**的層級組�
 │      - Generic Trigger → sm button contract                 │
 │      - DialogClose → sm icon-button contract                │
 │    Baseline 高度: sm 28px / default 32px / lg 40px          │
+│    （緊湊 sm 24px / default 28px / lg 36px，由密度表決定）     │
 ├─────────────────────────────────────────────────────────────┤
 │ 2. Form Indicator Profile (表單核取/單選指示器體系)            │
 │    Single Source of Truth: FORM_INDICATOR_SPECS 驅動         │
@@ -38,9 +39,9 @@ PoeXD 的尺寸架構由**四大明確劃分、職責互不混淆**的層級組�
 │    Scale-aware Indicator Reserve (sm 28px / default 32px)   │
 ├─────────────────────────────────────────────────────────────┤
 │ 4. Layout Spacing (版面與容器留白排版體系)                     │
-│    唯一受 UI Density 影響的維度 (`base × density × scale`)   │
-│    Generic Spacings (4/6/8/12/16/24px)                      │
-│    Semantic Layout Spacings (Pane 15px, Field 15px, etc.)   │
+│    依密度查表（整數 px）再乘 Scale 四捨五入                    │
+│    Generic Spacings (標準 4/6/8/12/16/24px)                 │
+│    Semantic Layout Spacings (Pane 16px, Field 16px, etc.)   │
 └─────────────────────────────────────────────────────────────┘
 ```
 
@@ -68,11 +69,11 @@ PoeXD 的尺寸架構由**四大明確劃分、職責互不混淆**的層級組�
   wrapper.style / Sidebar.vue:style 注入具體數值
   --pxd-ui-scale: 1.2
   --pxd-ui-density: 0.8
-  --control-height-default: 38.4px
-  --control-font-default: 15.6px
-  --control-icon-default: 19.2px
-  --pxd-space-lg: 11.52px
-  --pxd-pane-padding: 14.4px
+  --control-height-default: 34px   (緊湊 28 × 1.2 = 33.6 → 34)
+  --control-font-default: 15.5px   (13 × 1.2 = 15.6 → 取到 0.5px)
+  --control-icon-default: 19px     (16 × 1.2 = 19.2 → 19)
+  --pxd-space-lg: 10px             (緊湊 8 × 1.2 = 9.6 → 10)
+  --pxd-pane-padding: 14px         (緊湊 12 × 1.2 = 14.4 → 14)
          │
          ▼
   Button / Input / SelectTrigger / Layout 取得直接可用的具體尺寸，零跨瀏覽器計算風險
@@ -91,11 +92,11 @@ PoeXD 的尺寸架構由**四大明確劃分、職責互不混淆**的層級組�
   - **micro** = 11px (`--pxd-font-micro`，微型標籤、統計數字、時間戳與次要角標)
   - **caption** = 12px (`--pxd-font-caption`，表單次要標籤、輔助說明文字、選單與狀態次要值)
   - **secondary** = 12px (`--pxd-font-secondary`，次要內文、小按鈕文字)
-  - **body** = 13px (`--pxd-font-body`，一般內文文字、主要列表列與設定列標籤)
+  - **body** = 14px (`--pxd-font-body`，一般內文文字、主要列表列與設定列標籤)
   - **control** = 13px (`--pxd-font-control`，主要輸入框、預設按鈕文字)
   - **section-title** = 14px (`--pxd-font-section-title`，區塊標題、分頁標題、大控制項文字)
   - **heading** = 16px (`--pxd-font-heading`，主要面板標題)
-- **Scale 行為**：`final px = baseline * scale`，由 TS Runtime 集中計算，零 CSS arithmetic。
+- **Scale 行為**：`final px = baseline * scale` 取到 0.5px，由 TS Runtime 集中計算，零 CSS arithmetic。幾何尺寸（高度、寬度、留白、圖示）則四捨五入到整數 px（`scaleGeometryPx`），讓 1px 分隔線在 DPR 1／2 的螢幕上落在整數像素。
 - **緊湊／非緊湊不變性**：字體級距嚴格受 `NON_DENSITY_INVARIANTS`（`font-readability`）保護，在緊湊（`0.8`）與非緊湊（`1.0`）模式下維持相同清晰字級，僅由排版留白與間距控制緊湊度。
 - **Legacy 小數字級規則 (10px / 10.5px / 11.5px)**：不在正式全域 scale 使用低於 11px 的字級或 Tailwind `rem` 字級類別（避免受宿主 `html { font-size: 10px }` 影響），統一依語意收斂至 `--pxd-font-*` token。
 
@@ -106,50 +107,46 @@ PoeXD 的尺寸架構由**四大明確劃分、職責互不混淆**的層級組�
 ### 契約定義
 
 - **定義**：在不縮小文字與互動圖標的前提下，調整介面的**空間利用率與留白緊湊程度**。
+- **做法：每個密度一張固定的整數 px 表**（`DENSITY_GEOMETRY_PRESETS`），不再用 `base × density` 相乘。對齊業界做法（Material density step、Fluent compact sizing）：倍數相乘只會縮留白、列高不變，緊湊效果有限，還會產生 3.2、6.4 這類小數。偏好設定仍存 `densityScale` 數值（0.8／1／1.2），由 `resolveDensityPreset` 對應到 preset。
 - **正式職責邊界**：
-  - **Density 可以影響**：pane padding, field gap, section gap, row gap, list spacing, toolbar spacing。
-  - **Density 嚴禁影響**：font size, icon size, control height, border width, focus ring, sidebar width, overlay geometry。
+  - **Density 可以影響**：pane padding, field gap, section gap, row gap, list spacing, toolbar spacing，**控制項高度**（`--control-height-*`，連帶 Collection Item 的 min-height），書籤列最小高度與設定列上下留白。
+  - **Density 嚴禁影響**：font size, icon size, 控制項內部左右留白與圖文間距, checkbox／radio 尺寸, border width, focus ring, sidebar width, overlay geometry, scroll-end space。
 - **型別分離 (Preset vs Factor)**：
   ```ts
   type UiDensityPreset = 'compact' | 'default' | 'comfortable';
-  type UiDensityFactor = number; // 0.8, 1.0, 1.2
+  type UiDensityFactor = number; // 0.8, 1.0, 1.2（只用來選 preset）
   ```
-- **Generic Spacing Scale (TS 計算公式：`base * density * scale`，注入具體 px)**：
-  - `--pxd-space-xs`: 基準 4px
-  - `--pxd-space-sm`: 基準 6px
-  - `--pxd-space-md`: 基準 8px
-  - `--pxd-space-lg`: 基準 12px
-  - `--pxd-space-xl`: 基準 16px
-  - `--pxd-space-2xl`: 基準 24px
-- **Semantic Layout Spacing (Generic spacing != Semantic layout spacing)**：
-  - **原則**：通用間距（4/6/8/12/16/24px）提供標準幾何階梯；但語意版面保留真實 UX baseline（15px），絕不為了硬湊通用 scale 而改變 100% 預設外觀。
-  - **語意留白基準 (15px)**：
-    - `--pxd-pane-padding`: 基準 15px (一般容器四周留白)
-    - `--pxd-field-gap`: 基準 15px
-    - `--pxd-section-gap`: 基準 15px
-    - `--pxd-row-gap`: 基準 8px (對齊 space-md)
-  - **計算表現 (Scale 1.0, Density 1.0 = 15px; Compact 0.8 = 12px; Scale 1.2 = 18px; Scale 1.2 + Compact = 14.4px)**。
-  - **Bookmark 樹狀清單語意留白契約 (Single SSOT in `ui-contract.ts`)**：
-    - **Single Source of Truth**：所有 Bookmark 語意間距由 `lib/tokens/ui-contract.ts` 的 TS Runtime 集中派生，元件（`BookmarkPane.vue`、`BookmarkFolderNode.vue`）僅作為純消費者，**嚴格禁止在 scoped CSS 重複定義**以避免雙重 ownership。
-    - **Default Baseline 保障 (density >= 1.0)**：100% 保持原有視覺 baseline，不因 Compact 收斂產生任何退化：
-      - `--pxd-bookmark-folder-header-padding-y`: 12px (`--pxd-space-lg` baseline)
-      - `--pxd-bookmark-row-padding-y`: 6px (`--pxd-space-sm` baseline)
-      - `--pxd-bookmark-folder-body-padding-y`: 6px (`--pxd-space-sm` baseline)
-      - `--pxd-bookmark-tree-gap`: 8px (`--pxd-row-gap` / `--pxd-space-md` baseline)
-    - **Compact Mode 局部階梯收斂 (density < 1.0)**：在不縮小文字、封面 (28px)、圖標與控制項的前提下，有感提升資訊密度：
-      - `--pxd-bookmark-folder-header-padding-y`: 6.4px (收緊一級對齊 space-md 規模，水平保留 space-lg 維護層次)
-      - `--pxd-bookmark-row-padding-y`: 3.2px (收緊對齊 space-xs 規模，單列高度從 38.6px 降至 35.4px)
-      - `--pxd-bookmark-folder-body-padding-y`: 3.2px (收緊對齊 space-xs 規模，左側層級縮排保留 space-lg)
-      - `--pxd-bookmark-tree-gap`: 4.8px (收緊對齊 space-sm 規模，由 `resolveFolderRowGap` 優先解析)
-    - **Comfortable Mode 契約 (density > 1.0)**：依 Default baseline 隨 density 等比放大（14.4px, 7.2px, 7.2px, 9.6px），不被意外破壞。
+- **密度表（Scale 1.0；其他倍率 = 表值 × Scale 後四捨五入）**：
+
+  | Token                                                        | 緊湊       | 標準       | 寬鬆（未開放） |
+  | ------------------------------------------------------------ | ---------- | ---------- | -------------- |
+  | `--pxd-space-xs`                                             | 2          | 4          | 6              |
+  | `--pxd-space-sm`                                             | 4          | 6          | 8              |
+  | `--pxd-space-md`                                             | 6          | 8          | 10             |
+  | `--pxd-space-lg`                                             | 8          | 12         | 16             |
+  | `--pxd-space-xl`                                             | 12         | 16         | 20             |
+  | `--pxd-space-2xl`                                            | 16         | 24         | 28             |
+  | `--pxd-row-gap`                                              | 6          | 8          | 10             |
+  | `--pxd-pane-padding`／`--pxd-field-gap`／`--pxd-section-gap` | 12         | 16         | 20             |
+  | `--pxd-bookmark-folder-header-padding-y`                     | 6          | 12         | 14             |
+  | `--pxd-bookmark-row-padding-y`                               | 2          | 6          | 8              |
+  | `--pxd-bookmark-folder-body-padding-y`                       | 2          | 6          | 8              |
+  | `--pxd-bookmark-tree-gap`                                    | 4          | 8          | 10             |
+  | `--pxd-bookmark-row-min-height`                              | 32         | 30         | 34             |
+  | `--pxd-settings-row-padding-y`                               | 2          | 4          | 6              |
+  | `--control-height-sm`／`default`／`lg`                       | 24／28／36 | 28／32／40 | 28／32／40     |
+
+- **書籤列最小高度只在緊湊模式生效**：列內容本身約 28px（24px 圖示格＋上下內距）；標準與寬鬆模式的內距會把列撐到約 41／45px，表中的 30／34 只是保底，所以緊湊的 32 看起來比標準大並不矛盾。
+- **控制項高度跟著密度**：側欄與擴充浮動面板（相似搜尋、toast）的 `--control-height-*` 依密度查表。例外是嵌在官方頁面上、沿用官網 `.btn` 樣式的按鈕（`HOST_CATEGORY_BUTTON_SPEC`），刻意固定幾何、不隨密度變動。元件要對齊控制項高度時，用 `var(--control-height-*)`，不要寫死 px。
+- **Single Source of Truth**：所有密度相關數值由 `lib/tokens/ui-contract.ts` 集中派生；元件與主題（`trade-skin.css`）只引用 CSS 變數，**嚴格禁止在 scoped CSS 或主題裡寫死**會跟著密度變的列高與留白。
 
 ### 2.1 Scroll End Breathing Room / Content End Space (捲動底端閱讀留白契約)
 
 - **核心差異 (Pane Padding vs Scroll End Space)**：
-  - **Pane Padding (`--pxd-pane-padding`)**：一般容器四周的標準排版留白（基準 15px），受 UI Scale 與 UI Density 共同縮放 (`base * density * scale`)。
+  - **Pane Padding (`--pxd-pane-padding`)**：一般容器四周的標準排版留白（標準 16px），依密度查表後乘 UI Scale。
   - **Scroll End Space (`--pxd-pane-scroll-end-space`)**：專門用於主要滾動容器底部最後一筆內容後方的「閱讀呼吸空間（reading breathing room）」（基準 **72px**），確保滾動到最底部時內容不會緊貼視窗或被底緣遮擋。
 - **計算契約 (Scale-aware, Density-invariant)**：
-  - **UI Scale**：等比例縮放 (`final px = 72px * scale`，100% = 72px, 85% = 61.2px, 120% = 86.4px)。
+  - **UI Scale**：等比例縮放 (`final px = 72px * scale`，四捨五入：100% = 72px, 85% = 61px, 120% = 86px)。
   - **UI Density**：**嚴禁受 Density 影響**（Density-invariant），即使切換至 Compact 0.8，此閱讀空間仍保持 `72px * scale`，避免底端過度擁擠。
   - **無 DOM Spacer**：禁止新增空的 `<div>` spacer 元件，一律透過實際 scroll owner 的 `pb-[var(--pxd-pane-scroll-end-space)]` 達成。
   - **禁止使用 scroll-padding-bottom**：scroll-padding 僅影響 snap/捲動對齊，無法提供真實內容排版留白。
@@ -329,15 +326,15 @@ User-configurable Sidebar workspace width is independent of UI Scale.
 
 | 尺寸類別 / 維度項目                                                            |       允許受 Scale 影響？       | 允許受 Density 影響？ | 契約說明與保護理由                                                                                                                                                               |
 | :----------------------------------------------------------------------------- | :-----------------------------: | :-------------------: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Control 基準高度** (sm/default/lg)                                           |     是 (直接依 Scale 縮放)      |    ❌ **嚴格禁止**    | 高度由 Baseline × Scale 驅動，不做 floor clamp；Density 嚴禁改變高度                                                                                                             |
+| **Control 基準高度** (sm/default/lg)                                           |     是 (直接依 Scale 縮放)      |          是           | 高度由密度表 × Scale 驅動（四捨五入，不做 floor clamp）；緊湊 24／28／36，標準 28／32／40                                                                                        |
 | **Control 內部留白** (Padding X)                                               |               是                |    ❌ **嚴格禁止**    | Component internal geometry 僅由 Component Size × Scale 決定，Density 不得改變按鈕/輸入留白                                                                                      |
 | **Control 內部間距** (Internal Gap)                                            |               是                |    ❌ **嚴格禁止**    | 控制項內部圖標與文字間距由 Component Size × Scale 決定，Density 不得干涉                                                                                                         |
 | **字體大小 (Font Size)**                                                       |               是                |    ❌ **嚴格禁止**    | 防止文字因緊湊排版縮小到低於可辨識極限 (Readability)                                                                                                                             |
 | **圖標幾何尺寸 (SVG size)**                                                    |               是                |    ❌ **嚴格禁止**    | 圖標隨元件規格或 Scale 放大縮小，Density 嚴禁縮放圖標                                                                                                                            |
 | **Form Indicator 基準尺寸** (Checkbox/Radio)                                   |     是 (直接依 Scale 縮放)      |    ❌ **嚴格禁止**    | 幾何由 18px Baseline × Scale 驅動，不做 floor clamp；Density 嚴禁改變尺寸                                                                                                        |
-| **Collection Item 基準尺寸** (sm/default)                                      |     是 (直接依 Scale 縮放)      |    ❌ **嚴格禁止**    | 幾何由 min-height (sm 28/default 32) × Scale 驅動，內部 padding/gap/indicator 隨 Scale 縮放，Density 嚴禁改變                                                                    |
+| **Collection Item 基準尺寸** (sm/default)                                      |     是 (直接依 Scale 縮放)      |     僅 min-height     | min-height 沿用控制項高度（跟著密度表）；內部 padding/gap/indicator 只隨 Scale 縮放，Density 不影響                                                                              |
 | **Trigger / Action 基準幾何** (Generic sm button / DialogClose sm icon-button) |     是 (直接依 Scale 縮放)      |    ❌ **嚴格禁止**    | asChild=false 遵從 Control Profile 規格 (28px × Scale，無 floor clamp)；asChild=true 零注入完全委派；Density 嚴禁改變                                                            |
-| **Layout 留白間距** (Pane/Field/Section/Row/List/Toolbar)                      |               是                |          是           | 真正由 Density 管理的排版留白，計算公式為 `base * density * scale`                                                                                                               |
+| **Layout 留白間距** (Pane/Field/Section/Row/List/Toolbar)                      |               是                |          是           | 依密度查表（整數 px）再乘 Scale 四捨五入                                                                                                                                         |
 | **邊框寬度 (Border Width)**                                                    |              ❌ 否              |    ❌ **嚴格禁止**    | 1px 邊框必須保持實體 1px，避免 Subpixel 渲染失真或消失                                                                                                                           |
 | **焦點環 (Focus Ring)**                                                        |              ❌ 否              |    ❌ **嚴格禁止**    | 鍵盤導航可存取性 (a11y) 指示環必須清晰可見                                                                                                                                       |
 | **滾動條可操作尺寸**                                                           |              ❌ 否              |    ❌ **嚴格禁止**    | Native/Custom scrollbar 必須維持足夠 thumb 抓取寬度 (4px)                                                                                                                        |

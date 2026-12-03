@@ -135,17 +135,17 @@ describe('Sidebar Width and UI Scale Decoupling Runtime Regression', () => {
     expect(tokens120['--control-height-lg']).toBe('48px');
 
     // Navigation rail width changes
-    expect(tokens85['--pxd-sidebar-nav-width']).toBe('42.5px');
+    expect(tokens85['--pxd-sidebar-nav-width']).toBe('43px');
     expect(tokens100['--pxd-sidebar-nav-width']).toBe('50px');
     expect(tokens120['--pxd-sidebar-nav-width']).toBe('60px');
 
     // Collapsed control geometry changes
-    expect(tokens85['--pxd-sidebar-collapsed-width']).toBe('54.4px');
+    expect(tokens85['--pxd-sidebar-collapsed-width']).toBe('54px');
     expect(tokens100['--pxd-sidebar-collapsed-width']).toBe('64px');
-    expect(tokens120['--pxd-sidebar-collapsed-width']).toBe('76.8px');
-    expect(tokens85['--control-height-default']).toBe('27.2px');
+    expect(tokens120['--pxd-sidebar-collapsed-width']).toBe('77px');
+    expect(tokens85['--control-height-default']).toBe('27px');
     expect(tokens100['--control-height-default']).toBe('32px');
-    expect(tokens120['--control-height-default']).toBe('38.4px');
+    expect(tokens120['--control-height-default']).toBe('38px');
   });
 
   it('3. custom resize directly uses visual width 500px, persisting 500 and staying 500px across scale changes', () => {

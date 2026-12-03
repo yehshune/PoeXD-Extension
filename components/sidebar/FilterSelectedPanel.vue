@@ -22,7 +22,7 @@
       >
         <!-- 小區隔大類標題 -->
         <div
-          class="selected-group-header text-[length:var(--pxd-font-caption)] font-bold text-muted-foreground py-[2px] px-[var(--pxd-space-sm)] bg-background border-b border-border mb-[var(--pxd-space-xs)] uppercase tracking-[0.5px]"
+          class="selected-group-header text-[length:var(--pxd-font-caption)] font-medium text-muted-foreground py-[2px] px-[var(--pxd-space-sm)] bg-background border-b border-border mb-[var(--pxd-space-xs)]"
         >
           {{ group.label }}
         </div>
@@ -81,7 +81,7 @@
         v-if="selectedCount === 0"
         class="no-selected-placeholder text-muted-foreground text-center mt-[var(--pxd-space-2xl)] px-[var(--pxd-space-md)] flex flex-col gap-[var(--pxd-space-xs)]"
       >
-        <span class="text-[length:var(--pxd-font-secondary)] italic">{{
+        <span class="text-[length:var(--pxd-font-secondary)]">{{
           t('filterPane.selected.empty')
         }}</span>
         <span class="text-[length:var(--pxd-font-caption)] opacity-75 leading-relaxed">{{

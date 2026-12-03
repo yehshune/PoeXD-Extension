@@ -12,6 +12,7 @@ import {
   tradeVersionProfiles,
 } from '@/utils/trade-context';
 import {
+  getTradeSearchLeagueLabel,
   parseTradeSearchUrl,
   stripLiveSuffix,
   toLiveUrl,
@@ -63,6 +64,17 @@ describe('Trade version context', () => {
     });
     expect(
       parseTradeSearchUrl('https://www.pathofexile.com/trade2/search/poe2/Standard/live'),
+    ).toBeUndefined();
+  });
+
+  it('keeps the original league casing for display', () => {
+    expect(
+      getTradeSearchLeagueLabel(
+        'https://www.pathofexile.com/trade2/search/poe2/HC%20Runes%20of%20Aldur/id',
+      ),
+    ).toBe('HC Runes of Aldur');
+    expect(
+      getTradeSearchLeagueLabel('https://www.pathofexile.com/trade2/search/poe2/Standard/live'),
     ).toBeUndefined();
   });
 

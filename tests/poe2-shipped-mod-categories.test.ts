@@ -23,11 +23,33 @@ describe('shipped PoE 2 mod categories', () => {
     'expedition-tablet',
     'delirium-tablet',
     'ritual-tablet',
+    'irradiated-tablet',
     'abyss-tablet',
     'overseer-tablet',
     'temple-tablet',
+    'relic',
+    'urn-relic',
+    'seal-relic',
+    'amphora-relic',
+    'tapestry-relic',
+    'vase-relic',
+    'coffer-relic',
+    'incense-relic',
+    'diamond',
   ])('ships affixes for %s', (type) => {
     expect(countTiersFor(type)).toBeGreaterThan(0);
+  });
+
+  it('assigns crafted.* trade stat IDs to every liquid emotion tier', () => {
+    const liquidTiers = artifact.tiers.filter((tier) => tier.affinities?.includes('liquid'));
+    expect(liquidTiers.length).toBeGreaterThan(0);
+    for (const tier of liquidTiers) {
+      const ids = tier.ids ?? (tier.id ? [tier.id] : []);
+      expect(ids.length, `${tier.modId} should have trade stat IDs`).toBeGreaterThan(0);
+      for (const id of ids) {
+        expect(id, `${tier.modId} should use crafted. prefix`).toMatch(/^crafted\./);
+      }
+    }
   });
 
   it('only ships categories the sidebar knows how to label', () => {

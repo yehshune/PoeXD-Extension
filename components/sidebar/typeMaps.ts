@@ -546,7 +546,7 @@ const POE2_ARMOUR_KEYS = [
 
 const POE2_ACCESSORY_KEYS = ['amulet', 'ring', 'belt', 'quiver'];
 
-const POE2_JEWEL_FLASK_KEYS = [
+const POE2_JEWEL_KEYS = [
   'jewel',
   'ruby',
   'emerald',
@@ -556,21 +556,13 @@ const POE2_JEWEL_FLASK_KEYS = [
   'time_lost_emerald',
   'time_lost_sapphire',
   'time_lost_diamond',
-  'flask',
-  'life-flask',
-  'mana-flask',
-  'charm',
 ];
 
-const POE2_SPECIAL_KEYS = [
-  'relic',
-  'urn-relic',
-  'amphora-relic',
-  'vase-relic',
-  'seal-relic',
-  'coffer-relic',
-  'tapestry-relic',
-  'incense-relic',
+const POE2_FLASK_KEYS = ['flask', 'life-flask', 'mana-flask', 'charm'];
+
+const POE2_WAYSTONE_KEYS = ['waystone', 'waystone-t1', 'waystone-t2', 'waystone-t3'];
+
+const POE2_TABLET_KEYS = [
   'tablet',
   'breach-tablet',
   'expedition-tablet',
@@ -580,10 +572,18 @@ const POE2_SPECIAL_KEYS = [
   'overseer-tablet',
   'abyss-tablet',
   'temple-tablet',
-  'waystone',
-  'waystone-t1',
-  'waystone-t2',
-  'waystone-t3',
+];
+
+// 依遊戲實際尺寸排列：小型（2 格）→ 中型（3 格）→ 大型（4 格）
+const POE2_RELIC_KEYS = [
+  'relic',
+  'urn-relic',
+  'seal-relic',
+  'amphora-relic',
+  'tapestry-relic',
+  'vase-relic',
+  'coffer-relic',
+  'incense-relic',
 ];
 
 const POE2_GROUPS_BY_LOCALE: Readonly<Record<SupportedUiLocale, CategoryGroup[]>> = {
@@ -591,22 +591,31 @@ const POE2_GROUPS_BY_LOCALE: Readonly<Record<SupportedUiLocale, CategoryGroup[]>
     { groupLabel: '武器', keys: POE2_WEAPON_KEYS },
     { groupLabel: '防具', keys: POE2_ARMOUR_KEYS },
     { groupLabel: '飾品與其他', keys: POE2_ACCESSORY_KEYS },
-    { groupLabel: '珠寶、藥劑與護符', keys: POE2_JEWEL_FLASK_KEYS },
-    { groupLabel: '聖物、石碑與換界石', keys: POE2_SPECIAL_KEYS },
+    { groupLabel: '珠寶', keys: POE2_JEWEL_KEYS },
+    { groupLabel: '藥劑與護符', keys: POE2_FLASK_KEYS },
+    { groupLabel: '換界石', keys: POE2_WAYSTONE_KEYS },
+    { groupLabel: '先驅碑牌', keys: POE2_TABLET_KEYS },
+    { groupLabel: '聖物', keys: POE2_RELIC_KEYS },
   ],
   'zh-CN': [
     { groupLabel: '武器', keys: POE2_WEAPON_KEYS },
     { groupLabel: '防具', keys: POE2_ARMOUR_KEYS },
     { groupLabel: '饰品与其他', keys: POE2_ACCESSORY_KEYS },
-    { groupLabel: '珠宝、药剂与护符', keys: POE2_JEWEL_FLASK_KEYS },
-    { groupLabel: '圣物、碑牌与引路石', keys: POE2_SPECIAL_KEYS },
+    { groupLabel: '珠宝', keys: POE2_JEWEL_KEYS },
+    { groupLabel: '药剂与护符', keys: POE2_FLASK_KEYS },
+    { groupLabel: '引路石', keys: POE2_WAYSTONE_KEYS },
+    { groupLabel: '先驱碑牌', keys: POE2_TABLET_KEYS },
+    { groupLabel: '圣物', keys: POE2_RELIC_KEYS },
   ],
   en: [
     { groupLabel: 'Weapons', keys: POE2_WEAPON_KEYS },
     { groupLabel: 'Armour', keys: POE2_ARMOUR_KEYS },
     { groupLabel: 'Accessories & Offhand', keys: POE2_ACCESSORY_KEYS },
-    { groupLabel: 'Jewels, Flasks & Charms', keys: POE2_JEWEL_FLASK_KEYS },
-    { groupLabel: 'Relics, Tablets & Waystones', keys: POE2_SPECIAL_KEYS },
+    { groupLabel: 'Jewels', keys: POE2_JEWEL_KEYS },
+    { groupLabel: 'Flasks & Charms', keys: POE2_FLASK_KEYS },
+    { groupLabel: 'Waystones', keys: POE2_WAYSTONE_KEYS },
+    { groupLabel: 'Precursor Tablets', keys: POE2_TABLET_KEYS },
+    { groupLabel: 'Relics', keys: POE2_RELIC_KEYS },
   ],
 };
 
@@ -679,6 +688,12 @@ function buildPoe2RowConfigs(locale: SupportedUiLocale): TypeRowConfig[] {
       },
     },
     {
+      mainKey: 'flask',
+      subKeys: isEn
+        ? { 'life-flask': 'Life', 'mana-flask': 'Mana' }
+        : { 'life-flask': '生命', 'mana-flask': '魔力' },
+    },
+    {
       mainKey: 'any-flask',
       subKeys: isEn
         ? { 'life-flask': 'Life', 'mana-flask': 'Mana', charm: 'Charm' }
@@ -719,6 +734,81 @@ function buildPoe2RowConfigs(locale: SupportedUiLocale): TypeRowConfig[] {
               time_lost_emerald: '時迭翠綠碧雲',
               time_lost_sapphire: '時迭藍玉',
               time_lost_diamond: '時迭鑽石',
+            },
+    },
+    {
+      mainKey: 'waystone',
+      subKeys: isEn
+        ? { 'waystone-t1': 'Low', 'waystone-t2': 'Mid', 'waystone-t3': 'Top' }
+        : isCn
+          ? { 'waystone-t1': '低阶', 'waystone-t2': '中阶', 'waystone-t3': '高阶' }
+          : { 'waystone-t1': '低階', 'waystone-t2': '中階', 'waystone-t3': '高階' },
+    },
+    {
+      mainKey: 'tablet',
+      subKeys: isEn
+        ? {
+            'breach-tablet': 'Breach',
+            'expedition-tablet': 'Expedition',
+            'delirium-tablet': 'Delirium',
+            'ritual-tablet': 'Ritual',
+            'irradiated-tablet': 'Irradiated',
+            'overseer-tablet': 'Overseer',
+            'abyss-tablet': 'Abyss',
+            'temple-tablet': 'Temple',
+          }
+        : isCn
+          ? {
+              'breach-tablet': '裂隙',
+              'expedition-tablet': '先祖秘藏',
+              'delirium-tablet': '谵妄',
+              'ritual-tablet': '仪式',
+              'irradiated-tablet': '辐照',
+              'overseer-tablet': '总督',
+              'abyss-tablet': '深渊',
+              'temple-tablet': '神庙',
+            }
+          : {
+              'breach-tablet': '裂痕',
+              'expedition-tablet': '探險',
+              'delirium-tablet': '譫妄',
+              'ritual-tablet': '祭祀',
+              'irradiated-tablet': '輻照',
+              'overseer-tablet': '總督',
+              'abyss-tablet': '深淵',
+              'temple-tablet': '神廟',
+            },
+    },
+    {
+      mainKey: 'relic',
+      subKeys: isEn
+        ? {
+            'urn-relic': 'Urn',
+            'seal-relic': 'Seal',
+            'amphora-relic': 'Amphora',
+            'tapestry-relic': 'Tapestry',
+            'vase-relic': 'Vase',
+            'coffer-relic': 'Coffer',
+            'incense-relic': 'Incense',
+          }
+        : isCn
+          ? {
+              'urn-relic': '骨灰瓮',
+              'seal-relic': '印章',
+              'amphora-relic': '双耳瓶',
+              'tapestry-relic': '挂毯',
+              'vase-relic': '花瓶',
+              'coffer-relic': '宝箱',
+              'incense-relic': '熏香',
+            }
+          : {
+              'urn-relic': '骨灰甕',
+              'seal-relic': '印章',
+              'amphora-relic': '雙耳瓶',
+              'tapestry-relic': '掛毯',
+              'vase-relic': '花瓶',
+              'coffer-relic': '寶箱',
+              'incense-relic': '薰香',
             },
     },
   ];
@@ -785,8 +875,8 @@ export const officialCategoryMapPoe2: Record<string, string> = {
   'map.tablet': 'tablet',
 
   // === 聖物 ===
-  sanctum: 'relic',
   'sanctum.relic': 'relic',
+  sanctum: 'relic',
 };
 
 const POE2_TABLET_SUBCATEGORIES: ReadonlyArray<readonly [string, readonly string[]]> = [

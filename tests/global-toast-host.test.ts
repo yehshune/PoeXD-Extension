@@ -242,23 +242,23 @@ describe('Global Toast Host Contract', () => {
       // Default baseline: scale 1.0 -> sectionTitlePx is 14px
       expect(container.style.getPropertyValue('--pxd-font-section-title')).toBe('14px');
 
-      // Scale 1.2 -> sectionTitlePx is 14 * 1.2 = 16.8px
+      // Scale 1.2 -> 14 * 1.2 = 16.8，字級取到 0.5px -> 17px
       syncToastPreferences({ fontSizeScale: 1.2 });
-      expect(container.style.getPropertyValue('--pxd-font-section-title')).toBe('16.8px');
+      expect(container.style.getPropertyValue('--pxd-font-section-title')).toBe('17px');
 
-      // Scale 0.85 -> 14 * 0.85 = 11.9px
+      // Scale 0.85 -> 14 * 0.85 = 11.9 -> 12px
       syncToastPreferences({ fontSizeScale: 0.85 });
-      expect(container.style.getPropertyValue('--pxd-font-section-title')).toBe('11.9px');
+      expect(container.style.getPropertyValue('--pxd-font-section-title')).toBe('12px');
     });
 
     it('updates spacing on density changes without altering invariant positioning geometry', async () => {
       const container = document.querySelector('poexd-toast-container') as HTMLElement;
       expect(container).not.toBeNull();
 
-      // Density compact (0.8) -> spaceMd (8px) becomes 6.4px
+      // 緊湊密度查表：spaceMd 6px、spaceXl 12px
       syncToastPreferences({ fontSizeScale: 1.0, densityScale: 0.8 });
-      expect(container.style.getPropertyValue('--pxd-space-md')).toBe('6.4px');
-      expect(container.style.getPropertyValue('--pxd-space-xl')).toBe('12.8px');
+      expect(container.style.getPropertyValue('--pxd-space-md')).toBe('6px');
+      expect(container.style.getPropertyValue('--pxd-space-xl')).toBe('12px');
 
       dispatchPoeEvent('poexd-toast', { message: 'Density test' });
       await nextTick();
@@ -280,8 +280,8 @@ describe('Global Toast Host Contract', () => {
 
       const container = document.querySelector('poexd-toast-container') as HTMLElement;
       expect(container.getAttribute('data-poexd-theme')).toBe('catppuccin');
-      expect(container.style.getPropertyValue('--pxd-font-section-title')).toBe('16.8px');
-      expect(container.style.getPropertyValue('--pxd-space-md')).toBe('7.68px'); // 8 * 1.2 * 0.8 = 7.68px
+      expect(container.style.getPropertyValue('--pxd-font-section-title')).toBe('17px');
+      expect(container.style.getPropertyValue('--pxd-space-md')).toBe('7px'); // 緊湊 6px * 1.2 = 7.2 -> 7px
 
       dispatchPoeEvent('poexd-toast', { message: 'Independent Toast' });
       await nextTick();

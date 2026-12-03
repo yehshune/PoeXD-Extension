@@ -205,17 +205,17 @@ describe('Bookmark Menu (Static Contracts & Legacy Cleanup)', () => {
     expect(t100[LAYOUT_TOKENS.coverPickerItemSizeVar]).toBe('56px');
     expect(t100[LAYOUT_TOKENS.coverPickerWidthVar]).toBe('272px');
 
-    // Scale 85% (proportional shrink)
-    expect(t85[LAYOUT_TOKENS.menuMinWidthVar]).toBe('108.8px');
-    expect(t85[LAYOUT_TOKENS.menuSubPreferredWidthVar]).toBe('163.2px');
-    expect(t85[LAYOUT_TOKENS.coverPickerItemSizeVar]).toBe('47.6px');
-    expect(t85[LAYOUT_TOKENS.coverPickerWidthVar]).toBe('231.2px');
+    // Scale 85%（等比縮小，四捨五入到整數 px）
+    expect(t85[LAYOUT_TOKENS.menuMinWidthVar]).toBe('109px');
+    expect(t85[LAYOUT_TOKENS.menuSubPreferredWidthVar]).toBe('163px');
+    expect(t85[LAYOUT_TOKENS.coverPickerItemSizeVar]).toBe('48px');
+    expect(t85[LAYOUT_TOKENS.coverPickerWidthVar]).toBe('231px');
 
-    // Scale 120% (proportional expand)
-    expect(t120[LAYOUT_TOKENS.menuMinWidthVar]).toBe('153.6px');
-    expect(t120[LAYOUT_TOKENS.menuSubPreferredWidthVar]).toBe('230.4px');
-    expect(t120[LAYOUT_TOKENS.coverPickerItemSizeVar]).toBe('67.2px');
-    expect(t120[LAYOUT_TOKENS.coverPickerWidthVar]).toBe('326.4px');
+    // Scale 120%（等比放大，四捨五入到整數 px）
+    expect(t120[LAYOUT_TOKENS.menuMinWidthVar]).toBe('154px');
+    expect(t120[LAYOUT_TOKENS.menuSubPreferredWidthVar]).toBe('230px');
+    expect(t120[LAYOUT_TOKENS.coverPickerItemSizeVar]).toBe('67px');
+    expect(t120[LAYOUT_TOKENS.coverPickerWidthVar]).toBe('326px');
 
     // Density Invariant
     expect(tCompact[LAYOUT_TOKENS.menuMinWidthVar]).toBe(t100[LAYOUT_TOKENS.menuMinWidthVar]);

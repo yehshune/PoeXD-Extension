@@ -26,7 +26,7 @@ import {
   type StatFilterBound,
   type StatGroupType,
 } from '@/utils/trade-query-tuning';
-import { isTradeSearchFormUrl } from '@/utils/trade-search-identity';
+import { getTradeSearchLeagueLabel, isTradeSearchFormUrl } from '@/utils/trade-search-identity';
 import type { CriteriaOverlayManager } from '@/entrypoints/content/logic/criteria-overlay-manager';
 import { t } from '@/utils/i18n';
 
@@ -153,7 +153,7 @@ export function useTradeSearchPreview<
           loading: false,
           gameVersion: decoded.gameVersion,
           ...realm,
-          league: decoded.league,
+          league: getTradeSearchLeagueLabel(url) ?? decoded.league,
           meta,
           criteria: criteriaFromTradeQuery(decoded.query),
         };

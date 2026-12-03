@@ -96,9 +96,9 @@ describe('folder icons catalog & helpers', () => {
     expect(s100[LAYOUT_TOKENS.folderIconSlotHeightVar]).toBe('24px');
     expect(s100[LAYOUT_TOKENS.folderIconPickerPanelHeightVar]).toBe('264px');
 
-    expect(s085[LAYOUT_TOKENS.folderIconSlotWidthVar]).toBe('27.2px');
-    expect(s120[LAYOUT_TOKENS.folderIconSlotWidthVar]).toBe('38.4px');
-    expect(s120[LAYOUT_TOKENS.folderIconPickerPanelHeightVar]).toBe('316.8px');
+    expect(s085[LAYOUT_TOKENS.folderIconSlotWidthVar]).toBe('27px');
+    expect(s120[LAYOUT_TOKENS.folderIconSlotWidthVar]).toBe('38px');
+    expect(s120[LAYOUT_TOKENS.folderIconPickerPanelHeightVar]).toBe('317px');
 
     expect(sCompact[LAYOUT_TOKENS.folderIconSlotWidthVar]).toBe(
       s100[LAYOUT_TOKENS.folderIconSlotWidthVar],

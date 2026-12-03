@@ -164,7 +164,7 @@ function resetPickerFilters(): void {
         <button
           v-if="optionByKey.get(cond.key) && hasVisibleTiers(optionByKey.get(cond.key)!)"
           type="button"
-          class="shrink-0 cursor-pointer rounded-sm border border-primary/30 bg-primary/15 px-[5px] py-px text-[length:var(--pxd-font-micro)] font-semibold leading-tight text-primary hover:bg-primary/25"
+          class="shrink-0 cursor-pointer rounded-sm border border-primary/30 bg-primary/15 px-1.5 py-px text-[length:var(--pxd-font-micro)] font-semibold leading-tight text-primary hover:bg-primary/25"
           data-board-mod-chip-tier
           @click="cycleConditionTier(cond)"
         >
@@ -249,7 +249,7 @@ function resetPickerFilters(): void {
           v-for="mode in BOARD_MOD_QUICK_FILTERS"
           :key="mode"
           type="button"
-          class="cursor-pointer rounded-sm border px-[var(--pxd-space-sm)] py-[3px] text-[length:var(--pxd-font-micro)] font-medium leading-tight transition-colors"
+          class="cursor-pointer rounded-sm border px-[var(--pxd-space-sm)] py-0.5 text-[length:var(--pxd-font-micro)] font-medium leading-tight transition-colors"
           :class="
             quickFilter === mode
               ? 'border-primary bg-primary text-primary-foreground'
@@ -313,12 +313,12 @@ function resetPickerFilters(): void {
                 <span class="flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
                   <span
                     v-if="categoryLabel(opt.category)"
-                    class="rounded-sm border border-border px-[5px] py-px text-[length:var(--pxd-font-micro)] leading-tight text-muted-foreground"
+                    class="rounded-sm border border-border px-1.5 py-px text-[length:var(--pxd-font-micro)] leading-tight text-muted-foreground"
                   >
                     {{ categoryLabel(opt.category) }}
                   </span>
                   <span
-                    class="rounded-sm px-[5px] py-px text-[length:var(--pxd-font-micro)] font-medium leading-tight"
+                    class="rounded-sm px-1.5 py-px text-[length:var(--pxd-font-micro)] font-medium leading-tight"
                     :class="
                       opt.isHybrid ? 'bg-muted text-muted-foreground' : 'bg-primary/15 text-primary'
                     "
@@ -344,7 +344,7 @@ function resetPickerFilters(): void {
               >
                 <button
                   type="button"
-                  class="cursor-pointer rounded-sm border px-[6px] py-[3px] text-[length:var(--pxd-font-micro)] leading-tight tabular-nums transition-colors"
+                  class="cursor-pointer rounded-sm border px-1.5 py-0.5 text-[length:var(--pxd-font-micro)] leading-tight tabular-nums transition-colors"
                   :class="
                     isTierSelected(opt.key, undefined)
                       ? 'border-primary bg-primary text-primary-foreground'
@@ -360,7 +360,7 @@ function resetPickerFilters(): void {
                   :key="cap"
                   type="button"
                   :disabled="opt.tierCounts[cap] === 0"
-                  class="rounded-sm border px-[6px] py-[3px] text-[length:var(--pxd-font-micro)] leading-tight tabular-nums transition-colors"
+                  class="rounded-sm border px-1.5 py-0.5 text-[length:var(--pxd-font-micro)] leading-tight tabular-nums transition-colors"
                   :class="
                     isTierSelected(opt.key, cap)
                       ? 'cursor-pointer border-primary bg-primary text-primary-foreground'

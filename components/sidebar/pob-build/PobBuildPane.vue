@@ -468,12 +468,11 @@
                   <div
                     data-pob-build-row
                     :data-done="row.done ? 'true' : 'false'"
+                    :data-preview="isPreviewPinned(build.id, row.key) ? 'true' : undefined"
                     :class="[
-                      isPreviewPinned(build.id, row.key)
-                        ? 'bg-primary/12 hover:bg-primary/15 has-[[data-state=open]]:bg-primary/15 shadow-[inset_2px_0_0_var(--primary)]'
-                        : 'hover:bg-muted/40 has-[[data-state=open]]:bg-muted/40',
+                      isPreviewPinned(build.id, row.key) ? SELECTED_ROW_CLASS : IDLE_ROW_CLASS,
                     ]"
-                    class="group/row relative flex items-center gap-[var(--pxd-space-sm)] border-0 border-b border-dashed border-border px-[var(--pxd-space-md)] py-[var(--pxd-bookmark-row-padding-y)] last:border-b-0 transition-colors"
+                    class="group/row relative flex items-center gap-[var(--pxd-space-sm)] border-0 border-b border-border px-[var(--pxd-space-md)] py-[var(--pxd-bookmark-row-padding-y)] last:border-b-0 transition-colors"
                   >
                     <Checkbox
                       :model-value="row.done"
@@ -773,6 +772,7 @@
 </template>
 
 <script lang="ts">
+import { IDLE_ROW_CLASS, SELECTED_ROW_CLASS } from '../row-state-classes';
 import {
   computed,
   defineComponent,
@@ -1096,6 +1096,8 @@ export default defineComponent({
     });
 
     return {
+      SELECTED_ROW_CLASS,
+      IDLE_ROW_CLASS,
       t,
       NAME_MAX_LENGTH: POB_BUILD_NAME_MAX_LENGTH,
       isLoading: builds.isLoading,

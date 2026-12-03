@@ -346,6 +346,22 @@ describe('official category structured query resolver', () => {
       option: 'heistequipment.heistweapon',
       mainCategory: 'heist_gear',
     });
+    expect(resolveOfficialCategoryOption('poe2', 'urn-relic')).toEqual({
+      option: 'sanctum.relic',
+      mainCategory: 'relic',
+    });
+    expect(resolveOfficialCategoryOption('poe2', 'breach-tablet')).toEqual({
+      option: 'map.tablet',
+      mainCategory: 'tablet',
+    });
+    expect(resolveOfficialCategoryOption('poe2', 'waystone-t3')).toEqual({
+      option: 'map.waystone',
+      mainCategory: 'waystone',
+    });
+    expect(resolveOfficialCategoryOption('poe2', 'life-flask')).toEqual({
+      option: 'flask.life',
+      mainCategory: 'life-flask',
+    });
     expect(resolveOfficialCategoryOption('poe1', 'nonexistent_type')).toBeNull();
   });
 

@@ -439,7 +439,7 @@ function renderSocketBadge(doc: Document, row: Element, stats: NormalizedItemSta
   setLabeledValue(
     socketSpan,
     t('normalizer.stat.socketPotential'),
-    `${stats.socketsCount}➔${analysis.targetSockets}${t('normalizer.stat.socketsUnit')}`,
+    `${stats.socketsCount}→${analysis.targetSockets}${t('normalizer.stat.socketsUnit')}`,
     'colourDefault',
     doc,
   );
@@ -511,7 +511,7 @@ function renderInlinePopupOverrides(doc: Document, row: Element, stats: Normaliz
 
     const arrow = doc.createElement('span');
     arrow.className = 'poexd-inline-arrow';
-    arrow.textContent = '➔';
+    arrow.textContent = '→';
 
     const value = doc.createElement('span');
     value.className = 'poexd-inline-val';

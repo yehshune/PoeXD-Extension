@@ -227,7 +227,7 @@ onBeforeUnmount(stopObserving);
 <template>
   <li
     ref="rowEl"
-    class="pxd-board-item-row group relative border-0 border-b border-dashed border-border last:border-b-0 transition-colors"
+    class="pxd-board-item-row group relative border-0 border-b border-border last:border-b-0 transition-colors"
     :class="expanded ? 'bg-muted/20' : 'hover:bg-muted/40 has-[[data-state=open]]:bg-muted/40'"
     :data-board-entry-id="entry.id"
     :data-board-mark="mark"
@@ -331,7 +331,7 @@ onBeforeUnmount(stopObserving);
             v-if="feeText"
             data-board-entry-fee
             :title="`${t('pinnedItem.meta.fee')}${feeText}`"
-            class="inline-flex max-w-full items-center gap-[3px] overflow-hidden whitespace-nowrap leading-none tabular-nums text-foreground/85"
+            class="inline-flex max-w-full items-center gap-1 overflow-hidden whitespace-nowrap leading-none tabular-nums text-foreground/85"
           >
             <span class="shrink-0 leading-none">{{ t('pinnedItem.meta.fee') }}</span>
             <img

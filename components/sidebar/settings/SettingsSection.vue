@@ -50,7 +50,7 @@ function handleToggleCollapse() {
   >
     <header
       :class="[
-        'flex min-h-[32px] min-w-0 items-center gap-[var(--pxd-space-sm)]',
+        'flex min-h-[var(--control-height-default,32px)] min-w-0 items-center gap-[var(--pxd-space-sm)]',
         collapsible ? 'cursor-pointer select-none' : '',
         isExpanded ? 'border-b border-border/70 pb-[var(--pxd-space-md)]' : '',
       ]"

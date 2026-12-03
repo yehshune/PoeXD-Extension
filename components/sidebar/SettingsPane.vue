@@ -89,7 +89,7 @@
         <div
           v-show="!isSearching"
           data-settings-group-heading="officialPage"
-          class="flex items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-xs)] pt-[var(--pxd-space-lg)] text-[length:var(--pxd-font-micro)] font-semibold tracking-wider text-muted-foreground"
+          class="flex items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-xs)] pt-[var(--pxd-space-lg)] text-[length:var(--pxd-font-micro)] font-medium text-muted-foreground"
         >
           <span class="shrink-0">{{ t('settings.group.officialPage') }}</span>
           <span class="h-px flex-1 bg-border/60" aria-hidden="true" />
@@ -536,7 +536,7 @@
         <div
           v-show="!isSearching"
           data-settings-group-heading="sidebar"
-          class="mt-[var(--pxd-space-sm)] flex items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-xs)] pt-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] font-semibold tracking-wider text-muted-foreground"
+          class="mt-[var(--pxd-space-sm)] flex items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-xs)] pt-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] font-medium text-muted-foreground"
         >
           <span class="shrink-0">{{ t('settings.group.sidebar') }}</span>
           <span class="h-px flex-1 bg-border/60" aria-hidden="true" />

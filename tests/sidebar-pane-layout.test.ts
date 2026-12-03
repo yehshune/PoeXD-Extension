@@ -748,10 +748,10 @@ describe('Sidebar Scroll End Breathing Room contract (--pxd-pane-scroll-end-spac
 
   it('2. scroll-end space scales proportionally with UI Scale', () => {
     const smTokens = createUiRuntimeTokenValues({ scale: 0.85, density: 1.0 });
-    expect(smTokens['--pxd-pane-scroll-end-space']).toBe('61.2px');
+    expect(smTokens['--pxd-pane-scroll-end-space']).toBe('61px');
 
     const lgTokens = createUiRuntimeTokenValues({ scale: 1.2, density: 1.0 });
-    expect(lgTokens['--pxd-pane-scroll-end-space']).toBe('86.4px');
+    expect(lgTokens['--pxd-pane-scroll-end-space']).toBe('86px');
   });
 
   it('3. scroll-end space is density invariant (identical between default and compact)', () => {

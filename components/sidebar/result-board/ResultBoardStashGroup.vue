@@ -58,7 +58,7 @@ const warnings = computed(() => {
 
 <template>
   <div
-    class="flex flex-col border-0 border-t border-dashed border-border first:border-t-0"
+    class="flex flex-col border-0 border-t border-border first:border-t-0"
     data-board-stash-group
     :data-board-stash-name="group.stashName ?? ''"
   >

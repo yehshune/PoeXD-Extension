@@ -196,7 +196,7 @@ const allSold = computed(
           <span v-if="distinctAccount && seller.priceRange" aria-hidden="true">·</span>
           <span
             v-if="seller.priceRange"
-            class="inline-flex shrink-0 items-center gap-[3px] tabular-nums"
+            class="inline-flex shrink-0 items-center gap-1 tabular-nums"
             data-board-seller-price-range
           >
             <span>{{ t('resultBoard.seller.unitPrice') }}</span>
@@ -241,7 +241,7 @@ const allSold = computed(
           >{{ t('resultBoard.seller.instantCount', { count: seller.instantBuyoutCount }) }}</span
         >
         <span
-          class="inline-flex items-center gap-[3px] text-[length:var(--pxd-font-caption)] font-medium text-foreground/85 tabular-nums"
+          class="inline-flex items-center gap-1 text-[length:var(--pxd-font-caption)] font-medium text-foreground/85 tabular-nums"
           data-board-seller-total
         >
           <span>{{ totalPrefix }}</span>

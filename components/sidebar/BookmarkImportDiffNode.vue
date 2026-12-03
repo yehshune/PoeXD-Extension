@@ -106,7 +106,7 @@
 
       <div
         v-if="node.folders.length === 0 && displayedBookmarks.length === 0"
-        class="py-[var(--pxd-space-xs)] pr-[var(--pxd-space-sm)] pl-[var(--pxd-space-lg)] text-[length:var(--pxd-font-secondary)] text-muted-foreground/60 italic"
+        class="py-[var(--pxd-space-xs)] pr-[var(--pxd-space-sm)] pl-[var(--pxd-space-lg)] text-[length:var(--pxd-font-secondary)] text-muted-foreground/60"
       >
         {{ t('bookmarkImport.diff.empty') }}
       </div>

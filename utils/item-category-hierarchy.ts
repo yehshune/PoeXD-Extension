@@ -33,6 +33,7 @@ export const SUBTYPE_SPLIT_PARENTS: ReadonlySet<string> = new Set([
   'abyss_jewel',
   'heist_equipment',
   'viscera',
+  'relic',
   ...VIRTUAL_CONTAINER_PARENT_TYPES,
 ]);
 

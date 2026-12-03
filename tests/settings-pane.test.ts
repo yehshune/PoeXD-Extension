@@ -625,15 +625,15 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     const tokens100 = createUiRuntimeTokenValues({ scale: 1.0 });
     const tokens120 = createUiRuntimeTokenValues({ scale: 1.2 });
 
-    expect(tokens85['--control-height-sm']).toBe('23.8px');
+    expect(tokens85['--control-height-sm']).toBe('24px');
     expect(tokens100['--control-height-sm']).toBe('28px');
-    expect(tokens120['--control-height-sm']).toBe('33.6px');
+    expect(tokens120['--control-height-sm']).toBe('34px');
 
-    expect(tokens85['--control-font-sm']).toBe('10.2px');
+    expect(tokens85['--control-font-sm']).toBe('10px');
     expect(tokens100['--control-font-sm']).toBe('12px');
-    expect(tokens120['--control-font-sm']).toBe('14.4px');
+    expect(tokens120['--control-font-sm']).toBe('14.5px');
 
-    expect(tokens85['--control-padding-x-sm']).toBe('8.5px');
+    expect(tokens85['--control-padding-x-sm']).toBe('9px');
     expect(tokens100['--control-padding-x-sm']).toBe('10px');
     expect(tokens120['--control-padding-x-sm']).toBe('12px');
 

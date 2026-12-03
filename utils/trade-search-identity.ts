@@ -13,10 +13,7 @@ export function parseTradeSearchUrl(urlValue: string): ParsedTradeSearchIdentity
     if (!isSupportedTradeOrigin(url)) return undefined;
     const path = getSearchPath(url);
     if (!path) return undefined;
-    const league = decodeRepeatedly(path.parts[path.leagueIndex] || '')
-      .trim()
-      .replace(/\s+/g, ' ')
-      .toLowerCase();
+    const league = normalizeLeagueSegment(path.parts[path.leagueIndex]).toLowerCase();
     const searchId = decodeRepeatedly(path.parts[path.leagueIndex + 1] || '').trim();
     if (!league || !searchId || searchId === 'live') return undefined;
     return {
@@ -27,6 +24,26 @@ export function parseTradeSearchUrl(urlValue: string): ParsedTradeSearchIdentity
   } catch {
     return undefined;
   }
+}
+
+/**
+ * 搜尋網址裡聯盟名稱的原始大小寫，給畫面顯示用。
+ * parseTradeSearchUrl 的 league 已轉小寫做比對，不適合直接顯示。
+ */
+export function getTradeSearchLeagueLabel(urlValue: string): string | undefined {
+  if (!parseTradeSearchUrl(urlValue)) return undefined;
+  try {
+    const path = getSearchPath(new URL(urlValue));
+    return path ? normalizeLeagueSegment(path.parts[path.leagueIndex]) || undefined : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function normalizeLeagueSegment(segment: string | undefined): string {
+  return decodeRepeatedly(segment || '')
+    .trim()
+    .replace(/\s+/g, ' ');
 }
 
 /**
