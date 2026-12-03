@@ -266,7 +266,7 @@ onBeforeUnmount(stopObserving);
           v-else-if="entry.icon"
           :src="entry.icon"
           alt=""
-          class="max-h-[68px] max-w-[68px] object-contain"
+          class="max-h-full max-w-full object-contain"
           referrerpolicy="no-referrer"
           draggable="false"
         />

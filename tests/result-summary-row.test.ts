@@ -33,7 +33,13 @@ describe('ResultSummaryRow', () => {
     const boxes = container.querySelectorAll('[data-result-row-icon]');
     expect(boxes).toHaveLength(2);
     expect(boxes[0]!.querySelector('img')?.getAttribute('src')).toBe(ICON);
+    expect(boxes[0]!.getAttribute('data-has-icon')).toBe('true');
+    expect(boxes[0]!.className).toContain('size-[var(--pxd-result-row-icon-size,52px)]');
+    expect(boxes[0]!.className).toContain('border');
+    expect(boxes[0]!.className).toContain('p-[2px]');
     expect(boxes[1]!.querySelector('img')).toBeNull();
+    expect(boxes[1]!.getAttribute('data-has-icon')).toBeNull();
+    expect(boxes[1]!.className).not.toContain('border');
   });
 
   it('puts passed attributes on the clickable row and toggles on click and keys', async () => {

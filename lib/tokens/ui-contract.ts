@@ -176,6 +176,8 @@ export const LAYOUT_TOKENS = Object.freeze({
   // Pinned Item expanded icon frame size (Scale-aware, Density invariant)
   pinnedIconBoxSizePx: 88,
   pinnedIconBoxSizeVar: '--pxd-pinned-icon-box-size',
+  // Collapsed Pinned Item / Result Board icon well size (Scale & Density aware)
+  resultRowIconSizeVar: '--pxd-result-row-icon-size',
   // Similar Item Search floating panel geometry (Scale-aware, Density invariant)
   similarPanelWidthPx: 600,
   similarPanelWidthVar: '--pxd-similar-panel-width',
@@ -248,6 +250,7 @@ export interface DensityGeometry {
    */
   readonly bookmarkRowMinHeight: number;
   readonly settingsRowPaddingY: number;
+  readonly resultRowIconSize: number;
   readonly controlHeight: Readonly<Record<'sm' | 'default' | 'lg', number>>;
 }
 
@@ -270,6 +273,7 @@ export const DENSITY_GEOMETRY_PRESETS: Readonly<Record<UiDensityPreset, DensityG
       bookmarkTreeGap: 4,
       bookmarkRowMinHeight: 32,
       settingsRowPaddingY: 2,
+      resultRowIconSize: 44,
       controlHeight: Object.freeze({ sm: 26, default: 30, lg: 36 }),
     }),
     default: Object.freeze({
@@ -289,6 +293,7 @@ export const DENSITY_GEOMETRY_PRESETS: Readonly<Record<UiDensityPreset, DensityG
       bookmarkTreeGap: 8,
       bookmarkRowMinHeight: 30,
       settingsRowPaddingY: 4,
+      resultRowIconSize: 52,
       controlHeight: Object.freeze({ sm: 28, default: 32, lg: 40 }),
     }),
     comfortable: Object.freeze({
@@ -308,6 +313,7 @@ export const DENSITY_GEOMETRY_PRESETS: Readonly<Record<UiDensityPreset, DensityG
       bookmarkTreeGap: 10,
       bookmarkRowMinHeight: 34,
       settingsRowPaddingY: 6,
+      resultRowIconSize: 52,
       controlHeight: Object.freeze({ sm: 28, default: 32, lg: 40 }),
     }),
   });
@@ -800,6 +806,7 @@ export function createUiRuntimeTokenValues(
     [LAYOUT_TOKENS.controlHeightSmVar]: space(geometry.controlHeight.sm),
     [LAYOUT_TOKENS.controlHeightDefaultVar]: space(geometry.controlHeight.default),
     [LAYOUT_TOKENS.controlHeightLgVar]: space(geometry.controlHeight.lg),
+    [LAYOUT_TOKENS.resultRowIconSizeVar]: space(geometry.resultRowIconSize),
 
     // 3.5 Form Indicator Tokens (Checkbox / Radio)
     [FORM_INDICATOR_SPECS.checkbox.sizeVar]: px(

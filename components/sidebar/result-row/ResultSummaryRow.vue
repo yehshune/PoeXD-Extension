@@ -115,7 +115,7 @@ const buttonAttrs = computed(() => {
       v-bind="buttonAttrs"
       role="button"
       tabindex="0"
-      class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-md)] py-[var(--pxd-space-lg)] pl-[var(--pxd-space-md)] pr-[var(--pxd-space-sm)] outline-none focus-visible:ring-1 focus-visible:ring-ring"
+      class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] pl-[var(--pxd-space-md)] pr-[var(--pxd-space-sm)] outline-none focus-visible:ring-1 focus-visible:ring-ring"
       :aria-expanded="false"
       @click="emit('toggle')"
       @keydown.enter.self.prevent="emit('toggle')"
@@ -125,8 +125,10 @@ const buttonAttrs = computed(() => {
         <slot name="leading" />
       </span>
       <span
-        class="flex size-[var(--control-height-lg)] shrink-0 items-center justify-center"
+        class="flex size-[var(--pxd-result-row-icon-size,52px)] shrink-0 items-center justify-center overflow-hidden"
+        :class="icon ? 'rounded-sm border border-border/50 bg-black/55 p-[2px]' : ''"
         data-result-row-icon
+        :data-has-icon="icon ? 'true' : undefined"
       >
         <img
           v-if="icon"

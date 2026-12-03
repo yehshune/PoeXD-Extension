@@ -86,12 +86,12 @@ const LOCAL_STYLE = `
     background: transparent !important;
     margin: 0 auto;
   }
-  /* 正規化所有官方物品格子尺寸（1x1 ~ 2x4），確保在 88px 圖片框內皆完整置中不裁切插槽 */
-  #trade .row[data-part='icon'] .newItemContainer.iW1.iH1 { zoom: 1.0; }
-  #trade .row[data-part='icon'] .newItemContainer.iW2:not(.iH2):not(.iH3):not(.iH4) { zoom: 0.68; }
-  #trade .row[data-part='icon'] .newItemContainer.iH2 { zoom: 0.68; }
-  #trade .row[data-part='icon'] .newItemContainer.iH3 { zoom: 0.46; }
-  #trade .row[data-part='icon'] .newItemContainer.iH4 { zoom: 0.34; }
+  /* 正規化所有官方物品格子尺寸（1x1 ~ 2x4）：1×1 維持原圖 1:1 銳利不放大，其餘依 --pxd-ui-scale 填滿 88px 框且上限 1 避免放大模糊 */
+  #trade .row[data-part='icon'] .newItemContainer.iW1.iH1 { zoom: 1; }
+  #trade .row[data-part='icon'] .newItemContainer.iW2:not(.iH2):not(.iH3):not(.iH4) { zoom: min(1, calc(0.8 * var(--pxd-ui-scale, 1))); }
+  #trade .row[data-part='icon'] .newItemContainer.iH2 { zoom: min(1, calc(0.8 * var(--pxd-ui-scale, 1))); }
+  #trade .row[data-part='icon'] .newItemContainer.iH3 { zoom: min(1, calc(0.54 * var(--pxd-ui-scale, 1))); }
+  #trade .row[data-part='icon'] .newItemContainer.iH4 { zoom: min(1, calc(0.41 * var(--pxd-ui-scale, 1))); }
   #trade .row:not([data-part='icon']) .newItemContainer.iH2 { zoom: 0.78; }
   #trade .row:not([data-part='icon']) .newItemContainer.iH3 { zoom: 0.56; }
   #trade .row:not([data-part='icon']) .newItemContainer.iH4 { zoom: 0.46; }
@@ -174,8 +174,13 @@ const LOCAL_STYLE = `
   #trade .row[data-fallback] > .left .icon img {
     display: block; width: auto; height: auto; max-width: 140px; max-height: 88px; margin: 0;
   }
+  #trade .row[data-part='icon'][data-fallback] > .left .newItemContainer,
+  #trade .row[data-part='icon'][data-fallback] > .left .iconContainer,
+  #trade .row[data-part='icon'][data-fallback] > .left .icon {
+    width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+  }
   #trade .row[data-part='icon'][data-fallback] > .left .icon img {
-    max-width: 68px; max-height: 68px; object-fit: contain;
+    max-width: 100%; max-height: 100%; object-fit: contain;
   }
 
   #trade .row[data-collapsed] .item-popup__content,
