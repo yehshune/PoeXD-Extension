@@ -521,7 +521,7 @@
 
 :host([data-poexd-theme]) [data-settings-section] > header,
 [data-poexd-theme] [data-settings-section] > header {
-  padding: 0 var(--pxd-space-md);
+  padding: 0 var(--pxd-space-lg);
   border: 0;
   background-color: var(--pxd-o-cell-hover);
   transition: background-color 150ms;
@@ -532,11 +532,17 @@
   background-color: var(--pxd-o-ctl);
 }
 
-/* 框內留 4px，格子不貼框線 */
+/* 框內比照 SettingsSection 原始內距（左右 --pxd-space-lg、上下 --pxd-space-md），讓所有子區塊對齊標題、不貼框線 */
 :host([data-poexd-theme]) [data-settings-section] > header + div,
 [data-poexd-theme] [data-settings-section] > header + div {
   margin-top: 0;
-  padding: var(--pxd-space-xs) var(--pxd-space-xs) var(--pxd-space-xs);
+  padding: var(--pxd-space-md) var(--pxd-space-lg);
+}
+
+/* divided 區塊的子項自帶 py-[var(--pxd-space-md)]、末項 pb-[var(--pxd-space-xs)]，上內距改為 --pxd-space-xs 讓上下對稱 */
+:host([data-poexd-theme]) [data-settings-section] > header + div.divide-y,
+[data-poexd-theme] [data-settings-section] > header + div.divide-y {
+  padding-top: var(--pxd-space-xs);
 }
 
 /* 跳轉高亮：用校準後的主色標記（--pxd-o-mark）加粗外框與外圈柔光，並淡染標題列，避免亮色主題下 1px 框線與 --pxd-o-divider 混在一起 */
@@ -609,9 +615,12 @@
   color: var(--pxd-o-tab-fg);
 }
 
-/* 設定列：與書籤列一致採透明底、滑過亮一階；標籤靠左、控制項貼右（不切中縫，也不強留右側最小寬度以免擠壓長標籤） */
+/* 設定列：與書籤列一致採透明底、滑過亮一階；標籤靠左、控制項貼右（不切中縫，也不強留右側最小寬度以免擠壓長標籤）。
+ * 外層 header + div 已有左右 --pxd-space-lg，這裡以負 margin＋等寬 padding 讓滑過底色略微外擴但不貼框線，文字仍與標題及堆疊區塊齊平 */
 :host([data-poexd-theme]) [data-settings-row] > .justify-between,
 [data-poexd-theme] [data-settings-row] > .justify-between {
+  margin-inline: calc(var(--pxd-space-sm) * -1);
+  padding-inline: var(--pxd-space-sm);
   column-gap: var(--pxd-space-md);
   background-color: transparent;
   transition: background-color 150ms;
@@ -629,18 +638,13 @@
   flex: 1 1 auto;
   align-self: stretch;
   align-items: center;
-  padding: var(--pxd-settings-row-padding-y) var(--pxd-space-md);
+  padding: var(--pxd-settings-row-padding-y) 0;
   background-color: transparent;
 }
 
 :host([data-poexd-theme]) [data-settings-row-layout='stack'] [data-settings-row-lead],
 [data-poexd-theme] [data-settings-row-layout='stack'] [data-settings-row-lead] {
   padding: 2px 0;
-}
-
-:host([data-poexd-theme]) [data-settings-row] > .justify-between > [data-settings-row-lead],
-[data-poexd-theme] [data-settings-row] > .justify-between > [data-settings-row-lead] {
-  padding-right: 0;
 }
 
 :host([data-poexd-theme]) [data-settings-row] > .justify-between > [data-settings-row-lead] + div,
@@ -650,7 +654,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--pxd-space-xs);
-  padding: 2px var(--pxd-space-md) 2px 0;
+  padding: 2px 0;
 }
 
 :host([data-poexd-theme]) [data-settings-row-lead] > div > div:first-child > :is(label, span),
