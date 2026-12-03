@@ -263,7 +263,7 @@ export const ZH_TW_MESSAGES = {
   'settings.marketTranslation.refresh.failed': '無法取得官方漢化資料，仍保留既有快取',
   'settings.dataUpdate.label': '遊戲資料更新',
   'settings.dataUpdate.tooltip':
-    '遊戲改版後，不必等擴充發新版，就能自動取得較新的物品名稱、詞綴與階級資料；只在開啟市集頁時檢查，最多每 6 小時一次。關閉後會刪除已下載的資料，改用內建資料',
+    '遊戲改版後，不必等擴充發新版，就能自動取得較新的物品名稱、詞綴與階級資料；只在開啟市集頁時檢查，最多每 6 小時一次。關閉後改用內建資料，已下載的資料會在一天內刪除',
   'settings.dataUpdate.keywords': '資料 更新 改版 翻譯 內建資料',
   'settings.dataUpdate.game.poe1': 'PoE 1',
   'settings.dataUpdate.game.poe2': 'PoE 2',

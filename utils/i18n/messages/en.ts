@@ -275,7 +275,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Could not fetch official translation data; keeping existing cache',
   'settings.dataUpdate.label': 'Game data updates',
   'settings.dataUpdate.tooltip':
-    'After a game patch, get newer item names, mods and tiers without waiting for an extension release. Checked only when a trade page opens, at most every 6 hours. Turning this off deletes downloaded data and uses the built-in data',
+    'After a game patch, get newer item names, mods and tiers without waiting for an extension release. Checked only when a trade page opens, at most every 6 hours. Turning this off switches back to the built-in data and deletes downloaded data within a day',
   'settings.dataUpdate.keywords': 'data update patch translation built-in',
   'settings.dataUpdate.game.poe1': 'PoE 1',
   'settings.dataUpdate.game.poe2': 'PoE 2',

@@ -29,11 +29,12 @@ Bundled Data reaches users only with an extension release (ADR-0013), so after a
   - The manifest carries `manifestVersion: 1`, `generatedAt`, an optional `minExtensionVersion`, `batches[id] = { builtAt, patch, schemaVersion }` and `files[path] = { batch, sha256, bytes }`. Each file is served at `blobs/<sha256>.json`. The first Data Update `schemaVersion` is 1.
   - Bundled Data records each game batch's `builtAt` and `patch` in `data-source.json`, so the extension can compare a Data Update with what it ships.
   - An extension that cannot read a batch skips it silently. The settings page says newer data needs an update.
-  - A Data Update is used only when it is newer than the batch's Bundled Data. After an extension update ships newer Bundled Data, older Data Updates are dropped.
+  - A Data Update is used only when it is newer than the batch's Bundled Data, compared by patch first and by `builtAt` when the patches are equal or missing. After an extension update ships newer Bundled Data, older Data Updates are dropped when the service worker starts.
   - Raising `minExtensionVersion` is the kill switch for an extension version that mishandles Data Updates.
 - **Fetching.**
   - Only the background service worker fetches, and never while a Trade page is loading.
-  - A check runs when the service worker starts, or when a Trade page of a game version opens, if the last check for that game version is more than 6 hours old. There is no periodic timer, so users who are not trading generate no requests.
+  - A check runs when a Trade page of a game version finishes its initial load, if the last successful check for that game version is more than 6 hours old. A check where no mirror answers does not count, so the next Trade page tries again. There is no periodic timer, so users who are not trading generate no requests. The service worker start does not check, because the worker is usually woken by a Trade page that is still loading; it only drops superseded Data Updates and expired files.
+  - Each request times out after 30 seconds, so a hung connection cannot block the status shown in Settings or a reset queued behind it.
   - It downloads every locale of a batch, and only for game versions whose Trade page the user has opened. A file whose sha256 is already stored is not downloaded again.
   - Every locale, not just the Display Locale plus `en`, because the locales a page reads depend on the page: the `auto` Display Locale follows the realm, and Market Translation reads another locale's wording. With only some locales downloaded, a page could read new `mods-tiers.json` with old `stats.json` from Bundled Data, which breaks the index alignment. The cost is about 1.2 MB (`poe1/game`) and 0.8 MB (`poe2/game`) more per full update.
   - Downloaded files go to `chrome.storage.local`. The index that activates a batch is written last, so a failed update never activates a partial batch.
@@ -41,11 +42,11 @@ Bundled Data reaches users only with an extension release (ADR-0013), so after a
 - **Reading.**
   - A Data Update takes Bundled Data's place in every existing fallback chain: Live Trade Data → Market Translation cache → Data Update → Bundled Data. Features and the Trade Label Resolver do not know it exists.
   - A batch is active only when every one of its files has arrived and passed validation. Otherwise the whole batch reads Bundled Data, so files from different publishes are never mixed, for example `en` from one publish and `zh-TW` from another.
-  - A page reads the index once and keeps that snapshot until it reloads, so a Data Update activated while a page is open never mixes with files the page already read. The previous publish's files are kept until the next update for the same reason. A new Data Update takes effect when the Trade page reloads.
+  - A page reads the index once and keeps that snapshot until it reloads, so a Data Update activated while a page is open never mixes with files the page already read. For the same reason, files that the index no longer references are deleted only 24 hours after they were replaced or reset; a page that would otherwise lose a file mid-session has to fall back to Bundled Data for it, which can break index alignment. A new Data Update takes effect when the Trade page reloads.
 - **Permissions and privacy.**
   - No new permission. `unlimitedStorage` is already declared. No `host_permissions` entry is needed, because the data is public and served with CORS, so Chrome does not disable the extension on update.
   - `PRIVACY.md` names Cloudflare (Workers) and GitHub Pages and says they see the user's IP address.
-  - Turning the setting off deletes downloaded Data Updates. "還原內建資料" clears them once.
+  - Turning the setting off returns to Bundled Data at once, and the downloaded files are deleted within a day (see Reading). "還原內建資料" does the same once.
   - Settings shows each batch's source and patch, with a "立即檢查" button.
 
 ## Considered Options

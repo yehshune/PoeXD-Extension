@@ -28,9 +28,9 @@ export interface DataUpdateIndex {
   batches: Record<string, ActiveBatch>;
 }
 
-const SHA256 = /^[0-9a-f]{64}$/;
+export const SHA256 = /^[0-9a-f]{64}$/;
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function parseActiveBatch(value: unknown): ActiveBatch | null {

@@ -101,6 +101,9 @@ function memoryStorage() {
   };
 }
 
+const blobCount = (memory: ReturnType<typeof memoryStorage>) =>
+  [...memory.data.keys()].filter((key) => key.startsWith('dataUpdate:blob:')).length;
+
 function setup(sites: Record<string, Map<string, Reply>>, overrides: Partial<DataUpdateDeps> = {}) {
   const mirrors = fakeMirrors(sites);
   const memory = memoryStorage();
@@ -275,14 +278,122 @@ describe('Data Update', () => {
     expect(requests).toEqual([`${PRIMARY}/manifest.json`, `${PRIMARY}/blobs/${changedHash}.json`]);
   });
 
-  it('reset deletes every stored Data Update and returns to Bundled Data', async () => {
-    const { dataUpdate, memory } = setup({ [PRIMARY]: publish() });
+  it('reset returns to Bundled Data at once and deletes the files after a grace period', async () => {
+    const { dataUpdate, memory, advance } = setup({ [PRIMARY]: publish() });
     await dataUpdate.check({ gameVersion: 'poe1' });
 
     await dataUpdate.reset();
 
     expect((await dataUpdate.status())[0].source).toBe('bundled');
-    expect([...memory.data.keys()].filter((key) => key.startsWith('dataUpdate:'))).toEqual([]);
+    // 已開啟的頁面可能還拿著舊 index，檔案先保留，避免同一頁混用 Data Update 與 Bundled Data
+    expect(blobCount(memory)).toBe(5);
+
+    advance(25 * HOUR);
+    await dataUpdate.prune();
+
+    expect(blobCount(memory)).toBe(0);
+    expect(memory.data.has('dataUpdate:index')).toBe(false);
+  });
+
+  it('can still delete files written by an update that failed before activating', async () => {
+    const memory = memoryStorage();
+    let failIndexWrite = true;
+    const storage = {
+      ...memory.storage,
+      set: async (items: Record<string, unknown>) => {
+        if (failIndexWrite && 'dataUpdate:index' in items) throw new Error('quota');
+        await memory.storage.set(items);
+      },
+    };
+    const { dataUpdate, advance } = setup({ [PRIMARY]: publish() }, { storage });
+
+    expect((await dataUpdate.check({ gameVersion: 'poe1' }))['poe1/game']?.result).toBe('failed');
+    failIndexWrite = false;
+    await dataUpdate.reset();
+    advance(25 * HOUR);
+    await dataUpdate.prune();
+
+    expect(blobCount(memory)).toBe(0);
+  });
+
+  it('does not check while Data Update is turned off', async () => {
+    let enabled = true;
+    const { dataUpdate, requests } = setup(
+      { [PRIMARY]: publish() },
+      { isEnabled: async () => enabled },
+    );
+    enabled = false;
+
+    expect(await dataUpdate.check({ gameVersion: 'poe1', force: true })).toEqual({});
+    expect(requests).toEqual([]);
+  });
+
+  it('retries on the next Trade page when no mirror answered', async () => {
+    const site = new Map<string, Reply>([['/manifest.json', 'network-error']]);
+    const { dataUpdate, advance } = setup({ [PRIMARY]: site, [FALLBACK]: site });
+    await dataUpdate.check({ gameVersion: 'poe1' });
+
+    for (const [path, body] of publish()) site.set(path, body);
+    advance(HOUR);
+
+    expect(await dataUpdate.check({ gameVersion: 'poe1' })).toEqual({
+      'poe1/game': { result: 'updated' },
+    });
+  });
+
+  it('ignores a batch whose builtAt is not a date', async () => {
+    const { dataUpdate, requests } = setup({ [PRIMARY]: publish({ builtAt: 'yesterday' }) });
+
+    expect(await dataUpdate.check({ gameVersion: 'poe1' })).toEqual({});
+    expect(requests.filter((url) => url.includes('/blobs/'))).toEqual([]);
+  });
+
+  it('treats Bundled Data with a later patch as newer whatever the publish time', async () => {
+    const { dataUpdate } = setup(
+      { [PRIMARY]: publish() },
+      {
+        readBundledBatches: async () => ({
+          'poe1/game': { builtAt: '2026-12-01T00:00:00.000Z', patch: '3.30.0.7' },
+        }),
+      },
+    );
+
+    expect(await dataUpdate.check({ gameVersion: 'poe1' })).toEqual({
+      'poe1/game': { result: 'up-to-date' },
+    });
+  });
+
+  it('does not ask for an extension update when the blocked publish is not newer', async () => {
+    const { dataUpdate } = setup({
+      [PRIMARY]: publish({ builtAt: '2026-11-30T00:00:00.000Z', minExtensionVersion: '1.16.0' }),
+    });
+
+    await dataUpdate.check({ gameVersion: 'poe1' });
+
+    expect((await dataUpdate.status())[0].needsExtensionUpdate).toBeUndefined();
+  });
+
+  it('rejects a blob whose size differs from the manifest', async () => {
+    const site = publish();
+    const blobPath = [...site.keys()].find((path) => path.startsWith('/blobs/'))!;
+    site.set(blobPath, `${site.get(blobPath)} `);
+    const { dataUpdate } = setup({ [PRIMARY]: site });
+
+    expect((await dataUpdate.check({ gameVersion: 'poe1' }))['poe1/game']).toEqual({
+      result: 'failed',
+      reason: expect.stringContaining('大小不符'),
+    });
+  });
+
+  it('takes a blob from the other mirror when one serves an HTML page for it', async () => {
+    const primary = publish();
+    const blobPath = [...primary.keys()].find((path) => path.startsWith('/blobs/'))!;
+    primary.set(blobPath, '<!doctype html><title>Just a moment...</title>');
+    const { dataUpdate } = setup({ [PRIMARY]: primary, [FALLBACK]: publish() });
+
+    expect(await dataUpdate.check({ gameVersion: 'poe1' })).toEqual({
+      'poe1/game': { result: 'updated' },
+    });
   });
 
   it('drops a Data Update once the installed Bundled Data is newer', async () => {
@@ -302,11 +413,10 @@ describe('Data Update', () => {
     });
   });
 
-  it('keeps blobs of the current and previous publish and removes older ones', async () => {
+  it('keeps replaced blobs for a grace period and removes them afterwards', async () => {
     const site = publish();
     const { dataUpdate, advance, memory } = setup({ [PRIMARY]: site });
-    const blobKeys = () =>
-      [...memory.data.keys()].filter((key) => key.startsWith('dataUpdate:blob:')).length;
+    const blobKeys = () => blobCount(memory);
     const republish = (builtAt: string, label: string) => {
       for (const [path, body] of publish({ builtAt, files: gameFiles('3.30.0.6', label) })) {
         site.set(path, body);
@@ -321,9 +431,13 @@ describe('Data Update', () => {
     republish('2026-12-13T00:00:00.000Z', 'D');
     await dataUpdate.check({ gameVersion: 'poe1' });
 
-    // 每次只改兩個 stats.json：目前一代 5 個 + 上一代獨有的 2 個
+    // 每次只改兩個 stats.json：目前一代 5 個 + 前兩代各自獨有的 2 個（換下不到 24 小時）
     expect(firstGeneration).toBe(5);
-    expect(blobKeys()).toBe(7);
+    expect(blobKeys()).toBe(9);
+
+    advance(25 * HOUR);
+    await dataUpdate.check({ gameVersion: 'poe1' });
+    expect(blobKeys()).toBe(5);
   });
 
   it('rejects a batch with a file outside its own game directory', async () => {

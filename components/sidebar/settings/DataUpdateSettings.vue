@@ -63,10 +63,11 @@ async function run(
 }
 
 onMounted(() => void run('dataUpdate:status', 'idle'));
-// 關閉時背景會刪除已下載的資料；稍候重新讀取狀態
+// 關閉時直接要求重設並用它回傳的狀態，不必等背景收到 Preference 變更
 watch(
   () => props.enabled,
-  () => void run('dataUpdate:status', 'idle'),
+  (enabled) =>
+    void (enabled ? run('dataUpdate:status', 'idle') : run('dataUpdate:reset', 'resetting')),
 );
 </script>
 

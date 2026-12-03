@@ -265,7 +265,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.marketTranslation.refresh.failed': '无法获取官方汉化数据，仍保留现有缓存',
   'settings.dataUpdate.label': '游戏数据更新',
   'settings.dataUpdate.tooltip':
-    '游戏更新后，无需等待扩展发布新版本，即可自动获取较新的物品名称、词缀与阶级数据；仅在打开市集页时检查，最多每 6 小时一次。关闭后会删除已下载的数据，改用内置数据',
+    '游戏更新后，无需等待扩展发布新版本，即可自动获取较新的物品名称、词缀与阶级数据；仅在打开市集页时检查，最多每 6 小时一次。关闭后改用内置数据，已下载的数据会在一天内删除',
   'settings.dataUpdate.keywords': '数据 更新 版本 翻译 内置数据',
   'settings.dataUpdate.game.poe1': 'PoE 1',
   'settings.dataUpdate.game.poe2': 'PoE 2',
