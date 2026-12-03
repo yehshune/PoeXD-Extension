@@ -21,7 +21,7 @@ const formattedAmount = computed(() =>
 </script>
 
 <template>
-  <span class="inline-flex items-center gap-[3px] tabular-nums">
+  <span class="inline-flex items-center gap-1 tabular-nums">
     <span>{{ formattedAmount }}</span>
     <img
       v-if="display?.icon"

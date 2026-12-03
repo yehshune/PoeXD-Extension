@@ -37,7 +37,7 @@
           <div v-else :class="column.className">
             <div
               v-if="column.title"
-              class="column-title text-[length:var(--pxd-font-secondary)] font-semibold text-muted-foreground py-[var(--pxd-space-xs)] px-[var(--pxd-space-sm)] mb-[var(--pxd-space-sm)] bg-transparent border-b border-border uppercase tracking-[0.5px]"
+              class="column-title text-[length:var(--pxd-font-secondary)] font-medium text-muted-foreground py-[var(--pxd-space-xs)] px-[var(--pxd-space-sm)] mb-[var(--pxd-space-sm)] bg-transparent border-b border-border"
             >
               {{ column.title }}
             </div>

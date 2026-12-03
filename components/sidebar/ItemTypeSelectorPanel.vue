@@ -38,7 +38,7 @@
         class="type-group-section mb-[var(--pxd-space-md)] pb-[var(--pxd-space-sm)] border-b border-border/60"
       >
         <div
-          class="type-group-title text-[length:var(--pxd-font-caption)] font-bold text-muted-foreground mb-[var(--pxd-space-xs)] border-l-2 border-primary pl-[var(--pxd-space-sm)] uppercase"
+          class="type-group-title text-[length:var(--pxd-font-caption)] font-medium text-muted-foreground mb-[var(--pxd-space-xs)] border-l-2 border-primary pl-[var(--pxd-space-sm)]"
         >
           {{ t('filterPane.dialog.recent') }}
         </div>
@@ -80,7 +80,7 @@
             class="type-group-section min-w-0"
           >
             <div
-              class="type-group-title text-[length:var(--pxd-font-secondary)] font-bold text-foreground mb-[var(--pxd-space-xs)] border-l-2 border-primary pl-[var(--pxd-space-sm)] uppercase"
+              class="type-group-title text-[length:var(--pxd-font-secondary)] font-medium text-foreground mb-[var(--pxd-space-xs)] border-l-2 border-primary pl-[var(--pxd-space-sm)]"
             >
               {{ group.groupLabel }}
             </div>

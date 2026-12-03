@@ -439,7 +439,7 @@ function resetAllFilters(): void {
           </p>
           <p
             v-if="readablePriceSummary"
-            class="m-0 flex flex-wrap items-center gap-[3px] text-[length:var(--pxd-font-micro)] text-muted-foreground tabular-nums"
+            class="m-0 flex flex-wrap items-center gap-1 text-[length:var(--pxd-font-micro)] text-muted-foreground tabular-nums"
             data-board-price-summary
           >
             <template v-for="(token, index) in summaryTokens" :key="index">
@@ -564,7 +564,7 @@ function resetAllFilters(): void {
               <SlidersHorizontal />
               <span
                 v-if="modConditions.length > 0"
-                class="absolute -top-1 -right-1 flex min-w-[1.25em] items-center justify-center rounded-full border border-background bg-primary px-[3px] py-px text-[length:var(--pxd-font-micro)] font-bold leading-none text-primary-foreground tabular-nums"
+                class="absolute -top-1 -right-1 flex min-w-[1.25em] items-center justify-center rounded-full border border-background bg-primary px-1 py-px text-[length:var(--pxd-font-micro)] font-bold leading-none text-primary-foreground tabular-nums"
                 data-board-mod-filter-count
               >
                 {{ modConditions.length }}

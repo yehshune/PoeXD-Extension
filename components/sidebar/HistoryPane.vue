@@ -173,8 +173,8 @@
               :data-preview="previewHistory?.id === h.id ? 'true' : undefined"
               :class="
                 previewHistory?.id === h.id || isCurrentEntry(h)
-                  ? 'bg-[color-mix(in_srgb,var(--primary)_12%,var(--card))] hover:bg-[color-mix(in_srgb,var(--primary)_15%,var(--card))] has-[[data-state=open]]:bg-[color-mix(in_srgb,var(--primary)_15%,var(--card))] shadow-[inset_2px_0_0_var(--primary)]'
-                  : 'bg-card hover:bg-[color-mix(in_srgb,var(--muted)_40%,var(--card))] has-[[data-state=open]]:bg-[color-mix(in_srgb,var(--muted)_40%,var(--card))]'
+                  ? SELECTED_ROW_CLASS
+                  : ['bg-card', IDLE_ROW_CLASS]
               "
               class="history-row-item group relative flex items-center justify-between gap-[var(--pxd-space-sm)] rounded-md border border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-secondary)] transition-colors"
               @pointerenter="activateRowActions(h.id)"
@@ -419,6 +419,7 @@
 
 <script lang="ts">
 import { computed, defineComponent, reactive, ref, watch, onMounted, onUnmounted } from 'vue';
+import { IDLE_ROW_CLASS, SELECTED_ROW_CLASS } from './row-state-classes';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
@@ -1151,6 +1152,8 @@ export default defineComponent({
     };
 
     return {
+      SELECTED_ROW_CLASS,
+      IDLE_ROW_CLASS,
       t,
       isLegacyTradeSearchUrl,
       isLiveTradeSearchUrl,

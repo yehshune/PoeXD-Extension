@@ -1261,7 +1261,7 @@ export default defineComponent({
           console.log(
             `[PoeXD Match] ⚡ 透過資料端官方 ID 直接取值:`,
             displayText,
-            '➔ ID:',
+            '→ ID:',
             targetOfficialId,
           );
 

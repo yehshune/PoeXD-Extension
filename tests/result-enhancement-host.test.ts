@@ -474,10 +474,10 @@ describe('ResultEnhancementHost', () => {
     // 驗證行內覆寫、隱藏欄位略過、圖片下方打孔潛力標籤與樣式注入
     const hybridRow = document.querySelector('[data-id="hybrid-armour-1"]')!;
     expect(hybridRow.querySelector('[data-field="ar"] .poexd-inline-override')?.textContent).toBe(
-      '➔642',
+      '→642',
     );
     expect(hybridRow.querySelector('[data-field="ev"] .poexd-inline-override')?.textContent).toBe(
-      '➔585',
+      '→585',
     );
     expect(hybridRow.querySelector('[data-field="es"] .poexd-inline-override')).toBeNull();
     expect(
@@ -493,7 +493,7 @@ describe('ResultEnhancementHost', () => {
     expect(toolbar.querySelector('.poexd-armour-btn')).not.toBeNull();
     toolbar.querySelector<HTMLElement>('.poexd-armour-popover [data-value="def_18"]')!.click();
     expect(hybridRow.querySelector('[data-field="ar"] .poexd-inline-override')?.textContent).toBe(
-      '➔627',
+      '→627',
     );
     expect(hybridRow.querySelectorAll('[data-field="ar"] .poexd-inline-override')).toHaveLength(1);
 
@@ -1057,7 +1057,7 @@ describe('ResultEnhancementHost', () => {
       'Standard',
     );
 
-    // 先在官方結果列啟用「換算價格（高 ➔ 低）」
+    // 先在官方結果列啟用「換算價格（高 → 低）」
     const toolbar = rowTotal!.querySelector('.poexd-total-controls')!;
     toolbar.querySelector<HTMLElement>('.poexd-sort-btn')!.click();
     toolbar.querySelector<HTMLElement>('.poexd-sort-popover [data-value="price_desc"]')!.click();

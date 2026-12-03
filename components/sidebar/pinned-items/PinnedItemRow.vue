@@ -129,7 +129,7 @@ const actionState = computed<PinnedItemTransientState | undefined>(() =>
 <template>
   <li
     ref="rowEl"
-    class="pinned-item-row group relative border-0 border-b border-dashed border-border last:border-b-0 transition-colors"
+    class="pinned-item-row group relative border-0 border-b border-border last:border-b-0 transition-colors"
     :class="[expanded ? 'bg-muted/20' : 'hover:bg-muted/40 has-[[data-state=open]]:bg-muted/40']"
     :data-pinned-item-id="item.id"
     :data-expanded="expanded ? '' : undefined"
@@ -184,7 +184,7 @@ const actionState = computed<PinnedItemTransientState | undefined>(() =>
             v-if="feeText"
             data-pinned-item-fee
             :title="`${t('pinnedItem.meta.fee')}${feeText}`"
-            class="inline-flex max-w-full items-center gap-[3px] overflow-hidden whitespace-nowrap leading-none tabular-nums text-foreground/85"
+            class="inline-flex max-w-full items-center gap-1 overflow-hidden whitespace-nowrap leading-none tabular-nums text-foreground/85"
           >
             <span class="shrink-0 leading-none">{{ t('pinnedItem.meta.fee') }}</span>
             <img

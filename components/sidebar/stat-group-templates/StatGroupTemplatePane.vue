@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { IDLE_ROW_CLASS, SELECTED_ROW_CLASS } from '../row-state-classes';
 import { Eye, Pencil, SlidersHorizontal, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -239,12 +240,10 @@ onMounted(async () => {
           :key="template.id"
           :data-template-id="template.id"
           data-test="stat-group-template-item"
-          class="template-row-item group flex items-center gap-[var(--pxd-space-xs)] border-0 border-b border-dashed border-border px-[var(--pxd-space-md)] py-[var(--pxd-bookmark-row-padding-y)] last:border-b-0 transition-colors"
+          class="template-row-item group flex items-center gap-[var(--pxd-space-xs)] border-0 border-b border-border px-[var(--pxd-space-md)] py-[var(--pxd-bookmark-row-padding-y)] last:border-b-0 transition-colors"
           :class="[
             canDrag ? 'cursor-grab active:cursor-grabbing' : '',
-            preview.activeItem.value?.id === template.id
-              ? 'bg-primary/12 hover:bg-primary/15 shadow-[inset_2px_0_0_var(--primary)]'
-              : 'hover:bg-muted/40',
+            preview.activeItem.value?.id === template.id ? SELECTED_ROW_CLASS : IDLE_ROW_CLASS,
           ]"
         >
           <div

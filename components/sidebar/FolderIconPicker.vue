@@ -194,7 +194,7 @@ const resetAppearance = () => {
           <div class="flex flex-wrap items-center gap-[var(--pxd-space-sm)]">
             <button
               type="button"
-              class="flex size-[var(--pxd-folder-icon-picker-swatch-size,26px)] items-center justify-center rounded-full border text-[length:var(--pxd-font-secondary)] transition-transform hover:scale-105"
+              class="flex size-[var(--pxd-folder-icon-picker-swatch-size,26px)] items-center justify-center rounded-full border text-[length:var(--pxd-font-secondary)] transition-colors hover:border-foreground/50"
               :class="
                 !normalizedColor
                   ? 'border-primary ring-1 ring-primary bg-muted text-foreground'
@@ -209,7 +209,7 @@ const resetAppearance = () => {
               v-for="c in FOLDER_COLORS"
               :key="c.id"
               type="button"
-              class="size-[var(--pxd-folder-icon-picker-swatch-size,26px)] rounded-full border transition-transform hover:scale-105"
+              class="size-[var(--pxd-folder-icon-picker-swatch-size,26px)] rounded-full border transition-colors hover:border-foreground/50"
               :style="{ backgroundColor: c.swatch }"
               :class="
                 normalizedColor === c.id

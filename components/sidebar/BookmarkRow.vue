@@ -1,12 +1,12 @@
 <template>
   <div
-    class="bookmark-row-item group relative flex items-center justify-between py-[var(--pxd-bookmark-row-padding-y)] px-[var(--pxd-space-lg)] gap-[var(--pxd-space-lg)] border-0 border-b border-dashed border-border cursor-grab active:cursor-grabbing last:border-b-0 transition-colors"
+    class="bookmark-row-item group relative flex items-center justify-between py-[var(--pxd-bookmark-row-padding-y)] px-[var(--pxd-space-lg)] gap-[var(--pxd-space-lg)] border-0 border-b border-border cursor-grab active:cursor-grabbing last:border-b-0 transition-colors"
     :class="
       isCurrentBookmark
-        ? 'is-current-bookmark bg-primary/12 hover:bg-primary/15 has-[[data-state=open]]:bg-primary/15 shadow-[inset_2px_0_0_var(--primary)]'
+        ? ['is-current-bookmark', SELECTED_ROW_CLASS]
         : isPreviewActive
-          ? 'bg-primary/12 hover:bg-primary/15 has-[[data-state=open]]:bg-primary/15 shadow-[inset_2px_0_0_var(--primary)]'
-          : 'bg-transparent hover:bg-muted/40 has-[[data-state=open]]:bg-muted/40'
+          ? SELECTED_ROW_CLASS
+          : ['bg-transparent', IDLE_ROW_CLASS]
     "
     :data-id="bm.id"
     :data-current="isCurrentBookmark ? 'true' : undefined"
@@ -281,6 +281,7 @@
 
 <script lang="ts">
 import { defineComponent, inject, computed, ref, type PropType } from 'vue';
+import { IDLE_ROW_CLASS, SELECTED_ROW_CLASS } from './row-state-classes';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -409,6 +410,8 @@ export default defineComponent({
     };
 
     return {
+      SELECTED_ROW_CLASS,
+      IDLE_ROW_CLASS,
       t,
       tree,
       editing,
