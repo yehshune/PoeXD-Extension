@@ -11,11 +11,13 @@ Bundled Data reaches users only with an extension release (ADR-0013), so after a
 - **Scope.** The mechanism works for any consistency batch, but only the batches we enable get updated. Phase 1 enables `poe1/game` and `poe2/game` as they are. The batches are not split, because each locale's `stats.json` is index-aligned to `mods-tiers.json` (ADR-0019), so affix wording cannot update without tiers. Mercenary, Trade filters, Market Translation and folder icons follow later. Data only, never logic. Chrome Web Store MV3 policy allows that as long as the extension's full behaviour is in the package.
 - **Size.** For the Display Locale plus `en`, a full Phase 1 batch is about 1.9 MB (`poe1/game`) and 1.5 MB (`poe2/game`) gzip-compressed, 9.2 MB and 6.1 MB uncompressed. The largest single file is under 4 MB. Because files are content-addressed, a later update downloads only the files whose hash changed.
 - **Hosting.**
-  - Primary source: Cloudflare Pages on `*.pages.dev`. Static requests are not metered on the free plan, and its limits (20,000 files per site, 25 MiB per file) leave ample room: one publish is about 130 files, and 30 days of retained blobs stay far below the file limit.
+  - Primary source: a Cloudflare Worker named `poexd-data` that serves only static assets (Workers Static Assets, no script) on `*.workers.dev`. Cloudflare has folded Pages into Workers: `wrangler pages project create` now delegates to Workers, so we deploy with `wrangler deploy` and an `assets` directory. Static asset requests are not billed and do not run a script. The free plan allows 20,000 files per version and 25 MiB per file. The current output is about 3,300 files including art; game-data blobs add about 130 files per publish, so 30 days of retained blobs stay below the limit.
+  - The `workers.dev` hostname includes the account's subdomain, which is part of the URL shipped in the extension. It must be set to a neutral name before the first release that uses Data Update, because changing it later breaks the URL for installed versions.
   - Fallback: GitHub Pages (`poexd-data-dist`), which we already publish. It has a soft bandwidth limit of about 100 GB a month and fixed cache headers, so it cannot carry all traffic on its own, but it is enough when the primary fails.
-  - Both mirrors use the same layout. Files are content-addressed (`blobs/<sha256>.json`), so unchanged files are shared between publishes. On Cloudflare a `_headers` file marks blobs `immutable` and gives the manifest a short cache lifetime.
+  - Both mirrors use the same layout. Files are content-addressed (`blobs/<sha256>.json`), so unchanged files are shared between publishes.
+  - On Cloudflare a `_headers` file sets the cache rules. It gives blobs `immutable` and the manifest a short cache lifetime. Rules for the same path stack, so a specific rule must first remove the inherited `Cache-Control` with `! Cache-Control`. Otherwise the response carries two conflicting values.
   - We keep every blob that a manifest from the last 30 days references. `scripts/sync-data.mjs` reads the same layout.
-  - All responses send `Access-Control-Allow-Origin: *`. Both GitHub Pages and Cloudflare Pages do so by default.
+  - All responses send `Access-Control-Allow-Origin: *`. GitHub Pages does so by default; on Cloudflare the `_headers` file sets it for every path.
   - No custom domain for now: the fallback to Bundled Data covers mainland China, where neither host is reliable.
 - **Trust.**
   - poexd-data's CI signs `manifest.json` with ECDSA P-256 over SHA-256, in IEEE P1363 encoding, which is what Web Crypto expects. The private key is a CI secret with an offline backup.
@@ -38,7 +40,7 @@ Bundled Data reaches users only with an extension release (ADR-0013), so after a
   - A batch is active only when every file it needs for the current Display Locale has arrived. Otherwise the whole batch reads Bundled Data, so files from different publishes are never mixed, for example `en` from one publish and `zh-TW` from another.
 - **Permissions and privacy.**
   - No new permission. `unlimitedStorage` is already declared. No `host_permissions` entry is needed, because the data is public and served with CORS, so Chrome does not disable the extension on update.
-  - `PRIVACY.md` names Cloudflare Pages and GitHub Pages and says they see the user's IP address.
+  - `PRIVACY.md` names Cloudflare (Workers) and GitHub Pages and says they see the user's IP address.
   - Turning the setting off deletes downloaded Data Updates. "還原內建資料" clears them once.
   - Settings shows each batch's source and patch, with a "立即檢查" button.
 
@@ -58,9 +60,20 @@ Bundled Data reaches users only with an extension release (ADR-0013), so after a
 ## Consequences
 
 - Verified on 2026-12-03 in Chrome 158, using the dev build through `pnpm poe ext-eval`:
-  - Background `fetch` works with CORS alone. Neither host is in `host_permissions`, yet `yehshune.github.io` and a `*.pages.dev` site both returned `type: "cors"` responses. Both hosts send `Access-Control-Allow-Origin: *` by default, so `_headers` only needs to add cache rules. A host without CORS failed with `Failed to fetch`, which shows that the CORS header, not a permission, allowed the requests.
+  - Background `fetch` works with CORS alone. Neither host is in `host_permissions`, yet `yehshune.github.io` and a `*.pages.dev` site both returned `type: "cors"` responses. A host without CORS failed with `Failed to fetch`, which shows that the CORS header, not a permission, allowed the requests.
   - `chrome.storage.local` is fast enough. Reading the 3.76 MB `poe1/mods-tiers.json` and calling `JSON.parse` took a median of 46 ms from storage versus 32 ms from the package in the background, and 51 ms versus 36 ms in a content script. `loadExtensionJson` already caches each file once per page, so no in-memory service from the background is needed.
   - Web Crypto in the service worker verifies an ECDSA P-256 signature made by Node and rejects tampered data. The signature must use IEEE P1363 encoding (`dsaEncoding: 'ieee-p1363'` in Node); Node's default DER encoding fails to verify.
-- Still to verify before implementation: the same CORS fetch in Edge and Firefox, and the Cloudflare `_headers` rules once the first deploy exists.
-- poexd-data's deploy workflow gains a Cloudflare Pages deploy (a Cloudflare account and an API token as a CI secret), signing, content-addressed publishing with a `_headers` file, and blob retention. `sync-data.mjs` switches to the new layout.
+- Verified on 2026-12-03 with a test deploy of the current output to the `poexd-data` Worker (wrangler 4.170):
+  - The `_headers` rules apply: CORS `*` on every path, `max-age=60, must-revalidate` on the manifest, `max-age=31536000, immutable` on blobs, and `max-age=300` elsewhere. This holds only with `! Cache-Control` in the specific rules.
+  - Responses are Brotli-compressed, and a missing path returns a real 404, not an HTML page.
+  - The extension's service worker fetched the manifest and a blob with `type: "cors"`, and the blob's sha256 matched.
+- Still to verify before release: the same CORS fetch in Edge and Firefox.
+- poexd-data's deploy workflow gains:
+  - a `wrangler deploy` of the static-assets Worker, with an API token that has Workers Scripts edit permission and the account ID as CI secrets;
+  - signing;
+  - content-addressed publishing with a `_headers` file;
+  - blob retention.
+
+  `sync-data.mjs` switches to the new layout.
+
 - Once Data Update ships, a change to a data file's shape must bump that batch's `schemaVersion`. Recent examples of such changes are the ModFamily groups and curated mod tags added to `mods-tiers.json` and the magic and rare name parts added to `result-labels.json`. Without the bump, extensions already installed would read data they do not understand.
