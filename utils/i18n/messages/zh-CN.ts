@@ -194,7 +194,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.resultModQuickFilter.label': '结果词缀快筛',
   'settings.resultModQuickFilter.infoAria': '结果词缀快筛说明',
   'settings.resultModQuickFilter.tooltip':
-    '鼠标悬停于搜索结果词缀时，在右侧显示 +和 / +不 按钮快速加入筛选（仅带入词缀、不自动搜索）',
+    '鼠标悬停于搜索结果词缀时，在右侧显示 +与 / -非 按钮快速加入筛选（仅带入词缀、不自动搜索）',
   'settings.resultModRanges.label': '常驻显示词缀阶级与数值范围',
   'settings.resultModRanges.infoAria': '常驻显示词缀阶级与数值范围说明',
   'settings.resultModRanges.tooltip':
@@ -1446,12 +1446,12 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'searchPreview.label.item': '物品：',
   'searchPreview.label.base': '基底：',
   'searchPreview.label.status': '在线状态：',
-  'resultModQuickFilter.andButton': '+和',
-  'resultModQuickFilter.notButton': '+不',
-  'resultModQuickFilter.group.and': '和',
-  'resultModQuickFilter.group.not': '不',
-  'resultModQuickFilter.andTitle': '加入「和」筛选条件',
-  'resultModQuickFilter.notTitle': '加入「不」排除条件',
+  'resultModQuickFilter.andButton': '+与',
+  'resultModQuickFilter.notButton': '-非',
+  'resultModQuickFilter.group.and': '与',
+  'resultModQuickFilter.group.not': '非',
+  'resultModQuickFilter.andTitle': '加入「与」筛选条件',
+  'resultModQuickFilter.notTitle': '加入「非」排除条件',
   'resultModQuickFilter.toast.added': '已将「{text}」加入「{group}」筛选器',
   'resultModQuickFilter.toast.enabled': '已在「{group}」筛选器重新启用「{text}」',
   'resultModQuickFilter.toast.alreadyExists': '「{text}」已在「{group}」筛选器中',
@@ -1562,7 +1562,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
     '每条结果左侧会有这些按钮：左上角是置顶物品（之后在侧边栏比较）与找相似，左下角是复制到 Path of Building 与在 PoEDB 查看。用下面的开关决定要不要显示。',
   'pageGuide.tour.resultMods.title': '结果列：词缀',
   'pageGuide.tour.resultMods.body':
-    '符合筛选的词缀会被框起来，右侧标出阶级。鼠标移到词缀上，按「+和」或「+不」直接加进筛选。用下面的开关决定要不要启用。',
+    '符合筛选的词缀会被框起来，右侧标出阶级。鼠标移到词缀上，按「+与」或「-非」直接加进筛选。用下面的开关决定要不要启用。',
   'pageGuide.tour.resultPrice.title': '结果列：价格换算',
   'pageGuide.tour.resultPrice.body':
     '依 poe.ninja 汇率把报价换算成常用通货，一眼比较哪件比较便宜（国际服才有）。不需要可以在下面关闭。',

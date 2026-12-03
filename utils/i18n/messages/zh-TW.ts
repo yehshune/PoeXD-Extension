@@ -192,7 +192,7 @@ export const ZH_TW_MESSAGES = {
   'settings.resultModQuickFilter.label': '結果詞綴快篩',
   'settings.resultModQuickFilter.infoAria': '結果詞綴快篩說明',
   'settings.resultModQuickFilter.tooltip':
-    '滑鼠懸浮於搜尋結果詞綴時，於右側顯示 +和 / +不 按鈕快速加入篩選（僅帶入詞綴、不自動搜尋）',
+    '滑鼠懸浮於搜尋結果詞綴時，於右側顯示 +和 / -不 按鈕快速加入篩選（僅帶入詞綴、不自動搜尋）',
   'settings.resultModRanges.label': '常駐顯示詞綴階級與數值範圍',
   'settings.resultModRanges.infoAria': '常駐顯示詞綴階級與數值範圍說明',
   'settings.resultModRanges.tooltip':
@@ -1444,7 +1444,7 @@ export const ZH_TW_MESSAGES = {
   'searchPreview.label.base': '基底：',
   'searchPreview.label.status': '上架狀態：',
   'resultModQuickFilter.andButton': '+和',
-  'resultModQuickFilter.notButton': '+不',
+  'resultModQuickFilter.notButton': '-不',
   'resultModQuickFilter.group.and': '和',
   'resultModQuickFilter.group.not': '不',
   'resultModQuickFilter.andTitle': '加入「和」篩選條件',
@@ -1559,7 +1559,7 @@ export const ZH_TW_MESSAGES = {
     '每筆結果左側會有這些按鈕：左上角是釘選物品（之後在側邊欄比較）與找相似，左下角是複製到 Path of Building 與在 PoEDB 查看。用下面的開關決定要不要顯示。',
   'pageGuide.tour.resultMods.title': '結果列：詞綴',
   'pageGuide.tour.resultMods.body':
-    '符合篩選的詞綴會被框起來，右側標出階級。滑鼠移到詞綴上，按「+和」或「+不」直接加進篩選。用下面的開關決定要不要啟用。',
+    '符合篩選的詞綴會被框起來，右側標出階級。滑鼠移到詞綴上，按「+和」或「-不」直接加進篩選。用下面的開關決定要不要啟用。',
   'pageGuide.tour.resultPrice.title': '結果列：價格換算',
   'pageGuide.tour.resultPrice.body':
     '依 poe.ninja 匯率把報價換算成常用通貨，一眼比較哪件比較便宜（國際服才有）。不需要可以在下面關閉。',

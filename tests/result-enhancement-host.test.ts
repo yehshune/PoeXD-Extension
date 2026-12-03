@@ -749,10 +749,11 @@ describe('ResultEnhancementHost', () => {
     expect(harness.pinnedItems.unpin).toHaveBeenCalledWith('r1');
   });
 
-  it('詞綴快篩支援 +和 / +不、不冒泡、already-exists 使用 default tone、非搜尋表單網址停用並相容雙語副標', async () => {
+  it('詞綴快篩支援 +和 / -不、不冒泡、already-exists 使用 default tone、非搜尋表單網址停用並相容雙語副標', async () => {
     const harness = createFakeHostHarness();
     activeHost = harness.host;
     mountTradeDom(makeRowHtml('m1'), { compact: true });
+    setActiveDisplayLocale('zh-TW');
     await harness.host.applyPreferences(makePrefs({ enableResultModQuickFilter: true }));
 
     expect(document.querySelectorAll(`.${RESULT_MOD_QUICK_FILTER_HOST_CLASS}`)).toHaveLength(1);
@@ -760,8 +761,17 @@ describe('ResultEnhancementHost', () => {
     expect(styleEl?.textContent).toContain(
       `:has(> .${RESULT_MOD_ENGLISH_SUBTITLE_CLASS}) > .${RESULT_MOD_QUICK_FILTER_ACTIONS_CLASS}`,
     );
+    expect(styleEl?.textContent).toContain('line-height: normal !important;');
 
     const hostEl = document.querySelector(`.${RESULT_MOD_QUICK_FILTER_HOST_CLASS}`) as HTMLElement;
+    expect(
+      hostEl.querySelector(`.${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS}[data-poexd-quick-group="and"]`)
+        ?.textContent,
+    ).toBe('+和');
+    expect(
+      hostEl.querySelector(`.${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS}[data-poexd-quick-group="not"]`)
+        ?.textContent,
+    ).toBe('-不');
     const parentClick = vi.fn();
     hostEl.addEventListener('click', parentClick);
 
@@ -820,9 +830,30 @@ describe('ResultEnhancementHost', () => {
       document.documentElement.style.getPropertyValue(RESULT_MOD_QUICK_FILTER_OFFSET_VAR),
     ).toBe('78px');
 
-    // 切換成英文（+AND / +NOT）後自動更新為較寬的回退值
+    // 切換成簡中（+与 / -非）維持窄版回退值，英文（+AND / -NOT）更新為較寬的回退值
+    setActiveDisplayLocale('zh-CN');
+    await harness.host.applyPreferences(makePrefs({ enableResultModQuickFilter: true }));
+    expect(
+      document.querySelector(
+        `.${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS}[data-poexd-quick-group="and"]`,
+      )?.textContent,
+    ).toBe('+与');
+    expect(
+      document.querySelector(
+        `.${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS}[data-poexd-quick-group="not"]`,
+      )?.textContent,
+    ).toBe('-非');
+    expect(
+      document.documentElement.style.getPropertyValue(RESULT_MOD_QUICK_FILTER_OFFSET_VAR),
+    ).toBe('78px');
+
     setActiveDisplayLocale('en');
     await harness.host.applyPreferences(makePrefs({ enableResultModQuickFilter: true }));
+    expect(
+      document.querySelector(
+        `.${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS}[data-poexd-quick-group="not"]`,
+      )?.textContent,
+    ).toBe('-NOT');
     expect(
       document.documentElement.style.getPropertyValue(RESULT_MOD_QUICK_FILTER_OFFSET_VAR),
     ).toBe('102px');

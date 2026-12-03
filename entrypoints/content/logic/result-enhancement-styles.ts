@@ -392,11 +392,11 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
         background: oklch(0.252 0 0 / 0.96) !important;
         color: oklch(0.858 0.068 82.8) !important;
         box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.06) !important;
-        font-family: FontinSmallcaps, Verdana, Arial, Helvetica, sans-serif !important;
+        font-family: 'Segoe UI', 'Microsoft JhengHei UI', 'Microsoft JhengHei', 'PingFang TC', system-ui, sans-serif !important;
         font-size: 11px !important;
         font-weight: 400 !important;
-        line-height: 1 !important;
-        letter-spacing: 0.03em !important;
+        line-height: normal !important;
+        letter-spacing: 0.02em !important;
         cursor: pointer !important;
         white-space: nowrap !important;
         transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease !important;

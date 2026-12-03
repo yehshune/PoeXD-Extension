@@ -198,7 +198,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.resultModQuickFilter.label': 'Result Affix Quick Filter',
   'settings.resultModQuickFilter.infoAria': 'Result Affix Quick Filter info',
   'settings.resultModQuickFilter.tooltip':
-    'Show +AND / +NOT buttons when hovering result affixes to quickly add the mod to filters without auto-searching',
+    'Show +AND / -NOT buttons when hovering result affixes to quickly add the mod to filters without auto-searching',
   'settings.resultModRanges.label': 'Always Show Affix Tiers & Ranges',
   'settings.resultModRanges.infoAria': 'Always Show Affix Tiers & Ranges info',
   'settings.resultModRanges.tooltip':
@@ -1534,7 +1534,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'searchPreview.label.base': 'Base: ',
   'searchPreview.label.status': 'Status: ',
   'resultModQuickFilter.andButton': '+AND',
-  'resultModQuickFilter.notButton': '+NOT',
+  'resultModQuickFilter.notButton': '-NOT',
   'resultModQuickFilter.group.and': 'AND',
   'resultModQuickFilter.group.not': 'NOT',
   'resultModQuickFilter.andTitle': 'Add to AND filter',
@@ -1653,7 +1653,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Every result has these buttons on its left: at the top, pin the item to compare later in the side bar or find similar items; at the bottom, copy it to Path of Building or open it on PoEDB. Use the switches below to show or hide them.',
   'pageGuide.tour.resultMods.title': 'Results: stats',
   'pageGuide.tour.resultMods.body':
-    'Stats that match your filters are outlined, with their tier on the right. Hover a stat and click "+AND" or "+NOT" to add it to your filters. Use the switches below to turn these on or off.',
+    'Stats that match your filters are outlined, with their tier on the right. Hover a stat and click "+AND" or "-NOT" to add it to your filters. Use the switches below to turn these on or off.',
   'pageGuide.tour.resultPrice.title': 'Results: price conversion',
   'pageGuide.tour.resultPrice.body':
     "Asking prices are converted with poe.ninja rates so you can compare at a glance (international site only). Turn it off below if you don't need it.",
