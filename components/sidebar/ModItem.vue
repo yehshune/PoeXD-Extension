@@ -591,8 +591,9 @@ export default defineComponent({
       }
     };
 
-    // 僅在寬度變動時重算：避免 +N 出現導致長詞綴折行撐高時反覆觸發震盪
-    useSharedResizeObserver(mainZoneRef, (entry) => {
+    // 僅在顯示行內標籤且寬度實際變動時重算：無標籤／展開／關閉標籤時自動解除觀察，且忽略長詞綴折行造成的高度變化
+    const observedMainZoneRef = computed(() => (showInlineTags.value ? mainZoneRef.value : null));
+    useSharedResizeObserver(observedMainZoneRef, (entry) => {
       const width = entry.contentRect.width;
       if (Math.abs(width - lastObservedWidth) < SUBPIXEL_TOLERANCE) return;
       lastObservedWidth = width;
@@ -600,7 +601,10 @@ export default defineComponent({
     });
     watch(
       () => [showInlineTags.value, allDisplayTags.value, props.selectedTags, props.excludedTags],
-      measureHiddenTags,
+      () => {
+        if (!showInlineTags.value) lastObservedWidth = -1;
+        measureHiddenTags();
+      },
       { flush: 'post' },
     );
     onMounted(measureHiddenTags);

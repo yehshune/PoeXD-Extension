@@ -642,10 +642,10 @@ describe('FilterPane Selected Mods Panel (Runtime Contracts)', () => {
 
     // 點擊主詞綴列上的「填入搜尋」按鈕 (不展開 Tier)
     const mainSearchBtn = appRoot.querySelector(
-      '.mod-row .mod-action-zone button',
+      '.mod-row [data-mod-action="add-now"]',
     ) as HTMLButtonElement;
     expect(mainSearchBtn).toBeTruthy();
-    expect(mainSearchBtn.textContent?.trim()).toContain('填入搜尋');
+    expect(mainSearchBtn.getAttribute('aria-label')).toContain('填入搜尋框');
 
     mainSearchBtn.click();
     await nextTick();
@@ -737,7 +737,7 @@ describe('FilterPane Selected Mods Panel (Runtime Contracts)', () => {
     });
 
     const mainAddBtn = appRoot.querySelector(
-      '.mod-row .mod-action-zone button',
+      '.mod-row [data-mod-action="add-now"]',
     ) as HTMLButtonElement;
     expect(mainAddBtn).toBeTruthy();
     mainAddBtn.click();
@@ -791,7 +791,7 @@ describe('FilterPane Selected Mods Panel (Runtime Contracts)', () => {
     });
 
     const addButtons = Array.from(
-      appRoot.querySelectorAll<HTMLButtonElement>('.mod-row .mod-action-zone button'),
+      appRoot.querySelectorAll<HTMLButtonElement>('.mod-row [data-mod-action="add-now"]'),
     );
     expect(addButtons).toHaveLength(2);
     // Click the second category (救贖者 redeemer)
@@ -845,7 +845,7 @@ describe('FilterPane Selected Mods Panel (Runtime Contracts)', () => {
 
     // Click the Essence category button (index 2: normal, elder, essence)
     const addButtons = Array.from(
-      appRoot.querySelectorAll<HTMLButtonElement>('.mod-row .mod-action-zone button'),
+      appRoot.querySelectorAll<HTMLButtonElement>('.mod-row [data-mod-action="add-now"]'),
     );
     expect(addButtons).toHaveLength(3);
     addButtons[2].click();

@@ -215,15 +215,15 @@ describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingua
     modApp.mount(modHost);
     await nextTick();
 
-    const addBtn = modHost.querySelector<HTMLButtonElement>('.mod-action-zone button');
-    expect(addBtn?.textContent?.trim()).toBe('立即加入');
+    const addBtn = modHost.querySelector<HTMLButtonElement>('[data-mod-action="add-now"]');
+    expect(addBtn?.getAttribute('aria-label')).toBe('立即加入此屬性');
     expect(addBtn?.getAttribute('title')).toBe('立即加入此屬性');
 
     // Switch to en
     setActiveDisplayLocale('en');
     await nextTick();
 
-    expect(addBtn?.textContent?.trim()).toBe('Add Now');
+    expect(addBtn?.getAttribute('aria-label')).toBe('Add this stat immediately');
     expect(addBtn?.getAttribute('title')).toBe('Add this stat immediately');
 
     modApp.unmount();
@@ -281,8 +281,8 @@ describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingua
     const unmatchedItem = unmatchedBadge?.closest('.mod-item-container');
     expect(unmatchedItem).toBeTruthy();
 
-    const addBtn = unmatchedItem?.querySelector<HTMLButtonElement>('.mod-action-zone button');
-    expect(addBtn?.textContent?.trim()).toBe('填入搜尋');
+    const addBtn = unmatchedItem?.querySelector<HTMLButtonElement>('[data-mod-action="add-now"]');
+    expect(addBtn?.getAttribute('aria-label')).toBe('無官方ID，點擊將填入搜尋框');
     expect(addBtn?.getAttribute('title')).toBe('無官方ID，點擊將填入搜尋框');
 
     // Click button to trigger FilterPane's handleAddFilter -> emitFallback
