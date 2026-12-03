@@ -52,6 +52,45 @@ describe('shipped PoE 2 mod categories', () => {
     }
   });
 
+  it('assigns desecrated.* trade stat IDs to waystone abyss mods and ships focus/flask/corrupted-jewel pools', () => {
+    const mapAbyssTiers = artifact.tiers.filter((tier) => tier.modId.startsWith('MapAbyss'));
+    expect(mapAbyssTiers.length).toBeGreaterThan(0);
+    for (const tier of mapAbyssTiers) {
+      expect(tier.affinities).toContain('desecrated');
+      const ids = tier.ids ?? (tier.id ? [tier.id] : []);
+      expect(ids.length).toBeGreaterThan(0);
+      for (const id of ids) {
+        expect(id, `${tier.modId} should use desecrated. prefix`).toMatch(/^desecrated\./);
+      }
+    }
+
+    expect(
+      artifact.tiers.some(
+        (tier) =>
+          tier.modId.startsWith('FlaskChargesAddedIncreasePercent') &&
+          artifact.typeTable[tier.typeIdx]?.includes('life-flask') &&
+          artifact.typeTable[tier.typeIdx]?.includes('charm'),
+      ),
+    ).toBe(true);
+
+    expect(
+      artifact.tiers.some(
+        (tier) =>
+          tier.modId.startsWith('LocalIncreasedEnergyShield') &&
+          tier.affinities?.includes('normal') &&
+          artifact.typeTable[tier.typeIdx]?.includes('focus'),
+      ),
+    ).toBe(true);
+
+    expect(
+      artifact.tiers.some(
+        (tier) =>
+          tier.modId.startsWith('CorruptionJewel') &&
+          artifact.typeTable[tier.typeIdx]?.includes('ruby'),
+      ),
+    ).toBe(true);
+  });
+
   it('only ships categories the sidebar knows how to label', () => {
     const shipped = new Set(artifact.typeTable.flat());
     const unknown = [...shipped].filter((type) => !(type in typeMapPoe2));
