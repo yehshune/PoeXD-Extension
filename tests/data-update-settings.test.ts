@@ -183,6 +183,32 @@ describe('DataUpdateSettings', () => {
     expect(find('data-update-reload')).toBeNull();
   });
 
+  it('ignores stale checkNow responses when turned off mid-flight', async () => {
+    let resolveCheck!: (value: unknown) => void;
+    const pendingCheck = new Promise((resolve) => {
+      resolveCheck = resolve;
+    });
+    vi.spyOn(extensionMessaging, 'sendMessage')
+      .mockResolvedValueOnce(report('bundled') as never)
+      .mockReturnValueOnce(pendingCheck as never)
+      .mockResolvedValueOnce(report('bundled') as never);
+
+    mount();
+    await flush();
+
+    (find('data-update-check-btn') as HTMLButtonElement).click();
+    await nextTick();
+
+    enabled.value = false;
+    await flush();
+
+    resolveCheck(checkReport('update', { 'poe1/game': { result: 'updated' } }));
+    await flush();
+
+    expect(find('data-update-reload')).toBeNull();
+    expect(find('data-update-error')).toBeNull();
+  });
+
   it('shows an error when the background does not answer', async () => {
     vi.spyOn(extensionMessaging, 'sendMessage').mockRejectedValue(new Error('no receiver'));
 

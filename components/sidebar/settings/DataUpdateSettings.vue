@@ -57,18 +57,26 @@ const needsExtensionUpdate = computed(() =>
 );
 const hasUpdate = computed(() => batches.value.some((batch) => batch.source === 'update'));
 
+/** 遞增序號：避免檢查中切換開關時，較晚返回的舊回應覆寫最新狀態 */
+let requestSeq = 0;
+
 async function loadStatus() {
+  const seq = ++requestSeq;
+  busy.value = 'idle';
   errorKind.value = null;
   try {
     const report: DataUpdateStatusReport | undefined =
       await extensionMessaging.sendMessage('dataUpdate:status');
+    if (seq !== requestSeq) return;
     batches.value = Array.isArray(report?.batches) ? report.batches : [];
   } catch {
+    if (seq !== requestSeq) return;
     errorKind.value = 'failed';
   }
 }
 
 async function checkNow() {
+  const seq = ++requestSeq;
   busy.value = 'checking';
   errorKind.value = null;
   checkStatus.value = 'idle';
@@ -77,6 +85,7 @@ async function checkNow() {
       'dataUpdate:checkNow',
       props.gameVersion ? { gameVersion: props.gameVersion } : undefined,
     );
+    if (seq !== requestSeq) return;
     batches.value = Array.isArray(report?.batches) ? report.batches : [];
     const outcomes = report?.outcomes ? Object.values(report.outcomes) : [];
     const updated = outcomes.some((outcome) => outcome?.result === 'updated');
@@ -90,13 +99,17 @@ async function checkNow() {
       checkStatus.value = 'up-to-date';
     }
   } catch {
+    if (seq !== requestSeq) return;
     errorKind.value = 'failed';
   } finally {
-    busy.value = 'idle';
+    if (seq === requestSeq) {
+      busy.value = 'idle';
+    }
   }
 }
 
 async function resetOnDisable() {
+  const seq = ++requestSeq;
   const wasUpdated = hasUpdate.value;
   busy.value = 'resetting';
   errorKind.value = null;
@@ -104,14 +117,18 @@ async function resetOnDisable() {
   try {
     const report: DataUpdateStatusReport | undefined =
       await extensionMessaging.sendMessage('dataUpdate:reset');
+    if (seq !== requestSeq) return;
     batches.value = Array.isArray(report?.batches) ? report.batches : [];
     if (wasUpdated) {
       reloadReason.value = 'reverted';
     }
   } catch {
+    if (seq !== requestSeq) return;
     errorKind.value = 'failed';
   } finally {
-    busy.value = 'idle';
+    if (seq === requestSeq) {
+      busy.value = 'idle';
+    }
   }
 }
 
