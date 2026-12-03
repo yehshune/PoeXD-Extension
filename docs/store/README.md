@@ -9,7 +9,7 @@ Chrome Web Store、Microsoft Edge Add-ons 與 Firefox Add-ons (AMO) 上架時要
 | Firefox (AMO) 附加元件 ID          | `poexd-trade-helper@yehshune`                                                                                                                 |
 | 上傳檔案                           | Chrome / Edge：商店版 zip（`POEXD_STORE_BUILD=1 pnpm zip`，不含 `key`）<br>Firefox：`pnpm zip:firefox` 產出的 `poexd-extension-*-firefox.zip` |
 | 隱私權政策 URL                     | <https://github.com/yehshune/PoeXD-Extension/blob/main/PRIVACY.md>                                                                            |
-| 首頁 / 支援 URL                    | <https://github.com/yehshune/PoeXD-Extension> · <https://github.com/yehshune/PoeXD-Extension/issues>                                          |
+| 首頁 / 支援 URL                    | <https://github.com/yehshune/PoeXD-Extension> · <https://github.com/yehshune/PoeXD-Extension/issues> · <https://discord.gg/pSVjxmnBP7>        |
 | 類別                               | Tools（工具）；Edge：Entertainment；Firefox：Games & Entertainment                                                                            |
 | 商店語言                           | English（預設）、繁體中文、简体中文                                                                                                           |
 
@@ -26,8 +26,8 @@ Chrome Web Store、Microsoft Edge Add-ons 與 Firefox Add-ons (AMO) 上架時要
 | Edge 商店 logo            | 300×300 PNG   | [`images/logo-300x300.png`](images/logo-300x300.png)                 | 同左                                                                    |
 | 商店圖示                  | 128×128 PNG   | [`public/icon/128.png`](../../public/icon/128.png)                   | 同左                                                                    |
 
-截圖順序：1 書籤資料夾 → 2 搜尋預覽 → 3 詞綴群組範本 → 4 線上搜尋主控台 → 5 設定。
-截圖用的是示範資料，帳號名稱已遮成 `Exile#0000`。
+繁體中文截圖順序：1 寬螢幕雙欄、市集漢化與搜尋結果強化 → 2 稀有裝備找相似與 Pareto 落地成本圖 → 3 線上搜尋主控台 → 4 PoB 購物清單 → 5 詞綴選擇器與 T 階工具。
+截圖取自公開市集實際畫面，已隱藏 dev 專用工具列與頂部登入帳號列。
 
 ---
 
@@ -40,35 +40,36 @@ Chrome Web Store、Microsoft Edge Add-ons 與 Firefox Add-ons (AMO) 上架時要
 **Summary**（≤132 字元）：
 
 ```text
-Path of Exile 1 & 2 trade helper: Chinese market translation, PoB shopping list, live search console, affix tools & bookmarks.
+Path of Exile 1 & 2 trade helper: two-column layout, similar item search, live search console, affix tools, PoB list & Chinese UI.
 ```
 
 **Description**：
 
 ```text
-PoeXD adds a sidebar to the official Path of Exile trade site (PoE 1 and PoE 2 / PoE2) that helps you organize searches, import PoB shopping lists, and react to new listings faster.
+PoeXD attaches a collapsible sidebar to the official Path of Exile trade site (PoE 1 and PoE 2 / PoE2) so you can organize searches, compare rare items, import PoB shopping lists, and monitor live listings in one place.
 
 FEATURES
-• Bookmark folders – save trade searches into nested folders with custom icons and colors, drag to reorder and reopen them in one click.
-• Search preview – check and tune the filters of a bookmark or history entry before opening it.
-• Search history – every search you run is recorded so you can find it again.
-• Stat group templates – save frequently used stat filter groups and overlay them onto any search.
-• Live Search Console – watch several live searches side by side in one tab with auto-reconnect, sound & desktop notifications and per-connection mute.
-• PoB shopping list – import Path of Building codes or poe.ninja / pobb.in / pastebin share links to track gear and gems in a paper-doll gear view with item art and sockets, tune mod filters and search the trade site in one click.
-• Trade page enhancements – wide-screen two-column layout with resizable filters, tier quick buttons, affix selector, poe.ninja price conversion & sorting, PoB item copy, PoEDB links, customizable matched-affix highlighting and PoE2 rune previews.
-• Similar Item Search – find comparable or upgrade rare items from result rows, Pinned Items, Result Board or PoB shopping list entries, with a Pareto price-vs-similarity chart and PoE 1 deterministic Craft Plan & Effective Cost estimates.
-• Result Board – gather a search's results in the sidebar, find sellers holding several instant-buyout items and copy a stash search regex that highlights them all in their hideout.
-• Pinned items – pin trade results and compare them later as official-style cards; sold items are marked.
-• Market Translation – show the international trade site and pobb.in pages in Traditional or Simplified Chinese with each official realm's wording (optional bilingual mode).
-• 12 built-in themes + custom theme editor, panel position, UI scale and keyboard shortcuts.
-• Interface in English, Traditional Chinese and Simplified Chinese.
+• Wide-screen two-column layout – pin official filters beside results with a resizable splitter, quick collapse, auto-hide header, and an active-only property filter bar.
+• Similar Item Search – find comparable, upgrade, or craftable rare items from results, Pinned Items, Result Board, or PoB entries, with a Pareto effective-cost vs. similarity chart and PoE 1 Craft Plan estimates (bench, Harvest resist swap, quality, catalysts).
+• Live Search Console – watch multiple live searches in one tab with auto-reconnect, per-connection mute, newest-first rate-limit handling, skipped-item summaries, and sound/desktop notifications.
+• Affix selector & tier tools – browse affixes by item class and item level with left-click include / right-click exclude tag filters, mutex group hints, inline tiers, and T-button range pickers.
+• Trade result enhancements – poe.ninja price conversion & sorting, customizable matched-affix highlights (4 styles × 5 colors), always-on mod tier & roll ranges, hover alignment guides, +And / -Not quick filters, PoB item copy, PoEDB links, and PoE 2 rune previews.
+• Result Board – filter and sort a search's results in the sidebar (including independent mod/tier filters with official-list sync), group multi-buyout sellers by stash tab, and copy a stash search regex.
+• Pinned items – pin trade results and compare them later as official-style cards; sold listings are grouped automatically.
+• PoB shopping list – import Path of Building codes or poe.ninja / pobb.in / pastebin share links into a paper-doll gear and gem view, tune mod filters, and search the trade site in one click.
+• Bookmarks, history & stat groups – nested folders with custom icons and colors, date-grouped search history, search preview before opening, overlayable stat group templates, and TFT Trade import/export.
+• Market Translation – display the international trade site and pobb.in pages in Traditional or Simplified Chinese using official Taiwan or China realm wording (optional bilingual mode).
+• Trade-skin themes & Game Data Updates – 12 official trade-site style themes with 4-color custom JSON sharing, compact density, UI scale, hotkeys, module toggles, and optional automatic game-data updates between store releases.
+• Interface in English, Traditional Chinese, and Simplified Chinese.
 
 PRIVACY
-• No account, no server, no analytics, no ads. Everything is stored locally in your browser.
+• No account, no user backend, no analytics, no ads. All bookmarks, PoB lists, pinned items, and preferences stay in your browser.
+• Optional Game Data Updates fetches public static game-data JSON files (verified by SHA-256) without cookies or personal data and can be turned off anytime in Settings.
 • Fully open source under the MIT license.
 
-PoeXD is a fan-made tool and is not affiliated with or endorsed by Grinding Gear Games.
+PoeXD is an unofficial community tool and is not affiliated with or endorsed by Grinding Gear Games.
 Guide: https://yehshune.github.io/poexd/
+Discord: https://discord.gg/pSVjxmnBP7
 Source code and issue tracker: https://github.com/yehshune/PoeXD-Extension
 ```
 
@@ -79,32 +80,34 @@ Source code and issue tracker: https://github.com/yehshune/PoeXD-Extension
 **簡短說明**（≤132 字元）：
 
 ```text
-流亡黯道 Path of Exile 官方交易市集中文化工具（PoE 1 & 2）：提供繁簡漢化與中英並列、PoB 購物清單與 pobb.in 翻譯、線上搜尋主控台、詞綴篩選與書籤管理。
+流亡黯道 Path of Exile 官方交易市集輔助工具（PoE 1 & 2）：雙欄版面、找相似估價、繁簡漢化與中英並列、PoB 購物清單、線上搜尋主控台、詞綴標籤與書籤管理。
 ```
 
 **詳細說明**：
 
 ```text
-PoeXD 是專為《流亡黯道》（Path of Exile / PoE 1 & PoE2）官方交易市集打造的免費開源輔助工具，同時支援國際服、台服與騰訊服。除了提供國際服 POE 市集完整漢化（支援繁簡中文與中英並列），還在交易頁面加上側邊欄，幫你整理搜尋書籤、匯入 PoB 購物清單，並在單一分頁集中監聽多組即時搜尋（Live Search）。
+PoeXD 是專為《流亡黯道》（Path of Exile / PoE 1 & PoE2）官方交易市集打造的免費開源輔助工具，同時支援國際服、台服與騰訊服。除了提供國際服 POE 市集完整漢化（支援繁簡中文與中英並列），也在交易頁旁加上可收合的側邊工作台，整合雙欄版面、找相似估價、PoB 購物清單與集中即時搜尋（Live Search）。
 
-功能亮點
-• POE 市集漢化（國際服中文化）：以台服或騰訊服官方用語顯示國際服市集的介面、篩選器、下拉選單與搜尋結果，支援繁體中文與簡體中文；開啟「中英並列」模式後，輸入中文或英文都搜得到。
-• pobb.in 分享頁翻譯：授權存取並開啟市集漢化後，pobb.in 配裝分享頁也會自動顯示中文裝備與天賦詞綴。
-• PoB 購物清單：貼上 Path of Building 代碼或 poe.ninja、pobb.in、pastebin 分享網址，以附物品圖片與插槽的裝備紙娃娃整理裝備與技能寶石、微調詞綴條件並一鍵前往官方市集搜尋。
-• 線上搜尋主控台（Live Search）：在同一個分頁同時監聽多組即時搜尋，斷線自動重連，並支援官方通知音效／桌面通知、單一連線靜音、書籤分組與防止分頁自動休眠。
-• 詞綴篩選與 T 階工具：篩選欄旁提供 T 階快捷按鈕與詞綴選擇器（支援物等區間與 PoE2 碑牌／換界石／珠寶），可直接帶入數值範圍並拖曳排序。
-• 搜尋結果強化與雙欄版面：寬螢幕雙欄版面（可調整篩選欄寬度、自動隱藏頁首與僅顯示已填篩選）、整合 poe.ninja 匯率價格換算與排序（國際服）、自訂詞綴高亮樣式與「+和／-不」快速加入篩選、一鍵複製英文 PoB 裝備文字、PoEDB 連結，以及 PoE2 符文覆寫試算。
-• 找相似（稀有裝備比價與升級）：從搜尋結果、釘選物品、搜尋結果看板或 PoB 購物清單一鍵尋找同級或升級裝備，內建 Pareto 價格相似度分布圖，PoE 1 另自動估算工藝台／園藝轉抗／品質與催化劑加工方案與落地總成本。
-• 搜尋結果看板：把這次搜尋的結果集中到側邊欄篩選排序，找出能在同一個藏身處一次直購多件的賣家，並複製倉庫搜尋 regex 一次標出要買的物品。
-• 釘選物品：釘選搜尋結果，之後以官方樣式卡片回頭比價，賣出的物品會標示已售出。
-• 常用詞綴群組與搜尋預覽：儲存常用詞綴範本隨時疊加到目前搜尋；開啟書籤或歷史紀錄前可先預覽並微調篩選條件。
-• 書籤資料夾與 TFT 互通：多層資料夾收納交易搜尋（可自訂圖示與顏色）、拖曳排序、自動記錄搜尋歷史，並支援與 TFT Trade Extension 互相匯入匯出書籤。
-• 個人化設定：12 款內建主題與自訂配色、面板左右位置、介面縮放比例與快捷鍵；擴充介面支援繁體中文、简体中文與 English。
+功能項目
+• 寬螢幕雙欄版面：將官方篩選欄固定於結果列表旁，支援拖曳分隔線調整寬度、一鍵收合、自動隱藏官網標頭與「只看已填屬性」精簡檢視列。
+• 找相似（稀有裝備比價與升級）：從搜尋結果、釘選物品、搜尋結果看板或 PoB 購物清單一鍵尋找同級、升級或可加工裝備，內建 Pareto 落地總成本 vs 相似度圖，PoE 1 另估算工藝台、豐收轉抗、品質與觸媒加工方案。
+• 線上搜尋主控台（Live Search）：在單一分頁同時監聽多組即時搜尋，斷線自動重連，支援單一連線靜音、優先抓取最新上架、API 速率與略過統計、官方／自訂提示音與背景桌面通知。
+• 詞綴選擇器與 T 階工具：依物品類別（含單／雙手武器與副手）與物等瀏覽詞綴，支援標籤左鍵包含／右鍵排除、同組互斥群組提示、展開 T 階批次套用與篩選欄旁 T 階選單。
+• 搜尋結果強化：整合 poe.ninja 匯率換算與排序（國際服）、自訂詞綴高亮（4 樣式 × 5 色）、常駐詞綴階級與數值範圍、懸停詞綴橫向對齊、+和 / -不 快篩、複製英文 PoB 裝備文字、PoEDB 連結與 PoE 2 符文覆寫試算。
+• 搜尋結果看板：將本次搜尋結果集中至側邊欄篩選排序（支援獨立詞綴／T 階篩選與同步過濾官方列表），依倉庫分組找出多件直購賣家並一鍵複製倉庫搜尋字串。
+• 釘選物品：釘選搜尋結果以官方卡片樣式回頭比價，已售出商品自動歸納。
+• PoB 購物清單：匯入 Path of Building 代碼或 poe.ninja、pobb.in、pastebin 分享網址，以附物品圖示與插槽連線的裝備紙娃娃整理裝備與寶石並一鍵搜尋。
+• 書籤、歷史與常用詞綴群組：樹狀資料夾（自訂圖示與顏色）、依日期分組的搜尋歷史、開啟前搜尋預覽、可疊加的常用詞綴群組，以及與 TFT Trade Extension 雙向匯入匯出。
+• POE 市集漢化與 pobb.in 翻譯：以台服或騰訊服官方用語顯示國際服市集介面、篩選器與搜尋結果，可獨立開啟下拉選單與結果詞綴的中英並列；授權後同步漢化 pobb.in 分享頁。
+• 官方市集風格外觀與遊戲資料更新：12 款直角內建主題與 4 核心色 JSON 配色分享、緊湊密度、縮放比例、快捷鍵與模組開關；支援遊戲改版後免等商店審核的詞綴與 T 階資料更新（可於設定關閉）。
+• 擴充介面支援繁體中文、简体中文與 English。
 
 隱私與授權
-• 免註冊帳號、無後端伺服器、無追蹤分析或廣告，所有書籤與設定皆保存在你的瀏覽器本機。
-• 以 MIT 授權完整開源，原始碼與問題回報：https://github.com/yehshune/PoeXD-Extension
+• 免註冊帳號、無用戶後端、無廣告或分析追蹤，所有書籤、PoB 清單與設定均保存於本機瀏覽器。
+• 「遊戲資料更新」僅向公開靜態端點下載公開遊戲詞綴 JSON（經 SHA-256 校驗，不帶 cookie），可隨時於設定關閉。
+• 以 MIT 授權開源，原始碼與問題回報：https://github.com/yehshune/PoeXD-Extension
 • 使用教學：https://yehshune.github.io/poexd/
+• Discord 社群：https://discord.gg/pSVjxmnBP7
 
 PoeXD 為玩家社群自製工具，與 Grinding Gear Games 無隸屬或背書關係。
 ```
@@ -116,32 +119,34 @@ PoeXD 為玩家社群自製工具，與 Grinding Gear Games 無隸屬或背書�
 **简短说明**（≤132 字符）：
 
 ```text
-流放之路 Path of Exile 官方交易市集中文化工具（PoE 1 & 2）：提供简繁汉化与中英对照、PoB 购物清单与 pobb.in 翻译、线上搜索主控台、词缀筛选与书签管理。
+流放之路 Path of Exile 官方交易市集辅助工具（PoE 1 & 2）：双栏布局、找相似估价、简繁汉化与中英对照、PoB 购物清单、线上搜索主控台、词缀标签与书签管理。
 ```
 
 **详细说明**：
 
 ```text
-PoeXD 是专为《流放之路》（Path of Exile / PoE 1 & PoE2）官方交易市集打造的免费开源辅助工具，同时支持国际服、腾讯服与台服。除了提供国际服 POE 市集完整汉化（支持简繁中文与中英对照），还在交易页面旁加上侧边栏，帮你整理搜索书签、导入 PoB 购物清单，并在单个标签页中集中监听多组实时搜索（Live Search）。
+PoeXD 是专为《流放之路》（Path of Exile / PoE 1 & PoE2）官方交易市集打造的免费开源辅助工具，同时支持国际服、腾讯服与台服。除了提供国际服 POE 市集完整汉化（支持简繁中文与中英对照），也在交易页旁加上可折叠的侧边工作台，整合双栏布局、找相似估价、PoB 购物清单与集中实时搜索（Live Search）。
 
-功能亮点
-• POE 市集汉化（国际服中文化）：以腾讯服或台服官方用语显示国际服市集的界面、筛选器、下拉菜单与搜索结果，支持简体中文与繁体中文；开启「中英对照」模式后，输入中文或英文都能搜到。
-• pobb.in 分享页翻译：授权访问并开启市集汉化后，pobb.in 配装分享页也会自动显示中文装备与天赋词缀。
-• PoB 购物清单：粘贴 Path of Building 代码或 poe.ninja、pobb.in、pastebin 分享链接，以附物品图片与插槽的装备纸娃娃整理装备与技能宝石、微调词缀条件并一键前往官方市集搜索。
-• 线上搜索主控台（Live Search）：在同一个标签页同时监听多组实时搜索，断线自动重连，并支持官方通知音效／桌面通知、单个连接静音、书签分组与防止标签页自动休眠。
-• 词缀筛选与 T 阶工具：筛选栏旁提供 T 阶快捷按钮与词缀选择器（支持物等区间与 PoE2 碑牌／换界石／珠宝），可直接填入数值范围并拖拽排序。
-• 搜索结果增强与双栏布局：宽屏双栏布局（可调整筛选栏宽度、自动隐藏页眉与仅显示已填筛选）、集成 poe.ninja 汇率价格换算与排序（国际服）、自定义词缀高亮样式与「+与／-非」快速加入筛选、一键复制英文 PoB 装备文本、PoEDB 链接，以及 PoE2 符文覆盖试算。
-• 找相似（稀有装备比价与升级）：从搜索结果、置顶物品、搜索结果看板或 PoB 购物清单一键寻找同级或升级装备，内置 Pareto 价格相似度分布图，PoE 1 另自动估算工艺台／园艺转抗／品质与催化剂加工方案与落地总成本。
-• 搜索结果看板：把这次搜索的结果集中到侧边栏筛选排序，找出能在同一个藏身处一次直购多件的卖家，并复制仓库搜索 regex 一次标出要买的物品。
-• 置顶物品：置顶搜索结果，之后以官方样式卡片回头比价，卖出的物品会标示已售出。
-• 常用词缀群组与搜索预览：保存常用词缀模板随时叠加到当前搜索；打开书签或历史记录前可先预览并微调筛选条件。
-• 书签文件夹与 TFT 互通：多级文件夹收纳交易搜索（可自定义图标与颜色）、拖拽排序、自动记录搜索历史，并支持与 TFT Trade Extension 互相导入导出书签。
-• 个性化设置：12 款内置主题与自定义配色、面板左右位置、界面缩放比例与快捷键；扩展界面支持简体中文、繁体中文与 English。
+功能项目
+• 宽屏双栏布局：将官方筛选栏固定于结果列表旁，支持拖拽分隔线调整宽度、一键折叠、自动隐藏官网标题栏与「只看已填属性」精简视图栏。
+• 找相似（稀有装备比价与升级）：从搜索结果、置顶物品、搜索结果看板或 PoB 购物清单一键寻找同级、升级或可加工装备，内置 Pareto 落地总成本 vs 相似度图，PoE 1 另估算工艺台、丰收转抗、品质与触媒加工方案。
+• 线上搜索主控台（Live Search）：在单个标签页同时监听多组实时搜索，断线自动重连，支持单个连接静音、优先抓取最新上架、API 速率与跳过统计、官方／自定义提示音与后台桌面通知。
+• 词缀选择器与 T 阶工具：按物品类别（含单／双手武器与副手）与物等浏览词缀，支持标签左键包含／右键排除、同组互斥分组提示、展开 T 阶批量应用与筛选栏旁 T 阶菜单。
+• 搜索结果增强：集成 poe.ninja 汇率换算与排序（国际服）、自定义词缀高亮（4 样式 × 5 色）、常驻词缀阶级与数值范围、悬停词缀横向对齐、+与 / -非 快筛、复制英文 PoB 装备文本、PoEDB 链接与 PoE 2 符文覆盖试算。
+• 搜索结果看板：将本次搜索结果集中至侧边栏筛选排序（支持独立词缀／T 阶筛选与同步过滤官方列表），按仓库分组找出多件直购卖家并一键复制仓库搜索字串。
+• 置顶物品：置顶搜索结果以官方卡片样式回头比价，已售出商品自动归纳。
+• PoB 购物清单：导入 Path of Building 代码或 poe.ninja、pobb.in、pastebin 分享链接，以附物品图标与插槽连线的装备纸娃娃整理装备与宝石并一键搜索。
+• 书签、历史与常用词缀群组：树状文件夹（自定义图标与颜色）、按日期分组的搜索历史、打开前搜索预览、可叠加的常用词缀群组，以及与 TFT Trade Extension 双向导入导出。
+• POE 市集汉化与 pobb.in 翻译：以腾讯服或台服官方用语显示国际服市集界面、筛选器与搜索结果，可独立开启下拉菜单与结果词缀的中英对照；授权后同步汉化 pobb.in 分享页。
+• 官方市集风格外观与游戏数据更新：12 款直角内置主题与 4 核心色 JSON 配色分享、紧凑密度、缩放比例、快捷键与模块开关；支持游戏改版后免等商店审核的词缀与 T 阶数据更新（可在设置关闭）。
+• 扩展界面支持简体中文、繁体中文与 English。
 
 隐私与许可
-• 无需注册账号、无后端服务器、无统计追踪或广告，所有书签与设置均保存在你的浏览器本地。
-• 以 MIT 协议完全开源，源码与问题反馈：https://github.com/yehshune/PoeXD-Extension
-• 使用教程：https://yehshune.github.io/poexd/
+• 无需注册账号、无用户后端、无广告或统计追踪，所有书签、PoB 清单与设置均保存在你的浏览器本地。
+• 「游戏数据更新」仅向公开静态端点下载公开游戏词缀 JSON（经 SHA-256 校验，不带 cookie），可随时在设置关闭。
+• 以 MIT 协议开源，源码与问题反馈：https://github.com/yehshune/PoeXD-Extension
+• 使用教程：https://yehshune.github.io/poexd/zh-cn/
+• Discord 社区：https://discord.gg/pSVjxmnBP7
 
 PoeXD 为玩家社区自制工具，与 Grinding Gear Games 或腾讯无隶属或背书关系。
 ```
@@ -161,7 +166,7 @@ PoeXD enhances the official Path of Exile trade website: it lets players organiz
 | 權限                                                                                           | 填寫內容                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `storage`                                                                                      | `Stores the user's bookmarks, folders, search history, stat group templates, pinned trade results and preferences locally in the browser. Nothing is sent to a server.`                                                                                                                                                                                                                                           |
-| `unlimitedStorage`                                                                             | `Bookmarks and search history can grow beyond the default 10 MB quota for long-time users, and the extension also caches trade stat dictionaries and currency rates locally. Without this permission older records would be lost.`                                                                                                                                                                                |
+| `unlimitedStorage`                                                                             | `Bookmarks and search history can grow beyond the default 10 MB quota for long-time users, and the extension also caches trade stat dictionaries, currency rates and optional downloaded game data updates locally. Without this permission older records or data batches would be lost.`                                                                                                                         |
 | `scripting`                                                                                    | `Used only to dynamically register or unregister the content script for pobb.in after the user grants or revokes the optional https://pobb.in/* host permission, keeping pobb.in strictly optional at install time.`                                                                                                                                                                                              |
 | Host：`https://*.pathofexile.com/*`、`https://*.pathofexile.tw/*`、`https://poe.game.qq.com/*` | `Content scripts run only on the official Path of Exile trade pages (/trade* and /trade2*). Broad domain host permissions also allow the background service worker to fetch official trade data APIs (/api/trade[2]/data/*) and live search endpoints on the international, Taiwan and China realms.`                                                                                                             |
 | Host：`https://webtw.poecdn.com/*`、`https://poecdn.game.qq.com/*`                             | `Used only when the user enables optional Market Translation (Chinese display on the international trade site) to refresh the official public UI translation dictionaries (translate.zh_TW.js / translate.zh_CN.js) as data without waiting for an extension release.`                                                                                                                                            |
@@ -170,7 +175,7 @@ PoeXD enhances the official Path of Exile trade website: it lets players organiz
 
 ### 遠端程式碼 / Remote code
 
-選 **No, I am not using remote code**。所有 JavaScript 都打包在擴充功能裡；從 poe.ninja 和官方網站取得的只有公開 JSON 資料與純文字介面字典（`translate.*.js` 以嚴格正規式純當資料解析，不會被 `eval` 或當成程式碼執行）。
+選 **No, I am not using remote code**。所有 JavaScript 都打包在擴充功能裡；從 poe.ninja、官方網站與靜態遊戲資料端點（`poexd-data.poexd.workers.dev`／`yehshune.github.io/poexd-data-dist`）取得的只有公開 JSON 資料與純文字介面字典（`translate.*.js` 以嚴格正規式純當資料解析，遊戲資料 JSON 經 SHA-256 校驗且一律以純文字渲染，不會被 `eval` 或當成程式碼執行）。
 
 ### 資料使用 / Data usage
 
@@ -196,11 +201,11 @@ Testing steps:
 2. Once logged in, open the official trade search page:
    - PoE 2: https://www.pathofexile.com/trade2/search/poe2/Standard
    - PoE 1: https://www.pathofexile.com/trade/search/Standard
-3. The PoeXD sidebar appears on the left side of the page.
+3. The PoeXD sidebar edge handle appears on the left side of the page; click it to expand the sidebar.
 4. Run any search on the trade page, then click "New Folder" in the sidebar and use "+ Add Current Page" in the folder to bookmark the current search.
-5. Click the "Search Preview" button on a bookmark or open the "History" tab to see recorded searches.
-6. The extension operates entirely within the browser via local storage (`chrome.storage.local`); no remote servers or external trackers are contacted.
-7. Optional "Chinese Trade Site": open the PoeXD settings (or the toolbar popup), set Language to Traditional or Simplified Chinese, turn on "Chinese Trade Site", then reload the international trade page. The interface, filters, dropdowns and results are shown in Chinese.
+5. Click a bookmark name to open "Search Preview", or open the "History" tab to see recorded searches.
+6. All personal data stays strictly in local browser storage (`chrome.storage.local`) with no user backend or trackers. Optional "Game data updates" (toggleable in Settings) fetches public static JSON files (item names, affix wording, and tier tables verified by SHA-256) from https://poexd-data.poexd.workers.dev (falling back to https://yehshune.github.io/poexd-data-dist) via CORS without cookies or user data; all game data is rendered strictly as plain text and never executed as code.
+7. Optional "Chinese Trade Site": open PoeXD settings, set Language to Traditional or Simplified Chinese, turn on "Chinese Trade Site", then reload the international trade page. The interface, filters, dropdowns and results are shown in Chinese.
 
 How the "Chinese Trade Site" feature works:
 - A content script runs in the page context (MAIN world) on www.pathofexile.com/trade* only. It wraps window.fetch and, for the four official trade data endpoints (/api/trade[2]/data/items, stats, static, filters), rewrites the display text of the JSON response in memory using translation dictionaries bundled in the extension package and refreshed in the background (6-hour local cache) from the official Taiwan/China realm public data endpoints when Market Translation is enabled.
@@ -234,26 +239,26 @@ The submitted zip is built from the tagged commit with:
 
 ## 5. Firefox Add-ons (AMO) 差異
 
-- **套件上傳**：上傳 `pnpm zip:firefox` 產出的 `.output/poexd-extension-1.0.0-firefox.zip`。
+- **套件上傳**：上傳 `pnpm zip:firefox` 產出的 `.output/poexd-extension-<version>-firefox.zip`。
 - **附加元件 ID**：`poexd-trade-helper@yehshune`（已在 `wxt.config.ts` 指定，不可隨意更改，且 AMO 刪除過的 ID 無法再次使用）。
 - **類別**：**Games & Entertainment**。
 - **支援平台**：純 Desktop 桌面版（manifest 未宣告 `gecko_android`，AMO 會自動排除 Android 版）。
-- **原始碼上傳（Source code）**：若 AMO 審查要求提供原始碼以驗證打包產物，上傳打包時同步產出的 `.output/poexd-extension-1.0.0-sources.zip`，並附上建置指令：
+- **原始碼上傳（Source code）**：若 AMO 審查要求提供原始碼以驗證打包產物，上傳打包時同步產出的 `.output/poexd-extension-<version>-sources.zip`，並附上建置指令：
   ```bash
   pnpm install
   pnpm build:firefox
   ```
-- **給審查員的說明（Notes to reviewers）**：貼上第 3 節的英文說明（包含官方網站需登入帳號、以及 Vue runtime 的 innerHTML 說明）。
+- **給審查員的說明（Notes to reviewers）**：貼上第 3 節的英文說明（包含官方網站需登入帳號、靜態遊戲資料更新與 Vue runtime 的 innerHTML 說明）。
 
 ---
 
 ## 6. 重新產生截圖
 
-截圖是用 dev 模式（`pnpm dev`）的瀏覽器，透過 Playwright `connectOverCDP` 連到 `127.0.0.1:9222` 擷取：
+截圖使用 `pnpm dev` 啟動的瀏覽器搭配 `pnpm poe` CLI（CDP `127.0.0.1:9222`）擷取：
 
-1. 先備份擴充功能的 `chrome.storage.local`，寫入示範書籤與設定。
-2. 以 1280×800 視窗擷取，並把帳號名稱遮成 `Exile#0000`、隱藏 dev 專用工具列。
-3. 把原始截圖套上標題外框，輸出成 JPEG（品質 90）。
-4. 用備份還原 storage。
+1. 備份擴充功能的 `chrome.storage.local`，或使用整理好的示範書籤與設定。
+2. 以 1280×800 視窗擷取，隱藏 dev 專用工具列，必要時遮蔽帳號名稱為 `Exile#0000`。
+3. 輸出為商店規格的 1280×800 JPEG（品質 90）。
+4. 還原先前暫時調整的偏好設定。
 
 商店規定截圖要能反映實際功能。UI 有明顯改動時再重拍。

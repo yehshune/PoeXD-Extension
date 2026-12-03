@@ -3,18 +3,17 @@
 </p>
 
 <p align="center">
-  <a href="https://chromewebstore.google.com/detail/fbbkaeekjalfecgjfcephaiopffeobjg"><img src="https://img.shields.io/badge/Chrome-Web%20Store-4285F4?style=flat-square&logo=googlechrome&logoColor=white" alt="Chrome Web Store"></a>
-  <a href="https://microsoftedge.microsoft.com/addons/detail/hnnpgpcnmgjbmmhgogcljbnfoklblgmb"><img src="https://img.shields.io/badge/Edge-Add--ons-0078D7?style=flat-square&logo=microsoftedge&logoColor=white" alt="Edge Add-ons"></a>
-  <a href="https://yehshune.github.io/poexd/"><img src="https://img.shields.io/badge/Docs-使用教學-10B981?style=flat-square" alt="使用教學"></a>
-  <img src="https://img.shields.io/badge/PoE-1%20%26%202-F59E0B?style=flat-square" alt="PoE 1 & 2">
-  <img src="https://img.shields.io/badge/License-MIT-94A3B8?style=flat-square" alt="License">
+  <a href="https://chromewebstore.google.com/detail/fbbkaeekjalfecgjfcephaiopffeobjg"><img src="https://img.shields.io/badge/Chrome-Web%20Store-1b1814?style=flat-square&labelColor=14120f" alt="Chrome Web Store"></a>
+  <a href="https://microsoftedge.microsoft.com/addons/detail/hnnpgpcnmgjbmmhgogcljbnfoklblgmb"><img src="https://img.shields.io/badge/Edge-Add--ons-1b1814?style=flat-square&labelColor=14120f" alt="Edge Add-ons"></a>
+  <a href="https://yehshune.github.io/poexd/"><img src="https://img.shields.io/badge/%E4%BD%BF%E7%94%A8%E6%95%99%E5%AD%B8-v1.15.0-c29a5b?style=flat-square&labelColor=14120f" alt="使用教學"></a>
+  <a href="https://discord.gg/pSVjxmnBP7"><img src="https://img.shields.io/badge/Discord-%E7%A4%BE%E7%BE%A4-1b1814?style=flat-square&labelColor=14120f" alt="Discord"></a>
+  <img src="https://img.shields.io/badge/PoE-1%20%26%202-1b1814?style=flat-square&labelColor=14120f" alt="PoE 1 & 2">
+  <img src="https://img.shields.io/badge/License-MIT-1b1814?style=flat-square&labelColor=14120f" alt="License">
 </p>
 
-<p align="center"><b>繁體中文</b> · <a href="./README.en.md">English</a></p>
+<p align="center"><b>繁體中文</b> · <a href="./README.en.md">English</a> · <a href="https://yehshune.github.io/poexd/">完整圖文教學</a> · <a href="https://yehshune.github.io/poexd/zh-cn/">简体中文教程</a></p>
 
-**PoeXD Extension** 是《流亡黯道》（PoE 1／PoE 2）官方交易市集的輔助擴充套件：在交易頁面旁加上側邊工具列，集中監看即時搜尋、快速套用詞綴、整理書籤與 PoB 採購清單，並把國際服市集翻成中文。
-
-<p align="center"><a href="https://yehshune.github.io/poexd/"><b>👉 完整功能介紹與圖文教學：PoeXD 使用教學</b></a></p>
+**PoeXD Extension** 是《流亡黯道》（PoE 1／PoE 2）官方交易市集的開源瀏覽器擴充套件。直接在官方交易頁面旁附著側邊工作台，整合寬螢幕雙欄、找相似與加工成本試算、集中即時搜尋、詞綴標籤與 T 階、PoB 購物清單及國際服中文漢化。
 
 ## 安裝
 
@@ -24,33 +23,34 @@
 | Microsoft Edge            | [Edge 附加元件](https://microsoftedge.microsoft.com/addons/detail/hnnpgpcnmgjbmmhgogcljbnfoklblgmb)                                                                           |
 | 手動安裝（不會自動更新）  | 到 [Releases](https://github.com/yehshune/PoeXD-Extension/releases) 下載 `chromium.zip` 解壓縮，在 `chrome://extensions/` 開啟「開發人員模式」→「載入未封裝項目」選擇該資料夾 |
 
-商店版會自動更新，建議優先使用；Firefox 目前不提供。裝好後開啟[官方交易網站](https://www.pathofexile.com/trade)（台服、騰訊服也支援），頁面左側就會出現 PoeXD 側邊工具列，首次使用會自動開始導覽，詳見[安裝與初次使用](https://yehshune.github.io/poexd/#first-run)。
+商店版會自動更新，建議優先使用；Firefox 目前尚未上架。安裝後開啟[官方交易網站](https://www.pathofexile.com/trade)（台服與騰訊服同樣支援），點擊視窗側邊的貼邊收合拉耳即可展開側邊欄並開始導覽，詳見[第一次使用](https://yehshune.github.io/poexd/#first-run)。
 
 ## 功能一覽
 
-| 功能                                                                        | 說明                                                                                                                        |
-| :-------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------- |
-| [⚡ 線上搜尋主控台](https://yehshune.github.io/poexd/#live-search)          | 單一分頁監聽多組即時搜尋，斷線自動重連，支援提示音與桌面通知                                                                |
-| [🎯 常用詞綴群組與搜尋預覽](https://yehshune.github.io/poexd/#stat-groups)  | 把常用條件存成群組疊加到目前搜尋，開啟前先預覽並微調                                                                        |
-| [🔍 詞綴篩選與 T 階工具](https://yehshune.github.io/poexd/#affix)           | 依物品類別與物等瀏覽詞綴，選階級自動填入數值範圍                                                                            |
-| [💰 搜尋結果強化](https://yehshune.github.io/poexd/#results)                | poe.ninja 價格換算排序、自訂詞綴高亮與快篩、PoB 複製、PoEDB 連結、符文試算                                                  |
-| 🔎 找相似                                                                   | 依稀有裝備詞綴搜尋同級或升級商品，提供 Pareto 價格相似度圖與 PoE 1 加工方案成本試算                                         |
-| [📌 釘選物品](https://yehshune.github.io/poexd/#pinned)                     | 把結果連同價格與賣家存到側邊欄回頭比較，賣出會標示                                                                          |
-| [🧾 搜尋結果看板](https://yehshune.github.io/poexd/#result-board)           | 集中篩選排序這次搜尋的結果，找出可一次直購多件的賣家並產生倉庫 regex                                                        |
-| [🧩 PoB 購物清單](https://yehshune.github.io/poexd/#pob)                    | 匯入 PoB 代碼或分享網址，以裝備紙娃娃檢視並一鍵產生搜尋                                                                     |
-| [📁 書籤、歷史紀錄與 TFT 互通](https://yehshune.github.io/poexd/#bookmarks) | 樹狀資料夾（可自訂圖示與顏色）、自動歷史紀錄、與 TFT 互相匯入匯出                                                           |
-| [🌐 市集漢化](https://yehshune.github.io/poexd/#translation)                | 國際服市集顯示為繁體／簡體中文，可中英並列                                                                                  |
-| [⚙️ 設定與常見問題](https://yehshune.github.io/poexd/#settings)             | 寬螢幕雙欄版面、主題與自訂配色、介面縮放、快捷鍵、模組開關、備份還原；另見[常見問題](https://yehshune.github.io/poexd/#faq) |
+| 功能                                                                       | 說明                                                                                                                        |
+| :------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------- |
+| [寬螢幕雙欄版面](https://yehshune.github.io/poexd/#two-column)             | 篩選面板固定於結果列表旁並支援拖曳寬度、一鍵收合、自動隱藏官網標頭與「只看已填屬性」精簡列                                  |
+| [找相似與加工成本試算](https://yehshune.github.io/poexd/#similar-search)   | 依稀有裝備詞綴搜尋同級、升級或可加工商品，內建 Pareto 落地總成本 vs 相似度圖與 PoE 1 工藝／轉抗／觸媒成本估算               |
+| [線上搜尋主控台](https://yehshune.github.io/poexd/#live-search)            | 單一分頁監聽多組即時搜尋，斷線自動重連，支援單連線靜音、優先抓最新、API 速率與略過統計、音效與桌面通知                      |
+| [常用詞綴群組與搜尋預覽](https://yehshune.github.io/poexd/#stat-groups)    | 將常用條件存成群組疊加至目前搜尋（可復原），開啟書籤或歷史前先預覽並微調個別條件                                            |
+| [詞綴篩選與 T 階工具](https://yehshune.github.io/poexd/#affix)             | 依物品類別與物等瀏覽詞綴，支援標籤左鍵包含／右鍵排除、同組互斥群組提示、展開 T 階批次套用與篩選欄 `T` 階選單                |
+| [搜尋結果強化](https://yehshune.github.io/poexd/#results)                  | poe.ninja 匯率換算排序、自訂詞綴高亮（4 樣式 × 5 色）、常駐階級與數值範圍、懸停橫向對齊、`+和 / -不` 快篩、PoB 複製與 PoEDB |
+| [搜尋結果看板](https://yehshune.github.io/poexd/#result-board)             | 集中篩選排序本次搜尋結果（含獨立詞綴與 T 階過濾、同步過濾官方列表），找出多件直購賣家並複製倉庫搜尋字串                     |
+| [釘選物品](https://yehshune.github.io/poexd/#pinned)                       | 將商品連同標價、手續費與賣家存至側邊欄以官方卡片回頭比價，已售出自動歸納                                                    |
+| [PoB 購物清單](https://yehshune.github.io/poexd/#pob)                      | 匯入 PoB 代碼或 `poe.ninja`／`pobb.in`／`pastebin` 網址，以裝備紙娃娃與寶石清單檢視並一鍵搜尋；支援 `pobb.in` 分享頁漢化    |
+| [書籤與歷史紀錄](https://yehshune.github.io/poexd/#bookmarks)              | 樹狀資料夾（自訂圖示與顏色）、依日期分組的搜尋歷史，以及與 TFT Trade Extension 雙向匯入匯出                                 |
+| [市集漢化與雙語顯示](https://yehshune.github.io/poexd/#translation)        | 國際服市集以台服繁中或騰訊服簡中顯示，可獨立開啟篩選下拉選單與搜尋結果詞綴的中英並列                                        |
+| [設定、外觀主題與遊戲資料更新](https://yehshune.github.io/poexd/#settings) | 12 款官方市集直角主題與 4 色自訂 JSON 分享、遊戲改版後免等商店審核的詞綴資料更新、緊湊密度、模組開關、快捷鍵與備份還原      |
 
-更新紀錄見 [Releases](https://github.com/yehshune/PoeXD-Extension/releases)。
+完整變更紀錄見 [Releases](https://github.com/yehshune/PoeXD-Extension/releases)，常見問題見[手冊 FAQ](https://yehshune.github.io/poexd/#faq)。
 
-## 問題回報
+## 社群與問題回報
 
-遇到錯誤或有功能建議，請到 [GitHub Issues](https://github.com/yehshune/PoeXD-Extension/issues) 回報，附上擴充版本、瀏覽器、PoE 1 或 2、伺服器（國際服／台服／騰訊服）與重現步驟會更快處理。回報時請不要貼出 `POESESSID` 等 cookie。
+日常討論與快速回報可加入 [Discord 社群](https://discord.gg/pSVjxmnBP7)；錯誤追蹤與功能需求請至 [GitHub Issues](https://github.com/yehshune/PoeXD-Extension/issues) 建立回報，附上擴充版本、瀏覽器、PoE 1 或 2、伺服器（國際服／台服／騰訊服）與重現步驟可加快排查。回報時請勿貼出 `POESESSID` 等 cookie。
 
 ## 隱私
 
-所有資料都存在你的瀏覽器本機；本專案沒有伺服器，也沒有分析或追蹤程式碼。詳見[隱私權政策](./PRIVACY.md)，安全性問題請依 [SECURITY.md](./SECURITY.md) 私下回報。
+書籤、詞綴群組、釘選物品、PoB 清單與偏好設定全部保存在你的瀏覽器本機；本專案不設用戶後端，也沒有分析或追蹤程式碼。「遊戲資料更新」預設會向開發者發布的公開靜態端點（Cloudflare Workers／GitHub Pages）抓取公開詞綴與 T 階 JSON，不帶 cookie 也不傳送任何個人資料，可隨時於設定關閉。詳見[隱私權政策](./PRIVACY.md)；安全性問題請依 [SECURITY.md](./SECURITY.md) 私下聯繫。
 
 ## 開發
 
@@ -68,6 +68,6 @@ pnpm build      # 生產建置
 
 ## 支持與授權
 
-- PoeXD 免費且開源，如果它幫你省下時間，歡迎到[贊助頁](https://yehshune.github.io/support/)支持。
+- PoeXD 免費且開源，若對你有幫助，歡迎到[贊助頁](https://yehshune.github.io/support/)支持後續維護。
 - 本專案為社群維護的非官方工具，與 Grinding Gear Games 或騰訊沒有隸屬或背書關係。「Path of Exile」為 Grinding Gear Games 的商標。
-- 原始碼採用 [MIT License](./LICENSE)；`public/json/` 內的遊戲資料版權屬於 Grinding Gear Games，不在 MIT 授權範圍內，詳見 [NOTICE](./NOTICE.md)。
+- 原始碼採用 [MIT License](./LICENSE)；`public/json/` 內的遊戲資料版權屬於 Grinding Gear Games，不在 MIT 授權範圍內，詳見 [NOTICE.md](./NOTICE.md)。

@@ -3,18 +3,17 @@
 </p>
 
 <p align="center">
-  <a href="https://chromewebstore.google.com/detail/fbbkaeekjalfecgjfcephaiopffeobjg"><img src="https://img.shields.io/badge/Chrome-Web%20Store-4285F4?style=flat-square&logo=googlechrome&logoColor=white" alt="Chrome Web Store"></a>
-  <a href="https://microsoftedge.microsoft.com/addons/detail/hnnpgpcnmgjbmmhgogcljbnfoklblgmb"><img src="https://img.shields.io/badge/Edge-Add--ons-0078D7?style=flat-square&logo=microsoftedge&logoColor=white" alt="Edge Add-ons"></a>
-  <a href="https://yehshune.github.io/poexd/"><img src="https://img.shields.io/badge/Guide-zh--TW-10B981?style=flat-square" alt="User Guide"></a>
-  <img src="https://img.shields.io/badge/PoE-1%20%26%202-F59E0B?style=flat-square" alt="PoE 1 & 2">
-  <img src="https://img.shields.io/badge/License-MIT-94A3B8?style=flat-square" alt="License">
+  <a href="https://chromewebstore.google.com/detail/fbbkaeekjalfecgjfcephaiopffeobjg"><img src="https://img.shields.io/badge/Chrome-Web%20Store-1b1814?style=flat-square&labelColor=14120f" alt="Chrome Web Store"></a>
+  <a href="https://microsoftedge.microsoft.com/addons/detail/hnnpgpcnmgjbmmhgogcljbnfoklblgmb"><img src="https://img.shields.io/badge/Edge-Add--ons-1b1814?style=flat-square&labelColor=14120f" alt="Edge Add-ons"></a>
+  <a href="https://yehshune.github.io/poexd/"><img src="https://img.shields.io/badge/Guide-v1.15.0-c29a5b?style=flat-square&labelColor=14120f" alt="User Guide"></a>
+  <a href="https://discord.gg/pSVjxmnBP7"><img src="https://img.shields.io/badge/Discord-Community-1b1814?style=flat-square&labelColor=14120f" alt="Discord"></a>
+  <img src="https://img.shields.io/badge/PoE-1%20%26%202-1b1814?style=flat-square&labelColor=14120f" alt="PoE 1 & 2">
+  <img src="https://img.shields.io/badge/License-MIT-1b1814?style=flat-square&labelColor=14120f" alt="License">
 </p>
 
-<p align="center"><a href="./README.md">繁體中文</a> · <b>English</b></p>
+<p align="center"><a href="./README.md">繁體中文</a> · <b>English</b> · <a href="https://yehshune.github.io/poexd/">User Guide (zh-TW)</a> · <a href="https://yehshune.github.io/poexd/zh-cn/">使用教程 (zh-CN)</a></p>
 
-**PoeXD Extension** is a helper for the official Path of Exile (PoE 1 / PoE 2) trade site: it adds a side toolbar next to the trade page so you can watch live searches in one place, apply affixes quickly, organize bookmarks and PoB shopping lists, and display the international trade site in Chinese.
-
-<p align="center"><a href="https://yehshune.github.io/poexd/"><b>👉 Full feature tour and screenshots: PoeXD User Guide (zh-TW)</b></a></p>
+**PoeXD Extension** is an open-source browser workbench for the official Path of Exile (PoE 1 / PoE 2) trade site. It attaches a collapsible sidebar directly beside the trade page with wide-screen two-column layout, rare-item similar search and craft cost estimation, a multi-stream live search console, tag-filtered affix and tier tools, PoB shopping lists, and Chinese market localization.
 
 ## Install
 
@@ -24,35 +23,34 @@
 | Microsoft Edge                   | [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/hnnpgpcnmgjbmmhgogcljbnfoklblgmb)                                                                          |
 | Manual install (no auto-update)  | Download `chromium.zip` from [Releases](https://github.com/yehshune/PoeXD-Extension/releases), unzip, enable Developer mode in `chrome://extensions/`, then "Load unpacked" |
 
-Store versions update automatically and are recommended. Firefox is not available yet. After installing, open the [official trade site](https://www.pathofexile.com/trade) (Taiwan and China realms are also supported): the PoeXD toolbar appears on the left and a guided tour starts on first run. See [first run](https://yehshune.github.io/poexd/#first-run).
+Store versions update automatically and are recommended. Firefox is not published yet. After installing, open the [official trade site](https://www.pathofexile.com/trade) (Taiwan and China realms are also supported) and click the edge handle to expand the sidebar and start the guided tour. See [first run](https://yehshune.github.io/poexd/#first-run).
 
 ## Features
 
-| Feature                                                                                   | What it does                                                                                                                                               |
-| :---------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [⚡ Live search console](https://yehshune.github.io/poexd/#live-search)                   | Watch several live searches in one tab with auto-reconnect, sound and desktop notifications                                                                |
-| [🎯 Stat group templates & search preview](https://yehshune.github.io/poexd/#stat-groups) | Save frequent filters as groups, overlay them onto any search, preview and tweak before opening                                                            |
-| [🔍 Affix filter & tier tools](https://yehshune.github.io/poexd/#affix)                   | Browse affixes by item class and item level; pick a tier to fill in its value range                                                                        |
-| [💰 Result enhancements](https://yehshune.github.io/poexd/#results)                       | poe.ninja price conversion and sorting, customizable affix highlights, PoB copy, PoEDB links, rune previews                                                |
-| 🔎 Similar Item Search                                                                    | Find comparable or upgrade rare items with a Pareto price-vs-similarity chart and PoE 1 Craft Plan cost estimates                                          |
-| [📌 Pinned items](https://yehshune.github.io/poexd/#pinned)                               | Keep results with price and seller in the sidebar to compare later; sold items are marked                                                                  |
-| [🧾 Result Board](https://yehshune.github.io/poexd/#result-board)                         | Filter and sort a search's results, find sellers with several buyouts and copy a stash regex                                                               |
-| [🧩 PoB shopping list](https://yehshune.github.io/poexd/#pob)                             | Import PoB codes or share links, view gear as a paper doll and search each slot in one click                                                               |
-| [📁 Bookmarks, history & TFT interop](https://yehshune.github.io/poexd/#bookmarks)        | Nested folders with custom icons and colors, automatic history, TFT import and export                                                                      |
-| [🌐 Market translation](https://yehshune.github.io/poexd/#translation)                    | Show the international trade site in Traditional or Simplified Chinese, optionally bilingual                                                               |
-| [⚙️ Settings & FAQ](https://yehshune.github.io/poexd/#settings)                           | Wide-screen two-column layout, themes and custom palettes, UI scale, hotkeys, module toggles, backup; see the [FAQ](https://yehshune.github.io/poexd/#faq) |
+| Feature                                                                       | What it does                                                                                                                                                        |
+| :---------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [Wide-screen two-column layout](https://yehshune.github.io/poexd/#two-column) | Pins the official filters beside the results with a resizable splitter, quick collapse, auto-hide header, and an active-only property filter bar                    |
+| [Similar Item Search](https://yehshune.github.io/poexd/#similar-search)       | Finds comparable, upgrade, or craftable rare items with a Pareto effective-cost vs. similarity chart and PoE 1 bench, Harvest, quality, and catalyst cost estimates |
+| [Live Search Console](https://yehshune.github.io/poexd/#live-search)          | Monitors multiple live searches in one tab with auto-reconnect, per-connection mute, newest-first rate-limit handling, skipped-item stats, sound, and notifications |
+| [Stat groups & search preview](https://yehshune.github.io/poexd/#stat-groups) | Saves frequent filter groups to overlay onto any search (with undo); previews and edits bookmark or history criteria before opening                                 |
+| [Affix selector & tier tools](https://yehshune.github.io/poexd/#affix)        | Browses affixes by item class and item level with include/exclude tag filters, mutex group hints, inline tier selection, and `T` range buttons                      |
+| [Result enhancements](https://yehshune.github.io/poexd/#results)              | poe.ninja price conversion and sorting, customizable mod highlights (4 styles × 5 colors), always-on tier ranges, hover alignment, `+And / -Not`, PoB copy, PoEDB   |
+| [Result Board](https://yehshune.github.io/poexd/#result-board)                | Filters and sorts current results (including independent mod/tier filters with official-list sync), groups multi-item sellers by stash, and copies stash regex      |
+| [Pinned items](https://yehshune.github.io/poexd/#pinned)                      | Keeps results with price, gold fee, and seller in the sidebar as official-style cards; automatically groups sold items                                              |
+| [PoB shopping list](https://yehshune.github.io/poexd/#pob)                    | Imports PoB codes or `poe.ninja`, `pobb.in`, and `pastebin` share links into a paper-doll gear and gem view with one-click trade searches and `pobb.in` translation |
+| [Bookmarks & history](https://yehshune.github.io/poexd/#bookmarks)            | Nested folders with custom icons and colors, date-grouped search history, and two-way import/export with TFT Trade Extension                                        |
+| [Market translation](https://yehshune.github.io/poexd/#translation)           | Displays the international trade site in Traditional or Simplified Chinese with optional bilingual filter dropdowns and result mod subtitles                        |
+| [Settings, themes & Data Update](https://yehshune.github.io/poexd/#settings)  | 12 official trade-skin themes with 4-color JSON sharing, automatic game-data updates between store releases, compact density, module toggles, hotkeys, and backup   |
 
-Release notes are on [Releases](https://github.com/yehshune/PoeXD-Extension/releases).
+Release notes are on [Releases](https://github.com/yehshune/PoeXD-Extension/releases); common questions live in the [FAQ](https://yehshune.github.io/poexd/#faq).
 
 ## Feedback
 
-Report bugs and feature requests on [GitHub Issues](https://github.com/yehshune/PoeXD-Extension/issues). Including the extension version, browser, PoE 1 or 2, realm (International / Taiwan / China) and steps to reproduce helps a lot. Never post your `POESESSID` or other cookies.
+Join the [Discord community](https://discord.gg/pSVjxmnBP7) for discussion and quick feedback, or file bug reports and feature requests on [GitHub Issues](https://github.com/yehshune/PoeXD-Extension/issues). Including the extension version, browser, PoE 1 or 2, realm (International / Taiwan / China), and steps to reproduce helps a lot. Never post your `POESESSID` or other cookies.
 
 ## Privacy
 
-All data stays in your browser. This project runs no servers and has no analytics or tracking.
-See the [privacy policy](./PRIVACY.md); report security issues privately as described in
-[SECURITY.md](./SECURITY.md).
+Your bookmarks, stat groups, pinned items, PoB lists, and preferences stay in local browser storage. This project runs no user backend and has no analytics or tracking. "Game data updates" is enabled by default to fetch public static game-data JSON files from Cloudflare Workers (falling back to GitHub Pages) without cookies or personal data, and can be disabled anytime in Settings. See [PRIVACY.md](./PRIVACY.md); report security issues privately per [SECURITY.md](./SECURITY.md).
 
 ## Development
 
@@ -66,15 +64,10 @@ pnpm compile    # type check
 pnpm build      # production build
 ```
 
-See the [contributing guide](./CONTRIBUTING.md) for the full workflow; architecture and decision
-records live in [GLOSSARY.md](./GLOSSARY.md) and [`docs/`](./docs/). Stack: WXT, Vue 3, TypeScript,
-Tailwind CSS 4, Vitest, Playwright.
+See the [contributing guide](./CONTRIBUTING.md) for the full workflow; architecture and decision records live in [GLOSSARY.md](./GLOSSARY.md) and [`docs/`](./docs/). Stack: WXT, Vue 3, TypeScript, Tailwind CSS 4, Vitest, Playwright.
 
 ## Support and license
 
-- PoeXD is free and open source. If it saves you time, consider
-  [supporting development](https://yehshune.github.io/support/).
-- This is an unofficial community tool, not affiliated with or endorsed by Grinding Gear Games or
-  Tencent. "Path of Exile" is a trademark of Grinding Gear Games.
-- Source code is under the [MIT License](./LICENSE). Game data in `public/json/` is copyrighted by
-  Grinding Gear Games and is not covered by the MIT license; see [NOTICE](./NOTICE.md).
+- PoeXD is free and open source. If it saves you time, consider [supporting development](https://yehshune.github.io/support/).
+- This is an unofficial community tool, not affiliated with or endorsed by Grinding Gear Games or Tencent. "Path of Exile" is a trademark of Grinding Gear Games.
+- Source code is under the [MIT License](./LICENSE). Game data in `public/json/` is copyrighted by Grinding Gear Games and is not covered by the MIT license; see [NOTICE.md](./NOTICE.md).
