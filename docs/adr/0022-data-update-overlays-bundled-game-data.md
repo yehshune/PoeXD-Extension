@@ -20,8 +20,9 @@ Bundled Data reaches users only with an extension release (ADR-0013), so after a
   - All responses send `Access-Control-Allow-Origin: *`. GitHub Pages does so by default; on Cloudflare the `_headers` file sets it for every path.
   - No custom domain for now: the fallback to Bundled Data covers mainland China, where neither host is reliable.
 - **Trust.**
-  - poexd-data's CI signs `manifest.json` with ECDSA P-256 over SHA-256, in IEEE P1363 encoding, which is what Web Crypto expects. The private key is a CI secret with an offline backup.
-  - The extension ships two public keys, current and standby, and accepts either. Rotating the key therefore needs no gap in service.
+  - The manifest is not signed. Integrity rests on HTTPS, each file's sha256 in the manifest, and the validation below.
+  - This is enough because the extension renders all game data as plain text and never inserts it as HTML. Tampered data can at worst show wrong text; it cannot run code on the Trade page. That rule must hold: game data is never rendered as HTML.
+  - The remaining risk is a compromised Cloudflare or GitHub account publishing wrong data. It is handled by securing those accounts (two-factor authentication, a CI token limited to Workers) and by redeploying correct data.
   - A response that is not the expected JSON, such as an HTML challenge or error page from a host or network in between, is rejected before hashing.
   - Every file is checked against its sha256 in the manifest, then each batch is checked for consistency with the same rules as `sync-data.mjs`: one patch, aligned indexes.
 - **Compatibility.**
@@ -54,7 +55,7 @@ Bundled Data reaches users only with an extension release (ADR-0013), so after a
 - **Periodic checks with `chrome.alarms`**: rejected. It adds a permission and wakes the extension for users who are not trading, while a check on service worker start or Trade page open, with a 6-hour minimum interval, reaches active users just as quickly.
 - **Store Data Updates in IndexedDB**: rejected. Content scripts, the main readers through `loadExtensionJson`, run in the page's origin and cannot read the extension's IndexedDB. `chrome.storage.local` with `unlimitedStorage` is readable from both.
 - **jsDelivr as the host**: rejected. Branch caching serves stale or mixed snapshots (ADR-0013), and it no longer has mainland China nodes.
-- **Unsigned manifest, or per-file hashes only**: rejected. A hash list published next to the files proves only that they match each other; a compromised host account could replace the data together with its hashes. The signature removes host trust from the chain and lets us add mirrors later, for example Hong Kong object storage for China.
+- **Sign the manifest (ECDSA P-256, with a current and a standby key)**: rejected for now. A signature only adds protection against a compromised host account, and since game data is displayed as plain text, the worst case there is wrong text until we redeploy. Signing would cost key backups, a rotation procedure, public keys shipped in the extension, and a revocation path for a leaked key. If we later add a mirror we do not control, for example Hong Kong object storage for mainland China, we add a detached signature file then; the manifest format does not change. Web Crypto in the service worker was verified on 2026-12-03 to check P-256 signatures in IEEE P1363 encoding (`dsaEncoding: 'ieee-p1363'` in Node; Node's default DER encoding fails), so that step stays cheap.
 - **Opt-in (off by default)**: rejected. Almost nobody would enable it, and it sends nothing beyond the request itself.
 
 ## Consequences
@@ -62,7 +63,6 @@ Bundled Data reaches users only with an extension release (ADR-0013), so after a
 - Verified on 2026-12-03 in Chrome 158, using the dev build through `pnpm poe ext-eval`:
   - Background `fetch` works with CORS alone. Neither host is in `host_permissions`, yet `yehshune.github.io` and a `*.pages.dev` site both returned `type: "cors"` responses. A host without CORS failed with `Failed to fetch`, which shows that the CORS header, not a permission, allowed the requests.
   - `chrome.storage.local` is fast enough. Reading the 3.76 MB `poe1/mods-tiers.json` and calling `JSON.parse` took a median of 46 ms from storage versus 32 ms from the package in the background, and 51 ms versus 36 ms in a content script. `loadExtensionJson` already caches each file once per page, so no in-memory service from the background is needed.
-  - Web Crypto in the service worker verifies an ECDSA P-256 signature made by Node and rejects tampered data. The signature must use IEEE P1363 encoding (`dsaEncoding: 'ieee-p1363'` in Node); Node's default DER encoding fails to verify.
 - Verified on 2026-12-03 with a test deploy of the current output to the `poexd-data` Worker (wrangler 4.170):
   - The `_headers` rules apply: CORS `*` on every path, `max-age=60, must-revalidate` on the manifest, `max-age=31536000, immutable` on blobs, and `max-age=300` elsewhere. This holds only with `! Cache-Control` in the specific rules.
   - Responses are Brotli-compressed, and a missing path returns a real 404, not an HTML page.
@@ -70,7 +70,6 @@ Bundled Data reaches users only with an extension release (ADR-0013), so after a
 - Still to verify before release: the same CORS fetch in Edge and Firefox.
 - poexd-data's deploy workflow gains:
   - a `wrangler deploy` of the static-assets Worker, with an API token that has Workers Scripts edit permission and the account ID as CI secrets;
-  - signing;
   - content-addressed publishing with a `_headers` file;
   - blob retention.
 
