@@ -1415,9 +1415,15 @@ export default defineComponent({
         }
         if (availableTypes.value.includes(detectedType)) {
           if (detectedType !== lastDetectedType) {
-            selectedType.value = detectedType;
+            // 目前已選的是該官方主類別底下的細分子類（如點擊「同步官方類別」後官方回傳父類）時，維持在子類不退回父類
+            const selectedMainCategory =
+              resolveOfficialCategoryOption(version, selectedType.value)?.mainCategory ??
+              selectedType.value;
+            if (selectedMainCategory !== detectedType) {
+              selectedType.value = detectedType;
+              searchQuery.value = ''; // 僅當裝備大類變更時清空搜尋
+            }
             lastDetectedType = detectedType;
-            searchQuery.value = ''; // 僅當裝備大類變更時清空搜尋
           }
         }
       } else {

@@ -918,4 +918,81 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
     expect(selectedStrDexBtn.getAttribute('data-selected')).toBe('true');
     expect(selectedStrDexBtn.getAttribute('data-category-toned')).toBe('true');
   });
+
+  it('選取子類別後點擊同步官方類別，收到官方回傳父類時維持在該子類別且不清空搜尋', async () => {
+    mockModsData({
+      armour: [
+        {
+          id: 'explicit.stat_armour',
+          level: '1',
+          types: ['body-armour', 'body_armours_str', 'helmet'],
+          affinities: ['normal'],
+          values: [['10', '20']],
+        },
+      ],
+    });
+
+    const syncedOptions: string[] = [];
+    // 模擬 dom-tagger 收到 poexd-set-official-category 後更新官方篩選並回報對應主類別
+    const stopSetListener = listenPoeEvent('poexd-set-official-category', ({ option }) => {
+      syncedOptions.push(option);
+      if (option === 'armour.chest') {
+        dispatchPoeEvent('poexd-equipment-type-changed', { type: 'body-armour' });
+      }
+    });
+
+    try {
+      const header = document.createElement('div');
+      header.setAttribute('data-test', 'header-portal');
+      await mountFilterPane({ headerPortalTarget: header });
+
+      // 初始官方分類為頭盔
+      dispatchPoeEvent('poexd-equipment-type-changed', { type: 'helmet' });
+      await nextTick();
+
+      const triggerBtn = header.querySelector(
+        '[data-filter-action="open-type-dialog"]',
+      ) as HTMLButtonElement;
+      expect(triggerBtn.textContent?.trim()).toBe('頭盔');
+
+      // 使用者在選擇器內切到「力量胸甲」子類並輸入搜尋詞
+      triggerBtn.click();
+      await nextTick();
+      await nextTick();
+      const strBodyBtn = Array.from(portalRoot.querySelectorAll('button')).find(
+        (btn) => btn.getAttribute('title') === '力量胸甲',
+      ) as HTMLButtonElement;
+      expect(strBodyBtn).toBeTruthy();
+      strBodyBtn.click();
+      await nextTick();
+      expect(triggerBtn.textContent?.trim()).toBe('力量胸甲');
+
+      const searchInput = appRoot.querySelector('[data-filter-search]') as HTMLInputElement;
+      searchInput.value = '生命';
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+
+      // 點擊「套用到官方類別（胸甲）」
+      const syncBtn = header.querySelector(
+        '[data-filter-action="sync-official-category"]',
+      ) as HTMLButtonElement;
+      expect(syncBtn).toBeTruthy();
+      syncBtn.click();
+      await nextTick();
+
+      expect(syncedOptions).toEqual(['armour.chest']);
+      // 必須維持在力量胸甲子類，不可退回父類胸甲，也不清空搜尋詞
+      expect(triggerBtn.textContent?.trim()).toBe('力量胸甲');
+      expect(searchInput.value).toBe('生命');
+      expect(header.querySelector('[data-filter-action="sync-official-category"]')).toBeNull();
+
+      // 之後官方若切到其他不同大類（頭盔），仍應正常跟著切換
+      dispatchPoeEvent('poexd-equipment-type-changed', { type: 'helmet' });
+      await nextTick();
+      expect(triggerBtn.textContent?.trim()).toBe('頭盔');
+      expect(searchInput.value).toBe('');
+    } finally {
+      stopSetListener();
+    }
+  });
 });
