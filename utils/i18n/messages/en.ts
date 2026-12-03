@@ -775,10 +775,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'modTag.drop': 'Drop',
   'modTag.charm': 'Charm',
   'modItem.tierHint': 'Checking a tier selects that tier or higher',
-  'modItem.tierSummaryRange': '{count}T · Lv.{min}–{max}',
-  'modItem.tierSummarySingle': '{count}T · Lv.{level}',
-  'modItem.tierSummaryLockedRange': '{available}/{total}T · Lv.{min}–{max}',
-  'modItem.tierSummaryLockedSingle': '{available}/{total}T · Lv.{level}',
+  'modItem.hiddenTagsTitle': '{count} more tags: {tags} (click to expand)',
 
   // In-page Controls & Tier Dropdown
   'injectedControls.selectAffix': '+ Select Affix',

@@ -304,7 +304,7 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
     expect(addBtn).toBeTruthy();
     expect(addBtn.getAttribute('data-slot')).toBe('button');
     expect(addBtn.getAttribute('aria-label')).toBe('立即加入此屬性');
-    expect(addBtn.className).toContain('h-full');
+    expect(addBtn.className).toContain('mod-add-now');
     expect(addBtn.querySelector('svg')).toBeTruthy();
 
     addBtn.click();
@@ -554,12 +554,11 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
     expect(badge?.textContent?.trim()).toBe('無官方ID');
     expect(badge?.getAttribute('title')).toContain('此詞綴尚無官方精確 ID');
 
-    // 2. 主動作按鈕應切換為「填入搜尋」
+    // 2. 主動作按鈕應切換為「填入搜尋」圖示按鈕（文字改由 aria-label / title 提供）
     const mainActionBtn = host.querySelector(
-      '.mod-row .mod-action-zone button',
+      '.mod-row [data-mod-action="add-now"]',
     ) as HTMLButtonElement;
     expect(mainActionBtn).toBeTruthy();
-    expect(mainActionBtn.textContent?.trim()).toContain('填入搜尋');
     expect(mainActionBtn.getAttribute('aria-label')).toBe('無官方ID，點擊將填入搜尋框');
     expect(mainActionBtn.getAttribute('title')).toBe('無官方ID，點擊將填入搜尋框');
 
@@ -609,11 +608,11 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
     expect(emitted['toggle-tier-select'].length).toBe(0);
   });
 
-  it('renders tier summary on mod row, T-rank labels and tier hint when expanded, and high-contrast action buttons', async () => {
+  it('hides tier summary on mod row, shows T-rank labels and tier hint when expanded, and high-contrast action buttons', async () => {
     const { host } = await mountModItem({ isExpanded: true });
 
-    const summary = host.querySelector('.mod-tier-summary');
-    expect(summary?.textContent?.trim()).toBe('2 階 · Lv.1–2');
+    expect(host.querySelector('.mod-tier-summary')).toBeNull();
+    expect(host.querySelector('.mod-row')?.textContent).not.toContain('Lv.');
 
     const hint = host.querySelector('.mod-tier-hint');
     expect(hint?.textContent?.trim()).toBe('勾選階級 = 至少此階（含以上）');
@@ -623,45 +622,137 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
     );
     expect(ranks).toEqual(['T2', 'T1']);
 
-    const modActionBtn = host.querySelector('.mod-action-zone button') as HTMLButtonElement;
     const tierActionBtn = host.querySelector('.tier-action-zone button') as HTMLButtonElement;
-    expect(modActionBtn.className).toContain('text-accent-foreground');
     expect(tierActionBtn.className).toContain('text-accent-foreground');
   });
 
-  it('keeps constant trailing width on hover by stacking tier summary and action zone in one grid cell', async () => {
+  it('renders an always-visible compact add icon button that is dimmed at rest and highlighted on row hover', async () => {
     const { host, emitted } = await mountModItem({ isExpanded: false });
 
     const trailing = host.querySelector('.mod-row-trailing') as HTMLElement;
-    const summary = host.querySelector('.mod-tier-summary') as HTMLElement;
-    const actionZone = host.querySelector('.mod-action-zone') as HTMLElement;
+    const addBtn = host.querySelector('.mod-row [data-mod-action="add-now"]') as HTMLElement;
     expect(trailing).toBeTruthy();
-    expect(trailing.className).toContain('grid');
-    expect(summary.className).toContain('col-start-1');
-    expect(summary.className).toContain('row-start-1');
-    expect(summary.className).toContain('group-hover/mod-row:invisible');
-    expect(summary.className).not.toContain('group-hover/mod-row:hidden');
+    expect(trailing.contains(addBtn)).toBe(true);
+    expect(host.querySelector('.mod-action-zone')).toBeNull();
 
-    expect(actionZone.className).toContain('col-start-1');
-    expect(actionZone.className).toContain('row-start-1');
-    expect(actionZone.className).toContain('invisible');
-    expect(actionZone.className).toContain('group-hover/mod-row:visible');
-    expect(actionZone.className).not.toMatch(/(^|\s)hidden(\s|$)/);
+    // 常駐顯示，不靠 invisible / hidden 切換，避免 hover 時與標籤互換或位移
+    expect(addBtn.className).not.toMatch(/(^|\s)(invisible|hidden)(\s|$)/);
+    expect(addBtn.className).toContain('text-muted-foreground/50');
+    expect(addBtn.className).toContain('group-hover/mod-row:text-accent-foreground');
+    expect(addBtn.textContent?.trim()).toBe('');
+    expect(addBtn.getAttribute('aria-label')).toBe('立即加入此屬性');
+    expect(addBtn.getAttribute('title')).toBe('立即加入此屬性');
 
-    summary.click();
+    addBtn.click();
     await nextTick();
-    expect(emitted['toggle-expand']).toEqual([['mod_life_normal']]);
+    expect(emitted['add-filter']).toEqual([[sampleMod, 'normal']]);
+    expect(emitted['toggle-expand']).toEqual([]);
   });
 
-  it('locks higher tiers above itemLevelMax with disabled checkbox, lock indicator, and available/total summary', async () => {
+  describe('inline tag overflow (+N)', () => {
+    const CHIP_WIDTH = 40;
+    const OVERFLOW_WIDTH = 24;
+    const taggedMod: ModGroup = {
+      ...sampleMod,
+      tags: ['fire', 'cold', 'lightning', 'elemental'],
+    };
+
+    /** happy-dom 沒有版面：依元素角色回傳寬度，標籤區寬度會被 +N 吃掉以模擬實際 flex 行為 */
+    const mockLayout = (rowTagSpace: number) => {
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        let width = 0;
+        if (this.hasAttribute('data-mod-tag')) width = CHIP_WIDTH;
+        else if (this.hasAttribute('data-mod-tags-overflow')) width = OVERFLOW_WIDTH;
+        else if (this.hasAttribute('data-mod-tags-inline')) {
+          const hasOverflow = Boolean(
+            this.parentElement?.querySelector('[data-mod-tags-overflow]'),
+          );
+          width = rowTagSpace - (hasOverflow ? OVERFLOW_WIDTH : 0);
+        }
+        return {
+          width,
+          height: 0,
+          top: 0,
+          left: 0,
+          right: width,
+          bottom: 0,
+          x: 0,
+          y: 0,
+        } as DOMRect;
+      });
+    };
+
+    it('shows +N with hidden tag names when not all inline tags fit, and expands on click', async () => {
+      mockLayout(100);
+      const { host, emitted } = await mountModItem({ mod: taggedMod, showModTags: true });
+      await nextTick();
+      await nextTick();
+
+      const overflow = host.querySelector('[data-mod-tags-overflow]') as HTMLElement;
+      expect(overflow).toBeTruthy();
+      expect(overflow.textContent?.trim()).toBe('+3');
+      expect(overflow.hasAttribute('data-mod-tag')).toBe(false);
+
+      const renderedLabels = Array.from(
+        host.querySelectorAll('[data-mod-tags-inline] [data-mod-tag]'),
+      ).map((el) => el.textContent?.trim());
+      expect(overflow.getAttribute('title')).toBe(
+        `另有 3 個標籤：${renderedLabels.slice(1).join('、')}（點擊展開查看）`,
+      );
+
+      overflow.click();
+      await nextTick();
+      expect(emitted['toggle-expand']).toEqual([['mod_life_normal']]);
+      expect(emitted['add-filter']).toEqual([]);
+    });
+
+    it('omits +N when every inline tag fits', async () => {
+      mockLayout(200);
+      const { host } = await mountModItem({ mod: taggedMod, showModTags: true });
+      await nextTick();
+      expect(host.querySelector('[data-mod-tags-inline]')).toBeTruthy();
+      expect(host.querySelector('[data-mod-tags-overflow]')).toBeNull();
+    });
+
+    it('omits +N while hidden in display:none (zero bounding rects)', async () => {
+      const { host } = await mountModItem({ mod: taggedMod, showModTags: true });
+      await nextTick();
+      await nextTick();
+      expect(host.querySelector('[data-mod-tags-overflow]')).toBeNull();
+    });
+
+    it('shows all tags on the mod row (wrapping right-aligned) when expanded, without +N', async () => {
+      mockLayout(50);
+      const { host } = await mountModItem({
+        mod: taggedMod,
+        showModTags: true,
+        isExpanded: true,
+      });
+      await nextTick();
+
+      const expanded = host.querySelector('[data-mod-tags-expanded]') as HTMLElement;
+      expect(expanded).toBeTruthy();
+      expect(host.querySelector('.mod-row')?.contains(expanded)).toBe(true);
+      expect(host.querySelector('.mod-tiers-list [data-mod-tags]')).toBeNull();
+      expect(expanded.className).toContain('flex-wrap');
+      expect(expanded.className).toContain('justify-end');
+      expect(expanded.querySelectorAll('[data-mod-tag]')).toHaveLength(4);
+      expect(host.querySelector('.mod-main-zone')?.className).toContain('flex-wrap');
+      expect(host.querySelector('[data-mod-tags-inline]')).toBeNull();
+      expect(host.querySelector('[data-mod-tags-overflow]')).toBeNull();
+    });
+  });
+
+  it('locks higher tiers above itemLevelMax with disabled checkbox and lock indicator', async () => {
     const { host, emitted } = await mountModItem({
       isExpanded: true,
       itemLevelMax: 1,
       isTierSelected: (idx: number) => idx >= 0,
     });
 
-    const summary = host.querySelector('.mod-tier-summary');
-    expect(summary?.textContent?.trim()).toBe('1/2 階 · Lv.1–2');
+    expect(host.querySelector('.mod-tier-summary')).toBeNull();
 
     const tierRows = host.querySelectorAll('.tier-row');
     expect(tierRows.length).toBe(2);

@@ -35,9 +35,11 @@
         />
       </div>
 
-      <!-- 中央詞綴標題展開區 + 同行自適應標籤（寬度足夠才顯示，絕不折行增加列高） -->
+      <!-- 中央詞綴標題展開區 + 同行標籤：未展開時單列裁切並以 +N 提示隱藏數量；展開時空間夠就同行，不夠才靠右換行 -->
       <div
-        class="mod-main-zone flex flex-1 items-center min-w-0 pr-[var(--pxd-space-sm)] cursor-pointer"
+        ref="mainZoneRef"
+        class="mod-main-zone flex flex-1 items-center min-w-0 pr-[var(--pxd-space-xs)] cursor-pointer"
+        :class="isExpanded ? 'flex-wrap' : ''"
         @click.stop="$emit('toggle-expand', mod.id)"
       >
         <button
@@ -83,7 +85,8 @@
 
         <!-- 未展開時在同行剩餘空間顯示放得下的標籤；w-0 哨兵確保連第一顆放不下也不會半截裁切，tabindex=-1 避免鍵盤聚焦到被裁切隱藏的按鈕 -->
         <div
-          v-if="showModTags && !isExpanded && allDisplayTags.length > 0"
+          v-if="showInlineTags"
+          ref="inlineTagsRef"
           class="mod-tags-inline flex flex-[1_1_0%] min-w-0 h-[calc(var(--pxd-font-micro)+7px)] overflow-hidden flex-wrap justify-end items-start content-start gap-y-2"
           data-mod-tags
           data-mod-tags-inline
@@ -107,55 +110,70 @@
             >{{ getTagLabel(tag) }}
           </button>
         </div>
-      </div>
-
-      <!-- 右側共用槽位：階級摘要與加入按鈕疊在同一 Grid 格內，寬度固定為兩者最大值，hover 時不改變詞綴文字寬度以避免換行抖動 -->
-      <div
-        class="mod-row-trailing grid shrink-0 items-center justify-items-end pr-[var(--pxd-space-sm)]"
-      >
-        <span
-          v-if="tierSummary"
-          class="mod-tier-summary col-start-1 row-start-1 flex h-full items-center cursor-pointer text-[length:var(--pxd-font-micro)] text-muted-foreground tabular-nums whitespace-nowrap"
-          :class="demoHighlighted ? 'invisible' : 'group-hover/mod-row:invisible'"
+        <!-- 有標籤被裁切時固定顯示 +N（即使一顆都放不下也會出現），點擊展開完整顯示 -->
+        <button
+          v-if="showInlineTags && hiddenTagCount > 0"
+          ref="overflowChipRef"
+          type="button"
+          class="pxd-mod-tag-chip mod-tags-overflow ml-1 inline-flex h-[calc(var(--pxd-font-micro)+7px)] shrink-0 items-center whitespace-nowrap rounded-sm border px-1.5 text-[length:var(--pxd-font-micro)] leading-none tabular-nums transition-colors select-none cursor-pointer"
+          data-mod-tags-overflow
+          :aria-label="hiddenTagsTitle"
+          :title="hiddenTagsTitle"
           @click.stop="$emit('toggle-expand', mod.id)"
         >
-          {{ tierSummary }}
-        </span>
+          +{{ hiddenTagCount }}
+        </button>
 
-        <!-- 右側加入按鈕區（原生透明底色，永遠與列底色一致） -->
+        <!-- 展開時完整顯示標籤：與詞綴同行放得下就同行，放不下整組換到下一行並靠右 -->
         <div
-          class="mod-action-zone col-start-1 row-start-1 flex h-full items-center"
+          v-if="showModTags && isExpanded && allDisplayTags.length > 0"
+          class="mod-tags-expanded flex flex-[1_1_auto] max-w-full flex-wrap justify-end items-center gap-1 py-[var(--pxd-space-xs)] pl-[var(--pxd-space-sm)]"
+          data-mod-tags
+          data-mod-tags-expanded
+        >
+          <button
+            v-for="tag in allDisplayTags"
+            :key="tag"
+            type="button"
+            class="pxd-mod-tag-chip inline-flex h-[calc(var(--pxd-font-micro)+7px)] items-center whitespace-nowrap rounded-sm border px-1.5 text-[length:var(--pxd-font-micro)] leading-none transition-colors select-none cursor-pointer"
+            :data-mod-tag="tag"
+            :data-mod-tag-tone="getTagTone(tag)"
+            :data-active="isTagActive(tag) ? 'true' : undefined"
+            :data-excluded="isTagExcluded(tag) ? 'true' : undefined"
+            :title="t('modItem.tagFilterTitle', { tag: getTagLabel(tag) })"
+            @click.stop="handleTagClick($event, tag)"
+            @contextmenu.stop.prevent="$emit('toggle-exclude-tag', tag)"
+          >
+            <span v-if="isTagExcluded(tag)" class="mr-0.5 leading-none">−</span
+            >{{ getTagLabel(tag) }}
+          </button>
+        </div>
+      </div>
+
+      <!-- 右側常駐精簡加入按鈕：平時淡色、列 hover 時高亮；不與標籤互換或疊放，標籤隨時可點且不位移 -->
+      <div class="mod-row-trailing flex shrink-0 items-center pr-[var(--pxd-space-xs)]">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          data-mod-action="add-now"
+          class="mod-add-now shrink-0 hover:bg-primary/15 hover:text-primary"
           :class="
             demoHighlighted
-              ? 'visible pointer-events-auto'
-              : 'invisible pointer-events-none group-hover/mod-row:visible group-hover/mod-row:pointer-events-auto'
+              ? 'text-accent-foreground'
+              : 'text-muted-foreground/50 group-hover/mod-row:text-accent-foreground'
           "
+          :aria-label="
+            hasOfficialId ? t('modItem.actions.addNowTitle') : t('modItem.actions.fillSearchTitle')
+          "
+          :title="
+            hasOfficialId ? t('modItem.actions.addNowTitle') : t('modItem.actions.fillSearchTitle')
+          "
+          @click.stop="$emit('add-filter', mod, affinity)"
         >
-          <Button
-            type="button"
-            variant="link"
-            size="sm"
-            data-mod-action="add-now"
-            class="h-full p-0 border-0 shadow-none text-[length:var(--pxd-font-micro)] text-accent-foreground hover:text-accent-foreground/85 font-medium gap-0.5 shrink-0 transition-colors"
-            :aria-label="
-              hasOfficialId
-                ? t('modItem.actions.addNowTitle')
-                : t('modItem.actions.fillSearchTitle')
-            "
-            :title="
-              hasOfficialId
-                ? t('modItem.actions.addNowTitle')
-                : t('modItem.actions.fillSearchTitle')
-            "
-            @click.stop="$emit('add-filter', mod, affinity)"
-          >
-            <ArrowRight v-if="hasOfficialId" class="size-[var(--control-icon-sm,12px)]" />
-            <Search v-else class="size-[var(--control-icon-sm,12px)]" />
-            <span>{{
-              hasOfficialId ? t('modItem.actions.addNow') : t('modItem.actions.fillSearch')
-            }}</span>
-          </Button>
-        </div>
+          <ArrowRight v-if="hasOfficialId" class="size-[var(--control-icon-sm,14px)]" />
+          <Search v-else class="size-[var(--control-icon-sm,14px)]" />
+        </Button>
       </div>
     </div>
 
@@ -164,28 +182,6 @@
       v-if="isExpanded"
       class="mod-tiers-list py-[var(--pxd-space-xs)] pl-[var(--pxd-space-md)] ml-[var(--pxd-space-lg)] border-l-2 border-border bg-transparent"
     >
-      <div
-        v-if="showModTags && allDisplayTags.length > 0"
-        class="mod-tags-expanded flex flex-wrap items-center gap-1 px-[var(--pxd-space-sm)] pb-[var(--pxd-space-xs)]"
-        data-mod-tags
-        data-mod-tags-expanded
-      >
-        <button
-          v-for="tag in allDisplayTags"
-          :key="tag"
-          type="button"
-          class="pxd-mod-tag-chip inline-flex h-[calc(var(--pxd-font-micro)+7px)] items-center whitespace-nowrap rounded-sm border px-1.5 text-[length:var(--pxd-font-micro)] leading-none transition-colors select-none cursor-pointer"
-          :data-mod-tag="tag"
-          :data-mod-tag-tone="getTagTone(tag)"
-          :data-active="isTagActive(tag) ? 'true' : undefined"
-          :data-excluded="isTagExcluded(tag) ? 'true' : undefined"
-          :title="t('modItem.tagFilterTitle', { tag: getTagLabel(tag) })"
-          @click.stop="handleTagClick($event, tag)"
-          @contextmenu.stop.prevent="$emit('toggle-exclude-tag', tag)"
-        >
-          <span v-if="isTagExcluded(tag)" class="mr-0.5 leading-none">−</span>{{ getTagLabel(tag) }}
-        </button>
-      </div>
       <div
         v-if="mod.tiers && mod.tiers.length > 1"
         class="mod-tier-hint px-[var(--pxd-space-sm)] pb-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-muted-foreground select-none"
@@ -291,7 +287,7 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, type PropType } from 'vue';
+import { computed, defineComponent, nextTick, onMounted, ref, watch, type PropType } from 'vue';
 import type { ModGroup, ModTier } from './types';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
@@ -306,7 +302,13 @@ import {
   orderDisplayModTags,
 } from '@/utils/mod-tag-catalog';
 import { formatMutexConflictList } from '@/utils/mod-mutex';
-import { isTierLockedByItemLevelMax, parseTierLevel } from './utils';
+import { isTierLockedByItemLevelMax } from './utils';
+import { useSharedResizeObserver } from './composables/useSharedResizeObserver';
+
+/** +N 尚未渲染時的預估寬度（px），渲染後改用實際寬度校正 */
+const OVERFLOW_CHIP_ESTIMATED_WIDTH = 26;
+/** 子像素寬度誤差容忍（px） */
+const SUBPIXEL_TOLERANCE = 0.5;
 
 export default defineComponent({
   name: 'ModItem',
@@ -499,38 +501,6 @@ export default defineComponent({
       return Math.max(1, total - idx);
     };
 
-    const tierSummary = computed(() => {
-      const tiers = props.mod.tiers;
-      if (!tiers || tiers.length === 0) return '';
-      const levels = tiers
-        .map((tier) => parseTierLevel(tier.level))
-        .filter((lvl): lvl is number => lvl !== null);
-      if (levels.length === 0) return '';
-      const minLvl = Math.min(...levels);
-      const maxLvl = Math.max(...levels);
-      const lockedCount = tiers.filter((tier) => isTierItemLevelLocked(tier)).length;
-      if (lockedCount > 0) {
-        const available = tiers.length - lockedCount;
-        if (minLvl === maxLvl) {
-          return t('modItem.tierSummaryLockedSingle', {
-            available,
-            total: tiers.length,
-            level: minLvl,
-          });
-        }
-        return t('modItem.tierSummaryLockedRange', {
-          available,
-          total: tiers.length,
-          min: minLvl,
-          max: maxLvl,
-        });
-      }
-      if (minLvl === maxLvl) {
-        return t('modItem.tierSummarySingle', { count: tiers.length, level: minLvl });
-      }
-      return t('modItem.tierSummaryRange', { count: tiers.length, min: minLvl, max: maxLvl });
-    });
-
     const allDisplayTags = computed(() => orderDisplayModTags(props.mod.tags));
     const getTagLabel = getModTagLabel;
     const getTagTone = getModTagTone;
@@ -544,6 +514,106 @@ export default defineComponent({
         (id) => emit('toggle-exclude-tag', id),
       );
     };
+
+    // 未展開時同行標籤的 +N 計數：依實際寬度推算放得下幾顆，其餘交由 CSS 換行裁切
+    const showInlineTags = computed(
+      () => props.showModTags && !props.isExpanded && allDisplayTags.value.length > 0,
+    );
+    const mainZoneRef = ref<HTMLElement | null>(null);
+    const inlineTagsRef = ref<HTMLElement | null>(null);
+    const overflowChipRef = ref<HTMLElement | null>(null);
+    const hiddenTagCount = ref(0);
+
+    let lastObservedWidth = -1;
+    let measureToken = 0;
+
+    const measureHiddenTags = () => {
+      const token = ++measureToken;
+      const container = inlineTagsRef.value;
+      const chips = container
+        ? Array.from(container.querySelectorAll<HTMLElement>('[data-mod-tag]'))
+        : [];
+      if (!container || chips.length === 0) {
+        hiddenTagCount.value = 0;
+        return;
+      }
+      const firstChipRect = chips[0].getBoundingClientRect();
+      // 元件仍在 display: none（例如彈窗尚未顯示）時略過，等顯示觸發 ResizeObserver 再算
+      if (firstChipRect.width === 0 && firstChipRect.height === 0) {
+        hiddenTagCount.value = 0;
+        return;
+      }
+
+      const gap = parseFloat(getComputedStyle(chips[0]).marginLeft) || 0;
+      const chipWidths = chips.map((chip) => chip.getBoundingClientRect().width + gap);
+      const overflowChip = overflowChipRef.value;
+      const overflowGap = overflowChip
+        ? parseFloat(getComputedStyle(overflowChip).marginLeft) || gap
+        : gap;
+      const overflowWidth = overflowChip
+        ? overflowChip.getBoundingClientRect().width + overflowGap
+        : OVERFLOW_CHIP_ESTIMATED_WIDTH + overflowGap;
+      // 可用寬度 = 標籤區 + 目前已顯示的 +N（以不含 +N 為基準重新計算，避免放大視窗後卡在舊狀態）
+      const available =
+        container.getBoundingClientRect().width + (overflowChip ? overflowWidth : 0);
+      const total = chipWidths.reduce((sum, w) => sum + w, 0);
+      if (total <= available + SUBPIXEL_TOLERANCE) {
+        hiddenTagCount.value = 0;
+        return;
+      }
+      const limit = available - overflowWidth;
+      let used = 0;
+      let fitCount = 0;
+      for (const width of chipWidths) {
+        if (used + width > limit) break;
+        used += width;
+        fitCount++;
+      }
+      const nextHidden = chips.length - fitCount;
+      hiddenTagCount.value = nextHidden;
+
+      // 單次校正：+N 渲染後對齊實際被 CSS 換行裁切的顆數，避免誤差且絕不遞迴
+      if (nextHidden > 0) {
+        void nextTick(() => {
+          if (token !== measureToken) return;
+          const el = inlineTagsRef.value;
+          if (!el) return;
+          const box = el.getBoundingClientRect();
+          if (box.height === 0) return;
+          const currentChips = Array.from(el.querySelectorAll<HTMLElement>('[data-mod-tag]'));
+          const clipped = currentChips.filter(
+            (chip) => chip.getBoundingClientRect().top >= box.bottom - 1,
+          ).length;
+          if (clipped > 0) {
+            hiddenTagCount.value = clipped;
+          }
+        });
+      }
+    };
+
+    // 僅在寬度變動時重算：避免 +N 出現導致長詞綴折行撐高時反覆觸發震盪
+    useSharedResizeObserver(mainZoneRef, (entry) => {
+      const width = entry.contentRect.width;
+      if (Math.abs(width - lastObservedWidth) < SUBPIXEL_TOLERANCE) return;
+      lastObservedWidth = width;
+      measureHiddenTags();
+    });
+    watch(
+      () => [showInlineTags.value, allDisplayTags.value, props.selectedTags, props.excludedTags],
+      measureHiddenTags,
+      { flush: 'post' },
+    );
+    onMounted(measureHiddenTags);
+
+    const hiddenTagsTitle = computed(() => {
+      const count = hiddenTagCount.value;
+      if (count <= 0) return '';
+      const labels = allDisplayTags.value.slice(-count).map((tag) => getModTagLabel(tag));
+      return t('modItem.hiddenTagsTitle', {
+        count,
+        tags: labels.join(t('common.listSeparator')),
+      });
+    });
 
     const hasMutexConflict = computed(
       () => Array.isArray(props.mutexConflictLabels) && props.mutexConflictLabels.length > 0,
@@ -567,13 +637,18 @@ export default defineComponent({
       handleToggleSelect,
       handleToggleTierSelect,
       resolveTierNumber,
-      tierSummary,
       allDisplayTags,
       getTagLabel,
       getTagTone,
       isTagActive,
       isTagExcluded,
       handleTagClick,
+      showInlineTags,
+      mainZoneRef,
+      inlineTagsRef,
+      overflowChipRef,
+      hiddenTagCount,
+      hiddenTagsTitle,
       hasMutexConflict,
       mutexConflictTitle,
     };

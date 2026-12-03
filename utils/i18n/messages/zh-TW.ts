@@ -729,10 +729,7 @@ export const ZH_TW_MESSAGES = {
   'modTag.drop': '掉落',
   'modTag.charm': '護符',
   'modItem.tierHint': '勾選階級 = 至少此階（含以上）',
-  'modItem.tierSummaryRange': '{count} 階 · Lv.{min}–{max}',
-  'modItem.tierSummarySingle': '{count} 階 · Lv.{level}',
-  'modItem.tierSummaryLockedRange': '{available}/{total} 階 · Lv.{min}–{max}',
-  'modItem.tierSummaryLockedSingle': '{available}/{total} 階 · Lv.{level}',
+  'modItem.hiddenTagsTitle': '另有 {count} 個標籤：{tags}（點擊展開查看）',
 
   // In-page Controls & Tier Dropdown
   'injectedControls.selectAffix': '＋ 選擇詞綴',

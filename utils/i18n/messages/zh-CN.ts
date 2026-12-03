@@ -731,10 +731,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'modTag.drop': '掉落',
   'modTag.charm': '护符',
   'modItem.tierHint': '勾选阶级 = 至少此阶（含以上）',
-  'modItem.tierSummaryRange': '{count} 阶 · Lv.{min}–{max}',
-  'modItem.tierSummarySingle': '{count} 阶 · Lv.{level}',
-  'modItem.tierSummaryLockedRange': '{available}/{total} 阶 · Lv.{min}–{max}',
-  'modItem.tierSummaryLockedSingle': '{available}/{total} 阶 · Lv.{level}',
+  'modItem.hiddenTagsTitle': '另有 {count} 个标签：{tags}（点击展开查看）',
 
   // In-page Controls & Tier Dropdown
   'injectedControls.selectAffix': '＋ 选择词缀',

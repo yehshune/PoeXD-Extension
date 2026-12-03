@@ -689,10 +689,8 @@ describe('FilterPane Item Level Filter (Runtime Contracts)', () => {
     expect(scrollArea.textContent).not.toContain('混沌抗性');
     expect(ilvlWrapper.querySelector('button')).toBeTruthy();
 
-    // Summary shows 2/3 tiers available up to Lv.73
-    expect(appRoot.querySelector('.mod-tier-summary')?.textContent?.trim()).toBe(
-      '2/3 階 · Lv.1–73',
-    );
+    // Mod row no longer shows tier/level summary; details live in the expanded tier list
+    expect(appRoot.querySelector('.mod-tier-summary')).toBeNull();
 
     // Expand 最大生命 -> Lv.1 and Lv.44 are selectable; higher tier Lv.73 remains visible as locked
     const expandBtn = appRoot.querySelector('[data-mod-action="toggle-expand"]') as HTMLElement;
