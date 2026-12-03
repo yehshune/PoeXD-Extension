@@ -122,7 +122,7 @@ function replay(
   if (url.hostname === 'poe.ninja' && url.pathname.endsWith('/economy/exchange/current/overview')) {
     return { json: url.pathname.startsWith('/poe2/') ? POE2_NINJA_OVERVIEW : POE_NINJA_OVERVIEW };
   }
-  if (url.hostname.endsWith('poecdn.com') && url.pathname.endsWith('.png')) {
+  if (/(^|\.)poecdn\.com$/.test(url.hostname) && url.pathname.endsWith('.png')) {
     return { png: BLANK_PNG };
   }
   // 國際服與台服（Garena）的官方網站共用同一套前端，替身頁與 API 回放相同
