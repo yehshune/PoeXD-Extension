@@ -20,8 +20,8 @@ const forwardedProps = useForwardProps(delegatedProps);
     v-bind="forwardedProps"
     :class="
       cn(
-        'px-2 py-1.5 text-[length:var(--pxd-font-caption)] font-semibold',
-        inset && 'pl-8',
+        'px-[var(--control-padding-x-default,12px)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] font-medium text-muted-foreground',
+        inset && 'pl-[var(--collection-indicator-reserve-default,32px)]',
         props.class,
       )
     "

@@ -123,7 +123,7 @@
   /* Semantic Typography Tokens (Scale 1.0 基準) */
   --pxd-font-micro: 11px;
   --pxd-font-caption: 12px;
-  --pxd-font-secondary: 12px;
+  --pxd-font-secondary: 13px;
   --pxd-font-body: 14px;
   --pxd-font-control: 13px;
   --pxd-font-section-title: 14px;
@@ -742,9 +742,9 @@
 }
 
 /* 2. Top Controls Toolbar (Bookmark, PobBuild, Affix Group)
-   以 em（相對於容器繼承的 --pxd-font-secondary，100% 基準 12px → 25em = 300px）
-   讓門檻隨 UI Scale 等比縮放（110% → 330px、120% → 360px） */
-@container (max-width: 25em) {
+   以 em（相對於容器繼承的 --pxd-font-secondary，100% 基準 13px → 23em ≈ 299px）
+   讓門檻隨 UI Scale 等比縮放（110% → 330px、120% → 358px） */
+@container (max-width: 23em) {
   .pxd-toolbar-btn-text {
     display: none !important;
   }

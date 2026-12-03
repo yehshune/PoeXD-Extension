@@ -1696,7 +1696,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pageGuide.tour.marketTranslation.title': 'Chinese trade site',
   'pageGuide.tour.marketTranslation.body':
     'This is the English international trade site. Turn this on to show its items, stats and filters in Chinese.',
-  'pageGuide.tour.appearance.title': 'Appearance: side, width and text size',
+  'pageGuide.tour.appearance.title': 'Appearance: side, width and scale',
   'pageGuide.tour.appearance.body':
     'Choose the side bar side, UI scale and compact density — changes apply right away. Drag the inner edge anytime to resize width.',
   'pageGuide.tour.appearance.resizeCallout': 'Drag here to resize',
@@ -1767,7 +1767,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'The T button next to a stat opens its tier list (shown and framed here). Click any tier to fill in the range. The sample stat and menu are removed when the tour ends.',
   'pageGuide.tour.settings.title': 'Settings',
   'pageGuide.tour.settings.body':
-    'Language, position, width, font size and every feature switch live here. To see this tour again, open the Tools tab and click "Take the tour".',
+    'Language, position, width, UI scale and every feature switch live here. To see this tour again, open the Tools tab and click "Take the tour".',
   'onboarding.update.title': 'Updated to {version}',
   'onboarding.update.releaseNotes': 'Release notes',
   'onboarding.update.dismiss': 'Dismiss update notice',

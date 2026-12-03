@@ -20,7 +20,7 @@ const props = withDefaults(
     }
   >(),
   {
-    size: 'sm',
+    size: 'default',
   },
 );
 const emits = defineEmits<DropdownMenuCheckboxItemEmits>();

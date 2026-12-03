@@ -1603,7 +1603,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pageGuide.tour.marketTranslation.title': '中文市集',
   'pageGuide.tour.marketTranslation.body':
     '这是英文的国际服市集。开启后，官网上的物品、词缀与筛选会改用中文显示。',
-  'pageGuide.tour.appearance.title': '外观：位置、宽度与字体',
+  'pageGuide.tour.appearance.title': '外观：位置、宽度与缩放',
   'pageGuide.tour.appearance.body':
     '调整侧边栏位置、界面缩放与紧凑模式，改动即时应用；宽度可直接拖动内侧边缘。',
   'pageGuide.tour.appearance.resizeCallout': '拖动这里调整宽度',
@@ -1673,7 +1673,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
     '词缀旁的 T 按钮会列出各阶数值列表（这里已为你打开并框出），点选阶级即可带入范围。示范用的词缀与菜单会在导览结束后移除。',
   'pageGuide.tour.settings.title': '设置',
   'pageGuide.tour.settings.body':
-    '刚才的语言、位置、宽度，还有字体大小与每个功能的开关都在这里。想再看一次导览，到工具分页点「开始导览」。',
+    '刚才的语言、位置、宽度，还有界面缩放与每个功能的开关都在这里。想再看一次导览，到工具分页点「开始导览」。',
   'onboarding.update.title': '已更新至 {version}',
   'onboarding.update.releaseNotes': '查看改版信息',
   'onboarding.update.dismiss': '关闭更新提示',

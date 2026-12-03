@@ -408,7 +408,7 @@ describe('Phase 1A: Settings Components UI Contract & Regression', () => {
 
       // 控制項高度由密度表決定：緊湊縮一階，寬鬆沿用標準
       expect(standard['--control-height-default']).toBe('32px');
-      expect(compact['--control-height-default']).toBe('28px');
+      expect(compact['--control-height-default']).toBe('30px');
       expect(relaxed['--control-height-default']).toBe('32px');
 
       // Control typography invariant against density

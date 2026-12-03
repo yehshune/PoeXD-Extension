@@ -310,7 +310,7 @@ onBeforeUnmount(stopObserving);
         </div>
         <span
           v-if="matchedModText"
-          class="text-[length:var(--pxd-font-micro)] font-medium leading-tight text-primary"
+          class="text-[length:var(--pxd-font-caption)] font-medium leading-tight text-primary"
           :class="expanded ? 'line-clamp-3 break-words' : 'truncate'"
           :title="matchedModText"
           data-board-entry-matched-mods
@@ -320,7 +320,7 @@ onBeforeUnmount(stopObserving);
       <template #expanded-details>
         <div
           v-if="feeText || sellerName || coordsText"
-          class="flex flex-col gap-[2px] text-[length:var(--pxd-font-micro)] leading-snug text-muted-foreground"
+          class="flex flex-col gap-[2px] text-[length:var(--pxd-font-caption)] leading-snug text-muted-foreground"
         >
           <span v-if="coordsText" class="truncate tabular-nums" data-board-entry-coords>{{
             coordsText

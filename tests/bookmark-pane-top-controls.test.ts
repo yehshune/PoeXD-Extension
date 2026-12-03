@@ -322,7 +322,7 @@ describe('Business Layer Migration Phase 2A — BookmarkPane Top Controls', () =
       expect(clearBtn?.className).not.toContain('focus-visible:ring-0');
     });
 
-    it('renders DropdownMenuItems governed by collection-item sm profile without business font override', async () => {
+    it('renders DropdownMenuItems governed by collection-item default profile without business font override', async () => {
       await nextTick();
       await new Promise((r) => setTimeout(r, 50));
 
@@ -346,9 +346,9 @@ describe('Business Layer Migration Phase 2A — BookmarkPane Top Controls', () =
       expect(items.length).toBeGreaterThan(0);
 
       items.forEach((item) => {
-        // Items receive collection-item sm profile classes from DropdownMenuItem primitive
-        expect(item.className).toContain(COMPONENT_SIZE_SPECS.sm.minHeightClass);
-        expect(item.className).toContain(COMPONENT_SIZE_SPECS.sm.fontSizeClass);
+        // Items receive collection-item default profile classes from DropdownMenuItem primitive
+        expect(item.className).toContain(COMPONENT_SIZE_SPECS.default.minHeightClass);
+        expect(item.className).toContain(COMPONENT_SIZE_SPECS.default.fontSizeClass);
         // No custom business text-[calc(...)]
         expect(item.className).not.toContain('text-[calc(');
       });

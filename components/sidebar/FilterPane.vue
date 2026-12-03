@@ -45,7 +45,7 @@
               <span class="anchor-text-inline">{{ cat.label }}</span>
               <span
                 v-if="selectedCountByAffinity[cat.affinity]"
-                class="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-primary/20 text-primary text-[10px] font-bold tabular-nums leading-none shrink-0"
+                class="inline-flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full bg-primary/20 text-primary text-[length:var(--pxd-font-micro)] font-bold tabular-nums leading-none shrink-0"
               >
                 {{ selectedCountByAffinity[cat.affinity] }}
               </span>

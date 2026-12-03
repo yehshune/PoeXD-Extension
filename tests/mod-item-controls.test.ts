@@ -940,15 +940,15 @@ describe('ModItem Scale & Density Integration Contracts', () => {
     expect(tScale12['--pxd-mod-tier-level-width']).toBe('46px'); // 38 * 1.2 = 45.6
     expect(tScale12['--pxd-font-micro']).toBe('13px'); // 11 * 1.2 = 13.2
     expect(tScale12['--pxd-font-caption']).toBe('14.5px'); // 12 * 1.2 = 14.4
-    expect(tScale12['--pxd-font-secondary']).toBe('14.5px');
+    expect(tScale12['--pxd-font-secondary']).toBe('15.5px'); // 13 * 1.2 = 15.6
     expect(tScale12['--pxd-font-body']).toBe('17px'); // 14 * 1.2 = 16.8
 
     // 2. Compact / comfortable
     const tCompact = createUiRuntimeTokenValues({ scale: 1.2, density: 0.8 });
     const tComfortable = createUiRuntimeTokenValues({ scale: 1.2, density: 1.2 });
 
-    // 控制項高度由密度表決定：緊湊 sm 24px * 1.2 = 28.8 -> 29px；寬鬆沿用標準高度
-    expect(tCompact['--control-height-sm']).toBe('29px');
+    // 控制項高度由密度表決定：緊湊 sm 26px * 1.2 = 31.2 -> 31px；寬鬆沿用標準高度
+    expect(tCompact['--control-height-sm']).toBe('31px');
     expect(tComfortable['--control-height-sm']).toBe('34px');
 
     // Checkbox、階級欄寬、字級與密度無關
@@ -958,7 +958,7 @@ describe('ModItem Scale & Density Integration Contracts', () => {
       expect(tokens['--pxd-mod-tier-level-width']).toBe('46px');
       expect(tokens['--pxd-font-micro']).toBe('13px');
       expect(tokens['--pxd-font-caption']).toBe('14.5px');
-      expect(tokens['--pxd-font-secondary']).toBe('14.5px');
+      expect(tokens['--pxd-font-secondary']).toBe('15.5px');
       expect(tokens['--pxd-font-body']).toBe('17px');
     }
 

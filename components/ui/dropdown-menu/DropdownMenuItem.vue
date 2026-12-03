@@ -21,7 +21,7 @@ const props = withDefaults(
     }
   >(),
   {
-    size: 'sm',
+    size: 'default',
     variant: 'default',
     selected: false,
   },
@@ -42,7 +42,7 @@ const forwardedProps = useForwardProps(delegatedProps);
         props.variant === 'destructive'
           ? 'text-destructive focus:bg-destructive focus:text-destructive-foreground'
           : 'text-foreground focus:bg-accent focus:text-accent-foreground',
-        props.selected && 'bg-muted font-bold',
+        props.selected && 'bg-muted font-medium',
         getComponentSizeClasses(props.size, 'collection-item'),
         props.inset && COLLECTION_ITEM_SPECS[props.size].indicatorReserveClass,
         props.class,

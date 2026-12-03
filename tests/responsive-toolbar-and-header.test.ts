@@ -144,7 +144,7 @@ describe('Unified Responsive Design Contract: Header & Toolbars', () => {
 
     it('assets/main.css: defines scale-aware em container query hiding pxd-toolbar-btn-text on small widths', () => {
       expect(mainCssSource).toMatch(
-        /@container\s*\(max-width:\s*25em\)\s*\{\s*\.pxd-toolbar-btn-text\s*\{\s*display:\s*none\s*!important;\s*\}\s*\}/,
+        /@container\s*\(max-width:\s*23em\)\s*\{\s*\.pxd-toolbar-btn-text\s*\{\s*display:\s*none\s*!important;\s*\}\s*\}/,
       );
     });
   });

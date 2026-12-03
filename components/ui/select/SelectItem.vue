@@ -14,7 +14,7 @@ const props = withDefaults(
     }
   >(),
   {
-    size: 'sm',
+    size: 'default',
   },
 );
 
@@ -30,7 +30,7 @@ const forwardedProps = useForwardProps(delegatedProps);
     v-bind="forwardedProps"
     :class="
       cn(
-        'relative flex w-full cursor-default select-none items-center box-border rounded-sm outline-none data-[state=checked]:bg-muted/60 data-[state=checked]:font-semibold focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+        'relative flex w-full cursor-default select-none items-center box-border rounded-sm outline-none data-[state=checked]:bg-muted/60 data-[state=checked]:font-medium focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
         getComponentSizeClasses(props.size, 'collection-item'),
         props.class,
       )

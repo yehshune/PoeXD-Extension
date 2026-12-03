@@ -1600,7 +1600,7 @@ export const ZH_TW_MESSAGES = {
   'pageGuide.tour.marketTranslation.title': '中文市集',
   'pageGuide.tour.marketTranslation.body':
     '這是英文的國際服市集。開啟後，官網上的物品、詞綴與篩選會改用中文顯示。',
-  'pageGuide.tour.appearance.title': '外觀：位置、寬度與字體',
+  'pageGuide.tour.appearance.title': '外觀：位置、寬度與縮放',
   'pageGuide.tour.appearance.body':
     '調整側邊欄位置、介面縮放與緊湊模式，改動即時套用；寬度可直接拖曳內側邊緣。',
   'pageGuide.tour.appearance.resizeCallout': '拖曳這裡調整寬度',
@@ -1670,7 +1670,7 @@ export const ZH_TW_MESSAGES = {
     '詞綴旁的 T 按鈕會列出各階數值清單（這裡已為你開啟並框出），點選階級即可帶入範圍。示範用的詞綴與選單會在導覽結束後移除。',
   'pageGuide.tour.settings.title': '設定',
   'pageGuide.tour.settings.body':
-    '剛才的語言、位置、寬度，還有字體大小與每個功能的開關都在這裡。想再看一次導覽，到工具分頁點「開始導覽」。',
+    '剛才的語言、位置、寬度，還有介面縮放與每個功能的開關都在這裡。想再看一次導覽，到工具分頁點「開始導覽」。',
   'onboarding.update.title': '已更新至 {version}',
   'onboarding.update.releaseNotes': '查看改版資訊',
   'onboarding.update.dismiss': '關閉更新提示',

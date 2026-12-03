@@ -272,12 +272,12 @@ describe('Bookmark Folder Header & Density Ownership Contracts', () => {
     it('verifies Default density 1.0 strictly matches pre-convergence baseline without any reduction', () => {
       const defaultTokens = createUiRuntimeTokenValues({ scale: 1.0, density: 1.0 });
 
-      // Default maintains 100% pre-convergence baseline:
-      // - header padding-y: 12px (space-lg baseline)
+      // Default baseline:
+      // - header padding-y: 8px (trimmed from 12px for tighter folder headers)
       // - bookmark row padding-y: 6px (space-sm baseline)
       // - folder body padding-y: 6px (space-sm baseline)
       // - tree gap: 8px (row-gap / space-md baseline)
-      expect(defaultTokens[SPACING_TOKENS.bookmarkFolderHeaderPaddingYVar]).toBe('12px');
+      expect(defaultTokens[SPACING_TOKENS.bookmarkFolderHeaderPaddingYVar]).toBe('8px');
       expect(defaultTokens[SPACING_TOKENS.bookmarkRowPaddingYVar]).toBe('6px');
       expect(defaultTokens[SPACING_TOKENS.bookmarkFolderBodyPaddingYVar]).toBe('6px');
       expect(defaultTokens[SPACING_TOKENS.bookmarkTreeGapVar]).toBe('8px');
@@ -286,10 +286,10 @@ describe('Bookmark Folder Header & Density Ownership Contracts', () => {
       expect(defaultTokens[SPACING_TOKENS.rowGapVar]).toBe('8px');
 
       // Default geometry exact match:
-      // Collapsed folder height: 18px content + 2px border + 2 * 12px = 44px
+      // Collapsed folder height: 18px content + 2px border + 2 * 8px = 36px
       const collapsedFolderHeight =
         18 + 2 + parseFloat(defaultTokens[SPACING_TOKENS.bookmarkFolderHeaderPaddingYVar]) * 2;
-      expect(collapsedFolderHeight).toBe(44);
+      expect(collapsedFolderHeight).toBe(36);
 
       // Bookmark row height: 28px cover + 1px border + 2 * 6px = 41px
       const bookmarkRowHeight =

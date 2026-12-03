@@ -108,7 +108,7 @@
         data-history-stopped-notice
         class="flex items-center justify-between gap-[var(--pxd-space-sm)] pb-[var(--pxd-space-md)]"
       >
-        <p class="text-[length:var(--pxd-font-micro)] text-muted-foreground min-w-0 flex-1 m-0">
+        <p class="text-[length:var(--pxd-font-caption)] text-muted-foreground min-w-0 flex-1 m-0">
           {{ t('history.stoppedNotice') }}
         </p>
         <Button
@@ -130,7 +130,7 @@
         role="status"
         class="flex items-center justify-between gap-[var(--pxd-space-sm)] rounded-md border border-border bg-card px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)] mb-[var(--pxd-space-md)]"
       >
-        <span class="min-w-0 flex-1 truncate text-[length:var(--pxd-font-micro)] text-foreground">
+        <span class="min-w-0 flex-1 truncate text-[length:var(--pxd-font-caption)] text-foreground">
           {{ t('history.toast.deleted', { name: getHistoryName(pendingUndoEntry) }) }}
         </span>
         <Button
@@ -195,7 +195,7 @@
                     >?</span
                   >
                 </div>
-                <div class="flex min-w-0 flex-1 flex-col">
+                <div class="flex min-w-0 flex-1 flex-col pr-[var(--pxd-space-xs)]">
                   <a
                     :href="h.url"
                     :aria-current="isCurrentEntry(h) ? 'page' : undefined"
@@ -209,7 +209,7 @@
                   <span
                     v-if="getCriteriaHint(h)"
                     data-test="history-criteria-hint"
-                    class="min-w-0 truncate text-[length:var(--pxd-font-micro)] text-muted-foreground"
+                    class="min-w-0 truncate text-[length:var(--pxd-font-caption)] text-muted-foreground"
                     :title="getCriteriaHint(h)"
                   >
                     {{ getCriteriaHint(h) }}
