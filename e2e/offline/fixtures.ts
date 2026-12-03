@@ -95,7 +95,10 @@ export interface NetworkLog {
   blocked: string[];
 }
 
-type Reply = { html: string } | { json: unknown } | { png: Buffer };
+type Reply = { html: string } | { json: unknown } | { png: Buffer } | { notFound: true };
+
+/** Data Update 的鏡像站（ADR-0022）：回 404，等同還沒有發布，擴充繼續用 Bundled Data */
+const DATA_UPDATE_HOSTS = new Set(['poexd-data.poexd.workers.dev', 'yehshune.github.io']);
 
 /** 1×1 透明 PNG，代替官方 CDN 的物品與通貨圖示 */
 const BLANK_PNG = Buffer.from(
@@ -124,6 +127,9 @@ function replay(
   }
   if (/(^|\.)poecdn\.com$/.test(url.hostname) && url.pathname.endsWith('.png')) {
     return { png: BLANK_PNG };
+  }
+  if (DATA_UPDATE_HOSTS.has(url.hostname) && url.pathname.endsWith('/manifest.json')) {
+    return { notFound: true };
   }
   // 國際服與台服（Garena）的官方網站共用同一套前端，替身頁與 API 回放相同
   if (!/(^|\.)pathofexile\.(com|tw)$/.test(url.hostname)) return null;
@@ -175,6 +181,8 @@ async function installNetworkSandbox(context: BrowserContext, log: NetworkLog): 
       });
     } else if ('png' in reply) {
       await route.fulfill({ status: 200, contentType: 'image/png', body: reply.png });
+    } else if ('notFound' in reply) {
+      await route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' });
     } else {
       await route.fulfill({ status: 200, json: reply.json });
     }

@@ -149,10 +149,10 @@ describe('official stat text (官方市集詞綴文字)', () => {
     const label = computed(() => getOfficialStatLabel('explicit.stat_7', 'poe2', 'zh-CN'));
     expect(label.value).toBeNull();
     await vi.waitFor(() => expect(label.value).toBe('属性需求提高 #%'));
-    // 中文分片與用來比對的英文分片各請求一次
-    const urls = fetchSpy.mock.calls.map(([input]) => String(input));
-    expect(urls.filter((url) => url.includes('/zh-CN/'))).toHaveLength(1);
-    expect(urls.filter((url) => url.includes('/en/'))).toHaveLength(1);
+    // 中文分片與用來比對的英文分片各請求一次；先讀 Data Update 儲存區，英文分片的請求可能稍晚才發出
+    const urls = () => fetchSpy.mock.calls.map(([input]) => String(input));
+    await vi.waitFor(() => expect(urls().filter((url) => url.includes('/en/'))).toHaveLength(1));
+    expect(urls().filter((url) => url.includes('/zh-CN/'))).toHaveLength(1);
   });
 
   it('格式不符或載入失敗時不重複請求', async () => {

@@ -16,7 +16,7 @@ Bundled Data reaches users only with an extension release (ADR-0013), so after a
   - Fallback: GitHub Pages (`poexd-data-dist`), which we already publish. It has a soft bandwidth limit of about 100 GB a month and fixed cache headers, so it cannot carry all traffic on its own, but it is enough when the primary fails.
   - Both mirrors use the same layout. Files are content-addressed (`blobs/<sha256>.json`), so unchanged files are shared between publishes.
   - On Cloudflare a `_headers` file sets the cache rules. It gives blobs `immutable` and the manifest a short cache lifetime. Rules for the same path stack, so a specific rule must first remove the inherited `Cache-Control` with `! Cache-Control`. Otherwise the response carries two conflicting values.
-  - We keep every blob that a manifest from the last 30 days references. `scripts/sync-data.mjs` reads the same layout.
+  - We keep every blob that a manifest from the last 30 days references. Each file is also kept at its path, which `scripts/sync-data.mjs` keeps reading.
   - All responses send `Access-Control-Allow-Origin: *`. GitHub Pages does so by default; on Cloudflare the `_headers` file sets it for every path.
   - No custom domain for now: the fallback to Bundled Data covers mainland China, where neither host is reliable.
 - **Trust.**
@@ -77,6 +77,6 @@ Bundled Data reaches users only with an extension release (ADR-0013), so after a
   - content-addressed publishing with a `_headers` file;
   - blob retention.
 
-  `sync-data.mjs` switches to the new layout.
+  The files also stay at their paths, so `sync-data.mjs` and extensions released before Data Update keep reading them unchanged.
 
 - Once Data Update ships, a change to a data file's shape must bump that batch's `schemaVersion`. Recent examples of such changes are the ModFamily groups and curated mod tags added to `mods-tiers.json` and the magic and rare name parts added to `result-labels.json`. Without the bump, extensions already installed would read data they do not understand.
