@@ -381,7 +381,7 @@ describe('Business Layer Migration Phase 2B — BookmarkPane Group / Bookmark Ro
       expect(tScale[COMPONENT_SIZE_SPECS.sm.fontVar]).toBe('14.5px'); // 12 * 1.2 = 14.4 -> 14.5px
       expect(tScale[COMPONENT_SIZE_SPECS.sm.iconVar]).toBe('17px'); // 14 * 1.2 = 16.8 -> 17px
 
-      // 2. 緊湊密度只縮控制項高度（查表 sm 24px），字級、圖示與左右留白不變
+      // 2. 緊湊密度只縮控制項高度（查表 sm 26px），字級、圖示與左右留白不變
       expect(tDensity[COMPONENT_SIZE_SPECS.sm.heightVar]).toBe('26px');
       expect(tDensity[COMPONENT_SIZE_SPECS.sm.fontVar]).toBe(
         tDefault[COMPONENT_SIZE_SPECS.sm.fontVar],

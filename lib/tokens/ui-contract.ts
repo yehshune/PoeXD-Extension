@@ -499,6 +499,13 @@ export interface CollectionItemSpec {
   radioDotClass: string;
 }
 
+/** Collection Item 垂直內距（Scale-aware, Density-invariant；長標籤換行時避免貼邊） */
+export const COLLECTION_ITEM_PADDING_Y = Object.freeze({
+  px: 4,
+  varName: '--collection-padding-y',
+  className: 'py-[var(--collection-padding-y,4px)]',
+} as const);
+
 export const COLLECTION_ITEM_SPECS: Readonly<Record<CollectionSize, CollectionItemSpec>> =
   Object.freeze({
     sm: Object.freeze({
@@ -612,7 +619,7 @@ export function getComponentSizeClasses(
     return [
       spec.minHeightClass,
       spec.paddingXClass,
-      'py-[var(--pxd-space-xs)]',
+      COLLECTION_ITEM_PADDING_Y.className,
       spec.fontSizeClass,
       spec.iconSvgClass,
       spec.iconGapClass,
@@ -842,6 +849,7 @@ export function createUiRuntimeTokenValues(
     [COLLECTION_ITEM_SPECS.default.radioDotVar]: px(
       scaleGeometryPx(COLLECTION_ITEM_SPECS.default.radioDotPx, scale),
     ),
+    [COLLECTION_ITEM_PADDING_Y.varName]: px(scaleGeometryPx(COLLECTION_ITEM_PADDING_Y.px, scale)),
 
     // 5. Scale-aware Control Fonts
     [COMPONENT_SIZE_SPECS.sm.fontVar]: px(scaleFontPx(COMPONENT_SIZE_SPECS.sm.fontPx, scale)),

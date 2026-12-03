@@ -52,6 +52,9 @@ const props = defineProps<{
 const RING_PADDING = 6;
 const RING_TRANSITION_MS = 220;
 const BUBBLE_TRANSITION_MS = 300;
+const GUIDE_EASE_CLASS = 'motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]';
+const GUIDE_ACTION_CALLOUT_CLASS =
+  'pointer-events-none fixed z-(--pxd-z-guide-overlay) flex -translate-y-1/2 items-center gap-[var(--pxd-space-sm)] rounded-md border border-primary/80 bg-popover px-[var(--pxd-space-lg)] py-1.5 text-[length:var(--pxd-font-secondary)] font-medium whitespace-nowrap text-popover-foreground shadow-md';
 
 const guide = props.guide ?? usePageGuide();
 const anchor = ref<HTMLElement | null>(null);
@@ -515,7 +518,10 @@ const previewBarStyle = computed(() => {
             ? 'shadow-[0_0_0_9999px_rgb(0_0_0/0.72)]'
             : '',
           ringTransitioning
-            ? 'motion-safe:transition-[top,left,width,height] motion-safe:duration-200 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]'
+            ? [
+                'motion-safe:transition-[top,left,width,height] motion-safe:duration-200',
+                GUIDE_EASE_CLASS,
+              ]
             : '',
         ]"
         :style="ringStyle"
@@ -546,7 +552,7 @@ const previewBarStyle = computed(() => {
         <div
           data-page-guide-resize-grip
           aria-hidden="true"
-          class="pointer-events-none fixed z-(--pxd-z-guide-overlay) flex h-8 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-sm border border-primary bg-popover text-primary shadow-md"
+          class="pointer-events-none fixed z-(--pxd-z-guide-overlay) flex h-8 w-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-none border border-primary bg-popover text-primary shadow-md"
           :style="{
             top: `${resizeIndicator.anchorY}px`,
             left: `${resizeIndicator.centerX}px`,
@@ -558,7 +564,7 @@ const previewBarStyle = computed(() => {
         <div
           data-page-guide-resize-callout
           :data-callout-side="resizeIndicator.side"
-          class="pointer-events-none fixed z-(--pxd-z-guide-overlay) flex -translate-y-1/2 items-center gap-[var(--pxd-space-sm)] rounded-md border border-primary/80 bg-popover px-[var(--pxd-space-lg)] py-1.5 text-[length:var(--pxd-font-secondary)] font-medium whitespace-nowrap text-popover-foreground shadow-md"
+          :class="GUIDE_ACTION_CALLOUT_CLASS"
           :style="{
             top: `${resizeIndicator.anchorY}px`,
             ...(resizeIndicator.calloutLeft !== undefined
@@ -619,7 +625,7 @@ const previewBarStyle = computed(() => {
         <div
           data-page-guide-collapse-callout
           :data-callout-side="collapseIndicator.edge === 'left' ? 'right' : 'left'"
-          class="pointer-events-none fixed z-(--pxd-z-guide-overlay) flex -translate-y-1/2 items-center gap-[var(--pxd-space-sm)] rounded-md border border-primary/80 bg-popover px-[var(--pxd-space-lg)] py-1.5 text-[length:var(--pxd-font-secondary)] font-medium whitespace-nowrap text-popover-foreground shadow-md"
+          :class="GUIDE_ACTION_CALLOUT_CLASS"
           :style="{
             top: `${collapseIndicator.anchorY}px`,
             ...(collapseIndicator.calloutLeft !== undefined
@@ -688,7 +694,7 @@ const previewBarStyle = computed(() => {
         :class="[
           usesInteractivePageFrame ? 'border-primary shadow-xl' : 'border-border shadow-lg',
           bubbleTransitioning
-            ? 'motion-safe:transition-[top,left] motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]'
+            ? ['motion-safe:transition-[top,left] motion-safe:duration-300', GUIDE_EASE_CLASS]
             : '',
         ]"
         :style="bubbleStyle"
@@ -699,7 +705,10 @@ const previewBarStyle = computed(() => {
           class="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-muted/60"
         >
           <div
-            class="h-full w-full origin-left bg-primary motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]"
+            :class="[
+              'h-full w-full origin-left bg-primary motion-safe:transition-transform motion-safe:duration-200',
+              GUIDE_EASE_CLASS,
+            ]"
             :style="{ transform: `scaleX(${progressPercent / 100})` }"
           />
         </div>
@@ -857,7 +866,7 @@ const previewBarStyle = computed(() => {
         :class="
           demoCursor.pressed
             ? ''
-            : 'motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]'
+            : ['motion-safe:transition-transform motion-safe:duration-500', GUIDE_EASE_CLASS]
         "
         :style="{ transform: `translate(${demoCursor.x}px, ${demoCursor.y}px)` }"
       >
@@ -866,8 +875,11 @@ const previewBarStyle = computed(() => {
           class="absolute -top-3 -left-3 size-6 rounded-full border-2 border-primary motion-safe:animate-ping"
         />
         <MousePointer2
-          class="size-6 fill-foreground text-background drop-shadow-md motion-safe:transition-transform motion-safe:duration-150"
-          :class="demoCursor.pressed ? 'scale-85' : ''"
+          :class="[
+            'size-6 fill-foreground text-background drop-shadow-md motion-safe:transition-transform motion-safe:duration-150',
+            GUIDE_EASE_CLASS,
+            demoCursor.pressed ? 'scale-85' : '',
+          ]"
         />
       </div>
     </template>

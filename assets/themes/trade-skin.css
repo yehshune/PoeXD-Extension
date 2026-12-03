@@ -76,6 +76,8 @@
   --pxd-o-tone-ward: oklch(0.84 0.145 80);
   --pxd-o-tone-minion: oklch(0.79 0.155 302);
   --pxd-o-tone-utility: oklch(0.81 0.125 202);
+  --pxd-o-icon-well: var(--pxd-o-well);
+  --pxd-o-icon-well-border: var(--pxd-o-divider-soft);
 }
 
 /* 亮色主題：同一套階梯反過來（底最暗、格子與控制項往白），標題不加陰影 */
@@ -129,6 +131,8 @@
   --pxd-o-tone-ward: oklch(0.51 0.15 72);
   --pxd-o-tone-minion: oklch(0.48 0.18 302);
   --pxd-o-tone-utility: oklch(0.47 0.13 205);
+  --pxd-o-icon-well: oklab(from var(--pxd-o-base) 0.2 a b);
+  --pxd-o-icon-well-border: var(--pxd-o-line);
 }
 
 /* 側欄與浮動層內把主題的表面色換成上面的階梯：元件裡的 bg-background／bg-card／bg-muted／text-foreground 等都跟著落在正確的層
@@ -891,33 +895,11 @@
 
 /* ---- 物品預覽、PoB 預覽、找相似 ---- */
 
-/* 釘選與看板收合列的物品小圖示槽：暗色用內凹暗槽 --pxd-o-well、淺色壓低亮度保留原色偏，確保針對遊戲黑底繪製的物品圖示在深淺主題皆清晰且不搶文字焦點 */
+/* 釘選與看板收合列的物品小圖示槽：透過頂部暗／亮區衍生變數 --pxd-o-icon-well* 統一管理，確保深淺主題皆清晰且不搶文字焦點 */
 :host([data-poexd-theme]) [data-result-row-icon][data-has-icon='true'],
 [data-poexd-theme] [data-result-row-icon][data-has-icon='true'] {
-  border-color: var(--pxd-o-divider-soft);
-  background-color: var(--pxd-o-well);
-}
-
-:host(
-    :is(
-      [data-poexd-theme='slate-mist'],
-      [data-poexd-theme='warm-parchment'],
-      [data-poexd-theme='celadon-haze'],
-      [data-poexd-theme='morandi-ash'],
-      [data-poexd-color-scheme='light']
-    )
-  )
-  [data-result-row-icon][data-has-icon='true'],
-:is(
-    [data-poexd-theme='slate-mist'],
-    [data-poexd-theme='warm-parchment'],
-    [data-poexd-theme='celadon-haze'],
-    [data-poexd-theme='morandi-ash'],
-    [data-poexd-color-scheme='light']
-  )
-  [data-result-row-icon][data-has-icon='true'] {
-  border-color: var(--pxd-o-line);
-  background-color: oklab(from var(--pxd-o-base) 0.2 a b);
+  border-color: var(--pxd-o-icon-well-border);
+  background-color: var(--pxd-o-icon-well);
 }
 
 /* 詞綴群組：和書籤同一套框（外圈分隔線、標題色帶、框內列不加左線） */

@@ -66,7 +66,7 @@ const buttonAttrs = computed(() => {
     <div
       v-if="$slots['expanded-icon']"
       data-result-row-expanded-icon
-      class="relative flex size-[var(--pxd-pinned-icon-box-size,88px)] shrink-0 items-center justify-center overflow-hidden rounded-md border border-border/80 bg-black/95 p-[var(--pxd-space-xs)]"
+      class="relative flex size-[var(--pxd-pinned-icon-box-size,88px)] shrink-0 items-center justify-center overflow-hidden rounded-md border border-border/80 bg-black/95 p-1"
     >
       <slot name="expanded-icon" />
     </div>
@@ -126,7 +126,7 @@ const buttonAttrs = computed(() => {
       </span>
       <span
         class="flex size-[var(--pxd-result-row-icon-size,52px)] shrink-0 items-center justify-center overflow-hidden"
-        :class="icon ? 'rounded-sm border border-border/50 bg-black/55 p-[2px]' : ''"
+        :class="icon ? 'rounded-sm border border-border/50 bg-muted/60 p-0.5' : ''"
         data-result-row-icon
         :data-has-icon="icon ? 'true' : undefined"
       >

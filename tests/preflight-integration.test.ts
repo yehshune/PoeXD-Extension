@@ -108,11 +108,13 @@ describe('Tailwind v4 Preflight Integration Contracts', () => {
           expect(tokens['--control-height-sm']).toBe(expectedSmHeight);
           expect(tokens['--control-height-default']).toBe(expectedDefHeight);
 
-          // Checkbox scales with Scale only
+          // Checkbox & collection vertical padding scale with Scale only (Density invariant)
           const expectedCheckboxSize = geo(18);
           const expectedIndicatorSize = geo(12);
+          const expectedCollectionPaddingY = geo(4);
           expect(tokens['--checkbox-size']).toBe(expectedCheckboxSize);
           expect(tokens['--checkbox-indicator-size']).toBe(expectedIndicatorSize);
+          expect(tokens['--collection-padding-y']).toBe(expectedCollectionPaddingY);
 
           // Tier level width scales with Scale only
           const expectedTierWidth = geo(38);

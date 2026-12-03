@@ -115,6 +115,7 @@
   --collection-indicator-left-default: 8px;
   --collection-radio-dot-sm: 6px;
   --collection-radio-dot-default: 8px;
+  --collection-padding-y: 4px;
 
   /* Font Tokens (由 TS runtime 計算實際 px 寫入) */
   --control-font-sm: 12px;

@@ -24,7 +24,7 @@ PoeXD 的尺寸架構由**四大明確劃分、職責互不混淆**的層級組�
 │      - Generic Trigger → sm button contract                 │
 │      - DialogClose → sm icon-button contract                │
 │    Baseline 高度: sm 28px / default 32px / lg 40px          │
-│    （緊湊 sm 24px / default 28px / lg 36px，由密度表決定）     │
+│    （緊湊 sm 26px / default 30px / lg 36px，由密度表決定）     │
 ├─────────────────────────────────────────────────────────────┤
 │ 2. Form Indicator Profile (表單核取/單選指示器體系)            │
 │    Single Source of Truth: FORM_INDICATOR_SPECS 驅動         │
@@ -69,7 +69,7 @@ PoeXD 的尺寸架構由**四大明確劃分、職責互不混淆**的層級組�
   wrapper.style / Sidebar.vue:style 注入具體數值
   --pxd-ui-scale: 1.2
   --pxd-ui-density: 0.8
-  --control-height-default: 34px   (緊湊 28 × 1.2 = 33.6 → 34)
+  --control-height-default: 36px   (緊湊 30 × 1.2 = 36)
   --control-font-default: 15.5px   (13 × 1.2 = 15.6 → 取到 0.5px)
   --control-icon-default: 19px     (16 × 1.2 = 19.2 → 19)
   --pxd-space-lg: 10px             (緊湊 8 × 1.2 = 9.6 → 10)
@@ -90,8 +90,8 @@ PoeXD 的尺寸架構由**四大明確劃分、職責互不混淆**的層級組�
 
 - **設計原則**：不隨意為每個 legacy 像素新增 token，而是收斂為語意角色，100% Scale 基準如下：
   - **micro** = 11px (`--pxd-font-micro`，微型標籤、統計數字、時間戳與次要角標)
-  - **caption** = 12px (`--pxd-font-caption`，表單次要標籤、輔助說明文字、選單與狀態次要值)
-  - **secondary** = 12px (`--pxd-font-secondary`，次要內文、小按鈕文字)
+  - **caption** = 12px (`--pxd-font-caption`，表單次要標籤、輔助說明文字、摘要與狀態次要值)
+  - **secondary** = 13px (`--pxd-font-secondary`，次要內文、設定列標籤與預設控制項對齊)
   - **body** = 14px (`--pxd-font-body`，一般內文文字、主要列表列與設定列標籤)
   - **control** = 13px (`--pxd-font-control`，主要輸入框、預設按鈕文字)
   - **section-title** = 14px (`--pxd-font-section-title`，區塊標題、分頁標題、大控制項文字)
@@ -128,13 +128,14 @@ PoeXD 的尺寸架構由**四大明確劃分、職責互不混淆**的層級組�
   | `--pxd-space-2xl`                                            | 16         | 24         | 28             |
   | `--pxd-row-gap`                                              | 6          | 8          | 10             |
   | `--pxd-pane-padding`／`--pxd-field-gap`／`--pxd-section-gap` | 12         | 16         | 20             |
-  | `--pxd-bookmark-folder-header-padding-y`                     | 6          | 12         | 14             |
+  | `--pxd-bookmark-folder-header-padding-y`                     | 6          | 8          | 14             |
   | `--pxd-bookmark-row-padding-y`                               | 2          | 6          | 8              |
   | `--pxd-bookmark-folder-body-padding-y`                       | 2          | 6          | 8              |
   | `--pxd-bookmark-tree-gap`                                    | 4          | 8          | 10             |
   | `--pxd-bookmark-row-min-height`                              | 32         | 30         | 34             |
   | `--pxd-settings-row-padding-y`                               | 2          | 4          | 6              |
-  | `--control-height-sm`／`default`／`lg`                       | 24／28／36 | 28／32／40 | 28／32／40     |
+  | `--pxd-result-row-icon-size`（物品縮圖槽，非 UI SVG 圖標）   | 44         | 52         | 52             |
+  | `--control-height-sm`／`default`／`lg`                       | 26／30／36 | 28／32／40 | 28／32／40     |
 
 - **書籤列最小高度只在緊湊模式生效**：列內容本身約 28px（24px 圖示格＋上下內距）；標準與寬鬆模式的內距會把列撐到約 41／45px，表中的 30／34 只是保底，所以緊湊的 32 看起來比標準大並不矛盾。
 - **控制項高度跟著密度**：側欄與擴充浮動面板（相似搜尋、toast）的 `--control-height-*` 依密度查表。例外是嵌在官方頁面上、沿用官網 `.btn` 樣式的按鈕（`HOST_CATEGORY_BUTTON_SPEC`），刻意固定幾何、不隨密度變動。元件要對齊控制項高度時，用 `var(--control-height-*)`，不要寫死 px。
@@ -246,11 +247,11 @@ PoeXD 控制項分為三大元件 Profile，加上 Layout Spacing 組成四大�
 ### 3.3 Collection Profile (選單與列表集合項目體系)
 
 - **Single Source of Truth**：基礎尺寸幾何由 `COMPONENT_SIZE_SPECS` 與 `getComponentSizeClasses(size, 'collection-item')` 統一提供；Collection 專屬指示器規格（`indicatorReserve`, `indicatorLeft`, `radioDot`）由 `COLLECTION_ITEM_SPECS` 集中管理，兩套規格無重複欄位。
-- **設計原則**：使用 `min-height`（非 fixed height），預設 `size="sm"`（對齊既有視覺）。
+- **設計原則**：使用 `min-height`（非 fixed height）並附 Scale-aware、Density-invariant 的垂直內距（`--collection-padding-y`，基準 4px，避免長文字折行貼邊）；選單項目預設 `size="default"`（與 `SelectTrigger` 對齊）。
 - **支援類型**：`SelectItem`, `DropdownMenuItem`, `DropdownMenuCheckboxItem`, `DropdownMenuRadioItem`, `DropdownMenuSubTrigger`, `SelectScrollUp/DownButton`。
 - **規格矩陣**：
-  - `sm` (預設): `min-height 28px` (`--control-height-sm`), `font 12px`, `icon 14px`, `gap 6px`, `paddingX 10px`, `indicator reserve 28px` (`--collection-indicator-reserve-sm`)。
-  - `default`: `min-height 32px` (`--control-height-default`), `font 13px`, `icon 16px`, `gap 8px`, `paddingX 12px`, `indicator reserve 32px` (`--collection-indicator-reserve-default`)。
+  - `sm`: `min-height 28px` (`--control-height-sm`，緊湊 26px), `font 12px`, `icon 14px`, `gap 6px`, `paddingX 10px`, `paddingY 4px` (`--collection-padding-y`), `indicator reserve 28px` (`--collection-indicator-reserve-sm`)。
+  - `default` (預設): `min-height 32px` (`--control-height-default`，緊湊 30px), `font 13px`, `icon 16px`, `gap 8px`, `paddingX 12px`, `paddingY 4px` (`--collection-padding-y`), `indicator reserve 32px` (`--collection-indicator-reserve-default`)。
 - **Indicator Reserve 規範**：
   - Indicator reserve 屬於各集合項目自身 local responsibility，由 Scale-aware token (`COLLECTION_ITEM_SPECS[size].indicatorReserveClass`) 提供。
   - Indicator Reserve 不會覆蓋 min-height、font、icon、right padding。
@@ -326,7 +327,7 @@ User-configurable Sidebar workspace width is independent of UI Scale.
 
 | 尺寸類別 / 維度項目                                                            |       允許受 Scale 影響？       | 允許受 Density 影響？ | 契約說明與保護理由                                                                                                                                                               |
 | :----------------------------------------------------------------------------- | :-----------------------------: | :-------------------: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Control 基準高度** (sm/default/lg)                                           |     是 (直接依 Scale 縮放)      |          是           | 高度由密度表 × Scale 驅動（四捨五入，不做 floor clamp）；緊湊 24／28／36，標準 28／32／40                                                                                        |
+| **Control 基準高度** (sm/default/lg)                                           |     是 (直接依 Scale 縮放)      |          是           | 高度由密度表 × Scale 驅動（四捨五入，不做 floor clamp）；緊湊 26／30／36，標準 28／32／40                                                                                        |
 | **Control 內部留白** (Padding X)                                               |               是                |    ❌ **嚴格禁止**    | Component internal geometry 僅由 Component Size × Scale 決定，Density 不得改變按鈕/輸入留白                                                                                      |
 | **Control 內部間距** (Internal Gap)                                            |               是                |    ❌ **嚴格禁止**    | 控制項內部圖標與文字間距由 Component Size × Scale 決定，Density 不得干涉                                                                                                         |
 | **字體大小 (Font Size)**                                                       |               是                |    ❌ **嚴格禁止**    | 防止文字因緊湊排版縮小到低於可辨識極限 (Readability)                                                                                                                             |

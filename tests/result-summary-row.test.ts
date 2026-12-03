@@ -36,7 +36,7 @@ describe('ResultSummaryRow', () => {
     expect(boxes[0]!.getAttribute('data-has-icon')).toBe('true');
     expect(boxes[0]!.className).toContain('size-[var(--pxd-result-row-icon-size,52px)]');
     expect(boxes[0]!.className).toContain('border');
-    expect(boxes[0]!.className).toContain('p-[2px]');
+    expect(boxes[0]!.className).toContain('p-0.5');
     expect(boxes[1]!.querySelector('img')).toBeNull();
     expect(boxes[1]!.getAttribute('data-has-icon')).toBeNull();
     expect(boxes[1]!.className).not.toContain('border');
