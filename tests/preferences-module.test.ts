@@ -21,6 +21,7 @@ describe('Preferences module interface', () => {
       enableAffixSelector: true,
       enableAutoHideOfficialHeader: false,
       enableAutoTitle: true,
+      enableDataUpdate: true,
       enableFilterTilde: true,
       enableHotkeys: true,
       enableItemNormalizer: true,

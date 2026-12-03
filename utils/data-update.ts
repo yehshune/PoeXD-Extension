@@ -449,7 +449,7 @@ export function createDataUpdate(deps: DataUpdateDeps): DataUpdate {
     ]);
     return enabled.map((batchId): BatchStatus => {
       const needsExtensionUpdate = state.needsExtensionUpdate[batchId]
-        ? { needsExtensionUpdate: true }
+        ? { needsExtensionUpdate: true as const }
         : {};
       const active = index.batches[batchId];
       if (active) {

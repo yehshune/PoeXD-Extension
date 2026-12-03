@@ -26,6 +26,7 @@ import { LiveSearchCoordinator } from '@/utils/live-search-coordinator';
 import { TRADE_PAGE_MATCH_PATTERNS } from '@/utils/trade-realms';
 import { registerMarketTranslationBackgroundHandlers } from '@/utils/market-translation-live';
 import { createMarketLiveCache } from '@/utils/market-live-cache';
+import { registerDataUpdateBackgroundHandlers } from '@/utils/data-update-background';
 import { registerActionSidebarToggle } from '@/utils/action-sidebar-toggle';
 import {
   createInstallOnboardingState,
@@ -174,6 +175,7 @@ export default defineBackground(() => {
     ),
   );
   registerMarketTranslationBackgroundHandlers();
+  registerDataUpdateBackgroundHandlers();
   registerPobShareBackgroundHandlers({ messenger: extensionMessaging });
   registerActionSidebarToggle();
   const pinnedItemStore = createPinnedItemStore({

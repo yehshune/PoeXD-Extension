@@ -299,6 +299,16 @@
               {{ t('common.reload') }}
             </Button>
           </div>
+
+          <DataUpdateSettings
+            :enabled="enableDataUpdate"
+            @update:enabled="
+              (value: boolean) => {
+                enableDataUpdate = value;
+                savePreference('enableDataUpdate');
+              }
+            "
+          />
         </SettingsSection>
 
         <!-- 2. 官網版面與頁面 -->
@@ -825,6 +835,7 @@ import SettingsRow from './settings/SettingsRow.vue';
 import SettingsSection from './settings/SettingsSection.vue';
 import SettingsBackupMenu from './settings/SettingsBackupMenu.vue';
 import SidebarModuleSettings from './settings/SidebarModuleSettings.vue';
+import DataUpdateSettings from './settings/DataUpdateSettings.vue';
 import ResultModHighlightSettings from './settings/ResultModHighlightSettings.vue';
 import { matchesSettingsQuery, provideSettingsSearch } from './settings/settings-search';
 import {
@@ -909,6 +920,7 @@ export default defineComponent({
     SettingsSection,
     SettingsBackupMenu,
     SidebarModuleSettings,
+    DataUpdateSettings,
     ResultModHighlightSettings,
     SidebarPane,
     ToggleGroup,
@@ -962,6 +974,7 @@ export default defineComponent({
       marketTranslation,
       marketTranslationBilingual,
       marketTranslationResultBilingual,
+      enableDataUpdate,
     } = toRefs(preferenceState);
 
     const marketTranslationLocaleMismatch = computed(
@@ -1726,6 +1739,7 @@ export default defineComponent({
       marketTranslation,
       marketTranslationBilingual,
       marketTranslationResultBilingual,
+      enableDataUpdate,
       marketTranslationLocaleMismatch,
       marketTranslationTargetLocale,
       marketTranslationReloadRequired,

@@ -91,6 +91,8 @@ export interface ContentPageRuntimeDeps {
   watchTradePageMode: typeof watchTradePageMode;
   createInitialPageLoadGate: typeof createInitialPageLoadGate;
   markInitialPageLoadLoaded: () => void;
+  /** 官方頁面首次載入完成後通知背景，讓 Data Update 檢查這個遊戲版本（ADR-0022） */
+  notifyTradePageOpened: (version: PoeVersion) => void;
   initHotkeysAndTildeListeners: typeof initHotkeysAndTildeListeners;
   installSearchEnterCommit: typeof installSearchEnterCommit;
   whenTradePageReady: (onReady: () => void, options?: WhenTradePageReadyOptions) => () => void;
@@ -183,6 +185,11 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   watchTradePageMode,
   createInitialPageLoadGate,
   markInitialPageLoadLoaded: () => initialPageLoadSignal.markLoaded(),
+  notifyTradePageOpened: (gameVersion) => {
+    void extensionMessaging
+      .sendMessage('dataUpdate:tradePageOpened', { gameVersion })
+      .catch(() => undefined);
+  },
   initHotkeysAndTildeListeners,
   installSearchEnterCommit,
   whenTradePageReady: (onReady, options) => whenTradePageReady(document, onReady, options),
@@ -586,6 +593,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
 
       // 側邊欄的重量級背景載入（PoB 對照資料等）同樣等到這裡才開始
       deps.markInitialPageLoadLoaded();
+      deps.notifyTradePageOpened(version);
       preloadAffixLexicon(pageRole);
       console.log(`[PoeXD] PoeXD-Extention logic active for game version: ${version}`);
     } catch (error: any) {

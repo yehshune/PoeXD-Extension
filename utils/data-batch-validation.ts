@@ -52,7 +52,7 @@ function validateModsTiersMetadata(modsTiers: any, errors: string[]): void {
     hasTagTable &&
     Array.isArray(modsTiers.tagTable) &&
     modsTiers.tagTable.every(
-      (entry) => Array.isArray(entry) && entry.length > 0 && entry.every(isNonEmptyString),
+      (entry: unknown) => Array.isArray(entry) && entry.length > 0 && entry.every(isNonEmptyString),
     );
   if (hasTagTable && !tagTableValid) {
     errors.push('mods-tiers.json tagTable 格式不符');
@@ -69,7 +69,7 @@ function validateModsTiersMetadata(modsTiers: any, errors: string[]): void {
     if (tier.familyIdx !== undefined) {
       const ok = Array.isArray(tier.familyIdx)
         ? tier.familyIdx.length > 0 &&
-          tier.familyIdx.every((idx) => isIndexInRange(idx, familyCount))
+          tier.familyIdx.every((idx: unknown) => isIndexInRange(idx, familyCount))
         : isIndexInRange(tier.familyIdx, familyCount);
       if (!ok) badFamilyIdx++;
     }
@@ -144,32 +144,37 @@ export function validateGameDataBatch(batch: GameDataBatch): string[] {
       errors.push(`items.json (${locale}) ${shard?.items?.length} 筆 ≠ en ${enItems} 筆`);
     }
   }
-  const localeShards = [
-    ['mod-lines.json', batch.modLines, ALIGNED_SCHEMA_VERSION, (shard) => isObject(shard.lines)],
+  const localeShards: [string, Shards | undefined, number, (shard: any) => boolean][] = [
+    [
+      'mod-lines.json',
+      batch.modLines,
+      ALIGNED_SCHEMA_VERSION,
+      (shard: any) => isObject(shard.lines),
+    ],
     [
       'stat-text-items.json',
       batch.statText,
       ALIGNED_SCHEMA_VERSION,
-      (shard) => isObject(shard.lines),
+      (shard: any) => isObject(shard.lines),
     ],
     [
       'stat-text-passives.json',
       batch.passiveStatText,
       ALIGNED_SCHEMA_VERSION,
-      (shard) => isObject(shard.lines),
+      (shard: any) => isObject(shard.lines),
     ],
     [
       'stat-text-skills.json',
       batch.skillStatText,
       ALIGNED_SCHEMA_VERSION,
-      (shard) => isObject(shard.lines),
+      (shard: any) => isObject(shard.lines),
     ],
-    ['passive-names.json', batch.passiveNames, 1, (shard) => isObject(shard.names)],
+    ['passive-names.json', batch.passiveNames, 1, (shard: any) => isObject(shard.names)],
     [
       'result-labels.json',
       batch.resultLabels,
       1,
-      (shard) => isObject(shard.labels) && Array.isArray(shard.templates),
+      (shard: any) => isObject(shard.labels) && Array.isArray(shard.templates),
     ],
   ];
   for (const [file, shards, schemaVersion, hasValidBody] of localeShards) {
@@ -187,7 +192,7 @@ export function validateGameDataBatch(batch: GameDataBatch): string[] {
     }
   }
   // 英文共用的句型分片：譯文分片的每個 hash 都要在 en 分片裡、且陣列長度相同
-  const alignedShards = [
+  const alignedShards: [string, Shards | undefined][] = [
     ['mod-lines.json', batch.modLines],
     ['stat-text-items.json', batch.statText],
     ['stat-text-passives.json', batch.passiveStatText],
@@ -277,7 +282,7 @@ export function validateBatchContent(
       resultLabels: {},
       statAliases: filesByPath[`${version}/stat-aliases.json`],
     };
-    const keyByFile = {
+    const keyByFile: Record<string, keyof GameDataBatch> = {
       'stats.json': 'stats',
       'items.json': 'items',
       'mod-lines.json': 'modLines',
@@ -288,14 +293,18 @@ export function validateBatchContent(
       'result-labels.json': 'resultLabels',
     };
     for (const [path, data] of entries) {
-      const key = keyByFile[path.split('/').pop()];
-      if (key && localeOf(path)) batch[key][localeOf(path)] = data;
+      const key = keyByFile[path.split('/').pop() ?? ''];
+      const locale = localeOf(path);
+      if (key && locale) batch[key][locale] = data;
     }
     return validateGameDataBatch(batch);
   }
   if (batchId === 'poe1/mercenary') {
-    const names = {};
-    for (const [path, data] of entries) if (localeOf(path)) names[localeOf(path)] = data;
+    const names: Shards = {};
+    for (const [path, data] of entries) {
+      const locale = localeOf(path);
+      if (locale) names[locale] = data;
+    }
     return validateMercenaryBatch({ data: filesByPath['poe1/mercenary.json'], names });
   }
   if (batchId === 'folder-icons') {
