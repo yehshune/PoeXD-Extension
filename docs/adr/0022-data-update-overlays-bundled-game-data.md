@@ -15,10 +15,10 @@ Bundled Data reaches users only with an extension release (ADR-0013), so after a
   - Fallback: GitHub Pages (`poexd-data-dist`), which we already publish. It has a soft bandwidth limit of about 100 GB a month and fixed cache headers, so it cannot carry all traffic on its own, but it is enough when the primary fails.
   - Both mirrors use the same layout. Files are content-addressed (`blobs/<sha256>.json`), so unchanged files are shared between publishes. On Cloudflare a `_headers` file marks blobs `immutable` and gives the manifest a short cache lifetime.
   - We keep every blob that a manifest from the last 30 days references. `scripts/sync-data.mjs` reads the same layout.
-  - All responses send `Access-Control-Allow-Origin: *`. GitHub Pages does so by default; on Cloudflare it is set in `_headers`.
+  - All responses send `Access-Control-Allow-Origin: *`. Both GitHub Pages and Cloudflare Pages do so by default.
   - No custom domain for now: the fallback to Bundled Data covers mainland China, where neither host is reliable.
 - **Trust.**
-  - poexd-data's CI signs `manifest.json` with ECDSA P-256. The private key is a CI secret with an offline backup.
+  - poexd-data's CI signs `manifest.json` with ECDSA P-256 over SHA-256, in IEEE P1363 encoding, which is what Web Crypto expects. The private key is a CI secret with an offline backup.
   - The extension ships two public keys, current and standby, and accepts either. Rotating the key therefore needs no gap in service.
   - A response that is not the expected JSON, such as an HTML challenge or error page from a host or network in between, is rejected before hashing.
   - Every file is checked against its sha256 in the manifest, then each batch is checked for consistency with the same rules as `sync-data.mjs`: one patch, aligned indexes.
@@ -57,6 +57,10 @@ Bundled Data reaches users only with an extension release (ADR-0013), so after a
 
 ## Consequences
 
-- To be verified before implementation: that background `fetch` works with CORS alone, without `host_permissions`, in Chrome, Edge and Firefox, and how fast `chrome.storage.local` reads large shards compared with fetching packaged files. If reads are too slow, the background parses once and serves the data in memory; the rest of this decision stands.
+- Verified on 2026-12-03 in Chrome 158, using the dev build through `pnpm poe ext-eval`:
+  - Background `fetch` works with CORS alone. Neither host is in `host_permissions`, yet `yehshune.github.io` and a `*.pages.dev` site both returned `type: "cors"` responses. Both hosts send `Access-Control-Allow-Origin: *` by default, so `_headers` only needs to add cache rules. A host without CORS failed with `Failed to fetch`, which shows that the CORS header, not a permission, allowed the requests.
+  - `chrome.storage.local` is fast enough. Reading the 3.76 MB `poe1/mods-tiers.json` and calling `JSON.parse` took a median of 46 ms from storage versus 32 ms from the package in the background, and 51 ms versus 36 ms in a content script. `loadExtensionJson` already caches each file once per page, so no in-memory service from the background is needed.
+  - Web Crypto in the service worker verifies an ECDSA P-256 signature made by Node and rejects tampered data. The signature must use IEEE P1363 encoding (`dsaEncoding: 'ieee-p1363'` in Node); Node's default DER encoding fails to verify.
+- Still to verify before implementation: the same CORS fetch in Edge and Firefox, and the Cloudflare `_headers` rules once the first deploy exists.
 - poexd-data's deploy workflow gains a Cloudflare Pages deploy (a Cloudflare account and an API token as a CI secret), signing, content-addressed publishing with a `_headers` file, and blob retention. `sync-data.mjs` switches to the new layout.
 - Once Data Update ships, a change to a data file's shape must bump that batch's `schemaVersion`. Recent examples of such changes are the ModFamily groups and curated mod tags added to `mods-tiers.json` and the magic and rare name parts added to `result-labels.json`. Without the bump, extensions already installed would read data they do not understand.

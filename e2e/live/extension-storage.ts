@@ -9,6 +9,21 @@ function findExtensionWorker(browser: Browser): Worker | null {
   return workers.find((worker) => worker.url().startsWith('chrome-extension://')) ?? null;
 }
 
+/**
+ * `pnpm poe ext-eval`：在擴充的 service worker 執行一段 async 函式本體（用 return 回傳）。
+ * 用來驗證只有背景才能做的事，例如不靠 host_permissions 的跨來源 fetch 或 Web Crypto。
+ * 經由 CDP 求值，不受擴充 CSP 禁止 eval 的限制。
+ */
+export async function evaluateInExtensionWorker(browser: Browser, body: string): Promise<unknown> {
+  const worker = findExtensionWorker(browser);
+  if (!worker) {
+    throw new Error(
+      '找不到擴充的 service worker；確認 `pnpm dev` 有在跑，或先開一個官方分頁喚醒擴充',
+    );
+  }
+  return worker.evaluate(`(async () => {\n${body}\n})()`);
+}
+
 /** 不給 keys 時只列出所有 key，避免整包輸出 */
 export async function readExtensionStorage(
   browser: Browser,

@@ -17,7 +17,7 @@ import {
   type ActionResult,
   type ResultLayout,
 } from './official-actions.ts';
-import { readExtensionStorage } from './extension-storage.ts';
+import { evaluateInExtensionWorker, readExtensionStorage } from './extension-storage.ts';
 import { captureResponses } from './network-capture.ts';
 import { snapshotStore, summarizeTradePage } from './page-probes.ts';
 import {
@@ -51,6 +51,9 @@ const HELP = `用法：pnpm poe <command> [參數] [--tab N]
                             監聽分頁的網路回應（含擴充發出的請求）；--file 在監聽期間於主世界執行，
                             用來觸發要觀察的請求（本身不發請求，觸發的動作可能會）
   ext-storage [key ...]     讀擴充的 chrome.storage.local；不給 key 時列出所有 key
+  ext-eval "<body>" | --file x.js
+                            在擴充 service worker 執行 async 函式本體（用 return 回傳），
+                            驗證背景 fetch、Web Crypto 等只有背景能做的事
 
 會發官方請求（注意速率限制）：
   open <url|poe1|poe2|searchId> [--new]
@@ -153,6 +156,14 @@ async function evaluate(page: Page, args: CliArgs): Promise<void> {
   print((await page.evaluate(source)) ?? null);
 }
 
+async function extensionEval(conn: DevBrowserConnection, args: CliArgs): Promise<unknown> {
+  const file = flagString(args, 'file');
+  const body = file ? await readFile(file, 'utf8') : args.positionals.join(' ');
+  if (!body.trim())
+    throw new Error('用法：pnpm poe ext-eval "<body>" 或 pnpm poe ext-eval --file x.js');
+  return (await evaluateInExtensionWorker(conn.browser, body)) ?? null;
+}
+
 /**
  * 量出元素在視窗中的位置。不用 `locator.screenshot()`：dev 瀏覽器在背景時 rAF 很慢，
  * Playwright 的「元素穩定」檢查會一直等到逾時。
@@ -227,6 +238,7 @@ async function main(): Promise<void> {
     if (args.command === 'close-trade') return closeTrade(conn);
     if (args.command === 'ext-storage')
       return print(await readExtensionStorage(conn.browser, args.positionals));
+    if (args.command === 'ext-eval') return print(await extensionEval(conn, args));
     const command = PAGE_COMMANDS[args.command ?? ''];
     if (!command) throw new Error(`未知的指令「${args.command}」，執行 pnpm poe help 查看`);
     const urlFilter = flagString(args, 'url');
