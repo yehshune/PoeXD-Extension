@@ -71,16 +71,17 @@ describe('ModItem Controls (Static Contracts)', () => {
     expect(filterPaneSource).not.toContain('.poe-btn-batch {');
   });
 
-  it('preserves 2px bottom geometry on FilterAffixSection ModItem render path via class="mb-[2px]"', () => {
+  it('preserves ModItem spacing contracts across FilterAffixSection cluster and standalone render paths', () => {
     const affixSectionSource = readFileSync('components/sidebar/FilterAffixSection.vue', 'utf8');
     expect(filterPaneSource).not.toContain('.mod-item-container {');
     expect(affixSectionSource).not.toContain('.mod-item-container {');
     const modItemMatches = affixSectionSource.match(/<ModItem[\s\S]*?\/>/g);
     expect(modItemMatches).toBeTruthy();
-    expect(modItemMatches!.length).toBe(1);
-    modItemMatches!.forEach((chunk) => {
-      expect(chunk).toContain('class="mb-[2px]"');
-    });
+    expect(modItemMatches!.length).toBe(2);
+    expect(
+      modItemMatches!.some((chunk) => chunk.includes('class="[&:last-child]:border-b-0"')),
+    ).toBe(true);
+    expect(modItemMatches!.some((chunk) => chunk.includes('class="mb-[2px]"'))).toBe(true);
   });
 
   it('uses shadcn Checkbox and Button with Lucide ArrowRight in ModItem.vue', () => {
