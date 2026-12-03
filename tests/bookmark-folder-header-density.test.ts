@@ -301,12 +301,12 @@ describe('Bookmark Folder Header & Density Ownership Contracts', () => {
       const defaultTokens = createUiRuntimeTokenValues({ scale: 1.0, density: 1.0 });
       const compactTokens = createUiRuntimeTokenValues({ scale: 1.0, density: 0.8 });
 
-      // 緊湊密度查表（整數 px）：標題 6、列 2、資料夾內 2、樹間距 4、書籤列最小高度 26
+      // 緊湊密度查表（整數 px）：標題 6、列 2、資料夾內 2、樹間距 4、書籤列最小高度 32
       expect(compactTokens[SPACING_TOKENS.bookmarkFolderHeaderPaddingYVar]).toBe('6px');
       expect(compactTokens[SPACING_TOKENS.bookmarkRowPaddingYVar]).toBe('2px');
       expect(compactTokens[SPACING_TOKENS.bookmarkFolderBodyPaddingYVar]).toBe('2px');
       expect(compactTokens[SPACING_TOKENS.bookmarkTreeGapVar]).toBe('4px');
-      expect(compactTokens[SPACING_TOKENS.bookmarkRowMinHeightVar]).toBe('26px');
+      expect(compactTokens[SPACING_TOKENS.bookmarkRowMinHeightVar]).toBe('32px');
       expect(defaultTokens[SPACING_TOKENS.bookmarkRowMinHeightVar]).toBe('30px');
 
       // 收合資料夾佔高：18px 標題 + 2px 框線 + 上下留白，再加上樹間距

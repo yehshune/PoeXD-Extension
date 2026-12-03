@@ -132,7 +132,7 @@ PoeXD 的尺寸架構由**四大明確劃分、職責互不混淆**的層級組�
   | `--pxd-bookmark-row-padding-y`                               | 2          | 6          | 8              |
   | `--pxd-bookmark-folder-body-padding-y`                       | 2          | 6          | 8              |
   | `--pxd-bookmark-tree-gap`                                    | 4          | 8          | 10             |
-  | `--pxd-bookmark-row-min-height`                              | 26         | 30         | 34             |
+  | `--pxd-bookmark-row-min-height`                              | 32         | 30         | 34             |
   | `--pxd-settings-row-padding-y`                               | 2          | 4          | 6              |
   | `--control-height-sm`／`default`／`lg`                       | 24／28／36 | 28／32／40 | 28／32／40     |
 

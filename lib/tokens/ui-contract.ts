@@ -264,7 +264,7 @@ export const DENSITY_GEOMETRY_PRESETS: Readonly<Record<UiDensityPreset, DensityG
       bookmarkRowPaddingY: 2,
       bookmarkFolderBodyPaddingY: 2,
       bookmarkTreeGap: 4,
-      bookmarkRowMinHeight: 26,
+      bookmarkRowMinHeight: 32,
       settingsRowPaddingY: 2,
       controlHeight: Object.freeze({ sm: 24, default: 28, lg: 36 }),
     }),
