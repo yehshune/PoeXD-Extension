@@ -41,7 +41,7 @@ import type {
   MarketTranslationRefreshOutcome,
   MarketTranslationRefreshRequest,
 } from './market-translation-live';
-import type { DataUpdateStatusReport } from './data-update-background';
+import type { DataUpdateCheckReport, DataUpdateStatusReport } from './data-update-background';
 
 export interface ExtensionProtocolMap {
   'searchRecord:execute': (command: SearchRecordCommand) => SearchRecordOutcome;
@@ -89,9 +89,9 @@ export interface ExtensionProtocolMap {
   'dataUpdate:tradePageOpened': (request: { gameVersion: PoeVersion }) => void;
   /** 設定頁讀取 Data Update 狀態 */
   'dataUpdate:status': () => DataUpdateStatusReport;
-  /** 設定頁「立即檢查」：不受 6 小時間隔限制 */
-  'dataUpdate:checkNow': () => DataUpdateStatusReport;
-  /** 設定頁「還原內建資料」 */
+  /** 設定頁「立即檢查」：不受 6 小時間隔限制，回傳最新狀態與各批次檢查結果 */
+  'dataUpdate:checkNow': (request?: { gameVersion?: PoeVersion }) => DataUpdateCheckReport;
+  /** 關閉「遊戲資料更新」時回到內建資料 */
   'dataUpdate:reset': () => DataUpdateStatusReport;
 }
 

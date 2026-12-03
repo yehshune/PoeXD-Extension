@@ -10,6 +10,7 @@ import {
   createDataUpdate,
   type BatchStatus,
   type BundledBatchInfo,
+  type CheckOutcomes,
   type DataUpdate,
   type DataUpdateStorage,
 } from './data-update';
@@ -32,6 +33,10 @@ const POE_VERSIONS: readonly PoeVersion[] = ['poe1', 'poe2'];
 export interface DataUpdateStatusReport {
   enabled: boolean;
   batches: BatchStatus[];
+}
+
+export interface DataUpdateCheckReport extends DataUpdateStatusReport {
+  outcomes: CheckOutcomes;
 }
 
 const stringField = (record: Record<string, unknown>, key: string): string | undefined =>
@@ -121,11 +126,16 @@ export function registerDataUpdateBackgroundHandlers(
     })().catch(logFailure);
   });
   extensionMessaging.onMessage('dataUpdate:status', () => report());
-  extensionMessaging.onMessage('dataUpdate:checkNow', async () => {
-    for (const gameVersion of await readGameVersions()) {
-      await dataUpdate.check({ gameVersion, force: true });
+  extensionMessaging.onMessage('dataUpdate:checkNow', async ({ data }) => {
+    const requested = data?.gameVersion;
+    if (requested && POE_VERSIONS.includes(requested)) {
+      await rememberGameVersion(requested);
     }
-    return report();
+    const outcomes: CheckOutcomes = {};
+    for (const gameVersion of await readGameVersions()) {
+      Object.assign(outcomes, await dataUpdate.check({ gameVersion, force: true }));
+    }
+    return { ...(await report()), outcomes };
   });
   extensionMessaging.onMessage('dataUpdate:reset', async () => {
     await dataUpdate.reset();

@@ -302,6 +302,8 @@
 
           <DataUpdateSettings
             :enabled="enableDataUpdate"
+            :game-version="version"
+            @reload="reloadPage"
             @update:enabled="
               (value: boolean) => {
                 enableDataUpdate = value;

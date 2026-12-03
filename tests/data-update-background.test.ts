@@ -72,6 +72,7 @@ describe('Data Update background wiring', () => {
   it('checks the game version of an opened Trade page and remembers it for "check now"', async () => {
     stubChrome();
     const dataUpdate = fakeDataUpdate();
+    dataUpdate.check.mockResolvedValue({ 'poe2/game': { result: 'up-to-date' } });
     registerDataUpdateBackgroundHandlers(dataUpdate);
 
     await send('dataUpdate:tradePageOpened', { gameVersion: 'poe2' });
@@ -83,6 +84,22 @@ describe('Data Update background wiring', () => {
     expect(report).toEqual({
       enabled: true,
       batches: [{ batch: 'poe1/game', source: 'bundled' }],
+      outcomes: { 'poe2/game': { result: 'up-to-date' } },
+    });
+  });
+
+  it('checks the requested game version on "check now" even before tradePageOpened ran', async () => {
+    stubChrome();
+    const dataUpdate = fakeDataUpdate();
+    dataUpdate.check.mockResolvedValue({ 'poe1/game': { result: 'updated' } });
+    registerDataUpdateBackgroundHandlers(dataUpdate);
+
+    const report = await send('dataUpdate:checkNow', { gameVersion: 'poe1' });
+    expect(dataUpdate.check).toHaveBeenCalledWith({ gameVersion: 'poe1', force: true });
+    expect(report).toEqual({
+      enabled: true,
+      batches: [{ batch: 'poe1/game', source: 'bundled' }],
+      outcomes: { 'poe1/game': { result: 'updated' } },
     });
   });
 

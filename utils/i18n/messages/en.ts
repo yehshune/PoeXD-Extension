@@ -286,11 +286,13 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.dataUpdate.source.update': 'Updated',
   'settings.dataUpdate.checkNow': 'Check now',
   'settings.dataUpdate.checking': 'Checking…',
-  'settings.dataUpdate.reset': 'Restore built-in data',
+  'settings.dataUpdate.upToDate': 'Game data is already up to date',
+  'settings.dataUpdate.updated': 'Latest game data fetched — reload the trade page to apply',
+  'settings.dataUpdate.reverted': 'Switched back to built-in data — reload the trade page to apply',
   'settings.dataUpdate.needsExtensionUpdate':
     'Newer game data is available but requires an extension update',
+  'settings.dataUpdate.checkFailed': 'Could not check for game data updates; keeping current data',
   'settings.dataUpdate.failed': 'Could not get game data status; try again later',
-  'settings.dataUpdate.reloadHint': 'Reload the trade page for updated data to take effect',
   'settings.marketTranslation.pobbin.label': 'Translate pobb.in share pages',
   'settings.marketTranslation.pobbin.tooltip':
     'After granting pobb.in access, enabling Chinese Trade Site also translates gear, gems, passives, and summaries on pobb.in using the same language and bilingual settings',

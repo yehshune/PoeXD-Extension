@@ -77,7 +77,7 @@ export interface BatchStatus extends Partial<BatchVersion> {
 export interface DataUpdate {
   check(request: { gameVersion: PoeVersion; force?: boolean }): Promise<CheckOutcomes>;
   status(): Promise<BatchStatus[]>;
-  /** 回到 Bundled Data（關閉功能或「還原內建資料」）；檔案在保留期過後刪除 */
+  /** 回到 Bundled Data（關閉「遊戲資料更新」時）；檔案在保留期過後刪除 */
   reset(): Promise<void>;
   /** 移除已被較新 Bundled Data 取代的 Data Update，並刪除過了保留期的檔案；Service Worker 啟動時呼叫 */
   prune(): Promise<void>;

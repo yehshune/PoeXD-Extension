@@ -46,8 +46,8 @@ Bundled Data reaches users only with an extension release (ADR-0013), so after a
 - **Permissions and privacy.**
   - No new permission. `unlimitedStorage` is already declared. No `host_permissions` entry is needed, because the data is public and served with CORS, so Chrome does not disable the extension on update.
   - `PRIVACY.md` names Cloudflare (Workers) and GitHub Pages and says they see the user's IP address.
-  - Turning the setting off returns to Bundled Data at once, and the downloaded files are deleted within a day (see Reading). "還原內建資料" does the same once.
-  - Settings shows each batch's source and patch, with a "立即檢查" button.
+  - Turning the setting off returns to Bundled Data at once, and the downloaded files are deleted within a day (see Reading).
+  - Settings shows each batch's source and patch, with a "立即檢查" button that reports the outcome (updated, up-to-date, failed, or needs extension update).
 
 ## Considered Options
 
