@@ -56,9 +56,9 @@ function openSimilar(): void {
 
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
 
-const rarityColour = computed(
-  () => RARITY_COLOURS[resolveRarityClass(props.item.item)] ?? RARITY_COLOURS.normal!,
-);
+const rarityClass = computed(() => resolveRarityClass(props.item.item));
+
+const rarityColour = computed(() => RARITY_COLOURS[rarityClass.value] ?? RARITY_COLOURS.normal!);
 
 /** 名稱與基底；PoE 2 的 `[標籤|文字]` 標記只顯示文字 */
 const nameLines = computed(() => {
@@ -150,7 +150,10 @@ const actionState = computed<PinnedItemTransientState | undefined>(() =>
       <template #title>
         <span
           class="text-[length:var(--pxd-font-body)] font-semibold leading-tight"
-          :class="expanded ? 'line-clamp-2 break-words' : 'truncate'"
+          :class="[
+            `item-popup__header--${rarityClass}`,
+            expanded ? 'line-clamp-2 break-words' : 'truncate',
+          ]"
           :style="{ color: rarityColour }"
           data-pinned-item-name
         >

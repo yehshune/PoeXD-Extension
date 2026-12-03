@@ -7,6 +7,8 @@ import PinnedItemCardView from '@/components/sidebar/pinned-items/PinnedItemCard
 import { GOLD_COIN_ICON_URL } from '@/utils/poe-cdn-url';
 import { createPinnedItemSnapshot } from '@/utils/pinned-items';
 import { PRICE_COMPARISON_CURRENCIES } from '@/utils/price-comparison';
+import { receiveResultTranslationRequests } from '@/utils/market-result-translation-request';
+import { createResultTranslator } from '@/utils/market-result-translator';
 
 const { mockList, mockFetchCurrencyRates, prefState, prefListeners } = vi.hoisted(() => ({
   mockList: vi.fn(),
@@ -341,5 +343,59 @@ describe('PinnedItemPane gold fee, price comparison toggle & mod range display',
     await flush();
     expect(toggleBtn.getAttribute('aria-pressed')).toBe('false');
     expect(container.querySelectorAll('.pinned-item-row[data-expanded]')).toHaveLength(0);
+  });
+
+  it('translates rare and magic pinned row names via rarity header class and requestResultTranslation', async () => {
+    const translator = createResultTranslator({
+      modLines: {},
+      items: { 'destroyer regalia': '滅絕法衣', 'closed helm': '緊閉之盔' },
+      labels: {},
+      affixes: {
+        prefix: { "rhex's": '雛鳥的' },
+        suffix: { 'of the troll': '食人之' },
+      },
+      rareNames: {
+        prefix: { loath: '厭惡' },
+        suffix: { visor: '面罩' },
+      },
+    });
+    const receiver = receiveResultTranslationRequests(document);
+    receiver.attach((root) => translator.observe(root));
+
+    const magicSnap = createPinnedItemSnapshot(
+      {
+        id: 'magic-1',
+        item: { name: '', typeLine: "Rhex's Closed Helm of the Troll", frameType: 1 },
+        listing: {
+          hideout_token: 'tok',
+          account: { name: 'Seller#1234' },
+          price: { amount: 10, currency: 'chaos' },
+        },
+      },
+      { gameVersion: 'poe1', origin: 'https://www.pathofexile.com', league: 'Covens' },
+      200,
+    )!;
+
+    try {
+      mockList.mockResolvedValue([makeSnapshot('rare-1'), magicSnap]);
+
+      const app = createApp({ render: () => h(PinnedItemPane) });
+      app.mount(container);
+      unmount = () => app.unmount();
+      await flush();
+
+      const readNames = () =>
+        Array.from(container.querySelectorAll('[data-pinned-item-name]')).map((el) =>
+          el.textContent?.trim(),
+        );
+      expect(readNames()).toEqual(['厭惡 面罩滅絕法衣', '雛鳥的食人之緊閉之盔']);
+
+      // 展開後摘要列重建，仍應保留稀有度 class 並由 MutationObserver 重翻
+      container.querySelector<HTMLElement>('[data-pinned-item-toggle]')!.click();
+      await flush();
+      expect(readNames()).toEqual(['厭惡 面罩滅絕法衣', '雛鳥的食人之緊閉之盔']);
+    } finally {
+      receiver.dispose();
+    }
   });
 });

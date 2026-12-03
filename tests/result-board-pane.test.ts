@@ -180,11 +180,24 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     runtime.session.observeFetch(searchId);
   }
 
-  it('translates result item names via .item-popup__header-line and requestResultTranslation', async () => {
+  it('translates rare, magic, and normal result item names via rarity header class and requestResultTranslation', async () => {
     const translator = createResultTranslator({
       modLines: {},
-      items: { 'vaal regalia': '瓦爾法衣', 'heavy belt': '重革腰帶' },
+      items: {
+        'vaal regalia': '瓦爾法衣',
+        'heavy belt': '重革腰帶',
+        'closed helm': '緊閉之盔',
+      },
       labels: {},
+      templates: [['Superior {0}', '精良的 {0}']],
+      affixes: {
+        prefix: { "rhex's": '雛鳥的' },
+        suffix: { 'of the troll': '食人之' },
+      },
+      rareNames: {
+        prefix: { doom: '末日' },
+        suffix: { shell: '之殼' },
+      },
     });
     const receiver = receiveResultTranslationRequests(document);
     receiver.attach((root) => translator.translate(root));
@@ -192,7 +205,13 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     try {
       ingest([
         rawResult({ id: 'r1', name: 'Doom Shell', typeLine: 'Vaal Regalia', frameType: 2 }),
-        rawResult({ id: 'r2', name: '', typeLine: 'Heavy Belt', frameType: 0 }),
+        rawResult({
+          id: 'r2',
+          name: '',
+          typeLine: "Superior Rhex's Closed Helm of the Troll",
+          frameType: 1,
+        }),
+        rawResult({ id: 'r3', name: '', typeLine: 'Heavy Belt', frameType: 0 }),
       ]);
 
       const app = createApp({ render: () => h(ResultBoardPane) });
@@ -203,7 +222,7 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
       const names = Array.from(container.querySelectorAll('[data-board-entry-name]')).map((el) =>
         el.textContent?.trim(),
       );
-      expect(names).toEqual(['Doom Shell瓦爾法衣', '重革腰帶']);
+      expect(names).toEqual(['末日 之殼瓦爾法衣', '精良的 雛鳥的食人之緊閉之盔', '重革腰帶']);
     } finally {
       receiver.dispose();
     }

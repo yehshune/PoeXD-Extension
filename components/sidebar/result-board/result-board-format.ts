@@ -14,6 +14,10 @@ import type { PriceTotal } from '@/utils/result-board/board-projection';
 import type { CurrencyDisplay } from '@/utils/result-board/board-session';
 import { RARITY_COLOURS, resolveRarityClass } from '../pinned-items/pinned-item-card';
 
+export function rarityHeaderClass(entry: BoardEntry): string {
+  return `item-popup__header--${resolveRarityClass({ frameType: entry.frameType })}`;
+}
+
 export function rarityColour(entry: BoardEntry): string {
   return (
     RARITY_COLOURS[resolveRarityClass({ frameType: entry.frameType })] ?? RARITY_COLOURS.normal!

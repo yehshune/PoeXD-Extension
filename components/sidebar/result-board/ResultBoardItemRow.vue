@@ -36,6 +36,7 @@ import {
   formatAmount,
   formatConverted,
   rarityColour,
+  rarityHeaderClass,
 } from './result-board-format';
 
 const props = defineProps<{
@@ -273,7 +274,7 @@ onBeforeUnmount(stopObserving);
       <template #title>
         <span
           class="text-[length:var(--pxd-font-body)] font-semibold leading-tight"
-          :class="expanded ? 'line-clamp-2 break-words' : 'truncate'"
+          :class="[rarityHeaderClass(entry), expanded ? 'line-clamp-2 break-words' : 'truncate']"
           :style="{ color: rarityColour(entry) }"
           data-board-entry-name
         >
