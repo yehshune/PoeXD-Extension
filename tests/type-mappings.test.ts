@@ -194,6 +194,46 @@ describe('trade mapping registry', () => {
       expect(tradeMappings.poe2.typeNames[key]).toBeTruthy();
     });
   });
+
+  it('separates PoE 2 jewels, flasks, waystones, tablets, and relics into dedicated groups with subtype rows', () => {
+    setActiveDisplayLocale('zh-TW');
+    const poe2 = tradeMappings.poe2;
+    const groupOf = (key: string) => poe2.groups.find((g) => g.keys.includes(key))?.groupLabel;
+    const rowOf = (mainKey: string) => poe2.typeRowConfigs.find((r) => r.mainKey === mainKey);
+
+    expect(groupOf('jewel')).toBe('珠寶');
+    expect(groupOf('flask')).toBe('藥劑與護符');
+    expect(groupOf('charm')).toBe('藥劑與護符');
+    expect(groupOf('waystone')).toBe('換界石');
+    expect(groupOf('tablet')).toBe('先驅碑牌');
+    expect(groupOf('relic')).toBe('聖物');
+
+    expect(Object.keys(rowOf('flask')?.subKeys ?? {})).toEqual(['life-flask', 'mana-flask']);
+    expect(Object.keys(rowOf('waystone')?.subKeys ?? {})).toEqual([
+      'waystone-t1',
+      'waystone-t2',
+      'waystone-t3',
+    ]);
+    expect(Object.keys(rowOf('tablet')?.subKeys ?? {})).toEqual([
+      'breach-tablet',
+      'expedition-tablet',
+      'delirium-tablet',
+      'ritual-tablet',
+      'irradiated-tablet',
+      'overseer-tablet',
+      'abyss-tablet',
+      'temple-tablet',
+    ]);
+    expect(Object.keys(rowOf('relic')?.subKeys ?? {})).toEqual([
+      'urn-relic',
+      'seal-relic',
+      'amphora-relic',
+      'tapestry-relic',
+      'vase-relic',
+      'coffer-relic',
+      'incense-relic',
+    ]);
+  });
 });
 
 describe('mapping validation failures', () => {
