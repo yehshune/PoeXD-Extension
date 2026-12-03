@@ -12,6 +12,7 @@ import {
 import { getActiveDisplayLocale, getActiveDisplayLocaleRef } from '@/utils/i18n';
 import { getOfficialStatLabel } from '@/utils/trade-label-resolver';
 import { getKnownStatsRef } from '@/utils/known-stats-store';
+import { orderDisplayModTags } from '@/utils/mod-tag-catalog';
 import type { ModGroup, ModTier } from '../types';
 
 /** 一個詞綴群組不含顯示標籤的結構；firstTier 留給標籤解析用 */
@@ -48,6 +49,18 @@ function buildModGroupStructures(
         .map((tier) => (tier.id && !tier.officialId ? { ...tier, officialId: tier.id } : tier))
         .sort((a, b) => parseInt(a.level) - parseInt(b.level));
       const firstTier = sortedTiers[0];
+      const familySet = new Set<string>();
+      const rawTags: string[] = [];
+      for (const tier of sortedTiers) {
+        if (tier.families) {
+          for (const fam of tier.families) familySet.add(fam);
+        }
+        if (tier.tags) {
+          for (const tag of tier.tags) rawTags.push(tag);
+        }
+      }
+      const families = familySet.size > 0 ? Array.from(familySet) : undefined;
+      const tags = orderDisplayModTags(rawTags);
       groups.push({
         id: `${modKey}_${group.generationType}_${group.affinity}`,
         officialId: firstTier.id || firstTier.officialId,
@@ -60,6 +73,8 @@ function buildModGroupStructures(
         tiers: sortedTiers,
         generation_type: group.generationType,
         affinities: [group.affinity],
+        ...(families ? { families } : {}),
+        ...(tags.length > 0 ? { tags } : {}),
         firstTier,
       });
     }

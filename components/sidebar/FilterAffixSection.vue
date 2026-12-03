@@ -42,40 +42,120 @@
               {{ column.title }}
             </div>
             <div :class="column.listClass">
-              <!-- v-memo 依賴需涵蓋所有會影響 ModItem 的 prop；tier 勾選狀態由 ModItem 渲染時自行讀取 -->
-              <ModItem
-                v-for="mod in column.mods"
-                :key="mod.id"
-                v-memo="[
-                  mod,
-                  category.affinity,
-                  searchQuery,
-                  expandedKeys.has(mod.id),
-                  isModSelected(mod.id, category.affinity),
-                  itemLevelMax,
-                  affixDemoHoveredModId === mod.id,
-                ]"
-                class="mb-[2px]"
-                :mod="mod"
-                :affinity="category.affinity"
-                :search-query="searchQuery"
-                :is-expanded="expandedKeys.has(mod.id)"
-                :is-selected="isModSelected(mod.id, category.affinity)"
-                :is-tier-selected="isTierSelected"
-                :get-tier-number="getTierNumber"
-                :item-level-max="itemLevelMax"
-                :demo-highlighted="affixDemoHoveredModId === mod.id"
-                @toggle-expand="(key: string) => emit('toggle-expand', key)"
-                @toggle-select="(m: ModGroup, aff: string) => emit('toggle-select', m, aff)"
-                @toggle-tier-select="
-                  (m: ModGroup, tier: ModTier, idx: number, aff: string) =>
-                    emit('toggle-tier-select', m, tier, idx, aff)
-                "
-                @add-filter="(m: ModGroup, aff: string) => emit('add-filter', m, aff)"
-                @add-tier-filter="
-                  (m: ModGroup, tier: ModTier, aff: string) => emit('add-tier-filter', m, tier, aff)
-                "
-              />
+              <template v-for="segment in column.segments" :key="segment.key">
+                <div
+                  v-if="segment.kind === 'cluster'"
+                  data-mutex-cluster
+                  :data-mutex-family="segment.family"
+                  class="mutex-cluster rounded-[var(--radius)] border border-border/80 border-l-2 border-l-status-warning/60 bg-muted/20 overflow-hidden"
+                  :class="column.isFullWidth ? 'col-span-full' : ''"
+                >
+                  <div
+                    class="mutex-cluster-header flex items-center justify-between px-[var(--pxd-space-sm)] py-[2px] text-[length:var(--pxd-font-micro)] text-muted-foreground bg-muted/40 border-b border-border/60 select-none"
+                  >
+                    <span>{{
+                      t('filterPane.mutex.clusterHeader', { count: segment.mods.length })
+                    }}</span>
+                  </div>
+                  <div
+                    :class="
+                      column.isFullWidth
+                        ? 'grid grid-cols-1 @[572px]:grid-cols-2 gap-x-[var(--pxd-space-lg)]'
+                        : ''
+                    "
+                  >
+                    <ModItem
+                      v-for="mod in segment.mods"
+                      :key="mod.id"
+                      v-memo="[
+                        mod,
+                        category.affinity,
+                        searchQuery,
+                        expandedKeys.has(mod.id),
+                        isModSelected(mod.id, category.affinity),
+                        itemLevelMax,
+                        affixDemoHoveredModId === mod.id,
+                        conflictsByModId?.get(mod.id),
+                        selectedTagsKey,
+                        excludedTagsKey,
+                        showModTags,
+                      ]"
+                      class="[&:last-child]:border-b-0"
+                      :mod="mod"
+                      :affinity="category.affinity"
+                      :search-query="searchQuery"
+                      :is-expanded="expandedKeys.has(mod.id)"
+                      :is-selected="isModSelected(mod.id, category.affinity)"
+                      :is-tier-selected="isTierSelected"
+                      :get-tier-number="getTierNumber"
+                      :item-level-max="itemLevelMax"
+                      :demo-highlighted="affixDemoHoveredModId === mod.id"
+                      :mutex-conflict-labels="conflictsByModId?.get(mod.id)"
+                      :selected-tags="selectedTags"
+                      :excluded-tags="excludedTags"
+                      :show-mod-tags="showModTags"
+                      @toggle-expand="(key: string) => emit('toggle-expand', key)"
+                      @toggle-select="(m: ModGroup, aff: string) => emit('toggle-select', m, aff)"
+                      @toggle-tier-select="
+                        (m: ModGroup, tier: ModTier, idx: number, aff: string) =>
+                          emit('toggle-tier-select', m, tier, idx, aff)
+                      "
+                      @add-filter="(m: ModGroup, aff: string) => emit('add-filter', m, aff)"
+                      @add-tier-filter="
+                        (m: ModGroup, tier: ModTier, aff: string) =>
+                          emit('add-tier-filter', m, tier, aff)
+                      "
+                      @toggle-tag="(tag: string) => emit('toggle-tag', tag)"
+                      @toggle-exclude-tag="(tag: string) => emit('toggle-exclude-tag', tag)"
+                    />
+                  </div>
+                </div>
+
+                <!-- v-memo 依賴需涵蓋所有會影響 ModItem 的 prop；tier 勾選狀態由 ModItem 渲染時自行讀取 -->
+                <ModItem
+                  v-else
+                  v-memo="[
+                    segment.mod,
+                    category.affinity,
+                    searchQuery,
+                    expandedKeys.has(segment.mod.id),
+                    isModSelected(segment.mod.id, category.affinity),
+                    itemLevelMax,
+                    affixDemoHoveredModId === segment.mod.id,
+                    conflictsByModId?.get(segment.mod.id),
+                    selectedTagsKey,
+                    excludedTagsKey,
+                    showModTags,
+                  ]"
+                  class="mb-[2px]"
+                  :mod="segment.mod"
+                  :affinity="category.affinity"
+                  :search-query="searchQuery"
+                  :is-expanded="expandedKeys.has(segment.mod.id)"
+                  :is-selected="isModSelected(segment.mod.id, category.affinity)"
+                  :is-tier-selected="isTierSelected"
+                  :get-tier-number="getTierNumber"
+                  :item-level-max="itemLevelMax"
+                  :demo-highlighted="affixDemoHoveredModId === segment.mod.id"
+                  :mutex-conflict-labels="conflictsByModId?.get(segment.mod.id)"
+                  :selected-tags="selectedTags"
+                  :excluded-tags="excludedTags"
+                  :show-mod-tags="showModTags"
+                  @toggle-expand="(key: string) => emit('toggle-expand', key)"
+                  @toggle-select="(m: ModGroup, aff: string) => emit('toggle-select', m, aff)"
+                  @toggle-tier-select="
+                    (m: ModGroup, tier: ModTier, idx: number, aff: string) =>
+                      emit('toggle-tier-select', m, tier, idx, aff)
+                  "
+                  @add-filter="(m: ModGroup, aff: string) => emit('add-filter', m, aff)"
+                  @add-tier-filter="
+                    (m: ModGroup, tier: ModTier, aff: string) =>
+                      emit('add-tier-filter', m, tier, aff)
+                  "
+                  @toggle-tag="(tag: string) => emit('toggle-tag', tag)"
+                  @toggle-exclude-tag="(tag: string) => emit('toggle-exclude-tag', tag)"
+                />
+              </template>
             </div>
           </div>
         </template>
@@ -92,6 +172,7 @@ import type { ModGroup, ModTier } from './types';
 import type { RenderedCategoryGroup } from './composables/useProgressiveAffixRender';
 import type { GenerationFilter } from './composables/useAffixFilter';
 import { t } from '@/utils/i18n';
+import { partitionModsByMutexCluster, type ColumnRenderSegment } from '@/utils/mod-tag-catalog';
 import { usePageGuide } from './page-guide/usePageGuide';
 
 const pageGuide = usePageGuide();
@@ -107,7 +188,14 @@ const props = defineProps<{
   isModSelected: (modId: string, affinity: string) => boolean;
   isTierSelected: (idx: number, mod: ModGroup, affinity: string) => boolean;
   getTierNumber: (tier: ModTier, idx: number, mod: ModGroup) => number;
+  conflictsByModId?: ReadonlyMap<string, readonly string[]>;
+  selectedTags?: readonly string[];
+  excludedTags?: readonly string[];
+  showModTags?: boolean;
 }>();
+
+const selectedTagsKey = computed(() => (props.selectedTags ?? []).join(','));
+const excludedTagsKey = computed(() => (props.excludedTags ?? []).join(','));
 
 const emit = defineEmits<{
   'toggle-category': [label: string];
@@ -116,6 +204,8 @@ const emit = defineEmits<{
   'toggle-tier-select': [mod: ModGroup, tier: ModTier, idx: number, affinity: string];
   'add-filter': [mod: ModGroup, affinity: string];
   'add-tier-filter': [mod: ModGroup, tier: ModTier, affinity: string];
+  'toggle-tag': [tag: string];
+  'toggle-exclude-tag': [tag: string];
 }>();
 
 /** 沒有 mods 的欄位為對齊用佔位欄 */
@@ -123,8 +213,10 @@ interface AffixColumn {
   key: string;
   className: string;
   listClass?: string;
+  isFullWidth?: boolean;
   title?: string;
   mods?: ModGroup[];
+  segments?: ColumnRenderSegment[];
 }
 
 interface AffixRow {
@@ -154,15 +246,19 @@ const layoutRows = computed<AffixRow[]>(() => {
     key: 'prefixes',
     className,
     listClass,
+    isFullWidth: listClass === FULL_WIDTH_MODS_LIST,
     title: t('filterPane.column.prefixes', { count: cat.totals.prefixes }),
     mods: cat.prefixes,
+    segments: partitionModsByMutexCluster(cat.prefixes),
   });
   const suffixColumn = (className: string, listClass: string): AffixColumn => ({
     key: 'suffixes',
     className,
     listClass,
+    isFullWidth: listClass === FULL_WIDTH_MODS_LIST,
     title: t('filterPane.column.suffixes', { count: cat.totals.suffixes }),
     mods: cat.suffixes,
+    segments: partitionModsByMutexCluster(cat.suffixes),
   });
 
   const rows: AffixRow[] = [];
@@ -211,7 +307,15 @@ const layoutRows = computed<AffixRow[]>(() => {
       key: 'all',
       className: cat.hasSplit ? 'mt-[var(--pxd-space-md)] w-full' : 'w-full',
       columns: [
-        { key: 'all', className: '', listClass: FULL_WIDTH_MODS_LIST, title, mods: cat.all },
+        {
+          key: 'all',
+          className: '',
+          listClass: FULL_WIDTH_MODS_LIST,
+          isFullWidth: true,
+          title,
+          mods: cat.all,
+          segments: cat.all.map((mod) => ({ kind: 'single' as const, key: mod.id, mod })),
+        },
       ],
     });
   }

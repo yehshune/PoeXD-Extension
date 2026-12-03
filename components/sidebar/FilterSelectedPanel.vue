@@ -13,6 +13,15 @@
     </div>
 
     <div
+      v-if="(conflictGroupCount ?? 0) > 0"
+      data-selected-mutex-warning
+      class="mb-[var(--pxd-space-md)] flex items-start gap-[var(--pxd-space-xs)] rounded-[var(--radius)] border border-status-warning/30 bg-status-warning/10 px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] leading-[1.35] text-status-warning"
+    >
+      <AlertTriangle class="mt-[1px] size-[var(--control-icon-sm,14px)] shrink-0" />
+      <span>{{ t('filterPane.mutex.selectedWarning') }}</span>
+    </div>
+
+    <div
       class="selected-mods-list pxd-scrollbar flex-1 overflow-y-auto pr-[var(--pxd-space-xs)] mb-[var(--pxd-space-lg)] flex flex-col gap-[var(--pxd-space-sm)]"
     >
       <div
@@ -53,6 +62,18 @@
                 data-badge="no-official-id"
               >
                 {{ t('modItem.badge.noOfficialId') }}
+              </span>
+              <span
+                v-if="selectedConflictsByKey?.get(key)?.length"
+                class="mutex-conflict-badge ml-[var(--pxd-space-xs)] inline-flex items-center px-1.5 py-0.5 rounded-[var(--radius-sm)] text-[length:var(--pxd-font-micro)] text-status-warning bg-status-warning/10 border border-status-warning/30 shrink-0 select-none align-middle"
+                :title="
+                  t('modItem.badge.mutexTitle', {
+                    mods: selectedConflictsByKey.get(key)!.join('、'),
+                  })
+                "
+                data-badge="selected-mutex-conflict"
+              >
+                {{ t('modItem.badge.mutex') }}
               </span>
               <span
                 class="selected-mod-vals vals-limit-trigger inline-flex items-center px-1.5 py-[1px] rounded-[var(--radius-sm)] border border-border/70 bg-muted/50 text-muted-foreground text-[length:var(--pxd-font-caption)] ml-[var(--pxd-space-xs)] cursor-pointer transition-colors hover:bg-accent hover:text-accent-foreground hover:border-border align-middle"
@@ -137,7 +158,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { X } from '@lucide/vue';
+import { AlertTriangle, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import type { ModGroup, SelectedModInfo } from './types';
 import { formatAffixDisplayText } from '@/utils/affix-lexicon';
@@ -152,6 +173,8 @@ const props = defineProps<{
   selectedCount: number;
   groupedSelectedMods: SelectedModGroup[];
   currentTypeGroups: ModGroup[];
+  selectedConflictsByKey?: ReadonlyMap<string, readonly string[]>;
+  conflictGroupCount?: number;
 }>();
 
 const emit = defineEmits<{

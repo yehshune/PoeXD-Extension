@@ -3,6 +3,12 @@ import { filterModGroupsByItemLevel, parseItemLevelFilter } from '../utils';
 import type { CategoryGroup, ModGroup } from '../types';
 import { unescapeAffixNewlines } from '@/utils/affix-lexicon';
 import { getActiveDisplayLocale } from '@/utils/i18n';
+import {
+  collectAvailableModTagGroups,
+  modMatchesSelectedTags,
+  orderModsByMutexCluster,
+  type TagMatchMode,
+} from '@/utils/mod-tag-catalog';
 import { useDebouncedRef } from './useDebouncedSearch';
 
 export type GenerationFilter = 'all' | 'prefix' | 'suffix';
@@ -87,24 +93,82 @@ export function useAffixFilter({
     }
   });
 
-  // 依據目前選取種類進行大類分組與排序，並套用搜尋篩選
-  const groupedAffixes = computed(() => {
-    if (!rawModsData.value || Object.keys(rawModsData.value).length === 0) return [];
+  const selectedTags = ref<string[]>([]);
+  const excludedTags = ref<string[]>([]);
+  const tagMatchMode = ref<TagMatchMode>('all');
+  const hasTagFilter = computed(
+    () => selectedTags.value.length > 0 || excludedTags.value.length > 0,
+  );
+  const toggleTagFilter = (tag: string) => {
+    if (!tag) return;
+    if (selectedTags.value.includes(tag)) {
+      selectedTags.value = selectedTags.value.filter((t) => t !== tag);
+    } else if (excludedTags.value.includes(tag)) {
+      excludedTags.value = excludedTags.value.filter((t) => t !== tag);
+    } else {
+      selectedTags.value = [...selectedTags.value, tag];
+    }
+  };
+  const toggleExcludeTagFilter = (tag: string) => {
+    if (!tag) return;
+    if (excludedTags.value.includes(tag)) {
+      excludedTags.value = excludedTags.value.filter((t) => t !== tag);
+    } else {
+      if (selectedTags.value.includes(tag)) {
+        selectedTags.value = selectedTags.value.filter((t) => t !== tag);
+      }
+      excludedTags.value = [...excludedTags.value, tag];
+    }
+  };
+  const clearTagFilter = () => {
+    selectedTags.value = [];
+    excludedTags.value = [];
+  };
 
-    const allGroups = currentTypeGroups.value;
-
-    let filtered = allGroups;
+  // 套用關鍵字、物品等級與前／後綴世代篩選後的中間池（供動態標籤計數與大類分組共用）
+  const nonTagFilteredMods = computed(() => {
+    let filtered = currentTypeGroups.value;
     if (debouncedSearchQuery.value.trim()) {
       const queries = debouncedSearchQuery.value.toLowerCase().split(/\s+/).filter(Boolean);
       const displayLocale = getActiveDisplayLocale();
       const includeEnglishKey =
         displayLocale === 'zh-TW' || displayLocale === 'zh-CN' || displayLocale === 'en';
-      filtered = allGroups.filter((m) => matchesSearch(m, queries, includeEnglishKey));
+      filtered = filtered.filter((m) => matchesSearch(m, queries, includeEnglishKey));
     }
 
     filtered = filterModGroupsByItemLevel(filtered, itemLevelRange.value, {
       includeHigherTiersAboveMax: true,
     });
+
+    if (generationFilter.value === 'prefix') {
+      filtered = filtered.filter((m) => String(m.generation_type) === '1');
+    } else if (generationFilter.value === 'suffix') {
+      filtered = filtered.filter((m) => String(m.generation_type) === '2');
+    }
+
+    return filtered;
+  });
+
+  const availableTagGroups = computed(() =>
+    collectAvailableModTagGroups(currentTypeGroups.value, {
+      filteredMods: nonTagFilteredMods.value,
+      selectedTags: selectedTags.value,
+      excludedTags: excludedTags.value,
+      tagMatchMode: tagMatchMode.value,
+    }),
+  );
+
+  // 依據目前選取種類進行大類分組與排序，並套用搜尋篩選
+  const groupedAffixes = computed(() => {
+    if (!rawModsData.value || Object.keys(rawModsData.value).length === 0) return [];
+
+    let filtered = nonTagFilteredMods.value;
+    if (hasTagFilter.value) {
+      const activeTags = selectedTags.value;
+      const excluded = excludedTags.value;
+      const mode = tagMatchMode.value;
+      filtered = filtered.filter((m) => modMatchesSelectedTags(m, activeTags, mode, excluded));
+    }
 
     const categoriesMap: Record<string, CategoryGroup> = {};
     // 每個大類已加入的詞綴 id；用 Set 查重，避免上千筆詞綴時逐一比對成 O(n²)
@@ -164,6 +228,8 @@ export function useAffixFilter({
       const hasSuffix = cat.suffixes.length > 0;
 
       if (hasPrefix || hasSuffix) {
+        cat.prefixes = orderModsByMutexCluster(cat.prefixes);
+        cat.suffixes = orderModsByMutexCluster(cat.suffixes);
         cat.hasBothSplit = hasPrefix && hasSuffix;
         cat.hasOnlyPrefix = hasPrefix && !hasSuffix;
         cat.hasOnlySuffix = !hasPrefix && hasSuffix;
@@ -193,7 +259,8 @@ export function useAffixFilter({
     ),
   );
   const canSelectAllFiltered = computed(
-    () => Boolean(searchQuery.value.trim()) && filteredModTotalCount.value > 0,
+    () =>
+      (Boolean(searchQuery.value.trim()) || hasTagFilter.value) && filteredModTotalCount.value > 0,
   );
 
   const expandedCategories = ref<Set<string>>(new Set());
@@ -204,12 +271,13 @@ export function useAffixFilter({
     });
   };
 
-  // 搜尋中、有等級區間或尚未有任何展開狀態（剛載入／切換類別）時，自動展開所有命中的大類
+  // 搜尋中、有標籤篩選、有等級區間或尚未有任何展開狀態（剛載入／切換類別）時，自動展開所有命中的大類
   watch(
     groupedAffixes,
     (newGroups) => {
       if (
         searchQuery.value.trim() ||
+        hasTagFilter.value ||
         hasActiveItemLevelRange.value ||
         expandedCategories.value.size === 0
       ) {
@@ -249,6 +317,14 @@ export function useAffixFilter({
     isInvalidItemLevelRange,
     clearItemLevelFilter,
     generationFilter,
+    selectedTags,
+    excludedTags,
+    tagMatchMode,
+    hasTagFilter,
+    toggleTagFilter,
+    toggleExcludeTagFilter,
+    clearTagFilter,
+    availableTagGroups,
     groupedAffixes,
     isEmpty,
     filteredModTotalCount,

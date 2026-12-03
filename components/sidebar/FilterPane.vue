@@ -333,6 +333,20 @@
               </ToggleGroupItem>
             </ToggleGroup>
 
+            <!-- 詞綴標籤篩選與顯示設定 Popover -->
+            <AffixTagFilterControl
+              :available-tag-groups="availableTagGroups"
+              :selected-tags="selectedTags"
+              :excluded-tags="excludedTags"
+              :tag-match-mode="tagMatchMode"
+              :show-mod-tags="showAffixModTags"
+              @toggle-tag="toggleTagFilter"
+              @toggle-exclude-tag="toggleExcludeTagFilter"
+              @clear-tags="clearTagFilter"
+              @update:tag-match-mode="(mode) => (tagMatchMode = mode)"
+              @update:show-mod-tags="setShowAffixModTags"
+            />
+
             <!-- 右側輔助操作：搜尋時顯示全選符合；一律提供全部收合／全部展開 -->
             <div class="ml-auto flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
               <Button
@@ -372,6 +386,60 @@
             </div>
           </div>
 
+          <!-- 已選／已排除詞綴標籤膠囊列（僅在有篩選標籤時顯示） -->
+          <div
+            v-if="hasTagFilter"
+            data-active-tag-chips
+            class="mb-[var(--pxd-space-sm)] flex flex-wrap items-center gap-1.5"
+          >
+            <button
+              v-for="tag in selectedTags"
+              :key="'inc_' + tag"
+              type="button"
+              :data-active-tag-chip="tag"
+              :data-mod-tag-tone="getModTagTone(tag)"
+              data-active="true"
+              class="pxd-mod-tag-chip inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 text-[length:var(--pxd-font-caption)] transition-colors cursor-pointer select-none"
+              @click="toggleTagFilter(tag)"
+            >
+              <span>{{ getModTagLabel(tag) }}</span>
+              <X class="size-3 opacity-70" />
+            </button>
+            <button
+              v-for="tag in excludedTags"
+              :key="'exc_' + tag"
+              type="button"
+              :data-excluded-tag-chip="tag"
+              :data-mod-tag-tone="getModTagTone(tag)"
+              data-excluded="true"
+              class="pxd-mod-tag-chip inline-flex items-center gap-1 rounded-sm border px-2 py-0.5 text-[length:var(--pxd-font-caption)] transition-colors cursor-pointer select-none"
+              @click="toggleExcludeTagFilter(tag)"
+            >
+              <span class="leading-none">−</span>
+              <span>{{ getModTagLabel(tag) }}</span>
+              <X class="size-3 opacity-70" />
+            </button>
+            <span
+              v-if="selectedTags.length > 1"
+              class="text-[length:var(--pxd-font-micro)] text-muted-foreground select-none"
+            >
+              ({{
+                tagMatchMode === 'all'
+                  ? t('filterPane.tagFilter.matchAll')
+                  : t('filterPane.tagFilter.matchAny')
+              }})
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              class="h-6 px-1.5 text-[length:var(--pxd-font-micro)] text-muted-foreground hover:text-foreground"
+              @click="clearTagFilter"
+            >
+              {{ t('filterPane.tagFilter.clear') }}
+            </Button>
+          </div>
+
           <!-- 詞綴清單區 -->
           <div
             ref="scrollContainerRef"
@@ -390,12 +458,18 @@
               :is-mod-selected="isModSelected"
               :is-tier-selected="isModTierSelected"
               :get-tier-number="resolveModTierNumber"
+              :conflicts-by-mod-id="mutexConflicts.conflictsByModId"
+              :selected-tags="selectedTags"
+              :excluded-tags="excludedTags"
+              :show-mod-tags="showAffixModTags"
               @toggle-category="toggleCategory"
               @toggle-expand="toggleExpand"
               @toggle-select="toggleModSelection"
               @toggle-tier-select="handleToggleTierSelection"
               @add-filter="(m, aff) => addStatFilter({ ...m, affinities: [aff] })"
               @add-tier-filter="addTierFilter"
+              @toggle-tag="toggleTagFilter"
+              @toggle-exclude-tag="toggleExcludeTagFilter"
             />
 
             <SidebarFilterEmptyState
@@ -417,6 +491,8 @@
           :selected-count="selectedModsMap.size"
           :grouped-selected-mods="groupedSelectedMods"
           :current-type-groups="currentTypeGroups"
+          :selected-conflicts-by-key="mutexConflicts.selectedConflictsByKey"
+          :conflict-group-count="mutexConflicts.conflictGroupCount"
           @scroll-to-mod="scrollToMod"
           @toggle-max-limit="toggleMaxLimit"
           @remove="removeSingleSelection"
@@ -498,6 +574,7 @@
 import { defineComponent, ref, onMounted, onUnmounted, computed, watch } from 'vue';
 import { filterModGroupsByItemLevel, getTierFilterBounds, isTradeStatId } from './utils';
 import type { ModTier, ModGroup, SelectedModInfo, StatFilterModPayload } from './types';
+import AffixTagFilterControl from './AffixTagFilterControl.vue';
 import FilterAffixSection from './FilterAffixSection.vue';
 import FilterSelectedPanel from './FilterSelectedPanel.vue';
 import ItemTypeSelectorPanel from './ItemTypeSelectorPanel.vue';
@@ -519,6 +596,12 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { ChevronDown, X } from '@lucide/vue';
 import { ArrowUpRight, ChevronsDownUp, ChevronsUpDown } from '@lucide/vue';
+import {
+  computeSelectedMutexConflicts,
+  getModTagTone,
+  type SelectedMutexInput,
+} from '@/utils/mod-tag-catalog';
+import { DEFAULT_PREFERENCES, getPreferences, type PreferencesModule } from '@/utils/preferences';
 import { useModSelection } from './composables/useModSelection';
 import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
 import { resolveOfficialCategoryOption } from '@/utils/official-category-resolver';
@@ -552,6 +635,7 @@ import { usePageGuide } from './page-guide/usePageGuide';
 export default defineComponent({
   name: 'FilterPane',
   components: {
+    AffixTagFilterControl,
     FilterAffixSection,
     FilterSelectedPanel,
     ItemTypeSelectorPanel,
@@ -871,6 +955,14 @@ export default defineComponent({
       isInvalidItemLevelRange,
       clearItemLevelFilter,
       generationFilter,
+      selectedTags,
+      excludedTags,
+      tagMatchMode,
+      hasTagFilter,
+      toggleTagFilter,
+      toggleExcludeTagFilter,
+      clearTagFilter,
+      availableTagGroups,
       groupedAffixes,
       isEmpty,
       filteredModTotalCount,
@@ -1466,6 +1558,15 @@ export default defineComponent({
 
     let removeEquipmentTypeListener = () => {};
     let removeSelectTypeModalListener = () => {};
+    let unsubscribePreferences = () => {};
+    let preferencesModule: PreferencesModule | null = null;
+    let isUnmounted = false;
+    const showAffixModTags = ref<boolean>(DEFAULT_PREFERENCES.showAffixModTags);
+
+    const setShowAffixModTags = (show: boolean) => {
+      showAffixModTags.value = show;
+      void preferencesModule?.update({ showAffixModTags: show });
+    };
 
     onMounted(() => {
       removeEquipmentTypeListener = listenPoeEvent(
@@ -1477,14 +1578,23 @@ export default defineComponent({
         handleTriggerSelectTypeModal,
       );
       dispatchPoeEvent('poexd-request-official-category');
+      void getPreferences(version).then((outcome) => {
+        if (isUnmounted || !outcome.ok) return;
+        preferencesModule = outcome.value;
+        unsubscribePreferences = outcome.value.subscribe((snapshot) => {
+          showAffixModTags.value = snapshot.showAffixModTags;
+        });
+      });
     });
 
     onUnmounted(() => {
+      isUnmounted = true;
       if (isSelectDropdownOpen.value) {
         emit('type-dialog-open-changed', false);
       }
       removeEquipmentTypeListener();
       removeSelectTypeModalListener();
+      unsubscribePreferences();
     });
 
     watch(
@@ -1590,6 +1700,24 @@ export default defineComponent({
       },
     });
 
+    const getModTagLabel = (tag: string) => t(`modTag.${tag}` as Parameters<typeof t>[0]);
+
+    const mutexConflicts = computed(() => {
+      const selectedInputs: SelectedMutexInput[] = [];
+      selectedModsMap.value.forEach((info, selectionKey) => {
+        const modObj = fullModById.value.get(info.id);
+        if (!modObj) return;
+        selectedInputs.push({
+          selectionKey,
+          modId: modObj.id,
+          label: modObj.displayTemplate || modObj.displayKey || modObj.key,
+          generationType: modObj.generation_type,
+          families: modObj.families,
+        });
+      });
+      return computeSelectedMutexConflicts(selectedInputs, currentTypeGroups.value);
+    });
+
     const activeAffixFilterLabels = computed(() => {
       const labels: string[] = [];
       const trimmed = searchQuery.value.trim();
@@ -1607,12 +1735,19 @@ export default defineComponent({
       } else if (generationFilter.value === 'suffix') {
         labels.push(t('filterPane.generation.suffix'));
       }
+      for (const tag of selectedTags.value) {
+        labels.push(t('common.filterTag.modTag', { tag: getModTagLabel(tag) }));
+      }
+      for (const tag of excludedTags.value) {
+        labels.push(t('common.filterTag.excludeModTag', { tag: getModTagLabel(tag) }));
+      }
       return labels;
     });
 
     const resetAffixFilters = () => {
       clearSearchQuery();
       clearItemLevelFilter();
+      clearTagFilter();
       generationFilter.value = 'all';
     };
 
@@ -1641,6 +1776,19 @@ export default defineComponent({
       resolveModTierNumber,
       handleToggleTierSelection,
       generationFilter,
+      selectedTags,
+      excludedTags,
+      tagMatchMode,
+      hasTagFilter,
+      toggleTagFilter,
+      toggleExcludeTagFilter,
+      clearTagFilter,
+      availableTagGroups,
+      getModTagLabel,
+      getModTagTone,
+      showAffixModTags,
+      setShowAffixModTags,
+      mutexConflicts,
       availableTypes,
       groupedAffixes,
       renderedCategories,

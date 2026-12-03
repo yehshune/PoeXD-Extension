@@ -240,6 +240,23 @@
   --pxd-folder-cyan: oklch(0.78 0.13 210);
   --pxd-folder-emerald: oklch(0.77 0.15 162);
   --pxd-folder-lime: oklch(0.83 0.17 130);
+
+  /* 詞綴選擇器標籤語意文字色（依深／淺主題切換，對應 PoE 元素、流派與資源色系） */
+  --pxd-mod-tag-fire: oklch(0.76 0.145 45);
+  --pxd-mod-tag-cold: oklch(0.78 0.11 232);
+  --pxd-mod-tag-lightning: oklch(0.84 0.13 92);
+  --pxd-mod-tag-chaos: oklch(0.76 0.14 316);
+  --pxd-mod-tag-physical: oklch(0.8 0.032 72);
+  --pxd-mod-tag-elemental: oklch(0.8 0.095 198);
+  --pxd-mod-tag-life: oklch(0.75 0.14 18);
+  --pxd-mod-tag-mana: oklch(0.76 0.12 258);
+  --pxd-mod-tag-defences: oklch(0.78 0.09 212);
+  --pxd-mod-tag-caster: oklch(0.78 0.115 278);
+  --pxd-mod-tag-attack: oklch(0.79 0.11 58);
+  --pxd-mod-tag-speed: oklch(0.8 0.115 162);
+  --pxd-mod-tag-critical: oklch(0.82 0.115 80);
+  --pxd-mod-tag-minion: oklch(0.78 0.125 300);
+  --pxd-mod-tag-gem: oklch(0.78 0.105 186);
 }
 
 :host([data-poexd-theme='modern-dark']),
@@ -542,6 +559,22 @@
   --pxd-folder-cyan: oklch(0.46 0.095 215);
   --pxd-folder-emerald: oklch(0.45 0.105 162);
   --pxd-folder-lime: oklch(0.46 0.125 132);
+
+  --pxd-mod-tag-fire: oklch(0.49 0.165 40);
+  --pxd-mod-tag-cold: oklch(0.46 0.145 235);
+  --pxd-mod-tag-lightning: oklch(0.49 0.125 84);
+  --pxd-mod-tag-chaos: oklch(0.47 0.17 312);
+  --pxd-mod-tag-physical: oklch(0.44 0.04 70);
+  --pxd-mod-tag-elemental: oklch(0.45 0.11 200);
+  --pxd-mod-tag-life: oklch(0.48 0.175 20);
+  --pxd-mod-tag-mana: oklch(0.46 0.16 258);
+  --pxd-mod-tag-defences: oklch(0.46 0.11 215);
+  --pxd-mod-tag-caster: oklch(0.46 0.155 278);
+  --pxd-mod-tag-attack: oklch(0.49 0.135 55);
+  --pxd-mod-tag-speed: oklch(0.45 0.12 162);
+  --pxd-mod-tag-critical: oklch(0.49 0.12 76);
+  --pxd-mod-tag-minion: oklch(0.47 0.16 300);
+  --pxd-mod-tag-gem: oklch(0.45 0.115 186);
 }
 
 /* PoeXD 統一自訂 Native Scrollbar: Chromium 使用 ::-webkit-scrollbar-* 完整控制（不設 scrollbar-width/color 避免 Chromium 忽略 webkit 滾動條而顯示 Windows 箭頭） */
@@ -730,6 +763,87 @@
     transparent
   );
   border-color: transparent;
+}
+
+/* 詞綴選擇器標籤膠囊：文字色跟隨 --pxd-mod-tag-* 主題語意色，支援全內建與自訂深淺主題 */
+.pxd-mod-tag-chip {
+  color: var(--pxd-mod-tag-color, var(--muted-foreground));
+  background-color: color-mix(in oklab, var(--muted) 72%, transparent);
+  border-color: var(--border);
+}
+
+.pxd-mod-tag-chip:hover {
+  background-color: color-mix(
+    in oklab,
+    var(--pxd-mod-tag-color, var(--foreground)) 12%,
+    var(--muted)
+  );
+  border-color: color-mix(in oklab, var(--pxd-mod-tag-color, var(--foreground)) 35%, var(--border));
+}
+
+.pxd-mod-tag-chip[data-active='true'] {
+  font-weight: 500;
+  background-color: color-mix(in oklab, var(--pxd-mod-tag-color, var(--primary)) 16%, var(--card));
+  border-color: color-mix(in oklab, var(--pxd-mod-tag-color, var(--primary)) 58%, var(--border));
+}
+
+.pxd-mod-tag-chip[data-excluded='true'] {
+  color: var(--destructive);
+  font-weight: 500;
+  text-decoration: line-through;
+  background-color: color-mix(in oklab, var(--destructive) 12%, var(--card));
+  border-color: color-mix(in oklab, var(--destructive) 55%, var(--border));
+}
+
+.pxd-mod-tag-chip[data-excluded='true']:hover {
+  background-color: color-mix(in oklab, var(--destructive) 18%, var(--card));
+  border-color: color-mix(in oklab, var(--destructive) 72%, var(--border));
+}
+
+.pxd-mod-tag-chip[data-mod-tag-tone='fire'] {
+  --pxd-mod-tag-color: var(--pxd-mod-tag-fire);
+}
+.pxd-mod-tag-chip[data-mod-tag-tone='cold'] {
+  --pxd-mod-tag-color: var(--pxd-mod-tag-cold);
+}
+.pxd-mod-tag-chip[data-mod-tag-tone='lightning'] {
+  --pxd-mod-tag-color: var(--pxd-mod-tag-lightning);
+}
+.pxd-mod-tag-chip[data-mod-tag-tone='chaos'] {
+  --pxd-mod-tag-color: var(--pxd-mod-tag-chaos);
+}
+.pxd-mod-tag-chip[data-mod-tag-tone='physical'] {
+  --pxd-mod-tag-color: var(--pxd-mod-tag-physical);
+}
+.pxd-mod-tag-chip[data-mod-tag-tone='elemental'] {
+  --pxd-mod-tag-color: var(--pxd-mod-tag-elemental);
+}
+.pxd-mod-tag-chip[data-mod-tag-tone='life'] {
+  --pxd-mod-tag-color: var(--pxd-mod-tag-life);
+}
+.pxd-mod-tag-chip[data-mod-tag-tone='mana'] {
+  --pxd-mod-tag-color: var(--pxd-mod-tag-mana);
+}
+.pxd-mod-tag-chip[data-mod-tag-tone='defences'] {
+  --pxd-mod-tag-color: var(--pxd-mod-tag-defences);
+}
+.pxd-mod-tag-chip[data-mod-tag-tone='caster'] {
+  --pxd-mod-tag-color: var(--pxd-mod-tag-caster);
+}
+.pxd-mod-tag-chip[data-mod-tag-tone='attack'] {
+  --pxd-mod-tag-color: var(--pxd-mod-tag-attack);
+}
+.pxd-mod-tag-chip[data-mod-tag-tone='speed'] {
+  --pxd-mod-tag-color: var(--pxd-mod-tag-speed);
+}
+.pxd-mod-tag-chip[data-mod-tag-tone='critical'] {
+  --pxd-mod-tag-color: var(--pxd-mod-tag-critical);
+}
+.pxd-mod-tag-chip[data-mod-tag-tone='minion'] {
+  --pxd-mod-tag-color: var(--pxd-mod-tag-minion);
+}
+.pxd-mod-tag-chip[data-mod-tag-tone='gem'] {
+  --pxd-mod-tag-color: var(--pxd-mod-tag-gem);
 }
 
 /* 對齊 2px 偶數像素網格（搭配 1px 邊框），確保任何 UI Scale 與子像素座標下，勾選框內部實心方塊皆左右／上下等距置中 */

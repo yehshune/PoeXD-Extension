@@ -199,6 +199,8 @@ export interface Preferences {
   densityScale: number;
   displayLocale: DisplayLocalePreference;
   enableAffixSelector: boolean;
+  /** 詞綴選擇器的詞綴列是否顯示詞綴標籤（記憶於標籤設定內） */
+  showAffixModTags: boolean;
   /** 自動收合頂部官方標頭（帳號、金幣、Logo 與語系列；單欄與雙欄模式皆可用） */
   enableAutoHideOfficialHeader: boolean;
   enableAutoTitle: boolean;
@@ -496,6 +498,11 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     default: true,
     validate: isBoolean,
     legacyVersionedGlobal: true,
+  },
+  showAffixModTags: {
+    scope: 'global',
+    default: true,
+    validate: isBoolean,
   },
   enablePriceComparison: {
     scope: 'global',

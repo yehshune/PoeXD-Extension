@@ -52,6 +52,7 @@ describe('Preferences module interface', () => {
       marketTranslationResultBilingual: false,
       resultModHighlightColor: 'indigo',
       resultModHighlightStyle: 'glow',
+      showAffixModTags: true,
       sidebarModuleBookmarks: true,
       sidebarModuleHistory: true,
       sidebarModuleLiveSearch: true,

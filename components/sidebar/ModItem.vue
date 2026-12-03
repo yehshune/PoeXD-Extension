@@ -8,13 +8,15 @@
     <!-- 最上層詞綴行 -->
     <div
       class="mod-row group/mod-row relative flex items-stretch justify-between p-0 box-border transition-colors duration-100"
-      :class="
+      :data-mutex-conflict="hasMutexConflict ? 'true' : undefined"
+      :class="[
         demoHighlighted
           ? 'bg-accent'
           : isSelected
             ? 'bg-muted hover:bg-accent'
-            : 'bg-transparent hover:bg-accent'
-      "
+            : 'bg-transparent hover:bg-accent',
+        hasMutexConflict && !isSelected ? 'opacity-70 hover:opacity-100' : '',
+      ]"
     >
       <!-- 左側選取區 -->
       <div
@@ -33,37 +35,78 @@
         />
       </div>
 
-      <!-- 中央詞綴標題展開區 -->
-      <button
-        type="button"
-        class="mod-content-action mod-name-section appearance-none box-border border-0 bg-transparent m-0 p-0 [font:inherit] text-inherit cursor-pointer flex flex-1 items-center min-w-0 text-left gap-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] pl-[var(--pxd-space-sm)] pr-[var(--pxd-space-sm)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        data-mod-action="toggle-expand"
-        :aria-expanded="isExpanded"
+      <!-- 中央詞綴標題展開區 + 同行自適應標籤（寬度足夠才顯示，絕不折行增加列高） -->
+      <div
+        class="mod-main-zone flex flex-1 items-center min-w-0 pr-[var(--pxd-space-sm)] cursor-pointer"
         @click.stop="$emit('toggle-expand', mod.id)"
       >
-        <span
-          class="expand-arrow text-arrow text-[length:var(--pxd-font-micro)] text-muted-foreground group-hover/mod-row:text-accent-foreground transition-transform duration-150 shrink-0"
-          :class="isExpanded ? 'rotate-90' : ''"
-          >▶</span
+        <button
+          type="button"
+          class="mod-content-action mod-name-section appearance-none box-border border-0 bg-transparent m-0 p-0 [font:inherit] text-inherit cursor-pointer flex flex-[0_1_auto] items-center min-w-0 text-left gap-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] pl-[var(--pxd-space-sm)] pr-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          data-mod-action="toggle-expand"
+          :aria-expanded="isExpanded"
+          @click.stop="$emit('toggle-expand', mod.id)"
         >
-        <span
-          class="mod-name text-[length:var(--pxd-font-body)] text-foreground group-hover/mod-row:text-accent-foreground break-all whitespace-pre-line leading-[1.25]"
-          ><template
-            v-for="(segment, idx) in getHighlightSegments(mod.displayTemplate || mod.key)"
-            :key="idx"
-            ><mark v-if="segment.highlighted" class="mod-search-highlight">{{ segment.text }}</mark
-            ><template v-else>{{ segment.text }}</template></template
-          ></span
+          <span
+            class="expand-arrow text-arrow text-[length:var(--pxd-font-micro)] text-muted-foreground group-hover/mod-row:text-accent-foreground transition-transform duration-150 shrink-0"
+            :class="isExpanded ? 'rotate-90' : ''"
+            >▶</span
+          >
+          <span
+            class="mod-name text-[length:var(--pxd-font-body)] text-foreground group-hover/mod-row:text-accent-foreground break-all whitespace-pre-line leading-[1.25]"
+            ><template
+              v-for="(segment, idx) in getHighlightSegments(mod.displayTemplate || mod.key)"
+              :key="idx"
+              ><mark v-if="segment.highlighted" class="mod-search-highlight">{{
+                segment.text
+              }}</mark
+              ><template v-else>{{ segment.text }}</template></template
+            ></span
+          >
+          <span
+            v-if="!hasOfficialId"
+            class="no-official-id-badge ml-[var(--pxd-space-xs)] inline-flex items-center px-1.5 py-0.5 rounded-[var(--radius-sm)] text-[length:var(--pxd-font-micro)] text-status-warning bg-status-warning/10 border border-status-warning/25 shrink-0 select-none align-middle"
+            :title="t('modItem.badge.noOfficialIdTitle')"
+            data-badge="no-official-id"
+          >
+            {{ t('modItem.badge.noOfficialId') }}
+          </span>
+          <span
+            v-if="hasMutexConflict"
+            class="mutex-conflict-badge ml-[var(--pxd-space-xs)] inline-flex items-center px-1.5 py-0.5 rounded-[var(--radius-sm)] text-[length:var(--pxd-font-micro)] text-status-warning bg-status-warning/10 border border-status-warning/30 shrink-0 select-none align-middle"
+            :title="mutexConflictTitle"
+            data-badge="mutex-conflict"
+          >
+            {{ t('modItem.badge.mutex') }}
+          </span>
+        </button>
+
+        <!-- 未展開時在同行剩餘空間顯示放得下的標籤；w-0 哨兵確保連第一顆放不下也不會半截裁切 -->
+        <div
+          v-if="showModTags && !isExpanded && allDisplayTags.length > 0"
+          class="mod-tags-inline flex flex-[1_1_0%] min-w-0 h-[calc(var(--pxd-font-micro)+7px)] overflow-hidden flex-wrap justify-end items-start content-start gap-y-2"
+          data-mod-tags
+          data-mod-tags-inline
         >
-        <span
-          v-if="!hasOfficialId"
-          class="no-official-id-badge ml-[var(--pxd-space-xs)] inline-flex items-center px-1.5 py-0.5 rounded-[var(--radius-sm)] text-[length:var(--pxd-font-micro)] text-status-warning bg-status-warning/10 border border-status-warning/25 shrink-0 select-none align-middle"
-          :title="t('modItem.badge.noOfficialIdTitle')"
-          data-badge="no-official-id"
-        >
-          {{ t('modItem.badge.noOfficialId') }}
-        </span>
-      </button>
+          <span class="w-0 h-[calc(var(--pxd-font-micro)+7px)] shrink-0" aria-hidden="true" />
+          <button
+            v-for="tag in allDisplayTags"
+            :key="tag"
+            type="button"
+            class="pxd-mod-tag-chip ml-1 inline-flex h-[calc(var(--pxd-font-micro)+7px)] shrink-0 items-center whitespace-nowrap rounded-sm border px-1.5 text-[length:var(--pxd-font-micro)] leading-none transition-colors select-none cursor-pointer"
+            :data-mod-tag="tag"
+            :data-mod-tag-tone="getTagTone(tag)"
+            :data-active="isTagActive(tag) ? 'true' : undefined"
+            :data-excluded="isTagExcluded(tag) ? 'true' : undefined"
+            :title="t('modItem.tagFilterTitle', { tag: getTagLabel(tag) })"
+            @click.stop="handleTagClick($event, tag)"
+            @contextmenu.stop.prevent="$emit('toggle-exclude-tag', tag)"
+          >
+            <span v-if="isTagExcluded(tag)" class="mr-0.5 leading-none">−</span
+            >{{ getTagLabel(tag) }}
+          </button>
+        </div>
+      </div>
 
       <!-- 右側共用槽位：階級摘要與加入按鈕疊在同一 Grid 格內，寬度固定為兩者最大值，hover 時不改變詞綴文字寬度以避免換行抖動 -->
       <div
@@ -120,6 +163,28 @@
       v-if="isExpanded"
       class="mod-tiers-list py-[var(--pxd-space-xs)] pl-[var(--pxd-space-md)] ml-[var(--pxd-space-lg)] border-l-2 border-border bg-transparent"
     >
+      <div
+        v-if="showModTags && allDisplayTags.length > 0"
+        class="mod-tags-expanded flex flex-wrap items-center gap-1 px-[var(--pxd-space-sm)] pb-[var(--pxd-space-xs)]"
+        data-mod-tags
+        data-mod-tags-expanded
+      >
+        <button
+          v-for="tag in allDisplayTags"
+          :key="tag"
+          type="button"
+          class="pxd-mod-tag-chip inline-flex h-[calc(var(--pxd-font-micro)+7px)] items-center whitespace-nowrap rounded-sm border px-1.5 text-[length:var(--pxd-font-micro)] leading-none transition-colors select-none cursor-pointer"
+          :data-mod-tag="tag"
+          :data-mod-tag-tone="getTagTone(tag)"
+          :data-active="isTagActive(tag) ? 'true' : undefined"
+          :data-excluded="isTagExcluded(tag) ? 'true' : undefined"
+          :title="t('modItem.tagFilterTitle', { tag: getTagLabel(tag) })"
+          @click.stop="handleTagClick($event, tag)"
+          @contextmenu.stop.prevent="$emit('toggle-exclude-tag', tag)"
+        >
+          <span v-if="isTagExcluded(tag)" class="mr-0.5 leading-none">−</span>{{ getTagLabel(tag) }}
+        </button>
+      </div>
       <div
         v-if="mod.tiers && mod.tiers.length > 1"
         class="mod-tier-hint px-[var(--pxd-space-sm)] pb-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-muted-foreground select-none"
@@ -233,6 +298,7 @@ import { ArrowRight } from '@lucide/vue';
 import { Lock, Search } from '@lucide/vue';
 import { t } from '@/utils/i18n';
 import { formatAffixDisplayText } from '@/utils/affix-lexicon';
+import { getModTagTone, orderDisplayModTags } from '@/utils/mod-tag-catalog';
 import { isTierLockedByItemLevelMax, parseTierLevel } from './utils';
 
 export default defineComponent({
@@ -282,8 +348,36 @@ export default defineComponent({
       type: Boolean,
       default: false,
     },
+    /** 與目前待套用清單中哪些前後綴互斥（只做提示，不影響勾選與套用） */
+    mutexConflictLabels: {
+      type: Array as PropType<readonly string[]>,
+      default: undefined,
+    },
+    /** 目前啟用中的包含標籤清單 */
+    selectedTags: {
+      type: Array as PropType<readonly string[]>,
+      default: undefined,
+    },
+    /** 目前啟用中的排除標籤清單 */
+    excludedTags: {
+      type: Array as PropType<readonly string[]>,
+      default: undefined,
+    },
+    /** 是否在詞綴列顯示標籤膠囊（由標籤設定記憶） */
+    showModTags: {
+      type: Boolean,
+      default: true,
+    },
   },
-  emits: ['toggle-select', 'toggle-expand', 'toggle-tier-select', 'add-filter', 'add-tier-filter'],
+  emits: [
+    'toggle-select',
+    'toggle-expand',
+    'toggle-tier-select',
+    'add-filter',
+    'add-tier-filter',
+    'toggle-tag',
+    'toggle-exclude-tag',
+  ],
   setup(props, { emit }) {
     interface HighlightSegment {
       text: string;
@@ -430,6 +524,29 @@ export default defineComponent({
       return t('modItem.tierSummaryRange', { count: tiers.length, min: minLvl, max: maxLvl });
     });
 
+    const allDisplayTags = computed(() => orderDisplayModTags(props.mod.tags));
+    const getTagLabel = (tag: string) => t(`modTag.${tag}` as Parameters<typeof t>[0]);
+    const getTagTone = (tag: string) => getModTagTone(tag);
+    const isTagActive = (tag: string) => Boolean(props.selectedTags?.includes(tag));
+    const isTagExcluded = (tag: string) => Boolean(props.excludedTags?.includes(tag));
+    const handleTagClick = (event: MouseEvent, tag: string) => {
+      if (event.altKey) {
+        emit('toggle-exclude-tag', tag);
+        return;
+      }
+      emit('toggle-tag', tag);
+    };
+
+    const hasMutexConflict = computed(
+      () => Array.isArray(props.mutexConflictLabels) && props.mutexConflictLabels.length > 0,
+    );
+    const mutexConflictTitle = computed(() => {
+      if (!hasMutexConflict.value) return '';
+      return t('modItem.badge.mutexTitle', {
+        mods: props.mutexConflictLabels!.join('、'),
+      });
+    });
+
     return {
       t,
       getHighlightSegments,
@@ -443,6 +560,14 @@ export default defineComponent({
       handleToggleTierSelect,
       resolveTierNumber,
       tierSummary,
+      allDisplayTags,
+      getTagLabel,
+      getTagTone,
+      isTagActive,
+      isTagExcluded,
+      handleTagClick,
+      hasMutexConflict,
+      mutexConflictTitle,
     };
   },
 });

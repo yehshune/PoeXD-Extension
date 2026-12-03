@@ -31,6 +31,10 @@ export interface ModGroup {
   tiers: ModTier[];
   generation_type: string;
   affinities: string[];
+  /** 互斥群組（`ModFamily.Id`），由該組各階級彙整 */
+  families?: string[];
+  /** UI 顯示與篩選用的詞綴標籤（已濾除催化劑內部子標籤並依優先序排列） */
+  tags?: string[];
 }
 
 export interface CategoryGroup {
