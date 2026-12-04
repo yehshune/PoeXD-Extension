@@ -750,14 +750,14 @@ describe('loadPobbinTranslatorData', () => {
     );
   });
 
-  it('簡中不要求天賦名稱表（官方沒有簡中資料表）', async () => {
+  it('簡中缺少天賦名稱表時靜默退回，仍保留詞綴抽出的天賦名', async () => {
     const { loadJson, requested } = loader(assets('zh-CN'));
     const data = await loadPobbinTranslatorData(loadJson, {
       version: 'poe1',
       locale: 'zh-CN',
       bilingual: false,
     });
-    expect(requested.some((path) => path.endsWith('passive-names.json'))).toBe(false);
+    expect(requested.some((path) => path.endsWith('zh-CN/passive-names.json'))).toBe(true);
     expect(data.passives).toEqual({ 'exceptional performance': '卓越的表現' });
   });
 

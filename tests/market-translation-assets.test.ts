@@ -318,7 +318,7 @@ describe('loadResultTranslatorData', () => {
     });
   });
 
-  it('簡中不請求 passive-names.json，但仍從 mod-lines 與 trade-stats 抽出星團天賦名', async () => {
+  it('簡中缺少 passive-names.json 時靜默略過，仍從 mod-lines 與 trade-stats 抽出星團天賦名', async () => {
     const modLines = publishedLines(
       { 'zh-CN': { '30': [['1 Added Passive Skill is Non-Flammable', '1 个附加天赋为不易燃']] } },
       '0.5.5.8',
@@ -342,7 +342,9 @@ describe('loadResultTranslatorData', () => {
       },
       ui: {},
     });
-    expect(loadJson.mock.calls.some(([path]) => path.endsWith('passive-names.json'))).toBe(false);
+    expect(loadJson.mock.calls.some(([path]) => path.endsWith('zh-CN/passive-names.json'))).toBe(
+      true,
+    );
     expect(data.passives).toEqual({
       'non-flammable': '不易燃',
       beef: '强健',
@@ -529,14 +531,22 @@ describe('loadPobbinGameDataBundle', () => {
     ).rejects.toThrow('items.json 索引無法對齊');
   });
 
-  it('簡中不請求 passive-names.json', async () => {
+  it('簡中載入 passive-names.json，存在時納入天賦名對照', async () => {
     const loadJson = loader({
       'json/poe1/locales/en/mod-lines.json': modLines.en,
       'json/poe1/locales/zh-CN/mod-lines.json': modLines['zh-CN'],
       'json/poe1/locales/en/items.json': { items: ['Gold Ring'] },
       'json/poe1/locales/zh-CN/items.json': { items: ['金光戒指'] },
+      'json/poe1/locales/zh-CN/passive-names.json': {
+        schemaVersion: 1,
+        locale: 'zh-CN',
+        names: { 'Chaos Inoculation': '异灵之体' },
+      },
     });
-    await loadPobbinGameDataBundle(loadJson, { version: 'poe1', locale: 'zh-CN' });
-    expect(loadJson.mock.calls.some(([path]) => path.endsWith('passive-names.json'))).toBe(false);
+    const bundle = await loadPobbinGameDataBundle(loadJson, { version: 'poe1', locale: 'zh-CN' });
+    expect(loadJson.mock.calls.some(([path]) => path.endsWith('zh-CN/passive-names.json'))).toBe(
+      true,
+    );
+    expect(bundle.passives['chaos inoculation']).toBe('异灵之体');
   });
 });

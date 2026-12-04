@@ -309,7 +309,7 @@ interface CoreGameTranslationResult {
 /**
  * 共用的遊戲翻譯核心分片載入：
  * 統一處理 `mod-lines`、`stat-text-items` + `stat-text-passives` 順序合併、
- * 繁中專用 `passive-names` 與天賦名抽取、`result-labels`、中英 `trade-stats` / `trade-filters` 對接，
+ * `passive-names` 與天賦名抽取、`result-labels`、中英 `trade-stats` / `trade-filters` 對接，
  * 以及單一三層標籤優先序（`result-labels` < `fieldLabels` < `ui`）。
  */
 async function loadCoreGameTranslationShards(
@@ -335,9 +335,7 @@ async function loadCoreGameTranslationShards(
     loadPairedLineShard(loadJson, 'stat-text-passives', version, locale).then(
       (shard) => shard.lines,
     ),
-    locale === 'zh-TW'
-      ? loadJson(getLocalePassiveNamesAssetPath(version, locale))
-      : Promise.resolve(undefined),
+    loadJson(getLocalePassiveNamesAssetPath(version, locale)),
     loadJson(getLocaleTradeStatsAssetPath(version, 'en')).then((data) =>
       parseTradeStatsMap(data, 'en'),
     ),
