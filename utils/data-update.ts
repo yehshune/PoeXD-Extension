@@ -21,6 +21,8 @@ const SUPPORTED_MANIFEST_VERSION = 1;
 const SUPPORTED_SCHEMA_VERSIONS: readonly number[] = [1];
 /** 同一個遊戲版本兩次自動檢查的最短間隔 */
 export const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+/** 同時下載的 blob 上限，兼顧速度與避免一次開過多連線 */
+export const BLOB_DOWNLOAD_CONCURRENCY = 6;
 /**
  * 換下來的檔案保留多久才刪除。已開啟的頁面拿著舊 index 的快照，檔案被刪掉後只能改讀 Bundled Data，
  * 同一頁就會混用兩次發布；保留一段時間讓這些頁面在重新整理前都讀得到。
@@ -54,6 +56,13 @@ export interface DataUpdateDeps {
   enabledBatches?: readonly DataUpdateBatchId[];
   /** Bundled Data 每個批次的建置時間與 patch（打包的 data-source.json） */
   readBundledBatches(): Promise<Partial<Record<string, BundledBatchInfo>>>;
+  /**
+   * 讀取擴充打包內的檔案位元組（例如 `poe1/locales/en/items.json`）。
+   * 內容與 manifest 的 bytes + sha256 相符時直接沿用，不必重新下載也不重複佔用 storage。
+   */
+  readBundledFile?(path: string): Promise<ArrayBuffer | null>;
+  /** 併發下載 blob 上限（預設 BLOB_DOWNLOAD_CONCURRENCY） */
+  downloadConcurrency?: number;
   /** 使用者是否開啟 Data Update；在佇列裡才判斷，關閉後排隊中的檢查不會再下載 */
   isEnabled?(): Promise<boolean>;
 }
@@ -74,8 +83,12 @@ export interface BatchStatus extends Partial<BatchVersion> {
   needsExtensionUpdate?: true;
 }
 
+export type DataUpdateCheckRequest =
+  | { gameVersion: PoeVersion; force?: boolean }
+  | { gameVersions: readonly PoeVersion[]; force?: boolean };
+
 export interface DataUpdate {
-  check(request: { gameVersion: PoeVersion; force?: boolean }): Promise<CheckOutcomes>;
+  check(request: DataUpdateCheckRequest): Promise<CheckOutcomes>;
   status(): Promise<BatchStatus[]>;
   /** 回到 Bundled Data（關閉「遊戲資料更新」時）；檔案在保留期過後刪除 */
   reset(): Promise<void>;
@@ -174,6 +187,36 @@ async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+/** 固定併發數執行非同步任務；任一筆失敗時停止派發剩餘項目並拋出第一個錯誤 */
+async function runConcurrent<T>(
+  items: readonly T[],
+  concurrency: number,
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  if (items.length === 0) return;
+  const limit = Math.max(1, Math.min(concurrency, items.length));
+  let cursor = 0;
+  let failed: unknown = null;
+  let hasFailed = false;
+  await Promise.all(
+    Array.from({ length: limit }, async () => {
+      while (!hasFailed && cursor < items.length) {
+        const item = items[cursor++];
+        try {
+          await worker(item);
+        } catch (error) {
+          if (!hasFailed) {
+            hasFailed = true;
+            failed = error;
+          }
+          return;
+        }
+      }
+    }),
+  );
+  if (hasFailed) throw failed;
+}
+
 function parseManifestBatches(raw: Record<string, unknown>): Map<string, ManifestBatch> {
   const batches = new Map<string, ManifestBatch>();
   if (!isRecord(raw.batches) || !isRecord(raw.files)) return batches;
@@ -269,26 +312,66 @@ export function createDataUpdate(deps: DataUpdateDeps): DataUpdate {
     throw new Error(`${file.path}（${failures.join('; ')}）`);
   }
 
-  /** 已存過的 blob 直接從儲存區讀，只下載內容變動的檔案 */
+  const concurrency = Math.max(1, deps.downloadConcurrency ?? BLOB_DOWNLOAD_CONCURRENCY);
+
+  /** 已存過的 blob 或與內建檔 sha256 一致的檔案直接重用，其餘併發下載 */
   async function collectTexts(
     mirror: string,
     files: readonly ManifestFile[],
-  ): Promise<{ texts: Map<string, string>; downloaded: ManifestFile[] }> {
+  ): Promise<{
+    texts: Map<string, string>;
+    downloaded: ManifestFile[];
+    reusedBundled: Set<string>;
+  }> {
     const storedBlobs = new Set((await readState()).storedBlobs);
     const reusable = files.filter((file) => storedBlobs.has(file.sha256));
-    const stored = await deps.storage.get(reusable.map((file) => blobStorageKey(file.sha256)));
+    const stored =
+      reusable.length > 0
+        ? await deps.storage.get(reusable.map((file) => blobStorageKey(file.sha256)))
+        : {};
     const texts = new Map<string, string>();
-    const downloaded: ManifestFile[] = [];
+    const reusedBundled = new Set<string>();
+    const uncached: ManifestFile[] = [];
     for (const file of files) {
       const cached = stored[blobStorageKey(file.sha256)];
       if (typeof cached === 'string') {
         texts.set(file.path, cached);
       } else {
-        texts.set(file.path, await fetchBlob(mirror, file));
-        downloaded.push(file);
+        uncached.push(file);
       }
     }
-    return { texts, downloaded };
+
+    const toDownload: ManifestFile[] = [];
+    if (deps.readBundledFile && uncached.length > 0) {
+      const readBundled = deps.readBundledFile;
+      await runConcurrent(uncached, concurrency, async (file) => {
+        try {
+          const bytes = await readBundled(file.path);
+          if (
+            bytes &&
+            bytes.byteLength === file.bytes &&
+            (await sha256Hex(bytes)) === file.sha256
+          ) {
+            texts.set(file.path, new TextDecoder().decode(bytes));
+            reusedBundled.add(file.path);
+            return;
+          }
+        } catch {
+          // 內建檔讀取失敗時退回遠端下載
+        }
+        toDownload.push(file);
+      });
+    } else {
+      toDownload.push(...uncached);
+    }
+
+    const downloaded: ManifestFile[] = [];
+    await runConcurrent(toDownload, concurrency, async (file) => {
+      const text = await fetchBlob(mirror, file);
+      texts.set(file.path, text);
+      downloaded.push(file);
+    });
+    return { texts, downloaded, reusedBundled };
   }
 
   /** 先登記再寫入：寫到一半中斷時，之後的清理仍找得到這些 blob */
@@ -315,7 +398,7 @@ export function createDataUpdate(deps: DataUpdateDeps): DataUpdate {
       const paths = invalid.map((file) => file.path).join(', ');
       return { result: 'failed', reason: `檔案項目不合法：${paths}` };
     }
-    const { texts, downloaded } = await collectTexts(mirror, batch.files);
+    const { texts, downloaded, reusedBundled } = await collectTexts(mirror, batch.files);
     const parsed = Object.fromEntries(
       [...texts].map(([path, text]) => [path, JSON.parse(text) as unknown]),
     );
@@ -324,11 +407,13 @@ export function createDataUpdate(deps: DataUpdateDeps): DataUpdate {
 
     await storeBlobs(downloaded, texts);
     const index = await readIndex();
+    // 與內建檔位元組完全相同的路徑不寫入 active.files：loadExtensionJson 會直接讀內建檔
+    const overlayFiles = batch.files.filter((file) => !reusedBundled.has(file.path));
     const active: ActiveBatch = {
       ...versionOf(batch),
       schemaVersion: batch.schemaVersion,
       mirror,
-      files: Object.fromEntries(batch.files.map((file) => [file.path, file.sha256])),
+      files: Object.fromEntries(overlayFiles.map((file) => [file.path, file.sha256])),
     };
     await writeIndex({ ...index.batches, [batchId]: active });
     return { result: 'updated' };
@@ -410,19 +495,23 @@ export function createDataUpdate(deps: DataUpdateDeps): DataUpdate {
     }
   }
 
-  async function runCheck({
-    gameVersion,
-    force = false,
-  }: {
-    gameVersion: PoeVersion;
-    force?: boolean;
-  }): Promise<CheckOutcomes> {
+  async function runCheck(request: DataUpdateCheckRequest): Promise<CheckOutcomes> {
     if (deps.isEnabled && !(await deps.isEnabled())) return {};
-    const targets = enabled.filter((batchId) => batchId.startsWith(`${gameVersion}/`));
-    const lastCheck = (await readState()).lastCheckAt[gameVersion];
-    if (!force && lastCheck !== undefined && deps.now() - lastCheck < CHECK_INTERVAL_MS) {
-      return {};
-    }
+    const force = request.force ?? false;
+    const requestedVersions =
+      'gameVersions' in request ? [...new Set(request.gameVersions)] : [request.gameVersion];
+    const lastCheckAt = (await readState()).lastCheckAt;
+    const dueVersions = requestedVersions.filter((version) => {
+      if (force) return true;
+      const lastCheck = lastCheckAt[version];
+      return lastCheck === undefined || deps.now() - lastCheck >= CHECK_INTERVAL_MS;
+    });
+    if (dueVersions.length === 0) return {};
+
+    const targets = dueVersions.flatMap((version) =>
+      enabled.filter((batchId) => batchId.startsWith(`${version}/`)),
+    );
+    if (targets.length === 0) return {};
 
     let loaded: Awaited<ReturnType<typeof loadManifest>>;
     try {
@@ -431,9 +520,13 @@ export function createDataUpdate(deps: DataUpdateDeps): DataUpdate {
       const failed: BatchCheckOutcome = { result: 'failed', reason: errorMessage(error) };
       return Object.fromEntries(targets.map((batchId) => [batchId, failed]));
     }
+    const checkedAt = deps.now();
     await updateState((state) => ({
       ...state,
-      lastCheckAt: { ...state.lastCheckAt, [gameVersion]: deps.now() },
+      lastCheckAt: {
+        ...state.lastCheckAt,
+        ...Object.fromEntries(dueVersions.map((version) => [version, checkedAt])),
+      },
     }));
 
     const { mirror, manifest } = loaded;

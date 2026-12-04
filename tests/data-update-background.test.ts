@@ -103,6 +103,35 @@ describe('Data Update background wiring', () => {
     });
   });
 
+  it('checks all remembered game versions in a single check call on "check now"', async () => {
+    stubChrome();
+    const dataUpdate = fakeDataUpdate();
+    dataUpdate.check.mockResolvedValue({
+      'poe1/game': { result: 'up-to-date' },
+      'poe2/game': { result: 'updated' },
+    });
+    registerDataUpdateBackgroundHandlers(dataUpdate);
+
+    await send('dataUpdate:tradePageOpened', { gameVersion: 'poe1' });
+    await settle();
+    await send('dataUpdate:tradePageOpened', { gameVersion: 'poe2' });
+    await settle();
+    dataUpdate.check.mockClear();
+
+    const report = await send('dataUpdate:checkNow');
+    expect(dataUpdate.check).toHaveBeenCalledOnce();
+    expect(dataUpdate.check).toHaveBeenCalledWith({
+      gameVersions: ['poe1', 'poe2'],
+      force: true,
+    });
+    expect(report).toMatchObject({
+      outcomes: {
+        'poe1/game': { result: 'up-to-date' },
+        'poe2/game': { result: 'updated' },
+      },
+    });
+  });
+
   it('ignores a Trade page message without a known game version', async () => {
     stubChrome();
     const dataUpdate = fakeDataUpdate();

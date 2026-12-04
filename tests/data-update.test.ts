@@ -481,4 +481,112 @@ describe('Data Update', () => {
     });
     expect((await dataUpdate.status())[0].source).toBe('bundled');
   });
+
+  it('reuses byte-identical bundled files without downloading or duplicating them in storage', async () => {
+    const bundled = gameFiles();
+    const updated = gameFiles();
+    updated['poe1/locales/zh-TW/items.json'] = { patch: '3.30.0.6', items: ['崇高石（新）'] };
+    const { dataUpdate, requests, memory } = setup(
+      { [PRIMARY]: publish({ files: updated }) },
+      {
+        readBundledFile: async (path) => {
+          const entry = bundled[path];
+          if (!entry) return null;
+          return new TextEncoder().encode(JSON.stringify(entry)).buffer;
+        },
+      },
+    );
+
+    const outcome = await dataUpdate.check({ gameVersion: 'poe1' });
+
+    expect(outcome).toEqual({ 'poe1/game': { result: 'updated' } });
+    const changedHash = sha256(JSON.stringify(updated['poe1/locales/zh-TW/items.json']));
+    expect(requests).toEqual([`${PRIMARY}/manifest.json`, `${PRIMARY}/blobs/${changedHash}.json`]);
+    expect(blobCount(memory)).toBe(1);
+    const index = memory.data.get('dataUpdate:index') as {
+      batches: Record<string, { files: Record<string, string> }>;
+    };
+    expect(index.batches['poe1/game'].files).toEqual({
+      'poe1/locales/zh-TW/items.json': changedHash,
+    });
+  });
+
+  it('downloads blobs concurrently up to the configured limit', async () => {
+    const site = publish();
+    const mirrors = fakeMirrors({ [PRIMARY]: site });
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const delayedFetch: DataUpdateDeps['fetch'] = async (url) => {
+      if (url.includes('/blobs/')) {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        inFlight -= 1;
+      }
+      return mirrors.fetch(url);
+    };
+    const { dataUpdate } = setup(
+      { [PRIMARY]: site },
+      { fetch: delayedFetch, downloadConcurrency: 3 },
+    );
+
+    expect(await dataUpdate.check({ gameVersion: 'poe1' })).toEqual({
+      'poe1/game': { result: 'updated' },
+    });
+    expect(maxInFlight).toBe(3);
+  });
+
+  it('fetches manifest.json only once when checking multiple game versions together', async () => {
+    const poe1Files = gameFiles('3.30.0.6');
+    const poe2Files = Object.fromEntries(
+      Object.entries(gameFiles('0.5.5.10')).map(([path, value]) => [
+        path.replace(/^poe1\//, 'poe2/'),
+        value,
+      ]),
+    );
+    const site = new Map<string, string>();
+    const manifestFiles: Record<string, unknown> = {};
+    for (const [batchId, group] of [
+      ['poe1/game', poe1Files],
+      ['poe2/game', poe2Files],
+    ] as const) {
+      for (const [path, value] of Object.entries(group)) {
+        const text = JSON.stringify(value);
+        const hash = sha256(text);
+        manifestFiles[path] = { batch: batchId, sha256: hash, bytes: Buffer.byteLength(text) };
+        site.set(`/blobs/${hash}.json`, text);
+      }
+    }
+    site.set(
+      '/manifest.json',
+      JSON.stringify({
+        manifestVersion: 1,
+        generatedAt: '2026-12-10T00:00:00.000Z',
+        batches: {
+          'poe1/game': { builtAt: '2026-12-10T00:00:00.000Z', patch: '3.30.0.6', schemaVersion: 1 },
+          'poe2/game': { builtAt: '2026-12-10T00:00:00.000Z', patch: '0.5.5.10', schemaVersion: 1 },
+        },
+        files: manifestFiles,
+      }),
+    );
+
+    const { dataUpdate, requests } = setup(
+      { [PRIMARY]: site },
+      {
+        enabledBatches: ['poe1/game', 'poe2/game'],
+        readBundledBatches: async () => ({
+          'poe1/game': { builtAt: '2026-12-01T00:00:00.000Z' },
+          'poe2/game': { builtAt: '2026-12-01T00:00:00.000Z' },
+        }),
+      },
+    );
+
+    const outcomes = await dataUpdate.check({ gameVersions: ['poe1', 'poe2'], force: true });
+
+    expect(outcomes).toEqual({
+      'poe1/game': { result: 'updated' },
+      'poe2/game': { result: 'updated' },
+    });
+    expect(requests.filter((url) => url.endsWith('/manifest.json'))).toHaveLength(1);
+  });
 });

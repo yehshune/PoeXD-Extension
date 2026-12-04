@@ -77,12 +77,23 @@ async function isEnabled(): Promise<boolean> {
   return stored[ENABLE_KEY] !== false;
 }
 
+/** 讀取擴充打包內的 JSON 原始位元組，供 Data Update 比對 sha256 略過未變動檔案 */
+async function readBundledFile(publishedPath: string): Promise<ArrayBuffer | null> {
+  try {
+    const response = await fetch(chrome.runtime.getURL(`/json/${publishedPath}`));
+    return response.ok ? await response.arrayBuffer() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function createChromeDataUpdate(): DataUpdate {
   return createDataUpdate({
     fetch: (url) =>
       fetch(url, {
         credentials: 'omit',
-        cache: 'no-cache',
+        // manifest.json 需即時檢查新版；內容定址的 /blobs/<sha256>.json 不可變，允許沿用 HTTP 快取
+        cache: url.endsWith('/manifest.json') ? 'no-cache' : 'default',
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       }),
     storage: chromeStorage(),
@@ -90,6 +101,7 @@ export function createChromeDataUpdate(): DataUpdate {
     mirrors: DATA_UPDATE_MIRRORS,
     extensionVersion: chrome.runtime.getManifest().version,
     readBundledBatches,
+    readBundledFile,
     isEnabled,
   });
 }
@@ -131,10 +143,13 @@ export function registerDataUpdateBackgroundHandlers(
     if (requested && POE_VERSIONS.includes(requested)) {
       await rememberGameVersion(requested);
     }
-    const outcomes: CheckOutcomes = {};
-    for (const gameVersion of await readGameVersions()) {
-      Object.assign(outcomes, await dataUpdate.check({ gameVersion, force: true }));
-    }
+    const known = await readGameVersions();
+    const outcomes: CheckOutcomes =
+      known.length === 0
+        ? {}
+        : known.length === 1
+          ? await dataUpdate.check({ gameVersion: known[0], force: true })
+          : await dataUpdate.check({ gameVersions: known, force: true });
     return { ...(await report()), outcomes };
   });
   extensionMessaging.onMessage('dataUpdate:reset', async () => {
