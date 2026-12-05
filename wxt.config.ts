@@ -50,6 +50,10 @@ export default defineConfig({
   modules: ['@wxt-dev/module-vue'],
   // Chrome / Edge / Firefox 一律使用 MV3，共用同一套權限模型
   manifestVersion: 3,
+  zip: {
+    // 排除建置產物、測試覆蓋率與既有壓縮檔，避免 sources.zip 誤包 dist/release/*.zip 形成多層巢狀壓縮
+    excludeSources: ['dist/**', 'coverage/**', '**/*.zip', '**/*.7z', '**/*.crx', '**/*.xpi'],
+  },
   webExt: {
     chromiumProfile: E2E_PROFILE_DIR,
     keepProfileChanges: true,
