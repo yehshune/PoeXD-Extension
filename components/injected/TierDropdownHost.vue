@@ -23,7 +23,8 @@ const props = defineProps<{
   demoState?: PageGuideDemoState;
 }>();
 
-const demoState = computed(() => props.demoState ?? usePageGuide().demoState);
+const pageGuide = usePageGuide();
+const demoState = computed(() => props.demoState ?? pageGuide.demoState);
 
 interface SlotTuningState {
   min: string;
@@ -33,8 +34,40 @@ interface SlotTuningState {
   selectedTierIds: string[];
 }
 
+const EMPTY_TUNING: Readonly<{
+  min: string;
+  max: string;
+  appliedMin: string;
+  appliedMax: string;
+  selectedTierIds: readonly string[];
+}> = Object.freeze({
+  min: '',
+  max: '',
+  appliedMin: '',
+  appliedMax: '',
+  selectedTierIds: Object.freeze([]),
+});
+
 const slotTuningMap = reactive<Record<string, SlotTuningState>>({});
 const openStateMap = reactive<Record<string, boolean>>({});
+
+// 移除不再存在的 slot key，避免長期瀏覽市集頁後累積無用狀態
+watch(
+  () => activeTierSlots.value.map((slot) => slot.key),
+  (keys) => {
+    const activeKeySet = new Set(keys);
+    for (const key of Object.keys(slotTuningMap)) {
+      if (!activeKeySet.has(key)) {
+        delete slotTuningMap[key];
+      }
+    }
+    for (const key of Object.keys(openStateMap)) {
+      if (!activeKeySet.has(key) && demoState.value.tierMenuSlotKey !== key) {
+        delete openStateMap[key];
+      }
+    }
+  },
+);
 
 // 初始導覽的階級示範：展開指定清單，示範結束時收起
 watch(
@@ -91,7 +124,7 @@ function syncTuningFromHost(slot: TierSlotDescriptor) {
   const current = slot.getCurrentValues();
   const min = current.min?.trim() || '';
   const max = current.max?.trim() || '';
-  const tuning = getTuning(slot);
+  const tuning = ensureTuning(slot);
   tuning.min = min;
   tuning.max = max;
   tuning.appliedMin = min;
@@ -119,7 +152,11 @@ function getModGroupItems(slot: TierSlotDescriptor): TierDropdownItemSpec[] {
   return slot.items.filter((i) => i.type === 'mod_group_option');
 }
 
-function getTuning(slot: TierSlotDescriptor): SlotTuningState {
+function readTuning(slot: TierSlotDescriptor) {
+  return slotTuningMap[slot.key] ?? EMPTY_TUNING;
+}
+
+function ensureTuning(slot: TierSlotDescriptor): SlotTuningState {
   if (!slotTuningMap[slot.key]) {
     slotTuningMap[slot.key] = {
       min: '',
@@ -132,8 +169,12 @@ function getTuning(slot: TierSlotDescriptor): SlotTuningState {
   return slotTuningMap[slot.key];
 }
 
+function updateTuningField(slot: TierSlotDescriptor, field: 'min' | 'max', value: string) {
+  ensureTuning(slot)[field] = value;
+}
+
 function isTuningDirty(slot: TierSlotDescriptor): boolean {
-  const tuning = getTuning(slot);
+  const tuning = readTuning(slot);
   return (
     tuning.min.trim() !== tuning.appliedMin.trim() || tuning.max.trim() !== tuning.appliedMax.trim()
   );
@@ -153,7 +194,7 @@ function selectTier(
   mode: 'min' | 'both' | 'max',
 ) {
   const { min, max } = getTierValues(item);
-  const tuning = getTuning(slot);
+  const tuning = ensureTuning(slot);
   const appliedMin = mode === 'max' ? '' : min;
   const appliedMax = mode === 'min' ? '' : max;
   tuning.min = appliedMin;
@@ -166,7 +207,7 @@ function selectTier(
 }
 
 function applyTuning(slot: TierSlotDescriptor) {
-  const tuning = getTuning(slot);
+  const tuning = ensureTuning(slot);
   const minVal = tuning.min?.trim() || '';
   const maxVal = tuning.max?.trim() || '';
   let mode: 'min' | 'both' | 'max' = 'both';
@@ -190,7 +231,7 @@ function applyTuning(slot: TierSlotDescriptor) {
 }
 
 function clearTuning(slot: TierSlotDescriptor) {
-  const tuning = getTuning(slot);
+  const tuning = ensureTuning(slot);
   tuning.min = '';
   tuning.max = '';
   tuning.appliedMin = '';
@@ -241,7 +282,7 @@ function getTierSelectionBounds(
 }
 
 function isTierSelected(slot: TierSlotDescriptor, item: TierDropdownItemSpec): boolean {
-  const tuning = getTuning(slot);
+  const tuning = readTuning(slot);
   const sel = tuning.selectedTierIds;
   if (!sel || sel.length === 0) return false;
   if (sel.length === 1) return sel[0] === item.id;
@@ -257,7 +298,7 @@ function isTierSelected(slot: TierSlotDescriptor, item: TierDropdownItemSpec): b
 }
 
 function toggleTierSelection(slot: TierSlotDescriptor, item: TierDropdownItemSpec) {
-  const tuning = getTuning(slot);
+  const tuning = ensureTuning(slot);
   const tierItems = slot.items.filter((i) => i.type === 'tier');
   const activeSelectedIds = tuning.selectedTierIds.filter((id) =>
     tierItems.some((tier) => tier.id === id),
@@ -397,11 +438,11 @@ function preventIfDemoMenu(slotKey: string, event: Event) {
 
           <TierTuningBar
             v-if="!hasModGroups(slot) && hasTierItems(slot)"
-            :min="getTuning(slot).min"
-            :max="getTuning(slot).max"
+            :min="readTuning(slot).min"
+            :max="readTuning(slot).max"
             :is-dirty="isTuningDirty(slot)"
-            @update:min="getTuning(slot).min = $event"
-            @update:max="getTuning(slot).max = $event"
+            @update:min="updateTuningField(slot, 'min', $event)"
+            @update:max="updateTuningField(slot, 'max', $event)"
             @apply="applyTuning(slot)"
             @clear="clearTuning(slot)"
           />
@@ -470,11 +511,11 @@ function preventIfDemoMenu(slotKey: string, event: Event) {
           >
             <TierTuningBar
               v-if="hasTierItems(slot)"
-              :min="getTuning(slot).min"
-              :max="getTuning(slot).max"
+              :min="readTuning(slot).min"
+              :max="readTuning(slot).max"
               :is-dirty="isTuningDirty(slot)"
-              @update:min="getTuning(slot).min = $event"
-              @update:max="getTuning(slot).max = $event"
+              @update:min="updateTuningField(slot, 'min', $event)"
+              @update:max="updateTuningField(slot, 'max', $event)"
               @apply="applyTuning(slot)"
               @clear="clearTuning(slot)"
             />

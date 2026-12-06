@@ -121,7 +121,7 @@ export function createBookmarkWorkspace(
   });
   const collapse = createBookmarkCollapse({
     groups,
-    searchQuery: search.searchQuery,
+    searchQuery: search.debouncedSearchQuery,
     storageKey: keys.bookmarkCollapsedGroups,
     isEditing: (id) => editing.editingGroupId.value === id,
   });

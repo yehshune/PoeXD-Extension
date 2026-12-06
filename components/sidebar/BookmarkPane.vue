@@ -645,7 +645,7 @@ export default defineComponent({
 
 <style scoped>
 /* 拖曳預覽虛線樣式 */
-.sortable-ghost {
+.bookmark-pane :deep(.sortable-ghost) {
   opacity: 0.3;
   outline: 1px dashed var(--ring);
   outline-offset: -1px;
@@ -653,12 +653,12 @@ export default defineComponent({
 }
 
 /* 當拖曳物件懸停在垃圾桶上方時，清除預覽虛線輪廓 */
-.bookmark-pane:has(.drag-trash-zone.drag-hover) .sortable-ghost {
+.bookmark-pane:has(.drag-trash-zone.drag-hover) :deep(.sortable-ghost) {
   outline: none !important;
 }
 
 /* 書籤項懸停在垃圾桶上方時收縮佔位符 (Bookmark row collapse) */
-.bookmark-pane:has(.drag-trash-zone.drag-hover) .bookmark-row-item.sortable-ghost {
+.bookmark-pane:has(.drag-trash-zone.drag-hover) :deep(.bookmark-row-item.sortable-ghost) {
   opacity: 0 !important;
   visibility: hidden !important;
   height: 0 !important;
@@ -669,9 +669,10 @@ export default defineComponent({
 }
 
 /* 資料夾子樹懸停在垃圾桶上方時呈現 destructive preview (保留完整 layout footprint) */
-.bookmark-pane:has(.drag-trash-zone.drag-hover) .group-container.sortable-ghost,
-.bookmark-pane:has(.drag-trash-zone.drag-hover) .group-container.dragging-subtree-origin,
-.bookmark-pane:has(.drag-trash-zone.drag-hover) .group-container.dragging-subtree-descendant {
+.bookmark-pane:has(.drag-trash-zone.drag-hover) :deep(.group-container.sortable-ghost),
+.bookmark-pane:has(.drag-trash-zone.drag-hover) :deep(.group-container.dragging-subtree-origin),
+.bookmark-pane:has(.drag-trash-zone.drag-hover)
+  :deep(.group-container.dragging-subtree-descendant) {
   opacity: 0.85 !important;
   visibility: visible !important;
   border-color: var(--destructive) !important;
@@ -679,11 +680,9 @@ export default defineComponent({
 }
 
 .bookmark-pane:has(.drag-trash-zone.drag-hover)
-  .group-container.dragging-subtree-origin
-  > .group-header-row,
+  :deep(.group-container.dragging-subtree-origin > .group-header-row),
 .bookmark-pane:has(.drag-trash-zone.drag-hover)
-  .group-container.dragging-subtree-descendant
-  > .group-header-row {
+  :deep(.group-container.dragging-subtree-descendant > .group-header-row) {
   border-left-color: var(--destructive) !important;
   background-color: color-mix(in srgb, var(--destructive) 12%, transparent) !important;
 }

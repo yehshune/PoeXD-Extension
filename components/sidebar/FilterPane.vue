@@ -636,7 +636,8 @@ export default defineComponent({
   setup(props, { emit, expose }) {
     const version = getPoeVersion();
     const tradeMapping = getTradeMapping(version);
-    const affixDemoMode = computed(() => usePageGuide().demoState.affixMode);
+    const pageGuide = usePageGuide();
+    const affixDemoMode = computed(() => pageGuide.demoState.affixMode);
 
     // 引入自定義的狀態管理 composable
     const {

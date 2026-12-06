@@ -113,6 +113,7 @@ export function createBookmarkSearch(options: BookmarkSearchDeps) {
 
   return {
     searchQuery,
+    debouncedSearchQuery,
     isSearchVisible,
     searchInputRef,
     openSearch,

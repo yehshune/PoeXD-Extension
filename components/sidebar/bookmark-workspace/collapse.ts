@@ -9,7 +9,7 @@ export interface BookmarkStorageChange<T = unknown> {
 
 export interface BookmarkCollapseDeps {
   groups: Ref<readonly BookmarkGroup[]> | ComputedRef<readonly BookmarkGroup[]>;
-  searchQuery: Ref<string> | ComputedRef<string>;
+  searchQuery: Readonly<Ref<string>>;
   storageKey: string;
   isEditing?: (groupId: string) => boolean;
 }

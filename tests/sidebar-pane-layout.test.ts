@@ -443,7 +443,7 @@ describe('BookmarkPane SidebarPane integration and SortableJS contract', () => {
       '<SidebarPane ref="sidebarPaneRef" class="bookmark-pane"',
     );
     expect(freshBookmarkSource).toContain(
-      '.bookmark-pane:has(.drag-trash-zone.drag-hover) .sortable-ghost',
+      '.bookmark-pane:has(.drag-trash-zone.drag-hover) :deep(.sortable-ghost)',
     );
     expect(freshBookmarkSource).not.toContain('.tab-pane:has(');
   });
@@ -451,11 +451,11 @@ describe('BookmarkPane SidebarPane integration and SortableJS contract', () => {
   it('uses outline instead of border for .sortable-ghost to preserve box geometry and clears outline on trash hover', () => {
     const freshBookmarkSource = readFileSync('components/sidebar/BookmarkPane.vue', 'utf8');
     expect(freshBookmarkSource).toMatch(
-      /\.sortable-ghost\s*\{[^}]*outline:\s*1px dashed var\(--ring\)/,
+      /\.bookmark-pane\s+:deep\(\.sortable-ghost\)\s*\{[^}]*outline:\s*1px dashed var\(--ring\)/,
     );
     expect(freshBookmarkSource).not.toMatch(/\.sortable-ghost\s*\{[^}]*border:\s*1px dashed/);
     expect(freshBookmarkSource).toMatch(
-      /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)\s+\.sortable-ghost\s*\{[^}]*outline:\s*none !important;/,
+      /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)\s+:deep\(\.sortable-ghost\)\s*\{[^}]*outline:\s*none !important;/,
     );
   });
 

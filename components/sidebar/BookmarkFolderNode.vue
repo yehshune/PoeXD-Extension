@@ -610,7 +610,7 @@ export default defineComponent({
 .group-container.drop-indicator-inside > .group-header-row {
   background-color: color-mix(in srgb, var(--primary) 20%, var(--muted)) !important;
 }
-.group-container.drop-indicator-inside > .group-header-row .lucide-folder {
+.group-container.drop-indicator-inside > .group-header-row :deep(.lucide-folder) {
   color: var(--primary) !important;
   transform: scale(1.15);
   transition:

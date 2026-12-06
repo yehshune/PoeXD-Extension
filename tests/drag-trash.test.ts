@@ -312,7 +312,7 @@ describe('drag trash lifecycle', () => {
 
     // 1. Bookmark row collapses on trash hover to preserve existing bookmark DnD UX
     const bookmarkCollapseMatch = bookmarkPaneSource.match(
-      /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)\s+\.bookmark-row-item\.sortable-ghost\s*\{([^}]+)\}/,
+      /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)\s+:deep\(\.bookmark-row-item\.sortable-ghost\)\s*\{([^}]+)\}/,
     );
     expect(bookmarkCollapseMatch).toBeTruthy();
     const bookmarkRule = bookmarkCollapseMatch![1];
@@ -323,7 +323,7 @@ describe('drag trash lifecycle', () => {
 
     // 2. Folder row strictly preserves layout footprint and applies destructive preview tokens without visibility:hidden
     const folderGhostMatch = bookmarkPaneSource.match(
-      /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)\s+\.group-container\.sortable-ghost[^{]*\{([^}]+)\}/,
+      /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)\s+:deep\(\.group-container\.sortable-ghost\)[^{]*\{([^}]+)\}/,
     );
     expect(folderGhostMatch).toBeTruthy();
     const folderRule = folderGhostMatch![1];
@@ -337,10 +337,10 @@ describe('drag trash lifecycle', () => {
 
     // 3. Subtree descendants and origin receive destructive header rail
     expect(bookmarkPaneSource).toMatch(
-      /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)[\s\S]*?\.group-container\.dragging-subtree-origin\s*>\s*\.group-header-row/,
+      /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)[\s\S]*?:deep\(\.group-container\.dragging-subtree-origin\s*>\s*\.group-header-row\)/,
     );
     expect(bookmarkPaneSource).toMatch(
-      /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)[\s\S]*?\.group-container\.dragging-subtree-descendant\s*>\s*\.group-header-row/,
+      /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)[\s\S]*?:deep\(\.group-container\.dragging-subtree-descendant\s*>\s*\.group-header-row\)/,
     );
     expect(bookmarkPaneSource).toContain('border-left-color: var(--destructive) !important;');
 

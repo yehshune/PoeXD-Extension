@@ -155,23 +155,37 @@ describe('Bookmark Workspace — collapse', () => {
     expect(workspace.tree.collapsedGroupIds.value.size).toBe(2);
   });
 
-  it('always returns isGroupCollapsed false when searchQuery is non-empty', async () => {
-    storageStore[storageKey] = ['group-1', 'group-2'];
-    const { workspace } = await setup();
+  it('returns isGroupCollapsed false once debounced searchQuery commits and restores on clear', async () => {
+    vi.useFakeTimers();
+    try {
+      storageStore[storageKey] = ['group-1', 'group-2'];
+      const { workspace } = await setup();
 
-    workspace.tree.search.query.value = 'something';
+      workspace.tree.search.query.value = 'something';
+      await Promise.resolve();
 
-    expect(workspace.tree.isGroupCollapsed('group-1')).toBe(false);
-    expect(workspace.tree.isGroupCollapsed('group-2')).toBe(false);
+      // Before the 150ms debounce commits, collapsed folders stay collapsed
+      expect(workspace.tree.isGroupCollapsed('group-1')).toBe(true);
+      expect(workspace.tree.isGroupCollapsed('group-2')).toBe(true);
 
-    // Persisted state in collapsedGroupIds remains intact
-    expect(workspace.tree.collapsedGroupIds.value.has('group-1')).toBe(true);
-    expect(workspace.tree.collapsedGroupIds.value.has('group-2')).toBe(true);
+      vi.advanceTimersByTime(150);
+      await Promise.resolve();
 
-    // After search query is cleared, original collapsed state is restored
-    workspace.tree.search.query.value = '';
-    expect(workspace.tree.isGroupCollapsed('group-1')).toBe(true);
-    expect(workspace.tree.isGroupCollapsed('group-2')).toBe(true);
+      expect(workspace.tree.isGroupCollapsed('group-1')).toBe(false);
+      expect(workspace.tree.isGroupCollapsed('group-2')).toBe(false);
+
+      // Persisted state in collapsedGroupIds remains intact
+      expect(workspace.tree.collapsedGroupIds.value.has('group-1')).toBe(true);
+      expect(workspace.tree.collapsedGroupIds.value.has('group-2')).toBe(true);
+
+      // After search query is cleared, original collapsed state is restored immediately
+      workspace.tree.search.query.value = '';
+      await Promise.resolve();
+      expect(workspace.tree.isGroupCollapsed('group-1')).toBe(true);
+      expect(workspace.tree.isGroupCollapsed('group-2')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not falsely report isAllCollapsed when stale IDs are present in set', async () => {
