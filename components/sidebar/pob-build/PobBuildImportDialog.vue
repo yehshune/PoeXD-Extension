@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, shallowRef, useTemplateRef, watch } from 'vue';
+import { nextTick, onWatcherCleanup, shallowRef, useTemplateRef, watch } from 'vue';
 import {
   Dialog,
   DialogContent,
@@ -36,6 +36,8 @@ const emit = defineEmits<{
   (e: 'open-permission'): void;
 }>();
 
+const PREVIEW_DEBOUNCE_MS = 150;
+
 const codeInput = shallowRef('');
 const nameInput = shallowRef('');
 const suggestedName = shallowRef('');
@@ -46,9 +48,13 @@ watch(
   () => props.open,
   async (open) => {
     if (open) {
+      let cancelled = false;
+      onWatcherCleanup(() => {
+        cancelled = true;
+      });
       emit('clear-error');
       await nextTick();
-      inputRef.value?.focus();
+      if (!cancelled) inputRef.value?.focus();
     } else {
       previewGeneration += 1;
       codeInput.value = '';
@@ -69,14 +75,22 @@ watch(codeInput, (value) => {
     suggestedName.value = '';
     return;
   }
-  void props
-    .previewName(value)
-    .then((name) => {
-      if (generation === previewGeneration) suggestedName.value = name ?? '';
-    })
-    .catch(() => {
-      if (generation === previewGeneration) suggestedName.value = '';
-    });
+  const previewName = props.previewName;
+  let cancelled = false;
+  const timerId = setTimeout(() => {
+    if (cancelled || generation !== previewGeneration) return;
+    void previewName(value)
+      .then((name) => {
+        if (!cancelled && generation === previewGeneration) suggestedName.value = name ?? '';
+      })
+      .catch(() => {
+        if (!cancelled && generation === previewGeneration) suggestedName.value = '';
+      });
+  }, PREVIEW_DEBOUNCE_MS);
+  onWatcherCleanup(() => {
+    cancelled = true;
+    clearTimeout(timerId);
+  });
 });
 
 function handleOpenChange(open: boolean) {

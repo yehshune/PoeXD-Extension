@@ -213,13 +213,14 @@ const SORT_LABEL_KEYS: Record<
 const rowMetaById = computed<ReadonlyMap<string, PinnedRowMeta>>(() => {
   const map = new Map<string, PinnedRowMeta>();
   const showAll = showAllLeagues.value;
+  const league = currentLeague.value;
   for (const item of visibleItems.value) {
     const isSameRealm = sameRealm(item);
     map.set(item.id, {
       sameRealm: isSameRealm,
       canCopyPob: canCopyPob(item),
       hasSource: Boolean(sourceUrl(item)),
-      showLeague: showAll || !currentLeague || !isSameLeague(item.league, currentLeague),
+      showLeague: showAll || !league || !isSameLeague(item.league, league),
       realmLabel: isSameRealm ? undefined : t(getTradeRealm(item.realm).labelKey),
       canFindSimilar: isSameRealm && canFindSimilar(item.item, item.gameVersion),
     });

@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef } from 'vue';
+import { computed, getCurrentScope, onScopeDispose, ref, shallowRef } from 'vue';
 import { useDebouncedRef } from '@/components/sidebar/composables/useDebouncedSearch';
 import {
   readSnapshotItem,
@@ -337,7 +337,18 @@ export function useMercenaryPicker(deps: MercenaryPickerDeps) {
     activeSkillIndex.value = skills[0]?.index ?? null;
   }
 
+  let openToken = 0;
+  let disposed = false;
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      disposed = true;
+      openToken += 1;
+    });
+  }
+
   async function open(target: MercenaryPickerTarget) {
+    if (disposed) return;
+    const token = ++openToken;
     mode.value = target.mode;
     groupIndex.value = target.mode === 'batch' ? 0 : target.groupIndex;
     targetGroupType.value = null;
@@ -359,18 +370,24 @@ export function useMercenaryPicker(deps: MercenaryPickerDeps) {
         loadCatalog(),
         deps.manager.readFormSnapshot(),
       ]);
+      if (disposed || token !== openToken) return;
       catalog.value = current;
       prefill(form, current);
       if (loadEnglishCatalog && !englishCatalog.value) {
         loadEnglishCatalog().then(
-          (english) => (englishCatalog.value = english),
+          (english) => {
+            if (!disposed && token === openToken) englishCatalog.value = english;
+          },
           () => undefined,
         );
       }
     } catch {
+      if (disposed || token !== openToken) return;
       loadFailed.value = true;
     } finally {
-      loading.value = false;
+      if (!disposed && token === openToken) {
+        loading.value = false;
+      }
     }
   }
 

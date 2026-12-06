@@ -2,11 +2,11 @@
  * 釘選物品 pane 的狀態與動作。清單來自 `chrome.storage.local`（background 寫入），
  * 每件物品的暫時狀態（已售出、被搶先）只存在這個 pane 的記憶體。
  */
-import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
+import { computed, onMounted, onUnmounted, readonly, ref, shallowRef } from 'vue';
 import { useCurrencyRates } from '@/components/sidebar/composables/useCurrencyRates';
 import { createPobItemExporter, type PobItemExporter } from '@/utils/pob-item-export';
 import { LiveSearchFetchRateGate } from '@/entrypoints/content/logic/live-search-fetch-rate-gate';
-import { dispatchPoeEvent } from '@/utils/event-contracts';
+import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
 import { getActiveUiLocale, t, type I18nKey } from '@/utils/i18n';
 import { translateTradeApiMessage } from '@/utils/trade-toast-translation';
 import {
@@ -58,25 +58,32 @@ export function usePinnedItems() {
   const version = getPoeVersion();
   const client = createPinnedItemClient(version);
   const items = shallowRef<PinnedItemSnapshot[]>([]);
-  const showAllLeagues = ref(false);
+  const showAllLeagues = shallowRef(false);
   const states = ref<Record<string, PinnedItemTransientState>>({});
-  const currentLeague = getTradeLeague();
+  const currentLeague = shallowRef<string | undefined>(getTradeLeague());
   const currentOrigin = window.location.origin;
-  const enablePriceComparison = ref(true);
+  const enablePriceComparison = shallowRef(true);
   const { rates: currencyRates, ensureRates: ensureCurrencyRates } = useCurrencyRates({
     version,
-    resolveLeague: () => currentLeague,
+    resolveLeague: () => currentLeague.value,
   });
   let pobExporter: PobItemExporter | undefined;
   let unsubscribe: (() => void) | undefined;
   let unsubscribePrefs: (() => void) | undefined;
+  let stopRouteListener: (() => void) | undefined;
+  let listVersion = 0;
   let disposed = false;
 
-  const visibleItems = computed(() =>
-    showAllLeagues.value || !currentLeague
+  const syncCurrentLeague = () => {
+    currentLeague.value = getTradeLeague();
+  };
+
+  const visibleItems = computed(() => {
+    const league = currentLeague.value;
+    return showAllLeagues.value || !league
       ? items.value
-      : items.value.filter((item) => isSameLeague(item.league, currentLeague)),
-  );
+      : items.value.filter((item) => isSameLeague(item.league, league));
+  });
   const hiddenCount = computed(() => items.value.length - visibleItems.value.length);
   const isSold = (item: PinnedItemSnapshot) =>
     item.sold === true || states.value[item.id] === 'sold';
@@ -103,26 +110,42 @@ export function usePinnedItems() {
   };
 
   onMounted(() => {
+    syncCurrentLeague();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('popstate', syncCurrentLeague);
+      stopRouteListener = listenPoeEvent('poexd-history-changed', syncCurrentLeague);
+    }
     void getPreferences(version).then((outcome) => {
       if (disposed || !outcome.ok) return;
       unsubscribePrefs = outcome.value.subscribe((snapshot) => {
-        enablePriceComparison.value = snapshot.enablePriceComparison;
+        if (!disposed) enablePriceComparison.value = snapshot.enablePriceComparison;
       });
     });
     unsubscribe = client.subscribe((next) => {
+      if (disposed) return;
+      listVersion += 1;
       items.value = next;
       reconcileSoldStates(next);
     });
+    const initialListVersion = listVersion;
     void client
       .list()
       .then((next) => {
+        if (disposed || listVersion !== initialListVersion) return;
         items.value = next;
         reconcileSoldStates(next);
       })
-      .catch((error: unknown) => console.warn('[PoeXD] 讀取釘選清單失敗:', error));
+      .catch((error: unknown) => {
+        if (!disposed) console.warn('[PoeXD] 讀取釘選清單失敗:', error);
+      });
   });
   onUnmounted(() => {
     disposed = true;
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('popstate', syncCurrentLeague);
+    }
+    stopRouteListener?.();
+    stopRouteListener = undefined;
     unsubscribe?.();
     unsubscribePrefs?.();
   });
@@ -132,21 +155,21 @@ export function usePinnedItems() {
   const sourceUrl = (item: PinnedItemSnapshot) => buildPinnedItemSourceUrl(item);
 
   async function copyWhisper(item: PinnedItemSnapshot) {
-    if (!item.listing.whisper) return;
+    if (disposed || !item.listing.whisper) return;
     if (!sameRealm(item)) {
       notify(t('pinnedItem.realmMismatch'), 'error');
       return;
     }
     try {
       await navigator.clipboard.writeText(item.listing.whisper);
-      notify(t('pinnedItem.toast.whisperCopied'), 'success');
+      if (!disposed) notify(t('pinnedItem.toast.whisperCopied'), 'success');
     } catch {
-      notify(t('pinnedItem.toast.copyFailed'), 'error');
+      if (!disposed) notify(t('pinnedItem.toast.copyFailed'), 'error');
     }
   }
 
   async function travel(item: PinnedItemSnapshot) {
-    if (isSold(item)) return;
+    if (disposed || isSold(item)) return;
     const current = states.value[item.id];
     if (current === 'refreshing' || current === 'traveling') return;
     const continueInDemand = current === 'in-demand';
@@ -163,9 +186,12 @@ export function usePinnedItems() {
       },
       {
         continueInDemand,
-        onPhaseChange: (phase) => setState(item.id, phase),
+        onPhaseChange: (phase) => {
+          if (!disposed) setState(item.id, phase);
+        },
       },
     );
+    if (disposed) return;
     const nextState: PinnedItemTransientState | undefined =
       outcome.status === 'sold' ||
       outcome.status === 'in-demand' ||
@@ -174,6 +200,7 @@ export function usePinnedItems() {
         : undefined;
     setState(item.id, nextState);
     if (outcome.status === 'sold') {
+      listVersion += 1;
       items.value = items.value.map((entry) =>
         entry.id === item.id ? { ...entry, sold: true } : entry,
       );
@@ -195,6 +222,7 @@ export function usePinnedItems() {
   }
 
   async function copyPob(item: PinnedItemSnapshot) {
+    if (disposed) return;
     pobExporter ??= createPobItemExporter(version);
     await pobExporter.copyItem(item.item, item.locale);
   }
@@ -205,23 +233,31 @@ export function usePinnedItems() {
   }
 
   async function unpin(item: PinnedItemSnapshot) {
+    if (disposed) return;
     const outcome = await client.unpin(item.id);
-    if (!outcome.ok) notify(t('pinnedItem.toast.failed'), 'error');
+    if (!disposed && !outcome.ok) notify(t('pinnedItem.toast.failed'), 'error');
   }
 
   /** 拖曳排序：先在畫面上套用新順序，再交給背景寫入；失敗時提示並讀回儲存的順序 */
   async function reorder(ids: readonly string[]) {
+    if (disposed) return;
+    const reorderVersion = ++listVersion;
     items.value = applyPinnedOrder(items.value, ids);
     const outcome = await client.reorder(ids).catch(() => undefined);
-    if (outcome?.ok) return;
+    if (disposed || outcome?.ok) return;
     notify(t('pinnedItem.toast.failed'), 'error');
-    items.value = await client.list().catch(() => items.value);
+    const fallback = await client.list().catch(() => undefined);
+    if (disposed || listVersion !== reorderVersion || !fallback) return;
+    items.value = fallback;
+    reconcileSoldStates(fallback);
   }
 
   async function clearVisible() {
+    if (disposed) return;
     const count = visibleItems.value.length;
     if (count === 0) return;
-    const league = showAllLeagues.value || !currentLeague ? undefined : currentLeague;
+    const activeLeague = currentLeague.value;
+    const league = showAllLeagues.value || !activeLeague ? undefined : activeLeague;
     const message = league
       ? t('pinnedItem.dialog.clearLeagueConfirm', { count, league })
       : t('pinnedItem.dialog.clearAllConfirm', { count });
@@ -233,15 +269,17 @@ export function usePinnedItems() {
       : typeof window.confirm === 'function'
         ? window.confirm(message)
         : false;
-    if (!confirmed) return;
+    if (disposed || !confirmed) return;
     const outcome = await client.clear(league);
-    if (!outcome.ok) notify(t('pinnedItem.toast.failed'), 'error');
+    if (!disposed && !outcome.ok) notify(t('pinnedItem.toast.failed'), 'error');
   }
 
   async function clearSold() {
-    const league = showAllLeagues.value || !currentLeague ? undefined : currentLeague;
+    if (disposed) return;
+    const activeLeague = currentLeague.value;
+    const league = showAllLeagues.value || !activeLeague ? undefined : activeLeague;
     const outcome = await client.clearSold(league);
-    if (!outcome.ok) notify(t('pinnedItem.toast.failed'), 'error');
+    if (!disposed && !outcome.ok) notify(t('pinnedItem.toast.failed'), 'error');
   }
 
   return {
@@ -255,7 +293,7 @@ export function usePinnedItems() {
     currencyRates,
     enablePriceComparison,
     ensureCurrencyRates,
-    currentLeague,
+    currentLeague: readonly(currentLeague),
     limit: PINNED_ITEM_LIMIT,
     isSold,
     sameRealm,

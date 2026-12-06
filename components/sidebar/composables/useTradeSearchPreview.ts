@@ -1,4 +1,14 @@
-import { computed, ref, shallowRef, toValue, watch, type MaybeRefOrGetter, type Ref } from 'vue';
+import {
+  computed,
+  getCurrentScope,
+  onScopeDispose,
+  ref,
+  shallowRef,
+  toValue,
+  watch,
+  type MaybeRefOrGetter,
+  type Ref,
+} from 'vue';
 import type { PoeVersion } from '@/utils/trade-context';
 import {
   decodeTradeSearchUrl,
@@ -95,9 +105,12 @@ export function rowAnchorFromEvent(event: Event, rowSelector: string): HTMLEleme
   return target?.closest<HTMLElement>(rowSelector) ?? target;
 }
 
+export const MAX_PREVIEW_CACHE_SIZE = 200;
+
 export interface UseTradeSearchPreviewOptions {
   version?: PoeVersion | Ref<PoeVersion>;
   disabled?: Ref<boolean>;
+  maxCacheSize?: number;
 }
 
 /**
@@ -110,23 +123,47 @@ export function useTradeSearchPreview<
 >(options?: UseTradeSearchPreviewOptions) {
   const disabled = options?.disabled;
   const version = options?.version;
+  const maxCacheSize = Math.max(1, options?.maxCacheSize ?? MAX_PREVIEW_CACHE_SIZE);
   const previewCache = new Map<string, TradeSearchPreviewData>();
   const rawQueryCache = new Map<string, Record<string, unknown> | null>();
 
-  const activeEntityKey = ref<string | null>(null);
-  const activePreviewData = ref<TradeSearchPreviewData | null>(null);
-  const activeRawQuery = ref<Record<string, unknown> | null>(null);
+  const activeEntityKey = shallowRef<string | null>(null);
+  const activePreviewData = shallowRef<TradeSearchPreviewData | null>(null);
+  const activeRawQuery = shallowRef<Record<string, unknown> | null>(null);
   let currentRequestId = 0;
+  let disposed = false;
+
+  const setCacheEntry = (
+    url: string,
+    preview: TradeSearchPreviewData,
+    rawQuery: Record<string, unknown> | null,
+  ) => {
+    if (previewCache.has(url)) {
+      previewCache.delete(url);
+      rawQueryCache.delete(url);
+    }
+    previewCache.set(url, preview);
+    rawQueryCache.set(url, rawQuery);
+    while (previewCache.size > maxCacheSize) {
+      const oldestKey = previewCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      previewCache.delete(oldestKey);
+      rawQueryCache.delete(oldestKey);
+    }
+  };
 
   const loadPreview = async (entityKey: string, url: string) => {
-    if (disabled?.value) return;
+    if (disposed || disabled?.value) return;
 
     const requestId = ++currentRequestId;
     activeEntityKey.value = entityKey;
 
     if (previewCache.has(url)) {
-      activePreviewData.value = previewCache.get(url)!;
-      activeRawQuery.value = rawQueryCache.get(url) ?? null;
+      const cachedPreview = previewCache.get(url)!;
+      const cachedRawQuery = rawQueryCache.get(url) ?? null;
+      setCacheEntry(url, cachedPreview, cachedRawQuery);
+      activePreviewData.value = cachedPreview;
+      activeRawQuery.value = cachedRawQuery;
       return;
     }
 
@@ -137,11 +174,13 @@ export function useTradeSearchPreview<
 
     try {
       const decoded = await decodeTradeSearchUrl(url);
+      if (disposed) return;
       let item: TradeSearchPreviewData;
       let rawQuery: Record<string, unknown> | null = null;
       if (decoded?.query) {
         const gameVersion = decoded.gameVersion || (version ? toValue(version) : 'poe1');
         await loadTradeDictionaries(gameVersion);
+        if (disposed) return;
         const meta = extractQueryMetadata(decoded.query, gameVersion);
         rawQuery =
           typeof decoded.query === 'object' &&
@@ -161,18 +200,15 @@ export function useTradeSearchPreview<
         item = { loading: false, isLegacy: true, ...realm };
       }
 
-      previewCache.set(url, item);
-      rawQueryCache.set(url, rawQuery);
+      setCacheEntry(url, item, rawQuery);
 
-      if (requestId === currentRequestId && activeEntityKey.value === entityKey) {
+      if (!disposed && requestId === currentRequestId && activeEntityKey.value === entityKey) {
         activePreviewData.value = item;
         activeRawQuery.value = rawQuery;
       }
     } catch {
       const errItem: TradeSearchPreviewData = { loading: false, isLegacy: true, ...realm };
-      previewCache.set(url, errItem);
-      rawQueryCache.set(url, null);
-      if (requestId === currentRequestId && activeEntityKey.value === entityKey) {
+      if (!disposed && requestId === currentRequestId && activeEntityKey.value === entityKey) {
         activePreviewData.value = errItem;
         activeRawQuery.value = null;
       }
@@ -187,6 +223,13 @@ export function useTradeSearchPreview<
       activeRawQuery.value = null;
     }
   };
+
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      disposed = true;
+      clearActivePreview();
+    });
+  }
 
   const pinned = usePinnedPreview<T>({
     disabled,

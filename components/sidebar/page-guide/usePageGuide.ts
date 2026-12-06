@@ -139,8 +139,10 @@ export interface PageGuideSetupState {
   readonly demoCursor: PageGuideDemoCursor | null;
 }
 
+type ActiveDemoAction = Exclude<PageGuideDemoAction, 'restore'>;
+
 /** 需要先在官方頁面暫時補出元素的位置，對應要送出的示範動作 */
-const DEMO_ACTION_BY_NEED: Partial<Record<PageGuideNeed, PageGuideDemoAction>> = {
+const DEMO_ACTION_BY_NEED: Partial<Record<PageGuideNeed, ActiveDemoAction>> = {
   filters: 'show-filters',
   'stat-filter': 'add-stat-filter',
 };
@@ -183,24 +185,9 @@ function defaultEnvironment(): PageGuideEnvironment {
   };
 }
 
-function createInitialSetupState(): {
-  displayLocale: DisplayLocalePreference;
-  marketTranslation: boolean;
-  marketTranslationBilingual: boolean;
-  marketTranslationResultBilingual: boolean;
-  reloadRequired: boolean;
-  sidebarPosition: SidebarPosition;
-  fontSizeScale: number;
-  compactDensity: boolean;
-  enableTwoColumnLayout: boolean;
-  enableAutoHideOfficialHeader: boolean;
-  enablePureBackground: boolean;
-  resultFeatures: ResultFeatureFlags;
-  resultModHighlightStyle: ResultModHighlightStyle;
-  resultModHighlightColor: ResultModHighlightColor;
-  demoPlaying: boolean;
-  demoCursor: PageGuideDemoCursor | null;
-} {
+type MutableSetupState = { -readonly [K in keyof PageGuideSetupState]: PageGuideSetupState[K] };
+
+function createInitialSetupState(): MutableSetupState {
   return {
     displayLocale: DEFAULT_PREFERENCES.displayLocale,
     marketTranslation: DEFAULT_PREFERENCES.marketTranslation,
@@ -258,7 +245,7 @@ export function createPageGuideSession(
   let pageLoadMarketBaseline: Readonly<Preferences> | null = null;
   let activeDemoAction: PageGuideDemoAction | null = null;
   let revealedTwoColumnFilters = false;
-  let pendingDemoStatFilter: Promise<boolean> | null = null;
+  let pendingDemoStatFilter: { promise: Promise<boolean>; token: number } | null = null;
   let pointTimer: ReturnType<typeof setTimeout> | undefined;
   let runToken = 0;
   let expandOnTourExit = false;
@@ -352,25 +339,24 @@ export function createPageGuideSession(
     else clearResultReveal();
   };
 
+  const clickTwoColumnToggleWhen = (collapsed: boolean): boolean => {
+    if (typeof document === 'undefined') return false;
+    const root = document.documentElement;
+    if (root.getAttribute(TWO_COLUMN_ATTR) !== 'active') return false;
+    if ((root.getAttribute(TWO_COLUMN_COLLAPSED_ATTR) === 'true') !== collapsed) return false;
+    const btn = queryPage<HTMLButtonElement>(`.${TWO_COLUMN_COLLAPSE_BTN_CLASS}`);
+    if (!btn) return false;
+    btn.click();
+    return true;
+  };
+
   const ensureTwoColumnFiltersVisible = (): void => {
     if (revealedTwoColumnFilters) return;
     if (attachedHost.value?.revealTwoColumnFilters) {
-      if (attachedHost.value.revealTwoColumnFilters(true) === true) {
-        revealedTwoColumnFilters = true;
-      }
+      if (attachedHost.value.revealTwoColumnFilters(true) === true) revealedTwoColumnFilters = true;
       return;
     }
-    if (
-      typeof document === 'undefined' ||
-      document.documentElement.getAttribute(TWO_COLUMN_ATTR) !== 'active' ||
-      document.documentElement.getAttribute(TWO_COLUMN_COLLAPSED_ATTR) !== 'true'
-    ) {
-      return;
-    }
-    const btn = queryPage<HTMLButtonElement>(`.${TWO_COLUMN_COLLAPSE_BTN_CLASS}`);
-    if (!btn) return;
-    btn.click();
-    revealedTwoColumnFilters = true;
+    if (clickTwoColumnToggleWhen(true)) revealedTwoColumnFilters = true;
   };
 
   const restoreTwoColumnFilters = (): void => {
@@ -380,14 +366,7 @@ export function createPageGuideSession(
       attachedHost.value.revealTwoColumnFilters(false);
       return;
     }
-    if (
-      typeof document === 'undefined' ||
-      document.documentElement.getAttribute(TWO_COLUMN_ATTR) !== 'active' ||
-      document.documentElement.getAttribute(TWO_COLUMN_COLLAPSED_ATTR) === 'true'
-    ) {
-      return;
-    }
-    queryPage<HTMLButtonElement>(`.${TWO_COLUMN_COLLAPSE_BTN_CLASS}`)?.click();
+    clickTwoColumnToggleWhen(false);
   };
 
   const reload = (): void => {
@@ -569,7 +548,8 @@ export function createPageGuideSession(
   const playAffixSelectorDemo = async () => {
     stopStepDemo();
     const run = activeDemoRun;
-    const alive = () => run === activeDemoRun;
+    const stepToken = runToken;
+    const alive = () => run === activeDemoRun && stepToken === runToken;
     setupWritable.demoPlaying = true;
     try {
       const triggerBtn = queryPage('.poexd-filter-select-btn, .poexd-category-select-btn');
@@ -662,7 +642,7 @@ export function createPageGuideSession(
       }
 
       // 透過導覽示範通道真正插入第 7 步會用到的示範詞綴，方便第 7 步沿用與結束時一併清除
-      await ensureDemoStatFilter();
+      await ensureDemoStatFilter(stepToken);
       if (!alive()) return;
 
       restoreAffixDemoModal();
@@ -765,6 +745,16 @@ export function createPageGuideSession(
 
   const roots = () => ({ page: document, sidebar: getSidebarRoot() });
 
+  const requestDemoForToken = async (action: ActiveDemoAction, token: number): Promise<boolean> => {
+    const ok = await requestDemo(action);
+    if (token !== runToken) {
+      if (ok) void requestDemo('restore');
+      return false;
+    }
+    if (ok && (action === 'add-stat-filter' || !activeDemoAction)) activeDemoAction = action;
+    return ok;
+  };
+
   const restoreDemo = async () => {
     pendingDemoStatFilter = null;
     restoreTwoColumnFilters();
@@ -773,22 +763,18 @@ export function createPageGuideSession(
     await requestDemo('restore');
   };
 
-  const locate = async (targetId: PageGuideTargetId): Promise<Element | null> => {
+  const locate = async (targetId: PageGuideTargetId, token: number): Promise<Element | null> => {
     const target = getPageGuideTarget(targetId);
     revealResults(target.needs === 'results');
-    if (target.needs === 'filters' || target.needs === 'stat-filter') {
+    if (target.needs === 'filters' || target.needs === 'stat-filter')
       ensureTwoColumnFiltersVisible();
-    }
     const found = findPageGuideElement(target, roots());
     const demoAction = target.needs ? DEMO_ACTION_BY_NEED[target.needs] : undefined;
     if (found || !demoAction) return found;
-    if (await requestDemo(demoAction)) {
-      if (demoAction === 'add-stat-filter' || !activeDemoAction) {
-        activeDemoAction = demoAction;
-      }
-    }
+    await requestDemoForToken(demoAction, token);
+    if (token !== runToken) return null;
     await wait(DEMO_RENDER_WAIT_MS);
-    return findPageGuideElement(target, roots());
+    return token === runToken ? findPageGuideElement(target, roots()) : null;
   };
 
   const prepareStep = async (step: PageGuideTourStep) => {
@@ -829,12 +815,14 @@ export function createPageGuideSession(
 
   /** 設定旁的「在頁面上指出」：捲過去、框一下，幾秒後自動消失。 */
   const pointAt = async (targetId: PageGuideTargetId, label: string) => {
+    const token = runToken + 1;
     await stop();
-    const token = runToken;
-    const found = await locate(targetId);
+    if (token !== runToken) return;
+    const found = await locate(targetId, token);
     if (token !== runToken) return;
     if (!found) {
       await restoreDemo();
+      if (token !== runToken) return;
       const needsResults = getPageGuideTarget(targetId).needs === 'results';
       notify(t(needsResults ? 'pageGuide.point.needsResults' : 'pageGuide.point.notFound'));
       return;
@@ -856,33 +844,35 @@ export function createPageGuideSession(
     const needs =
       step.needs ?? (step.targetId ? getPageGuideTarget(step.targetId).needs : undefined);
     const nextDemoAction = needs ? DEMO_ACTION_BY_NEED[needs] : undefined;
+    stopStepDemo();
     if (
       !nextDemoAction ||
       (activeDemoAction === 'add-stat-filter' && nextDemoAction !== 'add-stat-filter')
     ) {
       await restoreDemo();
+      if (token !== runToken) return;
     }
-    stopStepDemo();
     await prepareStep(step);
     if (token !== runToken) return;
     // 示意結果列要先畫出來，外框才找得到裡面的按鈕
     stateWritable.demoFocus = step.demoFocus ?? null;
-    if (step.demoFocus) await nextTick();
+    if (step.demoFocus) {
+      await nextTick();
+      if (token !== runToken) return;
+    }
     if (!step.targetId) revealResults(false);
     // 無單一目標但需要顯示官方篩選區（例如官方頁面版面步驟）時，確保篩選面板已展開以即時觀察雙欄效果
     if (!step.targetId && nextDemoAction === 'show-filters') {
       ensureTwoColumnFiltersVisible();
-      if (!activeDemoAction && (await requestDemo('show-filters'))) {
-        activeDemoAction = 'show-filters';
-      }
+      if (!activeDemoAction) await requestDemoForToken('show-filters', token);
       if (token !== runToken) return;
     }
     // 導覽的階級步驟一律優先確保專用示範詞綴存在，避免在尚未等第 6 步播完就跳步時誤抓到頁面原本的其他詞綴
     if (nextDemoAction === 'add-stat-filter') {
-      await ensureDemoStatFilter();
+      await ensureDemoStatFilter(token);
       if (token !== runToken) return;
     }
-    const found = step.targetId ? await locate(step.targetId) : null;
+    const found = step.targetId ? await locate(step.targetId, token) : null;
     if (token !== runToken) return;
     if (found) {
       scrollIntoView(found, {
@@ -966,30 +956,37 @@ export function createPageGuideSession(
   };
 
   /** 供第 6 步／第 7 步確保專用示範詞綴已插入，避免頁面上原有其他詞綴干擾第 7 步目標 */
-  const ensureDemoStatFilter = async (): Promise<boolean> => {
+  const ensureDemoStatFilter = async (token = runToken): Promise<boolean> => {
     ensureTwoColumnFiltersVisible();
-    if (activeDemoAction === 'add-stat-filter') return true;
-    if (pendingDemoStatFilter) return pendingDemoStatFilter;
+    if (activeDemoAction === 'add-stat-filter') return token === runToken;
+    if (pendingDemoStatFilter) {
+      pendingDemoStatFilter.token = token;
+      return pendingDemoStatFilter.promise;
+    }
+    const entry = { token, promise: Promise.resolve(false) };
     const run = (async () => {
       const ok = await requestDemo('add-stat-filter');
+      if (entry.token !== runToken) {
+        if (ok) void requestDemo('restore');
+        return false;
+      }
       if (ok) {
         activeDemoAction = 'add-stat-filter';
         await wait(DEMO_RENDER_WAIT_MS);
-        // 官方頁面重新標記示範列與注入 T 階按鈕皆為非同步，持續等到示範列的 T 按鈕出現再繼續
         for (let attempt = 0; attempt < DEMO_TARGET_RETRIES; attempt += 1) {
-          if (queryPage('[data-poexd-page-guide-demo="true"] .poexd-tier-trigger')) {
-            break;
-          }
+          if (entry.token !== runToken) return false;
+          if (queryPage('[data-poexd-page-guide-demo="true"] .poexd-tier-trigger')) break;
           await wait(DEMO_TARGET_RETRY_MS);
         }
       }
-      return ok;
+      return ok && entry.token === runToken;
     })();
-    pendingDemoStatFilter = run;
+    entry.promise = run;
+    pendingDemoStatFilter = entry;
     try {
       return await run;
     } finally {
-      if (pendingDemoStatFilter === run) pendingDemoStatFilter = null;
+      if (pendingDemoStatFilter === entry) pendingDemoStatFilter = null;
     }
   };
 

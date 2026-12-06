@@ -5,6 +5,7 @@ import { ConfigProvider } from 'reka-ui';
 import type { PobBuilds } from '@/components/sidebar/pob-workspace/builds';
 import type { BuildView } from '@/components/sidebar/pob-build/pob-build-view';
 import { resetI18nStateForTests } from '@/utils/i18n';
+import { flushPromises, selectRekaOption } from './helpers/vue-test';
 
 vi.mock('@/utils/trade-context', () => ({ getPoeVersion: () => 'poe1' }));
 
@@ -211,29 +212,12 @@ const sampleBuild = (): BuildView => ({
   searchDefaults: {},
 });
 
-const flushAsync = async (ms = 20) => {
-  await nextTick();
-  await new Promise((resolve) => setTimeout(resolve, ms));
-  await nextTick();
+const flushAsync = async (ms?: number) => {
+  await flushPromises(ms && ms > 40 ? 3 : 2);
 };
 
 async function chooseSelectOption(trigger: HTMLElement, value: string) {
-  trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
-  trigger.click();
-  await flushAsync(40);
-  const items = Array.from(
-    document.body.querySelectorAll<HTMLElement>('[data-slot="select-item"]'),
-  );
-  const target = items.find((item) => item.getAttribute('data-value') === value);
-  expect(target).toBeDefined();
-  const EventCtor = typeof PointerEvent !== 'undefined' ? PointerEvent : MouseEvent;
-  target!.focus?.();
-  target!.dispatchEvent(new EventCtor('pointerdown', { bubbles: true, cancelable: true }));
-  target!.dispatchEvent(new EventCtor('pointerup', { bubbles: true, cancelable: true }));
-  target!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-  target!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  target!.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
-  await flushAsync(40);
+  await selectRekaOption(trigger, value);
 }
 
 describe('PobBuildPane', () => {
@@ -364,8 +348,7 @@ describe('PobBuildPane', () => {
 
     codeInput.value = 'RAW_CODE';
     codeInput.dispatchEvent(new Event('input'));
-    await flushAsync();
-    expect(nameInput.placeholder).toBe('處刑者 · 雷鳴重擊');
+    await vi.waitFor(() => expect(nameInput.placeholder).toBe('處刑者 · 雷鳴重擊'));
 
     nameInput.value = '  100D 畢業版  ';
     nameInput.dispatchEvent(new Event('input'));

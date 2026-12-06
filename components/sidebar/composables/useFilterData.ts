@@ -1,4 +1,14 @@
-import { computed, getCurrentInstance, onMounted, ref, shallowRef, watch, type Ref } from 'vue';
+import {
+  computed,
+  getCurrentInstance,
+  getCurrentScope,
+  onMounted,
+  onScopeDispose,
+  onWatcherCleanup,
+  shallowRef,
+  watch,
+  type Ref,
+} from 'vue';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { getTradeMapping } from '../mapping-registry';
 import { type PoeVersion } from '@/utils/trade-context';
@@ -89,7 +99,7 @@ export function useFilterData(version: PoeVersion, selectedType: Ref<string>) {
    */
   const rawModsData = shallowRef<Record<string, ModTier[]>>({});
   const knownStats = getKnownStatsRef();
-  const loading = ref(true);
+  const loading = shallowRef(true);
   const typeNames = getTradeMapping(version).typeNames;
 
   const getTypeName = (type: string) =>
@@ -281,7 +291,17 @@ export function useFilterData(version: PoeVersion, selectedType: Ref<string>) {
     if (!loading.value) hydrate();
   });
 
+  let disposed = false;
+  let loadRequestId = 0;
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      disposed = true;
+      loadRequestId += 1;
+    });
+  }
+
   const finishHydration = () => {
+    if (disposed) return;
     hydrate();
     if (typeof window !== 'undefined') {
       dispatchPoeEvent('poexd-request-known-stats');
@@ -289,6 +309,8 @@ export function useFilterData(version: PoeVersion, selectedType: Ref<string>) {
   };
 
   const loadData = async () => {
+    if (disposed) return;
+    const requestId = ++loadRequestId;
     if (isAffixLexiconReady(version)) {
       finishHydration();
       loading.value = false;
@@ -298,18 +320,32 @@ export function useFilterData(version: PoeVersion, selectedType: Ref<string>) {
     try {
       // Display Locale 由偏好模組統一寫入全域狀態，這裡只依目前語系載入分片
       await ensureAffixLexiconLoaded(version);
+      if (disposed || requestId !== loadRequestId) return;
       finishHydration();
     } catch (error) {
+      if (disposed || requestId !== loadRequestId) return;
       console.error('[PoeXD] 載入詞綴資料失敗:', error);
     } finally {
-      loading.value = false;
+      if (!disposed && requestId === loadRequestId) {
+        loading.value = false;
+      }
     }
   };
 
   // 語系切換時載入新語系分片，並以新語系重新組裝詞綴（分片已快取時不會觸發 revision）
   watch(getActiveDisplayLocaleRef(), async () => {
-    await ensureAffixLexiconLoaded(version);
-    hydrate();
+    let cancelled = false;
+    onWatcherCleanup(() => {
+      cancelled = true;
+    });
+    try {
+      await ensureAffixLexiconLoaded(version);
+      if (cancelled || disposed) return;
+      hydrate();
+    } catch (error) {
+      if (cancelled || disposed) return;
+      console.error('[PoeXD] 切換語系載入詞綴資料失敗:', error);
+    }
   });
   if (getCurrentInstance()) {
     onMounted(() => void loadData());

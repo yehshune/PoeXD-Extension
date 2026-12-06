@@ -1,4 +1,12 @@
-import { ref, watch, type Ref, type ComputedRef } from 'vue';
+import {
+  getCurrentScope,
+  onScopeDispose,
+  onWatcherCleanup,
+  shallowRef,
+  watch,
+  type ComputedRef,
+  type Ref,
+} from 'vue';
 
 export interface FilterNavigationCategoryGroup {
   label: string;
@@ -27,12 +35,25 @@ export function useFilterNavigation<
   getCategoryLabel,
   revealMod,
 }: UseFilterNavigationOptions<T>) {
-  const currentActiveCategory = ref('');
-  const navAnchorsRef = ref<HTMLElement | null>(null);
-  const scrollContainerRef = ref<HTMLElement | null>(null);
+  const currentActiveCategory = shallowRef('');
+  const navAnchorsRef = shallowRef<HTMLElement | null>(null);
+  const scrollContainerRef = shallowRef<HTMLElement | null>(null);
   let programmaticScrollTop: number | null = null;
+  let scrollToModTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearScrollToModTimer = () => {
+    if (scrollToModTimer !== null) {
+      clearTimeout(scrollToModTimer);
+      scrollToModTimer = null;
+    }
+  };
+
+  if (getCurrentScope()) {
+    onScopeDispose(clearScrollToModTimer);
+  }
 
   const scrollToCategory = (label: string) => {
+    clearScrollToModTimer();
     currentActiveCategory.value = label;
     const container = scrollContainerRef.value;
     if (!container) return;
@@ -96,7 +117,7 @@ export function useFilterNavigation<
 
   watch(currentActiveCategory, (newCat) => {
     if (!newCat) return;
-    setTimeout(() => {
+    const timerId = setTimeout(() => {
       const container = navAnchorsRef.value;
       if (container) {
         const activeAnchor = container.querySelector(
@@ -107,6 +128,7 @@ export function useFilterNavigation<
         }
       }
     }, 50);
+    onWatcherCleanup(() => clearTimeout(timerId));
   });
 
   const scrollToMod = (modId: string, affinity: string) => {
@@ -118,7 +140,9 @@ export function useFilterNavigation<
       expandedKeys.value.add(modId);
     }
     revealMod?.(label, modId);
-    setTimeout(() => {
+    clearScrollToModTimer();
+    scrollToModTimer = setTimeout(() => {
+      scrollToModTimer = null;
       const container = scrollContainerRef.value;
       if (!container) return;
       const target = container.querySelector(`[id="mod_container_${modId}"]`) as HTMLElement | null;

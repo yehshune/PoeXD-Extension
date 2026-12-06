@@ -89,7 +89,7 @@ vi.mock('@/components/sidebar/pinned-items/usePinnedItems', () => ({
     currencyRates: ref(null),
     enablePriceComparison: ref(false),
     ensureCurrencyRates: vi.fn(async () => {}),
-    currentLeague: 'Standard',
+    currentLeague: shallowRef<string | undefined>('Standard'),
     limit: 50,
     isSold: () => false,
     sameRealm: () => true,

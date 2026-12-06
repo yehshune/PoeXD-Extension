@@ -527,7 +527,16 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, useTemplateRef, onMounted, onUnmounted, computed, watch } from 'vue';
+import {
+  defineComponent,
+  ref,
+  useTemplateRef,
+  onMounted,
+  onUnmounted,
+  onWatcherCleanup,
+  computed,
+  watch,
+} from 'vue';
 import { filterModGroupsByItemLevel, getTierFilterBounds, isTradeStatId } from './utils';
 import type { ModTier, ModGroup, SelectedModInfo, StatFilterModPayload } from './types';
 import AffixActiveTagChips from './AffixActiveTagChips.vue';
@@ -823,13 +832,14 @@ export default defineComponent({
       if (isOpen) {
         poexdSelectingTarget.value = getTierCategorySelectionTarget();
         if (affixDemoMode.value) return;
-        setTimeout(() => {
+        const timerId = setTimeout(() => {
           const panel = useCenteredTypeDialog.value
             ? typeDialogPanelRef.value
             : typePopoverPanelRef.value;
           panel?.focusSearchInput();
           panel?.scrollToSelected();
         }, 100);
+        onWatcherCleanup(() => clearTimeout(timerId));
       } else {
         poexdSelectingTarget.value = null;
         clearTierCategorySelectionTarget();
@@ -1495,9 +1505,8 @@ export default defineComponent({
     watch(
       availableTypes,
       (types) => {
-        if (types.length > 0 && pendingDetectedType !== undefined) {
+        if (types.length > 0 && pendingDetectedType !== undefined)
           applyEquipmentType(pendingDetectedType);
-        }
       },
       { flush: 'sync' },
     );
@@ -1547,9 +1556,7 @@ export default defineComponent({
         });
         if (queued !== null) {
           void outcome.value.update({ showAffixModTags: queued }).finally(() => {
-            if (pendingShowAffixModTags === queued) {
-              pendingShowAffixModTags = null;
-            }
+            if (pendingShowAffixModTags === queued) pendingShowAffixModTags = null;
           });
         }
       });
@@ -1557,9 +1564,7 @@ export default defineComponent({
 
     onUnmounted(() => {
       isUnmounted = true;
-      if (isSelectDropdownOpen.value) {
-        emit('type-dialog-open-changed', false);
-      }
+      if (isSelectDropdownOpen.value) emit('type-dialog-open-changed', false);
       removeEquipmentTypeListener();
       removeSelectTypeModalListener();
       unsubscribePreferences();
@@ -1577,15 +1582,13 @@ export default defineComponent({
     watch(
       [() => props.isOpen, loading],
       ([isOpen, isLoading], prev) => {
-        if (isOpen && !isLoading) {
-          const wasOpenAndLoaded = prev ? prev[0] && !prev[1] : false;
-          if (!wasOpenAndLoaded && !affixDemoMode.value) {
-            setTimeout(() => {
-              searchInputRef.value?.focus();
-              searchInputRef.value?.select();
-            }, 60);
-          }
-        }
+        const wasOpenAndLoaded = prev ? prev[0] && !prev[1] : false;
+        if (!isOpen || isLoading || wasOpenAndLoaded || affixDemoMode.value) return;
+        const timerId = setTimeout(() => {
+          searchInputRef.value?.focus();
+          searchInputRef.value?.select();
+        }, 60);
+        onWatcherCleanup(() => clearTimeout(timerId));
       },
       { immediate: true },
     );
@@ -1595,9 +1598,7 @@ export default defineComponent({
     watch(
       selectedType,
       () => {
-        if (!affixDemoMode.value) {
-          selectedModsMap.value = new Map();
-        }
+        if (!affixDemoMode.value) selectedModsMap.value = new Map();
         expandedCategories.value.clear();
       },
       { flush: 'sync' },
@@ -1606,24 +1607,21 @@ export default defineComponent({
     const toggleMaxLimit = (key: string) => {
       const newMap = new Map(selectedModsMap.value);
       const info = newMap.get(key);
-      if (info) {
-        const modObj = currentTypeGroups.value.find((m) => m.id === info.id);
-        const tier =
-          info.selectedTierIndex !== undefined
-            ? modObj?.tiers?.[info.selectedTierIndex]
-            : undefined;
-        // 負值階級（市集填 -18）的「至少此階」在最大值，上限改在最小值
-        const capField = tier?.tradeNegated ? 'mins' : 'maxs';
-        if (info[capField]) {
-          newMap.set(key, { ...info, [capField]: undefined });
-        } else if (modObj && tier) {
-          const { cap } = getTierFilterBounds(modObj.key, tier);
-          newMap.set(key, { ...info, [capField]: cap });
-        } else {
-          newMap.set(key, { ...info });
-        }
-        selectedModsMap.value = newMap;
+      if (!info) return;
+      const modObj = currentTypeGroups.value.find((m) => m.id === info.id);
+      const tier =
+        info.selectedTierIndex !== undefined ? modObj?.tiers?.[info.selectedTierIndex] : undefined;
+      // 負值階級（市集填 -18）的「至少此階」在最大值，上限改在最小值
+      const capField = tier?.tradeNegated ? 'mins' : 'maxs';
+      if (info[capField]) {
+        newMap.set(key, { ...info, [capField]: undefined });
+      } else if (modObj && tier) {
+        const { cap } = getTierFilterBounds(modObj.key, tier);
+        newMap.set(key, { ...info, [capField]: cap });
+      } else {
+        newMap.set(key, { ...info });
       }
+      selectedModsMap.value = newMap;
     };
 
     expose({

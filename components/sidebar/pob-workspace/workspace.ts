@@ -126,6 +126,7 @@ export function createPobWorkspace<TAnchor = unknown>(
 
   const dispose = () => {
     stopInvalidation();
+    menus.dispose();
     search.dispose();
     session.dispose();
     builds.dispose();

@@ -432,11 +432,12 @@
 import {
   computed,
   defineComponent,
+  onMounted,
+  onUnmounted,
+  onWatcherCleanup,
   reactive,
   shallowRef,
   watch,
-  onMounted,
-  onUnmounted,
 } from 'vue';
 import { IDLE_ROW_CLASS, SELECTED_ROW_CLASS } from './row-state-classes';
 import { Button } from '@/components/ui/button';
@@ -649,6 +650,7 @@ export default defineComponent({
     const resolvePendingCriteriaKeys = (
       entries: readonly HistoryEntry[],
       bms: readonly BookmarkViewItem[],
+      isCancelled?: () => boolean,
     ): Promise<void> => {
       if (entries.length === 0 || bms.length === 0) return Promise.resolve();
       const { byRecordId, byCleanUrl } = bookmarkLookup.value;
@@ -686,20 +688,20 @@ export default defineComponent({
 
       const prev = criteriaKeysReady;
       const next = criteriaKeyResolver.resolveMany(pending).then(() => {
-        if (!isUnmounted) criteriaKeysRevision.value += 1;
+        if (!isUnmounted && !isCancelled?.()) criteriaKeysRevision.value += 1;
       });
       criteriaKeysReady = Promise.all([prev, next]).then(() => undefined);
       return criteriaKeysReady;
     };
 
-    watch(
-      [isInitialLoading, history, bookmarks],
-      ([loading, entries, bms]) => {
-        if (loading) return;
-        void resolvePendingCriteriaKeys(entries, bms);
-      },
-      { immediate: true },
-    );
+    watch([history, bookmarks], ([entries, bms]) => {
+      if (isInitialLoading.value) return;
+      let cancelled = false;
+      onWatcherCleanup(() => {
+        cancelled = true;
+      });
+      void resolvePendingCriteriaKeys(entries, bms, () => cancelled);
+    });
 
     const resolveMatchedBookmark = (h: HistoryEntry): BookmarkViewItem | undefined => {
       const { byRecordId, byCleanUrl, byCriteriaKey } = bookmarkLookup.value;
@@ -776,6 +778,7 @@ export default defineComponent({
     const resolvePendingCriteriaHints = async (
       entries: readonly HistoryEntry[],
       ids: ReadonlySet<string>,
+      isCancelled?: () => boolean,
     ): Promise<void> => {
       const pending: Array<{ url: string; displayName: string }> = [];
       const seenUrls = new Set<string>();
@@ -791,24 +794,20 @@ export default defineComponent({
 
       try {
         const updates = await deriveHistoryCriteriaHintsBatch(pending, version);
-        if (!isUnmounted) {
-          Object.assign(criteriaHintByUrl, updates);
-        }
+        if (!isUnmounted && !isCancelled?.()) Object.assign(criteriaHintByUrl, updates);
       } finally {
-        for (const item of pending) {
-          inFlightHintUrls.delete(item.url);
-        }
+        for (const item of pending) inFlightHintUrls.delete(item.url);
       }
     };
 
-    watch(
-      [isInitialLoading, filteredHistory, disambiguationEntryIds],
-      ([loading, entries, ids]) => {
-        if (loading) return;
-        void resolvePendingCriteriaHints(entries, ids);
-      },
-      { immediate: true },
-    );
+    watch([filteredHistory, disambiguationEntryIds], ([entries, ids]) => {
+      if (isInitialLoading.value) return;
+      let cancelled = false;
+      onWatcherCleanup(() => {
+        cancelled = true;
+      });
+      void resolvePendingCriteriaHints(entries, ids, () => cancelled);
+    });
 
     // 單例預覽：點擊切換，同一時間只開一個（見 GLOSSARY.md「Search Preview」）
     const {
@@ -866,9 +865,12 @@ export default defineComponent({
     );
 
     let stopBookmarkFeed: (() => void) | null = null;
+    let bookmarkRefreshId = 0;
 
     const refreshBookmarks = async () => {
+      const requestId = ++bookmarkRefreshId;
       const result = await bookmarkClient.readCollection();
+      if (isUnmounted || requestId !== bookmarkRefreshId) return;
       if (result.ok) {
         bookmarks.value = result.value.bookmarks ?? [];
         bookmarkGroups.value = result.value.groups ?? [];
@@ -954,20 +956,14 @@ export default defineComponent({
 
     onUnmounted(() => {
       isUnmounted = true;
-      if (relativeTimeTimer) {
-        clearInterval(relativeTimeTimer);
-        relativeTimeTimer = null;
-      }
+      if (relativeTimeTimer) clearInterval(relativeTimeTimer);
       clearPendingUndo();
-      if (typeof window !== 'undefined') {
+      if (typeof window !== 'undefined')
         window.removeEventListener('popstate', syncCurrentPageRoute);
-      }
       stopRouteListener?.();
-      stopRouteListener = undefined;
       stopBookmarkFeed?.();
       domainFeed.stop();
       stopPreferences?.();
-      stopPreferences = undefined;
     });
 
     const setHistoryEnabled = async (enabled: boolean) => {
