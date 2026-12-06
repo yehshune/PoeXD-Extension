@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * 搜尋結果看板與官方頁浮動篩選面板共用的批次載入列：
- * 顯示已取得筆數、可切換預設筆數（10 / 20 / 30 / 50 / 全部）的分割載入鈕、載入中停止鈕與停止原因。
+ * 搜尋結果看板的批次載入列：
+ * 顯示已取得筆數（載入新批次時以克制的數值強調、增量徽記 `+N` 與 2px 底部進度條回饋變化）、
+ * 可切換預設筆數（10 / 20 / 30 / 50 / 全部）的分割載入鈕、載入中停止鈕與停止原因。
  */
-import { computed, shallowRef } from 'vue';
+import { computed, onUnmounted, shallowRef, watch } from 'vue';
 import { Check, ChevronDown, Loader2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -21,6 +22,9 @@ import {
 import type { LoaderState } from '@/utils/result-board/board-loader';
 import { stopMessage } from './result-board-format';
 
+const COUNT_PULSE_MS = 520;
+const DELTA_HOLD_MS = 1_400;
+
 const {
   retrievedCount,
   listedCount,
@@ -36,7 +40,7 @@ const {
   canLoadMore: boolean;
   loaderState: LoaderState;
   loadPreset: BoardLoadPreset;
-  /** 嵌入精簡浮動面板時使用次級字級 */
+  /** 嵌入精簡容器時使用次級字級 */
   compact?: boolean;
 }>();
 
@@ -47,12 +51,62 @@ const emit = defineEmits<{
 }>();
 
 const isLoadMenuOpen = shallowRef(false);
+const isCountPulsing = shallowRef(false);
+const countTick = shallowRef(0);
+const gainedDelta = shallowRef(0);
+
+let pulseTimer: ReturnType<typeof setTimeout> | undefined;
+let deltaTimer: ReturnType<typeof setTimeout> | undefined;
+
+function clearEffectTimers(): void {
+  clearTimeout(pulseTimer);
+  pulseTimer = undefined;
+  clearTimeout(deltaTimer);
+  deltaTimer = undefined;
+}
+
+watch(
+  () => retrievedCount,
+  (next, prev) => {
+    if (prev !== undefined && next > prev && prev > 0) {
+      const diff = next - prev;
+      gainedDelta.value = deltaTimer ? gainedDelta.value + diff : diff;
+      countTick.value += 1;
+      isCountPulsing.value = true;
+      clearTimeout(pulseTimer);
+      pulseTimer = setTimeout(() => {
+        isCountPulsing.value = false;
+        pulseTimer = undefined;
+      }, COUNT_PULSE_MS);
+      clearTimeout(deltaTimer);
+      deltaTimer = setTimeout(() => {
+        gainedDelta.value = 0;
+        deltaTimer = undefined;
+      }, DELTA_HOLD_MS);
+      return;
+    }
+    if (prev !== undefined && next < prev) {
+      clearEffectTimers();
+      gainedDelta.value = 0;
+      isCountPulsing.value = false;
+    }
+  },
+);
+
+onUnmounted(() => {
+  clearEffectTimers();
+});
 
 const statusText = computed(() =>
   listedCount === undefined
     ? t('resultBoard.status.retrievedOnly', { count: retrievedCount })
     : t('resultBoard.status.retrieved', { count: retrievedCount, listed: listedCount }),
 );
+
+const progressRatio = computed(() => {
+  if (!loaderState.running || !listedCount || listedCount <= 0) return null;
+  return Math.min(1, Math.max(0.06, retrievedCount / listedCount));
+});
 
 const showCompleteLabel = computed(
   () => retrievedCount > 0 && (!loaderState.lastStop || loaderState.lastStop === 'complete'),
@@ -69,17 +123,33 @@ const showStopReason = computed(
     <div
       class="flex min-h-[var(--control-height-sm)] min-w-0 items-center gap-[var(--pxd-space-sm)]"
     >
-      <span
-        class="flex-1 truncate tabular-nums"
-        :class="
-          compact
-            ? 'text-[length:var(--pxd-font-caption)] text-muted-foreground'
-            : 'text-[length:var(--pxd-font-body)] text-foreground'
-        "
-        data-board-status
-      >
-        {{ statusText }}
-      </span>
+      <div class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-xs)]">
+        <span
+          :key="countTick"
+          class="truncate tabular-nums transition-colors duration-300"
+          :class="[
+            compact
+              ? 'text-[length:var(--pxd-font-caption)]'
+              : 'text-[length:var(--pxd-font-body)]',
+            isCountPulsing
+              ? 'pxd-board-count-tick font-medium text-primary'
+              : compact
+                ? 'text-muted-foreground'
+                : 'text-foreground',
+          ]"
+          data-board-status
+        >
+          {{ statusText }}
+        </span>
+        <span
+          v-if="gainedDelta > 0"
+          class="pxd-board-delta-in shrink-0 rounded-sm border border-primary/35 bg-primary/10 px-1.5 py-0.5 text-[length:var(--pxd-font-micro)] font-semibold leading-none tabular-nums text-primary"
+          data-board-count-delta
+        >
+          +{{ gainedDelta }}
+        </span>
+      </div>
+
       <template v-if="loaderState.running">
         <Loader2
           class="size-[var(--control-icon-sm)] shrink-0 animate-spin text-muted-foreground"
@@ -89,23 +159,14 @@ const showStopReason = computed(
         </Button>
       </template>
       <template v-else-if="canLoadMore && hasSearchId">
-        <div
-          class="inline-flex h-[var(--control-height-sm)] shrink-0 items-stretch overflow-hidden rounded-md border border-border bg-primary shadow-sm"
-        >
-          <Button
-            size="sm"
-            class="h-full rounded-none border-0 shadow-none"
-            data-board-load-action
-            @click="emit('load', loadPreset)"
-          >
+        <div class="inline-flex shrink-0 items-center gap-[2px]" data-board-load-split>
+          <Button size="sm" data-board-load-action @click="emit('load', loadPreset)">
             {{ loadPresetLabel(loadPreset) }}
           </Button>
-          <span class="w-px self-stretch bg-primary-foreground/20" aria-hidden="true" />
           <DropdownMenu v-model:open="isLoadMenuOpen">
             <DropdownMenuTrigger as-child>
               <Button
                 size="icon-sm"
-                class="h-full w-[calc(var(--control-height-sm)-4px)] rounded-none border-0 shadow-none"
                 :title="t('resultBoard.load.choosePreset')"
                 :aria-label="t('resultBoard.load.choosePreset')"
                 data-board-load-preset
@@ -140,6 +201,18 @@ const showStopReason = computed(
       </span>
     </div>
 
+    <div
+      v-if="progressRatio !== null"
+      class="h-[2px] w-full overflow-hidden rounded-full bg-muted"
+      aria-hidden="true"
+      data-board-load-progress
+    >
+      <div
+        class="h-full w-full origin-left bg-primary transition-transform duration-200 ease-out"
+        :style="{ transform: `scaleX(${progressRatio})` }"
+      />
+    </div>
+
     <p
       v-if="showStopReason && loaderState.lastStop"
       class="m-0 text-[length:var(--pxd-font-micro)]"
@@ -150,3 +223,42 @@ const showStopReason = computed(
     </p>
   </div>
 </template>
+
+<style scoped>
+@keyframes pxd-board-count-tick {
+  from {
+    transform: translateY(3px);
+    opacity: 0.72;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes pxd-board-delta-in {
+  from {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.pxd-board-count-tick {
+  animation: pxd-board-count-tick 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pxd-board-delta-in {
+  animation: pxd-board-delta-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pxd-board-count-tick,
+  .pxd-board-delta-in {
+    animation: none;
+  }
+}
+</style>

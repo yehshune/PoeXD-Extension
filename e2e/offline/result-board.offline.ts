@@ -54,10 +54,13 @@ test.describe('搜尋結果看板', () => {
     await sellerStrip.locator('[data-board-strip-pick-toggle]').first().click();
     await expect(sellerStrip.locator('[data-board-strip-items]').first()).toBeVisible();
 
-    // 右側箭頭可展開門檻與分批載入彈窗（最低門檻 2），關閉後點頂部還原橫條恢復官方結果
+    // 右側箭頭可展開門檻調整彈窗（最低門檻 2，不再重複放載入列），關閉後點頂部還原橫條恢復官方結果
     await page.locator('.results > .row.row-total [data-board-official-seller-count-menu]').click();
     const quickFilterOverlay = page.locator('poexd-result-board-quick-filter');
-    await expect(quickFilterOverlay.locator('[data-board-official-load-bar]')).toBeVisible();
+    await expect(
+      quickFilterOverlay.locator('[data-board-official-seller-count-popover]'),
+    ).toBeVisible();
+    await expect(quickFilterOverlay.locator('[data-board-official-load-bar]')).toHaveCount(0);
     await quickFilterOverlay.locator('[data-board-official-popover-close]').click();
 
     const resetBtn = page.locator('.poexd-board-sync-banner [data-board-sync-reset]');

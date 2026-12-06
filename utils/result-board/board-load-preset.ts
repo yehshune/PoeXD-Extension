@@ -32,15 +32,20 @@ export function buildBannerLoadAction(input: {
   canLoadMore: boolean;
   hasSearchId: boolean;
   preset: BoardLoadPreset;
+  listedCount?: number;
   onLoad: () => void;
   onStop: () => void;
+  onSelectPreset?: (preset: BoardLoadPreset) => void;
 }) {
   return {
     running: input.running,
     canLoadMore: input.canLoadMore && input.hasSearchId,
+    preset: input.preset,
+    listedCount: input.listedCount,
     label: loadPresetLabel(input.preset),
     stopLabel: t('resultBoard.load.stop'),
     onLoad: input.onLoad,
     onStop: input.onStop,
+    onSelectPreset: input.onSelectPreset,
   };
 }

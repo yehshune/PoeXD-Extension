@@ -50,6 +50,8 @@ export class ResultBoardTravel {
   private readonly listeners = new Set<(states: TravelStateMap) => void>();
   /** 已按下、還在等 whisper 回應的「前往藏身處」（依按下順序） */
   private pendingTravels: readonly { id: string; at: number }[] = [];
+  /** 本次由看板／賣家帶發起的前往請求，僅在官方回傳成功時執行（如自動複製倉庫搜尋字串） */
+  private readonly confirmedCallbacks = new Map<string, () => void>();
 
   constructor(private readonly deps: ResultBoardTravelDeps) {}
 
@@ -68,11 +70,17 @@ export class ResultBoardTravel {
    * 按下官方結果列的「前往藏身處」。連結過期時先按官方的「重新整理」（只重新取得這一筆），
    * 等按鈕恢復可用再按；`onRefreshing` 在開始等待重新整理時呼叫一次。
    */
-  async travel(id: string, onRefreshing?: () => void): Promise<TravelOutcome> {
+  async travel(
+    id: string,
+    onRefreshing?: () => void,
+    onConfirmed?: () => void,
+  ): Promise<TravelOutcome> {
     if (this.states[id]) return 'in-progress';
     const row = findOfficialRow(id, this.deps.doc);
     const button = findTravelButton(row);
     if (isUsableButton(button)) {
+      if (onConfirmed) this.confirmedCallbacks.set(id, onConfirmed);
+      else this.confirmedCallbacks.delete(id);
       this.startCooldown(id);
       button.click();
       return 'travelled';
@@ -94,6 +102,8 @@ export class ResultBoardTravel {
       this.setState(id, undefined);
       return 'refresh-failed';
     }
+    if (onConfirmed) this.confirmedCallbacks.set(id, onConfirmed);
+    else this.confirmedCallbacks.delete(id);
     this.startCooldown(id);
     refreshed.click();
     return 'travelled';
@@ -113,17 +123,26 @@ export class ResultBoardTravel {
   /** whisper 回應依序對應最早按下、且還在時限內的那一次「前往藏身處」 */
   handleWhisperOutcome(outcome: WhisperOutcome): void {
     const now = this.deps.now();
-    const [pending, ...rest] = this.pendingTravels.filter(
-      (entry) => now - entry.at <= WHISPER_MATCH_WINDOW_MS,
-    );
+    const active: { id: string; at: number }[] = [];
+    for (const entry of this.pendingTravels) {
+      if (now - entry.at <= WHISPER_MATCH_WINDOW_MS) {
+        active.push(entry);
+      } else {
+        this.confirmedCallbacks.delete(entry.id);
+      }
+    }
+    const [pending, ...rest] = active;
     this.pendingTravels = rest;
     if (!pending) return;
+    const onConfirmed = this.confirmedCallbacks.get(pending.id);
+    this.confirmedCallbacks.delete(pending.id);
     if (outcome.code === WHISPER_GONE_CODE) {
       this.deps.markSold(pending.id);
       return;
     }
     if (outcome.status >= 200 && outcome.status < 300 && outcome.success === true) {
       this.deps.markVisited(pending.id);
+      onConfirmed?.();
     }
   }
 
@@ -137,6 +156,7 @@ export class ResultBoardTravel {
   /** 換搜尋或停用時清除所有待確認請求、狀態與計時器 */
   reset(): void {
     this.pendingTravels = [];
+    this.confirmedCallbacks.clear();
     this.timers.forEach((timer) => clearTimeout(timer));
     this.timers.clear();
     if (Object.keys(this.states).length > 0) {

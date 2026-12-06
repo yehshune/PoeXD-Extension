@@ -18,13 +18,12 @@ import {
 import { t } from '@/utils/i18n';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import { MIN_OFFICIAL_SELLER_COUNT } from '@/utils/result-board/board-filter-store';
-import { loadPresetLabel } from '@/utils/result-board/board-load-preset';
 import { sumPrices, type SellerSummary } from '@/utils/result-board/board-projection';
 import { useSellerStripContext } from './quick-filter-overlay-context';
 import OfficialSellerStashRow from './OfficialSellerStashRow.vue';
 
 const strip = useSellerStripContext();
-const { sellerStripView, loadView } = strip;
+const { sellerStripView } = strip;
 
 const collapsed = shallowRef(false);
 
@@ -153,6 +152,15 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
     .map((entry) => entry.id);
   strip.togglePickedGroup(ids);
 }
+
+/** 水平賣家晶片列以一般垂直滾輪即可左右捲動（僅在內容確實溢出時攔截） */
+function onSellerRailWheel(event: WheelEvent): void {
+  const el = event.currentTarget as HTMLElement | null;
+  if (!el || el.scrollWidth <= el.clientWidth) return;
+  if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+  el.scrollLeft += event.deltaY;
+  event.preventDefault();
+}
 </script>
 
 <template>
@@ -188,28 +196,20 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
           </span>
         </span>
 
-        <!-- 空狀態快捷引導：有更多結果可直接載入，門檻 > 2 可一鍵降回 ≥ 2 -->
-        <template v-if="sellerStripView.sellers.length === 0">
-          <Button
-            v-if="loadView.canLoadMore && loadView.hasSearchId && !loadView.loaderState.running"
-            variant="default"
-            size="sm"
-            data-board-strip-load-more
-            @click="strip.load(loadView.loadPreset)"
-          >
-            {{ loadPresetLabel(loadView.loadPreset) }}
-          </Button>
-          <Button
-            v-if="sellerStripView.minCount > MIN_OFFICIAL_SELLER_COUNT"
-            variant="outline"
-            size="sm"
-            class="tabular-nums"
-            data-board-strip-lower-min
-            @click="strip.setOfficialSellerThreshold(MIN_OFFICIAL_SELLER_COUNT)"
-          >
-            {{ t('resultBoard.filter.minCountShort', { count: MIN_OFFICIAL_SELLER_COUNT }) }}
-          </Button>
-        </template>
+        <!-- 空狀態快捷引導：門檻 > 2 時可一鍵降回 ≥ 2（批次載入已整合在上方「看板篩選中」橫條） -->
+        <Button
+          v-if="
+            sellerStripView.sellers.length === 0 &&
+            sellerStripView.minCount > MIN_OFFICIAL_SELLER_COUNT
+          "
+          variant="outline"
+          size="sm"
+          class="tabular-nums"
+          data-board-strip-lower-min
+          @click="strip.setOfficialSellerThreshold(MIN_OFFICIAL_SELLER_COUNT)"
+        >
+          {{ t('resultBoard.filter.minCountShort', { count: MIN_OFFICIAL_SELLER_COUNT }) }}
+        </Button>
       </div>
 
       <div class="flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
@@ -243,19 +243,20 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
       </div>
     </div>
 
-    <!-- 賣家選擇晶片列（件數優先；採用原生 Button variant 語意並繼承前景對比） -->
+    <!-- 賣家選擇晶片列（單行橫向捲動不擠壓下方官方結果；未選中降噪，僅鎖定項目具表面層級） -->
     <template v-if="!collapsed && sellerStripView.sellers.length > 0">
       <div
         v-if="sellerChipViews.length > 1"
-        class="flex max-h-[120px] flex-wrap items-center gap-[var(--pxd-space-xs)] overflow-y-auto"
+        class="pxd-scrollbar flex flex-nowrap items-center gap-[var(--pxd-space-xs)] overflow-x-auto pb-1"
         role="group"
         :aria-label="t('resultBoard.officialFilter.sellerStripTitle')"
         data-board-strip-sellers
+        @wheel="onSellerRailWheel"
       >
         <Button
-          :variant="sellerStripView.selectedSellerAccount === null ? 'secondary' : 'outline'"
+          :variant="sellerStripView.selectedSellerAccount === null ? 'secondary' : 'ghost'"
           size="sm"
-          class="tabular-nums"
+          class="shrink-0 tabular-nums"
           :aria-pressed="sellerStripView.selectedSellerAccount === null"
           data-board-strip-seller-all
           @click="strip.selectSellerAccount(null)"
@@ -268,9 +269,9 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
         <Button
           v-for="chip in sellerChipViews"
           :key="chip.seller.account"
-          :variant="chip.selected ? 'secondary' : 'outline'"
+          :variant="chip.selected ? 'secondary' : 'ghost'"
           size="sm"
-          class="group max-w-full tabular-nums"
+          class="group shrink-0 tabular-nums"
           :class="chip.allSold ? 'opacity-55' : ''"
           :aria-pressed="chip.selected"
           :title="chip.identityTitle"
@@ -280,19 +281,19 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
           <span class="font-semibold">
             {{ t('resultBoard.seller.countCompact', { count: chip.seller.instantBuyoutCount }) }}
           </span>
-          <span class="opacity-50" aria-hidden="true">·</span>
+          <span class="opacity-45" aria-hidden="true">·</span>
           <BoardTotalAmount
             :total="chip.seller.total"
             :currencies="sellerStripView.currencies"
             class="opacity-90"
           />
           <template v-if="chip.seller.stashTabCount > 1">
-            <span class="opacity-50" aria-hidden="true">·</span>
+            <span class="opacity-45" aria-hidden="true">·</span>
             <span class="text-[length:var(--pxd-font-micro)] opacity-75">
               {{ t('resultBoard.seller.tabsCompact', { count: chip.seller.stashTabCount }) }}
             </span>
           </template>
-          <span class="opacity-50" aria-hidden="true">·</span>
+          <span class="opacity-45" aria-hidden="true">·</span>
           <span class="max-w-[7.5em] truncate text-[length:var(--pxd-font-micro)] opacity-75">
             {{ chip.seller.character ?? chip.seller.account }}
           </span>
@@ -304,7 +305,7 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
         </Button>
       </div>
 
-      <!-- 鎖定（或唯一）賣家的倉庫分頁操作區 -->
+      <!-- 鎖定（或唯一）賣家的倉庫分頁操作區：多賣家模式下不重複晶片已顯示的件數／總價，僅呈增量摘要與操作 -->
       <template v-if="selectedSeller">
         <Separator v-if="sellerChipViews.length > 1" />
         <div
@@ -316,22 +317,24 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
             <div
               class="flex min-w-0 flex-wrap items-center gap-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)]"
             >
-              <span class="font-semibold tabular-nums text-foreground">
-                {{
-                  t('resultBoard.seller.instantCount', {
-                    count: selectedSeller.instantBuyoutCount,
-                  })
-                }}
-              </span>
-              <span
-                class="inline-flex items-center gap-[var(--pxd-space-xs)] tabular-nums text-foreground/90"
-              >
-                <span class="text-muted-foreground">{{ totalPrefix }}</span>
-                <BoardTotalAmount
-                  :total="selectedSeller.total"
-                  :currencies="sellerStripView.currencies"
-                />
-              </span>
+              <template v-if="isSingleAutoExpanded">
+                <span class="font-semibold tabular-nums text-foreground">
+                  {{
+                    t('resultBoard.seller.instantCount', {
+                      count: selectedSeller.instantBuyoutCount,
+                    })
+                  }}
+                </span>
+                <span
+                  class="inline-flex items-center gap-[var(--pxd-space-xs)] tabular-nums text-foreground/90"
+                >
+                  <span class="text-muted-foreground">{{ totalPrefix }}</span>
+                  <BoardTotalAmount
+                    :total="selectedSeller.total"
+                    :currencies="sellerStripView.currencies"
+                  />
+                </span>
+              </template>
               <span
                 v-if="showSelectedPickedSummary && selectedPickedTotal"
                 class="inline-flex items-center gap-[var(--pxd-space-xs)] font-medium tabular-nums text-primary"

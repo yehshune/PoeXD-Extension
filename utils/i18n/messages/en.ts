@@ -1958,6 +1958,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.syncOfficial.disabledHint': 'Set any board filter to sync with the official list',
   'resultBoard.syncOfficial.banner': 'Board filter active: showing {matched} / {total}',
   'resultBoard.syncOfficial.showAll': 'Restore official results',
+  'resultBoard.syncOfficial.clearSecondary': 'Clear secondary',
+  'resultBoard.syncOfficial.clearSeller': 'Clear seller',
   'resultBoard.modFilter.category.fractured': 'Fractured',
   'resultBoard.modFilter.category.implicit': 'Implicit',
   'resultBoard.modFilter.category.crafted': 'Crafted',
@@ -2031,6 +2033,10 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.regex.hide': 'Hide string',
   'resultBoard.regex.parts': 'String in {count} parts',
   'resultBoard.regex.copied': 'Stash search regex copied',
+  'resultBoard.regex.autoCopied': 'Travelled to hideout and copied stash regex',
+  'resultBoard.regex.autoCopiedPart': 'Travelled to hideout and copied regex part 1 / {count}',
+  'resultBoard.regex.autoCopyFocusHint':
+    'Travelled to hideout — return to this tab to copy stash regex',
   'resultBoard.regex.copyFailed': 'Could not copy to clipboard',
   'resultBoard.regex.empty': 'Pick items to generate a regex',
   'resultBoard.regex.ambiguous':

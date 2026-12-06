@@ -295,6 +295,14 @@ export class ResultBoardFilterStore {
     this.patch({ loadPreset: preset });
   }
 
+  /** 清除賣家數量門檻與鎖定賣家（保留二次篩選條件） */
+  resetSellerFilter(): void {
+    this.patch({
+      itemMinSellerCount: 0,
+      selectedSellerAccount: null,
+    });
+  }
+
   /** 清除二次篩選條件（保留賣家數量門檻與官方同步狀態，由投影自動判斷是否還有其他條件生效） */
   resetSecondaryFilters(): void {
     this.patch({

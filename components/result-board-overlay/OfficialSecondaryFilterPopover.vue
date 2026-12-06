@@ -10,13 +10,11 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
-import ResultBoardLoadControl from '@/components/sidebar/result-board/ResultBoardLoadControl.vue';
 import ResultBoardModFilterPanel from '@/components/sidebar/result-board/ResultBoardModFilterPanel.vue';
 import { t } from '@/utils/i18n';
-import type { BoardLoadPreset } from '@/utils/result-board/board-load-preset';
 import type { BoardModQuickFilter, BoardModTierCap } from '@/utils/result-board/board-projection';
 import type { CurrencyDisplay } from '@/utils/result-board/board-session';
-import type { BoardLoadView, BoardModFilterView } from './quick-filter-overlay-context';
+import type { BoardModFilterView } from './quick-filter-overlay-context';
 
 const keyword = defineModel<string>('keyword', { required: true });
 const priceMin = defineModel<string>('priceMin', { required: true });
@@ -37,7 +35,6 @@ const {
   totalCount,
   activeSecondaryCount,
   maxHeight,
-  loadView,
 } = defineProps<{
   conversionAvailable: boolean;
   hasMixedInstantBuyout: boolean;
@@ -49,7 +46,6 @@ const {
   totalCount: number;
   activeSecondaryCount: number;
   maxHeight: number;
-  loadView: BoardLoadView;
 }>();
 
 const emit = defineEmits<{
@@ -59,9 +55,6 @@ const emit = defineEmits<{
   removeMod: [key: string];
   clearMods: [];
   resetSecondary: [];
-  load: [preset: BoardLoadPreset];
-  selectLoadPreset: [preset: BoardLoadPreset];
-  stopLoading: [];
   close: [];
 }>();
 
@@ -134,7 +127,7 @@ onMounted(async () => {
     </header>
 
     <div
-      class="flex min-h-0 flex-1 flex-col gap-[var(--pxd-space-sm)] overflow-y-auto p-[var(--pxd-space-md)]"
+      class="pxd-scrollbar flex min-h-0 flex-1 flex-col gap-[var(--pxd-space-sm)] overflow-y-auto p-[var(--pxd-space-md)]"
     >
       <p
         v-if="totalCount === 0"
@@ -282,24 +275,5 @@ onMounted(async () => {
         </div>
       </template>
     </div>
-
-    <footer
-      v-if="loadView.retrievedCount > 0 || loadView.hasSearchId || loadView.loaderState.running"
-      class="shrink-0 border-t border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
-      data-board-official-load-bar
-    >
-      <ResultBoardLoadControl
-        compact
-        :retrieved-count="loadView.retrievedCount"
-        :listed-count="loadView.listedCount"
-        :has-search-id="loadView.hasSearchId"
-        :can-load-more="loadView.canLoadMore"
-        :loader-state="loadView.loaderState"
-        :load-preset="loadView.loadPreset"
-        @load="emit('load', $event)"
-        @select-preset="emit('selectLoadPreset', $event)"
-        @stop="emit('stopLoading')"
-      />
-    </footer>
   </section>
 </template>

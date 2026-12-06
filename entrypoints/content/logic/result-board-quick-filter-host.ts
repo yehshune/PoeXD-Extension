@@ -18,7 +18,6 @@ import OfficialSellerStrip from '@/components/result-board-overlay/OfficialSelle
 import {
   QUICK_FILTER_POPOVER_KEY,
   SELLER_STRIP_KEY,
-  type BoardLoadView,
   type OfficialSecondaryPopoverView,
   type OfficialSellerCountPopoverView,
   type OfficialSellerStripView,
@@ -28,6 +27,7 @@ import {
 import { useCurrencyRates } from '@/components/sidebar/composables/useCurrencyRates';
 import { useDebouncedRef } from '@/components/sidebar/composables/useDebouncedSearch';
 import { currencyDisplayOf } from '@/components/sidebar/result-board/result-board-format';
+import { buildGroupStashRegex } from '@/components/sidebar/result-board/stash-section';
 import { useTradeModDictionary } from '@/components/sidebar/result-board/useTradeModDictionary';
 import { LAYOUT_TOKENS, scaleGeometryPx } from '@/lib/tokens';
 import { listenPoeEvent } from '@/utils/event-contracts';
@@ -273,7 +273,6 @@ export function mountResultBoardQuickFilterHost(
   let secondaryView!: ComputedRef<OfficialSecondaryPopoverView | null>;
   let sellerView!: ComputedRef<OfficialSellerCountPopoverView | null>;
   let sellerStripView!: ComputedRef<OfficialSellerStripView | null>;
-  let loadView!: ComputedRef<BoardLoadView>;
 
   scope.run(() => {
     const currencyRates = useCurrencyRates({
@@ -451,18 +450,9 @@ export function mountResultBoardQuickFilterHost(
       return sessionState.value.summary === undefined || !runtime.isComplete();
     });
 
-    loadView = computed<BoardLoadView>(() => {
-      const state = sessionState.value;
-      return {
-        retrievedCount: state.ledger.entries.length,
-        listedCount: state.summary
-          ? Math.min(state.summary.resultCount, OFFICIAL_RESULT_CAP)
-          : undefined,
-        hasSearchId: Boolean(state.searchId),
-        canLoadMore: canLoadMore.value,
-        loaderState: loaderState.value,
-        loadPreset: filterState.value.loadPreset,
-      };
+    const bannerListedCount = computed(() => {
+      const summary = sessionState.value.summary;
+      return summary ? Math.min(summary.resultCount, OFFICIAL_RESULT_CAP) : undefined;
     });
 
     watch(
@@ -526,13 +516,22 @@ export function mountResultBoardQuickFilterHost(
           matchedIds: next.proj.matchedIds,
           totalCount: next.totalCount,
           onReset: () => runtime.filters.handleOfficialBannerReset(),
+          onClearSecondary:
+            activeSecondaryCount.value > 0
+              ? () => runtime.filters.resetSecondaryFilters()
+              : undefined,
+          onClearSeller: sellerFilterActive.value
+            ? () => runtime.filters.resetSellerFilter()
+            : undefined,
           loadAction: buildBannerLoadAction({
             running: next.running,
             canLoadMore: next.canLoadMore,
             hasSearchId: next.hasSearchId,
             preset: next.loadPreset,
+            listedCount: bannerListedCount.value,
             onLoad: () => triggerLoad(next.loadPreset),
             onStop: () => runtime.stopLoading(),
+            onSelectPreset: selectLoadPreset,
           }),
         });
         syncInlineStripAnchor(sellerStripView.value !== null);
@@ -602,11 +601,10 @@ export function mountResultBoardQuickFilterHost(
   async function travelEntries(entries: readonly BoardEntry[]): Promise<void> {
     const marks = sessionState.value.marks;
     const unpicked = filterState.value.unpickedIds;
-    await travelBoardEntries(
-      runtime,
-      entries,
-      marks,
-      (entry) => entry.instantBuyout && marks[entry.id] !== 'sold' && !unpicked.has(entry.id),
+    const isPicked = (entry: BoardEntry) =>
+      entry.instantBuyout && marks[entry.id] !== 'sold' && !unpicked.has(entry.id);
+    await travelBoardEntries(runtime, entries, marks, isPicked, () =>
+      buildGroupStashRegex(entries, sessionState.value.marks, isPicked, version),
     );
   }
 
@@ -627,7 +625,6 @@ export function mountResultBoardQuickFilterHost(
     placement,
     secondaryView,
     sellerView,
-    loadView,
     setKeyword: (value: string) => runtime.filters.setKeyword(value, 'official'),
     setPriceMin: (value: string) => runtime.filters.setPriceMinText(value, 'official'),
     setPriceMax: (value: string) => runtime.filters.setPriceMaxText(value, 'official'),
@@ -644,15 +641,11 @@ export function mountResultBoardQuickFilterHost(
     resetSecondary: () => runtime.filters.resetSecondaryFilters(),
     setOfficialSellerThreshold: (value: number) =>
       runtime.filters.setOfficialSellerThreshold(value),
-    load: triggerLoad,
-    selectLoadPreset,
-    stopLoading: () => runtime.stopLoading(),
     close,
   };
 
   const sellerStripContext: SellerStripContext = {
     sellerStripView,
-    loadView,
     setOfficialSellerThreshold: (value: number) =>
       runtime.filters.setOfficialSellerThreshold(value),
     selectSellerAccount: (account: string | null) => runtime.filters.selectSellerAccount(account),
@@ -665,7 +658,6 @@ export function mountResultBoardQuickFilterHost(
     travelEntries,
     hideSeller,
     showAllSellers: () => runtime.showAllSellers(),
-    load: triggerLoad,
   };
 
   const stopSession = runtime.session.subscribe((next) => {

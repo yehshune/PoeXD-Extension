@@ -94,7 +94,14 @@ function coordsText(entry: BoardEntry): string {
         @update:model-value="emit('pickGroup', group.entries)"
       />
 
-      <div class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-xs)]">
+      <button
+        type="button"
+        class="flex min-w-0 flex-1 cursor-pointer items-center gap-[var(--pxd-space-xs)] rounded-sm bg-transparent px-1 py-0.5 text-left transition-colors hover:bg-muted/60 focus-visible:outline-1 focus-visible:outline-ring"
+        :aria-expanded="isItemsOpen"
+        :title="t('resultBoard.officialFilter.pickItems')"
+        data-board-strip-pick-toggle
+        @click="isItemsOpen = !isItemsOpen"
+      >
         <span
           class="shrink-0 font-semibold tabular-nums text-[length:var(--pxd-font-caption)] text-foreground"
         >
@@ -109,6 +116,11 @@ function coordsText(entry: BoardEntry): string {
               : t('resultBoard.stash.unknown')
           }}
         </span>
+        <ChevronUp
+          v-if="isItemsOpen"
+          class="size-[var(--control-icon-sm)] shrink-0 text-muted-foreground"
+        />
+        <ChevronDown v-else class="size-[var(--control-icon-sm)] shrink-0 text-muted-foreground" />
         <span
           v-if="group.allSold"
           class="shrink-0 text-[length:var(--pxd-font-micro)] text-destructive"
@@ -122,22 +134,9 @@ function coordsText(entry: BoardEntry): string {
         >
           {{ t('resultBoard.mark.visited') }}
         </span>
-      </div>
+      </button>
 
       <div class="flex shrink-0 flex-wrap items-center gap-[var(--pxd-space-xs)]">
-        <Button
-          variant="ghost"
-          size="sm"
-          class="text-muted-foreground"
-          :aria-expanded="isItemsOpen"
-          data-board-strip-pick-toggle
-          @click="isItemsOpen = !isItemsOpen"
-        >
-          {{ t('resultBoard.officialFilter.pickItems') }}
-          <ChevronUp v-if="isItemsOpen" />
-          <ChevronDown v-else />
-        </Button>
-
         <template v-if="group.regex">
           <Button
             v-if="parts.length === 1"

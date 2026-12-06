@@ -1314,10 +1314,10 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     expect(sellerA.querySelector('[data-board-seller-travel]')).toBeNull();
     tab2.querySelector<HTMLElement>('[data-board-stash-travel]')!.click();
     await flush();
-    expect(travelSpy).toHaveBeenLastCalledWith('a3', expect.any(Function));
+    expect(travelSpy).toHaveBeenLastCalledWith('a3', expect.any(Function), expect.any(Function));
     tab1.querySelector<HTMLElement>('[data-board-stash-travel]')!.click();
     await flush();
-    expect(travelSpy).toHaveBeenLastCalledWith('a2', expect.any(Function));
+    expect(travelSpy).toHaveBeenLastCalledWith('a2', expect.any(Function), expect.any(Function));
 
     // SellerB 全部已售出時沉到清單底部並禁用一鍵前往
     runtime.session.markSold('b1');

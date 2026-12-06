@@ -11,6 +11,7 @@ import {
   ChevronsUpDown,
   LayoutList,
   ListFilter,
+  RotateCcw,
   Search,
   SlidersHorizontal,
   X,
@@ -311,6 +312,14 @@ const isOnlySellerFilterActive = computed(() => {
   return !hasSecondary;
 });
 
+/** 有已載入結果且套用了篩選卻為 0 筆時，於上方篩選列提供就近一鍵重設按鈕 */
+const showZeroResultReset = computed(
+  () =>
+    entries.value.length > 0 &&
+    activeBoardFilterLabels.value.length > 0 &&
+    (isSellerMode.value ? sellers.value.length === 0 : filteredEntries.value.length === 0),
+);
+
 /** 價格區間標籤文字（`0.3–1`、`0.3–`、`–1`）；沒有匯率或沒有設定時為空 */
 const priceRangeText = computed(() => {
   if (!conversionAvailable.value) return '';
@@ -525,6 +534,19 @@ function resetAllFilters(): void {
             >
               <ChevronsDownUp v-if="hasAnyExpanded" />
               <ChevronsUpDown v-else />
+            </Button>
+            <Button
+              v-if="showZeroResultReset"
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              class="shrink-0"
+              data-board-filter-reset
+              :title="t('common.resetFilters')"
+              :aria-label="t('common.resetFilters')"
+              @click="resetAllFilters"
+            >
+              <RotateCcw />
             </Button>
           </div>
         </div>

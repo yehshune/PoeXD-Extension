@@ -38,6 +38,7 @@ import {
   type SellerSummary,
 } from '@/utils/result-board/board-projection';
 import {
+  countActiveSecondaryFilters,
   DEFAULT_MIN_SELLER_COUNT,
   MIN_OFFICIAL_SELLER_COUNT,
 } from '@/utils/result-board/board-filter-store';
@@ -53,6 +54,7 @@ import {
 import { getPoeVersion } from '@/utils/trade-context';
 import { getTradePageMode } from '@/utils/trade-page-mode';
 import { translateStatLines } from '@/utils/trade-stat-dictionary';
+import { buildGroupStashRegex } from './stash-section';
 import { useBoardExpansion } from './useBoardExpansion';
 import { useBoardSelection } from './useBoardSelection';
 import { usePinnedItemIds } from './usePinnedItemIds';
@@ -269,17 +271,35 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
         return;
       }
       const currentPreset = loadPreset.value;
+      const summary = state.value.summary;
+      const bannerListedCount = summary
+        ? Math.min(summary.resultCount, OFFICIAL_RESULT_CAP)
+        : undefined;
+      const secondaryActiveCount = countActiveSecondaryFilters(filterState.value, {
+        conversionAvailable: projection.value.conversionAvailable,
+        hasMixedInstantBuyout: projection.value.hasMixedInstantBuyout,
+        hasSoldEntries: projection.value.hasSoldEntries,
+      });
+      const sellerActive = filterState.value.itemMinSellerCount >= MIN_OFFICIAL_SELLER_COUNT;
       runtime.syncOfficialFilter({
         matchedIds: projection.value.matchedIds,
         totalCount: entries.value.length,
         onReset: () => runtime.filters.handleOfficialBannerReset(),
+        onClearSecondary:
+          secondaryActiveCount > 0 ? () => runtime.filters.resetSecondaryFilters() : undefined,
+        onClearSeller: sellerActive ? () => runtime.filters.resetSellerFilter() : undefined,
         loadAction: buildBannerLoadAction({
           running: loaderState.value.running,
           canLoadMore: canLoadMore.value,
           hasSearchId: Boolean(state.value.searchId),
           preset: currentPreset,
+          listedCount: bannerListedCount,
           onLoad: () => triggerBoardLoad(runtime, currentPreset),
           onStop: () => runtime.stopLoading(),
+          onSelectPreset: (preset) => {
+            runtime.filters.setLoadPreset(preset);
+            triggerBoardLoad(runtime, preset);
+          },
         }),
       });
     },
@@ -333,11 +353,30 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   };
 
   const travelEntries = async (groupEntries: readonly BoardEntry[]) => {
-    await travelBoardEntries(runtime, groupEntries, state.value.marks, selection.isPicked);
+    await travelBoardEntries(runtime, groupEntries, state.value.marks, selection.isPicked, () =>
+      buildGroupStashRegex(groupEntries, state.value.marks, selection.isPicked, version),
+    );
   };
 
   const travelSeller = async (seller: SellerSummary) => {
-    await travelEntries(seller.entries);
+    await travelBoardEntries(
+      runtime,
+      seller.entries,
+      state.value.marks,
+      selection.isPicked,
+      (target) => {
+        const targetTab = target.stash?.name ?? '';
+        const tabEntries = seller.entries.filter(
+          (entry) => (entry.stash?.name ?? '') === targetTab,
+        );
+        return buildGroupStashRegex(
+          tabEntries.length > 0 ? tabEntries : seller.entries,
+          state.value.marks,
+          selection.isPicked,
+          version,
+        );
+      },
+    );
   };
 
   const pin = (id: string) => {

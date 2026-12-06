@@ -1,18 +1,14 @@
 <script setup lang="ts">
 /**
  * 官方結果數列「賣家數量」箭頭開啟的浮動面板：
- * 提供快捷門檻（≥ 2／≥ 3／≥ 5 件）、步進微調與批次載入，點選即刻直接過濾官方結果列。
+ * 提供快捷門檻（≥ 2／≥ 3／≥ 5 件）與步進微調，點選即刻直接過濾官方結果列。
  */
 import { X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
-import ResultBoardLoadControl from '@/components/sidebar/result-board/ResultBoardLoadControl.vue';
 import ResultBoardThresholdControls from '@/components/sidebar/result-board/ResultBoardThresholdControls.vue';
 import { t } from '@/utils/i18n';
-import type { BoardLoadPreset } from '@/utils/result-board/board-load-preset';
-import type { BoardLoadView } from './quick-filter-overlay-context';
 
-const { minCount, sellerCount, matchedCount, totalCount, active, loadView } = defineProps<{
+const { minCount, sellerCount, matchedCount, totalCount, active } = defineProps<{
   minCount: number;
   /** 符合目前門檻的賣家數 */
   sellerCount: number;
@@ -20,14 +16,10 @@ const { minCount, sellerCount, matchedCount, totalCount, active, loadView } = de
   totalCount: number;
   /** 官方賣家數量篩選目前是否開啟 */
   active: boolean;
-  loadView: BoardLoadView;
 }>();
 
 const emit = defineEmits<{
   'update:minCount': [value: number];
-  load: [preset: BoardLoadPreset];
-  selectLoadPreset: [preset: BoardLoadPreset];
-  stopLoading: [];
   close: [];
 }>();
 </script>
@@ -83,25 +75,5 @@ const emit = defineEmits<{
         })
       }}
     </p>
-
-    <template
-      v-if="loadView.retrievedCount > 0 || loadView.hasSearchId || loadView.loaderState.running"
-    >
-      <Separator />
-      <div data-board-official-load-bar>
-        <ResultBoardLoadControl
-          compact
-          :retrieved-count="loadView.retrievedCount"
-          :listed-count="loadView.listedCount"
-          :has-search-id="loadView.hasSearchId"
-          :can-load-more="loadView.canLoadMore"
-          :loader-state="loadView.loaderState"
-          :load-preset="loadView.loadPreset"
-          @load="emit('load', $event)"
-          @select-preset="emit('selectLoadPreset', $event)"
-          @stop="emit('stopLoading')"
-        />
-      </div>
-    </template>
   </section>
 </template>

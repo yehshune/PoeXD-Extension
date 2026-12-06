@@ -173,8 +173,8 @@ export class ResultBoardRuntime {
   }
 
   /** 按下官方結果列的「前往藏身處」；連結過期時先重新整理再前往 */
-  travel(id: string, onRefreshing?: () => void): Promise<TravelOutcome> {
-    return this.travelController.travel(id, onRefreshing);
+  travel(id: string, onRefreshing?: () => void, onConfirmed?: () => void): Promise<TravelOutcome> {
+    return this.travelController.travel(id, onRefreshing, onConfirmed);
   }
 
   /** 讀取官方結果列上的顯示文字（含市集漢化後的品名、基底、詞綴與階級）供看板搜尋 */

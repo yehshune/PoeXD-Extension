@@ -2,7 +2,7 @@ import { computed, onUnmounted, shallowRef } from 'vue';
 import type { TravelStateMap } from '@/entrypoints/content/logic/result-board-runtime';
 import { t } from '@/utils/i18n';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
-import { copyBoardStashRegex } from '@/utils/result-board/board-actions';
+import { copyBoardStashRegex, subscribeStashRegexCopied } from '@/utils/result-board/board-actions';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import {
   projectSellerStashGroups,
@@ -86,7 +86,22 @@ export function useStashSectionView(input: {
   const copiedKey = shallowRef<string | null>(null);
   let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
+  function markCopied(key: string): void {
+    copiedKey.value = key;
+    if (copyTimer) clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => {
+      copiedKey.value = null;
+    }, COPY_FEEDBACK_MS);
+  }
+
+  const unsubscribeAutoCopy = subscribeStashRegexCopied((event) => {
+    if (input.group().entries.some((entry) => entry.id === event.entryId)) {
+      markCopied(event.partKey);
+    }
+  });
+
   onUnmounted(() => {
+    unsubscribeAutoCopy();
     if (copyTimer) clearTimeout(copyTimer);
   });
 
@@ -94,11 +109,7 @@ export function useStashSectionView(input: {
     const customCopy = input.copyRegex?.();
     const ok = customCopy ? (await customCopy(text)) !== false : await copyBoardStashRegex(text);
     if (!ok) return;
-    copiedKey.value = key;
-    if (copyTimer) clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => {
-      copiedKey.value = null;
-    }, COPY_FEEDBACK_MS);
+    markCopied(key);
   }
 
   const parts = computed(() => input.group().regex?.parts ?? []);

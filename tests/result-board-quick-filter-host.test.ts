@@ -688,52 +688,46 @@ describe('result-board-quick-filter-host', () => {
     cache.ingestFetchResponse(detail);
     await flush();
 
-    // 1. 打開賣家門檻調整面板，應顯示「已取得 4 / 100 筆」與「下 10 筆」分割載入鈕
+    // 1. 兩個浮動彈窗不再重複放置載入列；載入與批次切換集中於「看板篩選中」橫條
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-menu]')!.click();
     await flush();
     const shadow = getOverlayShadow();
-    const sellerLoadBar = shadow.querySelector('[data-board-official-load-bar]')!;
-    expect(sellerLoadBar.querySelector('[data-board-status]')?.textContent).toContain('4 / 100');
-    const actionBtn = sellerLoadBar.querySelector<HTMLButtonElement>('[data-board-load-action]')!;
-    expect(actionBtn.textContent?.trim()).toBe('下 10 筆');
-    actionBtn.click();
-    expect(loadBatchesSpy).toHaveBeenCalledWith(1);
+    expect(shadow.querySelector('[data-board-official-load-bar]')).toBeNull();
 
-    // 切換預設為「下 30 筆」並立即載入
-    sellerLoadBar.querySelector<HTMLElement>('[data-board-load-preset]')!.click();
-    await flush();
-    shadow.querySelector<HTMLElement>('[data-board-load-option="30"]')!.click();
-    await flush();
-    expect(runtime.filters.getState().loadPreset).toBe(30);
-    expect(loadBatchesSpy).toHaveBeenCalledWith(3);
-
-    // 套用「≥ 2 件」篩選後，頂部篩選中橫條應同時出現「下 30 筆」與「恢復官方結果」
+    // 套用「≥ 2 件」篩選後，頂部篩選中橫條出現分割載入鈕（下 10 筆 ＋ ▾ 切換）與「恢復官方結果」
     shadow.querySelector<HTMLButtonElement>('[data-board-official-seller-preset="2"]')!.click();
     await flush();
 
     const banner = document.querySelector('.poexd-board-sync-banner')!;
     const bannerLoadBtn = banner.querySelector<HTMLButtonElement>('[data-board-sync-load]')!;
+    const bannerMenuBtn = banner.querySelector<HTMLButtonElement>('[data-board-sync-load-menu]')!;
     const bannerResetBtn = banner.querySelector<HTMLButtonElement>('[data-board-sync-reset]')!;
-    expect(bannerLoadBtn.textContent).toBe('下 30 筆');
+    expect(bannerLoadBtn.textContent).toBe('下 10 筆');
     expect(bannerResetBtn.textContent).toBe('恢復官方結果');
 
     bannerLoadBtn.click();
-    expect(loadBatchesSpy).toHaveBeenCalledTimes(3);
-    expect(loadBatchesSpy).toHaveBeenLastCalledWith(3);
+    expect(loadBatchesSpy).toHaveBeenCalledWith(1);
 
-    // 2. 切到二次篩選面板，應共用「下 30 筆」預設且可改為「載入全部」
-    document.querySelector<HTMLButtonElement>('[data-board-official-filter-toggle]')!.click();
+    // 透過橫條右側箭頭切換預設為「下 30 筆」並立即載入
+    bannerMenuBtn.click();
     await flush();
-    const secondaryLoadBar = shadow.querySelector('[data-board-official-load-bar]')!;
-    expect(secondaryLoadBar.querySelector('[data-board-load-action]')?.textContent?.trim()).toBe(
-      '下 30 筆',
-    );
-    secondaryLoadBar.querySelector<HTMLElement>('[data-board-load-preset]')!.click();
+    banner.querySelector<HTMLButtonElement>('[data-board-sync-load-option="30"]')!.click();
     await flush();
-    shadow.querySelector<HTMLElement>('[data-board-load-option="all"]')!.click();
+    expect(runtime.filters.getState().loadPreset).toBe(30);
+    expect(loadBatchesSpy).toHaveBeenCalledWith(3);
+    expect(bannerLoadBtn.textContent).toBe('下 30 筆');
+
+    // 再切換為「載入全部」並確認二次篩選彈窗也無重複載入列
+    bannerMenuBtn.click();
+    await flush();
+    banner.querySelector<HTMLButtonElement>('[data-board-sync-load-option="all"]')!.click();
     await flush();
     expect(loadAllSpy).toHaveBeenCalledTimes(1);
     expect(bannerLoadBtn.textContent).toBe('載入全部');
+
+    document.querySelector<HTMLButtonElement>('[data-board-official-filter-toggle]')!.click();
+    await flush();
+    expect(shadow.querySelector('[data-board-official-load-bar]')).toBeNull();
   });
 
   it('renders inline non-occluding seller strip, locks seller rows, copies stash regex, and syncs inline item picks with Sidebar', async () => {
@@ -863,8 +857,8 @@ describe('result-board-quick-filter-host', () => {
     await flush();
     stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-stash-travel]')!.click();
     await flush();
-    // a2 已被取消勾選，前往分頁應自動挑已勾選的 a1
-    expect(travelSpy).toHaveBeenLastCalledWith('a1', expect.any(Function));
+    // a2 已被取消勾選，前往分頁應自動挑已勾選的 a1（並附上確認成功自動複製回呼）
+    expect(travelSpy).toHaveBeenLastCalledWith('a1', expect.any(Function), expect.any(Function));
 
     // 在官方內嵌帶隱藏 SellerA#1 後只剩 SellerB#2（唯一賣家 → 自動展開其分頁操作區，無需再點晶片）
     stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-hide-seller]')!.click();

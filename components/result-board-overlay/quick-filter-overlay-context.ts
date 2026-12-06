@@ -6,8 +6,6 @@ import type {
 } from '@/entrypoints/content/logic/result-board-runtime';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
-import type { BoardLoadPreset } from '@/utils/result-board/board-load-preset';
-import type { LoaderState } from '@/utils/result-board/board-loader';
 import type {
   BoardModCondition,
   BoardModOption,
@@ -17,15 +15,6 @@ import type {
 } from '@/utils/result-board/board-projection';
 import type { BoardMark, CurrencyDisplay } from '@/utils/result-board/board-session';
 import type { PoeVersion } from '@/utils/trade-context';
-
-export interface BoardLoadView {
-  readonly retrievedCount: number;
-  readonly listedCount?: number;
-  readonly hasSearchId: boolean;
-  readonly canLoadMore: boolean;
-  readonly loaderState: LoaderState;
-  readonly loadPreset: BoardLoadPreset;
-}
 
 export interface BoardModFilterView {
   readonly conditions: readonly BoardModCondition[];
@@ -84,7 +73,6 @@ export interface QuickFilterPopoverContext {
   readonly placement: Readonly<Ref<PopoverPlacement | null>>;
   readonly secondaryView: Readonly<Ref<OfficialSecondaryPopoverView | null>>;
   readonly sellerView: Readonly<Ref<OfficialSellerCountPopoverView | null>>;
-  readonly loadView: Readonly<Ref<BoardLoadView>>;
   readonly setKeyword: (value: string) => void;
   readonly setPriceMin: (value: string) => void;
   readonly setPriceMax: (value: string) => void;
@@ -99,16 +87,12 @@ export interface QuickFilterPopoverContext {
   readonly clearMods: () => void;
   readonly resetSecondary: () => void;
   readonly setOfficialSellerThreshold: (value: number) => void;
-  readonly load: (preset: BoardLoadPreset) => void;
-  readonly selectLoadPreset: (preset: BoardLoadPreset) => void;
-  readonly stopLoading: () => void;
   readonly close: () => void;
 }
 
 /** 官方頁內嵌賣家與倉庫搜尋 Regex 工作帶專屬的精簡注入契約 */
 export interface SellerStripContext {
   readonly sellerStripView: Readonly<Ref<OfficialSellerStripView | null>>;
-  readonly loadView: Readonly<Ref<BoardLoadView>>;
   readonly setOfficialSellerThreshold: (value: number) => void;
   readonly selectSellerAccount: (account: string | null) => void;
   readonly togglePickedEntry: (entry: BoardEntry) => void;
@@ -117,7 +101,6 @@ export interface SellerStripContext {
   readonly travelEntries: (entries: readonly BoardEntry[]) => Promise<void>;
   readonly hideSeller: (account: string) => void;
   readonly showAllSellers: () => void;
-  readonly load: (preset: BoardLoadPreset) => void;
 }
 
 export const QUICK_FILTER_POPOVER_KEY: InjectionKey<QuickFilterPopoverContext> = Symbol(
