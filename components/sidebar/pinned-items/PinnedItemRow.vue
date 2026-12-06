@@ -9,6 +9,7 @@ import { Loader2 } from '@lucide/vue';
 import { getActiveUiLocale, t } from '@/utils/i18n';
 import { GOLD_COIN_ICON_URL } from '@/utils/poe-cdn-url';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
+import { resolveTradeItemTypeLine, unwrapItemMarkup } from '@/utils/trade-item-mods';
 import ResultMetaLine from '../result-row/ResultMetaLine.vue';
 import ResultPriceLabel from '../result-row/ResultPriceLabel.vue';
 import ResultSummaryRow from '../result-row/ResultSummaryRow.vue';
@@ -60,11 +61,10 @@ const rarityClass = computed(() => resolveRarityClass(props.item.item));
 
 const rarityColour = computed(() => RARITY_COLOURS[rarityClass.value] ?? RARITY_COLOURS.normal!);
 
-/** 名稱與基底；PoE 2 的 `[標籤|文字]` 標記只顯示文字 */
+/** 名稱與基底；PoE 2 的 `[標籤|文字]` 標記只顯示文字，混合寶石優先取完整寶石名 */
 const nameLines = computed(() => {
-  const unwrap = (value: string) => value.replace(/\[(?:[^\]|]*\|)?([^\]]*)\]/g, '$1');
-  const name = unwrap(textOf(props.item.item.name));
-  const typeLine = unwrap(textOf(props.item.item.typeLine) || textOf(props.item.item.baseType));
+  const name = unwrapItemMarkup(textOf(props.item.item.name));
+  const typeLine = resolveTradeItemTypeLine(props.item.item);
   return [name, typeLine].filter(Boolean);
 });
 

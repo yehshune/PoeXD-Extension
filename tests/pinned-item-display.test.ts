@@ -398,4 +398,51 @@ describe('PinnedItemPane gold fee, price comparison toggle & mod range display',
       receiver.dispose();
     }
   });
+
+  it('uses baseType for hybrid gems in pinned rows so Market Translation resolves the full gem name', async () => {
+    const translator = createResultTranslator({
+      modLines: {},
+      items: {
+        'prismatic burst support': '三相爆發輔助',
+        'vaal grace': '瓦爾．優雅',
+      },
+      labels: { 'Prismatic Burst': '三相爆發' },
+    });
+    const receiver = receiveResultTranslationRequests(document);
+    receiver.attach((root) => translator.observe(root));
+
+    const makeGemSnap = (id: string, typeLine: string, baseType: string) =>
+      createPinnedItemSnapshot(
+        {
+          id,
+          item: { name: '', typeLine, baseType, frameType: 4 },
+          listing: {
+            hideout_token: 'tok',
+            account: { name: 'Seller#1234' },
+            price: { amount: 1, currency: 'alt' },
+          },
+        },
+        { gameVersion: 'poe1', origin: 'https://www.pathofexile.com', league: 'Covens' },
+        300,
+      )!;
+
+    try {
+      mockList.mockResolvedValue([
+        makeGemSnap('hybrid-gem', 'Prismatic Burst', 'Prismatic Burst Support'),
+        makeGemSnap('vaal-gem', 'Vaal Grace', 'Vaal Grace'),
+      ]);
+
+      const app = createApp({ render: () => h(PinnedItemPane) });
+      app.mount(container);
+      unmount = () => app.unmount();
+      await flush();
+
+      const names = Array.from(container.querySelectorAll('[data-pinned-item-name]')).map((el) =>
+        el.textContent?.trim(),
+      );
+      expect(names).toEqual(['三相爆發輔助', '瓦爾．優雅']);
+    } finally {
+      receiver.dispose();
+    }
+  });
 });

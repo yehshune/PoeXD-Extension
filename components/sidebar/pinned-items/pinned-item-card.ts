@@ -8,7 +8,11 @@
  * 市集漢化的結果列翻譯器才能翻譯卡片。官方改 class 名稱時需要跟進（與既有結果增強相同的依賴）。
  */
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
-import { readTradeItemModLines, unwrapItemMarkup } from '@/utils/trade-item-mods';
+import {
+  readTradeItemModLines,
+  resolveTradeItemTypeLine,
+  unwrapItemMarkup,
+} from '@/utils/trade-item-mods';
 
 /** 官方市集頁載入的樣式檔（檔名帶 hash，不能寫死，執行時從頁面取得） */
 export function collectOfficialStylesheetHrefs(doc: Document = document): string[] {
@@ -165,7 +169,7 @@ function renderHeader(doc: Document, item: Json, rarity: string): HTMLElement {
     `item-popup__header item-popup__header--item item-popup__header--${rarity}`,
   );
   const name = unwrapItemMarkup(text(item.name));
-  const typeLine = unwrapItemMarkup(text(item.typeLine) || text(item.baseType));
+  const typeLine = resolveTradeItemTypeLine(item);
   const lines = [name, typeLine].filter(Boolean);
   // 兩行標題（稀有、傳奇）要用官方的雙行標題背景
   if (lines.length > 1) header.classList.add('item-popup__header--double');

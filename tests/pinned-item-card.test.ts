@@ -161,4 +161,25 @@ describe('renderPinnedItemCard markup for Market Translation', () => {
     );
     card.remove();
   });
+
+  it('uses baseType for hybrid support gems so Market Translation resolves the full gem name', () => {
+    const card = renderPinnedItemCard(
+      snapshotOf({
+        name: '',
+        typeLine: 'Prismatic Burst',
+        baseType: 'Prismatic Burst Support',
+        frameType: 4,
+      }),
+    );
+    document.body.appendChild(card);
+    createResultTranslator({
+      modLines: {},
+      items: { 'prismatic burst support': '三相爆發輔助' },
+      labels: { 'Prismatic Burst': '三相爆發' },
+    }).translate(document.body);
+    expect(
+      [...card.querySelectorAll('.item-popup__header-line')].map((n) => n.textContent),
+    ).toEqual(['三相爆發輔助']);
+    card.remove();
+  });
 });

@@ -54,6 +54,46 @@ describe('toBoardEntry', () => {
     expect(entry?.typeLine).toBe('長矛');
   });
 
+  it('prefers baseType over sub-skill typeLine for gems while keeping affixed typeLine for magic items', () => {
+    const hybridGem = toBoardEntry(
+      rawResult({
+        id: 'gem-1',
+        name: '',
+        typeLine: 'Prismatic Burst',
+        baseType: 'Prismatic Burst Support',
+        frameType: 4,
+      }),
+      0,
+    );
+    expect(hybridGem?.typeLine).toBe('Prismatic Burst Support');
+    expect(hybridGem?.baseType).toBe('Prismatic Burst Support');
+
+    const vaalGem = toBoardEntry(
+      rawResult({
+        id: 'gem-2',
+        name: '',
+        typeLine: 'Vaal Grace',
+        baseType: 'Vaal Grace',
+        frameType: 4,
+      }),
+      1,
+    );
+    expect(vaalGem?.typeLine).toBe('Vaal Grace');
+
+    const magicItem = toBoardEntry(
+      rawResult({
+        id: 'magic-1',
+        name: '',
+        typeLine: 'Perpetual Granite Flask of the Armadillo',
+        baseType: 'Granite Flask',
+        frameType: 1,
+      }),
+      2,
+    );
+    expect(magicItem?.typeLine).toBe('Perpetual Granite Flask of the Armadillo');
+    expect(magicItem?.baseType).toBe('Granite Flask');
+  });
+
   it('drops an unusable price and an invalid listing time but keeps the result', () => {
     const raw = rawResult({ id: 'a', amount: -1, indexed: 'not a date' });
     const entry = toBoardEntry(raw, 0);

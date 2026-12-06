@@ -81,9 +81,26 @@ const MAX_MOD_META_LENGTH = 256;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const GEM_FRAME_TYPE = 4;
+
 /** PoE 2 的 `[標籤|顯示文字]` 或 `[標籤]` 標記只保留顯示文字 */
 export const unwrapItemMarkup = (value: string): string =>
   value.replace(/\[(?:[^\]|]*\|)?([^\]]*)\]/g, '$1');
+
+/**
+ * 取得物品標題應顯示的 typeLine（已去除 PoE 2 `[標籤|文字]` 標記）。
+ *
+ * PoE 1 混合寶石（例如 `Prismatic Burst Support`）在官方 `/fetch` JSON 中把子技能名放在
+ * `typeLine`（`Prismatic Burst`），完整寶石名在 `baseType`（`Prismatic Burst Support`）；
+ * 瓦爾與一般寶石的 `baseType` 亦為完整寶石名。因此寶石（`frameType === 4`）優先取 `baseType`，
+ * 其他物品維持優先取 `typeLine`（保留魔法物品詞綴名稱）。
+ */
+export function resolveTradeItemTypeLine(item: Readonly<Record<string, unknown>>): string {
+  const baseType = typeof item.baseType === 'string' ? unwrapItemMarkup(item.baseType) : '';
+  const typeLine = typeof item.typeLine === 'string' ? unwrapItemMarkup(item.typeLine) : '';
+  if (item.frameType === GEM_FRAME_TYPE) return baseType || typeLine;
+  return typeLine || baseType;
+}
 
 /** 移除官方詞綴代碼前的 `stat.` 前綴（`stat.explicit.stat_xxx` → `explicit.stat_xxx`） */
 export const normalizeStatHash = (raw: string): string => {

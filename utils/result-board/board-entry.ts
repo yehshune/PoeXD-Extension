@@ -7,6 +7,7 @@ import { isValidPoeCdnImageUrl } from '@/utils/poe-cdn-url';
 import {
   readTradeItemModData,
   readTradeItemModLines,
+  resolveTradeItemTypeLine,
   unwrapItemMarkup,
   type TradeItemModRoll,
 } from '@/utils/trade-item-mods';
@@ -167,9 +168,18 @@ export function toBoardEntry(raw: TradeResultEntry, order: number): BoardEntry |
   const { item, listing } = raw;
   if (!isRecord(item) || !isRecord(listing)) return undefined;
   const seller = readSeller(listing.account);
+  const frameType =
+    typeof item.frameType === 'number' && Number.isFinite(item.frameType)
+      ? item.frameType
+      : undefined;
   const name = unwrapItemMarkup(text(item.name));
-  const baseType = unwrapItemMarkup(text(item.baseType));
-  const typeLine = unwrapItemMarkup(text(item.typeLine)) || baseType;
+  const rawBaseType = text(item.baseType);
+  const baseType = unwrapItemMarkup(rawBaseType);
+  const typeLine = resolveTradeItemTypeLine({
+    typeLine: text(item.typeLine),
+    baseType: rawBaseType,
+    frameType,
+  });
   if (!seller || (!name && !typeLine)) return undefined;
 
   const price = readPrice(listing.price);
@@ -182,10 +192,6 @@ export function toBoardEntry(raw: TradeResultEntry, order: number): BoardEntry |
   const { mods, modStats } = readMods(item);
   const { modTiers, modRolls } = readTradeItemModData(item);
   const indexedAt = readIndexedAt(listing.indexed);
-  const frameType =
-    typeof item.frameType === 'number' && Number.isFinite(item.frameType)
-      ? item.frameType
-      : undefined;
   const hideoutToken = listing.hideout_token;
   return {
     id: raw.id,
