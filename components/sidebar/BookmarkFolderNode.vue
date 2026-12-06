@@ -625,7 +625,7 @@ export default defineComponent({
   outline-offset: -2px;
   background-color: color-mix(in srgb, var(--primary) 20%, var(--muted)) !important;
 }
-.group-container.dragging-subtree-origin,
+.group-container.dragging-subtree-origin:not([data-dnd-dragging]),
 .group-container.dragging-subtree-descendant {
   opacity: 0.45;
   transition: opacity 150ms ease;

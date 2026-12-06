@@ -1,4 +1,13 @@
-import { getCurrentScope, nextTick, onScopeDispose, ref, toRaw, watch, type Ref } from 'vue';
+import {
+  getCurrentScope,
+  nextTick,
+  onScopeDispose,
+  readonly,
+  ref,
+  toRaw,
+  watch,
+  type Ref,
+} from 'vue';
 import {
   AutoScroller,
   Cursor,
@@ -7,15 +16,26 @@ import {
   Droppable,
   Feedback,
   PointerActivationConstraints,
-  PointerSensor,
   PreventSelection,
-  Scroller,
 } from '@dnd-kit/dom';
 import { Sortable, isSortable } from '@dnd-kit/dom/sortable';
 import type { Bookmark, BookmarkGroup } from '../bookmark-types';
 import type { BookmarkMutationIntent } from '../bookmark-model';
 import { scheduleAfterSortableDrop } from './useDragTrash';
-import { isPointInsideRect, shouldPreventDragActivation } from './useSortableTrashList';
+import {
+  CancellablePointerSensor,
+  SIDEBAR_DROP_ANIMATION,
+  SIDEBAR_SORTABLE_TRANSITION,
+  attachWindowEscapeCancel,
+  cancelActiveSidebarDrag,
+  createPendingDropQueue,
+  isPointInsideRect,
+  observeDropAnimationEnd,
+  resolveDragMovePoint,
+  scopeSidebarScroller,
+  shouldPreventDragActivation,
+  type Point2D,
+} from './dnd-kit-shared';
 import {
   getFolderDeleteImpact,
   isDirectlyDeletableEmptyFolder,
@@ -35,6 +55,26 @@ export interface BookmarkDragEntity {
   id: string;
 }
 
+type BookmarkDragData =
+  | { kind: 'bookmark'; bookmarkId: string; groupId: string }
+  | { kind: 'folder'; folderId: string };
+
+interface BookmarkWrapperData {
+  kind: 'bookmark-wrapper';
+  groupId: string;
+}
+
+function isBookmarkDragData(data: unknown): data is BookmarkDragData {
+  if (!data || typeof data !== 'object' || !('kind' in data)) return false;
+  const kind = (data as { kind?: unknown }).kind;
+  return kind === 'bookmark' || kind === 'folder';
+}
+
+function isBookmarkWrapperData(data: unknown): data is BookmarkWrapperData {
+  if (!data || typeof data !== 'object' || !('kind' in data)) return false;
+  return (data as { kind?: unknown }).kind === 'bookmark-wrapper';
+}
+
 export const FOLDER_DRAG_HANDLE_SELECTOR = '.folder-drag-handle';
 export const BOOKMARK_DRAG_FILTER_SELECTOR = 'input, button';
 
@@ -44,24 +84,13 @@ export const folderDragId = (folderId: string) => `folder:${folderId}`;
 
 const WRAPPER_COLLISION_PRIORITY_LOW = 1;
 
-const BOOKMARK_SORTABLE_TRANSITION = {
-  duration: 200,
-  easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
-  idle: false,
-} as const;
-
-const DROP_ANIMATION = {
-  duration: 180,
-  easing: 'ease',
-} as const;
-
 export interface BookmarkSortableOptions {
   bookmarks: Readonly<Ref<readonly Bookmark[]>>;
   groups: Readonly<Ref<readonly BookmarkGroup[]>>;
   listRenderKey: Ref<number>;
   isDragging: Readonly<Ref<boolean>>;
-  isOverTrash: Ref<boolean>;
-  trashZone?: Readonly<Ref<HTMLElement | null>>;
+  isOverTrash: Readonly<Ref<boolean>>;
+  updateTrashHoverFromPoint?: (point: Point2D | undefined) => void;
   beginDrag: (entity?: BookmarkDragEntity) => void;
   endDrag: () => void;
   execute: (intent: BookmarkMutationIntent) => Promise<boolean>;
@@ -368,14 +397,6 @@ type ActiveDragOrigin =
       element: HTMLElement | undefined;
     };
 
-class BookmarkPointerSensor extends PointerSensor {
-  cancel(event?: Event) {
-    this.handleCancel(
-      (event ?? new Event('cancel')) as Parameters<PointerSensor['handleCancel']>[0],
-    );
-  }
-}
-
 export function useBookmarkSortables(options: BookmarkSortableOptions) {
   const folderDraggableMap = new Map<HTMLElement, Draggable>();
   const wrapperDroppableMap = new Map<HTMLElement, Droppable>();
@@ -387,19 +408,13 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
   let activeContainerEl: HTMLElement | null = null;
   let hoverExpandTimer: ReturnType<typeof setTimeout> | null = null;
   let hoverExpandTargetId: string | null = null;
-  let pendingDragOverPoint: {
-    draggedFolderId: string;
-    clientX: number;
-    clientY: number;
-  } | null = null;
-  let dragOverFrameId: number | null = null;
   let activeDragOrigin: ActiveDragOrigin | null = null;
-  let lastDragPoint: { x: number; y: number } | undefined;
+  let lastDragPoint: Point2D | undefined;
   let suppressingDestroyStop = false;
-  let dropCleanupObserver: MutationObserver | null = null;
-  const disconnectDropCleanupObserver = () => {
-    dropCleanupObserver?.disconnect();
-    dropCleanupObserver = null;
+  let disconnectDropCleanupObserver: (() => void) | null = null;
+  const clearDropCleanupObserver = () => {
+    disconnectDropCleanupObserver?.();
+    disconnectDropCleanupObserver = null;
   };
 
   interface ActiveDropSessionHolder {
@@ -466,23 +481,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
   const transientIds = options.transientExpandedFolderIds ?? internalTransientExpanded;
 
   let disposed = false;
-  const pendingDropCancels = new Set<() => void>();
-  const cancelPendingDrops = () => {
-    for (const cancel of pendingDropCancels) {
-      cancel();
-    }
-    pendingDropCancels.clear();
-  };
-  const scheduleDropWork = (work: () => void | Promise<void>) => {
-    if (disposed) return;
-    let cancel: (() => void) | undefined;
-    cancel = scheduleAfterSortableDrop(() => {
-      if (cancel) pendingDropCancels.delete(cancel);
-      if (disposed) return;
-      return work();
-    });
-    pendingDropCancels.add(cancel);
-  };
+  const dropQueue = createPendingDropQueue(scheduleAfterSortableDrop, () => disposed);
 
   const hasContainerRef = options.containerRef !== undefined;
   const isEnabled = () => !disposed && (options.isDragEnabled ? options.isDragEnabled.value : true);
@@ -492,7 +491,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
 
   const manager = new DragDropManager({
     sensors: [
-      BookmarkPointerSensor.configure({
+      CancellablePointerSensor.configure({
         activationConstraints: (_event, source) => [
           new PointerActivationConstraints.Distance({
             value: source.type === 'folder' ? 3 : 5,
@@ -523,7 +522,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
       Cursor,
       Feedback.configure({
         feedback: 'clone',
-        dropAnimation: DROP_ANIMATION,
+        dropAnimation: SIDEBAR_DROP_ANIMATION,
       }),
       PreventSelection,
     ],
@@ -535,16 +534,11 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     },
   };
 
-  // 只允許自動捲動書籤清單的 viewport，避免冒泡捲動官方交易頁
-  const scroller = manager.registry.plugins.get(Scroller);
-  if (scroller) {
-    scroller.getScrollableElements = () => {
-      const container = getContainer();
-      if (!container || typeof (container as Element).querySelector !== 'function') return null;
-      const accordion = container.querySelector('.bookmark-accordion-list');
-      return accordion ? new Set([accordion]) : null;
-    };
-  }
+  scopeSidebarScroller(manager, () => {
+    const container = getContainer();
+    if (!container || typeof (container as Element).querySelector !== 'function') return null;
+    return container.querySelector('.bookmark-accordion-list');
+  });
 
   const clearHoverExpandTimer = () => {
     if (hoverExpandTimer) {
@@ -723,48 +717,6 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     }
   };
 
-  const cancelPendingDragOver = () => {
-    if (dragOverFrameId !== null && typeof cancelAnimationFrame === 'function') {
-      cancelAnimationFrame(dragOverFrameId);
-    }
-    dragOverFrameId = null;
-    pendingDragOverPoint = null;
-  };
-
-  /** 立即處理尚未執行的資料夾座標計算（drop 時需要以最後一個指標位置決定 intent） */
-  const flushPendingDragOver = () => {
-    const point = pendingDragOverPoint;
-    cancelPendingDragOver();
-    if (point) {
-      updateFolderDropIntentFromPoint(point.draggedFolderId, point.clientX, point.clientY);
-    }
-  };
-
-  const scheduleDragOverUpdate = (draggedFolderId: string, clientX: number, clientY: number) => {
-    pendingDragOverPoint = { draggedFolderId, clientX, clientY };
-    if (dragOverFrameId !== null) return;
-    if (typeof requestAnimationFrame !== 'function') {
-      flushPendingDragOver();
-      return;
-    }
-    dragOverFrameId = requestAnimationFrame(() => {
-      dragOverFrameId = null;
-      flushPendingDragOver();
-    });
-  };
-
-  const cancelActivePointerDrag = (event?: Event) => {
-    const pointerSensor = manager.registry.sensors.get(BookmarkPointerSensor);
-    if (pointerSensor) {
-      pointerSensor.cancel(event);
-      if (!manager.dragOperation.status.idle && !manager.dragOperation.controller?.signal.aborted) {
-        manager.actions.stop({ event, canceled: true });
-      }
-      return;
-    }
-    manager.actions.stop({ event, canceled: true });
-  };
-
   let removeEscapeCancelListener: (() => void) | null = null;
   const detachEscapeCancelListener = () => {
     removeEscapeCancelListener?.();
@@ -772,23 +724,11 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
   };
   const attachEscapeCancelListener = () => {
     detachEscapeCancelListener();
-    if (typeof window === 'undefined') return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (manager.dragOperation.status.idle) return;
-      e.preventDefault();
-      e.stopPropagation();
-      cancelActivePointerDrag(e);
-    };
-    window.addEventListener('keydown', onKeyDown, true);
-    removeEscapeCancelListener = () => {
-      window.removeEventListener('keydown', onKeyDown, true);
-    };
+    removeEscapeCancelListener = attachWindowEscapeCancel(manager);
   };
 
   const cleanupDragState = () => {
     detachEscapeCancelListener();
-    cancelPendingDragOver();
     clearHoverExpandTimer();
     transientIds.value.clear();
     activeDropSession = null;
@@ -834,8 +774,8 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
   };
 
   const destroy = () => {
-    cancelPendingDrops();
-    disconnectDropCleanupObserver();
+    dropQueue.cancelAll();
+    clearDropCleanupObserver();
     if (!manager.dragOperation.status.idle) {
       suppressingDestroyStop = true;
       try {
@@ -843,7 +783,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
         if (feedback) {
           feedback.dropAnimation = null;
         }
-        cancelActivePointerDrag();
+        cancelActiveSidebarDrag(manager);
       } finally {
         suppressingDestroyStop = false;
       }
@@ -852,9 +792,19 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     clearRegisteredEntities();
   };
 
+  const cancelRunningDropAnimations = async (draggedEl: Element | undefined) => {
+    if (!draggedEl || manager.dragOperation.status.idle) return;
+    if (typeof draggedEl.getAnimations === 'function') {
+      for (const anim of draggedEl.getAnimations()) {
+        anim.cancel();
+      }
+    }
+    await nextTick();
+  };
+
   const runSortableTransaction = async (
     performIntent?: () => Promise<boolean | void>,
-    txOptions: { remount?: boolean } = {},
+    txOptions: { remount?: boolean; draggedEl?: Element } = {},
   ) => {
     if (disposed) return;
     const shouldRemount = txOptions.remount ?? true;
@@ -870,11 +820,15 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
         intentSucceeded = await performIntent();
       }
       if (!shouldRemount && intentSucceeded === false && !disposed) {
+        await cancelRunningDropAnimations(txOptions.draggedEl);
+        if (disposed) return;
         clearRegisteredEntities();
         options.listRenderKey.value++;
       }
     } catch {
       if (!shouldRemount && !disposed) {
+        await cancelRunningDropAnimations(txOptions.draggedEl);
+        if (disposed) return;
         clearRegisteredEntities();
         options.listRenderKey.value++;
       }
@@ -885,14 +839,6 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
         await init();
       }
     }
-  };
-
-  const updateTrashHoverFromPoint = (point: { x: number; y: number } | undefined) => {
-    const trashEl = options.trashZone?.value;
-    if (!trashEl || !point) return;
-    const over = isPointInsideRect(point, trashEl.getBoundingClientRect());
-    options.isOverTrash.value = over;
-    trashEl.classList.toggle('drag-hover', over);
   };
 
   const moveBookmarkIntoWrapper = (
@@ -927,6 +873,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
 
   const unsubDragStart = manager.monitor.addEventListener('dragstart', (event) => {
     if (disposed) return;
+    clearDropCleanupObserver();
     const feedback = manager.registry.plugins.get(Feedback);
     if (feedback) {
       feedback.dropAnimation = undefined;
@@ -937,11 +884,10 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     lastDragPoint = event.operation.position.current
       ? { x: event.operation.position.current.x, y: event.operation.position.current.y }
       : undefined;
-    const data = source.data as Record<string, unknown> | undefined;
+    const data = isBookmarkDragData(source.data) ? source.data : undefined;
 
     if (data?.kind === 'bookmark') {
-      const bookmarkId = String(data.bookmarkId ?? '');
-      const sourceGroupId = String(data.groupId ?? '');
+      const { bookmarkId, groupId: sourceGroupId } = data;
       activeDragOrigin = {
         kind: 'bookmark',
         bookmarkId,
@@ -950,18 +896,21 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
       };
       attachEscapeCancelListener();
       options.beginDrag({ kind: 'bookmark', id: bookmarkId });
-      // 拖曳書籤開始後，無直屬書籤的父資料夾會展開 dropBookmarksHere，nextTick 刷新容器幾何
+      // 拖曳書籤開始後，無直屬書籤的父資料夾會展開 .compact-drop-zone，nextTick 同步刷新容器與下方書籤幾何
       void nextTick(() => {
         if (disposed || activeDragOrigin?.kind !== 'bookmark') return;
         for (const droppable of wrapperDroppableMap.values()) {
           droppable.refreshShape();
+        }
+        for (const sortable of bookmarkSortableMap.values()) {
+          sortable.refreshShape();
         }
       });
       return;
     }
 
     if (data?.kind === 'folder') {
-      const draggedFolderId = String(data.folderId ?? '');
+      const draggedFolderId = data.folderId;
       const folderEl = source.element as HTMLElement | undefined;
       activeDragOrigin = {
         kind: 'folder',
@@ -995,11 +944,12 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     if (!source || !target) return;
     if (
       isSortable(source) &&
-      (source.data as Record<string, unknown> | undefined)?.kind === 'bookmark' &&
+      isBookmarkDragData(source.data) &&
+      source.data.kind === 'bookmark' &&
       !isSortable(target) &&
-      (target.data as Record<string, unknown> | undefined)?.kind === 'bookmark-wrapper'
+      isBookmarkWrapperData(target.data)
     ) {
-      const targetGroupId = String((target.data as Record<string, unknown>).groupId ?? '');
+      const targetGroupId = target.data.groupId;
       const wrapperEl = target.element as HTMLElement | undefined;
       if (targetGroupId && wrapperEl) {
         moveBookmarkIntoWrapper(source.sortable, targetGroupId, wrapperEl);
@@ -1009,15 +959,12 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
 
   const unsubDragMove = manager.monitor.addEventListener('dragmove', (event) => {
     if (disposed || !activeDragOrigin) return;
-    const current = manager.dragOperation.position.current;
-    const nextPoint =
-      event.to ??
-      (event.by && current ? { x: current.x + event.by.x, y: current.y + event.by.y } : current);
+    const nextPoint = resolveDragMovePoint(manager, event);
     if (nextPoint) {
-      lastDragPoint = { x: nextPoint.x, y: nextPoint.y };
+      lastDragPoint = nextPoint;
     }
 
-    updateTrashHoverFromPoint(nextPoint);
+    options.updateTrashHoverFromPoint?.(nextPoint);
 
     if (activeDragOrigin.kind === 'folder' && nextPoint) {
       updateFolderDropIntentFromPoint(activeDragOrigin.folderId, nextPoint.x, nextPoint.y);
@@ -1026,7 +973,6 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
 
   const unsubDragEnd = manager.monitor.addEventListener('dragend', (event) => {
     if (disposed || suppressingDestroyStop) return;
-    flushPendingDragOver();
 
     const origin = activeDragOrigin;
     const source = event.operation.source;
@@ -1067,30 +1013,18 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
 
     // 若本次結束保留了 dropAnimation，在 Feedback 移除 data-dnd-dragging 回到 idle 後補跑一次 init 同步索引
     const draggedEl = source?.element;
-    if (
-      draggedEl &&
-      typeof MutationObserver !== 'undefined' &&
-      draggedEl.hasAttribute('data-dnd-dragging')
-    ) {
-      disconnectDropCleanupObserver();
-      dropCleanupObserver = new MutationObserver(() => {
-        if (!draggedEl.hasAttribute('data-dnd-dragging')) {
-          disconnectDropCleanupObserver();
-          if (!disposed && pendingSync) {
-            void init();
-          }
-        }
-      });
-      dropCleanupObserver.observe(draggedEl, {
-        attributes: true,
-        attributeFilter: ['data-dnd-dragging'],
-      });
-    }
+    clearDropCleanupObserver();
+    disconnectDropCleanupObserver = observeDropAnimationEnd(draggedEl, () => {
+      disconnectDropCleanupObserver = null;
+      if (!disposed && pendingSync) {
+        void init();
+      }
+    });
 
     if (!origin) return;
 
     if (canceled) {
-      scheduleDropWork(() => runSortableTransaction(undefined, { remount: true }));
+      dropQueue.enqueue(() => runSortableTransaction(undefined, { remount: true }));
       return;
     }
 
@@ -1100,7 +1034,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
       const newIndex = isSortable(source) ? source.index : undefined;
       const oldIndex = isSortable(source) ? source.initialIndex : undefined;
 
-      scheduleDropWork(async () => {
+      dropQueue.enqueue(async () => {
         if (droppedOverTrash) {
           if (origin.bookmarkId) {
             await runSortableTransaction(
@@ -1129,7 +1063,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
           const isCrossFolder = targetGroupId !== origin.sourceGroupId;
           await runSortableTransaction(
             () => options.execute({ type: 'reorder-bookmarks', placements }),
-            { remount: isCrossFolder },
+            { remount: isCrossFolder, draggedEl },
           );
         } else {
           await runSortableTransaction(undefined, { remount: true });
@@ -1140,7 +1074,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
 
     // Folder drop
     const folderId = origin.folderId;
-    scheduleDropWork(async () => {
+    dropQueue.enqueue(async () => {
       if (droppedOverTrash) {
         const group = options.groups.value.find((item) => item.id === folderId);
         if (folderId && group) {
@@ -1336,7 +1270,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
               group: groupId,
               index,
               element: rowEl,
-              transition: BOOKMARK_SORTABLE_TRANSITION,
+              transition: SIDEBAR_SORTABLE_TRANSITION,
               data: { kind: 'bookmark', bookmarkId, groupId },
             },
             manager,
@@ -1415,7 +1349,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     init,
     destroy,
     dispose,
-    isReconciling,
+    isReconciling: readonly(isReconciling),
     transientExpandedFolderIds: transientIds,
     manager,
   };

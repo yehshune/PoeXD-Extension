@@ -424,7 +424,6 @@ export default defineComponent({
 
     // 導入拖曳垃圾桶 Composable（trashZone 由 setTrashZoneRef 綁定並自動管理監聽與清理）
     const {
-      trashZone,
       setTrashZoneRef,
       isDragging,
       isOverTrash,
@@ -432,6 +431,7 @@ export default defineComponent({
       trashStyle,
       beginDrag,
       endDrag,
+      updateHoverFromPoint,
     }: DragTrashSession<BookmarkDragEntity> = useDragTrash('.bookmark-accordion-list');
 
     const isDraggingBookmark = computed(() => activeDragEntity.value?.kind === 'bookmark');
@@ -497,7 +497,7 @@ export default defineComponent({
       listRenderKey,
       isDragging,
       isOverTrash,
-      trashZone,
+      updateTrashHoverFromPoint: updateHoverFromPoint,
       beginDrag,
       endDrag,
       execute: workspace.execute,
@@ -669,20 +669,17 @@ export default defineComponent({
   outline: none !important;
 }
 
-/* 書籤項懸停在垃圾桶上方時收縮佔位符 (Bookmark row collapse) */
+/* 書籤項懸停在垃圾桶上方時隱藏佔位框（保留盒高避免觸發 Feedback ResizeObserver 壓扁 Top Layer 浮動卡片） */
 .bookmark-pane:has(.drag-trash-zone.drag-hover) :deep(.bookmark-row-item[data-dnd-placeholder]) {
   opacity: 0 !important;
   visibility: hidden !important;
-  height: 0 !important;
-  min-height: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  overflow: hidden !important;
+  outline: none !important;
 }
 
-/* 資料夾子樹懸停在垃圾桶上方時呈現 destructive preview (保留完整 layout footprint) */
+/* 資料夾子樹懸停在垃圾桶上方時呈現 destructive preview (保留完整 layout footprint，不影響 Top Layer 浮動卡片) */
 .bookmark-pane:has(.drag-trash-zone.drag-hover) :deep(.group-container[data-dnd-placeholder]),
-.bookmark-pane:has(.drag-trash-zone.drag-hover) :deep(.group-container.dragging-subtree-origin),
+.bookmark-pane:has(.drag-trash-zone.drag-hover)
+  :deep(.group-container.dragging-subtree-origin:not([data-dnd-dragging])),
 .bookmark-pane:has(.drag-trash-zone.drag-hover)
   :deep(.group-container.dragging-subtree-descendant) {
   opacity: 0.85 !important;
@@ -692,7 +689,7 @@ export default defineComponent({
 }
 
 .bookmark-pane:has(.drag-trash-zone.drag-hover)
-  :deep(.group-container.dragging-subtree-origin > .group-header-row),
+  :deep(.group-container.dragging-subtree-origin:not([data-dnd-dragging]) > .group-header-row),
 .bookmark-pane:has(.drag-trash-zone.drag-hover)
   :deep(.group-container.dragging-subtree-descendant > .group-header-row) {
   border-left-color: var(--destructive) !important;

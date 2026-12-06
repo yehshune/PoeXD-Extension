@@ -39,7 +39,7 @@ describe('Issue #62: Scoped CSS :deep(), search collapse debounce, and TierDropd
       '.bookmark-pane[data-v-pane]:has(.drag-trash-zone.drag-hover) .bookmark-row-item[data-dnd-placeholder]',
     );
     expect(paneCss).toMatch(
-      /\.bookmark-pane\[data-v-pane\]:has\(\.drag-trash-zone\.drag-hover\)\s+\.group-container\.dragging-subtree-origin > \.group-header-row/,
+      /\.bookmark-pane\[data-v-pane\]:has\(\.drag-trash-zone\.drag-hover\)\s+\.group-container\.dragging-subtree-origin:not\(\[data-dnd-dragging\]\) > \.group-header-row/,
     );
     expect(paneCss).not.toContain('.bookmark-row-item[data-dnd-placeholder][data-v-pane]');
     expect(paneCss).not.toContain('.group-header-row[data-v-pane]');

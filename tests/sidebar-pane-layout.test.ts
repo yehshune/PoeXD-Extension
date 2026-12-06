@@ -13,7 +13,6 @@ import {
   NON_DENSITY_INVARIANTS,
   createUiRuntimeTokenValues,
 } from '@/lib/tokens';
-import Sortable from 'sortablejs';
 import {
   createInMemorySearchRecordStorage,
   createSearchRecordModule,
@@ -21,12 +20,6 @@ import {
 import { calcPixelSnapMargin } from '@/utils/scroll-pixel-snap';
 
 let currentSearchModule = createSearchRecordModule(createInMemorySearchRecordStorage());
-
-vi.mock('sortablejs', () => ({
-  default: {
-    create: vi.fn(() => ({ destroy: vi.fn(), option: vi.fn() })),
-  },
-}));
 
 const mockChromeStorageData: Record<string, any> = {};
 (globalThis as any).chrome = {

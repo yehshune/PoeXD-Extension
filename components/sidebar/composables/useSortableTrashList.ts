@@ -5,114 +5,52 @@ import {
   onMounted,
   onScopeDispose,
   onUnmounted,
+  readonly,
   watch,
   type ComputedRef,
+  type DeepReadonly,
   type Ref,
 } from 'vue';
-import type SortableJS from 'sortablejs';
 import {
   AutoScroller,
   Cursor,
   DragDropManager,
   Feedback,
   PointerActivationConstraints,
-  PointerSensor,
   PreventSelection,
-  Scroller,
 } from '@dnd-kit/dom';
 import { Sortable, isSortable } from '@dnd-kit/dom/sortable';
+import {
+  CancellablePointerSensor,
+  SIDEBAR_DROP_ANIMATION,
+  SIDEBAR_SORTABLE_TRANSITION,
+  attachWindowEscapeCancel,
+  cancelActiveSidebarDrag,
+  createPendingDropQueue,
+  isPointInsideRect,
+  observeDropAnimationEnd,
+  resolveDragMovePoint,
+  scopeSidebarScroller,
+  shouldPreventDragActivation,
+  type Point2D,
+  type ScheduleDropFn,
+} from './dnd-kit-shared';
 import { scheduleAfterSortableDrop, useDragTrash } from './useDragTrash';
 
-type SidebarDragScrollOptions = Pick<
-  SortableJS.Options,
-  'scroll' | 'forceAutoScrollFallback' | 'scrollSensitivity' | 'scrollSpeed' | 'bubbleScroll'
->;
+export { isPointInsideRect, shouldPreventDragActivation, type Point2D, type ScheduleDropFn };
 
 /**
- * 側邊欄清單拖曳時靠近上下邊緣自動捲動的 SortableJS 設定（供尚未遷移的 BookmarkPane 使用）。
- * 側邊欄在 shadow root 內，瀏覽器原生的拖曳自動捲動不會作用，因此強制使用 Sortable 的 fallback，
- * 並指定實際捲動的 viewport，避免冒泡去捲動官方頁面。
+ * 依拖曳起訖索引回傳重新排序後的 ID 陣列（純函式）。
  */
-export function createSidebarDragScrollOptions(
-  scrollEl: HTMLElement | null,
-): SidebarDragScrollOptions {
-  return {
-    scroll: scrollEl ?? undefined,
-    forceAutoScrollFallback: true,
-    scrollSensitivity: 48,
-    scrollSpeed: 20,
-    bubbleScroll: false,
-  };
-}
-
-/**
- * 依拖曳結果把 id 從 from 位置移到 to 位置，回傳新陣列（不修改輸入）。
- * 索引超出範圍或位置不變時回傳原順序的複本。
- */
-export function moveListId(ids: readonly string[], from: number, to: number): string[] {
-  const inRange = (i: number) => Number.isInteger(i) && i >= 0 && i < ids.length;
-  if (!inRange(from) || !inRange(to) || from === to) return [...ids];
-  const without = ids.filter((_, i) => i !== from);
-  return [...without.slice(0, to), ids[from], ...without.slice(to)];
-}
-
-export interface Point2D {
-  x: number;
-  y: number;
-}
-
-export function isPointInsideRect(
-  point: Point2D,
-  rect: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>,
-): boolean {
-  if (rect.right <= rect.left || rect.bottom <= rect.top) return false;
-  return (
-    point.x >= rect.left && point.x <= rect.right && point.y >= rect.top && point.y <= rect.bottom
-  );
-}
-
-function resolveEventTargetElement(event: Event): Element | null {
-  if (typeof event.composedPath === 'function') {
-    const first = event.composedPath()[0];
-    if (first instanceof Element) return first;
+export function moveListId(ids: readonly string[], fromIndex: number, toIndex: number): string[] {
+  const next = [...ids];
+  if (fromIndex < 0 || fromIndex >= next.length || toIndex < 0 || toIndex >= next.length) {
+    return next;
   }
-  return event.target instanceof Element ? event.target : null;
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
 }
-
-function matchesWithinBoundary(target: Element, selector: string, boundary: Element): boolean {
-  let current: Element | null = target;
-  while (current) {
-    if (typeof current.matches === 'function' && current.matches(selector)) {
-      return true;
-    }
-    if (current === boundary) break;
-    current = current.parentElement;
-  }
-  return false;
-}
-
-/**
- * 判斷 pointerdown 是否應阻止開始拖曳（穿透 Shadow DOM `composedPath` 並限定在單一項目邊界內）。
- */
-export function shouldPreventDragActivation(
-  event: Event,
-  sourceElement: Element | undefined,
-  handleSelector?: string,
-  filterSelector?: string,
-): boolean {
-  if (!sourceElement) return true;
-  const target = resolveEventTargetElement(event);
-  if (!target) return false;
-  if (filterSelector && matchesWithinBoundary(target, filterSelector, sourceElement)) {
-    return true;
-  }
-  if (handleSelector && !matchesWithinBoundary(target, handleSelector, sourceElement)) {
-    return true;
-  }
-  return false;
-}
-
-export type ScheduleDropFn = (work: () => void | Promise<void>) => (() => void) | void;
 
 export interface SortableTrashListOptions {
   listRef: Readonly<Ref<HTMLElement | null>>;
@@ -131,32 +69,20 @@ export interface SortableTrashListOptions {
 
 export interface SortableTrashListSession {
   setTrashZoneRef: (target: unknown) => void;
-  isDragging: Ref<boolean>;
-  isOverTrash: Ref<boolean>;
+  isDragging: DeepReadonly<Ref<boolean>>;
+  isOverTrash: DeepReadonly<Ref<boolean>>;
   trashStyle: ComputedRef<Record<string, string>>;
   dispose: () => void;
   /** 供整合測試檢視或驅動底層 @dnd-kit/dom 管理器。 */
   manager: DragDropManager;
 }
 
-const SORTABLE_TRANSITION = {
-  duration: 200,
-  easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
-  idle: false,
-} as const;
-
-const DROP_ANIMATION = {
-  duration: 200,
-  easing: 'ease',
-} as const;
-
 export function useSortableTrashList(options: SortableTrashListOptions): SortableTrashListSession {
-  const scheduleDrop: ScheduleDropFn = options.scheduleDrop ?? scheduleAfterSortableDrop;
   const dragTrash = useDragTrash(options.scrollSelector);
 
   const manager = new DragDropManager({
     sensors: [
-      PointerSensor.configure({
+      CancellablePointerSensor.configure({
         activationConstraints: [new PointerActivationConstraints.Distance({ value: 5 })],
         preventActivation: (event, source) =>
           shouldPreventDragActivation(event, source.element, options.handle, options.filter),
@@ -169,7 +95,7 @@ export function useSortableTrashList(options: SortableTrashListOptions): Sortabl
       Cursor,
       Feedback.configure({
         feedback: 'clone',
-        dropAnimation: DROP_ANIMATION,
+        dropAnimation: SIDEBAR_DROP_ANIMATION,
       }),
       PreventSelection,
     ],
@@ -181,42 +107,32 @@ export function useSortableTrashList(options: SortableTrashListOptions): Sortabl
     },
   };
 
-  // 只允許自動捲動側邊欄清單本身的 scroll container，避免靠近上下緣時捲動到官方頁面
-  const scroller = manager.registry.plugins.get(Scroller);
-  if (scroller) {
-    scroller.getScrollableElements = () => {
-      const scrollEl = options.listRef.value?.closest<HTMLElement>(options.scrollSelector);
-      return scrollEl ? new Set([scrollEl]) : null;
-    };
-  }
+  scopeSidebarScroller(manager, () =>
+    options.listRef.value?.closest<HTMLElement>(options.scrollSelector),
+  );
 
   const sortableMap = new Map<HTMLElement, Sortable>();
-  const pendingDropCancels = new Set<() => void>();
   let listObserver: MutationObserver | null = null;
   let observedListEl: HTMLElement | null = null;
+  let disconnectDropEndObserver: (() => void) | null = null;
+  let removeEscapeCancel: (() => void) | null = null;
   let disposed = false;
   let pendingSync = false;
   let syncQueued = false;
 
-  const cancelPendingDrops = () => {
-    for (const cancel of pendingDropCancels) {
-      cancel();
-    }
-    pendingDropCancels.clear();
+  const dropQueue = createPendingDropQueue(
+    options.scheduleDrop ?? scheduleAfterSortableDrop,
+    () => disposed,
+  );
+
+  const clearDropEndObserver = () => {
+    disconnectDropEndObserver?.();
+    disconnectDropEndObserver = null;
   };
 
-  const enqueueDropWork = (work: () => void | Promise<void>) => {
-    if (disposed) return;
-    let cancel: (() => void) | undefined;
-    const maybeCancel = scheduleDrop(() => {
-      if (cancel) pendingDropCancels.delete(cancel);
-      if (disposed) return;
-      return work();
-    });
-    if (typeof maybeCancel === 'function') {
-      cancel = maybeCancel;
-      pendingDropCancels.add(maybeCancel);
-    }
+  const clearEscapeCancel = () => {
+    removeEscapeCancel?.();
+    removeEscapeCancel = null;
   };
 
   const destroySortables = () => {
@@ -230,18 +146,6 @@ export function useSortableTrashList(options: SortableTrashListOptions): Sortabl
     listObserver?.disconnect();
     listObserver = null;
     observedListEl = null;
-  };
-
-  const updateTrashHover = (point: Point2D | undefined) => {
-    const trashEl = dragTrash.trashZone.value;
-    if (!trashEl || !point) {
-      dragTrash.isOverTrash.value = false;
-      trashEl?.classList.remove('drag-hover');
-      return;
-    }
-    const over = isPointInsideRect(point, trashEl.getBoundingClientRect());
-    dragTrash.isOverTrash.value = over;
-    trashEl.classList.toggle('drag-hover', over);
   };
 
   const syncItems = () => {
@@ -309,7 +213,7 @@ export function useSortableTrashList(options: SortableTrashListOptions): Sortabl
             index,
             element: el,
             disabled,
-            transition: SORTABLE_TRANSITION,
+            transition: SIDEBAR_SORTABLE_TRANSITION,
           },
           manager,
         );
@@ -330,32 +234,32 @@ export function useSortableTrashList(options: SortableTrashListOptions): Sortabl
 
   const unsubDragStart = manager.monitor.addEventListener('dragstart', () => {
     if (disposed) return;
+    clearDropEndObserver();
     const feedback = manager.registry.plugins.get(Feedback);
     if (feedback) {
       feedback.dropAnimation = undefined;
     }
+    clearEscapeCancel();
+    removeEscapeCancel = attachWindowEscapeCancel(manager);
     dragTrash.beginDrag();
   });
 
   const unsubDragMove = manager.monitor.addEventListener('dragmove', (event) => {
     if (disposed || !dragTrash.isDragging.value) return;
-    const current = manager.dragOperation.position.current;
-    const nextPoint =
-      event.to ??
-      (event.by && current ? { x: current.x + event.by.x, y: current.y + event.by.y } : current);
-    updateTrashHover(nextPoint);
+    dragTrash.updateHoverFromPoint(resolveDragMovePoint(manager, event));
   });
 
   const unsubDragEnd = manager.monitor.addEventListener('dragend', (event) => {
     if (disposed) return;
+    clearEscapeCancel();
     const droppedOverTrash = dragTrash.isOverTrash.value;
-    const canceled = event.canceled;
+    const canceled = Boolean(event.canceled);
     const source = event.operation.source;
     const itemId = source ? String(source.id) : undefined;
     const oldIndex = isSortable(source) ? source.initialIndex : undefined;
     const newIndex = isSortable(source) ? source.index : undefined;
 
-    if (droppedOverTrash && !canceled) {
+    if (canceled || droppedOverTrash) {
       const feedback = manager.registry.plugins.get(Feedback);
       if (feedback) {
         feedback.dropAnimation = null;
@@ -365,8 +269,16 @@ export function useSortableTrashList(options: SortableTrashListOptions): Sortabl
     dragTrash.endDrag();
     pendingSync = true;
 
+    clearDropEndObserver();
+    disconnectDropEndObserver = observeDropAnimationEnd(source?.element, () => {
+      disconnectDropEndObserver = null;
+      if (!disposed && pendingSync) {
+        scheduleSync();
+      }
+    });
+
     const ids = options.getOrderedIds();
-    enqueueDropWork(async () => {
+    dropQueue.enqueue(async () => {
       try {
         if (canceled) return;
         if (droppedOverTrash) {
@@ -400,7 +312,12 @@ export function useSortableTrashList(options: SortableTrashListOptions): Sortabl
   const dispose = () => {
     if (disposed) return;
     disposed = true;
-    cancelPendingDrops();
+    clearEscapeCancel();
+    clearDropEndObserver();
+    dropQueue.cancelAll();
+    if (!manager.dragOperation.status.idle) {
+      cancelActiveSidebarDrag(manager);
+    }
     stopCanDragWatch();
     stopListWatch();
     unsubDragStart();
@@ -424,8 +341,8 @@ export function useSortableTrashList(options: SortableTrashListOptions): Sortabl
 
   return {
     setTrashZoneRef: dragTrash.setTrashZoneRef,
-    isDragging: dragTrash.isDragging,
-    isOverTrash: dragTrash.isOverTrash,
+    isDragging: readonly(dragTrash.isDragging),
+    isOverTrash: readonly(dragTrash.isOverTrash),
     trashStyle: dragTrash.trashStyle,
     dispose,
     manager,

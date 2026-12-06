@@ -23,6 +23,7 @@ export interface DragTrashSession<TEntity = unknown> {
   trashStyle: ComputedRef<Record<string, string>>;
   beginDrag: (entity?: TEntity) => void;
   endDrag: () => void;
+  updateHoverFromPoint: (point: { x: number; y: number } | undefined) => void;
   dispose: () => void;
 }
 
@@ -225,6 +226,25 @@ export function useDragTrash<TEntity = unknown>(
     enableDragScrollBlock();
   };
 
+  const updateHoverFromPoint = (point: { x: number; y: number } | undefined) => {
+    const trashEl = trashZone.value;
+    if (!trashEl || !point) {
+      isOverTrash.value = false;
+      trashEl?.classList.remove('drag-hover');
+      return;
+    }
+    const rect = trashEl.getBoundingClientRect();
+    const over =
+      rect.right > rect.left &&
+      rect.bottom > rect.top &&
+      point.x >= rect.left &&
+      point.x <= rect.right &&
+      point.y >= rect.top &&
+      point.y <= rect.bottom;
+    isOverTrash.value = over;
+    trashEl.classList.toggle('drag-hover', over);
+  };
+
   const endDrag = () => {
     if (trashZone.value) {
       hideDragTrash(trashZone.value);
@@ -257,6 +277,7 @@ export function useDragTrash<TEntity = unknown>(
     trashStyle,
     beginDrag,
     endDrag,
+    updateHoverFromPoint,
     dispose,
   };
 }

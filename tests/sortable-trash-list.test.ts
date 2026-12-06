@@ -547,5 +547,32 @@ describe('useSortableTrashList (@dnd-kit/dom)', () => {
     expect(templateCss).toMatch(
       /\.stat-group-template-pane\[data-v-tpl\]:has\(\.drag-trash-zone\.drag-hover\)\s+\.template-row-item\[data-dnd-placeholder\]/,
     );
+    expect(pinnedCss).not.toContain('height: 0');
+    expect(templateCss).not.toContain('height: 0');
+  });
+
+  it('cancels active drag on window Escape without mutating order and keeps entities draggable', async () => {
+    const { session, onReorder, onTrashDrop } = createTestSession(['a', 'b', 'c']);
+
+    await startDrag(session, 'a');
+    expect(session.isDragging.value).toBe(true);
+
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        code: 'Escape',
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await flushDnd();
+
+    expect(session.isDragging.value).toBe(false);
+    expect(session.manager.dragOperation.status.idle).toBe(true);
+    expect(onReorder).not.toHaveBeenCalled();
+    expect(onTrashDrop).not.toHaveBeenCalled();
+    expect(draggableCount(session)).toBe(3);
+
+    session.dispose();
   });
 });

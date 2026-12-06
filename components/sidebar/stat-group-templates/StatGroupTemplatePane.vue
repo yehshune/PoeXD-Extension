@@ -389,13 +389,11 @@ onMounted(async () => {
   box-shadow: var(--shadow-lg);
 }
 
-/* 懸停在垃圾桶上方時收縮佔位，預告刪除後的清單 */
+/* 懸停在垃圾桶上方時隱藏佔位框（保留盒高避免觸發 Feedback ResizeObserver 壓扁 Top Layer 浮動卡片） */
 .stat-group-template-pane:has(.drag-trash-zone.drag-hover)
   :deep(.template-row-item[data-dnd-placeholder]) {
-  visibility: hidden;
-  height: 0;
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  outline: none !important;
 }
 </style>

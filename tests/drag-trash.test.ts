@@ -310,16 +310,17 @@ describe('drag trash lifecycle', () => {
   it('differentiates folder and bookmark drag placeholder rules on trash hover to preserve folder layout footprint and present destructive preview', () => {
     const bookmarkPaneSource = readFileSync('components/sidebar/BookmarkPane.vue', 'utf8');
 
-    // 1. Bookmark row collapses on trash hover to preserve existing bookmark DnD UX
+    // 1. Bookmark row hides placeholder on trash hover WITHOUT collapsing height: 0
+    // (preserves Feedback ResizeObserver geometry so the floating Top Layer card is never crushed)
     const bookmarkCollapseMatch = bookmarkPaneSource.match(
       /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)\s+:deep\(\.bookmark-row-item\[data-dnd-placeholder\]\)\s*\{([^}]+)\}/,
     );
     expect(bookmarkCollapseMatch).toBeTruthy();
     const bookmarkRule = bookmarkCollapseMatch![1];
-    expect(bookmarkRule).toContain('height: 0 !important;');
-    expect(bookmarkRule).toContain('min-height: 0 !important;');
-    expect(bookmarkRule).toContain('margin: 0 !important;');
-    expect(bookmarkRule).toContain('padding: 0 !important;');
+    expect(bookmarkRule).toContain('opacity: 0 !important;');
+    expect(bookmarkRule).toContain('visibility: hidden !important;');
+    expect(bookmarkRule).toContain('outline: none !important;');
+    expect(bookmarkRule).not.toContain('height: 0');
 
     // 2. Folder row strictly preserves layout footprint and applies destructive preview tokens without visibility:hidden
     const folderGhostMatch = bookmarkPaneSource.match(
@@ -335,9 +336,9 @@ describe('drag trash lifecycle', () => {
     expect(folderRule).not.toContain('margin: 0');
     expect(folderRule).not.toContain('padding: 0');
 
-    // 3. Subtree descendants and origin receive destructive header rail
+    // 3. Subtree descendants and in-place origin (excluding floating Top Layer card) receive destructive header rail
     expect(bookmarkPaneSource).toMatch(
-      /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)[\s\S]*?:deep\(\.group-container\.dragging-subtree-origin\s*>\s*\.group-header-row\)/,
+      /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)[\s\S]*?:deep\(\.group-container\.dragging-subtree-origin:not\(\[data-dnd-dragging\]\)\s*>\s*\.group-header-row\)/,
     );
     expect(bookmarkPaneSource).toMatch(
       /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)[\s\S]*?:deep\(\.group-container\.dragging-subtree-descendant\s*>\s*\.group-header-row\)/,
