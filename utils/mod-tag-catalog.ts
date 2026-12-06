@@ -179,6 +179,21 @@ export function dispatchModTagClick(
   onInclude(tag);
 }
 
+/** 產生該詞綴實際命中的標籤鍵值，供 v-memo 與標籤寬度重測範圍化使用 */
+export function formatMatchedModTagsKey(
+  tags: readonly string[] | undefined,
+  activeSet: ReadonlySet<string>,
+): string {
+  if (activeSet.size === 0 || !tags?.length) return '';
+  let key = '';
+  for (const tag of tags) {
+    if (activeSet.has(tag)) {
+      key = key ? `${key},${tag}` : tag;
+    }
+  }
+  return key;
+}
+
 /** 判斷詞綴是否符合已選（包含／排除）標籤條件 */
 export function modMatchesSelectedTags(
   mod: Pick<ModGroup, 'tags'>,

@@ -4,11 +4,14 @@ type ResizeCallback = (entry: ResizeObserverEntry) => void;
 
 /** 數百個詞綴列共用一個 ResizeObserver，避免每列各自建立 observer */
 let sharedObserver: ResizeObserver | null = null;
+let sharedObserverCtor: typeof ResizeObserver | null = null;
 const callbacks = new WeakMap<Element, ResizeCallback>();
 
 const getObserver = (): ResizeObserver | null => {
   if (typeof ResizeObserver === 'undefined') return null;
-  if (!sharedObserver) {
+  if (!sharedObserver || sharedObserverCtor !== ResizeObserver) {
+    sharedObserver?.disconnect();
+    sharedObserverCtor = ResizeObserver;
     sharedObserver = new ResizeObserver((entries) => {
       for (const entry of entries) callbacks.get(entry.target)?.(entry);
     });

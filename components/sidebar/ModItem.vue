@@ -56,9 +56,7 @@
           >
           <span
             class="mod-name text-[length:var(--pxd-font-body)] text-foreground group-hover/mod-row:text-accent-foreground break-all whitespace-pre-line leading-[1.25]"
-            ><template
-              v-for="(segment, idx) in getHighlightSegments(mod.displayTemplate || mod.key)"
-              :key="idx"
+            ><template v-for="(segment, idx) in modNameSegments" :key="idx"
               ><mark v-if="segment.highlighted" class="mod-search-highlight">{{
                 segment.text
               }}</mark
@@ -233,9 +231,7 @@
           >
           <span
             class="tier-desc text-[length:var(--pxd-font-secondary)] text-muted-foreground group-hover/tier-row:text-accent-foreground flex-1 break-all whitespace-pre-line leading-[1.2]"
-            ><template
-              v-for="(segment, idx) in getHighlightSegments(tier.displayKey || tier.key)"
-              :key="idx"
+            ><template v-for="(segment, segIdx) in tierHighlightSegments[idx]" :key="segIdx"
               ><mark v-if="segment.highlighted" class="mod-search-highlight">{{
                 segment.text
               }}</mark
@@ -287,7 +283,15 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, nextTick, onMounted, ref, watch, type PropType } from 'vue';
+import {
+  computed,
+  defineComponent,
+  nextTick,
+  shallowRef,
+  useTemplateRef,
+  watch,
+  type PropType,
+} from 'vue';
 import type { ModGroup, ModTier } from './types';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
@@ -297,6 +301,7 @@ import { t } from '@/utils/i18n';
 import { formatAffixDisplayText } from '@/utils/affix-lexicon';
 import {
   dispatchModTagClick,
+  formatMatchedModTagsKey,
   getModTagLabel,
   getModTagTone,
   orderDisplayModTags,
@@ -309,6 +314,66 @@ import { useSharedResizeObserver } from './composables/useSharedResizeObserver';
 const OVERFLOW_CHIP_ESTIMATED_WIDTH = 26;
 /** 子像素寬度誤差容忍（px） */
 const SUBPIXEL_TOLERANCE = 0.5;
+
+interface HighlightSegment {
+  text: string;
+  highlighted: boolean;
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function compileHighlightRegex(rawQuery: string | undefined): RegExp | null {
+  const query = rawQuery?.trim() ?? '';
+  if (!query) return null;
+  const tokens = query
+    .split(/\s+/)
+    .map((token) => token.trim())
+    .filter(Boolean);
+  if (tokens.length === 0) return null;
+  const pattern = tokens.map(escapeRegExp).join('|');
+  if (!pattern) return null;
+  try {
+    return new RegExp(pattern, 'gi');
+  } catch {
+    return null;
+  }
+}
+
+function splitHighlightSegments(rawText: string, regex: RegExp | null): HighlightSegment[] {
+  const text = formatAffixDisplayText(rawText);
+  if (!text) return [];
+  if (!regex) return [{ text, highlighted: false }];
+
+  const segments: HighlightSegment[] = [];
+  let lastIndex = 0;
+
+  for (const match of text.matchAll(regex)) {
+    if (match[0].length === 0) continue;
+    const matchIndex = match.index ?? 0;
+    if (matchIndex > lastIndex) {
+      segments.push({
+        text: text.slice(lastIndex, matchIndex),
+        highlighted: false,
+      });
+    }
+    segments.push({
+      text: match[0],
+      highlighted: true,
+    });
+    lastIndex = matchIndex + match[0].length;
+  }
+
+  if (lastIndex < text.length) {
+    segments.push({
+      text: text.slice(lastIndex),
+      highlighted: false,
+    });
+  }
+
+  return segments.length > 0 ? segments : [{ text, highlighted: false }];
+}
 
 export default defineComponent({
   name: 'ModItem',
@@ -388,67 +453,19 @@ export default defineComponent({
     'toggle-exclude-tag',
   ],
   setup(props, { emit }) {
-    interface HighlightSegment {
-      text: string;
-      highlighted: boolean;
-    }
+    const highlightRegex = computed(() => compileHighlightRegex(props.searchQuery));
 
-    const escapeRegExp = (str: string) => {
-      return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    };
+    const modNameSegments = computed(() =>
+      splitHighlightSegments(props.mod.displayTemplate || props.mod.key, highlightRegex.value),
+    );
 
-    const getHighlightSegments = (rawText: string): HighlightSegment[] => {
-      const text = formatAffixDisplayText(rawText);
-      if (!text) return [];
-
-      const query = props.searchQuery?.trim();
-      if (!query) return [{ text, highlighted: false }];
-
-      const tokens = query
-        .split(/\s+/)
-        .map((t) => t.trim())
-        .filter(Boolean);
-      if (tokens.length === 0) return [{ text, highlighted: false }];
-
-      const pattern = tokens.map((t) => escapeRegExp(t)).join('|');
-      if (!pattern) return [{ text, highlighted: false }];
-
-      try {
-        const regex = new RegExp(pattern, 'gi');
-        const segments: HighlightSegment[] = [];
-        let lastIndex = 0;
-        let match: RegExpExecArray | null;
-
-        while ((match = regex.exec(text)) !== null) {
-          if (match[0].length === 0) {
-            regex.lastIndex++;
-            continue;
-          }
-          if (match.index > lastIndex) {
-            segments.push({
-              text: text.slice(lastIndex, match.index),
-              highlighted: false,
-            });
-          }
-          segments.push({
-            text: match[0],
-            highlighted: true,
-          });
-          lastIndex = regex.lastIndex;
-        }
-
-        if (lastIndex < text.length) {
-          segments.push({
-            text: text.slice(lastIndex),
-            highlighted: false,
-          });
-        }
-
-        return segments.length > 0 ? segments : [{ text, highlighted: false }];
-      } catch {
-        return [{ text, highlighted: false }];
-      }
-    };
+    const tierHighlightSegments = computed(() =>
+      props.isExpanded && props.mod.tiers
+        ? props.mod.tiers.map((tier) =>
+            splitHighlightSegments(tier.displayKey || tier.key, highlightRegex.value),
+          )
+        : [],
+    );
 
     const hasOfficialId = computed(() => {
       return Boolean(props.mod.officialId || (props.mod.ids && props.mod.ids.length > 0));
@@ -502,10 +519,18 @@ export default defineComponent({
     };
 
     const allDisplayTags = computed(() => orderDisplayModTags(props.mod.tags));
+    const selectedTagSet = computed(() => new Set(props.selectedTags ?? []));
+    const excludedTagSet = computed(() => new Set(props.excludedTags ?? []));
+    const relevantSelectedTagsKey = computed(() =>
+      formatMatchedModTagsKey(allDisplayTags.value, selectedTagSet.value),
+    );
+    const relevantExcludedTagsKey = computed(() =>
+      formatMatchedModTagsKey(allDisplayTags.value, excludedTagSet.value),
+    );
     const getTagLabel = getModTagLabel;
     const getTagTone = getModTagTone;
-    const isTagActive = (tag: string) => Boolean(props.selectedTags?.includes(tag));
-    const isTagExcluded = (tag: string) => Boolean(props.excludedTags?.includes(tag));
+    const isTagActive = (tag: string) => selectedTagSet.value.has(tag);
+    const isTagExcluded = (tag: string) => excludedTagSet.value.has(tag);
     const handleTagClick = (event: MouseEvent, tag: string) => {
       dispatchModTagClick(
         event,
@@ -519,10 +544,10 @@ export default defineComponent({
     const showInlineTags = computed(
       () => props.showModTags && !props.isExpanded && allDisplayTags.value.length > 0,
     );
-    const mainZoneRef = ref<HTMLElement | null>(null);
-    const inlineTagsRef = ref<HTMLElement | null>(null);
-    const overflowChipRef = ref<HTMLElement | null>(null);
-    const hiddenTagCount = ref(0);
+    const mainZoneRef = useTemplateRef<HTMLElement>('mainZoneRef');
+    const inlineTagsRef = useTemplateRef<HTMLElement>('inlineTagsRef');
+    const overflowChipRef = useTemplateRef<HTMLElement>('overflowChipRef');
+    const hiddenTagCount = shallowRef(0);
 
     let lastObservedWidth = -1;
     let measureToken = 0;
@@ -600,14 +625,25 @@ export default defineComponent({
       measureHiddenTags();
     });
     watch(
-      () => [showInlineTags.value, allDisplayTags.value, props.selectedTags, props.excludedTags],
-      () => {
-        if (!showInlineTags.value) lastObservedWidth = -1;
+      () =>
+        [
+          showInlineTags.value,
+          allDisplayTags.value,
+          relevantSelectedTagsKey.value,
+          relevantExcludedTagsKey.value,
+        ] as const,
+      ([inline], prev) => {
+        if (!inline) {
+          lastObservedWidth = -1;
+          hiddenTagCount.value = 0;
+          return;
+        }
+        // 首次顯示或由隱藏轉顯示時交由 useSharedResizeObserver 的首次回呼量測，避免同步 reflow 重複觸發
+        if (!prev?.[0] && typeof ResizeObserver !== 'undefined') return;
         measureHiddenTags();
       },
-      { flush: 'post' },
+      { immediate: true, flush: 'post' },
     );
-    onMounted(measureHiddenTags);
 
     const hiddenTagsTitle = computed(() => {
       const count = hiddenTagCount.value;
@@ -631,7 +667,8 @@ export default defineComponent({
 
     return {
       t,
-      getHighlightSegments,
+      modNameSegments,
+      tierHighlightSegments,
       hasOfficialId,
       tierHasOfficialId,
       isTierItemLevelLocked,
@@ -648,9 +685,6 @@ export default defineComponent({
       isTagExcluded,
       handleTagClick,
       showInlineTags,
-      mainZoneRef,
-      inlineTagsRef,
-      overflowChipRef,
       hiddenTagCount,
       hiddenTagsTitle,
       hasMutexConflict,

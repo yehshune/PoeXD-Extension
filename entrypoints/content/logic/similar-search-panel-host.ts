@@ -4,7 +4,7 @@
  * - 支援透過標題列自由拖曳並限制在視窗範圍內，拖離後可一鍵貼回側邊欄旁。
  * - 樣式與主題跟提示框（toast-host.ts）同一套做法。
  */
-import { createApp, h, shallowRef, watch, type App } from 'vue';
+import { computed, createApp, h, shallowRef, watch, type App } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import SimilarSearchPanel from '@/components/similar-search/SimilarSearchPanel.vue';
 import { applyThemeToHost, type ThemeOverridesInput } from '@/lib/theme/theme-runtime';
@@ -312,16 +312,36 @@ export function mountSimilarSearchPanelHost(input: {
     bumpLayout();
   };
 
+  const translateLine = computed<((line: string) => string | undefined) | undefined>(() => {
+    const activeTranslator = modTranslator.value;
+    return activeTranslator ? (line: string) => activeTranslator.translate(line) : undefined;
+  });
+
+  const craftStatText = (statId: string) => session.activeView()?.englishStatText(statId);
+
+  const panelHandlers = {
+    onUpdateDraft: (update: Parameters<SimilarSearchSession['updateDraft']>[0]) =>
+      session.updateDraft(update),
+    onResetDraft: () => session.resetDraft(),
+    onStart: () => void session.start(),
+    onSearchDeeper: () => void session.searchDeeper(),
+    onStop: () => session.stop(),
+    onActivate: (key: string) => void session.activate(key),
+    onSetSortMode: (mode: Parameters<SimilarSearchSession['setSortMode']>[0]) =>
+      void session.setSortMode(mode),
+    onLocateResult: (id: string) => void session.locateResult(id),
+    onBack: () => void session.backToMySearch(),
+    onClose: () => void session.close(),
+    onDragStart: startDrag,
+    onRedock: redock,
+  };
+
   const render = () => {
     const current = state.value;
     void layoutTick.value;
     if (!current.open) return null;
     const panelMaxHeight = LAYOUT_TOKENS.similarPanelMaxHeightPx * scale.value;
     const placement = computePlacement();
-    const activeTranslator = modTranslator.value;
-    const translateLine = activeTranslator
-      ? (line: string) => activeTranslator.translate(line)
-      : undefined;
     return h(ConfigProvider, { teleportTo: portal.value ?? undefined, scrollBody: false }, () =>
       h('div', { style: placementStyle(placement) }, [
         h(SimilarSearchPanel, {
@@ -329,25 +349,12 @@ export function mountSimilarSearchPanelHost(input: {
           maxHeight: Math.min(placement.maxHeight, panelMaxHeight),
           version,
           homeKey: HOME_BATCH_KEY,
-          translateLine,
-          craftStatText: (statId: string) => session.activeView()?.englishStatText(statId),
+          translateLine: translateLine.value,
+          craftStatText,
           detached: dragPosition.value !== null,
           dragging: isDragging.value,
           sidebarPosition: sidebarPosition.value,
-          onUpdateDraft: (update: Parameters<SimilarSearchSession['updateDraft']>[0]) =>
-            session.updateDraft(update),
-          onResetDraft: () => session.resetDraft(),
-          onStart: () => void session.start(),
-          onSearchDeeper: () => void session.searchDeeper(),
-          onStop: () => session.stop(),
-          onActivate: (key: string) => void session.activate(key),
-          onSetSortMode: (mode: Parameters<SimilarSearchSession['setSortMode']>[0]) =>
-            void session.setSortMode(mode),
-          onLocateResult: (id: string) => void session.locateResult(id),
-          onBack: () => void session.backToMySearch(),
-          onClose: () => void session.close(),
-          onDragStart: startDrag,
-          onRedock: redock,
+          ...panelHandlers,
         }),
       ]),
     );

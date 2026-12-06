@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, type PropType } from 'vue';
+import { computed, shallowRef, watch, type PropType } from 'vue';
 import { TrendingUp } from '@lucide/vue';
 import { getActiveDisplayLocale, t } from '@/utils/i18n';
 import { formatConvertedAmount } from '@/utils/price-comparison';
@@ -43,7 +43,7 @@ const PAD = { left: 38, right: 10, top: 10, bottom: 22 } as const;
 const PLOT_W = SVG_WIDTH - PAD.left - PAD.right;
 const PLOT_H = SVG_HEIGHT - PAD.top - PAD.bottom;
 
-const hoveredId = ref<string | null>(null);
+const hoveredId = shallowRef<string | null>(null);
 watch(
   () => props.chart,
   () => {
@@ -51,8 +51,12 @@ watch(
   },
 );
 
+const pointsById = computed<ReadonlyMap<string, ParetoPoint>>(
+  () => new Map(props.chart.points.map((point) => [point.id, point])),
+);
+
 const hoveredPoint = computed<ParetoPoint | undefined>(() =>
-  hoveredId.value ? props.chart.points.find((point) => point.id === hoveredId.value) : undefined,
+  hoveredId.value ? pointsById.value.get(hoveredId.value) : undefined,
 );
 
 const plotX = (normalized: number): number =>
@@ -69,15 +73,21 @@ const yTicks = computed(() => {
   const minPct = Math.round(props.chart.minY * 100);
   const midPct = Math.round(((props.chart.minY + props.chart.maxY) / 2) * 100);
   return [
-    { label: '100%', y: plotY(1) },
-    { label: `${midPct}%`, y: plotY(0.5) },
-    { label: `${minPct}%`, y: plotY(0) },
+    { key: 'top', label: '100%', y: plotY(1) },
+    { key: 'mid', label: `${midPct}%`, y: plotY(0.5) },
+    { key: 'bottom', label: `${minPct}%`, y: plotY(0) },
   ];
 });
 
 function formatAxisPrice(amount: number, currency: SimilarPriceCurrency | 'divine'): string {
   return `${formatConvertedAmount(amount, getActiveDisplayLocale())}${currencyUnitShort(currency)}`;
 }
+
+const xAxisLabels = computed(() => ({
+  min: formatAxisPrice(props.chart.minAxisPrice, props.chart.axisCurrency),
+  mid: formatAxisPrice(props.chart.midAxisPrice, props.chart.axisCurrency),
+  max: formatAxisPrice(props.chart.maxAxisPrice, props.chart.axisCurrency),
+}));
 
 function formatPointPrice(point: ParetoPoint): string {
   const locale = getActiveDisplayLocale();
@@ -107,6 +117,10 @@ function formatPointCostBreakdown(point: ParetoPoint): string | undefined {
   )}${unit}`;
 }
 
+const hoveredCostBreakdown = computed(() =>
+  hoveredPoint.value ? formatPointCostBreakdown(hoveredPoint.value) : undefined,
+);
+
 function pointTitle(point: ParetoPoint): string {
   const head = `${point.label || point.id} · ${formatPointSimilarity(point)} · ${formatPointPrice(point)}`;
   if (!point.craftPlan) return head;
@@ -120,11 +134,43 @@ function pointTitle(point: ParetoPoint): string {
 }
 
 /** 空心菱形的四個頂點 */
-function diamondPoints(point: ParetoPoint, radius: number): string {
-  const cx = plotX(point.x);
-  const cy = plotY(point.y);
+function diamondPoints(cx: number, cy: number, radius: number): string {
   return `${cx},${cy - radius} ${cx + radius},${cy} ${cx},${cy + radius} ${cx - radius},${cy}`;
 }
+
+interface PlottedPoint {
+  id: string;
+  craftable: boolean;
+  cx: number;
+  cy: number;
+  title: string;
+  diamondIdle: string;
+  diamondHover: string;
+}
+
+function toPlottedPoint(point: ParetoPoint, idleRadius: number, hoverRadius: number): PlottedPoint {
+  const cx = plotX(point.x);
+  const cy = plotY(point.y);
+  return {
+    id: point.id,
+    craftable: point.craftable,
+    cx,
+    cy,
+    title: pointTitle(point),
+    diamondIdle: point.craftable ? diamondPoints(cx, cy, idleRadius) : '',
+    diamondHover: point.craftable ? diamondPoints(cx, cy, hoverRadius) : '',
+  };
+}
+
+const nonFrontierPoints = computed<readonly PlottedPoint[]>(() =>
+  props.chart.points
+    .filter((candidate) => !candidate.onFrontier)
+    .map((point) => toPlottedPoint(point, 4.2, 6)),
+);
+
+const frontierPoints = computed<readonly PlottedPoint[]>(() =>
+  props.chart.frontier.map((point) => toPlottedPoint(point, 5.6, 7)),
+);
 
 const hasCraftable = computed(() => props.chart.points.some((point) => point.craftable));
 
@@ -184,9 +230,9 @@ function formatPointSimilarity(point: ParetoPoint): string {
           formatPointPrice(hoveredPoint)
         }}</span>
         <span
-          v-if="formatPointCostBreakdown(hoveredPoint)"
+          v-if="hoveredCostBreakdown"
           class="shrink-0 font-mono text-[length:var(--pxd-font-micro)] text-muted-foreground/80 tabular-nums"
-          >({{ formatPointCostBreakdown(hoveredPoint) }})</span
+          >({{ hoveredCostBreakdown }})</span
         >
       </span>
       <span
@@ -224,7 +270,7 @@ function formatPointSimilarity(point: ParetoPoint): string {
       @mouseleave="hoveredId = null"
     >
       <!-- Y 軸參考格線與標籤（使用 --pxd-font-micro 遵守 ≥ 11px 語意字級契約） -->
-      <g v-for="tick in yTicks" :key="tick.label">
+      <g v-for="tick in yTicks" :key="tick.key">
         <line
           :x1="PAD.left"
           :x2="SVG_WIDTH - PAD.right"
@@ -251,7 +297,7 @@ function formatPointSimilarity(point: ParetoPoint): string {
         text-anchor="start"
         class="fill-muted-foreground text-[length:var(--pxd-font-micro)] tabular-nums"
       >
-        {{ formatAxisPrice(chart.minAxisPrice, chart.axisCurrency) }}
+        {{ xAxisLabels.min }}
       </text>
       <text
         v-if="chart.maxAxisPrice > chart.minAxisPrice * 1.2"
@@ -260,7 +306,7 @@ function formatPointSimilarity(point: ParetoPoint): string {
         text-anchor="middle"
         class="fill-muted-foreground text-[length:var(--pxd-font-micro)] tabular-nums"
       >
-        {{ formatAxisPrice(chart.midAxisPrice, chart.axisCurrency) }}
+        {{ xAxisLabels.mid }}
       </text>
       <text
         v-if="chart.maxAxisPrice > chart.minAxisPrice"
@@ -269,7 +315,7 @@ function formatPointSimilarity(point: ParetoPoint): string {
         text-anchor="end"
         class="fill-muted-foreground text-[length:var(--pxd-font-micro)] tabular-nums"
       >
-        {{ formatAxisPrice(chart.maxAxisPrice, chart.axisCurrency) }}
+        {{ xAxisLabels.max }}
       </text>
 
       <!-- Pareto 前緣折線 -->
@@ -284,13 +330,10 @@ function formatPointSimilarity(point: ParetoPoint): string {
       />
 
       <!-- 非前緣散點（底層）：直接可用為實心圓、需要加工為空心菱形 -->
-      <template
-        v-for="point in chart.points.filter((candidate) => !candidate.onFrontier)"
-        :key="point.id"
-      >
+      <template v-for="point in nonFrontierPoints" :key="point.id">
         <polygon
           v-if="point.craftable"
-          :points="diamondPoints(point, hoveredId === point.id ? 6 : 4.2)"
+          :points="hoveredId === point.id ? point.diamondHover : point.diamondIdle"
           fill="none"
           pointer-events="all"
           class="cursor-pointer stroke-muted-foreground/80 hover:stroke-foreground"
@@ -301,12 +344,12 @@ function formatPointSimilarity(point: ParetoPoint): string {
           @mouseenter="hoveredId = point.id"
           @click="emit('locate', point.id)"
         >
-          <title>{{ pointTitle(point) }}</title>
+          <title>{{ point.title }}</title>
         </polygon>
         <circle
           v-else
-          :cx="plotX(point.x)"
-          :cy="plotY(point.y)"
+          :cx="point.cx"
+          :cy="point.cy"
           :r="hoveredId === point.id ? 5 : 3.2"
           class="cursor-pointer fill-muted-foreground/55 stroke-background transition-[r] duration-100 hover:fill-foreground"
           stroke-width="1"
@@ -316,15 +359,15 @@ function formatPointSimilarity(point: ParetoPoint): string {
           @mouseenter="hoveredId = point.id"
           @click="emit('locate', point.id)"
         >
-          <title>{{ pointTitle(point) }}</title>
+          <title>{{ point.title }}</title>
         </circle>
       </template>
 
       <!-- Pareto 前緣拐點（頂層高亮）：直接可用為實心圓、需要加工為空心菱形 -->
-      <template v-for="point in chart.frontier" :key="point.id">
+      <template v-for="point in frontierPoints" :key="point.id">
         <polygon
           v-if="point.craftable"
-          :points="diamondPoints(point, hoveredId === point.id ? 7 : 5.6)"
+          :points="hoveredId === point.id ? point.diamondHover : point.diamondIdle"
           fill="none"
           pointer-events="all"
           class="cursor-pointer stroke-primary"
@@ -335,12 +378,12 @@ function formatPointSimilarity(point: ParetoPoint): string {
           @mouseenter="hoveredId = point.id"
           @click="emit('locate', point.id)"
         >
-          <title>{{ pointTitle(point) }}</title>
+          <title>{{ point.title }}</title>
         </polygon>
         <circle
           v-else
-          :cx="plotX(point.x)"
-          :cy="plotY(point.y)"
+          :cx="point.cx"
+          :cy="point.cy"
           :r="hoveredId === point.id ? 6 : 4.5"
           class="cursor-pointer fill-primary stroke-background transition-[r] duration-100"
           stroke-width="1.5"
@@ -350,7 +393,7 @@ function formatPointSimilarity(point: ParetoPoint): string {
           @mouseenter="hoveredId = point.id"
           @click="emit('locate', point.id)"
         >
-          <title>{{ pointTitle(point) }}</title>
+          <title>{{ point.title }}</title>
         </circle>
       </template>
     </svg>

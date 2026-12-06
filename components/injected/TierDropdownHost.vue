@@ -140,17 +140,77 @@ function handleOpenChange(slot: TierSlotDescriptor, open: boolean) {
   openStateMap[slot.key] = open;
 }
 
-function hasTierItems(slot: TierSlotDescriptor): boolean {
-  return slot.items.some((i) => i.type === 'tier' && Boolean(i.valMin || i.valMax));
+const EMPTY_ID_SET: ReadonlySet<string> = new Set();
+
+interface TierSlotView {
+  slot: TierSlotDescriptor;
+  headerActions: readonly TierDropdownItemSpec[];
+  modGroupItems: readonly TierDropdownItemSpec[];
+  hasModGroups: boolean;
+  hasTierItems: boolean;
 }
 
-function hasModGroups(slot: TierSlotDescriptor): boolean {
-  return slot.items.some((i) => i.type === 'mod_group_option');
+const slotViews = computed<readonly TierSlotView[]>(() =>
+  activeTierSlots.value.map((slot) => {
+    const headerActions: TierDropdownItemSpec[] = [];
+    const modGroupItems: TierDropdownItemSpec[] = [];
+    let hasTier = false;
+    for (const item of slot.items) {
+      if (item.type === 'switch_category' || item.type === 'trigger_modal') {
+        headerActions.push(item);
+      } else if (item.type === 'mod_group_option') {
+        modGroupItems.push(item);
+      } else if (item.type === 'tier' && (item.valMin || item.valMax)) {
+        hasTier = true;
+      }
+    }
+    return {
+      slot,
+      headerActions,
+      modGroupItems,
+      hasModGroups: modGroupItems.length > 0,
+      hasTierItems: hasTier,
+    };
+  }),
+);
+
+function resolveSelectedTierIdSet(
+  items: readonly TierDropdownItemSpec[],
+  selectedTierIds: readonly string[],
+): ReadonlySet<string> {
+  if (selectedTierIds.length === 0) return EMPTY_ID_SET;
+  if (selectedTierIds.length === 1) return new Set([selectedTierIds[0]]);
+  const tierIds: string[] = [];
+  let idx1 = -1;
+  let idx2 = -1;
+  for (const item of items) {
+    if (item.type !== 'tier') continue;
+    const tierIdx = tierIds.length;
+    tierIds.push(item.id);
+    if (idx1 === -1 && item.id === selectedTierIds[0]) idx1 = tierIdx;
+    if (idx2 === -1 && item.id === selectedTierIds[1]) idx2 = tierIdx;
+  }
+  if (idx1 === -1 || idx2 === -1) return EMPTY_ID_SET;
+  const start = Math.min(idx1, idx2);
+  const end = Math.max(idx1, idx2);
+  const selected = new Set<string>();
+  for (let i = start; i <= end; i += 1) {
+    selected.add(tierIds[i]);
+  }
+  return selected;
 }
 
-function getModGroupItems(slot: TierSlotDescriptor): TierDropdownItemSpec[] {
-  return slot.items.filter((i) => i.type === 'mod_group_option');
-}
+const selectedIdsBySlotKey = computed<ReadonlyMap<string, ReadonlySet<string>>>(() => {
+  const map = new Map<string, ReadonlySet<string>>();
+  for (const slot of activeTierSlots.value) {
+    const sel = slotTuningMap[slot.key]?.selectedTierIds;
+    map.set(
+      slot.key,
+      sel && sel.length > 0 ? resolveSelectedTierIdSet(slot.items, sel) : EMPTY_ID_SET,
+    );
+  }
+  return map;
+});
 
 function readTuning(slot: TierSlotDescriptor) {
   return slotTuningMap[slot.key] ?? EMPTY_TUNING;
@@ -281,22 +341,6 @@ function getTierSelectionBounds(
   return { min: minStr, max: maxStr };
 }
 
-function isTierSelected(slot: TierSlotDescriptor, item: TierDropdownItemSpec): boolean {
-  const tuning = readTuning(slot);
-  const sel = tuning.selectedTierIds;
-  if (!sel || sel.length === 0) return false;
-  if (sel.length === 1) return sel[0] === item.id;
-  const tierItems = slot.items.filter((i) => i.type === 'tier');
-  const idx1 = tierItems.findIndex((i) => i.id === sel[0]);
-  const idx2 = tierItems.findIndex((i) => i.id === sel[1]);
-  if (idx1 === -1 || idx2 === -1) return false;
-  const currentIdx = tierItems.findIndex((i) => i.id === item.id);
-  if (currentIdx === -1) return false;
-  const start = Math.min(idx1, idx2);
-  const end = Math.max(idx1, idx2);
-  return currentIdx >= start && currentIdx <= end;
-}
-
 function toggleTierSelection(slot: TierSlotDescriptor, item: TierDropdownItemSpec) {
   const tuning = ensureTuning(slot);
   const tierItems = slot.items.filter((i) => i.type === 'tier');
@@ -363,24 +407,24 @@ function preventIfDemoMenu(slotKey: string, event: Event) {
 </script>
 
 <template>
-  <template v-for="slot in activeTierSlots" :key="slot.key">
+  <template v-for="view in slotViews" :key="view.slot.key">
     <DropdownMenu
-      v-if="slot.targetEl && slot.targetEl.isConnected"
-      :open="openStateMap[slot.key]"
-      @update:open="(open) => handleOpenChange(slot, open)"
+      v-if="view.slot.targetEl && view.slot.targetEl.isConnected"
+      :open="openStateMap[view.slot.key]"
+      @update:open="(open) => handleOpenChange(view.slot, open)"
     >
-      <Teleport :to="slot.targetEl">
+      <Teleport :to="view.slot.targetEl">
         <DropdownMenuTrigger as-child>
           <button
             type="button"
             class="btn poexd-tier-trigger"
-            :data-tier-slot-key="slot.key"
-            :data-tier-active="isSlotActive(slot) ? 'true' : undefined"
+            :data-tier-slot-key="view.slot.key"
+            :data-tier-active="isSlotActive(view.slot) ? 'true' : undefined"
             :title="t('tierDropdown.triggerTitle')"
             :aria-label="t('tierDropdown.triggerTitle')"
-            :tabindex="isDemoTrigger(slot.key) ? -1 : undefined"
-            :inert="isDemoTrigger(slot.key) || undefined"
-            :style="isDemoTrigger(slot.key) ? { pointerEvents: 'none' } : undefined"
+            :tabindex="isDemoTrigger(view.slot.key) ? -1 : undefined"
+            :inert="isDemoTrigger(view.slot.key) || undefined"
+            :style="isDemoTrigger(view.slot.key) ? { pointerEvents: 'none' } : undefined"
           >
             T
           </button>
@@ -393,26 +437,26 @@ function preventIfDemoMenu(slotKey: string, event: Event) {
         :side-offset="4"
         :collision-padding="8"
         :hide-when-detached="true"
-        :inert="isDemoMenu(slot.key) || undefined"
+        :inert="isDemoMenu(view.slot.key) || undefined"
         :class="[
           'overflow-hidden flex flex-col gap-[var(--pxd-space-xs)] max-h-[min(var(--pxd-tier-menu-max-height,420px),var(--reka-dropdown-menu-content-available-height,calc(100vh-32px)))]',
-          isDemoMenu(slot.key) ? 'pointer-events-none select-none' : '',
+          isDemoMenu(view.slot.key) ? 'pointer-events-none select-none' : '',
         ]"
         :style="{ '--pxd-tier-menu-max-height': '420px' }"
-        @interact-outside="preventIfDemoMenu(slot.key, $event)"
-        @pointer-down-outside="preventIfDemoMenu(slot.key, $event)"
-        @focus-outside="preventIfDemoMenu(slot.key, $event)"
-        @escape-key-down="preventIfDemoMenu(slot.key, $event)"
+        @interact-outside="preventIfDemoMenu(view.slot.key, $event)"
+        @pointer-down-outside="preventIfDemoMenu(view.slot.key, $event)"
+        @focus-outside="preventIfDemoMenu(view.slot.key, $event)"
+        @escape-key-down="preventIfDemoMenu(view.slot.key, $event)"
       >
         <!-- 1. 頂部固定控制區：類別切換橫跨上方；單欄時含微調列 -->
         <div class="flex flex-col shrink-0 gap-[var(--pxd-space-xs)]">
-          <template v-for="item in slot.items" :key="item.id">
+          <template v-for="item in view.headerActions" :key="item.id">
             <!-- 分類切換按鈕 (有目前類別時) -->
             <DropdownMenuItem
               v-if="item.type === 'switch_category'"
               size="sm"
               class="shrink-0 justify-between gap-[var(--pxd-space-xs)] text-primary font-medium cursor-pointer bg-muted/25 hover:bg-accent/50 focus:bg-transparent focus-visible:bg-accent/50 focus:text-primary border-b border-border/50 rounded-sm"
-              @select="slot.onSelect(item)"
+              @select="view.slot.onSelect(item)"
             >
               <template v-if="item.categoryLabel">
                 <span class="font-semibold text-foreground truncate">{{ item.categoryLabel }}</span>
@@ -430,27 +474,27 @@ function preventIfDemoMenu(slotKey: string, event: Event) {
               v-else-if="item.type === 'trigger_modal'"
               size="sm"
               class="shrink-0 justify-center text-primary font-medium cursor-pointer hover:bg-accent/50 focus:bg-transparent focus-visible:bg-accent/50 focus:text-primary"
-              @select="slot.onSelect(item)"
+              @select="view.slot.onSelect(item)"
             >
               {{ item.label }}
             </DropdownMenuItem>
           </template>
 
           <TierTuningBar
-            v-if="!hasModGroups(slot) && hasTierItems(slot)"
-            :min="readTuning(slot).min"
-            :max="readTuning(slot).max"
-            :is-dirty="isTuningDirty(slot)"
-            @update:min="updateTuningField(slot, 'min', $event)"
-            @update:max="updateTuningField(slot, 'max', $event)"
-            @apply="applyTuning(slot)"
-            @clear="clearTuning(slot)"
+            v-if="!view.hasModGroups && view.hasTierItems"
+            :min="readTuning(view.slot).min"
+            :max="readTuning(view.slot).max"
+            :is-dirty="isTuningDirty(view.slot)"
+            @update:min="updateTuningField(view.slot, 'min', $event)"
+            @update:max="updateTuningField(view.slot, 'max', $event)"
+            @apply="applyTuning(view.slot)"
+            @clear="clearTuning(view.slot)"
           />
         </div>
 
         <!-- 2A. 多詞綴分組雙欄佈局：左側固定寬度可換行詞綴分組欄 + 右側微調與 T 階清單 -->
         <div
-          v-if="hasModGroups(slot)"
+          v-if="view.hasModGroups"
           data-slot="tier-split-layout"
           class="flex-1 min-h-0 flex items-stretch gap-[var(--pxd-space-xs)]"
         >
@@ -467,7 +511,7 @@ function preventIfDemoMenu(slotKey: string, event: Event) {
               class="flex-1 min-h-0 overflow-y-auto pxd-scrollbar flex flex-col gap-[var(--pxd-space-xs)] pr-1"
             >
               <button
-                v-for="item in getModGroupItems(slot)"
+                v-for="item in view.modGroupItems"
                 :key="item.id"
                 type="button"
                 data-slot="mod-group-option"
@@ -477,7 +521,7 @@ function preventIfDemoMenu(slotKey: string, event: Event) {
                     ? 'bg-primary/15 border-l-primary font-semibold text-primary'
                     : 'bg-transparent border-l-transparent text-foreground/85 hover:bg-accent/50 hover:text-foreground',
                 ]"
-                @click.stop="slot.onSelect(item)"
+                @click.stop="view.slot.onSelect(item)"
               >
                 <span
                   class="flex items-start justify-between w-full min-w-0 gap-[var(--pxd-space-xs)]"
@@ -510,20 +554,20 @@ function preventIfDemoMenu(slotKey: string, event: Event) {
             class="flex-1 min-w-0 min-h-0 flex flex-col gap-[var(--pxd-space-xs)]"
           >
             <TierTuningBar
-              v-if="hasTierItems(slot)"
-              :min="readTuning(slot).min"
-              :max="readTuning(slot).max"
-              :is-dirty="isTuningDirty(slot)"
-              @update:min="updateTuningField(slot, 'min', $event)"
-              @update:max="updateTuningField(slot, 'max', $event)"
-              @apply="applyTuning(slot)"
-              @clear="clearTuning(slot)"
+              v-if="view.hasTierItems"
+              :min="readTuning(view.slot).min"
+              :max="readTuning(view.slot).max"
+              :is-dirty="isTuningDirty(view.slot)"
+              @update:min="updateTuningField(view.slot, 'min', $event)"
+              @update:max="updateTuningField(view.slot, 'max', $event)"
+              @apply="applyTuning(view.slot)"
+              @clear="clearTuning(view.slot)"
             />
             <TierScrollItems
-              :items="slot.items"
-              :is-tier-selected="(item) => isTierSelected(slot, item)"
-              @toggle-tier="(item) => toggleTierSelection(slot, item)"
-              @select-tier="(item, mode) => selectTier(slot, item, mode)"
+              :items="view.slot.items"
+              :selected-ids="selectedIdsBySlotKey.get(view.slot.key) ?? EMPTY_ID_SET"
+              @toggle-tier="(item) => toggleTierSelection(view.slot, item)"
+              @select-tier="(item, mode) => selectTier(view.slot, item, mode)"
             />
           </div>
         </div>
@@ -531,15 +575,15 @@ function preventIfDemoMenu(slotKey: string, event: Event) {
         <!-- 2B. 單一分組單欄佈局：直接呈現下方資料滾動區 -->
         <TierScrollItems
           v-else
-          :items="slot.items"
-          :is-tier-selected="(item) => isTierSelected(slot, item)"
-          @toggle-tier="(item) => toggleTierSelection(slot, item)"
-          @select-tier="(item, mode) => selectTier(slot, item, mode)"
+          :items="view.slot.items"
+          :selected-ids="selectedIdsBySlotKey.get(view.slot.key) ?? EMPTY_ID_SET"
+          @toggle-tier="(item) => toggleTierSelection(view.slot, item)"
+          @select-tier="(item, mode) => selectTier(view.slot, item, mode)"
         />
 
         <!-- 3. 底部微提示列：讓跨階範圍選取與數值快捷填入一目瞭然 -->
         <div
-          v-if="hasTierItems(slot)"
+          v-if="view.hasTierItems"
           data-slot="tier-interaction-hint"
           class="shrink-0 border-t border-border/40 pt-1 px-1 text-center text-[length:var(--pxd-font-micro)] text-muted-foreground/80 select-none"
         >

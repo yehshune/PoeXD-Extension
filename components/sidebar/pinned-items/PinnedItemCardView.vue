@@ -1,35 +1,4 @@
-<script setup lang="ts">
-/**
- * 官方樣式的釘選物品卡片。卡片放在獨立的 shadow root 裡並載入官方市集 CSS：
- * 官方樣式只作用在卡片內，不會影響 Sidebar 其他介面，Sidebar 的樣式也不會蓋到卡片。
- *
- * 支援 `part` 切換：
- * - `'all'`（預設）：完整顯示圖示與物品框。
- * - `'popup'`：僅顯示上方 `.item-popup` 詞綴卡。
- * - `'icon'`：僅顯示正規化縮放後的官方 `.newItemContainer` 圖示（含插槽），放進左側圖片框。
- */
-import { onMounted, ref, watch } from 'vue';
-import { requestResultTranslation } from '@/utils/market-result-translation-request';
-import { buildPinnedCardNode } from '@/utils/pinned-card-dom';
-import type { PinnedItemSnapshot } from '@/utils/pinned-items';
-import {
-  collectOfficialStylesheetHrefs,
-  renderPinnedItemCard,
-  renderPinnedItemIcon,
-} from './pinned-item-card';
-
-const props = withDefaults(
-  defineProps<{
-    snapshot: PinnedItemSnapshot;
-    collapsed: boolean;
-    part?: 'all' | 'popup' | 'icon';
-  }>(),
-  { part: 'all' },
-);
-
-const host = ref<HTMLElement | null>(null);
-let resultset: HTMLElement | null = null;
-
+<script lang="ts">
 // 官方規則以 `#trade` / `.results` 為前綴，是為寬版結果列設計的（例如 `.item-popup` 最小寬度 400px）；
 // 展開在窄側邊欄時改為滿寬物品卡 + 下方正規化圖片框：`.item-popup` 撐滿展開區寬度並開放文字選取，
 // 圖片區域依格子尺寸（1×1 至 2×4）等比縮放並清除官網倉庫格的藍色高亮底色。
@@ -192,6 +161,57 @@ const LOCAL_STYLE = `
   #trade .row[data-collapsed][data-fallback] > .left .icon img { max-height: 48px; }
 `;
 
+let sharedLocalSheet: CSSStyleSheet | null | undefined;
+
+function getSharedLocalSheet(): CSSStyleSheet | null {
+  if (sharedLocalSheet !== undefined) return sharedLocalSheet;
+  try {
+    if (typeof CSSStyleSheet === 'function' && 'replaceSync' in CSSStyleSheet.prototype) {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(LOCAL_STYLE);
+      sharedLocalSheet = sheet;
+      return sheet;
+    }
+  } catch {
+    // 測試環境或舊瀏覽器不支援 constructable stylesheet 時回退為 <style>
+  }
+  sharedLocalSheet = null;
+  return null;
+}
+</script>
+
+<script setup lang="ts">
+/**
+ * 官方樣式的釘選物品卡片。卡片放在獨立的 shadow root 裡並載入官方市集 CSS：
+ * 官方樣式只作用在卡片內，不會影響 Sidebar 其他介面，Sidebar 的樣式也不會蓋到卡片。
+ *
+ * 支援 `part` 切換：
+ * - `'all'`（預設）：完整顯示圖示與物品框。
+ * - `'popup'`：僅顯示上方 `.item-popup` 詞綴卡。
+ * - `'icon'`：僅顯示正規化縮放後的官方 `.newItemContainer` 圖示（含插槽），放進左側圖片框。
+ */
+import { onMounted, useTemplateRef, watch } from 'vue';
+import { requestResultTranslation } from '@/utils/market-result-translation-request';
+import { buildPinnedCardNode } from '@/utils/pinned-card-dom';
+import type { PinnedItemSnapshot } from '@/utils/pinned-items';
+import {
+  collectOfficialStylesheetHrefs,
+  renderPinnedItemCard,
+  renderPinnedItemIcon,
+} from './pinned-item-card';
+
+const props = withDefaults(
+  defineProps<{
+    snapshot: PinnedItemSnapshot;
+    collapsed: boolean;
+    part?: 'all' | 'popup' | 'icon';
+  }>(),
+  { part: 'all' },
+);
+
+const host = useTemplateRef<HTMLElement>('host');
+let resultset: HTMLElement | null = null;
+
 function buildIconNode(cardIcon: NonNullable<PinnedItemSnapshot['card']>['icon']): HTMLElement {
   const left = document.createElement('div');
   left.className = 'left';
@@ -245,24 +265,6 @@ function render() {
   if (!resultset) return;
   resultset.replaceChildren(buildRow());
   applyCollapsed();
-}
-
-let sharedLocalSheet: CSSStyleSheet | null | undefined;
-
-function getSharedLocalSheet(): CSSStyleSheet | null {
-  if (sharedLocalSheet !== undefined) return sharedLocalSheet;
-  try {
-    if (typeof CSSStyleSheet === 'function' && 'replaceSync' in CSSStyleSheet.prototype) {
-      const sheet = new CSSStyleSheet();
-      sheet.replaceSync(LOCAL_STYLE);
-      sharedLocalSheet = sheet;
-      return sheet;
-    }
-  } catch {
-    // 測試環境或舊瀏覽器不支援 constructable stylesheet 時回退為 <style>
-  }
-  sharedLocalSheet = null;
-  return null;
 }
 
 onMounted(() => {

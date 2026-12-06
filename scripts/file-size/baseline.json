@@ -37,7 +37,7 @@
   "tests/live-search-source-integration.test.ts": 3284,
   "tests/live-search-startup-resume.test.ts": 887,
   "tests/market-result-translator.test.ts": 1676,
-  "tests/mod-item-controls.test.ts": 973,
+  "tests/mod-item-controls.test.ts": 969,
   "tests/official-livesearch-adapter.test.ts": 1021,
   "tests/page-guide-store.test.ts": 1250,
   "tests/pob-build-import.test.ts": 861,

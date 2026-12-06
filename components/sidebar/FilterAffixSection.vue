@@ -76,8 +76,8 @@
                         itemLevelMax,
                         affixDemoHoveredModId === mod.id,
                         conflictsByModId?.get(mod.id),
-                        selectedTagsKey,
-                        excludedTagsKey,
+                        formatMatchedModTagsKey(mod.tags, selectedTagSet),
+                        formatMatchedModTagsKey(mod.tags, excludedTagSet),
                         showModTags,
                       ]"
                       class="[&:last-child]:border-b-0"
@@ -104,8 +104,8 @@
                     itemLevelMax,
                     affixDemoHoveredModId === segment.mod.id,
                     conflictsByModId?.get(segment.mod.id),
-                    selectedTagsKey,
-                    excludedTagsKey,
+                    formatMatchedModTagsKey(segment.mod.tags, selectedTagSet),
+                    formatMatchedModTagsKey(segment.mod.tags, excludedTagSet),
                     showModTags,
                   ]"
                   class="mb-[2px]"
@@ -135,6 +135,7 @@ import type { RenderedCategoryGroup } from './composables/useProgressiveAffixRen
 import type { GenerationFilter } from './composables/useAffixFilter';
 import { t } from '@/utils/i18n';
 import { partitionModsByMutexCluster, type ColumnRenderSegment } from '@/utils/mod-mutex';
+import { formatMatchedModTagsKey } from '@/utils/mod-tag-catalog';
 import { usePageGuide } from './page-guide/usePageGuide';
 
 const pageGuide = usePageGuide();
@@ -156,8 +157,8 @@ const props = defineProps<{
   showModTags?: boolean;
 }>();
 
-const selectedTagsKey = computed(() => (props.selectedTags ?? []).join(','));
-const excludedTagsKey = computed(() => (props.excludedTags ?? []).join(','));
+const selectedTagSet = computed(() => new Set(props.selectedTags ?? []));
+const excludedTagSet = computed(() => new Set(props.excludedTags ?? []));
 
 const emit = defineEmits<{
   'toggle-category': [label: string];

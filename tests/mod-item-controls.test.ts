@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { mockModsData } from './helpers/mock-mods-data';
+import { makeDomRect, stubImmediateResizeObserver } from './helpers/fake-resize-observer';
 import { createApp, defineComponent, h, nextTick, ref } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import ModItem from '@/components/sidebar/ModItem.vue';
@@ -132,6 +133,7 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
   afterEach(() => {
     if (app) app.unmount();
     if (host && host.parentNode) host.parentNode.removeChild(host);
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -658,30 +660,23 @@ describe('ModItem Controls (Unit Runtime Contracts)', () => {
       tags: ['fire', 'cold', 'lightning', 'elemental'],
     };
 
-    /** happy-dom 沒有版面：依元素角色回傳寬度，標籤區寬度會被 +N 吃掉以模擬實際 flex 行為 */
+    /** happy-dom 沒有版面與真實 ResizeObserver：依元素角色回傳寬度並在 observe 時送出初始觀測 */
     const mockLayout = (rowTagSpace: number) => {
+      stubImmediateResizeObserver();
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
         this: HTMLElement,
       ) {
         let width = 0;
         if (this.hasAttribute('data-mod-tag')) width = CHIP_WIDTH;
         else if (this.hasAttribute('data-mod-tags-overflow')) width = OVERFLOW_WIDTH;
+        else if (this.classList.contains('mod-main-zone')) width = rowTagSpace;
         else if (this.hasAttribute('data-mod-tags-inline')) {
           const hasOverflow = Boolean(
             this.parentElement?.querySelector('[data-mod-tags-overflow]'),
           );
           width = rowTagSpace - (hasOverflow ? OVERFLOW_WIDTH : 0);
         }
-        return {
-          width,
-          height: 0,
-          top: 0,
-          left: 0,
-          right: width,
-          bottom: 0,
-          x: 0,
-          y: 0,
-        } as DOMRect;
+        return makeDomRect(width);
       });
     };
 
@@ -846,6 +841,7 @@ describe('FilterPane + ModItem Integration Contracts', () => {
   afterEach(() => {
     if (app) app.unmount();
     if (host && host.parentNode) host.parentNode.removeChild(host);
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
