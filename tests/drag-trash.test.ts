@@ -307,12 +307,12 @@ describe('drag trash lifecycle', () => {
     expect(useDragTrashSource).not.toContain('poe-sidebar-wrapper');
   });
 
-  it('differentiates folder and bookmark sortable-ghost rules on trash hover to preserve folder layout footprint and present destructive preview', () => {
+  it('differentiates folder and bookmark drag placeholder rules on trash hover to preserve folder layout footprint and present destructive preview', () => {
     const bookmarkPaneSource = readFileSync('components/sidebar/BookmarkPane.vue', 'utf8');
 
     // 1. Bookmark row collapses on trash hover to preserve existing bookmark DnD UX
     const bookmarkCollapseMatch = bookmarkPaneSource.match(
-      /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)\s+:deep\(\.bookmark-row-item\.sortable-ghost\)\s*\{([^}]+)\}/,
+      /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)\s+:deep\(\.bookmark-row-item\[data-dnd-placeholder\]\)\s*\{([^}]+)\}/,
     );
     expect(bookmarkCollapseMatch).toBeTruthy();
     const bookmarkRule = bookmarkCollapseMatch![1];
@@ -323,7 +323,7 @@ describe('drag trash lifecycle', () => {
 
     // 2. Folder row strictly preserves layout footprint and applies destructive preview tokens without visibility:hidden
     const folderGhostMatch = bookmarkPaneSource.match(
-      /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)\s+:deep\(\.group-container\.sortable-ghost\)[^{]*\{([^}]+)\}/,
+      /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)\s+:deep\(\.group-container\[data-dnd-placeholder\]\)[^{]*\{([^}]+)\}/,
     );
     expect(folderGhostMatch).toBeTruthy();
     const folderRule = folderGhostMatch![1];

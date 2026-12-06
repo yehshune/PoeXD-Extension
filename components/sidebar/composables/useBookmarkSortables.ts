@@ -1,9 +1,21 @@
 import { getCurrentScope, nextTick, onScopeDispose, ref, toRaw, watch, type Ref } from 'vue';
-import Sortable from 'sortablejs';
+import {
+  AutoScroller,
+  Cursor,
+  DragDropManager,
+  Draggable,
+  Droppable,
+  Feedback,
+  PointerActivationConstraints,
+  PointerSensor,
+  PreventSelection,
+  Scroller,
+} from '@dnd-kit/dom';
+import { Sortable, isSortable } from '@dnd-kit/dom/sortable';
 import type { Bookmark, BookmarkGroup } from '../bookmark-types';
 import type { BookmarkMutationIntent } from '../bookmark-model';
 import { scheduleAfterSortableDrop } from './useDragTrash';
-import { createSidebarDragScrollOptions } from './useSortableTrashList';
+import { isPointInsideRect, shouldPreventDragActivation } from './useSortableTrashList';
 import {
   getFolderDeleteImpact,
   isDirectlyDeletableEmptyFolder,
@@ -23,12 +35,33 @@ export interface BookmarkDragEntity {
   id: string;
 }
 
+export const FOLDER_DRAG_HANDLE_SELECTOR = '.folder-drag-handle';
+export const BOOKMARK_DRAG_FILTER_SELECTOR = 'input, button';
+
+export const bookmarkDragId = (bookmarkId: string) => `bm:${bookmarkId}`;
+export const wrapperDropId = (groupId: string) => `wrapper:${groupId}`;
+export const folderDragId = (folderId: string) => `folder:${folderId}`;
+
+const WRAPPER_COLLISION_PRIORITY_LOW = 1;
+
+const BOOKMARK_SORTABLE_TRANSITION = {
+  duration: 200,
+  easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
+  idle: false,
+} as const;
+
+const DROP_ANIMATION = {
+  duration: 180,
+  easing: 'ease',
+} as const;
+
 export interface BookmarkSortableOptions {
   bookmarks: Readonly<Ref<readonly Bookmark[]>>;
   groups: Readonly<Ref<readonly BookmarkGroup[]>>;
   listRenderKey: Ref<number>;
   isDragging: Readonly<Ref<boolean>>;
-  isOverTrash: Readonly<Ref<boolean>>;
+  isOverTrash: Ref<boolean>;
+  trashZone?: Readonly<Ref<HTMLElement | null>>;
   beginDrag: (entity?: BookmarkDragEntity) => void;
   endDrag: () => void;
   execute: (intent: BookmarkMutationIntent) => Promise<boolean>;
@@ -39,7 +72,7 @@ export interface BookmarkSortableOptions {
   transientExpandedFolderIds?: Ref<Set<string>>;
   onTransientExpand?: (folderId: string) => void;
   indentationWidth?: number;
-  /** Workspace 樹狀態簽章；變動時自動同步 Sortable，拖曳中延後到拖曳結束。 */
+  /** Workspace 樹狀態簽章；變動時自動同步拖曳實體，拖曳中延後到拖曳結束。 */
   syncSource?: Readonly<Ref<string>>;
   /** Workspace 是否仍在初始載入；載入完成後才會觸發反應式同步。 */
   isLoading?: Readonly<Ref<boolean>>;
@@ -218,19 +251,6 @@ export function resolveHitTestElement(
   return null;
 }
 
-/**
- * 原生 HTML5 拖曳被取消（Esc，或在不接受 drop 的位置放開）時瀏覽器只觸發 dragend、不會有 drop；
- * Sortable 兩者都會呼叫 onEnd，因此以 originalEvent.type 判斷這次拖曳是否應套用。
- * fallback 模式（mouseup / pointerup / touchend）與未帶 originalEvent 的呼叫視為完成。
- */
-export function isCancelledNativeDrag(event: unknown): boolean {
-  // Sortable 執行期會在 SortableEvent 上帶 originalEvent，但型別定義沒有宣告
-  if (!event || typeof event !== 'object') return false;
-  const originalEvent = (event as { originalEvent?: unknown }).originalEvent;
-  if (!originalEvent || typeof originalEvent !== 'object') return false;
-  return (originalEvent as { type?: unknown }).type === 'dragend';
-}
-
 export interface BookmarkReorderParams {
   bookmarks: readonly Bookmark[];
   groups: readonly BookmarkGroup[];
@@ -335,16 +355,36 @@ export function calculateBookmarkReorderPlacements(
   return placements;
 }
 
+type ActiveDragOrigin =
+  | {
+      kind: 'bookmark';
+      bookmarkId: string;
+      sourceGroupId: string;
+      element: HTMLElement | undefined;
+    }
+  | {
+      kind: 'folder';
+      folderId: string;
+      element: HTMLElement | undefined;
+    };
+
+class BookmarkPointerSensor extends PointerSensor {
+  cancel(event?: Event) {
+    this.handleCancel(
+      (event ?? new Event('cancel')) as Parameters<PointerSensor['handleCancel']>[0],
+    );
+  }
+}
+
 export function useBookmarkSortables(options: BookmarkSortableOptions) {
-  let folderSortables: Sortable[] = [];
-  let boundFolderRoot: HTMLElement | null = null;
+  const folderDraggableMap = new Map<HTMLElement, Draggable>();
+  const wrapperDroppableMap = new Map<HTMLElement, Droppable>();
   const bookmarkSortableMap = new Map<HTMLElement, Sortable>();
-  let lastFolderStructureKey = '';
+
   const isReconciling = ref(false);
   let activeDropIntent: FolderDropIntent | null = null;
   let activeIndicatorEl: HTMLElement | null = null;
   let activeContainerEl: HTMLElement | null = null;
-  let cleanupPointerListeners: (() => void) | undefined;
   let hoverExpandTimer: ReturnType<typeof setTimeout> | null = null;
   let hoverExpandTargetId: string | null = null;
   let pendingDragOverPoint: {
@@ -353,6 +393,14 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     clientY: number;
   } | null = null;
   let dragOverFrameId: number | null = null;
+  let activeDragOrigin: ActiveDragOrigin | null = null;
+  let lastDragPoint: { x: number; y: number } | undefined;
+  let suppressingDestroyStop = false;
+  let dropCleanupObserver: MutationObserver | null = null;
+  const disconnectDropCleanupObserver = () => {
+    dropCleanupObserver?.disconnect();
+    dropCleanupObserver = null;
+  };
 
   interface ActiveDropSessionHolder {
     source: readonly BookmarkGroup[];
@@ -442,6 +490,62 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
   const getContainer = (): ParentNode | null =>
     hasContainerRef ? (options.containerRef?.value ?? null) : document;
 
+  const manager = new DragDropManager({
+    sensors: [
+      BookmarkPointerSensor.configure({
+        activationConstraints: (_event, source) => [
+          new PointerActivationConstraints.Distance({
+            value: source.type === 'folder' ? 3 : 5,
+          }),
+        ],
+        preventActivation: (event, source) => {
+          if (source.type === 'folder') {
+            return shouldPreventDragActivation(
+              event,
+              source.element,
+              FOLDER_DRAG_HANDLE_SELECTOR,
+              'input',
+            );
+          }
+          return shouldPreventDragActivation(
+            event,
+            source.element,
+            undefined,
+            BOOKMARK_DRAG_FILTER_SELECTOR,
+          );
+        },
+      }),
+    ],
+    plugins: [
+      AutoScroller.configure({
+        threshold: { x: 0, y: 0.1 },
+      }),
+      Cursor,
+      Feedback.configure({
+        feedback: 'clone',
+        dropAnimation: DROP_ANIMATION,
+      }),
+      PreventSelection,
+    ],
+  });
+
+  manager.renderer = {
+    get rendering() {
+      return nextTick();
+    },
+  };
+
+  // 只允許自動捲動書籤清單的 viewport，避免冒泡捲動官方交易頁
+  const scroller = manager.registry.plugins.get(Scroller);
+  if (scroller) {
+    scroller.getScrollableElements = () => {
+      const container = getContainer();
+      if (!container || typeof (container as Element).querySelector !== 'function') return null;
+      const accordion = container.querySelector('.bookmark-accordion-list');
+      return accordion ? new Set([accordion]) : null;
+    };
+  }
+
   const clearHoverExpandTimer = () => {
     if (hoverExpandTimer) {
       clearTimeout(hoverExpandTimer);
@@ -512,6 +616,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
       cards = Array.from(
         containerEl.querySelectorAll<HTMLElement>('.group-container[data-group-id]'),
       )
+        .filter((el) => !el.hasAttribute('data-dnd-placeholder'))
         .map((container) => readCardGeometry(container))
         .filter((card): card is FolderCardGeometry => card !== null);
     } else {
@@ -543,7 +648,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
       return;
     }
 
-    // Transient auto-expand: 僅影響本次 drag，不寫 storage，不重置 Sortable
+    // Transient auto-expand: 僅影響本次 drag，不寫 storage，不重置實體
     const targetFolderId = plan.dropIntent.targetFolderId;
     if (plan.shouldAutoExpand) {
       if (hoverExpandTargetId !== targetFolderId) {
@@ -568,7 +673,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
 
     const slotContainer =
       (containerEl?.querySelector(
-        `.group-container[data-group-id="${plan.slotFolderId}"]`,
+        `.group-container[data-group-id="${plan.slotFolderId}"]:not([data-dnd-placeholder])`,
       ) as HTMLElement | null) ?? targetContainer;
     if (!slotContainer) {
       clearFolderDropIndicator();
@@ -626,7 +731,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     pendingDragOverPoint = null;
   };
 
-  /** 立即處理尚未執行的 dragover（drop 時需要以最後一個指標位置決定 intent） */
+  /** 立即處理尚未執行的資料夾座標計算（drop 時需要以最後一個指標位置決定 intent） */
   const flushPendingDragOver = () => {
     const point = pendingDragOverPoint;
     cancelPendingDragOver();
@@ -635,10 +740,6 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     }
   };
 
-  /**
-   * 原生 dragover 不像 pointermove 會被瀏覽器合併到每個 frame，高回報率滑鼠下每秒可觸發上千次；
-   * 這裡合併成每個 animation frame 最多計算一次。
-   */
   const scheduleDragOverUpdate = (draggedFolderId: string, clientX: number, clientY: number) => {
     pendingDragOverPoint = { draggedFolderId, clientX, clientY };
     if (dragOverFrameId !== null) return;
@@ -652,13 +753,47 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     });
   };
 
+  const cancelActivePointerDrag = (event?: Event) => {
+    const pointerSensor = manager.registry.sensors.get(BookmarkPointerSensor);
+    if (pointerSensor) {
+      pointerSensor.cancel(event);
+      if (!manager.dragOperation.status.idle && !manager.dragOperation.controller?.signal.aborted) {
+        manager.actions.stop({ event, canceled: true });
+      }
+      return;
+    }
+    manager.actions.stop({ event, canceled: true });
+  };
+
+  let removeEscapeCancelListener: (() => void) | null = null;
+  const detachEscapeCancelListener = () => {
+    removeEscapeCancelListener?.();
+    removeEscapeCancelListener = null;
+  };
+  const attachEscapeCancelListener = () => {
+    detachEscapeCancelListener();
+    if (typeof window === 'undefined') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (manager.dragOperation.status.idle) return;
+      e.preventDefault();
+      e.stopPropagation();
+      cancelActivePointerDrag(e);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    removeEscapeCancelListener = () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  };
+
   const cleanupDragState = () => {
-    cleanupPointerListeners?.();
-    cleanupDropAcceptance?.();
+    detachEscapeCancelListener();
     cancelPendingDragOver();
     clearHoverExpandTimer();
     transientIds.value.clear();
     activeDropSession = null;
+    activeDragOrigin = null;
+    lastDragPoint = undefined;
     clearFolderDropIndicator();
 
     const searchRoots: Array<{
@@ -681,92 +816,68 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     }
 
     options.endDrag();
+  };
 
-    bookmarkSortableMap.forEach((sb) =>
-      sb.option('group', {
-        name: 'bookmarks-shared-pool',
-        pull: true,
-        put: true,
-      }),
-    );
+  const clearRegisteredEntities = () => {
+    for (const draggable of folderDraggableMap.values()) {
+      draggable.destroy();
+    }
+    folderDraggableMap.clear();
+    for (const droppable of wrapperDroppableMap.values()) {
+      droppable.destroy();
+    }
+    wrapperDroppableMap.clear();
+    for (const sortable of bookmarkSortableMap.values()) {
+      sortable.destroy();
+    }
+    bookmarkSortableMap.clear();
   };
 
   const destroy = () => {
     cancelPendingDrops();
-    cleanupDragState();
-    folderSortables.forEach((sortable) => sortable.destroy());
-    folderSortables = [];
-    boundFolderRoot = null;
-    bookmarkSortableMap.forEach((sortable) => sortable.destroy());
-    bookmarkSortableMap.clear();
-  };
-
-  const dispose = () => {
-    disposed = true;
-    destroy();
-  };
-
-  if (getCurrentScope()) {
-    onScopeDispose(dispose);
-  }
-
-  if (options.isDragEnabled) {
-    watch(options.isDragEnabled, (enabled) => {
-      if (!enabled) {
-        destroy();
-      }
-    });
-  }
-
-  let cleanupDropAcceptance: (() => void) | undefined;
-
-  /**
-   * 讓整個 sidebar 清單範圍都接受 drop（Sortable 預設只在 list 元素上 preventDefault），
-   * 這樣在卡片間隙或清單邊緣放開也會產生 drop 事件；只有 Esc 或拖到 sidebar 外放開才會是 dragend 取消。
-   */
-  const installDropAcceptance = () => {
-    cleanupDropAcceptance?.();
-    if (typeof window === 'undefined') return;
-    const handleDragOver = (e: DragEvent) => {
-      const containerEl = options.containerRef?.value;
-      if (containerEl) {
-        const rect = containerEl.getBoundingClientRect();
-        if (
-          e.clientX < rect.left ||
-          e.clientX > rect.right ||
-          e.clientY < rect.top ||
-          e.clientY > rect.bottom
-        ) {
-          return;
+    disconnectDropCleanupObserver();
+    if (!manager.dragOperation.status.idle) {
+      suppressingDestroyStop = true;
+      try {
+        const feedback = manager.registry.plugins.get(Feedback);
+        if (feedback) {
+          feedback.dropAnimation = null;
         }
+        cancelActivePointerDrag();
+      } finally {
+        suppressingDestroyStop = false;
       }
-      if (e.cancelable) e.preventDefault();
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-    };
-    window.addEventListener('dragover', handleDragOver);
-    cleanupDropAcceptance = () => {
-      window.removeEventListener('dragover', handleDragOver);
-      cleanupDropAcceptance = undefined;
-    };
+    }
+    cleanupDragState();
+    clearRegisteredEntities();
   };
 
-  const startDrag = (entity?: BookmarkDragEntity) => {
-    options.beginDrag(entity);
-    installDropAcceptance();
-  };
-
-  const runSortableTransaction = async (performIntent?: () => Promise<boolean | void>) => {
+  const runSortableTransaction = async (
+    performIntent?: () => Promise<boolean | void>,
+    txOptions: { remount?: boolean } = {},
+  ) => {
     if (disposed) return;
+    const shouldRemount = txOptions.remount ?? true;
     isReconciling.value = true;
+    let intentSucceeded: boolean | void = true;
     try {
-      destroy();
-      if (disposed) return;
-      options.listRenderKey.value++;
+      if (shouldRemount) {
+        clearRegisteredEntities();
+        if (disposed) return;
+        options.listRenderKey.value++;
+      }
       if (performIntent && isEnabled()) {
-        await performIntent();
+        intentSucceeded = await performIntent();
+      }
+      if (!shouldRemount && intentSucceeded === false && !disposed) {
+        clearRegisteredEntities();
+        options.listRenderKey.value++;
       }
     } catch {
-      // Transaction error handled to guarantee clean DOM recovery
+      if (!shouldRemount && !disposed) {
+        clearRegisteredEntities();
+        options.listRenderKey.value++;
+      }
     } finally {
       await nextTick();
       isReconciling.value = false;
@@ -776,75 +887,316 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     }
   };
 
-  const createBookmarkSortableOptions = (accordion: HTMLElement | null): Sortable.Options => ({
-    group: { name: 'bookmarks-shared-pool', pull: true, put: true },
-    animation: 200,
-    draggable: '.bookmark-row-item',
-    ghostClass: 'sortable-ghost',
-    filter: 'input',
-    preventOnFilter: false,
-    ...createSidebarDragScrollOptions(accordion),
-    onStart: (event) => {
-      const bookmarkId = event?.item?.getAttribute?.('data-id') ?? '';
-      startDrag({ kind: 'bookmark', id: bookmarkId });
-    },
-    onEnd: (event) => {
-      if (isCancelledNativeDrag(event)) {
-        // 取消：不套用任何 mutation，只重繪讓 Sortable 已搬動的 DOM 回到 canonical 狀態
-        cleanupDragState();
-        scheduleDropWork(() => runSortableTransaction());
-        return;
-      }
-      const droppedOverTrash = options.isOverTrash.value;
-      const bookmarkId = event.item.getAttribute('data-id');
-      const targetWrapper =
-        (event.to as HTMLElement)?.closest?.('.bookmark-list-wrapper') ?? (event.to as HTMLElement);
-      const sourceWrapper =
-        (event.from as HTMLElement)?.closest?.('.bookmark-list-wrapper') ??
-        (event.from as HTMLElement);
-      const targetGroupId = targetWrapper?.getAttribute?.('data-group-id') ?? undefined;
-      const sourceGroupId = sourceWrapper?.getAttribute?.('data-group-id') ?? undefined;
-      const newIndex =
-        typeof event.newDraggableIndex === 'number'
-          ? event.newDraggableIndex
-          : typeof event.newIndex === 'number'
-            ? event.newIndex
-            : undefined;
+  const updateTrashHoverFromPoint = (point: { x: number; y: number } | undefined) => {
+    const trashEl = options.trashZone?.value;
+    if (!trashEl || !point) return;
+    const over = isPointInsideRect(point, trashEl.getBoundingClientRect());
+    options.isOverTrash.value = over;
+    trashEl.classList.toggle('drag-hover', over);
+  };
 
-      cleanupDragState();
+  const moveBookmarkIntoWrapper = (
+    sourceSortable: Sortable,
+    targetGroupId: string,
+    wrapperEl: HTMLElement,
+  ) => {
+    const placeholderEl = sourceSortable.element as HTMLElement | undefined;
+    if (!placeholderEl) return;
+    const oldGroupId = sourceSortable.group != null ? String(sourceSortable.group) : undefined;
+    if (oldGroupId === targetGroupId) return;
 
-      scheduleDropWork(async () => {
-        if (droppedOverTrash) {
-          if (bookmarkId) {
-            await runSortableTransaction(() =>
-              options.execute({ type: 'delete-bookmark', bookmarkId }),
-            );
-          } else {
-            await runSortableTransaction();
+    // 僅搬移佔位框進目標容器（含空資料夾或無直屬書籤的父資料夾）
+    wrapperEl.appendChild(placeholderEl);
+
+    if (oldGroupId) {
+      const remainingOld = Array.from(bookmarkSortableMap.values())
+        .filter((s) => s !== sourceSortable && String(s.group) === oldGroupId)
+        .sort((a, b) => a.index - b.index);
+      remainingOld.forEach((s, idx) => {
+        s.index = idx;
+      });
+    }
+
+    const existingTarget = Array.from(bookmarkSortableMap.values()).filter(
+      (s) => s !== sourceSortable && String(s.group) === targetGroupId,
+    );
+    sourceSortable.group = targetGroupId;
+    sourceSortable.index = existingTarget.length;
+    void manager.actions.setDropTarget(sourceSortable.id);
+  };
+
+  const unsubDragStart = manager.monitor.addEventListener('dragstart', (event) => {
+    if (disposed) return;
+    const feedback = manager.registry.plugins.get(Feedback);
+    if (feedback) {
+      feedback.dropAnimation = undefined;
+    }
+
+    const source = event.operation.source;
+    if (!source) return;
+    lastDragPoint = event.operation.position.current
+      ? { x: event.operation.position.current.x, y: event.operation.position.current.y }
+      : undefined;
+    const data = source.data as Record<string, unknown> | undefined;
+
+    if (data?.kind === 'bookmark') {
+      const bookmarkId = String(data.bookmarkId ?? '');
+      const sourceGroupId = String(data.groupId ?? '');
+      activeDragOrigin = {
+        kind: 'bookmark',
+        bookmarkId,
+        sourceGroupId,
+        element: source.element as HTMLElement | undefined,
+      };
+      attachEscapeCancelListener();
+      options.beginDrag({ kind: 'bookmark', id: bookmarkId });
+      // 拖曳書籤開始後，無直屬書籤的父資料夾會展開 dropBookmarksHere，nextTick 刷新容器幾何
+      void nextTick(() => {
+        if (disposed || activeDragOrigin?.kind !== 'bookmark') return;
+        for (const droppable of wrapperDroppableMap.values()) {
+          droppable.refreshShape();
+        }
+      });
+      return;
+    }
+
+    if (data?.kind === 'folder') {
+      const draggedFolderId = String(data.folderId ?? '');
+      const folderEl = source.element as HTMLElement | undefined;
+      activeDragOrigin = {
+        kind: 'folder',
+        folderId: draggedFolderId,
+        element: folderEl,
+      };
+      attachEscapeCancelListener();
+      options.beginDrag({ kind: 'folder', id: draggedFolderId });
+      clearFolderDropIndicator();
+      folderEl?.classList?.add('dragging-subtree-origin');
+
+      // 保持 subtree 視覺回饋：標記被拖曳項自身的所有後代子資料夾 DOM，保留原始 layout footprint
+      const subtreeIds = draggedFolderId
+        ? getFolderDropSession(draggedFolderId).session.draggedSubtreeIds
+        : new Set<string>();
+      const container = getContainer();
+      if (subtreeIds.size > 1 && container && typeof container.querySelectorAll === 'function') {
+        container.querySelectorAll<HTMLElement>('.group-container').forEach((el) => {
+          const gid = el.getAttribute('data-group-id');
+          if (gid && gid !== draggedFolderId && subtreeIds.has(gid)) {
+            el.classList?.add?.('dragging-subtree-descendant');
           }
-        } else {
-          if (bookmarkId) {
-            const placements = calculateBookmarkReorderPlacements({
-              bookmarks: options.bookmarks.value,
-              groups: options.groups.value,
-              draggedBookmarkId: bookmarkId,
-              sourceGroupId,
-              targetGroupId,
-              newIndex,
-            });
-            if (placements) {
-              await runSortableTransaction(() =>
-                options.execute({ type: 'reorder-bookmarks', placements }),
-              );
-            } else {
-              await runSortableTransaction();
-            }
-          } else {
-            await runSortableTransaction();
+        });
+      }
+    }
+  });
+
+  const unsubDragOver = manager.monitor.addEventListener('dragover', (event) => {
+    if (disposed) return;
+    const { source, target } = event.operation;
+    if (!source || !target) return;
+    if (
+      isSortable(source) &&
+      (source.data as Record<string, unknown> | undefined)?.kind === 'bookmark' &&
+      !isSortable(target) &&
+      (target.data as Record<string, unknown> | undefined)?.kind === 'bookmark-wrapper'
+    ) {
+      const targetGroupId = String((target.data as Record<string, unknown>).groupId ?? '');
+      const wrapperEl = target.element as HTMLElement | undefined;
+      if (targetGroupId && wrapperEl) {
+        moveBookmarkIntoWrapper(source.sortable, targetGroupId, wrapperEl);
+      }
+    }
+  });
+
+  const unsubDragMove = manager.monitor.addEventListener('dragmove', (event) => {
+    if (disposed || !activeDragOrigin) return;
+    const current = manager.dragOperation.position.current;
+    const nextPoint =
+      event.to ??
+      (event.by && current ? { x: current.x + event.by.x, y: current.y + event.by.y } : current);
+    if (nextPoint) {
+      lastDragPoint = { x: nextPoint.x, y: nextPoint.y };
+    }
+
+    updateTrashHoverFromPoint(nextPoint);
+
+    if (activeDragOrigin.kind === 'folder' && nextPoint) {
+      updateFolderDropIntentFromPoint(activeDragOrigin.folderId, nextPoint.x, nextPoint.y);
+    }
+  });
+
+  const unsubDragEnd = manager.monitor.addEventListener('dragend', (event) => {
+    if (disposed || suppressingDestroyStop) return;
+    flushPendingDragOver();
+
+    const origin = activeDragOrigin;
+    const source = event.operation.source;
+    const finalDropIntent = activeDropIntent;
+    const droppedOverTrash = options.isOverTrash.value;
+
+    const endPoint = lastDragPoint ?? manager.dragOperation.position.current;
+    const containerEl = options.containerRef?.value;
+    const containerRect = containerEl?.getBoundingClientRect();
+    const hasContainerGeometry =
+      containerRect != null &&
+      containerRect.right > containerRect.left &&
+      containerRect.bottom > containerRect.top;
+    const droppedOutsideSidebar =
+      !droppedOverTrash &&
+      hasContainerGeometry &&
+      endPoint != null &&
+      !isPointInsideRect(endPoint, containerRect);
+    const canceled = Boolean(event.canceled) || droppedOutsideSidebar;
+
+    const feedback = manager.registry.plugins.get(Feedback);
+    if (feedback) {
+      if (canceled || droppedOverTrash) {
+        // 取消或丟入垃圾桶會立即觸發 listRenderKey remount，停用 dropAnimation 避免 status 滯留 dropping 阻擋重綁
+        feedback.dropAnimation = null;
+      } else if (origin?.kind === 'folder' && finalDropIntent) {
+        feedback.dropAnimation = null;
+      } else if (origin?.kind === 'bookmark' && isSortable(source)) {
+        const targetGroupId = source.group != null ? String(source.group) : origin.sourceGroupId;
+        if (targetGroupId !== origin.sourceGroupId) {
+          // 跨資料夾移動會由目標資料夾掛載新 BookmarkRow，立即移除 placeholder 避免短暫雙重列
+          feedback.dropAnimation = null;
+        }
+      }
+    }
+
+    cleanupDragState();
+
+    // 若本次結束保留了 dropAnimation，在 Feedback 移除 data-dnd-dragging 回到 idle 後補跑一次 init 同步索引
+    const draggedEl = source?.element;
+    if (
+      draggedEl &&
+      typeof MutationObserver !== 'undefined' &&
+      draggedEl.hasAttribute('data-dnd-dragging')
+    ) {
+      disconnectDropCleanupObserver();
+      dropCleanupObserver = new MutationObserver(() => {
+        if (!draggedEl.hasAttribute('data-dnd-dragging')) {
+          disconnectDropCleanupObserver();
+          if (!disposed && pendingSync) {
+            void init();
           }
         }
       });
-    },
+      dropCleanupObserver.observe(draggedEl, {
+        attributes: true,
+        attributeFilter: ['data-dnd-dragging'],
+      });
+    }
+
+    if (!origin) return;
+
+    if (canceled) {
+      scheduleDropWork(() => runSortableTransaction(undefined, { remount: true }));
+      return;
+    }
+
+    if (origin.kind === 'bookmark') {
+      const targetGroupId =
+        isSortable(source) && source.group != null ? String(source.group) : origin.sourceGroupId;
+      const newIndex = isSortable(source) ? source.index : undefined;
+      const oldIndex = isSortable(source) ? source.initialIndex : undefined;
+
+      scheduleDropWork(async () => {
+        if (droppedOverTrash) {
+          if (origin.bookmarkId) {
+            await runSortableTransaction(
+              () => options.execute({ type: 'delete-bookmark', bookmarkId: origin.bookmarkId }),
+              { remount: true },
+            );
+          } else {
+            await runSortableTransaction(undefined, { remount: true });
+          }
+          return;
+        }
+        const didMove = targetGroupId !== origin.sourceGroupId || newIndex !== oldIndex;
+        if (!didMove) {
+          await init();
+          return;
+        }
+        const placements = calculateBookmarkReorderPlacements({
+          bookmarks: options.bookmarks.value,
+          groups: options.groups.value,
+          draggedBookmarkId: origin.bookmarkId,
+          sourceGroupId: origin.sourceGroupId,
+          targetGroupId,
+          newIndex,
+        });
+        if (placements) {
+          const isCrossFolder = targetGroupId !== origin.sourceGroupId;
+          await runSortableTransaction(
+            () => options.execute({ type: 'reorder-bookmarks', placements }),
+            { remount: isCrossFolder },
+          );
+        } else {
+          await runSortableTransaction(undefined, { remount: true });
+        }
+      });
+      return;
+    }
+
+    // Folder drop
+    const folderId = origin.folderId;
+    scheduleDropWork(async () => {
+      if (droppedOverTrash) {
+        const group = options.groups.value.find((item) => item.id === folderId);
+        if (folderId && group) {
+          const impact = getFolderDeleteImpact(
+            options.groups.value,
+            options.bookmarks.value,
+            folderId,
+          );
+          if (isDirectlyDeletableEmptyFolder(impact)) {
+            await runSortableTransaction(
+              () => options.execute({ type: 'delete-group', groupId: folderId }),
+              { remount: true },
+            );
+          } else {
+            const message =
+              impact.descendantFolderCount > 0
+                ? t('bookmark.dialog.deleteFolderWithSubfoldersConfirm', {
+                    name: group.name,
+                    subfolderCount: impact.descendantFolderCount,
+                    bookmarkCount: impact.affectedBookmarkCount,
+                  })
+                : t('bookmark.dialog.deleteFolderWithBookmarksConfirm', {
+                    name: group.name,
+                    bookmarkCount: impact.affectedBookmarkCount,
+                  });
+            const confirmed = await (window as any).poexdConfirm(
+              message,
+              t('bookmark.dialog.dragDeleteFolderTitle'),
+            );
+            if (confirmed) {
+              await runSortableTransaction(
+                () => options.execute({ type: 'delete-group', groupId: folderId }),
+                { remount: true },
+              );
+            } else {
+              await runSortableTransaction(undefined, { remount: true });
+            }
+          }
+        }
+        return;
+      }
+
+      if (folderId && finalDropIntent) {
+        await runSortableTransaction(
+          () =>
+            options.execute({
+              type: 'move-folder',
+              folderId,
+              dropIntent: finalDropIntent,
+            }),
+          { remount: true },
+        );
+      } else {
+        await init();
+      }
+    });
   });
 
   let pendingSync = false;
@@ -862,209 +1214,161 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
       return;
     }
     const container = getContainer();
-    if (!container) {
+    if (!container || typeof (container as Element).querySelectorAll !== 'function') {
       destroy();
       return;
     }
-    const currentFolderStructureKey = options.groups.value
-      .map((g) => `${g.id}:${g.parentId ?? ''}:${g.order}`)
-      .join(',');
-    const isStructureChanged =
-      lastFolderStructureKey !== '' && lastFolderStructureKey !== currentFolderStructureKey;
-    lastFolderStructureKey = currentFolderStructureKey;
-
-    if (options.isDragging.value || isStructureChanged) {
-      destroy();
+    if (
+      !manager.dragOperation.status.idle &&
+      (!manager.dragOperation.controller || manager.dragOperation.controller.signal.aborted)
+    ) {
+      await nextTick();
+      await nextTick();
+      if (disposed || isReconciling.value || !isEnabled()) return;
     }
-    const accordion = container.querySelector('.bookmark-accordion-list') as HTMLElement | null;
-    const rootEl = container as HTMLElement | null;
-    const isSelfFolderContainer =
-      typeof (rootEl as any)?.matches === 'function' &&
-      Boolean((rootEl as any).matches('.bookmark-sortable-root, .bookmark-accordion-list'));
-    const folderRoot =
-      (rootEl?.querySelector?.('.bookmark-sortable-root') as HTMLElement | null) ??
-      (isSelfFolderContainer ? rootEl : null) ??
-      accordion;
+    if (!manager.dragOperation.status.idle) {
+      pendingSync = true;
+      return;
+    }
 
-    if (options.groups.value.length > 0 && folderRoot) {
-      if (boundFolderRoot !== folderRoot || folderSortables.length === 0) {
-        folderSortables.forEach((sortable) => sortable.destroy());
-        folderSortables = [];
-        boundFolderRoot = folderRoot;
-        const sortable = Sortable.create(folderRoot, {
-          group: 'folders-root-list',
-          sort: false,
-          onMove: () => false,
-          animation: 0,
-          handle: '.folder-drag-handle',
-          draggable: '.group-container',
-          ghostClass: 'sortable-ghost',
-          filter: 'input',
-          preventOnFilter: false,
-          ...createSidebarDragScrollOptions(accordion),
-          onStart: (event) => {
-            const draggedFolderId = event?.item?.getAttribute?.('data-group-id') ?? '';
-            startDrag({ kind: 'folder', id: draggedFolderId });
-            clearFolderDropIndicator();
-            event?.item?.classList?.add('dragging-subtree-origin');
+    // 1. 同步資料夾 Draggable
+    const folderEls = Array.from(
+      container.querySelectorAll<HTMLElement>('.group-container[data-group-id]'),
+    ).filter((el) => !el.hasAttribute('data-dnd-placeholder'));
+    const folderElSet = new Set(folderEls);
 
-            // 保持 subtree 視覺回饋：標記被拖曳項自身的所有後代子資料夾 DOM，保留原始 layout footprint
-            const subtreeIds = draggedFolderId
-              ? getFolderDropSession(draggedFolderId).session.draggedSubtreeIds
-              : new Set<string>();
-
-            if (subtreeIds.size > 1 && typeof folderRoot?.querySelectorAll === 'function') {
-              folderRoot.querySelectorAll<HTMLElement>('.group-container').forEach((el) => {
-                const gid = el.getAttribute('data-group-id');
-                if (gid && gid !== draggedFolderId && subtreeIds.has(gid)) {
-                  el.classList?.add?.('dragging-subtree-descendant');
-                }
-              });
-            }
-
-            bookmarkSortableMap.forEach((sb) =>
-              sb.option('group', {
-                name: 'bookmarks-shared-pool',
-                pull: true,
-                put: false,
-              }),
-            );
-
-            const handlePointerMove = (e: MouseEvent) => {
-              // pointermove 已由瀏覽器按 frame 合併；同步處理並丟棄較舊的 dragover 座標
-              cancelPendingDragOver();
-              updateFolderDropIntentFromPoint(draggedFolderId, e.clientX, e.clientY);
-            };
-            const handleDragOver = (e: DragEvent) => {
-              scheduleDragOverUpdate(draggedFolderId, e.clientX, e.clientY);
-            };
-            if (typeof window !== 'undefined') {
-              window.addEventListener('pointermove', handlePointerMove, {
-                passive: true,
-              });
-              window.addEventListener('dragover', handleDragOver, {
-                passive: true,
-              });
-            }
-
-            cleanupPointerListeners = () => {
-              if (typeof window !== 'undefined') {
-                window.removeEventListener('pointermove', handlePointerMove);
-                window.removeEventListener('dragover', handleDragOver);
-              }
-              cleanupPointerListeners = undefined;
-            };
-          },
-          onEnd: (event) => {
-            if (isCancelledNativeDrag(event)) {
-              // 取消：即使拖曳中曾有插入線也不移動、不刪除
-              cleanupDragState();
-              scheduleDropWork(() => runSortableTransaction());
-              return;
-            }
-            flushPendingDragOver();
-            const finalDropIntent = activeDropIntent;
-            const droppedOverTrash = options.isOverTrash.value;
-            const folderId = event?.item?.getAttribute?.('data-group-id');
-
-            cleanupDragState();
-
-            scheduleDropWork(async () => {
-              if (droppedOverTrash) {
-                const group = options.groups.value.find((item) => item.id === folderId);
-                if (folderId && group) {
-                  const impact = getFolderDeleteImpact(
-                    options.groups.value,
-                    options.bookmarks.value,
-                    folderId,
-                  );
-                  if (isDirectlyDeletableEmptyFolder(impact)) {
-                    await runSortableTransaction(() =>
-                      options.execute({
-                        type: 'delete-group',
-                        groupId: folderId,
-                      }),
-                    );
-                  } else {
-                    const message =
-                      impact.descendantFolderCount > 0
-                        ? t('bookmark.dialog.deleteFolderWithSubfoldersConfirm', {
-                            name: group.name,
-                            subfolderCount: impact.descendantFolderCount,
-                            bookmarkCount: impact.affectedBookmarkCount,
-                          })
-                        : t('bookmark.dialog.deleteFolderWithBookmarksConfirm', {
-                            name: group.name,
-                            bookmarkCount: impact.affectedBookmarkCount,
-                          });
-                    const confirmed = await (window as any).poexdConfirm(
-                      message,
-                      t('bookmark.dialog.dragDeleteFolderTitle'),
-                    );
-                    if (confirmed) {
-                      await runSortableTransaction(() =>
-                        options.execute({
-                          type: 'delete-group',
-                          groupId: folderId,
-                        }),
-                      );
-                    } else {
-                      await runSortableTransaction();
-                    }
-                  }
-                } else {
-                  await runSortableTransaction();
-                }
-              } else {
-                if (folderId && finalDropIntent) {
-                  await runSortableTransaction(() =>
-                    options.execute({
-                      type: 'move-folder',
-                      folderId,
-                      dropIntent: finalDropIntent,
-                    }),
-                  );
-                } else {
-                  await runSortableTransaction();
-                }
-              }
-            });
-          },
-        });
-        folderSortables.push(sortable);
+    for (const [el, draggable] of folderDraggableMap.entries()) {
+      if (!folderElSet.has(el)) {
+        draggable.destroy();
+        folderDraggableMap.delete(el);
       }
-    } else {
-      folderSortables.forEach((sortable) => sortable.destroy());
-      folderSortables = [];
-      boundFolderRoot = null;
     }
 
-    const currentWrappers = Array.from(
-      container.querySelectorAll<HTMLElement>('.bookmark-list-wrapper'),
-    );
-    const currentWrapperSet = new Set(currentWrappers);
+    folderEls.forEach((folderEl) => {
+      const folderId = folderEl.getAttribute('data-group-id');
+      if (!folderId) return;
+      const existing = folderDraggableMap.get(folderEl);
+      if (existing) {
+        existing.id = folderDragId(folderId);
+        existing.data = { kind: 'folder', folderId };
+        existing.disabled = false;
+      } else {
+        const draggable = new Draggable(
+          {
+            id: folderDragId(folderId),
+            type: 'folder',
+            element: folderEl,
+            data: { kind: 'folder', folderId },
+          },
+          manager,
+        );
+        draggable.register();
+        folderDraggableMap.set(folderEl, draggable);
+      }
+    });
 
-    // 局部化銷毀：僅銷毀已從 DOM 移除或折疊的 wrapper
+    // 2. 同步資料夾書籤清單 Droppable 容器（處理拖入空資料夾與父資料夾展開區）
+    const wrapperEls = Array.from(
+      container.querySelectorAll<HTMLElement>('.bookmark-list-wrapper[data-group-id]'),
+    ).filter((el) => !el.closest('[data-dnd-placeholder]'));
+    const wrapperElSet = new Set(wrapperEls);
+
+    for (const [el, droppable] of wrapperDroppableMap.entries()) {
+      if (!wrapperElSet.has(el)) {
+        droppable.destroy();
+        wrapperDroppableMap.delete(el);
+      }
+    }
+
+    wrapperEls.forEach((wrapperEl) => {
+      const groupId = wrapperEl.getAttribute('data-group-id');
+      if (!groupId) return;
+      const existing = wrapperDroppableMap.get(wrapperEl);
+      if (existing) {
+        existing.id = wrapperDropId(groupId);
+        existing.data = { kind: 'bookmark-wrapper', groupId };
+        existing.disabled = false;
+      } else {
+        const droppable = new Droppable(
+          {
+            id: wrapperDropId(groupId),
+            accept: 'bookmark',
+            collisionPriority: WRAPPER_COLLISION_PRIORITY_LOW,
+            element: wrapperEl,
+            data: { kind: 'bookmark-wrapper', groupId },
+          },
+          manager,
+        );
+        droppable.register();
+        wrapperDroppableMap.set(wrapperEl, droppable);
+      }
+    });
+
+    // 3. 同步各資料夾內的書籤 Sortable
+    const activeBookmarkEls = new Set<HTMLElement>();
+    wrapperEls.forEach((wrapperEl) => {
+      const groupId = wrapperEl.getAttribute('data-group-id');
+      if (!groupId) return;
+      const rowEls = Array.from(wrapperEl.children).filter(
+        (child): child is HTMLElement =>
+          child instanceof HTMLElement &&
+          !child.hasAttribute('data-dnd-placeholder') &&
+          child.classList.contains('bookmark-row-item') &&
+          Boolean(child.getAttribute('data-id')),
+      );
+      rowEls.forEach((rowEl, index) => {
+        const bookmarkId = rowEl.getAttribute('data-id');
+        if (!bookmarkId) return;
+        activeBookmarkEls.add(rowEl);
+        const existing = bookmarkSortableMap.get(rowEl);
+        if (existing) {
+          existing.id = bookmarkDragId(bookmarkId);
+          existing.group = groupId;
+          existing.index = index;
+          existing.data = { kind: 'bookmark', bookmarkId, groupId };
+          existing.disabled = false;
+        } else {
+          const sortable = new Sortable(
+            {
+              id: bookmarkDragId(bookmarkId),
+              type: 'bookmark',
+              accept: 'bookmark',
+              group: groupId,
+              index,
+              element: rowEl,
+              transition: BOOKMARK_SORTABLE_TRANSITION,
+              data: { kind: 'bookmark', bookmarkId, groupId },
+            },
+            manager,
+          );
+          sortable.register();
+          bookmarkSortableMap.set(rowEl, sortable);
+        }
+      });
+    });
+
     for (const [el, sortable] of bookmarkSortableMap.entries()) {
-      if (!currentWrapperSet.has(el)) {
+      if (!activeBookmarkEls.has(el)) {
         sortable.destroy();
         bookmarkSortableMap.delete(el);
       }
     }
-
-    // 局部化掛載：僅為新增展開的 wrapper 建立 Sortable 實例
-    const bookmarkOptions = createBookmarkSortableOptions(accordion);
-    currentWrappers.forEach((wrapper) => {
-      if (!bookmarkSortableMap.has(wrapper)) {
-        const sortable = Sortable.create(wrapper, bookmarkOptions);
-        bookmarkSortableMap.set(wrapper, sortable);
-      }
-    });
   };
+
+  const stopDragEnabledWatch = options.isDragEnabled
+    ? watch(options.isDragEnabled, (enabled) => {
+        if (!enabled) {
+          destroy();
+        }
+      })
+    : undefined;
+
+  let stopSyncWatch: (() => void) | undefined;
+  let stopDraggingWatch: (() => void) | undefined;
 
   if (options.syncSource) {
     const loadingRef = options.isLoading ?? ref(false);
-    watch(
+    stopSyncWatch = watch(
       [options.syncSource, loadingRef],
       ([, loading]) => {
         if (loading) return;
@@ -1077,7 +1381,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
       },
       { flush: 'post' },
     );
-    watch(
+    stopDraggingWatch = watch(
       options.isDragging,
       (dragging) => {
         if (!dragging && pendingSync && !loadingRef.value) {
@@ -1089,11 +1393,30 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     );
   }
 
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    stopDragEnabledWatch?.();
+    stopSyncWatch?.();
+    stopDraggingWatch?.();
+    destroy();
+    unsubDragStart();
+    unsubDragOver();
+    unsubDragMove();
+    unsubDragEnd();
+    manager.destroy();
+  };
+
+  if (getCurrentScope()) {
+    onScopeDispose(dispose);
+  }
+
   return {
     init,
     destroy,
     dispose,
     isReconciling,
     transientExpandedFolderIds: transientIds,
+    manager,
   };
 }

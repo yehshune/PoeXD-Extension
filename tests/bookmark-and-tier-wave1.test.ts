@@ -33,14 +33,15 @@ describe('Issue #62: Scoped CSS :deep(), search collapse debounce, and TierDropd
 
   it('compiles BookmarkPane and BookmarkFolderNode scoped CSS so child/grandchild selectors match without parent data-v suffix', () => {
     const paneCss = compileScopedCss('components/sidebar/BookmarkPane.vue', 'data-v-pane');
-    expect(paneCss).toContain('.bookmark-pane[data-v-pane] .sortable-ghost');
+    expect(paneCss).toContain('.bookmark-pane[data-v-pane] [data-dnd-placeholder]');
+    expect(paneCss).toContain('.bookmark-pane[data-v-pane] .bookmark-row-item[data-dnd-dragging]');
     expect(paneCss).toContain(
-      '.bookmark-pane[data-v-pane]:has(.drag-trash-zone.drag-hover) .bookmark-row-item.sortable-ghost',
+      '.bookmark-pane[data-v-pane]:has(.drag-trash-zone.drag-hover) .bookmark-row-item[data-dnd-placeholder]',
     );
     expect(paneCss).toMatch(
       /\.bookmark-pane\[data-v-pane\]:has\(\.drag-trash-zone\.drag-hover\)\s+\.group-container\.dragging-subtree-origin > \.group-header-row/,
     );
-    expect(paneCss).not.toContain('.bookmark-row-item.sortable-ghost[data-v-pane]');
+    expect(paneCss).not.toContain('.bookmark-row-item[data-dnd-placeholder][data-v-pane]');
     expect(paneCss).not.toContain('.group-header-row[data-v-pane]');
 
     const folderCss = compileScopedCss(

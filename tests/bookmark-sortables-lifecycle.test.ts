@@ -1,23 +1,79 @@
+// @vitest-environment happy-dom
 import { effectScope, nextTick, ref } from 'vue';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const { createSortable } = vi.hoisted(() => ({ createSortable: vi.fn() }));
-
-vi.mock('sortablejs', () => ({
-  default: { create: createSortable },
-}));
-
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AutoScroller, Scroller } from '@dnd-kit/dom';
 import {
   useBookmarkSortables,
   calculateBookmarkReorderPlacements,
+  bookmarkDragId,
+  folderDragId,
+  wrapperDropId,
 } from '@/components/sidebar/composables/useBookmarkSortables';
 import { createBookmarkWorkspace } from '@/components/sidebar/bookmark-workspace';
 import { createFakeBookmarkWorkspaceHost } from '@/components/sidebar/bookmark-workspace/fake-host';
 import { createFakeBookmarkModel } from './helpers/fake-bookmark-model';
+import {
+  ensureHappyDomAnimations,
+  flushDndTicks,
+  registeredDraggableIds,
+  registeredDroppableIds,
+  setSortablePlacement,
+  startDnd,
+  stopDnd,
+} from './helpers/dnd-kit-test-driver';
+
+function createBookmarkPaneDom(options: { groups: Array<{ id: string; bookmarks?: string[] }> }): {
+  container: HTMLElement;
+  accordion: HTMLElement;
+  sortableRoot: HTMLElement;
+  wrappers: Map<string, HTMLElement>;
+  folders: Map<string, HTMLElement>;
+} {
+  const container = document.createElement('div');
+  const accordion = document.createElement('div');
+  accordion.className = 'bookmark-accordion-list';
+  const sortableRoot = document.createElement('div');
+  sortableRoot.className = 'bookmark-sortable-root';
+  accordion.appendChild(sortableRoot);
+  container.appendChild(accordion);
+
+  const wrappers = new Map<string, HTMLElement>();
+  const folders = new Map<string, HTMLElement>();
+
+  for (const group of options.groups) {
+    const folderEl = document.createElement('div');
+    folderEl.className = 'group-container';
+    folderEl.setAttribute('data-group-id', group.id);
+
+    const wrapperEl = document.createElement('div');
+    wrapperEl.className = 'bookmark-list-wrapper';
+    wrapperEl.setAttribute('data-group-id', group.id);
+
+    for (const bookmarkId of group.bookmarks ?? []) {
+      const rowEl = document.createElement('div');
+      rowEl.className = 'bookmark-row-item';
+      rowEl.setAttribute('data-id', bookmarkId);
+      wrapperEl.appendChild(rowEl);
+    }
+
+    folderEl.appendChild(wrapperEl);
+    sortableRoot.appendChild(folderEl);
+    folders.set(group.id, folderEl);
+    wrappers.set(group.id, wrapperEl);
+  }
+
+  document.body.appendChild(container);
+  return { container, accordion, sortableRoot, wrappers, folders };
+}
 
 describe('bookmark Sortable drag lifecycle', () => {
   beforeEach(() => {
-    createSortable.mockReset();
+    ensureHappyDomAnimations();
+    document.body.innerHTML = '';
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = '';
   });
 
   describe('Pure intent calculation', () => {
@@ -111,16 +167,7 @@ describe('bookmark Sortable drag lifecycle', () => {
   });
 
   it('shows and hides the trash zone synchronously around a folder drag', async () => {
-    let sortableOptions: Record<string, (...args: any[]) => void> = {};
-    createSortable.mockImplementation((_element, options) => {
-      sortableOptions = options;
-      return { destroy: vi.fn(), option: vi.fn() };
-    });
-    vi.stubGlobal('document', {
-      querySelector: () => ({}),
-      querySelectorAll: (selector: string) =>
-        selector === '.group-container' ? [{ getAttribute: () => 'folder' }] : [],
-    });
+    const { container } = createBookmarkPaneDom({ groups: [{ id: 'folder' }] });
     const beginDrag = vi.fn();
     const endDrag = vi.fn();
     const execute = vi.fn(async () => true);
@@ -133,28 +180,26 @@ describe('bookmark Sortable drag lifecycle', () => {
       beginDrag,
       endDrag,
       execute,
-    } as any);
+      containerRef: ref(container),
+    });
 
     await controller.init();
-    sortableOptions.onStart();
+    await startDnd(controller.manager, folderDragId('folder'));
     expect(beginDrag).toHaveBeenCalledOnce();
 
-    sortableOptions.onEnd({ item: { getAttribute: () => 'folder' } } as any);
+    await stopDnd(controller.manager);
     expect(endDrag).toHaveBeenCalledOnce();
     expect(execute).not.toHaveBeenCalled();
+
+    controller.dispose();
   });
 
   it('converts Bookmark drag event into pure placements without mutating state or reading DOM', async () => {
-    let sortableOptions: Record<string, (...args: any[]) => void> = {};
-    const mockWrapper = { getAttribute: () => 'group-1' };
-    createSortable.mockImplementation((_element, options) => {
-      sortableOptions = options;
-      return { destroy: vi.fn(), option: vi.fn() };
-    });
-    vi.stubGlobal('document', {
-      querySelector: () => null,
-      querySelectorAll: (selector: string) =>
-        selector === '.bookmark-list-wrapper' ? [mockWrapper] : [],
+    const { container } = createBookmarkPaneDom({
+      groups: [
+        { id: 'group-2', bookmarks: [] },
+        { id: 'group-1', bookmarks: ['bookmark-1', 'bookmark-2'] },
+      ],
     });
     const bookmarks = ref([
       {
@@ -189,15 +234,16 @@ describe('bookmark Sortable drag lifecycle', () => {
       beginDrag: vi.fn(),
       endDrag: vi.fn(),
       execute,
-    } as any);
+      containerRef: ref(container),
+    });
 
     await controller.init();
-    sortableOptions.onEnd({
-      item: { getAttribute: () => 'bookmark-1' },
-      from: { getAttribute: () => 'group-1' },
-      to: { getAttribute: () => 'group-2' },
-      newDraggableIndex: 0,
-    } as any);
+    await startDnd(controller.manager, bookmarkDragId('bookmark-1'));
+    setSortablePlacement(controller.manager, bookmarkDragId('bookmark-1'), {
+      group: 'group-2',
+      index: 0,
+    });
+    await stopDnd(controller.manager);
 
     await vi.waitFor(() =>
       expect(execute).toHaveBeenCalledWith({
@@ -210,19 +256,13 @@ describe('bookmark Sortable drag lifecycle', () => {
     );
     expect(bookmarks.value[0].groupId).toBe('group-1');
     expect(listRenderKey.value).toBe(1);
+
+    controller.dispose();
   });
 
   it('converts a Bookmark trash drop into one delete intent and repairs DOM through transaction', async () => {
-    let sortableOptions: Record<string, (...args: any[]) => void> = {};
-    const mockWrapper = { getAttribute: () => 'group-1' };
-    createSortable.mockImplementation((_element, options) => {
-      sortableOptions = options;
-      return { destroy: vi.fn(), option: vi.fn() };
-    });
-    vi.stubGlobal('document', {
-      querySelector: () => null,
-      querySelectorAll: (selector: string) =>
-        selector === '.bookmark-list-wrapper' ? [mockWrapper] : [],
+    const { container } = createBookmarkPaneDom({
+      groups: [{ id: 'group-1', bookmarks: ['bookmark-1'] }],
     });
 
     const execute = vi.fn(async () => true);
@@ -239,17 +279,19 @@ describe('bookmark Sortable drag lifecycle', () => {
 
     const controller = useBookmarkSortables({
       bookmarks,
-      groups: ref([]),
+      groups: ref([{ id: 'group-1', name: 'G1', order: 0 }]),
       listRenderKey,
       isDragging: ref(false),
       isOverTrash: ref(true),
       beginDrag: vi.fn(),
       endDrag: vi.fn(),
       execute,
-    } as any);
+      containerRef: ref(container),
+    });
 
     await controller.init();
-    sortableOptions.onEnd({ item: { getAttribute: () => 'bookmark-1' } } as any);
+    await startDnd(controller.manager, bookmarkDragId('bookmark-1'));
+    await stopDnd(controller.manager);
 
     await vi.waitFor(() =>
       expect(execute).toHaveBeenCalledWith({
@@ -261,19 +303,13 @@ describe('bookmark Sortable drag lifecycle', () => {
     expect(listRenderKey.value).toBe(1);
     expect(bookmarks.value).toHaveLength(1);
     expect(bookmarks.value[0]).toStrictEqual(initialBookmark);
+
+    controller.dispose();
   });
 
   it('triggers DOM recovery via listRenderKey even when delete intent fails or rolls back', async () => {
-    let sortableOptions: Record<string, (...args: any[]) => void> = {};
-    const mockWrapper = { getAttribute: () => 'group-1' };
-    createSortable.mockImplementation((_element, options) => {
-      sortableOptions = options;
-      return { destroy: vi.fn(), option: vi.fn() };
-    });
-    vi.stubGlobal('document', {
-      querySelector: () => null,
-      querySelectorAll: (selector: string) =>
-        selector === '.bookmark-list-wrapper' ? [mockWrapper] : [],
+    const { container } = createBookmarkPaneDom({
+      groups: [{ id: 'group-1', bookmarks: ['bookmark-rollback'] }],
     });
 
     const execute = vi.fn(async () => false);
@@ -290,17 +326,19 @@ describe('bookmark Sortable drag lifecycle', () => {
 
     const controller = useBookmarkSortables({
       bookmarks,
-      groups: ref([]),
+      groups: ref([{ id: 'group-1', name: 'G1', order: 0 }]),
       listRenderKey,
       isDragging: ref(false),
       isOverTrash: ref(true),
       beginDrag: vi.fn(),
       endDrag: vi.fn(),
       execute,
-    } as any);
+      containerRef: ref(container),
+    });
 
     await controller.init();
-    sortableOptions.onEnd({ item: { getAttribute: () => 'bookmark-rollback' } } as any);
+    await startDnd(controller.manager, bookmarkDragId('bookmark-rollback'));
+    await stopDnd(controller.manager);
 
     await vi.waitFor(() => {
       expect(execute).toHaveBeenCalledTimes(1);
@@ -308,19 +346,13 @@ describe('bookmark Sortable drag lifecycle', () => {
     });
     expect(bookmarks.value).toHaveLength(1);
     expect(bookmarks.value[0]).toStrictEqual(initialBookmark);
+
+    controller.dispose();
   });
 
   it('blocks concurrent init() during active reconciling transaction', async () => {
-    let sortableOptions: Record<string, (...args: any[]) => void> = {};
-    const mockWrapper = { getAttribute: () => 'group-1' };
-    createSortable.mockImplementation((_element, options) => {
-      sortableOptions = options;
-      return { destroy: vi.fn(), option: vi.fn() };
-    });
-    vi.stubGlobal('document', {
-      querySelector: () => null,
-      querySelectorAll: (selector: string) =>
-        selector === '.bookmark-list-wrapper' ? [mockWrapper] : [],
+    const { container } = createBookmarkPaneDom({
+      groups: [{ id: 'group-1', bookmarks: ['bm-1'] }],
     });
 
     let resolveExecute!: (val: boolean) => void;
@@ -341,63 +373,54 @@ describe('bookmark Sortable drag lifecycle', () => {
       beginDrag: vi.fn(),
       endDrag: vi.fn(),
       execute,
-    } as any);
+      containerRef: ref(container),
+    });
 
     await controller.init();
-    expect(createSortable).toHaveBeenCalledTimes(1);
+    expect(registeredDraggableIds(controller.manager)).toEqual([
+      folderDragId('group-1'),
+      bookmarkDragId('bm-1'),
+    ]);
 
-    // Trigger drag drop to enter transaction
-    sortableOptions.onEnd({ item: { getAttribute: () => 'bm-1' } } as any);
+    // Trigger drag drop to enter transaction (remount clears entities while reconciling)
+    await startDnd(controller.manager, bookmarkDragId('bm-1'));
+    await stopDnd(controller.manager);
     await vi.waitFor(() => expect(controller.isReconciling.value).toBe(true));
+    expect(registeredDraggableIds(controller.manager)).toEqual([]);
 
-    // Attempt concurrent init() while reconciling
+    // Attempt concurrent init() while reconciling — must NOT re-register entities
     await controller.init();
-    // createSortable must NOT have been called while reconciling
-    expect(createSortable).toHaveBeenCalledTimes(1);
+    expect(registeredDraggableIds(controller.manager)).toEqual([]);
 
     // Settle transaction
     resolveExecute(true);
     await vi.waitFor(() => expect(controller.isReconciling.value).toBe(false));
 
-    // After transaction completes, init() runs once for the new DOM
-    expect(createSortable).toHaveBeenCalledTimes(2);
+    // After transaction completes, init() runs once and restores registrations
+    expect(registeredDraggableIds(controller.manager)).toEqual([
+      folderDragId('group-1'),
+      bookmarkDragId('bm-1'),
+    ]);
+
+    controller.dispose();
   });
 
-  it('configures unified AutoScroll contract for both Folder and Bookmark Sortables', async () => {
-    const sortableCalls: Array<{ element: HTMLElement; options: any }> = [];
-    createSortable.mockImplementation((element, options) => {
-      sortableCalls.push({ element, options });
-      return { destroy: vi.fn(), option: vi.fn() };
-    });
-
-    const mockAccordion = {
-      nodeType: 1,
-      classList: { contains: () => true },
-    } as unknown as HTMLElement;
-    const mockSortableRoot = {
-      nodeType: 1,
-      classList: { contains: () => true },
-    } as unknown as HTMLElement;
-    const mockWrapper = {
-      getAttribute: () => 'group-1',
-      querySelectorAll: () => [],
-    } as unknown as HTMLElement;
-
-    vi.stubGlobal('document', {
-      querySelector: (selector: string) => {
-        if (selector === '.bookmark-sortable-root') return mockSortableRoot;
-        if (selector === '.bookmark-accordion-list') return mockAccordion;
-        return null;
-      },
-      querySelectorAll: (selector: string) => {
-        if (selector === '.bookmark-list-wrapper') return [mockWrapper];
-        if (selector === '.group-container') return [];
-        return [];
-      },
+  it('configures unified AutoScroll contract scoping Scroller to .bookmark-accordion-list', async () => {
+    const { container, accordion, folders, wrappers } = createBookmarkPaneDom({
+      groups: [{ id: 'folder-1', bookmarks: ['bm-1'] }],
     });
 
     const controller = useBookmarkSortables({
-      bookmarks: ref([]),
+      bookmarks: ref([
+        {
+          id: 'bm-1',
+          name: 'One',
+          url: '/1',
+          searchRecordId: 'r1',
+          groupId: 'folder-1',
+          order: 0,
+        },
+      ]),
       groups: ref([{ id: 'folder-1', name: 'Folder 1', order: 0 }]),
       listRenderKey: ref(0),
       isDragging: ref(false),
@@ -405,41 +428,25 @@ describe('bookmark Sortable drag lifecycle', () => {
       beginDrag: vi.fn(),
       endDrag: vi.fn(),
       execute: vi.fn(async () => true),
-    } as any);
+      containerRef: ref(container),
+    });
 
     await controller.init();
 
-    // Exactly 2 Sortable instances created: Folder (sortableRoot) and Bookmark (wrapper)
-    expect(sortableCalls).toHaveLength(2);
+    const scroller = controller.manager.registry.plugins.get(Scroller);
+    const autoScroller = controller.manager.registry.plugins.get(AutoScroller);
+    expect(scroller).toBeDefined();
+    expect(autoScroller).toBeDefined();
 
-    const folderCall = sortableCalls[0];
-    const bookmarkCall = sortableCalls[1];
+    expect(Array.from(scroller!.getScrollableElements() ?? [])).toEqual([accordion]);
 
-    expect(folderCall.element).toBe(mockSortableRoot);
-    expect(bookmarkCall.element).toBe(mockWrapper);
-
-    // Both instances share the exact same AutoScroll configuration
-    for (const call of [folderCall, bookmarkCall]) {
-      expect(call.options.scroll).toBe(mockAccordion);
-      expect(call.options.forceAutoScrollFallback).toBe(true);
-      expect(call.options.scrollSensitivity).toBe(48);
-      expect(call.options.scrollSpeed).toBe(20);
-      expect(call.options.bubbleScroll).toBe(false);
-      // Strict guard against destructive forceFallback
-      expect(call.options.forceFallback).toBeUndefined();
-    }
+    controller.dispose();
   });
 
   describe('isDragEnabled lifecycle guard', () => {
-    it('does not create Sortable instances when isDragEnabled is false on init', async () => {
-      const mockAccordion = {
-        nodeType: 1,
-        classList: { contains: () => true },
-      } as unknown as HTMLElement;
-      vi.stubGlobal('document', {
-        querySelector: (selector: string) =>
-          selector === '.bookmark-accordion-list' ? mockAccordion : null,
-        querySelectorAll: () => [],
+    it('does not register DnD entities when isDragEnabled is false on init', async () => {
+      const { container } = createBookmarkPaneDom({
+        groups: [{ id: 'g-1', bookmarks: ['bm-1'] }],
       });
 
       const isDragEnabled = ref(false);
@@ -453,27 +460,19 @@ describe('bookmark Sortable drag lifecycle', () => {
         endDrag: vi.fn(),
         execute: vi.fn(async () => true),
         isDragEnabled,
-      } as any);
+        containerRef: ref(container),
+      });
 
       await controller.init();
-      expect(createSortable).not.toHaveBeenCalled();
+      expect(registeredDraggableIds(controller.manager)).toEqual([]);
+      expect(registeredDroppableIds(controller.manager)).toEqual([]);
+
+      controller.dispose();
     });
 
-    it('destroys active Sortable instances when isDragEnabled transitions true -> false and rebinds on true', async () => {
-      const destroySpy = vi.fn();
-      createSortable.mockImplementation(() => ({
-        destroy: destroySpy,
-        option: vi.fn(),
-      }));
-
-      const mockAccordion = {
-        nodeType: 1,
-        classList: { contains: () => true },
-      } as unknown as HTMLElement;
-      vi.stubGlobal('document', {
-        querySelector: (selector: string) =>
-          selector === '.bookmark-accordion-list' ? mockAccordion : null,
-        querySelectorAll: () => [],
+    it('destroys active DnD entities when isDragEnabled transitions true -> false and rebinds on true', async () => {
+      const { container } = createBookmarkPaneDom({
+        groups: [{ id: 'g-1', bookmarks: ['bm-1'] }],
       });
 
       const isDragEnabled = ref(true);
@@ -487,50 +486,45 @@ describe('bookmark Sortable drag lifecycle', () => {
         endDrag: vi.fn(),
         execute: vi.fn(async () => true),
         isDragEnabled,
-      } as any);
+        containerRef: ref(container),
+      });
 
       await controller.init();
-      expect(createSortable).toHaveBeenCalledTimes(1);
+      expect(registeredDraggableIds(controller.manager)).toEqual([
+        folderDragId('g-1'),
+        bookmarkDragId('bm-1'),
+      ]);
 
       // Search active: isDragEnabled true -> false
       isDragEnabled.value = false;
       await nextTick();
-      expect(destroySpy).toHaveBeenCalled();
+      expect(registeredDraggableIds(controller.manager)).toEqual([]);
+      expect(registeredDroppableIds(controller.manager)).toEqual([]);
 
-      // Calling init while disabled must not re-create
-      createSortable.mockClear();
+      // Calling init while disabled must not re-register
       await controller.init();
-      expect(createSortable).not.toHaveBeenCalled();
+      expect(registeredDraggableIds(controller.manager)).toEqual([]);
 
       // Search cleared: isDragEnabled false -> true
       isDragEnabled.value = true;
       await controller.init();
-      expect(createSortable).toHaveBeenCalledTimes(1);
+      expect(registeredDraggableIds(controller.manager)).toEqual([
+        folderDragId('g-1'),
+        bookmarkDragId('bm-1'),
+      ]);
+
+      controller.dispose();
     });
 
-    it('incrementally preserves unaffected folder Sortables when a single folder collapses or expands', async () => {
-      const mockDestroy1 = vi.fn();
-      const mockDestroy2 = vi.fn();
-      const mockDestroy3 = vi.fn();
-
-      const wrapper1 = { id: 'w1', getAttribute: () => 'group-1' } as any;
-      const wrapper2 = { id: 'w2', getAttribute: () => 'group-2' } as any;
-      const wrapper3 = { id: 'w3', getAttribute: () => 'group-3' } as any;
-
-      let currentWrappers = [wrapper1, wrapper2];
-
-      createSortable.mockImplementation((el: any) => {
-        if (el === wrapper1) return { destroy: mockDestroy1, option: vi.fn() };
-        if (el === wrapper2) return { destroy: mockDestroy2, option: vi.fn() };
-        if (el === wrapper3) return { destroy: mockDestroy3, option: vi.fn() };
-        return { destroy: vi.fn(), option: vi.fn() };
+    it('incrementally preserves unaffected folder droppables when a single folder collapses or expands', async () => {
+      const { container, folders, wrappers } = createBookmarkPaneDom({
+        groups: [{ id: 'group-1' }, { id: 'group-2' }, { id: 'group-3' }],
       });
-
-      vi.stubGlobal('document', {
-        querySelector: () => null,
-        querySelectorAll: (selector: string) =>
-          selector === '.bookmark-list-wrapper' ? currentWrappers : [],
-      });
+      const wrapper2 = wrappers.get('group-2')!;
+      const wrapper3 = wrappers.get('group-3')!;
+      const folder3 = folders.get('group-3')!;
+      // Start with folder 3 collapsed (wrapper3 removed from DOM)
+      wrapper3.remove();
 
       const controller = useBookmarkSortables({
         bookmarks: ref([]),
@@ -545,55 +539,49 @@ describe('bookmark Sortable drag lifecycle', () => {
         beginDrag: vi.fn(),
         endDrag: vi.fn(),
         execute: vi.fn(async () => true),
-      } as any);
+        containerRef: ref(container),
+      });
 
       // 1. Initial mount of folder 1 and 2
       await controller.init();
-      expect(createSortable).toHaveBeenCalledTimes(2);
+      const origWrapper1 = controller.manager.registry.droppables.get(wrapperDropId('group-1'));
+      expect(origWrapper1).toBeDefined();
+      expect(controller.manager.registry.droppables.get(wrapperDropId('group-2'))).toBeDefined();
+      expect(controller.manager.registry.droppables.get(wrapperDropId('group-3'))).toBeUndefined();
 
-      // 2. Folder 2 is collapsed: current wrappers only has wrapper1
-      currentWrappers = [wrapper1];
-      createSortable.mockClear();
+      // 2. Folder 2 is collapsed: wrapper2 removed from DOM
+      wrapper2.remove();
       await controller.init();
 
-      // wrapper1 is preserved untouched: NOT destroyed, NOT re-created!
-      expect(mockDestroy1).not.toHaveBeenCalled();
-      expect(createSortable).not.toHaveBeenCalled();
+      // wrapper1 is preserved untouched (same entity instance)
+      expect(controller.manager.registry.droppables.get(wrapperDropId('group-1'))).toBe(
+        origWrapper1,
+      );
       // wrapper2 is pruned
-      expect(mockDestroy2).toHaveBeenCalledOnce();
+      expect(controller.manager.registry.droppables.get(wrapperDropId('group-2'))).toBeUndefined();
 
-      // 3. Folder 3 is expanded: current wrappers has wrapper1 and wrapper3
-      currentWrappers = [wrapper1, wrapper3];
-      mockDestroy1.mockClear();
-      createSortable.mockClear();
+      // 3. Folder 3 is expanded: wrapper3 re-inserted into folder3
+      folder3.appendChild(wrapper3);
       await controller.init();
 
       // wrapper1 is still preserved!
-      expect(mockDestroy1).not.toHaveBeenCalled();
-      // only wrapper3 is created!
-      expect(createSortable).toHaveBeenCalledTimes(1);
+      expect(controller.manager.registry.droppables.get(wrapperDropId('group-1'))).toBe(
+        origWrapper1,
+      );
+      // wrapper3 is now registered!
+      expect(controller.manager.registry.droppables.get(wrapperDropId('group-3'))).toBeDefined();
+
+      controller.dispose();
     });
   });
 
   describe('Reactive workspace sync & drag deferral', () => {
     it('syncs sortables reactively when workspace finishes loading and when folders collapse/expand', async () => {
-      const destroy1 = vi.fn();
-      const destroy2 = vi.fn();
-      const wrapper1 = { id: 'w1', getAttribute: () => 'g1' } as any;
-      const wrapper2 = { id: 'w2', getAttribute: () => 'g2' } as any;
-      let currentWrappers = [wrapper1, wrapper2];
-
-      createSortable.mockImplementation((el: any) => {
-        if (el === wrapper1) return { destroy: destroy1, option: vi.fn() };
-        if (el === wrapper2) return { destroy: destroy2, option: vi.fn() };
-        return { destroy: vi.fn(), option: vi.fn() };
+      const { container, folders, wrappers } = createBookmarkPaneDom({
+        groups: [{ id: 'g1' }, { id: 'g2' }],
       });
-
-      vi.stubGlobal('document', {
-        querySelector: () => null,
-        querySelectorAll: (selector: string) =>
-          selector === '.bookmark-list-wrapper' ? currentWrappers : [],
-      });
+      const folder2 = folders.get('g2')!;
+      const wrapper2 = wrappers.get('g2')!;
 
       const isDragging = ref(false);
       const model = createFakeBookmarkModel({
@@ -622,56 +610,42 @@ describe('bookmark Sortable drag lifecycle', () => {
         transientExpandedFolderIds: workspace.tree.transientExpandedFolderIds,
         syncSource: workspace.tree.sortableKey,
         isLoading: workspace.tree.isLoading,
+        containerRef: ref(container),
       });
 
-      // Before start(), workspace is still loading so Sortable must not initialize
-      expect(createSortable).not.toHaveBeenCalled();
+      // Before start(), workspace is still loading so entities must not initialize
+      expect(registeredDroppableIds(controller.manager)).toEqual([]);
 
-      // Starting workspace flips isLoading true -> false, triggering a single reactive sync
+      // Starting workspace flips isLoading true -> false, triggering reactive sync
       await workspace.start();
-      await nextTick();
-      await nextTick();
-      expect(createSortable).toHaveBeenCalledTimes(2);
+      await flushDndTicks();
+      const origWrapper1 = controller.manager.registry.droppables.get(wrapperDropId('g1'));
+      expect(origWrapper1).toBeDefined();
+      expect(controller.manager.registry.droppables.get(wrapperDropId('g2'))).toBeDefined();
 
       // Collapsing g2 reactively prunes wrapper2 without any imperative init() call
-      currentWrappers = [wrapper1];
-      createSortable.mockClear();
+      wrapper2.remove();
       await workspace.tree.toggleGroupCollapse('g2');
-      await nextTick();
-      await nextTick();
-      expect(destroy2).toHaveBeenCalledOnce();
-      expect(destroy1).not.toHaveBeenCalled();
-      expect(createSortable).not.toHaveBeenCalled();
+      await flushDndTicks();
+      expect(controller.manager.registry.droppables.get(wrapperDropId('g2'))).toBeUndefined();
+      expect(controller.manager.registry.droppables.get(wrapperDropId('g1'))).toBe(origWrapper1);
 
       // Expanding g2 reactively binds wrapper2 without any imperative init() call
-      currentWrappers = [wrapper1, wrapper2];
+      folder2.appendChild(wrapper2);
       await workspace.tree.toggleGroupCollapse('g2');
-      await nextTick();
-      await nextTick();
-      expect(createSortable).toHaveBeenCalledTimes(1);
+      await flushDndTicks();
+      expect(controller.manager.registry.droppables.get(wrapperDropId('g2'))).toBeDefined();
+      expect(controller.manager.registry.droppables.get(wrapperDropId('g1'))).toBe(origWrapper1);
 
-      controller.destroy();
+      controller.dispose();
       workspace.dispose();
     });
 
     it('defers sortable rebuild while a drag is active and flushes once drag ends', async () => {
-      const destroy1 = vi.fn();
-      const destroy2 = vi.fn();
-      const wrapper1 = { id: 'w1', getAttribute: () => 'g1' } as any;
-      const wrapper2 = { id: 'w2', getAttribute: () => 'g2' } as any;
-      let currentWrappers = [wrapper1, wrapper2];
-
-      createSortable.mockImplementation((el: any) => {
-        if (el === wrapper1) return { destroy: destroy1, option: vi.fn() };
-        if (el === wrapper2) return { destroy: destroy2, option: vi.fn() };
-        return { destroy: vi.fn(), option: vi.fn() };
+      const { container, wrappers } = createBookmarkPaneDom({
+        groups: [{ id: 'g1' }, { id: 'g2' }],
       });
-
-      vi.stubGlobal('document', {
-        querySelector: () => null,
-        querySelectorAll: (selector: string) =>
-          selector === '.bookmark-list-wrapper' ? currentWrappers : [],
-      });
+      const wrapper2 = wrappers.get('g2')!;
 
       const isDragging = ref(false);
       const model = createFakeBookmarkModel({
@@ -700,61 +674,43 @@ describe('bookmark Sortable drag lifecycle', () => {
         transientExpandedFolderIds: workspace.tree.transientExpandedFolderIds,
         syncSource: workspace.tree.sortableKey,
         isLoading: workspace.tree.isLoading,
+        containerRef: ref(container),
       });
 
       await workspace.start();
-      await nextTick();
-      await nextTick();
-      expect(createSortable).toHaveBeenCalledTimes(2);
+      await flushDndTicks();
+      const origWrapper1 = controller.manager.registry.droppables.get(wrapperDropId('g1'));
+      const origWrapper2 = controller.manager.registry.droppables.get(wrapperDropId('g2'));
+      expect(origWrapper1).toBeDefined();
+      expect(origWrapper2).toBeDefined();
 
       // Begin drag and collapse g2 during active drag
       isDragging.value = true;
-      currentWrappers = [wrapper1];
-      createSortable.mockClear();
+      wrapper2.remove();
       await workspace.tree.toggleGroupCollapse('g2');
-      await nextTick();
-      await nextTick();
+      await flushDndTicks();
 
       // Must NOT destroy or rebuild while drag is active
-      expect(destroy1).not.toHaveBeenCalled();
-      expect(destroy2).not.toHaveBeenCalled();
-      expect(createSortable).not.toHaveBeenCalled();
+      expect(controller.manager.registry.droppables.get(wrapperDropId('g1'))).toBe(origWrapper1);
+      expect(controller.manager.registry.droppables.get(wrapperDropId('g2'))).toBe(origWrapper2);
 
       // Once drag ends, the deferred rebuild runs and prunes wrapper2
       isDragging.value = false;
-      await nextTick();
-      await nextTick();
-      expect(destroy2).toHaveBeenCalledOnce();
-      expect(destroy1).not.toHaveBeenCalled();
+      await flushDndTicks();
+      expect(controller.manager.registry.droppables.get(wrapperDropId('g2'))).toBeUndefined();
+      expect(controller.manager.registry.droppables.get(wrapperDropId('g1'))).toBe(origWrapper1);
 
-      controller.destroy();
+      controller.dispose();
       workspace.dispose();
     });
 
     it('disposes automatically on effectScope stop and cancels pending drop timers', async () => {
       vi.useFakeTimers();
       try {
-        const destroyFolder = vi.fn();
-        const destroyBookmark = vi.fn();
-        let capturedBookmarkOnEnd: ((event: any) => void) | undefined;
-        const wrapper = { id: 'w1', getAttribute: () => 'g1' } as any;
-        const folderRoot = { id: 'folder-root', matches: () => true } as any;
-
-        createSortable.mockImplementation((el: any, opts: any) => {
-          if (el === folderRoot) return { destroy: destroyFolder, option: vi.fn() };
-          capturedBookmarkOnEnd = opts?.onEnd;
-          return { destroy: destroyBookmark, option: vi.fn() };
+        const { container } = createBookmarkPaneDom({
+          groups: [{ id: 'g1', bookmarks: ['b1'] }],
         });
-
-        const containerEl = {
-          querySelector: (selector: string) =>
-            selector === '.bookmark-sortable-root' || selector === '.bookmark-accordion-list'
-              ? folderRoot
-              : null,
-          querySelectorAll: (selector: string) =>
-            selector === '.bookmark-list-wrapper' ? [wrapper] : [],
-        } as any;
-        const containerRef = ref<HTMLElement | null>(containerEl);
+        const containerRef = ref<HTMLElement | null>(container);
         const execute = vi.fn(async () => true);
 
         const scope = effectScope();
@@ -783,40 +739,34 @@ describe('bookmark Sortable drag lifecycle', () => {
         });
 
         await controller.init();
-        expect(createSortable).toHaveBeenCalledTimes(2);
+        expect(registeredDraggableIds(controller.manager)).toEqual([
+          folderDragId('g1'),
+          bookmarkDragId('b1'),
+        ]);
 
-        // Trigger onEnd (schedules setTimeout(0) drop work), then stop scope before timer fires
-        capturedBookmarkOnEnd?.({
-          item: { getAttribute: () => 'b1' },
-          from: wrapper,
-          to: wrapper,
-          newIndex: 0,
-        });
+        // Start & stop drag (schedules setTimeout(0) drop work), then stop scope before timer fires
+        const source = controller.manager.registry.draggables.get(bookmarkDragId('b1'))!;
+        controller.manager.actions.start({ source, coordinates: { x: 50, y: 100 } });
+        controller.manager.actions.stop({ canceled: false });
         scope.stop();
 
-        expect(destroyFolder).toHaveBeenCalledOnce();
-        expect(destroyBookmark).toHaveBeenCalledOnce();
+        expect(registeredDraggableIds(controller.manager)).toEqual([]);
+        expect(registeredDroppableIds(controller.manager)).toEqual([]);
 
         vi.runAllTimers();
         await nextTick();
         expect(execute).not.toHaveBeenCalled();
 
         // Further init calls after dispose are ignored
-        createSortable.mockClear();
         await controller.init();
-        expect(createSortable).not.toHaveBeenCalled();
+        expect(registeredDraggableIds(controller.manager)).toEqual([]);
       } finally {
         vi.useRealTimers();
       }
     });
 
     it('never falls back to document when containerRef is supplied and becomes null', async () => {
-      const docWrapper = { id: 'doc-w1', getAttribute: () => 'g1' } as any;
-      vi.stubGlobal('document', {
-        querySelector: () => null,
-        querySelectorAll: (selector: string) =>
-          selector === '.bookmark-list-wrapper' ? [docWrapper] : [],
-      });
+      createBookmarkPaneDom({ groups: [{ id: 'g1', bookmarks: ['bm-1'] }] });
 
       const containerRef = ref<HTMLElement | null>(null);
       const controller = useBookmarkSortables({
@@ -832,7 +782,8 @@ describe('bookmark Sortable drag lifecycle', () => {
       });
 
       await controller.init();
-      expect(createSortable).not.toHaveBeenCalled();
+      expect(registeredDraggableIds(controller.manager)).toEqual([]);
+      expect(registeredDroppableIds(controller.manager)).toEqual([]);
       controller.dispose();
     });
   });

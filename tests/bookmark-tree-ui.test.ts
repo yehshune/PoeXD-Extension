@@ -3,8 +3,13 @@ import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { activateBookmarkRows } from './helpers/bookmark-node-source';
 import { createApp, defineComponent, h, nextTick, ref } from 'vue';
 import { ConfigProvider } from 'reka-ui';
-import Sortable from 'sortablejs';
+import { isSortable } from '@dnd-kit/dom/sortable';
 import BookmarkPane from '@/components/sidebar/BookmarkPane.vue';
+import {
+  bookmarkDragId,
+  folderDragId,
+  type useBookmarkSortables as UseBookmarkSortablesFn,
+} from '@/components/sidebar/composables/useBookmarkSortables';
 import {
   buildFolderTree,
   getFlattenedFolderTree,
@@ -13,12 +18,28 @@ import {
 } from '@/components/sidebar/bookmark-tree';
 import type { Bookmark, BookmarkGroup } from '@/components/sidebar/bookmark-types';
 import type { TradeLeague } from '@/utils/trade-leagues';
+import {
+  ensureHappyDomAnimations,
+  registeredDraggableIds,
+  startDnd,
+  stopDnd,
+} from './helpers/dnd-kit-test-driver';
 
-vi.mock('sortablejs', () => ({
-  default: {
-    create: vi.fn(() => ({ destroy: vi.fn(), option: vi.fn() })),
-  },
-}));
+type BookmarkSortablesController = ReturnType<typeof UseBookmarkSortablesFn>;
+let activeSortablesController: BookmarkSortablesController | null = null;
+
+vi.mock('@/components/sidebar/composables/useBookmarkSortables', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@/components/sidebar/composables/useBookmarkSortables')>();
+  return {
+    ...actual,
+    useBookmarkSortables: (...args: Parameters<typeof actual.useBookmarkSortables>) => {
+      const ctrl = actual.useBookmarkSortables(...args);
+      activeSortablesController = ctrl;
+      return ctrl;
+    },
+  };
+});
 
 const mockTradeLeagues: TradeLeague[] = [
   { id: 'Standard', text: '標準模式' },
@@ -200,7 +221,7 @@ describe('Bookmark Tree UI & Hierarchy Semantics', () => {
       };
       executeOutcomeSpy.mockClear();
       vi.mocked((window as any).poexdConfirm).mockClear();
-      vi.mocked(Sortable.create).mockClear();
+      activeSortablesController = null;
 
       host = document.createElement('div');
       document.body.appendChild(host);
@@ -427,15 +448,17 @@ describe('Bookmark Tree UI & Hierarchy Semantics', () => {
       });
     });
 
-    it('7. safely disables flat groupSortable when nested hierarchy is present to prevent invalid reorders', async () => {
-      // In beforeEach, mockCollection has parentId hierarchy (g-weapon under g-equip).
-      // Verify Sortable.create was NEVER called with handle: '.group-header-row'
-      const calls = vi.mocked(Sortable.create).mock.calls;
-      const groupSortableCall = calls.find((args) => args[1]?.handle === '.group-header-row');
-      expect(groupSortableCall).toBeUndefined();
+    it('7. safely uses non-sorting Draggable for nested folders instead of flat Sortable', async () => {
+      expect(activeSortablesController).not.toBeNull();
+      const folderEntity = activeSortablesController!.manager.registry.draggables.get(
+        folderDragId('g-equip'),
+      );
+      expect(folderEntity).toBeDefined();
+      expect(isSortable(folderEntity ?? null)).toBe(false);
     });
 
-    it('8. external parentId-only change triggers Sortable destroy and re-binds fresh Sortable to new container', async () => {
+    it('8. external parentId-only change reconciles folder DOM order and re-syncs Draggable element references', async () => {
+      ensureHappyDomAnimations();
       // 1. Initial state:
       // Folder A (order 0)
       //   - Folder X (order 0, parentId: 'f-a')
@@ -446,13 +469,6 @@ describe('Bookmark Tree UI & Hierarchy Semantics', () => {
         { id: 'f-x', name: 'Folder X', order: 0, parentId: 'f-a' },
       ];
       mockCollection.bookmarks = [];
-
-      const createdSortables: Array<{ el: HTMLElement; destroy: ReturnType<typeof vi.fn> }> = [];
-      vi.mocked(Sortable.create).mockImplementation((el: any) => {
-        const instance = { destroy: vi.fn(), option: vi.fn() };
-        createdSortables.push({ el, destroy: instance.destroy });
-        return instance as any;
-      });
 
       // Trigger initial reconcile
       bookmarkChangeSubscriber?.({ type: 'change' });
@@ -472,8 +488,10 @@ describe('Bookmark Tree UI & Hierarchy Semantics', () => {
       expect(folderX?.compareDocumentPosition(folderB!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(folderX?.getAttribute('data-depth')).toBe('1');
 
-      const initialInstances = [...createdSortables];
-      expect(initialInstances.length).toBeGreaterThan(0);
+      const manager = activeSortablesController!.manager;
+      expect(registeredDraggableIds(manager)).toEqual(
+        expect.arrayContaining([folderDragId('f-a'), folderDragId('f-b'), folderDragId('f-x')]),
+      );
 
       // 2. Simulate external canonical update:
       // ONLY change X's parentId from 'f-a' to 'f-b'. X's id ('f-x') and order (0) remain identical!
@@ -483,7 +501,6 @@ describe('Bookmark Tree UI & Hierarchy Semantics', () => {
         { id: 'f-x', name: 'Folder X', order: 0, parentId: 'f-b' },
       ];
 
-      createdSortables.length = 0;
       bookmarkChangeSubscriber?.({ type: 'change' });
       await nextTick();
       await new Promise((r) => setTimeout(r, 60));
@@ -501,15 +518,10 @@ describe('Bookmark Tree UI & Hierarchy Semantics', () => {
       );
       expect(updatedFolderX?.getAttribute('data-depth')).toBe('1');
 
-      // 4. Verify all old Sortable instances were destroyed (no stale lifecycle)
-      for (const oldInstance of initialInstances) {
-        expect(oldInstance.destroy).toHaveBeenCalled();
-      }
-
-      // 5. Verify fresh Sortable instance was created for single rootList container
-      expect(createdSortables.length).toBeGreaterThan(0);
-      const boundToFolderRoot = createdSortables.find((item) => item.el === rootList);
-      expect(boundToFolderRoot).toBeDefined();
+      // 4. Verify manager Draggables are synced to the live DOM elements
+      expect(manager.registry.draggables.get(folderDragId('f-a'))?.element).toBe(updatedFolderA);
+      expect(manager.registry.draggables.get(folderDragId('f-b'))?.element).toBe(updatedFolderB);
+      expect(manager.registry.draggables.get(folderDragId('f-x'))?.element).toBe(updatedFolderX);
     });
 
     it('9. adapts empty folder display: parent without bookmarks displays header-only normally, expands compact drop target during bookmark drag, while empty leaf folder retains drop area', async () => {
@@ -557,21 +569,9 @@ describe('Bookmark Tree UI & Hierarchy Semantics', () => {
       expect(equipBody.querySelector('.bookmark-bottom-add-container')).toBeNull();
 
       // 2. Start dragging a bookmark
-      // Locate Sortable options for bookmark sortable
-      const bookmarkSortableCall = vi
-        .mocked(Sortable.create)
-        .mock.calls.find(
-          (args) =>
-            (args[0] as HTMLElement)?.classList?.contains('bookmark-list-wrapper') &&
-            typeof args[1]?.onStart === 'function',
-        );
-      expect(bookmarkSortableCall).toBeDefined();
-      const sortableOptions = bookmarkSortableCall![1]!;
-
-      // Simulate bookmark drag start
-      sortableOptions.onStart!({
-        item: { getAttribute: (attr: string) => (attr === 'data-id' ? 'bm-equip' : null) },
-      } as any);
+      expect(activeSortablesController).not.toBeNull();
+      const { manager } = activeSortablesController!;
+      await startDnd(manager, bookmarkDragId('bm-equip'));
       await nextTick();
 
       // Parent without direct bookmarks expands clear and compact drop target
@@ -584,11 +584,7 @@ describe('Bookmark Tree UI & Hierarchy Semantics', () => {
       expect(weaponBody.querySelector('.bookmark-bottom-add-container')).toBeNull();
 
       // 3. End dragging (cancel or drop elsewhere)
-      sortableOptions.onEnd!({
-        item: { getAttribute: (attr: string) => (attr === 'data-id' ? 'bm-equip' : null) },
-        to: equipBody.querySelector('.bookmark-list-wrapper') as any,
-        from: equipBody.querySelector('.bookmark-list-wrapper') as any,
-      } as any);
+      await stopDnd(manager);
       await nextTick();
 
       // Restores header-only compact appearance

@@ -2,12 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readBookmarkNodeSource } from './helpers/bookmark-node-source';
 
-const { createSortable } = vi.hoisted(() => ({ createSortable: vi.fn() }));
-
-vi.mock('sortablejs', () => ({
-  default: { create: createSortable },
-}));
-
+import { isSortable } from '@dnd-kit/dom/sortable';
 import {
   createBookmarkCollectionModule,
   type BookmarkCollectionState,
@@ -16,7 +11,10 @@ import {
 import { resolveFolderDropPlacement, type FolderDropIntent } from '@/utils/bookmark-folder-tree';
 import { createBookmarkModel } from '@/components/sidebar/bookmark-model';
 import {
+  FOLDER_DRAG_HANDLE_SELECTOR,
+  bookmarkDragId,
   calculateBookmarkReorderPlacements,
+  folderDragId,
   resolveFolderRowGap,
   resolveHitTestElement,
   resolveTreeIndentationWidth,
@@ -24,6 +22,12 @@ import {
 } from '@/components/sidebar/composables/useBookmarkSortables';
 import { ref } from 'vue';
 import type { BookmarkClient } from '@/utils/bookmark-messaging';
+import {
+  ensureHappyDomAnimations,
+  moveDnd,
+  startDnd,
+  stopDnd,
+} from './helpers/dnd-kit-test-driver';
 
 describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
   const sampleFolders: BookmarkFolder[] = [
@@ -333,21 +337,12 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
       'utf8',
     );
 
-    expect(source).toContain("handle: '.folder-drag-handle'");
+    expect(FOLDER_DRAG_HANDLE_SELECTOR).toBe('.folder-drag-handle');
+    expect(source).toContain("FOLDER_DRAG_HANDLE_SELECTOR = '.folder-drag-handle'");
     expect(source).not.toContain("handle: '.group-header-row'");
   });
 
   it('16. parent folder drag-to-trash uses subtree-aware prompt and deletes entire subtree', async () => {
-    let capturedSortableOptions: any;
-    const fakeSortable = {
-      destroy: vi.fn(),
-      option: vi.fn(),
-    };
-    createSortable.mockImplementation((_el: any, options: any) => {
-      capturedSortableOptions = options;
-      return fakeSortable;
-    });
-
     const confirmSpy = vi.fn(async (_message?: string) => true);
     (window as any).poexdConfirm = confirmSpy;
 
@@ -363,6 +358,10 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
 
     const container = document.createElement('div');
     container.className = 'bookmark-sortable-root';
+    const parentEl = document.createElement('div');
+    parentEl.className = 'group-container';
+    parentEl.setAttribute('data-group-id', 'f-parent');
+    container.appendChild(parentEl);
     document.body.appendChild(container);
 
     const sortables = useBookmarkSortables({
@@ -374,15 +373,12 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
       beginDrag: vi.fn(),
       endDrag: vi.fn(),
       execute,
+      containerRef: ref(container),
     } as any);
 
     await sortables.init();
-    expect(capturedSortableOptions).toBeDefined();
-
-    // Trigger onEnd over trash with f-parent
-    capturedSortableOptions.onEnd({
-      item: { getAttribute: (attr: string) => (attr === 'data-group-id' ? 'f-parent' : null) },
-    });
+    await startDnd(sortables.manager, folderDragId('f-parent'));
+    await stopDnd(sortables.manager);
 
     await vi.waitFor(() => expect(confirmSpy).toHaveBeenCalled());
     expect(confirmSpy.mock.calls[0][0]).toContain('及其 1 個子資料夾');
@@ -394,19 +390,12 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
         groupId: 'f-parent',
       }),
     );
+
+    sortables.dispose();
+    container.remove();
   });
 
   it('17. cancelled trash drop does not trigger mutation and restores DOM', async () => {
-    let capturedSortableOptions: any;
-    const fakeSortable = {
-      destroy: vi.fn(),
-      option: vi.fn(),
-    };
-    createSortable.mockImplementation((_el: any, options: any) => {
-      capturedSortableOptions = options;
-      return fakeSortable;
-    });
-
     const confirmSpy = vi.fn(async (_message?: string) => false); // User cancels
     (window as any).poexdConfirm = confirmSpy;
 
@@ -418,6 +407,10 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
 
     const container = document.createElement('div');
     container.className = 'bookmark-sortable-root';
+    const parentEl = document.createElement('div');
+    parentEl.className = 'group-container';
+    parentEl.setAttribute('data-group-id', 'f-parent');
+    container.appendChild(parentEl);
     document.body.appendChild(container);
 
     const sortables = useBookmarkSortables({
@@ -429,15 +422,18 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
       beginDrag: vi.fn(),
       endDrag: vi.fn(),
       execute,
+      containerRef: ref(container),
     } as any);
 
     await sortables.init();
-    capturedSortableOptions.onEnd({
-      item: { getAttribute: (attr: string) => (attr === 'data-group-id' ? 'f-parent' : null) },
-    });
+    await startDnd(sortables.manager, folderDragId('f-parent'));
+    await stopDnd(sortables.manager);
 
     await vi.waitFor(() => expect(confirmSpy).toHaveBeenCalled());
     expect(execute).not.toHaveBeenCalled();
+
+    sortables.dispose();
+    container.remove();
   });
 
   it('18. pointerdown on .folder-drag-handle propagates to Sortable container while click is stopped from toggling collapse', async () => {
@@ -574,16 +570,6 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
   });
 
   it('20. Folder DnD in Shadow Root correctly resolves before/inside/after drop intent and executes move-folder mutation', async () => {
-    let capturedSortableOptions: any;
-    const fakeSortable = {
-      destroy: vi.fn(),
-      option: vi.fn(),
-    };
-    createSortable.mockImplementation((_el: any, options: any) => {
-      capturedSortableOptions = options;
-      return fakeSortable;
-    });
-
     const host = document.createElement('div');
     host.id = 'poexd-sidebar-host';
     document.body.appendChild(host);
@@ -650,44 +636,24 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     } as any);
 
     await sortables.init();
-    expect(capturedSortableOptions).toBeDefined();
 
     // 1. Start drag on draggedFolderEl
-    capturedSortableOptions.onStart({
-      item: draggedFolderEl,
-    });
+    await startDnd(sortables.manager, folderDragId('folder-dragged'), { x: 50, y: 150 });
 
     // 2a. Pointermove at top of targetHeader: y = 105 -> ratio = 0.125 < 0.25 -> before
-    window.dispatchEvent(
-      new MouseEvent('pointermove', {
-        clientX: 50,
-        clientY: 105,
-      }),
-    );
+    moveDnd(sortables.manager, { x: 50, y: 105 });
     expect(targetHeader.classList.contains('drop-indicator-before')).toBe(true);
 
     // 2b. Pointermove at bottom of targetHeader: y = 135 -> ratio = 0.875 > 0.75 -> after
-    window.dispatchEvent(
-      new MouseEvent('pointermove', {
-        clientX: 50,
-        clientY: 135,
-      }),
-    );
+    moveDnd(sortables.manager, { x: 50, y: 135 });
     expect(targetHeader.classList.contains('drop-indicator-after')).toBe(true);
 
     // 2c. Pointermove with right horizontal offset (+30px, clientX = 80): indents to depth 1 -> inside
-    window.dispatchEvent(
-      new MouseEvent('pointermove', {
-        clientX: 80,
-        clientY: 120,
-      }),
-    );
+    moveDnd(sortables.manager, { x: 80, y: 120 });
     expect(targetHeader.classList.contains('drop-indicator-inside')).toBe(true);
 
-    // 3. Drop ends -> onEnd commits atomic move-folder intent
-    capturedSortableOptions.onEnd({
-      item: draggedFolderEl,
-    });
+    // 3. Drop ends -> commits atomic move-folder intent
+    await stopDnd(sortables.manager);
 
     await vi.waitFor(() =>
       expect(execute).toHaveBeenCalledWith({
@@ -703,21 +669,12 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     // Indicator must be cleared after drop
     expect(targetHeader.classList.contains('drop-indicator-inside')).toBe(false);
 
+    sortables.dispose();
     document.elementFromPoint = originalDocElementFromPoint;
     host.remove();
   });
 
   it('21. horizontal drag offset drives projected depth and sets --drop-indicator-indent on header', async () => {
-    let capturedSortableOptions: any;
-    const fakeSortable = {
-      destroy: vi.fn(),
-      option: vi.fn(),
-    };
-    createSortable.mockImplementation((_el: any, options: any) => {
-      capturedSortableOptions = options;
-      return fakeSortable;
-    });
-
     const container = document.createElement('div');
     container.className = 'bookmark-sortable-root';
     document.body.appendChild(container);
@@ -765,34 +722,19 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     await sortables.init();
 
     // Start drag with clientX = 100
-    capturedSortableOptions.onStart({
-      item: draggedFolderEl,
-      originalEvent: { clientX: 100 } as any,
-    });
+    await startDnd(sortables.manager, folderDragId('folder-dragged'), { x: 100, y: 150 });
 
     // 1. Drag below target (y = 135) with horizontal offset = 0 (clientX = 100) -> after, indent = 0px
-    window.dispatchEvent(
-      new MouseEvent('pointermove', {
-        clientX: 100,
-        clientY: 135,
-      }),
-    );
+    moveDnd(sortables.manager, { x: 100, y: 135 });
     expect(targetHeader.classList.contains('drop-indicator-after')).toBe(true);
     expect(targetHeader.style.getPropertyValue('--drop-indicator-indent')).toBe('0px');
 
     // 2. Drag to target inside surface (clientY = 120) -> expresses inside target
-    window.dispatchEvent(
-      new MouseEvent('pointermove', {
-        clientX: 100,
-        clientY: 120,
-      }),
-    );
+    moveDnd(sortables.manager, { x: 100, y: 120 });
     expect(targetHeader.classList.contains('drop-indicator-inside')).toBe(true);
     expect(targetFolderEl.classList.contains('drop-indicator-inside')).toBe(true);
 
-    capturedSortableOptions.onEnd({
-      item: draggedFolderEl,
-    });
+    await stopDnd(sortables.manager);
 
     await vi.waitFor(() =>
       expect(execute).toHaveBeenCalledWith({
@@ -805,149 +747,145 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
       }),
     );
 
+    sortables.dispose();
     document.elementFromPoint = originalDocElementFromPoint;
     container.remove();
   });
 
   it('22. hovering on collapsed target triggers transient auto-expand without mutating storage preference or destroying Sortable', async () => {
     vi.useFakeTimers();
-    let capturedSortableOptions: any;
-    const destroySpy = vi.fn();
-    const fakeSortable = {
-      destroy: destroySpy,
-      option: vi.fn(),
-    };
-    createSortable.mockImplementation((_el: any, options: any) => {
-      capturedSortableOptions = options;
-      return fakeSortable;
-    });
-
-    const storageStore: Record<string, any> = {
-      poexdBookmarkCollapsedGroups: ['folder-target'],
-    };
-    (globalThis as any).chrome = {
-      storage: {
-        local: {
-          get: vi.fn(async (keys: string[]) => {
-            const res: Record<string, any> = {};
-            for (const k of keys) if (k in storageStore) res[k] = storageStore[k];
-            return res;
-          }),
-          set: vi.fn(async (items: Record<string, any>) => {
-            Object.assign(storageStore, items);
-          }),
+    try {
+      ensureHappyDomAnimations();
+      const storageStore: Record<string, any> = {
+        poexdBookmarkCollapsedGroups: ['folder-target'],
+      };
+      (globalThis as any).chrome = {
+        storage: {
+          local: {
+            get: vi.fn(async (keys: string[]) => {
+              const res: Record<string, any> = {};
+              for (const k of keys) if (k in storageStore) res[k] = storageStore[k];
+              return res;
+            }),
+            set: vi.fn(async (items: Record<string, any>) => {
+              Object.assign(storageStore, items);
+            }),
+          },
         },
-      },
-    };
+      };
 
-    const container = document.createElement('div');
-    container.className = 'bookmark-sortable-root';
-    document.body.appendChild(container);
+      const container = document.createElement('div');
+      container.className = 'bookmark-sortable-root';
+      document.body.appendChild(container);
 
-    const targetFolderEl = document.createElement('div');
-    targetFolderEl.className = 'group-container';
-    targetFolderEl.setAttribute('data-group-id', 'folder-target');
-    const targetHeader = document.createElement('div');
-    targetHeader.className = 'group-header-row';
-    targetFolderEl.appendChild(targetHeader);
-    container.appendChild(targetFolderEl);
+      const targetFolderEl = document.createElement('div');
+      targetFolderEl.className = 'group-container';
+      targetFolderEl.setAttribute('data-group-id', 'folder-target');
+      const targetHeader = document.createElement('div');
+      targetHeader.className = 'group-header-row';
+      targetFolderEl.appendChild(targetHeader);
+      container.appendChild(targetFolderEl);
 
-    const draggedFolderEl = document.createElement('div');
-    draggedFolderEl.className = 'group-container';
-    draggedFolderEl.setAttribute('data-group-id', 'folder-dragged');
-    container.appendChild(draggedFolderEl);
+      const draggedFolderEl = document.createElement('div');
+      draggedFolderEl.className = 'group-container';
+      draggedFolderEl.setAttribute('data-group-id', 'folder-dragged');
+      container.appendChild(draggedFolderEl);
 
-    targetHeader.getBoundingClientRect = () =>
-      ({ top: 100, height: 40, bottom: 140, left: 0, right: 200, width: 200, x: 0, y: 100 }) as any;
+      targetHeader.getBoundingClientRect = () =>
+        ({
+          top: 100,
+          height: 40,
+          bottom: 140,
+          left: 0,
+          right: 200,
+          width: 200,
+          x: 0,
+          y: 100,
+        }) as any;
 
-    document.elementFromPoint = vi.fn(() => targetHeader);
+      document.elementFromPoint = vi.fn(() => targetHeader);
 
-    const groups = ref([
-      { id: 'folder-target', name: 'Target', order: 0 },
-      { id: 'folder-dragged', name: 'Dragged', order: 1 },
-    ]);
+      const groups = ref([
+        { id: 'folder-target', name: 'Target', order: 0 },
+        { id: 'folder-dragged', name: 'Dragged', order: 1 },
+      ]);
 
-    const { createBookmarkCollapse } =
-      await import('@/components/sidebar/bookmark-workspace/collapse');
-    const collapse = createBookmarkCollapse({
-      groups,
-      searchQuery: ref(''),
-      storageKey: 'poexdBookmarkCollapsedGroups',
-    });
-    await collapse.load();
+      const { createBookmarkCollapse } =
+        await import('@/components/sidebar/bookmark-workspace/collapse');
+      const collapse = createBookmarkCollapse({
+        groups,
+        searchQuery: ref(''),
+        storageKey: 'poexdBookmarkCollapsedGroups',
+      });
+      await collapse.load();
 
-    // 初始狀態：folder-target 是收合的
-    expect(collapse.isGroupCollapsed('folder-target')).toBe(true);
+      // 初始狀態：folder-target 是收合的
+      expect(collapse.isGroupCollapsed('folder-target')).toBe(true);
 
-    const transientExpandedFolderIds = ref<Set<string>>(new Set());
-    const isGroupCollapsed = (id: string) => {
-      if (transientExpandedFolderIds.value.has(id)) return false;
-      return collapse.isGroupCollapsed(id);
-    };
+      const transientExpandedFolderIds = ref<Set<string>>(new Set());
+      const isGroupCollapsed = (id: string) => {
+        if (transientExpandedFolderIds.value.has(id)) return false;
+        return collapse.isGroupCollapsed(id);
+      };
 
-    const sortables = useBookmarkSortables({
-      bookmarks: ref([]),
-      groups,
-      listRenderKey: ref(0),
-      isDragging: ref(false),
-      isOverTrash: ref(false),
-      beginDrag: vi.fn(),
-      endDrag: vi.fn(),
-      execute: vi.fn(),
-      containerRef: ref(container),
-      collapsedGroupIds: collapse.collapsedGroupIds,
-      transientExpandedFolderIds,
-    } as any);
+      const sortables = useBookmarkSortables({
+        bookmarks: ref([]),
+        groups,
+        listRenderKey: ref(0),
+        isDragging: ref(false),
+        isOverTrash: ref(false),
+        beginDrag: vi.fn(),
+        endDrag: vi.fn(),
+        execute: vi.fn(),
+        containerRef: ref(container),
+        collapsedGroupIds: collapse.collapsedGroupIds,
+        transientExpandedFolderIds,
+      } as any);
 
-    await sortables.init();
+      await sortables.init();
+      const origDraggedEntity = sortables.manager.registry.draggables.get(
+        folderDragId('folder-dragged'),
+      )!;
+      expect(origDraggedEntity).toBeDefined();
 
-    capturedSortableOptions.onStart({
-      item: draggedFolderEl,
-      originalEvent: { clientX: 100 } as any,
-    });
+      await startDnd(sortables.manager, folderDragId('folder-dragged'), { x: 100, y: 150 });
 
-    // 懸停在 folder-target 中央 inside surface (clientY = 120)
-    window.dispatchEvent(
-      new MouseEvent('pointermove', {
-        clientX: 100,
-        clientY: 120,
-      }),
-    );
+      // 懸停在 folder-target 中央 inside surface (clientY = 120)
+      moveDnd(sortables.manager, { x: 100, y: 120 });
 
-    expect(isGroupCollapsed('folder-target')).toBe(true);
+      expect(isGroupCollapsed('folder-target')).toBe(true);
 
-    // 400ms 後仍未展開
-    vi.advanceTimersByTime(400);
-    expect(isGroupCollapsed('folder-target')).toBe(true);
+      // 400ms 後仍未展開
+      vi.advanceTimersByTime(400);
+      expect(isGroupCollapsed('folder-target')).toBe(true);
 
-    // 滿 500ms 觸發 transient auto-expand！
-    vi.advanceTimersByTime(100);
-    // 1. 500ms hover 可顯示 collapsed target 內容
-    expect(isGroupCollapsed('folder-target')).toBe(false);
+      // 滿 500ms 觸發 transient auto-expand！
+      vi.advanceTimersByTime(100);
+      // 1. 500ms hover 可顯示 collapsed target 內容
+      expect(isGroupCollapsed('folder-target')).toBe(false);
 
-    // 2. storage preference 不改變
-    expect(chrome.storage.local.set).not.toHaveBeenCalled();
-    expect(storageStore.poexdBookmarkCollapsedGroups).toEqual(['folder-target']);
+      // 2. storage preference 不改變
+      expect(chrome.storage.local.set).not.toHaveBeenCalled();
+      expect(storageStore.poexdBookmarkCollapsedGroups).toEqual(['folder-target']);
 
-    // 3. active Sortable 絕不被 destroy / re-init
-    expect(destroySpy).not.toHaveBeenCalled();
+      // 3. active Draggable 絕不被 destroy / re-init
+      expect(sortables.manager.registry.draggables.get(folderDragId('folder-dragged'))).toBe(
+        origDraggedEntity,
+      );
 
-    // 4. drag 結束後，transient expansion 清空，原始 collapse preference 仍一致
-    capturedSortableOptions.onEnd({ item: draggedFolderEl });
-    expect(isGroupCollapsed('folder-target')).toBe(true);
-    expect(collapse.isGroupCollapsed('folder-target')).toBe(true);
+      // 4. drag 結束後，transient expansion 清空，原始 collapse preference 仍一致
+      await stopDnd(sortables.manager);
+      expect(isGroupCollapsed('folder-target')).toBe(true);
+      expect(collapse.isGroupCollapsed('folder-target')).toBe(true);
 
-    container.remove();
-    vi.useRealTimers();
+      sortables.dispose();
+      container.remove();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('23. dragging-subtree-origin class is applied to dragged item on start and removed on end without collapsing body', async () => {
-    let capturedSortableOptions: any;
-    createSortable.mockImplementation((_el: any, options: any) => {
-      capturedSortableOptions = options;
-      return { destroy: vi.fn(), option: vi.fn() };
-    });
-
     const container = document.createElement('div');
     container.className = 'bookmark-sortable-root';
     document.body.appendChild(container);
@@ -977,15 +915,16 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     expect(draggedFolderEl.classList.contains('dragging-subtree-origin')).toBe(false);
     expect(draggedFolderEl.classList.contains('dragging-parent-collapsed')).toBe(false);
 
-    capturedSortableOptions.onStart({ item: draggedFolderEl });
+    await startDnd(sortables.manager, folderDragId('folder-dragged'));
     expect(draggedFolderEl.classList.contains('dragging-subtree-origin')).toBe(true);
     expect(draggedFolderEl.classList.contains('dragging-parent-collapsed')).toBe(false);
     // Body is NOT hidden
     expect(bodyEl.style.display).not.toBe('none');
 
-    capturedSortableOptions.onEnd({ item: draggedFolderEl });
+    await stopDnd(sortables.manager);
     expect(draggedFolderEl.classList.contains('dragging-subtree-origin')).toBe(false);
 
+    sortables.dispose();
     container.remove();
   });
 
@@ -1072,14 +1011,7 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     container.remove();
   });
 
-  it('27. Folder Sortable disables realtime DOM sorting (sort: false, onMove: false), preserves sibling DOM order while pointer moves across multiple folders, and executes move-folder on drop', async () => {
-    let capturedSortableOptions: any;
-    const fakeSortable = { destroy: vi.fn(), option: vi.fn() };
-    createSortable.mockImplementation((_el: any, options: any) => {
-      capturedSortableOptions = options;
-      return fakeSortable;
-    });
-
+  it('27. Folder Draggable disables realtime DOM sorting, preserves sibling DOM order while pointer moves across multiple folders, and executes move-folder on drop', async () => {
     const container = document.createElement('div');
     container.className = 'bookmark-sortable-root';
     document.body.appendChild(container);
@@ -1141,25 +1073,24 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
 
     await sortables.init();
 
-    // 1. Sortable responsibility guard: Folder Sortable must strictly disable realtime DOM reordering
-    expect(capturedSortableOptions.sort).toBe(false);
-    expect(typeof capturedSortableOptions.onMove).toBe('function');
-    expect(capturedSortableOptions.onMove()).toBe(false);
+    // 1. Folder entities are plain Draggables (not Sortables), so realtime DOM reordering is disabled
+    const folderCDraggable = sortables.manager.registry.draggables.get(folderDragId('f-c'));
+    expect(folderCDraggable).toBeDefined();
+    expect(isSortable(folderCDraggable ?? null)).toBe(false);
 
     // Initial DOM order check: A -> B -> C
     const getDomOrder = () =>
-      Array.from(container.children).map((el) => el.getAttribute('data-group-id'));
+      Array.from(container.children)
+        .filter((el) => !el.hasAttribute('data-dnd-placeholder'))
+        .map((el) => el.getAttribute('data-group-id'));
     expect(getDomOrder()).toEqual(['f-a', 'f-b', 'f-c']);
 
     // 2. Start drag on Folder C
-    capturedSortableOptions.onStart({
-      item: fC.folderEl,
-      originalEvent: { clientX: 50 },
-    });
+    await startDnd(sortables.manager, folderDragId('f-c'), { x: 50, y: 220 });
 
     // 3. Move pointer over Folder A header
     hitElement = fA.header;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 110 })); // ratio = 0.25 (before A)
+    moveDnd(sortables.manager, { x: 50, y: 110 }); // ratio = 0.25 (before A)
 
     // DOM order must remain completely static: no DOM swaps during drag!
     expect(getDomOrder()).toEqual(['f-a', 'f-b', 'f-c']);
@@ -1167,7 +1098,7 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
 
     // 4. Move pointer over Folder B header
     hitElement = fB.header;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 180 })); // ratio = 0.75 (after B)
+    moveDnd(sortables.manager, { x: 50, y: 180 }); // ratio = 0.75 (after B)
 
     // DOM order still completely static!
     expect(getDomOrder()).toEqual(['f-a', 'f-b', 'f-c']);
@@ -1175,15 +1106,13 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     expect(fB.header.classList.contains('drop-indicator-after')).toBe(true);
 
     // 5. Move pointer to Folder B inside surface (clientY: 170) -> inside B
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 170 }));
+    moveDnd(sortables.manager, { x: 50, y: 170 });
     expect(getDomOrder()).toEqual(['f-a', 'f-b', 'f-c']);
     expect(fB.header.classList.contains('drop-indicator-inside')).toBe(true);
     expect(fB.folderEl.classList.contains('drop-indicator-inside')).toBe(true);
 
-    // 6. Drop (onEnd): execute single atomic move-folder based on finalDropIntent
-    capturedSortableOptions.onEnd({
-      item: fC.folderEl,
-    });
+    // 6. Drop: execute single atomic move-folder based on finalDropIntent
+    await stopDnd(sortables.manager);
 
     await vi.waitFor(() => {
       expect(execute).toHaveBeenCalledWith(
@@ -1200,16 +1129,11 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     // Indicators cleaned up
     expect(fB.header.classList.contains('drop-indicator-after')).toBe(false);
 
+    sortables.dispose();
     container.remove();
   });
 
   it('28. Folder drag cancellation or invalid target does not execute mutation and preserves canonical order', async () => {
-    let capturedSortableOptions: any;
-    createSortable.mockImplementation((_el: any, options: any) => {
-      capturedSortableOptions = options;
-      return { destroy: vi.fn(), option: vi.fn() };
-    });
-
     const container = document.createElement('div');
     container.className = 'bookmark-sortable-root';
     document.body.appendChild(container);
@@ -1237,34 +1161,24 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
 
     await sortables.init();
 
-    capturedSortableOptions.onStart({
-      item: folderA,
-      originalEvent: { clientX: 50 },
-    });
+    await startDnd(sortables.manager, folderDragId('f-a'), { x: 50, y: 50 });
 
     // Move pointer outside any folder header
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 0, clientY: 0 }));
+    moveDnd(sortables.manager, { x: 0, y: 0 });
 
     // Drop
-    capturedSortableOptions.onEnd({
-      item: folderA,
-    });
+    await stopDnd(sortables.manager);
 
     await new Promise((r) => setTimeout(r, 20));
 
     // Zero mutations executed on cancel / invalid target
     expect(execute).not.toHaveBeenCalled();
 
+    sortables.dispose();
     container.remove();
   });
 
   it('29. Parent subtree drag marks descendants via dragging-subtree-descendant preserving layout footprint without display:none, and restores upon drop', async () => {
-    let capturedSortableOptions: any;
-    createSortable.mockImplementation((_el: any, options: any) => {
-      capturedSortableOptions = options;
-      return { destroy: vi.fn(), option: vi.fn() };
-    });
-
     const container = document.createElement('div');
     container.className = 'bookmark-sortable-root';
     document.body.appendChild(container);
@@ -1321,10 +1235,7 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     await sortables.init();
 
     // Start drag on Parent P
-    capturedSortableOptions.onStart({
-      item: parentP.el,
-      originalEvent: { clientX: 50 },
-    });
+    await startDnd(sortables.manager, folderDragId('f-p'), { x: 50, y: 120 });
 
     // Parent has subtree origin class
     expect(parentP.el.classList.contains('dragging-subtree-origin')).toBe(true);
@@ -1337,31 +1248,24 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
 
     // Sibling S is NOT marked and does not change DOM position
     expect(siblingS.el.classList.contains('dragging-subtree-descendant')).toBe(false);
-    expect(Array.from(container.children).map((c) => c.getAttribute('data-group-id'))).toEqual([
-      'f-p',
-      'f-p1',
-      'f-s',
-    ]);
+    expect(
+      Array.from(container.children)
+        .filter((el) => !el.hasAttribute('data-dnd-placeholder'))
+        .map((c) => c.getAttribute('data-group-id')),
+    ).toEqual(['f-p', 'f-p1', 'f-s']);
 
     // Drop
-    capturedSortableOptions.onEnd({
-      item: parentP.el,
-    });
+    await stopDnd(sortables.manager);
 
     // Transient classes restored on drop
     expect(parentP.el.classList.contains('dragging-subtree-origin')).toBe(false);
     expect(childP1.el.classList.contains('dragging-subtree-descendant')).toBe(false);
 
+    sortables.dispose();
     container.remove();
   });
 
   it('30. Folder drop affordance: before (top edge), inside (center / direct-bookmark body), after (bottom edge), and reject self/descendant', async () => {
-    let capturedSortableOptions: any;
-    createSortable.mockImplementation((_el: any, options: any) => {
-      capturedSortableOptions = options;
-      return { destroy: vi.fn(), option: vi.fn() };
-    });
-
     const container = document.createElement('div');
     container.className = 'bookmark-sortable-root';
     document.body.appendChild(container);
@@ -1447,65 +1351,57 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     await sortables.init();
 
     // Start drag on Folder C
-    capturedSortableOptions.onStart({
-      item: fC.folderEl,
-      originalEvent: { clientX: 50 },
-    });
+    await startDnd(sortables.manager, folderDragId('f-c'), { x: 50, y: 300 });
 
     // 1. Top edge of Expanded Folder A: y = 105 (within 10px of top 100) -> before
     hitElement = fA.header;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 105 }));
+    moveDnd(sortables.manager, { x: 50, y: 105 });
     expect(fA.header.classList.contains('drop-indicator-before')).toBe(true);
     expect(fA.folderEl.classList.contains('drop-indicator-before')).toBe(true);
 
     // 2. Direct-bookmark body of Expanded Folder A: pointer on bm element at y = 160 -> inside
     hitElement = fA.bm;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 160 }));
+    moveDnd(sortables.manager, { x: 50, y: 160 });
     expect(fA.header.classList.contains('drop-indicator-before')).toBe(false);
     expect(fA.header.classList.contains('drop-indicator-inside')).toBe(true);
     expect(fA.folderEl.classList.contains('drop-indicator-inside')).toBe(true);
 
     // 3. Bottom edge of Expanded Folder A: y = 215 (within 10px of bottom 220) -> after
     hitElement = fA.body;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 215 }));
+    moveDnd(sortables.manager, { x: 50, y: 215 });
     expect(fA.header.classList.contains('drop-indicator-inside')).toBe(false);
     expect(fA.header.classList.contains('drop-indicator-after')).toBe(true);
     expect(fA.folderEl.classList.contains('drop-indicator-after')).toBe(true);
 
     // 4. Center of Collapsed Folder B: y = 250 (middle of 230~270) -> inside
     hitElement = fB.header;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 250 }));
+    moveDnd(sortables.manager, { x: 50, y: 250 });
     expect(fA.folderEl.classList.contains('drop-indicator-after')).toBe(false);
     expect(fB.header.classList.contains('drop-indicator-inside')).toBe(true);
     expect(fB.folderEl.classList.contains('drop-indicator-inside')).toBe(true);
 
     // 5. Dragged folder self (fC): hovering over self clears indicator and rejects
     hitElement = fC.header;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 300 }));
+    moveDnd(sortables.manager, { x: 50, y: 300 });
     expect(fB.header.classList.contains('drop-indicator-inside')).toBe(false);
     expect(fB.folderEl.classList.contains('drop-indicator-inside')).toBe(false);
     expect(fC.header.classList.contains('drop-indicator-inside')).toBe(false);
 
     // 6. Descendant of dragged folder (fC1): hovering over descendant clears indicator and rejects
     hitElement = fC1.header;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 340 }));
+    moveDnd(sortables.manager, { x: 50, y: 340 });
     expect(fC1.header.classList.contains('drop-indicator-inside')).toBe(false);
     expect(fC1.folderEl.classList.contains('drop-indicator-inside')).toBe(false);
 
     // Drop while on invalid target -> 0 mutations
-    capturedSortableOptions.onEnd({ item: fC.folderEl });
+    await stopDnd(sortables.manager);
     expect(execute).not.toHaveBeenCalled();
 
+    sortables.dispose();
     container.remove();
   });
 
   it('31. Horizontal projection on before/after edge zones supports outdenting to ancestor, and commit matches visual indicator', async () => {
-    let capturedSortableOptions: any;
-    createSortable.mockImplementation((_el: any, options: any) => {
-      capturedSortableOptions = options;
-      return { destroy: vi.fn(), option: vi.fn() };
-    });
-
     const container = document.createElement('div');
     container.className = 'bookmark-sortable-root';
     document.body.appendChild(container);
@@ -1583,25 +1479,22 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     await sortables.init();
 
     // Start drag on fD (depth 1, startX = 100)
-    capturedSortableOptions.onStart({
-      item: fD.folderEl,
-      originalEvent: { clientX: 100 },
-    });
+    await startDnd(sortables.manager, folderDragId('f-d'), { x: 100, y: 270 });
 
     // 1. Move to bottom edge of cA1 (y = 188) with offset = 0 (clientX = 100) -> after cA1 (depth 1)
     hitElement = cA1.header;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 100, clientY: 188 }));
+    moveDnd(sortables.manager, { x: 100, y: 188 });
     expect(cA1.header.classList.contains('drop-indicator-after')).toBe(true);
     expect(cA1.header.style.getPropertyValue('--drop-indicator-indent')).toBe('0px');
 
     // 2. Drag left by -35px (clientX = 65) on cA1 -> remains strictly aligned to cA1 (depth 1) without horizontal jump
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 65, clientY: 188 }));
+    moveDnd(sortables.manager, { x: 65, y: 188 });
     expect(cA1.header.classList.contains('drop-indicator-after')).toBe(true);
     expect(cA1.header.style.getPropertyValue('--drop-indicator-indent')).toBe('0px');
 
     // 3. Move to bottom edge of pA (y = 138) -> projects after p-a (slot moves to p-a's last visible descendant cA2)
     hitElement = pA.header;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 100, clientY: 138 }));
+    moveDnd(sortables.manager, { x: 100, y: 138 });
     expect(cA1.header.classList.contains('drop-indicator-after')).toBe(false);
     expect(cA2.header.classList.contains('drop-indicator-after')).toBe(true);
     expect(cA2.folderEl.classList.contains('drop-indicator-after')).toBe(true);
@@ -1610,7 +1503,7 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     expect(cA2.folderEl.style.getPropertyValue('--drop-indicator-indent')).toBe('-20px');
 
     // 4. Drop: executes move-folder matching the indicator (after p-a at root level)
-    capturedSortableOptions.onEnd({ item: fD.folderEl });
+    await stopDnd(sortables.manager);
 
     await vi.waitFor(() => {
       expect(execute).toHaveBeenCalledWith(
@@ -1625,22 +1518,11 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
       );
     });
 
+    sortables.dispose();
     container.remove();
   });
 
   it('32. Folder DOM remains 100% static during drag, and Bookmark Sortable (.bookmark-list-wrapper) is unaffected', async () => {
-    let capturedFolderSortableOptions: any;
-    let capturedBookmarkSortableOptions: any;
-
-    createSortable.mockImplementation((el: any, options: any) => {
-      if (el.classList?.contains('bookmark-sortable-root')) {
-        capturedFolderSortableOptions = options;
-      } else {
-        capturedBookmarkSortableOptions = options;
-      }
-      return { destroy: vi.fn(), option: vi.fn() };
-    });
-
     const container = document.createElement('div');
     container.className = 'bookmark-sortable-root';
     document.body.appendChild(container);
@@ -1656,6 +1538,11 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
 
     const f1List = document.createElement('div');
     f1List.className = 'bookmark-list-wrapper';
+    f1List.setAttribute('data-group-id', 'f-1');
+    const bmRow = document.createElement('div');
+    bmRow.className = 'bookmark-row-item';
+    bmRow.setAttribute('data-id', 'b-1');
+    f1List.appendChild(bmRow);
     f1.appendChild(f1List);
 
     const f2 = document.createElement('div');
@@ -1692,44 +1579,35 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
 
     await sortables.init();
 
-    // 1. Folder Sortable contract: static DOM sorting
-    expect(capturedFolderSortableOptions.sort).toBe(false);
-    expect(capturedFolderSortableOptions.onMove()).toBe(false);
+    // 1. Folder contract: plain Draggable (no realtime DOM sorting)
+    const folderEntity = sortables.manager.registry.draggables.get(folderDragId('f-2'));
+    expect(folderEntity).toBeDefined();
+    expect(isSortable(folderEntity ?? null)).toBe(false);
 
-    // 2. Bookmark Sortable contract: sort is NOT disabled (remains interactive)
-    expect(capturedBookmarkSortableOptions).toBeDefined();
-    expect(capturedBookmarkSortableOptions.sort).not.toBe(false);
+    // 2. Bookmark contract: registered as interactive Sortable
+    const bmEntity = sortables.manager.registry.draggables.get(bookmarkDragId('b-1'));
+    expect(bmEntity).toBeDefined();
+    expect(isSortable(bmEntity ?? null)).toBe(true);
+
+    const getOrder = () =>
+      Array.from(container.children)
+        .filter((el) => !el.hasAttribute('data-dnd-placeholder'))
+        .map((el) => el.getAttribute('data-group-id'));
 
     // 3. Start drag on f2, move over f1 -> DOM order is completely static
-    capturedFolderSortableOptions.onStart({
-      item: f2,
-      originalEvent: { clientX: 50 },
-    });
+    await startDnd(sortables.manager, folderDragId('f-2'), { x: 50, y: 170 });
 
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 105 }));
-    expect(Array.from(container.children).map((el) => el.getAttribute('data-group-id'))).toEqual([
-      'f-1',
-      'f-2',
-    ]);
+    moveDnd(sortables.manager, { x: 50, y: 105 });
+    expect(getOrder()).toEqual(['f-1', 'f-2']);
 
-    capturedFolderSortableOptions.onEnd({ item: f2 });
-    expect(Array.from(container.children).map((el) => el.getAttribute('data-group-id'))).toEqual([
-      'f-1',
-      'f-2',
-    ]);
+    await stopDnd(sortables.manager);
+    expect(getOrder()).toEqual(['f-1', 'f-2']);
 
+    sortables.dispose();
     container.remove();
   });
 
   it('33. Layout stability regression: drag start preserves folder card height, bookmark body visibility, and descendant footprint without vertical jumps', async () => {
-    let capturedFolderSortableOptions: any;
-    createSortable.mockImplementation((el: any, options: any) => {
-      if (el?.classList?.contains('bookmark-sortable-root')) {
-        capturedFolderSortableOptions = options;
-      }
-      return { destroy: vi.fn(), option: vi.fn() };
-    });
-
     const container = document.createElement('div');
     container.className = 'bookmark-sortable-root';
     document.body.appendChild(container);
@@ -1795,10 +1673,7 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     expect(fOther.style.display).not.toBe('none');
 
     // 2. Start drag on fParent
-    capturedFolderSortableOptions.onStart({
-      item: fParent,
-      originalEvent: { clientX: 50 },
-    });
+    await startDnd(sortables.manager, folderDragId('f-parent'), { x: 50, y: 20 });
 
     // 2a. Parent card height & body visibility preserved (NO dragging-parent-collapsed, NO display:none)
     expect(fParent.classList.contains('dragging-subtree-origin')).toBe(true);
@@ -1813,21 +1688,21 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
 
     // 2c. Non-subtree sibling DOM order and presence unaffected
     expect(fOther.classList.contains('dragging-subtree-descendant')).toBe(false);
-    expect(Array.from(container.children).map((el) => el.getAttribute('data-group-id'))).toEqual([
-      'f-parent',
-      'f-child',
-      'f-other',
-    ]);
+    expect(
+      Array.from(container.children)
+        .filter((el) => !el.hasAttribute('data-dnd-placeholder'))
+        .map((el) => el.getAttribute('data-group-id')),
+    ).toEqual(['f-parent', 'f-child', 'f-other']);
 
     // 3. Hit-testing exclusion: hover over fParent (self) or fChild (descendant) does NOT generate drop indicator
     activeHitElement = fParentHeader;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 50 }));
+    moveDnd(sortables.manager, { x: 50, y: 50 });
     expect(fParent.classList.contains('drop-indicator-before')).toBe(false);
     expect(fParent.classList.contains('drop-indicator-inside')).toBe(false);
     expect(fParent.classList.contains('drop-indicator-after')).toBe(false);
 
     activeHitElement = fChildHeader;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 100 }));
+    moveDnd(sortables.manager, { x: 50, y: 100 });
     expect(fChild.classList.contains('drop-indicator-before')).toBe(false);
     expect(fChild.classList.contains('drop-indicator-inside')).toBe(false);
     expect(fChild.classList.contains('drop-indicator-after')).toBe(false);
@@ -1838,27 +1713,20 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
       ({ top: 160, bottom: 200, height: 40, left: 0, right: 200, width: 200, x: 0, y: 160 }) as any;
     fOtherHeader.getBoundingClientRect = () =>
       ({ top: 160, bottom: 200, height: 40, left: 0, right: 200, width: 200, x: 0, y: 160 }) as any;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 180 }));
+    moveDnd(sortables.manager, { x: 50, y: 180 });
     expect(fOther.classList.contains('drop-indicator-inside')).toBe(true);
 
     // 5. Drop / End drag: all transient visual classes completely cleared
-    capturedFolderSortableOptions.onEnd({ item: fParent });
+    await stopDnd(sortables.manager);
     expect(fParent.classList.contains('dragging-subtree-origin')).toBe(false);
     expect(fChild.classList.contains('dragging-subtree-descendant')).toBe(false);
     expect(fOther.classList.contains('drop-indicator-inside')).toBe(false);
 
+    sortables.dispose();
     container.remove();
   });
 
-  it('34. Trash hover does not collapse Folder sortable-ghost layout footprint', async () => {
-    let capturedFolderSortableOptions: any;
-    createSortable.mockImplementation((el: any, options: any) => {
-      if (el?.classList?.contains('bookmark-sortable-root')) {
-        capturedFolderSortableOptions = options;
-      }
-      return { destroy: vi.fn(), option: vi.fn() };
-    });
-
+  it('34. Trash hover does not collapse Folder placeholder layout footprint', async () => {
     const pane = document.createElement('div');
     pane.className = 'bookmark-pane';
     document.body.appendChild(pane);
@@ -1891,19 +1759,13 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
 
     await sortables.init();
 
-    capturedFolderSortableOptions.onStart({
-      item: f1,
-      originalEvent: { clientX: 50 },
-    });
-
-    // SortableJS adds sortable-ghost to dragged element
-    f1.classList.add('sortable-ghost');
+    await startDnd(sortables.manager, folderDragId('f-1'), { x: 50, y: 50 });
 
     // Simulate trash hover
     isOverTrash.value = true;
     trashZone.classList.add('drag-hover');
 
-    // Verify f1 does not have inline or explicit style collapsing height/margin/padding
+    // Verify f1 does not have inline style collapsing height/margin/padding
     expect(f1.style.height).not.toBe('0px');
     expect(f1.style.minHeight).not.toBe('0px');
     expect(f1.style.padding).not.toBe('0px');
@@ -1911,23 +1773,12 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     expect(f1.style.display).not.toBe('none');
 
     // Clean up
-    capturedFolderSortableOptions.onEnd({ item: f1 });
-    f1.classList.remove('sortable-ghost');
+    await stopDnd(sortables.manager);
+    sortables.dispose();
     pane.remove();
   });
 
   it('35. Folder drag-trash destructive preview affordance, SSOT impact derivation, and drag lifecycle cleanup', async () => {
-    let capturedFolderSortableOptions: any;
-    let capturedBookmarkSortableOptions: any;
-    createSortable.mockImplementation((el: any, options: any) => {
-      if (el?.classList?.contains('bookmark-sortable-root')) {
-        capturedFolderSortableOptions = options;
-      } else if (el?.classList?.contains('bookmark-list-wrapper')) {
-        capturedBookmarkSortableOptions = options;
-      }
-      return { destroy: vi.fn(), option: vi.fn() };
-    });
-
     const pane = document.createElement('div');
     pane.className = 'bookmark-pane';
     document.body.appendChild(pane);
@@ -1957,6 +1808,7 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
 
     const bmListWrapper = document.createElement('div');
     bmListWrapper.className = 'bookmark-list-wrapper';
+    bmListWrapper.setAttribute('data-group-id', 'p');
     container.appendChild(bmListWrapper);
 
     const bmItem = document.createElement('div');
@@ -2005,10 +1857,7 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     await sortables.init();
 
     // 1. Start folder drag on Parent
-    capturedFolderSortableOptions.onStart({
-      item: fParent,
-      originalEvent: { clientX: 50 },
-    });
+    await startDnd(sortables.manager, folderDragId('p'), { x: 50, y: 50 });
 
     expect(fParent.classList.contains('dragging-subtree-origin')).toBe(true);
     expect(fChild.classList.contains('dragging-subtree-descendant')).toBe(true);
@@ -2027,7 +1876,6 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     // 3. Hover trash: isOverTrash toggles true
     isOverTrash.value = true;
     trashZone.classList.add('drag-hover');
-    // Subtree classes remain stable on both origin & descendant without collapsing layout
     expect(fParent.classList.contains('dragging-subtree-origin')).toBe(true);
     expect(fChild.classList.contains('dragging-subtree-descendant')).toBe(true);
     expect(fSibling.classList.contains('dragging-subtree-origin')).toBe(false);
@@ -2040,62 +1888,44 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
       return false; // cancel
     });
 
-    capturedFolderSortableOptions.onEnd({ item: fParent });
-    // After onEnd, transient visual classes and drag entity must be immediately cleared
+    await stopDnd(sortables.manager);
     expect(fParent.classList.contains('dragging-subtree-origin')).toBe(false);
     expect(fChild.classList.contains('dragging-subtree-descendant')).toBe(false);
     expect(currentDragEntity).toBeNull();
 
-    await new Promise((r) => setTimeout(r, 10));
-    expect(promptMsg).toContain('1 個子資料夾');
-    expect(promptMsg).toContain('2 個書籤');
+    await vi.waitFor(() => {
+      expect(promptMsg).toContain('1 個子資料夾');
+      expect(promptMsg).toContain('2 個書籤');
+      expect(sortables.manager.registry.draggables.get(folderDragId('p'))).toBeDefined();
+    });
     expect(executeMock).not.toHaveBeenCalled();
 
     // 5. Drop over trash with confirmation prompt (Confirm branch)
     (window as any).poexdConfirm = vi.fn(async () => true);
+    await startDnd(sortables.manager, folderDragId('p'), { x: 50, y: 50 });
     isOverTrash.value = true;
-    capturedFolderSortableOptions.onStart({
-      item: fParent,
-      originalEvent: { clientX: 50 },
-    });
-    capturedFolderSortableOptions.onEnd({ item: fParent });
+    await stopDnd(sortables.manager);
 
-    await new Promise((r) => setTimeout(r, 10));
-    expect(executeMock).toHaveBeenCalledWith({ type: 'delete-group', groupId: 'p' });
+    await vi.waitFor(() => {
+      expect(executeMock).toHaveBeenCalledWith({ type: 'delete-group', groupId: 'p' });
+      expect(sortables.manager.registry.draggables.get(bookmarkDragId('b-1'))).toBeDefined();
+    });
 
     // 6. Bookmark drag does not set folder kind or subtree classes
-    capturedBookmarkSortableOptions.onStart({
-      item: bmItem,
-      originalEvent: { clientX: 50 },
-    });
+    await startDnd(sortables.manager, bookmarkDragId('b-1'), { x: 50, y: 50 });
     expect(beginDrag).toHaveBeenCalledWith({ kind: 'bookmark', id: 'b-1' });
     expect(fParent.classList.contains('dragging-subtree-origin')).toBe(false);
     expect(fChild.classList.contains('dragging-subtree-descendant')).toBe(false);
 
-    capturedBookmarkSortableOptions.onEnd({
-      item: bmItem,
-      from: bmListWrapper,
-      to: bmListWrapper,
-    });
+    await stopDnd(sortables.manager);
     expect(currentDragEntity).toBeNull();
 
-    sortables.destroy();
+    sortables.dispose();
     expect(currentDragEntity).toBeNull();
     pane.remove();
   });
 
   it('36. Destroy during active drag cleanly removes all transient subtree classes and resets trash state without mutation or confirm', async () => {
-    let capturedFolderSortableOptions: any;
-    let capturedBookmarkSortableOptions: any;
-    createSortable.mockImplementation((el: any, options: any) => {
-      if (el?.classList?.contains('bookmark-sortable-root')) {
-        capturedFolderSortableOptions = options;
-      } else if (el?.classList?.contains('bookmark-list-wrapper')) {
-        capturedBookmarkSortableOptions = options;
-      }
-      return { destroy: vi.fn(), option: vi.fn() };
-    });
-
     const pane = document.createElement('div');
     pane.className = 'bookmark-pane';
     document.body.appendChild(pane);
@@ -2120,6 +1950,7 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
 
     const bmListWrapper = document.createElement('div');
     bmListWrapper.className = 'bookmark-list-wrapper';
+    bmListWrapper.setAttribute('data-group-id', 'f-root');
     container.appendChild(bmListWrapper);
 
     const bmItem = document.createElement('div');
@@ -2168,10 +1999,7 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     await sortables.init();
 
     // 1. Start Folder drag
-    capturedFolderSortableOptions.onStart({
-      item: fRoot,
-      originalEvent: { clientX: 50 },
-    });
+    await startDnd(sortables.manager, folderDragId('f-root'), { x: 50, y: 50 });
 
     // 2. Confirm root & descendant acquired transient subtree classes
     expect(fRoot.classList.contains('dragging-subtree-origin')).toBe(true);
@@ -2185,7 +2013,7 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     expect(isOverTrash.value).toBe(true);
     expect(trashZone.classList.contains('drag-hover')).toBe(true);
 
-    // 4. Directly call destroy() without onEnd
+    // 4. Directly call destroy() without stopDnd
     sortables.destroy();
 
     // 5. Verify complete cleanup
@@ -2202,10 +2030,7 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
 
     // 6. Verify Bookmark active drag through destroy
     await sortables.init();
-    capturedBookmarkSortableOptions.onStart({
-      item: bmItem,
-      originalEvent: { clientX: 50 },
-    });
+    await startDnd(sortables.manager, bookmarkDragId('bm-test'), { x: 50, y: 50 });
     isOverTrash.value = true;
     trashZone.classList.add('drag-hover');
     expect(isDragging.value).toBe(true);
@@ -2220,11 +2045,11 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     expect(executeMock).not.toHaveBeenCalled();
     expect(poexdConfirmMock).not.toHaveBeenCalled();
 
+    sortables.dispose();
     pane.remove();
   });
 
   it('37. Bookmark Folder DnD projected insertion slot & gap geometry regression', async () => {
-    const fs = require('node:fs');
     const nodeSource = readBookmarkNodeSource();
 
     // 1. Single visual owner audit: .group-container owns before/after pseudo-elements, header pseudo-elements removed
@@ -2264,7 +2089,6 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
       header.appendChild(handle);
       folderEl.appendChild(header);
 
-      // Mock getBoundingClientRect
       folderEl.getBoundingClientRect = () => ({
         top,
         bottom,
@@ -2311,7 +2135,6 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
       { id: 'f-x', name: 'Folder X', order: 2 },
     ]);
 
-    let capturedSortableOptions: any;
     let hitElement: Element | null = null;
     const execute = vi.fn(async () => true);
 
@@ -2329,76 +2152,54 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
       collapsedGroupIds: ref(new Set<string>()),
     } as any);
 
-    const fakeSortable = {
-      destroy: vi.fn(),
-      option: vi.fn(),
-    };
-    createSortable.mockImplementation((_el: any, options: any) => {
-      capturedSortableOptions = options;
-      return fakeSortable;
-    });
-
     await sortables.init();
 
     // Start drag on fX (startX = 100)
-    capturedSortableOptions.onStart({
-      item: fX.folderEl,
-      originalEvent: { clientX: 100 },
-    });
+    await startDnd(sortables.manager, folderDragId('f-x'), { x: 100, y: 210 });
 
     // 2. Test: Expanded parent 'after p-a' must project after its last visible descendant cA2
-    // Hover near bottom edge of pA (clientY = 38)
     hitElement = pA.folderEl;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 100, clientY: 38 }));
+    moveDnd(sortables.manager, { x: 100, y: 38 });
 
     // Slot is cA2 (last visible descendant), not pA!
     expect(pA.folderEl.classList.contains('drop-indicator-after')).toBe(false);
     expect(cA2.folderEl.classList.contains('drop-indicator-after')).toBe(true);
-    // Indent reflects depth 0 of after p-a relative to cA2 (depth 1) -> (0 - 1) * 20 = -20px
     expect(cA2.folderEl.style.getPropertyValue('--drop-indicator-indent')).toBe('-20px');
-    // Offset Y centers within measured gap (pB.top 144 - cA2.bottom 136 = 8px gap -> -4px offset)
     expect(cA2.folderEl.style.getPropertyValue('--drop-indicator-offset-y')).toBe('-4px');
 
     // 3. Test: Sibling gap centering (after pA's visible subtree cA2 vs before pB)
-    // Between cA2 (bottom 136) and pB (top 144), gap is 8px. Center is at Y = 140.
-    // 3a. after pA (slot on cA2 bottom)
     expect(cA2.folderEl.classList.contains('drop-indicator-after')).toBe(true);
     expect(cA2.folderEl.style.getPropertyValue('--drop-indicator-offset-y')).toBe('-4px');
 
     // 3b. before pB (clientY = 146 -> top edge of pB)
     hitElement = pB.folderEl;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 100, clientY: 146 }));
+    moveDnd(sortables.manager, { x: 100, y: 146 });
     expect(cA2.folderEl.classList.contains('drop-indicator-after')).toBe(false);
     expect(pB.folderEl.classList.contains('drop-indicator-before')).toBe(true);
-    // Indicator is offset by -4px from pB top (144 - 4 = 140), exactly in the gap center
     expect(pB.folderEl.style.getPropertyValue('--drop-indicator-offset-y')).toBe('-4px');
     expect(pB.folderEl.style.getPropertyValue('--drop-indicator-indent')).toBe('0px');
 
     // 4. Test: Before first folder outward half-gap placement
     hitElement = pA.folderEl;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 100, clientY: 2 }));
+    moveDnd(sortables.manager, { x: 100, y: 2 });
     expect(pA.folderEl.classList.contains('drop-indicator-before')).toBe(true);
-    // First folder has no previous element -> uses runtime CSS row gap (fallback 8px -> -4px)
     expect(pA.folderEl.style.getPropertyValue('--drop-indicator-offset-y')).toBe('-4px');
 
     // 5. Test: After last folder outward half-gap placement
     hitElement = pB.folderEl;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 100, clientY: 182 }));
+    moveDnd(sortables.manager, { x: 100, y: 182 });
     expect(pB.folderEl.classList.contains('drop-indicator-after')).toBe(true);
-    // Measured gap between pB and fX is 192 - 184 = 8px -> -4px
     expect(pB.folderEl.style.getPropertyValue('--drop-indicator-offset-y')).toBe('-4px');
 
     // 6. Test: Vertical before on child aligns directly to child regardless of horizontal offset
     hitElement = cA1.folderEl;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 60, clientY: 50 }));
+    moveDnd(sortables.manager, { x: 60, y: 50 });
     expect(cA1.folderEl.classList.contains('drop-indicator-before')).toBe(true);
     expect(cA1.folderEl.style.getPropertyValue('--drop-indicator-indent')).toBe('0px');
 
     // 6b. Test: Inter-card gap corridor between pA (bottom: 40) and cA1 (top: 48)
-    // When pointer is in the gap at clientY = 46 (closer to cA1.top 48) with horizontalOffset = 0 (clientX = 100),
-    // it resolves to before cA1 at depth 1 (between Parent A and Child A1)!
     hitElement = container;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 100, clientY: 46 }));
+    moveDnd(sortables.manager, { x: 100, y: 46 });
     expect(cA1.folderEl.classList.contains('drop-indicator-before')).toBe(true);
     expect(cA1.folderEl.style.getPropertyValue('--drop-indicator-indent')).toBe('0px');
 
@@ -2418,16 +2219,16 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
     // 7b. Test: Bookmark tree-gap local ownership priority over global row-gap
     densityContainer.style.setProperty('--pxd-bookmark-tree-gap', '4.8px'); // Bookmark Compact tree gap
     const bookmarkTreeGap = resolveFolderRowGap(densityContainer, dummySlot, 'before');
-    expect(bookmarkTreeGap).toBe(4.8); // Must prioritize local semantic tree gap over row-gap
+    expect(bookmarkTreeGap).toBe(4.8);
 
     // 8. Test: Inside highlight preservation
     hitElement = pB.folderEl;
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 100, clientY: 160 }));
+    moveDnd(sortables.manager, { x: 100, y: 160 });
     expect(pB.folderEl.classList.contains('drop-indicator-inside')).toBe(true);
     expect(pB.header.classList.contains('drop-indicator-inside')).toBe(true);
 
     // 9. Test: Drop commit matches final dropIntent
-    capturedSortableOptions.onEnd({ item: fX.folderEl });
+    await stopDnd(sortables.manager);
     await vi.waitFor(() => {
       expect(execute).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -2441,16 +2242,11 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
       );
     });
 
+    sortables.dispose();
     container.remove();
   });
 
   it('38. Self-origin horizontal outdent: dragged folder as gesture sensor to reduce depth to ancestor after slot', async () => {
-    // Structure:
-    // A (depth 0, top: 0, bottom: 40)
-    //   B (depth 1, top: 48, bottom: 88, parentId: 'f-a')
-    //     C (depth 2, top: 96, bottom: 136, parentId: 'f-b')
-    //     D (depth 2, top: 144, bottom: 184, parentId: 'f-b')
-    // E (root, depth 0, top: 192, bottom: 232)
     const container = document.createElement('div');
     container.className = 'bookmark-sortable-root';
     document.body.appendChild(container);
@@ -2514,7 +2310,6 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
       { id: 'f-e', name: 'Folder E', order: 1 },
     ]);
 
-    let capturedSortableOptions: any;
     const execute = vi.fn(async () => true);
 
     const allNodes = [fA, fB, fC, fD, fE];
@@ -2551,62 +2346,48 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
       collapsedGroupIds: ref(new Set<string>()),
     } as any);
 
-    const fakeSortable = {
-      destroy: vi.fn(),
-      option: vi.fn(),
-    };
-    createSortable.mockImplementation((_el: any, options: any) => {
-      capturedSortableOptions = options;
-      return fakeSortable;
-    });
-
     await sortables.init();
 
     // Start drag on fC drag-handle (fC.left = 40, handle starts at x = 45, depth 2)
-    capturedSortableOptions.onStart({
-      item: fC.folderEl,
-      originalEvent: { clientX: 45 },
-    });
+    await startDnd(sortables.manager, folderDragId('f-c'), { x: 45, y: 110 });
 
     // 1. Pointer on fC self card with no horizontal outdent (clientX = 45, clientY = 110)
-    // Hits fC header -> invalid / no-op
     expect(realisticElementFromPoint(45, 110)).toBe(fC.header);
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 45, clientY: 110 }));
+    moveDnd(sortables.manager, { x: 45, y: 110 });
     expect(fC.folderEl.classList.contains('drop-indicator-after')).toBe(false);
     expect(fC.folderEl.classList.contains('drop-indicator-inside')).toBe(false);
     expect(fC.folderEl.classList.contains('drop-indicator-before')).toBe(false);
 
     // 2. Pointer dragged right (clientX = 75, clientY = 110) or left (clientX = 17, clientY = 110) on self row
-    // Pure vertical contract: horizontal drag on self or left gutter never triggers self-outdent
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 75, clientY: 110 }));
+    moveDnd(sortables.manager, { x: 75, y: 110 });
     expect(fC.folderEl.classList.contains('drop-indicator-inside')).toBe(false);
     expect(fC.folderEl.classList.contains('drop-indicator-after')).toBe(false);
 
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 17, clientY: 110 }));
+    moveDnd(sortables.manager, { x: 17, y: 110 });
     expect(fD.folderEl.classList.contains('drop-indicator-after')).toBe(false);
 
     // 3. Pointer moves vertically out of origin row into fB's row (clientX = 45, clientY = 60)
-    // Hits fB directly (fB top: 48, bottom: 88, left: 20) -> fB center zone -> inside fB
     expect(realisticElementFromPoint(45, 60)).toBe(fB.header);
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 45, clientY: 60 }));
+    moveDnd(sortables.manager, { x: 45, y: 60 });
     expect(fB.folderEl.classList.contains('drop-indicator-inside')).toBe(true);
 
     // 4. Pointer in fB's vertical height but in left gutter outside fB (clientX = 5, clientY = 60, fB.left = 20)
-    // Hits container -> indicators cleared
     expect(realisticElementFromPoint(5, 60)).toBe(container);
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 5, clientY: 60 }));
+    moveDnd(sortables.manager, { x: 5, y: 60 });
     expect(fB.folderEl.classList.contains('drop-indicator-inside')).toBe(false);
 
     // 5. Move vertically to fA's bottom edge (clientX = 45, clientY = 38) -> projects after A (slot on D, depth 0)
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 45, clientY: 38 }));
+    moveDnd(sortables.manager, { x: 45, y: 38 });
     expect(fD.folderEl.classList.contains('drop-indicator-after')).toBe(true);
 
     // 6. Verify source/subtree layout footprint has not changed during gesture
-    const currentOrder = Array.from(container.children).map((c) => c.getAttribute('data-group-id'));
+    const currentOrder = Array.from(container.children)
+      .filter((el) => !el.hasAttribute('data-dnd-placeholder'))
+      .map((c) => c.getAttribute('data-group-id'));
     expect(currentOrder).toEqual(['f-a', 'f-b', 'f-c', 'f-d', 'f-e']);
 
     // 7. Drop commits move-folder after A
-    capturedSortableOptions.onEnd({ item: fC.folderEl });
+    await stopDnd(sortables.manager);
     await vi.waitFor(() => {
       expect(execute).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -2618,32 +2399,23 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
           },
         }),
       );
+      expect(sortables.manager.registry.draggables.get(folderDragId('f-a'))).toBeDefined();
     });
 
     // 10. Cycle safety: dragging A onto descendant B is rejected even with realistic hit test
-    capturedSortableOptions.onStart({
-      item: fA.folderEl,
-      originalEvent: { clientX: 50 },
-    });
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 60 }));
+    await startDnd(sortables.manager, folderDragId('f-a'), { x: 50, y: 20 });
+    moveDnd(sortables.manager, { x: 50, y: 60 });
     expect(fB.folderEl.classList.contains('drop-indicator-after')).toBe(false);
     expect(fB.folderEl.classList.contains('drop-indicator-inside')).toBe(false);
     expect(fB.folderEl.classList.contains('drop-indicator-before')).toBe(false);
 
-    capturedSortableOptions.onEnd({ item: fA.folderEl });
+    await stopDnd(sortables.manager);
 
+    sortables.dispose();
     container.remove();
   });
 
   it('39. Folder drag to trash: directly deletes empty leaf folder without poexdConfirm, while folders with bookmarks or subtrees retain confirmation', async () => {
-    let capturedFolderSortableOptions: any;
-    createSortable.mockImplementation((el: any, options: any) => {
-      if (el?.classList?.contains('bookmark-sortable-root')) {
-        capturedFolderSortableOptions = options;
-      }
-      return { destroy: vi.fn(), option: vi.fn() };
-    });
-
     const pane = document.createElement('div');
     pane.className = 'bookmark-pane';
     document.body.appendChild(pane);
@@ -2709,60 +2481,58 @@ describe('Bookmark Nested DnD (Phase D Domain & Placement Contracts)', () => {
 
     // 1. Drop empty leaf folder over trash -> deletes directly without poexdConfirm
     isOverTrash.value = true;
-    capturedFolderSortableOptions.onStart({
-      item: fEmptyLeaf,
-      originalEvent: { clientX: 50 },
-    });
-    capturedFolderSortableOptions.onEnd({ item: fEmptyLeaf });
-    await new Promise((r) => setTimeout(r, 10));
+    await startDnd(sortables.manager, folderDragId('empty-leaf'), { x: 50, y: 50 });
+    await stopDnd(sortables.manager);
 
+    await vi.waitFor(() => {
+      expect(executeMock).toHaveBeenCalledWith({ type: 'delete-group', groupId: 'empty-leaf' });
+      expect(sortables.manager.registry.draggables.get(folderDragId('with-bm'))).toBeDefined();
+    });
     expect(poexdConfirmMock).not.toHaveBeenCalled();
-    expect(executeMock).toHaveBeenCalledWith({ type: 'delete-group', groupId: 'empty-leaf' });
 
     executeMock.mockClear();
     poexdConfirmMock.mockClear();
 
     // 2. Drop folder with bookmarks over trash -> requires poexdConfirm
     isOverTrash.value = true;
-    capturedFolderSortableOptions.onStart({
-      item: fWithBm,
-      originalEvent: { clientX: 50 },
-    });
-    capturedFolderSortableOptions.onEnd({ item: fWithBm });
-    await new Promise((r) => setTimeout(r, 10));
+    await startDnd(sortables.manager, folderDragId('with-bm'), { x: 50, y: 50 });
+    await stopDnd(sortables.manager);
 
-    expect(poexdConfirmMock).toHaveBeenCalledWith(
-      expect.stringContaining(
-        '確定要刪除資料夾「With Bookmark」嗎？\n這將會一併刪除資料夾內的 1 個書籤。',
-      ),
-      '拖曳刪除資料夾',
-    );
-    expect(executeMock).toHaveBeenCalledWith({ type: 'delete-group', groupId: 'with-bm' });
+    await vi.waitFor(() => {
+      expect(poexdConfirmMock).toHaveBeenCalledWith(
+        expect.stringContaining(
+          '確定要刪除資料夾「With Bookmark」嗎？\n這將會一併刪除資料夾內的 1 個書籤。',
+        ),
+        '拖曳刪除資料夾',
+      );
+      expect(executeMock).toHaveBeenCalledWith({ type: 'delete-group', groupId: 'with-bm' });
+      expect(
+        sortables.manager.registry.draggables.get(folderDragId('parent-empty-child')),
+      ).toBeDefined();
+    });
 
     executeMock.mockClear();
     poexdConfirmMock.mockClear();
 
     // 3. Drop folder with empty child folder (0 bookmarks in subtree) -> requires poexdConfirm and reports descendant cascade
     isOverTrash.value = true;
-    capturedFolderSortableOptions.onStart({
-      item: fParentEmptyChild,
-      originalEvent: { clientX: 50 },
-    });
-    capturedFolderSortableOptions.onEnd({ item: fParentEmptyChild });
-    await new Promise((r) => setTimeout(r, 10));
+    await startDnd(sortables.manager, folderDragId('parent-empty-child'), { x: 50, y: 50 });
+    await stopDnd(sortables.manager);
 
-    expect(poexdConfirmMock).toHaveBeenCalledWith(
-      expect.stringContaining(
-        '確定要刪除資料夾「Parent Empty Child」及其 1 個子資料夾嗎？\n這將會一併刪除其中的 0 個書籤。',
-      ),
-      '拖曳刪除資料夾',
-    );
-    expect(executeMock).toHaveBeenCalledWith({
-      type: 'delete-group',
-      groupId: 'parent-empty-child',
+    await vi.waitFor(() => {
+      expect(poexdConfirmMock).toHaveBeenCalledWith(
+        expect.stringContaining(
+          '確定要刪除資料夾「Parent Empty Child」及其 1 個子資料夾嗎？\n這將會一併刪除其中的 0 個書籤。',
+        ),
+        '拖曳刪除資料夾',
+      );
+      expect(executeMock).toHaveBeenCalledWith({
+        type: 'delete-group',
+        groupId: 'parent-empty-child',
+      });
     });
 
-    sortables.destroy();
+    sortables.dispose();
     pane.remove();
   });
 });

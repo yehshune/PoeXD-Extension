@@ -1,39 +1,41 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
-
-const { createSortable } = vi.hoisted(() => ({ createSortable: vi.fn() }));
-
-vi.mock('sortablejs', () => ({
-  default: { create: createSortable },
-}));
-
-import { useBookmarkSortables } from '@/components/sidebar/composables/useBookmarkSortables';
+import {
+  bookmarkDragId,
+  folderDragId,
+  useBookmarkSortables,
+} from '@/components/sidebar/composables/useBookmarkSortables';
+import { moveDnd, setSortablePlacement, startDnd, stopDnd } from './helpers/dnd-kit-test-driver';
 
 /**
- * 原生 HTML5 拖曳中按 Esc（或在不接受 drop 的位置放開）時，瀏覽器只會觸發 dragend，不會有 drop。
- * Sortable 對兩者都會呼叫 onEnd，originalEvent.type 分別是 'dragend' / 'drop'。
+ * 拖曳中按 Esc（canceled: true）或在側邊欄與垃圾桶外放開時，
  * 取消的拖曳不能套用任何 mutation（移動、排序或刪除）。
  */
-describe('Bookmark drag cancel (native dragend without drop)', () => {
+describe('Bookmark drag cancel (@dnd-kit/dom)', () => {
   const containers: HTMLElement[] = [];
 
   afterEach(() => {
     containers.splice(0).forEach((el) => el.remove());
-    createSortable.mockReset();
   });
 
   const settle = () => new Promise((r) => setTimeout(r, 20));
 
   function setupFolderDrag(options: { isOverTrash?: boolean } = {}) {
-    const sortableOptions: any[] = [];
-    createSortable.mockImplementation((_el: HTMLElement, opts: any) => {
-      sortableOptions.push(opts);
-      return { destroy: vi.fn(), option: vi.fn() };
-    });
-
     const container = document.createElement('div');
     container.className = 'bookmark-sortable-root';
+    container.getBoundingClientRect = () =>
+      ({
+        top: 0,
+        bottom: 600,
+        left: 0,
+        right: 360,
+        width: 360,
+        height: 600,
+        x: 0,
+        y: 0,
+        toJSON: () => {},
+      }) as DOMRect;
     document.body.appendChild(container);
     containers.push(container);
 
@@ -67,6 +69,12 @@ describe('Bookmark drag cancel (native dragend without drop)', () => {
     const wrapper = document.createElement('div');
     wrapper.className = 'bookmark-list-wrapper';
     wrapper.setAttribute('data-group-id', 'f-a');
+    for (const bmId of ['b-1', 'b-2']) {
+      const row = document.createElement('div');
+      row.className = 'bookmark-row-item';
+      row.setAttribute('data-id', bmId);
+      wrapper.appendChild(row);
+    }
     fA.folderEl.appendChild(wrapper);
 
     const execute = vi.fn(async () => true);
@@ -110,7 +118,6 @@ describe('Bookmark drag cancel (native dragend without drop)', () => {
 
     return {
       sortables,
-      sortableOptions,
       fA,
       fB,
       wrapper,
@@ -121,42 +128,33 @@ describe('Bookmark drag cancel (native dragend without drop)', () => {
   }
 
   it('cancelled folder drag does not execute move-folder even when an indicator was active', async () => {
-    const { sortables, sortableOptions, fA, fB, execute, listRenderKey } = setupFolderDrag();
+    const { sortables, fA, execute, listRenderKey } = setupFolderDrag();
     await sortables.init();
-    const folderOptions = sortableOptions[0];
 
-    folderOptions.onStart({
-      item: fB.folderEl,
-      originalEvent: { clientX: 50 },
-    });
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 120 }));
+    await startDnd(sortables.manager, folderDragId('f-b'), { x: 50, y: 170 });
+    moveDnd(sortables.manager, { x: 50, y: 120 });
+    await new Promise((r) => setTimeout(r, 25));
     expect(fA.header.classList.contains('drop-indicator-inside')).toBe(true);
 
-    folderOptions.onEnd({
-      item: fB.folderEl,
-      originalEvent: { type: 'dragend' },
-    });
+    await stopDnd(sortables.manager, { canceled: true });
     await settle();
 
     expect(execute).not.toHaveBeenCalled();
     expect(fA.header.classList.contains('drop-indicator-inside')).toBe(false);
-    // 仍會重繪一次，讓 DOM 回到 canonical 狀態
     expect(listRenderKey.value).toBeGreaterThan(0);
+    sortables.dispose();
   });
 
-  it('completed folder drop (drop event) still executes move-folder', async () => {
-    const { sortables, sortableOptions, fA, fB, execute } = setupFolderDrag();
+  it('completed folder drop inside sidebar executes move-folder', async () => {
+    const { sortables, fA, execute } = setupFolderDrag();
     await sortables.init();
-    const folderOptions = sortableOptions[0];
 
-    folderOptions.onStart({
-      item: fB.folderEl,
-      originalEvent: { clientX: 50 },
-    });
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 120 }));
+    await startDnd(sortables.manager, folderDragId('f-b'), { x: 50, y: 170 });
+    moveDnd(sortables.manager, { x: 50, y: 120 });
+    await new Promise((r) => setTimeout(r, 25));
     expect(fA.header.classList.contains('drop-indicator-inside')).toBe(true);
 
-    folderOptions.onEnd({ item: fB.folderEl, originalEvent: { type: 'drop' } });
+    await stopDnd(sortables.manager);
 
     await vi.waitFor(() =>
       expect(execute).toHaveBeenCalledWith({
@@ -165,69 +163,167 @@ describe('Bookmark drag cancel (native dragend without drop)', () => {
         dropIntent: { targetFolderId: 'f-a', position: 'inside' },
       }),
     );
+    sortables.dispose();
+  });
+
+  it('dropping outside the sidebar without hovering trash cancels folder move', async () => {
+    const { sortables, execute } = setupFolderDrag();
+    await sortables.init();
+
+    await startDnd(sortables.manager, folderDragId('f-b'), { x: 50, y: 170 });
+    moveDnd(sortables.manager, { x: 50, y: 120 });
+    await new Promise((r) => setTimeout(r, 25));
+    // Move pointer far outside container rect (right = 360)
+    moveDnd(sortables.manager, { x: 600, y: 120 });
+    await stopDnd(sortables.manager);
+    await settle();
+
+    expect(execute).not.toHaveBeenCalled();
+    sortables.dispose();
   });
 
   it('cancelled folder drag over trash neither confirms nor deletes', async () => {
-    const { sortables, sortableOptions, fB, execute, confirmSpy } = setupFolderDrag({
+    const { sortables, execute, confirmSpy } = setupFolderDrag({
       isOverTrash: true,
     });
     await sortables.init();
-    const folderOptions = sortableOptions[0];
 
-    folderOptions.onStart({
-      item: fB.folderEl,
-      originalEvent: { clientX: 50 },
-    });
-    folderOptions.onEnd({
-      item: fB.folderEl,
-      originalEvent: { type: 'dragend' },
-    });
+    await startDnd(sortables.manager, folderDragId('f-b'), { x: 50, y: 170 });
+    await stopDnd(sortables.manager, { canceled: true });
     await settle();
 
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(execute).not.toHaveBeenCalled();
+    sortables.dispose();
   });
 
   it('cancelled bookmark drag does not reorder bookmarks', async () => {
-    const { sortables, sortableOptions, wrapper, execute, listRenderKey } = setupFolderDrag();
+    const { sortables, execute, listRenderKey } = setupFolderDrag();
     await sortables.init();
-    const bookmarkOptions = sortableOptions[1];
-    expect(bookmarkOptions.draggable).toBe('.bookmark-row-item');
 
-    const item = document.createElement('div');
-    item.setAttribute('data-id', 'b-1');
-    bookmarkOptions.onStart({ item });
-    bookmarkOptions.onEnd({
-      item,
-      from: wrapper,
-      to: wrapper,
-      newDraggableIndex: 1,
-      originalEvent: { type: 'dragend' },
-    });
+    await startDnd(sortables.manager, bookmarkDragId('b-1'), { x: 50, y: 110 });
+    setSortablePlacement(sortables.manager, bookmarkDragId('b-1'), { index: 1 });
+    await stopDnd(sortables.manager, { canceled: true });
     await settle();
 
     expect(execute).not.toHaveBeenCalled();
     expect(listRenderKey.value).toBeGreaterThan(0);
+    sortables.dispose();
   });
 
   it('cancelled bookmark drag over trash does not delete the bookmark', async () => {
-    const { sortables, sortableOptions, wrapper, execute } = setupFolderDrag({
+    const { sortables, execute } = setupFolderDrag({
       isOverTrash: true,
     });
     await sortables.init();
-    const bookmarkOptions = sortableOptions[1];
 
-    const item = document.createElement('div');
-    item.setAttribute('data-id', 'b-1');
-    bookmarkOptions.onStart({ item });
-    bookmarkOptions.onEnd({
-      item,
-      from: wrapper,
-      to: wrapper,
-      originalEvent: { type: 'dragend' },
-    });
+    await startDnd(sortables.manager, bookmarkDragId('b-1'), { x: 50, y: 110 });
+    await stopDnd(sortables.manager, { canceled: true });
     await settle();
 
     expect(execute).not.toHaveBeenCalled();
+    sortables.dispose();
+  });
+
+  it('Escape key cancels an active PointerEvent drag cleanly and leaves entities ready for subsequent drags', async () => {
+    const { sortables, fA, fB, wrapper, execute, listRenderKey } = setupFolderDrag();
+    const handleB = document.createElement('button');
+    handleB.className = 'folder-drag-handle';
+    fB.header.appendChild(handleB);
+    document.body.setPointerCapture = vi.fn();
+
+    await sortables.init();
+
+    // 1. Start bookmark drag via real PointerEvent
+    const row1 = wrapper.querySelector('.bookmark-row-item[data-id="b-1"]') as HTMLElement;
+    row1.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        buttons: 1,
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+        clientX: 50,
+        clientY: 110,
+      }),
+    );
+    document.dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        composed: true,
+        buttons: 1,
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+        clientX: 50,
+        clientY: 140,
+      }),
+    );
+    await settle();
+    expect(sortables.manager.dragOperation.status.dragging).toBe(true);
+
+    // 2. Press Escape -> cancels cleanly
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        code: 'Escape',
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await settle();
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(listRenderKey.value).toBeGreaterThan(0);
+    expect(sortables.manager.dragOperation.status.idle).toBe(true);
+    expect(sortables.manager.registry.draggables.get(bookmarkDragId('b-1'))).toBeDefined();
+    expect(sortables.manager.registry.draggables.get(folderDragId('f-b'))).toBeDefined();
+
+    // 3. Subsequent folder drag via real PointerEvent on .folder-drag-handle must activate cleanly
+    handleB.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        buttons: 1,
+        pointerId: 2,
+        pointerType: 'mouse',
+        isPrimary: true,
+        clientX: 50,
+        clientY: 170,
+      }),
+    );
+    document.dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        composed: true,
+        buttons: 1,
+        pointerId: 2,
+        pointerType: 'mouse',
+        isPrimary: true,
+        clientX: 50,
+        clientY: 120,
+      }),
+    );
+    await settle();
+    expect(sortables.manager.dragOperation.status.dragging).toBe(true);
+    expect(fB.folderEl.classList.contains('dragging-subtree-origin')).toBe(true);
+    expect(fA.header.classList.contains('drop-indicator-inside')).toBe(true);
+
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        code: 'Escape',
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await settle();
+    expect(sortables.manager.dragOperation.status.idle).toBe(true);
+    expect(fB.folderEl.classList.contains('dragging-subtree-origin')).toBe(false);
+
+    sortables.dispose();
   });
 });

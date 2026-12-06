@@ -2,25 +2,42 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick } from 'vue';
 import { ConfigProvider } from 'reka-ui';
+import { AutoScroller, Scroller } from '@dnd-kit/dom';
 import BookmarkPane from '@/components/sidebar/BookmarkPane.vue';
 import { resolveFolderDropPlacement } from '@/utils/bookmark-folder-tree';
+import {
+  bookmarkDragId,
+  folderDragId,
+  wrapperDropId,
+  type useBookmarkSortables as UseBookmarkSortablesFn,
+} from '@/components/sidebar/composables/useBookmarkSortables';
+import {
+  ensureHappyDomAnimations,
+  flushDndTicks,
+  moveDnd,
+  registeredDraggableIds,
+  registeredDroppableIds,
+  setSortablePlacement,
+  startDnd,
+  stopDnd,
+} from './helpers/dnd-kit-test-driver';
 
-const sortableInstances: Array<{ element: HTMLElement; options: any }> = [];
+type BookmarkSortablesController = ReturnType<typeof UseBookmarkSortablesFn>;
 
-vi.mock('sortablejs', () => ({
-  default: {
-    create: vi.fn((element: HTMLElement, options: any) => {
-      sortableInstances.push({ element, options });
-      return {
-        destroy: vi.fn(() => {
-          const idx = sortableInstances.findIndex((inst) => inst.element === element);
-          if (idx !== -1) sortableInstances.splice(idx, 1);
-        }),
-        option: vi.fn(),
-      };
-    }),
-  },
-}));
+const capturedControllers: BookmarkSortablesController[] = [];
+
+vi.mock('@/components/sidebar/composables/useBookmarkSortables', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@/components/sidebar/composables/useBookmarkSortables')>();
+  return {
+    ...actual,
+    useBookmarkSortables: (...args: Parameters<typeof actual.useBookmarkSortables>) => {
+      const ctrl = actual.useBookmarkSortables(...args);
+      capturedControllers.push(ctrl);
+      return ctrl;
+    },
+  };
+});
 
 vi.mock('@/utils/trade-leagues', () => ({
   fetchTradeLeagues: vi.fn(async () => [{ id: 'Standard', text: '標準模式' }]),
@@ -143,6 +160,17 @@ const mockChromeStorageData: Record<string, any> = {
 (window as any).poexdAlert = vi.fn();
 (window as any).poexdConfirm = vi.fn(async () => true);
 
+const TRASH_RECT = {
+  top: 400,
+  bottom: 480,
+  left: 0,
+  right: 300,
+  width: 300,
+  height: 80,
+  x: 0,
+  y: 400,
+} as DOMRect;
+
 describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression', () => {
   let shadowHost: HTMLElement;
   let shadowRoot: ShadowRoot;
@@ -150,8 +178,22 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
   let appRoot: HTMLElement;
   let app: ReturnType<typeof createApp>;
 
+  function getActiveController(): BookmarkSortablesController {
+    const ctrl = capturedControllers[capturedControllers.length - 1];
+    if (!ctrl) throw new Error('No active useBookmarkSortables controller captured');
+    return ctrl;
+  }
+
+  function mockTrashZoneRect(): HTMLElement {
+    const trashZone = appRoot.querySelector('.drag-trash-zone') as HTMLElement;
+    expect(trashZone).not.toBeNull();
+    trashZone.getBoundingClientRect = () => TRASH_RECT;
+    return trashZone;
+  }
+
   beforeEach(() => {
-    sortableInstances.length = 0;
+    ensureHappyDomAnimations();
+    capturedControllers.length = 0;
     deleteBookmarkSpy.mockClear();
     deleteGroupSpy.mockClear();
     reorderBookmarksSpy.mockClear();
@@ -184,7 +226,7 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
     if (app) {
       app.unmount();
       appRoot.innerHTML = '';
-      sortableInstances.length = 0;
+      capturedControllers.length = 0;
     }
     mockBookmarkCollection = {
       groups: JSON.parse(JSON.stringify(groups)),
@@ -203,6 +245,12 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
 
     await vi.waitFor(() => {
       expect(appRoot.querySelector('.empty-state')).toBeNull();
+      expect(capturedControllers.length).toBeGreaterThan(0);
+      if (groups.length > 0) {
+        expect(registeredDraggableIds(getActiveController().manager)).toContain(
+          folderDragId(groups[0].id),
+        );
+      }
     });
   }
 
@@ -227,27 +275,18 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
     expect(wrapperA).not.toBeNull();
     expect(wrapperB).not.toBeNull();
 
-    // Verify initial DOM
     expect(wrapperA.querySelectorAll('.bookmark-row-item[data-id="bm-1"]')).toHaveLength(1);
     expect(wrapperB.querySelectorAll('.bookmark-row-item[data-id="bm-1"]')).toHaveLength(0);
 
-    // Simulate Sortable physically moving DOM element from A to B
+    const { manager } = getActiveController();
     const row1 = wrapperA.querySelector('.bookmark-row-item[data-id="bm-1"]') as HTMLElement;
+
+    await startDnd(manager, bookmarkDragId('bm-1'));
+    // Simulate @dnd-kit/dom OptimisticSortingPlugin moving element from A to B
     wrapperB.insertBefore(row1, wrapperB.firstChild);
+    setSortablePlacement(manager, bookmarkDragId('bm-1'), { group: 'group-b', index: 0 });
+    await stopDnd(manager);
 
-    // Trigger Sortable onEnd with drag event metadata
-    const sortableA = sortableInstances.find((inst) => inst.element === wrapperA);
-    expect(sortableA).toBeDefined();
-
-    sortableA?.options.onEnd({
-      item: row1,
-      from: wrapperA,
-      to: wrapperB,
-      oldDraggableIndex: 0,
-      newDraggableIndex: 0,
-    });
-
-    // Verify reorder-bookmarks intent
     await vi.waitFor(() => {
       expect(reorderBookmarksSpy).toHaveBeenCalledTimes(1);
     });
@@ -258,10 +297,8 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
       { id: 'bm-2', groupId: 'group-b', order: 1 },
     ]);
 
-    // Model projection updated
     expect(mockBookmarkCollection.bookmarks.find((b) => b.id === 'bm-1')?.groupId).toBe('group-b');
 
-    // Verify DOM reconciliation: exactly 1 DOM element across entire pane
     await vi.waitFor(() => {
       const allRows1 = appRoot.querySelectorAll('.bookmark-row-item[data-id="bm-1"]');
       expect(allRows1).toHaveLength(1);
@@ -292,23 +329,16 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
     ) as HTMLElement;
     const rowC = wrapperA.querySelector('.bookmark-row-item[data-id="bm-c"]') as HTMLElement;
 
-    // Simulate Sortable moving C before A
+    const { manager } = getActiveController();
+    await startDnd(manager, bookmarkDragId('bm-c'));
     wrapperA.insertBefore(rowC, wrapperA.firstChild);
-
-    const sortableA = sortableInstances.find((inst) => inst.element === wrapperA);
-    sortableA?.options.onEnd({
-      item: rowC,
-      from: wrapperA,
-      to: wrapperA,
-      oldDraggableIndex: 2,
-      newDraggableIndex: 0,
-    });
+    setSortablePlacement(manager, bookmarkDragId('bm-c'), { group: 'group-a', index: 0 });
+    await stopDnd(manager);
 
     await vi.waitFor(() => {
       expect(reorderBookmarksSpy).toHaveBeenCalledTimes(1);
     });
 
-    // Verify DOM reconstructed in order C, A, B with exactly 1 element each
     await vi.waitFor(() => {
       const rows = Array.from(appRoot.querySelectorAll('.bookmark-row-item'));
       expect(rows.map((r) => r.getAttribute('data-id'))).toEqual(['bm-c', 'bm-a', 'bm-b']);
@@ -341,24 +371,17 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
     ) as HTMLElement;
     const row1 = wrapperA.querySelector('.bookmark-row-item[data-id="bm-1"]') as HTMLElement;
 
-    // Sortable moves row1 to wrapperB
+    const { manager } = getActiveController();
+    await startDnd(manager, bookmarkDragId('bm-1'));
     wrapperB.appendChild(row1);
-
-    const sortableA = sortableInstances.find((inst) => inst.element === wrapperA);
-    sortableA?.options.onEnd({
-      item: row1,
-      from: wrapperA,
-      to: wrapperB,
-      oldDraggableIndex: 0,
-      newDraggableIndex: 1,
-    });
+    setSortablePlacement(manager, bookmarkDragId('bm-1'), { group: 'group-b', index: 1 });
+    await stopDnd(manager);
 
     await vi.waitFor(() => {
       expect(reorderBookmarksSpy).toHaveBeenCalledTimes(1);
       expect((window as any).poexdAlert).toHaveBeenCalledTimes(1);
     });
 
-    // Verify rollback restored bm-1 to Folder A and Folder B has zero orphans
     await vi.waitFor(() => {
       const curA = appRoot.querySelector('.bookmark-list-wrapper[data-group-id="group-a"]');
       const curB = appRoot.querySelector('.bookmark-list-wrapper[data-group-id="group-b"]');
@@ -374,17 +397,13 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
       [{ id: 'bm-del', name: 'Delete Me', url: '/del', groupId: 'group-a', order: 0 }],
     );
 
-    const wrapper = appRoot.querySelector(
-      '.bookmark-list-wrapper[data-group-id="group-a"]',
-    ) as HTMLElement;
-    const sortable = sortableInstances.find((inst) => inst.element === wrapper);
-    sortable?.options.onStart?.();
+    const { manager } = getActiveController();
+    mockTrashZoneRect();
 
-    const trashZone = appRoot.querySelector('.drag-trash-zone') as HTMLElement;
-    trashZone.dispatchEvent(new Event('dragover'));
-
-    const row = wrapper.querySelector('.bookmark-row-item[data-id="bm-del"]') as HTMLElement;
-    sortable?.options.onEnd?.({ item: row });
+    await startDnd(manager, bookmarkDragId('bm-del'), { x: 100, y: 100 });
+    moveDnd(manager, { x: 100, y: 440 });
+    await flushDndTicks();
+    await stopDnd(manager);
 
     await vi.waitFor(() => {
       expect(deleteBookmarkSpy).toHaveBeenCalledWith('bm-del');
@@ -403,17 +422,13 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
       [{ id: 'bm-fail', name: 'Keep Me', url: '/keep', groupId: 'group-a', order: 0 }],
     );
 
-    const wrapper = appRoot.querySelector(
-      '.bookmark-list-wrapper[data-group-id="group-a"]',
-    ) as HTMLElement;
-    const sortable = sortableInstances.find((inst) => inst.element === wrapper);
-    sortable?.options.onStart?.();
+    const { manager } = getActiveController();
+    mockTrashZoneRect();
 
-    const trashZone = appRoot.querySelector('.drag-trash-zone') as HTMLElement;
-    trashZone.dispatchEvent(new Event('dragover'));
-
-    const row = wrapper.querySelector('.bookmark-row-item[data-id="bm-fail"]') as HTMLElement;
-    sortable?.options.onEnd?.({ item: row });
+    await startDnd(manager, bookmarkDragId('bm-fail'), { x: 100, y: 100 });
+    moveDnd(manager, { x: 100, y: 440 });
+    await flushDndTicks();
+    await stopDnd(manager);
 
     await vi.waitFor(() => {
       expect((window as any).poexdAlert).toHaveBeenCalled();
@@ -438,16 +453,13 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
 
     const accordion = appRoot.querySelector('.bookmark-accordion-list') as HTMLElement;
     const sortableRoot = appRoot.querySelector('.bookmark-sortable-root') as HTMLElement;
-    const folderSortable = sortableInstances.find((inst) => inst.element === sortableRoot);
-    expect(folderSortable).toBeDefined();
-    expect(folderSortable?.options.scroll).toBe(accordion);
+    const { manager } = getActiveController();
+    const scroller = manager.registry.plugins.get(Scroller);
+    expect(Array.from(scroller!.getScrollableElements() ?? [])).toEqual([accordion]);
 
     // 1. Folder reorder: drag f-2 to before f-1
     const folder1 = sortableRoot.querySelector(
       '.group-container[data-group-id="f-1"]',
-    ) as HTMLElement;
-    const folder2 = sortableRoot.querySelector(
-      '.group-container[data-group-id="f-2"]',
     ) as HTMLElement;
     const header1 = folder1.querySelector('.group-header-row') as HTMLElement;
     header1.getBoundingClientRect = () =>
@@ -455,16 +467,9 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
 
     (shadowRoot as any).elementFromPoint = vi.fn(() => header1);
 
-    folderSortable?.options.onStart?.({
-      item: folder2,
-      originalEvent: { clientX: 50 },
-    });
-
-    window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 110 }));
-
-    folderSortable?.options.onEnd?.({
-      item: folder2,
-    });
+    await startDnd(manager, folderDragId('f-2'), { x: 50, y: 200 });
+    moveDnd(manager, { x: 50, y: 110 });
+    await stopDnd(manager);
 
     await vi.waitFor(() => {
       expect(moveFolderSpy).toHaveBeenCalledWith(
@@ -485,38 +490,26 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
 
     // 2. Folder delete cancel: drag non-empty folder f-2 over trash, cancel confirm
     accordion.scrollTop = 120;
+    mockTrashZoneRect();
 
-    const updatedSortableRoot = appRoot.querySelector('.bookmark-sortable-root') as HTMLElement;
-    const activeFolderSortable = sortableInstances.find(
-      (inst) => inst.element === updatedSortableRoot,
-    );
-    expect(activeFolderSortable).toBeDefined();
-
-    const folder2Active = updatedSortableRoot.querySelector(
-      '.group-container[data-group-id="f-2"]',
-    ) as HTMLElement;
-    expect(folder2Active).not.toBeNull();
+    await vi.waitFor(() => {
+      expect(registeredDraggableIds(manager)).toContain(folderDragId('f-2'));
+    });
 
     (window as any).poexdConfirm.mockResolvedValueOnce(false);
-    activeFolderSortable?.options.onStart?.();
-
-    const trashZone = appRoot.querySelector('.drag-trash-zone') as HTMLElement;
-    trashZone.dispatchEvent(new Event('dragover'));
-
-    activeFolderSortable?.options.onEnd({
-      item: folder2Active,
-    });
+    await startDnd(manager, folderDragId('f-2'), { x: 100, y: 100 });
+    moveDnd(manager, { x: 100, y: 440 });
+    await flushDndTicks();
+    await stopDnd(manager);
 
     await vi.waitFor(() => {
       expect((window as any).poexdConfirm).toHaveBeenCalledWith(
         '確定要刪除資料夾「Folder 2」嗎？\n這將會一併刪除資料夾內的 1 個書籤。',
         '拖曳刪除資料夾',
       );
-      // Must not call deleteGroup
       expect(deleteGroupSpy).not.toHaveBeenCalled();
     });
 
-    // DOM returns to canonical state without duplicates or orphan items
     await vi.waitFor(() => {
       expect(appRoot.querySelectorAll('.group-container[data-group-id="f-2"]')).toHaveLength(1);
       expect(appRoot.querySelectorAll('.group-container[data-group-id="f-1"]')).toHaveLength(1);
@@ -524,17 +517,15 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
       expect(appRoot.querySelectorAll('.bookmark-row-item[data-id="b-2"]')).toHaveLength(1);
     });
 
-    // Viewport identity intact, non-zero scrollTop preserved
     const postAccordion = appRoot.querySelector('.bookmark-accordion-list') as HTMLElement;
     expect(postAccordion).toBe(accordion);
     expect(postAccordion.scrollTop).toBe(120);
 
-    // Canonical order in BookmarkModel matches
     expect(mockBookmarkCollection.groups.map((g) => g.id)).toEqual(['f-2', 'f-1']);
     expect(mockBookmarkCollection.bookmarks.map((b) => b.id)).toEqual(['b-1', 'b-2']);
   });
 
-  it('F1. Search active: destroys Sortable instances, disables drag/reorder, and keeps canonical model unchanged', async () => {
+  it('F1. Search active: destroys DnD entities, disables drag/reorder, and keeps canonical model unchanged', async () => {
     await mountBookmarkPane(
       [
         { id: 'f-1', name: 'Folder 1', order: 0 },
@@ -547,11 +538,9 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
       ],
     );
 
-    // Initial state: Sortables created for accordion + 2 folders = 3 instances
-    expect(sortableInstances.length).toBeGreaterThanOrEqual(3);
-    const initialInstances = [...sortableInstances];
+    const { manager } = getActiveController();
+    expect(registeredDraggableIds(manager).length).toBeGreaterThanOrEqual(5);
 
-    // Open search and input query
     const searchBtn = appRoot.querySelector('button[title="搜尋書籤"]') as HTMLButtonElement;
     searchBtn.click();
     await nextTick();
@@ -564,39 +553,24 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
     searchInput.dispatchEvent(new Event('input'));
     await nextTick();
 
-    // Verify existing Sortable instances are destroyed
     await vi.waitFor(() => {
-      expect(sortableInstances).toHaveLength(0);
+      expect(registeredDraggableIds(manager)).toHaveLength(0);
+      expect(registeredDroppableIds(manager)).toHaveLength(0);
     });
 
-    // Ensure filtered items are displayed
     await vi.waitFor(() => {
       expect(appRoot.querySelector('.bookmark-row-item[data-id="bm-2"]')).not.toBeNull();
       expect(appRoot.querySelector('.bookmark-row-item[data-id="bm-1"]')).toBeNull();
     });
 
-    // Attempting drop via any stale Sortable onEnd reference must not dispatch reorders
-    for (const stale of initialInstances) {
-      if (stale.options?.onEnd) {
-        stale.options.onEnd({
-          item: document.createElement('div'),
-          oldDraggableIndex: 0,
-          newDraggableIndex: 1,
-        });
-      }
-    }
+    expect(reorderBookmarksSpy).not.toHaveBeenCalled();
+    expect(reorderGroupsSpy).not.toHaveBeenCalled();
 
-    await vi.waitFor(() => {
-      expect(reorderBookmarksSpy).not.toHaveBeenCalled();
-      expect(reorderGroupsSpy).not.toHaveBeenCalled();
-    });
-
-    // Canonical order in mockBookmarkCollection is completely unchanged
     expect(mockBookmarkCollection.bookmarks.map((b) => b.id)).toEqual(['bm-1', 'bm-2', 'bm-3']);
     expect(mockBookmarkCollection.groups.map((g) => g.id)).toEqual(['f-1', 'f-2']);
   });
 
-  it('F2. Search cleared: rebinds Sortables cleanly without duplication and allows normal drag reorder', async () => {
+  it('F2. Search cleared: rebinds DnD entities cleanly without duplication and allows normal drag reorder', async () => {
     await mountBookmarkPane(
       [{ id: 'f-1', name: 'Folder 1', order: 0 }],
       [
@@ -605,7 +579,7 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
       ],
     );
 
-    // Open search and input query
+    const { manager } = getActiveController();
     const searchBtn = appRoot.querySelector('button[title="搜尋書籤"]') as HTMLButtonElement;
     searchBtn.click();
     await nextTick();
@@ -618,7 +592,7 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
     await nextTick();
 
     await vi.waitFor(() => {
-      expect(sortableInstances).toHaveLength(0);
+      expect(registeredDraggableIds(manager)).toHaveLength(0);
     });
 
     // Clear search
@@ -626,28 +600,31 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
     searchInput.dispatchEvent(new Event('input'));
     await nextTick();
 
-    // Sortables cleanly re-bound: exactly 1 folder accordion + 1 bookmark list wrapper = 2 instances
+    // Entities cleanly re-bound: 1 folder + 2 bookmarks
     await vi.waitFor(() => {
-      expect(sortableInstances).toHaveLength(2);
+      expect(registeredDraggableIds(manager)).toEqual([
+        folderDragId('f-1'),
+        bookmarkDragId('bm-1'),
+        bookmarkDragId('bm-2'),
+      ]);
+      expect(registeredDroppableIds(manager)).toEqual(
+        expect.arrayContaining([
+          wrapperDropId('f-1'),
+          bookmarkDragId('bm-1'),
+          bookmarkDragId('bm-2'),
+        ]),
+      );
     });
 
     const wrapper = appRoot.querySelector(
       '.bookmark-list-wrapper[data-group-id="f-1"]',
     ) as HTMLElement;
-    const bmSortable = sortableInstances.find((inst) => inst.element === wrapper);
-    expect(bmSortable).toBeDefined();
-
-    // Now perform a normal drag reorder (bm-2 to index 0)
     const row2 = wrapper.querySelector('.bookmark-row-item[data-id="bm-2"]') as HTMLElement;
-    wrapper.insertBefore(row2, wrapper.firstChild);
 
-    bmSortable?.options.onEnd({
-      item: row2,
-      from: wrapper,
-      to: wrapper,
-      oldDraggableIndex: 1,
-      newDraggableIndex: 0,
-    });
+    await startDnd(manager, bookmarkDragId('bm-2'));
+    wrapper.insertBefore(row2, wrapper.firstChild);
+    setSortablePlacement(manager, bookmarkDragId('bm-2'), { group: 'f-1', index: 0 });
+    await stopDnd(manager);
 
     await vi.waitFor(() => {
       expect(reorderBookmarksSpy).toHaveBeenCalledWith([
@@ -656,7 +633,6 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
       ]);
     });
 
-    // Verify DOM reconciliation
     await vi.waitFor(() => {
       const rows = Array.from(wrapper.querySelectorAll('.bookmark-row-item'));
       expect(rows.map((r) => r.getAttribute('data-id'))).toEqual(['bm-2', 'bm-1']);
@@ -676,28 +652,18 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
 
       const accordion = appRoot.querySelector('.bookmark-accordion-list') as HTMLElement;
       expect(accordion).not.toBeNull();
-
-      // Simulate list scrolled down
       accordion.scrollTop = 240;
-      expect(accordion.scrollTop).toBe(240);
 
       const wrapper = appRoot.querySelector(
         '.bookmark-list-wrapper[data-group-id="g-main"]',
       ) as HTMLElement;
-      const sortable = sortableInstances.find((inst) => inst.element === wrapper);
-      expect(sortable).toBeDefined();
-
-      // Drag b-3 before b-1
       const row3 = wrapper.querySelector('.bookmark-row-item[data-id="b-3"]') as HTMLElement;
-      wrapper.insertBefore(row3, wrapper.firstChild);
 
-      sortable?.options.onEnd({
-        item: row3,
-        from: wrapper,
-        to: wrapper,
-        oldDraggableIndex: 2,
-        newDraggableIndex: 0,
-      });
+      const { manager } = getActiveController();
+      await startDnd(manager, bookmarkDragId('b-3'));
+      wrapper.insertBefore(row3, wrapper.firstChild);
+      setSortablePlacement(manager, bookmarkDragId('b-3'), { group: 'g-main', index: 0 });
+      await stopDnd(manager);
 
       await vi.waitFor(() => {
         expect(reorderBookmarksSpy).toHaveBeenCalledWith([
@@ -707,13 +673,11 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
         ]);
       });
 
-      // Assert scroll viewport identity and position continuity
       const postAccordion = appRoot.querySelector('.bookmark-accordion-list') as HTMLElement;
       expect(postAccordion).toBe(accordion);
       expect(postAccordion.scrollTop).toBe(240);
       expect(postAccordion.scrollTop).toBeGreaterThan(0);
 
-      // Verify DOM reconciliation matches domain model
       await vi.waitFor(() => {
         const rows = Array.from(appRoot.querySelectorAll('.bookmark-row-item'));
         expect(rows.map((r) => r.getAttribute('data-id'))).toEqual(['b-3', 'b-1', 'b-2']);
@@ -733,11 +697,7 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
       );
 
       const accordion = appRoot.querySelector('.bookmark-accordion-list') as HTMLElement;
-      expect(accordion).not.toBeNull();
-
-      // Scrolled down
       accordion.scrollTop = 310;
-      expect(accordion.scrollTop).toBe(310);
 
       const srcWrapper = appRoot.querySelector(
         '.bookmark-list-wrapper[data-group-id="g-src"]',
@@ -745,20 +705,15 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
       const dstWrapper = appRoot.querySelector(
         '.bookmark-list-wrapper[data-group-id="g-dst"]',
       ) as HTMLElement;
-      const srcSortable = sortableInstances.find((inst) => inst.element === srcWrapper);
-
       const movingRow = srcWrapper.querySelector(
         '.bookmark-row-item[data-id="bm-cross"]',
       ) as HTMLElement;
-      dstWrapper.appendChild(movingRow);
 
-      srcSortable?.options.onEnd({
-        item: movingRow,
-        from: srcWrapper,
-        to: dstWrapper,
-        oldDraggableIndex: 0,
-        newDraggableIndex: 1,
-      });
+      const { manager } = getActiveController();
+      await startDnd(manager, bookmarkDragId('bm-cross'));
+      dstWrapper.appendChild(movingRow);
+      setSortablePlacement(manager, bookmarkDragId('bm-cross'), { group: 'g-dst', index: 1 });
+      await stopDnd(manager);
 
       await vi.waitFor(() => {
         expect(reorderBookmarksSpy).toHaveBeenCalledWith([
@@ -767,21 +722,17 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
         ]);
       });
 
-      // Viewport remains stable and scroll position does not reset
       const postAccordion = appRoot.querySelector('.bookmark-accordion-list') as HTMLElement;
       expect(postAccordion).toBe(accordion);
       expect(postAccordion.scrollTop).toBe(310);
       expect(postAccordion.scrollTop).toBeGreaterThan(0);
 
-      // Clean reconciliation without duplicate rows
       await vi.waitFor(() => {
+        const curSrc = appRoot.querySelector('.bookmark-list-wrapper[data-group-id="g-src"]');
+        const curDst = appRoot.querySelector('.bookmark-list-wrapper[data-group-id="g-dst"]');
         expect(appRoot.querySelectorAll('.bookmark-row-item[data-id="bm-cross"]')).toHaveLength(1);
-        expect(srcWrapper.querySelectorAll('.bookmark-row-item[data-id="bm-cross"]')).toHaveLength(
-          0,
-        );
-        expect(dstWrapper.querySelectorAll('.bookmark-row-item[data-id="bm-cross"]')).toHaveLength(
-          1,
-        );
+        expect(curSrc?.querySelectorAll('.bookmark-row-item[data-id="bm-cross"]')).toHaveLength(0);
+        expect(curDst?.querySelectorAll('.bookmark-row-item[data-id="bm-cross"]')).toHaveLength(1);
       });
     });
 
@@ -796,23 +747,11 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
       );
 
       const accordion = appRoot.querySelector('.bookmark-accordion-list') as HTMLElement;
-      expect(accordion).not.toBeNull();
-
       accordion.scrollTop = 175;
-      expect(accordion.scrollTop).toBe(175);
 
       const sortableRoot = appRoot.querySelector('.bookmark-sortable-root') as HTMLElement;
-      expect(sortableRoot).not.toBeNull();
-
-      const folderSortable = sortableInstances.find((inst) => inst.element === sortableRoot);
-      expect(folderSortable).toBeDefined();
-
-      // Drag f-3 to before f-1
       const folder1 = sortableRoot.querySelector(
         '.group-container[data-group-id="f-1"]',
-      ) as HTMLElement;
-      const folder3 = sortableRoot.querySelector(
-        '.group-container[data-group-id="f-3"]',
       ) as HTMLElement;
       const header1 = folder1.querySelector('.group-header-row') as HTMLElement;
       header1.getBoundingClientRect = () =>
@@ -829,16 +768,10 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
 
       (shadowRoot as any).elementFromPoint = vi.fn(() => header1);
 
-      folderSortable?.options.onStart?.({
-        item: folder3,
-        originalEvent: { clientX: 50 },
-      });
-
-      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 50, clientY: 110 }));
-
-      folderSortable?.options.onEnd?.({
-        item: folder3,
-      });
+      const { manager } = getActiveController();
+      await startDnd(manager, folderDragId('f-3'), { x: 50, y: 260 });
+      moveDnd(manager, { x: 50, y: 110 });
+      await stopDnd(manager);
 
       await vi.waitFor(() => {
         expect(moveFolderSpy).toHaveBeenCalledWith(
@@ -852,13 +785,11 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
         );
       });
 
-      // Viewport identity intact, scroll position maintained
       const postAccordion = appRoot.querySelector('.bookmark-accordion-list') as HTMLElement;
       expect(postAccordion).toBe(accordion);
       expect(postAccordion.scrollTop).toBe(175);
       expect(postAccordion.scrollTop).toBeGreaterThan(0);
 
-      // Folder DOM reconciliation
       await vi.waitFor(() => {
         const containers = Array.from(appRoot.querySelectorAll('.group-container'));
         expect(containers.map((c) => c.getAttribute('data-group-id'))).toEqual([
@@ -878,17 +809,13 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
       const accordion = appRoot.querySelector('.bookmark-accordion-list') as HTMLElement;
       accordion.scrollTop = 190;
 
-      const wrapper = appRoot.querySelector(
-        '.bookmark-list-wrapper[data-group-id="f-del"]',
-      ) as HTMLElement;
-      const sortable = sortableInstances.find((inst) => inst.element === wrapper);
-      sortable?.options.onStart?.();
+      const { manager } = getActiveController();
+      mockTrashZoneRect();
 
-      const trashZone = appRoot.querySelector('.drag-trash-zone') as HTMLElement;
-      trashZone.dispatchEvent(new Event('dragover'));
-
-      const row = wrapper.querySelector('.bookmark-row-item[data-id="bm-del"]') as HTMLElement;
-      sortable?.options.onEnd?.({ item: row });
+      await startDnd(manager, bookmarkDragId('bm-del'), { x: 100, y: 100 });
+      moveDnd(manager, { x: 100, y: 440 });
+      await flushDndTicks();
+      await stopDnd(manager);
 
       await vi.waitFor(() => {
         expect(deleteBookmarkSpy).toHaveBeenCalledWith('bm-del');
@@ -915,17 +842,13 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
       const accordion = appRoot.querySelector('.bookmark-accordion-list') as HTMLElement;
       accordion.scrollTop = 220;
 
-      const wrapper = appRoot.querySelector(
-        '.bookmark-list-wrapper[data-group-id="f-rb"]',
-      ) as HTMLElement;
-      const sortable = sortableInstances.find((inst) => inst.element === wrapper);
-      sortable?.options.onStart?.();
+      const { manager } = getActiveController();
+      mockTrashZoneRect();
 
-      const trashZone = appRoot.querySelector('.drag-trash-zone') as HTMLElement;
-      trashZone.dispatchEvent(new Event('dragover'));
-
-      const row = wrapper.querySelector('.bookmark-row-item[data-id="bm-rb"]') as HTMLElement;
-      sortable?.options.onEnd?.({ item: row });
+      await startDnd(manager, bookmarkDragId('bm-rb'), { x: 100, y: 100 });
+      moveDnd(manager, { x: 100, y: 440 });
+      await flushDndTicks();
+      await stopDnd(manager);
 
       await vi.waitFor(() => {
         expect((window as any).poexdAlert).toHaveBeenCalled();
@@ -952,18 +875,13 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
       const accordion = appRoot.querySelector('.bookmark-accordion-list') as HTMLElement;
       accordion.scrollTop = 160;
 
-      const sortableRoot = appRoot.querySelector('.bookmark-sortable-root') as HTMLElement;
-      const folderSortable = sortableInstances.find((inst) => inst.element === sortableRoot);
-      expect(folderSortable).toBeDefined();
-      folderSortable?.options.onStart?.();
+      const { manager } = getActiveController();
+      mockTrashZoneRect();
 
-      const trashZone = appRoot.querySelector('.drag-trash-zone') as HTMLElement;
-      trashZone.dispatchEvent(new Event('dragover'));
-
-      const folderEl = sortableRoot.querySelector(
-        '.group-container[data-group-id="f-cancel"]',
-      ) as HTMLElement;
-      folderSortable?.options.onEnd?.({ item: folderEl });
+      await startDnd(manager, folderDragId('f-cancel'), { x: 100, y: 100 });
+      moveDnd(manager, { x: 100, y: 440 });
+      await flushDndTicks();
+      await stopDnd(manager);
 
       await vi.waitFor(() => {
         expect((window as any).poexdConfirm).toHaveBeenCalledWith(
@@ -973,7 +891,6 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
         expect(deleteGroupSpy).not.toHaveBeenCalled();
       });
 
-      // Assert folder and bookmark DOM have exactly 1 copy, no orphans or duplicates
       await vi.waitFor(() => {
         expect(appRoot.querySelectorAll('.group-container[data-group-id="f-cancel"]')).toHaveLength(
           1,
@@ -986,13 +903,11 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
         );
       });
 
-      // Viewport identity intact, non-zero scrollTop preserved
       const postAccordion = appRoot.querySelector('.bookmark-accordion-list') as HTMLElement;
       expect(postAccordion).toBe(accordion);
       expect(postAccordion.scrollTop).toBe(160);
       expect(postAccordion.scrollTop).toBeGreaterThan(0);
 
-      // BookmarkModel canonical state intact
       expect(mockBookmarkCollection.groups.map((g) => g.id)).toEqual(['f-cancel']);
       expect(mockBookmarkCollection.bookmarks.map((b) => b.id)).toEqual([
         'bm-cancel-1',
@@ -1000,7 +915,7 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
       ]);
     });
 
-    it('G7. AutoScroll contract: folderSortables and bookmarkSortables target .bookmark-accordion-list as scroll owner', async () => {
+    it('G7. AutoScroll contract: Scroller targets .bookmark-accordion-list as scroll owner for folders and bookmarks', async () => {
       await mountBookmarkPane(
         [
           { id: 'f-auto-1', name: 'AutoScroll 1', order: 0 },
@@ -1015,23 +930,13 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
         '.bookmark-list-wrapper[data-group-id="f-auto-1"]',
       ) as HTMLElement;
 
-      const folderSortable = sortableInstances.find((inst) => inst.element === sortableRoot);
-      const bmSortable = sortableInstances.find((inst) => inst.element === wrapper);
+      const { manager } = getActiveController();
+      const scroller = manager.registry.plugins.get(Scroller);
+      const autoScroller = manager.registry.plugins.get(AutoScroller);
+      expect(scroller).toBeDefined();
+      expect(autoScroller).toBeDefined();
 
-      expect(folderSortable).toBeDefined();
-      expect(bmSortable).toBeDefined();
-
-      // Both must target .bookmark-accordion-list as scroll element
-      expect(folderSortable?.options.scroll).toBe(accordion);
-      expect(bmSortable?.options.scroll).toBe(accordion);
-
-      // Both must share identical stable AutoScroll configurations
-      for (const instance of [folderSortable, bmSortable]) {
-        expect(instance?.options.forceAutoScrollFallback).toBe(true);
-        expect(instance?.options.scrollSensitivity).toBe(48);
-        expect(instance?.options.scrollSpeed).toBe(20);
-        expect(instance?.options.bubbleScroll).toBe(false);
-      }
+      expect(Array.from(scroller!.getScrollableElements() ?? [])).toEqual([accordion]);
     });
 
     it('E2. Trash Zone Feedback & Subtree Preview: displays live canonical counts including collapsed descendants and matches confirmation', async () => {
@@ -1046,34 +951,29 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
         ],
       );
 
-      const sortableRoot = appRoot.querySelector('.bookmark-sortable-root') as HTMLElement;
-      const folderSortable = sortableInstances.find((inst) => inst.element === sortableRoot);
-      const rootFolderEl = sortableRoot.querySelector(
-        '.group-container[data-group-id="f-root"]',
-      ) as HTMLElement;
-      const trashZone = appRoot.querySelector('.drag-trash-zone') as HTMLElement;
+      const { manager } = getActiveController();
+      const trashZone = mockTrashZoneRect();
 
       // 1. Initial neutral text on drag start
-      folderSortable?.options.onStart?.({ item: rootFolderEl });
+      await startDnd(manager, folderDragId('f-root'), { x: 100, y: 100 });
       expect(trashZone.textContent).toContain('拖曳至此處刪除');
 
       // 2. Drag hover over trash displays live derived canonical impact
-      trashZone.dispatchEvent(new Event('dragover'));
-      await nextTick();
+      moveDnd(manager, { x: 100, y: 440 });
+      await flushDndTicks();
       expect(trashZone.textContent).toContain('放開以刪除');
       expect(trashZone.textContent).toContain('2 個資料夾');
       expect(trashZone.textContent).toContain('2 個書籤');
 
       // 3. Drag leave restores neutral text
-      const leaveEvt = new MouseEvent('dragleave', { clientX: 2000, clientY: 2000 });
-      trashZone.dispatchEvent(leaveEvt);
-      await nextTick();
+      moveDnd(manager, { x: 100, y: 100 });
+      await flushDndTicks();
       expect(trashZone.textContent).toContain('拖曳至此處刪除');
 
       // 4. Hover again and drop: confirmation dialog matches preview impact
-      trashZone.dispatchEvent(new Event('dragover'));
-      await nextTick();
-      folderSortable?.options.onEnd?.({ item: rootFolderEl });
+      moveDnd(manager, { x: 100, y: 440 });
+      await flushDndTicks();
+      await stopDnd(manager);
 
       await vi.waitFor(() => {
         expect((window as any).poexdConfirm).toHaveBeenCalledWith(

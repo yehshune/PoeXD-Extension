@@ -443,19 +443,21 @@ describe('BookmarkPane SidebarPane integration and SortableJS contract', () => {
       '<SidebarPane ref="sidebarPaneRef" class="bookmark-pane"',
     );
     expect(freshBookmarkSource).toContain(
-      '.bookmark-pane:has(.drag-trash-zone.drag-hover) :deep(.sortable-ghost)',
+      '.bookmark-pane:has(.drag-trash-zone.drag-hover) :deep([data-dnd-placeholder])',
     );
     expect(freshBookmarkSource).not.toContain('.tab-pane:has(');
   });
 
-  it('uses outline instead of border for .sortable-ghost to preserve box geometry and clears outline on trash hover', () => {
+  it('uses outline instead of border for drag placeholder to preserve box geometry and clears outline on trash hover', () => {
     const freshBookmarkSource = readFileSync('components/sidebar/BookmarkPane.vue', 'utf8');
     expect(freshBookmarkSource).toMatch(
-      /\.bookmark-pane\s+:deep\(\.sortable-ghost\)\s*\{[^}]*outline:\s*1px dashed var\(--ring\)/,
+      /\.bookmark-pane\s+:deep\(\[data-dnd-placeholder\]\)\s*\{[^}]*outline:\s*1px dashed var\(--ring\)/,
     );
-    expect(freshBookmarkSource).not.toMatch(/\.sortable-ghost\s*\{[^}]*border:\s*1px dashed/);
+    expect(freshBookmarkSource).not.toMatch(
+      /\[data-dnd-placeholder\]\s*\{[^}]*border:\s*1px dashed/,
+    );
     expect(freshBookmarkSource).toMatch(
-      /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)\s+:deep\(\.sortable-ghost\)\s*\{[^}]*outline:\s*none !important;/,
+      /\.bookmark-pane:has\(\.drag-trash-zone\.drag-hover\)\s+:deep\(\[data-dnd-placeholder\]\)\s*\{[^}]*outline:\s*none !important;/,
     );
   });
 
@@ -718,7 +720,28 @@ describe('BookmarkPane SidebarPane integration and SortableJS contract', () => {
       ],
     };
 
-    vi.mocked(Sortable.create).mockClear();
+    const mod = await import('@/components/sidebar/composables/useBookmarkSortables');
+    const origFactory = mod.useBookmarkSortables;
+    const spy = vi.spyOn(mod, 'useBookmarkSortables');
+    let capturedController: ReturnType<typeof origFactory> | null = null;
+    const registeredEntitiesById = new Map<string, Set<object>>();
+    spy.mockImplementation((opts) => {
+      spy.mockRestore();
+      const ctrl = origFactory(opts);
+      const origRegister = ctrl.manager.registry.register.bind(ctrl.manager.registry);
+      ctrl.manager.registry.register = ((entity: any) => {
+        const key = String(entity.id);
+        let set = registeredEntitiesById.get(key);
+        if (!set) {
+          set = new Set<object>();
+          registeredEntitiesById.set(key, set);
+        }
+        set.add(entity);
+        return origRegister(entity);
+      }) as typeof ctrl.manager.registry.register;
+      capturedController = ctrl;
+      return ctrl;
+    });
 
     const mountContainer = document.createElement('div');
     document.body.appendChild(mountContainer);
@@ -729,9 +752,15 @@ describe('BookmarkPane SidebarPane integration and SortableJS contract', () => {
     await new Promise((r) => setTimeout(r, 50));
     await nextTick();
 
-    // 1 call for groupSortable (.bookmark-accordion-list) + 1 call for bookmarkSortable (.bookmark-list-wrapper)
-    // If double-init occurred, this would be 4 calls
-    expect(Sortable.create).toHaveBeenCalledTimes(2);
+    expect(capturedController).not.toBeNull();
+    // 1 folder draggable + 1 bookmark sortable registered in @dnd-kit/dom manager (no duplicate instance creation)
+    expect(Array.from(capturedController!.manager.registry.draggables).map((d) => d.id)).toEqual(
+      expect.arrayContaining(['folder:grp-single-init-1', 'bm:bm-single-init-1']),
+    );
+    expect(registeredEntitiesById.get('folder:grp-single-init-1')?.size).toBe(1);
+    expect(registeredEntitiesById.get('wrapper:grp-single-init-1')?.size).toBe(1);
+    // Sortable creates 1 SortableDraggable + 1 SortableDroppable with the same id
+    expect(registeredEntitiesById.get('bm:bm-single-init-1')?.size).toBe(2);
 
     testApp.unmount();
     mountContainer.remove();
