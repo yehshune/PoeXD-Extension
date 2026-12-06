@@ -825,7 +825,10 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
         clearRegisteredEntities();
         options.listRenderKey.value++;
       }
-    } catch {
+    } catch (error: unknown) {
+      // execute() 已自行回報可預期的寫入失敗（回傳 false）；走到這裡代表非預期例外，
+      // 必須留下紀錄再還原 DOM，不可默默吞掉
+      console.error('[PoeXD] 書籤拖曳交易發生非預期錯誤:', error);
       if (!shouldRemount && !disposed) {
         await cancelRunningDropAnimations(txOptions.draggedEl);
         if (disposed) return;

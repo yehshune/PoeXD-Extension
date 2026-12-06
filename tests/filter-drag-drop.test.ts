@@ -287,6 +287,46 @@ describe('filter-drag-drop (@dnd-kit/dom)', () => {
     controller.cleanup();
   });
 
+  it('re-enables collision detection when setDropTarget rejects during a cross-group move', async () => {
+    const { bodies, rowsByGroup } = createStatFilterPane([2, 0]);
+    const controller = createFilterDragDrop();
+    controller.sync();
+    const { manager } = controller;
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const row0 = rowsByGroup[0][0];
+    const draggable0 = Array.from(manager.registry.draggables).find((d) => d.element === row0)!;
+    const emptyBodyDroppable = Array.from(manager.registry.droppables).find(
+      (d) => d.element === bodies[1],
+    )!;
+
+    await startDnd(manager, String(draggable0.id));
+
+    // 測試自己的 setDropTarget 正常進行以觸發 dragover；dragover 內部的 setDropTarget 則失敗
+    const original = manager.actions.setDropTarget.bind(manager.actions);
+    const setDropTarget = vi
+      .spyOn(manager.actions, 'setDropTarget')
+      .mockImplementationOnce(original)
+      .mockImplementationOnce(() => Promise.reject(new Error('boom')));
+
+    await manager.actions.setDropTarget(emptyBodyDroppable.id);
+    await settle();
+
+    expect(setDropTarget).toHaveBeenCalledTimes(2);
+    expect(bodies[1].contains(row0)).toBe(true);
+    expect(manager.collisionObserver.isDisabled()).toBe(false);
+    expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining('詞綴跨群組拖曳設定放置目標失敗'),
+      expect.any(Error),
+    );
+
+    setDropTarget.mockRestore();
+    await stopDnd(manager, { canceled: true });
+    await settle();
+    consoleError.mockRestore();
+    controller.cleanup();
+  });
+
   it('cancels on window Escape without dispatching poexd-move-stat-filter and restores DOM', async () => {
     const { bodies, rowsByGroup } = createStatFilterPane([2]);
     const controller = createFilterDragDrop();

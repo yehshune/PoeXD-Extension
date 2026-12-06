@@ -318,68 +318,83 @@ export function createFilterDragDrop(): FilterDragDrop {
       }
     }
 
+    const reorderFilterIntoGroup = () => {
+      const siblingPlaceholder =
+        filterEl.nextElementSibling instanceof HTMLElement &&
+        filterEl.nextElementSibling.hasAttribute('data-dnd-placeholder')
+          ? filterEl.nextElementSibling
+          : null;
+      const anchorRow =
+        targetIndex < existingTarget.length
+          ? (existingTarget[targetIndex].element as HTMLElement | undefined)
+          : undefined;
+      if (anchorRow && anchorRow.parentElement === targetBodyEl) {
+        targetBodyEl.insertBefore(filterEl, anchorRow);
+      } else {
+        const paddedRow = findPaddedRow(targetBodyEl);
+        if (paddedRow) {
+          targetBodyEl.insertBefore(filterEl, paddedRow);
+        } else {
+          targetBodyEl.appendChild(filterEl);
+        }
+      }
+      if (siblingPlaceholder) {
+        filterEl.insertAdjacentElement('afterend', siblingPlaceholder);
+      }
+
+      if (oldGroupKey) {
+        const remainingOld = Array.from(filterSortableMap.values())
+          .filter((s) => s !== sourceSortable && String(s.group) === oldGroupKey)
+          .sort((a, b) => a.index - b.index);
+        remainingOld.forEach((s, idx) => {
+          s.index = idx;
+        });
+      }
+
+      const nextTargetOrder = [...existingTarget];
+      nextTargetOrder.splice(targetIndex, 0, sourceSortable);
+      nextTargetOrder.forEach((s, idx) => {
+        if (s === sourceSortable && s.index !== idx) {
+          // 避免 group 與 index 分開寫入時觸發兩次 Sortable.animate() 造成位移疊加
+          const savedTransition = s.transition;
+          s.transition = null;
+          s.group = targetGroupKey;
+          s.transition = savedTransition;
+          s.index = idx;
+        } else {
+          s.group = targetGroupKey;
+          s.index = idx;
+        }
+      });
+
+      // 等待 Sortable.animate() 的微任務啟動完成（仍在瀏覽器 paint 前）再補齊其餘元素 FLIP 與刷新形狀
+      void Promise.resolve()
+        .then(() => Promise.resolve())
+        .then(() => {
+          if (disposed || !activeOrigin) return;
+          refreshAllShapes();
+          playFilterPaneLayoutFlip(beforeTops);
+        });
+    };
+
+    // 搬移 DOM 期間暫停碰撞偵測；任何路徑（含同步例外與 setDropTarget 失敗）都必須重新啟用，
+    // 否則之後的拖曳將永遠偵測不到放置目標
     manager.collisionObserver.disable();
-    const siblingPlaceholder =
-      filterEl.nextElementSibling instanceof HTMLElement &&
-      filterEl.nextElementSibling.hasAttribute('data-dnd-placeholder')
-        ? filterEl.nextElementSibling
-        : null;
-    const anchorRow =
-      targetIndex < existingTarget.length
-        ? (existingTarget[targetIndex].element as HTMLElement | undefined)
-        : undefined;
-    if (anchorRow && anchorRow.parentElement === targetBodyEl) {
-      targetBodyEl.insertBefore(filterEl, anchorRow);
-    } else {
-      const paddedRow = findPaddedRow(targetBodyEl);
-      if (paddedRow) {
-        targetBodyEl.insertBefore(filterEl, paddedRow);
-      } else {
-        targetBodyEl.appendChild(filterEl);
-      }
+    let reenableDeferred = false;
+    try {
+      reorderFilterIntoGroup();
+      const settled = manager.actions.setDropTarget(sourceSortable.id);
+      reenableDeferred = true;
+      void settled
+        .catch((error: unknown) => {
+          console.error('[PoeXD] 詞綴跨群組拖曳設定放置目標失敗:', error);
+        })
+        .finally(() => {
+          if (!disposed) manager.collisionObserver.enable();
+        });
+    } finally {
+      if (!reenableDeferred && !disposed) manager.collisionObserver.enable();
     }
-    if (siblingPlaceholder) {
-      filterEl.insertAdjacentElement('afterend', siblingPlaceholder);
-    }
-
-    if (oldGroupKey) {
-      const remainingOld = Array.from(filterSortableMap.values())
-        .filter((s) => s !== sourceSortable && String(s.group) === oldGroupKey)
-        .sort((a, b) => a.index - b.index);
-      remainingOld.forEach((s, idx) => {
-        s.index = idx;
-      });
-    }
-
-    const nextTargetOrder = [...existingTarget];
-    nextTargetOrder.splice(targetIndex, 0, sourceSortable);
-    nextTargetOrder.forEach((s, idx) => {
-      if (s === sourceSortable && s.index !== idx) {
-        // 避免 group 與 index 分開寫入時觸發兩次 Sortable.animate() 造成位移疊加
-        const savedTransition = s.transition;
-        s.transition = null;
-        s.group = targetGroupKey;
-        s.transition = savedTransition;
-        s.index = idx;
-      } else {
-        s.group = targetGroupKey;
-        s.index = idx;
-      }
-    });
-
-    // 等待 Sortable.animate() 的微任務啟動完成（仍在瀏覽器 paint 前）再補齊其餘元素 FLIP 與刷新形狀
-    void Promise.resolve()
-      .then(() => Promise.resolve())
-      .then(() => {
-        if (disposed || !activeOrigin) return;
-        refreshAllShapes();
-        playFilterPaneLayoutFlip(beforeTops);
-      });
-    void manager.actions.setDropTarget(sourceSortable.id).then(() => {
-      if (!disposed) {
-        manager.collisionObserver.enable();
-      }
-    });
   };
 
   const unsubDragStart = manager.monitor.addEventListener('dragstart', (event) => {

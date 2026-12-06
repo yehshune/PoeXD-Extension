@@ -346,6 +346,49 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
     expect(appRoot.querySelectorAll('.bookmark-row-item[data-id="bm-c"]')).toHaveLength(1);
   });
 
+  it('B2. Same-folder reorder throwing unexpectedly: logs the error and rebinds DnD without duplicate rows', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    reorderBookmarksSpy.mockImplementationOnce(async () => {
+      throw new Error('storage exploded');
+    });
+
+    await mountBookmarkPane(
+      [{ id: 'group-a', name: 'Folder A', order: 0 }],
+      [
+        { id: 'bm-a', name: 'A', url: '/a', groupId: 'group-a', order: 0 },
+        { id: 'bm-b', name: 'B', url: '/b', groupId: 'group-a', order: 1 },
+        { id: 'bm-c', name: 'C', url: '/c', groupId: 'group-a', order: 2 },
+      ],
+    );
+
+    const wrapperA = appRoot.querySelector(
+      '.bookmark-list-wrapper[data-group-id="group-a"]',
+    ) as HTMLElement;
+    const rowC = wrapperA.querySelector('.bookmark-row-item[data-id="bm-c"]') as HTMLElement;
+
+    const { manager } = getActiveController();
+    await startDnd(manager, bookmarkDragId('bm-c'));
+    wrapperA.insertBefore(rowC, wrapperA.firstChild);
+    setSortablePlacement(manager, bookmarkDragId('bm-c'), { group: 'group-a', index: 0 });
+    await stopDnd(manager);
+
+    await vi.waitFor(() => {
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.stringContaining('書籤拖曳交易發生非預期錯誤'),
+        expect.any(Error),
+      );
+    });
+    await vi.waitFor(() => {
+      const rows = Array.from(appRoot.querySelectorAll('.bookmark-row-item'));
+      expect(rows.map((r) => r.getAttribute('data-id')).sort()).toEqual(['bm-a', 'bm-b', 'bm-c']);
+      expect(getActiveController().isReconciling.value).toBe(false);
+      expect(registeredDraggableIds(getActiveController().manager)).toEqual(
+        expect.arrayContaining(['bm-a', 'bm-b', 'bm-c'].map(bookmarkDragId)),
+      );
+    });
+    consoleError.mockRestore();
+  });
+
   it('C. Cross-folder failure rollback: restores bookmark to original folder with zero orphan DOM', async () => {
     reorderBookmarksSpy.mockImplementationOnce(async () => ({
       ok: false,
