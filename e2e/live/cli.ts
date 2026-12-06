@@ -19,6 +19,7 @@ import {
 } from './official-actions.ts';
 import { evaluateInExtensionWorker, readExtensionStorage } from './extension-storage.ts';
 import { captureResponses } from './network-capture.ts';
+import { measureDrag } from './drag-perf.ts';
 import { snapshotStore, summarizeTradePage } from './page-probes.ts';
 import {
   allPages,
@@ -67,6 +68,9 @@ const HELP = `用法：pnpm poe <command> [參數] [--tab N]
   act filters show|hide     展開／收合篩選區
   act layout ${LAYOUTS.join('|')}
   act clear                 按官方「清除」
+  perf-drag <from> <to> [--steps 40] [--commit]
+                            以真實滑鼠拖曳 from 到 to 並量測影格（selector 穿透 open shadow DOM）；
+                            預設最後按 Escape 取消、不寫入資料，--commit 才放下
 
 --tab N：有多個官方搜尋分頁時指定第 N 個（從 0 起，順序同 status）。
 --url <子字串>：改選網址包含該子字串的分頁（例：--url pobb.in），支援 shot／eval／net／reload。`;
@@ -196,6 +200,19 @@ function onOff(value: string | undefined, on: string, off: string): boolean {
   throw new Error(`需要 ${on} 或 ${off}，收到「${value ?? ''}」`);
 }
 
+async function perfDrag(page: Page, args: CliArgs): Promise<void> {
+  const [from, to] = args.positionals;
+  if (!from || !to) throw new Error('用法：pnpm poe perf-drag <from> <to> [--steps 40] [--commit]');
+  print(
+    await measureDrag(page, {
+      from,
+      to,
+      steps: flagInt(args, 'steps') ?? 40,
+      commit: Boolean(args.flags.commit),
+    }),
+  );
+}
+
 async function act(page: Page, args: CliArgs): Promise<void> {
   const [name, value] = args.positionals;
   const actions: Record<string, () => Promise<ActionResult>> = {
@@ -218,7 +235,7 @@ async function act(page: Page, args: CliArgs): Promise<void> {
 }
 
 /** 依賴版面尺寸的指令：視窗太小時暫時模擬桌面尺寸 */
-const VIEWPORT_COMMANDS = new Set(['shot', 'act', 'eval', 'net']);
+const VIEWPORT_COMMANDS = new Set(['shot', 'act', 'eval', 'net', 'perf-drag']);
 
 const PAGE_COMMANDS: Record<string, (page: Page, args: CliArgs) => Promise<void>> = {
   reload,
@@ -227,6 +244,7 @@ const PAGE_COMMANDS: Record<string, (page: Page, args: CliArgs) => Promise<void>
   net,
   shot,
   act,
+  'perf-drag': perfDrag,
 };
 
 async function main(): Promise<void> {
