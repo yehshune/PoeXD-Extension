@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
+  cleanupTrackedVueResources,
   flushPromises,
   getTrackedVueResourceCount,
   mountVue,
@@ -27,14 +28,12 @@ import {
 } from './helpers/vue-test';
 
 describe('Vue test helpers', () => {
-  let leakedUnmountSpy = vi.fn();
-
-  it('auto-unmounts components mounted via mountVue after each test', () => {
-    leakedUnmountSpy = vi.fn();
+  it('tracks mountVue components and drains mounted apps and DOM nodes on cleanup', () => {
+    const unmountSpy = vi.fn();
     const Child = defineComponent({
       props: { label: { type: String, required: true } },
       setup(props) {
-        onUnmounted(leakedUnmountSpy);
+        onUnmounted(unmountSpy);
         return () => h('div', { 'data-test': 'mounted-label' }, props.label);
       },
     });
@@ -42,16 +41,29 @@ describe('Vue test helpers', () => {
     const { container } = mountVue(Child, { props: { label: 'Hello' } });
     expect(container.querySelector('[data-test="mounted-label"]')?.textContent).toBe('Hello');
     expect(getTrackedVueResourceCount()).toBe(1);
-    expect(leakedUnmountSpy).not.toHaveBeenCalled();
-  });
+    expect(unmountSpy).not.toHaveBeenCalled();
 
-  it('drains previous test mounted apps and DOM containers automatically', () => {
-    expect(leakedUnmountSpy).toHaveBeenCalledTimes(1);
+    cleanupTrackedVueResources();
+    expect(unmountSpy).toHaveBeenCalledTimes(1);
     expect(getTrackedVueResourceCount()).toBe(0);
     expect(document.body.querySelector('[data-test="mounted-label"]')).toBeNull();
   });
 
-  it('supports withSetup with typed InjectionKey provides and lifecycle hooks', () => {
+  it('cleans up created DOM nodes and rethrows when a mounted component throws during setup', () => {
+    const Broken = defineComponent({
+      setup() {
+        throw new Error('boom-in-mount');
+      },
+      render: () => null,
+    });
+
+    const initialBodyChildren = document.body.children.length;
+    expect(() => mountVue(Broken)).toThrow('boom-in-mount');
+    expect(getTrackedVueResourceCount()).toBe(0);
+    expect(document.body.children.length).toBe(initialBodyChildren);
+  });
+
+  it('supports withSetup with typed InjectionKey provides, lifecycle hooks, and error propagation', () => {
     const tokenKey: InjectionKey<string> = Symbol('token');
     const mounted = vi.fn();
     const unmounted = vi.fn();
@@ -72,6 +84,13 @@ describe('Vue test helpers', () => {
 
     unmount();
     expect(unmounted).toHaveBeenCalledTimes(1);
+    expect(getTrackedVueResourceCount()).toBe(0);
+
+    expect(() =>
+      withSetup(() => {
+        throw new Error('boom-in-composable');
+      }),
+    ).toThrow('boom-in-composable');
     expect(getTrackedVueResourceCount()).toBe(0);
   });
 

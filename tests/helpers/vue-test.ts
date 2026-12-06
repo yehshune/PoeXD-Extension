@@ -66,7 +66,6 @@ export interface MountVueOptions {
   props?: Record<string, unknown>;
   slots?: Record<string, (...args: unknown[]) => VNodeChild>;
   provide?: ProvideOption;
-  attachTo?: HTMLElement;
   /**
    * When true, creates a ShadowRoot host with separate `#poexd-app-root` and `#poexd-portal-root`
    * wrapped in Reka UI `<ConfigProvider :teleport-to="portalRoot" :scroll-body="false">`.
@@ -74,8 +73,6 @@ export interface MountVueOptions {
   shadowPortal?: boolean;
   /** Optional host element id when `shadowPortal` is true (e.g. `poexd-sidebar-container`). */
   shadowHostId?: string;
-  /** Optional explicit portal target for `<ConfigProvider :teleport-to>`. */
-  portalTarget?: HTMLElement;
 }
 
 export interface MountedVueResult {
@@ -89,14 +86,15 @@ export interface MountedVueResult {
 
 /**
  * Mount a Vue component into a managed DOM container with guaranteed `afterEach` unmount and
- * DOM removal. Supports optional ShadowRoot + Reka `ConfigProvider` portal isolation.
+ * DOM removal (including if `app.mount()` throws). Supports optional ShadowRoot + Reka
+ * `ConfigProvider` portal isolation.
  */
 export function mountVue(component: Component, options: MountVueOptions = {}): MountedVueResult {
   const createdNodes: HTMLElement[] = [];
   let host: HTMLElement;
   let container: HTMLElement;
   let shadowRoot: ShadowRoot | null = null;
-  let portalRoot: HTMLElement | null = options.portalTarget ?? null;
+  let portalRoot: HTMLElement | null = null;
 
   if (options.shadowPortal) {
     host = document.createElement('div');
@@ -115,9 +113,6 @@ export function mountVue(component: Component, options: MountVueOptions = {}): M
     portalRoot = document.createElement('div');
     portalRoot.id = 'poexd-portal-root';
     uiContainer.appendChild(portalRoot);
-  } else if (options.attachTo) {
-    host = options.attachTo;
-    container = options.attachTo;
   } else {
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -144,9 +139,29 @@ export function mountVue(component: Component, options: MountVueOptions = {}): M
 
   const app = createApp(Root);
   applyProvides(app, options.provide);
-  app.mount(container);
-
   const unmount = trackMountedApp(app, ...createdNodes);
+
+  let mountError: unknown;
+  let hasMountError = false;
+  app.config.errorHandler = (err) => {
+    if (!hasMountError) {
+      hasMountError = true;
+      mountError = err;
+    }
+  };
+
+  try {
+    app.mount(container);
+  } catch (error) {
+    unmount();
+    throw error;
+  }
+
+  if (hasMountError) {
+    unmount();
+    throw mountError;
+  }
+
   return { app, container, host, shadowRoot, portalRoot, unmount };
 }
 
@@ -163,7 +178,7 @@ export interface WithSetupResult<T> {
 /**
  * Execute a composable inside a mounted host component `setup()` so lifecycle hooks
  * (`onMounted`, `onUnmounted`) and `inject()` behave identically to production.
- * Automatically unmounts in `afterEach`.
+ * Automatically unmounts in `afterEach` (and cleans up immediately if `composable()` throws).
  */
 export function withSetup<T>(
   composable: () => T,
@@ -171,22 +186,38 @@ export function withSetup<T>(
 ): WithSetupResult<T> {
   let result!: T;
   let captured = false;
+  let setupError: unknown;
+  let hasSetupError = false;
 
   const Host = defineComponent({
     name: 'WithSetupHost',
     setup() {
-      result = composable();
-      captured = true;
+      try {
+        result = composable();
+        captured = true;
+      } catch (error) {
+        hasSetupError = true;
+        setupError = error;
+      }
       return () => null;
     },
   });
 
   const app = createApp(Host);
   applyProvides(app, options.provide);
-
-  const container = document.createElement('div');
-  app.mount(container);
   const unmount = trackMountedApp(app);
+
+  try {
+    app.mount(document.createElement('div'));
+  } catch (error) {
+    unmount();
+    throw error;
+  }
+
+  if (hasSetupError) {
+    unmount();
+    throw setupError;
+  }
 
   if (!captured) {
     unmount();

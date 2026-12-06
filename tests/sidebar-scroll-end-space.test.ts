@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick, ref } from 'vue';
+import { trackMountedApp } from './helpers/vue-test';
 import SidebarPane from '@/components/sidebar/layout/SidebarPane.vue';
 import BookmarkPane from '@/components/sidebar/BookmarkPane.vue';
 import { SPACING_TOKENS, NON_DENSITY_INVARIANTS, createUiRuntimeTokenValues } from '@/lib/tokens';
@@ -201,6 +202,7 @@ describe('Sidebar Scroll End Breathing Room contract (--pxd-pane-scroll-end-spac
     );
 
     try {
+      trackMountedApp(snapApp, host);
       snapApp.mount(host);
       await nextTick();
 
@@ -256,6 +258,7 @@ describe('Sidebar Scroll End Breathing Room contract (--pxd-pane-scroll-end-spac
     );
 
     try {
+      trackMountedApp(dynamicApp, host);
       dynamicApp.mount(host);
       await nextTick();
       expect(observeSpy).not.toHaveBeenCalled();

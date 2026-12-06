@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createApp, defineComponent, h, nextTick, ref } from 'vue';
+import { trackMountedApp } from './helpers/vue-test';
 import { readFileSync } from 'node:fs';
 import { createUiRuntimeTokenValues, LAYOUT_TOKENS } from '@/lib/tokens/ui-contract';
 import ToolboxIcon from '@/components/ui/ToolboxIcon.vue';
@@ -78,6 +79,7 @@ describe('Sidebar UI Final Polish Contract & Verification', () => {
           },
         }),
       );
+      trackMountedApp(app, container);
       app.mount(container);
       await nextTick();
 
@@ -175,6 +177,7 @@ describe('Sidebar UI Final Polish Contract & Verification', () => {
           },
         }),
       );
+      trackMountedApp(app, container);
       app.mount(container);
       await nextTick();
 
@@ -227,6 +230,7 @@ describe('Sidebar UI Final Polish Contract & Verification', () => {
       const iconDiv = document.createElement('div');
       iconDiv.className = 'text-primary';
       const iconApp = createApp(ToolboxIcon);
+      trackMountedApp(iconApp, host);
       iconApp.mount(iconDiv);
       shadow.appendChild(iconDiv);
 

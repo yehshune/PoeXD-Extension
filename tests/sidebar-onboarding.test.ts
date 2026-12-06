@@ -4,6 +4,7 @@ import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick, onMounted } from 'vue';
 import Sidebar from '@/components/Sidebar.vue';
 import { ONBOARDING_STORAGE_KEY } from '@/utils/onboarding';
+import { selectRekaOption } from './helpers/vue-test';
 
 vi.mock('@/components/sidebar/FilterPane.vue', () => ({
   default: defineComponent({ name: 'FilterPane', setup: () => () => h('div') }),
@@ -224,16 +225,7 @@ describe('Sidebar first-install onboarding', () => {
     await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall, isCollapsed_poe2: false });
 
     const trigger = queryDoc('[data-setup-locale-trigger]')!;
-    const EventCtor = typeof PointerEvent !== 'undefined' ? PointerEvent : MouseEvent;
-    trigger.dispatchEvent(new EventCtor('pointerdown', { bubbles: true, cancelable: true }));
-    trigger.click();
-    await settle();
-    const zhCnItem = queryDoc('[data-setup-locale="zh-CN"]')!;
-    zhCnItem.focus?.();
-    zhCnItem.dispatchEvent(new EventCtor('pointerdown', { bubbles: true, cancelable: true }));
-    zhCnItem.dispatchEvent(new EventCtor('pointerup', { bubbles: true, cancelable: true }));
-    zhCnItem.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    zhCnItem.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await selectRekaOption(trigger, 'zh-CN');
     await settle();
     expect(updatePreferencesSpy).toHaveBeenCalledWith({ displayLocale: 'zh-CN' });
 

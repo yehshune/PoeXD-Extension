@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mockModsData } from './helpers/mock-mods-data';
+import { trackMountedApp } from './helpers/vue-test';
 import { ref, computed, nextTick, defineComponent, h, createApp } from 'vue';
 import fs from 'fs';
 import path from 'path';
@@ -672,6 +673,7 @@ describe('FilterPane Navigation Integration & Static Contracts', () => {
     });
 
     const app = createApp(Wrapper);
+    trackMountedApp(app, host);
     app.mount(appRoot);
     await nextTick();
     await new Promise((r) => setTimeout(r, 70));

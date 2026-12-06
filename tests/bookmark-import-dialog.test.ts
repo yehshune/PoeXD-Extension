@@ -81,12 +81,6 @@ async function typeShareCode(code: string) {
   await flushPromises(3);
 }
 
-async function chooseSelectItem(value: string) {
-  const trigger = document.body.querySelector<HTMLElement>('[data-slot="select-trigger"]');
-  expect(trigger).not.toBeNull();
-  await selectRekaOption(trigger!, value);
-}
-
 describe('BookmarkImportDialog', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
@@ -268,7 +262,9 @@ describe('BookmarkImportDialog', () => {
     const confirm = findButton('合併並匯入')!;
     expect(confirm.disabled).toBe(true);
 
-    await chooseSelectItem('sub_weapon');
+    const trigger = document.body.querySelector<HTMLElement>('[data-slot="select-trigger"]');
+    expect(trigger).not.toBeNull();
+    await selectRekaOption(trigger!, 'sub_weapon');
     expect(confirm.disabled).toBe(false);
     confirm.click();
     await flushPromises();

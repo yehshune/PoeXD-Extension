@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp, defineComponent, h } from 'vue';
+import { trackMountedApp } from './helpers/vue-test';
 import { createUiRuntimeTokenValues, LAYOUT_TOKENS } from '@/lib/tokens';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
@@ -120,6 +121,7 @@ describe('LiveSearch Floating UI Scale / Density Foundation Convergence', () => 
         }),
       );
 
+      trackMountedApp(app, container);
       app.mount(container);
 
       try {
@@ -185,6 +187,7 @@ describe('LiveSearch Floating UI Scale / Density Foundation Convergence', () => 
         }),
       );
 
+      trackMountedApp(app, container);
       app.mount(container);
 
       try {

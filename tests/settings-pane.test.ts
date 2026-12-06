@@ -265,9 +265,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     }
   });
 
-  const flushAsync = async () => {
-    await flushPromises();
-  };
+  const flushAsync = flushPromises;
 
   const advanceSearchDebounce = async (ms = 200) => {
     await nextTick();
@@ -277,17 +275,9 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
 
   const mountSettingsPane = async () => {
     let readyCalled = false;
-    app = createApp(SettingsPane, {
-      onReady: () => {
-        readyCalled = true;
-      },
-    });
+    app = createApp(SettingsPane, { onReady: () => (readyCalled = true) });
     app.mount(container);
-
-    // Wait for onMounted and preferences load
-    await vi.waitFor(() => {
-      expect(readyCalled).toBe(true);
-    });
+    await vi.waitFor(() => expect(readyCalled).toBe(true));
     await flushAsync();
     return { container };
   };
@@ -708,13 +698,18 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
 
     // Wheel scroll up (+5% twice -> 115%) and down (-5% once -> 110%) inside popover without storage bounce
     const wheelArea = popover.firstElementChild as HTMLElement;
-    wheelArea.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true }));
-    wheelArea.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true }));
-    await flushAsync();
-    expect(scaleInput.value).toBe('115');
-    wheelArea.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 110));
-    await flushAsync();
+    vi.useFakeTimers();
+    try {
+      wheelArea.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true }));
+      wheelArea.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true }));
+      await flushAsync();
+      expect(scaleInput.value).toBe('115');
+      wheelArea.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true }));
+      vi.advanceTimersByTime(110);
+      await flushAsync();
+    } finally {
+      vi.useRealTimers();
+    }
     expect(currentModule?.read().fontSizeScale).toBe(1.1);
 
     // Continuous slider drag previews locally during input without premature storage write, then commits on change

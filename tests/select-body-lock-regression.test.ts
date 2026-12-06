@@ -109,6 +109,7 @@ describe('ShadowRoot Overlay Foundation & Select/Dropdown Policy Regression', ()
     });
 
     const app = createApp(TestSelectApp);
+    trackMountedApp(app);
     app.mount(appRoot);
     await nextTick();
 
@@ -170,12 +171,12 @@ describe('ShadowRoot Overlay Foundation & Select/Dropdown Policy Regression', ()
     });
 
     const app = createApp(TestDropdownApp);
+    trackMountedApp(app);
     app.mount(appRoot);
     await nextTick();
 
     isMenuOpen.value = true;
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     const menuInPortal = portalRoot.querySelector('[data-slot="dropdown-menu-content"]');
     expect(menuInPortal).not.toBeNull();
@@ -210,12 +211,12 @@ describe('ShadowRoot Overlay Foundation & Select/Dropdown Policy Regression', ()
     });
 
     const app = createApp(TestDialogApp);
+    trackMountedApp(app);
     app.mount(appRoot);
     await nextTick();
 
     isDialogOpen.value = true;
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     const dialogInPortal = portalRoot.querySelector('[data-slot="dialog-content"]');
     expect(dialogInPortal).not.toBeNull();
@@ -253,12 +254,12 @@ describe('ShadowRoot Overlay Foundation & Select/Dropdown Policy Regression', ()
     });
 
     const app = createApp(Wrapper);
+    trackMountedApp(app);
     app.mount(appRoot);
     await nextTick();
 
     isOpen.value = true;
-    await nextTick();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await flushPromises();
 
     expect(isOpen.value).toBe(true);
     expect(portalRoot.querySelector('[data-slot="select-content"]')).not.toBeNull();
@@ -302,9 +303,9 @@ describe('ShadowRoot Overlay Foundation & Select/Dropdown Policy Regression', ()
       }),
     );
 
+    trackMountedApp(app);
     app.mount(appRoot);
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     const viewport = portalRoot.querySelector<HTMLElement>('[data-slot="select-viewport"]');
     expect(viewport).not.toBeNull();

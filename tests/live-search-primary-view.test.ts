@@ -1318,6 +1318,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       const app = createApp(LiveSearchConsoleSettingsPane, {
         preferences: prefOutcome.value,
       });
+      const unmount = trackMountedApp(app, container);
       try {
         app.mount(container);
         await flushAsync(40);
@@ -1334,8 +1335,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
         expect(removeSpy).toHaveBeenCalledWith(['liveSearchResumePlan_poe1']);
         expect(clearBtn.disabled).toBe(true);
       } finally {
-        app.unmount();
-        container.remove();
+        unmount();
         (globalThis as any).chrome = prevChrome;
       }
     });

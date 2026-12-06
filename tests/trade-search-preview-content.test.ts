@@ -283,8 +283,7 @@ describe('TradeSearchPreviewContent 詞綴群組卡片', () => {
         new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }),
       );
       menus[1].click();
-      await nextTick();
-      await new Promise((resolve) => setTimeout(resolve, 20));
+      await flushPromises();
       const options = Array.from(
         document.body.querySelectorAll<HTMLElement>('[data-stat-domain-option]'),
       );
