@@ -856,5 +856,29 @@ describe('result-board-quick-filter-host', () => {
     await flush();
     expect(hiddenRowIds()).toEqual(['c1']);
     expect(stripShadow.querySelector('[data-board-strip-selected-seller]')).toBeNull();
+
+    // 驗證多倉庫分頁「前往分頁」、本地「已複製」回饋、官方帶隱藏／恢復賣家與單一賣家自動展開
+    const travelSpy = vi.spyOn(runtime, 'travel').mockResolvedValue('travelled');
+    stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-seller="SellerA#1"]')!.click();
+    await flush();
+    stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-stash-travel]')!.click();
+    await flush();
+    // a2 已被取消勾選，前往分頁應自動挑已勾選的 a1
+    expect(travelSpy).toHaveBeenLastCalledWith('a1', expect.any(Function));
+
+    // 在官方內嵌帶隱藏 SellerA#1 後只剩 SellerB#2（唯一賣家 → 自動展開其分頁操作區，無需再點晶片）
+    stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-hide-seller]')!.click();
+    await flush();
+    expect(
+      stripShadow
+        .querySelector('[data-board-strip-selected-seller]')
+        ?.getAttribute('data-board-strip-selected-account'),
+    ).toBe('SellerB#2');
+    expect(stripShadow.querySelector('[data-board-strip-show-hidden]')).not.toBeNull();
+
+    // 點「恢復隱藏」恢復兩位賣家
+    stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-show-hidden]')!.click();
+    await flush();
+    expect(stripShadow.querySelectorAll('[data-board-strip-seller]')).toHaveLength(2);
   });
 });

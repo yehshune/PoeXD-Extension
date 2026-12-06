@@ -344,15 +344,19 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     }
   };
 
-  const travelSeller = async (seller: SellerSummary) => {
+  const travelEntries = async (groupEntries: readonly BoardEntry[]) => {
     const target =
-      selection.firstPickedOf(seller) ??
-      seller.entries.find((entry) => entry.instantBuyout && state.value.marks[entry.id] !== 'sold');
+      groupEntries.find(selection.isPicked) ??
+      groupEntries.find((entry) => entry.instantBuyout && state.value.marks[entry.id] !== 'sold');
     if (!target) {
       notify('resultBoard.travelUnavailable');
       return;
     }
     await travel(target.id);
+  };
+
+  const travelSeller = async (seller: SellerSummary) => {
+    await travelEntries(seller.entries);
   };
 
   const pin = (id: string) => {
@@ -477,6 +481,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     locate,
     travel,
     travelSeller,
+    travelEntries,
     pin,
     hideSeller: (account: string) => runtime.hideSeller(account),
     showAllSellers: () => runtime.showAllSellers(),

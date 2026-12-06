@@ -753,6 +753,7 @@ function resetAllFilters(): void {
             :card-snapshot="board.cardSnapshot"
             @hide="board.hideSeller(seller.account)"
             @travel-seller="board.travelSeller(seller)"
+            @travel-group="board.travelEntries"
             @pick="board.togglePicked"
             @pick-group="board.toggleGroupPicked"
             @update:expanded="board.toggleSellerExpanded(seller.account)"

@@ -37,15 +37,20 @@ test.describe('搜尋結果看板', () => {
     ).toHaveCount(repeatItemCount);
     await expect(page.locator('.poexd-board-sync-banner')).toBeVisible();
 
-    // 內嵌賣家列位於結果列上方不遮擋，點選其中一位多件賣家鎖定官方列表並顯示分頁 Regex 與挑選清單
+    // 內嵌賣家列位於結果列上方不遮擋；多於 1 位時點選晶片鎖定，僅 1 位時自動展開其分頁 Regex 與前往分頁鈕
     const sellerStrip = page.locator('poexd-result-board-seller-strip');
     await expect(sellerStrip.locator('[data-board-official-seller-strip]')).toBeVisible();
     const [repeatName, repeatCount] = repeatSellers[0];
-    await sellerStrip.locator(`[data-board-strip-seller="${repeatName}"]`).click();
-    await expect(
-      page.locator('.results .resultset .row[data-id]:not(.poexd-board-sync-hidden)'),
-    ).toHaveCount(repeatCount);
+    if (repeatSellers.length > 1) {
+      await sellerStrip.locator(`[data-board-strip-seller="${repeatName}"]`).click();
+      await expect(
+        page.locator('.results .resultset .row[data-id]:not(.poexd-board-sync-hidden)'),
+      ).toHaveCount(repeatCount);
+    } else {
+      await expect(sellerStrip.locator('[data-board-strip-selected-seller]')).toBeVisible();
+    }
     await expect(sellerStrip.locator('[data-board-strip-copy-regex]').first()).toBeVisible();
+    await expect(sellerStrip.locator('[data-board-strip-stash-travel]').first()).toBeVisible();
     await sellerStrip.locator('[data-board-strip-pick-toggle]').first().click();
     await expect(sellerStrip.locator('[data-board-strip-items]').first()).toBeVisible();
 

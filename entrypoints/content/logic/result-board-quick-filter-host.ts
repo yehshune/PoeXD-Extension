@@ -551,6 +551,7 @@ export function mountResultBoardQuickFilterHost(
         marks: state.marks,
         unpickedIds: filters.unpickedIds,
         travelStates: travelStates.value,
+        hiddenSellerCount: state.hiddenAccounts.size,
       };
     });
 
@@ -710,13 +711,13 @@ export function mountResultBoardQuickFilterHost(
     }
   }
 
-  async function travelSeller(seller: SellerSummary): Promise<void> {
+  async function travelEntries(entries: readonly BoardEntry[]): Promise<void> {
     const marks = sessionState.value.marks;
     const unpicked = filterState.value.unpickedIds;
     const target =
-      seller.entries.find(
+      entries.find(
         (entry) => entry.instantBuyout && marks[entry.id] !== 'sold' && !unpicked.has(entry.id),
-      ) ?? seller.entries.find((entry) => entry.instantBuyout && marks[entry.id] !== 'sold');
+      ) ?? entries.find((entry) => entry.instantBuyout && marks[entry.id] !== 'sold');
     if (!target) {
       notify('resultBoard.travelUnavailable');
       return;
@@ -726,6 +727,17 @@ export function mountResultBoardQuickFilterHost(
     });
     if (outcome !== 'travelled' && outcome !== 'in-progress') {
       notify(TRAVEL_FAILURE[outcome]);
+    }
+  }
+
+  async function travelSeller(seller: SellerSummary): Promise<void> {
+    await travelEntries(seller.entries);
+  }
+
+  function hideSeller(account: string): void {
+    runtime.hideSeller(account);
+    if (filterState.value.selectedSellerAccount === account) {
+      runtime.filters.selectSellerAccount(null);
     }
   }
 
@@ -774,6 +786,9 @@ export function mountResultBoardQuickFilterHost(
     togglePickedGroup: (ids: readonly string[]) => runtime.filters.togglePickedIds(ids),
     locate: locateEntry,
     travelSeller,
+    travelEntries,
+    hideSeller,
+    showAllSellers: () => runtime.showAllSellers(),
     copyStashRegex,
     load: triggerLoad,
     selectLoadPreset,

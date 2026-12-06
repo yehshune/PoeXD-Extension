@@ -1,11 +1,10 @@
 <script setup lang="ts">
 /**
- * 賣家展開區的一個倉庫分頁：不再包一層框，只有一行小標題（整頁勾選、分頁名稱、件數、複製搜尋字串），
- * 倉庫搜尋 regex 預設收合，需要看或分段複製時再展開；警告一律顯示。
- * 整頁都已售出時標題列淡化（物品列各自依售出狀態淡化，不重複疊加）。
+ * 賣家展開區的一個倉庫分頁：以細分隔線區分，提供整頁勾選、件數與分頁名、
+ * 本地已複製回饋的倉庫搜尋 Regex，以及多頁時的「前往此分頁」按鈕（官方 API 自動切頁）。
  */
-import { computed, ref } from 'vue';
-import { ChevronDown, CircleHelp, Copy, TriangleAlert } from '@lucide/vue';
+import { computed, onUnmounted, ref, shallowRef } from 'vue';
+import { Check, ChevronDown, Copy, Home, Loader2, TriangleAlert } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { t } from '@/utils/i18n';
@@ -16,6 +15,8 @@ import type { BoardMark, CurrencyDisplay } from '@/utils/result-board/board-sess
 import ResultBoardItemRow from './ResultBoardItemRow.vue';
 import type { StashSection } from './stash-section';
 
+const COPY_FEEDBACK_MS = 1_500;
+
 const props = defineProps<{
   group: StashSection;
   rates?: CurrencyRateSnapshot;
@@ -25,6 +26,8 @@ const props = defineProps<{
   travelStates: Readonly<Record<string, 'refreshing' | 'traveling'>>;
   isExpanded: (id: string) => boolean;
   cardSnapshot: (id: string) => PinnedItemSnapshot | undefined;
+  /** 同賣家有多個倉庫分頁時，於各分頁列顯示獨立「前往分頁」按鈕 */
+  multiTab?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -33,11 +36,41 @@ const emit = defineEmits<{
   toggle: [id: string];
   locate: [id: string];
   copyRegex: [text: string];
+  travelGroup: [entries: readonly BoardEntry[]];
 }>();
 
 const isRegexOpen = ref(false);
+const copiedKey = shallowRef<string | null>(null);
+let copyTimer: ReturnType<typeof setTimeout> | undefined;
+
+onUnmounted(() => {
+  if (copyTimer) clearTimeout(copyTimer);
+});
+
+function handleCopy(text: string, key: string): void {
+  emit('copyRegex', text);
+  copiedKey.value = key;
+  if (copyTimer) clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => {
+    copiedKey.value = null;
+  }, COPY_FEEDBACK_MS);
+}
 
 const parts = computed(() => props.group.regex?.parts ?? []);
+
+const pickedCount = computed(
+  () =>
+    props.group.entries.filter(
+      (entry) => entry.instantBuyout && props.marks[entry.id] !== 'sold' && props.isPicked(entry),
+    ).length,
+);
+
+const tabBusy = computed(() =>
+  props.group.entries.some((entry) => Boolean(props.travelStates[entry.id])),
+);
+const tabVisited = computed(() =>
+  props.group.entries.some((entry) => props.marks[entry.id] === 'visited'),
+);
 
 const warnings = computed(() => {
   const regex = props.group.regex;
@@ -61,6 +94,7 @@ const warnings = computed(() => {
     class="flex flex-col border-0 border-t border-border first:border-t-0"
     data-board-stash-group
     :data-board-stash-name="group.stashName ?? ''"
+    :data-board-stash-visited="tabVisited ? '' : undefined"
   >
     <div
       class="flex min-h-[var(--control-height-sm)] items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-md)] pt-[var(--pxd-space-sm)] pb-[var(--pxd-space-xs)]"
@@ -75,52 +109,77 @@ const warnings = computed(() => {
         data-board-stash-pick
         @update:model-value="emit('pickGroup', group.entries)"
       />
-      <span
-        class="min-w-0 flex-1 truncate text-[length:var(--pxd-font-caption)] font-semibold text-muted-foreground"
-      >
-        {{
-          group.stashName
-            ? t('resultBoard.stash.tab', { name: group.stashName })
-            : t('resultBoard.stash.unknown')
-        }}
-        <span class="font-normal tabular-nums">({{ group.entries.length }})</span>
-      </span>
-      <template v-if="group.regex">
-        <Button
-          v-if="parts.length === 1"
-          variant="ghost"
-          size="sm"
-          class="h-[var(--control-height-sm)] shrink-0 gap-[var(--pxd-space-xs)] px-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)]"
-          :title="t('resultBoard.regex.hint')"
-          data-board-stash-regex-quick-copy
-          @click="emit('copyRegex', parts[0])"
-        >
-          <Copy class="size-[var(--control-icon-sm)]" />
-          {{ t('resultBoard.regex.copyShort') }}
-        </Button>
+      <div class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-xs)]">
         <span
-          v-else
-          class="inline-flex shrink-0 text-muted-foreground/80"
-          :title="t('resultBoard.regex.hint')"
-          :aria-label="t('resultBoard.regex.hint')"
-          data-board-stash-regex-hint
+          class="shrink-0 text-[length:var(--pxd-font-caption)] font-semibold tabular-nums text-foreground"
         >
-          <CircleHelp class="size-[var(--control-icon-sm)]" />
+          {{ pickedCount }}/{{ group.instantBuyoutCount }}
         </span>
-        <Button
-          v-if="parts.length === 1"
-          variant="ghost"
-          size="icon-sm"
-          class="shrink-0 text-muted-foreground"
-          :aria-expanded="isRegexOpen"
-          :title="isRegexOpen ? t('resultBoard.regex.hide') : t('resultBoard.regex.show')"
-          :aria-label="isRegexOpen ? t('resultBoard.regex.hide') : t('resultBoard.regex.show')"
-          data-board-stash-regex-toggle
-          @click="isRegexOpen = !isRegexOpen"
+        <span
+          class="min-w-0 truncate text-[length:var(--pxd-font-caption)] font-medium text-muted-foreground"
         >
-          <ChevronDown class="transition-transform" :class="isRegexOpen ? 'rotate-180' : ''" />
+          {{
+            group.stashName
+              ? t('resultBoard.stash.tab', { name: group.stashName })
+              : t('resultBoard.stash.unknown')
+          }}
+        </span>
+        <span
+          v-if="tabVisited && !group.allSold"
+          class="shrink-0 text-[length:var(--pxd-font-micro)] text-primary"
+          data-board-stash-visited
+        >
+          {{ t('resultBoard.mark.visited') }}
+        </span>
+      </div>
+      <div class="flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
+        <template v-if="group.regex">
+          <Button
+            v-if="parts.length === 1"
+            variant="ghost"
+            size="sm"
+            class="shrink-0"
+            :title="t('resultBoard.regex.hint')"
+            data-board-stash-regex-quick-copy
+            @click="handleCopy(parts[0], 'single')"
+          >
+            <Check v-if="copiedKey === 'single'" class="text-primary" />
+            <Copy v-else />
+            {{
+              copiedKey === 'single'
+                ? t('resultBoard.regex.copiedShort')
+                : t('resultBoard.regex.copyShort')
+            }}
+          </Button>
+          <Button
+            v-if="parts.length === 1"
+            variant="ghost"
+            size="icon-sm"
+            class="shrink-0 text-muted-foreground"
+            :aria-expanded="isRegexOpen"
+            :title="isRegexOpen ? t('resultBoard.regex.hide') : t('resultBoard.regex.show')"
+            :aria-label="isRegexOpen ? t('resultBoard.regex.hide') : t('resultBoard.regex.show')"
+            data-board-stash-regex-toggle
+            @click="isRegexOpen = !isRegexOpen"
+          >
+            <ChevronDown class="transition-transform" :class="isRegexOpen ? 'rotate-180' : ''" />
+          </Button>
+        </template>
+        <Button
+          v-if="multiTab && group.instantBuyoutCount > 0"
+          :variant="tabVisited ? 'ghost' : 'secondary'"
+          size="icon-sm"
+          class="shrink-0"
+          :disabled="tabBusy"
+          :title="t('resultBoard.stash.travelTabTitle')"
+          :aria-label="t('resultBoard.stash.travelTabTitle')"
+          data-board-stash-travel
+          @click="emit('travelGroup', group.entries)"
+        >
+          <Loader2 v-if="tabBusy" class="animate-spin" />
+          <Home v-else />
         </Button>
-      </template>
+      </div>
     </div>
 
     <section
@@ -158,7 +217,7 @@ const warnings = computed(() => {
         >
           <span
             v-if="parts.length > 1"
-            class="shrink-0 pt-[2px] text-[length:var(--pxd-font-micro)] text-muted-foreground tabular-nums"
+            class="shrink-0 pt-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-muted-foreground tabular-nums"
             >{{ t('resultBoard.regex.part', { index: index + 1, count: parts.length }) }}</span
           >
           <code
@@ -172,9 +231,10 @@ const warnings = computed(() => {
             :title="t('resultBoard.regex.copy')"
             :aria-label="t('resultBoard.regex.copy')"
             data-board-stash-regex-copy
-            @click="emit('copyRegex', part)"
+            @click="handleCopy(part, `part-${index}`)"
           >
-            <Copy />
+            <Check v-if="copiedKey === `part-${index}`" class="text-primary" />
+            <Copy v-else />
           </Button>
         </div>
       </template>
@@ -184,7 +244,7 @@ const warnings = computed(() => {
         class="m-0 flex items-start gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-status-warning"
         data-board-stash-regex-warning
       >
-        <TriangleAlert class="mt-[1px] size-3 shrink-0" />
+        <TriangleAlert class="size-[var(--control-icon-sm)] shrink-0" />
         <span>{{ warning }}</span>
       </p>
     </section>

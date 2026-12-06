@@ -1267,13 +1267,16 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     expect(sellerA.querySelector('[data-board-seller-count]')?.textContent).toContain('2');
     expect(sellerA.querySelector('[data-board-seller-total]')?.textContent).toContain('50');
 
-    // 當角色名與帳號相同（或無獨立角色名）時，副標不重複顯示帳號，且價格顯示通貨圖示
+    // 展開 SellerA：件數與總價置於第一行（永不被長帳號名擠掉），賣家名於第二行靜音呈現且不重複
     const sellerWithAccountOnly = container.querySelector('[data-board-seller="SellerB#2"]')!;
     const headerLines = Array.from(
       sellerWithAccountOnly.querySelectorAll('[data-board-seller-toggle] > span'),
     ).map((el) => el.textContent?.trim());
-    expect(headerLines[0]).toBe('SellerB#2');
-    expect(headerLines[1]).not.toContain('SellerB#2');
+    expect(headerLines[0]).toContain('2');
+    expect(headerLines[0]).toContain('10');
+    expect(
+      sellerWithAccountOnly.querySelector('[data-board-seller-name]')?.textContent?.trim(),
+    ).toBe('SellerB#2');
     // 價格區間加上「單價」前綴，不會被誤認為件數；上架時間不在賣家外層顯示
     expect(
       sellerWithAccountOnly.querySelector('[data-board-seller-price-range]')?.textContent?.trim(),
@@ -1283,13 +1286,16 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
       sellerWithAccountOnly.querySelector('[data-board-currency-icon]')?.getAttribute('alt'),
     ).toBe('chaos');
 
-    // 展開 SellerA：a1 不在 Tab1 的 regex 裡，且勾選框禁用
+    // 展開 SellerA（2 個倉庫分頁）：a1 不在 Tab1 的 regex 裡，且勾選框禁用；複製按鈕就地顯示「已複製」
     sellerA.querySelector<HTMLElement>('[data-board-seller-toggle]')!.click();
     await flush();
     const tab1 = sellerA.querySelector('[data-board-stash-name="Tab1"]')!;
-    tab1.querySelector<HTMLElement>('[data-board-stash-regex-quick-copy]')!.click();
+    const tab2 = sellerA.querySelector('[data-board-stash-name="Tab2"]')!;
+    const copyBtn = tab1.querySelector<HTMLElement>('[data-board-stash-regex-quick-copy]')!;
+    copyBtn.click();
     await flush();
     expect(writeText).toHaveBeenLastCalledWith('"Beta" "Vaal Regalia" "~b/o 20 chaos"');
+    expect(copyBtn.textContent?.trim()).toBe('已複製');
     expect(
       tab1.querySelector<HTMLButtonElement>('[data-board-entry-id="a1"] [data-board-pick]')
         ?.disabled,
@@ -1300,15 +1306,18 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     await flush();
     expect(sellerA.querySelector('[data-board-seller-picked]')?.textContent).toContain('1');
     expect(sellerA.querySelector('[data-board-seller-picked]')?.textContent).toContain('30');
-    // Tab1 沒有勾選時產生不出字串：沒有快速複製，但仍有說明提示
+    // Tab1 沒有勾選時產生不出字串：沒有快速複製，顯示空字串提示
     expect(tab1.querySelector('[data-board-stash-regex-empty]')).not.toBeNull();
     expect(tab1.querySelector('[data-board-stash-regex-quick-copy]')).toBeNull();
-    expect(tab1.querySelector('[data-board-stash-regex-hint]')).not.toBeNull();
 
-    // 點擊賣家標頭的一鍵前往藏身處：挑已勾選且未售出的 a3
-    sellerA.querySelector<HTMLElement>('[data-board-seller-travel]')!.click();
+    // 多頁賣家展開後，每個倉庫分頁各自提供「前往分頁」按鈕（自動切到對應分頁）
+    expect(sellerA.querySelector('[data-board-seller-travel]')).toBeNull();
+    tab2.querySelector<HTMLElement>('[data-board-stash-travel]')!.click();
     await flush();
-    expect(travelSpy).toHaveBeenCalledWith('a3', expect.any(Function));
+    expect(travelSpy).toHaveBeenLastCalledWith('a3', expect.any(Function));
+    tab1.querySelector<HTMLElement>('[data-board-stash-travel]')!.click();
+    await flush();
+    expect(travelSpy).toHaveBeenLastCalledWith('a2', expect.any(Function));
 
     // SellerB 全部已售出時沉到清單底部並禁用一鍵前往
     runtime.session.markSold('b1');

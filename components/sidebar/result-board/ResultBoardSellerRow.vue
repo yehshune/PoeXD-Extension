@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /**
- * 看板賣家清單的一位賣家：以獨立卡片呈現，提供一鍵前往藏身處；展開後依倉庫分頁分區顯示，
- * 支援分頁整頁勾選，並為每個倉庫分頁各自產生精簡的倉庫搜尋 regex（見 `ResultBoardStashGroup`）。
- * 展開區只放標題列沒有的資訊：部分勾選時的勾選總價，以及各倉庫分頁。
+ * 看板賣家清單的一位賣家：以件數與總價為第一視覺錨點，賣家角色／帳號為靜音次要識別。
+ * 收合時標題列提供一鍵前往藏身處；展開多頁賣家時，由各倉庫分頁列各自提供「前往分頁」與倉庫搜尋 Regex。
  */
 import { computed } from 'vue';
 import { ChevronDown, ChevronUp, EyeOff, Home, Loader2 } from '@lucide/vue';
@@ -43,6 +42,7 @@ const open = defineModel<boolean>('expanded', { default: false });
 const emit = defineEmits<{
   hide: [];
   travelSeller: [];
+  travelGroup: [entries: readonly BoardEntry[]];
   pick: [entry: BoardEntry];
   pickGroup: [entries: readonly BoardEntry[]];
   toggle: [id: string];
@@ -84,10 +84,12 @@ const stashSections = computed<StashSection[]>(() => {
   });
 });
 
-const distinctAccount = computed(() =>
+const sellerDisplayName = computed(() => props.seller.character || props.seller.account);
+
+const sellerIdentityTitle = computed(() =>
   props.seller.character && props.seller.character !== props.seller.account
-    ? props.seller.account
-    : '',
+    ? `${props.seller.character} (${props.seller.account})`
+    : props.seller.account,
 );
 
 const extraMeta = computed(() =>
@@ -99,13 +101,6 @@ const extraMeta = computed(() =>
       ? t('resultBoard.seller.soldCount', { count: props.seller.soldCount })
       : '',
   ].filter(Boolean),
-);
-
-const hasSubtitle = computed(
-  () =>
-    Boolean(distinctAccount.value) ||
-    props.seller.priceRange !== undefined ||
-    extraMeta.value.length > 0,
 );
 
 const isSameRangeValue = computed(() => {
@@ -131,6 +126,9 @@ const sellerBusy = computed(() =>
   props.seller.entries.some((entry) => Boolean(props.travelStates[entry.id])),
 );
 
+/** 展開且為多頁賣家時，由各倉庫分頁列各自提供「前往分頁」，避免標題列重複 */
+const showHeaderTravel = computed(() => !(open.value && stashSections.value.length > 1));
+
 const visited = computed(() =>
   props.seller.entries.some((entry) => props.marks[entry.id] === 'visited'),
 );
@@ -155,44 +153,54 @@ const allSold = computed(
     :data-board-seller-sold="allSold ? '' : undefined"
   >
     <div
-      class="group/header relative flex cursor-pointer items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-md)] py-[var(--pxd-space-md)] transition-colors hover:bg-muted/40"
+      class="group/header relative flex cursor-pointer items-center gap-[var(--pxd-space-sm)] px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] transition-colors hover:bg-muted/40"
       :class="open ? 'bg-muted/20' : ''"
       @click="toggleOpen"
     >
       <button
         type="button"
-        class="flex min-w-0 flex-1 flex-col items-start gap-[var(--pxd-space-xs)] border-0 bg-transparent px-[var(--pxd-space-xs)] py-0 text-left outline-none cursor-pointer focus-visible:ring-1 focus-visible:ring-ring"
+        class="flex min-w-0 flex-1 flex-col items-start gap-[var(--pxd-space-xs)] border-0 bg-transparent p-0 text-left outline-none cursor-pointer focus-visible:ring-1 focus-visible:ring-ring"
         :aria-expanded="open"
         data-board-seller-toggle
         @click.stop="toggleOpen"
       >
-        <span class="flex w-full items-center gap-[var(--pxd-space-xs)] min-w-0">
+        <!-- 第一行：件數與總價為主決策資訊（永不被長帳號名擠掉） -->
+        <span
+          class="flex w-full min-w-0 flex-wrap items-baseline gap-x-[var(--pxd-space-sm)] gap-y-[var(--pxd-space-xs)]"
+        >
           <span
-            class="truncate text-[length:var(--pxd-font-section-title)] font-semibold leading-snug"
-            >{{ seller.character ?? seller.account }}</span
+            class="shrink-0 text-[length:var(--pxd-font-section-title)] font-semibold leading-snug tabular-nums text-foreground"
+            data-board-seller-count
+            >{{ t('resultBoard.seller.instantCount', { count: seller.instantBuyoutCount }) }}</span
           >
           <span
+            class="inline-flex shrink-0 items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] font-medium text-foreground/90 tabular-nums"
+            data-board-seller-total
+          >
+            <span class="text-muted-foreground">{{ totalPrefix }}</span>
+            <BoardTotalAmount :total="seller.total" :currencies="currencies" :rates="rates" />
+          </span>
+          <span
             v-if="allSold"
-            class="shrink-0 rounded-sm border border-destructive/30 bg-destructive/15 px-[var(--pxd-space-xs)] py-px text-[length:var(--pxd-font-caption)] leading-tight text-destructive"
+            class="shrink-0 text-[length:var(--pxd-font-micro)] font-medium text-destructive"
             data-board-seller-mark
             >{{ t('common.sold') }}</span
           >
           <span
             v-else-if="visited"
-            class="shrink-0 rounded-sm border border-primary/30 bg-primary/10 px-[var(--pxd-space-xs)] py-px text-[length:var(--pxd-font-caption)] leading-tight text-primary"
+            class="shrink-0 text-[length:var(--pxd-font-micro)] font-medium text-primary"
             data-board-seller-mark
             >{{ t('resultBoard.mark.visited') }}</span
           >
         </span>
+
+        <!-- 第二行：單價、分頁數與靜音賣家名稱 -->
         <span
-          v-if="hasSubtitle"
-          class="flex w-full min-w-0 items-center gap-[4px] truncate text-[length:var(--pxd-font-caption)] text-muted-foreground"
+          class="flex w-full min-w-0 items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
         >
-          <span v-if="distinctAccount" class="truncate">{{ distinctAccount }}</span>
-          <span v-if="distinctAccount && seller.priceRange" aria-hidden="true">·</span>
           <span
             v-if="seller.priceRange"
-            class="inline-flex shrink-0 items-center gap-1 tabular-nums"
+            class="inline-flex shrink-0 items-center gap-[var(--pxd-space-xs)] tabular-nums"
             data-board-seller-price-range
           >
             <span>{{ t('resultBoard.seller.unitPrice') }}</span>
@@ -225,31 +233,26 @@ const allSold = computed(
             </template>
           </span>
           <template v-for="part in extraMeta" :key="part">
-            <span v-if="distinctAccount || seller.priceRange" aria-hidden="true">·</span>
-            <span class="shrink-0">{{ part }}</span>
+            <span v-if="seller.priceRange" aria-hidden="true">·</span>
+            <span class="shrink-0 tabular-nums">{{ part }}</span>
           </template>
+          <span v-if="seller.priceRange || extraMeta.length > 0" aria-hidden="true">·</span>
+          <span
+            class="min-w-0 truncate text-muted-foreground/85"
+            :title="sellerIdentityTitle"
+            data-board-seller-name
+          >
+            {{ sellerDisplayName }}
+          </span>
         </span>
       </button>
-      <div class="flex shrink-0 flex-col items-end gap-[var(--pxd-space-xs)]">
-        <span
-          class="rounded-sm bg-muted/60 px-[var(--pxd-space-sm)] py-[2px] text-[length:var(--pxd-font-body)] font-bold tabular-nums leading-tight"
-          data-board-seller-count
-          >{{ t('resultBoard.seller.instantCount', { count: seller.instantBuyoutCount }) }}</span
-        >
-        <span
-          class="inline-flex items-center gap-1 text-[length:var(--pxd-font-caption)] font-medium text-foreground/85 tabular-nums"
-          data-board-seller-total
-        >
-          <span>{{ totalPrefix }}</span>
-          <BoardTotalAmount :total="seller.total" :currencies="currencies" :rates="rates" />
-        </span>
-      </div>
+
       <div class="flex shrink-0 items-center gap-[var(--pxd-space-xs)]">
         <Button
           v-if="open"
           variant="ghost"
           size="icon-sm"
-          class="shrink-0"
+          class="shrink-0 text-muted-foreground"
           :title="t('resultBoard.action.hideSeller')"
           :aria-label="t('resultBoard.action.hideSeller')"
           data-board-seller-hide
@@ -258,6 +261,7 @@ const allSold = computed(
           <EyeOff />
         </Button>
         <Button
+          v-if="showHeaderTravel"
           :variant="open ? 'secondary' : 'ghost'"
           size="icon-sm"
           class="shrink-0"
@@ -280,7 +284,7 @@ const allSold = computed(
     <div v-if="open" class="flex flex-col border-0 border-t border-border">
       <p
         v-if="showPickedSummary"
-        class="m-0 inline-flex flex-wrap items-center gap-[4px] px-[var(--pxd-space-md)] pt-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] font-medium text-primary tabular-nums"
+        class="m-0 inline-flex flex-wrap items-center gap-[var(--pxd-space-xs)] px-[var(--pxd-space-md)] pt-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] font-medium text-primary tabular-nums"
         data-board-seller-picked
       >
         <span>{{ pickedPrefix }}</span>
@@ -297,11 +301,13 @@ const allSold = computed(
         :travel-states="travelStates"
         :is-expanded="isExpanded"
         :card-snapshot="cardSnapshot"
+        :multi-tab="stashSections.length > 1"
         @pick="emit('pick', $event)"
         @pick-group="emit('pickGroup', $event)"
         @toggle="emit('toggle', $event)"
         @locate="emit('locate', $event)"
         @copy-regex="emit('copyRegex', $event)"
+        @travel-group="emit('travelGroup', $event)"
       />
     </div>
   </li>

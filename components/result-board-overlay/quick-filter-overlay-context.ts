@@ -73,6 +73,7 @@ export interface OfficialSellerStripView {
   readonly marks: Readonly<Record<string, BoardMark>>;
   readonly unpickedIds: ReadonlySet<string>;
   readonly travelStates: TravelStateMap;
+  readonly hiddenSellerCount: number;
 }
 
 export interface QuickFilterOverlayContext {
@@ -102,6 +103,9 @@ export interface QuickFilterOverlayContext {
   readonly togglePickedGroup: (ids: readonly string[]) => void;
   readonly locate: (id: string) => void;
   readonly travelSeller: (seller: SellerSummary) => Promise<void>;
+  readonly travelEntries: (entries: readonly BoardEntry[]) => Promise<void>;
+  readonly hideSeller: (account: string) => void;
+  readonly showAllSellers: () => void;
   readonly copyStashRegex: (text: string) => Promise<void>;
   readonly load: (preset: BoardLoadPreset) => void;
   readonly selectLoadPreset: (preset: BoardLoadPreset) => void;
