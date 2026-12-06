@@ -4,7 +4,6 @@ import {
   getCurrentScope,
   onScopeDispose,
   onUnmounted,
-  ref,
   shallowRef,
   watch,
   type ComputedRef,
@@ -94,9 +93,9 @@ function resolveTrashZoneElement(target: unknown): HTMLElement | null {
 export function useDragTrash<TEntity = unknown>(
   listContainerSelector: string,
 ): DragTrashSession<TEntity> {
-  const isDragging = ref(false);
-  const isOverTrash = ref(false);
-  const trashZone = ref<HTMLElement | null>(null);
+  const isDragging = shallowRef(false);
+  const isOverTrash = shallowRef(false);
+  const trashZone = shallowRef<HTMLElement | null>(null);
   const activeDragEntity = shallowRef<TEntity | null>(null);
 
   const setTrashZoneRef = (target: unknown) => {

@@ -3,7 +3,7 @@ import {
   nextTick,
   onScopeDispose,
   readonly,
-  ref,
+  shallowRef,
   toRaw,
   watch,
   type Ref,
@@ -402,7 +402,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
   const wrapperDroppableMap = new Map<HTMLElement, Droppable>();
   const bookmarkSortableMap = new Map<HTMLElement, Sortable>();
 
-  const isReconciling = ref(false);
+  const isReconciling = shallowRef(false);
   let activeDropIntent: FolderDropIntent | null = null;
   let activeIndicatorEl: HTMLElement | null = null;
   let activeContainerEl: HTMLElement | null = null;
@@ -477,7 +477,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     };
   };
 
-  const internalTransientExpanded = ref<Set<string>>(new Set());
+  const internalTransientExpanded = shallowRef<Set<string>>(new Set());
   const transientIds = options.transientExpandedFolderIds ?? internalTransientExpanded;
 
   let disposed = false;
@@ -650,7 +650,8 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
         hoverExpandTargetId = targetFolderId;
         hoverExpandTimer = setTimeout(() => {
           if (hoverExpandTargetId === targetFolderId) {
-            transientIds.value.add(targetFolderId);
+            // 以新 Set 取代而非原地修改呼叫端擁有的集合
+            transientIds.value = new Set([...transientIds.value, targetFolderId]);
             options.onTransientExpand?.(targetFolderId);
           }
         }, 500);
@@ -730,7 +731,9 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
   const cleanupDragState = () => {
     detachEscapeCancelListener();
     clearHoverExpandTimer();
-    transientIds.value.clear();
+    if (transientIds.value.size > 0) {
+      transientIds.value = new Set();
+    }
     activeDropSession = null;
     activeDragOrigin = null;
     lastDragPoint = undefined;
@@ -1304,7 +1307,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
   let stopDraggingWatch: (() => void) | undefined;
 
   if (options.syncSource) {
-    const loadingRef = options.isLoading ?? ref(false);
+    const loadingRef = options.isLoading ?? shallowRef(false);
     stopSyncWatch = watch(
       [options.syncSource, loadingRef],
       ([, loading]) => {
