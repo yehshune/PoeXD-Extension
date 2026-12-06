@@ -8,6 +8,7 @@ import {
   type PriceComparison,
 } from '@/utils/price-comparison';
 import type { PoeVersion } from '@/utils/trade-context';
+import { getEconomyProvider } from '@/utils/trade-realms';
 
 export const PINNED_SORT_MODES = ['custom', 'newest', 'price-asc', 'price-desc'] as const;
 export type PinnedSortMode = (typeof PINNED_SORT_MODES)[number];
@@ -59,9 +60,10 @@ export type PinnedPriceComparisonTranslateKey =
   | 'pricePresenter.currency.chaos'
   | 'pricePresenter.currency.divine'
   | 'pricePresenter.currency.exalted'
-  | 'pricePresenter.tooltip';
+  | 'pricePresenter.tooltip'
+  | 'pricePresenter.tooltipTw';
 
-/** 依 poe.ninja 匯率算出展開後顯示的換算參考價（與標價同幣別或無法換算時回傳 undefined） */
+/** 依目前伺服器匯率算出展開後顯示的換算參考價（與標價同幣別或無法換算時回傳 undefined） */
 export function resolvePinnedPriceComparison(
   item: PinnedItemSnapshot,
   version: PoeVersion,
@@ -82,11 +84,13 @@ export function resolvePinnedPriceComparison(
   const currencyMeta = getPriceComparisonCurrency(comparison.currency, version);
   const currencyName = translate(currencyMeta.labelKey);
   const amount = formatConvertedAmount(comparison.amount, locale);
+  const tooltipKey: PinnedPriceComparisonTranslateKey =
+    getEconomyProvider() === 'tw-official' ? 'pricePresenter.tooltipTw' : 'pricePresenter.tooltip';
   return {
     amount,
     currency: comparison.currency,
     currencyName,
     icon: currencyMeta.icon,
-    tooltip: translate('pricePresenter.tooltip', { amount, currency: currencyName }),
+    tooltip: translate(tooltipKey, { amount, currency: currencyName }),
   };
 }

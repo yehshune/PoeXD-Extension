@@ -49,10 +49,10 @@ describe('Trade realm registry', () => {
     expect(getTradeRealmLabel('not a url')).toBeUndefined();
   });
 
-  it('supports price conversion only on the international realm (poe.ninja data)', () => {
+  it('supports price conversion on international and Taiwan realms only', () => {
     expect(isPriceConversionSupported('www.pathofexile.com')).toBe(true);
     expect(isPriceConversionSupported('jp.pathofexile.com')).toBe(true);
-    expect(isPriceConversionSupported('pathofexile.tw')).toBe(false);
+    expect(isPriceConversionSupported('pathofexile.tw')).toBe(true);
     expect(isPriceConversionSupported('poe.game.qq.com')).toBe(false);
     expect(isPriceConversionSupported('example.com')).toBe(false);
     expect(isPriceConversionSupported(undefined)).toBe(false);

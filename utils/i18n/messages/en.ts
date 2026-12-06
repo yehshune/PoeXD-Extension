@@ -174,7 +174,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.priceComparison.label': 'Price Conversion',
   'settings.priceComparison.infoAria': 'Price Conversion info',
   'settings.priceComparison.tooltip':
-    'Show inline converted prices next to listings in search results and pinned items using live poe.ninja rates (International realm only; price sorting and filtering remain available when off)',
+    'Show inline converted prices next to listings in search results and pinned items (poe.ninja on International, official Currency Exchange on Taiwan; price sorting and filtering remain available when off)',
 
   'settings.resultModHighlight.label': 'Highlight Matched Affixes',
   'settings.resultModHighlight.infoAria': 'Highlight Matched Affixes info',
@@ -424,9 +424,9 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   // Tools Pane - Economy Section
   'tools.economy.title': 'Price Conversion Data',
   'tools.economy.unsupportedRealm':
-    'Price conversion data is provided by poe.ninja for the International realm only; the current realm{realm} is not supported.',
+    'Price conversion is currently supported on the International (poe.ninja) and Taiwan (official Currency Exchange) realms; the current realm{realm} is not supported.',
   'tools.economy.unsupportedRealmWithLabel':
-    'Price conversion data is provided by poe.ninja for the International realm only; the current realm ({realm}) is not supported.',
+    'Price conversion is currently supported on the International (poe.ninja) and Taiwan (official Currency Exchange) realms; the current realm ({realm}) is not supported.',
   'tools.economy.dataScopeLabel': 'Data Scope',
   'tools.economy.noLeagueScope': 'Not on a league trade page',
   'tools.economy.cacheStatusLabel': 'Cache Status',
@@ -438,6 +438,9 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'tools.economy.timeWithRelative': '{time} ({relative})',
   'tools.economy.sourceWithTtl': 'poe.ninja Currency Exchange · Cache valid for {minutes} min',
   'tools.economy.sourceDefault': 'poe.ninja Currency Exchange',
+  'tools.economy.sourceTwWithTtl':
+    'Official Currency Exchange (TW hourly) · Cache valid for {minutes} min',
+  'tools.economy.sourceTwDefault': 'Official Currency Exchange (TW hourly)',
   'tools.economy.autoRefetchHint':
     'Once expired, rates are automatically refetched the next time price data is needed.',
   'tools.economy.toastUpdated': 'Price conversion rates updated',
@@ -994,6 +997,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pricePresenter.currency.exalted': 'Exalted Orb',
   'pricePresenter.tooltip':
     'poe.ninja Currency Exchange conversion: {amount} {currency}; original price preserved',
+  'pricePresenter.tooltipTw':
+    'Official Currency Exchange (TW) conversion: {amount} {currency}; original price preserved',
 
   // Sidebar Shell & Navigation
   'sidebar.nav.bookmarks': 'Quick Bookmarks',
@@ -1769,7 +1774,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Stats that match your filters are outlined, with their tier on the right. Hover a stat and click "+AND" or "-NOT" to add it to your filters. Use the switches below to turn these on or off.',
   'pageGuide.tour.resultPrice.title': 'Results: price conversion',
   'pageGuide.tour.resultPrice.body':
-    "Asking prices are converted with poe.ninja rates so you can compare at a glance (international site only). Turn it off below if you don't need it.",
+    "Asking prices are converted with live exchange rates so you can compare at a glance (supported on International and Taiwan sites). Turn it off below if you don't need it.",
   'pageGuide.mock.itemName': 'Doom Knell',
   'pageGuide.mock.itemBase': 'Temple Maul',
   'pageGuide.mock.mod1': 'Adds 20 to 31 Cold Damage',
@@ -1921,6 +1926,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Failed to start Live Search Console in the background',
   'liveSearch.coordinator.createTabFailed': 'Failed to create Live Search Console tab',
   'economy.error.unsupportedVersion': 'Unsupported game version',
+  'economy.error.unsupportedRealm': 'Price conversion is not supported on this realm',
+  'economy.error.noLeagueData': 'No recent Currency Exchange trade data available for this league',
   'economy.error.cooldown':
     'The previous request failed within the last 5 minutes. Auto-refresh is paused; please wait or click Refresh to retry.',
   'economy.error.invalidSnapshot': 'Invalid poe.ninja Exchange overview format',

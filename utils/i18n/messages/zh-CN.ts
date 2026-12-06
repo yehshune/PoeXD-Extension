@@ -171,7 +171,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.priceComparison.label': '价格换算',
   'settings.priceComparison.infoAria': '价格换算说明',
   'settings.priceComparison.tooltip':
-    '在搜索结果与置顶列表标价旁显示实时汇率换算（汇率来自 poe.ninja，仅支持国际服；关闭时不影响价格排序与筛选）',
+    '在搜索结果与置顶列表标价旁显示实时汇率换算（国际服来自 poe.ninja、台服来自官方通货交易所；关闭时不影响价格排序与筛选）',
 
   'settings.resultModHighlight.label': '结果词缀高亮',
   'settings.resultModHighlight.infoAria': '结果词缀高亮说明',
@@ -392,9 +392,9 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   // Tools Pane - Economy Section
   'tools.economy.title': '价格换算数据',
   'tools.economy.unsupportedRealm':
-    '价格换算数据来自 poe.ninja，仅提供国际服；当前域名{realm}不提供价格换算与数据更新。',
+    '价格换算目前仅支持国际服（poe.ninja）与台服（官方通货交易所）；当前域名{realm}不提供价格换算与数据更新。',
   'tools.economy.unsupportedRealmWithLabel':
-    '价格换算数据来自 poe.ninja，仅提供国际服；当前域名（{realm}）不提供价格换算与数据更新。',
+    '价格换算目前仅支持国际服（poe.ninja）与台服（官方通货交易所）；当前域名（{realm}）不提供价格换算与数据更新。',
   'tools.economy.dataScopeLabel': '数据范围',
   'tools.economy.noLeagueScope': '未处于赛季交易页面',
   'tools.economy.cacheStatusLabel': '缓存状态',
@@ -406,6 +406,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'tools.economy.timeWithRelative': '{time}（{relative}）',
   'tools.economy.sourceWithTtl': 'poe.ninja Currency Exchange · 缓存有效 {minutes} 分钟',
   'tools.economy.sourceDefault': 'poe.ninja Currency Exchange',
+  'tools.economy.sourceTwWithTtl': '官方通货交易所（台服每小时汇总）· 缓存有效 {minutes} 分钟',
+  'tools.economy.sourceTwDefault': '官方通货交易所（台服每小时汇总）',
   'tools.economy.autoRefetchHint': '到期后，下一次需要价格数据时自动重新获取。',
   'tools.economy.toastUpdated': '价格换算数据已成功更新',
   'tools.economy.errorUpdateFailed': '更新价格数据失败',
@@ -944,6 +946,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pricePresenter.currency.exalted': '崇高石',
   'pricePresenter.tooltip':
     'poe.ninja Currency Exchange 换算：{amount} {currency}；原始价格保留不变',
+  'pricePresenter.tooltipTw': '台服官方通货交易所换算：{amount} {currency}；原始价格保留不变',
 
   // Sidebar Shell & Navigation
   'sidebar.nav.bookmarks': '快速书签',
@@ -1676,7 +1679,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
     '符合筛选的词缀会被框起来，右侧标出阶级。鼠标移到词缀上，按「+与」或「-非」直接加进筛选。用下面的开关决定要不要启用。',
   'pageGuide.tour.resultPrice.title': '结果列：价格换算',
   'pageGuide.tour.resultPrice.body':
-    '依 poe.ninja 汇率把报价换算成常用通货，一眼比较哪件比较便宜（国际服才有）。不需要可以在下面关闭。',
+    '依实时汇率把报价换算成常用通货，一眼比较哪件比较便宜（支持国际服与台服）。不需要可以在下面关闭。',
   'pageGuide.mock.itemName': '末日 钟鸣',
   'pageGuide.mock.itemBase': '神殿巨锤',
   'pageGuide.mock.mod1': '附加 20 至 31 冰霜伤害',
@@ -1817,6 +1820,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'liveSearch.coordinator.backgroundStartFailed': '无法于后台启动在线搜索主控台',
   'liveSearch.coordinator.createTabFailed': '无法创建在线搜索主控台标签页',
   'economy.error.unsupportedVersion': '不支持的游戏版本',
+  'economy.error.unsupportedRealm': '此服务器不支持价格换算',
+  'economy.error.noLeagueData': '当前赛季近期没有可用的通货交易所成交数据',
   'economy.error.cooldown':
     '上一次请求于 5 分钟内失败，暂停自动加载。请稍后或点击“重试/刷新”按钮。',
   'economy.error.invalidSnapshot': 'poe.ninja Exchange overview 格式无效',

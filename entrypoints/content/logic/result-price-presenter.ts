@@ -11,6 +11,7 @@ import {
   type CurrencyRateSnapshot,
   type PriceComparison,
 } from '@/utils/price-comparison';
+import { getEconomyProvider } from '@/utils/trade-realms';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
 import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
@@ -237,6 +238,8 @@ function renderPriceComparison(
   icon.src = currencyMeta.icon;
   icon.alt = currencyName;
   icon.title = currencyName;
-  annotation.setAttribute('title', t('pricePresenter.tooltip', { amount, currency: currencyName }));
+  const tooltipKey =
+    getEconomyProvider() === 'tw-official' ? 'pricePresenter.tooltipTw' : 'pricePresenter.tooltip';
+  annotation.setAttribute('title', t(tooltipKey, { amount, currency: currencyName }));
   annotation.replaceChildren(doc.createTextNode(`≈ ${amount}`), icon);
 }

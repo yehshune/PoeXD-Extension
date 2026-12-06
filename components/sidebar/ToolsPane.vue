@@ -31,7 +31,7 @@
       :collapsible="false"
       :divided="false"
     >
-      <!-- poe.ninja 只有國際服資料：其他網域不提供價格換算，也不取得或更新資料 -->
+      <!-- 尚未有公開匯率來源的網域（例如騰訊服）不提供價格換算，也不取得或更新資料 -->
       <p
         v-if="!priceConversionSupported"
         class="price-conversion-unsupported m-0 text-[length:var(--pxd-font-caption)] leading-[1.45] text-muted-foreground"
@@ -283,8 +283,16 @@ import SettingsSection from './settings/SettingsSection.vue';
 import { getPoeVersion, getTradeLeague } from '@/utils/trade-context';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
-import { normalizeEconomyLeague, type EconomyRateMetadata } from '@/utils/economy';
-import { isPriceConversionSupported } from '@/utils/trade-realms';
+import {
+  normalizeEconomyLeague,
+  normalizeEconomyRealm,
+  type EconomyRateMetadata,
+} from '@/utils/economy';
+import {
+  getEconomyProvider,
+  isPriceConversionSupported,
+  resolveTradeRealmId,
+} from '@/utils/trade-realms';
 import { getTradeRealmLabel } from '@/utils/trade-realm-labels';
 import { formatMessage, t } from '@/utils/i18n';
 
@@ -375,6 +383,8 @@ export default defineComponent({
     });
 
     const priceConversionSupported = isPriceConversionSupported();
+    const currentRealmId = resolveTradeRealmId();
+    const economyProvider = getEconomyProvider();
     const currentRealmLabel = computed(() =>
       typeof window !== 'undefined' ? getTradeRealmLabel(window.location.href) : undefined,
     );
@@ -464,11 +474,14 @@ export default defineComponent({
 
     const economySourceDescription = computed(() => {
       const ttl = economyMetadata.value.ttl;
+      const isTwOfficial = economyProvider === 'tw-official';
       if (ttl && ttl > 0) {
         const minutes = Math.round(ttl / (60 * 1000));
-        return t('tools.economy.sourceWithTtl', { minutes });
+        return t(isTwOfficial ? 'tools.economy.sourceTwWithTtl' : 'tools.economy.sourceWithTtl', {
+          minutes,
+        });
       }
-      return t('tools.economy.sourceDefault');
+      return t(isTwOfficial ? 'tools.economy.sourceTwDefault' : 'tools.economy.sourceDefault');
     });
 
     const applyEconomyMetadata = (incoming: EconomyRateMetadata): boolean => {
@@ -499,6 +512,7 @@ export default defineComponent({
         const meta = await extensionMessaging.sendMessage('economy:getRateMetadata', {
           version,
           league,
+          ...(currentRealmId ? { realm: currentRealmId } : {}),
         });
         if (isUnmounted) return;
         if (meta) {
@@ -520,6 +534,7 @@ export default defineComponent({
         const res = await extensionMessaging.sendMessage('economy:fetchCurrencyRates', {
           version,
           league,
+          ...(currentRealmId ? { realm: currentRealmId } : {}),
           force: true,
         });
 
@@ -558,6 +573,9 @@ export default defineComponent({
           if (!priceConversionSupported || !message?.data) return;
           const change = message.data;
           if (change.version !== version) return;
+          if (normalizeEconomyRealm(change.realm) !== normalizeEconomyRealm(currentRealmId)) {
+            return;
+          }
           const activeClean = normalizeEconomyLeague(currentLeague.value || '');
           const changeClean = normalizeEconomyLeague(change.league || '');
           if (activeClean && changeClean && activeClean === changeClean) {

@@ -100,6 +100,29 @@ describe('price comparison', () => {
     ).toBeNull();
   });
 
+  it('falls back to divine/chaos for PoE 2 listings when exalted rate is unavailable', () => {
+    const lateLeagueSnapshot = parseCurrencyRateSnapshot({
+      primary: 'divine',
+      rates: { divine: 1, chaos: 0.25, 'greater-exalted-orb': 0.02 },
+    });
+
+    expect(
+      compareListingPrice('poe2', lateLeagueSnapshot, { amount: 8, currency: 'chaos' }),
+    ).toEqual({ amount: 2, currency: 'divine' });
+    expect(
+      compareListingPrice('poe2', lateLeagueSnapshot, { amount: 2, currency: 'chaos' }),
+    ).toBeNull();
+    expect(
+      compareListingPrice('poe2', lateLeagueSnapshot, { amount: 1, currency: 'divine' }),
+    ).toBeNull();
+    expect(
+      compareListingPrice('poe2', lateLeagueSnapshot, {
+        amount: 25,
+        currency: 'greater-exalted-orb',
+      }),
+    ).toEqual({ amount: 2, currency: 'chaos' });
+  });
+
   it('converts prices to primary currency and rejects missing, unknown, inherited, or non-finite values', () => {
     const rates = { primary: 'chaos', rates: { chaos: 1, divine: 200 } };
     expect(convertPrice({ amount: 2, currency: 'divine' }, rates)).toBe(400);

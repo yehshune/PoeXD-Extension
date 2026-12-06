@@ -13,13 +13,17 @@ import type { PoeVersion } from './trade-context';
 
 export type TradeRealmId = 'international' | 'garena-tw' | 'tencent';
 
+export type EconomyProvider = 'poe-ninja' | 'tw-official';
+
 export interface TradeRealm {
   readonly id: TradeRealmId;
   /** 介面顯示用的簡短名稱 */
   /** 顯示名稱的翻譯 key；由 UI 端以 t() 翻譯，避免 Background 打包 UI 字典 */
   readonly labelKey: I18nKey;
-  /** 是否提供價格換算：資料來源 poe.ninja 只有國際服的匯率 */
+  /** 是否提供價格換算：國際服使用 poe.ninja、台服使用官方公開通貨交易所 CDN */
   readonly priceConversion: boolean;
+  /** 此網域使用的匯率資料來源；不支援價格換算的網域為 undefined */
+  readonly economyProvider?: EconomyProvider;
   /** 完全相符的主機名稱 */
   readonly hosts: readonly string[];
   /** 允許任意子網域的根網域（同時涵蓋根網域本身） */
@@ -32,6 +36,7 @@ export const TRADE_REALMS: readonly TradeRealm[] = [
     id: 'international',
     labelKey: 'realm.international',
     priceConversion: true,
+    economyProvider: 'poe-ninja',
     hosts: [],
     wildcardDomains: ['pathofexile.com'],
     defaultOrigin: 'https://www.pathofexile.com',
@@ -39,7 +44,8 @@ export const TRADE_REALMS: readonly TradeRealm[] = [
   {
     id: 'garena-tw',
     labelKey: 'realm.garena-tw',
-    priceConversion: false,
+    priceConversion: true,
+    economyProvider: 'tw-official',
     hosts: [],
     wildcardDomains: ['pathofexile.tw'],
     defaultOrigin: 'https://pathofexile.tw',
@@ -102,8 +108,8 @@ export function getTradeRealmLabelKey(url: string): I18nKey | undefined {
 }
 
 /**
- * 目前網域是否支援價格換算與換算資料更新（poe.ninja 只有國際服資料）。
- * 台服、QQ 等其他網域一律略過。
+ * 目前網域是否支援價格換算與換算資料更新（國際服使用 poe.ninja、台服使用官方公開通貨交易所 CDN）。
+ * 騰訊服等尚未有公開匯率來源的網域一律略過。
  */
 export function isPriceConversionSupported(
   hostname: string | undefined = typeof window !== 'undefined'
@@ -111,6 +117,24 @@ export function isPriceConversionSupported(
     : undefined,
 ): boolean {
   return hostname ? findTradeRealm(hostname)?.priceConversion === true : false;
+}
+
+/** 依主機名稱解析所屬市集伺服器 ID；非支援網域時回傳 `undefined`。 */
+export function resolveTradeRealmId(
+  hostname: string | undefined = typeof window !== 'undefined'
+    ? window.location.hostname
+    : undefined,
+): TradeRealmId | undefined {
+  return hostname ? findTradeRealm(hostname)?.id : undefined;
+}
+
+/** 依主機名稱取得該伺服器使用的匯率資料來源；不支援價格換算時回傳 `undefined`。 */
+export function getEconomyProvider(
+  hostname: string | undefined = typeof window !== 'undefined'
+    ? window.location.hostname
+    : undefined,
+): EconomyProvider | undefined {
+  return hostname ? findTradeRealm(hostname)?.economyProvider : undefined;
 }
 
 const REALM_BY_ID: Readonly<Record<TradeRealmId, TradeRealm>> = Object.freeze(

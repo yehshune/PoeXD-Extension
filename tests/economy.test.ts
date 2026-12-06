@@ -456,6 +456,7 @@ describe('EconomyRateService', () => {
       expect(listener).toHaveBeenCalledWith({
         version: 'poe1',
         league: 'Standard',
+        realm: 'international',
         metadata: {
           updatedAt: 1_000_000,
           source: 'cache',
@@ -551,6 +552,69 @@ describe('EconomyRateService', () => {
       const result = await service.fetch({ version: 'poe1', league: 'Standard' });
       expect(result.success).toBe(false);
       expect(listener).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('realm routing and cache isolation', () => {
+    it('routes garena-tw requests to the Taiwan adapter and isolates cache keys per realm', async () => {
+      const storage = createInMemoryStorage();
+      const intlFetch = vi.fn(async () => ({ primary: 'chaos', rates: { chaos: 1, divine: 150 } }));
+      const twFetch = vi.fn(async () => ({ primary: 'chaos', rates: { chaos: 1, divine: 230 } }));
+
+      const service = createEconomyRateService({
+        storage,
+        now: () => 5_000_000,
+        adapters: {
+          poe1: { fetch: intlFetch },
+          poe2: { fetch: vi.fn() },
+        },
+        adaptersByRealm: {
+          'garena-tw': {
+            poe1: { fetch: twFetch },
+            poe2: { fetch: vi.fn() },
+          },
+        },
+      });
+
+      const intlRes = await service.fetch({
+        version: 'poe1',
+        league: 'Standard',
+        realm: 'international',
+      });
+      const twRes = await service.fetch({
+        version: 'poe1',
+        league: 'Standard',
+        realm: 'garena-tw',
+      });
+
+      expect(intlRes).toMatchObject({ success: true, data: { rates: { divine: 150 } } });
+      expect(twRes).toMatchObject({ success: true, data: { rates: { divine: 230 } } });
+      expect(intlFetch).toHaveBeenCalledTimes(1);
+      expect(twFetch).toHaveBeenCalledTimes(1);
+
+      const twMeta = await service.getMetadata({
+        version: 'poe1',
+        league: 'Standard',
+        realm: 'garena-tw',
+      });
+      expect(twMeta.hasData).toBe(true);
+      expect(twMeta.updatedAt).toBe(5_000_000);
+    });
+
+    it('rejects realms without a configured economy adapter (e.g. tencent)', async () => {
+      const service = createEconomyRateService({
+        storage: createInMemoryStorage(),
+      });
+
+      const res = await service.fetch({
+        version: 'poe1',
+        league: 'S29赛季',
+        realm: 'tencent',
+      });
+      expect(res).toEqual({
+        success: false,
+        error: { key: 'economy.error.unsupportedRealm' },
+      });
     });
   });
 });

@@ -21,6 +21,7 @@ import {
   getPriceComparisonCurrency,
   type CurrencyRateSnapshot,
 } from '@/utils/price-comparison';
+import { getEconomyProvider } from '@/utils/trade-realms';
 import { getPoeVersion } from '@/utils/trade-context';
 import ResultMetaLine from '../result-row/ResultMetaLine.vue';
 import type { MetaPart } from '../result-row/result-meta';
@@ -88,7 +89,9 @@ const convertedTooltip = computed(() => {
   const comparison = compareListingPrice(version, props.rates, props.entry.price);
   if (!comparison) return undefined;
   const currencyMeta = getPriceComparisonCurrency(comparison.currency, version);
-  return t('pricePresenter.tooltip', {
+  const tooltipKey =
+    getEconomyProvider() === 'tw-official' ? 'pricePresenter.tooltipTw' : 'pricePresenter.tooltip';
+  return t(tooltipKey, {
     amount: formatConverted(comparison.amount),
     currency: t(currencyMeta.labelKey),
   });

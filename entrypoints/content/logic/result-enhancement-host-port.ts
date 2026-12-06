@@ -14,7 +14,7 @@ import type { PobTextLexicon } from '@/utils/pob-item-text';
 import { loadPobTextLexicon } from '@/utils/pob-text-lexicon';
 import { parseCurrencyRateSnapshot, type CurrencyRateSnapshot } from '@/utils/price-comparison';
 import { getTradeLeague, type PoeVersion } from '@/utils/trade-context';
-import { isPriceConversionSupported } from '@/utils/trade-realms';
+import { isPriceConversionSupported, resolveTradeRealmId } from '@/utils/trade-realms';
 import { isTradeSearchFormUrl } from '@/utils/trade-search-identity';
 import {
   createPoeEventCriteriaOverlayChannel,
@@ -62,9 +62,11 @@ export async function fetchCurrencyRates(
   messenger = extensionMessaging,
 ): Promise<CurrencyRateSnapshot | undefined> {
   try {
+    const realm = resolveTradeRealmId();
     const response = await messenger.sendMessage('economy:fetchCurrencyRates', {
       version,
       league,
+      ...(realm ? { realm } : {}),
     });
     return response?.success ? parseCurrencyRateSnapshot(response.data) : undefined;
   } catch {

@@ -145,7 +145,7 @@ export function compareListingPrice(
   if (!sourceRate) return null;
 
   let targetCurrency: PriceComparison['currency'] = 'exalted';
-  if (version === 'poe1') {
+  if (version === 'poe1' || !snapshot.rates.exalted) {
     if (price.currency === 'divine') return null;
     const divineRate = snapshot.rates.divine;
     targetCurrency = divineRate && price.amount * sourceRate >= divineRate ? 'divine' : 'chaos';

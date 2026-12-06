@@ -1,8 +1,14 @@
 import { parseCurrencyRateSnapshot, type CurrencyRateSnapshot } from './price-comparison';
 import type { PoeVersion } from './trade-context';
+import type { TradeRealmId } from './trade-realms';
 import { broadcastToTradeTabs, type TradeTabBroadcastTransport } from './background-messaging';
 import { extensionMessaging } from './extension-protocol';
 import { localized, type LocalizedMessage, type MessageValue } from './localized-message';
+import {
+  createTwCurrencyExchangeAdapter,
+  TwCurrencyExchangeEmptyError,
+  TwCurrencyExchangeHttpError,
+} from './tw-currency-exchange';
 
 export interface EconomyAdapter {
   fetch(league: string): Promise<CurrencyRateSnapshot>;
@@ -14,12 +20,30 @@ export function normalizeEconomyLeague(league: string) {
   return league.trim().replace(/\s+/g, ' ');
 }
 
-export function getEconomySnapshotCacheKey(version: PoeVersion, league: string) {
-  return `economy_snapshot_cache_${version}_${normalizeEconomyLeague(league).toLowerCase()}`;
+export function normalizeEconomyRealm(realm?: TradeRealmId): TradeRealmId {
+  return realm ?? 'international';
 }
 
-export function getEconomyErrorCacheKey(version: PoeVersion, league: string) {
-  return `ninja_error_cache_${version}_${normalizeEconomyLeague(league).toLowerCase()}`;
+export function getEconomySnapshotCacheKey(
+  version: PoeVersion,
+  league: string,
+  realm: TradeRealmId = 'international',
+) {
+  const suffix = `${version}_${normalizeEconomyLeague(league).toLowerCase()}`;
+  return realm === 'international'
+    ? `economy_snapshot_cache_${suffix}`
+    : `economy_snapshot_cache_${realm}_${suffix}`;
+}
+
+export function getEconomyErrorCacheKey(
+  version: PoeVersion,
+  league: string,
+  realm: TradeRealmId = 'international',
+) {
+  const suffix = `${version}_${normalizeEconomyLeague(league).toLowerCase()}`;
+  return realm === 'international'
+    ? `ninja_error_cache_${suffix}`
+    : `economy_error_cache_${realm}_${suffix}`;
 }
 
 export function createEconomyAdapters(
@@ -41,6 +65,29 @@ export function createEconomyAdapters(
   };
 }
 
+export function createTwEconomyAdapters(
+  options: {
+    http?: EconomyHttpClient;
+    now?: () => number;
+    loadIdMap?: (version: PoeVersion) => Promise<Readonly<Record<string, string>>>;
+  } = {},
+): Record<PoeVersion, EconomyAdapter> {
+  return {
+    poe1: createTwCurrencyExchangeAdapter({
+      version: 'poe1',
+      http: options.http,
+      now: options.now,
+      loadIdMap: options.loadIdMap,
+    }),
+    poe2: createTwCurrencyExchangeAdapter({
+      version: 'poe2',
+      http: options.http,
+      now: options.now,
+      loadIdMap: options.loadIdMap,
+    }),
+  };
+}
+
 class EconomyLocalizedError extends Error {
   readonly localizedMessage: LocalizedMessage;
 
@@ -52,6 +99,12 @@ class EconomyLocalizedError extends Error {
 
 function toEconomyErrorValue(err: unknown): MessageValue {
   if (err instanceof EconomyLocalizedError) return err.localizedMessage;
+  if (err instanceof TwCurrencyExchangeHttpError) {
+    return localized('economy.error.httpStatus', { status: err.status });
+  }
+  if (err instanceof TwCurrencyExchangeEmptyError) {
+    return localized('economy.error.noLeagueData');
+  }
   if (err instanceof Error && err.message) return err.message;
   return String(err);
 }
@@ -94,6 +147,7 @@ export function createChromeEconomyStorage(area?: {
 export interface EconomyRateRequest {
   version: PoeVersion;
   league: string;
+  realm?: TradeRealmId;
   force?: boolean;
 }
 
@@ -108,6 +162,7 @@ export interface EconomyRateMetadata {
 export interface EconomyMetadataRequest {
   version: PoeVersion;
   league: string;
+  realm?: TradeRealmId;
 }
 
 export type EconomyRateOutcome =
@@ -117,6 +172,7 @@ export type EconomyRateOutcome =
 export interface EconomyChange {
   version: PoeVersion;
   league: string;
+  realm?: TradeRealmId;
   metadata: EconomyRateMetadata;
 }
 
@@ -141,12 +197,18 @@ export function createEconomyRateService(
   options: {
     storage?: EconomyStorage;
     adapters?: Record<PoeVersion, EconomyAdapter>;
+    adaptersByRealm?: Partial<Record<TradeRealmId, Record<PoeVersion, EconomyAdapter>>>;
     now?: () => number;
   } = {},
 ): EconomyRateService {
   const storage = options.storage ?? createChromeEconomyStorage();
-  const adapters = options.adapters ?? createEconomyAdapters();
   const now = options.now ?? Date.now;
+  const internationalAdapters = options.adapters ?? createEconomyAdapters();
+  const adaptersByRealm: Partial<Record<TradeRealmId, Record<PoeVersion, EconomyAdapter>>> = {
+    international: internationalAdapters,
+    'garena-tw': createTwEconomyAdapters({ now }),
+    ...options.adaptersByRealm,
+  };
   const activeRequests = new Map<string, Promise<CurrencyRateSnapshot>>();
   const listeners = new Set<EconomyChangeListener>();
 
@@ -174,7 +236,7 @@ export function createEconomyRateService(
       };
     },
 
-    async getMetadata({ version, league }) {
+    async getMetadata({ version, league, realm }) {
       const cacheLifetime = TTL[version] ?? 60 * 60 * 1000;
       if (version !== 'poe1' && version !== 'poe2') {
         return {
@@ -197,7 +259,8 @@ export function createEconomyRateService(
         };
       }
 
-      const cacheKey = getEconomySnapshotCacheKey(version, cleanLeague);
+      const cleanRealm = normalizeEconomyRealm(realm);
+      const cacheKey = getEconomySnapshotCacheKey(version, cleanLeague, cleanRealm);
       try {
         const cached = await storage.get(cacheKey);
         const cachedEntry = cached[cacheKey];
@@ -227,14 +290,20 @@ export function createEconomyRateService(
       };
     },
 
-    async fetch({ version, league, force }) {
+    async fetch({ version, league, realm, force }) {
       if (version !== 'poe1' && version !== 'poe2') {
         return { success: false, error: localized('economy.error.unsupportedVersion') };
       }
 
+      const cleanRealm = normalizeEconomyRealm(realm);
+      const adapter = adaptersByRealm[cleanRealm]?.[version];
+      if (!adapter) {
+        return { success: false, error: localized('economy.error.unsupportedRealm') };
+      }
+
       const cleanLeague = normalizeEconomyLeague(league || '');
-      const cacheKey = getEconomySnapshotCacheKey(version, cleanLeague);
-      const errKey = getEconomyErrorCacheKey(version, cleanLeague);
+      const cacheKey = getEconomySnapshotCacheKey(version, cleanLeague, cleanRealm);
+      const errKey = getEconomyErrorCacheKey(version, cleanLeague, cleanRealm);
       const cacheLifetime = TTL[version];
 
       try {
@@ -300,7 +369,7 @@ export function createEconomyRateService(
 
         const fetchPromise = (async () => {
           try {
-            const snapshot = await adapters[version].fetch(cleanLeague);
+            const snapshot = await adapter.fetch(cleanLeague);
 
             const timestamp = now();
             await storage.set({
@@ -315,6 +384,7 @@ export function createEconomyRateService(
             notifyChange({
               version,
               league: cleanLeague,
+              realm: cleanRealm,
               metadata: {
                 updatedAt: timestamp,
                 source: 'cache',

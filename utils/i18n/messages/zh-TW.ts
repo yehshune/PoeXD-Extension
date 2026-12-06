@@ -169,7 +169,7 @@ export const ZH_TW_MESSAGES = {
   'settings.priceComparison.label': '價格換算',
   'settings.priceComparison.infoAria': '價格換算說明',
   'settings.priceComparison.tooltip':
-    '在搜尋結果與釘選清單標價旁顯示即時匯率換算（匯率來自 poe.ninja，僅支援國際服；關閉時不影響價格排序與篩選）',
+    '在搜尋結果與釘選清單標價旁顯示即時匯率換算（國際服來自 poe.ninja、台服來自官方通貨交易所；關閉時不影響價格排序與篩選）',
 
   'settings.resultModHighlight.label': '結果詞綴高亮',
   'settings.resultModHighlight.infoAria': '結果詞綴高亮說明',
@@ -390,9 +390,9 @@ export const ZH_TW_MESSAGES = {
   // Tools Pane - Economy Section
   'tools.economy.title': '價格換算資料',
   'tools.economy.unsupportedRealm':
-    '價格換算資料來自 poe.ninja，僅提供國際服；目前網域{realm}不提供價格換算與資料更新。',
+    '價格換算目前僅支援國際服（poe.ninja）與台服（官方通貨交易所）；目前網域{realm}不提供價格換算與資料更新。',
   'tools.economy.unsupportedRealmWithLabel':
-    '價格換算資料來自 poe.ninja，僅提供國際服；目前網域（{realm}）不提供價格換算與資料更新。',
+    '價格換算目前僅支援國際服（poe.ninja）與台服（官方通貨交易所）；目前網域（{realm}）不提供價格換算與資料更新。',
   'tools.economy.dataScopeLabel': '資料範圍',
   'tools.economy.noLeagueScope': '未處於聯盟交易頁面',
   'tools.economy.cacheStatusLabel': '快取狀態',
@@ -404,6 +404,8 @@ export const ZH_TW_MESSAGES = {
   'tools.economy.timeWithRelative': '{time}（{relative}）',
   'tools.economy.sourceWithTtl': 'poe.ninja Currency Exchange · 快取有效 {minutes} 分鐘',
   'tools.economy.sourceDefault': 'poe.ninja Currency Exchange',
+  'tools.economy.sourceTwWithTtl': '官方通貨交易所（台服每小時彙整）· 快取有效 {minutes} 分鐘',
+  'tools.economy.sourceTwDefault': '官方通貨交易所（台服每小時彙整）',
   'tools.economy.autoRefetchHint': '到期後，下一次需要價格資料時自動重新取得。',
   'tools.economy.toastUpdated': '價格換算資料已成功更新',
   'tools.economy.errorUpdateFailed': '更新價格資料失敗',
@@ -942,6 +944,7 @@ export const ZH_TW_MESSAGES = {
   'pricePresenter.currency.exalted': '崇高石',
   'pricePresenter.tooltip':
     'poe.ninja Currency Exchange 換算：{amount} {currency}；原始價格保留不變',
+  'pricePresenter.tooltipTw': '台服官方通貨交易所換算：{amount} {currency}；原始價格保留不變',
 
   // Sidebar Shell & Navigation
   'sidebar.nav.bookmarks': '快速書籤',
@@ -1673,7 +1676,7 @@ export const ZH_TW_MESSAGES = {
     '符合篩選的詞綴會被框起來，右側標出階級。滑鼠移到詞綴上，按「+和」或「-不」直接加進篩選。用下面的開關決定要不要啟用。',
   'pageGuide.tour.resultPrice.title': '結果列：價格換算',
   'pageGuide.tour.resultPrice.body':
-    '依 poe.ninja 匯率把報價換算成常用通貨，一眼比較哪件比較便宜（國際服才有）。不需要可以在下面關閉。',
+    '依即時匯率把報價換算成常用通貨，一眼比較哪件比較便宜（支援國際服與台服）。不需要可以在下面關閉。',
   'pageGuide.mock.itemName': '末日 鐘鳴',
   'pageGuide.mock.itemBase': '神殿巨錘',
   'pageGuide.mock.mod1': '附加 20 至 31 冰冷傷害',
@@ -1814,6 +1817,8 @@ export const ZH_TW_MESSAGES = {
   'liveSearch.coordinator.backgroundStartFailed': '無法於背景啟動線上搜尋主控台',
   'liveSearch.coordinator.createTabFailed': '無法建立線上搜尋主控台分頁',
   'economy.error.unsupportedVersion': '不支援的遊戲版本',
+  'economy.error.unsupportedRealm': '此伺服器不支援價格換算',
+  'economy.error.noLeagueData': '目前聯盟近期沒有可用的通貨交易所成交資料',
   'economy.error.cooldown':
     '上一次請求於 5 分鐘內失敗，暫停自動載入。請稍後或點擊「重試/重新整理」按鈕。',
   'economy.error.invalidSnapshot': 'poe.ninja Exchange overview 格式無效',

@@ -222,33 +222,27 @@ describe('ToolsPane & time formatters', () => {
       expect(updateBtn.disabled).toBe(true);
     });
 
-    it.each([
-      ['pathofexile.tw', '台服'],
-      ['poe.game.qq.com', 'QQ'],
-    ])(
-      'skips price conversion data on %s (poe.ninja is international only)',
-      async (host, label) => {
-        delete (window as any).location;
-        (window as any).location = {
-          hostname: host,
-          pathname: '/trade/search/Settlers',
-          href: `https://${host}/trade/search/Settlers`,
-        };
-        app = createApp(ToolsPane);
-        app.mount(container);
-        await nextTick();
-        await nextTick();
+    it('skips price conversion data on poe.game.qq.com (unsupported realm)', async () => {
+      delete (window as any).location;
+      (window as any).location = {
+        hostname: 'poe.game.qq.com',
+        pathname: '/trade/search/Settlers',
+        href: 'https://poe.game.qq.com/trade/search/Settlers',
+      };
+      app = createApp(ToolsPane);
+      app.mount(container);
+      await nextTick();
+      await nextTick();
 
-        const note = container.querySelector('.price-conversion-unsupported');
-        expect(note?.textContent).toContain('僅提供國際服');
-        expect(note?.textContent).toContain(`（${label}）`);
-        expect(container.textContent).not.toContain('立即更新');
-        const economyCalls = (extensionMessaging.sendMessage as any).mock.calls.filter(
-          ([type]: [string]) => type.startsWith('economy:'),
-        );
-        expect(economyCalls).toEqual([]);
-      },
-    );
+      const note = container.querySelector('.price-conversion-unsupported');
+      expect(note?.textContent).toContain('不提供價格換算與資料更新');
+      expect(note?.textContent).toContain('（QQ）');
+      expect(container.textContent).not.toContain('立即更新');
+      const economyCalls = (extensionMessaging.sendMessage as any).mock.calls.filter(
+        ([type]: [string]) => type.startsWith('economy:'),
+      );
+      expect(economyCalls).toEqual([]);
+    });
 
     it('loads economy metadata when on a trade URL and triggers manual force refresh', async () => {
       delete (window as any).location;
@@ -324,6 +318,7 @@ describe('ToolsPane & time formatters', () => {
       expect(extensionMessaging.sendMessage).toHaveBeenCalledWith('economy:fetchCurrencyRates', {
         version: 'poe1',
         league: 'Settlers',
+        realm: 'international',
         force: true,
       });
 
