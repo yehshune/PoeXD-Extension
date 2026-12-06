@@ -2,23 +2,7 @@
 import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, nextTick, type App } from 'vue';
-
-async function flushPromises() {
-  for (let i = 0; i < 6; i += 1) {
-    await Promise.resolve();
-    await nextTick();
-  }
-}
-
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
+import { deferred, flushPromises } from './helpers/async-race-helpers';
 
 const {
   historyEntriesRef,
@@ -242,16 +226,69 @@ describe('HistoryPane async race & watcher hygiene (#66)', () => {
     await flushPromises();
     expect(deriveHintsMock).toHaveBeenCalledTimes(2);
 
-    // Stale firstBatch resolves -> cancelled, so urlA hint must not be written
+    // Stale firstBatch resolves -> cancelled, so urlA/urlB stale hints must not be written
     firstBatch.resolve({ [urlA]: 'Stale Hint A', [urlB]: 'Stale Hint B' });
     await flushPromises();
     expect(container!.textContent).not.toContain('Stale Hint A');
     expect(container!.textContent).not.toContain('Stale Hint B');
 
-    // Second (active) batch resolves -> rendered cleanly
-    secondBatch.resolve({ [urlC]: 'Fresh Hint C' });
+    // Second (active) batch must also include shared urlB (not permanently dropped by inFlightHintOwner)
+    expect(deriveHintsMock.mock.calls[1][0].map((item: { url: string }) => item.url)).toEqual([
+      urlB,
+      urlC,
+    ]);
+    secondBatch.resolve({ [urlB]: 'Fresh Hint B', [urlC]: 'Fresh Hint C' });
     await flushPromises();
+    expect(container!.textContent).toContain('Fresh Hint B');
     expect(container!.textContent).toContain('Fresh Hint C');
+  });
+
+  it('resolves live history updates arriving while preferences are still loading', async () => {
+    const prefDeferred = deferred<any>();
+    getPreferencesMock.mockReturnValueOnce(prefDeferred.promise);
+    const urlA = makeEncodedUrl('Amulet-A');
+    const urlB = makeEncodedUrl('Amulet-B');
+    historyEntriesRef.current = [];
+    readCollectionMock.mockResolvedValue({
+      ok: true,
+      value: { bookmarks: [], groups: [] },
+    });
+    subscribeBookmarkMock.mockReturnValue(() => {});
+    deriveHintsMock.mockResolvedValue({ [urlA]: 'Live Hint A', [urlB]: 'Live Hint B' });
+
+    app = createApp(HistoryPane);
+    const vm: any = app.mount(container!);
+    await flushPromises();
+    expect(vm.isInitialLoading).toBe(true);
+
+    // Live history push arrives before prefPromise settles -> must NOT be dropped
+    for (const listener of domainSnapshotListeners) {
+      listener({
+        history: [
+          { id: 'h1', url: urlA, name: 'Amulet', visitedAt: Date.now() },
+          { id: 'h2', url: urlB, name: 'Amulet', visitedAt: Date.now() - 1000 },
+        ],
+        enabled: true,
+      });
+    }
+    await flushPromises();
+
+    prefDeferred.resolve({
+      ok: true,
+      value: {
+        read: () => ({ sidebarPosition: 'left', historyClickAction: 'open' }),
+        subscribe: (fn: (s: any) => void) => {
+          fn({ sidebarPosition: 'left', historyClickAction: 'open' });
+          return () => {};
+        },
+      },
+    });
+    await flushPromises();
+
+    expect(vm.isInitialLoading).toBe(false);
+    expect(deriveHintsMock).toHaveBeenCalledTimes(1);
+    expect(container!.textContent).toContain('Live Hint A');
+    expect(container!.textContent).toContain('Live Hint B');
   });
 
   it('does not duplicate initial criteria hint resolution when isInitialLoading finishes', async () => {

@@ -1,5 +1,11 @@
 import type { I18nKey } from '@/utils/i18n';
-import { DEFAULT_PREFERENCES, type DisplayLocalePreference } from '@/utils/preferences-contract';
+import {
+  DEFAULT_PREFERENCES,
+  type DisplayLocalePreference,
+  type ResultModHighlightColor,
+  type ResultModHighlightStyle,
+  type SidebarPosition,
+} from '@/utils/preferences-contract';
 import type { PageGuideDemoFocus } from './page-guide-tour';
 
 /** 結果列示意裡可以直接開關的功能（偏好設定 key） */
@@ -47,6 +53,50 @@ export interface PageGuideDemoCursor {
   readonly x: number;
   readonly y: number;
   readonly pressed: boolean;
+}
+
+export interface PageGuideSetupState {
+  readonly displayLocale: DisplayLocalePreference;
+  readonly marketTranslation: boolean;
+  readonly marketTranslationBilingual: boolean;
+  readonly marketTranslationResultBilingual: boolean;
+  readonly reloadRequired: boolean;
+  readonly sidebarPosition: SidebarPosition;
+  readonly fontSizeScale: number;
+  readonly compactDensity: boolean;
+  readonly enableTwoColumnLayout: boolean;
+  readonly enableAutoHideOfficialHeader: boolean;
+  readonly enablePureBackground: boolean;
+  readonly resultFeatures: ResultFeatureFlags;
+  readonly resultModHighlightStyle: ResultModHighlightStyle;
+  readonly resultModHighlightColor: ResultModHighlightColor;
+  readonly demoPlaying: boolean;
+  readonly demoCursor: PageGuideDemoCursor | null;
+}
+
+export type MutablePageGuideSetupState = {
+  -readonly [K in keyof PageGuideSetupState]: PageGuideSetupState[K];
+};
+
+export function createInitialSetupState(): MutablePageGuideSetupState {
+  return {
+    displayLocale: DEFAULT_PREFERENCES.displayLocale,
+    marketTranslation: DEFAULT_PREFERENCES.marketTranslation,
+    marketTranslationBilingual: DEFAULT_PREFERENCES.marketTranslationBilingual,
+    marketTranslationResultBilingual: DEFAULT_PREFERENCES.marketTranslationResultBilingual,
+    reloadRequired: false,
+    sidebarPosition: DEFAULT_PREFERENCES.sidebarPosition,
+    fontSizeScale: DEFAULT_PREFERENCES.fontSizeScale,
+    compactDensity: DEFAULT_PREFERENCES.densityScale === 0.8,
+    enableTwoColumnLayout: DEFAULT_PREFERENCES.enableTwoColumnLayout,
+    enableAutoHideOfficialHeader: DEFAULT_PREFERENCES.enableAutoHideOfficialHeader,
+    enablePureBackground: DEFAULT_PREFERENCES.enablePureBackground,
+    resultFeatures: readResultFeatures(DEFAULT_PREFERENCES),
+    resultModHighlightStyle: DEFAULT_PREFERENCES.resultModHighlightStyle,
+    resultModHighlightColor: DEFAULT_PREFERENCES.resultModHighlightColor,
+    demoPlaying: false,
+    demoCursor: null,
+  };
 }
 
 /**

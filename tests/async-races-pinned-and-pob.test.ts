@@ -1,28 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref, type App } from 'vue';
-
-async function flushPromises() {
-  for (let i = 0; i < 6; i += 1) {
-    await Promise.resolve();
-    await nextTick();
-  }
-}
 import { ConfigProvider } from 'reka-ui';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
 import { createPobMenus } from '@/components/sidebar/pob-workspace/menus';
 import PobBuildImportDialog from '@/components/sidebar/pob-build/PobBuildImportDialog.vue';
-
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
+import { deferred, flushPromises } from './helpers/async-race-helpers';
 
 const {
   mockClient,

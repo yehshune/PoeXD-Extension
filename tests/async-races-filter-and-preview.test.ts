@@ -1,24 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { effectScope, nextTick, ref, shallowRef } from 'vue';
-
-async function flushPromises() {
-  for (let i = 0; i < 6; i += 1) {
-    await Promise.resolve();
-    await nextTick();
-  }
-}
+import { createApp, effectScope, h, nextTick, ref, shallowRef } from 'vue';
+import { ConfigProvider } from 'reka-ui';
 import type { ModTier } from '@/components/sidebar/types';
-
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
+import { deferred, flushPromises } from './helpers/async-race-helpers';
 
 const {
   displayLocaleRef,
@@ -79,6 +64,7 @@ vi.mock('@/utils/trade-stat-dictionary', () => ({
 import { useFilterData } from '@/components/sidebar/composables/useFilterData';
 import { useFilterNavigation } from '@/components/sidebar/composables/useFilterNavigation';
 import { useTradeSearchPreview } from '@/components/sidebar/composables/useTradeSearchPreview';
+import FilterPane from '@/components/sidebar/FilterPane.vue';
 
 describe('useFilterData async race & cleanup hygiene (#66)', () => {
   beforeEach(() => {
@@ -359,5 +345,63 @@ describe('useTradeSearchPreview async race, cache & dispose hygiene (#66)', () =
 
     expect(mockLoadTradeDictionaries).not.toHaveBeenCalled();
     expect(preview.activePreviewData.value).toBeNull();
+  });
+});
+
+describe('FilterPane watcher setTimeout cleanup (#66)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    mockIsAffixLexiconReady.mockReturnValue(true);
+    mockGetHydratedModsByGroup.mockReturnValue({
+      life: [
+        {
+          id: 'stat.life',
+          level: '1',
+          types: ['body-armour'],
+          displayTemplate: '+Maximum Life',
+        } as ModTier,
+      ],
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  it('cancels the 60ms search-input focus timer via onWatcherCleanup when closed before firing', async () => {
+    const isOpen = shallowRef(true);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+
+    const app = createApp({
+      setup() {
+        return () =>
+          h(ConfigProvider, { scrollBody: false }, () => [h(FilterPane, { isOpen: isOpen.value })]);
+      },
+    });
+    app.mount(host);
+    await flushPromises();
+
+    const searchInput = host.querySelector<HTMLInputElement>('[data-filter-search]')!;
+    expect(searchInput).not.toBeNull();
+    const focusSpy = vi.spyOn(searchInput, 'focus');
+
+    // Close before 60ms elapses -> onWatcherCleanup cancels the pending focus timer
+    vi.advanceTimersByTime(30);
+    isOpen.value = false;
+    await nextTick();
+    vi.advanceTimersByTime(100);
+    expect(focusSpy).not.toHaveBeenCalled();
+
+    // Reopen and let 60ms elapse -> focus runs once
+    isOpen.value = true;
+    await nextTick();
+    vi.advanceTimersByTime(70);
+    expect(focusSpy).toHaveBeenCalledTimes(1);
+
+    app.unmount();
+    host.remove();
   });
 });

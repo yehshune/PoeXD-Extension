@@ -481,12 +481,12 @@ import {
 import { createHistoryDomainFeed } from './history-domain-feed';
 import {
   buildGroupedHistoryViews,
-  deriveHistoryCriteriaHintsBatch,
   findDisambiguationEntryIds,
   groupHistoryEntriesByTime,
   parseHistoryUrlMeta,
   type HistoryUrlMeta,
 } from './history-presentation';
+import { useHistoryCriteriaHints } from './composables/useHistoryCriteriaHints';
 import { createChromeBookmarkClient } from '@/utils/bookmark-messaging';
 import type { BookmarkCollectionGroup } from '@/utils/bookmark-collection';
 import { sanitizeBookmarkName } from '@/utils/bookmark-collection-schema';
@@ -582,8 +582,7 @@ export default defineComponent({
     const currentPageUrl = shallowRef(typeof window !== 'undefined' ? window.location.href : '');
     const pendingUndoEntry = shallowRef<HistoryEntry | null>(null);
     const relativeTimeTick = shallowRef(0);
-    const criteriaHintByUrl = reactive<Record<string, string>>({});
-    const inFlightHintUrls = new Set<string>();
+    let criteriaWatchersReady = false;
     const urlMetaByUrl = computed<ReadonlyMap<string, HistoryUrlMeta>>((previous) => {
       const next = new Map<string, HistoryUrlMeta>();
       const register = (url?: string) => {
@@ -695,7 +694,7 @@ export default defineComponent({
     };
 
     watch([history, bookmarks], ([entries, bms]) => {
-      if (isInitialLoading.value) return;
+      if (!criteriaWatchersReady) return;
       let cancelled = false;
       onWatcherCleanup(() => {
         cancelled = true;
@@ -734,6 +733,16 @@ export default defineComponent({
       const matched = findMatchedBookmark(h);
       return matched ? matched.name : h.name;
     };
+
+    const {
+      criteriaHintByUrl,
+      resolvePending: resolvePendingCriteriaHints,
+      watchEntries: watchCriteriaHints,
+    } = useHistoryCriteriaHints({
+      version,
+      getHistoryName,
+      isReady: () => criteriaWatchersReady,
+    });
 
     const trimmedSearchQuery = computed(() => debouncedSearchQuery.value.trim());
 
@@ -775,39 +784,7 @@ export default defineComponent({
       });
     });
 
-    const resolvePendingCriteriaHints = async (
-      entries: readonly HistoryEntry[],
-      ids: ReadonlySet<string>,
-      isCancelled?: () => boolean,
-    ): Promise<void> => {
-      const pending: Array<{ url: string; displayName: string }> = [];
-      const seenUrls = new Set<string>();
-      for (const entry of entries) {
-        if (!ids.has(entry.id)) continue;
-        if (entry.url in criteriaHintByUrl || inFlightHintUrls.has(entry.url)) continue;
-        if (seenUrls.has(entry.url)) continue;
-        seenUrls.add(entry.url);
-        inFlightHintUrls.add(entry.url);
-        pending.push({ url: entry.url, displayName: getHistoryName(entry) });
-      }
-      if (pending.length === 0) return;
-
-      try {
-        const updates = await deriveHistoryCriteriaHintsBatch(pending, version);
-        if (!isUnmounted && !isCancelled?.()) Object.assign(criteriaHintByUrl, updates);
-      } finally {
-        for (const item of pending) inFlightHintUrls.delete(item.url);
-      }
-    };
-
-    watch([filteredHistory, disambiguationEntryIds], ([entries, ids]) => {
-      if (isInitialLoading.value) return;
-      let cancelled = false;
-      onWatcherCleanup(() => {
-        cancelled = true;
-      });
-      void resolvePendingCriteriaHints(entries, ids, () => cancelled);
-    });
+    watchCriteriaHints(filteredHistory, disambiguationEntryIds);
 
     // 單例預覽：點擊切換，同一時間只開一個（見 GLOSSARY.md「Search Preview」）
     const {
@@ -941,15 +918,22 @@ export default defineComponent({
       try {
         await Promise.allSettled([initialDomainRead, initialBookmarksRead]);
         if (isUnmounted) return;
-        await resolvePendingCriteriaKeys(history.value, bookmarks.value);
+        const initialHistory = history.value;
+        const initialBookmarks = bookmarks.value;
+        await resolvePendingCriteriaKeys(initialHistory, initialBookmarks);
         if (isUnmounted) return;
-        await Promise.allSettled([
-          prefPromise,
-          disambiguationEntryIds.value.size > 0
-            ? resolvePendingCriteriaHints(filteredHistory.value, disambiguationEntryIds.value)
-            : Promise.resolve(),
-        ]);
+        if (history.value !== initialHistory || bookmarks.value !== initialBookmarks) {
+          await resolvePendingCriteriaKeys(history.value, bookmarks.value);
+          if (isUnmounted) return;
+        }
+        const initialHints = resolvePendingCriteriaHints(
+          filteredHistory.value,
+          disambiguationEntryIds.value,
+        );
+        criteriaWatchersReady = true;
+        await Promise.allSettled([prefPromise, initialHints]);
       } finally {
+        criteriaWatchersReady = true;
         if (!isUnmounted) isInitialLoading.value = false;
       }
     });

@@ -28,11 +28,13 @@ import { SIDEBAR_LAYOUT_TRANSITION_MS } from '@/utils/sidebar-motion';
 import { getPoeVersion as detectPoeVersion, type PoeVersion } from '@/utils/trade-context';
 import {
   RESULT_FEATURE_KEYS,
+  createInitialSetupState,
   readResultFeatures,
-  type PageGuideDemoCursor,
-  type ResultFeatureFlags,
+  type PageGuideSetupState,
   type ResultFeatureKey,
 } from './page-guide-setup';
+
+export type { PageGuideSetupState };
 import {
   PAGE_GUIDE_TOUR_STEPS,
   type PageGuideDemoFocus,
@@ -120,25 +122,6 @@ export interface PageGuideSessionOptions {
   steps?: readonly PageGuideTourStep[];
 }
 
-export interface PageGuideSetupState {
-  readonly displayLocale: DisplayLocalePreference;
-  readonly marketTranslation: boolean;
-  readonly marketTranslationBilingual: boolean;
-  readonly marketTranslationResultBilingual: boolean;
-  readonly reloadRequired: boolean;
-  readonly sidebarPosition: SidebarPosition;
-  readonly fontSizeScale: number;
-  readonly compactDensity: boolean;
-  readonly enableTwoColumnLayout: boolean;
-  readonly enableAutoHideOfficialHeader: boolean;
-  readonly enablePureBackground: boolean;
-  readonly resultFeatures: ResultFeatureFlags;
-  readonly resultModHighlightStyle: ResultModHighlightStyle;
-  readonly resultModHighlightColor: ResultModHighlightColor;
-  readonly demoPlaying: boolean;
-  readonly demoCursor: PageGuideDemoCursor | null;
-}
-
 type ActiveDemoAction = Exclude<PageGuideDemoAction, 'restore'>;
 
 /** 需要先在官方頁面暫時補出元素的位置，對應要送出的示範動作 */
@@ -182,29 +165,6 @@ function defaultEnvironment(): PageGuideEnvironment {
     hostname: typeof window !== 'undefined' && window.location ? window.location.hostname : '',
     browserLocale: detectBrowserLocale(),
     browserLanguages: typeof navigator !== 'undefined' ? navigator.languages : undefined,
-  };
-}
-
-type MutableSetupState = { -readonly [K in keyof PageGuideSetupState]: PageGuideSetupState[K] };
-
-function createInitialSetupState(): MutableSetupState {
-  return {
-    displayLocale: DEFAULT_PREFERENCES.displayLocale,
-    marketTranslation: DEFAULT_PREFERENCES.marketTranslation,
-    marketTranslationBilingual: DEFAULT_PREFERENCES.marketTranslationBilingual,
-    marketTranslationResultBilingual: DEFAULT_PREFERENCES.marketTranslationResultBilingual,
-    reloadRequired: false,
-    sidebarPosition: DEFAULT_PREFERENCES.sidebarPosition,
-    fontSizeScale: DEFAULT_PREFERENCES.fontSizeScale,
-    compactDensity: DEFAULT_PREFERENCES.densityScale === 0.8,
-    enableTwoColumnLayout: DEFAULT_PREFERENCES.enableTwoColumnLayout,
-    enableAutoHideOfficialHeader: DEFAULT_PREFERENCES.enableAutoHideOfficialHeader,
-    enablePureBackground: DEFAULT_PREFERENCES.enablePureBackground,
-    resultFeatures: readResultFeatures(DEFAULT_PREFERENCES),
-    resultModHighlightStyle: DEFAULT_PREFERENCES.resultModHighlightStyle,
-    resultModHighlightColor: DEFAULT_PREFERENCES.resultModHighlightColor,
-    demoPlaying: false,
-    demoCursor: null,
   };
 }
 
@@ -745,10 +705,27 @@ export function createPageGuideSession(
 
   const roots = () => ({ page: document, sidebar: getSidebarRoot() });
 
+  const reconcileStaleDemo = (action: ActiveDemoAction) => {
+    if (
+      activeDemoAction === action ||
+      (action === 'show-filters' && activeDemoAction === 'add-stat-filter')
+    ) {
+      return;
+    }
+    const reopenFilters = activeDemoAction === 'show-filters';
+    activeDemoAction = null;
+    const currentToken = runToken;
+    void requestDemo('restore').then(() => {
+      if (reopenFilters && currentToken === runToken && !activeDemoAction) {
+        void requestDemoForToken('show-filters', currentToken);
+      }
+    });
+  };
+
   const requestDemoForToken = async (action: ActiveDemoAction, token: number): Promise<boolean> => {
     const ok = await requestDemo(action);
     if (token !== runToken) {
-      if (ok) void requestDemo('restore');
+      if (ok) reconcileStaleDemo(action);
       return false;
     }
     if (ok && (action === 'add-stat-filter' || !activeDemoAction)) activeDemoAction = action;
@@ -967,7 +944,7 @@ export function createPageGuideSession(
     const run = (async () => {
       const ok = await requestDemo('add-stat-filter');
       if (entry.token !== runToken) {
-        if (ok) void requestDemo('restore');
+        if (ok) reconcileStaleDemo('add-stat-filter');
         return false;
       }
       if (ok) {

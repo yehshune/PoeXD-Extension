@@ -1,13 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { effectScope, nextTick } from 'vue';
-
-async function flushPromises() {
-  for (let i = 0; i < 6; i += 1) {
-    await Promise.resolve();
-    await nextTick();
-  }
-}
+import { effectScope } from 'vue';
 import {
   createPageGuideSession,
   type PageGuideHost,
@@ -17,16 +10,7 @@ import { useMercenaryPicker } from '@/components/injected/mercenary/useMercenary
 import { createMercenaryCatalog, type MercenaryDataFile } from '@/utils/mercenary-data';
 import type { CriteriaOverlayFormSnapshot } from '@/utils/criteria-overlay';
 import type { PageGuideDemoAction } from '@/utils/cross-world-rpc';
-
-function deferred<T>() {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
-}
+import { deferred, flushPromises } from './helpers/async-race-helpers';
 
 function addVisibleElement(html: string): Element {
   const wrapper = document.createElement('div');
@@ -215,6 +199,57 @@ describe('usePageGuide async race hygiene (#66)', () => {
     restoreReq.resolve(true);
     await nextPromise;
     expect(session.state.stepId).toBe('plain-step');
+  });
+
+  it('does not tear down a newer step activeDemoAction when an earlier show-filters settles late', async () => {
+    const staleShowFilters = deferred<boolean>();
+    const actions: PageGuideDemoAction[] = [];
+    const host: PageGuideHost = {
+      getEnvironment: () => ({ hostname: 'www.pathofexile.com', browserLocale: 'zh-TW' }),
+      requestDemo: vi.fn(async (action) => {
+        actions.push(action);
+        if (action === 'show-filters') return staleShowFilters.promise;
+        if (action === 'add-stat-filter') {
+          const row = addVisibleElement('<div data-poexd-page-guide-demo="true"></div>');
+          row.appendChild(addVisibleElement('<span class="poexd-tier-trigger"></span>'));
+        }
+        return true;
+      }),
+      notify: vi.fn(),
+      wait: async () => {},
+      scrollIntoView: vi.fn(),
+      revealResults: vi.fn(),
+    };
+    const steps: PageGuideTourStep[] = [
+      {
+        id: 'layout',
+        needs: 'filters',
+        titleKey: 'pageGuide.tour.affixSelector.title',
+        bodyKey: 'pageGuide.tour.affixSelector.body',
+      },
+      {
+        id: 'tier',
+        targetId: 'tier-trigger',
+        titleKey: 'pageGuide.tour.tier.title',
+        bodyKey: 'pageGuide.tour.tier.body',
+      },
+    ];
+    const session = createPageGuideSession(host, { steps });
+
+    const step0 = session.startTour();
+    await flushPromises();
+    expect(actions).toEqual(['show-filters']);
+
+    // Jump to step 1 (add-stat-filter) which resolves quickly and establishes activeDemoAction
+    await session.nextStep();
+    expect(session.state.stepId).toBe('tier');
+    expect(actions).toEqual(['show-filters', 'add-stat-filter']);
+
+    // Earlier show-filters resolves late -> must NOT call restore and wipe out step 1's demo
+    staleShowFilters.resolve(true);
+    await step0;
+    await flushPromises();
+    expect(actions).toEqual(['show-filters', 'add-stat-filter']);
   });
 });
 

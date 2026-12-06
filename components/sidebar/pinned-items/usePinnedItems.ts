@@ -252,12 +252,14 @@ export function usePinnedItems() {
     reconcileSoldStates(fallback);
   }
 
+  const resolveTargetLeague = () =>
+    showAllLeagues.value || !currentLeague.value ? undefined : currentLeague.value;
+
   async function clearVisible() {
     if (disposed) return;
     const count = visibleItems.value.length;
     if (count === 0) return;
-    const activeLeague = currentLeague.value;
-    const league = showAllLeagues.value || !activeLeague ? undefined : activeLeague;
+    const league = resolveTargetLeague();
     const message = league
       ? t('pinnedItem.dialog.clearLeagueConfirm', { count, league })
       : t('pinnedItem.dialog.clearAllConfirm', { count });
@@ -276,9 +278,7 @@ export function usePinnedItems() {
 
   async function clearSold() {
     if (disposed) return;
-    const activeLeague = currentLeague.value;
-    const league = showAllLeagues.value || !activeLeague ? undefined : activeLeague;
-    const outcome = await client.clearSold(league);
+    const outcome = await client.clearSold(resolveTargetLeague());
     if (!disposed && !outcome.ok) notify(t('pinnedItem.toast.failed'), 'error');
   }
 
