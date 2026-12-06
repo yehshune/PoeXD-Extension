@@ -2,7 +2,7 @@
   <SidebarPane
     ref="sidebarPaneRef"
     class="bookmark-pane"
-    :class="{ 'is-dragging': isDragging }"
+    :class="{ 'is-dragging': isDragging, 'is-drag-armed': isDragArmed }"
     scroll-mode="external"
   >
     <template #fixed>
@@ -353,6 +353,7 @@ import {
   RefreshCw,
 } from '@lucide/vue';
 import { useDragTrash, type DragTrashSession } from './composables/useDragTrash';
+import { useDragArming } from './composables/useDragArming';
 import type { BookmarkGroup } from './bookmark-types';
 import { useBookmarkSortables, type BookmarkDragEntity } from './composables/useBookmarkSortables';
 import { getFolderDeleteImpact } from '@/utils/bookmark-folder-tree';
@@ -421,6 +422,7 @@ export default defineComponent({
   setup(props) {
     const sidebarPaneRef = ref<any>(null);
     const paneRoot = computed(() => (sidebarPaneRef.value?.$el as HTMLElement | null) ?? null);
+    const { isArmed: isDragArmed } = useDragArming(paneRoot);
     const version = getPoeVersion();
     const listRenderKey = ref(0);
     let isUnmounted = false;
@@ -510,6 +512,7 @@ export default defineComponent({
       isDragEnabled: tree.isBookmarkDragEnabled,
       collapsedGroupIds: tree.collapsedGroupIds,
       transientExpandedFolderIds: tree.transientExpandedFolderIds,
+      revealFolder: tree.revealFolder,
       syncSource: tree.sortableKey,
       isLoading: tree.isLoading,
     });
@@ -638,6 +641,7 @@ export default defineComponent({
       closePreview: preview.close,
       setTrashZoneRef,
       isDragging,
+      isDragArmed,
       isOverTrash,
       activeDragEntity,
       trashStyle,

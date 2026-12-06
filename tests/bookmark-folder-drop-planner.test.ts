@@ -290,6 +290,32 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
       expect(plan).toBeNull();
     });
 
+    it('decides the first-child no-op from the rendered child order (ties by order)', () => {
+      // 兩個子資料夾 order 相同：畫面上 tie-a 在前、tie-b 在後。拖曳 tie-b 時停在 parent 下緣
+      // 是「tie-a 之前」，屬於真正的移動，不可當成放回原位
+      const folders: BookmarkGroup[] = [
+        { id: 'parent', name: 'P', order: 0 },
+        { id: 'tie-a', name: 'A', order: 0, parentId: 'parent' },
+        { id: 'tie-b', name: 'B', order: 0, parentId: 'parent' },
+      ];
+      const cards = [makeCard('parent', 0, 0, 40), makeCard('tie-a', 1, 48, 40)];
+      const fromSecond = createFolderDropSession(folders, 'tie-b').plan({
+        pointer: { x: 100, y: 38 },
+        hitFolderId: 'parent',
+        cards,
+        collapsedFolderIds: new Set(),
+      });
+      expect(fromSecond?.dropIntent).toEqual({ targetFolderId: 'tie-a', position: 'before' });
+
+      const fromFirst = createFolderDropSession(folders, 'tie-a').plan({
+        pointer: { x: 100, y: 38 },
+        hitFolderId: 'parent',
+        cards: [makeCard('parent', 0, 0, 40), makeCard('tie-b', 1, 96, 40)],
+        collapsedFolderIds: new Set(),
+      });
+      expect(fromFirst).toBeNull();
+    });
+
     it('still places after the last visible descendant at the deepest level', () => {
       const session = createFolderDropSession(sampleFolders, 'root-3');
       // child-1-2 沒有子資料夾：下緣仍是 child-1-2 之後，插入線在它底部

@@ -6,7 +6,11 @@
  * 遠離視窗的目標暫時停用 droppable，捲動接近時再啟用，讓拖曳成本只與畫面上的數量相關。
  */
 export interface DropTargetWindow {
-  /** 開始追蹤元素；尚未收到第一次回報前視為在視窗附近。 */
+  /**
+   * 開始追蹤元素。尚未收到第一次回報前視為遠離（IntersectionObserver 必定替每個新目標送出初始回報，
+   * 附近的會在下一個影格啟用）；若先當成附近，重建清單後立刻拖曳時數百個目標都會參與碰撞偵測。
+   * 環境沒有 IntersectionObserver 時一律視為附近。
+   */
   observe: (element: Element) => void;
   unobserve: (element: Element) => void;
   isNear: (element: Element) => boolean;
@@ -55,7 +59,10 @@ export function createDropTargetWindow(options: DropTargetWindowOptions): DropTa
     observe(element) {
       if (observed.has(element)) return;
       observed.add(element);
-      ensureObserver()?.observe(element);
+      const io = ensureObserver();
+      if (!io) return;
+      far.add(element);
+      io.observe(element);
     },
     unobserve(element) {
       if (!observed.delete(element)) return;

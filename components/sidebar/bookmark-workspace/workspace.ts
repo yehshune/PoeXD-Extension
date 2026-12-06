@@ -653,6 +653,7 @@ export function createBookmarkWorkspace(
       getFolderPath,
       isGroupCollapsed,
       toggleGroupCollapse: collapse.toggleGroupCollapse,
+      revealFolder: collapse.reveal,
       isAllCollapsed: collapse.isAllCollapsed,
       toggleExpandAll: collapse.toggleExpandAll,
       expandAll: collapse.expandAll,

@@ -10,6 +10,7 @@ import {
 import {
   createHoverExpand,
   resolveEffectiveCollapsedIds,
+  resolveTransientFoldersToKeep,
 } from '@/components/sidebar/composables/bookmark-hover-expand';
 import { isSortable } from '@dnd-kit/dom/sortable';
 import {
@@ -215,6 +216,65 @@ describe('folder drag chip', () => {
     document.body.innerHTML = '';
   });
 
+  it('keeps a hover-expanded folder open after a bookmark is dropped into it', async () => {
+    const container = document.createElement('div');
+    const accordion = document.createElement('div');
+    accordion.className = 'bookmark-accordion-list';
+    container.appendChild(accordion);
+    const open = createFolder('g1', ['b1', 'b2']);
+    const collapsed = createFolder('g2', null);
+    accordion.append(open.folderEl, collapsed.folderEl);
+    document.body.appendChild(container);
+
+    const collapsedGroupIds = ref(new Set(['g2']));
+    const transientExpandedFolderIds = ref(new Set<string>());
+    const hit: Element | null = collapsed.header;
+    // 放下當下，暫時展開仍在：先正式展開才收回暫時展開，資料夾不會閃一下收合
+    const revealFolder = vi.fn(async (folderId: string) => {
+      expect(transientExpandedFolderIds.value.has(folderId)).toBe(true);
+      collapsedGroupIds.value = new Set(
+        [...collapsedGroupIds.value].filter((id) => id !== folderId),
+      );
+    });
+    const controller = useBookmarkSortables({
+      bookmarks: ref([]),
+      groups: ref([
+        { id: 'g1', name: 'G1', order: 0 },
+        { id: 'g2', name: 'G2', order: 1 },
+      ]),
+      listRenderKey: ref(0),
+      isDragging: ref(false),
+      isOverTrash: ref(false),
+      beginDrag: vi.fn(),
+      endDrag: vi.fn(),
+      execute: vi.fn(async () => true),
+      containerRef: ref(container),
+      collapsedGroupIds,
+      transientExpandedFolderIds,
+      onTransientExpand: (folderId) => {
+        if (folderId === 'g2') collapsed.folderEl.appendChild(createWrapper('g2', []));
+      },
+      revealFolder,
+      elementFromPoint: () => hit,
+    });
+    await controller.init();
+
+    vi.useFakeTimers();
+    await startDnd(controller.manager, bookmarkDragId('b2'));
+    moveDnd(controller.manager, { x: 60, y: 140 });
+    await flushDndTicks();
+    vi.advanceTimersByTime(500);
+    await flushDndTicks();
+    // dnd-kit 把佔位列搬進 g2 的清單容器
+    const source = controller.manager.registry.draggables.get(bookmarkDragId('b2')) ?? null;
+    if (isSortable(source)) source.sortable.group = 'g2';
+
+    await stopDnd(controller.manager);
+    expect(revealFolder).toHaveBeenCalledWith('g2');
+    expect(collapsedGroupIds.value.has('g2')).toBe(false);
+    controller.dispose();
+  });
+
   it('offsets the dragged folder to the lower right of the pointer and clears it afterwards', async () => {
     const container = document.createElement('div');
     const accordion = document.createElement('div');
@@ -248,5 +308,45 @@ describe('folder drag chip', () => {
     expect(folder.folderEl.style.getPropertyValue('--pxd-folder-drag-shift-x')).toBe('');
     expect(folder.folderEl.style.getPropertyValue('--pxd-folder-drag-shift-y')).toBe('');
     controller.dispose();
+  });
+});
+
+describe('resolveTransientFoldersToKeep', () => {
+  const groups = [
+    { id: 'root' },
+    { id: 'mid', parentId: 'root' },
+    { id: 'leaf', parentId: 'mid' },
+    { id: 'other' },
+  ];
+
+  it('keeps the target folder and its hover-expanded ancestors', () => {
+    expect(
+      resolveTransientFoldersToKeep(groups, new Set(['root', 'leaf', 'other']), {
+        kind: 'bookmark',
+        targetGroupId: 'leaf',
+      }),
+    ).toEqual(['leaf', 'root']);
+  });
+
+  it('keeps the parent for a folder placed before or after a child, and the target for inside', () => {
+    const transient = new Set(['mid', 'leaf']);
+    expect(
+      resolveTransientFoldersToKeep(groups, transient, {
+        kind: 'folder',
+        intent: { targetFolderId: 'leaf', position: 'before' },
+      }),
+    ).toEqual(['mid']);
+    expect(
+      resolveTransientFoldersToKeep(groups, transient, {
+        kind: 'folder',
+        intent: { targetFolderId: 'leaf', position: 'inside' },
+      }),
+    ).toEqual(['leaf', 'mid']);
+    expect(
+      resolveTransientFoldersToKeep(groups, new Set(), {
+        kind: 'bookmark',
+        targetGroupId: 'leaf',
+      }),
+    ).toEqual([]);
   });
 });

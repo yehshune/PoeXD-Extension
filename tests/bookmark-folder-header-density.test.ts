@@ -220,7 +220,7 @@ describe('Bookmark Folder Header & Density Ownership Contracts', () => {
         /\.bookmark-pane\.is-dragging \.group-actions\s*\{\s*display: none !important;/,
       );
       expect(compiled).not.toMatch(/\.bookmark-pane\.is-dragging\s*\{/);
-      expect(paneSource).toContain(':class="{ \'is-dragging\': isDragging }"');
+      expect(paneSource).toMatch(/:class="\{ 'is-dragging': isDragging\b/);
     });
 
     it('uses flex-flow transparent actions for group-actions without focus-within trigger or fake overlay bg', () => {

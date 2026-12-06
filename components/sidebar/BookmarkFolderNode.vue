@@ -567,13 +567,18 @@ export default defineComponent({
 
 <style scoped>
 /*
- * 畫面外的資料夾卡片跳過排版與繪製：拖曳開始插入佔位元素時，只需重排視窗附近的卡片，
+ * 拖曳中畫面外的資料夾卡片跳過排版與繪製：拖曳開始插入佔位元素時，只需重排視窗附近的卡片，
  * 不必重排整棵書籤樹（數百個資料夾時差距達數十毫秒）。
+ * 只在拖曳中（含按下可拖曳元素、尚未啟動的預備階段，見 useDragArming）套用：平時每張卡片都正常排版，瀏覽器記住實際高度（contain-intrinsic-size: auto），
+ * 拖曳時跳過的卡片沿用記住的高度，捲動高度與位置不會被 120px 的估計值扭曲。
  * 顯示插入線時不套用：content-visibility 附帶的繪製限制會裁掉畫在卡片外的 ::before／::after。
  */
-.group-container:not(.drop-indicator-before, .drop-indicator-after) {
-  content-visibility: auto;
+.group-container {
   contain-intrinsic-size: auto 120px;
+}
+.bookmark-pane:is(.is-dragging, .is-drag-armed)
+  .group-container:not(.drop-indicator-before, .drop-indicator-after) {
+  content-visibility: auto;
 }
 
 /*

@@ -1,4 +1,5 @@
 import type { Ref } from 'vue';
+import type { FolderDropIntent } from '@/utils/bookmark-folder-tree';
 
 export const HOVER_EXPAND_DELAY_MS = 500;
 
@@ -53,4 +54,35 @@ export function resolveEffectiveCollapsedIds(
     if (!transientIds.has(id)) effective.add(id);
   }
   return effective;
+}
+
+export type CompletedDrop =
+  | { kind: 'bookmark'; targetGroupId: string }
+  | { kind: 'folder'; intent: FolderDropIntent };
+
+/**
+ * 放下的項目所在的資料夾及其祖先中，屬於本次拖曳暫時展開的那些。
+ * 拖曳結束會收回暫時展開；這些資料夾要改成正式展開，否則剛放進去的項目立刻被收起來看不到。
+ */
+export function resolveTransientFoldersToKeep(
+  groups: readonly { id: string; parentId?: string }[],
+  transientIds: ReadonlySet<string>,
+  drop: CompletedDrop,
+): string[] {
+  if (transientIds.size === 0) return [];
+  const parentOf = new Map(groups.map((group) => [group.id, group.parentId]));
+  let folderId: string | undefined =
+    drop.kind === 'bookmark'
+      ? drop.targetGroupId
+      : drop.intent.position === 'inside'
+        ? drop.intent.targetFolderId
+        : parentOf.get(drop.intent.targetFolderId);
+  const keep: string[] = [];
+  const visited = new Set<string>();
+  while (folderId && !visited.has(folderId)) {
+    visited.add(folderId);
+    if (transientIds.has(folderId)) keep.push(folderId);
+    folderId = parentOf.get(folderId);
+  }
+  return keep;
 }

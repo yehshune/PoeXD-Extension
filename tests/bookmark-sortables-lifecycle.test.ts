@@ -312,10 +312,18 @@ describe('bookmark Sortable drag lifecycle', () => {
       });
       await controller.init();
 
-      const farRow = wrappers.get('group-1')!.querySelector('[data-id="far"]')!;
-      windowObserver().callback([{ target: farRow, isIntersecting: false }]);
-
       const { registry } = controller.manager;
+      // 第一次回報前一律視為遠離：重建後立刻拖曳時不讓所有目標參與碰撞偵測
+      expect(registry.droppables.get(bookmarkDragId('near'))?.disabled).toBe(true);
+      expect(registry.droppables.get(bookmarkDragId('far'))?.disabled).toBe(true);
+
+      const nearRow = wrappers.get('group-1')!.querySelector('[data-id="near"]')!;
+      const farRow = wrappers.get('group-1')!.querySelector('[data-id="far"]')!;
+      windowObserver().callback([
+        { target: nearRow, isIntersecting: true },
+        { target: farRow, isIntersecting: false },
+      ]);
+
       expect(registry.droppables.get(bookmarkDragId('far'))?.disabled).toBe(true);
       expect(registry.draggables.get(bookmarkDragId('far'))?.disabled).toBe(false);
       expect(registry.droppables.get(bookmarkDragId('near'))?.disabled).toBe(false);

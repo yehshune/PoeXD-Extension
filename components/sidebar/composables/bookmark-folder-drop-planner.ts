@@ -119,14 +119,6 @@ function resolveGapTarget(
   return null;
 }
 
-function firstChildId(folders: readonly BookmarkGroup[], parentId: string): string | undefined {
-  let first: BookmarkGroup | undefined;
-  for (const folder of folders) {
-    if (folder.parentId === parentId && (!first || folder.order < first.order)) first = folder;
-  }
-  return first?.id;
-}
-
 function classifyVerticalZone(
   card: FolderCardGeometry,
   pointerY: number,
@@ -164,6 +156,8 @@ export function createFolderDropSession(
 
   let cachedVisibleKey: string | null = null;
   let cachedVisibleFolders: readonly VisibleFolderItem[] = [];
+  /** 含被拖曳資料夾的可見順序（和畫面一致），判斷它是否就排在某張卡片正下方 */
+  let cachedRenderedFolders: readonly VisibleFolderItem[] = [];
 
   const getCachedVisibleFolders = (
     collapsedFolderIds: ReadonlySet<string>,
@@ -175,6 +169,7 @@ export function createFolderDropSession(
         collapsedFolderIds,
         draggedFolderId,
       );
+      cachedRenderedFolders = getVisibleFlattenedFolders(folders, collapsedFolderIds);
       cachedVisibleKey = key;
     }
     return cachedVisibleFolders;
@@ -226,7 +221,8 @@ export function createFolderDropSession(
     ) {
       // 被拖曳的資料夾本來就是第一個子資料夾：放回原位等於沒移動，它的佔位隔在中間，
       // 插入線若畫在下一個子資料夾上會遠離指標
-      if (firstChildId(folders, targetFolderId) === draggedFolderId) return null;
+      const renderedIndex = cachedRenderedFolders.findIndex((f) => f.id === targetFolderId);
+      if (cachedRenderedFolders[renderedIndex + 1]?.id === draggedFolderId) return null;
       targetIndex += 1;
       dropPosition = 'before';
     }

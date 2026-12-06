@@ -11,6 +11,7 @@ import {
   AutoScroller,
   Cursor,
   DragDropManager,
+  type Draggable,
   Feedback,
   PointerActivationConstraints,
   PreventSelection,
@@ -41,9 +42,17 @@ import {
   restoreToDragOriginSlot,
   type DragOriginSlot,
 } from './drag-origin-slot';
-import { createBookmarkDragRegistry } from './bookmark-drag-registry';
+import {
+  createBookmarkDragRegistry,
+  isBookmarkDragData,
+  isBookmarkWrapperData,
+} from './bookmark-drag-registry';
 import { createFolderDropIndicator } from './bookmark-folder-drop-indicator';
-import { createHoverExpand, resolveEffectiveCollapsedIds } from './bookmark-hover-expand';
+import {
+  createHoverExpand,
+  resolveEffectiveCollapsedIds,
+  resolveTransientFoldersToKeep,
+} from './bookmark-hover-expand';
 import { createCrossFolderFlip } from './bookmark-drag-flip';
 import { applyFolderDragChipOffset, clearFolderDragChipOffset } from './folder-drag-chip';
 
@@ -57,26 +66,6 @@ export type BookmarkDragKind = 'folder' | 'bookmark';
 export interface BookmarkDragEntity {
   kind: BookmarkDragKind;
   id: string;
-}
-
-type BookmarkDragData =
-  | { kind: 'bookmark'; bookmarkId: string; groupId: string }
-  | { kind: 'folder'; folderId: string };
-
-interface BookmarkWrapperData {
-  kind: 'bookmark-wrapper';
-  groupId: string;
-}
-
-function isBookmarkDragData(data: unknown): data is BookmarkDragData {
-  if (!data || typeof data !== 'object' || !('kind' in data)) return false;
-  const kind = (data as { kind?: unknown }).kind;
-  return kind === 'bookmark' || kind === 'folder';
-}
-
-function isBookmarkWrapperData(data: unknown): data is BookmarkWrapperData {
-  if (!data || typeof data !== 'object' || !('kind' in data)) return false;
-  return (data as { kind?: unknown }).kind === 'bookmark-wrapper';
 }
 
 export const FOLDER_DRAG_HANDLE_SELECTOR = '.folder-drag-handle';
@@ -98,6 +87,8 @@ export interface BookmarkSortableOptions {
   collapsedGroupIds?: Readonly<Ref<ReadonlySet<string>>>;
   transientExpandedFolderIds?: Ref<Set<string>>;
   onTransientExpand?: (folderId: string) => void;
+  /** 將資料夾設為展開並寫入；放進拖曳中暫時展開的資料夾後用來保持展開 */
+  revealFolder?: (folderId: string) => Promise<void>;
   indentationWidth?: number;
   /** Workspace 樹狀態簽章；變動時自動同步拖曳實體，拖曳中延後到拖曳結束。 */
   syncSource?: Readonly<Ref<string>>;
@@ -402,34 +393,29 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     });
   };
 
-  const moveBookmarkIntoWrapper = (
-    sourceSortable: Sortable,
-    targetGroupId: string,
-    wrapperEl: HTMLElement,
-  ) => {
-    const placeholderEl = sourceSortable.element as HTMLElement | undefined;
-    if (!placeholderEl) return;
-    const oldGroupId = sourceSortable.group != null ? String(sourceSortable.group) : undefined;
-    if (oldGroupId === targetGroupId) return;
-
-    // 僅搬移佔位框進目標容器（含空資料夾或無直屬書籤的父資料夾）
-    wrapperEl.appendChild(placeholderEl);
-
-    if (oldGroupId) {
-      const remainingOld = Array.from(registry.sortables())
-        .filter((s) => s !== sourceSortable && String(s.group) === oldGroupId)
-        .sort((a, b) => a.index - b.index);
-      remainingOld.forEach((s, idx) => {
-        s.index = idx;
+  /** 放進暫時展開的資料夾：在收回暫時展開前改成正式展開，同一個 tick 內切換，不會閃一下收合 */
+  const keepDropTargetExpanded = (origin: ActiveDragOrigin, source: Draggable | null) => {
+    const intent = dropIndicator.intent;
+    const drop =
+      origin.kind === 'folder'
+        ? intent && { kind: 'folder' as const, intent }
+        : {
+            kind: 'bookmark' as const,
+            targetGroupId:
+              isSortable(source) && source.group != null
+                ? String(source.group)
+                : origin.sourceGroupId,
+          };
+    if (!drop || !options.revealFolder) return;
+    for (const id of resolveTransientFoldersToKeep(
+      options.groups.value,
+      transientIds.value,
+      drop,
+    )) {
+      options.revealFolder(id).catch((error: unknown) => {
+        console.error('[PoeXD] 無法保存資料夾展開狀態:', error);
       });
     }
-
-    const existingTarget = Array.from(registry.sortables()).filter(
-      (s) => s !== sourceSortable && String(s.group) === targetGroupId,
-    );
-    sourceSortable.group = targetGroupId;
-    sourceSortable.index = existingTarget.length;
-    void manager.actions.setDropTarget(sourceSortable.id);
   };
 
   const unsubDragStart = manager.monitor.addEventListener('dragstart', (event) => {
@@ -530,7 +516,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
       const targetGroupId = target.data.groupId;
       const wrapperEl = target.element as HTMLElement | undefined;
       if (targetGroupId && wrapperEl) {
-        moveBookmarkIntoWrapper(source.sortable, targetGroupId, wrapperEl);
+        registry.moveBookmarkIntoWrapper(source.sortable, targetGroupId, wrapperEl);
       }
     }
   });
@@ -591,6 +577,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
       }
     }
 
+    if (origin && !canceled && !droppedOverTrash) keepDropTargetExpanded(origin, source);
     cleanupDragState();
 
     // 若本次結束保留了 dropAnimation，在 Feedback 移除 data-dnd-dragging 回到 idle 後補跑一次 init 同步索引

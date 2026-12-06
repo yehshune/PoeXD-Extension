@@ -9,6 +9,26 @@ export const folderDragId = (folderId: string) => `folder:${folderId}`;
 
 const WRAPPER_COLLISION_PRIORITY_LOW = 1;
 
+export type BookmarkDragData =
+  | { kind: 'bookmark'; bookmarkId: string; groupId: string }
+  | { kind: 'folder'; folderId: string };
+
+export interface BookmarkWrapperData {
+  kind: 'bookmark-wrapper';
+  groupId: string;
+}
+
+export function isBookmarkDragData(data: unknown): data is BookmarkDragData {
+  if (!data || typeof data !== 'object' || !('kind' in data)) return false;
+  const kind = (data as { kind?: unknown }).kind;
+  return kind === 'bookmark' || kind === 'folder';
+}
+
+export function isBookmarkWrapperData(data: unknown): data is BookmarkWrapperData {
+  if (!data || typeof data !== 'object' || !('kind' in data)) return false;
+  return (data as { kind?: unknown }).kind === 'bookmark-wrapper';
+}
+
 export interface BookmarkDragRegistryOptions {
   manager: DragDropManager;
   resolveScrollRoot: () => Element | null;
@@ -24,8 +44,12 @@ export interface BookmarkDragRegistry {
    * 不更動既有實體的索引，避免干擾 dnd-kit 的樂觀排序。
    */
   registerNewDropTargets: (container: ParentNode) => void;
-  /** 目前註冊的書籤 Sortable（跨資料夾搬移佔位列時重新編排索引用） */
-  sortables: () => IterableIterator<Sortable>;
+  /** 書籤拖到另一個資料夾的清單容器（含空資料夾）：把佔位列搬進去並重新編排兩邊的索引 */
+  moveBookmarkIntoWrapper: (
+    sourceSortable: Sortable,
+    targetGroupId: string,
+    wrapperEl: HTMLElement,
+  ) => void;
   /** 拖曳中的佔位位置動畫只處理捲動視窗附近的元素 */
   isNear: (element: Element) => boolean;
   observe: (element: Element) => void;
@@ -76,6 +100,8 @@ export function createBookmarkDragRegistry(
   });
 
   const createWrapperDroppable = (wrapperEl: HTMLElement, groupId: string) => {
+    // 先開始追蹤再讀停用狀態：尚未收到第一次回報前視為遠離
+    dropWindow.observe(wrapperEl);
     const droppable = new Droppable(
       {
         id: wrapperDropId(groupId),
@@ -89,7 +115,6 @@ export function createBookmarkDragRegistry(
     );
     droppable.register();
     wrapperDroppableMap.set(wrapperEl, droppable);
-    dropWindow.observe(wrapperEl);
   };
 
   const createBookmarkSortable = (
@@ -98,6 +123,7 @@ export function createBookmarkDragRegistry(
     groupId: string,
     index: number,
   ) => {
+    dropWindow.observe(rowEl);
     const sortable = new Sortable(
       {
         id: bookmarkDragId(bookmarkId),
@@ -114,7 +140,6 @@ export function createBookmarkDragRegistry(
     );
     sortable.register();
     bookmarkSortableMap.set(rowEl, sortable);
-    dropWindow.observe(rowEl);
   };
 
   const syncFolders = (container: ParentNode) => {
@@ -222,6 +247,36 @@ export function createBookmarkDragRegistry(
     }
   };
 
+  const moveBookmarkIntoWrapper = (
+    sourceSortable: Sortable,
+    targetGroupId: string,
+    wrapperEl: HTMLElement,
+  ) => {
+    const placeholderEl = sourceSortable.element as HTMLElement | undefined;
+    if (!placeholderEl) return;
+    const oldGroupId = sourceSortable.group != null ? String(sourceSortable.group) : undefined;
+    if (oldGroupId === targetGroupId) return;
+
+    // 僅搬移佔位框進目標容器（含空資料夾或無直屬書籤的父資料夾）
+    wrapperEl.appendChild(placeholderEl);
+
+    if (oldGroupId) {
+      const remainingOld = Array.from(bookmarkSortableMap.values())
+        .filter((s) => s !== sourceSortable && String(s.group) === oldGroupId)
+        .sort((a, b) => a.index - b.index);
+      remainingOld.forEach((s, idx) => {
+        s.index = idx;
+      });
+    }
+
+    const existingTarget = Array.from(bookmarkSortableMap.values()).filter(
+      (s) => s !== sourceSortable && String(s.group) === targetGroupId,
+    );
+    sourceSortable.group = targetGroupId;
+    sourceSortable.index = existingTarget.length;
+    void manager.actions.setDropTarget(sourceSortable.id);
+  };
+
   const clear = () => {
     for (const [el, draggable] of folderDraggableMap.entries()) {
       dropWindow.unobserve(el);
@@ -243,7 +298,7 @@ export function createBookmarkDragRegistry(
   return {
     sync,
     registerNewDropTargets,
-    sortables: () => bookmarkSortableMap.values(),
+    moveBookmarkIntoWrapper,
     isNear: (element) => dropWindow.isNear(element),
     observe: (element) => dropWindow.observe(element),
     clear,

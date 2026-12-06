@@ -40,28 +40,33 @@ describe('createDropTargetWindow', () => {
     (globalThis as { IntersectionObserver: unknown }).IntersectionObserver = original;
   });
 
-  it('treats elements as near until the observer reports otherwise, and notifies only on change', () => {
+  it('treats new elements as far until the first report, and notifies only on change', () => {
     const root = document.createElement('div');
     const row = document.createElement('div');
+    const offscreen = document.createElement('div');
     const onChange = vi.fn();
     const window = createDropTargetWindow({ resolveRoot: () => root, onChange });
 
     window.observe(row);
+    window.observe(offscreen);
     const [observer] = FakeIntersectionObserver.instances;
     expect(observer.init.root).toBe(root);
     expect(observer.init.rootMargin).toBe('600px 0px 600px 0px');
-    expect(window.isNear(row)).toBe(true);
+    // 重建清單後立刻拖曳：還沒收到回報的目標不可全部參與碰撞偵測
+    expect(window.isNear(row)).toBe(false);
+    expect(window.isNear(offscreen)).toBe(false);
 
+    // 初始回報：附近的啟用，遠離的維持停用且不通知
     observer.report(row, true);
-    expect(onChange).not.toHaveBeenCalled();
+    observer.report(offscreen, false);
+    expect(window.isNear(row)).toBe(true);
+    expect(window.isNear(offscreen)).toBe(false);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith(row, true);
 
     observer.report(row, false);
     expect(window.isNear(row)).toBe(false);
     expect(onChange).toHaveBeenLastCalledWith(row, false);
-
-    observer.report(row, true);
-    expect(window.isNear(row)).toBe(true);
-    expect(onChange).toHaveBeenLastCalledWith(row, true);
     expect(onChange).toHaveBeenCalledTimes(2);
   });
 
