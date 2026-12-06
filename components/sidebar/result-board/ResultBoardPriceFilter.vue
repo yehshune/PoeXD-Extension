@@ -3,7 +3,7 @@
  * 看板物品清單的價格區間：工具列上的按鈕開啟彈出面板輸入最低／最高價（以主要通貨計）。
  * 有設定時按鈕高亮（看板另在工具列下方顯示可一鍵清除的標籤），平常不佔清單上方的高度。
  */
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 import { Coins, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,35 +12,31 @@ import { t } from '@/utils/i18n';
 import type { CurrencyDisplay } from '@/utils/result-board/board-session';
 import { parseBound } from './useResultBoard';
 
-const props = defineProps<{
-  min: string;
-  max: string;
+const min = defineModel<string>('min', { required: true });
+const max = defineModel<string>('max', { required: true });
+
+const { currency, currencyCode } = defineProps<{
   /** 主要通貨（顯示在輸入框旁） */
   currency?: CurrencyDisplay;
   currencyCode?: string;
 }>();
 
-const emit = defineEmits<{
-  'update:min': [value: string];
-  'update:max': [value: string];
-}>();
-
-const open = ref(false);
-const minInputRef = ref<InstanceType<typeof Input> | null>(null);
+const open = shallowRef(false);
+const minInputRef = useTemplateRef<InstanceType<typeof Input>>('minInput');
 
 const isActive = computed(
-  () => parseBound(props.min) !== undefined || parseBound(props.max) !== undefined,
+  () => parseBound(min.value) !== undefined || parseBound(max.value) !== undefined,
 );
 
 function clear(): void {
-  emit('update:min', '');
-  emit('update:max', '');
+  min.value = '';
+  max.value = '';
 }
 
 watch(open, async (isOpen) => {
   if (!isOpen) return;
   await nextTick();
-  (minInputRef.value?.$el as HTMLInputElement | undefined)?.focus?.();
+  minInputRef.value?.focus();
 });
 </script>
 
@@ -70,14 +66,14 @@ watch(open, async (isOpen) => {
       <span class="font-medium text-foreground">{{ t('resultBoard.filter.priceRange') }}</span>
       <div class="flex items-center gap-[var(--pxd-space-xs)]">
         <Input
-          ref="minInputRef"
+          ref="minInput"
           :model-value="min"
           size="sm"
           inputmode="decimal"
           class="w-[5.2em] tabular-nums"
           :placeholder="t('resultBoard.filter.priceMin')"
           data-board-price-min
-          @update:model-value="emit('update:min', String($event))"
+          @update:model-value="min = String($event)"
         />
         <span class="text-muted-foreground">–</span>
         <Input
@@ -87,7 +83,7 @@ watch(open, async (isOpen) => {
           class="w-[5.2em] tabular-nums"
           :placeholder="t('resultBoard.filter.priceMax')"
           data-board-price-max
-          @update:model-value="emit('update:max', String($event))"
+          @update:model-value="max = String($event)"
         />
         <img
           v-if="currency?.icon"

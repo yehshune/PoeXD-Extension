@@ -127,6 +127,13 @@ export class ResultBoardRuntime {
       markVisited: (id) => this.session.markVisited(id),
       markSold: (id) => this.session.markSold(id),
     });
+    const { searchId, startedAt } = this.session.getState();
+    this.observedSearch = { searchId, startedAt };
+    // session 與 filters 同屬這個 runtime 實例：跨搜尋重設由 runtime 單一負責，避免各視圖重複重設
+    this.session.subscribe((state) => {
+      this.travelController.syncMarks(state.marks);
+      this.handleSearchChange(state);
+    });
   }
 
   isEnabled(): boolean {
@@ -299,13 +306,7 @@ export class ResultBoardRuntime {
         this.dom.ensureGoneObserver();
         this.scheduleCurrencyScan();
       }),
-      this.session.subscribe((state) => {
-        this.travelController.syncMarks(state.marks);
-        this.handleSearchChange(state);
-      }),
     ];
-    const { searchId, startedAt } = this.session.getState();
-    this.observedSearch = { searchId, startedAt };
     this.doc.addEventListener('click', this.travelController.handleDocumentClick, true);
     this.cleanups.push(() =>
       this.doc.removeEventListener('click', this.travelController.handleDocumentClick, true),

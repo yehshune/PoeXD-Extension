@@ -8,16 +8,27 @@ import {
   computed,
   createApp,
   effectScope,
-  h,
+  readonly,
+  shallowReadonly,
   shallowRef,
   watch,
   type App,
   type ComputedRef,
 } from 'vue';
-import { ConfigProvider } from 'reka-ui';
-import OfficialSecondaryFilterPopover from '@/components/result-board-overlay/OfficialSecondaryFilterPopover.vue';
-import OfficialSellerCountPopover from '@/components/result-board-overlay/OfficialSellerCountPopover.vue';
+import OfficialQuickFilterHost from '@/components/result-board-overlay/OfficialQuickFilterHost.vue';
+import {
+  QUICK_FILTER_OVERLAY_KEY,
+  type OfficialSecondaryPopoverView,
+  type OfficialSellerCountPopoverView,
+  type QuickFilterOverlayContext,
+} from '@/components/result-board-overlay/quick-filter-overlay-context';
+import { useCurrencyRates } from '@/components/sidebar/composables/useCurrencyRates';
+import {
+  DEFAULT_SEARCH_DEBOUNCE_MS,
+  useDebouncedRef,
+} from '@/components/sidebar/composables/useDebouncedSearch';
 import { currencyDisplayOf } from '@/components/sidebar/result-board/result-board-format';
+import { useTradeModDictionary } from '@/components/sidebar/result-board/useTradeModDictionary';
 import { applyThemeToHost, type ThemeOverridesInput } from '@/lib/theme/theme-runtime';
 import { DEFAULT_THEME_ID } from '@/lib/theme/theme-contract';
 import { LAYOUT_TOKENS, scaleGeometryPx, syncUiRuntimeTokens } from '@/lib/tokens';
@@ -27,8 +38,10 @@ import { countActiveSecondaryFilters } from '@/utils/result-board/board-filter-s
 import {
   parsePriceBound,
   projectBoardView,
+  readBoardFilterCapabilities,
   type BoardModQuickFilter,
   type BoardModTierCap,
+  type BoardViewProjection,
 } from '@/utils/result-board/board-projection';
 import {
   buildBoardEntrySearchLines,
@@ -40,7 +53,6 @@ import {
 } from '@/utils/sidebar-viewport-insets';
 import { isSimilarBatchActive, subscribeSimilarBatchActive } from '@/utils/similar-search-ids';
 import type { PoeVersion } from '@/utils/trade-context';
-import { isPriceConversionSupported } from '@/utils/trade-realms';
 import { loadTradeDictionaries, translateStatLines } from '@/utils/trade-stat-dictionary';
 import { fetchCurrencyRates } from './result-enhancement-host-port';
 import type { QuickFilterKind, ResultBoardRuntime } from './result-board-runtime';
@@ -123,6 +135,8 @@ export interface MountResultBoardQuickFilterHostInput {
   doc?: Document;
   loadRates?: (version: PoeVersion, league: string) => Promise<CurrencyRateSnapshot | undefined>;
   loadDictionaries?: (version: PoeVersion) => Promise<void>;
+  /** 關鍵字與詞綴搜尋防抖延遲（ms，預設與側邊欄一致為 150ms） */
+  searchDebounceMs?: number;
 }
 
 export function mountResultBoardQuickFilterHost(
@@ -133,22 +147,17 @@ export function mountResultBoardQuickFilterHost(
   const win = doc.defaultView ?? window;
   const loadRates = input.loadRates ?? fetchCurrencyRates;
   const loadDictionaries = input.loadDictionaries ?? loadTradeDictionaries;
+  const searchDebounceMs = input.searchDebounceMs ?? DEFAULT_SEARCH_DEBOUNCE_MS;
 
   const scope = effectScope();
 
   let disposed = false;
   let mounted: MountedOverlay | null = null;
   let appearance: ResultBoardQuickFilterAppearance = {};
-  let loadedRatesLeague: string | undefined;
-  let loadingRatesLeague: string | undefined;
-  let ratesRequestId = 0;
-  let modDictLoading = false;
   let openListenersCleanup: (() => void) | null = null;
 
   const sessionState = shallowRef(runtime.session.getState());
   const filterState = shallowRef(runtime.filters.getState());
-  const rates = shallowRef<CurrencyRateSnapshot | undefined>(undefined);
-  const modDictTick = shallowRef(0);
   const openPanel = shallowRef<QuickFilterKind | null>(null);
   const anchorRect = shallowRef<PopoverAnchorRect | null>(null);
   const portal = shallowRef<HTMLElement | null>(null);
@@ -161,49 +170,6 @@ export function mountResultBoardQuickFilterHost(
 
   function resolveLeague(): string | undefined {
     return resolveBoardLeague(sessionState.value.ledger.entries, runtime);
-  }
-
-  async function ensureRates(): Promise<void> {
-    const currentLeague = resolveLeague();
-    if (!currentLeague || !isPriceConversionSupported()) return;
-    if (rates.value && loadedRatesLeague === currentLeague) return;
-    if (loadingRatesLeague === currentLeague) return;
-    if (loadedRatesLeague && loadedRatesLeague !== currentLeague) {
-      rates.value = undefined;
-      loadedRatesLeague = undefined;
-    }
-    const requestId = ++ratesRequestId;
-    loadingRatesLeague = currentLeague;
-    try {
-      const loaded = await loadRates(version, currentLeague);
-      if (
-        !disposed &&
-        requestId === ratesRequestId &&
-        loaded &&
-        resolveLeague() === currentLeague
-      ) {
-        rates.value = loaded;
-        loadedRatesLeague = currentLeague;
-      }
-    } catch {
-      // 無法取得匯率時僅隱藏價格區間，不中斷其他篩選
-    } finally {
-      if (requestId === ratesRequestId) {
-        loadingRatesLeague = undefined;
-      }
-    }
-  }
-
-  function ensureModDictionary(): void {
-    if (modDictLoading) return;
-    modDictLoading = true;
-    void loadDictionaries(version)
-      .then(() => {
-        if (!disposed) modDictTick.value += 1;
-      })
-      .catch(() => {
-        modDictLoading = false;
-      });
   }
 
   function readAnchorRect(
@@ -261,6 +227,7 @@ export function mountResultBoardQuickFilterHost(
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        event.preventDefault();
         event.stopPropagation();
         close();
       }
@@ -286,24 +253,6 @@ export function mountResultBoardQuickFilterHost(
     };
   }
 
-  function togglePanel(kind: QuickFilterKind, anchor: HTMLButtonElement): void {
-    if (isSimilarBatchActive()) {
-      close();
-      return;
-    }
-    if (openPanel.value === kind) {
-      close();
-      return;
-    }
-    anchorRect.value = readAnchorRect(kind, anchor);
-    openPanel.value = kind;
-    attachOpenListeners();
-    if (kind === 'secondary') {
-      ensureModDictionary();
-      void ensureRates();
-    }
-  }
-
   const extraSearchLines = (entry: Parameters<typeof buildBoardEntrySearchLines>[0]) =>
     buildBoardEntrySearchLines(entry, runtime, version);
 
@@ -321,13 +270,39 @@ export function mountResultBoardQuickFilterHost(
     });
   };
 
-  let projection!: ComputedRef<ReturnType<typeof projectBoardView>>;
-  let activeSecondaryCount!: ComputedRef<number>;
-  let matchingSellerCount!: ComputedRef<number>;
-  let primaryCurrency!: ComputedRef<ReturnType<typeof currencyDisplayOf>>;
+  let ensureRates!: () => Promise<void>;
+  let ensureModDictionary!: () => void;
+  let placement!: ComputedRef<PopoverPlacement | null>;
+  let secondaryView!: ComputedRef<OfficialSecondaryPopoverView | null>;
+  let sellerView!: ComputedRef<OfficialSellerCountPopoverView | null>;
 
   scope.run(() => {
-    projection = computed(() => {
+    const currencyRates = useCurrencyRates({
+      version,
+      resolveLeague,
+      immediate: false,
+      loadRates,
+    });
+    const rates = currencyRates.rates;
+    ensureRates = currencyRates.ensureRates;
+
+    const modDict = useTradeModDictionary(version, loadDictionaries);
+    const modDictTick = modDict.modDictTick;
+    ensureModDictionary = modDict.ensureModDictionary;
+
+    const debouncedKeyword = useDebouncedRef(() => filterState.value.keyword, searchDebounceMs);
+    const debouncedModPickerQuery = useDebouncedRef(
+      () => filterState.value.modPickerQuery,
+      searchDebounceMs,
+    );
+
+    /** 面板開啟或直接篩選生效時才需要執行完整投影；閒置或僅側邊欄操作時完全短路 */
+    const needsProjection = computed(
+      () => openPanel.value !== null || filterState.value.officialFilterMode === 'direct',
+    );
+
+    const projection = computed<BoardViewProjection | null>(() => {
+      if (!needsProjection.value) return null;
       void modDictTick.value;
       const filters = filterState.value;
       const state = sessionState.value;
@@ -339,13 +314,13 @@ export function mountResultBoardQuickFilterHost(
         sortMode: 'official',
         instantOnly: filters.instantOnly,
         hideSold: filters.hideSold,
-        keyword: filters.keyword,
+        keyword: debouncedKeyword.value,
         priceMin: parsePriceBound(filters.priceMinText),
         priceMax: parsePriceBound(filters.priceMaxText),
         minSellerCount: filters.sellerViewMinCount,
         itemMinSellerCount: filters.itemMinSellerCount,
         modConditions: filters.modConditions,
-        modPickerQuery: filters.modPickerQuery,
+        modPickerQuery: debouncedModPickerQuery.value,
         modQuickFilter: filters.modQuickFilter,
         rates: rates.value,
         extraSearchLines,
@@ -353,25 +328,96 @@ export function mountResultBoardQuickFilterHost(
       });
     });
 
-    activeSecondaryCount = computed(() =>
-      countActiveSecondaryFilters(filterState.value, {
-        conversionAvailable: projection.value.conversionAvailable,
-        hasMixedInstantBuyout: projection.value.hasMixedInstantBuyout,
-        hasSoldEntries: projection.value.hasSoldEntries,
-      }),
-    );
+    const activeSecondaryCount = computed(() => {
+      const filters = filterState.value;
+      if (
+        filters.modConditions.length === 0 &&
+        filters.keyword.trim().length === 0 &&
+        !filters.priceMinText &&
+        !filters.priceMaxText &&
+        !filters.instantOnly &&
+        !filters.hideSold
+      ) {
+        return 0;
+      }
+      const state = sessionState.value;
+      const capabilities = readBoardFilterCapabilities(
+        state.ledger.entries,
+        state.marks,
+        rates.value,
+      );
+      return countActiveSecondaryFilters(filters, capabilities);
+    });
 
-    matchingSellerCount = computed(() => {
+    const matchingSellerCount = computed(() => {
+      const proj = projection.value;
+      if (!proj) return 0;
       const accounts = new Set<string>();
-      for (const entry of projection.value.filteredEntries) {
+      for (const entry of proj.filteredEntries) {
         accounts.add(entry.seller.account);
       }
       return accounts.size;
     });
 
-    primaryCurrency = computed(() =>
+    const primaryCurrency = computed(() =>
       currencyDisplayOf(rates.value?.primary, sessionState.value.currencies, version),
     );
+
+    placement = computed(() => {
+      const kind = openPanel.value;
+      const rect = anchorRect.value;
+      void layoutTick.value;
+      if (!kind || !rect) return null;
+      const panelWidth = scaleGeometryPx(
+        kind === 'secondary'
+          ? LAYOUT_TOKENS.resultBoardSecondaryPopoverWidthPx
+          : LAYOUT_TOKENS.resultBoardSellerPopoverWidthPx,
+        scale.value,
+      );
+      return computePopoverPlacement(rect, viewport.value, panelWidth, readSidebarViewportInsets());
+    });
+
+    secondaryView = computed<OfficialSecondaryPopoverView | null>(() => {
+      if (openPanel.value !== 'secondary') return null;
+      const proj = projection.value;
+      if (!proj) return null;
+      const filters = filterState.value;
+      return {
+        keyword: filters.keyword,
+        priceMin: filters.priceMinText,
+        priceMax: filters.priceMaxText,
+        instantOnly: filters.instantOnly,
+        hideSold: filters.hideSold,
+        conversionAvailable: proj.conversionAvailable,
+        hasMixedInstantBuyout: proj.hasMixedInstantBuyout,
+        hasSoldEntries: proj.hasSoldEntries,
+        primaryCurrency: primaryCurrency.value,
+        currencyCode: rates.value?.primary,
+        modPickerQuery: filters.modPickerQuery,
+        modQuickFilter: filters.modQuickFilter,
+        modFilter: {
+          conditions: filters.modConditions,
+          options: proj.modOptions,
+          filteredOptions: proj.filteredModOptions,
+          optionByKey: proj.modOptionByKey,
+        },
+        matchedCount: proj.filteredEntries.length,
+        totalCount: sessionState.value.ledger.entries.length,
+        activeSecondaryCount: activeSecondaryCount.value,
+      };
+    });
+
+    sellerView = computed<OfficialSellerCountPopoverView | null>(() => {
+      if (openPanel.value !== 'seller-count') return null;
+      const proj = projection.value;
+      if (!proj) return null;
+      return {
+        minCount: filterState.value.itemMinSellerCount,
+        sellerCount: matchingSellerCount.value,
+        matchedCount: proj.filteredEntries.length,
+        totalCount: sessionState.value.ledger.entries.length,
+      };
+    });
 
     watch(
       [
@@ -392,28 +438,38 @@ export function mountResultBoardQuickFilterHost(
     );
 
     watch(
-      [
-        () => filterState.value.officialFilterMode,
-        projection,
-        () => sessionState.value.ledger.entries,
-      ],
-      ([mode, proj, entries]) => {
-        if (mode === 'none') {
+      () => {
+        const mode = filterState.value.officialFilterMode;
+        if (mode !== 'direct') return { mode } as const;
+        return {
+          mode,
+          proj: projection.value,
+          totalCount: sessionState.value.ledger.entries.length,
+          hasPendingKeyword:
+            filterState.value.keyword.trim().length > 0 &&
+            debouncedKeyword.value !== filterState.value.keyword,
+        } as const;
+      },
+      (next) => {
+        if (next.mode === 'none') {
           runtime.syncOfficialFilter(null);
           return;
         }
-        if (mode === 'sidebar-sync') {
+        if (next.mode === 'sidebar-sync') {
           // 側邊欄手動同步由 ResultBoardPane 自行管理生命週期
           return;
         }
-        if (!proj.hasActiveFilters) {
+        if (!next.proj) return;
+        if (!next.proj.hasActiveFilters) {
+          // 關鍵字仍在防抖等待期間時不可提前退回 none，避免打字到一半失去 direct 模式
+          if (next.hasPendingKeyword) return;
           runtime.filters.setOfficialFilterMode('none');
           runtime.syncOfficialFilter(null);
           return;
         }
         runtime.syncOfficialFilter({
-          matchedIds: proj.matchedIds,
-          totalCount: entries.length,
+          matchedIds: next.proj.matchedIds,
+          totalCount: next.totalCount,
           onReset: () => runtime.filters.handleOfficialBannerReset(),
         });
       },
@@ -445,104 +501,52 @@ export function mountResultBoardQuickFilterHost(
       { immediate: true },
     );
 
-    watch(
-      () => filterState.value.keyword,
-      (keyword) => {
-        if (keyword.trim()) ensureModDictionary();
-      },
-    );
+    watch(debouncedKeyword, (keyword) => {
+      if (keyword.trim()) ensureModDictionary();
+    });
   });
 
-  const render = () => {
-    const kind = openPanel.value;
-    const rect = anchorRect.value;
-    void layoutTick.value;
-    if (!kind || !rect) return null;
+  function togglePanel(kind: QuickFilterKind, anchor: HTMLButtonElement): void {
+    if (isSimilarBatchActive()) {
+      close();
+      return;
+    }
+    if (openPanel.value === kind) {
+      close();
+      return;
+    }
+    anchorRect.value = readAnchorRect(kind, anchor);
+    openPanel.value = kind;
+    attachOpenListeners();
+    if (kind === 'secondary') {
+      ensureModDictionary();
+      void ensureRates();
+    }
+  }
 
-    const panelWidth = scaleGeometryPx(
-      kind === 'secondary'
-        ? LAYOUT_TOKENS.resultBoardSecondaryPopoverWidthPx
-        : LAYOUT_TOKENS.resultBoardSellerPopoverWidthPx,
-      scale.value,
-    );
-    const placement = computePopoverPlacement(
-      rect,
-      viewport.value,
-      panelWidth,
-      readSidebarViewportInsets(),
-    );
-    const proj = projection.value;
-    const filters = filterState.value;
-    const totalCount = sessionState.value.ledger.entries.length;
-    const matchedCount = proj.filteredEntries.length;
-
-    const child =
-      kind === 'secondary'
-        ? h(OfficialSecondaryFilterPopover, {
-            keyword: filters.keyword,
-            priceMinText: filters.priceMinText,
-            priceMaxText: filters.priceMaxText,
-            instantOnly: filters.instantOnly,
-            hideSold: filters.hideSold,
-            conversionAvailable: proj.conversionAvailable,
-            hasMixedInstantBuyout: proj.hasMixedInstantBuyout,
-            hasSoldEntries: proj.hasSoldEntries,
-            primaryCurrency: primaryCurrency.value,
-            currencyCode: rates.value?.primary,
-            modConditions: filters.modConditions,
-            modPickerQuery: filters.modPickerQuery,
-            modQuickFilter: filters.modQuickFilter,
-            modOptions: proj.modOptions,
-            filteredModOptions: proj.filteredModOptions,
-            modOptionByKey: proj.modOptionByKey,
-            matchedCount,
-            totalCount,
-            activeSecondaryCount: activeSecondaryCount.value,
-            maxHeight: placement.maxHeight,
-            'onUpdate:keyword': (value: string) => runtime.filters.setKeyword(value, 'official'),
-            'onUpdate:priceMin': (value: string) =>
-              runtime.filters.setPriceMinText(value, 'official'),
-            'onUpdate:priceMax': (value: string) =>
-              runtime.filters.setPriceMaxText(value, 'official'),
-            onClearPrice: () => runtime.filters.clearPriceRange('official'),
-            'onUpdate:instantOnly': (value: boolean) =>
-              runtime.filters.setInstantOnly(value, 'official'),
-            'onUpdate:hideSold': (value: boolean) => runtime.filters.setHideSold(value, 'official'),
-            'onUpdate:modPickerQuery': (value: string) => runtime.filters.setModPickerQuery(value),
-            'onUpdate:modQuickFilter': (value: BoardModQuickFilter) =>
-              runtime.filters.setModQuickFilter(value),
-            onSelectMod: (key: string, maxTier?: BoardModTierCap) =>
-              runtime.filters.setModCondition(key, maxTier, 'official'),
-            onToggleMod: (key: string) => runtime.filters.toggleModOption(key, 'official'),
-            onRemoveMod: (key: string) => runtime.filters.removeModCondition(key, 'official'),
-            onClearMods: () => runtime.filters.clearModConditions('official'),
-            onResetSecondary: () => runtime.filters.resetSecondaryFilters(),
-            onClose: close,
-          })
-        : h(OfficialSellerCountPopover, {
-            minCount: filters.itemMinSellerCount,
-            sellerCount: matchingSellerCount.value,
-            matchedCount,
-            totalCount,
-            'onUpdate:minCount': (value: number) =>
-              runtime.filters.setItemMinSellerCount(value, 'official'),
-            onClose: close,
-          });
-
-    return h(ConfigProvider, { teleportTo: portal.value ?? undefined, scrollBody: false }, () =>
-      h(
-        'div',
-        {
-          style: {
-            position: 'fixed',
-            left: `${placement.left}px`,
-            top: `${placement.top}px`,
-            pointerEvents: 'auto',
-          },
-        },
-        [child],
-      ),
-    );
+  const overlayContext: QuickFilterOverlayContext = {
+    openPanel: readonly(openPanel),
+    portal: shallowReadonly(portal),
+    placement,
+    secondaryView,
+    sellerView,
+    setKeyword: (value: string) => runtime.filters.setKeyword(value, 'official'),
+    setPriceMin: (value: string) => runtime.filters.setPriceMinText(value, 'official'),
+    setPriceMax: (value: string) => runtime.filters.setPriceMaxText(value, 'official'),
+    clearPrice: () => runtime.filters.clearPriceRange('official'),
+    setInstantOnly: (value: boolean) => runtime.filters.setInstantOnly(value, 'official'),
+    setHideSold: (value: boolean) => runtime.filters.setHideSold(value, 'official'),
+    setModPickerQuery: (value: string) => runtime.filters.setModPickerQuery(value),
+    setModQuickFilter: (value: BoardModQuickFilter) => runtime.filters.setModQuickFilter(value),
+    selectMod: (key: string, maxTier?: BoardModTierCap) =>
+      runtime.filters.setModCondition(key, maxTier, 'official'),
+    toggleMod: (key: string) => runtime.filters.toggleModOption(key, 'official'),
+    removeMod: (key: string) => runtime.filters.removeModCondition(key, 'official'),
+    clearMods: () => runtime.filters.clearModConditions('official'),
+    resetSecondary: () => runtime.filters.resetSecondaryFilters(),
+    setItemMinSellerCount: (value: number) =>
+      runtime.filters.setItemMinSellerCount(value, 'official'),
+    close,
   };
 
   const onMount = (container: HTMLElement, shadow: ShadowRoot, host: HTMLElement) => {
@@ -553,7 +557,8 @@ export function mountResultBoardQuickFilterHost(
     const portalTarget = doc.createElement('div');
     shadow.appendChild(portalTarget);
     portal.value = portalTarget;
-    const app = createApp({ setup: () => render });
+    const app = createApp(OfficialQuickFilterHost);
+    app.provide(QUICK_FILTER_OVERLAY_KEY, overlayContext);
     app.mount(container);
     return { app, host };
   };

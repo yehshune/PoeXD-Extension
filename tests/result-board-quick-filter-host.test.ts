@@ -222,7 +222,22 @@ describe('result-board-quick-filter-host', () => {
     const shadow = getOverlayShadow();
     expect(shadow.querySelector('[data-board-official-secondary-popover]')).not.toBeNull();
 
-    // 1. 獨立詞綴篩選（點選第一個詞綴選項）
+    // 1. 關鍵字過濾（輸入防抖後生效，清除時立即還原）
+    const keywordInput = shadow.querySelector<HTMLInputElement>('[data-board-official-keyword]')!;
+    keywordInput.value = 'Victory';
+    keywordInput.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => {
+      expect(hiddenRowIds()).toEqual(['a2', 'b1', 'c1']);
+    });
+    expect(secondaryBtn.querySelector('.poexd-board-filter-badge')?.textContent).toBe('1');
+
+    // 清空關鍵字應立即還原官方結果列
+    keywordInput.value = '';
+    keywordInput.dispatchEvent(new Event('input', { bubbles: true }));
+    await flush();
+    expect(hiddenRowIds()).toEqual([]);
+
+    // 2. 獨立詞綴篩選（點選第一個詞綴選項）
     const lifeOption = shadow.querySelector<HTMLButtonElement>(
       '[data-board-mod-option][data-mod-key*="explicit.stat_life"] [data-board-mod-option-toggle]',
     )!;
@@ -232,7 +247,7 @@ describe('result-board-quick-filter-host', () => {
     expect(hiddenRowIds()).toEqual(['a2', 'b1', 'c1']);
     expect(secondaryBtn.querySelector('.poexd-board-filter-badge')?.textContent).toBe('1');
 
-    // 2. 清除條件後測試價格上限 + 只看可直購 + 隱藏已售出
+    // 3. 清除條件後測試價格上限 + 只看可直購 + 隱藏已售出
     shadow.querySelector<HTMLButtonElement>('[data-board-official-secondary-clear]')!.click();
     await flush();
     expect(hiddenRowIds()).toEqual([]);
@@ -479,5 +494,52 @@ describe('result-board-quick-filter-host', () => {
     await flush();
     expect(runtime.filters.getState().hideSold).toBe(false);
     expect(runtime.filters.getState().officialFilterMode).toBe('none');
+  });
+
+  it('switches directly between popovers and preserves direct mode after unmounting Sidebar', async () => {
+    deliverResults(cache, [
+      { id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10 },
+      { id: 'a2', account: 'SellerA#1', name: 'Beta', amount: 20 },
+      { id: 'b1', account: 'SellerB#2', name: 'Gamma', amount: 30 },
+      { id: 'c1', account: 'SellerC#3', name: 'Delta', amount: 40 },
+    ]);
+    await flush();
+
+    const secondaryBtn = document.querySelector<HTMLButtonElement>(
+      '[data-board-official-filter-toggle]',
+    )!;
+    const sellerBtn = document.querySelector<HTMLButtonElement>(
+      '[data-board-official-seller-count-toggle]',
+    )!;
+    const shadow = getOverlayShadow();
+
+    // 開啟二次篩選後直接切換至賣家數量浮層
+    secondaryBtn.click();
+    await flush();
+    expect(shadow.querySelector('[data-board-official-secondary-popover]')).not.toBeNull();
+    expect(shadow.querySelector('[data-board-official-seller-count-popover]')).toBeNull();
+
+    sellerBtn.click();
+    await flush();
+    expect(shadow.querySelector('[data-board-official-secondary-popover]')).toBeNull();
+    expect(shadow.querySelector('[data-board-official-seller-count-popover]')).not.toBeNull();
+
+    // 套用 direct 模式賣家門檻後，開關側邊欄不應清除 direct 過濾
+    shadow.querySelector<HTMLButtonElement>('[data-board-official-seller-preset="2"]')!.click();
+    await flush();
+    expect(hiddenRowIds()).toEqual(['b1', 'c1']);
+
+    const sidebarContainer = document.createElement('div');
+    document.body.appendChild(sidebarContainer);
+    const app = createApp({ render: () => h(ResultBoardPane) });
+    app.mount(sidebarContainer);
+    await flush();
+
+    app.unmount();
+    sidebarContainer.remove();
+    await flush();
+
+    expect(runtime.filters.getState().officialFilterMode).toBe('direct');
+    expect(hiddenRowIds()).toEqual(['b1', 'c1']);
   });
 });

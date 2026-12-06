@@ -89,4 +89,27 @@ describe('useDebouncedRef', () => {
     vi.advanceTimersByTime(200);
     expect(debounced.value).toBe('');
   });
+
+  it('accepts getter and plain string inputs (MaybeRefOrGetter)', async () => {
+    const scope = effectScope();
+    const state = ref({ query: '' });
+    const fromGetter = scope.run(() => useDebouncedRef(() => state.value.query, 100))!;
+    const fromPlain = scope.run(() => useDebouncedRef('static', 100))!;
+
+    expect(fromPlain.value).toBe('static');
+
+    state.value = { query: 'life' };
+    await nextTick();
+    expect(fromGetter.value).toBe('');
+
+    vi.advanceTimersByTime(100);
+    expect(fromGetter.value).toBe('life');
+
+    // 清空時立即生效
+    state.value = { query: '' };
+    await nextTick();
+    expect(fromGetter.value).toBe('');
+
+    scope.stop();
+  });
 });

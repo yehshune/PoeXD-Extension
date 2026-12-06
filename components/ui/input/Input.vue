@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { HTMLAttributes } from 'vue';
+import { useTemplateRef, type HTMLAttributes } from 'vue';
 import type { InputVariants } from '.';
 import { useVModel } from '@vueuse/core';
 import { cn } from '@/lib/utils';
@@ -19,14 +19,21 @@ const emits = defineEmits<{
   (e: 'update:modelValue', payload: string | number): void;
 }>();
 
+const inputRef = useTemplateRef<HTMLInputElement>('input');
+
 const modelValue = useVModel(props, 'modelValue', emits, {
   passive: true,
   defaultValue: props.defaultValue,
+});
+
+defineExpose({
+  focus: () => inputRef.value?.focus(),
 });
 </script>
 
 <template>
   <input
+    ref="input"
     data-slot="input"
     v-model="modelValue"
     :type="type ?? 'text'"

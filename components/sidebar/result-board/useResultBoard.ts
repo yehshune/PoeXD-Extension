@@ -1,8 +1,17 @@
 /**
- * 搜尋結果看板 pane 的狀態與動作。看板資料與前往狀態來自 `ResultBoardRuntime`，
- * 投影計算統一委託給 `board-projection`，篩選、排序、勾選等檢視狀態只存在這個 pane 的記憶體。
+ * 搜尋結果看板 pane 的狀態與動作協調器。
+ * 看板資料與前往狀態來自 `ResultBoardRuntime`，投影計算委由 `board-projection`，
+ * 勾選／展開／釘選同步／詞綴字典分別拆入專責 composable。
  */
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import {
+  computed,
+  onMounted,
+  onUnmounted,
+  readonly,
+  shallowReadonly,
+  shallowRef,
+  watch,
+} from 'vue';
 import {
   getResultBoardRuntime,
   OFFICIAL_RESULT_CAP,
@@ -13,20 +22,16 @@ import { useCurrencyRates } from '@/components/sidebar/composables/useCurrencyRa
 import { useDebouncedRef } from '@/components/sidebar/composables/useDebouncedSearch';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { t, type I18nKey } from '@/utils/i18n';
-import { createPinnedItemClient } from '@/utils/pinned-item-client';
-import type { PinnedItemSnapshot } from '@/utils/pinned-items';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import {
   describeMatchedMods,
   parsePriceBound,
   projectBoardView,
-  sumPrices,
   type BoardModCondition,
   type BoardModQuickFilter,
   type BoardModTierCap,
   type BoardSortMode,
   type BoardView,
-  type PriceTotal,
   type SellerSummary,
 } from '@/utils/result-board/board-projection';
 import { DEFAULT_SELLER_VIEW_MIN_COUNT } from '@/utils/result-board/board-filter-store';
@@ -34,14 +39,13 @@ import {
   buildBoardEntrySearchLines,
   resolveBoardLeague,
 } from '@/utils/result-board/board-search-context';
-import {
-  buildStashRegex,
-  STASH_SEARCH_MAX_LENGTH,
-  type StashRegexResult,
-} from '@/utils/result-board/stash-regex';
 import { getPoeVersion } from '@/utils/trade-context';
 import { getTradePageMode } from '@/utils/trade-page-mode';
-import { loadTradeDictionaries, translateStatLines } from '@/utils/trade-stat-dictionary';
+import { translateStatLines } from '@/utils/trade-stat-dictionary';
+import { useBoardExpansion } from './useBoardExpansion';
+import { useBoardSelection } from './useBoardSelection';
+import { usePinnedItemIds } from './usePinnedItemIds';
+import { useTradeModDictionary } from './useTradeModDictionary';
 
 export type { BoardView };
 
@@ -67,10 +71,10 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   const filterState = shallowRef(runtime.filters.getState());
   const loaderState = shallowRef(runtime.loader.getState());
   const travelStates = shallowRef(runtime.getTravelStates());
-  const isLiveMode = ref(getTradePageMode() === 'live');
+  const isLiveMode = shallowRef(getTradePageMode() === 'live');
 
-  const view = ref<BoardView>('items');
-  const sortMode = ref<BoardSortMode>('official');
+  const view = shallowRef<BoardView>('items');
+  const sortMode = shallowRef<BoardSortMode>('official');
   const instantOnly = computed({
     get: () => filterState.value.instantOnly,
     set: (value: boolean) => runtime.filters.setInstantOnly(value, 'sidebar'),
@@ -97,8 +101,6 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   });
   const syncOfficialFilter = computed(() => filterState.value.officialFilterMode !== 'none');
   const debouncedModPickerQuery = useDebouncedRef(modPickerQuery);
-  const modDictTick = ref(0);
-  let modDictLoading = false;
   const priceMinText = computed({
     get: () => filterState.value.priceMinText,
     set: (value: string) => runtime.filters.setPriceMinText(value, 'sidebar'),
@@ -115,14 +117,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     get: () => filterState.value.sellerViewMinCount,
     set: (value: number) => runtime.filters.setSellerViewMinCount(value),
   });
-  /** 使用者取消勾選的結果 id（預設勾選每位賣家的可直購結果） */
-  const unpicked = ref<ReadonlySet<string>>(new Set());
-  const expandedIds = ref<ReadonlySet<string>>(new Set());
-  const expandedSeller = ref<string | null>(null);
-  /** 釘選清單同步來的已釘選 id，用來在看板上高亮 Pin 按鈕 */
-  const pinnedIds = ref<ReadonlySet<string>>(new Set());
 
-  let disposed = false;
   const cleanups: (() => void)[] = [];
 
   /** 新頁面（`/trade`）掛載時網址尚無聯盟，搜尋後才透過 SPA 路由補上，每次使用時動態讀取 */
@@ -134,24 +129,15 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     version,
     resolveLeague,
   });
+  const { modDictTick, ensureModDictionary } = useTradeModDictionary(version);
+  const { isPinned } = usePinnedItemIds(version);
 
   const entries = computed(() => state.value.ledger.entries);
+  const marks = computed(() => state.value.marks);
   const listedCount = computed(() => {
     const summary = state.value.summary;
     return summary ? Math.min(summary.resultCount, OFFICIAL_RESULT_CAP) : undefined;
   });
-
-  function ensureModDictionary(): void {
-    if (modDictLoading) return;
-    modDictLoading = true;
-    void loadTradeDictionaries(version)
-      .then(() => {
-        if (!disposed) modDictTick.value += 1;
-      })
-      .catch(() => {
-        modDictLoading = false;
-      });
-  }
 
   function setModCondition(key: string, maxTier?: BoardModTierCap): void {
     runtime.filters.setModCondition(key, maxTier, 'sidebar');
@@ -208,6 +194,11 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   const filteredEntries = computed(() => projection.value.filteredEntries);
   const sellers = computed(() => projection.value.sellers);
   const sellerInstantCounts = computed(() => projection.value.sellerInstantCounts);
+  const modOptions = computed(() => projection.value.modOptions);
+  const filteredModOptions = computed(() => projection.value.filteredModOptions);
+  const modOptionByKey = computed(() => projection.value.modOptionByKey);
+  const priceSummary = computed(() => projection.value.priceSummary);
+  const hasActiveFilters = computed(() => projection.value.hasActiveFilters);
 
   /** 字典裡的翻譯模板；查不到（回傳原 stat id）時交由呼叫端改用詞綴原文 */
   function resolveStatTemplate(statId: string): string | undefined {
@@ -215,16 +206,38 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     return lines.length === 1 && lines[0] === statId ? undefined : lines.join(' / ');
   }
 
+  /** 以 computed 快取每筆可見物品命中的詞綴文字，避免切換選單等無關重繪時逐列重算 */
+  const matchedModsById = computed<ReadonlyMap<string, readonly string[]>>(() => {
+    void modDictTick.value;
+    const conditions = modConditions.value;
+    const map = new Map<string, readonly string[]>();
+    if (conditions.length === 0) return map;
+    for (const entry of filteredEntries.value) {
+      map.set(entry.id, describeMatchedMods(entry, conditions, resolveStatTemplate));
+    }
+    return map;
+  });
+
   /** 物品命中目前詞綴條件的詞綴行（翻譯並填入實際數值）；沒有條件時為空 */
-  function matchedModTexts(entry: BoardEntry): string[] {
+  function matchedModTexts(entry: BoardEntry): readonly string[] {
+    const cached = matchedModsById.value.get(entry.id);
+    if (cached) return cached;
+    if (modConditions.value.length === 0) return [];
     void modDictTick.value;
     return describeMatchedMods(entry, modConditions.value, resolveStatTemplate);
   }
-  const modOptions = computed(() => projection.value.modOptions);
-  const filteredModOptions = computed(() => projection.value.filteredModOptions);
-  const modOptionByKey = computed(() => projection.value.modOptionByKey);
-  const priceSummary = computed(() => projection.value.priceSummary);
-  const hasActiveFilters = computed(() => projection.value.hasActiveFilters);
+
+  const selection = useBoardSelection({
+    version,
+    marks,
+    rates,
+    notify,
+  });
+
+  const expansion = useBoardExpansion({
+    filteredEntries,
+    captureCardSnapshot: (id) => runtime.captureCardSnapshot(id, version, resolveLeague),
+  });
 
   function toggleSyncOfficialFilter(): void {
     if (view.value !== 'items') return;
@@ -264,98 +277,6 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     { flush: 'post' },
   );
 
-  const isPicked = (entry: BoardEntry): boolean =>
-    entry.instantBuyout && state.value.marks[entry.id] !== 'sold' && !unpicked.value.has(entry.id);
-
-  function togglePicked(entry: BoardEntry): void {
-    if (!entry.instantBuyout || state.value.marks[entry.id] === 'sold') return;
-    const next = new Set(unpicked.value);
-    if (next.has(entry.id)) next.delete(entry.id);
-    else next.add(entry.id);
-    unpicked.value = next;
-  }
-
-  /** 切換同一個倉庫分頁內所有可直購且未售出物品的勾選狀態 */
-  function toggleGroupPicked(groupEntries: readonly BoardEntry[]): void {
-    const buyable = groupEntries.filter(
-      (entry) => entry.instantBuyout && state.value.marks[entry.id] !== 'sold',
-    );
-    if (buyable.length === 0) return;
-    const allPicked = buyable.every((entry) => !unpicked.value.has(entry.id));
-    const next = new Set(unpicked.value);
-    for (const entry of buyable) {
-      if (allPicked) next.add(entry.id);
-      else next.delete(entry.id);
-    }
-    unpicked.value = next;
-  }
-
-  function pickedOf(seller: SellerSummary): BoardEntry[] {
-    return seller.entries.filter(isPicked);
-  }
-
-  function pickedTotal(seller: SellerSummary): PriceTotal {
-    return sumPrices(
-      pickedOf(seller).map((entry) => entry.price),
-      rates.value,
-    );
-  }
-
-  /** 勾選物品的倉庫搜尋 regex；排除已售出，只和同一群組其他未售出的已載入結果區分 */
-  function stashRegexForEntries(groupEntries: readonly BoardEntry[]): StashRegexResult {
-    const active = groupEntries.filter((entry) => state.value.marks[entry.id] !== 'sold');
-    const picked = active.filter(isPicked);
-    const pickedIds = new Set(picked.map((entry) => entry.id));
-    return buildStashRegex({
-      picked,
-      others: active.filter((entry) => !pickedIds.has(entry.id)),
-      maxLength: STASH_SEARCH_MAX_LENGTH[version],
-    });
-  }
-
-  function stashRegexOf(seller: SellerSummary): StashRegexResult {
-    return stashRegexForEntries(seller.entries);
-  }
-
-  async function copyStashRegex(text: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(text);
-      notify('resultBoard.regex.copied', 'success');
-    } catch {
-      notify('resultBoard.regex.copyFailed');
-    }
-  }
-
-  const isExpanded = (id: string): boolean => expandedIds.value.has(id);
-  const isSellerExpanded = (account: string): boolean => expandedSeller.value === account;
-  const hasAnyExpanded = computed(() =>
-    filteredEntries.value.some((entry) => expandedIds.value.has(entry.id)),
-  );
-  const canToggleExpandAll = computed(
-    () => hasAnyExpanded.value || filteredEntries.value.length > 0,
-  );
-
-  function toggleExpanded(id: string): void {
-    const next = new Set(expandedIds.value);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    expandedIds.value = next;
-  }
-
-  /** 一次只展開一位賣家：展開另一位時收合其他人，避免清單攤得太長。 */
-  function toggleSellerExpanded(account: string): void {
-    expandedSeller.value = expandedSeller.value === account ? null : account;
-  }
-
-  function toggleExpandAll(): void {
-    if (hasAnyExpanded.value) {
-      expandedIds.value = new Set();
-      return;
-    }
-    if (filteredEntries.value.length === 0) return;
-    expandedIds.value = new Set(filteredEntries.value.map((entry) => entry.id));
-  }
-
   /**
    * 從物品清單跳到某位賣家：切到賣家清單並展開該賣家。
    * 賣家件數低於目前門檻時先降低門檻並以 toast 告知，確保切過去看得到。
@@ -370,20 +291,8 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
         tone: 'default',
       });
     }
-    expandedSeller.value = account;
+    expansion.expandSeller(account);
     view.value = 'sellers';
-  }
-
-  /** 展開時的卡片快取：同一次搜尋內每個 id 只擷取一次 DOM，避免大筆數展開時重複重建 shadow root */
-  const snapshotCache = new Map<string, PinnedItemSnapshot>();
-
-  /** 展開時的卡片：交由 runtime 擷取官方結果列卡片與快取資料（與釘選相同的渲染） */
-  function cardSnapshot(id: string): PinnedItemSnapshot | undefined {
-    const cached = snapshotCache.get(id);
-    if (cached) return cached;
-    const snapshot = runtime.captureCardSnapshot(id, version, resolveLeague);
-    if (snapshot) snapshotCache.set(id, snapshot);
-    return snapshot;
   }
 
   const locate = (id: string) => {
@@ -401,7 +310,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
 
   const travelSeller = async (seller: SellerSummary) => {
     const target =
-      pickedOf(seller)[0] ??
+      selection.pickedOf(seller)[0] ??
       seller.entries.find((entry) => entry.instantBuyout && state.value.marks[entry.id] !== 'sold');
     if (!target) {
       notify('resultBoard.travelUnavailable');
@@ -414,14 +323,13 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     if (!runtime.pin(id)) notify('resultBoard.pinUnavailable');
   };
 
+  // 共用篩選條件的跨搜尋重設由 ResultBoardRuntime.handleSearchChange 單一負責；
+  // 這裡僅重設側邊欄 pane 自己的展開／勾選／卡片快取狀態
   watch(
     () => `${state.value.searchId}:${state.value.startedAt}`,
     () => {
-      unpicked.value = new Set();
-      expandedIds.value = new Set();
-      expandedSeller.value = null;
-      runtime.filters.resetForNewSearch();
-      snapshotCache.clear();
+      selection.resetSelection();
+      expansion.resetExpansion();
       isLiveMode.value = getTradePageMode() === 'live';
       void ensureRates();
     },
@@ -457,42 +365,22 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     filterState.value = runtime.filters.getState();
     loaderState.value = runtime.loader.getState();
     travelStates.value = runtime.getTravelStates();
-    if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-      const pinnedClient = createPinnedItemClient(version);
-      if (chrome.storage.onChanged?.addListener) {
-        cleanups.push(
-          pinnedClient.subscribe((items) => {
-            if (!disposed) pinnedIds.value = new Set(items.map((item) => item.id));
-          }),
-        );
-      }
-      void pinnedClient
-        .list()
-        .then((items) => {
-          if (!disposed) pinnedIds.value = new Set(items.map((item) => item.id));
-        })
-        .catch(() => {});
-    }
   });
 
   onUnmounted(() => {
-    disposed = true;
     if (filterState.value.officialFilterMode === 'sidebar-sync') {
       runtime.filters.setOfficialFilterMode('none');
       runtime.syncOfficialFilter(null);
     }
-    snapshotCache.clear();
     cleanups.forEach((cleanup) => cleanup());
   });
 
-  const isPinned = (id: string): boolean => pinnedIds.value.has(id);
-
   return {
-    state,
-    filterState,
-    loaderState,
+    state: shallowReadonly(state),
+    filterState: shallowReadonly(filterState),
+    loaderState: shallowReadonly(loaderState),
     rates,
-    isLiveMode,
+    isLiveMode: readonly(isLiveMode),
     view,
     sortMode,
     sortModes,
@@ -525,27 +413,28 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     filteredEntries,
     sellers,
     sellerInstantCounts,
+    matchedModsById,
     matchedModTexts,
     focusSeller,
     priceSummary,
-    isPicked,
+    isPicked: selection.isPicked,
     isPinned,
-    travelStates,
-    togglePicked,
-    toggleGroupPicked,
-    pickedOf,
-    pickedTotal,
-    stashRegexOf,
-    stashRegexForEntries,
-    copyStashRegex,
-    isExpanded,
-    isSellerExpanded,
-    hasAnyExpanded,
-    canToggleExpandAll,
-    toggleExpanded,
-    toggleSellerExpanded,
-    toggleExpandAll,
-    cardSnapshot,
+    travelStates: shallowReadonly(travelStates),
+    togglePicked: selection.togglePicked,
+    toggleGroupPicked: selection.toggleGroupPicked,
+    pickedOf: selection.pickedOf,
+    pickedTotal: selection.pickedTotal,
+    stashRegexOf: selection.stashRegexOf,
+    stashRegexForEntries: selection.stashRegexForEntries,
+    copyStashRegex: selection.copyStashRegex,
+    isExpanded: expansion.isExpanded,
+    isSellerExpanded: expansion.isSellerExpanded,
+    hasAnyExpanded: expansion.hasAnyExpanded,
+    canToggleExpandAll: expansion.canToggleExpandAll,
+    toggleExpanded: expansion.toggleExpanded,
+    toggleSellerExpanded: expansion.toggleSellerExpanded,
+    toggleExpandAll: expansion.toggleExpandAll,
+    cardSnapshot: expansion.cardSnapshot,
     entryItem: (id: string) => runtime.readEntryItem(id),
     locate,
     travel,

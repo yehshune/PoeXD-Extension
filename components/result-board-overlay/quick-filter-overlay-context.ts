@@ -1,0 +1,78 @@
+import { inject, type InjectionKey, type Ref } from 'vue';
+import type { PopoverPlacement } from '@/entrypoints/content/logic/result-board-quick-filter-host';
+import type { QuickFilterKind } from '@/entrypoints/content/logic/result-board-runtime';
+import type {
+  BoardModCondition,
+  BoardModOption,
+  BoardModQuickFilter,
+  BoardModTierCap,
+} from '@/utils/result-board/board-projection';
+import type { CurrencyDisplay } from '@/utils/result-board/board-session';
+
+export interface BoardModFilterView {
+  readonly conditions: readonly BoardModCondition[];
+  readonly options: readonly BoardModOption[];
+  readonly filteredOptions: readonly BoardModOption[];
+  readonly optionByKey: ReadonlyMap<string, BoardModOption>;
+}
+
+export interface OfficialSecondaryPopoverView {
+  readonly keyword: string;
+  readonly priceMin: string;
+  readonly priceMax: string;
+  readonly instantOnly: boolean;
+  readonly hideSold: boolean;
+  readonly conversionAvailable: boolean;
+  readonly hasMixedInstantBuyout: boolean;
+  readonly hasSoldEntries: boolean;
+  readonly primaryCurrency?: CurrencyDisplay;
+  readonly currencyCode?: string;
+  readonly modPickerQuery: string;
+  readonly modQuickFilter: BoardModQuickFilter;
+  readonly modFilter: BoardModFilterView;
+  readonly matchedCount: number;
+  readonly totalCount: number;
+  readonly activeSecondaryCount: number;
+}
+
+export interface OfficialSellerCountPopoverView {
+  readonly minCount: number;
+  readonly sellerCount: number;
+  readonly matchedCount: number;
+  readonly totalCount: number;
+}
+
+export interface QuickFilterOverlayContext {
+  readonly openPanel: Readonly<Ref<QuickFilterKind | null>>;
+  readonly portal: Readonly<Ref<HTMLElement | null>>;
+  readonly placement: Readonly<Ref<PopoverPlacement | null>>;
+  readonly secondaryView: Readonly<Ref<OfficialSecondaryPopoverView | null>>;
+  readonly sellerView: Readonly<Ref<OfficialSellerCountPopoverView | null>>;
+  readonly setKeyword: (value: string) => void;
+  readonly setPriceMin: (value: string) => void;
+  readonly setPriceMax: (value: string) => void;
+  readonly clearPrice: () => void;
+  readonly setInstantOnly: (value: boolean) => void;
+  readonly setHideSold: (value: boolean) => void;
+  readonly setModPickerQuery: (value: string) => void;
+  readonly setModQuickFilter: (value: BoardModQuickFilter) => void;
+  readonly selectMod: (key: string, maxTier?: BoardModTierCap) => void;
+  readonly toggleMod: (key: string) => void;
+  readonly removeMod: (key: string) => void;
+  readonly clearMods: () => void;
+  readonly resetSecondary: () => void;
+  readonly setItemMinSellerCount: (value: number) => void;
+  readonly close: () => void;
+}
+
+export const QUICK_FILTER_OVERLAY_KEY: InjectionKey<QuickFilterOverlayContext> = Symbol(
+  'poexd-result-board-quick-filter-overlay',
+);
+
+export function useQuickFilterOverlayContext(): QuickFilterOverlayContext {
+  const context = inject(QUICK_FILTER_OVERLAY_KEY);
+  if (!context) {
+    throw new Error('useQuickFilterOverlayContext requires a quick-filter overlay provider');
+  }
+  return context;
+}

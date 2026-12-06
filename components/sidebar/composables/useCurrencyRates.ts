@@ -1,4 +1,11 @@
-import { computed, onMounted, onUnmounted, shallowRef } from 'vue';
+import {
+  computed,
+  getCurrentInstance,
+  getCurrentScope,
+  onMounted,
+  onScopeDispose,
+  shallowRef,
+} from 'vue';
 import { fetchCurrencyRates } from '@/entrypoints/content/logic/result-enhancement-host-port';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { PoeVersion } from '@/utils/trade-context';
@@ -7,13 +14,23 @@ import { isPriceConversionSupported } from '@/utils/trade-realms';
 export interface UseCurrencyRatesOptions {
   version: PoeVersion;
   resolveLeague: () => string | undefined;
+  /** 是否在掛載／初始化時立即嘗試載入匯率（預設 true） */
+  immediate?: boolean;
+  /** 供測試或宿主注入自訂匯率載入函式 */
+  loadRates?: (version: PoeVersion, league: string) => Promise<CurrencyRateSnapshot | undefined>;
 }
 
 /**
  * 依目前聯盟載入通貨匯率快照（國際服一律啟用），
- * 具備聯盟切換失效與請求世代 (requestId) 防競態保護，供 Result Board 與 Pinned Item 共用。
+ * 具備聯盟切換失效與請求世代 (requestId) 防競態保護，
+ * 同時支援元件 setup 與獨立 `effectScope()`（Result Board、快速篩選浮層與 Pinned Item 共用）。
  */
-export function useCurrencyRates({ version, resolveLeague }: UseCurrencyRatesOptions) {
+export function useCurrencyRates({
+  version,
+  resolveLeague,
+  immediate = true,
+  loadRates = fetchCurrencyRates,
+}: UseCurrencyRatesOptions) {
   const loadedRates = shallowRef<CurrencyRateSnapshot | undefined>(undefined);
   const rates = computed(() => loadedRates.value);
 
@@ -38,7 +55,7 @@ export function useCurrencyRates({ version, resolveLeague }: UseCurrencyRatesOpt
     ratesLoading = true;
     loadingRatesLeague = currentLeague;
     try {
-      const loaded = await fetchCurrencyRates(version, currentLeague);
+      const loaded = await loadRates(version, currentLeague);
       if (
         !disposed &&
         requestId === ratesRequestId &&
@@ -48,6 +65,8 @@ export function useCurrencyRates({ version, resolveLeague }: UseCurrencyRatesOpt
         loadedRates.value = loaded;
         loadedRatesLeague = currentLeague;
       }
+    } catch {
+      // 無法取得匯率時僅隱藏價格換算功能，不中斷其他操作
     } finally {
       if (requestId === ratesRequestId) {
         ratesLoading = false;
@@ -56,13 +75,21 @@ export function useCurrencyRates({ version, resolveLeague }: UseCurrencyRatesOpt
     }
   }
 
-  onMounted(() => {
-    void ensureRates();
-  });
+  if (immediate) {
+    if (getCurrentInstance()) {
+      onMounted(() => {
+        void ensureRates();
+      });
+    } else {
+      void ensureRates();
+    }
+  }
 
-  onUnmounted(() => {
-    disposed = true;
-  });
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      disposed = true;
+    });
+  }
 
   return {
     rates,

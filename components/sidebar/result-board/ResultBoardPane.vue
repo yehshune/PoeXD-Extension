@@ -3,7 +3,7 @@
  * 搜尋結果看板（GLOSSARY.md「Result Board」）：這次搜尋已取得的結果，以物品清單或賣家清單檢視。
  * 不改動官方結果列；載入更多透過官方按鈕（ADR-0018）。
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue';
 import {
   ArrowUpDown,
   Check,
@@ -49,8 +49,6 @@ import { currencyDisplayOf, stopMessage } from './result-board-format';
 import { parseBound, useResultBoard, type BoardView } from './useResultBoard';
 
 const board = useResultBoard();
-/** 透過看板 runtime 取原始物品 JSON 供找相似使用 */
-const canFindBoardSimilar = (id: string): boolean => canFindSimilar(board.entryItem(id));
 const openBoardSimilar = (id: string, anchor: Element): void => {
   findSimilar(board.entryItem(id), anchor);
 };
@@ -86,12 +84,42 @@ const {
   filteredEntries,
   sellers,
   sellerInstantCounts,
+  matchedModsById,
   priceSummary,
   travelStates,
   hasAnyExpanded,
   canToggleExpandAll,
   canLoadMore,
 } = board;
+
+const EMPTY_MODS: readonly string[] = [];
+
+/** 以 computed 快取每筆可見物品是否支援找相似，避免無關重繪時逐列讀取快取 */
+const canFindSimilarById = computed(() => {
+  const map = new Map<string, boolean>();
+  for (const entry of filteredEntries.value) {
+    map.set(entry.id, canFindSimilar(board.entryItem(entry.id)));
+  }
+  return map;
+});
+
+/** 以 computed 快取每位賣家的已勾選物品與小計，避免切換下拉選單時逐列重算 */
+const sellerPickStateByAccount = computed(() => {
+  const map = new Map<
+    string,
+    {
+      pickedEntries: ReturnType<typeof board.pickedOf>;
+      pickedTotal: ReturnType<typeof board.pickedTotal>;
+    }
+  >();
+  for (const seller of sellers.value) {
+    map.set(seller.account, {
+      pickedEntries: board.pickedOf(seller),
+      pickedTotal: board.pickedTotal(seller),
+    });
+  }
+  return map;
+});
 
 const version = getPoeVersion();
 const priceConversionSupported = isPriceConversionSupported();
@@ -113,14 +141,14 @@ const LOAD_PRESETS = [10, 20, 30, 50, 'all'] as const;
 type BoardLoadPreset = (typeof LOAD_PRESETS)[number];
 const ITEMS_PER_BATCH = 10;
 
-const isSortMenuOpen = ref(false);
-const isLoadMenuOpen = ref(false);
-const loadPreset = ref<BoardLoadPreset>(10);
-const isSearchVisible = ref(false);
-const isModFilterOpen = ref(false);
-const searchInputRef = ref<InstanceType<typeof Input> | null>(null);
-const itemsListRef = ref<HTMLElement | null>(null);
-const sellersListRef = ref<HTMLElement | null>(null);
+const isSortMenuOpen = shallowRef(false);
+const isLoadMenuOpen = shallowRef(false);
+const loadPreset = shallowRef<BoardLoadPreset>(10);
+const isSearchVisible = shallowRef(false);
+const isModFilterOpen = shallowRef(false);
+const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInput');
+const itemsListRef = useTemplateRef<HTMLElement>('itemsList');
+const sellersListRef = useTemplateRef<HTMLElement>('sellersList');
 const storageKeys = createVersionedStorageKeys(version);
 const searchStorageKey = storageKeys.resultBoardSearchVisible;
 const viewStorageKey = storageKeys.resultBoardView;
@@ -130,6 +158,7 @@ let searchUserToggled = false;
 let viewUserToggled = false;
 let hideSoldUserToggled = false;
 let loadPresetUserSelected = false;
+let disposed = false;
 
 /** 儲存的值不可信：只接受已知的檢視與載入預設 */
 const isBoardView = (value: unknown): value is BoardView =>
@@ -149,6 +178,7 @@ onMounted(() => {
   void storage
     .get([searchStorageKey, viewStorageKey, hideSoldStorageKey, loadPresetStorageKey])
     .then((data: Record<string, unknown>) => {
+      if (disposed) return;
       if (!searchUserToggled) {
         isSearchVisible.value =
           data?.[searchStorageKey] === true || keyword.value.trim().length > 0;
@@ -168,6 +198,10 @@ onMounted(() => {
       }
     })
     .catch(() => {});
+});
+
+onUnmounted(() => {
+  disposed = true;
 });
 
 /** 切換物品／賣家清單，並記住選擇（依遊戲版本分開保存） */
@@ -220,12 +254,6 @@ watch(sellersListRef, (list) => {
   if (list) requestResultTranslation(list);
 });
 
-function persistSearchVisible(visible: boolean): void {
-  const storage = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
-  if (!storage?.set) return;
-  void storage.set({ [searchStorageKey]: visible }).catch(() => {});
-}
-
 async function toggleSearch(): Promise<void> {
   searchUserToggled = true;
   if (isSearchVisible.value) {
@@ -233,16 +261,16 @@ async function toggleSearch(): Promise<void> {
     return;
   }
   isSearchVisible.value = true;
-  persistSearchVisible(true);
+  persistLocal(searchStorageKey, true);
   await nextTick();
-  (searchInputRef.value?.$el as HTMLInputElement | undefined)?.focus?.();
+  searchInputRef.value?.focus();
 }
 
 function closeSearch(): void {
   searchUserToggled = true;
   isSearchVisible.value = false;
   keyword.value = '';
-  persistSearchVisible(false);
+  persistLocal(searchStorageKey, false);
 }
 
 function toggleModFilter(): void {
@@ -265,12 +293,12 @@ const SORT_LABEL_KEYS: Readonly<Record<BoardSortMode, I18nKey>> = {
   'seller-count-desc': 'resultBoard.sort.sellerCount',
 };
 
-function statusText(): string {
+const statusText = computed(() => {
   const count = entries.value.length;
   return listedCount.value === undefined
     ? t('resultBoard.status.retrievedOnly', { count })
     : t('resultBoard.status.retrieved', { count, listed: listedCount.value });
-}
+});
 
 const summaryTokens = computed(() =>
   t('resultBoard.summary.price', { min: '\0min\0', median: '\0median\0' }).split('\0'),
@@ -380,7 +408,7 @@ function resetAllFilters(): void {
           <span
             class="flex-1 truncate text-[length:var(--pxd-font-body)] text-foreground tabular-nums"
             data-board-status
-            >{{ statusText() }}</span
+            >{{ statusText }}</span
           >
           <template v-if="loaderState.running">
             <Loader2 class="size-[var(--control-icon-sm)] animate-spin text-muted-foreground" />
@@ -636,7 +664,7 @@ function resetAllFilters(): void {
             class="pointer-events-none absolute left-[var(--input-padding-x-sm)] size-[var(--control-icon-sm,14px)] text-muted-foreground"
           />
           <Input
-            ref="searchInputRef"
+            ref="searchInput"
             v-model="keyword"
             size="sm"
             :placeholder="t('resultBoard.filter.keyword')"
@@ -657,15 +685,13 @@ function resetAllFilters(): void {
         </div>
 
         <ResultBoardModFilterPanel
+          v-model:query="modPickerQuery"
+          v-model:quick-filter="modQuickFilter"
           :open="isModFilterOpen"
-          :query="modPickerQuery"
-          :quick-filter="modQuickFilter"
           :options="filteredModOptions"
           :all-option-count="modOptions.length"
           :option-by-key="modOptionByKey"
           :conditions="modConditions"
-          @update:query="modPickerQuery = $event"
-          @update:quick-filter="modQuickFilter = $event"
           @select="board.setModCondition"
           @toggle="board.toggleModOption"
           @remove="board.removeModCondition"
@@ -765,7 +791,7 @@ function resetAllFilters(): void {
         />
         <ul
           v-else
-          ref="itemsListRef"
+          ref="itemsList"
           class="m-0 list-none overflow-hidden rounded-md border border-border bg-card p-0"
           data-board-items
         >
@@ -780,14 +806,14 @@ function resetAllFilters(): void {
             :card-snapshot="board.cardSnapshot"
             :pinned="board.isPinned(entry.id)"
             :travel-state="travelStates[entry.id]"
-            :matched-mods="board.matchedModTexts(entry)"
+            :matched-mods="matchedModsById.get(entry.id) ?? EMPTY_MODS"
             :same-seller-count="sellerInstantCounts.get(entry.seller.account)"
             @focus-seller="focusSeller(entry.seller.account)"
             @toggle="board.toggleExpanded(entry.id)"
             @locate="board.locate(entry.id)"
             @travel="board.travel(entry.id)"
             @pin="board.pin(entry.id)"
-            :can-find-similar="canFindBoardSimilar(entry.id)"
+            :can-find-similar="canFindSimilarById.get(entry.id) ?? false"
             @similar="(anchor: Element) => openBoardSimilar(entry.id, anchor)"
           />
         </ul>
@@ -804,7 +830,7 @@ function resetAllFilters(): void {
         />
         <ul
           v-else
-          ref="sellersListRef"
+          ref="sellersList"
           class="m-0 flex list-none flex-col gap-[var(--pxd-space-sm)] p-0"
           data-board-sellers
         >
@@ -815,8 +841,8 @@ function resetAllFilters(): void {
             :rates="rates"
             :currencies="state.currencies"
             :marks="state.marks"
-            :picked-entries="board.pickedOf(seller)"
-            :picked-total="board.pickedTotal(seller)"
+            :picked-entries="sellerPickStateByAccount.get(seller.account)!.pickedEntries"
+            :picked-total="sellerPickStateByAccount.get(seller.account)!.pickedTotal"
             :stash-regex-for="board.stashRegexForEntries"
             :is-picked="board.isPicked"
             :travel-states="travelStates"

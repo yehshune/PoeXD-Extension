@@ -5,7 +5,7 @@
  * 列出目前結果中實際出現的獨立詞條（自動區分單詞與複合詞），提供快速分類切換、
  * 累積階級（不限 / T1 / T1–T2 / T1–T3）與多條件即時交集件數。
  */
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, useTemplateRef, watch } from 'vue';
 import { ChevronUp, Search, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,10 +26,18 @@ import {
   type BoardModTierCap,
 } from '@/utils/result-board/board-projection';
 
-const props = defineProps<{
+const query = defineModel<string>('query', { required: true });
+const quickFilter = defineModel<BoardModQuickFilter>('quickFilter', { required: true });
+
+const {
+  open,
+  options,
+  allOptionCount,
+  optionByKey,
+  conditions,
+  hideCloseButton = false,
+} = defineProps<{
   open: boolean;
-  query: string;
-  quickFilter: BoardModQuickFilter;
   options: readonly BoardModOption[];
   allOptionCount: number;
   optionByKey: ReadonlyMap<string, BoardModOption>;
@@ -39,8 +47,6 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  'update:query': [value: string];
-  'update:quickFilter': [value: BoardModQuickFilter];
   select: [key: string, maxTier?: BoardModTierCap];
   toggle: [key: string];
   remove: [key: string];
@@ -48,14 +54,14 @@ const emit = defineEmits<{
   close: [];
 }>();
 
-const searchInputRef = ref<InstanceType<typeof Input> | null>(null);
+const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInput');
 
 watch(
-  () => props.open,
+  () => open,
   async (isOpen) => {
     if (!isOpen) return;
     await nextTick();
-    (searchInputRef.value?.$el as HTMLInputElement | undefined)?.focus?.();
+    searchInputRef.value?.focus();
   },
 );
 
@@ -91,22 +97,43 @@ function optionTooltip(opt: BoardModOption): string {
   return metaParts.length > 0 ? `${opt.label} (${metaParts.join(' · ')})` : opt.label;
 }
 
-function activeTierOf(key: string): { active: boolean; maxTier?: BoardModTierCap } {
-  const cond = props.conditions.find((item) => item.key === key);
-  return cond ? { active: true, maxTier: cond.maxTier } : { active: false };
-}
-
-function isTierSelected(key: string, maxTier: BoardModTierCap | undefined): boolean {
-  const state = activeTierOf(key);
-  return state.active && state.maxTier === maxTier;
-}
-
 function hasVisibleTiers(opt: BoardModOption): boolean {
   return opt.hasTiers && opt.tierCounts[3] > 0;
 }
 
+/** O(1) 查詢已啟用條件，取代模板內每列重複 `.find()` */
+const conditionByKey = computed(() => {
+  const map = new Map<string, BoardModCondition>();
+  for (const cond of conditions) {
+    map.set(cond.key, cond);
+  }
+  return map;
+});
+
+/** 預先解析每個已啟用條件標籤對應的選項資訊，避免模板重複查 Map */
+const conditionChips = computed(() =>
+  conditions.map((cond) => {
+    const opt = optionByKey.get(cond.key);
+    return {
+      cond,
+      opt,
+      label: opt?.label ?? cond.key,
+      showTier: opt !== undefined && hasVisibleTiers(opt),
+    };
+  }),
+);
+
+function isOptionActive(key: string): boolean {
+  return conditionByKey.value.has(key);
+}
+
+function isTierSelected(key: string, maxTier: BoardModTierCap | undefined): boolean {
+  const cond = conditionByKey.value.get(key);
+  return cond !== undefined && cond.maxTier === maxTier;
+}
+
 function cycleConditionTier(cond: BoardModCondition): void {
-  const opt = props.optionByKey.get(cond.key);
+  const opt = optionByKey.get(cond.key);
   if (!opt?.hasTiers) return;
   const candidates: (BoardModTierCap | undefined)[] = [
     ...BOARD_MOD_TIER_CAPS.filter((cap) => opt.tierCounts[cap] > 0),
@@ -117,21 +144,22 @@ function cycleConditionTier(cond: BoardModCondition): void {
   const next = candidates[(idx + 1) % candidates.length];
   emit('select', cond.key, next);
 }
+
 const activePickerFilterLabels = computed(() => {
   const labels: string[] = [];
-  const trimmed = props.query.trim();
+  const trimmed = query.value.trim();
   if (trimmed) {
     labels.push(t('common.filterTag.keyword', { query: trimmed }));
   }
-  if (props.quickFilter !== 'all') {
-    labels.push(t(QUICK_FILTER_LABEL_KEYS[props.quickFilter]));
+  if (quickFilter.value !== 'all') {
+    labels.push(t(QUICK_FILTER_LABEL_KEYS[quickFilter.value]));
   }
   return labels;
 });
 
 function resetPickerFilters(): void {
-  if (props.query) emit('update:query', '');
-  if (props.quickFilter !== 'all') emit('update:quickFilter', 'all');
+  if (query.value) query.value = '';
+  if (quickFilter.value !== 'all') quickFilter.value = 'all';
 }
 </script>
 
@@ -139,38 +167,36 @@ function resetPickerFilters(): void {
   <div v-if="conditions.length > 0 || open" class="flex flex-col gap-[var(--pxd-space-xs)]">
     <!-- 已啟用的必含獨立詞綴條件標籤列 -->
     <div
-      v-if="conditions.length > 0"
+      v-if="conditionChips.length > 0"
       class="flex flex-wrap items-center gap-[var(--pxd-space-xs)]"
       data-board-mod-chips
     >
       <div
-        v-for="cond in conditions"
-        :key="cond.key"
+        v-for="chip in conditionChips"
+        :key="chip.cond.key"
         class="inline-flex max-w-full items-center gap-[var(--pxd-space-xs)] rounded-md border border-primary/35 bg-primary/10 px-[var(--pxd-space-sm)] py-[2px] text-[length:var(--pxd-font-caption)] text-foreground"
         data-board-mod-chip
-        :data-mod-key="cond.key"
+        :data-mod-key="chip.cond.key"
       >
         <span
-          v-if="optionByKey.get(cond.key)"
+          v-if="chip.opt"
           class="shrink-0 rounded-sm bg-background/70 px-[4px] py-px text-[length:var(--pxd-font-micro)] font-medium leading-tight text-muted-foreground"
         >
           {{
-            optionByKey.get(cond.key)!.isHybrid
-              ? t('resultBoard.modFilter.hybrid')
-              : t('resultBoard.modFilter.pure')
+            chip.opt.isHybrid ? t('resultBoard.modFilter.hybrid') : t('resultBoard.modFilter.pure')
           }}
         </span>
-        <span class="truncate font-medium" :title="optionByKey.get(cond.key)?.label ?? cond.key">
-          {{ optionByKey.get(cond.key)?.label ?? cond.key }}
+        <span class="truncate font-medium" :title="chip.label">
+          {{ chip.label }}
         </span>
         <button
-          v-if="optionByKey.get(cond.key) && hasVisibleTiers(optionByKey.get(cond.key)!)"
+          v-if="chip.showTier"
           type="button"
           class="shrink-0 cursor-pointer rounded-sm border border-primary/30 bg-primary/15 px-1.5 py-px text-[length:var(--pxd-font-micro)] font-semibold leading-tight text-primary hover:bg-primary/25"
           data-board-mod-chip-tier
-          @click="cycleConditionTier(cond)"
+          @click="cycleConditionTier(chip.cond)"
         >
-          {{ tierLabel(cond.maxTier) }}
+          {{ tierLabel(chip.cond.maxTier) }}
         </button>
         <button
           type="button"
@@ -178,13 +204,13 @@ function resetPickerFilters(): void {
           :title="t('resultBoard.modFilter.removeCondition')"
           :aria-label="t('resultBoard.modFilter.removeCondition')"
           data-board-mod-chip-remove
-          @click="emit('remove', cond.key)"
+          @click="emit('remove', chip.cond.key)"
         >
           <X class="size-3.5" />
         </button>
       </div>
       <Button
-        v-if="conditions.length > 1"
+        v-if="conditionChips.length > 1"
         variant="link"
         size="sm"
         class="h-auto p-0 text-[length:var(--pxd-font-caption)]"
@@ -207,13 +233,13 @@ function resetPickerFilters(): void {
             class="pointer-events-none absolute left-[var(--input-padding-x-sm)] size-[var(--control-icon-sm,14px)] text-muted-foreground"
           />
           <Input
-            ref="searchInputRef"
+            ref="searchInput"
             :model-value="query"
             size="sm"
             :placeholder="t('resultBoard.modFilter.searchPlaceholder')"
             class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
             data-board-mod-picker-search
-            @update:model-value="emit('update:query', String($event ?? ''))"
+            @update:model-value="query = String($event ?? '')"
             @keydown.esc.stop.prevent="emit('close')"
           />
           <Button
@@ -222,7 +248,7 @@ function resetPickerFilters(): void {
             size="icon-sm"
             class="absolute right-[var(--pxd-space-xs)]"
             :aria-label="t('common.clearSearch')"
-            @click="emit('update:query', '')"
+            @click="query = ''"
           >
             <X />
           </Button>
@@ -260,7 +286,7 @@ function resetPickerFilters(): void {
           "
           :aria-pressed="quickFilter === mode"
           :data-board-mod-quick-filter="mode"
-          @click="emit('update:quickFilter', mode)"
+          @click="quickFilter = mode"
         >
           {{ t(QUICK_FILTER_LABEL_KEYS[mode]) }}
         </button>
@@ -293,10 +319,10 @@ function resetPickerFilters(): void {
               :key="opt.key"
               class="flex flex-col gap-[var(--pxd-space-xs)] rounded-sm border px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] transition-colors"
               :class="[
-                activeTierOf(opt.key).active
+                isOptionActive(opt.key)
                   ? 'border-primary/40 bg-primary/10'
                   : 'border-transparent hover:bg-muted/50',
-                !activeTierOf(opt.key).active && opt.itemCount === 0 ? 'opacity-45' : '',
+                !isOptionActive(opt.key) && opt.itemCount === 0 ? 'opacity-45' : '',
               ]"
               data-board-mod-option
               :data-mod-key="opt.key"

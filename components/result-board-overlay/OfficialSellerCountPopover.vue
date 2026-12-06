@@ -3,7 +3,6 @@
  * 官方結果數列「賣家數量」按鈕開啟的浮動面板：
  * 提供快捷門檻（不限／≥ 2／≥ 3／≥ 5 件）與步進微調，點選即刻直接過濾官方結果列。
  */
-import { computed } from 'vue';
 import { X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import ResultBoardMinCountStepper from '@/components/sidebar/result-board/ResultBoardMinCountStepper.vue';
@@ -11,8 +10,9 @@ import { t } from '@/utils/i18n';
 
 const QUICK_PRESETS = [0, 2, 3, 5] as const;
 
-const { minCount, sellerCount, matchedCount, totalCount } = defineProps<{
-  minCount: number;
+const minCount = defineModel<number>('minCount', { required: true });
+
+const { sellerCount, matchedCount, totalCount } = defineProps<{
   /** 符合目前門檻的賣家數 */
   sellerCount: number;
   matchedCount: number;
@@ -20,14 +20,8 @@ const { minCount, sellerCount, matchedCount, totalCount } = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  'update:minCount': [value: number];
   close: [];
 }>();
-
-const model = computed({
-  get: () => minCount,
-  set: (value: number) => emit('update:minCount', value),
-});
 
 function presetLabel(preset: number): string {
   return preset === 0
@@ -73,13 +67,13 @@ function presetLabel(preset: number): string {
         class="tabular-nums"
         :aria-pressed="minCount === preset"
         :data-board-official-seller-preset="String(preset)"
-        @click="emit('update:minCount', preset)"
+        @click="minCount = preset"
       >
         {{ presetLabel(preset) }}
       </Button>
     </div>
 
-    <ResultBoardMinCountStepper v-model="model" />
+    <ResultBoardMinCountStepper v-model="minCount" />
 
     <p
       v-if="totalCount === 0"
