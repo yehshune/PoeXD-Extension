@@ -212,7 +212,10 @@ export function createBookmarkModel(
     pending.push(mutation);
     publish();
     return schedule(async (): Promise<BookmarkModelOutcome> => {
-      const outcome = await commitIntent(client, canonical, mutation.intent);
+      // client 拋出非預期例外時也要轉成失敗結果，確保樂觀 mutation 被移出 pending 並回滾畫面
+      const outcome = await commitIntent(client, canonical, mutation.intent).catch(
+        (error: unknown): SearchRecordOutcome => storageFailure(error),
+      );
       const index = pending.indexOf(mutation);
       if (index >= 0) pending.splice(index, 1);
       if (outcome.ok && intent.type !== 'import-transfer') {
@@ -559,6 +562,11 @@ function resolveProjectionTargets(
 
 function invalid(message: string): SearchRecordOutcome {
   return { ok: false, error: { code: 'invalid-identity', message } };
+}
+
+function storageFailure(error: unknown): SearchRecordOutcome {
+  const message = error instanceof Error ? error.message : String(error);
+  return { ok: false, error: { code: 'storage-failure', message } };
 }
 
 function unavailable(message: string): BookmarkModelOutcome {

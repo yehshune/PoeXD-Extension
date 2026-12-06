@@ -346,10 +346,51 @@ describe('Bookmark Drag-and-Drop & Vue DOM Ownership Reconciliation Regression',
     expect(appRoot.querySelectorAll('.bookmark-row-item[data-id="bm-c"]')).toHaveLength(1);
   });
 
-  it('B2. Same-folder reorder throwing unexpectedly: logs the error and rebinds DnD without duplicate rows', async () => {
+  it('B2. Same-folder reorder whose storage call throws: rolls back to canonical order and alerts', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     reorderBookmarksSpy.mockImplementationOnce(async () => {
       throw new Error('storage exploded');
+    });
+
+    await mountBookmarkPane(
+      [{ id: 'group-a', name: 'Folder A', order: 0 }],
+      [
+        { id: 'bm-a', name: 'A', url: '/a', groupId: 'group-a', order: 0 },
+        { id: 'bm-b', name: 'B', url: '/b', groupId: 'group-a', order: 1 },
+        { id: 'bm-c', name: 'C', url: '/c', groupId: 'group-a', order: 2 },
+      ],
+    );
+
+    const wrapperA = appRoot.querySelector(
+      '.bookmark-list-wrapper[data-group-id="group-a"]',
+    ) as HTMLElement;
+    const rowC = wrapperA.querySelector('.bookmark-row-item[data-id="bm-c"]') as HTMLElement;
+
+    const { manager } = getActiveController();
+    await startDnd(manager, bookmarkDragId('bm-c'));
+    wrapperA.insertBefore(rowC, wrapperA.firstChild);
+    setSortablePlacement(manager, bookmarkDragId('bm-c'), { group: 'group-a', index: 0 });
+    await stopDnd(manager);
+
+    await vi.waitFor(() => {
+      expect((window as any).poexdAlert).toHaveBeenCalledTimes(1);
+    });
+    await vi.waitFor(() => {
+      const rows = Array.from(appRoot.querySelectorAll('.bookmark-row-item'));
+      expect(rows.map((r) => r.getAttribute('data-id'))).toEqual(['bm-a', 'bm-b', 'bm-c']);
+    });
+    consoleError.mockRestore();
+  });
+
+  it('B3. Unexpected exception inside the drag transaction: logs the error and rebinds DnD without duplicate rows', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    reorderBookmarksSpy.mockImplementationOnce(async () => ({
+      ok: false,
+      error: { message: 'Write rejected' },
+    }));
+    // 失敗提示本身拋例外 → execute() 拋出，走 runSortableTransaction 的 catch
+    (window as any).poexdAlert.mockImplementationOnce(async () => {
+      throw new Error('dialog host gone');
     });
 
     await mountBookmarkPane(

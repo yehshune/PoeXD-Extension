@@ -151,6 +151,27 @@ describe('Bookmark pane model interface', () => {
     expect(model.state.value.groups[0].name).toBe('Favorites');
   });
 
+  it('rolls back an optimistic intent when the client throws instead of returning an outcome', async () => {
+    const adapter = setupClient();
+    vi.mocked(adapter.client.putGroup).mockRejectedValueOnce(new Error('port disconnected'));
+    const model = createBookmarkModel(adapter.client);
+    await model.connect();
+
+    const outcome = model.execute({ type: 'rename-group', groupId: 'group-1', name: 'Broken' });
+    expect(model.state.value.groups[0].name).toBe('Broken');
+
+    await expect(outcome).resolves.toEqual({
+      ok: false,
+      error: { code: 'storage-failure', message: 'port disconnected' },
+    });
+    expect(model.state.value.groups[0].name).toBe('Favorites');
+
+    // 後續 mutation 仍可正常進行，不受殘留 pending 影響
+    await expect(
+      model.execute({ type: 'rename-group', groupId: 'group-1', name: 'Renamed' }),
+    ).resolves.toEqual({ ok: true, value: undefined });
+  });
+
   it('keeps the UI Search Record reference behind the model seam', async () => {
     const adapter = setupClient();
     const model = createBookmarkModel(adapter.client);
