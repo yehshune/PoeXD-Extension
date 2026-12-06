@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, type PropType } from 'vue';
+import { computed, reactive, shallowRef, watch, type PropType } from 'vue';
 import { ExternalLink, RotateCcw, Save, Search, Sparkles } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -175,27 +175,128 @@ const GEM_BOUND_MAX = {
   gemSockets: MAX_GEM_SOCKETS,
 } as const;
 
-/** 寶石等級／品質／插槽數下限：空白為不限 */
-function commitGemBound(field: keyof typeof GEM_BOUND_MAX, event: Event): void {
-  const input = event.target as HTMLInputElement;
+type GemBoundField = keyof typeof GEM_BOUND_MAX;
+
+const gemBoundDrafts = reactive<Record<GemBoundField, string>>({
+  gemLevel: '',
+  gemQuality: '',
+  gemSockets: '',
+});
+
+const countMinDraft = shallowRef('');
+
+function currentGemBound(field: GemBoundField, row: ShoppingRow | null): number | undefined {
+  if (!row) return undefined;
+  return field === 'gemLevel'
+    ? row.gemLevelMin
+    : field === 'gemQuality'
+      ? row.gemQualityMin
+      : row.gemSocketsMin;
+}
+
+function formatOptionalNumber(value: number | undefined): string {
+  return value === undefined ? '' : String(value);
+}
+
+watch(
+  () =>
+    [
+      props.open,
+      props.buildId,
+      props.effectiveRow?.key,
+      props.effectiveRow?.gemLevelMin,
+      props.effectiveRow?.gemQualityMin,
+      props.effectiveRow?.gemSocketsMin,
+    ] as const,
+  ([, , , gemLevelMin, gemQualityMin, gemSocketsMin]) => {
+    gemBoundDrafts.gemLevel = formatOptionalNumber(gemLevelMin);
+    gemBoundDrafts.gemQuality = formatOptionalNumber(gemQualityMin);
+    gemBoundDrafts.gemSockets = formatOptionalNumber(gemSocketsMin);
+  },
+  { immediate: true },
+);
+
+watch(
+  () => [props.open, props.buildId, props.effectiveRow?.key, props.effectiveRow?.countMin] as const,
+  ([, , , countMin]) => {
+    countMinDraft.value = formatOptionalNumber(countMin);
+  },
+  { immediate: true },
+);
+
+function parseExactPositiveInt(raw: string, max = Number.POSITIVE_INFINITY): number | null {
+  if (raw === '') return null;
+  const value = Math.floor(Number(raw));
+  return Number.isFinite(value) && value >= 1 && value <= max && String(value) === raw
+    ? value
+    : null;
+}
+
+function syncDraftText(
+  prevDraft: string,
+  nextDraft: string,
+  assign: (value: string) => void,
+  input: HTMLInputElement | null,
+): void {
+  assign(nextDraft);
+  if (prevDraft === nextDraft && input && input.value !== nextDraft) {
+    input.value = nextDraft;
+  }
+}
+
+/** 輸入寶石下限時保留中間字串，只在有效整數或清空時即時同步草稿 */
+function onGemBoundInput(field: GemBoundField, payload: string | number): void {
+  const text = String(payload);
+  gemBoundDrafts[field] = text;
   const row = props.effectiveRow;
   if (!row || row.searchOverride) return;
-  const currentValue =
-    field === 'gemLevel'
-      ? row.gemLevelMin
-      : field === 'gemQuality'
-        ? row.gemQualityMin
-        : row.gemSocketsMin;
-  const raw = input.value.trim();
+  const currentValue = currentGemBound(field, row);
+  const raw = text.trim();
+  if (raw === '') {
+    if (currentValue !== undefined) {
+      mutateDraft((draft) => ({ ...draft, [field]: null }));
+    }
+    return;
+  }
+  const value = parseExactPositiveInt(raw, GEM_BOUND_MAX[field]);
+  if (value !== null && value !== currentValue) {
+    mutateDraft((draft) => ({ ...draft, [field]: value }));
+  }
+}
+
+/** 寶石等級／品質／插槽數下限：失焦或確認時驗證並正規化，空白為不限 */
+function commitGemBound(field: GemBoundField, event: Event): void {
+  const input = event.target instanceof HTMLInputElement ? event.target : null;
+  const row = props.effectiveRow;
+  if (!row || row.searchOverride) return;
+  const currentValue = currentGemBound(field, row);
+  const raw = (input ? input.value : gemBoundDrafts[field]).trim();
   const max = GEM_BOUND_MAX[field];
   const value = raw === '' ? null : Math.floor(Number(raw));
   if (value !== null && (!Number.isFinite(value) || value < 0 || value > max)) {
-    input.value = currentValue === undefined ? '' : String(currentValue);
+    syncDraftText(
+      gemBoundDrafts[field],
+      formatOptionalNumber(currentValue),
+      (nextText) => {
+        gemBoundDrafts[field] = nextText;
+      },
+      input,
+    );
     return;
   }
   const next = value === 0 ? null : value;
-  input.value = next === null ? '' : String(next);
-  mutateDraft((draft) => ({ ...draft, [field]: next }));
+  const normalized = next === null ? '' : String(next);
+  syncDraftText(
+    gemBoundDrafts[field],
+    normalized,
+    (nextText) => {
+      gemBoundDrafts[field] = nextText;
+    },
+    input,
+  );
+  if ((next ?? undefined) !== currentValue) {
+    mutateDraft((draft) => ({ ...draft, [field]: next }));
+  }
 }
 
 const canSearch = computed(() =>
@@ -320,16 +421,46 @@ function toggleCountMode(on: boolean): void {
   );
 }
 
+/** 允許使用者先以 Backspace 清空再鍵入新數字，只在有效正整數時即時同步草稿 */
+function onCountMinInput(payload: string | number): void {
+  const text = String(payload);
+  countMinDraft.value = text;
+  const row = props.effectiveRow;
+  if (!row || row.searchOverride) return;
+  const value = parseExactPositiveInt(text.trim());
+  if (value !== null && value !== row.countMin) {
+    mutateDraft((draft) => ({ ...draft, countMin: value }));
+  }
+}
+
 function commitCountMin(event: Event): void {
-  const input = event.target as HTMLInputElement;
-  const value = Math.floor(Number(input.value));
+  const input = event.target instanceof HTMLInputElement ? event.target : null;
+  const row = props.effectiveRow;
+  if (!row || row.searchOverride) return;
+  const raw = (input ? input.value : countMinDraft.value).trim();
+  const value = raw === '' ? Number.NaN : Math.floor(Number(raw));
   if (!Number.isFinite(value) || value < 1) {
-    const current = props.effectiveRow?.countMin;
-    input.value = current === undefined ? '' : String(current);
+    syncDraftText(
+      countMinDraft.value,
+      formatOptionalNumber(row.countMin),
+      (nextText) => {
+        countMinDraft.value = nextText;
+      },
+      input,
+    );
     return;
   }
-  input.value = String(value);
-  mutateDraft((draft) => ({ ...draft, countMin: value }));
+  syncDraftText(
+    countMinDraft.value,
+    String(value),
+    (nextText) => {
+      countMinDraft.value = nextText;
+    },
+    input,
+  );
+  if (value !== row.countMin) {
+    mutateDraft((draft) => ({ ...draft, countMin: value }));
+  }
 }
 
 function setPseudo(on: boolean): void {
@@ -537,8 +668,10 @@ function clearBounds(): void {
               :disabled="effectiveRow.searchOverride"
               :class="PREVIEW_BOUND_INPUT_CLASS"
               :placeholder="t('pobBuild.gemFilters.any')"
-              :model-value="effectiveRow.gemLevelMin ?? ''"
+              :model-value="gemBoundDrafts.gemLevel"
+              @update:model-value="onGemBoundInput('gemLevel', $event)"
               @change="commitGemBound('gemLevel', $event)"
+              @blur="commitGemBound('gemLevel', $event)"
               @keydown.enter.prevent="blurTarget"
             />
             <span class="text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums">
@@ -560,8 +693,10 @@ function clearBounds(): void {
               :disabled="effectiveRow.searchOverride"
               :class="PREVIEW_BOUND_INPUT_CLASS"
               :placeholder="t('pobBuild.gemFilters.any')"
-              :model-value="effectiveRow.gemQualityMin ?? ''"
+              :model-value="gemBoundDrafts.gemQuality"
+              @update:model-value="onGemBoundInput('gemQuality', $event)"
               @change="commitGemBound('gemQuality', $event)"
+              @blur="commitGemBound('gemQuality', $event)"
               @keydown.enter.prevent="blurTarget"
             />
             <span class="text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums">
@@ -585,8 +720,10 @@ function clearBounds(): void {
                 :disabled="effectiveRow.searchOverride"
                 :class="PREVIEW_BOUND_INPUT_CLASS"
                 :placeholder="t('pobBuild.gemFilters.any')"
-                :model-value="effectiveRow.gemSocketsMin ?? ''"
+                :model-value="gemBoundDrafts.gemSockets"
+                @update:model-value="onGemBoundInput('gemSockets', $event)"
                 @change="commitGemBound('gemSockets', $event)"
+                @blur="commitGemBound('gemSockets', $event)"
                 @keydown.enter.prevent="blurTarget"
               />
               <span
@@ -755,11 +892,12 @@ function clearBounds(): void {
                   step="1"
                   data-pob-build-count-min
                   :class="PREVIEW_BOUND_INPUT_CLASS"
-                  :model-value="effectiveRow.countMin"
+                  :model-value="countMinDraft"
                   :disabled="effectiveRow.searchOverride"
                   :aria-label="t('pobBuild.mods.countAria')"
-                  @input="commitCountMin($event)"
+                  @update:model-value="onCountMinInput"
                   @change="commitCountMin($event)"
+                  @blur="commitCountMin($event)"
                   @keydown.enter.prevent="blurTarget"
                 />
                 <span v-if="t('pobBuild.mods.countUnit')">{{ t('pobBuild.mods.countUnit') }}</span>

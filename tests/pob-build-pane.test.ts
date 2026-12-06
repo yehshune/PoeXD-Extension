@@ -1850,4 +1850,161 @@ describe('PobBuildPane', () => {
     await nextTick();
     expect(levelInput.value).toBe(before);
   });
+
+  it('裝備欄切到副武器組後若副武器消失，立即退回主武器組不卡在空格', async () => {
+    const build = sampleBuild();
+    build.groups[0].rows.push(
+      {
+        key: 'k-main-weapon',
+        kind: 'equipment',
+        label: 'Main Sceptre',
+        englishName: 'Main Sceptre',
+        slot: 'Weapon 1',
+        rarity: 'RARE',
+        mods: [],
+        searchBase: { type: 'w1' },
+        query: { type: 'w1' },
+        done: false,
+        filters: [],
+        pseudo: false,
+        searchCustomized: false,
+        searchOverride: false,
+      },
+      {
+        key: 'k-swap-weapon',
+        kind: 'equipment',
+        label: 'Swap Bow',
+        englishName: 'Swap Bow',
+        slot: 'Weapon 1 Swap',
+        rarity: 'RARE',
+        mods: [],
+        searchBase: { type: 'w1s' },
+        query: { type: 'w1s' },
+        done: false,
+        filters: [],
+        pseudo: false,
+        searchCustomized: false,
+        searchOverride: false,
+      },
+    );
+    buildsRef.value = [build];
+    await mount({ view: 'gear' });
+
+    const swapButtons = queryAll('[data-pob-build-gear-swap]');
+    const set2Button = swapButtons.find((btn) => btn.textContent?.trim() === 'II') as HTMLElement;
+    set2Button.click();
+    await nextTick();
+
+    expect(query('[data-pob-build-gear-tile="weapon1"]')?.textContent).toContain('Swap Bow');
+    expect(query('[data-pob-build-gear-empty="weapon2"]')).not.toBeNull();
+
+    // 更新為沒有副武器的項目集：切換鈕消失時立即顯示主武器組
+    const nextBuild = sampleBuild();
+    nextBuild.groups[0].rows.push({
+      key: 'k-main-weapon',
+      kind: 'equipment',
+      label: 'Main Sceptre',
+      englishName: 'Main Sceptre',
+      slot: 'Weapon 1',
+      rarity: 'RARE',
+      mods: [],
+      searchBase: { type: 'w1' },
+      query: { type: 'w1' },
+      done: false,
+      filters: [],
+      pseudo: false,
+      searchCustomized: false,
+      searchOverride: false,
+    });
+    buildsRef.value = [nextBuild];
+    await nextTick();
+
+    expect(query('[data-pob-build-gear-swap]')).toBeNull();
+    expect(query('[data-pob-build-gear-tile="weapon1"]')?.textContent).toContain('Main Sceptre');
+    expect(query('[data-pob-build-gear-tile="weapon2"]')).not.toBeNull();
+  });
+
+  it('預覽框的計數與寶石下限可 Backspace 清空再鍵入新數字，無效值失焦還原且重繪不殘留', async () => {
+    const base = sampleBuild();
+    const [equip, gems] = base.groups;
+    buildsRef.value = [
+      {
+        ...base,
+        groups: [
+          equip,
+          { ...gems, rows: [{ ...gems.rows[0], gemLevelMin: 20, gemQualityMin: 20 }] },
+        ],
+      },
+    ];
+    await mount();
+
+    // 1. countMin：允許輸入中清空、鍵入新數值並即時更新，無效值在 blur 時還原且重繪不殘留
+    row(1).querySelector<HTMLElement>('[data-pob-build-search]')!.click();
+    await flushAsync();
+    const countMin = queryBody<HTMLInputElement>('[data-pob-build-count-min]')!;
+    expect(countMin.value).toBe('1');
+
+    countMin.value = '';
+    countMin.dispatchEvent(new Event('input'));
+    await nextTick();
+    expect(countMin.value).toBe('');
+
+    countMin.value = '2';
+    countMin.dispatchEvent(new Event('input'));
+    await nextTick();
+    expect(countMin.value).toBe('2');
+
+    // 輸入無效值後 blur 還原回 2，且重繪不跳回 0
+    countMin.value = '0';
+    countMin.dispatchEvent(new Event('input'));
+    await nextTick();
+    expect(countMin.value).toBe('0');
+    countMin.dispatchEvent(new Event('blur'));
+    await nextTick();
+    expect(countMin.value).toBe('2');
+    // 觸發父層重繪（切換 pseudo），確認 Input 內部狀態未殘留 0
+    queryBody<HTMLElement>('[data-pob-build-pseudo]')!.click();
+    await nextTick();
+    expect(countMin.value).toBe('2');
+
+    // 2. gemLevel：Backspace 清空再鍵入、無效值輸入後 blur 還原且重繪不殘留
+    const gemRow = queryAll('[data-pob-build-row]').find((el) =>
+      el.textContent?.includes('Punishment'),
+    )!;
+    gemRow.querySelector<HTMLElement>('[data-pob-build-search]')!.click();
+    await flushAsync();
+    const levelInput = queryBody<HTMLInputElement>('[data-pob-build-gem-level]')!;
+    expect(levelInput.value).toBe('20');
+
+    levelInput.value = '';
+    levelInput.dispatchEvent(new Event('input'));
+    await nextTick();
+    expect(levelInput.value).toBe('');
+
+    levelInput.value = '21';
+    levelInput.dispatchEvent(new Event('input'));
+    await nextTick();
+    expect(levelInput.value).toBe('21');
+
+    levelInput.value = '999';
+    levelInput.dispatchEvent(new Event('input'));
+    await nextTick();
+    expect(levelInput.value).toBe('999');
+    levelInput.dispatchEvent(new Event('blur'));
+    await nextTick();
+    expect(levelInput.value).toBe('21');
+
+    // 觸發同卡片內另一輸入框變動造成重繪，確認 levelInput 不跳回 999
+    const qualityInput = queryBody<HTMLInputElement>('[data-pob-build-gem-quality]')!;
+    qualityInput.value = '15';
+    qualityInput.dispatchEvent(new Event('input'));
+    await nextTick();
+    expect(levelInput.value).toBe('21');
+
+    queryBody<HTMLButtonElement>('[data-pob-build-save-selection]')!.click();
+    expect(fake.saveSelection).toHaveBeenCalledWith('b1', 'k-gem', {
+      gemLevel: 21,
+      gemQuality: 15,
+    });
+  });
 });

@@ -4,7 +4,7 @@
  * 柳條人與移植物。格子以稀有度上色；滑鼠移入開啟與清單相同的預覽，點擊直接搜尋；
  * 勾選完成用格子角落的按鈕。
  */
-import { computed, ref } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { t, type I18nKey } from '@/utils/i18n';
@@ -39,9 +39,17 @@ const emit = defineEmits<{
   weaponSetChange: [];
 }>();
 
-const showSwap = ref(false);
+const showSwap = shallowRef(false);
 
 const layout = computed(() => gearLayout(props.rows));
+const effectiveShowSwap = computed(() => layout.value.hasSwap && showSwap.value);
+
+watch(
+  () => layout.value.hasSwap,
+  (hasSwap) => {
+    if (!hasSwap) showSwap.value = false;
+  },
+);
 
 /** 主裝備欄的每一格（空格也要畫出來，看得出缺哪個部位；第三戒指只有裝了才畫） */
 const isWeapon = (id: GearCellId): id is 'weapon1' | 'weapon2' =>
@@ -52,7 +60,8 @@ const cells = computed(() =>
     .map((id) => ({
       id,
       cell: GEAR_CELLS[id],
-      row: showSwap.value && isWeapon(id) ? layout.value.swap[id] : layout.value.equipped[id],
+      row:
+        effectiveShowSwap.value && isWeapon(id) ? layout.value.swap[id] : layout.value.equipped[id],
     }))
     .filter(({ id, row }) => id !== 'ring3' || row),
 );
@@ -112,7 +121,7 @@ const tileTitle = (row: ShoppingRow) =>
 const onWeaponSetChange = (value: unknown) => {
   if (value !== '1' && value !== '2') return;
   const next = value === '2';
-  if (next === showSwap.value) return;
+  if (next === effectiveShowSwap.value) return;
   showSwap.value = next;
   emit('weaponSetChange');
 };
@@ -149,7 +158,7 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
             type="single"
             variant="outline"
             size="sm"
-            :model-value="showSwap ? '2' : '1'"
+            :model-value="effectiveShowSwap ? '2' : '1'"
             :aria-label="t('pobBuild.gear.weaponSet')"
             class="inline-grid grid-cols-2"
             @update:model-value="onWeaponSetChange"
