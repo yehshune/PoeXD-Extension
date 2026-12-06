@@ -30,8 +30,10 @@
     "test:coverage": "vitest run --coverage",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
+    "check:size": "node scripts/check-file-size.ts",
     "data:sync": "node scripts/sync-data.mjs",
-    "postinstall": "wxt prepare"
+    "postinstall": "wxt prepare",
+    "prepare": "node scripts/install-git-hooks.ts"
   },
   "dependencies": {
     "@dnd-kit/dom": "^0.5.3",
