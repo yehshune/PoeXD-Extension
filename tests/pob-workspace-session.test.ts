@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { nextTick, ref } from 'vue';
+import { createPobBuilds } from '@/components/sidebar/pob-workspace/builds';
+import {
+  createPobWorkspaceDeps,
+  flushPromises,
+  pobBuildXml,
+  toPobCode,
+} from './helpers/pob-workspace-fixtures';
 import type { BuildView, ShoppingRow } from '@/components/sidebar/pob-build/pob-build-view';
 import {
   HOVER_OPEN_DELAY_MS,
@@ -735,6 +742,120 @@ describe('usePobWorkspaceSession', () => {
 
       timers.advanceBy(1000);
       expect(session.isPreviewOpen.value).toBe(false);
+    });
+  });
+
+  describe('createPobBuilds disposal guards', () => {
+    it('prevents in-flight restore and syncFromStore from writing refs or migrating storage after dispose', async () => {
+      const deps = createPobWorkspaceDeps();
+      let resolveList!: (value: any[]) => void;
+      const listPromise = new Promise<any[]>((resolve) => {
+        resolveList = resolve;
+      });
+      const mutateSpy = vi.fn(async () => undefined);
+      let subscribedListener: (() => void) | undefined;
+      const fakeStore = {
+        list: vi.fn(() => listPromise),
+        add: vi.fn(),
+        mutate: mutateSpy,
+        remove: vi.fn(),
+        subscribe: vi.fn((listener: () => void) => {
+          subscribedListener = listener;
+          return () => {
+            subscribedListener = undefined;
+          };
+        }),
+      };
+
+      const builds = createPobBuilds(deps.host, {
+        version: 'poe1',
+        store: fakeStore as any,
+        dataLoader: deps.dataLoader,
+        bookmarks: deps.bookmarks,
+      });
+
+      const restorePromise = builds.restore();
+      builds.dispose();
+
+      resolveList([
+        {
+          id: 'b1',
+          name: 'Legacy',
+          code: toPobCode(pobBuildXml()),
+          collapsed: false,
+          hideDone: false,
+          itemSetId: '1',
+          skillSetId: '1',
+          done: ['gem:Fireball'],
+          removed: [],
+          searchSelections: {},
+          searchDefaults: {},
+          searchOverrides: {},
+        },
+      ]);
+
+      await restorePromise;
+      await flushPromises();
+
+      expect(builds.builds.value).toEqual([]);
+      expect(mutateSpy).not.toHaveBeenCalled();
+      expect(subscribedListener).toBeUndefined();
+    });
+
+    it('prevents in-flight syncFromStore from writing refs or migrating storage after dispose', async () => {
+      const deps = createPobWorkspaceDeps();
+      let resolveSyncList!: (value: any[]) => void;
+      const syncListPromise = new Promise<any[]>((resolve) => {
+        resolveSyncList = resolve;
+      });
+      const mutateSpy = vi.fn(async () => undefined);
+      let subscribedListener: (() => void) | undefined;
+      const fakeStore = {
+        list: vi.fn(() => syncListPromise),
+        add: vi.fn(),
+        mutate: mutateSpy,
+        remove: vi.fn(),
+        subscribe: vi.fn((listener: () => void) => {
+          subscribedListener = listener;
+          return () => {
+            subscribedListener = undefined;
+          };
+        }),
+      };
+
+      const builds = createPobBuilds(deps.host, {
+        version: 'poe1',
+        store: fakeStore as any,
+        dataLoader: deps.dataLoader,
+        bookmarks: deps.bookmarks,
+      });
+
+      // Trigger syncFromStore via external storage notification, then dispose mid-flight
+      subscribedListener?.();
+      builds.dispose();
+
+      resolveSyncList([
+        {
+          id: 'b2',
+          name: 'Synced After Dispose',
+          code: toPobCode(pobBuildXml()),
+          collapsed: false,
+          hideDone: false,
+          itemSetId: '1',
+          skillSetId: '1',
+          done: ['gem:Fireball'],
+          removed: [],
+          searchSelections: {},
+          searchDefaults: {},
+          searchOverrides: {},
+        },
+      ]);
+
+      await flushPromises();
+
+      expect(builds.builds.value).toEqual([]);
+      expect(mutateSpy).not.toHaveBeenCalled();
+      expect(subscribedListener).toBeUndefined();
     });
   });
 });

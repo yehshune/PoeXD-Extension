@@ -34,7 +34,9 @@ export function useBookmarkWorkspace(options: UseBookmarkWorkspaceOptions = {}):
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', workspace.tree.search.handleKeydown);
     }
-    void workspace.start({ alongside: options.alongside?.() });
+    void workspace.start({ alongside: options.alongside?.() }).catch((error: unknown) => {
+      console.error('[PoeXD] Bookmark workspace 啟動失敗:', error);
+    });
   });
   onUnmounted(() => {
     if (typeof window !== 'undefined') {

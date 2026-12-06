@@ -20,6 +20,7 @@ const visibleRealms = computed(() =>
   resolveQuickTradeRealms({ displayLocale: preferencesState.value.displayLocale }),
 );
 
+let isUnmounted = false;
 let currentModule: PreferencesModule | null = null;
 let stopSubscription: (() => void) | null = null;
 let stopDocumentMeta: (() => void) | null = null;
@@ -49,14 +50,17 @@ async function loadPreferences() {
 
   try {
     const outcome = await getPreferences('poe1');
+    if (isUnmounted) return;
     if (outcome.ok) {
       currentModule = outcome.value;
       const snapshot = currentModule.read();
       preferencesState.value = { ...snapshot };
       await nextTick();
+      if (isUnmounted) return;
       applyThemeAndTokens(snapshot);
 
       stopSubscription = currentModule.subscribe((newSnapshot) => {
+        if (isUnmounted) return;
         preferencesState.value = { ...newSnapshot };
         applyThemeAndTokens(newSnapshot);
       });
@@ -64,7 +68,7 @@ async function loadPreferences() {
   } catch (err) {
     console.error('[PoeXD Popup] 載入偏好設定失敗:', err);
   } finally {
-    loading.value = false;
+    if (!isUnmounted) loading.value = false;
   }
 }
 
@@ -83,6 +87,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  isUnmounted = true;
   stopDocumentMeta?.();
   stopDocumentMeta = null;
   stopSubscription?.();

@@ -418,6 +418,7 @@ export default defineComponent({
     const paneRoot = computed(() => (sidebarPaneRef.value?.$el as HTMLElement | null) ?? null);
     const version = getPoeVersion();
     const listRenderKey = ref(0);
+    let isUnmounted = false;
     let preferencesModule: PreferencesModule | null = null;
     let stopPreferences: (() => void) | undefined;
 
@@ -443,6 +444,7 @@ export default defineComponent({
       isDraggingBookmark,
       alongside: async () => {
         const preferencesOutcome = await getPreferences(version);
+        if (isUnmounted) return;
         if (!preferencesOutcome.ok) throw new Error(preferencesOutcome.error.message);
         preferencesModule = preferencesOutcome.value;
         stopPreferences?.();
@@ -517,9 +519,10 @@ export default defineComponent({
     });
 
     onUnmounted(() => {
+      isUnmounted = true;
       stopPreferences?.();
       stopPreferences = undefined;
-      sortableController.destroy();
+      sortableController.dispose();
     });
 
     // ── Bookmark Transfer（位於 Pane，不進入 Workspace）─────────────

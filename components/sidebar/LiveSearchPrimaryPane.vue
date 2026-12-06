@@ -685,11 +685,14 @@ watch(
   { immediate: true },
 );
 
+let isUnmounted = false;
+
 onMounted(async () => {
   if (props.preferences) return;
   try {
     const version = getPoeVersion();
     const outcome = await getPreferences(version);
+    if (isUnmounted) return;
     if (outcome.ok && !props.preferences) {
       bindPreferences(outcome.value);
     }
@@ -891,6 +894,7 @@ function handleEnableSound() {
 }
 
 onUnmounted(() => {
+  isUnmounted = true;
   clearScopedActivePreview();
   stopSoundSub?.();
   stopSoundSub = null;

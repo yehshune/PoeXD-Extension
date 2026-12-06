@@ -711,15 +711,18 @@ export default defineComponent({
 
     const usesPaneScroll = computed(() => usesSidebarPaneScroll(activeTab.value));
 
+    let isUnmounted = false;
     let handleStorageChange: ((changes: any) => void) | null = null;
     let stopPreferences: (() => void) | undefined;
 
     onMounted(async () => {
+      document.addEventListener('mouseup', clearOverlayMousedown);
       const collapsedKey = keys.isCollapsed;
       const [preferencesOutcome, data] = await Promise.all([
         getPreferences(version),
         chrome.storage.local.get([collapsedKey, 'isCollapsed', activeTabKey, 'activeTab']),
       ]);
+      if (isUnmounted) return;
       if (!preferencesOutcome.ok) {
         console.error('[PoeXD Sidebar] 無法載入設定:', preferencesOutcome.error);
         return;
@@ -757,7 +760,7 @@ export default defineComponent({
       void onboardingStore
         .read()
         .then((state) => {
-          onboarding.value = state;
+          if (!isUnmounted) onboarding.value = state;
         })
         .catch((error) => console.error('[PoeXD Sidebar] 無法讀取初次引導狀態:', error));
 
@@ -780,8 +783,6 @@ export default defineComponent({
         }
       };
       chrome.storage.onChanged.addListener(handleStorageChange);
-
-      document.addEventListener('mouseup', clearOverlayMousedown);
     });
 
     // 展開/收合時外框寬度與官方頁面讓位用同樣的過場；收合期間先保留面板，動畫結束才換成收合標籤
@@ -996,7 +997,12 @@ export default defineComponent({
     };
 
     let scrollRestoreTimers: Array<ReturnType<typeof setTimeout>> = [];
+    let scrollRestoreRafId: number | null = null;
     const clearScrollRestoreTimers = () => {
+      if (scrollRestoreRafId !== null && typeof cancelAnimationFrame !== 'undefined') {
+        cancelAnimationFrame(scrollRestoreRafId);
+      }
+      scrollRestoreRafId = null;
       scrollRestoreTimers.forEach((t) => clearTimeout(t));
       scrollRestoreTimers = [];
     };
@@ -1023,7 +1029,10 @@ export default defineComponent({
 
       apply();
       if (typeof requestAnimationFrame !== 'undefined') {
-        requestAnimationFrame(apply);
+        scrollRestoreRafId = requestAnimationFrame(() => {
+          scrollRestoreRafId = null;
+          apply();
+        });
       }
       scrollRestoreTimers.push(setTimeout(apply, 0));
       scrollRestoreTimers.push(setTimeout(apply, 50));
@@ -1145,6 +1154,7 @@ export default defineComponent({
     });
 
     onUnmounted(() => {
+      isUnmounted = true;
       cancelPobIdlePrewarm?.();
       cancelPobIdlePrewarm = undefined;
       finishCollapseAnimation();

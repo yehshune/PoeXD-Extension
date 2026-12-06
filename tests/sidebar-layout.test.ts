@@ -487,6 +487,55 @@ describe('mountSidebarLayout transient width preview & live layout synchronizati
 
     removeReserve();
   });
+
+  it('mountSidebarLayout disposer unsubscribes preferences, removes all 5 PoE event listeners, and detaches Shadow DOM UI idempotently', async () => {
+    const mockCtx = createMockCtx();
+    const removeSpy = vi.fn();
+    mockCtx.createShadowRootUi.mockImplementationOnce(({ onRemove }: any) => ({
+      shadowHost: mockCtx.shadowHost,
+      uiContainer: mockCtx.uiContainer,
+      mount: () => {
+        document.body.appendChild(mockCtx.shadowHost);
+      },
+      remove: () => {
+        removeSpy();
+        onRemove?.();
+        mockCtx.shadowHost.remove();
+      },
+    }));
+
+    const stopPrefSpy = vi.fn();
+    const prefs = createMockPreferences({ sidebarPosition: 'left', sidebarWidth: 420 });
+    prefs.subscribe = vi.fn(() => stopPrefSpy);
+
+    const stop = await mountSidebarLayout(mockCtx, 'poe1', prefs);
+    expect(document.body.contains(mockCtx.shadowHost)).toBe(true);
+
+    stop?.();
+    // Idempotent second invocation
+    stop?.();
+
+    expect(stopPrefSpy).toHaveBeenCalledTimes(1);
+    expect(removeSpy).toHaveBeenCalledTimes(1);
+    expect(document.body.contains(mockCtx.shadowHost)).toBe(false);
+
+    // After cleanup, none of the 5 PoE events should mutate host or layout styles
+    const widthBefore = mockCtx.shadowHost.style.getPropertyValue('--poexd-host-width');
+    const topBefore = mockCtx.shadowHost.style.getPropertyValue('--poexd-host-top');
+    const pointerBefore = mockCtx.shadowHost.style.getPropertyValue('--poexd-host-pointer-events');
+
+    dispatchPoeEvent('poexd-sidebar-collapsed-changed', true);
+    dispatchPoeEvent('poexd-sidebar-collapsed-top-preview', 250);
+    dispatchPoeEvent('poexd-sidebar-resizing-changed', true);
+    dispatchPoeEvent('poexd-sidebar-width-preview', 600);
+    dispatchPoeEvent('poexd-modal-active-changed', true);
+
+    expect(mockCtx.shadowHost.style.getPropertyValue('--poexd-host-width')).toBe(widthBefore);
+    expect(mockCtx.shadowHost.style.getPropertyValue('--poexd-host-top')).toBe(topBefore);
+    expect(mockCtx.shadowHost.style.getPropertyValue('--poexd-host-pointer-events')).toBe(
+      pointerBefore,
+    );
+  });
 });
 
 describe('useSidebarGeometry drag token deferral', () => {

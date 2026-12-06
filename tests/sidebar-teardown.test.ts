@@ -268,5 +268,50 @@ describe('Sidebar Teardown Ownership', () => {
 
       winRemoveSpy.mockRestore();
     });
+
+    it('leaves zero active subscriptions or storage listeners if unmounted while getPreferences is pending', async () => {
+      let resolvePrefs!: (value: any) => void;
+      const pendingPrefs = new Promise((resolve) => {
+        resolvePrefs = resolve;
+      });
+      const { getPreferences } = await import('@/utils/preferences');
+      (getPreferences as any).mockImplementationOnce(() => pendingPrefs);
+
+      const docAddSpy = vi.spyOn(document, 'addEventListener');
+      const docRemoveSpy = vi.spyOn(document, 'removeEventListener');
+
+      app = createApp(Sidebar, { portalTarget: document.body });
+      app.mount(container);
+      await nextTick();
+
+      // Unmount BEFORE getPreferences resolves
+      app.unmount();
+      app = null;
+
+      resolvePrefs({
+        ok: true,
+        value: {
+          subscribe: subscribeSpy,
+          getSnapshot: vi.fn(() => ({
+            sidebarPosition: 'left',
+            sidebarWidth: 380,
+            fontSizeScale: 1,
+            densityScale: 1,
+          })),
+          update: vi.fn(async () => {}),
+        },
+      });
+      await new Promise((r) => setTimeout(r, 20));
+      await nextTick();
+
+      expect(subscribeSpy).not.toHaveBeenCalled();
+      expect(registeredStorageListeners).toHaveLength(0);
+      const mouseupAdds = docAddSpy.mock.calls.filter(([evt]) => evt === 'mouseup').length;
+      const mouseupRemoves = docRemoveSpy.mock.calls.filter(([evt]) => evt === 'mouseup').length;
+      expect(mouseupRemoves).toBeGreaterThanOrEqual(mouseupAdds);
+
+      docAddSpy.mockRestore();
+      docRemoveSpy.mockRestore();
+    });
   });
 });

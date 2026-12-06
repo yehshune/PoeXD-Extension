@@ -286,6 +286,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
   let resyncRequested = false;
   /** 每次開始同步遞增；同步算完時不是最新一次就捨棄結果 */
   let syncGeneration = 0;
+  let disposed = false;
 
   /** 以目前載入的對照資料建立畫面投影；在 computed 內呼叫時會追蹤這些資料 */
   const view = (): PobBuildView =>
@@ -304,15 +305,16 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
    * 詞綴維持英文。一律透過 dataLoader 載入，與背景預熱共用快取。
    */
   const ensureData = async (): Promise<void> => {
-    if (catalog.value) return;
+    if (disposed || catalog.value) return;
     // 圖片對照與名稱資料無關，背景載入；載完後清單重新計算即帶上圖片
     void dataLoader
       .loadItemArt(version)
       .then((art) => {
-        itemArt.value = art;
+        if (!disposed) itemArt.value = art;
       })
       .catch(() => undefined);
     const loaded = await dataLoader.loadReferenceData(version);
+    if (disposed) return;
     displayNames.value = loaded.displayNames;
     catalog.value = loaded.catalog;
     matcher.value = loaded.matcher;
@@ -340,7 +342,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
       return await task();
     } finally {
       pendingWrites -= 1;
-      if (pendingWrites === 0 && resyncRequested) {
+      if (pendingWrites === 0 && resyncRequested && !disposed) {
         resyncRequested = false;
         void syncFromStore();
       }
@@ -349,6 +351,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
 
   /** 排入一個寫入本機的工作；失敗時提示使用者並在之後以本機內容重新同步 */
   const persist = (task: () => Promise<unknown>, invalidateSync = true) => {
+    if (disposed) return;
     // 錯誤在 withPendingWrite 結束前處理，重新同步的旗標才來得及在寫入收尾時生效
     void withPendingWrite(() => task().catch(reportStorageError), invalidateSync);
   };
@@ -386,6 +389,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
 
   /** 舊版的寶石 key 不含分組，讀回時換成新格式並存回本機 */
   const migrateStored = (stored: StoredPobBuild, build: PobBuild): StoredPobBuild => {
+    if (disposed) return stored;
     const done = migrateLegacyGemKeys(build, stored.done);
     const removed = migrateLegacyGemKeys(build, stored.removed);
     if (sameList(done, stored.done) && sameList(removed, stored.removed)) {
@@ -516,13 +520,14 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
    * 這個分頁還有未寫完的變更時延後到寫完再同步，避免畫面跳回舊狀態。
    */
   async function syncFromStore(): Promise<void> {
+    if (disposed) return;
     if (pendingWrites > 0) {
       resyncRequested = true;
       return;
     }
     // 同時有多次同步時只採用最後開始的那次：較早的快照可能較晚算完（需要重新解碼），不能蓋掉較新的
     const generation = ++syncGeneration;
-    const isStale = () => generation !== syncGeneration;
+    const isStale = () => disposed || generation !== syncGeneration;
     let stored: StoredPobBuild[];
     try {
       stored = await store.list();
@@ -530,6 +535,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
       console.error('[PoeXD] 無法讀取本機的 PoB 購物清單:', error);
       return;
     }
+    if (isStale()) return;
     if (stored.length > 0 && !catalog.value) {
       try {
         await ensureData();
@@ -537,6 +543,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
         console.error('[PoeXD] 無法載入 PoB 購物清單的名稱資料，略過這次同步:', error);
         return;
       }
+      if (isStale()) return;
     }
     const current = new Map(sessions.value.map((session) => [session.id, session]));
     const next = await Promise.all(
@@ -593,6 +600,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
     errorKey,
     isBusy,
     async restore() {
+      if (disposed) return;
       let generation = ++syncGeneration;
       let stored: StoredPobBuild[];
       try {
@@ -601,9 +609,10 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
         console.error('[PoeXD] 無法讀取本機的 PoB 購物清單:', error);
         return;
       }
-      if (stored.length === 0) return;
+      if (disposed || stored.length === 0) return;
       if (!catalog.value) {
         await sources.waitForInitialPageLoad();
+        if (disposed) return;
         if (pendingWrites > 0) {
           resyncRequested = true;
           return;
@@ -616,7 +625,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
           console.error('[PoeXD] 無法讀取本機的 PoB 購物清單:', error);
           return;
         }
-        if (stored.length === 0) return;
+        if (disposed || stored.length === 0) return;
       }
       try {
         await ensureData();
@@ -625,6 +634,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
         console.error('[PoeXD] 無法載入 PoB 購物清單的名稱資料:', error);
         return;
       }
+      if (disposed) return;
       const restored = await Promise.all(
         stored.map((entry) =>
           toSession(entry).catch((error: unknown) => {
@@ -633,6 +643,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
           }),
         ),
       );
+      if (disposed) return;
       if (generation !== syncGeneration) {
         resyncRequested = true;
         return;
@@ -939,6 +950,9 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
       return () => invalidationListeners.delete(listener);
     },
     dispose() {
+      disposed = true;
+      syncGeneration += 1;
+      resyncRequested = false;
       unsubscribeStore();
       invalidationListeners.clear();
       bookmarks.dispose();

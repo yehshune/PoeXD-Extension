@@ -500,6 +500,7 @@ export default defineComponent({
           version,
           league,
         });
+        if (isUnmounted) return;
         if (meta) {
           applyEconomyMetadata(meta);
         }
@@ -548,6 +549,7 @@ export default defineComponent({
       }
     };
 
+    let isUnmounted = false;
     let unhookEconomyChange: (() => void) | undefined;
 
     onMounted(async () => {
@@ -569,13 +571,14 @@ export default defineComponent({
         // 安全略過缺少 chrome.runtime.onMessage 的執行環境（例如單元測試環境）
       }
 
-      await refreshEconomyMetadata();
       timer = setInterval(() => {
         nowTimestamp.value = Date.now();
       }, 30000);
+      await refreshEconomyMetadata();
     });
 
     onUnmounted(() => {
+      isUnmounted = true;
       if (unhookEconomyChange) {
         unhookEconomyChange();
         unhookEconomyChange = undefined;

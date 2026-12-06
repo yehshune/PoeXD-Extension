@@ -619,7 +619,9 @@ export function createBookmarkWorkspace(
     } finally {
       isLoading.value = false;
     }
+    if (disposed) return;
     await covers.fetchCurrentTab();
+    if (disposed) return;
     syncCurrentPageRoute();
     track(host.navigation.subscribeRouteChange(syncCurrentPageRoute));
   };

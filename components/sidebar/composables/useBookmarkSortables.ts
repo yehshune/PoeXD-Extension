@@ -1,4 +1,4 @@
-import { nextTick, ref, toRaw, watch, type Ref } from 'vue';
+import { getCurrentScope, nextTick, onScopeDispose, ref, toRaw, watch, type Ref } from 'vue';
 import Sortable from 'sortablejs';
 import type { Bookmark, BookmarkGroup } from '../bookmark-types';
 import type { BookmarkMutationIntent } from '../bookmark-model';
@@ -417,9 +417,30 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
   const internalTransientExpanded = ref<Set<string>>(new Set());
   const transientIds = options.transientExpandedFolderIds ?? internalTransientExpanded;
 
-  const isEnabled = () => (options.isDragEnabled ? options.isDragEnabled.value : true);
+  let disposed = false;
+  const pendingDropCancels = new Set<() => void>();
+  const cancelPendingDrops = () => {
+    for (const cancel of pendingDropCancels) {
+      cancel();
+    }
+    pendingDropCancels.clear();
+  };
+  const scheduleDropWork = (work: () => void | Promise<void>) => {
+    if (disposed) return;
+    let cancel: (() => void) | undefined;
+    cancel = scheduleAfterSortableDrop(() => {
+      if (cancel) pendingDropCancels.delete(cancel);
+      if (disposed) return;
+      return work();
+    });
+    pendingDropCancels.add(cancel);
+  };
 
-  const getContainer = (): ParentNode => options.containerRef?.value ?? document;
+  const hasContainerRef = options.containerRef !== undefined;
+  const isEnabled = () => !disposed && (options.isDragEnabled ? options.isDragEnabled.value : true);
+
+  const getContainer = (): ParentNode | null =>
+    hasContainerRef ? (options.containerRef?.value ?? null) : document;
 
   const clearHoverExpandTimer = () => {
     if (hoverExpandTimer) {
@@ -671,6 +692,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
   };
 
   const destroy = () => {
+    cancelPendingDrops();
     cleanupDragState();
     folderSortables.forEach((sortable) => sortable.destroy());
     folderSortables = [];
@@ -678,6 +700,15 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     bookmarkSortableMap.forEach((sortable) => sortable.destroy());
     bookmarkSortableMap.clear();
   };
+
+  const dispose = () => {
+    disposed = true;
+    destroy();
+  };
+
+  if (getCurrentScope()) {
+    onScopeDispose(dispose);
+  }
 
   if (options.isDragEnabled) {
     watch(options.isDragEnabled, (enabled) => {
@@ -725,9 +756,11 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
   };
 
   const runSortableTransaction = async (performIntent?: () => Promise<boolean | void>) => {
+    if (disposed) return;
     isReconciling.value = true;
     try {
       destroy();
+      if (disposed) return;
       options.listRenderKey.value++;
       if (performIntent && isEnabled()) {
         await performIntent();
@@ -737,7 +770,9 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     } finally {
       await nextTick();
       isReconciling.value = false;
-      await init();
+      if (!disposed) {
+        await init();
+      }
     }
   };
 
@@ -757,7 +792,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
       if (isCancelledNativeDrag(event)) {
         // 取消：不套用任何 mutation，只重繪讓 Sortable 已搬動的 DOM 回到 canonical 狀態
         cleanupDragState();
-        scheduleAfterSortableDrop(() => runSortableTransaction());
+        scheduleDropWork(() => runSortableTransaction());
         return;
       }
       const droppedOverTrash = options.isOverTrash.value;
@@ -778,7 +813,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
 
       cleanupDragState();
 
-      scheduleAfterSortableDrop(async () => {
+      scheduleDropWork(async () => {
         if (droppedOverTrash) {
           if (bookmarkId) {
             await runSortableTransaction(() =>
@@ -814,15 +849,20 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
 
   let pendingSync = false;
   const init = async () => {
-    if (isReconciling.value) return;
+    if (disposed || isReconciling.value) return;
     pendingSync = false;
     if (!isEnabled()) {
       destroy();
       return;
     }
     await nextTick();
-    if (isReconciling.value) return;
+    if (disposed || isReconciling.value) return;
     if (!isEnabled()) {
+      destroy();
+      return;
+    }
+    const container = getContainer();
+    if (!container) {
       destroy();
       return;
     }
@@ -836,10 +876,8 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     if (options.isDragging.value || isStructureChanged) {
       destroy();
     }
-    const accordion = getContainer().querySelector(
-      '.bookmark-accordion-list',
-    ) as HTMLElement | null;
-    const rootEl = getContainer() as HTMLElement | null;
+    const accordion = container.querySelector('.bookmark-accordion-list') as HTMLElement | null;
+    const rootEl = container as HTMLElement | null;
     const isSelfFolderContainer =
       typeof (rootEl as any)?.matches === 'function' &&
       Boolean((rootEl as any).matches('.bookmark-sortable-root, .bookmark-accordion-list'));
@@ -921,7 +959,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
             if (isCancelledNativeDrag(event)) {
               // 取消：即使拖曳中曾有插入線也不移動、不刪除
               cleanupDragState();
-              scheduleAfterSortableDrop(() => runSortableTransaction());
+              scheduleDropWork(() => runSortableTransaction());
               return;
             }
             flushPendingDragOver();
@@ -931,7 +969,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
 
             cleanupDragState();
 
-            scheduleAfterSortableDrop(async () => {
+            scheduleDropWork(async () => {
               if (droppedOverTrash) {
                 const group = options.groups.value.find((item) => item.id === folderId);
                 if (folderId && group) {
@@ -1002,7 +1040,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
     }
 
     const currentWrappers = Array.from(
-      getContainer().querySelectorAll<HTMLElement>('.bookmark-list-wrapper'),
+      container.querySelectorAll<HTMLElement>('.bookmark-list-wrapper'),
     );
     const currentWrapperSet = new Set(currentWrappers);
 
@@ -1054,6 +1092,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
   return {
     init,
     destroy,
+    dispose,
     isReconciling,
     transientExpandedFolderIds: transientIds,
   };

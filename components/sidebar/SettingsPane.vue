@@ -1118,6 +1118,8 @@ export default defineComponent({
 
     const twoColumnNarrowFallback = useTwoColumnNarrowFallback();
 
+    let isUnmounted = false;
+
     onMounted(async () => {
       void refreshPobbinPermission();
       window.addEventListener('focus', refreshPobbinPermission);
@@ -1129,6 +1131,7 @@ export default defineComponent({
       }
 
       const outcome = await getPreferences(version);
+      if (isUnmounted) return;
       if (!outcome.ok) {
         const alert = (window as any).poexdAlert;
         if (typeof alert === 'function') {
@@ -1146,8 +1149,13 @@ export default defineComponent({
     });
 
     onUnmounted(() => {
+      isUnmounted = true;
+      openSectionSeq += 1;
+      focusRequestToken += 1;
+      pobbinPermissionSeq += 1;
       window.removeEventListener('focus', refreshPobbinPermission);
       stopPreferences?.();
+      stopPreferences = undefined;
       scrollSpy?.stop();
       scrollSpy = undefined;
       clearTimeout(highlightTimer);
@@ -1612,7 +1620,7 @@ export default defineComponent({
       activeSection.value = section;
       triggerSectionHighlight(section);
       const scroll = () => {
-        if (seq !== openSectionSeq) return;
+        if (isUnmounted || seq !== openSectionSeq) return;
         const willScroll = scrollToSettingsSection(sectionsRef.value, section);
         scrollSpy?.commitProgrammaticScroll(willScroll);
       };
@@ -1620,24 +1628,36 @@ export default defineComponent({
       if (wasSearching || wasCollapsed) void nextTick(scroll);
       else scroll();
     };
+    let focusRequestToken = 0;
     // 分頁可能剛掛載或剛由 v-show 顯示，等 DOM 更新後再捲動
     watch(
       () => props.focusRequest?.seq,
       () => {
+        const token = ++focusRequestToken;
         const section = props.focusRequest?.section;
-        if (section) void nextTick(() => openSection(section));
+        if (section) {
+          void nextTick(() => {
+            if (isUnmounted || token !== focusRequestToken) return;
+            openSection(section);
+          });
+        }
       },
       { immediate: true, flush: 'post' },
     );
 
     const pobbinPermissionGranted = ref<boolean | null>(null);
+    let pobbinPermissionSeq = 0;
     const refreshPobbinPermission = () => {
+      if (isUnmounted) return;
+      const seq = ++pobbinPermissionSeq;
       void extensionMessaging
         .sendMessage('pobShare:hasPobbinPermission')
         .then((granted) => {
+          if (isUnmounted || seq !== pobbinPermissionSeq) return;
           pobbinPermissionGranted.value = Boolean(granted);
         })
         .catch(() => {
+          if (isUnmounted || seq !== pobbinPermissionSeq) return;
           pobbinPermissionGranted.value = null;
         });
     };

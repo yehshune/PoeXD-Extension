@@ -70,8 +70,9 @@ export function hideDragTrash(trashEl: HTMLElement) {
   trashEl.classList.remove('visible');
 }
 
-export function scheduleAfterSortableDrop(work: () => void | Promise<void>) {
-  setTimeout(() => void work(), 0);
+export function scheduleAfterSortableDrop(work: () => void | Promise<void>): () => void {
+  const timerId = setTimeout(() => void work(), 0);
+  return () => clearTimeout(timerId);
 }
 
 function resolveTrashZoneElement(target: unknown): HTMLElement | null {

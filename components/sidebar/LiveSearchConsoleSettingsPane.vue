@@ -639,11 +639,13 @@ function applyPreferences(snapshot: Readonly<Preferences>) {
     DEFAULT_PREFERENCES.liveSearchDesktopNotificationEnabled;
 }
 
+let isUnmounted = false;
+
 function bindPreferencesModule(mod: PreferencesModule | undefined) {
   stopPreferences?.();
   stopPreferences = undefined;
   activePreferences = mod;
-  if (mod) {
+  if (mod && !isUnmounted) {
     stopPreferences = mod.subscribe(applyPreferences);
     applyPreferences(mod.read());
   }
@@ -652,6 +654,7 @@ function bindPreferencesModule(mod: PreferencesModule | undefined) {
 function bindResumeSource() {
   stopResumeSub?.();
   stopResumeSub = undefined;
+  if (isUnmounted) return;
 
   if (props.sourceController) {
     hasPersistedPlan.value = Boolean(props.sourceController.read().hasPersistedPlan);
@@ -666,7 +669,7 @@ function bindResumeSource() {
       hasPersistedPlan.value = plan.identities.length > 0;
     });
     void standaloneResumeStore.read().then((outcome) => {
-      if (outcome.ok) {
+      if (!isUnmounted && outcome.ok) {
         hasPersistedPlan.value = outcome.value.identities.length > 0;
       }
     });
@@ -708,9 +711,15 @@ watch(
 );
 
 onMounted(async () => {
+  bindResumeSource();
+  refreshOfficialSetting();
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', handleStorageSync);
+  }
   if (!props.preferences) {
     try {
       const outcome = await getPreferences(version);
+      if (isUnmounted) return;
       if (outcome.ok && !props.preferences) {
         bindPreferencesModule(outcome.value);
       }
@@ -718,16 +727,14 @@ onMounted(async () => {
       // Fallback to DEFAULT_PREFERENCES if storage is unavailable
     }
   }
-  bindResumeSource();
-  refreshOfficialSetting();
-  if (typeof window !== 'undefined') {
-    window.addEventListener('storage', handleStorageSync);
-  }
 });
 
 onUnmounted(() => {
+  isUnmounted = true;
   stopPreferences?.();
+  stopPreferences = undefined;
   stopResumeSub?.();
+  stopResumeSub = undefined;
   if (typeof window !== 'undefined') {
     window.removeEventListener('storage', handleStorageSync);
   }

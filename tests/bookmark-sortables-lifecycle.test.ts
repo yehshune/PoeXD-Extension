@@ -1,4 +1,4 @@
-import { nextTick, ref } from 'vue';
+import { effectScope, nextTick, ref } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { createSortable } = vi.hoisted(() => ({ createSortable: vi.fn() }));
@@ -729,6 +729,111 @@ describe('bookmark Sortable drag lifecycle', () => {
 
       controller.destroy();
       workspace.dispose();
+    });
+
+    it('disposes automatically on effectScope stop and cancels pending drop timers', async () => {
+      vi.useFakeTimers();
+      try {
+        const destroyFolder = vi.fn();
+        const destroyBookmark = vi.fn();
+        let capturedBookmarkOnEnd: ((event: any) => void) | undefined;
+        const wrapper = { id: 'w1', getAttribute: () => 'g1' } as any;
+        const folderRoot = { id: 'folder-root', matches: () => true } as any;
+
+        createSortable.mockImplementation((el: any, opts: any) => {
+          if (el === folderRoot) return { destroy: destroyFolder, option: vi.fn() };
+          capturedBookmarkOnEnd = opts?.onEnd;
+          return { destroy: destroyBookmark, option: vi.fn() };
+        });
+
+        const containerEl = {
+          querySelector: (selector: string) =>
+            selector === '.bookmark-sortable-root' || selector === '.bookmark-accordion-list'
+              ? folderRoot
+              : null,
+          querySelectorAll: (selector: string) =>
+            selector === '.bookmark-list-wrapper' ? [wrapper] : [],
+        } as any;
+        const containerRef = ref<HTMLElement | null>(containerEl);
+        const execute = vi.fn(async () => true);
+
+        const scope = effectScope();
+        let controller!: ReturnType<typeof useBookmarkSortables>;
+        scope.run(() => {
+          controller = useBookmarkSortables({
+            bookmarks: ref([
+              {
+                id: 'b1',
+                groupId: 'g1',
+                name: 'B1',
+                url: 'https://example.com/1',
+                order: 0,
+                searchRecordId: 'sr-1',
+              },
+            ]),
+            groups: ref([{ id: 'g1', name: 'G1', order: 0 }]),
+            listRenderKey: ref(0),
+            isDragging: ref(false),
+            isOverTrash: ref(true),
+            beginDrag: vi.fn(),
+            endDrag: vi.fn(),
+            execute,
+            containerRef,
+          });
+        });
+
+        await controller.init();
+        expect(createSortable).toHaveBeenCalledTimes(2);
+
+        // Trigger onEnd (schedules setTimeout(0) drop work), then stop scope before timer fires
+        capturedBookmarkOnEnd?.({
+          item: { getAttribute: () => 'b1' },
+          from: wrapper,
+          to: wrapper,
+          newIndex: 0,
+        });
+        scope.stop();
+
+        expect(destroyFolder).toHaveBeenCalledOnce();
+        expect(destroyBookmark).toHaveBeenCalledOnce();
+
+        vi.runAllTimers();
+        await nextTick();
+        expect(execute).not.toHaveBeenCalled();
+
+        // Further init calls after dispose are ignored
+        createSortable.mockClear();
+        await controller.init();
+        expect(createSortable).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('never falls back to document when containerRef is supplied and becomes null', async () => {
+      const docWrapper = { id: 'doc-w1', getAttribute: () => 'g1' } as any;
+      vi.stubGlobal('document', {
+        querySelector: () => null,
+        querySelectorAll: (selector: string) =>
+          selector === '.bookmark-list-wrapper' ? [docWrapper] : [],
+      });
+
+      const containerRef = ref<HTMLElement | null>(null);
+      const controller = useBookmarkSortables({
+        bookmarks: ref([]),
+        groups: ref([{ id: 'g1', name: 'G1', order: 0 }]),
+        listRenderKey: ref(0),
+        isDragging: ref(false),
+        isOverTrash: ref(false),
+        beginDrag: vi.fn(),
+        endDrag: vi.fn(),
+        execute: vi.fn(async () => true),
+        containerRef,
+      });
+
+      await controller.init();
+      expect(createSortable).not.toHaveBeenCalled();
+      controller.dispose();
     });
   });
 });

@@ -329,49 +329,60 @@ export async function mountSidebarLayout(
   syncUiScalingVariables(initialPreferences);
   updateLayout();
   ui.mount();
-  const stopPreferences = preferences.subscribe((snapshot) => {
-    applyThemeFromPreferences(wrapper, snapshot);
-    currentPosition = snapshot.sidebarPosition;
-    width = snapshot.sidebarWidth;
-    collapsedTop = snapshot.collapsedTabTop;
-    syncUiScalingVariables(snapshot);
-    updateLayout();
-  });
-  listenPoeEvent('poexd-sidebar-collapsed-changed', (detail) => {
-    currentCollapsed = detail;
-    updateLayout();
-  });
-  listenPoeEvent('poexd-sidebar-collapsed-top-preview', (previewTop) => {
-    collapsedTop = previewTop;
-    if (!isModalActive) updateWrapper();
-  });
-  listenPoeEvent('poexd-sidebar-resizing-changed', (resizing) => {
-    isResizing = resizing;
-    if (!resizing) {
-      syncUiScalingVariables({ sidebarWidth: width });
-    }
-    updatePageLayout();
-  });
-  listenPoeEvent('poexd-sidebar-width-preview', (previewWidth) => {
-    width = previewWidth;
-    if (!isResizing) {
-      syncUiScalingVariables({ sidebarWidth: width });
-    }
-    updateLayout();
-  });
-  listenPoeEvent('poexd-modal-active-changed', (active) => {
-    isModalActive = active;
-    if (active) {
-      wrapper.style.setProperty('--poexd-host-width', '100%');
-      wrapper.style.setProperty('--poexd-host-height', '100%');
-      wrapper.style.setProperty('--poexd-host-top', '0px');
-      wrapper.style.setProperty('--poexd-host-left', '0px');
-      wrapper.style.setProperty('--poexd-host-right', '0px');
-      wrapper.style.setProperty('--poexd-host-pointer-events', 'auto');
-      return;
-    }
+  const cleanups: Array<() => void> = [
+    preferences.subscribe((snapshot) => {
+      applyThemeFromPreferences(wrapper, snapshot);
+      currentPosition = snapshot.sidebarPosition;
+      width = snapshot.sidebarWidth;
+      collapsedTop = snapshot.collapsedTabTop;
+      syncUiScalingVariables(snapshot);
+      updateLayout();
+    }),
+    listenPoeEvent('poexd-sidebar-collapsed-changed', (detail) => {
+      currentCollapsed = detail;
+      updateLayout();
+    }),
+    listenPoeEvent('poexd-sidebar-collapsed-top-preview', (previewTop) => {
+      collapsedTop = previewTop;
+      if (!isModalActive) updateWrapper();
+    }),
+    listenPoeEvent('poexd-sidebar-resizing-changed', (resizing) => {
+      isResizing = resizing;
+      if (!resizing) {
+        syncUiScalingVariables({ sidebarWidth: width });
+      }
+      updatePageLayout();
+    }),
+    listenPoeEvent('poexd-sidebar-width-preview', (previewWidth) => {
+      width = previewWidth;
+      if (!isResizing) {
+        syncUiScalingVariables({ sidebarWidth: width });
+      }
+      updateLayout();
+    }),
+    listenPoeEvent('poexd-modal-active-changed', (active) => {
+      isModalActive = active;
+      if (active) {
+        wrapper.style.setProperty('--poexd-host-width', '100%');
+        wrapper.style.setProperty('--poexd-host-height', '100%');
+        wrapper.style.setProperty('--poexd-host-top', '0px');
+        wrapper.style.setProperty('--poexd-host-left', '0px');
+        wrapper.style.setProperty('--poexd-host-right', '0px');
+        wrapper.style.setProperty('--poexd-host-pointer-events', 'auto');
+        return;
+      }
 
-    updateWrapper();
-  });
-  return stopPreferences;
+      updateWrapper();
+    }),
+  ];
+
+  let disposed = false;
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    for (const stop of cleanups) {
+      stop();
+    }
+    ui.remove();
+  };
 }
