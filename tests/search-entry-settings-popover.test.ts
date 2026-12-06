@@ -13,12 +13,6 @@ import type { BookmarkButtonPosition, SearchEntryClickAction } from '@/utils/pre
 
 let activePrefsModule: PreferencesModule | null = null;
 
-vi.mock('sortablejs', () => ({
-  default: {
-    create: vi.fn(() => ({ destroy: vi.fn(), option: vi.fn() })),
-  },
-}));
-
 vi.mock('@/utils/trade-context', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/utils/trade-context')>()),
   getPoeVersion: () => 'poe1',

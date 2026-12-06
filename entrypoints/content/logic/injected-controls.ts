@@ -215,11 +215,13 @@ export function injectCustomStyles(): void {
       cursor: wait !important;
     }
 
+    .search-advanced-pane.brown .filter[data-dnd-placeholder],
     .poexd-sortable-ghost {
       opacity: 0.35 !important;
       border: 1px dashed var(--primary) !important;
       background-color: var(--accent) !important;
     }
+    .search-advanced-pane.brown .filter[data-dnd-dragging],
     .poexd-sortable-drag {
       background-color: var(--popover) !important;
       color: var(--popover-foreground) !important;

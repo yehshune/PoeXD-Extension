@@ -1,123 +1,663 @@
-import Sortable from 'sortablejs';
+import {
+  AutoScroller,
+  Cursor,
+  DragDropManager,
+  Droppable,
+  Feedback,
+  PointerActivationConstraints,
+  PreventSelection,
+} from '@dnd-kit/dom';
+import { Sortable, isSortable } from '@dnd-kit/dom/sortable';
+import {
+  CancellablePointerSensor,
+  attachWindowEscapeCancel,
+  cancelActiveSidebarDrag,
+  createPendingDropQueue,
+  observeDropAnimationEnd,
+  shouldPreventDragActivation,
+} from '@/components/sidebar/composables/dnd-kit-shared';
 import { dispatchPoeEvent, serializePoeMoveStatFilter } from '@/utils/event-contracts';
 
 export interface FilterDragDrop {
   sync(): void;
   cleanup(): void;
+  /** 供單元測試檢視或驅動底層 @dnd-kit/dom 管理器。 */
+  readonly manager: DragDropManager;
+}
+
+const FILTER_PANE_SELECTOR = '.search-advanced-pane.brown';
+const FILTER_GROUP_SELECTOR = '.search-advanced-pane.brown .filter-group';
+const FILTER_ROW_SELECTOR = '.filter:not(.filter-padded)';
+const FILTER_HANDLE_SELECTOR = '.input-group-btn';
+const FILTER_GROUP_COLLISION_PRIORITY_LOW = 1;
+
+const FILTER_SORTABLE_TRANSITION = {
+  duration: 150,
+  easing: 'cubic-bezier(0.25, 1, 0.5, 1)',
+  idle: false,
+} as const;
+
+const FILTER_DROP_ANIMATION = {
+  duration: 150,
+  easing: 'ease',
+} as const;
+
+interface FilterGroupBodyData {
+  kind: 'filter-group-body';
+  groupKey: string;
+  bodyEl: HTMLElement;
+}
+
+interface StatFilterData {
+  kind: 'stat-filter';
+  filterEl: HTMLElement;
+}
+
+interface ActiveFilterDragOrigin {
+  filterEl: HTMLElement;
+  fromBodyEl: HTMLElement;
+  fromGroupKey: string;
+  oldIndex: number;
+}
+
+function isFilterGroupBodyData(data: unknown): data is FilterGroupBodyData {
+  return (
+    Boolean(data) &&
+    typeof data === 'object' &&
+    (data as { kind?: unknown }).kind === 'filter-group-body'
+  );
+}
+
+function isStatFilterData(data: unknown): data is StatFilterData {
+  return (
+    Boolean(data) && typeof data === 'object' && (data as { kind?: unknown }).kind === 'stat-filter'
+  );
+}
+
+function getRealFilterRows(bodyEl: HTMLElement): HTMLElement[] {
+  return Array.from(bodyEl.children).filter(
+    (child): child is HTMLElement =>
+      child instanceof HTMLElement &&
+      !child.hasAttribute('data-dnd-placeholder') &&
+      child.matches(FILTER_ROW_SELECTOR),
+  );
+}
+
+function findPaddedRow(bodyEl: HTMLElement): HTMLElement | undefined {
+  return Array.from(bodyEl.children).find(
+    (child): child is HTMLElement =>
+      child instanceof HTMLElement && child.classList.contains('filter-padded'),
+  );
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+/**
+ * 記錄詞綴面板內所有葉節點（群組標頭、新增詞綴列、非拖曳中詞綴列）的縱向位置，
+ * 讓跨群組搬移造成群組高度縮放時，其他群組標頭與詞綴列能以 FLIP 平滑滑動而非瞬移。
+ */
+function snapshotFilterPaneLayoutTops(): Map<HTMLElement, number> {
+  const tops = new Map<HTMLElement, number>();
+  const pane = document.querySelector<HTMLElement>(FILTER_PANE_SELECTOR);
+  if (!pane) return tops;
+  const targets = pane.querySelectorAll<HTMLElement>(
+    '.filter-group-header, .filter-group-body > .filter-padded, .filter-group-body > .filter:not(.filter-padded):not([data-dnd-dragging]):not([data-dnd-placeholder])',
+  );
+  targets.forEach((el) => {
+    const rect = el.getBoundingClientRect();
+    if (rect.height > 0) {
+      tops.set(el, rect.top);
+    }
+  });
+  return tops;
+}
+
+const activeFlipAnimations = new WeakMap<HTMLElement, Animation>();
+
+function playFilterPaneLayoutFlip(beforeTops: Map<HTMLElement, number>) {
+  if (beforeTops.size === 0 || prefersReducedMotion()) return;
+  for (const [el, oldTop] of beforeTops.entries()) {
+    if (!el.isConnected || typeof el.animate !== 'function') continue;
+    const prevFlip = activeFlipAnimations.get(el);
+    // 若 @dnd-kit/dom Sortable.animate() 已在該元素啟動 translate 動畫則不重複套用
+    const runningAnimations = typeof el.getAnimations === 'function' ? el.getAnimations() : [];
+    const hasExternalAnimation = runningAnimations.some((anim) => anim !== prevFlip);
+    if (hasExternalAnimation) continue;
+
+    if (prevFlip) {
+      prevFlip.cancel();
+      activeFlipAnimations.delete(el);
+    }
+
+    const newTop = el.getBoundingClientRect().top;
+    const dy = oldTop - newTop;
+    if (Math.abs(dy) < 1) continue;
+
+    const anim = el.animate(
+      {
+        translate: [`0px ${dy}px 0`, '0px 0px 0'],
+      },
+      {
+        duration: FILTER_SORTABLE_TRANSITION.duration,
+        easing: FILTER_SORTABLE_TRANSITION.easing,
+      },
+    );
+    activeFlipAnimations.set(el, anim);
+    const clearRef = () => {
+      if (activeFlipAnimations.get(el) === anim) {
+        activeFlipAnimations.delete(el);
+      }
+    };
+    anim.addEventListener?.('finish', clearRef, { once: true });
+    anim.addEventListener?.('cancel', clearRef, { once: true });
+  }
+}
+
+function restoreFilterElementToOriginalSlot(
+  fromBodyEl: HTMLElement,
+  filterEl: HTMLElement,
+  oldIndex: number,
+) {
+  if (!fromBodyEl.isConnected) return;
+  const remainingRows = getRealFilterRows(fromBodyEl).filter((row) => row !== filterEl);
+  if (oldIndex >= 0 && oldIndex < remainingRows.length) {
+    fromBodyEl.insertBefore(filterEl, remainingRows[oldIndex]);
+    return;
+  }
+  const paddedRow = findPaddedRow(fromBodyEl);
+  if (paddedRow) {
+    fromBodyEl.insertBefore(filterEl, paddedRow);
+  } else {
+    fromBodyEl.appendChild(filterEl);
+  }
 }
 
 export function createFilterDragDrop(): FilterDragDrop {
-  const activeSortablesMap = new Map<HTMLElement, Sortable>();
+  const groupBodyDroppableMap = new Map<HTMLElement, Droppable>();
+  const filterSortableMap = new Map<HTMLElement, Sortable>();
+  const groupKeyByBody = new WeakMap<HTMLElement, string>();
+  const bodyByGroupKey = new Map<string, HTMLElement>();
+  const filterIdByEl = new WeakMap<HTMLElement, string>();
 
-  const cleanup = () => {
-    activeSortablesMap.forEach((sortable, bodyEl) => {
-      try {
-        sortable.destroy();
-      } catch (error) {
-        console.warn('[PoeXD] 銷毀 Sortable 實例時發生錯誤:', error);
-      }
-      if ((bodyEl as any).__poexd_sortable__) {
-        delete (bodyEl as any).__poexd_sortable__;
-      }
-    });
-    activeSortablesMap.clear();
+  let nextGroupSeq = 1;
+  let nextFilterSeq = 1;
+  let disposed = false;
+  let pendingSync = false;
+  let suppressingCleanupStop = false;
+  let activeOrigin: ActiveFilterDragOrigin | null = null;
+  let removeEscapeCancel: (() => void) | null = null;
+  let disconnectDropEndObserver: (() => void) | null = null;
+  let pendingDropFinalize: (() => void) | null = null;
+
+  const dropQueue = createPendingDropQueue(
+    (work) => {
+      const timerId = setTimeout(() => void work(), 0);
+      return () => clearTimeout(timerId);
+    },
+    () => disposed,
+  );
+
+  const clearDropEndObserver = () => {
+    disconnectDropEndObserver?.();
+    disconnectDropEndObserver = null;
   };
 
+  const flushPendingDropFinalize = () => {
+    const fn = pendingDropFinalize;
+    if (!fn) return;
+    pendingDropFinalize = null;
+    clearDropEndObserver();
+    fn();
+  };
+
+  const getGroupKey = (bodyEl: HTMLElement): string => {
+    let key = groupKeyByBody.get(bodyEl);
+    if (!key) {
+      key = `poexd-filter-group:${nextGroupSeq++}`;
+      groupKeyByBody.set(bodyEl, key);
+    }
+    bodyByGroupKey.set(key, bodyEl);
+    return key;
+  };
+
+  const getFilterDragId = (filterEl: HTMLElement): string => {
+    let id = filterIdByEl.get(filterEl);
+    if (!id) {
+      id = `poexd-stat-filter:${nextFilterSeq++}`;
+      filterIdByEl.set(filterEl, id);
+    }
+    return id;
+  };
+
+  const manager = new DragDropManager({
+    sensors: [
+      CancellablePointerSensor.configure({
+        activationConstraints: [new PointerActivationConstraints.Distance({ value: 5 })],
+        preventActivation: (event, source) =>
+          shouldPreventDragActivation(event, source.element, FILTER_HANDLE_SELECTOR),
+      }),
+    ],
+    plugins: [
+      AutoScroller.configure({
+        threshold: { x: 0, y: 0.1 },
+      }),
+      Cursor,
+      Feedback.configure({
+        feedback: 'clone',
+        dropAnimation: FILTER_DROP_ANIMATION,
+      }),
+      PreventSelection,
+    ],
+  });
+
+  manager.renderer = {
+    get rendering() {
+      return Promise.resolve();
+    },
+  };
+
+  const clearEscapeCancel = () => {
+    removeEscapeCancel?.();
+    removeEscapeCancel = null;
+  };
+
+  const clearRegisteredEntities = () => {
+    for (const droppable of groupBodyDroppableMap.values()) {
+      droppable.destroy();
+    }
+    groupBodyDroppableMap.clear();
+    for (const sortable of filterSortableMap.values()) {
+      sortable.destroy();
+    }
+    filterSortableMap.clear();
+    bodyByGroupKey.clear();
+  };
+
+  const refreshAllShapes = () => {
+    for (const droppable of groupBodyDroppableMap.values()) {
+      droppable.refreshShape();
+    }
+    for (const sortable of filterSortableMap.values()) {
+      sortable.refreshShape();
+    }
+  };
+
+  const moveFilterIntoGroupBody = (
+    sourceSortable: Sortable,
+    targetGroupKey: string,
+    targetBodyEl: HTMLElement,
+  ) => {
+    const filterEl = sourceSortable.element as HTMLElement | undefined;
+    if (!filterEl) return;
+    const oldGroupKey = sourceSortable.group != null ? String(sourceSortable.group) : undefined;
+    if (oldGroupKey === targetGroupKey) return;
+
+    const beforeTops = snapshotFilterPaneLayoutTops();
+    const existingTarget = Array.from(filterSortableMap.values())
+      .filter((s) => s !== sourceSortable && String(s.group) === targetGroupKey)
+      .sort((a, b) => a.index - b.index);
+
+    // 依指標 Y 座標決定插在目標群組開頭、中間或尾端（.filter-padded 之前），避免從上方進入直接跳到底部
+    const pointerY = manager.dragOperation.position.current?.y;
+    let targetIndex = existingTarget.length;
+    if (typeof pointerY === 'number' && existingTarget.length > 0) {
+      for (let i = 0; i < existingTarget.length; i += 1) {
+        const rowEl = existingTarget[i].element as HTMLElement | undefined;
+        if (!rowEl) continue;
+        const rect = rowEl.getBoundingClientRect();
+        if (rect.height > 0 && pointerY < rect.top + rect.height / 2) {
+          targetIndex = i;
+          break;
+        }
+      }
+    }
+
+    manager.collisionObserver.disable();
+    const siblingPlaceholder =
+      filterEl.nextElementSibling instanceof HTMLElement &&
+      filterEl.nextElementSibling.hasAttribute('data-dnd-placeholder')
+        ? filterEl.nextElementSibling
+        : null;
+    const anchorRow =
+      targetIndex < existingTarget.length
+        ? (existingTarget[targetIndex].element as HTMLElement | undefined)
+        : undefined;
+    if (anchorRow && anchorRow.parentElement === targetBodyEl) {
+      targetBodyEl.insertBefore(filterEl, anchorRow);
+    } else {
+      const paddedRow = findPaddedRow(targetBodyEl);
+      if (paddedRow) {
+        targetBodyEl.insertBefore(filterEl, paddedRow);
+      } else {
+        targetBodyEl.appendChild(filterEl);
+      }
+    }
+    if (siblingPlaceholder) {
+      filterEl.insertAdjacentElement('afterend', siblingPlaceholder);
+    }
+
+    if (oldGroupKey) {
+      const remainingOld = Array.from(filterSortableMap.values())
+        .filter((s) => s !== sourceSortable && String(s.group) === oldGroupKey)
+        .sort((a, b) => a.index - b.index);
+      remainingOld.forEach((s, idx) => {
+        s.index = idx;
+      });
+    }
+
+    const nextTargetOrder = [...existingTarget];
+    nextTargetOrder.splice(targetIndex, 0, sourceSortable);
+    nextTargetOrder.forEach((s, idx) => {
+      if (s === sourceSortable && s.index !== idx) {
+        // 避免 group 與 index 分開寫入時觸發兩次 Sortable.animate() 造成位移疊加
+        const savedTransition = s.transition;
+        s.transition = null;
+        s.group = targetGroupKey;
+        s.transition = savedTransition;
+        s.index = idx;
+      } else {
+        s.group = targetGroupKey;
+        s.index = idx;
+      }
+    });
+
+    // 等待 Sortable.animate() 的微任務啟動完成（仍在瀏覽器 paint 前）再補齊其餘元素 FLIP 與刷新形狀
+    void Promise.resolve()
+      .then(() => Promise.resolve())
+      .then(() => {
+        if (disposed || !activeOrigin) return;
+        refreshAllShapes();
+        playFilterPaneLayoutFlip(beforeTops);
+      });
+    void manager.actions.setDropTarget(sourceSortable.id).then(() => {
+      if (!disposed) {
+        manager.collisionObserver.enable();
+      }
+    });
+  };
+
+  const unsubDragStart = manager.monitor.addEventListener('dragstart', (event) => {
+    if (disposed) return;
+    flushPendingDropFinalize();
+    const feedback = manager.registry.plugins.get(Feedback);
+    if (feedback) {
+      feedback.dropAnimation = undefined;
+    }
+
+    const source = event.operation.source;
+    if (!source || !isSortable(source) || !isStatFilterData(source.data)) return;
+    const filterEl = source.data.filterEl;
+    const fromGroupKey = source.group != null ? String(source.group) : '';
+    const fromBodyEl =
+      bodyByGroupKey.get(fromGroupKey) ??
+      (filterEl.closest('.filter-group-body') as HTMLElement | null);
+    if (!fromBodyEl) return;
+
+    activeOrigin = {
+      filterEl,
+      fromBodyEl,
+      fromGroupKey,
+      oldIndex: source.initialIndex,
+    };
+    clearEscapeCancel();
+    removeEscapeCancel = attachWindowEscapeCancel(manager);
+  });
+
+  const unsubDragOver = manager.monitor.addEventListener('dragover', (event) => {
+    if (disposed) return;
+    const { source, target } = event.operation;
+    if (!source || !target) return;
+    if (
+      isSortable(source) &&
+      isStatFilterData(source.data) &&
+      !isSortable(target) &&
+      isFilterGroupBodyData(target.data)
+    ) {
+      moveFilterIntoGroupBody(source.sortable, target.data.groupKey, target.data.bodyEl);
+      return;
+    }
+    // 當 OptimisticSortingPlugin 準備跨群組交換 Sortable 時，預先拍下整個詞綴面板的座標，
+    // 待 OptimisticSortingPlugin.reorder() 與 Sortable.animate() 微任務都完成後（仍在瀏覽器 paint 前）補齊其餘元素 FLIP
+    if (
+      isSortable(source) &&
+      isStatFilterData(source.data) &&
+      isSortable(target) &&
+      source.sortable.group !== target.sortable.group
+    ) {
+      const beforeTops = snapshotFilterPaneLayoutTops();
+      queueMicrotask(() => {
+        void Promise.resolve()
+          .then(() => Promise.resolve())
+          .then(() => Promise.resolve())
+          .then(() => {
+            if (disposed || !activeOrigin) return;
+            refreshAllShapes();
+            playFilterPaneLayoutFlip(beforeTops);
+          });
+      });
+    }
+  });
+
+  const unsubDragEnd = manager.monitor.addEventListener('dragend', (event) => {
+    if (disposed || suppressingCleanupStop) return;
+    clearEscapeCancel();
+
+    const origin = activeOrigin;
+    activeOrigin = null;
+    const source = event.operation.source;
+    const canceled = Boolean(event.canceled);
+    const targetGroupKey =
+      isSortable(source) && source.group != null ? String(source.group) : origin?.fromGroupKey;
+    const newIndex = isSortable(source) ? source.index : undefined;
+
+    if (canceled) {
+      const feedback = manager.registry.plugins.get(Feedback);
+      if (feedback) {
+        feedback.dropAnimation = null;
+      }
+    }
+
+    if (!origin) return;
+
+    const finalizeDrop = () => {
+      pendingDropFinalize = null;
+      if (disposed) return;
+      // 1. 還原 DOM 節點位置，防止官方 Vue 2 響應式更新時因 DOM 脫節而報錯
+      restoreFilterElementToOriginalSlot(origin.fromBodyEl, origin.filterEl, origin.oldIndex);
+
+      const toBodyEl =
+        (targetGroupKey ? bodyByGroupKey.get(targetGroupKey) : undefined) ?? origin.fromBodyEl;
+      const fromGroupAttr = origin.fromBodyEl
+        .closest('.filter-group')
+        ?.getAttribute('data-poexd-group-idx');
+      const toGroupAttr = toBodyEl.closest('.filter-group')?.getAttribute('data-poexd-group-idx');
+
+      const fromGroup = Number(fromGroupAttr ?? 0);
+      const toGroup = Number(toGroupAttr ?? fromGroup);
+      const fromFilter = origin.oldIndex;
+      const toFilter = newIndex;
+
+      if (
+        !canceled &&
+        toFilter !== undefined &&
+        (fromGroup !== toGroup || fromFilter !== toFilter)
+      ) {
+        // 2. 派發自訂排序事件給官方 Vuex 進行資料移動
+        dispatchPoeEvent(
+          'poexd-move-stat-filter',
+          serializePoeMoveStatFilter({ fromGroup, fromFilter, toGroup, toFilter }),
+        );
+      }
+
+      if (pendingSync && !disposed) {
+        pendingSync = false;
+        sync();
+      }
+    };
+
+    // 若本次結束保留 150ms dropAnimation，待 Feedback 動畫完成移除 data-dnd-dragging 後再還原 DOM 並提交 Vuex
+    clearDropEndObserver();
+    if (!canceled && origin.filterEl.hasAttribute('data-dnd-dragging')) {
+      const disconnect = observeDropAnimationEnd(origin.filterEl, () => {
+        disconnectDropEndObserver = null;
+        finalizeDrop();
+      });
+      if (disconnect) {
+        pendingDropFinalize = finalizeDrop;
+        disconnectDropEndObserver = disconnect;
+        return;
+      }
+    }
+
+    dropQueue.enqueue(finalizeDrop);
+  });
+
   const sync = () => {
-    const groups = document.querySelectorAll('.search-advanced-pane.brown .filter-group');
+    if (disposed) return;
+    if (!manager.dragOperation.status.idle) {
+      pendingSync = true;
+      return;
+    }
+    pendingSync = false;
+
+    const groups = document.querySelectorAll<HTMLElement>(FILTER_GROUP_SELECTOR);
 
     // 1. 收集當前頁面上所有活著的 filter-group-body
     const currentBodies = new Set<HTMLElement>();
     groups.forEach((group, gIdx) => {
       group.setAttribute('data-poexd-group-idx', String(gIdx));
-      const bodyEl = group.querySelector('.filter-group-body') as HTMLElement;
+      const bodyEl = group.querySelector<HTMLElement>('.filter-group-body');
       if (bodyEl) {
         currentBodies.add(bodyEl);
       }
     });
 
-    // 2. 清理已經不在頁面上的舊 Sortable 實例，防止記憶體洩漏與事件監聽器殘留
-    for (const [bodyEl, sortable] of activeSortablesMap.entries()) {
+    // 2. 清理已移除的群組容器 Droppable
+    for (const [bodyEl, droppable] of groupBodyDroppableMap.entries()) {
       if (!currentBodies.has(bodyEl)) {
-        try {
-          sortable.destroy();
-        } catch (e) {
-          console.warn('[PoeXD] 銷毀舊 Sortable 實例時發生錯誤:', e);
-        }
-        activeSortablesMap.delete(bodyEl);
-        if ((bodyEl as any).__poexd_sortable__) {
-          delete (bodyEl as any).__poexd_sortable__;
+        droppable.destroy();
+        groupBodyDroppableMap.delete(bodyEl);
+        const key = groupKeyByBody.get(bodyEl);
+        if (key && bodyByGroupKey.get(key) === bodyEl) {
+          bodyByGroupKey.delete(key);
         }
       }
     }
 
-    // 3. 對於活著的 bodyEl，如果還沒有註冊過，則建立 Sortable 實例並註冊至 Map 中
-    groups.forEach((group, gIdx) => {
-      const bodyEl = group.querySelector('.filter-group-body') as HTMLElement;
+    // 3. 同步存活的群組容器 Droppable 與真實詞綴列 Sortable
+    const activeFilterEls = new Set<HTMLElement>();
+
+    groups.forEach((group) => {
+      const bodyEl = group.querySelector<HTMLElement>('.filter-group-body');
       if (!bodyEl) return;
+      const groupKey = getGroupKey(bodyEl);
 
-      if (!activeSortablesMap.has(bodyEl)) {
-        const sortable = new Sortable(bodyEl, {
-          group: {
-            name: 'poexd-filters',
-            pull: true,
-            put: true,
+      const existingDroppable = groupBodyDroppableMap.get(bodyEl);
+      if (existingDroppable) {
+        existingDroppable.id = groupKey;
+        existingDroppable.data = {
+          kind: 'filter-group-body',
+          groupKey,
+          bodyEl,
+        } satisfies FilterGroupBodyData;
+        existingDroppable.disabled = false;
+      } else {
+        const droppable = new Droppable(
+          {
+            id: groupKey,
+            accept: 'stat-filter',
+            collisionPriority: FILTER_GROUP_COLLISION_PRIORITY_LOW,
+            element: bodyEl,
+            data: {
+              kind: 'filter-group-body',
+              groupKey,
+              bodyEl,
+            } satisfies FilterGroupBodyData,
           },
-          handle: '.input-group-btn', // 限制僅能透過左側勾選框拖曳
-          draggable: '.filter:not(.filter-padded)', // 僅對真實詞綴行排序，避開新增輸入框
-          animation: 150,
-          ghostClass: 'poexd-sortable-ghost',
-          dragClass: 'poexd-sortable-drag',
-          onEnd: (evt) => {
-            // 使用 setTimeout 延遲執行，避開 SortableJS 內部的事件清理 tick，防止其內部 removeEventListener 報錯
-            setTimeout(() => {
-              // 1. 還原 DOM 節點位置，防止 Vue.js 響應式更新時因 DOM 脫節而報錯
-              const fromParent = evt.from;
-              const activeEl = evt.item;
-
-              if (evt.oldIndex !== undefined && fromParent) {
-                // 重新放回原本起點群組的原位置
-                if (evt.oldIndex < fromParent.children.length) {
-                  fromParent.insertBefore(activeEl, fromParent.children[evt.oldIndex]);
-                } else {
-                  fromParent.appendChild(activeEl);
-                }
-              }
-
-              if (evt.oldIndex === undefined || evt.newIndex === undefined) return;
-
-              // 2. 動態讀取最新的 Group Index
-              const fromGroup = Number(
-                evt.from.closest('.filter-group')?.getAttribute('data-poexd-group-idx') ?? gIdx,
-              );
-              const toGroup = Number(
-                evt.to.closest('.filter-group')?.getAttribute('data-poexd-group-idx') ?? gIdx,
-              );
-
-              const fromFilter = evt.oldIndex;
-              const toFilter = evt.newIndex;
-
-              // 3. 派發自訂排序事件給 Vuex 進行資料移動
-              dispatchPoeEvent(
-                'poexd-move-stat-filter',
-                serializePoeMoveStatFilter({ fromGroup, fromFilter, toGroup, toFilter }),
-              );
-            }, 0);
-          },
-        });
-        activeSortablesMap.set(bodyEl, sortable);
-        (bodyEl as any).__poexd_sortable__ = sortable;
+          manager,
+        );
+        droppable.register();
+        groupBodyDroppableMap.set(bodyEl, droppable);
       }
 
-      // 4. 為了保證每次重置時 DOM data-attribute 順序精準
-      const filterElements = group.querySelectorAll(
-        '.filter-group-body .filter:not(.filter-padded)',
-      );
-      filterElements.forEach((filterEl, fIdx) => {
-        (filterEl as HTMLElement).setAttribute('data-poexd-filter-idx', String(fIdx));
+      const filterRows = getRealFilterRows(bodyEl);
+      filterRows.forEach((filterEl, fIdx) => {
+        filterEl.setAttribute('data-poexd-filter-idx', String(fIdx));
+        activeFilterEls.add(filterEl);
+
+        const existingSortable = filterSortableMap.get(filterEl);
+        if (existingSortable) {
+          existingSortable.group = groupKey;
+          existingSortable.index = fIdx;
+          existingSortable.data = {
+            kind: 'stat-filter',
+            filterEl,
+          } satisfies StatFilterData;
+          existingSortable.disabled = false;
+        } else {
+          const sortable = new Sortable(
+            {
+              id: getFilterDragId(filterEl),
+              type: 'stat-filter',
+              accept: 'stat-filter',
+              group: groupKey,
+              index: fIdx,
+              element: filterEl,
+              transition: FILTER_SORTABLE_TRANSITION,
+              data: {
+                kind: 'stat-filter',
+                filterEl,
+              } satisfies StatFilterData,
+            },
+            manager,
+          );
+          sortable.register();
+          filterSortableMap.set(filterEl, sortable);
+        }
       });
     });
+
+    // 4. 清理已移除的詞綴列 Sortable
+    for (const [filterEl, sortable] of filterSortableMap.entries()) {
+      if (!activeFilterEls.has(filterEl)) {
+        sortable.destroy();
+        filterSortableMap.delete(filterEl);
+      }
+    }
   };
 
-  return { sync, cleanup };
+  const cleanup = () => {
+    if (disposed) return;
+    disposed = true;
+    pendingDropFinalize = null;
+    clearDropEndObserver();
+    clearEscapeCancel();
+    dropQueue.cancelAll();
+    if (!manager.dragOperation.status.idle) {
+      suppressingCleanupStop = true;
+      try {
+        const feedback = manager.registry.plugins.get(Feedback);
+        if (feedback) {
+          feedback.dropAnimation = null;
+        }
+        cancelActiveSidebarDrag(manager);
+      } finally {
+        suppressingCleanupStop = false;
+      }
+    }
+    activeOrigin = null;
+    clearRegisteredEntities();
+    unsubDragStart();
+    unsubDragOver();
+    unsubDragEnd();
+    manager.destroy();
+  };
+
+  return { sync, cleanup, manager };
 }

@@ -11,12 +11,6 @@ import { getPreferences } from '@/utils/preferences';
 const source = readBookmarkNodeSource();
 const paneSource = readFileSync('components/sidebar/BookmarkPane.vue', 'utf8');
 
-vi.mock('sortablejs', () => ({
-  default: {
-    create: vi.fn(() => ({ destroy: vi.fn(), option: vi.fn() })),
-  },
-}));
-
 const mockTradeLeagues: TradeLeague[] = [
   { id: 'Standard', text: '標準模式' },
   { id: 'Settlers', text: '卡爾葛墾荒者' },

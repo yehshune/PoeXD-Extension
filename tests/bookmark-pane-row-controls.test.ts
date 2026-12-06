@@ -10,12 +10,6 @@ import { COMPONENT_SIZE_SPECS, createUiRuntimeTokenValues, SPACING_TOKENS } from
 const bookmarkPaneSource = readFileSync('components/sidebar/BookmarkPane.vue', 'utf8');
 const bookmarkFolderNodeSource = readBookmarkNodeSource();
 
-vi.mock('sortablejs', () => ({
-  default: {
-    create: vi.fn(() => ({ destroy: vi.fn(), option: vi.fn() })),
-  },
-}));
-
 vi.mock('@/utils/trade-leagues', () => ({
   fetchTradeLeagues: vi.fn(async () => [
     { id: 'Standard', text: '標準模式' },

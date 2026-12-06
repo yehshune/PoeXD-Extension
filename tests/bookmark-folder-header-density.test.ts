@@ -7,12 +7,6 @@ import { ConfigProvider } from 'reka-ui';
 import BookmarkPane from '@/components/sidebar/BookmarkPane.vue';
 import { SPACING_TOKENS, createUiRuntimeTokenValues } from '@/lib/tokens';
 
-vi.mock('sortablejs', () => ({
-  default: {
-    create: vi.fn(() => ({ destroy: vi.fn(), option: vi.fn() })),
-  },
-}));
-
 vi.mock('@/utils/trade-leagues', () => ({
   fetchTradeLeagues: vi.fn(async () => [
     { id: 'Standard', text: '標準模式' },

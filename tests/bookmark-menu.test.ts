@@ -24,12 +24,6 @@ const subTriggerSource = readFileSync(
 );
 import { createUiRuntimeTokenValues, LAYOUT_TOKENS } from '@/lib/tokens';
 
-vi.mock('sortablejs', () => ({
-  default: {
-    create: vi.fn(() => ({ destroy: vi.fn(), option: vi.fn() })),
-  },
-}));
-
 const mockTradeLeagues: TradeLeague[] = [
   { id: 'Standard', text: '標準模式' },
   { id: 'Settlers', text: '卡爾葛墾荒者' },

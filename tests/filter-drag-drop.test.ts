@@ -1,0 +1,491 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Feedback } from '@dnd-kit/dom';
+import { isSortable } from '@dnd-kit/dom/sortable';
+import { createFilterDragDrop } from '@/entrypoints/content/logic/filter-drag-drop';
+import { listenPoeEvent, parsePoeMoveStatFilter } from '@/utils/event-contracts';
+import {
+  ensureHappyDomAnimations,
+  registeredDraggableIds,
+  registeredDroppableIds,
+  setSortablePlacement,
+  startDnd,
+  stopDnd,
+} from './helpers/dnd-kit-test-driver';
+
+function createStatFilterPane(groupRowCounts: number[]): {
+  pane: HTMLElement;
+  groups: HTMLElement[];
+  bodies: HTMLElement[];
+  rowsByGroup: HTMLElement[][];
+} {
+  const pane = document.createElement('div');
+  pane.className = 'search-advanced-pane brown';
+
+  const groups: HTMLElement[] = [];
+  const bodies: HTMLElement[] = [];
+  const rowsByGroup: HTMLElement[][] = [];
+
+  groupRowCounts.forEach((count, gIdx) => {
+    const group = document.createElement('div');
+    group.className = 'filter-group';
+
+    const header = document.createElement('div');
+    header.className = 'filter-group-header';
+    group.appendChild(header);
+
+    const body = document.createElement('div');
+    body.className = 'filter-group-body';
+
+    const rows: HTMLElement[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const row = document.createElement('div');
+      row.className = 'filter';
+      row.dataset.testRow = `g${gIdx}-f${i}`;
+
+      const handle = document.createElement('span');
+      handle.className = 'input-group-btn';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      handle.appendChild(btn);
+      row.appendChild(handle);
+
+      const input = document.createElement('input');
+      input.className = 'form-control';
+      row.appendChild(input);
+
+      body.appendChild(row);
+      rows.push(row);
+    }
+
+    // Official "+ Add Stat Filter" row (must never become draggable)
+    const padded = document.createElement('div');
+    padded.className = 'filter filter-padded';
+    body.appendChild(padded);
+
+    group.appendChild(body);
+    pane.appendChild(group);
+    groups.push(group);
+    bodies.push(body);
+    rowsByGroup.push(rows);
+  });
+
+  document.body.appendChild(pane);
+  return { pane, groups, bodies, rowsByGroup };
+}
+
+describe('filter-drag-drop (@dnd-kit/dom)', () => {
+  beforeEach(() => {
+    ensureHappyDomAnimations();
+    document.body.innerHTML = '';
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+
+  it('syncs groups and real stat filters, excludes .filter-padded, and prunes removed nodes', () => {
+    const { groups, bodies, rowsByGroup } = createStatFilterPane([2, 1]);
+    const controller = createFilterDragDrop();
+
+    controller.sync();
+
+    expect(groups[0].getAttribute('data-poexd-group-idx')).toBe('0');
+    expect(groups[1].getAttribute('data-poexd-group-idx')).toBe('1');
+    expect(rowsByGroup[0][0].getAttribute('data-poexd-filter-idx')).toBe('0');
+    expect(rowsByGroup[0][1].getAttribute('data-poexd-filter-idx')).toBe('1');
+    expect(rowsByGroup[1][0].getAttribute('data-poexd-filter-idx')).toBe('0');
+
+    // 3 real filter rows registered as draggables (excluding the 2 .filter-padded rows)
+    expect(registeredDraggableIds(controller.manager)).toHaveLength(3);
+    // 2 group bodies + 3 sortable rows = 5 droppables
+    expect(registeredDroppableIds(controller.manager)).toHaveLength(5);
+
+    // Remove second group and verify pruning preserves first group's entities
+    const origFirstRowDraggable = Array.from(controller.manager.registry.draggables).find(
+      (d) => d.element === rowsByGroup[0][0],
+    );
+    groups[1].remove();
+    controller.sync();
+
+    expect(registeredDraggableIds(controller.manager)).toHaveLength(2);
+    expect(registeredDroppableIds(controller.manager)).toHaveLength(3);
+    expect(
+      Array.from(controller.manager.registry.draggables).find(
+        (d) => d.element === rowsByGroup[0][0],
+      ),
+    ).toBe(origFirstRowDraggable);
+    expect(
+      Array.from(controller.manager.registry.droppables).find((d) => d.element === bodies[1]),
+    ).toBeUndefined();
+
+    controller.cleanup();
+    expect(registeredDraggableIds(controller.manager)).toHaveLength(0);
+    expect(registeredDroppableIds(controller.manager)).toHaveLength(0);
+  });
+
+  it('restricts pointer activation strictly to .input-group-btn handle', async () => {
+    const { rowsByGroup } = createStatFilterPane([2]);
+    document.body.setPointerCapture = vi.fn();
+    const controller = createFilterDragDrop();
+    controller.sync();
+
+    const row0 = rowsByGroup[0][0];
+    const input = row0.querySelector('input') as HTMLInputElement;
+    const handleBtn = row0.querySelector('.input-group-btn button') as HTMLButtonElement;
+
+    // 1. Pointerdown on input must NOT start drag
+    input.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        buttons: 1,
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+        clientX: 40,
+        clientY: 40,
+      }),
+    );
+    document.dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        composed: true,
+        buttons: 1,
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+        clientX: 40,
+        clientY: 80,
+      }),
+    );
+    await settle();
+    expect(controller.manager.dragOperation.status.idle).toBe(true);
+
+    // 2. Pointerdown inside .input-group-btn activates drag cleanly
+    handleBtn.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        composed: true,
+        button: 0,
+        buttons: 1,
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+        clientX: 10,
+        clientY: 40,
+      }),
+    );
+    document.dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        composed: true,
+        buttons: 1,
+        pointerId: 1,
+        pointerType: 'mouse',
+        isPrimary: true,
+        clientX: 10,
+        clientY: 80,
+      }),
+    );
+    await settle();
+    expect(controller.manager.dragOperation.status.dragging).toBe(true);
+
+    controller.cleanup();
+  });
+
+  it('restores original DOM order and dispatches poexd-move-stat-filter on same-group reorder', async () => {
+    const { bodies, rowsByGroup } = createStatFilterPane([3]);
+    const controller = createFilterDragDrop();
+    controller.sync();
+
+    const events: Array<{
+      fromGroup: number;
+      fromFilter: number;
+      toGroup: number;
+      toFilter: number;
+    }> = [];
+    const unsub = listenPoeEvent('poexd-move-stat-filter', (raw) => {
+      const parsed = parsePoeMoveStatFilter(raw);
+      if (parsed) events.push(parsed);
+    });
+
+    const row2 = rowsByGroup[0][2];
+    const draggable2 = Array.from(controller.manager.registry.draggables).find(
+      (d) => d.element === row2,
+    )!;
+
+    await startDnd(controller.manager, String(draggable2.id));
+    // Simulate @dnd-kit/dom moving row2 before row0
+    bodies[0].insertBefore(row2, rowsByGroup[0][0]);
+    setSortablePlacement(controller.manager, String(draggable2.id), { index: 0 });
+    await stopDnd(controller.manager);
+    await settle();
+
+    // DOM must be restored to original Vue 2 order [g0-f0, g0-f1, g0-f2] before Vuex updates
+    const domOrder = Array.from(bodies[0].querySelectorAll('.filter:not(.filter-padded)')).map(
+      (el) => (el as HTMLElement).dataset.testRow,
+    );
+    expect(domOrder).toEqual(['g0-f0', 'g0-f1', 'g0-f2']);
+
+    expect(events).toEqual([{ fromGroup: 0, fromFilter: 2, toGroup: 0, toFilter: 0 }]);
+
+    unsub();
+    controller.cleanup();
+  });
+
+  it('supports cross-group move into an empty group, restores original DOM, and dispatches payload', async () => {
+    const { bodies, rowsByGroup } = createStatFilterPane([2, 0]);
+    const controller = createFilterDragDrop();
+    controller.sync();
+
+    const events: Array<{
+      fromGroup: number;
+      fromFilter: number;
+      toGroup: number;
+      toFilter: number;
+    }> = [];
+    const unsub = listenPoeEvent('poexd-move-stat-filter', (raw) => {
+      const parsed = parsePoeMoveStatFilter(raw);
+      if (parsed) events.push(parsed);
+    });
+
+    const row0 = rowsByGroup[0][0];
+    const draggable0 = Array.from(controller.manager.registry.draggables).find(
+      (d) => d.element === row0,
+    )!;
+    const emptyBodyDroppable = Array.from(controller.manager.registry.droppables).find(
+      (d) => d.element === bodies[1],
+    )!;
+
+    await startDnd(controller.manager, String(draggable0.id));
+    // Hover over empty group body Droppable -> dragover moves row0 into group 1 before .filter-padded
+    await controller.manager.actions.setDropTarget(emptyBodyDroppable.id);
+    await settle();
+
+    expect(bodies[1].contains(row0)).toBe(true);
+    // .filter-padded stays as the last element (row0 + clone placeholder sit before it)
+    expect(bodies[1].lastElementChild?.classList.contains('filter-padded')).toBe(true);
+
+    await stopDnd(controller.manager);
+    await settle();
+
+    // Original DOM restored in group 0; group 1 has no orphan row
+    expect(
+      Array.from(bodies[0].querySelectorAll('.filter:not(.filter-padded)')).map(
+        (el) => (el as HTMLElement).dataset.testRow,
+      ),
+    ).toEqual(['g0-f0', 'g0-f1']);
+    expect(bodies[1].querySelectorAll('.filter:not(.filter-padded)')).toHaveLength(0);
+
+    expect(events).toEqual([{ fromGroup: 0, fromFilter: 0, toGroup: 1, toFilter: 0 }]);
+
+    unsub();
+    controller.cleanup();
+  });
+
+  it('cancels on window Escape without dispatching poexd-move-stat-filter and restores DOM', async () => {
+    const { bodies, rowsByGroup } = createStatFilterPane([2]);
+    const controller = createFilterDragDrop();
+    controller.sync();
+
+    const dispatched = vi.fn();
+    const unsub = listenPoeEvent('poexd-move-stat-filter', dispatched);
+
+    const row1 = rowsByGroup[0][1];
+    const draggable1 = Array.from(controller.manager.registry.draggables).find(
+      (d) => d.element === row1,
+    )!;
+
+    await startDnd(controller.manager, String(draggable1.id));
+    bodies[0].insertBefore(row1, rowsByGroup[0][0]);
+    setSortablePlacement(controller.manager, String(draggable1.id), { index: 0 });
+
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        code: 'Escape',
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await settle();
+
+    expect(dispatched).not.toHaveBeenCalled();
+    expect(controller.manager.dragOperation.status.idle).toBe(true);
+    expect(
+      Array.from(bodies[0].querySelectorAll('.filter:not(.filter-padded)')).map(
+        (el) => (el as HTMLElement).dataset.testRow,
+      ),
+    ).toEqual(['g0-f0', 'g0-f1']);
+
+    unsub();
+    controller.cleanup();
+  });
+
+  it('cancels pending drop work cleanly when cleanup() is called mid-drag', async () => {
+    const { bodies, rowsByGroup } = createStatFilterPane([2]);
+    const controller = createFilterDragDrop();
+    controller.sync();
+
+    const dispatched = vi.fn();
+    const unsub = listenPoeEvent('poexd-move-stat-filter', dispatched);
+
+    const row1 = rowsByGroup[0][1];
+    const draggable1 = Array.from(controller.manager.registry.draggables).find(
+      (d) => d.element === row1,
+    )!;
+
+    await startDnd(controller.manager, String(draggable1.id));
+    bodies[0].insertBefore(row1, rowsByGroup[0][0]);
+    setSortablePlacement(controller.manager, String(draggable1.id), { index: 0 });
+
+    controller.cleanup();
+    await settle();
+
+    expect(dispatched).not.toHaveBeenCalled();
+    expect(registeredDraggableIds(controller.manager)).toHaveLength(0);
+
+    unsub();
+  });
+
+  it('plays FLIP animation on shifted headers/padded rows and inserts at top when entering non-empty group from above', async () => {
+    const { groups, bodies, rowsByGroup } = createStatFilterPane([2, 2]);
+    const header1 = groups[1].querySelector('.filter-group-header') as HTMLElement;
+    const padded0 = bodies[0].querySelector('.filter-padded') as HTMLElement;
+
+    // Mock layout geometry: dynamically compute tops based on current DOM child order
+    const ROW_H = 34;
+    const HEADER_H = 32;
+    const computeTop = (target: HTMLElement): number => {
+      let y = 0;
+      for (const g of groups) {
+        const h = g.querySelector('.filter-group-header') as HTMLElement;
+        if (target === h) return y;
+        y += HEADER_H;
+        const b = g.querySelector('.filter-group-body') as HTMLElement;
+        for (const child of Array.from(b.children) as HTMLElement[]) {
+          if (child.hasAttribute('data-dnd-dragging')) continue;
+          if (target === child) return y;
+          y += ROW_H;
+        }
+      }
+      return y;
+    };
+
+    const allEls = [
+      ...groups.map((g) => g.querySelector('.filter-group-header') as HTMLElement),
+      ...bodies.map((b) => b.querySelector('.filter-padded') as HTMLElement),
+      ...rowsByGroup.flat(),
+    ];
+    for (const el of allEls) {
+      el.getBoundingClientRect = () => {
+        const top = computeTop(el);
+        const height = el.classList.contains('filter-group-header') ? HEADER_H : ROW_H;
+        return new DOMRect(0, top, 400, height);
+      };
+    }
+
+    const headerAnimateSpy = vi.spyOn(header1, 'animate');
+    const paddedAnimateSpy = vi.spyOn(padded0, 'animate');
+
+    const controller = createFilterDragDrop();
+    controller.sync();
+
+    const row0 = rowsByGroup[0][0];
+    const draggable0 = Array.from(controller.manager.registry.draggables).find(
+      (d) => d.element === row0,
+    )!;
+    const body1Droppable = Array.from(controller.manager.registry.droppables).find(
+      (d) => d.element === bodies[1],
+    )!;
+
+    await startDnd(controller.manager, String(draggable0.id));
+    // Place pointer above the midpoint of group 1's first row so insertion should land at index 0
+    const row1_0Top = computeTop(rowsByGroup[1][0]);
+    controller.manager.dragOperation.position.current = { x: 100, y: row1_0Top + 2 };
+
+    await controller.manager.actions.setDropTarget(body1Droppable.id);
+    await settle();
+
+    // row0 (or its proxy placeholder) was inserted at index 0 of group 1, BEFORE g1-f0
+    expect(isSortable(draggable0)).toBe(true);
+    if (isSortable(draggable0)) {
+      expect(draggable0.sortable.group).not.toBeUndefined();
+      expect(draggable0.sortable.index).toBe(0);
+    }
+    // Group 0 shrank by 34px -> header1 and padded0 shifted up by 34px and received FLIP animations
+    expect(headerAnimateSpy).toHaveBeenCalledWith(
+      { translate: ['0px 34px 0', '0px 0px 0'] },
+      expect.objectContaining({ duration: 150 }),
+    );
+    expect(paddedAnimateSpy).toHaveBeenCalledWith(
+      { translate: ['0px 34px 0', '0px 0px 0'] },
+      expect.objectContaining({ duration: 150 }),
+    );
+
+    controller.cleanup();
+  });
+
+  it('defers DOM restoration and Vuex dispatch until data-dnd-dragging is cleared after dropAnimation', async () => {
+    const { bodies, rowsByGroup } = createStatFilterPane([2]);
+    const controller = createFilterDragDrop();
+    controller.sync();
+
+    const events: Array<{
+      fromGroup: number;
+      fromFilter: number;
+      toGroup: number;
+      toFilter: number;
+    }> = [];
+    const unsub = listenPoeEvent('poexd-move-stat-filter', (raw) => {
+      const parsed = parsePoeMoveStatFilter(raw);
+      if (parsed) events.push(parsed);
+    });
+
+    const row1 = rowsByGroup[0][1];
+    const draggable1 = Array.from(controller.manager.registry.draggables).find(
+      (d) => d.element === row1,
+    )!;
+
+    await startDnd(controller.manager, String(draggable1.id));
+    await settle();
+    controller.manager.actions.move({ by: { x: 0, y: -40 } });
+    bodies[0].insertBefore(row1, rowsByGroup[0][0]);
+    setSortablePlacement(controller.manager, String(draggable1.id), { index: 0 });
+
+    // Hold Feedback's dropAnimation open until we explicitly finish it
+    let finishDropAnim: (() => void) | undefined;
+    const dropAnimFinished = new Promise<void>((resolve) => {
+      finishDropAnim = resolve;
+    });
+    const feedback = controller.manager.registry.plugins.get(Feedback)!;
+    feedback.dropAnimation = () => dropAnimFinished;
+
+    const stopPromise = stopDnd(controller.manager);
+    await settle();
+
+    // Still animating -> Feedback has not removed data-dnd-dragging yet, so Vuex dispatch must wait
+    expect(row1.hasAttribute('data-dnd-dragging')).toBe(true);
+    expect(events).toHaveLength(0);
+
+    // Feedback finishes dropAnimation -> removes data-dnd-dragging -> finalizeDrop runs
+    finishDropAnim?.();
+    await stopPromise;
+    await settle();
+
+    expect(row1.hasAttribute('data-dnd-dragging')).toBe(false);
+    expect(events).toEqual([{ fromGroup: 0, fromFilter: 1, toGroup: 0, toFilter: 0 }]);
+    expect(
+      Array.from(bodies[0].querySelectorAll('.filter:not(.filter-padded)')).map(
+        (el) => (el as HTMLElement).dataset.testRow,
+      ),
+    ).toEqual(['g0-f0', 'g0-f1']);
+
+    unsub();
+    controller.cleanup();
+  });
+});

@@ -22,13 +22,6 @@ vi.mock('@/components/sidebar/SettingsPane.vue', () => ({
   default: { name: 'SettingsPane', template: '<div data-test="settings-pane"></div>' },
 }));
 
-// Mock sortablejs
-vi.mock('sortablejs', () => ({
-  default: {
-    create: vi.fn(() => ({ destroy: vi.fn(), option: vi.fn() })),
-  },
-}));
-
 // Mock chrome extension APIs
 (globalThis as any).chrome = {
   runtime: {
