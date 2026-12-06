@@ -71,15 +71,23 @@ export function statBoundValue(stat: DraftStat, bound: SimilarStatBound): number
   return field === null ? undefined : stat[field];
 }
 
-/** 解析草稿數值輸入事件：空白回傳 undefined、輸入中（負號或小數點尾）回傳 'incomplete'、無效回傳 'invalid' */
-export function parseDraftNumberInput(event: Event): number | undefined | 'incomplete' | 'invalid' {
-  const input = event.target as HTMLInputElement;
-  if (input.validity?.badInput) return 'invalid';
-  const raw = input.value.trim();
+/** 解析草稿數值文字：空白回傳 undefined、輸入中（負號或小數點尾）回傳 'incomplete'、無效回傳 'invalid' */
+export function parseDraftNumberText(
+  text: string,
+  badInput = false,
+): number | undefined | 'incomplete' | 'invalid' {
+  if (badInput) return 'invalid';
+  const raw = text.trim();
   if (raw === '') return undefined;
   if (raw === '-' || raw.endsWith('.')) return 'incomplete';
   const value = Number(raw);
   return Number.isFinite(value) ? value : 'invalid';
+}
+
+/** 解析草稿數值輸入事件：空白回傳 undefined、輸入中（負號或小數點尾）回傳 'incomplete'、無效回傳 'invalid' */
+export function parseDraftNumberInput(event: Event): number | undefined | 'incomplete' | 'invalid' {
+  const input = event.target as HTMLInputElement;
+  return parseDraftNumberText(input.value, Boolean(input.validity?.badInput));
 }
 
 export interface SimilarTabView {

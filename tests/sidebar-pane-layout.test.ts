@@ -545,13 +545,11 @@ describe('BookmarkPane SidebarPane integration and SortableJS contract', () => {
       ':class="{ \'opacity-100\': activeGroupMenuId === g.id }"',
     );
 
-    // Inline rename contracts on shadcn Input
+    // Inline rename contracts on shadcn Input (IME-safe keydown handlers)
     expect(freshNodeSource).toContain('v-model="editing.editingGroupName.value"');
-    expect(freshNodeSource).toContain('@keyup.enter="editing.saveRenameGroup"');
-    expect(freshNodeSource).toContain('@keyup.escape="editing.editingGroupId.value = null"');
+    expect(freshNodeSource).toContain('@keydown.enter="handleRenameEnter"');
+    expect(freshNodeSource).toContain('@keydown.esc="handleRenameEscape"');
     expect(freshNodeSource).toContain('v-model="editing.editingBookmarkName.value"');
-    expect(freshNodeSource).toContain('@keyup.enter="editing.saveRenameBookmark"');
-    expect(freshNodeSource).toContain('@keyup.escape="editing.editingBookmarkId.value = null"');
   });
 
   it('cleans up replaced visual CSS rules and legacy dropdown styles', () => {

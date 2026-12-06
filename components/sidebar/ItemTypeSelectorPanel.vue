@@ -223,11 +223,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { t } from '@/utils/i18n';
+import { isImeComposing } from '@/utils/ime';
 import {
   getCategoryColorTones,
   getCategoryLabelSegments,
@@ -266,9 +267,9 @@ const emit = defineEmits<{
   (e: 'select', key: string): void;
 }>();
 
-const searchInputRef = ref<HTMLInputElement | { $el?: HTMLInputElement } | null>(null);
-const optionsRootRef = ref<HTMLElement | null>(null);
-const highlightedIndex = ref(0);
+const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInputRef');
+const optionsRootRef = useTemplateRef<HTMLElement>('optionsRootRef');
+const highlightedIndex = shallowRef(0);
 
 const totalVisibleOptionCount = computed(() => {
   let count = 0;
@@ -342,6 +343,7 @@ const clearSearch = () => {
 };
 
 const handleSearchKeydown = (e: KeyboardEvent) => {
+  if (isImeComposing(e)) return;
   const keys = flatVisibleKeys.value;
   if (keys.length === 0) return;
 
@@ -361,9 +363,7 @@ const handleSearchKeydown = (e: KeyboardEvent) => {
 };
 
 const focusSearchInput = () => {
-  const target = searchInputRef.value;
-  const inputEl = target instanceof HTMLInputElement ? target : target?.$el;
-  inputEl?.focus?.();
+  searchInputRef.value?.focus();
 };
 
 const scrollToSelected = () => {

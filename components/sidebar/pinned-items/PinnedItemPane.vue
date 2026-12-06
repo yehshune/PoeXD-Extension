@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import {
   ArrowUpDown,
   Check,
@@ -23,6 +23,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { getActiveUiLocale, t } from '@/utils/i18n';
+import { runIfNotComposing } from '@/utils/ime';
 import { isSameLeague, type PinnedItemSnapshot } from '@/utils/pinned-items';
 import { getTradeRealm } from '@/utils/trade-realms';
 import SidebarPane from '../layout/SidebarPane.vue';
@@ -87,7 +88,7 @@ const sortMode = ref<PinnedSortMode>('custom');
 const isSearchVisible = ref(false);
 const searchQuery = ref('');
 const debouncedSearchQuery = useDebouncedRef(searchQuery);
-const searchInputRef = ref<InstanceType<typeof Input> | null>(null);
+const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInputRef');
 
 const filteredItems = computed(() => {
   const matched = filterPinnedItems(visibleItems.value, debouncedSearchQuery.value);
@@ -113,7 +114,7 @@ async function toggleSearch() {
   }
   isSearchVisible.value = true;
   await nextTick();
-  (searchInputRef.value?.$el as HTMLInputElement | undefined)?.focus?.();
+  searchInputRef.value?.focus();
 }
 
 function closeSearch() {
@@ -368,7 +369,7 @@ function rowBindings(item: PinnedItemSnapshot) {
           :placeholder="t('pinnedItem.searchPlaceholder')"
           class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
           data-pinned-items-search
-          @keydown.esc.stop.prevent="closeSearch"
+          @keydown.esc="runIfNotComposing($event, closeSearch, { stop: true, prevent: true })"
         />
         <Button
           v-if="searchQuery"

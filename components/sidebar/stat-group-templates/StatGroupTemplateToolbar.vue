@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue';
+import { nextTick, shallowRef, useTemplateRef } from 'vue';
 import {
   BookmarkPlus,
   Copy,
@@ -24,6 +24,7 @@ import {
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { downloadTextFile } from '@/utils/download-file';
 import { t } from '@/utils/i18n';
+import { runIfNotComposing } from '@/utils/ime';
 import type {
   CriteriaOverlayManager,
   StatGroupTemplateEntry,
@@ -42,10 +43,10 @@ const props = defineProps<{
 const query = defineModel<string>('query', { default: '' });
 
 const { templates, canUndo, busy } = props.manager;
-const isSearchVisible = ref(false);
-const isMenuOpen = ref(false);
-const isImportDialogOpen = ref(false);
-const searchInputRef = ref<InstanceType<typeof Input> | null>(null);
+const isSearchVisible = shallowRef(false);
+const isMenuOpen = shallowRef(false);
+const isImportDialogOpen = shallowRef(false);
+const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInputRef');
 
 function openImportDialog() {
   isMenuOpen.value = false;
@@ -69,7 +70,7 @@ async function toggleSearch() {
   }
   isSearchVisible.value = true;
   await nextTick();
-  (searchInputRef.value?.$el as HTMLInputElement | undefined)?.focus?.();
+  searchInputRef.value?.focus();
 }
 
 function closeSearch() {
@@ -204,7 +205,7 @@ function downloadBackup() {
       :placeholder="t('statGroupTemplate.toolbar.searchPlaceholder')"
       class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
       data-test="stat-group-template-search"
-      @keydown.esc.stop.prevent="closeSearch"
+      @keydown.esc="runIfNotComposing($event, closeSearch, { stop: true, prevent: true })"
     />
     <Button
       v-if="query"

@@ -16,6 +16,7 @@ import {
   ScrollBar,
 } from '@/components/ui/scroll-area';
 import { t } from '@/utils/i18n';
+import { runIfNotComposing } from '@/utils/ime';
 import { installDialogGlobals, useSidebarDialog } from '../composables/useSidebarDialog';
 
 installDialogGlobals();
@@ -86,7 +87,7 @@ watch(
           class="dialog-input w-full"
           :placeholder="dialogState.inputPlaceholder"
           data-sidebar-dialog-input
-          @keyup.enter="handleDialogConfirm"
+          @keydown.enter="runIfNotComposing($event, handleDialogConfirm, { prevent: true })"
         />
       </div>
 

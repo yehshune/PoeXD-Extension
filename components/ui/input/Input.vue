@@ -27,7 +27,8 @@ const modelValue = useVModel(props, 'modelValue', emits, {
 });
 
 defineExpose({
-  focus: () => inputRef.value?.focus(),
+  focus: (options?: FocusOptions) => inputRef.value?.focus(options),
+  select: () => inputRef.value?.select(),
 });
 </script>
 

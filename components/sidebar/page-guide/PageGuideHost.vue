@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from 'vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
 import {
@@ -57,19 +65,19 @@ const GUIDE_ACTION_CALLOUT_CLASS =
   'pointer-events-none fixed z-(--pxd-z-guide-overlay) flex -translate-y-1/2 items-center gap-[var(--pxd-space-sm)] rounded-md border border-primary/80 bg-popover px-[var(--pxd-space-lg)] py-1.5 text-[length:var(--pxd-font-secondary)] font-medium whitespace-nowrap text-popover-foreground shadow-md';
 
 const guide = props.guide ?? usePageGuide();
-const anchor = ref<HTMLElement | null>(null);
-const bubble = ref<HTMLElement | null>(null);
-const primaryButton = ref<InstanceType<typeof Button> | null>(null);
+const anchor = useTemplateRef<HTMLElement>('anchor');
+const bubble = useTemplateRef<HTMLElement>('bubble');
+const primaryButton = useTemplateRef<InstanceType<typeof Button>>('primaryButton');
 const ringRect = shallowRef<GuideRect | null>(null);
 /** 結果或詞綴面板示範：整個示意區保持明亮，外框只標出要介紹的部分 */
 const spotlightRect = shallowRef<GuideRect | null>(null);
 const bubblePosition = shallowRef<GuideBubblePosition | null>(null);
 const sidebarCallouts = shallowRef<SidebarCallout[]>([]);
-const calloutMetrics = ref<SidebarCalloutMetrics | null>(null);
+const calloutMetrics = shallowRef<SidebarCalloutMetrics | null>(null);
 const resizeIndicator = shallowRef<ResizeHandleIndicator | null>(null);
 const collapseIndicator = shallowRef<CollapsedTabIndicator | null>(null);
-const ringTransitioning = ref(false);
-const bubbleTransitioning = ref(false);
+const ringTransitioning = shallowRef(false);
+const bubbleTransitioning = shallowRef(false);
 let ringTransitionTimer: ReturnType<typeof setTimeout> | undefined;
 let bubbleTransitionTimer: ReturnType<typeof setTimeout> | undefined;
 let frame = 0;
@@ -81,8 +89,7 @@ const isPreview = computed(() => mode.value === 'preview');
 const isLastStep = computed(() => guide.stepNumber.value >= guide.stepCount.value);
 const progressPercent = computed(() => {
   const total = guide.stepCount.value;
-  if (total <= 0) return 0;
-  return Math.min(100, Math.max(0, (guide.stepNumber.value / total) * 100));
+  return total <= 0 ? 0 : Math.min(100, Math.max(0, (guide.stepNumber.value / total) * 100));
 });
 /** 需要使用者直接操作側欄或官方頁面的步驟，不放頂層全頁遮罩 */
 const isInteractive = computed(() => isTour.value && Boolean(step.value?.interactive));
@@ -340,9 +347,7 @@ watch(
     if (stepId === prevStepId && sameEls) return;
     ringTransitioning.value = true;
     clearTimeout(ringTransitionTimer);
-    ringTransitionTimer = setTimeout(() => {
-      ringTransitioning.value = false;
-    }, RING_TRANSITION_MS);
+    ringTransitionTimer = setTimeout(() => (ringTransitioning.value = false), RING_TRANSITION_MS);
   },
 );
 
@@ -354,9 +359,10 @@ watch(
     if (stepId === prevStepId && affixMode === prevAffixMode) return;
     bubbleTransitioning.value = true;
     clearTimeout(bubbleTransitionTimer);
-    bubbleTransitionTimer = setTimeout(() => {
-      bubbleTransitioning.value = false;
-    }, BUBBLE_TRANSITION_MS);
+    bubbleTransitionTimer = setTimeout(
+      () => (bubbleTransitioning.value = false),
+      BUBBLE_TRANSITION_MS,
+    );
   },
 );
 
@@ -365,8 +371,7 @@ watch(
   async ([value]) => {
     if (value !== 'tour') return;
     await nextTick();
-    const el = primaryButton.value?.$el as HTMLElement | undefined;
-    el?.focus({ preventScroll: true });
+    primaryButton.value?.focus({ preventScroll: true });
   },
 );
 
@@ -374,12 +379,7 @@ function isEditableTarget(event: KeyboardEvent): boolean {
   const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
   const target = (path[0] ?? event.target) as EventTarget | null;
   if (!(target instanceof HTMLElement)) return false;
-  return (
-    target.tagName === 'INPUT' ||
-    target.tagName === 'TEXTAREA' ||
-    target.tagName === 'SELECT' ||
-    target.isContentEditable
-  );
+  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable;
 }
 
 function handleKeydown(event: KeyboardEvent) {

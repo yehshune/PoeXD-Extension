@@ -16,7 +16,9 @@
             :aria-label="t('history.search.placeholder')"
             data-history-search
             class="w-full pl-[var(--control-height-sm)] pr-[var(--control-height-sm)]"
-            @keydown.esc.stop.prevent="searchQuery = ''"
+            @keydown.esc="
+              runIfNotComposing($event, () => (searchQuery = ''), { stop: true, prevent: true })
+            "
           />
           <Button
             v-if="searchQuery"
@@ -489,6 +491,7 @@ import TradeSearchPreviewPopover from './search-preview/TradeSearchPreviewPopove
 import { DEFAULT_PREFERENCES, type SearchEntryClickAction } from '@/utils/preferences-contract';
 import { rowAnchorFromEvent, useTradeSearchPreview } from './composables/useTradeSearchPreview';
 import { t } from '@/utils/i18n';
+import { runIfNotComposing } from '@/utils/ime';
 
 const UNDO_TIMEOUT_MS = 5000;
 
@@ -1123,13 +1126,10 @@ export default defineComponent({
 
         if (diffMins < 1) return t('tools.time.justNow');
         if (diffMins < 60) return t('tools.time.minutesAgo', { count: diffMins });
-
         const diffHours = Math.floor(diffMins / 60);
         if (diffHours < 24) return t('tools.time.hoursAgo', { count: diffHours });
-
         const diffDays = Math.floor(diffHours / 24);
         if (diffDays < 7) return t('tools.time.daysAgo', { count: diffDays });
-
         // 超過 7 天顯示日期
         const m = String(date.getMonth() + 1).padStart(2, '0');
         const d = String(date.getDate()).padStart(2, '0');
@@ -1142,19 +1142,17 @@ export default defineComponent({
     };
 
     const openHistory = (url: string) => {
-      if (!url) return;
-      window.location.href = url;
+      if (url) window.location.href = url;
     };
-
     const openHistoryNewTab = (url: string) => {
-      if (!url) return;
-      window.open(url, '_blank');
+      if (url) window.open(url, '_blank');
     };
 
     return {
       SELECTED_ROW_CLASS,
       IDLE_ROW_CLASS,
       t,
+      runIfNotComposing,
       isLegacyTradeSearchUrl,
       isLiveTradeSearchUrl,
       getFolderItemIndentLevel,

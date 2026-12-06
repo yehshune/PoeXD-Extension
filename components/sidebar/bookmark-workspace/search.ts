@@ -1,6 +1,7 @@
 import { ref, computed, nextTick, type Ref, type ComputedRef } from 'vue';
 import type { Bookmark, BookmarkGroup } from '../bookmark-types';
 import { getFolderAncestors } from '@/utils/bookmark-folder-tree';
+import { isImeComposing } from '@/utils/ime';
 import { useDebouncedRef } from '../composables/useDebouncedSearch';
 
 const EMPTY_BOOKMARKS: readonly Bookmark[] = Object.freeze([]);
@@ -10,6 +11,10 @@ export interface BookmarkSearchDeps {
   bookmarks: Ref<readonly Bookmark[]> | ComputedRef<readonly Bookmark[]>;
 }
 
+export interface FocusableInput {
+  focus: () => void;
+}
+
 /** Workspace 內部的搜尋部件。 */
 export function createBookmarkSearch(options: BookmarkSearchDeps) {
   const { groups, bookmarks } = options;
@@ -17,14 +22,12 @@ export function createBookmarkSearch(options: BookmarkSearchDeps) {
   const searchQuery = ref('');
   const debouncedSearchQuery = useDebouncedRef(searchQuery);
   const isSearchVisible = ref(false);
-  const searchInputRef = ref<HTMLInputElement | { $el?: HTMLInputElement } | null>(null);
+  const searchInputRef = ref<FocusableInput | null>(null);
 
   const openSearch = (): void => {
     isSearchVisible.value = true;
     void nextTick(() => {
-      const target = searchInputRef.value;
-      const input = target instanceof HTMLInputElement ? target : target?.$el;
-      input?.focus();
+      searchInputRef.value?.focus?.();
     });
   };
 
@@ -42,6 +45,7 @@ export function createBookmarkSearch(options: BookmarkSearchDeps) {
   };
 
   const handleKeydown = (e: KeyboardEvent): void => {
+    if (isImeComposing(e)) return;
     if (e.key === 'Escape' && isSearchVisible.value) {
       closeSearch();
     }

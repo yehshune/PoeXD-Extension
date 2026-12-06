@@ -87,10 +87,8 @@ describe('FilterPane Controls Row (Static Contracts)', () => {
   it('ensures searchInputRef has type-safe ref and does not use as any', () => {
     expect(source).not.toContain('searchInputRef.value as any');
     expect(source).not.toContain('searchInputRef.value as');
-    expect(source).toContain(
-      'searchInputRef = ref<HTMLInputElement | { $el?: HTMLInputElement } | null>(null)',
-    );
-    expect(source).toContain('getSearchInputElement');
+    expect(source).toContain("useTemplateRef<InstanceType<typeof Input>>('searchInputRef')");
+    expect(source).not.toContain('.$el');
   });
 
   it('uses shadcn ToggleGroup and ToggleGroupItem for generation filter', () => {

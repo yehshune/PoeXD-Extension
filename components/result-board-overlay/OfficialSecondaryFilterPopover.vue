@@ -13,6 +13,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import ResultBoardModFilterPanel from '@/components/sidebar/result-board/ResultBoardModFilterPanel.vue';
 import { t } from '@/utils/i18n';
+import { runIfNotComposing } from '@/utils/ime';
 import type { BoardModQuickFilter, BoardModTierCap } from '@/utils/result-board/board-projection';
 import type { CurrencyDisplay } from '@/utils/result-board/board-session';
 import type { BoardModFilterView } from './quick-filter-overlay-context';
@@ -151,7 +152,9 @@ onMounted(async () => {
               class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
               data-board-official-keyword
               @update:model-value="keyword = String($event ?? '')"
-              @keydown.esc.stop.prevent="emit('close')"
+              @keydown.esc="
+                runIfNotComposing($event, () => emit('close'), { stop: true, prevent: true })
+              "
             />
             <Button
               v-if="keyword"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { HTMLAttributes } from 'vue';
+import { useTemplateRef, type HTMLAttributes } from 'vue';
 import type { ButtonVariants } from '.';
 import { cn } from '@/lib/utils';
 import { buttonVariants } from '.';
@@ -15,10 +15,17 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   type: 'button',
 });
+
+const buttonRef = useTemplateRef<HTMLButtonElement>('button');
+
+defineExpose({
+  focus: (options?: FocusOptions) => buttonRef.value?.focus(options),
+});
 </script>
 
 <template>
   <button
+    ref="button"
     data-slot="button"
     :data-variant="variant ?? 'default'"
     :type="type"

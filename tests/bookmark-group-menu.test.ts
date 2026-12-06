@@ -329,7 +329,7 @@ describe('Group Menu (Runtime & Shadow Root Portal Isolation)', () => {
     expect(renameInput?.value).toBe('通貨');
 
     // Cancel rename by pressing ESC
-    renameInput?.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }));
+    renameInput?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await nextTick();
 
     // 3. 刪除資料夾

@@ -159,7 +159,7 @@
           size="sm"
           :placeholder="t('bookmark.search.placeholder')"
           class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
-          @keydown.esc.stop.prevent="closeSearch"
+          @keydown.esc="runIfNotComposing($event, closeSearch, { stop: true, prevent: true })"
         />
         <Button
           v-if="searchQuery"
@@ -360,6 +360,7 @@ import { getFolderDeleteImpact } from '@/utils/bookmark-folder-tree';
 import { createChromeBookmarkClient } from '@/utils/bookmark-messaging';
 import { describeBookmarkImportFailure } from '@/utils/bookmark-transfer-messages';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
+import { runIfNotComposing } from '@/utils/ime';
 import { getPreferences, type Preferences, type PreferencesModule } from '@/utils/preferences';
 import type { BookmarkButtonPosition, SearchEntryClickAction } from '@/utils/preferences-contract';
 import { getPoeVersion } from '@/utils/trade-context';
@@ -616,6 +617,7 @@ export default defineComponent({
       searchInputRef: tree.search.inputRef,
       toggleSearch: tree.search.toggle,
       closeSearch: tree.search.close,
+      runIfNotComposing,
       isTransferMenuOpen: menus.isTransferMenuOpen,
       handleTransferTriggerPointerDown: menus.handleTransferTriggerPointerDown,
       handleTriggerClick: menus.handleTriggerClick,

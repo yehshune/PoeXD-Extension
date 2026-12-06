@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { IDLE_ROW_CLASS, SELECTED_ROW_CLASS } from '../row-state-classes';
 import { Eye, Pencil, SlidersHorizontal, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
@@ -32,6 +32,7 @@ import {
   summarizeOverlayCriteria,
 } from '@/components/injected/criteria-overlay-labels';
 import { t } from '@/utils/i18n';
+import { isImeComposing, runIfNotComposing } from '@/utils/ime';
 import StatGroupTemplateToolbar from './StatGroupTemplateToolbar.vue';
 
 const props = defineProps<{
@@ -57,7 +58,9 @@ const sidebarPosition = computed(() => props.sidebarPosition ?? 'left');
 
 const editingTemplateId = ref<string | null>(null);
 const editingTemplateName = ref('');
-const renameInputRef = ref<InstanceType<typeof Input>[] | InstanceType<typeof Input> | null>(null);
+const renameInputRef = useTemplateRef<InstanceType<typeof Input>[] | InstanceType<typeof Input>>(
+  'renameInputRef',
+);
 
 const debouncedQuery = useDebouncedRef(query);
 
@@ -135,13 +138,14 @@ async function startRename(template: StatGroupTemplate) {
   const rawRef = Array.isArray(renameInputRef.value)
     ? renameInputRef.value[0]
     : renameInputRef.value;
-  const inputEl =
-    (rawRef?.$el instanceof HTMLInputElement
-      ? rawRef.$el
-      : (rawRef?.$el as HTMLElement | undefined)?.querySelector?.('input')) ??
-    listRef.value?.querySelector<HTMLInputElement>(
-      '[data-test="stat-group-template-rename-input"]',
-    );
+  if (rawRef) {
+    rawRef.focus();
+    rawRef.select();
+    return;
+  }
+  const inputEl = listRef.value?.querySelector<HTMLInputElement>(
+    '[data-test="stat-group-template-rename-input"]',
+  );
   inputEl?.focus();
   inputEl?.select();
 }
@@ -158,7 +162,7 @@ function cancelRename() {
 }
 
 async function commitRename(template: StatGroupTemplate, event?: Event) {
-  if (event instanceof KeyboardEvent && event.isComposing) return;
+  if (event instanceof KeyboardEvent && isImeComposing(event)) return;
   if (isCancellingRename || editingTemplateId.value !== template.id) return;
   const targetInput =
     event?.target instanceof HTMLInputElement
@@ -259,8 +263,13 @@ onMounted(async () => {
               class="w-full min-w-0"
               data-test="stat-group-template-rename-input"
               :maxlength="STAT_GROUP_TEMPLATE_NAME_MAX_LENGTH"
-              @keydown.enter.stop.prevent="commitRename(template, $event)"
-              @keydown.esc.stop.prevent="cancelRename"
+              @keydown.enter="
+                runIfNotComposing($event, () => void commitRename(template, $event), {
+                  stop: true,
+                  prevent: true,
+                })
+              "
+              @keydown.esc="runIfNotComposing($event, cancelRename, { stop: true, prevent: true })"
               @blur="commitRename(template, $event)"
             />
             <span class="truncate text-[length:var(--pxd-font-micro)] text-muted-foreground">

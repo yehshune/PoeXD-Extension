@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, type PropType } from 'vue';
+import { computed, reactive, watch, type PropType } from 'vue';
 import { AlertTriangle, Lock, LockOpen, RotateCcw } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -11,6 +11,7 @@ import {
   STAT_GRID_ROW_CLASS,
 } from '@/components/sidebar/item-preview/preview-classes';
 import { t } from '@/utils/i18n';
+import { runIfNotComposing } from '@/utils/ime';
 import type { DraftStat, TierLadder, TierLadderStep } from '@/utils/similar-item-search';
 import {
   getStatDomainBadgeLabel,
@@ -23,6 +24,7 @@ import type { PoeVersion } from '@/utils/trade-context';
 import SimilarTierSelect from './SimilarTierSelect.vue';
 import {
   parseDraftNumberInput,
+  parseDraftNumberText,
   pseudoStatLabel,
   statBoundField,
   statBoundValue,
@@ -82,11 +84,60 @@ const title = computed(() => [pseudoLabel.value, ...lines.value].filter(Boolean)
 const isRequired = computed(() => props.stat.role === 'required');
 const isIgnored = computed(() => props.stat.role === 'ignored');
 
-function handleBoundEvent(bound: SimilarStatBound, event: Event): void {
+const formatOptionalNumber = (value: number | undefined): string =>
+  value === undefined ? '' : String(value);
+
+const boundDrafts = reactive<Record<SimilarStatBound, string>>({
+  min: '',
+  max: '',
+});
+
+watch(
+  () =>
+    [props.stat.key, statBoundValue(props.stat, 'min'), statBoundValue(props.stat, 'max')] as const,
+  ([, minValue, maxValue]) => {
+    boundDrafts.min = formatOptionalNumber(minValue);
+    boundDrafts.max = formatOptionalNumber(maxValue);
+  },
+  { immediate: true },
+);
+
+function onBoundModelUpdate(bound: SimilarStatBound, payload: string | number): void {
+  boundDrafts[bound] = String(payload);
+}
+
+function handleBoundInput(bound: SimilarStatBound, event: Event): void {
   const field = statBoundField(props.stat, bound);
   const parsed = parseDraftNumberInput(event);
   if (field === null || parsed === 'incomplete' || parsed === 'invalid') return;
-  emit('commit-bound', field, parsed);
+  if (parsed !== statBoundValue(props.stat, bound)) {
+    emit('commit-bound', field, parsed);
+  }
+}
+
+function commitBound(bound: SimilarStatBound, event: Event): void {
+  const input = event.target instanceof HTMLInputElement ? event.target : null;
+  const field = statBoundField(props.stat, bound);
+  const parsed = input ? parseDraftNumberInput(event) : parseDraftNumberText(boundDrafts[bound]);
+  const current = statBoundValue(props.stat, bound);
+  if (field === null || parsed === 'incomplete' || parsed === 'invalid') {
+    const fallback = formatOptionalNumber(current);
+    const prev = boundDrafts[bound];
+    boundDrafts[bound] = fallback;
+    if (prev === fallback && input && (input.value !== fallback || input.validity?.badInput)) {
+      input.value = fallback;
+    }
+    return;
+  }
+  const nextText = formatOptionalNumber(parsed);
+  const prev = boundDrafts[bound];
+  boundDrafts[bound] = nextText;
+  if (prev === nextText && input && (input.value !== nextText || input.validity?.badInput)) {
+    input.value = nextText;
+  }
+  if (parsed !== current) {
+    emit('commit-bound', field, parsed);
+  }
 }
 
 function selectTier(step: TierLadderStep): void {
@@ -192,7 +243,7 @@ function blurTarget(event: Event): void {
         :data-bound-field="statBoundField(stat, bound)"
         :data-customized="stat.customized ? 'true' : undefined"
         :class="[PREVIEW_BOUND_INPUT_CLASS, 'w-full']"
-        :model-value="statBoundValue(stat, bound) ?? ''"
+        :model-value="boundDrafts[bound]"
         :placeholder="
           t(bound === 'min' ? 'tierDropdown.minPlaceholder' : 'tierDropdown.maxPlaceholder')
         "
@@ -200,9 +251,11 @@ function blurTarget(event: Event): void {
         :aria-label="
           t(bound === 'min' ? 'tierDropdown.minPlaceholder' : 'tierDropdown.maxPlaceholder')
         "
-        @input="handleBoundEvent(bound, $event)"
-        @change="handleBoundEvent(bound, $event)"
-        @keydown.enter.prevent="blurTarget"
+        @update:model-value="onBoundModelUpdate(bound, $event)"
+        @input="handleBoundInput(bound, $event)"
+        @change="commitBound(bound, $event)"
+        @blur="commitBound(bound, $event)"
+        @keydown.enter="runIfNotComposing($event, () => blurTarget($event), { prevent: true })"
       />
     </template>
     <template v-else>

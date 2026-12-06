@@ -57,7 +57,7 @@
           :placeholder="t('pobBuild.searchPlaceholder')"
           class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
           data-pob-build-filter
-          @keydown.esc.stop.prevent="closeSearch"
+          @keydown.esc="runIfNotComposing($event, closeSearch, { stop: true, prevent: true })"
         />
         <Button
           v-if="searchQuery"
@@ -157,8 +157,10 @@
                 size="sm"
                 :maxlength="NAME_MAX_LENGTH"
                 class="w-full min-w-0"
-                @keydown.enter.prevent="commitRename(build.id)"
-                @keydown.esc.prevent="cancelRename()"
+                @keydown.enter="
+                  runIfNotComposing($event, () => commitRename(build.id), { prevent: true })
+                "
+                @keydown.esc="runIfNotComposing($event, cancelRename, { prevent: true })"
                 @blur="commitRename(build.id)"
                 @click.stop
               />
@@ -779,7 +781,7 @@ import {
   nextTick,
   onMounted,
   onUnmounted,
-  ref,
+  useTemplateRef,
   type PropType,
 } from 'vue';
 import { useModifierKeyHeld } from '../composables/useModifierKeyHeld';
@@ -834,6 +836,7 @@ import SidebarFilterEmptyState from '../layout/SidebarFilterEmptyState.vue';
 import { rowAnchorFromEvent } from '../composables/useTradeSearchPreview';
 import type { PreviewAnchor } from '../item-preview/preview-classes';
 import { t, type I18nKey } from '@/utils/i18n';
+import { runIfNotComposing } from '@/utils/ime';
 import { POB_BUILD_NAME_MAX_LENGTH } from '@/utils/pob-build-store';
 import type { ShoppingEntry } from '@/utils/pob-shopping-list';
 import { getPreferences } from '@/utils/preferences';
@@ -940,7 +943,7 @@ export default defineComponent({
     const version = getPoeVersion();
     const workspace = usePobWorkspace<PreviewAnchor>({ version });
     const { builds, list, preview, editing, menus, actions } = workspace;
-    const searchInputRef = ref<InstanceType<typeof Input> | null>(null);
+    const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInputRef');
 
     // 對話框與輸入框以 v-model 綁定，寫入一律經過 Workspace
     const searchQuery = computed({
@@ -1044,38 +1047,33 @@ export default defineComponent({
     const handleEntryPrimaryClick = (buildId: string, row: ShoppingRow, event: Event) => {
       if (!list.canSearch(row)) return;
       if (event instanceof MouseEvent && (event.ctrlKey || event.metaKey)) {
-        actions.openSearch(buildId, row, 'new-tab');
-        return;
+        return actions.openSearch(buildId, row, 'new-tab');
       }
-      if (list.canPreview(row)) {
-        togglePreview(buildId, row.key, event);
-        return;
-      }
+      if (list.canPreview(row)) return togglePreview(buildId, row.key, event);
       actions.openSearch(buildId, row, 'current');
     };
 
     /** 中鍵點擊 `<a href>`：有有效網址時由瀏覽器原生開新分頁；無聯盟時改走 openSearch 提示錯誤 */
     const handleEntryAuxClick = (buildId: string, row: ShoppingRow, event: MouseEvent) => {
-      if (event.button !== 1 || !list.canSearch(row)) return;
-      if (actions.resolveSearchUrl(buildId, row)) return;
+      if (event.button !== 1 || !list.canSearch(row) || actions.resolveSearchUrl(buildId, row)) {
+        return;
+      }
       actions.openSearch(buildId, row, 'new-tab');
     };
 
     const toggleSearch = async () => {
-      if (builds.search.isVisible.value) {
-        builds.search.close();
-        return;
-      }
+      if (builds.search.isVisible.value) return builds.search.close();
       builds.search.open();
       await nextTick();
-      (searchInputRef.value?.$el as HTMLInputElement | undefined)?.focus?.();
+      searchInputRef.value?.focus();
     };
 
+    let focusedRenameTarget: InstanceType<typeof Input> | null = null;
     const focusRenameInput = (el: unknown) => {
-      const input = (el as { $el?: HTMLInputElement } | null)?.$el;
-      if (input && document.activeElement !== input) {
-        void nextTick(() => input.focus?.());
-      }
+      const target = el as InstanceType<typeof Input> | null;
+      if (target === focusedRenameTarget) return;
+      focusedRenameTarget = target;
+      if (target) void nextTick(() => target.focus?.());
     };
 
     /** 按住 Alt／AltGraph 鍵時，裝備欄同步顯示所有裝備的插槽技能與鑲嵌物（僅在分頁可見時啟用） */
@@ -1176,6 +1174,7 @@ export default defineComponent({
       collapseAll: actions.collapseAll,
       toggleSearch,
       closeSearch: builds.search.close,
+      runIfNotComposing,
       startRename: editing.startRename,
       focusRenameInput,
       commitRename: editing.commitRename,

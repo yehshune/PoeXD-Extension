@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch, type PropType } from 'vue';
+import { computed, onBeforeUnmount, shallowRef, watch, type PropType } from 'vue';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -11,13 +11,14 @@ import {
 import { PREVIEW_BOUND_INPUT_CLASS } from '@/components/sidebar/item-preview/preview-classes';
 import { trackNestedMenuOpen } from '@/components/sidebar/stat-domain/nested-menu-guard';
 import { t, type I18nKey } from '@/utils/i18n';
+import { runIfNotComposing } from '@/utils/ime';
 import {
   SIMILAR_BUDGET_CURRENCIES,
   type SimilarBudget,
   type SimilarBudgetCurrency,
 } from '@/utils/similar-item-search';
 import type { PoeVersion } from '@/utils/trade-context';
-import { parseDraftNumberInput } from './draft-rows';
+import { parseDraftNumberInput, parseDraftNumberText } from './draft-rows';
 
 /** 找相似草稿的價格預算：金額（留空為不限）＋官方直購價篩選的通貨選項 */
 const props = defineProps({
@@ -31,11 +32,21 @@ const emit = defineEmits<{ update: [budget: SimilarBudget | undefined] }>();
 const currencies = computed(() => SIMILAR_BUDGET_CURRENCIES[props.version]);
 
 /** 還沒填金額時也記住使用者選的通貨，填金額後一起送出 */
-const currency = ref<SimilarBudgetCurrency>(props.budget?.currency ?? 'equivalent');
+const currency = shallowRef<SimilarBudgetCurrency>(props.budget?.currency ?? 'equivalent');
+const formatBudget = (budget: SimilarBudget | undefined): string =>
+  budget ? String(budget.max) : '';
+const amountDraft = shallowRef<string>(formatBudget(props.budget));
+
 watch(
   () => props.budget?.currency,
   (next) => {
     if (next) currency.value = next;
+  },
+);
+watch(
+  () => props.budget?.max,
+  () => {
+    amountDraft.value = formatBudget(props.budget);
   },
 );
 watch(currencies, (list) => {
@@ -49,24 +60,35 @@ const currencyLabel = (value: SimilarBudgetCurrency): string =>
       : `similarSearch.budgetCurrency.${value}`) as I18nKey,
   );
 
-/** 輸入框顯示回草稿的預算：草稿沒變時 Vue 不會重設 DOM 值，無效輸入會殘留 */
-function showBudget(event: Event): void {
-  (event.target as HTMLInputElement).value = props.budget ? String(props.budget.max) : '';
+function syncAmountDraft(nextText: string, input: HTMLInputElement | null): void {
+  const prevText = amountDraft.value;
+  amountDraft.value = nextText;
+  if (prevText === nextText && input && (input.value !== nextText || input.validity?.badInput)) {
+    input.value = nextText;
+  }
+}
+
+function onAmountInput(payload: string | number): void {
+  amountDraft.value = String(payload);
 }
 
 function commitAmount(event: Event): void {
-  const parsed = parseDraftNumberInput(event);
-  if (parsed === 'incomplete') return;
-  if (parsed === 'invalid') {
-    showBudget(event);
+  const input = event.target instanceof HTMLInputElement ? event.target : null;
+  const parsed = input ? parseDraftNumberInput(event) : parseDraftNumberText(amountDraft.value);
+  if (parsed === 'incomplete' && event.type !== 'blur') return;
+  if (parsed === 'invalid' || parsed === 'incomplete') {
+    syncAmountDraft(formatBudget(props.budget), input);
     return;
   }
   if (parsed === undefined || parsed <= 0) {
     if (props.budget) emit('update', undefined);
-    else showBudget(event);
+    syncAmountDraft('', input);
     return;
   }
-  emit('update', { max: parsed, currency: currency.value });
+  syncAmountDraft(String(parsed), input);
+  if (props.budget?.max !== parsed || props.budget?.currency !== currency.value) {
+    emit('update', { max: parsed, currency: currency.value });
+  }
 }
 
 function selectCurrency(value: unknown): void {
@@ -77,7 +99,7 @@ function selectCurrency(value: unknown): void {
   if (props.budget) emit('update', { max: props.budget.max, currency: next });
 }
 
-const isOpen = ref(false);
+const isOpen = shallowRef(false);
 function onOpenChange(open: boolean): void {
   if (open === isOpen.value) return;
   isOpen.value = open;
@@ -104,12 +126,14 @@ function blurTarget(event: Event): void {
       :class="PREVIEW_BOUND_INPUT_CLASS"
       data-similar-budget-max
       :placeholder="t('similarSearch.budgetPlaceholder')"
-      :model-value="budget?.max ?? ''"
+      :model-value="amountDraft"
       :disabled="disabled"
       :title="t('similarSearch.budgetTitle')"
       :aria-label="t('similarSearch.budgetTitle')"
+      @update:model-value="onAmountInput"
       @change="commitAmount"
-      @keydown.enter.prevent="blurTarget"
+      @blur="commitAmount"
+      @keydown.enter="runIfNotComposing($event, () => blurTarget($event), { prevent: true })"
     />
     <Select
       :open="isOpen"

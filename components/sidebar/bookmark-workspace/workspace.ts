@@ -687,8 +687,10 @@ export function createBookmarkWorkspace(
       editingBookmarkId: editing.editingBookmarkId,
       editingBookmarkName: editing.editingBookmarkName,
       startRenameGroup: editing.startRenameGroup,
+      cancelRenameGroup: editing.cancelRenameGroup,
       saveRenameGroup: editing.saveRenameGroup,
       startRenameBookmark: editing.startRenameBookmark,
+      cancelRenameBookmark: editing.cancelRenameBookmark,
       saveRenameBookmark: editing.saveRenameBookmark,
     },
 

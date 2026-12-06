@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, type PropType } from 'vue';
+import { computed, reactive, shallowRef, watch, type PropType } from 'vue';
 import { RotateCcw } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -14,6 +14,7 @@ import {
   STAT_GRID_SECTION_CLASS,
 } from '@/components/sidebar/item-preview/preview-classes';
 import { t, type I18nKey } from '@/utils/i18n';
+import { runIfNotComposing } from '@/utils/ime';
 import {
   SIMILAR_SEARCH_GOALS,
   SIMILAR_SEARCH_SCOPES,
@@ -52,6 +53,7 @@ import {
   domainChoiceOf,
   droppedStatLabels,
   parseDraftNumberInput,
+  parseDraftNumberText,
   predictedDroppedKeys,
   type DraftLineTranslator,
   type SimilarBoundField,
@@ -201,45 +203,164 @@ function resetStatBound(stat: DraftStat): void {
   emit('update', (draft) => resetStatThreshold(draft, stat.key));
 }
 
+const formatOptionalNumber = (value: number | undefined): string =>
+  value === undefined ? '' : String(value);
+
+const toleranceDraft = shallowRef<string>(String(props.draft.tolerance));
+watch(
+  () => props.draft.tolerance,
+  (next) => {
+    toleranceDraft.value = String(next);
+  },
+);
+
+const propertyBoundDrafts = reactive<Record<string, string>>({});
+const lastPropertyValues = new Map<string, number | undefined>();
+const propertyDraftKey = (id: DraftProperty['id'], bound: SimilarStatBound): string =>
+  `${id}:${bound}`;
+
+watch(
+  () => props.draft.properties,
+  (properties) => {
+    const activeKeys = new Set<string>();
+    for (const property of properties) {
+      for (const bound of PROPERTY_BOUNDS) {
+        const key = propertyDraftKey(property.id, bound);
+        activeKeys.add(key);
+        const value = propertyBoundValue(property, bound);
+        if (!lastPropertyValues.has(key) || lastPropertyValues.get(key) !== value) {
+          lastPropertyValues.set(key, value);
+          propertyBoundDrafts[key] = formatOptionalNumber(value);
+        }
+      }
+    }
+    for (const key of [...lastPropertyValues.keys()]) {
+      if (!activeKeys.has(key)) {
+        lastPropertyValues.delete(key);
+        delete propertyBoundDrafts[key];
+      }
+    }
+  },
+  { immediate: true },
+);
+
+function syncDraftText(
+  prevText: string,
+  nextText: string,
+  assign: (value: string) => void,
+  input: HTMLInputElement | null,
+): void {
+  assign(nextText);
+  if (prevText === nextText && input && (input.value !== nextText || input.validity?.badInput)) {
+    input.value = nextText;
+  }
+}
+
+function onToleranceModelUpdate(payload: string | number): void {
+  toleranceDraft.value = String(payload);
+}
+
 /** 容忍度在合法範圍內即刻反應，讓下方門檻數字即時跳動 */
 function handleToleranceInput(event: Event): void {
   const parsed = parseDraftNumberInput(event);
   if (
     typeof parsed === 'number' &&
     parsed >= SIMILAR_TOLERANCE_BOUNDS.min &&
-    parsed <= SIMILAR_TOLERANCE_BOUNDS.max
+    parsed <= SIMILAR_TOLERANCE_BOUNDS.max &&
+    parsed !== props.draft.tolerance
   ) {
     emit('update', (draft) => setTolerance(draft, parsed));
   }
 }
 
-/** 失焦／送出時夾限並同步回寫輸入框 DOM，避免原本已在邊界時殘留超界文字 */
+/** 失焦／送出時夾限並同步回寫草稿文字，避免無效或超界輸入在 passive Input 內殘留 */
 function commitTolerance(event: Event): void {
-  const input = event.target as HTMLInputElement;
-  const parsed = parseDraftNumberInput(event);
+  const input = event.target instanceof HTMLInputElement ? event.target : null;
+  const parsed = input ? parseDraftNumberInput(event) : parseDraftNumberText(toleranceDraft.value);
   if (typeof parsed !== 'number') {
-    input.value = String(props.draft.tolerance);
+    syncDraftText(
+      toleranceDraft.value,
+      String(props.draft.tolerance),
+      (next) => {
+        toleranceDraft.value = next;
+      },
+      input,
+    );
     return;
   }
   const clamped = Math.round(
     Math.min(SIMILAR_TOLERANCE_BOUNDS.max, Math.max(SIMILAR_TOLERANCE_BOUNDS.min, parsed)),
   );
-  input.value = String(clamped);
-  emit('update', (draft) => setTolerance(draft, clamped));
+  syncDraftText(
+    toleranceDraft.value,
+    String(clamped),
+    (next) => {
+      toleranceDraft.value = next;
+    },
+    input,
+  );
+  if (clamped !== props.draft.tolerance) {
+    emit('update', (draft) => setTolerance(draft, clamped));
+  }
 }
 
-function handlePropertyBoundEvent(
+function onPropertyBoundModelUpdate(
+  property: DraftProperty,
+  bound: SimilarStatBound,
+  payload: string | number,
+): void {
+  propertyBoundDrafts[propertyDraftKey(property.id, bound)] = String(payload);
+}
+
+function handlePropertyBoundInput(
   property: DraftProperty,
   bound: SimilarStatBound,
   event: Event,
 ): void {
   const parsed = parseDraftNumberInput(event);
   if (parsed === 'incomplete' || parsed === 'invalid') return;
-  emit('update', (draft) =>
-    bound === 'min'
-      ? setPropertyThreshold(draft, property.id, parsed)
-      : setPropertyLimit(draft, property.id, parsed),
+  if (parsed !== propertyBoundValue(property, bound)) {
+    emit('update', (draft) =>
+      bound === 'min'
+        ? setPropertyThreshold(draft, property.id, parsed)
+        : setPropertyLimit(draft, property.id, parsed),
+    );
+  }
+}
+
+function commitPropertyBound(property: DraftProperty, bound: SimilarStatBound, event: Event): void {
+  const key = propertyDraftKey(property.id, bound);
+  const input = event.target instanceof HTMLInputElement ? event.target : null;
+  const parsed = input
+    ? parseDraftNumberInput(event)
+    : parseDraftNumberText(propertyBoundDrafts[key] ?? '');
+  const current = propertyBoundValue(property, bound);
+  if (parsed === 'incomplete' || parsed === 'invalid') {
+    syncDraftText(
+      propertyBoundDrafts[key] ?? '',
+      formatOptionalNumber(current),
+      (next) => {
+        propertyBoundDrafts[key] = next;
+      },
+      input,
+    );
+    return;
+  }
+  syncDraftText(
+    propertyBoundDrafts[key] ?? '',
+    formatOptionalNumber(parsed),
+    (next) => {
+      propertyBoundDrafts[key] = next;
+    },
+    input,
   );
+  if (parsed !== current) {
+    emit('update', (draft) =>
+      bound === 'min'
+        ? setPropertyThreshold(draft, property.id, parsed)
+        : setPropertyLimit(draft, property.id, parsed),
+    );
+  }
 }
 
 function updateBudget(budget: SimilarBudget | undefined): void {
@@ -332,12 +453,14 @@ function blurTarget(event: Event): void {
             data-similar-tolerance
             :min="SIMILAR_TOLERANCE_BOUNDS.min"
             :max="SIMILAR_TOLERANCE_BOUNDS.max"
-            :model-value="draft.tolerance"
+            :model-value="toleranceDraft"
             :disabled="disabled"
             :aria-label="t('similarSearch.toleranceCustomTitle')"
+            @update:model-value="onToleranceModelUpdate"
             @input="handleToleranceInput"
             @change="commitTolerance"
-            @keydown.enter.prevent="blurTarget"
+            @blur="commitTolerance"
+            @keydown.enter="runIfNotComposing($event, () => blurTarget($event), { prevent: true })"
           />
           <span class="text-[length:var(--pxd-font-caption)] text-muted-foreground">%</span>
         </label>
@@ -543,14 +666,16 @@ function blurTarget(event: Event): void {
           :placeholder="
             t(bound === 'min' ? 'tierDropdown.minPlaceholder' : 'tierDropdown.maxPlaceholder')
           "
-          :model-value="propertyBoundValue(property, bound) ?? ''"
+          :model-value="propertyBoundDrafts[propertyDraftKey(property.id, bound)] ?? ''"
           :disabled="disabled || !property.enabled"
           :aria-label="
             t(bound === 'min' ? 'tierDropdown.minPlaceholder' : 'tierDropdown.maxPlaceholder')
           "
-          @input="handlePropertyBoundEvent(property, bound, $event)"
-          @change="handlePropertyBoundEvent(property, bound, $event)"
-          @keydown.enter.prevent="blurTarget"
+          @update:model-value="onPropertyBoundModelUpdate(property, bound, $event)"
+          @input="handlePropertyBoundInput(property, bound, $event)"
+          @change="commitPropertyBound(property, bound, $event)"
+          @blur="commitPropertyBound(property, bound, $event)"
+          @keydown.enter="runIfNotComposing($event, () => blurTarget($event), { prevent: true })"
         />
         <div class="inline-flex items-center justify-end">
           <Button

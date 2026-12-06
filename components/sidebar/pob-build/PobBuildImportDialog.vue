@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue';
+import { nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 import {
   Dialog,
   DialogContent,
@@ -11,6 +11,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { t, type I18nKey } from '@/utils/i18n';
+import { runIfNotComposing } from '@/utils/ime';
 import { POB_BUILD_NAME_MAX_LENGTH } from '@/utils/pob-build-store';
 
 const props = withDefaults(
@@ -35,10 +36,10 @@ const emit = defineEmits<{
   (e: 'open-permission'): void;
 }>();
 
-const codeInput = ref('');
-const nameInput = ref('');
-const suggestedName = ref('');
-const inputRef = ref<InstanceType<typeof Input> | null>(null);
+const codeInput = shallowRef('');
+const nameInput = shallowRef('');
+const suggestedName = shallowRef('');
+const inputRef = useTemplateRef<InstanceType<typeof Input>>('inputRef');
 let previewGeneration = 0;
 
 watch(
@@ -47,7 +48,7 @@ watch(
     if (open) {
       emit('clear-error');
       await nextTick();
-      (inputRef.value?.$el as HTMLInputElement | undefined)?.focus?.();
+      inputRef.value?.focus();
     } else {
       previewGeneration += 1;
       codeInput.value = '';
@@ -117,7 +118,7 @@ function handleSubmit() {
           :placeholder="t('pobBuild.placeholder')"
           :disabled="isBusy"
           class="w-full min-w-0 font-mono"
-          @keydown.enter.prevent="handleSubmit"
+          @keydown.enter="runIfNotComposing($event, handleSubmit, { prevent: true })"
         />
 
         <label v-if="mode === 'import'" class="flex flex-col gap-[var(--pxd-space-xs)]">
@@ -131,7 +132,7 @@ function handleSubmit() {
             :placeholder="suggestedName || t('pobBuild.namePlaceholder')"
             :disabled="isBusy"
             class="w-full min-w-0"
-            @keydown.enter.prevent="handleSubmit"
+            @keydown.enter="runIfNotComposing($event, handleSubmit, { prevent: true })"
           />
         </label>
       </div>

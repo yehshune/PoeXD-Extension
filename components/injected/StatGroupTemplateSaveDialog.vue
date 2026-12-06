@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -32,9 +32,9 @@ const emit = defineEmits<{
   save: [payload: { name: string; keys: string[] }];
 }>();
 
-const name = ref('');
+const name = shallowRef('');
 const selected = ref<Set<string>>(new Set());
-const nameInputRef = ref<InstanceType<typeof Input> | null>(null);
+const nameInputRef = useTemplateRef<InstanceType<typeof Input>>('nameInputRef');
 
 watch(
   () => props.open,
@@ -43,7 +43,7 @@ watch(
     name.value = props.defaultName;
     selected.value = new Set(props.parts.map((p) => p.key));
     await nextTick();
-    (nameInputRef.value?.$el as HTMLInputElement | undefined)?.focus?.();
+    nameInputRef.value?.focus();
   },
   { immediate: true },
 );

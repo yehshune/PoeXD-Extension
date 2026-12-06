@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onUnmounted, type PropType } from 'vue';
+import { ref, computed, watch, nextTick, onUnmounted, useTemplateRef, type PropType } from 'vue';
 import {
   Dialog,
   DialogContent,
@@ -24,6 +24,7 @@ import { loadTradeDictionaries } from '@/utils/trade-stat-dictionary';
 import { formatFolderPath } from '@/utils/bookmark-folder-tree';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
+import { runIfNotComposing } from '@/utils/ime';
 import { resolveBatchEnableToast } from './live-search-presentation';
 import { useDebouncedRef } from './composables/useDebouncedSearch';
 import {
@@ -59,7 +60,7 @@ const lastAutoName = ref('');
 const isNameManuallyEdited = ref(false);
 const isSubmitting = ref(false);
 const validationError = ref('');
-const urlInputRef = ref<any>(null);
+const urlInputRef = useTemplateRef<InstanceType<typeof Input>>('urlInputRef');
 
 const sourceSnapshot = ref<Readonly<LiveSearchSourceSnapshot> | null>(null);
 const pickerSearchQuery = ref('');
@@ -394,8 +395,7 @@ watch(
       resetForm();
       nextTick(() => {
         if (activeMode.value === 'url') {
-          const el = urlInputRef.value?.$el ?? urlInputRef.value;
-          el?.focus?.();
+          urlInputRef.value?.focus();
         }
       });
     } else {
@@ -576,7 +576,7 @@ onUnmounted(() => {
               data-test="bookmark-picker-search"
               :placeholder="t('bookmark.search.placeholder')"
               class="w-full pl-8 pr-7 text-[length:var(--pxd-font-caption)]"
-              @keydown.esc.stop="handleCancel"
+              @keydown.esc="runIfNotComposing($event, handleCancel, { stop: true })"
             />
             <Button
               v-if="pickerSearchQuery"
@@ -804,7 +804,7 @@ onUnmounted(() => {
               placeholder="https://www.pathofexile.com/trade/search/..."
               class="font-mono text-[length:var(--pxd-font-caption)]"
               :disabled="isSubmitting"
-              @keydown.esc.stop="handleCancel"
+              @keydown.esc="runIfNotComposing($event, handleCancel, { stop: true })"
             />
             <span
               v-if="validationError"
@@ -831,7 +831,7 @@ onUnmounted(() => {
               :placeholder="t('liveSearch.tempDialog.autoNameHint')"
               class="text-[length:var(--pxd-font-caption)]"
               :disabled="isSubmitting"
-              @keydown.esc.stop="handleCancel"
+              @keydown.esc="runIfNotComposing($event, handleCancel, { stop: true })"
             />
           </div>
 

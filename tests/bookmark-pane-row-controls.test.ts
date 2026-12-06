@@ -342,7 +342,7 @@ describe('Business Layer Migration Phase 2B — BookmarkPane Group / Bookmark Ro
       expect(renameInput?.className).toContain('min-w-0');
 
       // Cancel rename -> actions restored
-      renameInput?.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }));
+      renameInput?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await nextTick();
       await new Promise((r) => setTimeout(r, 50));
       expect(row?.querySelector('.bookmark-item-actions')).not.toBeNull();

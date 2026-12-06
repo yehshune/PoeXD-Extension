@@ -27,6 +27,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { t, type I18nKey } from '@/utils/i18n';
+import { runIfNotComposing } from '@/utils/ime';
 import { requestResultTranslation } from '@/utils/market-result-translation-request';
 import { resolveReadableConvertedPrice } from '@/utils/price-comparison';
 import type { BoardSortMode } from '@/utils/result-board/board-projection';
@@ -562,7 +563,7 @@ function resetAllFilters(): void {
             :placeholder="t('resultBoard.filter.keyword')"
             class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
             data-board-keyword
-            @keydown.esc.stop.prevent="closeSearch"
+            @keydown.esc="runIfNotComposing($event, closeSearch, { stop: true, prevent: true })"
           />
           <Button
             v-if="keyword"

@@ -186,7 +186,7 @@ describe('Bookmark Folder Header & Density Ownership Contracts', () => {
       expect(renameInput?.className).toContain('min-w-0');
 
       // Cancel rename -> group-actions is restored
-      renameInput?.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape', bubbles: true }));
+      renameInput?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await nextTick();
       await new Promise((r) => setTimeout(r, 50));
 

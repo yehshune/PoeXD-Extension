@@ -20,7 +20,7 @@
             class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))] [&::-webkit-search-cancel-button]:appearance-none"
             :placeholder="t('settings.search.placeholder')"
             :aria-label="t('settings.search.placeholder')"
-            @keydown.esc.stop.prevent="closeSearch"
+            @keydown.esc="runIfNotComposing($event, closeSearch, { stop: true, prevent: true })"
           />
           <Button
             v-if="searchQuery"
@@ -803,10 +803,12 @@ import {
   reactive,
   ref,
   toRefs,
+  useTemplateRef,
   watch,
   type PropType,
 } from 'vue';
 import { useDebouncedRef } from './composables/useDebouncedSearch';
+import { runIfNotComposing } from '@/utils/ime';
 import { useTwoColumnNarrowFallback } from './composables/useTwoColumnNarrowFallback';
 import type { SettingsFocusRequest } from '@/utils/release-highlights';
 import { Button } from '@/components/ui/button';
@@ -1472,7 +1474,7 @@ export default defineComponent({
     const isSearchVisible = ref(false);
     const searchQuery = ref('');
     const debouncedSearchQuery = useDebouncedRef(searchQuery);
-    const searchInputRef = ref<InstanceType<typeof Input> | null>(null);
+    const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInputRef');
     const { isSearching, hasResults: hasSearchResults } =
       provideSettingsSearch(debouncedSearchQuery);
     const marketTranslationBilingualMatchesSearch = computed(() => {
@@ -1535,13 +1537,10 @@ export default defineComponent({
       searchQuery.value = '';
     };
     const toggleSearch = async () => {
-      if (isSearchVisible.value) {
-        closeSearch();
-        return;
-      }
+      if (isSearchVisible.value) return closeSearch();
       isSearchVisible.value = true;
       await nextTick();
-      (searchInputRef.value?.$el as HTMLInputElement | undefined)?.focus?.();
+      searchInputRef.value?.focus();
     };
 
     const SECTION_NAV_ITEMS: readonly {
@@ -1690,6 +1689,7 @@ export default defineComponent({
       hasSearchResults,
       clearSearch,
       closeSearch,
+      runIfNotComposing,
       toggleSearch,
       SECTION_NAV_ITEMS,
       sectionsRef,

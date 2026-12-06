@@ -51,8 +51,8 @@
             :maxlength="BOOKMARK_NAME_MAX_LENGTH"
             size="sm"
             class="w-full min-w-0"
-            @keyup.enter="editing.saveRenameGroup"
-            @keyup.escape="editing.editingGroupId.value = null"
+            @keydown.enter="handleRenameEnter"
+            @keydown.esc="handleRenameEscape"
             @blur="editing.saveRenameGroup"
             @click.stop
           />
@@ -381,6 +381,7 @@ import BookmarkRow from './BookmarkRow.vue';
 import FolderIcon from './FolderIcon.vue';
 import FolderIconPicker from './FolderIconPicker.vue';
 import { t } from '@/utils/i18n';
+import { isImeComposing } from '@/utils/ime';
 import type { BookmarkGroup } from './bookmark-types';
 import { getFolderNestIndent } from './bookmark-folder-depth';
 import {
@@ -534,12 +535,27 @@ export default defineComponent({
       void actions.moveFolder(props.node.folder.id, undefined);
     };
 
+    const handleRenameEnter = (event: KeyboardEvent) => {
+      if (isImeComposing(event)) return;
+      event.preventDefault();
+      void editing.saveRenameGroup();
+    };
+
+    const handleRenameEscape = (event: KeyboardEvent) => {
+      if (isImeComposing(event)) return;
+      event.stopPropagation();
+      event.preventDefault();
+      editing.cancelRenameGroup();
+    };
+
     return {
       t,
       tree,
       editing,
       menus,
       actions,
+      handleRenameEnter,
+      handleRenameEscape,
       isGroupMenuOpen,
       isIconPickerOpen,
       handleSelectFolderAppearance,

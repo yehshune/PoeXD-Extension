@@ -69,7 +69,7 @@
                 data-test="search-connections-input"
                 :placeholder="t('liveSearch.primary.searchPlaceholder')"
                 class="w-full pl-8 pr-7 text-[length:var(--pxd-font-caption)]"
-                @keydown.esc.stop.prevent="clearSearch"
+                @keydown.esc="runIfNotComposing($event, clearSearch, { stop: true, prevent: true })"
               />
               <Button
                 v-if="searchQuery"
@@ -400,6 +400,7 @@ import {
 import { getPoeVersion } from '@/utils/trade-context';
 import { parseTradeSearchUrl, stripLiveSuffix } from '@/utils/trade-search-identity';
 import { t } from '@/utils/i18n';
+import { runIfNotComposing } from '@/utils/ime';
 import type {
   LiveSearchPrimaryController,
   LiveSearchPrimaryViewSnapshot,
@@ -584,9 +585,7 @@ const availableLeagues = computed(() => {
   return sourceSnapshot.value?.availableLeagues ?? [currentSelectedLeague.value];
 });
 
-const isSwitchingLeague = computed(() => {
-  return Boolean(sourceSnapshot.value?.isSwitchingLeague);
-});
+const isSwitchingLeague = computed(() => Boolean(sourceSnapshot.value?.isSwitchingLeague));
 
 async function handleSwitchLeague(league: string) {
   const sourceCtrl = getActiveSourceController();

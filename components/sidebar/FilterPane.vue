@@ -527,7 +527,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, onMounted, onUnmounted, computed, watch } from 'vue';
+import { defineComponent, ref, useTemplateRef, onMounted, onUnmounted, computed, watch } from 'vue';
 import { filterModGroupsByItemLevel, getTierFilterBounds, isTradeStatId } from './utils';
 import type { ModTier, ModGroup, SelectedModInfo, StatFilterModPayload } from './types';
 import AffixActiveTagChips from './AffixActiveTagChips.vue';
@@ -770,15 +770,7 @@ export default defineComponent({
     });
 
     const selectedType = ref('body-armour');
-    const searchInputRef = ref<HTMLInputElement | { $el?: HTMLInputElement } | null>(null);
-
-    const getSearchInputElement = (): HTMLInputElement | undefined => {
-      const target = searchInputRef.value;
-      if (!target) return undefined;
-      if (target instanceof HTMLInputElement) return target;
-      if ('$el' in target && target.$el instanceof HTMLInputElement) return target.$el;
-      return undefined;
-    };
+    const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInputRef');
 
     const setSelectDialogOpen = (open: boolean) => {
       if (open) {
@@ -1589,9 +1581,8 @@ export default defineComponent({
           const wasOpenAndLoaded = prev ? prev[0] && !prev[1] : false;
           if (!wasOpenAndLoaded && !affixDemoMode.value) {
             setTimeout(() => {
-              const input = getSearchInputElement();
-              input?.focus();
-              input?.select();
+              searchInputRef.value?.focus();
+              searchInputRef.value?.select();
             }, 60);
           }
         }

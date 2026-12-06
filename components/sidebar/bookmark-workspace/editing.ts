@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue';
+import { shallowRef, type Ref } from 'vue';
 import { BOOKMARK_NAME_MAX_LENGTH } from '@/utils/bookmark-collection-schema';
 import type { Bookmark, BookmarkGroup } from '../bookmark-types';
 import type { BookmarkMutationIntent } from '../bookmark-model';
@@ -13,12 +13,14 @@ export function createBookmarkEditing(options: BookmarkEditingDeps) {
   const { executeBookmarkIntent, activeGroupMenuId, activeBookmarkMenuId } = options;
 
   // 重新命名狀態 (資料夾)
-  const editingGroupId = ref<string | null>(null);
-  const editingGroupName = ref('');
+  const editingGroupId = shallowRef<string | null>(null);
+  const editingGroupName = shallowRef('');
+  let savingGroupId: string | null = null;
 
   // 重新命名狀態 (書籤)
-  const editingBookmarkId = ref<string | null>(null);
-  const editingBookmarkName = ref('');
+  const editingBookmarkId = shallowRef<string | null>(null);
+  const editingBookmarkName = shallowRef('');
+  let savingBookmarkId: string | null = null;
 
   // 資料夾重新命名
   const startRenameGroup = (group: BookmarkGroup): void => {
@@ -27,18 +29,34 @@ export function createBookmarkEditing(options: BookmarkEditingDeps) {
     editingGroupName.value = group.name;
   };
 
+  const cancelRenameGroup = (): void => {
+    editingGroupId.value = null;
+  };
+
   const saveRenameGroup = async (): Promise<void> => {
-    if (!editingGroupId.value) return;
+    const targetId = editingGroupId.value;
+    if (!targetId || savingGroupId === targetId) return;
     const name = editingGroupName.value.trim();
-    if (name && name.length <= BOOKMARK_NAME_MAX_LENGTH) {
+    if (!name || name.length > BOOKMARK_NAME_MAX_LENGTH) {
+      editingGroupId.value = null;
+      return;
+    }
+    savingGroupId = targetId;
+    try {
       const success = await executeBookmarkIntent({
         type: 'rename-group',
-        groupId: editingGroupId.value,
+        groupId: targetId,
         name,
       });
       if (!success) return;
+      if (editingGroupId.value === targetId) {
+        editingGroupId.value = null;
+      }
+    } finally {
+      if (savingGroupId === targetId) {
+        savingGroupId = null;
+      }
     }
-    editingGroupId.value = null;
   };
 
   // 書籤重新命名
@@ -48,18 +66,34 @@ export function createBookmarkEditing(options: BookmarkEditingDeps) {
     editingBookmarkName.value = bm.name;
   };
 
+  const cancelRenameBookmark = (): void => {
+    editingBookmarkId.value = null;
+  };
+
   const saveRenameBookmark = async (): Promise<void> => {
-    if (!editingBookmarkId.value) return;
+    const targetId = editingBookmarkId.value;
+    if (!targetId || savingBookmarkId === targetId) return;
     const name = editingBookmarkName.value.trim();
-    if (name && name.length <= BOOKMARK_NAME_MAX_LENGTH) {
+    if (!name || name.length > BOOKMARK_NAME_MAX_LENGTH) {
+      editingBookmarkId.value = null;
+      return;
+    }
+    savingBookmarkId = targetId;
+    try {
       const success = await executeBookmarkIntent({
         type: 'rename-bookmark',
-        bookmarkId: editingBookmarkId.value,
+        bookmarkId: targetId,
         name,
       });
       if (!success) return;
+      if (editingBookmarkId.value === targetId) {
+        editingBookmarkId.value = null;
+      }
+    } finally {
+      if (savingBookmarkId === targetId) {
+        savingBookmarkId = null;
+      }
     }
-    editingBookmarkId.value = null;
   };
 
   return {
@@ -68,8 +102,10 @@ export function createBookmarkEditing(options: BookmarkEditingDeps) {
     editingBookmarkId,
     editingBookmarkName,
     startRenameGroup,
+    cancelRenameGroup,
     saveRenameGroup,
     startRenameBookmark,
+    cancelRenameBookmark,
     saveRenameBookmark,
   };
 }

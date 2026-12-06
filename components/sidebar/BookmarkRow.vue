@@ -39,8 +39,8 @@
         :maxlength="BOOKMARK_NAME_MAX_LENGTH"
         size="sm"
         class="w-full min-w-0"
-        @keyup.enter="editing.saveRenameBookmark"
-        @keyup.escape="editing.editingBookmarkId.value = null"
+        @keydown.enter="handleRenameEnter"
+        @keydown.esc="handleRenameEscape"
         @blur="editing.saveRenameBookmark"
         @click.stop
       />
@@ -314,6 +314,7 @@ import {
   isSameTradeSearchPageUrl,
 } from '@/utils/trade-search-identity';
 import { t } from '@/utils/i18n';
+import { isImeComposing } from '@/utils/ime';
 import FolderIcon from './FolderIcon.vue';
 import type { Bookmark } from './bookmark-types';
 import {
@@ -409,6 +410,19 @@ export default defineComponent({
       actions.handleBookmarkPrimaryClick(props.bookmark, event);
     };
 
+    const handleRenameEnter = (event: KeyboardEvent) => {
+      if (isImeComposing(event)) return;
+      event.preventDefault();
+      void editing.saveRenameBookmark();
+    };
+
+    const handleRenameEscape = (event: KeyboardEvent) => {
+      if (isImeComposing(event)) return;
+      event.stopPropagation();
+      event.preventDefault();
+      editing.cancelRenameBookmark();
+    };
+
     return {
       SELECTED_ROW_CLASS,
       IDLE_ROW_CLASS,
@@ -418,6 +432,8 @@ export default defineComponent({
       menus,
       actions,
       preview,
+      handleRenameEnter,
+      handleRenameEscape,
       bm,
       isEditing,
       isMenuOpen,

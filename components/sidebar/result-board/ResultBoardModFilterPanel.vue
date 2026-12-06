@@ -16,6 +16,7 @@ import {
   ScrollBar,
 } from '@/components/ui/scroll-area';
 import { t, type I18nKey } from '@/utils/i18n';
+import { runIfNotComposing } from '@/utils/ime';
 import SidebarFilterEmptyState from '../layout/SidebarFilterEmptyState.vue';
 import {
   BOARD_MOD_QUICK_FILTERS,
@@ -240,7 +241,9 @@ function resetPickerFilters(): void {
             class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
             data-board-mod-picker-search
             @update:model-value="query = String($event ?? '')"
-            @keydown.esc.stop.prevent="emit('close')"
+            @keydown.esc="
+              runIfNotComposing($event, () => emit('close'), { stop: true, prevent: true })
+            "
           />
           <Button
             v-if="query"

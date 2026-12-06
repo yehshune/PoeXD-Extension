@@ -133,9 +133,9 @@ describe('FilterPane Item Type Selector & Dialog (Static Contracts)', () => {
   });
 
   it('ensures searchInputRef has type-safe ref and does not use as any', () => {
-    expect(panelSource).not.toContain('searchInputRef.value as any');
     expect(panelSource).not.toContain('searchInputRef.value as');
-    expect(panelSource).toContain('ref<HTMLInputElement | { $el?: HTMLInputElement } | null>');
+    expect(panelSource).toContain("useTemplateRef<InstanceType<typeof Input>>('searchInputRef')");
+    expect(panelSource).not.toContain('.$el');
   });
 
   it('conforms Selector controls and typography to Foundation primitives and semantic tokens', () => {
