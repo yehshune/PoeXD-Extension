@@ -23,8 +23,11 @@ export const LIVE_TRADE_DATA_LIMITS = Object.freeze({
   minFieldCount: 10,
 });
 
-/** filters API 以 `id: null` 表示預設選項；只有這些欄位的預設值在查詢 JSON 中有明確值 */
-const NULL_OPTION_IDS: Readonly<Record<string, string>> = Object.freeze({ sale_type: 'priced' });
+/** filters API 以 `id: null` 表示預設選項；保留查詢值（`sale_type`）或介面字典缺字的預設標籤（`price`） */
+const NULL_OPTION_IDS: Readonly<Record<string, string>> = Object.freeze({
+  sale_type: 'priced',
+  price: 'equivalent',
+});
 
 /** 篩選標籤；三個欄位一定存在（打包的 `TradeFiltersData` 都是選填） */
 export type LiveTradeFilters = Required<Pick<TradeFiltersData, 'groups' | 'fields' | 'options'>>;

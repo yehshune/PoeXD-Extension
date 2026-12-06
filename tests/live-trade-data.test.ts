@@ -87,6 +87,27 @@ describe('parseLiveTradeFilters', () => {
     expect(explicit!.options.sale_type).toEqual({ priced: 'Priced' });
   });
 
+  it('把 price 的 null 預設選項對應到 equivalent', () => {
+    const result = parseLiveTradeFilters(
+      makeFilters([
+        {
+          id: 'price',
+          text: '直購價',
+          option: {
+            options: [
+              { id: null, text: '等同崇高石' },
+              { id: 'exalted', text: '崇高石' },
+            ],
+          },
+        },
+      ]),
+    );
+    expect(result!.options.price).toEqual({
+      equivalent: '等同崇高石',
+      exalted: '崇高石',
+    });
+  });
+
   it('略過其他欄位的 null 選項，數字 id 轉成字串，並去掉零寬空白後的提示', () => {
     const result = parseLiveTradeFilters(
       makeFilters([

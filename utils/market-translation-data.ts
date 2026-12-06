@@ -59,7 +59,17 @@ function combine(translated: string | undefined, english: unknown, bilingual: bo
 const pick = (map: TextMap | undefined, key: unknown): string | undefined =>
   map && (typeof key === 'string' || typeof key === 'number') ? map[String(key)] : undefined;
 
-function localizeOptions(entry: Json, map: TextMap | undefined, ui?: TextMap): Json {
+/** filters API 以 id: null 表示的預設選項中，可改由 trade-filters.json 對應鍵取值（補官方 translate.*.js 缺字） */
+const FILTER_NULL_OPTION_KEYS: Readonly<Record<string, string>> = Object.freeze({
+  price: 'equivalent',
+});
+
+function localizeOptions(
+  entry: Json,
+  map: TextMap | undefined,
+  ui?: TextMap,
+  nullOptionKey?: string,
+): Json {
   const options = entry.option?.options;
   if (!Array.isArray(options)) return entry;
   return {
@@ -69,7 +79,7 @@ function localizeOptions(entry: Json, map: TextMap | undefined, ui?: TextMap): J
       options: options.map((option: Json) => {
         const text =
           option?.id === null || option?.id === undefined
-            ? pick(ui, option?.text)
+            ? (pick(map, nullOptionKey) ?? pick(ui, option?.text))
             : pick(map, option.id);
         return isRecord(option) ? { ...option, text: combine(text, option.text, false) } : option;
       }),
@@ -147,8 +157,14 @@ function localizeFilters(
         filters: group.filters.map((filter: Json) => {
           if (!isRecord(filter)) return filter;
           const labelled = withText(filter, 'text', pick(dict.fields, filter.id));
-          const options = typeof filter.id === 'string' ? dict.options[filter.id] : undefined;
-          return localizeOptions(labelled, options, ui);
+          const filterId = typeof filter.id === 'string' ? filter.id : undefined;
+          const options = filterId ? dict.options[filterId] : undefined;
+          return localizeOptions(
+            labelled,
+            options,
+            ui,
+            filterId ? FILTER_NULL_OPTION_KEYS[filterId] : undefined,
+          );
         }),
       };
     }),

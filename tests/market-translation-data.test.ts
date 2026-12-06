@@ -191,6 +191,74 @@ describe('localizeTradeData（data API 改寫）', () => {
     expect(result.result[1]).toEqual({ id: 'status_filters', filters: [{ id: 'status' }] });
   });
 
+  it('filters：price 的 null 預設選項優先取 filters.options.price.equivalent，缺少時退回介面字典', () => {
+    const response = {
+      result: [
+        {
+          id: 'trade_filters',
+          title: 'Trade Filters',
+          filters: [
+            {
+              id: 'price',
+              text: 'Buyout Price',
+              option: {
+                options: [
+                  { id: null, text: 'Exalted Orb Equivalent' },
+                  { id: 'exalted', text: 'Exalted Orb' },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const withEquivalent: MarketTradeDictionary = {
+      filters: {
+        groups: { trade_filters: '交易過濾' },
+        fields: { price: '直購價' },
+        options: { price: { equivalent: '等同崇高石', exalted: '崇高石' } },
+      },
+      ui: {},
+    };
+    const localized = localizeTradeData('filters', response, withEquivalent, {
+      bilingual: true,
+    }) as any;
+    expect(localized.result[0].filters[0].option.options).toEqual([
+      { id: null, text: '等同崇高石' },
+      { id: 'exalted', text: '崇高石' },
+    ]);
+
+    const poe1FallbackResponse = {
+      result: [
+        {
+          id: 'trade_filters',
+          title: 'Trade Filters',
+          filters: [
+            {
+              id: 'price',
+              text: 'Buyout Price',
+              option: { options: [{ id: null, text: 'Chaos Orb Equivalent' }] },
+            },
+          ],
+        },
+      ],
+    };
+    const withoutEquivalent: MarketTradeDictionary = {
+      filters: {
+        groups: { trade_filters: '交易過濾' },
+        fields: { price: '直購價' },
+        options: { price: { chaos: '混沌石' } },
+      },
+      ui: { 'Chaos Orb Equivalent': '與混沌石等值' },
+    };
+    const fallback = localizeTradeData('filters', poe1FallbackResponse, withoutEquivalent, {
+      bilingual: false,
+    }) as any;
+    expect(fallback.result[0].filters[0].option.options).toEqual([
+      { id: null, text: '與混沌石等值' },
+    ]);
+  });
+
   it('items：基底新增 text、傳奇改寫 text；type 與 name 位元組不變', () => {
     const response = {
       result: [
