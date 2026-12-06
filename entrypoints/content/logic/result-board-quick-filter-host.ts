@@ -18,6 +18,7 @@ import {
 import OfficialQuickFilterHost from '@/components/result-board-overlay/OfficialQuickFilterHost.vue';
 import {
   QUICK_FILTER_OVERLAY_KEY,
+  type BoardLoadView,
   type OfficialSecondaryPopoverView,
   type OfficialSellerCountPopoverView,
   type QuickFilterOverlayContext,
@@ -36,6 +37,12 @@ import {
   hasAnySecondaryFilterInput,
 } from '@/utils/result-board/board-filter-store';
 import {
+  buildBannerLoadAction,
+  isBoardLoadPreset,
+  triggerBoardLoad,
+  type BoardLoadPreset,
+} from '@/utils/result-board/board-load-preset';
+import {
   parsePriceBound,
   projectBoardView,
   readBoardFilterCapabilities,
@@ -52,10 +59,15 @@ import {
   type SidebarViewportInsets,
 } from '@/utils/sidebar-viewport-insets';
 import { isSimilarBatchActive, subscribeSimilarBatchActive } from '@/utils/similar-search-ids';
+import { createVersionedStorageKeys } from '@/utils/storage-contracts';
 import type { PoeVersion } from '@/utils/trade-context';
 import { loadTradeDictionaries, translateStatLines } from '@/utils/trade-stat-dictionary';
 import { fetchCurrencyRates } from './result-enhancement-host-port';
-import type { QuickFilterKind, ResultBoardRuntime } from './result-board-runtime';
+import {
+  OFFICIAL_RESULT_CAP,
+  type QuickFilterKind,
+  type ResultBoardRuntime,
+} from './result-board-runtime';
 import { appendShadowHostStyle } from './shadow-host-style';
 
 export const RESULT_BOARD_QUICK_FILTER_HOST_TAG = 'poexd-result-board-quick-filter';
@@ -158,6 +170,7 @@ export function mountResultBoardQuickFilterHost(
 
   const sessionState = shallowRef(runtime.session.getState());
   const filterState = shallowRef(runtime.filters.getState());
+  const loaderState = shallowRef(runtime.loader.getState());
   const openPanel = shallowRef<QuickFilterKind | null>(null);
   const anchorRect = shallowRef<PopoverAnchorRect | null>(null);
   const portal = shallowRef<HTMLElement | null>(null);
@@ -167,6 +180,39 @@ export function mountResultBoardQuickFilterHost(
     height: win.innerHeight || 800,
   });
   const layoutTick = shallowRef(0);
+  const loadPresetStorageKey = createVersionedStorageKeys(version).resultBoardLoadPreset;
+  let loadPresetUserSelected = false;
+
+  const storageLocal = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
+  if (storageLocal?.get) {
+    void storageLocal
+      .get([loadPresetStorageKey])
+      .then((data: Record<string, unknown>) => {
+        if (disposed || loadPresetUserSelected) return;
+        const savedPreset = data?.[loadPresetStorageKey];
+        if (isBoardLoadPreset(savedPreset)) {
+          runtime.filters.setLoadPreset(savedPreset);
+        }
+      })
+      .catch(() => {});
+  }
+
+  function persistLoadPreset(preset: BoardLoadPreset): void {
+    const storage = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
+    if (!storage?.set) return;
+    void storage.set({ [loadPresetStorageKey]: preset }).catch(() => {});
+  }
+
+  function triggerLoad(preset: BoardLoadPreset = filterState.value.loadPreset): void {
+    triggerBoardLoad(runtime, preset);
+  }
+
+  function selectLoadPreset(preset: BoardLoadPreset): void {
+    loadPresetUserSelected = true;
+    runtime.filters.setLoadPreset(preset);
+    persistLoadPreset(preset);
+    triggerLoad(preset);
+  }
 
   function resolveLeague(): string | undefined {
     return resolveBoardLeague(sessionState.value.ledger.entries, runtime);
@@ -275,6 +321,7 @@ export function mountResultBoardQuickFilterHost(
   let placement!: ComputedRef<PopoverPlacement | null>;
   let secondaryView!: ComputedRef<OfficialSecondaryPopoverView | null>;
   let sellerView!: ComputedRef<OfficialSellerCountPopoverView | null>;
+  let loadView!: ComputedRef<BoardLoadView>;
 
   scope.run(() => {
     const currencyRates = useCurrencyRates({
@@ -413,6 +460,26 @@ export function mountResultBoardQuickFilterHost(
       };
     });
 
+    const canLoadMore = computed(() => {
+      void loaderState.value;
+      void sessionState.value;
+      return sessionState.value.summary === undefined || !runtime.isComplete();
+    });
+
+    loadView = computed<BoardLoadView>(() => {
+      const state = sessionState.value;
+      return {
+        retrievedCount: state.ledger.entries.length,
+        listedCount: state.summary
+          ? Math.min(state.summary.resultCount, OFFICIAL_RESULT_CAP)
+          : undefined,
+        hasSearchId: Boolean(state.searchId),
+        canLoadMore: canLoadMore.value,
+        loaderState: loaderState.value,
+        loadPreset: filterState.value.loadPreset,
+      };
+    });
+
     watch(
       [
         openPanel,
@@ -440,6 +507,10 @@ export function mountResultBoardQuickFilterHost(
           mode,
           proj: projection.value,
           totalCount: sessionState.value.ledger.entries.length,
+          hasSearchId: Boolean(sessionState.value.searchId),
+          canLoadMore: canLoadMore.value,
+          running: loaderState.value.running,
+          loadPreset: filterState.value.loadPreset,
           hasPendingKeyword:
             filterState.value.keyword.trim().length > 0 &&
             debouncedKeyword.value !== filterState.value.keyword,
@@ -466,6 +537,14 @@ export function mountResultBoardQuickFilterHost(
           matchedIds: next.proj.matchedIds,
           totalCount: next.totalCount,
           onReset: () => runtime.filters.handleOfficialBannerReset(),
+          loadAction: buildBannerLoadAction({
+            running: next.running,
+            canLoadMore: next.canLoadMore,
+            hasSearchId: next.hasSearchId,
+            preset: next.loadPreset,
+            onLoad: () => triggerLoad(next.loadPreset),
+            onStop: () => runtime.stopLoading(),
+          }),
         });
       },
       { immediate: true, flush: 'post' },
@@ -525,6 +604,7 @@ export function mountResultBoardQuickFilterHost(
     placement,
     secondaryView,
     sellerView,
+    loadView,
     setKeyword: (value: string) => runtime.filters.setKeyword(value, 'official'),
     setPriceMin: (value: string) => runtime.filters.setPriceMinText(value, 'official'),
     setPriceMax: (value: string) => runtime.filters.setPriceMaxText(value, 'official'),
@@ -541,6 +621,9 @@ export function mountResultBoardQuickFilterHost(
     resetSecondary: () => runtime.filters.resetSecondaryFilters(),
     setItemMinSellerCount: (value: number) =>
       runtime.filters.setItemMinSellerCount(value, 'official'),
+    load: triggerLoad,
+    selectLoadPreset,
+    stopLoading: () => runtime.stopLoading(),
     close,
   };
 
@@ -563,6 +646,9 @@ export function mountResultBoardQuickFilterHost(
   });
   const stopFilters = runtime.filters.subscribe((next) => {
     filterState.value = next;
+  });
+  const stopLoader = runtime.loader.subscribe((next) => {
+    loaderState.value = next;
   });
   const stopClicks = runtime.subscribeQuickFilterClicks((kind, anchor) => {
     togglePanel(kind, anchor);
@@ -592,6 +678,7 @@ export function mountResultBoardQuickFilterHost(
       scope.stop();
       stopSession();
       stopFilters();
+      stopLoader();
       stopClicks();
       stopSimilarBatch();
       mounted?.remove();

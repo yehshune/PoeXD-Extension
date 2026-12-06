@@ -1945,7 +1945,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.syncOfficial.active': 'Stop syncing filter to official list',
   'resultBoard.syncOfficial.disabledHint': 'Set any board filter to sync with the official list',
   'resultBoard.syncOfficial.banner': 'Board filter active: showing {matched} / {total}',
-  'resultBoard.syncOfficial.showAll': 'Show all',
+  'resultBoard.syncOfficial.showAll': 'Restore official results',
   'resultBoard.modFilter.category.fractured': 'Fractured',
   'resultBoard.modFilter.category.implicit': 'Implicit',
   'resultBoard.modFilter.category.crafted': 'Crafted',

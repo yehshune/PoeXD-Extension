@@ -11,7 +11,7 @@ import OfficialSellerCountPopover from './OfficialSellerCountPopover.vue';
 import { useQuickFilterOverlayContext } from './quick-filter-overlay-context';
 
 const overlay = useQuickFilterOverlayContext();
-const { openPanel, portal, placement, secondaryView, sellerView } = overlay;
+const { openPanel, portal, placement, secondaryView, sellerView, loadView } = overlay;
 
 const wrapperStyle = computed(() => {
   const rect = placement.value;
@@ -51,6 +51,7 @@ const wrapperStyle = computed(() => {
         :total-count="secondaryView.totalCount"
         :active-secondary-count="secondaryView.activeSecondaryCount"
         :max-height="placement.maxHeight"
+        :load-view="loadView"
         @update:keyword="overlay.setKeyword"
         @update:price-min="overlay.setPriceMin"
         @update:price-max="overlay.setPriceMax"
@@ -64,6 +65,9 @@ const wrapperStyle = computed(() => {
         @remove-mod="overlay.removeMod"
         @clear-mods="overlay.clearMods"
         @reset-secondary="overlay.resetSecondary"
+        @load="overlay.load"
+        @select-load-preset="overlay.selectLoadPreset"
+        @stop-loading="overlay.stopLoading"
         @close="overlay.close"
       />
       <OfficialSellerCountPopover
@@ -72,7 +76,11 @@ const wrapperStyle = computed(() => {
         :seller-count="sellerView.sellerCount"
         :matched-count="sellerView.matchedCount"
         :total-count="sellerView.totalCount"
+        :load-view="loadView"
         @update:min-count="overlay.setItemMinSellerCount"
+        @load="overlay.load"
+        @select-load-preset="overlay.selectLoadPreset"
+        @stop-loading="overlay.stopLoading"
         @close="overlay.close"
       />
     </div>

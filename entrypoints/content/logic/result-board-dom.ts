@@ -14,11 +14,22 @@ import {
 } from '@/utils/safe-dom';
 import { readOfficialRowCurrency } from '@/utils/trade-results-root';
 
+/** 篩選中橫條上的批次載入／停止按鈕狀態 */
+export interface OfficialFilterBannerLoadAction {
+  running: boolean;
+  canLoadMore: boolean;
+  label: string;
+  stopLabel: string;
+  onLoad: () => void;
+  onStop: () => void;
+}
+
 /** 看板同步過濾左側官方結果列的狀態（顯式 opt-in，純 CSS 隱藏不改動官方排序） */
 export interface OfficialFilterSync {
   matchedIds: ReadonlySet<string>;
   totalCount: number;
   onReset: () => void;
+  loadAction?: OfficialFilterBannerLoadAction;
 }
 
 export type QuickFilterKind = 'secondary' | 'seller-count';
@@ -43,6 +54,9 @@ const SELLER_COUNT_BTN_ATTR = 'data-board-official-seller-count-toggle';
 const LOCATE_CLASS = 'poexd-board-locate';
 const SYNC_HIDDEN_CLASS = 'poexd-board-sync-hidden';
 const SYNC_BANNER_CLASS = 'poexd-board-sync-banner';
+const SYNC_ACTIONS_CLASS = 'poexd-board-sync-actions';
+const SYNC_LOAD_BTN_ATTR = 'data-board-sync-load';
+const SYNC_RESET_BTN_ATTR = 'data-board-sync-reset';
 export const ROW_SELECTOR = '.resultset .row[data-id]';
 const GONE_ROW_SELECTOR = '.row[data-id].gone';
 /**
@@ -193,9 +207,16 @@ const STYLE_CONTENT = `
     font-size: 13px;
     line-height: 1.4;
   }
-  .${SYNC_BANNER_CLASS} > button {
+  .${SYNC_BANNER_CLASS} .${SYNC_ACTIONS_CLASS} {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .${SYNC_BANNER_CLASS} button {
     padding: 3px 10px;
     border: 1px solid oklch(0.52 0.04 76);
+    border-radius: 0;
     background: oklch(0.295 0.006 250);
     color: oklch(0.95 0.025 82);
     font-size: 12px;
@@ -203,8 +224,15 @@ const STYLE_CONTENT = `
     cursor: pointer;
     white-space: nowrap;
   }
-  .${SYNC_BANNER_CLASS} > button:hover {
+  .${SYNC_BANNER_CLASS} button:hover {
     background: oklch(0.35 0.01 250);
+  }
+  .${SYNC_BANNER_CLASS} button[${SYNC_LOAD_BTN_ATTR}] {
+    border-color: oklch(0.62 0.065 80);
+    background: oklch(0.32 0.035 76 / 0.96);
+  }
+  .${SYNC_BANNER_CLASS} button[${SYNC_LOAD_BTN_ATTR}]:hover {
+    background: oklch(0.37 0.04 76 / 0.98);
   }
 `;
 
@@ -713,26 +741,56 @@ export class ResultBoardDom {
       banner.className = SYNC_BANNER_CLASS;
       banner.setAttribute('role', 'status');
       const label = this.doc.createElement('span');
+      const actions = this.doc.createElement('div');
+      actions.className = SYNC_ACTIONS_CLASS;
       const resetBtn = this.doc.createElement('button');
       resetBtn.type = 'button';
+      resetBtn.setAttribute(SYNC_RESET_BTN_ATTR, '');
       resetBtn.addEventListener('click', () => {
         this.officialFilter?.onReset();
       });
-      banner.append(label, resetBtn);
+      actions.append(resetBtn);
+      banner.append(label, actions);
       if (rowTotal) rowTotal.after(banner);
       else resultset?.before(banner);
     }
 
     const label = banner.querySelector('span');
-    const resetBtn = banner.querySelector('button');
+    const actions = banner.querySelector<HTMLElement>(`.${SYNC_ACTIONS_CLASS}`);
+    const resetBtn = banner.querySelector<HTMLButtonElement>(`button[${SYNC_RESET_BTN_ATTR}]`);
     if (label) {
-      label.textContent = t('resultBoard.syncOfficial.banner', {
-        matched: filter.matchedIds.size,
-        total: filter.totalCount,
-      });
+      setTextIfChanged(
+        label,
+        t('resultBoard.syncOfficial.banner', {
+          matched: filter.matchedIds.size,
+          total: filter.totalCount,
+        }),
+      );
     }
     if (resetBtn) {
-      resetBtn.textContent = t('resultBoard.syncOfficial.showAll');
+      setTextIfChanged(resetBtn, t('resultBoard.syncOfficial.showAll'));
+    }
+    if (actions) {
+      const loadAction = filter.loadAction;
+      const showLoadBtn = Boolean(loadAction && (loadAction.running || loadAction.canLoadMore));
+      let loadBtn = actions.querySelector<HTMLButtonElement>(`button[${SYNC_LOAD_BTN_ATTR}]`);
+      if (showLoadBtn && loadAction) {
+        if (!loadBtn) {
+          loadBtn = this.doc.createElement('button');
+          loadBtn.type = 'button';
+          loadBtn.setAttribute(SYNC_LOAD_BTN_ATTR, '');
+          loadBtn.addEventListener('click', () => {
+            const current = this.officialFilter?.loadAction;
+            if (!current) return;
+            if (current.running) current.onStop();
+            else current.onLoad();
+          });
+          actions.prepend(loadBtn);
+        }
+        setTextIfChanged(loadBtn, loadAction.running ? loadAction.stopLabel : loadAction.label);
+      } else if (loadBtn) {
+        loadBtn.remove();
+      }
     }
   }
 

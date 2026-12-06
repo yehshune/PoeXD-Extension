@@ -783,4 +783,72 @@ describe('ResultBoardRuntime', () => {
     expect(rowB.classList.contains('poexd-board-sync-hidden')).toBe(false);
     expect(document.querySelector('.poexd-board-sync-banner')).toBeNull();
   });
+
+  it('renders load/stop action button alongside restore button in sync banner when loadAction is provided', () => {
+    dispatchPoeEvent('poexd-search-result-summary', summary(40));
+    deliverFetch(cache, ['a', 'b']);
+
+    const onReset = vi.fn();
+    const onLoad = vi.fn();
+    const onStop = vi.fn();
+    runtime.syncOfficialFilter({
+      matchedIds: new Set(['a']),
+      totalCount: 2,
+      onReset,
+      loadAction: {
+        running: false,
+        canLoadMore: true,
+        label: '下 20 筆',
+        stopLabel: '停止',
+        onLoad,
+        onStop,
+      },
+    });
+
+    const banner = document.querySelector('.poexd-board-sync-banner')!;
+    const loadBtn = banner.querySelector<HTMLButtonElement>('[data-board-sync-load]')!;
+    const resetBtn = banner.querySelector<HTMLButtonElement>('[data-board-sync-reset]')!;
+    expect(loadBtn.textContent).toBe('下 20 筆');
+    expect(resetBtn).not.toBeNull();
+
+    loadBtn.click();
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    expect(onReset).not.toHaveBeenCalled();
+
+    // 載入中時按鈕改顯示停止並觸發 onStop
+    runtime.syncOfficialFilter({
+      matchedIds: new Set(['a']),
+      totalCount: 2,
+      onReset,
+      loadAction: {
+        running: true,
+        canLoadMore: true,
+        label: '下 20 筆',
+        stopLabel: '停止',
+        onLoad,
+        onStop,
+      },
+    });
+    expect(loadBtn.textContent).toBe('停止');
+    loadBtn.click();
+    expect(onStop).toHaveBeenCalledTimes(1);
+
+    // 全部載完後隱藏載入按鈕，僅保留恢復按鈕
+    runtime.syncOfficialFilter({
+      matchedIds: new Set(['a']),
+      totalCount: 2,
+      onReset,
+      loadAction: {
+        running: false,
+        canLoadMore: false,
+        label: '下 20 筆',
+        stopLabel: '停止',
+        onLoad,
+        onStop,
+      },
+    });
+    expect(banner.querySelector('[data-board-sync-load]')).toBeNull();
+    resetBtn.click();
+    expect(onReset).toHaveBeenCalledTimes(1);
+  });
 });

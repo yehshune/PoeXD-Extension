@@ -36,6 +36,11 @@ import {
 } from '@/utils/result-board/board-projection';
 import { DEFAULT_SELLER_VIEW_MIN_COUNT } from '@/utils/result-board/board-filter-store';
 import {
+  buildBannerLoadAction,
+  triggerBoardLoad,
+  type BoardLoadPreset,
+} from '@/utils/result-board/board-load-preset';
+import {
   buildBoardEntrySearchLines,
   resolveBoardLeague,
 } from '@/utils/result-board/board-search-context';
@@ -116,6 +121,10 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   const minSellerCount = computed({
     get: () => filterState.value.sellerViewMinCount,
     set: (value: number) => runtime.filters.setSellerViewMinCount(value),
+  });
+  const loadPreset = computed<BoardLoadPreset>({
+    get: () => filterState.value.loadPreset,
+    set: (value: BoardLoadPreset) => runtime.filters.setLoadPreset(value),
   });
 
   const cleanups: (() => void)[] = [];
@@ -241,8 +250,22 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     runtime.filters.setOfficialFilterMode('sidebar-sync');
   }
 
+  const canLoadMore = computed(() => {
+    void loaderState.value;
+    void state.value;
+    return state.value.summary === undefined || !runtime.isComplete();
+  });
+
   watch(
-    [() => filterState.value.officialFilterMode, view, projection, entries],
+    [
+      () => filterState.value.officialFilterMode,
+      view,
+      projection,
+      entries,
+      loaderState,
+      loadPreset,
+      canLoadMore,
+    ],
     ([mode]) => {
       if (mode !== 'sidebar-sync') return;
       if (view.value !== 'items' || !projection.value.hasActiveFilters) {
@@ -250,10 +273,19 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
         runtime.syncOfficialFilter(null);
         return;
       }
+      const currentPreset = loadPreset.value;
       runtime.syncOfficialFilter({
         matchedIds: projection.value.matchedIds,
         totalCount: entries.value.length,
         onReset: () => runtime.filters.handleOfficialBannerReset(),
+        loadAction: buildBannerLoadAction({
+          running: loaderState.value.running,
+          canLoadMore: canLoadMore.value,
+          hasSearchId: Boolean(state.value.searchId),
+          preset: currentPreset,
+          onLoad: () => triggerBoardLoad(runtime, currentPreset),
+          onStop: () => runtime.stopLoading(),
+        }),
       });
     },
     { flush: 'post' },
@@ -398,6 +430,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     priceMaxText,
     itemMinSellerCount,
     minSellerCount,
+    loadPreset,
     entries,
     hasMixedInstantBuyout,
     listedCount,
@@ -435,11 +468,6 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     loadBatches: (batches: number) => runtime.loadBatches(batches),
     loadAll: () => runtime.loadAll(),
     stopLoading: () => runtime.stopLoading(),
-    // 不知道官方總數時一律可以按，由載入流程回報「找不到按鈕」；
-    // 依賴看板與載入狀態，讓結果或載入改變時重新判斷
-    canLoadMore: computed(() => {
-      void loaderState.value;
-      return state.value.summary === undefined || !runtime.isComplete();
-    }),
+    canLoadMore,
   };
 }

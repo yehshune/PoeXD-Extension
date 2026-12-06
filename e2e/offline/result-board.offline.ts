@@ -33,14 +33,18 @@ test.describe('搜尋結果看板', () => {
       .locator('.results > .row.row-total [data-board-official-seller-count-toggle]')
       .click();
     const quickFilterOverlay = page.locator('poexd-result-board-quick-filter');
+    await expect(quickFilterOverlay.locator('[data-board-official-load-bar]')).toBeVisible();
     await quickFilterOverlay.locator('[data-board-official-seller-preset="2"]').click();
     await expect(
       page.locator('.results .resultset .row[data-id]:not(.poexd-board-sync-hidden)'),
     ).toHaveCount(repeatItemCount);
     await expect(page.locator('.poexd-board-sync-banner')).toBeVisible();
 
-    // 點頂部還原橫條的 Show all 清除直接篩選，恢復全部官方結果列
-    await page.locator('.poexd-board-sync-banner button').click();
+    // 關閉浮動面板後，點頂部還原橫條的 Restore official results 清除直接篩選，恢復全部官方結果列
+    await quickFilterOverlay.locator('[data-board-official-popover-close]').click();
+    const resetBtn = page.locator('.poexd-board-sync-banner [data-board-sync-reset]');
+    await expect(resetBtn).toHaveText('Restore official results');
+    await resetBtn.click();
     await expect(
       page.locator('.results .resultset .row[data-id]:not(.poexd-board-sync-hidden)'),
     ).toHaveCount(POE2_FETCH.result.length);

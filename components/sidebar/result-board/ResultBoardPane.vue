@@ -7,12 +7,10 @@ import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef,
 import {
   ArrowUpDown,
   Check,
-  ChevronDown,
   ChevronsDownUp,
   ChevronsUpDown,
   LayoutList,
   ListFilter,
-  Loader2,
   Search,
   SlidersHorizontal,
   X,
@@ -31,6 +29,11 @@ import { t, type I18nKey } from '@/utils/i18n';
 import { requestResultTranslation } from '@/utils/market-result-translation-request';
 import { resolveReadableConvertedPrice } from '@/utils/price-comparison';
 import type { BoardSortMode } from '@/utils/result-board/board-projection';
+import {
+  isBoardLoadPreset,
+  triggerBoardLoad,
+  type BoardLoadPreset,
+} from '@/utils/result-board/board-load-preset';
 import { createVersionedStorageKeys } from '@/utils/storage-contracts';
 import { canFindSimilar, findSimilar } from '@/utils/similar-search-entry';
 import { getPoeVersion } from '@/utils/trade-context';
@@ -40,12 +43,13 @@ import SidebarEmptyState from '../layout/SidebarEmptyState.vue';
 import SidebarFilterEmptyState from '../layout/SidebarFilterEmptyState.vue';
 import BoardCurrencyAmount from './BoardCurrencyAmount.vue';
 import ResultBoardItemRow from './ResultBoardItemRow.vue';
+import ResultBoardLoadControl from './ResultBoardLoadControl.vue';
 import ResultBoardMinCountFilter from './ResultBoardMinCountFilter.vue';
 import ResultBoardModFilterPanel from './ResultBoardModFilterPanel.vue';
 import ResultBoardPriceChip from './ResultBoardPriceChip.vue';
 import ResultBoardPriceFilter from './ResultBoardPriceFilter.vue';
 import ResultBoardSellerRow from './ResultBoardSellerRow.vue';
-import { currencyDisplayOf, stopMessage } from './result-board-format';
+import { currencyDisplayOf } from './result-board-format';
 import { parseBound, useResultBoard, type BoardView } from './useResultBoard';
 
 const board = useResultBoard();
@@ -77,6 +81,7 @@ const {
   priceMaxText,
   itemMinSellerCount,
   minSellerCount,
+  loadPreset,
   entries,
   hasMixedInstantBuyout,
   listedCount,
@@ -120,13 +125,7 @@ const readablePriceSummary = computed(() => {
   };
 });
 
-const LOAD_PRESETS = [10, 20, 30, 50, 'all'] as const;
-type BoardLoadPreset = (typeof LOAD_PRESETS)[number];
-const ITEMS_PER_BATCH = 10;
-
 const isSortMenuOpen = shallowRef(false);
-const isLoadMenuOpen = shallowRef(false);
-const loadPreset = shallowRef<BoardLoadPreset>(10);
 const isSearchVisible = shallowRef(false);
 const isModFilterOpen = shallowRef(false);
 const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInput');
@@ -143,11 +142,9 @@ let hideSoldUserToggled = false;
 let loadPresetUserSelected = false;
 let disposed = false;
 
-/** 儲存的值不可信：只接受已知的檢視與載入預設 */
+/** 儲存的值不可信：只接受已知的檢視 */
 const isBoardView = (value: unknown): value is BoardView =>
   value === 'items' || value === 'sellers';
-const isBoardLoadPreset = (value: unknown): value is BoardLoadPreset =>
-  (LOAD_PRESETS as readonly unknown[]).includes(value);
 
 function persistLocal(key: string, value: unknown): void {
   const storage = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
@@ -202,15 +199,8 @@ function setHideSold(next: boolean | 'indeterminate'): void {
   persistLocal(hideSoldStorageKey, value);
 }
 
-function loadPresetLabel(preset: BoardLoadPreset): string {
-  return preset === 'all'
-    ? t('resultBoard.load.all')
-    : t('resultBoard.load.batch', { count: preset });
-}
-
 function triggerLoad(preset: BoardLoadPreset = loadPreset.value): void {
-  if (preset === 'all') board.loadAll();
-  else board.loadBatches(preset / ITEMS_PER_BATCH);
+  triggerBoardLoad(board, preset);
 }
 
 function selectLoadPreset(preset: BoardLoadPreset): void {
@@ -275,13 +265,6 @@ const SORT_LABEL_KEYS: Readonly<Record<BoardSortMode, I18nKey>> = {
   'indexed-desc': 'resultBoard.sort.newest',
   'seller-count-desc': 'resultBoard.sort.sellerCount',
 };
-
-const statusText = computed(() => {
-  const count = entries.value.length;
-  return listedCount.value === undefined
-    ? t('resultBoard.status.retrievedOnly', { count })
-    : t('resultBoard.status.retrieved', { count, listed: listedCount.value });
-});
 
 const summaryTokens = computed(() =>
   t('resultBoard.summary.price', { min: '\0min\0', median: '\0median\0' }).split('\0'),
@@ -385,116 +368,40 @@ function resetAllFilters(): void {
         v-if="entries.length > 0 || state.searchId || loaderState.running"
         class="flex flex-col gap-[var(--pxd-space-xs)] pb-[var(--pxd-space-sm)]"
       >
-        <div
-          class="flex min-h-[var(--control-height-sm)] items-center gap-[var(--pxd-space-sm)] min-w-0"
+        <ResultBoardLoadControl
+          :retrieved-count="entries.length"
+          :listed-count="listedCount"
+          :has-search-id="Boolean(state.searchId)"
+          :can-load-more="canLoadMore"
+          :loader-state="loaderState"
+          :load-preset="loadPreset"
+          @load="triggerLoad"
+          @select-preset="selectLoadPreset"
+          @stop="board.stopLoading"
+        />
+        <p
+          v-if="readablePriceSummary"
+          class="m-0 flex flex-wrap items-center gap-1 text-[length:var(--pxd-font-micro)] text-muted-foreground tabular-nums"
+          data-board-price-summary
         >
-          <span
-            class="flex-1 truncate text-[length:var(--pxd-font-body)] text-foreground tabular-nums"
-            data-board-status
-            >{{ statusText }}</span
-          >
-          <template v-if="loaderState.running">
-            <Loader2 class="size-[var(--control-icon-sm)] animate-spin text-muted-foreground" />
-            <Button variant="secondary" size="sm" data-board-stop @click="board.stopLoading">
-              {{ t('resultBoard.load.stop') }}
-            </Button>
+          <template v-for="(token, index) in summaryTokens" :key="index">
+            <BoardCurrencyAmount
+              v-if="token === 'min'"
+              :amount="readablePriceSummary.min.amount"
+              :currency="readablePriceSummary.min.currency"
+              :currencies="state.currencies"
+              converted
+            />
+            <BoardCurrencyAmount
+              v-else-if="token === 'median'"
+              :amount="readablePriceSummary.median.amount"
+              :currency="readablePriceSummary.median.currency"
+              :currencies="state.currencies"
+              converted
+            />
+            <span v-else-if="token">{{ token }}</span>
           </template>
-          <template v-else-if="canLoadMore && state.searchId">
-            <div
-              class="inline-flex h-[var(--control-height-sm)] shrink-0 items-stretch overflow-hidden rounded-md border border-border bg-primary shadow-sm"
-            >
-              <Button
-                size="sm"
-                class="h-full rounded-none border-0 shadow-none"
-                data-board-load-action
-                @click="triggerLoad()"
-              >
-                {{ loadPresetLabel(loadPreset) }}
-              </Button>
-              <span class="w-px self-stretch bg-primary-foreground/20" aria-hidden="true" />
-              <DropdownMenu v-model:open="isLoadMenuOpen">
-                <DropdownMenuTrigger as-child>
-                  <Button
-                    size="icon-sm"
-                    class="h-full w-[calc(var(--control-height-sm)-4px)] rounded-none border-0 shadow-none"
-                    :title="t('resultBoard.load.choosePreset')"
-                    :aria-label="t('resultBoard.load.choosePreset')"
-                    data-board-load-preset
-                  >
-                    <ChevronDown />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent v-if="isLoadMenuOpen" align="end">
-                  <DropdownMenuItem
-                    v-for="preset in LOAD_PRESETS"
-                    :key="String(preset)"
-                    :data-board-load-option="String(preset)"
-                    class="justify-between gap-[var(--pxd-space-md)]"
-                    @click="selectLoadPreset(preset)"
-                  >
-                    <span>{{ loadPresetLabel(preset) }}</span>
-                    <Check
-                      v-if="loadPreset === preset"
-                      class="size-[var(--control-icon-sm)] text-primary"
-                    />
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          </template>
-          <span
-            v-else-if="
-              entries.length > 0 && (!loaderState.lastStop || loaderState.lastStop === 'complete')
-            "
-            class="shrink-0 text-[length:var(--pxd-font-micro)] text-muted-foreground"
-            data-board-stop-reason
-          >
-            {{ stopMessage('complete') }}
-          </span>
-        </div>
-        <div
-          v-if="
-            (!loaderState.running && loaderState.lastStop && loaderState.lastStop !== 'complete') ||
-            priceSummary
-          "
-          class="flex flex-col gap-[2px]"
-        >
-          <p
-            v-if="
-              !loaderState.running && loaderState.lastStop && loaderState.lastStop !== 'complete'
-            "
-            class="m-0 text-[length:var(--pxd-font-micro)]"
-            :class="
-              loaderState.lastStop === 'stopped' ? 'text-muted-foreground' : 'text-destructive'
-            "
-            data-board-stop-reason
-          >
-            {{ stopMessage(loaderState.lastStop) }}
-          </p>
-          <p
-            v-if="readablePriceSummary"
-            class="m-0 flex flex-wrap items-center gap-1 text-[length:var(--pxd-font-micro)] text-muted-foreground tabular-nums"
-            data-board-price-summary
-          >
-            <template v-for="(token, index) in summaryTokens" :key="index">
-              <BoardCurrencyAmount
-                v-if="token === 'min'"
-                :amount="readablePriceSummary.min.amount"
-                :currency="readablePriceSummary.min.currency"
-                :currencies="state.currencies"
-                converted
-              />
-              <BoardCurrencyAmount
-                v-else-if="token === 'median'"
-                :amount="readablePriceSummary.median.amount"
-                :currency="readablePriceSummary.median.currency"
-                :currencies="state.currencies"
-                converted
-              />
-              <span v-else-if="token">{{ token }}</span>
-            </template>
-          </p>
-        </div>
+        </p>
       </div>
       <Separator
         v-if="entries.length > 0 || state.searchId || loaderState.running"

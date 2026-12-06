@@ -4,6 +4,7 @@
  * - 掛在 `ResultBoardRuntime` 上，即使側邊欄從未開啟，官方結果數列的二次篩選與賣家數量篩選也能獨立運作並同步過濾官方結果列。
  * - 當側邊欄的「搜尋結果看板」開啟時，兩邊讀寫同一份狀態，條件即時同步。
  */
+import { DEFAULT_LOAD_PRESET, isBoardLoadPreset, type BoardLoadPreset } from './board-load-preset';
 import {
   parsePriceBound,
   type BoardModCondition,
@@ -37,6 +38,8 @@ export interface BoardFilterState {
   /** 側邊欄賣家檢視的「至少可直購 N 件」門檻（預設 2） */
   readonly sellerViewMinCount: number;
   readonly officialFilterMode: OfficialFilterMode;
+  /** 看板與官方頁快速篩選共用的每次載入筆數預設（10 / 20 / 30 / 50 / all） */
+  readonly loadPreset: BoardLoadPreset;
 }
 
 export type BoardFilterListener = (state: BoardFilterState) => void;
@@ -95,6 +98,7 @@ export function createInitialBoardFilterState(): BoardFilterState {
     itemMinSellerCount: 0,
     sellerViewMinCount: DEFAULT_SELLER_VIEW_MIN_COUNT,
     officialFilterMode: 'none',
+    loadPreset: DEFAULT_LOAD_PRESET,
   };
 }
 
@@ -209,6 +213,11 @@ export class ResultBoardFilterStore {
 
   setOfficialFilterMode(mode: OfficialFilterMode): void {
     this.patch({ officialFilterMode: mode });
+  }
+
+  setLoadPreset(preset: unknown): void {
+    if (!isBoardLoadPreset(preset)) return;
+    this.patch({ loadPreset: preset });
   }
 
   /** 清除二次篩選條件（保留賣家數量門檻與官方同步狀態，由投影自動判斷是否還有其他條件生效） */

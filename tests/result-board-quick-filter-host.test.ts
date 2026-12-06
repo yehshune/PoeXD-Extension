@@ -162,8 +162,10 @@ describe('result-board-quick-filter-host', () => {
     const banner = document.querySelector('.poexd-board-sync-banner');
     expect(banner?.textContent).toContain('2 / 4');
 
-    // 按頂部「顯示全部」清除直接篩選並還原官方結果列
-    banner!.querySelector<HTMLButtonElement>('button')!.click();
+    // 按頂部「恢復官方結果」清除直接篩選並還原官方結果列
+    const resetBtn = banner!.querySelector<HTMLButtonElement>('[data-board-sync-reset]')!;
+    expect(resetBtn.textContent).toBe('恢復官方結果');
+    resetBtn.click();
     await flush();
     expect(hiddenRowIds()).toEqual([]);
     expect(document.querySelector('.poexd-board-sync-banner')).toBeNull();
@@ -634,5 +636,81 @@ describe('result-board-quick-filter-host', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('provides batch load controls in both official popovers and the active filter banner with shared preset', async () => {
+    const loadBatchesSpy = vi.spyOn(runtime.loader, 'loadBatches').mockResolvedValue(undefined);
+    const loadAllSpy = vi.spyOn(runtime.loader, 'loadAll').mockResolvedValue(undefined);
+
+    const results = [
+      rawResult({ id: 'a1', account: 'SellerA#1', name: 'Alpha', searchId: SEARCH }),
+      rawResult({ id: 'a2', account: 'SellerA#1', name: 'Beta', searchId: SEARCH }),
+      rawResult({ id: 'b1', account: 'SellerB#2', name: 'Gamma', searchId: SEARCH }),
+      rawResult({ id: 'c1', account: 'SellerC#3', name: 'Delta', searchId: SEARCH }),
+    ];
+    // 模擬官方共有 100 筆，目前已取得 4 筆（還有更多可載入）
+    dispatchPoeEvent(
+      'poexd-search-result-summary',
+      serializeSearchResultSummary({
+        searchId: SEARCH,
+        total: 500,
+        resultCount: 100,
+        inexact: false,
+      }),
+    );
+    const detail = serializePoeFetchResponse({
+      url: `https://www.pathofexile.com/api/trade/fetch/${results.map((r) => r.id).join(',')}?query=${SEARCH}`,
+      data: { result: results },
+    });
+    dispatchPoeEvent('poexd-fetch-response', detail);
+    cache.ingestFetchResponse(detail);
+    await flush();
+
+    // 1. 打開賣家數量面板，應顯示「已取得 4 / 100 筆」與「下 10 筆」分割載入鈕
+    document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
+    await flush();
+    const shadow = getOverlayShadow();
+    const sellerLoadBar = shadow.querySelector('[data-board-official-load-bar]')!;
+    expect(sellerLoadBar.querySelector('[data-board-status]')?.textContent).toContain('4 / 100');
+    const actionBtn = sellerLoadBar.querySelector<HTMLButtonElement>('[data-board-load-action]')!;
+    expect(actionBtn.textContent?.trim()).toBe('下 10 筆');
+    actionBtn.click();
+    expect(loadBatchesSpy).toHaveBeenCalledWith(1);
+
+    // 切換預設為「下 30 筆」並立即載入
+    sellerLoadBar.querySelector<HTMLElement>('[data-board-load-preset]')!.click();
+    await flush();
+    shadow.querySelector<HTMLElement>('[data-board-load-option="30"]')!.click();
+    await flush();
+    expect(runtime.filters.getState().loadPreset).toBe(30);
+    expect(loadBatchesSpy).toHaveBeenCalledWith(3);
+
+    // 套用「≥ 2 件」篩選後，頂部篩選中橫條應同時出現「下 30 筆」與「恢復官方結果」
+    shadow.querySelector<HTMLButtonElement>('[data-board-official-seller-preset="2"]')!.click();
+    await flush();
+
+    const banner = document.querySelector('.poexd-board-sync-banner')!;
+    const bannerLoadBtn = banner.querySelector<HTMLButtonElement>('[data-board-sync-load]')!;
+    const bannerResetBtn = banner.querySelector<HTMLButtonElement>('[data-board-sync-reset]')!;
+    expect(bannerLoadBtn.textContent).toBe('下 30 筆');
+    expect(bannerResetBtn.textContent).toBe('恢復官方結果');
+
+    bannerLoadBtn.click();
+    expect(loadBatchesSpy).toHaveBeenCalledTimes(3);
+    expect(loadBatchesSpy).toHaveBeenLastCalledWith(3);
+
+    // 2. 切到二次篩選面板，應共用「下 30 筆」預設且可改為「載入全部」
+    document.querySelector<HTMLButtonElement>('[data-board-official-filter-toggle]')!.click();
+    await flush();
+    const secondaryLoadBar = shadow.querySelector('[data-board-official-load-bar]')!;
+    expect(secondaryLoadBar.querySelector('[data-board-load-action]')?.textContent?.trim()).toBe(
+      '下 30 筆',
+    );
+    secondaryLoadBar.querySelector<HTMLElement>('[data-board-load-preset]')!.click();
+    await flush();
+    shadow.querySelector<HTMLElement>('[data-board-load-option="all"]')!.click();
+    await flush();
+    expect(loadAllSpy).toHaveBeenCalledTimes(1);
+    expect(bannerLoadBtn.textContent).toBe('載入全部');
   });
 });

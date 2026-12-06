@@ -1836,7 +1836,7 @@ export const ZH_TW_MESSAGES = {
   'resultBoard.syncOfficial.active': '取消同步過濾左側列表',
   'resultBoard.syncOfficial.disabledHint': '先設定任一看板篩選條件後可同步過濾左側列表',
   'resultBoard.syncOfficial.banner': '看板篩選中：顯示 {matched} / {total} 筆',
-  'resultBoard.syncOfficial.showAll': '顯示全部',
+  'resultBoard.syncOfficial.showAll': '恢復官方結果',
   'resultBoard.modFilter.category.fractured': '破裂',
   'resultBoard.modFilter.category.implicit': '基底',
   'resultBoard.modFilter.category.crafted': '工藝',

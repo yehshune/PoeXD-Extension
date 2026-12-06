@@ -1839,7 +1839,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.syncOfficial.active': '取消同步过滤左侧列表',
   'resultBoard.syncOfficial.disabledHint': '先设置任一看板筛选条件后可同步过滤左侧列表',
   'resultBoard.syncOfficial.banner': '看板筛选中：显示 {matched} / {total} 条',
-  'resultBoard.syncOfficial.showAll': '显示全部',
+  'resultBoard.syncOfficial.showAll': '恢复官方结果',
   'resultBoard.modFilter.category.fractured': '分裂',
   'resultBoard.modFilter.category.implicit': '基底',
   'resultBoard.modFilter.category.crafted': '工艺',

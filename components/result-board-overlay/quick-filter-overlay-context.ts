@@ -1,6 +1,8 @@
 import { inject, type InjectionKey, type Ref } from 'vue';
 import type { PopoverPlacement } from '@/entrypoints/content/logic/result-board-quick-filter-host';
 import type { QuickFilterKind } from '@/entrypoints/content/logic/result-board-runtime';
+import type { BoardLoadPreset } from '@/utils/result-board/board-load-preset';
+import type { LoaderState } from '@/utils/result-board/board-loader';
 import type {
   BoardModCondition,
   BoardModOption,
@@ -8,6 +10,15 @@ import type {
   BoardModTierCap,
 } from '@/utils/result-board/board-projection';
 import type { CurrencyDisplay } from '@/utils/result-board/board-session';
+
+export interface BoardLoadView {
+  readonly retrievedCount: number;
+  readonly listedCount?: number;
+  readonly hasSearchId: boolean;
+  readonly canLoadMore: boolean;
+  readonly loaderState: LoaderState;
+  readonly loadPreset: BoardLoadPreset;
+}
 
 export interface BoardModFilterView {
   readonly conditions: readonly BoardModCondition[];
@@ -48,6 +59,7 @@ export interface QuickFilterOverlayContext {
   readonly placement: Readonly<Ref<PopoverPlacement | null>>;
   readonly secondaryView: Readonly<Ref<OfficialSecondaryPopoverView | null>>;
   readonly sellerView: Readonly<Ref<OfficialSellerCountPopoverView | null>>;
+  readonly loadView: Readonly<Ref<BoardLoadView>>;
   readonly setKeyword: (value: string) => void;
   readonly setPriceMin: (value: string) => void;
   readonly setPriceMax: (value: string) => void;
@@ -62,6 +74,9 @@ export interface QuickFilterOverlayContext {
   readonly clearMods: () => void;
   readonly resetSecondary: () => void;
   readonly setItemMinSellerCount: (value: number) => void;
+  readonly load: (preset: BoardLoadPreset) => void;
+  readonly selectLoadPreset: (preset: BoardLoadPreset) => void;
+  readonly stopLoading: () => void;
   readonly close: () => void;
 }
 
