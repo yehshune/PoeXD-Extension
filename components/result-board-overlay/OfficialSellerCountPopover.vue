@@ -9,22 +9,25 @@ import { Separator } from '@/components/ui/separator';
 import ResultBoardLoadControl from '@/components/sidebar/result-board/ResultBoardLoadControl.vue';
 import ResultBoardMinCountStepper from '@/components/sidebar/result-board/ResultBoardMinCountStepper.vue';
 import { t } from '@/utils/i18n';
+import { MIN_OFFICIAL_SELLER_COUNT } from '@/utils/result-board/board-filter-store';
 import type { BoardLoadPreset } from '@/utils/result-board/board-load-preset';
 import type { BoardLoadView } from './quick-filter-overlay-context';
 
-const QUICK_PRESETS = [0, 2, 3, 5] as const;
+const QUICK_PRESETS = [2, 3, 5] as const;
 
-const minCount = defineModel<number>('minCount', { required: true });
-
-const { sellerCount, matchedCount, totalCount, loadView } = defineProps<{
+const { minCount, sellerCount, matchedCount, totalCount, active, loadView } = defineProps<{
+  minCount: number;
   /** 符合目前門檻的賣家數 */
   sellerCount: number;
   matchedCount: number;
   totalCount: number;
+  /** 官方賣家數量篩選目前是否開啟 */
+  active: boolean;
   loadView: BoardLoadView;
 }>();
 
 const emit = defineEmits<{
+  'update:minCount': [value: number];
   load: [preset: BoardLoadPreset];
   selectLoadPreset: [preset: BoardLoadPreset];
   stopLoading: [];
@@ -32,9 +35,7 @@ const emit = defineEmits<{
 }>();
 
 function presetLabel(preset: number): string {
-  return preset === 0
-    ? t('resultBoard.officialFilter.unlimited')
-    : t('resultBoard.filter.minCountShort', { count: preset });
+  return t('resultBoard.filter.minCountShort', { count: preset });
 }
 </script>
 
@@ -70,18 +71,22 @@ function presetLabel(preset: number): string {
       <Button
         v-for="preset in QUICK_PRESETS"
         :key="preset"
-        :variant="minCount === preset ? 'default' : 'outline'"
+        :variant="active && minCount === preset ? 'default' : 'outline'"
         size="sm"
         class="tabular-nums"
-        :aria-pressed="minCount === preset"
+        :aria-pressed="active && minCount === preset"
         :data-board-official-seller-preset="String(preset)"
-        @click="minCount = preset"
+        @click="emit('update:minCount', preset)"
       >
         {{ presetLabel(preset) }}
       </Button>
     </div>
 
-    <ResultBoardMinCountStepper v-model="minCount" />
+    <ResultBoardMinCountStepper
+      :model-value="minCount"
+      :min="MIN_OFFICIAL_SELLER_COUNT"
+      @update:model-value="emit('update:minCount', $event)"
+    />
 
     <p
       v-if="totalCount === 0"
@@ -91,7 +96,7 @@ function presetLabel(preset: number): string {
       {{ t('resultBoard.officialFilter.noResultsHint') }}
     </p>
     <p
-      v-else-if="minCount > 0"
+      v-else-if="active"
       class="m-0 text-[length:var(--pxd-font-micro)] tabular-nums text-muted-foreground"
       data-board-official-seller-summary
     >

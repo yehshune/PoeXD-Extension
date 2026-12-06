@@ -16,11 +16,13 @@ import {
   type ComputedRef,
 } from 'vue';
 import OfficialQuickFilterHost from '@/components/result-board-overlay/OfficialQuickFilterHost.vue';
+import OfficialSellerStrip from '@/components/result-board-overlay/OfficialSellerStrip.vue';
 import {
   QUICK_FILTER_OVERLAY_KEY,
   type BoardLoadView,
   type OfficialSecondaryPopoverView,
   type OfficialSellerCountPopoverView,
+  type OfficialSellerStripView,
   type QuickFilterOverlayContext,
 } from '@/components/result-board-overlay/quick-filter-overlay-context';
 import { useCurrencyRates } from '@/components/sidebar/composables/useCurrencyRates';
@@ -30,11 +32,14 @@ import { useTradeModDictionary } from '@/components/sidebar/result-board/useTrad
 import { applyThemeToHost, type ThemeOverridesInput } from '@/lib/theme/theme-runtime';
 import { DEFAULT_THEME_ID } from '@/lib/theme/theme-contract';
 import { LAYOUT_TOKENS, scaleGeometryPx, syncUiRuntimeTokens } from '@/lib/tokens';
-import { listenPoeEvent } from '@/utils/event-contracts';
+import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
+import { t, type I18nKey } from '@/utils/i18n';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
+import type { BoardEntry } from '@/utils/result-board/board-entry';
 import {
   countActiveSecondaryFilters,
   hasAnySecondaryFilterInput,
+  MIN_OFFICIAL_SELLER_COUNT,
 } from '@/utils/result-board/board-filter-store';
 import {
   buildBannerLoadAction,
@@ -49,6 +54,7 @@ import {
   type BoardModQuickFilter,
   type BoardModTierCap,
   type BoardViewProjection,
+  type SellerSummary,
 } from '@/utils/result-board/board-projection';
 import {
   buildBoardEntrySearchLines,
@@ -67,10 +73,12 @@ import {
   OFFICIAL_RESULT_CAP,
   type QuickFilterKind,
   type ResultBoardRuntime,
+  type TravelOutcome,
 } from './result-board-runtime';
 import { appendShadowHostStyle } from './shadow-host-style';
 
 export const RESULT_BOARD_QUICK_FILTER_HOST_TAG = 'poexd-result-board-quick-filter';
+export const RESULT_BOARD_SELLER_STRIP_HOST_TAG = 'poexd-result-board-seller-strip';
 
 export interface ResultBoardQuickFilterAppearance {
   theme?: unknown;
@@ -120,6 +128,30 @@ const HOST_CSS = `
   }
 `;
 
+const INLINE_STRIP_HOST_CSS = `
+  :host {
+    display: block !important;
+    position: relative !important;
+    width: 100% !important;
+    margin: 6px 0 !important;
+    box-sizing: border-box !important;
+  }
+  :host([hidden]) {
+    display: none !important;
+  }
+`;
+
+const TRAVEL_FAILURE: Readonly<
+  Record<Exclude<TravelOutcome, 'travelled' | 'in-progress'>, I18nKey>
+> = {
+  unavailable: 'resultBoard.travelUnavailable',
+  busy: 'resultBoard.travelBusy',
+  'refresh-failed': 'resultBoard.travelRefreshFailed',
+};
+
+const notify = (key: I18nKey, tone: 'default' | 'success' | 'error' = 'error') =>
+  dispatchPoeEvent('poexd-toast', { message: t(key), tone });
+
 /** 計算浮動篩選面板貼齊觸發按鈕下緣右對齊的位置，並夾限於視窗與側邊欄安全區域內 */
 export function computePopoverPlacement(
   anchorRect: PopoverAnchorRect,
@@ -165,12 +197,15 @@ export function mountResultBoardQuickFilterHost(
 
   let disposed = false;
   let mounted: MountedOverlay | null = null;
+  let mountedStrip: MountedOverlay | null = null;
   let appearance: ResultBoardQuickFilterAppearance = {};
   let openListenersCleanup: (() => void) | null = null;
 
   const sessionState = shallowRef(runtime.session.getState());
   const filterState = shallowRef(runtime.filters.getState());
   const loaderState = shallowRef(runtime.loader.getState());
+  const travelStates = shallowRef(runtime.getTravelStates());
+  const similarBatchActive = shallowRef(isSimilarBatchActive());
   const openPanel = shallowRef<QuickFilterKind | null>(null);
   const anchorRect = shallowRef<PopoverAnchorRect | null>(null);
   const portal = shallowRef<HTMLElement | null>(null);
@@ -302,25 +337,49 @@ export function mountResultBoardQuickFilterHost(
   const extraSearchLines = (entry: Parameters<typeof buildBoardEntrySearchLines>[0]) =>
     buildBoardEntrySearchLines(entry, runtime, version);
 
-  const applyAppearance = () => {
-    scale.value = appearance.fontSizeScale ?? 1;
-    if (!mounted) return;
+  const applyAppearanceTo = (hostEl: HTMLElement | undefined) => {
+    if (!hostEl) return;
     applyThemeToHost(
-      mounted.host,
+      hostEl,
       appearance.theme ?? DEFAULT_THEME_ID,
       appearance.themeCustomOverrides as ThemeOverridesInput,
     );
-    syncUiRuntimeTokens(mounted.host, {
+    syncUiRuntimeTokens(hostEl, {
       scale: scale.value,
       density: appearance.densityScale ?? 1,
     });
   };
+
+  const applyAppearance = () => {
+    scale.value = appearance.fontSizeScale ?? 1;
+    applyAppearanceTo(mounted?.host);
+    applyAppearanceTo(mountedStrip?.host);
+  };
+
+  function syncInlineStripAnchor(visible: boolean): void {
+    const hostEl = mountedStrip?.host;
+    if (!hostEl) return;
+    hostEl.hidden = !visible;
+    if (!visible) return;
+    const banner = doc.querySelector('.poexd-board-sync-banner');
+    const rowTotal = doc.querySelector('.row.row-total');
+    const resultset = doc.querySelector('.resultset');
+    const anchor = banner ?? rowTotal;
+    if (anchor?.parentNode) {
+      if (hostEl.previousElementSibling !== anchor) anchor.after(hostEl);
+      return;
+    }
+    if (resultset?.parentNode && hostEl.nextElementSibling !== resultset) {
+      resultset.before(hostEl);
+    }
+  }
 
   let ensureRates!: () => Promise<void>;
   let ensureModDictionary!: () => void;
   let placement!: ComputedRef<PopoverPlacement | null>;
   let secondaryView!: ComputedRef<OfficialSecondaryPopoverView | null>;
   let sellerView!: ComputedRef<OfficialSellerCountPopoverView | null>;
+  let sellerStripView!: ComputedRef<OfficialSellerStripView | null>;
   let loadView!: ComputedRef<BoardLoadView>;
 
   scope.run(() => {
@@ -340,9 +399,18 @@ export function mountResultBoardQuickFilterHost(
     const debouncedKeyword = useDebouncedRef(() => filterState.value.keyword);
     const debouncedModPickerQuery = useDebouncedRef(() => filterState.value.modPickerQuery);
 
-    /** 面板開啟或直接篩選生效時才需要執行完整投影；閒置或僅側邊欄操作時完全短路 */
+    const sellerFilterActive = computed(
+      () =>
+        filterState.value.officialFilterMode !== 'none' &&
+        filterState.value.itemMinSellerCount >= MIN_OFFICIAL_SELLER_COUNT,
+    );
+
+    /** 面板開啟、直接篩選生效、或內嵌賣家帶顯示時才執行完整投影；閒置時完全短路 */
     const needsProjection = computed(
-      () => openPanel.value !== null || filterState.value.officialFilterMode === 'direct',
+      () =>
+        openPanel.value !== null ||
+        filterState.value.officialFilterMode === 'direct' ||
+        sellerFilterActive.value,
     );
 
     const projection = computed<BoardViewProjection | null>(() => {
@@ -363,6 +431,7 @@ export function mountResultBoardQuickFilterHost(
         priceMax: parsePriceBound(filters.priceMaxText),
         minSellerCount: filters.sellerViewMinCount,
         itemMinSellerCount: filters.itemMinSellerCount,
+        selectedSellerAccount: filters.selectedSellerAccount,
         modConditions: filters.modConditions,
         modPickerQuery: debouncedModPickerQuery.value,
         modQuickFilter: filters.modQuickFilter,
@@ -453,10 +522,37 @@ export function mountResultBoardQuickFilterHost(
       const proj = projection.value;
       if (!proj) return null;
       return {
-        minCount: filterState.value.itemMinSellerCount,
-        sellerCount: matchingSellerCount.value,
+        minCount: filterState.value.sellerThreshold,
+        active: sellerFilterActive.value,
+        sellerCount: sellerFilterActive.value ? proj.itemSellers.length : matchingSellerCount.value,
         matchedCount: proj.filteredEntries.length,
         totalCount: sessionState.value.ledger.entries.length,
+      };
+    });
+
+    sellerStripView = computed<OfficialSellerStripView | null>(() => {
+      if (similarBatchActive.value || !sellerFilterActive.value) return null;
+      const proj = projection.value;
+      if (!proj) return null;
+      const filters = filterState.value;
+      const state = sessionState.value;
+      const validSelected =
+        filters.selectedSellerAccount &&
+        proj.itemSellers.some((seller) => seller.account === filters.selectedSellerAccount)
+          ? filters.selectedSellerAccount
+          : null;
+      return {
+        version,
+        minCount: filters.itemMinSellerCount,
+        sellers: proj.itemSellers,
+        selectedSellerAccount: validSelected,
+        matchedCount: proj.filteredEntries.length,
+        totalCount: state.ledger.entries.length,
+        rates: rates.value,
+        currencies: state.currencies,
+        marks: state.marks,
+        unpickedIds: filters.unpickedIds,
+        travelStates: travelStates.value,
       };
     });
 
@@ -484,15 +580,17 @@ export function mountResultBoardQuickFilterHost(
       [
         openPanel,
         activeSecondaryCount,
-        () => filterState.value.itemMinSellerCount,
+        sellerFilterActive,
+        () => filterState.value.sellerThreshold,
         () => filterState.value.officialFilterMode,
       ],
-      ([panel, secondaryCount, sellerMin, mode]) => {
+      ([panel, secondaryCount, sellerActive, threshold, mode]) => {
         const officialActive = mode !== 'none';
         runtime.updateQuickFilterButtons({
           openPanel: panel,
           secondaryActiveCount: officialActive ? secondaryCount : 0,
-          sellerMinCount: officialActive ? sellerMin : 0,
+          sellerFilterActive: sellerActive,
+          sellerThreshold: threshold,
         });
       },
       { immediate: true },
@@ -511,6 +609,7 @@ export function mountResultBoardQuickFilterHost(
           canLoadMore: canLoadMore.value,
           running: loaderState.value.running,
           loadPreset: filterState.value.loadPreset,
+          selectedSellerAccount: filterState.value.selectedSellerAccount,
           hasPendingKeyword:
             filterState.value.keyword.trim().length > 0 &&
             debouncedKeyword.value !== filterState.value.keyword,
@@ -519,10 +618,12 @@ export function mountResultBoardQuickFilterHost(
       (next) => {
         if (next.mode === 'none') {
           runtime.syncOfficialFilter(null);
+          syncInlineStripAnchor(false);
           return;
         }
         if (next.mode === 'sidebar-sync') {
-          // 側邊欄手動同步由 ResultBoardPane 自行管理生命週期
+          // 側邊欄手動同步由 ResultBoardPane 自行管理生命週期，賣家帶仍可跟隨顯示
+          syncInlineStripAnchor(sellerStripView.value !== null);
           return;
         }
         if (!next.proj) return;
@@ -531,6 +632,7 @@ export function mountResultBoardQuickFilterHost(
           if (next.hasPendingKeyword) return;
           runtime.filters.setOfficialFilterMode('none');
           runtime.syncOfficialFilter(null);
+          syncInlineStripAnchor(false);
           return;
         }
         runtime.syncOfficialFilter({
@@ -546,6 +648,18 @@ export function mountResultBoardQuickFilterHost(
             onStop: () => runtime.stopLoading(),
           }),
         });
+        syncInlineStripAnchor(sellerStripView.value !== null);
+      },
+      { immediate: true, flush: 'post' },
+    );
+
+    watch(
+      () => sellerStripView.value !== null,
+      (visible) => {
+        syncInlineStripAnchor(visible);
+        if (visible && sessionState.value.ledger.entries.length > 0) {
+          void ensureRates();
+        }
       },
       { immediate: true, flush: 'post' },
     );
@@ -598,12 +712,45 @@ export function mountResultBoardQuickFilterHost(
     }
   }
 
+  async function travelSeller(seller: SellerSummary): Promise<void> {
+    const marks = sessionState.value.marks;
+    const unpicked = filterState.value.unpickedIds;
+    const target =
+      seller.entries.find(
+        (entry) => entry.instantBuyout && marks[entry.id] !== 'sold' && !unpicked.has(entry.id),
+      ) ?? seller.entries.find((entry) => entry.instantBuyout && marks[entry.id] !== 'sold');
+    if (!target) {
+      notify('resultBoard.travelUnavailable');
+      return;
+    }
+    const outcome = await runtime.travel(target.id, () => {
+      notify('resultBoard.travelRefreshing', 'default');
+    });
+    if (outcome !== 'travelled' && outcome !== 'in-progress') {
+      notify(TRAVEL_FAILURE[outcome]);
+    }
+  }
+
+  async function copyStashRegex(text: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      notify('resultBoard.regex.copied', 'success');
+    } catch {
+      notify('resultBoard.regex.copyFailed');
+    }
+  }
+
+  function locateEntry(id: string): void {
+    if (!runtime.locate(id)) notify('resultBoard.locateFailed');
+  }
+
   const overlayContext: QuickFilterOverlayContext = {
     openPanel: readonly(openPanel),
     portal: shallowReadonly(portal),
     placement,
     secondaryView,
     sellerView,
+    sellerStripView,
     loadView,
     setKeyword: (value: string) => runtime.filters.setKeyword(value, 'official'),
     setPriceMin: (value: string) => runtime.filters.setPriceMinText(value, 'official'),
@@ -619,8 +766,17 @@ export function mountResultBoardQuickFilterHost(
     removeMod: (key: string) => runtime.filters.removeModCondition(key, 'official'),
     clearMods: () => runtime.filters.clearModConditions('official'),
     resetSecondary: () => runtime.filters.resetSecondaryFilters(),
-    setItemMinSellerCount: (value: number) =>
-      runtime.filters.setItemMinSellerCount(value, 'official'),
+    setOfficialSellerThreshold: (value: number) =>
+      runtime.filters.setOfficialSellerThreshold(value),
+    selectSellerAccount: (account: string | null) => runtime.filters.selectSellerAccount(account),
+    togglePickedEntry: (entry: BoardEntry) => {
+      if (!entry.instantBuyout || sessionState.value.marks[entry.id] === 'sold') return;
+      runtime.filters.togglePickedId(entry.id);
+    },
+    togglePickedGroup: (ids: readonly string[]) => runtime.filters.togglePickedIds(ids),
+    locate: locateEntry,
+    travelSeller,
+    copyStashRegex,
     load: triggerLoad,
     selectLoadPreset,
     stopLoading: () => runtime.stopLoading(),
@@ -641,6 +797,18 @@ export function mountResultBoardQuickFilterHost(
     return { app, host };
   };
 
+  const onMountStrip = (container: HTMLElement, shadow: ShadowRoot, host: HTMLElement) => {
+    appendShadowHostStyle(shadow, INLINE_STRIP_HOST_CSS);
+    container.style.fontFamily = "'Microsoft JhengHei', '微軟正黑體', sans-serif";
+    container.style.fontSize = 'var(--pxd-font-secondary)';
+    container.style.color = 'var(--foreground)';
+    host.hidden = sellerStripView.value === null;
+    const app = createApp(OfficialSellerStrip);
+    app.provide(QUICK_FILTER_OVERLAY_KEY, overlayContext);
+    app.mount(container);
+    return { app, host };
+  };
+
   const stopSession = runtime.session.subscribe((next) => {
     sessionState.value = next;
   });
@@ -650,14 +818,28 @@ export function mountResultBoardQuickFilterHost(
   const stopLoader = runtime.loader.subscribe((next) => {
     loaderState.value = next;
   });
+  const stopTravel = runtime.subscribeTravelStates((next) => {
+    travelStates.value = next;
+  });
   const stopClicks = runtime.subscribeQuickFilterClicks((kind, anchor) => {
+    if (kind === 'seller-toggle') {
+      if (isSimilarBatchActive()) return;
+      close();
+      runtime.filters.toggleOfficialSellerFilter();
+      if (sessionState.value.ledger.entries.length > 0) {
+        void ensureRates();
+      }
+      return;
+    }
     togglePanel(kind, anchor);
   });
   const stopSimilarBatch = subscribeSimilarBatchActive((active) => {
+    similarBatchActive.value = active;
     if (active) close();
+    syncInlineStripAnchor(!active && sellerStripView.value !== null);
   });
 
-  void mountOverlay(input.ctx, doc, onMount).then((overlay) => {
+  void mountOverlay(input.ctx, doc, RESULT_BOARD_QUICK_FILTER_HOST_TAG, onMount).then((overlay) => {
     if (disposed) {
       overlay?.remove();
       return;
@@ -665,6 +847,18 @@ export function mountResultBoardQuickFilterHost(
     mounted = overlay;
     applyAppearance();
   });
+
+  void mountOverlay(input.ctx, doc, RESULT_BOARD_SELLER_STRIP_HOST_TAG, onMountStrip).then(
+    (strip) => {
+      if (disposed) {
+        strip?.remove();
+        return;
+      }
+      mountedStrip = strip;
+      applyAppearance();
+      syncInlineStripAnchor(sellerStripView.value !== null);
+    },
+  );
 
   return {
     syncAppearance(next) {
@@ -679,10 +873,13 @@ export function mountResultBoardQuickFilterHost(
       stopSession();
       stopFilters();
       stopLoader();
+      stopTravel();
       stopClicks();
       stopSimilarBatch();
       mounted?.remove();
       mounted = null;
+      mountedStrip?.remove();
+      mountedStrip = null;
     },
   };
 }
@@ -696,13 +893,14 @@ type OnMount = (
 async function mountOverlay(
   ctx: unknown,
   doc: Document,
+  tagName: string,
   onMount: OnMount,
 ): Promise<MountedOverlay | null> {
   if (!doc?.body) return null;
   if (typeof createShadowRootUi === 'function' && ctx) {
     let app: App | null = null;
     const ui = await createShadowRootUi(ctx as Parameters<typeof createShadowRootUi>[0], {
-      name: RESULT_BOARD_QUICK_FILTER_HOST_TAG,
+      name: tagName,
       position: 'inline',
       anchor: 'body',
       onMount: (container, shadow, host) => {
@@ -713,7 +911,7 @@ async function mountOverlay(
     ui.mount();
     return { app: app!, host: ui.shadowHost, remove: () => ui.remove() };
   }
-  const host = doc.createElement(RESULT_BOARD_QUICK_FILTER_HOST_TAG);
+  const host = doc.createElement(tagName);
   const shadow = host.attachShadow({ mode: 'open' });
   const container = doc.createElement('div');
   shadow.appendChild(container);

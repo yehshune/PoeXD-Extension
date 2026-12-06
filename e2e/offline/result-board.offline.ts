@@ -28,26 +28,40 @@ test.describe('搜尋結果看板', () => {
     }
     const repeatItemCount = repeatSellers.reduce((sum, [, count]) => sum + count, 0);
 
-    // 直接在官方結果數列點「賣家數量」→ 選「≥ 2」，不需打開側邊欄即可過濾官方列表
+    // 1. 直接在官方結果數列點「賣家 ≥ 2」左側主開關，不需先開彈窗即可過濾官方列表並顯示內嵌賣家列
     await page
       .locator('.results > .row.row-total [data-board-official-seller-count-toggle]')
       .click();
-    const quickFilterOverlay = page.locator('poexd-result-board-quick-filter');
-    await expect(quickFilterOverlay.locator('[data-board-official-load-bar]')).toBeVisible();
-    await quickFilterOverlay.locator('[data-board-official-seller-preset="2"]').click();
     await expect(
       page.locator('.results .resultset .row[data-id]:not(.poexd-board-sync-hidden)'),
     ).toHaveCount(repeatItemCount);
     await expect(page.locator('.poexd-board-sync-banner')).toBeVisible();
 
-    // 關閉浮動面板後，點頂部還原橫條的 Restore official results 清除直接篩選，恢復全部官方結果列
+    // 內嵌賣家列位於結果列上方不遮擋，點選其中一位多件賣家鎖定官方列表並顯示分頁 Regex 與挑選清單
+    const sellerStrip = page.locator('poexd-result-board-seller-strip');
+    await expect(sellerStrip.locator('[data-board-official-seller-strip]')).toBeVisible();
+    const [repeatName, repeatCount] = repeatSellers[0];
+    await sellerStrip.locator(`[data-board-strip-seller="${repeatName}"]`).click();
+    await expect(
+      page.locator('.results .resultset .row[data-id]:not(.poexd-board-sync-hidden)'),
+    ).toHaveCount(repeatCount);
+    await expect(sellerStrip.locator('[data-board-strip-copy-regex]').first()).toBeVisible();
+    await sellerStrip.locator('[data-board-strip-pick-toggle]').first().click();
+    await expect(sellerStrip.locator('[data-board-strip-items]').first()).toBeVisible();
+
+    // 右側箭頭可展開門檻與分批載入彈窗（最低門檻 2），關閉後點頂部還原橫條恢復官方結果
+    await page.locator('.results > .row.row-total [data-board-official-seller-count-menu]').click();
+    const quickFilterOverlay = page.locator('poexd-result-board-quick-filter');
+    await expect(quickFilterOverlay.locator('[data-board-official-load-bar]')).toBeVisible();
     await quickFilterOverlay.locator('[data-board-official-popover-close]').click();
+
     const resetBtn = page.locator('.poexd-board-sync-banner [data-board-sync-reset]');
     await expect(resetBtn).toHaveText('Restore official results');
     await resetBtn.click();
     await expect(
       page.locator('.results .resultset .row[data-id]:not(.poexd-board-sync-hidden)'),
     ).toHaveCount(POE2_FETCH.result.length);
+    await expect(sellerStrip.locator('[data-board-official-seller-strip]')).toBeHidden();
 
     // 展開側邊欄並切到搜尋結果看板
     const sidebar = page.locator('poexd-sidebar-container');
@@ -86,7 +100,6 @@ test.describe('搜尋結果看板', () => {
     const sellers = sidebar.locator('[data-board-seller]');
     await sidebar.locator('[data-board-view="sellers"]').click();
     await expect(sellers).toHaveCount(repeatSellers.length);
-    const [repeatName, repeatCount] = repeatSellers[0];
     await expect(sidebar.locator(`[data-board-seller="${repeatName}"]`)).toContainText(
       `${repeatCount} instant buyout`,
     );

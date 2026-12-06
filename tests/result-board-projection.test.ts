@@ -303,6 +303,29 @@ describe('board-projection: item sorting and filtering', () => {
     const priceAndMin3 = project(list, { priceMax: 50, itemMinSellerCount: 3 });
     expect(ids(priceAndMin3.filteredEntries)).toEqual([]);
   });
+
+  it('aggregates qualifying itemSellers and narrows filteredEntries when selectedSellerAccount is locked', () => {
+    const list = entries([
+      { id: 'a1', account: 'SellerA#1', name: 'A1', amount: 10, currency: 'chaos' },
+      { id: 'a2', account: 'SellerA#1', name: 'A2', amount: 20, currency: 'chaos' },
+      { id: 'b1', account: 'SellerB#2', name: 'B1', amount: 5, currency: 'chaos' },
+      { id: 'b2', account: 'SellerB#2', name: 'B2', amount: 5, currency: 'chaos' },
+      { id: 'c1', account: 'SellerC#3', name: 'C1', amount: 1, currency: 'chaos' },
+    ]);
+
+    const unlocked = project(list, { itemMinSellerCount: 2 });
+    expect(unlocked.itemSellers.map((s) => s.account)).toEqual(['SellerB#2', 'SellerA#1']);
+    expect(ids(unlocked.filteredEntries)).toEqual(['a1', 'a2', 'b1', 'b2']);
+
+    const locked = project(list, {
+      itemMinSellerCount: 2,
+      selectedSellerAccount: 'SellerA#1',
+    });
+    // 鎖定單一賣家時，itemSellers 仍保留所有符合門檻的賣家以便一鍵切換
+    expect(locked.itemSellers.map((s) => s.account)).toEqual(['SellerB#2', 'SellerA#1']);
+    expect(ids(locked.filteredEntries)).toEqual(['a1', 'a2']);
+    expect(locked.hasActiveFilters).toBe(true);
+  });
 });
 
 describe('board-projection: seller aggregation, sorting, filtering and item-vs-seller parity', () => {

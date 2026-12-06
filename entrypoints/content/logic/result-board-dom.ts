@@ -33,11 +33,15 @@ export interface OfficialFilterSync {
 }
 
 export type QuickFilterKind = 'secondary' | 'seller-count';
+export type QuickFilterClickKind = QuickFilterKind | 'seller-toggle';
 
 export interface QuickFilterButtonStatus {
   openPanel: QuickFilterKind | null;
   secondaryActiveCount: number;
-  sellerMinCount: number;
+  /** 賣家數量篩選目前是否生效 */
+  sellerFilterActive: boolean;
+  /** 賣家開關顯示的門檻數值（最低 2） */
+  sellerThreshold: number;
 }
 
 const LOCATE_HIGHLIGHT_MS = 2_000;
@@ -47,10 +51,13 @@ const LOCATE_CENTER_TOLERANCE_PX = 2;
 const LOCATE_USER_CANCEL_EVENTS = ['wheel', 'pointerdown', 'touchstart', 'keydown'] as const;
 const STYLE_ID = 'poexd-result-board-style';
 const QUICK_FILTERS_CLASS = 'poexd-board-quick-filters';
+const SPLIT_BTN_CLASS = 'poexd-board-split-btn';
 const FILTER_BTN_CLASS = 'poexd-board-filter-btn';
+const FILTER_MENU_BTN_CLASS = 'poexd-board-filter-menu-btn';
 const FILTER_BADGE_CLASS = 'poexd-board-filter-badge';
 const SECONDARY_BTN_ATTR = 'data-board-official-filter-toggle';
 const SELLER_COUNT_BTN_ATTR = 'data-board-official-seller-count-toggle';
+const SELLER_COUNT_MENU_ATTR = 'data-board-official-seller-count-menu';
 const LOCATE_CLASS = 'poexd-board-locate';
 const SYNC_HIDDEN_CLASS = 'poexd-board-sync-hidden';
 const SYNC_BANNER_CLASS = 'poexd-board-sync-banner';
@@ -104,6 +111,21 @@ const USERS_ICON: SvgIconSpec = {
   ],
 };
 
+const CHEVRON_DOWN_ICON: SvgIconSpec = {
+  attrs: {
+    viewBox: '0 0 24 24',
+    width: '12',
+    height: '12',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '2',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+  },
+  paths: ['m6 9 6 6 6-6'],
+};
+
 // 顏色一律用 oklch()（主題契約不允許原始 hex 色碼）
 const STYLE_CONTENT = `
   .row.row-total > .${QUICK_FILTERS_CLASS} {
@@ -118,7 +140,12 @@ const STYLE_CONTENT = `
   .row.row-total > .${QUICK_FILTERS_CLASS}[hidden] {
     display: none !important;
   }
-  .row.row-total > .${QUICK_FILTERS_CLASS} > .${FILTER_BTN_CLASS} {
+  .row.row-total > .${QUICK_FILTERS_CLASS} .${SPLIT_BTN_CLASS} {
+    display: inline-flex;
+    align-items: stretch;
+    margin: 0;
+  }
+  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS} {
     box-sizing: border-box;
     height: var(--poexd-native-btn-size, 30px);
     padding: 0 10px;
@@ -139,28 +166,37 @@ const STYLE_CONTENT = `
     cursor: pointer;
     transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
   }
-  .row.row-total > .${QUICK_FILTERS_CLASS} > .${FILTER_BTN_CLASS}:hover {
+  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}.${FILTER_MENU_BTN_CLASS} {
+    width: 24px;
+    padding: 0;
+    margin-left: -1px;
+  }
+  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}:hover {
+    position: relative;
+    z-index: 1;
     background: oklch(0.295 0.006 250);
     border-color: oklch(0.52 0.04 76);
     color: oklch(0.95 0.025 82);
   }
-  .row.row-total > .${QUICK_FILTERS_CLASS} > .${FILTER_BTN_CLASS}:active {
+  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}:active {
     background: oklch(0.19 0.005 250);
   }
-  .row.row-total > .${QUICK_FILTERS_CLASS} > .${FILTER_BTN_CLASS}:focus-visible {
+  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}:focus-visible {
+    position: relative;
+    z-index: 2;
     outline: 1px solid oklch(0.858 0.068 82.8);
     outline-offset: 1px;
   }
-  .row.row-total > .${QUICK_FILTERS_CLASS} > .${FILTER_BTN_CLASS}.poexd-active {
+  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}.poexd-active {
     background: oklch(0.32 0.035 76 / 0.96);
     border-color: oklch(0.68 0.08 80);
     color: oklch(0.97 0.025 82);
   }
-  .row.row-total > .${QUICK_FILTERS_CLASS} > .${FILTER_BTN_CLASS}.poexd-active:hover {
+  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}.poexd-active:hover {
     background: oklch(0.37 0.04 76 / 0.98);
     border-color: oklch(0.76 0.085 80);
   }
-  .row.row-total > .${QUICK_FILTERS_CLASS} > .${FILTER_BTN_CLASS} > svg {
+  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS} > svg {
     flex-shrink: 0;
     pointer-events: none;
   }
@@ -473,7 +509,7 @@ export interface ResultBoardDomDeps {
   doc: Document;
   isEnabled: () => boolean;
   markSold: (id: string) => void;
-  onQuickFilterClick?: (kind: QuickFilterKind, anchor: HTMLButtonElement) => void;
+  onQuickFilterClick?: (kind: QuickFilterClickKind, anchor: HTMLButtonElement) => void;
 }
 
 export class ResultBoardDom {
@@ -486,7 +522,8 @@ export class ResultBoardDom {
   private quickFilterStatus: QuickFilterButtonStatus = {
     openPanel: null,
     secondaryActiveCount: 0,
-    sellerMinCount: 0,
+    sellerFilterActive: false,
+    sellerThreshold: 2,
   };
 
   constructor(private readonly deps: ResultBoardDomDeps) {
@@ -542,13 +579,25 @@ export class ResultBoardDom {
         'secondary',
         SECONDARY_BTN_ATTR,
         FILTER_ICON,
+        { hasPopup: true },
       );
-      const sellerBtn = this.createQuickFilterButton(
-        'seller-count',
+      const sellerSplit = this.doc.createElement('div');
+      sellerSplit.className = SPLIT_BTN_CLASS;
+      const sellerToggleBtn = this.createQuickFilterButton(
+        'seller-toggle',
         SELLER_COUNT_BTN_ATTR,
         USERS_ICON,
+        { hasPopup: false },
       );
-      container.append(secondaryBtn, sellerBtn);
+      const sellerMenuBtn = this.createQuickFilterButton(
+        'seller-count',
+        SELLER_COUNT_MENU_ATTR,
+        CHEVRON_DOWN_ICON,
+        { hasPopup: true, iconOnly: true },
+      );
+      sellerMenuBtn.classList.add(FILTER_MENU_BTN_CLASS);
+      sellerSplit.append(sellerToggleBtn, sellerMenuBtn);
+      container.append(secondaryBtn, sellerSplit);
       rowTotal.appendChild(container);
     }
     this.syncQuickFilterButtonDom(container);
@@ -567,25 +616,31 @@ export class ResultBoardDom {
 
   /** 取得目前掛載在官方結果數列上的對應按鈕，供浮動篩選面板定位 */
   getQuickFilterButton(kind: QuickFilterKind): HTMLButtonElement | null {
-    const attr = kind === 'secondary' ? SECONDARY_BTN_ATTR : SELLER_COUNT_BTN_ATTR;
+    const attr = kind === 'secondary' ? SECONDARY_BTN_ATTR : SELLER_COUNT_MENU_ATTR;
     return this.doc.querySelector<HTMLButtonElement>(
-      `.row.row-total > .${QUICK_FILTERS_CLASS} > button[${attr}]`,
+      `.row.row-total > .${QUICK_FILTERS_CLASS} button[${attr}]`,
     );
   }
 
   private createQuickFilterButton(
-    kind: QuickFilterKind,
+    kind: QuickFilterClickKind,
     attr: string,
     icon: SvgIconSpec,
+    options: { hasPopup: boolean; iconOnly?: boolean },
   ): HTMLButtonElement {
     const button = this.doc.createElement('button');
     button.type = 'button';
     button.className = FILTER_BTN_CLASS;
     button.setAttribute(attr, '');
-    button.setAttribute('aria-haspopup', 'dialog');
-    const labelEl = this.doc.createElement('span');
-    labelEl.setAttribute('data-label', '');
-    button.append(createSvgIcon(icon, this.doc), labelEl);
+    if (options.hasPopup) {
+      button.setAttribute('aria-haspopup', 'dialog');
+    }
+    button.append(createSvgIcon(icon, this.doc));
+    if (!options.iconOnly) {
+      const labelEl = this.doc.createElement('span');
+      labelEl.setAttribute('data-label', '');
+      button.append(labelEl);
+    }
     button.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -596,7 +651,8 @@ export class ResultBoardDom {
 
   private syncQuickFilterButtonDom(container: HTMLElement): void {
     container.hidden = this.officialFilterSuspended;
-    const { openPanel, secondaryActiveCount, sellerMinCount } = this.quickFilterStatus;
+    const { openPanel, secondaryActiveCount, sellerFilterActive, sellerThreshold } =
+      this.quickFilterStatus;
     const secondaryBtn = container.querySelector<HTMLButtonElement>(
       `button[${SECONDARY_BTN_ATTR}]`,
     );
@@ -623,22 +679,31 @@ export class ResultBoardDom {
       }
     }
 
-    const sellerBtn = container.querySelector<HTMLButtonElement>(
+    const sellerToggleBtn = container.querySelector<HTMLButtonElement>(
       `button[${SELLER_COUNT_BTN_ATTR}]`,
     );
-    if (sellerBtn) {
-      const labelEl = sellerBtn.querySelector('[data-label]');
-      const sellerLabel =
-        sellerMinCount > 0
-          ? t('resultBoard.officialFilter.sellerCountActive', { count: sellerMinCount })
-          : t('resultBoard.officialFilter.sellerCount');
+    if (sellerToggleBtn) {
+      const labelEl = sellerToggleBtn.querySelector('[data-label]');
+      const sellerLabel = t('resultBoard.officialFilter.sellerCountActive', {
+        count: Math.max(2, sellerThreshold),
+      });
       setTextIfChanged(labelEl, sellerLabel);
-      setAttrIfChanged(sellerBtn, 'title', t('resultBoard.officialFilter.sellerCountTitle'));
-      setAttrIfChanged(sellerBtn, 'aria-expanded', String(openPanel === 'seller-count'));
-      setAttrIfChanged(sellerBtn, 'aria-pressed', String(sellerMinCount > 0));
-      sellerBtn.classList.toggle(
+      setAttrIfChanged(sellerToggleBtn, 'title', t('resultBoard.officialFilter.sellerToggleTitle'));
+      setAttrIfChanged(sellerToggleBtn, 'aria-pressed', String(sellerFilterActive));
+      sellerToggleBtn.classList.toggle('poexd-active', sellerFilterActive);
+    }
+
+    const sellerMenuBtn = container.querySelector<HTMLButtonElement>(
+      `button[${SELLER_COUNT_MENU_ATTR}]`,
+    );
+    if (sellerMenuBtn) {
+      const menuTitle = t('resultBoard.officialFilter.sellerCountMenuTitle');
+      setAttrIfChanged(sellerMenuBtn, 'title', menuTitle);
+      setAttrIfChanged(sellerMenuBtn, 'aria-label', menuTitle);
+      setAttrIfChanged(sellerMenuBtn, 'aria-expanded', String(openPanel === 'seller-count'));
+      sellerMenuBtn.classList.toggle(
         'poexd-active',
-        openPanel === 'seller-count' || sellerMinCount > 0,
+        openPanel === 'seller-count' || sellerFilterActive,
       );
     }
   }
@@ -709,7 +774,8 @@ export class ResultBoardDom {
     this.quickFilterStatus = {
       openPanel: null,
       secondaryActiveCount: 0,
-      sellerMinCount: 0,
+      sellerFilterActive: false,
+      sellerThreshold: 2,
     };
     this.clearOfficialFilterDom();
     this.disconnectGoneObserver();

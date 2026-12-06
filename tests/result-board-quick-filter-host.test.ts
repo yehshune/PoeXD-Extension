@@ -7,6 +7,7 @@ import {
   computePopoverPlacement,
   mountResultBoardQuickFilterHost,
   RESULT_BOARD_QUICK_FILTER_HOST_TAG,
+  RESULT_BOARD_SELLER_STRIP_HOST_TAG,
   type ResultBoardQuickFilterHost,
 } from '@/entrypoints/content/logic/result-board-quick-filter-host';
 import { ResultBoardRuntime } from '@/entrypoints/content/logic/result-board-runtime';
@@ -88,6 +89,12 @@ function getOverlayShadow(): ShadowRoot {
   return host.shadowRoot;
 }
 
+function getSellerStripShadow(): ShadowRoot {
+  const host = document.querySelector(RESULT_BOARD_SELLER_STRIP_HOST_TAG);
+  if (!host?.shadowRoot) throw new Error('Seller strip shadow host not mounted');
+  return host.shadowRoot;
+}
+
 function hiddenRowIds(): string[] {
   return Array.from(
     document.querySelectorAll('.resultset .row[data-id].poexd-board-sync-hidden'),
@@ -128,7 +135,7 @@ describe('result-board-quick-filter-host', () => {
     document.body.innerHTML = '';
   });
 
-  it('filters official rows directly via seller count popover without opening sidebar, and restores on banner reset', async () => {
+  it('toggles seller count filter directly with one click, adjusts threshold (min 2) via chevron menu, and restores on banner reset', async () => {
     deliverResults(cache, [
       { id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10 },
       { id: 'a2', account: 'SellerA#1', name: 'Beta', amount: 20 },
@@ -137,32 +144,55 @@ describe('result-board-quick-filter-host', () => {
     ]);
     await flush();
 
-    const sellerBtn = document.querySelector<HTMLButtonElement>(
+    const sellerToggleBtn = document.querySelector<HTMLButtonElement>(
       '[data-board-official-seller-count-toggle]',
     )!;
-    expect(sellerBtn.classList.contains('poexd-active')).toBe(false);
-    sellerBtn.click();
+    const sellerMenuBtn = document.querySelector<HTMLButtonElement>(
+      '[data-board-official-seller-count-menu]',
+    )!;
+    expect(sellerToggleBtn.classList.contains('poexd-active')).toBe(false);
+    expect(sellerToggleBtn.textContent).toContain('賣家 ≥ 2');
+
+    // 左側開關一鍵開啟賣家 ≥ 2（不需先開彈窗）
+    sellerToggleBtn.click();
     await flush();
 
     const shadow = getOverlayShadow();
-    const popover = shadow.querySelector('[data-board-official-seller-count-popover]');
-    expect(popover).not.toBeNull();
-
-    // 點「≥ 2 件」快捷鈕，立即過濾官方結果列
-    shadow.querySelector<HTMLButtonElement>('[data-board-official-seller-preset="2"]')!.click();
-    await flush();
-
+    expect(shadow.querySelector('[data-board-official-seller-count-popover]')).toBeNull();
     expect(hiddenRowIds()).toEqual(['b1', 'c1']);
-    expect(sellerBtn.classList.contains('poexd-active')).toBe(true);
-    expect(sellerBtn.textContent).toContain('賣家 ≥ 2');
+    expect(sellerToggleBtn.classList.contains('poexd-active')).toBe(true);
+    expect(sellerToggleBtn.getAttribute('aria-pressed')).toBe('true');
+
+    // 右側箭頭展開門檻調整彈窗（最低門檻為 2，無 0 選項）
+    sellerMenuBtn.click();
+    await flush();
+    expect(shadow.querySelector('[data-board-official-seller-count-popover]')).not.toBeNull();
+    expect(shadow.querySelector('[data-board-official-seller-preset="0"]')).toBeNull();
     expect(shadow.querySelector('[data-board-official-seller-summary]')?.textContent).toContain(
       '1 位賣家',
     );
 
+    // 切換到「≥ 3 件」並記住門檻，再按左側開關一鍵關閉後重開仍記住 ≥ 3
+    shadow.querySelector<HTMLButtonElement>('[data-board-official-seller-preset="3"]')!.click();
+    await flush();
+    expect(hiddenRowIds()).toEqual(['a1', 'a2', 'b1', 'c1']);
+    expect(sellerToggleBtn.textContent).toContain('賣家 ≥ 3');
+
+    sellerToggleBtn.click();
+    await flush();
+    expect(hiddenRowIds()).toEqual([]);
+    expect(sellerToggleBtn.classList.contains('poexd-active')).toBe(false);
+    expect(sellerToggleBtn.textContent).toContain('賣家 ≥ 3');
+
+    // 重新點「≥ 2 件」並驗證頂部還原橫條
+    sellerMenuBtn.click();
+    await flush();
+    shadow.querySelector<HTMLButtonElement>('[data-board-official-seller-preset="2"]')!.click();
+    await flush();
+
     const banner = document.querySelector('.poexd-board-sync-banner');
     expect(banner?.textContent).toContain('2 / 4');
 
-    // 按頂部「恢復官方結果」清除直接篩選並還原官方結果列
     const resetBtn = banner!.querySelector<HTMLButtonElement>('[data-board-sync-reset]')!;
     expect(resetBtn.textContent).toBe('恢復官方結果');
     resetBtn.click();
@@ -281,12 +311,8 @@ describe('result-board-quick-filter-host', () => {
     ]);
     await flush();
 
-    // 從官方按鈕套用賣家 ≥ 2
+    // 從官方分割按鈕左側一鍵套用賣家 ≥ 2
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
-    await flush();
-    getOverlayShadow()
-      .querySelector<HTMLButtonElement>('[data-board-official-seller-preset="2"]')!
-      .click();
     await flush();
     expect(hiddenRowIds()).toEqual(['b1', 'c1']);
 
@@ -323,10 +349,10 @@ describe('result-board-quick-filter-host', () => {
     ]);
     await flush();
 
-    const sellerBtn = document.querySelector<HTMLButtonElement>(
-      '[data-board-official-seller-count-toggle]',
+    const sellerMenuBtn = document.querySelector<HTMLButtonElement>(
+      '[data-board-official-seller-count-menu]',
     )!;
-    sellerBtn.click();
+    sellerMenuBtn.click();
     await flush();
     const shadow = getOverlayShadow();
     expect(shadow.querySelector('[data-board-official-seller-count-popover]')).not.toBeNull();
@@ -337,7 +363,7 @@ describe('result-board-quick-filter-host', () => {
     expect(shadow.querySelector('[data-board-official-seller-count-popover]')).toBeNull();
 
     // 重新打開並啟用篩選，再點外部區域關閉
-    sellerBtn.click();
+    sellerMenuBtn.click();
     await flush();
     shadow.querySelector<HTMLButtonElement>('[data-board-official-seller-preset="2"]')!.click();
     await flush();
@@ -366,7 +392,7 @@ describe('result-board-quick-filter-host', () => {
     expect(placed.maxHeight).toBe(800 - 56 - 8);
   });
 
-  it('keeps official buttons inactive for sidebar-only filters and does not activate hiding when clicking Unlimited (0)', async () => {
+  it('keeps official buttons inactive for sidebar-only filters and opening seller menu alone does not activate direct mode', async () => {
     deliverResults(cache, [
       { id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10 },
       { id: 'a2', account: 'SellerA#1', name: 'Beta', amount: 20 },
@@ -385,16 +411,15 @@ describe('result-board-quick-filter-host', () => {
     expect(secondaryBtn.classList.contains('poexd-active')).toBe(false);
     expect(secondaryBtn.querySelector('.poexd-board-filter-badge')).toBeNull();
 
-    // 點開官方賣家數量面板並點「不限 (0)」不應誤觸 direct 模式把側邊欄條件套到官方列
-    const sellerBtn = document.querySelector<HTMLButtonElement>(
-      '[data-board-official-seller-count-toggle]',
+    // 僅展開官方賣家門檻選單（未點門檻按鈕）不應誤觸 direct 模式把側邊欄條件套到官方列
+    const sellerMenuBtn = document.querySelector<HTMLButtonElement>(
+      '[data-board-official-seller-count-menu]',
     )!;
-    sellerBtn.click();
+    sellerMenuBtn.click();
     await flush();
-    getOverlayShadow()
-      .querySelector<HTMLButtonElement>('[data-board-official-seller-preset="0"]')!
-      .click();
-    await flush();
+    expect(
+      getOverlayShadow().querySelector('[data-board-official-seller-count-popover]'),
+    ).not.toBeNull();
     expect(runtime.filters.getState().officialFilterMode).toBe('none');
     expect(hiddenRowIds()).toEqual([]);
   });
@@ -408,12 +433,8 @@ describe('result-board-quick-filter-host', () => {
     ]);
     await flush();
 
-    // 先由官方按鈕開啟賣家 ≥ 2（尚未打開二次篩選面板），再從側邊欄設定最高價 50c
+    // 先由官方按鈕一鍵開啟賣家 ≥ 2（尚未打開二次篩選面板），再從側邊欄設定最高價 50c
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
-    await flush();
-    getOverlayShadow()
-      .querySelector<HTMLButtonElement>('[data-board-official-seller-preset="2"]')!
-      .click();
     await flush();
     expect(hiddenRowIds()).toEqual(['b1', 'c1']);
 
@@ -510,18 +531,18 @@ describe('result-board-quick-filter-host', () => {
     const secondaryBtn = document.querySelector<HTMLButtonElement>(
       '[data-board-official-filter-toggle]',
     )!;
-    const sellerBtn = document.querySelector<HTMLButtonElement>(
-      '[data-board-official-seller-count-toggle]',
+    const sellerMenuBtn = document.querySelector<HTMLButtonElement>(
+      '[data-board-official-seller-count-menu]',
     )!;
     const shadow = getOverlayShadow();
 
-    // 開啟二次篩選後直接切換至賣家數量浮層
+    // 開啟二次篩選後直接切換至賣家門檻調整浮層
     secondaryBtn.click();
     await flush();
     expect(shadow.querySelector('[data-board-official-secondary-popover]')).not.toBeNull();
     expect(shadow.querySelector('[data-board-official-seller-count-popover]')).toBeNull();
 
-    sellerBtn.click();
+    sellerMenuBtn.click();
     await flush();
     expect(shadow.querySelector('[data-board-official-secondary-popover]')).toBeNull();
     expect(shadow.querySelector('[data-board-official-seller-count-popover]')).not.toBeNull();
@@ -666,8 +687,8 @@ describe('result-board-quick-filter-host', () => {
     cache.ingestFetchResponse(detail);
     await flush();
 
-    // 1. 打開賣家數量面板，應顯示「已取得 4 / 100 筆」與「下 10 筆」分割載入鈕
-    document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
+    // 1. 打開賣家門檻調整面板，應顯示「已取得 4 / 100 筆」與「下 10 筆」分割載入鈕
+    document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-menu]')!.click();
     await flush();
     const shadow = getOverlayShadow();
     const sellerLoadBar = shadow.querySelector('[data-board-official-load-bar]')!;
@@ -712,5 +733,127 @@ describe('result-board-quick-filter-host', () => {
     await flush();
     expect(loadAllSpy).toHaveBeenCalledTimes(1);
     expect(bannerLoadBtn.textContent).toBe('載入全部');
+  });
+
+  it('renders inline non-occluding seller strip, locks seller rows, copies stash regex, and syncs inline item picks with Sidebar', async () => {
+    const resultset = document.querySelector('.resultset')!;
+    resultset.innerHTML = ['a1', 'a2', 'b1', 'b2', 'c1']
+      .map((id) => `<div class="row" data-id="${id}"></div>`)
+      .join('');
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+
+    deliverResults(cache, [
+      {
+        id: 'a1',
+        account: 'SellerA#1',
+        name: 'Victory Nock',
+        amount: 10,
+        currency: 'chaos',
+        stash: { name: 'Sale', x: 1, y: 2 },
+      },
+      {
+        id: 'a2',
+        account: 'SellerA#1',
+        name: 'Gale Horn',
+        amount: 20,
+        currency: 'chaos',
+        stash: { name: 'Sale', x: 3, y: 4 },
+      },
+      {
+        id: 'b1',
+        account: 'SellerB#2',
+        name: 'Shadow Song',
+        amount: 5,
+        currency: 'chaos',
+        stash: { name: 'Dump', x: 0, y: 0 },
+      },
+      {
+        id: 'b2',
+        account: 'SellerB#2',
+        name: 'Raven Bite',
+        amount: 5,
+        currency: 'chaos',
+        stash: { name: 'Dump', x: 1, y: 0 },
+      },
+      {
+        id: 'c1',
+        account: 'SellerC#3',
+        name: 'Solo Ring',
+        amount: 1,
+        currency: 'chaos',
+      },
+    ]);
+    await flush();
+
+    // 關閉狀態下，內嵌賣家列隱藏
+    const stripHost = document.querySelector<HTMLElement>(RESULT_BOARD_SELLER_STRIP_HOST_TAG)!;
+    expect(stripHost.hidden).toBe(true);
+
+    // 一鍵開啟賣家 ≥ 2：內嵌賣家列緊貼在 .poexd-board-sync-banner 後（.resultset 上方），列出兩位符合賣家
+    document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
+    await flush();
+
+    expect(stripHost.hidden).toBe(false);
+    const banner = document.querySelector('.poexd-board-sync-banner')!;
+    expect(banner.nextElementSibling).toBe(stripHost);
+    expect(hiddenRowIds()).toEqual(['c1']);
+
+    const stripShadow = getSellerStripShadow();
+    expect(stripShadow.querySelectorAll('[data-board-strip-seller]')).toHaveLength(2);
+
+    // 點選 SellerA#1 晶片：官方結果列只保留 SellerA#1 的 a1、a2，同時展開該賣家分頁 Regex
+    stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-seller="SellerA#1"]')!.click();
+    await flush();
+    expect(hiddenRowIds()).toEqual(['b1', 'b2', 'c1']);
+    expect(stripShadow.querySelector('[data-board-strip-selected-seller]')).not.toBeNull();
+    expect(stripShadow.querySelectorAll('[data-board-strip-stash-group]')).toHaveLength(1);
+
+    // 一鍵複製分頁倉庫搜尋 Regex
+    const copyBtn = stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-copy-regex]')!;
+    copyBtn.click();
+    await flush();
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const fullRegex = writeText.mock.calls[0][0];
+    expect(fullRegex).toContain('Victory Nock');
+    expect(fullRegex).toContain('Gale Horn');
+
+    // 展開「挑選物品」內嵌勾選清單，取消勾選 a2 → Regex 即時排掉 Gale Horn，且與側邊欄共用勾選狀態
+    stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-pick-toggle]')!.click();
+    await flush();
+    const pickItems = stripShadow.querySelectorAll('[data-board-strip-item-pick]');
+    expect(pickItems).toHaveLength(2);
+    stripShadow
+      .querySelector<HTMLElement>('[data-board-strip-item-id="a2"] [data-board-strip-item-pick]')!
+      .click();
+    await flush();
+
+    expect(runtime.filters.getState().unpickedIds.has('a2')).toBe(true);
+    copyBtn.click();
+    await flush();
+    expect(writeText).toHaveBeenCalledTimes(2);
+    const narrowedRegex = writeText.mock.calls[1][0];
+    expect(narrowedRegex).toContain('Victory Nock');
+    expect(narrowedRegex).not.toContain('Gale Horn');
+
+    // 進入找相似合成批次時內嵌賣家列自動隱藏，離開後恢復
+    setSimilarBatchActive(true);
+    try {
+      await flush();
+      expect(stripHost.hidden).toBe(true);
+    } finally {
+      setSimilarBatchActive(false);
+    }
+    await flush();
+    expect(stripHost.hidden).toBe(false);
+
+    // 點選「全部 (2)」解除單一賣家鎖定，恢復兩位賣家的 4 筆結果
+    stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-seller-all]')!.click();
+    await flush();
+    expect(hiddenRowIds()).toEqual(['c1']);
+    expect(stripShadow.querySelector('[data-board-strip-selected-seller]')).toBeNull();
   });
 });

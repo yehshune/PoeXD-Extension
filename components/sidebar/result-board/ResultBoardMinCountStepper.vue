@@ -5,11 +5,16 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { t } from '@/utils/i18n';
 
+const { min = 0 } = defineProps<{
+  /** 允許調整的最小值（側邊欄賣家檢視預設 0，官方頁賣家篩選為 2） */
+  min?: number;
+}>();
+
 const model = defineModel<number>({ required: true });
 
 function setCount(value: string | number): void {
   const parsed = Math.floor(Number(value));
-  model.value = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+  model.value = Number.isFinite(parsed) && parsed >= min ? parsed : min;
 }
 </script>
 
@@ -23,7 +28,7 @@ function setCount(value: string | number): void {
         variant="ghost"
         size="icon-sm"
         class="h-full w-[calc(var(--control-height-sm)-4px)] rounded-none border-r border-border/60 text-muted-foreground hover:text-foreground"
-        :disabled="model <= 0"
+        :disabled="model <= min"
         :aria-label="t('resultBoard.filter.decreaseMinCount')"
         data-board-min-count-dec
         @click="setCount(model - 1)"

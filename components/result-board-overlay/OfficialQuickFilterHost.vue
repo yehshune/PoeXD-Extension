@@ -73,11 +73,12 @@ const wrapperStyle = computed(() => {
       <OfficialSellerCountPopover
         v-else-if="openPanel === 'seller-count' && sellerView"
         :min-count="sellerView.minCount"
+        :active="sellerView.active"
         :seller-count="sellerView.sellerCount"
         :matched-count="sellerView.matchedCount"
         :total-count="sellerView.totalCount"
         :load-view="loadView"
-        @update:min-count="overlay.setItemMinSellerCount"
+        @update:min-count="overlay.setOfficialSellerThreshold"
         @load="overlay.load"
         @select-load-preset="overlay.selectLoadPreset"
         @stop-loading="overlay.stopLoading"

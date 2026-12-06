@@ -40,6 +40,7 @@ import {
   type OfficialFilterBannerLoadAction,
   type OfficialFilterSync,
   type QuickFilterButtonStatus,
+  type QuickFilterClickKind,
   type QuickFilterKind,
 } from './result-board-dom';
 import {
@@ -59,6 +60,7 @@ export {
   type OfficialFilterBannerLoadAction,
   type OfficialFilterSync,
   type QuickFilterButtonStatus,
+  type QuickFilterClickKind,
   type QuickFilterKind,
   type TravelOutcome,
   type TravelPhase,
@@ -85,7 +87,7 @@ export class ResultBoardRuntime {
   private readonly dom: ResultBoardDom;
   private readonly travelController: ResultBoardTravel;
   private readonly quickFilterClickListeners = new Set<
-    (kind: QuickFilterKind, anchor: HTMLButtonElement) => void
+    (kind: QuickFilterClickKind, anchor: HTMLButtonElement) => void
   >();
   private enabled = false;
   private lastFetchSearchId: string | undefined;
@@ -193,7 +195,7 @@ export class ResultBoardRuntime {
 
   /** 訂閱官方結果數列快速篩選按鈕的點擊事件 */
   subscribeQuickFilterClicks(
-    listener: (kind: QuickFilterKind, anchor: HTMLButtonElement) => void,
+    listener: (kind: QuickFilterClickKind, anchor: HTMLButtonElement) => void,
   ): () => void {
     this.quickFilterClickListeners.add(listener);
     return () => this.quickFilterClickListeners.delete(listener);

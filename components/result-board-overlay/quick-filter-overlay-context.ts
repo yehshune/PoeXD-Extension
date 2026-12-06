@@ -1,6 +1,11 @@
 import { inject, type InjectionKey, type Ref } from 'vue';
 import type { PopoverPlacement } from '@/entrypoints/content/logic/result-board-quick-filter-host';
-import type { QuickFilterKind } from '@/entrypoints/content/logic/result-board-runtime';
+import type {
+  QuickFilterKind,
+  TravelStateMap,
+} from '@/entrypoints/content/logic/result-board-runtime';
+import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
+import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type { BoardLoadPreset } from '@/utils/result-board/board-load-preset';
 import type { LoaderState } from '@/utils/result-board/board-loader';
 import type {
@@ -8,8 +13,10 @@ import type {
   BoardModOption,
   BoardModQuickFilter,
   BoardModTierCap,
+  SellerSummary,
 } from '@/utils/result-board/board-projection';
-import type { CurrencyDisplay } from '@/utils/result-board/board-session';
+import type { BoardMark, CurrencyDisplay } from '@/utils/result-board/board-session';
+import type { PoeVersion } from '@/utils/trade-context';
 
 export interface BoardLoadView {
   readonly retrievedCount: number;
@@ -48,9 +55,24 @@ export interface OfficialSecondaryPopoverView {
 
 export interface OfficialSellerCountPopoverView {
   readonly minCount: number;
+  readonly active: boolean;
   readonly sellerCount: number;
   readonly matchedCount: number;
   readonly totalCount: number;
+}
+
+export interface OfficialSellerStripView {
+  readonly version: PoeVersion;
+  readonly minCount: number;
+  readonly sellers: readonly SellerSummary[];
+  readonly selectedSellerAccount: string | null;
+  readonly matchedCount: number;
+  readonly totalCount: number;
+  readonly rates?: CurrencyRateSnapshot;
+  readonly currencies: Readonly<Record<string, CurrencyDisplay>>;
+  readonly marks: Readonly<Record<string, BoardMark>>;
+  readonly unpickedIds: ReadonlySet<string>;
+  readonly travelStates: TravelStateMap;
 }
 
 export interface QuickFilterOverlayContext {
@@ -59,6 +81,7 @@ export interface QuickFilterOverlayContext {
   readonly placement: Readonly<Ref<PopoverPlacement | null>>;
   readonly secondaryView: Readonly<Ref<OfficialSecondaryPopoverView | null>>;
   readonly sellerView: Readonly<Ref<OfficialSellerCountPopoverView | null>>;
+  readonly sellerStripView: Readonly<Ref<OfficialSellerStripView | null>>;
   readonly loadView: Readonly<Ref<BoardLoadView>>;
   readonly setKeyword: (value: string) => void;
   readonly setPriceMin: (value: string) => void;
@@ -73,7 +96,13 @@ export interface QuickFilterOverlayContext {
   readonly removeMod: (key: string) => void;
   readonly clearMods: () => void;
   readonly resetSecondary: () => void;
-  readonly setItemMinSellerCount: (value: number) => void;
+  readonly setOfficialSellerThreshold: (value: number) => void;
+  readonly selectSellerAccount: (account: string | null) => void;
+  readonly togglePickedEntry: (entry: BoardEntry) => void;
+  readonly togglePickedGroup: (ids: readonly string[]) => void;
+  readonly locate: (id: string) => void;
+  readonly travelSeller: (seller: SellerSummary) => Promise<void>;
+  readonly copyStashRegex: (text: string) => Promise<void>;
   readonly load: (preset: BoardLoadPreset) => void;
   readonly selectLoadPreset: (preset: BoardLoadPreset) => void;
   readonly stopLoading: () => void;

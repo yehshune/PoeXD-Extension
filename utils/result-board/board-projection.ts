@@ -94,6 +94,8 @@ export interface BoardViewProjectionInput {
   minSellerCount: number;
   /** 物品清單與官方結果列直接篩選的「賣家至少可直購 N 件」門檻（0 表示不限） */
   itemMinSellerCount?: number;
+  /** 官方頁賣家列鎖定的單一賣家帳號（null／未設表示顯示全部符合門檻的賣家） */
+  selectedSellerAccount?: string | null;
   modConditions: readonly BoardModCondition[];
   modPickerQuery: string;
   modQuickFilter: BoardModQuickFilter;
@@ -111,6 +113,8 @@ export interface BoardViewProjection {
   filteredEntries: readonly BoardEntry[];
   /** 套用所有二次篩選後、套用 `itemMinSellerCount` 前，每位賣家的可直購件數 */
   filteredSellerInstantCounts: ReadonlyMap<string, number>;
+  /** 依目前物品篩選條件與 `itemMinSellerCount` 聚合出的符合賣家（供官方頁內嵌賣家列使用，不受 `selectedSellerAccount` 影響） */
+  itemSellers: readonly SellerSummary[];
   sellers: readonly SellerSummary[];
   /**
    * 每位賣家在共同通道結果中的可直購件數（含已售出，與賣家清單門檻同一口徑）；
@@ -198,6 +202,7 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
     priceMax,
     minSellerCount,
     itemMinSellerCount = 0,
+    selectedSellerAccount = null,
     modConditions,
     modPickerQuery,
     modQuickFilter,
@@ -263,14 +268,31 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
       ? Math.floor(itemMinSellerCount)
       : 0;
 
-  const sellerCountFilteredItems =
+  const itemSellers =
     effectiveItemMinSellerCount > 0
-      ? baseFilteredItems.filter(
-          (entry) =>
-            (filteredSellerInstantCounts.get(entry.seller.account) ?? 0) >=
-            effectiveItemMinSellerCount,
-        )
-      : baseFilteredItems;
+      ? filterSellers(sortSellers(aggregateSellers(baseFilteredItems, rates, soldIds)), {
+          minInstantBuyout: effectiveItemMinSellerCount,
+          hiddenAccounts,
+        })
+      : [];
+
+  const validSelectedSeller =
+    effectiveItemMinSellerCount > 0 &&
+    selectedSellerAccount &&
+    itemSellers.some((seller) => seller.account === selectedSellerAccount)
+      ? selectedSellerAccount
+      : null;
+
+  const sellerCountFilteredItems =
+    validSelectedSeller !== null
+      ? baseFilteredItems.filter((entry) => entry.seller.account === validSelectedSeller)
+      : effectiveItemMinSellerCount > 0
+        ? baseFilteredItems.filter(
+            (entry) =>
+              (filteredSellerInstantCounts.get(entry.seller.account) ?? 0) >=
+              effectiveItemMinSellerCount,
+          )
+        : baseFilteredItems;
 
   const filteredEntries = sortEntries(sellerCountFilteredItems, sortMode, rates);
 
@@ -321,6 +343,7 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
     sortModes,
     filteredEntries,
     filteredSellerInstantCounts,
+    itemSellers,
     sellers,
     sellerInstantCounts,
     modOptions,

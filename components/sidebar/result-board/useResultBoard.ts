@@ -118,6 +118,8 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     get: () => filterState.value.itemMinSellerCount,
     set: (value: number) => runtime.filters.setItemMinSellerCount(value, 'sidebar'),
   });
+  const selectedSellerAccount = computed(() => filterState.value.selectedSellerAccount);
+  const unpickedIds = computed(() => filterState.value.unpickedIds);
   const minSellerCount = computed({
     get: () => filterState.value.sellerViewMinCount,
     set: (value: number) => runtime.filters.setSellerViewMinCount(value),
@@ -187,6 +189,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
       priceMax: parseBound(priceMaxText.value),
       minSellerCount: minSellerCount.value,
       itemMinSellerCount: itemMinSellerCount.value,
+      selectedSellerAccount: selectedSellerAccount.value,
       modConditions: modConditions.value,
       modPickerQuery: debouncedModPickerQuery.value,
       modQuickFilter: modQuickFilter.value,
@@ -232,6 +235,10 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     sellers,
     marks,
     rates,
+    unpickedIds,
+    togglePickedId: (id) => runtime.filters.togglePickedId(id),
+    togglePickedIds: (ids) => runtime.filters.togglePickedIds(ids),
+    clearUnpickedIds: () => runtime.filters.clearUnpickedIds(),
     notify,
   });
 
@@ -429,6 +436,8 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     priceMinText,
     priceMaxText,
     itemMinSellerCount,
+    selectedSellerAccount,
+    selectSellerAccount: (account: string | null) => runtime.filters.selectSellerAccount(account),
     minSellerCount,
     loadPreset,
     entries,

@@ -31,6 +31,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'common.filterTag.mods': 'Mods ({count})',
   'common.filterTag.hiddenSellers': '{count} hidden sellers',
   'common.filterTag.minSellerItems': 'At least {count} instant buyout',
+  'common.filterTag.seller': 'Seller "{seller}"',
   'common.filterTag.status': 'Status "{status}"',
   'common.whisperOnly': 'Whisper only',
   'common.sellerLabel': 'Seller: {name}',
@@ -1891,6 +1892,18 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.officialFilter.sellerCountActive': 'Seller ≥ {count}',
   'resultBoard.officialFilter.sellerCountTitle':
     'Filter to sellers holding at least N instant buyout results',
+  'resultBoard.officialFilter.sellerToggleTitle':
+    'Toggle seller quantity filter (sellers holding at least N instant buyout items)',
+  'resultBoard.officialFilter.sellerCountMenuTitle': 'Adjust minimum seller count and batch load',
+  'resultBoard.officialFilter.sellerStripTitle': 'Matching sellers',
+  'resultBoard.officialFilter.sellerStripSummary':
+    'Sellers ≥ {minCount}: {sellers} sellers ({matched} / {total} items)',
+  'resultBoard.officialFilter.sellerStripEmpty': 'No sellers hold ≥ {minCount} matching items',
+  'resultBoard.officialFilter.allSellers': 'All ({count})',
+  'resultBoard.officialFilter.expandSellers': 'Show sellers',
+  'resultBoard.officialFilter.collapseSellers': 'Hide sellers',
+  'resultBoard.officialFilter.clearSelectedSeller': 'All matching sellers',
+  'resultBoard.officialFilter.pickItems': 'Pick items',
   'resultBoard.officialFilter.unlimited': 'Any',
   'resultBoard.officialFilter.clearSecondary': 'Clear',
   'resultBoard.officialFilter.close': 'Close',

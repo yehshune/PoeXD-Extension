@@ -553,38 +553,48 @@ describe('ResultBoardRuntime', () => {
     expect(runtime.session.getState().marks).toEqual({});
   });
 
-  it('adds secondary and seller-count quick filter buttons beside the result count', () => {
+  it('adds secondary and split seller-count quick filter buttons beside the result count', () => {
     const clicked = vi.fn();
     const stop = runtime.subscribeQuickFilterClicks(clicked);
     const group = document.querySelector<HTMLElement>('.row-total .poexd-board-quick-filters');
     const secondaryBtn = group?.querySelector<HTMLButtonElement>(
       '[data-board-official-filter-toggle]',
     );
-    const sellerBtn = group?.querySelector<HTMLButtonElement>(
+    const sellerToggleBtn = group?.querySelector<HTMLButtonElement>(
       '[data-board-official-seller-count-toggle]',
+    );
+    const sellerMenuBtn = group?.querySelector<HTMLButtonElement>(
+      '[data-board-official-seller-count-menu]',
     );
     expect(group).not.toBeNull();
     expect(secondaryBtn).not.toBeNull();
-    expect(sellerBtn).not.toBeNull();
+    expect(sellerToggleBtn).not.toBeNull();
+    expect(sellerMenuBtn).not.toBeNull();
     expect(group!.style.getPropertyValue('--poexd-board-shortcut-right')).toBe('8px');
     runtime.ensureShortcut();
     expect(document.querySelectorAll('.poexd-board-quick-filters')).toHaveLength(1);
 
     secondaryBtn!.click();
-    sellerBtn!.click();
+    sellerToggleBtn!.click();
+    sellerMenuBtn!.click();
     expect(clicked).toHaveBeenNthCalledWith(1, 'secondary', secondaryBtn);
-    expect(clicked).toHaveBeenNthCalledWith(2, 'seller-count', sellerBtn);
+    expect(clicked).toHaveBeenNthCalledWith(2, 'seller-toggle', sellerToggleBtn);
+    expect(clicked).toHaveBeenNthCalledWith(3, 'seller-count', sellerMenuBtn);
 
     runtime.updateQuickFilterButtons({
       openPanel: 'secondary',
       secondaryActiveCount: 2,
-      sellerMinCount: 3,
+      sellerFilterActive: true,
+      sellerThreshold: 3,
     });
     expect(secondaryBtn!.classList.contains('poexd-active')).toBe(true);
     expect(secondaryBtn!.getAttribute('aria-expanded')).toBe('true');
     expect(secondaryBtn!.querySelector('.poexd-board-filter-badge')?.textContent).toBe('2');
-    expect(sellerBtn!.classList.contains('poexd-active')).toBe(true);
-    expect(sellerBtn!.textContent).toContain('3');
+    expect(sellerToggleBtn!.classList.contains('poexd-active')).toBe(true);
+    expect(sellerToggleBtn!.getAttribute('aria-pressed')).toBe('true');
+    expect(sellerToggleBtn!.textContent).toContain('3');
+    expect(sellerMenuBtn!.classList.contains('poexd-active')).toBe(true);
+    expect(sellerMenuBtn!.getAttribute('aria-expanded')).toBe('false');
     stop();
   });
 

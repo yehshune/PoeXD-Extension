@@ -80,6 +80,7 @@ const {
   priceMinText,
   priceMaxText,
   itemMinSellerCount,
+  selectedSellerAccount,
   minSellerCount,
   loadPreset,
   entries,
@@ -300,6 +301,9 @@ const activeBoardFilterLabels = computed(() => {
     if (itemMinSellerCount.value > 0) {
       labels.push(t('common.filterTag.minSellerItems', { count: itemMinSellerCount.value }));
     }
+    if (selectedSellerAccount.value) {
+      labels.push(t('common.filterTag.seller', { seller: selectedSellerAccount.value }));
+    }
   } else {
     if (
       (trimmedKeyword || modConditions.value.length > 0) &&
@@ -354,6 +358,7 @@ function resetAllFilters(): void {
     setHideSold(false);
   }
   itemMinSellerCount.value = 0;
+  board.selectSellerAccount(null);
   minSellerCount.value = 0;
   if (state.value.hiddenAccounts.size > 0) {
     board.showAllSellers();

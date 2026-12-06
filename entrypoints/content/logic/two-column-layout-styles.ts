@@ -718,6 +718,17 @@ export function buildTwoColumnLayoutCss(): string {
       margin: 0 auto 12px !important;
     }
 
+    /* 看板官方頁內嵌賣家列：依單／雙欄寬度與結果列對齊 */
+    ${ACTIVE_SCOPE} #trade .results > poexd-result-board-seller-strip {
+      width: 100% !important;
+      max-width: 1520px !important;
+      margin: 6px auto !important;
+      box-sizing: border-box !important;
+    }
+    ${ACTIVE_SCOPE} #trade .results.compact:not(.two) > poexd-result-board-seller-strip {
+      max-width: 920px !important;
+    }
+
     /* 結果列離屏虛擬化：80～100 筆結果（上萬 DOM 節點）時跳過畫面外卡片的排版與繪製，避免拖慢側邊欄與結果區捲動 */
     ${ACTIVE_SCOPE} #trade .results:not([${PAGE_GUIDE_MOCK_ATTR}]) .resultset > .row {
       content-visibility: auto !important;
