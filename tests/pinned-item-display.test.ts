@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
 import PinnedItemPane from '@/components/sidebar/pinned-items/PinnedItemPane.vue';
 import PinnedItemCardView from '@/components/sidebar/pinned-items/PinnedItemCardView.vue';
+import * as pinnedItemSort from '@/components/sidebar/pinned-items/pinned-item-sort';
 import { GOLD_COIN_ICON_URL } from '@/utils/poe-cdn-url';
 import { createPinnedItemSnapshot } from '@/utils/pinned-items';
 import { PRICE_COMPARISON_CURRENCIES } from '@/utils/price-comparison';
@@ -444,5 +445,44 @@ describe('PinnedItemPane gold fee, price comparison toggle & mod range display',
     } finally {
       receiver.dispose();
     }
+  });
+
+  it('does not recompute priceComparison across sibling rows when toggling expand on a single pinned item', async () => {
+    const spy = vi.spyOn(pinnedItemSort, 'resolvePinnedPriceComparison');
+    const makeSnap = (id: string, amount: number) =>
+      createPinnedItemSnapshot(
+        {
+          id,
+          item: { name: `Item ${id}`, typeLine: 'Leather Belt', frameType: 3 },
+          listing: {
+            hideout_token: `tok-${id}`,
+            account: { name: 'Seller#1' },
+            price: { amount, currency: 'divine' },
+          },
+        },
+        { gameVersion: 'poe1', origin: 'https://www.pathofexile.com', league: 'Covens' },
+        500,
+      )!;
+
+    mockList.mockResolvedValue([makeSnap('p1', 2), makeSnap('p2', 3)]);
+    const app = createApp({ render: () => h(PinnedItemPane) });
+    app.mount(container);
+    unmount = () => app.unmount();
+    await flush();
+
+    const callsBeforeExpand = spy.mock.calls.length;
+    expect(callsBeforeExpand).toBeGreaterThan(0);
+
+    const firstToggle = container.querySelector<HTMLElement>(
+      '[data-pinned-item-id="p1"] [data-pinned-item-toggle]',
+    );
+    expect(firstToggle).not.toBeNull();
+    firstToggle!.click();
+    await flush();
+
+    expect(
+      container.querySelector('[data-pinned-item-id="p1"]')?.hasAttribute('data-expanded'),
+    ).toBe(true);
+    expect(spy.mock.calls.length).toBe(callsBeforeExpand);
   });
 });

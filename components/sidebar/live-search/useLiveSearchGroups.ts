@@ -1,4 +1,4 @@
-import { computed, ref, type Ref } from 'vue';
+import { computed, shallowRef, type Ref } from 'vue';
 import { useDebouncedRef } from '@/components/sidebar/composables/useDebouncedSearch';
 import { getFolderAncestors, getFolderDepth } from '@/utils/bookmark-folder-tree';
 import { t } from '@/utils/i18n';
@@ -19,7 +19,17 @@ export interface LiveSearchGroupStats {
   enabledCount: number;
   totalCount: number;
   errorCount: number;
+  hasEnableable: boolean;
+  hasStopped: boolean;
 }
+
+const EMPTY_GROUP_STATS: Readonly<LiveSearchGroupStats> = Object.freeze({
+  enabledCount: 0,
+  totalCount: 0,
+  errorCount: 0,
+  hasEnableable: false,
+  hasStopped: false,
+});
 
 export function getPreviewEntityKey(item: { kind: string; id: string }): string {
   return `${item.kind}:${item.id}`;
@@ -86,10 +96,10 @@ function normalizeGroups(
 export function useLiveSearchGroups(
   sourceSnapshot: Ref<Readonly<LiveSearchSourceSnapshot> | null>,
 ) {
-  const searchQuery = ref('');
+  const searchQuery = shallowRef('');
   const debouncedSearchQuery = useDebouncedRef(searchQuery);
-  const statusFilter = ref<LiveSearchSourceStatusFilter>('all');
-  const collapsedGroupIds = ref<Set<string>>(new Set());
+  const statusFilter = shallowRef<LiveSearchSourceStatusFilter>('all');
+  const collapsedGroupIds = shallowRef<Set<string>>(new Set());
 
   const isFilteredBatchBarVisible = computed(() => {
     return Boolean(searchQuery.value.trim()) || statusFilter.value !== 'all';
@@ -145,30 +155,34 @@ export function useLiveSearchGroups(
       const subtreeItems = getLiveSearchGroupSubtreeItems(normalizedGroups.value, group.id);
       let enabledCount = 0;
       let errorCount = 0;
+      let hasEnableable = false;
+      let hasStopped = false;
       for (const item of subtreeItems) {
         if (matchesLiveSearchSourceStatusFilter(item.status, 'enabled')) {
           enabledCount += 1;
         } else if (item.status === 'error') {
           errorCount += 1;
         }
+        if (!hasEnableable && isItemEnableable(item)) {
+          hasEnableable = true;
+        }
+        if (!hasStopped && isItemStoppedInSession(item)) {
+          hasStopped = true;
+        }
       }
       map.set(group.id, {
         enabledCount,
         totalCount: subtreeItems.length,
         errorCount,
+        hasEnableable,
+        hasStopped,
       });
     }
     return map;
   });
 
   function getGroupStats(groupId: string): LiveSearchGroupStats {
-    return (
-      groupStatsMap.value.get(groupId) ?? {
-        enabledCount: 0,
-        totalCount: 0,
-        errorCount: 0,
-      }
-    );
+    return groupStatsMap.value.get(groupId) ?? EMPTY_GROUP_STATS;
   }
 
   function isGroupCollapsed(groupId: string): boolean {
@@ -219,14 +233,32 @@ export function useLiveSearchGroups(
     return ids;
   });
 
+  const visibleGroupIdByPreviewKey = computed<ReadonlyMap<string, string>>(() => {
+    const map = new Map<string, string>();
+    for (const group of visibleGroups.value) {
+      for (const item of group.items) {
+        map.set(getPreviewEntityKey(item), group.id);
+      }
+    }
+    return map;
+  });
+
+  const visibleGroupIdByItemId = computed<ReadonlyMap<string, string>>(() => {
+    const map = new Map<string, string>();
+    for (const group of visibleGroups.value) {
+      for (const item of group.items) {
+        map.set(item.id, group.id);
+      }
+    }
+    return map;
+  });
+
   function hasEnableableSourcesInGroup(groupId: string): boolean {
-    const subtreeItems = getLiveSearchGroupSubtreeItems(normalizedGroups.value, groupId);
-    return subtreeItems.some(isItemEnableable);
+    return groupStatsMap.value.get(groupId)?.hasEnableable ?? false;
   }
 
   function hasStoppedSourcesInGroup(groupId: string): boolean {
-    const subtreeItems = getLiveSearchGroupSubtreeItems(normalizedGroups.value, groupId);
-    return subtreeItems.some(isItemStoppedInSession);
+    return groupStatsMap.value.get(groupId)?.hasStopped ?? false;
   }
 
   return {
@@ -243,6 +275,8 @@ export function useLiveSearchGroups(
     hasAnySources,
     filteredGroups,
     visibleGroups,
+    visibleGroupIdByPreviewKey,
+    visibleGroupIdByItemId,
     filteredSourceIds,
     hasEnableableSourcesInGroup,
     hasStoppedSourcesInGroup,

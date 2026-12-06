@@ -239,12 +239,11 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
     });
 
     afterEach(() => {
+      vi.useRealTimers();
       app?.unmount();
       app = undefined;
       container.remove();
-      while (document.body.firstChild) {
-        document.body.removeChild(document.body.firstChild);
-      }
+      document.body.innerHTML = '';
     });
 
     it('marks only Legacy Search ID entries as invalid (ADR-0008)', async () => {
@@ -491,22 +490,22 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       const vm: any = app.mount(container);
       await flushPromises();
       await nextTick();
-
-      vm.searchQuery = '獵首';
-      await nextTick();
+      vi.useFakeTimers();
+      const applyQuery = async (q: string) => {
+        vm.searchQuery = q;
+        await nextTick();
+        vi.advanceTimersByTime(150);
+        await nextTick();
+      };
+      await applyQuery('獵首');
       expect(container.querySelectorAll('.history-row-item')).toHaveLength(1);
       expect(container.querySelector('.history-row-item a')?.textContent?.trim()).toBe(
         '獵首 皮革腰帶',
       );
-
-      vm.searchQuery = '不存在的裝備';
-      await nextTick();
+      await applyQuery('不存在的裝備');
       expect(container.querySelectorAll('.history-row-item')).toHaveLength(0);
       expect(container.textContent).toContain('找不到相符的歷史紀錄');
-
-      const resetBtn = container.querySelector('[data-filter-empty-reset]') as HTMLButtonElement;
-      expect(resetBtn).not.toBeNull();
-      resetBtn.click();
+      (container.querySelector('[data-filter-empty-reset]') as HTMLButtonElement).click();
       await nextTick();
       expect(container.querySelectorAll('.history-row-item')).toHaveLength(2);
     });

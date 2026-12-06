@@ -388,7 +388,7 @@
                 class="flex flex-wrap items-center gap-[var(--pxd-space-xs)]"
               >
                 <button
-                  v-for="cat in ['all', ...buildCategories(build)] as const"
+                  v-for="cat in categoryOptions(build)"
                   :key="cat"
                   type="button"
                   :data-pob-build-category="cat"
@@ -858,6 +858,7 @@ import type {
 } from './pob-build-view';
 import {
   formatPobRowDetail,
+  getPobGroupStats,
   usePobWorkspace,
   VIEW_MODES,
   type ShoppingCategory,
@@ -980,16 +981,8 @@ export default defineComponent({
       return t(keys[category]);
     };
 
-    const groupDoneCount = (group: ShoppingGroup): number =>
-      group.rows.filter((row) => row.done).length;
-
-    const groupCountLabel = (group: ShoppingGroup): string => {
-      const done = groupDoneCount(group);
-      return done > 0 ? `${done}/${group.rows.length}` : String(group.rows.length);
-    };
-
-    const isGroupAllDone = (group: ShoppingGroup): boolean =>
-      group.rows.length > 0 && groupDoneCount(group) === group.rows.length;
+    const groupCountLabel = (group: ShoppingGroup): string => getPobGroupStats(group).countLabel;
+    const isGroupAllDone = (group: ShoppingGroup): boolean => getPobGroupStats(group).allDone;
 
     const groupTitle = (group: ShoppingGroup): string => {
       if (group.kind === 'equipment') return t('pobBuild.group.equipment');
@@ -1147,6 +1140,7 @@ export default defineComponent({
       setLabel,
       activeSetLabel,
       buildCategories: list.categories,
+      categoryOptions: list.categoryOptions,
       activeCategory: list.activeCategory,
       setActiveCategory: list.setActiveCategory,
       categoryLabel,

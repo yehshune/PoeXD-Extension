@@ -155,9 +155,12 @@
       >
         {{ t('common.loading') }}
       </div>
-      <div v-else-if="groupedHistory.length > 0" class="flex flex-col gap-[var(--pxd-space-md)]">
+      <div
+        v-else-if="groupedHistoryViews.length > 0"
+        class="flex flex-col gap-[var(--pxd-space-md)]"
+      >
         <section
-          v-for="group in groupedHistory"
+          v-for="group in groupedHistoryViews"
           :key="group.key"
           :data-history-group="group.key"
           class="flex flex-col gap-[var(--pxd-space-sm)]"
@@ -168,26 +171,29 @@
           >
             {{ t(`history.group.${group.key}`) }}
           </div>
-          <template v-for="h in group.entries" :key="h.id">
+          <template v-for="row in group.rows" :key="row.entry.id">
             <div
-              :data-history-id="h.id"
-              :data-current="isCurrentEntry(h) ? 'true' : undefined"
-              :data-preview="previewHistory?.id === h.id ? 'true' : undefined"
+              :data-history-id="row.entry.id"
+              :data-current="row.isCurrent ? 'true' : undefined"
+              :data-preview="previewHistory?.id === row.entry.id ? 'true' : undefined"
               :class="
-                previewHistory?.id === h.id || isCurrentEntry(h)
+                previewHistory?.id === row.entry.id || row.isCurrent
                   ? SELECTED_ROW_CLASS
                   : ['bg-card', IDLE_ROW_CLASS]
               "
               class="history-row-item group relative flex items-center justify-between gap-[var(--pxd-space-sm)] rounded-md border border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-secondary)] transition-colors"
-              @pointerenter="activateRowActions(h.id)"
-              @focusin="activateRowActions(h.id)"
+              @pointerenter="activateRowActions(row.entry.id)"
+              @focusin="activateRowActions(row.entry.id)"
             >
               <div class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-md)]">
                 <div
-                  v-if="h.icon"
+                  v-if="row.entry.icon"
                   class="flex size-[var(--control-height-sm)] shrink-0 items-center justify-center"
                 >
-                  <img :src="h.icon" class="size-[var(--control-height-sm)] object-contain" />
+                  <img
+                    :src="row.entry.icon"
+                    class="size-[var(--control-height-sm)] object-contain"
+                  />
                 </div>
                 <div
                   v-else
@@ -199,22 +205,22 @@
                 </div>
                 <div class="flex min-w-0 flex-1 flex-col pr-[var(--pxd-space-xs)]">
                   <a
-                    :href="h.url"
-                    :aria-current="isCurrentEntry(h) ? 'page' : undefined"
-                    @click.prevent="handleHistoryPrimaryClick(h, $event)"
-                    :class="isCurrentEntry(h) ? 'text-primary font-semibold' : 'text-foreground'"
+                    :href="row.entry.url"
+                    :aria-current="row.isCurrent ? 'page' : undefined"
+                    @click.prevent="handleHistoryPrimaryClick(row.entry, $event)"
+                    :class="row.isCurrent ? 'text-primary font-semibold' : 'text-foreground'"
                     class="min-w-0 truncate text-[length:var(--pxd-font-body)] hover:text-primary no-underline"
-                    :title="getHistoryName(h)"
+                    :title="row.name"
                   >
-                    {{ getHistoryName(h) }}
+                    {{ row.name }}
                   </a>
                   <span
-                    v-if="getCriteriaHint(h)"
+                    v-if="row.criteriaHint"
                     data-test="history-criteria-hint"
                     class="min-w-0 truncate text-[length:var(--pxd-font-caption)] text-muted-foreground"
-                    :title="getCriteriaHint(h)"
+                    :title="row.criteriaHint"
                   >
-                    {{ getCriteriaHint(h) }}
+                    {{ row.criteriaHint }}
                   </span>
                 </div>
                 <div
@@ -222,24 +228,22 @@
                   class="flex shrink-0 items-center gap-[var(--pxd-space-sm)] group-hover:hidden group-has-[[data-state=open]]:hidden"
                 >
                   <span
-                    v-if="isLiveTradeSearchUrl(h.url)"
+                    v-if="row.isLive"
                     data-test="history-live-badge"
                     class="shrink-0 rounded-sm bg-primary/15 px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] font-medium text-primary"
                   >
                     {{ t('history.row.liveBadge') }}
                   </span>
                   <span
-                    v-if="getOtherLeague(h)"
+                    v-if="row.otherLeague"
                     data-test="history-league-badge"
                     class="shrink-0 max-w-[7.5em] truncate rounded-sm bg-muted px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-muted-foreground"
-                    :title="
-                      t('history.row.otherLeagueTooltip', { league: getOtherLeague(h) ?? '' })
-                    "
+                    :title="t('history.row.otherLeagueTooltip', { league: row.otherLeague })"
                   >
-                    {{ getOtherLeague(h) }}
+                    {{ row.otherLeague }}
                   </span>
                   <span
-                    v-if="isLegacyTradeSearchUrl(h.url)"
+                    v-if="row.isLegacy"
                     class="legacy-search-badge shrink-0 text-[length:var(--pxd-font-micro)] text-destructive"
                     :title="t('history.invalidTooltip')"
                     >{{ t('common.invalid') }}</span
@@ -248,16 +252,16 @@
                     data-test="history-timestamp"
                     class="shrink-0 text-right leading-none tabular-nums text-[length:var(--pxd-font-micro)] text-muted-foreground"
                   >
-                    {{ formatTime(h.visitedAt) }}
+                    {{ row.formattedTime }}
                   </span>
                   <span
                     v-if="hasBookmarkedHistory"
                     data-test="history-bookmarked-slot"
-                    :aria-hidden="isBookmarked(h) ? undefined : 'true'"
+                    :aria-hidden="row.bookmarked ? undefined : 'true'"
                     class="inline-flex size-[var(--control-icon-sm,14px)] shrink-0 items-center justify-center"
                   >
                     <span
-                      v-if="isBookmarked(h)"
+                      v-if="row.bookmarked"
                       data-test="history-bookmarked-indicator"
                       class="inline-flex items-center text-primary"
                       :title="t('history.row.bookmarked')"
@@ -270,7 +274,7 @@
               </div>
               <!-- 操作列採延遲掛載：歷史列表一多時避免每列初次都建立按鈕與 DropdownMenu，首次 hover / focus 才建立 -->
               <div
-                v-if="isRowActionsActive(h.id)"
+                v-if="isRowActionsActive(row.entry.id)"
                 class="history-row-actions hidden shrink-0 items-center gap-[var(--pxd-space-xs)] group-hover:flex group-has-[[data-state=open]]:flex"
               >
                 <Button
@@ -279,7 +283,7 @@
                   size="icon-sm"
                   :title="t('common.openSearch')"
                   data-test="history-open"
-                  @click.stop="openHistory(h.url)"
+                  @click.stop="openHistory(row.entry.url)"
                 >
                   <ArrowRight />
                 </Button>
@@ -287,10 +291,12 @@
                   v-else
                   variant="ghost"
                   size="icon-sm"
-                  :class="previewHistory?.id === h.id ? 'text-primary bg-primary/15' : undefined"
+                  :class="
+                    previewHistory?.id === row.entry.id ? 'text-primary bg-primary/15' : undefined
+                  "
                   :title="t('common.searchPreview')"
                   data-test="history-preview-toggle"
-                  @click.stop="toggleHistoryPreview(h, $event)"
+                  @click.stop="toggleHistoryPreview(row.entry, $event)"
                 >
                   <Eye />
                 </Button>
@@ -298,13 +304,13 @@
                   variant="ghost"
                   size="icon-sm"
                   :title="t('common.openNewTab')"
-                  @click.stop="openHistoryNewTab(h.url)"
+                  @click.stop="openHistoryNewTab(row.entry.url)"
                 >
                   <ExternalLink />
                 </Button>
                 <DropdownMenu
-                  :open="openRowMenuId === h.id"
-                  @update:open="(open) => setRowMenuOpen(h.id, open)"
+                  :open="openRowMenuId === row.entry.id"
+                  @update:open="(open) => setRowMenuOpen(row.entry.id, open)"
                 >
                   <DropdownMenuTrigger as-child>
                     <Button
@@ -318,10 +324,10 @@
                       <MoreVertical />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent v-if="openRowMenuId === h.id" align="end">
-                    <DropdownMenuSub v-if="flattenedBookmarkFolders.length > 1 && !isBookmarked(h)">
+                  <DropdownMenuContent v-if="openRowMenuId === row.entry.id" align="end">
+                    <DropdownMenuSub v-if="flattenedBookmarkFolders.length > 1 && !row.bookmarked">
                       <DropdownMenuSubTrigger
-                        :disabled="isLegacyTradeSearchUrl(h.url)"
+                        :disabled="row.isLegacy"
                         data-test="history-bookmark-picker"
                       >
                         <BookmarkPlus class="text-muted-foreground" />
@@ -334,7 +340,7 @@
                           v-for="item in flattenedBookmarkFolders"
                           :key="item.folder.id"
                           data-test="history-bookmark-folder-option"
-                          @click="saveHistoryToBookmark(h, item.folder.id)"
+                          @click="saveHistoryToBookmark(row.entry, item.folder.id)"
                         >
                           <span
                             v-if="getFolderItemIndentLevel(item.depth) > 0"
@@ -354,17 +360,20 @@
                     </DropdownMenuSub>
                     <DropdownMenuItem
                       v-else
-                      :disabled="isLegacyTradeSearchUrl(h.url) || isBookmarked(h)"
+                      :disabled="row.isLegacy || row.bookmarked"
                       data-test="history-bookmark-add"
-                      @click="saveHistoryToBookmark(h)"
+                      @click="saveHistoryToBookmark(row.entry)"
                     >
-                      <BookmarkCheck v-if="isBookmarked(h)" class="text-primary" />
+                      <BookmarkCheck v-if="row.bookmarked" class="text-primary" />
                       <BookmarkPlus v-else class="text-muted-foreground" />
                       {{
-                        isBookmarked(h) ? t('history.row.bookmarked') : t('common.addToBookmarks')
+                        row.bookmarked ? t('history.row.bookmarked') : t('common.addToBookmarks')
                       }}
                     </DropdownMenuItem>
-                    <DropdownMenuItem data-test="history-copy-link" @click="copyHistoryLink(h.url)">
+                    <DropdownMenuItem
+                      data-test="history-copy-link"
+                      @click="copyHistoryLink(row.entry.url)"
+                    >
                       <Link2 class="text-muted-foreground" />
                       {{ t('history.row.copyLink') }}
                     </DropdownMenuItem>
@@ -372,7 +381,7 @@
                     <DropdownMenuItem
                       variant="destructive"
                       data-test="history-delete"
-                      @click="deleteHistory(h.id)"
+                      @click="deleteHistory(row.entry.id)"
                     >
                       <Trash2 class="text-destructive" />
                       {{ t('history.row.delete') }}
@@ -420,7 +429,15 @@
 </template>
 
 <script lang="ts">
-import { computed, defineComponent, reactive, ref, watch, onMounted, onUnmounted } from 'vue';
+import {
+  computed,
+  defineComponent,
+  reactive,
+  shallowRef,
+  watch,
+  onMounted,
+  onUnmounted,
+} from 'vue';
 import { IDLE_ROW_CLASS, SELECTED_ROW_CLASS } from './row-state-classes';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -462,13 +479,12 @@ import {
 } from '@/utils/search-records';
 import { createHistoryDomainFeed } from './history-domain-feed';
 import {
+  buildGroupedHistoryViews,
   deriveHistoryCriteriaHintsBatch,
-  extractTradeLeagueFromUrl,
   findDisambiguationEntryIds,
-  getOtherLeagueLabel,
   groupHistoryEntriesByTime,
-  isCurrentHistoryEntry,
-  isLiveTradeSearchUrl,
+  parseHistoryUrlMeta,
+  type HistoryUrlMeta,
 } from './history-presentation';
 import { createChromeBookmarkClient } from '@/utils/bookmark-messaging';
 import type { BookmarkCollectionGroup } from '@/utils/bookmark-collection';
@@ -478,11 +494,6 @@ import type { BookmarkViewItem } from '@/utils/bookmark-coordinator';
 import { getFolderItemIndentLevel } from './bookmark-tree';
 import { isValidPoeCdnImageUrl } from '@/utils/poe-cdn-url';
 import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
-import {
-  isLegacyTradeSearchUrl,
-  parseTradeSearchUrl,
-  stripLiveSuffix,
-} from '@/utils/trade-search-identity';
 import { createTradeSearchCriteriaKeyResolver } from '@/utils/trade-search-criteria-key';
 import { resolveTunedTradeSearchUrl } from '@/utils/trade-query-tuning';
 import { getPreferences, type PreferencesModule } from '@/utils/preferences';
@@ -490,10 +501,12 @@ import SearchEntrySettingsPopover from './SearchEntrySettingsPopover.vue';
 import TradeSearchPreviewPopover from './search-preview/TradeSearchPreviewPopover.vue';
 import { DEFAULT_PREFERENCES, type SearchEntryClickAction } from '@/utils/preferences-contract';
 import { rowAnchorFromEvent, useTradeSearchPreview } from './composables/useTradeSearchPreview';
+import { useDebouncedRef } from './composables/useDebouncedSearch';
 import { t } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
 
 const UNDO_TIMEOUT_MS = 5000;
+const RELATIVE_TIME_TICK_MS = 60_000;
 
 export default defineComponent({
   name: 'HistoryPane',
@@ -539,19 +552,22 @@ export default defineComponent({
     const client = createChromeSearchRecordClient();
     const bookmarkClient = createChromeBookmarkClient(version);
 
-    const history = ref<HistoryEntry[]>([]);
-    const isInitialLoading = ref(true);
-    const enableHistory = ref(true);
-    const searchQuery = ref('');
-    const bookmarks = ref<BookmarkViewItem[]>([]);
-    const bookmarkGroups = ref<BookmarkCollectionGroup[]>([]);
-    const bookmarksLoaded = ref(false);
-    const sidebarPosition = ref<'left' | 'right'>('left');
-    const historyClickAction = ref<SearchEntryClickAction>(DEFAULT_PREFERENCES.historyClickAction);
-    const isSettingsOpen = ref(false);
-    const isToolbarMenuOpen = ref(false);
+    const history = shallowRef<HistoryEntry[]>([]);
+    const isInitialLoading = shallowRef(true);
+    const enableHistory = shallowRef(true);
+    const searchQuery = shallowRef('');
+    const debouncedSearchQuery = useDebouncedRef(searchQuery);
+    const bookmarks = shallowRef<BookmarkViewItem[]>([]);
+    const bookmarkGroups = shallowRef<BookmarkCollectionGroup[]>([]);
+    const bookmarksLoaded = shallowRef(false);
+    const sidebarPosition = shallowRef<'left' | 'right'>('left');
+    const historyClickAction = shallowRef<SearchEntryClickAction>(
+      DEFAULT_PREFERENCES.historyClickAction,
+    );
+    const isSettingsOpen = shallowRef(false);
+    const isToolbarMenuOpen = shallowRef(false);
     const activatedActionRowIds = reactive<Record<string, boolean>>({});
-    const openRowMenuId = ref<string | null>(null);
+    const openRowMenuId = shallowRef<string | null>(null);
     watch(
       () => props.active,
       (active) => {
@@ -562,32 +578,39 @@ export default defineComponent({
         }
       },
     );
-    const currentPageUrl = ref(typeof window !== 'undefined' ? window.location.href : '');
-    const pendingUndoEntry = ref<HistoryEntry | null>(null);
+    const currentPageUrl = shallowRef(typeof window !== 'undefined' ? window.location.href : '');
+    const pendingUndoEntry = shallowRef<HistoryEntry | null>(null);
+    const relativeTimeTick = shallowRef(0);
     const criteriaHintByUrl = reactive<Record<string, string>>({});
     const inFlightHintUrls = new Set<string>();
+    const urlMetaByUrl = computed<ReadonlyMap<string, HistoryUrlMeta>>((previous) => {
+      const next = new Map<string, HistoryUrlMeta>();
+      const register = (url?: string) => {
+        if (!url || next.has(url)) return;
+        next.set(url, previous?.get(url) ?? parseHistoryUrlMeta(url));
+      };
+      register(currentPageUrl.value);
+      for (const entry of history.value) register(entry.url);
+      for (const bm of bookmarks.value) register(bm?.url);
+      return next;
+    });
+    const getUrlMeta = (url: string): HistoryUrlMeta =>
+      urlMetaByUrl.value.get(url) ?? parseHistoryUrlMeta(url);
     let undoTimer: ReturnType<typeof setTimeout> | null = null;
+    let relativeTimeTimer: ReturnType<typeof setInterval> | null = null;
     let preferencesModule: PreferencesModule | null = null;
     let stopPreferences: (() => void) | undefined;
     let stopRouteListener: (() => void) | undefined;
     let isUnmounted = false;
 
-    const showToast = (message: string, tone: 'default' | 'error' = 'default') => {
-      dispatchPoeEvent('poexd-toast', {
-        message,
-        tone,
-        durationMs: 3000,
-      });
-    };
+    const showToast = (message: string, tone: 'default' | 'error' = 'default') =>
+      dispatchPoeEvent('poexd-toast', { message, tone, durationMs: 3000 });
 
     const syncCurrentPageRoute = () => {
-      if (typeof window !== 'undefined') {
-        currentPageUrl.value = window.location.href || '';
-      }
+      if (typeof window !== 'undefined') currentPageUrl.value = window.location.href || '';
     };
 
-    const currentLeague = computed(() => extractTradeLeagueFromUrl(currentPageUrl.value));
-
+    const currentPageMeta = computed(() => getUrlMeta(currentPageUrl.value));
     const flattenedBookmarkFolders = computed(() => getFlattenedFolderTree(bookmarkGroups.value));
 
     // 同一組條件可能有多個搜尋 ID：網址列與書籤是瀏覽器壓縮的，歷史記的是官方伺服器重新壓縮的。
@@ -595,11 +618,11 @@ export default defineComponent({
     const criteriaKeyResolver = createTradeSearchCriteriaKeyResolver(undefined, {
       includeSort: true,
     });
-    const criteriaKeysRevision = ref(0);
+    const criteriaKeysRevision = shallowRef(0);
     let criteriaKeysReady: Promise<void> = Promise.resolve();
 
     const peekCriteriaKey = (url: string) => {
-      const identity = parseTradeSearchUrl(stripLiveSuffix(url));
+      const { identity } = getUrlMeta(url);
       return identity ? criteriaKeyResolver.peek(identity) : undefined;
     };
 
@@ -614,7 +637,7 @@ export default defineComponent({
           byRecordId.set(bm.searchRecordId, bm);
         }
         if (bm.url) {
-          const cleanUrl = stripLiveSuffix(bm.url);
+          const { cleanUrl } = getUrlMeta(bm.url);
           if (!byCleanUrl.has(cleanUrl)) byCleanUrl.set(cleanUrl, bm);
           const key = peekCriteriaKey(bm.url);
           if (key && !byCriteriaKey.has(key)) byCriteriaKey.set(key, bm);
@@ -630,11 +653,12 @@ export default defineComponent({
       if (entries.length === 0 || bms.length === 0) return Promise.resolve();
       const { byRecordId, byCleanUrl } = bookmarkLookup.value;
       const unmatchedHistoryIdentities = entries
-        .filter((h) => {
-          if (h.searchRecordId && byRecordId.has(h.searchRecordId)) return false;
-          return !byCleanUrl.has(stripLiveSuffix(h.url));
-        })
-        .map((h) => parseTradeSearchUrl(stripLiveSuffix(h.url)))
+        .filter(
+          (h) =>
+            !(h.searchRecordId && byRecordId.has(h.searchRecordId)) &&
+            !byCleanUrl.has(getUrlMeta(h.url).cleanUrl),
+        )
+        .map((h) => getUrlMeta(h.url).identity)
         .filter((identity): identity is NonNullable<typeof identity> => Boolean(identity));
       if (unmatchedHistoryIdentities.length === 0) return Promise.resolve();
 
@@ -642,7 +666,7 @@ export default defineComponent({
         unmatchedHistoryIdentities.map((id) => `${id.gameVersion}:${id.league}`),
       );
       const candidateBookmarkIdentities = bms
-        .map((bm) => (bm?.url ? parseTradeSearchUrl(stripLiveSuffix(bm.url)) : undefined))
+        .map((bm) => (bm?.url ? getUrlMeta(bm.url).identity : undefined))
         .filter(
           (identity): identity is NonNullable<typeof identity> =>
             identity !== undefined &&
@@ -683,7 +707,7 @@ export default defineComponent({
         const matchedByRecord = byRecordId.get(h.searchRecordId);
         if (matchedByRecord) return matchedByRecord;
       }
-      const matchedByUrl = byCleanUrl.get(stripLiveSuffix(h.url));
+      const matchedByUrl = byCleanUrl.get(getUrlMeta(h.url).cleanUrl);
       if (matchedByUrl) return matchedByUrl;
       const key = peekCriteriaKey(h.url);
       return key ? byCriteriaKey.get(key) : undefined;
@@ -709,11 +733,7 @@ export default defineComponent({
       return matched ? matched.name : h.name;
     };
 
-    const isCurrentEntry = (h: HistoryEntry) => isCurrentHistoryEntry(h.url, currentPageUrl.value);
-
-    const getOtherLeague = (h: HistoryEntry) => getOtherLeagueLabel(h.url, currentLeague.value);
-
-    const trimmedSearchQuery = computed(() => searchQuery.value.trim());
+    const trimmedSearchQuery = computed(() => debouncedSearchQuery.value.trim());
 
     const filteredHistory = computed(() => {
       const query = trimmedSearchQuery.value.toLowerCase();
@@ -728,7 +748,7 @@ export default defineComponent({
     const groupedHistory = computed(() => groupHistoryEntriesByTime(filteredHistory.value));
 
     const invalidHistoryEntries = computed(() =>
-      history.value.filter((h) => isLegacyTradeSearchUrl(h.url)),
+      history.value.filter((h) => getUrlMeta(h.url).isLegacy),
     );
 
     const unbookmarkedHistoryEntries = computed(() =>
@@ -741,10 +761,17 @@ export default defineComponent({
       findDisambiguationEntryIds(filteredHistory.value, getHistoryName, version),
     );
 
-    const getCriteriaHint = (h: HistoryEntry) => {
-      if (!disambiguationEntryIds.value.has(h.id)) return '';
-      return criteriaHintByUrl[h.url] ?? '';
-    };
+    const groupedHistoryViews = computed(() => {
+      void relativeTimeTick.value;
+      return buildGroupedHistoryViews({
+        groups: groupedHistory.value,
+        getUrlMeta,
+        matchedById: matchedBookmarkByHistoryId.value,
+        disambiguationIds: disambiguationEntryIds.value,
+        criteriaHintByUrl,
+        currentPageMeta: currentPageMeta.value,
+      });
+    });
 
     const resolvePendingCriteriaHints = async (
       entries: readonly HistoryEntry[],
@@ -800,7 +827,7 @@ export default defineComponent({
     );
 
     const canOpenPreviewSearch = computed(() =>
-      Boolean(previewHistory.value && !isLegacyTradeSearchUrl(previewHistory.value.url)),
+      Boolean(previewHistory.value && !getUrlMeta(previewHistory.value.url).isLegacy),
     );
 
     const handleOpenPreviewSearch = async (payload: {
@@ -891,6 +918,7 @@ export default defineComponent({
 
     onMounted(async () => {
       syncCurrentPageRoute();
+      relativeTimeTimer = setInterval(() => (relativeTimeTick.value += 1), RELATIVE_TIME_TICK_MS);
       if (typeof window !== 'undefined') {
         window.addEventListener('popstate', syncCurrentPageRoute);
         stopRouteListener = listenPoeEvent('poexd-history-changed', syncCurrentPageRoute);
@@ -905,9 +933,7 @@ export default defineComponent({
         });
       });
       const initialDomainRead = domainFeed.start();
-      stopBookmarkFeed = bookmarkClient.subscribe(() => {
-        void refreshBookmarks();
-      });
+      stopBookmarkFeed = bookmarkClient.subscribe(() => void refreshBookmarks());
       const initialBookmarksRead = refreshBookmarks();
 
       try {
@@ -922,14 +948,16 @@ export default defineComponent({
             : Promise.resolve(),
         ]);
       } finally {
-        if (!isUnmounted) {
-          isInitialLoading.value = false;
-        }
+        if (!isUnmounted) isInitialLoading.value = false;
       }
     });
 
     onUnmounted(() => {
       isUnmounted = true;
+      if (relativeTimeTimer) {
+        clearInterval(relativeTimeTimer);
+        relativeTimeTimer = null;
+      }
       clearPendingUndo();
       if (typeof window !== 'undefined') {
         window.removeEventListener('popstate', syncCurrentPageRoute);
@@ -972,7 +1000,7 @@ export default defineComponent({
     };
 
     const saveHistoryToBookmark = async (h: HistoryEntry, explicitGroupId?: string) => {
-      if (isLegacyTradeSearchUrl(h.url) || isBookmarked(h)) return;
+      if (getUrlMeta(h.url).isLegacy || isBookmarked(h)) return;
       let targetGroupId = explicitGroupId;
       if (!targetGroupId) {
         if (bookmarkGroups.value.length > 0) {
@@ -1115,32 +1143,6 @@ export default defineComponent({
       if (!outcome.ok) console.error('[PoeXD] 清除歷史失敗:', outcome.error);
     };
 
-    // 格式化歷史紀錄時間戳記為相對或精簡時間
-    const formatTime = (timestamp?: number | string) => {
-      if (!timestamp) return '';
-      try {
-        const date = new Date(timestamp);
-        const now = new Date();
-        const diffMs = now.getTime() - date.getTime();
-        const diffMins = Math.floor(diffMs / 60000);
-
-        if (diffMins < 1) return t('tools.time.justNow');
-        if (diffMins < 60) return t('tools.time.minutesAgo', { count: diffMins });
-        const diffHours = Math.floor(diffMins / 60);
-        if (diffHours < 24) return t('tools.time.hoursAgo', { count: diffHours });
-        const diffDays = Math.floor(diffHours / 24);
-        if (diffDays < 7) return t('tools.time.daysAgo', { count: diffDays });
-        // 超過 7 天顯示日期
-        const m = String(date.getMonth() + 1).padStart(2, '0');
-        const d = String(date.getDate()).padStart(2, '0');
-        const hh = String(date.getHours()).padStart(2, '0');
-        const mm = String(date.getMinutes()).padStart(2, '0');
-        return `${m}-${d} ${hh}:${mm}`;
-      } catch (e) {
-        return '';
-      }
-    };
-
     const openHistory = (url: string) => {
       if (url) window.location.href = url;
     };
@@ -1153,13 +1155,12 @@ export default defineComponent({
       IDLE_ROW_CLASS,
       t,
       runIfNotComposing,
-      isLegacyTradeSearchUrl,
-      isLiveTradeSearchUrl,
       getFolderItemIndentLevel,
       history,
       isInitialLoading,
       filteredHistory,
       groupedHistory,
+      groupedHistoryViews,
       invalidHistoryEntries,
       unbookmarkedHistoryEntries,
       hasBookmarkedHistory,
@@ -1170,10 +1171,6 @@ export default defineComponent({
       enableHistory,
       pendingUndoEntry,
       flattenedBookmarkFolders,
-      isBookmarked,
-      isCurrentEntry,
-      getOtherLeague,
-      getCriteriaHint,
       setHistoryEnabled,
       saveHistoryToBookmark,
       copyHistoryLink,
@@ -1182,7 +1179,6 @@ export default defineComponent({
       clearInvalidHistory,
       clearUnbookmarkedHistory,
       clearAllHistory,
-      formatTime,
       getHistoryName,
       openHistory,
       openHistoryNewTab,

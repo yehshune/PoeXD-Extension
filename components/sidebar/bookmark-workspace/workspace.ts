@@ -152,12 +152,21 @@ export function createBookmarkWorkspace(
     () => groups.value.length === 0 && bookmarks.value.length === 0,
   );
 
-  const visibleFolderNodes = computed<VisibleFolderNode[]>(() => {
+  const visibleFolderNodes = computed<VisibleFolderNode[]>((previous) => {
+    const priorById = new Map<string, VisibleFolderNode>();
+    if (previous) {
+      for (const item of previous) priorById.set(item.folder.id, item);
+    }
     const tree = buildFolderTree(search.filteredGroups.value as BookmarkGroup[]);
     const result: VisibleFolderNode[] = [];
     const traverse = (nodes: FolderTreeNode[]) => {
       for (const node of nodes) {
-        result.push({ folder: node.folder, depth: node.depth });
+        const prior = priorById.get(node.folder.id);
+        const stableNode =
+          prior && prior.folder === node.folder && prior.depth === node.depth
+            ? prior
+            : { folder: node.folder, depth: node.depth };
+        result.push(stableNode);
         if (!isGroupCollapsed(node.folder.id) && node.children.length > 0) {
           traverse(node.children);
         }

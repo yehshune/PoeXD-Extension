@@ -303,7 +303,7 @@
       <BookmarkImportDialog
         v-model:open="isImportDialogOpen"
         :version="version"
-        :current-collection="{ groups, bookmarks }"
+        :current-collection="importDialogCollection"
         @import="handleExecuteImport"
       />
     </template>
@@ -311,7 +311,15 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, ref, onUnmounted, computed, provide, watch } from 'vue';
+import {
+  defineComponent,
+  shallowRef,
+  onUnmounted,
+  computed,
+  provide,
+  useTemplateRef,
+  watch,
+} from 'vue';
 import { t } from '@/utils/i18n';
 import SidebarPane from './layout/SidebarPane.vue';
 import SidebarEmptyState from './layout/SidebarEmptyState.vue';
@@ -375,6 +383,11 @@ import SearchEntrySettingsPopover from './SearchEntrySettingsPopover.vue';
 import TradeSearchPreviewPopover from './search-preview/TradeSearchPreviewPopover.vue';
 import type { BookmarkTransferPayload, BookmarkImportMode } from '@/utils/bookmark-transfer';
 
+const EMPTY_IMPORT_COLLECTION = Object.freeze({
+  groups: [] as readonly BookmarkGroup[],
+  bookmarks: [] as readonly import('./bookmark-types').Bookmark[],
+});
+
 export default defineComponent({
   name: 'BookmarkPane',
   components: {
@@ -421,11 +434,11 @@ export default defineComponent({
     },
   },
   setup(props) {
-    const sidebarPaneRef = ref<any>(null);
+    const sidebarPaneRef = useTemplateRef<InstanceType<typeof SidebarPane>>('sidebarPaneRef');
     const paneRoot = computed(() => (sidebarPaneRef.value?.$el as HTMLElement | null) ?? null);
     const { isArmed: isDragArmed } = useDragArming(paneRoot);
     const version = getPoeVersion();
-    const listRenderKey = ref(0);
+    const listRenderKey = shallowRef(0);
     let isUnmounted = false;
     let preferencesModule: PreferencesModule | null = null;
     let stopPreferences: (() => void) | undefined;
@@ -480,7 +493,7 @@ export default defineComponent({
       }
     };
 
-    const isSettingsOpen = ref(false);
+    const isSettingsOpen = shallowRef(false);
     watch(
       () => props.active,
       (active) => {
@@ -550,7 +563,12 @@ export default defineComponent({
     // 下載與分享碼使用相同的 Bookmark Transfer envelope。
     const exportBookmarks = () => transferWorkflow.run({ type: 'download' });
 
-    const isImportDialogOpen = ref(false);
+    const isImportDialogOpen = shallowRef(false);
+    const importDialogCollection = computed(() =>
+      isImportDialogOpen.value
+        ? { groups: tree.groups.value, bookmarks: tree.bookmarks.value }
+        : EMPTY_IMPORT_COLLECTION,
+    );
     const openImportDialog = () => {
       menus.closeAll();
       isImportDialogOpen.value = true;
@@ -649,6 +667,7 @@ export default defineComponent({
       trashStyle,
       liveFolderDeleteImpact,
       isImportDialogOpen,
+      importDialogCollection,
       openImportDialog,
       handleExecuteImport,
     };

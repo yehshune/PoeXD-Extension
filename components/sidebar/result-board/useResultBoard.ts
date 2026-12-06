@@ -59,7 +59,7 @@ import { translateStatLines } from '@/utils/trade-stat-dictionary';
 import { currencyDisplayOf } from './result-board-format';
 import { buildGroupStashRegex } from './stash-section';
 import { useBoardExpansion } from './useBoardExpansion';
-import { useBoardSelection } from './useBoardSelection';
+import { sliceRecordBySeller, useBoardSelection } from './useBoardSelection';
 import { usePinnedItemIds } from './usePinnedItemIds';
 import { useTradeModDictionary } from './useTradeModDictionary';
 
@@ -244,6 +244,15 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     }
     return map;
   });
+
+  const EMPTY_TRAVEL_STATES: Readonly<Record<string, 'refreshing' | 'traveling'>> = Object.freeze(
+    {},
+  );
+  const sellerTravelStatesByAccount = computed<
+    ReadonlyMap<string, Readonly<Record<string, 'refreshing' | 'traveling'>>>
+  >((previous) =>
+    sliceRecordBySeller(sellers.value, travelStates.value, previous, EMPTY_TRAVEL_STATES),
+  );
 
   const selection = useBoardSelection({
     version,
@@ -523,6 +532,8 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     togglePicked: selection.togglePicked,
     toggleGroupPicked: selection.toggleGroupPicked,
     sellerPickStateByAccount: selection.sellerPickStateByAccount,
+    sellerMarksByAccount: selection.sellerMarksByAccount,
+    sellerTravelStatesByAccount,
     stashRegexForEntries: selection.stashRegexForEntries,
     copyStashRegex: selection.copyStashRegex,
     isExpanded: expansion.isExpanded,

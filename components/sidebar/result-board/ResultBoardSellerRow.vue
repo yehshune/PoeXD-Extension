@@ -17,6 +17,11 @@ import BoardCurrencyAmount from './BoardCurrencyAmount.vue';
 import BoardTotalAmount from './BoardTotalAmount.vue';
 import ResultBoardStashGroup from './ResultBoardStashGroup.vue';
 import { buildSellerStashSections, type StashSection } from './stash-section';
+import {
+  EMPTY_SELLER_MARKS,
+  sliceEntriesRecord,
+  type StashRegexOverrides,
+} from './useBoardSelection';
 import { formatAmount } from './result-board-format';
 
 const props = defineProps<{
@@ -26,7 +31,10 @@ const props = defineProps<{
   marks: Readonly<Record<string, BoardMark>>;
   pickedEntries: readonly BoardEntry[];
   pickedTotal: PriceTotal;
-  stashRegexFor: (entries: readonly BoardEntry[]) => StashRegexResult;
+  stashRegexFor: (
+    entries: readonly BoardEntry[],
+    overrides?: StashRegexOverrides,
+  ) => StashRegexResult;
   isPicked: (entry: BoardEntry) => boolean;
   travelStates: Readonly<Record<string, 'refreshing' | 'traveling'>>;
   isExpanded: (id: string) => boolean;
@@ -49,15 +57,31 @@ function toggleOpen(): void {
   open.value = !open.value;
 }
 
+/** 僅抽取本賣家項目的標記並維持參考穩定，避免外層傳入全域 marks 時跨賣家重算分區與 regex */
+const sellerMarks = computed<Readonly<Record<string, BoardMark>>>((previous) =>
+  sliceEntriesRecord(props.seller.entries, props.marks, previous, EMPTY_SELLER_MARKS),
+);
+
+/** 直接由本賣家已穩定的 `pickedEntries` 衍生勾選集合，完全不訂閱全域 unpickedIds／marks */
+const sellerPickedIdSet = computed<ReadonlySet<string>>(
+  () => new Set(props.pickedEntries.map((entry) => entry.id)),
+);
+
+const isLocalPicked = (entry: BoardEntry): boolean => sellerPickedIdSet.value.has(entry.id);
+
 /** 展開後按需依價格由低到高（無法比較時維持官方順序）並依倉庫分頁分區，已售出沉底 */
 const stashSections = computed<StashSection[]>(() => {
   if (!open.value) return [];
+  const localMarks = sellerMarks.value;
+  const localPicked = sellerPickedIdSet.value;
+  const checkPicked = (entry: BoardEntry) => localPicked.has(entry.id);
   return buildSellerStashSections({
     seller: props.seller,
     rates: props.rates,
-    marks: props.marks,
-    isPicked: props.isPicked,
-    regexForEntries: props.stashRegexFor,
+    marks: localMarks,
+    isPicked: checkPicked,
+    regexForEntries: (entries) =>
+      props.stashRegexFor(entries, { marks: localMarks, isPicked: checkPicked }),
   });
 });
 
@@ -107,14 +131,14 @@ const sellerBusy = computed(() =>
 const showHeaderTravel = computed(() => !(open.value && stashSections.value.length > 1));
 
 const visited = computed(() =>
-  props.seller.entries.some((entry) => props.marks[entry.id] === 'visited'),
+  props.seller.entries.some((entry) => sellerMarks.value[entry.id] === 'visited'),
 );
 
 const allSold = computed(
   () =>
     props.seller.allSold ||
     (props.seller.entries.length > 0 &&
-      props.seller.entries.every((entry) => props.marks[entry.id] === 'sold')),
+      props.seller.entries.every((entry) => sellerMarks.value[entry.id] === 'sold')),
 );
 </script>
 
@@ -273,8 +297,8 @@ const allSold = computed(
         :group="group"
         :rates="rates"
         :currencies="currencies"
-        :marks="marks"
-        :is-picked="isPicked"
+        :marks="sellerMarks"
+        :is-picked="isLocalPicked"
         :travel-states="travelStates"
         :is-expanded="isExpanded"
         :card-snapshot="cardSnapshot"

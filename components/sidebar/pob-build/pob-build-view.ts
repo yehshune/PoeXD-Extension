@@ -3,7 +3,7 @@
  * 與對照資料（名稱、詞綴翻譯、物品圖片）轉成面板要顯示的分組與列。純函式，不碰 Vue 狀態。
  */
 import { findAscendancyFolderIcon } from '@/utils/folder-icons';
-import { t } from '@/utils/i18n';
+import { getActiveUiLocale, t, type SupportedUiLocale } from '@/utils/i18n';
 import type { PobBuild } from '@/utils/pob-build';
 import { itemArtFor, type ItemArtData } from '@/utils/pob-item-art';
 import {
@@ -405,7 +405,11 @@ export function createPobBuildView(data: PobBuildViewData): PobBuildView {
       .filter((group) => group.rows.length > 0);
   };
 
+  const viewCache = new WeakMap<Session, { locale: SupportedUiLocale; view: BuildView }>();
   const toView = (session: Session): BuildView => {
+    const locale = getActiveUiLocale();
+    const cached = viewCache.get(session);
+    if (cached && cached.locale === locale) return cached.view;
     const entries = entriesOf(session);
     const visible = entries.filter((entry) => !session.removed.has(entry.key));
     const icon = findAscendancyFolderIcon(
@@ -413,7 +417,7 @@ export function createPobBuildView(data: PobBuildViewData): PobBuildView {
       session.build.ascendancy,
       session.build.className,
     );
-    return {
+    const built: BuildView = {
       id: session.id,
       name: session.name,
       ...(icon ? { icon } : {}),
@@ -435,6 +439,8 @@ export function createPobBuildView(data: PobBuildViewData): PobBuildView {
       removedCount: entries.length - visible.length,
       searchDefaults: session.searchDefaults,
     };
+    viewCache.set(session, { locale, view: built });
+    return built;
   };
 
   return { entriesOf, allKeysOf, coverOf, toView };

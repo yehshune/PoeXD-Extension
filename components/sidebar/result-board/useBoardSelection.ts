@@ -28,6 +28,70 @@ export interface UseBoardSelectionOptions {
   clearUnpickedIds: () => void;
 }
 
+export interface StashRegexOverrides {
+  marks?: Readonly<Record<string, BoardMark>>;
+  isPicked?: (entry: BoardEntry) => boolean;
+}
+
+export const EMPTY_SELLER_MARKS: Readonly<Record<string, BoardMark>> = Object.freeze({});
+
+/** 比較兩份扁平鍵值表是否擁有相同的鍵與值 */
+function sameRecordValues<T>(
+  left: Readonly<Record<string, T>>,
+  right: Readonly<Record<string, T>>,
+): boolean {
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  if (leftKeys.length !== rightKeys.length) return false;
+  for (const key of leftKeys) {
+    if (left[key] !== right[key]) return false;
+  }
+  return true;
+}
+
+/**
+ * 由全域鍵值表抽出單一賣家條目的子集；內容與前次快照相同時沿用舊參考（純函式，搭配 computed previous）。
+ */
+export function sliceEntriesRecord<T>(
+  entries: readonly BoardEntry[],
+  source: Readonly<Record<string, T>>,
+  previous: Readonly<Record<string, T>> | undefined,
+  emptyRecord: Readonly<Record<string, T>>,
+): Readonly<Record<string, T>> {
+  let local: Record<string, T> | null = null;
+  for (const entry of entries) {
+    const value = source[entry.id];
+    if (value !== undefined) {
+      local ??= {};
+      local[entry.id] = value;
+    }
+  }
+  const resolved: Readonly<Record<string, T>> = local ?? emptyRecord;
+  return previous !== undefined && sameRecordValues(previous, resolved) ? previous : resolved;
+}
+
+/** 按賣家切分鍵值表並沿用未變動賣家的物件參考（純函式，搭配 computed previous）。 */
+export function sliceRecordBySeller<T>(
+  sellers: readonly SellerSummary[],
+  source: Readonly<Record<string, T>>,
+  previous: ReadonlyMap<string, Readonly<Record<string, T>>> | undefined,
+  emptyRecord: Readonly<Record<string, T>>,
+): ReadonlyMap<string, Readonly<Record<string, T>>> {
+  const next = new Map<string, Readonly<Record<string, T>>>();
+  for (const seller of sellers) {
+    next.set(
+      seller.account,
+      sliceEntriesRecord(seller.entries, source, previous?.get(seller.account), emptyRecord),
+    );
+  }
+  return next;
+}
+
+interface PickStateSnapshot {
+  readonly rates: CurrencyRateSnapshot | undefined;
+  readonly byAccount: ReadonlyMap<string, SellerPickState>;
+}
+
 /**
  * 賣家檢視的勾選狀態（預設全選可直購且未售出物品，與官方內嵌賣家列共用存放區）、小計快取與倉庫搜尋 regex 複製。
  */
@@ -58,24 +122,64 @@ export function useBoardSelection({
     togglePickedIds(buyableIds);
   }
 
-  /** 一次計算每位可見賣家的已勾選物品與價格小計，避免視圖層重複過濾 */
-  const sellerPickStateByAccount = computed<ReadonlyMap<string, SellerPickState>>(() => {
-    const map = new Map<string, SellerPickState>();
+  /**
+   * 一次計算每位可見賣家的已勾選物品與價格小計，並透過 Vue 3.5 computed `previous` 對未變動賣家沿用先前物件參考，
+   * 避免單一物品切換勾選或標記時跨賣家重算 `sumPrices()` 並觸發無關賣家列重繪。
+   */
+  const pickStateSnapshot = computed<PickStateSnapshot>((previous) => {
+    const byAccount = new Map<string, SellerPickState>();
     const currentRates = rates.value;
+    const currentMarks = marks.value;
+    const currentUnpicked = unpickedIds.value;
+    const ratesUnchanged = previous !== undefined && previous.rates === currentRates;
     for (const seller of sellers.value) {
-      const pickedEntries = seller.entries.filter(isPicked);
-      const pickedTotal = sumPrices(
-        pickedEntries.map((entry) => entry.price),
-        currentRates,
+      const pickedEntries = seller.entries.filter(
+        (entry) =>
+          entry.instantBuyout &&
+          currentMarks[entry.id] !== 'sold' &&
+          !currentUnpicked.has(entry.id),
       );
-      map.set(seller.account, { pickedEntries, pickedTotal });
+      const prior = ratesUnchanged ? previous.byAccount.get(seller.account) : undefined;
+      const unchanged =
+        prior !== undefined &&
+        prior.pickedEntries.length === pickedEntries.length &&
+        prior.pickedEntries.every((entry, index) => entry === pickedEntries[index]);
+      byAccount.set(
+        seller.account,
+        unchanged
+          ? prior
+          : {
+              pickedEntries,
+              pickedTotal: sumPrices(
+                pickedEntries.map((entry) => entry.price),
+                currentRates,
+              ),
+            },
+      );
     }
-    return map;
+    return { rates: currentRates, byAccount };
   });
 
+  const sellerPickStateByAccount = computed<ReadonlyMap<string, SellerPickState>>(
+    () => pickStateSnapshot.value.byAccount,
+  );
+
+  /** 按賣家切分標記表並沿用未變動賣家的物件參考，避免其他賣家標記變動時重繪整份賣家清單 */
+  const sellerMarksByAccount = computed<ReadonlyMap<string, Readonly<Record<string, BoardMark>>>>(
+    (previous) => sliceRecordBySeller(sellers.value, marks.value, previous, EMPTY_SELLER_MARKS),
+  );
+
   /** 勾選物品的倉庫搜尋 regex；排除已售出，只和同一群組其他未售出的已載入結果區分 */
-  function stashRegexForEntries(groupEntries: readonly BoardEntry[]): StashRegexResult {
-    return buildGroupStashRegex(groupEntries, marks.value, isPicked, version);
+  function stashRegexForEntries(
+    groupEntries: readonly BoardEntry[],
+    overrides?: StashRegexOverrides,
+  ): StashRegexResult {
+    return buildGroupStashRegex(
+      groupEntries,
+      overrides?.marks ?? marks.value,
+      overrides?.isPicked ?? isPicked,
+      version,
+    );
   }
 
   function resetSelection(): void {
@@ -87,6 +191,7 @@ export function useBoardSelection({
     togglePicked,
     toggleGroupPicked,
     sellerPickStateByAccount,
+    sellerMarksByAccount,
     stashRegexForEntries,
     copyStashRegex: copyBoardStashRegex,
     resetSelection,

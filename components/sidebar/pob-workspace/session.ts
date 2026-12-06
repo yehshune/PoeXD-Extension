@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
+import { computed, shallowRef, watch, type ComputedRef, type Ref } from 'vue';
 import {
   applyResolvedEntrySearch,
   cloneEntrySearchSelection,
@@ -62,12 +62,37 @@ export interface PobWorkspaceSessionOptions {
   timers?: PobWorkspaceTimer;
 }
 
+export interface PobGroupStats {
+  readonly doneCount: number;
+  readonly countLabel: string;
+  readonly allDone: boolean;
+}
+
+const groupStatsCache = new WeakMap<ShoppingGroup, PobGroupStats>();
+
+/** 依 ShoppingGroup 物件快取已完成數與標題計數，避免重繪時逐組重複 filter */
+export function getPobGroupStats(group: ShoppingGroup): PobGroupStats {
+  let cached = groupStatsCache.get(group);
+  if (!cached) {
+    let doneCount = 0;
+    for (const row of group.rows) if (row.done) doneCount += 1;
+    cached = {
+      doneCount,
+      countLabel: doneCount > 0 ? `${doneCount}/${group.rows.length}` : String(group.rows.length),
+      allDone: group.rows.length > 0 && doneCount === group.rows.length,
+    };
+    groupStatsCache.set(group, cached);
+  }
+  return cached;
+}
+
 export interface PobWorkspaceSession<TAnchor = unknown> {
   // Workspace projection
   isFiltering: ComputedRef<boolean>;
   visibleBuilds: ComputedRef<BuildView[]>;
   entryCategory: (entry: ShoppingEntry) => ConcreteShoppingCategory;
   buildCategories: (build: BuildView) => ConcreteShoppingCategory[];
+  categoryOptions: (build: BuildView) => readonly ShoppingCategory[];
   activeCategory: (build: BuildView) => ShoppingCategory;
   setActiveCategory: (buildId: string, category: ShoppingCategory) => void;
   filteredGroups: (build: BuildView) => ShoppingGroup[];
@@ -149,15 +174,15 @@ export function usePobWorkspaceSession<TAnchor = unknown>(
   const timers = options.timers ?? DEFAULT_TIMERS;
 
   /** 群組收合狀態（key = `${buildId}\0${groupId}`）；只在這個工作階段內記憶 */
-  const collapsedGroups = ref<ReadonlySet<string>>(new Set());
-  const activeCategoryByBuild = ref<Record<string, ShoppingCategory>>({});
+  const collapsedGroups = shallowRef<ReadonlySet<string>>(new Set());
+  const activeCategoryByBuild = shallowRef<Record<string, ShoppingCategory>>({});
   /** 清單或裝備欄檢視（預設裝備欄；每個 build 各自記住，只在本次開啟期間） */
-  const viewModeByBuild = ref<Record<string, ViewMode>>({});
+  const viewModeByBuild = shallowRef<Record<string, ViewMode>>({});
 
   /** 目前在右側 Popover 檢視／調整詞綴的項目 */
-  const activePreviewTarget = ref<ActivePreviewTarget | null>(null);
+  const activePreviewTarget = shallowRef<ActivePreviewTarget | null>(null);
   const previewAnchor = shallowRef<TAnchor | null>(null);
-  const previewPinned = ref(false);
+  const previewPinned = shallowRef(false);
 
   /** Popover 內的暫存微調草稿；作用域限定於本工作階段，避免跨卸載或跨測試洩漏 */
   const draftsByTarget = shallowRef<ReadonlyMap<string, EntrySearchSelection>>(new Map());
@@ -214,12 +239,29 @@ export function usePobWorkspaceSession<TAnchor = unknown>(
       .filter((build) => build.groups.length > 0);
   });
 
+  const EMPTY_ROWS: ShoppingRow[] = [];
+  const categoriesCache = new WeakMap<BuildView, ConcreteShoppingCategory[]>();
+  const categoryOptionsCache = new WeakMap<BuildView, readonly ShoppingCategory[]>();
+  const equipmentRowsCache = new WeakMap<BuildView, ShoppingRow[]>();
+
   const buildCategories = (build: BuildView): ConcreteShoppingCategory[] => {
+    const cached = categoriesCache.get(build);
+    if (cached) return cached;
     const present = new Set<ConcreteShoppingCategory>();
     for (const group of build.groups) {
       for (const row of group.rows) present.add(entryCategoryOf(row));
     }
-    return CATEGORY_ORDER.filter((cat) => present.has(cat));
+    const result = CATEGORY_ORDER.filter((cat) => present.has(cat));
+    categoriesCache.set(build, result);
+    return result;
+  };
+
+  const categoryOptions = (build: BuildView): readonly ShoppingCategory[] => {
+    const cached = categoryOptionsCache.get(build);
+    if (cached) return cached;
+    const options: readonly ShoppingCategory[] = ['all', ...buildCategories(build)];
+    categoryOptionsCache.set(build, options);
+    return options;
   };
 
   const activeCategory = (build: BuildView): ShoppingCategory => {
@@ -232,7 +274,7 @@ export function usePobWorkspaceSession<TAnchor = unknown>(
     activeCategoryByBuild.value = { ...activeCategoryByBuild.value, [buildId]: category };
   };
 
-  const filteredGroups = (build: BuildView): ShoppingGroup[] => {
+  const computeFilteredGroups = (build: BuildView): ShoppingGroup[] => {
     if (isFiltering.value) return build.groups;
     const category = activeCategory(build);
     if (category === 'all') return build.groups;
@@ -244,8 +286,24 @@ export function usePobWorkspaceSession<TAnchor = unknown>(
       .filter((group) => group.rows.length > 0);
   };
 
-  const equipmentRows = (build: BuildView): ShoppingRow[] =>
-    build.groups.find((group) => group.kind === 'equipment')?.rows ?? [];
+  const filteredGroupsByBuild = computed<ReadonlyMap<BuildView, ShoppingGroup[]>>(() => {
+    const map = new Map<BuildView, ShoppingGroup[]>();
+    for (const build of visibleBuilds.value) {
+      map.set(build, computeFilteredGroups(build));
+    }
+    return map;
+  });
+
+  const filteredGroups = (build: BuildView): ShoppingGroup[] =>
+    filteredGroupsByBuild.value.get(build) ?? computeFilteredGroups(build);
+
+  const equipmentRows = (build: BuildView): ShoppingRow[] => {
+    const cached = equipmentRowsCache.get(build);
+    if (cached) return cached;
+    const rows = build.groups.find((group) => group.kind === 'equipment')?.rows ?? EMPTY_ROWS;
+    equipmentRowsCache.set(build, rows);
+    return rows;
+  };
 
   const hasEquipment = (build: BuildView): boolean => equipmentRows(build).length > 0;
 
@@ -256,11 +314,23 @@ export function usePobWorkspaceSession<TAnchor = unknown>(
   const isGearView = (build: BuildView): boolean =>
     !isFiltering.value && viewMode(build) === 'gear';
 
-  /** 清單要畫的分組：裝備欄檢視時裝備改畫在格子裡，只剩寶石 */
-  const listGroups = (build: BuildView): ShoppingGroup[] =>
+  const computeListGroups = (build: BuildView): ShoppingGroup[] =>
     isGearView(build)
       ? build.groups.filter((group) => group.kind === 'gem')
       : filteredGroups(build);
+
+  /** 依目前可見 build 快取清單分組，避免 hover／Alt／選單重繪時逐份 build 重跑 filter */
+  const listGroupsByBuild = computed<ReadonlyMap<BuildView, ShoppingGroup[]>>(() => {
+    const map = new Map<BuildView, ShoppingGroup[]>();
+    for (const build of visibleBuilds.value) {
+      map.set(build, computeListGroups(build));
+    }
+    return map;
+  });
+
+  /** 清單要畫的分組：裝備欄檢視時裝備改畫在格子裡，只剩寶石 */
+  const listGroups = (build: BuildView): ShoppingGroup[] =>
+    listGroupsByBuild.value.get(build) ?? computeListGroups(build);
 
   const isGroupCollapsed = (build: BuildView, groupId: string): boolean =>
     !isFiltering.value &&
@@ -509,6 +579,7 @@ export function usePobWorkspaceSession<TAnchor = unknown>(
     visibleBuilds,
     entryCategory: entryCategoryOf,
     buildCategories,
+    categoryOptions,
     activeCategory,
     setActiveCategory,
     filteredGroups,

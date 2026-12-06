@@ -98,6 +98,8 @@ const {
   sellerInstantCounts,
   matchedModsById,
   sellerPickStateByAccount,
+  sellerMarksByAccount,
+  sellerTravelStatesByAccount,
   priceSummary,
   travelStates,
   hasAnyExpanded,
@@ -106,6 +108,7 @@ const {
 } = board;
 
 const EMPTY_MODS: readonly string[] = [];
+const EMPTY_RECORD = Object.freeze({}) as Readonly<Record<string, never>>;
 
 /** 以 computed 快取每筆可見物品是否支援找相似，避免無關重繪時逐列讀取快取 */
 const canFindSimilarById = computed(() => {
@@ -761,12 +764,12 @@ function resetAllFilters(): void {
             :seller="seller"
             :rates="rates"
             :currencies="state.currencies"
-            :marks="state.marks"
+            :marks="sellerMarksByAccount.get(seller.account) ?? EMPTY_RECORD"
             :picked-entries="sellerPickStateByAccount.get(seller.account)!.pickedEntries"
             :picked-total="sellerPickStateByAccount.get(seller.account)!.pickedTotal"
             :stash-regex-for="board.stashRegexForEntries"
             :is-picked="board.isPicked"
-            :travel-states="travelStates"
+            :travel-states="sellerTravelStatesByAccount.get(seller.account) ?? EMPTY_RECORD"
             :is-expanded="board.isExpanded"
             :expanded="board.isSellerExpanded(seller.account)"
             :card-snapshot="board.cardSnapshot"

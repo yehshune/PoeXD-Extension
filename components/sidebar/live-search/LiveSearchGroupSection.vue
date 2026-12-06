@@ -233,7 +233,9 @@
         :tooltip-side="tooltipSide"
         :boundary-anchor="boundaryAnchor"
         :is-preview-open="activeEntityKey === getPreviewEntityKey(item)"
-        :active-preview-data="activePreviewData"
+        :active-preview-data="
+          activeEntityKey === getPreviewEntityKey(item) ? activePreviewData : null
+        "
         :is-result-filterable="isItemResultFilterable(item, group)"
         :is-result-filter-target="isItemResultFilterTarget(item)"
         :result-count="getItemResultCount ? getItemResultCount(item) : 0"

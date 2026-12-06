@@ -159,6 +159,7 @@ export function createPobWorkspace<TAnchor = unknown>(
 
     list: {
       categories: session.buildCategories,
+      categoryOptions: session.categoryOptions,
       activeCategory: session.activeCategory,
       setActiveCategory: session.setActiveCategory,
       filteredGroups: session.filteredGroups,

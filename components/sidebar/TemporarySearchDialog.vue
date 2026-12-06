@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onUnmounted, useTemplateRef, type PropType } from 'vue';
+import {
+  shallowRef,
+  computed,
+  watch,
+  nextTick,
+  onUnmounted,
+  useTemplateRef,
+  type PropType,
+} from 'vue';
 import {
   Dialog,
   DialogContent,
@@ -21,19 +29,14 @@ import { FORM_INDICATOR_SPECS } from '@/lib/tokens';
 import { decodeTradeSearchUrl, extractQueryMetadata } from '@/utils/trade-url-codec';
 import { parseTradeSearchUrl, stripLiveSuffix } from '@/utils/trade-search-identity';
 import { loadTradeDictionaries } from '@/utils/trade-stat-dictionary';
-import { formatFolderPath } from '@/utils/bookmark-folder-tree';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
 import { resolveBatchEnableToast } from './live-search-presentation';
-import { useDebouncedRef } from './composables/useDebouncedSearch';
+import { useBookmarkPickerState } from './live-search/useBookmarkPickerState';
 import {
-  filterLiveSearchSourceGroups,
   formatLiveSearchDisplayLeague,
-  getLiveSearchGroupSubtreeItems,
   type LiveSearchSourceController,
-  type LiveSearchSourceGroup,
-  type LiveSearchSourceItem,
   type LiveSearchSourceSnapshot,
 } from '@/entrypoints/content/logic/live-search-sources';
 
@@ -53,20 +56,36 @@ const emit = defineEmits<{
   (e: 'success', sourceId?: string): void;
 }>();
 
-const activeMode = ref<'bookmarks' | 'url'>('url');
-const inputUrl = ref('');
-const inputName = ref('');
-const lastAutoName = ref('');
-const isNameManuallyEdited = ref(false);
-const isSubmitting = ref(false);
-const validationError = ref('');
+const activeMode = shallowRef<'bookmarks' | 'url'>('url');
+const inputUrl = shallowRef('');
+const inputName = shallowRef('');
+const lastAutoName = shallowRef('');
+const isNameManuallyEdited = shallowRef(false);
+const isSubmitting = shallowRef(false);
+const validationError = shallowRef('');
 const urlInputRef = useTemplateRef<InstanceType<typeof Input>>('urlInputRef');
 
-const sourceSnapshot = ref<Readonly<LiveSearchSourceSnapshot> | null>(null);
-const pickerSearchQuery = ref('');
-const debouncedPickerSearchQuery = useDebouncedRef(pickerSearchQuery);
-const selectedBookmarkIds = ref<Set<string>>(new Set());
-const collapsedPickerGroupIds = ref<Set<string>>(new Set());
+const sourceSnapshot = shallowRef<Readonly<LiveSearchSourceSnapshot> | null>(null);
+const {
+  pickerSearchQuery,
+  selectedBookmarkIds,
+  bookmarkGroups,
+  filteredBookmarkGroups,
+  isItemSelectable,
+  getItemBadge,
+  getGroupDisplayPath,
+  getGroupSelectableItems,
+  isGroupAllSelected,
+  isBookmarkSelected,
+  isDuplicateCanonicalSelected,
+  isBookmarkInSessionPaused,
+  isPickerGroupCollapsed,
+  togglePickerGroupCollapse,
+  toggleBookmarkSelection,
+  toggleGroupSelection,
+  collectDedupedSelectedIds,
+  resetPicker,
+} = useBookmarkPickerState(sourceSnapshot);
 let unsubSource: (() => void) | null = null;
 
 let isApplyingAutoName = false;
@@ -96,190 +115,10 @@ watch(
   { immediate: true },
 );
 
-const bookmarkGroups = computed<LiveSearchSourceGroup[]>(() => {
-  const raw = sourceSnapshot.value?.groups ?? [];
-  return raw.filter((g) => (g.kind ?? 'bookmark') === 'bookmark');
-});
-
-const filteredBookmarkGroups = computed<LiveSearchSourceGroup[]>(() => {
-  return filterLiveSearchSourceGroups(bookmarkGroups.value, {
-    query: debouncedPickerSearchQuery.value,
-    statusFilter: 'all',
-  }).filter((g) => (g.items?.length ?? 0) > 0);
-});
-
-const bookmarkItemById = computed<Map<string, LiveSearchSourceItem>>(() => {
-  const map = new Map<string, LiveSearchSourceItem>();
-  for (const group of bookmarkGroups.value) {
-    for (const item of group.items) {
-      map.set(item.id, item);
-    }
-  }
-  return map;
-});
-
-function getItemDedupKey(item: LiveSearchSourceItem): string {
-  return item.canonicalKey || item.url || item.id;
-}
-
-const selectedByCanonicalKey = computed<Map<string, string>>(() => {
-  const map = new Map<string, string>();
-  for (const id of selectedBookmarkIds.value) {
-    const item = bookmarkItemById.value.get(id);
-    if (item) {
-      map.set(getItemDedupKey(item), id);
-    }
-  }
-  return map;
-});
-
-function getGroupDisplayPath(group: LiveSearchSourceGroup): string {
-  return formatFolderPath(bookmarkGroups.value, group.id) || group.name;
-}
-
 const currentLeagueDisplay = computed(() => {
   const league = sourceSnapshot.value?.selectedLeague || 'Standard';
   return formatLiveSearchDisplayLeague(league);
 });
-
-function isBookmarkSelectable(item: LiveSearchSourceItem): boolean {
-  if (item.compatibility !== 'compatible') return false;
-  if (item.pending) return false;
-  const st = item.status;
-  if (st === 'connecting' || st === 'active' || st === 'reconnecting' || st === 'error') {
-    return false;
-  }
-  return true;
-}
-
-function isBookmarkSelected(id: string): boolean {
-  return selectedBookmarkIds.value.has(id);
-}
-
-function isDuplicateCanonicalSelected(item: LiveSearchSourceItem): boolean {
-  if (selectedBookmarkIds.value.has(item.id)) return false;
-  const selectedId = selectedByCanonicalKey.value.get(getItemDedupKey(item));
-  return Boolean(selectedId && selectedId !== item.id);
-}
-
-const sessionPausedCanonicalKeys = computed<Set<string>>(() => {
-  const keys = new Set<string>();
-  for (const item of sourceSnapshot.value?.sessionConnections ?? []) {
-    const st = item.status;
-    if (st !== 'connecting' && st !== 'active' && st !== 'reconnecting' && st !== 'error') {
-      keys.add(getItemDedupKey(item));
-    }
-  }
-  return keys;
-});
-
-function isBookmarkInSessionPaused(item: LiveSearchSourceItem): boolean {
-  return sessionPausedCanonicalKeys.value.has(getItemDedupKey(item));
-}
-
-function isPickerGroupCollapsed(groupId: string): boolean {
-  if (pickerSearchQuery.value.trim()) return false;
-  return collapsedPickerGroupIds.value.has(groupId);
-}
-
-function togglePickerGroupCollapse(groupId: string) {
-  const next = new Set(collapsedPickerGroupIds.value);
-  if (next.has(groupId)) {
-    next.delete(groupId);
-  } else {
-    next.add(groupId);
-  }
-  collapsedPickerGroupIds.value = next;
-}
-
-function toggleBookmarkSelection(item: LiveSearchSourceItem) {
-  if (!isBookmarkSelectable(item)) return;
-  const next = new Set(selectedBookmarkIds.value);
-  if (next.has(item.id)) {
-    next.delete(item.id);
-  } else {
-    const dedupKey = getItemDedupKey(item);
-    const existingDuplicateId = selectedByCanonicalKey.value.get(dedupKey);
-    if (existingDuplicateId && existingDuplicateId !== item.id) {
-      next.delete(existingDuplicateId);
-    }
-    next.add(item.id);
-  }
-  selectedBookmarkIds.value = next;
-}
-
-function getPickerItemBadge(item: LiveSearchSourceItem): string {
-  if (item.compatibility !== 'compatible') {
-    switch (item.compatibility) {
-      case 'wrong-version':
-        return t('liveSearch.primary.diffVersion');
-      case 'wrong-league':
-        return t('liveSearch.primary.diffLeague');
-      case 'invalid-url':
-        return t('liveSearch.primary.invalidUrl');
-      default:
-        return t('liveSearch.primary.diffVersion');
-    }
-  }
-  if (item.status === 'error') {
-    return t('liveSearch.primary.statusError');
-  }
-  return t('liveSearch.primary.statusActive');
-}
-
-function getGroupSelectableItems(groupId: string): LiveSearchSourceItem[] {
-  const group = bookmarkGroups.value.find((g) => g.id === groupId);
-  const raw = (group?.items ?? []).filter(isBookmarkSelectable);
-  const seenKeys = new Set<string>();
-  const deduped: LiveSearchSourceItem[] = [];
-  for (const item of raw) {
-    const key = getItemDedupKey(item);
-    if (seenKeys.has(key)) continue;
-    seenKeys.add(key);
-    deduped.push(item);
-  }
-  return deduped;
-}
-
-function isGroupAllSelected(groupId: string): boolean {
-  const selectable = getGroupSelectableItems(groupId);
-  if (selectable.length === 0) return false;
-  return selectable.every(
-    (item) =>
-      selectedBookmarkIds.value.has(item.id) ||
-      selectedByCanonicalKey.value.has(getItemDedupKey(item)),
-  );
-}
-
-function toggleGroupSelection(groupId: string) {
-  const selectable = getGroupSelectableItems(groupId);
-  if (selectable.length === 0) return;
-  const next = new Set(selectedBookmarkIds.value);
-  const allSelected = selectable.every(
-    (item) => next.has(item.id) || selectedByCanonicalKey.value.has(getItemDedupKey(item)),
-  );
-  if (allSelected) {
-    const groupAllItems = getLiveSearchGroupSubtreeItems(bookmarkGroups.value, groupId);
-    const groupKeys = new Set(selectable.map(getItemDedupKey));
-    for (const item of groupAllItems) {
-      next.delete(item.id);
-    }
-    for (const [key, selId] of selectedByCanonicalKey.value.entries()) {
-      if (groupKeys.has(key)) {
-        next.delete(selId);
-      }
-    }
-  } else {
-    const activeKeys = new Set<string>(selectedByCanonicalKey.value.keys());
-    for (const item of selectable) {
-      const key = getItemDedupKey(item);
-      if (activeKeys.has(key)) continue;
-      activeKeys.add(key);
-      next.add(item.id);
-    }
-  }
-  selectedBookmarkIds.value = next;
-}
 
 function resetForm() {
   autoNameSeq++;
@@ -291,9 +130,7 @@ function resetForm() {
   isNameManuallyEdited.value = false;
   validationError.value = '';
   isSubmitting.value = false;
-  pickerSearchQuery.value = '';
-  selectedBookmarkIds.value = new Set();
-  collapsedPickerGroupIds.value = new Set();
+  resetPicker();
   activeMode.value = bookmarkGroups.value.some((g) => g.items.length > 0) ? 'bookmarks' : 'url';
 }
 
@@ -459,15 +296,7 @@ async function handleEnableSelectedBookmarks() {
   isSubmitting.value = true;
   validationError.value = '';
   try {
-    const seenKeys = new Set<string>();
-    const ids: string[] = [];
-    for (const id of selectedBookmarkIds.value) {
-      const item = bookmarkItemById.value.get(id);
-      const key = item ? getItemDedupKey(item) : id;
-      if (seenKeys.has(key)) continue;
-      seenKeys.add(key);
-      ids.push(id);
-    }
+    const ids = collectDedupedSelectedIds();
     const outcome = await sourceCtrl.enableMany(ids);
     const toast = resolveBatchEnableToast(outcome);
     dispatchPoeEvent('poexd-toast', {
@@ -686,11 +515,11 @@ onUnmounted(() => {
                       :data-test="`picker-bookmark-${item.id}`"
                       class="shrink-0 w-full min-h-[var(--control-height-sm,28px)] flex items-center justify-between gap-[var(--pxd-space-sm)] py-[var(--pxd-bookmark-row-padding-y)] px-[var(--pxd-space-xs)] rounded-sm text-left transition-colors"
                       :class="
-                        isBookmarkSelectable(item)
+                        isItemSelectable(item.id)
                           ? 'hover:bg-muted/50 cursor-pointer'
                           : 'opacity-55 cursor-not-allowed'
                       "
-                      :disabled="!isBookmarkSelectable(item)"
+                      :disabled="!isItemSelectable(item.id)"
                       @click="toggleBookmarkSelection(item)"
                     >
                       <div class="flex items-center gap-[var(--pxd-space-sm)] min-w-0 flex-1">
@@ -719,10 +548,10 @@ onUnmounted(() => {
                         </span>
                       </div>
                       <span
-                        v-if="!isBookmarkSelectable(item)"
+                        v-if="!isItemSelectable(item.id)"
                         class="shrink-0 text-[length:var(--pxd-font-micro)] text-status-success font-medium"
                       >
-                        {{ getPickerItemBadge(item) }}
+                        {{ getItemBadge(item.id) }}
                       </span>
                       <span
                         v-else-if="isDuplicateCanonicalSelected(item)"

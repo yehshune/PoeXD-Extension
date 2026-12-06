@@ -2,13 +2,13 @@
  * PoB 購物清單的狀態：多份 build 並存，各自記住選用的套裝、已完成與已移除的項目，以及從
  * 搜尋結果擷取的圖片。代碼與進度都存在本機。
  */
-import { computed, shallowRef, ref, type ComputedRef, type Ref } from 'vue';
+import { computed, shallowRef, type ComputedRef, type Ref } from 'vue';
 import {
   findAscendancyFolderIcon,
   isDefaultAscendancyBuildName,
   localizeAscendancyOrClassName,
 } from '@/utils/folder-icons';
-import { getActiveDisplayLocale, t, type I18nKey } from '@/utils/i18n';
+import { getActiveDisplayLocale, getActiveUiLocale, t, type I18nKey } from '@/utils/i18n';
 import { PobBuildError, type PobBuild } from '@/utils/pob-build';
 import { PobBuildCodeError } from '@/utils/pob-build-code';
 import type { PobShareFetchError, PobShareFetchOutcome } from '@/utils/pob-share-fetch';
@@ -278,9 +278,10 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
   const visceraMods = shallowRef<VisceraModIndex | undefined>(undefined);
   const modTranslator = shallowRef<ModLineTranslator | undefined>(undefined);
   const displayNames = shallowRef<TradeNameCatalog | undefined>(undefined);
-  const errorKey = ref<I18nKey | null>(null);
-  const isBusy = ref(false);
+  const errorKey = shallowRef<I18nKey | null>(null);
+  const isBusy = shallowRef(false);
   const itemArt = shallowRef<ItemArtData | undefined>(undefined);
+  const searchUrlCache = new WeakMap<object, { origin: string; league: string; url: string }>();
   /** 這個分頁送出、尚未寫完的變更數；有未完成的寫入時，先不拿本機資料覆蓋畫面 */
   let pendingWrites = 0;
   let resyncRequested = false;
@@ -288,9 +289,10 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
   let syncGeneration = 0;
   let disposed = false;
 
-  /** 以目前載入的對照資料建立畫面投影；在 computed 內呼叫時會追蹤這些資料 */
-  const view = (): PobBuildView =>
-    createPobBuildView({
+  /** 以目前載入的對照資料與 UI 語系快取畫面投影，內含 WeakMap 避免單份 build 異動時重算其他 build */
+  const activeView = computed<PobBuildView>(() => {
+    void getActiveUiLocale();
+    return createPobBuildView({
       version,
       catalog: catalog.value,
       matcher: matcher.value,
@@ -299,6 +301,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
       displayNames: displayNames.value,
       itemArt: itemArt.value,
     });
+  });
 
   /**
    * 名稱資料必要（載不到就無法搜尋）。詞綴對應與翻譯載不到時仍可用，只是稀有裝少了詞綴條件、
@@ -499,9 +502,13 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
     const league = reportNoLeague ? requireLeague() : getLeague();
     if (!league) return undefined;
     const origin = navigation.readLocation().origin;
-    return override
-      ? buildTradeCodeUrl({ origin, version, league, code: override })
-      : buildTradeSearchUrl({ origin, version, league, query: entry.query! });
+    if (override) return buildTradeCodeUrl({ origin, version, league, code: override });
+    const query = entry.query!;
+    const cached = searchUrlCache.get(query);
+    if (cached && cached.origin === origin && cached.league === league) return cached.url;
+    const url = buildTradeSearchUrl({ origin, version, league, query });
+    searchUrlCache.set(query, { origin, league, url });
+    return url;
   };
 
   const updateOverrides = (
@@ -592,9 +599,27 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
 
   const unsubscribeStore = store.subscribe(() => void syncFromStore());
 
+  const persistBookmark = async (
+    groupId: string,
+    entry: ShoppingEntry,
+    url: string,
+  ): Promise<boolean> => {
+    const icon = activeView.value.coverOf(entry);
+    const result = await bookmarks
+      .add({ groupId, name: entry.label, url, ...(icon ? { coverImageUrl: icon } : {}) })
+      .catch(() => ({ ok: false as const }));
+    feedback.toast(
+      result.ok
+        ? t('pobBuild.toast.bookmarkAdded', { name: result.name })
+        : t('pobBuild.toast.bookmarkFailed'),
+      result.ok ? 'default' : 'error',
+    );
+    return result.ok;
+  };
+
   return {
     builds: computed(() => {
-      const { toView } = view();
+      const { toView } = activeView.value;
       return sessions.value.map(toView);
     }),
     errorKey,
@@ -694,7 +719,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
         const compactCode = await resolveInputCode(code);
         const build = await decodeBuild(compactCode);
         await ensureData();
-        const keep = view().allKeysOf(build);
+        const keep = activeView.value.allKeysOf(build);
         const prune = (source: {
           done: Iterable<string>;
           removed: Iterable<string>;
@@ -708,11 +733,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
         });
         // 以本機最新的進度裁剪（其他分頁可能剛勾完成），畫面也用同一份結果
         let patch = prune(session);
-        const before = new Set(
-          view()
-            .entriesOf(session)
-            .map((entry) => entry.key),
-        );
+        const before = new Set(activeView.value.entriesOf(session).map((entry) => entry.key));
         const next = await withPendingWrite(async () => {
           const replaced = await store.replaceCode(buildId, compactCode, (current) => {
             patch = prune(current);
@@ -735,9 +756,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
           return updated;
         });
         if (!next) return false;
-        const after = view()
-          .entriesOf(next)
-          .map((entry) => entry.key);
+        const after = activeView.value.entriesOf(next).map((entry) => entry.key);
         feedback.toast(
           t('pobBuild.updateCode.summary', {
             kept: after.filter((key) => before.has(key) && next.done.has(key)).length,
@@ -806,11 +825,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
     restoreRemoved(buildId) {
       const session = find(buildId);
       if (!session) return;
-      const current = new Set(
-        view()
-          .entriesOf(session)
-          .map((entry) => entry.key),
-      );
+      const current = new Set(activeView.value.entriesOf(session).map((entry) => entry.key));
       const keepRemoved = (source: Iterable<string>) =>
         [...source].filter((key) => !current.has(key));
       update(buildId, { removed: new Set(keepRemoved(session.removed)) }, (stored) => ({
@@ -821,9 +836,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
       const session = find(buildId);
       if (!session) return;
       updateSelection(buildId, key, () => selection ?? {});
-      const entry = view()
-        .entriesOf(session)
-        .find((item) => item.key === key);
+      const entry = activeView.value.entriesOf(session).find((item) => item.key === key);
       if (entry) {
         const label = displayNames.value?.toTradeName(entry.englishName) ?? entry.label;
         feedback.toast(t('pobBuild.toast.selectionSaved', { name: label }));
@@ -859,7 +872,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
       const session = find(buildId);
       if (!url || !session) return false;
       const name = `${session.name} · ${entry.label}`;
-      const icon = view().coverOf(entry);
+      const icon = activeView.value.coverOf(entry);
       try {
         const response = await sources.enqueueLiveSearch({
           gameVersion: version,
@@ -895,18 +908,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
     },
     async addToBookmarks(buildId, entry, groupId) {
       const url = await resolveCodeUrl(buildId, entry);
-      if (!url) return false;
-      const icon = view().coverOf(entry);
-      const result = await bookmarks
-        .add({ groupId, name: entry.label, url, ...(icon ? { coverImageUrl: icon } : {}) })
-        .catch(() => ({ ok: false as const }));
-      feedback.toast(
-        result.ok
-          ? t('pobBuild.toast.bookmarkAdded', { name: result.name })
-          : t('pobBuild.toast.bookmarkFailed'),
-        result.ok ? 'default' : 'error',
-      );
-      return result.ok;
+      return url ? persistBookmark(groupId, entry, url) : false;
     },
     async addToNewBuildFolder(buildId, entry) {
       const session = find(buildId);
@@ -928,22 +930,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
         feedback.toast(t('pobBuild.toast.bookmarkFailed'), 'error');
         return false;
       }
-      const cover = view().coverOf(entry);
-      const result = await bookmarks
-        .add({
-          groupId: created.folder.id,
-          name: entry.label,
-          url,
-          ...(cover ? { coverImageUrl: cover } : {}),
-        })
-        .catch(() => ({ ok: false as const }));
-      feedback.toast(
-        result.ok
-          ? t('pobBuild.toast.bookmarkAdded', { name: result.name })
-          : t('pobBuild.toast.bookmarkFailed'),
-        result.ok ? 'default' : 'error',
-      );
-      return result.ok;
+      return persistBookmark(created.folder.id, entry, url);
     },
     onEntriesInvalidated(listener) {
       invalidationListeners.add(listener);

@@ -12,7 +12,7 @@
         'relative flex items-center justify-between gap-[var(--pxd-space-sm)] cursor-pointer select-none border-0 border-solid border-l-2 border-l-primary bg-card hover:bg-muted/50 has-[[data-state=open]]:bg-muted/50 py-[var(--pxd-bookmark-folder-header-padding-y)] px-[var(--pxd-space-lg)]',
         isBodyVisible ? 'rounded-t-md border-b border-border' : 'rounded-md',
         {
-          collapsed: tree.isGroupCollapsed(node.folder.id),
+          collapsed: isCollapsed,
         },
       ]"
       @click="tree.toggleGroupCollapse(node.folder.id)"
@@ -29,8 +29,7 @@
             type="button"
             class="folder-icon-trigger relative flex items-center justify-center shrink-0 rounded px-1 py-0.5 -mx-1 -my-0.5 hover:bg-muted/80 hover:ring-1 hover:ring-border focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary transition-[background-color,box-shadow] cursor-pointer"
             :class="{
-              'bg-primary/10 ring-1 ring-dashed ring-primary/70 gap-1':
-                editing.editingGroupId.value === node.folder.id,
+              'bg-primary/10 ring-1 ring-dashed ring-primary/70 gap-1': isEditingGroup,
             }"
             :title="t('bookmark.folderIcon.changeTitle')"
             @mousedown.prevent
@@ -38,13 +37,13 @@
           >
             <FolderIcon :icon="node.folder.icon" :color="node.folder.color" :open="!isCollapsed" />
             <Palette
-              v-if="editing.editingGroupId.value === node.folder.id"
+              v-if="isEditingGroup"
               class="size-[var(--checkbox-indicator-size,12px)] shrink-0 text-primary"
             />
           </button>
         </FolderIconPicker>
 
-        <template v-if="editing.editingGroupId.value === node.folder.id">
+        <template v-if="isEditingGroup">
           <Input
             v-model="editing.editingGroupName.value"
             v-focus
@@ -70,7 +69,7 @@
       </div>
 
       <div
-        v-if="editing.editingGroupId.value !== node.folder.id"
+        v-if="!isEditingGroup"
         class="group-actions -my-[var(--pxd-bookmark-folder-header-padding-y)] hidden shrink-0 items-center gap-[var(--pxd-space-sm)] group-hover:flex group-has-[[data-state=open]]:flex"
       >
         <!-- 拖曳排序把手（隨懸停動作列一併浮現，不佔用左側圖示對齊空間） -->
@@ -129,16 +128,13 @@
               </DropdownMenuItem>
 
               <DropdownMenuItem
-                v-if="tree.hasSubtreeFolders(node.folder.id)"
+                v-if="hasSubtreeFolders"
                 @click="tree.toggleSubtreeCollapse(node.folder.id)"
               >
-                <FolderOpen
-                  v-if="tree.isSubtreeAllCollapsed(node.folder.id)"
-                  class="text-muted-foreground"
-                />
+                <FolderOpen v-if="isSubtreeAllCollapsed" class="text-muted-foreground" />
                 <FolderClosed v-else class="text-muted-foreground" />
                 {{
-                  tree.isSubtreeAllCollapsed(node.folder.id)
+                  isSubtreeAllCollapsed
                     ? t('bookmark.action.expandAllSubfolders')
                     : t('bookmark.action.collapseAllSubfolders')
                 }}
@@ -295,7 +291,7 @@
 
     <!-- 資料夾內容（僅包含內部直接書籤，子資料夾改為外部同層平鋪視覺樹） -->
     <div
-      v-if="!tree.isGroupCollapsed(node.folder.id)"
+      v-if="!isCollapsed"
       v-show="isBodyVisible"
       class="group-body rounded-b-md pr-[var(--pxd-space-sm)] pl-[var(--pxd-space-lg)] bg-card"
       :class="[
@@ -345,7 +341,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, inject, computed, ref, type PropType } from 'vue';
+import { defineComponent, inject, computed, shallowRef, type PropType } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -388,7 +384,10 @@ import {
   BOOKMARK_PANE_CONTEXT_KEY,
   getFlattenedFolderTree,
   getFolderItemIndentLevel,
+  type FlattenedFolderTarget,
 } from './bookmark-tree';
+
+const EMPTY_MOVE_TARGETS: readonly FlattenedFolderTarget[] = Object.freeze([]);
 
 export default defineComponent({
   name: 'BookmarkFolderNode',
@@ -455,9 +454,19 @@ export default defineComponent({
       set: (open) => menus.setGroupMenuOpen(props.node.folder.id, open),
     });
 
+    const isEditingGroup = computed(() => editing.editingGroupId.value === props.node.folder.id);
+
     const directBookmarks = computed(() => tree.getFilteredGroupBookmarks(props.node.folder.id));
 
     const isCollapsed = computed(() => tree.isGroupCollapsed(props.node.folder.id));
+
+    const hasSubtreeFolders = computed(
+      () => isGroupMenuOpen.value && tree.hasSubtreeFolders(props.node.folder.id),
+    );
+
+    const isSubtreeAllCollapsed = computed(
+      () => hasSubtreeFolders.value && tree.isSubtreeAllCollapsed(props.node.folder.id),
+    );
 
     const hasChildFolders = computed(() =>
       tree.groups.value.some((g) => g.parentId === props.node.folder.id),
@@ -491,7 +500,7 @@ export default defineComponent({
     const isDraggingBookmark = computed(() => tree.isDraggingBookmark.value);
 
     const isBodyVisible = computed(() => {
-      if (tree.isGroupCollapsed(props.node.folder.id)) return false;
+      if (isCollapsed.value) return false;
       if (isParentWithoutBookmarks.value) {
         return isDraggingBookmark.value;
       }
@@ -503,10 +512,12 @@ export default defineComponent({
       return marginLeft ? { marginLeft } : undefined;
     });
 
-    const isMoveFolderSubMenu = ref(false);
+    const isMoveFolderSubMenu = shallowRef(false);
 
     const eligibleMoveTargetFolders = computed(() =>
-      getFlattenedFolderTree(tree.groups.value, props.node.folder.id),
+      isGroupMenuOpen.value
+        ? getFlattenedFolderTree(tree.groups.value, props.node.folder.id)
+        : EMPTY_MOVE_TARGETS,
     );
 
     const handleMoveFolder = (targetFolderId: string) => {
@@ -518,7 +529,7 @@ export default defineComponent({
       void actions.moveFolder(props.node.folder.id, targetFolderId);
     };
 
-    const isIconPickerOpen = ref(false);
+    const isIconPickerOpen = shallowRef(false);
 
     const handleSelectFolderAppearance = (appearance: { icon?: string; color?: string }) => {
       void actions.setFolderAppearance(props.node.folder.id, appearance);
@@ -550,6 +561,9 @@ export default defineComponent({
       handleRenameEnter,
       handleRenameEscape,
       isGroupMenuOpen,
+      isEditingGroup,
+      hasSubtreeFolders,
+      isSubtreeAllCollapsed,
       isIconPickerOpen,
       handleSelectFolderAppearance,
       openIconPickerFromMenu,

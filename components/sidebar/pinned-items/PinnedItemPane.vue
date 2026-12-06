@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 import {
   ArrowUpDown,
   Check,
@@ -81,12 +81,12 @@ const {
 } = usePinnedItems();
 
 const sidebarPosition = computed(() => props.sidebarPosition ?? 'left');
-const listRef = ref<HTMLElement | null>(null);
-const isClearMenuOpen = ref(false);
-const isSortMenuOpen = ref(false);
-const sortMode = ref<PinnedSortMode>('custom');
-const isSearchVisible = ref(false);
-const searchQuery = ref('');
+const listRef = useTemplateRef<HTMLElement>('listRef');
+const isClearMenuOpen = shallowRef(false);
+const isSortMenuOpen = shallowRef(false);
+const sortMode = shallowRef<PinnedSortMode>('custom');
+const isSearchVisible = shallowRef(false);
+const searchQuery = shallowRef('');
 const debouncedSearchQuery = useDebouncedRef(searchQuery);
 const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInputRef');
 
@@ -97,7 +97,7 @@ const filteredItems = computed(() => {
 /** 已售出的釘選集中在清單底部的「已售出」區塊，不參與拖曳排序 */
 const activeItems = computed(() => filteredItems.value.filter((item) => !isSold(item)));
 const soldItems = computed(() => filteredItems.value.filter((item) => isSold(item)));
-const isSoldGroupOpen = ref(true);
+const isSoldGroupOpen = shallowRef(true);
 /** 搜尋中或非自訂排序時停用拖曳，避免錯位或與排序規則衝突。 */
 const canDrag = computed(() => searchQuery.value.trim() === '' && sortMode.value === 'custom');
 
@@ -149,7 +149,7 @@ const { setTrashZoneRef, isDragging, isOverTrash, trashStyle } = useSortableTras
 });
 
 // 名稱以 `.item-popup__header-line` 標記，市集漢化會像結果列一樣翻譯（清單本身沒有 `poexd*` class）
-const soldListRef = ref<HTMLElement | null>(null);
+const soldListRef = useTemplateRef<HTMLElement>('soldListRef');
 watch([listRef, soldListRef], (lists) => {
   for (const list of lists) {
     if (list) requestResultTranslation(list);
@@ -160,7 +160,7 @@ watch([listRef, soldListRef], (lists) => {
  * 收合時是一行精簡列（圖示、名稱、價格），展開後保留上方列（隱藏原始小圖示，控制按鍵維持在右上角 hover）並在下方顯示細節與官方卡片快照。
  * 展開狀態是這次瀏覽的暫時狀態，不保存。拖曳由 Sortable 判斷：按住移動才算拖曳，單純點擊會展開。
  */
-const expandedIds = ref<ReadonlySet<string>>(new Set());
+const expandedIds = shallowRef<ReadonlySet<string>>(new Set());
 
 function isExpanded(item: PinnedItemSnapshot): boolean {
   return expandedIds.value.has(item.id);
@@ -187,14 +187,13 @@ function toggleExpandAll(): void {
   expandedIds.value = new Set(filteredItems.value.map((item) => item.id));
 }
 
-/** 聯盟與目前不同（或勾選顯示所有聯盟）時，在灰色資訊附上聯盟 */
-function showLeagueOf(item: PinnedItemSnapshot): boolean {
-  return showAllLeagues.value || !currentLeague || !isSameLeague(item.league, currentLeague);
-}
-
-/** 伺服器與目前不同時才顯示 */
-function realmLabelOf(item: PinnedItemSnapshot): string | undefined {
-  return sameRealm(item) ? undefined : t(getTradeRealm(item.realm).labelKey);
+interface PinnedRowMeta {
+  readonly sameRealm: boolean;
+  readonly canCopyPob: boolean;
+  readonly hasSource: boolean;
+  readonly showLeague: boolean;
+  readonly realmLabel: string | undefined;
+  readonly canFindSimilar: boolean;
 }
 
 const SORT_LABEL_KEYS: Record<
@@ -210,27 +209,48 @@ const SORT_LABEL_KEYS: Record<
   'price-desc': 'pinnedItem.sort.priceDesc',
 };
 
-function priceComparisonOf(item: PinnedItemSnapshot): PinnedPriceComparison | undefined {
-  if (!enablePriceComparison.value) return undefined;
-  return resolvePinnedPriceComparison(item, version, currencyRates.value, getActiveUiLocale(), t);
-}
+/** 預先計算每筆可見釘選的靜態列屬性，避免展開／開啟選單等重繪時逐列重算。 */
+const rowMetaById = computed<ReadonlyMap<string, PinnedRowMeta>>(() => {
+  const map = new Map<string, PinnedRowMeta>();
+  const showAll = showAllLeagues.value;
+  for (const item of visibleItems.value) {
+    const isSameRealm = sameRealm(item);
+    map.set(item.id, {
+      sameRealm: isSameRealm,
+      canCopyPob: canCopyPob(item),
+      hasSource: Boolean(sourceUrl(item)),
+      showLeague: showAll || !currentLeague || !isSameLeague(item.league, currentLeague),
+      realmLabel: isSameRealm ? undefined : t(getTradeRealm(item.realm).labelKey),
+      canFindSimilar: isSameRealm && canFindSimilar(item.item, item.gameVersion),
+    });
+  }
+  return map;
+});
 
-/** 作用中與已售出兩份清單共用的列屬性 */
-function rowBindings(item: PinnedItemSnapshot) {
-  return {
-    item,
-    expanded: isExpanded(item),
-    sold: isSold(item),
-    state: states.value[item.id],
-    sameRealm: sameRealm(item),
-    canCopyPob: canCopyPob(item),
-    hasSource: !!sourceUrl(item),
-    showLeague: showLeagueOf(item),
-    realmLabel: realmLabelOf(item),
-    priceComparison: priceComparisonOf(item),
-    canFindSimilar: sameRealm(item) && canFindSimilar(item.item, item.gameVersion),
-  };
-}
+/** 依可見清單與匯率快取換算結果，以 Vue 3.5 previous 值保持穩定參考且維持 computed 純淨。 */
+const priceComparisonById = computed<ReadonlyMap<string, PinnedPriceComparison | undefined>>(
+  (previous) => {
+    const map = new Map<string, PinnedPriceComparison | undefined>();
+    if (!enablePriceComparison.value) return map;
+    const rates = currencyRates.value;
+    const locale = getActiveUiLocale();
+    for (const item of visibleItems.value) {
+      const next = resolvePinnedPriceComparison(item, version, rates, locale, t);
+      const prior = previous?.get(item.id);
+      const stable =
+        next &&
+        prior &&
+        prior.amount === next.amount &&
+        prior.icon === next.icon &&
+        prior.currencyName === next.currencyName &&
+        prior.tooltip === next.tooltip
+          ? prior
+          : next;
+      map.set(item.id, stable);
+    }
+    return map;
+  },
+);
 </script>
 
 <template>
@@ -419,7 +439,17 @@ function rowBindings(item: PinnedItemSnapshot) {
           <PinnedItemRow
             v-for="item in activeItems"
             :key="item.id"
-            v-bind="rowBindings(item)"
+            :item="item"
+            :expanded="isExpanded(item)"
+            :sold="false"
+            :state="states[item.id]"
+            :same-realm="rowMetaById.get(item.id)!.sameRealm"
+            :can-copy-pob="rowMetaById.get(item.id)!.canCopyPob"
+            :has-source="rowMetaById.get(item.id)!.hasSource"
+            :show-league="rowMetaById.get(item.id)!.showLeague"
+            :realm-label="rowMetaById.get(item.id)!.realmLabel"
+            :price-comparison="priceComparisonById.get(item.id)"
+            :can-find-similar="rowMetaById.get(item.id)!.canFindSimilar"
             :draggable="canDrag"
             @toggle="toggleExpanded(item)"
             @travel="travel(item)"
@@ -465,7 +495,17 @@ function rowBindings(item: PinnedItemSnapshot) {
             <PinnedItemRow
               v-for="item in soldItems"
               :key="item.id"
-              v-bind="rowBindings(item)"
+              :item="item"
+              :expanded="isExpanded(item)"
+              :sold="true"
+              :state="states[item.id]"
+              :same-realm="rowMetaById.get(item.id)!.sameRealm"
+              :can-copy-pob="rowMetaById.get(item.id)!.canCopyPob"
+              :has-source="rowMetaById.get(item.id)!.hasSource"
+              :show-league="rowMetaById.get(item.id)!.showLeague"
+              :realm-label="rowMetaById.get(item.id)!.realmLabel"
+              :price-comparison="priceComparisonById.get(item.id)"
+              :can-find-similar="rowMetaById.get(item.id)!.canFindSimilar"
               :draggable="false"
               @toggle="toggleExpanded(item)"
               @travel="travel(item)"

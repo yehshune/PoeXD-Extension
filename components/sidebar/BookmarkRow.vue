@@ -187,11 +187,11 @@
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent class="w-[var(--pxd-cover-picker-width,272px)] p-1.5">
                 <div
-                  v-if="actions.getResultImagesForBookmark(bm).length > 0"
+                  v-if="coverImageCandidates.length > 0"
                   class="cover-image-grid grid grid-cols-4 gap-[var(--pxd-space-sm)] max-h-[min(var(--pxd-cover-picker-max-height,240px),var(--reka-dropdown-menu-content-available-height,calc(100vh-32px)))] p-[var(--pxd-space-sm)] overflow-y-auto pxd-scrollbar"
                 >
                   <DropdownMenuItem
-                    v-for="imageUrl in actions.getResultImagesForBookmark(bm)"
+                    v-for="imageUrl in coverImageCandidates"
                     :key="imageUrl"
                     class="cover-image-option w-full max-w-[var(--pxd-cover-picker-item-size,56px)] aspect-square min-h-0 h-auto p-0.5 justify-center"
                     :selected="bm.coverImageUrl === imageUrl"
@@ -280,7 +280,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, inject, computed, ref, type PropType } from 'vue';
+import { defineComponent, inject, computed, shallowRef, type PropType } from 'vue';
 import { IDLE_ROW_CLASS, SELECTED_ROW_CLASS } from './row-state-classes';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -321,7 +321,11 @@ import {
   BOOKMARK_PANE_CONTEXT_KEY,
   getFlattenedFolderTree,
   getFolderItemIndentLevel,
+  type FlattenedFolderTarget,
 } from './bookmark-tree';
+
+const EMPTY_COVER_IMAGES: readonly string[] = Object.freeze([]);
+const EMPTY_MOVE_TARGETS: readonly FlattenedFolderTarget[] = Object.freeze([]);
 
 /**
  * 單一書籤列。
@@ -392,7 +396,7 @@ export default defineComponent({
       return getTradeSearchLeagueLabel(props.bookmark.canonicalUrl ?? props.bookmark.url) ?? '';
     });
     const isPreviewActive = computed(() => preview.activeBookmarkId.value === props.bookmark.id);
-    const actionsActivated = ref(false);
+    const actionsActivated = shallowRef(false);
 
     // 短路順序刻意讓尚未互動的列不追蹤 isDragging，拖曳開始時不會連帶重繪全部書籤列。
     const showActions = computed(
@@ -400,7 +404,14 @@ export default defineComponent({
         (actionsActivated.value || isMenuOpen.value) && !isEditing.value && !tree.isDragging.value,
     );
 
-    const moveTargetFolders = computed(() => getFlattenedFolderTree(tree.groups.value));
+    const coverImageCandidates = computed<readonly string[]>(() => {
+      if (!isMenuOpen.value || !menus.isCoverSubMenu.value) return EMPTY_COVER_IMAGES;
+      return actions.getResultImagesForBookmark(props.bookmark);
+    });
+
+    const moveTargetFolders = computed(() =>
+      isMenuOpen.value ? getFlattenedFolderTree(tree.groups.value) : EMPTY_MOVE_TARGETS,
+    );
 
     const activateActions = () => {
       actionsActivated.value = true;
@@ -435,6 +446,7 @@ export default defineComponent({
       pinnedLeagueLabel,
       isPreviewActive,
       showActions,
+      coverImageCandidates,
       moveTargetFolders,
       activateActions,
       handlePrimaryClick,

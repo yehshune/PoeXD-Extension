@@ -1,3 +1,4 @@
+import { t } from '@/utils/i18n';
 import { decodeRepeatedly, parseTradePath, type PoeVersion } from '@/utils/trade-context';
 import {
   isLegacyTradeSearchUrl,
@@ -17,6 +18,140 @@ export type HistoryTimeGroupKey = 'today' | 'yesterday' | 'last7Days' | 'older';
 export interface HistoryTimeGroup {
   key: HistoryTimeGroupKey;
   entries: HistoryEntry[];
+}
+
+export interface HistoryUrlMeta {
+  readonly isLive: boolean;
+  readonly isLegacy: boolean;
+  readonly league: string | null;
+  readonly cleanUrl: string;
+  readonly identity: ReturnType<typeof parseTradeSearchUrl>;
+}
+
+/** 一次解析單一歷史網址的常用屬性（是否 live、是否舊格式、所屬聯盟、正規化網址與搜尋身分），供外層快取重用。 */
+export function parseHistoryUrlMeta(urlValue: string): HistoryUrlMeta {
+  const cleanUrl = stripLiveSuffix(urlValue);
+  return {
+    isLive: isLiveTradeSearchUrl(urlValue),
+    isLegacy: isLegacyTradeSearchUrl(urlValue),
+    league: extractTradeLeagueFromUrl(urlValue),
+    cleanUrl,
+    identity: parseTradeSearchUrl(cleanUrl),
+  };
+}
+
+/** 由預先解析好的歷史網址聯盟與目前頁面聯盟決定是否顯示跨聯盟徽章。 */
+export function resolveOtherLeagueLabel(
+  entryLeague: string | null,
+  currentLeague?: string | null,
+): string | null {
+  const activeLeague = currentLeague?.trim().replace(/\s+/g, ' ');
+  if (!entryLeague || !activeLeague) return null;
+  if (entryLeague.toLowerCase() === activeLeague.toLowerCase()) return null;
+  return entryLeague;
+}
+
+/** 以已解析的目前頁面身分比對歷史項目是否為目前頁面，避免每列重複解析網址。 */
+export function matchesCurrentHistoryPage(
+  meta: HistoryUrlMeta,
+  currentCleanUrl: string,
+  currentIdentity: ReturnType<typeof parseTradeSearchUrl>,
+): boolean {
+  if (!meta.cleanUrl || !currentCleanUrl) return false;
+  if (meta.identity && currentIdentity) {
+    return (
+      meta.identity.gameVersion === currentIdentity.gameVersion &&
+      meta.identity.league === currentIdentity.league &&
+      meta.identity.searchId === currentIdentity.searchId
+    );
+  }
+  return meta.cleanUrl === currentCleanUrl;
+}
+
+export interface HistoryRowView {
+  readonly entry: HistoryEntry;
+  readonly name: string;
+  readonly criteriaHint: string;
+  readonly isCurrent: boolean;
+  readonly isLive: boolean;
+  readonly isLegacy: boolean;
+  readonly otherLeague: string | null;
+  readonly formattedTime: string;
+  readonly bookmarked: boolean;
+}
+
+export interface HistoryRowGroupView {
+  readonly key: HistoryTimeGroupKey;
+  readonly rows: readonly HistoryRowView[];
+}
+
+/** 格式化歷史紀錄時間戳記為相對或精簡時間 */
+export function formatHistoryTimestamp(
+  timestamp?: number | string,
+  nowMs: number = Date.now(),
+): string {
+  if (!timestamp) return '';
+  try {
+    const date = new Date(timestamp);
+    const diffMs = nowMs - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+
+    if (diffMins < 1) return t('tools.time.justNow');
+    if (diffMins < 60) return t('tools.time.minutesAgo', { count: diffMins });
+    const diffHours = Math.floor(diffMins / 60);
+    if (diffHours < 24) return t('tools.time.hoursAgo', { count: diffHours });
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays < 7) return t('tools.time.daysAgo', { count: diffDays });
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    const hh = String(date.getHours()).padStart(2, '0');
+    const mm = String(date.getMinutes()).padStart(2, '0');
+    return `${m}-${d} ${hh}:${mm}`;
+  } catch {
+    return '';
+  }
+}
+
+export function buildGroupedHistoryViews(input: {
+  groups: readonly HistoryTimeGroup[];
+  getUrlMeta: (url: string) => HistoryUrlMeta;
+  matchedById: ReadonlyMap<string, { name: string } | undefined>;
+  disambiguationIds: ReadonlySet<string>;
+  criteriaHintByUrl: Readonly<Record<string, string>>;
+  currentPageMeta: HistoryUrlMeta;
+  nowMs?: number;
+}): HistoryRowGroupView[] {
+  const {
+    groups,
+    getUrlMeta,
+    matchedById,
+    disambiguationIds,
+    criteriaHintByUrl,
+    currentPageMeta,
+    nowMs = Date.now(),
+  } = input;
+  return groups.map((group) => ({
+    key: group.key,
+    rows: group.entries.map((entry) => {
+      const meta = getUrlMeta(entry.url);
+      const matched = matchedById.get(entry.id);
+      return {
+        entry,
+        name: matched ? matched.name : entry.name,
+        criteriaHint: disambiguationIds.has(entry.id) ? (criteriaHintByUrl[entry.url] ?? '') : '',
+        isCurrent: matchesCurrentHistoryPage(
+          meta,
+          currentPageMeta.cleanUrl,
+          currentPageMeta.identity,
+        ),
+        isLive: meta.isLive,
+        isLegacy: meta.isLegacy,
+        otherLeague: resolveOtherLeagueLabel(meta.league, currentPageMeta.league),
+        formattedTime: formatHistoryTimestamp(entry.visitedAt, nowMs),
+        bookmarked: Boolean(matched),
+      };
+    }),
+  }));
 }
 
 export function isLiveTradeSearchUrl(urlValue: string): boolean {

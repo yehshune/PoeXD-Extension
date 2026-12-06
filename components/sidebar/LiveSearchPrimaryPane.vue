@@ -274,11 +274,11 @@
                 :has-stopped-sources="hasStoppedSourcesInGroup(group.id)"
                 :is-batch-running="isBatchRunning"
                 :is-group-menu-open="activeGroupMenuId === group.id"
-                :active-item-menu-id="activeItemMenuId"
+                :active-item-menu-id="activeItemMenuGroupId === group.id ? activeItemMenuId : null"
                 :tooltip-side="tooltipSide"
                 :boundary-anchor="paneRootRef"
-                :active-entity-key="activeEntityKey"
-                :active-preview-data="activePreviewData"
+                :active-entity-key="activePreviewGroupId === group.id ? activeEntityKey : null"
+                :active-preview-data="activePreviewGroupId === group.id ? activePreviewData : null"
                 :is-item-result-filterable="isResultFilterable"
                 :is-item-result-filter-target="isResultFilterTarget"
                 :get-item-result-count="getItemResultCount"
@@ -441,13 +441,8 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits<{
-  (e: 'open-add-connection'): void;
-}>();
-
-function handleOpenAddConnection() {
-  emit('open-add-connection');
-}
+const emit = defineEmits<{ (e: 'open-add-connection'): void }>();
+const handleOpenAddConnection = () => emit('open-add-connection');
 
 const statusCounts = computed(() => countLiveSearchSourceStatuses(normalizedGroups.value));
 
@@ -479,9 +474,9 @@ const sourceSnapshot = ref<Readonly<LiveSearchSourceSnapshot> | null>(null);
 const sidebarPosition = ref<'left' | 'right'>(DEFAULT_PREFERENCES.sidebarPosition ?? 'right');
 const liveSearchSoundEnabled = ref<boolean>(DEFAULT_PREFERENCES.liveSearchSoundEnabled);
 let activePreferencesModule: PreferencesModule | null = null;
-const tooltipSide = computed<'left' | 'right'>(() => {
-  return sidebarPosition.value === 'left' ? 'right' : 'left';
-});
+const tooltipSide = computed<'left' | 'right'>(() =>
+  sidebarPosition.value === 'left' ? 'right' : 'left',
+);
 
 const { activeEntityKey, activePreviewData, loadPreview, clearActivePreview } =
   useTradeSearchPreview({
@@ -550,10 +545,22 @@ const {
   hasAnySources,
   filteredGroups,
   visibleGroups,
+  visibleGroupIdByPreviewKey,
+  visibleGroupIdByItemId,
   filteredSourceIds,
   hasEnableableSourcesInGroup,
   hasStoppedSourcesInGroup,
 } = useLiveSearchGroups(sourceSnapshot);
+const activePreviewGroupId = computed(() =>
+  activeEntityKey.value
+    ? (visibleGroupIdByPreviewKey.value.get(activeEntityKey.value) ?? null)
+    : null,
+);
+const activeItemMenuGroupId = computed(() =>
+  activeItemMenuId.value
+    ? (visibleGroupIdByItemId.value.get(activeItemMenuId.value) ?? null)
+    : null,
+);
 
 const activeConnectionFilterLabels = computed(() => {
   const labels: string[] = [];
@@ -577,13 +584,12 @@ function resetConnectionFilters() {
   handleStatusFilterChange('all');
 }
 
-const currentSelectedLeague = computed(() => {
-  return sourceSnapshot.value?.selectedLeague || snapshot.value?.runtimeLeague || 'Standard';
-});
-
-const availableLeagues = computed(() => {
-  return sourceSnapshot.value?.availableLeagues ?? [currentSelectedLeague.value];
-});
+const currentSelectedLeague = computed(
+  () => sourceSnapshot.value?.selectedLeague || snapshot.value?.runtimeLeague || 'Standard',
+);
+const availableLeagues = computed(
+  () => sourceSnapshot.value?.availableLeagues ?? [currentSelectedLeague.value],
+);
 
 const isSwitchingLeague = computed(() => Boolean(sourceSnapshot.value?.isSwitchingLeague));
 
@@ -700,27 +706,20 @@ onMounted(async () => {
   }
 });
 
-const activeSubscriptionCount = computed(() => {
-  const subs = snapshot.value?.subscriptions ?? [];
-  let count = 0;
-  for (const sub of subs) {
+const subscriptionCounts = computed(() => {
+  let active = 0;
+  let error = 0;
+  for (const sub of snapshot.value?.subscriptions ?? []) {
     if (sub.status === 'connecting' || sub.status === 'active' || sub.status === 'reconnecting') {
-      count += 1;
+      active += 1;
+    } else if (sub.status === 'error') {
+      error += 1;
     }
   }
-  return count;
+  return { active, error };
 });
-
-const errorSubscriptionCount = computed(() => {
-  const subs = snapshot.value?.subscriptions ?? [];
-  let count = 0;
-  for (const sub of subs) {
-    if (sub.status === 'error') {
-      count += 1;
-    }
-  }
-  return count;
-});
+const activeSubscriptionCount = computed(() => subscriptionCounts.value.active);
+const errorSubscriptionCount = computed(() => subscriptionCounts.value.error);
 
 const droppedGroups = computed(() => snapshot.value?.droppedGroups ?? []);
 

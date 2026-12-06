@@ -15,6 +15,8 @@ export {
   CATEGORY_ORDER,
   VIEW_MODES,
   canSearchPobRow,
+  getPobGroupStats,
+  type PobGroupStats,
   type ShoppingCategory,
   type ViewMode,
 } from './session';
