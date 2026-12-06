@@ -290,6 +290,8 @@ PoeXD 控制項分為三大元件 Profile，加上 Layout Spacing 組成四大�
     - `--pxd-temporary-search-dialog-max-height`: 520px (Temporary Search 對話框最大高度)
     - `--pxd-similar-panel-width`: 基準 440px (找相似浮動面板面寬)
     - `--pxd-similar-panel-max-height`: 基準 720px (找相似浮動面板最大高度)
+    - `--pxd-result-board-secondary-popover-width`: 基準 368px (官方結果數列「二次篩選」浮動面板面寬)
+    - `--pxd-result-board-seller-popover-width`: 基準 260px (官方結果數列「賣家數量」浮動面板最小面寬)
     - **UI Scale 控制浮層例外 (`FontSizeScaleControl.vue`)**：調節整體介面縮放比例的 Popover 允許以 `scale: 1, density: 1` 的基準 token 與固定面寬（`264px`）呈現，並在開啟瞬間擷取觸發鈕的靜態 `DOMRect` 錨點；避免在拖曳滑桿或滾動滾輪即時縮放背後側邊欄時，控制浮層自身隨之變形或位移導致游標脫離控制區。
   - **Tooltip & Popover Primitive Padding / Width Ownership**：
     - `TooltipContent` 預設字級由語意排版契約 (`--pxd-font-secondary`) 驅動，預設內距由語意間距契約 (`--pxd-space-lg` 12px, `--pxd-space-sm` 6px) 驅動，隨 Scale 等比縮放且留白依 Density 收斂；預設最大寬度由 `min(var(--pxd-tooltip-max-width,280px),var(--reka-tooltip-content-available-width,calc(100vw-32px)))` 限制並搭配自動換行 (`whitespace-normal break-words`)，專責寬度之浮層（如 `TradeSearchPreviewTooltip`）可透過 `max-w-*` 覆寫為可用視口寬度。

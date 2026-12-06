@@ -99,10 +99,7 @@ export class ResultBoardFilterStore {
   }
 
   setKeyword(value: string, source: FilterUpdateSource = 'sidebar'): void {
-    this.patch({
-      keyword: value,
-      ...(source === 'official' ? { officialFilterMode: 'direct' } : {}),
-    });
+    this.patchFrom(source, { keyword: value }, value.trim().length > 0);
   }
 
   setModCondition(
@@ -112,18 +109,17 @@ export class ResultBoardFilterStore {
   ): void {
     const existing = this.state.modConditions.find((cond) => cond.key === key);
     let nextConditions: readonly BoardModCondition[];
+    let activated = true;
     if (existing && existing.maxTier === maxTier) {
       nextConditions = this.state.modConditions.filter((cond) => cond.key !== key);
+      activated = false;
     } else {
       const next: BoardModCondition = maxTier === undefined ? { key } : { key, maxTier };
       nextConditions = existing
         ? this.state.modConditions.map((cond) => (cond.key === key ? next : cond))
         : [...this.state.modConditions, next];
     }
-    this.patch({
-      modConditions: nextConditions,
-      ...(source === 'official' ? { officialFilterMode: 'direct' } : {}),
-    });
+    this.patchFrom(source, { modConditions: nextConditions }, activated);
   }
 
   toggleModOption(key: string, source: FilterUpdateSource = 'sidebar'): void {
@@ -137,18 +133,12 @@ export class ResultBoardFilterStore {
   removeModCondition(key: string, source: FilterUpdateSource = 'sidebar'): void {
     const nextConditions = this.state.modConditions.filter((cond) => cond.key !== key);
     if (nextConditions.length === this.state.modConditions.length) return;
-    this.patch({
-      modConditions: nextConditions,
-      ...(source === 'official' ? { officialFilterMode: 'direct' } : {}),
-    });
+    this.patchFrom(source, { modConditions: nextConditions }, false);
   }
 
   clearModConditions(source: FilterUpdateSource = 'sidebar'): void {
     if (this.state.modConditions.length === 0) return;
-    this.patch({
-      modConditions: [],
-      ...(source === 'official' ? { officialFilterMode: 'direct' } : {}),
-    });
+    this.patchFrom(source, { modConditions: [] }, false);
   }
 
   setModPickerQuery(value: string): void {
@@ -160,53 +150,48 @@ export class ResultBoardFilterStore {
   }
 
   setPriceMinText(value: string, source: FilterUpdateSource = 'sidebar'): void {
-    this.patch({
-      priceMinText: value,
-      ...(source === 'official' ? { officialFilterMode: 'direct' } : {}),
-    });
+    this.patchFrom(source, { priceMinText: value }, parsePriceBound(value) !== undefined);
   }
 
   setPriceMaxText(value: string, source: FilterUpdateSource = 'sidebar'): void {
-    this.patch({
-      priceMaxText: value,
-      ...(source === 'official' ? { officialFilterMode: 'direct' } : {}),
-    });
+    this.patchFrom(source, { priceMaxText: value }, parsePriceBound(value) !== undefined);
   }
 
   clearPriceRange(source: FilterUpdateSource = 'sidebar'): void {
     if (!this.state.priceMinText && !this.state.priceMaxText) return;
-    this.patch({
-      priceMinText: '',
-      priceMaxText: '',
-      ...(source === 'official' ? { officialFilterMode: 'direct' } : {}),
-    });
+    this.patchFrom(source, { priceMinText: '', priceMaxText: '' }, false);
   }
 
   setInstantOnly(value: boolean, source: FilterUpdateSource = 'sidebar'): void {
-    this.patch({
-      instantOnly: value,
-      ...(source === 'official' ? { officialFilterMode: 'direct' } : {}),
-    });
+    this.patchFrom(source, { instantOnly: value }, value);
   }
 
   setHideSold(value: boolean, source: FilterUpdateSource = 'sidebar'): void {
-    this.patch({
-      hideSold: value,
-      ...(source === 'official' ? { officialFilterMode: 'direct' } : {}),
-    });
+    this.patchFrom(source, { hideSold: value }, value);
   }
 
   setItemMinSellerCount(count: number, source: FilterUpdateSource = 'sidebar'): void {
     const normalized = normalizeCount(count);
-    this.patch({
-      itemMinSellerCount: normalized,
-      ...(source === 'official' && normalized > 0 ? { sellerViewMinCount: normalized } : {}),
-      ...(source === 'official' ? { officialFilterMode: 'direct' } : {}),
-    });
+    this.patchFrom(
+      source,
+      {
+        itemMinSellerCount: normalized,
+        ...(source === 'official'
+          ? {
+              sellerViewMinCount: normalized > 0 ? normalized : DEFAULT_SELLER_VIEW_MIN_COUNT,
+            }
+          : {}),
+      },
+      normalized > 0,
+    );
   }
 
   setSellerViewMinCount(count: number): void {
-    this.patch({ sellerViewMinCount: normalizeCount(count) });
+    const normalized = normalizeCount(count);
+    this.patch({
+      sellerViewMinCount: normalized,
+      ...(this.state.officialFilterMode !== 'none' ? { itemMinSellerCount: normalized } : {}),
+    });
   }
 
   setOfficialFilterMode(mode: OfficialFilterMode): void {
@@ -239,7 +224,7 @@ export class ResultBoardFilterStore {
       instantOnly: false,
       hideSold: false,
       itemMinSellerCount: 0,
-      ...(options?.resetSellerViewMinCount ? { sellerViewMinCount: 0 } : {}),
+      sellerViewMinCount: options?.resetSellerViewMinCount ? 0 : DEFAULT_SELLER_VIEW_MIN_COUNT,
       officialFilterMode: 'none',
     });
   }
@@ -253,7 +238,7 @@ export class ResultBoardFilterStore {
     }
   }
 
-  /** 換新搜尋時重設不應跨搜尋沿用的條件與官方過濾狀態 */
+  /** 換新搜尋時重設不應跨搜尋沿用的條件與官方過濾狀態（ADR-0018） */
   resetForNewSearch(): void {
     const wasDirect = this.state.officialFilterMode === 'direct';
     this.patch({
@@ -263,6 +248,8 @@ export class ResultBoardFilterStore {
             priceMinText: '',
             priceMaxText: '',
             instantOnly: false,
+            hideSold: false,
+            sellerViewMinCount: DEFAULT_SELLER_VIEW_MIN_COUNT,
           }
         : {}),
       modConditions: [],
@@ -270,6 +257,21 @@ export class ResultBoardFilterStore {
       modQuickFilter: 'all',
       itemMinSellerCount: 0,
       officialFilterMode: 'none',
+    });
+  }
+
+  /**
+   * 依更新來源寫入條件；只有從官方快速篩選啟用具體條件時才會自動進入 `direct` 模式，
+   * 清除條件或點選「不限 (0)」絕不會意外把原本僅在側邊欄生效的條件套到官方結果列。
+   */
+  private patchFrom(
+    source: FilterUpdateSource,
+    update: Partial<BoardFilterState>,
+    activateDirect: boolean,
+  ): void {
+    this.patch({
+      ...update,
+      ...(source === 'official' && activateDirect ? { officialFilterMode: 'direct' } : {}),
     });
   }
 

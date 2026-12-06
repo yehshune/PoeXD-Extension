@@ -127,6 +127,7 @@ PoeXD 介面由三個互不越權的維度正交驅動：
 7. **Active Property Filters Bar** (`.poexd-active-filters-bar`, `.poexd-active-filters-toggle`, `.poexd-active-filters-empty`, `.poexd-active-filters-show-all-btn`)：直接嵌入官方屬性過濾區（`.search-advanced-pane.blue`）頂端的精簡檢視切換列，不隨 PoeXD 側邊欄主題變色，統一採用固定方角與官方暗黑／暖金 `oklch()` 色階融入官方篩選面板。
 8. **Result Mod Ranges** (`[data-poexd-result-mod-ranges]`)：於官方搜尋結果列常駐展開 `.item-mod > .lc.l .d` 數值範圍，以對齊官方暗黑底色之 `oklch()` 漸層／實心遮罩避免長詞綴文字重疊，不隨 PoeXD 側邊欄主題變色。
 9. **Result Mod Hover Guide** (`[data-poexd-result-mod-hover-guide]`)：懸停官方搜尋結果列 `.item-mod` 時繪製柔和暖金 `oklch()` 橫帶與左側 `3px` 暖金指示線輔助跨欄對齊，不隨 PoeXD 側邊欄主題變色。
+10. **Result Board Official Quick Filters** (`.poexd-board-quick-filters`, `.poexd-board-filter-btn`, `.poexd-board-filter-badge`, `.poexd-board-sync-banner`)：位於官方 `.row.row-total` 結果數旁的「二次篩選／賣家數量」快速按鈕與純 CSS 過濾還原橫條，不隨 PoeXD 側邊欄主題變色，統一採用固定方角 (`0px`)、`FontinSmallcaps` / `Verdana` 與官方暗黑／暖金 `oklch()` 色階融入官方結果列（按鈕開啟的浮動篩選面板本身則屬於 Shadow DOM UI，完全遵守 Theme × Scale × Density 合約）。
 
 上述控件（除 `.poexd-send-to-console-btn` 透過 `Page Theme Bridge` 讀取 `--ring` 外）不隨 PoeXD 側邊欄主題變色，統一採用固定方角 (`0px`)、`FontinSmallcaps` / `Verdana` 與對齊官方暗黑／深海藍／暗紅／暖金／增強藍語意的 PoE 原生色階，使商品卡片與操作列維持官網原生視覺一致性。
 

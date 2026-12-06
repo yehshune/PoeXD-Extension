@@ -20,10 +20,9 @@ import OfficialSellerCountPopover from '@/components/result-board-overlay/Offici
 import { currencyDisplayOf } from '@/components/sidebar/result-board/result-board-format';
 import { applyThemeToHost, type ThemeOverridesInput } from '@/lib/theme/theme-runtime';
 import { DEFAULT_THEME_ID } from '@/lib/theme/theme-contract';
-import { syncUiRuntimeTokens } from '@/lib/tokens';
+import { LAYOUT_TOKENS, scaleGeometryPx, syncUiRuntimeTokens } from '@/lib/tokens';
 import { listenPoeEvent } from '@/utils/event-contracts';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
-import type { BoardEntry } from '@/utils/result-board/board-entry';
 import { countActiveSecondaryFilters } from '@/utils/result-board/board-filter-store';
 import {
   parsePriceBound,
@@ -32,16 +31,17 @@ import {
   type BoardModTierCap,
 } from '@/utils/result-board/board-projection';
 import {
+  buildBoardEntrySearchLines,
+  resolveBoardLeague,
+} from '@/utils/result-board/board-search-context';
+import {
   readSidebarViewportInsets,
   type SidebarViewportInsets,
 } from '@/utils/sidebar-viewport-insets';
-import { getTradeLeague, type PoeVersion } from '@/utils/trade-context';
+import { isSimilarBatchActive, subscribeSimilarBatchActive } from '@/utils/similar-search-ids';
+import type { PoeVersion } from '@/utils/trade-context';
 import { isPriceConversionSupported } from '@/utils/trade-realms';
-import {
-  loadTradeDictionaries,
-  translateItemName,
-  translateStatLines,
-} from '@/utils/trade-stat-dictionary';
+import { loadTradeDictionaries, translateStatLines } from '@/utils/trade-stat-dictionary';
 import { fetchCurrencyRates } from './result-enhancement-host-port';
 import type { QuickFilterKind, ResultBoardRuntime } from './result-board-runtime';
 import { appendShadowHostStyle } from './shadow-host-style';
@@ -76,8 +76,6 @@ export interface PopoverPlacement {
 
 const GAP_PX = 6;
 const MARGIN_PX = 8;
-const SECONDARY_PANEL_WIDTH_PX = 368;
-const SELLER_PANEL_WIDTH_PX = 280;
 const MIN_POPOVER_HEIGHT_PX = 180;
 
 const HOST_CSS = `
@@ -162,13 +160,7 @@ export function mountResultBoardQuickFilterHost(
   const layoutTick = shallowRef(0);
 
   function resolveLeague(): string | undefined {
-    const fromUrl = getTradeLeague();
-    if (fromUrl) return fromUrl;
-    for (const entry of sessionState.value.ledger.entries) {
-      const cached = runtime.readEntryLeague(entry.id);
-      if (cached) return cached;
-    }
-    return undefined;
+    return resolveBoardLeague(sessionState.value.ledger.entries, runtime);
   }
 
   async function ensureRates(): Promise<void> {
@@ -295,6 +287,10 @@ export function mountResultBoardQuickFilterHost(
   }
 
   function togglePanel(kind: QuickFilterKind, anchor: HTMLButtonElement): void {
+    if (isSimilarBatchActive()) {
+      close();
+      return;
+    }
     if (openPanel.value === kind) {
       close();
       return;
@@ -308,25 +304,8 @@ export function mountResultBoardQuickFilterHost(
     }
   }
 
-  const extraSearchLines = (entry: BoardEntry): readonly string[] => {
-    const lines = [...runtime.readEntrySearchLines(entry.id)];
-    const translatedName = entry.name ? translateItemName(entry.name, version) : '';
-    if (translatedName && translatedName !== entry.name) lines.push(translatedName);
-    const translatedType = entry.typeLine ? translateItemName(entry.typeLine, version) : '';
-    if (translatedType && translatedType !== entry.typeLine) lines.push(translatedType);
-    const translatedBase = entry.baseType ? translateItemName(entry.baseType, version) : '';
-    if (translatedBase && translatedBase !== entry.baseType) lines.push(translatedBase);
-    if (entry.modRolls) {
-      for (const roll of entry.modRolls) {
-        for (const hash of roll.hashes) {
-          for (const line of translateStatLines(hash, version)) {
-            if (line && line !== hash) lines.push(line);
-          }
-        }
-      }
-    }
-    return lines;
-  };
+  const extraSearchLines = (entry: Parameters<typeof buildBoardEntrySearchLines>[0]) =>
+    buildBoardEntrySearchLines(entry, runtime, version);
 
   const applyAppearance = () => {
     scale.value = appearance.fontSizeScale ?? 1;
@@ -395,12 +374,18 @@ export function mountResultBoardQuickFilterHost(
     );
 
     watch(
-      [openPanel, activeSecondaryCount, () => filterState.value.itemMinSellerCount],
-      ([panel, secondaryCount, sellerMin]) => {
+      [
+        openPanel,
+        activeSecondaryCount,
+        () => filterState.value.itemMinSellerCount,
+        () => filterState.value.officialFilterMode,
+      ],
+      ([panel, secondaryCount, sellerMin, mode]) => {
+        const officialActive = mode !== 'none';
         runtime.updateQuickFilterButtons({
           openPanel: panel,
-          secondaryActiveCount: secondaryCount,
-          sellerMinCount: sellerMin,
+          secondaryActiveCount: officialActive ? secondaryCount : 0,
+          sellerMinCount: officialActive ? sellerMin : 0,
         });
       },
       { immediate: true },
@@ -446,17 +431,18 @@ export function mountResultBoardQuickFilterHost(
     );
 
     watch(
-      () => sessionState.value.ledger.entries.length,
-      (count) => {
-        if (
-          count > 0 &&
-          (openPanel.value === 'secondary' ||
-            filterState.value.priceMinText ||
-            filterState.value.priceMaxText)
-        ) {
+      [
+        () => sessionState.value.ledger.entries.length,
+        () => filterState.value.priceMinText,
+        () => filterState.value.priceMaxText,
+        openPanel,
+      ],
+      ([count, priceMin, priceMax, panel]) => {
+        if (count > 0 && (panel === 'secondary' || priceMin || priceMax)) {
           void ensureRates();
         }
       },
+      { immediate: true },
     );
 
     watch(
@@ -473,8 +459,12 @@ export function mountResultBoardQuickFilterHost(
     void layoutTick.value;
     if (!kind || !rect) return null;
 
-    const panelWidth =
-      (kind === 'secondary' ? SECONDARY_PANEL_WIDTH_PX : SELLER_PANEL_WIDTH_PX) * scale.value;
+    const panelWidth = scaleGeometryPx(
+      kind === 'secondary'
+        ? LAYOUT_TOKENS.resultBoardSecondaryPopoverWidthPx
+        : LAYOUT_TOKENS.resultBoardSellerPopoverWidthPx,
+      scale.value,
+    );
     const placement = computePopoverPlacement(
       rect,
       viewport.value,
@@ -577,6 +567,9 @@ export function mountResultBoardQuickFilterHost(
   const stopClicks = runtime.subscribeQuickFilterClicks((kind, anchor) => {
     togglePanel(kind, anchor);
   });
+  const stopSimilarBatch = subscribeSimilarBatchActive((active) => {
+    if (active) close();
+  });
 
   void mountOverlay(input.ctx, doc, onMount).then((overlay) => {
     if (disposed) {
@@ -600,6 +593,7 @@ export function mountResultBoardQuickFilterHost(
       stopSession();
       stopFilters();
       stopClicks();
+      stopSimilarBatch();
       mounted?.remove();
       mounted = null;
     },

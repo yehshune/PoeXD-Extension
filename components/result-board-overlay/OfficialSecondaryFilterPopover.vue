@@ -103,7 +103,7 @@ onMounted(async () => {
 
 <template>
   <section
-    class="flex w-[min(368px,calc(100vw-16px))] flex-col overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-xl"
+    class="flex w-[min(var(--pxd-result-board-secondary-popover-width,368px),calc(100vw-16px))] flex-col overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-xl"
     :style="panelStyle"
     role="dialog"
     :aria-label="t('resultBoard.officialFilter.secondary')"
@@ -134,17 +134,17 @@ onMounted(async () => {
           v-if="activeSecondaryCount > 0"
           variant="ghost"
           size="sm"
-          class="h-[var(--control-height-sm)] gap-1 px-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-muted-foreground hover:text-foreground"
+          class="text-muted-foreground"
           data-board-official-secondary-clear
           @click="emit('resetSecondary')"
         >
-          <RotateCcw class="size-3.5" />
+          <RotateCcw />
           {{ t('resultBoard.officialFilter.clearSecondary') }}
         </Button>
         <Button
           variant="ghost"
           size="icon-sm"
-          class="text-muted-foreground hover:text-foreground"
+          class="text-muted-foreground"
           :title="t('resultBoard.officialFilter.close')"
           :aria-label="t('resultBoard.officialFilter.close')"
           data-board-official-popover-close

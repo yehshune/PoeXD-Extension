@@ -22,3 +22,5 @@ Observed on 2026-11-19 against the international PoE 1 site over CDP: a search l
 - **Bulk whisper text for one Seller**: rejected. Instant buyout made it rarely useful.
 
 _Note (ADR-0020): Similar Item Search fetches results itself and shows them as synthetic searches in the official list. The board ignores those requests, so this decision is unchanged._
+
+_Note (2026-12): The single "Board" shortcut beside the official result count was replaced by two quick-filter buttons — secondary filter (mods, keyword, price range, instant-buyout / hide-sold) and seller-count filter — that share state with the Sidebar Result Board and apply the same CSS-only hiding directly when the user sets a condition there (still never reordering DOM nodes, still showing the one-click "Show all" banner, auto-resetting on a new search, and pausing/hiding during Similar Item Search synthetic batches)._

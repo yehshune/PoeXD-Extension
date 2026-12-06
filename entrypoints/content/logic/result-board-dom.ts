@@ -101,6 +101,9 @@ const STYLE_CONTENT = `
     gap: 4px;
     margin: 0;
   }
+  .row.row-total > .${QUICK_FILTERS_CLASS}[hidden] {
+    display: none !important;
+  }
   .row.row-total > .${QUICK_FILTERS_CLASS} > .${FILTER_BTN_CLASS} {
     box-sizing: border-box;
     height: var(--poexd-native-btn-size, 30px);
@@ -154,7 +157,7 @@ const STYLE_CONTENT = `
     min-width: 16px;
     height: 16px;
     padding: 0 4px;
-    border-radius: 999px;
+    border-radius: 0;
     background: oklch(0.858 0.068 82.8);
     color: oklch(0.14 0.005 250);
     font-family: Verdana, Arial, Helvetica, sans-serif;
@@ -564,6 +567,7 @@ export class ResultBoardDom {
   }
 
   private syncQuickFilterButtonDom(container: HTMLElement): void {
+    container.hidden = this.officialFilterSuspended;
     const { openPanel, secondaryActiveCount, sellerMinCount } = this.quickFilterStatus;
     const secondaryBtn = container.querySelector<HTMLButtonElement>(
       `button[${SECONDARY_BTN_ATTR}]`,
@@ -624,10 +628,14 @@ export class ResultBoardDom {
     this.applyOfficialFilterDom(filter);
   }
 
-  /** 找相似合成批次顯示期間暫停套用官方同步過濾，離開批次時恢復原過濾狀態 */
+  /** 找相似合成批次顯示期間暫停套用官方同步過濾並隱藏快速篩選按鈕，離開批次時恢復原狀態 */
   setOfficialFilterSuspended(suspended: boolean): void {
     if (suspended === this.officialFilterSuspended) return;
     this.officialFilterSuspended = suspended;
+    const container = this.doc.querySelector<HTMLElement>(
+      `.row.row-total > .${QUICK_FILTERS_CLASS}`,
+    );
+    if (container) container.hidden = suspended;
     if (suspended) {
       this.clearOfficialFilterDom();
     } else if (this.officialFilter) {

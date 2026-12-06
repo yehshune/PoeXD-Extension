@@ -31,18 +31,17 @@ import {
 } from '@/utils/result-board/board-projection';
 import { DEFAULT_SELLER_VIEW_MIN_COUNT } from '@/utils/result-board/board-filter-store';
 import {
+  buildBoardEntrySearchLines,
+  resolveBoardLeague,
+} from '@/utils/result-board/board-search-context';
+import {
   buildStashRegex,
   STASH_SEARCH_MAX_LENGTH,
   type StashRegexResult,
 } from '@/utils/result-board/stash-regex';
-import { getPoeVersion, getTradeLeague } from '@/utils/trade-context';
+import { getPoeVersion } from '@/utils/trade-context';
 import { getTradePageMode } from '@/utils/trade-page-mode';
-import { getTradeResultCache } from '@/utils/trade-result-cache';
-import {
-  loadTradeDictionaries,
-  translateItemName,
-  translateStatLines,
-} from '@/utils/trade-stat-dictionary';
+import { loadTradeDictionaries, translateStatLines } from '@/utils/trade-stat-dictionary';
 
 export type { BoardView };
 
@@ -128,15 +127,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
 
   /** 新頁面（`/trade`）掛載時網址尚無聯盟，搜尋後才透過 SPA 路由補上，每次使用時動態讀取 */
   function resolveLeague(entryLeague?: string): string | undefined {
-    const fromUrl = getTradeLeague();
-    if (fromUrl) return fromUrl;
-    if (entryLeague) return entryLeague;
-    const resultCache = getTradeResultCache();
-    for (const entry of state.value.ledger.entries) {
-      const cached = resultCache.get(entry.id)?.league;
-      if (cached) return cached;
-    }
-    return undefined;
+    return resolveBoardLeague(state.value.ledger.entries, runtime, entryLeague);
   }
 
   const { rates, ensureRates } = useCurrencyRates({
@@ -183,25 +174,8 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     if (value.trim()) ensureModDictionary();
   });
 
-  const extraSearchLines = (entry: BoardEntry): readonly string[] => {
-    const lines = [...runtime.readEntrySearchLines(entry.id)];
-    const translatedName = entry.name ? translateItemName(entry.name, version) : '';
-    if (translatedName && translatedName !== entry.name) lines.push(translatedName);
-    const translatedType = entry.typeLine ? translateItemName(entry.typeLine, version) : '';
-    if (translatedType && translatedType !== entry.typeLine) lines.push(translatedType);
-    const translatedBase = entry.baseType ? translateItemName(entry.baseType, version) : '';
-    if (translatedBase && translatedBase !== entry.baseType) lines.push(translatedBase);
-    if (entry.modRolls) {
-      for (const roll of entry.modRolls) {
-        for (const hash of roll.hashes) {
-          for (const line of translateStatLines(hash, version)) {
-            if (line && line !== hash) lines.push(line);
-          }
-        }
-      }
-    }
-    return lines;
-  };
+  const extraSearchLines = (entry: BoardEntry): readonly string[] =>
+    buildBoardEntrySearchLines(entry, runtime, version);
 
   const projection = computed(() => {
     void modDictTick.value;

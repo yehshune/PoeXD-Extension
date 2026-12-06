@@ -13,6 +13,7 @@ import { ResultBoardRuntime } from '@/entrypoints/content/logic/result-board-run
 import { dispatchPoeEvent, serializePoeFetchResponse } from '@/utils/event-contracts';
 import { setActiveDisplayLocalePreference } from '@/utils/i18n';
 import { serializeSearchResultSummary } from '@/utils/result-board/board-events';
+import { setSimilarBatchActive } from '@/utils/similar-search-ids';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 import { rawResult, type RawResultOptions } from './helpers/result-board-fixtures';
 
@@ -346,5 +347,137 @@ describe('result-board-quick-filter-host', () => {
     expect(placed.left + 368).toBeLessThanOrEqual(1280 - 320 - 8);
     expect(placed.top).toBe(56);
     expect(placed.maxHeight).toBe(800 - 56 - 8);
+  });
+
+  it('keeps official buttons inactive for sidebar-only filters and does not activate hiding when clicking Unlimited (0)', async () => {
+    deliverResults(cache, [
+      { id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10 },
+      { id: 'a2', account: 'SellerA#1', name: 'Beta', amount: 20 },
+      { id: 'b1', account: 'SellerB#2', name: 'Gamma', amount: 30 },
+      { id: 'c1', account: 'SellerC#3', name: 'Delta', amount: 40 },
+    ]);
+    await flush();
+
+    // 側邊欄設定條件但未開啟同步：官方結果列不應隱藏，官方按鈕也不應顯示為啟用中
+    runtime.filters.setKeyword('Alpha', 'sidebar');
+    await flush();
+    const secondaryBtn = document.querySelector<HTMLButtonElement>(
+      '[data-board-official-filter-toggle]',
+    )!;
+    expect(hiddenRowIds()).toEqual([]);
+    expect(secondaryBtn.classList.contains('poexd-active')).toBe(false);
+    expect(secondaryBtn.querySelector('.poexd-board-filter-badge')).toBeNull();
+
+    // 點開官方賣家數量面板並點「不限 (0)」不應誤觸 direct 模式把側邊欄條件套到官方列
+    const sellerBtn = document.querySelector<HTMLButtonElement>(
+      '[data-board-official-seller-count-toggle]',
+    )!;
+    sellerBtn.click();
+    await flush();
+    getOverlayShadow()
+      .querySelector<HTMLButtonElement>('[data-board-official-seller-preset="0"]')!
+      .click();
+    await flush();
+    expect(runtime.filters.getState().officialFilterMode).toBe('none');
+    expect(hiddenRowIds()).toEqual([]);
+  });
+
+  it('loads rates when sidebar updates price bounds during direct mode and reveals official keyword in Sidebar', async () => {
+    deliverResults(cache, [
+      { id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10, currency: 'chaos' },
+      { id: 'a2', account: 'SellerA#1', name: 'Beta', amount: 200, currency: 'chaos' },
+      { id: 'b1', account: 'SellerB#2', name: 'Gamma', amount: 30, currency: 'chaos' },
+      { id: 'c1', account: 'SellerC#3', name: 'Delta', amount: 40, currency: 'chaos' },
+    ]);
+    await flush();
+
+    // 先由官方按鈕開啟賣家 ≥ 2（尚未打開二次篩選面板），再從側邊欄設定最高價 50c
+    document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
+    await flush();
+    getOverlayShadow()
+      .querySelector<HTMLButtonElement>('[data-board-official-seller-preset="2"]')!
+      .click();
+    await flush();
+    expect(hiddenRowIds()).toEqual(['b1', 'c1']);
+
+    // 從側邊欄新增價格上限後，宿主應自動補載匯率並讓官方結果列與徽章立即套用價格條件
+    runtime.filters.setPriceMaxText('50', 'sidebar');
+    await flush();
+    // SellerA 只剩 a1 <= 50c（1 件 < 2 件門檻），因此全部隱藏
+    expect(hiddenRowIds()).toEqual(['a1', 'a2', 'b1', 'c1']);
+    expect(
+      document.querySelector('[data-board-official-filter-toggle] .poexd-board-filter-badge')
+        ?.textContent,
+    ).toBe('1');
+
+    // 在官方設定關鍵字後打開側邊欄，搜尋框應自動顯示該關鍵字
+    runtime.filters.resetAllFilters();
+    runtime.filters.setKeyword('Alpha', 'official');
+    await flush();
+
+    const sidebarContainer = document.createElement('div');
+    document.body.appendChild(sidebarContainer);
+    const app = createApp({ render: () => h(ResultBoardPane) });
+    app.mount(sidebarContainer);
+    unmountSidebar = () => {
+      app.unmount();
+      sidebarContainer.remove();
+    };
+    await flush();
+
+    const sidebarKeywordInput =
+      sidebarContainer.querySelector<HTMLInputElement>('[data-board-keyword]');
+    expect(sidebarKeywordInput).not.toBeNull();
+    expect(sidebarKeywordInput!.value).toBe('Alpha');
+  });
+
+  it('resets hideSold on new search in direct mode and hides quick filters during Similar Item Search batches', async () => {
+    deliverResults(cache, [
+      { id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10 },
+      { id: 'a2', account: 'SellerA#1', name: 'Beta', amount: 20 },
+      { id: 'b1', account: 'SellerB#2', name: 'Gamma', amount: 30 },
+      { id: 'c1', account: 'SellerC#3', name: 'Delta', amount: 40 },
+    ]);
+    runtime.session.markSold('c1');
+    await flush();
+
+    // 開啟二次篩選並勾選隱藏已售出
+    const secondaryBtn = document.querySelector<HTMLButtonElement>(
+      '[data-board-official-filter-toggle]',
+    )!;
+    secondaryBtn.click();
+    await flush();
+    getOverlayShadow().querySelector<HTMLElement>('[data-board-official-hide-sold]')!.click();
+    await flush();
+    expect(runtime.filters.getState().hideSold).toBe(true);
+    expect(hiddenRowIds()).toEqual(['c1']);
+
+    // 進入找相似合成批次時：立即關閉浮層並隱藏快速篩選按鈕組
+    const group = document.querySelector<HTMLElement>('.poexd-board-quick-filters')!;
+    setSimilarBatchActive(true);
+    try {
+      await flush();
+      expect(group.hidden).toBe(true);
+      expect(
+        getOverlayShadow().querySelector('[data-board-official-secondary-popover]'),
+      ).toBeNull();
+      // 合成批次期間即使程式觸發點擊也不開啟浮層
+      secondaryBtn.click();
+      await flush();
+      expect(
+        getOverlayShadow().querySelector('[data-board-official-secondary-popover]'),
+      ).toBeNull();
+    } finally {
+      setSimilarBatchActive(false);
+    }
+    await flush();
+    expect(group.hidden).toBe(false);
+    expect(hiddenRowIds()).toEqual(['c1']);
+
+    // 換新搜尋時，direct 模式下勾選的 hideSold 應一併重設
+    deliverResults(cache, [{ id: 'a1', account: 'SellerA#1', name: 'Fresh', amount: 5 }], 's2');
+    await flush();
+    expect(runtime.filters.getState().hideSold).toBe(false);
+    expect(runtime.filters.getState().officialFilterMode).toBe('none');
   });
 });

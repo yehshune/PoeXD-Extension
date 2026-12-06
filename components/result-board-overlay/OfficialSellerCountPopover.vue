@@ -38,7 +38,7 @@ function presetLabel(preset: number): string {
 
 <template>
   <section
-    class="flex w-auto min-w-[248px] max-w-[calc(100vw-16px)] flex-col gap-[var(--pxd-space-sm)] rounded-md border border-border bg-popover p-[var(--pxd-space-md)] text-popover-foreground shadow-xl"
+    class="flex w-auto min-w-[min(var(--pxd-result-board-seller-popover-width,260px),calc(100vw-16px))] max-w-[calc(100vw-16px)] flex-col gap-[var(--pxd-space-sm)] rounded-md border border-border bg-popover p-[var(--pxd-space-md)] text-popover-foreground shadow-xl"
     role="dialog"
     :aria-label="t('resultBoard.officialFilter.sellerCount')"
     data-board-official-seller-count-popover
@@ -50,7 +50,7 @@ function presetLabel(preset: number): string {
       <Button
         variant="ghost"
         size="icon-sm"
-        class="text-muted-foreground hover:text-foreground"
+        class="text-muted-foreground"
         :title="t('resultBoard.officialFilter.close')"
         :aria-label="t('resultBoard.officialFilter.close')"
         data-board-official-popover-close
@@ -70,7 +70,7 @@ function presetLabel(preset: number): string {
         :key="preset"
         :variant="minCount === preset ? 'default' : 'outline'"
         size="sm"
-        class="h-[var(--control-height-sm)] px-[var(--pxd-space-sm)] tabular-nums"
+        class="tabular-nums"
         :aria-pressed="minCount === preset"
         :data-board-official-seller-preset="String(preset)"
         @click="emit('update:minCount', preset)"

@@ -183,6 +183,11 @@ export const LAYOUT_TOKENS = Object.freeze({
   similarPanelWidthVar: '--pxd-similar-panel-width',
   similarPanelMaxHeightPx: 720,
   similarPanelMaxHeightVar: '--pxd-similar-panel-max-height',
+  // Result Board official quick-filter popover geometry (Scale-aware, Density invariant)
+  resultBoardSecondaryPopoverWidthPx: 368,
+  resultBoardSecondaryPopoverWidthVar: '--pxd-result-board-secondary-popover-width',
+  resultBoardSellerPopoverWidthPx: 260,
+  resultBoardSellerPopoverWidthVar: '--pxd-result-board-seller-popover-width',
 } as const);
 
 // --- 4. Spacing System (Density & Scale Aware) ---
@@ -807,6 +812,12 @@ export function createUiRuntimeTokenValues(
     ),
     [LAYOUT_TOKENS.similarPanelMaxHeightVar]: px(
       scaleGeometryPx(LAYOUT_TOKENS.similarPanelMaxHeightPx, scale),
+    ),
+    [LAYOUT_TOKENS.resultBoardSecondaryPopoverWidthVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.resultBoardSecondaryPopoverWidthPx, scale),
+    ),
+    [LAYOUT_TOKENS.resultBoardSellerPopoverWidthVar]: px(
+      scaleGeometryPx(LAYOUT_TOKENS.resultBoardSellerPopoverWidthPx, scale),
     ),
 
     // 3. Control Heights（密度 preset 決定基準高度，再乘 Scale，無 floor clamp）

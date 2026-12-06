@@ -149,7 +149,10 @@ onMounted(() => {
   void storage
     .get([searchStorageKey, viewStorageKey, hideSoldStorageKey, loadPresetStorageKey])
     .then((data: Record<string, unknown>) => {
-      if (!searchUserToggled) isSearchVisible.value = data?.[searchStorageKey] === true;
+      if (!searchUserToggled) {
+        isSearchVisible.value =
+          data?.[searchStorageKey] === true || keyword.value.trim().length > 0;
+      }
       const savedView = data?.[viewStorageKey];
       if (!viewUserToggled && isBoardView(savedView)) view.value = savedView;
       if (
@@ -199,6 +202,16 @@ function selectLoadPreset(preset: BoardLoadPreset): void {
   persistLocal(loadPresetStorageKey, preset);
   triggerLoad(preset);
 }
+
+watch(
+  keyword,
+  (value) => {
+    if (value.trim().length > 0 && !isSearchVisible.value) {
+      isSearchVisible.value = true;
+    }
+  },
+  { immediate: true },
+);
 
 watch(itemsListRef, (list) => {
   if (list) requestResultTranslation(list);
@@ -581,7 +594,7 @@ function resetAllFilters(): void {
               </span>
             </Button>
             <Button
-              :variant="isSearchVisible ? 'default' : 'outline'"
+              :variant="isSearchVisible || keyword.trim().length > 0 ? 'default' : 'outline'"
               size="icon-sm"
               class="shrink-0"
               data-board-search-toggle
