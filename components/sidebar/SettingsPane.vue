@@ -302,6 +302,7 @@
 
           <DataUpdateSettings
             :enabled="enableDataUpdate"
+            :hydrated="Boolean(preferences)"
             :game-version="version"
             @reload="reloadPage"
             @update:enabled="

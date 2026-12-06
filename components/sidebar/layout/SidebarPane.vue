@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, type HTMLAttributes } from 'vue';
+import { onMounted, onUnmounted, useTemplateRef, watch, type HTMLAttributes } from 'vue';
 import { cn } from '@/lib/utils';
 import { calcPixelSnapMargin } from '@/utils/scroll-pixel-snap';
 import {
@@ -19,8 +19,8 @@ const props = withDefaults(
   },
 );
 
-const fixedSlotRef = ref<HTMLElement | null>(null);
-const scrollContentRef = ref<HTMLElement | null>(null);
+const fixedSlotRef = useTemplateRef<HTMLElement>('fixedSlotRef');
+const scrollContentRef = useTemplateRef<HTMLElement>('scrollContentRef');
 
 function applySnapMargin(el: HTMLElement | null, value: number) {
   if (!el) return;
@@ -42,14 +42,37 @@ function syncScrollPixelSnap() {
 }
 
 let resizeObserver: ResizeObserver | null = null;
+let observedElements = new Set<HTMLElement>();
+
+function syncObservedElements(elements: ReadonlyArray<HTMLElement | null>) {
+  syncScrollPixelSnap();
+  if (typeof ResizeObserver === 'undefined') return;
+  if (!resizeObserver) {
+    resizeObserver = new ResizeObserver(() => syncScrollPixelSnap());
+  }
+  const next = new Set(elements.filter((el): el is HTMLElement => el !== null));
+  for (const prevEl of observedElements) {
+    if (!next.has(prevEl)) {
+      resizeObserver.unobserve(prevEl);
+    }
+  }
+  for (const el of next) {
+    if (!observedElements.has(el)) {
+      resizeObserver.observe(el);
+    }
+  }
+  observedElements = next;
+}
+
+watch(
+  [fixedSlotRef, scrollContentRef],
+  ([fixedEl, scrollEl]) => {
+    syncObservedElements([fixedEl, scrollEl]);
+  },
+  { immediate: true, flush: 'post' },
+);
 
 onMounted(() => {
-  syncScrollPixelSnap();
-  if (typeof ResizeObserver !== 'undefined') {
-    resizeObserver = new ResizeObserver(() => syncScrollPixelSnap());
-    if (fixedSlotRef.value) resizeObserver.observe(fixedSlotRef.value);
-    if (scrollContentRef.value) resizeObserver.observe(scrollContentRef.value);
-  }
   if (typeof window !== 'undefined') {
     window.addEventListener('resize', syncScrollPixelSnap, { passive: true });
   }
@@ -58,6 +81,7 @@ onMounted(() => {
 onUnmounted(() => {
   resizeObserver?.disconnect();
   resizeObserver = null;
+  observedElements.clear();
   if (typeof window !== 'undefined') {
     window.removeEventListener('resize', syncScrollPixelSnap);
   }

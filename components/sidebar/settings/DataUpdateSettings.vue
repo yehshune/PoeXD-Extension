@@ -3,7 +3,7 @@
  * 遊戲資料更新（Data Update，ADR-0022）的設定：開關、每個批次目前使用的資料來源
  * 與「立即檢查」。狀態向背景查詢，切換開關由設定頁的 Preference 流程儲存。
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { t } from '@/utils/i18n';
@@ -13,8 +13,14 @@ import type { DataUpdateCheckReport, DataUpdateStatusReport } from '@/utils/data
 import type { PoeVersion } from '@/utils/trade-context';
 import SettingsRow from './SettingsRow.vue';
 
-const props = defineProps<{
+const {
+  enabled,
+  hydrated = true,
+  gameVersion,
+} = defineProps<{
   enabled: boolean;
+  /** 偏好設定是否已完成初次載入；未載入前不把還原的 false 視為使用者主動關閉 */
+  hydrated?: boolean;
   gameVersion?: PoeVersion;
 }>();
 const emit = defineEmits<{
@@ -27,10 +33,10 @@ type ErrorKind = 'failed' | 'checkFailed' | null;
 type ReloadReason = 'updated' | 'reverted' | null;
 
 const batches = ref<BatchStatus[]>([]);
-const busy = ref<Busy>('idle');
-const errorKind = ref<ErrorKind>(null);
-const checkStatus = ref<'idle' | 'up-to-date'>('idle');
-const reloadReason = ref<ReloadReason>(null);
+const busy = shallowRef<Busy>('idle');
+const errorKind = shallowRef<ErrorKind>(null);
+const checkStatus = shallowRef<'idle' | 'up-to-date'>('idle');
+const reloadReason = shallowRef<ReloadReason>(null);
 
 const GAME_LABEL_KEYS = {
   'poe1/game': 'settings.dataUpdate.game.poe1',
@@ -83,7 +89,7 @@ async function checkNow() {
   try {
     const report: DataUpdateCheckReport | undefined = await extensionMessaging.sendMessage(
       'dataUpdate:checkNow',
-      props.gameVersion ? { gameVersion: props.gameVersion } : undefined,
+      gameVersion ? { gameVersion } : undefined,
     );
     if (seq !== requestSeq) return;
     batches.value = Array.isArray(report?.batches) ? report.batches : [];
@@ -133,12 +139,17 @@ async function resetOnDisable() {
 }
 
 onMounted(() => void loadStatus());
-// 關閉時直接要求重設並用它回傳的狀態，不必等背景收到 Preference 變更
+onUnmounted(() => {
+  requestSeq += 1;
+});
+// 關閉時直接要求重設並用它回傳的狀態，不必等背景收到 Preference 變更；
+// 僅在偏好已完成水合後的明確切換才觸發，避免初始載入已關閉的設定誤發 dataUpdate:reset。
 watch(
-  () => props.enabled,
-  (enabled) => {
+  [() => enabled, () => hydrated],
+  ([nextEnabled, nextHydrated], [prevEnabled, prevHydrated]) => {
+    if (!nextHydrated || !prevHydrated || nextEnabled === prevEnabled) return;
     checkStatus.value = 'idle';
-    if (enabled) {
+    if (nextEnabled) {
       void loadStatus();
     } else {
       void resetOnDisable();
@@ -158,7 +169,7 @@ watch(
       <template #default="{ describedBy }">
         <Switch
           id="enable-data-update"
-          :model-value="props.enabled"
+          :model-value="enabled"
           :aria-describedby="describedBy"
           @update:model-value="(value: boolean) => emit('update:enabled', value)"
         />
@@ -189,7 +200,7 @@ watch(
       {{ t('settings.dataUpdate.needsExtensionUpdate') }}
     </p>
 
-    <div v-if="props.enabled" class="flex flex-wrap items-center gap-[var(--pxd-space-sm)]">
+    <div v-if="enabled" class="flex flex-wrap items-center gap-[var(--pxd-space-sm)]">
       <Button
         type="button"
         variant="outline"

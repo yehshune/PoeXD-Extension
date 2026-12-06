@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { activateBookmarkRows, readBookmarkNodeSource } from './helpers/bookmark-node-source';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
-import { createApp, defineComponent, h, nextTick } from 'vue';
+import { createApp, defineComponent, h, nextTick, ref } from 'vue';
 import SidebarPane from '@/components/sidebar/layout/SidebarPane.vue';
 import HistoryPane from '@/components/sidebar/HistoryPane.vue';
 import BookmarkPane from '@/components/sidebar/BookmarkPane.vue';
@@ -891,6 +891,72 @@ describe('Sidebar Scroll End Breathing Room contract (--pxd-pane-scroll-end-spac
         configurable: true,
         value: originalDpr,
       });
+    }
+  });
+
+  it('10. SidebarPane dynamically observes/unobserves ResizeObserver targets when scrollMode or #fixed toggles', async () => {
+    const observeSpy = vi.fn();
+    const unobserveSpy = vi.fn();
+    const disconnectSpy = vi.fn();
+    const originalRO = globalThis.ResizeObserver;
+
+    class FakeResizeObserver {
+      observe = observeSpy;
+      unobserve = unobserveSpy;
+      disconnect = disconnectSpy;
+    }
+    globalThis.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver;
+
+    const scrollMode = ref<'internal' | 'external'>('external');
+    const showFixed = ref(false);
+
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const dynamicApp = createApp(
+      defineComponent({
+        setup() {
+          return () =>
+            h(
+              SidebarPane,
+              { scrollMode: scrollMode.value },
+              {
+                ...(showFixed.value ? { fixed: () => h('div', 'Dynamic Fixed') } : {}),
+                scroll: () => h('div', 'Dynamic Scroll'),
+              },
+            );
+        },
+      }),
+    );
+
+    try {
+      dynamicApp.mount(host);
+      await nextTick();
+      expect(observeSpy).not.toHaveBeenCalled();
+
+      // Switch to internal scrollMode -> scrollContentRef mounts and becomes observed
+      scrollMode.value = 'internal';
+      await nextTick();
+      const scrollEl = host.querySelector<HTMLElement>('[data-slot="sidebar-pane-scroll-content"]');
+      expect(scrollEl).not.toBeNull();
+      expect(observeSpy).toHaveBeenCalledWith(scrollEl);
+
+      // Enable #fixed slot -> fixedSlotRef mounts and becomes observed
+      showFixed.value = true;
+      await nextTick();
+      const fixedEl = host.querySelector<HTMLElement>('[data-slot="sidebar-pane-fixed"]');
+      expect(fixedEl).not.toBeNull();
+      expect(observeSpy).toHaveBeenCalledWith(fixedEl);
+
+      // Switch back to external scrollMode -> scrollEl is unobserved
+      scrollMode.value = 'external';
+      await nextTick();
+      expect(unobserveSpy).toHaveBeenCalledWith(scrollEl);
+
+      dynamicApp.unmount();
+      expect(disconnectSpy).toHaveBeenCalled();
+    } finally {
+      host.remove();
+      globalThis.ResizeObserver = originalRO;
     }
   });
 });

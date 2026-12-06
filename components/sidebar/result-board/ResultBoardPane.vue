@@ -836,7 +836,7 @@ function resetAllFilters(): void {
             @travel-seller="board.travelSeller(seller)"
             @pick="board.togglePicked"
             @pick-group="board.toggleGroupPicked"
-            @toggle-seller="board.toggleSellerExpanded(seller.account)"
+            @update:expanded="board.toggleSellerExpanded(seller.account)"
             @toggle="board.toggleExpanded"
             @locate="board.locate"
             @copy-regex="board.copyStashRegex"

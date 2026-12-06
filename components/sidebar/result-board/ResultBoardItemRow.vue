@@ -3,7 +3,7 @@
  * 看板的一筆結果：與釘選相同的收合列（圖示、名稱、灰色資訊、右側標價），點開顯示與釘選相同的卡片。
  * 定位、前往藏身處、釘選都交給官方結果列（ADR-0018）。
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue';
 import { Home, Loader2, MoreVertical, Pin, ScanSearch, Sparkles, Users } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -152,7 +152,7 @@ const showSameSeller = computed(
     (props.sameSellerCount ?? 0) >= 2,
 );
 
-const menuOpen = ref(false);
+const menuOpen = shallowRef(false);
 
 /** 物品清單的次要操作（直購時的定位、找相似、同賣家）收進「⋯」選單；至少有一項時才顯示選單按鈕 */
 const hasMenuActions = computed(
@@ -176,8 +176,8 @@ const feeText = computed(() =>
  * 展開大量卡片（例如 100 筆「全部展開」）時，只為視窗附近（前後 400px）的列建立
  * 巢狀 Shadow DOM 與官方樣式表，避免單次點擊同步建立數百個 shadow root 造成卡頓。
  */
-const rowEl = ref<HTMLElement | null>(null);
-const isNearViewport = ref(false);
+const rowEl = useTemplateRef<HTMLLIElement>('rowEl');
+const isNearViewport = shallowRef(false);
 let visibilityObserver: IntersectionObserver | undefined;
 
 function stopObserving(): void {
@@ -193,12 +193,8 @@ watch(
       isNearViewport.value = false;
       return;
     }
-    if (isNearViewport.value) return;
-    if (
-      !el ||
-      typeof IntersectionObserver !== 'function' ||
-      el.getBoundingClientRect().height === 0
-    ) {
+    if (isNearViewport.value || !el) return;
+    if (typeof IntersectionObserver !== 'function' || el.getBoundingClientRect().height === 0) {
       isNearViewport.value = true;
       return;
     }
@@ -214,7 +210,7 @@ watch(
     );
     visibilityObserver.observe(el);
   },
-  { immediate: true },
+  { immediate: true, flush: 'post' },
 );
 
 const resolvedSnapshot = computed(() => {

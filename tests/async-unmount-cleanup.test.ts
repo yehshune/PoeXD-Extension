@@ -359,4 +359,52 @@ describe('Async onMounted unmount guards (#60)', () => {
 
     expect(subscribeSpy).not.toHaveBeenCalled();
   });
+
+  it('SettingsPane hydrating stored enableDataUpdate=false never sends dataUpdate:reset, but explicit toggle does (#61)', async () => {
+    const sentMessages: string[] = [];
+    mockState.sendMessageImpl = async (type: string) => {
+      sentMessages.push(type);
+      if (type === 'dataUpdate:status' || type === 'dataUpdate:reset') {
+        return { enabled: false, batches: [] };
+      }
+      return false;
+    };
+
+    const storedPrefs = { ...DEFAULT_PREFERENCES, enableDataUpdate: false };
+    mockState.getPreferencesImpl = async () => ({
+      ok: true,
+      value: {
+        read: () => ({ ...storedPrefs }),
+        subscribe: (cb: (snap: typeof storedPrefs) => void) => {
+          cb({ ...storedPrefs });
+          return () => {};
+        },
+        update: vi.fn(async (changes: Partial<typeof storedPrefs>) => {
+          Object.assign(storedPrefs, changes);
+          return { ok: true, changed: true };
+        }),
+      },
+    });
+
+    const SettingsPane = (await import('@/components/sidebar/SettingsPane.vue')).default;
+    activeApp = createApp(SettingsPane);
+    activeApp.mount(container);
+    await nextTick();
+    await new Promise((r) => setTimeout(r, 20));
+    await nextTick();
+
+    expect(sentMessages).not.toContain('dataUpdate:reset');
+
+    // Explicitly toggle enabled -> true, then disabled -> false
+    const toggle = container.querySelector<HTMLButtonElement>('#enable-data-update')!;
+    expect(toggle).not.toBeNull();
+    toggle.click();
+    await nextTick();
+    await new Promise((r) => setTimeout(r, 10));
+    toggle.click();
+    await nextTick();
+    await new Promise((r) => setTimeout(r, 10));
+
+    expect(sentMessages).toContain('dataUpdate:reset');
+  });
 });

@@ -217,4 +217,63 @@ describe('DataUpdateSettings', () => {
 
     expect(find('data-update-error')).not.toBeNull();
   });
+
+  it('does not fire dataUpdate:reset when hydrating stored disabled preference, but does on explicit disable afterwards', async () => {
+    const send = vi
+      .spyOn(extensionMessaging, 'sendMessage')
+      .mockResolvedValue(report('bundled') as never);
+
+    const hydrated = ref(false);
+    enabled.value = true;
+    app = createApp({
+      render: () =>
+        h(DataUpdateSettings, {
+          enabled: enabled.value,
+          hydrated: hydrated.value,
+          gameVersion: 'poe1',
+          onReload: vi.fn(),
+          'onUpdate:enabled': (value: boolean) => {
+            enabled.value = value;
+          },
+        }),
+    });
+    app.mount(container);
+    await flush();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith('dataUpdate:status');
+
+    // Hydrate stored enableDataUpdate: false in same tick as hydrated -> true
+    hydrated.value = true;
+    enabled.value = false;
+    await flush();
+
+    expect(send).not.toHaveBeenCalledWith('dataUpdate:reset');
+    expect(send).toHaveBeenCalledTimes(1);
+
+    // Explicit re-enable then disable triggers status + reset
+    enabled.value = true;
+    await flush();
+    expect(send).toHaveBeenLastCalledWith('dataUpdate:status');
+
+    enabled.value = false;
+    await flush();
+    expect(send).toHaveBeenLastCalledWith('dataUpdate:reset');
+  });
+
+  it('ignores in-flight responses resolved after unmount', async () => {
+    let resolveStatus!: (value: unknown) => void;
+    const pendingStatus = new Promise((resolve) => {
+      resolveStatus = resolve;
+    });
+    vi.spyOn(extensionMessaging, 'sendMessage').mockReturnValue(pendingStatus as never);
+
+    mount();
+    await nextTick();
+    app?.unmount();
+    app = undefined;
+
+    resolveStatus(report('update'));
+    await flush();
+    expect(find('data-update-batches')).toBeNull();
+  });
 });

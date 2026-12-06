@@ -4,7 +4,7 @@
  * 支援分頁整頁勾選，並為每個倉庫分頁各自產生精簡的倉庫搜尋 regex（見 `ResultBoardStashGroup`）。
  * 展開區只放標題列沒有的資訊：部分勾選時的勾選總價，以及各倉庫分頁。
  */
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { ChevronDown, ChevronUp, EyeOff, Home, Loader2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
@@ -36,26 +36,22 @@ const props = defineProps<{
   travelStates: Readonly<Record<string, 'refreshing' | 'traveling'>>;
   isExpanded: (id: string) => boolean;
   cardSnapshot: (id: string) => PinnedItemSnapshot | undefined;
-  expanded?: boolean;
 }>();
+
+const open = defineModel<boolean>('expanded', { default: false });
 
 const emit = defineEmits<{
   hide: [];
   travelSeller: [];
   pick: [entry: BoardEntry];
   pickGroup: [entries: readonly BoardEntry[]];
-  toggleSeller: [];
   toggle: [id: string];
   locate: [id: string];
   copyRegex: [text: string];
 }>();
 
-const localOpen = ref(false);
-const open = computed(() => props.expanded ?? localOpen.value);
-
 function toggleOpen(): void {
-  if (props.expanded !== undefined) emit('toggleSeller');
-  else localOpen.value = !localOpen.value;
+  open.value = !open.value;
 }
 
 const soldIds = computed(() => {
