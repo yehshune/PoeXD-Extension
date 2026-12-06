@@ -1,21 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
-import Sortable from 'sortablejs';
 import { filterPinnedItems } from '@/components/sidebar/pinned-items/pinned-item-filter';
 import PinnedItemPane from '@/components/sidebar/pinned-items/PinnedItemPane.vue';
 import { createPinnedItemSnapshot, type PinnedItemSnapshot } from '@/utils/pinned-items';
-
-const sortableOptionMock = vi.fn();
-
-vi.mock('sortablejs', () => ({
-  default: {
-    create: vi.fn(() => ({
-      destroy: vi.fn(),
-      option: sortableOptionMock,
-    })),
-  },
-}));
+import * as sortableTrashListModule from '@/components/sidebar/composables/useSortableTrashList';
 
 function makeSnapshot(
   id: string,
@@ -146,13 +135,27 @@ describe('PinnedItemPane search bar', () => {
   };
 
   it('toggles search input, filters pinned rows, disables drag while filtering, and clears on Esc', async () => {
+    const sessions: Array<ReturnType<typeof sortableTrashListModule.useSortableTrashList>> = [];
+    const origUseSortableTrashList = sortableTrashListModule.useSortableTrashList;
+    const spy = vi
+      .spyOn(sortableTrashListModule, 'useSortableTrashList')
+      .mockImplementation((opts) => {
+        const session = origUseSortableTrashList(opts);
+        sessions.push(session);
+        return session;
+      });
     const app = createApp({ render: () => h(PinnedItemPane) });
     app.mount(container);
-    unmount = () => app.unmount();
+    unmount = () => {
+      app.unmount();
+      spy.mockRestore();
+    };
     await flush();
 
     expect(container.querySelectorAll('[data-pinned-item-id]')).toHaveLength(2);
     expect(container.querySelector('[data-pinned-items-search]')).toBeNull();
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0].manager.registry.draggables.get('p2')?.disabled).toBe(false);
 
     const toggle = container.querySelector<HTMLButtonElement>('[data-pinned-items-search-toggle]')!;
     toggle.click();
@@ -169,7 +172,7 @@ describe('PinnedItemPane search bar', () => {
     const rows = container.querySelectorAll('[data-pinned-item-id]');
     expect(rows).toHaveLength(1);
     expect(rows[0].getAttribute('data-pinned-item-id')).toBe('p2');
-    expect(sortableOptionMock).toHaveBeenCalledWith('disabled', true);
+    expect(sessions[0].manager.registry.draggables.get('p2')?.disabled).toBe(true);
 
     input.value = 'no-such-item-xyz';
     input.dispatchEvent(new Event('input'));
@@ -186,8 +189,7 @@ describe('PinnedItemPane search bar', () => {
 
     expect(container.querySelector('[data-pinned-items-search]')).toBeNull();
     expect(container.querySelectorAll('[data-pinned-item-id]')).toHaveLength(2);
-    expect(sortableOptionMock).toHaveBeenCalledWith('disabled', false);
-    expect(vi.mocked(Sortable.create)).toHaveBeenCalled();
+    expect(sessions[0].manager.registry.draggables.get('p2')?.disabled).toBe(false);
   });
 
   it('shows one-click show-all-leagues button when items exist only in other leagues', async () => {

@@ -373,14 +373,25 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.sortable-ghost {
+/* 拖曳中留在清單內的佔位預覽框（@dnd-kit/dom Feedback clone placeholder） */
+.stat-group-template-pane :deep([data-dnd-placeholder]) {
   opacity: 0.3;
   outline: 1px dashed var(--ring);
   outline-offset: -1px;
 }
 
+/* 拖曳中浮於 Top Layer 的卡片外觀 */
+.stat-group-template-pane :deep(.template-row-item[data-dnd-dragging]) {
+  list-style: none;
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+
 /* 懸停在垃圾桶上方時收縮佔位，預告刪除後的清單 */
-.stat-group-template-pane:has(.drag-trash-zone.drag-hover) .template-row-item.sortable-ghost {
+.stat-group-template-pane:has(.drag-trash-zone.drag-hover)
+  :deep(.template-row-item[data-dnd-placeholder]) {
   visibility: hidden;
   height: 0;
   min-height: 0;

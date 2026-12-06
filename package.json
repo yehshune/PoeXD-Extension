@@ -34,6 +34,8 @@
     "postinstall": "wxt prepare"
   },
   "dependencies": {
+    "@dnd-kit/dom": "^0.5.3",
+    "@dnd-kit/vue": "^0.5.3",
     "@lucide/vue": "^1.84.0",
     "@vueuse/core": "^15.1.0",
     "@webext-core/messaging": "^4.0.2",
