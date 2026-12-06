@@ -31,10 +31,12 @@ import {
   type BoardModQuickFilter,
   type BoardModTierCap,
   type BoardSortMode,
-  type BoardView,
   type SellerSummary,
 } from '@/utils/result-board/board-projection';
-import { DEFAULT_SELLER_VIEW_MIN_COUNT } from '@/utils/result-board/board-filter-store';
+import {
+  DEFAULT_MIN_SELLER_COUNT,
+  MIN_OFFICIAL_SELLER_COUNT,
+} from '@/utils/result-board/board-filter-store';
 import {
   buildBannerLoadAction,
   triggerBoardLoad,
@@ -52,9 +54,7 @@ import { useBoardSelection } from './useBoardSelection';
 import { usePinnedItemIds } from './usePinnedItemIds';
 import { useTradeModDictionary } from './useTradeModDictionary';
 
-export type { BoardView };
-
-export const DEFAULT_MIN_SELLER_COUNT = DEFAULT_SELLER_VIEW_MIN_COUNT;
+export { DEFAULT_MIN_SELLER_COUNT };
 
 const notify = (key: I18nKey, tone: 'default' | 'success' | 'error' = 'error') =>
   dispatchPoeEvent('poexd-toast', { message: t(key), tone });
@@ -78,7 +78,6 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   const travelStates = shallowRef(runtime.getTravelStates());
   const isLiveMode = shallowRef(getTradePageMode() === 'live');
 
-  const view = shallowRef<BoardView>('items');
   const sortMode = shallowRef<BoardSortMode>('official');
   const instantOnly = computed({
     get: () => filterState.value.instantOnly,
@@ -118,12 +117,12 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     get: () => filterState.value.itemMinSellerCount,
     set: (value: number) => runtime.filters.setItemMinSellerCount(value, 'sidebar'),
   });
+  const isSellerMode = computed(
+    () => filterState.value.itemMinSellerCount >= MIN_OFFICIAL_SELLER_COUNT,
+  );
+  const sellerThreshold = computed(() => filterState.value.sellerThreshold);
   const selectedSellerAccount = computed(() => filterState.value.selectedSellerAccount);
   const unpickedIds = computed(() => filterState.value.unpickedIds);
-  const minSellerCount = computed({
-    get: () => filterState.value.sellerViewMinCount,
-    set: (value: number) => runtime.filters.setSellerViewMinCount(value),
-  });
   const loadPreset = computed<BoardLoadPreset>({
     get: () => filterState.value.loadPreset,
     set: (value: BoardLoadPreset) => runtime.filters.setLoadPreset(value),
@@ -180,14 +179,12 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
       entries: entries.value,
       marks: state.value.marks,
       hiddenAccounts: state.value.hiddenAccounts,
-      view: view.value,
       sortMode: sortMode.value,
       instantOnly: instantOnly.value,
       hideSold: hideSold.value,
       keyword: debouncedKeyword.value,
       priceMin: parseBound(priceMinText.value),
       priceMax: parseBound(priceMaxText.value),
-      minSellerCount: minSellerCount.value,
       itemMinSellerCount: itemMinSellerCount.value,
       selectedSellerAccount: selectedSellerAccount.value,
       modConditions: modConditions.value,
@@ -248,7 +245,6 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   });
 
   function toggleSyncOfficialFilter(): void {
-    if (view.value !== 'items') return;
     if (filterState.value.officialFilterMode !== 'none') {
       runtime.filters.setOfficialFilterMode('none');
       return;
@@ -266,7 +262,6 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   watch(
     [
       () => filterState.value.officialFilterMode,
-      view,
       projection,
       entries,
       loaderState,
@@ -275,7 +270,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     ],
     ([mode]) => {
       if (mode !== 'sidebar-sync') return;
-      if (view.value !== 'items' || !projection.value.hasActiveFilters) {
+      if (!projection.value.hasActiveFilters) {
         runtime.filters.setOfficialFilterMode('none');
         runtime.syncOfficialFilter(null);
         return;
@@ -309,22 +304,32 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   );
 
   /**
-   * 從物品清單跳到某位賣家：切到賣家清單並展開該賣家。
-   * 賣家件數低於目前門檻時先降低門檻並以 toast 告知，確保切過去看得到。
+   * 從物品清單跳到某位賣家：開啟賣家分組篩選並展開該賣家。
+   * 賣家件數低於目前記憶門檻時自動調降（最低 2）並以 toast 告知，確保切過去看得到。
    */
   function focusSeller(account: string): void {
     const count = sellerInstantCounts.value.get(account) ?? 0;
-    if (count > 0 && minSellerCount.value > count) {
-      minSellerCount.value = count;
-      // 門檻是使用者自己設的值，改動時明確告知，避免切回來才發現被改掉
+    const currentThreshold = sellerThreshold.value;
+    const targetThreshold =
+      count >= MIN_OFFICIAL_SELLER_COUNT && currentThreshold > count ? count : currentThreshold;
+    if (targetThreshold < currentThreshold) {
       dispatchPoeEvent('poexd-toast', {
-        message: t('resultBoard.minCountLowered', { count }),
+        message: t('resultBoard.minCountLowered', { count: targetThreshold }),
         tone: 'default',
       });
     }
+    runtime.filters.setSellerThreshold(targetThreshold, 'sidebar');
     expansion.expandSeller(account);
-    view.value = 'sellers';
   }
+
+  // 官方頁鎖定單一賣家時自動展開該賣家卡片，讓側邊欄打開即可見分頁與勾選
+  watch(
+    selectedSellerAccount,
+    (account) => {
+      if (account) expansion.expandSeller(account);
+    },
+    { immediate: true },
+  );
 
   const locate = (id: string) => {
     if (!runtime.locate(id)) notify('resultBoard.locateFailed');
@@ -412,7 +417,8 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     loaderState: shallowReadonly(loaderState),
     rates,
     isLiveMode: readonly(isLiveMode),
-    view,
+    isSellerMode,
+    sellerThreshold,
     sortMode,
     sortModes,
     instantOnly,
@@ -438,7 +444,8 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     itemMinSellerCount,
     selectedSellerAccount,
     selectSellerAccount: (account: string | null) => runtime.filters.selectSellerAccount(account),
-    minSellerCount,
+    toggleSellerFilter: () => runtime.filters.toggleSellerFilter('sidebar'),
+    setSellerThreshold: (count: number) => runtime.filters.setSellerThreshold(count, 'sidebar'),
     loadPreset,
     entries,
     hasMixedInstantBuyout,

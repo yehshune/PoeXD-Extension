@@ -31,9 +31,11 @@ import { resolveReadableConvertedPrice } from '@/utils/price-comparison';
 import type { BoardSortMode } from '@/utils/result-board/board-projection';
 import {
   isBoardLoadPreset,
+  loadPresetLabel,
   triggerBoardLoad,
   type BoardLoadPreset,
 } from '@/utils/result-board/board-load-preset';
+import { MIN_OFFICIAL_SELLER_COUNT } from '@/utils/result-board/board-filter-store';
 import { createVersionedStorageKeys } from '@/utils/storage-contracts';
 import { canFindSimilar, findSimilar } from '@/utils/similar-search-entry';
 import { getPoeVersion } from '@/utils/trade-context';
@@ -50,7 +52,7 @@ import ResultBoardPriceChip from './ResultBoardPriceChip.vue';
 import ResultBoardPriceFilter from './ResultBoardPriceFilter.vue';
 import ResultBoardSellerRow from './ResultBoardSellerRow.vue';
 import { currencyDisplayOf } from './result-board-format';
-import { parseBound, useResultBoard, type BoardView } from './useResultBoard';
+import { parseBound, useResultBoard } from './useResultBoard';
 
 const board = useResultBoard();
 const openBoardSimilar = (id: string, anchor: Element): void => {
@@ -62,7 +64,8 @@ const {
   loaderState,
   rates,
   isLiveMode,
-  view,
+  isSellerMode,
+  sellerThreshold,
   sortMode,
   sortModes,
   instantOnly,
@@ -81,7 +84,6 @@ const {
   priceMaxText,
   itemMinSellerCount,
   selectedSellerAccount,
-  minSellerCount,
   loadPreset,
   entries,
   hasMixedInstantBuyout,
@@ -134,18 +136,12 @@ const itemsListRef = useTemplateRef<HTMLElement>('itemsList');
 const sellersListRef = useTemplateRef<HTMLElement>('sellersList');
 const storageKeys = createVersionedStorageKeys(version);
 const searchStorageKey = storageKeys.resultBoardSearchVisible;
-const viewStorageKey = storageKeys.resultBoardView;
 const hideSoldStorageKey = storageKeys.resultBoardHideSold;
 const loadPresetStorageKey = storageKeys.resultBoardLoadPreset;
 let searchUserToggled = false;
-let viewUserToggled = false;
 let hideSoldUserToggled = false;
 let loadPresetUserSelected = false;
 let disposed = false;
-
-/** 儲存的值不可信：只接受已知的檢視 */
-const isBoardView = (value: unknown): value is BoardView =>
-  value === 'items' || value === 'sellers';
 
 function persistLocal(key: string, value: unknown): void {
   const storage = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
@@ -157,15 +153,13 @@ onMounted(() => {
   const storage = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
   if (!storage?.get) return;
   void storage
-    .get([searchStorageKey, viewStorageKey, hideSoldStorageKey, loadPresetStorageKey])
+    .get([searchStorageKey, hideSoldStorageKey, loadPresetStorageKey])
     .then((data: Record<string, unknown>) => {
       if (disposed) return;
       if (!searchUserToggled) {
         isSearchVisible.value =
           data?.[searchStorageKey] === true || keyword.value.trim().length > 0;
       }
-      const savedView = data?.[viewStorageKey];
-      if (!viewUserToggled && isBoardView(savedView)) view.value = savedView;
       if (
         !hideSoldUserToggled &&
         filterState.value.officialFilterMode !== 'direct' &&
@@ -184,14 +178,6 @@ onMounted(() => {
 onUnmounted(() => {
   disposed = true;
 });
-
-/** 切換物品／賣家清單，並記住選擇（依遊戲版本分開保存） */
-function selectView(next: BoardView): void {
-  viewUserToggled = true;
-  if (view.value === next) return;
-  view.value = next;
-  persistLocal(viewStorageKey, next);
-}
 
 function setHideSold(next: boolean | 'indeterminate'): void {
   hideSoldUserToggled = true;
@@ -280,46 +266,48 @@ const activeBoardFilterLabels = computed(() => {
   if (modConditions.value.length > 0) {
     labels.push(t('common.filterTag.mods', { count: modConditions.value.length }));
   }
-  if (view.value === 'items') {
-    const min = parseBound(priceMinText.value);
-    const max = parseBound(priceMaxText.value);
-    if (conversionAvailable.value && (min !== undefined || max !== undefined)) {
-      const range =
-        min !== undefined && max !== undefined
-          ? `${min}~${max}`
-          : min !== undefined
-            ? `${min}~`
-            : `~${max}`;
-      labels.push(t('common.filterTag.price', { range }));
-    }
-    if (hasMixedInstantBuyout.value && instantOnly.value) {
-      labels.push(t('resultBoard.filter.instantOnly'));
-    }
-    if (hasSoldEntries.value && hideSold.value) {
-      labels.push(t('resultBoard.filter.hideSold'));
-    }
-    if (itemMinSellerCount.value > 0) {
-      labels.push(t('common.filterTag.minSellerItems', { count: itemMinSellerCount.value }));
-    }
+  const min = parseBound(priceMinText.value);
+  const max = parseBound(priceMaxText.value);
+  if (conversionAvailable.value && (min !== undefined || max !== undefined)) {
+    const range =
+      min !== undefined && max !== undefined
+        ? `${min}~${max}`
+        : min !== undefined
+          ? `${min}~`
+          : `~${max}`;
+    labels.push(t('common.filterTag.price', { range }));
+  }
+  if (!isSellerMode.value && hasMixedInstantBuyout.value && instantOnly.value) {
+    labels.push(t('resultBoard.filter.instantOnly'));
+  }
+  if (hasSoldEntries.value && hideSold.value) {
+    labels.push(t('resultBoard.filter.hideSold'));
+  }
+  if (isSellerMode.value) {
+    labels.push(t('common.filterTag.minSellerItems', { count: itemMinSellerCount.value }));
     if (selectedSellerAccount.value) {
       labels.push(t('common.filterTag.seller', { seller: selectedSellerAccount.value }));
-    }
-  } else {
-    if (
-      (trimmedKeyword || modConditions.value.length > 0) &&
-      hasSoldEntries.value &&
-      hideSold.value
-    ) {
-      labels.push(t('resultBoard.filter.hideSold'));
-    }
-    if (minSellerCount.value > 0) {
-      labels.push(t('common.filterTag.minSellerItems', { count: minSellerCount.value }));
     }
   }
   if (state.value.hiddenAccounts.size > 0) {
     labels.push(t('common.filterTag.hiddenSellers', { count: state.value.hiddenAccounts.size }));
   }
   return labels;
+});
+
+/** 賣家空狀態是否「僅啟用了賣家篩選（沒有其他次要條件）」：若為真，退回按鈕直接顯示「返回物品清單」 */
+const isOnlySellerFilterActive = computed(() => {
+  if (!isSellerMode.value) return false;
+  const hasSecondary =
+    keyword.value.trim().length > 0 ||
+    modConditions.value.length > 0 ||
+    (conversionAvailable.value &&
+      (parseBound(priceMinText.value) !== undefined ||
+        parseBound(priceMaxText.value) !== undefined)) ||
+    (hasSoldEntries.value && hideSold.value) ||
+    state.value.hiddenAccounts.size > 0 ||
+    Boolean(selectedSellerAccount.value);
+  return !hasSecondary;
 });
 
 /** 價格區間標籤文字（`0.3–1`、`0.3–`、`–1`）；沒有匯率或沒有設定時為空 */
@@ -337,9 +325,8 @@ function clearPriceRange(): void {
   priceMaxText.value = '';
 }
 
-/** 「同賣家 ×N」：切到賣家清單、展開該賣家並捲到它 */
+/** 「同賣家 ×N」：開啟賣家分組篩選、展開該賣家並捲到它 */
 async function focusSeller(account: string): Promise<void> {
-  selectView('sellers');
   board.focusSeller(account);
   await nextTick();
   const target = Array.from(
@@ -359,7 +346,6 @@ function resetAllFilters(): void {
   }
   itemMinSellerCount.value = 0;
   board.selectSellerAccount(null);
-  minSellerCount.value = 0;
   if (state.value.hiddenAccounts.size > 0) {
     board.showAllSellers();
   }
@@ -415,37 +401,26 @@ function resetAllFilters(): void {
 
       <div class="flex flex-col gap-[var(--pxd-space-sm)] pb-[var(--pxd-space-sm)]">
         <div class="flex flex-wrap items-center gap-[var(--pxd-space-sm)]">
-          <div
-            class="order-1 flex h-[var(--control-height-sm)] shrink-0 items-center rounded-md border border-border p-[2px]"
-            role="tablist"
-          >
-            <Button
-              v-for="option in ['items', 'sellers'] as const"
-              :key="option"
-              :variant="view === option ? 'default' : 'ghost'"
-              size="sm"
-              class="h-full px-[var(--pxd-space-sm)]"
-              role="tab"
-              :aria-selected="view === option"
-              :data-board-view="option"
-              @click="selectView(option)"
-            >
-              {{ option === 'items' ? t('resultBoard.view.items') : t('resultBoard.view.sellers') }}
-            </Button>
+          <div class="order-1 shrink-0">
+            <ResultBoardMinCountFilter
+              :active="isSellerMode"
+              :threshold="sellerThreshold"
+              @toggle="board.toggleSellerFilter"
+              @select-threshold="board.setSellerThreshold"
+            />
           </div>
 
           <div
             class="order-2 ml-auto flex shrink-0 items-center gap-[var(--pxd-space-sm)] @[460px]:order-3"
           >
-            <ResultBoardMinCountFilter v-if="view === 'sellers'" v-model="minSellerCount" />
             <ResultBoardPriceFilter
-              v-if="view === 'items' && conversionAvailable"
+              v-if="conversionAvailable"
               v-model:min="priceMinText"
               v-model:max="priceMaxText"
               :currency="primaryCurrency"
               :currency-code="rates?.primary"
             />
-            <DropdownMenu v-if="view === 'items'" v-model:open="isSortMenuOpen">
+            <DropdownMenu v-if="!isSellerMode" v-model:open="isSortMenuOpen">
               <DropdownMenuTrigger as-child>
                 <Button
                   :variant="sortMode !== 'official' ? 'default' : 'outline'"
@@ -474,7 +449,6 @@ function resetAllFilters(): void {
               </DropdownMenuContent>
             </DropdownMenu>
             <Button
-              v-if="view === 'items'"
               :variant="syncOfficialFilter && hasActiveFilters ? 'default' : 'outline'"
               size="icon-sm"
               class="shrink-0"
@@ -537,7 +511,7 @@ function resetAllFilters(): void {
               <Search />
             </Button>
             <Button
-              v-if="view === 'items'"
+              v-if="!isSellerMode"
               variant="outline"
               size="icon-sm"
               class="shrink-0"
@@ -596,8 +570,10 @@ function resetAllFilters(): void {
 
         <div
           v-if="
-            view === 'items' &&
-            (hasMixedInstantBuyout || hasSoldEntries || priceRangeText || itemMinSellerCount > 0)
+            priceRangeText ||
+            (isSellerMode && selectedSellerAccount) ||
+            (!isSellerMode && hasMixedInstantBuyout) ||
+            hasSoldEntries
           "
           class="flex flex-wrap items-center gap-[var(--pxd-space-sm)]"
         >
@@ -609,24 +585,24 @@ function resetAllFilters(): void {
             @clear="clearPriceRange"
           />
           <span
-            v-if="itemMinSellerCount > 0"
-            class="inline-flex h-[var(--control-height-sm)] items-center gap-[var(--pxd-space-xs)] rounded-md border border-primary/40 bg-primary/10 px-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] tabular-nums text-primary"
-            data-board-item-min-seller-chip
+            v-if="isSellerMode && selectedSellerAccount"
+            class="inline-flex h-[var(--control-height-sm)] items-center gap-[var(--pxd-space-xs)] rounded-md border border-primary/40 bg-primary/10 px-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-primary"
+            data-board-selected-seller-chip
           >
-            {{ t('resultBoard.officialFilter.sellerCountActive', { count: itemMinSellerCount }) }}
+            {{ t('common.filterTag.seller', { seller: selectedSellerAccount }) }}
             <button
               type="button"
               class="inline-flex cursor-pointer items-center justify-center rounded-sm p-[2px] text-primary/80 hover:bg-primary/20 hover:text-primary"
-              :title="t('resultBoard.filter.clearSellerCount')"
-              :aria-label="t('resultBoard.filter.clearSellerCount')"
-              data-board-item-min-seller-clear
-              @click="itemMinSellerCount = 0"
+              :title="t('resultBoard.officialFilter.clearSelectedSeller')"
+              :aria-label="t('resultBoard.officialFilter.clearSelectedSeller')"
+              data-board-selected-seller-clear
+              @click="board.selectSellerAccount(null)"
             >
               <X class="size-3.5" />
             </button>
           </span>
           <label
-            v-if="hasMixedInstantBuyout"
+            v-if="!isSellerMode && hasMixedInstantBuyout"
             class="flex items-center gap-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] cursor-pointer select-none"
           >
             <Checkbox v-model="instantOnly" data-board-instant-only />
@@ -675,7 +651,7 @@ function resetAllFilters(): void {
         <template #icon><LayoutList /></template>
       </SidebarEmptyState>
 
-      <template v-else-if="view === 'items'">
+      <template v-else-if="!isSellerMode">
         <SidebarFilterEmptyState
           v-if="filteredEntries.length === 0"
           :message="t('resultBoard.noMatch')"
@@ -717,12 +693,43 @@ function resetAllFilters(): void {
       <template v-else>
         <SidebarFilterEmptyState
           v-if="sellers.length === 0"
-          :message="t('resultBoard.noSellerMatch')"
+          :message="t('resultBoard.noSellerMatchWithThreshold', { count: itemMinSellerCount })"
           :active-filters="activeBoardFilterLabels"
+          :action-label="isOnlySellerFilterActive ? t('resultBoard.empty.backToItems') : undefined"
           :show-reset="activeBoardFilterLabels.length > 0"
           data-board-no-seller-match
           @reset="resetAllFilters"
-        />
+        >
+          <template
+            v-if="
+              (canLoadMore && Boolean(state.searchId) && !loaderState.running) ||
+              itemMinSellerCount > MIN_OFFICIAL_SELLER_COUNT
+            "
+            #extra-actions
+          >
+            <Button
+              v-if="canLoadMore && Boolean(state.searchId) && !loaderState.running"
+              type="button"
+              variant="default"
+              size="sm"
+              data-board-empty-load-more
+              @click="triggerLoad()"
+            >
+              {{ loadPresetLabel(loadPreset) }}
+            </Button>
+            <Button
+              v-if="itemMinSellerCount > MIN_OFFICIAL_SELLER_COUNT"
+              type="button"
+              variant="outline"
+              size="sm"
+              class="tabular-nums"
+              data-board-empty-lower-min
+              @click="board.setSellerThreshold(MIN_OFFICIAL_SELLER_COUNT)"
+            >
+              {{ t('resultBoard.filter.minCountShort', { count: MIN_OFFICIAL_SELLER_COUNT }) }}
+            </Button>
+          </template>
+        </SidebarFilterEmptyState>
         <ul
           v-else
           ref="sellersList"

@@ -316,14 +316,14 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
       await closeItemMenu('r5');
 
       // 門檻高於該賣家件數時先降低門檻（並提示），切過去才看得到
-      container.querySelector<HTMLElement>('[data-board-view="sellers"]')!.click();
+      container.querySelector<HTMLElement>('[data-board-seller-filter-toggle]')!.click();
       await flush();
       for (let i = 0; i < 2; i += 1) {
         (await minCountControl('[data-board-min-count-inc]')).click();
         await flush();
       }
       expect((await minCountControl<HTMLInputElement>('[data-board-min-count]')).value).toBe('4');
-      container.querySelector<HTMLElement>('[data-board-view="items"]')!.click();
+      container.querySelector<HTMLElement>('[data-board-seller-filter-toggle]')!.click();
       await flush();
 
       await openItemMenu('r1');
@@ -331,23 +331,23 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
       await flush();
 
       expect(
-        container.querySelector('[data-board-view="sellers"]')?.getAttribute('aria-selected'),
+        container.querySelector('[data-board-seller-filter-toggle]')?.getAttribute('aria-pressed'),
       ).toBe('true');
       expect((await minCountControl<HTMLInputElement>('[data-board-min-count]')).value).toBe('3');
-      expect(container.querySelector('[data-board-min-count-toggle]')?.textContent?.trim()).toBe(
-        '≥ 3 件',
-      );
+      expect(
+        container.querySelector('[data-board-seller-filter-toggle]')?.textContent?.trim(),
+      ).toBe('賣家 ≥ 3');
       expect(toasts).toEqual(['已把「至少可直購」調為 3 件，才看得到這位賣家']);
       const seller = container.querySelector<HTMLElement>('[data-board-seller="Bulk#1"]');
       expect(seller).not.toBeNull();
       expect(
         seller!.querySelector('[data-board-seller-toggle]')?.getAttribute('aria-expanded'),
       ).toBe('true');
-      // 物品列沒有被展開（只切換檢視）
+      // 物品列沒有被展開（只切換賣家分組模式）
       expect(container.querySelector('[data-board-entry-card]')).toBeNull();
 
       // 門檻已足夠時不再調整也不提示
-      container.querySelector<HTMLElement>('[data-board-view="items"]')!.click();
+      container.querySelector<HTMLElement>('[data-board-seller-filter-toggle]')!.click();
       await flush();
       await openItemMenu('r1');
       document.body.querySelector<HTMLElement>('[data-board-focus-seller]')!.click();
@@ -371,8 +371,9 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     unmount = () => app.unmount();
     await flush();
 
-    // 物品檢視有「全部展開」與「同步過濾左側列表」；切到賣家檢視後兩者皆隱藏並關閉左側同步
+    // 一般物品模式有「全部展開」與「排序」；開啟賣家篩選後隱藏此兩鈕，但保留「同步過濾左側列表」與價格篩選並持續同步
     expect(container.querySelector('[data-board-expand-toggle]')).not.toBeNull();
+    expect(container.querySelector('[data-board-sort]')).not.toBeNull();
     expect(container.querySelector('[data-board-sync-official]')).not.toBeNull();
     const syncSpy = vi.spyOn(runtime, 'syncOfficialFilter');
     await setPriceMin('10');
@@ -380,11 +381,14 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     await flush();
     expect(syncSpy).toHaveBeenLastCalledWith(expect.objectContaining({ totalCount: 4 }));
 
-    container.querySelector<HTMLElement>('[data-board-view="sellers"]')!.click();
+    // 清除價格下限再開啟賣家分組模式，驗證兩位賣家皆出現且官方同步仍保持啟用
+    container.querySelector<HTMLElement>('[data-board-price-chip-clear]')!.click();
+    await flush();
+    container.querySelector<HTMLElement>('[data-board-seller-filter-toggle]')!.click();
     await flush();
     expect(container.querySelector('[data-board-expand-toggle]')).toBeNull();
-    expect(container.querySelector('[data-board-sync-official]')).toBeNull();
-    expect(syncSpy).toHaveBeenLastCalledWith(null);
+    expect(container.querySelector('[data-board-sort]')).toBeNull();
+    expect(container.querySelector('[data-board-sync-official]')).not.toBeNull();
 
     const seller = (account: string) =>
       container.querySelector<HTMLElement>(`[data-board-seller="${account}"]`)!;
@@ -528,6 +532,11 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
         <span class="s lc">增加 179% 物理傷害</span>
         <span class="lc l pr">P1</span>
       </div>
+      <div class="row" data-id="r1b">
+        <div class="item-popup__header"><div class="item-popup__header-line">勝利之弦</div><div class="item-popup__header-line">帝國之弓</div></div>
+        <span class="s lc">增加 175% 物理傷害</span>
+        <span class="lc l pr">P1</span>
+      </div>
       <div class="row" data-id="r2">
         <div class="item-popup__header"><div class="item-popup__header-line">奇蹟之環</div><div class="item-popup__header-line">紫晶戒指</div></div>
         <span class="s lc">+23% 混沌抗性</span>
@@ -543,6 +552,13 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
           name: 'Victory Nock',
           typeLine: 'Imperial Bow',
           explicitMods: ['179% increased Physical Damage'],
+        }),
+        rawResult({
+          id: 'r1b',
+          account: 'BowSeller#1',
+          name: 'Victory String',
+          typeLine: 'Imperial Bow',
+          explicitMods: ['175% increased Physical Damage'],
         }),
         rawResult({
           id: 'r2',
@@ -581,12 +597,10 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
       const matchedIds = Array.from(container.querySelectorAll('[data-board-entry-id]')).map((el) =>
         el.getAttribute('data-board-entry-id'),
       );
-      expect(matchedIds).toEqual(['r1']);
+      expect(matchedIds).toEqual(['r1', 'r1b']);
 
-      // Switch to Sellers view with minSellerCount=1 and verify item keyword matches BowSeller#1
-      container.querySelector<HTMLElement>('[data-board-view="sellers"]')!.click();
-      await flush();
-      (await minCountControl('[data-board-min-count-dec]')).click();
+      // 開啟賣家分組模式（最低門檻 2）：關鍵字篩選同步套用於賣家分組，命中 BowSeller#1
+      container.querySelector<HTMLElement>('[data-board-seller-filter-toggle]')!.click();
       await flush();
       expect(container.querySelectorAll('[data-board-seller]')).toHaveLength(1);
     } finally {
@@ -685,8 +699,8 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     unmount = () => app.unmount();
     await flush();
 
-    // Switch to Sellers view (default minSellerCount = 2 -> both SellerA and SellerB appear)
-    container.querySelector<HTMLElement>('[data-board-view="sellers"]')!.click();
+    // 開啟賣家分組模式（預設門檻 2 → SellerA 與 SellerB 皆符合）
+    container.querySelector<HTMLElement>('[data-board-seller-filter-toggle]')!.click();
     await flush();
     expect(container.querySelectorAll('[data-board-seller]')).toHaveLength(2);
 
@@ -705,49 +719,70 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     expect(matchedSellers).toEqual(['SellerB#2']);
   });
 
-  it('remembers the items / sellers view across mounts', async () => {
-    ingest([rawResult({ id: 'r1', name: 'Alpha' })]);
-    const mountPane = async () => {
-      unmount?.();
-      const app = createApp({ render: () => h(ResultBoardPane) });
-      app.mount(container);
-      unmount = () => app.unmount();
-      await flush();
-    };
-    const selected = () =>
-      container
-        .querySelector('[data-board-view][aria-selected="true"]')
-        ?.getAttribute('data-board-view');
+  it('shows contextual actions in seller empty state (load more, lower threshold to 2, and back to items)', async () => {
+    const loadBatchesSpy = vi.spyOn(runtime.loader, 'loadBatches').mockResolvedValue(undefined);
+    runtime.session.setSummary({
+      searchId: 'search-empty-ctx',
+      total: 40,
+      resultCount: 40,
+      inexact: false,
+    });
+    for (const entry of [
+      rawResult({ id: 'a1', account: 'SellerA#1', name: 'Alpha' }),
+      rawResult({ id: 'a2', account: 'SellerA#1', name: 'Beta' }),
+    ]) {
+      cache.ingestResult(
+        { ...entry, sourceSearchId: 'search-empty-ctx' },
+        { sourceSearchId: 'search-empty-ctx', league: 'Covens' },
+      );
+    }
+    runtime.session.observeFetch('search-empty-ctx');
 
-    await mountPane();
-    expect(selected()).toBe('items');
-
-    container.querySelector<HTMLElement>('[data-board-view="sellers"]')!.click();
-    await flush();
-    expect(selected()).toBe('sellers');
-    expect(storageData.resultBoardView_poe1).toBe('sellers');
-
-    await mountPane();
-    expect(selected()).toBe('sellers');
-    expect(container.querySelector('[data-board-no-seller-match]')).not.toBeNull();
-
-    container.querySelector<HTMLElement>('[data-board-view="items"]')!.click();
-    await flush();
-    expect(storageData.resultBoardView_poe1).toBe('items');
-  });
-
-  it('ignores an unknown stored view', async () => {
-    storageData.resultBoardView_poe1 = 'constructor';
-    ingest([rawResult({ id: 'r1', name: 'Alpha' })]);
     const app = createApp({ render: () => h(ResultBoardPane) });
     app.mount(container);
     unmount = () => app.unmount();
     await flush();
+
+    // 開啟賣家篩選並調高為 ≥ 3 → 找不到符合賣家
+    container.querySelector<HTMLElement>('[data-board-min-count-toggle]')!.click();
+    await flush();
+    document.querySelector<HTMLButtonElement>('[data-board-min-count-preset="3"]')!.click();
+    await flush();
+
+    const empty = container.querySelector('[data-board-no-seller-match]')!;
+    expect(empty).not.toBeNull();
+    expect(empty.textContent).toContain('至少 3 件');
+
+    // 提供「載入更多」與「≥ 2 件」快捷按鈕，以及「返回物品清單」退回按鈕
+    const loadMoreBtn = empty.querySelector<HTMLButtonElement>('[data-board-empty-load-more]')!;
+    expect(loadMoreBtn).not.toBeNull();
+    loadMoreBtn.click();
+    expect(loadBatchesSpy).toHaveBeenCalledWith(1);
+
+    const lowerBtn = empty.querySelector<HTMLButtonElement>('[data-board-empty-lower-min]')!;
+    expect(lowerBtn).not.toBeNull();
+    expect(empty.querySelector('[data-filter-empty-reset]')?.textContent).toContain('返回物品清單');
+
+    // 點「≥ 2 件」立即降回最低門檻並顯示 SellerA#1
+    lowerBtn.click();
+    await flush();
+    expect(container.querySelector('[data-board-no-seller-match]')).toBeNull();
+    expect(container.querySelectorAll('[data-board-seller]')).toHaveLength(1);
+
+    // 設成只有單件結果再按「返回物品清單」→ 關閉賣家篩選回到物品清單
+    ingest([rawResult({ id: 'solo', account: 'Solo#1', name: 'Solo' })], 's-solo');
+    await flush();
+    container.querySelector<HTMLElement>('[data-board-seller-filter-toggle]')!.click();
+    await flush();
+    const soloEmpty = container.querySelector('[data-board-no-seller-match]')!;
+    expect(soloEmpty.querySelector('[data-board-empty-load-more]')).toBeNull();
+    expect(soloEmpty.querySelector('[data-board-empty-lower-min]')).toBeNull();
+    soloEmpty.querySelector<HTMLButtonElement>('[data-filter-empty-reset]')!.click();
+    await flush();
+    expect(container.querySelectorAll('[data-board-entry-id]')).toHaveLength(1);
     expect(
-      container
-        .querySelector('[data-board-view][aria-selected="true"]')
-        ?.getAttribute('data-board-view'),
-    ).toBe('items');
+      container.querySelector('[data-board-seller-filter-toggle]')?.getAttribute('aria-pressed'),
+    ).toBe('false');
   });
 
   it('toggles expand-all and collapse-all and clears price range bounds', async () => {
@@ -828,7 +863,7 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     unmount = () => app.unmount();
     await flush();
 
-    container.querySelector<HTMLElement>('[data-board-view="sellers"]')!.click();
+    container.querySelector<HTMLElement>('[data-board-seller-filter-toggle]')!.click();
     await flush();
     expect(container.querySelector('[data-board-stash-regex]')).toBeNull();
     container.querySelector<HTMLElement>('[data-board-seller-toggle]')!.click();
@@ -880,6 +915,8 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
       }),
     );
     ingest(longNames, 'search-multipart');
+    await flush();
+    container.querySelector<HTMLElement>('[data-board-seller-filter-toggle]')!.click();
     await flush();
     container.querySelector<HTMLElement>('[data-board-seller-toggle]')!.click();
     await flush();
@@ -1101,7 +1138,7 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     unmount = () => app.unmount();
     await flush();
 
-    container.querySelector<HTMLElement>('[data-board-view="sellers"]')!.click();
+    container.querySelector<HTMLElement>('[data-board-seller-filter-toggle]')!.click();
     await flush();
     container.querySelector<HTMLElement>('[data-board-seller-toggle]')!.click();
     await flush();
@@ -1144,7 +1181,7 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     unmount = () => app.unmount();
     await flush();
 
-    container.querySelector<HTMLElement>('[data-board-view="sellers"]')!.click();
+    container.querySelector<HTMLElement>('[data-board-seller-filter-toggle]')!.click();
     await flush();
 
     // 其中一件下架／已售出：賣家不應顯示「已前往」
@@ -1219,7 +1256,7 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     unmount = () => app.unmount();
     await flush();
 
-    container.querySelector<HTMLElement>('[data-board-view="sellers"]')!.click();
+    container.querySelector<HTMLElement>('[data-board-seller-filter-toggle]')!.click();
     await flush();
 
     // 標記 a1 已售出：SellerA 剩餘 2 件可直購，總價扣掉 10c 剩 50c
@@ -1420,14 +1457,17 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     expect(storageData.resultBoardLoadPreset_poe1).toBe('all');
     expect(loadAllSpy).toHaveBeenCalledTimes(1);
 
-    // 賣家檢視「至少可直購」主題加減按鈕
-    container.querySelector<HTMLElement>('[data-board-view="sellers"]')!.click();
+    // 賣家分組模式「至少可直購」主題加減按鈕（最低門檻鎖定為 2）
+    container.querySelector<HTMLElement>('[data-board-seller-filter-toggle]')!.click();
     await flush();
-    expect(container.querySelector('[data-board-min-count-toggle]')?.textContent?.trim()).toBe(
-      '≥ 2 件',
+    expect(container.querySelector('[data-board-seller-filter-toggle]')?.textContent?.trim()).toBe(
+      '賣家 ≥ 2',
     );
     const minInput = await minCountControl<HTMLInputElement>('[data-board-min-count]');
     expect(minInput.value).toBe('2');
+    expect((await minCountControl<HTMLButtonElement>('[data-board-min-count-dec]')).disabled).toBe(
+      true,
+    );
     (await minCountControl('[data-board-min-count-inc]')).click();
     await flush();
     expect(minInput.value).toBe('3');

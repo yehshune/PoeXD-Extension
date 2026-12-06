@@ -1871,6 +1871,8 @@ export const ZH_TW_MESSAGES = {
   'resultBoard.liveModeHint': '看板只適用於一般搜尋，不適用於即時搜尋',
   'resultBoard.noMatch': '沒有符合條件的結果',
   'resultBoard.noSellerMatch': '沒有符合條件的賣家',
+  'resultBoard.noSellerMatchWithThreshold': '沒有賣家符合至少 {count} 件可直購',
+  'resultBoard.empty.backToItems': '返回物品清單',
   'resultBoard.mark.visited': '已前往',
   'resultBoard.presence.afk': 'AFK',
   'resultBoard.presence.offline': '離線',

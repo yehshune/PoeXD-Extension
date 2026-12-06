@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
 import ResultBoardMinCountFilter from '@/components/sidebar/result-board/ResultBoardMinCountFilter.vue';
 import { DEFAULT_MIN_SELLER_COUNT } from '@/components/sidebar/result-board/useResultBoard';
@@ -18,26 +18,60 @@ describe('ResultBoardMinCountFilter', () => {
     document.body.innerHTML = '';
   });
 
-  async function mountWith(count: number): Promise<HTMLElement> {
+  async function mountWith(props: {
+    active: boolean;
+    threshold: number;
+    onToggle?: () => void;
+    onSelectThreshold?: (count: number) => void;
+  }) {
     const container = document.createElement('div');
     document.body.append(container);
     const app = createApp({
-      render: () => h(ResultBoardMinCountFilter, { modelValue: count }),
+      render: () => h(ResultBoardMinCountFilter, props),
     });
     app.mount(container);
     unmount = () => app.unmount();
     await nextTick();
-    return container.querySelector<HTMLElement>('[data-board-min-count-toggle]')!;
+    return {
+      container,
+      split: container.querySelector<HTMLElement>('[data-board-seller-filter-split]')!,
+      toggle: container.querySelector<HTMLButtonElement>('[data-board-seller-filter-toggle]')!,
+      menu: container.querySelector<HTMLButtonElement>('[data-board-min-count-toggle]')!,
+    };
   }
 
-  it('stays plain at the default threshold', async () => {
-    const toggle = await mountWith(DEFAULT_MIN_SELLER_COUNT);
-    expect(toggle.textContent?.trim()).toBe(`≥ ${DEFAULT_MIN_SELLER_COUNT} 件`);
-    expect(toggle.className).not.toContain('bg-primary/10');
+  it('renders inactive split button with remembered threshold and emits toggle on left click', async () => {
+    const onToggle = vi.fn();
+    const { split, toggle } = await mountWith({
+      active: false,
+      threshold: DEFAULT_MIN_SELLER_COUNT,
+      onToggle,
+    });
+    expect(toggle.textContent?.trim()).toBe(`賣家 ≥ ${DEFAULT_MIN_SELLER_COUNT}`);
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(split.className).not.toContain('bg-primary');
+    toggle.click();
+    expect(onToggle).toHaveBeenCalledTimes(1);
   });
 
-  it('highlights the toggle when the threshold differs from the default', async () => {
-    const toggle = await mountWith(DEFAULT_MIN_SELLER_COUNT + 1);
-    expect(toggle.className).toContain('bg-primary/10');
+  it('highlights split button when active and enforces minimum threshold 2 in popover', async () => {
+    const onSelectThreshold = vi.fn();
+    const { split, toggle, menu } = await mountWith({
+      active: true,
+      threshold: DEFAULT_MIN_SELLER_COUNT,
+      onSelectThreshold,
+    });
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(split.className).toContain('bg-primary');
+
+    menu.click();
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await nextTick();
+    const decBtn = document.querySelector<HTMLButtonElement>('[data-board-min-count-dec]')!;
+    expect(decBtn.disabled).toBe(true);
+
+    document.querySelector<HTMLButtonElement>('[data-board-min-count-preset="3"]')!.click();
+    expect(onSelectThreshold).toHaveBeenCalledWith(3);
   });
 });

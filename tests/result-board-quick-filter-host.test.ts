@@ -316,7 +316,7 @@ describe('result-board-quick-filter-host', () => {
     await flush();
     expect(hiddenRowIds()).toEqual(['b1', 'c1']);
 
-    // 打開側邊欄 ResultBoardPane，應同步看到相同篩選結果與賣家門檻標籤
+    // 打開側邊欄 ResultBoardPane，應同步進入賣家分組模式（顯示 SellerA#1）與啟用中的「賣家 ≥ 2」開關
     const sidebarContainer = document.createElement('div');
     document.body.appendChild(sidebarContainer);
     const app = createApp({ render: () => h(ResultBoardPane) });
@@ -327,14 +327,15 @@ describe('result-board-quick-filter-host', () => {
     };
     await flush();
 
-    expect(sidebarContainer.querySelectorAll('[data-board-entry-id]')).toHaveLength(2);
-    const chip = sidebarContainer.querySelector('[data-board-item-min-seller-chip]');
-    expect(chip?.textContent).toContain('賣家 ≥ 2');
+    expect(sidebarContainer.querySelectorAll('[data-board-seller]')).toHaveLength(1);
+    const sidebarSellerToggle = sidebarContainer.querySelector<HTMLButtonElement>(
+      '[data-board-seller-filter-toggle]',
+    )!;
+    expect(sidebarSellerToggle.getAttribute('aria-pressed')).toBe('true');
+    expect(sidebarSellerToggle.textContent).toContain('賣家 ≥ 2');
 
-    // 在側邊欄清除賣家門檻標籤 → 官方結果列同步還原
-    sidebarContainer
-      .querySelector<HTMLButtonElement>('[data-board-item-min-seller-clear]')!
-      .click();
+    // 在側邊欄點左側開關關閉賣家篩選 → 回到物品清單且官方結果列同步還原
+    sidebarSellerToggle.click();
     await flush();
     expect(hiddenRowIds()).toEqual([]);
     expect(sidebarContainer.querySelectorAll('[data-board-entry-id]')).toHaveLength(4);

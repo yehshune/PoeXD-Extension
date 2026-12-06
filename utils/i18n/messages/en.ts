@@ -1981,6 +1981,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.liveModeHint': 'The board works with regular searches, not live search',
   'resultBoard.noMatch': 'No results match the filters',
   'resultBoard.noSellerMatch': 'No sellers match the filters',
+  'resultBoard.noSellerMatchWithThreshold': 'No sellers hold at least {count} instant buyout items',
+  'resultBoard.empty.backToItems': 'Back to items',
   'resultBoard.mark.visited': 'Visited',
   'resultBoard.presence.afk': 'AFK',
   'resultBoard.presence.offline': 'Offline',

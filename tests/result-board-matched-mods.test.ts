@@ -165,31 +165,48 @@ describe('toBoardEntry mod stats', () => {
 });
 
 describe('projectBoardView sellerInstantCounts', () => {
-  it('counts instant-buyout listings per seller, including sold ones and excluding whisper-only', () => {
+  it('counts instant-buyout listings per seller, excluding whisper-only and respecting hideSold', () => {
     const list = [
       rawResult({ id: 'a1', account: 'A#1' }),
       rawResult({ id: 'a2', account: 'A#1' }),
       rawResult({ id: 'a3', account: 'A#1', instantBuyout: false }),
       rawResult({ id: 'b1', account: 'B#2' }),
     ].map((raw, index) => toBoardEntry(raw, index)!);
-    const projection = projectBoardView({
+    const withSold = projectBoardView({
       entries: list,
       marks: { a2: 'sold' },
       hiddenAccounts: new Set(),
-      view: 'items',
       sortMode: 'official',
       instantOnly: false,
-      hideSold: true,
+      hideSold: false,
       keyword: '',
-      minSellerCount: 0,
+      itemMinSellerCount: 0,
       modConditions: [],
       modPickerQuery: '',
       modQuickFilter: 'all',
       rates: undefined,
       resolveStatLabel: (hash) => hash,
     });
-    expect(projection.sellerInstantCounts.get('A#1')).toBe(2);
-    expect(projection.sellerInstantCounts.get('B#2')).toBe(1);
+    expect(withSold.sellerInstantCounts.get('A#1')).toBe(2);
+    expect(withSold.sellerInstantCounts.get('B#2')).toBe(1);
+
+    const hideSold = projectBoardView({
+      entries: list,
+      marks: { a2: 'sold' },
+      hiddenAccounts: new Set(),
+      sortMode: 'official',
+      instantOnly: false,
+      hideSold: true,
+      keyword: '',
+      itemMinSellerCount: 0,
+      modConditions: [],
+      modPickerQuery: '',
+      modQuickFilter: 'all',
+      rates: undefined,
+      resolveStatLabel: (hash) => hash,
+    });
+    expect(hideSold.sellerInstantCounts.get('A#1')).toBe(1);
+    expect(hideSold.sellerInstantCounts.get('B#2')).toBe(1);
   });
 });
 

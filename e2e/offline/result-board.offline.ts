@@ -96,16 +96,20 @@ test.describe('搜尋結果看板', () => {
     );
     await expect(officialRows).toHaveCount(POE2_FETCH.result.length);
 
-    // 賣家檢視：一次去同一個藏身處買多件，預設只列出至少 2 筆即時購買的賣家，可調低門檻
+    // 賣家篩選開關：一鍵切換至賣家分組型態（最低門檻 2），關閉回到物品清單
     const sellers = sidebar.locator('[data-board-seller]');
-    await sidebar.locator('[data-board-view="sellers"]').click();
+    const sidebarSellerToggle = sidebar.locator('[data-board-seller-filter-toggle]');
+    await sidebarSellerToggle.click();
     await expect(sellers).toHaveCount(repeatSellers.length);
     await expect(sidebar.locator(`[data-board-seller="${repeatName}"]`)).toContainText(
       `${repeatCount} instant buyout`,
     );
     await sidebar.locator('[data-board-min-count-toggle]').click();
-    await sidebar.getByRole('button', { name: 'Decrease minimum instant buyout count' }).click();
-    await expect(sellers).toHaveCount(sellerCounts.size);
+    await expect(
+      sidebar.getByRole('button', { name: 'Decrease minimum instant buyout count' }),
+    ).toBeDisabled();
+    await sidebarSellerToggle.click();
+    await expect(entries).toHaveCount(POE2_FETCH.result.length);
 
     expect(pageErrors).toEqual([]);
     expect(network.blocked).toEqual([]);

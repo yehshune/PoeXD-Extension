@@ -1,7 +1,7 @@
 /**
  * 搜尋結果看板的統一投影介面（單一外部 seam）：
- * - 以同一套關鍵字與詞綴條件通道同時投影物品清單、賣家清單、詞綴選項與價格摘要
- * - 賣家清單一律保留已售出結果（不受 `hideSold` 影響），維持賣掉一件時卡片不突然消失的穩定性
+ * - 以同一套過濾通道（關鍵字、詞綴、價格區間、隱藏已售出、只看可直購、隱藏賣家）同時驅動物品清單、賣家分組與官方頁快速篩選
+ * - 關閉賣家篩選（`itemMinSellerCount === 0`）時呈現物品清單；開啟賣家篩選（`itemMinSellerCount >= 2`）時轉為賣家分組模式
  * - 展開賣家卡片時按需計算倉庫分頁分組與價格排序
  */
 import { convertPrice, type CurrencyRateSnapshot } from '@/utils/price-comparison';
@@ -60,8 +60,6 @@ export {
   type SellerSummary,
 };
 
-export type BoardView = 'items' | 'sellers';
-
 /** 輸入框的字串 → 數值；空白或非正數時視為沒有設定 */
 export function parsePriceBound(value: string): number | undefined {
   const trimmed = value.trim();
@@ -83,16 +81,13 @@ export interface BoardViewProjectionInput {
   entries: readonly BoardEntry[];
   marks: Readonly<Record<string, BoardMark>>;
   hiddenAccounts: ReadonlySet<string>;
-  view: BoardView;
   sortMode: BoardSortMode;
   instantOnly: boolean;
   hideSold: boolean;
   keyword: string;
   priceMin?: number;
   priceMax?: number;
-  /** 賣家清單的「至少可直購 N 件」門檻 */
-  minSellerCount: number;
-  /** 物品清單與官方結果列直接篩選的「賣家至少可直購 N 件」門檻（0 表示不限） */
+  /** 賣家分組篩選的「至少可直購 N 件」門檻（0 表示關閉、顯示物品清單；>= 2 表示開啟賣家分組模式） */
   itemMinSellerCount?: number;
   /** 官方頁賣家列鎖定的單一賣家帳號（null／未設表示顯示全部符合門檻的賣家） */
   selectedSellerAccount?: string | null;
@@ -113,11 +108,12 @@ export interface BoardViewProjection {
   filteredEntries: readonly BoardEntry[];
   /** 套用所有二次篩選後、套用 `itemMinSellerCount` 前，每位賣家的可直購件數 */
   filteredSellerInstantCounts: ReadonlyMap<string, number>;
-  /** 依目前物品篩選條件與 `itemMinSellerCount` 聚合出的符合賣家（供官方頁內嵌賣家列使用，不受 `selectedSellerAccount` 影響） */
+  /** 依目前條件與 `itemMinSellerCount` 聚合出的全部符合賣家（不受 `selectedSellerAccount` 鎖定影響，供官方頁賣家晶片列切換使用） */
   itemSellers: readonly SellerSummary[];
+  /** 賣家分組列表（套用 `itemMinSellerCount` 與 `selectedSellerAccount` 鎖定後的最終賣家列表） */
   sellers: readonly SellerSummary[];
   /**
-   * 每位賣家在共同通道結果中的可直購件數（含已售出，與賣家清單門檻同一口徑）；
+   * 每位賣家在目前過濾通道結果中的可直購件數；
    * 物品清單用來標示「同賣家 ×N」
    */
   sellerInstantCounts: ReadonlyMap<string, number>;
@@ -185,22 +181,20 @@ export function readBoardFilterCapabilities(
 
 /**
  * 一次計算看板所有衍生檢視狀態：
- * - 物品清單與賣家清單共用同一套關鍵字與詞綴條件過濾邏輯
- * - 賣家清單永遠從完整 `entries` 出發（保留已售出結果），不套用 `hideSold`／價格區間／`instantOnly`
+ * - 官方頁與側邊欄共用單一過濾通道（關鍵字、詞綴、價格區間、隱藏已售出、只看可直購、隱藏賣家、賣家門檻與單一賣家鎖定）
+ * - 預設 `hideSold = false` 時保留已售出結果，維持逛藏身處買掉一件時卡片不突然消失的穩定性；明確開啟 `hideSold` 時兩端一致排除
  */
 export function projectBoardView(input: BoardViewProjectionInput): BoardViewProjection {
   const {
     entries,
     marks,
     hiddenAccounts,
-    view,
     sortMode,
     instantOnly,
     hideSold,
     keyword,
     priceMin,
     priceMax,
-    minSellerCount,
     itemMinSellerCount = 0,
     selectedSellerAccount = null,
     modConditions,
@@ -237,7 +231,6 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
         )
       : entries;
 
-  // 物品清單：從共同通道結果再套用 hideSold、instantOnly、隱藏賣家、價格區間與排序
   const itemSourceEntries =
     hasSoldEntries && hideSold
       ? sharedEntries.filter((entry) => !soldIds.has(entry.id))
@@ -254,23 +247,26 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
     rates,
   );
 
-  const filteredSellerInstantCounts = new Map<string, number>();
-  for (const entry of baseFilteredItems) {
-    if (!entry.instantBuyout) continue;
-    filteredSellerInstantCounts.set(
-      entry.seller.account,
-      (filteredSellerInstantCounts.get(entry.seller.account) ?? 0) + 1,
-    );
-  }
-
   const effectiveItemMinSellerCount =
     Number.isFinite(itemMinSellerCount) && itemMinSellerCount > 0
       ? Math.floor(itemMinSellerCount)
       : 0;
 
+  const allSellers = aggregateSellers(baseFilteredItems, rates, soldIds);
+  const sortedAllSellers = sortSellers(allSellers);
+  const sellerInstantCounts = new Map(
+    allSellers.map((seller) => [seller.account, seller.totalInstantBuyoutCount] as const),
+  );
+  const filteredSellerInstantCounts = new Map<string, number>();
+  for (const seller of allSellers) {
+    if (seller.totalInstantBuyoutCount > 0) {
+      filteredSellerInstantCounts.set(seller.account, seller.totalInstantBuyoutCount);
+    }
+  }
+
   const itemSellers =
     effectiveItemMinSellerCount > 0
-      ? filterSellers(sortSellers(aggregateSellers(baseFilteredItems, rates, soldIds)), {
+      ? filterSellers(sortedAllSellers, {
           minInstantBuyout: effectiveItemMinSellerCount,
           hiddenAccounts,
         })
@@ -282,6 +278,16 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
     itemSellers.some((seller) => seller.account === selectedSellerAccount)
       ? selectedSellerAccount
       : null;
+
+  const sellers =
+    effectiveItemMinSellerCount > 0
+      ? validSelectedSeller !== null
+        ? itemSellers.filter((seller) => seller.account === validSelectedSeller)
+        : itemSellers
+      : filterSellers(sortedAllSellers, {
+          minInstantBuyout: 0,
+          hiddenAccounts,
+        });
 
   const sellerCountFilteredItems =
     validSelectedSeller !== null
@@ -296,16 +302,6 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
 
   const filteredEntries = sortEntries(sellerCountFilteredItems, sortMode, rates);
 
-  // 賣家清單：直接吃共同通道結果（一律保留已售出結果），再做賣家聚合與門檻篩選
-  const allSellers = aggregateSellers(sharedEntries, rates, soldIds);
-  const sellers = filterSellers(sortSellers(allSellers), {
-    minInstantBuyout: minSellerCount,
-    hiddenAccounts,
-  });
-  const sellerInstantCounts = new Map(
-    allSellers.map((seller) => [seller.account, seller.totalInstantBuyoutCount] as const),
-  );
-
   const modOptions = aggregateBoardModOptions(visibleEntries, resolveStatLabel, modConditions);
   const selectedModKeys = new Set(modConditions.map((cond) => cond.key));
   const filteredModOptions = filterModOptions(
@@ -319,21 +315,16 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
 
   const priceSummary = summarizePrices(entries, rates);
 
-  const commonFiltersActive = hasMods || keyword.trim().length > 0 || hiddenAccounts.size > 0;
   const hasActiveFilters =
-    view === 'sellers'
-      ? commonFiltersActive || minSellerCount > 0
-      : commonFiltersActive ||
-        (conversionAvailable && (priceMin !== undefined || priceMax !== undefined)) ||
-        (hasMixedInstantBuyout && instantOnly) ||
-        (hasSoldEntries && hideSold) ||
-        effectiveItemMinSellerCount > 0;
+    hasMods ||
+    keyword.trim().length > 0 ||
+    hiddenAccounts.size > 0 ||
+    (conversionAvailable && (priceMin !== undefined || priceMax !== undefined)) ||
+    (hasMixedInstantBuyout && instantOnly) ||
+    (hasSoldEntries && hideSold) ||
+    effectiveItemMinSellerCount > 0;
 
-  const matchedIds = new Set(
-    view === 'items'
-      ? filteredEntries.map((entry) => entry.id)
-      : sellers.flatMap((seller) => seller.entries.map((entry) => entry.id)),
-  );
+  const matchedIds = new Set(filteredEntries.map((entry) => entry.id));
 
   return {
     soldIds,

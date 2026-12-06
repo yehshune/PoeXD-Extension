@@ -56,8 +56,10 @@ const resolvedActionLabel = computed(
       <SearchX v-if="mode === 'search'" />
       <FilterX v-else />
     </template>
-    <template v-if="showReset" #actions>
+    <template v-if="showReset || $slots['extra-actions']" #actions>
+      <slot name="extra-actions" />
       <Button
+        v-if="showReset"
         type="button"
         variant="outline"
         size="sm"

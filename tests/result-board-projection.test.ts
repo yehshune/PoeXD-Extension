@@ -23,12 +23,11 @@ function project(list: readonly BoardEntry[], overrides: Partial<BoardViewProjec
     entries: list,
     marks: {},
     hiddenAccounts: new Set(),
-    view: 'items',
     sortMode: 'official',
     instantOnly: false,
     hideSold: false,
     keyword: '',
-    minSellerCount: 0,
+    itemMinSellerCount: 0,
     modConditions: [],
     modPickerQuery: '',
     modQuickFilter: 'all',
@@ -362,7 +361,7 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
       },
     ]);
 
-    const { sellers } = project(list, { view: 'sellers' });
+    const { sellers } = project(list);
     expect(sellers.map((s) => s.account)).toEqual(['A#1', 'B#2']);
     expect(sellers[0]).toMatchObject({
       account: 'A#1',
@@ -383,7 +382,7 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
         { id: 'a', amount: 3, currency: 'divine' },
         { id: 'b', amount: 1, currency: 'divine' },
       ]),
-      { rates: undefined, view: 'sellers' },
+      { rates: undefined },
     );
     expect(singleCurrency.sellers[0].priceRange).toEqual({
       min: { amount: 1, currency: 'divine' },
@@ -395,7 +394,7 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
         { id: 'a', amount: 3, currency: 'divine' },
         { id: 'b', amount: 1, currency: 'chaos' },
       ]),
-      { rates: undefined, view: 'sellers' },
+      { rates: undefined },
     );
     expect(mixedCurrency.sellers[0].priceRange).toBeUndefined();
     expect(mixedCurrency.sellers[0].total).toEqual({
@@ -414,7 +413,6 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
         { id: 'c', account: 'Complete#2', amount: 90 },
         { id: 'd', account: 'Complete#2', amount: 90 },
       ]),
-      { view: 'sellers' },
     );
     expect(partialVsComplete.sellers.map((s) => s.account)).toEqual(['Complete#2', 'Partial#1']);
   });
@@ -429,9 +427,8 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
       { id: 'c2', account: 'Hidden#3', amount: 10 },
     ]);
     const res = project(list, {
-      view: 'sellers',
       marks: { a1: 'sold', a2: 'sold', b1: 'sold' },
-      minSellerCount: 2,
+      itemMinSellerCount: 2,
       hiddenAccounts: new Set(['Hidden#3']),
     });
     expect(res.sellers.map((s) => s.account)).toEqual(['Partial#2', 'SoldOut#1']);
@@ -451,7 +448,7 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
     });
   });
 
-  it('preserves sold items in Seller list under hideSold with no filters, keyword filters, and modConditions, while Item list hides them', () => {
+  it('applies hideSold, keyword, price, and modConditions consistently across items and sellers while preserving sold stability when hideSold is off', () => {
     const PHYS_HASH = 'explicit.stat_1509134228';
     const list = entries([
       {
@@ -488,45 +485,40 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
     ]);
     const marks = { s1: 'sold' as const };
 
-    // Without keyword/mods: Item list hides s1, Seller list keeps Vendor#1 at totalInstantBuyoutCount = 2
-    const noKeyword = project(list, {
-      view: 'sellers',
+    // 預設 hideSold = false：賣掉 s1 時仍保留 Vendor#1（totalInstantBuyoutCount = 2），維持逛藏身處穩定性
+    const defaultStable = project(list, {
+      marks,
+      hideSold: false,
+      itemMinSellerCount: 2,
+    });
+    expect(defaultStable.sellers.map((s) => s.account)).toEqual(['Vendor#1']);
+    expect(defaultStable.sellers[0].totalInstantBuyoutCount).toBe(2);
+    expect(defaultStable.sellers[0].instantBuyoutCount).toBe(1);
+    expect(Array.from(defaultStable.matchedIds)).toEqual(['s1', 's2']);
+
+    // 明確開啟 hideSold = true：官方頁與側邊欄一致排除已售出，Vendor#1 只剩 1 件不符 >= 2
+    const withHideSold = project(list, {
       marks,
       hideSold: true,
-      minSellerCount: 2,
+      itemMinSellerCount: 2,
     });
-    expect(ids(noKeyword.filteredEntries)).toEqual(['s2', 'o1']);
-    expect(noKeyword.sellers.map((s) => s.account)).toEqual(['Vendor#1']);
-    expect(noKeyword.sellers[0].totalInstantBuyoutCount).toBe(2);
-    expect(noKeyword.sellers[0].instantBuyoutCount).toBe(1);
+    expect(ids(withHideSold.filteredEntries)).toEqual([]);
+    expect(withHideSold.sellers).toEqual([]);
+    expect(Array.from(withHideSold.matchedIds)).toEqual([]);
 
-    // With keyword: Item list hides s1, Seller list STILL keeps Vendor#1 at totalInstantBuyoutCount = 2
-    const withKeyword = project(list, {
-      view: 'sellers',
-      marks,
-      hideSold: true,
-      keyword: 'imperial',
-      minSellerCount: 2,
-    });
-    expect(ids(withKeyword.filteredEntries)).toEqual(['s2']);
-    expect(withKeyword.sellers.map((s) => s.account)).toEqual(['Vendor#1']);
-    expect(withKeyword.sellers[0].totalInstantBuyoutCount).toBe(2);
-    expect(withKeyword.sellers[0].instantBuyoutCount).toBe(1);
-    expect(Array.from(withKeyword.matchedIds)).toEqual(['s1', 's2']);
-
-    // With modConditions + hideSold: Item list hides s1, Seller list STILL keeps Vendor#1 at totalInstantBuyoutCount = 2
-    const physKey = noKeyword.modOptions.find((o) => !o.isHybrid && o.hashes[0] === PHYS_HASH)!.key;
+    // 關鍵字與詞綴條件下亦完全一致
+    const physKey = defaultStable.modOptions.find(
+      (o) => !o.isHybrid && o.hashes[0] === PHYS_HASH,
+    )!.key;
     const withMods = project(list, {
-      view: 'sellers',
       marks,
-      hideSold: true,
+      hideSold: false,
+      keyword: 'imperial',
       modConditions: [{ key: physKey, maxTier: 1 }],
-      minSellerCount: 2,
+      itemMinSellerCount: 2,
     });
-    expect(ids(withMods.filteredEntries)).toEqual(['s2']);
+    expect(ids(withMods.filteredEntries)).toEqual(['s1', 's2']);
     expect(withMods.sellers.map((s) => s.account)).toEqual(['Vendor#1']);
-    expect(withMods.sellers[0].totalInstantBuyoutCount).toBe(2);
-    expect(withMods.sellers[0].instantBuyoutCount).toBe(1);
     expect(Array.from(withMods.matchedIds)).toEqual(['s1', 's2']);
   });
 
@@ -538,7 +530,6 @@ describe('board-projection: seller aggregation, sorting, filtering and item-vs-s
       { id: 'd', account: 'S#1', amount: 20, currency: 'chaos', stash: { name: 'MixTab' } },
     ]);
     const { sellers, soldIds } = project(list, {
-      view: 'sellers',
       marks: { a: 'sold', c: 'sold' },
     });
     const groups = projectSellerStashGroups(sellers[0], rates, soldIds);

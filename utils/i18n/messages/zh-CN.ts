@@ -1874,6 +1874,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.liveModeHint': '看板只适用于一般搜索，不适用于实时搜索',
   'resultBoard.noMatch': '没有符合条件的结果',
   'resultBoard.noSellerMatch': '没有符合条件的卖家',
+  'resultBoard.noSellerMatchWithThreshold': '没有卖家符合至少 {count} 件可直购',
+  'resultBoard.empty.backToItems': '返回物品列表',
   'resultBoard.mark.visited': '已前往',
   'resultBoard.presence.afk': 'AFK',
   'resultBoard.presence.offline': '离线',

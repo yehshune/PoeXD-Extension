@@ -12,9 +12,8 @@ import {
   type BoardModTierCap,
 } from './board-projection';
 
-export const DEFAULT_SELLER_VIEW_MIN_COUNT = 2;
-/** 官方頁賣家篩選的最低門檻（低於 2 失去「同一賣家買多件」意義） */
 export const MIN_OFFICIAL_SELLER_COUNT = 2;
+export const DEFAULT_MIN_SELLER_COUNT = MIN_OFFICIAL_SELLER_COUNT;
 
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
 
@@ -37,16 +36,14 @@ export interface BoardFilterState {
   readonly priceMaxText: string;
   readonly instantOnly: boolean;
   readonly hideSold: boolean;
-  /** 官方結果列與物品清單共用的「賣家至少可直購 N 件」門檻（0 = 未啟用） */
+  /** 官方結果列與側邊欄看板共用的「賣家至少可直購 N 件」門檻（0 = 關閉／一般物品清單；>= 2 = 開啟／賣家分組模式） */
   readonly itemMinSellerCount: number;
-  /** 官方頁賣家數量開關記住的門檻（最低 2），供一鍵開關使用 */
+  /** 賣家數量開關記住的門檻（最低 2），供一鍵開關使用 */
   readonly sellerThreshold: number;
   /** 官方頁賣家列鎖定的單一賣家帳號（null = 顯示所有符合門檻的賣家） */
   readonly selectedSellerAccount: string | null;
   /** 使用者取消勾選的結果 id（賣家倉庫搜尋 regex 預設全勾；側邊欄與官方賣家列共用） */
   readonly unpickedIds: ReadonlySet<string>;
-  /** 側邊欄賣家檢視的「至少可直購 N 件」門檻（預設 2） */
-  readonly sellerViewMinCount: number;
   readonly officialFilterMode: OfficialFilterMode;
   /** 看板與官方頁快速篩選共用的每次載入筆數預設（10 / 20 / 30 / 50 / all） */
   readonly loadPreset: BoardLoadPreset;
@@ -54,12 +51,7 @@ export interface BoardFilterState {
 
 export type BoardFilterListener = (state: BoardFilterState) => void;
 
-function normalizeCount(count: number): number {
-  const parsed = Math.floor(Number(count));
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-}
-
-function normalizeOfficialThreshold(count: number): number {
+function normalizeSellerThreshold(count: number): number {
   const parsed = Math.floor(Number(count));
   return Number.isFinite(parsed) && parsed >= MIN_OFFICIAL_SELLER_COUNT
     ? parsed
@@ -116,7 +108,6 @@ export function createInitialBoardFilterState(): BoardFilterState {
     sellerThreshold: MIN_OFFICIAL_SELLER_COUNT,
     selectedSellerAccount: null,
     unpickedIds: EMPTY_STRING_SET,
-    sellerViewMinCount: DEFAULT_SELLER_VIEW_MIN_COUNT,
     officialFilterMode: 'none',
     loadPreset: DEFAULT_LOAD_PRESET,
   };
@@ -207,37 +198,46 @@ export class ResultBoardFilterStore {
     this.patchFrom(source, { hideSold: value }, value);
   }
 
-  /** 官方賣家分割按鈕左側主開關：一鍵開啟／關閉賣家數量篩選（使用記住的門檻，最低 2） */
-  toggleOfficialSellerFilter(): void {
+  /** 賣家分割按鈕左側主開關：一鍵開啟／關閉賣家分組篩選（使用記住的門檻，最低 2） */
+  toggleSellerFilter(source: FilterUpdateSource = 'sidebar'): void {
     const isActive =
-      this.state.officialFilterMode !== 'none' &&
-      this.state.itemMinSellerCount >= MIN_OFFICIAL_SELLER_COUNT;
+      source === 'official'
+        ? this.state.officialFilterMode !== 'none' &&
+          this.state.itemMinSellerCount >= MIN_OFFICIAL_SELLER_COUNT
+        : this.state.itemMinSellerCount >= MIN_OFFICIAL_SELLER_COUNT;
     if (isActive) {
       this.patch({
         itemMinSellerCount: 0,
         selectedSellerAccount: null,
-        sellerViewMinCount: DEFAULT_SELLER_VIEW_MIN_COUNT,
       });
       return;
     }
-    const threshold = normalizeOfficialThreshold(this.state.sellerThreshold);
+    const threshold = normalizeSellerThreshold(this.state.sellerThreshold);
     this.patch({
       sellerThreshold: threshold,
       itemMinSellerCount: threshold,
-      sellerViewMinCount: threshold,
-      officialFilterMode: 'direct',
+      ...(source === 'official' ? { officialFilterMode: 'direct' } : {}),
     });
+  }
+
+  /** 設定賣家數量門檻（最低 2），設定同時立即啟用賣家分組篩選 */
+  setSellerThreshold(count: number, source: FilterUpdateSource = 'sidebar'): void {
+    const threshold = normalizeSellerThreshold(count);
+    this.patch({
+      sellerThreshold: threshold,
+      itemMinSellerCount: threshold,
+      ...(source === 'official' ? { officialFilterMode: 'direct' } : {}),
+    });
+  }
+
+  /** 官方賣家分割按鈕左側主開關 */
+  toggleOfficialSellerFilter(): void {
+    this.toggleSellerFilter('official');
   }
 
   /** 從官方賣家門檻彈出面板設定門檻（最低 2），設定同時立即啟用官方賣家篩選 */
   setOfficialSellerThreshold(count: number): void {
-    const threshold = normalizeOfficialThreshold(count);
-    this.patch({
-      sellerThreshold: threshold,
-      itemMinSellerCount: threshold,
-      sellerViewMinCount: threshold,
-      officialFilterMode: 'direct',
-    });
+    this.setSellerThreshold(count, 'official');
   }
 
   /** 在官方賣家列點選／取消鎖定某位賣家 */
@@ -277,34 +277,13 @@ export class ResultBoardFilterStore {
   }
 
   setItemMinSellerCount(count: number, source: FilterUpdateSource = 'sidebar'): void {
-    const normalized = normalizeCount(count);
-    this.patchFrom(
-      source,
-      {
-        itemMinSellerCount: normalized,
-        ...(normalized === 0 ? { selectedSellerAccount: null } : {}),
-        ...(source === 'official'
-          ? {
-              ...(normalized >= MIN_OFFICIAL_SELLER_COUNT ? { sellerThreshold: normalized } : {}),
-              sellerViewMinCount: normalized > 0 ? normalized : DEFAULT_SELLER_VIEW_MIN_COUNT,
-            }
-          : {}),
-      },
-      normalized > 0,
-    );
-  }
-
-  setSellerViewMinCount(count: number): void {
-    const normalized = normalizeCount(count);
-    this.patch({
-      sellerViewMinCount: normalized,
-      ...(this.state.officialFilterMode !== 'none'
-        ? {
-            itemMinSellerCount: normalized,
-            ...(normalized === 0 ? { selectedSellerAccount: null } : {}),
-          }
-        : {}),
-    });
+    const parsed = Math.floor(Number(count));
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      this.patchFrom(source, { itemMinSellerCount: 0, selectedSellerAccount: null }, false);
+      return;
+    }
+    const threshold = normalizeSellerThreshold(parsed);
+    this.patchFrom(source, { itemMinSellerCount: threshold, sellerThreshold: threshold }, true);
   }
 
   setOfficialFilterMode(mode: OfficialFilterMode): void {
@@ -330,8 +309,8 @@ export class ResultBoardFilterStore {
     });
   }
 
-  /** 清除全部篩選條件（例如側邊欄「重設篩選」或官方橫條「顯示全部」在直接篩選模式時） */
-  resetAllFilters(options?: { resetSellerViewMinCount?: boolean }): void {
+  /** 清除全部篩選條件（例如側邊欄「重設篩選」或官方橫條「恢復官方結果」在直接篩選模式時） */
+  resetAllFilters(): void {
     this.patch({
       keyword: '',
       modConditions: [],
@@ -343,7 +322,6 @@ export class ResultBoardFilterStore {
       hideSold: false,
       itemMinSellerCount: 0,
       selectedSellerAccount: null,
-      sellerViewMinCount: options?.resetSellerViewMinCount ? 0 : DEFAULT_SELLER_VIEW_MIN_COUNT,
       officialFilterMode: 'none',
     });
   }
@@ -368,7 +346,6 @@ export class ResultBoardFilterStore {
             priceMaxText: '',
             instantOnly: false,
             hideSold: false,
-            sellerViewMinCount: DEFAULT_SELLER_VIEW_MIN_COUNT,
           }
         : {}),
       modConditions: [],
