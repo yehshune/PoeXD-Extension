@@ -43,6 +43,7 @@ const IGNORED_EXTENSION_SELECTORS = [
   '.poexd-price-comparison',
   '.poexd-result-mod-actions',
   '.poexd-total-controls',
+  '.poexd-sort-banner',
   '.poexd-left-badges',
   '.poexd-inline-override',
   '.poexd-left-actions',

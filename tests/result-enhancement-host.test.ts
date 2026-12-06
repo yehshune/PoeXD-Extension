@@ -471,18 +471,16 @@ describe('ResultEnhancementHost', () => {
       'Standard',
     );
 
-    // 驗證行內覆寫、隱藏欄位略過、圖片下方打孔潛力標籤與樣式注入
+    // 驗證行內覆寫、隱藏欄位略過、不渲染圖片下方打孔標籤（孔數明細整合進覆寫提示）與樣式注入
     const hybridRow = document.querySelector('[data-id="hybrid-armour-1"]')!;
-    expect(hybridRow.querySelector('[data-field="ar"] .poexd-inline-override')?.textContent).toBe(
-      '→642',
-    );
+    const arOverride = hybridRow.querySelector('[data-field="ar"] .poexd-inline-override');
+    expect(arOverride?.textContent).toBe('→642');
+    expect(arOverride?.getAttribute('title')).toContain('2');
     expect(hybridRow.querySelector('[data-field="ev"] .poexd-inline-override')?.textContent).toBe(
       '→585',
     );
     expect(hybridRow.querySelector('[data-field="es"] .poexd-inline-override')).toBeNull();
-    expect(
-      hybridRow.querySelector('.left > .poexd-left-badges [data-field="poexd-sockets"]'),
-    ).not.toBeNull();
+    expect(hybridRow.querySelector('.left > .poexd-left-badges')).toBeNull();
     const normStyle = document.getElementById('poexd-normalized-stats-style-v2');
     expect(normStyle?.textContent).toContain('.poexd-inline-override::before');
     expect(normStyle?.textContent).toContain('content: none !important');

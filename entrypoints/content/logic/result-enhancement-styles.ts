@@ -13,6 +13,7 @@ import {
   SIMILAR_SEARCH_BUTTON_CSS,
   SIMILAR_SEARCH_MARKS_CSS,
 } from './similar-search-styles';
+import { SORT_CONTROLS_CSS } from './result-sort-styles';
 
 export const RESULT_LEFT_ACTIONS_CLASS = 'poexd-left-actions';
 export const RESULT_LEFT_ACTIONS_SECONDARY_CLASS = 'poexd-left-actions--secondary';
@@ -491,76 +492,6 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
     id: 'poexd-normalized-stats-style-v2',
     legacyIds: [LEGACY_NORMALIZER_STYLE_ID],
     content: `
-      .poexd-left-badges .poexd-additional {
-        --poexd-fx-surface: oklch(0.235 0.005 250 / 0.96);
-        --poexd-fx-border: oklch(0.387 0 0);
-        --poexd-fx-fg: oklch(0.913 0 0);
-        --poexd-fx-label: oklch(0.76 0.028 78);
-        --poexd-fx-warn: oklch(0.52 0.075 72);
-        --poexd-fx-warn-bg: oklch(0.28 0.045 72 / 0.65);
-        --poexd-fx-warn-fg: oklch(0.858 0.068 82.8);
-        --poexd-fx-radius: 0px;
-        --poexd-fx-font: Verdana, Arial, Helvetica, sans-serif;
-      }
-
-      /* 圖片下方（.left）的打孔潛力標籤列：置中排版於物品圖示下方 */
-      .poexd-left-badges {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        align-items: center;
-        gap: 4px;
-        margin-top: 4px;
-        width: 100%;
-      }
-      .poexd-left-badges:empty {
-        display: none;
-      }
-
-      /* PoeXD 打孔標籤：比照官方 .btn-xs / 詞綴面板風格 */
-      .poexd-left-badges .poexd-additional {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        box-sizing: border-box;
-        height: 20px;
-        margin: 0;
-        padding: 0 7px;
-        background: var(--poexd-fx-surface);
-        border: 1px solid var(--poexd-fx-border);
-        border-radius: var(--poexd-fx-radius);
-        color: var(--poexd-fx-label);
-        font-family: var(--poexd-fx-font);
-        font-size: 11.5px;
-        font-style: normal;
-        font-weight: 400;
-        line-height: 18px;
-        letter-spacing: 0;
-        text-transform: none;
-        text-decoration: none !important;
-        vertical-align: middle;
-        white-space: nowrap;
-        cursor: default;
-        box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.05);
-        transition:
-          background-color 0.12s ease,
-          border-color 0.12s ease,
-          color 0.12s ease;
-      }
-      .poexd-left-badges .poexd-additional.poexd-socket-warn {
-        border-color: oklch(0.47 0.068 72);
-      }
-      .poexd-left-badges .poexd-additional.poexd-socket-warn:hover {
-        background: var(--poexd-fx-warn-bg);
-        border-color: var(--poexd-fx-warn);
-        color: var(--poexd-fx-fg);
-      }
-      .poexd-left-badges .poexd-additional.poexd-socket-warn .colourDefault {
-        color: var(--poexd-fx-warn-fg) !important;
-        font-weight: 700;
-        margin-left: 2px;
-      }
-
       /* 官方 .itemPopupAdditional 行內符文覆寫附註：移除官方 span::before 冒號，並依版型區分浮層與橫列排版 */
       .results .row .middle .itemPopupAdditional .s .poexd-inline-override::before,
       .results .row .middle .itemPopupAdditional .s .poexd-inline-override *::before {
@@ -572,13 +503,15 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
         gap: 2px;
         margin-left: 4px;
         font-size: 0.92em;
-        font-weight: 700;
-        color: oklch(0.71 0.145 274);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: oklch(0.84 0.095 82);
         white-space: nowrap;
+        cursor: help;
       }
       .results .row .middle .itemPopupAdditional .poexd-inline-arrow {
         font-size: 0.85em;
-        opacity: 0.85;
+        opacity: 0.72;
       }
 
       /* Compact / Compact Two 版型（右上角浮層）：維持原有垂直行數，依內容向右對齊展開 */
@@ -612,151 +545,7 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
   },
   'sort-controls': {
     id: 'poexd-result-sort-controls-style',
-    content: `
-      .poexd-total-controls {
-        --poexd-fx-bg: oklch(0.19 0.005 250 / 0.92);
-        --poexd-fx-surface: oklch(0.235 0.005 250 / 0.96);
-        --poexd-fx-surface-hover: oklch(0.295 0.006 250);
-        --poexd-fx-border: oklch(0.387 0 0);
-        --poexd-fx-border-strong: oklch(0.52 0.04 76);
-        --poexd-fx-fg: oklch(0.913 0 0);
-        --poexd-fx-gold: oklch(0.858 0.068 82.8);
-        --poexd-fx-muted: oklch(0.67 0.048 76);
-        --poexd-fx-primary: oklch(0.45 0.075 268);
-        --poexd-fx-primary-bg: oklch(0.295 0.062 246 / 0.96);
-        --poexd-fx-primary-bg-hover: oklch(0.345 0.075 246);
-        --poexd-fx-accent-fg: oklch(0.95 0.025 82);
-        --poexd-fx-radius: 0px;
-        --poexd-fx-font: Verdana, Arial, Helvetica, sans-serif;
-        --poexd-fx-font-display: FontinSmallcaps, Verdana, Arial, Helvetica, sans-serif;
-        --poexd-native-btn-size: 30px;
-        --poexd-native-btn-top: 0px;
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        z-index: 50;
-        margin: 0 12px 0 0;
-        flex-shrink: 0;
-        font-family: var(--poexd-fx-font);
-        line-height: 1;
-      }
-      .row.row-total > .poexd-total-controls {
-        position: absolute;
-        top: var(--poexd-native-btn-top);
-        left: 8px;
-        height: var(--poexd-native-btn-size);
-        margin: 0;
-      }
-      .poexd-total-controls .poexd-btn-wrapper {
-        position: relative;
-        display: inline-flex;
-        align-items: center;
-        height: 100%;
-      }
-      .poexd-total-controls .poexd-icon-btn {
-        all: unset;
-        box-sizing: border-box;
-        width: var(--poexd-native-btn-size);
-        height: var(--poexd-native-btn-size);
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        background: var(--poexd-fx-bg);
-        border: 1px solid oklch(0.35 0.018 76 / 0.85);
-        border-radius: var(--poexd-fx-radius);
-        color: var(--poexd-fx-muted);
-        cursor: pointer;
-        box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.05);
-        transition:
-          background-color 0.12s ease,
-          border-color 0.12s ease,
-          color 0.12s ease;
-      }
-      .poexd-total-controls .poexd-icon-btn:hover {
-        background: var(--poexd-fx-surface-hover);
-        border-color: var(--poexd-fx-border-strong);
-        color: var(--poexd-fx-gold);
-      }
-      .poexd-total-controls .poexd-icon-btn:focus-visible {
-        outline: 1px solid var(--poexd-fx-gold);
-        outline-offset: 1px;
-      }
-      .poexd-total-controls .poexd-icon-btn.poexd-active {
-        background: var(--poexd-fx-primary-bg);
-        border-color: var(--poexd-fx-primary);
-        color: var(--poexd-fx-gold);
-      }
-      .poexd-total-controls .poexd-icon-btn.poexd-active:hover {
-        background: var(--poexd-fx-primary-bg-hover);
-        border-color: oklch(0.58 0.085 268);
-        color: var(--poexd-fx-accent-fg);
-      }
-      .poexd-total-controls .poexd-icon-btn svg {
-        width: 15px;
-        height: 15px;
-        pointer-events: none;
-      }
-      .poexd-total-controls .poexd-popover {
-        display: none;
-        position: absolute;
-        top: calc(100% + 4px);
-        left: 0;
-        min-width: 220px;
-        box-sizing: border-box;
-        background: oklch(0.175 0.005 250 / 0.98);
-        border: 1px solid var(--poexd-fx-border);
-        border-radius: var(--poexd-fx-radius);
-        padding: 3px;
-        box-shadow: 0 8px 22px oklch(0 0 0 / 0.72);
-        z-index: 99999;
-        font-family: var(--poexd-fx-font);
-        text-align: left;
-      }
-      .poexd-total-controls .poexd-popover.poexd-open {
-        display: block;
-      }
-      .poexd-total-controls .poexd-popover-header {
-        margin: 0 -3px 3px;
-        padding: 5px 10px;
-        font-family: var(--poexd-fx-font-display);
-        font-size: 11px;
-        font-weight: 400;
-        line-height: 1.3;
-        color: var(--poexd-fx-muted);
-        border-bottom: 1px solid oklch(0.32 0.012 76 / 0.7);
-        letter-spacing: 0.04em;
-      }
-      .poexd-total-controls .poexd-popover-item {
-        padding: 5px 8px;
-        border-radius: var(--poexd-fx-radius);
-        font-size: 12px;
-        line-height: 1.4;
-        color: var(--poexd-fx-fg);
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        transition:
-          background-color 0.12s ease,
-          color 0.12s ease;
-        user-select: none;
-        white-space: nowrap;
-      }
-      .poexd-total-controls .poexd-popover-item:hover {
-        background: var(--poexd-fx-primary-bg);
-        color: var(--poexd-fx-accent-fg);
-      }
-      .poexd-total-controls .poexd-popover-item.poexd-selected {
-        color: var(--poexd-fx-gold);
-        font-weight: 600;
-      }
-      .poexd-total-controls .poexd-check-mark {
-        font-size: 12px;
-        color: var(--poexd-fx-gold);
-        font-weight: 700;
-        margin-left: 12px;
-      }
-    `,
+    content: SORT_CONTROLS_CSS,
   },
 };
 

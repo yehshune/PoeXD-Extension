@@ -17,8 +17,10 @@ import { collectResultRows, resolveRowId } from './result-left-actions';
 import {
   closeOpenPopovers,
   mountOrUpdateSortToolbar,
+  removeSortBanner,
   removeSortToolbar,
   syncSortToolbarStates,
+  upsertSortBanner,
   type ToolbarDropdownOption,
   type ToolbarDropdownSpec,
   type ToolbarDropdownState,
@@ -39,6 +41,7 @@ export type SortMode =
 
 export interface SortExtraControl {
   readonly type: 'weapon' | 'armour';
+  readonly emphasis?: 'accent' | 'subtle';
   getIcon(): SvgIconSpec;
   getTitle(): string;
   getHeader(): string;
@@ -47,7 +50,9 @@ export interface SortExtraControl {
     currentKey: string;
     titleText: string;
     headerText: string;
+    buttonLabel: string;
     isActive: boolean;
+    isMuted?: boolean;
   };
 }
 
@@ -95,14 +100,15 @@ function isStatDependentSortMode(mode: SortMode): boolean {
 
 const SORT_SVG: SvgIconSpec = {
   attrs: {
-    width: '15',
-    height: '15',
+    width: '14',
+    height: '14',
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    'stroke-width': '2',
+    'stroke-width': '1.75',
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
   },
   paths: ['m3 16 4 4 4-4', 'M7 20V4', 'm21 8-4-4-4 4', 'M17 4v16'],
 };
@@ -110,29 +116,80 @@ const SORT_SVG: SvgIconSpec = {
 /** 官方結果列上可點擊排序的欄位（詞綴、報價、物品等級等），點下去官方會帶新的 sort 重新查詢 */
 const OFFICIAL_SORT_FIELD_SELECTOR = `${TRADE_RESULTS_SELECTOR} .row .s[data-field]`;
 
-function getSortModeOptions(includeStatModes: boolean): Array<{
+interface SortModeOptionSpec {
   key: SortMode;
   label: string;
-}> {
-  const base: Array<{ key: SortMode; label: string }> = [
-    { key: 'default', label: t('normalizer.sort.default') },
-    { key: 'price_asc', label: t('normalizer.sort.price_asc') },
-    { key: 'price_desc', label: t('normalizer.sort.price_desc') },
+  shortLabel: string;
+  meta?: string;
+  group?: string;
+  groupLabel?: string;
+}
+
+const STAT_SORT_SPECS: ReadonlyArray<
+  readonly [
+    key: Exclude<SortMode, 'default' | 'price_asc' | 'price_desc'>,
+    group: 'weapon' | 'armour' | 'value',
+    groupLabelKey?:
+      | 'normalizer.sortGroup.weapon'
+      | 'normalizer.sortGroup.armour'
+      | 'normalizer.sortGroup.value',
+  ]
+> = [
+  ['potential_dps', 'weapon', 'normalizer.sortGroup.weapon'],
+  ['potential_pdps', 'weapon'],
+  ['potential_edps', 'weapon'],
+  ['potential_def', 'armour', 'normalizer.sortGroup.armour'],
+  ['potential_armour', 'armour'],
+  ['potential_evasion', 'armour'],
+  ['potential_es', 'armour'],
+  ['cp_ratio', 'value', 'normalizer.sortGroup.value'],
+];
+
+function getSortModeOptions(includeStatModes: boolean): SortModeOptionSpec[] {
+  const ascMeta = t('normalizer.sortDir.asc');
+  const descMeta = t('normalizer.sortDir.desc');
+  const base: SortModeOptionSpec[] = [
+    {
+      key: 'default',
+      label: t('normalizer.sort.default'),
+      shortLabel: t('normalizer.sortShort.default'),
+      group: 'general',
+      groupLabel: includeStatModes ? t('normalizer.sortGroup.general') : undefined,
+    },
+    {
+      key: 'price_asc',
+      label: t('normalizer.sort.price_asc'),
+      shortLabel: t('normalizer.sortShort.price_asc'),
+      meta: ascMeta,
+      group: 'general',
+    },
+    {
+      key: 'price_desc',
+      label: t('normalizer.sort.price_desc'),
+      shortLabel: t('normalizer.sortShort.price_desc'),
+      meta: descMeta,
+      group: 'general',
+    },
   ];
   if (!includeStatModes) {
     return base;
   }
   return [
     ...base,
-    { key: 'potential_dps', label: t('normalizer.sort.potential_dps') },
-    { key: 'potential_pdps', label: t('normalizer.sort.potential_pdps') },
-    { key: 'potential_edps', label: t('normalizer.sort.potential_edps') },
-    { key: 'potential_def', label: t('normalizer.sort.potential_def') },
-    { key: 'potential_armour', label: t('normalizer.sort.potential_armour') },
-    { key: 'potential_evasion', label: t('normalizer.sort.potential_evasion') },
-    { key: 'potential_es', label: t('normalizer.sort.potential_es') },
-    { key: 'cp_ratio', label: t('normalizer.sort.cp_ratio') },
+    ...STAT_SORT_SPECS.map(([key, group, groupLabelKey]) => ({
+      key,
+      label: t(`normalizer.sort.${key}`),
+      shortLabel: t(`normalizer.sortShort.${key}`),
+      meta: descMeta,
+      group,
+      groupLabel: groupLabelKey ? t(groupLabelKey) : undefined,
+    })),
   ];
+}
+
+function formatSortOptionDisplay(opt: SortModeOptionSpec | undefined): string {
+  if (!opt) return '';
+  return opt.meta ? `${opt.label} (${opt.meta})` : opt.label;
 }
 
 export class ResultSortControllerAdapter {
@@ -285,7 +342,12 @@ export class ResultSortControllerAdapter {
     this.sortMode = mode;
     this.updateControlsState();
     const root = this.doc.querySelector(TRADE_RESULTS_SELECTOR);
-    if (root) this.reorderDomRows(root);
+    if (root) {
+      this.reorderDomRows(root);
+      this.syncSortBanner(root);
+    } else {
+      removeSortBanner(this.doc);
+    }
   }
 
   apply(_container: Element): void {
@@ -304,6 +366,7 @@ export class ResultSortControllerAdapter {
 
     this.ensureToolbar();
     this.reorderDomRows(resultsRoot);
+    this.syncSortBanner(resultsRoot);
     ensureResultEnhancementStyle('sort-controls', this.doc);
   }
 
@@ -358,6 +421,7 @@ export class ResultSortControllerAdapter {
 
   private restoreOriginalDomOrder(container?: Element | null): void {
     this.sortMode = 'default';
+    removeSortBanner(this.doc);
     if (this.originalOrder.length === 0) return;
     const root = container || this.doc.querySelector(TRADE_RESULTS_SELECTOR);
     if (root) {
@@ -366,30 +430,63 @@ export class ResultSortControllerAdapter {
     this.originalOrder = [];
   }
 
+  private syncSortBanner(resultsRoot?: Element | null): void {
+    if (!this.isFeatureActive() || this.sortMode === 'default') {
+      removeSortBanner(this.doc);
+      return;
+    }
+    const root = resultsRoot ?? this.doc.querySelector(TRADE_RESULTS_SELECTOR);
+    if (!root) {
+      removeSortBanner(this.doc);
+      return;
+    }
+    const rows = collectResultRows(root);
+    if (rows.length === 0) {
+      removeSortBanner(this.doc);
+      return;
+    }
+    const sortOptions = getSortModeOptions(this.hasActiveStats());
+    const currentOpt = sortOptions.find((o) => o.key === this.sortMode);
+    upsertSortBanner(this.doc, {
+      titleText: t('normalizer.sortBanner.active', { label: formatSortOptionDisplay(currentOpt) }),
+      scopeText: t('normalizer.sortBanner.scope', { count: rows.length }),
+      resetLabel: t('normalizer.sortBanner.reset'),
+      onReset: () => this.setSortMode('default'),
+    });
+  }
+
   private ensureToolbar(): void {
     const includeStats = this.hasActiveStats();
     const specs: ToolbarDropdownSpec[] = [];
 
     if (includeStats) {
       for (const extra of this.statSource.getLeadingControls()) {
+        const state = extra.getState();
         specs.push({
           type: extra.type,
           icon: extra.getIcon(),
           title: extra.getTitle(),
           header: extra.getHeader(),
+          buttonLabel: state.buttonLabel,
           options: extra.getOptions(),
         });
       }
     }
 
+    const sortOptions = getSortModeOptions(includeStats);
+    const currentSortOpt = sortOptions.find((o) => o.key === this.sortMode) ?? sortOptions[0];
     specs.push({
       type: 'sort',
       icon: SORT_SVG,
       title: t('normalizer.btn.sortTitle'),
       header: t('normalizer.btn.sortHeader'),
-      options: getSortModeOptions(includeStats).map((opt) => ({
+      buttonLabel: currentSortOpt.shortLabel,
+      options: sortOptions.map((opt) => ({
         key: opt.key,
         label: opt.label,
+        meta: opt.meta,
+        group: opt.group,
+        groupLabel: opt.groupLabel,
         onSelect: () => this.setSortMode(opt.key),
       })),
     });
@@ -413,19 +510,22 @@ export class ResultSortControllerAdapter {
           options: extra.getOptions(),
           titleText: state.titleText,
           headerText: state.headerText,
+          buttonLabel: state.buttonLabel,
           isActive: state.isActive,
+          isMuted: state.isMuted,
         });
       }
     }
 
     const sortOptions = getSortModeOptions(includeStats);
-    const currentSortOpt = sortOptions.find((o) => o.key === this.sortMode);
+    const currentSortOpt = sortOptions.find((o) => o.key === this.sortMode) ?? sortOptions[0];
     states.push({
       type: 'sort',
       currentKey: this.sortMode,
       options: sortOptions,
-      titleText: t('normalizer.activeSort', { label: currentSortOpt?.label || '' }),
+      titleText: t('normalizer.activeSort', { label: formatSortOptionDisplay(currentSortOpt) }),
       headerText: t('normalizer.btn.sortHeader'),
+      buttonLabel: currentSortOpt.shortLabel,
       isActive: this.sortMode !== 'default',
       hiddenKeys: !this.priceSource.isPriceAvailable() ? PRICE_DEPENDENT_SORT_MODES : undefined,
     });
@@ -440,6 +540,12 @@ export class ResultSortControllerAdapter {
     }
   };
 
+  private readonly globalKeyDownHandler = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      closeOpenPopovers(this.doc);
+    }
+  };
+
   /**
    * 使用者點官方排序欄位代表要改用官方排序：擴充排序退回 default，
    * 並清空原始順序，讓官方重新查詢後的 fetch 順序成為新的基準（searchId 可能不變）。
@@ -450,6 +556,7 @@ export class ResultSortControllerAdapter {
     if (!target?.closest?.(OFFICIAL_SORT_FIELD_SELECTOR)) return;
     this.sortMode = 'default';
     this.originalOrder = [];
+    removeSortBanner(this.doc);
     this.updateControlsState();
   };
 
@@ -458,6 +565,7 @@ export class ResultSortControllerAdapter {
     if (typeof this.doc.addEventListener !== 'function') return;
     this.hasRegisteredGlobalClick = true;
     this.doc.addEventListener('click', this.globalClickHandler);
+    this.doc.addEventListener('keydown', this.globalKeyDownHandler);
     this.doc.addEventListener('click', this.officialSortClickHandler, true);
   }
 
@@ -465,6 +573,7 @@ export class ResultSortControllerAdapter {
     if (!this.hasRegisteredGlobalClick) return;
     if (typeof this.doc.removeEventListener === 'function') {
       this.doc.removeEventListener('click', this.globalClickHandler);
+      this.doc.removeEventListener('keydown', this.globalKeyDownHandler);
       this.doc.removeEventListener('click', this.officialSortClickHandler, true);
     }
     this.hasRegisteredGlobalClick = false;

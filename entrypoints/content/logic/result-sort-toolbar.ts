@@ -1,16 +1,75 @@
 /**
- * 結果列頂部工具列（`.poexd-total-controls`）與下拉選單 popover DOM 建構與同步輔助。
+ * 結果列頂部工具列（`.poexd-total-controls`）、分組下拉選單 popover 與「擴充排序中」橫條 DOM 建構與同步輔助。
  *
  * 從 `ResultSortController` 拆離，使排序控制器專注於順序追蹤與 LIS DOM 重排。
  */
-import { createSvgIcon, type SvgIconSpec } from '@/utils/safe-dom';
+import {
+  createSvgIcon,
+  setAttrIfChanged,
+  setTextIfChanged,
+  type SvgIconSpec,
+} from '@/utils/safe-dom';
 import type { PoeVersion } from '@/utils/trade-context';
 import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
+import { SORT_BANNER_CLASS } from './result-sort-styles';
 
-export interface ToolbarDropdownOption {
+const CHEVRON_DOWN_SVG: SvgIconSpec = {
+  attrs: {
+    width: '11',
+    height: '11',
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '2',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+  },
+  paths: ['m6 9 6 6 6-6'],
+};
+
+const CHECK_SVG: SvgIconSpec = {
+  attrs: {
+    width: '12',
+    height: '12',
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '2.2',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+  },
+  paths: ['M20 6 9 17l-5-5'],
+};
+
+const BANNER_SORT_SVG: SvgIconSpec = {
+  attrs: {
+    width: '14',
+    height: '14',
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.75',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+  },
+  paths: ['m3 16 4 4 4-4', 'M7 20V4', 'm21 8-4-4-4 4', 'M17 4v16'],
+};
+
+const COMPACT_LABELS_WIDTH_THRESHOLD_PX = 760;
+
+export interface ToolbarDropdownOptionState {
   key: string;
   label: string;
+  meta?: string;
+  group?: string;
+  groupLabel?: string;
+}
+
+export interface ToolbarDropdownOption extends ToolbarDropdownOptionState {
   onSelect: () => void;
 }
 
@@ -19,17 +78,78 @@ export interface ToolbarDropdownSpec {
   icon: SvgIconSpec;
   title: string;
   header: string;
+  buttonLabel: string;
   options: ToolbarDropdownOption[];
 }
 
 export interface ToolbarDropdownState {
   readonly type: 'weapon' | 'armour' | 'sort';
   currentKey: string;
-  options: Array<{ key: string; label: string }>;
+  options: ToolbarDropdownOptionState[];
   titleText: string;
   headerText: string;
+  buttonLabel: string;
   isActive: boolean;
+  isMuted?: boolean;
   hiddenKeys?: ReadonlySet<string>;
+}
+
+export interface SortBannerSpec {
+  titleText: string;
+  scopeText: string;
+  resetLabel: string;
+  onReset: () => void;
+}
+
+function createPopoverOptionItem(
+  doc: Document,
+  item: ToolbarDropdownOption,
+  onPicked: () => void,
+): HTMLElement {
+  const itemEl = doc.createElement('div');
+  itemEl.className = 'poexd-popover-item';
+  itemEl.setAttribute('role', 'menuitemradio');
+  itemEl.setAttribute('aria-checked', 'false');
+  itemEl.setAttribute('data-value', item.key);
+
+  const labelEl = doc.createElement('span');
+  labelEl.className = 'poexd-popover-label';
+  labelEl.textContent = item.label;
+
+  const rightEl = doc.createElement('span');
+  rightEl.className = 'poexd-popover-right';
+
+  const metaEl = doc.createElement('span');
+  metaEl.className = 'poexd-popover-meta';
+  if (item.meta) {
+    metaEl.textContent = item.meta;
+  } else {
+    metaEl.style.display = 'none';
+  }
+
+  const checkMark = doc.createElement('span');
+  checkMark.className = 'poexd-check-mark';
+  checkMark.appendChild(createSvgIcon(CHECK_SVG, doc));
+
+  rightEl.append(metaEl, checkMark);
+  itemEl.append(labelEl, rightEl);
+
+  itemEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    item.onSelect();
+    onPicked();
+  });
+  return itemEl;
+}
+
+function setDropdownOpen(wrapper: HTMLElement, open: boolean): void {
+  const popover = wrapper.querySelector('.poexd-popover');
+  const btn = wrapper.querySelector('.poexd-icon-btn');
+  wrapper.classList.toggle('poexd-open', open);
+  popover?.classList.toggle('poexd-open', open);
+  if (btn) {
+    setAttrIfChanged(btn, 'aria-expanded', String(open));
+  }
 }
 
 export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec): HTMLElement {
@@ -41,41 +161,72 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
   btn.type = 'button';
   btn.className = `poexd-icon-btn poexd-${spec.type}-btn`;
   btn.setAttribute('title', spec.title);
-  btn.appendChild(createSvgIcon(spec.icon, doc));
+  btn.setAttribute('aria-label', spec.title);
+  btn.setAttribute('aria-haspopup', 'menu');
+  btn.setAttribute('aria-expanded', 'false');
+
+  const iconEl = createSvgIcon(spec.icon, doc);
+  iconEl.classList.add('poexd-btn-icon');
+
+  const btnLabel = doc.createElement('span');
+  btnLabel.className = 'poexd-btn-label';
+  btnLabel.textContent = spec.buttonLabel;
+
+  const caretEl = createSvgIcon(CHEVRON_DOWN_SVG, doc);
+  caretEl.classList.add('poexd-btn-caret');
+
+  btn.append(iconEl, btnLabel, caretEl);
 
   const popover = doc.createElement('div');
   popover.className = `poexd-popover poexd-${spec.type}-popover`;
+  popover.setAttribute('role', 'menu');
 
   const header = doc.createElement('div');
   header.className = 'poexd-popover-header';
   header.textContent = spec.header;
   popover.appendChild(header);
 
+  // 依連續 group 分組渲染；若無任何選項指定 group 則放於單一群組
+  const groups: Array<{
+    key: string;
+    label?: string;
+    items: ToolbarDropdownOption[];
+  }> = [];
   for (const item of spec.options) {
-    const itemEl = doc.createElement('div');
-    itemEl.className = 'poexd-popover-item';
-    itemEl.setAttribute('data-value', item.key);
-    const labelEl = doc.createElement('span');
-    labelEl.textContent = item.label;
-    const checkMark = doc.createElement('span');
-    checkMark.className = 'poexd-check-mark';
-    itemEl.append(labelEl, checkMark);
-    itemEl.addEventListener('click', (e) => {
-      e.stopPropagation();
-      item.onSelect();
-      popover.classList.remove('poexd-open');
-    });
-    popover.appendChild(itemEl);
+    const groupKey = item.group ?? '__default__';
+    const last = groups[groups.length - 1];
+    if (!last || last.key !== groupKey) {
+      groups.push({ key: groupKey, label: item.groupLabel, items: [item] });
+    } else {
+      if (!last.label && item.groupLabel) last.label = item.groupLabel;
+      last.items.push(item);
+    }
+  }
+
+  for (const group of groups) {
+    const groupEl = doc.createElement('div');
+    groupEl.className = 'poexd-popover-group';
+    groupEl.setAttribute('data-group', group.key);
+    if (group.label && groups.length > 1) {
+      const groupLabelEl = doc.createElement('div');
+      groupLabelEl.className = 'poexd-popover-group-label';
+      groupLabelEl.textContent = group.label;
+      groupEl.appendChild(groupLabelEl);
+    }
+    for (const item of group.items) {
+      groupEl.appendChild(
+        createPopoverOptionItem(doc, item, () => setDropdownOpen(wrapper, false)),
+      );
+    }
+    popover.appendChild(groupEl);
   }
 
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     const isOpen = popover.classList.contains('poexd-open');
-    doc.querySelectorAll('.poexd-popover.poexd-open').forEach((el) => {
-      el.classList.remove('poexd-open');
-    });
+    closeOpenPopovers(doc);
     if (!isOpen) {
-      popover.classList.add('poexd-open');
+      setDropdownOpen(wrapper, true);
     }
   });
 
@@ -136,36 +287,80 @@ export function syncSortToolbarStates(
   for (const state of states) {
     const btn = controls.querySelector(`.poexd-${state.type}-btn`) as HTMLElement | null;
     if (btn) {
-      btn.setAttribute('title', state.titleText);
+      setAttrIfChanged(btn, 'title', state.titleText);
+      setAttrIfChanged(btn, 'aria-label', state.titleText);
       btn.classList.toggle('poexd-active', state.isActive);
+      btn.classList.toggle('poexd-muted', Boolean(state.isMuted));
+      const labelEl = btn.querySelector('.poexd-btn-label');
+      if (labelEl) setTextIfChanged(labelEl, state.buttonLabel);
     }
-    const header = controls.querySelector(`.poexd-${state.type}-popover .poexd-popover-header`);
+
+    const popover = controls.querySelector(`.poexd-${state.type}-popover`);
+    if (!popover) continue;
+
+    const header = popover.querySelector('.poexd-popover-header');
     if (header) {
-      header.textContent = state.headerText;
+      setTextIfChanged(header, state.headerText);
     }
-    controls
-      .querySelectorAll(`.poexd-${state.type}-popover .poexd-popover-item`)
-      .forEach((item) => {
-        const val = item.getAttribute('data-value');
-        const isHidden = Boolean(state.hiddenKeys && val && state.hiddenKeys.has(val));
-        const htmlItem = item as HTMLElement;
-        if (htmlItem.style) {
-          htmlItem.style.display = isHidden ? 'none' : '';
+
+    const optByKey = new Map<string, ToolbarDropdownOptionState>();
+    const groupLabelByKey = new Map<string, string>();
+    for (const opt of state.options) {
+      optByKey.set(opt.key, opt);
+      if (opt.group && opt.groupLabel) {
+        groupLabelByKey.set(opt.group, opt.groupLabel);
+      }
+    }
+
+    popover.querySelectorAll('.poexd-popover-item').forEach((item) => {
+      const val = item.getAttribute('data-value');
+      const isHidden = Boolean(state.hiddenKeys && val && state.hiddenKeys.has(val));
+      const htmlItem = item as HTMLElement;
+      if (htmlItem.style) {
+        htmlItem.style.display = isHidden ? 'none' : '';
+      }
+      const isSelected = val === state.currentKey;
+      item.classList.toggle('poexd-selected', isSelected);
+      setAttrIfChanged(item, 'aria-checked', String(isSelected));
+      const opt = val ? optByKey.get(val) : undefined;
+      if (opt) {
+        const textSpan = item.querySelector('.poexd-popover-label');
+        if (textSpan) setTextIfChanged(textSpan, opt.label);
+        const metaSpan = item.querySelector<HTMLElement>('.poexd-popover-meta');
+        if (metaSpan) {
+          if (opt.meta) {
+            setTextIfChanged(metaSpan, opt.meta);
+            metaSpan.style.display = '';
+          } else {
+            metaSpan.style.display = 'none';
+          }
         }
-        const isSelected = val === state.currentKey;
-        item.classList.toggle('poexd-selected', isSelected);
-        const opt = state.options.find((o) => o.key === val);
-        const textSpan = item.querySelector('span');
-        if (textSpan && opt) {
-          textSpan.textContent = opt.label;
-        }
-        const check = item.querySelector('.poexd-check-mark');
-        if (check) check.textContent = isSelected ? '✓' : '';
-      });
+      }
+    });
+
+    // 若整組項目皆被隱藏，隱藏該分組外框避免留下空分隔線或孤立標題
+    popover.querySelectorAll<HTMLElement>('.poexd-popover-group').forEach((groupEl) => {
+      const groupKey = groupEl.getAttribute('data-group');
+      if (groupKey) {
+        const nextLabel = groupLabelByKey.get(groupKey);
+        const labelEl = groupEl.querySelector('.poexd-popover-group-label');
+        if (labelEl && nextLabel) setTextIfChanged(labelEl, nextLabel);
+      }
+      const items = Array.from(groupEl.querySelectorAll<HTMLElement>('.poexd-popover-item'));
+      const hasVisibleItem = items.some((el) => el.style?.display !== 'none');
+      if (hasVisibleItem) {
+        groupEl.removeAttribute('data-poexd-hidden');
+      } else {
+        groupEl.setAttribute('data-poexd-hidden', '1');
+      }
+    });
   }
 }
 
 export function closeOpenPopovers(doc: Document): void {
+  doc.querySelectorAll<HTMLElement>('.poexd-btn-wrapper.poexd-open').forEach((wrapper) => {
+    setDropdownOpen(wrapper, false);
+  });
   doc.querySelectorAll('.poexd-popover.poexd-open').forEach((el) => {
     el.classList.remove('poexd-open');
   });
@@ -175,9 +370,91 @@ export function removeSortToolbar(doc: Document): void {
   doc
     .querySelectorAll('.poexd-results-toolbar, .poexd-total-controls')
     .forEach((el) => el.remove());
+  removeSortBanner(doc);
+}
+
+/** 掛載或更新「擴充排序中」提示橫條（與看板篩選中橫條同位階，位於 `.row.row-total` 正下方） */
+export function upsertSortBanner(doc: Document, spec: SortBannerSpec): HTMLElement | null {
+  const resultsRoot = doc.querySelector(TRADE_RESULTS_SELECTOR);
+  if (!resultsRoot) return null;
+  const rowTotal = resultsRoot.querySelector('.row.row-total');
+  const resultset = resultsRoot.querySelector('.resultset');
+  const anchor = rowTotal ?? resultset;
+  if (!anchor?.parentNode) return null;
+
+  let banner = doc.querySelector<HTMLElement>(`.${SORT_BANNER_CLASS}`);
+  if (!banner) {
+    banner = doc.createElement('div');
+    banner.className = SORT_BANNER_CLASS;
+    banner.setAttribute('role', 'status');
+
+    const summary = doc.createElement('div');
+    summary.className = 'poexd-sort-banner-summary';
+
+    const icon = createSvgIcon(BANNER_SORT_SVG, doc);
+    icon.classList.add('poexd-sort-banner-icon');
+
+    const title = doc.createElement('span');
+    title.className = 'poexd-sort-banner-title';
+
+    const sep = doc.createElement('span');
+    sep.className = 'poexd-sort-banner-sep';
+    sep.setAttribute('aria-hidden', 'true');
+    sep.textContent = '·';
+
+    const scope = doc.createElement('span');
+    scope.className = 'poexd-sort-banner-scope';
+
+    summary.append(icon, title, sep, scope);
+
+    const actions = doc.createElement('div');
+    actions.className = 'poexd-sort-banner-actions';
+
+    const resetBtn = doc.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'poexd-sort-banner-reset';
+    resetBtn.setAttribute('data-poexd-sort-reset', '');
+    actions.append(resetBtn);
+
+    banner.append(summary, actions);
+    if (rowTotal) {
+      rowTotal.after(banner);
+    } else {
+      resultset?.before(banner);
+    }
+  }
+
+  const titleEl = banner.querySelector('.poexd-sort-banner-title');
+  const scopeEl = banner.querySelector('.poexd-sort-banner-scope');
+  const resetBtn = banner.querySelector<HTMLButtonElement>('button[data-poexd-sort-reset]');
+
+  if (titleEl) setTextIfChanged(titleEl, spec.titleText);
+  if (scopeEl) setTextIfChanged(scopeEl, spec.scopeText);
+  if (resetBtn) {
+    setTextIfChanged(resetBtn, spec.resetLabel);
+    resetBtn.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      spec.onReset();
+    };
+  }
+  return banner;
+}
+
+export function removeSortBanner(doc: Document): void {
+  doc.querySelectorAll(`.${SORT_BANNER_CLASS}`).forEach((el) => el.remove());
 }
 
 function syncWithNativeLayoutButtons(controls: HTMLElement, rowTotal: Element): void {
+  const rowWidth = (rowTotal as HTMLElement).clientWidth;
+  if (Number.isFinite(rowWidth) && rowWidth > 0) {
+    if (rowWidth < COMPACT_LABELS_WIDTH_THRESHOLD_PX) {
+      controls.setAttribute('data-poexd-compact-labels', '1');
+    } else {
+      controls.removeAttribute('data-poexd-compact-labels');
+    }
+  }
+
   if (controls.dataset?.poexdLayoutSynced === '1') return;
   const nativeBtn = rowTotal.querySelector<HTMLElement>('.layout-btn');
   if (!nativeBtn) return;

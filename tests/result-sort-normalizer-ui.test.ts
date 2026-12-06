@@ -1,0 +1,376 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ResultItemNormalizerAdapter,
+  type PersistedRuneSelection,
+  type RuneSelectionStorage,
+} from '@/entrypoints/content/logic/result-item-normalizer';
+import { ResultSortControllerAdapter } from '@/entrypoints/content/logic/result-sort-controller';
+import { SORT_BANNER_CLASS } from '@/entrypoints/content/logic/result-sort-styles';
+import { setActiveDisplayLocale } from '@/utils/i18n';
+import { TradeResultCache } from '@/utils/trade-result-cache';
+
+function makeTwoHandWeapon(id: string, dps: number, aps = 1.5, sockets = 0) {
+  return {
+    id,
+    item: {
+      realm: 'poe2',
+      baseType: 'Expert Dualstring Bow',
+      typeLine: 'Expert Dualstring Bow',
+      sockets: Array.from({ length: sockets }, () => ({ group: 0, type: 'rune' })),
+      properties: [{ name: 'Attacks per Second', type: 13, values: [[String(aps), 0]] }],
+      explicitMods: [],
+      runeMods: [],
+      extended: { dps, pdps: dps, edps: 0 },
+    },
+    listing: { price: { amount: 10, currency: 'exalted' } },
+  };
+}
+
+function makeBodyArmour(id: string, armour: number, sockets = 0) {
+  return {
+    id,
+    item: {
+      realm: 'poe2',
+      baseType: 'Expert Vaal Cuirass',
+      typeLine: 'Expert Vaal Cuirass',
+      sockets: Array.from({ length: sockets }, () => ({ group: 0, type: 'rune' })),
+      properties: [{ name: 'Armour', type: 16, values: [[String(armour), 1]] }],
+      explicitMods: [],
+      runeMods: [],
+      extended: { ar: armour },
+    },
+    listing: { price: { amount: 5, currency: 'exalted' } },
+  };
+}
+
+function mountPoe2TradeDom(rowsHtml: string): {
+  results: HTMLElement;
+  rowTotal: HTMLElement;
+  resultSet: HTMLElement;
+} {
+  document.body.innerHTML = `
+    <div id="trade">
+      <div class="results compact two">
+        <div class="row row-total">
+          <h3>顯示 2 筆結果</h3>
+          <button class="layout-btn"></button>
+        </div>
+        <div class="resultset">${rowsHtml}</div>
+      </div>
+    </div>
+  `;
+  return {
+    results: document.querySelector<HTMLElement>('#trade .results')!,
+    rowTotal: document.querySelector<HTMLElement>('.row.row-total')!,
+    resultSet: document.querySelector<HTMLElement>('.resultset')!,
+  };
+}
+
+function makeRowHtml(id: string, additionalHtml: string): string {
+  return `
+    <div class="row" data-id="${id}">
+      <div class="left"><div class="iconContainer"></div></div>
+      <div class="middle">
+        <div class="itemPopupAdditional">${additionalHtml}</div>
+        <div class="s" data-field="stat.explicit.stat_1">Mod</div>
+      </div>
+    </div>
+  `;
+}
+
+function createMemoryStorage(initial: PersistedRuneSelection | null = null): {
+  storage: RuneSelectionStorage;
+  saved: PersistedRuneSelection[];
+  current: PersistedRuneSelection | null;
+} {
+  const state = {
+    current: initial,
+    saved: [] as PersistedRuneSelection[],
+  };
+  return {
+    get saved() {
+      return state.saved;
+    },
+    get current() {
+      return state.current;
+    },
+    storage: {
+      async load() {
+        return state.current;
+      },
+      async save(selection) {
+        state.current = selection;
+        state.saved.push(selection);
+      },
+    },
+  };
+}
+
+function flushMicrotasks(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排序中橫條', () => {
+  let normalizer: ResultItemNormalizerAdapter | undefined;
+  let sorter: ResultSortControllerAdapter | undefined;
+
+  beforeEach(() => {
+    setActiveDisplayLocale('zh-TW');
+    document.head.innerHTML = '';
+    document.body.innerHTML = '';
+  });
+
+  afterEach(() => {
+    sorter?.cleanup();
+    normalizer?.cleanup();
+    sorter = undefined;
+    normalizer = undefined;
+    vi.restoreAllMocks();
+  });
+
+  function setupAdapters(storage?: RuneSelectionStorage) {
+    const cache = new TradeResultCache();
+    let reorderFlag = false;
+    const priceSource = {
+      isPriceAvailable: () => true,
+      getPrimaryPrice: (id: string) => (id === 'w-low' ? 20 : 10),
+    };
+    const onMetricsChanged = () => sorter?.onMetricsChanged();
+    normalizer = new ResultItemNormalizerAdapter(
+      'poe2',
+      document,
+      cache,
+      onMetricsChanged,
+      () => reorderFlag,
+      storage,
+    );
+    sorter = new ResultSortControllerAdapter('poe2', document, priceSource, normalizer);
+    Object.defineProperty(sorter, 'isReordering', {
+      get: () => reorderFlag,
+      set: (v: boolean) => {
+        reorderFlag = v;
+      },
+    });
+    return { cache, normalizer, sorter };
+  }
+
+  it('武器選單提供 3 種高階元素點傷符文、依類別分組，且試算數值正確', () => {
+    const mem = createMemoryStorage();
+    const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.storage);
+    const { results, rowTotal } = mountPoe2TradeDom(
+      makeRowHtml(
+        'w-low',
+        '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">200</span></span>' +
+          '<span data-field="edps" class="s lc">eDPS<span class="colourAugmented">0</span></span>',
+      ),
+    );
+
+    const weapon = makeTwoHandWeapon('w-low', 200, 2.0, 0);
+    cache.ingestBatch([weapon], { sourceSearchId: 'q-runes', league: 'Standard' });
+    const batch = { searchId: 'q-runes', league: 'Standard', results: [weapon], isNewSearch: true };
+    norm.onFetchBatch(batch);
+    sort.onFetchBatch(batch);
+    sort.apply(results);
+
+    const weaponPopover = rowTotal.querySelector('.poexd-weapon-popover')!;
+    const optionKeys = Array.from(weaponPopover.querySelectorAll('.poexd-popover-item')).map((el) =>
+      el.getAttribute('data-value'),
+    );
+    expect(optionKeys).toEqual([
+      'phys_20',
+      'phys_18',
+      'fire_17_20',
+      'fire_13_16',
+      'cold_16_20',
+      'cold_9_15',
+      'lightning_1_40',
+      'lightning_1_30',
+      'none',
+    ]);
+    expect(weaponPopover.querySelectorAll('.poexd-popover-group')).toHaveLength(3);
+
+    // 選擇高階沙漠符文（13–16 火，均傷 14.5）x 2 孔 x 2.0 APS = +58 eDPS -> 總 DPS 258
+    weaponPopover.querySelector<HTMLElement>('[data-value="fire_13_16"]')!.click();
+    expect(document.querySelector('[data-field="dps"] .poexd-inline-override')?.textContent).toBe(
+      '→258',
+    );
+    expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).toBe(
+      '火13–16',
+    );
+
+    // 選擇高階冰川符文（9–15 冰，均傷 12）x 2 孔 x 2.0 APS = +48 eDPS -> 總 DPS 248
+    weaponPopover.querySelector<HTMLElement>('[data-value="cold_9_15"]')!.click();
+    expect(document.querySelector('[data-field="dps"] .poexd-inline-override')?.textContent).toBe(
+      '→248',
+    );
+
+    // 選擇高階暴風符文（1–30 電，均傷 15.5）x 2 孔 x 2.0 APS = +62 eDPS -> 總 DPS 262
+    weaponPopover.querySelector<HTMLElement>('[data-value="lightning_1_30"]')!.click();
+    expect(document.querySelector('[data-field="dps"] .poexd-inline-override')?.textContent).toBe(
+      '→262',
+    );
+  });
+
+  it('記憶武器與防具符文選擇並於重新初始化時還原，且不渲染裝備下方打孔潛力標籤', async () => {
+    const mem = createMemoryStorage({ weaponKey: 'lightning_1_30', armourKey: 'def_18' });
+    const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.storage);
+    const { results, rowTotal } = mountPoe2TradeDom(
+      makeRowHtml(
+        'w-low',
+        '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">200</span></span>',
+      ) +
+        makeRowHtml(
+          'arm-1',
+          '<span data-field="ar" class="s lc">護甲<span class="colourAugmented">500</span></span>',
+        ),
+    );
+
+    const items = [makeTwoHandWeapon('w-low', 200, 2.0, 0), makeBodyArmour('arm-1', 500, 0)];
+    cache.ingestBatch(items, { sourceSearchId: 'q-persist', league: 'Standard' });
+    const batch = { searchId: 'q-persist', league: 'Standard', results: items, isNewSearch: true };
+    norm.onFetchBatch(batch);
+    sort.onFetchBatch(batch);
+    sort.apply(results);
+    await flushMicrotasks();
+
+    // 應自動套用已記憶的高階暴風符文（200 + 62 = 262）與高階鍛鐵防具符文（500 * 1.36 = 680）
+    expect(
+      document.querySelector('[data-id="w-low"] [data-field="dps"] .poexd-inline-override')
+        ?.textContent,
+    ).toBe('→262');
+    expect(
+      document.querySelector('[data-id="arm-1"] [data-field="ar"] .poexd-inline-override')
+        ?.textContent,
+    ).toBe('→680');
+    expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).toBe(
+      '電1–30',
+    );
+    expect(rowTotal.querySelector('.poexd-armour-btn .poexd-btn-label')?.textContent).toBe('18%防');
+
+    // 不應再注入裝備下方打孔潛力標籤，改由行內覆寫 tooltip 呈現完整孔數拆解
+    expect(document.querySelector('.poexd-left-badges')).toBeNull();
+    const armourTip = document
+      .querySelector('[data-id="arm-1"] [data-field="ar"] .poexd-inline-override')
+      ?.getAttribute('title');
+    expect(armourTip).toContain('可打孔至 2 孔');
+
+    // 切換防具符文為純淨底 -> 寫回儲存並加上柔和態
+    rowTotal.querySelector<HTMLElement>('.poexd-armour-popover [data-value="none"]')!.click();
+    expect(mem.current).toEqual({ weaponKey: 'lightning_1_30', armourKey: 'none' });
+    expect(rowTotal.querySelector('.poexd-armour-btn')?.classList.contains('poexd-muted')).toBe(
+      true,
+    );
+    expect(rowTotal.querySelector('.poexd-armour-btn')?.classList.contains('poexd-active')).toBe(
+      false,
+    );
+  });
+
+  it('接管官方排序時顯示「擴充排序中」橫條、標示已顯示筆數，點按鈕可切回官方原始排序', () => {
+    const mem = createMemoryStorage();
+    const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.storage);
+    const { results, rowTotal, resultSet } = mountPoe2TradeDom(
+      makeRowHtml(
+        'w-low',
+        '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">300</span></span>',
+      ) +
+        makeRowHtml(
+          'w-high',
+          '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">600</span></span>',
+        ),
+    );
+
+    const items = [makeTwoHandWeapon('w-low', 300), makeTwoHandWeapon('w-high', 600)];
+    cache.ingestBatch(items, { sourceSearchId: 'q-banner', league: 'Standard' });
+    const batch = { searchId: 'q-banner', league: 'Standard', results: items, isNewSearch: true };
+    norm.onFetchBatch(batch);
+    sort.onFetchBatch(batch);
+    sort.apply(results);
+
+    // 預設官方順序：沒有排序橫條，排序鈕未啟用強調
+    expect(document.querySelector(`.${SORT_BANNER_CLASS}`)).toBeNull();
+    expect(rowTotal.querySelector('.poexd-sort-btn')?.classList.contains('poexd-active')).toBe(
+      false,
+    );
+
+    // 切換為覆寫總 DPS 排序 -> 顯示橫條、排序鈕強調並更新簡短文字
+    rowTotal
+      .querySelector<HTMLElement>('.poexd-sort-popover [data-value="potential_dps"]')!
+      .click();
+    const banner = document.querySelector(`.${SORT_BANNER_CLASS}`);
+    expect(banner).not.toBeNull();
+    expect(banner?.textContent).toContain('擴充排序中：覆寫總 DPS (高 → 低)');
+    expect(banner?.textContent).toContain('僅排序目前已顯示的 2 筆');
+    expect(rowTotal.querySelector('.poexd-sort-btn')?.classList.contains('poexd-active')).toBe(
+      true,
+    );
+    expect(rowTotal.querySelector('.poexd-sort-btn .poexd-btn-label')?.textContent).toBe(
+      '覆寫 DPS',
+    );
+    expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
+      'w-high',
+      'w-low',
+    ]);
+
+    // 載入第 3 筆結果 -> 橫條筆數自動更新為 3 筆
+    const row3 = document.createElement('div');
+    row3.className = 'row';
+    row3.setAttribute('data-id', 'w-mid');
+    resultSet.appendChild(row3);
+    const midWeapon = makeTwoHandWeapon('w-mid', 450);
+    cache.ingestBatch([midWeapon], { sourceSearchId: 'q-banner', league: 'Standard' });
+    const batch2 = {
+      searchId: 'q-banner',
+      league: 'Standard',
+      results: [midWeapon],
+      isNewSearch: false,
+    };
+    norm.onFetchBatch(batch2);
+    sort.onFetchBatch(batch2);
+    expect(document.querySelector(`.${SORT_BANNER_CLASS}`)?.textContent).toContain(
+      '僅排序目前已顯示的 3 筆',
+    );
+
+    // 點擊「切回官方原始排序」-> 移除橫條、還原順序與排序鈕文字
+    document.querySelector<HTMLButtonElement>('button[data-poexd-sort-reset]')!.click();
+    expect(document.querySelector(`.${SORT_BANNER_CLASS}`)).toBeNull();
+    expect(rowTotal.querySelector('.poexd-sort-btn')?.classList.contains('poexd-active')).toBe(
+      false,
+    );
+    expect(rowTotal.querySelector('.poexd-sort-btn .poexd-btn-label')?.textContent).toBe('排序');
+    expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
+      'w-low',
+      'w-high',
+      'w-mid',
+    ]);
+  });
+
+  it('支援 Escape 關閉展開中的工具列選單', () => {
+    const { cache, normalizer: norm, sorter: sort } = setupAdapters(createMemoryStorage().storage);
+    const { results, rowTotal } = mountPoe2TradeDom(
+      makeRowHtml(
+        'w-low',
+        '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">300</span></span>',
+      ),
+    );
+    const weapon = makeTwoHandWeapon('w-low', 300);
+    cache.ingestBatch([weapon], { sourceSearchId: 'q-esc', league: 'Standard' });
+    const batch = { searchId: 'q-esc', league: 'Standard', results: [weapon], isNewSearch: true };
+    norm.onFetchBatch(batch);
+    sort.onFetchBatch(batch);
+    sort.apply(results);
+
+    const sortBtn = rowTotal.querySelector<HTMLButtonElement>('.poexd-sort-btn')!;
+    sortBtn.click();
+    expect(rowTotal.querySelector('.poexd-sort-popover')?.classList.contains('poexd-open')).toBe(
+      true,
+    );
+    expect(sortBtn.getAttribute('aria-expanded')).toBe('true');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(rowTotal.querySelector('.poexd-sort-popover')?.classList.contains('poexd-open')).toBe(
+      false,
+    );
+    expect(sortBtn.getAttribute('aria-expanded')).toBe('false');
+  });
+});

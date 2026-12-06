@@ -1,7 +1,8 @@
 /**
- * PoE 2 符文標準化與打孔潛力內部 adapter。
+ * PoE 2 符文標準化內部 adapter。
  *
  * 物品原始資料直接讀取共用 `TradeResultCache`，不再維護私密 `rawItemsMap` 或雙向註冊排序控制器。
+ * 武器／防具目標符文選擇透過 `chrome.storage.local` 持久化記憶；孔數與覆寫拆解整合至行內 `→ 數值` 提示。
  */
 import { getActiveUiLocale, t, type I18nKey } from '@/utils/i18n';
 import {
@@ -16,7 +17,8 @@ import {
   type WeaponNormalizedStats,
   type WeaponRuneConfig,
 } from '@/utils/poe2-item-normalizer';
-import { setLabeledValue, type SvgIconSpec } from '@/utils/safe-dom';
+import type { SvgIconSpec } from '@/utils/safe-dom';
+import { createVersionedStorageKeys } from '@/utils/storage-contracts';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
 import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
@@ -29,14 +31,15 @@ import { collectResultRows, resolveMappedRowId } from './result-left-actions';
 import type { SortExtraControl, SortMode } from './result-sort-controller';
 
 const ICON_SVG_ATTRS = {
-  width: '15',
-  height: '15',
+  width: '14',
+  height: '14',
   viewBox: '0 0 24 24',
   fill: 'none',
   stroke: 'currentColor',
-  'stroke-width': '2',
+  'stroke-width': '1.75',
   'stroke-linecap': 'round',
   'stroke-linejoin': 'round',
+  'aria-hidden': 'true',
 } as const;
 
 const SWORD_SVG: SvgIconSpec = {
@@ -49,58 +52,129 @@ const SHIELD_SVG: SvgIconSpec = {
   paths: ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'],
 };
 
-function getWeaponRuneOptions(): Array<{
+export interface PersistedRuneSelection {
+  weaponKey?: string;
+  armourKey?: string;
+}
+
+export interface RuneSelectionStorage {
+  load(): Promise<PersistedRuneSelection | null>;
+  save(selection: PersistedRuneSelection): Promise<void>;
+}
+
+interface RuneOptionSpec<TConfig> {
   key: string;
   label: string;
-  config: WeaponRuneConfig;
-}> {
+  shortLabel: string;
+  meta?: string;
+  group?: string;
+  groupLabel?: string;
+  config: TConfig;
+}
+
+export function getWeaponRuneOptions(): RuneOptionSpec<WeaponRuneConfig>[] {
   return [
     {
       key: 'phys_20',
       label: t('normalizer.rune.phys_20'),
+      shortLabel: t('normalizer.runeShort.phys_20'),
+      meta: t('normalizer.runeMeta.phys_20'),
+      group: 'physical',
+      groupLabel: t('normalizer.group.physical'),
       config: { type: 'phys_percent', value: 20 },
     },
     {
       key: 'phys_18',
       label: t('normalizer.rune.phys_18'),
+      shortLabel: t('normalizer.runeShort.phys_18'),
+      meta: t('normalizer.runeMeta.phys_18'),
+      group: 'physical',
       config: { type: 'phys_percent', value: 18 },
     },
     {
       key: 'fire_17_20',
       label: t('normalizer.rune.fire_17_20'),
+      shortLabel: t('normalizer.runeShort.fire_17_20'),
+      meta: t('normalizer.runeMeta.fire_17_20'),
+      group: 'elemental',
+      groupLabel: t('normalizer.group.elemental'),
       config: { type: 'flat_fire', value: 18.5 },
+    },
+    {
+      key: 'fire_13_16',
+      label: t('normalizer.rune.fire_13_16'),
+      shortLabel: t('normalizer.runeShort.fire_13_16'),
+      meta: t('normalizer.runeMeta.fire_13_16'),
+      group: 'elemental',
+      config: { type: 'flat_fire', value: 14.5 },
     },
     {
       key: 'cold_16_20',
       label: t('normalizer.rune.cold_16_20'),
+      shortLabel: t('normalizer.runeShort.cold_16_20'),
+      meta: t('normalizer.runeMeta.cold_16_20'),
+      group: 'elemental',
       config: { type: 'flat_cold', value: 18 },
+    },
+    {
+      key: 'cold_9_15',
+      label: t('normalizer.rune.cold_9_15'),
+      shortLabel: t('normalizer.runeShort.cold_9_15'),
+      meta: t('normalizer.runeMeta.cold_9_15'),
+      group: 'elemental',
+      config: { type: 'flat_cold', value: 12 },
     },
     {
       key: 'lightning_1_40',
       label: t('normalizer.rune.lightning_1_40'),
+      shortLabel: t('normalizer.runeShort.lightning_1_40'),
+      meta: t('normalizer.runeMeta.lightning_1_40'),
+      group: 'elemental',
       config: { type: 'flat_lightning', value: 20.5 },
     },
-    { key: 'none', label: t('normalizer.rune.none'), config: { type: 'none', value: 0 } },
+    {
+      key: 'lightning_1_30',
+      label: t('normalizer.rune.lightning_1_30'),
+      shortLabel: t('normalizer.runeShort.lightning_1_30'),
+      meta: t('normalizer.runeMeta.lightning_1_30'),
+      group: 'elemental',
+      config: { type: 'flat_lightning', value: 15.5 },
+    },
+    {
+      key: 'none',
+      label: t('normalizer.rune.none'),
+      shortLabel: t('normalizer.runeShort.none'),
+      group: 'clean',
+      config: { type: 'none', value: 0 },
+    },
   ];
 }
 
-function getArmourRuneOptions(): Array<{
-  key: string;
-  label: string;
-  config: ArmourRuneConfig;
-}> {
+export function getArmourRuneOptions(): RuneOptionSpec<ArmourRuneConfig>[] {
   return [
     {
       key: 'def_20',
       label: t('normalizer.rune.def_20'),
+      shortLabel: t('normalizer.runeShort.def_20'),
+      meta: t('normalizer.runeMeta.def_20'),
+      group: 'defense',
       config: { type: 'def_percent', value: 20 },
     },
     {
       key: 'def_18',
       label: t('normalizer.rune.def_18'),
+      shortLabel: t('normalizer.runeShort.def_18'),
+      meta: t('normalizer.runeMeta.def_18'),
+      group: 'defense',
       config: { type: 'def_percent', value: 18 },
     },
-    { key: 'none', label: t('normalizer.rune.none'), config: { type: 'none', value: 0 } },
+    {
+      key: 'none',
+      label: t('normalizer.rune.none'),
+      shortLabel: t('normalizer.runeShort.none'),
+      group: 'clean',
+      config: { type: 'none', value: 0 },
+    },
   ];
 }
 
@@ -120,12 +194,66 @@ function getArmourRuneKey(config: ArmourRuneConfig): string {
   return match ? match.key : options[0].key;
 }
 
+function resolveWeaponConfigByKey(key: unknown): WeaponRuneConfig | undefined {
+  if (typeof key !== 'string') return undefined;
+  return getWeaponRuneOptions().find((opt) => opt.key === key)?.config;
+}
+
+function resolveArmourConfigByKey(key: unknown): ArmourRuneConfig | undefined {
+  if (typeof key !== 'string') return undefined;
+  return getArmourRuneOptions().find((opt) => opt.key === key)?.config;
+}
+
+export function parsePersistedRuneSelection(raw: unknown): PersistedRuneSelection | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const candidate = raw as { weaponKey?: unknown; armourKey?: unknown };
+  const weaponKey =
+    typeof candidate.weaponKey === 'string' && resolveWeaponConfigByKey(candidate.weaponKey)
+      ? candidate.weaponKey
+      : undefined;
+  const armourKey =
+    typeof candidate.armourKey === 'string' && resolveArmourConfigByKey(candidate.armourKey)
+      ? candidate.armourKey
+      : undefined;
+  if (!weaponKey && !armourKey) return null;
+  return { weaponKey, armourKey };
+}
+
+function createChromeRuneSelectionStorage(version: PoeVersion): RuneSelectionStorage {
+  const storageKey = createVersionedStorageKeys(version).itemNormalizerRunes;
+  return {
+    async load() {
+      const storageLocal = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
+      if (!storageLocal?.get) return null;
+      try {
+        const data = await storageLocal.get([storageKey]);
+        return parsePersistedRuneSelection(data?.[storageKey]);
+      } catch {
+        return null;
+      }
+    },
+    async save(selection) {
+      const storageLocal = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
+      if (!storageLocal?.set) return;
+      try {
+        await storageLocal.set({ [storageKey]: selection });
+      } catch {
+        // 忽略無儲存權限或環境不可用時的錯誤
+      }
+    },
+  };
+}
+
 export class ResultItemNormalizerAdapter {
   private enabled = true;
   private scopeActive = true;
+  private disposed = false;
   private activeSearchId?: string;
   private normalizedMap: Record<string, NormalizedItemStats> = {};
   private runeConfig: RuneSubstitutionConfig = { ...DEFAULT_RUNE_CONFIG };
+  private userOverrodeWeapon = false;
+  private userOverrodeArmour = false;
+  private readonly storage: RuneSelectionStorage;
 
   constructor(
     private readonly version: PoeVersion,
@@ -133,7 +261,41 @@ export class ResultItemNormalizerAdapter {
     private readonly cache: TradeResultCache,
     private readonly onMetricsChanged: () => void,
     private readonly isReordering: () => boolean,
-  ) {}
+    storage?: RuneSelectionStorage,
+  ) {
+    this.storage = storage ?? createChromeRuneSelectionStorage(version);
+    if (this.version === 'poe2') {
+      void this.hydrateSavedRunes();
+    }
+  }
+
+  private async hydrateSavedRunes(): Promise<void> {
+    const saved = await this.storage.load();
+    if (this.disposed || !saved) return;
+
+    const next: Partial<RuneSubstitutionConfig> = {};
+    if (!this.userOverrodeWeapon && saved.weaponKey) {
+      const resolved = resolveWeaponConfigByKey(saved.weaponKey);
+      if (resolved) next.weaponRune = resolved;
+    }
+    if (!this.userOverrodeArmour && saved.armourKey) {
+      const resolved = resolveArmourConfigByKey(saved.armourKey);
+      if (resolved) next.armourRune = resolved;
+    }
+    if (!next.weaponRune && !next.armourRune) return;
+
+    const weaponChanged =
+      next.weaponRune !== undefined &&
+      (next.weaponRune.type !== this.runeConfig.weaponRune.type ||
+        next.weaponRune.value !== this.runeConfig.weaponRune.value);
+    const armourChanged =
+      next.armourRune !== undefined &&
+      (next.armourRune.type !== this.runeConfig.armourRune.type ||
+        next.armourRune.value !== this.runeConfig.armourRune.value);
+    if (!weaponChanged && !armourChanged) return;
+
+    this.applyRuneConfig(next, false);
+  }
 
   isActive(): boolean {
     return this.version === 'poe2' && this.enabled && this.scopeActive;
@@ -147,6 +309,7 @@ export class ResultItemNormalizerAdapter {
     return [
       {
         type: 'weapon',
+        emphasis: 'subtle',
         getIcon: () => SWORD_SVG,
         getTitle: () => t('normalizer.btn.weaponTitle'),
         getHeader: () => t('normalizer.btn.weaponHeader'),
@@ -154,22 +317,31 @@ export class ResultItemNormalizerAdapter {
           getWeaponRuneOptions().map((opt) => ({
             key: opt.key,
             label: opt.label,
+            meta: opt.meta,
+            group: opt.group,
+            groupLabel: opt.groupLabel,
             onSelect: () => this.setRuneConfig({ weaponRune: opt.config }),
           })),
         getState: () => {
           const currentKey = getWeaponRuneKey(this.runeConfig.weaponRune);
           const options = getWeaponRuneOptions();
-          const currentOpt = options.find((o) => o.key === currentKey);
+          const currentOpt = options.find((o) => o.key === currentKey) ?? options[0];
+          const labelWithMeta = currentOpt.meta
+            ? `${currentOpt.label} (${currentOpt.meta})`
+            : currentOpt.label;
           return {
             currentKey,
-            titleText: t('normalizer.activeWeaponRune', { label: currentOpt?.label || '' }),
+            titleText: t('normalizer.activeWeaponRune', { label: labelWithMeta }),
             headerText: t('normalizer.btn.weaponHeader'),
-            isActive: currentKey !== 'none',
+            buttonLabel: currentOpt.shortLabel,
+            isActive: false,
+            isMuted: currentKey === 'none',
           };
         },
       },
       {
         type: 'armour',
+        emphasis: 'subtle',
         getIcon: () => SHIELD_SVG,
         getTitle: () => t('normalizer.btn.armourTitle'),
         getHeader: () => t('normalizer.btn.armourHeader'),
@@ -177,17 +349,25 @@ export class ResultItemNormalizerAdapter {
           getArmourRuneOptions().map((opt) => ({
             key: opt.key,
             label: opt.label,
+            meta: opt.meta,
+            group: opt.group,
+            groupLabel: opt.groupLabel,
             onSelect: () => this.setRuneConfig({ armourRune: opt.config }),
           })),
         getState: () => {
           const currentKey = getArmourRuneKey(this.runeConfig.armourRune);
           const options = getArmourRuneOptions();
-          const currentOpt = options.find((o) => o.key === currentKey);
+          const currentOpt = options.find((o) => o.key === currentKey) ?? options[0];
+          const labelWithMeta = currentOpt.meta
+            ? `${currentOpt.label} (${currentOpt.meta})`
+            : currentOpt.label;
           return {
             currentKey,
-            titleText: t('normalizer.activeArmourRune', { label: currentOpt?.label || '' }),
+            titleText: t('normalizer.activeArmourRune', { label: labelWithMeta }),
             headerText: t('normalizer.btn.armourHeader'),
-            isActive: currentKey !== 'none',
+            buttonLabel: currentOpt.shortLabel,
+            isActive: false,
+            isMuted: currentKey === 'none',
           };
         },
       },
@@ -232,7 +412,19 @@ export class ResultItemNormalizerAdapter {
 
   setRuneConfig(config: Partial<RuneSubstitutionConfig>): void {
     if (this.version !== 'poe2') return;
+    if (config.weaponRune) this.userOverrodeWeapon = true;
+    if (config.armourRune) this.userOverrodeArmour = true;
+    this.applyRuneConfig(config, true);
+  }
+
+  private applyRuneConfig(config: Partial<RuneSubstitutionConfig>, persist: boolean): void {
     this.runeConfig = { ...this.runeConfig, ...config };
+    if (persist) {
+      void this.storage.save({
+        weaponKey: getWeaponRuneKey(this.runeConfig.weaponRune),
+        armourKey: getArmourRuneKey(this.runeConfig.armourRune),
+      });
+    }
     this.normalizedMap = {};
     const entries = this.activeSearchId ? this.cache.entriesForSearch(this.activeSearchId) : [];
     for (const entry of entries) {
@@ -272,6 +464,7 @@ export class ResultItemNormalizerAdapter {
   }
 
   cleanup(): void {
+    this.disposed = true;
     this.enabled = false;
     this.resetState();
     removeResultEnhancementStyle('item-normalizer', this.doc);
@@ -303,27 +496,23 @@ export class ResultItemNormalizerAdapter {
       const stats = this.normalizedMap[resultId];
       if (!stats) continue;
 
+      row.querySelector('.poexd-left-badges')?.remove();
+      row.querySelector('.poexd-stat-badges')?.remove();
       renderInlinePopupOverrides(this.doc, row, stats);
-      renderSocketBadge(this.doc, row, stats);
     }
   }
 }
 
-function findOrCreateLeftBadgeStrip(doc: Document, row: Element): Element {
-  const existing = row.querySelector('.poexd-left-badges');
-  if (existing) return existing;
-
-  const target = row.querySelector('.left') || row;
-  const created = doc.createElement('div');
-  created.className = 'poexd-left-badges';
-  target.appendChild(created);
-  return created;
-}
-
-function buildItemTooltipLines(stats: NormalizedItemStats): string[] {
+function buildItemTooltipLines(
+  stats: NormalizedItemStats,
+  fieldLabel: string,
+  targetText: string,
+  diffText: string,
+): string[] {
   const analysis = stats.socketAnalysis;
   const tooltipLines: string[] = [
     t('normalizer.tooltip.title'),
+    `• ${fieldLabel}: ${targetText} (${diffText})`,
     t('normalizer.tooltip.slot', {
       slot: slotDisplayName(analysis.slot),
       limit: analysis.defaultLimit,
@@ -406,46 +595,6 @@ function readDisplayedPopupNumber(fieldSpan: Element): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function renderSocketBadge(doc: Document, row: Element, stats: NormalizedItemStats): void {
-  const analysis = stats.socketAnalysis;
-  row.querySelector('.poexd-stat-badges')?.remove();
-
-  if (!analysis.canAddSockets) {
-    row.querySelector('.poexd-left-badges')?.remove();
-    return;
-  }
-
-  const container = findOrCreateLeftBadgeStrip(doc, row);
-  const existing = container.querySelector('[data-field="poexd-sockets"]') as HTMLElement | null;
-  const activeLocale = getActiveUiLocale();
-  const potVal =
-    stats.type === 'weapon'
-      ? stats.potential.dps
-      : (stats as ArmourNormalizedStats).potential.totalDefense;
-  const stateKey = `${stats.socketsCount}-${analysis.targetSockets}-${potVal}`;
-
-  if (isCachedBadgeState(existing, stateKey, activeLocale)) {
-    return;
-  }
-
-  container.querySelectorAll('.poexd-additional').forEach((el) => el.remove());
-
-  const socketSpan = doc.createElement('span');
-  socketSpan.className = 's lc s poexd-additional poexd-socket-warn';
-  socketSpan.setAttribute('data-field', 'poexd-sockets');
-  socketSpan.dataset.poexdVal = stateKey;
-  socketSpan.dataset.poexdLocale = activeLocale;
-  socketSpan.setAttribute('title', buildItemTooltipLines(stats).join('\n'));
-  setLabeledValue(
-    socketSpan,
-    t('normalizer.stat.socketPotential'),
-    `${stats.socketsCount}→${analysis.targetSockets}${t('normalizer.stat.socketsUnit')}`,
-    'colourDefault',
-    doc,
-  );
-  container.appendChild(socketSpan);
-}
-
 interface InlineOverrideSpec {
   field: string;
   current: number;
@@ -474,8 +623,8 @@ function renderInlinePopupOverrides(doc: Document, row: Element, stats: Normaliz
       ];
 
   const activeLocale = getActiveUiLocale();
-  const titlePrefix = t('normalizer.tooltip.title');
   const labelText = isWeapon ? t('normalizer.stat.overrideDps') : t('normalizer.stat.overrideDef');
+  const analysis = stats.socketAnalysis;
 
   for (const spec of specs) {
     const fieldSpan = popupAdditional.querySelector(`[data-field="${spec.field}"]`);
@@ -495,19 +644,23 @@ function renderInlinePopupOverrides(doc: Document, row: Element, stats: Normaliz
     }
 
     const targetText = String(spec.potential);
-    if (isCachedBadgeState(existing, targetText, activeLocale)) {
+    const diffText = diff >= 0 ? `+${diff}` : `${diff}`;
+    const cacheKey = `${targetText}|${diffText}|${stats.socketsCount}-${analysis.targetSockets}-${analysis.lockedSockets}`;
+    if (isCachedBadgeState(existing, cacheKey, activeLocale)) {
       continue;
     }
 
     fieldSpan.querySelectorAll('.poexd-inline-override').forEach((el) => el.remove());
 
-    const diffText = diff >= 0 ? `+${diff}` : `${diff}`;
     const inline = doc.createElement('span');
     inline.className = 'poexd-inline-override';
     inline.setAttribute('data-poexd-field', spec.field);
-    inline.dataset.poexdVal = targetText;
+    inline.dataset.poexdVal = cacheKey;
     inline.dataset.poexdLocale = activeLocale;
-    inline.setAttribute('title', `${titlePrefix}\n${labelText}: ${targetText} (${diffText})`);
+    inline.setAttribute(
+      'title',
+      buildItemTooltipLines(stats, labelText, targetText, diffText).join('\n'),
+    );
 
     const arrow = doc.createElement('span');
     arrow.className = 'poexd-inline-arrow';
