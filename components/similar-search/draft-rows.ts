@@ -71,6 +71,26 @@ export function statBoundValue(stat: DraftStat, bound: SimilarStatBound): number
   return field === null ? undefined : stat[field];
 }
 
+export function formatOptionalNumber(value: number | undefined): string {
+  return value === undefined ? '' : String(value);
+}
+
+/**
+ * 更新數值草稿文字；若新舊字串相同但 DOM 殘留無效文字（含 `type="number"` 的 `validity.badInput`），
+ * 補一次 DOM 回寫以清掉瀏覽器殘留顯示。
+ */
+export function syncDraftInputText(
+  prevText: string,
+  nextText: string,
+  assign: (value: string) => void,
+  input: HTMLInputElement | null,
+): void {
+  assign(nextText);
+  if (prevText === nextText && input && (input.value !== nextText || input.validity?.badInput)) {
+    input.value = nextText;
+  }
+}
+
 /** 解析草稿數值文字：空白回傳 undefined、輸入中（負號或小數點尾）回傳 'incomplete'、無效回傳 'invalid' */
 export function parseDraftNumberText(
   text: string,

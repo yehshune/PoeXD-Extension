@@ -18,7 +18,12 @@ import {
   type SimilarBudgetCurrency,
 } from '@/utils/similar-item-search';
 import type { PoeVersion } from '@/utils/trade-context';
-import { parseDraftNumberInput, parseDraftNumberText } from './draft-rows';
+import {
+  formatOptionalNumber,
+  parseDraftNumberInput,
+  parseDraftNumberText,
+  syncDraftInputText,
+} from './draft-rows';
 
 /** 找相似草稿的價格預算：金額（留空為不限）＋官方直購價篩選的通貨選項 */
 const props = defineProps({
@@ -33,9 +38,7 @@ const currencies = computed(() => SIMILAR_BUDGET_CURRENCIES[props.version]);
 
 /** 還沒填金額時也記住使用者選的通貨，填金額後一起送出 */
 const currency = shallowRef<SimilarBudgetCurrency>(props.budget?.currency ?? 'equivalent');
-const formatBudget = (budget: SimilarBudget | undefined): string =>
-  budget ? String(budget.max) : '';
-const amountDraft = shallowRef<string>(formatBudget(props.budget));
+const amountDraft = shallowRef<string>(formatOptionalNumber(props.budget?.max));
 
 watch(
   () => props.budget?.currency,
@@ -45,8 +48,8 @@ watch(
 );
 watch(
   () => props.budget?.max,
-  () => {
-    amountDraft.value = formatBudget(props.budget);
+  (max) => {
+    amountDraft.value = formatOptionalNumber(max);
   },
 );
 watch(currencies, (list) => {
@@ -61,11 +64,14 @@ const currencyLabel = (value: SimilarBudgetCurrency): string =>
   );
 
 function syncAmountDraft(nextText: string, input: HTMLInputElement | null): void {
-  const prevText = amountDraft.value;
-  amountDraft.value = nextText;
-  if (prevText === nextText && input && (input.value !== nextText || input.validity?.badInput)) {
-    input.value = nextText;
-  }
+  syncDraftInputText(
+    amountDraft.value,
+    nextText,
+    (next) => {
+      amountDraft.value = next;
+    },
+    input,
+  );
 }
 
 function onAmountInput(payload: string | number): void {
@@ -77,7 +83,7 @@ function commitAmount(event: Event): void {
   const parsed = input ? parseDraftNumberInput(event) : parseDraftNumberText(amountDraft.value);
   if (parsed === 'incomplete' && event.type !== 'blur') return;
   if (parsed === 'invalid' || parsed === 'incomplete') {
-    syncAmountDraft(formatBudget(props.budget), input);
+    syncAmountDraft(formatOptionalNumber(props.budget?.max), input);
     return;
   }
   if (parsed === undefined || parsed <= 0) {

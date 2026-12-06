@@ -52,9 +52,11 @@ import {
   TOLERANCE_PRESETS,
   domainChoiceOf,
   droppedStatLabels,
+  formatOptionalNumber,
   parseDraftNumberInput,
   parseDraftNumberText,
   predictedDroppedKeys,
+  syncDraftInputText,
   type DraftLineTranslator,
   type SimilarBoundField,
   type SimilarStatBound,
@@ -203,9 +205,6 @@ function resetStatBound(stat: DraftStat): void {
   emit('update', (draft) => resetStatThreshold(draft, stat.key));
 }
 
-const formatOptionalNumber = (value: number | undefined): string =>
-  value === undefined ? '' : String(value);
-
 const toleranceDraft = shallowRef<string>(String(props.draft.tolerance));
 watch(
   () => props.draft.tolerance,
@@ -244,18 +243,6 @@ watch(
   { immediate: true },
 );
 
-function syncDraftText(
-  prevText: string,
-  nextText: string,
-  assign: (value: string) => void,
-  input: HTMLInputElement | null,
-): void {
-  assign(nextText);
-  if (prevText === nextText && input && (input.value !== nextText || input.validity?.badInput)) {
-    input.value = nextText;
-  }
-}
-
 function onToleranceModelUpdate(payload: string | number): void {
   toleranceDraft.value = String(payload);
 }
@@ -278,7 +265,7 @@ function commitTolerance(event: Event): void {
   const input = event.target instanceof HTMLInputElement ? event.target : null;
   const parsed = input ? parseDraftNumberInput(event) : parseDraftNumberText(toleranceDraft.value);
   if (typeof parsed !== 'number') {
-    syncDraftText(
+    syncDraftInputText(
       toleranceDraft.value,
       String(props.draft.tolerance),
       (next) => {
@@ -291,7 +278,7 @@ function commitTolerance(event: Event): void {
   const clamped = Math.round(
     Math.min(SIMILAR_TOLERANCE_BOUNDS.max, Math.max(SIMILAR_TOLERANCE_BOUNDS.min, parsed)),
   );
-  syncDraftText(
+  syncDraftInputText(
     toleranceDraft.value,
     String(clamped),
     (next) => {
@@ -336,7 +323,7 @@ function commitPropertyBound(property: DraftProperty, bound: SimilarStatBound, e
     : parseDraftNumberText(propertyBoundDrafts[key] ?? '');
   const current = propertyBoundValue(property, bound);
   if (parsed === 'incomplete' || parsed === 'invalid') {
-    syncDraftText(
+    syncDraftInputText(
       propertyBoundDrafts[key] ?? '',
       formatOptionalNumber(current),
       (next) => {
@@ -346,7 +333,7 @@ function commitPropertyBound(property: DraftProperty, bound: SimilarStatBound, e
     );
     return;
   }
-  syncDraftText(
+  syncDraftInputText(
     propertyBoundDrafts[key] ?? '',
     formatOptionalNumber(parsed),
     (next) => {

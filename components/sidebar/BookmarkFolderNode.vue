@@ -381,7 +381,7 @@ import BookmarkRow from './BookmarkRow.vue';
 import FolderIcon from './FolderIcon.vue';
 import FolderIconPicker from './FolderIconPicker.vue';
 import { t } from '@/utils/i18n';
-import { isImeComposing } from '@/utils/ime';
+import { runIfNotComposing } from '@/utils/ime';
 import type { BookmarkGroup } from './bookmark-types';
 import { getFolderNestIndent } from './bookmark-folder-depth';
 import {
@@ -535,18 +535,11 @@ export default defineComponent({
       void actions.moveFolder(props.node.folder.id, undefined);
     };
 
-    const handleRenameEnter = (event: KeyboardEvent) => {
-      if (isImeComposing(event)) return;
-      event.preventDefault();
-      void editing.saveRenameGroup();
-    };
+    const handleRenameEnter = (event: KeyboardEvent) =>
+      runIfNotComposing(event, () => void editing.saveRenameGroup(), { prevent: true });
 
-    const handleRenameEscape = (event: KeyboardEvent) => {
-      if (isImeComposing(event)) return;
-      event.stopPropagation();
-      event.preventDefault();
-      editing.cancelRenameGroup();
-    };
+    const handleRenameEscape = (event: KeyboardEvent) =>
+      runIfNotComposing(event, editing.cancelRenameGroup, { stop: true, prevent: true });
 
     return {
       t,

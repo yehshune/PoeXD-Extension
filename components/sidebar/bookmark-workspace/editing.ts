@@ -1,4 +1,4 @@
-import { shallowRef, type Ref } from 'vue';
+import { shallowRef, type Ref, type ShallowRef } from 'vue';
 import { BOOKMARK_NAME_MAX_LENGTH } from '@/utils/bookmark-collection-schema';
 import type { Bookmark, BookmarkGroup } from '../bookmark-types';
 import type { BookmarkMutationIntent } from '../bookmark-model';
@@ -22,6 +22,34 @@ export function createBookmarkEditing(options: BookmarkEditingDeps) {
   const editingBookmarkName = shallowRef('');
   let savingBookmarkId: string | null = null;
 
+  const commitRename = async (
+    editingId: ShallowRef<string | null>,
+    editingName: ShallowRef<string>,
+    getSavingId: () => string | null,
+    setSavingId: (id: string | null) => void,
+    buildIntent: (targetId: string, name: string) => BookmarkMutationIntent,
+  ): Promise<void> => {
+    const targetId = editingId.value;
+    if (!targetId || getSavingId() === targetId) return;
+    const name = editingName.value.trim();
+    if (!name || name.length > BOOKMARK_NAME_MAX_LENGTH) {
+      editingId.value = null;
+      return;
+    }
+    setSavingId(targetId);
+    try {
+      const success = await executeBookmarkIntent(buildIntent(targetId, name));
+      if (!success) return;
+      if (editingId.value === targetId) {
+        editingId.value = null;
+      }
+    } finally {
+      if (getSavingId() === targetId) {
+        setSavingId(null);
+      }
+    }
+  };
+
   // 資料夾重新命名
   const startRenameGroup = (group: BookmarkGroup): void => {
     activeGroupMenuId.value = null; // 關閉選單
@@ -33,31 +61,16 @@ export function createBookmarkEditing(options: BookmarkEditingDeps) {
     editingGroupId.value = null;
   };
 
-  const saveRenameGroup = async (): Promise<void> => {
-    const targetId = editingGroupId.value;
-    if (!targetId || savingGroupId === targetId) return;
-    const name = editingGroupName.value.trim();
-    if (!name || name.length > BOOKMARK_NAME_MAX_LENGTH) {
-      editingGroupId.value = null;
-      return;
-    }
-    savingGroupId = targetId;
-    try {
-      const success = await executeBookmarkIntent({
-        type: 'rename-group',
-        groupId: targetId,
-        name,
-      });
-      if (!success) return;
-      if (editingGroupId.value === targetId) {
-        editingGroupId.value = null;
-      }
-    } finally {
-      if (savingGroupId === targetId) {
-        savingGroupId = null;
-      }
-    }
-  };
+  const saveRenameGroup = (): Promise<void> =>
+    commitRename(
+      editingGroupId,
+      editingGroupName,
+      () => savingGroupId,
+      (id) => {
+        savingGroupId = id;
+      },
+      (groupId, name) => ({ type: 'rename-group', groupId, name }),
+    );
 
   // 書籤重新命名
   const startRenameBookmark = (bm: Bookmark): void => {
@@ -70,31 +83,16 @@ export function createBookmarkEditing(options: BookmarkEditingDeps) {
     editingBookmarkId.value = null;
   };
 
-  const saveRenameBookmark = async (): Promise<void> => {
-    const targetId = editingBookmarkId.value;
-    if (!targetId || savingBookmarkId === targetId) return;
-    const name = editingBookmarkName.value.trim();
-    if (!name || name.length > BOOKMARK_NAME_MAX_LENGTH) {
-      editingBookmarkId.value = null;
-      return;
-    }
-    savingBookmarkId = targetId;
-    try {
-      const success = await executeBookmarkIntent({
-        type: 'rename-bookmark',
-        bookmarkId: targetId,
-        name,
-      });
-      if (!success) return;
-      if (editingBookmarkId.value === targetId) {
-        editingBookmarkId.value = null;
-      }
-    } finally {
-      if (savingBookmarkId === targetId) {
-        savingBookmarkId = null;
-      }
-    }
-  };
+  const saveRenameBookmark = (): Promise<void> =>
+    commitRename(
+      editingBookmarkId,
+      editingBookmarkName,
+      () => savingBookmarkId,
+      (id) => {
+        savingBookmarkId = id;
+      },
+      (bookmarkId, name) => ({ type: 'rename-bookmark', bookmarkId, name }),
+    );
 
   return {
     editingGroupId,

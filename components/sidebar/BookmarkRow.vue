@@ -314,7 +314,7 @@ import {
   isSameTradeSearchPageUrl,
 } from '@/utils/trade-search-identity';
 import { t } from '@/utils/i18n';
-import { isImeComposing } from '@/utils/ime';
+import { runIfNotComposing } from '@/utils/ime';
 import FolderIcon from './FolderIcon.vue';
 import type { Bookmark } from './bookmark-types';
 import {
@@ -410,18 +410,11 @@ export default defineComponent({
       actions.handleBookmarkPrimaryClick(props.bookmark, event);
     };
 
-    const handleRenameEnter = (event: KeyboardEvent) => {
-      if (isImeComposing(event)) return;
-      event.preventDefault();
-      void editing.saveRenameBookmark();
-    };
+    const handleRenameEnter = (event: KeyboardEvent) =>
+      runIfNotComposing(event, () => void editing.saveRenameBookmark(), { prevent: true });
 
-    const handleRenameEscape = (event: KeyboardEvent) => {
-      if (isImeComposing(event)) return;
-      event.stopPropagation();
-      event.preventDefault();
-      editing.cancelRenameBookmark();
-    };
+    const handleRenameEscape = (event: KeyboardEvent) =>
+      runIfNotComposing(event, editing.cancelRenameBookmark, { stop: true, prevent: true });
 
     return {
       SELECTED_ROW_CLASS,

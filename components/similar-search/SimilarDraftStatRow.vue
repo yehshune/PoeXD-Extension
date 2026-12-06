@@ -23,6 +23,7 @@ import {
 import type { PoeVersion } from '@/utils/trade-context';
 import SimilarTierSelect from './SimilarTierSelect.vue';
 import {
+  formatOptionalNumber,
   parseDraftNumberInput,
   parseDraftNumberText,
   pseudoStatLabel,
@@ -30,6 +31,7 @@ import {
   statBoundValue,
   statDisplayLines,
   statDomainProps,
+  syncDraftInputText,
   type DraftLineTranslator,
   type SimilarBoundField,
   type SimilarStatBound,
@@ -84,9 +86,6 @@ const title = computed(() => [pseudoLabel.value, ...lines.value].filter(Boolean)
 const isRequired = computed(() => props.stat.role === 'required');
 const isIgnored = computed(() => props.stat.role === 'ignored');
 
-const formatOptionalNumber = (value: number | undefined): string =>
-  value === undefined ? '' : String(value);
-
 const boundDrafts = reactive<Record<SimilarStatBound, string>>({
   min: '',
   max: '',
@@ -121,20 +120,24 @@ function commitBound(bound: SimilarStatBound, event: Event): void {
   const parsed = input ? parseDraftNumberInput(event) : parseDraftNumberText(boundDrafts[bound]);
   const current = statBoundValue(props.stat, bound);
   if (field === null || parsed === 'incomplete' || parsed === 'invalid') {
-    const fallback = formatOptionalNumber(current);
-    const prev = boundDrafts[bound];
-    boundDrafts[bound] = fallback;
-    if (prev === fallback && input && (input.value !== fallback || input.validity?.badInput)) {
-      input.value = fallback;
-    }
+    syncDraftInputText(
+      boundDrafts[bound],
+      formatOptionalNumber(current),
+      (next) => {
+        boundDrafts[bound] = next;
+      },
+      input,
+    );
     return;
   }
-  const nextText = formatOptionalNumber(parsed);
-  const prev = boundDrafts[bound];
-  boundDrafts[bound] = nextText;
-  if (prev === nextText && input && (input.value !== nextText || input.validity?.badInput)) {
-    input.value = nextText;
-  }
+  syncDraftInputText(
+    boundDrafts[bound],
+    formatOptionalNumber(parsed),
+    (next) => {
+      boundDrafts[bound] = next;
+    },
+    input,
+  );
   if (parsed !== current) {
     emit('commit-bound', field, parsed);
   }

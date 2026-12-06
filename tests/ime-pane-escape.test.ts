@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { computed, createApp, h, nextTick, readonly, ref, shallowRef } from 'vue';
+import { computed, createApp, h, nextTick, readonly, ref, shallowRef, type Component } from 'vue';
 import { setActiveDisplayLocalePreference } from '@/utils/i18n';
 import { createPinnedItemSnapshot, type PinnedItemSnapshot } from '@/utils/pinned-items';
 
@@ -258,6 +258,19 @@ import PobBuildPane from '@/components/sidebar/pob-build/PobBuildPane.vue';
 
 const cleanups: Array<() => void> = [];
 
+async function mountPane(component: Component): Promise<HTMLElement> {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const app = createApp({ render: () => h(component) });
+  app.mount(container);
+  cleanups.push(() => {
+    app.unmount();
+    container.remove();
+  });
+  await nextTick();
+  return container;
+}
+
 function createImeKeydown(
   key: string,
   options: { isComposing?: boolean; keyCode?: number } = {},
@@ -292,15 +305,7 @@ afterEach(() => {
 
 describe('Sidebar Panes IME Escape / Enter guards', () => {
   it('HistoryPane keeps search query on composing Escape and clears on normal Escape', async () => {
-    const container = document.createElement('div');
-    document.body.append(container);
-    const app = createApp({ render: () => h(HistoryPane) });
-    app.mount(container);
-    cleanups.push(() => {
-      app.unmount();
-      container.remove();
-    });
-    await nextTick();
+    const container = await mountPane(HistoryPane);
 
     const input = container.querySelector<HTMLInputElement>('[data-history-search]')!;
     input.value = '獵首';
@@ -320,15 +325,7 @@ describe('Sidebar Panes IME Escape / Enter guards', () => {
   });
 
   it('PinnedItemPane focuses via exposed focus() and keeps search open on composing Escape', async () => {
-    const container = document.createElement('div');
-    document.body.append(container);
-    const app = createApp({ render: () => h(PinnedItemPane) });
-    app.mount(container);
-    cleanups.push(() => {
-      app.unmount();
-      container.remove();
-    });
-    await nextTick();
+    const container = await mountPane(PinnedItemPane);
 
     container.querySelector<HTMLButtonElement>('[data-pinned-items-search-toggle]')!.click();
     await nextTick();
@@ -348,15 +345,7 @@ describe('Sidebar Panes IME Escape / Enter guards', () => {
   });
 
   it('PobBuildPane guards search Escape and inline rename Enter/Escape against IME composition', async () => {
-    const container = document.createElement('div');
-    document.body.append(container);
-    const app = createApp({ render: () => h(PobBuildPane) });
-    app.mount(container);
-    cleanups.push(() => {
-      app.unmount();
-      container.remove();
-    });
-    await nextTick();
+    const container = await mountPane(PobBuildPane);
 
     // Search Escape during IME composition
     container.querySelector<HTMLButtonElement>('[data-pob-build-search-toggle]')!.click();
