@@ -3,7 +3,7 @@
  * 官方頁內嵌賣家工作帶中的單一倉庫分頁列：
  * 採細線分隔、件數與狀態清晰對齊，提供「挑選物品」「複製搜尋字串（含本地已複製回饋）」「前往此分頁（官方 API 自動切頁）」連貫動線。
  */
-import { computed, onUnmounted, shallowRef } from 'vue';
+import { computed, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue';
 import {
   Check,
   ChevronDown,
@@ -17,10 +17,16 @@ import {
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import BoardCurrencyAmount from '@/components/sidebar/result-board/BoardCurrencyAmount.vue';
-import { entryTitle, rarityColour } from '@/components/sidebar/result-board/result-board-format';
+import {
+  entryNameLines,
+  entryTitle,
+  rarityColour,
+  rarityHeaderClass,
+} from '@/components/sidebar/result-board/result-board-format';
 import type { StashSection } from '@/components/sidebar/result-board/stash-section';
 import type { TravelStateMap } from '@/entrypoints/content/logic/result-board-runtime';
 import { t } from '@/utils/i18n';
+import { requestResultTranslation } from '@/utils/market-result-translation-request';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type { BoardMark, CurrencyDisplay } from '@/utils/result-board/board-session';
 
@@ -47,7 +53,16 @@ const emit = defineEmits<{
 const isItemsOpen = shallowRef(false);
 const isRegexOpen = shallowRef(false);
 const copiedKey = shallowRef<string | null>(null);
+const itemsListRef = useTemplateRef<HTMLElement>('itemsList');
 let copyTimer: ReturnType<typeof setTimeout> | undefined;
+
+watch(
+  [itemsListRef, () => group.entries],
+  ([list]) => {
+    if (list) requestResultTranslation(list);
+  },
+  { flush: 'post' },
+);
 
 onUnmounted(() => {
   if (copyTimer) clearTimeout(copyTimer);
@@ -265,6 +280,7 @@ function coordsText(entry: BoardEntry): string {
 
     <ul
       v-if="isItemsOpen"
+      ref="itemsList"
       class="m-0 flex list-none flex-col gap-[var(--pxd-space-xs)] border-t border-border/50 pt-[var(--pxd-space-xs)] p-0"
       data-board-strip-items
     >
@@ -284,10 +300,17 @@ function coordsText(entry: BoardEntry): string {
         />
         <span
           class="min-w-0 flex-1 truncate font-medium"
+          :class="rarityHeaderClass(entry)"
           :style="{ color: rarityColour(entry) }"
           :title="entryTitle(entry)"
         >
-          {{ entryTitle(entry) }}
+          <span
+            v-for="(line, index) in entryNameLines(entry)"
+            :key="index"
+            class="item-popup__header-line"
+            :class="{ 'ml-[0.35em]': index > 0 }"
+            >{{ line }}</span
+          >
         </span>
         <span
           v-if="coordsText(entry)"

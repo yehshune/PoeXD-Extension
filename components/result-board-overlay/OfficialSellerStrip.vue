@@ -292,11 +292,12 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
             class="text-foreground/90"
           />
           <template v-if="seller.stashTabCount > 1">
-            <span class="text-muted-foreground/50" aria-hidden="true">·</span>
+            <span class="text-muted-foreground/60" aria-hidden="true">·</span>
             <span class="text-[length:var(--pxd-font-micro)] text-muted-foreground">
               {{ t('resultBoard.seller.tabsCompact', { count: seller.stashTabCount }) }}
             </span>
           </template>
+          <span class="text-muted-foreground/60" aria-hidden="true">·</span>
           <span
             class="max-w-[7.5em] truncate text-[length:var(--pxd-font-micro)] text-muted-foreground"
           >
