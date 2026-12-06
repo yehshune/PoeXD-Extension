@@ -259,6 +259,73 @@ describe('localizeTradeData（data API 改寫）', () => {
     ]);
   });
 
+  it('filters：price 存在明確 equivalent 或多個 null 選項時不誤套 equivalent 譯文', () => {
+    const dict: MarketTradeDictionary = {
+      filters: {
+        groups: { trade_filters: '交易過濾' },
+        fields: { price: '直購價' },
+        options: { price: { equivalent: '等同崇高石' } },
+      },
+      ui: { Any: '任何' },
+    };
+
+    const explicitResponse = {
+      result: [
+        {
+          id: 'trade_filters',
+          title: 'Trade Filters',
+          filters: [
+            {
+              id: 'price',
+              text: 'Buyout Price',
+              option: {
+                options: [
+                  { id: null, text: 'Any' },
+                  { id: 'equivalent', text: 'Exalted Orb Equivalent' },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const explicitResult = localizeTradeData('filters', explicitResponse, dict, {
+      bilingual: false,
+    }) as any;
+    expect(explicitResult.result[0].filters[0].option.options).toEqual([
+      { id: null, text: '任何' },
+      { id: 'equivalent', text: '等同崇高石' },
+    ]);
+
+    const multiNullResponse = {
+      result: [
+        {
+          id: 'trade_filters',
+          title: 'Trade Filters',
+          filters: [
+            {
+              id: 'price',
+              text: 'Buyout Price',
+              option: {
+                options: [
+                  { id: null, text: 'Any' },
+                  { id: null, text: 'Exalted Orb Equivalent' },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const multiNullResult = localizeTradeData('filters', multiNullResponse, dict, {
+      bilingual: false,
+    }) as any;
+    expect(multiNullResult.result[0].filters[0].option.options).toEqual([
+      { id: null, text: '任何' },
+      { id: null, text: 'Exalted Orb Equivalent' },
+    ]);
+  });
+
   it('items：基底新增 text、傳奇改寫 text；type 與 name 位元組不變', () => {
     const response = {
       result: [

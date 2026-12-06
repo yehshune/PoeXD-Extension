@@ -6,6 +6,8 @@
  * 這支會在頁面環境（MAIN world）執行，不能依賴擴充 API。
  */
 
+import { PRICE_EQUIVALENT_OPTION_KEY } from './live-trade-data';
+
 export type TradeDataKind = 'items' | 'stats' | 'static' | 'filters';
 
 type TextMap = Readonly<Record<string, string>>;
@@ -61,7 +63,7 @@ const pick = (map: TextMap | undefined, key: unknown): string | undefined =>
 
 /** filters API 以 id: null 表示的預設選項中，可改由 trade-filters.json 對應鍵取值（補官方 translate.*.js 缺字） */
 const FILTER_NULL_OPTION_KEYS: Readonly<Record<string, string>> = Object.freeze({
-  price: 'equivalent',
+  price: PRICE_EQUIVALENT_OPTION_KEY,
 });
 
 function localizeOptions(
@@ -72,16 +74,33 @@ function localizeOptions(
 ): Json {
   const options = entry.option?.options;
   if (!Array.isArray(options)) return entry;
+  // 與 collectOptions 對稱：只有在單一 null 選項且沒有同名明確 id 時才改用保留鍵，避免誤翻其他 null 選項
+  let nullCount = 0;
+  let hasExplicitNullKey = false;
+  if (nullOptionKey !== undefined) {
+    for (const option of options) {
+      if (!isRecord(option)) continue;
+      if (option.id === null || option.id === undefined) nullCount += 1;
+      else if (
+        (typeof option.id === 'string' || typeof option.id === 'number') &&
+        String(option.id) === nullOptionKey
+      ) {
+        hasExplicitNullKey = true;
+      }
+    }
+  }
+  const resolvedNullKey = !hasExplicitNullKey && nullCount === 1 ? nullOptionKey : undefined;
   return {
     ...entry,
     option: {
       ...entry.option,
       options: options.map((option: Json) => {
+        if (!isRecord(option)) return option;
         const text =
-          option?.id === null || option?.id === undefined
-            ? (pick(map, nullOptionKey) ?? pick(ui, option?.text))
+          option.id === null || option.id === undefined
+            ? (pick(map, resolvedNullKey) ?? pick(ui, option.text))
             : pick(map, option.id);
-        return isRecord(option) ? { ...option, text: combine(text, option.text, false) } : option;
+        return { ...option, text: combine(text, option.text, false) };
       }),
     },
   };
