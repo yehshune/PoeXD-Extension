@@ -1,4 +1,4 @@
-import { computed, onUnmounted, shallowRef } from 'vue';
+import { computed, onUnmounted, readonly, shallowRef } from 'vue';
 import type { TravelStateMap } from '@/entrypoints/content/logic/result-board-runtime';
 import { t } from '@/utils/i18n';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
@@ -151,7 +151,7 @@ export function useStashSectionView(input: {
   });
 
   return {
-    copiedKey,
+    copiedKey: readonly(copiedKey),
     handleCopy,
     parts,
     pickedCount,

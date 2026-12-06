@@ -152,20 +152,29 @@ const { copiedKey, handleCopy, parts, pickedCount, tabBusy, tabVisited, warnings
       >
         {{ t('resultBoard.regex.empty') }}
       </p>
-      <button
-        v-else-if="parts.length > 1"
-        type="button"
-        class="cursor-pointer self-start border-0 bg-transparent p-0 text-[length:var(--pxd-font-micro)] text-primary hover:underline"
-        :aria-expanded="isRegexOpen"
-        data-board-stash-regex-parts-toggle
-        @click="isRegexOpen = !isRegexOpen"
-      >
-        {{
-          isRegexOpen
-            ? t('resultBoard.regex.hide')
-            : t('resultBoard.regex.parts', { count: parts.length })
-        }}
-      </button>
+      <div v-else-if="parts.length > 1" class="flex items-center gap-[var(--pxd-space-sm)]">
+        <button
+          type="button"
+          class="cursor-pointer self-start border-0 bg-transparent p-0 text-[length:var(--pxd-font-micro)] text-primary hover:underline"
+          :aria-expanded="isRegexOpen"
+          data-board-stash-regex-parts-toggle
+          @click="isRegexOpen = !isRegexOpen"
+        >
+          {{
+            isRegexOpen
+              ? t('resultBoard.regex.hide')
+              : t('resultBoard.regex.parts', { count: parts.length })
+          }}
+        </button>
+        <span
+          v-if="!isRegexOpen && copiedKey === 'part-0'"
+          class="inline-flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-primary"
+          data-board-stash-regex-auto-copied
+        >
+          <Check class="size-[var(--control-icon-sm)]" />
+          {{ t('resultBoard.regex.copiedShort') }}
+        </span>
+      </div>
       <template v-if="isRegexOpen">
         <div
           v-for="(part, index) in parts"

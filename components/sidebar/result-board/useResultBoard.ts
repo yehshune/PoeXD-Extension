@@ -43,7 +43,8 @@ import {
   MIN_OFFICIAL_SELLER_COUNT,
 } from '@/utils/result-board/board-filter-store';
 import {
-  buildBannerLoadAction,
+  buildOfficialFilterSyncPayload,
+  persistBoardLoadPreset,
   triggerBoardLoad,
   type BoardLoadPreset,
 } from '@/utils/result-board/board-load-preset';
@@ -259,6 +260,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
       () => filterState.value.officialFilterMode,
       projection,
       entries,
+      () => state.value.summary,
       loaderState,
       loadPreset,
       canLoadMore,
@@ -281,27 +283,29 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
         hasSoldEntries: projection.value.hasSoldEntries,
       });
       const sellerActive = filterState.value.itemMinSellerCount >= MIN_OFFICIAL_SELLER_COUNT;
-      runtime.syncOfficialFilter({
-        matchedIds: projection.value.matchedIds,
-        totalCount: entries.value.length,
-        onReset: () => runtime.filters.handleOfficialBannerReset(),
-        onClearSecondary:
-          secondaryActiveCount > 0 ? () => runtime.filters.resetSecondaryFilters() : undefined,
-        onClearSeller: sellerActive ? () => runtime.filters.resetSellerFilter() : undefined,
-        loadAction: buildBannerLoadAction({
+      runtime.syncOfficialFilter(
+        buildOfficialFilterSyncPayload({
+          matchedIds: projection.value.matchedIds,
+          totalCount: entries.value.length,
+          hasSecondary: secondaryActiveCount > 0,
+          hasSeller: sellerActive,
           running: loaderState.value.running,
           canLoadMore: canLoadMore.value,
           hasSearchId: Boolean(state.value.searchId),
           preset: currentPreset,
           listedCount: bannerListedCount,
+          onReset: () => runtime.filters.handleOfficialBannerReset(),
+          onClearSecondary: () => runtime.filters.resetSecondaryFilters(),
+          onClearSeller: () => runtime.filters.resetSellerFilter(),
           onLoad: () => triggerBoardLoad(runtime, currentPreset),
           onStop: () => runtime.stopLoading(),
           onSelectPreset: (preset) => {
             runtime.filters.setLoadPreset(preset);
+            persistBoardLoadPreset(version, preset);
             triggerBoardLoad(runtime, preset);
           },
         }),
-      });
+      );
     },
     { flush: 'post' },
   );

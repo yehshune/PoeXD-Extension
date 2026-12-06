@@ -308,10 +308,12 @@ describe('Result Board UX enhancements', () => {
       await flush();
 
       const stripShadow = getSellerStripShadow();
-      // Multi-seller chip rail is single-row horizontal scrollable with PoeXD scrollbar styling
-      const chipRailClass = stripShadow.querySelector('[data-board-strip-sellers]')?.className;
-      expect(chipRailClass).toContain('flex-nowrap');
-      expect(chipRailClass).toContain('pxd-scrollbar');
+      // Multi-seller chip rail uses ScrollArea Foundation with single-row horizontal flex layout
+      expect(stripShadow.querySelector('[data-board-strip-sellers-scroll]')).not.toBeNull();
+      expect(stripShadow.querySelector('[data-slot="scroll-area-viewport"]')).not.toBeNull();
+      expect(stripShadow.querySelector('[data-board-strip-sellers]')?.className).toContain(
+        'flex-nowrap',
+      );
 
       stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-seller="Alpha"]')!.click();
       await flush();
@@ -416,5 +418,147 @@ describe('Result Board UX enhancements', () => {
     await flush();
     expect(runtime.filters.getState().itemMinSellerCount).toBe(0);
     expect(document.querySelector('.poexd-board-sync-banner')).toBeNull();
+  });
+
+  it('preserves auto-copy callback after a timed-out travel retry on the same id and uses latest picks', async () => {
+    let now = 1_000;
+    runtime.cleanup();
+    runtime = new ResultBoardRuntime(cache, document, () => now);
+    runtimeHolder.current = runtime;
+    runtime.setEnabled(true);
+
+    setupOfficialDom(['a1', 'a2'], true);
+    deliverResults(cache, [
+      {
+        id: 'a1',
+        account: 'Alpha',
+        name: 'Victory Nock',
+        amount: 10,
+        currency: 'chaos',
+        stash: { name: 'Sale', x: 0, y: 0 },
+      },
+      {
+        id: 'a2',
+        account: 'Alpha',
+        name: 'Gale Horn',
+        amount: 20,
+        currency: 'chaos',
+        stash: { name: 'Sale', x: 1, y: 0 },
+      },
+    ]);
+
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    host = mountResultBoardQuickFilterHost({ version: 'poe1', runtime, doc: document });
+    await flush();
+    document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
+    await flush();
+
+    const stripShadow = getSellerStripShadow();
+    // 1st click on a1: never receives whisper response -> expires after > 20s
+    stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-stash-travel]')!.click();
+    await flush();
+    now += 25_000;
+    // Wait for cooldown timer or clear cooldown via a retry after cooldown
+    await new Promise((resolve) => setTimeout(resolve, 1_250));
+
+    // 2nd click on same a1 after expiry, then unpick a2 BEFORE whisper confirms
+    stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-stash-travel]')!.click();
+    await flush();
+    runtime.filters.togglePickedId('a2');
+    await flush();
+
+    dispatchPoeEvent(
+      'poexd-whisper-outcome',
+      serializeWhisperOutcome({ status: 200, success: true }),
+    );
+    await flush();
+
+    // Must still invoke the new callback AND reflect the latest picked set (a1 only, not stale a2)
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText.mock.calls[0][0]).toContain('Victory Nock');
+    expect(writeText.mock.calls[0][0]).not.toContain('Gale Horn');
+  });
+
+  it('keeps count and total summary visible when a locked seller becomes the only qualifying seller', async () => {
+    setupOfficialDom(['a1', 'a2', 'b1', 'b2']);
+    deliverResults(cache, [
+      { id: 'a1', account: 'Alpha', name: 'Ring A1', amount: 10, currency: 'chaos' },
+      { id: 'a2', account: 'Alpha', name: 'Ring A2', amount: 20, currency: 'chaos' },
+      { id: 'b1', account: 'Beta', name: 'Ring B1', amount: 30, currency: 'chaos' },
+      { id: 'b2', account: 'Beta', name: 'Ring B2', amount: 40, currency: 'chaos' },
+    ]);
+
+    host = mountResultBoardQuickFilterHost({ version: 'poe1', runtime, doc: document });
+    await flush();
+    document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
+    await flush();
+
+    const stripShadow = getSellerStripShadow();
+    stripShadow.querySelector<HTMLButtonElement>('[data-board-strip-seller="Alpha"]')!.click();
+    await flush();
+    expect(stripShadow.querySelector('[data-board-strip-clear-seller]')).not.toBeNull();
+
+    // Hide Beta so only Alpha remains while selectedSellerAccount is still 'Alpha'
+    runtime.hideSeller('Beta');
+    await flush();
+
+    const selectedPanel = stripShadow.querySelector('[data-board-strip-selected-seller]')!;
+    expect(selectedPanel.textContent).toContain('可直購 2 件');
+    expect(selectedPanel.textContent).toContain('30');
+    expect(stripShadow.querySelector('[data-board-strip-clear-seller]')).toBeNull();
+  });
+
+  it('persists loadPreset to chrome.storage.local when changed from official sync banner in sidebar-sync mode', async () => {
+    const storageSet = vi.fn(async () => undefined);
+    const prevChrome = (globalThis as { chrome?: unknown }).chrome;
+    (globalThis as { chrome?: unknown }).chrome = {
+      storage: {
+        local: {
+          get: vi.fn(async () => ({})),
+          set: storageSet,
+        },
+      },
+    };
+    try {
+      setupOfficialDom(['a1', 'a2']);
+      deliverResults(
+        cache,
+        [
+          { id: 'a1', account: 'Alpha', name: 'Ring A1', amount: 10 },
+          { id: 'a2', account: 'Alpha', name: 'Ring A2', amount: 20 },
+        ],
+        { resultCount: 50 },
+      );
+
+      runtime.filters.setSellerThreshold(2);
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const app = createApp({ render: () => h(ResultBoardPane) });
+      app.mount(container);
+      unmountApp = () => app.unmount();
+      await flush();
+
+      // Enable sidebar-sync mode from Sidebar
+      container.querySelector<HTMLButtonElement>('[data-board-sync-official]')!.click();
+      await flush();
+
+      const banner = document.querySelector('.poexd-board-sync-banner')!;
+      banner.querySelector<HTMLButtonElement>('[data-board-sync-load-menu]')!.click();
+      await flush();
+      banner.querySelector<HTMLButtonElement>('[data-board-sync-load-option="30"]')!.click();
+      await flush();
+
+      expect(runtime.filters.getState().loadPreset).toBe(30);
+      expect(storageSet).toHaveBeenCalledWith(
+        expect.objectContaining({ resultBoardLoadPreset_poe1: 30 }),
+      );
+    } finally {
+      (globalThis as { chrome?: unknown }).chrome = prevChrome;
+    }
   });
 });

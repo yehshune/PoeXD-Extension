@@ -15,6 +15,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { t } from '@/utils/i18n';
 import {
+  BOARD_COUNT_PULSE_MS,
+  BOARD_DELTA_HOLD_MS,
+  computeLoadProgressRatio,
   LOAD_PRESETS,
   loadPresetLabel,
   type BoardLoadPreset,
@@ -22,27 +25,15 @@ import {
 import type { LoaderState } from '@/utils/result-board/board-loader';
 import { stopMessage } from './result-board-format';
 
-const COUNT_PULSE_MS = 520;
-const DELTA_HOLD_MS = 1_400;
-
-const {
-  retrievedCount,
-  listedCount,
-  hasSearchId,
-  canLoadMore,
-  loaderState,
-  loadPreset,
-  compact = false,
-} = defineProps<{
-  retrievedCount: number;
-  listedCount?: number;
-  hasSearchId: boolean;
-  canLoadMore: boolean;
-  loaderState: LoaderState;
-  loadPreset: BoardLoadPreset;
-  /** 嵌入精簡容器時使用次級字級 */
-  compact?: boolean;
-}>();
+const { retrievedCount, listedCount, hasSearchId, canLoadMore, loaderState, loadPreset } =
+  defineProps<{
+    retrievedCount: number;
+    listedCount?: number;
+    hasSearchId: boolean;
+    canLoadMore: boolean;
+    loaderState: LoaderState;
+    loadPreset: BoardLoadPreset;
+  }>();
 
 const emit = defineEmits<{
   load: [preset: BoardLoadPreset];
@@ -77,12 +68,12 @@ watch(
       pulseTimer = setTimeout(() => {
         isCountPulsing.value = false;
         pulseTimer = undefined;
-      }, COUNT_PULSE_MS);
+      }, BOARD_COUNT_PULSE_MS);
       clearTimeout(deltaTimer);
       deltaTimer = setTimeout(() => {
         gainedDelta.value = 0;
         deltaTimer = undefined;
-      }, DELTA_HOLD_MS);
+      }, BOARD_DELTA_HOLD_MS);
       return;
     }
     if (prev !== undefined && next < prev) {
@@ -103,10 +94,13 @@ const statusText = computed(() =>
     : t('resultBoard.status.retrieved', { count: retrievedCount, listed: listedCount }),
 );
 
-const progressRatio = computed(() => {
-  if (!loaderState.running || !listedCount || listedCount <= 0) return null;
-  return Math.min(1, Math.max(0.06, retrievedCount / listedCount));
-});
+const statusClass = computed(() =>
+  isCountPulsing.value ? 'pxd-board-count-tick font-medium text-primary' : 'text-foreground',
+);
+
+const progressRatio = computed(() =>
+  loaderState.running ? computeLoadProgressRatio(retrievedCount, listedCount) : null,
+);
 
 const showCompleteLabel = computed(
   () => retrievedCount > 0 && (!loaderState.lastStop || loaderState.lastStop === 'complete'),
@@ -126,17 +120,8 @@ const showStopReason = computed(
       <div class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-xs)]">
         <span
           :key="countTick"
-          class="truncate tabular-nums transition-colors duration-300"
-          :class="[
-            compact
-              ? 'text-[length:var(--pxd-font-caption)]'
-              : 'text-[length:var(--pxd-font-body)]',
-            isCountPulsing
-              ? 'pxd-board-count-tick font-medium text-primary'
-              : compact
-                ? 'text-muted-foreground'
-                : 'text-foreground',
-          ]"
+          class="truncate text-[length:var(--pxd-font-body)] tabular-nums transition-colors duration-300"
+          :class="statusClass"
           data-board-status
         >
           {{ statusText }}

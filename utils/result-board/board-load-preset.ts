@@ -1,12 +1,19 @@
 /**
- * 搜尋結果看板與官方頁快速篩選共用的批次載入預設值與操作輔助。
+ * 搜尋結果看板與官方頁快速篩選共用的批次載入預設值、持久化、進度計算與橫條組裝輔助。
  */
+import type { OfficialFilterSync } from '@/entrypoints/content/logic/result-board-sync-banner';
 import { t } from '@/utils/i18n';
+import { createVersionedStorageKeys } from '@/utils/storage-contracts';
+import type { PoeVersion } from '@/utils/trade-context';
 
 export const LOAD_PRESETS = [10, 20, 30, 50, 'all'] as const;
 export type BoardLoadPreset = (typeof LOAD_PRESETS)[number];
 export const DEFAULT_LOAD_PRESET: BoardLoadPreset = 10;
 export const ITEMS_PER_BATCH = 10;
+
+/** 載入新批次時筆數強調與 `+N` 增量徽記的顯示時間（看板與官方橫條共用） */
+export const BOARD_COUNT_PULSE_MS = 520;
+export const BOARD_DELTA_HOLD_MS = 1_400;
 
 /** 儲存的值不可信：只接受已知的載入預設 */
 export function isBoardLoadPreset(value: unknown): value is BoardLoadPreset {
@@ -25,6 +32,20 @@ export function triggerBoardLoad(
 ): void {
   if (preset === 'all') loader.loadAll();
   else loader.loadBatches(preset / ITEMS_PER_BATCH);
+}
+
+/** 寫入版本化的批次載入預設至 `chrome.storage.local`（側邊欄與官方橫條共用） */
+export function persistBoardLoadPreset(version: PoeVersion, preset: BoardLoadPreset): void {
+  const storage = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
+  if (!storage?.set) return;
+  const key = createVersionedStorageKeys(version).resultBoardLoadPreset;
+  void storage.set({ [key]: preset }).catch(() => {});
+}
+
+/** 計算載入進度條的 `scaleX` 比例（最小 0.06 讓使用者立即感知已啟動） */
+export function computeLoadProgressRatio(retrieved: number, listed?: number): number | null {
+  if (!listed || listed <= 0) return null;
+  return Math.min(1, Math.max(0.06, retrieved / listed));
 }
 
 export function buildBannerLoadAction(input: {
@@ -47,5 +68,42 @@ export function buildBannerLoadAction(input: {
     onLoad: input.onLoad,
     onStop: input.onStop,
     onSelectPreset: input.onSelectPreset,
+  };
+}
+
+/** 統一組裝「看板篩選中」官方橫條 payload（側邊欄同步模式與官方直接模式共用） */
+export function buildOfficialFilterSyncPayload(input: {
+  matchedIds: ReadonlySet<string>;
+  totalCount: number;
+  hasSecondary: boolean;
+  hasSeller: boolean;
+  running: boolean;
+  canLoadMore: boolean;
+  hasSearchId: boolean;
+  preset: BoardLoadPreset;
+  listedCount?: number;
+  onReset: () => void;
+  onClearSecondary: () => void;
+  onClearSeller: () => void;
+  onLoad: () => void;
+  onStop: () => void;
+  onSelectPreset: (preset: BoardLoadPreset) => void;
+}): OfficialFilterSync {
+  return {
+    matchedIds: input.matchedIds,
+    totalCount: input.totalCount,
+    onReset: input.onReset,
+    onClearSecondary: input.hasSecondary ? input.onClearSecondary : undefined,
+    onClearSeller: input.hasSeller ? input.onClearSeller : undefined,
+    loadAction: buildBannerLoadAction({
+      running: input.running,
+      canLoadMore: input.canLoadMore,
+      hasSearchId: input.hasSearchId,
+      preset: input.preset,
+      listedCount: input.listedCount,
+      onLoad: input.onLoad,
+      onStop: input.onStop,
+      onSelectPreset: input.onSelectPreset,
+    }),
   };
 }

@@ -96,7 +96,7 @@ function coordsText(entry: BoardEntry): string {
 
       <button
         type="button"
-        class="flex min-w-0 flex-1 cursor-pointer items-center gap-[var(--pxd-space-xs)] rounded-sm bg-transparent px-1 py-0.5 text-left transition-colors hover:bg-muted/60 focus-visible:outline-1 focus-visible:outline-ring"
+        class="flex min-w-0 flex-1 cursor-pointer items-center gap-[var(--pxd-space-xs)] border-0 bg-transparent px-[var(--pxd-space-xs)] py-[var(--pxd-space-xs)] text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         :aria-expanded="isItemsOpen"
         :title="t('resultBoard.officialFilter.pickItems')"
         data-board-strip-pick-toggle

@@ -48,10 +48,10 @@ export class ResultBoardTravel {
   private states: TravelStateMap = {};
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly listeners = new Set<(states: TravelStateMap) => void>();
-  /** 已按下、還在等 whisper 回應的「前往藏身處」（依按下順序） */
-  private pendingTravels: readonly { id: string; at: number }[] = [];
-  /** 本次由看板／賣家帶發起的前往請求，僅在官方回傳成功時執行（如自動複製倉庫搜尋字串） */
-  private readonly confirmedCallbacks = new Map<string, () => void>();
+  /** 已按下、還在等 whisper 回應的「前往藏身處」（依按下順序；回呼直接綁在該次請求避免同 id 重試互相覆蓋） */
+  private pendingTravels: readonly { id: string; at: number; onConfirmed?: () => void }[] = [];
+  /** 同步點擊 `.direct-btn` 當下暫存的確認回呼，隨 `handleDocumentClick` 消耗並立即清除 */
+  private pendingClickCallback: { id: string; fn: () => void } | undefined;
 
   constructor(private readonly deps: ResultBoardTravelDeps) {}
 
@@ -79,10 +79,7 @@ export class ResultBoardTravel {
     const row = findOfficialRow(id, this.deps.doc);
     const button = findTravelButton(row);
     if (isUsableButton(button)) {
-      if (onConfirmed) this.confirmedCallbacks.set(id, onConfirmed);
-      else this.confirmedCallbacks.delete(id);
-      this.startCooldown(id);
-      button.click();
+      this.triggerTravelClick(id, button, onConfirmed);
       return 'travelled';
     }
     if (!row || !isExpiredButton(button)) return 'unavailable';
@@ -102,10 +99,7 @@ export class ResultBoardTravel {
       this.setState(id, undefined);
       return 'refresh-failed';
     }
-    if (onConfirmed) this.confirmedCallbacks.set(id, onConfirmed);
-    else this.confirmedCallbacks.delete(id);
-    this.startCooldown(id);
-    refreshed.click();
+    this.triggerTravelClick(id, refreshed, onConfirmed);
     return 'travelled';
   }
 
@@ -117,32 +111,30 @@ export class ResultBoardTravel {
     const row = button.closest?.(ROW_SELECTOR);
     const id = row?.getAttribute('data-id');
     if (!id) return;
-    this.pendingTravels = [...this.pendingTravels, { id, at: this.deps.now() }];
+    const onConfirmed =
+      this.pendingClickCallback?.id === id ? this.pendingClickCallback.fn : undefined;
+    if (onConfirmed) this.pendingClickCallback = undefined;
+    this.pendingTravels = [
+      ...this.pendingTravels,
+      { id, at: this.deps.now(), ...(onConfirmed ? { onConfirmed } : {}) },
+    ];
   };
 
   /** whisper 回應依序對應最早按下、且還在時限內的那一次「前往藏身處」 */
   handleWhisperOutcome(outcome: WhisperOutcome): void {
     const now = this.deps.now();
-    const active: { id: string; at: number }[] = [];
-    for (const entry of this.pendingTravels) {
-      if (now - entry.at <= WHISPER_MATCH_WINDOW_MS) {
-        active.push(entry);
-      } else {
-        this.confirmedCallbacks.delete(entry.id);
-      }
-    }
-    const [pending, ...rest] = active;
+    const [pending, ...rest] = this.pendingTravels.filter(
+      (entry) => now - entry.at <= WHISPER_MATCH_WINDOW_MS,
+    );
     this.pendingTravels = rest;
     if (!pending) return;
-    const onConfirmed = this.confirmedCallbacks.get(pending.id);
-    this.confirmedCallbacks.delete(pending.id);
     if (outcome.code === WHISPER_GONE_CODE) {
       this.deps.markSold(pending.id);
       return;
     }
     if (outcome.status >= 200 && outcome.status < 300 && outcome.success === true) {
       this.deps.markVisited(pending.id);
-      onConfirmed?.();
+      pending.onConfirmed?.();
     }
   }
 
@@ -156,12 +148,22 @@ export class ResultBoardTravel {
   /** 換搜尋或停用時清除所有待確認請求、狀態與計時器 */
   reset(): void {
     this.pendingTravels = [];
-    this.confirmedCallbacks.clear();
+    this.pendingClickCallback = undefined;
     this.timers.forEach((timer) => clearTimeout(timer));
     this.timers.clear();
     if (Object.keys(this.states).length > 0) {
       this.states = {};
       this.emit();
+    }
+  }
+
+  private triggerTravelClick(id: string, button: HTMLElement, onConfirmed?: () => void): void {
+    this.startCooldown(id);
+    this.pendingClickCallback = onConfirmed ? { id, fn: onConfirmed } : undefined;
+    try {
+      button.click();
+    } finally {
+      this.pendingClickCallback = undefined;
     }
   }
 

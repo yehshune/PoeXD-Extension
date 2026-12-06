@@ -40,8 +40,9 @@ import {
   MIN_OFFICIAL_SELLER_COUNT,
 } from '@/utils/result-board/board-filter-store';
 import {
-  buildBannerLoadAction,
+  buildOfficialFilterSyncPayload,
   isBoardLoadPreset,
+  persistBoardLoadPreset,
   triggerBoardLoad,
   type BoardLoadPreset,
 } from '@/utils/result-board/board-load-preset';
@@ -161,12 +162,6 @@ export function mountResultBoardQuickFilterHost(
       .catch(() => {});
   }
 
-  function persistLoadPreset(preset: BoardLoadPreset): void {
-    const storage = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
-    if (!storage?.set) return;
-    void storage.set({ [loadPresetStorageKey]: preset }).catch(() => {});
-  }
-
   function triggerLoad(preset: BoardLoadPreset = filterState.value.loadPreset): void {
     triggerBoardLoad(runtime, preset);
   }
@@ -174,7 +169,7 @@ export function mountResultBoardQuickFilterHost(
   function selectLoadPreset(preset: BoardLoadPreset): void {
     loadPresetUserSelected = true;
     runtime.filters.setLoadPreset(preset);
-    persistLoadPreset(preset);
+    persistBoardLoadPreset(version, preset);
     triggerLoad(preset);
   }
 
@@ -484,6 +479,9 @@ export function mountResultBoardQuickFilterHost(
           mode,
           proj: projection.value,
           totalCount: sessionState.value.ledger.entries.length,
+          listedCount: bannerListedCount.value,
+          hasSecondary: activeSecondaryCount.value > 0,
+          hasSeller: sellerFilterActive.value,
           hasSearchId: Boolean(sessionState.value.searchId),
           canLoadMore: canLoadMore.value,
           running: loaderState.value.running,
@@ -512,28 +510,25 @@ export function mountResultBoardQuickFilterHost(
           syncInlineStripAnchor(false);
           return;
         }
-        runtime.syncOfficialFilter({
-          matchedIds: next.proj.matchedIds,
-          totalCount: next.totalCount,
-          onReset: () => runtime.filters.handleOfficialBannerReset(),
-          onClearSecondary:
-            activeSecondaryCount.value > 0
-              ? () => runtime.filters.resetSecondaryFilters()
-              : undefined,
-          onClearSeller: sellerFilterActive.value
-            ? () => runtime.filters.resetSellerFilter()
-            : undefined,
-          loadAction: buildBannerLoadAction({
+        runtime.syncOfficialFilter(
+          buildOfficialFilterSyncPayload({
+            matchedIds: next.proj.matchedIds,
+            totalCount: next.totalCount,
+            hasSecondary: next.hasSecondary,
+            hasSeller: next.hasSeller,
             running: next.running,
             canLoadMore: next.canLoadMore,
             hasSearchId: next.hasSearchId,
             preset: next.loadPreset,
-            listedCount: bannerListedCount.value,
+            listedCount: next.listedCount,
+            onReset: () => runtime.filters.handleOfficialBannerReset(),
+            onClearSecondary: () => runtime.filters.resetSecondaryFilters(),
+            onClearSeller: () => runtime.filters.resetSellerFilter(),
             onLoad: () => triggerLoad(next.loadPreset),
             onStop: () => runtime.stopLoading(),
             onSelectPreset: selectLoadPreset,
           }),
-        });
+        );
         syncInlineStripAnchor(sellerStripView.value !== null);
       },
       { immediate: true, flush: 'post' },
@@ -599,12 +594,12 @@ export function mountResultBoardQuickFilterHost(
   }
 
   async function travelEntries(entries: readonly BoardEntry[]): Promise<void> {
-    const marks = sessionState.value.marks;
-    const unpicked = filterState.value.unpickedIds;
-    const isPicked = (entry: BoardEntry) =>
-      entry.instantBuyout && marks[entry.id] !== 'sold' && !unpicked.has(entry.id);
-    await travelBoardEntries(runtime, entries, marks, isPicked, () =>
-      buildGroupStashRegex(entries, sessionState.value.marks, isPicked, version),
+    const isCurrentlyPicked = (entry: BoardEntry) =>
+      entry.instantBuyout &&
+      sessionState.value.marks[entry.id] !== 'sold' &&
+      !filterState.value.unpickedIds.has(entry.id);
+    await travelBoardEntries(runtime, entries, sessionState.value.marks, isCurrentlyPicked, () =>
+      buildGroupStashRegex(entries, sessionState.value.marks, isCurrentlyPicked, version),
     );
   }
 

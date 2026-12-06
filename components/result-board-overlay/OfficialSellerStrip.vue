@@ -8,6 +8,7 @@
 import { computed, shallowRef, watch } from 'vue';
 import { ChevronDown, ChevronUp, EyeOff, Users, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
+import { ScrollAreaRoot, ScrollAreaViewport, ScrollBar } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import BoardTotalAmount from '@/components/sidebar/result-board/BoardTotalAmount.vue';
 import {
@@ -35,10 +36,7 @@ watch(
   },
 );
 
-const isSingleAutoExpanded = computed(() => {
-  const view = sellerStripView.value;
-  return Boolean(view && view.selectedSellerAccount === null && view.sellers.length === 1);
-});
+const showChipRail = computed(() => sellerChipViews.value.length > 1);
 
 const selectedSeller = computed(() => {
   const view = sellerStripView.value;
@@ -153,11 +151,16 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
   strip.togglePickedGroup(ids);
 }
 
-/** 水平賣家晶片列以一般垂直滾輪即可左右捲動（僅在內容確實溢出時攔截） */
+/** 水平賣家晶片列以一般垂直滾輪即可左右捲動（僅在該方向仍有剩餘可捲空間時攔截，抵邊界即放行頁面捲動） */
 function onSellerRailWheel(event: WheelEvent): void {
   const el = event.currentTarget as HTMLElement | null;
-  if (!el || el.scrollWidth <= el.clientWidth) return;
+  if (!el) return;
+  const maxScrollLeft = el.scrollWidth - el.clientWidth;
+  if (maxScrollLeft <= 1) return;
   if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+  const canScrollLeft = event.deltaY < 0 && el.scrollLeft > 0;
+  const canScrollRight = event.deltaY > 0 && el.scrollLeft < maxScrollLeft - 1;
+  if (!canScrollLeft && !canScrollRight) return;
   el.scrollLeft += event.deltaY;
   event.preventDefault();
 }
@@ -243,71 +246,82 @@ function onSellerRailWheel(event: WheelEvent): void {
       </div>
     </div>
 
-    <!-- 賣家選擇晶片列（單行橫向捲動不擠壓下方官方結果；未選中降噪，僅鎖定項目具表面層級） -->
+    <!-- 賣家選擇晶片列（單行橫向 ScrollArea 不擠壓下方官方結果；未選中降噪，僅鎖定項目具表面層級） -->
     <template v-if="!collapsed && sellerStripView.sellers.length > 0">
-      <div
-        v-if="sellerChipViews.length > 1"
-        class="pxd-scrollbar flex flex-nowrap items-center gap-[var(--pxd-space-xs)] overflow-x-auto pb-1"
-        role="group"
-        :aria-label="t('resultBoard.officialFilter.sellerStripTitle')"
-        data-board-strip-sellers
-        @wheel="onSellerRailWheel"
-      >
-        <Button
-          :variant="sellerStripView.selectedSellerAccount === null ? 'secondary' : 'ghost'"
-          size="sm"
-          class="shrink-0 tabular-nums"
-          :aria-pressed="sellerStripView.selectedSellerAccount === null"
-          data-board-strip-seller-all
-          @click="strip.selectSellerAccount(null)"
+      <ScrollAreaRoot v-if="showChipRail" class="w-full" data-board-strip-sellers-scroll>
+        <ScrollAreaViewport
+          data-slot="scroll-area-viewport"
+          class="w-full pb-[var(--pxd-space-xs)]"
+          @wheel="onSellerRailWheel"
         >
-          {{
-            t('resultBoard.officialFilter.allSellers', { count: sellerStripView.sellers.length })
-          }}
-        </Button>
+          <div
+            class="flex w-max min-w-full flex-nowrap items-center gap-[var(--pxd-space-xs)]"
+            role="group"
+            :aria-label="t('resultBoard.officialFilter.sellerStripTitle')"
+            data-board-strip-sellers
+          >
+            <Button
+              :variant="sellerStripView.selectedSellerAccount === null ? 'secondary' : 'ghost'"
+              size="sm"
+              class="shrink-0 tabular-nums"
+              :aria-pressed="sellerStripView.selectedSellerAccount === null"
+              data-board-strip-seller-all
+              @click="strip.selectSellerAccount(null)"
+            >
+              {{
+                t('resultBoard.officialFilter.allSellers', {
+                  count: sellerStripView.sellers.length,
+                })
+              }}
+            </Button>
 
-        <Button
-          v-for="chip in sellerChipViews"
-          :key="chip.seller.account"
-          :variant="chip.selected ? 'secondary' : 'ghost'"
-          size="sm"
-          class="group shrink-0 tabular-nums"
-          :class="chip.allSold ? 'opacity-55' : ''"
-          :aria-pressed="chip.selected"
-          :title="chip.identityTitle"
-          :data-board-strip-seller="chip.seller.account"
-          @click="strip.selectSellerAccount(chip.seller.account)"
-        >
-          <span class="font-semibold">
-            {{ t('resultBoard.seller.countCompact', { count: chip.seller.instantBuyoutCount }) }}
-          </span>
-          <span class="opacity-45" aria-hidden="true">·</span>
-          <BoardTotalAmount
-            :total="chip.seller.total"
-            :currencies="sellerStripView.currencies"
-            class="opacity-90"
-          />
-          <template v-if="chip.seller.stashTabCount > 1">
-            <span class="opacity-45" aria-hidden="true">·</span>
-            <span class="text-[length:var(--pxd-font-micro)] opacity-75">
-              {{ t('resultBoard.seller.tabsCompact', { count: chip.seller.stashTabCount }) }}
-            </span>
-          </template>
-          <span class="opacity-45" aria-hidden="true">·</span>
-          <span class="max-w-[7.5em] truncate text-[length:var(--pxd-font-micro)] opacity-75">
-            {{ chip.seller.character ?? chip.seller.account }}
-          </span>
-          <span
-            v-if="chip.visited && !chip.allSold"
-            class="size-1.5 shrink-0 rounded-full bg-primary"
-            :title="t('resultBoard.mark.visited')"
-          />
-        </Button>
-      </div>
+            <Button
+              v-for="chip in sellerChipViews"
+              :key="chip.seller.account"
+              :variant="chip.selected ? 'secondary' : 'ghost'"
+              size="sm"
+              class="group shrink-0 tabular-nums"
+              :class="chip.allSold ? 'opacity-55' : ''"
+              :aria-pressed="chip.selected"
+              :title="chip.identityTitle"
+              :data-board-strip-seller="chip.seller.account"
+              @click="strip.selectSellerAccount(chip.seller.account)"
+            >
+              <span class="font-semibold">
+                {{
+                  t('resultBoard.seller.countCompact', { count: chip.seller.instantBuyoutCount })
+                }}
+              </span>
+              <span class="opacity-45" aria-hidden="true">·</span>
+              <BoardTotalAmount
+                :total="chip.seller.total"
+                :currencies="sellerStripView.currencies"
+                class="opacity-90"
+              />
+              <template v-if="chip.seller.stashTabCount > 1">
+                <span class="opacity-45" aria-hidden="true">·</span>
+                <span class="text-[length:var(--pxd-font-micro)] opacity-75">
+                  {{ t('resultBoard.seller.tabsCompact', { count: chip.seller.stashTabCount }) }}
+                </span>
+              </template>
+              <span class="opacity-45" aria-hidden="true">·</span>
+              <span class="max-w-[7.5em] truncate text-[length:var(--pxd-font-micro)] opacity-75">
+                {{ chip.seller.character ?? chip.seller.account }}
+              </span>
+              <span
+                v-if="chip.visited && !chip.allSold"
+                class="size-1.5 shrink-0 rounded-full bg-primary"
+                :title="t('resultBoard.mark.visited')"
+              />
+            </Button>
+          </div>
+        </ScrollAreaViewport>
+        <ScrollBar orientation="horizontal" />
+      </ScrollAreaRoot>
 
-      <!-- 鎖定（或唯一）賣家的倉庫分頁操作區：多賣家模式下不重複晶片已顯示的件數／總價，僅呈增量摘要與操作 -->
+      <!-- 鎖定（或唯一）賣家的倉庫分頁操作區：晶片列可見時不重複件數／總價，僅剩單一賣家時呈現完整摘要 -->
       <template v-if="selectedSeller">
-        <Separator v-if="sellerChipViews.length > 1" />
+        <Separator v-if="showChipRail" />
         <div
           class="flex flex-col gap-[var(--pxd-space-xs)]"
           data-board-strip-selected-seller
@@ -317,7 +331,7 @@ function onSellerRailWheel(event: WheelEvent): void {
             <div
               class="flex min-w-0 flex-wrap items-center gap-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)]"
             >
-              <template v-if="isSingleAutoExpanded">
+              <template v-if="!showChipRail">
                 <span class="font-semibold tabular-nums text-foreground">
                   {{
                     t('resultBoard.seller.instantCount', {
@@ -367,7 +381,7 @@ function onSellerRailWheel(event: WheelEvent): void {
                 <EyeOff />
               </Button>
               <Button
-                v-if="!isSingleAutoExpanded"
+                v-if="showChipRail"
                 variant="ghost"
                 size="sm"
                 class="text-muted-foreground"

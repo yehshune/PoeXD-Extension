@@ -9,6 +9,7 @@ import { RotateCcw, Search, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import ResultBoardModFilterPanel from '@/components/sidebar/result-board/ResultBoardModFilterPanel.vue';
 import { t } from '@/utils/i18n';
@@ -126,154 +127,154 @@ onMounted(async () => {
       </div>
     </header>
 
-    <div
-      class="pxd-scrollbar flex min-h-0 flex-1 flex-col gap-[var(--pxd-space-sm)] overflow-y-auto p-[var(--pxd-space-md)]"
-    >
-      <p
-        v-if="totalCount === 0"
-        class="m-0 py-[var(--pxd-space-sm)] text-center text-[length:var(--pxd-font-caption)] text-muted-foreground"
-        data-board-official-empty
-      >
-        {{ t('resultBoard.officialFilter.noResultsHint') }}
-      </p>
-
-      <template v-else>
-        <!-- 關鍵字搜尋 -->
-        <div class="relative flex items-center">
-          <Search
-            class="pointer-events-none absolute left-[var(--input-padding-x-sm)] size-[var(--control-icon-sm,14px)] text-muted-foreground"
-          />
-          <Input
-            ref="keywordInput"
-            :model-value="keyword"
-            size="sm"
-            :placeholder="t('resultBoard.filter.keyword')"
-            class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
-            data-board-official-keyword
-            @update:model-value="keyword = String($event ?? '')"
-            @keydown.esc.stop.prevent="emit('close')"
-          />
-          <Button
-            v-if="keyword"
-            variant="ghost"
-            size="icon-sm"
-            class="absolute right-[var(--pxd-space-xs)]"
-            :aria-label="t('common.clearSearch')"
-            @click="keyword = ''"
-          >
-            <X />
-          </Button>
-        </div>
-
-        <!-- 價格區間 -->
-        <div
-          v-if="conversionAvailable"
-          class="flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
-          data-board-official-price-row
+    <ScrollArea class="min-h-0 flex-1" viewport-class="p-[var(--pxd-space-md)]">
+      <div class="flex flex-col gap-[var(--pxd-space-sm)]">
+        <p
+          v-if="totalCount === 0"
+          class="m-0 py-[var(--pxd-space-sm)] text-center text-[length:var(--pxd-font-caption)] text-muted-foreground"
+          data-board-official-empty
         >
-          <span class="shrink-0 text-muted-foreground">
-            {{ t('resultBoard.filter.priceRange') }}
-          </span>
-          <Input
-            :model-value="priceMin"
-            size="sm"
-            inputmode="decimal"
-            class="w-[5.2em] tabular-nums"
-            :placeholder="t('resultBoard.filter.priceMin')"
-            data-board-official-price-min
-            @update:model-value="priceMin = String($event ?? '')"
-          />
-          <span class="text-muted-foreground">–</span>
-          <Input
-            :model-value="priceMax"
-            size="sm"
-            inputmode="decimal"
-            class="w-[5.2em] tabular-nums"
-            :placeholder="t('resultBoard.filter.priceMax')"
-            data-board-official-price-max
-            @update:model-value="priceMax = String($event ?? '')"
-          />
-          <img
-            v-if="primaryCurrency?.icon"
-            :src="primaryCurrency.icon"
-            :alt="currencyCode"
-            :title="primaryCurrency.name ?? currencyCode"
-            class="size-[var(--control-icon-default)] shrink-0 object-contain"
-            referrerpolicy="no-referrer"
-            draggable="false"
-          />
-          <span
-            v-else-if="currencyCode"
-            class="text-[length:var(--pxd-font-micro)] text-muted-foreground"
-          >
-            {{ currencyCode }}
-          </span>
-          <Button
-            v-if="hasPriceInput"
-            variant="ghost"
-            size="icon-sm"
-            :aria-label="t('resultBoard.filter.clearPrice')"
-            :title="t('resultBoard.filter.clearPrice')"
-            data-board-official-price-clear
-            @click="emit('clearPrice')"
-          >
-            <X />
-          </Button>
-        </div>
+          {{ t('resultBoard.officialFilter.noResultsHint') }}
+        </p>
 
-        <!-- 直購／已售出開關 -->
-        <div
-          v-if="hasMixedInstantBuyout || hasSoldEntries"
-          class="flex flex-wrap items-center gap-[var(--pxd-space-md)]"
-        >
-          <label
-            v-if="hasMixedInstantBuyout"
-            class="flex cursor-pointer select-none items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
-          >
-            <Checkbox
-              :model-value="instantOnly"
-              data-board-official-instant-only
-              @update:model-value="instantOnly = $event === true"
+        <template v-else>
+          <!-- 關鍵字搜尋 -->
+          <div class="relative flex items-center">
+            <Search
+              class="pointer-events-none absolute left-[var(--input-padding-x-sm)] size-[var(--control-icon-sm,14px)] text-muted-foreground"
             />
-            {{ t('resultBoard.filter.instantOnly') }}
-          </label>
-          <label
-            v-if="hasSoldEntries"
-            class="flex cursor-pointer select-none items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
-          >
-            <Checkbox
-              :model-value="hideSold"
-              data-board-official-hide-sold
-              @update:model-value="hideSold = $event === true"
+            <Input
+              ref="keywordInput"
+              :model-value="keyword"
+              size="sm"
+              :placeholder="t('resultBoard.filter.keyword')"
+              class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))]"
+              data-board-official-keyword
+              @update:model-value="keyword = String($event ?? '')"
+              @keydown.esc.stop.prevent="emit('close')"
             />
-            {{ t('resultBoard.filter.hideSold') }}
-          </label>
-        </div>
+            <Button
+              v-if="keyword"
+              variant="ghost"
+              size="icon-sm"
+              class="absolute right-[var(--pxd-space-xs)]"
+              :aria-label="t('common.clearSearch')"
+              @click="keyword = ''"
+            >
+              <X />
+            </Button>
+          </div>
 
-        <Separator />
+          <!-- 價格區間 -->
+          <div
+            v-if="conversionAvailable"
+            class="flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
+            data-board-official-price-row
+          >
+            <span class="shrink-0 text-muted-foreground">
+              {{ t('resultBoard.filter.priceRange') }}
+            </span>
+            <Input
+              :model-value="priceMin"
+              size="sm"
+              inputmode="decimal"
+              class="w-[5.2em] tabular-nums"
+              :placeholder="t('resultBoard.filter.priceMin')"
+              data-board-official-price-min
+              @update:model-value="priceMin = String($event ?? '')"
+            />
+            <span class="text-muted-foreground">–</span>
+            <Input
+              :model-value="priceMax"
+              size="sm"
+              inputmode="decimal"
+              class="w-[5.2em] tabular-nums"
+              :placeholder="t('resultBoard.filter.priceMax')"
+              data-board-official-price-max
+              @update:model-value="priceMax = String($event ?? '')"
+            />
+            <img
+              v-if="primaryCurrency?.icon"
+              :src="primaryCurrency.icon"
+              :alt="currencyCode"
+              :title="primaryCurrency.name ?? currencyCode"
+              class="size-[var(--control-icon-default)] shrink-0 object-contain"
+              referrerpolicy="no-referrer"
+              draggable="false"
+            />
+            <span
+              v-else-if="currencyCode"
+              class="text-[length:var(--pxd-font-micro)] text-muted-foreground"
+            >
+              {{ currencyCode }}
+            </span>
+            <Button
+              v-if="hasPriceInput"
+              variant="ghost"
+              size="icon-sm"
+              :aria-label="t('resultBoard.filter.clearPrice')"
+              :title="t('resultBoard.filter.clearPrice')"
+              data-board-official-price-clear
+              @click="emit('clearPrice')"
+            >
+              <X />
+            </Button>
+          </div>
 
-        <!-- 必含獨立詞綴篩選 -->
-        <div class="flex flex-col gap-[var(--pxd-space-xs)]">
-          <span class="text-[length:var(--pxd-font-caption)] font-medium text-foreground">
-            {{ t('resultBoard.modFilter.title') }}
-          </span>
-          <ResultBoardModFilterPanel
-            v-model:query="modPickerQuery"
-            v-model:quick-filter="modQuickFilter"
-            open
-            hide-close-button
-            :options="modFilter.filteredOptions"
-            :all-option-count="modFilter.options.length"
-            :option-by-key="modFilter.optionByKey"
-            :conditions="modFilter.conditions"
-            @select="(key, maxTier) => emit('selectMod', key, maxTier)"
-            @toggle="emit('toggleMod', $event)"
-            @remove="emit('removeMod', $event)"
-            @clear-all="emit('clearMods')"
-            @close="emit('close')"
-          />
-        </div>
-      </template>
-    </div>
+          <!-- 直購／已售出開關 -->
+          <div
+            v-if="hasMixedInstantBuyout || hasSoldEntries"
+            class="flex flex-wrap items-center gap-[var(--pxd-space-md)]"
+          >
+            <label
+              v-if="hasMixedInstantBuyout"
+              class="flex cursor-pointer select-none items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
+            >
+              <Checkbox
+                :model-value="instantOnly"
+                data-board-official-instant-only
+                @update:model-value="instantOnly = $event === true"
+              />
+              {{ t('resultBoard.filter.instantOnly') }}
+            </label>
+            <label
+              v-if="hasSoldEntries"
+              class="flex cursor-pointer select-none items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
+            >
+              <Checkbox
+                :model-value="hideSold"
+                data-board-official-hide-sold
+                @update:model-value="hideSold = $event === true"
+              />
+              {{ t('resultBoard.filter.hideSold') }}
+            </label>
+          </div>
+
+          <Separator />
+
+          <!-- 必含獨立詞綴篩選 -->
+          <div class="flex flex-col gap-[var(--pxd-space-xs)]">
+            <span class="text-[length:var(--pxd-font-caption)] font-medium text-foreground">
+              {{ t('resultBoard.modFilter.title') }}
+            </span>
+            <ResultBoardModFilterPanel
+              v-model:query="modPickerQuery"
+              v-model:quick-filter="modQuickFilter"
+              open
+              hide-close-button
+              :options="modFilter.filteredOptions"
+              :all-option-count="modFilter.options.length"
+              :option-by-key="modFilter.optionByKey"
+              :conditions="modFilter.conditions"
+              @select="(key, maxTier) => emit('selectMod', key, maxTier)"
+              @toggle="emit('toggleMod', $event)"
+              @remove="emit('removeMod', $event)"
+              @clear-all="emit('clearMods')"
+              @close="emit('close')"
+            />
+          </div>
+        </template>
+      </div>
+    </ScrollArea>
   </section>
 </template>

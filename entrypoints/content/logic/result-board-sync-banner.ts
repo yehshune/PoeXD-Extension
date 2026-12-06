@@ -5,6 +5,9 @@
  */
 import { t } from '@/utils/i18n';
 import {
+  BOARD_COUNT_PULSE_MS,
+  BOARD_DELTA_HOLD_MS,
+  computeLoadProgressRatio,
   LOAD_PRESETS,
   loadPresetLabel,
   type BoardLoadPreset,
@@ -56,9 +59,6 @@ const SYNC_CLEAR_BTN_CLASS = 'poexd-board-sync-clear-btn';
 const SYNC_DELTA_ATTR = 'data-board-sync-delta';
 const SYNC_PROGRESS_ATTR = 'data-board-sync-progress';
 const SYNC_COUNT_PULSE_CLASS = 'poexd-board-sync-count-updated';
-
-const DELTA_HOLD_MS = 1_400;
-const COUNT_PULSE_MS = 520;
 
 const CHEVRON_DOWN_ICON: SvgIconSpec = {
   attrs: {
@@ -422,7 +422,7 @@ export class ResultBoardSyncBannerController {
         this.pulseTimer = setTimeout(() => {
           summary.classList.remove(SYNC_COUNT_PULSE_CLASS);
           this.pulseTimer = undefined;
-        }, COUNT_PULSE_MS);
+        }, BOARD_COUNT_PULSE_MS);
       }
       if (deltaEl) {
         setTextIfChanged(deltaEl, `+${this.accumulatedDelta}`);
@@ -432,7 +432,7 @@ export class ResultBoardSyncBannerController {
           deltaEl.hidden = true;
           this.accumulatedDelta = 0;
           this.deltaTimer = undefined;
-        }, DELTA_HOLD_MS);
+        }, BOARD_DELTA_HOLD_MS);
       }
     } else if (prevTotal !== null && nextTotal < prevTotal) {
       this.resetEffectTimers();
@@ -443,9 +443,10 @@ export class ResultBoardSyncBannerController {
 
     if (progressEl) {
       const loadAction = filter.loadAction;
-      const listed = loadAction?.listedCount;
-      if (loadAction?.running && listed && listed > 0) {
-        const ratio = Math.min(1, Math.max(0.06, filter.totalCount / listed));
+      const ratio = loadAction?.running
+        ? computeLoadProgressRatio(filter.totalCount, loadAction.listedCount)
+        : null;
+      if (ratio !== null) {
         progressEl.style.transform = `scaleX(${ratio})`;
         setAttrIfChanged(progressEl, 'data-active', '');
       } else {
