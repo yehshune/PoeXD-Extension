@@ -51,7 +51,7 @@
   "tests/result-board-projection.test.ts": 872,
   "tests/result-board-quick-filter-host.test.ts": 878,
   "tests/result-board-runtime.test.ts": 864,
-  "tests/result-enhancement-host.test.ts": 1145,
+  "tests/result-enhancement-host.test.ts": 1144,
   "tests/search-record-module.test.ts": 828,
   "tests/settings-pane.test.ts": 2367,
   "tests/sidebar-dialog.test.ts": 850,

@@ -1021,10 +1021,9 @@ describe('ResultEnhancementHost', () => {
     harness.host.handleSearchQuery('q-clean', {
       stats: [{ filters: [{ id: 'explicit.stat_3299347043' }] }],
     });
-    await harness.host.handleFetchResponse(
-      makeFetchDetail('q-clean', [POE2_WEAPON('r1', 400)], 'trade2'),
-      'Standard',
-    );
+    const w = POE2_WEAPON('r1', 400);
+    w.listing.price = { amount: 30, currency: 'exalted' };
+    await harness.host.handleFetchResponse(makeFetchDetail('q-clean', [w], 'trade2'), 'Standard');
 
     expect(document.head.querySelectorAll('style[id^="poexd-"]')).toHaveLength(10);
 

@@ -4,7 +4,13 @@
  * - 關閉賣家篩選（`itemMinSellerCount === 0`）時呈現物品清單；開啟賣家篩選（`itemMinSellerCount >= 2`）時轉為賣家分組模式
  * - 展開賣家卡片時按需計算倉庫分頁分組與價格排序
  */
-import { convertPrice, type CurrencyRateSnapshot } from '@/utils/price-comparison';
+import {
+  convertPrice,
+  getPriceFilterCurrencyOptions,
+  resolveDefaultPriceFilterCurrency,
+  type CurrencyRateSnapshot,
+} from '@/utils/price-comparison';
+import type { PoeVersion } from '@/utils/trade-context';
 import type { BoardEntry } from './board-entry';
 import {
   BOARD_MOD_QUICK_FILTERS,
@@ -39,7 +45,7 @@ import {
   type SellerStashGroup,
   type SellerSummary,
 } from './board-sellers';
-import type { BoardMark } from './board-session';
+import type { BoardMark, CurrencyDisplay } from './board-session';
 
 export {
   BOARD_MOD_QUICK_FILTERS,
@@ -77,6 +83,52 @@ export interface PriceSummary {
   count: number;
 }
 
+export interface PriceFilterCurrencyOption {
+  readonly code: string;
+  readonly display?: CurrencyDisplay;
+}
+
+export interface ResolvedBoardPriceFilterModel {
+  readonly currencyCode?: string;
+  readonly currency?: CurrencyDisplay;
+  readonly options: readonly PriceFilterCurrencyOption[];
+}
+
+/**
+ * 統一解析看板與官方二次篩選的價格區間幣別：
+ * - 尚未手動鎖定（`selectedCurrency === null`）時，依目前搜尋結果的中位價套用換算階梯自動預選
+ * - 已手動選定且在目前快照內有效時沿用所選幣別
+ */
+export function resolveBoardPriceFilterModel(input: {
+  version: PoeVersion;
+  rates: CurrencyRateSnapshot | undefined;
+  entries: readonly BoardEntry[];
+  selectedCurrency: string | null;
+  resolveCurrencyDisplay: (code: string | undefined) => CurrencyDisplay | undefined;
+}): ResolvedBoardPriceFilterModel {
+  const { version, rates, entries, selectedCurrency, resolveCurrencyDisplay } = input;
+  if (!rates) return { options: [] };
+  const optionCodes = getPriceFilterCurrencyOptions(version, rates);
+  const options: PriceFilterCurrencyOption[] = optionCodes.map((code) => ({
+    code,
+    display: resolveCurrencyDisplay(code),
+  }));
+
+  let currencyCode: string | undefined;
+  if (selectedCurrency && optionCodes.includes(selectedCurrency as (typeof optionCodes)[number])) {
+    currencyCode = selectedCurrency;
+  } else {
+    const median = summarizePrices(entries, rates)?.median;
+    currencyCode = resolveDefaultPriceFilterCurrency(version, rates, median);
+  }
+
+  return {
+    currencyCode,
+    currency: resolveCurrencyDisplay(currencyCode),
+    options,
+  };
+}
+
 export interface BoardViewProjectionInput {
   entries: readonly BoardEntry[];
   marks: Readonly<Record<string, BoardMark>>;
@@ -87,6 +139,8 @@ export interface BoardViewProjectionInput {
   keyword: string;
   priceMin?: number;
   priceMax?: number;
+  /** `priceMin`／`priceMax` 所使用的通貨代碼；省略時以 `rates.primary` 解讀 */
+  priceCurrency?: string;
   /** 賣家分組篩選的「至少可直購 N 件」門檻（0 表示關閉、顯示物品清單；>= 2 表示開啟賣家分組模式） */
   itemMinSellerCount?: number;
   /** 官方頁賣家列鎖定的單一賣家帳號（null／未設表示顯示全部符合門檻的賣家） */
@@ -199,6 +253,7 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
     keyword,
     priceMin,
     priceMax,
+    priceCurrency,
     itemMinSellerCount = 0,
     selectedSellerAccount = null,
     modConditions,
@@ -247,6 +302,7 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
       hiddenAccounts,
       priceMin,
       priceMax,
+      priceCurrency,
     },
     rates,
   );

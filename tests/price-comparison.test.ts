@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   compareListingPrice,
   convertPrice,
+  convertPriceBoundToPrimary,
   createResultPriceComparisons,
   getPriceComparisonCurrency,
+  getPriceFilterCurrencyOptions,
   parseCurrencyRateSnapshot,
+  resolveDefaultPriceFilterCurrency,
   resolveReadableConvertedPrice,
 } from '@/utils/price-comparison';
 
@@ -41,20 +44,67 @@ describe('price comparison', () => {
     expect(compareListingPrice('poe1', snapshot, { amount: 0.5, currency: 'divine' })).toBeNull();
   });
 
-  it('compares a POE2 Chaos Orb listing in Exalted Orbs', () => {
+  it('uses 3-tier ladder (divine / chaos / exalted) for POE2 when 1 chaos >= 10 exalted', () => {
     const snapshot = parseCurrencyRateSnapshot({
       core: { primary: 'divine' },
       lines: [
-        { id: 'chaos', primaryValue: 0.1214 },
+        { id: 'chaos', primaryValue: 0.125 }, // 1 D = 8 C, 1 C = 50 Ex (>= 10)
         { id: 'divine', primaryValue: 1 },
-        { id: 'exalted', primaryValue: 0.003104 },
+        { id: 'exalted', primaryValue: 0.0025 },
+        { id: 'alch', primaryValue: 0.005 }, // 2 Ex
       ],
     });
 
+    // >= 1 divine -> divine
     expect(compareListingPrice('poe2', snapshot, { amount: 40, currency: 'chaos' })).toEqual({
-      amount: 1564.4329896907216,
+      amount: 5,
+      currency: 'divine',
+    });
+    expect(compareListingPrice('poe2', snapshot, { amount: 800, currency: 'exalted' })).toEqual({
+      amount: 2,
+      currency: 'divine',
+    });
+    expect(compareListingPrice('poe2', snapshot, { amount: 2, currency: 'divine' })).toBeNull();
+
+    // >= 1 chaos and < 1 divine -> chaos
+    expect(compareListingPrice('poe2', snapshot, { amount: 150, currency: 'exalted' })).toEqual({
+      amount: 3,
+      currency: 'chaos',
+    });
+    expect(compareListingPrice('poe2', snapshot, { amount: 3, currency: 'chaos' })).toBeNull();
+
+    // < 1 chaos -> exalted
+    expect(compareListingPrice('poe2', snapshot, { amount: 5, currency: 'alch' })).toEqual({
+      amount: 10,
       currency: 'exalted',
     });
+    expect(compareListingPrice('poe2', snapshot, { amount: 20, currency: 'exalted' })).toBeNull();
+  });
+
+  it('keeps Exalted as the sub-divine target in early-league POE2 when 1 chaos < 10 exalted', () => {
+    const earlyLeague = parseCurrencyRateSnapshot({
+      core: { primary: 'divine' },
+      lines: [
+        { id: 'divine', primaryValue: 1 },
+        { id: 'chaos', primaryValue: 0.025 }, // 1 D = 40 C, 1 C = 2.5 Ex (< 10)
+        { id: 'exalted', primaryValue: 0.01 }, // 1 D = 100 Ex
+      ],
+    });
+
+    // >= 1 divine -> divine
+    expect(compareListingPrice('poe2', earlyLeague, { amount: 150, currency: 'exalted' })).toEqual({
+      amount: 1.5,
+      currency: 'divine',
+    });
+    // < 1 divine chaos listing converts to exalted during early league
+    expect(compareListingPrice('poe2', earlyLeague, { amount: 5, currency: 'chaos' })).toEqual({
+      amount: 12.5,
+      currency: 'exalted',
+    });
+    // < 1 divine exalted listing stays as-is
+    expect(
+      compareListingPrice('poe2', earlyLeague, { amount: 20, currency: 'exalted' }),
+    ).toBeNull();
   });
 
   it('reads a normalized snapshot back from storage', () => {
@@ -166,6 +216,23 @@ describe('price comparison', () => {
       amount: 0.11,
       currency: 'exalted',
     });
+    // Mid-league PoE 2 (1 chaos = 40 exalted >= 10): 0.5 divine >= 1 chaos -> 5 chaos
+    expect(resolveReadableConvertedPrice(0.5, 'divine', poe2Rates, 'poe2')).toEqual({
+      amount: 5,
+      currency: 'chaos',
+    });
+    // Early-league PoE 2 (1 chaos = 2.5 exalted < 10): 0.5 divine -> 50 exalted
+    expect(
+      resolveReadableConvertedPrice(
+        0.5,
+        'divine',
+        { primary: 'divine', rates: { divine: 1, chaos: 0.025, exalted: 0.01 } },
+        'poe2',
+      ),
+    ).toEqual({
+      amount: 50,
+      currency: 'exalted',
+    });
     expect(resolveReadableConvertedPrice(1.5, 'divine', poe2Rates, 'poe2')).toEqual({
       amount: 1.5,
       currency: 'divine',
@@ -193,5 +260,35 @@ describe('price comparison', () => {
       amount: 1,
       currency: 'divine',
     });
+  });
+
+  it('resolves selectable price filter currency options, smart median defaults, and primary bounds', () => {
+    const poe1Rates = { primary: 'chaos', rates: { chaos: 1, divine: 200 } };
+    const poe2MidRates = { primary: 'divine', rates: { divine: 1, chaos: 0.125, exalted: 0.0025 } };
+    const poe2EarlyRates = { primary: 'divine', rates: { divine: 1, chaos: 0.025, exalted: 0.01 } };
+
+    expect(getPriceFilterCurrencyOptions('poe1', poe1Rates)).toEqual(['chaos', 'divine']);
+    expect(getPriceFilterCurrencyOptions('poe2', poe2MidRates)).toEqual([
+      'exalted',
+      'chaos',
+      'divine',
+    ]);
+    expect(
+      getPriceFilterCurrencyOptions('poe2', {
+        primary: 'divine',
+        rates: { divine: 1, chaos: 0.2 },
+      }),
+    ).toEqual(['chaos', 'divine']);
+
+    expect(resolveDefaultPriceFilterCurrency('poe1', poe1Rates, 50)).toBe('chaos');
+    expect(resolveDefaultPriceFilterCurrency('poe1', poe1Rates, 400)).toBe('divine');
+    expect(resolveDefaultPriceFilterCurrency('poe2', poe2MidRates, 2)).toBe('divine');
+    expect(resolveDefaultPriceFilterCurrency('poe2', poe2MidRates, 0.5)).toBe('chaos');
+    expect(resolveDefaultPriceFilterCurrency('poe2', poe2MidRates, 0.05)).toBe('exalted');
+    expect(resolveDefaultPriceFilterCurrency('poe2', poe2EarlyRates, 0.2)).toBe('exalted');
+
+    expect(convertPriceBoundToPrimary(2, 'divine', poe1Rates)).toBe(400);
+    expect(convertPriceBoundToPrimary(4, 'chaos', poe2MidRates)).toBe(0.5);
+    expect(convertPriceBoundToPrimary(100, 'exalted', poe2MidRates)).toBe(0.25);
   });
 });

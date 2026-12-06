@@ -11,6 +11,7 @@ import type {
   BoardModOption,
   BoardModQuickFilter,
   BoardModTierCap,
+  PriceFilterCurrencyOption,
   SellerSummary,
 } from '@/utils/result-board/board-projection';
 import type { BoardMark, CurrencyDisplay } from '@/utils/result-board/board-session';
@@ -34,6 +35,7 @@ export interface OfficialSecondaryPopoverView {
   readonly hasSoldEntries: boolean;
   readonly primaryCurrency?: CurrencyDisplay;
   readonly currencyCode?: string;
+  readonly currencyOptions?: readonly PriceFilterCurrencyOption[];
   readonly modPickerQuery: string;
   readonly modQuickFilter: BoardModQuickFilter;
   readonly modFilter: BoardModFilterView;
@@ -76,6 +78,7 @@ export interface QuickFilterPopoverContext {
   readonly setKeyword: (value: string) => void;
   readonly setPriceMin: (value: string) => void;
   readonly setPriceMax: (value: string) => void;
+  readonly setPriceCurrency: (currency: string) => void;
   readonly clearPrice: () => void;
   readonly setInstantOnly: (value: boolean) => void;
   readonly setHideSold: (value: boolean) => void;

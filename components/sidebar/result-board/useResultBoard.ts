@@ -31,6 +31,7 @@ import {
   describeMatchedMods,
   parsePriceBound,
   projectBoardView,
+  resolveBoardPriceFilterModel,
   type BoardModCondition,
   type BoardModQuickFilter,
   type BoardModTierCap,
@@ -55,6 +56,7 @@ import {
 import { getPoeVersion } from '@/utils/trade-context';
 import { getTradePageMode } from '@/utils/trade-page-mode';
 import { translateStatLines } from '@/utils/trade-stat-dictionary';
+import { currencyDisplayOf } from './result-board-format';
 import { buildGroupStashRegex } from './stash-section';
 import { useBoardExpansion } from './useBoardExpansion';
 import { useBoardSelection } from './useBoardSelection';
@@ -103,12 +105,20 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   const debouncedModPickerQuery = useDebouncedRef(modPickerQuery);
   const priceMinText = computed({
     get: () => filterState.value.priceMinText,
-    set: (value: string) => runtime.filters.setPriceMinText(value, 'sidebar'),
+    set: (value: string) =>
+      runtime.filters.setPriceMinText(value, 'sidebar', priceFilterModel.value.currencyCode),
   });
   const priceMaxText = computed({
     get: () => filterState.value.priceMaxText,
-    set: (value: string) => runtime.filters.setPriceMaxText(value, 'sidebar'),
+    set: (value: string) =>
+      runtime.filters.setPriceMaxText(value, 'sidebar', priceFilterModel.value.currencyCode),
   });
+  function setPriceCurrency(currency: string): void {
+    runtime.filters.setPriceCurrency(currency);
+  }
+  function clearPriceRange(): void {
+    runtime.filters.clearPriceRange('sidebar');
+  }
   const itemMinSellerCount = computed({
     get: () => filterState.value.itemMinSellerCount,
     set: (value: number) => runtime.filters.setItemMinSellerCount(value, 'sidebar'),
@@ -168,6 +178,16 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   const extraSearchLines = (entry: BoardEntry): readonly string[] =>
     buildBoardEntrySearchLines(entry, runtime, version);
 
+  const priceFilterModel = computed(() =>
+    resolveBoardPriceFilterModel({
+      version,
+      rates: rates.value,
+      entries: entries.value,
+      selectedCurrency: filterState.value.priceCurrency,
+      resolveCurrencyDisplay: (code) => currencyDisplayOf(code, state.value.currencies, version),
+    }),
+  );
+
   const projection = computed(() => {
     void modDictTick.value;
     return projectBoardView({
@@ -180,6 +200,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
       keyword: debouncedKeyword.value,
       priceMin: parseBound(priceMinText.value),
       priceMax: parseBound(priceMaxText.value),
+      priceCurrency: priceFilterModel.value.currencyCode,
       itemMinSellerCount: itemMinSellerCount.value,
       selectedSellerAccount: filterState.value.selectedSellerAccount,
       modConditions: modConditions.value,
@@ -477,6 +498,9 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     clearModConditions,
     priceMinText,
     priceMaxText,
+    priceFilterModel,
+    setPriceCurrency,
+    clearPriceRange,
     itemMinSellerCount,
     selectedSellerAccount,
     selectSellerAccount: (account: string | null) => runtime.filters.selectSellerAccount(account),

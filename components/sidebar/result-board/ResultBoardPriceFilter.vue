@@ -9,16 +9,24 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { t } from '@/utils/i18n';
+import type { PriceFilterCurrencyOption } from '@/utils/result-board/board-projection';
 import type { CurrencyDisplay } from '@/utils/result-board/board-session';
+import PriceCurrencyToggle from './PriceCurrencyToggle.vue';
 import { parseBound } from './useResultBoard';
 
 const min = defineModel<string>('min', { required: true });
 const max = defineModel<string>('max', { required: true });
 
-const { currency, currencyCode } = defineProps<{
-  /** 主要通貨（顯示在輸入框旁） */
+const { currency, currencyCode, currencyOptions } = defineProps<{
+  /** 目前選用或自動預選的通貨 */
   currency?: CurrencyDisplay;
   currencyCode?: string;
+  /** 可切換的通貨清單（PoE 1：混沌／神聖；PoE 2：崇高／混沌／神聖） */
+  currencyOptions?: readonly PriceFilterCurrencyOption[];
+}>();
+
+const emit = defineEmits<{
+  'update:currencyCode': [code: string];
 }>();
 
 const open = shallowRef(false);
@@ -85,18 +93,13 @@ watch(open, async (isOpen) => {
           data-board-price-max
           @update:model-value="max = String($event)"
         />
-        <img
-          v-if="currency?.icon"
-          :src="currency.icon"
-          :alt="currencyCode"
-          :title="currency.name ?? currencyCode"
-          class="size-[var(--control-icon-default)] shrink-0 object-contain"
-          referrerpolicy="no-referrer"
-          draggable="false"
+        <PriceCurrencyToggle
+          :model-value="currencyCode"
+          :options="currencyOptions"
+          :fallback-currency="currency"
+          :fallback-code="currencyCode"
+          @update:model-value="emit('update:currencyCode', $event)"
         />
-        <span v-else class="text-[length:var(--pxd-font-micro)] text-muted-foreground">{{
-          currencyCode
-        }}</span>
         <Button
           v-if="isActive || min || max"
           variant="ghost"

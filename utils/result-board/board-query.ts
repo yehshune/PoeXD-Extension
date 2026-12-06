@@ -3,7 +3,11 @@
  *
  * 價格排序與價格篩選需要匯率；沒有匯率時不提供價格排序，價格區間也不套用。
  */
-import { convertPrice, type CurrencyRateSnapshot } from '@/utils/price-comparison';
+import {
+  convertPrice,
+  convertPriceBoundToPrimary,
+  type CurrencyRateSnapshot,
+} from '@/utils/price-comparison';
 import type { BoardEntry } from './board-entry';
 
 export type BoardSortMode =
@@ -19,6 +23,8 @@ export interface EntryFilter {
   /** 以匯率快照的主通貨計，只在有匯率時套用 */
   priceMin?: number;
   priceMax?: number;
+  /** `priceMin`／`priceMax` 所使用的通貨代碼；省略時以 `rates.primary` 解讀 */
+  priceCurrency?: string;
 }
 
 export function availableSortModes(conversionAvailable: boolean): BoardSortMode[] {
@@ -170,8 +176,12 @@ function withinPrice(
   if (!rates || !hasBound) return true;
   const value = convertPrice(entry.price, rates);
   if (value === undefined) return false;
-  if (filter.priceMin !== undefined && value < filter.priceMin) return false;
-  if (filter.priceMax !== undefined && value > filter.priceMax) return false;
+  const minInPrimary = convertPriceBoundToPrimary(filter.priceMin, filter.priceCurrency, rates);
+  const maxInPrimary = convertPriceBoundToPrimary(filter.priceMax, filter.priceCurrency, rates);
+  if (filter.priceMin !== undefined && minInPrimary === undefined) return false;
+  if (filter.priceMax !== undefined && maxInPrimary === undefined) return false;
+  if (minInPrimary !== undefined && value < minInPrimary) return false;
+  if (maxInPrimary !== undefined && value > maxInPrimary) return false;
   return true;
 }
 

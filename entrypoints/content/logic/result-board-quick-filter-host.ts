@@ -50,6 +50,7 @@ import {
   parsePriceBound,
   projectBoardView,
   readBoardFilterCapabilities,
+  resolveBoardPriceFilterModel,
   type BoardModQuickFilter,
   type BoardModTierCap,
   type BoardViewProjection,
@@ -300,6 +301,17 @@ export function mountResultBoardQuickFilterHost(
         sellerFilterActive.value,
     );
 
+    const priceFilterModel = computed(() =>
+      resolveBoardPriceFilterModel({
+        version,
+        rates: rates.value,
+        entries: sessionState.value.ledger.entries,
+        selectedCurrency: filterState.value.priceCurrency,
+        resolveCurrencyDisplay: (code) =>
+          currencyDisplayOf(code, sessionState.value.currencies, version),
+      }),
+    );
+
     const projection = computed<BoardViewProjection | null>(() => {
       if (!needsProjection.value) return null;
       void modDictTick.value;
@@ -315,6 +327,7 @@ export function mountResultBoardQuickFilterHost(
         keyword: debouncedKeyword.value,
         priceMin: parsePriceBound(filters.priceMinText),
         priceMax: parsePriceBound(filters.priceMaxText),
+        priceCurrency: priceFilterModel.value.currencyCode,
         itemMinSellerCount: filters.itemMinSellerCount,
         selectedSellerAccount: filters.selectedSellerAccount,
         modConditions: filters.modConditions,
@@ -353,10 +366,6 @@ export function mountResultBoardQuickFilterHost(
       return accounts.size;
     });
 
-    const primaryCurrency = computed(() =>
-      currencyDisplayOf(rates.value?.primary, sessionState.value.currencies, version),
-    );
-
     placement = computed(() => {
       const kind = openPanel.value;
       const rect = anchorRect.value;
@@ -385,8 +394,9 @@ export function mountResultBoardQuickFilterHost(
         conversionAvailable: proj.conversionAvailable,
         hasMixedInstantBuyout: proj.hasMixedInstantBuyout,
         hasSoldEntries: proj.hasSoldEntries,
-        primaryCurrency: primaryCurrency.value,
-        currencyCode: rates.value?.primary,
+        primaryCurrency: priceFilterModel.value.currency,
+        currencyCode: priceFilterModel.value.currencyCode,
+        currencyOptions: priceFilterModel.value.options,
         modPickerQuery: filters.modPickerQuery,
         modQuickFilter: filters.modQuickFilter,
         modFilter: {
@@ -621,8 +631,11 @@ export function mountResultBoardQuickFilterHost(
     secondaryView,
     sellerView,
     setKeyword: (value: string) => runtime.filters.setKeyword(value, 'official'),
-    setPriceMin: (value: string) => runtime.filters.setPriceMinText(value, 'official'),
-    setPriceMax: (value: string) => runtime.filters.setPriceMaxText(value, 'official'),
+    setPriceMin: (value: string) =>
+      runtime.filters.setPriceMinText(value, 'official', secondaryView.value?.currencyCode),
+    setPriceMax: (value: string) =>
+      runtime.filters.setPriceMaxText(value, 'official', secondaryView.value?.currencyCode),
+    setPriceCurrency: (currency: string) => runtime.filters.setPriceCurrency(currency),
     clearPrice: () => runtime.filters.clearPriceRange('official'),
     setInstantOnly: (value: boolean) => runtime.filters.setInstantOnly(value, 'official'),
     setHideSold: (value: boolean) => runtime.filters.setHideSold(value, 'official'),

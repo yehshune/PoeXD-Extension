@@ -53,7 +53,6 @@ import ResultBoardModFilterPanel from './ResultBoardModFilterPanel.vue';
 import ResultBoardPriceChip from './ResultBoardPriceChip.vue';
 import ResultBoardPriceFilter from './ResultBoardPriceFilter.vue';
 import ResultBoardSellerRow from './ResultBoardSellerRow.vue';
-import { currencyDisplayOf } from './result-board-format';
 import { parseBound, useResultBoard } from './useResultBoard';
 
 const board = useResultBoard();
@@ -84,6 +83,9 @@ const {
   modOptionByKey,
   priceMinText,
   priceMaxText,
+  priceFilterModel,
+  setPriceCurrency,
+  clearPriceRange,
   itemMinSellerCount,
   selectedSellerAccount,
   loadPreset,
@@ -116,10 +118,6 @@ const canFindSimilarById = computed(() => {
 
 const version = getPoeVersion();
 const priceConversionSupported = isPriceConversionSupported();
-
-const primaryCurrency = computed(() =>
-  currencyDisplayOf(rates.value?.primary, state.value.currencies, version),
-);
 
 const readablePriceSummary = computed(() => {
   const summary = priceSummary.value;
@@ -331,11 +329,6 @@ const priceRangeText = computed(() => {
   return max !== undefined ? `–${max}` : '';
 });
 
-function clearPriceRange(): void {
-  priceMinText.value = '';
-  priceMaxText.value = '';
-}
-
 /** 「同賣家 ×N」：開啟賣家分組篩選、展開該賣家並捲到它 */
 async function focusSeller(account: string): Promise<void> {
   board.focusSeller(account);
@@ -428,8 +421,10 @@ function resetAllFilters(): void {
               v-if="conversionAvailable"
               v-model:min="priceMinText"
               v-model:max="priceMaxText"
-              :currency="primaryCurrency"
-              :currency-code="rates?.primary"
+              :currency="priceFilterModel.currency"
+              :currency-code="priceFilterModel.currencyCode"
+              :currency-options="priceFilterModel.options"
+              @update:currency-code="setPriceCurrency"
             />
             <DropdownMenu v-if="!isSellerMode" v-model:open="isSortMenuOpen">
               <DropdownMenuTrigger as-child>
@@ -604,8 +599,8 @@ function resetAllFilters(): void {
           <ResultBoardPriceChip
             v-if="priceRangeText"
             :range="priceRangeText"
-            :currency="primaryCurrency"
-            :currency-code="rates?.primary"
+            :currency="priceFilterModel.currency"
+            :currency-code="priceFilterModel.currencyCode"
             @clear="clearPriceRange"
           />
           <span

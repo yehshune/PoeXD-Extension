@@ -957,8 +957,8 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
       chaosRowPrice?.querySelector('[data-result-price-icon]')?.getAttribute('title'),
     ).toBeNull();
 
-    // Filter with min price 100c -> 1 divine (200c) and 300c remain
-    await setPriceMin('100');
+    // Median is 1 divine (200c) so smart default picks divine; min 0.5d -> 1d and 300c remain
+    await setPriceMin('0.5');
     expect(container.querySelectorAll('[data-board-entry-id]')).toHaveLength(2);
 
     // Disable enablePriceComparison -> board rates, price filter, summary & price sort all stay active
@@ -967,7 +967,7 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     await flush();
 
     expect(container.querySelector('[data-board-price-toggle]')).not.toBeNull();
-    expect(container.querySelector('[data-board-price-chip]')?.textContent).toContain('100–');
+    expect(container.querySelector('[data-board-price-chip]')?.textContent).toContain('0.5–');
     expect(container.querySelector('[data-board-price-summary]')).not.toBeNull();
     expect(container.querySelector('[data-board-no-conversion]')).toBeNull();
     expect(container.querySelectorAll('[data-board-entry-id]')).toHaveLength(2);
@@ -1022,11 +1022,11 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
       true,
     );
 
-    // Price filter popover uses PoE 2 Divine Orb icon rather than PoE 1 icon
+    // Price filter popover offers PoE 2 currency options with PoE 2 Divine Orb icon
     container.querySelector<HTMLElement>('[data-board-price-toggle]')!.click();
     await flush();
-    const filterIcon = document.querySelector<HTMLImageElement>('[data-board-price-popover] img');
-    expect(filterIcon?.getAttribute('src')).toContain('2986e220b3/CurrencyModValues.png');
+    const icon = document.querySelector('[data-board-price-currency-option="divine"] img');
+    expect(icon?.getAttribute('src')).toContain('2986e220b3/CurrencyModValues.png');
   });
 
   it('resolves league and loads card details and currency rates after searching from a new page without league in URL', async () => {

@@ -12,9 +12,14 @@ import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import ResultBoardModFilterPanel from '@/components/sidebar/result-board/ResultBoardModFilterPanel.vue';
+import PriceCurrencyToggle from '@/components/sidebar/result-board/PriceCurrencyToggle.vue';
 import { t } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
-import type { BoardModQuickFilter, BoardModTierCap } from '@/utils/result-board/board-projection';
+import type {
+  BoardModQuickFilter,
+  BoardModTierCap,
+  PriceFilterCurrencyOption,
+} from '@/utils/result-board/board-projection';
 import type { CurrencyDisplay } from '@/utils/result-board/board-session';
 import type { BoardModFilterView } from './quick-filter-overlay-context';
 
@@ -32,6 +37,7 @@ const {
   hasSoldEntries,
   primaryCurrency,
   currencyCode,
+  currencyOptions,
   modFilter,
   matchedCount,
   totalCount,
@@ -43,6 +49,7 @@ const {
   hasSoldEntries: boolean;
   primaryCurrency?: CurrencyDisplay;
   currencyCode?: string;
+  currencyOptions?: readonly PriceFilterCurrencyOption[];
   modFilter: BoardModFilterView;
   matchedCount: number;
   totalCount: number;
@@ -51,6 +58,7 @@ const {
 }>();
 
 const emit = defineEmits<{
+  'update:currencyCode': [code: string];
   clearPrice: [];
   selectMod: [key: string, maxTier?: BoardModTierCap];
   toggleMod: [key: string];
@@ -196,21 +204,13 @@ onMounted(async () => {
               data-board-official-price-max
               @update:model-value="priceMax = String($event ?? '')"
             />
-            <img
-              v-if="primaryCurrency?.icon"
-              :src="primaryCurrency.icon"
-              :alt="currencyCode"
-              :title="primaryCurrency.name ?? currencyCode"
-              class="size-[var(--control-icon-default)] shrink-0 object-contain"
-              referrerpolicy="no-referrer"
-              draggable="false"
+            <PriceCurrencyToggle
+              :model-value="currencyCode"
+              :options="currencyOptions"
+              :fallback-currency="primaryCurrency"
+              :fallback-code="currencyCode"
+              @update:model-value="emit('update:currencyCode', $event)"
             />
-            <span
-              v-else-if="currencyCode"
-              class="text-[length:var(--pxd-font-micro)] text-muted-foreground"
-            >
-              {{ currencyCode }}
-            </span>
             <Button
               v-if="hasPriceInput"
               variant="ghost"

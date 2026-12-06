@@ -34,6 +34,8 @@ export interface BoardFilterState {
   readonly modQuickFilter: BoardModQuickFilter;
   readonly priceMinText: string;
   readonly priceMaxText: string;
+  /** 使用者選定或輸入時鎖定的價格區間幣別；`null` 代表尚未鎖定，自動跟隨目前結果中位價 */
+  readonly priceCurrency: string | null;
   readonly instantOnly: boolean;
   readonly hideSold: boolean;
   /** 官方結果列與側邊欄看板共用的「賣家至少可直購 N 件」門檻（0 = 關閉／一般物品清單；>= 2 = 開啟／賣家分組模式） */
@@ -102,6 +104,7 @@ export function createInitialBoardFilterState(): BoardFilterState {
     modQuickFilter: 'all',
     priceMinText: '',
     priceMaxText: '',
+    priceCurrency: null,
     instantOnly: false,
     hideSold: false,
     itemMinSellerCount: 0,
@@ -177,17 +180,41 @@ export class ResultBoardFilterStore {
     this.patch({ modQuickFilter: value });
   }
 
-  setPriceMinText(value: string, source: FilterUpdateSource = 'sidebar'): void {
-    this.patchFrom(source, { priceMinText: value }, parsePriceBound(value) !== undefined);
+  setPriceMinText(
+    value: string,
+    source: FilterUpdateSource = 'sidebar',
+    lockCurrency?: string,
+  ): void {
+    const hasBound = parsePriceBound(value) !== undefined;
+    const nextCurrency =
+      this.state.priceCurrency === null && hasBound && lockCurrency
+        ? { priceCurrency: lockCurrency }
+        : {};
+    this.patchFrom(source, { priceMinText: value, ...nextCurrency }, hasBound);
   }
 
-  setPriceMaxText(value: string, source: FilterUpdateSource = 'sidebar'): void {
-    this.patchFrom(source, { priceMaxText: value }, parsePriceBound(value) !== undefined);
+  setPriceMaxText(
+    value: string,
+    source: FilterUpdateSource = 'sidebar',
+    lockCurrency?: string,
+  ): void {
+    const hasBound = parsePriceBound(value) !== undefined;
+    const nextCurrency =
+      this.state.priceCurrency === null && hasBound && lockCurrency
+        ? { priceCurrency: lockCurrency }
+        : {};
+    this.patchFrom(source, { priceMaxText: value, ...nextCurrency }, hasBound);
+  }
+
+  setPriceCurrency(currency: string | null): void {
+    this.patch({ priceCurrency: currency });
   }
 
   clearPriceRange(source: FilterUpdateSource = 'sidebar'): void {
-    if (!this.state.priceMinText && !this.state.priceMaxText) return;
-    this.patchFrom(source, { priceMinText: '', priceMaxText: '' }, false);
+    if (!this.state.priceMinText && !this.state.priceMaxText && this.state.priceCurrency === null) {
+      return;
+    }
+    this.patchFrom(source, { priceMinText: '', priceMaxText: '', priceCurrency: null }, false);
   }
 
   setInstantOnly(value: boolean, source: FilterUpdateSource = 'sidebar'): void {
@@ -312,6 +339,7 @@ export class ResultBoardFilterStore {
       modQuickFilter: 'all',
       priceMinText: '',
       priceMaxText: '',
+      priceCurrency: null,
       instantOnly: false,
       hideSold: false,
     });
@@ -326,6 +354,7 @@ export class ResultBoardFilterStore {
       modQuickFilter: 'all',
       priceMinText: '',
       priceMaxText: '',
+      priceCurrency: null,
       instantOnly: false,
       hideSold: false,
       itemMinSellerCount: 0,
@@ -346,16 +375,20 @@ export class ResultBoardFilterStore {
   /** 換新搜尋時重設不應跨搜尋沿用的條件與官方過濾狀態（ADR-0018） */
   resetForNewSearch(): void {
     const wasDirect = this.state.officialFilterMode === 'direct';
+    const hasPriceBounds = Boolean(this.state.priceMinText || this.state.priceMaxText);
     this.patch({
       ...(wasDirect
         ? {
             keyword: '',
             priceMinText: '',
             priceMaxText: '',
+            priceCurrency: null,
             instantOnly: false,
             hideSold: false,
           }
-        : {}),
+        : !hasPriceBounds
+          ? { priceCurrency: null }
+          : {}),
       modConditions: [],
       modPickerQuery: '',
       modQuickFilter: 'all',

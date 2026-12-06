@@ -10,10 +10,15 @@ export interface ListingPrice {
   currency: string;
 }
 
+export type PriceComparisonCurrency = 'chaos' | 'divine' | 'exalted';
+
 export interface PriceComparison {
   amount: number;
-  currency: 'chaos' | 'divine' | 'exalted';
+  currency: PriceComparisonCurrency;
 }
+
+/** PoE 2 混沌石相對於崇高石的匯率達到此倍率以上時，中價位（< 1 D 且 ≥ 1 C）改以混沌石為換算基準 */
+export const POE2_CHAOS_TIER_EXALTED_RATIO = 10;
 
 export interface PriceComparisonCurrencyUnit {
   labelKey:
@@ -135,26 +140,120 @@ export function convertPrice(
   return Number.isFinite(value) ? value : undefined;
 }
 
+function rateOf(snapshot: CurrencyRateSnapshot | undefined, currency: string): number | undefined {
+  if (!snapshot) return undefined;
+  if (Object.hasOwn(snapshot.rates, currency)) {
+    const rate = snapshot.rates[currency];
+    return typeof rate === 'number' && Number.isFinite(rate) && rate > 0 ? rate : undefined;
+  }
+  return snapshot.primary === currency ? 1 : undefined;
+}
+
+/** PoE 2 目前是否進入「混沌石中層階梯」（1 chaos ≥ 10 exalted，或快照缺少 exalted 匯率） */
+export function isPoe2ChaosTierActive(snapshot: CurrencyRateSnapshot | undefined): boolean {
+  const chaosRate = rateOf(snapshot, 'chaos');
+  if (!chaosRate) return false;
+  const exaltedRate = rateOf(snapshot, 'exalted');
+  return !exaltedRate || chaosRate / exaltedRate >= POE2_CHAOS_TIER_EXALTED_RATIO;
+}
+
+/**
+ * 依遊戲版本與商品折合主通貨的價值，選出最適合呈現／比價的目標通貨：
+ * - PoE 1：`≥ 1 divine` → `divine`，其餘 → `chaos`
+ * - PoE 2：`≥ 1 divine` → `divine`；中後期（`1 chaos ≥ 10 exalted` 或缺 `exalted`）`≥ 1 chaos` → `chaos`；
+ *   其餘（開季初崇高本位或 `< 1 chaos` 零錢）→ `exalted`（無 `exalted` 時退回 `chaos`／`divine`）
+ */
+export function resolveTargetPriceCurrency(
+  version: PoeVersion,
+  amountInPrimary: number,
+  snapshot: CurrencyRateSnapshot | undefined,
+): PriceComparisonCurrency | undefined {
+  if (!snapshot || !Number.isFinite(amountInPrimary) || amountInPrimary <= 0) return undefined;
+  const divineRate = rateOf(snapshot, 'divine');
+  const chaosRate = rateOf(snapshot, 'chaos');
+  if (divineRate && amountInPrimary >= divineRate) return 'divine';
+
+  if (version === 'poe1') {
+    if (chaosRate) return 'chaos';
+    return divineRate ? 'divine' : undefined;
+  }
+
+  const exaltedRate = rateOf(snapshot, 'exalted');
+  if (isPoe2ChaosTierActive(snapshot) && chaosRate && amountInPrimary >= chaosRate) {
+    return 'chaos';
+  }
+  if (exaltedRate) return 'exalted';
+  if (chaosRate) return 'chaos';
+  return divineRate ? 'divine' : undefined;
+}
+
+/** 看板／二次篩選價格區間可選通貨（PoE 1：混沌／神聖；PoE 2：崇高／混沌／神聖，僅保留快照內有效幣別） */
+export function getPriceFilterCurrencyOptions(
+  version: PoeVersion,
+  rates: CurrencyRateSnapshot | undefined,
+): PriceComparisonCurrency[] {
+  if (!rates) return [];
+  const candidates: readonly PriceComparisonCurrency[] =
+    version === 'poe2' ? ['exalted', 'chaos', 'divine'] : ['chaos', 'divine'];
+  return candidates.filter((currency) => rateOf(rates, currency) !== undefined);
+}
+
+/**
+ * 依目前搜尋結果中位價決定價格區間的預設幣別（與換算階梯共用規則）；
+ * 尚無帶價結果時，PoE 1 預設混沌石，PoE 2 依賽季階段預設崇高石或混沌石。
+ */
+export function resolveDefaultPriceFilterCurrency(
+  version: PoeVersion,
+  rates: CurrencyRateSnapshot | undefined,
+  medianInPrimary?: number,
+): string | undefined {
+  if (!rates) return undefined;
+  const options = getPriceFilterCurrencyOptions(version, rates);
+  if (medianInPrimary !== undefined && Number.isFinite(medianInPrimary) && medianInPrimary > 0) {
+    const suggested = resolveTargetPriceCurrency(version, medianInPrimary, rates);
+    if (suggested && options.includes(suggested)) return suggested;
+  }
+  if (version === 'poe1') {
+    if (options.includes('chaos')) return 'chaos';
+    return options[0] ?? rates.primary;
+  }
+  if (isPoe2ChaosTierActive(rates) && options.includes('chaos')) return 'chaos';
+  if (options.includes('exalted')) return 'exalted';
+  if (options.includes('chaos')) return 'chaos';
+  return options[0] ?? rates.primary;
+}
+
+/** 將使用者以指定幣別輸入的價格區間上下界換算成 `rates.primary` 單位 */
+export function convertPriceBoundToPrimary(
+  bound: number | undefined,
+  currency: string | undefined,
+  rates: CurrencyRateSnapshot | undefined,
+): number | undefined {
+  if (bound === undefined || !Number.isFinite(bound) || !rates) return bound;
+  if (!currency || currency === rates.primary) return bound;
+  const rate = rateOf(rates, currency);
+  if (!rate) return undefined;
+  const converted = bound * rate;
+  return Number.isFinite(converted) ? converted : undefined;
+}
+
 export function compareListingPrice(
   version: PoeVersion,
   snapshot: CurrencyRateSnapshot | undefined,
   price: ListingPrice,
 ): PriceComparison | null {
   if (!snapshot || !Number.isFinite(price.amount) || price.amount <= 0) return null;
-  const sourceRate = snapshot.rates[price.currency];
+  if (price.currency === 'divine') return null;
+  const sourceRate = rateOf(snapshot, price.currency);
   if (!sourceRate) return null;
 
-  let targetCurrency: PriceComparison['currency'] = 'exalted';
-  if (version === 'poe1' || !snapshot.rates.exalted) {
-    if (price.currency === 'divine') return null;
-    const divineRate = snapshot.rates.divine;
-    targetCurrency = divineRate && price.amount * sourceRate >= divineRate ? 'divine' : 'chaos';
-  }
-  if (price.currency === targetCurrency) return null;
-  const targetRate = snapshot.rates[targetCurrency];
+  const amountInPrimary = price.amount * sourceRate;
+  const targetCurrency = resolveTargetPriceCurrency(version, amountInPrimary, snapshot);
+  if (!targetCurrency || price.currency === targetCurrency) return null;
+  const targetRate = rateOf(snapshot, targetCurrency);
   if (!targetRate) return null;
   return {
-    amount: (price.amount * sourceRate) / targetRate,
+    amount: amountInPrimary / targetRate,
     currency: targetCurrency,
   };
 }
@@ -204,8 +303,8 @@ export function formatConvertedAmount(amount: number, locale: string): string {
 
 /**
  * 將主通貨換算後的金額轉為適合呈現的通貨單位：
- * PoE 2 的匯率主通貨是 `divine`，金額小於 1 divine 時改以 `exalted` 顯示，
- * 避免看板摘要與賣家總價出現 `0` 或 `0.00027 divine` 這類難以判讀的數值；
+ * PoE 2 依三層階梯（神聖石 → 混沌石 → 崇高石）轉成最易讀的幣別，
+ * 避免看板摘要與賣家總價出現 `0.00027 divine` 或中後期 `418 exalted` 這類難以判讀的數值；
  * 其餘情況原樣回傳傳入的金額與通貨。
  */
 export function resolveReadableConvertedPrice(
@@ -218,15 +317,17 @@ export function resolveReadableConvertedPrice(
     rates &&
     Number.isFinite(amount) &&
     version === 'poe2' &&
-    rates.primary === 'divine' &&
-    amount > 0 &&
-    amount < 1
+    currency === rates.primary &&
+    amount > 0
   ) {
-    const exaltedRate = rates.rates.exalted;
-    if (typeof exaltedRate === 'number' && Number.isFinite(exaltedRate) && exaltedRate > 0) {
-      const exaltedAmount = amount / exaltedRate;
-      if (Number.isFinite(exaltedAmount)) {
-        return { amount: exaltedAmount, currency: 'exalted' };
+    const targetCurrency = resolveTargetPriceCurrency('poe2', amount, rates);
+    if (targetCurrency && targetCurrency !== currency) {
+      const targetRate = rateOf(rates, targetCurrency);
+      if (targetRate) {
+        const converted = amount / targetRate;
+        if (Number.isFinite(converted)) {
+          return { amount: converted, currency: targetCurrency };
+        }
       }
     }
   }
