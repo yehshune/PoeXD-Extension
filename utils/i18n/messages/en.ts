@@ -1896,8 +1896,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Toggle seller quantity filter (sellers holding at least N instant buyout items)',
   'resultBoard.officialFilter.sellerCountMenuTitle': 'Adjust minimum seller count and batch load',
   'resultBoard.officialFilter.sellerStripTitle': 'Matching sellers',
-  'resultBoard.officialFilter.sellerStripSummary':
-    'Sellers ≥ {minCount}: {sellers} sellers ({matched} / {total} items)',
   'resultBoard.officialFilter.sellerStripSummaryShort': '{sellers} sellers · {items} items',
   'resultBoard.officialFilter.sellerStripEmpty': 'No sellers hold ≥ {minCount} matching items',
   'resultBoard.officialFilter.allSellers': 'All ({count})',

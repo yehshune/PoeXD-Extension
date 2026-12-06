@@ -5,29 +5,36 @@
  * - 件數優先（件數 → 總價 → 分頁數 → 靜音賣家名稱），僅 1 位符合賣家時自動展開其分頁操作區。
  * - 每個倉庫分頁各自提供「前往分頁」與「複製搜尋字串」，搭配內嵌挑選物品勾選清單。
  */
-import { computed, shallowRef } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { ChevronDown, ChevronUp, EyeOff, Users, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import BoardTotalAmount from '@/components/sidebar/result-board/BoardTotalAmount.vue';
-import type { StashSection } from '@/components/sidebar/result-board/stash-section';
+import {
+  buildGroupStashRegex,
+  buildSellerStashSections,
+  type StashSection,
+} from '@/components/sidebar/result-board/stash-section';
 import { t } from '@/utils/i18n';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import { MIN_OFFICIAL_SELLER_COUNT } from '@/utils/result-board/board-filter-store';
 import { loadPresetLabel } from '@/utils/result-board/board-load-preset';
-import {
-  projectSellerStashGroups,
-  sumPrices,
-  type SellerSummary,
-} from '@/utils/result-board/board-projection';
-import { buildStashRegex, STASH_SEARCH_MAX_LENGTH } from '@/utils/result-board/stash-regex';
-import { useQuickFilterOverlayContext } from './quick-filter-overlay-context';
+import { sumPrices, type SellerSummary } from '@/utils/result-board/board-projection';
+import { useSellerStripContext } from './quick-filter-overlay-context';
 import OfficialSellerStashRow from './OfficialSellerStashRow.vue';
 
-const overlay = useQuickFilterOverlayContext();
-const { sellerStripView, loadView } = overlay;
+const strip = useSellerStripContext();
+const { sellerStripView, loadView } = strip;
 
 const collapsed = shallowRef(false);
+
+// 換新搜尋時恢復展開，避免前一次搜尋收合後新搜尋看不到賣家帶內容
+watch(
+  () => sellerStripView.value?.searchKey,
+  () => {
+    collapsed.value = false;
+  },
+);
 
 const isSingleAutoExpanded = computed(() => {
   const view = sellerStripView.value;
@@ -55,59 +62,57 @@ function isPicked(entry: BoardEntry): boolean {
   return entry.instantBuyout && view.marks[entry.id] !== 'sold' && !view.unpickedIds.has(entry.id);
 }
 
-function isSellerVisited(seller: SellerSummary): boolean {
-  const view = sellerStripView.value;
-  if (!view) return false;
-  return seller.entries.some((entry) => view.marks[entry.id] === 'visited');
-}
-
-function isSellerAllSold(seller: SellerSummary): boolean {
-  const view = sellerStripView.value;
-  if (!view) return false;
-  return (
-    seller.allSold ||
-    (seller.entries.length > 0 && seller.entries.every((entry) => view.marks[entry.id] === 'sold'))
-  );
-}
-
 function sellerIdentityTitle(seller: SellerSummary): string {
   return seller.character && seller.character !== seller.account
     ? `${seller.character} (${seller.account})`
     : seller.account;
 }
 
+interface SellerChipView {
+  readonly seller: SellerSummary;
+  readonly selected: boolean;
+  readonly visited: boolean;
+  readonly allSold: boolean;
+  readonly identityTitle: string;
+}
+
+/** 預先計算每張賣家晶片的衍生狀態，避免 v-for 模板反覆執行 .some()/.every() */
+const sellerChipViews = computed<readonly SellerChipView[]>(() => {
+  const view = sellerStripView.value;
+  if (!view) return [];
+  return view.sellers.map((seller) => {
+    let visited = false;
+    let allSold = seller.allSold;
+    if (!allSold && seller.entries.length > 0) {
+      allSold = true;
+      for (const entry of seller.entries) {
+        const mark = view.marks[entry.id];
+        if (mark === 'visited') visited = true;
+        if (mark !== 'sold') allSold = false;
+      }
+    } else {
+      visited = seller.entries.some((entry) => view.marks[entry.id] === 'visited');
+    }
+    return {
+      seller,
+      selected: view.selectedSellerAccount === seller.account,
+      visited,
+      allSold,
+      identityTitle: sellerIdentityTitle(seller),
+    };
+  });
+});
+
 const selectedSellerStashSections = computed<StashSection[]>(() => {
   const view = sellerStripView.value;
   const seller = selectedSeller.value;
   if (!view || !seller) return [];
-  const soldIds = new Set<string>();
-  for (const entry of seller.entries) {
-    if (view.marks[entry.id] === 'sold') soldIds.add(entry.id);
-  }
-  return projectSellerStashGroups(seller, view.rates, soldIds).map((group) => {
-    const buyable = group.entries.filter((entry) => entry.instantBuyout && !soldIds.has(entry.id));
-    const picked = buyable.filter((entry) => !view.unpickedIds.has(entry.id));
-    const pickState: boolean | 'indeterminate' =
-      buyable.length === 0 || picked.length === 0
-        ? false
-        : picked.length === buyable.length
-          ? true
-          : 'indeterminate';
-    const pickedIds = new Set(picked.map((entry) => entry.id));
-    const active = group.entries.filter((entry) => !soldIds.has(entry.id));
-    const regex =
-      group.instantBuyoutCount > 0
-        ? buildStashRegex({
-            picked,
-            others: active.filter((entry) => !pickedIds.has(entry.id)),
-            maxLength: STASH_SEARCH_MAX_LENGTH[view.version],
-          })
-        : undefined;
-    return {
-      ...group,
-      pickState,
-      regex,
-    };
+  return buildSellerStashSections({
+    seller,
+    rates: view.rates,
+    marks: view.marks,
+    isPicked,
+    regexForEntries: (entries) => buildGroupStashRegex(entries, view.marks, isPicked, view.version),
   });
 });
 
@@ -146,7 +151,7 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
   const ids = entries
     .filter((entry) => entry.instantBuyout && view.marks[entry.id] !== 'sold')
     .map((entry) => entry.id);
-  overlay.togglePickedGroup(ids);
+  strip.togglePickedGroup(ids);
 }
 </script>
 
@@ -190,7 +195,7 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
             variant="default"
             size="sm"
             data-board-strip-load-more
-            @click="overlay.load(loadView.loadPreset)"
+            @click="strip.load(loadView.loadPreset)"
           >
             {{ loadPresetLabel(loadView.loadPreset) }}
           </Button>
@@ -200,7 +205,7 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
             size="sm"
             class="tabular-nums"
             data-board-strip-lower-min
-            @click="overlay.setOfficialSellerThreshold(MIN_OFFICIAL_SELLER_COUNT)"
+            @click="strip.setOfficialSellerThreshold(MIN_OFFICIAL_SELLER_COUNT)"
           >
             {{ t('resultBoard.filter.minCountShort', { count: MIN_OFFICIAL_SELLER_COUNT }) }}
           </Button>
@@ -214,7 +219,7 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
           size="sm"
           class="h-auto p-0 text-[length:var(--pxd-font-caption)]"
           data-board-strip-show-hidden
-          @click="overlay.showAllSellers()"
+          @click="strip.showAllSellers()"
         >
           {{ t('resultBoard.hidden.restore', { count: sellerStripView.hiddenSellerCount }) }}
         </Button>
@@ -238,27 +243,22 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
       </div>
     </div>
 
-    <!-- 賣家選擇晶片列（件數優先：件數 · 總價 · 分頁數 · 靜音名稱） -->
+    <!-- 賣家選擇晶片列（件數優先；採用原生 Button variant 語意並繼承前景對比） -->
     <template v-if="!collapsed && sellerStripView.sellers.length > 0">
       <div
-        v-if="sellerStripView.sellers.length > 1"
+        v-if="sellerChipViews.length > 1"
         class="flex max-h-[120px] flex-wrap items-center gap-[var(--pxd-space-xs)] overflow-y-auto"
         role="group"
         :aria-label="t('resultBoard.officialFilter.sellerStripTitle')"
         data-board-strip-sellers
       >
         <Button
-          variant="outline"
+          :variant="sellerStripView.selectedSellerAccount === null ? 'secondary' : 'outline'"
           size="sm"
           class="tabular-nums"
-          :class="
-            sellerStripView.selectedSellerAccount === null
-              ? 'border-primary/60 bg-primary/10 text-foreground'
-              : 'text-muted-foreground'
-          "
           :aria-pressed="sellerStripView.selectedSellerAccount === null"
           data-board-strip-seller-all
-          @click="overlay.selectSellerAccount(null)"
+          @click="strip.selectSellerAccount(null)"
         >
           {{
             t('resultBoard.officialFilter.allSellers', { count: sellerStripView.sellers.length })
@@ -266,45 +266,38 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
         </Button>
 
         <Button
-          v-for="seller in sellerStripView.sellers"
-          :key="seller.account"
-          variant="outline"
+          v-for="chip in sellerChipViews"
+          :key="chip.seller.account"
+          :variant="chip.selected ? 'secondary' : 'outline'"
           size="sm"
-          class="max-w-full tabular-nums"
-          :class="[
-            sellerStripView.selectedSellerAccount === seller.account
-              ? 'border-primary/60 bg-primary/10 text-foreground'
-              : '',
-            isSellerAllSold(seller) ? 'opacity-55' : '',
-          ]"
-          :aria-pressed="sellerStripView.selectedSellerAccount === seller.account"
-          :title="sellerIdentityTitle(seller)"
-          :data-board-strip-seller="seller.account"
-          @click="overlay.selectSellerAccount(seller.account)"
+          class="group max-w-full tabular-nums"
+          :class="chip.allSold ? 'opacity-55' : ''"
+          :aria-pressed="chip.selected"
+          :title="chip.identityTitle"
+          :data-board-strip-seller="chip.seller.account"
+          @click="strip.selectSellerAccount(chip.seller.account)"
         >
-          <span class="font-semibold text-foreground">
-            {{ t('resultBoard.seller.countCompact', { count: seller.instantBuyoutCount }) }}
+          <span class="font-semibold">
+            {{ t('resultBoard.seller.countCompact', { count: chip.seller.instantBuyoutCount }) }}
           </span>
-          <span class="text-muted-foreground/50" aria-hidden="true">·</span>
+          <span class="opacity-50" aria-hidden="true">·</span>
           <BoardTotalAmount
-            :total="seller.total"
+            :total="chip.seller.total"
             :currencies="sellerStripView.currencies"
-            class="text-foreground/90"
+            class="opacity-90"
           />
-          <template v-if="seller.stashTabCount > 1">
-            <span class="text-muted-foreground/60" aria-hidden="true">·</span>
-            <span class="text-[length:var(--pxd-font-micro)] text-muted-foreground">
-              {{ t('resultBoard.seller.tabsCompact', { count: seller.stashTabCount }) }}
+          <template v-if="chip.seller.stashTabCount > 1">
+            <span class="opacity-50" aria-hidden="true">·</span>
+            <span class="text-[length:var(--pxd-font-micro)] opacity-75">
+              {{ t('resultBoard.seller.tabsCompact', { count: chip.seller.stashTabCount }) }}
             </span>
           </template>
-          <span class="text-muted-foreground/60" aria-hidden="true">·</span>
-          <span
-            class="max-w-[7.5em] truncate text-[length:var(--pxd-font-micro)] text-muted-foreground"
-          >
-            {{ seller.character ?? seller.account }}
+          <span class="opacity-50" aria-hidden="true">·</span>
+          <span class="max-w-[7.5em] truncate text-[length:var(--pxd-font-micro)] opacity-75">
+            {{ chip.seller.character ?? chip.seller.account }}
           </span>
           <span
-            v-if="isSellerVisited(seller) && !isSellerAllSold(seller)"
+            v-if="chip.visited && !chip.allSold"
             class="size-1.5 shrink-0 rounded-full bg-primary"
             :title="t('resultBoard.mark.visited')"
           />
@@ -313,7 +306,7 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
 
       <!-- 鎖定（或唯一）賣家的倉庫分頁操作區 -->
       <template v-if="selectedSeller">
-        <Separator v-if="sellerStripView.sellers.length > 1" />
+        <Separator v-if="sellerChipViews.length > 1" />
         <div
           class="flex flex-col gap-[var(--pxd-space-xs)]"
           data-board-strip-selected-seller
@@ -366,7 +359,7 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
                 :title="t('resultBoard.action.hideSeller')"
                 :aria-label="t('resultBoard.action.hideSeller')"
                 data-board-strip-hide-seller
-                @click="overlay.hideSeller(selectedSeller.account)"
+                @click="strip.hideSeller(selectedSeller.account)"
               >
                 <EyeOff />
               </Button>
@@ -376,7 +369,7 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
                 size="sm"
                 class="text-muted-foreground"
                 data-board-strip-clear-seller
-                @click="overlay.selectSellerAccount(null)"
+                @click="strip.selectSellerAccount(null)"
               >
                 <X />
                 {{ t('resultBoard.officialFilter.clearSelectedSeller') }}
@@ -397,11 +390,10 @@ function handlePickGroup(entries: readonly BoardEntry[]): void {
               :is-picked="isPicked"
               :travel-states="sellerStripView.travelStates"
               :multi-tab="selectedSellerStashSections.length > 1"
-              @pick="overlay.togglePickedEntry($event)"
+              @pick="strip.togglePickedEntry($event)"
               @pick-group="handlePickGroup"
-              @locate="overlay.locate($event)"
-              @copy-regex="overlay.copyStashRegex($event)"
-              @travel-group="overlay.travelEntries($event)"
+              @locate="strip.locate($event)"
+              @travel-group="strip.travelEntries($event)"
             />
           </div>
         </div>

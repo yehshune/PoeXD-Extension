@@ -1,19 +1,16 @@
 <script setup lang="ts">
 /**
- * 官方結果數列「賣家數量」按鈕開啟的浮動面板：
- * 提供快捷門檻（不限／≥ 2／≥ 3／≥ 5 件）與步進微調，點選即刻直接過濾官方結果列。
+ * 官方結果數列「賣家數量」箭頭開啟的浮動面板：
+ * 提供快捷門檻（≥ 2／≥ 3／≥ 5 件）、步進微調與批次載入，點選即刻直接過濾官方結果列。
  */
 import { X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import ResultBoardLoadControl from '@/components/sidebar/result-board/ResultBoardLoadControl.vue';
-import ResultBoardMinCountStepper from '@/components/sidebar/result-board/ResultBoardMinCountStepper.vue';
+import ResultBoardThresholdControls from '@/components/sidebar/result-board/ResultBoardThresholdControls.vue';
 import { t } from '@/utils/i18n';
-import { MIN_OFFICIAL_SELLER_COUNT } from '@/utils/result-board/board-filter-store';
 import type { BoardLoadPreset } from '@/utils/result-board/board-load-preset';
 import type { BoardLoadView } from './quick-filter-overlay-context';
-
-const QUICK_PRESETS = [2, 3, 5] as const;
 
 const { minCount, sellerCount, matchedCount, totalCount, active, loadView } = defineProps<{
   minCount: number;
@@ -33,10 +30,6 @@ const emit = defineEmits<{
   stopLoading: [];
   close: [];
 }>();
-
-function presetLabel(preset: number): string {
-  return t('resultBoard.filter.minCountShort', { count: preset });
-}
 </script>
 
 <template>
@@ -63,29 +56,11 @@ function presetLabel(preset: number): string {
       </Button>
     </header>
 
-    <div
-      class="flex flex-wrap items-center gap-[var(--pxd-space-xs)]"
-      role="group"
-      data-board-official-seller-presets
-    >
-      <Button
-        v-for="preset in QUICK_PRESETS"
-        :key="preset"
-        :variant="active && minCount === preset ? 'default' : 'outline'"
-        size="sm"
-        class="tabular-nums"
-        :aria-pressed="active && minCount === preset"
-        :data-board-official-seller-preset="String(preset)"
-        @click="emit('update:minCount', preset)"
-      >
-        {{ presetLabel(preset) }}
-      </Button>
-    </div>
-
-    <ResultBoardMinCountStepper
-      :model-value="minCount"
-      :min="MIN_OFFICIAL_SELLER_COUNT"
-      @update:model-value="emit('update:minCount', $event)"
+    <ResultBoardThresholdControls
+      :threshold="minCount"
+      :active="active"
+      preset-attr="data-board-official-seller-preset"
+      @select="emit('update:minCount', $event)"
     />
 
     <p

@@ -16,12 +16,16 @@ import {
   getResultBoardRuntime,
   OFFICIAL_RESULT_CAP,
   type ResultBoardRuntime,
-  type TravelOutcome,
 } from '@/entrypoints/content/logic/result-board-runtime';
 import { useCurrencyRates } from '@/components/sidebar/composables/useCurrencyRates';
 import { useDebouncedRef } from '@/components/sidebar/composables/useDebouncedSearch';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
-import { t, type I18nKey } from '@/utils/i18n';
+import { t } from '@/utils/i18n';
+import {
+  notifyBoardToast,
+  travelBoardEntries,
+  travelBoardEntry,
+} from '@/utils/result-board/board-actions';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import {
   describeMatchedMods,
@@ -56,19 +60,8 @@ import { useTradeModDictionary } from './useTradeModDictionary';
 
 export { DEFAULT_MIN_SELLER_COUNT };
 
-const notify = (key: I18nKey, tone: 'default' | 'success' | 'error' = 'error') =>
-  dispatchPoeEvent('poexd-toast', { message: t(key), tone });
-
 /** 輸入框的字串 → 數值；空白或不是正數時視為沒有設定 */
 export const parseBound = parsePriceBound;
-
-const TRAVEL_FAILURE: Readonly<
-  Record<Exclude<TravelOutcome, 'travelled' | 'in-progress'>, I18nKey>
-> = {
-  unavailable: 'resultBoard.travelUnavailable',
-  busy: 'resultBoard.travelBusy',
-  'refresh-failed': 'resultBoard.travelRefreshFailed',
-};
 
 export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRuntime()) {
   const version = getPoeVersion();
@@ -121,7 +114,6 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     () => filterState.value.itemMinSellerCount >= MIN_OFFICIAL_SELLER_COUNT,
   );
   const sellerThreshold = computed(() => filterState.value.sellerThreshold);
-  const selectedSellerAccount = computed(() => filterState.value.selectedSellerAccount);
   const unpickedIds = computed(() => filterState.value.unpickedIds);
   const loadPreset = computed<BoardLoadPreset>({
     get: () => filterState.value.loadPreset,
@@ -186,7 +178,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
       priceMin: parseBound(priceMinText.value),
       priceMax: parseBound(priceMaxText.value),
       itemMinSellerCount: itemMinSellerCount.value,
-      selectedSellerAccount: selectedSellerAccount.value,
+      selectedSellerAccount: filterState.value.selectedSellerAccount,
       modConditions: modConditions.value,
       modPickerQuery: debouncedModPickerQuery.value,
       modQuickFilter: modQuickFilter.value,
@@ -202,6 +194,8 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   const sortModes = computed(() => projection.value.sortModes);
   const filteredEntries = computed(() => projection.value.filteredEntries);
   const sellers = computed(() => projection.value.sellers);
+  /** 經投影校驗後的有效鎖定賣家（賣家被隱藏或篩掉時自動收斂為 null，避免殘留過期鎖定標籤） */
+  const selectedSellerAccount = computed(() => projection.value.selectedSellerAccount);
   const sellerInstantCounts = computed(() => projection.value.sellerInstantCounts);
   const modOptions = computed(() => projection.value.modOptions);
   const filteredModOptions = computed(() => projection.value.filteredModOptions);
@@ -236,7 +230,6 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     togglePickedId: (id) => runtime.filters.togglePickedId(id),
     togglePickedIds: (ids) => runtime.filters.togglePickedIds(ids),
     clearUnpickedIds: () => runtime.filters.clearUnpickedIds(),
-    notify,
   });
 
   const expansion = useBoardExpansion({
@@ -332,27 +325,15 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   );
 
   const locate = (id: string) => {
-    if (!runtime.locate(id)) notify('resultBoard.locateFailed');
+    if (!runtime.locate(id)) notifyBoardToast('resultBoard.locateFailed');
   };
 
   const travel = async (id: string) => {
-    const outcome = await runtime.travel(id, () => {
-      notify('resultBoard.travelRefreshing', 'default');
-    });
-    if (outcome !== 'travelled' && outcome !== 'in-progress') {
-      notify(TRAVEL_FAILURE[outcome]);
-    }
+    await travelBoardEntry(runtime, id);
   };
 
   const travelEntries = async (groupEntries: readonly BoardEntry[]) => {
-    const target =
-      groupEntries.find(selection.isPicked) ??
-      groupEntries.find((entry) => entry.instantBuyout && state.value.marks[entry.id] !== 'sold');
-    if (!target) {
-      notify('resultBoard.travelUnavailable');
-      return;
-    }
-    await travel(target.id);
+    await travelBoardEntries(runtime, groupEntries, state.value.marks, selection.isPicked);
   };
 
   const travelSeller = async (seller: SellerSummary) => {
@@ -360,7 +341,14 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   };
 
   const pin = (id: string) => {
-    if (!runtime.pin(id)) notify('resultBoard.pinUnavailable');
+    if (!runtime.pin(id)) notifyBoardToast('resultBoard.pinUnavailable');
+  };
+
+  const hideSeller = (account: string) => {
+    runtime.hideSeller(account);
+    if (filterState.value.selectedSellerAccount === account) {
+      runtime.filters.selectSellerAccount(null);
+    }
   };
 
   // 共用篩選條件的跨搜尋重設由 ResultBoardRuntime.handleSearchChange 單一負責；
@@ -409,6 +397,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
 
   onUnmounted(() => {
     if (filterState.value.officialFilterMode === 'sidebar-sync') {
+      runtime.filters.selectSellerAccount(null);
       runtime.filters.setOfficialFilterMode('none');
       runtime.syncOfficialFilter(null);
     }
@@ -483,7 +472,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     travelSeller,
     travelEntries,
     pin,
-    hideSeller: (account: string) => runtime.hideSeller(account),
+    hideSeller,
     showAllSellers: () => runtime.showAllSellers(),
     loadNext: () => runtime.loadNext(),
     loadBatches: (batches: number) => runtime.loadBatches(batches),

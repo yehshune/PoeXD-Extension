@@ -1,5 +1,5 @@
 import { inject, type InjectionKey, type Ref } from 'vue';
-import type { PopoverPlacement } from '@/entrypoints/content/logic/result-board-quick-filter-host';
+import type { PopoverPlacement } from '@/entrypoints/content/logic/result-board-overlay-mount';
 import type {
   QuickFilterKind,
   TravelStateMap,
@@ -63,6 +63,7 @@ export interface OfficialSellerCountPopoverView {
 
 export interface OfficialSellerStripView {
   readonly version: PoeVersion;
+  readonly searchKey: string;
   readonly minCount: number;
   readonly sellers: readonly SellerSummary[];
   readonly selectedSellerAccount: string | null;
@@ -76,13 +77,13 @@ export interface OfficialSellerStripView {
   readonly hiddenSellerCount: number;
 }
 
-export interface QuickFilterOverlayContext {
+/** 浮動篩選面板（二次篩選／賣家門檻調整）專屬的精簡注入契約 */
+export interface QuickFilterPopoverContext {
   readonly openPanel: Readonly<Ref<QuickFilterKind | null>>;
   readonly portal: Readonly<Ref<HTMLElement | null>>;
   readonly placement: Readonly<Ref<PopoverPlacement | null>>;
   readonly secondaryView: Readonly<Ref<OfficialSecondaryPopoverView | null>>;
   readonly sellerView: Readonly<Ref<OfficialSellerCountPopoverView | null>>;
-  readonly sellerStripView: Readonly<Ref<OfficialSellerStripView | null>>;
   readonly loadView: Readonly<Ref<BoardLoadView>>;
   readonly setKeyword: (value: string) => void;
   readonly setPriceMin: (value: string) => void;
@@ -98,29 +99,47 @@ export interface QuickFilterOverlayContext {
   readonly clearMods: () => void;
   readonly resetSecondary: () => void;
   readonly setOfficialSellerThreshold: (value: number) => void;
-  readonly selectSellerAccount: (account: string | null) => void;
-  readonly togglePickedEntry: (entry: BoardEntry) => void;
-  readonly togglePickedGroup: (ids: readonly string[]) => void;
-  readonly locate: (id: string) => void;
-  readonly travelSeller: (seller: SellerSummary) => Promise<void>;
-  readonly travelEntries: (entries: readonly BoardEntry[]) => Promise<void>;
-  readonly hideSeller: (account: string) => void;
-  readonly showAllSellers: () => void;
-  readonly copyStashRegex: (text: string) => Promise<void>;
   readonly load: (preset: BoardLoadPreset) => void;
   readonly selectLoadPreset: (preset: BoardLoadPreset) => void;
   readonly stopLoading: () => void;
   readonly close: () => void;
 }
 
-export const QUICK_FILTER_OVERLAY_KEY: InjectionKey<QuickFilterOverlayContext> = Symbol(
-  'poexd-result-board-quick-filter-overlay',
+/** 官方頁內嵌賣家與倉庫搜尋 Regex 工作帶專屬的精簡注入契約 */
+export interface SellerStripContext {
+  readonly sellerStripView: Readonly<Ref<OfficialSellerStripView | null>>;
+  readonly loadView: Readonly<Ref<BoardLoadView>>;
+  readonly setOfficialSellerThreshold: (value: number) => void;
+  readonly selectSellerAccount: (account: string | null) => void;
+  readonly togglePickedEntry: (entry: BoardEntry) => void;
+  readonly togglePickedGroup: (ids: readonly string[]) => void;
+  readonly locate: (id: string) => void;
+  readonly travelEntries: (entries: readonly BoardEntry[]) => Promise<void>;
+  readonly hideSeller: (account: string) => void;
+  readonly showAllSellers: () => void;
+  readonly load: (preset: BoardLoadPreset) => void;
+}
+
+export const QUICK_FILTER_POPOVER_KEY: InjectionKey<QuickFilterPopoverContext> = Symbol(
+  'poexd-result-board-quick-filter-popover',
 );
 
-export function useQuickFilterOverlayContext(): QuickFilterOverlayContext {
-  const context = inject(QUICK_FILTER_OVERLAY_KEY);
+export const SELLER_STRIP_KEY: InjectionKey<SellerStripContext> = Symbol(
+  'poexd-result-board-seller-strip',
+);
+
+export function useQuickFilterPopoverContext(): QuickFilterPopoverContext {
+  const context = inject(QUICK_FILTER_POPOVER_KEY);
   if (!context) {
-    throw new Error('useQuickFilterOverlayContext requires a quick-filter overlay provider');
+    throw new Error('useQuickFilterPopoverContext requires a quick-filter popover provider');
+  }
+  return context;
+}
+
+export function useSellerStripContext(): SellerStripContext {
+  const context = inject(SELLER_STRIP_KEY);
+  if (!context) {
+    throw new Error('useSellerStripContext requires a seller-strip provider');
   }
   return context;
 }

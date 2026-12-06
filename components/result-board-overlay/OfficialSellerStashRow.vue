@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
  * 官方頁內嵌賣家工作帶中的單一倉庫分頁列：
- * 採細線分隔、件數與狀態清晰對齊，提供「挑選物品」「複製搜尋字串（含本地已複製回饋）」「前往此分頁（官方 API 自動切頁）」連貫動線。
+ * 採細線分隔、件數與狀態清晰對齊，共用 `useStashSectionView` 提供「挑選物品（含漢化）」「複製搜尋字串」「前往分頁」連貫動線。
  */
-import { computed, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue';
+import { shallowRef, useTemplateRef, watch } from 'vue';
 import {
   Check,
   ChevronDown,
@@ -23,16 +23,17 @@ import {
   rarityColour,
   rarityHeaderClass,
 } from '@/components/sidebar/result-board/result-board-format';
-import type { StashSection } from '@/components/sidebar/result-board/stash-section';
+import {
+  useStashSectionView,
+  type StashSection,
+} from '@/components/sidebar/result-board/stash-section';
 import type { TravelStateMap } from '@/entrypoints/content/logic/result-board-runtime';
 import { t } from '@/utils/i18n';
 import { requestResultTranslation } from '@/utils/market-result-translation-request';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type { BoardMark, CurrencyDisplay } from '@/utils/result-board/board-session';
 
-const COPY_FEEDBACK_MS = 1_500;
-
-const { group, currencies, marks, isPicked, travelStates, multiTab } = defineProps<{
+const props = defineProps<{
   group: StashSection;
   currencies: Readonly<Record<string, CurrencyDisplay>>;
   marks: Readonly<Record<string, BoardMark>>;
@@ -46,64 +47,28 @@ const emit = defineEmits<{
   pick: [entry: BoardEntry];
   pickGroup: [entries: readonly BoardEntry[]];
   locate: [id: string];
-  copyRegex: [text: string];
   travelGroup: [entries: readonly BoardEntry[]];
 }>();
 
 const isItemsOpen = shallowRef(false);
 const isRegexOpen = shallowRef(false);
-const copiedKey = shallowRef<string | null>(null);
 const itemsListRef = useTemplateRef<HTMLElement>('itemsList');
-let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
 watch(
-  [itemsListRef, () => group.entries],
+  [itemsListRef, () => props.group.entries],
   ([list]) => {
     if (list) requestResultTranslation(list);
   },
   { flush: 'post' },
 );
 
-onUnmounted(() => {
-  if (copyTimer) clearTimeout(copyTimer);
-});
-
-function handleCopy(text: string, key: string): void {
-  emit('copyRegex', text);
-  copiedKey.value = key;
-  if (copyTimer) clearTimeout(copyTimer);
-  copyTimer = setTimeout(() => {
-    copiedKey.value = null;
-  }, COPY_FEEDBACK_MS);
-}
-
-const parts = computed(() => group.regex?.parts ?? []);
-
-const pickedCount = computed(
-  () =>
-    group.entries.filter(
-      (entry) => entry.instantBuyout && marks[entry.id] !== 'sold' && isPicked(entry),
-    ).length,
-);
-
-const tabBusy = computed(() => group.entries.some((entry) => Boolean(travelStates[entry.id])));
-const tabVisited = computed(() => group.entries.some((entry) => marks[entry.id] === 'visited'));
-
-const warnings = computed(() => {
-  const regex = group.regex;
-  if (!regex) return [];
-  return [
-    regex.ambiguousIds.length > 0
-      ? t('resultBoard.regex.ambiguous', { count: regex.ambiguousIds.length })
-      : '',
-    regex.unpricedIds.length > 0
-      ? t('resultBoard.regex.unpriced', { count: regex.unpricedIds.length })
-      : '',
-    regex.tooLongIds.length > 0
-      ? t('resultBoard.regex.tooLong', { count: regex.tooLongIds.length })
-      : '',
-  ].filter(Boolean);
-});
+const { copiedKey, handleCopy, parts, pickedCount, tabBusy, tabVisited, warnings } =
+  useStashSectionView({
+    group: () => props.group,
+    marks: () => props.marks,
+    isPicked: () => props.isPicked,
+    travelStates: () => props.travelStates,
+  });
 
 function coordsText(entry: BoardEntry): string {
   const stash = entry.stash;

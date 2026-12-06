@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * 賣家展開區的一個倉庫分頁：以細分隔線區分，提供整頁勾選、件數與分頁名、
- * 本地已複製回饋的倉庫搜尋 Regex，以及多頁時的「前往此分頁」按鈕（官方 API 自動切頁）。
+ * 賣家展開區的一個倉庫分頁：以細分隔線區分，共用 `useStashSectionView` 提供整頁勾選、件數與分頁名、
+ * 經剪貼簿結果確認的已複製回饋，以及多頁時的「前往分頁」按鈕（官方 API 自動切頁）。
  */
-import { computed, onUnmounted, ref, shallowRef } from 'vue';
+import { ref } from 'vue';
 import { Check, ChevronDown, Copy, Home, Loader2, TriangleAlert } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -13,9 +13,7 @@ import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type { BoardMark, CurrencyDisplay } from '@/utils/result-board/board-session';
 import ResultBoardItemRow from './ResultBoardItemRow.vue';
-import type { StashSection } from './stash-section';
-
-const COPY_FEEDBACK_MS = 1_500;
+import { useStashSectionView, type StashSection } from './stash-section';
 
 const props = defineProps<{
   group: StashSection;
@@ -35,58 +33,18 @@ const emit = defineEmits<{
   pickGroup: [entries: readonly BoardEntry[]];
   toggle: [id: string];
   locate: [id: string];
-  copyRegex: [text: string];
   travelGroup: [entries: readonly BoardEntry[]];
 }>();
 
 const isRegexOpen = ref(false);
-const copiedKey = shallowRef<string | null>(null);
-let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
-onUnmounted(() => {
-  if (copyTimer) clearTimeout(copyTimer);
-});
-
-function handleCopy(text: string, key: string): void {
-  emit('copyRegex', text);
-  copiedKey.value = key;
-  if (copyTimer) clearTimeout(copyTimer);
-  copyTimer = setTimeout(() => {
-    copiedKey.value = null;
-  }, COPY_FEEDBACK_MS);
-}
-
-const parts = computed(() => props.group.regex?.parts ?? []);
-
-const pickedCount = computed(
-  () =>
-    props.group.entries.filter(
-      (entry) => entry.instantBuyout && props.marks[entry.id] !== 'sold' && props.isPicked(entry),
-    ).length,
-);
-
-const tabBusy = computed(() =>
-  props.group.entries.some((entry) => Boolean(props.travelStates[entry.id])),
-);
-const tabVisited = computed(() =>
-  props.group.entries.some((entry) => props.marks[entry.id] === 'visited'),
-);
-
-const warnings = computed(() => {
-  const regex = props.group.regex;
-  if (!regex) return [];
-  return [
-    regex.ambiguousIds.length > 0
-      ? t('resultBoard.regex.ambiguous', { count: regex.ambiguousIds.length })
-      : '',
-    regex.unpricedIds.length > 0
-      ? t('resultBoard.regex.unpriced', { count: regex.unpricedIds.length })
-      : '',
-    regex.tooLongIds.length > 0
-      ? t('resultBoard.regex.tooLong', { count: regex.tooLongIds.length })
-      : '',
-  ].filter(Boolean);
-});
+const { copiedKey, handleCopy, parts, pickedCount, tabBusy, tabVisited, warnings } =
+  useStashSectionView({
+    group: () => props.group,
+    marks: () => props.marks,
+    isPicked: () => props.isPicked,
+    travelStates: () => props.travelStates,
+  });
 </script>
 
 <template>

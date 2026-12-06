@@ -1787,8 +1787,6 @@ export const ZH_TW_MESSAGES = {
     '一鍵開關賣家數量篩選（篩選同一賣家至少持有 N 件可直購）',
   'resultBoard.officialFilter.sellerCountMenuTitle': '調整賣家數量門檻與載入筆數',
   'resultBoard.officialFilter.sellerStripTitle': '符合條件的賣家',
-  'resultBoard.officialFilter.sellerStripSummary':
-    '賣家 ≥ {minCount}：符合 {sellers} 位賣家（{matched} / {total} 筆）',
   'resultBoard.officialFilter.sellerStripSummaryShort': '{sellers} 位賣家 · 共 {items} 件',
   'resultBoard.officialFilter.sellerStripEmpty': '目前沒有賣家符合 ≥ {minCount} 件',
   'resultBoard.officialFilter.allSellers': '全部 ({count})',

@@ -10,17 +10,13 @@ import { t } from '@/utils/i18n';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
-import {
-  projectSellerStashGroups,
-  type PriceTotal,
-  type SellerSummary,
-} from '@/utils/result-board/board-projection';
+import type { PriceTotal, SellerSummary } from '@/utils/result-board/board-projection';
 import type { BoardMark, CurrencyDisplay } from '@/utils/result-board/board-session';
 import type { StashRegexResult } from '@/utils/result-board/stash-regex';
 import BoardCurrencyAmount from './BoardCurrencyAmount.vue';
 import BoardTotalAmount from './BoardTotalAmount.vue';
 import ResultBoardStashGroup from './ResultBoardStashGroup.vue';
-import type { StashSection } from './stash-section';
+import { buildSellerStashSections, type StashSection } from './stash-section';
 import { formatAmount } from './result-board-format';
 
 const props = defineProps<{
@@ -47,40 +43,21 @@ const emit = defineEmits<{
   pickGroup: [entries: readonly BoardEntry[]];
   toggle: [id: string];
   locate: [id: string];
-  copyRegex: [text: string];
 }>();
 
 function toggleOpen(): void {
   open.value = !open.value;
 }
 
-const soldIds = computed(() => {
-  const ids = new Set<string>();
-  for (const entry of props.seller.entries) {
-    if (props.marks[entry.id] === 'sold') ids.add(entry.id);
-  }
-  return ids;
-});
-
 /** 展開後按需依價格由低到高（無法比較時維持官方順序）並依倉庫分頁分區，已售出沉底 */
 const stashSections = computed<StashSection[]>(() => {
   if (!open.value) return [];
-  return projectSellerStashGroups(props.seller, props.rates, soldIds.value).map((group) => {
-    const buyable = group.entries.filter(
-      (entry) => entry.instantBuyout && !soldIds.value.has(entry.id),
-    );
-    const pickedCount = buyable.filter((entry) => props.isPicked(entry)).length;
-    const pickState: boolean | 'indeterminate' =
-      buyable.length === 0 || pickedCount === 0
-        ? false
-        : pickedCount === buyable.length
-          ? true
-          : 'indeterminate';
-    return {
-      ...group,
-      pickState,
-      regex: group.instantBuyoutCount > 0 ? props.stashRegexFor(group.entries) : undefined,
-    };
+  return buildSellerStashSections({
+    seller: props.seller,
+    rates: props.rates,
+    marks: props.marks,
+    isPicked: props.isPicked,
+    regexForEntries: props.stashRegexFor,
   });
 });
 
@@ -232,8 +209,8 @@ const allSold = computed(
               />
             </template>
           </span>
-          <template v-for="part in extraMeta" :key="part">
-            <span v-if="seller.priceRange" aria-hidden="true">·</span>
+          <template v-for="(part, index) in extraMeta" :key="part">
+            <span v-if="index > 0 || seller.priceRange" aria-hidden="true">·</span>
             <span class="shrink-0 tabular-nums">{{ part }}</span>
           </template>
           <span v-if="seller.priceRange || extraMeta.length > 0" aria-hidden="true">·</span>
@@ -306,7 +283,6 @@ const allSold = computed(
         @pick-group="emit('pickGroup', $event)"
         @toggle="emit('toggle', $event)"
         @locate="emit('locate', $event)"
-        @copy-regex="emit('copyRegex', $event)"
         @travel-group="emit('travelGroup', $event)"
       />
     </div>

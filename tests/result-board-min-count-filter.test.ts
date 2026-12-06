@@ -42,27 +42,29 @@ describe('ResultBoardMinCountFilter', () => {
 
   it('renders inactive split button with remembered threshold and emits toggle on left click', async () => {
     const onToggle = vi.fn();
-    const { split, toggle } = await mountWith({
+    const { toggle, menu } = await mountWith({
       active: false,
       threshold: DEFAULT_MIN_SELLER_COUNT,
       onToggle,
     });
     expect(toggle.textContent?.trim()).toBe(`賣家 ≥ ${DEFAULT_MIN_SELLER_COUNT}`);
     expect(toggle.getAttribute('aria-pressed')).toBe('false');
-    expect(split.className).not.toContain('bg-primary');
+    expect(toggle.className).not.toContain('bg-primary');
+    expect(menu.className).not.toContain('bg-primary');
     toggle.click();
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
 
   it('highlights split button when active and enforces minimum threshold 2 in popover', async () => {
     const onSelectThreshold = vi.fn();
-    const { split, toggle, menu } = await mountWith({
+    const { toggle, menu } = await mountWith({
       active: true,
       threshold: DEFAULT_MIN_SELLER_COUNT,
       onSelectThreshold,
     });
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
-    expect(split.className).toContain('bg-primary');
+    expect(toggle.className).toContain('bg-primary');
+    expect(menu.className).toContain('bg-primary');
 
     menu.click();
     await nextTick();

@@ -277,7 +277,7 @@ const activeBoardFilterLabels = computed(() => {
           : `~${max}`;
     labels.push(t('common.filterTag.price', { range }));
   }
-  if (!isSellerMode.value && hasMixedInstantBuyout.value && instantOnly.value) {
+  if (hasMixedInstantBuyout.value && instantOnly.value) {
     labels.push(t('resultBoard.filter.instantOnly'));
   }
   if (hasSoldEntries.value && hideSold.value) {
@@ -304,6 +304,7 @@ const isOnlySellerFilterActive = computed(() => {
     (conversionAvailable.value &&
       (parseBound(priceMinText.value) !== undefined ||
         parseBound(priceMaxText.value) !== undefined)) ||
+    (hasMixedInstantBuyout.value && instantOnly.value) ||
     (hasSoldEntries.value && hideSold.value) ||
     state.value.hiddenAccounts.size > 0 ||
     Boolean(selectedSellerAccount.value);
@@ -572,7 +573,7 @@ function resetAllFilters(): void {
           v-if="
             priceRangeText ||
             (isSellerMode && selectedSellerAccount) ||
-            (!isSellerMode && hasMixedInstantBuyout) ||
+            hasMixedInstantBuyout ||
             hasSoldEntries
           "
           class="flex flex-wrap items-center gap-[var(--pxd-space-sm)]"
@@ -602,7 +603,7 @@ function resetAllFilters(): void {
             </button>
           </span>
           <label
-            v-if="!isSellerMode && hasMixedInstantBuyout"
+            v-if="hasMixedInstantBuyout"
             class="flex items-center gap-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] cursor-pointer select-none"
           >
             <Checkbox v-model="instantOnly" data-board-instant-only />
@@ -759,7 +760,6 @@ function resetAllFilters(): void {
             @update:expanded="board.toggleSellerExpanded(seller.account)"
             @toggle="board.toggleExpanded"
             @locate="board.locate"
-            @copy-regex="board.copyStashRegex"
           />
         </ul>
       </template>

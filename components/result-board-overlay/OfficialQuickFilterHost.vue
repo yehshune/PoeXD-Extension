@@ -8,9 +8,9 @@ import { computed } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import OfficialSecondaryFilterPopover from './OfficialSecondaryFilterPopover.vue';
 import OfficialSellerCountPopover from './OfficialSellerCountPopover.vue';
-import { useQuickFilterOverlayContext } from './quick-filter-overlay-context';
+import { useQuickFilterPopoverContext } from './quick-filter-overlay-context';
 
-const overlay = useQuickFilterOverlayContext();
+const overlay = useQuickFilterPopoverContext();
 const { openPanel, portal, placement, secondaryView, sellerView, loadView } = overlay;
 
 const wrapperStyle = computed(() => {

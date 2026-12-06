@@ -1,6 +1,6 @@
 import { computed, type Ref } from 'vue';
-import type { I18nKey } from '@/utils/i18n';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
+import { copyBoardStashRegex } from '@/utils/result-board/board-actions';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import {
   sumPrices,
@@ -8,12 +8,9 @@ import {
   type SellerSummary,
 } from '@/utils/result-board/board-projection';
 import type { BoardMark } from '@/utils/result-board/board-session';
-import {
-  buildStashRegex,
-  STASH_SEARCH_MAX_LENGTH,
-  type StashRegexResult,
-} from '@/utils/result-board/stash-regex';
+import type { StashRegexResult } from '@/utils/result-board/stash-regex';
 import type { PoeVersion } from '@/utils/trade-context';
+import { buildGroupStashRegex } from './stash-section';
 
 export interface SellerPickState {
   readonly pickedEntries: readonly BoardEntry[];
@@ -29,7 +26,6 @@ export interface UseBoardSelectionOptions {
   togglePickedId: (id: string) => void;
   togglePickedIds: (ids: readonly string[]) => void;
   clearUnpickedIds: () => void;
-  notify: (key: I18nKey, tone?: 'default' | 'success' | 'error') => void;
 }
 
 /**
@@ -44,7 +40,6 @@ export function useBoardSelection({
   togglePickedId,
   togglePickedIds,
   clearUnpickedIds,
-  notify,
 }: UseBoardSelectionOptions) {
   const isPicked = (entry: BoardEntry): boolean =>
     entry.instantBuyout && marks.value[entry.id] !== 'sold' && !unpickedIds.value.has(entry.id);
@@ -78,31 +73,9 @@ export function useBoardSelection({
     return map;
   });
 
-  function firstPickedOf(seller: SellerSummary): BoardEntry | undefined {
-    const cached = sellerPickStateByAccount.value.get(seller.account);
-    if (cached) return cached.pickedEntries[0];
-    return seller.entries.find(isPicked);
-  }
-
   /** 勾選物品的倉庫搜尋 regex；排除已售出，只和同一群組其他未售出的已載入結果區分 */
   function stashRegexForEntries(groupEntries: readonly BoardEntry[]): StashRegexResult {
-    const active = groupEntries.filter((entry) => marks.value[entry.id] !== 'sold');
-    const picked = active.filter(isPicked);
-    const pickedIds = new Set(picked.map((entry) => entry.id));
-    return buildStashRegex({
-      picked,
-      others: active.filter((entry) => !pickedIds.has(entry.id)),
-      maxLength: STASH_SEARCH_MAX_LENGTH[version],
-    });
-  }
-
-  async function copyStashRegex(text: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(text);
-      notify('resultBoard.regex.copied', 'success');
-    } catch {
-      notify('resultBoard.regex.copyFailed');
-    }
+    return buildGroupStashRegex(groupEntries, marks.value, isPicked, version);
   }
 
   function resetSelection(): void {
@@ -114,9 +87,8 @@ export function useBoardSelection({
     togglePicked,
     toggleGroupPicked,
     sellerPickStateByAccount,
-    firstPickedOf,
     stashRegexForEntries,
-    copyStashRegex,
+    copyStashRegex: copyBoardStashRegex,
     resetSelection,
   };
 }

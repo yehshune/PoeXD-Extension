@@ -1,8 +1,7 @@
 /**
- * 官方結果數列快速篩選按鈕（二次篩選／賣家數量）的浮動面板宿主：
- * - 以 WXT Shadow DOM 掛載，與側邊欄共用樣式表、主題與縮放 token（見 `shadow-host-style.ts`）。
- * - 直接讀寫 `ResultBoardRuntime.filters`，即使側邊欄從未開啟也能即時以 CSS 過濾官方結果列。
- * - 開啟側邊欄「搜尋結果看板」時兩邊狀態自動同步。
+ * 官方結果數列快速篩選按鈕（二次篩選／賣家數量）與內嵌賣家帶的狀態協調宿主：
+ * - 透過 `result-board-overlay-mount.ts` 以雙獨立 Shadow DOM 掛載（浮動面板與內嵌賣家帶各自注入精簡 Context）。
+ * - 直接讀寫 `ResultBoardRuntime.filters`，即使側邊欄從未開啟也能即時以 CSS 過濾官方結果列並同步側邊欄。
  */
 import {
   computed,
@@ -12,29 +11,28 @@ import {
   shallowReadonly,
   shallowRef,
   watch,
-  type App,
   type ComputedRef,
 } from 'vue';
 import OfficialQuickFilterHost from '@/components/result-board-overlay/OfficialQuickFilterHost.vue';
 import OfficialSellerStrip from '@/components/result-board-overlay/OfficialSellerStrip.vue';
 import {
-  QUICK_FILTER_OVERLAY_KEY,
+  QUICK_FILTER_POPOVER_KEY,
+  SELLER_STRIP_KEY,
   type BoardLoadView,
   type OfficialSecondaryPopoverView,
   type OfficialSellerCountPopoverView,
   type OfficialSellerStripView,
-  type QuickFilterOverlayContext,
+  type QuickFilterPopoverContext,
+  type SellerStripContext,
 } from '@/components/result-board-overlay/quick-filter-overlay-context';
 import { useCurrencyRates } from '@/components/sidebar/composables/useCurrencyRates';
 import { useDebouncedRef } from '@/components/sidebar/composables/useDebouncedSearch';
 import { currencyDisplayOf } from '@/components/sidebar/result-board/result-board-format';
 import { useTradeModDictionary } from '@/components/sidebar/result-board/useTradeModDictionary';
-import { applyThemeToHost, type ThemeOverridesInput } from '@/lib/theme/theme-runtime';
-import { DEFAULT_THEME_ID } from '@/lib/theme/theme-contract';
-import { LAYOUT_TOKENS, scaleGeometryPx, syncUiRuntimeTokens } from '@/lib/tokens';
-import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
-import { t, type I18nKey } from '@/utils/i18n';
+import { LAYOUT_TOKENS, scaleGeometryPx } from '@/lib/tokens';
+import { listenPoeEvent } from '@/utils/event-contracts';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
+import { notifyBoardToast, travelBoardEntries } from '@/utils/result-board/board-actions';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import {
   countActiveSecondaryFilters,
@@ -54,38 +52,47 @@ import {
   type BoardModQuickFilter,
   type BoardModTierCap,
   type BoardViewProjection,
-  type SellerSummary,
 } from '@/utils/result-board/board-projection';
 import {
   buildBoardEntrySearchLines,
   resolveBoardLeague,
 } from '@/utils/result-board/board-search-context';
-import {
-  readSidebarViewportInsets,
-  type SidebarViewportInsets,
-} from '@/utils/sidebar-viewport-insets';
+import { readSidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
 import { isSimilarBatchActive, subscribeSimilarBatchActive } from '@/utils/similar-search-ids';
 import { createVersionedStorageKeys } from '@/utils/storage-contracts';
 import type { PoeVersion } from '@/utils/trade-context';
 import { loadTradeDictionaries, translateStatLines } from '@/utils/trade-stat-dictionary';
 import { fetchCurrencyRates } from './result-enhancement-host-port';
 import {
+  FLOATING_HOST_CSS,
+  INLINE_STRIP_HOST_CSS,
+  RESULT_BOARD_QUICK_FILTER_HOST_TAG,
+  RESULT_BOARD_SELLER_STRIP_HOST_TAG,
+  applyOverlayAppearance,
+  computePopoverPlacement,
+  initializeOverlayContainer,
+  mountShadowOverlay,
+  readAnchorRectFromElement,
+  syncInlineStripHostAnchor,
+  type MountedOverlay,
+  type PopoverAnchorRect,
+  type PopoverPlacement,
+  type ResultBoardQuickFilterAppearance,
+} from './result-board-overlay-mount';
+import {
   OFFICIAL_RESULT_CAP,
   type QuickFilterKind,
   type ResultBoardRuntime,
-  type TravelOutcome,
 } from './result-board-runtime';
-import { appendShadowHostStyle } from './shadow-host-style';
 
-export const RESULT_BOARD_QUICK_FILTER_HOST_TAG = 'poexd-result-board-quick-filter';
-export const RESULT_BOARD_SELLER_STRIP_HOST_TAG = 'poexd-result-board-seller-strip';
-
-export interface ResultBoardQuickFilterAppearance {
-  theme?: unknown;
-  themeCustomOverrides?: unknown;
-  fontSizeScale?: number;
-  densityScale?: number;
-}
+export {
+  RESULT_BOARD_QUICK_FILTER_HOST_TAG,
+  RESULT_BOARD_SELLER_STRIP_HOST_TAG,
+  computePopoverPlacement,
+  type PopoverAnchorRect,
+  type PopoverPlacement,
+  type ResultBoardQuickFilterAppearance,
+};
 
 export interface ResultBoardQuickFilterHost {
   syncAppearance(appearance: ResultBoardQuickFilterAppearance): void;
@@ -93,87 +100,9 @@ export interface ResultBoardQuickFilterHost {
   dispose(): void;
 }
 
-export interface PopoverAnchorRect {
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-}
-
-export interface PopoverPlacement {
-  left: number;
-  top: number;
-  maxHeight: number;
-}
-
-const GAP_PX = 6;
-const MARGIN_PX = 8;
-const MIN_POPOVER_HEIGHT_PX = 180;
 /** 非 direct 模式共用常數 sentinel，避免 watch getter 每次配置新物件重複觸發 clearOfficialFilterDom */
 const OFFICIAL_SYNC_NONE = { mode: 'none' } as const;
 const OFFICIAL_SYNC_SIDEBAR = { mode: 'sidebar-sync' } as const;
-
-const HOST_CSS = `
-  :host {
-    display: block !important;
-    position: fixed !important;
-    top: 0 !important;
-    left: 0 !important;
-    width: 0 !important;
-    height: 0 !important;
-    overflow: visible !important;
-    pointer-events: none !important;
-    /* 高於側邊欄（2147483645）、低於全域 Toast（2147483647） */
-    z-index: 2147483646 !important;
-  }
-`;
-
-const INLINE_STRIP_HOST_CSS = `
-  :host {
-    display: block !important;
-    position: relative !important;
-    width: 100% !important;
-    margin: 6px 0 !important;
-    box-sizing: border-box !important;
-  }
-  :host([hidden]) {
-    display: none !important;
-  }
-`;
-
-const TRAVEL_FAILURE: Readonly<
-  Record<Exclude<TravelOutcome, 'travelled' | 'in-progress'>, I18nKey>
-> = {
-  unavailable: 'resultBoard.travelUnavailable',
-  busy: 'resultBoard.travelBusy',
-  'refresh-failed': 'resultBoard.travelRefreshFailed',
-};
-
-const notify = (key: I18nKey, tone: 'default' | 'success' | 'error' = 'error') =>
-  dispatchPoeEvent('poexd-toast', { message: t(key), tone });
-
-/** 計算浮動篩選面板貼齊觸發按鈕下緣右對齊的位置，並夾限於視窗與側邊欄安全區域內 */
-export function computePopoverPlacement(
-  anchorRect: PopoverAnchorRect,
-  viewport: { width: number; height: number },
-  panelWidth: number,
-  sidebarInsets: SidebarViewportInsets = { left: 0, right: 0 },
-): PopoverPlacement {
-  const minLeft = sidebarInsets.left + MARGIN_PX;
-  const maxRight = Math.max(minLeft + panelWidth, viewport.width - sidebarInsets.right - MARGIN_PX);
-  const preferredLeft = anchorRect.right - panelWidth;
-  const left = Math.max(minLeft, Math.min(preferredLeft, maxRight - panelWidth));
-  const maxTop = Math.max(MARGIN_PX, viewport.height - MIN_POPOVER_HEIGHT_PX - MARGIN_PX);
-  const top = Math.max(MARGIN_PX, Math.min(anchorRect.bottom + GAP_PX, maxTop));
-  const maxHeight = Math.max(MIN_POPOVER_HEIGHT_PX, viewport.height - top - MARGIN_PX);
-  return { left, top, maxHeight };
-}
-
-interface MountedOverlay {
-  app: App;
-  host: HTMLElement;
-  remove(): void;
-}
 
 export interface MountResultBoardQuickFilterHostInput {
   ctx?: unknown;
@@ -257,19 +186,10 @@ export function mountResultBoardQuickFilterHost(
     kind: QuickFilterKind,
     fallbackEl?: HTMLElement | null,
   ): PopoverAnchorRect {
-    const el = fallbackEl ?? runtime.getQuickFilterButton(kind);
-    if (el) {
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 0 || rect.height > 0 || rect.bottom > 0 || rect.right > 0) {
-        return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
-      }
-    }
-    return {
-      left: viewport.value.width - 200,
-      right: viewport.value.width - 16,
-      top: 48,
-      bottom: 80,
-    };
+    return readAnchorRectFromElement(
+      fallbackEl ?? runtime.getQuickFilterButton(kind),
+      viewport.value.width,
+    );
   }
 
   function refreshAnchorRect(): void {
@@ -337,42 +257,15 @@ export function mountResultBoardQuickFilterHost(
   const extraSearchLines = (entry: Parameters<typeof buildBoardEntrySearchLines>[0]) =>
     buildBoardEntrySearchLines(entry, runtime, version);
 
-  const applyAppearanceTo = (hostEl: HTMLElement | undefined) => {
-    if (!hostEl) return;
-    applyThemeToHost(
-      hostEl,
-      appearance.theme ?? DEFAULT_THEME_ID,
-      appearance.themeCustomOverrides as ThemeOverridesInput,
-    );
-    syncUiRuntimeTokens(hostEl, {
-      scale: scale.value,
-      density: appearance.densityScale ?? 1,
-    });
-  };
-
   const applyAppearance = () => {
     scale.value = appearance.fontSizeScale ?? 1;
-    applyAppearanceTo(mounted?.host);
-    applyAppearanceTo(mountedStrip?.host);
+    applyOverlayAppearance(mounted?.host, appearance, scale.value);
+    applyOverlayAppearance(mountedStrip?.host, appearance, scale.value);
   };
 
-  function syncInlineStripAnchor(visible: boolean): void {
-    const hostEl = mountedStrip?.host;
-    if (!hostEl) return;
-    hostEl.hidden = !visible;
-    if (!visible) return;
-    const banner = doc.querySelector('.poexd-board-sync-banner');
-    const rowTotal = doc.querySelector('.row.row-total');
-    const resultset = doc.querySelector('.resultset');
-    const anchor = banner ?? rowTotal;
-    if (anchor?.parentNode) {
-      if (hostEl.previousElementSibling !== anchor) anchor.after(hostEl);
-      return;
-    }
-    if (resultset?.parentNode && hostEl.nextElementSibling !== resultset) {
-      resultset.before(hostEl);
-    }
-  }
+  const syncInlineStripAnchor = (visible: boolean) => {
+    syncInlineStripHostAnchor(doc, mountedStrip?.host, visible);
+  };
 
   let ensureRates!: () => Promise<void>;
   let ensureModDictionary!: () => void;
@@ -441,7 +334,6 @@ export function mountResultBoardQuickFilterHost(
 
     const activeSecondaryCount = computed(() => {
       const filters = filterState.value;
-      // 浮層未開啟且官方未啟用篩選時，徽章固定為 0，直接短路避免掃描條目能力
       if (openPanel.value === null && filters.officialFilterMode === 'none') {
         return 0;
       }
@@ -523,7 +415,9 @@ export function mountResultBoardQuickFilterHost(
         minCount: filterState.value.sellerThreshold,
         active: sellerFilterActive.value,
         sellerCount: sellerFilterActive.value ? proj.itemSellers.length : matchingSellerCount.value,
-        matchedCount: proj.filteredEntries.length,
+        matchedCount: sellerFilterActive.value
+          ? proj.qualifyingSellerItemCount
+          : proj.filteredEntries.length,
         totalCount: sessionState.value.ledger.entries.length,
       };
     });
@@ -534,16 +428,12 @@ export function mountResultBoardQuickFilterHost(
       if (!proj) return null;
       const filters = filterState.value;
       const state = sessionState.value;
-      const validSelected =
-        filters.selectedSellerAccount &&
-        proj.itemSellers.some((seller) => seller.account === filters.selectedSellerAccount)
-          ? filters.selectedSellerAccount
-          : null;
       return {
         version,
+        searchKey: `${state.searchId}:${state.startedAt}`,
         minCount: filters.itemMinSellerCount,
         sellers: proj.itemSellers,
-        selectedSellerAccount: validSelected,
+        selectedSellerAccount: proj.selectedSellerAccount,
         matchedCount: proj.filteredEntries.length,
         totalCount: state.ledger.entries.length,
         rates: rates.value,
@@ -621,13 +511,11 @@ export function mountResultBoardQuickFilterHost(
           return;
         }
         if (next.mode === 'sidebar-sync') {
-          // 側邊欄手動同步由 ResultBoardPane 自行管理生命週期，賣家帶仍可跟隨顯示
           syncInlineStripAnchor(sellerStripView.value !== null);
           return;
         }
         if (!next.proj) return;
         if (!next.proj.hasActiveFilters) {
-          // 關鍵字仍在防抖等待期間時不可提前退回 none，避免打字到一半失去 direct 模式
           if (next.hasPendingKeyword) return;
           runtime.filters.setOfficialFilterMode('none');
           runtime.syncOfficialFilter(null);
@@ -714,24 +602,12 @@ export function mountResultBoardQuickFilterHost(
   async function travelEntries(entries: readonly BoardEntry[]): Promise<void> {
     const marks = sessionState.value.marks;
     const unpicked = filterState.value.unpickedIds;
-    const target =
-      entries.find(
-        (entry) => entry.instantBuyout && marks[entry.id] !== 'sold' && !unpicked.has(entry.id),
-      ) ?? entries.find((entry) => entry.instantBuyout && marks[entry.id] !== 'sold');
-    if (!target) {
-      notify('resultBoard.travelUnavailable');
-      return;
-    }
-    const outcome = await runtime.travel(target.id, () => {
-      notify('resultBoard.travelRefreshing', 'default');
-    });
-    if (outcome !== 'travelled' && outcome !== 'in-progress') {
-      notify(TRAVEL_FAILURE[outcome]);
-    }
-  }
-
-  async function travelSeller(seller: SellerSummary): Promise<void> {
-    await travelEntries(seller.entries);
+    await travelBoardEntries(
+      runtime,
+      entries,
+      marks,
+      (entry) => entry.instantBuyout && marks[entry.id] !== 'sold' && !unpicked.has(entry.id),
+    );
   }
 
   function hideSeller(account: string): void {
@@ -741,26 +617,16 @@ export function mountResultBoardQuickFilterHost(
     }
   }
 
-  async function copyStashRegex(text: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(text);
-      notify('resultBoard.regex.copied', 'success');
-    } catch {
-      notify('resultBoard.regex.copyFailed');
-    }
-  }
-
   function locateEntry(id: string): void {
-    if (!runtime.locate(id)) notify('resultBoard.locateFailed');
+    if (!runtime.locate(id)) notifyBoardToast('resultBoard.locateFailed');
   }
 
-  const overlayContext: QuickFilterOverlayContext = {
+  const popoverContext: QuickFilterPopoverContext = {
     openPanel: readonly(openPanel),
     portal: shallowReadonly(portal),
     placement,
     secondaryView,
     sellerView,
-    sellerStripView,
     loadView,
     setKeyword: (value: string) => runtime.filters.setKeyword(value, 'official'),
     setPriceMin: (value: string) => runtime.filters.setPriceMinText(value, 'official'),
@@ -778,6 +644,17 @@ export function mountResultBoardQuickFilterHost(
     resetSecondary: () => runtime.filters.resetSecondaryFilters(),
     setOfficialSellerThreshold: (value: number) =>
       runtime.filters.setOfficialSellerThreshold(value),
+    load: triggerLoad,
+    selectLoadPreset,
+    stopLoading: () => runtime.stopLoading(),
+    close,
+  };
+
+  const sellerStripContext: SellerStripContext = {
+    sellerStripView,
+    loadView,
+    setOfficialSellerThreshold: (value: number) =>
+      runtime.filters.setOfficialSellerThreshold(value),
     selectSellerAccount: (account: string | null) => runtime.filters.selectSellerAccount(account),
     togglePickedEntry: (entry: BoardEntry) => {
       if (!entry.instantBuyout || sessionState.value.marks[entry.id] === 'sold') return;
@@ -785,41 +662,10 @@ export function mountResultBoardQuickFilterHost(
     },
     togglePickedGroup: (ids: readonly string[]) => runtime.filters.togglePickedIds(ids),
     locate: locateEntry,
-    travelSeller,
     travelEntries,
     hideSeller,
     showAllSellers: () => runtime.showAllSellers(),
-    copyStashRegex,
     load: triggerLoad,
-    selectLoadPreset,
-    stopLoading: () => runtime.stopLoading(),
-    close,
-  };
-
-  const onMount = (container: HTMLElement, shadow: ShadowRoot, host: HTMLElement) => {
-    appendShadowHostStyle(shadow, HOST_CSS);
-    container.style.fontFamily = "'Microsoft JhengHei', '微軟正黑體', sans-serif";
-    container.style.fontSize = 'var(--pxd-font-secondary)';
-    container.style.color = 'var(--foreground)';
-    const portalTarget = doc.createElement('div');
-    shadow.appendChild(portalTarget);
-    portal.value = portalTarget;
-    const app = createApp(OfficialQuickFilterHost);
-    app.provide(QUICK_FILTER_OVERLAY_KEY, overlayContext);
-    app.mount(container);
-    return { app, host };
-  };
-
-  const onMountStrip = (container: HTMLElement, shadow: ShadowRoot, host: HTMLElement) => {
-    appendShadowHostStyle(shadow, INLINE_STRIP_HOST_CSS);
-    container.style.fontFamily = "'Microsoft JhengHei', '微軟正黑體', sans-serif";
-    container.style.fontSize = 'var(--pxd-font-secondary)';
-    container.style.color = 'var(--foreground)';
-    host.hidden = sellerStripView.value === null;
-    const app = createApp(OfficialSellerStrip);
-    app.provide(QUICK_FILTER_OVERLAY_KEY, overlayContext);
-    app.mount(container);
-    return { app, host };
   };
 
   const stopSession = runtime.session.subscribe((next) => {
@@ -852,7 +698,21 @@ export function mountResultBoardQuickFilterHost(
     syncInlineStripAnchor(!active && sellerStripView.value !== null);
   });
 
-  void mountOverlay(input.ctx, doc, RESULT_BOARD_QUICK_FILTER_HOST_TAG, onMount).then((overlay) => {
+  void mountShadowOverlay(
+    input.ctx,
+    doc,
+    RESULT_BOARD_QUICK_FILTER_HOST_TAG,
+    (container, shadow, host) => {
+      initializeOverlayContainer(container, shadow, FLOATING_HOST_CSS);
+      const portalTarget = doc.createElement('div');
+      shadow.appendChild(portalTarget);
+      portal.value = portalTarget;
+      const app = createApp(OfficialQuickFilterHost);
+      app.provide(QUICK_FILTER_POPOVER_KEY, popoverContext);
+      app.mount(container);
+      return { app, host };
+    },
+  ).then((overlay) => {
     if (disposed) {
       overlay?.remove();
       return;
@@ -861,17 +721,27 @@ export function mountResultBoardQuickFilterHost(
     applyAppearance();
   });
 
-  void mountOverlay(input.ctx, doc, RESULT_BOARD_SELLER_STRIP_HOST_TAG, onMountStrip).then(
-    (strip) => {
-      if (disposed) {
-        strip?.remove();
-        return;
-      }
-      mountedStrip = strip;
-      applyAppearance();
-      syncInlineStripAnchor(sellerStripView.value !== null);
+  void mountShadowOverlay(
+    input.ctx,
+    doc,
+    RESULT_BOARD_SELLER_STRIP_HOST_TAG,
+    (container, shadow, host) => {
+      initializeOverlayContainer(container, shadow, INLINE_STRIP_HOST_CSS);
+      host.hidden = sellerStripView.value === null;
+      const app = createApp(OfficialSellerStrip);
+      app.provide(SELLER_STRIP_KEY, sellerStripContext);
+      app.mount(container);
+      return { app, host };
     },
-  );
+  ).then((strip) => {
+    if (disposed) {
+      strip?.remove();
+      return;
+    }
+    mountedStrip = strip;
+    applyAppearance();
+    syncInlineStripAnchor(sellerStripView.value !== null);
+  });
 
   return {
     syncAppearance(next) {
@@ -893,49 +763,6 @@ export function mountResultBoardQuickFilterHost(
       mounted = null;
       mountedStrip?.remove();
       mountedStrip = null;
-    },
-  };
-}
-
-type OnMount = (
-  container: HTMLElement,
-  shadow: ShadowRoot,
-  host: HTMLElement,
-) => { app: App; host: HTMLElement };
-
-async function mountOverlay(
-  ctx: unknown,
-  doc: Document,
-  tagName: string,
-  onMount: OnMount,
-): Promise<MountedOverlay | null> {
-  if (!doc?.body) return null;
-  if (typeof createShadowRootUi === 'function' && ctx) {
-    let app: App | null = null;
-    const ui = await createShadowRootUi(ctx as Parameters<typeof createShadowRootUi>[0], {
-      name: tagName,
-      position: 'inline',
-      anchor: 'body',
-      onMount: (container, shadow, host) => {
-        app = onMount(container, shadow, host).app;
-      },
-      onRemove: () => app?.unmount(),
-    });
-    ui.mount();
-    return { app: app!, host: ui.shadowHost, remove: () => ui.remove() };
-  }
-  const host = doc.createElement(tagName);
-  const shadow = host.attachShadow({ mode: 'open' });
-  const container = doc.createElement('div');
-  shadow.appendChild(container);
-  doc.body.appendChild(host);
-  const { app } = onMount(container, shadow, host);
-  return {
-    app,
-    host,
-    remove: () => {
-      app.unmount();
-      host.remove();
     },
   };
 }

@@ -112,6 +112,10 @@ export interface BoardViewProjection {
   itemSellers: readonly SellerSummary[];
   /** 賣家分組列表（套用 `itemMinSellerCount` 與 `selectedSellerAccount` 鎖定後的最終賣家列表） */
   sellers: readonly SellerSummary[];
+  /** 經目前 `itemSellers` 校驗後的有效鎖定賣家帳號（過期或不存在時自動收斂為 null） */
+  selectedSellerAccount: string | null;
+  /** 符合 `itemMinSellerCount` 門檻的總物品數（不受單一賣家鎖定影響，與 `itemSellers.length` 同口徑） */
+  qualifyingSellerItemCount: number;
   /**
    * 每位賣家在目前過濾通道結果中的可直購件數；
    * 物品清單用來標示「同賣家 ×N」
@@ -289,16 +293,19 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
           hiddenAccounts,
         });
 
+  const qualifyingSellerItems =
+    effectiveItemMinSellerCount > 0
+      ? baseFilteredItems.filter(
+          (entry) =>
+            (filteredSellerInstantCounts.get(entry.seller.account) ?? 0) >=
+            effectiveItemMinSellerCount,
+        )
+      : baseFilteredItems;
+
   const sellerCountFilteredItems =
     validSelectedSeller !== null
-      ? baseFilteredItems.filter((entry) => entry.seller.account === validSelectedSeller)
-      : effectiveItemMinSellerCount > 0
-        ? baseFilteredItems.filter(
-            (entry) =>
-              (filteredSellerInstantCounts.get(entry.seller.account) ?? 0) >=
-              effectiveItemMinSellerCount,
-          )
-        : baseFilteredItems;
+      ? qualifyingSellerItems.filter((entry) => entry.seller.account === validSelectedSeller)
+      : qualifyingSellerItems;
 
   const filteredEntries = sortEntries(sellerCountFilteredItems, sortMode, rates);
 
@@ -336,6 +343,8 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
     filteredSellerInstantCounts,
     itemSellers,
     sellers,
+    selectedSellerAccount: validSelectedSeller,
+    qualifyingSellerItemCount: qualifyingSellerItems.length,
     sellerInstantCounts,
     modOptions,
     filteredModOptions,

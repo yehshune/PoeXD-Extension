@@ -1790,8 +1790,6 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
     '一键开关卖家数量筛选（筛选同一卖家至少持有 N 件可直购）',
   'resultBoard.officialFilter.sellerCountMenuTitle': '调整卖家数量门槛与载入条数',
   'resultBoard.officialFilter.sellerStripTitle': '符合条件的卖家',
-  'resultBoard.officialFilter.sellerStripSummary':
-    '卖家 ≥ {minCount}：符合 {sellers} 位卖家（{matched} / {total} 条）',
   'resultBoard.officialFilter.sellerStripSummaryShort': '{sellers} 位卖家 · 共 {items} 件',
   'resultBoard.officialFilter.sellerStripEmpty': '目前没有卖家符合 ≥ {minCount} 件',
   'resultBoard.officialFilter.allSellers': '全部 ({count})',

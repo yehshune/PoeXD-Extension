@@ -16,7 +16,6 @@
   "entrypoints/content/logic/live-search-primary-runtime.ts": 1316,
   "entrypoints/content/logic/live-search-sources/source-engine.ts": 1671,
   "entrypoints/content/logic/result-board-dom.ts": 905,
-  "entrypoints/content/logic/result-board-quick-filter-host.ts": 941,
   "entrypoints/content/logic/result-enhancement-styles.ts": 858,
   "entrypoints/content/logic/two-column-layout-styles.ts": 908,
   "entrypoints/content/logic/two-column-layout.ts": 1151,
