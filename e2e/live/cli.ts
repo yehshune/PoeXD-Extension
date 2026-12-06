@@ -68,9 +68,13 @@ const HELP = `用法：pnpm poe <command> [參數] [--tab N]
   act filters show|hide     展開／收合篩選區
   act layout ${LAYOUTS.join('|')}
   act clear                 按官方「清除」
-  perf-drag <from> <to> [--steps 40] [--commit]
+  perf-drag <from> <to> [--steps 40] [--commit] [--profile out.cpuprofile] [--trace]
+                            [--hold ms] [--shot out.png]
                             以真實滑鼠拖曳 from 到 to 並量測影格（selector 穿透 open shadow DOM）；
-                            預設最後按 Escape 取消、不寫入資料，--commit 才放下
+                            預設最後按 Escape 取消、不寫入資料，--commit 才放下；
+                            --profile 另錄 CPU profile 並列出自身耗時最多的函式；
+                            --trace 逐格記錄佔位元素位置（檢查排序動畫）；
+                            --hold 到終點後停留、--shot 停留結束時截圖（放開或取消之前）
 
 --tab N：有多個官方搜尋分頁時指定第 N 個（從 0 起，順序同 status）。
 --url <子字串>：改選網址包含該子字串的分頁（例：--url pobb.in），支援 shot／eval／net／reload。`;
@@ -209,6 +213,10 @@ async function perfDrag(page: Page, args: CliArgs): Promise<void> {
       to,
       steps: flagInt(args, 'steps') ?? 40,
       commit: Boolean(args.flags.commit),
+      profilePath: flagString(args, 'profile'),
+      tracePlaceholder: Boolean(args.flags.trace),
+      holdMs: flagInt(args, 'hold'),
+      screenshotPath: flagString(args, 'shot'),
     }),
   );
 }

@@ -1,5 +1,10 @@
 <template>
-  <SidebarPane ref="sidebarPaneRef" class="bookmark-pane" scroll-mode="external">
+  <SidebarPane
+    ref="sidebarPaneRef"
+    class="bookmark-pane"
+    :class="{ 'is-dragging': isDragging }"
+    scroll-mode="external"
+  >
     <template #fixed>
       <!-- 上方控制區：左側新增資料夾，右側展開與匯入匯出操作 -->
       <div
@@ -662,6 +667,22 @@ export default defineComponent({
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
+}
+
+/*
+ * 拖曳中的資料夾縮成只有標題的小卡，並移到指標右下方（位移由 folder-drag-chip.ts 以 CSS 變數設定），
+ * 不遮住代表放置位置與層級的插入線。寬度上限需與 FOLDER_DRAG_CHIP_MAX_WIDTH 一致。
+ */
+.bookmark-pane :deep(.group-container[data-dnd-dragging]) {
+  margin: var(--pxd-folder-drag-shift-y, 0px) 0 0 var(--pxd-folder-drag-shift-x, 0px) !important;
+  width: min(var(--dnd-width, 240px), 240px) !important;
+  max-width: 240px !important;
+  height: auto !important;
+  max-height: none !important;
+  opacity: 0.9;
+}
+.bookmark-pane :deep(.group-container[data-dnd-dragging] > :not(.group-header-row)) {
+  display: none !important;
 }
 
 /* 當拖曳物件懸停在垃圾桶上方時，清除預覽虛線輪廓 */

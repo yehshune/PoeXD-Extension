@@ -44,15 +44,35 @@ export function calculateDragTrashPosition(
   };
 }
 
+function readViewportWidth(): number {
+  return typeof document !== 'undefined'
+    ? document.documentElement.clientWidth || window.innerWidth
+    : 1440;
+}
+
+interface SidebarPlacement {
+  rect: SidebarRect;
+  viewportWidth: number;
+}
+
+function measureSidebarPlacement(trashEl: HTMLElement | null): SidebarPlacement | null {
+  const sidebar = trashEl?.closest<HTMLElement>('.pxd-sidebar-wrapper');
+  if (!sidebar) return null;
+  const { left, right } = sidebar.getBoundingClientRect();
+  return { rect: { left, right }, viewportWidth: readViewportWidth() };
+}
+
+/**
+ * @param sidebarRect 已量好的側欄位置；省略時才即時讀取（會在版面失效時強制重排）。
+ */
 export function showDragTrash(
   trashEl: HTMLElement,
-  viewportWidth = typeof document !== 'undefined'
-    ? document.documentElement.clientWidth || window.innerWidth
-    : 1440,
+  viewportWidth = readViewportWidth(),
+  sidebarRect?: SidebarRect,
 ) {
-  const sidebar = trashEl.closest<HTMLElement>('.pxd-sidebar-wrapper');
-  if (sidebar) {
-    const rect = sidebar.getBoundingClientRect();
+  const sidebar = sidebarRect ? null : trashEl.closest<HTMLElement>('.pxd-sidebar-wrapper');
+  const rect = sidebarRect ?? sidebar?.getBoundingClientRect();
+  if (rect) {
     const isRight = viewportWidth - rect.right < rect.left;
     if (isRight) {
       trashEl.classList.remove?.('sidebar-left');
@@ -102,16 +122,29 @@ export function useDragTrash<TEntity = unknown>(
     trashZone.value = resolveTrashZoneElement(target);
   };
 
+  /**
+   * 側欄位置快照。在側欄按下指標時（版面仍乾淨）量測，拖曳開始後不再讀版面；
+   * 否則拖曳一開始插入佔位元素使版面失效，在 computed／Vue 重繪中讀取會強制整棵清單重排。
+   */
+  const sidebarPlacement = shallowRef<SidebarPlacement | null>(null);
+
   const trashStyle = computed<Record<string, string>>(() => {
-    void isDragging.value;
-    const sidebar = trashZone.value?.closest<HTMLElement>('.pxd-sidebar-wrapper');
-    if (!sidebar) return {};
-    const clientWidth =
-      typeof document !== 'undefined'
-        ? document.documentElement.clientWidth || window.innerWidth
-        : window.innerWidth;
-    return calculateDragTrashPosition(sidebar.getBoundingClientRect(), clientWidth);
+    const placement = sidebarPlacement.value;
+    if (!placement) return {};
+    return calculateDragTrashPosition(placement.rect, placement.viewportWidth);
   });
+
+  const capturePlacementOnPointerDown = () => {
+    sidebarPlacement.value = measureSidebarPlacement(trashZone.value);
+  };
+  let placementTarget: HTMLElement | null = null;
+  const bindPlacementCapture = (trashEl: HTMLElement | null) => {
+    const sidebar = trashEl?.closest?.<HTMLElement>('.pxd-sidebar-wrapper') ?? null;
+    if (sidebar === placementTarget) return;
+    placementTarget?.removeEventListener('pointerdown', capturePlacementOnPointerDown, true);
+    placementTarget = sidebar;
+    placementTarget?.addEventListener('pointerdown', capturePlacementOnPointerDown, true);
+  };
 
   const preventDefaultScroll = (e: Event) => {
     const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
@@ -206,6 +239,7 @@ export function useDragTrash<TEntity = unknown>(
     (el) => {
       if (el === boundTrashEl) return;
       detachTrashListeners();
+      bindPlacementCapture(el);
       if (el) {
         boundTrashEl = el;
         trashCleanup = attachTrashListeners(el);
@@ -220,7 +254,13 @@ export function useDragTrash<TEntity = unknown>(
     isOverTrash.value = false;
     if (trashZone.value) {
       trashZone.value.classList.remove('drag-hover');
-      showDragTrash(trashZone.value);
+      const placement = sidebarPlacement.value ?? measureSidebarPlacement(trashZone.value);
+      sidebarPlacement.value = placement;
+      if (placement) {
+        showDragTrash(trashZone.value, placement.viewportWidth, placement.rect);
+      } else {
+        showDragTrash(trashZone.value);
+      }
     }
     enableDragScrollBlock();
   };
@@ -259,6 +299,7 @@ export function useDragTrash<TEntity = unknown>(
     endDrag();
     stopTrashWatch();
     detachTrashListeners();
+    bindPlacementCapture(null);
   };
 
   if (getCurrentInstance()) {

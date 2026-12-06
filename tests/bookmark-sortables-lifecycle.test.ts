@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AutoScroller, Scroller } from '@dnd-kit/dom';
 import {
   useBookmarkSortables,
-  calculateBookmarkReorderPlacements,
   bookmarkDragId,
   folderDragId,
   wrapperDropId,
@@ -76,96 +75,6 @@ describe('bookmark Sortable drag lifecycle', () => {
     document.body.innerHTML = '';
   });
 
-  describe('Pure intent calculation', () => {
-    const groups = [
-      { id: 'group-1', name: 'Folder 1', order: 0 },
-      { id: 'group-2', name: 'Folder 2', order: 1 },
-    ];
-
-    it('calculates same-folder bookmark reorder placements (C before A)', () => {
-      const bookmarks = [
-        { id: 'bm-a', name: 'A', url: '/a', searchRecordId: 'ra', groupId: 'group-1', order: 0 },
-        { id: 'bm-b', name: 'B', url: '/b', searchRecordId: 'rb', groupId: 'group-1', order: 1 },
-        { id: 'bm-c', name: 'C', url: '/c', searchRecordId: 'rc', groupId: 'group-1', order: 2 },
-      ];
-      const placements = calculateBookmarkReorderPlacements({
-        bookmarks,
-        groups,
-        draggedBookmarkId: 'bm-c',
-        sourceGroupId: 'group-1',
-        targetGroupId: 'group-1',
-        newIndex: 0,
-      });
-
-      expect(placements).toEqual([
-        { id: 'bm-c', groupId: 'group-1', order: 0 },
-        { id: 'bm-a', groupId: 'group-1', order: 1 },
-        { id: 'bm-b', groupId: 'group-1', order: 2 },
-      ]);
-    });
-
-    it('calculates cross-folder move placements to non-empty target folder', () => {
-      const bookmarks = [
-        { id: 'bm-1', name: 'One', url: '/1', searchRecordId: 'r1', groupId: 'group-1', order: 0 },
-        { id: 'bm-2', name: 'Two', url: '/2', searchRecordId: 'r2', groupId: 'group-2', order: 0 },
-      ];
-      const placements = calculateBookmarkReorderPlacements({
-        bookmarks,
-        groups,
-        draggedBookmarkId: 'bm-1',
-        sourceGroupId: 'group-1',
-        targetGroupId: 'group-2',
-        newIndex: 0,
-      });
-
-      expect(placements).toEqual([
-        { id: 'bm-1', groupId: 'group-2', order: 0 },
-        { id: 'bm-2', groupId: 'group-2', order: 1 },
-      ]);
-    });
-
-    it('calculates cross-folder move placements into an empty target folder', () => {
-      const bookmarks = [
-        { id: 'bm-1', name: 'One', url: '/1', searchRecordId: 'r1', groupId: 'group-1', order: 0 },
-      ];
-      const placements = calculateBookmarkReorderPlacements({
-        bookmarks,
-        groups,
-        draggedBookmarkId: 'bm-1',
-        sourceGroupId: 'group-1',
-        targetGroupId: 'group-2',
-        newIndex: 0,
-      });
-
-      expect(placements).toEqual([{ id: 'bm-1', groupId: 'group-2', order: 0 }]);
-    });
-
-    it('returns null on invalid bookmark or group id without throwing', () => {
-      const bookmarks = [
-        { id: 'bm-1', name: 'One', url: '/1', searchRecordId: 'r1', groupId: 'group-1', order: 0 },
-      ];
-      expect(
-        calculateBookmarkReorderPlacements({
-          bookmarks,
-          groups,
-          draggedBookmarkId: 'non-existent',
-          targetGroupId: 'group-2',
-          newIndex: 0,
-        }),
-      ).toBeNull();
-
-      expect(
-        calculateBookmarkReorderPlacements({
-          bookmarks,
-          groups,
-          draggedBookmarkId: 'bm-1',
-          targetGroupId: 'non-existent-group',
-          newIndex: 0,
-        }),
-      ).toBeNull();
-    });
-  });
-
   it('shows and hides the trash zone synchronously around a folder drag', async () => {
     const { container } = createBookmarkPaneDom({ groups: [{ id: 'folder' }] });
     const beginDrag = vi.fn();
@@ -195,7 +104,7 @@ describe('bookmark Sortable drag lifecycle', () => {
   });
 
   it('converts Bookmark drag event into pure placements without mutating state or reading DOM', async () => {
-    const { container } = createBookmarkPaneDom({
+    const { container, wrappers } = createBookmarkPaneDom({
       groups: [
         { id: 'group-2', bookmarks: [] },
         { id: 'group-1', bookmarks: ['bookmark-1', 'bookmark-2'] },
@@ -238,7 +147,10 @@ describe('bookmark Sortable drag lifecycle', () => {
     });
 
     await controller.init();
+    const row1 = wrappers.get('group-1')!.querySelector('[data-id="bookmark-1"]') as HTMLElement;
     await startDnd(controller.manager, bookmarkDragId('bookmark-1'));
+    // 模擬拖曳期間元素被搬進目標資料夾容器
+    wrappers.get('group-2')!.appendChild(row1);
     setSortablePlacement(controller.manager, bookmarkDragId('bookmark-1'), {
       group: 'group-2',
       index: 0,
@@ -255,12 +167,17 @@ describe('bookmark Sortable drag lifecycle', () => {
       }),
     );
     expect(bookmarks.value[0].groupId).toBe('group-1');
-    expect(listRenderKey.value).toBe(1);
+    // 元素放回原資料夾原位，交給資料變更驅動 Vue 局部更新，不重建整棵樹
+    expect(listRenderKey.value).toBe(0);
+    expect(
+      Array.from(wrappers.get('group-1')!.children).map((el) => el.getAttribute('data-id')),
+    ).toEqual(['bookmark-1', 'bookmark-2']);
+    expect(wrappers.get('group-2')!.children).toHaveLength(0);
 
     controller.dispose();
   });
 
-  it('converts a Bookmark trash drop into one delete intent and repairs DOM through transaction', async () => {
+  it('converts a Bookmark trash drop into one delete intent without remounting the tree', async () => {
     const { container } = createBookmarkPaneDom({
       groups: [{ id: 'group-1', bookmarks: ['bookmark-1'] }],
     });
@@ -300,15 +217,16 @@ describe('bookmark Sortable drag lifecycle', () => {
       }),
     );
     expect(execute).toHaveBeenCalledTimes(1);
-    expect(listRenderKey.value).toBe(1);
+    await vi.waitFor(() => expect(controller.isReconciling.value).toBe(false));
+    expect(listRenderKey.value).toBe(0);
     expect(bookmarks.value).toHaveLength(1);
     expect(bookmarks.value[0]).toStrictEqual(initialBookmark);
 
     controller.dispose();
   });
 
-  it('triggers DOM recovery via listRenderKey even when delete intent fails or rolls back', async () => {
-    const { container } = createBookmarkPaneDom({
+  it('keeps the restored DOM without remounting when the delete intent fails', async () => {
+    const { container, wrappers } = createBookmarkPaneDom({
       groups: [{ id: 'group-1', bookmarks: ['bookmark-rollback'] }],
     });
 
@@ -342,16 +260,83 @@ describe('bookmark Sortable drag lifecycle', () => {
 
     await vi.waitFor(() => {
       expect(execute).toHaveBeenCalledTimes(1);
-      expect(listRenderKey.value).toBe(1);
+      expect(controller.isReconciling.value).toBe(false);
     });
+    expect(listRenderKey.value).toBe(0);
+    expect(wrappers.get('group-1')!.querySelectorAll('[data-id="bookmark-rollback"]')).toHaveLength(
+      1,
+    );
     expect(bookmarks.value).toHaveLength(1);
     expect(bookmarks.value[0]).toStrictEqual(initialBookmark);
 
     controller.dispose();
   });
 
+  it('disables only the droppable half of bookmarks reported far from the scroll viewport', async () => {
+    const observers: Array<{
+      callback: (entries: Array<{ target: Element; isIntersecting: boolean }>) => void;
+      init?: { rootMargin?: string };
+    }> = [];
+    // dnd-kit 自己也會建立 IntersectionObserver；以 rootMargin 找出視窗追蹤用的那一個
+    const windowObserver = () =>
+      observers.filter((o) => o.init?.rootMargin === '600px 0px 600px 0px').at(-1)!;
+    const originalIO = globalThis.IntersectionObserver;
+    (globalThis as { IntersectionObserver: unknown }).IntersectionObserver = class {
+      constructor(
+        readonly callback: (entries: Array<{ target: Element; isIntersecting: boolean }>) => void,
+        readonly init?: { rootMargin?: string },
+      ) {
+        observers.push(this);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    try {
+      const { container, wrappers } = createBookmarkPaneDom({
+        groups: [{ id: 'group-1', bookmarks: ['near', 'far'] }],
+      });
+      const controller = useBookmarkSortables({
+        bookmarks: ref([
+          { id: 'near', name: 'N', url: '/n', searchRecordId: 'r1', groupId: 'group-1', order: 0 },
+          { id: 'far', name: 'F', url: '/f', searchRecordId: 'r2', groupId: 'group-1', order: 1 },
+        ]),
+        groups: ref([{ id: 'group-1', name: 'G1', order: 0 }]),
+        listRenderKey: ref(0),
+        isDragging: ref(false),
+        isOverTrash: ref(false),
+        beginDrag: vi.fn(),
+        endDrag: vi.fn(),
+        execute: vi.fn(async () => true),
+        containerRef: ref(container),
+      });
+      await controller.init();
+
+      const farRow = wrappers.get('group-1')!.querySelector('[data-id="far"]')!;
+      windowObserver().callback([{ target: farRow, isIntersecting: false }]);
+
+      const { registry } = controller.manager;
+      expect(registry.droppables.get(bookmarkDragId('far'))?.disabled).toBe(true);
+      expect(registry.draggables.get(bookmarkDragId('far'))?.disabled).toBe(false);
+      expect(registry.droppables.get(bookmarkDragId('near'))?.disabled).toBe(false);
+
+      // 拖曳來源即使離開視窗也保持可放置
+      await startDnd(controller.manager, bookmarkDragId('far'));
+      await controller.init();
+      expect(registry.droppables.get(bookmarkDragId('far'))?.disabled).toBe(true);
+      windowObserver().callback([{ target: farRow, isIntersecting: true }]);
+      windowObserver().callback([{ target: farRow, isIntersecting: false }]);
+      expect(registry.droppables.get(bookmarkDragId('far'))?.disabled).toBe(false);
+      await stopDnd(controller.manager, { canceled: true });
+
+      controller.dispose();
+    } finally {
+      (globalThis as { IntersectionObserver: unknown }).IntersectionObserver = originalIO;
+    }
+  });
+
   it('blocks concurrent init() during active reconciling transaction', async () => {
-    const { container } = createBookmarkPaneDom({
+    const { container, wrappers } = createBookmarkPaneDom({
       groups: [{ id: 'group-1', bookmarks: ['bm-1'] }],
     });
 
@@ -382,24 +367,28 @@ describe('bookmark Sortable drag lifecycle', () => {
       bookmarkDragId('bm-1'),
     ]);
 
-    // Trigger drag drop to enter transaction (remount clears entities while reconciling)
+    // Trigger drag drop to enter transaction (trash drop restores the row in place, no remount)
     await startDnd(controller.manager, bookmarkDragId('bm-1'));
     await stopDnd(controller.manager);
     await vi.waitFor(() => expect(controller.isReconciling.value).toBe(true));
-    expect(registeredDraggableIds(controller.manager)).toEqual([]);
 
-    // Attempt concurrent init() while reconciling — must NOT re-register entities
+    // 交易進行中 DOM 出現新列：並行的 init() 不可同步實體
+    const lateRow = document.createElement('div');
+    lateRow.className = 'bookmark-row-item';
+    lateRow.setAttribute('data-id', 'bm-late');
+    wrappers.get('group-1')!.appendChild(lateRow);
     await controller.init();
-    expect(registeredDraggableIds(controller.manager)).toEqual([]);
+    expect(registeredDraggableIds(controller.manager)).not.toContain(bookmarkDragId('bm-late'));
 
     // Settle transaction
     resolveExecute(true);
     await vi.waitFor(() => expect(controller.isReconciling.value).toBe(false));
 
-    // After transaction completes, init() runs once and restores registrations
+    // After transaction completes, init() runs once and syncs registrations
     expect(registeredDraggableIds(controller.manager)).toEqual([
       folderDragId('group-1'),
       bookmarkDragId('bm-1'),
+      bookmarkDragId('bm-late'),
     ]);
 
     controller.dispose();

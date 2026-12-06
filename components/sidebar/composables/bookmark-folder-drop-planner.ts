@@ -119,6 +119,14 @@ function resolveGapTarget(
   return null;
 }
 
+function firstChildId(folders: readonly BookmarkGroup[], parentId: string): string | undefined {
+  let first: BookmarkGroup | undefined;
+  for (const folder of folders) {
+    if (folder.parentId === parentId && (!first || folder.order < first.order)) first = folder;
+  }
+  return first?.id;
+}
+
 function classifyVerticalZone(
   card: FolderCardGeometry,
   pointerY: number,
@@ -200,11 +208,28 @@ export function createFolderDropSession(
 
     if (targetCard.rect.height <= 0) return null;
 
-    const dropPosition = classifyVerticalZone(targetCard, input.pointer.y, forcedDropPosition);
+    let dropPosition = classifyVerticalZone(targetCard, input.pointer.y, forcedDropPosition);
 
     const visibleFolders = getCachedVisibleFolders(input.collapsedFolderIds);
-    const targetIndex = visibleFolders.findIndex((f) => f.id === targetFolderId);
+    let targetIndex = visibleFolders.findIndex((f) => f.id === targetFolderId);
     if (targetIndex === -1) return null;
+
+    // 已展開且有可見子資料夾的卡片，緊接在它下方的是第一個子資料夾，不是它整個子樹的結尾：
+    // 「之後」若照字面排到子樹後面，插入線會跳到遠離指標的子樹底部。改成「第一個子資料夾之前」，
+    // 放置位置與插入線都在指標所在處。
+    const nextVisible = visibleFolders[targetIndex + 1];
+    if (
+      dropPosition === 'after' &&
+      !forcedTargetFolderId &&
+      nextVisible &&
+      nextVisible.depth > visibleFolders[targetIndex].depth
+    ) {
+      // 被拖曳的資料夾本來就是第一個子資料夾：放回原位等於沒移動，它的佔位隔在中間，
+      // 插入線若畫在下一個子資料夾上會遠離指標
+      if (firstChildId(folders, targetFolderId) === draggedFolderId) return null;
+      targetIndex += 1;
+      dropPosition = 'before';
+    }
 
     const targetItem = visibleFolders[targetIndex];
     const dropIntent: FolderDropIntent = {

@@ -70,7 +70,7 @@
       </div>
 
       <div
-        v-if="editing.editingGroupId.value !== node.folder.id && !tree.isDragging.value"
+        v-if="editing.editingGroupId.value !== node.folder.id"
         class="group-actions -my-[var(--pxd-bookmark-folder-header-padding-y)] hidden shrink-0 items-center gap-[var(--pxd-space-sm)] group-hover:flex group-has-[[data-state=open]]:flex"
       >
         <!-- 拖曳排序把手（隨懸停動作列一併浮現，不佔用左側圖示對齊空間） -->
@@ -566,6 +566,24 @@ export default defineComponent({
 </script>
 
 <style scoped>
+/*
+ * 畫面外的資料夾卡片跳過排版與繪製：拖曳開始插入佔位元素時，只需重排視窗附近的卡片，
+ * 不必重排整棵書籤樹（數百個資料夾時差距達數十毫秒）。
+ * 顯示插入線時不套用：content-visibility 附帶的繪製限制會裁掉畫在卡片外的 ::before／::after。
+ */
+.group-container:not(.drop-indicator-before, .drop-indicator-after) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+
+/*
+ * 拖曳期間隱藏資料夾動作列：由 BookmarkPane 根節點的 is-dragging class 切換，不用 v-if，
+ * 避免拖曳開始／結束時數百個資料夾的動作列（含下拉選單元件）全部卸載再重新掛載。
+ */
+:global(.bookmark-pane.is-dragging .group-actions) {
+  display: none !important;
+}
+
 /* 上邊緣插入線 (before) - 位於卡片上方 gap 中央 */
 .group-container.drop-indicator-before::before {
   content: '';

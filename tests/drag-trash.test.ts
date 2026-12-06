@@ -116,6 +116,28 @@ describe('drag trash lifecycle', () => {
     expect(add).toHaveBeenCalledWith('sidebar-left');
   });
 
+  it('measures the sidebar on pointerdown and never reads layout once the drag has begun', () => {
+    const { sidebar, list, trash } = createDragTrashDomFixture();
+    const sidebarRect = vi.spyOn(sidebar, 'getBoundingClientRect');
+    const session = useDragTrash('.test-scroll-list');
+    session.setTrashZoneRef(trash);
+    expect(session.trashStyle.value).toEqual({});
+
+    list.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }));
+    expect(sidebarRect).toHaveBeenCalledTimes(1);
+
+    // 拖曳開始後版面已失效：beginDrag 與 trashStyle 都只用快照，不再讀側欄位置
+    session.beginDrag();
+    expect(session.trashStyle.value).toEqual({ left: '384px', right: 'auto' });
+    expect(trash.style.left).toBe('384px');
+    expect(sidebarRect).toHaveBeenCalledTimes(1);
+
+    session.endDrag();
+    session.dispose();
+    list.dispatchEvent(new Event('pointerdown', { bubbles: true, composed: true }));
+    expect(sidebarRect).toHaveBeenCalledTimes(1);
+  });
+
   it('unwraps HTMLElement, Vue component $el, and null via setTrashZoneRef', () => {
     const { trash } = createDragTrashDomFixture();
     const session = useDragTrash('.test-scroll-list');

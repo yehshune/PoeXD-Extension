@@ -141,7 +141,8 @@ describe('Bookmark drag cancel (@dnd-kit/dom)', () => {
 
     expect(execute).not.toHaveBeenCalled();
     expect(fA.header.classList.contains('drop-indicator-inside')).toBe(false);
-    expect(listRenderKey.value).toBeGreaterThan(0);
+    // 取消後元素回到原位，不需要重建整棵樹
+    expect(listRenderKey.value).toBe(0);
     sortables.dispose();
   });
 
@@ -197,17 +198,25 @@ describe('Bookmark drag cancel (@dnd-kit/dom)', () => {
     sortables.dispose();
   });
 
-  it('cancelled bookmark drag does not reorder bookmarks', async () => {
-    const { sortables, execute, listRenderKey } = setupFolderDrag();
+  it('cancelled bookmark drag does not reorder bookmarks and restores the row in place', async () => {
+    const { sortables, execute, listRenderKey, wrapper, fB } = setupFolderDrag();
     await sortables.init();
 
     await startDnd(sortables.manager, bookmarkDragId('b-1'), { x: 50, y: 110 });
+    // 模擬拖曳期間元素被搬到其他資料夾
+    const row1 = wrapper.querySelector('[data-id="b-1"]') as HTMLElement;
+    fB.folderEl.appendChild(row1);
     setSortablePlacement(sortables.manager, bookmarkDragId('b-1'), { index: 1 });
     await stopDnd(sortables.manager, { canceled: true });
     await settle();
 
     expect(execute).not.toHaveBeenCalled();
-    expect(listRenderKey.value).toBeGreaterThan(0);
+    expect(Array.from(wrapper.children).map((el) => el.getAttribute('data-id'))).toEqual([
+      'b-1',
+      'b-2',
+    ]);
+    // 取消後元素回到原位，不需要重建整棵樹
+    expect(listRenderKey.value).toBe(0);
     sortables.dispose();
   });
 
@@ -276,7 +285,8 @@ describe('Bookmark drag cancel (@dnd-kit/dom)', () => {
     await settle();
 
     expect(execute).not.toHaveBeenCalled();
-    expect(listRenderKey.value).toBeGreaterThan(0);
+    // 取消後元素回到原位，不需要重建整棵樹
+    expect(listRenderKey.value).toBe(0);
     expect(sortables.manager.dragOperation.status.idle).toBe(true);
     expect(sortables.manager.registry.draggables.get(bookmarkDragId('b-1'))).toBeDefined();
     expect(sortables.manager.registry.draggables.get(folderDragId('f-b'))).toBeDefined();

@@ -243,11 +243,11 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
   });
 
   describe('3. Expanded-subtree visual slot resolution & negative indentSteps', () => {
-    it('places after indicator on the last visible descendant with negative indentSteps', () => {
+    it('turns after on an expanded parent into before its first visible child, at the pointer', () => {
       const session = createFolderDropSession(sampleFolders, 'root-3');
 
-      // Dragging onto bottom edge of root-1 (depth 0) while its subtree is expanded:
-      // last visible descendant is child-1-2 (depth 1) -> indentSteps = 0 - 1 = -1
+      // 展開的 root-1 下緣：緊接在下方的是第一個子資料夾 child-1-1，插入線畫在指標所在處，
+      // 不跳到子樹結尾（child-1-2 底部）
       const planAfterRoot1 = session.plan({
         pointer: { x: 100, y: 38 },
         hitFolderId: 'root-1',
@@ -255,23 +255,71 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
         collapsedFolderIds: new Set(),
       });
       expect(planAfterRoot1).toEqual({
-        dropIntent: { targetFolderId: 'root-1', position: 'after' },
-        slotFolderId: 'child-1-2',
-        indicatorPosition: 'after',
-        indentSteps: -1,
+        dropIntent: { targetFolderId: 'child-1-1', position: 'before' },
+        slotFolderId: 'child-1-1',
+        indicatorPosition: 'before',
+        indentSteps: 0,
         shouldAutoExpand: false,
       });
 
-      // Dragging onto bottom edge of child-1-1 (depth 1):
-      // last visible descendant is subchild-1-1-1 (depth 2) -> indentSteps = 1 - 2 = -1
+      // 巢狀的 child-1-1 下緣同理：變成 subchild-1-1-1 之前
       const planAfterChild11 = session.plan({
         pointer: { x: 100, y: 86 },
         hitFolderId: 'child-1-1',
         cards: defaultCards,
         collapsedFolderIds: new Set(),
       });
+      expect(planAfterChild11?.dropIntent).toEqual({
+        targetFolderId: 'subchild-1-1-1',
+        position: 'before',
+      });
       expect(planAfterChild11?.slotFolderId).toBe('subchild-1-1-1');
-      expect(planAfterChild11?.indentSteps).toBe(-1);
+      expect(planAfterChild11?.indentSteps).toBe(0);
+    });
+
+    it('treats after-parent as a no-op when the dragged folder is already its first child', () => {
+      // 拖曳 child-1-1（root-1 的第一個子資料夾）：停在 root-1 下緣等於放回原位，
+      // 不可把插入線畫到隔著佔位的 child-1-2 上
+      const session = createFolderDropSession(sampleFolders, 'child-1-1');
+      const plan = session.plan({
+        pointer: { x: 100, y: 38 },
+        hitFolderId: 'root-1',
+        cards: defaultCards,
+        collapsedFolderIds: new Set(),
+      });
+      expect(plan).toBeNull();
+    });
+
+    it('still places after the last visible descendant at the deepest level', () => {
+      const session = createFolderDropSession(sampleFolders, 'root-3');
+      // child-1-2 沒有子資料夾：下緣仍是 child-1-2 之後，插入線在它底部
+      const planAfterChild12 = session.plan({
+        pointer: { x: 100, y: 182 },
+        hitFolderId: 'child-1-2',
+        cards: defaultCards,
+        collapsedFolderIds: new Set(),
+      });
+      expect(planAfterChild12).toEqual({
+        dropIntent: { targetFolderId: 'child-1-2', position: 'after' },
+        slotFolderId: 'child-1-2',
+        indicatorPosition: 'after',
+        indentSteps: 0,
+        shouldAutoExpand: false,
+      });
+    });
+
+    it('resolves the gap under an expanded parent to before its first child', () => {
+      const session = createFolderDropSession(sampleFolders, 'root-3');
+      // root-1 底部 40 與 child-1-1 頂部 48 之間的間隙上半部
+      const plan = session.plan({
+        pointer: { x: 100, y: 42 },
+        hitFolderId: null,
+        cards: defaultCards,
+        collapsedFolderIds: new Set(),
+      });
+      expect(plan?.dropIntent).toEqual({ targetFolderId: 'child-1-1', position: 'before' });
+      expect(plan?.slotFolderId).toBe('child-1-1');
+      expect(plan?.indicatorPosition).toBe('before');
     });
 
     it('uses target itself as slot with indentSteps 0 when parent is collapsed', () => {
@@ -320,8 +368,9 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
         collapsedFolderIds: new Set(),
       });
       expect(expandedAfter?.shouldAutoExpand).toBe(false);
-      expect(expandedAfter?.slotFolderId).toBe('child-1-2');
-      expect(expandedAfter?.indentSteps).toBe(-1);
+      expect(expandedAfter?.slotFolderId).toBe('child-1-1');
+      expect(expandedAfter?.indicatorPosition).toBe('before');
+      expect(expandedAfter?.indentSteps).toBe(0);
     });
   });
 

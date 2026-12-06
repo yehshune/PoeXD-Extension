@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
+import { compileStyle, parse } from 'vue/compiler-sfc';
 import { readBookmarkNodeSource } from './helpers/bookmark-node-source';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick, type App } from 'vue';
@@ -193,13 +194,33 @@ describe('Bookmark Folder Header & Density Ownership Contracts', () => {
       expect(groupActions).not.toBeNull();
     });
 
-    it('conditionally hides group-actions completely from DOM when isDragging is active', () => {
+    it('hides group-actions with a pane-level CSS class during drag instead of unmounting them', () => {
       const source = readBookmarkNodeSource();
+      const paneSource = readFileSync('components/sidebar/BookmarkPane.vue', 'utf8');
 
-      // Uses conditional render with editingGroupId and isDragging
-      expect(source).toContain(
-        'v-if="editing.editingGroupId.value !== node.folder.id && !tree.isDragging.value"',
+      // 只在重新命名時卸載；拖曳期間不讀 isDragging，避免數百個資料夾一起重繪
+      expect(source).toContain('v-if="editing.editingGroupId.value !== node.folder.id"');
+      expect(source).not.toMatch(/v-if="[^"]*node\.folder\.id[^"]*isDragging/);
+      // 以 Vue SFC 編譯器確認實際輸出的選擇器只命中動作列，不會變成隱藏整個面板
+      const { descriptor } = parse(
+        readFileSync('components/sidebar/BookmarkFolderNode.vue', 'utf8'),
       );
+      const compiled = descriptor.styles
+        .map(
+          (style) =>
+            compileStyle({
+              source: style.content,
+              filename: 'BookmarkFolderNode.vue',
+              id: 'data-v-test',
+              scoped: style.scoped,
+            }).code,
+        )
+        .join('\n');
+      expect(compiled).toMatch(
+        /\.bookmark-pane\.is-dragging \.group-actions\s*\{\s*display: none !important;/,
+      );
+      expect(compiled).not.toMatch(/\.bookmark-pane\.is-dragging\s*\{/);
+      expect(paneSource).toContain(':class="{ \'is-dragging\': isDragging }"');
     });
 
     it('uses flex-flow transparent actions for group-actions without focus-within trigger or fake overlay bg', () => {
