@@ -220,14 +220,21 @@ export const SORT_CONTROLS_CSS = `
         user-select: none;
       }
       .poexd-total-controls .poexd-popover-item {
+        appearance: none;
+        width: 100%;
         box-sizing: border-box;
         min-height: 28px;
+        margin: 0;
         padding: 4px 8px;
+        border: 0;
         border-radius: 0;
+        background: transparent;
+        font-family: var(--poexd-sort-font);
         font-size: 12px;
         font-weight: 400;
         line-height: 1.4;
         color: var(--poexd-sort-fg);
+        text-align: left;
         cursor: pointer;
         display: flex;
         align-items: center;
@@ -238,6 +245,10 @@ export const SORT_CONTROLS_CSS = `
           color 140ms var(--poexd-sort-ease);
         user-select: none;
         white-space: nowrap;
+      }
+      .poexd-total-controls .poexd-popover-item:focus-visible {
+        outline: 1px solid var(--poexd-sort-gold);
+        outline-offset: -1px;
       }
       .poexd-total-controls .poexd-popover-item:hover {
         background: oklch(0.32 0.03 76 / 0.72);

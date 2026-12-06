@@ -7,6 +7,7 @@ import {
 } from '@/entrypoints/content/logic/result-item-normalizer';
 import { ResultSortControllerAdapter } from '@/entrypoints/content/logic/result-sort-controller';
 import { SORT_BANNER_CLASS } from '@/entrypoints/content/logic/result-sort-styles';
+import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { setActiveDisplayLocale } from '@/utils/i18n';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 
@@ -345,7 +346,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     ]);
   });
 
-  it('支援 Escape 關閉展開中的工具列選單', () => {
+  it('支援 Escape 關閉展開中的工具列選單、語意化 button 選項與側邊欄寬度變更即時收折摘要', () => {
     const { cache, normalizer: norm, sorter: sort } = setupAdapters(createMemoryStorage().storage);
     const { results, rowTotal } = mountPoe2TradeDom(
       makeRowHtml(
@@ -367,10 +368,26 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     );
     expect(sortBtn.getAttribute('aria-expanded')).toBe('true');
 
+    // 選單選項應為原生 button 方便鍵盤操作
+    const firstItem = rowTotal.querySelector('.poexd-sort-popover .poexd-popover-item');
+    expect(firstItem?.tagName).toBe('BUTTON');
+    expect(firstItem?.getAttribute('type')).toBe('button');
+
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(rowTotal.querySelector('.poexd-sort-popover')?.classList.contains('poexd-open')).toBe(
       false,
     );
     expect(sortBtn.getAttribute('aria-expanded')).toBe('false');
+
+    // 視窗／側邊欄寬度縮小至低於 760px 時即時切換為精簡純圖示模式，放大後恢復
+    const controls = rowTotal.querySelector<HTMLElement>('.poexd-total-controls')!;
+    let width = 700;
+    Object.defineProperty(rowTotal, 'clientWidth', { get: () => width, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+    expect(controls.getAttribute('data-poexd-compact-labels')).toBe('1');
+
+    width = 960;
+    dispatchPoeEvent('poexd-sidebar-width-preview', 360);
+    expect(controls.hasAttribute('data-poexd-compact-labels')).toBe(false);
   });
 });

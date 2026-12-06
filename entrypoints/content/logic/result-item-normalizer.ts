@@ -72,136 +72,162 @@ interface RuneOptionSpec<TConfig> {
   config: TConfig;
 }
 
+interface RuneOptionDef<TConfig> {
+  readonly key: string;
+  readonly labelKey: I18nKey;
+  readonly shortLabelKey: I18nKey;
+  readonly metaKey?: I18nKey;
+  readonly group: string;
+  readonly groupLabelKey?: I18nKey;
+  readonly config: TConfig;
+}
+
+const WEAPON_RUNE_DEFS: readonly RuneOptionDef<WeaponRuneConfig>[] = [
+  {
+    key: 'phys_20',
+    labelKey: 'normalizer.rune.phys_20',
+    shortLabelKey: 'normalizer.runeShort.phys_20',
+    metaKey: 'normalizer.runeMeta.phys_20',
+    group: 'physical',
+    groupLabelKey: 'normalizer.group.physical',
+    config: { type: 'phys_percent', value: 20 },
+  },
+  {
+    key: 'phys_18',
+    labelKey: 'normalizer.rune.phys_18',
+    shortLabelKey: 'normalizer.runeShort.phys_18',
+    metaKey: 'normalizer.runeMeta.phys_18',
+    group: 'physical',
+    config: { type: 'phys_percent', value: 18 },
+  },
+  {
+    key: 'fire_17_20',
+    labelKey: 'normalizer.rune.fire_17_20',
+    shortLabelKey: 'normalizer.runeShort.fire_17_20',
+    metaKey: 'normalizer.runeMeta.fire_17_20',
+    group: 'elemental',
+    groupLabelKey: 'normalizer.group.elemental',
+    config: { type: 'flat_fire', value: 18.5 },
+  },
+  {
+    key: 'fire_13_16',
+    labelKey: 'normalizer.rune.fire_13_16',
+    shortLabelKey: 'normalizer.runeShort.fire_13_16',
+    metaKey: 'normalizer.runeMeta.fire_13_16',
+    group: 'elemental',
+    config: { type: 'flat_fire', value: 14.5 },
+  },
+  {
+    key: 'cold_16_20',
+    labelKey: 'normalizer.rune.cold_16_20',
+    shortLabelKey: 'normalizer.runeShort.cold_16_20',
+    metaKey: 'normalizer.runeMeta.cold_16_20',
+    group: 'elemental',
+    config: { type: 'flat_cold', value: 18 },
+  },
+  {
+    key: 'cold_9_15',
+    labelKey: 'normalizer.rune.cold_9_15',
+    shortLabelKey: 'normalizer.runeShort.cold_9_15',
+    metaKey: 'normalizer.runeMeta.cold_9_15',
+    group: 'elemental',
+    config: { type: 'flat_cold', value: 12 },
+  },
+  {
+    key: 'lightning_1_40',
+    labelKey: 'normalizer.rune.lightning_1_40',
+    shortLabelKey: 'normalizer.runeShort.lightning_1_40',
+    metaKey: 'normalizer.runeMeta.lightning_1_40',
+    group: 'elemental',
+    config: { type: 'flat_lightning', value: 20.5 },
+  },
+  {
+    key: 'lightning_1_30',
+    labelKey: 'normalizer.rune.lightning_1_30',
+    shortLabelKey: 'normalizer.runeShort.lightning_1_30',
+    metaKey: 'normalizer.runeMeta.lightning_1_30',
+    group: 'elemental',
+    config: { type: 'flat_lightning', value: 15.5 },
+  },
+  {
+    key: 'none',
+    labelKey: 'normalizer.rune.none',
+    shortLabelKey: 'normalizer.runeShort.none',
+    group: 'clean',
+    config: { type: 'none', value: 0 },
+  },
+];
+
+const ARMOUR_RUNE_DEFS: readonly RuneOptionDef<ArmourRuneConfig>[] = [
+  {
+    key: 'def_20',
+    labelKey: 'normalizer.rune.def_20',
+    shortLabelKey: 'normalizer.runeShort.def_20',
+    metaKey: 'normalizer.runeMeta.def_20',
+    group: 'defense',
+    config: { type: 'def_percent', value: 20 },
+  },
+  {
+    key: 'def_18',
+    labelKey: 'normalizer.rune.def_18',
+    shortLabelKey: 'normalizer.runeShort.def_18',
+    metaKey: 'normalizer.runeMeta.def_18',
+    group: 'defense',
+    config: { type: 'def_percent', value: 18 },
+  },
+  {
+    key: 'none',
+    labelKey: 'normalizer.rune.none',
+    shortLabelKey: 'normalizer.runeShort.none',
+    group: 'clean',
+    config: { type: 'none', value: 0 },
+  },
+];
+
+function materializeRuneOptions<TConfig>(
+  defs: readonly RuneOptionDef<TConfig>[],
+): RuneOptionSpec<TConfig>[] {
+  return defs.map((def) => ({
+    key: def.key,
+    label: t(def.labelKey),
+    shortLabel: t(def.shortLabelKey),
+    meta: def.metaKey ? t(def.metaKey) : undefined,
+    group: def.group,
+    groupLabel: def.groupLabelKey ? t(def.groupLabelKey) : undefined,
+    config: def.config,
+  }));
+}
+
 export function getWeaponRuneOptions(): RuneOptionSpec<WeaponRuneConfig>[] {
-  return [
-    {
-      key: 'phys_20',
-      label: t('normalizer.rune.phys_20'),
-      shortLabel: t('normalizer.runeShort.phys_20'),
-      meta: t('normalizer.runeMeta.phys_20'),
-      group: 'physical',
-      groupLabel: t('normalizer.group.physical'),
-      config: { type: 'phys_percent', value: 20 },
-    },
-    {
-      key: 'phys_18',
-      label: t('normalizer.rune.phys_18'),
-      shortLabel: t('normalizer.runeShort.phys_18'),
-      meta: t('normalizer.runeMeta.phys_18'),
-      group: 'physical',
-      config: { type: 'phys_percent', value: 18 },
-    },
-    {
-      key: 'fire_17_20',
-      label: t('normalizer.rune.fire_17_20'),
-      shortLabel: t('normalizer.runeShort.fire_17_20'),
-      meta: t('normalizer.runeMeta.fire_17_20'),
-      group: 'elemental',
-      groupLabel: t('normalizer.group.elemental'),
-      config: { type: 'flat_fire', value: 18.5 },
-    },
-    {
-      key: 'fire_13_16',
-      label: t('normalizer.rune.fire_13_16'),
-      shortLabel: t('normalizer.runeShort.fire_13_16'),
-      meta: t('normalizer.runeMeta.fire_13_16'),
-      group: 'elemental',
-      config: { type: 'flat_fire', value: 14.5 },
-    },
-    {
-      key: 'cold_16_20',
-      label: t('normalizer.rune.cold_16_20'),
-      shortLabel: t('normalizer.runeShort.cold_16_20'),
-      meta: t('normalizer.runeMeta.cold_16_20'),
-      group: 'elemental',
-      config: { type: 'flat_cold', value: 18 },
-    },
-    {
-      key: 'cold_9_15',
-      label: t('normalizer.rune.cold_9_15'),
-      shortLabel: t('normalizer.runeShort.cold_9_15'),
-      meta: t('normalizer.runeMeta.cold_9_15'),
-      group: 'elemental',
-      config: { type: 'flat_cold', value: 12 },
-    },
-    {
-      key: 'lightning_1_40',
-      label: t('normalizer.rune.lightning_1_40'),
-      shortLabel: t('normalizer.runeShort.lightning_1_40'),
-      meta: t('normalizer.runeMeta.lightning_1_40'),
-      group: 'elemental',
-      config: { type: 'flat_lightning', value: 20.5 },
-    },
-    {
-      key: 'lightning_1_30',
-      label: t('normalizer.rune.lightning_1_30'),
-      shortLabel: t('normalizer.runeShort.lightning_1_30'),
-      meta: t('normalizer.runeMeta.lightning_1_30'),
-      group: 'elemental',
-      config: { type: 'flat_lightning', value: 15.5 },
-    },
-    {
-      key: 'none',
-      label: t('normalizer.rune.none'),
-      shortLabel: t('normalizer.runeShort.none'),
-      group: 'clean',
-      config: { type: 'none', value: 0 },
-    },
-  ];
+  return materializeRuneOptions(WEAPON_RUNE_DEFS);
 }
 
 export function getArmourRuneOptions(): RuneOptionSpec<ArmourRuneConfig>[] {
-  return [
-    {
-      key: 'def_20',
-      label: t('normalizer.rune.def_20'),
-      shortLabel: t('normalizer.runeShort.def_20'),
-      meta: t('normalizer.runeMeta.def_20'),
-      group: 'defense',
-      config: { type: 'def_percent', value: 20 },
-    },
-    {
-      key: 'def_18',
-      label: t('normalizer.rune.def_18'),
-      shortLabel: t('normalizer.runeShort.def_18'),
-      meta: t('normalizer.runeMeta.def_18'),
-      group: 'defense',
-      config: { type: 'def_percent', value: 18 },
-    },
-    {
-      key: 'none',
-      label: t('normalizer.rune.none'),
-      shortLabel: t('normalizer.runeShort.none'),
-      group: 'clean',
-      config: { type: 'none', value: 0 },
-    },
-  ];
+  return materializeRuneOptions(ARMOUR_RUNE_DEFS);
 }
 
 function getWeaponRuneKey(config: WeaponRuneConfig): string {
-  const options = getWeaponRuneOptions();
-  const match = options.find(
-    (opt) => opt.config.type === config.type && opt.config.value === config.value,
+  const match = WEAPON_RUNE_DEFS.find(
+    (def) => def.config.type === config.type && def.config.value === config.value,
   );
-  return match ? match.key : options[0].key;
+  return match ? match.key : WEAPON_RUNE_DEFS[0].key;
 }
 
 function getArmourRuneKey(config: ArmourRuneConfig): string {
-  const options = getArmourRuneOptions();
-  const match = options.find(
-    (opt) => opt.config.type === config.type && opt.config.value === config.value,
+  const match = ARMOUR_RUNE_DEFS.find(
+    (def) => def.config.type === config.type && def.config.value === config.value,
   );
-  return match ? match.key : options[0].key;
+  return match ? match.key : ARMOUR_RUNE_DEFS[0].key;
 }
 
 function resolveWeaponConfigByKey(key: unknown): WeaponRuneConfig | undefined {
   if (typeof key !== 'string') return undefined;
-  return getWeaponRuneOptions().find((opt) => opt.key === key)?.config;
+  return WEAPON_RUNE_DEFS.find((def) => def.key === key)?.config;
 }
 
 function resolveArmourConfigByKey(key: unknown): ArmourRuneConfig | undefined {
   if (typeof key !== 'string') return undefined;
-  return getArmourRuneOptions().find((opt) => opt.key === key)?.config;
+  return ARMOUR_RUNE_DEFS.find((def) => def.key === key)?.config;
 }
 
 export function parsePersistedRuneSelection(raw: unknown): PersistedRuneSelection | null {
@@ -309,7 +335,6 @@ export class ResultItemNormalizerAdapter {
     return [
       {
         type: 'weapon',
-        emphasis: 'subtle',
         getIcon: () => SWORD_SVG,
         getTitle: () => t('normalizer.btn.weaponTitle'),
         getHeader: () => t('normalizer.btn.weaponHeader'),
@@ -341,7 +366,6 @@ export class ResultItemNormalizerAdapter {
       },
       {
         type: 'armour',
-        emphasis: 'subtle',
         getIcon: () => SHIELD_SVG,
         getTitle: () => t('normalizer.btn.armourTitle'),
         getHeader: () => t('normalizer.btn.armourHeader'),

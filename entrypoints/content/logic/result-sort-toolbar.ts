@@ -101,12 +101,15 @@ export interface SortBannerSpec {
   onReset: () => void;
 }
 
+const bannerResetHandlers = new WeakMap<HTMLElement, () => void>();
+
 function createPopoverOptionItem(
   doc: Document,
   item: ToolbarDropdownOption,
   onPicked: () => void,
-): HTMLElement {
-  const itemEl = doc.createElement('div');
+): HTMLButtonElement {
+  const itemEl = doc.createElement('button');
+  itemEl.type = 'button';
   itemEl.className = 'poexd-popover-item';
   itemEl.setAttribute('role', 'menuitemradio');
   itemEl.setAttribute('aria-checked', 'false');
@@ -414,6 +417,11 @@ export function upsertSortBanner(doc: Document, spec: SortBannerSpec): HTMLEleme
     resetBtn.type = 'button';
     resetBtn.className = 'poexd-sort-banner-reset';
     resetBtn.setAttribute('data-poexd-sort-reset', '');
+    resetBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      bannerResetHandlers.get(banner!)?.();
+    });
     actions.append(resetBtn);
 
     banner.append(summary, actions);
@@ -424,6 +432,7 @@ export function upsertSortBanner(doc: Document, spec: SortBannerSpec): HTMLEleme
     }
   }
 
+  bannerResetHandlers.set(banner, spec.onReset);
   const titleEl = banner.querySelector('.poexd-sort-banner-title');
   const scopeEl = banner.querySelector('.poexd-sort-banner-scope');
   const resetBtn = banner.querySelector<HTMLButtonElement>('button[data-poexd-sort-reset]');
@@ -432,28 +441,36 @@ export function upsertSortBanner(doc: Document, spec: SortBannerSpec): HTMLEleme
   if (scopeEl) setTextIfChanged(scopeEl, spec.scopeText);
   if (resetBtn) {
     setTextIfChanged(resetBtn, spec.resetLabel);
-    resetBtn.onclick = (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      spec.onReset();
-    };
   }
   return banner;
 }
 
 export function removeSortBanner(doc: Document): void {
-  doc.querySelectorAll(`.${SORT_BANNER_CLASS}`).forEach((el) => el.remove());
+  doc.querySelectorAll<HTMLElement>(`.${SORT_BANNER_CLASS}`).forEach((el) => {
+    bannerResetHandlers.delete(el);
+    el.remove();
+  });
+}
+
+export function syncToolbarCompactLabels(doc: Document): void {
+  const rowTotal = doc.querySelector<HTMLElement>(`${TRADE_RESULTS_SELECTOR} .row.row-total`);
+  const controls = rowTotal?.querySelector<HTMLElement>('.poexd-total-controls');
+  if (!rowTotal || !controls) return;
+  applyCompactLabelState(controls, rowTotal);
+}
+
+function applyCompactLabelState(controls: HTMLElement, rowTotal: Element): void {
+  const rowWidth = (rowTotal as HTMLElement).clientWidth;
+  if (!Number.isFinite(rowWidth) || rowWidth <= 0) return;
+  if (rowWidth < COMPACT_LABELS_WIDTH_THRESHOLD_PX) {
+    controls.setAttribute('data-poexd-compact-labels', '1');
+  } else {
+    controls.removeAttribute('data-poexd-compact-labels');
+  }
 }
 
 function syncWithNativeLayoutButtons(controls: HTMLElement, rowTotal: Element): void {
-  const rowWidth = (rowTotal as HTMLElement).clientWidth;
-  if (Number.isFinite(rowWidth) && rowWidth > 0) {
-    if (rowWidth < COMPACT_LABELS_WIDTH_THRESHOLD_PX) {
-      controls.setAttribute('data-poexd-compact-labels', '1');
-    } else {
-      controls.removeAttribute('data-poexd-compact-labels');
-    }
-  }
+  applyCompactLabelState(controls, rowTotal);
 
   if (controls.dataset?.poexdLayoutSynced === '1') return;
   const nativeBtn = rowTotal.querySelector<HTMLElement>('.layout-btn');

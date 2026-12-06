@@ -4,6 +4,7 @@
  * 專注於排序模式狀態、原始順序追蹤、LIS 最小 DOM 移動與 `isReordering` / `recentlyMovedRows` 守衛；
  * 工具列與下拉選單 DOM 委派給 `result-sort-toolbar.ts`，並由 Host 統一協調價格與符文標準化資料。
  */
+import { listenPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
 import type { SvgIconSpec } from '@/utils/safe-dom';
 import type { PoeVersion } from '@/utils/trade-context';
@@ -20,6 +21,7 @@ import {
   removeSortBanner,
   removeSortToolbar,
   syncSortToolbarStates,
+  syncToolbarCompactLabels,
   upsertSortBanner,
   type ToolbarDropdownOption,
   type ToolbarDropdownSpec,
@@ -41,7 +43,6 @@ export type SortMode =
 
 export interface SortExtraControl {
   readonly type: 'weapon' | 'armour';
-  readonly emphasis?: 'accent' | 'subtle';
   getIcon(): SvgIconSpec;
   getTitle(): string;
   getHeader(): string;
@@ -201,7 +202,7 @@ export class ResultSortControllerAdapter {
   private hasReorderedDom = false;
   private sortMode: SortMode = 'default';
   private recentlyMovedRows = new Set<Element>();
-  private hasRegisteredGlobalClick = false;
+  private globalListenersCleanup: (() => void) | null = null;
   public isReordering = false;
 
   constructor(
@@ -560,23 +561,38 @@ export class ResultSortControllerAdapter {
     this.updateControlsState();
   };
 
+  private readonly viewportChangeHandler = () => {
+    syncToolbarCompactLabels(this.doc);
+  };
+
   private registerGlobalClick(): void {
-    if (this.hasRegisteredGlobalClick) return;
-    if (typeof this.doc.addEventListener !== 'function') return;
-    this.hasRegisteredGlobalClick = true;
+    if (this.globalListenersCleanup || typeof this.doc.addEventListener !== 'function') return;
+    const win = this.doc.defaultView;
     this.doc.addEventListener('click', this.globalClickHandler);
     this.doc.addEventListener('keydown', this.globalKeyDownHandler);
     this.doc.addEventListener('click', this.officialSortClickHandler, true);
-  }
-
-  private unregisterGlobalClick(): void {
-    if (!this.hasRegisteredGlobalClick) return;
-    if (typeof this.doc.removeEventListener === 'function') {
+    win?.addEventListener('resize', this.viewportChangeHandler);
+    const stopWidthPreview = listenPoeEvent(
+      'poexd-sidebar-width-preview',
+      this.viewportChangeHandler,
+    );
+    const stopCollapsed = listenPoeEvent(
+      'poexd-sidebar-collapsed-changed',
+      this.viewportChangeHandler,
+    );
+    this.globalListenersCleanup = () => {
       this.doc.removeEventListener('click', this.globalClickHandler);
       this.doc.removeEventListener('keydown', this.globalKeyDownHandler);
       this.doc.removeEventListener('click', this.officialSortClickHandler, true);
-    }
-    this.hasRegisteredGlobalClick = false;
+      win?.removeEventListener('resize', this.viewportChangeHandler);
+      stopWidthPreview();
+      stopCollapsed();
+    };
+  }
+
+  private unregisterGlobalClick(): void {
+    this.globalListenersCleanup?.();
+    this.globalListenersCleanup = null;
   }
 
   /**
