@@ -10,6 +10,7 @@ import {
   registerTierSlotRefresher,
   setTierCategorySelectionTarget,
 } from '@/utils/tier-slot-registry';
+import { flushPromises } from './helpers/vue-test';
 
 // Mock other unrelated sidebar panes to isolate Sidebar + real FilterPane
 vi.mock('@/components/sidebar/BookmarkPane.vue', () => ({
@@ -94,8 +95,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     // Mount REAL Sidebar with REAL FilterPane and portalTarget
     app = createApp(Sidebar, { portalTarget: portalRoot });
     app.mount(appRoot!);
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
 
     const getAffixDialogContent = (): HTMLElement | null => {
       return (
@@ -153,8 +153,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     dispatchPoeEvent('poexd-trigger-select-type-modal');
 
     // 4. 等待 Reka UI 渲染
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
+    await flushPromises();
     await nextTick();
 
     // 5. 驗證外層 Affix Dialog 維持關閉 (全程 data-state 為 closed)
@@ -195,8 +194,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     });
 
     bowButton!.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 100));
+    await flushPromises();
     await nextTick();
 
     // 9. 驗證 click 實際生效：
@@ -232,8 +230,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
   it('manages aggregate modal-active ownership without race when Type Dialog opens and closes while Affix Dialog is already open', async () => {
     app = createApp(Sidebar, { portalTarget: portalRoot });
     app.mount(appRoot!);
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
 
     const getAffixDialogContent = (): HTMLElement | null => {
       return (
@@ -268,8 +265,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
 
     // 1. 開啟 Affix Dialog -> 觸發 modal-active = true
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
+    await flushPromises();
     await nextTick();
 
     expect(isAffixDialogOpen()).toBe(true);
@@ -285,8 +281,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     });
 
     dispatchPoeEvent('poexd-trigger-select-type-modal');
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
+    await flushPromises();
     await nextTick();
 
     // 雙方皆開啟，且不應產生 false 震盪或重複派發
@@ -302,8 +297,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     expect(bowButton).toBeTruthy();
 
     bowButton!.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 100));
+    await flushPromises();
     await nextTick();
 
     // Type Dialog 已關閉，但 Affix Dialog 仍開啟 -> modal-active 仍維持 true，不觸發 false
@@ -313,8 +307,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
 
     // 4. 最後關閉 Affix Dialog -> modal-active 變為 false
     dispatchPoeEvent('poexd-close-affix-modal');
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
+    await flushPromises();
     await nextTick();
 
     expect(isAffixDialogOpen()).toBe(false);
@@ -326,8 +319,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
   it('closes nested Type Dialog on first ESC while Affix Dialog remains open, then closes Affix Dialog on second ESC', async () => {
     app = createApp(Sidebar, { portalTarget: portalRoot });
     app.mount(appRoot!);
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
 
     const getAffixDialogContent = (): HTMLElement | null => {
       return (
@@ -362,8 +354,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
 
     // 1. 開啟 Affix Dialog
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
+    await flushPromises();
     await nextTick();
 
     expect(isAffixDialogOpen()).toBe(true);
@@ -379,8 +370,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     });
 
     dispatchPoeEvent('poexd-trigger-select-type-modal');
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
+    await flushPromises();
     await nextTick();
 
     // 3. 確認：Affix = open, Type = open
@@ -392,8 +382,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
     // 5. 等待 Reka/Vue lifecycle settle
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
+    await flushPromises();
     await nextTick();
 
     // 6. 驗證：Type = closed, Affix = open, selecting target 正常清除, modal-active 沒有變 false
@@ -406,8 +395,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
     // 等待 settle
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
+    await flushPromises();
     await nextTick();
 
     // 8. 驗證：Affix = closed, modal-active 此時才變 false
@@ -420,8 +408,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
   it('handles 3-layer dialog priority: Shared -> Type -> Affix on consecutive ESC keys', async () => {
     app = createApp(Sidebar, { portalTarget: portalRoot });
     app.mount(appRoot!);
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
 
     const getAffixDialogContent = (): HTMLElement | null => {
       return (
@@ -466,8 +453,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
 
     // 1. 開啟 Affix Dialog
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
+    await flushPromises();
 
     // 2. 開啟 Type Dialog
     setTierCategorySelectionTarget({
@@ -477,16 +463,14 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
       availableTypes: ['body-armour'],
     });
     dispatchPoeEvent('poexd-trigger-select-type-modal');
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
+    await flushPromises();
 
     // 3. 開啟 Shared Dialog
     let confirmResolved: any = null;
     (window as any).poexdConfirm('三層測試確認').then((val: any) => {
       confirmResolved = val;
     });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
+    await flushPromises();
 
     expect(isAffixDialogOpen()).toBe(true);
     expect(isTypeDialogOpen()).toBe(true);
@@ -529,8 +513,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
 
     // ESC #1 -> 關閉 Shared Dialog
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
+    await flushPromises();
     await nextTick();
 
     expect(confirmResolved).toBe(false);
@@ -540,8 +523,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
 
     // ESC #2 -> 關閉 Type Dialog
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
+    await flushPromises();
     await nextTick();
 
     expect(isTypeDialogOpen()).toBe(false);
@@ -551,8 +533,7 @@ describe('Integration Regression: T-tier Dropdown -> 選擇物品類別 -> Direc
 
     // ESC #3 -> 關閉 Affix Dialog
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
+    await flushPromises();
     await nextTick();
 
     expect(isAffixDialogOpen()).toBe(false);

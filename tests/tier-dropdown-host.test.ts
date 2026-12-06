@@ -24,6 +24,7 @@ import {
   removeTierSlotArtifacts,
   cleanAllTierSlotArtifacts,
 } from '@/entrypoints/content/logic/tier-slot-controller';
+import { flushPromises } from './helpers/vue-test';
 
 describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)', () => {
   let shadowHost: HTMLElement;
@@ -129,8 +130,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
 
     // 3. 點擊 Trigger 1 開啟選單
     trigger1?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     // 4. 驗證 Content 實體 DOM 位於 ShadowRoot portalRoot
     const content = portalRoot.querySelector('[data-slot="dropdown-menu-content"]');
@@ -156,14 +156,12 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
 
     // 1. 第一次點擊：開啟
     trigger1?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull();
 
     // 2. 同一 Trigger 再次點擊：關閉
     trigger1?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
   });
 
@@ -186,14 +184,12 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
 
     // 1. 開啟 trigger 1
     trigger1?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
     expect(portalRoot.textContent).toContain('Button 1 Tier');
 
     // 2. 切換至 trigger 2 (trigger 1 自動關閉，trigger 2 開啟)
     trigger2?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
     expect(portalRoot.textContent).toContain('Button 2 Tier');
     expect(portalRoot.textContent).not.toContain('Button 1 Tier');
   });
@@ -209,15 +205,13 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
 
     const trigger = slotEl1.querySelector<HTMLButtonElement>('button.poexd-tier-trigger');
     trigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     const minBtn = portalRoot.querySelector<HTMLElement>('[data-tier-action="min"]');
     expect(minBtn).not.toBeNull();
 
     minBtn?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
 
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect).toHaveBeenCalledWith(items[0], 'min');
@@ -235,15 +229,13 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
 
     const trigger = slotEl1.querySelector<HTMLButtonElement>('button.poexd-tier-trigger');
     trigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     const bothItem = portalRoot.querySelector<HTMLElement>('[data-tier-action="both"]');
     expect(bothItem).not.toBeNull();
 
     bothItem?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
 
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect).toHaveBeenCalledWith(items[0], 'both');
@@ -261,15 +253,13 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
 
     const trigger = slotEl1.querySelector<HTMLButtonElement>('button.poexd-tier-trigger');
     trigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     const maxItem = portalRoot.querySelector<HTMLElement>('[data-tier-action="max"]');
     expect(maxItem).not.toBeNull();
 
     maxItem?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
 
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect).toHaveBeenCalledWith(items[0], 'max');
@@ -288,16 +278,14 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
 
     const trigger = slotEl1.querySelector<HTMLButtonElement>('button.poexd-tier-trigger');
     trigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     const menuItems = portalRoot.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-item"]');
     expect(menuItems).toHaveLength(2);
 
     // Click switch_category
     menuItems[0].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
 
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect).toHaveBeenCalledWith(items[0]);
@@ -324,8 +312,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
         cancelable: true,
       }),
     );
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     let content = portalRoot.querySelector('[data-slot="dropdown-menu-content"]');
     expect(content).not.toBeNull();
@@ -339,8 +326,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
         cancelable: true,
       }),
     );
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
     expect(document.activeElement).toBe(trigger);
@@ -349,8 +335,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
     trigger?.dispatchEvent(
       new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true }),
     );
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     content = portalRoot.querySelector('[data-slot="dropdown-menu-content"]');
     expect(content).not.toBeNull();
@@ -364,8 +349,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
         cancelable: true,
       }),
     );
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
 
     // 4. 按 ArrowDown 開啟
@@ -377,8 +361,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
         cancelable: true,
       }),
     );
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     content = portalRoot.querySelector('[data-slot="dropdown-menu-content"]');
     expect(content).not.toBeNull();
@@ -392,8 +375,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
 
     const trigger = slotEl1.querySelector<HTMLButtonElement>('button.poexd-tier-trigger');
     trigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull();
 
@@ -406,8 +388,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
     // 觸發 outside pointerdown
     const EventCtor = typeof PointerEvent !== 'undefined' ? PointerEvent : MouseEvent;
     document.dispatchEvent(new EventCtor('pointerdown', { bubbles: true, cancelable: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     // 驗證焦點仍停留在 outsideInput（不反搶焦點）
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
@@ -430,16 +411,14 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
 
     // 開啟後
     trigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(trigger?.getAttribute('aria-expanded')).toBe('true');
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull();
 
     // 關閉後
     trigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(trigger?.getAttribute('aria-expanded')).toBe('false');
   });
@@ -457,8 +436,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
     trigger?.click(); // close
     await nextTick();
     trigger?.click(); // reopen
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
 
     const content = portalRoot.querySelector('[data-slot="dropdown-menu-content"]');
     expect(content).not.toBeNull();
@@ -530,8 +508,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
 
     const trigger = slotEl1.querySelector<HTMLButtonElement>('button.poexd-tier-trigger');
     trigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     const content = portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
     expect(content).not.toBeNull();
@@ -607,8 +584,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
 
     const trigger = slotEl1.querySelector<HTMLButtonElement>('button.poexd-tier-trigger');
     trigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     const content = portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
     expect(content).not.toBeNull();
@@ -663,8 +639,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
 
     // Clicking a mod group option invokes onSelect and keeps menu open
     opt1.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
     expect(onSelect).toHaveBeenCalledWith(items[2]);
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull();
   });
@@ -746,8 +721,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
     await nextTick();
 
     slotEl1.querySelector<HTMLButtonElement>('button.poexd-tier-trigger')?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     // Select T1 in Group A
     let content = portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]')!;
@@ -793,8 +767,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
 
     const trigger = slotEl1.querySelector<HTMLButtonElement>('button.poexd-tier-trigger');
     trigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     const content = portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
     expect(content).not.toBeNull();
@@ -851,8 +824,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
 
     const trigger = slotEl1.querySelector<HTMLButtonElement>('button.poexd-tier-trigger');
     trigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     const content = portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
     expect(content).not.toBeNull();
@@ -946,8 +918,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
 
     const trigger = slotEl1.querySelector<HTMLButtonElement>('button.poexd-tier-trigger');
     trigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     const content = portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
     expect(content).not.toBeNull();
@@ -1017,8 +988,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
     const applyBtn = tuningBar?.querySelector<HTMLElement>('[data-slot="tuning-apply-btn"]');
     expect(applyBtn).not.toBeNull();
     applyBtn?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
 
     expect(onSelect).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1548,8 +1518,7 @@ describe('Chromium Regressions (Native Reka + Vue Teleport Phase 3)', () => {
       const triggerA = slotEl1.querySelector<HTMLButtonElement>('button.poexd-tier-trigger');
       expect(triggerA).not.toBeNull();
       triggerA?.click();
-      await nextTick();
-      await new Promise((r) => setTimeout(r, 50));
+      await flushPromises();
 
       let content = portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
       expect(content?.textContent).not.toContain('目前類別：');
@@ -1560,8 +1529,7 @@ describe('Chromium Regressions (Native Reka + Vue Teleport Phase 3)', () => {
       const switchItem = content?.querySelector<HTMLElement>('[data-slot="dropdown-menu-item"]');
       expect(switchItem?.textContent).toContain('點選切換');
       switchItem?.click();
-      await nextTick();
-      await new Promise((r) => setTimeout(r, 50));
+      await flushPromises();
 
       // 驗證 A: 切換操作不應先清空 Filter A 的原 category (仍然保留 bow)
       expect(filterA.getAttribute('data-poexd-category')).toBe('bow');
@@ -1577,8 +1545,7 @@ describe('Chromium Regressions (Native Reka + Vue Teleport Phase 3)', () => {
       await refreshTierSlot('slot-1');
       await nextTick();
       triggerA?.click();
-      await nextTick();
-      await new Promise((r) => setTimeout(r, 50));
+      await flushPromises();
 
       content = portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
       expect(content?.textContent).not.toContain('目前類別：');
@@ -1589,8 +1556,7 @@ describe('Chromium Regressions (Native Reka + Vue Teleport Phase 3)', () => {
       const triggerB = slotEl2.querySelector<HTMLButtonElement>('button.poexd-tier-trigger');
       expect(triggerB).not.toBeNull();
       triggerB?.click();
-      await nextTick();
-      await new Promise((r) => setTimeout(r, 50));
+      await flushPromises();
 
       content = portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
       expect(content?.textContent).not.toContain('目前類別：');
@@ -1599,8 +1565,7 @@ describe('Chromium Regressions (Native Reka + Vue Teleport Phase 3)', () => {
 
       // 6. 再次回到 Filter A，A 必須仍為「弓 (點選切換)」，未被 B 污染
       triggerA?.click();
-      await nextTick();
-      await new Promise((r) => setTimeout(r, 50));
+      await flushPromises();
       content = portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
       expect(content?.textContent).not.toContain('目前類別：');
       expect(content?.textContent).toContain('弓');
@@ -1633,8 +1598,7 @@ describe('Chromium Regressions (Native Reka + Vue Teleport Phase 3)', () => {
 
     const trigger = slotEl1.querySelector<HTMLButtonElement>('button.poexd-tier-trigger');
     trigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     const content = portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
     expect(content).not.toBeNull();
@@ -1654,8 +1618,7 @@ describe('Chromium Regressions (Native Reka + Vue Teleport Phase 3)', () => {
 
     // 4. 點選該行，可正常觸發 onSelect 且整行亮起
     tierRow?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
 
     expect(onSelect).toHaveBeenCalledTimes(1);
     expect(onSelect).toHaveBeenCalledWith(
@@ -1701,8 +1664,7 @@ describe('Chromium Regressions (Native Reka + Vue Teleport Phase 3)', () => {
 
     const trigger = slotEl1.querySelector<HTMLButtonElement>('button.poexd-tier-trigger');
     trigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     const content = portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
     const affinityBadges = content?.querySelectorAll<HTMLElement>(
@@ -1750,8 +1712,7 @@ describe('Chromium Regressions (Native Reka + Vue Teleport Phase 3)', () => {
     expect(trigger.style.pointerEvents).toBe('none');
 
     demoStateWritable.tierMenuSlotKey = 'slot-1';
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     const content = portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
     expect(content).not.toBeNull();
@@ -1768,15 +1729,13 @@ describe('Chromium Regressions (Native Reka + Vue Teleport Phase 3)', () => {
         cancelable: true,
       }),
     );
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull();
 
     demoStateWritable.tierMenuSlotKey = null;
     demoStateWritable.tierTriggerSlotKey = null;
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
     expect(trigger.hasAttribute('inert')).toBe(false);

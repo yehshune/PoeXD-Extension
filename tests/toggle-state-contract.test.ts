@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { createApp } from 'vue';
+import { trackMountedApp } from './helpers/vue-test';
 import { toggleVariants } from '@/components/ui/toggle';
 import { Toggle } from '@/components/ui/toggle';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
@@ -44,6 +45,7 @@ describe('Toggle & ToggleGroup Hover / Selected Visual Differentiation Contract'
     });
 
     app.mount(container);
+    trackMountedApp(app, container);
 
     const items = container.querySelectorAll<HTMLElement>('[data-slot="toggle-group-item"]');
     expect(items.length).toBe(2);

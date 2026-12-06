@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { gzipSync } from 'node:zlib';
 import { createApp, nextTick, ref } from 'vue';
+import { trackMountedApp } from './helpers/vue-test';
 import TemporarySearchDialog from '@/components/sidebar/TemporarySearchDialog.vue';
 import { setMockDictionaries } from '@/utils/trade-stat-dictionary';
 
@@ -78,14 +79,13 @@ describe('TemporarySearchDialog', () => {
     });
 
     app.mount(container);
-
+    const dispose = trackMountedApp(app, container);
     return {
       container,
       openRef,
       successEvents,
       unmount: () => {
-        app.unmount();
-        container.remove();
+        dispose();
         document.body.innerHTML = '';
       },
     };

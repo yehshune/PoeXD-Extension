@@ -13,6 +13,7 @@ import {
   setTierCategorySelectionTarget,
 } from '@/utils/tier-slot-registry';
 import { DEFAULT_SEARCH_DEBOUNCE_MS } from '@/components/sidebar/composables/useDebouncedSearch';
+import { flushPromises } from './helpers/vue-test';
 
 const source = readFileSync('components/sidebar/FilterPane.vue', 'utf8');
 const panelSource = readFileSync('components/sidebar/ItemTypeSelectorPanel.vue', 'utf8');
@@ -54,8 +55,12 @@ beforeEach(() => mockModsData(sampleModsData));
 
 /** 種類搜尋框的防抖結束、畫面更新後再檢查 */
 const waitForSearchDebounce = async () => {
-  await new Promise((resolve) => setTimeout(resolve, DEFAULT_SEARCH_DEBOUNCE_MS + 20));
-  await nextTick();
+  if (vi.isFakeTimers()) {
+    await vi.advanceTimersByTimeAsync(DEFAULT_SEARCH_DEBOUNCE_MS + 20);
+  } else {
+    await new Promise((resolve) => setTimeout(resolve, DEFAULT_SEARCH_DEBOUNCE_MS + 20));
+  }
+  await flushPromises();
 };
 
 describe('FilterPane Item Type Selector & Dialog (Static Contracts)', () => {
@@ -187,12 +192,13 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
 
     app = createApp(Wrapper);
     app.mount(appRoot);
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
-    await nextTick();
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(100);
+    await flushPromises();
   };
 
   beforeEach(() => {
+    vi.useFakeTimers();
     clearTierCategorySelectionTarget();
   });
 
@@ -204,6 +210,7 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
       host.parentNode.removeChild(host);
     }
     clearTierCategorySelectionTarget();
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -218,8 +225,9 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
     expect(portalRoot.querySelector('[data-sidebar-dialog="affix-type"]')).toBeNull();
 
     triggerBtn.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushPromises();
+    await vi.advanceTimersByTimeAsync(0);
+    await flushPromises();
 
     const content = portalRoot.querySelector(
       '[data-slot="popover-content"][data-sidebar-dialog="affix-type"]',
@@ -237,8 +245,7 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
       '.custom-select-container button',
     ) as HTMLButtonElement;
     triggerBtn.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushPromises();
 
     // Content in portalRoot
     const portalContent = portalRoot.querySelector('[data-slot="popover-content"]');
@@ -262,8 +269,7 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
       '.custom-select-container button',
     ) as HTMLButtonElement;
     triggerBtn.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushPromises();
 
     const searchInput = portalRoot.querySelector(
       'input[placeholder="搜尋種類"]',
@@ -297,8 +303,7 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
       '.custom-select-container button',
     ) as HTMLButtonElement;
     triggerBtn.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushPromises();
 
     // Default selectedType is 'body-armour'
     const selectedBtn = portalRoot.querySelector(
@@ -330,8 +335,7 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
       '.custom-select-container button',
     ) as HTMLButtonElement;
     triggerBtn.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushPromises();
 
     // Find helmet option button
     const buttons = Array.from(portalRoot.querySelectorAll('button'));
@@ -339,8 +343,7 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
     expect(helmetBtn).toBeTruthy();
 
     helmetBtn?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushPromises();
 
     expect(updateEventSpy).toHaveBeenCalledWith({
       groupIndex: 1,
@@ -376,14 +379,12 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
       '.custom-select-container button',
     ) as HTMLButtonElement;
     triggerBtn.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushPromises();
 
     const buttons = Array.from(portalRoot.querySelectorAll('button'));
     const helmetBtn = buttons.find((b) => b.textContent?.trim() === '頭盔');
     helmetBtn?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
     await nextTick();
 
     // Type Dialog does not touch Affix Dialog
@@ -415,14 +416,12 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
       '.custom-select-container button',
     ) as HTMLButtonElement;
     triggerBtn.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushPromises();
 
     const buttons = Array.from(portalRoot.querySelectorAll('button'));
     const helmetBtn = buttons.find((b) => b.textContent?.trim() === '頭盔');
     helmetBtn?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 10));
+    await flushPromises();
 
     expect(nativeTriggerClick).toHaveBeenCalledTimes(1);
     unregister();
@@ -445,15 +444,13 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
       '.custom-select-container button',
     ) as HTMLButtonElement;
     triggerBtn.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushPromises();
 
     expect(portalRoot.querySelector('[data-slot="dialog-content"]')).toBeTruthy();
 
     // Simulate Reka Escape dismiss via window keydown event
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(portalRoot.querySelector('[data-slot="dialog-content"]')).toBeNull();
     expect(closeSpy).not.toHaveBeenCalled();
@@ -479,14 +476,12 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
       '.custom-select-container button',
     ) as HTMLButtonElement;
     triggerBtn.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const closeBtn = portalRoot.querySelector('[data-slot="dialog-close"]') as HTMLButtonElement;
     expect(closeBtn).toBeTruthy();
     closeBtn.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(portalRoot.querySelector('[data-slot="dialog-content"]')).toBeNull();
     expect(closeSpy).not.toHaveBeenCalled();
@@ -503,8 +498,7 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
       '.custom-select-container button',
     ) as HTMLButtonElement;
     triggerBtn.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushPromises();
 
     const popoverContent = portalRoot.querySelector('[data-slot="popover-content"]') as HTMLElement;
     expect(popoverContent).toBeTruthy();
@@ -514,8 +508,7 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
     triggerBtn.click();
     await nextTick();
     dispatchPoeEvent('poexd-trigger-select-type-modal');
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushPromises();
 
     const overlay = portalRoot.querySelector('[data-slot="dialog-overlay"]') as HTMLElement;
     const content = portalRoot.querySelector('[data-slot="dialog-content"]') as HTMLElement;
@@ -534,8 +527,7 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
     expect(portalRoot.querySelector('[data-slot="dialog-content"]')).toBeNull();
 
     dispatchPoeEvent('poexd-trigger-select-type-modal');
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushPromises();
 
     expect(portalRoot.querySelector('[data-slot="dialog-content"]')).toBeTruthy();
   });
@@ -547,9 +539,8 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
       '.custom-select-container button',
     ) as HTMLButtonElement;
     triggerBtn.click();
-    await nextTick();
-    // Watcher has setTimeout 100ms
-    await new Promise((r) => setTimeout(r, 120));
+    await vi.advanceTimersByTimeAsync(120);
+    await flushPromises();
 
     const input = portalRoot.querySelector('input[placeholder="搜尋種類"]') as HTMLInputElement;
     expect(input).toBeTruthy();
@@ -565,8 +556,7 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
       '.custom-select-container button',
     ) as HTMLButtonElement;
     triggerBtn.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const searchInput = portalRoot.querySelector(
       'input[placeholder="搜尋種類"]',
@@ -598,8 +588,7 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
     expect(globalModalEvents).toEqual([]);
 
     dispatchPoeEvent('poexd-trigger-select-type-modal');
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushPromises();
 
     expect(emittedStates).toEqual([true]);
     expect(globalModalEvents).toEqual([]);
@@ -607,8 +596,7 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
     const closeBtn = portalRoot.querySelector('[data-slot="dialog-close"]') as HTMLButtonElement;
     expect(closeBtn).toBeTruthy();
     closeBtn.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushPromises();
 
     expect(emittedStates).toEqual([true, false]);
     expect(globalModalEvents).toEqual([]);
@@ -661,8 +649,9 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
       await nextTick();
       await nextTick();
       target.click();
-      await nextTick();
-      await new Promise((r) => setTimeout(r, 20));
+      await flushPromises();
+      await vi.advanceTimersByTimeAsync(0);
+      await flushPromises();
     };
 
     // 1. 首次點擊打開 Popover
@@ -698,8 +687,7 @@ describe('FilterPane Item Type Selector & Dialog (Runtime Contracts)', () => {
       document,
     ]);
     host.dispatchEvent(outsidePointerDown);
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushPromises();
     expect(
       portalRoot.querySelector('[data-slot="popover-content"][data-sidebar-dialog="affix-type"]'),
     ).toBeNull();

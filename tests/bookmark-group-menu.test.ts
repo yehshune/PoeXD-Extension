@@ -7,6 +7,7 @@ import { ConfigProvider } from 'reka-ui';
 import BookmarkPane from '@/components/sidebar/BookmarkPane.vue';
 import type { TradeLeague } from '@/utils/trade-leagues';
 import { getPreferences } from '@/utils/preferences';
+import { flushPromises } from './helpers/vue-test';
 
 const source = readBookmarkNodeSource();
 const paneSource = readFileSync('components/sidebar/BookmarkPane.vue', 'utf8');
@@ -223,8 +224,7 @@ describe('Group Menu (Runtime & Shadow Root Portal Isolation)', () => {
 
     app = createApp(WrapperComponent);
     app.mount(appRoot);
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
     await nextTick();
   });
 
@@ -247,8 +247,7 @@ describe('Group Menu (Runtime & Shadow Root Portal Isolation)', () => {
     expect(trigger).not.toBeNull();
     trigger?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
     trigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
     return portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
   };
 
@@ -308,8 +307,7 @@ describe('Group Menu (Runtime & Shadow Root Portal Isolation)', () => {
     expect(shareItem).toBeDefined();
 
     shareItem?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
     expect(exportTransferSpy).toHaveBeenCalledWith('folder', 'group-1');
 
     // 2. 重新命名
@@ -320,8 +318,7 @@ describe('Group Menu (Runtime & Shadow Root Portal Isolation)', () => {
     expect(renameItem).toBeDefined();
 
     renameItem?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     // Rename input should appear for group-1
     const renameInput = group1.querySelector<HTMLInputElement>('input');
@@ -340,8 +337,7 @@ describe('Group Menu (Runtime & Shadow Root Portal Isolation)', () => {
     expect(deleteItem?.className).toContain('text-destructive');
 
     deleteItem?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(poexdConfirmSpy).toHaveBeenCalledWith(
       expect.stringContaining('確定要刪除「通貨」嗎？'),
@@ -397,8 +393,7 @@ describe('Group Menu (Runtime & Shadow Root Portal Isolation)', () => {
     subTrigger?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true, cancelable: true }));
     subTrigger?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
     subTrigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
+    await flushPromises();
 
     expect(fetchTradeLeagues).toHaveBeenCalled();
 
@@ -424,8 +419,7 @@ describe('Group Menu (Runtime & Shadow Root Portal Isolation)', () => {
     subTrigger?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true, cancelable: true }));
     subTrigger?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
     subTrigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
+    await flushPromises();
 
     const subContent = portalRoot.querySelector('[data-slot="dropdown-menu-sub-content"]');
     const settlersItem = Array.from(
@@ -434,8 +428,7 @@ describe('Group Menu (Runtime & Shadow Root Portal Isolation)', () => {
     expect(settlersItem).toBeDefined();
 
     settlersItem?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(poexdConfirmSpy).toHaveBeenCalledWith(
       expect.stringContaining('資料夾「通貨」'),
@@ -470,8 +463,7 @@ describe('Group Menu (Runtime & Shadow Root Portal Isolation)', () => {
       new MouseEvent('mouseenter', { bubbles: true, cancelable: true }),
     );
     moveSubTrigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
+    await flushPromises();
 
     const subContent = portalRoot.querySelector('[data-slot="dropdown-menu-sub-content"]');
     expect(subContent).not.toBeNull();
@@ -517,8 +509,7 @@ describe('Group Menu (Runtime & Shadow Root Portal Isolation)', () => {
     expect(rootItem).toBeDefined();
 
     rootItem?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     // 移動到最上層應以目前最後一個 root folder (group-5 地圖) 的 'after' 派發 move-folder
     expect(moveFolderSpy).toHaveBeenCalledWith('group-3', undefined, undefined, {
@@ -538,8 +529,7 @@ describe('Group Menu (Runtime & Shadow Root Portal Isolation)', () => {
       new MouseEvent('mouseenter', { bubbles: true, cancelable: true }),
     );
     rootMoveTrigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 80));
+    await flushPromises();
 
     const rootSubContent = portalRoot.querySelector('[data-slot="dropdown-menu-sub-content"]');
     const rootSubItems = Array.from(
@@ -580,8 +570,7 @@ describe('Group Menu (Runtime & Shadow Root Portal Isolation)', () => {
     expect(deleteItem).toBeDefined();
 
     deleteItem?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     // Must NOT call poexdConfirm for empty leaf folder
     expect(poexdConfirmSpy).not.toHaveBeenCalled();
@@ -603,8 +592,7 @@ describe('Group Menu (Runtime & Shadow Root Portal Isolation)', () => {
     expect(deleteItem).toBeDefined();
 
     deleteItem?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     // Must call poexdConfirm with bookmark count
     expect(poexdConfirmSpy).toHaveBeenCalledWith(
@@ -628,8 +616,7 @@ describe('Group Menu (Runtime & Shadow Root Portal Isolation)', () => {
     expect(deleteItem).toBeDefined();
 
     deleteItem?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     // Must call poexdConfirm and reflect cascade count
     expect(poexdConfirmSpy).toHaveBeenCalledWith(

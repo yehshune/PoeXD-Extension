@@ -20,6 +20,21 @@ import {
   startDnd,
   stopDnd,
 } from './helpers/dnd-kit-test-driver';
+import { runInScope, trackCleanup } from './helpers/vue-test';
+
+function createTrackedSortables(options: Parameters<typeof useBookmarkSortables>[0]) {
+  const { result: controller } = runInScope(() => useBookmarkSortables(options));
+  trackCleanup(() => controller.dispose());
+  return controller;
+}
+
+function createTrackedWorkspace(options: Parameters<typeof createBookmarkWorkspace>[1]) {
+  const { result: workspace } = runInScope(() =>
+    createBookmarkWorkspace(createFakeBookmarkWorkspaceHost(), options),
+  );
+  trackCleanup(() => workspace.dispose());
+  return workspace;
+}
 
 function createBookmarkPaneDom(options: { groups: Array<{ id: string; bookmarks?: string[] }> }): {
   container: HTMLElement;
@@ -80,7 +95,7 @@ describe('bookmark Sortable drag lifecycle', () => {
     const beginDrag = vi.fn();
     const endDrag = vi.fn();
     const execute = vi.fn(async () => true);
-    const controller = useBookmarkSortables({
+    const controller = createTrackedSortables({
       bookmarks: ref([]),
       groups: ref([{ id: 'folder', name: 'Folder', order: 0 }]),
       listRenderKey: ref(0),
@@ -99,8 +114,6 @@ describe('bookmark Sortable drag lifecycle', () => {
     await stopDnd(controller.manager);
     expect(endDrag).toHaveBeenCalledOnce();
     expect(execute).not.toHaveBeenCalled();
-
-    controller.dispose();
   });
 
   it('converts Bookmark drag event into pure placements without mutating state or reading DOM', async () => {
@@ -134,7 +147,7 @@ describe('bookmark Sortable drag lifecycle', () => {
     ]);
     const execute = vi.fn(async () => true);
     const listRenderKey = ref(0);
-    const controller = useBookmarkSortables({
+    const controller = createTrackedSortables({
       bookmarks,
       groups,
       listRenderKey,
@@ -173,8 +186,6 @@ describe('bookmark Sortable drag lifecycle', () => {
       Array.from(wrappers.get('group-1')!.children).map((el) => el.getAttribute('data-id')),
     ).toEqual(['bookmark-1', 'bookmark-2']);
     expect(wrappers.get('group-2')!.children).toHaveLength(0);
-
-    controller.dispose();
   });
 
   it('converts a Bookmark trash drop into one delete intent without remounting the tree', async () => {
@@ -194,7 +205,7 @@ describe('bookmark Sortable drag lifecycle', () => {
     const bookmarks = ref([initialBookmark]);
     const listRenderKey = ref(0);
 
-    const controller = useBookmarkSortables({
+    const controller = createTrackedSortables({
       bookmarks,
       groups: ref([{ id: 'group-1', name: 'G1', order: 0 }]),
       listRenderKey,
@@ -221,8 +232,6 @@ describe('bookmark Sortable drag lifecycle', () => {
     expect(listRenderKey.value).toBe(0);
     expect(bookmarks.value).toHaveLength(1);
     expect(bookmarks.value[0]).toStrictEqual(initialBookmark);
-
-    controller.dispose();
   });
 
   it('keeps the restored DOM without remounting when the delete intent fails', async () => {
@@ -242,7 +251,7 @@ describe('bookmark Sortable drag lifecycle', () => {
     };
     const bookmarks = ref([initialBookmark]);
 
-    const controller = useBookmarkSortables({
+    const controller = createTrackedSortables({
       bookmarks,
       groups: ref([{ id: 'group-1', name: 'G1', order: 0 }]),
       listRenderKey,
@@ -268,8 +277,6 @@ describe('bookmark Sortable drag lifecycle', () => {
     );
     expect(bookmarks.value).toHaveLength(1);
     expect(bookmarks.value[0]).toStrictEqual(initialBookmark);
-
-    controller.dispose();
   });
 
   it('disables only the droppable half of bookmarks reported far from the scroll viewport', async () => {
@@ -296,7 +303,7 @@ describe('bookmark Sortable drag lifecycle', () => {
       const { container, wrappers } = createBookmarkPaneDom({
         groups: [{ id: 'group-1', bookmarks: ['near', 'far'] }],
       });
-      const controller = useBookmarkSortables({
+      const controller = createTrackedSortables({
         bookmarks: ref([
           { id: 'near', name: 'N', url: '/n', searchRecordId: 'r1', groupId: 'group-1', order: 0 },
           { id: 'far', name: 'F', url: '/f', searchRecordId: 'r2', groupId: 'group-1', order: 1 },
@@ -336,8 +343,6 @@ describe('bookmark Sortable drag lifecycle', () => {
       windowObserver().callback([{ target: farRow, isIntersecting: false }]);
       expect(registry.droppables.get(bookmarkDragId('far'))?.disabled).toBe(false);
       await stopDnd(controller.manager, { canceled: true });
-
-      controller.dispose();
     } finally {
       (globalThis as { IntersectionObserver: unknown }).IntersectionObserver = originalIO;
     }
@@ -355,7 +360,7 @@ describe('bookmark Sortable drag lifecycle', () => {
           resolveExecute = resolve;
         }),
     );
-    const controller = useBookmarkSortables({
+    const controller = createTrackedSortables({
       bookmarks: ref([
         { id: 'bm-1', name: 'One', url: '/1', searchRecordId: 'r1', groupId: 'group-1', order: 0 },
       ]),
@@ -398,8 +403,6 @@ describe('bookmark Sortable drag lifecycle', () => {
       bookmarkDragId('bm-1'),
       bookmarkDragId('bm-late'),
     ]);
-
-    controller.dispose();
   });
 
   it('configures unified AutoScroll contract scoping Scroller to .bookmark-accordion-list', async () => {
@@ -407,7 +410,7 @@ describe('bookmark Sortable drag lifecycle', () => {
       groups: [{ id: 'folder-1', bookmarks: ['bm-1'] }],
     });
 
-    const controller = useBookmarkSortables({
+    const controller = createTrackedSortables({
       bookmarks: ref([
         {
           id: 'bm-1',
@@ -436,8 +439,6 @@ describe('bookmark Sortable drag lifecycle', () => {
     expect(autoScroller).toBeDefined();
 
     expect(Array.from(scroller!.getScrollableElements() ?? [])).toEqual([accordion]);
-
-    controller.dispose();
   });
 
   describe('isDragEnabled lifecycle guard', () => {
@@ -447,7 +448,7 @@ describe('bookmark Sortable drag lifecycle', () => {
       });
 
       const isDragEnabled = ref(false);
-      const controller = useBookmarkSortables({
+      const controller = createTrackedSortables({
         bookmarks: ref([]),
         groups: ref([{ id: 'g-1', name: 'G1', order: 0 }]),
         listRenderKey: ref(0),
@@ -463,8 +464,6 @@ describe('bookmark Sortable drag lifecycle', () => {
       await controller.init();
       expect(registeredDraggableIds(controller.manager)).toEqual([]);
       expect(registeredDroppableIds(controller.manager)).toEqual([]);
-
-      controller.dispose();
     });
 
     it('destroys active DnD entities when isDragEnabled transitions true -> false and rebinds on true', async () => {
@@ -473,7 +472,7 @@ describe('bookmark Sortable drag lifecycle', () => {
       });
 
       const isDragEnabled = ref(true);
-      const controller = useBookmarkSortables({
+      const controller = createTrackedSortables({
         bookmarks: ref([]),
         groups: ref([{ id: 'g-1', name: 'G1', order: 0 }]),
         listRenderKey: ref(0),
@@ -509,8 +508,6 @@ describe('bookmark Sortable drag lifecycle', () => {
         folderDragId('g-1'),
         bookmarkDragId('bm-1'),
       ]);
-
-      controller.dispose();
     });
 
     it('incrementally preserves unaffected folder droppables when a single folder collapses or expands', async () => {
@@ -523,7 +520,7 @@ describe('bookmark Sortable drag lifecycle', () => {
       // Start with folder 3 collapsed (wrapper3 removed from DOM)
       wrapper3.remove();
 
-      const controller = useBookmarkSortables({
+      const controller = createTrackedSortables({
         bookmarks: ref([]),
         groups: ref([
           { id: 'group-1', name: 'G1', order: 0 },
@@ -567,8 +564,6 @@ describe('bookmark Sortable drag lifecycle', () => {
       );
       // wrapper3 is now registered!
       expect(controller.manager.registry.droppables.get(wrapperDropId('group-3'))).toBeDefined();
-
-      controller.dispose();
     });
   });
 
@@ -587,13 +582,13 @@ describe('bookmark Sortable drag lifecycle', () => {
           { id: 'g2', name: 'Folder 2', order: 1 },
         ],
       });
-      const workspace = createBookmarkWorkspace(createFakeBookmarkWorkspaceHost(), {
+      const workspace = createTrackedWorkspace({
         version: 'poe1',
         model,
         isDragging,
       });
 
-      const controller = useBookmarkSortables({
+      const controller = createTrackedSortables({
         bookmarks: workspace.tree.bookmarks,
         groups: workspace.tree.groups,
         listRenderKey: ref(0),
@@ -633,9 +628,6 @@ describe('bookmark Sortable drag lifecycle', () => {
       await flushDndTicks();
       expect(controller.manager.registry.droppables.get(wrapperDropId('g2'))).toBeDefined();
       expect(controller.manager.registry.droppables.get(wrapperDropId('g1'))).toBe(origWrapper1);
-
-      controller.dispose();
-      workspace.dispose();
     });
 
     it('defers sortable rebuild while a drag is active and flushes once drag ends', async () => {
@@ -651,13 +643,13 @@ describe('bookmark Sortable drag lifecycle', () => {
           { id: 'g2', name: 'Folder 2', order: 1 },
         ],
       });
-      const workspace = createBookmarkWorkspace(createFakeBookmarkWorkspaceHost(), {
+      const workspace = createTrackedWorkspace({
         version: 'poe1',
         model,
         isDragging,
       });
 
-      const controller = useBookmarkSortables({
+      const controller = createTrackedSortables({
         bookmarks: workspace.tree.bookmarks,
         groups: workspace.tree.groups,
         listRenderKey: ref(0),
@@ -696,9 +688,6 @@ describe('bookmark Sortable drag lifecycle', () => {
       await flushDndTicks();
       expect(controller.manager.registry.droppables.get(wrapperDropId('g2'))).toBeUndefined();
       expect(controller.manager.registry.droppables.get(wrapperDropId('g1'))).toBe(origWrapper1);
-
-      controller.dispose();
-      workspace.dispose();
     });
 
     it('disposes automatically on effectScope stop and cancels pending drop timers', async () => {
@@ -766,7 +755,7 @@ describe('bookmark Sortable drag lifecycle', () => {
       createBookmarkPaneDom({ groups: [{ id: 'g1', bookmarks: ['bm-1'] }] });
 
       const containerRef = ref<HTMLElement | null>(null);
-      const controller = useBookmarkSortables({
+      const controller = createTrackedSortables({
         bookmarks: ref([]),
         groups: ref([{ id: 'g1', name: 'G1', order: 0 }]),
         listRenderKey: ref(0),
@@ -781,7 +770,6 @@ describe('bookmark Sortable drag lifecycle', () => {
       await controller.init();
       expect(registeredDraggableIds(controller.manager)).toEqual([]);
       expect(registeredDroppableIds(controller.manager)).toEqual([]);
-      controller.dispose();
     });
   });
 });

@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, beforeEach, vi } from 'vitest';
-import { createApp, nextTick, ref } from 'vue';
+import { defineComponent, ref } from 'vue';
 import BookmarkImportDialog from '@/components/sidebar/BookmarkImportDialog.vue';
 import { encodeBookmarkTransfer } from '@/utils/bookmark-transfer';
+import { flushPromises, mountVue, selectRekaOption } from './helpers/vue-test';
 
 type Collection = {
   groups: Array<{ id: string; name: string; order: number; parentId?: string }>;
@@ -61,12 +62,6 @@ const sampleCurrent: Collection = {
 
 const emptyCollection: Collection = { groups: [], bookmarks: [] };
 
-const flushAsync = async (ms = 50) => {
-  await nextTick();
-  await new Promise((resolve) => setTimeout(resolve, ms));
-  await nextTick();
-};
-
 const bodyText = () => document.body.textContent || '';
 const findButton = (label: string) =>
   Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
@@ -83,36 +78,18 @@ async function typeShareCode(code: string) {
   const input = document.body.querySelector<HTMLInputElement>('input[aria-label="書籤分享碼"]')!;
   input.value = code;
   input.dispatchEvent(new Event('input'));
-  await flushAsync(80);
+  await flushPromises(3);
 }
 
 async function chooseSelectItem(value: string) {
   const trigger = document.body.querySelector<HTMLElement>('[data-slot="select-trigger"]');
   expect(trigger).not.toBeNull();
-  trigger!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
-  trigger!.click();
-  await flushAsync(50);
-  const item = Array.from(
-    document.body.querySelectorAll<HTMLElement>('[data-slot="select-item"]'),
-  ).find((candidate) => candidate.getAttribute('data-value') === value);
-  expect(item).toBeDefined();
-  const EventCtor = typeof PointerEvent !== 'undefined' ? PointerEvent : MouseEvent;
-  item!.focus?.();
-  item!.dispatchEvent(new EventCtor('pointerdown', { bubbles: true, cancelable: true }));
-  item!.dispatchEvent(new EventCtor('pointerup', { bubbles: true, cancelable: true }));
-  item!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-  item!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  item!.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
-  await flushAsync(50);
+  await selectRekaOption(trigger!, value);
 }
 
 describe('BookmarkImportDialog', () => {
-  let container: HTMLElement;
-
   beforeEach(() => {
     document.body.innerHTML = '';
-    container = document.createElement('div');
-    document.body.appendChild(container);
   });
 
   function mountDialog(props: {
@@ -123,7 +100,7 @@ describe('BookmarkImportDialog', () => {
     const openRef = ref(true);
     const currentCollectionRef = ref(props.currentCollection ?? sampleCurrent);
     const importEvents: unknown[] = [];
-    const app = createApp({
+    const Host = defineComponent({
       components: { BookmarkImportDialog },
       setup: () => ({
         open: openRef,
@@ -143,13 +120,13 @@ describe('BookmarkImportDialog', () => {
         />
       `,
     });
-    app.mount(container);
+    mountVue(Host);
     return { openRef, currentCollectionRef, importEvents };
   }
 
   it('renders a single-step source row with share code input, clipboard and file actions', async () => {
     mountDialog({});
-    await flushAsync();
+    await flushPromises();
 
     expect(bodyText()).toContain('匯入書籤');
     expect(bodyText()).toContain('貼上分享碼、選擇或拖曳書籤備份檔，自動解析並預覽變更。');
@@ -162,11 +139,13 @@ describe('BookmarkImportDialog', () => {
 
   it('auto-parses a TFT share code into an inline preview without a separate step', async () => {
     const { importEvents } = mountDialog({ currentCollection: emptyCollection });
-    await flushAsync();
+    await flushPromises();
 
     await typeShareCode(await encodeBookmarkTransfer(samplePayload));
 
-    expect(bodyText()).toContain('POE1 · 全部書籤（1 個資料夾、1 個書籤）');
+    await vi.waitFor(() => {
+      expect(bodyText()).toContain('POE1 · 全部書籤（1 個資料夾、1 個書籤）');
+    });
     expect(bodyText()).toContain('新增 1 資料夾 / 1 書籤');
     expect(document.body.querySelector('[aria-label="詳細變更預覽"]')?.textContent).toContain(
       'IncomingFolder',
@@ -177,7 +156,7 @@ describe('BookmarkImportDialog', () => {
     const confirm = findButton('新增並匯入')!;
     expect(confirm.disabled).toBe(false);
     confirm.click();
-    await flushAsync(20);
+    await flushPromises();
     expect(importEvents).toEqual([
       { payload: samplePayload, mode: 'create', targetGroupId: undefined },
     ]);
@@ -185,22 +164,22 @@ describe('BookmarkImportDialog', () => {
 
   it('offers import modes for a non-empty collection and warns before replacing', async () => {
     const { importEvents } = mountDialog({ initialPayload: samplePayload });
-    await flushAsync(80);
-
-    expect(document.body.querySelector('[aria-label="匯入方式"]')).not.toBeNull();
+    await vi.waitFor(() => {
+      expect(document.body.querySelector('[aria-label="匯入方式"]')).not.toBeNull();
+    });
     expect(bodyText()).not.toContain('此操作將刪除');
 
     findModeOption('合併現有書籤')!.click();
-    await flushAsync();
+    await flushPromises();
     expect(findButton('合併並匯入')?.disabled).toBe(false);
 
     findModeOption('清除並取代全部書籤')!.click();
-    await flushAsync();
+    await flushPromises();
     expect(bodyText()).toContain('刪除 1 資料夾 / 1 書籤');
     expect(bodyText()).toContain('此操作將刪除上述現有內容，且無法復原。');
 
     findButton('取代並匯入')!.click();
-    await flushAsync(20);
+    await flushPromises();
     expect(importEvents).toEqual([
       { payload: samplePayload, mode: 'replace', targetGroupId: undefined },
     ]);
@@ -208,7 +187,7 @@ describe('BookmarkImportDialog', () => {
 
   it('shows an error for share codes that belong to another game version', async () => {
     mountDialog({ version: 'poe1' });
-    await flushAsync();
+    await flushPromises();
 
     await typeShareCode(
       await encodeBookmarkTransfer({
@@ -225,35 +204,44 @@ describe('BookmarkImportDialog', () => {
       }),
     );
 
-    expect(bodyText()).toContain('此書籤資料屬於另一個遊戲版本');
+    await vi.waitFor(() => {
+      expect(bodyText()).toContain('此書籤資料屬於另一個遊戲版本');
+    });
     expect(document.body.querySelector('[aria-label="詳細變更預覽"]')).toBeNull();
     expect(confirmButton().disabled).toBe(true);
   });
 
   it('rejects legacy PoeXD share codes and clears the preview when the input is emptied', async () => {
     mountDialog({ currentCollection: emptyCollection });
-    await flushAsync();
+    await flushPromises();
 
     await typeShareCode('poexd-bm2:abc');
-    expect(bodyText()).toContain('無法讀取書籤');
+    await vi.waitFor(() => {
+      expect(bodyText()).toContain('無法讀取書籤');
+    });
 
     await typeShareCode(await encodeBookmarkTransfer(samplePayload));
+    await vi.waitFor(() => {
+      expect(findButton('新增並匯入')).toBeDefined();
+    });
     expect(bodyText()).not.toContain('無法讀取書籤');
-    expect(findButton('新增並匯入')).toBeDefined();
 
     await typeShareCode('');
-    expect(document.body.querySelector('[aria-label="詳細變更預覽"]')).toBeNull();
+    await vi.waitFor(() => {
+      expect(document.body.querySelector('[aria-label="詳細變更預覽"]')).toBeNull();
+    });
   });
 
   it('imports a folder without a name conflict directly as a new folder', async () => {
     const payload = folderPayload('UniqueFolder');
     const { importEvents } = mountDialog({ initialPayload: payload });
-    await flushAsync(80);
+    await vi.waitFor(() => {
+      expect(bodyText()).toContain('POE1 · 單一資料夾（1 個資料夾、1 個書籤）');
+    });
 
     expect(document.body.querySelector('[aria-label="匯入方式"]')).toBeNull();
-    expect(bodyText()).toContain('POE1 · 單一資料夾（1 個資料夾、1 個書籤）');
     findButton('新增並匯入')!.click();
-    await flushAsync(20);
+    await flushPromises();
     expect(importEvents).toEqual([{ payload, mode: 'create', targetGroupId: undefined }]);
   });
 
@@ -270,11 +258,12 @@ describe('BookmarkImportDialog', () => {
         bookmarks: [],
       },
     });
-    await flushAsync(80);
+    await vi.waitFor(() => {
+      expect(findButton('新增並匯入')?.disabled).toBe(false);
+    });
 
-    expect(findButton('新增並匯入')?.disabled).toBe(false);
     findModeOption('合併到現有資料夾')!.click();
-    await flushAsync();
+    await flushPromises();
     expect(bodyText()).toContain('請選擇目標資料夾後查看變更預覽。');
     const confirm = findButton('合併並匯入')!;
     expect(confirm.disabled).toBe(true);
@@ -282,7 +271,7 @@ describe('BookmarkImportDialog', () => {
     await chooseSelectItem('sub_weapon');
     expect(confirm.disabled).toBe(false);
     confirm.click();
-    await flushAsync(20);
+    await flushPromises();
     expect(importEvents).toEqual([{ payload, mode: 'merge', targetGroupId: 'sub_weapon' }]);
   });
 
@@ -292,47 +281,54 @@ describe('BookmarkImportDialog', () => {
       initialPayload: payload,
       currentCollection: { groups: [{ id: 'f1', name: 'Flasks', order: 0 }], bookmarks: [] },
     });
-    await flushAsync(80);
+    await vi.waitFor(() => {
+      expect(findModeOption('合併到現有資料夾')).toBeDefined();
+    });
 
     findModeOption('合併到現有資料夾')!.click();
-    await flushAsync();
+    await flushPromises();
     expect(findButton('合併並匯入')?.disabled).toBe(false);
 
     currentCollectionRef.value = { groups: [{ id: 'f1', name: 'Gems', order: 0 }], bookmarks: [] };
-    await flushAsync(80);
+    await vi.waitFor(() => {
+      expect(document.body.querySelector('[aria-label="匯入方式"]')).toBeNull();
+    });
 
-    expect(document.body.querySelector('[aria-label="匯入方式"]')).toBeNull();
     findButton('新增並匯入')!.click();
-    await flushAsync(20);
+    await flushPromises();
     expect(importEvents).toEqual([{ payload, mode: 'create', targetGroupId: undefined }]);
   });
 
   it('parses dropped backup files and clipboard text', async () => {
     mountDialog({ currentCollection: emptyCollection });
-    await flushAsync();
+    await flushPromises();
     const code = await encodeBookmarkTransfer(samplePayload);
 
     const file = new File([code], 'bookmarks.json', { type: 'application/json' });
     const drop = new Event('drop', { bubbles: true, cancelable: true }) as DragEvent;
     Object.defineProperty(drop, 'dataTransfer', { value: { files: [file] } });
     document.body.querySelector('.import-drop-zone')!.dispatchEvent(drop);
-    await flushAsync(100);
-    expect(bodyText()).toContain('新增 1 資料夾 / 1 書籤');
+    await vi.waitFor(() => {
+      expect(bodyText()).toContain('新增 1 資料夾 / 1 書籤');
+    });
 
     await typeShareCode('');
     const readText = vi.fn(async () => code);
     Object.defineProperty(navigator, 'clipboard', { value: { readText }, configurable: true });
     findButton('從剪貼簿匯入')!.click();
-    await flushAsync(100);
+    await vi.waitFor(() => {
+      expect(bodyText()).toContain('新增 1 資料夾 / 1 書籤');
+    });
     expect(readText).toHaveBeenCalled();
-    expect(bodyText()).toContain('新增 1 資料夾 / 1 書籤');
   });
 
   it('only lists changed items in the diff preview', async () => {
     mountDialog({ initialPayload: samplePayload });
-    await flushAsync(80);
+    await vi.waitFor(() => {
+      expect(findModeOption('合併現有書籤')).toBeDefined();
+    });
     findModeOption('合併現有書籤')!.click();
-    await flushAsync();
+    await flushPromises();
 
     const tree = document.body.querySelector('[aria-label="詳細變更預覽"]')!;
     expect(tree.textContent).toContain('IncomingFolder');

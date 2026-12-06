@@ -6,6 +6,7 @@ import { createFakeBookmarkWorkspaceHost } from '@/components/sidebar/bookmark-w
 import { DEFAULT_SEARCH_DEBOUNCE_MS } from '@/components/sidebar/composables/useDebouncedSearch';
 import type { Bookmark, BookmarkGroup } from '@/components/sidebar/bookmark-types';
 import { createFakeBookmarkModel } from './helpers/fake-bookmark-model';
+import { runInScope, trackCleanup } from './helpers/vue-test';
 
 describe('Bookmark Workspace — search', () => {
   beforeEach(() => {
@@ -55,11 +56,16 @@ describe('Bookmark Workspace — search', () => {
     },
   ];
 
-  const setup = (groups: BookmarkGroup[] = dummyGroups, bookmarks: Bookmark[] = dummyBookmarks) =>
-    createBookmarkWorkspace(createFakeBookmarkWorkspaceHost(), {
-      version: 'poe1',
-      model: createFakeBookmarkModel({ groups, bookmarks }),
-    });
+  const setup = (groups: BookmarkGroup[] = dummyGroups, bookmarks: Bookmark[] = dummyBookmarks) => {
+    const { result: workspace } = runInScope(() =>
+      createBookmarkWorkspace(createFakeBookmarkWorkspaceHost(), {
+        version: 'poe1',
+        model: createFakeBookmarkModel({ groups, bookmarks }),
+      }),
+    );
+    trackCleanup(() => workspace.dispose());
+    return workspace;
+  };
 
   it('has correct initial state', () => {
     const workspace = setup();

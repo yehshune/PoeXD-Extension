@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { createApp, defineComponent, h, nextTick, ref } from 'vue';
+import { trackMountedApp } from './helpers/vue-test';
 import { Checkbox } from '@/components/ui/checkbox';
 import { FORM_INDICATOR_SPECS } from '@/lib/tokens';
 
@@ -19,6 +20,7 @@ describe('Checkbox Primitive Baseline Contract', () => {
       }),
     );
     app.mount(container);
+    trackMountedApp(app, container);
     await nextTick();
 
     const root = container.querySelector('[data-slot="checkbox"]') as HTMLButtonElement;
@@ -58,6 +60,7 @@ describe('Checkbox Primitive Baseline Contract', () => {
       }),
     );
     app.mount(container);
+    trackMountedApp(app, container);
     await nextTick();
 
     const root = container.querySelector('[data-slot="checkbox"]') as HTMLButtonElement;
@@ -107,6 +110,7 @@ describe('Checkbox Primitive Baseline Contract', () => {
       }),
     );
     app.mount(container);
+    trackMountedApp(app, container);
     await nextTick();
 
     const root = container.querySelector('[data-slot="checkbox"]') as HTMLButtonElement;
@@ -150,6 +154,7 @@ describe('Checkbox Primitive Baseline Contract', () => {
       }),
     );
     app.mount(container);
+    trackMountedApp(app, container);
     await nextTick();
 
     const root = container.querySelector('[data-slot="checkbox"]') as HTMLButtonElement;
@@ -174,6 +179,7 @@ describe('Checkbox Primitive Baseline Contract', () => {
       }),
     );
     app.mount(container);
+    trackMountedApp(app, container);
     await nextTick();
 
     const root = container.querySelector('[data-slot="checkbox"]') as HTMLButtonElement;

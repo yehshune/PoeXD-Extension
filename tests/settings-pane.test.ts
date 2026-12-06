@@ -21,6 +21,7 @@ import {
 } from '@/utils/page-load-preferences';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { extensionMessaging } from '@/utils/extension-protocol';
+import { flushPromises, selectRekaOption } from './helpers/vue-test';
 
 let storage = createInMemoryPreferencesStorage();
 let currentModule: PreferencesModule | undefined;
@@ -265,9 +266,13 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
   });
 
   const flushAsync = async () => {
+    await flushPromises();
+  };
+
+  const advanceSearchDebounce = async (ms = 200) => {
     await nextTick();
-    await new Promise((r) => setTimeout(r, 25));
-    await nextTick();
+    vi.advanceTimersByTime(ms);
+    await flushPromises();
   };
 
   const mountSettingsPane = async () => {
@@ -280,11 +285,9 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     app.mount(container);
 
     // Wait for onMounted and preferences load
-    for (let i = 0; i < 20; i++) {
-      await nextTick();
-      if (readyCalled) break;
-      await new Promise((r) => setTimeout(r, 10));
-    }
+    await vi.waitFor(() => {
+      expect(readyCalled).toBe(true);
+    });
     await flushAsync();
     return { container };
   };
@@ -343,14 +346,6 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     valueMatch: string,
   ) => {
     const trigger = findSelectTrigger(targetContainer, control);
-
-    trigger.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
-    trigger.click();
-    await flushAsync();
-
-    const items = Array.from(
-      document.body.querySelectorAll<HTMLElement>('[data-slot="select-item"]'),
-    );
     const valueToLabelMap: Record<string, string> = {
       'modern-dark': '現代暗色',
       caffeine: '暖黑拿鐵',
@@ -367,27 +362,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
       bottom: '僅資料夾下方',
     };
     const expectedLabel = valueToLabelMap[valueMatch] || valueMatch;
-    const targetItem = items.find(
-      (item) =>
-        item.getAttribute('data-value') === String(valueMatch) ||
-        item.textContent?.trim() === expectedLabel ||
-        item.textContent?.trim().includes(expectedLabel),
-    );
-    if (!targetItem)
-      throw new Error(`Select item matching ${valueMatch} not found among ${items.length} items`);
-
-    const EventCtor = typeof PointerEvent !== 'undefined' ? PointerEvent : MouseEvent;
-    targetItem.focus?.();
-    targetItem.dispatchEvent(new EventCtor('pointerdown', { bubbles: true, cancelable: true }));
-    targetItem.dispatchEvent(new EventCtor('pointerup', { bubbles: true, cancelable: true }));
-    targetItem.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    targetItem.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
-    );
-    targetItem.dispatchEvent(
-      new KeyboardEvent('keyup', { key: 'Enter', bubbles: true, cancelable: true }),
-    );
-    await flushAsync();
+    await selectRekaOption(trigger, String(valueMatch), { matchText: expectedLabel });
   };
 
   it('renders with canonical defaults and fires ready event without legacy controls', async () => {
@@ -977,10 +952,9 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
         }),
     });
     app.mount(container);
-    for (let i = 0; i < 20 && !readyCalled; i++) {
-      await nextTick();
-      await new Promise((r) => setTimeout(r, 10));
-    }
+    await vi.waitFor(() => {
+      expect(readyCalled).toBe(true);
+    });
     await flushAsync();
 
     const appearance = container.querySelector<HTMLElement>(
@@ -1053,6 +1027,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
       enableTwoColumnLayout: true,
     });
     document.documentElement.setAttribute('data-poexd-two-column-narrow', 'true');
+    vi.useFakeTimers();
 
     try {
       const { container } = await mountSettingsPane();
@@ -1067,8 +1042,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
       // 1. Searching "快取" hides the "中英並列" subheading group
       searchInput.value = '快取';
       searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 200));
-      await flushAsync();
+      await advanceSearchDebounce(200);
       const bilingualGroup = container.querySelector<HTMLElement>(
         '[data-settings-group="market-translation-bilingual"]',
       )!;
@@ -1077,8 +1051,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
       // 2. Searching "網頁標題" hides the two-column narrow hint
       searchInput.value = '網頁標題';
       searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 200));
-      await flushAsync();
+      await advanceSearchDebounce(200);
       const narrowHint = container.querySelector<HTMLElement>(
         '[data-test="two-column-narrow-hint"]',
       )!;
@@ -1088,8 +1061,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
       // clicking its toggle during search collapses visually without flipping post-search state
       searchInput.value = '流亡金';
       searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 200));
-      await flushAsync();
+      await advanceSearchDebounce(200);
       const highlightGroup = container.querySelector<HTMLElement>(
         '[data-settings-group="result-mod-highlight-appearance"]',
       )!;
@@ -1110,11 +1082,11 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
 
       // Clearing search restores the pre-search collapsed state
       container.querySelector<HTMLButtonElement>('[data-settings-search-clear]')!.click();
-      await new Promise((r) => setTimeout(r, 200));
-      await flushAsync();
+      await advanceSearchDebounce(200);
       expect(highlightGroup.getAttribute('data-expanded')).toBe('false');
       expect(highlightBody.style.display).toBe('none');
     } finally {
+      vi.useRealTimers();
       document.documentElement.removeAttribute('data-poexd-two-column-narrow');
     }
   });
@@ -1281,72 +1253,71 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
         .filter((el) => el.style.display !== 'none')
         .map((el) => el.getAttribute('data-settings-section'));
 
-    input.value = '模糊';
-    input.dispatchEvent(new Event('input'));
-    await new Promise((r) => setTimeout(r, 180));
-    await flushAsync();
-    expect(visibleSections()).toEqual(['searchHotkeys']);
-    const hotkeyRows = Array.from(
-      container.querySelectorAll<HTMLElement>(
-        '[data-settings-section="searchHotkeys"] [data-settings-row]',
-      ),
-    ).filter((el) => el.style.display !== 'none');
-    expect(hotkeyRows.length).toBe(1);
-    expect(container.querySelector('[data-settings-search-empty]')).toBeNull();
+    vi.useFakeTimers();
+    try {
+      input.value = '模糊';
+      input.dispatchEvent(new Event('input'));
+      await advanceSearchDebounce(180);
+      expect(visibleSections()).toEqual(['searchHotkeys']);
+      const hotkeyRows = Array.from(
+        container.querySelectorAll<HTMLElement>(
+          '[data-settings-section="searchHotkeys"] [data-settings-row]',
+        ),
+      ).filter((el) => el.style.display !== 'none');
+      expect(hotkeyRows.length).toBe(1);
+      expect(container.querySelector('[data-settings-search-empty]')).toBeNull();
 
-    // A section title match keeps every row in that section visible
-    input.value = '側邊欄外觀';
-    input.dispatchEvent(new Event('input'));
-    await new Promise((r) => setTimeout(r, 180));
-    await flushAsync();
-    expect(visibleSections()).toEqual(['appearance']);
+      // A section title match keeps every row in that section visible
+      input.value = '側邊欄外觀';
+      input.dispatchEvent(new Event('input'));
+      await advanceSearchDebounce(180);
+      expect(visibleSections()).toEqual(['appearance']);
 
-    // Hidden keywords keep removed descriptions searchable
-    input.value = '翻譯';
-    input.dispatchEvent(new Event('input'));
-    await new Promise((r) => setTimeout(r, 180));
-    await flushAsync();
-    expect(visibleSections()).toEqual(['localization']);
-    // Group headings hide while searching so no orphaned dividers remain
-    const visibleGroupHeadings = Array.from(
-      container.querySelectorAll<HTMLElement>('[data-settings-group-heading]'),
-    ).filter((el) => el.style.display !== 'none');
-    expect(visibleGroupHeadings.length).toBe(0);
+      // Hidden keywords keep removed descriptions searchable
+      input.value = '翻譯';
+      input.dispatchEvent(new Event('input'));
+      await advanceSearchDebounce(180);
+      expect(visibleSections()).toEqual(['localization']);
+      // Group headings hide while searching so no orphaned dividers remain
+      const visibleGroupHeadings = Array.from(
+        container.querySelectorAll<HTMLElement>('[data-settings-group-heading]'),
+      ).filter((el) => el.style.display !== 'none');
+      expect(visibleGroupHeadings.length).toBe(0);
 
-    // PoB share permission button is searchable via pastebin keyword inside modules
-    input.value = 'pastebin';
-    input.dispatchEvent(new Event('input'));
-    await new Promise((r) => setTimeout(r, 180));
-    await flushAsync();
-    expect(visibleSections()).toEqual(['modules']);
+      // PoB share permission button is searchable via pastebin keyword inside modules
+      input.value = 'pastebin';
+      input.dispatchEvent(new Event('input'));
+      await advanceSearchDebounce(180);
+      expect(visibleSections()).toEqual(['modules']);
 
-    input.value = 'zzz-no-such-setting';
-    input.dispatchEvent(new Event('input'));
-    await new Promise((r) => setTimeout(r, 180));
-    await flushAsync();
-    expect(visibleSections()).toEqual([]);
-    const empty = container.querySelector('[data-settings-search-empty]');
-    expect(empty?.textContent).toContain('zzz-no-such-setting');
+      input.value = 'zzz-no-such-setting';
+      input.dispatchEvent(new Event('input'));
+      await advanceSearchDebounce(180);
+      expect(visibleSections()).toEqual([]);
+      const empty = container.querySelector('[data-settings-search-empty]');
+      expect(empty?.textContent).toContain('zzz-no-such-setting');
 
-    (container.querySelector('[data-settings-search-clear]') as HTMLButtonElement).click();
-    await flushAsync();
-    // Clearing the query keeps the search input open and shows every section again
-    expect(container.querySelector('[data-settings-search]')).not.toBeNull();
-    expect(visibleSections().length).toBe(6);
-    expect(container.querySelector('[data-settings-search-empty]')).toBeNull();
+      (container.querySelector('[data-settings-search-clear]') as HTMLButtonElement).click();
+      await flushAsync();
+      // Clearing the query keeps the search input open and shows every section again
+      expect(container.querySelector('[data-settings-search]')).not.toBeNull();
+      expect(visibleSections().length).toBe(6);
+      expect(container.querySelector('[data-settings-search-empty]')).toBeNull();
 
-    // Escape closes the search box, clears the query, and restores the nav buttons
-    input.value = '模糊';
-    input.dispatchEvent(new Event('input'));
-    await new Promise((r) => setTimeout(r, 180));
-    await flushAsync();
-    expect(visibleSections()).toEqual(['searchHotkeys']);
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await flushAsync();
-    expect(container.querySelector('[data-settings-search]')).toBeNull();
-    expect(container.querySelector('[data-settings-nav]')).not.toBeNull();
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
-    expect(visibleSections().length).toBe(6);
+      // Escape closes the search box, clears the query, and restores the nav buttons
+      input.value = '模糊';
+      input.dispatchEvent(new Event('input'));
+      await advanceSearchDebounce(180);
+      expect(visibleSections()).toEqual(['searchHotkeys']);
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await flushAsync();
+      expect(container.querySelector('[data-settings-search]')).toBeNull();
+      expect(container.querySelector('[data-settings-nav]')).not.toBeNull();
+      expect(toggle.getAttribute('aria-pressed')).toBe('false');
+      expect(visibleSections().length).toBe(6);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('toggles Sidebar Modules and keeps the enabled count in sync', async () => {
@@ -2074,29 +2045,31 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(body.style.display).toBe('none');
 
     // Searching for a custom theme keyword auto-expands the controls
-    container.querySelector<HTMLButtonElement>('[data-settings-search-toggle]')!.click();
-    await flushAsync();
-    const searchInput = container.querySelector<HTMLInputElement>('[data-settings-search]')!;
-    searchInput.value = '主色';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((r) => setTimeout(r, 200));
-    await flushAsync();
-    expect(group.style.display).not.toBe('none');
-    expect(body.style.display).not.toBe('none');
+    vi.useFakeTimers();
+    try {
+      container.querySelector<HTMLButtonElement>('[data-settings-search-toggle]')!.click();
+      await flushAsync();
+      const searchInput = container.querySelector<HTMLInputElement>('[data-settings-search]')!;
+      searchInput.value = '主色';
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await advanceSearchDebounce(200);
+      expect(group.style.display).not.toBe('none');
+      expect(body.style.display).not.toBe('none');
 
-    // Searching for an unrelated appearance setting hides the custom theme group
-    searchInput.value = '緊湊';
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    await new Promise((r) => setTimeout(r, 200));
-    await flushAsync();
-    expect(group.style.display).toBe('none');
+      // Searching for an unrelated appearance setting hides the custom theme group
+      searchInput.value = '緊湊';
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await advanceSearchDebounce(200);
+      expect(group.style.display).toBe('none');
 
-    // Clearing search restores collapsed state
-    container.querySelector<HTMLButtonElement>('[data-settings-search-clear]')!.click();
-    await new Promise((r) => setTimeout(r, 200));
-    await flushAsync();
-    expect(group.style.display).not.toBe('none');
-    expect(body.style.display).toBe('none');
+      // Clearing search restores collapsed state
+      container.querySelector<HTMLButtonElement>('[data-settings-search-clear]')!.click();
+      await advanceSearchDebounce(200);
+      expect(group.style.display).not.toBe('none');
+      expect(body.style.display).toBe('none');
+    } finally {
+      vi.useRealTimers();
+    }
 
     // Selecting the 'custom' preset auto-expands the controls
     container.querySelector<HTMLButtonElement>('[data-custom-preset="custom"]')!.click();

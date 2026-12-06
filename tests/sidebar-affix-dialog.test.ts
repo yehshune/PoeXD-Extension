@@ -6,6 +6,7 @@ import Sidebar from '@/components/Sidebar.vue';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
 import { markAffixSelectorPrewarmed, resetAffixLexiconCacheForTests } from '@/utils/affix-lexicon';
+import { flushPromises } from './helpers/vue-test';
 
 const sidebarSource = readFileSync('components/Sidebar.vue', 'utf8');
 const filterPaneSource = readFileSync('components/sidebar/FilterPane.vue', 'utf8');
@@ -165,8 +166,7 @@ describe('Generic DialogContent Extension (Regression Contracts)', () => {
       },
     });
     app.mount(host);
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const overlay = document.body.querySelector('[data-slot="dialog-overlay"]') as HTMLElement;
     const closeBtn = document.body.querySelector('[data-slot="dialog-close"]') as HTMLElement;
@@ -204,8 +204,7 @@ describe('Generic DialogContent Extension (Regression Contracts)', () => {
       },
     });
     app.mount(host);
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const overlay = document.body.querySelector('[data-slot="dialog-overlay"]') as HTMLElement;
     const closeBtn = document.body.querySelector('[data-slot="dialog-close"]') as HTMLElement;
@@ -238,8 +237,7 @@ describe('Generic DialogContent Extension (Regression Contracts)', () => {
       },
     });
     app.mount(host);
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const content = document.body.querySelector('[data-slot="dialog-content"]') as HTMLElement;
     expect(content).toBeTruthy();
@@ -274,8 +272,7 @@ describe('Generic DialogContent Extension (Regression Contracts)', () => {
       },
     });
     app.mount(host);
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const content = document.body.querySelector('[data-slot="dialog-content"]') as HTMLElement;
     expect(content).toBeTruthy();
@@ -340,8 +337,7 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
     });
 
     app.mount(appRoot);
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 40));
+    await flushPromises();
   };
 
   beforeEach(async () => {
@@ -366,8 +362,7 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
 
     // Open Affix Modal
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 1 });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     expect(filterPaneLifecycle.mountCount).toBe(1);
     expect(filterPaneLifecycle.unmountCount).toBe(0);
@@ -376,8 +371,7 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
 
     // Close Affix Modal
     dispatchPoeEvent('poexd-close-affix-modal');
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     // Must NOT unmount!
     expect(filterPaneLifecycle.mountCount).toBe(1);
@@ -386,8 +380,7 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
 
     // Reopen Affix Modal
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 2 });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     // Mount count must STILL be 1 (same instance)
     expect(filterPaneLifecycle.mountCount).toBe(1);
@@ -438,8 +431,7 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
 
   it('26. opens dialog and passes targetGroupIndex upon poexd-open-affix-modal event', async () => {
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 5 });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const content = getAffixContent();
     const overlay = getAffixOverlay();
@@ -461,14 +453,12 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
 
   it('27. closes dialog upon poexd-close-affix-modal event without unmounting FilterPane', async () => {
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     expect(getAffixContent()!.getAttribute('data-state')).toBe('open');
 
     dispatchPoeEvent('poexd-close-affix-modal');
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     expect(getAffixContent()!.getAttribute('data-state')).toBe('closed');
     expect(filterPaneLifecycle.unmountCount).toBe(0);
@@ -476,16 +466,14 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
 
   it('28. closes modal on mousedown Overlay + mouseup Overlay (Case A)', async () => {
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const overlay = getAffixOverlay();
     expect(overlay).toBeTruthy();
 
     overlay!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     overlay!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     expect(getAffixContent()!.getAttribute('data-state')).toBe('closed');
     expect(filterPaneLifecycle.lastProps.isOpen).toBe(false);
@@ -493,16 +481,14 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
 
   it('29. does NOT close on mousedown Overlay + mouseup Content (Case B) and clears flag on document mouseup', async () => {
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const overlay = getAffixOverlay();
     const content = getAffixContent();
 
     overlay!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     content!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     // Must remain open
     expect(content!.getAttribute('data-state')).toBe('open');
@@ -512,8 +498,7 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
 
     // Subsequent mouseup on overlay without prior mousedown on overlay must NOT close
     overlay!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     expect(content!.getAttribute('data-state')).toBe('open');
 
@@ -522,16 +507,14 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
 
   it('30. does NOT close on mousedown Content + mouseup Overlay (Case C)', async () => {
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const overlay = getAffixOverlay();
     const content = getAffixContent();
 
     content!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     overlay!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     // Must remain open
     expect(content!.getAttribute('data-state')).toBe('open');
@@ -541,16 +524,14 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
 
   it('31. keeps Dialog open on pointerdown outside / overlay alone without mouseup', async () => {
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const overlay = getAffixOverlay();
     const content = getAffixContent();
 
     // Reka pointerdown outside event simulation
     overlay!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     // Must remain open
     expect(content!.getAttribute('data-state')).toBe('open');
@@ -560,16 +541,14 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
 
   it('32. closes modal via built-in close button exactly once without unmounting FilterPane', async () => {
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const content = getAffixContent();
     const closeBtn = content!.querySelector('[data-slot="dialog-close"]') as HTMLButtonElement;
     expect(closeBtn).toBeTruthy();
 
     closeBtn.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     expect(content!.getAttribute('data-state')).toBe('closed');
     expect(filterPaneLifecycle.lastProps.isOpen).toBe(false);
@@ -579,41 +558,35 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
   it('33. Escape handles Affix alone and prioritizes Shared Dialog when both open', async () => {
     // 1. Affix only
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     expect(getAffixContent()!.getAttribute('data-state')).toBe('open');
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     expect(getAffixContent()!.getAttribute('data-state')).toBe('closed');
 
     // 2. Both open: Shared Dialog + Affix Modal
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     let confirmResolved: any = null;
     (window as any).poexdConfirm('巢狀確認測試').then((val: any) => {
       confirmResolved = val;
     });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     // Press Escape #1: Must close Shared Dialog, Affix must remain open!
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 40));
+    await flushPromises();
 
     expect(confirmResolved).toBe(false);
     expect(getAffixContent()!.getAttribute('data-state')).toBe('open');
 
     // Press Escape #2: Now closes Affix Modal!
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 40));
+    await flushPromises();
 
     expect(getAffixContent()!.getAttribute('data-state')).toBe('closed');
   });
@@ -625,14 +598,12 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
     });
 
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     expect(activeStates).toEqual([true]);
 
     dispatchPoeEvent('poexd-close-affix-modal');
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     expect(activeStates).toEqual([true, false]);
 
@@ -641,8 +612,7 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
 
   it('35. does not dispatch duplicate modal-active-changed when Shared Dialog opens while Affix is open', async () => {
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const activeStates: boolean[] = [];
     const removeListener = listenPoeEvent('poexd-modal-active-changed', (detail) => {
@@ -651,8 +621,7 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
 
     // Open Shared Dialog
     let confirmPromise = (window as any).poexdConfirm('訊息');
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     // Since Affix is already active, active-changed must NOT be dispatched again
     expect(activeStates).toEqual([]);
@@ -660,8 +629,7 @@ describe('Sidebar Affix Selector Modal (Runtime Contracts)', () => {
     // Close Shared Dialog
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await confirmPromise;
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     // Still empty (modal is still active because Affix is open)
     expect(activeStates).toEqual([]);

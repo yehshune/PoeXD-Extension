@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/dialog';
 import fs from 'node:fs';
 import path from 'node:path';
+import { flushPromises, pickRekaSelectItem, trackMountedApp } from './helpers/vue-test';
 
 describe('ShadowRoot Overlay Foundation & Select/Dropdown Policy Regression', () => {
   let shadowHost: HTMLElement;
@@ -118,8 +119,7 @@ describe('ShadowRoot Overlay Foundation & Select/Dropdown Policy Regression', ()
 
     // 2. Open Select
     isSelectOpen.value = true;
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     // 3. Verify SelectContent is mounted in portalRoot inside ShadowRoot, NOT document.body
     const contentInPortal = portalRoot.querySelector('[data-slot="select-content"]');
@@ -136,22 +136,7 @@ describe('ShadowRoot Overlay Foundation & Select/Dropdown Policy Regression', ()
     expect(document.body.style.pointerEvents).not.toBe('none');
 
     // 5. Select right option
-    const items = Array.from(portalRoot.querySelectorAll<HTMLElement>('[data-slot="select-item"]'));
-    const rightItem = items.find(
-      (it) => it.getAttribute('data-value') === 'right' || it.textContent?.includes('右側'),
-    );
-    expect(rightItem).toBeDefined();
-
-    const EventCtor = typeof PointerEvent !== 'undefined' ? PointerEvent : MouseEvent;
-    rightItem?.focus?.();
-    rightItem?.dispatchEvent(new EventCtor('pointerdown', { bubbles: true, cancelable: true }));
-    rightItem?.dispatchEvent(new EventCtor('pointerup', { bubbles: true, cancelable: true }));
-    rightItem?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    rightItem?.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
-    );
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await pickRekaSelectItem('right', { portalRoot, matchText: '右側' });
 
     // 6. Verify modelValue updated and trigger displays new value
     expect(selectedValue.value).toBe('right');

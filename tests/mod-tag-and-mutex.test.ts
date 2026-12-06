@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref } from 'vue';
+import { trackMountedApp } from './helpers/vue-test';
 import type { CategoryGroup, ModGroup, SelectedModInfo } from '@/components/sidebar/types';
 import {
   sliceCategoryGroup,
@@ -456,6 +457,7 @@ describe('FilterAffixSection & FilterSelectedPanel UI rendering', () => {
         }),
     });
     app.mount(mountHost);
+    trackMountedApp(app, mountHost);
     await nextTick();
 
     // 1. 同群組 2 條詞綴包在 [data-mutex-cluster] 內；mana 不在框內
@@ -538,6 +540,7 @@ describe('FilterAffixSection & FilterSelectedPanel UI rendering', () => {
         }),
     });
     app.mount(mountHost);
+    trackMountedApp(app, mountHost);
     await nextTick();
 
     const trigger = mountHost.querySelector(
@@ -598,6 +601,7 @@ describe('FilterAffixSection & FilterSelectedPanel UI rendering', () => {
         }),
     });
     app.mount(mountHost);
+    trackMountedApp(app, mountHost);
     await nextTick();
 
     (mountHost.querySelector('[data-active-tag-chip="fire"]') as HTMLButtonElement).click();
@@ -661,6 +665,7 @@ describe('FilterAffixSection & FilterSelectedPanel UI rendering', () => {
         }),
     });
     app.mount(mountHost);
+    trackMountedApp(app, mountHost);
     await nextTick();
 
     expect(mountHost.querySelector('[data-selected-mutex-warning]')).not.toBeNull();

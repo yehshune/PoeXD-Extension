@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { readBookmarkNodeSource } from './helpers/bookmark-node-source';
+import { trackMountedApp } from './helpers/vue-test';
 
 import {
   FOLDER_DRAG_HANDLE_SELECTOR,
@@ -198,6 +199,7 @@ describe('Bookmark Nested DnD: drag handle, trash & shadow DOM hit test', () => 
     const mountEl = document.createElement('div');
     container.appendChild(mountEl);
     app.mount(mountEl);
+    trackMountedApp(app, container);
 
     const handleBtn = container.querySelector('.folder-drag-handle') as HTMLButtonElement;
     expect(handleBtn).not.toBeNull();

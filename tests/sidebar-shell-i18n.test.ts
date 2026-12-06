@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, beforeEach } from 'vitest';
 import { createApp, defineComponent, h, nextTick } from 'vue';
+import { trackMountedApp } from './helpers/vue-test';
 import DragTrashZone from '@/components/sidebar/layout/DragTrashZone.vue';
 import { setActiveDisplayLocale, resetI18nStateForTests, t } from '@/utils/i18n';
 
@@ -24,6 +25,7 @@ describe('Sidebar Shell & Navigation i18n (Seam 3)', () => {
         },
       });
       app.mount(host);
+      trackMountedApp(app, host);
       await nextTick();
 
       expect(host.textContent).toContain('拖曳至此處刪除');
@@ -54,6 +56,7 @@ describe('Sidebar Shell & Navigation i18n (Seam 3)', () => {
         },
       });
       app.mount(host);
+      trackMountedApp(app, host);
       await nextTick();
 
       expect(host.textContent).toContain('放開以刪除');

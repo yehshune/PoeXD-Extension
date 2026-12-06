@@ -5,6 +5,7 @@ import type { ModTier } from '@/components/sidebar/types';
 import { resetI18nStateForTests, setActiveDisplayLocale } from '@/utils/i18n';
 import { setAffixLexiconMockData } from '@/utils/affix-lexicon';
 import { publishedStats } from './helpers/game-data-fixtures';
+import { runInScope } from './helpers/vue-test';
 import { resetTradeLabelsForTests, setTradeLabelTestData } from '@/utils/trade-label-resolver';
 
 const tier = (overrides: Partial<ModTier>): ModTier => ({
@@ -29,7 +30,7 @@ describe('選擇器的詞綴標籤', () => {
   });
 
   const groupsFor = (modsData: Record<string, ModTier[]>) => {
-    const filterData = useFilterData('poe2', ref('gloves'));
+    const { result: filterData } = runInScope(() => useFilterData('poe2', ref('gloves')));
     filterData.rawModsData.value = modsData;
     return filterData.currentTypeGroups.value;
   };

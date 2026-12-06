@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { createApp, h, nextTick } from 'vue';
+import { trackMountedApp } from './helpers/vue-test';
 import BookmarkImportDiffNode from '@/components/sidebar/BookmarkImportDiffNode.vue';
 import BookmarkImportDialog from '@/components/sidebar/BookmarkImportDialog.vue';
 import BookmarkFolderNode from '@/components/sidebar/BookmarkFolderNode.vue';
@@ -68,6 +69,7 @@ describe('Bookmarks, History & Bookmark Import i18n (Seam 4)', () => {
         },
       });
       app.mount(host);
+      trackMountedApp(app, host);
       await nextTick();
 
       // zh-TW default
@@ -107,6 +109,7 @@ describe('Bookmarks, History & Bookmark Import i18n (Seam 4)', () => {
         },
       });
       app.mount(host);
+      trackMountedApp(app, host);
       await new Promise((resolve) => setTimeout(resolve, 0));
       await nextTick();
 
@@ -158,6 +161,7 @@ describe('Bookmarks, History & Bookmark Import i18n (Seam 4)', () => {
       });
       app.provide(BOOKMARK_PANE_CONTEXT_KEY, workspace);
       app.mount(host);
+      trackMountedApp(app, host);
       await nextTick();
 
       // zh-TW default
@@ -227,6 +231,7 @@ describe('Bookmarks, History & Bookmark Import i18n (Seam 4)', () => {
         },
       });
       app.mount(host);
+      trackMountedApp(app, host);
       await nextTick();
 
       // zh-TW default

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, beforeEach } from 'vitest';
 import { createApp, h, nextTick, ref } from 'vue';
+import { trackMountedApp } from './helpers/vue-test';
 import {
   formatBatchEnableSummary,
   resolveBatchEnableToast,
@@ -93,6 +94,7 @@ describe('LiveSearch Console & Presentation i18n (Seam 7)', () => {
         },
       });
       app.mount(host);
+      trackMountedApp(app, host);
       await nextTick();
 
       // zh-TW
@@ -138,6 +140,7 @@ describe('LiveSearch Console & Presentation i18n (Seam 7)', () => {
         },
       });
       app.mount(host);
+      trackMountedApp(app, host);
       await nextTick();
 
       // zh-TW

@@ -7,6 +7,7 @@ import {
   useBookmarkSortables,
 } from '@/components/sidebar/composables/useBookmarkSortables';
 import { moveDnd, setSortablePlacement, startDnd, stopDnd } from './helpers/dnd-kit-test-driver';
+import { flushPromises, runInScope, trackCleanup } from './helpers/vue-test';
 
 /**
  * 拖曳中按 Esc（canceled: true）或在側邊欄與垃圾桶外放開時，
@@ -17,9 +18,10 @@ describe('Bookmark drag cancel (@dnd-kit/dom)', () => {
 
   afterEach(() => {
     containers.splice(0).forEach((el) => el.remove());
+    delete (window as any).poexdConfirm;
   });
 
-  const settle = () => new Promise((r) => setTimeout(r, 20));
+  const settle = () => flushPromises(3);
 
   function setupFolderDrag(options: { isOverTrash?: boolean } = {}) {
     const container = document.createElement('div');
@@ -83,38 +85,41 @@ describe('Bookmark drag cancel (@dnd-kit/dom)', () => {
     const listRenderKey = ref(0);
     const isOverTrash = ref(options.isOverTrash ?? false);
 
-    const sortables = useBookmarkSortables({
-      bookmarks: ref([
-        {
-          id: 'b-1',
-          name: 'B1',
-          url: '...',
-          groupId: 'f-a',
-          order: 0,
-          createdAt: 1,
-        },
-        {
-          id: 'b-2',
-          name: 'B2',
-          url: '...',
-          groupId: 'f-a',
-          order: 1,
-          createdAt: 2,
-        },
-      ]),
-      groups: ref([
-        { id: 'f-a', name: 'Folder A', order: 0 },
-        { id: 'f-b', name: 'Folder B', order: 1 },
-      ]),
-      listRenderKey,
-      isDragging: ref(false),
-      isOverTrash,
-      beginDrag: vi.fn(),
-      endDrag: vi.fn(),
-      execute,
-      containerRef: ref(container),
-      elementFromPoint: () => fA.header,
-    } as any);
+    const { result: sortables } = runInScope(() =>
+      useBookmarkSortables({
+        bookmarks: ref([
+          {
+            id: 'b-1',
+            name: 'B1',
+            url: '...',
+            groupId: 'f-a',
+            order: 0,
+            createdAt: 1,
+          },
+          {
+            id: 'b-2',
+            name: 'B2',
+            url: '...',
+            groupId: 'f-a',
+            order: 1,
+            createdAt: 2,
+          },
+        ]),
+        groups: ref([
+          { id: 'f-a', name: 'Folder A', order: 0 },
+          { id: 'f-b', name: 'Folder B', order: 1 },
+        ]),
+        listRenderKey,
+        isDragging: ref(false),
+        isOverTrash,
+        beginDrag: vi.fn(),
+        endDrag: vi.fn(),
+        execute,
+        containerRef: ref(container),
+        elementFromPoint: () => fA.header,
+      } as any),
+    );
+    trackCleanup(() => sortables.dispose());
 
     return {
       sortables,
@@ -133,8 +138,9 @@ describe('Bookmark drag cancel (@dnd-kit/dom)', () => {
 
     await startDnd(sortables.manager, folderDragId('f-b'), { x: 50, y: 170 });
     moveDnd(sortables.manager, { x: 50, y: 120 });
-    await new Promise((r) => setTimeout(r, 25));
-    expect(fA.header.classList.contains('drop-indicator-inside')).toBe(true);
+    await vi.waitFor(() => {
+      expect(fA.header.classList.contains('drop-indicator-inside')).toBe(true);
+    });
 
     await stopDnd(sortables.manager, { canceled: true });
     await settle();
@@ -152,8 +158,9 @@ describe('Bookmark drag cancel (@dnd-kit/dom)', () => {
 
     await startDnd(sortables.manager, folderDragId('f-b'), { x: 50, y: 170 });
     moveDnd(sortables.manager, { x: 50, y: 120 });
-    await new Promise((r) => setTimeout(r, 25));
-    expect(fA.header.classList.contains('drop-indicator-inside')).toBe(true);
+    await vi.waitFor(() => {
+      expect(fA.header.classList.contains('drop-indicator-inside')).toBe(true);
+    });
 
     await stopDnd(sortables.manager);
 
@@ -173,7 +180,7 @@ describe('Bookmark drag cancel (@dnd-kit/dom)', () => {
 
     await startDnd(sortables.manager, folderDragId('f-b'), { x: 50, y: 170 });
     moveDnd(sortables.manager, { x: 50, y: 120 });
-    await new Promise((r) => setTimeout(r, 25));
+    await settle();
     // Move pointer far outside container rect (right = 360)
     moveDnd(sortables.manager, { x: 600, y: 120 });
     await stopDnd(sortables.manager);

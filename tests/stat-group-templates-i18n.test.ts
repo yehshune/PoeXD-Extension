@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { createApp, h, nextTick, ref } from 'vue';
+import { trackMountedApp } from './helpers/vue-test';
 import StatGroupTemplateToolbar from '@/components/sidebar/stat-group-templates/StatGroupTemplateToolbar.vue';
 import StatGroupTemplateSaveDialog from '@/components/injected/StatGroupTemplateSaveDialog.vue';
 import StatGroupTemplatePane from '@/components/sidebar/stat-group-templates/StatGroupTemplatePane.vue';
@@ -40,6 +41,7 @@ describe('Stat Group Templates i18n (Seam 6)', () => {
         },
       });
       app.mount(host);
+      trackMountedApp(app, host);
       await nextTick();
 
       // zh-TW default
@@ -78,6 +80,7 @@ describe('Stat Group Templates i18n (Seam 6)', () => {
         },
       });
       app.mount(host);
+      trackMountedApp(app, host);
       await nextTick();
 
       // zh-TW default
@@ -143,6 +146,7 @@ describe('Stat Group Templates i18n (Seam 6)', () => {
         },
       });
       app.mount(host);
+      trackMountedApp(app, host);
       await nextTick();
 
       // zh-TW: template row buttons & units

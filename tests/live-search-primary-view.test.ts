@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { createApp, nextTick, ref, watch } from 'vue';
+import { trackMountedApp } from './helpers/vue-test';
 import LiveSearchPrimaryPane from '@/components/sidebar/LiveSearchPrimaryPane.vue';
 import LiveSearchConsoleSettingsPane from '@/components/sidebar/LiveSearchConsoleSettingsPane.vue';
 import { createInMemoryPreferencesStorage, createPreferencesModule } from '@/utils/preferences';
@@ -138,15 +139,9 @@ function mountComponent(props: any) {
 
   const app = createApp(LiveSearchPrimaryPane, props);
   app.mount(container);
+  const unmount = trackMountedApp(app, container);
 
-  return {
-    container,
-    app,
-    unmount: () => {
-      app.unmount();
-      container.remove();
-    },
-  };
+  return { container, app, unmount };
 }
 
 describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
@@ -1128,6 +1123,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
         `,
       });
       app.mount(container);
+      const unmount = trackMountedApp(app, container);
       await flushAsync();
 
       expect(container.querySelector('[data-test="summary-rendered"]')).toBeNull();
@@ -1152,8 +1148,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       expect(container.querySelector('[data-test="pref-show-diagnostics"]')).toBeNull();
       expect(container.querySelector('[data-test="pref-max-results-100"]')).not.toBeNull();
 
-      app.unmount();
-      container.remove();
+      unmount();
     });
 
     it('LiveSearchConsoleSettingsPane renders ToggleGroup for resume mode, updates preference and dynamic description, and prevents empty deselection', async () => {
@@ -1168,6 +1163,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       document.body.appendChild(container);
       const app = createApp(LiveSearchConsoleSettingsPane, { preferences });
       app.mount(container);
+      const unmount = trackMountedApp(app, container);
       await flushAsync();
 
       // 1. 初始為 prompt (手動) 且具有對應說明文字
@@ -1211,8 +1207,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
         '重新開啟主控台時自動清空上次的連線紀錄，不保留「上次連線」分區。',
       );
 
-      app.unmount();
-      container.remove();
+      unmount();
     });
 
     it('LiveSearchConsoleSettingsPane reads hasPersistedPlan from sourceController and invokes clearResumePlan', async () => {
@@ -1259,6 +1254,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
         sourceController,
       });
       app.mount(container);
+      const unmount = trackMountedApp(app, container);
       await flushAsync();
 
       const clearBtn = container.querySelector(
@@ -1273,8 +1269,7 @@ describe('LiveSearchPrimaryPane UI & Lifecycle Tests', () => {
       expect(clearResumePlan).toHaveBeenCalledTimes(1);
       expect(clearBtn.disabled).toBe(true);
 
-      app.unmount();
-      container.remove();
+      unmount();
     });
 
     it('LiveSearchConsoleSettingsPane falls back to standalone resume store when mounted without sourceController', async () => {

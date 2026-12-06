@@ -8,6 +8,7 @@ import BookmarkPane from '@/components/sidebar/BookmarkPane.vue';
 import type { TradeLeague } from '@/utils/trade-leagues';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { getPreferences } from '@/utils/preferences';
+import { flushPromises } from './helpers/vue-test';
 
 const source = readFileSync('components/sidebar/BookmarkPane.vue', 'utf8');
 const nodeSource = readBookmarkNodeSource();
@@ -295,8 +296,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
 
     app = createApp(WrapperComponent);
     app.mount(appRoot);
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
     await nextTick();
     await activateBookmarkRows(appRoot);
   });
@@ -320,8 +320,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
     expect(trigger).not.toBeNull();
     trigger?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
     trigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
     return portalRoot.querySelector<HTMLElement>('[data-slot="dropdown-menu-content"]');
   };
 
@@ -371,8 +370,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
 
     // Outside click dismiss
     document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
   });
@@ -391,8 +389,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
     expect(trigger).not.toBeNull();
     trigger?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
     trigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
 
     // Menu should be closed and remain closed
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
@@ -434,8 +431,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
       portalRoot.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-item"]'),
     ).find((i) => i.textContent?.includes('在新分頁開啟'));
     newTabItem?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
     expect(openSpy).toHaveBeenCalledWith(
       'https://www.pathofexile.com/trade/search/Standard/exalt',
       '_blank',
@@ -450,8 +446,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
     expect(liveItem).toBeDefined();
 
     liveItem?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     // 以 toLiveUrl(bookmark.url) 開啟官方 /live 新分頁，關閉選單且不送出任何主控台訊息
     expect(openSpy).toHaveBeenCalledWith(
@@ -479,8 +474,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
     expect(liveItem).toBeDefined();
 
     liveItem?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(openSpy).toHaveBeenCalledWith(
       'https://www.pathofexile.com/trade/search/Standard/exalt/live',
@@ -502,8 +496,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
     expect(renameItem).toBeDefined();
 
     renameItem?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     // Input should be present and mounted without premature blur unmount
     const input = bm1.querySelector<HTMLInputElement>('input');
@@ -525,8 +518,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
     moveTrigger?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true, cancelable: true }));
     moveTrigger?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
     moveTrigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
 
     const subContent = portalRoot.querySelector('[data-slot="dropdown-menu-sub-content"]');
     expect(subContent).not.toBeNull();
@@ -551,8 +543,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
     ).toBe(true);
 
     folder2Item?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     // Verify move-bookmark mutation was dispatched with exact bookmarkId and target groupId
     expect(reorderBookmarksSpy).toHaveBeenCalledWith([
@@ -579,8 +570,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
     moveTrigger?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true, cancelable: true }));
     moveTrigger?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
     moveTrigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
 
     const subContent = portalRoot.querySelector<HTMLElement>(
       '[data-slot="dropdown-menu-sub-content"]',
@@ -624,8 +614,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
 
     // Click truncated item and verify move-bookmark mutation was dispatched with exact groupId
     longFolderItem?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(reorderBookmarksSpy).toHaveBeenCalledWith([
       expect.objectContaining({
@@ -647,10 +636,19 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
     expect(coverTrigger).toBeDefined();
 
     // Hover only: pointerenter / pointermove / mouseenter without click or activation key
-    coverTrigger?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true, cancelable: true }));
-    coverTrigger?.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, cancelable: true }));
-    await new Promise((r) => setTimeout(r, 160));
-    await nextTick();
+    vi.useFakeTimers();
+    try {
+      coverTrigger?.dispatchEvent(
+        new MouseEvent('mouseenter', { bubbles: true, cancelable: true }),
+      );
+      coverTrigger?.dispatchEvent(
+        new MouseEvent('pointermove', { bubbles: true, cancelable: true }),
+      );
+      vi.advanceTimersByTime(200);
+      await flushPromises();
+    } finally {
+      vi.useRealTimers();
+    }
 
     // Must NOT trigger precondition alert
     expect(poexdAlertSpy).not.toHaveBeenCalled();
@@ -675,8 +673,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
 
     // Explicit click activation only (no hover mixing)
     coverTrigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
 
     // Must NOT alert:
     expect(poexdAlertSpy).not.toHaveBeenCalled();
@@ -706,8 +703,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
         cancelable: true,
       }),
     );
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
 
     expect(poexdAlertSpy).not.toHaveBeenCalled();
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull();
@@ -718,8 +714,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
     // Also verify Enter key activation: close menu first, then reopen
     const trigger = getBookmarkTrigger(bm1);
     trigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
 
     await openBookmarkMenu(bm1);
@@ -734,8 +729,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
         cancelable: true,
       }),
     );
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
 
     expect(poexdAlertSpy).not.toHaveBeenCalled();
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull();
@@ -750,8 +744,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
       url: 'https://www.pathofexile.com/trade/search/Standard/exalt',
       images: ['https://web.poecdn.com/image1.png', 'https://web.poecdn.com/image2.png'],
     });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 20));
+    await flushPromises();
 
     const rows = getBookmarkRows();
     const bm1 = rows[0];
@@ -762,8 +755,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
       portalRoot.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-sub-trigger"]'),
     ).find((t) => t.textContent?.includes('更換封面'));
     coverTrigger?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
+    await flushPromises();
 
     const subContent = portalRoot.querySelector('[data-slot="dropdown-menu-sub-content"]');
     expect(subContent).not.toBeNull();
@@ -781,8 +773,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
 
     // Select second image
     imageOptions?.[1]?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(putBookmarkSpy).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -811,8 +802,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
     expect(removeItem?.className).not.toMatch(/pl-\d+|ml-\d+/);
 
     removeItem?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(putBookmarkSpy).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -837,8 +827,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
     expect(deleteItem?.className).toContain('text-destructive');
 
     deleteItem?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(deleteBookmarkSpy).toHaveBeenCalledWith('bm-1');
   });
@@ -869,8 +858,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
     expect(overwriteItem).not.toBeNull();
 
     overwriteItem?.click();
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(poexdConfirmSpy).not.toHaveBeenCalled();
     expect(syncSearchFormToUrlSpy).toHaveBeenCalledOnce();
@@ -898,8 +886,7 @@ describe('Bookmark Menu (Runtime Contracts & Shadow Root Portal Isolation)', () 
       );
       expect(item).not.toBeNull();
       item?.click();
-      await nextTick();
-      await new Promise((r) => setTimeout(r, 40));
+      await flushPromises();
     };
 
     // 1. Identical URL (including /live suffix) -> does not call putBookmark

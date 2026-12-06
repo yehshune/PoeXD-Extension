@@ -5,6 +5,7 @@ import { createApp, defineComponent, h, nextTick } from 'vue';
 import Sidebar from '@/components/Sidebar.vue';
 import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
 import { createUiRuntimeTokenValues } from '@/lib/tokens';
+import { flushPromises } from './helpers/vue-test';
 
 const sidebarSource = readFileSync('components/Sidebar.vue', 'utf8');
 const globalDialogSource = readFileSync(
@@ -185,8 +186,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
     });
 
     app.mount(appRoot);
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 40));
+    await flushPromises();
   };
 
   const getSharedDialogContent = (): HTMLElement | null => {
@@ -224,8 +224,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
 
   it('A. renders confirm dialog with correct title, message, and stacking levels', async () => {
     const promise = (window as any).poexdConfirm('確定要執行此操作？', '重要提示');
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const content = getSharedDialogContent();
     const overlay = getSharedDialogOverlay();
@@ -253,8 +252,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
     const promise = (window as any).poexdConfirm('確認訊息', '標題').then((val: any) => {
       resolvedValue = val;
     });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const confirmBtn = portalRoot.querySelector(
       '[data-sidebar-dialog-action="confirm"]',
@@ -265,8 +263,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
     await promise;
     expect(resolvedValue).toBe(true);
 
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 40));
+    await flushPromises();
     expect(getSharedDialogContent()).toBeNull();
   });
 
@@ -275,8 +272,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
     const promise = (window as any).poexdConfirm('取消訊息', '標題').then((val: any) => {
       resolvedValue = val;
     });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const cancelBtn = portalRoot.querySelector(
       '[data-sidebar-dialog-action="cancel"]',
@@ -287,8 +283,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
     await promise;
     expect(resolvedValue).toBe(false);
 
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 40));
+    await flushPromises();
     expect(getSharedDialogContent()).toBeNull();
   });
 
@@ -299,8 +294,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
       .then((val: any) => {
         resolvedValue = val;
       });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const input = portalRoot.querySelector('[data-sidebar-dialog-input]') as HTMLInputElement;
     expect(input).toBeTruthy();
@@ -325,8 +319,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
     const promise = (window as any).poexdPrompt('輸入測試', '預設值').then((val: any) => {
       resolvedValue = val;
     });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const cancelBtn = portalRoot.querySelector(
       '[data-sidebar-dialog-action="cancel"]',
@@ -343,8 +336,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
     const promise = (window as any).poexdAlert('注意！這是一個提示', '警示').then((val: any) => {
       resolvedValue = val;
     });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const cancelBtn = portalRoot.querySelector('[data-sidebar-dialog-action="cancel"]');
     expect(cancelBtn).toBeNull();
@@ -375,8 +367,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
       .then((val: any) => {
         resolvedValue = val;
       });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const customButtons = Array.from(
       portalRoot.querySelectorAll('[data-sidebar-dialog-action="custom"]'),
@@ -408,8 +399,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
       .then((val: any) => {
         resolvedValue = val;
       });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const customButtons = Array.from(
       portalRoot.querySelectorAll('[data-sidebar-dialog-action="custom"]'),
@@ -445,8 +435,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
       .then((val: any) => {
         resolvedValue = val;
       });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 
@@ -470,15 +459,13 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
       .then((val: any) => {
         resolvedValue1 = val;
       });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await promise1;
     expect(resolvedValue1).toBe('cancel_val');
 
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     // Case 2: no explicit cancel button -> falls back to last button
     let resolvedValue2: any = null;
@@ -494,8 +481,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
       .then((val: any) => {
         resolvedValue2 = val;
       });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await promise2;
@@ -508,8 +494,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
     const confirmPromise = (window as any).poexdConfirm('X 關閉測試').then((val: any) => {
       confirmVal = val;
     });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const sharedContent1 = getSharedDialogContent();
     expect(sharedContent1).toBeTruthy();
@@ -522,8 +507,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
     await confirmPromise;
     expect(confirmVal).toBe(false);
 
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     // Custom dialog with X (must match Escape cancel resolution)
     let customVal: any = null;
@@ -539,8 +523,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
       .then((val: any) => {
         customVal = val;
       });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const sharedContent2 = getSharedDialogContent();
     expect(sharedContent2).toBeTruthy();
@@ -559,8 +542,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
     (window as any).poexdConfirm('點擊遮罩測試').then(() => {
       resolved = true;
     });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const overlay = getSharedDialogOverlay();
     expect(overlay).toBeTruthy();
@@ -568,8 +550,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
     // Simulate pointerdown outside / click on overlay
     overlay!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
     overlay!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     // Promise remains pending and dialog remains open
     expect(resolved).toBe(false);
@@ -591,13 +572,11 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
       message: 'Escape 測試',
       resolve: resolveSpy,
     });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(resolveSpy).toHaveBeenCalledTimes(1);
     expect(resolveSpy).toHaveBeenCalledWith(false);
@@ -611,13 +590,11 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
       message: 'Enter 測試',
       resolve: resolveSpy,
     });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 50));
+    await flushPromises();
 
     expect(resolveSpy).toHaveBeenCalledTimes(1);
     expect(resolveSpy).toHaveBeenCalledWith(true);
@@ -632,8 +609,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
     const promise = (window as any).poexdConfirm(longMessage, '長內容確認測試').then((val: any) => {
       confirmed = val;
     });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const content = getSharedDialogContent();
     expect(content).toBeTruthy();
@@ -701,8 +677,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
   it('O. unbroken long string wraps safely without horizontal scrolling', async () => {
     const unbrokenUrl = 'https://example.com/very/long/path/without/spaces/' + 'a'.repeat(200);
     const promise = (window as any).poexdAlert(unbrokenUrl, '超長連結警告');
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const content = getSharedDialogContent();
     expect(content).toBeTruthy();
@@ -734,8 +709,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
       .then((val: any) => {
         resolvedVal = val;
       });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const content = getSharedDialogContent();
     expect(content).toBeTruthy();
@@ -777,8 +751,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
       },
       ...({ isHtml: true } as any),
     });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const content = getSharedDialogContent();
     expect(content).toBeTruthy();
@@ -812,8 +785,7 @@ describe('Sidebar Shared Dialog (Runtime Contracts)', () => {
       .then((val: any) => {
         resolvedValue = val;
       });
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 30));
+    await flushPromises();
 
     const content = getSharedDialogContent();
     expect(content).toBeTruthy();

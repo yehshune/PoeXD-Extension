@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 import { nextTick, ref, watch } from 'vue';
@@ -28,6 +28,7 @@ import { translateStat } from '@/utils/trade-label-resolver';
 import { createTierDomainService } from '@/entrypoints/content/logic/tier-domain-service';
 import { useFilterData } from '@/components/sidebar/composables/useFilterData';
 import { publishedStats } from './helpers/game-data-fixtures';
+import { runInScope } from './helpers/vue-test';
 
 describe('Seam 2A: Page Locale & Affix Display Locale resolution', () => {
   it('resolves pageLocale from official hostnames and subdomains', () => {
@@ -305,34 +306,38 @@ const PUBLISHED = publishedStats(SAMPLE_MODS_TIERS, {
   ru: SHARD_RU,
 });
 
+function stubPublishedFetch(requestedUrls?: string[]) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requestedUrls?.push(url);
+      if (url.endsWith('poe2/mods-tiers.json')) {
+        return new Response(JSON.stringify(PUBLISHED.modsTiers), { status: 200 });
+      }
+      for (const locale of ['zh-TW', 'zh-CN', 'en', 'ru'] as const) {
+        if (url.endsWith(`poe2/locales/${locale}/stats.json`)) {
+          return new Response(JSON.stringify(PUBLISHED.stats[locale]), { status: 200 });
+        }
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    }),
+  );
+}
+
 describe('Seam 2B: Unified Affix Lexicon deduplication, prefix fallback & localized tier service', () => {
   beforeEach(() => {
     resetAffixLexiconCacheForTests();
     vi.restoreAllMocks();
   });
 
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('deduplicates mods-tiers.json and locale shard fetches across loadTradeDictionaries, tierDomainService, and ensureAffixLexiconLoaded', async () => {
     const requestedUrls: string[] = [];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        requestedUrls.push(url);
-        if (url.endsWith('poe2/mods-tiers.json')) {
-          return new Response(JSON.stringify(PUBLISHED.modsTiers), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/zh-TW/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats['zh-TW']), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/en/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats.en), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/ru/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats.ru), { status: 200 });
-        }
-        return new Response(JSON.stringify({}), { status: 200 });
-      }),
-    );
+    stubPublishedFetch(requestedUrls);
 
     setActiveDisplayLocalePreference('zh-TW');
     const tierService = createTierDomainService('poe2');
@@ -356,22 +361,7 @@ describe('Seam 2B: Unified Affix Lexicon deduplication, prefix fallback & locali
   });
 
   it('applies unified prefix fallback (fractured, desecrated, enchant, rune, crafted, veiled -> explicit) in both translateStat and findModTiersByStatId', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url.endsWith('poe2/mods-tiers.json')) {
-          return new Response(JSON.stringify(PUBLISHED.modsTiers), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/zh-TW/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats['zh-TW']), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/en/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats.en), { status: 200 });
-        }
-        return new Response(JSON.stringify({}), { status: 200 });
-      }),
-    );
+    stubPublishedFetch();
 
     setActiveDisplayLocalePreference('zh-TW');
     const tierService = createTierDomainService('poe2');
@@ -397,28 +387,7 @@ describe('Seam 2B: Unified Affix Lexicon deduplication, prefix fallback & locali
   });
 
   it('renders translateStat, translateStatLines, and tierDomainService groups in the active displayLocale and updates live when locale changes', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url.endsWith('poe2/mods-tiers.json')) {
-          return new Response(JSON.stringify(PUBLISHED.modsTiers), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/zh-TW/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats['zh-TW']), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/zh-CN/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats['zh-CN']), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/en/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats.en), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/ru/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats.ru), { status: 200 });
-        }
-        return new Response(JSON.stringify({}), { status: 200 });
-      }),
-    );
+    stubPublishedFetch();
 
     const tierService = createTierDomainService('poe2');
     setActiveDisplayLocalePreference('zh-TW');
@@ -526,7 +495,7 @@ describe('Seam 2C: useFilterData multilingual search, lazy pageLocale fallbackQu
   beforeEach(() => {
     resetAffixLexiconCacheForTests();
     vi.restoreAllMocks();
-    (globalThis as any).chrome = {
+    vi.stubGlobal('chrome', {
       runtime: {
         getURL: (p: string) => p,
       },
@@ -540,32 +509,20 @@ describe('Seam 2C: useFilterData multilingual search, lazy pageLocale fallbackQu
           removeListener: vi.fn(),
         },
       },
-    };
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('preloads both zh-TW and en for Chinese displayLocale and exposes bilingual key + displayKey/displayTemplate on ModGroup', async () => {
     const requestedUrls: string[] = [];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        requestedUrls.push(url);
-        if (url.endsWith('poe2/mods-tiers.json')) {
-          return new Response(JSON.stringify(PUBLISHED.modsTiers), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/zh-TW/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats['zh-TW']), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/en/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats.en), { status: 200 });
-        }
-        return new Response(JSON.stringify({}), { status: 200 });
-      }),
-    );
+    stubPublishedFetch(requestedUrls);
 
     setActiveDisplayLocalePreference('zh-TW');
     const selectedType = ref('helmet');
-    const filterData = useFilterData('poe2', selectedType);
+    const { result: filterData } = runInScope(() => useFilterData('poe2', selectedType));
     await filterData.loadData();
 
     expect(requestedUrls.filter((u) => u.endsWith('poe2/locales/zh-TW/stats.json'))).toHaveLength(
@@ -582,27 +539,11 @@ describe('Seam 2C: useFilterData multilingual search, lazy pageLocale fallbackQu
 
   it('fetches only locales/{displayLocale}/stats.json when displayLocale is non-Chinese (e.g. ru)', async () => {
     const requestedUrls: string[] = [];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        requestedUrls.push(url);
-        if (url.endsWith('poe2/mods-tiers.json')) {
-          return new Response(JSON.stringify(PUBLISHED.modsTiers), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/ru/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats.ru), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/en/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats.en), { status: 200 });
-        }
-        return new Response(JSON.stringify({}), { status: 200 });
-      }),
-    );
+    stubPublishedFetch(requestedUrls);
 
     setActiveDisplayLocalePreference('ru');
     const selectedType = ref('helmet');
-    const filterData = useFilterData('poe2', selectedType);
+    const { result: filterData } = runInScope(() => useFilterData('poe2', selectedType));
     await filterData.loadData();
 
     expect(requestedUrls.filter((u) => u.endsWith('poe2/locales/ru/stats.json'))).toHaveLength(1);
@@ -617,26 +558,7 @@ describe('Seam 2C: useFilterData multilingual search, lazy pageLocale fallbackQu
 
   it('resolves unmatched affix fallbackQuery without extra fetch when displayLocale === pageLocale, and lazily fetches pageLocale shard when displayLocale !== pageLocale', async () => {
     const requestedUrls: string[] = [];
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        requestedUrls.push(url);
-        if (url.endsWith('poe2/mods-tiers.json')) {
-          return new Response(JSON.stringify(PUBLISHED.modsTiers), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/zh-TW/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats['zh-TW']), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/en/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats.en), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/ru/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats.ru), { status: 200 });
-        }
-        return new Response(JSON.stringify({}), { status: 200 });
-      }),
-    );
+    stubPublishedFetch(requestedUrls);
 
     setActiveDisplayLocalePreference('zh-TW');
     await ensureAffixLexiconLoaded('poe2');
@@ -664,58 +586,27 @@ describe('Seam 2C: useFilterData multilingual search, lazy pageLocale fallbackQu
   });
 
   it('hydrates the mod groups only once when loadData loads the lexicon', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url.endsWith('poe2/mods-tiers.json')) {
-          return new Response(JSON.stringify(PUBLISHED.modsTiers), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/zh-TW/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats['zh-TW']), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/en/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats.en), { status: 200 });
-        }
-        return new Response(JSON.stringify({}), { status: 200 });
-      }),
-    );
+    stubPublishedFetch();
 
     setActiveDisplayLocalePreference('zh-TW');
-    const filterData = useFilterData('poe2', ref('helmet'));
     let hydrations = 0;
-    watch(filterData.rawModsData, () => (hydrations += 1), { flush: 'sync' });
+    const { result: filterData } = runInScope(() => {
+      const fd = useFilterData('poe2', ref('helmet'));
+      watch(fd.rawModsData, () => (hydrations += 1), { flush: 'sync' });
+      return fd;
+    });
     await filterData.loadData();
-    await nextTick();
     await nextTick();
     expect(hydrations).toBe(1);
     expect(filterData.currentTypeGroups.value.length).toBeGreaterThan(0);
   });
 
   it('reactively updates useFilterData groups when affixDisplayLocale changes at runtime', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url.endsWith('poe2/mods-tiers.json')) {
-          return new Response(JSON.stringify(PUBLISHED.modsTiers), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/zh-TW/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats['zh-TW']), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/en/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats.en), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/ru/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats.ru), { status: 200 });
-        }
-        return new Response(JSON.stringify({}), { status: 200 });
-      }),
-    );
+    stubPublishedFetch();
 
     setActiveDisplayLocalePreference('zh-TW');
     const selectedType = ref('helmet');
-    const filterData = useFilterData('poe2', selectedType);
+    const { result: filterData } = runInScope(() => useFilterData('poe2', selectedType));
     await filterData.loadData();
 
     expect(filterData.currentTypeGroups.value[0].displayTemplate).toBe('# 最大生命');
@@ -730,22 +621,7 @@ describe('Seam 2C: useFilterData multilingual search, lazy pageLocale fallbackQu
   });
 
   it('caches getHydratedModsByGroup per locale and revision, and hydrates synchronously when lexicon is already ready', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url.endsWith('poe2/mods-tiers.json')) {
-          return new Response(JSON.stringify(PUBLISHED.modsTiers), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/zh-TW/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats['zh-TW']), { status: 200 });
-        }
-        if (url.endsWith('poe2/locales/en/stats.json')) {
-          return new Response(JSON.stringify(PUBLISHED.stats.en), { status: 200 });
-        }
-        return new Response(JSON.stringify({}), { status: 200 });
-      }),
-    );
+    stubPublishedFetch();
 
     setActiveDisplayLocalePreference('zh-TW');
     await ensureAffixLexiconLoaded('poe2');
@@ -755,7 +631,7 @@ describe('Seam 2C: useFilterData multilingual search, lazy pageLocale fallbackQu
     expect(secondHydrated).toBe(firstHydrated);
 
     // 字典與分片已就緒時，loadData 同步完成，不需等待非同步 microtask
-    const filterData = useFilterData('poe2', ref('helmet'));
+    const { result: filterData } = runInScope(() => useFilterData('poe2', ref('helmet')));
     void filterData.loadData();
     expect(filterData.loading.value).toBe(false);
     expect(filterData.currentTypeGroups.value).toHaveLength(1);

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { createApp, h, nextTick, ref } from 'vue';
+import { trackMountedApp } from './helpers/vue-test';
 import TradeSearchPreviewContent from '@/components/sidebar/search-preview/TradeSearchPreviewContent.vue';
 import TradeSearchPreviewPopover from '@/components/sidebar/search-preview/TradeSearchPreviewPopover.vue';
 import { setActiveDisplayLocale, resetI18nStateForTests } from '@/utils/i18n';
@@ -50,6 +51,7 @@ describe('Search Preview & Criteria Overlay i18n (Seam 5)', () => {
         },
       });
       app.mount(host);
+      trackMountedApp(app, host);
       await nextTick();
 
       // zh-TW default
@@ -120,6 +122,7 @@ describe('Search Preview & Criteria Overlay i18n (Seam 5)', () => {
         },
       });
       app.mount(host);
+      trackMountedApp(app, host);
 
       // zh-TW
       await vi.waitFor(() => {

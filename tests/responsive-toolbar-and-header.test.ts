@@ -1,10 +1,35 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { defineComponent, h } from 'vue';
+import Sidebar from '@/components/Sidebar.vue';
+import SidebarPane from '@/components/sidebar/layout/SidebarPane.vue';
+import { cleanupTrackedVueResources, flushPromises, mountVue } from './helpers/vue-test';
+
+vi.mock('@/components/sidebar/BookmarkPane.vue', () => ({
+  default: defineComponent({ name: 'StubBookmarkPane', setup: () => () => h('div') }),
+}));
+vi.mock('@/components/sidebar/FilterPane.vue', () => ({
+  default: defineComponent({ name: 'StubFilterPane', setup: () => () => h('div') }),
+}));
+vi.mock('@/components/sidebar/HistoryPane.vue', () => ({
+  default: defineComponent({ name: 'StubHistoryPane', setup: () => () => h('div') }),
+}));
+vi.mock('@/components/sidebar/SettingsPane.vue', () => ({
+  default: defineComponent({ name: 'StubSettingsPane', setup: () => () => h('div') }),
+}));
+
+vi.mock('@/utils/preferences', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/preferences')>();
+  return {
+    ...actual,
+    getPreferences: vi.fn(async (version: 'poe1' | 'poe2') =>
+      actual.createPreferencesModule(version, actual.createInMemoryPreferencesStorage()),
+    ),
+  };
+});
 
 describe('Unified Responsive Design Contract: Header & Toolbars', () => {
-  const sidebarSource = readFileSync('components/Sidebar.vue', 'utf8');
-  const sidebarPaneSource = readFileSync('components/sidebar/layout/SidebarPane.vue', 'utf8');
   const bookmarkPaneSource = readFileSync('components/sidebar/BookmarkPane.vue', 'utf8');
   const historyPaneSource = readFileSync('components/sidebar/HistoryPane.vue', 'utf8');
   const statGroupToolbarSource = readFileSync(
@@ -12,7 +37,6 @@ describe('Unified Responsive Design Contract: Header & Toolbars', () => {
     'utf8',
   );
   const pobBuildPaneSource = readFileSync('components/sidebar/pob-build/PobBuildPane.vue', 'utf8');
-  const settingsPaneSource = readFileSync('components/sidebar/SettingsPane.vue', 'utf8');
   const searchEntrySettingsPopoverSource = readFileSync(
     'components/sidebar/SearchEntrySettingsPopover.vue',
     'utf8',
@@ -20,32 +44,54 @@ describe('Unified Responsive Design Contract: Header & Toolbars', () => {
   const toggleIndexSource = readFileSync('components/ui/toggle/index.ts', 'utf8');
   const mainCssSource = readFileSync('assets/main.css', 'utf8');
 
+  beforeEach(() => {
+    vi.stubGlobal('chrome', {
+      runtime: {
+        getURL: vi.fn((p: string) => p),
+        getManifest: vi.fn(() => ({ version: '2.3.4' })),
+      },
+      storage: {
+        local: {
+          get: vi.fn(async () => ({ isCollapsed: false, activeTab: 'bookmark' })),
+          set: vi.fn(async () => {}),
+        },
+        onChanged: {
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+        },
+      },
+    });
+  });
+
+  afterEach(() => {
+    cleanupTrackedVueResources();
+    vi.unstubAllGlobals();
+  });
+
   describe('1. Sidebar Top Header & Tab Title (Item 1)', () => {
-    it('enforces @container on sidebar content with inline-size container type', () => {
-      expect(sidebarSource).toContain(
-        'class="sidebar-content flex-1 h-full bg-background flex flex-col box-border min-w-0 @container"',
-      );
-      expect(sidebarSource).toContain("containerType: 'inline-size'");
-    });
+    it('renders mounted Sidebar header with @container inline-size, dynamic manifest version, and non-wrapping active-tab-title', async () => {
+      const { container } = mountVue(Sidebar);
+      await flushPromises();
 
-    it('prevents active-tab-title from wrapping, enforcing whitespace-nowrap and truncate', () => {
-      expect(sidebarSource).toMatch(
-        /class="active-tab-title[^"]*whitespace-nowrap[^"]*shrink-0[^"]*min-w-0[^"]*truncate"/,
-      );
-      expect(sidebarSource).toContain(':title="activeTabName"');
-    });
+      const sidebarContent = container.querySelector<HTMLElement>('.sidebar-content')!;
+      expect(sidebarContent).not.toBeNull();
+      expect(sidebarContent.className).toContain('@container');
+      expect(sidebarContent.className).toContain('min-w-0');
+      expect(sidebarContent.style.containerType).toBe('inline-size');
 
-    it('sets min-w-0 and overflow-hidden on header-left and marks app-title and app-version with responsive classes', () => {
-      expect(sidebarSource).toMatch(
-        /class="header-left flex items-center gap-\[var\(--pxd-space-sm\)\] min-w-0 shrink overflow-hidden"/,
-      );
-      expect(sidebarSource).toContain(
-        'class="flex items-baseline gap-[var(--pxd-space-sm)] min-w-0 shrink"',
-      );
-      expect(sidebarSource).toContain('pxd-header-title');
-      expect(sidebarSource).toContain('pxd-header-version');
-      expect(sidebarSource).toContain('{{ appVersion }}');
-      expect(sidebarSource).not.toMatch(/>\s*v1\.0\.0\s*</);
+      const headerLeft = container.querySelector<HTMLElement>('.header-left')!;
+      expect(headerLeft.className).toContain('min-w-0');
+      expect(headerLeft.className).toContain('overflow-hidden');
+
+      const title = container.querySelector<HTMLElement>('.pxd-header-title')!;
+      const version = container.querySelector<HTMLElement>('.pxd-header-version')!;
+      expect(title.textContent?.trim()).toBe('PoeXD');
+      expect(version.textContent?.trim()).toBe('v2.3.4');
+
+      const tabTitle = container.querySelector<HTMLElement>('.active-tab-title')!;
+      expect(tabTitle.className).toContain('whitespace-nowrap');
+      expect(tabTitle.className).toContain('truncate');
+      expect(tabTitle.getAttribute('title')).toBe(tabTitle.textContent?.trim());
     });
 
     it('defines container queries in main.css to hide version and title on small container widths', () => {
@@ -59,15 +105,26 @@ describe('Unified Responsive Design Contract: Header & Toolbars', () => {
   });
 
   describe('2. SidebarPane Container & Fixed Slot Boundary (Items 1 & 2)', () => {
-    it('declares @container and container-type: inline-size on sidebar-pane', () => {
-      expect(sidebarPaneSource).toContain('@container');
-      expect(sidebarPaneSource).toMatch(/container-type:\s*inline-size;?"/);
-    });
+    it('renders mounted SidebarPane with @container inline-size and constrained fixed slot', async () => {
+      const { container } = mountVue(SidebarPane, {
+        slots: {
+          fixed: () => h('div', { 'data-test': 'fixed-toolbar' }, 'Toolbar'),
+          scroll: () => h('div', { 'data-test': 'scroll-body' }, 'Body'),
+        },
+      });
+      await flushPromises();
 
-    it('constrains fixed slot with min-w-0 and w-full', () => {
-      expect(sidebarPaneSource).toMatch(
-        /data-slot="sidebar-pane-fixed"[^>]*class="[^"]*min-w-0 w-full"/,
-      );
+      const pane = container.querySelector<HTMLElement>('[data-slot="sidebar-pane"]')!;
+      expect(pane).not.toBeNull();
+      expect(pane.className).toContain('@container');
+      expect(pane.style.containerType).toBe('inline-size');
+
+      const fixedSlot = container.querySelector<HTMLElement>('[data-slot="sidebar-pane-fixed"]')!;
+      expect(fixedSlot).not.toBeNull();
+      expect(fixedSlot.className).toContain('min-w-0');
+      expect(fixedSlot.className).toContain('w-full');
+      expect(fixedSlot.className).toContain('pt-[var(--pxd-space-md)]');
+      expect(fixedSlot.className).toContain('pb-0');
     });
   });
 
@@ -162,12 +219,6 @@ describe('Unified Responsive Design Contract: Header & Toolbars', () => {
   });
 
   describe('6. Unified Spacing Contract: 3 Vertical Gaps Across Panes', () => {
-    it('Gap 1 (Header border-b to controls area): SidebarPane fixed slot uses pt-[var(--pxd-space-md)]', () => {
-      expect(sidebarPaneSource).toMatch(
-        /data-slot="sidebar-pane-fixed"[^>]*class="[^"]*pt-\[var\(--pxd-space-md\)\][^"]*pb-0[^"]*"/,
-      );
-    });
-
     it('Gap 2 (Controls toolbar bottom to separator): Bookmark, History, and StatGroup all use pb-[var(--pxd-space-md)] and mb-only Separator', () => {
       // BookmarkPane
       expect(bookmarkPaneSource).toMatch(
