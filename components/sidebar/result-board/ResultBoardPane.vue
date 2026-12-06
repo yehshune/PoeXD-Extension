@@ -85,6 +85,7 @@ const {
   sellers,
   sellerInstantCounts,
   matchedModsById,
+  sellerPickStateByAccount,
   priceSummary,
   travelStates,
   hasAnyExpanded,
@@ -99,24 +100,6 @@ const canFindSimilarById = computed(() => {
   const map = new Map<string, boolean>();
   for (const entry of filteredEntries.value) {
     map.set(entry.id, canFindSimilar(board.entryItem(entry.id)));
-  }
-  return map;
-});
-
-/** 以 computed 快取每位賣家的已勾選物品與小計，避免切換下拉選單時逐列重算 */
-const sellerPickStateByAccount = computed(() => {
-  const map = new Map<
-    string,
-    {
-      pickedEntries: ReturnType<typeof board.pickedOf>;
-      pickedTotal: ReturnType<typeof board.pickedTotal>;
-    }
-  >();
-  for (const seller of sellers.value) {
-    map.set(seller.account, {
-      pickedEntries: board.pickedOf(seller),
-      pickedTotal: board.pickedTotal(seller),
-    });
   }
   return map;
 });

@@ -46,6 +46,18 @@ function normalizeCount(count: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
+/** 快速檢查目前是否存在任何二次篩選條件輸入（不含賣家數量門檻），供短路能力檢查使用 */
+export function hasAnySecondaryFilterInput(state: BoardFilterState): boolean {
+  return (
+    state.modConditions.length > 0 ||
+    state.keyword.trim().length > 0 ||
+    state.priceMinText.length > 0 ||
+    state.priceMaxText.length > 0 ||
+    state.instantOnly ||
+    state.hideSold
+  );
+}
+
 /** 計算目前啟用中的「二次篩選」條件數量（不含賣家數量門檻），供官方工具列徽章顯示 */
 export function countActiveSecondaryFilters(
   state: BoardFilterState,
@@ -55,6 +67,7 @@ export function countActiveSecondaryFilters(
     hasSoldEntries: boolean;
   },
 ): number {
+  if (!hasAnySecondaryFilterInput(state)) return 0;
   let count = state.modConditions.length;
   if (state.keyword.trim().length > 0) count += 1;
   if (

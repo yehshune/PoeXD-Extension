@@ -379,7 +379,7 @@ export class ResultBoardRuntime {
     this.travelController.reset();
     this.loader.reset();
     this.filters.resetForNewSearch();
-    this.syncOfficialFilter(null);
+    if (this.enabled) this.syncOfficialFilter(null);
   }
 
   private detach(): void {

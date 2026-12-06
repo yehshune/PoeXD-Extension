@@ -218,17 +218,9 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     return map;
   });
 
-  /** 物品命中目前詞綴條件的詞綴行（翻譯並填入實際數值）；沒有條件時為空 */
-  function matchedModTexts(entry: BoardEntry): readonly string[] {
-    const cached = matchedModsById.value.get(entry.id);
-    if (cached) return cached;
-    if (modConditions.value.length === 0) return [];
-    void modDictTick.value;
-    return describeMatchedMods(entry, modConditions.value, resolveStatTemplate);
-  }
-
   const selection = useBoardSelection({
     version,
+    sellers,
     marks,
     rates,
     notify,
@@ -310,7 +302,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
 
   const travelSeller = async (seller: SellerSummary) => {
     const target =
-      selection.pickedOf(seller)[0] ??
+      selection.firstPickedOf(seller) ??
       seller.entries.find((entry) => entry.instantBuyout && state.value.marks[entry.id] !== 'sold');
     if (!target) {
       notify('resultBoard.travelUnavailable');
@@ -414,7 +406,6 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     sellers,
     sellerInstantCounts,
     matchedModsById,
-    matchedModTexts,
     focusSeller,
     priceSummary,
     isPicked: selection.isPicked,
@@ -422,9 +413,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     travelStates: shallowReadonly(travelStates),
     togglePicked: selection.togglePicked,
     toggleGroupPicked: selection.toggleGroupPicked,
-    pickedOf: selection.pickedOf,
-    pickedTotal: selection.pickedTotal,
-    stashRegexOf: selection.stashRegexOf,
+    sellerPickStateByAccount: selection.sellerPickStateByAccount,
     stashRegexForEntries: selection.stashRegexForEntries,
     copyStashRegex: selection.copyStashRegex,
     isExpanded: expansion.isExpanded,

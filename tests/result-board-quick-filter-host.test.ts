@@ -542,4 +542,97 @@ describe('result-board-quick-filter-host', () => {
     expect(runtime.filters.getState().officialFilterMode).toBe('direct');
     expect(hiddenRowIds()).toEqual(['b1', 'c1']);
   });
+
+  it('debounces keyword and mod-picker inputs without prematurely exiting direct mode, and skips syncOfficialFilter while idle', async () => {
+    deliverResults(cache, [
+      {
+        id: 'a1',
+        account: 'SellerA#1',
+        name: 'Victory Nock',
+        amount: 10,
+        currency: 'chaos',
+        explicitMods: ['+80 to maximum Life'],
+        extendedMods: {
+          explicit: [{ name: 'Athlete', tier: 'P1', magnitudes: [{ hash: 'explicit.stat_life' }] }],
+        },
+      },
+      {
+        id: 'a2',
+        account: 'SellerA#1',
+        name: 'Gale Horn',
+        amount: 20,
+        currency: 'chaos',
+        explicitMods: ['+40% to Fire Resistance'],
+        extendedMods: {
+          explicit: [{ name: 'Magma', tier: 'S2', magnitudes: [{ hash: 'explicit.stat_fire' }] }],
+        },
+      },
+    ]);
+    await flush();
+
+    // 浮層關閉且 mode === 'none' 時，側邊欄連續更新不應反覆觸發 syncOfficialFilter(null)
+    const syncSpy = vi.spyOn(runtime, 'syncOfficialFilter');
+    runtime.filters.setKeyword('V', 'sidebar');
+    await nextTick();
+    runtime.filters.setKeyword('Vi', 'sidebar');
+    await nextTick();
+    runtime.filters.setKeyword('', 'sidebar');
+    await nextTick();
+    expect(syncSpy).not.toHaveBeenCalled();
+
+    // 打開官方二次篩選面板並以假計時器精確驗證防抖視窗行為
+    document.querySelector<HTMLButtonElement>('[data-board-official-filter-toggle]')!.click();
+    await flush();
+
+    const shadow = getOverlayShadow();
+    const keywordInput = shadow.querySelector<HTMLInputElement>('[data-board-official-keyword]')!;
+    const modSearchInput = shadow.querySelector<HTMLInputElement>(
+      '[data-board-mod-picker-search]',
+    )!;
+
+    vi.useFakeTimers();
+    try {
+      // 1. 關鍵字防抖視窗內：尚未隱藏官方列，但 officialFilterMode 維持 direct 不會退回 none
+      keywordInput.value = 'Victory';
+      keywordInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      vi.advanceTimersByTime(100);
+      await nextTick();
+      expect(runtime.filters.getState().officialFilterMode).toBe('direct');
+      expect(hiddenRowIds()).toEqual([]);
+
+      // 防抖到期後立即套用到官方結果列（僅命中 a1，其餘官方列隱藏）
+      vi.advanceTimersByTime(60);
+      await nextTick();
+      expect(runtime.filters.getState().officialFilterMode).toBe('direct');
+      expect(hiddenRowIds()).toEqual(['a2', 'b1', 'c1']);
+
+      // 清空關鍵字零延遲還原
+      keywordInput.value = '';
+      keywordInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      expect(hiddenRowIds()).toEqual([]);
+      expect(runtime.filters.getState().officialFilterMode).toBe('none');
+
+      // 2. 詞綴選擇器搜尋防抖：100ms 內維持兩個選項，到期後過濾為 1 個，清空立即還原
+      expect(shadow.querySelectorAll('[data-board-mod-option]')).toHaveLength(2);
+      modSearchInput.value = 'Magma';
+      modSearchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      vi.advanceTimersByTime(100);
+      await nextTick();
+      expect(shadow.querySelectorAll('[data-board-mod-option]')).toHaveLength(2);
+
+      vi.advanceTimersByTime(60);
+      await nextTick();
+      expect(shadow.querySelectorAll('[data-board-mod-option]')).toHaveLength(1);
+
+      modSearchInput.value = '';
+      modSearchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await nextTick();
+      expect(shadow.querySelectorAll('[data-board-mod-option]')).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

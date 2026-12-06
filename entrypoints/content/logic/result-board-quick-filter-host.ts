@@ -23,10 +23,7 @@ import {
   type QuickFilterOverlayContext,
 } from '@/components/result-board-overlay/quick-filter-overlay-context';
 import { useCurrencyRates } from '@/components/sidebar/composables/useCurrencyRates';
-import {
-  DEFAULT_SEARCH_DEBOUNCE_MS,
-  useDebouncedRef,
-} from '@/components/sidebar/composables/useDebouncedSearch';
+import { useDebouncedRef } from '@/components/sidebar/composables/useDebouncedSearch';
 import { currencyDisplayOf } from '@/components/sidebar/result-board/result-board-format';
 import { useTradeModDictionary } from '@/components/sidebar/result-board/useTradeModDictionary';
 import { applyThemeToHost, type ThemeOverridesInput } from '@/lib/theme/theme-runtime';
@@ -34,7 +31,10 @@ import { DEFAULT_THEME_ID } from '@/lib/theme/theme-contract';
 import { LAYOUT_TOKENS, scaleGeometryPx, syncUiRuntimeTokens } from '@/lib/tokens';
 import { listenPoeEvent } from '@/utils/event-contracts';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
-import { countActiveSecondaryFilters } from '@/utils/result-board/board-filter-store';
+import {
+  countActiveSecondaryFilters,
+  hasAnySecondaryFilterInput,
+} from '@/utils/result-board/board-filter-store';
 import {
   parsePriceBound,
   projectBoardView,
@@ -89,6 +89,9 @@ export interface PopoverPlacement {
 const GAP_PX = 6;
 const MARGIN_PX = 8;
 const MIN_POPOVER_HEIGHT_PX = 180;
+/** 非 direct 模式共用常數 sentinel，避免 watch getter 每次配置新物件重複觸發 clearOfficialFilterDom */
+const OFFICIAL_SYNC_NONE = { mode: 'none' } as const;
+const OFFICIAL_SYNC_SIDEBAR = { mode: 'sidebar-sync' } as const;
 
 const HOST_CSS = `
   :host {
@@ -135,8 +138,6 @@ export interface MountResultBoardQuickFilterHostInput {
   doc?: Document;
   loadRates?: (version: PoeVersion, league: string) => Promise<CurrencyRateSnapshot | undefined>;
   loadDictionaries?: (version: PoeVersion) => Promise<void>;
-  /** 關鍵字與詞綴搜尋防抖延遲（ms，預設與側邊欄一致為 150ms） */
-  searchDebounceMs?: number;
 }
 
 export function mountResultBoardQuickFilterHost(
@@ -147,7 +148,6 @@ export function mountResultBoardQuickFilterHost(
   const win = doc.defaultView ?? window;
   const loadRates = input.loadRates ?? fetchCurrencyRates;
   const loadDictionaries = input.loadDictionaries ?? loadTradeDictionaries;
-  const searchDebounceMs = input.searchDebounceMs ?? DEFAULT_SEARCH_DEBOUNCE_MS;
 
   const scope = effectScope();
 
@@ -290,11 +290,8 @@ export function mountResultBoardQuickFilterHost(
     const modDictTick = modDict.modDictTick;
     ensureModDictionary = modDict.ensureModDictionary;
 
-    const debouncedKeyword = useDebouncedRef(() => filterState.value.keyword, searchDebounceMs);
-    const debouncedModPickerQuery = useDebouncedRef(
-      () => filterState.value.modPickerQuery,
-      searchDebounceMs,
-    );
+    const debouncedKeyword = useDebouncedRef(() => filterState.value.keyword);
+    const debouncedModPickerQuery = useDebouncedRef(() => filterState.value.modPickerQuery);
 
     /** 面板開啟或直接篩選生效時才需要執行完整投影；閒置或僅側邊欄操作時完全短路 */
     const needsProjection = computed(
@@ -330,14 +327,11 @@ export function mountResultBoardQuickFilterHost(
 
     const activeSecondaryCount = computed(() => {
       const filters = filterState.value;
-      if (
-        filters.modConditions.length === 0 &&
-        filters.keyword.trim().length === 0 &&
-        !filters.priceMinText &&
-        !filters.priceMaxText &&
-        !filters.instantOnly &&
-        !filters.hideSold
-      ) {
+      // 浮層未開啟且官方未啟用篩選時，徽章固定為 0，直接短路避免掃描條目能力
+      if (openPanel.value === null && filters.officialFilterMode === 'none') {
+        return 0;
+      }
+      if (!hasAnySecondaryFilterInput(filters)) {
         return 0;
       }
       const state = sessionState.value;
@@ -440,7 +434,8 @@ export function mountResultBoardQuickFilterHost(
     watch(
       () => {
         const mode = filterState.value.officialFilterMode;
-        if (mode !== 'direct') return { mode } as const;
+        if (mode === 'none') return OFFICIAL_SYNC_NONE;
+        if (mode === 'sidebar-sync') return OFFICIAL_SYNC_SIDEBAR;
         return {
           mode,
           proj: projection.value,
