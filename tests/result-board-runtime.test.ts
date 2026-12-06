@@ -553,22 +553,44 @@ describe('ResultBoardRuntime', () => {
     expect(runtime.session.getState().marks).toEqual({});
   });
 
-  it('adds a shortcut beside the result count that opens the board', () => {
-    const opened = vi.fn();
-    const stop = listenPoeEvent('poexd-open-result-board', opened);
-    const shortcut = document.querySelector<HTMLButtonElement>('.row-total .poexd-board-shortcut');
-    expect(shortcut).not.toBeNull();
-    expect(shortcut!.style.getPropertyValue('--poexd-board-shortcut-right')).toBe('8px');
+  it('adds secondary and seller-count quick filter buttons beside the result count', () => {
+    const clicked = vi.fn();
+    const stop = runtime.subscribeQuickFilterClicks(clicked);
+    const group = document.querySelector<HTMLElement>('.row-total .poexd-board-quick-filters');
+    const secondaryBtn = group?.querySelector<HTMLButtonElement>(
+      '[data-board-official-filter-toggle]',
+    );
+    const sellerBtn = group?.querySelector<HTMLButtonElement>(
+      '[data-board-official-seller-count-toggle]',
+    );
+    expect(group).not.toBeNull();
+    expect(secondaryBtn).not.toBeNull();
+    expect(sellerBtn).not.toBeNull();
+    expect(group!.style.getPropertyValue('--poexd-board-shortcut-right')).toBe('8px');
     runtime.ensureShortcut();
-    expect(document.querySelectorAll('.poexd-board-shortcut')).toHaveLength(1);
-    shortcut!.click();
-    expect(opened).toHaveBeenCalledTimes(1);
+    expect(document.querySelectorAll('.poexd-board-quick-filters')).toHaveLength(1);
+
+    secondaryBtn!.click();
+    sellerBtn!.click();
+    expect(clicked).toHaveBeenNthCalledWith(1, 'secondary', secondaryBtn);
+    expect(clicked).toHaveBeenNthCalledWith(2, 'seller-count', sellerBtn);
+
+    runtime.updateQuickFilterButtons({
+      openPanel: 'secondary',
+      secondaryActiveCount: 2,
+      sellerMinCount: 3,
+    });
+    expect(secondaryBtn!.classList.contains('poexd-active')).toBe(true);
+    expect(secondaryBtn!.getAttribute('aria-expanded')).toBe('true');
+    expect(secondaryBtn!.querySelector('.poexd-board-filter-badge')?.textContent).toBe('2');
+    expect(sellerBtn!.classList.contains('poexd-active')).toBe(true);
+    expect(sellerBtn!.textContent).toContain('3');
     stop();
   });
 
-  it('offsets the shortcut to the left of official layout buttons and syncs native button metrics', () => {
+  it('offsets the quick filter group to the left of official layout buttons and syncs native button metrics', () => {
     const rowTotal = document.querySelector<HTMLElement>('.row.row-total')!;
-    const shortcut = rowTotal.querySelector<HTMLButtonElement>('.poexd-board-shortcut')!;
+    const group = rowTotal.querySelector<HTMLElement>('.poexd-board-quick-filters')!;
     const offsets = [1039, 1077, 1115];
     for (const left of offsets) {
       const btn = document.createElement('button');
@@ -581,14 +603,14 @@ describe('ResultBoardRuntime', () => {
 
     // 未排版（clientWidth === 0）時依按鈕數量推算右距：8 + 3 * 38 = 122px
     runtime.ensureShortcut();
-    expect(shortcut.style.getPropertyValue('--poexd-board-shortcut-right')).toBe('122px');
+    expect(group.style.getPropertyValue('--poexd-board-shortcut-right')).toBe('122px');
 
     // 有實際寬度時以最左顆 layout-btn 的位置與高度同步
     Object.defineProperty(rowTotal, 'clientWidth', { value: 1153, configurable: true });
     runtime.ensureShortcut();
-    expect(shortcut.style.getPropertyValue('--poexd-native-btn-size')).toBe('30px');
-    expect(shortcut.style.getPropertyValue('--poexd-native-btn-top')).toBe('2px');
-    expect(shortcut.style.getPropertyValue('--poexd-board-shortcut-right')).toBe('122px');
+    expect(group.style.getPropertyValue('--poexd-native-btn-size')).toBe('30px');
+    expect(group.style.getPropertyValue('--poexd-native-btn-top')).toBe('2px');
+    expect(group.style.getPropertyValue('--poexd-board-shortcut-right')).toBe('122px');
 
     const styleText = document.getElementById('poexd-result-board-style')?.textContent ?? '';
     expect(styleText).toContain('position: absolute;');
@@ -598,7 +620,7 @@ describe('ResultBoardRuntime', () => {
 
   it('removes everything it added when disabled and stops listening', () => {
     runtime.setEnabled(false);
-    expect(document.querySelector('.poexd-board-shortcut')).toBeNull();
+    expect(document.querySelector('.poexd-board-quick-filters')).toBeNull();
     expect(document.getElementById('poexd-result-board-style')).toBeNull();
     dispatchPoeEvent('poexd-search-result-summary', summary(20));
     expect(runtime.session.getState().searchId).toBe('');

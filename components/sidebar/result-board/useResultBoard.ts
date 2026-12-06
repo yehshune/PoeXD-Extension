@@ -18,6 +18,7 @@ import type { PinnedItemSnapshot } from '@/utils/pinned-items';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import {
   describeMatchedMods,
+  parsePriceBound,
   projectBoardView,
   sumPrices,
   type BoardModCondition,
@@ -28,6 +29,7 @@ import {
   type PriceTotal,
   type SellerSummary,
 } from '@/utils/result-board/board-projection';
+import { DEFAULT_SELLER_VIEW_MIN_COUNT } from '@/utils/result-board/board-filter-store';
 import {
   buildStashRegex,
   STASH_SEARCH_MAX_LENGTH,
@@ -44,18 +46,13 @@ import {
 
 export type { BoardView };
 
-export const DEFAULT_MIN_SELLER_COUNT = 2;
+export const DEFAULT_MIN_SELLER_COUNT = DEFAULT_SELLER_VIEW_MIN_COUNT;
 
 const notify = (key: I18nKey, tone: 'default' | 'success' | 'error' = 'error') =>
   dispatchPoeEvent('poexd-toast', { message: t(key), tone });
 
 /** 輸入框的字串 → 數值；空白或不是正數時視為沒有設定 */
-export function parseBound(value: string): number | undefined {
-  const trimmed = value.trim();
-  if (!trimmed) return undefined;
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
-}
+export const parseBound = parsePriceBound;
 
 const TRAVEL_FAILURE: Readonly<
   Record<Exclude<TravelOutcome, 'travelled' | 'in-progress'>, I18nKey>
@@ -68,26 +65,57 @@ const TRAVEL_FAILURE: Readonly<
 export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRuntime()) {
   const version = getPoeVersion();
   const state = shallowRef(runtime.session.getState());
+  const filterState = shallowRef(runtime.filters.getState());
   const loaderState = shallowRef(runtime.loader.getState());
   const travelStates = shallowRef(runtime.getTravelStates());
   const isLiveMode = ref(getTradePageMode() === 'live');
 
   const view = ref<BoardView>('items');
   const sortMode = ref<BoardSortMode>('official');
-  const instantOnly = ref(false);
-  const hideSold = ref(false);
-  const keyword = ref('');
+  const instantOnly = computed({
+    get: () => filterState.value.instantOnly,
+    set: (value: boolean) => runtime.filters.setInstantOnly(value, 'sidebar'),
+  });
+  const hideSold = computed({
+    get: () => filterState.value.hideSold,
+    set: (value: boolean) => runtime.filters.setHideSold(value, 'sidebar'),
+  });
+  const keyword = computed({
+    get: () => filterState.value.keyword,
+    set: (value: string) => runtime.filters.setKeyword(value, 'sidebar'),
+  });
   const debouncedKeyword = useDebouncedRef(keyword);
-  const modConditions = ref<readonly BoardModCondition[]>([]);
-  const modPickerQuery = ref('');
-  const modQuickFilter = ref<BoardModQuickFilter>('all');
-  const syncOfficialFilter = ref(false);
+  const modConditions = computed<readonly BoardModCondition[]>(
+    () => filterState.value.modConditions,
+  );
+  const modPickerQuery = computed({
+    get: () => filterState.value.modPickerQuery,
+    set: (value: string) => runtime.filters.setModPickerQuery(value),
+  });
+  const modQuickFilter = computed<BoardModQuickFilter>({
+    get: () => filterState.value.modQuickFilter,
+    set: (value: BoardModQuickFilter) => runtime.filters.setModQuickFilter(value),
+  });
+  const syncOfficialFilter = computed(() => filterState.value.officialFilterMode !== 'none');
   const debouncedModPickerQuery = useDebouncedRef(modPickerQuery);
   const modDictTick = ref(0);
   let modDictLoading = false;
-  const priceMinText = ref('');
-  const priceMaxText = ref('');
-  const minSellerCount = ref(DEFAULT_MIN_SELLER_COUNT);
+  const priceMinText = computed({
+    get: () => filterState.value.priceMinText,
+    set: (value: string) => runtime.filters.setPriceMinText(value, 'sidebar'),
+  });
+  const priceMaxText = computed({
+    get: () => filterState.value.priceMaxText,
+    set: (value: string) => runtime.filters.setPriceMaxText(value, 'sidebar'),
+  });
+  const itemMinSellerCount = computed({
+    get: () => filterState.value.itemMinSellerCount,
+    set: (value: number) => runtime.filters.setItemMinSellerCount(value, 'sidebar'),
+  });
+  const minSellerCount = computed({
+    get: () => filterState.value.sellerViewMinCount,
+    set: (value: number) => runtime.filters.setSellerViewMinCount(value),
+  });
   /** 使用者取消勾選的結果 id（預設勾選每位賣家的可直購結果） */
   const unpicked = ref<ReadonlySet<string>>(new Set());
   const expandedIds = ref<ReadonlySet<string>>(new Set());
@@ -135,35 +163,20 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   }
 
   function setModCondition(key: string, maxTier?: BoardModTierCap): void {
-    const existing = modConditions.value.find((cond) => cond.key === key);
-    if (existing && existing.maxTier === maxTier) {
-      // 再次點選相同條件時取消選取
-      modConditions.value = modConditions.value.filter((cond) => cond.key !== key);
-      return;
-    }
-    const next: BoardModCondition = maxTier === undefined ? { key } : { key, maxTier };
-    if (existing) {
-      modConditions.value = modConditions.value.map((cond) => (cond.key === key ? next : cond));
-    } else {
-      modConditions.value = [...modConditions.value, next];
-    }
+    runtime.filters.setModCondition(key, maxTier, 'sidebar');
   }
 
   /** 點選選項標題：未選時啟用（不限階級），已選時直接移除整個條件 */
   function toggleModOption(key: string): void {
-    if (modConditions.value.some((cond) => cond.key === key)) {
-      removeModCondition(key);
-    } else {
-      setModCondition(key, undefined);
-    }
+    runtime.filters.toggleModOption(key, 'sidebar');
   }
 
   function removeModCondition(key: string): void {
-    modConditions.value = modConditions.value.filter((cond) => cond.key !== key);
+    runtime.filters.removeModCondition(key, 'sidebar');
   }
 
   function clearModConditions(): void {
-    modConditions.value = [];
+    runtime.filters.clearModConditions('sidebar');
   }
 
   watch(debouncedKeyword, (value) => {
@@ -204,6 +217,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
       priceMin: parseBound(priceMinText.value),
       priceMax: parseBound(priceMaxText.value),
       minSellerCount: minSellerCount.value,
+      itemMinSellerCount: itemMinSellerCount.value,
       modConditions: modConditions.value,
       modPickerQuery: debouncedModPickerQuery.value,
       modQuickFilter: modQuickFilter.value,
@@ -240,29 +254,38 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
 
   function toggleSyncOfficialFilter(): void {
     if (view.value !== 'items') return;
-    if (!hasActiveFilters.value && !syncOfficialFilter.value) return;
-    syncOfficialFilter.value = !syncOfficialFilter.value;
+    if (filterState.value.officialFilterMode !== 'none') {
+      runtime.filters.setOfficialFilterMode('none');
+      return;
+    }
+    if (!hasActiveFilters.value) return;
+    runtime.filters.setOfficialFilterMode('sidebar-sync');
   }
 
   watch(
-    [syncOfficialFilter, view, projection, entries],
-    () => {
+    [() => filterState.value.officialFilterMode, view, projection, entries],
+    ([mode]) => {
+      if (mode !== 'sidebar-sync') return;
       if (view.value !== 'items' || !projection.value.hasActiveFilters) {
-        if (syncOfficialFilter.value) syncOfficialFilter.value = false;
-        runtime.syncOfficialFilter(null);
-        return;
-      }
-      if (!syncOfficialFilter.value) {
+        runtime.filters.setOfficialFilterMode('none');
         runtime.syncOfficialFilter(null);
         return;
       }
       runtime.syncOfficialFilter({
         matchedIds: projection.value.matchedIds,
         totalCount: entries.value.length,
-        onReset: () => {
-          syncOfficialFilter.value = false;
-        },
+        onReset: () => runtime.filters.handleOfficialBannerReset(),
       });
+    },
+    { flush: 'post' },
+  );
+
+  watch(
+    () => filterState.value.officialFilterMode,
+    (mode, prev) => {
+      if (mode === 'none' && prev === 'sidebar-sync') {
+        runtime.syncOfficialFilter(null);
+      }
     },
     { flush: 'post' },
   );
@@ -423,10 +446,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
       unpicked.value = new Set();
       expandedIds.value = new Set();
       expandedSeller.value = null;
-      modConditions.value = [];
-      modPickerQuery.value = '';
-      modQuickFilter.value = 'all';
-      syncOfficialFilter.value = false;
+      runtime.filters.resetForNewSearch();
       snapshotCache.clear();
       isLiveMode.value = getTradePageMode() === 'live';
       void ensureRates();
@@ -449,6 +469,9 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
       runtime.session.subscribe((next) => {
         state.value = next;
       }),
+      runtime.filters.subscribe((next) => {
+        filterState.value = next;
+      }),
       runtime.loader.subscribe((next) => {
         loaderState.value = next;
       }),
@@ -457,6 +480,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
       }),
     );
     state.value = runtime.session.getState();
+    filterState.value = runtime.filters.getState();
     loaderState.value = runtime.loader.getState();
     travelStates.value = runtime.getTravelStates();
     if (typeof chrome !== 'undefined' && chrome.storage?.local) {
@@ -479,7 +503,10 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
 
   onUnmounted(() => {
     disposed = true;
-    runtime.syncOfficialFilter(null);
+    if (filterState.value.officialFilterMode === 'sidebar-sync') {
+      runtime.filters.setOfficialFilterMode('none');
+      runtime.syncOfficialFilter(null);
+    }
     snapshotCache.clear();
     cleanups.forEach((cleanup) => cleanup());
   });
@@ -488,6 +515,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
 
   return {
     state,
+    filterState,
     loaderState,
     rates,
     isLiveMode,
@@ -514,6 +542,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     clearModConditions,
     priceMinText,
     priceMaxText,
+    itemMinSellerCount,
     minSellerCount,
     entries,
     hasMixedInstantBuyout,

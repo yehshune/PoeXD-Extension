@@ -1882,8 +1882,22 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   // Result Board
   'sidebar.nav.resultBoard': 'Result Board',
   'settings.modules.item.result-board.description':
-    'Filter, sort and group the results of the current search to find sellers you can buy several items from in one hideout visit. Turning it off also hides the board button beside the result count.',
+    'Filter, sort and group the results of the current search to find sellers you can buy several items from in one hideout visit. Turning it off also hides the filter buttons beside the result count.',
   'resultBoard.shortcut': 'Board',
+  'resultBoard.officialFilter.secondary': 'Filter',
+  'resultBoard.officialFilter.secondaryTitle':
+    'Filter official results (mods, keyword, price, status)',
+  'resultBoard.officialFilter.sellerCount': 'Seller qty',
+  'resultBoard.officialFilter.sellerCountActive': 'Seller ≥ {count}',
+  'resultBoard.officialFilter.sellerCountTitle':
+    'Filter to sellers holding at least N instant buyout results',
+  'resultBoard.officialFilter.unlimited': 'Any',
+  'resultBoard.officialFilter.clearSecondary': 'Clear',
+  'resultBoard.officialFilter.close': 'Close',
+  'resultBoard.officialFilter.matchedSummary': '{matched} / {total} matched',
+  'resultBoard.officialFilter.sellerMatchedSummary':
+    '{sellers} sellers ({matched} / {total} items)',
+  'resultBoard.officialFilter.noResultsHint': 'No loaded results to filter yet',
   'resultBoard.total.unconverted': '(+{count} not converted)',
   'resultBoard.status.retrieved': '{count} / {listed} retrieved',
   'resultBoard.status.retrievedOnly': '{count} retrieved',
@@ -1945,6 +1959,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.filter.minCountShort': '≥ {count} items',
   'resultBoard.filter.decreaseMinCount': 'Decrease minimum instant buyout count',
   'resultBoard.filter.increaseMinCount': 'Increase minimum instant buyout count',
+  'resultBoard.filter.clearSellerCount': 'Clear seller count filter',
   'resultBoard.hidden.restore': 'Show hidden sellers ({count})',
   'resultBoard.summary.price': 'Lowest {min} · median {median}',
   'resultBoard.conversionUnavailable':

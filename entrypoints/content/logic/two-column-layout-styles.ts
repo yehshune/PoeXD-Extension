@@ -699,7 +699,7 @@ export function buildTwoColumnLayoutCss(): string {
     }
 
     ${ACTIVE_SCOPE} #trade .results > .row.row-total > .poexd-total-controls,
-    ${ACTIVE_SCOPE} #trade .results > .row.row-total > .poexd-board-shortcut,
+    ${ACTIVE_SCOPE} #trade .results > .row.row-total > .poexd-board-quick-filters,
     ${ACTIVE_SCOPE} #trade .results > .row.row-total > .layout-btn {
       top: 10px !important;
     }

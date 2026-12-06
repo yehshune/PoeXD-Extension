@@ -23,6 +23,7 @@ import {
   readGoneFetchIds,
   readMissingFetchIds,
 } from '@/utils/result-board/board-events';
+import { ResultBoardFilterStore } from '@/utils/result-board/board-filter-store';
 import { ResultBoardLoader, type BatchOutcome } from '@/utils/result-board/board-loader';
 import {
   ResultBoardSession,
@@ -37,6 +38,8 @@ import {
   findOfficialRow,
   readRowCurrency,
   type OfficialFilterSync,
+  type QuickFilterButtonStatus,
+  type QuickFilterKind,
 } from './result-board-dom';
 import {
   ResultBoardTravel,
@@ -53,6 +56,8 @@ export {
   findOfficialRow,
   readRowCurrency,
   type OfficialFilterSync,
+  type QuickFilterButtonStatus,
+  type QuickFilterKind,
   type TravelOutcome,
   type TravelPhase,
   type TravelStateMap,
@@ -73,9 +78,13 @@ const fetchSearchId = (url: string): string | undefined => {
 
 export class ResultBoardRuntime {
   readonly session: ResultBoardSession;
+  readonly filters: ResultBoardFilterStore;
   readonly loader: ResultBoardLoader;
   private readonly dom: ResultBoardDom;
   private readonly travelController: ResultBoardTravel;
+  private readonly quickFilterClickListeners = new Set<
+    (kind: QuickFilterKind, anchor: HTMLButtonElement) => void
+  >();
   private enabled = false;
   private lastFetchSearchId: string | undefined;
   /** 目前這次搜尋（搜尋 id 相同的重新搜尋也算新的一次） */
@@ -94,6 +103,7 @@ export class ResultBoardRuntime {
       (searchId) => this.cache.entriesForSearch(searchId),
       this.now,
     );
+    this.filters = new ResultBoardFilterStore();
     this.loader = new ResultBoardLoader({
       clickLoadMore: () => this.clickLoadMore(),
       waitForBatch: (timeoutMs) => this.waitForBatch(timeoutMs),
@@ -105,6 +115,9 @@ export class ResultBoardRuntime {
       doc: this.doc,
       isEnabled: () => this.enabled,
       markSold: (id) => this.session.markSold(id),
+      onQuickFilterClick: (kind, anchor) => {
+        this.quickFilterClickListeners.forEach((listener) => listener(kind, anchor));
+      },
     });
     this.travelController = new ResultBoardTravel({
       doc: this.doc,
@@ -163,10 +176,33 @@ export class ResultBoardRuntime {
     return this.dom.clickPin(id);
   }
 
-  /** 官方結果數列的捷徑按鈕；結果列重繪後重新放回去並避開官方 layout-btn */
+  /** 官方結果數列的快速篩選按鈕組；結果列重繪後重新放回去並避開官方 layout-btn */
   ensureShortcut(): void {
     if (!this.enabled) return;
     this.dom.ensureShortcut();
+  }
+
+  /** 訂閱官方結果數列快速篩選按鈕的點擊事件 */
+  subscribeQuickFilterClicks(
+    listener: (kind: QuickFilterKind, anchor: HTMLButtonElement) => void,
+  ): () => void {
+    this.quickFilterClickListeners.add(listener);
+    return () => this.quickFilterClickListeners.delete(listener);
+  }
+
+  /** 更新官方結果數列快速篩選按鈕的展開與啟用徽章 */
+  updateQuickFilterButtons(status: QuickFilterButtonStatus): void {
+    this.dom.updateQuickFilterButtons(status);
+  }
+
+  /** 取得官方結果數列上的對應快速篩選按鈕（供浮動面板定位） */
+  getQuickFilterButton(kind: QuickFilterKind): HTMLButtonElement | null {
+    return this.dom.getQuickFilterButton(kind);
+  }
+
+  /** 查詢結果快取內某筆結果所屬的聯盟名稱 */
+  readEntryLeague(id: string): string | undefined {
+    return this.cache.get(id)?.league;
   }
 
   hideSeller(account: string): void {
@@ -334,19 +370,21 @@ export class ResultBoardRuntime {
     this.resolveBatch({ kind: 'loaded' });
   }
 
-  /** 換搜尋時停下進行中的載入、清掉上一次的停止原因、同步過濾與等待中的前往藏身處 */
+  /** 換搜尋時停下進行中的載入、清掉上一次的停止原因、同步過濾、暫時篩選與等待中的前往藏身處 */
   private handleSearchChange({ searchId, startedAt }: BoardState): void {
     const observed = this.observedSearch;
     if (observed?.searchId === searchId && observed.startedAt === startedAt) return;
     this.observedSearch = { searchId, startedAt };
     this.travelController.reset();
     this.loader.reset();
+    this.filters.resetForNewSearch();
     this.syncOfficialFilter(null);
   }
 
   private detach(): void {
     this.loader.reset();
     this.travelController.reset();
+    this.filters.setOfficialFilterMode('none');
     this.dom.cleanup();
     this.cleanups.forEach((cleanup) => cleanup());
     this.cleanups = [];

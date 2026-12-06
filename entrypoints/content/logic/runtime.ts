@@ -32,6 +32,10 @@ import {
 import { parseSearchResultSummary } from '@/utils/result-board/board-events';
 import { getTradeResultCache, type TradeResultCache } from '@/utils/trade-result-cache';
 import { getResultBoardRuntime, type ResultBoardRuntime } from './result-board-runtime';
+import {
+  mountResultBoardQuickFilterHost,
+  type ResultBoardQuickFilterHost,
+} from './result-board-quick-filter-host';
 import { isCloudflareChallenge } from '@/utils/trade-interstitial-classifier';
 import { whenTradePageReady, type WhenTradePageReadyOptions } from './trade-page-readiness';
 import { createInitialPageLoadGate } from './initial-page-load-gate';
@@ -111,6 +115,7 @@ export interface ContentPageRuntimeDeps {
   subscribeLocalStorage: (handler: (changedKeys: string[]) => void) => () => void;
   scheduleIdle: (callback: () => void, timeoutMs?: number) => () => void;
   installSimilarSearch: typeof installSimilarSearch;
+  mountResultBoardQuickFilterHost: typeof mountResultBoardQuickFilterHost;
 }
 
 export interface ContentPageRuntimeInput {
@@ -213,6 +218,7 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   },
   scheduleIdle: defaultScheduleIdle,
   installSimilarSearch,
+  mountResultBoardQuickFilterHost,
 };
 
 interface DisposableStack {
@@ -360,6 +366,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
     const resultBoard = deps.getResultBoardRuntime();
     disposables.add(() => resultBoard.cleanup());
     let resultBoardAllowed = false;
+    let resultBoardQuickFilterHost: ResultBoardQuickFilterHost | null = null;
     const resultPipeline = deps.createResultEnhancementPipeline(version, resultCache);
     disposables.add(() => resultPipeline.cleanup());
     const filterEnhancements = deps.createFilterDomEnhancements(version);
@@ -449,8 +456,11 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
         filterEnhancements.refreshAffixDisplayLocale();
         await resultPipeline.applyPreferences(snapshot);
         if (disposables.isDisposed) return;
-        resultBoard.setEnabled(resultBoardAllowed && snapshot.sidebarModuleResultBoard);
+        const resultBoardEnabled = resultBoardAllowed && snapshot.sidebarModuleResultBoard;
+        resultBoard.setEnabled(resultBoardEnabled);
         resultBoard.ensureShortcut();
+        resultBoardQuickFilterHost?.syncAppearance(snapshot);
+        if (!resultBoardEnabled) resultBoardQuickFilterHost?.close();
         syncTwoColumnLayout(snapshot);
         twoColumnLayout.refreshLocale();
       };
@@ -530,6 +540,18 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
 
       resultBoardAllowed = pageRole === 'normal';
       resultBoard.setEnabled(resultBoardAllowed && preferences.read().sidebarModuleResultBoard);
+      if (resultBoardAllowed) {
+        resultBoardQuickFilterHost = deps.mountResultBoardQuickFilterHost({
+          ctx,
+          version,
+          runtime: resultBoard as ResultBoardRuntime,
+        });
+        resultBoardQuickFilterHost.syncAppearance(preferences.read());
+        disposables.add(() => {
+          resultBoardQuickFilterHost?.dispose();
+          resultBoardQuickFilterHost = null;
+        });
+      }
       twoColumnLayoutAllowed = pageRole === 'normal';
       syncTwoColumnLayout(preferences.read(), pageRole);
       resultPipeline.setPageRole(pageRole);

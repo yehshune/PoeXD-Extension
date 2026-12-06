@@ -7,7 +7,7 @@ import { test, expect, POE2_FETCH, POE2_NINJA_OVERVIEW, TRADE2_RESULTS_URL } fro
  */
 
 test.describe('搜尋結果看板', () => {
-  test('從結果數旁的捷徑打開，依換算價格排序並定位到官方結果列', async ({
+  test('結果數旁可直接二次篩選與依賣家數量過濾官方結果，並與側邊欄看板同步', async ({
     page,
     pageErrors,
     network,
@@ -16,9 +16,39 @@ test.describe('搜尋結果看板', () => {
     const officialRows = page.locator('.results .resultset .row[data-id]');
     await expect(officialRows).toHaveCount(POE2_FETCH.result.length);
 
-    // 捷徑放在官方結果數列，點了直接打開側邊欄的看板
-    await page.locator('.results > .row.row-total .poexd-board-shortcut').click();
+    // 計算同賣家多件刊登數，驗證結果數旁的賣家數量按鈕可直接隱藏不符條件的官方結果列
+    const sellerCounts = new Map<string, number>();
+    for (const entry of POE2_FETCH.result) {
+      const name = entry.listing.account.name;
+      sellerCounts.set(name, (sellerCounts.get(name) ?? 0) + 1);
+    }
+    const repeatSellers = [...sellerCounts].filter(([, count]) => count >= 2);
+    if (repeatSellers.length === 0) {
+      throw new Error('poe2-fetch.json 需要至少一位有多筆刊登的賣家，賣家分組才測得到');
+    }
+    const repeatItemCount = repeatSellers.reduce((sum, [, count]) => sum + count, 0);
+
+    // 直接在官方結果數列點「賣家數量」→ 選「≥ 2」，不需打開側邊欄即可過濾官方列表
+    await page
+      .locator('.results > .row.row-total [data-board-official-seller-count-toggle]')
+      .click();
+    const quickFilterOverlay = page.locator('poexd-result-board-quick-filter');
+    await quickFilterOverlay.locator('[data-board-official-seller-preset="2"]').click();
+    await expect(
+      page.locator('.results .resultset .row[data-id]:not(.poexd-board-sync-hidden)'),
+    ).toHaveCount(repeatItemCount);
+    await expect(page.locator('.poexd-board-sync-banner')).toBeVisible();
+
+    // 點頂部還原橫條的 Show all 清除直接篩選，恢復全部官方結果列
+    await page.locator('.poexd-board-sync-banner button').click();
+    await expect(
+      page.locator('.results .resultset .row[data-id]:not(.poexd-board-sync-hidden)'),
+    ).toHaveCount(POE2_FETCH.result.length);
+
+    // 展開側邊欄並切到搜尋結果看板
     const sidebar = page.locator('poexd-sidebar-container');
+    await sidebar.getByRole('button', { name: 'Expand panel' }).click();
+    await sidebar.getByRole('button', { name: 'Result Board', exact: true }).click();
     await expect(sidebar.locator('.active-tab-title')).toHaveText('Result Board');
 
     const entries = sidebar.locator('[data-board-entry-id]');
@@ -49,17 +79,8 @@ test.describe('搜尋結果看板', () => {
     await expect(officialRows).toHaveCount(POE2_FETCH.result.length);
 
     // 賣家檢視：一次去同一個藏身處買多件，預設只列出至少 2 筆即時購買的賣家，可調低門檻
-    const sellerCounts = new Map<string, number>();
-    for (const entry of POE2_FETCH.result) {
-      const name = entry.listing.account.name;
-      sellerCounts.set(name, (sellerCounts.get(name) ?? 0) + 1);
-    }
     const sellers = sidebar.locator('[data-board-seller]');
     await sidebar.locator('[data-board-view="sellers"]').click();
-    const repeatSellers = [...sellerCounts].filter(([, count]) => count >= 2);
-    if (repeatSellers.length === 0) {
-      throw new Error('poe2-fetch.json 需要至少一位有多筆刊登的賣家，賣家分組才測得到');
-    }
     await expect(sellers).toHaveCount(repeatSellers.length);
     const [repeatName, repeatCount] = repeatSellers[0];
     await expect(sidebar.locator(`[data-board-seller="${repeatName}"]`)).toContainText(

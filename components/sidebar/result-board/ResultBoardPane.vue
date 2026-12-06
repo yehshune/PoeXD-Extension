@@ -56,6 +56,7 @@ const openBoardSimilar = (id: string, anchor: Element): void => {
 };
 const {
   state,
+  filterState,
   loaderState,
   rates,
   isLiveMode,
@@ -76,6 +77,7 @@ const {
   modOptionByKey,
   priceMinText,
   priceMaxText,
+  itemMinSellerCount,
   minSellerCount,
   entries,
   hasMixedInstantBuyout,
@@ -150,7 +152,11 @@ onMounted(() => {
       if (!searchUserToggled) isSearchVisible.value = data?.[searchStorageKey] === true;
       const savedView = data?.[viewStorageKey];
       if (!viewUserToggled && isBoardView(savedView)) view.value = savedView;
-      if (!hideSoldUserToggled && typeof data?.[hideSoldStorageKey] === 'boolean') {
+      if (
+        !hideSoldUserToggled &&
+        filterState.value.officialFilterMode !== 'direct' &&
+        typeof data?.[hideSoldStorageKey] === 'boolean'
+      ) {
         hideSold.value = data[hideSoldStorageKey];
       }
       const savedPreset = data?.[loadPresetStorageKey];
@@ -284,6 +290,9 @@ const activeBoardFilterLabels = computed(() => {
     if (hasSoldEntries.value && hideSold.value) {
       labels.push(t('resultBoard.filter.hideSold'));
     }
+    if (itemMinSellerCount.value > 0) {
+      labels.push(t('common.filterTag.minSellerItems', { count: itemMinSellerCount.value }));
+    }
   } else {
     if (
       (trimmedKeyword || modConditions.value.length > 0) &&
@@ -337,6 +346,7 @@ function resetAllFilters(): void {
   if (hideSold.value) {
     setHideSold(false);
   }
+  itemMinSellerCount.value = 0;
   minSellerCount.value = 0;
   if (state.value.hiddenAccounts.size > 0) {
     board.showAllSellers();
@@ -651,7 +661,10 @@ function resetAllFilters(): void {
         />
 
         <div
-          v-if="view === 'items' && (hasMixedInstantBuyout || hasSoldEntries || priceRangeText)"
+          v-if="
+            view === 'items' &&
+            (hasMixedInstantBuyout || hasSoldEntries || priceRangeText || itemMinSellerCount > 0)
+          "
           class="flex flex-wrap items-center gap-[var(--pxd-space-sm)]"
         >
           <ResultBoardPriceChip
@@ -661,6 +674,23 @@ function resetAllFilters(): void {
             :currency-code="rates?.primary"
             @clear="clearPriceRange"
           />
+          <span
+            v-if="itemMinSellerCount > 0"
+            class="inline-flex h-[var(--control-height-sm)] items-center gap-[var(--pxd-space-xs)] rounded-md border border-primary/40 bg-primary/10 px-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] tabular-nums text-primary"
+            data-board-item-min-seller-chip
+          >
+            {{ t('resultBoard.officialFilter.sellerCountActive', { count: itemMinSellerCount }) }}
+            <button
+              type="button"
+              class="inline-flex cursor-pointer items-center justify-center rounded-sm p-[2px] text-primary/80 hover:bg-primary/20 hover:text-primary"
+              :title="t('resultBoard.filter.clearSellerCount')"
+              :aria-label="t('resultBoard.filter.clearSellerCount')"
+              data-board-item-min-seller-clear
+              @click="itemMinSellerCount = 0"
+            >
+              <X class="size-3.5" />
+            </button>
+          </span>
           <label
             v-if="hasMixedInstantBuyout"
             class="flex items-center gap-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] cursor-pointer select-none"

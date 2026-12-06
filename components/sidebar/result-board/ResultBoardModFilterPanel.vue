@@ -34,6 +34,8 @@ const props = defineProps<{
   allOptionCount: number;
   optionByKey: ReadonlyMap<string, BoardModOption>;
   conditions: readonly BoardModCondition[];
+  /** 嵌入外層已具備關閉按鈕的浮動面板時，可隱藏重複的收合鈕 */
+  hideCloseButton?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -226,6 +228,7 @@ function resetPickerFilters(): void {
           </Button>
         </div>
         <Button
+          v-if="!hideCloseButton"
           variant="ghost"
           size="icon-sm"
           class="shrink-0 text-muted-foreground hover:text-foreground"

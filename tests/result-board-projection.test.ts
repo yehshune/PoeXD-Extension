@@ -264,6 +264,45 @@ describe('board-projection: item sorting and filtering', () => {
     expect(match('物理傷 -火焰')).toEqual(['bow-t1']);
     expect(match('弓 -城塞')).toEqual(['bow-t1']);
   });
+
+  it('filters items by itemMinSellerCount using sellers matching active secondary filters', () => {
+    const list = entries([
+      { id: 'a1', account: 'SellerA#1', name: 'Alpha', amount: 10, currency: 'chaos' },
+      { id: 'a2', account: 'SellerA#1', name: 'Beta', amount: 20, currency: 'chaos' },
+      { id: 'a3', account: 'SellerA#1', name: 'Gamma', amount: 300, currency: 'chaos' },
+      { id: 'b1', account: 'SellerB#2', name: 'Delta', amount: 15, currency: 'chaos' },
+      {
+        id: 'c1',
+        account: 'SellerC#3',
+        name: 'WhisperOnly1',
+        amount: 10,
+        currency: 'chaos',
+        instantBuyout: false,
+      },
+      {
+        id: 'c2',
+        account: 'SellerC#3',
+        name: 'WhisperOnly2',
+        amount: 10,
+        currency: 'chaos',
+        instantBuyout: false,
+      },
+    ]);
+
+    const min2 = project(list, { itemMinSellerCount: 2 });
+    expect(ids(min2.filteredEntries)).toEqual(['a1', 'a2', 'a3']);
+    expect(min2.hasActiveFilters).toBe(true);
+    expect(min2.filteredSellerInstantCounts.get('SellerA#1')).toBe(3);
+    expect(min2.filteredSellerInstantCounts.get('SellerB#2')).toBe(1);
+    expect(min2.filteredSellerInstantCounts.get('SellerC#3')).toBeUndefined();
+
+    // 結合價格上限後，SellerA 只剩 2 件符合條件（仍符合 >= 2，但不符合 >= 3）
+    const priceAndMin2 = project(list, { priceMax: 50, itemMinSellerCount: 2 });
+    expect(ids(priceAndMin2.filteredEntries)).toEqual(['a1', 'a2']);
+
+    const priceAndMin3 = project(list, { priceMax: 50, itemMinSellerCount: 3 });
+    expect(ids(priceAndMin3.filteredEntries)).toEqual([]);
+  });
 });
 
 describe('board-projection: seller aggregation, sorting, filtering and item-vs-seller parity', () => {

@@ -62,6 +62,14 @@ export {
 
 export type BoardView = 'items' | 'sellers';
 
+/** 輸入框的字串 → 數值；空白或非正數時視為沒有設定 */
+export function parsePriceBound(value: string): number | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+}
+
 export interface PriceSummary {
   /** 匯率快照的主通貨 */
   currency: string;
@@ -82,7 +90,10 @@ export interface BoardViewProjectionInput {
   keyword: string;
   priceMin?: number;
   priceMax?: number;
+  /** 賣家清單的「至少可直購 N 件」門檻 */
   minSellerCount: number;
+  /** 物品清單與官方結果列直接篩選的「賣家至少可直購 N 件」門檻（0 表示不限） */
+  itemMinSellerCount?: number;
   modConditions: readonly BoardModCondition[];
   modPickerQuery: string;
   modQuickFilter: BoardModQuickFilter;
@@ -98,6 +109,8 @@ export interface BoardViewProjection {
   conversionAvailable: boolean;
   sortModes: readonly BoardSortMode[];
   filteredEntries: readonly BoardEntry[];
+  /** 套用所有二次篩選後、套用 `itemMinSellerCount` 前，每位賣家的可直購件數 */
+  filteredSellerInstantCounts: ReadonlyMap<string, number>;
   sellers: readonly SellerSummary[];
   /**
    * 每位賣家在共同通道結果中的可直購件數（含已售出，與賣家清單門檻同一口徑）；
@@ -158,6 +171,7 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
     priceMin,
     priceMax,
     minSellerCount,
+    itemMinSellerCount = 0,
     modConditions,
     modPickerQuery,
     modQuickFilter,
@@ -198,20 +212,41 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
       ? sharedEntries.filter((entry) => !soldIds.has(entry.id))
       : sharedEntries;
 
-  const filteredEntries = sortEntries(
-    filterEntries(
-      itemSourceEntries,
-      {
-        instantBuyoutOnly: hasMixedInstantBuyout && instantOnly,
-        hiddenAccounts,
-        priceMin,
-        priceMax,
-      },
-      rates,
-    ),
-    sortMode,
+  const baseFilteredItems = filterEntries(
+    itemSourceEntries,
+    {
+      instantBuyoutOnly: hasMixedInstantBuyout && instantOnly,
+      hiddenAccounts,
+      priceMin,
+      priceMax,
+    },
     rates,
   );
+
+  const filteredSellerInstantCounts = new Map<string, number>();
+  for (const entry of baseFilteredItems) {
+    if (!entry.instantBuyout) continue;
+    filteredSellerInstantCounts.set(
+      entry.seller.account,
+      (filteredSellerInstantCounts.get(entry.seller.account) ?? 0) + 1,
+    );
+  }
+
+  const effectiveItemMinSellerCount =
+    Number.isFinite(itemMinSellerCount) && itemMinSellerCount > 0
+      ? Math.floor(itemMinSellerCount)
+      : 0;
+
+  const sellerCountFilteredItems =
+    effectiveItemMinSellerCount > 0
+      ? baseFilteredItems.filter(
+          (entry) =>
+            (filteredSellerInstantCounts.get(entry.seller.account) ?? 0) >=
+            effectiveItemMinSellerCount,
+        )
+      : baseFilteredItems;
+
+  const filteredEntries = sortEntries(sellerCountFilteredItems, sortMode, rates);
 
   // 賣家清單：直接吃共同通道結果（一律保留已售出結果），再做賣家聚合與門檻篩選
   const allSellers = aggregateSellers(sharedEntries, rates, soldIds);
@@ -243,7 +278,8 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
       : commonFiltersActive ||
         (conversionAvailable && (priceMin !== undefined || priceMax !== undefined)) ||
         (hasMixedInstantBuyout && instantOnly) ||
-        (hasSoldEntries && hideSold);
+        (hasSoldEntries && hideSold) ||
+        effectiveItemMinSellerCount > 0;
 
   const matchedIds = new Set(
     view === 'items'
@@ -258,6 +294,7 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
     conversionAvailable,
     sortModes,
     filteredEntries,
+    filteredSellerInstantCounts,
     sellers,
     sellerInstantCounts,
     modOptions,
