@@ -377,6 +377,7 @@ export function observeOfficialTradeToasts(
   const bindKnownHosts = (): boolean => {
     const body = doc.body;
     const trade = doc.getElementById('trade');
+    // TODO(poe-next-cleanup): 全服升上 poe-next 後移除 `#vue3-portal` 與舊版 `#trade.firstElementChild` 監聽
     const portal = doc.getElementById('vue3-portal');
     if (body) {
       observeShallowHost(body);

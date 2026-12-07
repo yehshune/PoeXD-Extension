@@ -34,7 +34,7 @@ export function createChromeBookmarkWorkspaceHost(): BookmarkWorkspaceHost {
         if (target === 'current') window.location.href = url;
         else window.open(url, '_blank');
       },
-      syncUrl: () => syncSearchFormToUrl(),
+      syncUrl: (options) => syncSearchFormToUrl({ onFallback: options?.onFallback }),
       readLocation() {
         return {
           url: typeof window !== 'undefined' ? window.location.href || '' : '',

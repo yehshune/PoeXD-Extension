@@ -497,11 +497,20 @@ export function createBookmarkWorkspace(
   };
 
   // ── 書籤 ───────────────────────────────────────────────────────
-  const captureCurrentSearchSnapshot = async (): Promise<{ url: string; title: string } | null> => {
+  const captureCurrentSearchSnapshot = async (): Promise<{
+    url: string;
+    title: string;
+    usedFallbackUrl: boolean;
+  } | null> => {
     let syncedUrl: string;
+    let usedFallbackUrl = false;
     try {
-      // 官方網址不一定反映剛修改的表單，先寫入再取網址（ADR-0010）
-      syncedUrl = await host.navigation.syncUrl();
+      // 官方網址不一定反映剛修改的表單，先寫入再取網址（ADR-0010）；若官方改版導致同步失敗但已有 searchId 則降級沿用目前網址
+      syncedUrl = await host.navigation.syncUrl({
+        onFallback: () => {
+          usedFallbackUrl = true;
+        },
+      });
     } catch (error) {
       host.feedback.toast(error instanceof Error ? error.message : String(error), 'error');
       return null;
@@ -523,7 +532,7 @@ export function createBookmarkWorkspace(
       );
       return null;
     }
-    return { url, title };
+    return { url, title, usedFallbackUrl };
   };
 
   const resolveDefaultCoverImage = (url: string): string | undefined => {
@@ -549,7 +558,11 @@ export function createBookmarkWorkspace(
 
     if (!(await execute({ type: 'add-bookmark', bookmark: newBm }))) return;
 
-    host.feedback.toast(t('bookmark.toast.added', { name: newBm.name }));
+    host.feedback.toast(
+      t(snapshot.usedFallbackUrl ? 'bookmark.toast.addedFallbackUrl' : 'bookmark.toast.added', {
+        name: newBm.name,
+      }),
+    );
 
     // 自動展開該資料夾，確保能看到新書籤
     await collapse.reveal(groupId);
@@ -584,7 +597,14 @@ export function createBookmarkWorkspace(
     if (!saved) return;
 
     if (previewBookmark.value?.id === bookmark.id) closePreview();
-    host.feedback.toast(t('bookmark.toast.overwritten', { name: bookmark.name }));
+    host.feedback.toast(
+      t(
+        snapshot.usedFallbackUrl
+          ? 'bookmark.toast.overwrittenFallbackUrl'
+          : 'bookmark.toast.overwritten',
+        { name: bookmark.name },
+      ),
+    );
   };
 
   const moveBookmark = async (id: string, targetGroupId: string) => {

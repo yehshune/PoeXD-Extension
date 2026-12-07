@@ -21,7 +21,7 @@ import {
 import { getPoeVersion, type PoeVersion } from '@/utils/trade-context';
 import { getActiveUiLocale, t } from '@/utils/i18n';
 import { loadTradeDictionaries } from '@/utils/trade-stat-dictionary';
-import { isTradeSearchFormUrl } from '@/utils/trade-search-identity';
+import { isTradeSearchFormUrl, parseTradeSearchUrl } from '@/utils/trade-search-identity';
 import {
   labelCriteriaOverlayParts,
   type CriteriaOverlayPartLabel,
@@ -91,6 +91,8 @@ export class CriteriaOverlaySyncError extends Error {
 export interface SyncSearchFormToUrlDeps {
   channel?: CriteriaOverlayUrlSyncChannel;
   readUrl?: () => string;
+  /** 同步失敗但目前網址已有有效 searchId、降級沿用目前網址時觸發（供呼叫端於提示訊息附註）。 */
+  onFallback?: (reason: { code: string; message: string }) => void;
 }
 
 export interface CriteriaOverlayManagerDeps {
@@ -242,8 +244,11 @@ function describeRoute(url: string): string {
 
 /**
  * 把官方搜尋表單目前的內容寫進網址後回傳網址（見 GLOSSARY.md「Bookmark」、ADR-0010）。
- * 官方網址不會隨每次表單修改更新，因此加入書籤前必須先同步；同步失敗時拋出錯誤，
- * 呼叫端不得退回儲存可能過時的網址。非搜尋路由（例如通貨兌換）直接回傳目前網址。
+ * 官方網址不會隨每次表單修改更新，因此加入書籤前優先同步；
+ * - 若官方頁面尚未載入完成（`PAGE_NOT_LOADED`）或目前網址尚未包含有效 searchId，則拋出錯誤中止。
+ * - 若因官方前端改版等非載入中錯誤導致無法同步、但目前網址本身已是有效的搜尋網址（帶有 searchId），
+ *   則記錄診斷日誌、透過 `onFallback` 告知呼叫端提示使用者，並降級回傳目前網址，避免使用者完全無法儲存書籤。
+ * 非搜尋路由（例如通貨兌換）直接回傳目前網址。
  */
 export async function syncSearchFormToUrl(deps: SyncSearchFormToUrlDeps = {}): Promise<string> {
   const readUrl = deps.readUrl ?? (() => window.location.href);
@@ -267,6 +272,10 @@ export async function syncSearchFormToUrl(deps: SyncSearchFormToUrlDeps = {}): P
       ...diagnostics,
     });
     const reason = error instanceof Error ? error.message.trim() : '';
+    if (code !== 'PAGE_NOT_LOADED' && parseTradeSearchUrl(before)) {
+      deps.onFallback?.({ code, message: reason || t('formUrlSync.unknownReason') });
+      return before;
+    }
     throw new Error(t('formUrlSync.failed', { reason: reason || t('formUrlSync.unknownReason') }), {
       cause: error,
     });

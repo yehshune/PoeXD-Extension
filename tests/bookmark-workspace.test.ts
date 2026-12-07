@@ -143,6 +143,31 @@ describe('Bookmark Workspace (CRUD write-through + host interactions)', () => {
     expect(host.state.toasts).toEqual([{ message: 'sync failed', tone: 'error' }]);
   });
 
+  it('addBookmarkToGroup saves with fallback toast notice when syncUrl degrades to current URL', async () => {
+    const host = createFakeBookmarkWorkspaceHost({
+      location: {
+        url: 'https://www.pathofexile.com/trade/search/Settlers/xyz123',
+        title: 'Mageblood Belt',
+      },
+      syncedUrl: 'https://www.pathofexile.com/trade/search/Settlers/xyz123',
+      syncUrlFallback: true,
+    });
+    const model = createFakeBookmarkModel({ groups: [group] });
+    const workspace = createBookmarkWorkspace(host, { version: 'poe1', model });
+
+    await workspace.actions.addBookmarkToGroup('g1');
+
+    expect(model.intents).toHaveLength(1);
+    expect(model.intents[0]).toMatchObject({
+      type: 'add-bookmark',
+      bookmark: { url: 'https://www.pathofexile.com/trade/search/Settlers/xyz123' },
+    });
+    expect(host.state.toasts).toHaveLength(1);
+    expect(host.state.toasts[0]?.tone).toBe('default');
+    expect(host.state.toasts[0]?.message).toContain('Mageblood Belt');
+    expect(host.state.toasts[0]?.message).toMatch(/目前網址|当前网址|current URL/);
+  });
+
   it('overwriteBookmark validates URL, skips unchanged URL, and writes updated URL', async () => {
     const coverUrl = 'https://web.poecdn.com/gen/image/new-cover.png';
     const host = createFakeBookmarkWorkspaceHost({

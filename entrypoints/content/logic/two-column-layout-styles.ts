@@ -273,7 +273,7 @@ export function buildTwoColumnLayoutCss(): string {
       grid-row: 2 !important;
     }
 
-    /* 預留給官方橫幅或頂部訊息列（排除 .results、動態標記的包裝層與舊版 #vue3-portal） */
+    /* 預留給官方橫幅或頂部訊息列（TODO(poe-next-cleanup): 全服升上 poe-next 後移除 :not(#vue3-portal) 與 #trade > #vue3-portal） */
     ${ACTIVE_SCOPE} #trade > :not(.navigation):not(.top):not(.results):not([${TWO_COLUMN_RESULTS_HOST_ATTR}="true"]):not(#vue3-portal):not(.clear):not(audio):not(.loader):not(.top-btn):not(.${TWO_COLUMN_TOP_BTN_CLASS}) {
       grid-column: 2 !important;
     }

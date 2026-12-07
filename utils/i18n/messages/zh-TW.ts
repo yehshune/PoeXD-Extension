@@ -1005,6 +1005,8 @@ export const ZH_TW_MESSAGES = {
   'bookmark.row.pinnedLeague': '鎖定 {league}',
   'bookmark.row.invalidNotice': '此搜尋 ID 已失效（非 gzip query hash）',
   'bookmark.toast.added': '已成功加入書籤「{name}」',
+  'bookmark.toast.addedFallbackUrl':
+    '已改用目前網址加入書籤「{name}」（未搜尋的表單修改可能未包含）',
   'bookmark.toast.updated': '已更新書籤「{name}」',
   'bookmark.toast.deleted': '已刪除書籤「{name}」',
   'bookmark.toast.folderCreated': '已建立資料夾「{name}」',
@@ -1088,6 +1090,7 @@ export const ZH_TW_MESSAGES = {
   'criteriaOverlay.session.statGroupNotFound': '找不到第 {index} 組詞綴群組',
   'formUrlSync.failed': '無法同步目前搜尋表單：{reason}',
   'formUrlSync.unknownReason': '請重新整理頁面後再試',
+  'formUrlSync.fallbackSuffix': '（已改用目前網址，未搜尋的表單修改可能未包含）',
 
   // Stat Group Templates
   'statGroupTemplate.title': '常用詞綴群組',
@@ -1174,6 +1177,8 @@ export const ZH_TW_MESSAGES = {
     '確定要清空所有書籤嗎？\n此操作將刪除 {folders} 個資料夾與 {bookmarks} 個書籤。\n此操作無法復原。',
   'bookmark.toast.imported': '書籤已成功匯入。',
   'bookmark.toast.overwritten': '已將「{name}」覆蓋為目前搜尋',
+  'bookmark.toast.overwrittenFallbackUrl':
+    '已改用目前網址覆蓋書籤「{name}」（未搜尋的表單修改可能未包含）',
   'bookmark.toast.overwriteUnchanged': '書籤「{name}」已是目前搜尋',
   'bookmark.toast.overwriteInvalidUrl': '目前頁面並非有效的市集搜尋結果，無法覆蓋書籤',
   'bookmark.dialog.importFailureTitle': '錯誤',

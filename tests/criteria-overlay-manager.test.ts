@@ -497,7 +497,7 @@ describe('createPoeEventCriteriaOverlayChannel & syncSearchFormToUrl', () => {
       expect(syncToUrl).toHaveBeenCalledOnce();
     });
 
-    it('rejects with actual reason, logs sanitized diagnostics, and falls back on empty message', async () => {
+    it('rejects on PAGE_NOT_LOADED or blank search URL without searchId, and logs sanitized diagnostics', async () => {
       const syncToUrl = vi.fn(async () => {
         throw new CriteriaOverlaySyncError('官方頁面尚未載入完成', 'PAGE_NOT_LOADED', {
           loaded: false,
@@ -514,6 +514,8 @@ describe('createPoeEventCriteriaOverlayChannel & syncSearchFormToUrl', () => {
       });
       expect(JSON.stringify(logged)).not.toContain('Standard/old');
 
+      // 沒有 searchId 的空白搜尋頁無法降級，空白訊息退回 unknownReason
+      const BLANK_SEARCH_URL = 'https://www.pathofexile.com/trade/search/Standard';
       await expect(
         syncSearchFormToUrl({
           channel: {
@@ -521,9 +523,31 @@ describe('createPoeEventCriteriaOverlayChannel & syncSearchFormToUrl', () => {
               throw new Error('');
             },
           },
-          readUrl: () => SEARCH_URL,
+          readUrl: () => BLANK_SEARCH_URL,
         }),
       ).rejects.toThrow(t('formUrlSync.failed', { reason: t('formUrlSync.unknownReason') }));
+    });
+
+    it('falls back to current URL with onFallback notice when frontend sync breaks on a URL with searchId', async () => {
+      const onFallback = vi.fn();
+      const syncToUrl = vi.fn(async () => {
+        throw new CriteriaOverlaySyncError('找不到官方搜尋頁面元件', 'TRADE_ROOT_NOT_FOUND', {
+          rootFound: false,
+        });
+      });
+
+      await expect(
+        syncSearchFormToUrl({
+          channel: { syncToUrl },
+          readUrl: () => SEARCH_URL,
+          onFallback,
+        }),
+      ).resolves.toBe(SEARCH_URL);
+      expect(onFallback).toHaveBeenCalledWith({
+        code: 'TRADE_ROOT_NOT_FOUND',
+        message: '找不到官方搜尋頁面元件',
+      });
+      expect(errorSpy).toHaveBeenCalledOnce();
     });
   });
 

@@ -21,7 +21,12 @@ import {
 } from './category-binding-manager';
 import { saveAllCategoriesToSessionStorage, tagFilterDomElements } from './dom-tagger';
 import type { HostFilterGroup, HostFilterItem, HostVuexStore } from './host-types';
-import { getTradeRootComponent, getVueStore, type HostTradeRoot } from './poe-runtime-reader';
+import {
+  awaitOfficialRouteMutation,
+  getTradeRootComponent,
+  getVueStore,
+  type HostTradeRoot,
+} from './poe-runtime-reader';
 
 /** 官方重新渲染需要的時間；重新標記排在這之後 */
 const RETAG_DELAY_MS = 20;
@@ -126,12 +131,12 @@ function restoreCriteriaOverlaySnapshot(store: HostVuexStore, backup: Record<str
 }
 
 /**
- * 官方 `save(true)` 是 async：先 gzip `query`（CompressionStream）再 `history.pushState`，
- * 回傳的 promise 完成時網址才是最新的。
+ * 官方 `save(true)` 是 async：先 gzip `query`（CompressionStream）再 `history.pushState`／`$router.push`，
+ * 等官方 save 與 Vue Router 導覽都完成時網址才是最新的。
  */
 function saveForm(store: HostVuexStore, root: HostTradeRoot | null): Promise<void> | void {
   if (typeof root?.save === 'function') {
-    return root.save(true);
+    return awaitOfficialRouteMutation(root, 'push', () => root.save!(true));
   }
   store.commit('setSearchDirty', undefined);
 }

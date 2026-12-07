@@ -2,6 +2,7 @@ import { rpcFail, type RpcDiagnostics } from '@/utils/cross-world-rpc';
 import type { MainWorldBridge } from './bridge-bootstrap';
 import { mainWorldSearchForm as form, readCriteriaOverlaySnapshot } from './main-world-search-form';
 import {
+  awaitOfficialRouteMutation,
   getTradeRootComponent,
   getVueStore,
   readKnownStatIds,
@@ -55,7 +56,9 @@ export async function syncCriteriaOverlayFormToUrl(): Promise<CriteriaOverlaySyn
 
   diagnostics.method = updateUrl ? 'updateUrl' : 'save';
   try {
-    await (updateUrl ? updateUrl() : save!(true));
+    await awaitOfficialRouteMutation(root, updateUrl ? 'replace' : 'push', () =>
+      updateUrl ? updateUrl() : save!(true),
+    );
   } catch (cause) {
     return fail(cause instanceof Error && cause.message ? cause.message : 'SAVE_FAILED', cause);
   }

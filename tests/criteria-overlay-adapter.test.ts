@@ -414,5 +414,76 @@ describe('initCriteriaOverlayAdapter', () => {
         },
       });
     });
+
+    it('waits for unawaited poe-next $router.replace() before reading synced URL and restores router method', async () => {
+      window.history.replaceState(null, '', '/trade2/search/poe2/Standard/before-router');
+      let resolveNav!: () => void;
+      const originalReplace = vi.fn(
+        (_location?: unknown) =>
+          new Promise<void>((resolve) => {
+            resolveNav = () => {
+              window.history.replaceState(null, '', '/trade2/search/poe2/Standard/after-router');
+              resolve();
+            };
+          }),
+      );
+      const router = { replace: originalReplace, push: vi.fn() };
+      const el = document.querySelector('#trade') as any;
+      el.__vue_app__.config.globalProperties.$router = router;
+      // 模擬 poe-next：updateUrl() 呼叫 $router.replace() 但未 return / await
+      nestedRoot.updateUrl.mockImplementation(async () => {
+        void router.replace({ name: 'trade.search' });
+      });
+
+      let settled = false;
+      const pending = requestMainWorld('criteria-overlay.sync', undefined).then((res) => {
+        settled = true;
+        return res;
+      });
+      await new Promise<void>((r) => setTimeout(r, 0));
+      expect(originalReplace).toHaveBeenCalledOnce();
+      expect(settled).toBe(false);
+      // updateUrl() 本身已 resolve，router.replace 應已還原，但整體仍在等導覽 Promise
+      expect(router.replace).toBe(originalReplace);
+
+      resolveNav();
+      const outcome = await pending;
+      expect(outcome).toEqual({
+        ok: true,
+        data: { url: window.location.href },
+      });
+      expect(window.location.pathname).toBe('/trade2/search/poe2/Standard/after-router');
+    });
+
+    it('waits for unawaited poe-next $router.push() during criteria-overlay.commit', async () => {
+      let resolvePush!: () => void;
+      const originalPush = vi.fn(
+        (_location?: unknown) =>
+          new Promise<void>((resolve) => {
+            resolvePush = resolve;
+          }),
+      );
+      const router = { replace: vi.fn(), push: originalPush };
+      const el = document.querySelector('#trade') as any;
+      el.__vue_app__.config.globalProperties.$router = router;
+      nestedRoot.save.mockImplementation(async () => {
+        void router.push({ name: 'trade.search' });
+      });
+
+      let settled = false;
+      const pending = requestMainWorld('criteria-overlay.commit', {
+        ops: [{ kind: 'setStatus', status: 'online' }],
+      }).then((res) => {
+        settled = true;
+        return res;
+      });
+      await new Promise<void>((r) => setTimeout(r, 0));
+      expect(originalPush).toHaveBeenCalledOnce();
+      expect(settled).toBe(false);
+      expect(router.push).toBe(originalPush);
+
+      resolvePush();
+      await expect(pending).resolves.toEqual({ ok: true, data: null });
+    });
   });
 });

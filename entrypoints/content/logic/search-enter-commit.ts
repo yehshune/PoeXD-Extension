@@ -1,4 +1,7 @@
 /**
+ * TODO(poe-next-cleanup): 國際服 `poe-next` 的 `onGlobalKeydown` 已自行加上 `blur() → focus() → doSearch()` 修正此問題；
+ * 待台／國／韓／日等全部區域服皆升上 `poe-next` 後可整檔移除（連同 `runtime.ts` 的 `installSearchEnterCommit` 呼叫與對應測試）。
+ *
  * 修正官網「輸入數值後按 Enter，第一次搜尋沒帶到該篩選」的時序問題（三服都有，與本擴充無關）。
  *
  * 官網在 `.search-advanced input.form-control` 的 keydown（Enter）就排程搜尋，

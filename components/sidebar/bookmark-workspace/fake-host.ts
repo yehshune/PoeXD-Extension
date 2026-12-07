@@ -17,6 +17,7 @@ export interface FakeBookmarkWorkspaceHost extends BookmarkWorkspaceHost {
     resultCoverImages: string[];
     confirmAnswer: boolean;
     syncedUrl: string | Error;
+    syncUrlFallback?: boolean;
     enqueueResponse: BookmarkEnqueueResponse | Error;
     navigations: Array<{ url: string; target: 'current' | 'new-tab' }>;
     confirms: Array<{ message: string; title: string }>;
@@ -60,8 +61,9 @@ export function createFakeBookmarkWorkspaceHost(
       navigate: (url, target) => {
         state.navigations.push({ url, target });
       },
-      syncUrl: async () => {
+      syncUrl: async (options) => {
         if (state.syncedUrl instanceof Error) throw state.syncedUrl;
+        if (state.syncUrlFallback) options?.onFallback?.();
         return state.syncedUrl;
       },
       readLocation: () => ({ ...state.location }),

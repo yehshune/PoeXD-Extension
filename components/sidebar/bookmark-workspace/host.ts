@@ -25,8 +25,8 @@ export interface BookmarkPageLocation {
 export interface BookmarkNavigationHost {
   /** 在目前分頁或新分頁開啟網址。 */
   navigate(url: string, target: 'current' | 'new-tab'): void;
-  /** 將官方搜尋表單寫入網址並回傳同步後的網址（ADR-0010）；失敗時 reject。 */
-  syncUrl(): Promise<string>;
+  /** 將官方搜尋表單寫入網址並回傳同步後的網址（ADR-0010）；無法降級時 reject。 */
+  syncUrl(options?: { onFallback?: () => void }): Promise<string>;
   readLocation(): BookmarkPageLocation;
   /** 目前頁面路由改變（popstate / 官方站內導航）時通知；回傳取消訂閱。 */
   subscribeRouteChange(listener: () => void): () => void;

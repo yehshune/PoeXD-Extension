@@ -34,6 +34,7 @@ export const OFFICIAL_NON_RESULT_CHROME_SELECTORS = [
 ].join(', ');
 
 export const PRESERVED_CONSOLE_RESULT_SELECTORS = [
+  // TODO(poe-next-cleanup): 全服升上 poe-next 後可移除 `#vue3-portal`
   '#vue3-portal',
   '.results',
   '#poe-popup-container',
@@ -55,6 +56,7 @@ export const REQUIRED_CONSOLE_ANCESTOR_SELECTORS = [
   '.content',
   '.wrapper',
   '#trade',
+  // TODO(poe-next-cleanup): 全服升上 poe-next 後可移除 `#app`
   '#app',
 ].join(', ');
 

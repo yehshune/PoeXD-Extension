@@ -246,7 +246,11 @@ function getVueRootInstance(host: VueHostLike): ComponentInstanceLike | null {
   );
 }
 
-/** 取得 Trade 根元件的 `static_`（相容舊版 `proxy.static_` 與新版 `poe-next` 的 `provides.static_`） */
+/**
+ * TODO(poe-next-cleanup): 全服升上 poe-next 後可移除 `proxy.static_` 舊版回退（僅保留 `provides.static_`），
+ * 並檢查 `window.__` 與 `localizeResultsAppDom` 是否仍需留作兜底。
+ * 取得 Trade 根元件的 `static_`（相容舊版 `proxy.static_` 與新版 `poe-next` 的 `provides.static_`）
+ */
 function getTradeStaticState(host: VueHostLike): Record<string, unknown> | null {
   const fromProxy = getVueRootInstance(host)?.proxy?.static_;
   if (fromProxy && typeof fromProxy === 'object') return fromProxy;

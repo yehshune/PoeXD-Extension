@@ -8,6 +8,7 @@ import { runWhenTradeRequestsIdle } from './trade-request-idle';
 
 export function getVueStore(): HostVuexStore | null {
   if (typeof document === 'undefined') return null;
+  // TODO(poe-next-cleanup): 全服升上 poe-next 後移除 `.layout` / `#app` / `body` / `.search-advanced-items` 與下方 Vue 2 `__vue__` 路徑
   const elements = ['#trade', '.layout', '#app', 'body', '.search-advanced-items'];
   for (const sel of elements) {
     const el = document.querySelector(sel) as
@@ -37,18 +38,91 @@ export function getVueStore(): HostVuexStore | null {
   return null;
 }
 
+/** 官方 Vue Router 4 實例（`poe-next` 的 `updateUrl` / `save` 會呼叫它但未 await）。 */
+export interface HostVueRouter {
+  push?: (...args: unknown[]) => unknown;
+  replace?: (...args: unknown[]) => unknown;
+}
+
+/** 取得 `poe-next` 掛在 `#trade.__vue_app__` 上的 Vue Router 4 實例；舊版無 router 時回傳 null。 */
+export function getVueRouter(): HostVueRouter | null {
+  if (typeof document === 'undefined') return null;
+  const el = document.querySelector('#trade') as TradeHostElement | null;
+  const router = el?.__vue_app__?.config?.globalProperties?.$router;
+  return router && typeof router === 'object' ? (router as HostVueRouter) : null;
+}
+
 /** 官方 Trade 根元件 `loaded` 的兩種形狀：舊版為 boolean，新版 `poe-next` 為 Deferred（`{ state: 'pending' | 'resolved' }`）。 */
 export type HostTradeLoadedState = boolean | { state?: string; then?: unknown };
 
 /** 官方 Trade 根元件（提供 `save`、`updateUrl`、`setPropertyFilterGroupDisabled` 等方法）。 */
 export interface HostTradeRoot {
-  /** 官方實作為 async：完成時才 `history.pushState` 寫入新網址。 */
+  /** 官方實作為 async：完成時才 `history.pushState`／`$router.push` 寫入新網址。 */
   save?: (dirty?: boolean) => Promise<void> | void;
-  /** 官方實作為 async：以 `history.replaceState` 寫入目前表單的網址，不標記 dirty。 */
+  /** 官方實作為 async：以 `history.replaceState`／`$router.replace` 寫入目前表單的網址，不標記 dirty。 */
   updateUrl?: () => Promise<void> | void;
   /** 官方初始化完成前為 `false` 或 `{ state: 'pending' }`；此時 `save()` 什麼都不做（不寫網址）。 */
   loaded?: HostTradeLoadedState;
   setPropertyFilterGroupDisabled?: (payload: { group: string; disable: boolean }) => void;
+  $router?: HostVueRouter;
+}
+
+/**
+ * 執行官方 `updateUrl()` / `save()` 並等待 `poe-next` 的 Vue Router 4 非同步導覽完成。
+ *
+ * `poe-next` 的 `updateUrl()` 與 `save()` 在 `await stateUrl()` 後呼叫 `this.$router.replace/push(...)`
+ * 卻未 `return` / `await` 該 Promise，若呼叫端在 `await updateUrl()` 後立刻讀 `window.location.href`，
+ * 會讀到修改前的舊網址。此函式於呼叫期間暫時攔截對應的 router 方法以捕捉其 Promise 並等待完成，
+ * 無論成功或失敗皆於 `finally` 還原原方法；舊版無 Vue Router 時直接執行 `invoke()`。
+ */
+export function awaitOfficialRouteMutation(
+  root: HostTradeRoot | null | undefined,
+  routerMethod: 'replace' | 'push',
+  invoke: () => Promise<void> | void,
+): Promise<void> | void {
+  const router = root?.$router ?? getVueRouter();
+  const original = router?.[routerMethod];
+  if (!router || typeof original !== 'function') {
+    return invoke();
+  }
+  const hadOwn = Object.prototype.hasOwnProperty.call(router, routerMethod);
+  let navPromise: Promise<unknown> | null = null;
+  let restored = false;
+  const restore = () => {
+    if (restored) return;
+    restored = true;
+    if (hadOwn) router[routerMethod] = original;
+    else delete router[routerMethod];
+  };
+  router[routerMethod] = function (this: unknown, ...args: unknown[]) {
+    const res = original.apply(this, args);
+    if (res && typeof (res as Promise<unknown>).then === 'function') {
+      navPromise = res as Promise<unknown>;
+    }
+    return res;
+  };
+  let result: Promise<void> | void;
+  try {
+    result = invoke();
+  } catch (error) {
+    restore();
+    throw error;
+  }
+  if (result && typeof (result as Promise<void>).then === 'function') {
+    return (async () => {
+      try {
+        await result;
+      } finally {
+        restore();
+      }
+      if (navPromise) await navPromise;
+    })();
+  }
+  restore();
+  if (navPromise) {
+    return Promise.resolve(navPromise).then(() => undefined);
+  }
+  return result;
 }
 
 /**
@@ -180,6 +254,7 @@ export function getTradeRootComponent(): HostTradeRoot | null {
     const matched = findNestedTradeRootProxy(component);
     if (matched) return matched;
   }
+  // TODO(poe-next-cleanup): 全服升上 poe-next 後移除 Vue 2 `#trade.__vue__` fallback
   if (scoreTradeRootProxy(el.__vue__) > 0) {
     return el.__vue__ as HostTradeRoot;
   }
@@ -251,6 +326,7 @@ function findTradeStaticData(): HostStaticData | undefined {
   const providedStatic = tradeEl?.__vue_app__?._context?.provides?.static_;
   if (providedStatic && typeof providedStatic === 'object') return providedStatic;
 
+  // TODO(poe-next-cleanup): 全服升上 poe-next 後移除下方 Vue 2 (`_data.static_` / `$children`) 與舊版 Vue 3 (`proxy.static_`) fallback
   const app = tradeEl?.__vue__ || (tradeEl?.parentElement as any)?.__vue__ || tradeEl?.__vue_app__;
   let staticData = app?._data?.static_ || app?.static;
   if (!staticData && app) {

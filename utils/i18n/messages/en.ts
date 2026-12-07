@@ -1064,6 +1064,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'bookmark.row.pinnedLeague': 'Pinned: {league}',
   'bookmark.row.invalidNotice': 'This search ID is invalid (not a gzip query hash)',
   'bookmark.toast.added': 'Bookmark "{name}" added',
+  'bookmark.toast.addedFallbackUrl':
+    'Added bookmark "{name}" using current URL (unsaved form edits may not be included)',
   'bookmark.toast.updated': 'Bookmark "{name}" updated',
   'bookmark.toast.deleted': 'Bookmark "{name}" deleted',
   'bookmark.toast.folderCreated': 'Folder "{name}" created',
@@ -1152,6 +1154,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'criteriaOverlay.session.statGroupNotFound': 'Stat group #{index} not found.',
   'formUrlSync.failed': 'Could not sync the current search form: {reason}',
   'formUrlSync.unknownReason': 'Please refresh the page and try again.',
+  'formUrlSync.fallbackSuffix': ' (used current URL; unsaved form edits may not be included)',
 
   // Stat Group Templates
   'statGroupTemplate.title': 'Stat Group Templates',
@@ -1243,6 +1246,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Are you sure you want to clear all bookmarks?\nThis will delete {folders} folders and {bookmarks} bookmarks.\nThis cannot be undone.',
   'bookmark.toast.imported': 'Bookmarks imported successfully.',
   'bookmark.toast.overwritten': 'Overwrote "{name}" with current search',
+  'bookmark.toast.overwrittenFallbackUrl':
+    'Overwrote "{name}" using current URL (unsaved form edits may not be included)',
   'bookmark.toast.overwriteUnchanged': 'Bookmark "{name}" already matches the current search',
   'bookmark.toast.overwriteInvalidUrl':
     'Current page is not a valid Trade search to overwrite with',

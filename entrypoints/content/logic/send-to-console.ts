@@ -47,8 +47,13 @@ export async function sendCurrentSearchToConsole(
 
   try {
     let syncedUrl: string;
+    let usedFallbackUrl = false;
     try {
-      syncedUrl = await resolvedPorts.syncSearchFormToUrl();
+      syncedUrl = await resolvedPorts.syncSearchFormToUrl({
+        onFallback: () => {
+          usedFallbackUrl = true;
+        },
+      });
     } catch (syncErr) {
       notify(syncErr instanceof Error ? syncErr.message : String(syncErr), 'error');
       return;
@@ -88,7 +93,11 @@ export async function sendCurrentSearchToConsole(
     );
 
     const toast = resolveSingleEnqueueToast(res, displayLabel);
-    notify(toast.message, toast.tone);
+    const message =
+      usedFallbackUrl && toast.tone !== 'error'
+        ? `${toast.message}${t('formUrlSync.fallbackSuffix')}`
+        : toast.message;
+    notify(message, toast.tone);
   } catch (err) {
     notify(err instanceof Error ? err.message : t('common.sendToConsoleFailed'), 'error');
   }

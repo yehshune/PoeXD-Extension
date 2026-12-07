@@ -1007,6 +1007,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'bookmark.row.pinnedLeague': '锁定 {league}',
   'bookmark.row.invalidNotice': '此搜索 ID 已失效（非 gzip query hash）',
   'bookmark.toast.added': '已成功加入书签「{name}」',
+  'bookmark.toast.addedFallbackUrl':
+    '已改用当前网址加入书签「{name}」（未搜索的表单修改可能未包含）',
   'bookmark.toast.updated': '已更新书签「{name}」',
   'bookmark.toast.deleted': '已删除书签「{name}」',
   'bookmark.toast.folderCreated': '已建立资料夹「{name}」',
@@ -1090,6 +1092,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'criteriaOverlay.session.statGroupNotFound': '找不到第 {index} 组词缀群组',
   'formUrlSync.failed': '无法同步当前搜索表单：{reason}',
   'formUrlSync.unknownReason': '请刷新页面后再试',
+  'formUrlSync.fallbackSuffix': '（已改用当前网址，未搜索的表单修改可能未包含）',
 
   // Stat Group Templates
   'statGroupTemplate.title': '常用词缀群组',
@@ -1176,6 +1179,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
     '确定要清空所有书签吗？\n此操作将删除 {folders} 个资料夹与 {bookmarks} 个书签。\n此操作无法复原。',
   'bookmark.toast.imported': '书签已成功导入。',
   'bookmark.toast.overwritten': '已将「{name}」覆盖为当前搜索',
+  'bookmark.toast.overwrittenFallbackUrl':
+    '已改用当前网址覆盖书签「{name}」（未搜索的表单修改可能未包含）',
   'bookmark.toast.overwriteUnchanged': '书签「{name}」已是当前搜索',
   'bookmark.toast.overwriteInvalidUrl': '当前页面并非有效的市集搜索结果，无法覆盖书签',
   'bookmark.dialog.importFailureTitle': '错误',
