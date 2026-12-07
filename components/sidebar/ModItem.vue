@@ -305,7 +305,7 @@ import {
 import { formatMutexConflictList } from '@/utils/mod-mutex';
 import { isTierLockedByItemLevelMax } from './utils';
 import { useSharedResizeObserver } from './composables/useSharedResizeObserver';
-import { useOptionalFilterAffixListContext } from './filter-affix-context';
+import { useFilterAffixListContext } from './filter-affix-context';
 
 /** +N 尚未渲染時的預估寬度（px），渲染後改用實際寬度校正 */
 const OVERFLOW_CHIP_ESTIMATED_WIDTH = 26;
@@ -398,23 +398,6 @@ export default defineComponent({
       type: Boolean,
       default: false,
     },
-    /** 會收到 mod 與 affinity，父層可傳同一個函式給所有詞綴；於 FilterPane 內優先由 context 提供 */
-    isTierSelected: {
-      type: Function as PropType<(idx: number, mod: ModGroup, affinity: string) => boolean>,
-      default: undefined,
-    },
-    searchQuery: {
-      type: String,
-      default: '',
-    },
-    getTierNumber: {
-      type: Function as PropType<(tier: ModTier, idx: number, mod: ModGroup) => number>,
-      default: undefined,
-    },
-    itemLevelMax: {
-      type: Number as PropType<number | null>,
-      default: null,
-    },
     demoHighlighted: {
       type: Boolean,
       default: false,
@@ -424,42 +407,12 @@ export default defineComponent({
       type: Array as PropType<readonly string[]>,
       default: undefined,
     },
-    /** 目前啟用中的包含標籤清單 */
-    selectedTags: {
-      type: Array as PropType<readonly string[]>,
-      default: undefined,
-    },
-    /** 目前啟用中的排除標籤清單 */
-    excludedTags: {
-      type: Array as PropType<readonly string[]>,
-      default: undefined,
-    },
-    /** 是否在詞綴列顯示標籤膠囊（由標籤設定記憶） */
-    showModTags: {
-      type: Boolean,
-      default: true,
-    },
   },
-  emits: [
-    'toggle-select',
-    'toggle-expand',
-    'toggle-tier-select',
-    'add-filter',
-    'add-tier-filter',
-    'toggle-tag',
-    'toggle-exclude-tag',
-  ],
-  setup(props, { emit }) {
-    const affixContext = useOptionalFilterAffixListContext();
-    const effectiveSearchQuery = computed(
-      () => affixContext?.searchQuery.value ?? props.searchQuery,
-    );
-    const effectiveItemLevelMax = computed(
-      () => affixContext?.itemLevelMax.value ?? props.itemLevelMax,
-    );
-    const effectiveShowModTags = computed(
-      () => affixContext?.showModTags.value ?? props.showModTags,
-    );
+  setup(props) {
+    const affixContext = useFilterAffixListContext();
+    const effectiveSearchQuery = affixContext.searchQuery;
+    const effectiveItemLevelMax = affixContext.itemLevelMax;
+    const effectiveShowModTags = affixContext.showModTags;
     const highlightRegex = computed(() => compileHighlightRegex(effectiveSearchQuery.value));
 
     const modNameSegments = computed(() =>
@@ -494,8 +447,7 @@ export default defineComponent({
 
     const isTierRowSelected = (tier: ModTier, idx: number) => {
       if (isTierItemLevelLocked(tier)) return false;
-      const checkTier = props.isTierSelected ?? affixContext?.isTierSelected;
-      return checkTier ? checkTier(idx, props.mod, props.affinity) : false;
+      return affixContext.isTierSelected(idx, props.mod, props.affinity);
     };
 
     const getTierSelectTitle = (tier: ModTier) => {
@@ -511,56 +463,42 @@ export default defineComponent({
     };
 
     const handleToggleExpand = () => {
-      if (affixContext) affixContext.toggleExpand(props.mod.id);
-      else emit('toggle-expand', props.mod.id);
+      affixContext.toggleExpand(props.mod.id);
     };
 
     const handleToggleSelect = () => {
       if (!hasOfficialId.value) return;
-      if (affixContext) affixContext.toggleSelect(props.mod, props.affinity);
-      else emit('toggle-select', props.mod, props.affinity);
+      affixContext.toggleSelect(props.mod, props.affinity);
     };
 
     const handleToggleTierSelect = (tier: ModTier, idx: number) => {
       if (!isTierSelectable(tier)) return;
-      if (affixContext) affixContext.toggleTierSelect(props.mod, tier, idx, props.affinity);
-      else emit('toggle-tier-select', props.mod, tier, idx, props.affinity);
+      affixContext.toggleTierSelect(props.mod, tier, idx, props.affinity);
     };
 
     const handleAddFilter = () => {
-      if (affixContext) affixContext.addFilter(props.mod, props.affinity);
-      else emit('add-filter', props.mod, props.affinity);
+      affixContext.addFilter(props.mod, props.affinity);
     };
 
     const handleAddTierFilter = (tier: ModTier) => {
-      if (affixContext) affixContext.addTierFilter(props.mod, tier, props.affinity);
-      else emit('add-tier-filter', props.mod, tier, props.affinity);
+      affixContext.addTierFilter(props.mod, tier, props.affinity);
     };
 
     const handleToggleTag = (tag: string) => {
-      if (affixContext) affixContext.toggleTag(tag);
-      else emit('toggle-tag', tag);
+      affixContext.toggleTag(tag);
     };
 
     const handleToggleExcludeTag = (tag: string) => {
-      if (affixContext) affixContext.toggleExcludeTag(tag);
-      else emit('toggle-exclude-tag', tag);
+      affixContext.toggleExcludeTag(tag);
     };
 
     const resolveTierNumber = (tier: ModTier, idx: number): number => {
-      const resolver = props.getTierNumber ?? affixContext?.getTierNumber;
-      if (resolver) return resolver(tier, idx, props.mod);
-      const total = props.mod.tiers?.length ?? 1;
-      return Math.max(1, total - idx);
+      return affixContext.getTierNumber(tier, idx, props.mod);
     };
 
     const allDisplayTags = computed(() => orderDisplayModTags(props.mod.tags));
-    const selectedTagSet = computed<ReadonlySet<string>>(
-      () => affixContext?.selectedTagSet.value ?? new Set(props.selectedTags ?? []),
-    );
-    const excludedTagSet = computed<ReadonlySet<string>>(
-      () => affixContext?.excludedTagSet.value ?? new Set(props.excludedTags ?? []),
-    );
+    const selectedTagSet = affixContext.selectedTagSet;
+    const excludedTagSet = affixContext.excludedTagSet;
     const relevantSelectedTagsKey = computed(() =>
       formatMatchedModTagsKey(allDisplayTags.value, selectedTagSet.value),
     );

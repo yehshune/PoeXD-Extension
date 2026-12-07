@@ -30,9 +30,28 @@ export function getFolderItemIndentLevel(depth: number): number {
   return Math.min(depth, TREE_MENU_MAX_INDENT_DEPTH);
 }
 
+/** BookmarkPane 提供給資料夾節點與書籤列的窄化唯讀 tree 介面（不洩漏可寫入的暫時展開集或搜尋 ref）。 */
+export type BookmarkPaneTreeContext = Pick<
+  BookmarkWorkspaceTree,
+  | 'groups'
+  | 'isDragging'
+  | 'isDraggingBookmark'
+  | 'addBookmarkBtnPosition'
+  | 'liveSearchEnabled'
+  | 'gameVersion'
+  | 'currentPageUrl'
+  | 'getFilteredGroupBookmarks'
+  | 'getFolderPath'
+  | 'isGroupCollapsed'
+  | 'toggleGroupCollapse'
+  | 'hasSubtreeFolders'
+  | 'isSubtreeAllCollapsed'
+  | 'toggleSubtreeCollapse'
+>;
+
 /** 分組後的 Bookmark Workspace 唯讀 context，供資料夾節點與書籤列依職責取用。 */
 export interface BookmarkPaneContext {
-  readonly tree: BookmarkWorkspaceTree;
+  readonly tree: BookmarkPaneTreeContext;
   readonly editing: BookmarkWorkspaceEditing;
   readonly menus: BookmarkWorkspaceMenus;
   readonly actions: BookmarkWorkspaceActions;

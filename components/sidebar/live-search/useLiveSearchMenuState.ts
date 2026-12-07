@@ -150,26 +150,32 @@ export function useLiveSearchMenuState() {
     }
   }
 
-  function getGroupMenuTriggerBindings(groupId: string): LiveSearchMenuTriggerBindings {
+  function createMenuTriggerBindings(
+    onPointerDown: (event: PointerEvent | MouseEvent) => void,
+    onClick: () => void,
+  ): LiveSearchMenuTriggerBindings {
     return {
-      onPointerdownCapture: (event) => handleGroupTriggerPointerDown(groupId, event),
+      onPointerdownCapture: onPointerDown,
       onClickCapture: handleMenuTriggerClickCapture,
       onClick: (event) => {
         event.stopPropagation();
-        handleGroupTriggerClick(groupId);
+        onClick();
       },
     };
   }
 
+  function getGroupMenuTriggerBindings(groupId: string): LiveSearchMenuTriggerBindings {
+    return createMenuTriggerBindings(
+      (event) => handleGroupTriggerPointerDown(groupId, event),
+      () => handleGroupTriggerClick(groupId),
+    );
+  }
+
   function getItemMenuTriggerBindings(itemId: string): LiveSearchMenuTriggerBindings {
-    return {
-      onPointerdownCapture: (event) => handleItemTriggerPointerDown(itemId, event),
-      onClickCapture: handleMenuTriggerClickCapture,
-      onClick: (event) => {
-        event.stopPropagation();
-        handleItemTriggerClick(itemId);
-      },
-    };
+    return createMenuTriggerBindings(
+      (event) => handleItemTriggerPointerDown(itemId, event),
+      () => handleItemTriggerClick(itemId),
+    );
   }
 
   if (getCurrentScope()) {

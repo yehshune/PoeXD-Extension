@@ -155,8 +155,6 @@ describe('useFilterNavigation timer cancellation hygiene (#66)', () => {
     const nav = scope.run(() =>
       useFilterNavigation({
         groupedAffixes: ref([{ label: 'A' }, { label: 'B' }]),
-        expandedCategories: ref(new Set<string>()),
-        expandedKeys: ref(new Set<string>()),
         getCategoryLabel: (aff) => aff,
       }),
     )!;
@@ -169,10 +167,10 @@ describe('useFilterNavigation timer cancellation hygiene (#66)', () => {
     container.appendChild(anchor);
     nav.navAnchorsRef.value = container;
 
-    nav.currentActiveCategory.value = 'A';
+    nav.setCurrentActiveCategory('A');
     await nextTick();
     vi.advanceTimersByTime(30);
-    nav.currentActiveCategory.value = 'B';
+    nav.setCurrentActiveCategory('B');
     await nextTick();
     vi.advanceTimersByTime(30);
     // 60ms passed since 'A', but only 30ms since 'B' -> 'A' timer was cancelled
@@ -182,7 +180,7 @@ describe('useFilterNavigation timer cancellation hygiene (#66)', () => {
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
 
     // Changing again and disposing before 50ms cancels the pending timer
-    nav.currentActiveCategory.value = 'A';
+    nav.setCurrentActiveCategory('A');
     await nextTick();
     scope.stop();
     vi.advanceTimersByTime(100);
@@ -191,11 +189,13 @@ describe('useFilterNavigation timer cancellation hygiene (#66)', () => {
 
   it('cancels overlapping scrollToMod timers and cleans up on scope dispose', () => {
     const scope = effectScope();
+    const expandCategory = vi.fn();
+    const expandMod = vi.fn();
     const nav = scope.run(() =>
       useFilterNavigation({
         groupedAffixes: ref([{ label: 'normal' }]),
-        expandedCategories: ref(new Set<string>()),
-        expandedKeys: ref(new Set<string>()),
+        expandCategory,
+        expandMod,
         getCategoryLabel: () => 'normal',
       }),
     )!;

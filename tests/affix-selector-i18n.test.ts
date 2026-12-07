@@ -5,6 +5,7 @@ import { createApp, defineComponent, h, nextTick } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import FilterPane from '@/components/sidebar/FilterPane.vue';
 import ModItem from '@/components/sidebar/ModItem.vue';
+import { provideStubFilterAffixListContext } from './helpers/context-stubs';
 import {
   setActiveDisplayLocalePreference,
   setActiveDisplayLocale,
@@ -202,14 +203,15 @@ describe('Seam 1: Affix Selector (`FilterPane.vue` and `ModItem.vue`) & Bilingua
     const modHost = document.createElement('div');
     document.body.appendChild(modHost);
     const modApp = createApp({
-      render() {
-        return h(ModItem, {
-          mod: dummyModGroup,
-          affinity: 'normal',
-          isExpanded: false,
-          isSelected: false,
-          isTierSelected: () => false,
-        });
+      setup() {
+        provideStubFilterAffixListContext();
+        return () =>
+          h(ModItem, {
+            mod: dummyModGroup,
+            affinity: 'normal',
+            isExpanded: false,
+            isSelected: false,
+          });
       },
     });
     modApp.mount(modHost);

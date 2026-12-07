@@ -63,12 +63,13 @@
                 class="pointer-events-none absolute left-2.5 size-[var(--control-icon-sm,14px)] text-muted-foreground"
               />
               <Input
-                v-model="searchQuery"
+                :model-value="searchQuery"
                 type="text"
                 size="sm"
                 data-test="search-connections-input"
                 :placeholder="t('liveSearch.primary.searchPlaceholder')"
                 class="w-full pl-8 pr-7 text-[length:var(--pxd-font-caption)]"
+                @update:model-value="setSearchQuery(String($event ?? ''))"
                 @keydown.esc="runIfNotComposing($event, clearSearch, { stop: true, prevent: true })"
               />
               <Button
@@ -509,6 +510,7 @@ const {
   statusFilter,
   collapsedGroupIds,
   isFilteredBatchBarVisible,
+  setSearchQuery,
   handleStatusFilterChange,
   clearSearch,
   normalizedGroups,
@@ -527,14 +529,10 @@ const activeConnectionFilterLabels = computed(() => {
     const statusLabel = statusFilterOptions.value.find(
       (opt) => opt.value === statusFilter.value,
     )?.label;
-    if (statusLabel) {
-      labels.push(t('common.filterTag.status', { status: statusLabel }));
-    }
+    if (statusLabel) labels.push(t('common.filterTag.status', { status: statusLabel }));
   }
   const trimmed = searchQuery.value.trim();
-  if (trimmed) {
-    labels.push(t('common.filterTag.keyword', { query: trimmed }));
-  }
+  if (trimmed) labels.push(t('common.filterTag.keyword', { query: trimmed }));
   return labels;
 });
 

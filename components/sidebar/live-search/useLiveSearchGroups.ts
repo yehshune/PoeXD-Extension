@@ -119,6 +119,10 @@ export function useLiveSearchGroups(
     }
   }
 
+  function setSearchQuery(value: string) {
+    searchQuery.value = value;
+  }
+
   function clearSearch() {
     searchQuery.value = '';
   }
@@ -270,12 +274,13 @@ export function useLiveSearchGroups(
   }
 
   return {
-    searchQuery,
+    searchQuery: readonly(searchQuery),
     statusFilter: readonly(statusFilter),
     collapsedGroupIds: shallowReadonly(collapsedGroupIds) as Readonly<
       ShallowRef<ReadonlySet<string>>
     >,
     isFilteredBatchBarVisible,
+    setSearchQuery,
     handleStatusFilterChange,
     clearSearch,
     normalizedGroups,

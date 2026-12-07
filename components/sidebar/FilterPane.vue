@@ -844,15 +844,9 @@ export default defineComponent({
       return idx !== -1 ? idx : filteredTierIndex;
     };
 
-    const isFilteredTierSelected = (mod: ModGroup, idx: number, affinity: string): boolean => {
-      return isTierSelected(mod.id, resolveCanonicalTierIndex(mod, idx), affinity);
-    };
-
-    // ModItem 用的穩定函式參考：inline arrow 每次重繪都是新函式，會讓所有已掛載的 ModItem 一起重繪。
-    // 模板上的 v-memo 依賴 [mod, affinity, searchQuery, 展開, 勾選]；新增會影響 ModItem 的 prop 時要一併加入。
-    // tier 勾選狀態由 ModItem 渲染時自行讀取，不受 v-memo 影響。
+    // 透過 FilterAffixListContext 注入給 ModItem 的穩定函式參考
     const isModTierSelected = (idx: number, mod: ModGroup, affinity: string): boolean =>
-      isFilteredTierSelected(mod, idx, affinity);
+      isTierSelected(mod.id, resolveCanonicalTierIndex(mod, idx), affinity);
 
     const resolveModTierNumber = (_tier: ModTier, idx: number, mod: ModGroup): number =>
       getFilteredTierNumber(mod, idx);
@@ -930,6 +924,7 @@ export default defineComponent({
       navAnchorsRef,
       scrollContainerRef,
       currentActiveCategory,
+      setCurrentActiveCategory,
       scrollToCategory,
       scrollToMod,
       handleScroll,
@@ -946,7 +941,7 @@ export default defineComponent({
       groupedAffixes,
       (newGroups) => {
         if (newGroups.length > 0 && !currentActiveCategory.value) {
-          currentActiveCategory.value = newGroups[0].label;
+          setCurrentActiveCategory(newGroups[0].label);
         }
       },
       { immediate: true },

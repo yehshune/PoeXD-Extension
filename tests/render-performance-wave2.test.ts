@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, shallowRef, type App } from 'vue';
 import PinnedItemCardView from '@/components/sidebar/pinned-items/PinnedItemCardView.vue';
 import FilterAffixSection from '@/components/sidebar/FilterAffixSection.vue';
-import { provideFilterAffixListContext } from '@/components/sidebar/filter-affix-context';
 import ModItem from '@/components/sidebar/ModItem.vue';
+import { provideStubFilterAffixListContext } from './helpers/context-stubs';
 import TierScrollItems from '@/components/injected/TierScrollItems.vue';
 import SimilarParetoChart from '@/components/similar-search/SimilarParetoChart.vue';
 import type { ModGroup } from '@/components/sidebar/types';
@@ -288,22 +288,31 @@ describe('Issue #64: Render Performance (Hot Paths)', () => {
         return makeDomRect(200, 24);
       });
 
-      const selectedTags = shallowRef<readonly string[]>([]);
-      const excludedTags = shallowRef<readonly string[]>([]);
+      const selectedTagSet = shallowRef<ReadonlySet<string>>(new Set());
+      const excludedTagSet = shallowRef<ReadonlySet<string>>(new Set());
       const fireMod = makeMod('fire_mod', '+#% 火焰傷害', ['fire', 'elemental']);
 
-      mountNode(() =>
-        h(ModItem, {
-          mod: fireMod,
-          affinity: 'normal',
-          isExpanded: false,
-          isSelected: false,
-          isTierSelected: () => false,
-          selectedTags: selectedTags.value,
-          excludedTags: excludedTags.value,
-          showModTags: true,
-        }),
-      );
+      const modHost = document.createElement('div');
+      document.body.appendChild(modHost);
+      mountedHosts.push(modHost);
+      const modApp = createApp({
+        setup() {
+          provideStubFilterAffixListContext({
+            selectedTagSet,
+            excludedTagSet,
+            showModTags: shallowRef(true),
+          });
+          return () =>
+            h(ModItem, {
+              mod: fireMod,
+              affinity: 'normal',
+              isExpanded: false,
+              isSelected: false,
+            });
+        },
+      });
+      modApp.mount(modHost);
+      mountedApps.push(modApp);
       await nextTick();
 
       // No synchronous onMounted reflow before ResizeObserver fires
@@ -317,13 +326,13 @@ describe('Issue #64: Render Performance (Hot Paths)', () => {
       expect(callsAfterInit).toBeGreaterThan(0);
 
       // Toggling an unrelated tag ('cold') must NOT trigger re-measurement
-      selectedTags.value = ['cold'];
-      excludedTags.value = ['chaos'];
+      selectedTagSet.value = new Set(['cold']);
+      excludedTagSet.value = new Set(['chaos']);
       await nextTick();
       expect(tagRectCalls).toBe(callsAfterInit);
 
       // Toggling a tag present on this mod ('fire') DOES trigger re-measurement
-      excludedTags.value = ['fire'];
+      excludedTagSet.value = new Set(['fire']);
       await nextTick();
       expect(tagRectCalls).toBeGreaterThan(callsAfterInit);
     });
@@ -349,26 +358,11 @@ describe('Issue #64: Render Performance (Hot Paths)', () => {
       mountedHosts.push(host);
       const app = createApp({
         setup() {
-          provideFilterAffixListContext({
-            generationFilter: shallowRef('all' as const),
+          provideStubFilterAffixListContext({
             searchQuery: shallowRef('生命'),
             expandedKeys: shallowRef<ReadonlySet<string>>(new Set(['m1'])),
-            itemLevelMax: shallowRef<number | null>(null),
-            conflictsByModId: shallowRef(new Map()),
             selectedTagSet,
-            excludedTagSet: shallowRef<ReadonlySet<string>>(new Set()),
-            showModTags: shallowRef(true),
-            isModSelected: () => false,
-            isTierSelected: () => false,
             getTierNumber: () => 1,
-            toggleCategory: () => {},
-            toggleExpand: () => {},
-            toggleSelect: () => {},
-            toggleTierSelect: () => {},
-            addFilter: () => {},
-            addTierFilter: () => {},
-            toggleTag: () => {},
-            toggleExcludeTag: () => {},
           });
           return () =>
             h(FilterAffixSection, {

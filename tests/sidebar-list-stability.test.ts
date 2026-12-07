@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, provide, ref, shallowRef, type App } from 'vue';
 import { useBoardSelection } from '@/components/sidebar/result-board/useBoardSelection';
 import ResultBoardSellerRow from '@/components/sidebar/result-board/ResultBoardSellerRow.vue';
-import { provideResultBoardContext } from '@/components/sidebar/result-board/result-board-context';
+import { provideStubResultBoardContext } from './helpers/context-stubs';
 import { useLiveSearchGroups } from '@/components/sidebar/live-search/useLiveSearchGroups';
 import LiveSearchGroupSection from '@/components/sidebar/live-search/LiveSearchGroupSection.vue';
 import { provideLiveSearchConnectionsContext } from '@/components/sidebar/live-search/live-search-connections-context';
@@ -167,23 +167,11 @@ describe('Issue #65: Sidebar list ViewModel and row prop stability', () => {
     const stashRegexSpy = vi.fn(selection.stashRegexForEntries);
     const app: App = createApp({
       setup() {
-        provideResultBoardContext({
+        provideStubResultBoardContext({
           rates,
-          currencies: shallowRef({}),
-          isExpanded: () => false,
-          cardSnapshot: () => undefined,
           stashRegexForEntries: stashRegexSpy,
-          hideSeller: () => {},
-          travelSeller: () => {},
-          travelEntries: () => {},
           togglePicked: selection.togglePicked,
           toggleGroupPicked: selection.toggleGroupPicked,
-          toggleExpanded: () => {},
-          locate: () => {},
-          travel: () => {},
-          pin: () => {},
-          focusSeller: () => {},
-          openSimilar: () => {},
         });
         return () =>
           h('ul', [

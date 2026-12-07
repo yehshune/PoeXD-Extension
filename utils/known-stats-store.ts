@@ -1,4 +1,4 @@
-import { shallowRef, type ShallowRef } from 'vue';
+import { shallowReadonly, shallowRef, type ShallowRef } from 'vue';
 
 export type KnownStats = Record<string, { id: string; text: string; type: string }>;
 
@@ -8,11 +8,14 @@ export type KnownStats = Record<string, { id: string; text: string; type: string
  * 也不轉成深層 reactive。
  */
 const knownStats = shallowRef<KnownStats>({});
+const readonlyKnownStats = shallowReadonly(knownStats) as Readonly<
+  ShallowRef<Readonly<KnownStats>>
+>;
 
 export function setKnownStats(stats: KnownStats): void {
   knownStats.value = stats;
 }
 
-export function getKnownStatsRef(): ShallowRef<KnownStats> {
-  return knownStats;
+export function getKnownStatsRef(): Readonly<ShallowRef<Readonly<KnownStats>>> {
+  return readonlyKnownStats;
 }

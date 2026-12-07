@@ -2,10 +2,10 @@ import {
   getCurrentScope,
   onScopeDispose,
   onWatcherCleanup,
+  readonly,
   shallowRef,
   toValue,
   watch,
-  type MaybeRef,
   type MaybeRefOrGetter,
 } from 'vue';
 
@@ -17,8 +17,6 @@ export interface UseFilterNavigationOptions<
   T extends FilterNavigationCategoryGroup = FilterNavigationCategoryGroup,
 > {
   groupedAffixes: MaybeRefOrGetter<readonly T[]>;
-  expandedCategories?: MaybeRef<Set<string>>;
-  expandedKeys?: MaybeRef<Set<string>>;
   expandCategory?: (label: string) => void;
   expandMod?: (modId: string) => void;
   getCategoryLabel: (affinity: string) => string;
@@ -33,8 +31,6 @@ export function useFilterNavigation<
   T extends FilterNavigationCategoryGroup = FilterNavigationCategoryGroup,
 >({
   groupedAffixes,
-  expandedCategories,
-  expandedKeys,
   expandCategory,
   expandMod,
   getCategoryLabel,
@@ -56,6 +52,10 @@ export function useFilterNavigation<
   if (getCurrentScope()) {
     onScopeDispose(clearScrollToModTimer);
   }
+
+  const setCurrentActiveCategory = (label: string) => {
+    currentActiveCategory.value = label;
+  };
 
   const scrollToCategory = (label: string) => {
     clearScrollToModTimer();
@@ -139,22 +139,8 @@ export function useFilterNavigation<
 
   const scrollToMod = (modId: string, affinity: string) => {
     const label = getCategoryLabel(affinity);
-    if (expandCategory) {
-      expandCategory(label);
-    } else {
-      const categories = toValue(expandedCategories);
-      if (categories && !categories.has(label)) {
-        categories.add(label);
-      }
-    }
-    if (expandMod) {
-      expandMod(modId);
-    } else {
-      const keys = toValue(expandedKeys);
-      if (keys && !keys.has(modId)) {
-        keys.add(modId);
-      }
-    }
+    expandCategory?.(label);
+    expandMod?.(modId);
     revealMod?.(label, modId);
     clearScrollToModTimer();
     scrollToModTimer = setTimeout(() => {
@@ -174,7 +160,8 @@ export function useFilterNavigation<
   return {
     navAnchorsRef,
     scrollContainerRef,
-    currentActiveCategory,
+    currentActiveCategory: readonly(currentActiveCategory),
+    setCurrentActiveCategory,
     scrollToCategory,
     scrollToMod,
     handleScroll,

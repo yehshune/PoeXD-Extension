@@ -1,37 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, h, nextTick, ref, shallowRef, type App } from 'vue';
+import { createApp, h, nextTick, ref, type App } from 'vue';
 import ResultBoardItemRow from '@/components/sidebar/result-board/ResultBoardItemRow.vue';
 import ResultBoardSellerRow from '@/components/sidebar/result-board/ResultBoardSellerRow.vue';
-import {
-  provideResultBoardContext,
-  type ResultBoardContext,
-} from '@/components/sidebar/result-board/result-board-context';
 import { toBoardEntry } from '@/utils/result-board/board-entry';
 import { projectBoardView } from '@/utils/result-board/board-projection';
+import { provideStubResultBoardContext as provideStubBoardContext } from './helpers/context-stubs';
 import { rawResult } from './helpers/result-board-fixtures';
-
-function provideStubBoardContext(overrides: Partial<ResultBoardContext> = {}): ResultBoardContext {
-  return provideResultBoardContext({
-    rates: shallowRef(undefined),
-    currencies: shallowRef({}),
-    isExpanded: () => false,
-    cardSnapshot: () => undefined,
-    stashRegexForEntries: () => ({ parts: [], ambiguousIds: [], unpricedIds: [], tooLongIds: [] }),
-    hideSeller: () => {},
-    travelSeller: () => {},
-    travelEntries: () => {},
-    togglePicked: () => {},
-    toggleGroupPicked: () => {},
-    toggleExpanded: () => {},
-    locate: () => {},
-    travel: () => {},
-    pin: () => {},
-    focusSeller: () => {},
-    openSimilar: () => {},
-    ...overrides,
-  });
-}
 
 function makeEntry(id: string) {
   return toBoardEntry(

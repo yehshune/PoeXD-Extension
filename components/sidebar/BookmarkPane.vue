@@ -608,7 +608,22 @@ export default defineComponent({
     });
 
     provide(BOOKMARK_PANE_CONTEXT_KEY, {
-      tree,
+      tree: {
+        groups: tree.groups,
+        isDragging: tree.isDragging,
+        isDraggingBookmark: tree.isDraggingBookmark,
+        addBookmarkBtnPosition: tree.addBookmarkBtnPosition,
+        liveSearchEnabled: tree.liveSearchEnabled,
+        gameVersion: tree.gameVersion,
+        currentPageUrl: tree.currentPageUrl,
+        getFilteredGroupBookmarks: tree.getFilteredGroupBookmarks,
+        getFolderPath: tree.getFolderPath,
+        isGroupCollapsed: tree.isGroupCollapsed,
+        toggleGroupCollapse: tree.toggleGroupCollapse,
+        hasSubtreeFolders: tree.hasSubtreeFolders,
+        isSubtreeAllCollapsed: tree.isSubtreeAllCollapsed,
+        toggleSubtreeCollapse: tree.toggleSubtreeCollapse,
+      },
       editing,
       menus,
       actions,

@@ -42,7 +42,3 @@ export function useFilterAffixListContext(): FilterAffixListContext {
   }
   return context;
 }
-
-export function useOptionalFilterAffixListContext(): FilterAffixListContext | null {
-  return inject(FILTER_AFFIX_LIST_CONTEXT_KEY, null);
-}

@@ -11,7 +11,7 @@ import { useAffixFilter } from '@/components/sidebar/composables/useAffixFilter'
 import AffixActiveTagChips from '@/components/sidebar/AffixActiveTagChips.vue';
 import AffixTagFilterControl from '@/components/sidebar/AffixTagFilterControl.vue';
 import FilterAffixSection from '@/components/sidebar/FilterAffixSection.vue';
-import { provideFilterAffixListContext } from '@/components/sidebar/filter-affix-context';
+import { provideStubFilterAffixListContext } from './helpers/context-stubs';
 import FilterSelectedPanel from '@/components/sidebar/FilterSelectedPanel.vue';
 import {
   collectAvailableModTagGroups,
@@ -438,24 +438,15 @@ describe('FilterAffixSection & FilterSelectedPanel UI rendering', () => {
     document.body.appendChild(mountHost);
     const app = createApp({
       setup() {
-        provideFilterAffixListContext({
-          generationFilter: shallowRef('all' as const),
-          searchQuery: shallowRef(''),
+        provideStubFilterAffixListContext({
           expandedKeys,
-          itemLevelMax: shallowRef<number | null>(null),
           conflictsByModId: shallowRef(conflictsByModId),
           selectedTagSet: shallowRef<ReadonlySet<string>>(new Set(['fire'])),
           excludedTagSet: shallowRef<ReadonlySet<string>>(new Set(['gem'])),
           showModTags,
           isModSelected: (id: string) => id === 'spell_1_normal',
-          isTierSelected: () => false,
           getTierNumber: () => 1,
-          toggleCategory: () => {},
-          toggleExpand: () => {},
           toggleSelect: onToggleSelect,
-          toggleTierSelect: () => {},
-          addFilter: () => {},
-          addTierFilter: () => {},
           toggleTag: onToggleTag,
           toggleExcludeTag: onToggleExcludeTag,
         });

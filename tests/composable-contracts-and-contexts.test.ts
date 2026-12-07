@@ -14,8 +14,10 @@ import { useSharedResizeObserver } from '@/components/sidebar/composables/useSha
 import { useModifierKeyHeld } from '@/components/sidebar/composables/useModifierKeyHeld';
 import { useFilterData } from '@/components/sidebar/composables/useFilterData';
 import { useAffixFilter } from '@/components/sidebar/composables/useAffixFilter';
+import { useFilterNavigation } from '@/components/sidebar/composables/useFilterNavigation';
 import { useModSelection } from '@/components/sidebar/composables/useModSelection';
 import { useSidebarDialog } from '@/components/sidebar/composables/useSidebarDialog';
+import { useLiveSearchGroups } from '@/components/sidebar/live-search/useLiveSearchGroups';
 import { useBoardExpansion } from '@/components/sidebar/result-board/useBoardExpansion';
 import {
   provideSettingsSearch,
@@ -159,6 +161,44 @@ describe('Issue #68: Composable contracts & narrow InjectionKey boundaries', () 
       emitResize(el2, 260);
       expect(cb).toHaveBeenCalledTimes(2);
     });
+
+    it('delivers latest size to a late second subscriber and re-observes cleanly if ResizeObserver constructor changes', async () => {
+      const firstStub = stubTrackingResizeObserver();
+      const el = document.createElement('div');
+      document.body.appendChild(el);
+      cleanups.push(() => el.remove());
+
+      const cbA = vi.fn();
+      const cbB = vi.fn();
+
+      const scopeA = effectScope();
+      const scopeB = effectScope();
+      cleanups.push(() => scopeA.stop());
+      cleanups.push(() => scopeB.stop());
+
+      scopeA.run(() => useSharedResizeObserver(() => el, cbA));
+      await nextTick();
+      firstStub.emitResize(el, 360);
+      expect(cbA).toHaveBeenCalledTimes(1);
+
+      // Late second subscriber attaches after initial resize already happened
+      scopeB.run(() => useSharedResizeObserver(() => el, cbB));
+      await nextTick();
+      await Promise.resolve();
+      expect(cbB).toHaveBeenCalledTimes(1);
+      expect(cbB.mock.calls[0][0].contentRect.width).toBe(360);
+
+      // Replacing global ResizeObserver constructor resets callback map so elements can be re-observed
+      const secondStub = stubTrackingResizeObserver();
+      const cbC = vi.fn();
+      const scopeC = effectScope();
+      cleanups.push(() => scopeC.stop());
+      scopeC.run(() => useSharedResizeObserver(() => el, cbC));
+      await nextTick();
+      expect(secondStub.observedTargets).toContain(el);
+      secondStub.emitResize(el, 410);
+      expect(cbC).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('2. MaybeRefOrGetter adaptability across upgraded composables', () => {
@@ -218,6 +258,10 @@ describe('Issue #68: Composable contracts & narrow InjectionKey boundaries', () 
       // Readonly enforcement
       (data.loading as unknown as { value: boolean }).value = false;
       expect(data.loading.value).toBe(true);
+      (data.knownStats as unknown as { value: Record<string, unknown> }).value = {
+        hacked: { id: 'x', text: 'x', type: 'explicit' },
+      };
+      expect(data.knownStats.value).toEqual({});
       expect(warnSpy).toHaveBeenCalled();
 
       const filter = useAffixFilter({
@@ -415,6 +459,32 @@ describe('Issue #68: Composable contracts & narrow InjectionKey boundaries', () 
 
       workspace.editing.setEditingGroupName('New Folder');
       expect(workspace.editing.editingGroupName.value).toBe('New Folder');
+
+      (workspace.tree.isDragging as unknown as { value: boolean }).value = true;
+      expect(workspace.tree.isDragging.value).toBe(false);
+    });
+
+    it('useLiveSearchGroups and useFilterNavigation expose readonly refs mutated via explicit actions', () => {
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const groups = useLiveSearchGroups(() => null);
+
+      (groups.searchQuery as unknown as { value: string }).value = 'hacked';
+      expect(groups.searchQuery.value).toBe('');
+      expect(warnSpy).toHaveBeenCalled();
+
+      groups.setSearchQuery('mageblood');
+      expect(groups.searchQuery.value).toBe('mageblood');
+      groups.clearSearch();
+      expect(groups.searchQuery.value).toBe('');
+
+      const nav = useFilterNavigation({
+        groupedAffixes: () => [{ label: '一般' }],
+        getCategoryLabel: () => '一般',
+      });
+      (nav.currentActiveCategory as unknown as { value: string }).value = 'hacked';
+      expect(nav.currentActiveCategory.value).toBe('');
+      nav.setCurrentActiveCategory('一般');
+      expect(nav.currentActiveCategory.value).toBe('一般');
     });
   });
 

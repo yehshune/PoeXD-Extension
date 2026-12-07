@@ -68,14 +68,10 @@ beforeEach(() => mockModsData(sampleModsData));
 describe('useFilterNavigation Composable (Unit Contracts)', () => {
   it('A. initial state has empty currentActiveCategory', () => {
     const groupedAffixes = ref([{ label: '前綴' }, { label: '後綴' }]);
-    const expandedCategories = ref(new Set<string>());
-    const expandedKeys = ref(new Set<string>());
     const getCategoryLabel = (aff: string) => aff;
 
     const nav = useFilterNavigation({
       groupedAffixes,
-      expandedCategories,
-      expandedKeys,
       getCategoryLabel,
     });
 
@@ -86,14 +82,10 @@ describe('useFilterNavigation Composable (Unit Contracts)', () => {
 
   it('B. scrollToCategory updates container.scrollTop using relative coordinates', () => {
     const groupedAffixes = ref([{ label: '一般' }, { label: '精髓' }]);
-    const expandedCategories = ref(new Set<string>());
-    const expandedKeys = ref(new Set<string>());
     const getCategoryLabel = (aff: string) => aff;
 
     const nav = useFilterNavigation({
       groupedAffixes,
-      expandedCategories,
-      expandedKeys,
       getCategoryLabel,
     });
 
@@ -136,14 +128,10 @@ describe('useFilterNavigation Composable (Unit Contracts)', () => {
 
   it('C. handleScroll normal case: selects the last group-header within the top threshold without skipping collapsed groups', () => {
     const groupedAffixes = ref([{ label: 'A' }, { label: 'B' }, { label: 'C' }]);
-    const expandedCategories = ref(new Set<string>());
-    const expandedKeys = ref(new Set<string>());
     const getCategoryLabel = (aff: string) => aff;
 
     const nav = useFilterNavigation({
       groupedAffixes,
-      expandedCategories,
-      expandedKeys,
       getCategoryLabel,
     });
 
@@ -223,12 +211,8 @@ describe('useFilterNavigation Composable (Unit Contracts)', () => {
 
   it('C2. handleScroll at top with collapsed groups keeps first category active', () => {
     const groupedAffixes = ref([{ label: '一般' }, { label: '灼烙總督' }, { label: '吞噬天地' }]);
-    const expandedCategories = ref(new Set<string>());
-    const expandedKeys = ref(new Set<string>());
     const nav = useFilterNavigation({
       groupedAffixes,
-      expandedCategories,
-      expandedKeys,
       getCategoryLabel: (aff: string) => aff,
     });
 
@@ -278,12 +262,8 @@ describe('useFilterNavigation Composable (Unit Contracts)', () => {
 
   it('C3. scrollToCategory preserves clicked near-bottom category when scrollTop clamps, then resumes tracking on manual scroll', () => {
     const groupedAffixes = ref([{ label: '一般' }, { label: '隱匿' }, { label: '附魔' }]);
-    const expandedCategories = ref(new Set<string>());
-    const expandedKeys = ref(new Set<string>());
     const nav = useFilterNavigation({
       groupedAffixes,
-      expandedCategories,
-      expandedKeys,
       getCategoryLabel: (aff: string) => aff,
     });
 
@@ -346,12 +326,8 @@ describe('useFilterNavigation Composable (Unit Contracts)', () => {
 
   it('C4. handleScroll does not jump to last category when content fits without scrolling', () => {
     const groupedAffixes = ref([{ label: '一般' }, { label: '精髓' }, { label: '附魔' }]);
-    const expandedCategories = ref(new Set<string>());
-    const expandedKeys = ref(new Set<string>());
     const nav = useFilterNavigation({
       groupedAffixes,
-      expandedCategories,
-      expandedKeys,
       getCategoryLabel: (aff: string) => aff,
     });
 
@@ -401,14 +377,10 @@ describe('useFilterNavigation Composable (Unit Contracts)', () => {
 
   it('D. handleScroll bottom: activates the last group label when scrolled to bottom', () => {
     const groupedAffixes = ref([{ label: 'A' }, { label: 'B' }, { label: 'LastGroup' }]);
-    const expandedCategories = ref(new Set<string>());
-    const expandedKeys = ref(new Set<string>());
     const getCategoryLabel = (aff: string) => aff;
 
     const nav = useFilterNavigation({
       groupedAffixes,
-      expandedCategories,
-      expandedKeys,
       getCategoryLabel,
     });
 
@@ -426,14 +398,10 @@ describe('useFilterNavigation Composable (Unit Contracts)', () => {
 
   it('E. handleScroll fallback: defaults to the first category label if no header is <= 50', () => {
     const groupedAffixes = ref([{ label: 'FirstGroup' }, { label: 'SecondGroup' }]);
-    const expandedCategories = ref(new Set<string>());
-    const expandedKeys = ref(new Set<string>());
     const getCategoryLabel = (aff: string) => aff;
 
     const nav = useFilterNavigation({
       groupedAffixes,
-      expandedCategories,
-      expandedKeys,
       getCategoryLabel,
     });
 
@@ -478,14 +446,10 @@ describe('useFilterNavigation Composable (Unit Contracts)', () => {
 
   it('F. active anchor auto-scrolls into view smoothly when currentActiveCategory changes', async () => {
     const groupedAffixes = ref([{ label: 'CatA' }, { label: 'CatB' }]);
-    const expandedCategories = ref(new Set<string>());
-    const expandedKeys = ref(new Set<string>());
     const getCategoryLabel = (aff: string) => aff;
 
     const nav = useFilterNavigation({
       groupedAffixes,
-      expandedCategories,
-      expandedKeys,
       getCategoryLabel,
     });
 
@@ -498,7 +462,7 @@ describe('useFilterNavigation Composable (Unit Contracts)', () => {
 
     nav.navAnchorsRef.value = anchorContainer;
 
-    nav.currentActiveCategory.value = 'CatB';
+    nav.setCurrentActiveCategory('CatB');
     await nextTick();
     await new Promise((r) => setTimeout(r, 60));
 
@@ -510,21 +474,17 @@ describe('useFilterNavigation Composable (Unit Contracts)', () => {
 
   it('G. nav ref null safety: changing currentActiveCategory does not throw if navAnchorsRef is null', async () => {
     const groupedAffixes = ref([{ label: 'CatA' }]);
-    const expandedCategories = ref(new Set<string>());
-    const expandedKeys = ref(new Set<string>());
     const getCategoryLabel = (aff: string) => aff;
 
     const nav = useFilterNavigation({
       groupedAffixes,
-      expandedCategories,
-      expandedKeys,
       getCategoryLabel,
     });
 
     nav.navAnchorsRef.value = null;
 
     expect(() => {
-      nav.currentActiveCategory.value = 'CatA';
+      nav.setCurrentActiveCategory('CatA');
     }).not.toThrow();
 
     await nextTick();
@@ -533,36 +493,32 @@ describe('useFilterNavigation Composable (Unit Contracts)', () => {
 
   it('H. scrollToMod expands target category and target mod key', () => {
     const groupedAffixes = ref([{ label: '一般' }]);
-    const expandedCategories = ref(new Set<string>());
-    const expandedKeys = ref(new Set<string>());
+    const expandedCategories = new Set<string>();
+    const expandedKeys = new Set<string>();
     const getCategoryLabel = (aff: string) => (aff === 'normal' ? '一般' : aff);
 
     const nav = useFilterNavigation({
       groupedAffixes,
-      expandedCategories,
-      expandedKeys,
+      expandCategory: (label) => expandedCategories.add(label),
+      expandMod: (modId) => expandedKeys.add(modId),
       getCategoryLabel,
     });
 
-    expect(expandedCategories.value.has('一般')).toBe(false);
-    expect(expandedKeys.value.has('mod_123')).toBe(false);
+    expect(expandedCategories.has('一般')).toBe(false);
+    expect(expandedKeys.has('mod_123')).toBe(false);
 
     nav.scrollToMod('mod_123', 'normal');
 
-    expect(expandedCategories.value.has('一般')).toBe(true);
-    expect(expandedKeys.value.has('mod_123')).toBe(true);
+    expect(expandedCategories.has('一般')).toBe(true);
+    expect(expandedKeys.has('mod_123')).toBe(true);
   });
 
   it('I. scrollToMod scrolls container to target mod after 50ms', async () => {
     const groupedAffixes = ref([{ label: '一般' }]);
-    const expandedCategories = ref(new Set<string>());
-    const expandedKeys = ref(new Set<string>());
     const getCategoryLabel = (aff: string) => '一般';
 
     const nav = useFilterNavigation({
       groupedAffixes,
-      expandedCategories,
-      expandedKeys,
       getCategoryLabel,
     });
 
@@ -607,23 +563,23 @@ describe('useFilterNavigation Composable (Unit Contracts)', () => {
 
   it('J. existing expanded state is preserved and not cleared when calling scrollToMod', () => {
     const groupedAffixes = ref([{ label: '一般' }]);
-    const expandedCategories = ref(new Set<string>(['既有大類']));
-    const expandedKeys = ref(new Set<string>(['既有詞綴']));
+    const expandedCategories = new Set<string>(['既有大類']);
+    const expandedKeys = new Set<string>(['既有詞綴']);
     const getCategoryLabel = (aff: string) => '一般';
 
     const nav = useFilterNavigation({
       groupedAffixes,
-      expandedCategories,
-      expandedKeys,
+      expandCategory: (label) => expandedCategories.add(label),
+      expandMod: (modId) => expandedKeys.add(modId),
       getCategoryLabel,
     });
 
     nav.scrollToMod('新詞綴', 'normal');
 
-    expect(expandedCategories.value.has('既有大類')).toBe(true);
-    expect(expandedCategories.value.has('一般')).toBe(true);
-    expect(expandedKeys.value.has('既有詞綴')).toBe(true);
-    expect(expandedKeys.value.has('新詞綴')).toBe(true);
+    expect(expandedCategories.has('既有大類')).toBe(true);
+    expect(expandedCategories.has('一般')).toBe(true);
+    expect(expandedKeys.has('既有詞綴')).toBe(true);
+    expect(expandedKeys.has('新詞綴')).toBe(true);
   });
 });
 

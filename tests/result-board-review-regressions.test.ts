@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "https://www.pathofexile.com/trade/search/Covens" }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, h, nextTick, shallowRef } from 'vue';
+import { createApp, h, nextTick } from 'vue';
 import ResultBoardPane from '@/components/sidebar/result-board/ResultBoardPane.vue';
 import ResultBoardSellerRow from '@/components/sidebar/result-board/ResultBoardSellerRow.vue';
 import ResultBoardStashGroup from '@/components/sidebar/result-board/ResultBoardStashGroup.vue';
-import { provideResultBoardContext } from '@/components/sidebar/result-board/result-board-context';
+import { provideStubResultBoardContext } from './helpers/context-stubs';
 import { buildSellerStashSections } from '@/components/sidebar/result-board/stash-section';
 import {
   mountResultBoardQuickFilterHost,
@@ -317,24 +317,9 @@ describe('Result Board code-review regressions', () => {
     document.body.appendChild(container);
     const app = createApp({
       setup() {
-        provideResultBoardContext({
-          rates: shallowRef(undefined),
-          currencies: shallowRef({}),
-          isExpanded: () => false,
-          cardSnapshot: () => undefined,
+        provideStubResultBoardContext({
           stashRegexForEntries: (entries) =>
             buildStashRegex({ picked: entries, others: [], maxLength: 250 }),
-          hideSeller: () => {},
-          travelSeller: () => {},
-          travelEntries: () => {},
-          togglePicked: () => {},
-          toggleGroupPicked: () => {},
-          toggleExpanded: () => {},
-          locate: () => {},
-          travel: () => {},
-          pin: () => {},
-          focusSeller: () => {},
-          openSimilar: () => {},
         });
         return () =>
           h(ResultBoardStashGroup, {
@@ -399,24 +384,9 @@ describe('Result Board code-review regressions', () => {
     document.body.appendChild(container);
     const app = createApp({
       setup() {
-        provideResultBoardContext({
-          rates: shallowRef(undefined),
-          currencies: shallowRef({}),
-          isExpanded: () => false,
-          cardSnapshot: () => undefined,
+        provideStubResultBoardContext({
           stashRegexForEntries: (entries) =>
             buildStashRegex({ picked: entries, others: [], maxLength: 250 }),
-          hideSeller: () => {},
-          travelSeller: () => {},
-          travelEntries: () => {},
-          togglePicked: () => {},
-          toggleGroupPicked: () => {},
-          toggleExpanded: () => {},
-          locate: () => {},
-          travel: () => {},
-          pin: () => {},
-          focusSeller: () => {},
-          openSimilar: () => {},
         });
         return () =>
           h(ResultBoardSellerRow, {
