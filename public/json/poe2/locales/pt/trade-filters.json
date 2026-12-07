@@ -40,8 +40,6 @@
     "int": "Inteligência",
     "lvl": "Nível",
     "map_bonus": "Chance de Queda de Pedras Guia",
-    "map_experience": "Experiência de Pedra-guia",
-    "map_gold": "Ouro de Pedra-guia",
     "map_iir": "R. de I. de Pedra-guia",
     "map_magic_monsters": "Eficiência do Monstro",
     "map_packsize": "Tamanho de Grupo da Pedra-guia",
@@ -233,6 +231,16 @@
       "false": "Não",
       "true": "Sim"
     }
+  },
+  "tips": {
+    "ar": "Inclui o valor base, modificadores locais e qualidade máxima",
+    "block": "Inclui o valor base e modificadores locais",
+    "es": "Inclui o valor base, modificadores locais e qualidade máxima",
+    "ev": "Inclui o valor base, modificadores locais e qualidade máxima",
+    "map_iir": "Raridade de Itens Aumentada",
+    "spirit": "Inclui o valor base, modificadores locais e qualidade máxima",
+    "total_augment_sockets": "Inclui encaixes com Aprimoramentos de Vínculo de Encaixe",
+    "ward": "Inclui o valor base, modificadores locais e qualidade máxima"
   },
   "pseudoStats": {
     "pseudo.pseudo_count_elemental_resistances": "# total de Resistências Elementais",

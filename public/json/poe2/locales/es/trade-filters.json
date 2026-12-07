@@ -40,8 +40,6 @@
     "int": "Inteligencia",
     "lvl": "Nivel",
     "map_bonus": "Probabilidad de caer de piedra guía",
-    "map_experience": "Experiencia de piedras guía",
-    "map_gold": "Oro de piedras guía",
     "map_iir": "ROA de piedras guía",
     "map_magic_monsters": "Efectividad de los monstruos",
     "map_packsize": "Tamaño de paquete de piedras guía",
@@ -233,6 +231,16 @@
       "false": "No",
       "true": "Sí"
     }
+  },
+  "tips": {
+    "ar": "Incluye el valor base, los modificadores locales y la calidad máxima",
+    "block": "Incluye el valor base y los modificadores locales",
+    "es": "Incluye el valor base, los modificadores locales y la calidad máxima",
+    "ev": "Incluye el valor base, los modificadores locales y la calidad máxima",
+    "map_iir": "Rareza de objetos aumentada",
+    "spirit": "Incluye el valor base, los modificadores locales y la calidad máxima",
+    "total_augment_sockets": "Incluye engarces con mejoras vinculadas a engarces",
+    "ward": "Incluye el valor base, los modificadores locales y la calidad máxima"
   },
   "pseudoStats": {
     "pseudo.pseudo_count_elemental_resistances": "# Resistencias Elementales totales",

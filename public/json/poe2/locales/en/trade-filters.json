@@ -40,8 +40,6 @@
     "int": "Intelligence",
     "lvl": "Level",
     "map_bonus": "Waystone Drop Chance",
-    "map_experience": "Waystone Experience",
-    "map_gold": "Waystone Gold",
     "map_iir": "Waystone IIR",
     "map_magic_monsters": "Monster Effectiveness",
     "map_packsize": "Waystone Packsize",
@@ -233,6 +231,16 @@
       "false": "No",
       "true": "Yes"
     }
+  },
+  "tips": {
+    "ar": "Includes base value, local modifiers, and maximum quality",
+    "block": "Includes base value and local modifiers",
+    "es": "Includes base value, local modifiers, and maximum quality",
+    "ev": "Includes base value, local modifiers, and maximum quality",
+    "map_iir": "Increased Item Rarity",
+    "spirit": "Includes base value, local modifiers, and maximum quality",
+    "total_augment_sockets": "Includes sockets with Socket-Bound Augments",
+    "ward": "Includes base value, local modifiers, and maximum quality"
   },
   "pseudoStats": {
     "pseudo.pseudo_count_elemental_resistances": "# total Elemental Resistances",

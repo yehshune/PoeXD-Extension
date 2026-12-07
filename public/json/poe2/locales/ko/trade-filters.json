@@ -40,8 +40,6 @@
     "int": "지능",
     "lvl": "레벨",
     "map_bonus": "경로석 출현 확률",
-    "map_experience": "경로석 경험치",
-    "map_gold": "경로석 금",
     "map_iir": "경로석 IIR",
     "map_magic_monsters": "몬스터 효율",
     "map_packsize": "경로석 무리 규모",
@@ -233,6 +231,16 @@
       "false": "아니요",
       "true": "예"
     }
+  },
+  "tips": {
+    "ar": "기본 수치, 특정 속성 부여, 최대 퀄리티를 포함합니다.",
+    "block": "기본 수치, 특정 속성 부여를 포함합니다.",
+    "es": "기본 수치, 특정 속성 부여, 최대 퀄리티를 포함합니다.",
+    "ev": "기본 수치, 특정 속성 부여, 최대 퀄리티를 포함합니다.",
+    "map_iir": "아이템 희귀도 증가",
+    "spirit": "기본 수치, 특정 속성 부여, 최대 퀄리티를 포함합니다.",
+    "total_augment_sockets": "홈 귀속 증강물이 있는 홈 포함",
+    "ward": "기본 수치, 특정 속성 부여, 최대 퀄리티를 포함합니다."
   },
   "pseudoStats": {
     "pseudo.pseudo_count_elemental_resistances": "총 원소 저항력 #",

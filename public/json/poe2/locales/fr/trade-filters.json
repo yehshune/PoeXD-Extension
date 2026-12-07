@@ -40,8 +40,6 @@
     "int": "Intelligence",
     "lvl": "Niveau",
     "map_bonus": "Chances de cession de Pierre de téléportation",
-    "map_experience": "Expérience de Pierre de téléportation",
-    "map_gold": "Or de Pierre de téléportation",
     "map_iir": "IIR de Pierre de téléportation",
     "map_magic_monsters": "Efficacité des Monstres",
     "map_packsize": "Taille des groupes de Pierre de téléportation",
@@ -233,6 +231,16 @@
       "false": "Non",
       "true": "Oui"
     }
+  },
+  "tips": {
+    "ar": "Comporte la valeur de base, les modificateurs locaux et la qualité maximale",
+    "block": "Comporte la valeur de base et les modificateurs locaux",
+    "es": "Comporte la valeur de base, les modificateurs locaux et la qualité maximale",
+    "ev": "Comporte la valeur de base, les modificateurs locaux et la qualité maximale",
+    "map_iir": "Augmentation de Rareté des objets",
+    "spirit": "Comporte la valeur de base, les modificateurs locaux et la qualité maximale",
+    "total_augment_sockets": "Inclut les châsses disposant d'Augmentations Liées à une Châsse",
+    "ward": "Comporte la valeur de base, les modificateurs locaux et la qualité maximale"
   },
   "pseudoStats": {
     "pseudo.pseudo_count_elemental_resistances": "# Résistances élémentaires au total",

@@ -40,8 +40,6 @@
     "int": "Intelligenz",
     "lvl": "Stufe",
     "map_bonus": "Chance auf fallen gelassene Wegsteine",
-    "map_experience": "Wegstein: Erfahrung",
-    "map_gold": "Wegstein: Gold",
     "map_iir": "Wegstein: Erh. Gegenstandsseltenheit",
     "map_magic_monsters": "Monster-Schlagkraft",
     "map_packsize": "Wegstein: Gruppengröße",
@@ -233,6 +231,16 @@
       "false": "Nein",
       "true": "Ja"
     }
+  },
+  "tips": {
+    "ar": "Beinhaltet Basiswert, lokale Modifikatoren und maximale Qualität",
+    "block": "Beinhaltet Basiswert und lokale Modifikatoren",
+    "es": "Beinhaltet Basiswert, lokale Modifikatoren und maximale Qualität",
+    "ev": "Beinhaltet Basiswert, lokale Modifikatoren und maximale Qualität",
+    "map_iir": "Erhöhte Gegenstandsseltenheit",
+    "spirit": "Beinhaltet Basiswert, lokale Modifikatoren und maximale Qualität",
+    "total_augment_sockets": "Beinhaltet Fassungen mit fassungsgebundenen Augmentationen",
+    "ward": "Beinhaltet Basiswert, lokale Modifikatoren und maximale Qualität"
   },
   "pseudoStats": {
     "pseudo.pseudo_count_elemental_resistances": "# gesamte Elementarwiderstände",

@@ -230,6 +230,16 @@
       "true": "是"
     }
   },
+  "tips": {
+    "ar": "包括基础数值、本地词缀、最大品质",
+    "block": "包括基础数值和本地词缀",
+    "es": "包括基础数值、本地词缀、最大品质",
+    "ev": "包括基础数值、本地词缀、最大品质",
+    "map_iir": "物品稀有度增加",
+    "spirit": "包括基础数值、本地词缀、最大品质",
+    "total_augment_sockets": "包含装有插槽绑定增幅器的插槽",
+    "ward": "包括基础数值、本地词缀、最大品质"
+  },
   "pseudoStats": {
     "pseudo.pseudo_count_elemental_resistances": "+#% 总元素抗性",
     "pseudo.pseudo_count_resistances": "# 抗性个数",
