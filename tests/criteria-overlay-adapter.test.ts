@@ -6,10 +6,6 @@ import {
   executeCriteriaOverlayOps,
   readCriteriaOverlaySnapshot,
 } from '@/entrypoints/main-world/main-world-search-form';
-import {
-  getTradeRootComponent,
-  resolveTradeRootLoaded,
-} from '@/entrypoints/main-world/poe-runtime-reader';
 import { requestMainWorld } from '@/utils/cross-world-rpc';
 import type { CriteriaOverlayOp } from '@/utils/criteria-overlay';
 import { setupTestMainWorldBridge } from './helpers/main-world-bridge-harness';
@@ -364,8 +360,7 @@ describe('initCriteriaOverlayAdapter', () => {
 
     afterEach(() => errorSpy.mockRestore());
 
-    it('finds nested Trade root component and uses its updateUrl() when deferred loaded is resolved', async () => {
-      expect(getTradeRootComponent()).toBe(nestedRoot);
+    it('uses nested Trade root updateUrl() when deferred loaded is resolved', async () => {
       const outcome = await requestMainWorld('criteria-overlay.sync', undefined);
       expect(nestedRoot.updateUrl).toHaveBeenCalledOnce();
       expect(nestedRoot.save).not.toHaveBeenCalled();
@@ -403,12 +398,21 @@ describe('initCriteriaOverlayAdapter', () => {
       });
     });
 
-    it('resolves both boolean and deferred loaded shapes cleanly', () => {
-      expect(resolveTradeRootLoaded(true)).toBe(true);
-      expect(resolveTradeRootLoaded(false)).toBe(false);
-      expect(resolveTradeRootLoaded({ state: 'resolved' })).toBe(true);
-      expect(resolveTradeRootLoaded({ state: 'pending' })).toBe(false);
-      expect(resolveTradeRootLoaded(undefined)).toBeNull();
+    it('reports rootFound: false when only the poe-next App shell is mounted without a Trade child', async () => {
+      const el = document.querySelector('#trade') as any;
+      el.__vue_app__._container._vnode.component.subTree = { children: [] };
+      const outcome = await requestMainWorld('criteria-overlay.sync', undefined);
+      expect(outcome).toMatchObject({
+        ok: false,
+        code: 'TRADE_ROOT_NOT_FOUND',
+        error: 'TRADE_ROOT_NOT_FOUND',
+        diagnostics: {
+          storeFound: true,
+          rootFound: false,
+          hasUpdateUrl: false,
+          hasSave: false,
+        },
+      });
     });
   });
 });

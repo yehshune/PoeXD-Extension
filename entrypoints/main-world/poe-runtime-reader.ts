@@ -78,24 +78,44 @@ interface Vue3ComponentLike {
 }
 
 const TRADE_ROOT_SEARCH_MAX_DEPTH = 6;
+const FULL_TRADE_ROOT_SCORE = 4;
 
-function hasTradeRootMethods(candidate: unknown): candidate is HostTradeRoot {
-  if (!candidate || typeof candidate !== 'object') return false;
+/**
+ * 評分候選 proxy 是否為官方 Trade 主元件：
+ * 至少須具備 `save`／`updateUrl`／`setPropertyFilterGroupDisabled` 之一（否則為 0 分）；
+ * 同時具備三者與有效 `loaded` 時為滿分 4，避免較淺層僅含泛型 `save()` 的元件遮蔽真正的 Trade 主元件。
+ */
+function scoreTradeRootProxy(candidate: unknown): number {
+  if (!candidate || typeof candidate !== 'object') return 0;
   const record = candidate as HostTradeRoot;
-  return (
-    typeof record.save === 'function' ||
-    typeof record.updateUrl === 'function' ||
-    typeof record.setPropertyFilterGroupDisabled === 'function'
-  );
+  let methodScore = 0;
+  if (typeof record.save === 'function') methodScore += 1;
+  if (typeof record.updateUrl === 'function') methodScore += 1;
+  if (typeof record.setPropertyFilterGroupDisabled === 'function') methodScore += 1;
+  if (methodScore === 0) return 0;
+  return methodScore + (resolveTradeRootLoaded(record.loaded) !== null ? 1 : 0);
 }
 
 /**
- * 在 Vue 3 元件子樹中廣度優先尋找帶有 Trade 主操作方法的元件 proxy：
- * - 舊版 Vue 3：第 0 層根元件本身即具備 `save`／`updateUrl`／`setPropertyFilterGroupDisabled`。
+ * 在 Vue 3 元件子樹中廣度優先尋找最符合官方 Trade 主操作介面的元件 proxy：
+ * - 舊版 Vue 3：第 0 層根元件本身即具備完整介面。
  * - 新版 `poe-next`：第 0 層為 `App` 外殼，實際 Trade 主元件位在子樹第 2 層。
  */
 function findNestedTradeRootProxy(rootComponent: Vue3ComponentLike): HostTradeRoot | null {
-  if (hasTradeRootMethods(rootComponent.proxy)) return rootComponent.proxy;
+  let bestProxy: HostTradeRoot | null = null;
+  let bestScore = 0;
+
+  const consider = (candidate: unknown): boolean => {
+    const score = scoreTradeRootProxy(candidate);
+    if (score > bestScore) {
+      bestScore = score;
+      bestProxy = candidate as HostTradeRoot;
+    }
+    return bestScore === FULL_TRADE_ROOT_SCORE;
+  };
+
+  if (consider(rootComponent.proxy)) return bestProxy;
+
   const visited = new Set<unknown>();
   const queue: Array<{ node: unknown; depth: number }> = [
     { node: rootComponent.subTree, depth: 1 },
@@ -114,9 +134,7 @@ function findNestedTradeRootProxy(rootComponent: Vue3ComponentLike): HostTradeRo
     const vnode = node as Vue3VNodeLike;
     if (vnode.component && !visited.has(vnode.component)) {
       visited.add(vnode.component);
-      if (hasTradeRootMethods(vnode.component.proxy)) {
-        return vnode.component.proxy;
-      }
+      if (consider(vnode.component.proxy)) return bestProxy;
       if (vnode.component.subTree) {
         queue.push({ node: vnode.component.subTree, depth: depth + 1 });
       }
@@ -135,30 +153,37 @@ function findNestedTradeRootProxy(rootComponent: Vue3ComponentLike): HostTradeRo
       }
     }
   }
-  return null;
+  return bestProxy;
+}
+
+type TradeHostElement = Element & { __vue__?: unknown; __vue_app__?: any; _vnode?: any };
+
+function getVue3RootComponent(el: TradeHostElement | null): Vue3ComponentLike | undefined {
+  if (!el) return undefined;
+  const app = el.__vue_app__;
+  return (app?._container?._vnode?.component ?? el._vnode?.component ?? app?._instance) as
+    | Vue3ComponentLike
+    | undefined;
 }
 
 /**
  * 取得官方 Trade 主元件 proxy：
- * - 優先在 `#trade` 的 Vue 3 元件樹尋找具備 `save`／`updateUrl`／`setPropertyFilterGroupDisabled` 的元件（相容 `poe-next` 外層 `App` 包裝）；
- * - 找不到時退回第 0 層根元件 proxy 或 Vue 2 `#trade.__vue__`。找不到 `#trade` 時回傳 null。
+ * - 優先在 `#trade` 的 Vue 3 元件樹尋找具備 `save`／`updateUrl`／`setPropertyFilterGroupDisabled` 的最佳匹配元件（相容 `poe-next` 外層 `App` 包裝）；
+ * - 若為 Vue 2 且 `#trade.__vue__` 具備 Trade 主方法則回傳之；否則回傳 null（避免外層 `App` 空殼誤報為已找到）。
  */
 export function getTradeRootComponent(): HostTradeRoot | null {
   if (typeof document === 'undefined') return null;
-  const el = document.querySelector('#trade') as
-    | (Element & { __vue__?: unknown; __vue_app__?: any; _vnode?: any })
-    | null;
+  const el = document.querySelector('#trade') as TradeHostElement | null;
   if (!el) return null;
-  const app = el.__vue_app__;
-  const component = (app?._container?._vnode?.component ??
-    el._vnode?.component ??
-    app?._instance) as Vue3ComponentLike | undefined;
+  const component = getVue3RootComponent(el);
   if (component) {
     const matched = findNestedTradeRootProxy(component);
     if (matched) return matched;
   }
-  const root = component?.proxy ?? el.__vue__;
-  return root && typeof root === 'object' ? (root as HostTradeRoot) : null;
+  if (scoreTradeRootProxy(el.__vue__) > 0) {
+    return el.__vue__ as HostTradeRoot;
+  }
+  return null;
 }
 
 /** 讀取官方已知 stat id 清單；無法取得時回傳 null。 */
@@ -244,9 +269,11 @@ function findTradeStaticData(): HostStaticData | undefined {
   }
 
   if (!staticData) {
-    // 舊版 Vue 3：靜態資料掛在根元件 proxy 上
-    const root = getTradeRootComponent() as HostVueInstance | null;
-    staticData = root?.static_ || root?.static;
+    // 舊版 Vue 3：靜態資料掛在 Trade 元件或第 0 層根元件 proxy 上
+    const tradeRoot = getTradeRootComponent() as HostVueInstance | null;
+    const rawRoot = getVue3RootComponent(tradeEl as TradeHostElement | null)
+      ?.proxy as HostVueInstance | null;
+    staticData = tradeRoot?.static_ || tradeRoot?.static || rawRoot?.static_ || rawRoot?.static;
   }
   return staticData;
 }

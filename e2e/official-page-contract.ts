@@ -374,24 +374,24 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
     const tradeHost = document.querySelector('#trade') as VueHost | null;
     const staticProvides = tradeHost?.__vue_app__?._context?.provides?.static_;
     const staticProxy = tradeHost?._vnode?.component?.proxy?.static_;
-    const staticObj = (
-      staticProvides && typeof staticProvides === 'object'
-        ? staticProvides
-        : staticProxy && typeof staticProxy === 'object'
-          ? staticProxy
-          : null
-    ) as Record<string, unknown> | null;
-    const staticSource =
-      staticProvides && typeof staticProvides === 'object'
-        ? '#trade.__vue_app__._context.provides.static_'
-        : staticProxy && typeof staticProxy === 'object'
-          ? '#trade._vnode.component.proxy.static_'
-          : '';
+    let staticObj: Record<string, unknown> | null = null;
+    let staticSource = '';
+    if (staticProvides && typeof staticProvides === 'object') {
+      staticObj = staticProvides as Record<string, unknown>;
+      staticSource = '#trade.__vue_app__._context.provides.static_';
+    } else if (staticProxy && typeof staticProxy === 'object') {
+      staticObj = staticProxy as Record<string, unknown>;
+      staticSource = '#trade._vnode.component.proxy.static_';
+    }
     const missingStaticFields: string[] = [];
     if (staticObj) {
       if (!Array.isArray(staticObj.propertyFilters)) missingStaticFields.push('propertyFilters');
       if (!Array.isArray(staticObj.knownStats)) missingStaticFields.push('knownStats');
-      if (!staticObj.knownStatsFlat || typeof staticObj.knownStatsFlat !== 'object') {
+      if (
+        !staticObj.knownStatsFlat ||
+        typeof staticObj.knownStatsFlat !== 'object' ||
+        Array.isArray(staticObj.knownStatsFlat)
+      ) {
         missingStaticFields.push('knownStatsFlat');
       }
     }
@@ -405,71 +405,79 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
           : `${staticSource} 缺少 ${missingStaticFields.join(', ')}`,
     });
 
-    // 與 poe-runtime-reader 的 getTradeRootComponent 相同：廣度優先尋找含 Trade 操作方法的元件 proxy
+    // 與 poe-runtime-reader.ts（TRADE_ROOT_SEARCH_MAX_DEPTH = 6）對齊：
+    // inspectOfficialPage 須自給自足以供 page.evaluate 序列化，故於此內聯相同的評分式廣度搜尋
     const rootComp =
       tradeHost?.__vue_app__?._container?._vnode?.component ??
       tradeHost?._vnode?.component ??
       tradeHost?.__vue_app__?._instance;
-    const hasTradeApi = (p: unknown): p is Record<string, unknown> =>
-      Boolean(p && typeof p === 'object') &&
-      (typeof (p as Record<string, unknown>).save === 'function' ||
-        typeof (p as Record<string, unknown>).updateUrl === 'function' ||
-        typeof (p as Record<string, unknown>).setPropertyFilterGroupDisabled === 'function');
-    let tradeRootProxy: Record<string, unknown> | null = null;
-    let tradeRootDepth = -1;
-    if (rootComp) {
-      if (hasTradeApi(rootComp.proxy)) {
-        tradeRootProxy = rootComp.proxy;
-        tradeRootDepth = 0;
-      } else {
-        const visited = new Set<unknown>();
-        const queue: Array<{ node: unknown; depth: number }> = [
-          { node: rootComp.subTree, depth: 1 },
-        ];
-        while (queue.length > 0 && !tradeRootProxy) {
-          const { node, depth } = queue.shift()!;
-          if (!node || typeof node !== 'object' || depth > 6 || visited.has(node)) continue;
-          visited.add(node);
-          const vnode = node as Vue3VNode;
-          if (vnode.component && !visited.has(vnode.component)) {
-            visited.add(vnode.component);
-            if (hasTradeApi(vnode.component.proxy)) {
-              tradeRootProxy = vnode.component.proxy;
-              tradeRootDepth = depth;
-              break;
-            }
-            if (vnode.component.subTree) {
-              queue.push({ node: vnode.component.subTree, depth: depth + 1 });
-            }
+    const isValidLoaded = (value: unknown): boolean =>
+      typeof value === 'boolean' ||
+      (Boolean(value) &&
+        typeof value === 'object' &&
+        typeof (value as { state?: unknown }).state === 'string');
+    const scoreTradeProxy = (p: unknown): number => {
+      if (!p || typeof p !== 'object') return 0;
+      const rec = p as Record<string, unknown>;
+      let methods = 0;
+      if (typeof rec.save === 'function') methods += 1;
+      if (typeof rec.updateUrl === 'function') methods += 1;
+      if (typeof rec.setPropertyFilterGroupDisabled === 'function') methods += 1;
+      if (methods === 0) return 0;
+      return methods + (isValidLoaded(rec.loaded) ? 1 : 0);
+    };
+    const bestTradeRoot: {
+      proxy: Record<string, unknown> | null;
+      depth: number;
+      score: number;
+    } = { proxy: null, depth: -1, score: 0 };
+    const considerTradeProxy = (proxy: unknown, depth: number): boolean => {
+      const score = scoreTradeProxy(proxy);
+      if (score > bestTradeRoot.score) {
+        bestTradeRoot.score = score;
+        bestTradeRoot.proxy = proxy as Record<string, unknown>;
+        bestTradeRoot.depth = depth;
+      }
+      return bestTradeRoot.score === 4;
+    };
+    if (rootComp && !considerTradeProxy(rootComp.proxy, 0)) {
+      const visited = new Set<unknown>();
+      const queue: Array<{ node: unknown; depth: number }> = [{ node: rootComp.subTree, depth: 1 }];
+      while (queue.length > 0) {
+        const { node, depth } = queue.shift()!;
+        if (!node || typeof node !== 'object' || depth > 6 || visited.has(node)) continue;
+        visited.add(node);
+        const vnode = node as Vue3VNode;
+        if (vnode.component && !visited.has(vnode.component)) {
+          visited.add(vnode.component);
+          if (considerTradeProxy(vnode.component.proxy, depth)) break;
+          if (vnode.component.subTree) {
+            queue.push({ node: vnode.component.subTree, depth: depth + 1 });
           }
-          if (vnode.suspense?.activeBranch) {
-            queue.push({ node: vnode.suspense.activeBranch, depth: depth + 1 });
-          }
-          if (vnode.ssContent) {
-            queue.push({ node: vnode.ssContent, depth: depth + 1 });
-          }
-          if (Array.isArray(vnode.children)) {
-            for (const child of vnode.children) {
-              if (child && typeof child === 'object') {
-                queue.push({ node: child, depth: depth + 1 });
-              }
+        }
+        if (vnode.suspense?.activeBranch) {
+          queue.push({ node: vnode.suspense.activeBranch, depth: depth + 1 });
+        }
+        if (vnode.ssContent) {
+          queue.push({ node: vnode.ssContent, depth: depth + 1 });
+        }
+        if (Array.isArray(vnode.children)) {
+          for (const child of vnode.children) {
+            if (child && typeof child === 'object') {
+              queue.push({ node: child, depth: depth + 1 });
             }
           }
         }
       }
     }
+    const tradeRootProxy = bestTradeRoot.proxy;
+    const tradeRootDepth = bestTradeRoot.depth;
     const missingRootApi: string[] = [];
     if (tradeRootProxy) {
       for (const method of ['save', 'updateUrl', 'setPropertyFilterGroupDisabled']) {
         if (typeof tradeRootProxy[method] !== 'function') missingRootApi.push(method);
       }
-      const loadedVal = tradeRootProxy.loaded;
-      const validLoaded =
-        typeof loadedVal === 'boolean' ||
-        (Boolean(loadedVal) &&
-          typeof loadedVal === 'object' &&
-          typeof (loadedVal as { state?: unknown }).state === 'string');
-      if (!validLoaded) missingRootApi.push('loaded');
+      if (!isValidLoaded(tradeRootProxy.loaded)) missingRootApi.push('loaded');
     }
     results.push({
       id: 'trade-root',

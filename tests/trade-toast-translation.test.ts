@@ -154,7 +154,7 @@ describe('trade-toast-translation', () => {
       // poe-next 先將空匿名包裝 div 掛到 body，再非同步於其內掛載 .toast-container
       const wrapper = document.createElement('div');
       document.body.appendChild(wrapper);
-      await vi.waitFor(() => expect(wrapper.isConnected).toBe(true));
+      await new Promise<void>((r) => queueMicrotask(r));
 
       const container = document.createElement('div');
       container.className = 'toast-container toast-top-right';
@@ -177,6 +177,38 @@ describe('trade-toast-translation', () => {
       container.appendChild(detached);
       await new Promise<void>((r) => queueMicrotask(r));
       expect(detached.textContent).toBe('Item no longer available');
+    } finally {
+      stop();
+    }
+  });
+
+  it('observes .toast-container mounted later inside a pre-existing anonymous body > div wrapper', async () => {
+    const trade = document.createElement('div');
+    trade.id = 'trade';
+    document.body.appendChild(trade);
+
+    // 啟動前即已存在的空匿名 body > div（例如 poe-next ToastContainer 尚未插入子容器）
+    const wrapper = document.createElement('div');
+    document.body.appendChild(wrapper);
+
+    const stop = observeOfficialTradeToasts(document, {
+      locale: 'zh-TW',
+      ui: { 'Item no longer available': '物品不存在' },
+    });
+
+    try {
+      const container = document.createElement('div');
+      container.className = 'toast-container toast-bottom-center';
+      wrapper.appendChild(container);
+
+      const msg = document.createElement('div');
+      msg.className = 'toast-message';
+      msg.textContent = 'Item no longer available';
+      container.appendChild(msg);
+
+      await vi.waitFor(() => {
+        expect(msg.textContent).toBe('物品不存在');
+      });
     } finally {
       stop();
     }

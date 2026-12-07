@@ -3,8 +3,10 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MainWorldBridge } from '@/entrypoints/main-world/bridge-bootstrap';
 import {
+  getTradeRootComponent,
   initPoeRuntimeReader,
   resetLiveTradeDataSentForTests,
+  resolveTradeRootLoaded,
   sendLiveTradeData,
 } from '@/entrypoints/main-world/poe-runtime-reader';
 import { parsePoeLiveTradeData, serializePoeLiveTradeData } from '@/utils/event-contracts';
@@ -269,5 +271,77 @@ describe('trade-label-resolver 的頁面即時資料', () => {
     setLiveTradeData('poe1', { pageLocale: 'zh-TW', filters: null, statLabels: null });
     expect(first?.pageLocale).toBe('en');
     expect(getUsableLiveTradeData('poe1', 'zh-TW', 'pathofexile.tw')?.pageLocale).toBe('zh-TW');
+  });
+});
+
+describe('poe-runtime-reader（getTradeRootComponent & resolveTradeRootLoaded）', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('在 poe-next 元件樹中優先匹配最完整的 Trade 主元件，不被較淺層僅有 save() 的元件遮蔽', () => {
+    const shallowPanel = { save: vi.fn() };
+    const realTradeRoot = {
+      save: vi.fn(),
+      updateUrl: vi.fn(),
+      setPropertyFilterGroupDisabled: vi.fn(),
+      loaded: { state: 'resolved' },
+    };
+    const tradeEl = document.createElement('div');
+    tradeEl.id = 'trade';
+    (tradeEl as any).__vue_app__ = {
+      _container: {
+        _vnode: {
+          component: {
+            proxy: { translate: vi.fn() },
+            subTree: {
+              children: [
+                {
+                  component: {
+                    proxy: shallowPanel,
+                    subTree: {
+                      children: [{ component: { proxy: realTradeRoot } }],
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+    document.body.appendChild(tradeEl);
+
+    expect(getTradeRootComponent()).toBe(realTradeRoot);
+  });
+
+  it('僅掛載外層 poe-next App 空殼而尚未掛載 Trade 子元件時回傳 null', () => {
+    const tradeEl = document.createElement('div');
+    tradeEl.id = 'trade';
+    (tradeEl as any).__vue_app__ = {
+      _container: {
+        _vnode: {
+          component: {
+            proxy: { translate: vi.fn(), apiUrl: vi.fn() },
+            subTree: { children: [] },
+          },
+        },
+      },
+    };
+    document.body.appendChild(tradeEl);
+
+    expect(getTradeRootComponent()).toBeNull();
+  });
+
+  it('同時解析舊版 boolean 與新版 poe-next Deferred loaded 狀態', () => {
+    expect(resolveTradeRootLoaded(true)).toBe(true);
+    expect(resolveTradeRootLoaded(false)).toBe(false);
+    expect(resolveTradeRootLoaded({ state: 'resolved' })).toBe(true);
+    expect(resolveTradeRootLoaded({ state: 'pending' })).toBe(false);
+    expect(resolveTradeRootLoaded(undefined)).toBeNull();
   });
 });
