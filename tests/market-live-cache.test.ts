@@ -290,6 +290,7 @@ describe('MarketLiveCache', () => {
           groups: { type_filters: '新群組', map_filters: '地圖篩選' },
           fields: { map_bonus: '輿圖掉落' },
           options: { category: { weapon: '新武器' } },
+          tips: { ar: '新護甲提示', map_iir: '物品稀有度增加' },
         },
         tradeItems: {
           discEntries: { mercenary_warrant: { Crit1HShadowPhysSpell: '傭兵委任狀（刃法師）' } },
@@ -304,6 +305,7 @@ describe('MarketLiveCache', () => {
           groups: { type_filters: '舊群組', keep_group: '保留群組' },
           fields: { category: '舊欄位' },
           options: { category: { weapon: '武器', gem: '寶石' } },
+          tips: { ar: '舊護甲提示', block: '包含基礎值和區域詞綴' },
         },
         items: { 'gold ring': '金光戒指' },
         tradeItems: {
@@ -323,6 +325,11 @@ describe('MarketLiveCache', () => {
       map_filters: '地圖篩選',
     });
     expect(merged.filters?.options.category).toEqual({ weapon: '新武器', gem: '寶石' });
+    expect(merged.filters?.tips).toEqual({
+      ar: '新護甲提示',
+      block: '包含基礎值和區域詞綴',
+      map_iir: '物品稀有度增加',
+    });
     expect(merged.items).toEqual({ 'gold ring': '金光戒指' });
     expect(merged.tradeItems?.discEntries).toEqual({
       mercenary_warrant: { Crit1HShadowPhysSpell: '傭兵委任狀（刃法師）' },

@@ -284,7 +284,8 @@ function parseValidDataCache(
     isRecord(value.filters) &&
     isStringMap(value.filters.groups) &&
     isStringMap(value.filters.fields) &&
-    isNestedStringMap(value.filters.options)
+    isNestedStringMap(value.filters.options) &&
+    (value.filters.tips === undefined || isStringMap(value.filters.tips))
   ) {
     out.filters = value.filters as NonNullable<MarketTradeDictionary['filters']>;
   }
@@ -623,6 +624,7 @@ export function createMarketLiveCache(options: MarketLiveCacheOptions = {}): Mar
           groups: { ...base.groups, ...overlay.groups },
           fields: { ...base.fields, ...overlay.fields },
           options: mergeNestedMaps(base.options, overlay.options),
+          ...(base.tips || overlay.tips ? { tips: { ...base.tips, ...overlay.tips } } : {}),
         })),
         items: bundled.items,
         tradeItems: mergeSection(bundled.tradeItems, live.tradeItems, (base, overlay) => ({

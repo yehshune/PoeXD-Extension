@@ -21,7 +21,7 @@ export interface MarketTradeDictionary {
     options: NestedTextMap;
   };
   static?: { labels: TextMap; entries: NestedTextMap };
-  filters?: { groups: TextMap; fields: TextMap; options: NestedTextMap };
+  filters?: { groups: TextMap; fields: TextMap; options: NestedTextMap; tips?: TextMap };
   /** 英文物品名（小寫）→ 譯名 */
   items?: TextMap;
   /** 官方 /data/items 中以固定代碼為 type 的 disc 條目，與 legacy 等 disc 後綴 */
@@ -164,8 +164,16 @@ function localizeFilters(
   dict: NonNullable<MarketTradeDictionary['filters']>,
   ui: TextMap | undefined,
 ) {
-  const withText = (target: Json, key: 'title' | 'text', translated: string | undefined) =>
+  const withText = (target: Json, key: 'title' | 'text' | 'tip', translated: string | undefined) =>
     key in target ? { ...target, [key]: combine(translated, target[key], false) } : target;
+  const withInputPlaceholder = (target: Json) => {
+    if (!isRecord(target.input) || typeof target.input.placeholder !== 'string') return target;
+    const translated = pick(ui, target.input.placeholder);
+    const next = combine(translated, target.input.placeholder, false);
+    return next === target.input.placeholder
+      ? target
+      : { ...target, input: { ...target.input, placeholder: next } };
+  };
   return {
     ...data,
     result: data.result.map((group) => {
@@ -176,10 +184,12 @@ function localizeFilters(
         filters: group.filters.map((filter: Json) => {
           if (!isRecord(filter)) return filter;
           const labelled = withText(filter, 'text', pick(dict.fields, filter.id));
+          const tipped = withText(labelled, 'tip', pick(dict.tips, filter.id));
+          const withPlaceholder = withInputPlaceholder(tipped);
           const filterId = typeof filter.id === 'string' ? filter.id : undefined;
           const options = filterId ? dict.options[filterId] : undefined;
           return localizeOptions(
-            labelled,
+            withPlaceholder,
             options,
             ui,
             filterId ? FILTER_NULL_OPTION_KEYS[filterId] : undefined,

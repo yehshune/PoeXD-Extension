@@ -17,6 +17,7 @@ import {
   localizeTradeData,
   type TradeDataKind,
 } from './market-translation-data';
+import { installLocaleContextBridge } from './market-translation-locale-context';
 import {
   createRequestMessage,
   isMarketTranslationMessage,
@@ -64,11 +65,12 @@ async function localizeResponse(
   kind: TradeDataKind,
   payload: MarketTranslationPayload | null,
   loadItems?: () => Promise<unknown>,
+  mergedUi?: Record<string, string>,
 ): Promise<Response> {
   if (!payload?.data || !response.ok) return response;
   try {
     const original: unknown = await response.clone().json();
-    const dictionary = { ...payload.data, ui: payload.ui };
+    const dictionary = { ...payload.data, ui: mergedUi ?? payload.ui };
     const options = { bilingual: payload.bilingual };
     let localized = localizeTradeData(kind, original, dictionary, options);
     if (kind === 'filters' && loadItems) {
@@ -130,6 +132,7 @@ export function wrapFetchWithGate(
   win: Window,
   gate: PayloadGate,
   onDataResponse?: (payload: MarketTranslationPayload) => void,
+  getUi?: () => Record<string, string>,
 ): () => void {
   const originalFetch = win.fetch;
   if (typeof originalFetch !== 'function') return () => {};
@@ -155,7 +158,7 @@ export function wrapFetchWithGate(
     if (kind === 'items' && url) {
       const response = await fetchItems(url, () => originalFetch.apply(this, args));
       if (payload) onDataResponse?.(payload);
-      return localizeResponse(response, kind, payload);
+      return localizeResponse(response, kind, payload, undefined, getUi?.());
     }
     const response = await originalFetch.apply(this, args);
     const itemsUrl = kind === 'filters' && url ? url.replace(/\/filters$/, '/items') : null;
@@ -166,7 +169,7 @@ export function wrapFetchWithGate(
           )
       : undefined;
     if (payload) onDataResponse?.(payload);
-    return localizeResponse(response, kind, payload, loadItems);
+    return localizeResponse(response, kind, payload, loadItems, getUi?.());
   };
   win.fetch = gatedFetch as typeof fetch;
   return () => {
@@ -195,6 +198,8 @@ export function applyUiDictionary(win: Window, strings: Record<string, string>):
 interface VNodeLike {
   component?: ComponentInstanceLike | null;
   children?: unknown;
+  ssContent?: VNodeLike | null;
+  suspense?: { activeBranch?: VNodeLike | null } | null;
 }
 
 interface ComponentInstanceLike {
@@ -216,6 +221,8 @@ function visitVNode(vnode: unknown, visited: Set<unknown>): void {
   if (!vnode || typeof vnode !== 'object') return;
   const node = vnode as VNodeLike;
   if (node.component) forceUpdateTree(node.component, visited);
+  if (node.suspense?.activeBranch) visitVNode(node.suspense.activeBranch, visited);
+  if (node.ssContent) visitVNode(node.ssContent, visited);
   if (Array.isArray(node.children)) {
     for (const child of node.children) visitVNode(child, visited);
   }
@@ -226,6 +233,7 @@ interface VueHostLike {
   __vue_app__?: {
     _instance?: ComponentInstanceLike | null;
     _container?: { _vnode?: VNodeLike | null } | null;
+    _context?: { provides?: Record<string, unknown> | null } | null;
   } | null;
 }
 
@@ -236,6 +244,17 @@ function getVueRootInstance(host: VueHostLike): ComponentInstanceLike | null {
     host.__vue_app__?._instance ??
     null
   );
+}
+
+/** 取得 Trade 根元件的 `static_`（相容舊版 `proxy.static_` 與新版 `poe-next` 的 `provides.static_`） */
+function getTradeStaticState(host: VueHostLike): Record<string, unknown> | null {
+  const fromProxy = getVueRootInstance(host)?.proxy?.static_;
+  if (fromProxy && typeof fromProxy === 'object') return fromProxy;
+  const fromProvides = host.__vue_app__?._context?.provides?.static_;
+  if (fromProvides && typeof fromProvides === 'object') {
+    return fromProvides as Record<string, unknown>;
+  }
+  return null;
 }
 
 function translateField(
@@ -270,25 +289,21 @@ function translateArrayField(
 
 function hasMountedTradeStatic(doc: Document): boolean {
   const hosts = Array.from(doc.querySelectorAll('[data-v-app]'));
-  return hosts.some((host) => {
-    const state = getVueRootInstance(host as unknown as VueHostLike)?.proxy?.static_;
-    return Boolean(state && typeof state === 'object');
-  });
+  return hosts.some((host) => getTradeStaticState(host as unknown as VueHostLike) !== null);
 }
 
 /**
- * 官網 bundle 的靜態初始選項（設定頁下拉、以物易物狀態、詞綴群組標題等）在 ES module
- * 頂層就會呼叫 `translate()`，並掛在 Trade 根元件 `proxy.static_` 上。
- * 若快取極快導致模組早於 `window.__` 求值，於此原地回填仍維持英文原鍵的欄位，
- * 讓後續掛載的設定頁與下拉元件直接讀到中文。
+ * 官網 bundle 的靜態初始選項（設定頁下拉、以物易物狀態、詞綴群組標題等）在啟動階段
+ * 就會呼叫 `translate()`，並掛在 Trade 的 `static_`（舊版 `proxy.static_`、新版 `provides.static_`）。
+ * 若模組求值早於字典送達，於此原地回填仍維持英文原鍵的欄位，讓後續掛載的設定頁與下拉元件直接讀到中文。
  */
 export function localizeTradeStoreUi(doc: Document, strings: Record<string, string>): number {
   const hosts = Array.from(doc.querySelectorAll('[data-v-app]'));
   const visited = new Set<object>();
   let updated = 0;
   for (const host of hosts) {
-    const state = getVueRootInstance(host as unknown as VueHostLike)?.proxy?.static_;
-    if (!state || typeof state !== 'object' || visited.has(state)) continue;
+    const state = getTradeStaticState(host as unknown as VueHostLike);
+    if (!state || visited.has(state)) continue;
     visited.add(state);
     try {
       const account = state.account;
@@ -461,8 +476,8 @@ export function startMarketTranslationPage(
     });
     resultsObserver = observer;
   };
-  const ensureTradeStaticUiLocalized = (strings: Record<string, string>) => {
-    if (staticUiChecked) return;
+  const ensureTradeStaticUiLocalized = (strings: Record<string, string>, force = false) => {
+    if (staticUiChecked && !force) return;
     if (hasMountedTradeStatic(win.document)) {
       localizeTradeStoreUi(win.document, strings);
       staticUiChecked = true;
@@ -477,8 +492,7 @@ export function startMarketTranslationPage(
    * 監看這個屬性，掛好後立刻回填 static_。
    *
    * 不呼叫 forceRerenderVueApps：static_ 是 reactive，原地改欄位 Vue 就只會更新讀到它的元件；
-   * 字典通常已在模組求值前寫入 window.__，此時只剩零星欄位要補，剛掛載完整樹重繪
-   * 等於讓官方首屏再渲染一次（實測官方 Vue flush 由 ~110ms 增至 ~380ms）。
+   * 剛掛載完整樹重繪會讓官方首屏再渲染一次（實測官方 Vue flush 由 ~110ms 增至 ~380ms）。
    */
   let pendingStrings: Record<string, string> | null = null;
   const watchTradeMount = (strings: Record<string, string>) => {
@@ -499,32 +513,46 @@ export function startMarketTranslationPage(
     });
     mountObserver = observer;
   };
-  const restoreFetch = wrapFetchWithGate(win, gate, (payload) => {
-    // 官網 #trade 是非同步掛載，可能在 ui/payload 送達後才掛好；
-    // 趁 data API 回應尚未交回 Vue（設定頁與 multiselect 尚未掛載）前補齊 proxy.static_
-    ensureTradeStaticUiLocalized(payload.ui);
+  const applyMergedUiToPage = (forceStatic = false) => {
+    const merged = localeBridge.getMergedUi();
+    applyUiDictionary(win, merged);
+    ensureTradeStaticUiLocalized(merged, forceStatic);
+    ensureResultsAppLocalized(merged);
+    forceRerenderVueApps(win.document);
+  };
+  const localeBridge = installLocaleContextBridge(win, {
+    onCatalogUpdated: () => applyMergedUiToPage(true),
   });
+  const restoreFetch = wrapFetchWithGate(
+    win,
+    gate,
+    () => {
+      // 官網 #trade 是非同步掛載，可能在 ui/payload 送達後才掛好；
+      // 趁 data API 回應尚未交回 Vue（設定頁與 multiselect 尚未掛載）前補齊 static_
+      ensureTradeStaticUiLocalized(localeBridge.getMergedUi());
+    },
+    () => localeBridge.getMergedUi(),
+  );
 
   const receive = (data: unknown) => {
     if (!isMarketTranslationMessage(data)) return;
     const message = data;
     if (message.type === 'request' || gate.settled) return;
     if (message.type === 'ui') {
-      applyUiDictionary(win, message.ui);
-      ensureTradeStaticUiLocalized(message.ui);
-      ensureResultsAppLocalized(message.ui);
-      forceRerenderVueApps(win.document);
+      localeBridge.setUi(message.ui, message.locale);
+      applyMergedUiToPage();
       return;
     }
     if (message.type === 'disabled') {
+      localeBridge.disable();
+      stopMountObserver();
+      stopResultsObserver();
       gate.settle(null);
       return;
     }
-    applyUiDictionary(win, message.payload.ui);
+    localeBridge.setUi(message.payload.ui, message.payload.locale);
     gate.settle(message.payload);
-    ensureTradeStaticUiLocalized(message.payload.ui);
-    ensureResultsAppLocalized(message.payload.ui);
-    forceRerenderVueApps(win.document);
+    applyMergedUiToPage();
   };
 
   const handleMessage = (event: MessageEvent) => {
@@ -547,6 +575,7 @@ export function startMarketTranslationPage(
     win.removeEventListener('message', handleMessage);
     stopMountObserver();
     stopResultsObserver();
+    localeBridge.dispose();
     restoreFetch();
   };
 }

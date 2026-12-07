@@ -94,6 +94,37 @@ describe('loadMarketTradeDictionary', () => {
     expect(dictionary.items).toBeUndefined();
     expect(dictionary.filters?.fields.category).toBe('道具分類');
   });
+
+  it('trade-filters.json 含有效 tips 時予以保留，格式異常時安全忽略', async () => {
+    const withTips = await loadMarketTradeDictionary(
+      loader({
+        ...ASSETS,
+        'json/poe2/locales/zh-TW/trade-filters.json': {
+          groups: { equipment_filters: '裝備篩選器' },
+          fields: { ar: '護甲' },
+          options: {},
+          tips: { ar: '包含基礎值、區域詞綴和最大品質' },
+        },
+      }),
+      { version: 'poe2', locale: 'zh-TW' },
+    );
+    expect(withTips.filters?.tips).toEqual({ ar: '包含基礎值、區域詞綴和最大品質' });
+
+    const withBadTips = await loadMarketTradeDictionary(
+      loader({
+        ...ASSETS,
+        'json/poe2/locales/zh-TW/trade-filters.json': {
+          groups: { equipment_filters: '裝備篩選器' },
+          fields: { ar: '護甲' },
+          options: {},
+          tips: { ar: 123 },
+        },
+      }),
+      { version: 'poe2', locale: 'zh-TW' },
+    );
+    expect(withBadTips.filters?.fields.ar).toBe('護甲');
+    expect(withBadTips.filters?.tips).toBeUndefined();
+  });
 });
 
 describe('loadResultTranslatorData', () => {

@@ -58,6 +58,28 @@ describe('parseLiveTradeFilters', () => {
     expect(result!.options).toEqual(entry.bundled.options);
   });
 
+  it('有 filter.tip 時一併收錄至 tips，且異常或過長的 tip 會安全略過而不影響整份解析', () => {
+    const result = parseLiveTradeFilters(
+      makeFilters([
+        { id: 'ar', text: '護甲', tip: '包含基礎值、區域詞綴和最大品質' },
+        { id: 'map_iir', text: '換界石物品稀有度', tip: '物品稀有度增加' },
+        { id: 'bad_tip', text: '非字串提示', tip: 42 },
+        {
+          id: 'long_tip',
+          text: '過長提示',
+          tip: 'x'.repeat(LIVE_TRADE_DATA_LIMITS.maxTextLength + 1),
+        },
+      ]),
+    );
+    expect(result).not.toBeNull();
+    expect(result!.fields.ar).toBe('護甲');
+    expect(result!.fields.bad_tip).toBe('非字串提示');
+    expect(result!.tips).toEqual({
+      ar: '包含基礎值、區域詞綴和最大品質',
+      map_iir: '物品稀有度增加',
+    });
+  });
+
   it('只在沒有明確選項時把 sale_type 的 null 選項對應到 priced', () => {
     const implicit = parseLiveTradeFilters(
       makeFilters([

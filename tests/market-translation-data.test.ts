@@ -259,6 +259,55 @@ describe('localizeTradeData（data API 改寫）', () => {
     ]);
   });
 
+  it('filters：有 tips 字典與 ui 字典時一併改寫 filter.tip 與 input.placeholder，缺鍵保留原文', () => {
+    const dict: MarketTradeDictionary = {
+      filters: {
+        groups: { equipment_filters: '裝備篩選器', trade_filters: '交易過濾' },
+        fields: { ar: '護甲', ev: '閃避', account: '賣家帳號' },
+        options: {},
+        tips: { ar: '包含基礎值、區域詞綴和最大品質' },
+      },
+      ui: { 'Enter account name...': '輸入帳號名稱...' },
+    };
+    const response = {
+      result: [
+        {
+          id: 'equipment_filters',
+          title: 'Equipment Filters',
+          filters: [
+            {
+              id: 'ar',
+              text: 'Armour',
+              tip: 'Includes base value, local modifiers, and maximum quality',
+            },
+            {
+              id: 'ev',
+              text: 'Evasion',
+              tip: 'Includes base value, local modifiers, and maximum quality',
+            },
+          ],
+        },
+        {
+          id: 'trade_filters',
+          title: 'Trade Filters',
+          filters: [
+            {
+              id: 'account',
+              text: 'Seller Account',
+              input: { placeholder: 'Enter account name...' },
+            },
+          ],
+        },
+      ],
+    };
+    const localized = localizeTradeData('filters', response, dict, { bilingual: false }) as any;
+    expect(localized.result[0].filters[0].tip).toBe('包含基礎值、區域詞綴和最大品質');
+    expect(localized.result[0].filters[1].tip).toBe(
+      'Includes base value, local modifiers, and maximum quality',
+    );
+    expect(localized.result[1].filters[0].input.placeholder).toBe('輸入帳號名稱...');
+  });
+
   it('filters：price 存在明確 equivalent 或多個 null 選項時不誤套 equivalent 譯文', () => {
     const dict: MarketTradeDictionary = {
       filters: {

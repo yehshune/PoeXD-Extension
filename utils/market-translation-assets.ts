@@ -104,10 +104,15 @@ function parseFilters(data: unknown): MarketTradeDictionary['filters'] {
   if (!isRecord(data) || !isRecord(data.groups) || !isRecord(data.fields)) {
     throw new Error('trade-filters.json 格式錯誤');
   }
+  const tips =
+    isRecord(data.tips) && Object.values(data.tips).every((entry) => typeof entry === 'string')
+      ? (data.tips as Record<string, string>)
+      : undefined;
   return {
     groups: data.groups as Record<string, string>,
     fields: data.fields as Record<string, string>,
     options: (isRecord(data.options) ? data.options : {}) as Record<string, Record<string, string>>,
+    ...(tips && Object.keys(tips).length > 0 ? { tips } : {}),
   };
 }
 

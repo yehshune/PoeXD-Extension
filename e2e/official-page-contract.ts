@@ -246,6 +246,8 @@ export interface InspectInput {
   readonly mutations: readonly string[];
   /** 頁面上沒有結果列時，結果列檢查記為失敗（true）或略過（false） */
   readonly requireRows: boolean;
+  /** 是否檢查官網 poe-next 語系與 static_ 結構（實機金絲雀開啟；離線替身頁略過） */
+  readonly checkPoeNext?: boolean;
 }
 
 /**
@@ -285,7 +287,11 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
   // 與 poe-runtime-reader 的 getVueStore 相同順序：Vue 2 的 `__vue__.$store`，再來是 Vue 3 的 app 全域屬性
   type VueHost = Element & {
     __vue__?: { $store?: Store };
-    __vue_app__?: { config?: { globalProperties?: { $store?: Store } } };
+    __vue_app__?: {
+      config?: { globalProperties?: { $store?: Store } };
+      _context?: { provides?: Record<string, unknown> };
+    };
+    _vnode?: { component?: { proxy?: { static_?: Record<string, unknown> } } };
   };
   let store: Store | undefined;
   let storePath = '';
@@ -327,6 +333,39 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
       id: 'store-mutations',
       ok: missing.length === 0,
       detail: missing.length === 0 ? input.mutations.join(', ') : `缺少 ${missing.join(', ')}`,
+    });
+  }
+
+  if (input.checkPoeNext) {
+    const localeCtx = (
+      window as unknown as {
+        localeContext?: { createTranslate?: unknown; addTranslationSource?: unknown };
+      }
+    ).localeContext;
+    const hasLocaleCtx =
+      typeof localeCtx?.createTranslate === 'function' &&
+      typeof localeCtx?.addTranslationSource === 'function';
+    results.push({
+      id: 'locale-context',
+      ok: hasLocaleCtx,
+      detail: hasLocaleCtx
+        ? 'window.localeContext.{createTranslate,addTranslationSource}'
+        : 'window.localeContext 缺少 createTranslate 或 addTranslationSource',
+    });
+
+    const tradeHost = document.querySelector('#trade') as VueHost | null;
+    const staticProvides = tradeHost?.__vue_app__?._context?.provides?.static_;
+    const staticProxy = tradeHost?._vnode?.component?.proxy?.static_;
+    const staticSource =
+      staticProvides && typeof staticProvides === 'object'
+        ? '#trade.__vue_app__._context.provides.static_'
+        : staticProxy && typeof staticProxy === 'object'
+          ? '#trade._vnode.component.proxy.static_'
+          : '';
+    results.push({
+      id: 'trade-static',
+      ok: Boolean(staticSource),
+      detail: staticSource || '#trade 上找不到 provides.static_ 或 proxy.static_',
     });
   }
 

@@ -32,8 +32,9 @@ const NULL_OPTION_IDS: Readonly<Record<string, string>> = Object.freeze({
   price: PRICE_EQUIVALENT_OPTION_KEY,
 });
 
-/** 篩選標籤；三個欄位一定存在（打包的 `TradeFiltersData` 都是選填） */
-export type LiveTradeFilters = Required<Pick<TradeFiltersData, 'groups' | 'fields' | 'options'>>;
+/** 篩選標籤；三個主要欄位一定存在（打包的 `TradeFiltersData` 都是選填），`tips` 僅於有說明文字時存在 */
+export type LiveTradeFilters = Required<Pick<TradeFiltersData, 'groups' | 'fields' | 'options'>> &
+  Pick<TradeFiltersData, 'tips'>;
 
 export interface LiveStatLabels {
   /** 完整 stat id → 第一次出現的市集寫法 */
@@ -117,6 +118,7 @@ function buildFilters(raw: unknown): LiveTradeFilters {
   const groups: Record<string, string> = {};
   const fields: Record<string, string> = {};
   const options: Record<string, Record<string, string>> = {};
+  const tips: Record<string, string> = {};
 
   for (const group of groupsRaw) {
     if (!isRecord(group)) return fail('filters 群組形狀不符');
@@ -138,6 +140,14 @@ function buildFilters(raw: unknown): LiveTradeFilters {
       if (text && cleanFilterText(text)) {
         assignUnique(fields, filterId, cleanFilterText(text), '欄位');
       }
+      // tip 屬輔助提示文字，型別異常、過長或重複時安全略過，避免整份 filters 解析退回 null
+      if (
+        typeof filter.tip === 'string' &&
+        filter.tip.length <= LIVE_TRADE_DATA_LIMITS.maxTextLength
+      ) {
+        const cleanedTip = cleanFilterText(filter.tip);
+        if (cleanedTip && !(filterId in tips)) tips[filterId] = cleanedTip;
+      }
       const filterOptions = collectOptions(filterId, filter.option);
       if (Object.keys(filterOptions).length > 0) options[filterId] = filterOptions;
     }
@@ -145,7 +155,9 @@ function buildFilters(raw: unknown): LiveTradeFilters {
 
   if (Object.keys(groups).length === 0) fail('filters 沒有任何群組標題');
   if (Object.keys(fields).length < LIVE_TRADE_DATA_LIMITS.minFieldCount) fail('filters 欄位過少');
-  return { groups, fields, options };
+  return Object.keys(tips).length > 0
+    ? { groups, fields, options, tips }
+    : { groups, fields, options };
 }
 
 function buildStatLabels(raw: unknown): LiveStatLabels {

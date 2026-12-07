@@ -241,6 +241,7 @@ describe('startMarketTranslationRuntime', () => {
     expect(h.posted[0]).toEqual({
       source: MARKET_MESSAGE_SOURCE,
       type: 'ui',
+      locale: 'zh-TW',
       ui: UI_ASSET.strings,
     });
 

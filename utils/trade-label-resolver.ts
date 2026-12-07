@@ -60,6 +60,8 @@ export interface TradeFiltersData {
   readonly groups?: Readonly<Record<string, string>>;
   readonly fields?: Readonly<Record<string, string>>;
   readonly options?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** 篩選器欄位的官方說明文字（`filter.tip`），key 為欄位 id */
+  readonly tips?: Readonly<Record<string, string>>;
   /** 官方 /data/stats 的 pseudo 偽屬性文字，key 為完整 stat id（例如 `pseudo.pseudo_total_life`） */
   readonly pseudoStats?: Readonly<Record<string, string>>;
 }

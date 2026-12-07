@@ -51,9 +51,15 @@ function windowWithResponse(response: () => Response) {
   } as unknown as Window;
 }
 
+const originalWindowFetch = window.fetch;
+
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
+  window.fetch = originalWindowFetch;
   delete (window as any).__;
+  delete (window as any).localeContext;
+  document.body.innerHTML = '';
 });
 
 describe('isMarketTranslationMessage', () => {
@@ -65,7 +71,12 @@ describe('isMarketTranslationMessage', () => {
       true,
     );
     expect(
-      isMarketTranslationMessage({ source: MARKET_MESSAGE_SOURCE, type: 'ui', ui: payload.ui }),
+      isMarketTranslationMessage({
+        source: MARKET_MESSAGE_SOURCE,
+        type: 'ui',
+        locale: 'zh-TW',
+        ui: payload.ui,
+      }),
     ).toBe(true);
     expect(
       isMarketTranslationMessage({ source: MARKET_MESSAGE_SOURCE, type: 'payload', payload }),
@@ -79,6 +90,14 @@ describe('isMarketTranslationMessage', () => {
     );
     expect(
       isMarketTranslationMessage({ source: MARKET_MESSAGE_SOURCE, type: 'ui', ui: { a: 1 } }),
+    ).toBe(false);
+    expect(
+      isMarketTranslationMessage({
+        source: MARKET_MESSAGE_SOURCE,
+        type: 'ui',
+        locale: 'ja',
+        ui: payload.ui,
+      }),
     ).toBe(false);
     expect(
       isMarketTranslationMessage({
@@ -660,5 +679,108 @@ describe('translateResultsHeadingText & localizeResultsAppDom', () => {
     results.remove();
     stop();
     postSpy.mockRestore();
+  });
+
+  it('localizeTradeStoreUi 同步支援新版 poe-next 掛在 app._context.provides.static_ 的靜態選項', () => {
+    const host = document.createElement('div');
+    host.setAttribute('data-v-app', '');
+    const staticState = {
+      account: { status: [{ id: 'league', text: 'Show my Status (Default)' }] },
+      statGroups: [
+        { type: 'and', title: 'And' },
+        { type: 'not', title: 'Not' },
+      ],
+    };
+    (host as any).__vue_app__ = { _context: { provides: { static_: staticState } } };
+    document.body.appendChild(host);
+
+    const updated = localizeTradeStoreUi(document, {
+      'Show my Status (Default)': '顯示我的狀態(默認)',
+      And: '和',
+      Not: '不',
+    });
+    expect(updated).toBe(3);
+    expect(staticState.account.status[0].text).toBe('顯示我的狀態(默認)');
+    expect(staticState.statGroups.map((g) => g.title)).toEqual(['和', '不']);
+
+    host.remove();
+  });
+
+  it('forceRerenderVueApps 同步遞迴 Vue 3 <Suspense> 的 activeBranch 與 ssContent', () => {
+    const updateActive = vi.fn();
+    const updateContent = vi.fn();
+    const host = document.createElement('div');
+    host.setAttribute('data-v-app', '');
+    (host as any)._vnode = {
+      component: {
+        proxy: { $forceUpdate: vi.fn() },
+        subTree: {
+          suspense: { activeBranch: { component: { proxy: { $forceUpdate: updateActive } } } },
+          ssContent: { component: { proxy: { $forceUpdate: updateContent } } },
+        },
+      },
+    };
+    document.body.appendChild(host);
+    expect(forceRerenderVueApps(document)).toBe(true);
+    expect(updateActive).toHaveBeenCalledTimes(1);
+    expect(updateContent).toHaveBeenCalledTimes(1);
+  });
+
+  it('startMarketTranslationPage 透過 window.localeContext 翻譯 min/max 並在 CDN 目錄到位後重繪 Vue，且 disabled 會停止觀察器', async () => {
+    (window as any).fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith('/dist/zh_TW.test.json')) {
+        return new Response(
+          JSON.stringify({ translations: { '': { History: { msgstr: ['歷史訊息'] } } } }),
+        );
+      }
+      return new Response('{}');
+    });
+    vi.spyOn(window, 'postMessage').mockImplementation(() => {});
+    const forceUpdate = vi.fn();
+    const host = document.createElement('div');
+    host.setAttribute('data-v-app', '');
+    (host as any)._vnode = { component: { proxy: { $forceUpdate: forceUpdate } } };
+    document.body.appendChild(host);
+
+    const stop = startMarketTranslationPage(window, { timeoutMs: 1500 });
+    try {
+      const localeCtx = {
+        createTranslate: () => (key: string) => key,
+        addTranslationSource: async (..._sources: unknown[]) => {},
+      };
+      (window as any).localeContext = localeCtx;
+      const t = localeCtx.createTranslate();
+      await localeCtx.addTranslationSource({ zh_TW: '/dist/zh_TW.test.json' });
+
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: {
+            source: MARKET_MESSAGE_SOURCE,
+            type: 'ui',
+            locale: 'zh-TW',
+            ui: { min: '最小', max: '最大' },
+          },
+          source: window,
+        }),
+      );
+
+      expect(t('min')).toBe('最小');
+      expect(t('max')).toBe('最大');
+      await vi.waitFor(() => {
+        expect(t('History')).toBe('歷史訊息');
+      });
+      expect(forceUpdate).toHaveBeenCalled();
+
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { source: MARKET_MESSAGE_SOURCE, type: 'disabled' },
+          source: window,
+        }),
+      );
+      expect(t('min')).toBe('min');
+    } finally {
+      stop();
+    }
   });
 });

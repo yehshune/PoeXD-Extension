@@ -33,6 +33,7 @@ import {
   createUiMessage,
   type MarketTranslationMessage,
   type MarketTranslationPayload,
+  type MarketTranslationPayloadLocale,
 } from './market-translation-protocol';
 import {
   getTradeToastUiDictionary,
@@ -92,7 +93,7 @@ interface StartupBuildResult {
 async function buildStartupMessage(
   deps: MarketTranslationRuntimeDeps,
   cache: MarketLiveCache,
-  onUiReady: (ui: Record<string, string>) => void,
+  onUiReady: (ui: Record<string, string>, locale: MarketTranslationPayloadLocale) => void,
 ): Promise<StartupBuildResult> {
   const stored = await deps.readStorage(MARKET_TRANSLATION_STORAGE_KEYS);
   const locale = resolveMarketTranslationLocale({
@@ -113,7 +114,7 @@ async function buildStartupMessage(
   ]).then(([uiAsset, uiRead]) => {
     const bundledUi = parseMarketUiAsset(uiAsset, locale);
     const ui = cache.mergeUiStrings(bundledUi, uiRead?.strings);
-    onUiReady(ui);
+    onUiReady(ui, locale);
     return { ui, uiRead };
   });
 
@@ -192,9 +193,9 @@ export async function startMarketTranslationRuntime(
 
   let startup: StartupBuildResult;
   try {
-    startup = await buildStartupMessage(deps, cache, (ui) => {
+    startup = await buildStartupMessage(deps, cache, (ui, locale) => {
       if (stopped) return;
-      latestUi = createUiMessage(ui);
+      latestUi = createUiMessage(ui, locale);
       deps.post(latestUi);
     });
     latest = startup.message;

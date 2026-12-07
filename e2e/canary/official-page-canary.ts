@@ -21,9 +21,14 @@ import {
 
 const OFFICIAL_SEARCH_PAGE = /^https:\/\/www\.pathofexile\.com\/trade2?\/search\//;
 
-const USED_BY = new Map<string, string>(
-  [...SEARCH_PAGE_DOM, ...RESULT_ROW_DOM].map((check: DomCheck) => [check.id, check.usedBy]),
-);
+const USED_BY = new Map<string, string>([
+  ...[...SEARCH_PAGE_DOM, ...RESULT_ROW_DOM].map((check: DomCheck): [string, string] => [
+    check.id,
+    check.usedBy,
+  ]),
+  ['locale-context', 'market-translation-locale-context（poe-next 介面翻譯橋接與 CDN 補抓）'],
+  ['trade-static', 'market-translation-page（static_ 靜態選項中文化）'],
+]);
 
 async function inspect(page: Page): Promise<PageInspection> {
   return page.evaluate(inspectOfficialPage, {
@@ -32,6 +37,7 @@ async function inspect(page: Page): Promise<PageInspection> {
     row: RESULT_ROW_DOM,
     mutations: STORE_MUTATIONS,
     requireRows: true,
+    checkPoeNext: true,
   });
 }
 
