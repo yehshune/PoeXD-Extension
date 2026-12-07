@@ -13,6 +13,7 @@ import {
   type SvgIconSpec,
 } from '@/utils/safe-dom';
 import { readOfficialRowCurrency } from '@/utils/trade-results-root';
+import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 
 import {
   ResultBoardSyncBannerController,
@@ -230,12 +231,17 @@ function syncShortcutLayout(container: HTMLElement, rowTotal: Element): void {
   const rowWidth = (rowTotal as HTMLElement).clientWidth;
   if (measuredButtons.length > 0 && Number.isFinite(rowWidth) && rowWidth > 0) {
     const first = measuredButtons[0];
-    const top = Number.isFinite(first.offsetTop) ? first.offsetTop : 0;
     const minLeft = Math.min(...measuredButtons.map((btn) => btn.offsetLeft));
     const right = Math.max(NATIVE_LAYOUT_GAP_PX, rowWidth - minLeft + NATIVE_LAYOUT_GAP_PX);
     container.style.setProperty('--poexd-native-btn-size', `${first.offsetHeight}px`);
-    container.style.setProperty('--poexd-native-btn-top', `${top}px`);
     container.style.setProperty('--poexd-board-shortcut-right', `${right}px`);
+    // 雙欄模式由樣式表覆寫 `.layout-btn` 為 `top: 10px !important`，不得將雙欄偏移寫入 inline style 當作單欄基準
+    const isTwoColumnActive =
+      container.ownerDocument?.documentElement?.getAttribute(TWO_COLUMN_ATTR) === 'active';
+    if (!isTwoColumnActive) {
+      const top = Number.isFinite(first.offsetTop) ? first.offsetTop : 0;
+      container.style.setProperty('--poexd-native-btn-top', `${top}px`);
+    }
     return;
   }
   const fallbackRight =

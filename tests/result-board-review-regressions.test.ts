@@ -21,6 +21,7 @@ import { serializeSearchResultSummary } from '@/utils/result-board/board-events'
 import type { SellerSummary } from '@/utils/result-board/board-projection';
 import { buildStashRegex } from '@/utils/result-board/stash-regex';
 import { TradeResultCache } from '@/utils/trade-result-cache';
+import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 import { rawResult, type RawResultOptions } from './helpers/result-board-fixtures';
 
 const { runtimeHolder } = vi.hoisted(() => ({
@@ -406,5 +407,34 @@ describe('Result Board code-review regressions', () => {
     expect(rowText).toContain('2 個倉庫');
     expect(rowText).toContain('1 件已售出');
     expect(rowText).toMatch(/2 個倉庫\s*·\s*1 件已售出/);
+  });
+
+  it('does not cache two-column top: 10px offset onto .poexd-board-quick-filters inline style', () => {
+    setupOfficialDom(['a1']);
+    const rowTotal = document.querySelector<HTMLElement>('.row.row-total')!;
+    Object.defineProperty(rowTotal, 'clientWidth', { value: 1153, configurable: true });
+    for (const left of [1039, 1077, 1115]) {
+      const btn = document.createElement('button');
+      btn.className = 'layout-btn';
+      Object.defineProperty(btn, 'offsetHeight', { value: 30, configurable: true });
+      Object.defineProperty(btn, 'offsetTop', { value: 10, configurable: true });
+      Object.defineProperty(btn, 'offsetLeft', { value: left, configurable: true });
+      rowTotal.appendChild(btn);
+    }
+
+    document.documentElement.setAttribute(TWO_COLUMN_ATTR, 'active');
+    try {
+      runtime.ensureShortcut();
+
+      const group = rowTotal.querySelector<HTMLElement>('.poexd-board-quick-filters')!;
+      expect(group).not.toBeNull();
+      expect(group.style.getPropertyValue('--poexd-native-btn-size')).toBe('30px');
+      expect(group.style.getPropertyValue('--poexd-board-shortcut-right')).toBe('122px');
+      // 雙欄樣式由 stylesheet 的 top: 10px !important 控制，不得把 10px 寫進 inline style，
+      // 否則退回單欄（例如展開側邊欄）時按鈕會殘留 top: 10px 而掉下去
+      expect(group.style.getPropertyValue('--poexd-native-btn-top')).toBe('');
+    } finally {
+      document.documentElement.removeAttribute(TWO_COLUMN_ATTR);
+    }
   });
 });
