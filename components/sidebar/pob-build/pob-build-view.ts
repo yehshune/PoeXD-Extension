@@ -207,9 +207,12 @@ export function createPobBuildView(data: PobBuildViewData): PobBuildView {
   const skillLabel = (skill: string): string =>
     (data.displayNames ?? data.catalog)?.toTradeName(skill) ?? skill;
 
-  /** 詞綴顯示用顯示語言；翻不了的維持 PoB 的英文 */
+  /** 詞綴顯示用顯示語言；有配對到市集代碼時優先對齊市集寫法，翻不了的維持 PoB 的英文 */
   const localizeMod = (mod: ShoppingMod): ShoppingMod => {
-    const translated = data.modTranslator?.translate(mod.text);
+    const translated = data.modTranslator?.translate(
+      mod.text,
+      mod.stat ? { statId: mod.stat.id, option: mod.stat.option } : undefined,
+    );
     return translated ? { ...mod, text: translated } : mod;
   };
 

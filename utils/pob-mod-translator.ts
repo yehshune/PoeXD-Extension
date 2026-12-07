@@ -3,11 +3,14 @@
  *
  * 句型來自 poexd-data 的官方資料：市集漢化的 `mod-lines.json`（ADR-0012）與
  * `stat-text-items.json`（物品詞綴描述檔裡 mod-lines 沒收錄的句子，ADR-0015），都是每個 stat hash 的
- * 英文句型與官方譯文句型，所以譯文就是該伺服器遊戲內的寫法。先以骨架找出可能的句型，再由
- * `translateModLine` 把數值填進同一個變體的譯文。整句對不到時依序嘗試：
+ * 英文句型與官方譯文句型；沒有 stat hash 的市集代碼（如禁忌軍帽的 `indexable_support_*`、勢力／傳奇的
+ * `effect_*`）在市集結果列就是以 `trade-stats.json` 顯示，因此與市集對齊（呼叫端有提供已配對的
+ * `statId` 時直接依該代碼比對；未提供時也先查 `indexable_support_*`／`effect_*`，避免被
+ * `stat-text-items.json` 的同名獨立詞綴或學出的框架蓋掉）。整句對不到時依序嘗試：
  *
- * 1. PoB 會在輔助寶石名稱後多寫一個「Support」，去掉再比一次。
- * 2. 句中帶寶石名稱的兩種句型（插槽中的寶石被輔助、賦予技能）：對照資料只收錄了部分寶石，
+ * 1. PoB 會在輔助寶石／技能名稱後多寫一個「Support」或「Skill」，去掉再比一次（不對 `indexable_support_*`
+ *    去掉 `Support`，以免勢力詞綴誤套禁忌軍帽寫法）。
+ * 2. 句中帶寶石名稱的兩種句型（插槽中的寶石被輔助、賦予技能）：官方資料缺漏時，
  *    從已收錄的句子學出「名稱以外的框架」，再套上物品表裡的寶石譯名。
  * 3. 固定前綴加上一句普通詞綴（例如 `Bonded: …`、`… also grant …`）：後半句照常翻譯，
  *    前綴的譯文從對照資料裡同前綴的句子學出來，學不到再查標籤表，都沒有就保留英文前綴。
@@ -43,6 +46,10 @@ export interface ModLineTranslatorOptions {
    * 保留英文前綴會把「前幾行英文 + 最後一行的前綴」當成前綴，讓整組看起來翻譯成功。
    */
   keepEnglishPrefix?: boolean;
+  /** 已配對到的官方市集 stat 代碼（如 `explicit.indexable_support_68`、`explicit.effect_1200122555`） */
+  statId?: string;
+  /** 選項型市集代碼的選項編號（如塗油、星團附魔） */
+  option?: number;
 }
 
 export interface ModLineTranslator {
@@ -110,21 +117,32 @@ const asTextList = (value: string | readonly string[] | undefined): readonly str
 
 const countPlaceholders = (text: string) => text.match(TRADE_PLACEHOLDER)?.length ?? 0;
 
+function tradeStatPairsForEntry(
+  englishValue: string | readonly string[] | undefined,
+  localizedValue: string | readonly string[] | undefined,
+): Pair[] {
+  const englishTexts = asTextList(englishValue);
+  const localizedTexts = asTextList(localizedValue);
+  if (englishTexts.length === 0 || englishTexts.length !== localizedTexts.length) return [];
+  return englishTexts.flatMap((text, index) => {
+    const translated = localizedTexts[index];
+    const placeholders = countPlaceholders(text);
+    if (placeholders > MAX_TRADE_PLACEHOLDERS || placeholders !== countPlaceholders(translated)) {
+      return [];
+    }
+    return [[tradeTextToModTemplate(text), tradeTextToModTemplate(translated)] as const];
+  });
+}
+
 /** 市集文字轉成 [英文句型, 譯文句型]；寫法數量或佔位符數量對不上的略過 */
-export function tradeStatPairs(english: TradeStatTexts, localized: TradeStatTexts): Pair[] {
+export function tradeStatPairs(
+  english: TradeStatTexts,
+  localized: TradeStatTexts,
+  filter?: (id: string) => boolean,
+): Pair[] {
   return Object.entries(english).flatMap(([id, value]) => {
-    if (id.startsWith(SKIPPED_TRADE_DOMAIN)) return [];
-    const englishTexts = asTextList(value);
-    const localizedTexts = asTextList(localized[id]);
-    if (englishTexts.length === 0 || englishTexts.length !== localizedTexts.length) return [];
-    return englishTexts.flatMap((text, index) => {
-      const translated = localizedTexts[index];
-      const placeholders = countPlaceholders(text);
-      if (placeholders > MAX_TRADE_PLACEHOLDERS || placeholders !== countPlaceholders(translated)) {
-        return [];
-      }
-      return [[tradeTextToModTemplate(text), tradeTextToModTemplate(translated)] as const];
-    });
+    if (id.startsWith(SKIPPED_TRADE_DOMAIN) || (filter && !filter(id))) return [];
+    return tradeStatPairsForEntry(value, localized[id]);
   });
 }
 
@@ -132,7 +150,11 @@ const TRANSLATED_LOCALES: readonly string[] = ['zh-TW', 'zh-CN'];
 const SUPPORT_SUFFIX = ' Support';
 const SKILL_SUFFIX = ' Skill';
 const NAME_SLOT = '\u0001';
+const STAT_CACHE_SEPARATOR = '\u0002';
 const LEVEL_PLACEHOLDER = '{0:d}';
+/** 市集結果列直接以 trade-stats.json 顯示、沒有 stat_<hash> 的輔助／技能效果代碼 */
+const TRADE_SPECIAL_STAT_ID = /^[a-z_]+\.(?:indexable_support|effect)_\d+$/;
+const STAT_HASH_ID = /^[a-z_]+\.stat_(\d+)$/;
 /** pobb.in 懸浮框保留的數值範圍（例如 `(100-129)`、`(-20--10)`）；以暫代數值比對句型後還原 */
 const VALUE_RANGE = /\((-?\d+(?:\.\d+)?--?\d+(?:\.\d+)?)\)/g;
 const RANGE_SENTINEL_BASE = 98765401;
@@ -198,25 +220,73 @@ export function createModLineTranslator(
   modLines: Readonly<Record<string, ModLinePairs>>,
   extras: ModLineTranslatorExtras = {},
 ): ModLineTranslator {
-  // 現行寫法在前：同一句英文以 mod-lines、再以完整目錄的譯文為準，舊寫法最後
+  // 現行寫法在前：mod-lines 優先，再對齊市集專屬的 indexable_support／effect 寫法，
+  // 最後才走 stat-text-items、舊寫法與其餘市集文字
   const statText = extras.statText ?? {};
-  const primary = createPairIndex([
-    ...Object.values(modLines).flatMap(validPairs),
+  const fromModLines = createPairIndex(Object.values(modLines).flatMap(validPairs));
+  const fromStatText = createPairIndex([
     ...Object.values(statText).flatMap(validPairs),
     ...(extras.aliases ? aliasPairs(extras.aliases, [modLines, statText]) : []),
   ]);
-  // 市集文字是最後的備援：它的部分寫法（例如輔助寶石句子）不如從 mod-lines 學出的框架
+  const tradeSupportAndEffect = createPairIndex(
+    extras.tradeStats
+      ? tradeStatPairs(extras.tradeStats.english, extras.tradeStats.localized, (id) =>
+          TRADE_SPECIAL_STAT_ID.test(id),
+        )
+      : [],
+  );
   const fallback = createPairIndex(
     extras.tradeStats ? tradeStatPairs(extras.tradeStats.english, extras.tradeStats.localized) : [],
   );
-  const allPairs = primary.pairs;
+  const allPairs = [...fromModLines.pairs, ...fromStatText.pairs];
+  const tradeStatPairsCache = new Map<string, Pair[]>();
 
-  const withoutTrailingSuffix = (line: string, translate: (text: string) => string | undefined) =>
-    translate(line) ??
+  const stripSupportOrSkill = (
+    line: string,
+    translate: (text: string) => string | undefined,
+  ): string | undefined =>
     (line.endsWith(SUPPORT_SUFFIX)
       ? translate(line.slice(0, -SUPPORT_SUFFIX.length))
       : undefined) ??
     (line.endsWith(SKILL_SUFFIX) ? translate(line.slice(0, -SKILL_SUFFIX.length)) : undefined);
+
+  const stripSkill = (
+    line: string,
+    translate: (text: string) => string | undefined,
+  ): string | undefined =>
+    line.endsWith(SKILL_SUFFIX) ? translate(line.slice(0, -SKILL_SUFFIX.length)) : undefined;
+
+  const translateTradeStatKey = (line: string, key: string): string | undefined => {
+    if (!extras.tradeStats) return undefined;
+    let pairs = tradeStatPairsCache.get(key);
+    if (!pairs) {
+      pairs = tradeStatPairsForEntry(
+        extras.tradeStats.english[key],
+        extras.tradeStats.localized[key],
+      ).flatMap(expandPair);
+      tradeStatPairsCache.set(key, pairs);
+    }
+    if (pairs.length === 0) return undefined;
+    const match = (text: string) => translateModLine(text, pairs) || undefined;
+    return match(line) ?? stripSkill(line, match);
+  };
+
+  /**
+   * 呼叫端已知官方市集代碼時，比照市集結果列翻譯：
+   * - `stat_<hash>`（無選項）只查 `mod-lines[hash]`，沒命中就交回 `translateCore`，避免搶蓋 `stat-text-items` 或前綴規則；
+   * - 非 `stat_<hash>`（如 `indexable_support_*`、`effect_*`）或帶選項的代碼直查 `trade-stats`。
+   */
+  const translateByStatId = (line: string, statId: string, option?: number): string | undefined => {
+    const hash = option === undefined ? STAT_HASH_ID.exec(statId)?.[1] : undefined;
+    if (hash) {
+      const pairs = validPairs(modLines[hash]).flatMap(expandPair);
+      if (pairs.length === 0) return undefined;
+      const match = (text: string) => translateModLine(text, pairs) || undefined;
+      return match(line) ?? stripSupportOrSkill(line, match);
+    }
+    const key = option !== undefined ? `${statId}|${option}` : statId;
+    return translateTradeStatKey(line, key);
+  };
 
   const localizedName = (english: string, suffix: string): string | undefined =>
     (suffix ? extras.toLocalizedName?.(`${english}${suffix}`) : undefined) ??
@@ -287,17 +357,26 @@ export function createModLineTranslator(
   const cache = new Map<string, string | undefined>();
   function translateCore(line: string, keepEnglishPrefix: boolean): string | undefined {
     return (
-      withoutTrailingSuffix(line, primary.translateWhole) ??
+      fromModLines.translateWhole(line) ??
+      tradeSupportAndEffect.translateWhole(line) ??
+      fromStatText.translateWhole(line) ??
+      stripSupportOrSkill(line, fromModLines.translateWhole) ??
+      stripSkill(line, tradeSupportAndEffect.translateWhole) ??
+      stripSupportOrSkill(line, fromStatText.translateWhole) ??
       translateNamed(line) ??
       translatePrefixed(line, false) ??
-      withoutTrailingSuffix(line, fallback.translateWhole) ??
+      fallback.translateWhole(line) ??
+      stripSkill(line, fallback.translateWhole) ??
       (keepEnglishPrefix ? translatePrefixed(line, true) : undefined)
     );
   }
 
   function translateLine(line: string, options?: ModLineTranslatorOptions): string | undefined {
     const keepEnglishPrefix = options?.keepEnglishPrefix !== false;
-    const cacheKey = keepEnglishPrefix ? line : `${STRICT_CACHE_PREFIX}${line}`;
+    const statKey = options?.statId
+      ? `${options.statId}${options.option !== undefined ? `|${options.option}` : ''}${STAT_CACHE_SEPARATOR}`
+      : '';
+    const cacheKey = `${keepEnglishPrefix ? '' : STRICT_CACHE_PREFIX}${statKey}${line}`;
     if (cache.has(cacheKey)) return cache.get(cacheKey);
     cache.set(cacheKey, undefined);
     const ranges: Array<{ sentinel: string; text: string }> = [];
@@ -306,7 +385,10 @@ export function createModLineTranslator(
       ranges.push({ sentinel, text: match });
       return sentinel;
     });
-    const raw = translateCore(normalized, keepEnglishPrefix);
+    const raw =
+      (options?.statId
+        ? translateByStatId(normalized, options.statId, options.option)
+        : undefined) ?? translateCore(normalized, keepEnglishPrefix);
     const translated =
       raw && ranges.length > 0
         ? ranges.reduce((text, { sentinel, text: range }) => text.replace(sentinel, range), raw)

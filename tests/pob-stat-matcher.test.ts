@@ -445,6 +445,53 @@ describe('createModLineTranslator：市集文字補充句型', () => {
     expect(translator.translate('5 to Gamma')).toBeUndefined();
     expect(translator.translate('+50 total maximum Life')).toBeUndefined();
   });
+
+  it('statId 與 option 可指定市集代碼並隔離快取；stat_<hash> 未收錄於 mod-lines 時仍走一般規則', () => {
+    const scoped = createModLineTranslator(
+      {
+        '1': [['{0:+d} to maximum Life', '{0:+d} 最大生命']],
+        '254728692': [
+          [
+            'Socketed Gems are Supported by Level {0:d} Pierce',
+            '插槽中寶石被等級 {0:d} 的穿透輔助',
+          ],
+        ],
+      },
+      {
+        labels: { 'Bonded:': '命定:' },
+        tradeStats: {
+          english: {
+            'enchant.stat_2954116742|4833': 'Allocates Vigour',
+            'explicit.indexable_support_33': 'Socketed Gems are Supported by Level # Pierce',
+            'explicit.stat_999': 'Bonded: # to maximum Life',
+          },
+          localized: {
+            'enchant.stat_2954116742|4833': '配置 活力之源',
+            'explicit.indexable_support_33': '插槽中的寶石被等級 # 的 穿透',
+            'explicit.stat_999': '命定: # 最大生命',
+          },
+        },
+      },
+    );
+    expect(
+      scoped.translate('Allocates Vigour', {
+        statId: 'enchant.stat_2954116742',
+        option: 4833,
+      }),
+    ).toBe('配置 活力之源');
+    // 完全相同的英文句以不同 statId 查詢，快取互不污染
+    const sameLine = 'Socketed Gems are Supported by Level 20 Pierce';
+    expect(scoped.translate(sameLine, { statId: 'explicit.indexable_support_33' })).toBe(
+      '插槽中的寶石被等級 20 的 穿透',
+    );
+    expect(scoped.translate(sameLine, { statId: 'explicit.stat_254728692' })).toBe(
+      '插槽中寶石被等級 20 的穿透輔助',
+    );
+    // stat_999 不在 mod-lines 裡，交回一般規則走前綴 + mod-lines，不會被 trade-stats 吃掉 + 號
+    expect(scoped.translate('Bonded: +20 to maximum Life', { statId: 'explicit.stat_999' })).toBe(
+      '命定: +20 最大生命',
+    );
+  });
 });
 
 describe('createModLineTranslator：寶石名稱與前綴', () => {
@@ -546,12 +593,37 @@ describe('loadModLineTranslator：隨擴充發佈的資料分片', () => {
     expect(cn?.translate('+100 to maximum Life')).toBeTruthy();
   });
 
-  it('PoE 1 台服：沒收錄的輔助寶石句子與星團珠寶前綴也翻得出來', async () => {
+  it('PoE 1 台服：禁忌軍帽與勢力裝備的輔助寶石詞綴對齊市集寫法，缺少市集譯文時仍以框架備援', async () => {
     const tw = await loadModLineTranslator(loadJson, { version: 'poe1', locale: 'zh-TW' });
-    // 完整目錄有該寶石自己的官方句子時用它，否則用學出的框架；兩者只差在空白與「的」
-    expect(tw?.translate('Socketed Gems are Supported by Level 16 Burning Damage Support')).toMatch(
-      /^插槽中的?寶石被等級 ?16 ?的燃燒傷害輔助$/,
+    // 禁忌軍帽（explicit.indexable_support_*）：對齊市集寫法，不被 stat-text-items 同名獨立詞綴或學出框架覆蓋
+    expect(tw?.translate('Socketed Gems are Supported by Level 3 Burning Damage')).toBe(
+      '插槽中的寶石被等級 3 的 燃燒傷害',
     );
+    expect(tw?.translate('Socketed Gems are Supported by Level 26 Kinetic Instability')).toBe(
+      '插槽中的寶石被等級 26 的 力量紊亂',
+    );
+    // 稀有勢力裝備（explicit.effect_*）：對齊市集寫法（含空白與官方「輔助 輔助」寫法）
+    expect(tw?.translate('Socketed Gems are Supported by Level 16 Burning Damage Support')).toBe(
+      '插槽中的寶石被等級 16 的 燃燒傷害輔助 輔助',
+    );
+    // 完全同句英文依 statId 區分禁忌軍帽（indexable_support）與一般詞綴（stat_<hash>），快取互不污染
+    const samePierce = 'Socketed Gems are Supported by Level 20 Pierce';
+    expect(
+      tw?.translate(samePierce, {
+        statId: 'explicit.indexable_support_33',
+      }),
+    ).toBe('插槽中的寶石被等級 20 的 穿透');
+    expect(
+      tw?.translate(samePierce, {
+        statId: 'explicit.stat_254728692',
+      }),
+    ).toBe('插槽中寶石被等級 20 的穿透輔助');
+    // 台服 trade-stats 缺漏的 effect_* 不會誤去掉 Support 套用 indexable_support，仍走框架備援
+    expect(
+      tw?.translate('Socketed Gems are Supported by Level 16 Swift Affliction Support'),
+    ).toMatch(/^插槽中的?寶石被等級 ?16 ?的極速苦痛輔助$/);
+    // 非 indexable_support／effect 的市集詞綴不搶蓋 stat-text-items（避免官方佔位符錯置）
+    expect(tw?.translate('+1 to Level of all Summon Skeletons Gems')).toBe('全部骷髏寶石等級 +1');
     expect(tw?.translate('Added Small Passive Skills also grant: +4% to Chaos Resistance')).toBe(
       '附加的小天賦給予：+4% 混沌抗性',
     );
