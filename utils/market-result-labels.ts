@@ -190,12 +190,30 @@ export function createLabelLookup(
   return { translateText, matchTemplate };
 }
 
-const RELATIVE_TIME =
-  /^listed (?:(\d+|an?) (second|minute|hour|day|week|month|year)s? ago|(yesterday)|last (week|month|year)|(just now|a few seconds ago))$/i;
+const RELATIVE_TIME_BODY =
+  /^(?:(\d+|an?) (second|minute|hour|day|week|month|year)s? ago|(yesterday)|last (week|month|year)|(just now|a few seconds ago))$/i;
 
-/** 「listed 4 years ago」→ 目標語系的相對時間；格式不符回傳 null */
-export function translateListedTime(text: string, locale: string): string | null {
-  const match = normalizeSpace(text).match(RELATIVE_TIME);
+function stripListedPrefix(text: string, listedPrefix?: string): string | null {
+  if (/^listed /i.test(text)) return text.slice('listed '.length);
+  const normalizedPrefix = listedPrefix ? normalizeSpace(listedPrefix) : '';
+  if (normalizedPrefix && text.startsWith(`${normalizedPrefix} `)) {
+    return text.slice(normalizedPrefix.length + 1);
+  }
+  return null;
+}
+
+/**
+ * 「listed 4 years ago」或官網 `translate('listed')` 帶在地化前綴（如「清單 2 months ago」、「上架 3 hours ago」）
+ * → 目標語系的相對時間；格式不符回傳 null。
+ */
+export function translateListedTime(
+  text: string,
+  locale: string,
+  listedPrefix?: string,
+): string | null {
+  const body = stripListedPrefix(normalizeSpace(text), listedPrefix);
+  if (!body) return null;
+  const match = body.match(RELATIVE_TIME_BODY);
   if (!match) return null;
   const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
   const [, amount, unit, yesterday, lastUnit, now] = match;

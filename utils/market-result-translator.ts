@@ -932,11 +932,10 @@ export function createResultTranslator(
   };
 
   const translateTime = (element: Element) => {
-    if (!data.locale) return;
-    const locale = data.locale;
-    for (const node of textNodesOf(element)) {
-      replace(node, (text) => keepPadding(text, (core) => translateListedTime(core, locale)));
-    }
+    const { locale } = data;
+    if (!locale) return;
+    const convert = (core: string) => translateListedTime(core, locale, data.labels.listed);
+    for (const node of textNodesOf(element)) replace(node, (text) => keepPadding(text, convert));
   };
 
   /**
