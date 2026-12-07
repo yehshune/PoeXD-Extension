@@ -40,8 +40,10 @@ export const TRADE2_SEARCH_ID = searchIdFor({
 });
 /** 有結果的 PoE2 搜尋頁 */
 export const TRADE2_RESULTS_URL = `${TRADE2_SEARCH_URL}/${TRADE2_SEARCH_ID}`;
-/** 台服（Garena）的同一個搜尋：介面語系依網域判定為 zh-TW，且沒有價格換算 */
+/** 台服（Garena）的同一個搜尋：介面語系依網域判定為 zh-TW，並透過官方公開 CDN 提供價格換算 */
 export const TRADE1_TW_SEARCH_URL = `https://pathofexile.tw/trade/search/Standard/${TRADE1_SEARCH_ID}`;
+/** 騰訊服（QQ）的同一個搜尋：介面語系依網域判定為 zh-CN，且不提供價格換算 */
+export const TRADE1_TENCENT_SEARCH_URL = `https://poe.game.qq.com/trade/search/Standard/${TRADE1_SEARCH_ID}`;
 
 function fixture(name: string): string {
   return readFileSync(resolve(FIXTURE_DIR, name), 'utf8');
@@ -79,7 +81,7 @@ export const TRADE_LEAGUES = {
   ],
 };
 
-/** PoE2 的匯率以崇高石為基準；換算一律換成崇高石，所以只有非崇高石標價的物品會顯示換算 */
+/** PoE2 的匯率以崇高石為基準；依 3 階換算規則（≥ 1 divine → divine、中後期 ≥ 1 chaos → chaos、其餘 → exalted） */
 export const POE2_NINJA_OVERVIEW = {
   core: { primary: 'exalted' },
   lines: [
@@ -87,6 +89,34 @@ export const POE2_NINJA_OVERVIEW = {
     { id: 'regal', primaryValue: 0.2 },
     { id: 'chaos', primaryValue: 40 },
     { id: 'divine', primaryValue: 400 },
+  ],
+};
+
+/** 台服官方公開 Currency Exchange CDN（ADR-0023）的合成整點快照，以混沌石為基準 */
+export const TW_CURRENCY_EXCHANGE_BUCKET = {
+  markets: [
+    {
+      league: 'Standard',
+      market_pair: [
+        'Metadata/Items/Currency/CurrencyRerollRare',
+        'Metadata/Items/Currency/CurrencyModValues',
+      ],
+      volume_traded: {
+        'Metadata/Items/Currency/CurrencyRerollRare': 15000,
+        'Metadata/Items/Currency/CurrencyModValues': 100,
+      },
+    },
+    {
+      league: 'Standard',
+      market_pair: [
+        'Metadata/Items/Currency/CurrencyRerollRare',
+        'Metadata/Items/Currency/CurrencyUpgradeToRare',
+      ],
+      volume_traded: {
+        'Metadata/Items/Currency/CurrencyRerollRare': 100,
+        'Metadata/Items/Currency/CurrencyUpgradeToRare': 1000,
+      },
+    },
   ],
 };
 
@@ -125,14 +155,22 @@ function replay(
   if (url.hostname === 'poe.ninja' && url.pathname.endsWith('/economy/exchange/current/overview')) {
     return { json: url.pathname.startsWith('/poe2/') ? POE2_NINJA_OVERVIEW : POE_NINJA_OVERVIEW };
   }
+  if (
+    url.hostname === 'webtw.poecdn.com' &&
+    /^\/api\/currency-exchange\/(?:poe2\/)?\d+$/.test(url.pathname)
+  ) {
+    return { json: TW_CURRENCY_EXCHANGE_BUCKET };
+  }
   if (/(^|\.)poecdn\.com$/.test(url.hostname) && url.pathname.endsWith('.png')) {
     return { png: BLANK_PNG };
   }
   if (DATA_UPDATE_HOSTS.has(url.hostname) && url.pathname.endsWith('/manifest.json')) {
     return { notFound: true };
   }
-  // 國際服與台服（Garena）的官方網站共用同一套前端，替身頁與 API 回放相同
-  if (!/(^|\.)pathofexile\.(com|tw)$/.test(url.hostname)) return null;
+  // 國際服、台服（Garena）與騰訊服（QQ）的官方網站共用同一套前端，替身頁與 API 回放相同
+  if (!/(^|\.)pathofexile\.(com|tw)$/.test(url.hostname) && url.hostname !== 'poe.game.qq.com') {
+    return null;
+  }
   const path = url.pathname;
   // Trade root 是線上搜尋主控台開啟的頁面，替身頁在這裡只掛官方 store、不自動搜尋
   if (/^\/trade\/?$/.test(path) || /^\/trade2?\/search\//.test(path)) {

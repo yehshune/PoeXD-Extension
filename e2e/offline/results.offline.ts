@@ -99,20 +99,38 @@ test.describe('PoE2 搜尋結果列', () => {
       rows.first().locator('.item-mod--explicit .poexd-result-mod-actions').first(),
     ).toBeAttached();
 
-    // 回放的 PoE2 匯率：1 chaos = 40 exalted；崇高石標價的物品不需要換算
+    // 回放的 PoE2 匯率：1 regal = 0.2 exalted、1 chaos = 40 exalted、1 divine = 400 exalted
+    // 依 3 階換算規則：≥ 1 divine 換成 divine，低於 1 chaos 的零錢換成 exalted
+    const regalListing = POE2_FETCH.result.find(
+      (entry) => entry.listing.price.currency === 'regal',
+    );
+    if (!regalListing) throw new Error('poe2-fetch.json 需要至少一筆以富豪石標價的物品');
+    const regalRow = page.locator(`.results .row[data-id="${regalListing.id}"]`);
+    await expect(regalRow.locator('.price .poexd-price-comparison')).toContainText(
+      String(regalListing.listing.price.amount * 0.2),
+    );
+
     const chaosListing = POE2_FETCH.result.find(
       (entry) => entry.listing.price.currency === 'chaos',
     );
     if (!chaosListing) throw new Error('poe2-fetch.json 需要至少一筆以混沌石標價的物品');
     const chaosRow = page.locator(`.results .row[data-id="${chaosListing.id}"]`);
     await expect(chaosRow.locator('.price .poexd-price-comparison')).toContainText(
-      (chaosListing.listing.price.amount * 40).toLocaleString('en-US'),
+      ((chaosListing.listing.price.amount * 40) / 400).toLocaleString('en-US', {
+        maximumFractionDigits: 2,
+      }),
     );
-    for (const entry of POE2_FETCH.result.filter((e) => e.listing.price.currency === 'exalted')) {
-      await expect(
-        page.locator(`.results .row[data-id="${entry.id}"] .poexd-price-comparison`),
-      ).toHaveCount(0);
-    }
+
+    const exaltedListing = POE2_FETCH.result.find(
+      (entry) => entry.listing.price.currency === 'exalted' && entry.listing.price.amount >= 400,
+    );
+    if (!exaltedListing) throw new Error('poe2-fetch.json 需要至少一筆高價崇高石標價的物品');
+    const exaltedRow = page.locator(`.results .row[data-id="${exaltedListing.id}"]`);
+    await expect(exaltedRow.locator('.price .poexd-price-comparison')).toContainText(
+      (exaltedListing.listing.price.amount / 400).toLocaleString('en-US', {
+        maximumFractionDigits: 2,
+      }),
+    );
 
     expect(pageErrors).toEqual([]);
     expect(network.blocked).toEqual([]);
