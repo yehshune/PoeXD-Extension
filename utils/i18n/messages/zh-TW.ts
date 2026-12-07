@@ -1180,6 +1180,8 @@ export const ZH_TW_MESSAGES = {
   'bookmark.toast.overwrittenFallbackUrl':
     '已改用目前網址覆蓋書籤「{name}」（未搜尋的表單修改可能未包含）',
   'bookmark.toast.overwriteUnchanged': '書籤「{name}」已是目前搜尋',
+  'bookmark.toast.overwriteUnchangedFallbackUrl':
+    '無法同步未搜尋的表單變更，目前網址與書籤「{name}」相同（若剛修改條件，請先按一次搜尋再覆蓋）',
   'bookmark.toast.overwriteInvalidUrl': '目前頁面並非有效的市集搜尋結果，無法覆蓋書籤',
   'bookmark.dialog.importFailureTitle': '錯誤',
   'bookmark.dialog.importFailureMessage': '匯入失敗：{error}',

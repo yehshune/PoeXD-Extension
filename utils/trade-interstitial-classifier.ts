@@ -39,6 +39,7 @@ export function classifyTradeDocumentSync(
   }
 
   // 3. Genuine PoE Trade Document markers (present in early static HTML skeleton)
+  // TODO(poe-next-cleanup): 全服升上 poe-next 後檢視是否可移除 `#app` 與 `.layout`
   try {
     if (doc.querySelector?.('#trade, #trade2, #app, .layout, .content, .search-advanced-items')) {
       return 'trade';

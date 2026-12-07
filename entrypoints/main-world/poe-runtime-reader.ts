@@ -67,60 +67,117 @@ export interface HostTradeRoot {
   $router?: HostVueRouter;
 }
 
+type RouterMethodName = 'replace' | 'push';
+
+interface RouterInterceptState {
+  original: (...args: unknown[]) => unknown;
+  hadOwn: boolean;
+  wrapper: (...args: unknown[]) => unknown;
+  listeners: Set<(promise: Promise<unknown>) => void>;
+}
+
+const activeRouterIntercepts = new WeakMap<
+  HostVueRouter,
+  Partial<Record<RouterMethodName, RouterInterceptState>>
+>();
+
+function attachRouterNavListener(
+  router: HostVueRouter,
+  routerMethod: RouterMethodName,
+  onNavPromise: (promise: Promise<unknown>) => void,
+): (() => void) | null {
+  let perRouter = activeRouterIntercepts.get(router);
+  let state = perRouter?.[routerMethod];
+  if (!state) {
+    const original = router[routerMethod];
+    if (typeof original !== 'function') return null;
+    const hadOwn = Object.prototype.hasOwnProperty.call(router, routerMethod);
+    const listeners = new Set<(promise: Promise<unknown>) => void>();
+    const wrapper = function (this: unknown, ...args: unknown[]) {
+      const res = original.apply(this, args);
+      if (res && typeof (res as Promise<unknown>).then === 'function') {
+        const navPromise = res as Promise<unknown>;
+        for (const listener of listeners) listener(navPromise);
+      }
+      return res;
+    };
+    state = { original, hadOwn, wrapper, listeners };
+    if (!perRouter) {
+      perRouter = {};
+      activeRouterIntercepts.set(router, perRouter);
+    }
+    perRouter[routerMethod] = state;
+    router[routerMethod] = wrapper;
+  }
+
+  const activeState = state;
+  activeState.listeners.add(onNavPromise);
+  let detached = false;
+  return () => {
+    if (detached) return;
+    detached = true;
+    activeState.listeners.delete(onNavPromise);
+    if (activeState.listeners.size > 0) return;
+    const current = activeRouterIntercepts.get(router);
+    if (current?.[routerMethod] === activeState) {
+      delete current[routerMethod];
+    }
+    if (router[routerMethod] === activeState.wrapper) {
+      if (activeState.hadOwn) router[routerMethod] = activeState.original;
+      else delete router[routerMethod];
+    }
+  };
+}
+
 /**
  * 執行官方 `updateUrl()` / `save()` 並等待 `poe-next` 的 Vue Router 4 非同步導覽完成。
  *
  * `poe-next` 的 `updateUrl()` 與 `save()` 在 `await stateUrl()` 後呼叫 `this.$router.replace/push(...)`
  * 卻未 `return` / `await` 該 Promise，若呼叫端在 `await updateUrl()` 後立刻讀 `window.location.href`，
- * 會讀到修改前的舊網址。此函式於呼叫期間暫時攔截對應的 router 方法以捕捉其 Promise 並等待完成，
- * 無論成功或失敗皆於 `finally` 還原原方法；舊版無 Vue Router 時直接執行 `invoke()`。
+ * 會讀到修改前的舊網址。此函式以 WeakMap 單一共享攔截器捕捉對應的 router 導覽 Promise 並等待完成，
+ * 支援並發呼叫且於所有呼叫釋放後還原原方法（含原型屬性 `delete`）；舊版無 Vue Router 時直接執行 `invoke()`。
  */
 export function awaitOfficialRouteMutation(
   root: HostTradeRoot | null | undefined,
-  routerMethod: 'replace' | 'push',
+  routerMethod: RouterMethodName,
   invoke: () => Promise<void> | void,
 ): Promise<void> | void {
   const router = root?.$router ?? getVueRouter();
-  const original = router?.[routerMethod];
-  if (!router || typeof original !== 'function') {
-    return invoke();
-  }
-  const hadOwn = Object.prototype.hasOwnProperty.call(router, routerMethod);
-  let navPromise: Promise<unknown> | null = null;
-  let restored = false;
-  const restore = () => {
-    if (restored) return;
-    restored = true;
-    if (hadOwn) router[routerMethod] = original;
-    else delete router[routerMethod];
-  };
-  router[routerMethod] = function (this: unknown, ...args: unknown[]) {
-    const res = original.apply(this, args);
-    if (res && typeof (res as Promise<unknown>).then === 'function') {
-      navPromise = res as Promise<unknown>;
-    }
-    return res;
-  };
+  if (!router) return invoke();
+
+  const captured: { navPromise: Promise<unknown> | null } = { navPromise: null };
+  const detach = attachRouterNavListener(router, routerMethod, (promise) => {
+    captured.navPromise = promise;
+  });
+  if (!detach) return invoke();
+
   let result: Promise<void> | void;
   try {
     result = invoke();
   } catch (error) {
-    restore();
+    detach();
+    // invoke() 同步丟錯前若已啟動導覽，靜默吸收其 rejection 避免 unhandled rejection
+    if (captured.navPromise) void captured.navPromise.catch(() => undefined);
     throw error;
   }
+
   if (result && typeof (result as Promise<void>).then === 'function') {
     return (async () => {
       try {
         await result;
+      } catch (error) {
+        if (captured.navPromise) void captured.navPromise.catch(() => undefined);
+        throw error;
       } finally {
-        restore();
+        detach();
       }
-      if (navPromise) await navPromise;
+      if (captured.navPromise) await captured.navPromise;
     })();
   }
-  restore();
-  if (navPromise) {
-    return Promise.resolve(navPromise).then(() => undefined);
+
+  detach();
+  if (captured.navPromise) {
+    return Promise.resolve(captured.navPromise).then(() => undefined);
   }
   return result;
 }

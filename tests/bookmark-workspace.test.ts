@@ -168,6 +168,46 @@ describe('Bookmark Workspace (CRUD write-through + host interactions)', () => {
     expect(host.state.toasts[0]?.message).toMatch(/目前網址|当前网址|current URL/);
   });
 
+  it('overwriteBookmark surfaces fallback notices both when URL changed and when unchanged', async () => {
+    // 1. 降級但目前網址與書籤不同：完成覆蓋並附註降級提示
+    const changedHost = createFakeBookmarkWorkspaceHost({
+      location: {
+        url: 'https://www.pathofexile.com/trade/search/Standard/newid',
+        title: 'Trade',
+      },
+      syncedUrl: 'https://www.pathofexile.com/trade/search/Standard/newid',
+      syncUrlFallback: true,
+    });
+    const changedModel = createFakeBookmarkModel({ groups: [group], bookmarks: [bookmark] });
+    const changedWorkspace = createBookmarkWorkspace(changedHost, {
+      version: 'poe1',
+      model: changedModel,
+    });
+
+    await changedWorkspace.actions.overwriteBookmark(bookmark);
+    expect(changedModel.intents).toContainEqual(
+      expect.objectContaining({
+        type: 'overwrite-bookmark',
+        bookmarkId: bookmark.id,
+        url: 'https://www.pathofexile.com/trade/search/Standard/newid',
+      }),
+    );
+    expect(changedHost.state.toasts.at(-1)?.message).toMatch(/目前網址|当前网址|current URL/);
+
+    // 2. 降級且目前網址與原書籤相同：明確提醒表單未同步，不誤報「書籤已是最新」
+    const sameHost = createFakeBookmarkWorkspaceHost({
+      location: { url: bookmark.url, title: 'Trade' },
+      syncedUrl: bookmark.url,
+      syncUrlFallback: true,
+    });
+    const sameModel = createFakeBookmarkModel({ groups: [group], bookmarks: [bookmark] });
+    const sameWorkspace = createBookmarkWorkspace(sameHost, { version: 'poe1', model: sameModel });
+
+    await sameWorkspace.actions.overwriteBookmark(bookmark);
+    expect(sameModel.intents).toHaveLength(0);
+    expect(sameHost.state.toasts.at(-1)?.message).toMatch(/無法同步|无法同步|Could not sync/);
+  });
+
   it('overwriteBookmark validates URL, skips unchanged URL, and writes updated URL', async () => {
     const coverUrl = 'https://web.poecdn.com/gen/image/new-cover.png';
     const host = createFakeBookmarkWorkspaceHost({

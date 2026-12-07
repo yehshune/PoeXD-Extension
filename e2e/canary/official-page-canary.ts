@@ -35,6 +35,10 @@ const USED_BY = new Map<string, string>([
     'trade-root',
     'poe-runtime-reader, criteria-overlay-adapter, main-world-search-form（書籤同步網址與條件套用）',
   ],
+  [
+    'trade-router',
+    'poe-runtime-reader（awaitOfficialRouteMutation 等待 poe-next Vue Router 導覽完成）',
+  ],
 ]);
 
 async function inspect(page: Page): Promise<PageInspection> {

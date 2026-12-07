@@ -46,6 +46,7 @@ export function summarizeTradePage(): TradePageSummary {
  */
 export function snapshotStore(input: { path: string; depth: number; maxItems: number }): unknown {
   type VueHost = Element & { __vue_app__?: { config?: { globalProperties?: { $store?: any } } } };
+  // TODO(poe-next-cleanup): 全服升上 poe-next 後可移除 `#app` 回退
   const app = ['#trade', '#app']
     .map((selector) => (document.querySelector(selector) as VueHost | null)?.__vue_app__)
     .find((candidate) => candidate?.config?.globalProperties?.$store);

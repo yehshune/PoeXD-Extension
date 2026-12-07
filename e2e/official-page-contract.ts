@@ -300,11 +300,17 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
     suspense?: { activeBranch?: unknown } | null;
     ssContent?: unknown;
   };
+  // TODO(poe-next-cleanup): 全服升上 poe-next 後移除 Vue 2 `__vue__`、`.layout`、`#app` 與 `proxy.static_` 回退
   // 與 poe-runtime-reader 的 getVueStore 相同順序：Vue 2 的 `__vue__.$store`，再來是 Vue 3 的 app 全域屬性
   type VueHost = Element & {
     __vue__?: { $store?: Store };
     __vue_app__?: {
-      config?: { globalProperties?: { $store?: Store } };
+      config?: {
+        globalProperties?: {
+          $store?: Store;
+          $router?: { push?: unknown; replace?: unknown };
+        };
+      };
       _context?: { provides?: Record<string, unknown> };
       _container?: { _vnode?: Vue3VNode | null } | null;
       _instance?: Vue3Component | null;
@@ -487,6 +493,16 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
         : missingRootApi.length === 0
           ? `depth ${tradeRootDepth}：save, updateUrl, setPropertyFilterGroupDisabled, loaded`
           : `depth ${tradeRootDepth} 缺少 ${missingRootApi.join(', ')}`,
+    });
+
+    const router = tradeHost?.__vue_app__?.config?.globalProperties?.$router;
+    const hasRouter = typeof router?.push === 'function' && typeof router?.replace === 'function';
+    results.push({
+      id: 'trade-router',
+      ok: hasRouter,
+      detail: hasRouter
+        ? '#trade.__vue_app__.config.globalProperties.$router.{push,replace}'
+        : '#trade 上找不到 $router.push 或 $router.replace',
     });
   }
 

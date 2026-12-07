@@ -613,7 +613,7 @@ export function buildTwoColumnLayoutCss(): string {
       display: none !important;
     }
 
-    /* 右欄：維持透明以還原官方結果卡微透背景質感，搭配 contain: strict 獨立捲動；動態標記的包裝層與舊版 #vue3-portal 以 display: contents 穿透 */
+    /* 右欄：動態標記包裝層與舊版 #vue3-portal 以 display: contents 穿透（TODO(poe-next-cleanup): 移除 #trade > #vue3-portal） */
     ${ACTIVE_SCOPE} #trade [${TWO_COLUMN_RESULTS_HOST_ATTR}="true"], ${ACTIVE_SCOPE} #trade > #vue3-portal {
       display: contents !important;
     }

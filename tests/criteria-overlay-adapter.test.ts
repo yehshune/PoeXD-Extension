@@ -6,8 +6,10 @@ import {
   executeCriteriaOverlayOps,
   readCriteriaOverlaySnapshot,
 } from '@/entrypoints/main-world/main-world-search-form';
+import { awaitOfficialRouteMutation } from '@/entrypoints/main-world/poe-runtime-reader';
 import { requestMainWorld } from '@/utils/cross-world-rpc';
 import type { CriteriaOverlayOp } from '@/utils/criteria-overlay';
+import { flushPromises } from './helpers/async-race-helpers';
 import { setupTestMainWorldBridge } from './helpers/main-world-bridge-harness';
 
 function createStore() {
@@ -440,7 +442,7 @@ describe('initCriteriaOverlayAdapter', () => {
         settled = true;
         return res;
       });
-      await new Promise<void>((r) => setTimeout(r, 0));
+      await flushPromises();
       expect(originalReplace).toHaveBeenCalledOnce();
       expect(settled).toBe(false);
       // updateUrl() 本身已 resolve，router.replace 應已還原，但整體仍在等導覽 Promise
@@ -477,13 +479,103 @@ describe('initCriteriaOverlayAdapter', () => {
         settled = true;
         return res;
       });
-      await new Promise<void>((r) => setTimeout(r, 0));
+      await flushPromises();
       expect(originalPush).toHaveBeenCalledOnce();
       expect(settled).toBe(false);
       expect(router.push).toBe(originalPush);
 
       resolvePush();
       await expect(pending).resolves.toEqual({ ok: true, data: null });
+    });
+
+    it('handles concurrent awaitOfficialRouteMutation calls without leaking wrappers or own properties', async () => {
+      const navResolvers: Array<() => void> = [];
+      class FakeRouter {
+        replace(_loc?: unknown) {
+          return new Promise<void>((resolve) => {
+            navResolvers.push(resolve);
+          });
+        }
+      }
+      const router = new FakeRouter();
+      const protoReplace = FakeRouter.prototype.replace;
+      const fakeRoot = { $router: router };
+
+      let finishInvokeA!: () => void;
+      let finishInvokeB!: () => void;
+      let settledA = false;
+      let settledB = false;
+
+      const callA = Promise.resolve(
+        awaitOfficialRouteMutation(fakeRoot, 'replace', async () => {
+          await new Promise<void>((r) => {
+            finishInvokeA = r;
+          });
+          void router.replace('A');
+        }),
+      ).then(() => {
+        settledA = true;
+      });
+
+      const callB = Promise.resolve(
+        awaitOfficialRouteMutation(fakeRoot, 'replace', async () => {
+          await new Promise<void>((r) => {
+            finishInvokeB = r;
+          });
+          void router.replace('B');
+        }),
+      ).then(() => {
+        settledB = true;
+      });
+
+      // A 先完成 invoke，不應過早拆掉攔截器導致 B 漏接 navPromise
+      finishInvokeA();
+      await flushPromises();
+      expect(navResolvers).toHaveLength(1);
+      expect(settledA).toBe(false);
+
+      finishInvokeB();
+      await flushPromises();
+      expect(navResolvers).toHaveLength(2);
+      expect(settledB).toBe(false);
+      // 兩筆 invoke 都已結束，應已乾淨還原原型屬性（delete own wrapper）
+      expect(Object.prototype.hasOwnProperty.call(router, 'replace')).toBe(false);
+      expect(router.replace).toBe(protoReplace);
+
+      navResolvers[0]();
+      navResolvers[1]();
+      await Promise.all([callA, callB]);
+      expect(settledA).toBe(true);
+      expect(settledB).toBe(true);
+    });
+
+    it('restores prototype router method on invoke rejection and propagates router navigation rejection', async () => {
+      class FakeRouter {
+        shouldReject = false;
+        replace(_loc?: unknown) {
+          return this.shouldReject ? Promise.reject(new Error('router failed')) : Promise.resolve();
+        }
+      }
+      const router = new FakeRouter();
+      const fakeRoot = { $router: router };
+
+      // invoke 在啟動會 reject 的導覽後自行丟錯：仍正確還原且不產生 unhandled rejection
+      router.shouldReject = true;
+      await expect(
+        awaitOfficialRouteMutation(fakeRoot, 'replace', async () => {
+          void router.replace('x');
+          throw new Error('invoke failed');
+        }),
+      ).rejects.toThrow('invoke failed');
+      expect(Object.prototype.hasOwnProperty.call(router, 'replace')).toBe(false);
+
+      // router.replace 自身 reject 時向上傳遞並還原
+      await expect(
+        awaitOfficialRouteMutation(fakeRoot, 'replace', async () => {
+          void router.replace('y');
+        }),
+      ).rejects.toThrow('router failed');
+      expect(Object.prototype.hasOwnProperty.call(router, 'replace')).toBe(false);
     });
   });
 });

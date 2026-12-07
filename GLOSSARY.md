@@ -13,7 +13,7 @@ A short, server-issued search ID that is not a gzip query hash. The official Tra
 _Avoid_: Short code, old search ID
 
 **Bookmark**:
-A user-named, durable reference to a Search Record that may be organized into a bookmark group. It is realm-independent: it always opens on the current official Trade host. Its league is **Auto** by default (follows the current page / console league) unless it is pinned to a league (`leaguePinned`). A Bookmark is added in one action with no dialog; the official search form is first written through to the URL, so the stored search ID always encodes what the form showed at that moment, and if that write-through fails the Bookmark is not added.
+A user-named, durable reference to a Search Record that may be organized into a bookmark group. It is realm-independent: it always opens on the current official Trade host. Its league is **Auto** by default (follows the current page / console league) unless it is pinned to a league (`leaguePinned`). A Bookmark is added in one action with no dialog; the official search form is first written through to the URL, so the stored search ID encodes what the form showed at that moment. If the page has not finished loading (`PAGE_NOT_LOADED`) or the URL holds no valid search ID, the Bookmark is not added; if write-through fails due to an official frontend change while the URL already holds a valid search ID, it degrades to saving the current URL and notifies the user that unsaved form edits may not be included (ADR-0010).
 _Avoid_: Saved Search Record
 
 **Bookmark Workspace**:

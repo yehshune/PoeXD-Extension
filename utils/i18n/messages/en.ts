@@ -1249,6 +1249,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'bookmark.toast.overwrittenFallbackUrl':
     'Overwrote "{name}" using current URL (unsaved form edits may not be included)',
   'bookmark.toast.overwriteUnchanged': 'Bookmark "{name}" already matches the current search',
+  'bookmark.toast.overwriteUnchangedFallbackUrl':
+    'Could not sync unsaved form edits and the current URL already matches "{name}" (click Search once, then overwrite)',
   'bookmark.toast.overwriteInvalidUrl':
     'Current page is not a valid Trade search to overwrite with',
   'bookmark.dialog.importFailureTitle': 'Error',

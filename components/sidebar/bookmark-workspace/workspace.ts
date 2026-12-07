@@ -580,7 +580,14 @@ export function createBookmarkWorkspace(
     }
 
     if (isSameTradeSearchPageUrl(snapshot.url, bookmark.url)) {
-      host.feedback.toast(t('bookmark.toast.overwriteUnchanged', { name: bookmark.name }));
+      host.feedback.toast(
+        t(
+          snapshot.usedFallbackUrl
+            ? 'bookmark.toast.overwriteUnchangedFallbackUrl'
+            : 'bookmark.toast.overwriteUnchanged',
+          { name: bookmark.name },
+        ),
+      );
       return;
     }
 

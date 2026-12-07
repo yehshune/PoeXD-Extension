@@ -44,6 +44,7 @@ test.describe('官方頁面前提', () => {
       type VueHost = Element & {
         __vue_app__?: { config?: { globalProperties?: { $store?: { state?: any } } } };
       };
+      // TODO(poe-next-cleanup): 全服升上 poe-next 後可移除 `#app` 回退
       // 與 main-world 的 poe-runtime-reader 相同：依序找第一個帶 Vuex store 的掛載點
       const persistent = ['#trade', '#app']
         .map((selector) => (document.querySelector(selector) as VueHost | null)?.__vue_app__)

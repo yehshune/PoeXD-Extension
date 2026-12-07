@@ -177,7 +177,10 @@ export function wrapFetchWithGate(
   };
 }
 
-/** 寫入全域 `__`；已有 `__`（例如其他翻譯擴充）時只補缺的鍵。回傳新增的鍵數。 */
+/**
+ * TODO(poe-next-cleanup): 全服升上 poe-next 後移除舊版全域 `window.__` 寫入。
+ * 寫入全域 `__`；已有 `__`（例如其他翻譯擴充）時只補缺的鍵。回傳新增的鍵數。
+ */
 export function applyUiDictionary(win: Window, strings: Record<string, string>): number {
   const host = win as unknown as { __?: Record<string, string> };
   const existing = host.__;
@@ -391,6 +394,7 @@ export function translateResultsHeadingText(text: string, strings: Record<string
 }
 
 /**
+ * TODO(poe-next-cleanup): 全服升上 poe-next 後確認結果區所有文字皆由 `localeContext` 覆蓋，再決定是否移除此 DOM 補翻。
  * 將官網 `#app` 結果區內未走 `window.__` 的介面文字（筆數標題、版型提示、載入更多、找不到物品）
  * 以官方 `trade-ui.json` 字典原地替換；字典缺鍵時保留原文。回傳更新節點數。
  */

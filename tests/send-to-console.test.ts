@@ -113,6 +113,34 @@ describe('Send-to-Console workflow & button adapter', () => {
     expect(toastArg.message).toContain('Life Ring');
   });
 
+  it('appends fallback notice on success toast when sync falls back, but omits it on enqueue error', async () => {
+    const successPorts = createMockPorts({
+      syncSearchFormToUrl: vi.fn(async (deps) => {
+        deps?.onFallback?.();
+        return 'https://www.pathofexile.com/trade/search/Keepers/abc123';
+      }),
+    });
+    await sendCurrentSearchToConsole('poe1', successPorts);
+    const successToast = (successPorts.dispatchToast as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(successToast.tone).toBe('default');
+    expect(successToast.message).toContain(t('formUrlSync.fallbackSuffix'));
+
+    const errorPorts = createMockPorts({
+      syncSearchFormToUrl: vi.fn(async (deps) => {
+        deps?.onFallback?.();
+        return 'https://www.pathofexile.com/trade/search/Keepers/abc123';
+      }),
+      enqueueLiveSearchConnections: vi.fn(async () => ({
+        success: false,
+        error: 'console unavailable',
+      })),
+    });
+    await sendCurrentSearchToConsole('poe1', errorPorts);
+    const errorToast = (errorPorts.dispatchToast as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(errorToast.tone).toBe('error');
+    expect(errorToast.message).not.toContain(t('formUrlSync.fallbackSuffix'));
+  });
+
   it('falls back to the localized unnamed-search label when decode fails', async () => {
     const ports = createMockPorts({
       decodeTradeSearchUrl: vi.fn(async () => {

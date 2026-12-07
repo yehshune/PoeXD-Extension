@@ -1182,6 +1182,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'bookmark.toast.overwrittenFallbackUrl':
     '已改用当前网址覆盖书签「{name}」（未搜索的表单修改可能未包含）',
   'bookmark.toast.overwriteUnchanged': '书签「{name}」已是当前搜索',
+  'bookmark.toast.overwriteUnchangedFallbackUrl':
+    '无法同步未搜索的表单变更，当前网址与书签「{name}」相同（若刚修改条件，请先点击一次搜索再覆盖）',
   'bookmark.toast.overwriteInvalidUrl': '当前页面并非有效的市集搜索结果，无法覆盖书签',
   'bookmark.dialog.importFailureTitle': '错误',
   'bookmark.dialog.importFailureMessage': '导入失败：{error}',

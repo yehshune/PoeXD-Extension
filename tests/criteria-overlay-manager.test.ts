@@ -529,25 +529,27 @@ describe('createPoeEventCriteriaOverlayChannel & syncSearchFormToUrl', () => {
     });
 
     it('falls back to current URL with onFallback notice when frontend sync breaks on a URL with searchId', async () => {
-      const onFallback = vi.fn();
-      const syncToUrl = vi.fn(async () => {
-        throw new CriteriaOverlaySyncError('找不到官方搜尋頁面元件', 'TRADE_ROOT_NOT_FOUND', {
+      for (const err of [
+        new CriteriaOverlaySyncError('找不到官方搜尋頁面元件', 'TRADE_ROOT_NOT_FOUND', {
           rootFound: false,
-        });
-      });
-
-      await expect(
-        syncSearchFormToUrl({
-          channel: { syncToUrl },
-          readUrl: () => SEARCH_URL,
-          onFallback,
         }),
-      ).resolves.toBe(SEARCH_URL);
-      expect(onFallback).toHaveBeenCalledWith({
-        code: 'TRADE_ROOT_NOT_FOUND',
-        message: '找不到官方搜尋頁面元件',
-      });
-      expect(errorSpy).toHaveBeenCalledOnce();
+        new CriteriaOverlaySyncError('未收到回應', 'NO_RESPONSE', { timeoutMs: 5000 }),
+      ]) {
+        const onFallback = vi.fn();
+        await expect(
+          syncSearchFormToUrl({
+            channel: {
+              syncToUrl: async () => {
+                throw err;
+              },
+            },
+            readUrl: () => SEARCH_URL,
+            onFallback,
+          }),
+        ).resolves.toBe(SEARCH_URL);
+        expect(onFallback).toHaveBeenCalledOnce();
+      }
+      expect(errorSpy).toHaveBeenCalledTimes(2);
     });
   });
 

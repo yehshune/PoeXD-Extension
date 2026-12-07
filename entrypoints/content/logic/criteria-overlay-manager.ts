@@ -92,7 +92,7 @@ export interface SyncSearchFormToUrlDeps {
   channel?: CriteriaOverlayUrlSyncChannel;
   readUrl?: () => string;
   /** 同步失敗但目前網址已有有效 searchId、降級沿用目前網址時觸發（供呼叫端於提示訊息附註）。 */
-  onFallback?: (reason: { code: string; message: string }) => void;
+  onFallback?: () => void;
 }
 
 export interface CriteriaOverlayManagerDeps {
@@ -273,7 +273,7 @@ export async function syncSearchFormToUrl(deps: SyncSearchFormToUrlDeps = {}): P
     });
     const reason = error instanceof Error ? error.message.trim() : '';
     if (code !== 'PAGE_NOT_LOADED' && parseTradeSearchUrl(before)) {
-      deps.onFallback?.({ code, message: reason || t('formUrlSync.unknownReason') });
+      deps.onFallback?.();
       return before;
     }
     throw new Error(t('formUrlSync.failed', { reason: reason || t('formUrlSync.unknownReason') }), {
