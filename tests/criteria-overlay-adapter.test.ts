@@ -6,6 +6,10 @@ import {
   executeCriteriaOverlayOps,
   readCriteriaOverlaySnapshot,
 } from '@/entrypoints/main-world/main-world-search-form';
+import {
+  getTradeRootComponent,
+  resolveTradeRootLoaded,
+} from '@/entrypoints/main-world/poe-runtime-reader';
 import { requestMainWorld } from '@/utils/cross-world-rpc';
 import type { CriteriaOverlayOp } from '@/utils/criteria-overlay';
 import { setupTestMainWorldBridge } from './helpers/main-world-bridge-harness';
@@ -316,5 +320,95 @@ describe('initCriteriaOverlayAdapter', () => {
     });
     expect(store.commit).not.toHaveBeenCalled();
     expect(outcome).toMatchObject({ ok: false, code: 'INVALID_REQUEST' });
+  });
+
+  describe('poe-next nested Trade component & deferred loaded state', () => {
+    let errorSpy: ReturnType<typeof vi.spyOn>;
+    let nestedRoot: {
+      save: ReturnType<typeof vi.fn>;
+      updateUrl: ReturnType<typeof vi.fn>;
+      setPropertyFilterGroupDisabled: ReturnType<typeof vi.fn>;
+      loaded: { state: string; resolve?: () => void };
+    };
+
+    beforeEach(() => {
+      errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      nestedRoot = {
+        save: vi.fn().mockResolvedValue(undefined),
+        updateUrl: vi.fn().mockResolvedValue(undefined),
+        setPropertyFilterGroupDisabled: vi.fn(),
+        loaded: { state: 'resolved' },
+      };
+      // 模擬 poe-next：第 0 層為 App 外殼（無 save/updateUrl），實際 Trade 主元件位在子樹第 2 層
+      const el = document.querySelector('#trade') as any;
+      el.__vue_app__ = {
+        config: { globalProperties: { $store: store } },
+        _container: {
+          _vnode: {
+            component: {
+              proxy: { translate: vi.fn(), apiUrl: vi.fn() },
+              subTree: {
+                children: [
+                  {
+                    component: {
+                      proxy: nestedRoot,
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      };
+    });
+
+    afterEach(() => errorSpy.mockRestore());
+
+    it('finds nested Trade root component and uses its updateUrl() when deferred loaded is resolved', async () => {
+      expect(getTradeRootComponent()).toBe(nestedRoot);
+      const outcome = await requestMainWorld('criteria-overlay.sync', undefined);
+      expect(nestedRoot.updateUrl).toHaveBeenCalledOnce();
+      expect(nestedRoot.save).not.toHaveBeenCalled();
+      expect(outcome).toMatchObject({ ok: true, data: { url: expect.any(String) } });
+    });
+
+    it('uses nested Trade root save(true) and setPropertyFilterGroupDisabled on commit', async () => {
+      const outcome = await requestMainWorld('criteria-overlay.commit', {
+        ops: [{ kind: 'setPropertyFilterGroupDisabled', group: 'misc_filters', disable: true }],
+      });
+      expect(nestedRoot.setPropertyFilterGroupDisabled).toHaveBeenCalledWith({
+        group: 'misc_filters',
+        disable: true,
+      });
+      expect(nestedRoot.save).toHaveBeenCalledWith(true);
+      expect(outcome).toEqual({ ok: true, data: null });
+    });
+
+    it('refuses to sync when poe-next deferred loaded state is pending', async () => {
+      nestedRoot.loaded = { state: 'pending' };
+      const outcome = await requestMainWorld('criteria-overlay.sync', undefined);
+      expect(nestedRoot.updateUrl).not.toHaveBeenCalled();
+      expect(nestedRoot.save).not.toHaveBeenCalled();
+      expect(outcome).toMatchObject({
+        ok: false,
+        code: 'PAGE_NOT_LOADED',
+        error: 'PAGE_NOT_LOADED',
+        diagnostics: {
+          storeFound: true,
+          rootFound: true,
+          hasUpdateUrl: true,
+          hasSave: true,
+          loaded: false,
+        },
+      });
+    });
+
+    it('resolves both boolean and deferred loaded shapes cleanly', () => {
+      expect(resolveTradeRootLoaded(true)).toBe(true);
+      expect(resolveTradeRootLoaded(false)).toBe(false);
+      expect(resolveTradeRootLoaded({ state: 'resolved' })).toBe(true);
+      expect(resolveTradeRootLoaded({ state: 'pending' })).toBe(false);
+      expect(resolveTradeRootLoaded(undefined)).toBeNull();
+    });
   });
 });

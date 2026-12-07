@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   observeOfficialTradeToasts,
   setTradeToastUiDictionary,
@@ -138,5 +138,47 @@ describe('trade-toast-translation', () => {
     container.appendChild(afterStop);
     await new Promise((r) => setTimeout(r, 0));
     expect(afterStop.textContent).toBe('Item no longer available');
+  });
+
+  it('observes .toast-container mounted asynchronously inside poe-next anonymous body > div wrapper', async () => {
+    const trade = document.createElement('div');
+    trade.id = 'trade';
+    document.body.appendChild(trade);
+
+    const stop = observeOfficialTradeToasts(document, {
+      locale: 'zh-TW',
+      ui: { 'Item no longer available': '物品不存在' },
+    });
+
+    try {
+      // poe-next 先將空匿名包裝 div 掛到 body，再非同步於其內掛載 .toast-container
+      const wrapper = document.createElement('div');
+      document.body.appendChild(wrapper);
+      await vi.waitFor(() => expect(wrapper.isConnected).toBe(true));
+
+      const container = document.createElement('div');
+      container.className = 'toast-container toast-top-right';
+      wrapper.appendChild(container);
+
+      const msg = document.createElement('div');
+      msg.className = 'toast-message';
+      msg.textContent = 'Item no longer available';
+      container.appendChild(msg);
+
+      await vi.waitFor(() => {
+        expect(msg.textContent).toBe('物品不存在');
+      });
+
+      // 移除包裝 div 後會一併解除其子容器監聽
+      wrapper.remove();
+      await new Promise<void>((r) => queueMicrotask(r));
+      const detached = document.createElement('div');
+      detached.textContent = 'Item no longer available';
+      container.appendChild(detached);
+      await new Promise<void>((r) => queueMicrotask(r));
+      expect(detached.textContent).toBe('Item no longer available');
+    } finally {
+      stop();
+    }
   });
 });

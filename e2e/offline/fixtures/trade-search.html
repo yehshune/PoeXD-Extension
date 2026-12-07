@@ -267,7 +267,13 @@
           // 根元件由 app._instance.proxy 取得（poe-runtime-reader 的 getTradeRootComponent）
           document.querySelector('#trade').__vue_app__ = {
             config: { globalProperties: { $store: store } },
-            _instance: { proxy: { save: async () => {} } },
+            _instance: {
+              proxy: {
+                save: async () => {},
+                updateUrl: async () => {},
+                loaded: { state: 'resolved' },
+              },
+            },
           };
         }
 

@@ -100,6 +100,12 @@ export interface HostVueInstance {
       $store?: HostVuexStore;
     };
   };
+  _context?: {
+    provides?: {
+      static_?: HostStaticData;
+      [key: string]: unknown;
+    };
+  };
   [key: string]: unknown;
 }
 

@@ -511,7 +511,7 @@ Browser native WebSocket
     - 官方頂部搜尋與附屬面板容器：`#trade > .top`、`.search-panel`（含 `.search-bar`、`.search-advanced` 與頂/底 `.controls`）
     - 官方頁尾：`.content > .bottom`
 - **強制保留之結果渲染祖先鏈、官方浮層與 PoeXD UI (`PRESERVED_CONSOLE_RESULT_SELECTORS` / `REQUIRED_CONSOLE_ANCESTOR_SELECTORS`)**：
-  - 嚴格排除並完整保留 `.results` 之掛載與排版祖先鏈：`html` -> `body` -> `div.container-fluid.full` -> `div.content` -> `div.wrapper` -> `div#trade` -> `div#vue3-portal` -> `div.results` -> `div.resultset` -> `div.row`（以及負責 Teleport 結果區的 Vue 3 根節點 `div#app`）。
+  - 嚴格排除並完整保留 `.results` 之掛載與排版祖先鏈：`html` -> `body` -> `div.container-fluid.full` -> `div.content` -> `div.wrapper` -> `div#trade` -> `div.results` -> `div.resultset` -> `div.row`（`poe-next` 直接掛載於 `#trade` 下；同時保留舊版尚未升版分服的 `div#vue3-portal` 與 `div#app` Teleport 節點）。
   - 完整保留官方結果卡片互動與浮層基礎設施：`#poe-popup-container`、`.popup-manager`、`#cboxOverlay`、`#colorbox`、`.toast-container`、`button.top-btn`、商品卡（`.results .row[data-id]` 內之 `.left`、`.middle .item-popup`、`.middle .itemPopupAdditional`、`.right` Whisper / Direct Whisper / Hideout / 賣家 `_blank` 連結）、底部 `.results .row.controls .load-more-btn`，以及 `ResultPricePresenter` 與 `ResultModHighlighter` 標註掛載點。
   - 完整保留 PoeXD ShadowRoot UI：`poexd-sidebar-container`、`poexd-toast-container`、`.pxd-sidebar-wrapper`、`[data-sidebar-pane]`。
 - **Capture 階段縱深防禦與 Teardown 還原**：

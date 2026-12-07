@@ -37,20 +37,111 @@ export function getVueStore(): HostVuexStore | null {
   return null;
 }
 
-/** 官方 Trade 根元件（提供 `save`、`setPropertyFilterGroupDisabled` 等方法）。 */
+/** 官方 Trade 根元件 `loaded` 的兩種形狀：舊版為 boolean，新版 `poe-next` 為 Deferred（`{ state: 'pending' | 'resolved' }`）。 */
+export type HostTradeLoadedState = boolean | { state?: string; then?: unknown };
+
+/** 官方 Trade 根元件（提供 `save`、`updateUrl`、`setPropertyFilterGroupDisabled` 等方法）。 */
 export interface HostTradeRoot {
   /** 官方實作為 async：完成時才 `history.pushState` 寫入新網址。 */
   save?: (dirty?: boolean) => Promise<void> | void;
   /** 官方實作為 async：以 `history.replaceState` 寫入目前表單的網址，不標記 dirty。 */
   updateUrl?: () => Promise<void> | void;
-  /** 官方初始化完成前為 false；此時 `save()` 什麼都不做（不寫網址）。 */
-  loaded?: boolean;
+  /** 官方初始化完成前為 `false` 或 `{ state: 'pending' }`；此時 `save()` 什麼都不做（不寫網址）。 */
+  loaded?: HostTradeLoadedState;
   setPropertyFilterGroupDisabled?: (payload: { group: string; disable: boolean }) => void;
 }
 
 /**
- * 取得官方 Trade 根元件 proxy。Vue 3 掛在 `__vue_app__._container._vnode.component.proxy`，
- * Vue 2 則為 `#trade.__vue__`。找不到時回傳 null。
+ * 解析官方 Trade 根元件的 `loaded` 狀態：
+ * - `boolean`（舊版）直接回傳；
+ * - Deferred 物件（`poe-next`：`{ state: 'resolved' | 'pending' | ... }`）以 `state === 'resolved'` 判定；
+ * - 無法判斷時回傳 `null`。
+ */
+export function resolveTradeRootLoaded(loaded: HostTradeRoot['loaded']): boolean | null {
+  if (typeof loaded === 'boolean') return loaded;
+  if (loaded && typeof loaded === 'object' && typeof loaded.state === 'string') {
+    return loaded.state === 'resolved';
+  }
+  return null;
+}
+
+interface Vue3VNodeLike {
+  component?: Vue3ComponentLike | null;
+  children?: unknown;
+  suspense?: { activeBranch?: unknown } | null;
+  ssContent?: unknown;
+}
+
+interface Vue3ComponentLike {
+  proxy?: unknown;
+  subTree?: unknown;
+}
+
+const TRADE_ROOT_SEARCH_MAX_DEPTH = 6;
+
+function hasTradeRootMethods(candidate: unknown): candidate is HostTradeRoot {
+  if (!candidate || typeof candidate !== 'object') return false;
+  const record = candidate as HostTradeRoot;
+  return (
+    typeof record.save === 'function' ||
+    typeof record.updateUrl === 'function' ||
+    typeof record.setPropertyFilterGroupDisabled === 'function'
+  );
+}
+
+/**
+ * 在 Vue 3 元件子樹中廣度優先尋找帶有 Trade 主操作方法的元件 proxy：
+ * - 舊版 Vue 3：第 0 層根元件本身即具備 `save`／`updateUrl`／`setPropertyFilterGroupDisabled`。
+ * - 新版 `poe-next`：第 0 層為 `App` 外殼，實際 Trade 主元件位在子樹第 2 層。
+ */
+function findNestedTradeRootProxy(rootComponent: Vue3ComponentLike): HostTradeRoot | null {
+  if (hasTradeRootMethods(rootComponent.proxy)) return rootComponent.proxy;
+  const visited = new Set<unknown>();
+  const queue: Array<{ node: unknown; depth: number }> = [
+    { node: rootComponent.subTree, depth: 1 },
+  ];
+  while (queue.length > 0) {
+    const { node, depth } = queue.shift()!;
+    if (
+      !node ||
+      typeof node !== 'object' ||
+      depth > TRADE_ROOT_SEARCH_MAX_DEPTH ||
+      visited.has(node)
+    ) {
+      continue;
+    }
+    visited.add(node);
+    const vnode = node as Vue3VNodeLike;
+    if (vnode.component && !visited.has(vnode.component)) {
+      visited.add(vnode.component);
+      if (hasTradeRootMethods(vnode.component.proxy)) {
+        return vnode.component.proxy;
+      }
+      if (vnode.component.subTree) {
+        queue.push({ node: vnode.component.subTree, depth: depth + 1 });
+      }
+    }
+    if (vnode.suspense?.activeBranch) {
+      queue.push({ node: vnode.suspense.activeBranch, depth: depth + 1 });
+    }
+    if (vnode.ssContent) {
+      queue.push({ node: vnode.ssContent, depth: depth + 1 });
+    }
+    if (Array.isArray(vnode.children)) {
+      for (const child of vnode.children) {
+        if (child && typeof child === 'object') {
+          queue.push({ node: child, depth: depth + 1 });
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * 取得官方 Trade 主元件 proxy：
+ * - 優先在 `#trade` 的 Vue 3 元件樹尋找具備 `save`／`updateUrl`／`setPropertyFilterGroupDisabled` 的元件（相容 `poe-next` 外層 `App` 包裝）；
+ * - 找不到時退回第 0 層根元件 proxy 或 Vue 2 `#trade.__vue__`。找不到 `#trade` 時回傳 null。
  */
 export function getTradeRootComponent(): HostTradeRoot | null {
   if (typeof document === 'undefined') return null;
@@ -59,7 +150,13 @@ export function getTradeRootComponent(): HostTradeRoot | null {
     | null;
   if (!el) return null;
   const app = el.__vue_app__;
-  const component = app?._container?._vnode?.component ?? el._vnode?.component ?? app?._instance;
+  const component = (app?._container?._vnode?.component ??
+    el._vnode?.component ??
+    app?._instance) as Vue3ComponentLike | undefined;
+  if (component) {
+    const matched = findNestedTradeRootProxy(component);
+    if (matched) return matched;
+  }
   const root = component?.proxy ?? el.__vue__;
   return root && typeof root === 'object' ? (root as HostTradeRoot) : null;
 }
@@ -116,12 +213,19 @@ function findKnownStatsFlat() {
   return findTradeStaticData()?.knownStatsFlat;
 }
 
-/** 官方 Trade 的靜態資料（`static_`）：Vue 2 在元件 `_data` / 子元件，Vue 3 在根元件 proxy。 */
+/**
+ * 官方 Trade 的靜態資料（`static_`）：
+ * - 新版 `poe-next`（Vue 3）：掛在 `#trade.__vue_app__._context.provides.static_`（優先）。
+ * - 舊版 Vue 3 / Vue 2（尚未升版的區域服）：退回根元件 `proxy.static_` 與 `_data.static_` / `$children`。
+ */
 function findTradeStaticData(): HostStaticData | undefined {
   if (typeof document === 'undefined') return undefined;
   const tradeEl = document.querySelector('#trade') as
     | (Element & { __vue__?: HostVueInstance; __vue_app__?: HostVueInstance })
     | null;
+  const providedStatic = tradeEl?.__vue_app__?._context?.provides?.static_;
+  if (providedStatic && typeof providedStatic === 'object') return providedStatic;
+
   const app = tradeEl?.__vue__ || (tradeEl?.parentElement as any)?.__vue__ || tradeEl?.__vue_app__;
   let staticData = app?._data?.static_ || app?.static;
   if (!staticData && app) {
@@ -140,7 +244,7 @@ function findTradeStaticData(): HostStaticData | undefined {
   }
 
   if (!staticData) {
-    // Vue 3：靜態資料掛在根元件 proxy 上
+    // 舊版 Vue 3：靜態資料掛在根元件 proxy 上
     const root = getTradeRootComponent() as HostVueInstance | null;
     staticData = root?.static_ || root?.static;
   }

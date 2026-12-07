@@ -104,9 +104,15 @@ export const SEARCH_PAGE_DOM: readonly DomCheck[] = [
     offline: false,
   },
   {
-    id: 'trade-vue3-portal',
-    selector: '#trade > #vue3-portal',
-    usedBy: 'two-column-layout（右欄結果掛載觀測）',
+    id: 'trade-results-direct',
+    selector: '#trade > .results',
+    usedBy: 'two-column-layout（右欄結果容器與直接掛載觀測）',
+    offline: false,
+  },
+  {
+    id: 'toast-container',
+    selector: '.toast-container',
+    usedBy: 'trade-toast-translation（官方提示訊息中文化）',
     offline: false,
   },
   {
@@ -284,14 +290,26 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
     _mutations?: Record<string, unknown>;
     _withCommit?: unknown;
   };
+  type Vue3Component = {
+    proxy?: Record<string, unknown>;
+    subTree?: unknown;
+  };
+  type Vue3VNode = {
+    component?: Vue3Component | null;
+    children?: unknown;
+    suspense?: { activeBranch?: unknown } | null;
+    ssContent?: unknown;
+  };
   // 與 poe-runtime-reader 的 getVueStore 相同順序：Vue 2 的 `__vue__.$store`，再來是 Vue 3 的 app 全域屬性
   type VueHost = Element & {
     __vue__?: { $store?: Store };
     __vue_app__?: {
       config?: { globalProperties?: { $store?: Store } };
       _context?: { provides?: Record<string, unknown> };
+      _container?: { _vnode?: Vue3VNode | null } | null;
+      _instance?: Vue3Component | null;
     };
-    _vnode?: { component?: { proxy?: { static_?: Record<string, unknown> } } };
+    _vnode?: Vue3VNode | null;
   };
   let store: Store | undefined;
   let storePath = '';
@@ -356,16 +374,111 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
     const tradeHost = document.querySelector('#trade') as VueHost | null;
     const staticProvides = tradeHost?.__vue_app__?._context?.provides?.static_;
     const staticProxy = tradeHost?._vnode?.component?.proxy?.static_;
+    const staticObj = (
+      staticProvides && typeof staticProvides === 'object'
+        ? staticProvides
+        : staticProxy && typeof staticProxy === 'object'
+          ? staticProxy
+          : null
+    ) as Record<string, unknown> | null;
     const staticSource =
       staticProvides && typeof staticProvides === 'object'
         ? '#trade.__vue_app__._context.provides.static_'
         : staticProxy && typeof staticProxy === 'object'
           ? '#trade._vnode.component.proxy.static_'
           : '';
+    const missingStaticFields: string[] = [];
+    if (staticObj) {
+      if (!Array.isArray(staticObj.propertyFilters)) missingStaticFields.push('propertyFilters');
+      if (!Array.isArray(staticObj.knownStats)) missingStaticFields.push('knownStats');
+      if (!staticObj.knownStatsFlat || typeof staticObj.knownStatsFlat !== 'object') {
+        missingStaticFields.push('knownStatsFlat');
+      }
+    }
     results.push({
       id: 'trade-static',
-      ok: Boolean(staticSource),
-      detail: staticSource || '#trade 上找不到 provides.static_ 或 proxy.static_',
+      ok: Boolean(staticObj) && missingStaticFields.length === 0,
+      detail: !staticObj
+        ? '#trade 上找不到 provides.static_ 或 proxy.static_'
+        : missingStaticFields.length === 0
+          ? `${staticSource}（propertyFilters / knownStats / knownStatsFlat）`
+          : `${staticSource} 缺少 ${missingStaticFields.join(', ')}`,
+    });
+
+    // 與 poe-runtime-reader 的 getTradeRootComponent 相同：廣度優先尋找含 Trade 操作方法的元件 proxy
+    const rootComp =
+      tradeHost?.__vue_app__?._container?._vnode?.component ??
+      tradeHost?._vnode?.component ??
+      tradeHost?.__vue_app__?._instance;
+    const hasTradeApi = (p: unknown): p is Record<string, unknown> =>
+      Boolean(p && typeof p === 'object') &&
+      (typeof (p as Record<string, unknown>).save === 'function' ||
+        typeof (p as Record<string, unknown>).updateUrl === 'function' ||
+        typeof (p as Record<string, unknown>).setPropertyFilterGroupDisabled === 'function');
+    let tradeRootProxy: Record<string, unknown> | null = null;
+    let tradeRootDepth = -1;
+    if (rootComp) {
+      if (hasTradeApi(rootComp.proxy)) {
+        tradeRootProxy = rootComp.proxy;
+        tradeRootDepth = 0;
+      } else {
+        const visited = new Set<unknown>();
+        const queue: Array<{ node: unknown; depth: number }> = [
+          { node: rootComp.subTree, depth: 1 },
+        ];
+        while (queue.length > 0 && !tradeRootProxy) {
+          const { node, depth } = queue.shift()!;
+          if (!node || typeof node !== 'object' || depth > 6 || visited.has(node)) continue;
+          visited.add(node);
+          const vnode = node as Vue3VNode;
+          if (vnode.component && !visited.has(vnode.component)) {
+            visited.add(vnode.component);
+            if (hasTradeApi(vnode.component.proxy)) {
+              tradeRootProxy = vnode.component.proxy;
+              tradeRootDepth = depth;
+              break;
+            }
+            if (vnode.component.subTree) {
+              queue.push({ node: vnode.component.subTree, depth: depth + 1 });
+            }
+          }
+          if (vnode.suspense?.activeBranch) {
+            queue.push({ node: vnode.suspense.activeBranch, depth: depth + 1 });
+          }
+          if (vnode.ssContent) {
+            queue.push({ node: vnode.ssContent, depth: depth + 1 });
+          }
+          if (Array.isArray(vnode.children)) {
+            for (const child of vnode.children) {
+              if (child && typeof child === 'object') {
+                queue.push({ node: child, depth: depth + 1 });
+              }
+            }
+          }
+        }
+      }
+    }
+    const missingRootApi: string[] = [];
+    if (tradeRootProxy) {
+      for (const method of ['save', 'updateUrl', 'setPropertyFilterGroupDisabled']) {
+        if (typeof tradeRootProxy[method] !== 'function') missingRootApi.push(method);
+      }
+      const loadedVal = tradeRootProxy.loaded;
+      const validLoaded =
+        typeof loadedVal === 'boolean' ||
+        (Boolean(loadedVal) &&
+          typeof loadedVal === 'object' &&
+          typeof (loadedVal as { state?: unknown }).state === 'string');
+      if (!validLoaded) missingRootApi.push('loaded');
+    }
+    results.push({
+      id: 'trade-root',
+      ok: Boolean(tradeRootProxy) && missingRootApi.length === 0,
+      detail: !tradeRootProxy
+        ? '#trade 元件子樹中找不到 Trade 主元件（save / updateUrl / setPropertyFilterGroupDisabled）'
+        : missingRootApi.length === 0
+          ? `depth ${tradeRootDepth}：save, updateUrl, setPropertyFilterGroupDisabled, loaded`
+          : `depth ${tradeRootDepth} 缺少 ${missingRootApi.join(', ')}`,
     });
   }
 

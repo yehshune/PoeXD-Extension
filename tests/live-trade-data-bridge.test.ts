@@ -52,6 +52,17 @@ function mountVue3Trade(staticData: Record<string, unknown>) {
   return tradeEl;
 }
 
+/** 模擬官方 poe-next 頁面：靜態資料掛在 `#trade.__vue_app__._context.provides.static_` */
+function mountPoeNextTrade(staticData: Record<string, unknown>) {
+  const tradeEl = document.createElement('div');
+  tradeEl.id = 'trade';
+  (tradeEl as any).__vue_app__ = {
+    _context: { provides: { static_: staticData } },
+  };
+  document.body.appendChild(tradeEl);
+  return tradeEl;
+}
+
 const liveEvents = (events: DispatchedEvent[]) =>
   events.filter((event) => event.type === 'poexd-live-trade-data');
 
@@ -187,6 +198,23 @@ describe('initPoeRuntimeReader（MAIN world）', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it('新版 poe-next 頁面上從 provides.static_ 輪詢送出即時市集資料', () => {
+    mountPoeNextTrade({
+      knownStatsFlat: { 'pseudo.a': { id: 'pseudo.a', text: 'A', type: 'pseudo' } },
+      propertyFilters: enFilters,
+      knownStats: enStats,
+    });
+    const { bridge, events } = createBridge();
+
+    initPoeRuntimeReader(bridge);
+    vi.advanceTimersByTime(301);
+
+    expect(events.some((event) => event.type === 'poexd-known-stats')).toBe(false);
+    expect(liveEvents(events)).toHaveLength(1);
+    const decoded = parsePoeLiveTradeData(liveEvents(events)[0].payload!);
+    expect(decoded?.filters?.groups).toEqual(bundledEn.groups);
   });
 
   it('Vue 3 頁面上輪詢就能送出即時市集資料，不再另外序列化 knownStatsFlat', () => {

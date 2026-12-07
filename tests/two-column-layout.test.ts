@@ -450,6 +450,47 @@ describe('createTwoColumnLayoutController', () => {
     controller.cleanup();
   });
 
+  it('bridges late-mounted direct #trade > .results (poe-next without #vue3-portal)', async () => {
+    vi.useFakeTimers();
+    mountMockTradeDom(2560, false);
+    document.getElementById('vue3-portal')?.remove();
+
+    let currentTime = 5000;
+    const controller = createTwoColumnLayoutController({ now: () => currentTime });
+    controller.applyConfig({ enabled: true });
+
+    expect(document.querySelector(`.${TWO_COLUMN_TOP_BTN_CLASS}`)).toBeNull();
+
+    const tradeEl = document.getElementById('trade')!;
+    const resultsEl = document.createElement('div');
+    resultsEl.className = 'results compact';
+    resultsEl.innerHTML = `
+      <div class="row row-total"></div>
+      <div class="resultset"></div>
+      <div class="row controls">
+        <button type="button" class="btn load-more-btn">Load More</button>
+      </div>
+    `;
+    tradeEl.appendChild(resultsEl);
+    await Promise.resolve();
+
+    const loadMoreBtn = resultsEl.querySelector<HTMLButtonElement>('.load-more-btn')!;
+    expect(document.querySelector(`.${TWO_COLUMN_TOP_BTN_CLASS}`)).not.toBeNull();
+
+    const clickSpy = vi.fn();
+    loadMoreBtn.addEventListener('click', clickSpy);
+
+    Object.defineProperty(resultsEl, 'clientHeight', { value: 1200, configurable: true });
+    Object.defineProperty(resultsEl, 'scrollHeight', { value: 1220, configurable: true });
+
+    resultsEl.scrollTop = 10;
+    resultsEl.dispatchEvent(new Event('scroll'));
+    vi.advanceTimersByTime(32);
+    expect(clickSpy).toHaveBeenCalledTimes(1);
+
+    controller.cleanup();
+  });
+
   it('suppresses auto load-more during programmatic row locate while keeping scroll-to-top visible and resuming on user wheel', () => {
     vi.useFakeTimers();
     mountMockTradeDom(2560);

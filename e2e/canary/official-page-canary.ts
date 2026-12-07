@@ -27,7 +27,14 @@ const USED_BY = new Map<string, string>([
     check.usedBy,
   ]),
   ['locale-context', 'market-translation-locale-context（poe-next 介面翻譯橋接與 CDN 補抓）'],
-  ['trade-static', 'market-translation-page（static_ 靜態選項中文化）'],
+  [
+    'trade-static',
+    'market-translation-page（static_ 靜態選項中文化）、poe-runtime-reader（即時市集資料與 knownStats）',
+  ],
+  [
+    'trade-root',
+    'poe-runtime-reader, criteria-overlay-adapter, main-world-search-form（書籤同步網址與條件套用）',
+  ],
 ]);
 
 async function inspect(page: Page): Promise<PageInspection> {

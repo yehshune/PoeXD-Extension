@@ -289,8 +289,8 @@ export function buildTwoColumnLayoutCss(): string {
       grid-row: 2 !important;
     }
 
-    /* 預留給官方橫幅或頂部訊息列 */
-    ${ACTIVE_SCOPE} #trade > :not(.navigation):not(.top):not(#vue3-portal):not(.clear):not(audio):not(.loader):not(.top-btn):not(.${TWO_COLUMN_TOP_BTN_CLASS}) {
+    /* 預留給官方橫幅或頂部訊息列（同時排除新版直接掛載的 .results 與舊版 #vue3-portal） */
+    ${ACTIVE_SCOPE} #trade > :not(.navigation):not(.top):not(.results):not(#vue3-portal):not(.clear):not(audio):not(.loader):not(.top-btn):not(.${TWO_COLUMN_TOP_BTN_CLASS}) {
       grid-column: 2 !important;
     }
 
@@ -629,7 +629,7 @@ export function buildTwoColumnLayoutCss(): string {
       display: none !important;
     }
 
-    /* 右欄：維持透明以還原官方結果卡微透背景質感，搭配 contain: strict 獨立捲動 */
+    /* 右欄：維持透明以還原官方結果卡微透背景質感，搭配 contain: strict 獨立捲動（保留 #vue3-portal 相容未升級 poe-next 的分服） */
     ${ACTIVE_SCOPE} #trade > #vue3-portal {
       display: contents !important;
     }

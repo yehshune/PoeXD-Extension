@@ -1,7 +1,12 @@
 import { rpcFail, type RpcDiagnostics } from '@/utils/cross-world-rpc';
 import type { MainWorldBridge } from './bridge-bootstrap';
 import { mainWorldSearchForm as form, readCriteriaOverlaySnapshot } from './main-world-search-form';
-import { getTradeRootComponent, getVueStore, readKnownStatIds } from './poe-runtime-reader';
+import {
+  getTradeRootComponent,
+  getVueStore,
+  readKnownStatIds,
+  resolveTradeRootLoaded,
+} from './poe-runtime-reader';
 
 export type CriteriaOverlaySyncOutcome =
   | { ok: true; url: string; diagnostics: RpcDiagnostics }
@@ -27,13 +32,14 @@ export async function syncCriteriaOverlayFormToUrl(): Promise<CriteriaOverlaySyn
   const before = window.location.href;
   const store = getVueStore();
   const root = getTradeRootComponent();
+  const loaded = resolveTradeRootLoaded(root?.loaded);
   const diagnostics: RpcDiagnostics = {
     route: describeRoute(window.location.pathname),
     storeFound: !!store,
     rootFound: !!root,
     hasUpdateUrl: typeof root?.updateUrl === 'function',
     hasSave: typeof root?.save === 'function',
-    loaded: typeof root?.loaded === 'boolean' ? root.loaded : null,
+    loaded,
   };
   const fail = (error: string, cause?: unknown): CriteriaOverlaySyncOutcome => {
     const failed = { ...diagnostics, elapsedMs: Date.now() - startedAt };
@@ -45,7 +51,7 @@ export async function syncCriteriaOverlayFormToUrl(): Promise<CriteriaOverlaySyn
   const updateUrl = typeof root?.updateUrl === 'function' ? root.updateUrl.bind(root) : null;
   const save = typeof root?.save === 'function' ? root.save.bind(root) : null;
   if (!root || (!updateUrl && !save)) return fail('TRADE_ROOT_NOT_FOUND');
-  if (root.loaded === false) return fail('PAGE_NOT_LOADED');
+  if (loaded === false) return fail('PAGE_NOT_LOADED');
 
   diagnostics.method = updateUrl ? 'updateUrl' : 'save';
   try {

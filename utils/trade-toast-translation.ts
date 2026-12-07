@@ -324,10 +324,12 @@ export function observeOfficialTradeToasts(
     containerObservers.set(container, observer);
   };
 
+  const isAnonymousDiv = (el: Element): boolean => el.tagName === 'DIV' && !el.id && !el.className;
+
   const scanAddedElement = (node: Node) => {
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     const el = node as Element;
-    if (el.id === 'vue3-portal') {
+    if (el.id === 'vue3-portal' || (el.parentElement === doc.body && isAnonymousDiv(el))) {
       observeShallowHost(el);
     }
     if (el.matches(OFFICIAL_TOAST_CONTAINER_SELECTOR)) {
@@ -376,12 +378,18 @@ export function observeOfficialTradeToasts(
     const body = doc.body;
     const trade = doc.getElementById('trade');
     const portal = doc.getElementById('vue3-portal');
-    if (body) observeShallowHost(body);
+    if (body) {
+      observeShallowHost(body);
+      // 新版 poe-next 把 .toast-container 掛在 <body> 下的匿名 <div> 內
+      for (const child of Array.from(body.children)) {
+        if (isAnonymousDiv(child)) observeShallowHost(child);
+      }
+    }
     if (trade) {
       observeShallowHost(trade);
       // 舊版 .toast-container 位在 #trade 的第一個匿名包裝 div 下
       const tradeWrapper = trade.firstElementChild;
-      if (tradeWrapper && !tradeWrapper.id && !tradeWrapper.className) {
+      if (tradeWrapper && isAnonymousDiv(tradeWrapper)) {
         observeShallowHost(tradeWrapper);
       }
     }
