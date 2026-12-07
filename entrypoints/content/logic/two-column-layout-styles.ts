@@ -13,21 +13,20 @@ import {
   TWO_COLUMN_COLLAPSED_WIDTH,
   TWO_COLUMN_COLUMN_GAP,
   TWO_COLUMN_DEFAULT_FILTER_WIDTH,
+  TWO_COLUMN_SINGLE_ROW_SEARCH_BAR_BREAKPOINT,
 } from '@/utils/two-column-layout';
 import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
 import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
+import { buildAutoHideHeaderCss } from './two-column-header-styles';
 
 import {
   TWO_COLUMN_ATTR,
   TWO_COLUMN_COLLAPSED_ATTR,
-  TWO_COLUMN_HIDE_HEADER_ATTR,
-  TWO_COLUMN_HEADER_OPEN_ATTR,
   TWO_COLUMN_SEARCH_BAR_ATTR,
   TWO_COLUMN_CONTROLS_ATTR,
   TWO_COLUMN_FILTERS_ATTR,
   TWO_COLUMN_SPLITTER_CLASS,
   TWO_COLUMN_COLLAPSE_BTN_CLASS,
-  TWO_COLUMN_HEADER_BACKDROP_CLASS,
   TWO_COLUMN_TOP_BTN_CLASS,
   TWO_COLUMN_RESULTS_HOST_ATTR,
 } from '@/utils/two-column-dom-contract';
@@ -35,8 +34,6 @@ export * from '@/utils/two-column-dom-contract';
 
 const ACTIVE_SCOPE = `html[${TWO_COLUMN_ATTR}="active"]:not([${CONSOLE_RESULT_ONLY_ATTR}="true"])`;
 const COLLAPSED_SCOPE = `html[${TWO_COLUMN_ATTR}="active"][${TWO_COLUMN_COLLAPSED_ATTR}="true"]:not([${CONSOLE_RESULT_ONLY_ATTR}="true"])`;
-const HIDE_HEADER_SCOPE = `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([${CONSOLE_RESULT_ONLY_ATTR}="true"])`;
-const HEADER_OPEN_SCOPE = `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"][${TWO_COLUMN_HEADER_OPEN_ATTR}="true"]:not([${CONSOLE_RESULT_ONLY_ATTR}="true"])`;
 
 const SINGLE_SEARCH_BAR_SCOPE = `${ACTIVE_SCOPE}[${TWO_COLUMN_SEARCH_BAR_ATTR}="single"]`;
 const SINGLE_CONTROLS_SCOPE = `${ACTIVE_SCOPE}[${TWO_COLUMN_CONTROLS_ATTR}="single"]`;
@@ -116,121 +113,11 @@ export function buildTwoColumnLayoutCss(): string {
       flex: 0 0 auto !important;
     }
 
-    /* 自動收合頂部官方標頭（單欄／雙欄共用；保留頂部中央官方 Logo，hover Logo 時顯示完整標頭） */
-    ${HIDE_HEADER_SCOPE} .wrapper {
-      position: relative !important;
-    }
-
-    ${HIDE_HEADER_SCOPE} .wrapper > #statusBar,
-    ${HIDE_HEADER_SCOPE} .wrapper > .linkBack,
-    ${HIDE_HEADER_SCOPE} .wrapper > .language-select {
-      position: absolute !important;
-      z-index: 42 !important;
-      opacity: 0 !important;
-      pointer-events: none !important;
-      transition: opacity 0.16s ease, transform 0.16s ease !important;
-    }
-
-    ${HIDE_HEADER_SCOPE} .wrapper > #statusBar {
-      top: 4px !important;
-      left: 8px !important;
-      transform: translateY(-16px) !important;
-    }
-
-    ${HIDE_HEADER_SCOPE} .wrapper > .linkBack {
-      top: 45px !important;
-      left: 8px !important;
-      transform: translateY(-16px) !important;
-    }
-
-    ${HIDE_HEADER_SCOPE} .wrapper > .logo {
-      position: absolute !important;
-      top: 2px !important;
-      left: 50% !important;
-      width: auto !important;
-      height: 36px !important;
-      padding: 0 !important;
-      margin: 0 !important;
-      z-index: 43 !important;
-      opacity: 1 !important;
-      pointer-events: auto !important;
-      transform: translateX(-50%) !important;
-      transition: top 0.16s ease, height 0.16s ease !important;
-    }
-
-    ${HIDE_HEADER_SCOPE} .wrapper > .logo a {
-      display: flex !important;
-      align-items: center !important;
-      justify-content: center !important;
-      width: auto !important;
-      max-width: none !important;
-      height: 100% !important;
-      margin: 0 !important;
-      padding: 0 !important;
-    }
-
-    ${HIDE_HEADER_SCOPE} .wrapper > .logo img {
-      display: block !important;
-      width: auto !important;
-      height: 100% !important;
-      max-width: 120px !important;
-      max-height: 100% !important;
-      object-fit: contain !important;
-    }
-
-    ${HIDE_HEADER_SCOPE} .wrapper > .language-select {
-      top: 8px !important;
-      right: 8px !important;
-      transform: translateY(-16px) !important;
-    }
-
-    ${HIDE_HEADER_SCOPE} .wrapper > .${TWO_COLUMN_HEADER_BACKDROP_CLASS} {
-      position: absolute !important;
-      top: 0 !important;
-      left: 0 !important;
-      right: 0 !important;
-      height: 76px !important;
-      z-index: 40 !important;
-      background: oklch(0.095 0.004 250) !important;
-      border-bottom: 1px solid oklch(0.32 0.012 250) !important;
-      box-shadow: 0 6px 18px oklch(0 0 0 / 0.6) !important;
-      opacity: 0 !important;
-      pointer-events: none !important;
-      transform: translateY(-100%) !important;
-      transition: opacity 0.16s ease, transform 0.16s ease !important;
-    }
-
-    /* 留出頂部收合 Logo 的上緣空間；加在 #trade 而非固定高度 31px 的 .navigation，避免單欄模式擠壓搜尋分頁與搜尋框的原生間距 */
-    ${HIDE_HEADER_SCOPE} #trade {
-      padding-top: 8px !important;
-    }
+    ${buildAutoHideHeaderCss()}
 
     /* 僅雙欄模式隱藏官方導覽列底部的貫穿橫線，單純收合頂部時保留原生底線 */
     ${ACTIVE_SCOPE} #trade > .navigation > .nav-tabs {
       border-bottom: none !important;
-    }
-
-    ${HEADER_OPEN_SCOPE} .wrapper > .${TWO_COLUMN_HEADER_BACKDROP_CLASS} {
-      opacity: 1 !important;
-      pointer-events: auto !important;
-      transform: translateY(0) !important;
-    }
-
-    ${HEADER_OPEN_SCOPE} .wrapper > #statusBar,
-    ${HEADER_OPEN_SCOPE} .wrapper > .linkBack,
-    ${HEADER_OPEN_SCOPE} .wrapper > .language-select {
-      opacity: 1 !important;
-      pointer-events: auto !important;
-      transform: translateY(0) !important;
-    }
-
-    ${HEADER_OPEN_SCOPE} .wrapper > .logo {
-      top: 9px !important;
-      height: 54px !important;
-    }
-
-    ${HEADER_OPEN_SCOPE} .wrapper > .logo img {
-      max-width: 140px !important;
     }
 
     ${ACTIVE_SCOPE} #trade {
@@ -322,13 +209,29 @@ export function buildTwoColumnLayoutCss(): string {
       z-index: 6 !important;
     }
 
+    /* 停用官方 Bootstrap clearfix 偽元素，避免在 flex 容器內額外佔用左右／上下 gap */
+    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced)::before,
+    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced)::after {
+      display: none !important;
+      content: none !important;
+    }
+
+    /* 官方原生 .search-left 為 display: table，長道具名會撐寬整列將右側選單推過雙欄中線；改為 block + min-width: 0 允許 flex 收縮 */
     ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-left,
     ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-right {
+      display: block !important;
       float: none !important;
       width: 100% !important;
       max-width: 100% !important;
+      min-width: 0 !important;
       margin: 0 !important;
       padding: 0 !important;
+      box-sizing: border-box !important;
+    }
+
+    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-left .multiselect {
+      max-width: 100% !important;
+      min-width: 0 !important;
       box-sizing: border-box !important;
     }
 
@@ -346,16 +249,16 @@ export function buildTwoColumnLayoutCss(): string {
       padding: 0 !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-right .multiselect__select {
+    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .multiselect__select {
       width: 22px !important;
       padding: 4px 2px !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-right .multiselect__tags {
+    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .multiselect__tags {
       padding-right: 22px !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-right .multiselect__single {
+    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .multiselect__single {
       display: block !important;
       max-width: 100% !important;
       overflow: hidden !important;
@@ -384,6 +287,10 @@ export function buildTwoColumnLayoutCss(): string {
       flex: 1 1 0 !important;
       min-width: 170px !important;
       width: auto !important;
+    }
+    ${SINGLE_SEARCH_BAR_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-left .multiselect__content-wrapper {
+      min-width: ${TWO_COLUMN_SINGLE_ROW_SEARCH_BAR_BREAKPOINT - 16}px !important;
+      width: 100% !important;
     }
     ${SINGLE_SEARCH_BAR_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-right {
       flex: 0 1 auto !important;

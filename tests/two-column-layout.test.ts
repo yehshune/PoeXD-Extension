@@ -261,6 +261,19 @@ describe('createTwoColumnLayoutController', () => {
     expect(css).toContain('max-width: 760px !important;');
     expect(css).toContain('clamp(280px, 42vh, 460px)');
     expect(css).toContain('text-overflow: ellipsis !important;');
+    // 頂部搜尋列停用 Bootstrap clearfix 偽元素、覆寫 .search-left 原生 display: table 並裁切兩側 .multiselect__single，避免長道具名將右側篩選選單擠過雙欄中線
+    expect(css).toContain(
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .top .search-panel > .search-bar:not(.search-advanced)::before,`,
+    );
+    expect(css).toContain(
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-left,\n    html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-right {\n      display: block !important;`,
+    );
+    expect(css).toContain(
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .top .search-panel > .search-bar:not(.search-advanced) .multiselect__single {`,
+    );
+    expect(css).toContain(
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"])[${TWO_COLUMN_SEARCH_BAR_ATTR}="single"] #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-left .multiselect__content-wrapper {\n      min-width: 544px !important;`,
+    );
     expect(css).toContain('.wrapper > .logo');
     // 雙欄未啟用收合頂部時保留原生 .logo 高度（不可縮成 54px），避免 #trade > .navigation 與左上角 .linkBack 重疊
     expect(css).toContain(
