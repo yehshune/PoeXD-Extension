@@ -1,3 +1,460 @@
+<script setup lang="ts">
+import { computed, onUnmounted, shallowReadonly, shallowRef, useTemplateRef, watch } from 'vue';
+import { ChevronDown, Play, Plus, Radio, Search, Square, X } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import {
+  ScrollAreaCorner,
+  ScrollAreaRoot,
+  ScrollAreaViewport,
+  ScrollBar,
+} from '@/components/ui/scroll-area';
+import { Separator } from '@/components/ui/separator';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import type { LiveSearchSoundNotifier } from '@/entrypoints/content/logic/live-search-sound-notifier';
+import {
+  countLiveSearchSourceStatuses,
+  SESSION_CONNECTIONS_GROUP_ID,
+  type LiveSearchBatchOutcome,
+  type LiveSearchSourceController,
+  type LiveSearchSourceGroup,
+  type LiveSearchSourceItem,
+  type LiveSearchSourceStatusFilter,
+} from '@/entrypoints/content/logic/live-search-sources';
+import { dispatchPoeEvent } from '@/utils/event-contracts';
+import { t } from '@/utils/i18n';
+import { runIfNotComposing } from '@/utils/ime';
+import type { LiveSearchPrimaryController } from '@/utils/live-search-contract';
+import type { PreferencesModule } from '@/utils/preferences';
+import { getPoeVersion } from '@/utils/trade-context';
+import { useDragTrash } from './composables/useDragTrash';
+import { useTradeSearchPreview } from './composables/useTradeSearchPreview';
+import DragTrashZone from './layout/DragTrashZone.vue';
+import SidebarEmptyState from './layout/SidebarEmptyState.vue';
+import SidebarFilterEmptyState from './layout/SidebarFilterEmptyState.vue';
+import LiveSearchDroppedPanel from './live-search/LiveSearchDroppedPanel.vue';
+import LiveSearchGroupSection from './live-search/LiveSearchGroupSection.vue';
+import LiveSearchStatusHeader from './live-search/LiveSearchStatusHeader.vue';
+import { provideLiveSearchConnectionsContext } from './live-search/live-search-connections-context';
+import { useLiveSearchConnectionActions } from './live-search/useLiveSearchConnectionActions';
+import { getPreviewEntityKey, useLiveSearchGroups } from './live-search/useLiveSearchGroups';
+import { useLiveSearchMenuState } from './live-search/useLiveSearchMenuState';
+import { useLiveSearchSubscriptions } from './live-search/useLiveSearchSubscriptions';
+import { resolveBatchEnableToast } from './live-search-presentation';
+
+const {
+  controller = null,
+  sourceController = null,
+  preferences = null,
+  soundNotifier = null,
+} = defineProps<{
+  controller?: LiveSearchPrimaryController | null;
+  sourceController?: LiveSearchSourceController | null;
+  preferences?: PreferencesModule | null;
+  soundNotifier?: LiveSearchSoundNotifier | null;
+}>();
+
+const emit = defineEmits<{ 'open-add-connection': [] }>();
+const handleOpenAddConnection = () => emit('open-add-connection');
+
+const paneRootRef = useTemplateRef<HTMLElement>('paneRootRef');
+
+function showToast(message: string, tone: 'default' | 'error' = 'default') {
+  dispatchPoeEvent('poexd-toast', {
+    message,
+    tone,
+    durationMs: 3000,
+  });
+}
+
+function presentAutoRestoreOutcome(outcome: LiveSearchBatchOutcome) {
+  const toast = resolveBatchEnableToast(outcome);
+  showToast(toast.message, toast.tone);
+}
+
+const {
+  snapshot,
+  sourceSnapshot,
+  sidebarPosition,
+  liveSearchSoundEnabled,
+  isSoundBlocked,
+  activeSubscriptionCount,
+  errorSubscriptionCount,
+  droppedGroups,
+  currentSelectedLeague,
+  availableLeagues,
+  isSwitchingLeague,
+  resultFilterKey,
+  displayedResultCount,
+  resultCountsByOwner,
+  getActiveSourceController,
+  toggleSoundEnabled: handleToggleSoundEnabled,
+  enableSound: handleEnableSound,
+} = useLiveSearchSubscriptions({
+  controller: () => controller,
+  sourceController: () => sourceController,
+  preferences: () => preferences,
+  soundNotifier: () => soundNotifier,
+  onAutoRestoreOutcome: presentAutoRestoreOutcome,
+});
+
+const tooltipSide = computed<'left' | 'right'>(() =>
+  sidebarPosition.value === 'left' ? 'right' : 'left',
+);
+
+const {
+  isFilteredBatchMenuOpen,
+  activeGroupMenuId,
+  activeItemMenuId,
+  closeAllMenus,
+  handleMenuTriggerClickCapture,
+  setFilteredBatchMenuOpen,
+  handleFilteredTriggerPointerDown,
+  handleFilteredTriggerClick,
+  setGroupMenuOpen,
+  getGroupMenuTriggerBindings,
+  setItemMenuOpen,
+  getItemMenuTriggerBindings,
+} = useLiveSearchMenuState();
+
+const {
+  searchQuery,
+  statusFilter,
+  collapsedGroupIds,
+  isFilteredBatchBarVisible,
+  setSearchQuery,
+  handleStatusFilterChange,
+  clearSearch,
+  normalizedGroups,
+  getGroupStats,
+  isGroupCollapsed,
+  toggleGroupCollapse,
+  hasAnySources,
+  filteredGroups,
+  visibleGroups,
+  filteredSourceIds,
+} = useLiveSearchGroups(sourceSnapshot);
+
+const {
+  isBatchRunning,
+  switchLeague: handleSwitchLeague,
+  enableSource: handleEnableSource,
+  batchEnableGroup: handleBatchEnableGroup,
+  batchStopGroup: handleBatchStopGroup,
+  batchEnableFiltered: handleBatchEnableFiltered,
+  batchStopFiltered: handleBatchStopFiltered,
+  clearPreviousConnections: handleClearPreviousConnections,
+  clearStoppedSessionConnections: handleClearStoppedSessionConnections,
+  retrySource: handleRetrySource,
+  stopSource: handleStopSource,
+  openSourceNewTab: handleOpenSourceNewTab,
+  toggleMuteSource: handleToggleMuteSource,
+  removeSource: handleRemoveSource,
+} = useLiveSearchConnectionActions({
+  controller: () => controller,
+  getActiveSourceController,
+  normalizedGroups,
+  filteredSourceIds,
+  currentSelectedLeague,
+  activeSubscriptionCount,
+  isSwitchingLeague,
+  closeAllMenus,
+  showToast,
+});
+
+const statusCounts = computed(() => countLiveSearchSourceStatuses(normalizedGroups.value));
+
+const statusFilterOptions = computed<
+  ReadonlyArray<{
+    value: LiveSearchSourceStatusFilter;
+    label: string;
+    count: number;
+  }>
+>(() => [
+  { value: 'all', label: t('liveSearch.primary.filterAll'), count: statusCounts.value.all },
+  {
+    value: 'enabled',
+    label: t('liveSearch.primary.filterEnabled'),
+    count: statusCounts.value.enabled,
+  },
+  {
+    value: 'disabled',
+    label: t('liveSearch.primary.filterDisabled'),
+    count: statusCounts.value.disabled,
+  },
+  { value: 'error', label: t('liveSearch.primary.filterError'), count: statusCounts.value.error },
+]);
+
+const activeConnectionFilterLabels = computed(() => {
+  const labels: string[] = [];
+  if (statusFilter.value !== 'all') {
+    const statusLabel = statusFilterOptions.value.find(
+      (opt) => opt.value === statusFilter.value,
+    )?.label;
+    if (statusLabel) labels.push(t('common.filterTag.status', { status: statusLabel }));
+  }
+  const trimmed = searchQuery.value.trim();
+  if (trimmed) labels.push(t('common.filterTag.keyword', { query: trimmed }));
+  return labels;
+});
+
+function resetConnectionFilters() {
+  clearSearch();
+  handleStatusFilterChange('all');
+}
+
+const { activeEntityKey, activePreviewData, loadPreview, clearActivePreview } =
+  useTradeSearchPreview({
+    version: computed(() => getPoeVersion()),
+  });
+
+const activePreviewUrl = shallowRef<string | null>(null);
+
+function clearScopedActivePreview(entityKey?: string) {
+  if (!entityKey || activeEntityKey.value === entityKey) {
+    activePreviewUrl.value = null;
+  }
+  clearActivePreview(entityKey);
+}
+
+function handlePreviewOpenChange(item: LiveSearchSourceItem, open: boolean) {
+  const entityKey = getPreviewEntityKey(item);
+  if (open) {
+    if (item.compatibility === 'invalid-url') {
+      clearScopedActivePreview(entityKey);
+      return;
+    }
+    activePreviewUrl.value = item.url;
+    loadPreview(entityKey, item.url);
+  } else {
+    clearScopedActivePreview(entityKey);
+  }
+}
+
+watch(activeEntityKey, (key) => {
+  if (!key) {
+    activePreviewUrl.value = null;
+  }
+});
+
+watch([visibleGroups, collapsedGroupIds, isSwitchingLeague], () => {
+  if (!activeEntityKey.value) return;
+  if (isSwitchingLeague.value) {
+    clearScopedActivePreview();
+    return;
+  }
+  let activeItem: LiveSearchSourceItem | undefined;
+  for (const g of visibleGroups.value) {
+    if (isGroupCollapsed(g.id)) continue;
+    for (const item of g.items) {
+      if (getPreviewEntityKey(item) === activeEntityKey.value) {
+        activeItem = item;
+        break;
+      }
+    }
+    if (activeItem) break;
+  }
+
+  if (
+    !activeItem ||
+    activeItem.compatibility === 'invalid-url' ||
+    activePreviewUrl.value === null ||
+    activeItem.url !== activePreviewUrl.value
+  ) {
+    clearScopedActivePreview();
+  }
+});
+
+onUnmounted(() => {
+  clearScopedActivePreview();
+});
+
+function resolveDroppedSourceName(ownerKey: string): string | undefined {
+  for (const group of normalizedGroups.value) {
+    for (const item of group.items) {
+      if (item.canonicalKey === ownerKey && item.name) {
+        return item.name;
+      }
+    }
+  }
+  return undefined;
+}
+
+function handleDismissDroppedGroup(ownerKey: string) {
+  controller?.dismissDroppedGroup?.(ownerKey);
+}
+
+function handleClearDroppedGroups() {
+  controller?.clearDroppedGroups?.();
+}
+
+interface DraggingConnection {
+  item: LiveSearchSourceItem;
+  groupId: string;
+}
+
+const {
+  setTrashZoneRef,
+  isDragging,
+  isOverTrash,
+  activeDragEntity: draggingConnection,
+  trashStyle,
+  beginDrag,
+  endDrag,
+} = useDragTrash<DraggingConnection>('[data-test="search-connections-list"]');
+
+function handleConnectionDragStart(item: LiveSearchSourceItem, groupId: string, event: DragEvent) {
+  if (!item.removable) {
+    event.preventDefault();
+    return;
+  }
+  clearScopedActivePreview();
+  closeAllMenus();
+
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move';
+    try {
+      event.dataTransfer.setData('text/plain', item.id);
+    } catch {}
+  }
+
+  beginDrag({ item, groupId });
+}
+
+function completeTrashDropIfActive() {
+  const target = draggingConnection.value;
+  if (!target) return;
+  draggingConnection.value = null;
+  handleRemoveSource(target.item, target.groupId);
+}
+
+function handleTrashDrop() {
+  if (isOverTrash.value || draggingConnection.value) {
+    completeTrashDropIfActive();
+  }
+  handleConnectionDragEnd();
+}
+
+function handleConnectionDragEnd() {
+  if (isOverTrash.value && draggingConnection.value) {
+    completeTrashDropIfActive();
+  }
+  endDrag();
+}
+
+const resultFilterName = computed(() => {
+  const key = resultFilterKey.value;
+  if (!key) return '';
+  const match =
+    sourceSnapshot.value?.sessionConnections?.find((item) => item.canonicalKey === key) ??
+    sourceSnapshot.value?.groups
+      ?.flatMap((group) => group.items)
+      .find((item) => item.canonicalKey === key);
+  return match?.name?.trim() || match?.canonicalIdentity?.searchId || key;
+});
+
+function isResultFilterable(item: LiveSearchSourceItem, group: LiveSearchSourceGroup): boolean {
+  if (!item.canonicalKey || typeof controller?.setResultFilter !== 'function') return false;
+  // 本次連線一律可篩選；其他分組（書籤、自訂網址）在已建立監聽時亦可篩選
+  return group.id === SESSION_CONNECTIONS_GROUP_ID || Boolean(item.subscriptionId);
+}
+
+function isResultFilterTarget(item: LiveSearchSourceItem): boolean {
+  return Boolean(resultFilterKey.value) && item.canonicalKey === resultFilterKey.value;
+}
+
+function getItemResultCount(item: LiveSearchSourceItem): number {
+  if (!item.canonicalKey) return 0;
+  return resultCountsByOwner.value[item.canonicalKey] ?? 0;
+}
+
+async function handleClearResults() {
+  await controller?.clearResults?.();
+}
+
+function handleToggleResultFilter(item: LiveSearchSourceItem, group: LiveSearchSourceGroup) {
+  if (!isResultFilterable(item, group) || !item.canonicalKey) return;
+  controller?.setResultFilter?.(
+    resultFilterKey.value === item.canonicalKey ? null : item.canonicalKey,
+  );
+}
+
+function clearResultFilter() {
+  controller?.setResultFilter?.(null);
+}
+
+provideLiveSearchConnectionsContext({
+  isBatchRunning,
+  tooltipSide,
+  boundaryAnchor: shallowReadonly(paneRootRef),
+  activeEntityKey,
+  activePreviewData,
+  activeGroupMenuId,
+  activeItemMenuId,
+  isGroupCollapsed,
+  toggleGroupCollapse,
+  openAddConnection: handleOpenAddConnection,
+  batchEnableGroup: handleBatchEnableGroup,
+  batchStopGroup: handleBatchStopGroup,
+  clearPreviousConnections: handleClearPreviousConnections,
+  clearStoppedSessionConnections: handleClearStoppedSessionConnections,
+  setGroupMenuOpen,
+  getGroupMenuTriggerBindings,
+  setItemMenuOpen,
+  getItemMenuTriggerBindings,
+  isItemResultFilterable: isResultFilterable,
+  isItemResultFilterTarget: isResultFilterTarget,
+  getItemResultCount,
+  startConnectionDrag: handleConnectionDragStart,
+  endConnectionDrag: handleConnectionDragEnd,
+  setPreviewOpen: handlePreviewOpenChange,
+  toggleResultFilter: handleToggleResultFilter,
+  enableSource: handleEnableSource,
+  stopSource: handleStopSource,
+  retrySource: handleRetrySource,
+  openSourceNewTab: handleOpenSourceNewTab,
+  toggleMuteSource: handleToggleMuteSource,
+  removeSource: handleRemoveSource,
+});
+
+const isDevBuild = import.meta.env.DEV;
+const DEV_INJECT_COUNTS = [50, 200, 600] as const;
+const isDevInjecting = shallowRef(false);
+const devInjectStatus = shallowRef('');
+
+async function handleDevInject(count: number) {
+  const inject = controller?.injectDevResults;
+  if (!isDevBuild || !inject || isDevInjecting.value) return;
+  isDevInjecting.value = true;
+  devInjectStatus.value = '…';
+  const owners = (sourceSnapshot.value?.sessionConnections ?? [])
+    .filter((item) => item.canonicalKey && item.canonicalIdentity)
+    .map((item) => ({
+      canonicalKey: item.canonicalKey as string,
+      searchId: item.canonicalIdentity!.searchId,
+    }));
+  const startedAt = performance.now();
+  try {
+    const outcome = await inject(count, owners);
+    const elapsed = Math.round(performance.now() - startedAt);
+    devInjectStatus.value = outcome.error
+      ? outcome.error
+      : `ok ${outcome.rendered} / fail ${outcome.failed} · ${elapsed}ms`;
+  } catch (error) {
+    devInjectStatus.value = error instanceof Error ? error.message : String(error);
+  } finally {
+    isDevInjecting.value = false;
+  }
+}
+</script>
+
 <template>
   <div
     ref="paneRootRef"
@@ -319,839 +776,3 @@
     </template>
   </div>
 </template>
-
-<script setup lang="ts">
-import {
-  ref,
-  readonly,
-  shallowReadonly,
-  shallowRef,
-  computed,
-  watch,
-  onMounted,
-  onUnmounted,
-  type PropType,
-} from 'vue';
-import { ChevronDown, Play, Plus, Radio, Search, Square, X } from '@lucide/vue';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Separator } from '@/components/ui/separator';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { TooltipProvider } from '@/components/ui/tooltip';
-import {
-  ScrollAreaCorner,
-  ScrollAreaRoot,
-  ScrollAreaViewport,
-  ScrollBar,
-} from '@/components/ui/scroll-area';
-import DragTrashZone from './layout/DragTrashZone.vue';
-import SidebarEmptyState from './layout/SidebarEmptyState.vue';
-import SidebarFilterEmptyState from './layout/SidebarFilterEmptyState.vue';
-import LiveSearchStatusHeader from './live-search/LiveSearchStatusHeader.vue';
-import LiveSearchDroppedPanel from './live-search/LiveSearchDroppedPanel.vue';
-import LiveSearchGroupSection from './live-search/LiveSearchGroupSection.vue';
-import { provideLiveSearchConnectionsContext } from './live-search/live-search-connections-context';
-import { useLiveSearchMenuState } from './live-search/useLiveSearchMenuState';
-import {
-  getPreviewEntityKey,
-  isItemStoppedInSession,
-  useLiveSearchGroups,
-} from './live-search/useLiveSearchGroups';
-import { resolveBatchEnableToast, resolveBatchStopToast } from './live-search-presentation';
-import { useDragTrash } from './composables/useDragTrash';
-import { useTradeSearchPreview } from './composables/useTradeSearchPreview';
-import { dispatchPoeEvent } from '@/utils/event-contracts';
-import {
-  DEFAULT_PREFERENCES,
-  getPreferences,
-  type Preferences,
-  type PreferencesModule,
-} from '@/utils/preferences';
-import { getPoeVersion } from '@/utils/trade-context';
-import { parseTradeSearchUrl, stripLiveSuffix } from '@/utils/trade-search-identity';
-import { t } from '@/utils/i18n';
-import { runIfNotComposing } from '@/utils/ime';
-import type {
-  LiveSearchPrimaryController,
-  LiveSearchPrimaryViewSnapshot,
-} from '@/utils/live-search-contract';
-import {
-  PREVIOUS_CONNECTIONS_GROUP_ID,
-  SESSION_CONNECTIONS_GROUP_ID,
-  countLiveSearchSourceStatuses,
-  createLiveSearchSourceController,
-  formatLiveSearchDisplayLeague,
-  getLiveSearchGroupSubtreeItems,
-  getLiveSearchGroupSubtreeSourceIds,
-  type LiveSearchBatchOutcome,
-  type LiveSearchSourceController,
-  type LiveSearchSourceGroup,
-  type LiveSearchSourceItem,
-  type LiveSearchSourceSnapshot,
-  type LiveSearchSourceStatusFilter,
-} from '@/entrypoints/content/logic/live-search-sources';
-import type { LiveSearchSoundNotifier } from '@/entrypoints/content/logic/live-search-sound-notifier';
-
-const props = defineProps({
-  controller: {
-    type: Object as PropType<LiveSearchPrimaryController | null>,
-    default: null,
-  },
-  sourceController: {
-    type: Object as PropType<LiveSearchSourceController | null>,
-    default: null,
-  },
-  preferences: {
-    type: Object as PropType<PreferencesModule | null>,
-    default: null,
-  },
-  soundNotifier: {
-    type: Object as PropType<LiveSearchSoundNotifier | null>,
-    default: null,
-  },
-});
-
-const emit = defineEmits<{ (e: 'open-add-connection'): void }>();
-const handleOpenAddConnection = () => emit('open-add-connection');
-
-const statusCounts = computed(() => countLiveSearchSourceStatuses(normalizedGroups.value));
-
-const statusFilterOptions = computed<
-  ReadonlyArray<{
-    value: LiveSearchSourceStatusFilter;
-    label: string;
-    count: number;
-  }>
->(() => [
-  { value: 'all', label: t('liveSearch.primary.filterAll'), count: statusCounts.value.all },
-  {
-    value: 'enabled',
-    label: t('liveSearch.primary.filterEnabled'),
-    count: statusCounts.value.enabled,
-  },
-  {
-    value: 'disabled',
-    label: t('liveSearch.primary.filterDisabled'),
-    count: statusCounts.value.disabled,
-  },
-  { value: 'error', label: t('liveSearch.primary.filterError'), count: statusCounts.value.error },
-]);
-
-const paneRootRef = shallowRef<HTMLElement | null>(null);
-const snapshot = ref<Readonly<LiveSearchPrimaryViewSnapshot> | null>(null);
-const sourceSnapshot = ref<Readonly<LiveSearchSourceSnapshot> | null>(null);
-
-const sidebarPosition = ref<'left' | 'right'>(DEFAULT_PREFERENCES.sidebarPosition ?? 'right');
-const liveSearchSoundEnabled = ref<boolean>(DEFAULT_PREFERENCES.liveSearchSoundEnabled);
-let activePreferencesModule: PreferencesModule | null = null;
-const tooltipSide = computed<'left' | 'right'>(() =>
-  sidebarPosition.value === 'left' ? 'right' : 'left',
-);
-
-const { activeEntityKey, activePreviewData, loadPreview, clearActivePreview } =
-  useTradeSearchPreview({
-    version: computed(() => getPoeVersion()),
-  });
-
-const activePreviewUrl = ref<string | null>(null);
-
-function clearScopedActivePreview(entityKey?: string) {
-  if (!entityKey || activeEntityKey.value === entityKey) {
-    activePreviewUrl.value = null;
-  }
-  clearActivePreview(entityKey);
-}
-
-function handlePreviewOpenChange(item: LiveSearchSourceItem, open: boolean) {
-  const entityKey = getPreviewEntityKey(item);
-  if (open) {
-    if (item.compatibility === 'invalid-url') {
-      clearScopedActivePreview(entityKey);
-      return;
-    }
-    activePreviewUrl.value = item.url;
-    loadPreview(entityKey, item.url);
-  } else {
-    clearScopedActivePreview(entityKey);
-  }
-}
-
-watch(activeEntityKey, (key) => {
-  if (!key) {
-    activePreviewUrl.value = null;
-  }
-});
-
-const isBatchRunning = shallowRef(false);
-
-const {
-  isFilteredBatchMenuOpen,
-  activeGroupMenuId,
-  activeItemMenuId,
-  closeAllMenus,
-  handleMenuTriggerClickCapture,
-  setFilteredBatchMenuOpen,
-  handleFilteredTriggerPointerDown,
-  handleFilteredTriggerClick,
-  setGroupMenuOpen,
-  getGroupMenuTriggerBindings,
-  setItemMenuOpen,
-  getItemMenuTriggerBindings,
-} = useLiveSearchMenuState();
-
-const {
-  searchQuery,
-  statusFilter,
-  collapsedGroupIds,
-  isFilteredBatchBarVisible,
-  setSearchQuery,
-  handleStatusFilterChange,
-  clearSearch,
-  normalizedGroups,
-  getGroupStats,
-  isGroupCollapsed,
-  toggleGroupCollapse,
-  hasAnySources,
-  filteredGroups,
-  visibleGroups,
-  filteredSourceIds,
-} = useLiveSearchGroups(sourceSnapshot);
-
-const activeConnectionFilterLabels = computed(() => {
-  const labels: string[] = [];
-  if (statusFilter.value !== 'all') {
-    const statusLabel = statusFilterOptions.value.find(
-      (opt) => opt.value === statusFilter.value,
-    )?.label;
-    if (statusLabel) labels.push(t('common.filterTag.status', { status: statusLabel }));
-  }
-  const trimmed = searchQuery.value.trim();
-  if (trimmed) labels.push(t('common.filterTag.keyword', { query: trimmed }));
-  return labels;
-});
-
-function resetConnectionFilters() {
-  clearSearch();
-  handleStatusFilterChange('all');
-}
-
-const currentSelectedLeague = computed(
-  () => sourceSnapshot.value?.selectedLeague || snapshot.value?.runtimeLeague || 'Standard',
-);
-const availableLeagues = computed(
-  () => sourceSnapshot.value?.availableLeagues ?? [currentSelectedLeague.value],
-);
-
-const isSwitchingLeague = computed(() => Boolean(sourceSnapshot.value?.isSwitchingLeague));
-
-async function handleSwitchLeague(league: string) {
-  const sourceCtrl = getActiveSourceController();
-  if (!sourceCtrl || isSwitchingLeague.value) return;
-  if (league.toLowerCase() === currentSelectedLeague.value.toLowerCase()) return;
-  const activeCount = activeSubscriptionCount.value;
-  if (activeCount > 0) {
-    const confirm = (
-      window as { poexdConfirm?: (message: string, title?: string) => Promise<boolean> }
-    ).poexdConfirm;
-    if (confirm) {
-      const confirmed = await confirm(
-        t('liveSearch.primary.switchLeagueConfirm', {
-          league: formatLiveSearchDisplayLeague(league),
-          count: activeCount,
-        }),
-        t('liveSearch.primary.switchLeagueConfirmTitle'),
-      );
-      if (!confirmed) return;
-      if (isSwitchingLeague.value) return;
-    }
-  }
-  try {
-    const success = await sourceCtrl.switchLeague(league);
-    if (!success) {
-      showToast(t('liveSearch.toast.switchLeagueFailed'), 'error');
-    }
-  } catch (err) {
-    showToast(
-      err instanceof Error ? err.message : t('liveSearch.toast.switchLeagueFailed'),
-      'error',
-    );
-  }
-}
-
-let unsubscribe: (() => void) | null = null;
-let unsubSource: (() => void) | null = null;
-let stopPreferences: (() => void) | null = null;
-let fallbackSourceController: LiveSearchSourceController | null = null;
-let lastHandledAutoOutcome: LiveSearchBatchOutcome | null = null;
-
-watch(
-  () => sourceSnapshot.value?.autoRestoreOutcome,
-  (newOutcome) => {
-    if (newOutcome && newOutcome !== lastHandledAutoOutcome) {
-      lastHandledAutoOutcome = newOutcome;
-      presentBatchEnableOutcome(newOutcome);
-    }
-  },
-  { immediate: true },
-);
-
-function showToast(message: string, tone: 'default' | 'error' = 'default') {
-  dispatchPoeEvent('poexd-toast', {
-    message,
-    tone,
-    durationMs: 3000,
-  });
-}
-
-function applyPreferencesSnapshot(prefSnapshot: Readonly<Preferences>) {
-  sidebarPosition.value = prefSnapshot.sidebarPosition ?? 'right';
-  liveSearchSoundEnabled.value =
-    prefSnapshot.liveSearchSoundEnabled ?? DEFAULT_PREFERENCES.liveSearchSoundEnabled;
-}
-
-function bindPreferences(mod: PreferencesModule | null | undefined) {
-  if (stopPreferences) {
-    stopPreferences();
-    stopPreferences = null;
-  }
-  activePreferencesModule = mod ?? null;
-  if (mod) {
-    applyPreferencesSnapshot(mod.read());
-    stopPreferences = mod.subscribe(applyPreferencesSnapshot);
-  }
-}
-
-async function handleToggleSoundEnabled() {
-  const next = !liveSearchSoundEnabled.value;
-  liveSearchSoundEnabled.value = next;
-  if (!activePreferencesModule) return;
-  const outcome = await activePreferencesModule.update({ liveSearchSoundEnabled: next });
-  if (!outcome.ok) {
-    applyPreferencesSnapshot(activePreferencesModule.read());
-  }
-}
-
-watch(
-  () => props.preferences,
-  (newPref) => {
-    if (newPref) {
-      bindPreferences(newPref);
-    }
-  },
-  { immediate: true },
-);
-
-let isUnmounted = false;
-
-onMounted(async () => {
-  if (props.preferences) return;
-  try {
-    const version = getPoeVersion();
-    const outcome = await getPreferences(version);
-    if (isUnmounted) return;
-    if (outcome.ok && !props.preferences) {
-      bindPreferences(outcome.value);
-    }
-  } catch {
-    // Use DEFAULT_PREFERENCES when storage is unavailable
-  }
-});
-
-const subscriptionCounts = computed(() => {
-  let active = 0;
-  let error = 0;
-  for (const sub of snapshot.value?.subscriptions ?? []) {
-    if (sub.status === 'connecting' || sub.status === 'active' || sub.status === 'reconnecting') {
-      active += 1;
-    } else if (sub.status === 'error') {
-      error += 1;
-    }
-  }
-  return { active, error };
-});
-const activeSubscriptionCount = computed(() => subscriptionCounts.value.active);
-const errorSubscriptionCount = computed(() => subscriptionCounts.value.error);
-
-const droppedGroups = computed(() => snapshot.value?.droppedGroups ?? []);
-
-function resolveDroppedSourceName(ownerKey: string): string | undefined {
-  for (const group of normalizedGroups.value) {
-    for (const item of group.items) {
-      if (item.canonicalKey === ownerKey && item.name) {
-        return item.name;
-      }
-    }
-  }
-  return undefined;
-}
-
-function handleDismissDroppedGroup(ownerKey: string) {
-  props.controller?.dismissDroppedGroup?.(ownerKey);
-}
-
-function handleClearDroppedGroups() {
-  props.controller?.clearDroppedGroups?.();
-}
-
-watch([visibleGroups, collapsedGroupIds, isSwitchingLeague], () => {
-  if (!activeEntityKey.value) return;
-  if (isSwitchingLeague.value) {
-    clearScopedActivePreview();
-    return;
-  }
-  let activeItem: LiveSearchSourceItem | undefined;
-  for (const g of visibleGroups.value) {
-    if (isGroupCollapsed(g.id)) continue;
-    for (const item of g.items) {
-      if (getPreviewEntityKey(item) === activeEntityKey.value) {
-        activeItem = item;
-        break;
-      }
-    }
-    if (activeItem) break;
-  }
-
-  if (
-    !activeItem ||
-    activeItem.compatibility === 'invalid-url' ||
-    activePreviewUrl.value === null ||
-    activeItem.url !== activePreviewUrl.value
-  ) {
-    clearScopedActivePreview();
-  }
-});
-
-function getActiveSourceController(): LiveSearchSourceController | null {
-  return props.sourceController ?? fallbackSourceController;
-}
-
-watch(
-  [() => props.controller, () => props.sourceController],
-  ([newController, newSourceCtrl]) => {
-    lastHandledAutoOutcome = null;
-    if (unsubscribe) {
-      unsubscribe();
-      unsubscribe = null;
-    }
-    if (unsubSource) {
-      unsubSource();
-      unsubSource = null;
-    }
-    if (fallbackSourceController) {
-      fallbackSourceController.dispose();
-      fallbackSourceController = null;
-    }
-
-    if (newController) {
-      unsubscribe = newController.subscribe((newSnapshot) => {
-        snapshot.value = newSnapshot;
-      });
-    } else {
-      snapshot.value = null;
-    }
-
-    const externalSourceCtrl = newSourceCtrl;
-    if (externalSourceCtrl) {
-      unsubSource = externalSourceCtrl.subscribe((newSnapshot) => {
-        sourceSnapshot.value = newSnapshot;
-      });
-    } else if (newController) {
-      fallbackSourceController = createLiveSearchSourceController(null, newController);
-      unsubSource = fallbackSourceController.subscribe((newSnapshot) => {
-        sourceSnapshot.value = newSnapshot;
-      });
-    } else {
-      sourceSnapshot.value = null;
-    }
-  },
-  { immediate: true },
-);
-
-interface DraggingConnection {
-  item: LiveSearchSourceItem;
-  groupId: string;
-}
-
-const {
-  setTrashZoneRef,
-  isDragging,
-  isOverTrash,
-  activeDragEntity: draggingConnection,
-  trashStyle,
-  beginDrag,
-  endDrag,
-} = useDragTrash<DraggingConnection>('[data-test="search-connections-list"]');
-
-function handleConnectionDragStart(item: LiveSearchSourceItem, groupId: string, event: DragEvent) {
-  if (!item.removable) {
-    event.preventDefault();
-    return;
-  }
-  clearScopedActivePreview();
-  closeAllMenus();
-
-  if (event.dataTransfer) {
-    event.dataTransfer.effectAllowed = 'move';
-    try {
-      event.dataTransfer.setData('text/plain', item.id);
-    } catch {}
-  }
-
-  beginDrag({ item, groupId });
-}
-
-function completeTrashDropIfActive() {
-  const target = draggingConnection.value;
-  if (!target) return;
-  draggingConnection.value = null;
-  handleRemoveSource(target.item, target.groupId);
-}
-
-function handleTrashDrop() {
-  if (isOverTrash.value || draggingConnection.value) {
-    completeTrashDropIfActive();
-  }
-  handleConnectionDragEnd();
-}
-
-function handleConnectionDragEnd() {
-  if (isOverTrash.value && draggingConnection.value) {
-    completeTrashDropIfActive();
-  }
-  endDrag();
-}
-
-const isSoundBlocked = ref(false);
-let stopSoundSub: (() => void) | null = null;
-
-watch(
-  () => props.soundNotifier,
-  (notifier) => {
-    stopSoundSub?.();
-    stopSoundSub = null;
-    isSoundBlocked.value = notifier?.getState() === 'blocked';
-    if (!notifier) return;
-    stopSoundSub = notifier.subscribe((state) => {
-      isSoundBlocked.value = state === 'blocked';
-    });
-  },
-  { immediate: true },
-);
-
-function handleEnableSound() {
-  void props.soundNotifier?.preview();
-}
-
-onUnmounted(() => {
-  isUnmounted = true;
-  clearScopedActivePreview();
-  stopSoundSub?.();
-  stopSoundSub = null;
-  if (stopPreferences) {
-    stopPreferences();
-    stopPreferences = null;
-  }
-  if (unsubscribe) {
-    unsubscribe();
-    unsubscribe = null;
-  }
-  if (unsubSource) {
-    unsubSource();
-    unsubSource = null;
-  }
-  if (fallbackSourceController) {
-    fallbackSourceController.dispose();
-    fallbackSourceController = null;
-  }
-});
-
-async function handleEnableSource(sourceId: string) {
-  const sourceCtrl = getActiveSourceController();
-  if (!sourceCtrl) return;
-  try {
-    const outcome = await sourceCtrl.enable(sourceId);
-    if (!outcome.success) {
-      showToast(outcome.error || t('liveSearch.toast.enableFailed'), 'error');
-    }
-  } catch (err) {
-    showToast(err instanceof Error ? err.message : t('common.error'), 'error');
-  }
-}
-
-function presentBatchEnableOutcome(outcome: LiveSearchBatchOutcome) {
-  const toast = resolveBatchEnableToast(outcome);
-  showToast(toast.message, toast.tone);
-}
-
-function presentBatchStopOutcome(outcome: LiveSearchBatchOutcome) {
-  const toast = resolveBatchStopToast(outcome);
-  showToast(toast.message, toast.tone);
-}
-
-async function runBatchEnable(sourceIds: readonly string[]) {
-  const sourceCtrl = getActiveSourceController();
-  if (!sourceCtrl || isBatchRunning.value || sourceIds.length === 0) return;
-
-  closeAllMenus();
-  isBatchRunning.value = true;
-  try {
-    if (typeof sourceCtrl.enableMany === 'function') {
-      const outcome = await sourceCtrl.enableMany(sourceIds);
-      presentBatchEnableOutcome(outcome);
-    }
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : t('liveSearch.toast.batchEnableFailed');
-    showToast(msg, 'error');
-  } finally {
-    isBatchRunning.value = false;
-  }
-}
-
-function runBatchStop(sourceIds: readonly string[]) {
-  const sourceCtrl = getActiveSourceController();
-  if (!sourceCtrl || isBatchRunning.value || sourceIds.length === 0) return;
-
-  closeAllMenus();
-  if (typeof sourceCtrl.stopMany === 'function') {
-    const outcome = sourceCtrl.stopMany(sourceIds);
-    presentBatchStopOutcome(outcome);
-  }
-}
-
-async function handleBatchEnableGroup(groupId: string) {
-  if (groupId === PREVIOUS_CONNECTIONS_GROUP_ID) {
-    const sourceCtrl = getActiveSourceController();
-    if (sourceCtrl && typeof sourceCtrl.restoreAllPreviousConnections === 'function') {
-      if (isBatchRunning.value) return;
-      closeAllMenus();
-      isBatchRunning.value = true;
-      try {
-        const outcome = await sourceCtrl.restoreAllPreviousConnections();
-        presentBatchEnableOutcome(outcome);
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : t('liveSearch.toast.batchEnableFailed');
-        showToast(msg, 'error');
-      } finally {
-        isBatchRunning.value = false;
-      }
-      return;
-    }
-  }
-  const sourceIds = getLiveSearchGroupSubtreeSourceIds(normalizedGroups.value, groupId);
-  if (sourceIds.length === 0) return;
-  await runBatchEnable(sourceIds);
-}
-
-async function handleClearPreviousConnections() {
-  const sourceCtrl = getActiveSourceController();
-  if (!sourceCtrl || isBatchRunning.value) return;
-  closeAllMenus();
-  if (typeof sourceCtrl.clearPreviousConnections === 'function') {
-    await sourceCtrl.clearPreviousConnections();
-  }
-}
-
-function handleClearStoppedSessionConnections() {
-  if (isBatchRunning.value) return;
-  closeAllMenus();
-  const subtreeItems = getLiveSearchGroupSubtreeItems(
-    normalizedGroups.value,
-    SESSION_CONNECTIONS_GROUP_ID,
-  );
-  const stoppedItems = subtreeItems.filter(isItemStoppedInSession);
-  for (const item of stoppedItems) {
-    handleRemoveSource(item, SESSION_CONNECTIONS_GROUP_ID);
-  }
-}
-
-function handleBatchStopGroup(groupId: string) {
-  const sourceIds = getLiveSearchGroupSubtreeSourceIds(normalizedGroups.value, groupId);
-  if (sourceIds.length === 0) return;
-  runBatchStop(sourceIds);
-}
-
-async function handleBatchEnableFiltered() {
-  await runBatchEnable(filteredSourceIds.value);
-}
-
-function handleBatchStopFiltered() {
-  runBatchStop(filteredSourceIds.value);
-}
-
-function handleRetrySource(item: LiveSearchSourceItem) {
-  const sourceCtrl = getActiveSourceController();
-  if (sourceCtrl && typeof sourceCtrl.retry === 'function') {
-    const outcome = sourceCtrl.retry(item.id);
-    if (!outcome.success) {
-      showToast(outcome.error || t('liveSearch.toast.retryFailed'), 'error');
-    }
-    return;
-  }
-  if (props.controller && item.subscriptionId) {
-    const outcome = props.controller.retry(item.subscriptionId);
-    if (!outcome.success) {
-      showToast(outcome.error || t('liveSearch.toast.retryFailed'), 'error');
-    }
-  }
-}
-
-function handleStopSource(item: LiveSearchSourceItem) {
-  const sourceCtrl = getActiveSourceController();
-  if (sourceCtrl && typeof sourceCtrl.stop === 'function') {
-    sourceCtrl.stop(item.id);
-    return;
-  }
-  if (props.controller && item.subscriptionId) {
-    props.controller.remove(item.subscriptionId);
-  }
-}
-
-function handleOpenSourceNewTab(item: LiveSearchSourceItem) {
-  closeAllMenus();
-  if (item.compatibility === 'invalid-url' || !parseTradeSearchUrl(item.url)) return;
-  const targetUrl = stripLiveSuffix(item.url);
-  window.open(targetUrl, '_blank', 'noopener,noreferrer');
-}
-
-function handleToggleMuteSource(item: LiveSearchSourceItem) {
-  closeAllMenus();
-  const sourceCtrl = getActiveSourceController();
-  if (!sourceCtrl || typeof sourceCtrl.setMuted !== 'function') return;
-  const targetKey = item.canonicalKey ?? item.id;
-  void sourceCtrl.setMuted(targetKey, !item.muted);
-}
-
-function handleRemoveSource(item: LiveSearchSourceItem, groupId: string) {
-  const sourceCtrl = getActiveSourceController();
-  if (!sourceCtrl) return;
-  if (groupId === PREVIOUS_CONNECTIONS_GROUP_ID) {
-    if (typeof sourceCtrl.removePreviousConnection === 'function') {
-      void sourceCtrl.removePreviousConnection(item.id);
-      return;
-    }
-  }
-  if (groupId === SESSION_CONNECTIONS_GROUP_ID) {
-    if (typeof sourceCtrl.removeSessionConnection === 'function') {
-      sourceCtrl.removeSessionConnection(item.id);
-      return;
-    }
-  }
-  if (typeof sourceCtrl.removeTemporarySearch === 'function') {
-    sourceCtrl.removeTemporarySearch(item.id);
-  }
-}
-
-const isDevBuild = import.meta.env.DEV;
-const DEV_INJECT_COUNTS = [50, 200, 600] as const;
-const isDevInjecting = ref(false);
-const devInjectStatus = ref('');
-
-const resultFilterKey = computed(() => snapshot.value?.resultFilterKey ?? null);
-const displayedResultCount = computed(() => snapshot.value?.displayedResultCount ?? 0);
-const resultCountsByOwner = computed(() => snapshot.value?.resultCountsByOwner ?? {});
-const resultFilterName = computed(() => {
-  const key = resultFilterKey.value;
-  if (!key) return '';
-  const match =
-    sourceSnapshot.value?.sessionConnections?.find((item) => item.canonicalKey === key) ??
-    sourceSnapshot.value?.groups
-      ?.flatMap((group) => group.items)
-      .find((item) => item.canonicalKey === key);
-  return match?.name?.trim() || match?.canonicalIdentity?.searchId || key;
-});
-
-function isResultFilterable(item: LiveSearchSourceItem, group: LiveSearchSourceGroup): boolean {
-  if (!item.canonicalKey || typeof props.controller?.setResultFilter !== 'function') return false;
-  // 本次連線一律可篩選；其他分組（書籤、自訂網址）在已建立監聽時亦可篩選
-  return group.id === SESSION_CONNECTIONS_GROUP_ID || Boolean(item.subscriptionId);
-}
-
-function isResultFilterTarget(item: LiveSearchSourceItem): boolean {
-  return Boolean(resultFilterKey.value) && item.canonicalKey === resultFilterKey.value;
-}
-
-function getItemResultCount(item: LiveSearchSourceItem): number {
-  if (!item.canonicalKey) return 0;
-  return resultCountsByOwner.value[item.canonicalKey] ?? 0;
-}
-
-async function handleClearResults() {
-  await props.controller?.clearResults?.();
-}
-
-function handleToggleResultFilter(item: LiveSearchSourceItem, group: LiveSearchSourceGroup) {
-  if (!isResultFilterable(item, group) || !item.canonicalKey) return;
-  props.controller?.setResultFilter?.(
-    resultFilterKey.value === item.canonicalKey ? null : item.canonicalKey,
-  );
-}
-
-function clearResultFilter() {
-  props.controller?.setResultFilter?.(null);
-}
-
-provideLiveSearchConnectionsContext({
-  isBatchRunning: readonly(isBatchRunning),
-  tooltipSide,
-  boundaryAnchor: shallowReadonly(paneRootRef),
-  activeEntityKey,
-  activePreviewData,
-  activeGroupMenuId,
-  activeItemMenuId,
-  isGroupCollapsed,
-  toggleGroupCollapse,
-  openAddConnection: handleOpenAddConnection,
-  batchEnableGroup: handleBatchEnableGroup,
-  batchStopGroup: handleBatchStopGroup,
-  clearPreviousConnections: handleClearPreviousConnections,
-  clearStoppedSessionConnections: handleClearStoppedSessionConnections,
-  setGroupMenuOpen,
-  getGroupMenuTriggerBindings,
-  setItemMenuOpen,
-  getItemMenuTriggerBindings,
-  isItemResultFilterable: isResultFilterable,
-  isItemResultFilterTarget: isResultFilterTarget,
-  getItemResultCount,
-  startConnectionDrag: handleConnectionDragStart,
-  endConnectionDrag: handleConnectionDragEnd,
-  setPreviewOpen: handlePreviewOpenChange,
-  toggleResultFilter: handleToggleResultFilter,
-  enableSource: handleEnableSource,
-  stopSource: handleStopSource,
-  retrySource: handleRetrySource,
-  openSourceNewTab: handleOpenSourceNewTab,
-  toggleMuteSource: handleToggleMuteSource,
-  removeSource: handleRemoveSource,
-});
-
-async function handleDevInject(count: number) {
-  const inject = props.controller?.injectDevResults;
-  if (!isDevBuild || !inject || isDevInjecting.value) return;
-  isDevInjecting.value = true;
-  devInjectStatus.value = '…';
-  const owners = (sourceSnapshot.value?.sessionConnections ?? [])
-    .filter((item) => item.canonicalKey && item.canonicalIdentity)
-    .map((item) => ({
-      canonicalKey: item.canonicalKey as string,
-      searchId: item.canonicalIdentity!.searchId,
-    }));
-  const startedAt = performance.now();
-  try {
-    const outcome = await inject(count, owners);
-    const elapsed = Math.round(performance.now() - startedAt);
-    devInjectStatus.value = outcome.error
-      ? outcome.error
-      : `ok ${outcome.rendered} / fail ${outcome.failed} · ${elapsed}ms`;
-  } catch (error) {
-    devInjectStatus.value = error instanceof Error ? error.message : String(error);
-  } finally {
-    isDevInjecting.value = false;
-  }
-}
-</script>

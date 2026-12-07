@@ -136,7 +136,7 @@ describe('HistoryPane async race & watcher hygiene (#66)', () => {
     ];
 
     app = createApp(HistoryPane);
-    const vm: any = app.mount(container!);
+    app.mount(container!);
     await flushPromises();
 
     // Trigger a second bookmark refresh while the initial one is still in flight
@@ -158,7 +158,7 @@ describe('HistoryPane async race & watcher hygiene (#66)', () => {
       },
     });
     await flushPromises();
-    expect(vm.isInitialLoading).toBe(false);
+    expect(container!.querySelector('[data-history-loading]')).toBeNull();
     expect(container!.querySelector('[data-history-id="h1"] a')?.textContent?.trim()).toBe(
       'Fresh Bookmark',
     );
@@ -257,9 +257,9 @@ describe('HistoryPane async race & watcher hygiene (#66)', () => {
     deriveHintsMock.mockResolvedValue({ [urlA]: 'Live Hint A', [urlB]: 'Live Hint B' });
 
     app = createApp(HistoryPane);
-    const vm: any = app.mount(container!);
+    app.mount(container!);
     await flushPromises();
-    expect(vm.isInitialLoading).toBe(true);
+    expect(container!.querySelector('[data-history-loading]')).not.toBeNull();
 
     // Live history push arrives before prefPromise settles -> must NOT be dropped
     for (const listener of domainSnapshotListeners) {
@@ -285,7 +285,7 @@ describe('HistoryPane async race & watcher hygiene (#66)', () => {
     });
     await flushPromises();
 
-    expect(vm.isInitialLoading).toBe(false);
+    expect(container!.querySelector('[data-history-loading]')).toBeNull();
     expect(deriveHintsMock).toHaveBeenCalledTimes(1);
     expect(container!.textContent).toContain('Live Hint A');
     expect(container!.textContent).toContain('Live Hint B');
@@ -309,11 +309,11 @@ describe('HistoryPane async race & watcher hygiene (#66)', () => {
     });
 
     app = createApp(HistoryPane);
-    const vm: any = app.mount(container!);
+    app.mount(container!);
     await flushPromises();
     await nextTick();
 
-    expect(vm.isInitialLoading).toBe(false);
+    expect(container!.querySelector('[data-history-loading]')).toBeNull();
     // Called exactly once during onMounted; flipping isInitialLoading -> false does not re-trigger
     expect(deriveHintsMock).toHaveBeenCalledTimes(1);
   });

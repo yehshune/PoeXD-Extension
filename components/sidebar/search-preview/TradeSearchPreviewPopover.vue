@@ -1,112 +1,71 @@
-<template>
-  <ItemPreviewPopover
-    :open="open"
-    :side="side"
-    :reference="reference"
-    data-test="search-preview-popover"
-    @update:open="(val: boolean) => $emit('update:open', val)"
-  >
-    <TradeSearchPreviewContent
-      :preview-data="draft.effectivePreviewData.value"
-      :reset-key="previewData"
-      :can-overlay="draft.canOverlay.value"
-      :can-undo="manager.canUndo.value"
-      :overlay-busy="manager.busy.value"
-      :overlay-hint="draft.overlayHint.value"
-      :source-name="sourceName"
-      :can-open-search="canOpenSearch"
-      :can-tune="draft.canTune.value"
-      :is-modified="draft.isModified.value"
-      :can-overwrite="canOverwrite"
-      :overwrite-busy="overwriteBusy"
-      :overwrite-label="overwriteLabel"
-      :overwrite-title="overwriteTitle"
-      :can-tune-status="!statsOnly"
-      closable
-      @close="$emit('update:open', false)"
-      @overlay="draft.overlay"
-      @undo="manager.undo()"
-      @open-search="handleOpenSearch"
-      @set-status="draft.setStatus"
-      @set-stat-group-disabled="draft.setStatGroupDisabled"
-      @set-stat-group-bound="draft.setStatGroupBound"
-      @set-stat-group-type="draft.setStatGroupType"
-      @set-stat-filter-disabled="draft.setStatFilterDisabled"
-      @set-stat-filter-bound="draft.setStatFilterBound"
-      @set-stat-filter-domain="draft.setStatFilterDomain"
-      @reset-tune="draft.resetTune"
-      @overwrite-bookmark="handleOverwriteBookmark"
-    />
-  </ItemPreviewPopover>
-</template>
-
 <script setup lang="ts">
-import type { PropType } from 'vue';
-import ItemPreviewPopover from '../item-preview/ItemPreviewPopover.vue';
-import TradeSearchPreviewContent from './TradeSearchPreviewContent.vue';
-import {
-  useSearchPreviewDraft,
-  type TradeSearchPreviewData,
-} from '../composables/useTradeSearchPreview';
+import { computed } from 'vue';
 import {
   useCriteriaOverlayManager,
   type CriteriaOverlayManager,
 } from '@/entrypoints/content/logic/criteria-overlay-manager';
+import {
+  useSearchPreviewDraft,
+  type TradeSearchPreviewData,
+} from '../composables/useTradeSearchPreview';
+import ItemPreviewPopover from '../item-preview/ItemPreviewPopover.vue';
+import TradeSearchPreviewContent from './TradeSearchPreviewContent.vue';
+import { provideTradeSearchPreviewContext } from './search-preview-context';
 
 /**
  * 以點擊切換、固定顯示的 Search Preview（見 GLOSSARY.md）。可從中把條件疊加到目前搜尋。
  */
-const props = defineProps({
-  open: { type: Boolean, default: false },
-  side: {
-    type: String as PropType<'left' | 'right' | 'top' | 'bottom'>,
-    default: 'right',
+const props = withDefaults(
+  defineProps<{
+    open?: boolean;
+    side?: 'left' | 'right' | 'top' | 'bottom';
+    previewData?: TradeSearchPreviewData | null;
+    reference?: HTMLElement | null;
+    /** 預覽來源的名稱，用於疊加後的提示。 */
+    sourceName?: string;
+    /** 測試可注入；正式環境使用頁面共用的管理器。 */
+    manager?: CriteriaOverlayManager | null;
+    /** 測試可注入；預設讀取目前網址。 */
+    readUrl?: () => string;
+    /** 是否在預覽工具列顯示前往搜尋／開新分頁按鈕。 */
+    canOpenSearch?: boolean;
+    /** 解碼後的原始 query JSON，供書籤／歷史臨時微調條件。 */
+    rawQuery?: Record<string, unknown> | null;
+    /** 書籤預覽允許把微調結果覆蓋寫回書籤。 */
+    canOverwrite?: boolean;
+    overwriteBusy?: boolean;
+    overwriteLabel?: string;
+    overwriteTitle?: string;
+    /** 沒有搜尋網址也允許以 rawQuery 暫時微調（常用詞綴群組）。 */
+    tunable?: boolean;
+    /** 條件只有詞綴群組（常用詞綴群組），不提供上架狀態微調。 */
+    statsOnly?: boolean;
+  }>(),
+  {
+    open: false,
+    side: 'right',
+    previewData: null,
+    reference: null,
+    sourceName: '',
+    manager: null,
+    readUrl: () => window.location.href,
+    canOpenSearch: false,
+    rawQuery: null,
+    canOverwrite: false,
+    overwriteBusy: false,
+    overwriteLabel: '',
+    overwriteTitle: '',
+    tunable: false,
+    statsOnly: false,
   },
-  previewData: {
-    type: Object as PropType<TradeSearchPreviewData | null>,
-    default: null,
-  },
-  reference: {
-    type: Object as PropType<HTMLElement | null>,
-    default: null,
-  },
-  /** 預覽來源的名稱，用於疊加後的提示。 */
-  sourceName: { type: String, default: '' },
-  /** 測試可注入；正式環境使用頁面共用的管理器。 */
-  manager: {
-    type: Object as PropType<CriteriaOverlayManager | null>,
-    default: null,
-  },
-  /** 測試可注入；預設讀取目前網址。 */
-  readUrl: {
-    type: Function as PropType<() => string>,
-    default: () => window.location.href,
-  },
-  /** 是否在預覽工具列顯示前往搜尋／開新分頁按鈕。 */
-  canOpenSearch: { type: Boolean, default: false },
-  /** 解碼後的原始 query JSON，供書籤／歷史臨時微調條件。 */
-  rawQuery: {
-    type: Object as PropType<Record<string, unknown> | null>,
-    default: null,
-  },
-  /** 書籤預覽允許把微調結果覆蓋寫回書籤。 */
-  canOverwrite: { type: Boolean, default: false },
-  overwriteBusy: { type: Boolean, default: false },
-  overwriteLabel: { type: String, default: '' },
-  overwriteTitle: { type: String, default: '' },
-  /** 沒有搜尋網址也允許以 rawQuery 暫時微調（常用詞綴群組）。 */
-  tunable: { type: Boolean, default: false },
-  /** 條件只有詞綴群組（常用詞綴群組），不提供上架狀態微調。 */
-  statsOnly: { type: Boolean, default: false },
-});
+);
 
 const emit = defineEmits<{
-  (e: 'update:open', value: boolean): void;
-  (
-    e: 'open-search',
+  'update:open': [value: boolean];
+  'open-search': [
     payload: { mode: 'current' | 'new-tab'; modifiedQuery: Record<string, unknown> | null },
-  ): void;
-  (e: 'overwrite-search', modifiedQuery: Record<string, unknown>): void;
+  ];
+  'overwrite-search': [modifiedQuery: Record<string, unknown>];
 }>();
 
 const manager = props.manager ?? useCriteriaOverlayManager();
@@ -131,4 +90,50 @@ function handleOverwriteBookmark(): void {
   const cloned = draft.consumeDraftForOverwrite();
   if (cloned) emit('overwrite-search', cloned);
 }
+
+provideTradeSearchPreviewContext({
+  previewData: draft.effectivePreviewData,
+  resetKey: computed(() => props.previewData),
+  canOverlay: draft.canOverlay,
+  canUndo: manager.canUndo,
+  overlayBusy: manager.busy,
+  overlayHint: draft.overlayHint,
+  sourceName: computed(() => props.sourceName),
+  closable: computed(() => true),
+  canOpenSearch: computed(() => props.canOpenSearch),
+  canTune: draft.canTune,
+  isModified: draft.isModified,
+  canOverwrite: computed(() => props.canOverwrite),
+  overwriteBusy: computed(() => props.overwriteBusy),
+  overwriteLabel: computed(() => props.overwriteLabel),
+  overwriteTitle: computed(() => props.overwriteTitle),
+  canTuneStatus: computed(() => !props.statsOnly),
+  onClose: () => emit('update:open', false),
+  onOverlay: draft.overlay,
+  onUndo: () => {
+    void manager.undo();
+  },
+  onOpenSearch: handleOpenSearch,
+  onSetStatus: draft.setStatus,
+  onSetStatGroupDisabled: draft.setStatGroupDisabled,
+  onSetStatGroupBound: draft.setStatGroupBound,
+  onSetStatGroupType: draft.setStatGroupType,
+  onSetStatFilterDisabled: draft.setStatFilterDisabled,
+  onSetStatFilterBound: draft.setStatFilterBound,
+  onSetStatFilterDomain: draft.setStatFilterDomain,
+  onResetTune: draft.resetTune,
+  onOverwriteBookmark: handleOverwriteBookmark,
+});
 </script>
+
+<template>
+  <ItemPreviewPopover
+    :open="open"
+    :side="side"
+    :reference="reference"
+    data-test="search-preview-popover"
+    @update:open="(val: boolean) => emit('update:open', val)"
+  >
+    <TradeSearchPreviewContent />
+  </ItemPreviewPopover>
+</template>

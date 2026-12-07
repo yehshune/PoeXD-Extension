@@ -1,3 +1,280 @@
+<script setup lang="ts">
+import { onMounted, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue';
+import {
+  Bell,
+  BellRing,
+  Gauge,
+  ListOrdered,
+  Minus,
+  Play,
+  Plus,
+  RotateCcw,
+  Upload,
+  Volume2,
+  VolumeX,
+} from '@lucide/vue';
+import { Button } from '@/components/ui/button';
+import {
+  ScrollAreaCorner,
+  ScrollAreaRoot,
+  ScrollAreaViewport,
+  ScrollBar,
+} from '@/components/ui/scroll-area';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import type { LiveSearchDesktopNotifier } from '@/entrypoints/content/logic/live-search-desktop-notifier';
+import {
+  OFFICIAL_SOUND_OPTIONS,
+  type LiveSearchSoundNotifier,
+} from '@/entrypoints/content/logic/live-search-sound-notifier';
+import type { LiveSearchSourceController } from '@/entrypoints/content/logic/live-search-sources';
+import { t } from '@/utils/i18n';
+import {
+  DEFAULT_PREFERENCES,
+  getPreferences,
+  LIVE_SEARCH_MAX_DISPLAYED_RESULTS_VALUES,
+  LIVE_SEARCH_TOKEN_MAX_AGE_BOUNDS,
+  type LiveSearchFetchOrder,
+  type LiveSearchMaxDisplayedResults,
+  type LiveSearchResumeMode,
+  type LiveSearchTokenMaxAgeSec,
+  type Preferences,
+  type PreferencesModule,
+} from '@/utils/preferences';
+import { getPoeVersion } from '@/utils/trade-context';
+import { useDesktopNotificationSettings } from './live-search/useDesktopNotificationSettings';
+import {
+  builtInSoundLabel,
+  CUSTOM_SOUND_SELECT_VALUE,
+  useOfficialSoundSettings,
+} from './live-search/useOfficialSoundSettings';
+import { useResumePlanState } from './live-search/useResumePlanState';
+import SettingsRow from './settings/SettingsRow.vue';
+import SettingsSection from './settings/SettingsSection.vue';
+
+const {
+  preferences = null,
+  sourceController = null,
+  soundNotifier = null,
+  desktopNotifier = null,
+} = defineProps<{
+  preferences?: PreferencesModule | null;
+  sourceController?: LiveSearchSourceController | null;
+  soundNotifier?: LiveSearchSoundNotifier | null;
+  desktopNotifier?: LiveSearchDesktopNotifier | null;
+}>();
+
+const version = getPoeVersion();
+const liveSearchResumeMode = shallowRef<LiveSearchResumeMode>(
+  DEFAULT_PREFERENCES.liveSearchResumeMode,
+);
+const liveSearchMaxDisplayedResults = shallowRef<LiveSearchMaxDisplayedResults>(
+  DEFAULT_PREFERENCES.liveSearchMaxDisplayedResults,
+);
+const liveSearchFetchOrder = shallowRef<LiveSearchFetchOrder>(
+  DEFAULT_PREFERENCES.liveSearchFetchOrder,
+);
+const liveSearchTokenMaxAgeSec = shallowRef<LiveSearchTokenMaxAgeSec>(
+  DEFAULT_PREFERENCES.liveSearchTokenMaxAgeSec,
+);
+const tokenMaxAgeInput = shallowRef<string>(String(DEFAULT_PREFERENCES.liveSearchTokenMaxAgeSec));
+const liveSearchSoundEnabled = shallowRef<boolean>(DEFAULT_PREFERENCES.liveSearchSoundEnabled);
+const liveSearchDesktopNotificationEnabled = shallowRef<boolean>(
+  DEFAULT_PREFERENCES.liveSearchDesktopNotificationEnabled,
+);
+const customFileInputRef = useTemplateRef<HTMLInputElement>('customFileInputRef');
+
+let activePreferences: PreferencesModule | undefined;
+let stopPreferences: (() => void) | undefined;
+let isUnmounted = false;
+
+function applyPreferences(snapshot: Readonly<Preferences>) {
+  liveSearchResumeMode.value =
+    snapshot.liveSearchResumeMode ?? DEFAULT_PREFERENCES.liveSearchResumeMode;
+  liveSearchMaxDisplayedResults.value =
+    snapshot.liveSearchMaxDisplayedResults ?? DEFAULT_PREFERENCES.liveSearchMaxDisplayedResults;
+  liveSearchFetchOrder.value =
+    snapshot.liveSearchFetchOrder ?? DEFAULT_PREFERENCES.liveSearchFetchOrder;
+  liveSearchTokenMaxAgeSec.value =
+    snapshot.liveSearchTokenMaxAgeSec ?? DEFAULT_PREFERENCES.liveSearchTokenMaxAgeSec;
+  tokenMaxAgeInput.value = String(liveSearchTokenMaxAgeSec.value);
+  liveSearchSoundEnabled.value =
+    snapshot.liveSearchSoundEnabled ?? DEFAULT_PREFERENCES.liveSearchSoundEnabled;
+  liveSearchDesktopNotificationEnabled.value =
+    snapshot.liveSearchDesktopNotificationEnabled ??
+    DEFAULT_PREFERENCES.liveSearchDesktopNotificationEnabled;
+}
+
+function bindPreferencesModule(mod: PreferencesModule | undefined) {
+  stopPreferences?.();
+  stopPreferences = undefined;
+  activePreferences = mod;
+  if (mod && !isUnmounted) {
+    let notified = false;
+    stopPreferences = mod.subscribe((next) => {
+      notified = true;
+      applyPreferences(next);
+    });
+    if (!notified) applyPreferences(mod.read());
+  }
+}
+
+watch(
+  () => preferences,
+  (newPref) => {
+    if (newPref) {
+      bindPreferencesModule(newPref);
+    }
+  },
+  { immediate: true },
+);
+
+onMounted(async () => {
+  if (!preferences) {
+    try {
+      const outcome = await getPreferences(version);
+      if (isUnmounted) return;
+      if (outcome.ok && !preferences) {
+        bindPreferencesModule(outcome.value);
+      }
+    } catch {
+      // Fallback to DEFAULT_PREFERENCES if storage is unavailable
+    }
+  }
+});
+
+onUnmounted(() => {
+  isUnmounted = true;
+  stopPreferences?.();
+  stopPreferences = undefined;
+});
+
+async function updatePreference<
+  K extends
+    | 'liveSearchResumeMode'
+    | 'liveSearchMaxDisplayedResults'
+    | 'liveSearchFetchOrder'
+    | 'liveSearchTokenMaxAgeSec'
+    | 'liveSearchSoundEnabled'
+    | 'liveSearchDesktopNotificationEnabled',
+>(key: K, value: Preferences[K]) {
+  if (!activePreferences) return;
+  const outcome = await activePreferences.update({ [key]: value });
+  if (!outcome.ok) {
+    applyPreferences(activePreferences.read());
+  }
+}
+
+const {
+  officialSetting,
+  soundFeedbackMessage,
+  isUnknownBuiltInFile,
+  customSoundLabel,
+  unknownSoundLabel,
+  selectedSoundValue,
+  selectedSoundLabel,
+  previewSound: handlePreviewSound,
+  handleVolumeInput,
+  handleVolumeChange,
+  toggleMuteVolume: handleToggleMuteVolume,
+  selectSound: handleSelectSound,
+  uploadCustomSound: handleUploadCustomSound,
+} = useOfficialSoundSettings({
+  version,
+  soundNotifier: () => soundNotifier,
+});
+
+const {
+  desktopNotifyFeedbackMessage,
+  updateDesktopNotificationEnabled: handleUpdateDesktopNotificationEnabled,
+  testDesktopNotification: handleTestDesktopNotification,
+} = useDesktopNotificationSettings({
+  desktopNotifier: () => desktopNotifier,
+  onEnabledChange: async (enabled) => {
+    liveSearchDesktopNotificationEnabled.value = enabled;
+    await updatePreference('liveSearchDesktopNotificationEnabled', enabled);
+  },
+  onPermissionRejected: () => {
+    liveSearchDesktopNotificationEnabled.value = false;
+  },
+});
+
+const {
+  hasPersistedPlan,
+  isClearingPlan,
+  clearResumePlan: handleClearResumePlan,
+} = useResumePlanState({
+  version,
+  sourceController: () => sourceController,
+});
+
+async function handleUpdateResumeMode(val: unknown) {
+  if (val !== 'off' && val !== 'prompt' && val !== 'auto') return;
+  liveSearchResumeMode.value = val;
+  await updatePreference('liveSearchResumeMode', val);
+}
+
+async function handleUpdateMaxResults(val: unknown) {
+  const next = Number(val);
+  const match = LIVE_SEARCH_MAX_DISPLAYED_RESULTS_VALUES.find((option) => option === next);
+  if (match === undefined) return;
+  liveSearchMaxDisplayedResults.value = match;
+  await updatePreference('liveSearchMaxDisplayedResults', match);
+}
+
+async function handleUpdateFetchOrder(val: unknown) {
+  if (val !== 'newest' && val !== 'oldest') return;
+  liveSearchFetchOrder.value = val;
+  await updatePreference('liveSearchFetchOrder', val);
+}
+
+async function applyTokenMaxAge(seconds: number) {
+  const clamped = Math.min(
+    LIVE_SEARCH_TOKEN_MAX_AGE_BOUNDS.max,
+    Math.max(LIVE_SEARCH_TOKEN_MAX_AGE_BOUNDS.min, Math.round(seconds)),
+  );
+  liveSearchTokenMaxAgeSec.value = clamped;
+  tokenMaxAgeInput.value = String(clamped);
+  await updatePreference('liveSearchTokenMaxAgeSec', clamped);
+}
+
+async function stepTokenMaxAge(delta: number) {
+  await applyTokenMaxAge(liveSearchTokenMaxAgeSec.value + delta);
+}
+
+async function handleCommitCustomTokenMaxAge(event?: Event) {
+  const targetValue = (event?.target as HTMLInputElement | null)?.value;
+  const raw = String(targetValue ?? tokenMaxAgeInput.value).trim();
+  if (!raw) {
+    tokenMaxAgeInput.value = String(liveSearchTokenMaxAgeSec.value);
+    return;
+  }
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) {
+    tokenMaxAgeInput.value = String(liveSearchTokenMaxAgeSec.value);
+    return;
+  }
+  await applyTokenMaxAge(parsed);
+}
+
+async function handleUpdateSoundEnabled(val: unknown) {
+  if (typeof val !== 'boolean') return;
+  liveSearchSoundEnabled.value = val;
+  await updatePreference('liveSearchSoundEnabled', val);
+}
+
+function triggerUploadCustomSound() {
+  customFileInputRef.value?.click();
+}
+</script>
+
 <template>
   <ScrollAreaRoot
     data-sidebar-pane="live-search-console-settings"
@@ -428,570 +705,3 @@
     <ScrollAreaCorner />
   </ScrollAreaRoot>
 </template>
-
-<script setup lang="ts">
-import { computed, ref, watch, onMounted, onUnmounted, type PropType } from 'vue';
-import { Button } from '@/components/ui/button';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import {
-  Bell,
-  BellRing,
-  Gauge,
-  ListOrdered,
-  Minus,
-  Play,
-  Plus,
-  RotateCcw,
-  Upload,
-  Volume2,
-  VolumeX,
-} from '@lucide/vue';
-import SettingsRow from './settings/SettingsRow.vue';
-import SettingsSection from './settings/SettingsSection.vue';
-import {
-  ScrollAreaCorner,
-  ScrollAreaRoot,
-  ScrollAreaViewport,
-  ScrollBar,
-} from '@/components/ui/scroll-area';
-import {
-  DEFAULT_PREFERENCES,
-  LIVE_SEARCH_MAX_DISPLAYED_RESULTS_VALUES,
-  LIVE_SEARCH_TOKEN_MAX_AGE_BOUNDS,
-  getPreferences,
-  type Preferences,
-  type PreferencesModule,
-  type LiveSearchFetchOrder,
-  type LiveSearchResumeMode,
-  type LiveSearchMaxDisplayedResults,
-  type LiveSearchTokenMaxAgeSec,
-} from '@/utils/preferences';
-import { getPoeVersion } from '@/utils/trade-context';
-import { t, type I18nKey } from '@/utils/i18n';
-import type { LiveSearchSourceController } from '@/entrypoints/content/logic/live-search-sources';
-import type {
-  LiveSearchDesktopNotifier,
-  LiveSearchDesktopNotifyOutcome,
-} from '@/entrypoints/content/logic/live-search-desktop-notifier';
-import {
-  getOfficialSoundSettingKey,
-  isValidCustomSoundDataUrl,
-  OFFICIAL_CUSTOM_SOUND_MAX_BYTES,
-  OFFICIAL_DEFAULT_SOUND_FILE,
-  OFFICIAL_DEFAULT_SOUND_VOLUME,
-  OFFICIAL_SOUND_OPTIONS,
-  type LiveSearchSoundNotifier,
-  type LiveSearchSoundPlayOutcome,
-  type OfficialBuiltInSoundId,
-  type OfficialSoundSetting,
-  type OfficialSoundSource,
-} from '@/entrypoints/content/logic/live-search-sound-notifier';
-import {
-  createLiveSearchResumeStore,
-  clearLiveSearchResumePlan,
-  type LiveSearchResumeStore,
-} from '@/utils/live-search-resume-store';
-
-const props = defineProps({
-  preferences: {
-    type: Object as PropType<PreferencesModule | null>,
-    default: null,
-  },
-  sourceController: {
-    type: Object as PropType<LiveSearchSourceController | null>,
-    default: null,
-  },
-  soundNotifier: {
-    type: Object as PropType<LiveSearchSoundNotifier | null>,
-    default: null,
-  },
-  desktopNotifier: {
-    type: Object as PropType<LiveSearchDesktopNotifier | null>,
-    default: null,
-  },
-});
-
-const version = getPoeVersion();
-const liveSearchResumeMode = ref<LiveSearchResumeMode>(DEFAULT_PREFERENCES.liveSearchResumeMode);
-const liveSearchMaxDisplayedResults = ref<LiveSearchMaxDisplayedResults>(
-  DEFAULT_PREFERENCES.liveSearchMaxDisplayedResults,
-);
-const liveSearchFetchOrder = ref<LiveSearchFetchOrder>(DEFAULT_PREFERENCES.liveSearchFetchOrder);
-const liveSearchTokenMaxAgeSec = ref<LiveSearchTokenMaxAgeSec>(
-  DEFAULT_PREFERENCES.liveSearchTokenMaxAgeSec,
-);
-const tokenMaxAgeInput = ref<string>(String(DEFAULT_PREFERENCES.liveSearchTokenMaxAgeSec));
-const liveSearchSoundEnabled = ref<boolean>(DEFAULT_PREFERENCES.liveSearchSoundEnabled);
-const liveSearchDesktopNotificationEnabled = ref<boolean>(
-  DEFAULT_PREFERENCES.liveSearchDesktopNotificationEnabled,
-);
-const soundFeedbackMessage = ref('');
-const desktopNotifyFeedbackMessage = ref('');
-const hasPersistedPlan = ref(false);
-const isClearingPlan = ref(false);
-const customFileInputRef = ref<HTMLInputElement | null>(null);
-const CUSTOM_SOUND_SELECT_VALUE = '__custom__';
-const officialSettingKey = getOfficialSoundSettingKey(version);
-const officialSetting = ref<OfficialSoundSetting>({
-  file: OFFICIAL_DEFAULT_SOUND_FILE,
-  volume: OFFICIAL_DEFAULT_SOUND_VOLUME,
-  custom: false,
-  name: null,
-});
-
-const BUILTIN_SOUND_LABEL_KEYS: Record<OfficialBuiltInSoundId, I18nKey> = {
-  pulse: 'liveSearch.sound.option.pulse',
-  piano: 'liveSearch.sound.option.piano',
-  chime: 'liveSearch.sound.option.chime',
-  gong: 'liveSearch.sound.option.gong',
-};
-
-function builtInSoundLabel(id: OfficialBuiltInSoundId): string {
-  return t(BUILTIN_SOUND_LABEL_KEYS[id]);
-}
-
-const isUnknownBuiltInFile = computed(
-  () =>
-    !officialSetting.value.custom &&
-    !OFFICIAL_SOUND_OPTIONS.some((opt) => opt.file === officialSetting.value.file),
-);
-
-const customSoundLabel = computed(() =>
-  officialSetting.value.name
-    ? t('liveSearch.sound.customNamed', { name: officialSetting.value.name })
-    : t('liveSearch.sound.customUnnamed'),
-);
-
-const unknownSoundLabel = computed(() => {
-  const parts = officialSetting.value.file.split('/');
-  return parts[parts.length - 1] || officialSetting.value.file;
-});
-
-const selectedSoundValue = computed(() =>
-  officialSetting.value.custom ? CUSTOM_SOUND_SELECT_VALUE : officialSetting.value.file,
-);
-
-const selectedSoundLabel = computed(() => {
-  if (officialSetting.value.custom) return customSoundLabel.value;
-  const builtIn = OFFICIAL_SOUND_OPTIONS.find((opt) => opt.file === officialSetting.value.file);
-  return builtIn ? builtInSoundLabel(builtIn.id) : unknownSoundLabel.value;
-});
-
-const lastNonZeroVolume = ref<number>(OFFICIAL_DEFAULT_SOUND_VOLUME);
-
-function refreshOfficialSetting() {
-  if (!props.soundNotifier?.readOfficialSetting) return;
-  const next = props.soundNotifier.readOfficialSetting();
-  officialSetting.value = next;
-  if (next.volume > 0) {
-    lastNonZeroVolume.value = next.volume;
-  }
-}
-
-function refreshDesktopPermissionHint() {
-  if (!props.desktopNotifier) return;
-  const perm = props.desktopNotifier.getPermission();
-  if (perm === 'denied') {
-    desktopNotifyFeedbackMessage.value = t('liveSearch.desktopNotify.denied');
-  } else if (perm === 'unsupported') {
-    desktopNotifyFeedbackMessage.value = t('liveSearch.desktopNotify.unsupported');
-  } else if (
-    desktopNotifyFeedbackMessage.value === t('liveSearch.desktopNotify.denied') ||
-    desktopNotifyFeedbackMessage.value === t('liveSearch.desktopNotify.unsupported')
-  ) {
-    desktopNotifyFeedbackMessage.value = '';
-  }
-}
-
-function handleStorageSync(event: StorageEvent) {
-  if (event.key === null || event.key === officialSettingKey) {
-    refreshOfficialSetting();
-  }
-}
-
-let activePreferences: PreferencesModule | undefined;
-let stopPreferences: (() => void) | undefined;
-let stopResumeSub: (() => void) | undefined;
-let standaloneResumeStore: LiveSearchResumeStore | undefined;
-
-function applyPreferences(snapshot: Readonly<Preferences>) {
-  liveSearchResumeMode.value =
-    snapshot.liveSearchResumeMode ?? DEFAULT_PREFERENCES.liveSearchResumeMode;
-  liveSearchMaxDisplayedResults.value =
-    snapshot.liveSearchMaxDisplayedResults ?? DEFAULT_PREFERENCES.liveSearchMaxDisplayedResults;
-  liveSearchFetchOrder.value =
-    snapshot.liveSearchFetchOrder ?? DEFAULT_PREFERENCES.liveSearchFetchOrder;
-  liveSearchTokenMaxAgeSec.value =
-    snapshot.liveSearchTokenMaxAgeSec ?? DEFAULT_PREFERENCES.liveSearchTokenMaxAgeSec;
-  tokenMaxAgeInput.value = String(liveSearchTokenMaxAgeSec.value);
-  liveSearchSoundEnabled.value =
-    snapshot.liveSearchSoundEnabled ?? DEFAULT_PREFERENCES.liveSearchSoundEnabled;
-  liveSearchDesktopNotificationEnabled.value =
-    snapshot.liveSearchDesktopNotificationEnabled ??
-    DEFAULT_PREFERENCES.liveSearchDesktopNotificationEnabled;
-}
-
-let isUnmounted = false;
-
-function bindPreferencesModule(mod: PreferencesModule | undefined) {
-  stopPreferences?.();
-  stopPreferences = undefined;
-  activePreferences = mod;
-  if (mod && !isUnmounted) {
-    stopPreferences = mod.subscribe(applyPreferences);
-    applyPreferences(mod.read());
-  }
-}
-
-function bindResumeSource() {
-  stopResumeSub?.();
-  stopResumeSub = undefined;
-  if (isUnmounted) return;
-
-  if (props.sourceController) {
-    hasPersistedPlan.value = Boolean(props.sourceController.read().hasPersistedPlan);
-    stopResumeSub = props.sourceController.subscribe((snap) => {
-      hasPersistedPlan.value = Boolean(snap.hasPersistedPlan);
-    });
-  } else {
-    if (!standaloneResumeStore) {
-      standaloneResumeStore = createLiveSearchResumeStore(version);
-    }
-    stopResumeSub = standaloneResumeStore.subscribe((plan) => {
-      hasPersistedPlan.value = plan.identities.length > 0;
-    });
-    void standaloneResumeStore.read().then((outcome) => {
-      if (!isUnmounted && outcome.ok) {
-        hasPersistedPlan.value = outcome.value.identities.length > 0;
-      }
-    });
-  }
-}
-
-watch(
-  () => props.preferences,
-  (newPref) => {
-    if (newPref) {
-      bindPreferencesModule(newPref);
-    }
-  },
-  { immediate: true },
-);
-
-watch(
-  () => props.sourceController,
-  () => {
-    bindResumeSource();
-  },
-  { immediate: true },
-);
-
-watch(
-  () => props.soundNotifier,
-  () => {
-    refreshOfficialSetting();
-  },
-  { immediate: true },
-);
-
-watch(
-  () => props.desktopNotifier,
-  () => {
-    refreshDesktopPermissionHint();
-  },
-  { immediate: true },
-);
-
-onMounted(async () => {
-  bindResumeSource();
-  refreshOfficialSetting();
-  if (typeof window !== 'undefined') {
-    window.addEventListener('storage', handleStorageSync);
-  }
-  if (!props.preferences) {
-    try {
-      const outcome = await getPreferences(version);
-      if (isUnmounted) return;
-      if (outcome.ok && !props.preferences) {
-        bindPreferencesModule(outcome.value);
-      }
-    } catch {
-      // Fallback to DEFAULT_PREFERENCES if storage is unavailable
-    }
-  }
-});
-
-onUnmounted(() => {
-  isUnmounted = true;
-  stopPreferences?.();
-  stopPreferences = undefined;
-  stopResumeSub?.();
-  stopResumeSub = undefined;
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('storage', handleStorageSync);
-  }
-});
-
-async function updatePreference<
-  K extends
-    | 'liveSearchResumeMode'
-    | 'liveSearchMaxDisplayedResults'
-    | 'liveSearchFetchOrder'
-    | 'liveSearchTokenMaxAgeSec'
-    | 'liveSearchSoundEnabled'
-    | 'liveSearchDesktopNotificationEnabled',
->(key: K, value: Preferences[K]) {
-  if (!activePreferences) return;
-  const outcome = await activePreferences.update({ [key]: value });
-  if (!outcome.ok) {
-    applyPreferences(activePreferences.read());
-  }
-}
-
-async function handleUpdateResumeMode(val: unknown) {
-  if (val !== 'off' && val !== 'prompt' && val !== 'auto') return;
-  liveSearchResumeMode.value = val;
-  await updatePreference('liveSearchResumeMode', val);
-}
-
-async function handleUpdateMaxResults(val: unknown) {
-  const next = Number(val);
-  const match = LIVE_SEARCH_MAX_DISPLAYED_RESULTS_VALUES.find((option) => option === next);
-  if (match === undefined) return;
-  liveSearchMaxDisplayedResults.value = match;
-  await updatePreference('liveSearchMaxDisplayedResults', match);
-}
-
-async function handleUpdateFetchOrder(val: unknown) {
-  if (val !== 'newest' && val !== 'oldest') return;
-  liveSearchFetchOrder.value = val;
-  await updatePreference('liveSearchFetchOrder', val);
-}
-
-async function applyTokenMaxAge(seconds: number) {
-  const clamped = Math.min(
-    LIVE_SEARCH_TOKEN_MAX_AGE_BOUNDS.max,
-    Math.max(LIVE_SEARCH_TOKEN_MAX_AGE_BOUNDS.min, Math.round(seconds)),
-  );
-  liveSearchTokenMaxAgeSec.value = clamped;
-  tokenMaxAgeInput.value = String(clamped);
-  await updatePreference('liveSearchTokenMaxAgeSec', clamped);
-}
-
-async function stepTokenMaxAge(delta: number) {
-  await applyTokenMaxAge(liveSearchTokenMaxAgeSec.value + delta);
-}
-
-async function handleCommitCustomTokenMaxAge(event?: Event) {
-  const targetValue = (event?.target as HTMLInputElement | null)?.value;
-  const raw = String(targetValue ?? tokenMaxAgeInput.value).trim();
-  if (!raw) {
-    tokenMaxAgeInput.value = String(liveSearchTokenMaxAgeSec.value);
-    return;
-  }
-  const parsed = Number(raw);
-  if (!Number.isFinite(parsed)) {
-    tokenMaxAgeInput.value = String(liveSearchTokenMaxAgeSec.value);
-    return;
-  }
-  await applyTokenMaxAge(parsed);
-}
-
-async function handleUpdateSoundEnabled(val: unknown) {
-  if (typeof val !== 'boolean') return;
-  liveSearchSoundEnabled.value = val;
-  await updatePreference('liveSearchSoundEnabled', val);
-}
-
-const DESKTOP_NOTIFY_FAILURE_KEYS = {
-  unsupported: 'liveSearch.desktopNotify.unsupported',
-  denied: 'liveSearch.desktopNotify.denied',
-  default: 'liveSearch.desktopNotify.permissionNeeded',
-  error: 'liveSearch.desktopNotify.error',
-} as const satisfies Record<
-  Exclude<LiveSearchDesktopNotifyOutcome, { ok: true }>['reason'],
-  I18nKey
->;
-
-async function handleUpdateDesktopNotificationEnabled(val: unknown) {
-  if (typeof val !== 'boolean') return;
-  desktopNotifyFeedbackMessage.value = '';
-  if (!val) {
-    liveSearchDesktopNotificationEnabled.value = false;
-    await updatePreference('liveSearchDesktopNotificationEnabled', false);
-    return;
-  }
-
-  if (props.desktopNotifier) {
-    let permission = props.desktopNotifier.getPermission();
-    if (permission === 'default') {
-      permission = await props.desktopNotifier.requestPermission();
-    }
-    if (permission !== 'granted') {
-      liveSearchDesktopNotificationEnabled.value = false;
-      desktopNotifyFeedbackMessage.value = t(DESKTOP_NOTIFY_FAILURE_KEYS[permission]);
-      return;
-    }
-  }
-
-  liveSearchDesktopNotificationEnabled.value = true;
-  await updatePreference('liveSearchDesktopNotificationEnabled', true);
-}
-
-async function handleTestDesktopNotification() {
-  if (!props.desktopNotifier) return;
-  desktopNotifyFeedbackMessage.value = '';
-  if (props.desktopNotifier.getPermission() === 'default') {
-    await props.desktopNotifier.requestPermission();
-  }
-  const outcome = props.desktopNotifier.test();
-  if (outcome.ok) return;
-  desktopNotifyFeedbackMessage.value = t(DESKTOP_NOTIFY_FAILURE_KEYS[outcome.reason]);
-}
-
-const PREVIEW_FAILURE_KEYS = {
-  muted: 'liveSearch.sound.preview.muted',
-  missing: 'liveSearch.sound.preview.missing',
-  blocked: 'liveSearch.sound.preview.blocked',
-  error: 'liveSearch.sound.preview.error',
-} as const satisfies Record<Exclude<LiveSearchSoundPlayOutcome, { ok: true }>['reason'], I18nKey>;
-
-async function handlePreviewSound() {
-  if (!props.soundNotifier) return;
-  soundFeedbackMessage.value = '';
-  const outcome = await props.soundNotifier.preview();
-  if (outcome.ok) return;
-  soundFeedbackMessage.value = t(PREVIEW_FAILURE_KEYS[outcome.reason]);
-}
-
-function handleVolumeInput(event: Event) {
-  const next = Number((event.target as HTMLInputElement).value);
-  if (!Number.isFinite(next)) return;
-  const clamped = Math.min(100, Math.max(0, Math.round(next)));
-  officialSetting.value = { ...officialSetting.value, volume: clamped };
-}
-
-async function applyOfficialVolume(volume: number) {
-  if (!props.soundNotifier?.updateOfficialVolume) return;
-  soundFeedbackMessage.value = '';
-  const outcome = props.soundNotifier.updateOfficialVolume(volume);
-  if (!outcome.ok) {
-    soundFeedbackMessage.value = t('liveSearch.sound.saveFailed');
-    return;
-  }
-  officialSetting.value = outcome.setting;
-  if (outcome.setting.volume > 0) {
-    lastNonZeroVolume.value = outcome.setting.volume;
-    await handlePreviewSound();
-  }
-}
-
-async function handleVolumeChange(event: Event) {
-  const next = Number((event.target as HTMLInputElement).value);
-  if (!Number.isFinite(next)) return;
-  await applyOfficialVolume(next);
-}
-
-async function handleToggleMuteVolume() {
-  const targetVolume =
-    officialSetting.value.volume === 0 ? Math.max(1, lastNonZeroVolume.value) : 0;
-  if (officialSetting.value.volume > 0) {
-    lastNonZeroVolume.value = officialSetting.value.volume;
-  }
-  await applyOfficialVolume(targetVolume);
-}
-
-async function applyOfficialSound(source: OfficialSoundSource) {
-  if (!props.soundNotifier?.updateOfficialSound) return;
-  soundFeedbackMessage.value = '';
-  const outcome = props.soundNotifier.updateOfficialSound(source);
-  if (!outcome.ok) {
-    soundFeedbackMessage.value =
-      outcome.reason === 'storage'
-        ? t('liveSearch.sound.saveFailed')
-        : t('liveSearch.sound.uploadInvalid');
-    return;
-  }
-  officialSetting.value = outcome.setting;
-  if (outcome.setting.volume > 0) {
-    lastNonZeroVolume.value = outcome.setting.volume;
-    await handlePreviewSound();
-  }
-}
-
-async function handleSelectSound(value: unknown) {
-  const selected = String(value);
-  if (selected === CUSTOM_SOUND_SELECT_VALUE) return;
-  await applyOfficialSound({ file: selected, custom: false, name: null });
-}
-
-function triggerUploadCustomSound() {
-  customFileInputRef.value?.click();
-}
-
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-    reader.onerror = () => reject(reader.error ?? new Error('FileReader failed'));
-    reader.readAsDataURL(file);
-  });
-}
-
-async function handleUploadCustomSound(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = '';
-  if (!file || !props.soundNotifier?.updateOfficialSound) return;
-
-  soundFeedbackMessage.value = '';
-  if (file.size > OFFICIAL_CUSTOM_SOUND_MAX_BYTES) {
-    soundFeedbackMessage.value = t('liveSearch.sound.uploadTooLarge');
-    return;
-  }
-
-  let dataUrl = '';
-  try {
-    dataUrl = await readFileAsDataUrl(file);
-  } catch {
-    soundFeedbackMessage.value = t('liveSearch.sound.uploadInvalid');
-    return;
-  }
-  if (!isValidCustomSoundDataUrl(dataUrl)) {
-    soundFeedbackMessage.value = t('liveSearch.sound.uploadInvalid');
-    return;
-  }
-
-  await applyOfficialSound({ file: dataUrl, custom: true, name: file.name });
-}
-
-async function handleClearResumePlan() {
-  if (isClearingPlan.value) return;
-  isClearingPlan.value = true;
-  try {
-    let success = false;
-    if (props.sourceController) {
-      success = props.sourceController.clearResumePlan
-        ? await props.sourceController.clearResumePlan()
-        : false;
-    } else {
-      success = await clearLiveSearchResumePlan(version);
-    }
-    if (success) {
-      hasPersistedPlan.value = false;
-    }
-  } catch (err) {
-    console.error('[PoeXD Settings] Failed to clear resume plan:', err);
-  } finally {
-    isClearingPlan.value = false;
-  }
-}
-</script>

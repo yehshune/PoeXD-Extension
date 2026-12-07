@@ -36,7 +36,9 @@ describe('Unified Responsive Design Contract: Header & Toolbars', () => {
     'components/sidebar/stat-group-templates/StatGroupTemplateToolbar.vue',
     'utf8',
   );
-  const pobBuildPaneSource = readFileSync('components/sidebar/pob-build/PobBuildPane.vue', 'utf8');
+  const pobBuildPaneSource =
+    readFileSync('components/sidebar/pob-build/PobBuildPane.vue', 'utf8') +
+    readFileSync('components/sidebar/pob-build/PobBuildToolbar.vue', 'utf8');
   const searchEntrySettingsPopoverSource = readFileSync(
     'components/sidebar/SearchEntrySettingsPopover.vue',
     'utf8',

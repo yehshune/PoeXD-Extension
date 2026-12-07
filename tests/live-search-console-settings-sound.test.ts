@@ -165,18 +165,20 @@ describe('LiveSearchConsoleSettingsPane 官方音量與音效設定', () => {
     const textFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
     Object.defineProperty(fileInput, 'files', { value: [textFile], configurable: true });
     fileInput.dispatchEvent(new Event('change'));
-    await new Promise((r) => setTimeout(r, 30));
-    expect(container.querySelector('[data-test="sound-preview-message"]')?.textContent).toContain(
-      '不支援的音訊檔案格式',
-    );
+    await vi.waitFor(() => {
+      expect(container.querySelector('[data-test="sound-preview-message"]')?.textContent).toContain(
+        '不支援的音訊檔案格式',
+      );
+    });
 
     // 合法音訊檔成功寫入並試聽
     const audioFile = new File(['fake-mp3'], 'ding.mp3', { type: 'audio/mpeg' });
     Object.defineProperty(fileInput, 'files', { value: [audioFile], configurable: true });
     fileInput.dispatchEvent(new Event('change'));
-    await new Promise((r) => setTimeout(r, 30));
-    expect(audio.src.startsWith('data:audio/')).toBe(true);
-    expect(audio.playCalls).toBe(1);
+    await vi.waitFor(() => {
+      expect(audio.src.startsWith('data:audio/')).toBe(true);
+      expect(audio.playCalls).toBe(1);
+    });
     expect(container.querySelector('[data-test="official-sound-select"]')?.textContent).toContain(
       'ding.mp3',
     );

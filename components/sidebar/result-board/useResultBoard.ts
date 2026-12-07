@@ -1,7 +1,7 @@
 /**
  * 搜尋結果看板 pane 的狀態與動作協調器。
- * 看板資料與前往狀態來自 `ResultBoardRuntime`，投影計算委由 `board-projection`，
- * 勾選／展開／釘選同步／詞綴字典分別拆入專責 composable。
+ * 看板資料與前往狀態來自 `ResultBoardRuntime`，投影／匯率／詞綴字典／官方過濾同步委由
+ * `useResultBoardProjectionSync`，勾選／展開／釘選同步分別拆入專責 composable。
  */
 import {
   computed,
@@ -14,11 +14,8 @@ import {
 } from 'vue';
 import {
   getResultBoardRuntime,
-  OFFICIAL_RESULT_CAP,
   type ResultBoardRuntime,
 } from '@/entrypoints/content/logic/result-board-runtime';
-import { useCurrencyRates } from '@/components/sidebar/composables/useCurrencyRates';
-import { useDebouncedRef } from '@/components/sidebar/composables/useDebouncedSearch';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
 import {
@@ -28,40 +25,28 @@ import {
 } from '@/utils/result-board/board-actions';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import {
+  countActiveSecondaryFilters,
+  DEFAULT_MIN_SELLER_COUNT,
+  MIN_OFFICIAL_SELLER_COUNT,
+} from '@/utils/result-board/board-filter-store';
+import type { BoardLoadPreset } from '@/utils/result-board/board-load-preset';
+import {
   describeMatchedMods,
   parsePriceBound,
-  projectBoardView,
-  resolveBoardPriceFilterModel,
   type BoardModCondition,
   type BoardModQuickFilter,
   type BoardModTierCap,
   type BoardSortMode,
   type SellerSummary,
 } from '@/utils/result-board/board-projection';
-import {
-  countActiveSecondaryFilters,
-  DEFAULT_MIN_SELLER_COUNT,
-  MIN_OFFICIAL_SELLER_COUNT,
-} from '@/utils/result-board/board-filter-store';
-import {
-  buildOfficialFilterSyncPayload,
-  persistBoardLoadPreset,
-  triggerBoardLoad,
-  type BoardLoadPreset,
-} from '@/utils/result-board/board-load-preset';
-import {
-  buildBoardEntrySearchLines,
-  resolveBoardLeague,
-} from '@/utils/result-board/board-search-context';
 import { getPoeVersion } from '@/utils/trade-context';
 import { getTradePageMode } from '@/utils/trade-page-mode';
 import { translateStatLines } from '@/utils/trade-stat-dictionary';
-import { currencyDisplayOf } from './result-board-format';
 import { buildGroupStashRegex } from './stash-section';
 import { useBoardExpansion } from './useBoardExpansion';
 import { sliceRecordBySeller, useBoardSelection } from './useBoardSelection';
 import { usePinnedItemIds } from './usePinnedItemIds';
-import { useTradeModDictionary } from './useTradeModDictionary';
+import { useResultBoardProjectionSync } from './useResultBoardProjectionSync';
 
 export { DEFAULT_MIN_SELLER_COUNT };
 
@@ -80,6 +65,30 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   function setSortMode(mode: BoardSortMode): void {
     sortMode.value = mode;
   }
+
+  const {
+    resolveLeague,
+    rates,
+    ensureRates,
+    modDictTick,
+    ensureModDictionary,
+    priceFilterModel,
+    projection: rawProjection,
+    canLoadMore,
+    listedCount,
+    syncOfficialFilter: syncOfficialFilterWithProjection,
+  } = useResultBoardProjectionSync({
+    version,
+    runtime,
+    sessionState: state,
+    filterState,
+    loaderState,
+    sortMode,
+  });
+
+  // 側邊欄恆啟用投影（enabled 預設為 true），收窄型別避免下游重複判空
+  const projection = computed(() => rawProjection.value!);
+
   const instantOnly = computed({
     get: () => filterState.value.instantOnly,
     set: (value: boolean) => runtime.filters.setInstantOnly(value, 'sidebar'),
@@ -92,7 +101,6 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     get: () => filterState.value.keyword,
     set: (value: string) => runtime.filters.setKeyword(value, 'sidebar'),
   });
-  const debouncedKeyword = useDebouncedRef(keyword);
   const modConditions = computed<readonly BoardModCondition[]>(
     () => filterState.value.modConditions,
   );
@@ -105,7 +113,6 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     set: (value: BoardModQuickFilter) => runtime.filters.setModQuickFilter(value),
   });
   const syncOfficialFilter = computed(() => filterState.value.officialFilterMode !== 'none');
-  const debouncedModPickerQuery = useDebouncedRef(modPickerQuery);
   const priceMinText = computed({
     get: () => filterState.value.priceMinText,
     set: (value: string) =>
@@ -137,25 +144,10 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   });
 
   const cleanups: (() => void)[] = [];
-
-  /** 新頁面（`/trade`）掛載時網址尚無聯盟，搜尋後才透過 SPA 路由補上，每次使用時動態讀取 */
-  function resolveLeague(entryLeague?: string): string | undefined {
-    return resolveBoardLeague(state.value.ledger.entries, runtime, entryLeague);
-  }
-
-  const { rates, ensureRates } = useCurrencyRates({
-    version,
-    resolveLeague,
-  });
-  const { modDictTick, ensureModDictionary } = useTradeModDictionary(version);
   const { isPinned } = usePinnedItemIds(version);
 
   const entries = computed(() => state.value.ledger.entries);
   const marks = computed(() => state.value.marks);
-  const listedCount = computed(() => {
-    const summary = state.value.summary;
-    return summary ? Math.min(summary.resultCount, OFFICIAL_RESULT_CAP) : undefined;
-  });
 
   function setModCondition(key: string, maxTier?: BoardModTierCap): void {
     runtime.filters.setModCondition(key, maxTier, 'sidebar');
@@ -173,47 +165,6 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   function clearModConditions(): void {
     runtime.filters.clearModConditions('sidebar');
   }
-
-  watch(debouncedKeyword, (value) => {
-    if (value.trim()) ensureModDictionary();
-  });
-
-  const extraSearchLines = (entry: BoardEntry): readonly string[] =>
-    buildBoardEntrySearchLines(entry, runtime, version);
-
-  const priceFilterModel = computed(() =>
-    resolveBoardPriceFilterModel({
-      version,
-      rates: rates.value,
-      entries: entries.value,
-      selectedCurrency: filterState.value.priceCurrency,
-      resolveCurrencyDisplay: (code) => currencyDisplayOf(code, state.value.currencies, version),
-    }),
-  );
-
-  const projection = computed(() => {
-    void modDictTick.value;
-    return projectBoardView({
-      entries: entries.value,
-      marks: state.value.marks,
-      hiddenAccounts: state.value.hiddenAccounts,
-      sortMode: sortMode.value,
-      instantOnly: instantOnly.value,
-      hideSold: hideSold.value,
-      keyword: debouncedKeyword.value,
-      priceMin: parseBound(priceMinText.value),
-      priceMax: parseBound(priceMaxText.value),
-      priceCurrency: priceFilterModel.value.currencyCode,
-      itemMinSellerCount: itemMinSellerCount.value,
-      selectedSellerAccount: filterState.value.selectedSellerAccount,
-      modConditions: modConditions.value,
-      modPickerQuery: debouncedModPickerQuery.value,
-      modQuickFilter: modQuickFilter.value,
-      rates: rates.value,
-      extraSearchLines,
-      resolveStatLabel: (hash) => translateStatLines(hash, version).join(' / '),
-    });
-  });
 
   const hasSoldEntries = computed(() => projection.value.hasSoldEntries);
   const hasMixedInstantBuyout = computed(() => projection.value.hasMixedInstantBuyout);
@@ -282,12 +233,6 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     runtime.filters.setOfficialFilterMode('sidebar-sync');
   }
 
-  const canLoadMore = computed(() => {
-    void loaderState.value;
-    void state.value;
-    return state.value.summary === undefined || !runtime.isComplete();
-  });
-
   watch(
     [
       () => filterState.value.officialFilterMode,
@@ -305,40 +250,16 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
         runtime.syncOfficialFilter(null);
         return;
       }
-      const currentPreset = loadPreset.value;
-      const summary = state.value.summary;
-      const bannerListedCount = summary
-        ? Math.min(summary.resultCount, OFFICIAL_RESULT_CAP)
-        : undefined;
       const secondaryActiveCount = countActiveSecondaryFilters(filterState.value, {
         conversionAvailable: projection.value.conversionAvailable,
         hasMixedInstantBuyout: projection.value.hasMixedInstantBuyout,
         hasSoldEntries: projection.value.hasSoldEntries,
       });
-      const sellerActive = filterState.value.itemMinSellerCount >= MIN_OFFICIAL_SELLER_COUNT;
-      runtime.syncOfficialFilter(
-        buildOfficialFilterSyncPayload({
-          matchedIds: projection.value.matchedIds,
-          totalCount: entries.value.length,
-          hasSecondary: secondaryActiveCount > 0,
-          hasSeller: sellerActive,
-          running: loaderState.value.running,
-          canLoadMore: canLoadMore.value,
-          hasSearchId: Boolean(state.value.searchId),
-          preset: currentPreset,
-          listedCount: bannerListedCount,
-          onReset: () => runtime.filters.handleOfficialBannerReset(),
-          onClearSecondary: () => runtime.filters.resetSecondaryFilters(),
-          onClearSeller: () => runtime.filters.resetSellerFilter(),
-          onLoad: () => triggerBoardLoad(runtime, currentPreset),
-          onStop: () => runtime.stopLoading(),
-          onSelectPreset: (preset) => {
-            runtime.filters.setLoadPreset(preset);
-            persistBoardLoadPreset(version, preset);
-            triggerBoardLoad(runtime, preset);
-          },
-        }),
-      );
+      syncOfficialFilterWithProjection({
+        projection: projection.value,
+        hasSecondary: secondaryActiveCount > 0,
+        hasSeller: filterState.value.itemMinSellerCount >= MIN_OFFICIAL_SELLER_COUNT,
+      });
     },
     { flush: 'post' },
   );

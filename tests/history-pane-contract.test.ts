@@ -130,13 +130,39 @@ vi.mock('@/utils/preferences', () => ({
 import HistoryPane from '@/components/sidebar/HistoryPane.vue';
 
 const flushPromises = () => new Promise((resolve) => setTimeout(resolve, 0));
+const flushTick = async () => {
+  await flushPromises();
+  await nextTick();
+};
 const activateHistoryRows = async (root: ParentNode) => {
   root.querySelectorAll<HTMLElement>('.history-row-item').forEach((row) => {
     row.dispatchEvent(new Event('pointerenter'));
   });
   await nextTick();
 };
-const historyPaneSource = readFileSync('components/sidebar/HistoryPane.vue', 'utf8');
+const openDropdown = async (trigger: HTMLElement) => {
+  const EventCtor = typeof PointerEvent !== 'undefined' ? PointerEvent : MouseEvent;
+  trigger.dispatchEvent(
+    new EventCtor('pointerdown', { bubbles: true, cancelable: true, button: 0, ctrlKey: false }),
+  );
+  trigger.click();
+  await flushTick();
+};
+const openToolbarMenu = (root: ParentNode) =>
+  openDropdown(root.querySelector<HTMLElement>('[data-history-menu]')!);
+const openRowMenu = async (root: ParentNode, id: string) => {
+  const row = root.querySelector<HTMLElement>(`[data-history-id="${id}"]`)!;
+  row.dispatchEvent(new Event('pointerenter'));
+  await nextTick();
+  await openDropdown(row.querySelector<HTMLElement>('[data-test="history-row-menu"]')!);
+};
+const clickMenuItem = async (selector: string) => {
+  document.body.querySelector<HTMLElement>(selector)!.click();
+  await flushTick();
+};
+const historyPaneSource =
+  readFileSync('components/sidebar/HistoryPane.vue', 'utf8') +
+  readFileSync('components/sidebar/HistoryRow.vue', 'utf8');
 const rowStateSource = readFileSync('components/sidebar/row-state-classes.ts', 'utf8');
 
 describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
@@ -389,45 +415,33 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
     it('deletes single history entry directly without confirmation', async () => {
       const confirmSpy = vi.fn(async () => false);
       (window as any).poexdConfirm = confirmSpy;
-
       app = createApp(HistoryPane);
-      const vm: any = app.mount(container);
+      app.mount(container);
       await flushPromises();
       await nextTick();
-
-      await activateHistoryRows(container);
-      expect(container.querySelector('[data-test="history-row-menu"]')).not.toBeNull();
-      await vm.deleteHistory('hist-1');
-      await nextTick();
-
+      await openRowMenu(container, 'hist-1');
+      await clickMenuItem('[data-test="history-delete"]');
       expect(confirmSpy).not.toHaveBeenCalled();
-      expect(historyEntriesMock.value.length).toBe(1);
-      expect(historyEntriesMock.value[0].id).toBe('hist-2');
+      expect(historyEntriesMock.value.map((h) => h.id)).toEqual(['hist-2']);
     });
 
     it('requires confirmation before clearing all history and respects cancel', async () => {
       const confirmSpy = vi.fn(async () => false);
       (window as any).poexdConfirm = confirmSpy;
-
       app = createApp(HistoryPane);
-      const vm: any = app.mount(container);
+      app.mount(container);
       await flushPromises();
       await nextTick();
-
-      await vm.clearAllHistory();
-      await nextTick();
-
+      await openToolbarMenu(container);
+      await clickMenuItem('[data-history-action="clear-all"]');
       expect(confirmSpy).toHaveBeenCalledWith(
         '確定要清除全部搜尋歷史紀錄嗎？此操作無法復原。',
         '清除歷史紀錄',
       );
       expect(historyEntriesMock.value.length).toBe(2);
-
       confirmSpy.mockResolvedValueOnce(true);
-      await vm.clearAllHistory();
-      await nextTick();
-      await nextTick();
-
+      await openToolbarMenu(container);
+      await clickMenuItem('[data-history-action="clear-all"]');
       expect(historyEntriesMock.value.length).toBe(0);
     });
 
@@ -467,32 +481,32 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       ];
 
       app = createApp(HistoryPane);
-      const vm: any = app.mount(container);
+      app.mount(container);
       await flushPromises();
       await nextTick();
-
-      expect(vm.previewHistory).toBeNull();
-      const clickOn = () =>
-        ({ currentTarget: document.createElement('button') }) as unknown as Event;
-
-      // Open preview for hist-dup-1
-      vm.toggleHistoryPreview(historyEntriesMock.value[0], clickOn());
-      expect(vm.previewHistory?.id).toBe('hist-dup-1');
-      expect(vm.isHistoryPreviewOpen).toBe(true);
-
-      // Toggling hist-dup-1 again closes it
-      vm.toggleHistoryPreview(historyEntriesMock.value[0], clickOn());
-      expect(vm.previewHistory).toBeNull();
+      const row1 = container.querySelector<HTMLElement>('[data-history-id="hist-dup-1"]')!;
+      const row2 = container.querySelector<HTMLElement>('[data-history-id="hist-dup-2"]')!;
+      expect(row1.getAttribute('data-preview')).toBeNull();
+      const link1 = row1.querySelector<HTMLAnchorElement>('a')!;
+      link1.click();
+      await nextTick();
+      expect(row1.getAttribute('data-preview')).toBe('true');
+      expect(row2.getAttribute('data-preview')).toBeNull();
+      link1.click();
+      await nextTick();
+      expect(row1.getAttribute('data-preview')).toBeNull();
     });
 
     it('filters history entries by search query and shows filter empty state with reset', async () => {
       app = createApp(HistoryPane);
-      const vm: any = app.mount(container);
+      app.mount(container);
       await flushPromises();
       await nextTick();
       vi.useFakeTimers();
+      const input = container.querySelector<HTMLInputElement>('[data-history-search]')!;
       const applyQuery = async (q: string) => {
-        vm.searchQuery = q;
+        input.value = q;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
         await nextTick();
         vi.advanceTimersByTime(150);
         await nextTick();
@@ -537,14 +551,12 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       ];
 
       app = createApp(HistoryPane);
-      const vm: any = app.mount(container);
+      app.mount(container);
       await flushPromises();
       await nextTick();
-
       const rows = Array.from(container.querySelectorAll('.history-row-item'));
       expect(rows[0].querySelector('[data-test="history-bookmarked-indicator"]')).not.toBeNull();
       expect(rows[1].querySelector('[data-test="history-bookmarked-indicator"]')).toBeNull();
-      // 右側固定槽位：時間在書籤圖示之前，未收藏列在同清單有收藏時保留等寬槽位以對齊時間與圖示
       const row0MetaChildren = Array.from(
         rows[0].querySelector('[data-test="history-row-meta"]')?.children ?? [],
       ).map((el) => el.getAttribute('data-test'));
@@ -554,16 +566,17 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
         rows[1].querySelector('[data-test="history-bookmarked-slot"]')?.getAttribute('aria-hidden'),
       ).toBe('true');
 
-      // Already-bookmarked row does not create duplicate bookmark
-      await vm.saveHistoryToBookmark(historyEntriesMock.value[0]);
+      await openRowMenu(container, 'hist-1');
+      const existingAdd = document.body.querySelector<HTMLElement>(
+        '[data-test="history-bookmark-add"]',
+      );
+      expect(existingAdd?.getAttribute('data-disabled')).not.toBeNull();
+      existingAdd?.click();
       await flushPromises();
       expect(putBookmarkMock).toHaveBeenCalledTimes(0);
 
-      // Saving the second entry adds it into the single folder
-      await vm.saveHistoryToBookmark(historyEntriesMock.value[1]);
-      await flushPromises();
-      await nextTick();
-
+      await openRowMenu(container, 'hist-2');
+      await clickMenuItem('[data-test="history-bookmark-add"]');
       expect(putBookmarkMock).toHaveBeenCalledTimes(1);
       expect(putBookmarkMock).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -622,7 +635,7 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       (window as any).poexdConfirm = confirmSpy;
 
       app = createApp(HistoryPane);
-      const vm: any = app.mount(container);
+      app.mount(container);
       await vi.waitFor(() => {
         expect(
           container.querySelector(
@@ -635,24 +648,22 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
           '[data-history-id="hist-other-sort"] [data-test="history-bookmarked-indicator"]',
         ),
       ).toBeNull();
-      expect(vm.getHistoryName(historyEntriesMock.value[0])).toBe('我的獵首');
-
-      await vm.clearUnbookmarkedHistory();
-      await flushPromises();
+      expect(
+        container.querySelector('[data-history-id="hist-server-id"] a')?.textContent?.trim(),
+      ).toBe('我的獵首');
+      await openToolbarMenu(container);
+      await clickMenuItem('[data-history-action="clear-unbookmarked"]');
       expect(confirmSpy).toHaveBeenCalledTimes(1);
       expect(historyEntriesMock.value.map((h) => h.id)).toEqual(['hist-server-id']);
     });
 
     it('auto-creates default folder when saving history to bookmark with no existing folders', async () => {
       app = createApp(HistoryPane);
-      const vm: any = app.mount(container);
+      app.mount(container);
       await flushPromises();
       await nextTick();
-
-      await vm.saveHistoryToBookmark(historyEntriesMock.value[0]);
-      await flushPromises();
-      await nextTick();
-
+      await openRowMenu(container, 'hist-1');
+      await clickMenuItem('[data-test="history-bookmark-add"]');
       expect(putGroupMock).toHaveBeenCalledTimes(1);
       expect(putBookmarkMock).toHaveBeenCalledTimes(1);
     });
@@ -662,15 +673,12 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
         { id: 'g-1', name: '主力裝備', order: 0 },
         { id: 'g-2', name: '通貨材料', order: 1 },
       ];
-
       app = createApp(HistoryPane);
-      const vm: any = app.mount(container);
+      app.mount(container);
       await flushPromises();
       await nextTick();
-
-      expect(vm.flattenedBookmarkFolders).toHaveLength(2);
-      await activateHistoryRows(container);
-      expect(container.querySelector('[data-test="history-row-menu"]')).not.toBeNull();
+      await openRowMenu(container, 'hist-1');
+      expect(document.body.querySelector('[data-test="history-bookmark-picker"]')).not.toBeNull();
     });
 
     it('copies history URL to clipboard via copyHistoryLink', async () => {
@@ -679,15 +687,12 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
         value: { writeText },
         configurable: true,
       });
-
       app = createApp(HistoryPane);
-      const vm: any = app.mount(container);
+      app.mount(container);
       await flushPromises();
       await nextTick();
-
-      await vm.copyHistoryLink(historyEntriesMock.value[0].url);
-      await flushPromises();
-
+      await openRowMenu(container, 'hist-1');
+      await clickMenuItem('[data-test="history-copy-link"]');
       expect(writeText).toHaveBeenCalledWith(
         'https://www.pathofexile.com/trade/search/Standard/H4sItest1',
       );
@@ -740,24 +745,18 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
 
     it('shows undo bar after deleting an entry and restores it on undo click', async () => {
       app = createApp(HistoryPane);
-      const vm: any = app.mount(container);
+      app.mount(container);
       await flushPromises();
       await nextTick();
-
-      await vm.deleteHistory('hist-1');
-      await flushPromises();
-      await nextTick();
-
+      await openRowMenu(container, 'hist-1');
+      await clickMenuItem('[data-test="history-delete"]');
       expect(historyEntriesMock.value).toHaveLength(1);
       const undoBar = container.querySelector('[data-history-undo-bar]');
       expect(undoBar).not.toBeNull();
       expect(undoBar?.textContent).toContain('獵首 皮革腰帶');
-
-      const undoBtn = container.querySelector('[data-history-undo-btn]') as HTMLButtonElement;
-      undoBtn.click();
+      (container.querySelector('[data-history-undo-btn]') as HTMLButtonElement).click();
       await flushPromises();
       await nextTick();
-
       expect(historyEntriesMock.value).toHaveLength(2);
       expect(container.querySelector('[data-history-undo-bar]')).toBeNull();
     });
@@ -797,16 +796,14 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       (window as any).poexdConfirm = confirmSpy;
 
       app = createApp(HistoryPane);
-      const vm: any = app.mount(container);
+      app.mount(container);
       await flushPromises();
       await nextTick();
-
-      const capacity = container.querySelector('[data-history-capacity]');
-      expect(capacity?.textContent?.trim()).toBe('共 3 / 50 筆紀錄');
-
-      // Clearing invalid entries removes only legacy entry without confirmation
-      await vm.clearInvalidHistory();
-      await nextTick();
+      expect(container.querySelector('[data-history-capacity]')?.textContent?.trim()).toBe(
+        '共 3 / 50 筆紀錄',
+      );
+      await openToolbarMenu(container);
+      await clickMenuItem('[data-history-action="clear-invalid"]');
       expect(confirmSpy).not.toHaveBeenCalled();
       expect(historyEntriesMock.value.map((h) => h.id)).toEqual([
         'hist-valid-bookmarked',
@@ -815,17 +812,13 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       expect(container.querySelector('[data-history-capacity]')?.textContent?.trim()).toBe(
         '共 2 / 50 筆紀錄',
       );
-
-      // Clearing unbookmarked respects cancel first
-      await vm.clearUnbookmarkedHistory();
-      await nextTick();
+      await openToolbarMenu(container);
+      await clickMenuItem('[data-history-action="clear-unbookmarked"]');
       expect(confirmSpy).toHaveBeenCalledTimes(1);
       expect(historyEntriesMock.value).toHaveLength(2);
-
-      // Confirming removes only unbookmarked entry, preserving bookmarked entry
       confirmSpy.mockResolvedValueOnce(true);
-      await vm.clearUnbookmarkedHistory();
-      await nextTick();
+      await openToolbarMenu(container);
+      await clickMenuItem('[data-history-action="clear-unbookmarked"]');
       expect(historyEntriesMock.value.map((h) => h.id)).toEqual(['hist-valid-bookmarked']);
       expect(container.querySelector('[data-history-capacity]')?.textContent?.trim()).toBe(
         '共 1 / 50 筆紀錄',
@@ -950,27 +943,33 @@ describe('Phase 1B: HistoryPane UI Contract & Migration', () => {
       (window as any).poexdConfirm = confirmSpy;
 
       app = createApp(HistoryPane);
-      const vm: any = app.mount(container);
+      app.mount(container);
       await flushPromises();
       await nextTick();
-
-      // 歷史與書籤已回來，但偏好尚未就緒 -> 仍在 isInitialLoading，不可執行清除未收藏
-      expect(vm.bookmarksLoaded).toBe(true);
-      expect(vm.isInitialLoading).toBe(true);
-      await vm.clearUnbookmarkedHistory();
+      expect(container.querySelector('[data-history-loading]')).not.toBeNull();
+      await openToolbarMenu(container);
+      const clearWhileLoading = document.body.querySelector<HTMLElement>(
+        '[data-history-action="clear-unbookmarked"]',
+      );
+      expect(clearWhileLoading?.getAttribute('data-disabled')).not.toBeNull();
+      clearWhileLoading?.click();
+      await flushPromises();
       expect(confirmSpy).not.toHaveBeenCalled();
       expect(historyEntriesMock.value).toHaveLength(1);
-
       resolvePrefs({
         ok: true,
         value: { sidebarPosition: 'left', subscribe: vi.fn(() => () => {}) },
       });
       await vi.waitFor(() => {
-        expect(vm.isInitialLoading).toBe(false);
+        expect(container.querySelector('[data-history-loading]')).toBeNull();
       });
-
-      // 初次載入完成後，該項目已配對到書籤，清除未收藏也不會誤刪它
-      await vm.clearUnbookmarkedHistory();
+      await openToolbarMenu(container);
+      const clearAfterLoad = document.body.querySelector<HTMLElement>(
+        '[data-history-action="clear-unbookmarked"]',
+      );
+      expect(clearAfterLoad?.getAttribute('data-disabled')).not.toBeNull();
+      clearAfterLoad?.click();
+      await flushPromises();
       expect(confirmSpy).not.toHaveBeenCalled();
       expect(historyEntriesMock.value).toHaveLength(1);
     });

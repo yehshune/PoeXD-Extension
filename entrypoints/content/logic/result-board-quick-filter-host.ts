@@ -1,7 +1,8 @@
 /**
  * 官方結果數列快速篩選按鈕（二次篩選／賣家數量）與內嵌賣家帶的狀態協調宿主：
  * - 透過 `result-board-overlay-mount.ts` 以雙獨立 Shadow DOM 掛載（浮動面板與內嵌賣家帶各自注入精簡 Context）。
- * - 直接讀寫 `ResultBoardRuntime.filters`，即使側邊欄從未開啟也能即時以 CSS 過濾官方結果列並同步側邊欄。
+ * - 共用 `useResultBoardProjectionSync` 處理投影、匯率、詞綴字典與官方過濾同步，
+ *   即使側邊欄從未開啟也能即時以 CSS 過濾官方結果列並同步側邊欄。
  */
 import {
   computed,
@@ -24,11 +25,8 @@ import {
   type QuickFilterPopoverContext,
   type SellerStripContext,
 } from '@/components/result-board-overlay/quick-filter-overlay-context';
-import { useCurrencyRates } from '@/components/sidebar/composables/useCurrencyRates';
-import { useDebouncedRef } from '@/components/sidebar/composables/useDebouncedSearch';
-import { currencyDisplayOf } from '@/components/sidebar/result-board/result-board-format';
 import { buildGroupStashRegex } from '@/components/sidebar/result-board/stash-section';
-import { useTradeModDictionary } from '@/components/sidebar/result-board/useTradeModDictionary';
+import { useResultBoardProjectionSync } from '@/components/sidebar/result-board/useResultBoardProjectionSync';
 import { LAYOUT_TOKENS, scaleGeometryPx } from '@/lib/tokens';
 import { listenPoeEvent } from '@/utils/event-contracts';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
@@ -40,30 +38,21 @@ import {
   MIN_OFFICIAL_SELLER_COUNT,
 } from '@/utils/result-board/board-filter-store';
 import {
-  buildOfficialFilterSyncPayload,
   isBoardLoadPreset,
   persistBoardLoadPreset,
   triggerBoardLoad,
   type BoardLoadPreset,
 } from '@/utils/result-board/board-load-preset';
 import {
-  parsePriceBound,
-  projectBoardView,
   readBoardFilterCapabilities,
-  resolveBoardPriceFilterModel,
   type BoardModQuickFilter,
   type BoardModTierCap,
-  type BoardViewProjection,
 } from '@/utils/result-board/board-projection';
-import {
-  buildBoardEntrySearchLines,
-  resolveBoardLeague,
-} from '@/utils/result-board/board-search-context';
 import { readSidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
 import { isSimilarBatchActive, subscribeSimilarBatchActive } from '@/utils/similar-search-ids';
 import { createVersionedStorageKeys } from '@/utils/storage-contracts';
 import type { PoeVersion } from '@/utils/trade-context';
-import { loadTradeDictionaries, translateStatLines } from '@/utils/trade-stat-dictionary';
+import { loadTradeDictionaries } from '@/utils/trade-stat-dictionary';
 import { fetchCurrencyRates } from './result-enhancement-host-port';
 import {
   FLOATING_HOST_CSS,
@@ -81,11 +70,7 @@ import {
   type PopoverPlacement,
   type ResultBoardQuickFilterAppearance,
 } from './result-board-overlay-mount';
-import {
-  OFFICIAL_RESULT_CAP,
-  type QuickFilterKind,
-  type ResultBoardRuntime,
-} from './result-board-runtime';
+import type { QuickFilterKind, ResultBoardRuntime } from './result-board-runtime';
 
 export {
   RESULT_BOARD_QUICK_FILTER_HOST_TAG,
@@ -163,19 +148,11 @@ export function mountResultBoardQuickFilterHost(
       .catch(() => {});
   }
 
-  function triggerLoad(preset: BoardLoadPreset = filterState.value.loadPreset): void {
-    triggerBoardLoad(runtime, preset);
-  }
-
   function selectLoadPreset(preset: BoardLoadPreset): void {
     loadPresetUserSelected = true;
     runtime.filters.setLoadPreset(preset);
     persistBoardLoadPreset(version, preset);
-    triggerLoad(preset);
-  }
-
-  function resolveLeague(): string | undefined {
-    return resolveBoardLeague(sessionState.value.ledger.entries, runtime);
+    triggerBoardLoad(runtime, preset);
   }
 
   function readAnchorRect(
@@ -250,9 +227,6 @@ export function mountResultBoardQuickFilterHost(
     };
   }
 
-  const extraSearchLines = (entry: Parameters<typeof buildBoardEntrySearchLines>[0]) =>
-    buildBoardEntrySearchLines(entry, runtime, version);
-
   const applyAppearance = () => {
     scale.value = appearance.fontSizeScale ?? 1;
     applyOverlayAppearance(mounted?.host, appearance, scale.value);
@@ -271,22 +245,6 @@ export function mountResultBoardQuickFilterHost(
   let sellerStripView!: ComputedRef<OfficialSellerStripView | null>;
 
   scope.run(() => {
-    const currencyRates = useCurrencyRates({
-      version,
-      resolveLeague,
-      immediate: false,
-      loadRates,
-    });
-    const rates = currencyRates.rates;
-    ensureRates = currencyRates.ensureRates;
-
-    const modDict = useTradeModDictionary(version, loadDictionaries);
-    const modDictTick = modDict.modDictTick;
-    ensureModDictionary = modDict.ensureModDictionary;
-
-    const debouncedKeyword = useDebouncedRef(() => filterState.value.keyword);
-    const debouncedModPickerQuery = useDebouncedRef(() => filterState.value.modPickerQuery);
-
     const sellerFilterActive = computed(
       () =>
         filterState.value.officialFilterMode !== 'none' &&
@@ -301,43 +259,29 @@ export function mountResultBoardQuickFilterHost(
         sellerFilterActive.value,
     );
 
-    const priceFilterModel = computed(() =>
-      resolveBoardPriceFilterModel({
-        version,
-        rates: rates.value,
-        entries: sessionState.value.ledger.entries,
-        selectedCurrency: filterState.value.priceCurrency,
-        resolveCurrencyDisplay: (code) =>
-          currencyDisplayOf(code, sessionState.value.currencies, version),
-      }),
-    );
-
-    const projection = computed<BoardViewProjection | null>(() => {
-      if (!needsProjection.value) return null;
-      void modDictTick.value;
-      const filters = filterState.value;
-      const state = sessionState.value;
-      return projectBoardView({
-        entries: state.ledger.entries,
-        marks: state.marks,
-        hiddenAccounts: state.hiddenAccounts,
-        sortMode: 'official',
-        instantOnly: filters.instantOnly,
-        hideSold: filters.hideSold,
-        keyword: debouncedKeyword.value,
-        priceMin: parsePriceBound(filters.priceMinText),
-        priceMax: parsePriceBound(filters.priceMaxText),
-        priceCurrency: priceFilterModel.value.currencyCode,
-        itemMinSellerCount: filters.itemMinSellerCount,
-        selectedSellerAccount: filters.selectedSellerAccount,
-        modConditions: filters.modConditions,
-        modPickerQuery: debouncedModPickerQuery.value,
-        modQuickFilter: filters.modQuickFilter,
-        rates: rates.value,
-        extraSearchLines,
-        resolveStatLabel: (hash) => translateStatLines(hash, version).join(' / '),
-      });
+    const shared = useResultBoardProjectionSync({
+      version,
+      runtime,
+      sessionState,
+      filterState,
+      loaderState,
+      enabled: needsProjection,
+      immediateRates: false,
+      loadRates,
+      loadDictionaries,
     });
+
+    const {
+      rates,
+      debouncedKeyword,
+      priceFilterModel,
+      projection,
+      canLoadMore,
+      listedCount: bannerListedCount,
+      syncOfficialFilter,
+    } = shared;
+    ensureRates = shared.ensureRates;
+    ensureModDictionary = shared.ensureModDictionary;
 
     const activeSecondaryCount = computed(() => {
       const filters = filterState.value;
@@ -449,17 +393,6 @@ export function mountResultBoardQuickFilterHost(
       };
     });
 
-    const canLoadMore = computed(() => {
-      void loaderState.value;
-      void sessionState.value;
-      return sessionState.value.summary === undefined || !runtime.isComplete();
-    });
-
-    const bannerListedCount = computed(() => {
-      const summary = sessionState.value.summary;
-      return summary ? Math.min(summary.resultCount, OFFICIAL_RESULT_CAP) : undefined;
-    });
-
     watch(
       [
         openPanel,
@@ -520,25 +453,12 @@ export function mountResultBoardQuickFilterHost(
           syncInlineStripAnchor(false);
           return;
         }
-        runtime.syncOfficialFilter(
-          buildOfficialFilterSyncPayload({
-            matchedIds: next.proj.matchedIds,
-            totalCount: next.totalCount,
-            hasSecondary: next.hasSecondary,
-            hasSeller: next.hasSeller,
-            running: next.running,
-            canLoadMore: next.canLoadMore,
-            hasSearchId: next.hasSearchId,
-            preset: next.loadPreset,
-            listedCount: next.listedCount,
-            onReset: () => runtime.filters.handleOfficialBannerReset(),
-            onClearSecondary: () => runtime.filters.resetSecondaryFilters(),
-            onClearSeller: () => runtime.filters.resetSellerFilter(),
-            onLoad: () => triggerLoad(next.loadPreset),
-            onStop: () => runtime.stopLoading(),
-            onSelectPreset: selectLoadPreset,
-          }),
-        );
+        syncOfficialFilter({
+          projection: next.proj,
+          hasSecondary: next.hasSecondary,
+          hasSeller: next.hasSeller,
+          onSelectPreset: selectLoadPreset,
+        });
         syncInlineStripAnchor(sellerStripView.value !== null);
       },
       { immediate: true, flush: 'post' },
@@ -579,10 +499,6 @@ export function mountResultBoardQuickFilterHost(
       },
       { immediate: true },
     );
-
-    watch(debouncedKeyword, (keyword) => {
-      if (keyword.trim()) ensureModDictionary();
-    });
   });
 
   function togglePanel(kind: QuickFilterKind, anchor: HTMLButtonElement): void {

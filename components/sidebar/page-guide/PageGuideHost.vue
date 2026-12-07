@@ -1,15 +1,5 @@
 <script setup lang="ts">
-import {
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  shallowRef,
-  useTemplateRef,
-  watch,
-} from 'vue';
-import { Button } from '@/components/ui/button';
-import { t } from '@/utils/i18n';
+import { computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue';
 import {
   ChevronDown,
   ChevronUp,
@@ -18,69 +8,46 @@ import {
   MoveVertical,
   X,
 } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
+import { t } from '@/utils/i18n';
 import PageGuideOfficialResult from './PageGuideOfficialResult.vue';
 import PageGuideSetupControls from './PageGuideSetupControls.vue';
-import {
-  clampGuideRectToViewport,
-  padGuideRect,
-  placeGuideBubble,
-  unionGuideRects,
-  type GuideBubblePosition,
-  type GuideRect,
-} from './page-guide-geometry';
-import {
-  SIDEBAR_CALLOUT_SPECS,
-  buildCollapsedTabIndicator,
-  buildResizeIndicator,
-  buildSidebarCallouts,
-  computeSidebarCalloutMetrics,
-  expandTargetRectForCallouts,
-  placeAffixDemoBubble,
-  placePageLayoutBubble,
-  resolveResizeHandleSide,
-  sameCollapsedTabIndicator,
-  sameGuideRect,
-  sameResizeIndicator,
-  sameSidebarCallouts,
-  type CollapsedTabIndicator,
-  type ResizeHandleGeometry,
-  type ResizeHandleIndicator,
-  type SidebarCallout,
-  type SidebarCalloutMetrics,
-} from './page-guide-layout';
 import { usePageGuide, type PageGuideSession } from './usePageGuide';
+import { usePageGuideOverlayGeometry } from './usePageGuideOverlayGeometry';
 
-const props = defineProps<{
+const { portalTarget, guide: injectedGuide } = defineProps<{
   /** 側欄 shadow root 內的唯一 portal；內容區有 container 查詢會困住 fixed 定位 */
   portalTarget: HTMLElement | null;
   /** 測試可注入隔離的 PageGuideSession；正式環境預設使用共用單例 */
   guide?: PageGuideSession;
 }>();
 
-const RING_PADDING = 6;
-const RING_TRANSITION_MS = 220;
-const BUBBLE_TRANSITION_MS = 300;
 const GUIDE_EASE_CLASS = 'motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]';
 const GUIDE_ACTION_CALLOUT_CLASS =
   'pointer-events-none fixed z-(--pxd-z-guide-overlay) flex -translate-y-1/2 items-center gap-[var(--pxd-space-sm)] rounded-md border border-primary/80 bg-popover px-[var(--pxd-space-lg)] py-1.5 text-[length:var(--pxd-font-secondary)] font-medium whitespace-nowrap text-popover-foreground shadow-md';
 
-const guide = props.guide ?? usePageGuide();
+const guide = injectedGuide ?? usePageGuide();
 const anchor = useTemplateRef<HTMLElement>('anchor');
 const bubble = useTemplateRef<HTMLElement>('bubble');
 const primaryButton = useTemplateRef<InstanceType<typeof Button>>('primaryButton');
-const ringRect = shallowRef<GuideRect | null>(null);
-/** 結果或詞綴面板示範：整個示意區保持明亮，外框只標出要介紹的部分 */
-const spotlightRect = shallowRef<GuideRect | null>(null);
-const bubblePosition = shallowRef<GuideBubblePosition | null>(null);
-const sidebarCallouts = shallowRef<SidebarCallout[]>([]);
-const calloutMetrics = shallowRef<SidebarCalloutMetrics | null>(null);
-const resizeIndicator = shallowRef<ResizeHandleIndicator | null>(null);
-const collapseIndicator = shallowRef<CollapsedTabIndicator | null>(null);
-const ringTransitioning = shallowRef(false);
-const bubbleTransitioning = shallowRef(false);
-let ringTransitionTimer: ReturnType<typeof setTimeout> | undefined;
-let bubbleTransitionTimer: ReturnType<typeof setTimeout> | undefined;
-let frame = 0;
+
+const {
+  ringRect,
+  spotlightRect,
+  bubblePosition,
+  sidebarCallouts,
+  calloutMetrics,
+  resizeIndicator,
+  collapseIndicator,
+  ringTransitioning,
+  bubbleTransitioning,
+  cleanup: cleanupOverlayGeometry,
+} = usePageGuideOverlayGeometry({
+  guide,
+  portalTarget: () => portalTarget,
+  anchor,
+  bubble,
+});
 
 const mode = computed(() => guide.state.mode);
 const step = computed(() => guide.currentStep.value);
@@ -99,271 +66,8 @@ const usesUnderlayBackdrop = computed(() => isTour.value && step.value?.interact
 const usesInteractivePageFrame = computed(() => isTour.value && step.value?.interactive === 'page');
 const showReload = computed(() => isTour.value && isLastStep.value && guide.setup.reloadRequired);
 const demoCursor = computed(() => (isTour.value ? guide.setup.demoCursor : null));
-const activeRingElements = computed<readonly Element[]>(() => {
-  if (guide.demoRingElements.value.length > 0) return guide.demoRingElements.value;
-  return guide.element.value ? [guide.element.value] : [];
-});
 const resultBilingualPreview = computed(() =>
   Boolean(guide.setup.marketTranslation && guide.setup.marketTranslationResultBilingual),
-);
-
-function getSidebarRoot(): ParentNode {
-  const root = anchor.value?.getRootNode();
-  return root instanceof ShadowRoot ? root : document;
-}
-
-function readRect(el: Element | null): GuideRect | null {
-  if (!el) return null;
-  const r = el.getBoundingClientRect();
-  return { top: r.top, left: r.left, width: r.width, height: r.height };
-}
-
-function measureSidebarCallouts(): SidebarCallout[] {
-  if (!isTour.value || step.value?.id !== 'sidebar') return [];
-  const nav = getSidebarRoot().querySelector('.sidebar-nav');
-  const navRect = readRect(nav);
-  if (!nav || !navRect) return [];
-  const items = SIDEBAR_CALLOUT_SPECS.flatMap((spec) => {
-    const rect = readRect(nav.querySelector<HTMLElement>(spec.selector));
-    return rect ? [{ spec, rect }] : [];
-  });
-  return buildSidebarCallouts(navRect, items, window.innerWidth);
-}
-
-function expandTargetForCallouts(
-  target: GuideRect | null,
-  callouts: readonly SidebarCallout[],
-): GuideRect | null {
-  if (!target || callouts.length === 0) return target;
-  const container = props.portalTarget ?? document;
-  const rects = Array.from(
-    container.querySelectorAll<HTMLElement>('[data-page-guide-callout]'),
-  ).map((el) => {
-    const r = el.getBoundingClientRect();
-    return { top: r.top, left: r.left, width: r.width, height: r.height };
-  });
-  return expandTargetRectForCallouts(target, rects);
-}
-
-function syncSidebarCalloutMetrics(callouts: readonly SidebarCallout[]) {
-  if (callouts.length === 0) {
-    if (calloutMetrics.value) calloutMetrics.value = null;
-    return;
-  }
-  const first = callouts[0]!;
-  const layoutKey = [
-    t(first.titleKey),
-    callouts.map((c) => c.id).join(','),
-    guide.setup.fontSizeScale,
-    window.innerWidth,
-    first.side,
-  ].join('|');
-  if (calloutMetrics.value) {
-    if (calloutMetrics.value.key !== layoutKey) {
-      calloutMetrics.value = null;
-    }
-    return;
-  }
-  const container = props.portalTarget ?? document;
-  const cards = Array.from(container.querySelectorAll<HTMLElement>('[data-page-guide-callout]'));
-  if (cards.length !== callouts.length) return;
-  const titleWidths = cards.map(
-    (card) =>
-      card.querySelector<HTMLElement>('[data-callout-title]')?.getBoundingClientRect().width ?? 0,
-  );
-  const descWidths = cards.map(
-    (card) =>
-      card.querySelector<HTMLElement>('[data-callout-desc]')?.getBoundingClientRect().width ?? 0,
-  );
-  const metrics = computeSidebarCalloutMetrics({
-    layoutKey,
-    titleWidths,
-    descWidths,
-    firstCardWidth: cards[0]!.getBoundingClientRect().width,
-    cardHeights: cards.map((card) => card.getBoundingClientRect().height),
-    edgeOffset: first.side === 'right' ? (first.left ?? 0) : (first.right ?? 0),
-    viewportWidth: window.innerWidth,
-  });
-  if (metrics) calloutMetrics.value = metrics;
-}
-
-function findResizeHandle(): ResizeHandleGeometry | null {
-  if (!isTour.value || step.value?.id !== 'appearance') return null;
-  const sidebarRoot = getSidebarRoot();
-  const rect = readRect(sidebarRoot.querySelector<HTMLElement>('.sidebar-resize-handle'));
-  if (!rect || rect.width <= 0 || rect.height <= 0) return null;
-  const centerX = rect.left + rect.width / 2;
-  const panelRect = readRect(sidebarRoot.querySelector<HTMLElement>('.sidebar-container'));
-  return {
-    rect,
-    centerX,
-    side: resolveResizeHandleSide(centerX, panelRect, window.innerWidth),
-  };
-}
-
-function findCollapsedTab(): { rect: GuideRect; edge: 'left' | 'right' } | null {
-  if (!isTour.value || step.value?.id !== 'collapse') return null;
-  const expandEl = getSidebarRoot().querySelector<HTMLElement>('[data-sidebar-action="expand"]');
-  const rect = readRect(expandEl);
-  if (!expandEl || !rect || rect.width <= 0 || rect.height <= 0) return null;
-  const edge =
-    expandEl.dataset.edge === 'right' || expandEl.dataset.edge === 'left'
-      ? expandEl.dataset.edge
-      : guide.setup.sidebarPosition;
-  return { rect, edge };
-}
-
-function measure() {
-  guide.refreshElement();
-  const viewport = { width: window.innerWidth, height: window.innerHeight };
-  const rects = activeRingElements.value
-    .map((el) => el.getBoundingClientRect())
-    .filter((r) => r.width > 0 && r.height > 0);
-  const union = unionGuideRects(rects);
-  const paddedTarget = union
-    ? clampGuideRectToViewport(padGuideRect(union, RING_PADDING), viewport)
-    : null;
-  const resizeHandle = findResizeHandle();
-  const collapsedTab = findCollapsedTab();
-  const nextCollapseIndicator = collapsedTab
-    ? buildCollapsedTabIndicator(collapsedTab.rect, collapsedTab.edge, viewport)
-    : null;
-  if (!sameCollapsedTabIndicator(nextCollapseIndicator, collapseIndicator.value)) {
-    collapseIndicator.value = nextCollapseIndicator;
-  }
-  // 外觀步驟以拖曳把手高亮取代整面外框；收合步驟在微縮拉耳可見時以靜態拖曳軌道標註取代硬方框，避免滑鼠移入滑出時外框抖動
-  const nextRing = resizeHandle || nextCollapseIndicator ? null : paddedTarget;
-  if (!sameGuideRect(nextRing, ringRect.value)) ringRect.value = nextRing;
-  const frameEl =
-    guide.demoSpotlightElement.value ??
-    (guide.state.demoFocus ? document.querySelector('[data-page-guide-mock-frame]') : null);
-  const spotlight = resizeHandle
-    ? paddedTarget
-    : nextCollapseIndicator
-      ? nextCollapseIndicator.spotlightRect
-      : frameEl
-        ? padGuideRect(frameEl.getBoundingClientRect(), RING_PADDING)
-        : null;
-  if (!sameGuideRect(spotlight, spotlightRect.value)) spotlightRect.value = spotlight;
-  const nextCallouts = measureSidebarCallouts();
-  if (!sameSidebarCallouts(nextCallouts, sidebarCallouts.value)) {
-    sidebarCallouts.value = nextCallouts;
-  }
-  syncSidebarCalloutMetrics(nextCallouts);
-  const box = bubble.value;
-  let nextBubblePosition: GuideBubblePosition | null = null;
-  if (box) {
-    const bubbleSize = { width: box.offsetWidth, height: box.offsetHeight };
-    if (guide.demoState.affixMode) {
-      nextBubblePosition = placeAffixDemoBubble(spotlight, bubbleSize, viewport);
-    } else if (step.value?.id === 'page-layout') {
-      nextBubblePosition = placePageLayoutBubble(bubbleSize, viewport, guide.setup.sidebarPosition);
-    } else if (nextCollapseIndicator) {
-      const container = props.portalTarget ?? document;
-      const calloutRect = readRect(
-        container.querySelector<HTMLElement>('[data-page-guide-collapse-callout]'),
-      );
-      // 用整條視窗高度的邊緣保留帶（涵蓋完整拉耳滑出寬度與標註卡片）定位說明框，拖曳拉耳上下移動時說明框穩固不跳動
-      const edgeBand: GuideRect = {
-        top: 0,
-        left: nextCollapseIndicator.spotlightRect.left,
-        width: nextCollapseIndicator.spotlightRect.width,
-        height: viewport.height,
-      };
-      const bubbleTarget = calloutRect
-        ? expandTargetRectForCallouts(edgeBand, [calloutRect])
-        : edgeBand;
-      nextBubblePosition = placeGuideBubble(bubbleTarget, bubbleSize, viewport);
-    } else {
-      const bubbleTarget = expandTargetForCallouts(spotlight ?? nextRing, nextCallouts);
-      nextBubblePosition = placeGuideBubble(bubbleTarget, bubbleSize, viewport);
-    }
-    const current = bubblePosition.value;
-    if (
-      nextBubblePosition &&
-      (!current ||
-        current.top !== nextBubblePosition.top ||
-        current.left !== nextBubblePosition.left)
-    ) {
-      bubblePosition.value = nextBubblePosition;
-    }
-  }
-  const nextResizeIndicator = resizeHandle
-    ? buildResizeIndicator(
-        resizeHandle,
-        box && nextBubblePosition
-          ? { top: nextBubblePosition.top, height: box.offsetHeight }
-          : null,
-        viewport,
-      )
-    : null;
-  if (!sameResizeIndicator(nextResizeIndicator, resizeIndicator.value)) {
-    resizeIndicator.value = nextResizeIndicator;
-  }
-}
-
-/** 目標會跟著頁面捲動、官方重新渲染而移動，每個畫格重新量一次。 */
-function track() {
-  measure();
-  frame = requestAnimationFrame(track);
-}
-
-function stopTracking() {
-  cancelAnimationFrame(frame);
-  frame = 0;
-}
-
-watch(
-  mode,
-  (value) => {
-    if (value === 'idle') {
-      stopTracking();
-      clearTimeout(ringTransitionTimer);
-      clearTimeout(bubbleTransitionTimer);
-      ringTransitioning.value = false;
-      bubbleTransitioning.value = false;
-      ringRect.value = null;
-      spotlightRect.value = null;
-      bubblePosition.value = null;
-      sidebarCallouts.value = [];
-      calloutMetrics.value = null;
-      resizeIndicator.value = null;
-      collapseIndicator.value = null;
-    } else if (!frame) {
-      frame = requestAnimationFrame(track);
-    }
-  },
-  { immediate: true },
-);
-
-// 只在切換步驟或切換高亮目標時啟用外框補間，拖曳或捲動時零延遲緊貼目標
-watch(
-  [() => guide.state.stepId, activeRingElements],
-  ([stepId, nextEls], [prevStepId, prevEls]) => {
-    if (mode.value === 'idle' || nextEls.length === 0) return;
-    if (prevEls.length === 0 && !ringRect.value) return;
-    const sameEls =
-      nextEls.length === prevEls.length && nextEls.every((el, idx) => el === prevEls[idx]);
-    if (stepId === prevStepId && sameEls) return;
-    ringTransitioning.value = true;
-    clearTimeout(ringTransitionTimer);
-    ringTransitionTimer = setTimeout(() => (ringTransitioning.value = false), RING_TRANSITION_MS);
-  },
-);
-
-// 切換步驟或切換詞綴示範面板時讓說明框平滑滑移至新位置（例如第 5 步滑往第 6 步右下角），拖曳調整時維持零延遲
-watch(
-  [() => guide.state.stepId, () => guide.demoState.affixMode],
-  ([stepId, affixMode], [prevStepId, prevAffixMode]) => {
-    if (mode.value !== 'tour' || !bubblePosition.value) return;
-    if (stepId === prevStepId && affixMode === prevAffixMode) return;
-    bubbleTransitioning.value = true;
-    clearTimeout(bubbleTransitionTimer);
-    bubbleTransitionTimer = setTimeout(
-      () => (bubbleTransitioning.value = false),
-      BUBBLE_TRANSITION_MS,
-    );
-  },
 );
 
 watch(
@@ -385,7 +89,7 @@ function isEditableTarget(event: KeyboardEvent): boolean {
 function handleKeydown(event: KeyboardEvent) {
   if (mode.value === 'idle') return;
   if (event.key === 'Escape') {
-    const portalRoot = props.portalTarget ?? document;
+    const portalRoot = portalTarget ?? document;
     const sidebarRoot = anchor.value?.getRootNode();
     const floatingSelectors =
       '[data-slot="select-content"][data-state="open"], [data-slot="popover-content"][data-state="open"]';
@@ -414,9 +118,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  stopTracking();
-  clearTimeout(ringTransitionTimer);
-  clearTimeout(bubbleTransitionTimer);
+  cleanupOverlayGeometry();
   window.removeEventListener('keydown', handleKeydown, true);
   void guide.stop();
 });
@@ -484,7 +186,7 @@ const previewBarStyle = computed(() => {
     data-page-guide-underlay-blocker
     class="pointer-events-auto fixed inset-0 bg-black/72"
   />
-  <Teleport :to="props.portalTarget" :disabled="!props.portalTarget">
+  <Teleport :to="portalTarget" :disabled="!portalTarget">
     <template v-if="mode !== 'idle'">
       <!-- 導覽中擋住頁面與示範視窗點擊；沒有外框時整片變暗 -->
       <div
