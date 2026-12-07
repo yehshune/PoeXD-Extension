@@ -329,7 +329,7 @@ describe('TierDropdownHost (Native Reka + Vue Teleport & Foundation Compliance)'
     await flushPromises();
 
     expect(portalRoot.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
-    expect(document.activeElement).toBe(trigger);
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
 
     // 3. 按 Space 開啟
     trigger?.dispatchEvent(
