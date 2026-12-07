@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/fbbkaeekjalfecgjfcephaiopffeobjg"><img src="https://img.shields.io/badge/Chrome-Web%20Store-1b1814?style=flat-square&labelColor=14120f" alt="Chrome Web Store"></a>
   <a href="https://microsoftedge.microsoft.com/addons/detail/hnnpgpcnmgjbmmhgogcljbnfoklblgmb"><img src="https://img.shields.io/badge/Edge-Add--ons-1b1814?style=flat-square&labelColor=14120f" alt="Edge Add-ons"></a>
-  <a href="https://yehshune.github.io/poexd/"><img src="https://img.shields.io/badge/%E4%BD%BF%E7%94%A8%E6%95%99%E5%AD%B8-v1.15.0-c29a5b?style=flat-square&labelColor=14120f" alt="使用教學"></a>
+  <a href="https://yehshune.github.io/poexd/"><img src="https://img.shields.io/badge/%E4%BD%BF%E7%94%A8%E6%95%99%E5%AD%B8-v1.16.0-c29a5b?style=flat-square&labelColor=14120f" alt="使用教學"></a>
   <a href="https://discord.gg/pSVjxmnBP7"><img src="https://img.shields.io/badge/Discord-%E7%A4%BE%E7%BE%A4-1b1814?style=flat-square&labelColor=14120f" alt="Discord"></a>
   <img src="https://img.shields.io/badge/PoE-1%20%26%202-1b1814?style=flat-square&labelColor=14120f" alt="PoE 1 & 2">
   <img src="https://img.shields.io/badge/License-MIT-1b1814?style=flat-square&labelColor=14120f" alt="License">
@@ -27,20 +27,20 @@
 
 ## 功能一覽
 
-| 功能                                                                       | 說明                                                                                                                        |
-| :------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------- |
-| [寬螢幕雙欄版面](https://yehshune.github.io/poexd/#two-column)             | 篩選面板固定於結果列表旁並支援拖曳寬度、一鍵收合、自動隱藏官網標頭與「只看已填屬性」精簡列                                  |
-| [找相似與加工成本試算](https://yehshune.github.io/poexd/#similar-search)   | 依稀有裝備詞綴搜尋同級、升級或可加工商品，內建 Pareto 落地總成本 vs 相似度圖與 PoE 1 工藝／轉抗／觸媒成本估算               |
-| [線上搜尋主控台](https://yehshune.github.io/poexd/#live-search)            | 單一分頁監聽多組即時搜尋，斷線自動重連，支援單連線靜音、優先抓最新、API 速率與略過統計、音效與桌面通知                      |
-| [常用詞綴群組與搜尋預覽](https://yehshune.github.io/poexd/#stat-groups)    | 將常用條件存成群組疊加至目前搜尋（可復原），開啟書籤或歷史前先預覽並微調個別條件                                            |
-| [詞綴篩選與 T 階工具](https://yehshune.github.io/poexd/#affix)             | 依物品類別與物等瀏覽詞綴，支援標籤左鍵包含／右鍵排除、同組互斥群組提示、展開 T 階批次套用與篩選欄 `T` 階選單                |
-| [搜尋結果強化](https://yehshune.github.io/poexd/#results)                  | poe.ninja 匯率換算排序、自訂詞綴高亮（4 樣式 × 5 色）、常駐階級與數值範圍、懸停橫向對齊、`+和 / -不` 快篩、PoB 複製與 PoEDB |
-| [搜尋結果看板](https://yehshune.github.io/poexd/#result-board)             | 集中篩選排序本次搜尋結果（含獨立詞綴與 T 階過濾、同步過濾官方列表），找出多件直購賣家並複製倉庫搜尋字串                     |
-| [釘選物品](https://yehshune.github.io/poexd/#pinned)                       | 將商品連同標價、手續費與賣家存至側邊欄以官方卡片回頭比價，已售出自動歸納                                                    |
-| [PoB 購物清單](https://yehshune.github.io/poexd/#pob)                      | 匯入 PoB 代碼或 `poe.ninja`／`pobb.in`／`pastebin` 網址，以裝備紙娃娃與寶石清單檢視並一鍵搜尋；支援 `pobb.in` 分享頁漢化    |
-| [書籤與歷史紀錄](https://yehshune.github.io/poexd/#bookmarks)              | 樹狀資料夾（自訂圖示與顏色）、依日期分組的搜尋歷史，以及與 TFT Trade Extension 雙向匯入匯出                                 |
-| [市集漢化與雙語顯示](https://yehshune.github.io/poexd/#translation)        | 國際服市集以台服繁中或騰訊服簡中顯示，可獨立開啟篩選下拉選單與搜尋結果詞綴的中英並列                                        |
-| [設定、外觀主題與遊戲資料更新](https://yehshune.github.io/poexd/#settings) | 12 款官方市集直角主題與 4 色自訂 JSON 分享、遊戲改版後免等商店審核的詞綴資料更新、緊湊密度、模組開關、快捷鍵與備份還原      |
+| 功能                                                                       | 說明                                                                                                                                                                              |
+| :------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [寬螢幕雙欄版面](https://yehshune.github.io/poexd/#two-column)             | 篩選面板固定於結果列表旁並支援拖曳寬度、一鍵收合、自動隱藏官網標頭與「只看已填屬性」精簡列                                                                                        |
+| [找相似與加工成本試算](https://yehshune.github.io/poexd/#similar-search)   | 依稀有裝備詞綴搜尋同級、升級或可加工商品，內建 Pareto 落地總成本 vs 相似度圖與 PoE 1 工藝／轉抗／觸媒成本估算                                                                     |
+| [線上搜尋主控台](https://yehshune.github.io/poexd/#live-search)            | 單一分頁監聽多組即時搜尋，斷線自動重連，支援單連線靜音、優先抓最新、API 速率與略過統計、音效與桌面通知                                                                            |
+| [常用詞綴群組與搜尋預覽](https://yehshune.github.io/poexd/#stat-groups)    | 將常用條件存成群組疊加至目前搜尋（可復原），開啟書籤或歷史前先預覽並微調個別條件                                                                                                  |
+| [詞綴篩選與 T 階工具](https://yehshune.github.io/poexd/#affix)             | 依物品類別與物等瀏覽詞綴，支援標籤左鍵包含／右鍵排除、同組互斥群組提示、展開 T 階批次套用與篩選欄 `T` 階選單                                                                      |
+| [搜尋結果強化](https://yehshune.github.io/poexd/#results)                  | 國際服（poe.ninja）與台服（官方通貨交易所）匯率換算排序、PoE 2 三層匯率與符文排序工具列、自訂詞綴高亮（4 樣式 × 5 色）、常駐階級範圍、懸停詞綴名浮動、`+和 / -不` 快篩與 PoB 複製 |
+| [搜尋結果看板](https://yehshune.github.io/poexd/#result-board)             | 官方頁內嵌次級篩選與多件賣家快篩（窄版自動摺疊）、獨立詞綴與 T 階過濾、批次載入控制、依倉庫分倉前往並自動複製倉庫搜尋字串                                                         |
+| [釘選物品](https://yehshune.github.io/poexd/#pinned)                       | 將商品連同標價、手續費與賣家存至側邊欄以官方卡片回頭比價，已售出自動歸納                                                                                                          |
+| [PoB 購物清單](https://yehshune.github.io/poexd/#pob)                      | 匯入 PoB 代碼或 `poe.ninja`／`pobb.in`／`pastebin` 網址，以裝備紙娃娃與寶石清單檢視並一鍵搜尋；支援 `pobb.in` 分享頁漢化                                                          |
+| [書籤與歷史紀錄](https://yehshune.github.io/poexd/#bookmarks)              | 樹狀資料夾（自訂圖示與顏色）、依日期分組的搜尋歷史，以及與 TFT Trade Extension 雙向匯入匯出                                                                                       |
+| [市集漢化與雙語顯示](https://yehshune.github.io/poexd/#translation)        | 國際服市集以台服繁中或騰訊服簡中顯示，可獨立開啟篩選下拉選單與搜尋結果詞綴的中英並列                                                                                              |
+| [設定、外觀主題與遊戲資料更新](https://yehshune.github.io/poexd/#settings) | 12 款官方市集直角主題與 4 色自訂 JSON 分享、遊戲改版後免等商店審核的詞綴資料更新、緊湊密度、模組開關、快捷鍵與備份還原                                                            |
 
 完整變更紀錄見 [Releases](https://github.com/yehshune/PoeXD-Extension/releases)，常見問題見[手冊 FAQ](https://yehshune.github.io/poexd/#faq)。
 

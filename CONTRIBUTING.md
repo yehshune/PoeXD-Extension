@@ -20,6 +20,7 @@ pnpm dev:firefox    # Firefox
 
 ```bash
 pnpm format:check
+pnpm check:size
 pnpm compile
 pnpm test
 pnpm build && pnpm build:firefox

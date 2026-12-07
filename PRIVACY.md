@@ -1,6 +1,6 @@
 # Privacy Policy / 隱私權政策
 
-Effective date / 生效日期：2026-12-03
+Effective date / 生效日期：2026-12-07
 
 - [English](#english)
 - [繁體中文](#繁體中文)
