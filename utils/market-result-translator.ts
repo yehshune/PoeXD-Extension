@@ -1333,13 +1333,11 @@ export function createResultTranslator(
         observedRoots.delete(ref);
         continue;
       }
-      if (
-        !(
-          root instanceof Element ||
-          root instanceof Document ||
-          (typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot)
-        )
-      ) {
+      if (!(
+        root instanceof Element ||
+        root instanceof Document ||
+        (typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot)
+      )) {
         continue;
       }
       if (enabled) {

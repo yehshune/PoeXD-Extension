@@ -62,6 +62,8 @@ describe('Affix & Type Dialog Host Scroll Preservation & Restoration', () => {
   let app: any = null;
   let host: HTMLElement | null = null;
   let portalRoot: HTMLElement | null = null;
+  let mockScrollX = 0;
+  let mockScrollY = 0;
 
   beforeEach(() => {
     host = document.createElement('div');
@@ -72,12 +74,14 @@ describe('Affix & Type Dialog Host Scroll Preservation & Restoration', () => {
     document.body.appendChild(portalRoot);
 
     vi.clearAllMocks();
-    window.scrollX = 0;
-    window.scrollY = 0;
-    window.scrollTo = vi.fn((options: any) => {
-      if (typeof options === 'object') {
-        window.scrollX = options.left ?? window.scrollX;
-        window.scrollY = options.top ?? window.scrollY;
+    mockScrollX = 0;
+    mockScrollY = 0;
+    vi.spyOn(window, 'scrollX', 'get').mockImplementation(() => mockScrollX);
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => mockScrollY);
+    vi.spyOn(window, 'scrollTo').mockImplementation((options: any) => {
+      if (typeof options === 'object' && options !== null) {
+        mockScrollX = options.left ?? mockScrollX;
+        mockScrollY = options.top ?? mockScrollY;
       }
     });
   });
@@ -96,15 +100,15 @@ describe('Affix & Type Dialog Host Scroll Preservation & Restoration', () => {
     await nextTick();
 
     // User scrolled down the POE site to 1250px
-    window.scrollY = 1250;
-    window.scrollX = 0;
+    mockScrollY = 1250;
+    mockScrollX = 0;
 
     // Open Affix Modal
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
     await nextTick();
 
     // Simulate something (browser or internal event) resetting scroll while modal is active
-    window.scrollY = 0;
+    mockScrollY = 0;
 
     // Close Affix Modal
     dispatchPoeEvent('poexd-close-affix-modal');
@@ -129,7 +133,7 @@ describe('Affix & Type Dialog Host Scroll Preservation & Restoration', () => {
     await nextTick();
 
     // User scrolled to 880px
-    window.scrollY = 880;
+    mockScrollY = 880;
 
     // Open Affix Modal
     dispatchPoeEvent('poexd-open-affix-modal', { groupIndex: 0 });
@@ -141,7 +145,7 @@ describe('Affix & Type Dialog Host Scroll Preservation & Restoration', () => {
     await nextTick();
 
     // Scroll gets disturbed to 0 during nested interaction
-    window.scrollY = 0;
+    mockScrollY = 0;
 
     // Close nested Type Dialog first (type-dialog-open-changed: false)
     filterPaneMock?.click();
