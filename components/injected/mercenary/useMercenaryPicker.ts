@@ -1,4 +1,11 @@
-import { computed, getCurrentScope, onScopeDispose, ref, shallowRef } from 'vue';
+import {
+  computed,
+  getCurrentScope,
+  onScopeDispose,
+  readonly,
+  shallowReadonly,
+  shallowRef,
+} from 'vue';
 import { useDebouncedRef } from '@/components/sidebar/composables/useDebouncedSearch';
 import {
   readSnapshotItem,
@@ -74,31 +81,31 @@ export function useMercenaryPicker(deps: MercenaryPickerDeps) {
 
   const catalog = shallowRef<MercenaryCatalog | null>(null);
   const englishCatalog = shallowRef<MercenaryCatalog | null>(null);
-  const loading = ref(false);
-  const loadFailed = ref(false);
-  const mode = ref<MercenaryPickerMode>('edit');
-  const groupIndex = ref(0);
-  const pageItemType = ref<string | null>(null);
+  const loading = shallowRef(false);
+  const loadFailed = shallowRef(false);
+  const mode = shallowRef<MercenaryPickerMode>('edit');
+  const groupIndex = shallowRef(0);
+  const pageItemType = shallowRef<string | null>(null);
 
-  const buildIndex = ref<number | null>(null);
-  const applyBuildType = ref(true);
-  const excludeWeak = ref(true);
+  const buildIndex = shallowRef<number | null>(null);
+  const applyBuildType = shallowRef(true);
+  const excludeWeak = shallowRef(true);
   /** batch 模式產生的群組類型；edit 模式固定為 mercenary。 */
-  const groupKind = ref<MercenaryGroupKind>('mercenary');
+  const groupKind = shallowRef<MercenaryGroupKind>('mercenary');
   /** count 群組至少要有幾個技能。 */
-  const countMin = ref(1);
+  const countMin = shallowRef(1);
   /** 任選輔助時另加 `and` 群組確保有此技能。 */
-  const requireSkill = ref(true);
+  const requireSkill = shallowRef(true);
   /** 頁面上啟用中的 `and` 群組已要求的 id，避免重複加入。 */
   const pageRequiredIds = shallowRef<ReadonlySet<string>>(new Set());
   /** group 模式：目標群組的類型、原本條件與 value。 */
-  const targetGroupType = ref<string | null>(null);
+  const targetGroupType = shallowRef<string | null>(null);
   const targetFilters = shallowRef<readonly CriteriaOverlayStatFilter[]>([]);
   const targetValue = shallowRef<Record<string, unknown> | null>(null);
-  const skillQuery = ref('');
+  const skillQuery = shallowRef('');
   const debouncedSkillQuery = useDebouncedRef(skillQuery);
-  const drafts = ref<Record<number, MercenarySkillDraft>>({});
-  const activeSkillIndex = ref<number | null>(null);
+  const drafts = shallowRef<Record<number, MercenarySkillDraft>>({});
+  const activeSkillIndex = shallowRef<number | null>(null);
 
   const build = computed(() =>
     catalog.value && buildIndex.value !== null
@@ -531,21 +538,21 @@ export function useMercenaryPicker(deps: MercenaryPickerDeps) {
   }
 
   return {
-    catalog,
-    loading,
-    loadFailed,
-    mode,
-    groupIndex,
-    pageItemType,
-    buildIndex,
+    catalog: shallowReadonly(catalog),
+    loading: readonly(loading),
+    loadFailed: readonly(loadFailed),
+    mode: readonly(mode),
+    groupIndex: readonly(groupIndex),
+    pageItemType: readonly(pageItemType),
+    buildIndex: readonly(buildIndex),
     build,
     sortedBuilds,
     buildOptions,
     applyBuildType,
-    groupKind,
+    groupKind: readonly(groupKind),
     isMercenaryKind,
     multiSelect,
-    targetGroupType,
+    targetGroupType: readonly(targetGroupType),
     groupFilters,
     countLimit,
     countMin,
@@ -556,9 +563,9 @@ export function useMercenaryPicker(deps: MercenaryPickerDeps) {
     excludableWeakSkills,
     skillQuery,
     skillSections,
-    drafts,
+    drafts: shallowReadonly(drafts),
     selectedSkillIndices,
-    activeSkillIndex,
+    activeSkillIndex: readonly(activeSkillIndex),
     activeSkill,
     activeDraft,
     families,

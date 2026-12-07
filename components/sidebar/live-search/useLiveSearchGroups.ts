@@ -1,4 +1,12 @@
-import { computed, shallowRef, type Ref } from 'vue';
+import {
+  computed,
+  readonly,
+  shallowReadonly,
+  shallowRef,
+  toValue,
+  type MaybeRefOrGetter,
+  type ShallowRef,
+} from 'vue';
 import { useDebouncedRef } from '@/components/sidebar/composables/useDebouncedSearch';
 import { getFolderAncestors, getFolderDepth } from '@/utils/bookmark-folder-tree';
 import { t } from '@/utils/i18n';
@@ -94,7 +102,7 @@ function normalizeGroups(
 }
 
 export function useLiveSearchGroups(
-  sourceSnapshot: Ref<Readonly<LiveSearchSourceSnapshot> | null>,
+  sourceSnapshot: MaybeRefOrGetter<Readonly<LiveSearchSourceSnapshot> | null>,
 ) {
   const searchQuery = shallowRef('');
   const debouncedSearchQuery = useDebouncedRef(searchQuery);
@@ -116,7 +124,7 @@ export function useLiveSearchGroups(
   }
 
   const rawConsoleGroups = computed<readonly LiveSearchSourceGroup[] | undefined>(() => {
-    const snap = sourceSnapshot.value;
+    const snap = toValue(sourceSnapshot);
     if (!snap) return undefined;
     if (Array.isArray(snap.sessionConnections) || Array.isArray(snap.previousConnections)) {
       const result: LiveSearchSourceGroup[] = [];
@@ -263,8 +271,10 @@ export function useLiveSearchGroups(
 
   return {
     searchQuery,
-    statusFilter,
-    collapsedGroupIds,
+    statusFilter: readonly(statusFilter),
+    collapsedGroupIds: shallowReadonly(collapsedGroupIds) as Readonly<
+      ShallowRef<ReadonlySet<string>>
+    >,
     isFilteredBatchBarVisible,
     handleStatusFilterChange,
     clearSearch,

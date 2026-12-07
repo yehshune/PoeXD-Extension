@@ -1,198 +1,32 @@
-<template>
-  <div class="mods-group mb-[var(--pxd-space-md)] [&+&]:pt-[var(--pxd-section-gap)]">
-    <!-- 區塊標題（包含展開收合狀態及 Toggle 功能） -->
-    <div
-      :id="'category_' + category.label"
-      class="group-header group/header flex items-center justify-between rounded-md cursor-pointer select-none transition-colors mb-[var(--pxd-space-sm)] px-[var(--pxd-space-sm)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-section-title)] font-semibold text-foreground hover:bg-accent hover:text-accent-foreground"
-      :class="expanded ? 'bg-muted' : 'bg-transparent'"
-      :aria-expanded="expanded"
-      @click="emit('toggle-category', category.label)"
-    >
-      <div class="flex items-center gap-[var(--pxd-space-sm)] min-w-0">
-        <span class="group-title font-semibold text-current min-w-0 truncate">
-          {{ category.label }}
-        </span>
-        <span
-          class="group-count text-[length:var(--pxd-font-caption)] text-muted-foreground group-hover/header:text-accent-foreground shrink-0 select-none"
-        >
-          {{ category.totals.prefixes + category.totals.suffixes + category.totals.all }}
-        </span>
-      </div>
-      <Minus
-        v-if="expanded"
-        class="size-[var(--control-icon-sm,14px)] text-muted-foreground group-hover/header:text-accent-foreground shrink-0"
-      />
-      <Plus
-        v-else
-        class="size-[var(--control-icon-sm,14px)] text-muted-foreground group-hover/header:text-accent-foreground shrink-0"
-      />
-    </div>
-
-    <!-- 展開狀態下顯示內容：前後綴分欄列＋其他世代單欄列，皆由 layoutRows 描述 -->
-    <div v-if="expanded" class="group-content @container mb-[var(--pxd-space-lg)]">
-      <div v-for="row in layoutRows" :key="row.key" :class="row.className">
-        <template v-for="column in row.columns" :key="column.key">
-          <!-- 佔位欄：單側命中時維持左前綴／右後綴的對齊 -->
-          <div v-if="!column.mods" :class="column.className" aria-hidden="true" />
-          <div v-else :class="column.className">
-            <div
-              v-if="column.title"
-              class="column-title text-[length:var(--pxd-font-secondary)] font-medium text-muted-foreground py-[var(--pxd-space-xs)] px-[var(--pxd-space-sm)] mb-[var(--pxd-space-sm)] bg-transparent border-b border-border"
-            >
-              {{ column.title }}
-            </div>
-            <div :class="column.listClass">
-              <template v-for="segment in column.segments" :key="segment.key">
-                <div
-                  v-if="segment.kind === 'cluster'"
-                  data-mutex-cluster
-                  :data-mutex-family="segment.family"
-                  class="mutex-cluster rounded-[var(--radius)] border border-border/80 border-l-2 border-l-status-warning/60 bg-muted/20 overflow-hidden"
-                  :class="column.isFullWidth ? 'col-span-full' : ''"
-                >
-                  <div
-                    class="mutex-cluster-header flex items-center justify-between px-[var(--pxd-space-sm)] py-[2px] text-[length:var(--pxd-font-micro)] text-muted-foreground bg-muted/40 border-b border-border/60 select-none"
-                  >
-                    <span>{{
-                      t('filterPane.mutex.clusterHeader', { count: segment.mods.length })
-                    }}</span>
-                  </div>
-                  <div
-                    :class="
-                      column.isFullWidth
-                        ? 'grid grid-cols-1 @[572px]:grid-cols-2 gap-x-[var(--pxd-space-lg)]'
-                        : ''
-                    "
-                  >
-                    <ModItem
-                      v-for="mod in segment.mods"
-                      :key="mod.id"
-                      v-memo="[
-                        mod,
-                        category.affinity,
-                        searchQuery,
-                        expandedKeys.has(mod.id),
-                        isModSelected(mod.id, category.affinity),
-                        itemLevelMax,
-                        affixDemoHoveredModId === mod.id,
-                        conflictsByModId?.get(mod.id),
-                        formatMatchedModTagsKey(mod.tags, selectedTagSet),
-                        formatMatchedModTagsKey(mod.tags, excludedTagSet),
-                        showModTags,
-                      ]"
-                      class="[&:last-child]:border-b-0"
-                      v-bind="sharedModItemProps"
-                      :mod="mod"
-                      :is-expanded="expandedKeys.has(mod.id)"
-                      :is-selected="isModSelected(mod.id, category.affinity)"
-                      :demo-highlighted="affixDemoHoveredModId === mod.id"
-                      :mutex-conflict-labels="conflictsByModId?.get(mod.id)"
-                      v-on="sharedModItemListeners"
-                    />
-                  </div>
-                </div>
-
-                <!-- v-memo 依賴需涵蓋所有會影響 ModItem 的 prop；tier 勾選狀態由 ModItem 渲染時自行讀取 -->
-                <ModItem
-                  v-else
-                  v-memo="[
-                    segment.mod,
-                    category.affinity,
-                    searchQuery,
-                    expandedKeys.has(segment.mod.id),
-                    isModSelected(segment.mod.id, category.affinity),
-                    itemLevelMax,
-                    affixDemoHoveredModId === segment.mod.id,
-                    conflictsByModId?.get(segment.mod.id),
-                    formatMatchedModTagsKey(segment.mod.tags, selectedTagSet),
-                    formatMatchedModTagsKey(segment.mod.tags, excludedTagSet),
-                    showModTags,
-                  ]"
-                  class="mb-[2px]"
-                  v-bind="sharedModItemProps"
-                  :mod="segment.mod"
-                  :is-expanded="expandedKeys.has(segment.mod.id)"
-                  :is-selected="isModSelected(segment.mod.id, category.affinity)"
-                  :demo-highlighted="affixDemoHoveredModId === segment.mod.id"
-                  :mutex-conflict-labels="conflictsByModId?.get(segment.mod.id)"
-                  v-on="sharedModItemListeners"
-                />
-              </template>
-            </div>
-          </div>
-        </template>
-      </div>
-    </div>
-  </div>
-</template>
-
 <script setup lang="ts">
 import { computed } from 'vue';
 import { Minus, Plus } from '@lucide/vue';
 import ModItem from './ModItem.vue';
-import type { ModGroup, ModTier } from './types';
+import type { ModGroup } from './types';
 import type { RenderedCategoryGroup } from './composables/useProgressiveAffixRender';
-import type { GenerationFilter } from './composables/useAffixFilter';
+import { useFilterAffixListContext } from './filter-affix-context';
 import { t } from '@/utils/i18n';
 import { partitionModsByMutexCluster, type ColumnRenderSegment } from '@/utils/mod-mutex';
-import { formatMatchedModTagsKey } from '@/utils/mod-tag-catalog';
 import { usePageGuide } from './page-guide/usePageGuide';
 
 const pageGuide = usePageGuide();
 const affixDemoHoveredModId = computed(() => pageGuide.demoState.affixHoveredModId);
+const affixList = useFilterAffixListContext();
 
 const props = defineProps<{
   category: RenderedCategoryGroup;
   expanded: boolean;
-  generationFilter: GenerationFilter;
-  searchQuery: string;
-  expandedKeys: Set<string>;
-  itemLevelMax: number | null;
-  isModSelected: (modId: string, affinity: string) => boolean;
-  isTierSelected: (idx: number, mod: ModGroup, affinity: string) => boolean;
-  getTierNumber: (tier: ModTier, idx: number, mod: ModGroup) => number;
-  conflictsByModId?: ReadonlyMap<string, readonly string[]>;
-  selectedTags?: readonly string[];
-  excludedTags?: readonly string[];
-  showModTags?: boolean;
 }>();
 
-const selectedTagSet = computed(() => new Set(props.selectedTags ?? []));
-const excludedTagSet = computed(() => new Set(props.excludedTags ?? []));
-
-const emit = defineEmits<{
-  'toggle-category': [label: string];
-  'toggle-expand': [key: string];
-  'toggle-select': [mod: ModGroup, affinity: string];
-  'toggle-tier-select': [mod: ModGroup, tier: ModTier, idx: number, affinity: string];
-  'add-filter': [mod: ModGroup, affinity: string];
-  'add-tier-filter': [mod: ModGroup, tier: ModTier, affinity: string];
-  'toggle-tag': [tag: string];
-  'toggle-exclude-tag': [tag: string];
-}>();
-
-const sharedModItemProps = computed(() => ({
-  affinity: props.category.affinity,
-  searchQuery: props.searchQuery,
-  isTierSelected: props.isTierSelected,
-  getTierNumber: props.getTierNumber,
-  itemLevelMax: props.itemLevelMax,
-  selectedTags: props.selectedTags,
-  excludedTags: props.excludedTags,
-  showModTags: props.showModTags,
-}));
-
-const sharedModItemListeners = {
-  'toggle-expand': (key: string) => emit('toggle-expand', key),
-  'toggle-select': (m: ModGroup, aff: string) => emit('toggle-select', m, aff),
-  'toggle-tier-select': (m: ModGroup, tier: ModTier, idx: number, aff: string) =>
-    emit('toggle-tier-select', m, tier, idx, aff),
-  'add-filter': (m: ModGroup, aff: string) => emit('add-filter', m, aff),
-  'add-tier-filter': (m: ModGroup, tier: ModTier, aff: string) =>
-    emit('add-tier-filter', m, tier, aff),
-  'toggle-tag': (tag: string) => emit('toggle-tag', tag),
-  'toggle-exclude-tag': (tag: string) => emit('toggle-exclude-tag', tag),
-};
+/** 共用的 v-memo 依賴表（僅涵蓋逐列差異 prop；共享查詢／標籤／顯示設定由 ModItem 直接透過 context 訂閱） */
+const modMemoDeps = (mod: ModGroup) => [
+  mod,
+  props.category.affinity,
+  affixList.expandedKeys.value.has(mod.id),
+  affixList.isModSelected(mod.id, props.category.affinity),
+  affixDemoHoveredModId.value === mod.id,
+  affixList.conflictsByModId.value.get(mod.id),
+];
 
 /** 沒有 mods 的欄位為對齊用佔位欄 */
 interface AffixColumn {
@@ -227,7 +61,7 @@ const FULL_WIDTH_MODS_LIST =
  */
 const layoutRows = computed<AffixRow[]>(() => {
   const cat = props.category;
-  const keepAligned = props.generationFilter === 'all';
+  const keepAligned = affixList.generationFilter.value === 'all';
   const prefixColumn = (className: string, listClass: string): AffixColumn => ({
     key: 'prefixes',
     className,
@@ -308,3 +142,104 @@ const layoutRows = computed<AffixRow[]>(() => {
   return rows;
 });
 </script>
+
+<template>
+  <div class="mods-group mb-[var(--pxd-space-md)] [&+&]:pt-[var(--pxd-section-gap)]">
+    <!-- 區塊標題（包含展開收合狀態及 Toggle 功能） -->
+    <div
+      :id="'category_' + category.label"
+      class="group-header group/header flex items-center justify-between rounded-md cursor-pointer select-none transition-colors mb-[var(--pxd-space-sm)] px-[var(--pxd-space-sm)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-section-title)] font-semibold text-foreground hover:bg-accent hover:text-accent-foreground"
+      :class="expanded ? 'bg-muted' : 'bg-transparent'"
+      :aria-expanded="expanded"
+      @click="affixList.toggleCategory(category.label)"
+    >
+      <div class="flex items-center gap-[var(--pxd-space-sm)] min-w-0">
+        <span class="group-title font-semibold text-current min-w-0 truncate">
+          {{ category.label }}
+        </span>
+        <span
+          class="group-count text-[length:var(--pxd-font-caption)] text-muted-foreground group-hover/header:text-accent-foreground shrink-0 select-none"
+        >
+          {{ category.totals.prefixes + category.totals.suffixes + category.totals.all }}
+        </span>
+      </div>
+      <Minus
+        v-if="expanded"
+        class="size-[var(--control-icon-sm,14px)] text-muted-foreground group-hover/header:text-accent-foreground shrink-0"
+      />
+      <Plus
+        v-else
+        class="size-[var(--control-icon-sm,14px)] text-muted-foreground group-hover/header:text-accent-foreground shrink-0"
+      />
+    </div>
+
+    <!-- 展開狀態下顯示內容：前後綴分欄列＋其他世代單欄列，皆由 layoutRows 描述 -->
+    <div v-if="expanded" class="group-content @container mb-[var(--pxd-space-lg)]">
+      <div v-for="row in layoutRows" :key="row.key" :class="row.className">
+        <template v-for="column in row.columns" :key="column.key">
+          <!-- 佔位欄：單側命中時維持左前綴／右後綴的對齊 -->
+          <div v-if="!column.mods" :class="column.className" aria-hidden="true" />
+          <div v-else :class="column.className">
+            <div
+              v-if="column.title"
+              class="column-title text-[length:var(--pxd-font-secondary)] font-medium text-muted-foreground py-[var(--pxd-space-xs)] px-[var(--pxd-space-sm)] mb-[var(--pxd-space-sm)] bg-transparent border-b border-border"
+            >
+              {{ column.title }}
+            </div>
+            <div :class="column.listClass">
+              <template v-for="segment in column.segments" :key="segment.key">
+                <div
+                  v-if="segment.kind === 'cluster'"
+                  data-mutex-cluster
+                  :data-mutex-family="segment.family"
+                  class="mutex-cluster rounded-[var(--radius)] border border-border/80 border-l-2 border-l-status-warning/60 bg-muted/20 overflow-hidden"
+                  :class="column.isFullWidth ? 'col-span-full' : ''"
+                >
+                  <div
+                    class="mutex-cluster-header flex items-center justify-between px-[var(--pxd-space-sm)] py-[2px] text-[length:var(--pxd-font-micro)] text-muted-foreground bg-muted/40 border-b border-border/60 select-none"
+                  >
+                    <span>{{
+                      t('filterPane.mutex.clusterHeader', { count: segment.mods.length })
+                    }}</span>
+                  </div>
+                  <div
+                    :class="
+                      column.isFullWidth
+                        ? 'grid grid-cols-1 @[572px]:grid-cols-2 gap-x-[var(--pxd-space-lg)]'
+                        : ''
+                    "
+                  >
+                    <ModItem
+                      v-for="mod in segment.mods"
+                      :key="mod.id"
+                      v-memo="modMemoDeps(mod)"
+                      class="[&:last-child]:border-b-0"
+                      :mod="mod"
+                      :affinity="category.affinity"
+                      :is-expanded="affixList.expandedKeys.value.has(mod.id)"
+                      :is-selected="affixList.isModSelected(mod.id, category.affinity)"
+                      :demo-highlighted="affixDemoHoveredModId === mod.id"
+                      :mutex-conflict-labels="affixList.conflictsByModId.value.get(mod.id)"
+                    />
+                  </div>
+                </div>
+
+                <ModItem
+                  v-else
+                  v-memo="modMemoDeps(segment.mod)"
+                  class="mb-[2px]"
+                  :mod="segment.mod"
+                  :affinity="category.affinity"
+                  :is-expanded="affixList.expandedKeys.value.has(segment.mod.id)"
+                  :is-selected="affixList.isModSelected(segment.mod.id, category.affinity)"
+                  :demo-highlighted="affixDemoHoveredModId === segment.mod.id"
+                  :mutex-conflict-labels="affixList.conflictsByModId.value.get(segment.mod.id)"
+                />
+              </template>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+  </div>
+</template>

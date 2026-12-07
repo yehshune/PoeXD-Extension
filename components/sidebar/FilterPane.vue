@@ -407,25 +407,6 @@
               :key="cat.label"
               :category="cat"
               :expanded="expandedCategories.has(cat.label)"
-              :generation-filter="generationFilter"
-              :search-query="searchQuery"
-              :expanded-keys="expandedKeys"
-              :item-level-max="itemLevelRange.max"
-              :is-mod-selected="isModSelected"
-              :is-tier-selected="isModTierSelected"
-              :get-tier-number="resolveModTierNumber"
-              :conflicts-by-mod-id="mutexConflicts.conflictsByModId"
-              :selected-tags="selectedTags"
-              :excluded-tags="excludedTags"
-              :show-mod-tags="showAffixModTags"
-              @toggle-category="toggleCategory"
-              @toggle-expand="toggleExpand"
-              @toggle-select="toggleModSelection"
-              @toggle-tier-select="handleToggleTierSelection"
-              @add-filter="(m, aff) => addStatFilter({ ...m, affinities: [aff] })"
-              @add-tier-filter="addTierFilter"
-              @toggle-tag="toggleTagFilter"
-              @toggle-exclude-tag="toggleExcludeTagFilter"
             />
 
             <SidebarFilterEmptyState
@@ -529,16 +510,21 @@
 <script lang="ts">
 import {
   defineComponent,
+  readonly,
   ref,
+  shallowReadonly,
+  shallowRef,
   useTemplateRef,
   onMounted,
   onUnmounted,
   onWatcherCleanup,
   computed,
   watch,
+  type ShallowRef,
 } from 'vue';
 import { filterModGroupsByItemLevel, getTierFilterBounds, isTradeStatId } from './utils';
 import type { ModTier, ModGroup, SelectedModInfo, StatFilterModPayload } from './types';
+import { provideFilterAffixListContext } from './filter-affix-context';
 import AffixActiveTagChips from './AffixActiveTagChips.vue';
 import AffixTagFilterControl from './AffixTagFilterControl.vue';
 import FilterAffixSection from './FilterAffixSection.vue';
@@ -655,47 +641,39 @@ export default defineComponent({
       isTierSelected,
       toggleModSelection,
       toggleTierSelection,
+      removeSelection: removeSingleSelection,
+      selectMods,
+      toggleMaxLimit: toggleModMaxLimit,
       clearAllSelection,
       applyT1ToSelected,
     } = useModSelection();
 
-    const expandedKeys = ref<Set<string>>(new Set());
+    const expandedKeys = shallowRef<Set<string>>(new Set());
     const toggleExpand = (key: string) => {
-      if (expandedKeys.value.has(key)) {
-        expandedKeys.value.delete(key);
+      const next = new Set(expandedKeys.value);
+      if (next.has(key)) {
+        next.delete(key);
       } else {
-        expandedKeys.value.add(key);
+        next.add(key);
       }
+      expandedKeys.value = next;
     };
-
-    const removeSingleSelection = (key: string) => {
-      const newMap = new Map(selectedModsMap.value);
-      newMap.delete(key);
-      selectedModsMap.value = newMap;
+    const expandMod = (key: string) => {
+      if (expandedKeys.value.has(key)) return;
+      const next = new Set(expandedKeys.value);
+      next.add(key);
+      expandedKeys.value = next;
     };
 
     const selectAllCurrent = () => {
-      const newMap = new Map(selectedModsMap.value);
+      const entries: Array<{ mod: ModGroup; affinity: string }> = [];
       groupedAffixes.value.forEach((cat) => {
         const allCurrentMods = [...cat.prefixes, ...cat.suffixes, ...cat.all];
         allCurrentMods.forEach((mod) => {
-          const hasId = Boolean(mod.officialId || (mod.ids && mod.ids.length > 0));
-          if (!hasId) return; // 略過無官方 ID 的詞綴，不加入待套用清單
-          const key = `${mod.id}_${cat.affinity}`;
-          if (!newMap.has(key)) {
-            newMap.set(key, {
-              id: mod.id,
-              officialId: mod.officialId,
-              ids: mod.ids,
-              key: mod.key,
-              displayKey: mod.displayKey,
-              displayTemplate: mod.displayTemplate,
-              affinities: [cat.affinity],
-            });
-          }
+          entries.push({ mod, affinity: cat.affinity });
         });
       });
-      selectedModsMap.value = newMap;
+      selectMods(entries);
     };
 
     const handleApplyT1ToSelected = () => {
@@ -930,6 +908,8 @@ export default defineComponent({
       filteredModTotalCount,
       canSelectAllFiltered,
       expandedCategories,
+      expandCategory,
+      clearExpandedCategories,
       toggleCategory,
       hasAnyExpandedCategory,
       toggleAllCategories,
@@ -955,8 +935,8 @@ export default defineComponent({
       handleScroll,
     } = useFilterNavigation({
       groupedAffixes,
-      expandedCategories,
-      expandedKeys,
+      expandCategory,
+      expandMod,
       getCategoryLabel,
       revealMod,
     });
@@ -1598,30 +1578,14 @@ export default defineComponent({
     watch(
       selectedType,
       () => {
-        if (!affixDemoMode.value) selectedModsMap.value = new Map();
-        expandedCategories.value.clear();
+        if (!affixDemoMode.value) clearAllSelection();
+        clearExpandedCategories();
       },
       { flush: 'sync' },
     );
 
     const toggleMaxLimit = (key: string) => {
-      const newMap = new Map(selectedModsMap.value);
-      const info = newMap.get(key);
-      if (!info) return;
-      const modObj = currentTypeGroups.value.find((m) => m.id === info.id);
-      const tier =
-        info.selectedTierIndex !== undefined ? modObj?.tiers?.[info.selectedTierIndex] : undefined;
-      // 負值階級（市集填 -18）的「至少此階」在最大值，上限改在最小值
-      const capField = tier?.tradeNegated ? 'mins' : 'maxs';
-      if (info[capField]) {
-        newMap.set(key, { ...info, [capField]: undefined });
-      } else if (modObj && tier) {
-        const { cap } = getTierFilterBounds(modObj.key, tier);
-        newMap.set(key, { ...info, [capField]: cap });
-      } else {
-        newMap.set(key, { ...info });
-      }
-      selectedModsMap.value = newMap;
+      toggleModMaxLimit(key, currentTypeGroups.value);
     };
 
     expose({
@@ -1717,6 +1681,33 @@ export default defineComponent({
     const preventIfAffixDemo = (event: Event) => {
       if (affixDemoMode.value) event.preventDefault();
     };
+
+    const itemLevelMaxValue = computed(() => itemLevelRange.value.max);
+    const conflictsByModId = computed(() => mutexConflicts.value.conflictsByModId);
+    const selectedTagSet = computed<ReadonlySet<string>>(() => new Set(selectedTags.value));
+    const excludedTagSet = computed<ReadonlySet<string>>(() => new Set(excludedTags.value));
+
+    provideFilterAffixListContext({
+      generationFilter: readonly(generationFilter),
+      searchQuery: readonly(searchQuery),
+      expandedKeys: shallowReadonly(expandedKeys) as Readonly<ShallowRef<ReadonlySet<string>>>,
+      itemLevelMax: itemLevelMaxValue,
+      conflictsByModId,
+      selectedTagSet,
+      excludedTagSet,
+      showModTags: readonly(showAffixModTags),
+      isModSelected,
+      isTierSelected: isModTierSelected,
+      getTierNumber: resolveModTierNumber,
+      toggleCategory,
+      toggleExpand,
+      toggleSelect: toggleModSelection,
+      toggleTierSelect: handleToggleTierSelection,
+      addFilter: (m, aff) => addStatFilter({ ...m, affinities: [aff] }),
+      addTierFilter,
+      toggleTag: toggleTagFilter,
+      toggleExcludeTag: toggleExcludeTagFilter,
+    });
 
     return {
       t,

@@ -1,9 +1,9 @@
-import { ref } from 'vue';
+import { shallowReadonly, shallowRef, type ShallowRef } from 'vue';
 import { getTierFilterBounds } from '../utils';
 import type { ModGroup, ModTier, SelectedModInfo } from '../types';
 
 export function useModSelection() {
-  const selectedModsMap = ref<Map<string, SelectedModInfo>>(new Map());
+  const selectedModsMap = shallowRef<Map<string, SelectedModInfo>>(new Map());
 
   const isModSelected = (modId: string, affinity: string) => {
     return selectedModsMap.value.has(`${modId}_${affinity}`);
@@ -64,7 +64,58 @@ export function useModSelection() {
     selectedModsMap.value = newMap;
   };
 
+  const removeSelection = (key: string) => {
+    if (!selectedModsMap.value.has(key)) return;
+    const newMap = new Map(selectedModsMap.value);
+    newMap.delete(key);
+    selectedModsMap.value = newMap;
+  };
+
+  const selectMods = (entries: ReadonlyArray<{ mod: ModGroup; affinity: string }>) => {
+    const newMap = new Map(selectedModsMap.value);
+    let changed = false;
+    for (const { mod, affinity } of entries) {
+      const hasId = Boolean(mod.officialId || (mod.ids && mod.ids.length > 0));
+      if (!hasId) continue;
+      const key = `${mod.id}_${affinity}`;
+      if (!newMap.has(key)) {
+        newMap.set(key, {
+          id: mod.id,
+          officialId: mod.officialId,
+          ids: mod.ids,
+          key: mod.key,
+          displayKey: mod.displayKey,
+          displayTemplate: mod.displayTemplate,
+          affinities: [affinity],
+        });
+        changed = true;
+      }
+    }
+    if (changed) selectedModsMap.value = newMap;
+  };
+
+  const toggleMaxLimit = (key: string, currentTypeGroups: readonly ModGroup[]) => {
+    const info = selectedModsMap.value.get(key);
+    if (!info) return;
+    const newMap = new Map(selectedModsMap.value);
+    const modObj = currentTypeGroups.find((m) => m.id === info.id);
+    const tier =
+      info.selectedTierIndex !== undefined ? modObj?.tiers?.[info.selectedTierIndex] : undefined;
+    // 負值階級（市集填 -18）的「至少此階」在最大值，上限改在最小值
+    const capField = tier?.tradeNegated ? 'mins' : 'maxs';
+    if (info[capField]) {
+      newMap.set(key, { ...info, [capField]: undefined });
+    } else if (modObj && tier) {
+      const { cap } = getTierFilterBounds(modObj.key, tier);
+      newMap.set(key, { ...info, [capField]: cap });
+    } else {
+      newMap.set(key, { ...info });
+    }
+    selectedModsMap.value = newMap;
+  };
+
   const clearAllSelection = () => {
+    if (selectedModsMap.value.size === 0) return;
     selectedModsMap.value = new Map();
   };
 
@@ -102,11 +153,16 @@ export function useModSelection() {
   };
 
   return {
-    selectedModsMap,
+    selectedModsMap: shallowReadonly(selectedModsMap) as Readonly<
+      ShallowRef<ReadonlyMap<string, SelectedModInfo>>
+    >,
     isModSelected,
     isTierSelected,
     toggleModSelection,
     toggleTierSelection,
+    removeSelection,
+    selectMods,
+    toggleMaxLimit,
     clearAllSelection,
     applyT1ToSelected,
   };

@@ -77,6 +77,9 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   const isLiveMode = shallowRef(getTradePageMode() === 'live');
 
   const sortMode = shallowRef<BoardSortMode>('official');
+  function setSortMode(mode: BoardSortMode): void {
+    sortMode.value = mode;
+  }
   const instantOnly = computed({
     get: () => filterState.value.instantOnly,
     set: (value: boolean) => runtime.filters.setInstantOnly(value, 'sidebar'),
@@ -485,7 +488,8 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     isLiveMode: readonly(isLiveMode),
     isSellerMode,
     sellerThreshold,
-    sortMode,
+    sortMode: readonly(sortMode),
+    setSortMode,
     sortModes,
     instantOnly,
     hideSold,

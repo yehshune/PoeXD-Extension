@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, provide, ref, shallowRef, type App } from 'vue';
 import { useBoardSelection } from '@/components/sidebar/result-board/useBoardSelection';
 import ResultBoardSellerRow from '@/components/sidebar/result-board/ResultBoardSellerRow.vue';
+import { provideResultBoardContext } from '@/components/sidebar/result-board/result-board-context';
 import { useLiveSearchGroups } from '@/components/sidebar/live-search/useLiveSearchGroups';
 import LiveSearchGroupSection from '@/components/sidebar/live-search/LiveSearchGroupSection.vue';
+import { provideLiveSearchConnectionsContext } from '@/components/sidebar/live-search/live-search-connections-context';
 import { useBookmarkPickerState } from '@/components/sidebar/live-search/useBookmarkPickerState';
 import { createBookmarkWorkspace } from '@/components/sidebar/bookmark-workspace';
 import { createFakeBookmarkWorkspaceHost } from '@/components/sidebar/bookmark-workspace/fake-host';
@@ -164,22 +166,37 @@ describe('Issue #65: Sidebar list ViewModel and row prop stability', () => {
     const sellerB = projected.sellers.find((s) => s.account === 'SellerB')!;
     const stashRegexSpy = vi.fn(selection.stashRegexForEntries);
     const app: App = createApp({
-      render: () =>
-        h('ul', [
-          h(ResultBoardSellerRow, {
-            seller: sellerB,
-            currencies: {},
-            marks: selection.sellerMarksByAccount.value.get('SellerB') ?? {},
-            pickedEntries: selection.sellerPickStateByAccount.value.get('SellerB')!.pickedEntries,
-            pickedTotal: selection.sellerPickStateByAccount.value.get('SellerB')!.pickedTotal,
-            stashRegexFor: stashRegexSpy,
-            isPicked: selection.isPicked,
-            travelStates: {},
-            isExpanded: () => false,
-            expanded: true,
-            cardSnapshot: () => undefined,
-          }),
-        ]),
+      setup() {
+        provideResultBoardContext({
+          rates,
+          currencies: shallowRef({}),
+          isExpanded: () => false,
+          cardSnapshot: () => undefined,
+          stashRegexForEntries: stashRegexSpy,
+          hideSeller: () => {},
+          travelSeller: () => {},
+          travelEntries: () => {},
+          togglePicked: selection.togglePicked,
+          toggleGroupPicked: selection.toggleGroupPicked,
+          toggleExpanded: () => {},
+          locate: () => {},
+          travel: () => {},
+          pin: () => {},
+          focusSeller: () => {},
+          openSimilar: () => {},
+        });
+        return () =>
+          h('ul', [
+            h(ResultBoardSellerRow, {
+              seller: sellerB,
+              marks: selection.sellerMarksByAccount.value.get('SellerB') ?? {},
+              pickedEntries: selection.sellerPickStateByAccount.value.get('SellerB')!.pickedEntries,
+              pickedTotal: selection.sellerPickStateByAccount.value.get('SellerB')!.pickedTotal,
+              travelStates: {},
+              expanded: true,
+            }),
+          ]);
+      },
     });
     app.mount(container);
     cleanups.push(() => {
@@ -273,24 +290,53 @@ describe('Issue #65: Sidebar list ViewModel and row prop stability', () => {
     const activeEntityKey = shallowRef<string | null>(null);
     const activePreviewData = shallowRef<any>(null);
     const app = createApp({
-      render: () =>
-        h(TooltipProvider, {}, () =>
-          h(LiveSearchGroupSection, {
-            group: group1,
-            stats: groups.getGroupStats('g1'),
-            isCollapsed: false,
-            hasEnableableSources: true,
-            hasStoppedSources: true,
-            isBatchRunning: false,
-            isGroupMenuOpen: false,
-            activeItemMenuId: null,
-            tooltipSide: 'right',
-            activeEntityKey: activeEntityKey.value,
-            activePreviewData: activePreviewData.value,
-            isItemResultFilterable: () => false,
-            isItemResultFilterTarget: () => false,
-          }),
-        ),
+      setup() {
+        const noopMenuBindings = {
+          onPointerdownCapture: () => {},
+          onClickCapture: () => {},
+          onClick: () => {},
+        };
+        provideLiveSearchConnectionsContext({
+          isBatchRunning: shallowRef(false),
+          tooltipSide: shallowRef<'left' | 'right'>('right'),
+          boundaryAnchor: shallowRef<HTMLElement | null>(null),
+          activeEntityKey,
+          activePreviewData,
+          activeGroupMenuId: shallowRef<string | null>(null),
+          activeItemMenuId: shallowRef<string | null>(null),
+          isGroupCollapsed: () => false,
+          toggleGroupCollapse: () => {},
+          openAddConnection: () => {},
+          batchEnableGroup: () => {},
+          batchStopGroup: () => {},
+          clearPreviousConnections: () => {},
+          clearStoppedSessionConnections: () => {},
+          setGroupMenuOpen: () => {},
+          getGroupMenuTriggerBindings: () => noopMenuBindings,
+          setItemMenuOpen: () => {},
+          getItemMenuTriggerBindings: () => noopMenuBindings,
+          isItemResultFilterable: () => false,
+          isItemResultFilterTarget: () => false,
+          getItemResultCount: () => 0,
+          startConnectionDrag: () => {},
+          endConnectionDrag: () => {},
+          setPreviewOpen: () => {},
+          toggleResultFilter: () => {},
+          enableSource: () => {},
+          stopSource: () => {},
+          retrySource: () => {},
+          openSourceNewTab: () => {},
+          toggleMuteSource: () => {},
+          removeSource: () => {},
+        });
+        return () =>
+          h(TooltipProvider, {}, () =>
+            h(LiveSearchGroupSection, {
+              group: group1,
+              stats: groups.getGroupStats('g1'),
+            }),
+          );
+      },
     });
     app.mount(container);
     cleanups.push(() => {
@@ -483,7 +529,6 @@ describe('Issue #65: Sidebar list ViewModel and row prop stability', () => {
           menus: workspace.menus,
           actions: { ...workspace.actions, getResultImagesForBookmark: coverSpy },
           preview: workspace.preview,
-          refresh: workspace.refresh,
         });
         return () => h(BookmarkRow, { bookmark });
       },

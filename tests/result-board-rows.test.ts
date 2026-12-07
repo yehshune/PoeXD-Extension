@@ -1,11 +1,37 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, h, nextTick, ref, type App } from 'vue';
+import { createApp, h, nextTick, ref, shallowRef, type App } from 'vue';
 import ResultBoardItemRow from '@/components/sidebar/result-board/ResultBoardItemRow.vue';
 import ResultBoardSellerRow from '@/components/sidebar/result-board/ResultBoardSellerRow.vue';
+import {
+  provideResultBoardContext,
+  type ResultBoardContext,
+} from '@/components/sidebar/result-board/result-board-context';
 import { toBoardEntry } from '@/utils/result-board/board-entry';
 import { projectBoardView } from '@/utils/result-board/board-projection';
 import { rawResult } from './helpers/result-board-fixtures';
+
+function provideStubBoardContext(overrides: Partial<ResultBoardContext> = {}): ResultBoardContext {
+  return provideResultBoardContext({
+    rates: shallowRef(undefined),
+    currencies: shallowRef({}),
+    isExpanded: () => false,
+    cardSnapshot: () => undefined,
+    stashRegexForEntries: () => ({ parts: [], ambiguousIds: [], unpricedIds: [], tooLongIds: [] }),
+    hideSeller: () => {},
+    travelSeller: () => {},
+    travelEntries: () => {},
+    togglePicked: () => {},
+    toggleGroupPicked: () => {},
+    toggleExpanded: () => {},
+    locate: () => {},
+    travel: () => {},
+    pin: () => {},
+    focusSeller: () => {},
+    openSimilar: () => {},
+    ...overrides,
+  });
+}
 
 function makeEntry(id: string) {
   return toBoardEntry(
@@ -104,15 +130,16 @@ describe('ResultBoardItemRow & ResultBoardSellerRow (#61)', () => {
     const entry = makeEntry('offscreen-1');
 
     app = createApp({
-      render: () =>
-        h('ul', [
-          h(ResultBoardItemRow, {
-            entry,
-            expanded: true,
-            currencies: {},
-            cardSnapshot,
-          }),
-        ]),
+      setup() {
+        provideStubBoardContext({ cardSnapshot });
+        return () =>
+          h('ul', [
+            h(ResultBoardItemRow, {
+              entry,
+              expanded: true,
+            }),
+          ]);
+      },
     });
     app.mount(container);
     await nextTick();
@@ -136,19 +163,17 @@ describe('ResultBoardItemRow & ResultBoardSellerRow (#61)', () => {
   it('uncontrolled ResultBoardSellerRow expands and collapses cleanly without expanded prop', async () => {
     const seller = makeSeller();
     app = createApp({
-      render: () =>
-        h(ResultBoardSellerRow, {
-          seller,
-          currencies: {},
-          marks: {},
-          pickedEntries: [],
-          pickedTotal: seller.total,
-          stashRegexFor: () => ({ parts: [], ambiguousIds: [], unpricedIds: [], tooLongIds: [] }),
-          isPicked: () => false,
-          travelStates: {},
-          isExpanded: () => false,
-          cardSnapshot: () => undefined,
-        }),
+      setup() {
+        provideStubBoardContext();
+        return () =>
+          h(ResultBoardSellerRow, {
+            seller,
+            marks: {},
+            pickedEntries: [],
+            pickedTotal: seller.total,
+            travelStates: {},
+          });
+      },
     });
     app.mount(container);
     await nextTick();
@@ -175,21 +200,19 @@ describe('ResultBoardItemRow & ResultBoardSellerRow (#61)', () => {
     });
 
     app = createApp({
-      render: () =>
-        h(ResultBoardSellerRow, {
-          seller,
-          currencies: {},
-          marks: {},
-          pickedEntries: [],
-          pickedTotal: seller.total,
-          stashRegexFor: () => ({ parts: [], ambiguousIds: [], unpricedIds: [], tooLongIds: [] }),
-          isPicked: () => false,
-          travelStates: {},
-          isExpanded: () => false,
-          cardSnapshot: () => undefined,
-          expanded: expanded.value,
-          'onUpdate:expanded': onUpdateExpanded,
-        }),
+      setup() {
+        provideStubBoardContext();
+        return () =>
+          h(ResultBoardSellerRow, {
+            seller,
+            marks: {},
+            pickedEntries: [],
+            pickedTotal: seller.total,
+            travelStates: {},
+            expanded: expanded.value,
+            'onUpdate:expanded': onUpdateExpanded,
+          });
+      },
     });
     app.mount(container);
     await nextTick();

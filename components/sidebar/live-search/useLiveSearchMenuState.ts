@@ -1,9 +1,10 @@
-import { onUnmounted, ref } from 'vue';
+import { getCurrentScope, onScopeDispose, readonly, shallowRef } from 'vue';
+import type { LiveSearchMenuTriggerBindings } from './live-search-connections-context';
 
 export function useLiveSearchMenuState() {
-  const isFilteredBatchMenuOpen = ref(false);
-  const activeGroupMenuId = ref<string | null>(null);
-  const activeItemMenuId = ref<string | null>(null);
+  const isFilteredBatchMenuOpen = shallowRef(false);
+  const activeGroupMenuId = shallowRef<string | null>(null);
+  const activeItemMenuId = shallowRef<string | null>(null);
 
   let ignoreNextMenuClick = false;
   let menuClickResetTimer: ReturnType<typeof setTimeout> | null = null;
@@ -149,24 +150,46 @@ export function useLiveSearchMenuState() {
     }
   }
 
-  onUnmounted(() => {
-    clearMenuClickTimer();
-  });
+  function getGroupMenuTriggerBindings(groupId: string): LiveSearchMenuTriggerBindings {
+    return {
+      onPointerdownCapture: (event) => handleGroupTriggerPointerDown(groupId, event),
+      onClickCapture: handleMenuTriggerClickCapture,
+      onClick: (event) => {
+        event.stopPropagation();
+        handleGroupTriggerClick(groupId);
+      },
+    };
+  }
+
+  function getItemMenuTriggerBindings(itemId: string): LiveSearchMenuTriggerBindings {
+    return {
+      onPointerdownCapture: (event) => handleItemTriggerPointerDown(itemId, event),
+      onClickCapture: handleMenuTriggerClickCapture,
+      onClick: (event) => {
+        event.stopPropagation();
+        handleItemTriggerClick(itemId);
+      },
+    };
+  }
+
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      clearMenuClickTimer();
+    });
+  }
 
   return {
-    isFilteredBatchMenuOpen,
-    activeGroupMenuId,
-    activeItemMenuId,
+    isFilteredBatchMenuOpen: readonly(isFilteredBatchMenuOpen),
+    activeGroupMenuId: readonly(activeGroupMenuId),
+    activeItemMenuId: readonly(activeItemMenuId),
     closeAllMenus,
     handleMenuTriggerClickCapture,
     setFilteredBatchMenuOpen,
     handleFilteredTriggerPointerDown,
     handleFilteredTriggerClick,
     setGroupMenuOpen,
-    handleGroupTriggerPointerDown,
-    handleGroupTriggerClick,
+    getGroupMenuTriggerBindings,
     setItemMenuOpen,
-    handleItemTriggerPointerDown,
-    handleItemTriggerClick,
+    getItemMenuTriggerBindings,
   };
 }

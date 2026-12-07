@@ -94,6 +94,12 @@ const {
   skillSections,
   drafts,
   activeSkillIndex,
+  activeSkill,
+  activeDraft,
+  families,
+  supportRange,
+  pickedCount,
+  hints,
   resultGroups,
   canApply,
 } = picker;
@@ -363,7 +369,21 @@ async function submit() {
             </div>
           </section>
 
-          <MercenarySupportPanel v-if="isMercenaryKind" :picker="picker" />
+          <MercenarySupportPanel
+            v-if="isMercenaryKind"
+            :active-skill="activeSkill"
+            :active-draft="activeDraft"
+            :families="families"
+            :picked-count="pickedCount"
+            :max-links="supportRange[1]"
+            :hints="hints"
+            @select-all-families="picker.selectAllFamilies"
+            @apply-max-links-t3="picker.applyMaxLinksT3"
+            @set-all-tiers="picker.setAllTiers"
+            @toggle-family="picker.toggleFamily"
+            @set-family-tier="picker.setFamilyTier"
+            @set-min-supports="picker.setMinSupports"
+          />
           <section
             v-else
             class="flex min-h-0 flex-col gap-[var(--pxd-space-md)]"

@@ -11,45 +11,68 @@ import {
 } from '@/components/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { t } from '@/utils/i18n';
+import type { MercenarySkill } from '@/utils/mercenary-data';
 import {
   familyTiers,
   MERCENARY_TIERS,
   type MercenarySelectionHint,
+  type MercenarySupportFamily,
   type MercenaryTier,
 } from '@/utils/mercenary-query';
-import type { MercenaryPicker } from './useMercenaryPicker';
+import type { MercenarySkillDraft } from './useMercenaryPicker';
 
-const props = defineProps<{ picker: MercenaryPicker }>();
+const {
+  activeSkill,
+  activeDraft: draft,
+  families,
+  pickedCount,
+  maxLinks,
+  hints,
+} = defineProps<{
+  activeSkill: MercenarySkill | null;
+  activeDraft: MercenarySkillDraft | null;
+  families: readonly MercenarySupportFamily[];
+  pickedCount: number;
+  maxLinks: number;
+  hints: readonly MercenarySelectionHint[];
+}>();
 
-const activeSkill = computed(() => props.picker.activeSkill.value);
-const draft = computed(() => props.picker.activeDraft.value);
-const families = computed(() => props.picker.families.value);
-const pickedCount = computed(() => props.picker.pickedCount.value);
-const maxLinks = computed(() => props.picker.supportRange.value[1]);
-const hints = computed(() => props.picker.hints.value);
+const emit = defineEmits<{
+  'select-all-families': [checked: boolean];
+  'apply-max-links-t3': [];
+  'set-all-tiers': [tier: MercenaryTier];
+  'toggle-family': [key: string, checked: boolean];
+  'set-family-tier': [key: string, tier: MercenaryTier];
+  'set-min-supports': [count: number];
+}>();
 
 const allChecked = computed(() =>
-  families.value.length > 0 && pickedCount.value === families.value.length
+  families.length > 0 && pickedCount === families.length
     ? true
-    : pickedCount.value > 0
+    : pickedCount > 0
       ? 'indeterminate'
       : false,
 );
-const minOptions = computed(() => Array.from({ length: pickedCount.value + 1 }, (_, i) => i));
+const minOptions = computed(() => Array.from({ length: pickedCount + 1 }, (_, i) => i));
 
 const toTier = (value: unknown): MercenaryTier | null => {
   const tier = Number(value);
   return tier === 1 || tier === 2 || tier === 3 ? tier : null;
 };
 
+function onAllTiersChange(value: unknown) {
+  const tier = toTier(value);
+  if (tier) emit('set-all-tiers', tier);
+}
+
 function onTierChange(key: string, value: unknown) {
   const tier = toTier(value);
-  if (tier) props.picker.setFamilyTier(key, tier);
+  if (tier) emit('set-family-tier', key, tier);
 }
 
 function onMinChange(value: unknown) {
   const count = Number(value);
-  if (Number.isInteger(count)) props.picker.setMinSupports(count);
+  if (Number.isInteger(count)) emit('set-min-supports', count);
 }
 
 function hintText(hint: MercenarySelectionHint): string {
@@ -93,7 +116,7 @@ function hintText(hint: MercenarySelectionHint): string {
           <Checkbox
             :model-value="allChecked"
             data-test="mercenary-select-all"
-            @update:model-value="picker.selectAllFamilies($event === true)"
+            @update:model-value="emit('select-all-families', $event === true)"
           />
           <span class="min-w-0 truncate">
             {{
@@ -112,7 +135,7 @@ function hintText(hint: MercenarySelectionHint): string {
           size="sm"
           data-test="mercenary-max-links-t3"
           :title="t('mercenaryPicker.maxLinksT3Title')"
-          @click="picker.applyMaxLinksT3()"
+          @click="emit('apply-max-links-t3')"
         >
           {{ t('mercenaryPicker.maxLinksT3') }}
         </Button>
@@ -129,7 +152,7 @@ function hintText(hint: MercenarySelectionHint): string {
           size="sm"
           :model-value="''"
           data-test="mercenary-set-all-tiers"
-          @update:model-value="(v) => toTier(v) && picker.setAllTiers(toTier(v)!)"
+          @update:model-value="onAllTiersChange"
         >
           <ToggleGroupItem v-for="tier in MERCENARY_TIERS" :key="tier" :value="String(tier)">
             {{ t('mercenaryPicker.tierAtLeast', { tier }) }}
@@ -150,7 +173,7 @@ function hintText(hint: MercenarySelectionHint): string {
           <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-[var(--pxd-space-sm)]">
             <Checkbox
               :model-value="family.key in draft.picks"
-              @update:model-value="picker.toggleFamily(family.key, $event === true)"
+              @update:model-value="emit('toggle-family', family.key, $event === true)"
             />
             <span class="min-w-0 truncate text-[length:var(--pxd-font-body)] leading-[1.25]">
               {{ family.name }}

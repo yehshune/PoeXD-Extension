@@ -1,4 +1,13 @@
-import { computed, nextTick, onScopeDispose, shallowRef, watch, type Ref } from 'vue';
+import {
+  computed,
+  nextTick,
+  onScopeDispose,
+  shallowRef,
+  toRef,
+  toValue,
+  watch,
+  type MaybeRefOrGetter,
+} from 'vue';
 import type { CategoryGroup } from '../types';
 import { snapSliceCountToClusterBoundary } from '@/utils/mod-mutex';
 
@@ -14,8 +23,8 @@ export interface RenderedCategoryGroup extends CategoryGroup {
 }
 
 export interface UseProgressiveAffixRenderOptions {
-  categories: Ref<CategoryGroup[]>;
-  expandedCategories: Ref<Set<string>>;
+  categories: MaybeRefOrGetter<readonly CategoryGroup[]>;
+  expandedCategories: MaybeRefOrGetter<ReadonlySet<string>>;
   /** 大類清單換掉（切換類別、搜尋）後第一個 frame 最多渲染幾筆 */
   initialCount?: number;
   /** 第一批補畫的筆數；之後依實際渲染耗時調整 */
@@ -116,14 +125,17 @@ export function useProgressiveAffixRender({
   stepCount = DEFAULT_STEP_COUNT,
   frameBudgetMs = DEFAULT_FRAME_BUDGET_MS,
 }: UseProgressiveAffixRenderOptions) {
+  const categoriesRef = toRef(categories);
+  const expandedCategoriesRef = toRef(expandedCategories);
   /** 已確定的各大類預算；尚未排入的大類從 initialCount 的共用額度分配 */
   const budgets = shallowRef(new Map<string, number>());
 
   const effectiveBudgets = computed(() => {
     const result = new Map<string, number>();
     let pool = initialCount;
-    for (const cat of categories.value) {
-      if (!expandedCategories.value.has(cat.label)) continue;
+    const expanded = toValue(expandedCategoriesRef);
+    for (const cat of toValue(categoriesRef)) {
+      if (!expanded.has(cat.label)) continue;
       const total = totalOf(cat);
       let budget = budgets.value.get(cat.label);
       if (budget === undefined) {
@@ -136,7 +148,7 @@ export function useProgressiveAffixRender({
   });
 
   const renderedCategories = computed<RenderedCategoryGroup[]>(() =>
-    categories.value.map((cat) => {
+    toValue(categoriesRef).map((cat) => {
       const budget = effectiveBudgets.value.get(cat.label);
       return budget === undefined
         ? { ...cat, totals: totalsOf(cat) }
@@ -145,7 +157,7 @@ export function useProgressiveAffixRender({
   );
 
   const findIncomplete = () =>
-    categories.value.find((cat) => {
+    toValue(categoriesRef).find((cat) => {
       const budget = effectiveBudgets.value.get(cat.label);
       return budget !== undefined && budget < totalOf(cat);
     });
@@ -192,13 +204,13 @@ export function useProgressiveAffixRender({
   );
 
   // 換了一份大類清單（切換類別、搜尋、篩選）就重新從頭分批
-  watch(categories, () => {
+  watch(categoriesRef, () => {
     budgets.value = new Map();
   });
 
   // 收合的大類釋放預算，之後重新展開時同樣分批渲染
   watch(
-    () => [...expandedCategories.value],
+    () => [...toValue(expandedCategoriesRef)],
     (labels) => {
       const expanded = new Set(labels);
       if ([...budgets.value.keys()].every((label) => expanded.has(label))) return;
@@ -208,7 +220,7 @@ export function useProgressiveAffixRender({
 
   /** 捲動到某個詞綴前，確保它已渲染 */
   const revealMod = (label: string, modId: string) => {
-    const cat = categories.value.find((c) => c.label === label);
+    const cat = toValue(categoriesRef).find((c) => c.label === label);
     if (!cat) return;
     const needed = budgetToReveal(cat, modId);
     const current = effectiveBudgets.value.get(label) ?? 0;

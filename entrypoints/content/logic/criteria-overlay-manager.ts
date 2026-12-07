@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue';
+import { readonly, shallowReadonly, shallowRef, type Ref } from 'vue';
 import { requestMainWorld, type RpcDiagnostics } from '@/utils/cross-world-rpc';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import {
@@ -105,8 +105,9 @@ export interface CriteriaOverlayManagerDeps {
 }
 
 export interface TemplateSaveDialogState {
-  open: Ref<boolean>;
-  parts: Ref<CriteriaOverlayPartLabel[]>;
+  readonly open: Readonly<Ref<boolean>>;
+  readonly parts: Readonly<Ref<readonly CriteriaOverlayPartLabel[]>>;
+  setOpen(open: boolean): void;
 }
 
 /**
@@ -115,11 +116,11 @@ export interface TemplateSaveDialogState {
  * 因此「復原上次套用」不論從哪裡疊加都一致。
  */
 export interface CriteriaOverlayManager {
-  version: PoeVersion;
-  templates: Ref<StatGroupTemplate[]>;
-  canUndo: Ref<boolean>;
-  busy: Ref<boolean>;
-  saveDialog: TemplateSaveDialogState;
+  readonly version: PoeVersion;
+  readonly templates: Readonly<Ref<readonly StatGroupTemplate[]>>;
+  readonly canUndo: Readonly<Ref<boolean>>;
+  readonly busy: Readonly<Ref<boolean>>;
+  readonly saveDialog: TemplateSaveDialogState;
   start(): Promise<void>;
   /** 疊加條件；成功套用時回傳 true（失敗已通知使用者）。 */
   overlay(criteria: OverlayCriteria, sourceName: string): Promise<boolean>;
@@ -371,11 +372,20 @@ export function createCriteriaOverlayManager(
   const confirm = deps.confirm ?? defaultConfirm;
   const loadDictionaries = deps.loadDictionaries ?? loadTradeDictionaries;
 
-  const templates = ref<StatGroupTemplate[]>([]);
-  const canUndo = ref(false);
-  const busy = ref(false);
-  const saveDialog: TemplateSaveDialogState = { open: ref(false), parts: ref([]) };
+  const templates = shallowRef<StatGroupTemplate[]>([]);
+  const canUndo = shallowRef(false);
+  const busy = shallowRef(false);
+  const saveDialogOpen = shallowRef(false);
+  const saveDialogParts = shallowRef<CriteriaOverlayPartLabel[]>([]);
   let captured: OverlayCriteria | null = null;
+  const saveDialog: TemplateSaveDialogState = {
+    open: readonly(saveDialogOpen),
+    parts: shallowReadonly(saveDialogParts),
+    setOpen(open: boolean) {
+      saveDialogOpen.value = open;
+      if (!open) captured = null;
+    },
+  };
   let pendingUndo: { ops: CriteriaOverlayOp[]; fingerprint: string } | null = null;
   let starting: Promise<void> | null = null;
 
@@ -440,9 +450,9 @@ export function createCriteriaOverlayManager(
 
   return {
     version,
-    templates,
-    canUndo,
-    busy,
+    templates: shallowReadonly(templates),
+    canUndo: readonly(canUndo),
+    busy: readonly(busy),
     saveDialog,
     start,
     overlay,
@@ -503,8 +513,8 @@ export function createCriteriaOverlayManager(
         }
         await loadDictionaries(version);
         captured = { statGroups: criteria.statGroups, fields: [], sectionDisabled: {} };
-        saveDialog.parts.value = labelCriteriaOverlayParts(captured, version);
-        saveDialog.open.value = true;
+        saveDialogParts.value = labelCriteriaOverlayParts(captured, version);
+        saveDialogOpen.value = true;
       }),
 
     saveTemplate: (payload) =>
@@ -512,7 +522,7 @@ export function createCriteriaOverlayManager(
         if (!captured) return;
         const picked = pickCriteriaOverlayParts(captured, new Set(payload.keys));
         templates.value = await store.add(payload.name, picked.statGroups);
-        saveDialog.open.value = false;
+        saveDialogOpen.value = false;
         captured = null;
         notify(t('statGroupTemplate.toast.saved', { name: payload.name }), 'success');
       }),

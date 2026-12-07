@@ -91,22 +91,22 @@ describe('Business Layer Migration Phase 2B — BookmarkPane Group / Bookmark Ro
 
     it('uses Input size="sm" for Group Rename without manual geometry or focus-visible:ring-0', () => {
       expect(bookmarkFolderNodeSource).toMatch(
-        /<Input[^>]*v-model="editing\.editingGroupName\.value"[^>]*size="sm"[^>]*class="w-full min-w-0"/,
+        /<Input[^>]*:model-value="editing\.editingGroupName\.value"[^>]*size="sm"[^>]*class="w-full min-w-0"/,
       );
       expect(bookmarkFolderNodeSource).not.toMatch(
-        /v-model="editing\.editingGroupName\.value"[^>]*h-\[calc/,
+        /:model-value="editing\.editingGroupName\.value"[^>]*h-\[calc/,
       );
       expect(bookmarkFolderNodeSource).not.toMatch(
-        /v-model="editing\.editingGroupName\.value"[^>]*px-1\.5/,
+        /:model-value="editing\.editingGroupName\.value"[^>]*px-1\.5/,
       );
       expect(bookmarkFolderNodeSource).not.toMatch(
-        /v-model="editing\.editingGroupName\.value"[^>]*py-0\.5/,
+        /:model-value="editing\.editingGroupName\.value"[^>]*py-0\.5/,
       );
       expect(bookmarkFolderNodeSource).not.toMatch(
-        /v-model="editing\.editingGroupName\.value"[^>]*rounded-none/,
+        /:model-value="editing\.editingGroupName\.value"[^>]*rounded-none/,
       );
       expect(bookmarkFolderNodeSource).not.toMatch(
-        /v-model="editing\.editingGroupName\.value"[^>]*focus-visible:ring-0/,
+        /:model-value="editing\.editingGroupName\.value"[^>]*focus-visible:ring-0/,
       );
     });
 
@@ -138,16 +138,16 @@ describe('Business Layer Migration Phase 2B — BookmarkPane Group / Bookmark Ro
   describe('2. Static Source Contracts: Bookmark Row Items & Actions', () => {
     it('uses Input size="sm" for Bookmark Rename with full-width w-full min-w-0 without manual height, density, or focus-visible:ring-0', () => {
       expect(bookmarkFolderNodeSource).toMatch(
-        /<Input[^>]*v-model="editing\.editingBookmarkName\.value"[^>]*size="sm"[^>]*class="w-full min-w-0"/,
+        /<Input[^>]*:model-value="editing\.editingBookmarkName\.value"[^>]*size="sm"[^>]*class="w-full min-w-0"/,
       );
       expect(bookmarkFolderNodeSource).not.toMatch(
-        /v-model="editing\.editingBookmarkName\.value"[^>]*w-\[90%\]/,
+        /:model-value="editing\.editingBookmarkName\.value"[^>]*w-\[90%\]/,
       );
       expect(bookmarkFolderNodeSource).not.toMatch(
-        /v-model="editing\.editingBookmarkName\.value"[^>]*h-\[calc/,
+        /:model-value="editing\.editingBookmarkName\.value"[^>]*h-\[calc/,
       );
       expect(bookmarkFolderNodeSource).not.toMatch(
-        /v-model="editing\.editingBookmarkName\.value"[^>]*focus-visible:ring-0/,
+        /:model-value="editing\.editingBookmarkName\.value"[^>]*focus-visible:ring-0/,
       );
     });
 

@@ -170,7 +170,7 @@ describe('Bookmark Workspace (CRUD write-through + host interactions)', () => {
 
     // Changed valid URL
     host.state.syncedUrl = 'https://www.pathofexile.com/trade/search/Standard/newid';
-    workspace.menus.activeBookmarkMenuId.value = bookmark.id;
+    workspace.menus.setBookmarkMenuOpen(bookmark.id, true);
     await workspace.actions.overwriteBookmark(bookmark);
     expect(model.intents).toEqual([
       {
@@ -191,7 +191,7 @@ describe('Bookmark Workspace (CRUD write-through + host interactions)', () => {
       model,
     });
 
-    workspace.menus.activeBookmarkMenuId.value = bookmark.id;
+    workspace.menus.setBookmarkMenuOpen(bookmark.id, true);
     await workspace.actions.moveBookmark(bookmark.id, 'g2');
     expect(model.intents[0]).toEqual({
       type: 'move-bookmark',
@@ -201,7 +201,7 @@ describe('Bookmark Workspace (CRUD write-through + host interactions)', () => {
     expect(workspace.tree.bookmarks.value[0]?.groupId).toBe('g2');
     expect(workspace.menus.activeBookmarkMenuId.value).toBeNull();
 
-    workspace.menus.activeBookmarkMenuId.value = bookmark.id;
+    workspace.menus.setBookmarkMenuOpen(bookmark.id, true);
     await workspace.actions.deleteBookmark(bookmark.id);
     expect(model.intents[1]).toEqual({
       type: 'delete-bookmark',

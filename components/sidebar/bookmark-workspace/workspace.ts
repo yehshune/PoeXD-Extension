@@ -227,15 +227,6 @@ export function createBookmarkWorkspace(
     Boolean(previewBookmark.value && !isLegacyTradeSearchUrl(previewBookmark.value.url)),
   );
 
-  const handlePreviewOpenChange = (bm: Bookmark, open: boolean) => {
-    if (open) {
-      if (isDragging.value || editing.editingBookmarkId.value === bm.id) return;
-      void loadBookmarkPreview(bm);
-    } else {
-      clearActivePreview(bm.id);
-    }
-  };
-
   // ── 開啟書籤 ───────────────────────────────────────────────────
   // 開啟時以 Host 目前頁面的網域與聯盟重新解析，避免投影後頁面已切換聯盟
   const readHostTargetContext = () => {
@@ -691,25 +682,28 @@ export function createBookmarkWorkspace(
     },
 
     editing: {
-      editingGroupId: editing.editingGroupId,
-      editingGroupName: editing.editingGroupName,
-      editingBookmarkId: editing.editingBookmarkId,
-      editingBookmarkName: editing.editingBookmarkName,
+      editingGroupId: readonly(editing.editingGroupId),
+      editingGroupName: readonly(editing.editingGroupName),
+      editingBookmarkId: readonly(editing.editingBookmarkId),
+      editingBookmarkName: readonly(editing.editingBookmarkName),
+      setEditingGroupName: editing.setEditingGroupName,
       startRenameGroup: editing.startRenameGroup,
       cancelRenameGroup: editing.cancelRenameGroup,
       saveRenameGroup: editing.saveRenameGroup,
+      setEditingBookmarkName: editing.setEditingBookmarkName,
       startRenameBookmark: editing.startRenameBookmark,
       cancelRenameBookmark: editing.cancelRenameBookmark,
       saveRenameBookmark: editing.saveRenameBookmark,
     },
 
     menus: {
-      isTransferMenuOpen: menus.isTransferMenuOpen,
-      activeGroupMenuId: menus.activeGroupMenuId,
-      activeBookmarkMenuId: menus.activeBookmarkMenuId,
-      isMoveSubMenu: menus.isMoveSubMenu,
-      isCoverSubMenu: menus.isCoverSubMenu,
+      isTransferMenuOpen: readonly(menus.isTransferMenuOpen),
+      activeGroupMenuId: readonly(menus.activeGroupMenuId),
+      activeBookmarkMenuId: readonly(menus.activeBookmarkMenuId),
+      isMoveSubMenu: readonly(menus.isMoveSubMenu),
+      isCoverSubMenu: readonly(menus.isCoverSubMenu),
       closeAll: menus.closeAllMenus,
+      setTransferMenuOpen: menus.setTransferMenuOpen,
       setGroupMenuOpen: menus.setGroupMenuOpen,
       setBookmarkMenuOpen: menus.setBookmarkMenuOpen,
       setMoveSubMenuOpen: menus.setMoveSubMenuOpen,
@@ -765,7 +759,6 @@ export function createBookmarkWorkspace(
       canOpenPreviewSearch,
       isOverwriting: readonly(isOverwritingPreview),
       toggleBookmarkPreview: toggleBookmarkPreviewFromEvent,
-      handlePreviewOpenChange,
       handleOpenPreviewSearch,
       handleOverwritePreviewSearch,
     },

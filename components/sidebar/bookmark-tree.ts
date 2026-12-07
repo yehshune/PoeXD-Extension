@@ -1,4 +1,4 @@
-import type { InjectionKey } from 'vue';
+import { inject, type InjectionKey } from 'vue';
 import type { BookmarkGroup } from './bookmark-types';
 import type {
   BookmarkWorkspaceActions,
@@ -37,8 +37,15 @@ export interface BookmarkPaneContext {
   readonly menus: BookmarkWorkspaceMenus;
   readonly actions: BookmarkWorkspaceActions;
   readonly preview: BookmarkWorkspacePreview;
-  readonly refresh: () => void;
 }
 
 export const BOOKMARK_PANE_CONTEXT_KEY: InjectionKey<BookmarkPaneContext> =
   Symbol('BookmarkPaneContext');
+
+export function useBookmarkPaneContext(consumerName = 'Bookmark consumer'): BookmarkPaneContext {
+  const context = inject(BOOKMARK_PANE_CONTEXT_KEY);
+  if (!context) {
+    throw new Error(`${consumerName} must be used within BookmarkPane`);
+  }
+  return context;
+}

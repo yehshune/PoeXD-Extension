@@ -45,11 +45,12 @@
 
         <template v-if="isEditingGroup">
           <Input
-            v-model="editing.editingGroupName.value"
+            :model-value="editing.editingGroupName.value"
             v-focus
             :maxlength="BOOKMARK_NAME_MAX_LENGTH"
             size="sm"
             class="w-full min-w-0"
+            @update:model-value="editing.setEditingGroupName(String($event ?? ''))"
             @keydown.enter="handleRenameEnter"
             @keydown.esc="handleRenameEscape"
             @blur="editing.saveRenameGroup"
@@ -341,7 +342,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, inject, computed, shallowRef, type PropType } from 'vue';
+import { defineComponent, computed, shallowRef, type PropType } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -381,9 +382,9 @@ import { runIfNotComposing } from '@/utils/ime';
 import type { BookmarkGroup } from './bookmark-types';
 import { getFolderNestIndent } from './bookmark-folder-depth';
 import {
-  BOOKMARK_PANE_CONTEXT_KEY,
   getFlattenedFolderTree,
   getFolderItemIndentLevel,
+  useBookmarkPaneContext,
   type FlattenedFolderTarget,
 } from './bookmark-tree';
 
@@ -443,11 +444,7 @@ export default defineComponent({
   },
   emits: ['share-folder'],
   setup(props) {
-    const workspace = inject(BOOKMARK_PANE_CONTEXT_KEY);
-    if (!workspace) {
-      throw new Error('BookmarkFolderNode must be used within BookmarkPane');
-    }
-    const { tree, editing, menus, actions } = workspace;
+    const { tree, editing, menus, actions } = useBookmarkPaneContext('BookmarkFolderNode');
 
     const isGroupMenuOpen = computed({
       get: () => menus.activeGroupMenuId.value === props.node.folder.id,

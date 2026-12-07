@@ -732,7 +732,7 @@ export default defineComponent({
         preferencesReady.value = true;
         sidebarPosition.value = snapshot.sidebarPosition;
         sidebarWidth.value = snapshot.sidebarWidth;
-        if (!isCollapsedTabDragging.value) collapsedTabTop.value = snapshot.collapsedTabTop;
+        syncCollapsedTabTop(snapshot.collapsedTabTop);
         fontSizeScale.value = snapshot.fontSizeScale;
         if (
           previewFontSizeScale.value !== null &&
@@ -855,9 +855,9 @@ export default defineComponent({
       runtimeTokens,
       isResizable,
       handleResizeStart,
-      collapsedTabTop,
       collapsedTabTopStyle,
       isCollapsedTabDragging,
+      syncCollapsedTabTop,
       handleCollapsedTabPointerDown,
       handleCollapsedTabPointerMove,
       handleCollapsedTabPointerUp,

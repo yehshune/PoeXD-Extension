@@ -27,6 +27,7 @@ const emit = defineEmits<{
 
 const {
   dialogState,
+  setDialogInputValue,
   handleDialogConfirm,
   handleDialogCancel,
   handleCustomButtonClick,
@@ -81,12 +82,13 @@ watch(
 
       <div v-if="dialogState.type === 'prompt'" class="w-full shrink-0">
         <Input
-          v-model="dialogState.inputValue"
+          :model-value="dialogState.inputValue"
           type="text"
           size="default"
           class="dialog-input w-full"
           :placeholder="dialogState.inputPlaceholder"
           data-sidebar-dialog-input
+          @update:model-value="setDialogInputValue(String($event ?? ''))"
           @keydown.enter="runIfNotComposing($event, handleDialogConfirm, { prevent: true })"
         />
       </div>

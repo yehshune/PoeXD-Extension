@@ -1,10 +1,5 @@
-import { onMounted, onUnmounted, ref } from 'vue';
-import {
-  dispatchPoeEvent,
-  listenPoeEvent,
-  type DialogButtonSpec,
-  type DialogButtonVariant,
-} from '@/utils/event-contracts';
+import { onMounted, onUnmounted, readonly, ref } from 'vue';
+import { dispatchPoeEvent, listenPoeEvent, type DialogButtonSpec } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
 
 export type DialogButton = DialogButtonSpec;
@@ -75,23 +70,28 @@ export function useSidebarDialog() {
     buttons: [] as DialogButton[],
     confirmLabel: undefined as string | undefined,
     cancelLabel: undefined as string | undefined,
-    resolve: null as ((value: any) => void) | null,
   });
+  let currentResolve: ((value: any) => void) | null = null;
+
+  const setDialogInputValue = (value: string) => {
+    dialogState.value.inputValue = value;
+  };
 
   const handleDialogConfirm = () => {
-    dialogState.value.resolve?.(
-      dialogState.value.type === 'prompt' ? dialogState.value.inputValue : true,
-    );
+    currentResolve?.(dialogState.value.type === 'prompt' ? dialogState.value.inputValue : true);
+    currentResolve = null;
     dialogState.value.isOpen = false;
   };
 
   const handleDialogCancel = () => {
-    dialogState.value.resolve?.(dialogState.value.type === 'prompt' ? null : false);
+    currentResolve?.(dialogState.value.type === 'prompt' ? null : false);
+    currentResolve = null;
     dialogState.value.isOpen = false;
   };
 
   const handleCustomButtonClick = (value: any) => {
-    dialogState.value.resolve?.(value);
+    currentResolve?.(value);
+    currentResolve = null;
     dialogState.value.isOpen = false;
   };
 
@@ -159,7 +159,7 @@ export function useSidebarDialog() {
     dialogState.value.buttons = detail.buttons || [];
     dialogState.value.confirmLabel = detail.confirmLabel;
     dialogState.value.cancelLabel = detail.cancelLabel;
-    dialogState.value.resolve = detail.resolve;
+    currentResolve = detail.resolve;
     dialogState.value.isOpen = true;
   });
 
@@ -172,7 +172,8 @@ export function useSidebarDialog() {
   });
 
   return {
-    dialogState,
+    dialogState: readonly(dialogState),
+    setDialogInputValue,
     handleDialogConfirm,
     handleDialogCancel,
     handleCustomButtonClick,

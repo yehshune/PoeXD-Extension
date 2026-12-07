@@ -30,8 +30,9 @@ describe('選擇器的詞綴標籤', () => {
   });
 
   const groupsFor = (modsData: Record<string, ModTier[]>) => {
-    const { result: filterData } = runInScope(() => useFilterData('poe2', ref('gloves')));
-    filterData.rawModsData.value = modsData;
+    const { result: filterData } = runInScope(() =>
+      useFilterData('poe2', ref('gloves'), { initialModsData: modsData }),
+    );
     return filterData.currentTypeGroups.value;
   };
 

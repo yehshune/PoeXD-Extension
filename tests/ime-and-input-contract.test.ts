@@ -250,7 +250,7 @@ describe('CJK IME Enter / Esc guards', () => {
 
     const workspace = createBookmarkWorkspace(host, { version: 'poe1', model });
     workspace.editing.startRenameGroup(folder);
-    workspace.editing.editingGroupName.value = '新通貨';
+    workspace.editing.setEditingGroupName('新通貨');
 
     const { container } = mountComponent(
       defineComponent({
@@ -261,7 +261,6 @@ describe('CJK IME Enter / Esc guards', () => {
             menus: workspace.menus,
             actions: workspace.actions,
             preview: workspace.preview,
-            refresh: workspace.refresh,
           });
           return () => h(BookmarkFolderNode, { node: { folder, depth: 0 } });
         },
@@ -295,7 +294,7 @@ describe('CJK IME Enter / Esc guards', () => {
 
     // Same IME guard + in-flight dedupe for BookmarkRow
     workspace.editing.startRenameBookmark(bookmark);
-    workspace.editing.editingBookmarkName.value = '混沌石';
+    workspace.editing.setEditingBookmarkName('混沌石');
     await nextTick();
 
     const rowInput = container.querySelector<HTMLInputElement>('.bookmark-row-item input')!;

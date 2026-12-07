@@ -53,6 +53,7 @@ import ResultBoardModFilterPanel from './ResultBoardModFilterPanel.vue';
 import ResultBoardPriceChip from './ResultBoardPriceChip.vue';
 import ResultBoardPriceFilter from './ResultBoardPriceFilter.vue';
 import ResultBoardSellerRow from './ResultBoardSellerRow.vue';
+import { provideResultBoardContext } from './result-board-context';
 import { parseBound, useResultBoard } from './useResultBoard';
 
 const board = useResultBoard();
@@ -109,6 +110,27 @@ const {
 
 const EMPTY_MODS: readonly string[] = [];
 const EMPTY_RECORD = Object.freeze({}) as Readonly<Record<string, never>>;
+
+const currencies = computed(() => state.value.currencies);
+
+provideResultBoardContext({
+  rates,
+  currencies,
+  isExpanded: board.isExpanded,
+  cardSnapshot: board.cardSnapshot,
+  stashRegexForEntries: board.stashRegexForEntries,
+  hideSeller: board.hideSeller,
+  travelSeller: board.travelSeller,
+  travelEntries: board.travelEntries,
+  togglePicked: board.togglePicked,
+  toggleGroupPicked: board.toggleGroupPicked,
+  toggleExpanded: board.toggleExpanded,
+  locate: board.locate,
+  travel: board.travel,
+  pin: board.pin,
+  focusSeller,
+  openSimilar: openBoardSimilar,
+});
 
 /** 以 computed 快取每筆可見物品是否支援找相似，避免無關重繪時逐列讀取快取 */
 const canFindSimilarById = computed(() => {
@@ -447,7 +469,7 @@ function resetAllFilters(): void {
                   :key="mode"
                   :data-board-sort-mode="mode"
                   class="justify-between gap-[var(--pxd-space-md)]"
-                  @click="sortMode = mode"
+                  @click="board.setSortMode(mode)"
                 >
                   <span>{{ t(SORT_LABEL_KEYS[mode]) }}</span>
                   <Check
@@ -693,21 +715,12 @@ function resetAllFilters(): void {
             :key="entry.id"
             :entry="entry"
             :mark="state.marks[entry.id]"
-            :rates="rates"
-            :currencies="state.currencies"
             :expanded="board.isExpanded(entry.id)"
-            :card-snapshot="board.cardSnapshot"
             :pinned="board.isPinned(entry.id)"
             :travel-state="travelStates[entry.id]"
             :matched-mods="matchedModsById.get(entry.id) ?? EMPTY_MODS"
             :same-seller-count="sellerInstantCounts.get(entry.seller.account)"
-            @focus-seller="focusSeller(entry.seller.account)"
-            @toggle="board.toggleExpanded(entry.id)"
-            @locate="board.locate(entry.id)"
-            @travel="board.travel(entry.id)"
-            @pin="board.pin(entry.id)"
             :can-find-similar="canFindSimilarById.get(entry.id) ?? false"
-            @similar="(anchor: Element) => openBoardSimilar(entry.id, anchor)"
           />
         </ul>
       </template>
@@ -762,25 +775,12 @@ function resetAllFilters(): void {
             v-for="seller in sellers"
             :key="seller.account"
             :seller="seller"
-            :rates="rates"
-            :currencies="state.currencies"
             :marks="sellerMarksByAccount.get(seller.account) ?? EMPTY_RECORD"
             :picked-entries="sellerPickStateByAccount.get(seller.account)!.pickedEntries"
             :picked-total="sellerPickStateByAccount.get(seller.account)!.pickedTotal"
-            :stash-regex-for="board.stashRegexForEntries"
-            :is-picked="board.isPicked"
             :travel-states="sellerTravelStatesByAccount.get(seller.account) ?? EMPTY_RECORD"
-            :is-expanded="board.isExpanded"
             :expanded="board.isSellerExpanded(seller.account)"
-            :card-snapshot="board.cardSnapshot"
-            @hide="board.hideSeller(seller.account)"
-            @travel-seller="board.travelSeller(seller)"
-            @travel-group="board.travelEntries"
-            @pick="board.togglePicked"
-            @pick-group="board.toggleGroupPicked"
             @update:expanded="board.toggleSellerExpanded(seller.account)"
-            @toggle="board.toggleExpanded"
-            @locate="board.locate"
           />
         </ul>
       </template>

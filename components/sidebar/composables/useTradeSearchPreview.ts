@@ -2,12 +2,13 @@ import {
   computed,
   getCurrentScope,
   onScopeDispose,
-  ref,
+  readonly,
+  shallowReadonly,
   shallowRef,
+  toRef,
   toValue,
   watch,
   type MaybeRefOrGetter,
-  type Ref,
 } from 'vue';
 import type { PoeVersion } from '@/utils/trade-context';
 import {
@@ -56,7 +57,7 @@ export type HoverPreviewData = TradeSearchPreviewData;
 
 export interface UsePinnedPreviewOptions<T> {
   /** 為 true 時不能開啟，已開啟的也會關閉（例如拖曳或編輯中）。 */
-  disabled?: Ref<boolean>;
+  disabled?: MaybeRefOrGetter<boolean>;
   onOpen?: (item: T) => void;
   onClose?: (item: T) => void;
 }
@@ -69,7 +70,7 @@ export function usePinnedPreview<T extends { id: string }>(
   options: UsePinnedPreviewOptions<T> = {},
 ) {
   const activeItem = shallowRef<T | null>(null);
-  const anchorEl = ref<HTMLElement | null>(null);
+  const anchorEl = shallowRef<HTMLElement | null>(null);
   const isOpen = computed(() => activeItem.value !== null);
 
   const close = () => {
@@ -80,7 +81,7 @@ export function usePinnedPreview<T extends { id: string }>(
   };
 
   const toggle = (item: T, anchor: HTMLElement | null) => {
-    if (options.disabled?.value || !anchor) return;
+    if (toValue(options.disabled) || !anchor) return;
     if (activeItem.value?.id === item.id) {
       close();
       return;
@@ -90,13 +91,26 @@ export function usePinnedPreview<T extends { id: string }>(
     options.onOpen?.(item);
   };
 
-  if (options.disabled) {
-    watch(options.disabled, (isDisabled) => {
+  const updateActiveItem = (item: T) => {
+    if (activeItem.value?.id === item.id) {
+      activeItem.value = item;
+    }
+  };
+
+  if (options.disabled !== undefined) {
+    watch(toRef(options.disabled), (isDisabled) => {
       if (isDisabled) close();
     });
   }
 
-  return { activeItem, anchorEl, isOpen, toggle, close };
+  return {
+    activeItem: shallowReadonly(activeItem),
+    anchorEl: shallowReadonly(anchorEl),
+    isOpen,
+    toggle,
+    close,
+    updateActiveItem,
+  };
 }
 
 /** 以點擊目標所在的整列作為預覽錨點，讓 Popover 對齊整列而不是按鈕。 */
@@ -108,8 +122,8 @@ export function rowAnchorFromEvent(event: Event, rowSelector: string): HTMLEleme
 export const MAX_PREVIEW_CACHE_SIZE = 200;
 
 export interface UseTradeSearchPreviewOptions {
-  version?: PoeVersion | Ref<PoeVersion>;
-  disabled?: Ref<boolean>;
+  version?: MaybeRefOrGetter<PoeVersion>;
+  disabled?: MaybeRefOrGetter<boolean>;
   maxCacheSize?: number;
 }
 
@@ -153,7 +167,7 @@ export function useTradeSearchPreview<
   };
 
   const loadPreview = async (entityKey: string, url: string) => {
-    if (disposed || disabled?.value) return;
+    if (disposed || toValue(disabled)) return;
 
     const requestId = ++currentRequestId;
     activeEntityKey.value = entityKey;
@@ -237,8 +251,8 @@ export function useTradeSearchPreview<
     onClose: (entry) => clearActivePreview(entry.id),
   });
 
-  if (disabled) {
-    watch(disabled, (val) => {
+  if (disabled !== undefined) {
+    watch(toRef(disabled), (val) => {
       if (val) {
         clearActivePreview();
       }
@@ -246,17 +260,18 @@ export function useTradeSearchPreview<
   }
 
   return {
-    activeEntityKey,
-    activePreviewData,
-    activeRawQuery,
+    activeEntityKey: readonly(activeEntityKey),
+    activePreviewData: shallowReadonly(activePreviewData),
+    activeRawQuery: shallowReadonly(activeRawQuery),
     loadPreview,
     clearActivePreview,
-    previewCache,
+    previewCache: previewCache as ReadonlyMap<string, TradeSearchPreviewData>,
     activeItem: pinned.activeItem,
     anchorEl: pinned.anchorEl,
     isOpen: pinned.isOpen,
     toggle: pinned.toggle,
     close: pinned.close,
+    updateActiveItem: pinned.updateActiveItem,
   };
 }
 
@@ -278,7 +293,7 @@ export interface UseSearchPreviewDraftOptions {
  */
 export function useSearchPreviewDraft(options: UseSearchPreviewDraftOptions) {
   const draftsByKey = new Map<string, Record<string, unknown>>();
-  const draftQuery = ref<Record<string, unknown> | null>(null);
+  const draftQuery = shallowRef<Record<string, unknown> | null>(null);
 
   const currentDraftKey = () => {
     const raw = toValue(options.rawQuery);
@@ -362,7 +377,7 @@ export function useSearchPreviewDraft(options: UseSearchPreviewDraftOptions) {
   }
 
   /** 每次開啟時重新判斷目前頁面是否有可寫入的官方搜尋表單。 */
-  const pageHasForm = ref(false);
+  const pageHasForm = shallowRef(false);
   watch(
     () => toValue(options.open),
     (open) => {
@@ -394,7 +409,7 @@ export function useSearchPreviewDraft(options: UseSearchPreviewDraftOptions) {
   }
 
   return {
-    draftQuery,
+    draftQuery: shallowReadonly(draftQuery),
     isModified,
     canTune,
     effectivePreviewData,

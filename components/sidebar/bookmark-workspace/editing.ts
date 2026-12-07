@@ -51,6 +51,10 @@ export function createBookmarkEditing(options: BookmarkEditingDeps) {
   };
 
   // 資料夾重新命名
+  const setEditingGroupName = (name: string): void => {
+    editingGroupName.value = name;
+  };
+
   const startRenameGroup = (group: BookmarkGroup): void => {
     activeGroupMenuId.value = null; // 關閉選單
     editingGroupId.value = group.id;
@@ -73,6 +77,10 @@ export function createBookmarkEditing(options: BookmarkEditingDeps) {
     );
 
   // 書籤重新命名
+  const setEditingBookmarkName = (name: string): void => {
+    editingBookmarkName.value = name;
+  };
+
   const startRenameBookmark = (bm: Bookmark): void => {
     activeBookmarkMenuId.value = null; // 關閉選單
     editingBookmarkId.value = bm.id;
@@ -99,9 +107,11 @@ export function createBookmarkEditing(options: BookmarkEditingDeps) {
     editingGroupName,
     editingBookmarkId,
     editingBookmarkName,
+    setEditingGroupName,
     startRenameGroup,
     cancelRenameGroup,
     saveRenameGroup,
+    setEditingBookmarkName,
     startRenameBookmark,
     cancelRenameBookmark,
     saveRenameBookmark,

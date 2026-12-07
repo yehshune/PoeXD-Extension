@@ -1,4 +1,4 @@
-import { ref, watchEffect, type Ref } from 'vue';
+import { readonly, shallowRef, watchEffect, type Ref } from 'vue';
 import type {
   DisplayLocalePreference,
   SupportedLocale,
@@ -31,12 +31,14 @@ export const I18N_MESSAGES: Readonly<Record<SupportedUiLocale, I18nMessageCatalo
   },
 );
 
-const activeDisplayLocalePreferenceRef = ref<DisplayLocalePreference>('auto');
-const activeDisplayLocaleRef = ref<SupportedLocale>('zh-TW');
-const activeUiLocaleRef = ref<SupportedUiLocale>('zh-TW');
+const activeDisplayLocalePreferenceRef = shallowRef<DisplayLocalePreference>('auto');
+const activeDisplayLocaleRef = shallowRef<SupportedLocale>('zh-TW');
+const activeUiLocaleRef = shallowRef<SupportedUiLocale>('zh-TW');
+const readonlyDisplayLocaleRef = readonly(activeDisplayLocaleRef);
+const readonlyUiLocaleRef = readonly(activeUiLocaleRef);
 
-export function getActiveUiLocaleRef(): Ref<SupportedUiLocale> {
-  return activeUiLocaleRef;
+export function getActiveUiLocaleRef(): Readonly<Ref<SupportedUiLocale>> {
+  return readonlyUiLocaleRef;
 }
 
 export function getActiveUiLocale(): SupportedUiLocale {
@@ -48,7 +50,7 @@ export function getActiveDisplayLocale(): SupportedLocale {
 }
 
 export function getActiveDisplayLocaleRef(): Readonly<Ref<SupportedLocale>> {
-  return activeDisplayLocaleRef;
+  return readonlyDisplayLocaleRef;
 }
 
 export function getActiveDisplayLocalePreference(): DisplayLocalePreference {

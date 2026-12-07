@@ -155,7 +155,7 @@ describe('Bookmark Workspace — leagues', () => {
 
   it('replaces league across entire collection with plain text confirmation', async () => {
     const { host, model, workspace } = setup();
-    workspace.menus.isTransferMenuOpen.value = true;
+    workspace.menus.setTransferMenuOpen(true);
 
     await workspace.actions.confirmReplaceLeague('collection', mockLeagues[1]);
 

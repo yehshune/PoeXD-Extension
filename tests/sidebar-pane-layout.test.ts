@@ -546,10 +546,10 @@ describe('BookmarkPane SidebarPane integration and SortableJS contract', () => {
     );
 
     // Inline rename contracts on shadcn Input (IME-safe keydown handlers)
-    expect(freshNodeSource).toContain('v-model="editing.editingGroupName.value"');
+    expect(freshNodeSource).toContain(':model-value="editing.editingGroupName.value"');
     expect(freshNodeSource).toContain('@keydown.enter="handleRenameEnter"');
     expect(freshNodeSource).toContain('@keydown.esc="handleRenameEscape"');
-    expect(freshNodeSource).toContain('v-model="editing.editingBookmarkName.value"');
+    expect(freshNodeSource).toContain(':model-value="editing.editingBookmarkName.value"');
   });
 
   it('cleans up replaced visual CSS rules and legacy dropdown styles', () => {

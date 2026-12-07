@@ -195,6 +195,7 @@ describe('Bookmark Folder Header & Density Ownership Contracts', () => {
         editing: {
           editingGroupId,
           editingGroupName: shallowRef(''),
+          setEditingGroupName: vi.fn(),
           startRenameGroup: vi.fn(),
           saveRenameGroup: vi.fn(),
           cancelRenameGroup: vi.fn(),

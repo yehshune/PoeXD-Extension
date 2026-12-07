@@ -1,4 +1,4 @@
-import { computed, type Ref } from 'vue';
+import { computed, toValue, type MaybeRefOrGetter } from 'vue';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import { copyBoardStashRegex } from '@/utils/result-board/board-actions';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
@@ -19,10 +19,10 @@ export interface SellerPickState {
 
 export interface UseBoardSelectionOptions {
   version: PoeVersion;
-  sellers: Readonly<Ref<readonly SellerSummary[]>>;
-  marks: Readonly<Ref<Readonly<Record<string, BoardMark>>>>;
-  rates: Readonly<Ref<CurrencyRateSnapshot | undefined>>;
-  unpickedIds: Readonly<Ref<ReadonlySet<string>>>;
+  sellers: MaybeRefOrGetter<readonly SellerSummary[]>;
+  marks: MaybeRefOrGetter<Readonly<Record<string, BoardMark>>>;
+  rates: MaybeRefOrGetter<CurrencyRateSnapshot | undefined>;
+  unpickedIds: MaybeRefOrGetter<ReadonlySet<string>>;
   togglePickedId: (id: string) => void;
   togglePickedIds: (ids: readonly string[]) => void;
   clearUnpickedIds: () => void;
@@ -106,17 +106,20 @@ export function useBoardSelection({
   clearUnpickedIds,
 }: UseBoardSelectionOptions) {
   const isPicked = (entry: BoardEntry): boolean =>
-    entry.instantBuyout && marks.value[entry.id] !== 'sold' && !unpickedIds.value.has(entry.id);
+    entry.instantBuyout &&
+    toValue(marks)[entry.id] !== 'sold' &&
+    !toValue(unpickedIds).has(entry.id);
 
   function togglePicked(entry: BoardEntry): void {
-    if (!entry.instantBuyout || marks.value[entry.id] === 'sold') return;
+    if (!entry.instantBuyout || toValue(marks)[entry.id] === 'sold') return;
     togglePickedId(entry.id);
   }
 
   /** 切換同一個倉庫分頁內所有可直購且未售出物品的勾選狀態 */
   function toggleGroupPicked(groupEntries: readonly BoardEntry[]): void {
+    const currentMarks = toValue(marks);
     const buyableIds = groupEntries
-      .filter((entry) => entry.instantBuyout && marks.value[entry.id] !== 'sold')
+      .filter((entry) => entry.instantBuyout && currentMarks[entry.id] !== 'sold')
       .map((entry) => entry.id);
     if (buyableIds.length === 0) return;
     togglePickedIds(buyableIds);
@@ -128,11 +131,11 @@ export function useBoardSelection({
    */
   const pickStateSnapshot = computed<PickStateSnapshot>((previous) => {
     const byAccount = new Map<string, SellerPickState>();
-    const currentRates = rates.value;
-    const currentMarks = marks.value;
-    const currentUnpicked = unpickedIds.value;
+    const currentRates = toValue(rates);
+    const currentMarks = toValue(marks);
+    const currentUnpicked = toValue(unpickedIds);
     const ratesUnchanged = previous !== undefined && previous.rates === currentRates;
-    for (const seller of sellers.value) {
+    for (const seller of toValue(sellers)) {
       const pickedEntries = seller.entries.filter(
         (entry) =>
           entry.instantBuyout &&
@@ -166,7 +169,8 @@ export function useBoardSelection({
 
   /** 按賣家切分標記表並沿用未變動賣家的物件參考，避免其他賣家標記變動時重繪整份賣家清單 */
   const sellerMarksByAccount = computed<ReadonlyMap<string, Readonly<Record<string, BoardMark>>>>(
-    (previous) => sliceRecordBySeller(sellers.value, marks.value, previous, EMPTY_SELLER_MARKS),
+    (previous) =>
+      sliceRecordBySeller(toValue(sellers), toValue(marks), previous, EMPTY_SELLER_MARKS),
   );
 
   /** 勾選物品的倉庫搜尋 regex；排除已售出，只和同一群組其他未售出的已載入結果區分 */
@@ -176,7 +180,7 @@ export function useBoardSelection({
   ): StashRegexResult {
     return buildGroupStashRegex(
       groupEntries,
-      overrides?.marks ?? marks.value,
+      overrides?.marks ?? toValue(marks),
       overrides?.isPicked ?? isPicked,
       version,
     );

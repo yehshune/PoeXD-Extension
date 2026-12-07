@@ -1,4 +1,14 @@
-import { computed, onUnmounted, ref, watch, type Ref } from 'vue';
+import {
+  computed,
+  onUnmounted,
+  readonly,
+  shallowRef,
+  toRef,
+  toValue,
+  watch,
+  type MaybeRefOrGetter,
+  type Ref,
+} from 'vue';
 import { createUiRuntimeTokenValues } from '@/lib/tokens';
 import {
   COLLAPSED_TAB_DRAG_THRESHOLD,
@@ -11,12 +21,12 @@ import { DEFAULT_PREFERENCES, type PreferencesModule } from '@/utils/preferences
 import { SIDEBAR_WIDTH_BOUNDS } from '@/utils/preferences-contract';
 
 export interface UseSidebarGeometryOptions {
-  isCollapsed: Ref<boolean>;
-  sidebarPosition: Ref<'left' | 'right'>;
+  isCollapsed: MaybeRefOrGetter<boolean>;
+  sidebarPosition: MaybeRefOrGetter<'left' | 'right'>;
   sidebarWidth: Ref<number>;
-  fontSizeScale: Ref<number>;
-  previewFontSizeScale: Ref<number | null>;
-  densityScale: Ref<number>;
+  fontSizeScale: MaybeRefOrGetter<number>;
+  previewFontSizeScale: MaybeRefOrGetter<number | null>;
+  densityScale: MaybeRefOrGetter<number>;
   getPreferencesModule: () => PreferencesModule | undefined;
   onExpandFromTab: () => void;
 }
@@ -34,7 +44,7 @@ export function useSidebarGeometry({
   const actualWidth = computed(() => sidebarWidth.value);
   let isDragging = false;
   /** 拖曳寬度期間暫緩重算 40+ 個 CSS 變數，避免每幀讓側欄 Shadow DOM 內上萬節點樣式失效 */
-  const tokenSidebarWidth = ref(sidebarWidth.value);
+  const tokenSidebarWidth = shallowRef(sidebarWidth.value);
 
   watch(sidebarWidth, (nextWidth) => {
     if (!isDragging) {
@@ -44,13 +54,13 @@ export function useSidebarGeometry({
 
   const runtimeTokens = computed(() => {
     return createUiRuntimeTokenValues({
-      scale: previewFontSizeScale.value ?? fontSizeScale.value,
-      density: densityScale.value,
+      scale: toValue(previewFontSizeScale) ?? toValue(fontSizeScale),
+      density: toValue(densityScale),
       sidebarWidth: tokenSidebarWidth.value,
     });
   });
 
-  const isResizable = computed(() => !isCollapsed.value);
+  const isResizable = computed(() => !toValue(isCollapsed));
 
   let startX = 0;
   let startVisualWidth = 0;
@@ -65,7 +75,7 @@ export function useSidebarGeometry({
   const handleResizeMove = (e: MouseEvent) => {
     if (!isDragging) return;
     const deltaX = e.clientX - startX;
-    const diff = sidebarPosition.value === 'left' ? deltaX : -deltaX;
+    const diff = toValue(sidebarPosition) === 'left' ? deltaX : -deltaX;
     let visualWidth = Math.round(startVisualWidth + diff);
     if (visualWidth < SIDEBAR_WIDTH_BOUNDS.min) visualWidth = SIDEBAR_WIDTH_BOUNDS.min;
     if (visualWidth > SIDEBAR_WIDTH_BOUNDS.max) visualWidth = SIDEBAR_WIDTH_BOUNDS.max;
@@ -118,9 +128,9 @@ export function useSidebarGeometry({
   };
 
   // 收合標籤：沿面板所在側邊上下拖曳；移動未超過門檻時仍視為點擊展開
-  const collapsedTabTop = ref(DEFAULT_PREFERENCES.collapsedTabTop);
+  const collapsedTabTop = shallowRef(DEFAULT_PREFERENCES.collapsedTabTop);
   const collapsedTabTopStyle = computed(() => collapsedTabTopCss(collapsedTabTop.value));
-  const isCollapsedTabDragging = ref(false);
+  const isCollapsedTabDragging = shallowRef(false);
   let collapsedTabDrag: {
     pointerId: number;
     startY: number;
@@ -132,6 +142,13 @@ export function useSidebarGeometry({
   const previewCollapsedTabTop = (top: number) => {
     collapsedTabTop.value = top;
     dispatchPoeEvent('poexd-sidebar-collapsed-top-preview', top);
+  };
+
+  /** 由外部偏好快照同步收合標籤位置（拖曳進行中不覆寫）。 */
+  const syncCollapsedTabTop = (top: number) => {
+    if (!isCollapsedTabDragging.value) {
+      collapsedTabTop.value = top;
+    }
   };
 
   const commitCollapsedTabTop = (top: number) => {
@@ -152,7 +169,7 @@ export function useSidebarGeometry({
     };
   };
 
-  watch(isCollapsed, (collapsed) => {
+  watch(toRef(isCollapsed), (collapsed) => {
     if (collapsed) return;
     collapsedTabDrag = null;
     if (isCollapsedTabDragging.value) {
@@ -252,10 +269,11 @@ export function useSidebarGeometry({
     runtimeTokens,
     isResizable,
     handleResizeStart,
-    collapsedTabTop,
+    collapsedTabTop: readonly(collapsedTabTop),
     collapsedTabTopStyle,
-    isCollapsedTabDragging,
+    isCollapsedTabDragging: readonly(isCollapsedTabDragging),
     previewCollapsedTabTop,
+    syncCollapsedTabTop,
     handleCollapsedTabPointerDown,
     handleCollapsedTabPointerMove,
     handleCollapsedTabPointerUp,

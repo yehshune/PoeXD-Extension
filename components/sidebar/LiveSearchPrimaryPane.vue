@@ -269,42 +269,6 @@
                 :key="group.id"
                 :group="group"
                 :stats="getGroupStats(group.id)"
-                :is-collapsed="isGroupCollapsed(group.id)"
-                :has-enableable-sources="hasEnableableSourcesInGroup(group.id)"
-                :has-stopped-sources="hasStoppedSourcesInGroup(group.id)"
-                :is-batch-running="isBatchRunning"
-                :is-group-menu-open="activeGroupMenuId === group.id"
-                :active-item-menu-id="activeItemMenuGroupId === group.id ? activeItemMenuId : null"
-                :tooltip-side="tooltipSide"
-                :boundary-anchor="paneRootRef"
-                :active-entity-key="activePreviewGroupId === group.id ? activeEntityKey : null"
-                :active-preview-data="activePreviewGroupId === group.id ? activePreviewData : null"
-                :is-item-result-filterable="isResultFilterable"
-                :is-item-result-filter-target="isResultFilterTarget"
-                :get-item-result-count="getItemResultCount"
-                @toggle-collapse="toggleGroupCollapse"
-                @open-add-connection="handleOpenAddConnection"
-                @batch-enable-group="handleBatchEnableGroup"
-                @batch-stop-group="handleBatchStopGroup"
-                @clear-previous-connections="handleClearPreviousConnections"
-                @clear-stopped-session-connections="handleClearStoppedSessionConnections"
-                @group-menu-open-change="setGroupMenuOpen"
-                @group-menu-trigger-pointerdown="handleGroupTriggerPointerDown"
-                @group-menu-trigger-click="handleGroupTriggerClick"
-                @menu-trigger-click-capture="handleMenuTriggerClickCapture"
-                @connection-dragstart="handleConnectionDragStart"
-                @connection-dragend="handleConnectionDragEnd"
-                @preview-open-change="handlePreviewOpenChange"
-                @toggle-result-filter="handleToggleResultFilter"
-                @enable-source="handleEnableSource"
-                @stop-source="handleStopSource"
-                @retry-source="handleRetrySource"
-                @open-source-new-tab="handleOpenSourceNewTab"
-                @toggle-mute-source="handleToggleMuteSource"
-                @remove-source="handleRemoveSource"
-                @item-menu-open-change="setItemMenuOpen"
-                @item-menu-trigger-pointerdown="handleItemTriggerPointerDown"
-                @item-menu-trigger-click="handleItemTriggerClick"
               />
             </template>
           </ScrollAreaViewport>
@@ -356,7 +320,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted, type PropType } from 'vue';
+import {
+  ref,
+  readonly,
+  shallowReadonly,
+  shallowRef,
+  computed,
+  watch,
+  onMounted,
+  onUnmounted,
+  type PropType,
+} from 'vue';
 import { ChevronDown, Play, Plus, Radio, Search, Square, X } from '@lucide/vue';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -381,6 +355,7 @@ import SidebarFilterEmptyState from './layout/SidebarFilterEmptyState.vue';
 import LiveSearchStatusHeader from './live-search/LiveSearchStatusHeader.vue';
 import LiveSearchDroppedPanel from './live-search/LiveSearchDroppedPanel.vue';
 import LiveSearchGroupSection from './live-search/LiveSearchGroupSection.vue';
+import { provideLiveSearchConnectionsContext } from './live-search/live-search-connections-context';
 import { useLiveSearchMenuState } from './live-search/useLiveSearchMenuState';
 import {
   getPreviewEntityKey,
@@ -467,7 +442,7 @@ const statusFilterOptions = computed<
   { value: 'error', label: t('liveSearch.primary.filterError'), count: statusCounts.value.error },
 ]);
 
-const paneRootRef = ref<HTMLElement | null>(null);
+const paneRootRef = shallowRef<HTMLElement | null>(null);
 const snapshot = ref<Readonly<LiveSearchPrimaryViewSnapshot> | null>(null);
 const sourceSnapshot = ref<Readonly<LiveSearchSourceSnapshot> | null>(null);
 
@@ -512,7 +487,7 @@ watch(activeEntityKey, (key) => {
   }
 });
 
-const isBatchRunning = ref(false);
+const isBatchRunning = shallowRef(false);
 
 const {
   isFilteredBatchMenuOpen,
@@ -524,11 +499,9 @@ const {
   handleFilteredTriggerPointerDown,
   handleFilteredTriggerClick,
   setGroupMenuOpen,
-  handleGroupTriggerPointerDown,
-  handleGroupTriggerClick,
+  getGroupMenuTriggerBindings,
   setItemMenuOpen,
-  handleItemTriggerPointerDown,
-  handleItemTriggerClick,
+  getItemMenuTriggerBindings,
 } = useLiveSearchMenuState();
 
 const {
@@ -545,22 +518,8 @@ const {
   hasAnySources,
   filteredGroups,
   visibleGroups,
-  visibleGroupIdByPreviewKey,
-  visibleGroupIdByItemId,
   filteredSourceIds,
-  hasEnableableSourcesInGroup,
-  hasStoppedSourcesInGroup,
 } = useLiveSearchGroups(sourceSnapshot);
-const activePreviewGroupId = computed(() =>
-  activeEntityKey.value
-    ? (visibleGroupIdByPreviewKey.value.get(activeEntityKey.value) ?? null)
-    : null,
-);
-const activeItemMenuGroupId = computed(() =>
-  activeItemMenuId.value
-    ? (visibleGroupIdByItemId.value.get(activeItemMenuId.value) ?? null)
-    : null,
-);
 
 const activeConnectionFilterLabels = computed(() => {
   const labels: string[] = [];
@@ -994,8 +953,7 @@ async function handleBatchEnableGroup(groupId: string) {
 async function handleClearPreviousConnections() {
   const sourceCtrl = getActiveSourceController();
   if (!sourceCtrl || isBatchRunning.value) return;
-  activeGroupMenuId.value = null;
-  activeItemMenuId.value = null;
+  closeAllMenus();
   if (typeof sourceCtrl.clearPreviousConnections === 'function') {
     await sourceCtrl.clearPreviousConnections();
   }
@@ -1003,8 +961,7 @@ async function handleClearPreviousConnections() {
 
 function handleClearStoppedSessionConnections() {
   if (isBatchRunning.value) return;
-  activeGroupMenuId.value = null;
-  activeItemMenuId.value = null;
+  closeAllMenus();
   const subtreeItems = getLiveSearchGroupSubtreeItems(
     normalizedGroups.value,
     SESSION_CONNECTIONS_GROUP_ID,
@@ -1140,6 +1097,40 @@ function handleToggleResultFilter(item: LiveSearchSourceItem, group: LiveSearchS
 function clearResultFilter() {
   props.controller?.setResultFilter?.(null);
 }
+
+provideLiveSearchConnectionsContext({
+  isBatchRunning: readonly(isBatchRunning),
+  tooltipSide,
+  boundaryAnchor: shallowReadonly(paneRootRef),
+  activeEntityKey,
+  activePreviewData,
+  activeGroupMenuId,
+  activeItemMenuId,
+  isGroupCollapsed,
+  toggleGroupCollapse,
+  openAddConnection: handleOpenAddConnection,
+  batchEnableGroup: handleBatchEnableGroup,
+  batchStopGroup: handleBatchStopGroup,
+  clearPreviousConnections: handleClearPreviousConnections,
+  clearStoppedSessionConnections: handleClearStoppedSessionConnections,
+  setGroupMenuOpen,
+  getGroupMenuTriggerBindings,
+  setItemMenuOpen,
+  getItemMenuTriggerBindings,
+  isItemResultFilterable: isResultFilterable,
+  isItemResultFilterTarget: isResultFilterTarget,
+  getItemResultCount,
+  startConnectionDrag: handleConnectionDragStart,
+  endConnectionDrag: handleConnectionDragEnd,
+  setPreviewOpen: handlePreviewOpenChange,
+  toggleResultFilter: handleToggleResultFilter,
+  enableSource: handleEnableSource,
+  stopSource: handleStopSource,
+  retrySource: handleRetrySource,
+  openSourceNewTab: handleOpenSourceNewTab,
+  toggleMuteSource: handleToggleMuteSource,
+  removeSource: handleRemoveSource,
+});
 
 async function handleDevInject(count: number) {
   const inject = props.controller?.injectDevResults;

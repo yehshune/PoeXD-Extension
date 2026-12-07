@@ -45,7 +45,7 @@ describe('Bookmark Workspace — editing', () => {
     const { model, workspace } = setup();
 
     workspace.editing.startRenameGroup(dummyGroup);
-    workspace.editing.editingGroupName.value = '  New Currency Name  ';
+    workspace.editing.setEditingGroupName('  New Currency Name  ');
 
     await workspace.editing.saveRenameGroup();
 
@@ -63,7 +63,7 @@ describe('Bookmark Workspace — editing', () => {
     const { model, workspace } = setup();
 
     workspace.editing.startRenameGroup(dummyGroup);
-    workspace.editing.editingGroupName.value = '   ';
+    workspace.editing.setEditingGroupName('   ');
 
     await workspace.editing.saveRenameGroup();
 
@@ -76,7 +76,7 @@ describe('Bookmark Workspace — editing', () => {
     model.failWith('write rejected');
 
     workspace.editing.startRenameGroup(dummyGroup);
-    workspace.editing.editingGroupName.value = 'Updated Name';
+    workspace.editing.setEditingGroupName('Updated Name');
 
     await workspace.editing.saveRenameGroup();
 
@@ -100,7 +100,7 @@ describe('Bookmark Workspace — editing', () => {
     const { model, workspace } = setup();
 
     workspace.editing.startRenameBookmark(dummyBookmark);
-    workspace.editing.editingBookmarkName.value = '  Divine Orb  ';
+    workspace.editing.setEditingBookmarkName('  Divine Orb  ');
 
     await workspace.editing.saveRenameBookmark();
 
@@ -118,7 +118,7 @@ describe('Bookmark Workspace — editing', () => {
     const { model, workspace } = setup();
 
     workspace.editing.startRenameBookmark(dummyBookmark);
-    workspace.editing.editingBookmarkName.value = '   ';
+    workspace.editing.setEditingBookmarkName('   ');
 
     await workspace.editing.saveRenameBookmark();
 
@@ -131,7 +131,7 @@ describe('Bookmark Workspace — editing', () => {
     model.failWith('write rejected');
 
     workspace.editing.startRenameBookmark(dummyBookmark);
-    workspace.editing.editingBookmarkName.value = 'Updated Bookmark';
+    workspace.editing.setEditingBookmarkName('Updated Bookmark');
 
     await workspace.editing.saveRenameBookmark();
 
@@ -146,14 +146,14 @@ describe('Bookmark Workspace — editing', () => {
 
     // Group rename with 201 chars
     workspace.editing.startRenameGroup(dummyGroup);
-    workspace.editing.editingGroupName.value = tooLongName;
+    workspace.editing.setEditingGroupName(tooLongName);
     await workspace.editing.saveRenameGroup();
     expect(model.intents).toHaveLength(0);
     expect(workspace.editing.editingGroupId.value).toBeNull();
 
     // Bookmark rename with 201 chars
     workspace.editing.startRenameBookmark(dummyBookmark);
-    workspace.editing.editingBookmarkName.value = tooLongName;
+    workspace.editing.setEditingBookmarkName(tooLongName);
     await workspace.editing.saveRenameBookmark();
     expect(model.intents).toHaveLength(0);
     expect(workspace.editing.editingBookmarkId.value).toBeNull();

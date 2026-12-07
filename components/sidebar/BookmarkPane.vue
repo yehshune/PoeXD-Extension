@@ -602,13 +602,17 @@ export default defineComponent({
       workspace.refresh();
     };
 
+    const isTransferMenuOpen = computed({
+      get: () => menus.isTransferMenuOpen.value,
+      set: (open: boolean) => menus.setTransferMenuOpen(open),
+    });
+
     provide(BOOKMARK_PANE_CONTEXT_KEY, {
       tree,
       editing,
       menus,
       actions,
       preview,
-      refresh: workspace.refresh,
     });
 
     return {
@@ -636,7 +640,7 @@ export default defineComponent({
       toggleSearch: tree.search.toggle,
       closeSearch: tree.search.close,
       runIfNotComposing,
-      isTransferMenuOpen: menus.isTransferMenuOpen,
+      isTransferMenuOpen,
       handleTransferTriggerPointerDown: menus.handleTransferTriggerPointerDown,
       handleTriggerClick: menus.handleTriggerClick,
       addGroup: actions.addGroup,

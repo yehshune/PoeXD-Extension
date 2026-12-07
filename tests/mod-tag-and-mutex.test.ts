@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { createApp, h, nextTick, ref } from 'vue';
+import { createApp, h, nextTick, ref, shallowRef } from 'vue';
 import { trackMountedApp } from './helpers/vue-test';
 import type { CategoryGroup, ModGroup, SelectedModInfo } from '@/components/sidebar/types';
 import {
@@ -11,6 +11,7 @@ import { useAffixFilter } from '@/components/sidebar/composables/useAffixFilter'
 import AffixActiveTagChips from '@/components/sidebar/AffixActiveTagChips.vue';
 import AffixTagFilterControl from '@/components/sidebar/AffixTagFilterControl.vue';
 import FilterAffixSection from '@/components/sidebar/FilterAffixSection.vue';
+import { provideFilterAffixListContext } from '@/components/sidebar/filter-affix-context';
 import FilterSelectedPanel from '@/components/sidebar/FilterSelectedPanel.vue';
 import {
   collectAvailableModTagGroups,
@@ -436,25 +437,34 @@ describe('FilterAffixSection & FilterSelectedPanel UI rendering', () => {
     const mountHost = document.createElement('div');
     document.body.appendChild(mountHost);
     const app = createApp({
-      render: () =>
-        h(FilterAffixSection, {
-          category,
-          expanded: true,
-          generationFilter: 'all',
-          searchQuery: '',
-          expandedKeys: expandedKeys.value,
-          itemLevelMax: null,
+      setup() {
+        provideFilterAffixListContext({
+          generationFilter: shallowRef('all' as const),
+          searchQuery: shallowRef(''),
+          expandedKeys,
+          itemLevelMax: shallowRef<number | null>(null),
+          conflictsByModId: shallowRef(conflictsByModId),
+          selectedTagSet: shallowRef<ReadonlySet<string>>(new Set(['fire'])),
+          excludedTagSet: shallowRef<ReadonlySet<string>>(new Set(['gem'])),
+          showModTags,
           isModSelected: (id: string) => id === 'spell_1_normal',
           isTierSelected: () => false,
           getTierNumber: () => 1,
-          conflictsByModId,
-          selectedTags: ['fire'],
-          excludedTags: ['gem'],
-          showModTags: showModTags.value,
-          'onToggle-tag': onToggleTag,
-          'onToggle-exclude-tag': onToggleExcludeTag,
-          'onToggle-select': onToggleSelect,
-        }),
+          toggleCategory: () => {},
+          toggleExpand: () => {},
+          toggleSelect: onToggleSelect,
+          toggleTierSelect: () => {},
+          addFilter: () => {},
+          addTierFilter: () => {},
+          toggleTag: onToggleTag,
+          toggleExcludeTag: onToggleExcludeTag,
+        });
+        return () =>
+          h(FilterAffixSection, {
+            category,
+            expanded: true,
+          });
+      },
     });
     app.mount(mountHost);
     trackMountedApp(app, mountHost);

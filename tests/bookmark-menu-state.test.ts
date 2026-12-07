@@ -2,14 +2,30 @@
 import { describe, expect, it } from 'vitest';
 import { createBookmarkWorkspace } from '@/components/sidebar/bookmark-workspace';
 import { createFakeBookmarkWorkspaceHost } from '@/components/sidebar/bookmark-workspace/fake-host';
+import type { Bookmark } from '@/components/sidebar/bookmark-types';
 import { createFakeBookmarkModel } from './helpers/fake-bookmark-model';
 
 describe('Bookmark Workspace — menus', () => {
+  const dummyBookmark: Bookmark = {
+    id: 'bm-1',
+    name: 'Exalted Orb',
+    url: 'https://pathofexile.com/trade/search/Standard/exalt',
+    groupId: 'g1',
+    searchRecordId: 'exalt',
+    order: 0,
+  };
+
   const setupMenus = () =>
-    createBookmarkWorkspace(createFakeBookmarkWorkspaceHost(), {
-      version: 'poe1',
-      model: createFakeBookmarkModel(),
-    }).menus;
+    createBookmarkWorkspace(
+      createFakeBookmarkWorkspaceHost({
+        location: { url: dummyBookmark.url, title: 'Trade' },
+        resultCoverImages: ['https://web.poecdn.com/exalt.png'],
+      }),
+      {
+        version: 'poe1',
+        model: createFakeBookmarkModel({ bookmarks: [dummyBookmark] }),
+      },
+    ).menus;
 
   it('A. initial state has all menus closed and null IDs', () => {
     const menus = setupMenus();
@@ -21,13 +37,12 @@ describe('Bookmark Workspace — menus', () => {
     expect(menus.isCoverSubMenu.value).toBe(false);
   });
 
-  it('B. open Group opens target group and closes all other menus and submenus', () => {
+  it('B. open Group opens target group and closes all other menus and submenus', async () => {
     const menus = setupMenus();
 
-    menus.isTransferMenuOpen.value = true;
-    menus.activeBookmarkMenuId.value = 'bm-1';
-    menus.isMoveSubMenu.value = true;
-    menus.isCoverSubMenu.value = true;
+    menus.setBookmarkMenuOpen('bm-1', true);
+    menus.setMoveSubMenuOpen(true);
+    await menus.requestOpenCoverSubMenu(dummyBookmark);
 
     menus.setGroupMenuOpen('g1', true);
 
@@ -36,6 +51,11 @@ describe('Bookmark Workspace — menus', () => {
     expect(menus.activeBookmarkMenuId.value).toBeNull();
     expect(menus.isMoveSubMenu.value).toBe(false);
     expect(menus.isCoverSubMenu.value).toBe(false);
+
+    menus.setTransferMenuOpen(true);
+    menus.setGroupMenuOpen('g1', true);
+    expect(menus.isTransferMenuOpen.value).toBe(false);
+    expect(menus.activeGroupMenuId.value).toBe('g1');
   });
 
   it('C. stale Group close does not close currently active group', () => {
@@ -59,11 +79,8 @@ describe('Bookmark Workspace — menus', () => {
   it('D. open Bookmark opens target bookmark and closes group, transfer, and submenus', () => {
     const menus = setupMenus();
 
-    menus.isTransferMenuOpen.value = true;
-    menus.activeGroupMenuId.value = 'g1';
-    menus.isMoveSubMenu.value = true;
-    menus.isCoverSubMenu.value = true;
-
+    menus.setGroupMenuOpen('g1', true);
+    menus.setMoveSubMenuOpen(true);
     menus.setBookmarkMenuOpen('bm1', true);
 
     expect(menus.activeBookmarkMenuId.value).toBe('bm1');
@@ -71,9 +88,14 @@ describe('Bookmark Workspace — menus', () => {
     expect(menus.isTransferMenuOpen.value).toBe(false);
     expect(menus.isMoveSubMenu.value).toBe(false);
     expect(menus.isCoverSubMenu.value).toBe(false);
+
+    menus.setTransferMenuOpen(true);
+    menus.setBookmarkMenuOpen('bm1', true);
+    expect(menus.isTransferMenuOpen.value).toBe(false);
+    expect(menus.activeBookmarkMenuId.value).toBe('bm1');
   });
 
-  it('E. stale Bookmark close does not close currently active bookmark', () => {
+  it('E. stale Bookmark close does not close currently active bookmark', async () => {
     const menus = setupMenus();
 
     menus.setBookmarkMenuOpen('bm1', true);
@@ -87,18 +109,19 @@ describe('Bookmark Workspace — menus', () => {
     expect(menus.activeBookmarkMenuId.value).toBe('bm2');
 
     // Closing bm2 should reset activeBookmarkMenuId, Move, and Cover
-    menus.isMoveSubMenu.value = true;
-    menus.isCoverSubMenu.value = true;
+    menus.setMoveSubMenuOpen(true);
+    await menus.requestOpenCoverSubMenu(dummyBookmark);
     menus.setBookmarkMenuOpen('bm2', false);
     expect(menus.activeBookmarkMenuId.value).toBeNull();
     expect(menus.isMoveSubMenu.value).toBe(false);
     expect(menus.isCoverSubMenu.value).toBe(false);
   });
 
-  it('F. Move / Cover exclusion: opening Move submenu closes Cover submenu', () => {
+  it('F. Move / Cover exclusion: opening Move submenu closes Cover submenu', async () => {
     const menus = setupMenus();
 
-    menus.isCoverSubMenu.value = true;
+    await menus.requestOpenCoverSubMenu(dummyBookmark);
+    expect(menus.isCoverSubMenu.value).toBe(true);
     menus.setMoveSubMenuOpen(true);
 
     expect(menus.isMoveSubMenu.value).toBe(true);
@@ -108,7 +131,7 @@ describe('Bookmark Workspace — menus', () => {
     expect(menus.isMoveSubMenu.value).toBe(false);
   });
 
-  it('G. Cover open=true contract: setCoverSubMenuOpen(true) does NOT directly open Cover submenu', () => {
+  it('G. Cover open=true contract: setCoverSubMenuOpen(true) does NOT directly open Cover submenu', async () => {
     const menus = setupMenus();
 
     expect(menus.isCoverSubMenu.value).toBe(false);
@@ -118,19 +141,18 @@ describe('Bookmark Workspace — menus', () => {
     expect(menus.isCoverSubMenu.value).toBe(false);
 
     // Explicit close must set isCoverSubMenu to false
-    menus.isCoverSubMenu.value = true;
+    await menus.requestOpenCoverSubMenu(dummyBookmark);
+    expect(menus.isCoverSubMenu.value).toBe(true);
     menus.setCoverSubMenuOpen(false);
     expect(menus.isCoverSubMenu.value).toBe(false);
   });
 
-  it('H. closeAll resets all 5 menu and submenu states', () => {
+  it('H. closeAll resets all 5 menu and submenu states', async () => {
     const menus = setupMenus();
 
-    menus.isTransferMenuOpen.value = true;
-    menus.activeGroupMenuId.value = 'g1';
-    menus.activeBookmarkMenuId.value = 'bm1';
-    menus.isMoveSubMenu.value = true;
-    menus.isCoverSubMenu.value = true;
+    menus.setBookmarkMenuOpen('bm1', true);
+    menus.setMoveSubMenuOpen(true);
+    await menus.requestOpenCoverSubMenu(dummyBookmark);
 
     menus.closeAll();
 
@@ -139,11 +161,19 @@ describe('Bookmark Workspace — menus', () => {
     expect(menus.activeBookmarkMenuId.value).toBeNull();
     expect(menus.isMoveSubMenu.value).toBe(false);
     expect(menus.isCoverSubMenu.value).toBe(false);
+
+    menus.setTransferMenuOpen(true);
+    menus.closeAll();
+    expect(menus.isTransferMenuOpen.value).toBe(false);
+
+    menus.setGroupMenuOpen('g1', true);
+    menus.closeAll();
+    expect(menus.activeGroupMenuId.value).toBeNull();
   });
 
   it('I. trigger pointerdown toggles open menu to close and suppresses following click', () => {
     const menus = setupMenus();
-    menus.activeBookmarkMenuId.value = 'bm-1';
+    menus.setBookmarkMenuOpen('bm-1', true);
 
     const pointerDownEvent = new MouseEvent('pointerdown', { cancelable: true });
     menus.handleBookmarkTriggerPointerDown('bm-1', pointerDownEvent);
@@ -181,7 +211,7 @@ describe('Bookmark Workspace — menus', () => {
     const menus = setupMenus();
 
     // Group trigger
-    menus.activeGroupMenuId.value = 'g-1';
+    menus.setGroupMenuOpen('g-1', true);
     const groupPd = new MouseEvent('pointerdown', { cancelable: true });
     menus.handleGroupTriggerPointerDown('g-1', groupPd);
     expect(groupPd.defaultPrevented).toBe(true);
@@ -192,7 +222,7 @@ describe('Bookmark Workspace — menus', () => {
     expect(groupClick.defaultPrevented).toBe(true);
 
     // Transfer trigger
-    menus.isTransferMenuOpen.value = true;
+    menus.setTransferMenuOpen(true);
     const transferPd = new MouseEvent('pointerdown', { cancelable: true });
     menus.handleTransferTriggerPointerDown(transferPd);
     expect(transferPd.defaultPrevented).toBe(true);

@@ -3,40 +3,28 @@
  * 賣家展開區的一個倉庫分頁：以細分隔線區分，共用 `useStashSectionView` 提供整頁勾選、件數與分頁名、
  * 經剪貼簿結果確認的已複製回饋，以及多頁時的「前往分頁」按鈕（官方 API 自動切頁）。
  */
-import { ref } from 'vue';
+import { shallowRef } from 'vue';
 import { Check, ChevronDown, Copy, Home, Loader2, TriangleAlert } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { t } from '@/utils/i18n';
-import type { PinnedItemSnapshot } from '@/utils/pinned-items';
-import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
-import type { BoardMark, CurrencyDisplay } from '@/utils/result-board/board-session';
+import type { BoardMark } from '@/utils/result-board/board-session';
 import ResultBoardItemRow from './ResultBoardItemRow.vue';
+import { useResultBoardContext } from './result-board-context';
 import { useStashSectionView, type StashSection } from './stash-section';
 
 const props = defineProps<{
   group: StashSection;
-  rates?: CurrencyRateSnapshot;
-  currencies: Readonly<Record<string, CurrencyDisplay>>;
   marks: Readonly<Record<string, BoardMark>>;
   isPicked: (entry: BoardEntry) => boolean;
   travelStates: Readonly<Record<string, 'refreshing' | 'traveling'>>;
-  isExpanded: (id: string) => boolean;
-  cardSnapshot: (id: string) => PinnedItemSnapshot | undefined;
   /** 同賣家有多個倉庫分頁時，於各分頁列顯示獨立「前往分頁」按鈕 */
   multiTab?: boolean;
 }>();
 
-const emit = defineEmits<{
-  pick: [entry: BoardEntry];
-  pickGroup: [entries: readonly BoardEntry[]];
-  toggle: [id: string];
-  locate: [id: string];
-  travelGroup: [entries: readonly BoardEntry[]];
-}>();
-
-const isRegexOpen = ref(false);
+const board = useResultBoardContext();
+const isRegexOpen = shallowRef(false);
 
 const { copiedKey, handleCopy, parts, pickedCount, tabBusy, tabVisited, warnings } =
   useStashSectionView({
@@ -65,7 +53,7 @@ const { copiedKey, handleCopy, parts, pickedCount, tabBusy, tabVisited, warnings
         class="pxd-pick-checkbox"
         :aria-label="t('resultBoard.stash.toggleAll')"
         data-board-stash-pick
-        @update:model-value="emit('pickGroup', group.entries)"
+        @update:model-value="board.toggleGroupPicked(group.entries)"
       />
       <div class="flex min-w-0 flex-1 items-center gap-[var(--pxd-space-xs)]">
         <span
@@ -132,7 +120,7 @@ const { copiedKey, handleCopy, parts, pickedCount, tabBusy, tabVisited, warnings
           :title="t('resultBoard.stash.travelTabTitle')"
           :aria-label="t('resultBoard.stash.travelTabTitle')"
           data-board-stash-travel
-          @click="emit('travelGroup', group.entries)"
+          @click="board.travelEntries(group.entries)"
         >
           <Loader2 v-if="tabBusy" class="animate-spin" />
           <Home v-else />
@@ -222,16 +210,10 @@ const { copiedKey, handleCopy, parts, pickedCount, tabBusy, tabVisited, warnings
         :key="entry.id"
         :entry="entry"
         :mark="marks[entry.id]"
-        :rates="rates"
-        :currencies="currencies"
-        :expanded="isExpanded(entry.id)"
-        :card-snapshot="cardSnapshot"
+        :expanded="board.isExpanded(entry.id)"
         pickable
         :picked="isPicked(entry)"
         :travel-state="travelStates[entry.id]"
-        @pick="emit('pick', entry)"
-        @toggle="emit('toggle', entry.id)"
-        @locate="emit('locate', entry.id)"
       />
     </ul>
   </div>

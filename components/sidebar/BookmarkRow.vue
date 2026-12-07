@@ -34,11 +34,12 @@
       </span>
       <Input
         v-if="isEditing"
-        v-model="editing.editingBookmarkName.value"
+        :model-value="editing.editingBookmarkName.value"
         v-focus
         :maxlength="BOOKMARK_NAME_MAX_LENGTH"
         size="sm"
         class="w-full min-w-0"
+        @update:model-value="editing.setEditingBookmarkName(String($event ?? ''))"
         @keydown.enter="handleRenameEnter"
         @keydown.esc="handleRenameEscape"
         @blur="editing.saveRenameBookmark"
@@ -280,7 +281,7 @@
 </template>
 
 <script lang="ts">
-import { defineComponent, inject, computed, shallowRef, type PropType } from 'vue';
+import { defineComponent, computed, shallowRef, type PropType } from 'vue';
 import { IDLE_ROW_CLASS, SELECTED_ROW_CLASS } from './row-state-classes';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -318,9 +319,9 @@ import { runIfNotComposing } from '@/utils/ime';
 import FolderIcon from './FolderIcon.vue';
 import type { Bookmark } from './bookmark-types';
 import {
-  BOOKMARK_PANE_CONTEXT_KEY,
   getFlattenedFolderTree,
   getFolderItemIndentLevel,
+  useBookmarkPaneContext,
   type FlattenedFolderTarget,
 } from './bookmark-tree';
 
@@ -377,11 +378,7 @@ export default defineComponent({
     },
   },
   setup(props) {
-    const workspace = inject(BOOKMARK_PANE_CONTEXT_KEY);
-    if (!workspace) {
-      throw new Error('BookmarkRow must be used within BookmarkPane');
-    }
-    const { tree, editing, menus, actions, preview } = workspace;
+    const { tree, editing, menus, actions, preview } = useBookmarkPaneContext('BookmarkRow');
 
     const bm = computed(() => props.bookmark);
     const isEditing = computed(() => editing.editingBookmarkId.value === props.bookmark.id);

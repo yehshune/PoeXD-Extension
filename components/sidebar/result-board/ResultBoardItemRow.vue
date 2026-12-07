@@ -16,20 +16,17 @@ import {
 import { t } from '@/utils/i18n';
 import { GOLD_COIN_ICON_URL } from '@/utils/poe-cdn-url';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
-import {
-  compareListingPrice,
-  getPriceComparisonCurrency,
-  type CurrencyRateSnapshot,
-} from '@/utils/price-comparison';
+import { compareListingPrice, getPriceComparisonCurrency } from '@/utils/price-comparison';
 import { getEconomyProvider } from '@/utils/trade-realms';
 import { getPoeVersion } from '@/utils/trade-context';
 import ResultMetaLine from '../result-row/ResultMetaLine.vue';
 import type { MetaPart } from '../result-row/result-meta';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
-import type { BoardMark, CurrencyDisplay } from '@/utils/result-board/board-session';
+import type { BoardMark } from '@/utils/result-board/board-session';
 import PinnedItemCardView from '../pinned-items/PinnedItemCardView.vue';
 import ResultPriceLabel from '../result-row/ResultPriceLabel.vue';
 import ResultSummaryRow from '../result-row/ResultSummaryRow.vue';
+import { useResultBoardContext } from './result-board-context';
 import {
   currencyDisplayOf,
   entryNameLines,
@@ -43,14 +40,9 @@ import {
 const props = defineProps<{
   entry: BoardEntry;
   mark?: BoardMark;
-  rates?: CurrencyRateSnapshot;
-  /** 通貨代碼 → 圖示 */
-  currencies: Readonly<Record<string, CurrencyDisplay>>;
   expanded: boolean;
-  /** 展開時才建立的卡片快照（也可改傳 `cardSnapshot` 延後到接近視窗時才擷取） */
+  /** 覆寫展開時的卡片快照（測試或單列展示用）；未傳時透過 ResultBoardContext 惰性擷取 */
   snapshot?: PinnedItemSnapshot;
-  /** 惰性擷取卡片快照：僅在展開且接近視窗時呼叫，避免 100 筆「全部展開」同步擷取全部官方 DOM */
-  cardSnapshot?: (id: string) => PinnedItemSnapshot | undefined;
   /** 賣家清單中顯示勾選框與格位、右側 hover 只留定位；物品清單中於展開明細顯示賣家並提供完整操作 */
   pickable?: boolean;
   /** 命中目前詞綴條件的詞綴行（已翻譯並填入數值）；顯示在灰色資訊下方 */
@@ -66,27 +58,18 @@ const props = defineProps<{
   canFindSimilar?: boolean;
 }>();
 
-const emit = defineEmits<{
-  toggle: [];
-  locate: [];
-  travel: [];
-  pin: [];
-  pick: [];
-  focusSeller: [];
-  /** 面板放在這一列旁邊 */
-  similar: [anchor: Element];
-}>();
-
+const board = useResultBoardContext();
+const { rates, currencies } = board;
 const version = getPoeVersion();
 
 const currency = computed(() =>
-  currencyDisplayOf(props.entry.price?.currency, props.currencies, version),
+  currencyDisplayOf(props.entry.price?.currency, currencies.value, version),
 );
 
 /** 懸停標價時提示換算後金額（與官方結果列同口徑），不在列內佔用版面 */
 const convertedTooltip = computed(() => {
-  if (!props.entry.price || !props.rates) return undefined;
-  const comparison = compareListingPrice(version, props.rates, props.entry.price);
+  if (!props.entry.price || !rates.value) return undefined;
+  const comparison = compareListingPrice(version, rates.value, props.entry.price);
   if (!comparison) return undefined;
   const currencyMeta = getPriceComparisonCurrency(comparison.currency, version);
   const tooltipKey =
@@ -218,7 +201,7 @@ watch(
 
 const resolvedSnapshot = computed(() => {
   if (!props.expanded || !isNearViewport.value) return undefined;
-  return props.snapshot ?? props.cardSnapshot?.(props.entry.id);
+  return props.snapshot ?? board.cardSnapshot(props.entry.id);
 });
 
 onBeforeUnmount(stopObserving);
@@ -240,7 +223,7 @@ onBeforeUnmount(stopObserving);
       :expanded="expanded"
       :title="toggleLabel"
       data-board-entry-toggle
-      @toggle="emit('toggle')"
+      @toggle="board.toggleExpanded(entry.id)"
     >
       <template v-if="pickable" #leading>
         <span class="flex shrink-0" @click.stop @keydown.stop>
@@ -250,7 +233,7 @@ onBeforeUnmount(stopObserving);
             :disabled="!entry.instantBuyout || mark === 'sold'"
             :aria-label="t('resultBoard.seller.pick')"
             data-board-pick
-            @update:model-value="emit('pick')"
+            @update:model-value="board.togglePicked(entry)"
           />
         </span>
       </template>
@@ -389,7 +372,7 @@ onBeforeUnmount(stopObserving);
             :title="t('resultBoard.action.locate')"
             :aria-label="t('resultBoard.action.locate')"
             data-board-locate
-            @click.stop="emit('locate')"
+            @click.stop="board.locate(entry.id)"
           >
             <ScanSearch />
           </Button>
@@ -401,7 +384,7 @@ onBeforeUnmount(stopObserving);
             :title="t('common.travelToHideout')"
             :aria-label="t('common.travelToHideout')"
             data-board-travel
-            @click.stop="emit('travel')"
+            @click.stop="board.travel(entry.id)"
           >
             <Loader2 v-if="travelState" class="animate-spin" />
             <Home v-else />
@@ -416,7 +399,7 @@ onBeforeUnmount(stopObserving);
             :title="pinned ? t('common.unpin') : t('resultBoard.action.pin')"
             :aria-label="pinned ? t('common.unpin') : t('resultBoard.action.pin')"
             data-board-pin
-            @click.stop="emit('pin')"
+            @click.stop="board.pin(entry.id)"
           >
             <Pin :class="pinned ? 'fill-current' : ''" />
           </Button>
@@ -437,7 +420,7 @@ onBeforeUnmount(stopObserving);
               <DropdownMenuItem
                 v-if="entry.instantBuyout"
                 data-board-locate
-                @click="emit('locate')"
+                @click="board.locate(entry.id)"
               >
                 <ScanSearch class="text-muted-foreground" />
                 {{ t('resultBoard.action.locate') }}
@@ -445,7 +428,7 @@ onBeforeUnmount(stopObserving);
               <DropdownMenuItem
                 v-if="canFindSimilar"
                 data-board-similar
-                @click="rowEl && emit('similar', rowEl)"
+                @click="rowEl && board.openSimilar(entry.id, rowEl)"
               >
                 <Sparkles class="text-muted-foreground" />
                 {{ t('similarSearch.buttonTitle') }}
@@ -453,7 +436,7 @@ onBeforeUnmount(stopObserving);
               <DropdownMenuItem
                 v-if="showSameSeller"
                 data-board-focus-seller
-                @click="emit('focusSeller')"
+                @click="board.focusSeller(entry.seller.account)"
               >
                 <Users class="text-muted-foreground" />
                 {{ t('resultBoard.action.focusSeller') }}

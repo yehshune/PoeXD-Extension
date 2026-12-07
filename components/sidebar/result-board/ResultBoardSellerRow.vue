@@ -7,51 +7,29 @@ import { computed } from 'vue';
 import { ChevronDown, ChevronUp, EyeOff, Home, Loader2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
-import type { PinnedItemSnapshot } from '@/utils/pinned-items';
-import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type { PriceTotal, SellerSummary } from '@/utils/result-board/board-projection';
-import type { BoardMark, CurrencyDisplay } from '@/utils/result-board/board-session';
-import type { StashRegexResult } from '@/utils/result-board/stash-regex';
+import type { BoardMark } from '@/utils/result-board/board-session';
 import BoardCurrencyAmount from './BoardCurrencyAmount.vue';
 import BoardTotalAmount from './BoardTotalAmount.vue';
 import ResultBoardStashGroup from './ResultBoardStashGroup.vue';
+import { useResultBoardContext } from './result-board-context';
 import { buildSellerStashSections, type StashSection } from './stash-section';
-import {
-  EMPTY_SELLER_MARKS,
-  sliceEntriesRecord,
-  type StashRegexOverrides,
-} from './useBoardSelection';
+import { EMPTY_SELLER_MARKS, sliceEntriesRecord } from './useBoardSelection';
 import { formatAmount } from './result-board-format';
 
 const props = defineProps<{
   seller: SellerSummary;
-  rates?: CurrencyRateSnapshot;
-  currencies: Readonly<Record<string, CurrencyDisplay>>;
   marks: Readonly<Record<string, BoardMark>>;
   pickedEntries: readonly BoardEntry[];
   pickedTotal: PriceTotal;
-  stashRegexFor: (
-    entries: readonly BoardEntry[],
-    overrides?: StashRegexOverrides,
-  ) => StashRegexResult;
-  isPicked: (entry: BoardEntry) => boolean;
   travelStates: Readonly<Record<string, 'refreshing' | 'traveling'>>;
-  isExpanded: (id: string) => boolean;
-  cardSnapshot: (id: string) => PinnedItemSnapshot | undefined;
 }>();
 
 const open = defineModel<boolean>('expanded', { default: false });
 
-const emit = defineEmits<{
-  hide: [];
-  travelSeller: [];
-  travelGroup: [entries: readonly BoardEntry[]];
-  pick: [entry: BoardEntry];
-  pickGroup: [entries: readonly BoardEntry[]];
-  toggle: [id: string];
-  locate: [id: string];
-}>();
+const board = useResultBoardContext();
+const { rates, currencies } = board;
 
 function toggleOpen(): void {
   open.value = !open.value;
@@ -77,11 +55,11 @@ const stashSections = computed<StashSection[]>(() => {
   const checkPicked = (entry: BoardEntry) => localPicked.has(entry.id);
   return buildSellerStashSections({
     seller: props.seller,
-    rates: props.rates,
+    rates: rates.value,
     marks: localMarks,
     isPicked: checkPicked,
     regexForEntries: (entries) =>
-      props.stashRegexFor(entries, { marks: localMarks, isPicked: checkPicked }),
+      board.stashRegexForEntries(entries, { marks: localMarks, isPicked: checkPicked }),
   });
 });
 
@@ -257,7 +235,7 @@ const allSold = computed(
           :title="t('resultBoard.action.hideSeller')"
           :aria-label="t('resultBoard.action.hideSeller')"
           data-board-seller-hide
-          @click.stop="emit('hide')"
+          @click.stop="board.hideSeller(seller.account)"
         >
           <EyeOff />
         </Button>
@@ -270,7 +248,7 @@ const allSold = computed(
           :title="t('common.travelToHideout')"
           :aria-label="t('common.travelToHideout')"
           data-board-seller-travel
-          @click.stop="emit('travelSeller')"
+          @click.stop="board.travelSeller(seller)"
         >
           <Loader2 v-if="sellerBusy" class="animate-spin" />
           <Home v-else />
@@ -295,19 +273,10 @@ const allSold = computed(
         v-for="group in stashSections"
         :key="group.key"
         :group="group"
-        :rates="rates"
-        :currencies="currencies"
         :marks="sellerMarks"
         :is-picked="isLocalPicked"
         :travel-states="travelStates"
-        :is-expanded="isExpanded"
-        :card-snapshot="cardSnapshot"
         :multi-tab="stashSections.length > 1"
-        @pick="emit('pick', $event)"
-        @pick-group="emit('pickGroup', $event)"
-        @toggle="emit('toggle', $event)"
-        @locate="emit('locate', $event)"
-        @travel-group="emit('travelGroup', $event)"
       />
     </div>
   </li>

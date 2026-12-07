@@ -194,7 +194,7 @@ watch(templates, (list) => {
   if (!active) return;
   const latest = list.find((t) => t.id === active.id);
   if (!latest) preview.close();
-  else if (latest !== active) preview.activeItem.value = latest;
+  else if (latest !== active) preview.updateActiveItem(latest);
 });
 
 onMounted(async () => {

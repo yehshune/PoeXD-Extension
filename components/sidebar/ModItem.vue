@@ -31,7 +31,7 @@
           :aria-label="hasOfficialId ? t('modItem.select.aria') : t('modItem.select.unsupported')"
           :title="hasOfficialId ? t('modItem.select.title') : t('modItem.select.unsupported')"
           @click.stop
-          @update:model-value="hasOfficialId ? $emit('toggle-select', mod, affinity) : undefined"
+          @update:model-value="handleToggleSelect"
         />
       </div>
 
@@ -40,14 +40,14 @@
         ref="mainZoneRef"
         class="mod-main-zone flex flex-1 items-center min-w-0 pr-[var(--pxd-space-xs)] cursor-pointer"
         :class="isExpanded ? 'flex-wrap' : ''"
-        @click.stop="$emit('toggle-expand', mod.id)"
+        @click.stop="handleToggleExpand"
       >
         <button
           type="button"
           class="mod-content-action mod-name-section appearance-none box-border border-0 bg-transparent m-0 p-0 [font:inherit] text-inherit cursor-pointer flex flex-[0_1_auto] items-center min-w-0 text-left gap-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] pl-[var(--pxd-space-sm)] pr-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           data-mod-action="toggle-expand"
           :aria-expanded="isExpanded"
-          @click.stop="$emit('toggle-expand', mod.id)"
+          @click.stop="handleToggleExpand"
         >
           <span
             class="expand-arrow text-arrow text-[length:var(--pxd-font-micro)] text-muted-foreground group-hover/mod-row:text-accent-foreground transition-transform duration-150 shrink-0"
@@ -102,7 +102,7 @@
             :data-excluded="isTagExcluded(tag) ? 'true' : undefined"
             :title="t('modItem.tagFilterTitle', { tag: getTagLabel(tag) })"
             @click.stop="handleTagClick($event, tag)"
-            @contextmenu.stop.prevent="$emit('toggle-exclude-tag', tag)"
+            @contextmenu.stop.prevent="handleToggleExcludeTag(tag)"
           >
             <span v-if="isTagExcluded(tag)" class="mr-0.5 leading-none">−</span
             >{{ getTagLabel(tag) }}
@@ -117,14 +117,14 @@
           data-mod-tags-overflow
           :aria-label="hiddenTagsTitle"
           :title="hiddenTagsTitle"
-          @click.stop="$emit('toggle-expand', mod.id)"
+          @click.stop="handleToggleExpand"
         >
           +{{ hiddenTagCount }}
         </button>
 
         <!-- 展開時完整顯示標籤：與詞綴同行放得下就同行，放不下整組換到下一行並靠右 -->
         <div
-          v-if="showModTags && isExpanded && allDisplayTags.length > 0"
+          v-if="effectiveShowModTags && isExpanded && allDisplayTags.length > 0"
           class="mod-tags-expanded flex flex-[1_1_auto] max-w-full flex-wrap justify-end items-center gap-1 py-[var(--pxd-space-xs)] pl-[var(--pxd-space-sm)]"
           data-mod-tags
           data-mod-tags-expanded
@@ -140,7 +140,7 @@
             :data-excluded="isTagExcluded(tag) ? 'true' : undefined"
             :title="t('modItem.tagFilterTitle', { tag: getTagLabel(tag) })"
             @click.stop="handleTagClick($event, tag)"
-            @contextmenu.stop.prevent="$emit('toggle-exclude-tag', tag)"
+            @contextmenu.stop.prevent="handleToggleExcludeTag(tag)"
           >
             <span v-if="isTagExcluded(tag)" class="mr-0.5 leading-none">−</span
             >{{ getTagLabel(tag) }}
@@ -167,7 +167,7 @@
           :title="
             hasOfficialId ? t('modItem.actions.addNowTitle') : t('modItem.actions.fillSearchTitle')
           "
-          @click.stop="$emit('add-filter', mod, affinity)"
+          @click.stop="handleAddFilter"
         >
           <ArrowRight v-if="hasOfficialId" class="size-[var(--control-icon-sm,14px)]" />
           <Search v-else class="size-[var(--control-icon-sm,14px)]" />
@@ -209,11 +209,7 @@
           "
           :title="getTierSelectTitle(tier)"
           @click.stop
-          @update:model-value="
-            isTierSelectable(tier)
-              ? $emit('toggle-tier-select', mod, tier, idx, affinity)
-              : undefined
-          "
+          @update:model-value="handleToggleTierSelect(tier, idx)"
         />
         <div class="tier-content-section flex items-center flex-1 min-w-0 self-stretch">
           <span
@@ -258,7 +254,7 @@
                 ? t('modItem.actions.addTierTitle')
                 : t('modItem.actions.fillSearchTitle')
             "
-            @click.stop="$emit('add-tier-filter', mod, tier, affinity)"
+            @click.stop="handleAddTierFilter(tier)"
           >
             <ArrowRight v-if="tierHasOfficialId(tier)" class="size-[var(--control-icon-sm,12px)]" />
             <Search v-else class="size-[var(--control-icon-sm,12px)]" />
@@ -309,6 +305,7 @@ import {
 import { formatMutexConflictList } from '@/utils/mod-mutex';
 import { isTierLockedByItemLevelMax } from './utils';
 import { useSharedResizeObserver } from './composables/useSharedResizeObserver';
+import { useOptionalFilterAffixListContext } from './filter-affix-context';
 
 /** +N 尚未渲染時的預估寬度（px），渲染後改用實際寬度校正 */
 const OVERFLOW_CHIP_ESTIMATED_WIDTH = 26;
@@ -401,10 +398,10 @@ export default defineComponent({
       type: Boolean,
       default: false,
     },
-    /** 會收到 mod 與 affinity，父層可傳同一個函式給所有詞綴，避免每次重繪都產生新 prop 使全部 ModItem 重繪 */
+    /** 會收到 mod 與 affinity，父層可傳同一個函式給所有詞綴；於 FilterPane 內優先由 context 提供 */
     isTierSelected: {
       type: Function as PropType<(idx: number, mod: ModGroup, affinity: string) => boolean>,
-      required: true,
+      default: undefined,
     },
     searchQuery: {
       type: String,
@@ -453,7 +450,17 @@ export default defineComponent({
     'toggle-exclude-tag',
   ],
   setup(props, { emit }) {
-    const highlightRegex = computed(() => compileHighlightRegex(props.searchQuery));
+    const affixContext = useOptionalFilterAffixListContext();
+    const effectiveSearchQuery = computed(
+      () => affixContext?.searchQuery.value ?? props.searchQuery,
+    );
+    const effectiveItemLevelMax = computed(
+      () => affixContext?.itemLevelMax.value ?? props.itemLevelMax,
+    );
+    const effectiveShowModTags = computed(
+      () => affixContext?.showModTags.value ?? props.showModTags,
+    );
+    const highlightRegex = computed(() => compileHighlightRegex(effectiveSearchQuery.value));
 
     const modNameSegments = computed(() =>
       splitHighlightSegments(props.mod.displayTemplate || props.mod.key, highlightRegex.value),
@@ -478,7 +485,7 @@ export default defineComponent({
     };
 
     const isTierItemLevelLocked = (tier: ModTier) => {
-      return isTierLockedByItemLevelMax(tier.level, props.itemLevelMax);
+      return isTierLockedByItemLevelMax(tier.level, effectiveItemLevelMax.value);
     };
 
     const isTierSelectable = (tier: ModTier) => {
@@ -487,14 +494,15 @@ export default defineComponent({
 
     const isTierRowSelected = (tier: ModTier, idx: number) => {
       if (isTierItemLevelLocked(tier)) return false;
-      return props.isTierSelected(idx, props.mod, props.affinity);
+      const checkTier = props.isTierSelected ?? affixContext?.isTierSelected;
+      return checkTier ? checkTier(idx, props.mod, props.affinity) : false;
     };
 
     const getTierSelectTitle = (tier: ModTier) => {
       if (isTierItemLevelLocked(tier)) {
         return t('modItem.selectTier.itemLevelTooHigh', {
           level: tier.level,
-          max: props.itemLevelMax ?? '',
+          max: effectiveItemLevelMax.value ?? '',
         });
       }
       return tierHasOfficialId(tier)
@@ -502,25 +510,57 @@ export default defineComponent({
         : t('modItem.select.unsupported');
     };
 
+    const handleToggleExpand = () => {
+      if (affixContext) affixContext.toggleExpand(props.mod.id);
+      else emit('toggle-expand', props.mod.id);
+    };
+
     const handleToggleSelect = () => {
       if (!hasOfficialId.value) return;
-      emit('toggle-select', props.mod, props.affinity);
+      if (affixContext) affixContext.toggleSelect(props.mod, props.affinity);
+      else emit('toggle-select', props.mod, props.affinity);
     };
 
     const handleToggleTierSelect = (tier: ModTier, idx: number) => {
       if (!isTierSelectable(tier)) return;
-      emit('toggle-tier-select', props.mod, tier, idx, props.affinity);
+      if (affixContext) affixContext.toggleTierSelect(props.mod, tier, idx, props.affinity);
+      else emit('toggle-tier-select', props.mod, tier, idx, props.affinity);
+    };
+
+    const handleAddFilter = () => {
+      if (affixContext) affixContext.addFilter(props.mod, props.affinity);
+      else emit('add-filter', props.mod, props.affinity);
+    };
+
+    const handleAddTierFilter = (tier: ModTier) => {
+      if (affixContext) affixContext.addTierFilter(props.mod, tier, props.affinity);
+      else emit('add-tier-filter', props.mod, tier, props.affinity);
+    };
+
+    const handleToggleTag = (tag: string) => {
+      if (affixContext) affixContext.toggleTag(tag);
+      else emit('toggle-tag', tag);
+    };
+
+    const handleToggleExcludeTag = (tag: string) => {
+      if (affixContext) affixContext.toggleExcludeTag(tag);
+      else emit('toggle-exclude-tag', tag);
     };
 
     const resolveTierNumber = (tier: ModTier, idx: number): number => {
-      if (props.getTierNumber) return props.getTierNumber(tier, idx, props.mod);
+      const resolver = props.getTierNumber ?? affixContext?.getTierNumber;
+      if (resolver) return resolver(tier, idx, props.mod);
       const total = props.mod.tiers?.length ?? 1;
       return Math.max(1, total - idx);
     };
 
     const allDisplayTags = computed(() => orderDisplayModTags(props.mod.tags));
-    const selectedTagSet = computed(() => new Set(props.selectedTags ?? []));
-    const excludedTagSet = computed(() => new Set(props.excludedTags ?? []));
+    const selectedTagSet = computed<ReadonlySet<string>>(
+      () => affixContext?.selectedTagSet.value ?? new Set(props.selectedTags ?? []),
+    );
+    const excludedTagSet = computed<ReadonlySet<string>>(
+      () => affixContext?.excludedTagSet.value ?? new Set(props.excludedTags ?? []),
+    );
     const relevantSelectedTagsKey = computed(() =>
       formatMatchedModTagsKey(allDisplayTags.value, selectedTagSet.value),
     );
@@ -532,17 +572,12 @@ export default defineComponent({
     const isTagActive = (tag: string) => selectedTagSet.value.has(tag);
     const isTagExcluded = (tag: string) => excludedTagSet.value.has(tag);
     const handleTagClick = (event: MouseEvent, tag: string) => {
-      dispatchModTagClick(
-        event,
-        tag,
-        (id) => emit('toggle-tag', id),
-        (id) => emit('toggle-exclude-tag', id),
-      );
+      dispatchModTagClick(event, tag, handleToggleTag, handleToggleExcludeTag);
     };
 
     // 未展開時同行標籤的 +N 計數：依實際寬度推算放得下幾顆，其餘交由 CSS 換行裁切
     const showInlineTags = computed(
-      () => props.showModTags && !props.isExpanded && allDisplayTags.value.length > 0,
+      () => effectiveShowModTags.value && !props.isExpanded && allDisplayTags.value.length > 0,
     );
     const mainZoneRef = useTemplateRef<HTMLElement>('mainZoneRef');
     const inlineTagsRef = useTemplateRef<HTMLElement>('inlineTagsRef');
@@ -675,8 +710,12 @@ export default defineComponent({
       isTierSelectable,
       isTierRowSelected,
       getTierSelectTitle,
+      handleToggleExpand,
       handleToggleSelect,
       handleToggleTierSelect,
+      handleAddFilter,
+      handleAddTierFilter,
+      handleToggleExcludeTag,
       resolveTierNumber,
       allDisplayTags,
       getTagLabel,
@@ -684,6 +723,7 @@ export default defineComponent({
       isTagActive,
       isTagExcluded,
       handleTagClick,
+      effectiveShowModTags,
       showInlineTags,
       hiddenTagCount,
       hiddenTagsTitle,

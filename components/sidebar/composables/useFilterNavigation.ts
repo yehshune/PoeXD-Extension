@@ -3,9 +3,10 @@ import {
   onScopeDispose,
   onWatcherCleanup,
   shallowRef,
+  toValue,
   watch,
-  type ComputedRef,
-  type Ref,
+  type MaybeRef,
+  type MaybeRefOrGetter,
 } from 'vue';
 
 export interface FilterNavigationCategoryGroup {
@@ -15,9 +16,11 @@ export interface FilterNavigationCategoryGroup {
 export interface UseFilterNavigationOptions<
   T extends FilterNavigationCategoryGroup = FilterNavigationCategoryGroup,
 > {
-  groupedAffixes: ComputedRef<T[]> | Ref<T[]>;
-  expandedCategories: Ref<Set<string>>;
-  expandedKeys: Ref<Set<string>>;
+  groupedAffixes: MaybeRefOrGetter<readonly T[]>;
+  expandedCategories?: MaybeRef<Set<string>>;
+  expandedKeys?: MaybeRef<Set<string>>;
+  expandCategory?: (label: string) => void;
+  expandMod?: (modId: string) => void;
   getCategoryLabel: (affinity: string) => string;
   /** 清單分批渲染時，捲動前確保目標詞綴已渲染 */
   revealMod?: (label: string, modId: string) => void;
@@ -32,6 +35,8 @@ export function useFilterNavigation<
   groupedAffixes,
   expandedCategories,
   expandedKeys,
+  expandCategory,
+  expandMod,
   getCategoryLabel,
   revealMod,
 }: UseFilterNavigationOptions<T>) {
@@ -81,13 +86,14 @@ export function useFilterNavigation<
       if (matched) return;
     }
 
+    const groups = toValue(groupedAffixes);
     const isScrollable = container.scrollHeight > container.clientHeight + BOTTOM_THRESHOLD;
     const isAtBottom =
       isScrollable &&
       container.scrollTop > 0 &&
       container.scrollHeight - container.scrollTop <= container.clientHeight + BOTTOM_THRESHOLD;
-    if (isAtBottom && groupedAffixes.value.length > 0) {
-      currentActiveCategory.value = groupedAffixes.value[groupedAffixes.value.length - 1].label;
+    if (isAtBottom && groups.length > 0) {
+      currentActiveCategory.value = groups[groups.length - 1].label;
       return;
     }
 
@@ -108,8 +114,8 @@ export function useFilterNavigation<
       }
     });
 
-    if (!activeLabel && groupedAffixes.value.length > 0) {
-      activeLabel = groupedAffixes.value[0].label;
+    if (!activeLabel && groups.length > 0) {
+      activeLabel = groups[0].label;
     }
 
     currentActiveCategory.value = activeLabel;
@@ -133,11 +139,21 @@ export function useFilterNavigation<
 
   const scrollToMod = (modId: string, affinity: string) => {
     const label = getCategoryLabel(affinity);
-    if (!expandedCategories.value.has(label)) {
-      expandedCategories.value.add(label);
+    if (expandCategory) {
+      expandCategory(label);
+    } else {
+      const categories = toValue(expandedCategories);
+      if (categories && !categories.has(label)) {
+        categories.add(label);
+      }
     }
-    if (!expandedKeys.value.has(modId)) {
-      expandedKeys.value.add(modId);
+    if (expandMod) {
+      expandMod(modId);
+    } else {
+      const keys = toValue(expandedKeys);
+      if (keys && !keys.has(modId)) {
+        keys.add(modId);
+      }
     }
     revealMod?.(label, modId);
     clearScrollToModTimer();

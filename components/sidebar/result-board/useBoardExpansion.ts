@@ -1,9 +1,16 @@
-import { computed, getCurrentScope, onScopeDispose, shallowRef, type Ref } from 'vue';
+import {
+  computed,
+  getCurrentScope,
+  onScopeDispose,
+  shallowRef,
+  toValue,
+  type MaybeRefOrGetter,
+} from 'vue';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 
 export interface UseBoardExpansionOptions {
-  filteredEntries: Readonly<Ref<readonly BoardEntry[]>>;
+  filteredEntries: MaybeRefOrGetter<readonly BoardEntry[]>;
   captureCardSnapshot: (id: string) => PinnedItemSnapshot | undefined;
 }
 
@@ -22,10 +29,10 @@ export function useBoardExpansion({
   const isExpanded = (id: string): boolean => expandedIds.value.has(id);
   const isSellerExpanded = (account: string): boolean => expandedSeller.value === account;
   const hasAnyExpanded = computed(() =>
-    filteredEntries.value.some((entry) => expandedIds.value.has(entry.id)),
+    toValue(filteredEntries).some((entry) => expandedIds.value.has(entry.id)),
   );
   const canToggleExpandAll = computed(
-    () => hasAnyExpanded.value || filteredEntries.value.length > 0,
+    () => hasAnyExpanded.value || toValue(filteredEntries).length > 0,
   );
 
   function toggleExpanded(id: string): void {
@@ -49,8 +56,9 @@ export function useBoardExpansion({
       expandedIds.value = new Set();
       return;
     }
-    if (filteredEntries.value.length === 0) return;
-    expandedIds.value = new Set(filteredEntries.value.map((entry) => entry.id));
+    const currentEntries = toValue(filteredEntries);
+    if (currentEntries.length === 0) return;
+    expandedIds.value = new Set(currentEntries.map((entry) => entry.id));
   }
 
   /** 展開時的卡片：交由 runtime 擷取官方結果列卡片與快取資料（與釘選相同的渲染） */

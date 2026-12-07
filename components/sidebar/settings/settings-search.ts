@@ -1,11 +1,16 @@
 import {
   computed,
+  getCurrentScope,
   inject,
-  onUnmounted,
+  onScopeDispose,
   provide,
-  ref,
+  readonly,
+  shallowRef,
+  toRef,
+  toValue,
   type ComputedRef,
   type InjectionKey,
+  type MaybeRefOrGetter,
   type Ref,
 } from 'vue';
 
@@ -29,44 +34,48 @@ interface MatchRegistry {
 }
 
 function createMatchRegistry() {
-  const entries = ref<ReadonlySet<ComputedRef<boolean>>>(new Set());
+  const entries = shallowRef<ReadonlySet<ComputedRef<boolean>>>(new Set());
   const register = (matches: ComputedRef<boolean>) => {
     entries.value = new Set([...entries.value, matches]);
-    onUnmounted(() => {
-      entries.value = new Set([...entries.value].filter((entry) => entry !== matches));
-    });
+    if (getCurrentScope()) {
+      onScopeDispose(() => {
+        entries.value = new Set([...entries.value].filter((entry) => entry !== matches));
+      });
+    }
   };
   const anyMatches = computed(() => [...entries.value].some((entry) => entry.value));
   return { register, anyMatches };
 }
 
 interface SettingsSearchContext extends MatchRegistry {
-  query: Readonly<Ref<string>>;
+  readonly query: Readonly<Ref<string>>;
 }
 
 interface SettingsSectionContext extends MatchRegistry {
   /** 區塊標題本身符合時，整個區塊的列都顯示 */
-  titleMatches: ComputedRef<boolean>;
+  readonly titleMatches: ComputedRef<boolean>;
 }
 
 const SEARCH_KEY: InjectionKey<SettingsSearchContext> = Symbol('pxd-settings-search');
 const SECTION_KEY: InjectionKey<SettingsSectionContext> = Symbol('pxd-settings-section');
 
 /** 設定分頁根元件呼叫：提供查詢字串，並彙總是否還有任何區塊符合。 */
-export function provideSettingsSearch(query: Readonly<Ref<string>>) {
+export function provideSettingsSearch(query: MaybeRefOrGetter<string>) {
+  const queryRef = readonly(toRef(query));
   const registry = createMatchRegistry();
-  provide(SEARCH_KEY, { query, register: registry.register });
-  const isSearching = computed(() => normalizeSettingsQuery(query.value) !== '');
+  provide(SEARCH_KEY, { query: queryRef, register: registry.register });
+  const isSearching = computed(() => normalizeSettingsQuery(queryRef.value) !== '');
   return { isSearching, hasResults: registry.anyMatches };
 }
 
 /** 設定區塊呼叫：回傳區塊在目前查詢下是否該顯示。 */
-export function useSettingsSection(getTitle: () => string) {
+export function useSettingsSection(title: MaybeRefOrGetter<string>) {
   const search = inject(SEARCH_KEY, null);
   const query = computed(() => search?.query.value ?? '');
   const titleMatches = computed(
     () =>
-      normalizeSettingsQuery(query.value) !== '' && matchesSettingsQuery(query.value, [getTitle()]),
+      normalizeSettingsQuery(query.value) !== '' &&
+      matchesSettingsQuery(query.value, [toValue(title)]),
   );
   const rows = createMatchRegistry();
   provide(SECTION_KEY, { titleMatches, register: rows.register });
@@ -88,10 +97,10 @@ export function useSettingsSearchQuery() {
 }
 
 /** 設定列呼叫：回傳此列在目前查詢下是否顯示，並登記到所屬區塊。 */
-export function useSettingsRow(getTexts: () => readonly (string | null | undefined)[]) {
+export function useSettingsRow(texts: MaybeRefOrGetter<readonly (string | null | undefined)[]>) {
   const search = inject(SEARCH_KEY, null);
   const section = inject(SECTION_KEY, null);
-  const matches = computed(() => matchesSettingsQuery(search?.query.value ?? '', getTexts()));
+  const matches = computed(() => matchesSettingsQuery(search?.query.value ?? '', toValue(texts)));
   section?.register(matches);
   const visible = computed(() => matches.value || section?.titleMatches.value === true);
   return { visible };

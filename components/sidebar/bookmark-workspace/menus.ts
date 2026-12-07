@@ -16,6 +16,16 @@ export function createBookmarkMenus() {
     isCoverSubMenu.value = false;
   };
 
+  const setTransferMenuOpen = (open: boolean) => {
+    if (open) {
+      activeGroupMenuId.value = null;
+      activeBookmarkMenuId.value = null;
+      isMoveSubMenu.value = false;
+      isCoverSubMenu.value = false;
+    }
+    isTransferMenuOpen.value = open;
+  };
+
   const setGroupMenuOpen = (groupId: string, open: boolean) => {
     if (open) {
       isTransferMenuOpen.value = false;
@@ -128,6 +138,7 @@ export function createBookmarkMenus() {
     isCoverSubMenu,
 
     closeAllMenus,
+    setTransferMenuOpen,
     setGroupMenuOpen,
     setBookmarkMenuOpen,
     setMoveSubMenuOpen,

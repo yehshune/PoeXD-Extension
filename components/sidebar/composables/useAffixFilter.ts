@@ -1,4 +1,12 @@
-import { computed, ref, watch, type Ref } from 'vue';
+import {
+  computed,
+  readonly,
+  shallowReadonly,
+  shallowRef,
+  toValue,
+  watch,
+  type MaybeRefOrGetter,
+} from 'vue';
 import { filterModGroupsByItemLevel, parseItemLevelFilter } from '../utils';
 import type { CategoryGroup, ModGroup } from '../types';
 import { unescapeAffixNewlines } from '@/utils/affix-lexicon';
@@ -15,9 +23,9 @@ export type GenerationFilter = 'all' | 'prefix' | 'suffix';
 
 export interface UseAffixFilterOptions {
   /** 原始詞綴資料；尚未載入（空物件）時不分組 */
-  rawModsData: Ref<Record<string, unknown> | null | undefined>;
+  rawModsData: MaybeRefOrGetter<Readonly<Record<string, unknown>> | null | undefined>;
   /** 目前物品類別的完整詞綴清單 */
-  currentTypeGroups: Ref<ModGroup[]>;
+  currentTypeGroups: MaybeRefOrGetter<readonly ModGroup[]>;
   getCategoryLabel: (affinity: string) => string;
   getCategoryPriority: (affinity: string) => number;
 }
@@ -54,14 +62,14 @@ export function useAffixFilter({
   getCategoryLabel,
   getCategoryPriority,
 }: UseAffixFilterOptions) {
-  const searchQuery = ref('');
+  const searchQuery = shallowRef('');
   const debouncedSearchQuery = useDebouncedRef(searchQuery);
   const clearSearchQuery = () => {
     searchQuery.value = '';
   };
 
-  const itemLevelMin = ref('');
-  const itemLevelMax = ref('');
+  const itemLevelMin = shallowRef('');
+  const itemLevelMax = shallowRef('');
   const itemLevelRange = computed(() => ({
     min: parseItemLevelFilter(itemLevelMin.value),
     max: parseItemLevelFilter(itemLevelMax.value),
@@ -85,7 +93,7 @@ export function useAffixFilter({
     itemLevelMax.value = '';
   };
 
-  const generationFilter = ref<GenerationFilter>('all');
+  const generationFilter = shallowRef<GenerationFilter>('all');
   // ToggleGroup 再次點擊已選項目會送出空值，維持原選項
   watch(generationFilter, (val, oldVal) => {
     if (!val && oldVal) {
@@ -93,9 +101,9 @@ export function useAffixFilter({
     }
   });
 
-  const selectedTags = ref<string[]>([]);
-  const excludedTags = ref<string[]>([]);
-  const tagMatchMode = ref<TagMatchMode>('all');
+  const selectedTags = shallowRef<string[]>([]);
+  const excludedTags = shallowRef<string[]>([]);
+  const tagMatchMode = shallowRef<TagMatchMode>('all');
   const hasTagFilter = computed(
     () => selectedTags.value.length > 0 || excludedTags.value.length > 0,
   );
@@ -127,7 +135,7 @@ export function useAffixFilter({
 
   // 套用關鍵字、物品等級與前／後綴世代篩選後的中間池（供動態標籤計數與大類分組共用）
   const nonTagFilteredMods = computed(() => {
-    let filtered = currentTypeGroups.value;
+    let filtered = [...toValue(currentTypeGroups)];
     if (debouncedSearchQuery.value.trim()) {
       const queries = debouncedSearchQuery.value.toLowerCase().split(/\s+/).filter(Boolean);
       const displayLocale = getActiveDisplayLocale();
@@ -150,7 +158,7 @@ export function useAffixFilter({
   });
 
   const availableTagGroups = computed(() =>
-    collectAvailableModTagGroups(currentTypeGroups.value, {
+    collectAvailableModTagGroups([...toValue(currentTypeGroups)], {
       filteredMods: nonTagFilteredMods.value,
       selectedTags: selectedTags.value,
       excludedTags: excludedTags.value,
@@ -160,7 +168,8 @@ export function useAffixFilter({
 
   // 依據目前選取種類進行大類分組與排序，並套用搜尋篩選
   const groupedAffixes = computed(() => {
-    if (!rawModsData.value || Object.keys(rawModsData.value).length === 0) return [];
+    const rawMods = toValue(rawModsData);
+    if (!rawMods || Object.keys(rawMods).length === 0) return [];
 
     let filtered = nonTagFilteredMods.value;
     if (hasTagFilter.value) {
@@ -263,12 +272,18 @@ export function useAffixFilter({
       (Boolean(searchQuery.value.trim()) || hasTagFilter.value) && filteredModTotalCount.value > 0,
   );
 
-  const expandedCategories = ref<Set<string>>(new Set());
+  const expandedCategories = shallowRef<Set<string>>(new Set());
 
   const expandAll = (groups: CategoryGroup[]) => {
+    const next = new Set(expandedCategories.value);
+    let changed = false;
     groups.forEach((g) => {
-      expandedCategories.value.add(g.label);
+      if (!next.has(g.label)) {
+        next.add(g.label);
+        changed = true;
+      }
     });
+    if (changed) expandedCategories.value = next;
   };
 
   // 搜尋中、有標籤篩選、有等級區間或尚未有任何展開狀態（剛載入／切換類別）時，自動展開所有命中的大類
@@ -287,12 +302,26 @@ export function useAffixFilter({
     { immediate: true },
   );
 
+  const expandCategory = (label: string) => {
+    if (expandedCategories.value.has(label)) return;
+    const next = new Set(expandedCategories.value);
+    next.add(label);
+    expandedCategories.value = next;
+  };
+
+  const clearExpandedCategories = () => {
+    if (expandedCategories.value.size === 0) return;
+    expandedCategories.value = new Set();
+  };
+
   const toggleCategory = (label: string) => {
-    if (expandedCategories.value.has(label)) {
-      expandedCategories.value.delete(label);
+    const next = new Set(expandedCategories.value);
+    if (next.has(label)) {
+      next.delete(label);
     } else {
-      expandedCategories.value.add(label);
+      next.add(label);
     }
+    expandedCategories.value = next;
   };
 
   const hasAnyExpandedCategory = computed(() =>
@@ -301,7 +330,7 @@ export function useAffixFilter({
 
   const toggleAllCategories = () => {
     if (hasAnyExpandedCategory.value) {
-      expandedCategories.value.clear();
+      clearExpandedCategories();
     } else {
       expandAll(groupedAffixes.value);
     }
@@ -317,8 +346,8 @@ export function useAffixFilter({
     isInvalidItemLevelRange,
     clearItemLevelFilter,
     generationFilter,
-    selectedTags,
-    excludedTags,
+    selectedTags: readonly(selectedTags),
+    excludedTags: readonly(excludedTags),
     tagMatchMode,
     hasTagFilter,
     toggleTagFilter,
@@ -329,7 +358,11 @@ export function useAffixFilter({
     isEmpty,
     filteredModTotalCount,
     canSelectAllFiltered,
-    expandedCategories,
+    expandedCategories: shallowReadonly(expandedCategories) as Readonly<
+      import('vue').ShallowRef<ReadonlySet<string>>
+    >,
+    expandCategory,
+    clearExpandedCategories,
     toggleCategory,
     hasAnyExpandedCategory,
     toggleAllCategories,

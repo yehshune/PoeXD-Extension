@@ -216,7 +216,7 @@ function openManager() {
     :open="saveDialogOpen"
     :parts="saveParts"
     default-name=""
-    @update:open="saveDialogOpen = $event"
+    @update:open="saveDialog.setOpen($event)"
     @save="manager.saveTemplate($event)"
   />
 </template>

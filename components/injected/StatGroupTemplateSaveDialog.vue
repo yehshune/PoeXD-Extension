@@ -23,7 +23,7 @@ import type { CriteriaOverlayPartLabel } from './criteria-overlay-labels';
 
 const props = defineProps<{
   open: boolean;
-  parts: CriteriaOverlayPartLabel[];
+  parts: readonly CriteriaOverlayPartLabel[];
   defaultName: string;
 }>();
 

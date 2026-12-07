@@ -5,9 +5,12 @@ import {
   onMounted,
   onScopeDispose,
   onWatcherCleanup,
+  readonly,
+  shallowReadonly,
   shallowRef,
+  toValue,
   watch,
-  type Ref,
+  type MaybeRefOrGetter,
 } from 'vue';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { getTradeMapping } from '../mapping-registry';
@@ -92,12 +95,21 @@ function buildModGroupStructures(
   return groups;
 }
 
-export function useFilterData(version: PoeVersion, selectedType: Ref<string>) {
+export interface UseFilterDataOptions {
+  /** 供測試注入初始詞綴資料，避免對外暴露可寫入的 rawModsData ref */
+  initialModsData?: Record<string, ModTier[]>;
+}
+
+export function useFilterData(
+  version: PoeVersion,
+  selectedType: MaybeRefOrGetter<string>,
+  options: UseFilterDataOptions = {},
+) {
   /**
    * 數千筆 tier 的唯讀資料，每次都整份替換；用 shallowRef 避免每個 tier 與陣列都被轉成 Proxy + Dep
    * （深層 reactive 時切換物品類型約慢 10 倍、多佔數 MB）。
    */
-  const rawModsData = shallowRef<Record<string, ModTier[]>>({});
+  const rawModsData = shallowRef<Record<string, ModTier[]>>(options.initialModsData ?? {});
   const knownStats = getKnownStatsRef();
   const loading = shallowRef(true);
   const typeNames = getTradeMapping(version).typeNames;
@@ -269,7 +281,7 @@ export function useFilterData(version: PoeVersion, selectedType: Ref<string>) {
     }));
 
   const currentTypeGroups = computed(() =>
-    Object.keys(rawModsData.value).length ? getModGroups(selectedType.value) : [],
+    Object.keys(rawModsData.value).length ? getModGroups(toValue(selectedType)) : [],
   );
   /**
    * 組裝數千筆 tier 要上百毫秒：同一個字典版本與語系只組一次。
@@ -352,8 +364,8 @@ export function useFilterData(version: PoeVersion, selectedType: Ref<string>) {
   }
 
   return {
-    loading,
-    rawModsData,
+    loading: readonly(loading),
+    rawModsData: shallowReadonly(rawModsData),
     knownStats,
     typeNames,
     availableTypes,

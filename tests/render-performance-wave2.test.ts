@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, shallowRef, type App } from 'vue';
 import PinnedItemCardView from '@/components/sidebar/pinned-items/PinnedItemCardView.vue';
 import FilterAffixSection from '@/components/sidebar/FilterAffixSection.vue';
+import { provideFilterAffixListContext } from '@/components/sidebar/filter-affix-context';
 import ModItem from '@/components/sidebar/ModItem.vue';
 import TierScrollItems from '@/components/injected/TierScrollItems.vue';
 import SimilarParetoChart from '@/components/similar-search/SimilarParetoChart.vue';
@@ -342,23 +343,42 @@ describe('Issue #64: Render Performance (Hot Paths)', () => {
         totals: { prefixes: 2, suffixes: 0, all: 0 },
       };
 
-      const selectedTags = shallowRef<readonly string[]>([]);
-      const host = mountNode(() =>
-        h(FilterAffixSection, {
-          category,
-          expanded: true,
-          generationFilter: 'all',
-          searchQuery: '生命',
-          expandedKeys: new Set(['m1']),
-          itemLevelMax: null,
-          isModSelected: () => false,
-          isTierSelected: () => false,
-          getTierNumber: () => 1,
-          selectedTags: selectedTags.value,
-          excludedTags: [],
-          showModTags: true,
-        }),
-      );
+      const selectedTagSet = shallowRef<ReadonlySet<string>>(new Set());
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      mountedHosts.push(host);
+      const app = createApp({
+        setup() {
+          provideFilterAffixListContext({
+            generationFilter: shallowRef('all' as const),
+            searchQuery: shallowRef('生命'),
+            expandedKeys: shallowRef<ReadonlySet<string>>(new Set(['m1'])),
+            itemLevelMax: shallowRef<number | null>(null),
+            conflictsByModId: shallowRef(new Map()),
+            selectedTagSet,
+            excludedTagSet: shallowRef<ReadonlySet<string>>(new Set()),
+            showModTags: shallowRef(true),
+            isModSelected: () => false,
+            isTierSelected: () => false,
+            getTierNumber: () => 1,
+            toggleCategory: () => {},
+            toggleExpand: () => {},
+            toggleSelect: () => {},
+            toggleTierSelect: () => {},
+            addFilter: () => {},
+            addTierFilter: () => {},
+            toggleTag: () => {},
+            toggleExcludeTag: () => {},
+          });
+          return () =>
+            h(FilterAffixSection, {
+              category,
+              expanded: true,
+            });
+        },
+      });
+      app.mount(host);
+      mountedApps.push(app);
       await nextTick();
 
       const marks = Array.from(host.querySelectorAll('mark.mod-search-highlight')).map(
@@ -368,7 +388,7 @@ describe('Issue #64: Render Performance (Hot Paths)', () => {
       expect(marks).toEqual(['生命', '生命', '生命']);
 
       // Updating selectedTags to include 'life' updates the tag chip state on matching mods
-      selectedTags.value = ['life'];
+      selectedTagSet.value = new Set(['life']);
       await nextTick();
       expect(
         host.querySelector('[data-mod-id="m2"] [data-mod-tag="life"]')?.getAttribute('data-active'),
