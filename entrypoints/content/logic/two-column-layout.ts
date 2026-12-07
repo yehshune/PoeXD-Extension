@@ -12,6 +12,7 @@ import type { TwoColumnMaxWidth } from '@/utils/preferences-contract';
 import { createSvgIcon, setAttrIfChanged } from '@/utils/safe-dom';
 import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
 import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
+import { createTwoColumnResultsHostTracker } from './two-column-results-host';
 import {
   TWO_COLUMN_DEFAULT_FILTER_WIDTH,
   TWO_COLUMN_DEFAULT_MAX_WIDTH,
@@ -150,8 +151,6 @@ export function createTwoColumnLayoutController(
   let observedContentEl: Element | null = null;
   let tradeObserver: MutationObserver | null = null;
   let observedTradeEl: Element | null = null;
-  let portalObserver: MutationObserver | null = null;
-  let observedPortalEl: Element | null = null;
   let bootstrapObserver: MutationObserver | null = null;
 
   // 右欄內部捲動橋接（自動觸發「讀取更多」＋回頂端按鈕）
@@ -495,6 +494,12 @@ export function createTwoColumnLayoutController(
     releaseBottomToast();
   };
 
+  const resultsHostTracker = createTwoColumnResultsHostTracker(() => {
+    if (!disposed && doc.documentElement.getAttribute(TWO_COLUMN_ATTR) === 'active') {
+      ensureResultsBridgeMounted();
+    }
+  });
+
   const detachResultsBridge = () => {
     cancelPendingScrollRaf();
     resultsScrollCleanup?.();
@@ -505,6 +510,7 @@ export function createTwoColumnLayoutController(
     loadMoreIntersectionObserver = null;
     observedLoadMoreBtn = null;
     observedResultsEl = null;
+    resultsHostTracker.clearHostMarks();
     hasUserScrolledResults = false;
     allowLoadMoreFromScroll = false;
     lastResultsScrollTop = 0;
@@ -585,11 +591,14 @@ export function createTwoColumnLayoutController(
 
   const ensureResultsBridgeMounted = () => {
     const tradeEl = doc.querySelector<HTMLElement>('#trade');
-    const resultsEl = doc.querySelector<HTMLElement>('#trade .results');
+    const resultsEl = doc.querySelector<HTMLElement>(
+      `#trade .results:not([${PAGE_GUIDE_MOCK_ATTR}])`,
+    );
     if (!tradeEl || !resultsEl) {
       detachResultsBridge();
       return;
     }
+    resultsHostTracker.syncHostWrappers(tradeEl, resultsEl);
 
     if (topBtnEl && topBtnEl.parentElement !== tradeEl) {
       topBtnEl.remove();
@@ -944,15 +953,7 @@ export function createTwoColumnLayoutController(
         tradeObserver.observe(tradeEl, { childList: true });
         observedTradeEl = tradeEl;
       }
-      const portalEl = tradeEl.querySelector('#vue3-portal');
-      if (portalEl && portalEl !== observedPortalEl) {
-        portalObserver?.disconnect();
-        portalObserver = new MutationObserver(() => {
-          if (!disposed) ensureResultsBridgeMounted();
-        });
-        portalObserver.observe(portalEl, { childList: true });
-        observedPortalEl = portalEl;
-      }
+      resultsHostTracker.observeWrapperCandidates(tradeEl);
     } else if (waitingForBootstrapTarget && !bootstrapObserver && doc.body) {
       bootstrapObserver = new MutationObserver(() => {
         if (disposed) return;
@@ -1018,9 +1019,7 @@ export function createTwoColumnLayoutController(
     tradeObserver?.disconnect();
     tradeObserver = null;
     observedTradeEl = null;
-    portalObserver?.disconnect();
-    portalObserver = null;
-    observedPortalEl = null;
+    resultsHostTracker.disconnect();
     bootstrapObserver?.disconnect();
     bootstrapObserver = null;
   };

@@ -18,9 +18,7 @@ import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
 import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
 
 import {
-  TWO_COLUMN_STYLE_ID,
   TWO_COLUMN_ATTR,
-  TWO_COLUMN_NARROW_ATTR,
   TWO_COLUMN_COLLAPSED_ATTR,
   TWO_COLUMN_HIDE_HEADER_ATTR,
   TWO_COLUMN_HEADER_OPEN_ATTR,
@@ -31,23 +29,9 @@ import {
   TWO_COLUMN_COLLAPSE_BTN_CLASS,
   TWO_COLUMN_HEADER_BACKDROP_CLASS,
   TWO_COLUMN_TOP_BTN_CLASS,
+  TWO_COLUMN_RESULTS_HOST_ATTR,
 } from '@/utils/two-column-dom-contract';
-
-export {
-  TWO_COLUMN_STYLE_ID,
-  TWO_COLUMN_ATTR,
-  TWO_COLUMN_NARROW_ATTR,
-  TWO_COLUMN_COLLAPSED_ATTR,
-  TWO_COLUMN_HIDE_HEADER_ATTR,
-  TWO_COLUMN_HEADER_OPEN_ATTR,
-  TWO_COLUMN_SEARCH_BAR_ATTR,
-  TWO_COLUMN_CONTROLS_ATTR,
-  TWO_COLUMN_FILTERS_ATTR,
-  TWO_COLUMN_SPLITTER_CLASS,
-  TWO_COLUMN_COLLAPSE_BTN_CLASS,
-  TWO_COLUMN_HEADER_BACKDROP_CLASS,
-  TWO_COLUMN_TOP_BTN_CLASS,
-};
+export * from '@/utils/two-column-dom-contract';
 
 const ACTIVE_SCOPE = `html[${TWO_COLUMN_ATTR}="active"]:not([${CONSOLE_RESULT_ONLY_ATTR}="true"])`;
 const COLLAPSED_SCOPE = `html[${TWO_COLUMN_ATTR}="active"][${TWO_COLUMN_COLLAPSED_ATTR}="true"]:not([${CONSOLE_RESULT_ONLY_ATTR}="true"])`;
@@ -289,8 +273,8 @@ export function buildTwoColumnLayoutCss(): string {
       grid-row: 2 !important;
     }
 
-    /* 預留給官方橫幅或頂部訊息列（同時排除新版直接掛載的 .results 與舊版 #vue3-portal） */
-    ${ACTIVE_SCOPE} #trade > :not(.navigation):not(.top):not(.results):not(#vue3-portal):not(.clear):not(audio):not(.loader):not(.top-btn):not(.${TWO_COLUMN_TOP_BTN_CLASS}) {
+    /* 預留給官方橫幅或頂部訊息列（排除 .results、動態標記的包裝層與舊版 #vue3-portal） */
+    ${ACTIVE_SCOPE} #trade > :not(.navigation):not(.top):not(.results):not([${TWO_COLUMN_RESULTS_HOST_ATTR}="true"]):not(#vue3-portal):not(.clear):not(audio):not(.loader):not(.top-btn):not(.${TWO_COLUMN_TOP_BTN_CLASS}) {
       grid-column: 2 !important;
     }
 
@@ -629,8 +613,8 @@ export function buildTwoColumnLayoutCss(): string {
       display: none !important;
     }
 
-    /* 右欄：維持透明以還原官方結果卡微透背景質感，搭配 contain: strict 獨立捲動（保留 #vue3-portal 相容未升級 poe-next 的分服） */
-    ${ACTIVE_SCOPE} #trade > #vue3-portal {
+    /* 右欄：維持透明以還原官方結果卡微透背景質感，搭配 contain: strict 獨立捲動；動態標記的包裝層與舊版 #vue3-portal 以 display: contents 穿透 */
+    ${ACTIVE_SCOPE} #trade [${TWO_COLUMN_RESULTS_HOST_ATTR}="true"], ${ACTIVE_SCOPE} #trade > #vue3-portal {
       display: contents !important;
     }
 

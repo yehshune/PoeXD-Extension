@@ -17,3 +17,5 @@ export const TWO_COLUMN_SPLITTER_CLASS = 'poexd-two-col-splitter';
 export const TWO_COLUMN_COLLAPSE_BTN_CLASS = 'poexd-two-col-collapse-btn';
 export const TWO_COLUMN_HEADER_BACKDROP_CLASS = 'poexd-two-col-header-backdrop';
 export const TWO_COLUMN_TOP_BTN_CLASS = 'poexd-two-col-top-btn';
+/** 標記包在 `#trade` 與 `.results` 之間的中間包裝容器，供 CSS 以 `display: contents` 零開銷穿透 */
+export const TWO_COLUMN_RESULTS_HOST_ATTR = 'data-poexd-results-host';
