@@ -2,10 +2,15 @@
 import { readFileSync } from 'node:fs';
 import { compileStyle, parse } from 'vue/compiler-sfc';
 import { readBookmarkNodeSource } from './helpers/bookmark-node-source';
-import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
-import { createApp, defineComponent, h, nextTick, type App } from 'vue';
-import { ConfigProvider } from 'reka-ui';
+import { flushPromises, mountVue } from './helpers/vue-test';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { nextTick, shallowRef } from 'vue';
 import BookmarkPane from '@/components/sidebar/BookmarkPane.vue';
+import BookmarkFolderNode from '@/components/sidebar/BookmarkFolderNode.vue';
+import {
+  BOOKMARK_PANE_CONTEXT_KEY,
+  type BookmarkPaneContext,
+} from '@/components/sidebar/bookmark-tree';
 import { SPACING_TOKENS, createUiRuntimeTokenValues } from '@/lib/tokens';
 
 vi.mock('@/utils/trade-leagues', () => ({
@@ -90,44 +95,14 @@ const mockChromeStorageData: Record<string, any> = {};
 };
 
 describe('Bookmark Folder Header & Density Ownership Contracts', () => {
-  let host: HTMLElement;
-  let shadowRoot: ShadowRoot;
   let appRoot: HTMLElement;
   let portalRoot: HTMLElement;
-  let app: App | null = null;
 
   beforeEach(async () => {
-    host = document.createElement('div');
-    document.body.appendChild(host);
-    shadowRoot = host.attachShadow({ mode: 'open' });
-
-    appRoot = document.createElement('div');
-    appRoot.id = 'poexd-app-root';
-    portalRoot = document.createElement('div');
-    portalRoot.id = 'poexd-portal-root';
-    shadowRoot.appendChild(appRoot);
-    shadowRoot.appendChild(portalRoot);
-
-    const WrapperComponent = defineComponent({
-      setup() {
-        return () =>
-          h(ConfigProvider, { teleportTo: portalRoot, scrollBody: false }, () => [h(BookmarkPane)]);
-      },
-    });
-
-    app = createApp(WrapperComponent);
-    app.mount(appRoot);
-    await nextTick();
-    await new Promise((r) => setTimeout(r, 60));
-    await nextTick();
-  });
-
-  afterEach(() => {
-    app?.unmount();
-    host.remove();
-    while (document.body.firstChild) {
-      document.body.removeChild(document.body.firstChild);
-    }
+    const mounted = mountVue(BookmarkPane, { shadowPortal: true });
+    appRoot = mounted.container;
+    portalRoot = mounted.portalRoot!;
+    await flushPromises();
   });
 
   const getGroupContainers = () =>
@@ -163,8 +138,7 @@ describe('Bookmark Folder Header & Density Ownership Contracts', () => {
       const trigger = groupActions?.querySelector<HTMLButtonElement>('button[title="操作選單"]');
       trigger?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
       trigger?.click();
-      await nextTick();
-      await new Promise((r) => setTimeout(r, 50));
+      await flushPromises();
 
       // Click rename
       const renameItem = Array.from(
@@ -172,8 +146,7 @@ describe('Bookmark Folder Header & Density Ownership Contracts', () => {
       ).find((i) => i.textContent?.includes('重新命名'));
       expect(renameItem).toBeDefined();
       renameItem?.click();
-      await nextTick();
-      await new Promise((r) => setTimeout(r, 50));
+      await flushPromises();
 
       // During rename: group-actions MUST be conditionally unmounted from DOM
       groupActions = group1.querySelector<HTMLElement>('.group-actions');
@@ -187,21 +160,93 @@ describe('Bookmark Folder Header & Density Ownership Contracts', () => {
 
       // Cancel rename -> group-actions is restored
       renameInput?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      await nextTick();
-      await new Promise((r) => setTimeout(r, 50));
+      await flushPromises();
 
       groupActions = group1.querySelector<HTMLElement>('.group-actions');
       expect(groupActions).not.toBeNull();
     });
 
-    it('hides group-actions with a pane-level CSS class during drag instead of unmounting them', () => {
-      const source = readBookmarkNodeSource();
-      const paneSource = readFileSync('components/sidebar/BookmarkPane.vue', 'utf8');
+    it('hides group-actions with a pane-level CSS class during drag instead of unmounting them', async () => {
+      // 以真實元件掛載驗證：資料夾節點不讀取 tree.isDragging，拖曳切換時不卸載 .group-actions；僅在重新命名時卸載
+      const isDragging = shallowRef(false);
+      let isDraggingReads = 0;
+      const editingGroupId = shallowRef<string | null>(null);
+      const folder = { id: 'group-1', name: '通貨' };
+      const tree = {
+        gameVersion: 'poe1',
+        groups: shallowRef([folder]),
+        get isDragging() {
+          isDraggingReads += 1;
+          return isDragging;
+        },
+        isDraggingBookmark: shallowRef(false),
+        addBookmarkBtnPosition: shallowRef<'top' | 'bottom'>('bottom'),
+        liveSearchEnabled: shallowRef(false),
+        getFilteredGroupBookmarks: () => [],
+        isGroupCollapsed: () => false,
+        hasSubtreeFolders: () => false,
+        isSubtreeAllCollapsed: () => false,
+        toggleGroupCollapse: vi.fn(),
+        toggleSubtreeCollapse: vi.fn(),
+        getFolderPath: () => folder.name,
+      };
+      const context = {
+        tree,
+        editing: {
+          editingGroupId,
+          editingGroupName: shallowRef(''),
+          startRenameGroup: vi.fn(),
+          saveRenameGroup: vi.fn(),
+          cancelRenameGroup: vi.fn(),
+        },
+        menus: {
+          activeGroupMenuId: shallowRef<string | null>(null),
+          setGroupMenuOpen: vi.fn(),
+          handleGroupTriggerPointerDown: vi.fn(),
+          handleTriggerClick: vi.fn(),
+        },
+        actions: {
+          addBookmarkToGroup: vi.fn(),
+          addChildFolder: vi.fn(),
+          moveFolder: vi.fn(),
+          setFolderAppearance: vi.fn(),
+          sendFolderToLiveSearchConsole: vi.fn(),
+          ensureTradeLeaguesLoaded: vi.fn(),
+          isLeagueLoading: shallowRef(false),
+          leagueLoadError: shallowRef<string | null>(null),
+          tradeLeagues: shallowRef([]),
+          formatTradeLeagueText: vi.fn(() => ''),
+          confirmReplaceLeague: vi.fn(),
+          confirmDeleteGroup: vi.fn(),
+        },
+      } as unknown as BookmarkPaneContext;
 
-      // 只在重新命名時卸載；拖曳期間不讀 isDragging，避免數百個資料夾一起重繪
-      expect(source).toContain('v-if="editing.editingGroupId.value !== node.folder.id"');
-      expect(source).not.toMatch(/v-if="[^"]*node\.folder\.id[^"]*isDragging/);
+      const mounted = mountVue(BookmarkFolderNode, {
+        props: { node: { folder, depth: 0 } },
+        provide: [[BOOKMARK_PANE_CONTEXT_KEY, context]],
+        shadowPortal: true,
+      });
+      await flushPromises();
+
+      const actionsBeforeDrag = mounted.container.querySelector<HTMLElement>('.group-actions');
+      expect(actionsBeforeDrag).not.toBeNull();
+      expect(isDraggingReads).toBe(0);
+
+      // 拖曳開始時 .group-actions 保持同一個 DOM 節點、未被卸載，也不觸發讀取 isDragging
+      isDragging.value = true;
+      await nextTick();
+      expect(mounted.container.querySelector<HTMLElement>('.group-actions')).toBe(
+        actionsBeforeDrag,
+      );
+      expect(isDraggingReads).toBe(0);
+
+      // 僅在重新命名此資料夾時才卸載 .group-actions
+      editingGroupId.value = folder.id;
+      await nextTick();
+      expect(mounted.container.querySelector<HTMLElement>('.group-actions')).toBeNull();
+
       // 以 Vue SFC 編譯器確認實際輸出的選擇器只命中動作列，不會變成隱藏整個面板
+      const paneSource = readFileSync('components/sidebar/BookmarkPane.vue', 'utf8');
       const { descriptor } = parse(
         readFileSync('components/sidebar/BookmarkFolderNode.vue', 'utf8'),
       );
