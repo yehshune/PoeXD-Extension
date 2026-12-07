@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onUnmounted, shallowRef, useTemplateRef, watch } from 'vue';
+import { nextTick, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -122,12 +122,20 @@ watch(
   { flush: 'sync' },
 );
 
+function scheduleUrlFocus() {
+  void nextTick(() => {
+    if (open && active) {
+      urlInputRef.value?.focus();
+    }
+  });
+}
+
 watch(
   () => open,
   (isOpen) => {
     resetUrlForm();
     if (isOpen && active) {
-      urlInputRef.value?.focus();
+      scheduleUrlFocus();
     }
   },
   { immediate: true, flush: 'post' },
@@ -137,7 +145,7 @@ watch(
   () => active,
   (isActive) => {
     if (open && isActive) {
-      urlInputRef.value?.focus();
+      scheduleUrlFocus();
     }
   },
   { flush: 'post' },
