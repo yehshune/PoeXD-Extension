@@ -102,6 +102,38 @@ export interface SortBannerSpec {
 }
 
 const bannerResetHandlers = new WeakMap<HTMLElement, () => void>();
+const rowTotalResizeObservers = new WeakMap<
+  Document,
+  { observer: ResizeObserver; target: Element }
+>();
+
+function disconnectRowTotalObserver(doc: Document): void {
+  const active = rowTotalResizeObservers.get(doc);
+  if (!active) return;
+  active.observer.disconnect();
+  rowTotalResizeObservers.delete(doc);
+}
+
+function observeRowTotalCompactLabels(doc: Document, rowTotal: Element): void {
+  const existing = rowTotalResizeObservers.get(doc);
+  if (existing?.target === rowTotal) return;
+  disconnectRowTotalObserver(doc);
+  const Observer = doc.defaultView?.ResizeObserver ?? globalThis.ResizeObserver;
+  if (typeof Observer !== 'function') return;
+  const observer = new Observer((entries) => {
+    const controls = rowTotal.querySelector<HTMLElement>('.poexd-total-controls');
+    if (!controls) return;
+    const entry = entries[entries.length - 1];
+    const observedWidth =
+      entry?.borderBoxSize?.[0]?.inlineSize ??
+      (entry?.contentRect?.width && entry.contentRect.width > 0
+        ? entry.contentRect.width
+        : (rowTotal as HTMLElement).clientWidth);
+    applyCompactLabelState(controls, observedWidth);
+  });
+  observer.observe(rowTotal);
+  rowTotalResizeObservers.set(doc, { observer, target: rowTotal });
+}
 
 function createPopoverOptionItem(
   doc: Document,
@@ -277,6 +309,7 @@ export function mountOrUpdateSortToolbar(
   }
 
   syncWithNativeLayoutButtons(controls, rowTotal);
+  observeRowTotalCompactLabels(doc, rowTotal);
   return controls;
 }
 
@@ -370,6 +403,7 @@ export function closeOpenPopovers(doc: Document): void {
 }
 
 export function removeSortToolbar(doc: Document): void {
+  disconnectRowTotalObserver(doc);
   doc
     .querySelectorAll('.poexd-results-toolbar, .poexd-total-controls')
     .forEach((el) => el.remove());
@@ -456,21 +490,20 @@ export function syncToolbarCompactLabels(doc: Document): void {
   const rowTotal = doc.querySelector<HTMLElement>(`${TRADE_RESULTS_SELECTOR} .row.row-total`);
   const controls = rowTotal?.querySelector<HTMLElement>('.poexd-total-controls');
   if (!rowTotal || !controls) return;
-  applyCompactLabelState(controls, rowTotal);
+  applyCompactLabelState(controls, rowTotal.clientWidth);
 }
 
-function applyCompactLabelState(controls: HTMLElement, rowTotal: Element): void {
-  const rowWidth = (rowTotal as HTMLElement).clientWidth;
+function applyCompactLabelState(controls: HTMLElement, rowWidth: number): void {
   if (!Number.isFinite(rowWidth) || rowWidth <= 0) return;
   if (rowWidth < COMPACT_LABELS_WIDTH_THRESHOLD_PX) {
-    controls.setAttribute('data-poexd-compact-labels', '1');
-  } else {
+    setAttrIfChanged(controls, 'data-poexd-compact-labels', '1');
+  } else if (controls.hasAttribute('data-poexd-compact-labels')) {
     controls.removeAttribute('data-poexd-compact-labels');
   }
 }
 
 function syncWithNativeLayoutButtons(controls: HTMLElement, rowTotal: Element): void {
-  applyCompactLabelState(controls, rowTotal);
+  applyCompactLabelState(controls, (rowTotal as HTMLElement).clientWidth);
 
   if (controls.dataset?.poexdLayoutSynced === '1') return;
   const nativeBtn = rowTotal.querySelector<HTMLElement>('.layout-btn');

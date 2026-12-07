@@ -3,18 +3,17 @@
  * 負責樣式注入、結果數旁快速篩選按鈕（二次篩選／賣家數量）、官方結果列定位高亮、`.gone` 觀察與純 CSS 官方過濾橫條。
  */
 import { dispatchPoeEvent } from '@/utils/event-contracts';
-import { t } from '@/utils/i18n';
 import { isValidPoeCdnImageUrl } from '@/utils/poe-cdn-url';
 import type { CurrencyDisplay } from '@/utils/result-board/board-session';
-import {
-  createSvgIcon,
-  setAttrIfChanged,
-  setTextIfChanged,
-  type SvgIconSpec,
-} from '@/utils/safe-dom';
 import { readOfficialRowCurrency } from '@/utils/trade-results-root';
-import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 
+import {
+  QUICK_FILTERS_STYLES,
+  ResultBoardQuickFiltersController,
+  type QuickFilterButtonStatus,
+  type QuickFilterClickKind,
+  type QuickFilterKind,
+} from './result-board-quick-filters';
 import {
   ResultBoardSyncBannerController,
   SYNC_BANNER_STYLES,
@@ -22,19 +21,13 @@ import {
   type OfficialFilterSync,
 } from './result-board-sync-banner';
 
-export type { OfficialFilterBannerLoadAction, OfficialFilterSync };
-
-export type QuickFilterKind = 'secondary' | 'seller-count';
-export type QuickFilterClickKind = QuickFilterKind | 'seller-toggle';
-
-export interface QuickFilterButtonStatus {
-  openPanel: QuickFilterKind | null;
-  secondaryActiveCount: number;
-  /** 賣家數量篩選目前是否生效 */
-  sellerFilterActive: boolean;
-  /** 賣家開關顯示的門檻數值（最低 2） */
-  sellerThreshold: number;
-}
+export type {
+  OfficialFilterBannerLoadAction,
+  OfficialFilterSync,
+  QuickFilterButtonStatus,
+  QuickFilterClickKind,
+  QuickFilterKind,
+};
 
 const LOCATE_HIGHLIGHT_MS = 2_000;
 const LOCATE_MAX_CONVERGE_FRAMES = 5;
@@ -42,14 +35,6 @@ const LOCATE_STABLE_FRAMES_REQUIRED = 2;
 const LOCATE_CENTER_TOLERANCE_PX = 2;
 const LOCATE_USER_CANCEL_EVENTS = ['wheel', 'pointerdown', 'touchstart', 'keydown'] as const;
 const STYLE_ID = 'poexd-result-board-style';
-const QUICK_FILTERS_CLASS = 'poexd-board-quick-filters';
-const SPLIT_BTN_CLASS = 'poexd-board-split-btn';
-const FILTER_BTN_CLASS = 'poexd-board-filter-btn';
-const FILTER_MENU_BTN_CLASS = 'poexd-board-filter-menu-btn';
-const FILTER_BADGE_CLASS = 'poexd-board-filter-badge';
-const SECONDARY_BTN_ATTR = 'data-board-official-filter-toggle';
-const SELLER_COUNT_BTN_ATTR = 'data-board-official-seller-count-toggle';
-const SELLER_COUNT_MENU_ATTR = 'data-board-official-seller-count-menu';
 const LOCATE_CLASS = 'poexd-board-locate';
 const SYNC_HIDDEN_CLASS = 'poexd-board-sync-hidden';
 export const ROW_SELECTOR = '.resultset .row[data-id]';
@@ -60,155 +45,10 @@ const GONE_ROW_SELECTOR = '.row[data-id].gone';
  */
 const ENTRY_SEARCH_TEXT_SELECTOR =
   '.item-popup__header-line, .s.lc, [data-field^="stat."], .lc.l.pr, .lc.l.su';
-const NATIVE_LAYOUT_BTN_SELECTOR = '.layout-btn';
-const NATIVE_LAYOUT_GAP_PX = 8;
-const NATIVE_LAYOUT_PITCH_PX = 38;
-
-const FILTER_ICON: SvgIconSpec = {
-  attrs: {
-    viewBox: '0 0 24 24',
-    width: '13',
-    height: '13',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '2',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true',
-  },
-  paths: ['M3 6h18', 'M7 12h10', 'M10 18h4'],
-};
-
-const USERS_ICON: SvgIconSpec = {
-  attrs: {
-    viewBox: '0 0 24 24',
-    width: '13',
-    height: '13',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '2',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true',
-  },
-  paths: [
-    'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2',
-    'M12.5 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z',
-    'M22 21v-2a4 4 0 0 0-3-3.87',
-    'M16 3.13a4 4 0 0 1 0 7.75',
-  ],
-};
-
-const CHEVRON_DOWN_ICON: SvgIconSpec = {
-  attrs: {
-    viewBox: '0 0 24 24',
-    width: '12',
-    height: '12',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '2',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true',
-  },
-  paths: ['m6 9 6 6 6-6'],
-};
 
 // 顏色一律用 oklch()（主題契約不允許原始 hex 色碼）
 const STYLE_CONTENT = `
-  .row.row-total > .${QUICK_FILTERS_CLASS} {
-    position: absolute;
-    top: var(--poexd-native-btn-top, 0px);
-    right: var(--poexd-board-shortcut-right, 8px);
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    margin: 0;
-  }
-  .row.row-total > .${QUICK_FILTERS_CLASS}[hidden] {
-    display: none !important;
-  }
-  .row.row-total > .${QUICK_FILTERS_CLASS} .${SPLIT_BTN_CLASS} {
-    display: inline-flex;
-    align-items: stretch;
-    margin: 0;
-  }
-  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS} {
-    box-sizing: border-box;
-    height: var(--poexd-native-btn-size, 30px);
-    padding: 0 10px;
-    margin: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    border: 1px solid oklch(0.387 0 0);
-    border-radius: 0;
-    background: oklch(0.245 0.006 250 / 0.96);
-    color: oklch(0.858 0.068 82.8);
-    box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.05);
-    font-family: FontinSmallcaps, Verdana, Arial, Helvetica, sans-serif;
-    font-size: 13px;
-    line-height: 1;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-  }
-  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}.${FILTER_MENU_BTN_CLASS} {
-    width: 24px;
-    padding: 0;
-    margin-left: -1px;
-  }
-  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}:hover {
-    position: relative;
-    z-index: 1;
-    background: oklch(0.295 0.006 250);
-    border-color: oklch(0.52 0.04 76);
-    color: oklch(0.95 0.025 82);
-  }
-  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}:active {
-    background: oklch(0.19 0.005 250);
-  }
-  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}:focus-visible {
-    position: relative;
-    z-index: 2;
-    outline: 1px solid oklch(0.858 0.068 82.8);
-    outline-offset: 1px;
-  }
-  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}.poexd-active {
-    background: oklch(0.32 0.035 76 / 0.96);
-    border-color: oklch(0.68 0.08 80);
-    color: oklch(0.97 0.025 82);
-  }
-  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS}.poexd-active:hover {
-    background: oklch(0.37 0.04 76 / 0.98);
-    border-color: oklch(0.76 0.085 80);
-  }
-  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BTN_CLASS} > svg {
-    flex-shrink: 0;
-    pointer-events: none;
-  }
-  .row.row-total > .${QUICK_FILTERS_CLASS} .${FILTER_BADGE_CLASS} {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-    border-radius: 0;
-    background: oklch(0.858 0.068 82.8);
-    color: oklch(0.14 0.005 250);
-    font-family: Verdana, Arial, Helvetica, sans-serif;
-    font-size: 11px;
-    font-weight: 700;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-  }
-  @media (max-width: 639px) {
-    .row.row-total:has(> .${QUICK_FILTERS_CLASS}) {
-      padding-top: 38px;
-    }
-  }
+  ${QUICK_FILTERS_STYLES}
   .resultset .row.${LOCATE_CLASS} {
     outline: 2px solid oklch(0.858 0.068 82.8);
     outline-offset: -2px;
@@ -219,37 +59,6 @@ const STYLE_CONTENT = `
   }
   ${SYNC_BANNER_STYLES}
 `;
-
-/** 依官方 `.layout-btn` 尺寸與位置避開右排切換鈕；未排版或測試環境則依按鈕數推算右距 */
-function syncShortcutLayout(container: HTMLElement, rowTotal: Element): void {
-  const layoutButtons = Array.from(
-    rowTotal.querySelectorAll<HTMLElement>(NATIVE_LAYOUT_BTN_SELECTOR),
-  );
-  const measuredButtons = layoutButtons.filter(
-    (btn) => Number.isFinite(btn.offsetHeight) && btn.offsetHeight >= 16 && btn.offsetHeight <= 64,
-  );
-  const rowWidth = (rowTotal as HTMLElement).clientWidth;
-  if (measuredButtons.length > 0 && Number.isFinite(rowWidth) && rowWidth > 0) {
-    const first = measuredButtons[0];
-    const minLeft = Math.min(...measuredButtons.map((btn) => btn.offsetLeft));
-    const right = Math.max(NATIVE_LAYOUT_GAP_PX, rowWidth - minLeft + NATIVE_LAYOUT_GAP_PX);
-    container.style.setProperty('--poexd-native-btn-size', `${first.offsetHeight}px`);
-    container.style.setProperty('--poexd-board-shortcut-right', `${right}px`);
-    // 雙欄模式由樣式表覆寫 `.layout-btn` 為 `top: 10px !important`，不得將雙欄偏移寫入 inline style 當作單欄基準
-    const isTwoColumnActive =
-      container.ownerDocument?.documentElement?.getAttribute(TWO_COLUMN_ATTR) === 'active';
-    if (!isTwoColumnActive) {
-      const top = Number.isFinite(first.offsetTop) ? first.offsetTop : 0;
-      container.style.setProperty('--poexd-native-btn-top', `${top}px`);
-    }
-    return;
-  }
-  const fallbackRight =
-    layoutButtons.length > 0
-      ? NATIVE_LAYOUT_GAP_PX + layoutButtons.length * NATIVE_LAYOUT_PITCH_PX
-      : NATIVE_LAYOUT_GAP_PX;
-  container.style.setProperty('--poexd-board-shortcut-right', `${fallbackRight}px`);
-}
 
 export function findOfficialRow(id: string, doc: Document = document): HTMLElement | null {
   return doc.querySelector<HTMLElement>(`${ROW_SELECTOR}[data-id="${CSS.escape(id)}"]`);
@@ -468,21 +277,17 @@ export interface ResultBoardDomDeps {
 export class ResultBoardDom {
   private readonly doc: Document;
   private readonly rowLocator: OfficialRowLocator;
+  private readonly quickFilters: ResultBoardQuickFiltersController;
   private readonly syncBanner: ResultBoardSyncBannerController;
   private goneObserver: MutationObserver | undefined;
   private observedResultset: Element | null = null;
   private officialFilter: OfficialFilterSync | null = null;
   private officialFilterSuspended = false;
-  private quickFilterStatus: QuickFilterButtonStatus = {
-    openPanel: null,
-    secondaryActiveCount: 0,
-    sellerFilterActive: false,
-    sellerThreshold: 2,
-  };
 
   constructor(private readonly deps: ResultBoardDomDeps) {
     this.doc = deps.doc;
     this.rowLocator = createOfficialRowLocator(this.doc, LOCATE_CLASS);
+    this.quickFilters = new ResultBoardQuickFiltersController(this.doc, deps.onQuickFilterClick);
     this.syncBanner = new ResultBoardSyncBannerController(this.doc);
   }
 
@@ -524,143 +329,17 @@ export class ResultBoardDom {
 
   /** 官方結果數列的快速篩選按鈕組（二次篩選／賣家數量）；結果列重繪後重新放回去並避開官方 layout-btn */
   ensureShortcut(): void {
-    const rowTotal = this.doc.querySelector('.row.row-total');
-    if (!rowTotal) return;
-    let container = rowTotal.querySelector<HTMLElement>(`.${QUICK_FILTERS_CLASS}`);
-    if (!container) {
-      container = this.doc.createElement('div');
-      container.className = QUICK_FILTERS_CLASS;
-      const secondaryBtn = this.createQuickFilterButton(
-        'secondary',
-        SECONDARY_BTN_ATTR,
-        FILTER_ICON,
-        { hasPopup: true },
-      );
-      const sellerSplit = this.doc.createElement('div');
-      sellerSplit.className = SPLIT_BTN_CLASS;
-      const sellerToggleBtn = this.createQuickFilterButton(
-        'seller-toggle',
-        SELLER_COUNT_BTN_ATTR,
-        USERS_ICON,
-        { hasPopup: false },
-      );
-      const sellerMenuBtn = this.createQuickFilterButton(
-        'seller-count',
-        SELLER_COUNT_MENU_ATTR,
-        CHEVRON_DOWN_ICON,
-        { hasPopup: true, iconOnly: true },
-      );
-      sellerMenuBtn.classList.add(FILTER_MENU_BTN_CLASS);
-      sellerSplit.append(sellerToggleBtn, sellerMenuBtn);
-      container.append(secondaryBtn, sellerSplit);
-      rowTotal.appendChild(container);
-    }
-    this.syncQuickFilterButtonDom(container);
-    syncShortcutLayout(container, rowTotal);
+    this.quickFilters.ensure();
   }
 
   /** 更新官方結果數列上兩個快速篩選按鈕的啟用狀態、展開屬性與徽章計數 */
   updateQuickFilterButtons(status: QuickFilterButtonStatus): void {
-    this.quickFilterStatus = status;
-    const container = this.doc.querySelector<HTMLElement>(
-      `.row.row-total > .${QUICK_FILTERS_CLASS}`,
-    );
-    if (!container) return;
-    this.syncQuickFilterButtonDom(container);
+    this.quickFilters.updateStatus(status);
   }
 
   /** 取得目前掛載在官方結果數列上的對應按鈕，供浮動篩選面板定位 */
   getQuickFilterButton(kind: QuickFilterKind): HTMLButtonElement | null {
-    const attr = kind === 'secondary' ? SECONDARY_BTN_ATTR : SELLER_COUNT_MENU_ATTR;
-    return this.doc.querySelector<HTMLButtonElement>(
-      `.row.row-total > .${QUICK_FILTERS_CLASS} button[${attr}]`,
-    );
-  }
-
-  private createQuickFilterButton(
-    kind: QuickFilterClickKind,
-    attr: string,
-    icon: SvgIconSpec,
-    options: { hasPopup: boolean; iconOnly?: boolean },
-  ): HTMLButtonElement {
-    const button = this.doc.createElement('button');
-    button.type = 'button';
-    button.className = FILTER_BTN_CLASS;
-    button.setAttribute(attr, '');
-    if (options.hasPopup) {
-      button.setAttribute('aria-haspopup', 'dialog');
-    }
-    button.append(createSvgIcon(icon, this.doc));
-    if (!options.iconOnly) {
-      const labelEl = this.doc.createElement('span');
-      labelEl.setAttribute('data-label', '');
-      button.append(labelEl);
-    }
-    button.addEventListener('click', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      this.deps.onQuickFilterClick?.(kind, button);
-    });
-    return button;
-  }
-
-  private syncQuickFilterButtonDom(container: HTMLElement): void {
-    container.hidden = this.officialFilterSuspended;
-    const { openPanel, secondaryActiveCount, sellerFilterActive, sellerThreshold } =
-      this.quickFilterStatus;
-    const secondaryBtn = container.querySelector<HTMLButtonElement>(
-      `button[${SECONDARY_BTN_ATTR}]`,
-    );
-    if (secondaryBtn) {
-      const labelEl = secondaryBtn.querySelector('[data-label]');
-      setTextIfChanged(labelEl, t('resultBoard.officialFilter.secondary'));
-      setAttrIfChanged(secondaryBtn, 'title', t('resultBoard.officialFilter.secondaryTitle'));
-      setAttrIfChanged(secondaryBtn, 'aria-expanded', String(openPanel === 'secondary'));
-      setAttrIfChanged(secondaryBtn, 'aria-pressed', String(secondaryActiveCount > 0));
-      secondaryBtn.classList.toggle(
-        'poexd-active',
-        openPanel === 'secondary' || secondaryActiveCount > 0,
-      );
-      let badge = secondaryBtn.querySelector<HTMLElement>(`.${FILTER_BADGE_CLASS}`);
-      if (secondaryActiveCount > 0) {
-        if (!badge) {
-          badge = this.doc.createElement('span');
-          badge.className = FILTER_BADGE_CLASS;
-          secondaryBtn.appendChild(badge);
-        }
-        setTextIfChanged(badge, String(secondaryActiveCount));
-      } else if (badge) {
-        badge.remove();
-      }
-    }
-
-    const sellerToggleBtn = container.querySelector<HTMLButtonElement>(
-      `button[${SELLER_COUNT_BTN_ATTR}]`,
-    );
-    if (sellerToggleBtn) {
-      const labelEl = sellerToggleBtn.querySelector('[data-label]');
-      const sellerLabel = t('resultBoard.officialFilter.sellerCountActive', {
-        count: Math.max(2, sellerThreshold),
-      });
-      setTextIfChanged(labelEl, sellerLabel);
-      setAttrIfChanged(sellerToggleBtn, 'title', t('resultBoard.officialFilter.sellerToggleTitle'));
-      setAttrIfChanged(sellerToggleBtn, 'aria-pressed', String(sellerFilterActive));
-      sellerToggleBtn.classList.toggle('poexd-active', sellerFilterActive);
-    }
-
-    const sellerMenuBtn = container.querySelector<HTMLButtonElement>(
-      `button[${SELLER_COUNT_MENU_ATTR}]`,
-    );
-    if (sellerMenuBtn) {
-      const menuTitle = t('resultBoard.officialFilter.sellerCountMenuTitle');
-      setAttrIfChanged(sellerMenuBtn, 'title', menuTitle);
-      setAttrIfChanged(sellerMenuBtn, 'aria-label', menuTitle);
-      setAttrIfChanged(sellerMenuBtn, 'aria-expanded', String(openPanel === 'seller-count'));
-      sellerMenuBtn.classList.toggle(
-        'poexd-active',
-        openPanel === 'seller-count' || sellerFilterActive,
-      );
-    }
+    return this.quickFilters.getButton(kind);
   }
 
   /** 同步暫時過濾左側官方結果列（純 CSS 隱藏未命中列＋頂部還原橫條） */
@@ -680,10 +359,7 @@ export class ResultBoardDom {
   setOfficialFilterSuspended(suspended: boolean): void {
     if (suspended === this.officialFilterSuspended) return;
     this.officialFilterSuspended = suspended;
-    const container = this.doc.querySelector<HTMLElement>(
-      `.row.row-total > .${QUICK_FILTERS_CLASS}`,
-    );
-    if (container) container.hidden = suspended;
+    this.quickFilters.setSuspended(suspended);
     if (suspended) {
       this.clearOfficialFilterDom();
     } else if (this.officialFilter) {
@@ -726,16 +402,10 @@ export class ResultBoardDom {
   cleanup(): void {
     this.officialFilter = null;
     this.officialFilterSuspended = false;
-    this.quickFilterStatus = {
-      openPanel: null,
-      secondaryActiveCount: 0,
-      sellerFilterActive: false,
-      sellerThreshold: 2,
-    };
     this.clearOfficialFilterDom();
     this.disconnectGoneObserver();
     this.rowLocator.clear();
-    this.doc.querySelectorAll(`.${QUICK_FILTERS_CLASS}`).forEach((element) => element.remove());
+    this.quickFilters.cleanup();
     this.doc.getElementById(STYLE_ID)?.remove();
   }
 

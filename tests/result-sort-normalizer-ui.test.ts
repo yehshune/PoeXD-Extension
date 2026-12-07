@@ -390,4 +390,65 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     dispatchPoeEvent('poexd-sidebar-width-preview', 360);
     expect(controls.hasAttribute('data-poexd-compact-labels')).toBe(false);
   });
+
+  it('reacts to ResizeObserver width changes on row-total (two-column splitter drag)', () => {
+    const originalRO = globalThis.ResizeObserver;
+    const callbacks: ResizeObserverCallback[] = [];
+    const disconnectSpy = vi.fn();
+    class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        callbacks.push(cb);
+      }
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = disconnectSpy;
+    }
+    globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
+
+    try {
+      const {
+        cache,
+        normalizer: norm,
+        sorter: sort,
+      } = setupAdapters(createMemoryStorage().storage);
+      const { results, rowTotal } = mountPoe2TradeDom(
+        makeRowHtml(
+          'w-ro',
+          '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">300</span></span>',
+        ),
+      );
+      const weapon = makeTwoHandWeapon('w-ro', 300);
+      cache.ingestBatch([weapon], { sourceSearchId: 'q-ro', league: 'Standard' });
+      const batch = { searchId: 'q-ro', league: 'Standard', results: [weapon], isNewSearch: true };
+      norm.onFetchBatch(batch);
+      sort.onFetchBatch(batch);
+      sort.apply(results);
+
+      const controls = rowTotal.querySelector<HTMLElement>('.poexd-total-controls')!;
+      const trigger = (inlineSize: number) => {
+        for (const cb of callbacks) {
+          cb(
+            [
+              {
+                target: rowTotal,
+                borderBoxSize: [{ inlineSize, blockSize: 51 }],
+                contentRect: { width: inlineSize, height: 51 },
+              } as unknown as ResizeObserverEntry,
+            ],
+            {} as ResizeObserver,
+          );
+        }
+      };
+
+      trigger(700);
+      expect(controls.getAttribute('data-poexd-compact-labels')).toBe('1');
+      trigger(960);
+      expect(controls.hasAttribute('data-poexd-compact-labels')).toBe(false);
+
+      sort.cleanup();
+      expect(disconnectSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.ResizeObserver = originalRO;
+    }
+  });
 });
