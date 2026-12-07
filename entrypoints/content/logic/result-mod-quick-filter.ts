@@ -29,7 +29,7 @@ const QUICK_FILTER_OFFSET_EXTRA_PX = 12;
 const QUICK_FILTER_FALLBACK_OFFSET_CJK_PX = 78;
 const QUICK_FILTER_FALLBACK_OFFSET_WIDE_PX = 102;
 
-/** 依按鈕實際寬度計算推開官方 `.lc.l`／`.lc.r` 所需偏移；未排版環境（寬度 0）依按鈕字數回退 */
+/** 依按鈕實際寬度計算精簡模式推開右側官方 `.lc.l` 所需偏移；未排版環境（寬度 0）依按鈕字數回退 */
 export function resolveQuickFilterActionsOffsetPx(actions: HTMLElement | null): number {
   const measured = actions?.getBoundingClientRect?.().width ?? 0;
   if (measured > 0) {

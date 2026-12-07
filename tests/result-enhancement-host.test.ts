@@ -1005,7 +1005,7 @@ describe('ResultEnhancementHost', () => {
     expect(document.querySelector('.poexd-total-controls')).toBeNull();
   });
 
-  it('cleanup() 完整移除所有注入 DOM 與全部 10 個結果增強樣式', async () => {
+  it('cleanup() 完整移除所有注入 DOM 與全部 11 個結果增強樣式', async () => {
     const harness = createFakeHostHarness({
       version: 'poe2',
       rates: { primary: 'exalted', rates: { exalted: 1, divine: 15 } },
@@ -1025,7 +1025,7 @@ describe('ResultEnhancementHost', () => {
     w.listing.price = { amount: 30, currency: 'exalted' };
     await harness.host.handleFetchResponse(makeFetchDetail('q-clean', [w], 'trade2'), 'Standard');
 
-    expect(document.head.querySelectorAll('style[id^="poexd-"]')).toHaveLength(10);
+    expect(document.head.querySelectorAll('style[id^="poexd-"]')).toHaveLength(11);
 
     harness.host.cleanup();
     expect(document.head.querySelectorAll('style[id^="poexd-"]')).toHaveLength(0);

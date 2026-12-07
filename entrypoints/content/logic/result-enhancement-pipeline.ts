@@ -21,6 +21,10 @@ import {
   type ResultEnhancementHostPort,
   type ResultFetchBatch,
 } from './result-enhancement-host-port';
+import {
+  ensureResultEnhancementStyle,
+  removeResultEnhancementStyle,
+} from './result-enhancement-styles';
 import { ResultExternalLinksAdapter } from './result-external-links';
 import { ResultItemNormalizerAdapter } from './result-item-normalizer';
 import { ResultModHighlighterAdapter } from './result-mod-highlighter';
@@ -207,6 +211,12 @@ export class ResultEnhancementHost {
           this.modHoverGuideAdapter.setEnabled(snapshot.enableResultModHoverGuide);
         },
         cleanup: () => this.modHoverGuideAdapter.cleanup(),
+      },
+      {
+        scope: 'always',
+        apply: () => ensureResultEnhancementStyle('mod-affix-popover', port.doc),
+        applyPreferences: () => ensureResultEnhancementStyle('mod-affix-popover', port.doc),
+        cleanup: () => removeResultEnhancementStyle('mod-affix-popover', port.doc),
       },
       {
         // PoB 複製在一般搜尋、即時搜尋與主控台皆提供（共用 TradeResultCache，見 ADR-0017）

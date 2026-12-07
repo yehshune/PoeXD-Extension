@@ -52,6 +52,7 @@ export type ResultEnhancementStyleKey =
   | 'external-links'
   | 'mod-highlight'
   | 'mod-hover-guide'
+  | 'mod-affix-popover'
   | 'mod-quick-filter'
   | 'mod-ranges'
   | 'price-comparison'
@@ -183,6 +184,42 @@ function buildResultModHoverGuideCss(): string {
         z-index: -1 !important;
         background: oklch(1 0 0 / 0.065) !important;
         pointer-events: none !important;
+      }
+    `;
+}
+
+function buildResultModAffixPopoverCss(): string {
+  return `
+      /* 官方詞綴前／後綴範圍（.lc.l）與階級名稱（.lc.r）僅供檢視、無點擊互動；穿透點擊避免遮擋 .s.lc 排序觸發 */
+      .results .item-mod > .lc.l,
+      .results .item-mod > .lc.r {
+        pointer-events: none !important;
+      }
+
+      /* 懸停列拉高堆疊層級（低於雙欄固定表頭 z-index: 12），讓上方浮動詞綴名稱不被前一條詞綴遮住 */
+      .results .item-mod:is(:hover, [${PAGE_GUIDE_REVEAL_ATTR}]) {
+        position: relative !important;
+        z-index: 10 !important;
+      }
+
+      /* 詞綴名稱（.lc.r）浮出於該列正上方靠右對齊，沉浸／精簡／雙欄、長複合詞或中英並列皆不擋本行詞綴與 +和/-不 */
+      .results .item-mod:hover > .lc.r:has(.d:not(:empty)) {
+        position: absolute !important;
+        top: auto !important;
+        bottom: calc(100% + 3px) !important;
+        left: auto !important;
+        right: 6px !important;
+        z-index: 12 !important;
+        width: max-content !important;
+        max-width: calc(100% - 12px) !important;
+        padding: 2px 8px !important;
+        background: oklch(0.155 0.006 250 / 0.96) !important;
+        border: 1px solid oklch(0.42 0.025 76 / 0.88) !important;
+        border-radius: 0 !important;
+        box-shadow: 0 4px 12px oklch(0 0 0 / 0.55) !important;
+        text-align: right !important;
+        white-space: normal !important;
+        line-height: 1.35 !important;
       }
     `;
 }
@@ -384,11 +421,6 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
         right: var(${RESULT_MOD_QUICK_FILTER_OFFSET_VAR}, 78px) !important;
       }
 
-      #trade .results:not(.compact) .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}:hover > .lc.r,
-      #trade .results:not(.compact) .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}[${PAGE_GUIDE_REVEAL_ATTR}] > .lc.r {
-        right: var(${RESULT_MOD_QUICK_FILTER_OFFSET_VAR}, 78px) !important;
-      }
-
       .${RESULT_MOD_QUICK_FILTER_BUTTON_CLASS} {
         appearance: none !important;
         display: inline-flex !important;
@@ -448,6 +480,10 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
   'mod-hover-guide': {
     id: 'poexd-result-mod-hover-guide-style',
     content: buildResultModHoverGuideCss(),
+  },
+  'mod-affix-popover': {
+    id: 'poexd-result-mod-affix-popover-style',
+    content: buildResultModAffixPopoverCss(),
   },
   'price-comparison': {
     id: 'poexd-price-comparison-style',
@@ -559,6 +595,7 @@ const PAGE_GUIDE_STYLE_KEYS: readonly ResultEnhancementStyleKey[] = [
   'mod-quick-filter',
   'mod-ranges',
   'mod-hover-guide',
+  'mod-affix-popover',
   'price-comparison',
 ];
 
