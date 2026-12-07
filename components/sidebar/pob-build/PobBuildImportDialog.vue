@@ -14,20 +14,24 @@ import { t, type I18nKey } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
 import { POB_BUILD_NAME_MAX_LENGTH } from '@/utils/pob-build-store';
 
-const props = withDefaults(
-  defineProps<{
-    open: boolean;
-    isBusy: boolean;
-    errorKey: I18nKey | null;
-    /** update：替既有 build 換代碼，標題與按鈕文字不同 */
-    mode?: 'import' | 'update';
-    /** update 模式顯示在標題的 build 名稱 */
-    buildName?: string;
-    /** 預覽代碼對應的預設流派名稱，顯示於選填名稱欄位的 placeholder */
-    previewName?: (code: string) => Promise<string | undefined>;
-  }>(),
-  { mode: 'import', buildName: '', previewName: undefined },
-);
+const {
+  open,
+  isBusy,
+  errorKey,
+  mode = 'import',
+  buildName = '',
+  previewName,
+} = defineProps<{
+  open: boolean;
+  isBusy: boolean;
+  errorKey: I18nKey | null;
+  /** update：替既有 build 換代碼，標題與按鈕文字不同 */
+  mode?: 'import' | 'update';
+  /** update 模式顯示在標題的 build 名稱 */
+  buildName?: string;
+  /** 預覽代碼對應的預設流派名稱，顯示於選填名稱欄位的 placeholder */
+  previewName?: (code: string) => Promise<string | undefined>;
+}>();
 
 const emit = defineEmits<{
   (e: 'update:open', value: boolean): void;
@@ -45,9 +49,9 @@ const inputRef = useTemplateRef<InstanceType<typeof Input>>('inputRef');
 let previewGeneration = 0;
 
 watch(
-  () => props.open,
-  async (open) => {
-    if (open) {
+  () => open,
+  async (nextOpen) => {
+    if (nextOpen) {
       let cancelled = false;
       onWatcherCleanup(() => {
         cancelled = true;
@@ -66,7 +70,7 @@ watch(
 );
 
 watch(codeInput, (value) => {
-  if (!props.open || props.mode !== 'import' || !props.previewName) {
+  if (!open || mode !== 'import' || !previewName) {
     suggestedName.value = '';
     return;
   }
@@ -75,11 +79,11 @@ watch(codeInput, (value) => {
     suggestedName.value = '';
     return;
   }
-  const previewName = props.previewName;
+  const resolvePreviewName = previewName;
   let cancelled = false;
   const timerId = setTimeout(() => {
     if (cancelled || generation !== previewGeneration) return;
-    void previewName(value)
+    void resolvePreviewName(value)
       .then((name) => {
         if (!cancelled && generation === previewGeneration) suggestedName.value = name ?? '';
       })
@@ -93,14 +97,14 @@ watch(codeInput, (value) => {
   });
 });
 
-function handleOpenChange(open: boolean) {
-  if (!open && props.isBusy) return;
-  emit('update:open', open);
+function handleOpenChange(nextOpen: boolean) {
+  if (!nextOpen && isBusy) return;
+  emit('update:open', nextOpen);
 }
 
 function handleSubmit() {
-  if (props.isBusy || !codeInput.value.trim()) return;
-  const trimmedName = props.mode === 'import' ? nameInput.value.trim() : '';
+  if (isBusy || !codeInput.value.trim()) return;
+  const trimmedName = mode === 'import' ? nameInput.value.trim() : '';
   emit('submit', codeInput.value, trimmedName || undefined);
 }
 </script>

@@ -5,7 +5,7 @@
  * 立即以 Tooltip 顯示內容說明（reka 負責定位，貼邊時自動翻面、不超出視窗）。
  * 版面依物品的背包格數縮放，與圖片上的位置大致對齊。
  */
-import { computed, ref } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import PobItemImage from './PobItemImage.vue';
 import { fitItemInTile } from './pob-gear-layout';
@@ -97,11 +97,11 @@ const select = (index: number, event: Event) => {
 };
 
 /** 滑鼠所在、有內容物的插槽；Tooltip 由這裡控制，不等 reka 的延遲 */
-const hovered = ref<number | null>(null);
+const hovered = shallowRef<number | null>(null);
 /**
  * 以側欄的捲動區當碰撞邊界：插槽貼近捲動區頂端時翻到下方，不蓋住上方的標題列與工具列
  */
-const boundary = ref<Element | null>(null);
+const boundary = shallowRef<Element | null>(null);
 const SCROLL_VIEWPORT = '[data-reka-scroll-area-viewport]';
 
 const enter = (index: number, event: Event) => {

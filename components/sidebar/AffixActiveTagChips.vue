@@ -1,3 +1,22 @@
+<script setup lang="ts">
+import { X } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
+import { t } from '@/utils/i18n';
+import { getModTagLabel, getModTagTone, type TagMatchMode } from '@/utils/mod-tag-catalog';
+
+defineProps<{
+  selectedTags: readonly string[];
+  excludedTags: readonly string[];
+  tagMatchMode: TagMatchMode;
+}>();
+
+const emit = defineEmits<{
+  'toggle-tag': [tag: string];
+  'toggle-exclude-tag': [tag: string];
+  'clear-tags': [];
+}>();
+</script>
+
 <template>
   <div
     v-if="selectedTags.length > 0 || excludedTags.length > 0"
@@ -52,22 +71,3 @@
     </Button>
   </div>
 </template>
-
-<script setup lang="ts">
-import { X } from '@lucide/vue';
-import { Button } from '@/components/ui/button';
-import { t } from '@/utils/i18n';
-import { getModTagLabel, getModTagTone, type TagMatchMode } from '@/utils/mod-tag-catalog';
-
-defineProps<{
-  selectedTags: readonly string[];
-  excludedTags: readonly string[];
-  tagMatchMode: TagMatchMode;
-}>();
-
-const emit = defineEmits<{
-  'toggle-tag': [tag: string];
-  'toggle-exclude-tag': [tag: string];
-  'clear-tags': [];
-}>();
-</script>

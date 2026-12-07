@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, type PropType } from 'vue';
+import { computed } from 'vue';
 import { SlidersHorizontal } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -16,24 +16,17 @@ import {
 } from './settings/settings-ui-metadata';
 
 /** 書籤與歷史面板頂部的就近設定 Popover：各自獨立管理該面板的操作偏好。 */
-const props = defineProps({
-  scope: {
-    type: String as PropType<'bookmark' | 'history'>,
-    required: true,
-  },
-  open: {
-    type: Boolean,
-    default: undefined,
-  },
-  addBookmarkBtnPosition: {
-    type: String as PropType<BookmarkButtonPosition>,
-    default: DEFAULT_PREFERENCES.addBookmarkBtnPosition,
-  },
-  clickAction: {
-    type: String as PropType<SearchEntryClickAction>,
-    default: DEFAULT_PREFERENCES.bookmarkClickAction,
-  },
-});
+const {
+  scope,
+  open = undefined,
+  addBookmarkBtnPosition = DEFAULT_PREFERENCES.addBookmarkBtnPosition,
+  clickAction = DEFAULT_PREFERENCES.bookmarkClickAction,
+} = defineProps<{
+  scope: 'bookmark' | 'history';
+  open?: boolean;
+  addBookmarkBtnPosition?: BookmarkButtonPosition;
+  clickAction?: SearchEntryClickAction;
+}>();
 
 const emit = defineEmits<{
   (e: 'update:open', value: boolean): void;
@@ -42,10 +35,10 @@ const emit = defineEmits<{
 }>();
 
 const title = computed(() =>
-  props.scope === 'bookmark' ? t('bookmark.settings.title') : t('history.settings.title'),
+  scope === 'bookmark' ? t('bookmark.settings.title') : t('history.settings.title'),
 );
 const clickActionLabel = computed(() =>
-  props.scope === 'bookmark'
+  scope === 'bookmark'
     ? t('bookmark.settings.clickActionLabel')
     : t('history.settings.clickActionLabel'),
 );

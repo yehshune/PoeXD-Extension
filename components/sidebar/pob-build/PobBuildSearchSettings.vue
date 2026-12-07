@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useId, type PropType } from 'vue';
+import { computed, useId } from 'vue';
 import { SlidersHorizontal } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -26,14 +26,15 @@ import {
 } from '@/utils/pob-entry-search';
 
 /** build 卡片標題的整體搜尋設定：詞綴數值比例、連結條件與稀有裝搜尋方式；單件預覽改過的條件不受影響 */
-const props = defineProps({
-  open: { type: Boolean, default: false },
-  buildName: { type: String, default: '' },
-  defaults: {
-    type: Object as PropType<BuildSearchDefaults>,
-    default: () => ({}),
-  },
-});
+const {
+  open = false,
+  buildName = '',
+  defaults = {},
+} = defineProps<{
+  open?: boolean;
+  buildName?: string;
+  defaults?: BuildSearchDefaults;
+}>();
 
 const emit = defineEmits<{
   (e: 'update:open', value: boolean): void;
@@ -51,34 +52,34 @@ const RARE_SEARCH_LABELS: Readonly<Record<RareSearchMode, I18nKey>> = {
   category: 'pobBuild.searchSettings.rareSearchCategory',
 };
 
-const statPercent = computed(() => props.defaults.statPercent ?? DEFAULT_STAT_PERCENT);
-const linkPolicy = computed(() => props.defaults.links ?? DEFAULT_LINK_POLICY);
-const rareSearch = computed(() => props.defaults.rareSearch ?? DEFAULT_RARE_SEARCH);
-const defenceMin = computed(() => props.defaults.defenceMin === true);
-const pseudo = computed(() => props.defaults.pseudo === true);
+const statPercent = computed(() => defaults.statPercent ?? DEFAULT_STAT_PERCENT);
+const linkPolicy = computed(() => defaults.links ?? DEFAULT_LINK_POLICY);
+const rareSearch = computed(() => defaults.rareSearch ?? DEFAULT_RARE_SEARCH);
+const defenceMin = computed(() => defaults.defenceMin === true);
+const pseudo = computed(() => defaults.pseudo === true);
 const controlPrefix = useId();
-const isCustomized = computed(() => Object.keys(props.defaults).length > 0);
+const isCustomized = computed(() => Object.keys(defaults).length > 0);
 
 function setStatPercent(value: unknown): void {
   const percent = Number(value);
   if (!STAT_PERCENT_OPTIONS.includes(percent)) return;
-  emit('change', { ...props.defaults, statPercent: percent });
+  emit('change', { ...defaults, statPercent: percent });
 }
 
 function setLinkPolicy(value: unknown): void {
   // ToggleGroup 再點一次已選的項目會送出空值，維持原選擇
   if (typeof value !== 'string' || !LINK_POLICIES.includes(value as LinkPolicy)) return;
-  emit('change', { ...props.defaults, links: value as LinkPolicy });
+  emit('change', { ...defaults, links: value as LinkPolicy });
 }
 
 function setRareSearch(value: unknown): void {
   if (typeof value !== 'string' || !RARE_SEARCH_MODES.includes(value as RareSearchMode)) return;
-  emit('change', { ...props.defaults, rareSearch: value as RareSearchMode });
+  emit('change', { ...defaults, rareSearch: value as RareSearchMode });
 }
 
 /** 開關型設定：關閉時交給 normalizeSearchDefaults 拿掉，不存多餘的欄位 */
 function setFlag(field: 'defenceMin' | 'pseudo', value: boolean): void {
-  emit('change', { ...props.defaults, [field]: value });
+  emit('change', { ...defaults, [field]: value });
 }
 
 function resetDefaults(): void {

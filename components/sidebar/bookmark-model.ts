@@ -1,4 +1,4 @@
-import { readonly, ref, type DeepReadonly, type Ref } from 'vue';
+import { readonly, shallowRef, type DeepReadonly, type Ref } from 'vue';
 import type { BookmarkClient } from '@/utils/bookmark-messaging';
 import { getNextBookmarkOrder, type BookmarkReorderPlacement } from '@/utils/bookmark-collection';
 import { BOOKMARK_NAME_MAX_LENGTH, isValidBookmarkName } from '@/utils/bookmark-collection-schema';
@@ -110,7 +110,7 @@ export function createBookmarkModel(
 ): BookmarkModel {
   const resolveTargetContext = options.resolveTargetContext ?? (() => readBookmarkTargetContext());
   const initialState: BookmarkModelState = { bookmarks: [], groups: [] };
-  const liveState = ref<BookmarkModelState>(initialState);
+  const liveState = shallowRef<BookmarkModelState>(initialState);
   const state = readonly(liveState);
   const pending: PendingMutation[] = [];
   let canonical: Projection = { bookmarks: [], groups: [] };

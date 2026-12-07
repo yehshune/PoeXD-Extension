@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, shallowRef } from 'vue';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,9 +37,9 @@ const { templates, canUndo, busy, saveDialog } = manager;
 const saveDialogOpen = saveDialog.open;
 const saveParts = saveDialog.parts;
 const openStateMap = reactive<Record<number, boolean>>({});
-const menuFilterQuery = ref('');
+const menuFilterQuery = shallowRef('');
 const debouncedMenuFilterQuery = useDebouncedRef(menuFilterQuery);
-const dictReadyTick = ref(0);
+const dictReadyTick = shallowRef(0);
 
 const filteredTemplates = computed(() => {
   void dictReadyTick.value;

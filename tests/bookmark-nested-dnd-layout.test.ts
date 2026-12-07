@@ -6,8 +6,8 @@ import { isSortable } from '@dnd-kit/dom/sortable';
 import {
   bookmarkDragId,
   folderDragId,
-  useBookmarkSortables,
-} from '@/components/sidebar/composables/useBookmarkSortables';
+} from '@/components/sidebar/composables/bookmark-drag-registry';
+import { useBookmarkSortables } from '@/components/sidebar/composables/useBookmarkSortables';
 import { ref } from 'vue';
 
 import { moveDnd, startDnd, stopDnd } from './helpers/dnd-kit-test-driver';

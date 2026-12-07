@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, ref, type Ref } from 'vue';
+import { onBeforeUnmount, onMounted, shallowRef, type Ref } from 'vue';
 import { TWO_COLUMN_NARROW_ATTR } from '@/utils/two-column-dom-contract';
 
 function readTwoColumnNarrowAttr(): boolean {
@@ -13,7 +13,7 @@ function readTwoColumnNarrowAttr(): boolean {
  * 供設定頁與導覽步驟即時顯示窄螢幕提示。
  */
 export function useTwoColumnNarrowFallback(): Readonly<Ref<boolean>> {
-  const isNarrow = ref(readTwoColumnNarrowAttr());
+  const isNarrow = shallowRef(readTwoColumnNarrowAttr());
   let observer: MutationObserver | null = null;
 
   const sync = () => {

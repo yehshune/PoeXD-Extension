@@ -1,3 +1,169 @@
+<script setup lang="ts">
+import { computed, shallowRef } from 'vue';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu';
+import {
+  FolderPlus,
+  FolderOpen,
+  FolderClosed,
+  FolderRoot,
+  GripVertical,
+  MoreVertical,
+  Plus,
+  Radio,
+  Pencil,
+  Palette,
+  FolderInput,
+  Trash2,
+  Copy,
+  RefreshCw,
+} from '@lucide/vue';
+import { BOOKMARK_NAME_MAX_LENGTH } from '@/utils/bookmark-collection-schema';
+import { getFolderSubtreeIds } from '@/utils/bookmark-folder-tree';
+import BookmarkRow from './BookmarkRow.vue';
+import FolderIcon from './FolderIcon.vue';
+import FolderIconPicker from './FolderIconPicker.vue';
+import { t } from '@/utils/i18n';
+import { runIfNotComposing } from '@/utils/ime';
+import type { BookmarkGroup } from './bookmark-types';
+import { getFolderNestIndent } from './bookmark-folder-depth';
+import {
+  getFlattenedFolderTree,
+  getFolderItemIndentLevel,
+  useBookmarkPaneContext,
+  vFocus,
+  type FlattenedFolderTarget,
+} from './bookmark-tree';
+
+const EMPTY_MOVE_TARGETS: readonly FlattenedFolderTarget[] = Object.freeze([]);
+
+const { node } = defineProps<{
+  node: {
+    folder: BookmarkGroup;
+    depth: number;
+  };
+}>();
+
+const emit = defineEmits<{
+  'share-folder': [folderId: string];
+}>();
+
+const { tree, editing, menus, actions } = useBookmarkPaneContext('BookmarkFolderNode');
+
+const isGroupMenuOpen = computed({
+  get: () => menus.activeGroupMenuId.value === node.folder.id,
+  set: (open) => menus.setGroupMenuOpen(node.folder.id, open),
+});
+
+const isEditingGroup = computed(() => editing.editingGroupId.value === node.folder.id);
+
+const directBookmarks = computed(() => tree.getFilteredGroupBookmarks(node.folder.id));
+
+const isCollapsed = computed(() => tree.isGroupCollapsed(node.folder.id));
+
+const hasSubtreeFolders = computed(
+  () => isGroupMenuOpen.value && tree.hasSubtreeFolders(node.folder.id),
+);
+
+const isSubtreeAllCollapsed = computed(
+  () => hasSubtreeFolders.value && tree.isSubtreeAllCollapsed(node.folder.id),
+);
+
+const hasChildFolders = computed(() =>
+  tree.groups.value.some((g) => g.parentId === node.folder.id),
+);
+
+const folderCountDisplay = computed(() => {
+  const directCount = directBookmarks.value.length;
+  if (!isCollapsed.value || !hasChildFolders.value) {
+    return directCount;
+  }
+  const subtreeIds = getFolderSubtreeIds(tree.groups.value, node.folder.id);
+  let total = 0;
+  for (const folderId of subtreeIds) {
+    total += tree.getFilteredGroupBookmarks(folderId).length;
+  }
+  return total;
+});
+
+const isParentWithoutBookmarks = computed(
+  () => hasChildFolders.value && directBookmarks.value.length === 0,
+);
+
+const shouldShowHeaderAdd = computed(
+  () => tree.addBookmarkBtnPosition.value === 'top' || isParentWithoutBookmarks.value,
+);
+
+const shouldShowBottomAdd = computed(
+  () => tree.addBookmarkBtnPosition.value === 'bottom' && !isParentWithoutBookmarks.value,
+);
+
+const isDraggingBookmark = computed(() => tree.isDraggingBookmark.value);
+
+const isBodyVisible = computed(() => {
+  if (isCollapsed.value) return false;
+  if (isParentWithoutBookmarks.value) {
+    return isDraggingBookmark.value;
+  }
+  return true;
+});
+
+const folderContainerStyle = computed(() => {
+  const marginLeft = getFolderNestIndent(node.depth ?? 0);
+  return marginLeft ? { marginLeft } : undefined;
+});
+
+const isMoveFolderSubMenu = shallowRef(false);
+
+const eligibleMoveTargetFolders = computed(() =>
+  isGroupMenuOpen.value
+    ? getFlattenedFolderTree(tree.groups.value, node.folder.id)
+    : EMPTY_MOVE_TARGETS,
+);
+
+const handleMoveFolder = (targetFolderId: string) => {
+  isMoveFolderSubMenu.value = false;
+  if (node.folder.parentId === targetFolderId) {
+    menus.setGroupMenuOpen(node.folder.id, false);
+    return;
+  }
+  void actions.moveFolder(node.folder.id, targetFolderId);
+};
+
+const isIconPickerOpen = shallowRef(false);
+
+const handleSelectFolderAppearance = (appearance: { icon?: string; color?: string }) => {
+  void actions.setFolderAppearance(node.folder.id, appearance);
+};
+
+const openIconPickerFromMenu = () => {
+  menus.setGroupMenuOpen(node.folder.id, false);
+  isIconPickerOpen.value = true;
+};
+
+const handleMoveToRoot = () => {
+  isMoveFolderSubMenu.value = false;
+  menus.setGroupMenuOpen(node.folder.id, false);
+  void actions.moveFolder(node.folder.id, undefined);
+};
+
+const handleRenameEnter = (event: KeyboardEvent) =>
+  runIfNotComposing(event, () => void editing.saveRenameGroup(), { prevent: true });
+
+const handleRenameEscape = (event: KeyboardEvent) =>
+  runIfNotComposing(event, editing.cancelRenameGroup, { stop: true, prevent: true });
+</script>
+
 <template>
   <div
     class="group-container relative rounded-md border border-border bg-card mb-0"
@@ -229,7 +395,7 @@
                 {{ t('bookmark.action.sendFolderToConsole') }}
               </DropdownMenuItem>
 
-              <DropdownMenuItem @click="$emit('share-folder', node.folder.id)">
+              <DropdownMenuItem @click="emit('share-folder', node.folder.id)">
                 <Copy class="text-muted-foreground" />
                 <!-- 分享此資料夾 -->
                 {{ t('bookmark.action.shareFolder') }}
@@ -340,250 +506,6 @@
     </div>
   </div>
 </template>
-
-<script lang="ts">
-import { defineComponent, computed, shallowRef, type PropType } from 'vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuSubContent,
-  DropdownMenuSeparator,
-} from '@/components/ui/dropdown-menu';
-import {
-  Folder,
-  FolderPlus,
-  FolderOpen,
-  FolderClosed,
-  FolderRoot,
-  GripVertical,
-  MoreVertical,
-  Plus,
-  Radio,
-  Pencil,
-  Palette,
-  FolderInput,
-  Trash2,
-  Copy,
-  RefreshCw,
-} from '@lucide/vue';
-import { BOOKMARK_NAME_MAX_LENGTH } from '@/utils/bookmark-collection-schema';
-import { getFolderSubtreeIds } from '@/utils/bookmark-folder-tree';
-import BookmarkRow from './BookmarkRow.vue';
-import FolderIcon from './FolderIcon.vue';
-import FolderIconPicker from './FolderIconPicker.vue';
-import { t } from '@/utils/i18n';
-import { runIfNotComposing } from '@/utils/ime';
-import type { BookmarkGroup } from './bookmark-types';
-import { getFolderNestIndent } from './bookmark-folder-depth';
-import {
-  getFlattenedFolderTree,
-  getFolderItemIndentLevel,
-  useBookmarkPaneContext,
-  type FlattenedFolderTarget,
-} from './bookmark-tree';
-
-const EMPTY_MOVE_TARGETS: readonly FlattenedFolderTarget[] = Object.freeze([]);
-
-export default defineComponent({
-  name: 'BookmarkFolderNode',
-  components: {
-    BookmarkRow,
-    FolderIcon,
-    FolderIconPicker,
-    Button,
-    Input,
-    GripVertical,
-    DropdownMenu,
-    DropdownMenuTrigger,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSub,
-    DropdownMenuSubTrigger,
-    DropdownMenuSubContent,
-    DropdownMenuSeparator,
-    Folder,
-    FolderPlus,
-    FolderOpen,
-    FolderClosed,
-    FolderRoot,
-    MoreVertical,
-    Plus,
-    Radio,
-    Pencil,
-    Palette,
-    FolderInput,
-    Trash2,
-    Copy,
-    RefreshCw,
-  },
-  directives: {
-    focus: {
-      mounted(el: HTMLElement) {
-        const input = (
-          el instanceof HTMLInputElement ? el : el.querySelector('input')
-        ) as HTMLInputElement | null;
-        input?.focus();
-        input?.select();
-      },
-    },
-  },
-  props: {
-    node: {
-      type: Object as PropType<{
-        folder: BookmarkGroup;
-        depth: number;
-      }>,
-      required: true,
-    },
-  },
-  emits: ['share-folder'],
-  setup(props) {
-    const { tree, editing, menus, actions } = useBookmarkPaneContext('BookmarkFolderNode');
-
-    const isGroupMenuOpen = computed({
-      get: () => menus.activeGroupMenuId.value === props.node.folder.id,
-      set: (open) => menus.setGroupMenuOpen(props.node.folder.id, open),
-    });
-
-    const isEditingGroup = computed(() => editing.editingGroupId.value === props.node.folder.id);
-
-    const directBookmarks = computed(() => tree.getFilteredGroupBookmarks(props.node.folder.id));
-
-    const isCollapsed = computed(() => tree.isGroupCollapsed(props.node.folder.id));
-
-    const hasSubtreeFolders = computed(
-      () => isGroupMenuOpen.value && tree.hasSubtreeFolders(props.node.folder.id),
-    );
-
-    const isSubtreeAllCollapsed = computed(
-      () => hasSubtreeFolders.value && tree.isSubtreeAllCollapsed(props.node.folder.id),
-    );
-
-    const hasChildFolders = computed(() =>
-      tree.groups.value.some((g) => g.parentId === props.node.folder.id),
-    );
-
-    const folderCountDisplay = computed(() => {
-      const directCount = directBookmarks.value.length;
-      if (!isCollapsed.value || !hasChildFolders.value) {
-        return directCount;
-      }
-      const subtreeIds = getFolderSubtreeIds(tree.groups.value, props.node.folder.id);
-      let total = 0;
-      for (const folderId of subtreeIds) {
-        total += tree.getFilteredGroupBookmarks(folderId).length;
-      }
-      return total;
-    });
-
-    const isParentWithoutBookmarks = computed(
-      () => hasChildFolders.value && directBookmarks.value.length === 0,
-    );
-
-    const shouldShowHeaderAdd = computed(
-      () => tree.addBookmarkBtnPosition.value === 'top' || isParentWithoutBookmarks.value,
-    );
-
-    const shouldShowBottomAdd = computed(
-      () => tree.addBookmarkBtnPosition.value === 'bottom' && !isParentWithoutBookmarks.value,
-    );
-
-    const isDraggingBookmark = computed(() => tree.isDraggingBookmark.value);
-
-    const isBodyVisible = computed(() => {
-      if (isCollapsed.value) return false;
-      if (isParentWithoutBookmarks.value) {
-        return isDraggingBookmark.value;
-      }
-      return true;
-    });
-
-    const folderContainerStyle = computed(() => {
-      const marginLeft = getFolderNestIndent(props.node.depth ?? 0);
-      return marginLeft ? { marginLeft } : undefined;
-    });
-
-    const isMoveFolderSubMenu = shallowRef(false);
-
-    const eligibleMoveTargetFolders = computed(() =>
-      isGroupMenuOpen.value
-        ? getFlattenedFolderTree(tree.groups.value, props.node.folder.id)
-        : EMPTY_MOVE_TARGETS,
-    );
-
-    const handleMoveFolder = (targetFolderId: string) => {
-      isMoveFolderSubMenu.value = false;
-      if (props.node.folder.parentId === targetFolderId) {
-        menus.setGroupMenuOpen(props.node.folder.id, false);
-        return;
-      }
-      void actions.moveFolder(props.node.folder.id, targetFolderId);
-    };
-
-    const isIconPickerOpen = shallowRef(false);
-
-    const handleSelectFolderAppearance = (appearance: { icon?: string; color?: string }) => {
-      void actions.setFolderAppearance(props.node.folder.id, appearance);
-    };
-
-    const openIconPickerFromMenu = () => {
-      menus.setGroupMenuOpen(props.node.folder.id, false);
-      isIconPickerOpen.value = true;
-    };
-
-    const handleMoveToRoot = () => {
-      isMoveFolderSubMenu.value = false;
-      menus.setGroupMenuOpen(props.node.folder.id, false);
-      void actions.moveFolder(props.node.folder.id, undefined);
-    };
-
-    const handleRenameEnter = (event: KeyboardEvent) =>
-      runIfNotComposing(event, () => void editing.saveRenameGroup(), { prevent: true });
-
-    const handleRenameEscape = (event: KeyboardEvent) =>
-      runIfNotComposing(event, editing.cancelRenameGroup, { stop: true, prevent: true });
-
-    return {
-      t,
-      tree,
-      editing,
-      menus,
-      actions,
-      handleRenameEnter,
-      handleRenameEscape,
-      isGroupMenuOpen,
-      isEditingGroup,
-      hasSubtreeFolders,
-      isSubtreeAllCollapsed,
-      isIconPickerOpen,
-      handleSelectFolderAppearance,
-      openIconPickerFromMenu,
-      folderContainerStyle,
-      isMoveFolderSubMenu,
-      eligibleMoveTargetFolders,
-      getFolderItemIndentLevel,
-      handleMoveFolder,
-      handleMoveToRoot,
-      BOOKMARK_NAME_MAX_LENGTH,
-      directBookmarks,
-      isCollapsed,
-      folderCountDisplay,
-      hasChildFolders,
-      isParentWithoutBookmarks,
-      shouldShowHeaderAdd,
-      shouldShowBottomAdd,
-      isDraggingBookmark,
-      isBodyVisible,
-    };
-  },
-});
-</script>
 
 <style scoped>
 /*

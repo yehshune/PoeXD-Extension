@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { createApp, nextTick } from 'vue';
-import ToolsPane, {
+import ToolsPane from '@/components/sidebar/ToolsPane.vue';
+import {
   formatRelativeTime,
   formatAbsoluteTime,
   formatFutureRelativeTime,
   formatTimeWithOptionalDate,
   shouldApplyEconomyMetadata,
-} from '@/components/sidebar/ToolsPane.vue';
+} from '@/components/sidebar/tools-pane-utils';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { DISCORD_INVITE_URL } from '@/utils/support-links';
 import { listenPoeEvent } from '@/utils/event-contracts';
@@ -16,10 +17,7 @@ import { resetI18nStateForTests, setActiveDisplayLocalePreference } from '@/util
 // Mock dependencies
 vi.mock('@/utils/trade-context', () => ({
   getPoeVersion: vi.fn(() => 'poe1'),
-  getTradeLeague: vi.fn((path: string) => {
-    if (path.includes('Settlers')) return 'Settlers';
-    return undefined;
-  }),
+  getTradeLeague: vi.fn((path: string) => (path.includes('Settlers') ? 'Settlers' : undefined)),
 }));
 
 const mockMessageHandlers = new Map<string, Set<Function>>();

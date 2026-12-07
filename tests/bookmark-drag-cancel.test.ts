@@ -4,8 +4,8 @@ import { ref } from 'vue';
 import {
   bookmarkDragId,
   folderDragId,
-  useBookmarkSortables,
-} from '@/components/sidebar/composables/useBookmarkSortables';
+} from '@/components/sidebar/composables/bookmark-drag-registry';
+import { useBookmarkSortables } from '@/components/sidebar/composables/useBookmarkSortables';
 import { moveDnd, setSortablePlacement, startDnd, stopDnd } from './helpers/dnd-kit-test-driver';
 import { flushPromises, runInScope, trackCleanup } from './helpers/vue-test';
 

@@ -4,7 +4,7 @@
  * 展開後在下方顯示明細（賣家、手續費、釘選時間）與官方卡片快照。
  * 外層的 `<li>` 帶 `data-pinned-item-id`，供拖曳排序與拖到垃圾桶取消釘選辨識。
  */
-import { computed, ref } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import { Loader2 } from '@lucide/vue';
 import { getActiveUiLocale, t } from '@/utils/i18n';
 import { GOLD_COIN_ICON_URL } from '@/utils/poe-cdn-url';
@@ -49,7 +49,7 @@ const emit = defineEmits<{
   similar: [anchor: Element];
 }>();
 
-const rowEl = ref<HTMLElement | null>(null);
+const rowEl = useTemplateRef<HTMLElement>('rowEl');
 
 function openSimilar(): void {
   if (rowEl.value) emit('similar', rowEl.value);

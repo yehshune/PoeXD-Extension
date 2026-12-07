@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch, type PropType } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { TrendingUp } from '@lucide/vue';
 import { getActiveDisplayLocale, t } from '@/utils/i18n';
 import { formatConvertedAmount } from '@/utils/price-comparison';
@@ -23,15 +23,20 @@ import { currencyUnitShort } from './draft-rows';
  * - 直接可用的物品畫實心圓，需要加工的物品畫空心菱形（提示含 Craft Plan 步驟與成本拆分）。
  * - 高亮非支配最佳性價比曲線（Pareto frontier），懸停顯示單件細節，點擊直接捲動定位到官方結果列。
  */
-const props = defineProps({
-  chart: { type: Object as PropType<ParetoChartData>, required: true },
+const {
+  chart,
+  scoped = false,
+  statText: statTextProp,
+  translateLine,
+} = defineProps<{
+  chart: ParetoChartData;
   /** 是否為單一批次的局部散佈圖（true 時標題標示「本批」） */
-  scoped: { type: Boolean, default: false },
+  scoped?: boolean;
   /** 詞綴代碼 → 市集寫法（Craft Plan 提示）；省略時以代碼顯示 */
-  statText: { type: Function as PropType<CraftStatText>, default: undefined },
+  statText?: CraftStatText;
   /** 共用詞綴行翻譯器（ADR-0011）；省略時 Craft Plan 提示保留英文寫法 */
-  translateLine: { type: Function as PropType<CraftLineTranslator>, default: undefined },
-});
+  translateLine?: CraftLineTranslator;
+}>();
 
 const emit = defineEmits<{
   locate: [id: string];
@@ -45,14 +50,14 @@ const PLOT_H = SVG_HEIGHT - PAD.top - PAD.bottom;
 
 const hoveredId = shallowRef<string | null>(null);
 watch(
-  () => props.chart,
+  () => chart,
   () => {
     hoveredId.value = null;
   },
 );
 
 const pointsById = computed<ReadonlyMap<string, ParetoPoint>>(
-  () => new Map(props.chart.points.map((point) => [point.id, point])),
+  () => new Map(chart.points.map((point) => [point.id, point])),
 );
 
 const hoveredPoint = computed<ParetoPoint | undefined>(() =>
@@ -66,12 +71,12 @@ const plotY = (normalized: number): number =>
   Math.round((PAD.top + (1 - normalized) * PLOT_H) * 10) / 10;
 
 const frontierPolyline = computed(() =>
-  props.chart.frontier.map((point) => `${plotX(point.x)},${plotY(point.y)}`).join(' '),
+  chart.frontier.map((point) => `${plotX(point.x)},${plotY(point.y)}`).join(' '),
 );
 
 const yTicks = computed(() => {
-  const minPct = Math.round(props.chart.minY * 100);
-  const midPct = Math.round(((props.chart.minY + props.chart.maxY) / 2) * 100);
+  const minPct = Math.round(chart.minY * 100);
+  const midPct = Math.round(((chart.minY + chart.maxY) / 2) * 100);
   return [
     { key: 'top', label: '100%', y: plotY(1) },
     { key: 'mid', label: `${midPct}%`, y: plotY(0.5) },
@@ -84,9 +89,9 @@ function formatAxisPrice(amount: number, currency: SimilarPriceCurrency | 'divin
 }
 
 const xAxisLabels = computed(() => ({
-  min: formatAxisPrice(props.chart.minAxisPrice, props.chart.axisCurrency),
-  mid: formatAxisPrice(props.chart.midAxisPrice, props.chart.axisCurrency),
-  max: formatAxisPrice(props.chart.maxAxisPrice, props.chart.axisCurrency),
+  min: formatAxisPrice(chart.minAxisPrice, chart.axisCurrency),
+  mid: formatAxisPrice(chart.midAxisPrice, chart.axisCurrency),
+  max: formatAxisPrice(chart.maxAxisPrice, chart.axisCurrency),
 }));
 
 function formatPointPrice(point: ParetoPoint): string {
@@ -95,9 +100,9 @@ function formatPointPrice(point: ParetoPoint): string {
     return `${formatConvertedAmount(point.divinePrice, locale)}d`;
   }
   if (point.basePrice !== undefined) {
-    return `${formatConvertedAmount(point.basePrice, locale)}${currencyUnitShort(props.chart.baseCurrency)}`;
+    return `${formatConvertedAmount(point.basePrice, locale)}${currencyUnitShort(chart.baseCurrency)}`;
   }
-  return formatAxisPrice(point.axisPrice, props.chart.axisCurrency);
+  return formatAxisPrice(point.axisPrice, chart.axisCurrency);
 }
 
 /** 需要加工時拆分標價與加工成本：`155c（5c + 150c）` */
@@ -107,8 +112,7 @@ function formatPointCostBreakdown(point: ParetoPoint): string | undefined {
   const listed = point.listedBasePrice ?? point.listedDivinePrice;
   const effective = point.listedBasePrice !== undefined ? point.basePrice : point.divinePrice;
   if (listed === undefined || effective === undefined) return undefined;
-  const unit =
-    point.listedBasePrice !== undefined ? currencyUnitShort(props.chart.baseCurrency) : 'd';
+  const unit = point.listedBasePrice !== undefined ? currencyUnitShort(chart.baseCurrency) : 'd';
   // 加工成本有換算不了的通貨：只知道標價，加工成本以「?」標示，不顯示低估的數字
   if (point.craftCostUnknown) return `${formatConvertedAmount(listed, locale)}${unit} + ?`;
   return `${formatConvertedAmount(listed, locale)}${unit} + ${formatConvertedAmount(
@@ -124,11 +128,11 @@ const hoveredCostBreakdown = computed(() =>
 function pointTitle(point: ParetoPoint): string {
   const head = `${point.label || point.id} · ${formatPointSimilarity(point)} · ${formatPointPrice(point)}`;
   if (!point.craftPlan) return head;
-  const statText: CraftStatText = props.statText ?? (() => undefined);
+  const statText: CraftStatText = statTextProp ?? (() => undefined);
   return [
     head,
     ...craftPlanDetailLines(point.craftPlan, statText, {
-      ...(props.translateLine ? { translateLine: props.translateLine } : {}),
+      ...(translateLine ? { translateLine } : {}),
     }),
   ].join('\n');
 }
@@ -163,16 +167,16 @@ function toPlottedPoint(point: ParetoPoint, idleRadius: number, hoverRadius: num
 }
 
 const nonFrontierPoints = computed<readonly PlottedPoint[]>(() =>
-  props.chart.points
+  chart.points
     .filter((candidate) => !candidate.onFrontier)
     .map((point) => toPlottedPoint(point, 4.2, 6)),
 );
 
 const frontierPoints = computed<readonly PlottedPoint[]>(() =>
-  props.chart.frontier.map((point) => toPlottedPoint(point, 5.6, 7)),
+  chart.frontier.map((point) => toPlottedPoint(point, 5.6, 7)),
 );
 
-const hasCraftable = computed(() => props.chart.points.some((point) => point.craftable));
+const hasCraftable = computed(() => chart.points.some((point) => point.craftable));
 
 function formatPointSimilarity(point: ParetoPoint): string {
   const pct = similarityPercent(point.similarity);
@@ -200,7 +204,7 @@ function formatPointSimilarity(point: ParetoPoint): string {
           aria-hidden="true"
         />
         <span class="truncate">{{
-          t(props.scoped ? 'similarSearch.pareto.batchTitle' : 'similarSearch.pareto.title', {
+          t(scoped ? 'similarSearch.pareto.batchTitle' : 'similarSearch.pareto.title', {
             frontier: String(chart.frontier.length),
             total: String(chart.points.length),
           })

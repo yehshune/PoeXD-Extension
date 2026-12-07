@@ -1,3 +1,88 @@
+<script setup lang="ts">
+import { computed, onUnmounted, shallowRef, watch } from 'vue';
+import { AlertTriangle, ChevronDown, X } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
+import { ScrollAreaRoot, ScrollAreaViewport, ScrollBar } from '@/components/ui/scroll-area';
+import { t } from '@/utils/i18n';
+import type { LiveSearchDroppedGroup } from '@/utils/live-search-contract';
+
+const { groups, resolveSourceName } = defineProps<{
+  groups: readonly Readonly<LiveSearchDroppedGroup>[];
+  resolveSourceName?: (ownerKey: string) => string | undefined;
+}>();
+
+const emit = defineEmits<{
+  (e: 'dismiss-group', ownerKey: string): void;
+  (e: 'clear-all'): void;
+}>();
+
+const isExpanded = shallowRef(false);
+const totalDropped = computed(() => groups.reduce((sum, group) => sum + group.total, 0));
+const nowMs = shallowRef(Date.now());
+let tickTimer: ReturnType<typeof setInterval> | null = null;
+
+function stopTimer() {
+  if (tickTimer !== null) {
+    clearInterval(tickTimer);
+    tickTimer = null;
+  }
+}
+
+watch(
+  [isExpanded, () => groups.length],
+  ([expanded, count]) => {
+    if (count === 0) {
+      isExpanded.value = false;
+      stopTimer();
+      return;
+    }
+    nowMs.value = Date.now();
+    if (expanded) {
+      if (tickTimer === null) {
+        tickTimer = setInterval(() => {
+          nowMs.value = Date.now();
+        }, 1000);
+      }
+    } else {
+      stopTimer();
+    }
+  },
+  { immediate: true },
+);
+
+onUnmounted(() => {
+  stopTimer();
+});
+
+function resolveGroupName(group: Readonly<LiveSearchDroppedGroup>): string {
+  const fromMap = resolveSourceName?.(group.ownerKey);
+  return fromMap || group.sourceName || group.searchId;
+}
+
+/** 只列出有發生的原因，例如「冷卻過久 3 · 等待逾時 1」 */
+function formatBreakdown(group: Readonly<LiveSearchDroppedGroup>): string {
+  const parts: string[] = [];
+  const cooldown = group.counts['rate-limit-cooldown'];
+  const expired = group.counts.expired;
+  if (cooldown > 0) parts.push(t('liveSearch.dropped.reasonCooldownCount', { n: cooldown }));
+  if (expired > 0) parts.push(t('liveSearch.dropped.reasonExpiredCount', { n: expired }));
+  return parts.join(' · ');
+}
+
+function formatLastDroppedAgo(lastDroppedAt: number): string {
+  const elapsedSec = Math.max(0, Math.floor((nowMs.value - lastDroppedAt) / 1000));
+  let age: string;
+  if (elapsedSec < 60) {
+    age = t('liveSearch.rateLimit.unitSeconds', { n: elapsedSec });
+  } else if (elapsedSec < 3600) {
+    age = t('liveSearch.rateLimit.unitMinutes', { n: Math.floor(elapsedSec / 60) });
+  } else {
+    age = t('liveSearch.rateLimit.unitHours', { n: Math.floor(elapsedSec / 3600) });
+  }
+  return t('liveSearch.dropped.lastAgo', { age });
+}
+</script>
+
 <template>
   <div
     v-if="groups.length > 0"
@@ -104,94 +189,3 @@
     </ScrollAreaRoot>
   </div>
 </template>
-
-<script setup lang="ts">
-import { computed, onUnmounted, ref, watch, type PropType } from 'vue';
-import { AlertTriangle, ChevronDown, X } from '@lucide/vue';
-import { Button } from '@/components/ui/button';
-import { ScrollAreaRoot, ScrollAreaViewport, ScrollBar } from '@/components/ui/scroll-area';
-import { t } from '@/utils/i18n';
-import type { LiveSearchDroppedGroup } from '@/utils/live-search-contract';
-
-const props = defineProps({
-  groups: {
-    type: Array as PropType<readonly Readonly<LiveSearchDroppedGroup>[]>,
-    required: true,
-  },
-  resolveSourceName: {
-    type: Function as PropType<(ownerKey: string) => string | undefined>,
-    default: undefined,
-  },
-});
-
-const emit = defineEmits<{
-  (e: 'dismiss-group', ownerKey: string): void;
-  (e: 'clear-all'): void;
-}>();
-
-const isExpanded = ref(false);
-const totalDropped = computed(() => props.groups.reduce((sum, group) => sum + group.total, 0));
-const nowMs = ref(Date.now());
-let tickTimer: ReturnType<typeof setInterval> | null = null;
-
-function stopTimer() {
-  if (tickTimer !== null) {
-    clearInterval(tickTimer);
-    tickTimer = null;
-  }
-}
-
-watch(
-  [isExpanded, () => props.groups.length],
-  ([expanded, count]) => {
-    if (count === 0) {
-      isExpanded.value = false;
-      stopTimer();
-      return;
-    }
-    nowMs.value = Date.now();
-    if (expanded) {
-      if (tickTimer === null) {
-        tickTimer = setInterval(() => {
-          nowMs.value = Date.now();
-        }, 1000);
-      }
-    } else {
-      stopTimer();
-    }
-  },
-  { immediate: true },
-);
-
-onUnmounted(() => {
-  stopTimer();
-});
-
-function resolveGroupName(group: Readonly<LiveSearchDroppedGroup>): string {
-  const fromMap = props.resolveSourceName?.(group.ownerKey);
-  return fromMap || group.sourceName || group.searchId;
-}
-
-/** 只列出有發生的原因，例如「冷卻過久 3 · 等待逾時 1」 */
-function formatBreakdown(group: Readonly<LiveSearchDroppedGroup>): string {
-  const parts: string[] = [];
-  const cooldown = group.counts['rate-limit-cooldown'];
-  const expired = group.counts.expired;
-  if (cooldown > 0) parts.push(t('liveSearch.dropped.reasonCooldownCount', { n: cooldown }));
-  if (expired > 0) parts.push(t('liveSearch.dropped.reasonExpiredCount', { n: expired }));
-  return parts.join(' · ');
-}
-
-function formatLastDroppedAgo(lastDroppedAt: number): string {
-  const elapsedSec = Math.max(0, Math.floor((nowMs.value - lastDroppedAt) / 1000));
-  let age: string;
-  if (elapsedSec < 60) {
-    age = t('liveSearch.rateLimit.unitSeconds', { n: elapsedSec });
-  } else if (elapsedSec < 3600) {
-    age = t('liveSearch.rateLimit.unitMinutes', { n: Math.floor(elapsedSec / 60) });
-  } else {
-    age = t('liveSearch.rateLimit.unitHours', { n: Math.floor(elapsedSec / 3600) });
-  }
-  return t('liveSearch.dropped.lastAgo', { age });
-}
-</script>

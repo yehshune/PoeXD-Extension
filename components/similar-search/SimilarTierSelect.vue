@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, type PropType } from 'vue';
+import { computed, onBeforeUnmount, shallowRef } from 'vue';
 import { ChevronDown } from '@lucide/vue';
 import { SelectTrigger } from 'reka-ui';
 import { Select, SelectContent, SelectItem } from '@/components/ui/select';
@@ -11,32 +11,35 @@ import { tierOfThreshold, type TierLadder, type TierLadderStep } from '@/utils/s
  * 找相似草稿的階級欄：顯示目前門檻落在哪一階，打開後列出同裝備類別的每一階範圍，
  * 選一階就把門檻設成該階下限（負數詞綴為上限）。沒有階級表時只顯示來源物品的階級。
  */
-const props = defineProps({
-  ladder: { type: Object as PropType<TierLadder>, default: undefined },
+const {
+  ladder,
+  sourceTier,
+  threshold,
+  disabled = false,
+} = defineProps<{
+  ladder?: TierLadder;
   /** 物品資料上的階級（沒有階級表時顯示） */
-  sourceTier: { type: Number as PropType<number | undefined>, default: undefined },
-  threshold: { type: Number as PropType<number | undefined>, default: undefined },
-  disabled: { type: Boolean, default: false },
-});
+  sourceTier?: number;
+  threshold?: number;
+  disabled?: boolean;
+}>();
 
 const emit = defineEmits<{ select: [step: TierLadderStep] }>();
 
-const currentTier = computed(() =>
-  props.ladder ? tierOfThreshold(props.ladder, props.threshold) : props.sourceTier,
-);
-const sourceLadderTier = computed(() => props.ladder?.sourceTier ?? props.sourceTier);
+const currentTier = computed(() => (ladder ? tierOfThreshold(ladder, threshold) : sourceTier));
+const sourceLadderTier = computed(() => ladder?.sourceTier ?? sourceTier);
 
 /** 觸發鈕文字：門檻低於最低階下限時顯示 `<T最低階`（容忍度常把門檻放到來源階級以下） */
 const triggerLabel = computed(() => {
   if (currentTier.value !== undefined) return `T${currentTier.value}`;
-  const lowest = props.ladder?.steps.at(-1);
-  return props.threshold !== undefined && lowest ? `<T${lowest.tier}` : '—';
+  const lowest = ladder?.steps.at(-1);
+  return threshold !== undefined && lowest ? `<T${lowest.tier}` : '—';
 });
 
 const rangeText = (step: TierLadderStep): string =>
   step.lo === step.hi ? String(step.lo) : `${step.lo} – ${step.hi}`;
 
-const isOpen = ref(false);
+const isOpen = shallowRef(false);
 function onOpenChange(open: boolean): void {
   if (open === isOpen.value) return;
   isOpen.value = open;
@@ -46,7 +49,7 @@ onBeforeUnmount(() => onOpenChange(false));
 
 function onSelect(value: unknown): void {
   onOpenChange(false);
-  const step = props.ladder?.steps.find((candidate) => String(candidate.tier) === String(value));
+  const step = ladder?.steps.find((candidate) => String(candidate.tier) === String(value));
   if (step) emit('select', step);
 }
 </script>

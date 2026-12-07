@@ -1,3 +1,288 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, shallowRef } from 'vue';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import {
+  DISCORD_INVITE_URL,
+  ISSUES_PAGE_URL,
+  RELEASES_PAGE_URL,
+  SUPPORT_PAGE_URL,
+} from '@/utils/support-links';
+import {
+  Coins,
+  Compass,
+  ExternalLink,
+  Heart,
+  Info,
+  MessageCircle,
+  Newspaper,
+  Play,
+  RefreshCw,
+} from '@lucide/vue';
+import { usePageGuide } from './page-guide/usePageGuide';
+import SettingsSection from './settings/SettingsSection.vue';
+import { getPoeVersion, getTradeLeague } from '@/utils/trade-context';
+import { extensionMessaging } from '@/utils/extension-protocol';
+import { dispatchPoeEvent } from '@/utils/event-contracts';
+import {
+  normalizeEconomyLeague,
+  normalizeEconomyRealm,
+  type EconomyRateMetadata,
+} from '@/utils/economy';
+import {
+  getEconomyProvider,
+  isPriceConversionSupported,
+  resolveTradeRealmId,
+} from '@/utils/trade-realms';
+import { getTradeRealmLabel } from '@/utils/trade-realm-labels';
+import { formatMessage, t } from '@/utils/i18n';
+import {
+  formatAbsoluteTime,
+  formatFutureRelativeTime,
+  formatRelativeTime,
+  formatTimeWithOptionalDate,
+  shouldApplyEconomyMetadata,
+} from './tools-pane-utils';
+
+const startTour = () => usePageGuide().startTour();
+
+const version = getPoeVersion();
+const displayVersion = computed(() => (version === 'poe2' ? 'PoE 2' : 'PoE 1'));
+const appVersion = computed(() => {
+  try {
+    const raw =
+      typeof chrome !== 'undefined' && chrome.runtime?.getManifest
+        ? chrome.runtime.getManifest().version
+        : '';
+    return raw ? `v${raw}` : '';
+  } catch {
+    return '';
+  }
+});
+
+const priceConversionSupported = isPriceConversionSupported();
+const currentRealmId = resolveTradeRealmId();
+const economyProvider = getEconomyProvider();
+const currentRealmLabel = computed(() =>
+  typeof window !== 'undefined' ? getTradeRealmLabel(window.location.href) : undefined,
+);
+
+const currentLeague = shallowRef<string | undefined>(
+  typeof window !== 'undefined' ? getTradeLeague(window.location.pathname) : undefined,
+);
+
+const economyMetadata = shallowRef<EconomyRateMetadata>({
+  updatedAt: null,
+  source: 'none',
+  ttl: 0,
+  hasData: false,
+  isExpired: true,
+});
+
+const isRefreshingEconomy = shallowRef(false);
+const economyError = shallowRef('');
+const nowTimestamp = shallowRef(Date.now());
+let timer: ReturnType<typeof setInterval> | null = null;
+
+const dataScopeDisplay = computed(() => {
+  const leagueText = currentLeague.value || t('tools.economy.noLeagueScope');
+  return `${displayVersion.value} · ${leagueText}`;
+});
+
+const cacheStatusState = computed<'valid' | 'expired' | 'empty'>(() => {
+  if (!economyMetadata.value.hasData || !economyMetadata.value.updatedAt) {
+    return 'empty';
+  }
+  const expireTimestamp = economyMetadata.value.updatedAt + economyMetadata.value.ttl;
+  if (economyMetadata.value.isExpired || nowTimestamp.value >= expireTimestamp) {
+    return 'expired';
+  }
+  return 'valid';
+});
+
+const cacheStatusDotClass = computed(() => {
+  if (cacheStatusState.value === 'valid') return 'bg-status-success';
+  if (cacheStatusState.value === 'expired') return 'bg-status-warning';
+  return 'bg-muted-foreground/50';
+});
+
+const cacheStatusTextClass = computed(() => {
+  if (cacheStatusState.value === 'valid') return 'text-foreground';
+  if (cacheStatusState.value === 'expired') return 'text-status-warning';
+  return 'text-muted-foreground';
+});
+
+const cacheStatusDisplay = computed(() => {
+  if (cacheStatusState.value === 'empty' || !economyMetadata.value.updatedAt) {
+    return t('tools.economy.cacheNoData');
+  }
+  const expireTimestamp = economyMetadata.value.updatedAt + economyMetadata.value.ttl;
+  if (cacheStatusState.value === 'expired') {
+    return t('tools.economy.cacheExpired');
+  }
+  const relativeTime = formatFutureRelativeTime(expireTimestamp, nowTimestamp.value);
+  const timeStr = formatTimeWithOptionalDate(expireTimestamp, nowTimestamp.value);
+  return t('tools.economy.cacheValidUntil', {
+    time: timeStr,
+    relative: relativeTime,
+  });
+});
+
+const lastUpdateDisplay = computed(() => {
+  if (!economyMetadata.value.updatedAt) {
+    return t('tools.economy.noData');
+  }
+  const timeStr = formatTimeWithOptionalDate(economyMetadata.value.updatedAt, nowTimestamp.value);
+  const relativeStr = formatRelativeTime(economyMetadata.value.updatedAt, nowTimestamp.value);
+  return t('tools.economy.timeWithRelative', {
+    time: timeStr,
+    relative: relativeStr,
+  });
+});
+
+const lastUpdateTooltip = computed(() => {
+  if (!economyMetadata.value.updatedAt) {
+    return undefined;
+  }
+  return formatAbsoluteTime(economyMetadata.value.updatedAt);
+});
+
+const economySourceDescription = computed(() => {
+  const ttl = economyMetadata.value.ttl;
+  const isTwOfficial = economyProvider === 'tw-official';
+  if (ttl && ttl > 0) {
+    const minutes = Math.round(ttl / (60 * 1000));
+    return t(isTwOfficial ? 'tools.economy.sourceTwWithTtl' : 'tools.economy.sourceWithTtl', {
+      minutes,
+    });
+  }
+  return t(isTwOfficial ? 'tools.economy.sourceTwDefault' : 'tools.economy.sourceDefault');
+});
+
+const applyEconomyMetadata = (incoming: EconomyRateMetadata): boolean => {
+  if (!shouldApplyEconomyMetadata(economyMetadata.value, incoming)) {
+    return false;
+  }
+  economyMetadata.value = incoming;
+  return true;
+};
+
+const refreshEconomyMetadata = async () => {
+  if (!priceConversionSupported) return;
+  const league =
+    typeof window !== 'undefined' ? getTradeLeague(window.location.pathname) : undefined;
+  currentLeague.value = league;
+  if (!league) {
+    economyMetadata.value = {
+      updatedAt: null,
+      source: 'none',
+      ttl: 0,
+      hasData: false,
+      isExpired: true,
+    };
+    return;
+  }
+
+  try {
+    const meta = await extensionMessaging.sendMessage('economy:getRateMetadata', {
+      version,
+      league,
+      ...(currentRealmId ? { realm: currentRealmId } : {}),
+    });
+    if (isUnmounted) return;
+    if (meta) {
+      applyEconomyMetadata(meta);
+    }
+  } catch {
+    // safe fallback
+  }
+};
+
+const handleForceRefreshEconomy = async () => {
+  const league = currentLeague.value;
+  if (!priceConversionSupported || !league) return;
+
+  isRefreshingEconomy.value = true;
+  economyError.value = '';
+
+  try {
+    const res = await extensionMessaging.sendMessage('economy:fetchCurrencyRates', {
+      version,
+      league,
+      ...(currentRealmId ? { realm: currentRealmId } : {}),
+      force: true,
+    });
+
+    if (res.success) {
+      if (res.metadata) {
+        applyEconomyMetadata(res.metadata);
+      } else {
+        await refreshEconomyMetadata();
+      }
+      dispatchPoeEvent('poexd-toast', {
+        message: t('tools.economy.toastUpdated'),
+      });
+    } else {
+      const errMsg = formatMessage(res.error, 'tools.economy.errorUpdateFailed');
+      economyError.value = errMsg;
+      dispatchPoeEvent('poexd-toast', {
+        message: errMsg,
+      });
+    }
+  } catch (err: any) {
+    const errMsg = err?.message || t('tools.economy.errorUpdateFailed');
+    economyError.value = errMsg;
+    dispatchPoeEvent('poexd-toast', { message: errMsg });
+  } finally {
+    isRefreshingEconomy.value = false;
+    nowTimestamp.value = Date.now();
+  }
+};
+
+let isUnmounted = false;
+let unhookEconomyChange: (() => void) | undefined;
+
+onMounted(async () => {
+  try {
+    unhookEconomyChange = extensionMessaging.onMessage('economy:change', (message) => {
+      if (!priceConversionSupported || !message?.data) return;
+      const change = message.data;
+      if (change.version !== version) return;
+      if (normalizeEconomyRealm(change.realm) !== normalizeEconomyRealm(currentRealmId)) {
+        return;
+      }
+      const activeClean = normalizeEconomyLeague(currentLeague.value || '');
+      const changeClean = normalizeEconomyLeague(change.league || '');
+      if (activeClean && changeClean && activeClean === changeClean) {
+        if (applyEconomyMetadata(change.metadata)) {
+          economyError.value = '';
+          nowTimestamp.value = Date.now();
+        }
+      }
+    });
+  } catch {
+    // 安全略過缺少 chrome.runtime.onMessage 的執行環境（例如單元測試環境）
+  }
+
+  timer = setInterval(() => {
+    nowTimestamp.value = Date.now();
+  }, 30000);
+  await refreshEconomyMetadata();
+});
+
+onUnmounted(() => {
+  isUnmounted = true;
+  if (unhookEconomyChange) {
+    unhookEconomyChange();
+    unhookEconomyChange = undefined;
+  }
+  if (timer) {
+    clearInterval(timer);
+    timer = null;
+  }
+});
+</script>
+
 <template>
   <div class="flex flex-col gap-[var(--pxd-section-gap)]">
     <!-- 使用導覽：隨時可以重看初始導覽 -->
@@ -142,7 +427,7 @@
             {{ t('tools.releases.title') }}
           </span>
           <a
-            :href="releasesPageUrl"
+            :href="RELEASES_PAGE_URL"
             data-releases-link="github-releases"
             target="_blank"
             rel="noopener noreferrer"
@@ -178,8 +463,8 @@
           </span>
           <div class="flex flex-wrap items-center gap-x-[var(--pxd-space-sm)]">
             <a
-              v-if="discordInviteUrl"
-              :href="discordInviteUrl"
+              v-if="DISCORD_INVITE_URL"
+              :href="DISCORD_INVITE_URL"
               data-community-link="discord"
               target="_blank"
               rel="noopener noreferrer"
@@ -194,7 +479,7 @@
               <ExternalLink class="size-3.5" aria-hidden="true" />
             </a>
             <a
-              :href="issuesPageUrl"
+              :href="ISSUES_PAGE_URL"
               data-community-link="github-issues"
               target="_blank"
               rel="noopener noreferrer"
@@ -212,7 +497,7 @@
         </div>
         <p class="m-0 text-[length:var(--pxd-font-caption)] leading-[1.45] text-muted-foreground">
           {{
-            discordInviteUrl
+            DISCORD_INVITE_URL
               ? t('tools.community.description')
               : t('tools.community.descriptionIssuesOnly')
           }}
@@ -234,7 +519,7 @@
             {{ t('tools.support.title') }}
           </span>
           <a
-            :href="supportPageUrl"
+            :href="SUPPORT_PAGE_URL"
             data-support-link="support-page"
             target="_blank"
             rel="noopener noreferrer"
@@ -256,391 +541,3 @@
     </SettingsSection>
   </div>
 </template>
-
-<script lang="ts">
-import { computed, defineComponent, onMounted, onUnmounted, ref } from 'vue';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
-import {
-  DISCORD_INVITE_URL,
-  ISSUES_PAGE_URL,
-  RELEASES_PAGE_URL,
-  SUPPORT_PAGE_URL,
-} from '@/utils/support-links';
-import {
-  Coins,
-  Compass,
-  ExternalLink,
-  Heart,
-  Info,
-  MessageCircle,
-  Newspaper,
-  Play,
-  RefreshCw,
-} from '@lucide/vue';
-import { usePageGuide } from './page-guide/usePageGuide';
-import SettingsSection from './settings/SettingsSection.vue';
-import { getPoeVersion, getTradeLeague } from '@/utils/trade-context';
-import { extensionMessaging } from '@/utils/extension-protocol';
-import { dispatchPoeEvent } from '@/utils/event-contracts';
-import {
-  normalizeEconomyLeague,
-  normalizeEconomyRealm,
-  type EconomyRateMetadata,
-} from '@/utils/economy';
-import {
-  getEconomyProvider,
-  isPriceConversionSupported,
-  resolveTradeRealmId,
-} from '@/utils/trade-realms';
-import { getTradeRealmLabel } from '@/utils/trade-realm-labels';
-import { formatMessage, t } from '@/utils/i18n';
-
-export function formatRelativeTime(timestamp: number, now = Date.now()): string {
-  const diffSec = Math.max(0, Math.floor((now - timestamp) / 1000));
-  if (diffSec < 60) return t('tools.time.justNow');
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return t('tools.time.minutesAgo', { count: diffMin });
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) return t('tools.time.hoursAgo', { count: diffHours });
-  const diffDays = Math.floor(diffHours / 24);
-  return t('tools.time.daysAgo', { count: diffDays });
-}
-
-export function formatFutureRelativeTime(timestamp: number, now = Date.now()): string {
-  const diffSec = Math.floor((timestamp - now) / 1000);
-  if (diffSec <= 0) return t('tools.time.expiredRefetch');
-  if (diffSec < 60) return t('tools.time.lessThanMinuteLater');
-  const diffMin = Math.ceil(diffSec / 60);
-  if (diffMin < 60) return t('tools.time.minutesLater', { count: diffMin });
-  const diffHours = Math.ceil(diffMin / 60);
-  if (diffHours < 24) return t('tools.time.hoursLater', { count: diffHours });
-  const diffDays = Math.ceil(diffHours / 24);
-  return t('tools.time.daysLater', { count: diffDays });
-}
-
-export function formatAbsoluteTime(timestamp: number): string {
-  const d = new Date(timestamp);
-  const pad = (n: number) => n.toString().padStart(2, '0');
-  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-}
-
-export function formatTimeWithOptionalDate(timestamp: number, now = Date.now()): string {
-  const d = new Date(timestamp);
-  const nowDate = new Date(now);
-  const pad = (n: number) => n.toString().padStart(2, '0');
-  const timeStr = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-  const isSameDay =
-    d.getFullYear() === nowDate.getFullYear() &&
-    d.getMonth() === nowDate.getMonth() &&
-    d.getDate() === nowDate.getDate();
-  if (isSameDay) {
-    return timeStr;
-  }
-  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${timeStr}`;
-}
-
-export function shouldApplyEconomyMetadata(
-  current: EconomyRateMetadata,
-  incoming: EconomyRateMetadata,
-): boolean {
-  if (current.hasData && current.updatedAt !== null) {
-    if (!incoming.hasData || incoming.updatedAt === null) {
-      return false;
-    }
-    if (incoming.updatedAt < current.updatedAt) {
-      return false;
-    }
-  }
-  return true;
-}
-
-export default defineComponent({
-  name: 'ToolsPane',
-  components: {
-    Button,
-    ExternalLink,
-    Heart,
-    MessageCircle,
-    Newspaper,
-    Play,
-    RefreshCw,
-    SettingsSection,
-  },
-  setup() {
-    const version = getPoeVersion();
-    const displayVersion = computed(() => (version === 'poe2' ? 'PoE 2' : 'PoE 1'));
-    const appVersion = computed(() => {
-      try {
-        const raw =
-          typeof chrome !== 'undefined' && chrome.runtime?.getManifest
-            ? chrome.runtime.getManifest().version
-            : '';
-        return raw ? `v${raw}` : '';
-      } catch {
-        return '';
-      }
-    });
-
-    const priceConversionSupported = isPriceConversionSupported();
-    const currentRealmId = resolveTradeRealmId();
-    const economyProvider = getEconomyProvider();
-    const currentRealmLabel = computed(() =>
-      typeof window !== 'undefined' ? getTradeRealmLabel(window.location.href) : undefined,
-    );
-
-    const currentLeague = ref<string | undefined>(
-      typeof window !== 'undefined' ? getTradeLeague(window.location.pathname) : undefined,
-    );
-
-    const economyMetadata = ref<EconomyRateMetadata>({
-      updatedAt: null,
-      source: 'none',
-      ttl: 0,
-      hasData: false,
-      isExpired: true,
-    });
-
-    const isRefreshingEconomy = ref(false);
-    const economyError = ref('');
-    const nowTimestamp = ref(Date.now());
-    let timer: ReturnType<typeof setInterval> | null = null;
-
-    const dataScopeDisplay = computed(() => {
-      const leagueText = currentLeague.value || t('tools.economy.noLeagueScope');
-      return `${displayVersion.value} · ${leagueText}`;
-    });
-
-    const cacheStatusState = computed<'valid' | 'expired' | 'empty'>(() => {
-      if (!economyMetadata.value.hasData || !economyMetadata.value.updatedAt) {
-        return 'empty';
-      }
-      const expireTimestamp = economyMetadata.value.updatedAt + economyMetadata.value.ttl;
-      if (economyMetadata.value.isExpired || nowTimestamp.value >= expireTimestamp) {
-        return 'expired';
-      }
-      return 'valid';
-    });
-
-    const cacheStatusDotClass = computed(() => {
-      if (cacheStatusState.value === 'valid') return 'bg-status-success';
-      if (cacheStatusState.value === 'expired') return 'bg-status-warning';
-      return 'bg-muted-foreground/50';
-    });
-
-    const cacheStatusTextClass = computed(() => {
-      if (cacheStatusState.value === 'valid') return 'text-foreground';
-      if (cacheStatusState.value === 'expired') return 'text-status-warning';
-      return 'text-muted-foreground';
-    });
-
-    const cacheStatusDisplay = computed(() => {
-      if (cacheStatusState.value === 'empty' || !economyMetadata.value.updatedAt) {
-        return t('tools.economy.cacheNoData');
-      }
-      const expireTimestamp = economyMetadata.value.updatedAt + economyMetadata.value.ttl;
-      if (cacheStatusState.value === 'expired') {
-        return t('tools.economy.cacheExpired');
-      }
-      const relativeTime = formatFutureRelativeTime(expireTimestamp, nowTimestamp.value);
-      const timeStr = formatTimeWithOptionalDate(expireTimestamp, nowTimestamp.value);
-      return t('tools.economy.cacheValidUntil', {
-        time: timeStr,
-        relative: relativeTime,
-      });
-    });
-
-    const lastUpdateDisplay = computed(() => {
-      if (!economyMetadata.value.updatedAt) {
-        return t('tools.economy.noData');
-      }
-      const timeStr = formatTimeWithOptionalDate(
-        economyMetadata.value.updatedAt,
-        nowTimestamp.value,
-      );
-      const relativeStr = formatRelativeTime(economyMetadata.value.updatedAt, nowTimestamp.value);
-      return t('tools.economy.timeWithRelative', {
-        time: timeStr,
-        relative: relativeStr,
-      });
-    });
-
-    const lastUpdateTooltip = computed(() => {
-      if (!economyMetadata.value.updatedAt) {
-        return undefined;
-      }
-      return formatAbsoluteTime(economyMetadata.value.updatedAt);
-    });
-
-    const economySourceDescription = computed(() => {
-      const ttl = economyMetadata.value.ttl;
-      const isTwOfficial = economyProvider === 'tw-official';
-      if (ttl && ttl > 0) {
-        const minutes = Math.round(ttl / (60 * 1000));
-        return t(isTwOfficial ? 'tools.economy.sourceTwWithTtl' : 'tools.economy.sourceWithTtl', {
-          minutes,
-        });
-      }
-      return t(isTwOfficial ? 'tools.economy.sourceTwDefault' : 'tools.economy.sourceDefault');
-    });
-
-    const applyEconomyMetadata = (incoming: EconomyRateMetadata): boolean => {
-      if (!shouldApplyEconomyMetadata(economyMetadata.value, incoming)) {
-        return false;
-      }
-      economyMetadata.value = incoming;
-      return true;
-    };
-
-    const refreshEconomyMetadata = async () => {
-      if (!priceConversionSupported) return;
-      const league =
-        typeof window !== 'undefined' ? getTradeLeague(window.location.pathname) : undefined;
-      currentLeague.value = league;
-      if (!league) {
-        economyMetadata.value = {
-          updatedAt: null,
-          source: 'none',
-          ttl: 0,
-          hasData: false,
-          isExpired: true,
-        };
-        return;
-      }
-
-      try {
-        const meta = await extensionMessaging.sendMessage('economy:getRateMetadata', {
-          version,
-          league,
-          ...(currentRealmId ? { realm: currentRealmId } : {}),
-        });
-        if (isUnmounted) return;
-        if (meta) {
-          applyEconomyMetadata(meta);
-        }
-      } catch {
-        // safe fallback
-      }
-    };
-
-    const handleForceRefreshEconomy = async () => {
-      const league = currentLeague.value;
-      if (!priceConversionSupported || !league) return;
-
-      isRefreshingEconomy.value = true;
-      economyError.value = '';
-
-      try {
-        const res = await extensionMessaging.sendMessage('economy:fetchCurrencyRates', {
-          version,
-          league,
-          ...(currentRealmId ? { realm: currentRealmId } : {}),
-          force: true,
-        });
-
-        if (res.success) {
-          if (res.metadata) {
-            applyEconomyMetadata(res.metadata);
-          } else {
-            await refreshEconomyMetadata();
-          }
-          dispatchPoeEvent('poexd-toast', {
-            message: t('tools.economy.toastUpdated'),
-          });
-        } else {
-          const errMsg = formatMessage(res.error, 'tools.economy.errorUpdateFailed');
-          economyError.value = errMsg;
-          dispatchPoeEvent('poexd-toast', {
-            message: errMsg,
-          });
-        }
-      } catch (err: any) {
-        const errMsg = err?.message || t('tools.economy.errorUpdateFailed');
-        economyError.value = errMsg;
-        dispatchPoeEvent('poexd-toast', { message: errMsg });
-      } finally {
-        isRefreshingEconomy.value = false;
-        nowTimestamp.value = Date.now();
-      }
-    };
-
-    let isUnmounted = false;
-    let unhookEconomyChange: (() => void) | undefined;
-
-    onMounted(async () => {
-      try {
-        unhookEconomyChange = extensionMessaging.onMessage('economy:change', (message) => {
-          if (!priceConversionSupported || !message?.data) return;
-          const change = message.data;
-          if (change.version !== version) return;
-          if (normalizeEconomyRealm(change.realm) !== normalizeEconomyRealm(currentRealmId)) {
-            return;
-          }
-          const activeClean = normalizeEconomyLeague(currentLeague.value || '');
-          const changeClean = normalizeEconomyLeague(change.league || '');
-          if (activeClean && changeClean && activeClean === changeClean) {
-            if (applyEconomyMetadata(change.metadata)) {
-              economyError.value = '';
-              nowTimestamp.value = Date.now();
-            }
-          }
-        });
-      } catch {
-        // 安全略過缺少 chrome.runtime.onMessage 的執行環境（例如單元測試環境）
-      }
-
-      timer = setInterval(() => {
-        nowTimestamp.value = Date.now();
-      }, 30000);
-      await refreshEconomyMetadata();
-    });
-
-    onUnmounted(() => {
-      isUnmounted = true;
-      if (unhookEconomyChange) {
-        unhookEconomyChange();
-        unhookEconomyChange = undefined;
-      }
-      if (timer) {
-        clearInterval(timer);
-        timer = null;
-      }
-    });
-
-    return {
-      t,
-      cn,
-      buttonVariants,
-      releasesPageUrl: RELEASES_PAGE_URL,
-      supportPageUrl: SUPPORT_PAGE_URL,
-      discordInviteUrl: DISCORD_INVITE_URL,
-      issuesPageUrl: ISSUES_PAGE_URL,
-      Coins,
-      Compass,
-      Info,
-      MessageCircle,
-      Newspaper,
-      Heart,
-      startTour: () => usePageGuide().startTour(),
-      displayVersion,
-      appVersion,
-      priceConversionSupported,
-      currentRealmLabel,
-      currentLeague,
-      economyMetadata,
-      isRefreshingEconomy,
-      economyError,
-      dataScopeDisplay,
-      cacheStatusState,
-      cacheStatusDotClass,
-      cacheStatusTextClass,
-      cacheStatusDisplay,
-      lastUpdateDisplay,
-      lastUpdateTooltip,
-      economySourceDescription,
-      handleForceRefreshEconomy,
-      refreshEconomyMetadata,
-    };
-  },
-});
-</script>

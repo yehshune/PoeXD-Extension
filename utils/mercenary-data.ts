@@ -7,7 +7,7 @@
  *
  * 名稱依「顯示語系 → UI 語系 → en」逐一嘗試；沒有該語系檔（例如 zh-CN）時退回下一個。
  */
-import { ref } from 'vue';
+import { shallowRef } from 'vue';
 import type { SupportedLocale } from './preferences-contract';
 import { getActiveDisplayLocale, getActiveUiLocale } from './i18n';
 import { loadExtensionJson, resetExtensionJsonCacheForTests } from './extension-json-cache';
@@ -172,7 +172,7 @@ const catalogCache = new Map<string, Promise<MercenaryCatalog>>();
 /** 已載入完成的目錄，給同步翻譯使用。 */
 const resolvedCatalogs = new Map<string, MercenaryCatalog>();
 /** 目錄載入完成時遞增，讓同步讀名稱的 Vue 元件重新渲染。 */
-const catalogRevision = ref(0);
+const catalogRevision = shallowRef(0);
 /** 失敗後暫不重試的語系組合，避免同步翻譯每次渲染都重新請求。 */
 const failedKeys = new Set<string>();
 

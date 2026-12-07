@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, type PropType } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import {
   ArrowLeft,
   ArrowUpDown,
@@ -57,32 +57,33 @@ type SimilarPanelStep = 'configure' | 'running' | 'results';
  * 找相似面板（ADR-0020）：可拖曳／貼靠浮動視窗，依目前步驟切換「設定條件 → 搜尋中 → 檢視結果」三種清晰視圖。
  * 狀態皆來自工作階段；這裡只把使用者操作轉成事件，並依目前分頁情境呈現本批條件、Pareto 圖與彙整排序。
  */
-const props = defineProps({
-  state: { type: Object as PropType<SimilarSessionState>, required: true },
-  version: { type: String as PropType<PoeVersion>, default: 'poe1' },
-  homeKey: { type: String, required: true },
+const {
+  state,
+  version = 'poe1',
+  homeKey,
+  maxHeight = 640,
+  detached = false,
+  dragging = false,
+  sidebarPosition = 'right',
+  translateLine,
+  craftStatText,
+} = defineProps<{
+  state: SimilarSessionState;
+  version?: PoeVersion;
+  homeKey: string;
   /** 依擺放位置算出的可用高度；內容超過時在面板內捲動 */
-  maxHeight: { type: Number, default: 640 },
+  maxHeight?: number;
   /** 是否已由使用者拖離預設側邊欄停靠位置 */
-  detached: { type: Boolean, default: false },
+  detached?: boolean;
   /** 是否正在拖曳中 */
-  dragging: { type: Boolean, default: false },
+  dragging?: boolean;
   /** 目前側邊欄停靠方向，用於決定歸位圖示方向 */
-  sidebarPosition: {
-    type: String as PropType<SimilarSidebarPosition>,
-    default: 'right',
-  },
+  sidebarPosition?: SimilarSidebarPosition;
   /** 共用詞綴行翻譯器；未載入或英文語系時為 undefined，保留原文 */
-  translateLine: {
-    type: Function as PropType<DraftLineTranslator>,
-    default: undefined,
-  },
+  translateLine?: DraftLineTranslator;
   /** 詞綴代碼 → 市集寫法（Pareto 圖的 Craft Plan 提示用） */
-  craftStatText: {
-    type: Function as PropType<CraftStatText>,
-    default: undefined,
-  },
-});
+  craftStatText?: CraftStatText;
+}>();
 
 const emit = defineEmits<{
   'update-draft': [update: (draft: SimilarSearchDraft) => SimilarSearchDraft];
@@ -99,29 +100,27 @@ const emit = defineEmits<{
   redock: [];
 }>();
 
-const running = computed(() => props.state.phase === 'running');
-const hasResults = computed(() => props.state.batches.length > 0);
+const running = computed(() => state.phase === 'running');
+const hasResults = computed(() => state.batches.length > 0);
 const hasSimilarityBatch = computed(() =>
-  props.state.batches.some((batch) => batch.kind === 'similarity'),
+  state.batches.some((batch) => batch.kind === 'similarity'),
 );
-const isViewingHome = computed(() => props.state.activeKey === props.homeKey);
-const isViewingSimilarity = computed(() => props.state.activeKey === 'similarity');
+const isViewingHome = computed(() => state.activeKey === homeKey);
+const isViewingSimilarity = computed(() => state.activeKey === 'similarity');
 /** 彙整批次改用官方欄位排序時，相似度／性價比／價格都不是目前的順序 */
-const similarityFieldSorted = computed(() => Object.hasOwn(props.state.fieldSorts, 'similarity'));
-const activeBatch = computed(() =>
-  props.state.batches.find((batch) => batch.key === props.state.activeKey),
-);
+const similarityFieldSorted = computed(() => Object.hasOwn(state.fieldSorts, 'similarity'));
+const activeBatch = computed(() => state.batches.find((batch) => batch.key === state.activeKey));
 
 /** 開始後切進結果視圖；使用者可隨時按「調整條件」切回設定視圖，再按「返回結果」切回 */
-const editorOpen = ref(true);
+const editorOpen = shallowRef(true);
 watch(
-  () => [props.state.phase, props.state.sourceName] as const,
+  () => [state.phase, state.sourceName] as const,
   ([phase], [prevPhase, prevSource]) => {
     if (phase === 'running') {
       editorOpen.value = false;
     } else if (
       phase === 'editing' &&
-      (prevPhase !== 'editing' || props.state.sourceName !== prevSource)
+      (prevPhase !== 'editing' || state.sourceName !== prevSource)
     ) {
       editorOpen.value = true;
     }
@@ -136,34 +135,32 @@ const panelStep = computed<SimilarPanelStep>(() => {
 
 const stepBadgeText = computed(() => t(`similarSearch.step.${panelStep.value}` as I18nKey));
 
-const tabs = computed(() => tabsOf(props.state.batches, props.homeKey));
+const tabs = computed(() => tabsOf(state.batches, homeKey));
 const homeTab = computed(() => tabs.value.find((tab) => tab.kind === 'home'));
 const batchTabs = computed(() => tabs.value.filter((tab) => tab.kind !== 'home'));
-const droppedLabels = computed(() =>
-  droppedStatLabels(props.state.dropped, props.state.draft, props.translateLine),
-);
+const droppedLabels = computed(() => droppedStatLabels(state.dropped, state.draft, translateLine));
 
 const scopeTagText = computed(() => {
-  const draft = props.state.draft;
+  const draft = state.draft;
   if (!draft) return '';
   if (draft.scope === 'base' && draft.baseType) return draft.baseType;
-  return resolveFilterOptionLabel(draft.category, 'category', props.version);
+  return resolveFilterOptionLabel(draft.category, 'category', version);
 });
 
 const statusTagText = computed(() => {
-  const status = props.state.draft?.status;
+  const status = state.draft?.status;
   if (!status) return '';
-  return resolveFilterOptionLabel(status, 'status', props.version);
+  return resolveFilterOptionLabel(status, 'status', version);
 });
 
 const headerContext = computed(() =>
-  [props.state.sourceName, scopeTagText.value, statusTagText.value]
+  [state.sourceName, scopeTagText.value, statusTagText.value]
     .filter((part): part is string => Boolean(part))
     .join(' · '),
 );
 
 const draftSummary = computed(() => {
-  const draft = props.state.draft;
+  const draft = state.draft;
   if (!draft) return '';
   const required = draft.stats.filter((stat) => stat.role === 'required').length;
   const reference = draft.stats.filter((stat) => stat.role === 'reference').length;
@@ -223,17 +220,17 @@ function formatCriteriaPart(part: BatchCriteriaPart): string {
 }
 
 /** 「本批條件」展開狀態：切換分頁時保留，方便逐批比對 */
-const batchFiltersOpen = ref(false);
+const batchFiltersOpen = shallowRef(false);
 const activeFilterRows = computed(() => activeBatch.value?.criteria?.filterRows ?? []);
 
 const activeBatchCriteriaLabels = computed(() =>
-  batchCriteriaPartsOf(activeBatch.value, props.state.batches).map(formatCriteriaPart),
+  batchCriteriaPartsOf(activeBatch.value, state.batches).map(formatCriteriaPart),
 );
 
 const progressPercent = computed(() => {
   if (!running.value) return 0;
-  const step = props.state.progress?.search ?? 0;
-  const max = props.state.progress?.maxSearches ?? SIMILAR_RUN_LIMITS.searches;
+  const step = state.progress?.search ?? 0;
+  const max = state.progress?.maxSearches ?? SIMILAR_RUN_LIMITS.searches;
   return Math.min(100, Math.max(15, Math.round((step / Math.max(1, max)) * 100)));
 });
 
@@ -253,7 +250,7 @@ function tabTitle(tab: SimilarTabView): string | undefined {
     const key = TAB_TITLE_KEYS[tab.kind];
     return key ? t(key) : undefined;
   }
-  const [stat] = droppedStatLabels([tab.craft.statKey], props.state.draft, props.translateLine);
+  const [stat] = droppedStatLabels([tab.craft.statKey], state.draft, translateLine);
   return t('similarSearch.tab.craftTitle', {
     affix: t(`similarSearch.craft.affix.${tab.craft.affix}` as I18nKey),
     stat: stat ?? tab.craft.statKey,
@@ -287,7 +284,7 @@ function tabLabel(tab: SimilarTabView): string {
 }
 
 const statusText = computed(() => {
-  const { progress, phase, reason, replaced, draft } = props.state;
+  const { progress, phase, reason, replaced, draft } = state;
   if (replaced) return t('similarSearch.replaced');
   if (phase === 'running') {
     if (progress) {
@@ -295,7 +292,7 @@ const statusText = computed(() => {
         search: String(progress.search),
         max: String(progress.maxSearches),
       });
-      const currency = baseCurrencyOf(draft?.version ?? props.version);
+      const currency = baseCurrencyOf(draft?.version ?? version);
       const extras: string[] = [];
       if (progress.priceMax !== undefined) {
         extras.push(`≤ ${formatBasePrice(progress.priceMax, currency)}`);
@@ -314,15 +311,14 @@ const statusText = computed(() => {
 });
 
 const statusTone = computed(() =>
-  props.state.phase === 'done' &&
-  (props.state.reason === 'rate-limited' || props.state.reason === 'error')
+  state.phase === 'done' && (state.reason === 'rate-limited' || state.reason === 'error')
     ? 'text-destructive'
     : 'text-muted-foreground',
 );
 
 const startButtonLabel = computed(() => {
   if (!hasResults.value) return t('similarSearch.start');
-  return props.state.draftModified ? t('similarSearch.applyAndSearch') : t('similarSearch.restart');
+  return state.draftModified ? t('similarSearch.applyAndSearch') : t('similarSearch.restart');
 });
 
 function isInteractiveTarget(target: EventTarget | null): boolean {
@@ -335,7 +331,7 @@ function handleHeaderPointerDown(event: PointerEvent): void {
 }
 
 function handleHeaderDblClick(event: MouseEvent): void {
-  if (!props.detached || isInteractiveTarget(event.target)) return;
+  if (!detached || isInteractiveTarget(event.target)) return;
   emit('redock');
 }
 </script>

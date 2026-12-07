@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, shallowRef, useTemplateRef, watch } from 'vue';
 import { ArrowUpFromLine, ClipboardPaste } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -40,12 +40,12 @@ const emit = defineEmits<{
   import: [payload: { entries: StatGroupTemplateEntry[]; skipped: number }];
 }>();
 
-const rawInput = ref('');
-const parseError = ref<string | null>(null);
-const parsedEntries = ref<StatGroupTemplateEntry[]>([]);
-const skippedCount = ref(0);
-const selectedIndices = ref<Set<number>>(new Set());
-const fileInputRef = ref<HTMLInputElement | null>(null);
+const rawInput = shallowRef('');
+const parseError = shallowRef<string | null>(null);
+const parsedEntries = shallowRef<StatGroupTemplateEntry[]>([]);
+const skippedCount = shallowRef(0);
+const selectedIndices = shallowRef<Set<number>>(new Set());
+const fileInputRef = useTemplateRef<HTMLInputElement>('fileInputRef');
 
 function resetState() {
   rawInput.value = '';

@@ -1,4 +1,4 @@
-import { ref, shallowRef, computed, nextTick, type Ref, type ComputedRef } from 'vue';
+import { shallowRef, computed, nextTick, type Ref, type ComputedRef } from 'vue';
 import type { Bookmark, BookmarkGroup } from '../bookmark-types';
 import { getFolderAncestors } from '@/utils/bookmark-folder-tree';
 import { isImeComposing } from '@/utils/ime';
@@ -19,9 +19,9 @@ export interface FocusableInput {
 export function createBookmarkSearch(options: BookmarkSearchDeps) {
   const { groups, bookmarks } = options;
 
-  const searchQuery = ref('');
+  const searchQuery = shallowRef('');
   const debouncedSearchQuery = useDebouncedRef(searchQuery);
-  const isSearchVisible = ref(false);
+  const isSearchVisible = shallowRef(false);
   const searchInputRef = shallowRef<FocusableInput | null>(null);
 
   const openSearch = (): void => {

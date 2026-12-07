@@ -1,12 +1,12 @@
-import { ref } from 'vue';
+import { shallowRef } from 'vue';
 
 /** Workspace 內部的選單狀態部件。 */
 export function createBookmarkMenus() {
-  const isTransferMenuOpen = ref(false);
-  const activeGroupMenuId = ref<string | null>(null);
-  const activeBookmarkMenuId = ref<string | null>(null);
-  const isMoveSubMenu = ref(false);
-  const isCoverSubMenu = ref(false);
+  const isTransferMenuOpen = shallowRef(false);
+  const activeGroupMenuId = shallowRef<string | null>(null);
+  const activeBookmarkMenuId = shallowRef<string | null>(null);
+  const isMoveSubMenu = shallowRef(false);
+  const isCoverSubMenu = shallowRef(false);
 
   const closeAllMenus = () => {
     isTransferMenuOpen.value = false;

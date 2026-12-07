@@ -4,7 +4,7 @@
  * 展開後在卡片下方顯示完整版：主要動作（前往藏身處或複製密語）使用 secondary 按鈕樣式。
  * 複製 PoB 物品文字在展開後直接顯示於操作列，收合列則與取消釘選一併收進「⋯」選單。
  */
-import { ref } from 'vue';
+import { shallowRef } from 'vue';
 import {
   ClipboardCopy,
   Copy,
@@ -49,7 +49,7 @@ const emit = defineEmits<{
   similar: [];
 }>();
 
-const menuOpen = ref(false);
+const menuOpen = shallowRef(false);
 
 const isBusy = () => props.state === 'refreshing' || props.state === 'traveling';
 

@@ -56,11 +56,6 @@ import {
 import { createCrossFolderFlip } from './bookmark-drag-flip';
 import { applyFolderDragChipOffset, clearFolderDragChipOffset } from './folder-drag-chip';
 
-export * from './bookmark-drag-geometry';
-export * from './bookmark-reorder-placements';
-export * from './drag-origin-slot';
-export { bookmarkDragId, folderDragId, wrapperDropId } from './bookmark-drag-registry';
-
 export type BookmarkDragKind = 'folder' | 'bookmark';
 
 export interface BookmarkDragEntity {

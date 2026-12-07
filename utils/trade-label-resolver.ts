@@ -12,7 +12,7 @@
  * 不轉成深層 reactive（stats 有上萬筆）；分片與即時資料各自有 reactive 訊號，
  * 某一類資料到達時只讓讀到它的 computed 重新計算。
  */
-import { ref, shallowRef } from 'vue';
+import { shallowRef } from 'vue';
 import type {
   SupportedAffixLocale,
   SupportedLocale,
@@ -150,7 +150,7 @@ interface StatShardState {
 
 const statStateByVersion = new Map<PoeVersion, StatShardState>();
 /** 官方詞綴分片載入完成時遞增 */
-const statShardRevision = ref(0);
+const statShardRevision = shallowRef(0);
 
 function getStatState(version: PoeVersion): StatShardState {
   let state = statStateByVersion.get(version);
@@ -269,7 +269,7 @@ interface FilterShardState {
 
 const filterStateByVersion = new Map<PoeVersion, FilterShardState>();
 /** 篩選分片載入完成或測試資料變更時遞增 */
-const filterShardRevision = ref(0);
+const filterShardRevision = shallowRef(0);
 
 function getFilterState(version: PoeVersion): FilterShardState {
   let state = filterStateByVersion.get(version);

@@ -8,16 +8,14 @@ interface Props {
   class?: HTMLAttributes['class'];
 }
 
-const props = withDefaults(defineProps<Props>(), {
-  size: 24,
-});
+const { size = 24, class: className } = defineProps<Props>();
 
 const uid = useId();
 const clipId = computed(() => `poexd-gear-clip-${uid}`);
 const maskId = computed(() => `poexd-gear-mask-${uid}`);
 
 const dimension = computed(() => {
-  return typeof props.size === 'number' ? `${props.size}px` : props.size;
+  return typeof size === 'number' ? `${size}px` : size;
 });
 </script>
 
@@ -30,7 +28,7 @@ const dimension = computed(() => {
     :width="dimension"
     :height="dimension"
     :style="{ width: dimension, height: dimension }"
-    :class="cn('inline-block shrink-0 align-middle select-none', props.class)"
+    :class="cn('inline-block shrink-0 align-middle select-none', className)"
     role="img"
     aria-label="PoeXD Brand Gear Emblem"
   >

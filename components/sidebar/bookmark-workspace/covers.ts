@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue';
+import { shallowRef, type Ref } from 'vue';
 import type { Bookmark } from '../bookmark-types';
 import type { BookmarkMutationIntent } from '../bookmark-model';
 import { isSameTradeSearchPageUrl, parseTradeSearchUrl } from '@/utils/trade-search-identity';
@@ -18,10 +18,10 @@ export interface BookmarkCoversDeps {
 export function createBookmarkCovers(deps: BookmarkCoversDeps) {
   const { host, execute, isMoveSubMenu, isCoverSubMenu, closeAllMenus } = deps;
 
-  const resultImagesUrl = ref('');
-  const resultImages = ref<string[]>([]);
-  const currentTabInfo = ref({ title: '', url: '' });
-  const isCoverSubmenuChecking = ref(false);
+  const resultImagesUrl = shallowRef('');
+  const resultImages = shallowRef<string[]>([]);
+  const currentTabInfo = shallowRef({ title: '', url: '' });
+  const isCoverSubmenuChecking = shallowRef(false);
 
   /** 開始接收 Trade 頁面回報的結果圖片（只保留合法 PoE CDN 網址）。 */
   const startCapture = (): (() => void) => {
@@ -38,8 +38,10 @@ export function createBookmarkCovers(deps: BookmarkCoversDeps) {
   const fetchCurrentTab = async (): Promise<void> => {
     try {
       const location = host.navigation.readLocation();
-      currentTabInfo.value.title = location.title || t('bookmark.defaultPageTitle');
-      currentTabInfo.value.url = location.url || '';
+      currentTabInfo.value = {
+        title: location.title || t('bookmark.defaultPageTitle'),
+        url: location.url || '',
+      };
     } catch (err) {
       console.error('無法取得分頁資訊:', err);
     }

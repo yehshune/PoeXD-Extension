@@ -1,3 +1,80 @@
+<script setup lang="ts">
+import { computed, shallowRef, watch } from 'vue';
+import { ChevronRight, Folder, Bookmark as BookmarkIcon } from '@lucide/vue';
+import type { BookmarkTransferPlanFolderNode } from '@/utils/bookmark-transfer';
+import { t } from '@/utils/i18n';
+
+const {
+  node,
+  showOnlyChanged = false,
+  expandAll = false,
+} = defineProps<{
+  node: BookmarkTransferPlanFolderNode;
+  showOnlyChanged?: boolean;
+  expandAll?: boolean;
+}>();
+
+const isExpanded = shallowRef(expandAll);
+
+watch(
+  () => expandAll,
+  (next) => {
+    isExpanded.value = next;
+  },
+);
+
+const toggleExpand = () => {
+  isExpanded.value = !isExpanded.value;
+};
+
+function hasNodeChanges(target: BookmarkTransferPlanFolderNode): boolean {
+  if (target.status === 'create' || target.status === 'delete') return true;
+  if (
+    target.bookmarks.some(
+      (b) =>
+        b.status === 'create' ||
+        b.status === 'delete' ||
+        b.status === 'skip' ||
+        b.status === 'update',
+    )
+  ) {
+    return true;
+  }
+  return target.folders.some(hasNodeChanges);
+}
+
+const shouldRender = computed(() => {
+  if (!showOnlyChanged) return true;
+  return hasNodeChanges(node);
+});
+
+const displayedBookmarks = computed(() => {
+  if (!showOnlyChanged) return node.bookmarks;
+  return node.bookmarks.filter(
+    (b) =>
+      b.status === 'create' ||
+      b.status === 'delete' ||
+      b.status === 'skip' ||
+      b.status === 'update',
+  );
+});
+
+const changeSummaryBadge = computed(() => {
+  const createdCount = node.bookmarks.filter((b) => b.status === 'create').length;
+  const updatedCount = node.bookmarks.filter((b) => b.status === 'update').length;
+  const deletedCount = node.bookmarks.filter((b) => b.status === 'delete').length;
+  const skippedCount = node.bookmarks.filter((b) => b.status === 'skip').length;
+
+  const parts: string[] = [];
+  if (createdCount > 0) parts.push(`+${createdCount}`);
+  if (updatedCount > 0) parts.push(t('bookmarkImport.diff.updated', { count: updatedCount }));
+  if (deletedCount > 0) parts.push(`-${deletedCount}`);
+  if (skippedCount > 0) parts.push(t('bookmarkImport.diff.skipped', { count: skippedCount }));
+
+  return parts.join(', ');
+});
+</script>
+
 <template>
   <div v-if="shouldRender" class="folder-diff-node select-none text-[length:var(--pxd-font-body)]">
     <!-- 資料夾列 -->
@@ -113,103 +190,3 @@
     </div>
   </div>
 </template>
-
-<script lang="ts">
-import { defineComponent, ref, computed, watch, type PropType } from 'vue';
-import { ChevronRight, Folder, Bookmark as BookmarkIcon } from '@lucide/vue';
-import type { BookmarkTransferPlanFolderNode } from '@/utils/bookmark-transfer';
-import { t } from '@/utils/i18n';
-
-export default defineComponent({
-  name: 'BookmarkImportDiffNode',
-  components: {
-    ChevronRight,
-    Folder,
-    BookmarkIcon,
-  },
-  props: {
-    node: {
-      type: Object as PropType<BookmarkTransferPlanFolderNode>,
-      required: true,
-    },
-    showOnlyChanged: {
-      type: Boolean,
-      default: false,
-    },
-    expandAll: {
-      type: Boolean,
-      default: false,
-    },
-  },
-  setup(props) {
-    const isExpanded = ref(props.expandAll);
-
-    watch(
-      () => props.expandAll,
-      (next) => {
-        isExpanded.value = next;
-      },
-    );
-
-    const toggleExpand = () => {
-      isExpanded.value = !isExpanded.value;
-    };
-
-    function hasNodeChanges(node: BookmarkTransferPlanFolderNode): boolean {
-      if (node.status === 'create' || node.status === 'delete') return true;
-      if (
-        node.bookmarks.some(
-          (b) =>
-            b.status === 'create' ||
-            b.status === 'delete' ||
-            b.status === 'skip' ||
-            b.status === 'update',
-        )
-      ) {
-        return true;
-      }
-      return node.folders.some(hasNodeChanges);
-    }
-
-    const shouldRender = computed(() => {
-      if (!props.showOnlyChanged) return true;
-      return hasNodeChanges(props.node);
-    });
-
-    const displayedBookmarks = computed(() => {
-      if (!props.showOnlyChanged) return props.node.bookmarks;
-      return props.node.bookmarks.filter(
-        (b) =>
-          b.status === 'create' ||
-          b.status === 'delete' ||
-          b.status === 'skip' ||
-          b.status === 'update',
-      );
-    });
-
-    const changeSummaryBadge = computed(() => {
-      const createdCount = props.node.bookmarks.filter((b) => b.status === 'create').length;
-      const updatedCount = props.node.bookmarks.filter((b) => b.status === 'update').length;
-      const deletedCount = props.node.bookmarks.filter((b) => b.status === 'delete').length;
-      const skippedCount = props.node.bookmarks.filter((b) => b.status === 'skip').length;
-
-      const parts: string[] = [];
-      if (createdCount > 0) parts.push(`+${createdCount}`);
-      if (updatedCount > 0) parts.push(t('bookmarkImport.diff.updated', { count: updatedCount }));
-      if (deletedCount > 0) parts.push(`-${deletedCount}`);
-      if (skippedCount > 0) parts.push(t('bookmarkImport.diff.skipped', { count: skippedCount }));
-
-      return parts.join(', ');
-    });
-
-    return {
-      t,
-      isExpanded,
-      toggleExpand,
-      shouldRender,
-      displayedBookmarks,
-      changeSummaryBadge,
-    };
-  },
-});
-</script>

@@ -3,11 +3,11 @@ import { effectScope, nextTick, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AutoScroller, Scroller } from '@dnd-kit/dom';
 import {
-  useBookmarkSortables,
   bookmarkDragId,
   folderDragId,
   wrapperDropId,
-} from '@/components/sidebar/composables/useBookmarkSortables';
+} from '@/components/sidebar/composables/bookmark-drag-registry';
+import { useBookmarkSortables } from '@/components/sidebar/composables/useBookmarkSortables';
 import { createBookmarkWorkspace } from '@/components/sidebar/bookmark-workspace';
 import { createFakeBookmarkWorkspaceHost } from '@/components/sidebar/bookmark-workspace/fake-host';
 import { createFakeBookmarkModel } from './helpers/fake-bookmark-model';

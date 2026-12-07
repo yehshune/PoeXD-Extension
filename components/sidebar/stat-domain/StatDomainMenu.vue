@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, type PropType } from 'vue';
+import { onBeforeUnmount, shallowRef } from 'vue';
 import { ChevronDown } from '@lucide/vue';
 import { SelectTrigger } from 'reka-ui';
 import { Select, SelectContent, SelectItem } from '@/components/ui/select';
@@ -19,22 +19,28 @@ import { trackNestedMenuOpen } from './nested-menu-guard';
  */
 defineOptions({ inheritAttrs: false });
 
-const props = defineProps({
+const {
+  domain,
+  domains,
+  disabled = false,
+  version = 'poe1',
+} = defineProps<{
   /** 目前的網域前綴 */
-  domain: { type: String, required: true },
+  domain: string;
   /** 可選的網域前綴（含目前的） */
-  domains: { type: Array as PropType<readonly string[]>, required: true },
-  disabled: { type: Boolean, default: false },
-  version: { type: String as PropType<PoeVersion>, default: 'poe1' },
-});
+  domains: readonly string[];
+  disabled?: boolean;
+  version?: PoeVersion;
+}>();
 
 const emit = defineEmits<{ select: [domain: string] }>();
 
-const keyOf = (domain: string) => toStatDomainKey(domain);
-const labelOf = (domain: string) => getStatDomainBadgeLabel(keyOf(domain), props.version) ?? domain;
+const keyOf = (domainValue: string) => toStatDomainKey(domainValue);
+const labelOf = (domainValue: string) =>
+  getStatDomainBadgeLabel(keyOf(domainValue), version) ?? domainValue;
 
 // 選單開著時被卸載（例如外層 Popover 關閉）不會收到關閉事件，自己補上，避免開啟計數卡住
-const isOpen = ref(false);
+const isOpen = shallowRef(false);
 function onOpenChange(open: boolean): void {
   if (open === isOpen.value) return;
   isOpen.value = open;
@@ -43,9 +49,9 @@ function onOpenChange(open: boolean): void {
 onBeforeUnmount(() => onOpenChange(false));
 
 function onSelect(value: unknown): void {
-  const domain = String(value);
+  const nextDomain = String(value);
   onOpenChange(false);
-  if (domain !== props.domain && props.domains.includes(domain)) emit('select', domain);
+  if (nextDomain !== domain && domains.includes(nextDomain)) emit('select', nextDomain);
 }
 </script>
 

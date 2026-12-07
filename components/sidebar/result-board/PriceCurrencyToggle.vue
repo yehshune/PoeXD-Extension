@@ -7,20 +7,16 @@
 import type { PriceFilterCurrencyOption } from '@/utils/result-board/board-projection';
 import type { CurrencyDisplay } from '@/utils/result-board/board-session';
 
+const modelValue = defineModel<string>({ default: '' });
+
 const {
-  modelValue,
   options = [],
   fallbackCurrency,
   fallbackCode,
 } = defineProps<{
-  modelValue?: string;
   options?: readonly PriceFilterCurrencyOption[];
   fallbackCurrency?: CurrencyDisplay;
   fallbackCode?: string;
-}>();
-
-const emit = defineEmits<{
-  'update:modelValue': [code: string];
 }>();
 </script>
 
@@ -45,7 +41,7 @@ const emit = defineEmits<{
       :aria-label="option.display?.name ?? option.code"
       :title="option.display?.name ?? option.code"
       :data-board-price-currency-option="option.code"
-      @click="emit('update:modelValue', option.code)"
+      @click="modelValue = option.code"
     >
       <img
         v-if="option.display?.icon"

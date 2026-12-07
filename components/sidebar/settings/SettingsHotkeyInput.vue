@@ -1,38 +1,34 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from 'vue';
-import { computed, ref } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { t } from '@/utils/i18n';
 
-const props = withDefaults(
-  defineProps<{
-    modelValue?: string;
-    placeholder?: string;
-    clearable?: boolean;
-    disabled?: boolean;
-    class?: HTMLAttributes['class'];
-    ariaLabel?: string;
-  }>(),
-  {
-    modelValue: '',
-    clearable: true,
-    disabled: false,
-  },
-);
+const modelValue = defineModel<string>({ default: '' });
 
-const effectivePlaceholder = computed(() => props.placeholder ?? t('settings.hotkeys.placeholder'));
-const recordingText = computed(() => t('settings.hotkeys.recording'));
-
-const emits = defineEmits<{
-  (e: 'update:modelValue', val: string): void;
+const {
+  placeholder,
+  clearable = true,
+  disabled = false,
+  class: className,
+  ariaLabel,
+} = defineProps<{
+  placeholder?: string;
+  clearable?: boolean;
+  disabled?: boolean;
+  class?: HTMLAttributes['class'];
+  ariaLabel?: string;
 }>();
 
-const isRecording = ref(false);
+const effectivePlaceholder = computed(() => placeholder ?? t('settings.hotkeys.placeholder'));
+const recordingText = computed(() => t('settings.hotkeys.recording'));
+
+const isRecording = shallowRef(false);
 
 const handleFocus = () => {
-  if (props.disabled) return;
+  if (disabled) return;
   isRecording.value = true;
 };
 
@@ -41,12 +37,12 @@ const handleBlur = () => {
 };
 
 const clear = () => {
-  if (props.disabled) return;
-  emits('update:modelValue', '');
+  if (disabled) return;
+  modelValue.value = '';
 };
 
 const handleKeyDown = (event: KeyboardEvent) => {
-  if (props.disabled) return;
+  if (disabled) return;
 
   if (['Control', 'Shift', 'Alt', 'Meta'].includes(event.key)) {
     return;
@@ -79,7 +75,7 @@ const handleKeyDown = (event: KeyboardEvent) => {
 
   combo += keyName;
 
-  emits('update:modelValue', combo);
+  modelValue.value = combo;
   isRecording.value = false;
   if (event.target && typeof (event.target as any).blur === 'function') {
     (event.target as any).blur();
@@ -91,7 +87,7 @@ const handleKeyDown = (event: KeyboardEvent) => {
   <div
     data-slot="settings-hotkey-input"
     class="group relative flex items-center box-border"
-    :class="props.class"
+    :class="className"
   >
     <Input
       size="default"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 import { IDLE_ROW_CLASS, SELECTED_ROW_CLASS } from '../row-state-classes';
 import { Eye, Pencil, SlidersHorizontal, Trash2 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
@@ -51,13 +51,13 @@ const manager = props.manager ?? useCriteriaOverlayManager();
 const { templates, busy } = manager;
 const readUrl = props.readUrl ?? (() => window.location.href);
 
-const query = ref('');
-const listRef = ref<HTMLElement | null>(null);
-const pageHasForm = ref(isTradeSearchFormUrl(readUrl()));
+const query = shallowRef('');
+const listRef = useTemplateRef<HTMLElement>('listRef');
+const pageHasForm = shallowRef(isTradeSearchFormUrl(readUrl()));
 const sidebarPosition = computed(() => props.sidebarPosition ?? 'left');
 
-const editingTemplateId = ref<string | null>(null);
-const editingTemplateName = ref('');
+const editingTemplateId = shallowRef<string | null>(null);
+const editingTemplateName = shallowRef('');
 const renameInputRef = useTemplateRef<InstanceType<typeof Input>[] | InstanceType<typeof Input>>(
   'renameInputRef',
 );

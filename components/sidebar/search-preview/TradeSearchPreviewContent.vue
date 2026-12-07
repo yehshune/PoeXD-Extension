@@ -52,55 +52,52 @@ import TradeSearchPreviewFilterGroup, {
 import TradeSearchPreviewStatGroupCard from './TradeSearchPreviewStatGroupCard.vue';
 import { formatStatTitle, useOptionalTradeSearchPreviewContext } from './search-preview-context';
 
-const props = withDefaults(
-  defineProps<{
-    previewData?: TradeSearchPreviewData | null;
-    /** 用於區分「切換新搜尋目標」與「暫存微調 criteria 更新」的重置鍵；省略時跟隨 previewData。 */
-    resetKey?: TradeSearchPreviewData | string | number | null;
-    /** 目前頁面有官方搜尋表單時才可疊加（見 GLOSSARY.md「Criteria Overlay」）。 */
-    canOverlay?: boolean;
-    canUndo?: boolean;
-    overlayBusy?: boolean;
-    /** 無法疊加時給使用者的原因（例如不在搜尋頁）。 */
-    overlayHint?: string;
-    /** 預覽來源的名稱（書籤、歷史紀錄或常用詞綴群組），顯示在標題列。 */
-    sourceName?: string;
-    /** 固定顯示的預覽在標題列提供關閉鈕；滑過即顯示的預覽不需要。 */
-    closable?: boolean;
-    /** 書籤／歷史等帶有網址的預覽可顯示快捷開啟搜尋按鈕。 */
-    canOpenSearch?: boolean;
-    /** 是否允許在預覽中臨時勾選與修改詞綴數值／上架狀態。 */
-    canTune?: boolean;
-    /** 目前預覽的條件是否已經與原始搜尋不同。 */
-    isModified?: boolean;
-    /** 書籤預覽提供「覆蓋回書籤」按鈕。 */
-    canOverwrite?: boolean;
-    /** 覆蓋按鈕的文字與提示；省略時為「覆蓋回書籤」 */
-    overwriteLabel?: string;
-    overwriteTitle?: string;
-    /** 微調時可改上架狀態；常用詞綴群組只有詞綴，不提供 */
-    canTuneStatus?: boolean;
-    overwriteBusy?: boolean;
-  }>(),
-  {
-    previewData: null,
-    resetKey: undefined,
-    canOverlay: false,
-    canUndo: false,
-    overlayBusy: false,
-    overlayHint: '',
-    sourceName: '',
-    closable: false,
-    canOpenSearch: false,
-    canTune: false,
-    isModified: false,
-    canOverwrite: false,
-    overwriteLabel: '',
-    overwriteTitle: '',
-    canTuneStatus: true,
-    overwriteBusy: false,
-  },
-);
+const {
+  previewData: previewDataProp = null,
+  resetKey: resetKeyProp,
+  canOverlay: canOverlayProp = false,
+  canUndo: canUndoProp = false,
+  overlayBusy: overlayBusyProp = false,
+  overlayHint: overlayHintProp = '',
+  sourceName: sourceNameProp = '',
+  closable: closableProp = false,
+  canOpenSearch: canOpenSearchProp = false,
+  canTune: canTuneProp = false,
+  isModified: isModifiedProp = false,
+  canOverwrite: canOverwriteProp = false,
+  overwriteLabel: overwriteLabelProp = '',
+  overwriteTitle: overwriteTitleProp = '',
+  canTuneStatus: canTuneStatusProp = true,
+  overwriteBusy: overwriteBusyProp = false,
+} = defineProps<{
+  previewData?: TradeSearchPreviewData | null;
+  /** 用於區分「切換新搜尋目標」與「暫存微調 criteria 更新」的重置鍵；省略時跟隨 previewData。 */
+  resetKey?: TradeSearchPreviewData | string | number | null;
+  /** 目前頁面有官方搜尋表單時才可疊加（見 GLOSSARY.md「Criteria Overlay」）。 */
+  canOverlay?: boolean;
+  canUndo?: boolean;
+  overlayBusy?: boolean;
+  /** 無法疊加時給使用者的原因（例如不在搜尋頁）。 */
+  overlayHint?: string;
+  /** 預覽來源的名稱（書籤、歷史紀錄或常用詞綴群組），顯示在標題列。 */
+  sourceName?: string;
+  /** 固定顯示的預覽在標題列提供關閉鈕；滑過即顯示的預覽不需要。 */
+  closable?: boolean;
+  /** 書籤／歷史等帶有網址的預覽可顯示快捷開啟搜尋按鈕。 */
+  canOpenSearch?: boolean;
+  /** 是否允許在預覽中臨時勾選與修改詞綴數值／上架狀態。 */
+  canTune?: boolean;
+  /** 目前預覽的條件是否已經與原始搜尋不同。 */
+  isModified?: boolean;
+  /** 書籤預覽提供「覆蓋回書籤」按鈕。 */
+  canOverwrite?: boolean;
+  /** 覆蓋按鈕的文字與提示；省略時為「覆蓋回書籤」 */
+  overwriteLabel?: string;
+  overwriteTitle?: string;
+  /** 微調時可改上架狀態；常用詞綴群組只有詞綴，不提供 */
+  canTuneStatus?: boolean;
+  overwriteBusy?: boolean;
+}>();
 
 const emit = defineEmits<{
   overlay: [target: OverlayTarget];
@@ -131,22 +128,22 @@ const emit = defineEmits<{
 
 const ctx = useOptionalTradeSearchPreviewContext();
 
-const previewData = computed(() => (ctx ? ctx.previewData.value : props.previewData));
-const resetKey = computed(() => (ctx ? ctx.resetKey.value : props.resetKey));
-const canOverlay = computed(() => (ctx ? ctx.canOverlay.value : props.canOverlay));
-const canUndo = computed(() => (ctx ? ctx.canUndo.value : props.canUndo));
-const overlayBusy = computed(() => (ctx ? ctx.overlayBusy.value : props.overlayBusy));
-const overlayHint = computed(() => (ctx ? ctx.overlayHint.value : props.overlayHint));
-const sourceName = computed(() => (ctx ? ctx.sourceName.value : props.sourceName));
-const closable = computed(() => (ctx ? ctx.closable.value : props.closable));
-const canOpenSearch = computed(() => (ctx ? ctx.canOpenSearch.value : props.canOpenSearch));
-const canTune = computed(() => (ctx ? ctx.canTune.value : props.canTune));
-const isModified = computed(() => (ctx ? ctx.isModified.value : props.isModified));
-const canOverwrite = computed(() => (ctx ? ctx.canOverwrite.value : props.canOverwrite));
-const overwriteLabel = computed(() => (ctx ? ctx.overwriteLabel.value : props.overwriteLabel));
-const overwriteTitle = computed(() => (ctx ? ctx.overwriteTitle.value : props.overwriteTitle));
-const canTuneStatus = computed(() => (ctx ? ctx.canTuneStatus.value : props.canTuneStatus));
-const overwriteBusy = computed(() => (ctx ? ctx.overwriteBusy.value : props.overwriteBusy));
+const previewData = computed(() => (ctx ? ctx.previewData.value : previewDataProp));
+const resetKey = computed(() => (ctx ? ctx.resetKey.value : resetKeyProp));
+const canOverlay = computed(() => (ctx ? ctx.canOverlay.value : canOverlayProp));
+const canUndo = computed(() => (ctx ? ctx.canUndo.value : canUndoProp));
+const overlayBusy = computed(() => (ctx ? ctx.overlayBusy.value : overlayBusyProp));
+const overlayHint = computed(() => (ctx ? ctx.overlayHint.value : overlayHintProp));
+const sourceName = computed(() => (ctx ? ctx.sourceName.value : sourceNameProp));
+const closable = computed(() => (ctx ? ctx.closable.value : closableProp));
+const canOpenSearch = computed(() => (ctx ? ctx.canOpenSearch.value : canOpenSearchProp));
+const canTune = computed(() => (ctx ? ctx.canTune.value : canTuneProp));
+const isModified = computed(() => (ctx ? ctx.isModified.value : isModifiedProp));
+const canOverwrite = computed(() => (ctx ? ctx.canOverwrite.value : canOverwriteProp));
+const overwriteLabel = computed(() => (ctx ? ctx.overwriteLabel.value : overwriteLabelProp));
+const overwriteTitle = computed(() => (ctx ? ctx.overwriteTitle.value : overwriteTitleProp));
+const canTuneStatus = computed(() => (ctx ? ctx.canTuneStatus.value : canTuneStatusProp));
+const overwriteBusy = computed(() => (ctx ? ctx.overwriteBusy.value : overwriteBusyProp));
 
 const onClose = () => (ctx ? ctx.onClose() : emit('close'));
 const onOverlay = (target: OverlayTarget) =>

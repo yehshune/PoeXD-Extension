@@ -1,4 +1,4 @@
-import { computed, readonly, ref } from 'vue';
+import { computed, readonly, shallowRef } from 'vue';
 import { t } from '@/utils/i18n';
 import type { ShoppingEntry } from '@/utils/pob-shopping-list';
 import { DEFAULT_PREFERENCES } from '@/utils/preferences-contract';
@@ -50,8 +50,8 @@ export function createPobWorkspace<TAnchor = unknown>(
     else keys.forEach((key) => session.clearDraft(buildId, key));
   });
 
-  const isLoading = ref(true);
-  const liveSearchEnabled = ref<boolean>(DEFAULT_PREFERENCES.sidebarModuleLiveSearch);
+  const isLoading = shallowRef(true);
+  const liveSearchEnabled = shallowRef<boolean>(DEFAULT_PREFERENCES.sidebarModuleLiveSearch);
   const hasExpandedBuild = computed(() => builds.builds.value.some((build) => !build.collapsed));
 
   const setPreferences = (next: PobWorkspacePreferences) => {

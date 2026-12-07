@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue';
+import { shallowRef, type Ref } from 'vue';
 import type { ModTier } from '@/components/sidebar/types';
 import { isTradeValueNegated } from '@/utils/trade-value-sign';
 import {
@@ -190,8 +190,8 @@ interface VersionLexiconState {
 }
 
 const lexiconByVersion = new Map<PoeVersion, VersionLexiconState>();
-const lexiconRevisionRef = ref(0);
-const affixSelectorPrewarmedRef = ref(false);
+const lexiconRevisionRef = shallowRef(0);
+const affixSelectorPrewarmedRef = shallowRef(false);
 
 function bumpLexiconRevision() {
   lexiconRevisionRef.value += 1;

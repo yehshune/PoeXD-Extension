@@ -9,15 +9,10 @@ import {
   ScrollBar,
 } from '@/components/ui/scroll-area';
 
-const props = withDefaults(
-  defineProps<{
-    class?: HTMLAttributes['class'];
-    scrollMode?: 'internal' | 'external';
-  }>(),
-  {
-    scrollMode: 'internal',
-  },
-);
+const { class: className, scrollMode = 'internal' } = defineProps<{
+  class?: HTMLAttributes['class'];
+  scrollMode?: 'internal' | 'external';
+}>();
 
 const fixedSlotRef = useTemplateRef<HTMLElement>('fixedSlotRef');
 const scrollContentRef = useTemplateRef<HTMLElement>('scrollContentRef');
@@ -91,7 +86,7 @@ onUnmounted(() => {
 <template>
   <div
     data-slot="sidebar-pane"
-    :class="cn('flex h-full min-h-0 flex-col overflow-hidden @container', props.class)"
+    :class="cn('flex h-full min-h-0 flex-col overflow-hidden @container', className)"
     style="container-type: inline-size"
   >
     <div

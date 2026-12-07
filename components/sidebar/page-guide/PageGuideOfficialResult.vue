@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
 import { t } from '@/utils/i18n';
 import { PAGE_GUIDE_REVEAL_ATTR } from '@/utils/page-guide-reveal';
 import { PAGE_GUIDE_MOCK_ATTR, PAGE_GUIDE_MOCK_Z_INDEX } from '@/utils/trade-results-root';
@@ -90,10 +90,10 @@ const mods = [
   },
 ] as const;
 
-const teleportTarget = ref<HTMLElement | null>(null);
-const position = ref({ left: 0, top: 0, width: MOCK_WIDTH_COMPACT });
+const teleportTarget = shallowRef<HTMLElement | null>(null);
+const position = shallowRef({ left: 0, top: 0, width: MOCK_WIDTH_COMPACT });
 /** 官方結果區目前是否為精簡模式；沒有結果區時用精簡模式（官方預設） */
-const compact = ref(true);
+const compact = shallowRef(true);
 const effectiveCompact = computed(
   () => compact.value || position.value.width < DEFAULT_LAYOUT_MIN_WIDTH,
 );

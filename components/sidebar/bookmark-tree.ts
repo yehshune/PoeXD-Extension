@@ -68,3 +68,14 @@ export function useBookmarkPaneContext(consumerName = 'Bookmark consumer'): Book
   }
   return context;
 }
+
+/** 行內重新命名輸入框掛載後立即聚焦並全選。 */
+export const vFocus = {
+  mounted(el: HTMLElement) {
+    const input = (
+      el instanceof HTMLInputElement ? el : el.querySelector('input')
+    ) as HTMLInputElement | null;
+    input?.focus();
+    input?.select();
+  },
+};

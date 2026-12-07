@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, shallowRef } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -104,8 +104,8 @@ const {
   canApply,
 } = picker;
 
-const open = ref(false);
-const applying = ref(false);
+const open = shallowRef(false);
+const applying = shallowRef(false);
 const isBatch = computed(() => mode.value === 'batch');
 const isGroup = computed(() => mode.value === 'group');
 

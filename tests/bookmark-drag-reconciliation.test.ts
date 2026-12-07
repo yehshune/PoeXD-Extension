@@ -9,8 +9,8 @@ import {
   bookmarkDragId,
   folderDragId,
   wrapperDropId,
-  type useBookmarkSortables as UseBookmarkSortablesFn,
-} from '@/components/sidebar/composables/useBookmarkSortables';
+} from '@/components/sidebar/composables/bookmark-drag-registry';
+import type { useBookmarkSortables as UseBookmarkSortablesFn } from '@/components/sidebar/composables/useBookmarkSortables';
 import {
   ensureHappyDomAnimations,
   flushDndTicks,

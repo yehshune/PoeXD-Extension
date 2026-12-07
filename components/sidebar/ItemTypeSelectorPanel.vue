@@ -1,3 +1,161 @@
+<script setup lang="ts">
+import { computed, shallowRef, useTemplateRef, watch } from 'vue';
+import { X } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { t } from '@/utils/i18n';
+import { isImeComposing } from '@/utils/ime';
+import {
+  getCategoryColorTones,
+  getCategoryLabelSegments,
+  getCategoryToneClass,
+  splitTypeGroupsIntoColumns,
+} from '@/utils/item-category-visuals';
+import SidebarFilterEmptyState from './layout/SidebarFilterEmptyState.vue';
+
+export interface TypeSelectorOption {
+  key: string;
+  label: string;
+  fullLabel: string;
+}
+
+export interface TypeSelectorRow {
+  rowLabel?: string;
+  mainOption?: TypeSelectorOption;
+  subOptions?: TypeSelectorOption[];
+}
+
+export interface TypeSelectorGroup {
+  groupLabel: string;
+  rows?: TypeSelectorRow[];
+  singleOptions?: TypeSelectorOption[];
+}
+
+const props = defineProps<{
+  searchQuery: string;
+  activeCategory: string;
+  groupedAvailableTypes: TypeSelectorGroup[];
+  recentOptions: TypeSelectorOption[];
+}>();
+
+const emit = defineEmits<{
+  (e: 'update:searchQuery', value: string): void;
+  (e: 'select', key: string): void;
+}>();
+
+const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInputRef');
+const optionsRootRef = useTemplateRef<HTMLElement>('optionsRootRef');
+const highlightedIndex = shallowRef(0);
+
+const totalVisibleOptionCount = computed(() => {
+  let count = 0;
+  for (const group of props.groupedAvailableTypes) {
+    if (group.rows) {
+      for (const row of group.rows) {
+        if (row.mainOption) count += 1;
+        if (row.subOptions) count += row.subOptions.length;
+      }
+    }
+    if (group.singleOptions) count += group.singleOptions.length;
+  }
+  return count;
+});
+
+// 搜尋中或僅有少數類別（如 T 階過濾子集）時保持單欄，全類別瀏覽才切雙欄
+const useTwoColumns = computed(
+  () =>
+    !props.searchQuery.trim() &&
+    props.groupedAvailableTypes.length >= 2 &&
+    totalVisibleOptionCount.value >= 14,
+);
+
+const renderedColumns = computed<TypeSelectorGroup[][]>(() => {
+  if (!useTwoColumns.value) return [props.groupedAvailableTypes];
+  return splitTypeGroupsIntoColumns(props.groupedAvailableTypes);
+});
+
+const flatVisibleKeys = computed(() => {
+  const keys: string[] = [];
+  for (const colGroups of renderedColumns.value) {
+    for (const group of colGroups) {
+      if (group.rows) {
+        for (const row of group.rows) {
+          if (row.mainOption) keys.push(row.mainOption.key);
+          if (row.subOptions) {
+            for (const sub of row.subOptions) keys.push(sub.key);
+          }
+        }
+      }
+      if (group.singleOptions) {
+        for (const opt of group.singleOptions) keys.push(opt.key);
+      }
+    }
+  }
+  return keys;
+});
+
+const highlightedKey = computed(() => {
+  if (!props.searchQuery.trim() && highlightedIndex.value === 0) return null;
+  return flatVisibleKeys.value[highlightedIndex.value] ?? null;
+});
+
+watch(
+  () => props.searchQuery,
+  () => {
+    highlightedIndex.value = 0;
+  },
+);
+
+const hasCategoryTone = (key: string) => getCategoryColorTones(key).length > 0;
+const getSubLabelSegments = (key: string, label: string) => getCategoryLabelSegments(key, label);
+
+const handleSearchInput = (value: string | number) => {
+  emit('update:searchQuery', String(value ?? ''));
+};
+
+const clearSearch = () => {
+  emit('update:searchQuery', '');
+  focusSearchInput();
+};
+
+const handleSearchKeydown = (e: KeyboardEvent) => {
+  if (isImeComposing(e)) return;
+  const keys = flatVisibleKeys.value;
+  if (keys.length === 0) return;
+
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    highlightedIndex.value = (highlightedIndex.value + 1) % keys.length;
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    highlightedIndex.value = (highlightedIndex.value - 1 + keys.length) % keys.length;
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    const targetKey = keys[highlightedIndex.value] ?? keys[0];
+    if (targetKey) {
+      emit('select', targetKey);
+    }
+  }
+};
+
+const focusSearchInput = () => {
+  searchInputRef.value?.focus();
+};
+
+const scrollToSelected = () => {
+  const selectedEl = optionsRootRef.value?.querySelector(
+    '[data-selected="true"]',
+  ) as HTMLElement | null;
+  selectedEl?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+};
+
+defineExpose({
+  focusSearchInput,
+  scrollToSelected,
+  optionsRootRef,
+});
+</script>
+
 <template>
   <div class="flex flex-col min-h-0 flex-1 overflow-hidden">
     <!-- 搜尋輸入框（附清空鈕與鍵盤 ↑↓ / Enter 選取） -->
@@ -221,161 +379,3 @@
     </div>
   </div>
 </template>
-
-<script setup lang="ts">
-import { computed, shallowRef, useTemplateRef, watch } from 'vue';
-import { X } from '@lucide/vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { t } from '@/utils/i18n';
-import { isImeComposing } from '@/utils/ime';
-import {
-  getCategoryColorTones,
-  getCategoryLabelSegments,
-  getCategoryToneClass,
-  splitTypeGroupsIntoColumns,
-} from '@/utils/item-category-visuals';
-import SidebarFilterEmptyState from './layout/SidebarFilterEmptyState.vue';
-
-export interface TypeSelectorOption {
-  key: string;
-  label: string;
-  fullLabel: string;
-}
-
-export interface TypeSelectorRow {
-  rowLabel?: string;
-  mainOption?: TypeSelectorOption;
-  subOptions?: TypeSelectorOption[];
-}
-
-export interface TypeSelectorGroup {
-  groupLabel: string;
-  rows?: TypeSelectorRow[];
-  singleOptions?: TypeSelectorOption[];
-}
-
-const props = defineProps<{
-  searchQuery: string;
-  activeCategory: string;
-  groupedAvailableTypes: TypeSelectorGroup[];
-  recentOptions: TypeSelectorOption[];
-}>();
-
-const emit = defineEmits<{
-  (e: 'update:searchQuery', value: string): void;
-  (e: 'select', key: string): void;
-}>();
-
-const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInputRef');
-const optionsRootRef = useTemplateRef<HTMLElement>('optionsRootRef');
-const highlightedIndex = shallowRef(0);
-
-const totalVisibleOptionCount = computed(() => {
-  let count = 0;
-  for (const group of props.groupedAvailableTypes) {
-    if (group.rows) {
-      for (const row of group.rows) {
-        if (row.mainOption) count += 1;
-        if (row.subOptions) count += row.subOptions.length;
-      }
-    }
-    if (group.singleOptions) count += group.singleOptions.length;
-  }
-  return count;
-});
-
-// 搜尋中或僅有少數類別（如 T 階過濾子集）時保持單欄，全類別瀏覽才切雙欄
-const useTwoColumns = computed(
-  () =>
-    !props.searchQuery.trim() &&
-    props.groupedAvailableTypes.length >= 2 &&
-    totalVisibleOptionCount.value >= 14,
-);
-
-const renderedColumns = computed<TypeSelectorGroup[][]>(() => {
-  if (!useTwoColumns.value) return [props.groupedAvailableTypes];
-  return splitTypeGroupsIntoColumns(props.groupedAvailableTypes);
-});
-
-const flatVisibleKeys = computed(() => {
-  const keys: string[] = [];
-  for (const colGroups of renderedColumns.value) {
-    for (const group of colGroups) {
-      if (group.rows) {
-        for (const row of group.rows) {
-          if (row.mainOption) keys.push(row.mainOption.key);
-          if (row.subOptions) {
-            for (const sub of row.subOptions) keys.push(sub.key);
-          }
-        }
-      }
-      if (group.singleOptions) {
-        for (const opt of group.singleOptions) keys.push(opt.key);
-      }
-    }
-  }
-  return keys;
-});
-
-const highlightedKey = computed(() => {
-  if (!props.searchQuery.trim() && highlightedIndex.value === 0) return null;
-  return flatVisibleKeys.value[highlightedIndex.value] ?? null;
-});
-
-watch(
-  () => props.searchQuery,
-  () => {
-    highlightedIndex.value = 0;
-  },
-);
-
-const hasCategoryTone = (key: string) => getCategoryColorTones(key).length > 0;
-const getSubLabelSegments = (key: string, label: string) => getCategoryLabelSegments(key, label);
-
-const handleSearchInput = (value: string | number) => {
-  emit('update:searchQuery', String(value ?? ''));
-};
-
-const clearSearch = () => {
-  emit('update:searchQuery', '');
-  focusSearchInput();
-};
-
-const handleSearchKeydown = (e: KeyboardEvent) => {
-  if (isImeComposing(e)) return;
-  const keys = flatVisibleKeys.value;
-  if (keys.length === 0) return;
-
-  if (e.key === 'ArrowDown') {
-    e.preventDefault();
-    highlightedIndex.value = (highlightedIndex.value + 1) % keys.length;
-  } else if (e.key === 'ArrowUp') {
-    e.preventDefault();
-    highlightedIndex.value = (highlightedIndex.value - 1 + keys.length) % keys.length;
-  } else if (e.key === 'Enter') {
-    e.preventDefault();
-    const targetKey = keys[highlightedIndex.value] ?? keys[0];
-    if (targetKey) {
-      emit('select', targetKey);
-    }
-  }
-};
-
-const focusSearchInput = () => {
-  searchInputRef.value?.focus();
-};
-
-const scrollToSelected = () => {
-  const selectedEl = optionsRootRef.value?.querySelector(
-    '[data-selected="true"]',
-  ) as HTMLElement | null;
-  selectedEl?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
-};
-
-defineExpose({
-  focusSearchInput,
-  scrollToSelected,
-  optionsRootRef,
-});
-</script>

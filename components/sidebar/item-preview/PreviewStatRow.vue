@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, type PropType } from 'vue';
+import { computed } from 'vue';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { t } from '@/utils/i18n';
@@ -25,39 +25,54 @@ export interface PreviewStatBounds {
  * 選單）、詞綴文字與下限／上限。兩邊各自把資料轉成這些 props，事件再轉回各自的調整方式。
  * 額外屬性（例如 data-*）套在列的根元素上。
  */
-const props = defineProps({
+const {
+  domain = null,
+  domains = [],
+  domainDisabled = false,
+  version = 'poe1',
+  lines,
+  title,
+  wrap = false,
+  checked = undefined,
+  reserveToggle = false,
+  toggleDisabled = false,
+  toggleAriaLabel,
+  bounds = null,
+  showWeight = false,
+  weight,
+  boundsDisabled = false,
+  rangeText = '',
+  dimmed = false,
+} = defineProps<{
   /** 網域前綴（`explicit`、`fractured`…）；決定標籤與顏色 */
-  domain: { type: String as PropType<string | null>, default: null },
+  domain?: string | null;
   /** 可切換的網域前綴（含目前的）；兩種以上時標籤變成選單 */
-  domains: { type: Array as PropType<readonly string[]>, default: () => [] },
-  domainDisabled: { type: Boolean, default: false },
-  version: { type: String as PropType<PoeVersion>, default: 'poe1' },
-  lines: { type: Array as PropType<readonly string[]>, required: true },
+  domains?: readonly string[];
+  domainDisabled?: boolean;
+  version?: PoeVersion;
+  lines: readonly string[];
   /** 滑過詞綴文字時的提示（例如市集代碼） */
-  title: { type: String, default: undefined },
+  title?: string;
   /** 長句換行顯示（PoB 詞綴）；否則每行截斷 */
-  wrap: { type: Boolean, default: false },
+  wrap?: boolean;
   /** 是否帶入搜尋；undefined 表示這一列不能勾選 */
-  checked: { type: Boolean as PropType<boolean | undefined>, default: undefined },
+  checked?: boolean;
   /** 不能勾選時保留勾選框的空間，讓文字對齊 */
-  reserveToggle: { type: Boolean, default: false },
-  toggleDisabled: { type: Boolean, default: false },
-  toggleAriaLabel: { type: String, default: undefined },
+  reserveToggle?: boolean;
+  toggleDisabled?: boolean;
+  toggleAriaLabel?: string;
   /** 可編輯的下限／上限；null 表示不能改 */
-  bounds: { type: Object as PropType<PreviewStatBounds | null>, default: null },
+  bounds?: PreviewStatBounds | null;
   /** 是否在最小／最大前顯示可編輯的權重輸入框（加權總和群組） */
-  showWeight: { type: Boolean, default: false },
+  showWeight?: boolean;
   /** 詞綴的權重值 */
-  weight: {
-    type: [Number, String] as PropType<number | string | undefined>,
-    default: undefined,
-  },
-  boundsDisabled: { type: Boolean, default: false },
+  weight?: number | string;
+  boundsDisabled?: boolean;
   /** 不能編輯時顯示的範圍文字 */
-  rangeText: { type: String, default: '' },
+  rangeText?: string;
   /** 未帶入搜尋時淡化 */
-  dimmed: { type: Boolean, default: false },
-});
+  dimmed?: boolean;
+}>();
 
 const emit = defineEmits<{
   toggle: [checked: boolean];
@@ -68,16 +83,16 @@ const emit = defineEmits<{
 
 const BOUNDS: readonly PreviewStatBound[] = ['min', 'max'];
 
-const domainKey = computed(() => toStatDomainKey(props.domain));
-const canSwitchDomain = computed(() => props.domains.length > 1 && Boolean(props.domain));
+const domainKey = computed(() => toStatDomainKey(domain));
+const canSwitchDomain = computed(() => domains.length > 1 && Boolean(domain));
 const badgeLabel = computed(() =>
   shouldShowStatDomainBadge(domainKey.value)
-    ? getStatDomainBadgeLabel(domainKey.value, props.version)
+    ? getStatDomainBadgeLabel(domainKey.value, version)
     : null,
 );
 /** 未勾選（不納入搜尋）的詞綴文字淡出，勾選中的才用來源顏色 */
 const textClass = computed(() => {
-  if (props.checked === false) return 'text-muted-foreground';
+  if (checked === false) return 'text-muted-foreground';
   return shouldShowStatDomainBadge(domainKey.value) ? 'pxd-stat-domain-text' : 'text-foreground';
 });
 

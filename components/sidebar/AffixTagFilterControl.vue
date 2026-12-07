@@ -1,3 +1,61 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import { ChevronDown, Tag } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { t } from '@/utils/i18n';
+import {
+  dispatchModTagClick,
+  getModTagLabel,
+  getModTagTone,
+  type AvailableModTagGroup,
+  type TagMatchMode,
+} from '@/utils/mod-tag-catalog';
+
+const props = defineProps<{
+  availableTagGroups: readonly AvailableModTagGroup[];
+  selectedTags: readonly string[];
+  excludedTags: readonly string[];
+  tagMatchMode: TagMatchMode;
+  showModTags: boolean;
+}>();
+
+const emit = defineEmits<{
+  'toggle-tag': [tag: string];
+  'toggle-exclude-tag': [tag: string];
+  'clear-tags': [];
+  'update:tagMatchMode': [mode: TagMatchMode];
+  'update:showModTags': [show: boolean];
+}>();
+
+const totalActiveCount = computed(() => props.selectedTags.length + props.excludedTags.length);
+const hasExcludedOnly = computed(
+  () => props.excludedTags.length > 0 && props.selectedTags.length === 0,
+);
+
+const getTagLabel = getModTagLabel;
+
+const isOptionDimmed = (tag: string, count: number) =>
+  count === 0 && !props.selectedTags.includes(tag) && !props.excludedTags.includes(tag);
+
+const handleTagOptionClick = (event: MouseEvent, tag: string) => {
+  dispatchModTagClick(
+    event,
+    tag,
+    (id) => emit('toggle-tag', id),
+    (id) => emit('toggle-exclude-tag', id),
+  );
+};
+
+const handleMatchModeChange = (value: unknown) => {
+  if (value === 'all' || value === 'any') {
+    emit('update:tagMatchMode', value);
+  }
+};
+</script>
+
 <template>
   <Popover v-if="availableTagGroups.length > 0">
     <PopoverTrigger as-child>
@@ -138,61 +196,3 @@
     </PopoverContent>
   </Popover>
 </template>
-
-<script setup lang="ts">
-import { computed } from 'vue';
-import { ChevronDown, Tag } from '@lucide/vue';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { t } from '@/utils/i18n';
-import {
-  dispatchModTagClick,
-  getModTagLabel,
-  getModTagTone,
-  type AvailableModTagGroup,
-  type TagMatchMode,
-} from '@/utils/mod-tag-catalog';
-
-const props = defineProps<{
-  availableTagGroups: readonly AvailableModTagGroup[];
-  selectedTags: readonly string[];
-  excludedTags: readonly string[];
-  tagMatchMode: TagMatchMode;
-  showModTags: boolean;
-}>();
-
-const emit = defineEmits<{
-  'toggle-tag': [tag: string];
-  'toggle-exclude-tag': [tag: string];
-  'clear-tags': [];
-  'update:tagMatchMode': [mode: TagMatchMode];
-  'update:showModTags': [show: boolean];
-}>();
-
-const totalActiveCount = computed(() => props.selectedTags.length + props.excludedTags.length);
-const hasExcludedOnly = computed(
-  () => props.excludedTags.length > 0 && props.selectedTags.length === 0,
-);
-
-const getTagLabel = getModTagLabel;
-
-const isOptionDimmed = (tag: string, count: number) =>
-  count === 0 && !props.selectedTags.includes(tag) && !props.excludedTags.includes(tag);
-
-const handleTagOptionClick = (event: MouseEvent, tag: string) => {
-  dispatchModTagClick(
-    event,
-    tag,
-    (id) => emit('toggle-tag', id),
-    (id) => emit('toggle-exclude-tag', id),
-  );
-};
-
-const handleMatchModeChange = (value: unknown) => {
-  if (value === 'all' || value === 'any') {
-    emit('update:tagMatchMode', value);
-  }
-};
-</script>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue';
+import { computed, shallowRef, useId } from 'vue';
 import { Crosshair, Info } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
@@ -7,53 +7,46 @@ import { useSettingsRow } from './settings-search';
 import type { PageGuideTargetId } from '../page-guide/page-guide-targets';
 import { usePageGuide } from '../page-guide/usePageGuide';
 
-const props = withDefaults(
-  defineProps<{
-    label: string;
-    /** 一行簡短說明，永遠顯示 */
-    description?: string;
-    /** 完整說明，點 ⓘ 才展開 */
-    details?: string;
-    /** 控制項的 id；有值時標籤可點擊以操作控制項 */
-    controlId?: string;
-    /** 額外的搜尋關鍵字（不顯示） */
-    keywords?: readonly string[];
-    /** inline：控制項在右側；stack：控制項在標籤下方 */
-    layout?: 'inline' | 'stack';
-    /** 隸屬上一列的子設定 */
-    nested?: boolean;
-    /** 有值時，展開的說明裡多一個「在頁面上指出」 */
-    guideTarget?: PageGuideTargetId;
-    /** 對應功能目前關閉時停用「在頁面上指出」，避免誤導使用者先搜尋或框到空白處 */
-    guideDisabled?: boolean;
-  }>(),
-  {
-    description: undefined,
-    details: undefined,
-    controlId: undefined,
-    keywords: () => [],
-    layout: 'inline',
-    nested: false,
-    guideTarget: undefined,
-    guideDisabled: false,
-  },
-);
+const {
+  label,
+  description,
+  details,
+  controlId,
+  keywords = [],
+  layout = 'inline',
+  nested = false,
+  guideTarget,
+  guideDisabled = false,
+} = defineProps<{
+  label: string;
+  /** 一行簡短說明，永遠顯示 */
+  description?: string;
+  /** 完整說明，點 ⓘ 才展開 */
+  details?: string;
+  /** 控制項的 id；有值時標籤可點擊以操作控制項 */
+  controlId?: string;
+  /** 額外的搜尋關鍵字（不顯示） */
+  keywords?: readonly string[];
+  /** inline：控制項在右側；stack：控制項在標籤下方 */
+  layout?: 'inline' | 'stack';
+  /** 隸屬上一列的子設定 */
+  nested?: boolean;
+  /** 有值時，展開的說明裡多一個「在頁面上指出」 */
+  guideTarget?: PageGuideTargetId;
+  /** 對應功能目前關閉時停用「在頁面上指出」，避免誤導使用者先搜尋或框到空白處 */
+  guideDisabled?: boolean;
+}>();
 
 const uid = useId();
 const descriptionId = `pxd-setting-desc-${uid}`;
 const detailsId = `pxd-setting-details-${uid}`;
-const detailsOpen = ref(false);
-const { visible } = useSettingsRow(() => [
-  props.label,
-  props.description,
-  props.details,
-  ...props.keywords,
-]);
+const detailsOpen = shallowRef(false);
+const { visible } = useSettingsRow(() => [label, description, details, ...keywords]);
 const pointOnPage = () => {
-  if (!props.guideTarget || props.guideDisabled) return;
-  void usePageGuide().pointAt(props.guideTarget, props.label);
+  if (!guideTarget || guideDisabled) return;
+  void usePageGuide().pointAt(guideTarget, label);
 };
-const describedBy = computed(() => (props.description ? descriptionId : undefined));
+const describedBy = computed(() => (description ? descriptionId : undefined));
 </script>
 
 <template>

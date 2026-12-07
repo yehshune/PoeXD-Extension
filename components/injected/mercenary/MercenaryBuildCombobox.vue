@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { Check, ChevronDown, Search } from '@lucide/vue';
 import {
   ComboboxAnchor,
@@ -17,30 +17,28 @@ import { useDebouncedRef } from '@/components/sidebar/composables/useDebouncedSe
 import type { MercenaryBuildOption } from './useMercenaryPicker';
 
 /** 可輸入搜尋的 Build 下拉；null 代表「不限 Build」。 */
-const props = defineProps<{
+const { options } = defineProps<{
   options: readonly MercenaryBuildOption[];
-  modelValue: number | null;
 }>();
-const emit = defineEmits<{ 'update:modelValue': [value: number | null] }>();
+const modelValue = defineModel<number | null>({ required: true });
 
 const ANY_BUILD = -1;
-const query = ref('');
+const query = shallowRef('');
 const debouncedQuery = useDebouncedRef(query);
 
 const filtered = computed(() => {
   const needle = debouncedQuery.value.trim().toLowerCase();
-  if (!needle) return props.options;
-  return props.options.filter((option) => option.keywords.some((k) => k.includes(needle)));
+  if (!needle) return options;
+  return options.filter((option) => option.keywords.some((k) => k.includes(needle)));
 });
 
 const selectedName = computed(
-  () =>
-    props.options.find((o) => o.index === props.modelValue)?.name ?? t('mercenaryPicker.anyBuild'),
+  () => options.find((o) => o.index === modelValue.value)?.name ?? t('mercenaryPicker.anyBuild'),
 );
 
 function onSelect(value: unknown) {
   const index = Number(value);
-  emit('update:modelValue', Number.isInteger(index) && index !== ANY_BUILD ? index : null);
+  modelValue.value = Number.isInteger(index) && index !== ANY_BUILD ? index : null;
   query.value = '';
 }
 

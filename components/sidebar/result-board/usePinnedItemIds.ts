@@ -1,4 +1,4 @@
-import { getCurrentScope, onMounted, onScopeDispose, shallowRef } from 'vue';
+import { getCurrentInstance, getCurrentScope, onMounted, onScopeDispose, shallowRef } from 'vue';
 import { createPinnedItemClient } from '@/utils/pinned-item-client';
 import type { PoeVersion } from '@/utils/trade-context';
 
@@ -10,7 +10,7 @@ export function usePinnedItemIds(version: PoeVersion) {
   let disposed = false;
   let unsubscribe: (() => void) | undefined;
 
-  onMounted(() => {
+  const start = () => {
     if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
     const pinnedClient = createPinnedItemClient(version);
     if (chrome.storage.onChanged?.addListener) {
@@ -24,7 +24,13 @@ export function usePinnedItemIds(version: PoeVersion) {
         if (!disposed) pinnedIds.value = new Set(items.map((item) => item.id));
       })
       .catch(() => {});
-  });
+  };
+
+  if (getCurrentInstance()) {
+    onMounted(start);
+  } else if (getCurrentScope()) {
+    start();
+  }
 
   if (getCurrentScope()) {
     onScopeDispose(() => {

@@ -1,4 +1,4 @@
-import { readonly, ref } from 'vue';
+import { readonly, shallowRef } from 'vue';
 import { DEFAULT_SEARCH_DEBOUNCE_MS } from '../composables/useDebouncedSearch';
 import type { PobWorkspaceTimer } from './session';
 
@@ -7,9 +7,9 @@ import type { PobWorkspaceTimer } from './session';
  * 清空時立即生效，畫面零延遲復原；計時器可注入，測試不必等真實時間。
  */
 export function createPobSearch(timers: PobWorkspaceTimer) {
-  const query = ref('');
-  const debouncedQuery = ref('');
-  const isVisible = ref(false);
+  const query = shallowRef('');
+  const debouncedQuery = shallowRef('');
+  const isVisible = shallowRef(false);
   let timer: unknown;
 
   const cancel = () => {

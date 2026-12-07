@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { PropType } from 'vue';
 import {
   Select,
   SelectContent,
@@ -17,23 +16,24 @@ import { PREVIEW_COMPACT_SELECT_CLASS } from './preview-classes';
  */
 defineOptions({ inheritAttrs: false });
 
-const props = defineProps({
-  type: { type: String as PropType<StatGroupType | (string & {})>, required: true },
-  options: {
-    type: Array as PropType<readonly (StatGroupType | (string & {}))[]>,
-    required: true,
-  },
-  disabled: { type: Boolean, default: false },
-});
+const {
+  type,
+  options,
+  disabled = false,
+} = defineProps<{
+  type: StatGroupType | (string & {});
+  options: readonly (StatGroupType | (string & {}))[];
+  disabled?: boolean;
+}>();
 
 const emit = defineEmits<{ select: [type: StatGroupType] }>();
 
-const labelOf = (type: string) => STAT_GROUP_TYPE_LABELS[type] ?? type;
+const labelOf = (groupType: string) => STAT_GROUP_TYPE_LABELS[groupType] ?? groupType;
 
 function onSelect(value: unknown): void {
-  const type = String(value);
-  if (type !== props.type && props.options.includes(type) && isStatGroupType(type)) {
-    emit('select', type);
+  const nextType = String(value);
+  if (nextType !== type && options.includes(nextType) && isStatGroupType(nextType)) {
+    emit('select', nextType);
   }
 }
 </script>

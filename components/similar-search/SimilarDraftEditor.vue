@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, shallowRef, watch, type PropType } from 'vue';
+import { computed, reactive, shallowRef, watch } from 'vue';
 import { RotateCcw } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -69,20 +69,21 @@ const SIMILAR_STAT_GRID =
 const PROPERTY_BOUNDS: readonly SimilarStatBound[] = ['min', 'max'];
 
 /** 找相似面板的草稿編輯：目標／範圍／容忍度／預算、詞綴（帶入、必要、型態、階級、最小／最大）、屬性與武器比較方式 */
-const props = defineProps({
-  draft: { type: Object as PropType<SimilarSearchDraft>, required: true },
-  version: { type: String as PropType<PoeVersion>, default: 'poe1' },
-  disabled: { type: Boolean, default: false },
-  canReset: { type: Boolean, default: false },
-  tierLadders: {
-    type: Object as PropType<Readonly<Record<string, TierLadder>>>,
-    default: () => ({}),
-  },
-  translateLine: {
-    type: Function as PropType<DraftLineTranslator>,
-    default: undefined,
-  },
-});
+const {
+  draft,
+  version = 'poe1',
+  disabled = false,
+  canReset = false,
+  tierLadders = {},
+  translateLine,
+} = defineProps<{
+  draft: SimilarSearchDraft;
+  version?: PoeVersion;
+  disabled?: boolean;
+  canReset?: boolean;
+  tierLadders?: Readonly<Record<string, TierLadder>>;
+  translateLine?: DraftLineTranslator;
+}>();
 
 const emit = defineEmits<{
   update: [update: (draft: SimilarSearchDraft) => SimilarSearchDraft];
@@ -90,7 +91,7 @@ const emit = defineEmits<{
 }>();
 
 const weaponModes = computed(() =>
-  WEAPON_MODES.filter((mode) => props.draft.properties.some((property) => property.id === mode)),
+  WEAPON_MODES.filter((mode) => draft.properties.some((property) => property.id === mode)),
 );
 
 const COMPARE_OFF = 'none';
@@ -98,40 +99,38 @@ const DEFENCE_PROPERTIES: readonly DraftProperty['id'][] = ['ar', 'ev', 'es', 'w
 const DEFENCE_COMPARE = ['on', 'off'] as const;
 
 /** 武器切換列目前的選項：不比較時是 `none` */
-const weaponModeValue = computed(() =>
-  props.draft.propertiesOff ? COMPARE_OFF : props.draft.weaponMode,
-);
+const weaponModeValue = computed(() => (draft.propertiesOff ? COMPARE_OFF : draft.weaponMode));
 
 /** 防具有防禦屬性時才顯示「比較／不比」 */
 const hasDefenceProperties = computed(
   () =>
-    !props.draft.weaponMode &&
-    props.draft.properties.some((property) => DEFENCE_PROPERTIES.includes(property.id)),
+    !draft.weaponMode &&
+    draft.properties.some((property) => DEFENCE_PROPERTIES.includes(property.id)),
 );
 
 const tolerancePresetValue = computed(() =>
-  TOLERANCE_PRESETS.includes(props.draft.tolerance as (typeof TOLERANCE_PRESETS)[number])
-    ? String(props.draft.tolerance)
+  TOLERANCE_PRESETS.includes(draft.tolerance as (typeof TOLERANCE_PRESETS)[number])
+    ? String(draft.tolerance)
     : '',
 );
 
 const statCounts = computed(() => {
   let required = 0;
   let reference = 0;
-  for (const stat of props.draft.stats) {
+  for (const stat of draft.stats) {
     if (stat.role === 'required') required += 1;
     else if (stat.role === 'reference') reference += 1;
   }
-  return { required, reference, total: props.draft.stats.length };
+  return { required, reference, total: draft.stats.length };
 });
 
 const enabledPropertyCount = computed(
-  () => props.draft.properties.filter((property) => property.enabled).length,
+  () => draft.properties.filter((property) => property.enabled).length,
 );
 
-const predictedDropped = computed(() => new Set(predictedDroppedKeys(props.draft)));
+const predictedDropped = computed(() => new Set(predictedDroppedKeys(draft)));
 const predictedDroppedLabels = computed(() =>
-  droppedStatLabels([...predictedDropped.value], props.draft, props.translateLine),
+  droppedStatLabels([...predictedDropped.value], draft, translateLine),
 );
 
 const propertyLabel = (property: DraftProperty): string =>
@@ -205,9 +204,9 @@ function resetStatBound(stat: DraftStat): void {
   emit('update', (draft) => resetStatThreshold(draft, stat.key));
 }
 
-const toleranceDraft = shallowRef<string>(String(props.draft.tolerance));
+const toleranceDraft = shallowRef<string>(String(draft.tolerance));
 watch(
-  () => props.draft.tolerance,
+  () => draft.tolerance,
   (next) => {
     toleranceDraft.value = String(next);
   },
@@ -219,7 +218,7 @@ const propertyDraftKey = (id: DraftProperty['id'], bound: SimilarStatBound): str
   `${id}:${bound}`;
 
 watch(
-  () => props.draft.properties,
+  () => draft.properties,
   (properties) => {
     const activeKeys = new Set<string>();
     for (const property of properties) {
@@ -254,9 +253,9 @@ function handleToleranceInput(event: Event): void {
     typeof parsed === 'number' &&
     parsed >= SIMILAR_TOLERANCE_BOUNDS.min &&
     parsed <= SIMILAR_TOLERANCE_BOUNDS.max &&
-    parsed !== props.draft.tolerance
+    parsed !== draft.tolerance
   ) {
-    emit('update', (draft) => setTolerance(draft, parsed));
+    emit('update', (current) => setTolerance(current, parsed));
   }
 }
 
@@ -267,7 +266,7 @@ function commitTolerance(event: Event): void {
   if (typeof parsed !== 'number') {
     syncDraftInputText(
       toleranceDraft.value,
-      String(props.draft.tolerance),
+      String(draft.tolerance),
       (next) => {
         toleranceDraft.value = next;
       },
@@ -286,8 +285,8 @@ function commitTolerance(event: Event): void {
     },
     input,
   );
-  if (clamped !== props.draft.tolerance) {
-    emit('update', (draft) => setTolerance(draft, clamped));
+  if (clamped !== draft.tolerance) {
+    emit('update', (current) => setTolerance(current, clamped));
   }
 }
 

@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   bookmarkDragId,
   folderDragId,
-  useBookmarkSortables,
   wrapperDropId,
-} from '@/components/sidebar/composables/useBookmarkSortables';
+} from '@/components/sidebar/composables/bookmark-drag-registry';
+import { useBookmarkSortables } from '@/components/sidebar/composables/useBookmarkSortables';
 import {
   createHoverExpand,
   resolveEffectiveCollapsedIds,

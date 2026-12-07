@@ -1,6 +1,6 @@
 {
   "components/sidebar/FilterPane.vue": 1003,
-  "components/sidebar/pob-build/PobEntryPreviewPopover.vue": 952,
+  "components/sidebar/pob-build/PobEntryPreviewPopover.vue": 945,
   "components/sidebar/pob-workspace/builds.ts": 948,
   "components/sidebar/SettingsPane.vue": 865,
   "components/sidebar/typeMaps.ts": 908,
@@ -52,7 +52,7 @@
   "tests/tier-dropdown-host.test.ts": 1743,
   "tests/tier-eligibility-dropdown.test.ts": 1578,
   "tests/tier-stat-category-ownership.test.ts": 2067,
-  "tests/tools-pane.test.ts": 828,
+  "tests/tools-pane.test.ts": 826,
   "utils/affix-lexicon.ts": 892,
   "utils/bookmark-transfer.ts": 987,
   "utils/market-result-translator.ts": 1364,

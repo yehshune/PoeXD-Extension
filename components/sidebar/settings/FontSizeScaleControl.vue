@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Minus, Plus, RotateCcw, SlidersHorizontal } from '@lucide/vue';
-import { computed, inject, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { LAYOUT_TOKENS, createUiRuntimeTokenValues } from '@/lib/tokens';
@@ -29,15 +29,10 @@ const { [LAYOUT_TOKENS.sidebarWidthVar]: _ignoredSidebarWidth, ...baselineTokenS
   createUiRuntimeTokenValues({ scale: 1, density: 1 });
 const FIXED_POPOVER_STYLE = Object.freeze(baselineTokenStyles);
 
-const props = withDefaults(
-  defineProps<{
-    scale: number;
-    inGuide?: boolean;
-  }>(),
-  {
-    inGuide: false,
-  },
-);
+const { scale, inGuide = false } = defineProps<{
+  scale: number;
+  inGuide?: boolean;
+}>();
 
 const emit = defineEmits<{
   (e: 'update:scale', value: number): void;
@@ -45,8 +40,8 @@ const emit = defineEmits<{
 
 const setPreview = inject(FONT_SIZE_SCALE_PREVIEW_KEY, null);
 
-const localPercent = ref(fontSizeScaleToPercent(props.scale));
-const draftPercent = ref(String(localPercent.value));
+const localPercent = shallowRef(fontSizeScaleToPercent(scale));
+const draftPercent = shallowRef(String(localPercent.value));
 const isDefault = computed(() => localPercent.value === DEFAULT_FONT_SIZE_PERCENT);
 const atMin = computed(() => localPercent.value <= FONT_SIZE_PERCENT_BOUNDS.min);
 const atMax = computed(() => localPercent.value >= FONT_SIZE_PERCENT_BOUNDS.max);
@@ -59,9 +54,9 @@ const resetButtonAttrs = computed(() => ({
   title: t('settings.fontSize.resetAria'),
 }));
 
-const isOpen = ref(false);
-const isSliderDragging = ref(false);
-const triggerWrapRef = ref<HTMLElement | null>(null);
+const isOpen = shallowRef(false);
+const isSliderDragging = shallowRef(false);
+const triggerWrapRef = useTemplateRef<HTMLElement>('triggerWrapRef');
 const frozenAnchorReference = shallowRef<VirtualAnchor | undefined>(undefined);
 
 let pendingCommitScale: number | null = null;
@@ -79,19 +74,19 @@ function clearPendingCommit() {
   }
 }
 
-function syncFromPropsScale(scale: number) {
-  const nextPercent = fontSizeScaleToPercent(scale);
+function syncFromPropsScale(nextScaleValue: number) {
+  const nextPercent = fontSizeScaleToPercent(nextScaleValue);
   localPercent.value = nextPercent;
   draftPercent.value = String(nextPercent);
 }
 
-function setPendingCommit(scale: number) {
+function setPendingCommit(nextScaleValue: number) {
   clearPendingCommit();
-  pendingCommitScale = scale;
+  pendingCommitScale = nextScaleValue;
   pendingAckTimer = setTimeout(() => {
     clearPendingCommit();
     if (!isSliderDragging.value && wheelCommitTimer === null) {
-      syncFromPropsScale(props.scale);
+      syncFromPropsScale(scale);
       setPreview?.(null);
     }
   }, PENDING_ACK_TIMEOUT_MS);
@@ -125,7 +120,7 @@ function detachWindowSliderListeners() {
 }
 
 watch(
-  () => props.scale,
+  () => scale,
   (nextScale) => {
     if (isSliderDragging.value || wheelCommitTimer !== null) return;
     if (pendingCommitScale !== null) {
@@ -189,7 +184,7 @@ function commitScale(nextScale: number) {
   const nextPercent = fontSizeScaleToPercent(clampedScale);
   localPercent.value = nextPercent;
   draftPercent.value = String(nextPercent);
-  if (Math.abs(clampedScale - props.scale) > 0.0001 || pendingCommitScale !== null) {
+  if (Math.abs(clampedScale - scale) > 0.0001 || pendingCommitScale !== null) {
     setPendingCommit(clampedScale);
     setPreview?.(clampedScale);
     emit('update:scale', clampedScale);

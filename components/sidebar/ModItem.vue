@@ -1,3 +1,330 @@
+<script setup lang="ts">
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
+import type { ModGroup, ModTier } from './types';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Button } from '@/components/ui/button';
+import { ArrowRight, Lock, Search } from '@lucide/vue';
+import { t } from '@/utils/i18n';
+import { formatAffixDisplayText } from '@/utils/affix-lexicon';
+import {
+  dispatchModTagClick,
+  formatMatchedModTagsKey,
+  getModTagLabel,
+  getModTagTone,
+  orderDisplayModTags,
+} from '@/utils/mod-tag-catalog';
+import { formatMutexConflictList } from '@/utils/mod-mutex';
+import { isTierLockedByItemLevelMax } from './utils';
+import { useSharedResizeObserver } from './composables/useSharedResizeObserver';
+import { useFilterAffixListContext } from './filter-affix-context';
+
+/** +N 尚未渲染時的預估寬度（px），渲染後改用實際寬度校正 */
+const OVERFLOW_CHIP_ESTIMATED_WIDTH = 26;
+/** 子像素寬度誤差容忍（px） */
+const SUBPIXEL_TOLERANCE = 0.5;
+
+interface HighlightSegment {
+  text: string;
+  highlighted: boolean;
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function compileHighlightRegex(rawQuery: string | undefined): RegExp | null {
+  const query = rawQuery?.trim() ?? '';
+  if (!query) return null;
+  const tokens = query
+    .split(/\s+/)
+    .map((token) => token.trim())
+    .filter(Boolean);
+  if (tokens.length === 0) return null;
+  const pattern = tokens.map(escapeRegExp).join('|');
+  if (!pattern) return null;
+  try {
+    return new RegExp(pattern, 'gi');
+  } catch {
+    return null;
+  }
+}
+
+function splitHighlightSegments(rawText: string, regex: RegExp | null): HighlightSegment[] {
+  const text = formatAffixDisplayText(rawText);
+  if (!text) return [];
+  if (!regex) return [{ text, highlighted: false }];
+
+  const segments: HighlightSegment[] = [];
+  let lastIndex = 0;
+
+  for (const match of text.matchAll(regex)) {
+    if (match[0].length === 0) continue;
+    const matchIndex = match.index ?? 0;
+    if (matchIndex > lastIndex) {
+      segments.push({
+        text: text.slice(lastIndex, matchIndex),
+        highlighted: false,
+      });
+    }
+    segments.push({
+      text: match[0],
+      highlighted: true,
+    });
+    lastIndex = matchIndex + match[0].length;
+  }
+
+  if (lastIndex < text.length) {
+    segments.push({
+      text: text.slice(lastIndex),
+      highlighted: false,
+    });
+  }
+
+  return segments.length > 0 ? segments : [{ text, highlighted: false }];
+}
+
+const {
+  mod,
+  affinity,
+  isExpanded = false,
+  isSelected = false,
+  demoHighlighted = false,
+  mutexConflictLabels,
+} = defineProps<{
+  mod: ModGroup;
+  affinity: string;
+  isExpanded?: boolean;
+  isSelected?: boolean;
+  demoHighlighted?: boolean;
+  /** 與目前待套用清單中哪些前後綴互斥（只做提示，不影響勾選與套用） */
+  mutexConflictLabels?: readonly string[];
+}>();
+
+const affixContext = useFilterAffixListContext();
+const effectiveSearchQuery = affixContext.searchQuery;
+const effectiveItemLevelMax = affixContext.itemLevelMax;
+const effectiveShowModTags = affixContext.showModTags;
+const highlightRegex = computed(() => compileHighlightRegex(effectiveSearchQuery.value));
+
+const modNameSegments = computed(() =>
+  splitHighlightSegments(mod.displayTemplate || mod.key, highlightRegex.value),
+);
+
+const tierHighlightSegments = computed(() =>
+  isExpanded && mod.tiers
+    ? mod.tiers.map((tier) =>
+        splitHighlightSegments(tier.displayKey || tier.key, highlightRegex.value),
+      )
+    : [],
+);
+
+const hasOfficialId = computed(() => {
+  return Boolean(mod.officialId || (mod.ids && mod.ids.length > 0));
+});
+
+const tierHasOfficialId = (tier: ModTier) => {
+  return Boolean(
+    tier.id || tier.officialId || (tier.ids && tier.ids.length > 0) || hasOfficialId.value,
+  );
+};
+
+const isTierItemLevelLocked = (tier: ModTier) => {
+  return isTierLockedByItemLevelMax(tier.level, effectiveItemLevelMax.value);
+};
+
+const isTierSelectable = (tier: ModTier) => {
+  return tierHasOfficialId(tier) && !isTierItemLevelLocked(tier);
+};
+
+const isTierRowSelected = (tier: ModTier, idx: number) => {
+  if (isTierItemLevelLocked(tier)) return false;
+  return affixContext.isTierSelected(idx, mod, affinity);
+};
+
+const getTierSelectTitle = (tier: ModTier) => {
+  if (isTierItemLevelLocked(tier)) {
+    return t('modItem.selectTier.itemLevelTooHigh', {
+      level: tier.level,
+      max: effectiveItemLevelMax.value ?? '',
+    });
+  }
+  return tierHasOfficialId(tier) ? t('modItem.selectTier.title') : t('modItem.select.unsupported');
+};
+
+const handleToggleExpand = () => {
+  affixContext.toggleExpand(mod.id);
+};
+
+const handleToggleSelect = () => {
+  if (!hasOfficialId.value) return;
+  affixContext.toggleSelect(mod, affinity);
+};
+
+const handleToggleTierSelect = (tier: ModTier, idx: number) => {
+  if (!isTierSelectable(tier)) return;
+  affixContext.toggleTierSelect(mod, tier, idx, affinity);
+};
+
+const handleAddFilter = () => {
+  affixContext.addFilter(mod, affinity);
+};
+
+const handleAddTierFilter = (tier: ModTier) => {
+  affixContext.addTierFilter(mod, tier, affinity);
+};
+
+const handleToggleTag = (tag: string) => {
+  affixContext.toggleTag(tag);
+};
+
+const handleToggleExcludeTag = (tag: string) => {
+  affixContext.toggleExcludeTag(tag);
+};
+
+const resolveTierNumber = (tier: ModTier, idx: number): number => {
+  return affixContext.getTierNumber(tier, idx, mod);
+};
+
+const allDisplayTags = computed(() => orderDisplayModTags(mod.tags));
+const selectedTagSet = affixContext.selectedTagSet;
+const excludedTagSet = affixContext.excludedTagSet;
+const relevantSelectedTagsKey = computed(() =>
+  formatMatchedModTagsKey(allDisplayTags.value, selectedTagSet.value),
+);
+const relevantExcludedTagsKey = computed(() =>
+  formatMatchedModTagsKey(allDisplayTags.value, excludedTagSet.value),
+);
+const isTagActive = (tag: string) => selectedTagSet.value.has(tag);
+const isTagExcluded = (tag: string) => excludedTagSet.value.has(tag);
+const handleTagClick = (event: MouseEvent, tag: string) => {
+  dispatchModTagClick(event, tag, handleToggleTag, handleToggleExcludeTag);
+};
+
+// 未展開時同行標籤的 +N 計數：依實際寬度推算放得下幾顆，其餘交由 CSS 換行裁切
+const showInlineTags = computed(
+  () => effectiveShowModTags.value && !isExpanded && allDisplayTags.value.length > 0,
+);
+const mainZoneRef = useTemplateRef<HTMLElement>('mainZoneRef');
+const inlineTagsRef = useTemplateRef<HTMLElement>('inlineTagsRef');
+const overflowChipRef = useTemplateRef<HTMLElement>('overflowChipRef');
+const hiddenTagCount = shallowRef(0);
+
+let lastObservedWidth = -1;
+let measureToken = 0;
+
+const measureHiddenTags = () => {
+  const token = ++measureToken;
+  const container = inlineTagsRef.value;
+  const chips = container
+    ? Array.from(container.querySelectorAll<HTMLElement>('[data-mod-tag]'))
+    : [];
+  if (!container || chips.length === 0) {
+    hiddenTagCount.value = 0;
+    return;
+  }
+  const firstChipRect = chips[0].getBoundingClientRect();
+  // 元件仍在 display: none（例如彈窗尚未顯示）時略過，等顯示觸發 ResizeObserver 再算
+  if (firstChipRect.width === 0 && firstChipRect.height === 0) {
+    hiddenTagCount.value = 0;
+    return;
+  }
+
+  const gap = parseFloat(getComputedStyle(chips[0]).marginLeft) || 0;
+  const chipWidths = chips.map((chip) => chip.getBoundingClientRect().width + gap);
+  const overflowChip = overflowChipRef.value;
+  const overflowGap = overflowChip
+    ? parseFloat(getComputedStyle(overflowChip).marginLeft) || gap
+    : gap;
+  const overflowWidth = overflowChip
+    ? overflowChip.getBoundingClientRect().width + overflowGap
+    : OVERFLOW_CHIP_ESTIMATED_WIDTH + overflowGap;
+  // 可用寬度 = 標籤區 + 目前已顯示的 +N（以不含 +N 為基準重新計算，避免放大視窗後卡在舊狀態）
+  const available = container.getBoundingClientRect().width + (overflowChip ? overflowWidth : 0);
+  const total = chipWidths.reduce((sum, w) => sum + w, 0);
+  if (total <= available + SUBPIXEL_TOLERANCE) {
+    hiddenTagCount.value = 0;
+    return;
+  }
+  const limit = available - overflowWidth;
+  let used = 0;
+  let fitCount = 0;
+  for (const width of chipWidths) {
+    if (used + width > limit) break;
+    used += width;
+    fitCount++;
+  }
+  const nextHidden = chips.length - fitCount;
+  hiddenTagCount.value = nextHidden;
+
+  // 單次校正：+N 渲染後對齊實際被 CSS 換行裁切的顆數，避免誤差且絕不遞迴
+  if (nextHidden > 0) {
+    void nextTick(() => {
+      if (token !== measureToken) return;
+      const el = inlineTagsRef.value;
+      if (!el) return;
+      const box = el.getBoundingClientRect();
+      if (box.height === 0) return;
+      const currentChips = Array.from(el.querySelectorAll<HTMLElement>('[data-mod-tag]'));
+      const clipped = currentChips.filter(
+        (chip) => chip.getBoundingClientRect().top >= box.bottom - 1,
+      ).length;
+      if (clipped > 0) {
+        hiddenTagCount.value = clipped;
+      }
+    });
+  }
+};
+
+// 僅在顯示行內標籤且寬度實際變動時重算：無標籤／展開／關閉標籤時自動解除觀察，且忽略長詞綴折行造成的高度變化
+const observedMainZoneRef = computed(() => (showInlineTags.value ? mainZoneRef.value : null));
+useSharedResizeObserver(observedMainZoneRef, (entry) => {
+  const width = entry.contentRect.width;
+  if (Math.abs(width - lastObservedWidth) < SUBPIXEL_TOLERANCE) return;
+  lastObservedWidth = width;
+  measureHiddenTags();
+});
+watch(
+  () =>
+    [
+      showInlineTags.value,
+      allDisplayTags.value,
+      relevantSelectedTagsKey.value,
+      relevantExcludedTagsKey.value,
+    ] as const,
+  ([inline], prev) => {
+    if (!inline) {
+      lastObservedWidth = -1;
+      hiddenTagCount.value = 0;
+      return;
+    }
+    // 首次顯示或由隱藏轉顯示時交由 useSharedResizeObserver 的首次回呼量測，避免同步 reflow 重複觸發
+    if (!prev?.[0] && typeof ResizeObserver !== 'undefined') return;
+    measureHiddenTags();
+  },
+  { immediate: true, flush: 'post' },
+);
+
+const hiddenTagsTitle = computed(() => {
+  const count = hiddenTagCount.value;
+  if (count <= 0) return '';
+  const labels = allDisplayTags.value.slice(-count).map((tag) => getModTagLabel(tag));
+  return t('modItem.hiddenTagsTitle', {
+    count,
+    tags: labels.join(t('common.listSeparator')),
+  });
+});
+
+const hasMutexConflict = computed(
+  () => Array.isArray(mutexConflictLabels) && mutexConflictLabels.length > 0,
+);
+const mutexConflictTitle = computed(() => {
+  if (!hasMutexConflict.value) return '';
+  return t('modItem.badge.mutexTitle', {
+    mods: formatMutexConflictList(mutexConflictLabels!),
+  });
+});
+</script>
+
 <template>
   <div
     class="mod-item-container border-b border-border bg-transparent"
@@ -97,15 +424,15 @@
             tabindex="-1"
             class="pxd-mod-tag-chip ml-1 inline-flex h-[calc(var(--pxd-font-micro)+7px)] shrink-0 items-center whitespace-nowrap rounded-sm border px-1.5 text-[length:var(--pxd-font-micro)] leading-none transition-colors select-none cursor-pointer"
             :data-mod-tag="tag"
-            :data-mod-tag-tone="getTagTone(tag)"
+            :data-mod-tag-tone="getModTagTone(tag)"
             :data-active="isTagActive(tag) ? 'true' : undefined"
             :data-excluded="isTagExcluded(tag) ? 'true' : undefined"
-            :title="t('modItem.tagFilterTitle', { tag: getTagLabel(tag) })"
+            :title="t('modItem.tagFilterTitle', { tag: getModTagLabel(tag) })"
             @click.stop="handleTagClick($event, tag)"
             @contextmenu.stop.prevent="handleToggleExcludeTag(tag)"
           >
             <span v-if="isTagExcluded(tag)" class="mr-0.5 leading-none">−</span
-            >{{ getTagLabel(tag) }}
+            >{{ getModTagLabel(tag) }}
           </button>
         </div>
         <!-- 有標籤被裁切時固定顯示 +N（即使一顆都放不下也會出現），點擊展開完整顯示 -->
@@ -135,15 +462,15 @@
             type="button"
             class="pxd-mod-tag-chip inline-flex h-[calc(var(--pxd-font-micro)+7px)] items-center whitespace-nowrap rounded-sm border px-1.5 text-[length:var(--pxd-font-micro)] leading-none transition-colors select-none cursor-pointer"
             :data-mod-tag="tag"
-            :data-mod-tag-tone="getTagTone(tag)"
+            :data-mod-tag-tone="getModTagTone(tag)"
             :data-active="isTagActive(tag) ? 'true' : undefined"
             :data-excluded="isTagExcluded(tag) ? 'true' : undefined"
-            :title="t('modItem.tagFilterTitle', { tag: getTagLabel(tag) })"
+            :title="t('modItem.tagFilterTitle', { tag: getModTagLabel(tag) })"
             @click.stop="handleTagClick($event, tag)"
             @contextmenu.stop.prevent="handleToggleExcludeTag(tag)"
           >
             <span v-if="isTagExcluded(tag)" class="mr-0.5 leading-none">−</span
-            >{{ getTagLabel(tag) }}
+            >{{ getModTagLabel(tag) }}
           </button>
         </div>
       </div>
@@ -277,400 +604,6 @@
     </div>
   </div>
 </template>
-
-<script lang="ts">
-import {
-  computed,
-  defineComponent,
-  nextTick,
-  shallowRef,
-  useTemplateRef,
-  watch,
-  type PropType,
-} from 'vue';
-import type { ModGroup, ModTier } from './types';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Button } from '@/components/ui/button';
-import { ArrowRight } from '@lucide/vue';
-import { Lock, Search } from '@lucide/vue';
-import { t } from '@/utils/i18n';
-import { formatAffixDisplayText } from '@/utils/affix-lexicon';
-import {
-  dispatchModTagClick,
-  formatMatchedModTagsKey,
-  getModTagLabel,
-  getModTagTone,
-  orderDisplayModTags,
-} from '@/utils/mod-tag-catalog';
-import { formatMutexConflictList } from '@/utils/mod-mutex';
-import { isTierLockedByItemLevelMax } from './utils';
-import { useSharedResizeObserver } from './composables/useSharedResizeObserver';
-import { useFilterAffixListContext } from './filter-affix-context';
-
-/** +N 尚未渲染時的預估寬度（px），渲染後改用實際寬度校正 */
-const OVERFLOW_CHIP_ESTIMATED_WIDTH = 26;
-/** 子像素寬度誤差容忍（px） */
-const SUBPIXEL_TOLERANCE = 0.5;
-
-interface HighlightSegment {
-  text: string;
-  highlighted: boolean;
-}
-
-function escapeRegExp(str: string): string {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function compileHighlightRegex(rawQuery: string | undefined): RegExp | null {
-  const query = rawQuery?.trim() ?? '';
-  if (!query) return null;
-  const tokens = query
-    .split(/\s+/)
-    .map((token) => token.trim())
-    .filter(Boolean);
-  if (tokens.length === 0) return null;
-  const pattern = tokens.map(escapeRegExp).join('|');
-  if (!pattern) return null;
-  try {
-    return new RegExp(pattern, 'gi');
-  } catch {
-    return null;
-  }
-}
-
-function splitHighlightSegments(rawText: string, regex: RegExp | null): HighlightSegment[] {
-  const text = formatAffixDisplayText(rawText);
-  if (!text) return [];
-  if (!regex) return [{ text, highlighted: false }];
-
-  const segments: HighlightSegment[] = [];
-  let lastIndex = 0;
-
-  for (const match of text.matchAll(regex)) {
-    if (match[0].length === 0) continue;
-    const matchIndex = match.index ?? 0;
-    if (matchIndex > lastIndex) {
-      segments.push({
-        text: text.slice(lastIndex, matchIndex),
-        highlighted: false,
-      });
-    }
-    segments.push({
-      text: match[0],
-      highlighted: true,
-    });
-    lastIndex = matchIndex + match[0].length;
-  }
-
-  if (lastIndex < text.length) {
-    segments.push({
-      text: text.slice(lastIndex),
-      highlighted: false,
-    });
-  }
-
-  return segments.length > 0 ? segments : [{ text, highlighted: false }];
-}
-
-export default defineComponent({
-  name: 'ModItem',
-  components: {
-    Checkbox,
-    Button,
-    ArrowRight,
-    Lock,
-    Search,
-  },
-  props: {
-    mod: {
-      type: Object as PropType<ModGroup>,
-      required: true,
-    },
-    affinity: {
-      type: String,
-      required: true,
-    },
-    isExpanded: {
-      type: Boolean,
-      default: false,
-    },
-    isSelected: {
-      type: Boolean,
-      default: false,
-    },
-    demoHighlighted: {
-      type: Boolean,
-      default: false,
-    },
-    /** 與目前待套用清單中哪些前後綴互斥（只做提示，不影響勾選與套用） */
-    mutexConflictLabels: {
-      type: Array as PropType<readonly string[]>,
-      default: undefined,
-    },
-  },
-  setup(props) {
-    const affixContext = useFilterAffixListContext();
-    const effectiveSearchQuery = affixContext.searchQuery;
-    const effectiveItemLevelMax = affixContext.itemLevelMax;
-    const effectiveShowModTags = affixContext.showModTags;
-    const highlightRegex = computed(() => compileHighlightRegex(effectiveSearchQuery.value));
-
-    const modNameSegments = computed(() =>
-      splitHighlightSegments(props.mod.displayTemplate || props.mod.key, highlightRegex.value),
-    );
-
-    const tierHighlightSegments = computed(() =>
-      props.isExpanded && props.mod.tiers
-        ? props.mod.tiers.map((tier) =>
-            splitHighlightSegments(tier.displayKey || tier.key, highlightRegex.value),
-          )
-        : [],
-    );
-
-    const hasOfficialId = computed(() => {
-      return Boolean(props.mod.officialId || (props.mod.ids && props.mod.ids.length > 0));
-    });
-
-    const tierHasOfficialId = (tier: ModTier) => {
-      return Boolean(
-        tier.id || tier.officialId || (tier.ids && tier.ids.length > 0) || hasOfficialId.value,
-      );
-    };
-
-    const isTierItemLevelLocked = (tier: ModTier) => {
-      return isTierLockedByItemLevelMax(tier.level, effectiveItemLevelMax.value);
-    };
-
-    const isTierSelectable = (tier: ModTier) => {
-      return tierHasOfficialId(tier) && !isTierItemLevelLocked(tier);
-    };
-
-    const isTierRowSelected = (tier: ModTier, idx: number) => {
-      if (isTierItemLevelLocked(tier)) return false;
-      return affixContext.isTierSelected(idx, props.mod, props.affinity);
-    };
-
-    const getTierSelectTitle = (tier: ModTier) => {
-      if (isTierItemLevelLocked(tier)) {
-        return t('modItem.selectTier.itemLevelTooHigh', {
-          level: tier.level,
-          max: effectiveItemLevelMax.value ?? '',
-        });
-      }
-      return tierHasOfficialId(tier)
-        ? t('modItem.selectTier.title')
-        : t('modItem.select.unsupported');
-    };
-
-    const handleToggleExpand = () => {
-      affixContext.toggleExpand(props.mod.id);
-    };
-
-    const handleToggleSelect = () => {
-      if (!hasOfficialId.value) return;
-      affixContext.toggleSelect(props.mod, props.affinity);
-    };
-
-    const handleToggleTierSelect = (tier: ModTier, idx: number) => {
-      if (!isTierSelectable(tier)) return;
-      affixContext.toggleTierSelect(props.mod, tier, idx, props.affinity);
-    };
-
-    const handleAddFilter = () => {
-      affixContext.addFilter(props.mod, props.affinity);
-    };
-
-    const handleAddTierFilter = (tier: ModTier) => {
-      affixContext.addTierFilter(props.mod, tier, props.affinity);
-    };
-
-    const handleToggleTag = (tag: string) => {
-      affixContext.toggleTag(tag);
-    };
-
-    const handleToggleExcludeTag = (tag: string) => {
-      affixContext.toggleExcludeTag(tag);
-    };
-
-    const resolveTierNumber = (tier: ModTier, idx: number): number => {
-      return affixContext.getTierNumber(tier, idx, props.mod);
-    };
-
-    const allDisplayTags = computed(() => orderDisplayModTags(props.mod.tags));
-    const selectedTagSet = affixContext.selectedTagSet;
-    const excludedTagSet = affixContext.excludedTagSet;
-    const relevantSelectedTagsKey = computed(() =>
-      formatMatchedModTagsKey(allDisplayTags.value, selectedTagSet.value),
-    );
-    const relevantExcludedTagsKey = computed(() =>
-      formatMatchedModTagsKey(allDisplayTags.value, excludedTagSet.value),
-    );
-    const getTagLabel = getModTagLabel;
-    const getTagTone = getModTagTone;
-    const isTagActive = (tag: string) => selectedTagSet.value.has(tag);
-    const isTagExcluded = (tag: string) => excludedTagSet.value.has(tag);
-    const handleTagClick = (event: MouseEvent, tag: string) => {
-      dispatchModTagClick(event, tag, handleToggleTag, handleToggleExcludeTag);
-    };
-
-    // 未展開時同行標籤的 +N 計數：依實際寬度推算放得下幾顆，其餘交由 CSS 換行裁切
-    const showInlineTags = computed(
-      () => effectiveShowModTags.value && !props.isExpanded && allDisplayTags.value.length > 0,
-    );
-    const mainZoneRef = useTemplateRef<HTMLElement>('mainZoneRef');
-    const inlineTagsRef = useTemplateRef<HTMLElement>('inlineTagsRef');
-    const overflowChipRef = useTemplateRef<HTMLElement>('overflowChipRef');
-    const hiddenTagCount = shallowRef(0);
-
-    let lastObservedWidth = -1;
-    let measureToken = 0;
-
-    const measureHiddenTags = () => {
-      const token = ++measureToken;
-      const container = inlineTagsRef.value;
-      const chips = container
-        ? Array.from(container.querySelectorAll<HTMLElement>('[data-mod-tag]'))
-        : [];
-      if (!container || chips.length === 0) {
-        hiddenTagCount.value = 0;
-        return;
-      }
-      const firstChipRect = chips[0].getBoundingClientRect();
-      // 元件仍在 display: none（例如彈窗尚未顯示）時略過，等顯示觸發 ResizeObserver 再算
-      if (firstChipRect.width === 0 && firstChipRect.height === 0) {
-        hiddenTagCount.value = 0;
-        return;
-      }
-
-      const gap = parseFloat(getComputedStyle(chips[0]).marginLeft) || 0;
-      const chipWidths = chips.map((chip) => chip.getBoundingClientRect().width + gap);
-      const overflowChip = overflowChipRef.value;
-      const overflowGap = overflowChip
-        ? parseFloat(getComputedStyle(overflowChip).marginLeft) || gap
-        : gap;
-      const overflowWidth = overflowChip
-        ? overflowChip.getBoundingClientRect().width + overflowGap
-        : OVERFLOW_CHIP_ESTIMATED_WIDTH + overflowGap;
-      // 可用寬度 = 標籤區 + 目前已顯示的 +N（以不含 +N 為基準重新計算，避免放大視窗後卡在舊狀態）
-      const available =
-        container.getBoundingClientRect().width + (overflowChip ? overflowWidth : 0);
-      const total = chipWidths.reduce((sum, w) => sum + w, 0);
-      if (total <= available + SUBPIXEL_TOLERANCE) {
-        hiddenTagCount.value = 0;
-        return;
-      }
-      const limit = available - overflowWidth;
-      let used = 0;
-      let fitCount = 0;
-      for (const width of chipWidths) {
-        if (used + width > limit) break;
-        used += width;
-        fitCount++;
-      }
-      const nextHidden = chips.length - fitCount;
-      hiddenTagCount.value = nextHidden;
-
-      // 單次校正：+N 渲染後對齊實際被 CSS 換行裁切的顆數，避免誤差且絕不遞迴
-      if (nextHidden > 0) {
-        void nextTick(() => {
-          if (token !== measureToken) return;
-          const el = inlineTagsRef.value;
-          if (!el) return;
-          const box = el.getBoundingClientRect();
-          if (box.height === 0) return;
-          const currentChips = Array.from(el.querySelectorAll<HTMLElement>('[data-mod-tag]'));
-          const clipped = currentChips.filter(
-            (chip) => chip.getBoundingClientRect().top >= box.bottom - 1,
-          ).length;
-          if (clipped > 0) {
-            hiddenTagCount.value = clipped;
-          }
-        });
-      }
-    };
-
-    // 僅在顯示行內標籤且寬度實際變動時重算：無標籤／展開／關閉標籤時自動解除觀察，且忽略長詞綴折行造成的高度變化
-    const observedMainZoneRef = computed(() => (showInlineTags.value ? mainZoneRef.value : null));
-    useSharedResizeObserver(observedMainZoneRef, (entry) => {
-      const width = entry.contentRect.width;
-      if (Math.abs(width - lastObservedWidth) < SUBPIXEL_TOLERANCE) return;
-      lastObservedWidth = width;
-      measureHiddenTags();
-    });
-    watch(
-      () =>
-        [
-          showInlineTags.value,
-          allDisplayTags.value,
-          relevantSelectedTagsKey.value,
-          relevantExcludedTagsKey.value,
-        ] as const,
-      ([inline], prev) => {
-        if (!inline) {
-          lastObservedWidth = -1;
-          hiddenTagCount.value = 0;
-          return;
-        }
-        // 首次顯示或由隱藏轉顯示時交由 useSharedResizeObserver 的首次回呼量測，避免同步 reflow 重複觸發
-        if (!prev?.[0] && typeof ResizeObserver !== 'undefined') return;
-        measureHiddenTags();
-      },
-      { immediate: true, flush: 'post' },
-    );
-
-    const hiddenTagsTitle = computed(() => {
-      const count = hiddenTagCount.value;
-      if (count <= 0) return '';
-      const labels = allDisplayTags.value.slice(-count).map((tag) => getModTagLabel(tag));
-      return t('modItem.hiddenTagsTitle', {
-        count,
-        tags: labels.join(t('common.listSeparator')),
-      });
-    });
-
-    const hasMutexConflict = computed(
-      () => Array.isArray(props.mutexConflictLabels) && props.mutexConflictLabels.length > 0,
-    );
-    const mutexConflictTitle = computed(() => {
-      if (!hasMutexConflict.value) return '';
-      return t('modItem.badge.mutexTitle', {
-        mods: formatMutexConflictList(props.mutexConflictLabels!),
-      });
-    });
-
-    return {
-      t,
-      modNameSegments,
-      tierHighlightSegments,
-      hasOfficialId,
-      tierHasOfficialId,
-      isTierItemLevelLocked,
-      isTierSelectable,
-      isTierRowSelected,
-      getTierSelectTitle,
-      handleToggleExpand,
-      handleToggleSelect,
-      handleToggleTierSelect,
-      handleAddFilter,
-      handleAddTierFilter,
-      handleToggleExcludeTag,
-      resolveTierNumber,
-      allDisplayTags,
-      getTagLabel,
-      getTagTone,
-      isTagActive,
-      isTagExcluded,
-      handleTagClick,
-      effectiveShowModTags,
-      showInlineTags,
-      hiddenTagCount,
-      hiddenTagsTitle,
-      hasMutexConflict,
-      mutexConflictTitle,
-    };
-  },
-});
-</script>
 
 <style scoped>
 :deep(.mod-search-highlight) {

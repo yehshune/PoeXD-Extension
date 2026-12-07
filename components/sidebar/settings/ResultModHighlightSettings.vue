@@ -1,3 +1,108 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
+import { ChevronDown, Eye, EyeOff } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
+import SettingsRow from './SettingsRow.vue';
+import { matchesSettingsQuery, useSettingsSearchQuery } from './settings-search';
+import {
+  RESULT_MOD_HIGHLIGHT_COLOR_OPTIONS,
+  RESULT_MOD_HIGHLIGHT_STYLE_OPTIONS,
+} from './settings-ui-metadata';
+import { usePageGuide } from '../page-guide/usePageGuide';
+import { t } from '@/utils/i18n';
+import type {
+  ResultModHighlightColor,
+  ResultModHighlightStyle,
+} from '@/utils/preferences-contract';
+import {
+  RESULT_MOD_HIGHLIGHT_PALETTES,
+  getResultModHighlightPreviewStyle,
+} from '@/utils/result-mod-highlight';
+
+const { highlightStyle, highlightColor } = defineProps<{
+  highlightStyle: ResultModHighlightStyle;
+  highlightColor: ResultModHighlightColor;
+}>();
+
+const emit = defineEmits<{
+  'update:highlightStyle': [value: ResultModHighlightStyle];
+  'update:highlightColor': [value: ResultModHighlightColor];
+}>();
+
+const expanded = shallowRef(false);
+const searchCollapsed = shallowRef(false);
+const { query, isSearching, sectionTitleMatches } = useSettingsSearchQuery();
+
+watch(query, () => {
+  searchCollapsed.value = false;
+});
+
+const previewHighlightStyle = computed(() =>
+  getResultModHighlightPreviewStyle(highlightStyle, highlightColor),
+);
+
+const activeStyleLabel = computed(
+  () => RESULT_MOD_HIGHLIGHT_STYLE_OPTIONS.find((opt) => opt.value === highlightStyle)?.label ?? '',
+);
+
+const activeColorLabel = computed(
+  () => RESULT_MOD_HIGHLIGHT_COLOR_OPTIONS.find((opt) => opt.value === highlightColor)?.label ?? '',
+);
+
+const activeColorSwatch = computed(() => RESULT_MOD_HIGHLIGHT_PALETTES[highlightColor].swatch);
+
+const searchKeywords = computed(() => [
+  t('settings.resultModHighlight.label'),
+  t('settings.resultModHighlight.appearance.toggle'),
+  t('settings.resultModHighlight.style.label'),
+  t('settings.resultModHighlight.color.label'),
+  ...RESULT_MOD_HIGHLIGHT_STYLE_OPTIONS.map((opt) => opt.label),
+  ...RESULT_MOD_HIGHLIGHT_COLOR_OPTIONS.map((opt) => opt.label),
+]);
+
+const matchesSearch = computed(() => {
+  if (!isSearching.value) return false;
+  return sectionTitleMatches.value || matchesSettingsQuery(query.value, searchKeywords.value);
+});
+
+const isExpanded = computed(() =>
+  isSearching.value ? matchesSearch.value && !searchCollapsed.value : expanded.value,
+);
+
+const guide = usePageGuide();
+const isPagePreviewOpen = computed(
+  () => guide.state.mode === 'preview' && guide.state.demoFocus === 'mods',
+);
+
+const toggleExpanded = () => {
+  if (isSearching.value && matchesSearch.value) {
+    searchCollapsed.value = !searchCollapsed.value;
+  } else {
+    expanded.value = !expanded.value;
+  }
+  if (!isExpanded.value && isPagePreviewOpen.value) {
+    guide.closeResultPreview();
+  }
+};
+
+const togglePagePreview = () => {
+  if (isPagePreviewOpen.value) guide.closeResultPreview();
+  else guide.openResultPreview('mods');
+};
+
+onBeforeUnmount(() => {
+  guide.closeResultPreview();
+});
+
+const handleStyleChange = (value: ResultModHighlightStyle) => {
+  emit('update:highlightStyle', value);
+};
+
+const handleColorChange = (value: ResultModHighlightColor) => {
+  emit('update:highlightColor', value);
+};
+</script>
+
 <template>
   <div
     v-show="!isSearching || matchesSearch"
@@ -140,114 +245,3 @@
     </div>
   </div>
 </template>
-
-<script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { ChevronDown, Eye, EyeOff } from '@lucide/vue';
-import { Button } from '@/components/ui/button';
-import SettingsRow from './SettingsRow.vue';
-import { matchesSettingsQuery, useSettingsSearchQuery } from './settings-search';
-import {
-  RESULT_MOD_HIGHLIGHT_COLOR_OPTIONS,
-  RESULT_MOD_HIGHLIGHT_STYLE_OPTIONS,
-} from './settings-ui-metadata';
-import { usePageGuide } from '../page-guide/usePageGuide';
-import { t } from '@/utils/i18n';
-import type {
-  ResultModHighlightColor,
-  ResultModHighlightStyle,
-} from '@/utils/preferences-contract';
-import {
-  RESULT_MOD_HIGHLIGHT_PALETTES,
-  getResultModHighlightPreviewStyle,
-} from '@/utils/result-mod-highlight';
-
-const props = defineProps<{
-  highlightStyle: ResultModHighlightStyle;
-  highlightColor: ResultModHighlightColor;
-}>();
-
-const emit = defineEmits<{
-  'update:highlightStyle': [value: ResultModHighlightStyle];
-  'update:highlightColor': [value: ResultModHighlightColor];
-}>();
-
-const expanded = ref(false);
-const searchCollapsed = ref(false);
-const { query, isSearching, sectionTitleMatches } = useSettingsSearchQuery();
-
-watch(query, () => {
-  searchCollapsed.value = false;
-});
-
-const previewHighlightStyle = computed(() =>
-  getResultModHighlightPreviewStyle(props.highlightStyle, props.highlightColor),
-);
-
-const activeStyleLabel = computed(
-  () =>
-    RESULT_MOD_HIGHLIGHT_STYLE_OPTIONS.find((opt) => opt.value === props.highlightStyle)?.label ??
-    '',
-);
-
-const activeColorLabel = computed(
-  () =>
-    RESULT_MOD_HIGHLIGHT_COLOR_OPTIONS.find((opt) => opt.value === props.highlightColor)?.label ??
-    '',
-);
-
-const activeColorSwatch = computed(
-  () => RESULT_MOD_HIGHLIGHT_PALETTES[props.highlightColor].swatch,
-);
-
-const searchKeywords = computed(() => [
-  t('settings.resultModHighlight.label'),
-  t('settings.resultModHighlight.appearance.toggle'),
-  t('settings.resultModHighlight.style.label'),
-  t('settings.resultModHighlight.color.label'),
-  ...RESULT_MOD_HIGHLIGHT_STYLE_OPTIONS.map((opt) => opt.label),
-  ...RESULT_MOD_HIGHLIGHT_COLOR_OPTIONS.map((opt) => opt.label),
-]);
-
-const matchesSearch = computed(() => {
-  if (!isSearching.value) return false;
-  return sectionTitleMatches.value || matchesSettingsQuery(query.value, searchKeywords.value);
-});
-
-const isExpanded = computed(() =>
-  isSearching.value ? matchesSearch.value && !searchCollapsed.value : expanded.value,
-);
-
-const guide = usePageGuide();
-const isPagePreviewOpen = computed(
-  () => guide.state.mode === 'preview' && guide.state.demoFocus === 'mods',
-);
-
-const toggleExpanded = () => {
-  if (isSearching.value && matchesSearch.value) {
-    searchCollapsed.value = !searchCollapsed.value;
-  } else {
-    expanded.value = !expanded.value;
-  }
-  if (!isExpanded.value && isPagePreviewOpen.value) {
-    guide.closeResultPreview();
-  }
-};
-
-const togglePagePreview = () => {
-  if (isPagePreviewOpen.value) guide.closeResultPreview();
-  else guide.openResultPreview('mods');
-};
-
-onBeforeUnmount(() => {
-  guide.closeResultPreview();
-});
-
-const handleStyleChange = (value: ResultModHighlightStyle) => {
-  emit('update:highlightStyle', value);
-};
-
-const handleColorChange = (value: ResultModHighlightColor) => {
-  emit('update:highlightColor', value);
-};
-</script>

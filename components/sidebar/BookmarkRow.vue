@@ -1,3 +1,107 @@
+<script setup lang="ts">
+import { computed, shallowRef } from 'vue';
+import { IDLE_ROW_CLASS, SELECTED_ROW_CLASS } from './row-state-classes';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu';
+import {
+  ExternalLink,
+  ArrowRight,
+  Eye,
+  MoreVertical,
+  Image,
+  ImageOff,
+  Radio,
+  RefreshCw,
+  Pencil,
+  FolderInput,
+  Trash2,
+} from '@lucide/vue';
+import { BOOKMARK_NAME_MAX_LENGTH } from '@/utils/bookmark-collection-schema';
+import {
+  getTradeSearchLeagueLabel,
+  isLegacyTradeSearchUrl,
+  isSameTradeSearchPageUrl,
+} from '@/utils/trade-search-identity';
+import { t } from '@/utils/i18n';
+import { runIfNotComposing } from '@/utils/ime';
+import FolderIcon from './FolderIcon.vue';
+import type { Bookmark } from './bookmark-types';
+import {
+  getFlattenedFolderTree,
+  getFolderItemIndentLevel,
+  useBookmarkPaneContext,
+  vFocus,
+  type FlattenedFolderTarget,
+} from './bookmark-tree';
+
+const EMPTY_COVER_IMAGES: readonly string[] = Object.freeze([]);
+const EMPTY_MOVE_TARGETS: readonly FlattenedFolderTarget[] = Object.freeze([]);
+
+/**
+ * 單一書籤列。
+ *
+ * 效能邊界：每列只依賴自身的 `bookmark` 物件與「是否編輯中／選單開啟」等布林 computed，
+ * 其他書籤或全域狀態（如拖曳開始）變動時不會重繪未啟用的列；操作列與下拉選單延遲至首次互動才掛載。
+ */
+const { bookmark: bm } = defineProps<{
+  bookmark: Bookmark;
+}>();
+
+const { tree, editing, menus, actions, preview } = useBookmarkPaneContext('BookmarkRow');
+
+const isEditing = computed(() => editing.editingBookmarkId.value === bm.id);
+const isMenuOpen = computed(() => menus.activeBookmarkMenuId.value === bm.id);
+const isLegacyUrl = computed(() => isLegacyTradeSearchUrl(bm.url));
+const isCurrentBookmark = computed(() => {
+  const currentUrl = tree.currentPageUrl.value;
+  return currentUrl ? isSameTradeSearchPageUrl(currentUrl, bm.url) : false;
+});
+const pinnedLeagueLabel = computed(() => {
+  if (!bm.leaguePinned) return '';
+  return getTradeSearchLeagueLabel(bm.canonicalUrl ?? bm.url) ?? '';
+});
+const isPreviewActive = computed(() => preview.activeBookmarkId.value === bm.id);
+const actionsActivated = shallowRef(false);
+
+// 短路順序刻意讓尚未互動的列不追蹤 isDragging，拖曳開始時不會連帶重繪全部書籤列。
+const showActions = computed(
+  () => (actionsActivated.value || isMenuOpen.value) && !isEditing.value && !tree.isDragging.value,
+);
+
+const coverImageCandidates = computed<readonly string[]>(() => {
+  if (!isMenuOpen.value || !menus.isCoverSubMenu.value) return EMPTY_COVER_IMAGES;
+  return actions.getResultImagesForBookmark(bm);
+});
+
+const moveTargetFolders = computed(() =>
+  isMenuOpen.value ? getFlattenedFolderTree(tree.groups.value) : EMPTY_MOVE_TARGETS,
+);
+
+const activateActions = () => {
+  actionsActivated.value = true;
+};
+
+const handlePrimaryClick = (event: Event) => {
+  actions.handleBookmarkPrimaryClick(bm, event);
+};
+
+const handleRenameEnter = (event: KeyboardEvent) =>
+  runIfNotComposing(event, () => void editing.saveRenameBookmark(), { prevent: true });
+
+const handleRenameEscape = (event: KeyboardEvent) =>
+  runIfNotComposing(event, editing.cancelRenameBookmark, { stop: true, prevent: true });
+</script>
+
 <template>
   <div
     class="bookmark-row-item group relative flex items-center justify-between py-[var(--pxd-bookmark-row-padding-y)] px-[var(--pxd-space-lg)] gap-[var(--pxd-space-lg)] border-0 border-b border-border cursor-grab active:cursor-grabbing last:border-b-0 transition-colors"
@@ -279,180 +383,6 @@
     </div>
   </div>
 </template>
-
-<script lang="ts">
-import { defineComponent, computed, shallowRef, type PropType } from 'vue';
-import { IDLE_ROW_CLASS, SELECTED_ROW_CLASS } from './row-state-classes';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuSubContent,
-  DropdownMenuSeparator,
-} from '@/components/ui/dropdown-menu';
-import {
-  ExternalLink,
-  ArrowRight,
-  Eye,
-  MoreVertical,
-  Image,
-  ImageOff,
-  Radio,
-  RefreshCw,
-  Pencil,
-  FolderInput,
-  Trash2,
-} from '@lucide/vue';
-import { BOOKMARK_NAME_MAX_LENGTH } from '@/utils/bookmark-collection-schema';
-import {
-  getTradeSearchLeagueLabel,
-  isLegacyTradeSearchUrl,
-  isSameTradeSearchPageUrl,
-} from '@/utils/trade-search-identity';
-import { t } from '@/utils/i18n';
-import { runIfNotComposing } from '@/utils/ime';
-import FolderIcon from './FolderIcon.vue';
-import type { Bookmark } from './bookmark-types';
-import {
-  getFlattenedFolderTree,
-  getFolderItemIndentLevel,
-  useBookmarkPaneContext,
-  type FlattenedFolderTarget,
-} from './bookmark-tree';
-
-const EMPTY_COVER_IMAGES: readonly string[] = Object.freeze([]);
-const EMPTY_MOVE_TARGETS: readonly FlattenedFolderTarget[] = Object.freeze([]);
-
-/**
- * 單一書籤列。
- *
- * 效能邊界：每列只依賴自身的 `bookmark` 物件與「是否編輯中／選單開啟」等布林 computed，
- * 其他書籤或全域狀態（如拖曳開始）變動時不會重繪未啟用的列；操作列與下拉選單延遲至首次互動才掛載。
- */
-export default defineComponent({
-  name: 'BookmarkRow',
-  components: {
-    Button,
-    Input,
-    DropdownMenu,
-    DropdownMenuTrigger,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSub,
-    DropdownMenuSubTrigger,
-    DropdownMenuSubContent,
-    DropdownMenuSeparator,
-    FolderIcon,
-    ExternalLink,
-    ArrowRight,
-    Eye,
-    MoreVertical,
-    Image,
-    ImageOff,
-    Radio,
-    RefreshCw,
-    Pencil,
-    FolderInput,
-    Trash2,
-  },
-  directives: {
-    focus: {
-      mounted(el: HTMLElement) {
-        const input = (
-          el instanceof HTMLInputElement ? el : el.querySelector('input')
-        ) as HTMLInputElement | null;
-        input?.focus();
-        input?.select();
-      },
-    },
-  },
-  props: {
-    bookmark: {
-      type: Object as PropType<Bookmark>,
-      required: true,
-    },
-  },
-  setup(props) {
-    const { tree, editing, menus, actions, preview } = useBookmarkPaneContext('BookmarkRow');
-
-    const bm = computed(() => props.bookmark);
-    const isEditing = computed(() => editing.editingBookmarkId.value === props.bookmark.id);
-    const isMenuOpen = computed(() => menus.activeBookmarkMenuId.value === props.bookmark.id);
-    const isLegacyUrl = computed(() => isLegacyTradeSearchUrl(props.bookmark.url));
-    const isCurrentBookmark = computed(() => {
-      const currentUrl = tree.currentPageUrl.value;
-      return currentUrl ? isSameTradeSearchPageUrl(currentUrl, props.bookmark.url) : false;
-    });
-    const pinnedLeagueLabel = computed(() => {
-      if (!props.bookmark.leaguePinned) return '';
-      return getTradeSearchLeagueLabel(props.bookmark.canonicalUrl ?? props.bookmark.url) ?? '';
-    });
-    const isPreviewActive = computed(() => preview.activeBookmarkId.value === props.bookmark.id);
-    const actionsActivated = shallowRef(false);
-
-    // 短路順序刻意讓尚未互動的列不追蹤 isDragging，拖曳開始時不會連帶重繪全部書籤列。
-    const showActions = computed(
-      () =>
-        (actionsActivated.value || isMenuOpen.value) && !isEditing.value && !tree.isDragging.value,
-    );
-
-    const coverImageCandidates = computed<readonly string[]>(() => {
-      if (!isMenuOpen.value || !menus.isCoverSubMenu.value) return EMPTY_COVER_IMAGES;
-      return actions.getResultImagesForBookmark(props.bookmark);
-    });
-
-    const moveTargetFolders = computed(() =>
-      isMenuOpen.value ? getFlattenedFolderTree(tree.groups.value) : EMPTY_MOVE_TARGETS,
-    );
-
-    const activateActions = () => {
-      actionsActivated.value = true;
-    };
-
-    const handlePrimaryClick = (event: Event) => {
-      actions.handleBookmarkPrimaryClick(props.bookmark, event);
-    };
-
-    const handleRenameEnter = (event: KeyboardEvent) =>
-      runIfNotComposing(event, () => void editing.saveRenameBookmark(), { prevent: true });
-
-    const handleRenameEscape = (event: KeyboardEvent) =>
-      runIfNotComposing(event, editing.cancelRenameBookmark, { stop: true, prevent: true });
-
-    return {
-      SELECTED_ROW_CLASS,
-      IDLE_ROW_CLASS,
-      t,
-      tree,
-      editing,
-      menus,
-      actions,
-      preview,
-      handleRenameEnter,
-      handleRenameEscape,
-      bm,
-      isEditing,
-      isMenuOpen,
-      isLegacyUrl,
-      isCurrentBookmark,
-      pinnedLeagueLabel,
-      isPreviewActive,
-      showActions,
-      coverImageCandidates,
-      moveTargetFolders,
-      activateActions,
-      handlePrimaryClick,
-      getFolderItemIndentLevel,
-      BOOKMARK_NAME_MAX_LENGTH,
-    };
-  },
-});
-</script>
 
 <style scoped>
 .bookmark-row-item {

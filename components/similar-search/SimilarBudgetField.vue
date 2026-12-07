@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, shallowRef, watch, type PropType } from 'vue';
+import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -26,28 +26,32 @@ import {
 } from './draft-rows';
 
 /** 找相似草稿的價格預算：金額（留空為不限）＋官方直購價篩選的通貨選項 */
-const props = defineProps({
-  budget: { type: Object as PropType<SimilarBudget | undefined>, default: undefined },
-  version: { type: String as PropType<PoeVersion>, default: 'poe1' },
-  disabled: { type: Boolean, default: false },
-});
+const {
+  budget,
+  version = 'poe1',
+  disabled = false,
+} = defineProps<{
+  budget?: SimilarBudget;
+  version?: PoeVersion;
+  disabled?: boolean;
+}>();
 
 const emit = defineEmits<{ update: [budget: SimilarBudget | undefined] }>();
 
-const currencies = computed(() => SIMILAR_BUDGET_CURRENCIES[props.version]);
+const currencies = computed(() => SIMILAR_BUDGET_CURRENCIES[version]);
 
 /** 還沒填金額時也記住使用者選的通貨，填金額後一起送出 */
-const currency = shallowRef<SimilarBudgetCurrency>(props.budget?.currency ?? 'equivalent');
-const amountDraft = shallowRef<string>(formatOptionalNumber(props.budget?.max));
+const currency = shallowRef<SimilarBudgetCurrency>(budget?.currency ?? 'equivalent');
+const amountDraft = shallowRef<string>(formatOptionalNumber(budget?.max));
 
 watch(
-  () => props.budget?.currency,
+  () => budget?.currency,
   (next) => {
     if (next) currency.value = next;
   },
 );
 watch(
-  () => props.budget?.max,
+  () => budget?.max,
   (max) => {
     amountDraft.value = formatOptionalNumber(max);
   },
@@ -59,7 +63,7 @@ watch(currencies, (list) => {
 const currencyLabel = (value: SimilarBudgetCurrency): string =>
   t(
     (value === 'equivalent'
-      ? `similarSearch.budgetCurrency.equivalent.${props.version}`
+      ? `similarSearch.budgetCurrency.equivalent.${version}`
       : `similarSearch.budgetCurrency.${value}`) as I18nKey,
   );
 
@@ -83,16 +87,16 @@ function commitAmount(event: Event): void {
   const parsed = input ? parseDraftNumberInput(event) : parseDraftNumberText(amountDraft.value);
   if (parsed === 'incomplete' && event.type !== 'blur') return;
   if (parsed === 'invalid' || parsed === 'incomplete') {
-    syncAmountDraft(formatOptionalNumber(props.budget?.max), input);
+    syncAmountDraft(formatOptionalNumber(budget?.max), input);
     return;
   }
   if (parsed === undefined || parsed <= 0) {
-    if (props.budget) emit('update', undefined);
+    if (budget) emit('update', undefined);
     syncAmountDraft('', input);
     return;
   }
   syncAmountDraft(String(parsed), input);
-  if (props.budget?.max !== parsed || props.budget?.currency !== currency.value) {
+  if (budget?.max !== parsed || budget?.currency !== currency.value) {
     emit('update', { max: parsed, currency: currency.value });
   }
 }
@@ -102,7 +106,7 @@ function selectCurrency(value: unknown): void {
   const next = currencies.value.find((candidate) => candidate === value);
   if (!next) return;
   currency.value = next;
-  if (props.budget) emit('update', { max: props.budget.max, currency: next });
+  if (budget) emit('update', { max: budget.max, currency: next });
 }
 
 const isOpen = shallowRef(false);

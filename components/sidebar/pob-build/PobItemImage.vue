@@ -6,10 +6,16 @@
  *
  * 路徑規則之外仍可能遇到單張圖，所以載入後依實際長寬比確認：寬度不到兩格就改成直接顯示整張圖。
  */
-import { computed, ref, watch } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { SPRITE_FRAMES } from '@/utils/pob-item-art';
 
-const props = defineProps<{
+const {
+  src,
+  layers,
+  width = 1,
+  height = 1,
+  foulborn = false,
+} = defineProps<{
   src: string;
   layers?: readonly number[];
   /** 背包格數，決定疊加後的長寬比；省略時為正方形 */
@@ -19,17 +25,17 @@ const props = defineProps<{
   foulborn?: boolean;
 }>();
 
-const singleImage = ref(false);
+const singleImage = shallowRef(false);
 watch(
-  () => props.src,
+  () => src,
   () => {
     singleImage.value = false;
   },
 );
 
-const cellRatio = computed(() => (props.width ?? 1) / (props.height ?? 1));
-const aspectRatio = computed(() => `${props.width ?? 1} / ${props.height ?? 1}`);
-const showSprite = computed(() => Boolean(props.layers?.length) && !singleImage.value);
+const cellRatio = computed(() => width / height);
+const aspectRatio = computed(() => `${width} / ${height}`);
+const showSprite = computed(() => Boolean(layers?.length) && !singleImage.value);
 
 const layerStyle = (frame: number) => ({
   width: `${SPRITE_FRAMES * 100}%`,
@@ -59,6 +65,7 @@ const checkSprite = (event: Event) => {
         alt=""
         loading="lazy"
         referrerpolicy="no-referrer"
+        class="pxd-item-sprite__img"
         :data-sprite-frame="frame"
         :style="layerStyle(frame)"
         @load="index === 0 && checkSprite($event)"
@@ -94,7 +101,7 @@ const checkSprite = (event: Event) => {
   overflow: hidden;
 }
 
-.pxd-item-sprite__layer > img {
+.pxd-item-sprite__img {
   position: absolute;
   top: 0;
   height: 100%;

@@ -7,14 +7,10 @@ export interface ToastHostProps {
   visible?: boolean;
 }
 
-const props = withDefaults(defineProps<ToastHostProps>(), {
-  message: '',
-  tone: 'default',
-  visible: false,
-});
+const { message = '', tone = 'default', visible = false } = defineProps<ToastHostProps>();
 
 const toneClass = computed(() => {
-  switch (props.tone) {
+  switch (tone) {
     case 'success':
       return 'border-primary bg-popover text-popover-foreground';
     case 'error':

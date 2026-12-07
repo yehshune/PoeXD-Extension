@@ -1,4 +1,4 @@
-import { computed, readonly, ref, type ComputedRef, type Ref } from 'vue';
+import { computed, readonly, shallowRef, type ComputedRef, type Ref } from 'vue';
 import { t, formatMessage } from '@/utils/i18n';
 import { createVersionedStorageKeys } from '@/utils/storage-contracts';
 import { readBookmarkTargetContext, resolveBookmarkUrl } from '@/utils/bookmark-target';
@@ -68,21 +68,19 @@ export function createBookmarkWorkspace(
   options: BookmarkWorkspaceOptions,
 ) {
   const { version, model } = options;
-  const isDragging = options.isDragging ?? ref(false);
-  const isDraggingBookmark = options.isDraggingBookmark ?? ref(false);
+  const isDragging = options.isDragging ?? shallowRef(false);
+  const isDraggingBookmark = options.isDraggingBookmark ?? shallowRef(false);
   const keys = createVersionedStorageKeys(version);
 
-  const isLoading = ref(true);
+  const isLoading = shallowRef(true);
   const groups = computed(() => model.state.value.groups);
   const bookmarks = computed(() => model.state.value.bookmarks);
 
   // ── 偏好（由 Pane 訂閱 Preference 後寫入）─────────────────────
-  const addBookmarkBtnPosition = ref<BookmarkButtonPosition>(
-    DEFAULT_PREFERENCES.addBookmarkBtnPosition,
-  );
-  const bookmarkClickAction = ref<SearchEntryClickAction>(DEFAULT_PREFERENCES.bookmarkClickAction);
-  const sidebarPosition = ref<'left' | 'right'>('left');
-  const liveSearchEnabled = ref<boolean>(DEFAULT_PREFERENCES.sidebarModuleLiveSearch);
+  const addBookmarkBtnPosition = shallowRef(DEFAULT_PREFERENCES.addBookmarkBtnPosition);
+  const bookmarkClickAction = shallowRef(DEFAULT_PREFERENCES.bookmarkClickAction);
+  const sidebarPosition = shallowRef<'left' | 'right'>('left');
+  const liveSearchEnabled = shallowRef(DEFAULT_PREFERENCES.sidebarModuleLiveSearch);
   const setPreferences = (next: BookmarkWorkspacePreferences) => {
     if (next.addBookmarkBtnPosition !== undefined)
       addBookmarkBtnPosition.value = next.addBookmarkBtnPosition;
@@ -141,7 +139,7 @@ export function createBookmarkWorkspace(
   });
 
   // 拖曳中暫時自動展開的資料夾集合 (零 storage 寫入)
-  const transientExpandedFolderIds = ref<Set<string>>(new Set());
+  const transientExpandedFolderIds = shallowRef<Set<string>>(new Set());
   const isGroupCollapsed = (groupId: string): boolean => {
     if (transientExpandedFolderIds.value.has(groupId)) return false;
     return collapse.isGroupCollapsed(groupId);
@@ -192,7 +190,7 @@ export function createBookmarkWorkspace(
     formatFolderPath(groups.value as BookmarkGroup[], folderId);
 
   // ── 目前頁面 ───────────────────────────────────────────────────
-  const currentPageUrl = ref(host.navigation.readLocation().url);
+  const currentPageUrl = shallowRef(host.navigation.readLocation().url);
   const syncCurrentPageRoute = () => {
     currentPageUrl.value = host.navigation.readLocation().url || '';
     model.refreshTargetContext();
@@ -222,7 +220,7 @@ export function createBookmarkWorkspace(
     toggleBookmarkPreview(bm, rowAnchorFromEvent(event, '.bookmark-row-item'));
   };
 
-  const isOverwritingPreview = ref(false);
+  const isOverwritingPreview = shallowRef(false);
   const canOpenPreviewSearch = computed(() =>
     Boolean(previewBookmark.value && !isLegacyTradeSearchUrl(previewBookmark.value.url)),
   );

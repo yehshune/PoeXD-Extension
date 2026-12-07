@@ -22,18 +22,17 @@ import {
   type FolderLucideIconKey,
 } from '@/utils/folder-icons';
 
-const props = withDefaults(
-  defineProps<{
-    icon?: string;
-    color?: string;
-    open?: boolean;
-    size?: 'sm' | 'md' | 'lg';
-  }>(),
-  {
-    open: false,
-    size: 'sm',
-  },
-);
+const {
+  icon,
+  color,
+  open = false,
+  size = 'sm',
+} = defineProps<{
+  icon?: string;
+  color?: string;
+  open?: boolean;
+  size?: 'sm' | 'md' | 'lg';
+}>();
 
 const LUCIDE_COMPONENTS: Record<FolderLucideIconKey, Component> = {
   star: Star,
@@ -50,17 +49,17 @@ const LUCIDE_COMPONENTS: Record<FolderLucideIconKey, Component> = {
   heart: Heart,
 };
 
-const resolved = computed(() => resolveFolderIcon(props.icon));
-const colorSpec = computed(() => getFolderColorSpec(props.color));
+const resolved = computed(() => resolveFolderIcon(icon));
+const colorSpec = computed(() => getFolderColorSpec(color));
 
 const colorClass = computed(() => colorSpec.value?.textClass ?? 'text-muted-foreground');
 const slotClass = computed(() =>
-  props.size === 'lg'
+  size === 'lg'
     ? 'inline-flex size-[var(--control-height-default,32px)] shrink-0 items-center justify-center'
     : 'inline-flex h-[var(--pxd-folder-icon-slot-height,24px)] w-[var(--pxd-folder-icon-slot-width,32px)] shrink-0 items-center justify-center',
 );
 const iconSizeClass = computed(() =>
-  props.size === 'lg'
+  size === 'lg'
     ? 'size-[var(--pxd-folder-icon-slot-height,24px)] shrink-0'
     : 'size-[var(--control-icon-lg,20px)] shrink-0',
 );
@@ -69,7 +68,7 @@ const wideImageClass = computed(
     'h-[var(--pxd-folder-icon-slot-height,24px)] w-[var(--pxd-folder-icon-slot-width,32px)] shrink-0 rounded-xs border border-border/60 object-cover',
 );
 const squareImageClass = computed(() =>
-  props.size === 'lg'
+  size === 'lg'
     ? 'size-[var(--control-height-default,32px)] shrink-0 object-contain'
     : 'size-[var(--pxd-folder-icon-slot-height,24px)] shrink-0 object-contain',
 );

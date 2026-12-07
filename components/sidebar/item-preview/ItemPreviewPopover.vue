@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, type PropType } from 'vue';
+import { computed } from 'vue';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 import { isNestedMenuInteraction } from '../stat-domain/nested-menu-guard';
@@ -11,23 +11,26 @@ import { PREVIEW_POPOVER_CLASS, type PreviewAnchor } from './preview-classes';
  */
 defineOptions({ inheritAttrs: false });
 
-const props = defineProps({
-  open: { type: Boolean, default: false },
-  side: {
-    type: String as PropType<'left' | 'right' | 'top' | 'bottom'>,
-    default: 'right',
-  },
+const {
+  open = false,
+  side = 'right',
+  reference = null,
+  ready = true,
+  pinned = false,
+} = defineProps<{
+  open?: boolean;
+  side?: 'left' | 'right' | 'top' | 'bottom';
   /** 定位用的元素，或只提供位置的虛擬錨點（例如「裝備欄的寬度、某一格的高度」） */
-  reference: { type: Object as PropType<PreviewAnchor | null>, default: null },
+  reference?: PreviewAnchor | null;
   /** 內容還沒準備好時不渲染 PopoverContent */
-  ready: { type: Boolean, default: true },
+  ready?: boolean;
   /** 是否為已點擊固定的狀態（用於區分 hover 暫時預覽與固定編輯） */
-  pinned: { type: Boolean, default: false },
-});
+  pinned?: boolean;
+}>();
 
 const emit = defineEmits<{ 'update:open': [value: boolean] }>();
 
-const anchorReference = computed(() => props.reference ?? undefined);
+const anchorReference = computed(() => reference ?? undefined);
 
 /**
  * 點擊錨點那一列交給列表自己的切換邏輯（否則外部點擊先關閉、接著的 click 又打開）；
@@ -35,7 +38,6 @@ const anchorReference = computed(() => props.reference ?? undefined);
  */
 function handleInteractOutside(event: CustomEvent<{ originalEvent?: Event }>): void {
   const path = event.detail?.originalEvent?.composedPath?.() ?? [];
-  const reference = props.reference;
   const anchorElement = reference instanceof Element ? reference : reference?.contextElement;
   if (anchorElement && path.includes(anchorElement)) {
     event.preventDefault();

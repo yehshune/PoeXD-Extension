@@ -1,3 +1,83 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import { AlertTriangle, X } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
+import type { ModGroup, SelectedModInfo } from './types';
+import { formatAffixDisplayText } from '@/utils/affix-lexicon';
+import { formatMutexConflictList } from '@/utils/mod-mutex';
+import { t, getActiveUiLocale } from '@/utils/i18n';
+
+export interface SelectedModGroup {
+  label: string;
+  items: Array<[string, SelectedModInfo]>;
+}
+
+const props = defineProps<{
+  selectedCount: number;
+  groupedSelectedMods: SelectedModGroup[];
+  currentTypeGroups: ModGroup[];
+  selectedConflictsByKey?: ReadonlyMap<string, readonly string[]>;
+  conflictGroupCount?: number;
+}>();
+
+const emit = defineEmits<{
+  'scroll-to-mod': [modId: string, affinity: string];
+  'toggle-max-limit': [key: string];
+  remove: [key: string];
+  confirm: [];
+  'apply-t1': [];
+  clear: [];
+}>();
+
+const modById = computed(() => new Map(props.currentTypeGroups.map((m) => [m.id, m])));
+
+const getDisplayTier = (modId: string, tierIndex: number) => {
+  const modObj = modById.value.get(modId);
+  if (modObj && modObj.tiers) {
+    return modObj.tiers.length - tierIndex;
+  }
+  return tierIndex + 1;
+};
+
+const getDisplayValues = (info: SelectedModInfo) => {
+  const count = Math.max(info.mins?.length ?? 0, info.maxs?.length ?? 0);
+  if (count > 0) {
+    const parts: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const minVal = info.mins?.[i];
+      const maxVal = info.maxs?.[i];
+      if (minVal && maxVal) {
+        parts.push(`${minVal}~${maxVal}`);
+      } else if (minVal) {
+        parts.push(`≥${minVal}`);
+      } else if (maxVal) {
+        parts.push(`≤${maxVal}`);
+      }
+    }
+    return parts.join(', ');
+  }
+  return '';
+};
+
+const getPendingModLabel = (info: SelectedModInfo) => {
+  const isEnglish = getActiveUiLocale() === 'en';
+  const modObj = info.id ? modById.value.get(info.id) : undefined;
+
+  if (isEnglish) {
+    return modObj?.key || info.key || '';
+  }
+  return (
+    modObj?.displayTemplate ||
+    modObj?.displayKey ||
+    modObj?.key ||
+    info.displayTemplate ||
+    info.displayKey ||
+    info.key ||
+    ''
+  );
+};
+</script>
+
 <template>
   <!-- 右側已選展示與操作面板 -->
   <div
@@ -155,83 +235,3 @@
     </div>
   </div>
 </template>
-
-<script setup lang="ts">
-import { computed } from 'vue';
-import { AlertTriangle, X } from '@lucide/vue';
-import { Button } from '@/components/ui/button';
-import type { ModGroup, SelectedModInfo } from './types';
-import { formatAffixDisplayText } from '@/utils/affix-lexicon';
-import { formatMutexConflictList } from '@/utils/mod-mutex';
-import { t, getActiveUiLocale } from '@/utils/i18n';
-
-export interface SelectedModGroup {
-  label: string;
-  items: Array<[string, SelectedModInfo]>;
-}
-
-const props = defineProps<{
-  selectedCount: number;
-  groupedSelectedMods: SelectedModGroup[];
-  currentTypeGroups: ModGroup[];
-  selectedConflictsByKey?: ReadonlyMap<string, readonly string[]>;
-  conflictGroupCount?: number;
-}>();
-
-const emit = defineEmits<{
-  'scroll-to-mod': [modId: string, affinity: string];
-  'toggle-max-limit': [key: string];
-  remove: [key: string];
-  confirm: [];
-  'apply-t1': [];
-  clear: [];
-}>();
-
-const modById = computed(() => new Map(props.currentTypeGroups.map((m) => [m.id, m])));
-
-const getDisplayTier = (modId: string, tierIndex: number) => {
-  const modObj = modById.value.get(modId);
-  if (modObj && modObj.tiers) {
-    return modObj.tiers.length - tierIndex;
-  }
-  return tierIndex + 1;
-};
-
-const getDisplayValues = (info: SelectedModInfo) => {
-  const count = Math.max(info.mins?.length ?? 0, info.maxs?.length ?? 0);
-  if (count > 0) {
-    const parts: string[] = [];
-    for (let i = 0; i < count; i++) {
-      const minVal = info.mins?.[i];
-      const maxVal = info.maxs?.[i];
-      if (minVal && maxVal) {
-        parts.push(`${minVal}~${maxVal}`);
-      } else if (minVal) {
-        parts.push(`≥${minVal}`);
-      } else if (maxVal) {
-        parts.push(`≤${maxVal}`);
-      }
-    }
-    return parts.join(', ');
-  }
-  return '';
-};
-
-const getPendingModLabel = (info: SelectedModInfo) => {
-  const isEnglish = getActiveUiLocale() === 'en';
-  const modObj = info.id ? modById.value.get(info.id) : undefined;
-
-  if (isEnglish) {
-    return modObj?.key || info.key || '';
-  }
-  return (
-    modObj?.displayTemplate ||
-    modObj?.displayKey ||
-    modObj?.key ||
-    info.displayTemplate ||
-    info.displayKey ||
-    info.key ||
-    ''
-  );
-};
-</script>

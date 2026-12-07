@@ -1,4 +1,4 @@
-import { ref, type ComputedRef } from 'vue';
+import { shallowRef, type ComputedRef } from 'vue';
 import type { Bookmark, BookmarkGroup } from '../bookmark-types';
 import type { BookmarkMutationIntent } from '../bookmark-model';
 import type { TradeLeague } from '@/utils/trade-leagues';
@@ -32,9 +32,9 @@ export interface BookmarkLeaguesDeps {
 export function createBookmarkLeagues(deps: BookmarkLeaguesDeps) {
   const { version, host, bookmarks, execute, closeAllMenus } = deps;
 
-  const tradeLeagues = ref<TradeLeague[]>([]);
-  const isLeagueLoading = ref(false);
-  const leagueLoadError = ref('');
+  const tradeLeagues = shallowRef<TradeLeague[]>([]);
+  const isLeagueLoading = shallowRef(false);
+  const leagueLoadError = shallowRef('');
 
   const ensureTradeLeaguesLoaded = async (): Promise<void> => {
     if (tradeLeagues.value.length > 0 || isLeagueLoading.value) return;

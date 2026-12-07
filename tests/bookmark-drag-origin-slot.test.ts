@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   captureDragOriginSlot,
   restoreToDragOriginSlot,
-} from '@/components/sidebar/composables/useBookmarkSortables';
+} from '@/components/sidebar/composables/drag-origin-slot';
 
 function makeList(ids: string[]) {
   const parent = document.createElement('div');

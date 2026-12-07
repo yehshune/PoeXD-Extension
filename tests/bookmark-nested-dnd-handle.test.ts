@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { readBookmarkNodeSource } from './helpers/bookmark-node-source';
 import { trackMountedApp } from './helpers/vue-test';
 
+import { resolveHitTestElement } from '@/components/sidebar/composables/bookmark-drag-geometry';
+import { folderDragId } from '@/components/sidebar/composables/bookmark-drag-registry';
 import {
   FOLDER_DRAG_HANDLE_SELECTOR,
-  folderDragId,
-  resolveHitTestElement,
   useBookmarkSortables,
 } from '@/components/sidebar/composables/useBookmarkSortables';
 import { ref } from 'vue';

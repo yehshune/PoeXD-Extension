@@ -105,8 +105,8 @@ watch(
           "
         >
           <Button
-            v-for="(btn, idx) in dialogState.buttons"
-            :key="idx"
+            v-for="btn in dialogState.buttons"
+            :key="`${String(btn.value)}-${btn.label}`"
             type="button"
             :variant="btn.variant || 'outline'"
             size="sm"

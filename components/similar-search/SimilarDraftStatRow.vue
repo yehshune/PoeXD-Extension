@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, watch, type PropType } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import { AlertTriangle, Lock, LockOpen, RotateCcw } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -42,18 +42,22 @@ import {
  * 勾選｜詞綴（網域標籤、文字、會被略過的警示）｜來源數值｜階級｜最小｜最大｜還原與必要。
  * 欄寬由外層的 `--pxd-stat-grid` 決定。
  */
-const props = defineProps({
-  stat: { type: Object as PropType<DraftStat>, required: true },
-  version: { type: String as PropType<PoeVersion>, default: 'poe1' },
-  disabled: { type: Boolean, default: false },
-  willDrop: { type: Boolean, default: false },
+const {
+  stat,
+  version = 'poe1',
+  disabled = false,
+  willDrop = false,
+  ladder,
+  translateLine,
+} = defineProps<{
+  stat: DraftStat;
+  version?: PoeVersion;
+  disabled?: boolean;
+  willDrop?: boolean;
   /** 依 mods-tiers.json 算出的階級表；有的話階級欄是選單 */
-  ladder: { type: Object as PropType<TierLadder>, default: undefined },
-  translateLine: {
-    type: Function as PropType<DraftLineTranslator>,
-    default: undefined,
-  },
-});
+  ladder?: TierLadder;
+  translateLine?: DraftLineTranslator;
+}>();
 
 const emit = defineEmits<{
   toggle: [checked: boolean];
@@ -65,26 +69,26 @@ const emit = defineEmits<{
 
 const BOUNDS: readonly SimilarStatBound[] = ['min', 'max'];
 
-const domainProps = computed(() => statDomainProps(props.stat));
+const domainProps = computed(() => statDomainProps(stat));
 const domainKey = computed(() => toStatDomainKey(domainProps.value.domain));
 const canSwitchDomain = computed(
   () => domainProps.value.domains.length > 1 && Boolean(domainProps.value.domain),
 );
 const badgeLabel = computed(() =>
   shouldShowStatDomainBadge(domainKey.value)
-    ? getStatDomainBadgeLabel(domainKey.value, props.version)
+    ? getStatDomainBadgeLabel(domainKey.value, version)
     : null,
 );
 /** 未勾選（不納入搜尋）的詞綴文字淡出，和物品預覽一致 */
 const textClass = computed(() => {
-  if (props.stat.role === 'ignored') return 'text-muted-foreground';
+  if (stat.role === 'ignored') return 'text-muted-foreground';
   return shouldShowStatDomainBadge(domainKey.value) ? 'pxd-stat-domain-text' : 'text-foreground';
 });
-const lines = computed(() => statDisplayLines(props.stat.text, props.translateLine));
-const pseudoLabel = computed(() => pseudoStatLabel(props.stat));
+const lines = computed(() => statDisplayLines(stat.text, translateLine));
+const pseudoLabel = computed(() => pseudoStatLabel(stat));
 const title = computed(() => [pseudoLabel.value, ...lines.value].filter(Boolean).join(' / '));
-const isRequired = computed(() => props.stat.role === 'required');
-const isIgnored = computed(() => props.stat.role === 'ignored');
+const isRequired = computed(() => stat.role === 'required');
+const isIgnored = computed(() => stat.role === 'ignored');
 
 const boundDrafts = reactive<Record<SimilarStatBound, string>>({
   min: '',
@@ -92,8 +96,7 @@ const boundDrafts = reactive<Record<SimilarStatBound, string>>({
 });
 
 watch(
-  () =>
-    [props.stat.key, statBoundValue(props.stat, 'min'), statBoundValue(props.stat, 'max')] as const,
+  () => [stat.key, statBoundValue(stat, 'min'), statBoundValue(stat, 'max')] as const,
   ([, minValue, maxValue]) => {
     boundDrafts.min = formatOptionalNumber(minValue);
     boundDrafts.max = formatOptionalNumber(maxValue);
@@ -106,19 +109,19 @@ function onBoundModelUpdate(bound: SimilarStatBound, payload: string | number): 
 }
 
 function handleBoundInput(bound: SimilarStatBound, event: Event): void {
-  const field = statBoundField(props.stat, bound);
+  const field = statBoundField(stat, bound);
   const parsed = parseDraftNumberInput(event);
   if (field === null || parsed === 'incomplete' || parsed === 'invalid') return;
-  if (parsed !== statBoundValue(props.stat, bound)) {
+  if (parsed !== statBoundValue(stat, bound)) {
     emit('commit-bound', field, parsed);
   }
 }
 
 function commitBound(bound: SimilarStatBound, event: Event): void {
   const input = event.target instanceof HTMLInputElement ? event.target : null;
-  const field = statBoundField(props.stat, bound);
+  const field = statBoundField(stat, bound);
   const parsed = input ? parseDraftNumberInput(event) : parseDraftNumberText(boundDrafts[bound]);
-  const current = statBoundValue(props.stat, bound);
+  const current = statBoundValue(stat, bound);
   if (field === null || parsed === 'incomplete' || parsed === 'invalid') {
     syncDraftInputText(
       boundDrafts[bound],

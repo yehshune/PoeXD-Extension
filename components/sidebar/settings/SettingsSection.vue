@@ -3,35 +3,35 @@ import { computed, type Component } from 'vue';
 import { ChevronDown } from '@lucide/vue';
 import { normalizeSettingsQuery, useSettingsSection } from './settings-search';
 
-const props = withDefaults(
-  defineProps<{
-    sectionId: string;
-    title: string;
-    icon: Component;
-    highlighted?: boolean;
-    collapsed?: boolean;
-    collapsible?: boolean;
-    divided?: boolean;
-  }>(),
-  {
-    highlighted: false,
-    collapsed: false,
-    collapsible: true,
-    divided: true,
-  },
-);
+const {
+  sectionId,
+  title,
+  icon,
+  highlighted = false,
+  collapsed = false,
+  collapsible = true,
+  divided = true,
+} = defineProps<{
+  sectionId: string;
+  title: string;
+  icon: Component;
+  highlighted?: boolean;
+  collapsed?: boolean;
+  collapsible?: boolean;
+  divided?: boolean;
+}>();
 
 const emit = defineEmits<{
   'toggle-collapse': [];
 }>();
 
-const { visible, query } = useSettingsSection(() => props.title);
+const { visible, query } = useSettingsSection(() => title);
 const isSearching = computed(() => normalizeSettingsQuery(query.value) !== '');
-const isExpanded = computed(() => !props.collapsible || isSearching.value || !props.collapsed);
-const headingId = `pxd-settings-section-${props.sectionId}`;
+const isExpanded = computed(() => !collapsible || isSearching.value || !collapsed);
+const headingId = computed(() => `pxd-settings-section-${sectionId}`);
 
 function handleToggleCollapse() {
-  if (!props.collapsible) return;
+  if (!collapsible) return;
   emit('toggle-collapse');
 }
 </script>

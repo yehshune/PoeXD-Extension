@@ -85,10 +85,10 @@ describe('ModItem Controls (Static Contracts)', () => {
   it('uses shadcn Checkbox and Button with Lucide ArrowRight in ModItem.vue', () => {
     expect(modItemSource).toContain("import { Checkbox } from '@/components/ui/checkbox'");
     expect(modItemSource).toContain("import { Button } from '@/components/ui/button'");
-    expect(modItemSource).toContain("import { ArrowRight } from '@lucide/vue'");
-    expect(modItemSource).toContain('Checkbox,');
-    expect(modItemSource).toContain('Button,');
-    expect(modItemSource).toContain('ArrowRight,');
+    expect(modItemSource).toMatch(/import \{[^}]*\bArrowRight\b[^}]*\} from '@lucide\/vue'/);
+    expect(modItemSource).toContain('<Checkbox');
+    expect(modItemSource).toContain('<Button');
+    expect(modItemSource).toContain('<ArrowRight');
   });
 
   it('strictly satisfies Phase 2E ZERO Gate contracts in ModItem.vue', () => {

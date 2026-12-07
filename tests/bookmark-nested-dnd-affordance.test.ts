@@ -3,11 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { isSortable } from '@dnd-kit/dom/sortable';
 
-import {
-  folderDragId,
-  resolveTreeIndentationWidth,
-  useBookmarkSortables,
-} from '@/components/sidebar/composables/useBookmarkSortables';
+import { resolveTreeIndentationWidth } from '@/components/sidebar/composables/bookmark-drag-geometry';
+import { folderDragId } from '@/components/sidebar/composables/bookmark-drag-registry';
+import { useBookmarkSortables } from '@/components/sidebar/composables/useBookmarkSortables';
 import { ref } from 'vue';
 
 import { moveDnd, startDnd, stopDnd } from './helpers/dnd-kit-test-driver';

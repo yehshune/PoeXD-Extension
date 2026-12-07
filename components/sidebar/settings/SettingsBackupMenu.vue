@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { shallowRef, useTemplateRef } from 'vue';
 import { Download, MoreVertical, RotateCcw, Upload } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -32,8 +32,8 @@ const props = defineProps<{
   version: PoeVersion;
 }>();
 
-const fileInputRef = ref<HTMLInputElement | null>(null);
-const busy = ref(false);
+const fileInputRef = useTemplateRef<HTMLInputElement>('fileInputRef');
+const busy = shallowRef(false);
 
 const toast = (message: string) => dispatchPoeEvent('poexd-toast', { message });
 const alertError = async (message: string) => {

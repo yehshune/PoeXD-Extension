@@ -4,16 +4,22 @@ import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
 
 /** 物品預覽固定的標題列：名稱、標籤（slot）與關閉鈕，不隨內容捲動。 */
-defineProps({
-  title: { type: String, default: '' },
+const {
+  title = '',
+  titleClass = '',
+  closable = false,
+  pinned = false,
+  modified = false,
+} = defineProps<{
+  title?: string;
   /** 名稱的文字顏色（例如依稀有度）；省略時為前景色 */
-  titleClass: { type: String, default: '' },
-  closable: { type: Boolean, default: false },
+  titleClass?: string;
+  closable?: boolean;
   /** 已點擊固定時在標題旁顯示圖釘指示 */
-  pinned: { type: Boolean, default: false },
+  pinned?: boolean;
   /** 有未儲存的暫存微調時在標題旁顯示圓點提示 */
-  modified: { type: Boolean, default: false },
-});
+  modified?: boolean;
+}>();
 
 const emit = defineEmits<{ close: [] }>();
 </script>

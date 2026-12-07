@@ -8,8 +8,8 @@ import BookmarkPane from '@/components/sidebar/BookmarkPane.vue';
 import {
   bookmarkDragId,
   folderDragId,
-  type useBookmarkSortables as UseBookmarkSortablesFn,
-} from '@/components/sidebar/composables/useBookmarkSortables';
+} from '@/components/sidebar/composables/bookmark-drag-registry';
+import type { useBookmarkSortables as UseBookmarkSortablesFn } from '@/components/sidebar/composables/useBookmarkSortables';
 import {
   buildFolderTree,
   getFlattenedFolderTree,

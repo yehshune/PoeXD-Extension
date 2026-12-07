@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import type { PropType } from 'vue';
 import { AlertTriangle } from '@lucide/vue';
 
 /** 找相似查詢複雜度超出上限時共用的略過詞綴警示（草稿預警與執行後結果共用） */
-defineProps({
-  title: { type: String, required: true },
-  labels: { type: Array as PropType<readonly string[]>, required: true },
-});
+defineProps<{
+  title: string;
+  labels: readonly string[];
+}>();
 </script>
 
 <template>

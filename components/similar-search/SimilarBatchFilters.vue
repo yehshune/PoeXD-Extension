@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, type PropType } from 'vue';
+import { computed } from 'vue';
 import { STAT_GRID_NUMBER_CLASS } from '@/components/sidebar/item-preview/preview-classes';
 import { t, type I18nKey } from '@/utils/i18n';
 import type {
@@ -14,11 +14,11 @@ import { droppedStatLabels, type DraftLineTranslator } from './draft-rows';
  * 「本批條件」展開區：每條帶入的詞綴與屬性在這一批的實際條件，跟執行當時的設定並排，
  * 標出放寬、拿掉或數值不同的地方。欄位：名稱｜設定｜本批｜狀態。
  */
-const props = defineProps({
-  rows: { type: Array as PropType<readonly SimilarBatchFilterRow[]>, required: true },
-  draft: { type: Object as PropType<SimilarSearchDraft>, default: undefined },
-  translateLine: { type: Function as PropType<DraftLineTranslator>, default: undefined },
-});
+const { rows, draft, translateLine } = defineProps<{
+  rows: readonly SimilarBatchFilterRow[];
+  draft?: SimilarSearchDraft;
+  translateLine?: DraftLineTranslator;
+}>();
 
 const GRID = 'minmax(0,1fr) 6.5rem 6.5rem 4rem';
 
@@ -32,7 +32,7 @@ const STATUS_CLASS: Readonly<Record<SimilarBatchFilterStatus, string>> = {
 
 const labelOf = (row: SimilarBatchFilterRow): string => {
   if (row.kind === 'property') return t(`similarSearch.property.${row.key}` as I18nKey);
-  return droppedStatLabels([row.key], props.draft, props.translateLine)[0] ?? row.key;
+  return droppedStatLabels([row.key], draft, translateLine)[0] ?? row.key;
 };
 
 function formatBound(bound: SimilarFilterBound | undefined): string {
@@ -45,7 +45,7 @@ function formatBound(bound: SimilarFilterBound | undefined): string {
 }
 
 const view = computed(() =>
-  props.rows.map((row) => ({
+  rows.map((row) => ({
     row,
     label: labelOf(row),
     draft: formatBound(row.draft),

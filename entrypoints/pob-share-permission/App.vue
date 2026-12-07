@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue';
+import { onMounted, onUnmounted, shallowRef } from 'vue';
 import { Button } from '@/components/ui/button';
 import { t, type I18nKey } from '@/utils/i18n';
 import { POB_SHARE_OPTIONAL_ORIGINS } from '@/utils/pob-share-url';
@@ -9,9 +9,9 @@ import { POB_SHARE_OPTIONAL_ORIGINS } from '@/utils/pob-share-url';
  * 側欄（content script）不能直接呼叫，所以由側欄請 background 開這一頁。
  */
 const origins = [...POB_SHARE_OPTIONAL_ORIGINS];
-const granted = ref<boolean | null>(null);
-const noticeKey = ref<I18nKey | null>(null);
-const isBusy = ref(false);
+const granted = shallowRef<boolean | null>(null);
+const noticeKey = shallowRef<I18nKey | null>(null);
+const isBusy = shallowRef(false);
 
 const refresh = async () => {
   try {

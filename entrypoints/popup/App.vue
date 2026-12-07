@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
+import { shallowRef, computed, onMounted, onUnmounted, nextTick, useTemplateRef } from 'vue';
 import ToolboxIcon from '@/components/ui/ToolboxIcon.vue';
 import { Separator } from '@/components/ui/separator';
 import { getPreferences, type Preferences, type PreferencesModule } from '@/utils/preferences';
@@ -10,9 +10,9 @@ import { bindDocumentLocaleMeta, setActiveDisplayLocalePreference, t } from '@/u
 import { applyThemeFromPreferences } from '@/lib/theme/theme-runtime';
 import { syncUiRuntimeTokens } from '@/lib/tokens/ui-contract';
 
-const containerRef = ref<HTMLElement | null>(null);
-const preferencesState = ref<Preferences>({ ...DEFAULT_PREFERENCES });
-const loading = ref(true);
+const containerRef = useTemplateRef<HTMLElement>('containerRef');
+const preferencesState = shallowRef<Preferences>({ ...DEFAULT_PREFERENCES });
+const loading = shallowRef(true);
 
 const POE_VERSIONS: readonly PoeVersion[] = ['poe1', 'poe2'];
 

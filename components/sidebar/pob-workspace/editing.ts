@@ -1,4 +1,4 @@
-import { computed, readonly, ref } from 'vue';
+import { computed, readonly, shallowRef } from 'vue';
 import type { BuildView } from '../pob-build/pob-build-view';
 
 export interface PobEditingDeps {
@@ -14,8 +14,8 @@ export interface PobUpdateTarget {
 
 /** Workspace 內部的編輯部件：build 重新命名，以及匯入／更新代碼對話框。 */
 export function createPobEditing(deps: PobEditingDeps) {
-  const renamingId = ref<string | null>(null);
-  const renameInput = ref('');
+  const renamingId = shallowRef<string | null>(null);
+  const renameInput = shallowRef('');
 
   const startRename = (build: BuildView) => {
     renamingId.value = build.id;
@@ -36,9 +36,9 @@ export function createPobEditing(deps: PobEditingDeps) {
     renamingId.value = null;
   };
 
-  const isImportOpen = ref(false);
+  const isImportOpen = shallowRef(false);
   /** 對話框以「更新代碼」模式開啟時的目標 build */
-  const updateTarget = ref<PobUpdateTarget | null>(null);
+  const updateTarget = shallowRef<PobUpdateTarget | null>(null);
 
   const openImport = () => {
     updateTarget.value = null;

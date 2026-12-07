@@ -200,14 +200,15 @@ import {
   renderPinnedItemIcon,
 } from './pinned-item-card';
 
-const props = withDefaults(
-  defineProps<{
-    snapshot: PinnedItemSnapshot;
-    collapsed: boolean;
-    part?: 'all' | 'popup' | 'icon';
-  }>(),
-  { part: 'all' },
-);
+const {
+  snapshot,
+  collapsed,
+  part = 'all',
+} = defineProps<{
+  snapshot: PinnedItemSnapshot;
+  collapsed: boolean;
+  part?: 'all' | 'popup' | 'icon';
+}>();
 
 const host = useTemplateRef<HTMLElement>('host');
 let resultset: HTMLElement | null = null;
@@ -220,8 +221,8 @@ function buildIconNode(cardIcon: NonNullable<PinnedItemSnapshot['card']>['icon']
 }
 
 function buildRow(): HTMLElement {
-  const card = props.snapshot.card;
-  if (props.part === 'icon') {
+  const card = snapshot.card;
+  if (part === 'icon') {
     const row = document.createElement('div');
     row.className = 'row';
     row.setAttribute('data-part', 'icon');
@@ -229,16 +230,16 @@ function buildRow(): HTMLElement {
       row.appendChild(buildIconNode(card.icon));
     } else {
       row.setAttribute('data-fallback', '');
-      row.appendChild(renderPinnedItemIcon(props.snapshot));
+      row.appendChild(renderPinnedItemIcon(snapshot));
     }
     return row;
   }
 
   if (!card) {
-    const fallback = renderPinnedItemCard(props.snapshot);
+    const fallback = renderPinnedItemCard(snapshot);
     fallback.setAttribute('data-fallback', '');
-    fallback.setAttribute('data-part', props.part);
-    if (props.part === 'popup') {
+    fallback.setAttribute('data-part', part);
+    if (part === 'popup') {
       fallback.querySelector(':scope > .left')?.remove();
     }
     return fallback;
@@ -246,8 +247,8 @@ function buildRow(): HTMLElement {
 
   const row = document.createElement('div');
   row.className = 'row';
-  row.setAttribute('data-part', props.part);
-  if (props.part === 'all') {
+  row.setAttribute('data-part', part);
+  if (part === 'all') {
     row.appendChild(buildIconNode(card.icon));
   }
   const middle = document.createElement('div');
@@ -258,7 +259,7 @@ function buildRow(): HTMLElement {
 }
 
 function applyCollapsed() {
-  resultset?.firstElementChild?.toggleAttribute('data-collapsed', props.collapsed);
+  resultset?.firstElementChild?.toggleAttribute('data-collapsed', collapsed);
 }
 
 function render() {
@@ -297,15 +298,15 @@ onMounted(() => {
   root.appendChild(trade);
   render();
   // 圖示不含需翻譯文字，略過翻譯監聽以降低大筆數展開開銷
-  if (props.part !== 'icon') {
+  if (part !== 'icon') {
     requestResultTranslation(resultset);
   }
 });
 
-watch(() => [props.snapshot, props.part] as const, render);
-watch(() => props.collapsed, applyCollapsed);
+watch(() => [snapshot, part] as const, render);
+watch(() => collapsed, applyCollapsed);
 </script>
 
 <template>
-  <div ref="host" :data-part="props.part" data-pinned-item-card></div>
+  <div ref="host" :data-part="part" data-pinned-item-card></div>
 </template>

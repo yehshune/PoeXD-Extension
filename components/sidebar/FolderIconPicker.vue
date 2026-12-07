@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { RotateCcw } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -31,7 +31,7 @@ const emit = defineEmits<{
 
 const locale = computed(() => getActiveDisplayLocale());
 
-const activeTab = ref<FolderIconPickerTab>('class');
+const activeTab = shallowRef<FolderIconPickerTab>('class');
 
 const normalizedIcon = computed(() => normalizeFolderIcon(props.icon));
 const normalizedColor = computed(() => normalizeFolderColor(props.color));

@@ -3,7 +3,7 @@
  * 遊戲資料更新（Data Update，ADR-0022）的設定：開關、每個批次目前使用的資料來源
  * 與「立即檢查」。狀態向背景查詢，切換開關由設定頁的 Preference 流程儲存。
  */
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, onMounted, onUnmounted, shallowRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { t } from '@/utils/i18n';
@@ -32,7 +32,7 @@ type Busy = 'idle' | 'checking' | 'resetting';
 type ErrorKind = 'failed' | 'checkFailed' | null;
 type ReloadReason = 'updated' | 'reverted' | null;
 
-const batches = ref<BatchStatus[]>([]);
+const batches = shallowRef<BatchStatus[]>([]);
 const busy = shallowRef<Busy>('idle');
 const errorKind = shallowRef<ErrorKind>(null);
 const checkStatus = shallowRef<'idle' | 'up-to-date'>('idle');

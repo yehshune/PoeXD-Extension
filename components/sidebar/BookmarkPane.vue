@@ -1,3 +1,316 @@
+<script setup lang="ts">
+import { computed, onUnmounted, provide, shallowRef, useTemplateRef, watch } from 'vue';
+import { t } from '@/utils/i18n';
+import SidebarPane from './layout/SidebarPane.vue';
+import SidebarEmptyState from './layout/SidebarEmptyState.vue';
+import SidebarFilterEmptyState from './layout/SidebarFilterEmptyState.vue';
+import DragTrashZone from './layout/DragTrashZone.vue';
+import BookmarkFolderNode from './BookmarkFolderNode.vue';
+import { BOOKMARK_PANE_CONTEXT_KEY } from './bookmark-tree';
+import {
+  ScrollAreaCorner,
+  ScrollAreaRoot,
+  ScrollAreaViewport,
+  ScrollBar,
+} from '@/components/ui/scroll-area';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu';
+import {
+  Bookmark as BookmarkIcon,
+  ChevronsUpDown,
+  FolderPlus,
+  MoreVertical,
+  Trash2,
+  Search,
+  X,
+  Copy,
+  Upload,
+  Download,
+  RefreshCw,
+} from '@lucide/vue';
+import { useDragTrash, type DragTrashSession } from './composables/useDragTrash';
+import { useDragArming } from './composables/useDragArming';
+import type { Bookmark, BookmarkGroup } from './bookmark-types';
+import { useBookmarkSortables, type BookmarkDragEntity } from './composables/useBookmarkSortables';
+import { getFolderDeleteImpact } from '@/utils/bookmark-folder-tree';
+import { createChromeBookmarkClient } from '@/utils/bookmark-messaging';
+import { describeBookmarkImportFailure } from '@/utils/bookmark-transfer-messages';
+import { dispatchPoeEvent } from '@/utils/event-contracts';
+import { runIfNotComposing } from '@/utils/ime';
+import { getPreferences, type Preferences, type PreferencesModule } from '@/utils/preferences';
+import type { BookmarkButtonPosition, SearchEntryClickAction } from '@/utils/preferences-contract';
+import { getPoeVersion } from '@/utils/trade-context';
+import { createBookmarkModel } from './bookmark-model';
+import {
+  createBookmarkTransferWorkflow,
+  createBrowserBookmarkTransferHost,
+} from './bookmark-transfer-workflow';
+import { useBookmarkWorkspace } from './bookmark-workspace';
+import BookmarkImportDialog from './BookmarkImportDialog.vue';
+import SearchEntrySettingsPopover from './SearchEntrySettingsPopover.vue';
+import TradeSearchPreviewPopover from './search-preview/TradeSearchPreviewPopover.vue';
+import type { BookmarkTransferPayload, BookmarkImportMode } from '@/utils/bookmark-transfer';
+
+const EMPTY_IMPORT_COLLECTION = Object.freeze({
+  groups: [] as readonly BookmarkGroup[],
+  bookmarks: [] as readonly Bookmark[],
+});
+
+const { active = true } = defineProps<{
+  active?: boolean;
+}>();
+
+const sidebarPaneRef = useTemplateRef<InstanceType<typeof SidebarPane>>('sidebarPaneRef');
+const paneRoot = computed(() => (sidebarPaneRef.value?.$el as HTMLElement | null) ?? null);
+const { isArmed: isDragArmed } = useDragArming(paneRoot);
+const version = getPoeVersion();
+const listRenderKey = shallowRef(0);
+let isUnmounted = false;
+let preferencesModule: PreferencesModule | null = null;
+let stopPreferences: (() => void) | undefined;
+
+// 導入拖曳垃圾桶 Composable（trashZone 由 setTrashZoneRef 綁定並自動管理監聽與清理）
+const {
+  setTrashZoneRef,
+  isDragging,
+  isOverTrash,
+  activeDragEntity,
+  trashStyle,
+  beginDrag,
+  endDrag,
+  updateHoverFromPoint,
+}: DragTrashSession<BookmarkDragEntity> = useDragTrash('.bookmark-accordion-list');
+
+const isDraggingBookmark = computed(() => activeDragEntity.value?.kind === 'bookmark');
+
+const model = createBookmarkModel(createChromeBookmarkClient(version));
+
+const workspace = useBookmarkWorkspace({
+  version,
+  model,
+  isDragging,
+  isDraggingBookmark,
+  alongside: async () => {
+    const preferencesOutcome = await getPreferences(version);
+    if (isUnmounted) return;
+    if (!preferencesOutcome.ok) throw new Error(preferencesOutcome.error.message);
+    preferencesModule = preferencesOutcome.value;
+    stopPreferences?.();
+    stopPreferences = preferencesOutcome.value.subscribe((snapshot) => {
+      workspace.setPreferences(snapshot);
+    });
+  },
+});
+
+const { tree, editing, menus, actions, preview } = workspace;
+
+const {
+  groups,
+  visibleFolderNodes,
+  isLoading,
+  isAllCollapsed,
+  isCollectionEmpty,
+  sidebarPosition,
+  addBookmarkBtnPosition,
+  toggleExpandAll,
+} = tree;
+const {
+  query: searchQuery,
+  isVisible: isSearchVisible,
+  inputRef: searchInputRef,
+  toggle: toggleSearch,
+  close: closeSearch,
+} = tree.search;
+const { handleTransferTriggerPointerDown, handleTriggerClick } = menus;
+const {
+  addGroup,
+  ensureTradeLeaguesLoaded,
+  isLeagueLoading,
+  leagueLoadError,
+  tradeLeagues,
+  formatTradeLeagueText,
+  confirmReplaceLeague,
+  confirmClearCollection,
+} = actions;
+const {
+  bookmarkClickAction,
+  isOpen: isPreviewOpen,
+  activePreviewData,
+  anchorEl: previewAnchorEl,
+  previewBookmark,
+  activeRawQuery,
+  canOpenPreviewSearch,
+  isOverwriting: isOverwritingPreview,
+  handleOpenPreviewSearch,
+  handleOverwritePreviewSearch,
+  close: closePreview,
+} = preview;
+
+const updatePreferences = async (changes: Partial<Preferences>) => {
+  if (!preferencesModule) return;
+  const outcome = await preferencesModule.update(changes);
+  if (outcome.ok) return;
+  workspace.setPreferences(preferencesModule.read());
+  const alert = (window as { poexdAlert?: (msg: string, title?: string) => Promise<void> })
+    .poexdAlert;
+  if (typeof alert === 'function') {
+    await alert(
+      t('settings.alert.saveFailedMessage', { message: outcome.error.message }),
+      t('common.saveFailed'),
+    );
+  }
+};
+
+const isSettingsOpen = shallowRef(false);
+watch(
+  () => active,
+  (isActive) => {
+    if (!isActive) isSettingsOpen.value = false;
+  },
+);
+
+const handleSettingsPopoverOpenChange = (open: boolean) => {
+  isSettingsOpen.value = open;
+  if (open) menus.closeAll();
+};
+const updateAddBookmarkBtnPosition = (value: BookmarkButtonPosition) => {
+  void updatePreferences({ addBookmarkBtnPosition: value });
+};
+const updateBookmarkClickAction = (value: SearchEntryClickAction) => {
+  void updatePreferences({ bookmarkClickAction: value });
+};
+
+const sortableController = useBookmarkSortables({
+  bookmarks: tree.bookmarks,
+  groups: tree.groups,
+  listRenderKey,
+  isDragging,
+  isOverTrash,
+  updateTrashHoverFromPoint: updateHoverFromPoint,
+  beginDrag,
+  endDrag,
+  execute: workspace.execute,
+  containerRef: paneRoot,
+  isDragEnabled: tree.isBookmarkDragEnabled,
+  collapsedGroupIds: tree.collapsedGroupIds,
+  transientExpandedFolderIds: tree.transientExpandedFolderIds,
+  revealFolder: tree.revealFolder,
+  syncSource: tree.sortableKey,
+  isLoading: tree.isLoading,
+});
+
+const liveFolderDeleteImpact = computed(() => {
+  if (activeDragEntity.value?.kind !== 'folder' || !activeDragEntity.value.id) {
+    return null;
+  }
+  return getFolderDeleteImpact(
+    tree.groups.value as BookmarkGroup[],
+    tree.bookmarks.value,
+    activeDragEntity.value.id,
+  );
+});
+
+onUnmounted(() => {
+  isUnmounted = true;
+  stopPreferences?.();
+  stopPreferences = undefined;
+  sortableController.dispose();
+});
+
+// ── Bookmark Transfer（位於 Pane，不進入 Workspace）─────────────
+const transferWorkflow = createBookmarkTransferWorkflow({
+  model,
+  host: createBrowserBookmarkTransferHost({
+    closeMenus: menus.closeAll,
+    showToast: (message) =>
+      dispatchPoeEvent('poexd-toast', { message, tone: 'default', durationMs: 3000 }),
+  }),
+});
+const copyTransfer = (scope: 'collection' | 'folder', groupId?: string) =>
+  transferWorkflow.run({ type: 'copy', scope, groupId });
+// 下載與分享碼使用相同的 Bookmark Transfer envelope。
+const exportBookmarks = () => transferWorkflow.run({ type: 'download' });
+
+const isImportDialogOpen = shallowRef(false);
+const importDialogCollection = computed(() =>
+  isImportDialogOpen.value
+    ? { groups: tree.groups.value, bookmarks: tree.bookmarks.value }
+    : EMPTY_IMPORT_COLLECTION,
+);
+const openImportDialog = () => {
+  menus.closeAll();
+  isImportDialogOpen.value = true;
+};
+
+const handleExecuteImport = async (event: {
+  payload: BookmarkTransferPayload;
+  mode: BookmarkImportMode;
+  targetGroupId?: string;
+}) => {
+  const outcome = await model.execute({
+    type: 'import-transfer',
+    payload: event.payload,
+    mode: event.mode,
+    targetGroupId: event.targetGroupId,
+  });
+  if (outcome.ok) {
+    dispatchPoeEvent('poexd-toast', {
+      message: t('bookmark.toast.imported'),
+      tone: 'default',
+      durationMs: 3000,
+    });
+  } else {
+    await (window as any).poexdAlert(
+      t('bookmark.dialog.importFailureMessage', {
+        error: describeBookmarkImportFailure(outcome.error),
+      }),
+      t('bookmark.dialog.importFailureTitle'),
+    );
+  }
+  workspace.refresh();
+};
+
+const isTransferMenuOpen = computed({
+  get: () => menus.isTransferMenuOpen.value,
+  set: (open: boolean) => menus.setTransferMenuOpen(open),
+});
+
+provide(BOOKMARK_PANE_CONTEXT_KEY, {
+  tree: {
+    groups: tree.groups,
+    isDragging: tree.isDragging,
+    isDraggingBookmark: tree.isDraggingBookmark,
+    addBookmarkBtnPosition: tree.addBookmarkBtnPosition,
+    liveSearchEnabled: tree.liveSearchEnabled,
+    gameVersion: tree.gameVersion,
+    currentPageUrl: tree.currentPageUrl,
+    getFilteredGroupBookmarks: tree.getFilteredGroupBookmarks,
+    getFolderPath: tree.getFolderPath,
+    isGroupCollapsed: tree.isGroupCollapsed,
+    toggleGroupCollapse: tree.toggleGroupCollapse,
+    hasSubtreeFolders: tree.hasSubtreeFolders,
+    isSubtreeAllCollapsed: tree.isSubtreeAllCollapsed,
+    toggleSubtreeCollapse: tree.toggleSubtreeCollapse,
+  },
+  editing,
+  menus,
+  actions,
+  preview,
+});
+</script>
+
 <template>
   <SidebarPane
     ref="sidebarPaneRef"
@@ -309,390 +622,6 @@
     </template>
   </SidebarPane>
 </template>
-
-<script lang="ts">
-import {
-  defineComponent,
-  shallowRef,
-  onUnmounted,
-  computed,
-  provide,
-  useTemplateRef,
-  watch,
-} from 'vue';
-import { t } from '@/utils/i18n';
-import SidebarPane from './layout/SidebarPane.vue';
-import SidebarEmptyState from './layout/SidebarEmptyState.vue';
-import SidebarFilterEmptyState from './layout/SidebarFilterEmptyState.vue';
-import DragTrashZone from './layout/DragTrashZone.vue';
-import BookmarkFolderNode from './BookmarkFolderNode.vue';
-import { BOOKMARK_PANE_CONTEXT_KEY } from './bookmark-tree';
-import {
-  ScrollAreaCorner,
-  ScrollAreaRoot,
-  ScrollAreaViewport,
-  ScrollBar,
-} from '@/components/ui/scroll-area';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Separator } from '@/components/ui/separator';
-import { TooltipProvider } from '@/components/ui/tooltip';
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuSubContent,
-  DropdownMenuSeparator,
-} from '@/components/ui/dropdown-menu';
-import {
-  Bookmark as BookmarkIcon,
-  ChevronsUpDown,
-  FolderPlus,
-  MoreVertical,
-  Trash2,
-  Search,
-  X,
-  Copy,
-  Upload,
-  Download,
-  RefreshCw,
-} from '@lucide/vue';
-import { useDragTrash, type DragTrashSession } from './composables/useDragTrash';
-import { useDragArming } from './composables/useDragArming';
-import type { BookmarkGroup } from './bookmark-types';
-import { useBookmarkSortables, type BookmarkDragEntity } from './composables/useBookmarkSortables';
-import { getFolderDeleteImpact } from '@/utils/bookmark-folder-tree';
-import { createChromeBookmarkClient } from '@/utils/bookmark-messaging';
-import { describeBookmarkImportFailure } from '@/utils/bookmark-transfer-messages';
-import { dispatchPoeEvent } from '@/utils/event-contracts';
-import { runIfNotComposing } from '@/utils/ime';
-import { getPreferences, type Preferences, type PreferencesModule } from '@/utils/preferences';
-import type { BookmarkButtonPosition, SearchEntryClickAction } from '@/utils/preferences-contract';
-import { getPoeVersion } from '@/utils/trade-context';
-import { createBookmarkModel } from './bookmark-model';
-import {
-  createBookmarkTransferWorkflow,
-  createBrowserBookmarkTransferHost,
-} from './bookmark-transfer-workflow';
-import { useBookmarkWorkspace } from './bookmark-workspace';
-import BookmarkImportDialog from './BookmarkImportDialog.vue';
-import SearchEntrySettingsPopover from './SearchEntrySettingsPopover.vue';
-import TradeSearchPreviewPopover from './search-preview/TradeSearchPreviewPopover.vue';
-import type { BookmarkTransferPayload, BookmarkImportMode } from '@/utils/bookmark-transfer';
-
-const EMPTY_IMPORT_COLLECTION = Object.freeze({
-  groups: [] as readonly BookmarkGroup[],
-  bookmarks: [] as readonly import('./bookmark-types').Bookmark[],
-});
-
-export default defineComponent({
-  name: 'BookmarkPane',
-  components: {
-    SidebarPane,
-    SidebarEmptyState,
-    SidebarFilterEmptyState,
-    DragTrashZone,
-    BookmarkFolderNode,
-    BookmarkIcon,
-    BookmarkImportDialog,
-    SearchEntrySettingsPopover,
-    TradeSearchPreviewPopover,
-    TooltipProvider,
-    ScrollAreaRoot,
-    ScrollAreaViewport,
-    ScrollBar,
-    ScrollAreaCorner,
-    Button,
-    Input,
-    Separator,
-    DropdownMenu,
-    DropdownMenuTrigger,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuSub,
-    DropdownMenuSubTrigger,
-    DropdownMenuSubContent,
-    DropdownMenuSeparator,
-    FolderPlus,
-    ChevronsUpDown,
-    MoreVertical,
-    Trash2,
-    Search,
-    X,
-    Copy,
-    Upload,
-    Download,
-    RefreshCw,
-  },
-  props: {
-    active: {
-      type: Boolean,
-      default: true,
-    },
-  },
-  setup(props) {
-    const sidebarPaneRef = useTemplateRef<InstanceType<typeof SidebarPane>>('sidebarPaneRef');
-    const paneRoot = computed(() => (sidebarPaneRef.value?.$el as HTMLElement | null) ?? null);
-    const { isArmed: isDragArmed } = useDragArming(paneRoot);
-    const version = getPoeVersion();
-    const listRenderKey = shallowRef(0);
-    let isUnmounted = false;
-    let preferencesModule: PreferencesModule | null = null;
-    let stopPreferences: (() => void) | undefined;
-
-    // 導入拖曳垃圾桶 Composable（trashZone 由 setTrashZoneRef 綁定並自動管理監聽與清理）
-    const {
-      setTrashZoneRef,
-      isDragging,
-      isOverTrash,
-      activeDragEntity,
-      trashStyle,
-      beginDrag,
-      endDrag,
-      updateHoverFromPoint,
-    }: DragTrashSession<BookmarkDragEntity> = useDragTrash('.bookmark-accordion-list');
-
-    const isDraggingBookmark = computed(() => activeDragEntity.value?.kind === 'bookmark');
-
-    const model = createBookmarkModel(createChromeBookmarkClient(version));
-
-    const workspace = useBookmarkWorkspace({
-      version,
-      model,
-      isDragging,
-      isDraggingBookmark,
-      alongside: async () => {
-        const preferencesOutcome = await getPreferences(version);
-        if (isUnmounted) return;
-        if (!preferencesOutcome.ok) throw new Error(preferencesOutcome.error.message);
-        preferencesModule = preferencesOutcome.value;
-        stopPreferences?.();
-        stopPreferences = preferencesOutcome.value.subscribe((snapshot) => {
-          workspace.setPreferences(snapshot);
-        });
-      },
-    });
-
-    const { tree, editing, menus, actions, preview } = workspace;
-
-    const updatePreferences = async (changes: Partial<Preferences>) => {
-      if (!preferencesModule) return;
-      const outcome = await preferencesModule.update(changes);
-      if (outcome.ok) return;
-      workspace.setPreferences(preferencesModule.read());
-      const alert = (window as { poexdAlert?: (msg: string, title?: string) => Promise<void> })
-        .poexdAlert;
-      if (typeof alert === 'function') {
-        await alert(
-          t('settings.alert.saveFailedMessage', { message: outcome.error.message }),
-          t('common.saveFailed'),
-        );
-      }
-    };
-
-    const isSettingsOpen = shallowRef(false);
-    watch(
-      () => props.active,
-      (active) => {
-        if (!active) isSettingsOpen.value = false;
-      },
-    );
-
-    const handleSettingsPopoverOpenChange = (open: boolean) => {
-      isSettingsOpen.value = open;
-      if (open) menus.closeAll();
-    };
-    const updateAddBookmarkBtnPosition = (value: BookmarkButtonPosition) => {
-      void updatePreferences({ addBookmarkBtnPosition: value });
-    };
-    const updateBookmarkClickAction = (value: SearchEntryClickAction) => {
-      void updatePreferences({ bookmarkClickAction: value });
-    };
-
-    const sortableController = useBookmarkSortables({
-      bookmarks: tree.bookmarks,
-      groups: tree.groups,
-      listRenderKey,
-      isDragging,
-      isOverTrash,
-      updateTrashHoverFromPoint: updateHoverFromPoint,
-      beginDrag,
-      endDrag,
-      execute: workspace.execute,
-      containerRef: paneRoot,
-      isDragEnabled: tree.isBookmarkDragEnabled,
-      collapsedGroupIds: tree.collapsedGroupIds,
-      transientExpandedFolderIds: tree.transientExpandedFolderIds,
-      revealFolder: tree.revealFolder,
-      syncSource: tree.sortableKey,
-      isLoading: tree.isLoading,
-    });
-
-    const liveFolderDeleteImpact = computed(() => {
-      if (activeDragEntity.value?.kind !== 'folder' || !activeDragEntity.value.id) {
-        return null;
-      }
-      return getFolderDeleteImpact(
-        tree.groups.value as BookmarkGroup[],
-        tree.bookmarks.value,
-        activeDragEntity.value.id,
-      );
-    });
-
-    onUnmounted(() => {
-      isUnmounted = true;
-      stopPreferences?.();
-      stopPreferences = undefined;
-      sortableController.dispose();
-    });
-
-    // ── Bookmark Transfer（位於 Pane，不進入 Workspace）─────────────
-    const transferWorkflow = createBookmarkTransferWorkflow({
-      model,
-      host: createBrowserBookmarkTransferHost({
-        closeMenus: menus.closeAll,
-        showToast: (message) =>
-          dispatchPoeEvent('poexd-toast', { message, tone: 'default', durationMs: 3000 }),
-      }),
-    });
-    const copyTransfer = (scope: 'collection' | 'folder', groupId?: string) =>
-      transferWorkflow.run({ type: 'copy', scope, groupId });
-    // 下載與分享碼使用相同的 Bookmark Transfer envelope。
-    const exportBookmarks = () => transferWorkflow.run({ type: 'download' });
-
-    const isImportDialogOpen = shallowRef(false);
-    const importDialogCollection = computed(() =>
-      isImportDialogOpen.value
-        ? { groups: tree.groups.value, bookmarks: tree.bookmarks.value }
-        : EMPTY_IMPORT_COLLECTION,
-    );
-    const openImportDialog = () => {
-      menus.closeAll();
-      isImportDialogOpen.value = true;
-    };
-
-    const handleExecuteImport = async (event: {
-      payload: BookmarkTransferPayload;
-      mode: BookmarkImportMode;
-      targetGroupId?: string;
-    }) => {
-      const outcome = await model.execute({
-        type: 'import-transfer',
-        payload: event.payload,
-        mode: event.mode,
-        targetGroupId: event.targetGroupId,
-      });
-      if (outcome.ok) {
-        dispatchPoeEvent('poexd-toast', {
-          message: t('bookmark.toast.imported'),
-          tone: 'default',
-          durationMs: 3000,
-        });
-      } else {
-        await (window as any).poexdAlert(
-          t('bookmark.dialog.importFailureMessage', {
-            error: describeBookmarkImportFailure(outcome.error),
-          }),
-          t('bookmark.dialog.importFailureTitle'),
-        );
-      }
-      workspace.refresh();
-    };
-
-    const isTransferMenuOpen = computed({
-      get: () => menus.isTransferMenuOpen.value,
-      set: (open: boolean) => menus.setTransferMenuOpen(open),
-    });
-
-    provide(BOOKMARK_PANE_CONTEXT_KEY, {
-      tree: {
-        groups: tree.groups,
-        isDragging: tree.isDragging,
-        isDraggingBookmark: tree.isDraggingBookmark,
-        addBookmarkBtnPosition: tree.addBookmarkBtnPosition,
-        liveSearchEnabled: tree.liveSearchEnabled,
-        gameVersion: tree.gameVersion,
-        currentPageUrl: tree.currentPageUrl,
-        getFilteredGroupBookmarks: tree.getFilteredGroupBookmarks,
-        getFolderPath: tree.getFolderPath,
-        isGroupCollapsed: tree.isGroupCollapsed,
-        toggleGroupCollapse: tree.toggleGroupCollapse,
-        hasSubtreeFolders: tree.hasSubtreeFolders,
-        isSubtreeAllCollapsed: tree.isSubtreeAllCollapsed,
-        toggleSubtreeCollapse: tree.toggleSubtreeCollapse,
-      },
-      editing,
-      menus,
-      actions,
-      preview,
-    });
-
-    return {
-      t,
-      sidebarPaneRef,
-      version,
-      listRenderKey,
-      groups: tree.groups,
-      bookmarks: tree.bookmarks,
-      visibleFolderNodes: tree.visibleFolderNodes,
-      isLoading: tree.isLoading,
-      isAllCollapsed: tree.isAllCollapsed,
-      isCollectionEmpty: tree.isCollectionEmpty,
-      sidebarPosition: tree.sidebarPosition,
-      addBookmarkBtnPosition: tree.addBookmarkBtnPosition,
-      bookmarkClickAction: preview.bookmarkClickAction,
-      isSettingsOpen,
-      handleSettingsPopoverOpenChange,
-      updateAddBookmarkBtnPosition,
-      updateBookmarkClickAction,
-      toggleExpandAll: tree.toggleExpandAll,
-      searchQuery: tree.search.query,
-      isSearchVisible: tree.search.isVisible,
-      searchInputRef: tree.search.inputRef,
-      toggleSearch: tree.search.toggle,
-      closeSearch: tree.search.close,
-      runIfNotComposing,
-      isTransferMenuOpen,
-      handleTransferTriggerPointerDown: menus.handleTransferTriggerPointerDown,
-      handleTriggerClick: menus.handleTriggerClick,
-      addGroup: actions.addGroup,
-      copyTransfer,
-      exportBookmarks,
-      ensureTradeLeaguesLoaded: actions.ensureTradeLeaguesLoaded,
-      isLeagueLoading: actions.isLeagueLoading,
-      leagueLoadError: actions.leagueLoadError,
-      tradeLeagues: actions.tradeLeagues,
-      formatTradeLeagueText: actions.formatTradeLeagueText,
-      confirmReplaceLeague: actions.confirmReplaceLeague,
-      confirmClearCollection: actions.confirmClearCollection,
-      isPreviewOpen: preview.isOpen,
-      activePreviewData: preview.activePreviewData,
-      previewAnchorEl: preview.anchorEl,
-      previewBookmark: preview.previewBookmark,
-      activeRawQuery: preview.activeRawQuery,
-      canOpenPreviewSearch: preview.canOpenPreviewSearch,
-      isOverwritingPreview: preview.isOverwriting,
-      handleOpenPreviewSearch: preview.handleOpenPreviewSearch,
-      handleOverwritePreviewSearch: preview.handleOverwritePreviewSearch,
-      closePreview: preview.close,
-      setTrashZoneRef,
-      isDragging,
-      isDragArmed,
-      isOverTrash,
-      activeDragEntity,
-      trashStyle,
-      liveFolderDeleteImpact,
-      isImportDialogOpen,
-      importDialogCollection,
-      openImportDialog,
-      handleExecuteImport,
-    };
-  },
-});
-</script>
 
 <style scoped>
 /* 拖曳預覽虛線樣式（@dnd-kit/dom Feedback clone placeholder） */

@@ -8,7 +8,7 @@ import {
 } from '@/utils/bookmark-collection';
 import { resolveFolderDropPlacement, type FolderDropIntent } from '@/utils/bookmark-folder-tree';
 import { createBookmarkModel } from '@/components/sidebar/bookmark-model';
-import { calculateBookmarkReorderPlacements } from '@/components/sidebar/composables/useBookmarkSortables';
+import { calculateBookmarkReorderPlacements } from '@/components/sidebar/composables/bookmark-reorder-placements';
 
 import type { BookmarkClient } from '@/utils/bookmark-messaging';
 

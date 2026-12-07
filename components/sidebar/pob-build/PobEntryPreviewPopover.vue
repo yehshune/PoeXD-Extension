@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, shallowRef, watch, type PropType } from 'vue';
+import { computed, reactive, shallowRef, watch } from 'vue';
 import { ExternalLink, RotateCcw, Save, Search, Sparkles } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -59,34 +59,33 @@ interface ModLine {
   bounds?: PreviewStatBounds;
 }
 
-const props = defineProps({
-  open: { type: Boolean, default: false },
+const {
+  open = false,
+  pinned = false,
+  side = 'right',
+  reference = null,
+  buildId = '',
+  effectiveRow = null,
+  isDraftModified = false,
+  rowDetailText = '',
+  nameClass = '',
+  searchDefaults = {},
+} = defineProps<{
+  open?: boolean;
   /** 是否為已點擊固定顯示（false 表示僅為滑鼠 hover 暫時預覽） */
-  pinned: { type: Boolean, default: false },
-  side: {
-    type: String as PropType<'left' | 'right' | 'top' | 'bottom'>,
-    default: 'right',
-  },
-  reference: {
-    type: Object as PropType<PreviewAnchor | null>,
-    default: null,
-  },
-  buildId: { type: String, default: '' },
+  pinned?: boolean;
+  side?: 'left' | 'right' | 'top' | 'bottom';
+  reference?: PreviewAnchor | null;
+  buildId?: string;
   /** 由 PoB Workspace 推導出的有效項目（已套用進行中的草稿） */
-  effectiveRow: {
-    type: Object as PropType<ShoppingRow | null>,
-    default: null,
-  },
+  effectiveRow?: ShoppingRow | null;
   /** 目前草稿與已儲存狀態是否有差異 */
-  isDraftModified: { type: Boolean, default: false },
-  rowDetailText: { type: String, default: '' },
-  nameClass: { type: String, default: '' },
+  isDraftModified?: boolean;
+  rowDetailText?: string;
+  nameClass?: string;
   /** 所屬 build 的整體搜尋設定；草稿沒改到的條件依它計算 */
-  searchDefaults: {
-    type: Object as PropType<BuildSearchDefaults>,
-    default: () => ({}),
-  },
-});
+  searchDefaults?: BuildSearchDefaults;
+}>();
 
 /** 連結數選項的「不限」值（ToggleGroup 只收字串） */
 const LINKS_ANY = 'any';
@@ -102,7 +101,7 @@ const emit = defineEmits<{
 
 /** 稀有裝備可以當找相似的 Source Item（市集頁有登記入口時才顯示按鈕） */
 const similarSource = computed(() =>
-  props.effectiveRow ? similarSourceOfPobEntry(props.effectiveRow) : undefined,
+  effectiveRow ? similarSourceOfPobEntry(effectiveRow) : undefined,
 );
 const showFindSimilar = computed(
   () => similarSource.value !== undefined && canFindSimilar(similarSource.value),
@@ -118,14 +117,14 @@ function openSimilar(event: MouseEvent): void {
 /** PoB 裝備五連以上（或單件已指定連結）時顯示連結條件 */
 const showLinks = computed(() =>
   Boolean(
-    props.effectiveRow &&
-    !props.effectiveRow.searchOverride &&
-    (props.effectiveRow.links !== undefined || props.effectiveRow.linksMin !== undefined),
+    effectiveRow &&
+    !effectiveRow.searchOverride &&
+    (effectiveRow.links !== undefined || effectiveRow.linksMin !== undefined),
   ),
 );
 
 const linksValue = computed(() =>
-  props.effectiveRow?.linksMin === undefined ? LINKS_ANY : String(props.effectiveRow.linksMin),
+  effectiveRow?.linksMin === undefined ? LINKS_ANY : String(effectiveRow.linksMin),
 );
 
 function setLinks(value: unknown): void {
@@ -138,12 +137,12 @@ function setLinks(value: unknown): void {
 
 /** 有市集類別的非傳奇裝備可以改以類別＋防禦類型搜尋 */
 const showSearchBy = computed(() =>
-  Boolean(props.effectiveRow?.category && !props.effectiveRow.searchOverride),
+  Boolean(effectiveRow?.category && !effectiveRow.searchOverride),
 );
 
 const showItemFilters = computed(() => showLinks.value || showSearchBy.value);
 
-const searchByValue = computed<RareSearchMode>(() => props.effectiveRow?.searchBy ?? 'base');
+const searchByValue = computed<RareSearchMode>(() => effectiveRow?.searchBy ?? 'base');
 
 const SEARCH_BY_LABELS: Readonly<Record<RareSearchMode, I18nKey>> = {
   base: 'pobBuild.itemFilters.searchByBase',
@@ -157,7 +156,7 @@ function setSearchBy(value: unknown): void {
 
 /** 類別搜尋時的說明：「頭盔・護甲／能量護盾」；沒有防禦條件時只有類別 */
 const categoryHint = computed(() => {
-  const category = props.effectiveRow?.category;
+  const category = effectiveRow?.category;
   if (!category || searchByValue.value !== 'category') return '';
   const name = t(`pobBuild.category.${category.id}` as I18nKey);
   if (!category.defences?.length) return name;
@@ -167,7 +166,7 @@ const categoryHint = computed(() => {
   return t('pobBuild.itemFilters.categoryHint', { category: name, defences });
 });
 
-const isGem = computed(() => props.effectiveRow?.kind === 'gem');
+const isGem = computed(() => effectiveRow?.kind === 'gem');
 
 const GEM_BOUND_MAX = {
   gemLevel: MAX_GEM_LEVEL,
@@ -201,12 +200,12 @@ function formatOptionalNumber(value: number | undefined): string {
 watch(
   () =>
     [
-      props.open,
-      props.buildId,
-      props.effectiveRow?.key,
-      props.effectiveRow?.gemLevelMin,
-      props.effectiveRow?.gemQualityMin,
-      props.effectiveRow?.gemSocketsMin,
+      open,
+      buildId,
+      effectiveRow?.key,
+      effectiveRow?.gemLevelMin,
+      effectiveRow?.gemQualityMin,
+      effectiveRow?.gemSocketsMin,
     ] as const,
   ([, , , gemLevelMin, gemQualityMin, gemSocketsMin]) => {
     gemBoundDrafts.gemLevel = formatOptionalNumber(gemLevelMin);
@@ -217,7 +216,7 @@ watch(
 );
 
 watch(
-  () => [props.open, props.buildId, props.effectiveRow?.key, props.effectiveRow?.countMin] as const,
+  () => [open, buildId, effectiveRow?.key, effectiveRow?.countMin] as const,
   ([, , , countMin]) => {
     countMinDraft.value = formatOptionalNumber(countMin);
   },
@@ -248,7 +247,7 @@ function syncDraftText(
 function onGemBoundInput(field: GemBoundField, payload: string | number): void {
   const text = String(payload);
   gemBoundDrafts[field] = text;
-  const row = props.effectiveRow;
+  const row = effectiveRow;
   if (!row || row.searchOverride) return;
   const currentValue = currentGemBound(field, row);
   const raw = text.trim();
@@ -267,7 +266,7 @@ function onGemBoundInput(field: GemBoundField, payload: string | number): void {
 /** 寶石等級／品質／插槽數下限：失焦或確認時驗證並正規化，空白為不限 */
 function commitGemBound(field: GemBoundField, event: Event): void {
   const input = event.target instanceof HTMLInputElement ? event.target : null;
-  const row = props.effectiveRow;
+  const row = effectiveRow;
   if (!row || row.searchOverride) return;
   const currentValue = currentGemBound(field, row);
   const raw = (input ? input.value : gemBoundDrafts[field]).trim();
@@ -299,23 +298,21 @@ function commitGemBound(field: GemBoundField, event: Event): void {
   }
 }
 
-const canSearch = computed(() =>
-  Boolean(props.effectiveRow && canSearchPobRow(props.effectiveRow)),
-);
+const canSearch = computed(() => Boolean(effectiveRow && canSearchPobRow(effectiveRow)));
 
 const queryType = computed(() => {
-  const type = props.effectiveRow?.query?.type;
+  const type = effectiveRow?.query?.type;
   return typeof type === 'string' && type.trim() ? type.trim() : '';
 });
 
 const itemCardBase = computed(() => {
-  const row = props.effectiveRow;
+  const row = effectiveRow;
   if (!row) return '';
   return queryType.value && queryType.value !== row.label ? queryType.value : '';
 });
 
 const showEnglishSubtitle = computed(() => {
-  const row = props.effectiveRow;
+  const row = effectiveRow;
   return Boolean(
     row?.englishName && row.englishName !== row.label && row.englishName !== itemCardBase.value,
   );
@@ -323,7 +320,7 @@ const showEnglishSubtitle = computed(() => {
 
 /** 展開後的每一行詞綴。同一個代碼的多行是同一個條件，數值輸入只放在第一行。 */
 const modLines = computed<ModLine[]>(() => {
-  const row = props.effectiveRow;
+  const row = effectiveRow;
   if (!row?.mods) return [];
   const seen = new Set<string>();
   return row.mods.map((mod, index) => {
@@ -345,41 +342,37 @@ const modLines = computed<ModLine[]>(() => {
 });
 
 const searchedModCount = computed(
-  () => props.effectiveRow?.mods?.filter((mod) => mod.searched).length ?? 0,
+  () => effectiveRow?.mods?.filter((mod) => mod.searched).length ?? 0,
 );
 
 /** 參與「至少符合 N 項」的條件數（已由 resolveEntrySearch 涵蓋合成臟器例外） */
 const enabledCount = computed(() => {
-  const row = props.effectiveRow;
+  const row = effectiveRow;
   if (!row) return 0;
   return (
     row.countableFilterCount ??
-    resolveEntrySearch(row, row.searchSelection, props.searchDefaults).countableFilterCount
+    resolveEntrySearch(row, row.searchSelection, searchDefaults).countableFilterCount
   );
 });
 
-const hasPseudo = computed(
-  () => props.effectiveRow?.mods?.some((mod) => mod.stat?.pseudo) ?? false,
-);
+const hasPseudo = computed(() => effectiveRow?.mods?.some((mod) => mod.stat?.pseudo) ?? false);
 
 const hasEnabledNumericBounds = computed(() =>
   Boolean(
-    props.effectiveRow &&
-    !props.effectiveRow.searchOverride &&
-    checkEnabledNumericBounds(props.effectiveRow.filters),
+    effectiveRow && !effectiveRow.searchOverride && checkEnabledNumericBounds(effectiveRow.filters),
   ),
 );
 
 const hasRelaxableNumericBounds = computed(() =>
   Boolean(
-    props.effectiveRow &&
-    !props.effectiveRow.searchOverride &&
-    checkRelaxableNumericBounds(props.effectiveRow.filters),
+    effectiveRow &&
+    !effectiveRow.searchOverride &&
+    checkRelaxableNumericBounds(effectiveRow.filters),
   ),
 );
 
 function controlId(name: string): string {
-  const raw = `${props.buildId}\u0000${props.effectiveRow?.key ?? ''}`;
+  const raw = `${buildId}\u0000${effectiveRow?.key ?? ''}`;
   return `pob-popover-${name}-${Array.from(raw, (char) => char.charCodeAt(0).toString(36)).join('')}`;
 }
 
@@ -388,7 +381,7 @@ function blurTarget(event: Event): void {
 }
 
 function mutateDraft(update: (draft: EntrySearchSelection) => EntrySearchSelection): void {
-  if (!props.effectiveRow) return;
+  if (!effectiveRow) return;
   emit('update-draft', update);
 }
 
@@ -425,7 +418,7 @@ function toggleCountMode(on: boolean): void {
 function onCountMinInput(payload: string | number): void {
   const text = String(payload);
   countMinDraft.value = text;
-  const row = props.effectiveRow;
+  const row = effectiveRow;
   if (!row || row.searchOverride) return;
   const value = parseExactPositiveInt(text.trim());
   if (value !== null && value !== row.countMin) {
@@ -435,7 +428,7 @@ function onCountMinInput(payload: string | number): void {
 
 function commitCountMin(event: Event): void {
   const input = event.target instanceof HTMLInputElement ? event.target : null;
-  const row = props.effectiveRow;
+  const row = effectiveRow;
   if (!row || row.searchOverride) return;
   const raw = (input ? input.value : countMinDraft.value).trim();
   const value = raw === '' ? Number.NaN : Math.floor(Number(raw));
@@ -468,13 +461,13 @@ function setPseudo(on: boolean): void {
 }
 
 function relaxBounds(): void {
-  const row = props.effectiveRow;
+  const row = effectiveRow;
   if (!row || row.searchOverride) return;
   mutateDraft((draft) => relaxSelectionBounds(draft, row.filters));
 }
 
 function clearBounds(): void {
-  const row = props.effectiveRow;
+  const row = effectiveRow;
   if (!row || row.searchOverride) return;
   mutateDraft((draft) => clearSelectionBounds(draft, row.filters));
 }
