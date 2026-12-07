@@ -19,6 +19,10 @@ const layoutSource = readFileSync('entrypoints/content/logic/sidebar-layout.ts',
 );
 
 const sidebarSource = readFileSync('components/Sidebar.vue', 'utf8').replace(/\r\n/g, '\n');
+const collapseAnimationSource = readFileSync(
+  'components/sidebar/composables/useSidebarCollapseAnimation.ts',
+  'utf8',
+).replace(/\r\n/g, '\n');
 const sidebarGeometrySource = readFileSync(
   'components/sidebar/composables/useSidebarGeometry.ts',
   'utf8',
@@ -29,8 +33,8 @@ describe('Sidebar page layout', () => {
     // 官網 .content 不做逐幀 width 過場動畫，避免上萬 DOM 節點重繪掉幀；僅側邊欄本體保留 transform 滑動動畫
     expect(layoutSource).toContain('transition: none !important;');
     expect(layoutSource).not.toContain('transition: width');
-    expect(sidebarSource).toContain('duration: SIDEBAR_LAYOUT_TRANSITION_MS,');
-    expect(sidebarSource).toContain('easing: SIDEBAR_LAYOUT_TRANSITION_EASING,');
+    expect(collapseAnimationSource).toContain('duration: SIDEBAR_LAYOUT_TRANSITION_MS,');
+    expect(collapseAnimationSource).toContain('easing: SIDEBAR_LAYOUT_TRANSITION_EASING,');
     expect(layoutSource).toContain(
       "const pageMarginLeft = position === 'left' && !collapsed ? width : 0;",
     );

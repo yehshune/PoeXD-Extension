@@ -386,12 +386,16 @@ describe('Global Toast Host Contract', () => {
         path.resolve(__dirname, '../components/sidebar/FilterPane.vue'),
         'utf-8',
       );
+      const dispatcherSource = readFileSync(
+        path.resolve(__dirname, '../components/sidebar/composables/useStatFilterDispatcher.ts'),
+        'utf-8',
+      );
       expect(filterSource).not.toContain('toastMessage');
       expect(filterSource).not.toContain('toastTimer');
       expect(filterSource).not.toContain('toast-tip');
       expect(filterSource).not.toContain('toast-fade');
       expect(filterSource).not.toContain('<style');
-      expect(filterSource).toMatch(
+      expect(dispatcherSource).toMatch(
         /const showToast = \(msg: string\) =>\s*\{[\s\S]*?dispatchPoeEvent\('poexd-toast'/,
       );
     });

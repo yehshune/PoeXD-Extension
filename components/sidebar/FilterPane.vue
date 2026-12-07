@@ -1,3 +1,499 @@
+<script setup lang="ts">
+import {
+  computed,
+  onMounted,
+  onUnmounted,
+  onWatcherCleanup,
+  readonly,
+  shallowReadonly,
+  shallowRef,
+  useTemplateRef,
+  watch,
+  type ShallowRef,
+} from 'vue';
+import { ArrowUpRight, ChevronDown, ChevronsDownUp, ChevronsUpDown, X } from '@lucide/vue';
+import { filterModGroupsByItemLevel } from './utils';
+import type { ModGroup, ModTier } from './types';
+import { provideFilterAffixListContext } from './filter-affix-context';
+import AffixActiveTagChips from './AffixActiveTagChips.vue';
+import AffixTagFilterControl from './AffixTagFilterControl.vue';
+import FilterAffixSection from './FilterAffixSection.vue';
+import FilterSelectedPanel from './FilterSelectedPanel.vue';
+import ItemTypeSelectorPanel from './ItemTypeSelectorPanel.vue';
+import SidebarFilterEmptyState from './layout/SidebarFilterEmptyState.vue';
+import { useProgressiveAffixRender } from './composables/useProgressiveAffixRender';
+import { useAffixFilter } from './composables/useAffixFilter';
+import { useModSelection } from './composables/useModSelection';
+import { useFilterData } from './composables/useFilterData';
+import { useFilterNavigation } from './composables/useFilterNavigation';
+import { useStatFilterDispatcher } from './composables/useStatFilterDispatcher';
+import { useOfficialCategorySync } from './composables/useOfficialCategorySync';
+import { useItemTypeSelector } from './composables/useItemTypeSelector';
+import { getTradeMapping } from './mapping-registry';
+import { usePageGuide, type FilterPaneDemoHandle } from './page-guide/usePageGuide';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { getAffinityProfile } from '@/utils/affinity-registry';
+import { getModTagLabel } from '@/utils/mod-tag-catalog';
+import {
+  computeSelectedMutexConflicts,
+  formatMutexModLabel,
+  type SelectedMutexInput,
+} from '@/utils/mod-mutex';
+import { DEFAULT_PREFERENCES, getPreferences, type PreferencesModule } from '@/utils/preferences';
+import { getPoeVersion } from '@/utils/trade-context';
+import { t } from '@/utils/i18n';
+
+const {
+  targetGroupIndex = 0,
+  isOpen = false,
+  headerPortalTarget = null,
+} = defineProps<{
+  targetGroupIndex?: number;
+  isOpen?: boolean;
+  headerPortalTarget?: HTMLElement | null;
+}>();
+
+const emit = defineEmits<{
+  'type-dialog-open-changed': [isOpen: boolean];
+}>();
+
+const version = getPoeVersion();
+const tradeMapping = getTradeMapping(version);
+const pageGuide = usePageGuide();
+const affixDemoMode = computed(() => pageGuide.demoState.affixMode);
+
+const affinityProfile = getAffinityProfile(version);
+const getCategoryPriority = (key: string) => affinityProfile.categoryPriorities[key] ?? 999;
+const getCategoryLabel = (key: string) =>
+  affinityProfile.categoryNames[key] ?? key.charAt(0).toUpperCase() + key.slice(1);
+
+const selectedType = shallowRef('body-armour');
+const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInputRef');
+const typePopoverPanelRef =
+  useTemplateRef<InstanceType<typeof ItemTypeSelectorPanel>>('typePopoverPanelRef');
+const typeDialogPanelRef =
+  useTemplateRef<InstanceType<typeof ItemTypeSelectorPanel>>('typeDialogPanelRef');
+
+const {
+  loading,
+  rawModsData,
+  knownStats,
+  typeNames,
+  availableTypes,
+  currentTypeGroups,
+  getTypeName,
+} = useFilterData(version, selectedType);
+
+const { syncableOfficialCategory, syncOfficialCategory, syncOfficialCategoryForType } =
+  useOfficialCategorySync({
+    version,
+    selectedType,
+    availableTypes,
+    typeRowConfigs: tradeMapping.typeRowConfigs,
+    getTypeName,
+    isOpen: () => isOpen,
+    affixDemoMode,
+    onTypeAutoSwitched: () => clearSearchQuery(),
+  });
+
+const {
+  isTypePopoverOpen,
+  isTypeDialogOpen,
+  typeSearchQuery,
+  poexdSelectingTarget,
+  syncOfficialOnTypeSelect,
+  activeContainerSubtypes,
+  groupedAvailableTypes,
+  dialogActiveCategory,
+  recentTypeOptions,
+  setTypeSearchQuery,
+  setSyncOfficialOnTypeSelect,
+  setSelectDialogOpen,
+  handleTypePopoverOpenChange,
+  closeSelectDropdown,
+  selectTypeOption,
+  handleContainerSubtypeChange,
+} = useItemTypeSelector({
+  selectedType,
+  availableTypes,
+  typeNames,
+  tradeMapping,
+  isOpen: () => isOpen,
+  affixDemoMode,
+  getTypeName,
+  getPopoverPanel: () => typePopoverPanelRef.value,
+  getDialogPanel: () => typeDialogPanelRef.value,
+  onOpenChange: (open) => emit('type-dialog-open-changed', open),
+  onSyncOfficialCategory: syncOfficialCategoryForType,
+});
+
+const {
+  searchQuery,
+  clearSearchQuery,
+  itemLevelMin,
+  itemLevelMax,
+  itemLevelRange,
+  hasItemLevelFilter,
+  isInvalidItemLevelRange,
+  clearItemLevelFilter,
+  generationFilter,
+  selectedTags,
+  excludedTags,
+  tagMatchMode,
+  toggleTagFilter,
+  toggleExcludeTagFilter,
+  clearTagFilter,
+  availableTagGroups,
+  groupedAffixes,
+  isEmpty,
+  filteredModTotalCount,
+  canSelectAllFiltered,
+  expandedCategories,
+  expandCategory,
+  toggleCategory,
+  hasAnyExpandedCategory,
+  toggleAllCategories,
+} = useAffixFilter({
+  rawModsData,
+  currentTypeGroups,
+  selectedType,
+  getCategoryLabel,
+  getCategoryPriority,
+});
+
+const {
+  selectedModsMap,
+  selectedCountByAffinity,
+  groupedSelectedMods,
+  isModSelected,
+  isTierSelected,
+  toggleModSelection,
+  toggleTierSelection,
+  removeSelection: removeSingleSelection,
+  selectAllFromCategories,
+  toggleMaxLimit: toggleModMaxLimit,
+  clearAllSelection,
+  consumeBatchSelection,
+  applyT1ToSelected,
+} = useModSelection({ getCategoryLabel });
+
+const { addStatFilter, addTierFilter, dispatchBatchSelection } = useStatFilterDispatcher({
+  version,
+  targetGroupIndex: () => targetGroupIndex,
+  selectedType,
+  currentTypeGroups,
+  knownStats,
+});
+
+const expandedKeys = shallowRef<Set<string>>(new Set());
+const toggleExpand = (key: string) => {
+  const next = new Set(expandedKeys.value);
+  if (next.has(key)) {
+    next.delete(key);
+  } else {
+    next.add(key);
+  }
+  expandedKeys.value = next;
+};
+const expandMod = (key: string) => {
+  if (expandedKeys.value.has(key)) return;
+  const next = new Set(expandedKeys.value);
+  next.add(key);
+  expandedKeys.value = next;
+};
+
+const fullModById = computed(() => new Map(currentTypeGroups.value.map((m) => [m.id, m])));
+
+const resolveCanonicalTierIndex = (mod: ModGroup, filteredTierIndex: number): number => {
+  const tier = mod.tiers?.[filteredTierIndex];
+  const fullMod = fullModById.value.get(mod.id);
+  if (!tier || !fullMod) return filteredTierIndex;
+  const idx = fullMod.tiers.indexOf(tier);
+  return idx !== -1 ? idx : filteredTierIndex;
+};
+
+const getFilteredTierNumber = (mod: ModGroup, idx: number): number => {
+  const fullMod = fullModById.value.get(mod.id);
+  const total = fullMod?.tiers?.length ?? mod.tiers.length;
+  const canonicalIdx = resolveCanonicalTierIndex(mod, idx);
+  return Math.max(1, total - canonicalIdx);
+};
+
+// 透過 FilterAffixListContext 注入給 ModItem 的穩定函式參考
+const isModTierSelected = (idx: number, mod: ModGroup, affinity: string): boolean =>
+  isTierSelected(mod.id, resolveCanonicalTierIndex(mod, idx), affinity);
+
+const resolveModTierNumber = (_tier: ModTier, idx: number, mod: ModGroup): number =>
+  getFilteredTierNumber(mod, idx);
+
+const handleToggleTierSelection = (mod: ModGroup, tier: ModTier, idx: number, affinity: string) => {
+  toggleTierSelection(mod, tier, resolveCanonicalTierIndex(mod, idx), affinity);
+};
+
+const selectAllCurrent = () => {
+  selectAllFromCategories(groupedAffixes.value);
+};
+
+const handleApplyT1ToSelected = () => {
+  applyT1ToSelected(
+    filterModGroupsByItemLevel(currentTypeGroups.value, itemLevelRange.value),
+    resolveCanonicalTierIndex,
+  );
+};
+
+const confirmBatchSelection = () => {
+  dispatchBatchSelection(consumeBatchSelection());
+};
+
+const toggleMaxLimit = (key: string) => {
+  toggleModMaxLimit(key, currentTypeGroups.value);
+};
+
+// 詞綴多的類別一次掛載上千個 ModItem 會卡住切換，改為分批渲染
+const { renderedCategories, revealMod } = useProgressiveAffixRender({
+  categories: groupedAffixes,
+  expandedCategories,
+});
+
+const {
+  navAnchorsRef,
+  scrollContainerRef,
+  currentActiveCategory,
+  setCurrentActiveCategory,
+  scrollToCategory,
+  scrollToMod,
+  handleScroll,
+} = useFilterNavigation({
+  groupedAffixes,
+  expandCategory,
+  expandMod,
+  getCategoryLabel,
+  revealMod,
+});
+
+// 初次載入大類時預設將第一個大類設為目前導覽焦點
+watch(
+  groupedAffixes,
+  (newGroups) => {
+    if (newGroups.length > 0 && !currentActiveCategory.value) {
+      setCurrentActiveCategory(newGroups[0].label);
+    }
+  },
+  { immediate: true },
+);
+
+const resolveNavTier = (affinity: string): number => {
+  if (affinity === 'normal' || affinity === 'cluster') return 0;
+  if (
+    ['searing', 'eater', 'shaper', 'elder', 'crusader', 'redeemer', 'hunter', 'warlord'].includes(
+      affinity,
+    )
+  ) {
+    return 1;
+  }
+  if (['corrupted', 'enchant', 'heist'].includes(affinity)) return 3;
+  return 2;
+};
+
+const shouldShowNavDivider = (index: number): boolean => {
+  if (index <= 0) return false;
+  const prev = groupedAffixes.value[index - 1];
+  const curr = groupedAffixes.value[index];
+  if (!prev || !curr) return false;
+  return resolveNavTier(prev.affinity) !== resolveNavTier(curr.affinity);
+};
+
+let unsubscribePreferences = () => {};
+let preferencesModule: PreferencesModule | null = null;
+let pendingShowAffixModTags: boolean | null = null;
+let isUnmounted = false;
+const showAffixModTags = shallowRef<boolean>(DEFAULT_PREFERENCES.showAffixModTags);
+
+const setShowAffixModTags = (show: boolean) => {
+  showAffixModTags.value = show;
+  if (preferencesModule) {
+    pendingShowAffixModTags = null;
+    void preferencesModule.update({ showAffixModTags: show });
+  } else {
+    // getPreferences 尚未完成時暫存使用者最新切換，待載入後立即補寫，避免被舊 snapshot 覆蓋
+    pendingShowAffixModTags = show;
+  }
+};
+
+onMounted(() => {
+  void getPreferences(version).then((outcome) => {
+    if (isUnmounted || !outcome.ok) return;
+    preferencesModule = outcome.value;
+    const queued = pendingShowAffixModTags;
+    unsubscribePreferences = outcome.value.subscribe((snapshot) => {
+      if (pendingShowAffixModTags !== null) return;
+      showAffixModTags.value = snapshot.showAffixModTags;
+    });
+    if (queued !== null) {
+      void outcome.value.update({ showAffixModTags: queued }).finally(() => {
+        if (pendingShowAffixModTags === queued) pendingShowAffixModTags = null;
+      });
+    }
+  });
+});
+
+onUnmounted(() => {
+  isUnmounted = true;
+  unsubscribePreferences();
+});
+
+watch(
+  [() => isOpen, loading],
+  ([open, isLoading], prev) => {
+    const wasOpenAndLoaded = prev ? prev[0] && !prev[1] : false;
+    if (!open || isLoading || wasOpenAndLoaded || affixDemoMode.value) return;
+    const timerId = setTimeout(() => {
+      searchInputRef.value?.focus();
+      searchInputRef.value?.select();
+    }, 60);
+    onWatcherCleanup(() => clearTimeout(timerId));
+  },
+  { immediate: true },
+);
+
+// 切換物品類別後清空已選擇詞綴（大類展開重設已由 useAffixFilter 單一 watcher 負責，不需 flush: 'sync'）
+watch(selectedType, () => {
+  if (!affixDemoMode.value) clearAllSelection();
+});
+
+defineExpose<FilterPaneDemoHandle>({
+  isLoading: () => loading.value,
+  getSnapshot: () => ({
+    selectedType: selectedType.value,
+    searchQuery: searchQuery.value,
+  }),
+  restoreSnapshot: (snapshot) => {
+    closeSelectDropdown();
+    selectedType.value = snapshot.selectedType;
+    searchQuery.value = snapshot.searchQuery;
+  },
+  selectTypeForDemo: (type) => {
+    closeSelectDropdown();
+    selectedType.value = type;
+  },
+  setSearchQueryForDemo: (query) => {
+    searchQuery.value = query;
+  },
+  findDemoLifeMod: () => {
+    const isPureLife = (m: ModGroup) =>
+      (m.officialId === 'explicit.stat_3299347043' ||
+        m.ids?.includes('explicit.stat_3299347043')) &&
+      !m.key.includes('|||||');
+    const found =
+      currentTypeGroups.value.find(
+        (m) => isPureLife(m) && (m.affinities?.includes('normal') ?? true),
+      ) ??
+      currentTypeGroups.value.find(isPureLife) ??
+      currentTypeGroups.value.find(
+        (m) =>
+          m.officialId === 'explicit.stat_3299347043' ||
+          m.ids?.includes('explicit.stat_3299347043'),
+      );
+    if (!found) return null;
+    return {
+      id: found.id,
+      label: found.displayTemplate || found.displayKey || found.key,
+    };
+  },
+});
+
+const mutexConflicts = computed(() => {
+  const selectedInputs: SelectedMutexInput[] = [];
+  selectedModsMap.value.forEach((info, selectionKey) => {
+    const modObj = fullModById.value.get(info.id);
+    if (!modObj) return;
+    selectedInputs.push({
+      selectionKey,
+      modId: modObj.id,
+      label: formatMutexModLabel(modObj.displayTemplate || modObj.displayKey || modObj.key),
+      generationType: modObj.generation_type,
+      families: modObj.families,
+    });
+  });
+  return computeSelectedMutexConflicts(selectedInputs, currentTypeGroups.value);
+});
+
+const activeAffixFilterLabels = computed(() => {
+  const labels: string[] = [];
+  const trimmed = searchQuery.value.trim();
+  if (trimmed) {
+    labels.push(t('common.filterTag.keyword', { query: trimmed }));
+  }
+  if (hasItemLevelFilter.value) {
+    const min = String(itemLevelMin.value ?? '').trim();
+    const max = String(itemLevelMax.value ?? '').trim();
+    const range = min && max ? `${min}~${max}` : min ? `${min}~` : `~${max}`;
+    labels.push(t('common.filterTag.itemLevel', { range }));
+  }
+  if (generationFilter.value === 'prefix') {
+    labels.push(t('filterPane.generation.prefix'));
+  } else if (generationFilter.value === 'suffix') {
+    labels.push(t('filterPane.generation.suffix'));
+  }
+  for (const tag of selectedTags.value) {
+    labels.push(t('common.filterTag.modTag', { tag: getModTagLabel(tag) }));
+  }
+  for (const tag of excludedTags.value) {
+    labels.push(t('common.filterTag.excludeModTag', { tag: getModTagLabel(tag) }));
+  }
+  return labels;
+});
+
+const resetAffixFilters = () => {
+  clearSearchQuery();
+  clearItemLevelFilter();
+  clearTagFilter();
+  generationFilter.value = 'all';
+};
+
+const preventIfAffixDemo = (event: Event) => {
+  if (affixDemoMode.value) event.preventDefault();
+};
+
+const itemLevelMaxValue = computed(() => itemLevelRange.value.max);
+const conflictsByModId = computed(() => mutexConflicts.value.conflictsByModId);
+const selectedTagSet = computed<ReadonlySet<string>>(() => new Set(selectedTags.value));
+const excludedTagSet = computed<ReadonlySet<string>>(() => new Set(excludedTags.value));
+
+provideFilterAffixListContext({
+  generationFilter: readonly(generationFilter),
+  searchQuery: readonly(searchQuery),
+  expandedKeys: shallowReadonly(expandedKeys) as Readonly<ShallowRef<ReadonlySet<string>>>,
+  itemLevelMax: itemLevelMaxValue,
+  conflictsByModId,
+  selectedTagSet,
+  excludedTagSet,
+  showModTags: readonly(showAffixModTags),
+  isModSelected,
+  isTierSelected: isModTierSelected,
+  getTierNumber: resolveModTierNumber,
+  toggleCategory,
+  toggleExpand,
+  toggleSelect: toggleModSelection,
+  toggleTierSelect: handleToggleTierSelection,
+  addFilter: (m, aff) => addStatFilter({ ...m, affinities: [aff] }),
+  addTierFilter,
+  toggleTag: toggleTagFilter,
+  toggleExcludeTag: toggleExcludeTagFilter,
+});
+</script>
+
 <template>
   <div
     class="filter-pane-container absolute top-[var(--pxd-pane-padding)] left-[var(--pxd-pane-padding)] right-[var(--pxd-pane-padding)] bottom-[var(--pxd-pane-padding)] flex flex-col"
@@ -55,7 +551,6 @@
 
         <!-- 左側主要區域 (包含 controls-row 與 mods-scroll-container) -->
         <div class="split-left-main flex-[7.2] flex flex-col min-h-0">
-          <!-- 篩選控制項整合為單行（窄螢幕自動換行） -->
           <!-- 容器型類別子類快切列（如星團珠寶：巨型／中型／小型） -->
           <div
             v-if="activeContainerSubtypes && !headerPortalTarget"
@@ -144,7 +639,7 @@
                       :active-category="dialogActiveCategory"
                       :grouped-available-types="groupedAvailableTypes"
                       :recent-options="recentTypeOptions"
-                      @update:search-query="(val) => (typeSearchQuery = val)"
+                      @update:search-query="setTypeSearchQuery"
                       @select="selectTypeOption"
                     />
                   </PopoverContent>
@@ -434,7 +929,7 @@
           @toggle-max-limit="toggleMaxLimit"
           @remove="removeSingleSelection"
           @confirm="confirmBatchSelection"
-          @apply-t1="applyT1ToSelected"
+          @apply-t1="handleApplyT1ToSelected"
           @clear="clearAllSelection"
         />
       </div>
@@ -479,7 +974,7 @@
                 id="pxd-tier-type-sync-official"
                 data-test="tier-type-sync-official"
                 :model-value="syncOfficialOnTypeSelect"
-                @update:model-value="(val) => (syncOfficialOnTypeSelect = val === true)"
+                @update:model-value="(val) => setSyncOfficialOnTypeSelect(val === true)"
               />
               <label
                 for="pxd-tier-type-sync-official"
@@ -498,7 +993,7 @@
             :active-category="dialogActiveCategory"
             :grouped-available-types="groupedAvailableTypes"
             :recent-options="recentTypeOptions"
-            @update:search-query="(val) => (typeSearchQuery = val)"
+            @update:search-query="setTypeSearchQuery"
             @select="selectTypeOption"
           />
         </DialogContent>
@@ -506,1291 +1001,3 @@
     </div>
   </div>
 </template>
-
-<script lang="ts">
-import {
-  defineComponent,
-  readonly,
-  ref,
-  shallowReadonly,
-  shallowRef,
-  useTemplateRef,
-  onMounted,
-  onUnmounted,
-  onWatcherCleanup,
-  computed,
-  watch,
-  type ShallowRef,
-} from 'vue';
-import { filterModGroupsByItemLevel, getTierFilterBounds, isTradeStatId } from './utils';
-import type { ModTier, ModGroup, SelectedModInfo, StatFilterModPayload } from './types';
-import { provideFilterAffixListContext } from './filter-affix-context';
-import AffixActiveTagChips from './AffixActiveTagChips.vue';
-import AffixTagFilterControl from './AffixTagFilterControl.vue';
-import FilterAffixSection from './FilterAffixSection.vue';
-import FilterSelectedPanel from './FilterSelectedPanel.vue';
-import ItemTypeSelectorPanel from './ItemTypeSelectorPanel.vue';
-import SidebarFilterEmptyState from './layout/SidebarFilterEmptyState.vue';
-import { useProgressiveAffixRender } from './composables/useProgressiveAffixRender';
-import { useAffixFilter } from './composables/useAffixFilter';
-import { useDebouncedRef } from './composables/useDebouncedSearch';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { ChevronDown, X } from '@lucide/vue';
-import { ArrowUpRight, ChevronsDownUp, ChevronsUpDown } from '@lucide/vue';
-import { getModTagLabel } from '@/utils/mod-tag-catalog';
-import {
-  computeSelectedMutexConflicts,
-  formatMutexModLabel,
-  type SelectedMutexInput,
-} from '@/utils/mod-mutex';
-import { DEFAULT_PREFERENCES, getPreferences, type PreferencesModule } from '@/utils/preferences';
-import { useModSelection } from './composables/useModSelection';
-import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
-import { resolveOfficialCategoryOption } from '@/utils/official-category-resolver';
-import {
-  VIRTUAL_CONTAINER_PARENT_TYPES,
-  isContainerOnlyParentType,
-  isContainerSubtypeOf,
-  resolveActiveContainerSubtypes,
-  resolveAvailableContainerSubKeys,
-} from '@/utils/item-category-hierarchy';
-import {
-  clearTierCategorySelectionTarget,
-  getTierCategorySelectionTarget,
-  refreshAndReopenTierSlot,
-  type TierCategorySelectionTarget,
-} from '@/utils/tier-slot-registry';
-import { getPoeVersion } from '@/utils/trade-context';
-import {
-  resolveFallbackQueryForUnmatchedMod,
-  resolveFallbackQuerySync,
-} from '@/utils/affix-lexicon';
-import { resolvePageLocale } from '@/utils/locale-resolution';
-import { readMarketDropdownLocale } from '@/utils/market-translation';
-import { getTradeMapping } from './mapping-registry';
-import { getAffinityProfile, resolveScopedModGroupId } from '@/utils/affinity-registry';
-import { useFilterData } from './composables/useFilterData';
-import { useFilterNavigation } from './composables/useFilterNavigation';
-import { t } from '@/utils/i18n';
-import { usePageGuide } from './page-guide/usePageGuide';
-
-export default defineComponent({
-  name: 'FilterPane',
-  components: {
-    AffixActiveTagChips,
-    AffixTagFilterControl,
-    FilterAffixSection,
-    FilterSelectedPanel,
-    ItemTypeSelectorPanel,
-    SidebarFilterEmptyState,
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogHeader,
-    DialogTitle,
-    Popover,
-    PopoverContent,
-    PopoverTrigger,
-    Input,
-    Button,
-    Checkbox,
-    ToggleGroup,
-    ToggleGroupItem,
-    ArrowUpRight,
-    ChevronDown,
-    ChevronsDownUp,
-    ChevronsUpDown,
-    X,
-  },
-  props: {
-    targetGroupIndex: {
-      type: Number,
-      default: 0,
-    },
-    isOpen: {
-      type: Boolean,
-      default: false,
-    },
-    headerPortalTarget: {
-      type: Object as () => HTMLElement | null,
-      default: null,
-    },
-  },
-  emits: ['type-dialog-open-changed'],
-  setup(props, { emit, expose }) {
-    const version = getPoeVersion();
-    const tradeMapping = getTradeMapping(version);
-    const pageGuide = usePageGuide();
-    const affixDemoMode = computed(() => pageGuide.demoState.affixMode);
-
-    // 引入自定義的狀態管理 composable
-    const {
-      selectedModsMap,
-      isModSelected,
-      isTierSelected,
-      toggleModSelection,
-      toggleTierSelection,
-      removeSelection: removeSingleSelection,
-      selectMods,
-      toggleMaxLimit: toggleModMaxLimit,
-      clearAllSelection,
-      applyT1ToSelected,
-    } = useModSelection();
-
-    const expandedKeys = shallowRef<Set<string>>(new Set());
-    const toggleExpand = (key: string) => {
-      const next = new Set(expandedKeys.value);
-      if (next.has(key)) {
-        next.delete(key);
-      } else {
-        next.add(key);
-      }
-      expandedKeys.value = next;
-    };
-    const expandMod = (key: string) => {
-      if (expandedKeys.value.has(key)) return;
-      const next = new Set(expandedKeys.value);
-      next.add(key);
-      expandedKeys.value = next;
-    };
-
-    const selectAllCurrent = () => {
-      const entries: Array<{ mod: ModGroup; affinity: string }> = [];
-      groupedAffixes.value.forEach((cat) => {
-        const allCurrentMods = [...cat.prefixes, ...cat.suffixes, ...cat.all];
-        allCurrentMods.forEach((mod) => {
-          entries.push({ mod, affinity: cat.affinity });
-        });
-      });
-      selectMods(entries);
-    };
-
-    const handleApplyT1ToSelected = () => {
-      applyT1ToSelected(
-        filterModGroupsByItemLevel(currentTypeGroups.value, itemLevelRange.value),
-        resolveCanonicalTierIndex,
-      );
-    };
-
-    const confirmBatchSelection = () => {
-      if (selectedModsMap.value.size === 0) return;
-      const items = Array.from(selectedModsMap.value.values());
-
-      // 點擊後立即清空已選項目，防止重複點擊
-      clearAllSelection();
-
-      // 批次套用時過濾掉無官方 ID 的詞綴
-      const validItems = items.filter((info) =>
-        Boolean(info.officialId || (info.ids && info.ids.length > 0)),
-      );
-
-      if (validItems.length === 0) {
-        showToast(t('filterPane.toast.noValidMods'));
-        return;
-      }
-
-      // 同步派發事件，瞬間完成新增
-      validItems.forEach((info) => {
-        const modObj = info.id ? currentTypeGroups.value.find((m) => m.id === info.id) : undefined;
-        const resolvedModGroup = resolveModGroupKey(modObj?.tiers?.[0]) ?? resolveModGroupKey(info);
-        addStatFilter(
-          {
-            key: info.key,
-            displayKey: info.displayKey,
-            displayTemplate: info.displayTemplate,
-            modGroup: resolvedModGroup,
-            affinities: modObj?.tiers?.[0]?.affinities?.length
-              ? modObj.tiers[0].affinities
-              : info.affinities,
-            officialId: info.officialId,
-            ids: info.ids,
-          },
-          info.mins || info.min,
-          info.maxs || info.max,
-          info.key,
-          true, // isBatch = true (批次匯入，不單獨關閉 modal 且 silent)
-        );
-      });
-
-      const skippedCount = items.length - validItems.length;
-      if (skippedCount > 0) {
-        showToast(
-          t('filterPane.toast.batchAddedWithSkipped', {
-            count: validItems.length,
-            skipped: skippedCount,
-          }),
-        );
-      } else {
-        showToast(t('filterPane.toast.batchAdded', { count: validItems.length }));
-      }
-      dispatchPoeEvent('poexd-close-affix-modal');
-    };
-
-    const groupedSelectedMods = computed(() => {
-      const groups: Record<string, { label: string; items: Array<[string, SelectedModInfo]> }> = {};
-
-      selectedModsMap.value.forEach((info, key) => {
-        const aff = info.affinities && info.affinities.length > 0 ? info.affinities[0] : 'normal';
-        const label = getCategoryLabel(aff);
-
-        if (!groups[aff]) {
-          groups[aff] = {
-            label,
-            items: [],
-          };
-        }
-        groups[aff].items.push([key, info]);
-      });
-
-      return Object.values(groups);
-    });
-
-    const selectedType = ref('body-armour');
-    const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInputRef');
-
-    const setSelectDialogOpen = (open: boolean) => {
-      if (open) {
-        typeSearchQuery.value = '';
-        isSelectDropdownOpen.value = true;
-        return;
-      }
-      closeSelectDropdown();
-    };
-
-    const handleTypePopoverOpenChange = (open: boolean) => {
-      if (affixDemoMode.value) return;
-      setSelectDialogOpen(open);
-    };
-
-    // 自訂類別選擇器狀態（詞綴選擇器內用 Popover 展開於下方；外部由 T 階下拉觸發或主彈窗未開時改用置中 Dialog）
-    const isSelectDropdownOpen = ref(false);
-    const typeSearchQuery = ref('');
-    const debouncedTypeSearchQuery = useDebouncedRef(typeSearchQuery);
-    const typePopoverPanelRef = ref<InstanceType<typeof ItemTypeSelectorPanel> | null>(null);
-    const typeDialogPanelRef = ref<InstanceType<typeof ItemTypeSelectorPanel> | null>(null);
-    const poexdSelectingTarget = ref<TierCategorySelectionTarget | null>(null);
-    const forceCenteredTypeDialog = ref(false);
-    const recentTypes = ref<string[]>([]);
-
-    const useCenteredTypeDialog = computed(
-      () => forceCenteredTypeDialog.value || Boolean(poexdSelectingTarget.value) || !props.isOpen,
-    );
-    const isTypePopoverOpen = computed(
-      () => isSelectDropdownOpen.value && !useCenteredTypeDialog.value,
-    );
-    const isTypeDialogOpen = computed(
-      () => isSelectDropdownOpen.value && useCenteredTypeDialog.value,
-    );
-
-    const recordRecentType = (type: string) => {
-      if (!type) return;
-      recentTypes.value = [type, ...recentTypes.value.filter((t) => t !== type)].slice(0, 6);
-    };
-
-    const closeSelectDropdown = () => {
-      isSelectDropdownOpen.value = false;
-      forceCenteredTypeDialog.value = false;
-      poexdSelectingTarget.value = null;
-      clearTierCategorySelectionTarget();
-    };
-
-    watch(isSelectDropdownOpen, (isOpen) => {
-      emit('type-dialog-open-changed', isOpen);
-      if (isOpen) {
-        poexdSelectingTarget.value = getTierCategorySelectionTarget();
-        if (affixDemoMode.value) return;
-        const timerId = setTimeout(() => {
-          const panel = useCenteredTypeDialog.value
-            ? typeDialogPanelRef.value
-            : typePopoverPanelRef.value;
-          panel?.focusSearchInput();
-          panel?.scrollToSelected();
-        }, 100);
-        onWatcherCleanup(() => clearTimeout(timerId));
-      } else {
-        poexdSelectingTarget.value = null;
-        clearTierCategorySelectionTarget();
-      }
-    });
-
-    const {
-      loading,
-      rawModsData,
-      knownStats,
-      typeNames,
-      availableTypes,
-      currentTypeGroups,
-      getTypeName,
-    } = useFilterData(version, selectedType);
-
-    const fullModById = computed(() => new Map(currentTypeGroups.value.map((m) => [m.id, m])));
-
-    const resolveCanonicalTierIndex = (mod: ModGroup, filteredTierIndex: number): number => {
-      const tier = mod.tiers?.[filteredTierIndex];
-      const fullMod = fullModById.value.get(mod.id);
-      if (!tier || !fullMod) return filteredTierIndex;
-      const idx = fullMod.tiers.indexOf(tier);
-      return idx !== -1 ? idx : filteredTierIndex;
-    };
-
-    // 透過 FilterAffixListContext 注入給 ModItem 的穩定函式參考
-    const isModTierSelected = (idx: number, mod: ModGroup, affinity: string): boolean =>
-      isTierSelected(mod.id, resolveCanonicalTierIndex(mod, idx), affinity);
-
-    const resolveModTierNumber = (_tier: ModTier, idx: number, mod: ModGroup): number =>
-      getFilteredTierNumber(mod, idx);
-
-    const handleToggleTierSelection = (
-      mod: ModGroup,
-      tier: ModTier,
-      idx: number,
-      affinity: string,
-    ) => {
-      toggleTierSelection(mod, tier, resolveCanonicalTierIndex(mod, idx), affinity);
-    };
-
-    const getFilteredTierNumber = (mod: ModGroup, idx: number): number => {
-      const fullMod = fullModById.value.get(mod.id);
-      const total = fullMod?.tiers?.length ?? mod.tiers.length;
-      const canonicalIdx = resolveCanonicalTierIndex(mod, idx);
-      return Math.max(1, total - canonicalIdx);
-    };
-
-    const affinityProfile = getAffinityProfile(version);
-    const categoryNames = affinityProfile.categoryNames;
-    const categoryPriorities = affinityProfile.categoryPriorities;
-
-    const getCategoryPriority = (key: string) => {
-      return categoryPriorities[key] ?? 999;
-    };
-
-    const getCategoryLabel = (key: string) => {
-      return categoryNames[key] ?? key.charAt(0).toUpperCase() + key.slice(1);
-    };
-
-    const {
-      searchQuery,
-      clearSearchQuery,
-      itemLevelMin,
-      itemLevelMax,
-      itemLevelRange,
-      hasItemLevelFilter,
-      isInvalidItemLevelRange,
-      clearItemLevelFilter,
-      generationFilter,
-      selectedTags,
-      excludedTags,
-      tagMatchMode,
-      hasTagFilter,
-      toggleTagFilter,
-      toggleExcludeTagFilter,
-      clearTagFilter,
-      availableTagGroups,
-      groupedAffixes,
-      isEmpty,
-      filteredModTotalCount,
-      canSelectAllFiltered,
-      expandedCategories,
-      expandCategory,
-      clearExpandedCategories,
-      toggleCategory,
-      hasAnyExpandedCategory,
-      toggleAllCategories,
-    } = useAffixFilter({
-      rawModsData,
-      currentTypeGroups,
-      getCategoryLabel,
-      getCategoryPriority,
-    });
-
-    // 詞綴多的類別一次掛載上千個 ModItem 會卡住切換，改為分批渲染
-    const { renderedCategories, revealMod } = useProgressiveAffixRender({
-      categories: groupedAffixes,
-      expandedCategories,
-    });
-
-    const {
-      navAnchorsRef,
-      scrollContainerRef,
-      currentActiveCategory,
-      setCurrentActiveCategory,
-      scrollToCategory,
-      scrollToMod,
-      handleScroll,
-    } = useFilterNavigation({
-      groupedAffixes,
-      expandCategory,
-      expandMod,
-      getCategoryLabel,
-      revealMod,
-    });
-
-    // 初次載入大類時預設將第一個大類設為目前導覽焦點
-    watch(
-      groupedAffixes,
-      (newGroups) => {
-        if (newGroups.length > 0 && !currentActiveCategory.value) {
-          setCurrentActiveCategory(newGroups[0].label);
-        }
-      },
-      { immediate: true },
-    );
-
-    interface TypeOption {
-      key: string;
-      label: string;
-      fullLabel: string;
-      searchText: string;
-    }
-    interface TypeRow {
-      mainOption?: TypeOption;
-      subOptions: TypeOption[];
-      rowLabel?: string;
-    }
-    interface TypeGroup {
-      groupLabel: string;
-      rows: TypeRow[];
-      singleOptions: TypeOption[];
-    }
-
-    const activeContainerSubtypes = computed(() =>
-      resolveActiveContainerSubtypes({
-        typeRowConfigs: tradeMapping.typeRowConfigs,
-        selectedType: selectedType.value,
-        availableTypes: availableTypes.value,
-        typeNames,
-        getTypeName,
-      }),
-    );
-
-    const handleContainerSubtypeChange = (value: unknown) => {
-      if (typeof value === 'string' && value && value !== selectedType.value) {
-        void selectTypeOption(value);
-      }
-    };
-
-    // 物品類別分組與過濾計算屬性
-    const groupedAvailableTypes = computed((): TypeGroup[] => {
-      let rawTypes = availableTypes.value;
-      const target = poexdSelectingTarget.value;
-      if (target && Array.isArray(target.availableTypes)) {
-        rawTypes = target.availableTypes;
-      }
-      const query = debouncedTypeSearchQuery.value.trim().toLowerCase();
-
-      // 使用外部定義的 PoE1 / PoE2 側邊欄按鈕分行排版設定
-      const typeRowConfigs = tradeMapping.typeRowConfigs;
-      const groupsToUse = tradeMapping.groups;
-
-      const getShortNameWithoutEnglish = (fullName: string) => {
-        if (!fullName) return '';
-        return fullName.replace(/\s*\([^)]*\)/g, '').trim();
-      };
-
-      const getOptionObj = (key: string, customShortLabel?: string): TypeOption => {
-        const fullLabel = typeNames[key] || key.toUpperCase();
-        // 如果是子按鈕且指定了縮寫，使用該縮寫。否則去除英文後作為 label
-        const label = customShortLabel || getShortNameWithoutEnglish(fullLabel);
-        const searchText = `${key} ${fullLabel} ${label}`.toLowerCase();
-        return {
-          key,
-          label,
-          fullLabel,
-          searchText,
-        };
-      };
-
-      return groupsToUse
-        .map((g) => {
-          const rows: TypeRow[] = [];
-          const usedKeys = new Set<string>();
-
-          typeRowConfigs.forEach((rowConfig) => {
-            const mainKey = rowConfig.mainKey;
-            // 虛擬容器父類只供官方泛用類別的子類快切，類別選擇器維持原本的單一按鈕
-            if (VIRTUAL_CONTAINER_PARENT_TYPES.has(mainKey)) return;
-            const subKeysObj = rowConfig.subKeys as Record<string, string>;
-
-            const availableSubKeys = Object.keys(subKeysObj).filter(
-              (sk) => g.keys.includes(sk) && rawTypes.includes(sk),
-            );
-            const hideParentOption =
-              isContainerOnlyParentType(mainKey) && availableSubKeys.length > 0;
-            if (hideParentOption) usedKeys.add(mainKey);
-            const isMainKeyInGroup =
-              !hideParentOption && g.keys.includes(mainKey) && rawTypes.includes(mainKey);
-
-            if (isMainKeyInGroup || availableSubKeys.length > 0) {
-              const rowLabel = getShortNameWithoutEnglish(
-                typeNames[mainKey] || mainKey.toUpperCase(),
-              );
-              const parentSearchTerms = hideParentOption
-                ? ` ${mainKey} ${typeNames[mainKey] || ''} ${rowLabel}`.toLowerCase()
-                : '';
-
-              let mainOption = isMainKeyInGroup ? getOptionObj(mainKey) : undefined;
-              if (isMainKeyInGroup) usedKeys.add(mainKey);
-
-              let subOptions = availableSubKeys.map((sk) => {
-                usedKeys.add(sk);
-                const opt = getOptionObj(sk, subKeysObj[sk]);
-                return parentSearchTerms
-                  ? { ...opt, searchText: `${opt.searchText}${parentSearchTerms}` }
-                  : opt;
-              });
-
-              if (query) {
-                if (mainOption && !mainOption.searchText.includes(query)) {
-                  mainOption = undefined;
-                }
-                subOptions = subOptions.filter((so) => so.searchText.includes(query));
-              }
-
-              if (mainOption || subOptions.length > 0) {
-                rows.push({
-                  mainOption,
-                  subOptions,
-                  rowLabel,
-                });
-              }
-            }
-          });
-
-          let singleOptions = g.keys
-            .filter((k) => rawTypes.includes(k) && !usedKeys.has(k))
-            .map((k) => getOptionObj(k));
-
-          if (query) {
-            singleOptions = singleOptions.filter((so) => so.searchText.includes(query));
-          }
-
-          return {
-            groupLabel: g.groupLabel,
-            rows,
-            singleOptions,
-          };
-        })
-        .filter((g) => g.rows.length > 0 || g.singleOptions.length > 0);
-    });
-
-    const dialogActiveCategory = computed(() => {
-      const target = poexdSelectingTarget.value;
-      if (target && target.currentCategory !== undefined) {
-        return target.currentCategory;
-      }
-      return selectedType.value;
-    });
-
-    const toggleSelectDropdown = () => {
-      isSelectDropdownOpen.value = !isSelectDropdownOpen.value;
-      if (isSelectDropdownOpen.value) {
-        typeSearchQuery.value = '';
-      }
-    };
-
-    // 點擊選取自訂類別選項
-    const selectTypeOption = async (type: string) => {
-      const target = poexdSelectingTarget.value || getTierCategorySelectionTarget();
-      poexdSelectingTarget.value = null;
-      clearTierCategorySelectionTarget();
-      isSelectDropdownOpen.value = false;
-
-      if (target) {
-        const { groupIndex, filterIndex, bindingId, slotKey } = target;
-
-        // 1. 同步寫入 Vuex 的不可列舉屬性並標記 DOM
-        dispatchPoeEvent('poexd-update-stat-category', {
-          groupIndex,
-          filterIndex,
-          bindingId: bindingId ?? '',
-          category: type,
-        });
-
-        // 2. 若使用者勾選「同時套用到官方道具過濾」，一併同步官方類別下拉選單
-        if (syncOfficialOnTypeSelect.value) {
-          const resolved = resolveOfficialCategoryOption(version, type);
-          if (resolved) {
-            dispatchPoeEvent('poexd-set-official-category', { option: resolved.option });
-            officialCategory.value = resolved.mainCategory;
-            showToast(
-              t('filterPane.header.syncCategoryToast', {
-                category: getTypeName(resolved.mainCategory),
-              }),
-            );
-          }
-        }
-
-        // 3. 依 stable Tier slot identity 重新計算該 slot domain snapshot 並開啟原生 Trigger
-        if (slotKey) {
-          await refreshAndReopenTierSlot(slotKey);
-        }
-      } else {
-        recordRecentType(type);
-        selectedType.value = type;
-      }
-    };
-
-    const recentTypeOptions = computed(() => {
-      const availableSet = new Set(availableTypes.value);
-      return recentTypes.value
-        .filter((key) => availableSet.has(key) && !isContainerOnlyParentType(key))
-        .map((key) => ({
-          key,
-          label: getTypeName(key),
-          fullLabel: typeNames[key] || getTypeName(key),
-        }));
-    });
-
-    const selectedCountByAffinity = computed<Record<string, number>>(() => {
-      const counts: Record<string, number> = {};
-      selectedModsMap.value.forEach((info) => {
-        const aff = info.affinities?.[0] || 'normal';
-        counts[aff] = (counts[aff] || 0) + 1;
-      });
-      return counts;
-    });
-
-    const resolveNavTier = (affinity: string): number => {
-      if (affinity === 'normal' || affinity === 'cluster') return 0;
-      if (
-        [
-          'searing',
-          'eater',
-          'shaper',
-          'elder',
-          'crusader',
-          'redeemer',
-          'hunter',
-          'warlord',
-        ].includes(affinity)
-      ) {
-        return 1;
-      }
-      if (['corrupted', 'enchant', 'heist'].includes(affinity)) return 3;
-      return 2;
-    };
-
-    const shouldShowNavDivider = (index: number): boolean => {
-      if (index <= 0) return false;
-      const prev = groupedAffixes.value[index - 1];
-      const curr = groupedAffixes.value[index];
-      if (!prev || !curr) return false;
-      return resolveNavTier(prev.affinity) !== resolveNavTier(curr.affinity);
-    };
-
-    const resolveModGroupKey = (
-      source?: Pick<StatFilterModPayload, 'displayTemplate' | 'displayKey' | 'key'> | null,
-    ): string | undefined => {
-      if (!source) return undefined;
-      return source.displayTemplate || source.displayKey || source.key || undefined;
-    };
-
-    const collectTargetStatIds = (mod: StatFilterModPayload): string[] => {
-      const statIds: string[] = [];
-      if (Array.isArray(mod.ids)) {
-        mod.ids.forEach((id) => {
-          if (id) statIds.push(id);
-        });
-      }
-      if (mod.officialId) statIds.push(mod.officialId);
-      if (mod.id && isTradeStatId(mod.id)) statIds.push(mod.id);
-      return statIds;
-    };
-
-    // 發送事件新增屬性篩選到官方網頁 (複合詞綴多事件發送處理)
-    const addStatFilter = (
-      mod: StatFilterModPayload,
-      min?: string | string[],
-      max?: string | string[],
-      matchKey?: string,
-      isBatch = false,
-    ) => {
-      const keyToMatch = matchKey || mod.key;
-      const affinities = mod.tiers?.[0]?.affinities?.length
-        ? mod.tiers[0].affinities
-        : mod.affinities || ['normal'];
-      const baseModGroup = mod.modGroup || resolveModGroupKey(mod.tiers?.[0] || mod);
-      const modGroup = resolveScopedModGroupId({
-        baseModGroup,
-        affinities,
-        statIds: collectTargetStatIds(mod),
-        typeGroups: currentTypeGroups.value,
-      });
-
-      const getSingleVal = (val?: string | string[]) => (Array.isArray(val) ? val[0] : val);
-
-      // 0. 若具有預先解析的官方多 ID 組合 (方案 A: 複合詞多 ID 拆分)
-      if (mod.ids && mod.ids.length > 1) {
-        const subKeys = keyToMatch.includes('|||||') ? keyToMatch.split('|||||') : [keyToMatch];
-        const subKeysZh = mod.displayKey ? mod.displayKey.split('|||||') : [];
-        const subTemplatesZh = mod.displayTemplate ? mod.displayTemplate.split('|||||') : [];
-
-        mod.ids.forEach((statId, index) => {
-          const subKey = (subKeys[index] || subKeys[0] || '').trim();
-          const subMod: StatFilterModPayload = {
-            key: subKey,
-            displayKey: subKeysZh[index] ? subKeysZh[index].trim() : undefined,
-            displayTemplate: subTemplatesZh[index] ? subTemplatesZh[index].trim() : undefined,
-            modGroup,
-            affinities: affinities,
-            officialId: statId, // ⚡ 直接帶入資料端精準解析的官方子 ID
-          };
-          const subMin = Array.isArray(min) ? min[index] : index === 0 ? min : undefined;
-          const subMax = Array.isArray(max) ? max[index] : index === 0 ? max : undefined;
-          addSingleStatFilter(subMod, subMin, subMax, subKey, isBatch);
-        });
-
-        if (!isBatch) {
-          dispatchPoeEvent('poexd-close-affix-modal');
-        }
-        return;
-      }
-
-      addSingleStatFilter(
-        modGroup && mod.modGroup !== modGroup ? { ...mod, modGroup } : mod,
-        getSingleVal(min),
-        getSingleVal(max),
-        matchKey,
-        isBatch,
-      );
-
-      // 帶入詞綴後，若非批次則關閉 modal
-      if (!isBatch) {
-        dispatchPoeEvent('poexd-close-affix-modal');
-      }
-    };
-
-    const addSingleStatFilter = (
-      mod: StatFilterModPayload,
-      min?: string,
-      max?: string,
-      matchKey?: string,
-      silent = false,
-    ) => {
-      const targetOfficialId =
-        mod.officialId ||
-        (mod.ids && mod.ids.length === 1 ? mod.ids[0] : undefined) ||
-        (isTradeStatId(mod.id) ? mod.id : undefined);
-
-      if (targetOfficialId) {
-        const displayText =
-          knownStats.value[targetOfficialId]?.text || mod.displayKey || matchKey || mod.key;
-        if (!silent)
-          console.log(
-            `[PoeXD Match] ⚡ 透過資料端官方 ID 直接取值:`,
-            displayText,
-            '→ ID:',
-            targetOfficialId,
-          );
-
-        dispatchPoeEvent('poexd-add-stat-filter', {
-          statId: targetOfficialId,
-          groupIndex: props.targetGroupIndex,
-          min,
-          max,
-          category: selectedType.value,
-          ...(mod.modGroup ? { modGroup: mod.modGroup } : {}),
-        });
-        if (!silent) showToast(t('filterPane.toast.singleAdded', { text: displayText }));
-      } else {
-        // 無官方 ID 則依網站語系 (pageLocale) 帶入 input；市集漢化只顯示中文時改用翻譯語系
-        const dropdownLocale = readMarketDropdownLocale(document);
-        const localeInput = dropdownLocale
-          ? { hostname: window.location.hostname, htmlLang: dropdownLocale }
-          : undefined;
-        const emitFallback = (fallbackQuery: string) => {
-          dispatchPoeEvent('poexd-add-stat-filter', {
-            statId: null,
-            fallbackQuery,
-            groupIndex: props.targetGroupIndex,
-            category: selectedType.value,
-          });
-          if (!silent) {
-            const toastTemplate =
-              resolvePageLocale(localeInput) === 'en'
-                ? t('filterPane.toast.unmatchedEn', { query: fallbackQuery })
-                : t('filterPane.toast.unmatchedSite', { query: fallbackQuery });
-            showToast(toastTemplate);
-          }
-        };
-
-        const syncFallback = resolveFallbackQuerySync(version, mod, matchKey, localeInput);
-        if (syncFallback !== null) {
-          emitFallback(syncFallback);
-        } else {
-          void resolveFallbackQueryForUnmatchedMod(version, mod, matchKey, localeInput).then(
-            emitFallback,
-          );
-        }
-      }
-    };
-
-    // 點擊展開 Tier 加號時，自動帶入該階級的數值區間 (max 預設不帶入數值；無官方 ID 時不可帶入數值)
-    const addTierFilter = (mod: ModGroup, tier: ModTier, currentAffinity: string) => {
-      const tierOfficialId =
-        tier.officialId ||
-        (isTradeStatId(tier.id) ? tier.id : undefined) ||
-        (tier.ids && tier.ids.length > 0 ? tier.ids[0] : undefined) ||
-        mod.officialId ||
-        (mod.ids && mod.ids.length > 0 ? mod.ids[0] : undefined);
-
-      const tierAffinities = tier.affinities?.length ? tier.affinities : [currentAffinity];
-      const hasOfficialId = Boolean(tierOfficialId);
-      if (!hasOfficialId) {
-        addStatFilter(
-          { ...tier, officialId: tierOfficialId, affinities: tierAffinities },
-          undefined,
-          undefined,
-          mod.key,
-        );
-        return;
-      }
-      const { atLeast } = getTierFilterBounds(mod.key, tier);
-      addStatFilter(
-        {
-          ...tier,
-          officialId: tierOfficialId,
-          ids: tier.ids || (tierOfficialId ? [tierOfficialId] : mod.ids),
-          affinities: tierAffinities,
-        },
-        atLeast.mins,
-        atLeast.maxs,
-        mod.key,
-      );
-    };
-
-    const showToast = (msg: string) => {
-      dispatchPoeEvent('poexd-toast', {
-        message: msg,
-        tone: 'default',
-        durationMs: 3000,
-      });
-    };
-
-    let lastDetectedType: string | null | undefined = undefined;
-    let pendingDetectedType: string | null | undefined = undefined;
-    // T 階按鈕開啟「選擇物品類別」時，是否同時將選取結果套用到官方道具類別過濾（工作階段內保留勾選狀態）
-    const syncOfficialOnTypeSelect = ref(false);
-
-    const officialCategory = ref<string | null>(null);
-
-    const syncableOfficialCategory = computed(() => {
-      // 官方為容器類別（如任何單手劍）且已選其子類時，不提示同步成具體類別
-      if (
-        officialCategory.value &&
-        isContainerSubtypeOf(
-          tradeMapping.typeRowConfigs,
-          officialCategory.value,
-          selectedType.value,
-        )
-      ) {
-        return null;
-      }
-      const resolved = resolveOfficialCategoryOption(version, selectedType.value);
-      if (!resolved) return null;
-      const currentOfficialMain = officialCategory.value
-        ? (resolveOfficialCategoryOption(version, officialCategory.value)?.mainCategory ??
-          officialCategory.value)
-        : null;
-      if (currentOfficialMain === resolved.mainCategory) return null;
-      return {
-        option: resolved.option,
-        mainCategory: resolved.mainCategory,
-        label: getTypeName(resolved.mainCategory),
-      };
-    });
-
-    const syncOfficialCategory = () => {
-      const target = syncableOfficialCategory.value;
-      if (!target) return;
-      dispatchPoeEvent('poexd-set-official-category', { option: target.option });
-      officialCategory.value = target.mainCategory;
-      showToast(t('filterPane.header.syncCategoryToast', { category: target.label }));
-    };
-
-    const applyEquipmentType = (detectedType: string | null) => {
-      if (affixDemoMode.value) return;
-      if (availableTypes.value.length === 0) {
-        pendingDetectedType = detectedType;
-        return;
-      }
-      pendingDetectedType = undefined;
-      if (detectedType) {
-        const containerSubKeys = resolveAvailableContainerSubKeys(
-          tradeMapping.typeRowConfigs,
-          detectedType,
-          availableTypes.value,
-        );
-        if (containerSubKeys.length > 0) {
-          if (detectedType !== lastDetectedType) {
-            // 目前已選的是對應該容器主類別的分類（例如 PoE 2 的 flask 同步官方 flask 後回傳 any-flask）時，維持原選取不覆寫成第一個子類
-            const selectedMainCategory =
-              resolveOfficialCategoryOption(version, selectedType.value)?.mainCategory ??
-              selectedType.value;
-            if (
-              !containerSubKeys.includes(selectedType.value) &&
-              selectedMainCategory !== detectedType
-            ) {
-              selectedType.value = containerSubKeys[0];
-              searchQuery.value = '';
-            }
-            lastDetectedType = detectedType;
-          }
-          return;
-        }
-        if (availableTypes.value.includes(detectedType)) {
-          if (detectedType !== lastDetectedType) {
-            // 目前已選的是該官方主類別底下的細分子類（如點擊「同步官方類別」後官方回傳父類）時，維持在子類不退回父類
-            const selectedMainCategory =
-              resolveOfficialCategoryOption(version, selectedType.value)?.mainCategory ??
-              selectedType.value;
-            if (selectedMainCategory !== detectedType) {
-              selectedType.value = detectedType;
-              searchQuery.value = ''; // 僅當裝備大類變更時清空搜尋
-            }
-            lastDetectedType = detectedType;
-          }
-        }
-      } else {
-        if (lastDetectedType !== null) {
-          selectedType.value = 'body-armour';
-          lastDetectedType = null;
-          searchQuery.value = '';
-        }
-      }
-    };
-
-    const handleEquipmentTypeChange = (detail: { type: string | null }) => {
-      officialCategory.value = detail.type ?? null;
-      applyEquipmentType(detail.type);
-    };
-
-    // flush: 'sync' 讓 rawModsData 載入當下先套用官方類別，再計算 groupedAffixes（避免先白算一次胸甲）
-    watch(
-      availableTypes,
-      (types) => {
-        if (types.length > 0 && pendingDetectedType !== undefined)
-          applyEquipmentType(pendingDetectedType);
-      },
-      { flush: 'sync' },
-    );
-
-    const handleTriggerSelectTypeModal = () => {
-      forceCenteredTypeDialog.value = true;
-      typeSearchQuery.value = '';
-      isSelectDropdownOpen.value = true;
-    };
-
-    let removeEquipmentTypeListener = () => {};
-    let removeSelectTypeModalListener = () => {};
-    let unsubscribePreferences = () => {};
-    let preferencesModule: PreferencesModule | null = null;
-    let pendingShowAffixModTags: boolean | null = null;
-    let isUnmounted = false;
-    const showAffixModTags = ref<boolean>(DEFAULT_PREFERENCES.showAffixModTags);
-
-    const setShowAffixModTags = (show: boolean) => {
-      showAffixModTags.value = show;
-      if (preferencesModule) {
-        pendingShowAffixModTags = null;
-        void preferencesModule.update({ showAffixModTags: show });
-      } else {
-        // getPreferences 尚未完成時暫存使用者最新切換，待載入後立即補寫，避免被舊 snapshot 覆蓋
-        pendingShowAffixModTags = show;
-      }
-    };
-
-    onMounted(() => {
-      removeEquipmentTypeListener = listenPoeEvent(
-        'poexd-equipment-type-changed',
-        handleEquipmentTypeChange,
-      );
-      removeSelectTypeModalListener = listenPoeEvent(
-        'poexd-trigger-select-type-modal',
-        handleTriggerSelectTypeModal,
-      );
-      dispatchPoeEvent('poexd-request-official-category');
-      void getPreferences(version).then((outcome) => {
-        if (isUnmounted || !outcome.ok) return;
-        preferencesModule = outcome.value;
-        const queued = pendingShowAffixModTags;
-        unsubscribePreferences = outcome.value.subscribe((snapshot) => {
-          if (pendingShowAffixModTags !== null) return;
-          showAffixModTags.value = snapshot.showAffixModTags;
-        });
-        if (queued !== null) {
-          void outcome.value.update({ showAffixModTags: queued }).finally(() => {
-            if (pendingShowAffixModTags === queued) pendingShowAffixModTags = null;
-          });
-        }
-      });
-    });
-
-    onUnmounted(() => {
-      isUnmounted = true;
-      if (isSelectDropdownOpen.value) emit('type-dialog-open-changed', false);
-      removeEquipmentTypeListener();
-      removeSelectTypeModalListener();
-      unsubscribePreferences();
-    });
-
-    watch(
-      () => props.isOpen,
-      (isOpen, wasOpen) => {
-        if (isOpen && !wasOpen && !affixDemoMode.value) {
-          dispatchPoeEvent('poexd-request-official-category');
-        }
-      },
-    );
-
-    watch(
-      [() => props.isOpen, loading],
-      ([isOpen, isLoading], prev) => {
-        const wasOpenAndLoaded = prev ? prev[0] && !prev[1] : false;
-        if (!isOpen || isLoading || wasOpenAndLoaded || affixDemoMode.value) return;
-        const timerId = setTimeout(() => {
-          searchInputRef.value?.focus();
-          searchInputRef.value?.select();
-        }, 60);
-        onWatcherCleanup(() => clearTimeout(timerId));
-      },
-      { immediate: true },
-    );
-
-    // 切換物品類別後，清空已選擇詞綴，並預設展開所有詞綴大類手風琴
-    // flush: 'sync' 確保在 groupedAffixes 的 pre-watch 執行前先清空 expandedCategories，讓新類別能自動展開
-    watch(
-      selectedType,
-      () => {
-        if (!affixDemoMode.value) clearAllSelection();
-        clearExpandedCategories();
-      },
-      { flush: 'sync' },
-    );
-
-    const toggleMaxLimit = (key: string) => {
-      toggleModMaxLimit(key, currentTypeGroups.value);
-    };
-
-    expose({
-      isLoading: () => loading.value,
-      getSnapshot: () => ({
-        selectedType: selectedType.value,
-        searchQuery: searchQuery.value,
-      }),
-      restoreSnapshot: (snapshot: { selectedType: string; searchQuery: string }) => {
-        isSelectDropdownOpen.value = false;
-        selectedType.value = snapshot.selectedType;
-        searchQuery.value = snapshot.searchQuery;
-      },
-      selectTypeForDemo: (type: string) => {
-        isSelectDropdownOpen.value = false;
-        selectedType.value = type;
-      },
-      setSearchQueryForDemo: (query: string) => {
-        searchQuery.value = query;
-      },
-      findDemoLifeMod: () => {
-        const isPureLife = (m: ModGroup) =>
-          (m.officialId === 'explicit.stat_3299347043' ||
-            m.ids?.includes('explicit.stat_3299347043')) &&
-          !m.key.includes('|||||');
-        const found =
-          currentTypeGroups.value.find(
-            (m) => isPureLife(m) && (m.affinities?.includes('normal') ?? true),
-          ) ??
-          currentTypeGroups.value.find(isPureLife) ??
-          currentTypeGroups.value.find(
-            (m) =>
-              m.officialId === 'explicit.stat_3299347043' ||
-              m.ids?.includes('explicit.stat_3299347043'),
-          );
-        if (!found) return null;
-        return {
-          id: found.id,
-          label: found.displayTemplate || found.displayKey || found.key,
-        };
-      },
-    });
-
-    const mutexConflicts = computed(() => {
-      const selectedInputs: SelectedMutexInput[] = [];
-      selectedModsMap.value.forEach((info, selectionKey) => {
-        const modObj = fullModById.value.get(info.id);
-        if (!modObj) return;
-        selectedInputs.push({
-          selectionKey,
-          modId: modObj.id,
-          label: formatMutexModLabel(modObj.displayTemplate || modObj.displayKey || modObj.key),
-          generationType: modObj.generation_type,
-          families: modObj.families,
-        });
-      });
-      return computeSelectedMutexConflicts(selectedInputs, currentTypeGroups.value);
-    });
-
-    const activeAffixFilterLabels = computed(() => {
-      const labels: string[] = [];
-      const trimmed = searchQuery.value.trim();
-      if (trimmed) {
-        labels.push(t('common.filterTag.keyword', { query: trimmed }));
-      }
-      if (hasItemLevelFilter.value) {
-        const min = String(itemLevelMin.value ?? '').trim();
-        const max = String(itemLevelMax.value ?? '').trim();
-        const range = min && max ? `${min}~${max}` : min ? `${min}~` : `~${max}`;
-        labels.push(t('common.filterTag.itemLevel', { range }));
-      }
-      if (generationFilter.value === 'prefix') {
-        labels.push(t('filterPane.generation.prefix'));
-      } else if (generationFilter.value === 'suffix') {
-        labels.push(t('filterPane.generation.suffix'));
-      }
-      for (const tag of selectedTags.value) {
-        labels.push(t('common.filterTag.modTag', { tag: getModTagLabel(tag) }));
-      }
-      for (const tag of excludedTags.value) {
-        labels.push(t('common.filterTag.excludeModTag', { tag: getModTagLabel(tag) }));
-      }
-      return labels;
-    });
-
-    const resetAffixFilters = () => {
-      clearSearchQuery();
-      clearItemLevelFilter();
-      clearTagFilter();
-      generationFilter.value = 'all';
-    };
-
-    const preventIfAffixDemo = (event: Event) => {
-      if (affixDemoMode.value) event.preventDefault();
-    };
-
-    const itemLevelMaxValue = computed(() => itemLevelRange.value.max);
-    const conflictsByModId = computed(() => mutexConflicts.value.conflictsByModId);
-    const selectedTagSet = computed<ReadonlySet<string>>(() => new Set(selectedTags.value));
-    const excludedTagSet = computed<ReadonlySet<string>>(() => new Set(excludedTags.value));
-
-    provideFilterAffixListContext({
-      generationFilter: readonly(generationFilter),
-      searchQuery: readonly(searchQuery),
-      expandedKeys: shallowReadonly(expandedKeys) as Readonly<ShallowRef<ReadonlySet<string>>>,
-      itemLevelMax: itemLevelMaxValue,
-      conflictsByModId,
-      selectedTagSet,
-      excludedTagSet,
-      showModTags: readonly(showAffixModTags),
-      isModSelected,
-      isTierSelected: isModTierSelected,
-      getTierNumber: resolveModTierNumber,
-      toggleCategory,
-      toggleExpand,
-      toggleSelect: toggleModSelection,
-      toggleTierSelect: handleToggleTierSelection,
-      addFilter: (m, aff) => addStatFilter({ ...m, affinities: [aff] }),
-      addTierFilter,
-      toggleTag: toggleTagFilter,
-      toggleExcludeTag: toggleExcludeTagFilter,
-    });
-
-    return {
-      t,
-      affixDemoMode,
-      preventIfAffixDemo,
-      activeAffixFilterLabels,
-      resetAffixFilters,
-      loading,
-      selectedType,
-      currentTypeGroups,
-      searchQuery,
-      searchInputRef,
-      itemLevelMin,
-      itemLevelMax,
-      itemLevelRange,
-      hasItemLevelFilter,
-      isInvalidItemLevelRange,
-      clearItemLevelFilter,
-      isModTierSelected,
-      resolveModTierNumber,
-      handleToggleTierSelection,
-      generationFilter,
-      selectedTags,
-      excludedTags,
-      tagMatchMode,
-      hasTagFilter,
-      toggleTagFilter,
-      toggleExcludeTagFilter,
-      clearTagFilter,
-      availableTagGroups,
-      showAffixModTags,
-      setShowAffixModTags,
-      mutexConflicts,
-      availableTypes,
-      groupedAffixes,
-      renderedCategories,
-      expandedCategories,
-      toggleCategory,
-      hasAnyExpandedCategory,
-      toggleAllCategories,
-      clearSearchQuery,
-      isEmpty,
-      isSelectDropdownOpen,
-      isTypePopoverOpen,
-      isTypeDialogOpen,
-      handleTypePopoverOpenChange,
-      setSelectDialogOpen,
-      typeSearchQuery,
-      typePopoverPanelRef,
-      typeDialogPanelRef,
-      recentTypeOptions,
-      selectedCountByAffinity,
-      filteredModTotalCount,
-      canSelectAllFiltered,
-      shouldShowNavDivider,
-      closeSelectDropdown,
-      groupedAvailableTypes,
-      activeContainerSubtypes,
-      handleContainerSubtypeChange,
-      dialogActiveCategory,
-      toggleSelectDropdown,
-      selectTypeOption,
-      poexdSelectingTarget,
-      syncOfficialOnTypeSelect,
-      syncableOfficialCategory,
-      syncOfficialCategory,
-      getTypeName,
-      addStatFilter,
-      addTierFilter,
-      expandedKeys,
-      toggleExpand,
-      selectedModsMap,
-      toggleMaxLimit,
-      navAnchorsRef,
-      scrollContainerRef,
-      isModSelected,
-      toggleModSelection,
-      selectAllCurrent,
-      clearAllSelection,
-      applyT1ToSelected: handleApplyT1ToSelected,
-      scrollToCategory,
-      confirmBatchSelection,
-      groupedSelectedMods,
-      scrollToMod,
-      currentActiveCategory,
-      removeSingleSelection,
-      handleScroll,
-    };
-  },
-});
-</script>

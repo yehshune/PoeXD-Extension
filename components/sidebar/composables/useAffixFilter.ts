@@ -26,6 +26,8 @@ export interface UseAffixFilterOptions {
   rawModsData: MaybeRefOrGetter<Readonly<Record<string, unknown>> | null | undefined>;
   /** 目前物品類別的完整詞綴清單 */
   currentTypeGroups: MaybeRefOrGetter<readonly ModGroup[]>;
+  /** 目前選取的物品類別；切換時於單一 watcher 內重設並自動展開新類別大類，無需 flush: 'sync' */
+  selectedType?: MaybeRefOrGetter<string>;
   getCategoryLabel: (affinity: string) => string;
   getCategoryPriority: (affinity: string) => number;
 }
@@ -59,6 +61,7 @@ const matchesSearch = (mod: ModGroup, queries: string[], includeEnglishKey: bool
 export function useAffixFilter({
   rawModsData,
   currentTypeGroups,
+  selectedType,
   getCategoryLabel,
   getCategoryPriority,
 }: UseAffixFilterOptions) {
@@ -286,10 +289,20 @@ export function useAffixFilter({
     if (changed) expandedCategories.value = next;
   };
 
-  // 搜尋中、有標籤篩選、有等級區間或尚未有任何展開狀態（剛載入／切換類別）時，自動展開所有命中的大類
+  // 切換物品類別、搜尋中、有標籤篩選、有等級區間或尚未有任何展開狀態時，自動展開所有命中的大類
+  let lastObservedType = selectedType !== undefined ? toValue(selectedType) : undefined;
   watch(
-    groupedAffixes,
-    (newGroups) => {
+    [
+      () => (selectedType !== undefined ? toValue(selectedType) : undefined),
+      groupedAffixes,
+    ] as const,
+    ([currentType, newGroups]) => {
+      const typeChanged = currentType !== lastObservedType;
+      lastObservedType = currentType;
+      if (typeChanged) {
+        expandedCategories.value = new Set(newGroups.map((g) => g.label));
+        return;
+      }
       if (
         searchQuery.value.trim() ||
         hasTagFilter.value ||

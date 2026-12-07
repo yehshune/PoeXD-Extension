@@ -1,3 +1,340 @@
+<script setup lang="ts">
+import {
+  computed,
+  onMounted,
+  onUnmounted,
+  reactive,
+  shallowRef,
+  toRefs,
+  useTemplateRef,
+} from 'vue';
+import {
+  Keyboard,
+  Languages,
+  LayoutGrid,
+  ListChecks,
+  Palette,
+  PanelsTopLeft,
+  Search,
+  X,
+} from '@lucide/vue';
+import { useTwoColumnNarrowFallback } from './composables/useTwoColumnNarrowFallback';
+import SidebarPane from './layout/SidebarPane.vue';
+import SettingsHotkeyInput from './settings/SettingsHotkeyInput.vue';
+import FontSizeScaleControl from './settings/FontSizeScaleControl.vue';
+import SettingsRow from './settings/SettingsRow.vue';
+import SettingsSection from './settings/SettingsSection.vue';
+import SettingsBackupMenu from './settings/SettingsBackupMenu.vue';
+import SidebarModuleSettings from './settings/SidebarModuleSettings.vue';
+import DataUpdateSettings from './settings/DataUpdateSettings.vue';
+import ResultModHighlightSettings from './settings/ResultModHighlightSettings.vue';
+import ThemeCustomColorsSettings from './settings/ThemeCustomColorsSettings.vue';
+import MarketTranslationSettings from './settings/MarketTranslationSettings.vue';
+import SettingsSubgroup from './settings/SettingsSubgroup.vue';
+import { useSettingsNavigation } from './settings/useSettingsNavigation';
+import {
+  RESULT_TOGGLE_ROWS,
+  SEARCH_TOGGLE_ROWS,
+  filterRowsForVersion,
+  type SettingsToggleRow,
+} from './settings/settings-toggle-rows';
+import {
+  DISPLAY_LOCALE_LABELS,
+  DISPLAY_LOCALE_OPTIONS,
+  SIDEBAR_POSITION_OPTIONS,
+  TWO_COLUMN_MAX_WIDTH_LABELS,
+  TWO_COLUMN_MAX_WIDTH_OPTIONS,
+} from './settings/settings-ui-metadata';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import {
+  SIDEBAR_MODULES,
+  SIDEBAR_MODULE_PREFERENCE_KEYS,
+  countEnabledSidebarModules,
+  type SidebarModulePreferenceKey,
+} from '@/utils/sidebar-modules';
+import {
+  DEFAULT_PREFERENCES,
+  type Preferences,
+  type ResultModHighlightColor,
+  type ResultModHighlightStyle,
+} from '@/utils/preferences-contract';
+import type { SettingsFocusRequest } from '@/utils/release-highlights';
+import { runIfNotComposing } from '@/utils/ime';
+import { setActiveDisplayLocalePreference, t } from '@/utils/i18n';
+import { clampFontSizeScale } from '@/utils/appearance-preferences';
+import { detectBrowserLocale } from '@/utils/locale-resolution';
+import {
+  buildMarketTranslationTogglePatch,
+  isMarketTranslationReloadRequired,
+} from '@/utils/market-translation';
+import { getPreferences, type PreferencesModule } from '@/utils/preferences';
+import { getPoeVersion } from '@/utils/trade-context';
+import { getPageLoadPreferences } from '@/utils/page-load-preferences';
+import { extensionMessaging } from '@/utils/extension-protocol';
+import { dispatchPoeEvent } from '@/utils/event-contracts';
+
+const { focusRequest = null } = defineProps<{
+  /** 由 Sidebar 發出的區塊跳轉請求（例如改版提示的新功能按鈕） */
+  focusRequest?: SettingsFocusRequest | null;
+}>();
+
+const emit = defineEmits<{
+  ready: [];
+}>();
+
+const version = getPoeVersion();
+
+const preferenceState = reactive<Preferences>({
+  ...DEFAULT_PREFERENCES,
+});
+
+const {
+  theme,
+  themeCustomOverrides,
+  displayLocale,
+  sidebarPosition,
+  fontSizeScale,
+  densityScale,
+  hotkeyFocus,
+  hotkeyClear,
+  enableHotkeys,
+  enableSearchTilde,
+  enableFilterTilde,
+  enableAutoTitle,
+  enableResultModHighlight,
+  resultModHighlightStyle,
+  resultModHighlightColor,
+  enablePureBackground,
+  enableTwoColumnLayout,
+  enableAutoHideOfficialHeader,
+  twoColumnMaxWidth,
+  marketTranslation,
+  marketTranslationBilingual,
+  marketTranslationResultBilingual,
+  enableDataUpdate,
+} = toRefs(preferenceState);
+
+let pageLoadMarketBaseline: Readonly<Preferences> | null = null;
+const marketTranslationReloadRequired = shallowRef(false);
+
+const reloadPage = () => {
+  window.location.reload();
+};
+
+const preferences = shallowRef<PreferencesModule | null>(null);
+let stopPreferences: (() => void) | undefined;
+let isUnmounted = false;
+
+const applyPreferences = (snapshot: Readonly<Preferences>) => {
+  Object.assign(preferenceState, snapshot);
+  setActiveDisplayLocalePreference(snapshot.displayLocale);
+  if (pageLoadMarketBaseline === null) {
+    // 設定分頁第一次打開才掛載：基準要用開頁時的偏好，不是掛載當下的
+    pageLoadMarketBaseline = getPageLoadPreferences() ?? snapshot;
+  }
+  marketTranslationReloadRequired.value = isMarketTranslationReloadRequired(
+    pageLoadMarketBaseline,
+    snapshot,
+    {
+      hostname: typeof window !== 'undefined' ? window.location.hostname : '',
+      browserLocale: detectBrowserLocale(),
+    },
+  );
+};
+
+const updatePreferences = async (changes: Partial<Preferences>) => {
+  if (!preferences.value) return;
+  const outcome = await preferences.value.update(changes);
+  if (outcome.ok) return;
+  applyPreferences(preferences.value.read());
+  const alert = (window as { poexdAlert?: (msg: string, title?: string) => Promise<void> })
+    .poexdAlert;
+  if (typeof alert === 'function') {
+    await alert(
+      t('settings.alert.saveFailedMessage', { message: outcome.error.message }),
+      t('common.saveFailed'),
+    );
+  }
+};
+
+const twoColumnNarrowFallback = useTwoColumnNarrowFallback();
+
+const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInputRef');
+const sectionsRef = useTemplateRef<HTMLElement>('sectionsRef');
+
+const {
+  SECTION_NAV_ITEMS,
+  isSearchVisible,
+  searchQuery,
+  isSearching,
+  hasSearchResults,
+  activeSection,
+  highlightedSection,
+  collapsedSections,
+  setSearchQuery,
+  clearSearch,
+  closeSearch,
+  toggleSearch,
+  toggleSectionCollapse,
+  openSection,
+} = useSettingsNavigation({
+  sectionsEl: sectionsRef,
+  focusSearchInput: () => searchInputRef.value?.focus(),
+  focusRequest: () => focusRequest,
+});
+
+onMounted(async () => {
+  const outcome = await getPreferences(version);
+  if (isUnmounted) return;
+  if (!outcome.ok) {
+    const alert = (window as { poexdAlert?: (msg: string, title?: string) => Promise<void> })
+      .poexdAlert;
+    if (typeof alert === 'function') {
+      await alert(
+        t('settings.alert.loadFailedMessage', { message: outcome.error.message }),
+        t('settings.alert.loadFailedTitle'),
+      );
+    }
+    return;
+  }
+  preferences.value = outcome.value;
+  stopPreferences = outcome.value.subscribe(applyPreferences);
+
+  emit('ready');
+});
+
+onUnmounted(() => {
+  isUnmounted = true;
+  stopPreferences?.();
+  stopPreferences = undefined;
+});
+
+const savePreference = (key: keyof Preferences) => {
+  if (key === 'marketTranslation') {
+    const patch = buildMarketTranslationTogglePatch(
+      preferenceState.marketTranslation,
+      preferenceState.displayLocale,
+    );
+    if (patch.displayLocale) preferenceState.displayLocale = patch.displayLocale;
+    void updatePreferences(patch);
+    return;
+  }
+  void updatePreferences({
+    [key]: preferenceState[key],
+  } as Partial<Preferences>);
+};
+
+const handleFontSizeScaleChange = (scale: number) => {
+  const clamped = clampFontSizeScale(scale);
+  fontSizeScale.value = clamped;
+  void updatePreferences({ fontSizeScale: clamped });
+};
+
+const handleSidebarPositionChange = (val: unknown) => {
+  const pos = Array.isArray(val) ? val[0] : val;
+  if (pos === 'left' || pos === 'right') {
+    sidebarPosition.value = pos;
+    savePreference('sidebarPosition');
+  }
+};
+
+const isCompactDensity = computed({
+  get: () => densityScale.value === 0.8,
+  set: (checked: boolean) => {
+    const next = checked ? 0.8 : 1;
+    densityScale.value = next;
+    void updatePreferences({ densityScale: next });
+  },
+});
+
+const handleSyncLocalTheme = (
+  patch: Partial<Pick<Preferences, 'theme' | 'themeCustomOverrides'>>,
+) => {
+  if (patch.theme !== undefined) preferenceState.theme = patch.theme;
+  if (patch.themeCustomOverrides !== undefined) {
+    preferenceState.themeCustomOverrides = patch.themeCustomOverrides;
+  }
+};
+
+const handleHotkeyChange = (key: 'hotkeyFocus' | 'hotkeyClear', value: string) => {
+  const otherKey: 'hotkeyFocus' | 'hotkeyClear' =
+    key === 'hotkeyFocus' ? 'hotkeyClear' : 'hotkeyFocus';
+  preferenceState[key] = value;
+  if (value && preferenceState[otherKey] === value) {
+    preferenceState[otherKey] = '';
+    void updatePreferences({ [key]: value, [otherKey]: '' });
+    dispatchPoeEvent('poexd-toast', {
+      message: t('settings.hotkeys.conflictCleared', {
+        key: value,
+        cleared: t(
+          otherKey === 'hotkeyFocus'
+            ? 'settings.hotkeys.focusLabel'
+            : 'settings.hotkeys.clearLabel',
+        ),
+      }),
+    });
+    return;
+  }
+  savePreference(key);
+};
+
+/** 模糊搜尋：道具名稱與詞綴篩選兩處共用一個開關，偏好仍分兩個鍵儲存 */
+const fuzzySearchEnabled = computed({
+  get: () => enableSearchTilde.value || enableFilterTilde.value,
+  set: (enabled: boolean) => {
+    enableSearchTilde.value = enabled;
+    enableFilterTilde.value = enabled;
+    void updatePreferences({ enableSearchTilde: enabled, enableFilterTilde: enabled });
+  },
+});
+
+const setToggle = (key: SettingsToggleRow['key'], value: boolean | 'indeterminate') => {
+  (preferenceState[key] as boolean) = value === true;
+  savePreference(key);
+};
+
+const handleResultModHighlightStyleChange = (value: ResultModHighlightStyle) => {
+  resultModHighlightStyle.value = value;
+  savePreference('resultModHighlightStyle');
+};
+
+const handleResultModHighlightColorChange = (value: ResultModHighlightColor) => {
+  resultModHighlightColor.value = value;
+  savePreference('resultModHighlightColor');
+};
+
+const resultToggleRows = filterRowsForVersion(RESULT_TOGGLE_ROWS, version);
+
+// Sidebar Module 開關
+const moduleValues = computed(
+  () =>
+    Object.fromEntries(
+      SIDEBAR_MODULE_PREFERENCE_KEYS.map((key) => [key, preferenceState[key]]),
+    ) as Record<SidebarModulePreferenceKey, boolean>,
+);
+const enabledModuleCount = computed(() => countEnabledSidebarModules(preferenceState));
+const toggleModule = (key: SidebarModulePreferenceKey, value: boolean) => {
+  preferenceState[key] = value;
+  savePreference(key);
+};
+
+const openPobSharePermissionPage = () => {
+  void extensionMessaging.sendMessage('pobShare:openPermissionPage').catch((error: unknown) => {
+    console.error('[Settings] 無法開啟 PoB 分享網址授權頁:', error);
+  });
+};
+</script>
+
 <template>
   <SidebarPane data-pane="settings" class="pxd-settings-pane">
     <template #fixed>
@@ -13,13 +350,14 @@
           />
           <Input
             ref="searchInputRef"
-            v-model="searchQuery"
+            :model-value="searchQuery"
             type="search"
             size="sm"
             data-settings-search
             class="w-full pl-[calc(var(--input-padding-x-sm)+var(--control-icon-sm,14px)+var(--pxd-space-sm))] pr-[calc(var(--control-height-sm)+var(--pxd-space-xs))] [&::-webkit-search-cancel-button]:appearance-none"
             :placeholder="t('settings.search.placeholder')"
             :aria-label="t('settings.search.placeholder')"
+            @update:model-value="setSearchQuery(String($event ?? ''))"
             @keydown.esc="runIfNotComposing($event, closeSearch, { stop: true, prevent: true })"
           />
           <Button
@@ -129,176 +467,34 @@
             </Select>
           </SettingsRow>
 
-          <SettingsRow
-            :label="t('settings.marketTranslation.label')"
-            :details="t('settings.marketTranslation.tooltip')"
-            :keywords="[
-              t('popup.module.marketTranslation.description'),
-              t('settings.marketTranslation.keywords'),
-            ]"
-            control-id="enable-market-translation"
-          >
-            <template #default="{ describedBy }">
-              <Switch
-                id="enable-market-translation"
-                v-model="marketTranslation"
-                :aria-describedby="describedBy"
-                @update:model-value="savePreference('marketTranslation')"
-              />
-            </template>
-          </SettingsRow>
-          <template v-if="marketTranslation">
-            <!-- 市集漢化子設定：中英並列、漢化資料快取與 pobb.in 漢化彼此平級，皆隸屬於市集漢化 -->
-            <div class="flex flex-col gap-[var(--pxd-space-md)] pl-[var(--pxd-space-lg)]">
-              <div
-                v-show="!isSearching || marketTranslationBilingualMatchesSearch"
-                data-settings-group="market-translation-bilingual"
-                class="flex flex-col gap-[var(--pxd-space-sm)] border-l-2 border-border pl-[var(--pxd-space-md)]"
-              >
-                <p
-                  class="m-0 text-[length:var(--pxd-font-caption)] font-medium text-muted-foreground"
-                >
-                  {{ t('settings.marketTranslation.bilingualGroup') }}
-                </p>
-                <SettingsRow
-                  :label="t('settings.marketTranslationBilingual.label')"
-                  :details="t('settings.marketTranslationBilingual.tooltip')"
-                  :keywords="[t('settings.marketTranslation.bilingualGroup')]"
-                  control-id="enable-market-translation-bilingual"
-                >
-                  <template #default="{ describedBy }">
-                    <Switch
-                      id="enable-market-translation-bilingual"
-                      v-model="marketTranslationBilingual"
-                      :aria-describedby="describedBy"
-                      @update:model-value="savePreference('marketTranslationBilingual')"
-                    />
-                  </template>
-                </SettingsRow>
-                <SettingsRow
-                  :label="t('settings.marketTranslationResultBilingual.label')"
-                  :details="t('settings.marketTranslationResultBilingual.tooltip')"
-                  :keywords="[t('settings.marketTranslation.bilingualGroup')]"
-                  control-id="enable-market-translation-result-bilingual"
-                  guide-target="result-mod-en"
-                  :guide-disabled="!marketTranslationResultBilingual"
-                >
-                  <template #default="{ describedBy }">
-                    <Switch
-                      id="enable-market-translation-result-bilingual"
-                      v-model="marketTranslationResultBilingual"
-                      :aria-describedby="describedBy"
-                      @update:model-value="savePreference('marketTranslationResultBilingual')"
-                    />
-                  </template>
-                </SettingsRow>
-              </div>
-              <div
-                v-if="marketTranslationTargetLocale"
-                class="flex flex-col gap-[var(--pxd-space-sm)]"
-              >
-                <SettingsRow
-                  :label="t('settings.marketTranslation.refresh.label')"
-                  :details="t('settings.marketTranslation.refresh.tooltip')"
-                  :keywords="[
-                    t('settings.marketTranslation.label'),
-                    t('settings.marketTranslation.keywords'),
-                  ]"
-                >
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    class="shrink-0"
-                    data-test="market-translation-refresh-btn"
-                    :disabled="marketTranslationRefreshing"
-                    @click="refreshMarketTranslationCache"
-                  >
-                    {{ marketTranslationRefreshing ? t('common.updating') : t('common.updateNow') }}
-                  </Button>
-                </SettingsRow>
-                <p
-                  v-if="marketTranslationRefreshStatus === 'failed'"
-                  data-test="market-translation-refresh-error"
-                  role="status"
-                  class="m-0 rounded-md border border-destructive/40 bg-destructive/10 px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-destructive"
-                >
-                  {{ t('settings.marketTranslation.refresh.failed') }}
-                </p>
-              </div>
-              <div class="flex flex-col gap-[var(--pxd-space-sm)]">
-                <SettingsRow
-                  :label="t('settings.marketTranslation.pobbin.label')"
-                  :details="t('settings.marketTranslation.pobbin.tooltip')"
-                  :keywords="[
-                    'pobb.in',
-                    'pob',
-                    t('settings.marketTranslation.label'),
-                    t('settings.marketTranslation.keywords'),
-                  ]"
-                >
-                  <div class="flex shrink-0 items-center gap-[var(--pxd-space-sm)]">
-                    <span
-                      v-if="pobbinPermissionGranted !== null"
-                      data-test="market-translation-pobbin-status"
-                      class="text-[length:var(--pxd-font-caption)]"
-                      :class="
-                        pobbinPermissionGranted
-                          ? 'text-primary font-medium'
-                          : 'text-muted-foreground'
-                      "
-                    >
-                      {{
-                        pobbinPermissionGranted
-                          ? t('settings.marketTranslation.pobbin.granted')
-                          : t('settings.marketTranslation.pobbin.notGranted')
-                      }}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      class="shrink-0"
-                      data-test="market-translation-pobbin-permission"
-                      @click="openPobSharePermissionPage"
-                    >
-                      {{ t('pobShare.settings.manageBtn') }}
-                    </Button>
-                  </div>
-                </SettingsRow>
-              </div>
-            </div>
-          </template>
-          <p
-            v-if="marketTranslationLocaleMismatch"
-            data-test="market-translation-locale-hint"
-            role="status"
-            class="m-0 rounded-md border border-border bg-muted/50 px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
-          >
-            {{ t('settings.marketTranslation.localeHint') }}
-          </p>
-          <div
-            v-if="showMarketTranslationReload"
-            data-test="market-translation-reload"
-            role="status"
-            class="flex items-center justify-between gap-[var(--pxd-space-sm)] rounded-md border border-primary/40 bg-primary/10 px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-foreground"
-          >
-            <span>{{
-              marketTranslationCacheUpdated && !marketTranslationReloadRequired
-                ? t('settings.marketTranslation.refresh.updated')
-                : t('common.reloadToApply')
-            }}</span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              class="shrink-0"
-              data-test="market-translation-reload-btn"
-              @click="reloadPage"
-            >
-              {{ t('common.reload') }}
-            </Button>
-          </div>
+          <MarketTranslationSettings
+            :version="version"
+            :display-locale="displayLocale"
+            :market-translation="marketTranslation"
+            :market-translation-bilingual="marketTranslationBilingual"
+            :market-translation-result-bilingual="marketTranslationResultBilingual"
+            :reload-required="marketTranslationReloadRequired"
+            @update:market-translation="
+              (value) => {
+                marketTranslation = value;
+                savePreference('marketTranslation');
+              }
+            "
+            @update:market-translation-bilingual="
+              (value) => {
+                marketTranslationBilingual = value;
+                savePreference('marketTranslationBilingual');
+              }
+            "
+            @update:market-translation-result-bilingual="
+              (value) => {
+                marketTranslationResultBilingual = value;
+                savePreference('marketTranslationResultBilingual');
+              }
+            "
+            @reload="reloadPage"
+            @open-pob-share-permission="openPobSharePermissionPage"
+          />
 
           <DataUpdateSettings
             :enabled="enableDataUpdate"
@@ -340,14 +536,20 @@
             </template>
           </SettingsRow>
           <template v-if="enableTwoColumnLayout">
-            <div
-              v-show="!isSearching || twoColumnOptionsMatchSearch"
+            <SettingsSubgroup
+              v-slot="{ extraVisible }"
+              :extra-texts="[
+                t('settings.twoColumnLayout.label'),
+                t('settings.twoColumnLayout.tooltip'),
+                t('settings.twoColumnLayout.keywords'),
+                t('settings.twoColumnLayout.narrowHint'),
+              ]"
               data-settings-group="two-column-layout-options"
               class="flex flex-col gap-[var(--pxd-space-sm)] pl-[var(--pxd-space-md)]"
             >
               <p
                 v-if="twoColumnNarrowFallback"
-                v-show="!isSearching || twoColumnHintMatchesSearch"
+                v-show="extraVisible"
                 data-test="two-column-narrow-hint"
                 role="status"
                 class="m-0 rounded-md border border-border bg-muted/50 px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
@@ -378,7 +580,7 @@
                   </SelectContent>
                 </Select>
               </SettingsRow>
-            </div>
+            </SettingsSubgroup>
           </template>
 
           <SettingsRow
@@ -448,8 +650,7 @@
             />
           </SettingsRow>
           <template v-if="enableHotkeys">
-            <div
-              v-show="!isSearching || hotkeysBindingsMatchSearch"
+            <SettingsSubgroup
               data-settings-group="hotkeys-bindings"
               class="flex flex-col gap-[var(--pxd-space-sm)] pl-[var(--pxd-space-md)]"
             >
@@ -473,7 +674,7 @@
                   @update:model-value="handleHotkeyChange('hotkeyClear', $event)"
                 />
               </SettingsRow>
-            </div>
+            </SettingsSubgroup>
           </template>
 
           <SettingsRow
@@ -565,142 +766,12 @@
           :collapsed="collapsedSections.has('appearance')"
           @toggle-collapse="toggleSectionCollapse('appearance')"
         >
-          <SettingsRow :label="t('settings.theme.label')" layout="stack">
-            <div class="flex flex-wrap gap-[var(--pxd-space-xs)]" data-test="theme-preset-group">
-              <Button
-                v-for="themeId in THEME_IDS"
-                :key="themeId"
-                type="button"
-                :variant="theme === themeId ? 'default' : 'outline'"
-                size="sm"
-                :aria-pressed="theme === themeId"
-                :data-custom-preset="themeId"
-                class="gap-[var(--control-gap-sm)] px-[var(--input-padding-x-sm)]"
-                @click="selectThemePreset(themeId)"
-              >
-                <span
-                  v-if="getThemeSwatchColors(themeId)"
-                  class="inline-flex items-center -space-x-1 shrink-0"
-                  aria-hidden="true"
-                >
-                  <span
-                    class="size-2.5 rounded-full border border-border/80"
-                    :style="{ backgroundColor: getThemeSwatchColors(themeId)!.background }"
-                  />
-                  <span
-                    class="size-2.5 rounded-full border border-border/80"
-                    :style="{ backgroundColor: getThemeSwatchColors(themeId)!.primary }"
-                  />
-                </span>
-                <span>{{ THEME_LABELS[themeId] }}</span>
-              </Button>
-            </div>
-          </SettingsRow>
-          <div
-            v-show="!isSearching || themeCustomMatchesSearch"
-            data-settings-group="theme-custom-colors"
-            :data-expanded="isThemeCustomExpanded ? 'true' : 'false'"
-            class="flex flex-col gap-[var(--pxd-space-sm)]"
-          >
-            <button
-              type="button"
-              data-test="theme-custom-toggle"
-              :aria-expanded="isThemeCustomExpanded"
-              class="flex w-full cursor-pointer select-none items-center justify-between gap-[var(--pxd-space-sm)] rounded-md border-0 bg-transparent px-0 py-[var(--pxd-space-xs)] text-left text-[length:var(--pxd-font-secondary)] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              @click="toggleThemeCustom"
-            >
-              <span>{{ t('settings.theme.custom.toggle') }}</span>
-              <ChevronDown
-                :class="[
-                  'size-[var(--control-icon-sm,14px)] shrink-0 transition-transform duration-200',
-                  isThemeCustomExpanded ? '' : '-rotate-90',
-                ]"
-                aria-hidden="true"
-              />
-            </button>
-            <div
-              v-show="isThemeCustomExpanded"
-              data-test="theme-custom-body"
-              class="flex flex-col gap-[var(--pxd-space-sm)] pl-[var(--pxd-space-sm)]"
-            >
-              <p class="m-0 text-[length:var(--pxd-font-caption)] text-muted-foreground">
-                {{ t('settings.theme.custom.hint') }}
-              </p>
-              <SettingsRow
-                v-for="row in themeCustomColorRows"
-                :key="row.key"
-                :label="t(row.labelKey)"
-                :keywords="[t('settings.theme.label')]"
-                :control-id="`theme-custom-${row.key}`"
-              >
-                <template #default="{ describedBy }">
-                  <div class="flex items-center gap-[var(--pxd-space-sm)]">
-                    <Input
-                      type="text"
-                      size="sm"
-                      maxlength="7"
-                      spellcheck="false"
-                      autocomplete="off"
-                      :data-custom-hex="row.key"
-                      :aria-label="t('settings.theme.custom.hexAria', { label: t(row.labelKey) })"
-                      :model-value="getThemeHexDisplayValue(row.key)"
-                      class="w-[82px] text-center font-mono text-[length:var(--pxd-font-caption)] uppercase"
-                      @input="handleThemeHexTextInput(row.key, $event)"
-                      @blur="handleThemeHexTextBlur(row.key)"
-                      @keydown.enter.prevent="handleThemeHexTextBlur(row.key)"
-                    />
-                    <input
-                      :id="`theme-custom-${row.key}`"
-                      type="color"
-                      class="size-[var(--control-height-sm)] shrink-0 cursor-pointer rounded-[var(--radius-sm)] border border-border bg-transparent p-0"
-                      :value="previewColors[row.key] ?? activeThemeValues[row.key]"
-                      :aria-describedby="describedBy"
-                      @input="handleThemeCustomColorInput(row.key, $event)"
-                      @change="handleThemeCustomColorChange(row.key, $event)"
-                    />
-                  </div>
-                </template>
-              </SettingsRow>
-
-              <div class="flex items-center gap-[var(--pxd-space-xs)]">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  class="px-[var(--input-padding-x-sm)]"
-                  data-test="theme-custom-copy"
-                  @click="copyActiveThemeJson"
-                >
-                  {{
-                    themeJsonCopied
-                      ? t('settings.theme.custom.copiedJson')
-                      : t('settings.theme.custom.copyJson')
-                  }}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  class="px-[var(--input-padding-x-sm)]"
-                  data-test="theme-custom-import"
-                  @click="importCustomThemeJson"
-                >
-                  {{ t('settings.theme.custom.importJson') }}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  class="ml-auto px-[var(--input-padding-x-sm)]"
-                  data-test="theme-custom-reset"
-                  :disabled="!hasActiveThemeOverride"
-                  @click="resetActiveThemeOverrides"
-                >
-                  {{ t('settings.theme.custom.reset') }}
-                </Button>
-              </div>
-            </div>
-          </div>
+          <ThemeCustomColorsSettings
+            :theme="theme"
+            :theme-custom-overrides="themeCustomOverrides"
+            @sync-local-theme="handleSyncLocalTheme"
+            @update-preferences="updatePreferences"
+          />
 
           <SettingsRow :label="t('settings.sidebarPosition.label')">
             <ToggleGroup
@@ -792,997 +863,3 @@
     </template>
   </SidebarPane>
 </template>
-
-<script lang="ts">
-import {
-  computed,
-  defineComponent,
-  nextTick,
-  onMounted,
-  onUnmounted,
-  reactive,
-  ref,
-  toRefs,
-  useTemplateRef,
-  watch,
-  type PropType,
-} from 'vue';
-import { useDebouncedRef } from './composables/useDebouncedSearch';
-import { runIfNotComposing } from '@/utils/ime';
-import { useTwoColumnNarrowFallback } from './composables/useTwoColumnNarrowFallback';
-import type { SettingsFocusRequest } from '@/utils/release-highlights';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import {
-  ChevronDown,
-  Keyboard,
-  Languages,
-  LayoutGrid,
-  ListChecks,
-  Palette,
-  PanelsTopLeft,
-  Search,
-  X,
-} from '@lucide/vue';
-import SidebarPane from './layout/SidebarPane.vue';
-import SettingsHotkeyInput from './settings/SettingsHotkeyInput.vue';
-import FontSizeScaleControl from './settings/FontSizeScaleControl.vue';
-import SettingsRow from './settings/SettingsRow.vue';
-import SettingsSection from './settings/SettingsSection.vue';
-import SettingsBackupMenu from './settings/SettingsBackupMenu.vue';
-import SidebarModuleSettings from './settings/SidebarModuleSettings.vue';
-import DataUpdateSettings from './settings/DataUpdateSettings.vue';
-import ResultModHighlightSettings from './settings/ResultModHighlightSettings.vue';
-import { matchesSettingsQuery, provideSettingsSearch } from './settings/settings-search';
-import {
-  RESULT_TOGGLE_ROWS,
-  SEARCH_TOGGLE_ROWS,
-  filterRowsForVersion,
-  type SettingsToggleRow,
-} from './settings/settings-toggle-rows';
-import {
-  createSettingsScrollSpy,
-  findSettingsScrollParent,
-  scrollToSettingsSection,
-  type SettingsScrollSpy,
-} from './settings/settings-scroll';
-import {
-  SIDEBAR_MODULES,
-  SIDEBAR_MODULE_PREFERENCE_KEYS,
-  countEnabledSidebarModules,
-  type SettingsSectionId,
-  type SidebarModulePreferenceKey,
-} from '@/utils/sidebar-modules';
-import {
-  DEFAULT_PREFERENCES,
-  THEME_IDS,
-  isValidHexColor,
-  type Preferences,
-  type ResultModHighlightColor,
-  type ResultModHighlightStyle,
-  type ThemeId,
-} from '@/utils/preferences-contract';
-import {
-  DEFAULT_THEME_OVERRIDES_JSON,
-  THEME_PRESETS,
-  isPresetThemeId,
-  parseCustomThemeOverride,
-  parseCustomThemeValues,
-  parseThemeImportJson,
-  resolveThemeEffectiveValues,
-  serializeCustomThemeOverride,
-  type ThemeCustomColorKey,
-  type ThemeOverride,
-} from '@/lib/theme/theme-contract';
-import { previewThemeOverrideOnHost } from '@/lib/theme/theme-runtime';
-import { findThemeHost } from '@/lib/theme/page-theme-bridge';
-import {
-  DISPLAY_LOCALE_LABELS,
-  DISPLAY_LOCALE_OPTIONS,
-  SIDEBAR_POSITION_OPTIONS,
-  THEME_LABELS,
-  TWO_COLUMN_MAX_WIDTH_LABELS,
-  TWO_COLUMN_MAX_WIDTH_OPTIONS,
-} from './settings/settings-ui-metadata';
-import { setActiveDisplayLocalePreference, t } from '@/utils/i18n';
-import { clampFontSizeScale } from '@/utils/appearance-preferences';
-import { detectBrowserLocale } from '@/utils/locale-resolution';
-import {
-  buildMarketTranslationTogglePatch,
-  isMarketTranslationDisplayLocale,
-  isMarketTranslationReloadRequired,
-  resolveMarketTranslationLocale,
-} from '@/utils/market-translation';
-import { getPreferences, type PreferencesModule } from '@/utils/preferences';
-import { getPoeVersion } from '@/utils/trade-context';
-import { getPageLoadPreferences } from '@/utils/page-load-preferences';
-import { extensionMessaging } from '@/utils/extension-protocol';
-import { dispatchPoeEvent } from '@/utils/event-contracts';
-
-export default defineComponent({
-  name: 'SettingsPane',
-  components: {
-    Button,
-    Input,
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-    Switch,
-    SettingsHotkeyInput,
-    FontSizeScaleControl,
-    SettingsRow,
-    SettingsSection,
-    SettingsBackupMenu,
-    SidebarModuleSettings,
-    DataUpdateSettings,
-    ResultModHighlightSettings,
-    SidebarPane,
-    ToggleGroup,
-    ToggleGroupItem,
-    ChevronDown,
-    Search,
-    X,
-  },
-  props: {
-    /** 由 Sidebar 發出的區塊跳轉請求（例如改版提示的新功能按鈕） */
-    focusRequest: {
-      type: Object as PropType<SettingsFocusRequest | null>,
-      default: null,
-    },
-  },
-  emits: ['ready'],
-  setup(props, { emit }) {
-    const version = getPoeVersion();
-
-    const preferenceState = reactive<Preferences>({
-      ...DEFAULT_PREFERENCES,
-    });
-
-    const {
-      theme,
-      displayLocale,
-      sidebarPosition,
-      sidebarWidth,
-      fontSizeScale,
-      densityScale,
-      hotkeyFocus,
-      hotkeyClear,
-      enableHotkeys,
-      enableItemNormalizer,
-      enableSearchTilde,
-      enableFilterTilde,
-      enableTierHelper,
-      enableAffixSelector,
-      enableAutoTitle,
-      enablePriceComparison,
-      enableResultModHighlight,
-      resultModHighlightStyle,
-      resultModHighlightColor,
-      enableResultModQuickFilter,
-      enableResultPobCopy,
-      enableResultExternalLinks,
-      enablePureBackground,
-      enableTwoColumnLayout,
-      enableAutoHideOfficialHeader,
-      twoColumnMaxWidth,
-      marketTranslation,
-      marketTranslationBilingual,
-      marketTranslationResultBilingual,
-      enableDataUpdate,
-    } = toRefs(preferenceState);
-
-    const marketTranslationLocaleMismatch = computed(
-      () => marketTranslation.value && !isMarketTranslationDisplayLocale(displayLocale.value),
-    );
-    const marketTranslationTargetLocale = computed(() =>
-      resolveMarketTranslationLocale({
-        enabled: marketTranslation.value,
-        displayLocale: displayLocale.value,
-        hostname: 'www.pathofexile.com',
-      }),
-    );
-
-    let pageLoadMarketBaseline: Readonly<Preferences> | null = null;
-    const marketTranslationReloadRequired = ref(false);
-    const marketTranslationRefreshing = ref(false);
-    const marketTranslationRefreshStatus = ref<'idle' | 'updated' | 'failed'>('idle');
-    const marketTranslationCacheUpdated = ref(false);
-    const showMarketTranslationReload = computed(
-      () => marketTranslationReloadRequired.value || marketTranslationCacheUpdated.value,
-    );
-
-    const refreshMarketTranslationCache = async () => {
-      const locale = marketTranslationTargetLocale.value;
-      if (!locale || marketTranslationRefreshing.value) return;
-      marketTranslationRefreshing.value = true;
-      marketTranslationRefreshStatus.value = 'idle';
-      try {
-        const outcome = await extensionMessaging.sendMessage('marketTranslation:refresh', {
-          version,
-          locale,
-          force: true,
-        });
-        if (outcome.ok) {
-          marketTranslationRefreshStatus.value = 'updated';
-          marketTranslationCacheUpdated.value = true;
-        } else {
-          marketTranslationRefreshStatus.value = 'failed';
-        }
-      } catch (error: unknown) {
-        console.error('[Settings] 無法強制更新市集漢化快取:', error);
-        marketTranslationRefreshStatus.value = 'failed';
-      } finally {
-        marketTranslationRefreshing.value = false;
-      }
-    };
-
-    const reloadPage = () => {
-      window.location.reload();
-    };
-
-    // 拖動調色盤時的輕量預覽狀態：避免每幀反序列化 JSON、重繪整個設定頁與重寫宿主頁 <style>
-    const previewColors = reactive<Partial<Record<ThemeCustomColorKey, string>>>({});
-    let pendingPreviewPatch: ThemeOverride = {};
-    let queuedRafPatch: ThemeOverride = {};
-    let previewRafId: number | undefined;
-    let pendingOverridesSaveTimer: ReturnType<typeof setTimeout> | undefined;
-
-    const clearPreviewColors = () => {
-      for (const key of Object.keys(previewColors) as ThemeCustomColorKey[]) {
-        delete previewColors[key];
-      }
-    };
-
-    const cancelPreviewRaf = () => {
-      if (previewRafId !== undefined && typeof cancelAnimationFrame === 'function') {
-        cancelAnimationFrame(previewRafId);
-      }
-      previewRafId = undefined;
-      queuedRafPatch = {};
-    };
-
-    const clearPendingColorSave = () => {
-      if (pendingOverridesSaveTimer !== undefined) {
-        clearTimeout(pendingOverridesSaveTimer);
-        pendingOverridesSaveTimer = undefined;
-      }
-      cancelPreviewRaf();
-      pendingPreviewPatch = {};
-      clearPreviewColors();
-    };
-
-    const commitThemeOverridePatch = (patch: ThemeOverride) => {
-      const base =
-        theme.value === 'custom'
-          ? parseCustomThemeValues(preferenceState.themeCustomOverrides)
-          : resolveThemeEffectiveValues(theme.value, preferenceState.themeCustomOverrides);
-      const serialized = serializeCustomThemeOverride({ ...base, ...patch });
-      preferenceState.theme = 'custom';
-      preferenceState.themeCustomOverrides = serialized;
-      void updatePreferences({ theme: 'custom', themeCustomOverrides: serialized });
-    };
-
-    const flushPendingColorSave = () => {
-      if (pendingOverridesSaveTimer !== undefined) {
-        clearTimeout(pendingOverridesSaveTimer);
-        pendingOverridesSaveTimer = undefined;
-      }
-      cancelPreviewRaf();
-      if (Object.keys(pendingPreviewPatch).length === 0) return;
-      const patch = pendingPreviewPatch;
-      pendingPreviewPatch = {};
-      clearPreviewColors();
-      commitThemeOverridePatch(patch);
-    };
-
-    const preferences = ref<PreferencesModule | null>(null);
-    let stopPreferences: (() => void) | undefined;
-    const applyPreferences = (snapshot: Readonly<Preferences>) => {
-      Object.assign(preferenceState, snapshot);
-      setActiveDisplayLocalePreference(snapshot.displayLocale);
-      if (pageLoadMarketBaseline === null) {
-        // 設定分頁第一次打開才掛載：基準要用開頁時的偏好，不是掛載當下的
-        pageLoadMarketBaseline = getPageLoadPreferences() ?? snapshot;
-      }
-      marketTranslationReloadRequired.value = isMarketTranslationReloadRequired(
-        pageLoadMarketBaseline,
-        snapshot,
-        {
-          hostname: typeof window !== 'undefined' ? window.location.hostname : '',
-          browserLocale: detectBrowserLocale(),
-        },
-      );
-    };
-
-    const updatePreferences = async (changes: Partial<Preferences>) => {
-      if (!preferences.value) return;
-      const outcome = await preferences.value.update(changes);
-      if (outcome.ok) return;
-      applyPreferences(preferences.value.read());
-      const alert = (window as any).poexdAlert;
-      if (typeof alert === 'function') {
-        await alert(
-          t('settings.alert.saveFailedMessage', { message: outcome.error.message }),
-          t('common.saveFailed'),
-        );
-      }
-    };
-
-    const twoColumnNarrowFallback = useTwoColumnNarrowFallback();
-
-    let isUnmounted = false;
-
-    onMounted(async () => {
-      void refreshPobbinPermission();
-      window.addEventListener('focus', refreshPobbinPermission);
-
-      const scrollEl = findSettingsScrollParent(sectionsRef.value);
-      if (scrollEl) {
-        scrollSpy = createSettingsScrollSpy(scrollEl, syncActiveSectionFromScroll);
-        syncActiveSectionFromScroll();
-      }
-
-      const outcome = await getPreferences(version);
-      if (isUnmounted) return;
-      if (!outcome.ok) {
-        const alert = (window as any).poexdAlert;
-        if (typeof alert === 'function') {
-          await alert(
-            t('settings.alert.loadFailedMessage', { message: outcome.error.message }),
-            t('settings.alert.loadFailedTitle'),
-          );
-        }
-        return;
-      }
-      preferences.value = outcome.value;
-      stopPreferences = outcome.value.subscribe(applyPreferences);
-
-      emit('ready');
-    });
-
-    onUnmounted(() => {
-      isUnmounted = true;
-      openSectionSeq += 1;
-      focusRequestToken += 1;
-      pobbinPermissionSeq += 1;
-      window.removeEventListener('focus', refreshPobbinPermission);
-      stopPreferences?.();
-      stopPreferences = undefined;
-      scrollSpy?.stop();
-      scrollSpy = undefined;
-      clearTimeout(highlightTimer);
-      clearPendingColorSave();
-      if (themeJsonCopiedTimer !== undefined) {
-        clearTimeout(themeJsonCopiedTimer);
-        themeJsonCopiedTimer = undefined;
-      }
-    });
-
-    const handleFontSizeScaleChange = (scale: number) => {
-      const clamped = clampFontSizeScale(scale);
-      fontSizeScale.value = clamped;
-      void updatePreferences({ fontSizeScale: clamped });
-    };
-
-    const handleSidebarPositionChange = (val?: any) => {
-      const pos = Array.isArray(val) ? val[0] : val;
-      if (pos === 'left' || pos === 'right') {
-        sidebarPosition.value = pos;
-        savePreference('sidebarPosition');
-      }
-    };
-
-    const handleDensityChange = (val?: number | string | any) => {
-      const numVal = typeof val === 'number' ? val : Number(val);
-      if (!Number.isNaN(numVal)) {
-        densityScale.value = numVal;
-      }
-      void updatePreferences({ densityScale: Number(densityScale.value) });
-    };
-
-    const isCompactDensity = computed({
-      get: () => densityScale.value === 0.8,
-      set: (checked: boolean) => {
-        handleDensityChange(checked ? 0.8 : 1);
-      },
-    });
-
-    // 每個主題皆可獨立微調五個核心色與圓角段位，其餘語意色依此自動推導
-    const themeCustomColorRows = [
-      { key: 'background', labelKey: 'settings.theme.custom.background' },
-      { key: 'foreground', labelKey: 'settings.theme.custom.foreground' },
-      { key: 'primary', labelKey: 'settings.theme.custom.primary' },
-      { key: 'destructive', labelKey: 'settings.theme.custom.destructive' },
-    ] as const satisfies ReadonlyArray<{ key: ThemeCustomColorKey; labelKey: string }>;
-
-    const activeThemeValues = computed(() =>
-      resolveThemeEffectiveValues(theme.value, preferenceState.themeCustomOverrides),
-    );
-    const hasActiveThemeOverride = computed(
-      () =>
-        theme.value === 'custom' &&
-        Object.keys(parseCustomThemeOverride(preferenceState.themeCustomOverrides)).length > 0,
-    );
-
-    // 優先取設定頁所在的 ShadowRoot host，避免 toast-host 覆蓋 activeThemeHost 導致拖動色盤預覽打錯目標
-    const resolveSettingsThemeHost = (): HTMLElement | null => {
-      const root = sectionsRef.value?.getRootNode?.();
-      if (typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot && root.host) {
-        return root.host as HTMLElement;
-      }
-      return findThemeHost();
-    };
-
-    const applyPreviewPatchFrame = (patch: ThemeOverride) => {
-      Object.assign(previewColors, patch);
-      previewThemeOverrideOnHost(resolveSettingsThemeHost(), patch);
-    };
-
-    const schedulePreviewPatch = (patch: ThemeOverride) => {
-      // 從內建主題開始拖動時，先把該內建主題色票當成自訂底色一併寫入，避免畫面跳色
-      const firstFramePatch =
-        theme.value !== 'custom' ? { ...activeThemeValues.value, ...patch } : patch;
-      if (theme.value !== 'custom') {
-        preferenceState.theme = 'custom';
-      }
-      if (typeof requestAnimationFrame !== 'function') {
-        applyPreviewPatchFrame(firstFramePatch);
-        return;
-      }
-      if (previewRafId === undefined) {
-        // 首幀立即套用，同一 16ms 幀內的後續拖動合併到下一幀
-        applyPreviewPatchFrame(firstFramePatch);
-        previewRafId = requestAnimationFrame(() => {
-          previewRafId = undefined;
-          if (Object.keys(queuedRafPatch).length > 0) {
-            const next = queuedRafPatch;
-            queuedRafPatch = {};
-            applyPreviewPatchFrame(next);
-          }
-        });
-      } else {
-        queuedRafPatch = { ...queuedRafPatch, ...firstFramePatch };
-      }
-    };
-
-    const queueThemeColorPreview = (key: ThemeCustomColorKey, hex: string) => {
-      // 若尚未進入 custom，將起點色票一併納入 pendingPreviewPatch，確保提交時完整保存
-      if (theme.value !== 'custom' && Object.keys(pendingPreviewPatch).length === 0) {
-        pendingPreviewPatch = { ...activeThemeValues.value, [key]: hex };
-      } else {
-        pendingPreviewPatch = { ...pendingPreviewPatch, [key]: hex };
-      }
-      schedulePreviewPatch({ [key]: hex });
-      if (pendingOverridesSaveTimer !== undefined) clearTimeout(pendingOverridesSaveTimer);
-      pendingOverridesSaveTimer = setTimeout(flushPendingColorSave, 250);
-    };
-
-    const handleThemeCustomColorInput = (key: ThemeCustomColorKey, event: Event) => {
-      const value = (event.target as HTMLInputElement | null)?.value;
-      if (!isValidHexColor(value)) return;
-      queueThemeColorPreview(key, value.toLowerCase());
-    };
-
-    const handleThemeCustomColorChange = (key: ThemeCustomColorKey, event: Event) => {
-      const value = (event.target as HTMLInputElement | null)?.value;
-      if (!isValidHexColor(value)) return;
-      pendingPreviewPatch = { ...pendingPreviewPatch, [key]: value.toLowerCase() };
-      flushPendingColorSave();
-    };
-
-    const themeCustomExpanded = ref(false);
-    const toggleThemeCustom = () => {
-      themeCustomExpanded.value = !themeCustomExpanded.value;
-    };
-
-    const selectThemePreset = (themeId: ThemeId) => {
-      flushPendingColorSave();
-      clearHexTextDrafts();
-      preferenceState.theme = themeId;
-      if (themeId === 'custom') themeCustomExpanded.value = true;
-      void updatePreferences({ theme: themeId });
-    };
-
-    const resetActiveThemeOverrides = () => {
-      clearPendingColorSave();
-      clearHexTextDrafts();
-      preferenceState.themeCustomOverrides = DEFAULT_THEME_OVERRIDES_JSON;
-      void updatePreferences({ themeCustomOverrides: DEFAULT_THEME_OVERRIDES_JSON });
-    };
-
-    const hexTextDrafts = reactive<Partial<Record<ThemeCustomColorKey, string>>>({});
-    const clearHexTextDrafts = () => {
-      for (const key of Object.keys(hexTextDrafts) as ThemeCustomColorKey[]) {
-        delete hexTextDrafts[key];
-      }
-    };
-
-    const getThemeHexDisplayValue = (key: ThemeCustomColorKey): string =>
-      hexTextDrafts[key] ?? (previewColors[key] ?? activeThemeValues.value[key]).toUpperCase();
-
-    const normalizeHexTextInput = (raw: string): string | null => {
-      const trimmed = raw.trim();
-      const candidate = trimmed.startsWith('#') ? trimmed : `#${trimmed}`;
-      return isValidHexColor(candidate) ? candidate.toLowerCase() : null;
-    };
-
-    const handleThemeHexTextInput = (key: ThemeCustomColorKey, event: Event) => {
-      const raw = (event.target as HTMLInputElement | null)?.value ?? '';
-      hexTextDrafts[key] = raw.toUpperCase();
-      const normalized = normalizeHexTextInput(raw);
-      if (!normalized) return;
-      queueThemeColorPreview(key, normalized);
-    };
-
-    const handleThemeHexTextBlur = (key: ThemeCustomColorKey) => {
-      const draft = hexTextDrafts[key];
-      delete hexTextDrafts[key];
-      if (draft === undefined) return;
-      const normalized = normalizeHexTextInput(draft);
-      if (!normalized) return;
-      pendingPreviewPatch = { ...pendingPreviewPatch, [key]: normalized };
-      flushPendingColorSave();
-    };
-
-    const getThemeSwatchColors = (
-      themeId: ThemeId,
-    ): { background: string; primary: string } | null => {
-      if (isPresetThemeId(themeId)) {
-        const preset = THEME_PRESETS[themeId];
-        return { background: preset.background, primary: preset.primary };
-      }
-      return null;
-    };
-
-    const themeJsonCopied = ref(false);
-    let themeJsonCopiedTimer: ReturnType<typeof setTimeout> | undefined;
-
-    const copyActiveThemeJson = async () => {
-      const payload = JSON.stringify(activeThemeValues.value, null, 2);
-      try {
-        await navigator.clipboard?.writeText?.(payload);
-        themeJsonCopied.value = true;
-        if (themeJsonCopiedTimer !== undefined) clearTimeout(themeJsonCopiedTimer);
-        themeJsonCopiedTimer = setTimeout(() => {
-          themeJsonCopied.value = false;
-          themeJsonCopiedTimer = undefined;
-        }, 1500);
-      } catch {
-        // Clipboard API unavailable in restricted contexts
-      }
-    };
-
-    const importCustomThemeJson = async () => {
-      const promptFn = (
-        window as { poexdPrompt?: (msg: string, def?: string) => Promise<string | null> }
-      ).poexdPrompt;
-      const raw =
-        typeof promptFn === 'function'
-          ? await promptFn(t('settings.theme.custom.importPrompt'), '')
-          : typeof window !== 'undefined' && typeof window.prompt === 'function'
-            ? window.prompt(t('settings.theme.custom.importPrompt'), '')
-            : null;
-      if (!raw) return;
-      const parsed = parseThemeImportJson(raw);
-      if (!parsed) {
-        const alertFn = (window as { poexdAlert?: (msg: string, title?: string) => Promise<void> })
-          .poexdAlert;
-        if (typeof alertFn === 'function') {
-          await alertFn(
-            t('settings.theme.custom.importInvalid'),
-            t('settings.theme.custom.importJson'),
-          );
-        } else if (typeof window !== 'undefined' && typeof window.alert === 'function') {
-          window.alert(t('settings.theme.custom.importInvalid'));
-        }
-        return;
-      }
-      clearPendingColorSave();
-      clearHexTextDrafts();
-      const serialized = serializeCustomThemeOverride(parsed);
-      preferenceState.theme = 'custom';
-      preferenceState.themeCustomOverrides = serialized;
-      void updatePreferences({ theme: 'custom', themeCustomOverrides: serialized });
-    };
-
-    const savePreference = (key: keyof Preferences) => {
-      if (key === 'marketTranslation') {
-        const patch = buildMarketTranslationTogglePatch(
-          preferenceState.marketTranslation,
-          preferenceState.displayLocale,
-        );
-        if (patch.displayLocale) preferenceState.displayLocale = patch.displayLocale;
-        void updatePreferences(patch);
-        return;
-      }
-      void updatePreferences({
-        [key]: preferenceState[key],
-      } as Partial<Preferences>);
-    };
-
-    const handleHotkeyChange = (key: 'hotkeyFocus' | 'hotkeyClear', value: string) => {
-      const otherKey: 'hotkeyFocus' | 'hotkeyClear' =
-        key === 'hotkeyFocus' ? 'hotkeyClear' : 'hotkeyFocus';
-      preferenceState[key] = value;
-      if (value && preferenceState[otherKey] === value) {
-        preferenceState[otherKey] = '';
-        void updatePreferences({ [key]: value, [otherKey]: '' });
-        dispatchPoeEvent('poexd-toast', {
-          message: t('settings.hotkeys.conflictCleared', {
-            key: value,
-            cleared: t(
-              otherKey === 'hotkeyFocus'
-                ? 'settings.hotkeys.focusLabel'
-                : 'settings.hotkeys.clearLabel',
-            ),
-          }),
-        });
-        return;
-      }
-      savePreference(key);
-    };
-
-    /** 模糊搜尋：道具名稱與詞綴篩選兩處共用一個開關，偏好仍分兩個鍵儲存 */
-    const fuzzySearchEnabled = computed({
-      get: () => enableSearchTilde.value || enableFilterTilde.value,
-      set: (enabled: boolean) => {
-        enableSearchTilde.value = enabled;
-        enableFilterTilde.value = enabled;
-        void updatePreferences({ enableSearchTilde: enabled, enableFilterTilde: enabled });
-      },
-    });
-
-    const setToggle = (key: SettingsToggleRow['key'], value: boolean | 'indeterminate') => {
-      (preferenceState[key] as boolean) = value === true;
-      savePreference(key);
-    };
-    const handleResultModHighlightStyleChange = (value: ResultModHighlightStyle) => {
-      resultModHighlightStyle.value = value;
-      savePreference('resultModHighlightStyle');
-    };
-    const handleResultModHighlightColorChange = (value: ResultModHighlightColor) => {
-      resultModHighlightColor.value = value;
-      savePreference('resultModHighlightColor');
-    };
-    const resultToggleRows = filterRowsForVersion(RESULT_TOGGLE_ROWS, version);
-
-    // Sidebar Module 開關
-    const moduleValues = computed(
-      () =>
-        Object.fromEntries(
-          SIDEBAR_MODULE_PREFERENCE_KEYS.map((key) => [key, preferenceState[key]]),
-        ) as Record<SidebarModulePreferenceKey, boolean>,
-    );
-    const enabledModuleCount = computed(() => countEnabledSidebarModules(preferenceState));
-    const toggleModule = (key: SidebarModulePreferenceKey, value: boolean) => {
-      preferenceState[key] = value;
-      savePreference(key);
-    };
-
-    // 設定搜尋：點擊放大鏡按鈕展開輸入框（取代跳轉按鈕區），搜尋時跨區塊列出符合的設定
-    const isSearchVisible = ref(false);
-    const searchQuery = ref('');
-    const debouncedSearchQuery = useDebouncedRef(searchQuery);
-    const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInputRef');
-    const { isSearching, hasResults: hasSearchResults } =
-      provideSettingsSearch(debouncedSearchQuery);
-    const marketTranslationBilingualMatchesSearch = computed(() => {
-      if (!isSearching.value) return false;
-      return matchesSettingsQuery(debouncedSearchQuery.value, [
-        t('settings.section.localization'),
-        t('settings.marketTranslation.bilingualGroup'),
-        t('settings.marketTranslationBilingual.label'),
-        t('settings.marketTranslationBilingual.tooltip'),
-        t('settings.marketTranslationResultBilingual.label'),
-        t('settings.marketTranslationResultBilingual.tooltip'),
-      ]);
-    });
-    const twoColumnHintMatchesSearch = computed(() => {
-      if (!isSearching.value) return false;
-      return matchesSettingsQuery(debouncedSearchQuery.value, [
-        t('settings.section.pageLayout'),
-        t('settings.twoColumnLayout.label'),
-        t('settings.twoColumnLayout.tooltip'),
-        t('settings.twoColumnLayout.keywords'),
-        t('settings.twoColumnLayout.narrowHint'),
-      ]);
-    });
-    const twoColumnOptionsMatchSearch = computed(() => {
-      if (!isSearching.value) return false;
-      return (
-        twoColumnHintMatchesSearch.value ||
-        matchesSettingsQuery(debouncedSearchQuery.value, [
-          t('settings.twoColumnMaxWidth.label'),
-          t('settings.twoColumnMaxWidth.tooltip'),
-        ])
-      );
-    });
-    const hotkeysBindingsMatchSearch = computed(() => {
-      if (!isSearching.value) return false;
-      return matchesSettingsQuery(debouncedSearchQuery.value, [
-        t('settings.section.searchHotkeys'),
-        t('settings.hotkeys.enable'),
-        t('settings.hotkeys.focusLabel'),
-        t('settings.hotkeys.clearLabel'),
-      ]);
-    });
-    const themeCustomMatchesSearch = computed(() => {
-      if (!isSearching.value) return false;
-      return matchesSettingsQuery(debouncedSearchQuery.value, [
-        t('settings.section.appearance'),
-        t('settings.theme.label'),
-        t('settings.theme.custom.toggle'),
-        ...themeCustomColorRows.map((row) => t(row.labelKey)),
-      ]);
-    });
-    const isThemeCustomExpanded = computed(
-      () => themeCustomExpanded.value || themeCustomMatchesSearch.value,
-    );
-    const clearSearch = () => {
-      searchQuery.value = '';
-    };
-    const closeSearch = () => {
-      isSearchVisible.value = false;
-      searchQuery.value = '';
-    };
-    const toggleSearch = async () => {
-      if (isSearchVisible.value) return closeSearch();
-      isSearchVisible.value = true;
-      await nextTick();
-      searchInputRef.value?.focus();
-    };
-
-    const SECTION_NAV_ITEMS: readonly {
-      id: SettingsSectionId;
-      labelKey: `settings.nav.${SettingsSectionId}`;
-    }[] = [
-      { id: 'localization', labelKey: 'settings.nav.localization' },
-      { id: 'pageLayout', labelKey: 'settings.nav.pageLayout' },
-      { id: 'searchHotkeys', labelKey: 'settings.nav.searchHotkeys' },
-      { id: 'resultDisplay', labelKey: 'settings.nav.resultDisplay' },
-      { id: 'appearance', labelKey: 'settings.nav.appearance' },
-      { id: 'modules', labelKey: 'settings.nav.modules' },
-    ];
-
-    // 預設只展開「語言與市集漢化」，其餘分類預設收合成目錄，避免一次攤開所有開關造成視覺雜訊
-    const DEFAULT_COLLAPSED_SECTIONS: readonly SettingsSectionId[] = [
-      'pageLayout',
-      'searchHotkeys',
-      'resultDisplay',
-      'appearance',
-      'modules',
-    ];
-
-    // 模組列的「相關設定」與分類快速跳轉：展開目標區、捲到對應區塊並短暫高亮提示
-    const sectionsRef = ref<HTMLElement | null>(null);
-    const activeSection = ref<SettingsSectionId>('localization');
-    const highlightedSection = ref<SettingsSectionId | null>(null);
-    const collapsedSections = ref<ReadonlySet<SettingsSectionId>>(
-      new Set(DEFAULT_COLLAPSED_SECTIONS),
-    );
-    let highlightTimer: ReturnType<typeof setTimeout> | undefined;
-    let scrollSpy: SettingsScrollSpy | undefined;
-    let openSectionSeq = 0;
-
-    const toggleSectionCollapse = (section: SettingsSectionId) => {
-      const next = new Set(collapsedSections.value);
-      if (next.has(section)) next.delete(section);
-      else next.add(section);
-      collapsedSections.value = next;
-    };
-
-    const expandSection = (section: SettingsSectionId) => {
-      if (!collapsedSections.value.has(section)) return;
-      const next = new Set(collapsedSections.value);
-      next.delete(section);
-      collapsedSections.value = next;
-    };
-
-    const syncActiveSectionFromScroll = () => {
-      const root = sectionsRef.value;
-      const scrollEl = findSettingsScrollParent(root);
-      if (!root || !scrollEl) return;
-      const scrollTop = scrollEl.getBoundingClientRect().top + 24;
-      let current: SettingsSectionId = SECTION_NAV_ITEMS[0].id;
-      for (const item of SECTION_NAV_ITEMS) {
-        const el = root.querySelector<HTMLElement>(`[data-settings-section="${item.id}"]`);
-        if (!el || el.offsetParent === null) continue;
-        if (el.getBoundingClientRect().top <= scrollTop) current = item.id;
-      }
-      activeSection.value = current;
-    };
-
-    const triggerSectionHighlight = (section: SettingsSectionId) => {
-      clearTimeout(highlightTimer);
-      highlightedSection.value = section;
-      highlightTimer = setTimeout(() => {
-        if (highlightedSection.value === section) highlightedSection.value = null;
-      }, 1600);
-    };
-    const openSection = (section: SettingsSectionId) => {
-      const seq = ++openSectionSeq;
-      const wasSearching = isSearching.value || isSearchVisible.value;
-      const wasCollapsed = collapsedSections.value.has(section);
-      scrollSpy?.beginProgrammaticScroll();
-      closeSearch();
-      expandSection(section);
-      activeSection.value = section;
-      triggerSectionHighlight(section);
-      const scroll = () => {
-        if (isUnmounted || seq !== openSectionSeq) return;
-        const willScroll = scrollToSettingsSection(sectionsRef.value, section);
-        scrollSpy?.commitProgrammaticScroll(willScroll);
-      };
-      // 清除搜尋或展開區塊會改變版面高度，等更新後再捲
-      if (wasSearching || wasCollapsed) void nextTick(scroll);
-      else scroll();
-    };
-    let focusRequestToken = 0;
-    // 分頁可能剛掛載或剛由 v-show 顯示，等 DOM 更新後再捲動
-    watch(
-      () => props.focusRequest?.seq,
-      () => {
-        const token = ++focusRequestToken;
-        const section = props.focusRequest?.section;
-        if (section) {
-          void nextTick(() => {
-            if (isUnmounted || token !== focusRequestToken) return;
-            openSection(section);
-          });
-        }
-      },
-      { immediate: true, flush: 'post' },
-    );
-
-    const pobbinPermissionGranted = ref<boolean | null>(null);
-    let pobbinPermissionSeq = 0;
-    const refreshPobbinPermission = () => {
-      if (isUnmounted) return;
-      const seq = ++pobbinPermissionSeq;
-      void extensionMessaging
-        .sendMessage('pobShare:hasPobbinPermission')
-        .then((granted) => {
-          if (isUnmounted || seq !== pobbinPermissionSeq) return;
-          pobbinPermissionGranted.value = Boolean(granted);
-        })
-        .catch(() => {
-          if (isUnmounted || seq !== pobbinPermissionSeq) return;
-          pobbinPermissionGranted.value = null;
-        });
-    };
-
-    const openPobSharePermissionPage = () => {
-      void extensionMessaging.sendMessage('pobShare:openPermissionPage').catch((error: unknown) => {
-        console.error('[Settings] 無法開啟 PoB 分享網址授權頁:', error);
-      });
-    };
-
-    return {
-      t,
-      version,
-      preferences,
-      pobbinPermissionGranted,
-      openPobSharePermissionPage,
-      preferenceState,
-      SEARCH_TOGGLE_ROWS,
-      resultToggleRows,
-      setToggle,
-      SIDEBAR_MODULES,
-      moduleValues,
-      enabledModuleCount,
-      toggleModule,
-      isSearchVisible,
-      searchQuery,
-      searchInputRef,
-      isSearching,
-      hasSearchResults,
-      clearSearch,
-      closeSearch,
-      runIfNotComposing,
-      toggleSearch,
-      SECTION_NAV_ITEMS,
-      sectionsRef,
-      activeSection,
-      highlightedSection,
-      collapsedSections,
-      toggleSectionCollapse,
-      openSection,
-      Languages,
-      LayoutGrid,
-      Palette,
-      PanelsTopLeft,
-      Keyboard,
-      ListChecks,
-      theme,
-      THEME_IDS,
-      THEME_LABELS,
-      themeCustomColorRows,
-      isThemeCustomExpanded,
-      themeCustomMatchesSearch,
-      marketTranslationBilingualMatchesSearch,
-      twoColumnHintMatchesSearch,
-      twoColumnOptionsMatchSearch,
-      hotkeysBindingsMatchSearch,
-      toggleThemeCustom,
-      previewColors,
-      activeThemeValues,
-      hasActiveThemeOverride,
-      handleThemeCustomColorInput,
-      handleThemeCustomColorChange,
-      getThemeHexDisplayValue,
-      handleThemeHexTextInput,
-      handleThemeHexTextBlur,
-      getThemeSwatchColors,
-      themeJsonCopied,
-      copyActiveThemeJson,
-      importCustomThemeJson,
-      selectThemePreset,
-      resetActiveThemeOverrides,
-      displayLocale,
-      DISPLAY_LOCALE_LABELS,
-      DISPLAY_LOCALE_OPTIONS,
-      sidebarPosition,
-      SIDEBAR_POSITION_OPTIONS,
-      TWO_COLUMN_MAX_WIDTH_LABELS,
-      TWO_COLUMN_MAX_WIDTH_OPTIONS,
-      fontSizeScale,
-      densityScale,
-      hotkeyFocus,
-      hotkeyClear,
-      enableHotkeys,
-      enableItemNormalizer,
-      enableSearchTilde,
-      enableFilterTilde,
-      enableTierHelper,
-      enableAffixSelector,
-      enableAutoTitle,
-      enablePriceComparison,
-      enableResultModHighlight,
-      resultModHighlightStyle,
-      resultModHighlightColor,
-      enableResultModQuickFilter,
-      enableResultPobCopy,
-      enableResultExternalLinks,
-      enablePureBackground,
-      enableTwoColumnLayout,
-      enableAutoHideOfficialHeader,
-      twoColumnNarrowFallback,
-      twoColumnMaxWidth,
-      marketTranslation,
-      marketTranslationBilingual,
-      marketTranslationResultBilingual,
-      enableDataUpdate,
-      marketTranslationLocaleMismatch,
-      marketTranslationTargetLocale,
-      marketTranslationReloadRequired,
-      marketTranslationRefreshing,
-      marketTranslationRefreshStatus,
-      marketTranslationCacheUpdated,
-      showMarketTranslationReload,
-      refreshMarketTranslationCache,
-      reloadPage,
-      isPoe2: version === 'poe2',
-      savePreference,
-      handleHotkeyChange,
-      handleSidebarPositionChange,
-      handleFontSizeScaleChange,
-      handleDensityChange,
-      handleResultModHighlightStyleChange,
-      handleResultModHighlightColorChange,
-      isCompactDensity,
-      fuzzySearchEnabled,
-    };
-  },
-});
-</script>

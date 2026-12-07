@@ -1,8 +1,19 @@
-import { shallowReadonly, shallowRef, type ShallowRef } from 'vue';
+import { computed, shallowReadonly, shallowRef, type ShallowRef } from 'vue';
 import { getTierFilterBounds } from '../utils';
-import type { ModGroup, ModTier, SelectedModInfo } from '../types';
+import type { CategoryGroup, ModGroup, ModTier, SelectedModInfo } from '../types';
 
-export function useModSelection() {
+export interface UseModSelectionOptions {
+  getCategoryLabel?: (affinity: string) => string;
+}
+
+export interface BatchSelectionResult {
+  items: SelectedModInfo[];
+  validItems: SelectedModInfo[];
+  skippedCount: number;
+}
+
+export function useModSelection(options: UseModSelectionOptions = {}) {
+  const { getCategoryLabel = (affinity: string) => affinity } = options;
   const selectedModsMap = shallowRef<Map<string, SelectedModInfo>>(new Map());
 
   const isModSelected = (modId: string, affinity: string) => {
@@ -94,6 +105,17 @@ export function useModSelection() {
     if (changed) selectedModsMap.value = newMap;
   };
 
+  const selectAllFromCategories = (categories: readonly CategoryGroup[]) => {
+    const entries: Array<{ mod: ModGroup; affinity: string }> = [];
+    categories.forEach((cat) => {
+      const allCurrentMods = [...cat.prefixes, ...cat.suffixes, ...cat.all];
+      allCurrentMods.forEach((mod) => {
+        entries.push({ mod, affinity: cat.affinity });
+      });
+    });
+    selectMods(entries);
+  };
+
   const toggleMaxLimit = (key: string, currentTypeGroups: readonly ModGroup[]) => {
     const info = selectedModsMap.value.get(key);
     if (!info) return;
@@ -117,6 +139,23 @@ export function useModSelection() {
   const clearAllSelection = () => {
     if (selectedModsMap.value.size === 0) return;
     selectedModsMap.value = new Map();
+  };
+
+  /** 原子地取出並清空已選清單，區分具備官方 ID 的有效項目與略過筆數 */
+  const consumeBatchSelection = (): BatchSelectionResult => {
+    if (selectedModsMap.value.size === 0) {
+      return { items: [], validItems: [], skippedCount: 0 };
+    }
+    const items = Array.from(selectedModsMap.value.values());
+    clearAllSelection();
+    const validItems = items.filter((info) =>
+      Boolean(info.officialId || (info.ids && info.ids.length > 0)),
+    );
+    return {
+      items,
+      validItems,
+      skippedCount: items.length - validItems.length,
+    };
   };
 
   const applyT1ToSelected = (
@@ -152,18 +191,50 @@ export function useModSelection() {
     selectedModsMap.value = updatedMap;
   };
 
+  const selectedCountByAffinity = computed<Record<string, number>>(() => {
+    const counts: Record<string, number> = {};
+    selectedModsMap.value.forEach((info) => {
+      const aff = info.affinities?.[0] || 'normal';
+      counts[aff] = (counts[aff] || 0) + 1;
+    });
+    return counts;
+  });
+
+  const groupedSelectedMods = computed(() => {
+    const groups: Record<string, { label: string; items: Array<[string, SelectedModInfo]> }> = {};
+
+    selectedModsMap.value.forEach((info, key) => {
+      const aff = info.affinities && info.affinities.length > 0 ? info.affinities[0] : 'normal';
+      const label = getCategoryLabel(aff);
+
+      if (!groups[aff]) {
+        groups[aff] = {
+          label,
+          items: [],
+        };
+      }
+      groups[aff].items.push([key, info]);
+    });
+
+    return Object.values(groups);
+  });
+
   return {
     selectedModsMap: shallowReadonly(selectedModsMap) as Readonly<
       ShallowRef<ReadonlyMap<string, SelectedModInfo>>
     >,
+    selectedCountByAffinity,
+    groupedSelectedMods,
     isModSelected,
     isTierSelected,
     toggleModSelection,
     toggleTierSelection,
     removeSelection,
     selectMods,
+    selectAllFromCategories,
     toggleMaxLimit,
     clearAllSelection,
+    consumeBatchSelection,
     applyT1ToSelected,
   };
 }

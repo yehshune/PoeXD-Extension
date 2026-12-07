@@ -9,6 +9,14 @@ const sidebarGeometrySource = readFileSync(
   'components/sidebar/composables/useSidebarGeometry.ts',
   'utf8',
 );
+const affixModalHostSource = readFileSync(
+  'components/sidebar/composables/useAffixModalHost.ts',
+  'utf8',
+);
+const sidebarPrefsSyncSource = readFileSync(
+  'components/sidebar/composables/useSidebarPreferencesSync.ts',
+  'utf8',
+);
 
 vi.mock('@/components/sidebar/FilterPane.vue', () => ({
   default: defineComponent({
@@ -161,15 +169,17 @@ describe('Sidebar Teardown Ownership', () => {
       expect(matchCount).toBe(1);
     });
 
-    it('retains all essential teardown statements within single onUnmounted', () => {
-      expect(sidebarSource).toContain(
+    it('retains all essential teardown statements across Sidebar and its owning composables', () => {
+      expect(affixModalHostSource).toContain(
         "document.removeEventListener('mouseup', clearOverlayMousedown)",
       );
-      expect(sidebarSource).toContain("window.removeEventListener('keydown', handleGlobalKeyDown)");
-      expect(sidebarSource).toContain('removeCloseAffixModalListener()');
-      expect(sidebarSource).toContain('removeOpenAffixModalListener()');
-      expect(sidebarSource).toContain('stopPreferences?.()');
-      expect(sidebarSource).toContain(
+      expect(affixModalHostSource).toContain(
+        "window.removeEventListener('keydown', handleGlobalKeyDown)",
+      );
+      expect(affixModalHostSource).toContain('removeCloseAffixModalListener()');
+      expect(affixModalHostSource).toContain('removeOpenAffixModalListener()');
+      expect(sidebarPrefsSyncSource).toContain('stopPreferences?.()');
+      expect(sidebarPrefsSyncSource).toContain(
         'chrome.storage.onChanged.removeListener(handleStorageChange)',
       );
       expect(sidebarGeometrySource).toContain("document.body.style.removeProperty('user-select')");

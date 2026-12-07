@@ -1,6 +1,5 @@
 {
-  "components/Sidebar.vue": 1253,
-  "components/sidebar/FilterPane.vue": 1796,
+  "components/sidebar/FilterPane.vue": 1003,
   "components/sidebar/HistoryPane.vue": 1188,
   "components/sidebar/LiveSearchConsoleSettingsPane.vue": 997,
   "components/sidebar/LiveSearchPrimaryPane.vue": 1157,
@@ -10,7 +9,7 @@
   "components/sidebar/pob-build/PobEntryPreviewPopover.vue": 952,
   "components/sidebar/pob-workspace/builds.ts": 948,
   "components/sidebar/search-preview/TradeSearchPreviewContent.vue": 978,
-  "components/sidebar/SettingsPane.vue": 1788,
+  "components/sidebar/SettingsPane.vue": 865,
   "components/sidebar/typeMaps.ts": 908,
   "entrypoints/content/logic/live-search-primary-runtime.ts": 1316,
   "entrypoints/content/logic/live-search-sources/source-engine.ts": 1671,

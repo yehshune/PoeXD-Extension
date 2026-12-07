@@ -407,12 +407,12 @@ describe('Theme Foundation Phase 2D — Theme Color Contract Tests', () => {
     });
 
     it('confirms FilterPane groupedSelectedMods has zero stale colorClass', () => {
-      const filterPaneSource = readFileSync(
-        path.resolve(__dirname, '../components/sidebar/FilterPane.vue'),
+      const modSelectionSource = readFileSync(
+        path.resolve(__dirname, '../components/sidebar/composables/useModSelection.ts'),
         'utf-8',
       );
-      const groupedSelectedModsMatch = filterPaneSource.match(
-        /const groupedSelectedMods = computed\(\(\) => \{([\s\S]*?)\n    \}\);/,
+      const groupedSelectedModsMatch = modSelectionSource.match(
+        /const groupedSelectedMods = computed\(\(\) => \{([\s\S]*?)\n  \}\);/,
       );
       expect(groupedSelectedModsMatch).toBeTruthy();
       expect(groupedSelectedModsMatch![1]).not.toContain('colorClass');

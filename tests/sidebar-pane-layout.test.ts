@@ -232,10 +232,9 @@ describe('SidebarPane layout component contract', () => {
 });
 
 describe('Sidebar Header activeTabName and scroll ownership contract', () => {
-  it('defines activeTabName in Sidebar.vue template and exports it', () => {
+  it('defines activeTabName in Sidebar.vue template and script setup', () => {
     expect(sidebarSource).toContain('{{ activeTabName }}');
     expect(sidebarSource).toContain('activeTabName = computed(');
-    expect(sidebarSource).toContain('activeTabName,');
   });
 
   it('contains header-left and active-tab-title classes in content-header', () => {
@@ -249,7 +248,6 @@ describe('Sidebar Header activeTabName and scroll ownership contract', () => {
     expect(sidebarSource).toContain(
       'usesPaneScroll = computed(() => usesSidebarPaneScroll(activeTab.value))',
     );
-    expect(sidebarSource).toContain('usesPaneScroll,');
     expect(sidebarSource).toContain('p-0');
   });
 

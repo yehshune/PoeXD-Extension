@@ -96,6 +96,58 @@ export function useSettingsSearchQuery() {
   return { query, isSearching, sectionTitleMatches };
 }
 
+/** 子設定群組（位於 SettingsSection 內）共用的搜尋比對與顯示狀態，避免各元件重複手寫查詢判斷。 */
+export function useSettingsGroupVisibility(
+  texts: MaybeRefOrGetter<readonly (string | null | undefined)[]>,
+) {
+  const { query, isSearching, sectionTitleMatches } = useSettingsSearchQuery();
+  const matches = computed(
+    () =>
+      isSearching.value &&
+      (sectionTitleMatches.value || matchesSettingsQuery(query.value, toValue(texts))),
+  );
+  const visible = computed(() => !isSearching.value || matches.value);
+  return { matches, visible };
+}
+
+/**
+ * 子設定群組容器呼叫：攔截子 `SettingsRow` 的搜尋登記並同時轉報給所屬 `SettingsSection`，
+ * 讓子群組外框與標題自動跟隨子列或額外文字命中狀態顯示，無需在父元件重複硬編搜尋關鍵字。
+ */
+export function provideSettingsSubgroup(
+  extraTexts?: MaybeRefOrGetter<readonly (string | null | undefined)[]>,
+) {
+  const search = inject(SEARCH_KEY, null);
+  const parentSection = inject(SECTION_KEY, null);
+  const rows = createMatchRegistry();
+  const titleMatches = computed(() => parentSection?.titleMatches.value === true);
+
+  provide(SECTION_KEY, {
+    titleMatches,
+    register(matches: ComputedRef<boolean>) {
+      rows.register(matches);
+      parentSection?.register(matches);
+    },
+  });
+
+  const query = computed(() => search?.query.value ?? '');
+  const isSearching = computed(() => normalizeSettingsQuery(query.value) !== '');
+  const extraMatches = computed(() => {
+    if (!extraTexts || !isSearching.value) return false;
+    return matchesSettingsQuery(query.value, toValue(extraTexts));
+  });
+  if (extraTexts) {
+    parentSection?.register(extraMatches);
+  }
+  const extraVisible = computed(
+    () => !isSearching.value || titleMatches.value || extraMatches.value,
+  );
+  const visible = computed(
+    () => !isSearching.value || titleMatches.value || rows.anyMatches.value || extraMatches.value,
+  );
+  return { visible, extraVisible };
+}
+
 /** 設定列呼叫：回傳此列在目前查詢下是否顯示，並登記到所屬區塊。 */
 export function useSettingsRow(texts: MaybeRefOrGetter<readonly (string | null | undefined)[]>) {
   const search = inject(SEARCH_KEY, null);

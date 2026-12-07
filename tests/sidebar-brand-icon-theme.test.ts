@@ -103,7 +103,9 @@ describe('Sidebar UI Final Polish Contract & Verification', () => {
     });
 
     it('SettingsPane defines defense handlers preventing empty values on active toggle re-click', () => {
-      expect(settingsPaneSource).toContain('const handleSidebarPositionChange = (val?: any) => {');
+      expect(settingsPaneSource).toMatch(
+        /const handleSidebarPositionChange = \(val\??:\s*\w+\) => \{/,
+      );
       expect(settingsPaneSource).toMatch(
         /if\s*\(pos === ['"]left['"] \|\| pos === ['"]right['"]\)/,
       );

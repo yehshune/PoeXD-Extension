@@ -1757,7 +1757,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(content).not.toContain('const handleCustomFontSizeInput');
     expect(content).not.toContain('const handleCustomFontSizeBlur');
     expect(content).toContain('const handleFontSizeScaleChange');
-    expect(content).toContain('const handleDensityChange');
+    expect(content).not.toContain('const handleDensityChange');
     expect(content).toContain('const fuzzySearchEnabled = computed');
   });
 

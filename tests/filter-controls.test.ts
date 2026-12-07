@@ -97,7 +97,7 @@ describe('FilterPane Controls Row (Static Contracts)', () => {
     expect(source).toContain(
       "import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'",
     );
-    expect(source).toContain("import { ChevronDown, X } from '@lucide/vue'");
+    expect(source).toMatch(/import \{[^}]*\bChevronDown\b[^}]*\bX\b[^}]*\} from '@lucide\/vue'/);
   });
 
   it('conforms top controls to Foundation Button and Input primitives with size="sm" and "icon-sm"', () => {
