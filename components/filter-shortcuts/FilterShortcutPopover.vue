@@ -1,0 +1,271 @@
+<script setup lang="ts">
+/**
+ * 快捷篩選滑鼠移入展開的選值彈窗：
+ * - 完整遵循 PoeXD Theme × Scale × Density 契約（`bg-popover`、`border-border`、`rounded-md`、`shadow-xl`、
+ *   shadcn `Input`／`Button`／`ToggleGroup`／`ScrollArea`）。
+ * - 數值欄位提供直覺的「最小 – 最大」雙輸入框（無原生上下箭頭）與常用數字格（可切填入最小／最大／剛好），
+ *   一次微調上下限而不需拆成多顆按鈕。
+ * - 底部提供一致的單項「清除」列，且支援依按鈕位置自動靠左或靠右對齊避免裁切。
+ */
+import { computed, shallowRef, watch } from 'vue';
+import { RotateCcw } from '@lucide/vue';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { t } from '@/utils/i18n';
+import type { FilterShortcutViewEntry } from '@/entrypoints/content/logic/filter-shortcut-controller';
+import type { FilterShortcutNumericValue } from '@/utils/filter-shortcuts';
+
+type NumericPickTarget = 'min' | 'max' | 'exact';
+
+const { entry, align = 'left' } = defineProps<{
+  entry: FilterShortcutViewEntry;
+  align?: 'left' | 'right';
+}>();
+
+const emit = defineEmits<{
+  setNumeric: [value: FilterShortcutNumericValue | null];
+  pickOption: [value: string];
+  clear: [];
+  close: [];
+}>();
+
+const inferDefaultTarget = (): NumericPickTarget => {
+  const { defaultMin, defaultMax } = entry.definition;
+  if (defaultMin !== undefined && defaultMax !== undefined && defaultMin === defaultMax) {
+    return 'exact';
+  }
+  if (defaultMin === undefined && defaultMax !== undefined) {
+    return 'max';
+  }
+  return 'min';
+};
+
+const minText = shallowRef(
+  entry.activeNumeric?.min !== undefined ? String(entry.activeNumeric.min) : '',
+);
+const maxText = shallowRef(
+  entry.activeNumeric?.max !== undefined ? String(entry.activeNumeric.max) : '',
+);
+const pickTarget = shallowRef<NumericPickTarget>(inferDefaultTarget());
+
+watch(
+  () => [entry.key, entry.activeNumeric?.min, entry.activeNumeric?.max] as const,
+  ([, min, max]) => {
+    minText.value = min !== undefined ? String(min) : '';
+    maxText.value = max !== undefined ? String(max) : '';
+  },
+);
+
+watch(
+  () => entry.key,
+  () => {
+    pickTarget.value = inferDefaultTarget();
+  },
+);
+
+const canReset = computed(() => entry.status === 'on' || entry.hasRememberedValue);
+
+const parseOptionalDecimal = (raw: string | number): number | undefined => {
+  const trimmed = String(raw).trim();
+  if (!trimmed) return undefined;
+  const num = Number(trimmed);
+  return Number.isFinite(num) ? num : undefined;
+};
+
+const handleNumericSubmit = () => {
+  const min = parseOptionalDecimal(minText.value);
+  const max = parseOptionalDecimal(maxText.value);
+  if (min === undefined && max === undefined) {
+    emit('setNumeric', null);
+    return;
+  }
+  emit('setNumeric', {
+    ...(min !== undefined ? { min } : {}),
+    ...(max !== undefined ? { max } : {}),
+  });
+};
+
+const handleTargetChange = (next: unknown) => {
+  if (next === 'min' || next === 'max' || next === 'exact') {
+    pickTarget.value = next;
+  }
+};
+
+const handleQuickNumberPick = (rawVal: number | string) => {
+  const num = Number(rawVal);
+  if (!Number.isFinite(num)) return;
+  const currentMin = parseOptionalDecimal(minText.value);
+  const currentMax = parseOptionalDecimal(maxText.value);
+
+  if (pickTarget.value === 'exact') {
+    minText.value = String(num);
+    maxText.value = String(num);
+    emit('setNumeric', { min: num, max: num });
+    return;
+  }
+  if (pickTarget.value === 'max') {
+    maxText.value = String(num);
+    emit('setNumeric', {
+      ...(currentMin !== undefined ? { min: currentMin } : {}),
+      max: num,
+    });
+    return;
+  }
+  minText.value = String(num);
+  emit('setNumeric', {
+    min: num,
+    ...(currentMax !== undefined ? { max: currentMax } : {}),
+  });
+};
+
+const isQuickNumberActive = (rawVal: number | string): boolean => {
+  if (entry.status !== 'on' || !entry.activeNumeric) return false;
+  const num = Number(rawVal);
+  const { min, max } = entry.activeNumeric;
+  if (pickTarget.value === 'exact') return min === num && max === num;
+  if (pickTarget.value === 'max') return max === num;
+  return min === num;
+};
+
+const isOptionSelected = (value: number | string) =>
+  entry.status === 'on' && entry.activeOption !== null && entry.activeOption === String(value);
+</script>
+
+<template>
+  <div
+    class="absolute bottom-full z-(--pxd-z-floating) pb-[var(--pxd-space-sm)]"
+    :class="align === 'right' ? 'right-0' : 'left-0'"
+    @click.stop
+  >
+    <section
+      class="flex min-w-[min(var(--pxd-result-board-seller-popover-width,260px),calc(100vw-32px))] max-w-[min(var(--pxd-overlay-inspect-width,300px),calc(100vw-32px))] flex-col overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-xl"
+      role="dialog"
+      :aria-label="entry.fieldLabel"
+      data-testid="filter-shortcut-popover"
+    >
+      <header
+        class="flex items-baseline justify-between gap-[var(--pxd-space-sm)] border-b border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
+      >
+        <span
+          class="min-w-0 truncate text-[length:var(--pxd-font-secondary)] font-semibold text-foreground"
+        >
+          {{ entry.fieldLabel }}
+        </span>
+        <span class="shrink-0 text-[length:var(--pxd-font-micro)] text-muted-foreground">
+          {{ entry.groupLabel }}
+        </span>
+      </header>
+
+      <div class="flex flex-col gap-[var(--pxd-space-sm)] p-[var(--pxd-space-md)]">
+        <template v-if="entry.kind === 'numeric'">
+          <form
+            class="flex items-center gap-[var(--pxd-space-xs)]"
+            data-testid="shortcut-manual-form"
+            @submit.prevent="handleNumericSubmit"
+          >
+            <Input
+              v-model="minText"
+              inputmode="decimal"
+              size="sm"
+              class="min-w-0 flex-1 tabular-nums"
+              :placeholder="t('filterShortcuts.minPlaceholder')"
+              data-testid="shortcut-manual-min"
+              @focus="pickTarget = 'min'"
+            />
+            <span class="shrink-0 text-muted-foreground">–</span>
+            <Input
+              v-model="maxText"
+              inputmode="decimal"
+              size="sm"
+              class="min-w-0 flex-1 tabular-nums"
+              :placeholder="t('filterShortcuts.maxPlaceholder')"
+              data-testid="shortcut-manual-max"
+              @focus="pickTarget = 'max'"
+            />
+            <Button type="submit" size="sm" data-testid="shortcut-manual-submit">
+              {{ t('filterShortcuts.apply') }}
+            </Button>
+          </form>
+
+          <template v-if="entry.options.length > 0">
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              class="grid w-full grid-cols-3"
+              :model-value="pickTarget"
+              @update:model-value="handleTargetChange"
+            >
+              <ToggleGroupItem value="min" class="w-full" data-testid="shortcut-target-min">
+                {{ t('filterShortcuts.target.min') }}
+              </ToggleGroupItem>
+              <ToggleGroupItem value="max" class="w-full" data-testid="shortcut-target-max">
+                {{ t('filterShortcuts.target.max') }}
+              </ToggleGroupItem>
+              <ToggleGroupItem value="exact" class="w-full" data-testid="shortcut-target-exact">
+                {{ t('filterShortcuts.target.exact') }}
+              </ToggleGroupItem>
+            </ToggleGroup>
+
+            <ScrollArea viewport-class="max-h-[min(var(--pxd-menu-max-height,240px),40vh)]">
+              <div class="grid grid-cols-4 gap-[var(--pxd-space-xs)]">
+                <Button
+                  v-for="opt in entry.options"
+                  :key="String(opt.value)"
+                  type="button"
+                  size="sm"
+                  :variant="isQuickNumberActive(opt.value) ? 'default' : 'outline'"
+                  class="min-w-0 justify-center px-1 tabular-nums"
+                  :data-shortcut-option="String(opt.value)"
+                  @click="handleQuickNumberPick(opt.value)"
+                >
+                  <span class="truncate">{{ opt.label }}</span>
+                </Button>
+              </div>
+            </ScrollArea>
+          </template>
+        </template>
+
+        <ScrollArea
+          v-else-if="entry.options.length > 0"
+          viewport-class="max-h-[min(var(--pxd-menu-max-height,240px),45vh)]"
+        >
+          <div class="flex flex-col gap-[var(--pxd-space-xs)]">
+            <Button
+              v-for="opt in entry.options"
+              :key="String(opt.value)"
+              type="button"
+              size="sm"
+              :variant="isOptionSelected(opt.value) ? 'default' : 'outline'"
+              class="min-w-0 justify-start"
+              :data-shortcut-option="String(opt.value)"
+              @click="emit('pickOption', String(opt.value))"
+            >
+              <span class="truncate">{{ opt.label }}</span>
+            </Button>
+          </div>
+        </ScrollArea>
+      </div>
+
+      <footer
+        class="flex items-center justify-end border-t border-border bg-muted/20 px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)]"
+      >
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          class="text-muted-foreground"
+          :disabled="!canReset"
+          :title="t('filterShortcuts.clearOneTooltip')"
+          data-testid="shortcut-popover-clear"
+          @click="emit('clear')"
+        >
+          <RotateCcw />
+          {{ t('filterShortcuts.clearOne') }}
+        </Button>
+      </footer>
+    </section>
+  </div>
+</template>

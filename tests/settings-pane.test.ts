@@ -400,7 +400,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     // On/off settings use Switch (20 settings + 7 Sidebar Modules), sized by the checkbox token
     expect(container.querySelectorAll('[data-slot="checkbox"]').length).toBe(0);
     const switches = container.querySelectorAll('[data-slot="switch"]');
-    expect(switches.length).toBe(27);
+    expect(switches.length).toBe(28);
     switches.forEach((sw) => {
       expect(sw.className).toContain('h-[var(--checkbox-size,18px)]');
     });
@@ -505,16 +505,17 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(container.textContent).toContain('启用网页快捷键');
 
     // Switch displayLocale to en via preferences update
-    await currentModule!.update({ displayLocale: 'en' });
-    await flushAsync();
-    expect(Array.from(sectionTriggers).map((t) => t.textContent?.trim())).toEqual([
+    const enSectionTitles = [
       'Language & Translation',
       'Page Layout & Display',
       'Search Form & Hotkeys',
       'Search Results',
       'Sidebar Appearance',
       'Sidebar modules',
-    ]);
+    ];
+    await currentModule!.update({ displayLocale: 'en' });
+    await flushAsync();
+    expect(Array.from(sectionTriggers).map((t) => t.textContent?.trim())).toEqual(enSectionTitles);
     expect(container.textContent).toContain('Theme');
     expect(container.textContent).toContain('Language');
     expect(container.textContent).toContain('Enable page hotkeys');
@@ -527,14 +528,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     // Switch displayLocale to 'ja' (non-Chinese affix locale -> UI falls back to 'en')
     await currentModule!.update({ displayLocale: 'ja' });
     await flushAsync();
-    expect(Array.from(sectionTriggers).map((t) => t.textContent?.trim())).toEqual([
-      'Language & Translation',
-      'Page Layout & Display',
-      'Search Form & Hotkeys',
-      'Search Results',
-      'Sidebar Appearance',
-      'Sidebar modules',
-    ]);
+    expect(Array.from(sectionTriggers).map((t) => t.textContent?.trim())).toEqual(enSectionTitles);
     expect(triggersEn[0].textContent).toContain('日本語');
   });
 
@@ -1758,7 +1752,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(content).not.toContain('const handleCustomFontSizeBlur');
     expect(content).toContain('const handleFontSizeScaleChange');
     expect(content).not.toContain('const handleDensityChange');
-    expect(content).toContain('const smartSearchEnabled = computed');
+    expect(content).toContain('SearchHotkeysSettings');
   });
 
   it('renders ToggleGroup for sidebarPosition with outline variant', async () => {

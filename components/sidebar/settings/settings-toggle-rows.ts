@@ -23,6 +23,12 @@ export interface SettingsToggleRow {
 
 export const SEARCH_TOGGLE_ROWS: readonly SettingsToggleRow[] = Object.freeze([
   {
+    id: 'enable-filter-shortcuts',
+    key: 'enableFilterShortcuts',
+    labelKey: 'settings.filterShortcuts.label',
+    detailsKey: 'settings.filterShortcuts.tooltip',
+  },
+  {
     id: 'enable-tier-helper',
     key: 'enableTierHelper',
     labelKey: 'settings.tierHelper.label',

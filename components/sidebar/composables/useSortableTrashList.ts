@@ -63,7 +63,7 @@ export interface SortableTrashListOptions {
   getItemId: (el: HTMLElement) => string | undefined;
   getOrderedIds: () => readonly string[];
   onReorder: (nextIds: string[]) => void | Promise<void>;
-  onTrashDrop: (itemId: string) => void | Promise<void>;
+  onTrashDrop?: (itemId: string) => void | Promise<void>;
   scheduleDrop?: ScheduleDropFn;
 }
 
@@ -282,7 +282,7 @@ export function useSortableTrashList(options: SortableTrashListOptions): Sortabl
       try {
         if (canceled) return;
         if (droppedOverTrash) {
-          if (itemId) await options.onTrashDrop(itemId);
+          if (itemId) await options.onTrashDrop?.(itemId);
           return;
         }
         if (typeof oldIndex !== 'number' || typeof newIndex !== 'number' || newIndex === oldIndex) {

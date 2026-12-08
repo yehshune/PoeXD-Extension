@@ -1,0 +1,340 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createFilterShortcutController,
+  type FilterShortcutControllerDeps,
+} from '@/entrypoints/content/logic/filter-shortcut-controller';
+import type { CriteriaOverlayPageChannel } from '@/entrypoints/content/logic/criteria-overlay-manager';
+import type { CriteriaOverlayOp } from '@/utils/criteria-overlay';
+import type { FilterShortcutCatalog } from '@/utils/filter-shortcut-catalog';
+import {
+  filterShortcutKey,
+  getDefaultFilterShortcuts,
+  type FilterShortcutDefinition,
+} from '@/utils/filter-shortcuts';
+import type { Preferences, PreferencesModule } from '@/utils/preferences';
+
+function createFakeChannel(initial: Record<string, unknown> = { filters: {} }) {
+  let state: Record<string, unknown> = structuredClone(initial);
+  const commits: CriteriaOverlayOp[][] = [];
+
+  const channel: CriteriaOverlayPageChannel = {
+    async read() {
+      return { snapshot: structuredClone(state), knownStatIds: new Set<string>() };
+    },
+    async commit(ops) {
+      commits.push(structuredClone([...ops]));
+      const filters = (state.filters ??= {}) as Record<
+        string,
+        { disabled?: boolean; filters?: Record<string, Record<string, unknown>> }
+      >;
+      for (const op of ops) {
+        if (op.kind === 'setPropertyFilterGroupDisabled') {
+          filters[op.group] ??= { disabled: false, filters: {} };
+          filters[op.group].disabled = op.disable;
+        } else if (op.kind === 'setPropertyFilter') {
+          filters[op.group] ??= { disabled: false, filters: {} };
+          filters[op.group].filters ??= {};
+          if (op.value === null) {
+            delete filters[op.group].filters![op.index];
+          } else {
+            filters[op.group].filters![op.index] = structuredClone(op.value);
+          }
+        }
+      }
+    },
+  };
+
+  return {
+    channel,
+    commits,
+    setSnapshot(next: Record<string, unknown>) {
+      state = structuredClone(next);
+    },
+    getSnapshot() {
+      return structuredClone(state);
+    },
+  };
+}
+
+function createFakePreferences(initial: FilterShortcutDefinition[]): {
+  module: PreferencesModule;
+  setShortcuts(next: FilterShortcutDefinition[]): void;
+} {
+  let shortcuts = structuredClone(initial);
+  const listeners = new Set<() => void>();
+  const module = {
+    read: () => ({ filterShortcuts: shortcuts }) as unknown as Readonly<Preferences>,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  } as unknown as PreferencesModule;
+
+  return {
+    module,
+    setShortcuts(next: FilterShortcutDefinition[]) {
+      shortcuts = structuredClone(next);
+      for (const l of listeners) l();
+    },
+  };
+}
+
+const TEST_CATALOG: FilterShortcutCatalog = {
+  source: 'live',
+  groups: [
+    {
+      id: 'type_filters',
+      fields: [
+        {
+          group: 'type_filters',
+          field: 'rarity',
+          kind: 'option',
+          options: ['normal', 'rare', 'unique'],
+        },
+        { group: 'type_filters', field: 'ilvl', kind: 'numeric' },
+        { group: 'type_filters', field: 'quality', kind: 'numeric' },
+      ],
+    },
+    {
+      id: 'misc_filters',
+      fields: [
+        { group: 'misc_filters', field: 'corrupted', kind: 'boolean', options: ['true', 'false'] },
+        { group: 'misc_filters', field: 'gem_level', kind: 'numeric' },
+        { group: 'misc_filters', field: 'mirrored', kind: 'boolean', options: ['true', 'false'] },
+      ],
+    },
+    {
+      id: 'req_filters',
+      fields: [{ group: 'req_filters', field: 'lvl', kind: 'numeric' }],
+    },
+  ],
+  byKey: new Map([
+    [
+      'type_filters.rarity',
+      {
+        group: 'type_filters',
+        field: 'rarity',
+        kind: 'option',
+        options: ['normal', 'rare', 'unique'],
+      },
+    ],
+    ['type_filters.ilvl', { group: 'type_filters', field: 'ilvl', kind: 'numeric' }],
+    ['type_filters.quality', { group: 'type_filters', field: 'quality', kind: 'numeric' }],
+    [
+      'misc_filters.corrupted',
+      { group: 'misc_filters', field: 'corrupted', kind: 'boolean', options: ['true', 'false'] },
+    ],
+    ['misc_filters.gem_level', { group: 'misc_filters', field: 'gem_level', kind: 'numeric' }],
+    [
+      'misc_filters.mirrored',
+      { group: 'misc_filters', field: 'mirrored', kind: 'boolean', options: ['true', 'false'] },
+    ],
+    ['req_filters.lvl', { group: 'req_filters', field: 'lvl', kind: 'numeric' }],
+  ]),
+};
+
+async function setup(options?: {
+  shortcuts?: FilterShortcutDefinition[];
+  snapshot?: Record<string, unknown>;
+  catalog?: FilterShortcutCatalog;
+}) {
+  const channel = createFakeChannel(options?.snapshot);
+  const prefs = createFakePreferences(options?.shortcuts ?? getDefaultFilterShortcuts('poe2'));
+  const deps: FilterShortcutControllerDeps = {
+    version: 'poe2',
+    channel: channel.channel,
+    preferences: prefs.module,
+    getCatalog: () => options?.catalog ?? TEST_CATALOG,
+  };
+  const controller = createFilterShortcutController(deps);
+  await controller.start();
+  return { controller, channel, prefs };
+}
+
+describe('Filter Shortcut Controller (unified min/max + presets)', () => {
+  it('applies configured one-click numeric preset immediately, and opens popover when no preset or remembered value exists', async () => {
+    const shortcuts: FilterShortcutDefinition[] = [
+      {
+        group: 'type_filters',
+        field: 'ilvl',
+        defaultMin: 80,
+        values: { from: 75, to: 82, step: 1 },
+      },
+      { group: 'type_filters', field: 'quality', values: { from: 1, to: 20, step: 1 } },
+      { group: 'type_filters', field: 'rarity' },
+    ];
+    const { controller, channel } = await setup({ shortcuts });
+    const ilvlKey = filterShortcutKey(shortcuts[0]);
+    const qualityKey = filterShortcutKey(shortcuts[1]);
+    const rarityKey = filterShortcutKey(shortcuts[2]);
+
+    // ilvl has defaultMin=80 -> 1-click applies immediately
+    expect(await controller.toggle(ilvlKey)).toEqual({ openPopover: false });
+    expect(channel.commits[0]).toEqual([
+      { kind: 'setPropertyFilterGroupDisabled', group: 'type_filters', disable: false },
+      { kind: 'setPropertyFilter', group: 'type_filters', index: 'ilvl', value: { min: 80 } },
+    ]);
+    expect(controller.entries.value.find((e) => e.key === ilvlKey)).toMatchObject({
+      status: 'on',
+      badge: '80+',
+      activeNumeric: { min: 80 },
+    });
+
+    // quality has no preset -> opens popover
+    expect(await controller.toggle(qualityKey)).toEqual({ openPopover: true });
+
+    // rarity (option) has no remembered value -> opens popover
+    expect(await controller.toggle(rarityKey)).toEqual({ openPopover: true });
+  });
+
+  it('toggles boolean shortcuts directly to Yes without opening popover, then off/on via Remembered Value', async () => {
+    const { controller, channel } = await setup();
+    const corruptedKey = filterShortcutKey({ group: 'misc_filters', field: 'corrupted' });
+
+    expect(await controller.toggle(corruptedKey)).toEqual({ openPopover: false });
+    expect(channel.commits[0]).toEqual([
+      { kind: 'setPropertyFilterGroupDisabled', group: 'misc_filters', disable: false },
+      {
+        kind: 'setPropertyFilter',
+        group: 'misc_filters',
+        index: 'corrupted',
+        value: { option: 'true' },
+      },
+    ]);
+
+    // Toggle off preserves Remembered Value
+    await controller.toggle(corruptedKey);
+    expect(controller.entries.value.find((e) => e.key === corruptedKey)).toMatchObject({
+      status: 'off',
+      hasRememberedValue: true,
+    });
+
+    // Toggle back on restores Remembered Value
+    await controller.toggle(corruptedKey);
+    expect(controller.entries.value.find((e) => e.key === corruptedKey)?.status).toBe('on');
+  });
+
+  it('writes unified { min, max } range pairs and follows manual official form edits', async () => {
+    const { controller, channel } = await setup();
+    const ilvlKey = filterShortcutKey({ group: 'type_filters', field: 'ilvl' });
+
+    await controller.setNumericValue(ilvlKey, { min: 75, max: 82 });
+    expect(controller.entries.value.find((e) => e.key === ilvlKey)).toMatchObject({
+      status: 'on',
+      badge: '75–82',
+      activeNumeric: { min: 75, max: 82 },
+    });
+
+    // User manually updates official form to exact 84/84
+    channel.setSnapshot({
+      filters: { type_filters: { disabled: false, filters: { ilvl: { min: 84, max: 84 } } } },
+    });
+    await controller.syncFromForm();
+    expect(controller.entries.value.find((e) => e.key === ilvlKey)).toMatchObject({
+      status: 'on',
+      badge: '84',
+      activeNumeric: { min: 84, max: 84 },
+    });
+
+    // Toggle off and back on restores { min: 84, max: 84 }
+    await controller.toggle(ilvlKey);
+    await controller.toggle(ilvlKey);
+    expect(channel.commits.at(-1)).toEqual([
+      {
+        kind: 'setPropertyFilter',
+        group: 'type_filters',
+        index: 'ilvl',
+        value: { min: 84, max: 84 },
+      },
+    ]);
+  });
+
+  it('treats an unticked group as off with Remembered Value and switching on only re-ticks the group', async () => {
+    const { controller, channel } = await setup({
+      snapshot: {
+        filters: {
+          type_filters: { disabled: true, filters: { ilvl: { min: 78 } } },
+        },
+      },
+    });
+    const ilvlKey = filterShortcutKey({ group: 'type_filters', field: 'ilvl' });
+
+    expect(controller.entries.value.find((e) => e.key === ilvlKey)).toMatchObject({
+      status: 'off',
+      hasRememberedValue: true,
+      badge: '78+',
+    });
+
+    await controller.toggle(ilvlKey);
+    expect(channel.commits).toEqual([
+      [{ kind: 'setPropertyFilterGroupDisabled', group: 'type_filters', disable: false }],
+    ]);
+    expect(controller.entries.value.find((e) => e.key === ilvlKey)?.status).toBe('on');
+  });
+
+  it('clearOne clears only the targeted field and resets its remembered value', async () => {
+    const { controller, channel } = await setup({
+      snapshot: {
+        filters: {
+          type_filters: { disabled: false, filters: { ilvl: { min: 75, max: 84 } } },
+          misc_filters: { disabled: false, filters: { corrupted: { option: 'true' } } },
+        },
+      },
+    });
+    const ilvlKey = filterShortcutKey({ group: 'type_filters', field: 'ilvl' });
+    const corruptedKey = filterShortcutKey({ group: 'misc_filters', field: 'corrupted' });
+
+    await controller.clearOne(ilvlKey);
+
+    expect(channel.commits).toEqual([
+      [{ kind: 'setPropertyFilter', group: 'type_filters', index: 'ilvl', value: null }],
+    ]);
+    expect(controller.entries.value.find((e) => e.key === ilvlKey)).toMatchObject({
+      status: 'off',
+      hasRememberedValue: false,
+      badge: null,
+      activeNumeric: null,
+    });
+    expect(controller.entries.value.find((e) => e.key === corruptedKey)?.status).toBe('on');
+  });
+
+  it('clearAll clears only active shortcut fields and leaves untargeted form fields untouched', async () => {
+    const { controller, channel } = await setup({
+      snapshot: {
+        filters: {
+          type_filters: { disabled: false, filters: { ilvl: { min: 80 } } },
+          misc_filters: {
+            disabled: false,
+            filters: {
+              corrupted: { option: 'true' },
+              mirrored: { option: 'false' },
+            },
+          },
+        },
+      },
+    });
+
+    expect(controller.hasAnyOn.value).toBe(true);
+    await controller.clearAll();
+
+    expect(channel.commits).toHaveLength(1);
+    expect(channel.commits[0]).toEqual([
+      { kind: 'setPropertyFilter', group: 'type_filters', index: 'ilvl', value: null },
+      { kind: 'setPropertyFilter', group: 'misc_filters', index: 'corrupted', value: null },
+    ]);
+    expect(controller.hasAnyOn.value).toBe(false);
+    expect(channel.getSnapshot()).toEqual({
+      filters: {
+        type_filters: { disabled: false, filters: {} },
+        misc_filters: { disabled: false, filters: { mirrored: { option: 'false' } } },
+      },
+    });
+  });
+
+  it('marks fields absent from the active catalog as disabled', async () => {
+    const { controller } = await setup({
+      shortcuts: [{ group: 'socket_filters', field: 'links', defaultMin: 6 }],
+    });
+    expect(controller.entries.value[0].status).toBe('disabled');
+  });
+});

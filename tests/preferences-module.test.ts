@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_FILTER_SHORTCUTS_POE1,
+  DEFAULT_FILTER_SHORTCUTS_POE2,
+  getDefaultFilterShortcuts,
+} from '@/utils/filter-shortcuts';
 import { createInMemoryPreferencesStorage, createPreferencesModule } from '@/utils/preferences';
 
 describe('Preferences module interface', () => {
@@ -22,6 +27,7 @@ describe('Preferences module interface', () => {
       enableAutoHideOfficialHeader: false,
       enableAutoTitle: true,
       enableDataUpdate: true,
+      enableFilterShortcuts: true,
       enableFilterTilde: true,
       enableHotkeys: true,
       enableItemNormalizer: true,
@@ -37,6 +43,7 @@ describe('Preferences module interface', () => {
       enableSearchTilde: true,
       enableTierHelper: true,
       enableTwoColumnLayout: false,
+      filterShortcuts: DEFAULT_FILTER_SHORTCUTS_POE2,
       fontSizeScale: 1,
       historyClickAction: 'preview',
       hotkeyClear: '\\',
@@ -96,7 +103,26 @@ describe('Preferences module interface', () => {
       enablePureBackground: true,
       enableTierHelper: false,
       sidebarModuleBookmarks: false,
+      filterShortcuts: DEFAULT_FILTER_SHORTCUTS_POE1,
     });
+  });
+
+  it('stores filterShortcuts per game version and restores built-in defaults', async () => {
+    const storage = createInMemoryPreferencesStorage();
+    const poe1Out = await createPreferencesModule('poe1', storage);
+    const poe2Out = await createPreferencesModule('poe2', storage);
+    if (!poe1Out.ok || !poe2Out.ok) throw new Error('failed to open');
+
+    await poe1Out.value.update({
+      filterShortcuts: [{ group: 'misc_filters', field: 'corrupted' }],
+    });
+    expect(poe1Out.value.read().filterShortcuts).toEqual([
+      { group: 'misc_filters', field: 'corrupted' },
+    ]);
+    expect(poe2Out.value.read().filterShortcuts).toEqual(DEFAULT_FILTER_SHORTCUTS_POE2);
+
+    await poe1Out.value.update({ filterShortcuts: getDefaultFilterShortcuts('poe1') });
+    expect(poe1Out.value.read().filterShortcuts).toEqual(DEFAULT_FILTER_SHORTCUTS_POE1);
   });
 
   it('repairs invalid committed values to canonical defaults', async () => {

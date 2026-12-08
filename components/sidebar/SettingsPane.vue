@@ -20,7 +20,6 @@ import {
 } from '@lucide/vue';
 import { useTwoColumnNarrowFallback } from './composables/useTwoColumnNarrowFallback';
 import SidebarPane from './layout/SidebarPane.vue';
-import SettingsHotkeyInput from './settings/SettingsHotkeyInput.vue';
 import FontSizeScaleControl from './settings/FontSizeScaleControl.vue';
 import SettingsRow from './settings/SettingsRow.vue';
 import SettingsSection from './settings/SettingsSection.vue';
@@ -30,11 +29,11 @@ import DataUpdateSettings from './settings/DataUpdateSettings.vue';
 import ResultModHighlightSettings from './settings/ResultModHighlightSettings.vue';
 import ThemeCustomColorsSettings from './settings/ThemeCustomColorsSettings.vue';
 import MarketTranslationSettings from './settings/MarketTranslationSettings.vue';
+import SearchHotkeysSettings from './settings/SearchHotkeysSettings.vue';
 import SettingsSubgroup from './settings/SettingsSubgroup.vue';
 import { useSettingsNavigation } from './settings/useSettingsNavigation';
 import {
   RESULT_TOGGLE_ROWS,
-  SEARCH_TOGGLE_ROWS,
   filterRowsForVersion,
   type SettingsToggleRow,
 } from './settings/settings-toggle-rows';
@@ -81,7 +80,6 @@ import { getPreferences, type PreferencesModule } from '@/utils/preferences';
 import { getPoeVersion } from '@/utils/trade-context';
 import { getPageLoadPreferences } from '@/utils/page-load-preferences';
 import { extensionMessaging } from '@/utils/extension-protocol';
-import { dispatchPoeEvent } from '@/utils/event-contracts';
 
 const { focusRequest = null } = defineProps<{
   /** 由 Sidebar 發出的區塊跳轉請求（例如改版提示的新功能按鈕） */
@@ -266,37 +264,10 @@ const handleSyncLocalTheme = (
   }
 };
 
-const handleHotkeyChange = (key: 'hotkeyFocus' | 'hotkeyClear', value: string) => {
-  const otherKey: 'hotkeyFocus' | 'hotkeyClear' =
-    key === 'hotkeyFocus' ? 'hotkeyClear' : 'hotkeyFocus';
-  preferenceState[key] = value;
-  if (value && preferenceState[otherKey] === value) {
-    preferenceState[otherKey] = '';
-    void updatePreferences({ [key]: value, [otherKey]: '' });
-    dispatchPoeEvent('poexd-toast', {
-      message: t('settings.hotkeys.conflictCleared', {
-        key: value,
-        cleared: t(
-          otherKey === 'hotkeyFocus'
-            ? 'settings.hotkeys.focusLabel'
-            : 'settings.hotkeys.clearLabel',
-        ),
-      }),
-    });
-    return;
-  }
-  savePreference(key);
+const applyPatch = (patch: Partial<Preferences>) => {
+  Object.assign(preferenceState, patch);
+  void updatePreferences(patch);
 };
-
-/** 智慧搜尋（Smart Search）：道具名稱與詞綴篩選兩處共用一個開關，偏好仍分兩個鍵儲存 */
-const smartSearchEnabled = computed({
-  get: () => enableSearchTilde.value || enableFilterTilde.value,
-  set: (enabled: boolean) => {
-    enableSearchTilde.value = enabled;
-    enableFilterTilde.value = enabled;
-    void updatePreferences({ enableSearchTilde: enabled, enableFilterTilde: enabled });
-  },
-});
 
 const setToggle = (key: SettingsToggleRow['key'], value: boolean | 'indeterminate') => {
   (preferenceState[key] as boolean) = value === true;
@@ -307,7 +278,6 @@ const handleResultModHighlightStyleChange = (value: ResultModHighlightStyle) => 
   resultModHighlightStyle.value = value;
   savePreference('resultModHighlightStyle');
 };
-
 const handleResultModHighlightColorChange = (value: ResultModHighlightColor) => {
   resultModHighlightColor.value = value;
   savePreference('resultModHighlightColor');
@@ -642,70 +612,15 @@ const openPobSharePermissionPage = () => {
           :collapsed="collapsedSections.has('searchHotkeys')"
           @toggle-collapse="toggleSectionCollapse('searchHotkeys')"
         >
-          <SettingsRow :label="t('settings.hotkeys.enable')" control-id="enable-hotkeys">
-            <Switch
-              id="enable-hotkeys"
-              v-model="enableHotkeys"
-              @update:model-value="savePreference('enableHotkeys')"
-            />
-          </SettingsRow>
-          <template v-if="enableHotkeys">
-            <SettingsSubgroup
-              data-settings-group="hotkeys-bindings"
-              class="flex flex-col gap-[var(--pxd-space-sm)] pl-[var(--pxd-space-md)]"
-            >
-              <SettingsRow
-                :label="t('settings.hotkeys.focusLabel')"
-                :keywords="[t('settings.hotkeys.enable')]"
-              >
-                <SettingsHotkeyInput
-                  :model-value="hotkeyFocus"
-                  :aria-label="t('settings.hotkeys.focusLabel')"
-                  @update:model-value="handleHotkeyChange('hotkeyFocus', $event)"
-                />
-              </SettingsRow>
-              <SettingsRow
-                :label="t('settings.hotkeys.clearLabel')"
-                :keywords="[t('settings.hotkeys.enable')]"
-              >
-                <SettingsHotkeyInput
-                  :model-value="hotkeyClear"
-                  :aria-label="t('settings.hotkeys.clearLabel')"
-                  @update:model-value="handleHotkeyChange('hotkeyClear', $event)"
-                />
-              </SettingsRow>
-            </SettingsSubgroup>
-          </template>
-
-          <SettingsRow
-            :label="t('settings.smartSearch.label')"
-            :details="t('settings.smartSearch.tooltip')"
-            :keywords="['~', t('settings.smartSearch.keywords')]"
-            control-id="enable-smart-search"
-            guide-target="search-input"
-          >
-            <Switch id="enable-smart-search" v-model="smartSearchEnabled" />
-          </SettingsRow>
-
-          <SettingsRow
-            v-for="row in SEARCH_TOGGLE_ROWS"
-            :key="row.id"
-            :label="t(row.labelKey)"
-            :details="t(row.detailsKey)"
-            :keywords="row.keywordsKey ? [t(row.keywordsKey)] : []"
-            :guide-target="row.guideTarget"
-            :guide-disabled="!preferenceState[row.key]"
-            :control-id="row.id"
-          >
-            <template #default="{ describedBy }">
-              <Switch
-                :id="row.id"
-                :model-value="preferenceState[row.key]"
-                :aria-describedby="describedBy"
-                @update:model-value="setToggle(row.key, $event)"
-              />
-            </template>
-          </SettingsRow>
+          <SearchHotkeysSettings
+            :enable-hotkeys="enableHotkeys"
+            :hotkey-focus="hotkeyFocus"
+            :hotkey-clear="hotkeyClear"
+            :enable-search-tilde="enableSearchTilde"
+            :enable-filter-tilde="enableFilterTilde"
+            :preference-state="preferenceState"
+            @update="applyPatch"
+          />
         </SettingsSection>
 
         <!-- 4. 搜尋結果增強 -->

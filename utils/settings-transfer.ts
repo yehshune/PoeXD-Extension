@@ -1,6 +1,7 @@
 import {
   DEFAULT_PREFERENCES,
   PREFERENCE_NAMES,
+  getDefaultPreferences,
   isGlobalPreference,
   type GlobalPreferences,
   type Preferences,
@@ -229,6 +230,7 @@ export async function applyParsedSettingsImport(
 /** 目前版本的設定恢復預設值（全域設定同步恢復，不影響另一代的分版本設定與書籤/歷史）。 */
 export function resetSettingsToDefaults(
   preferences: PreferencesModule,
+  version?: PoeVersion,
 ): Promise<PreferencesUpdateOutcome> {
-  return preferences.update({ ...DEFAULT_PREFERENCES });
+  return preferences.update(version ? getDefaultPreferences(version) : { ...DEFAULT_PREFERENCES });
 }

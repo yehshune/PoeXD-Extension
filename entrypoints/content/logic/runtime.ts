@@ -38,6 +38,8 @@ import {
   mountResultBoardQuickFilterHost,
   type ResultBoardQuickFilterHost,
 } from './result-board-quick-filter-host';
+import { mountFilterShortcutHost, type FilterShortcutHost } from './filter-shortcut-host';
+import { setLivePropertyFilterCatalog } from '@/utils/filter-shortcut-catalog';
 import { isCloudflareChallenge } from '@/utils/trade-interstitial-classifier';
 import { whenTradePageReady, type WhenTradePageReadyOptions } from './trade-page-readiness';
 import { createInitialPageLoadGate } from './initial-page-load-gate';
@@ -113,6 +115,7 @@ export interface ContentPageRuntimeDeps {
   createLiveSearchPrimarySession: typeof createLiveSearchPrimarySession;
   setKnownStats: typeof setKnownStats;
   setLiveTradeData: typeof setLiveTradeData;
+  setLivePropertyFilterCatalog: typeof setLivePropertyFilterCatalog;
   setMarketLiveTradeData: typeof setMarketLiveTradeData;
   startMarketLiveLabelsSync: typeof startMarketLiveLabelsSync;
   removeLegacyKnownStats: () => Promise<void>;
@@ -121,6 +124,7 @@ export interface ContentPageRuntimeDeps {
   scheduleIdle: (callback: () => void, timeoutMs?: number) => () => void;
   installSimilarSearch: typeof installSimilarSearch;
   mountResultBoardQuickFilterHost: typeof mountResultBoardQuickFilterHost;
+  mountFilterShortcutHost: typeof mountFilterShortcutHost;
 }
 
 export interface ContentPageRuntimeInput {
@@ -215,6 +219,7 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   createLiveSearchPrimarySession,
   setKnownStats,
   setLiveTradeData,
+  setLivePropertyFilterCatalog,
   setMarketLiveTradeData,
   startMarketLiveLabelsSync,
   removeLegacyKnownStats: () => chrome.storage.local.remove('poexdKnownStats'),
@@ -229,6 +234,7 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   scheduleIdle: defaultScheduleIdle,
   installSimilarSearch,
   mountResultBoardQuickFilterHost,
+  mountFilterShortcutHost,
 };
 
 interface DisposableStack {
@@ -325,9 +331,10 @@ function registerPageContextEvents(
         console.warn('[PoeXD] 即時市集資料格式不符，改用打包資料');
         return;
       }
-      const { knownStats, ...labels } = payload;
+      const { knownStats, rawPropertyFilters, ...labels } = payload;
       // known stats 由同一份即時資料推導，不再另外接收一份序列化的 knownStatsFlat
       if (knownStats) deps.setKnownStats(knownStats);
+      if (rawPropertyFilters) deps.setLivePropertyFilterCatalog(version, rawPropertyFilters);
       deps.setLiveTradeData(version, { pageLocale: deps.resolvePageLocale(), ...labels });
     }),
   );
@@ -377,6 +384,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
     disposables.add(() => resultBoard.cleanup());
     let resultBoardAllowed = false;
     let resultBoardQuickFilterHost: ResultBoardQuickFilterHost | null = null;
+    let filterShortcutHost: FilterShortcutHost | null = null;
     const resultPipeline = deps.createResultEnhancementPipeline(version, resultCache);
     disposables.add(() => resultPipeline.cleanup());
     const filterEnhancements = deps.createFilterDomEnhancements(version);
@@ -476,6 +484,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
         if (!resultBoardEnabled) resultBoardQuickFilterHost?.close();
         syncTwoColumnLayout(snapshot);
         twoColumnLayout.refreshLocale();
+        filterShortcutHost?.syncPreferences(snapshot);
       };
 
       disposables.add(() => deps.syncSmartSearchEnabled(false));
@@ -567,6 +576,15 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
         disposables.add(() => {
           resultBoardQuickFilterHost?.dispose();
           resultBoardQuickFilterHost = null;
+        });
+        filterShortcutHost = deps.mountFilterShortcutHost({
+          ctx,
+          version,
+          preferences,
+        });
+        disposables.add(() => {
+          filterShortcutHost?.dispose();
+          filterShortcutHost = null;
         });
       }
       twoColumnLayoutAllowed = pageRole === 'normal';

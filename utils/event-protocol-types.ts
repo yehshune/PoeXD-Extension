@@ -9,6 +9,7 @@ import type {
   SearchResultSummary,
   WhisperOutcome,
 } from './result-board/board-events';
+import type { SettingsSectionId } from './sidebar-modules';
 
 export type DialogButtonVariant =
   | 'default'
@@ -93,6 +94,8 @@ export interface PoeLiveTradeDataPayload {
    * 不另外序列化 knownStatsFlat：兩者內容相同，各約 2.5～3 MB，每次載入多序列化一份很貴。
    */
   knownStats: PoeKnownStatsPayload | null;
+  /** 頁面原始 `static_.propertyFilters`，供 Filter Shortcut 欄位目錄解析（驗證通過時才有值） */
+  rawPropertyFilters?: unknown;
 }
 
 export interface PoeAddStatFilterPayload {
@@ -212,6 +215,8 @@ export interface PoeContentInternalEventMap {
   'poexd-trigger-select-type-modal': void;
   /** 官方結果數旁的捷徑按鈕：展開側邊欄並切到搜尋結果看板 */
   'poexd-open-result-board': void;
+  /** 開啟側邊欄並切到系統設定的指定區塊（例如快捷篩選列的齒輪按鈕） */
+  'poexd-open-settings-section': { section: SettingsSectionId };
   /** 程式化定位官方結果列（看板／找相似）：通知雙欄捲動橋接暫時抑制自動載入更多 */
   'poexd-locate-result-row': void;
 }
@@ -236,6 +241,7 @@ export const POE_CONTENT_INTERNAL_EVENT_TYPES = [
   'poexd-trigger-dialog',
   'poexd-trigger-select-type-modal',
   'poexd-open-result-board',
+  'poexd-open-settings-section',
   'poexd-locate-result-row',
 ] as const satisfies readonly (keyof PoeContentInternalEventMap)[];
 
@@ -399,7 +405,14 @@ export function parsePoeLiveTradeData(detail: unknown): PoeLiveTradeDataPayload 
   const filters = parseLiveTradeFilters(wire.propertyFilters);
   const statLabels = parseLiveStatLabels(wire.knownStats);
   const knownStats = flattenKnownStats(wire.knownStats);
-  return filters || statLabels || knownStats ? { filters, statLabels, knownStats } : undefined;
+  return filters || statLabels || knownStats
+    ? {
+        filters,
+        statLabels,
+        knownStats,
+        ...(filters ? { rawPropertyFilters: wire.propertyFilters } : {}),
+      }
+    : undefined;
 }
 
 /**

@@ -19,6 +19,12 @@ import {
   type SimilarSearchScope,
   type WeaponModePreference,
 } from './similar-item-search';
+import {
+  DEFAULT_FILTER_SHORTCUTS_POE1,
+  DEFAULT_FILTER_SHORTCUTS_POE2,
+  isValidFilterShortcutList,
+  type FilterShortcutDefinition,
+} from './filter-shortcuts';
 import type { PoeVersion } from './trade-context';
 
 export {
@@ -206,6 +212,8 @@ export interface Preferences {
   enableAutoTitle: boolean;
   /** 遊戲資料更新（ADR-0022）：兩次發版之間自動取得較新的遊戲資料；關閉時刪除已下載的資料 */
   enableDataUpdate: boolean;
+  /** 快捷篩選（Filter Shortcut）總開關：於官方搜尋控制列上方顯示快捷篩選列 */
+  enableFilterShortcuts: boolean;
   enableFilterTilde: boolean;
   enableHotkeys: boolean;
   enableItemNormalizer: boolean;
@@ -225,6 +233,8 @@ export interface Preferences {
   enableTierHelper: boolean;
   /** 寬螢幕雙欄版面：固定篩選條件與結果並排顯示（窄視窗自動退回單欄） */
   enableTwoColumnLayout: boolean;
+  /** 快捷篩選（Filter Shortcut，見 GLOSSARY.md）：依遊戲版本獨立儲存的快捷按鈕清單 */
+  filterShortcuts: readonly FilterShortcutDefinition[];
   fontSizeScale: number;
   historyClickAction: SearchEntryClickAction;
   hotkeyClear: string;
@@ -286,6 +296,7 @@ export type PreferenceScope = 'global' | 'versioned';
 export interface PreferenceDescriptor<T> {
   readonly scope: PreferenceScope;
   readonly default: T;
+  readonly defaultByVersion?: Readonly<Record<PoeVersion, T>>;
   readonly validate: (value: unknown) => boolean;
   readonly normalize?: (value: unknown) => T;
   /** 標記曾經依遊戲版本（`${name}_poe1` / `${name}_poe2`）儲存、現已併入全域的偏好 */
@@ -475,6 +486,11 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     default: true,
     validate: isBoolean,
     legacyVersionedGlobal: true,
+  },
+  enableFilterShortcuts: {
+    scope: 'global',
+    default: true,
+    validate: isBoolean,
   },
   enableFilterTilde: {
     scope: 'global',
@@ -680,6 +696,15 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     default: true,
     validate: isBoolean,
   },
+  filterShortcuts: {
+    scope: 'versioned',
+    default: DEFAULT_FILTER_SHORTCUTS_POE2,
+    defaultByVersion: {
+      poe1: DEFAULT_FILTER_SHORTCUTS_POE1,
+      poe2: DEFAULT_FILTER_SHORTCUTS_POE2,
+    },
+    validate: isValidFilterShortcutList,
+  },
 } as const satisfies PreferenceSchemaMap);
 
 type PreferenceSchema = typeof PREFERENCE_SCHEMA;
@@ -740,11 +765,31 @@ export function isValidPreference(name: keyof Preferences, value: unknown): bool
   return PREFERENCE_SCHEMA_MAP[name].validate(value);
 }
 
+export function getDefaultPreference<K extends keyof Preferences>(
+  name: K,
+  version?: PoeVersion,
+): Preferences[K] {
+  const descriptor = PREFERENCE_SCHEMA_MAP[name];
+  if (version && descriptor.defaultByVersion) {
+    return descriptor.defaultByVersion[version];
+  }
+  return descriptor.default;
+}
+
+export function getDefaultPreferences(version: PoeVersion): Preferences {
+  return Object.fromEntries(
+    PREFERENCE_NAMES.map((name) => [name, getDefaultPreference(name, version)]),
+  ) as unknown as Preferences;
+}
+
 export function normalizePreference<K extends keyof Preferences>(
   name: K,
   value: unknown,
+  version?: PoeVersion,
 ): Preferences[K] {
   const descriptor = PREFERENCE_SCHEMA_MAP[name];
   if (descriptor.normalize) return descriptor.normalize(value);
-  return descriptor.validate(value) ? (value as Preferences[K]) : descriptor.default;
+  return descriptor.validate(value)
+    ? (value as Preferences[K])
+    : getDefaultPreference(name, version);
 }

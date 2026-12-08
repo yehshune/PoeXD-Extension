@@ -155,6 +155,12 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
       close: vi.fn(),
       dispose: vi.fn(() => order.push('cleanup:resultBoardQuickFilter')),
     })),
+    mountFilterShortcutHost: vi.fn(() => ({
+      sync: vi.fn(),
+      syncPreferences: vi.fn(),
+      refreshLocale: vi.fn(),
+      dispose: vi.fn(() => order.push('cleanup:filterShortcutHost')),
+    })),
     detectBrowserLocale: vi.fn(() => 'zh-TW'),
     resolvePageLocale: vi.fn(() => 'en' as const),
     initToastHost: vi.fn(() => toastCleanup),
@@ -228,6 +234,7 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     createLiveSearchPrimarySession: vi.fn(() => liveSearchSession),
     setKnownStats: vi.fn(),
     setLiveTradeData: vi.fn(),
+    setLivePropertyFilterCatalog: vi.fn(() => true),
     setMarketLiveTradeData: vi.fn(),
     startMarketLiveLabelsSync: vi.fn((opts) => {
       marketSyncApply = opts.apply;

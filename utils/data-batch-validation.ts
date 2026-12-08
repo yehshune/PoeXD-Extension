@@ -307,19 +307,20 @@ export function validateBatchContent(
     }
     return validateMercenaryBatch({ data: filesByPath['poe1/mercenary.json'], names });
   }
-  if (batchId === 'folder-icons') {
-    const index = filesByPath['folder-icons/index.json'];
+  if (batchId === 'folder-icons' || batchId === 'filter-shortcut-icons') {
+    const indexPath = `${batchId}/index.json`;
+    const index = filesByPath[indexPath];
     if (
       !index ||
       index.schemaVersion !== 1 ||
       !Array.isArray(index.icons) ||
       index.icons.length === 0
     ) {
-      return ['folder-icons/index.json 缺少或格式不符'];
+      return [`${indexPath} 缺少或格式不符`];
     }
     const missing = [];
     for (const icon of index.icons) {
-      const filePath = `folder-icons/${icon?.file ?? ''}`;
+      const filePath = `${batchId}/${icon?.file ?? ''}`;
       if (!(filePath in filesByPath)) missing.push(`缺少 ${filePath}`);
     }
     return missing;

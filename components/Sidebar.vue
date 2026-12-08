@@ -301,6 +301,14 @@ const removeOpenResultBoardListener = listenPoeEvent('poexd-open-result-board', 
   if (isCollapsed.value) toggleCollapse();
 });
 
+const removeOpenSettingsSectionListener = listenPoeEvent(
+  'poexd-open-settings-section',
+  (detail) => {
+    openSettingsSection(detail.section);
+    if (isCollapsed.value) toggleCollapse();
+  },
+);
+
 // 頁面導覽工作階段：只注入薄殼層 host adapter，所有導覽狀態、示範與偏好同步均由 PageGuideSession 擁有
 const attachPageGuideHost = () => {
   pageGuide.attachHost({
@@ -366,6 +374,7 @@ onUnmounted(() => {
   cancelPobIdlePrewarm?.();
   cancelPobIdlePrewarm = undefined;
   removeOpenResultBoardListener();
+  removeOpenSettingsSectionListener();
 });
 </script>
 

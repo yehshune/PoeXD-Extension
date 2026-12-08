@@ -71,6 +71,11 @@ function publishedFiles() {
     icons: [{ file: 'witch.webp' }],
   });
   files['folder-icons/witch.webp'] = 'webp';
+  files['filter-shortcut-icons/index.json'] = json({
+    schemaVersion: 1,
+    icons: [{ file: 'ilvl.webp' }],
+  });
+  files['filter-shortcut-icons/ilvl.webp'] = 'webp';
   files['poe2/atlas_maps.json'] = json([]);
   return files;
 }
@@ -78,6 +83,7 @@ function publishedFiles() {
 /** 模擬 poexd-data 的 catalog：fixture 裡每個發布檔案的批次（atlas 不在發布清單） */
 function publishedBatchOf(path) {
   if (path.startsWith('folder-icons/')) return 'folder-icons';
+  if (path.startsWith('filter-shortcut-icons/')) return 'filter-shortcut-icons';
   if (path.startsWith('locales/') || /\/trade-(?:stats|static|items)\.json$/.test(path))
     return 'market';
   if (path.endsWith('/trade-filters.json')) return `${path.split('/')[0]}/trade-filters`;
@@ -260,6 +266,23 @@ describe('validateBatchContent', () => {
         'poe1/locales/en/trade-stats.json': {},
       }),
     ).toEqual(['缺少 poe2/locales/en/trade-stats.json']);
+  });
+
+  it('validates filter-shortcut-icons index and referenced webp files', () => {
+    expect(validateBatchContent('filter-shortcut-icons', {})).toEqual([
+      'filter-shortcut-icons/index.json 缺少或格式不符',
+    ]);
+    expect(
+      validateBatchContent('filter-shortcut-icons', {
+        'filter-shortcut-icons/index.json': { schemaVersion: 1, icons: [{ file: 'ilvl.webp' }] },
+      }),
+    ).toEqual(['缺少 filter-shortcut-icons/ilvl.webp']);
+    expect(
+      validateBatchContent('filter-shortcut-icons', {
+        'filter-shortcut-icons/index.json': { schemaVersion: 1, icons: [{ file: 'ilvl.webp' }] },
+        'filter-shortcut-icons/ilvl.webp': true,
+      }),
+    ).toEqual([]);
   });
 });
 

@@ -1,0 +1,180 @@
+// @vitest-environment happy-dom
+import { createApp, h, nextTick } from 'vue';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import FilterShortcutRow from '@/components/filter-shortcuts/FilterShortcutRow.vue';
+import type { FilterShortcutViewEntry } from '@/entrypoints/content/logic/filter-shortcut-controller';
+import type { FilterShortcutNumericValue } from '@/utils/filter-shortcuts';
+
+const sampleEntries: FilterShortcutViewEntry[] = [
+  {
+    key: 'misc_filters.ilvl',
+    definition: { group: 'misc_filters', field: 'ilvl', defaultMin: 80 },
+    kind: 'numeric',
+    groupLabel: 'Miscellaneous',
+    fieldLabel: 'Item Level',
+    shortLabel: 'iLv',
+    iconUrl: null,
+    status: 'on',
+    hasRememberedValue: true,
+    badge: '80+',
+    tooltip: 'Item Level: ≥ 80',
+    options: [
+      { value: 75, label: '75' },
+      { value: 80, label: '80' },
+    ],
+    activeNumeric: { min: 80 },
+    activeOption: null,
+  },
+  {
+    key: 'misc_filters.corrupted',
+    definition: { group: 'misc_filters', field: 'corrupted' },
+    kind: 'boolean',
+    groupLabel: 'Miscellaneous',
+    fieldLabel: 'Corrupted',
+    shortLabel: 'Corrupted',
+    iconUrl: 'https://web.poecdn.com/image/Art/2DItems/Currency/CurrencyVaal.png',
+    status: 'off',
+    hasRememberedValue: true,
+    badge: 'Yes',
+    tooltip: 'Corrupted: Yes',
+    options: [
+      { value: 'true', label: 'Yes' },
+      { value: 'false', label: 'No' },
+    ],
+    activeNumeric: null,
+    activeOption: 'true',
+  },
+  {
+    key: 'socket_filters.links',
+    definition: { group: 'socket_filters', field: 'links', defaultMin: 6 },
+    kind: 'numeric',
+    groupLabel: 'Socket Filters',
+    fieldLabel: 'Links',
+    shortLabel: 'Links',
+    iconUrl: null,
+    status: 'disabled',
+    hasRememberedValue: false,
+    badge: null,
+    tooltip: 'Links (unavailable)',
+    options: [],
+    activeNumeric: null,
+    activeOption: null,
+  },
+];
+
+let container: HTMLDivElement | null = null;
+let unmountApp: (() => void) | null = null;
+
+afterEach(() => {
+  unmountApp?.();
+  unmountApp = null;
+  container?.remove();
+  container = null;
+});
+
+function mountRow(props: {
+  entries: FilterShortcutViewEntry[];
+  hasAnyOn: boolean;
+  openPopoverKey?: string | null;
+  onToggle?: (key: string) => void;
+  onOpenPopover?: (key: string) => void;
+  onClosePopover?: () => void;
+  onSetNumeric?: (key: string, value: FilterShortcutNumericValue | null) => void;
+  onPickOption?: (key: string, value: string) => void;
+  onClearOne?: (key: string) => void;
+  onClearAll?: () => void;
+  onOpenSettings?: () => void;
+}) {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  const app = createApp({
+    render: () => h(FilterShortcutRow, props),
+  });
+  app.mount(container);
+  unmountApp = () => app.unmount();
+  return container;
+}
+
+describe('FilterShortcutRow component wiring', () => {
+  it('renders inline expanding keys without chevron arrows, opens popover on hover, and wires toggle/clear/gear actions', async () => {
+    const onToggle = vi.fn();
+    const onOpenPopover = vi.fn();
+    const onClearAll = vi.fn();
+    const onOpenSettings = vi.fn();
+
+    const root = mountRow({
+      entries: sampleEntries,
+      hasAnyOn: true,
+      onToggle,
+      onOpenPopover,
+      onClearAll,
+      onOpenSettings,
+    });
+
+    const items = root.querySelectorAll<HTMLElement>('[data-shortcut-key]');
+    expect(items).toHaveLength(3);
+    expect(root.querySelector('[data-fs-part="chevron"]')).toBeNull();
+    expect(items[0].dataset.status).toBe('on');
+    expect(items[0].querySelector('[data-fs-part="value"]')?.textContent?.trim()).toBe('80+');
+    expect(items[1].dataset.status).toBe('off');
+    expect(items[1].dataset.remembered).toBe('true');
+    expect(items[2].dataset.status).toBe('disabled');
+
+    items[0].querySelector<HTMLButtonElement>('[data-fs-part="body"]')!.click();
+    expect(onToggle).toHaveBeenCalledWith('misc_filters.ilvl');
+
+    items[0].dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+    expect(onOpenPopover).toHaveBeenCalledWith('misc_filters.ilvl');
+
+    // Disabled item does not trigger hover popover
+    items[2].dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+    expect(onOpenPopover).toHaveBeenCalledTimes(1);
+
+    root.querySelector<HTMLButtonElement>('[data-testid="shortcut-clear-all"]')!.click();
+    expect(onClearAll).toHaveBeenCalledTimes(1);
+
+    root.querySelector<HTMLButtonElement>('[data-testid="shortcut-open-settings"]')!.click();
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+    await nextTick();
+  });
+
+  it('wires unified min/max numeric popover inputs (without native spinners), quick-pick grid, and single clear', async () => {
+    const onSetNumeric = vi.fn();
+    const onClearOne = vi.fn();
+
+    const root = mountRow({
+      entries: sampleEntries,
+      hasAnyOn: false,
+      openPopoverKey: 'misc_filters.ilvl',
+      onSetNumeric,
+      onClearOne,
+    });
+
+    expect(root.querySelector('[data-testid="shortcut-clear-all"]')).toBeNull();
+
+    // Clicking quick number 75 while target defaults to 'min' sets { min: 75 }
+    root.querySelector<HTMLButtonElement>('[data-shortcut-option="75"]')!.click();
+    expect(onSetNumeric).toHaveBeenCalledWith('misc_filters.ilvl', { min: 75 });
+
+    // Direct min/max form submission without native type=number spinners
+    const minInput = root.querySelector<HTMLInputElement>('[data-testid="shortcut-manual-min"]')!;
+    const maxInput = root.querySelector<HTMLInputElement>('[data-testid="shortcut-manual-max"]')!;
+    expect(minInput.type).toBe('text');
+    expect(minInput.getAttribute('inputmode')).toBe('decimal');
+    expect(maxInput.type).toBe('text');
+    expect(maxInput.getAttribute('inputmode')).toBe('decimal');
+
+    minInput.value = '78';
+    minInput.dispatchEvent(new Event('input'));
+    maxInput.value = '84';
+    maxInput.dispatchEvent(new Event('input'));
+    await nextTick();
+    root
+      .querySelector<HTMLFormElement>('[data-testid="shortcut-manual-form"]')!
+      .dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(onSetNumeric).toHaveBeenCalledWith('misc_filters.ilvl', { min: 78, max: 84 });
+
+    root.querySelector<HTMLButtonElement>('[data-testid="shortcut-popover-clear"]')!.click();
+    expect(onClearOne).toHaveBeenCalledWith('misc_filters.ilvl');
+  });
+});

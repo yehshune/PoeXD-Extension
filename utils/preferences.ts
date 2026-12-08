@@ -4,6 +4,7 @@ import {
   LEGACY_VERSIONED_GLOBAL_PREFERENCE_NAMES,
   PREFERENCE_NAMES,
   PREFERENCE_SCHEMA,
+  getDefaultPreferences,
   getPreferenceStorageKey,
   isGlobalPreference,
   isValidPreference,
@@ -47,6 +48,14 @@ export type PreferencesLoadOutcome =
 
 function freezePreferences(preferences: Preferences): Readonly<Preferences> {
   return Object.freeze(preferences);
+}
+
+function isSamePreferenceValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a === 'object' && a !== null && typeof b === 'object' && b !== null) {
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+  return false;
 }
 
 export function createInMemoryPreferencesStorage(
@@ -174,21 +183,21 @@ export async function createPreferencesModule(
         ...legacyVersionedGlobalKeys,
       ]),
     ]);
-    const loaded: Preferences = { ...DEFAULT_PREFERENCES };
+    const loaded: Preferences = getDefaultPreferences(version);
     const repairs: Record<string, unknown> = {};
     for (const name of PREFERENCE_NAMES) {
       const key = getPreferenceStorageKey(name, version);
       const value = stored[key];
       if (value !== undefined) {
-        const normalized = normalizePreference(name, value);
+        const normalized = normalizePreference(name, value, version);
         loaded[name] = normalized as never;
-        if (normalized !== value) repairs[key] = normalized;
+        if (!isSamePreferenceValue(normalized, value)) repairs[key] = normalized;
         continue;
       }
       if (!isGlobalPreference(name)) {
         const legacyValue = stored[name];
         if (legacyValue !== undefined) {
-          const normalized = normalizePreference(name, legacyValue);
+          const normalized = normalizePreference(name, legacyValue, version);
           loaded[name] = normalized as never;
           repairs[key] = normalized;
         }
@@ -201,7 +210,7 @@ export async function createPreferencesModule(
       if (stored[key] !== undefined || key in repairs) continue;
       const migrated = descriptor.legacyMigrate(stored);
       if (migrated !== undefined) {
-        const normalized = normalizePreference(name, migrated);
+        const normalized = normalizePreference(name, migrated, version);
         loaded[name] = normalized as never;
         repairs[key] = normalized;
       }
@@ -228,9 +237,9 @@ export async function createPreferencesModule(
         const key = getPreferenceStorageKey(name, version);
         if (!(key in changes)) continue;
         const value = changes[key];
-        const normalized = normalizePreference(name, value);
+        const normalized = normalizePreference(name, value, version);
         changed[name] = normalized as never;
-        if (normalized !== value) repairs[key] = normalized;
+        if (!isSamePreferenceValue(normalized, value)) repairs[key] = normalized;
       }
       if (Object.keys(repairs).length > 0) {
         try {
@@ -240,7 +249,8 @@ export async function createPreferencesModule(
         }
       }
       const changedNames = Object.keys(changed) as Array<keyof Preferences>;
-      if (!changedNames.some((name) => snapshot[name] !== changed[name])) return;
+      if (!changedNames.some((name) => !isSamePreferenceValue(snapshot[name], changed[name])))
+        return;
       snapshot = freezePreferences({ ...snapshot, ...changed });
       listeners.forEach(notify);
     });
@@ -261,7 +271,7 @@ export async function createPreferencesModule(
                 },
               };
             }
-            if (snapshot[name] !== value) {
+            if (!isSamePreferenceValue(snapshot[name], value)) {
               changed[name] = value as never;
             }
           }
@@ -281,7 +291,7 @@ export async function createPreferencesModule(
               },
             };
           }
-          if (changedNames.some((name) => snapshot[name] !== changed[name])) {
+          if (changedNames.some((name) => !isSamePreferenceValue(snapshot[name], changed[name]))) {
             snapshot = freezePreferences({ ...snapshot, ...changed });
             listeners.forEach(notify);
           }

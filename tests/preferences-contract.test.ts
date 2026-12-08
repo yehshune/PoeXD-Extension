@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
+  DEFAULT_FILTER_SHORTCUTS_POE1,
+  DEFAULT_FILTER_SHORTCUTS_POE2,
+} from '@/utils/filter-shortcuts';
+import {
   AFFIX_DISPLAY_LOCALE_VALUES,
   BOOKMARK_BUTTON_POSITIONS,
   DEFAULT_PREFERENCES,
@@ -20,6 +24,7 @@ import {
   SUPPORTED_UI_LOCALES,
   TWO_COLUMN_FILTER_WIDTH_BOUNDS,
   TWO_COLUMN_MAX_WIDTH_VALUES,
+  getDefaultPreference,
   isValidPreference,
   normalizePreference,
   type Preferences,
@@ -38,6 +43,7 @@ describe('Preferences Domain Contract', () => {
       enableAutoHideOfficialHeader: false,
       enableAutoTitle: true,
       enableDataUpdate: true,
+      enableFilterShortcuts: true,
       enableFilterTilde: true,
       enableHotkeys: true,
       enableItemNormalizer: true,
@@ -53,6 +59,7 @@ describe('Preferences Domain Contract', () => {
       enableSearchTilde: true,
       enableTierHelper: true,
       enableTwoColumnLayout: false,
+      filterShortcuts: DEFAULT_FILTER_SHORTCUTS_POE2,
       fontSizeScale: 1,
       historyClickAction: 'preview',
       hotkeyClear: '\\',
@@ -137,6 +144,7 @@ describe('Preferences Domain Contract', () => {
       'hotkeyFocus',
       'hotkeyClear',
       'enableSearchTilde',
+      'enableFilterShortcuts',
       'enableFilterTilde',
       'preventNumberInputWheel',
       'addBookmarkBtnPosition',
@@ -183,6 +191,14 @@ describe('Preferences Domain Contract', () => {
     expect(DEFAULT_PREFERENCES.similarSearchCompareDefences).toBe(true);
     expect(isValidPreference('similarSearchCompareDefences', false)).toBe(true);
     expect(isValidPreference('similarSearchCompareDefences', 'off')).toBe(false);
+  });
+
+  it('defines versioned filterShortcuts defaults per game version', () => {
+    expect(PREFERENCE_SCHEMA.filterShortcuts.scope).toBe('versioned');
+    expect(getDefaultPreference('filterShortcuts', 'poe1')).toEqual(DEFAULT_FILTER_SHORTCUTS_POE1);
+    expect(getDefaultPreference('filterShortcuts', 'poe2')).toEqual(DEFAULT_FILTER_SHORTCUTS_POE2);
+    expect(isValidPreference('filterShortcuts', [])).toBe(true);
+    expect(isValidPreference('filterShortcuts', 'invalid')).toBe(false);
   });
 
   it('defines frozen numeric bounds', () => {

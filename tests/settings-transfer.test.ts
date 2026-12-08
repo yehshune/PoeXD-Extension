@@ -71,14 +71,17 @@ describe('createSettingsExport', () => {
     expect(exported.poe1).toMatchObject({
       sidebarModuleBookmarks: false,
       liveSearchMaxDisplayedResults: 200,
+      filterShortcuts: poe1.filterShortcuts,
     });
     expect(exported.poe2).toMatchObject({
       sidebarModuleBookmarks: true,
       enableItemNormalizer: false,
       liveSearchMaxDisplayedResults: 500,
+      filterShortcuts: poe2.filterShortcuts,
     });
     expect('theme' in exported.poe1).toBe(false);
     expect('theme' in exported.poe2).toBe(false);
+    expect('filterShortcuts' in exported.global).toBe(false);
   });
 });
 
