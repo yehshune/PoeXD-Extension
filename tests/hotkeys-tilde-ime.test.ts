@@ -52,3 +52,41 @@ describe('search tilde prefix with IME composition', () => {
     expect(input.value).toBe('~暗影');
   });
 });
+
+describe('auto ~ next to Smart Search', () => {
+  let cleanup: () => void;
+
+  beforeEach(() => {
+    cleanup = initHotkeysAndTildeListeners(preferences);
+  });
+
+  afterEach(() => {
+    cleanup();
+    document.body.innerHTML = '';
+  });
+
+  const typeInto = (input: HTMLInputElement, value: string) => {
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  it('does not prepend ~ in a dropdown taken over by Smart Search', () => {
+    document.body.innerHTML = `
+      <div class="search-bar"><div class="multiselect" data-poexd-smart-search>
+        <input class="multiselect__input" placeholder="搜尋道具...">
+      </div></div>`;
+    const input = document.querySelector('input')!;
+    typeInto(input, '之戒');
+    expect(input.value).toBe('之戒');
+  });
+
+  it('still prepends ~ where Smart Search could not take over', () => {
+    document.body.innerHTML = `
+      <div class="search-bar"><div class="multiselect">
+        <input class="multiselect__input" placeholder="搜尋道具...">
+      </div></div>`;
+    const input = document.querySelector('input')!;
+    typeInto(input, '之戒');
+    expect(input.value).toBe('~之戒');
+  });
+});

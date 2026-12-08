@@ -17,6 +17,7 @@ import {
   type TagMatchMode,
 } from '@/utils/mod-tag-catalog';
 import { orderModsByMutexCluster } from '@/utils/mod-mutex';
+import { filterBySmartSearch } from '@/utils/smart-search';
 import { useDebouncedRef } from './useDebouncedSearch';
 
 export type GenerationFilter = 'all' | 'prefix' | 'suffix';
@@ -33,26 +34,18 @@ export interface UseAffixFilterOptions {
 }
 
 /**
- * 比對文字中是否含有關鍵字：換行視為空白（英文字詞邊界），
- * 也接受換行直接拿掉後的連續文字（中文關鍵字跨越描述檔折行時仍能命中）。
+ * 詞綴的可搜尋文字：換行視為空白（英文字詞邊界），也提供換行直接拿掉後的連續文字
+ * （中文關鍵字跨越描述檔折行時仍能命中）。中文與英文介面也比對英文 key。
  */
-const includesSearchTerm = (text: string | undefined, query: string): boolean => {
-  if (!text) return false;
-  const lines = unescapeAffixNewlines(text).toLowerCase().split('\n');
-  return lines.join(' ').includes(query) || lines.join('').includes(query);
-};
-
-/** 依關鍵字（空白分隔、全部命中）比對詞綴顯示文字；中文與英文介面也比對英文 key */
-const matchesSearch = (mod: ModGroup, queries: string[], includeEnglishKey: boolean) =>
-  queries.every((q) => {
-    const matchesDisplay =
-      includesSearchTerm(mod.displayKey, q) || includesSearchTerm(mod.displayTemplate, q);
-    if (matchesDisplay) return true;
-    if (includeEnglishKey || (!mod.displayKey && !mod.displayTemplate)) {
-      return includesSearchTerm(mod.key, q);
-    }
-    return false;
+const searchableTexts = (mod: ModGroup, includeEnglishKey: boolean): string[] => {
+  const sources = [mod.displayKey, mod.displayTemplate];
+  if (includeEnglishKey || (!mod.displayKey && !mod.displayTemplate)) sources.push(mod.key);
+  return sources.flatMap((text) => {
+    if (!text) return [];
+    const lines = unescapeAffixNewlines(text).split('\n');
+    return [lines.join(' '), lines.join('')];
   });
+};
 
 /**
  * 詞綴選擇器的篩選狀態：關鍵字、物品等級區間、前／後綴切換，
@@ -136,25 +129,30 @@ export function useAffixFilter({
     excludedTags.value = [];
   };
 
-  // 套用關鍵字、物品等級與前／後綴世代篩選後的中間池（供動態標籤計數與大類分組共用）
+  // 套用物品等級、前／後綴世代與關鍵字篩選後的中間池（供動態標籤計數與大類分組共用）
   const nonTagFilteredMods = computed(() => {
-    let filtered = [...toValue(currentTypeGroups)];
-    if (debouncedSearchQuery.value.trim()) {
-      const queries = debouncedSearchQuery.value.toLowerCase().split(/\s+/).filter(Boolean);
-      const displayLocale = getActiveDisplayLocale();
-      const includeEnglishKey =
-        displayLocale === 'zh-TW' || displayLocale === 'zh-CN' || displayLocale === 'en';
-      filtered = filtered.filter((m) => matchesSearch(m, queries, includeEnglishKey));
-    }
-
-    filtered = filterModGroupsByItemLevel(filtered, itemLevelRange.value, {
-      includeHigherTiersAboveMax: true,
-    });
+    let filtered = filterModGroupsByItemLevel(
+      [...toValue(currentTypeGroups)],
+      itemLevelRange.value,
+      {
+        includeHigherTiersAboveMax: true,
+      },
+    );
 
     if (generationFilter.value === 'prefix') {
       filtered = filtered.filter((m) => String(m.generation_type) === '1');
     } else if (generationFilter.value === 'suffix') {
       filtered = filtered.filter((m) => String(m.generation_type) === '2');
+    }
+
+    if (debouncedSearchQuery.value.trim()) {
+      const displayLocale = getActiveDisplayLocale();
+      const includeEnglishKey =
+        displayLocale === 'zh-TW' || displayLocale === 'zh-CN' || displayLocale === 'en';
+      // 與官方下拉共用 Smart Search（ADR-0024），級別依其他條件篩完後仍可見的詞綴決定
+      filtered = filterBySmartSearch(debouncedSearchQuery.value, filtered, (m) =>
+        searchableTexts(m, includeEnglishKey),
+      );
     }
 
     return filtered;

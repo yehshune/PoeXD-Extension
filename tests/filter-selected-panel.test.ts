@@ -981,7 +981,7 @@ describe('FilterPane Selected Mods Panel (Runtime Contracts)', () => {
       expect(await search('點燃使用')).toBe(1);
       expect(await search('猛攻持續')).toBe(1);
       expect(await search('ignite removes')).toBe(1);
-      expect(await search('點燃n')).toBe(0);
+      expect(await search('點燃\\n')).toBe(0); // 跳脫的 `\n` 已還原，不殘留反斜線
     } finally {
       vi.useRealTimers();
     }

@@ -213,6 +213,7 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     initHotkeysAndTildeListeners: vi.fn(() => hotkeysCleanup),
     installSearchEnterCommit: vi.fn(() => enterCommitCleanup),
     installNumberInputWheelGuard: vi.fn(() => () => undefined),
+    syncSmartSearchEnabled: vi.fn(),
     whenTradePageReady: vi.fn((onReady) => {
       tradePageReadyTrigger = onReady;
       onReady();

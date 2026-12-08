@@ -1,0 +1,104 @@
+/**
+ * Smart Search（智慧搜尋，ADR-0024）：決定可搜尋下拉要顯示哪些選項。
+ * `~` 開頭沿用官方語意；其餘查詢依 Match Tier 由嚴到寬逐級嘗試，
+ * 整份清單第一個有命中的級別就是唯一採用的級別（官方下拉逐分組過濾時也共用同一級）。
+ */
+
+/** Match Tier 由嚴到寬；`~` 開頭的查詢不屬於任何級別，沿用官方規則 */
+export type MatchTier = 'contiguous' | 'words' | 'characters';
+
+/** 一次查詢在整份清單上決定好的比對方式；每個選項只要包含全部 `terms` 就命中 */
+export interface SmartSearchPlan {
+  readonly tier: MatchTier | 'official';
+  readonly terms: readonly string[];
+}
+
+const LOOSENING_TIERS = ['contiguous', 'words', 'characters'] as const;
+
+/** 中文逐字成為一個詞；其餘非空白的連續字元（英文單字、`+#`、數字）保持整詞 */
+const CHARACTER_TOKEN = /\p{Script=Han}|[^\s\p{Script=Han}]+/gu;
+
+/** 選項的可搜尋文字；多段文字時每個詞在任一段出現即可 */
+export type SmartSearchLabel = string | readonly string[];
+
+const normalize = (text: string) => text.toLowerCase();
+
+function termsFor(query: string, tier: (typeof LOOSENING_TIERS)[number]): string[] {
+  if (tier === 'contiguous') return [query];
+  if (tier === 'words') return query.split(/\s+/).filter(Boolean);
+  return query.match(CHARACTER_TOKEN) ?? [];
+}
+
+export function matchesSmartSearchPlan(plan: SmartSearchPlan, label: SmartSearchLabel): boolean {
+  const texts = (typeof label === 'string' ? [label] : label).map(normalize);
+  // 每個詞各自在任一段文字中出現即可（詞綴可混打中文顯示文字與英文 key）
+  return plan.terms.every((term) => texts.some((text) => text.includes(term)));
+}
+
+/**
+ * 依整份清單決定這次查詢採用的級別；空查詢回傳 null（全部顯示）。
+ * 沒有任何級別命中時回傳最寬的級別，結果自然是空清單。
+ */
+export function planSmartSearch(
+  query: string,
+  labels: Iterable<SmartSearchLabel>,
+): SmartSearchPlan | null {
+  const q = normalize(query).trim();
+  if (!q) return null;
+  if (q.startsWith('~')) {
+    // 與官方相同：去掉 `~` 後以單一空白切詞、各自 trim
+    return {
+      tier: 'official',
+      terms: q
+        .slice(1)
+        .split(' ')
+        .map((term) => term.trim()),
+    };
+  }
+  const labelList = Array.from(labels);
+  let plan: SmartSearchPlan = { tier: 'contiguous', terms: [q] };
+  for (const tier of LOOSENING_TIERS) {
+    plan = { tier, terms: termsFor(q, tier) };
+    if (labelList.some((label) => matchesSmartSearchPlan(plan, label))) return plan;
+  }
+  return plan;
+}
+
+export function filterBySmartSearch<T>(
+  query: string,
+  items: readonly T[],
+  getLabel: (item: T) => SmartSearchLabel,
+): T[] {
+  const plan = planSmartSearch(query, items.map(getLabel));
+  if (!plan) return [...items];
+  return items.filter((item) => matchesSmartSearchPlan(plan, getLabel(item)));
+}
+
+export type HighlightRange = readonly [start: number, end: number];
+
+/**
+ * 每個詞第一次出現的位置，依文字順序排序並合併相鄰或重疊的範圍（與官方 underline 相同）。
+ * 只要有詞沒出現在這段文字就不標示。
+ */
+export function smartSearchHighlightRanges(
+  plan: SmartSearchPlan | null,
+  text: string,
+): HighlightRange[] {
+  if (!plan) return [];
+  const normalized = normalize(text);
+  const found: Array<[number, number]> = [];
+  for (const term of plan.terms) {
+    if (!term) continue;
+    const start = normalized.indexOf(term);
+    if (start === -1) return [];
+    found.push([start, start + term.length]);
+  }
+  found.sort((a, b) => a[0] - b[0]);
+  const merged: Array<[number, number]> = [];
+  for (const range of found) {
+    const last = merged[merged.length - 1];
+    if (last && range[0] <= last[1]) last[1] = Math.max(last[1], range[1]);
+    else merged.push([range[0], range[1]]);
+  }
+  return merged;
+}

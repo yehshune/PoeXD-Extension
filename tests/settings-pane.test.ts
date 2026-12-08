@@ -965,19 +965,19 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(modules.getAttribute('data-settings-section-highlighted')).toBe('true');
   });
 
-  it('merges both fuzzy search preferences into one switch', async () => {
+  it('merges both Smart Search preferences into one switch', async () => {
     const { container } = await mountSettingsPane();
     expect(container.querySelector('#enable-search-tilde')).toBeNull();
     expect(container.querySelector('#enable-filter-tilde')).toBeNull();
-    const fuzzy = container.querySelector<HTMLElement>('#enable-fuzzy-search')!;
-    expect(fuzzy.getAttribute('data-state')).toBe('checked');
+    const smartSearch = container.querySelector<HTMLElement>('#enable-smart-search')!;
+    expect(smartSearch.getAttribute('data-state')).toBe('checked');
 
-    fuzzy.click();
+    smartSearch.click();
     await flushAsync();
     expect(currentModule?.read().enableSearchTilde).toBe(false);
     expect(currentModule?.read().enableFilterTilde).toBe(false);
 
-    fuzzy.click();
+    smartSearch.click();
     await flushAsync();
     expect(currentModule?.read().enableSearchTilde).toBe(true);
     expect(currentModule?.read().enableFilterTilde).toBe(true);
@@ -1214,7 +1214,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
   it('reveals full setting details only after the info button is pressed', async () => {
     const { container } = await mountSettingsPane();
     const row = container
-      .querySelector('#enable-fuzzy-search')!
+      .querySelector('#enable-smart-search')!
       .closest<HTMLElement>('[data-settings-row]')!;
     const toggle = row.querySelector<HTMLButtonElement>('[data-settings-details-toggle]')!;
     const details = row.querySelector<HTMLElement>('[data-settings-details]')!;
@@ -1758,7 +1758,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(content).not.toContain('const handleCustomFontSizeBlur');
     expect(content).toContain('const handleFontSizeScaleChange');
     expect(content).not.toContain('const handleDensityChange');
-    expect(content).toContain('const fuzzySearchEnabled = computed');
+    expect(content).toContain('const smartSearchEnabled = computed');
   });
 
   it('renders ToggleGroup for sidebarPosition with outline variant', async () => {

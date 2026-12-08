@@ -289,7 +289,7 @@ function findNestedTradeRootProxy(rootComponent: Vue3ComponentLike): HostTradeRo
 
 type TradeHostElement = Element & { __vue__?: unknown; __vue_app__?: any; _vnode?: any };
 
-function getVue3RootComponent(el: TradeHostElement | null): Vue3ComponentLike | undefined {
+export function getVue3RootComponent(el: TradeHostElement | null): Vue3ComponentLike | undefined {
   if (!el) return undefined;
   const app = el.__vue_app__;
   return (app?._container?._vnode?.component ?? el._vnode?.component ?? app?._instance) as

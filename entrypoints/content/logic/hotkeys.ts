@@ -1,4 +1,5 @@
 import type { PreferencesModule } from '@/utils/preferences';
+import { isInsideSmartSearchDropdown } from '@/utils/smart-search-dom';
 
 function getActiveElementDeep(): Element | null {
   let activeElement = document.activeElement;
@@ -72,6 +73,8 @@ export function initHotkeysAndTildeListeners(preferences: PreferencesModule) {
 }
 
 function applyTildePrefix(target: HTMLInputElement, preferences: PreferencesModule) {
+  // 已由 Smart Search 接管的下拉自行處理比對；補 `~` 會讓查詢退回官方語意（ADR-0024）
+  if (isInsideSmartSearchDropdown(target)) return;
   const { enableSearchTilde, enableFilterTilde } = preferences.read();
   const placeholder = target.placeholder || '';
   const isSearchInput =

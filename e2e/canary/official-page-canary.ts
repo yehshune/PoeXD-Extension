@@ -39,6 +39,10 @@ const USED_BY = new Map<string, string>([
     'trade-router',
     'poe-runtime-reader（awaitOfficialRouteMutation 等待 poe-next Vue Router 導覽完成）',
   ],
+  [
+    'smart-search-dropdown',
+    'smart-search-dropdown-takeover（智慧搜尋接管官方下拉比對，失效時退回自動補 ~，ADR-0024）',
+  ],
 ]);
 
 async function inspect(page: Page): Promise<PageInspection> {

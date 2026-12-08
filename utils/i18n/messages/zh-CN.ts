@@ -331,10 +331,10 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.modules.item.live-search.description':
     '导航栏上打开在线搜索控制台的按钮；关闭后也会隐藏页面与菜单上的“送入主控台”，已打开的控制台不受影响。',
   'settings.marketTranslation.keywords': '翻译 中文化',
-  'settings.fuzzySearch.label': '模糊搜索',
-  'settings.fuzzySearch.tooltip':
-    '在道具名称搜索框与词缀筛选输入框自动加入 ~ 容错符号，打错字或只打部分文字也搜得到',
-  'settings.fuzzySearch.keywords': '容错 道具名称 词缀筛选',
+  'settings.smartSearch.label': '智能搜索',
+  'settings.smartSearch.tooltip':
+    '道具名称与词缀等搜索下拉免空格、免 ~：打对时只显示连续命中的结果，找不到才放宽到词序不同与逐字比对（例如「火抗」、「生命最大」）；以 ~ 开头仍按官方规则',
+  'settings.smartSearch.keywords': '模糊搜索 免空格 容错 简写 道具名称 词缀筛选',
   'settings.section.backup': '备份与重置',
   'settings.backup.export.label': '备份设置',
   'settings.backup.export.details':

@@ -329,10 +329,10 @@ export const ZH_TW_MESSAGES = {
   'settings.modules.item.live-search.description':
     '導覽列上開啟線上搜尋主控台的按鈕；關閉後也會隱藏頁面與選單上的「送入主控台」，已開啟的主控台不受影響。',
   'settings.marketTranslation.keywords': '翻譯 中文化',
-  'settings.fuzzySearch.label': '模糊搜尋',
-  'settings.fuzzySearch.tooltip':
-    '在道具名稱搜尋框與詞綴篩選輸入框自動加入 ~ 容錯符號，打錯字或只打部分文字也找得到',
-  'settings.fuzzySearch.keywords': '容錯 道具名稱 詞綴篩選',
+  'settings.smartSearch.label': '智慧搜尋',
+  'settings.smartSearch.tooltip':
+    '道具名稱與詞綴等搜尋下拉免空格、免 ~：打對時只顯示連續命中的結果，找不到才放寬到詞序不同與逐字比對（例如「火抗」、「生命最大」）；以 ~ 開頭仍照官方規則',
+  'settings.smartSearch.keywords': '模糊搜尋 免空格 容錯 簡寫 道具名稱 詞綴篩選',
   'settings.section.backup': '備份與重設',
   'settings.backup.export.label': '備份設定',
   'settings.backup.export.details':

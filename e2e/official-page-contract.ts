@@ -504,6 +504,45 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
         ? '#trade.__vue_app__.config.globalProperties.$router.{push,replace}'
         : '#trade 上找不到 $router.push 或 $router.replace',
     });
+
+    // 與 smart-search-dropdown-takeover 相同：在元件樹中找根元素為 .multiselect 且 ctx 有 filterOptions 的實例
+    // （必須去重並設節點上限，否則循環參照會卡死頁面）
+    type MultiselectComponent = Vue3Component & {
+      ctx?: Record<string, unknown>;
+      vnode?: { el?: unknown };
+    };
+    let multiselectCount = 0;
+    let filterOptionsArity = -1;
+    if (rootComp) {
+      const seen = new Set<unknown>();
+      const pending: unknown[] = [rootComp];
+      while (pending.length > 0 && seen.size < 50_000) {
+        const node = pending.shift();
+        if (!node || typeof node !== 'object' || seen.has(node)) continue;
+        seen.add(node);
+        const vnode = node as Vue3VNode;
+        const component = (vnode.component ?? node) as MultiselectComponent;
+        const el = component.vnode?.el;
+        const filterOptions = component.ctx?.filterOptions;
+        const isMultiselect = el instanceof Element && el.classList.contains('multiselect');
+        if (isMultiselect && typeof filterOptions === 'function') {
+          multiselectCount += 1;
+          filterOptionsArity = filterOptions.length;
+        }
+        if (vnode.component) pending.push(vnode.component);
+        if ('subTree' in component) pending.push(component.subTree);
+        if (vnode.suspense?.activeBranch) pending.push(vnode.suspense.activeBranch);
+        if (Array.isArray(vnode.children)) pending.push(...vnode.children);
+      }
+    }
+    results.push({
+      id: 'smart-search-dropdown',
+      ok: multiselectCount > 0 && filterOptionsArity === 4,
+      detail:
+        multiselectCount === 0
+          ? '找不到 ctx 上有 filterOptions 的官方 multiselect 實例'
+          : `${multiselectCount} 個 multiselect，filterOptions 參數 ${filterOptionsArity} 個（預期 4）`,
+    });
   }
 
   return { url: location.origin + location.pathname, rowCount: rows.length, results };

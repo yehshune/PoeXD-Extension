@@ -345,10 +345,10 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.modules.item.live-search.description':
     'The navigation button that opens the live search console. Turning it off also hides “Send to Console” buttons and menu items; consoles that are already open keep running.',
   'settings.marketTranslation.keywords': 'translate translation Chinese',
-  'settings.fuzzySearch.label': 'Fuzzy search',
-  'settings.fuzzySearch.tooltip':
-    'Adds the ~ tolerance prefix in the item name search and stat filter inputs, so typos and partial words still match',
-  'settings.fuzzySearch.keywords': 'typo tolerant item name stat filter',
+  'settings.smartSearch.label': 'Smart search',
+  'settings.smartSearch.tooltip':
+    'Search dropdowns such as item names and stats need no spaces or ~: an exact match shows only contiguous results, and only when nothing matches does it loosen to any word order and, for Chinese, any character order. A query starting with ~ keeps the official rules',
+  'settings.smartSearch.keywords': 'fuzzy search no spaces word order item name stat filter',
   'settings.section.backup': 'Backup & reset',
   'settings.backup.export.label': 'Back up settings',
   'settings.backup.export.details':

@@ -288,8 +288,8 @@ const handleHotkeyChange = (key: 'hotkeyFocus' | 'hotkeyClear', value: string) =
   savePreference(key);
 };
 
-/** 模糊搜尋：道具名稱與詞綴篩選兩處共用一個開關，偏好仍分兩個鍵儲存 */
-const fuzzySearchEnabled = computed({
+/** 智慧搜尋（Smart Search）：道具名稱與詞綴篩選兩處共用一個開關，偏好仍分兩個鍵儲存 */
+const smartSearchEnabled = computed({
   get: () => enableSearchTilde.value || enableFilterTilde.value,
   set: (enabled: boolean) => {
     enableSearchTilde.value = enabled;
@@ -678,13 +678,13 @@ const openPobSharePermissionPage = () => {
           </template>
 
           <SettingsRow
-            :label="t('settings.fuzzySearch.label')"
-            :details="t('settings.fuzzySearch.tooltip')"
-            :keywords="['~', t('settings.fuzzySearch.keywords')]"
-            control-id="enable-fuzzy-search"
+            :label="t('settings.smartSearch.label')"
+            :details="t('settings.smartSearch.tooltip')"
+            :keywords="['~', t('settings.smartSearch.keywords')]"
+            control-id="enable-smart-search"
             guide-target="search-input"
           >
-            <Switch id="enable-fuzzy-search" v-model="fuzzySearchEnabled" />
+            <Switch id="enable-smart-search" v-model="smartSearchEnabled" />
           </SettingsRow>
 
           <SettingsRow

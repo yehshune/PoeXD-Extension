@@ -23,6 +23,7 @@ import {
 import { initHotkeysAndTildeListeners } from './hotkeys';
 import { installSearchEnterCommit } from './search-enter-commit';
 import { installNumberInputWheelGuard } from './number-input-wheel-guard';
+import { setSmartSearchEnabled } from '@/utils/smart-search-dom';
 import { connectSearchObservationSession } from './search-observation-session';
 import { mountSidebarLayout, reserveSidebarPageLayout } from './sidebar-layout';
 import {
@@ -101,6 +102,8 @@ export interface ContentPageRuntimeDeps {
   initHotkeysAndTildeListeners: typeof initHotkeysAndTildeListeners;
   installSearchEnterCommit: typeof installSearchEnterCommit;
   installNumberInputWheelGuard: typeof installNumberInputWheelGuard;
+  /** 依偏好在頁面標記智慧搜尋是否開啟，main world 的下拉接管據此決定（ADR-0024） */
+  syncSmartSearchEnabled: (enabled: boolean) => void;
   whenTradePageReady: (onReady: () => void, options?: WhenTradePageReadyOptions) => () => void;
   reserveSidebarPageLayout: typeof reserveSidebarPageLayout;
   mountSidebarLayout: typeof mountSidebarLayout;
@@ -200,6 +203,7 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   initHotkeysAndTildeListeners,
   installSearchEnterCommit,
   installNumberInputWheelGuard,
+  syncSmartSearchEnabled: (enabled) => setSmartSearchEnabled(document, enabled),
   whenTradePageReady: (onReady, options) => whenTradePageReady(document, onReady, options),
   reserveSidebarPageLayout,
   mountSidebarLayout,
@@ -446,6 +450,9 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       ) => {
         const effectiveLocalePref = snapshot.displayLocale;
         deps.setActiveDisplayLocalePreference(effectiveLocalePref);
+        // 智慧搜尋與舊版補 `~` 共用同一組偏好（設定頁合成一個開關，ADR-0024）；
+        // 不依賴詞綴字典，先同步，切換開關不必等字典載入
+        deps.syncSmartSearchEnabled(snapshot.enableSearchTilde || snapshot.enableFilterTilde);
         // 首次套用不等詞綴字典：mods-tiers 約 3.6 MB，解析時會擋住官網腳本；
         // 用到它的控制項會自行載入，其餘在首批結果後預載（見 preloadAffixLexicon）
         if (!deferAffixLexicon) {
@@ -468,6 +475,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
         twoColumnLayout.refreshLocale();
       };
 
+      disposables.add(() => deps.syncSmartSearchEnabled(false));
       let appliedPreferences = preferences.read();
       await applyPreferences(appliedPreferences, { deferAffixLexicon: true });
       if (disposables.isDisposed) return;
