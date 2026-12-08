@@ -1201,6 +1201,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'bookmark.dialog.deleteFolderConfirmWithBookmarks':
     '确定要删除「{name}」吗？\n该资料夹中包含 {bookmarks} 个书签，将一并删除。',
   'bookmark.folder.dragHandleTitle': '拖拽移动资料夹',
+  'bookmark.folder.dragDestinationRoot': '移到根目录',
+  'bookmark.folder.dragDestinationFolder': '放入“{name}”',
   'bookmark.action.changeFolderIcon': '更改图标',
   'bookmark.folderIcon.changeTitle': '更改文件夹图标',
   'bookmark.folderIcon.tabClass': '职业升华',

@@ -513,13 +513,14 @@ const handleRenameEscape = (event: KeyboardEvent) =>
  * 不必重排整棵書籤樹（數百個資料夾時差距達數十毫秒）。
  * 只在拖曳中（含按下可拖曳元素、尚未啟動的預備階段，見 useDragArming）套用：平時每張卡片都正常排版，瀏覽器記住實際高度（contain-intrinsic-size: auto），
  * 拖曳時跳過的卡片沿用記住的高度，捲動高度與位置不會被 120px 的估計值扭曲。
- * 顯示插入線時不套用：content-visibility 附帶的繪製限制會裁掉畫在卡片外的 ::before／::after。
+ * 顯示插入線時與拖曳中的小卡不套用：content-visibility 附帶的繪製限制會裁掉畫在卡片外的
+ * ::before／::after（插入線、小卡下方的目的地標籤）。
  */
 .group-container {
   contain-intrinsic-size: auto 120px;
 }
 .bookmark-pane:is(.is-dragging, .is-drag-armed)
-  .group-container:not(.drop-indicator-before, .drop-indicator-after) {
+  .group-container:not(.drop-indicator-before, .drop-indicator-after, [data-dnd-dragging]) {
   content-visibility: auto;
 }
 
@@ -561,6 +562,36 @@ const handleRenameEscape = (event: KeyboardEvent) =>
   pointer-events: none;
   border-radius: 2px;
   box-shadow: 0 0 6px color-mix(in srgb, var(--primary) 70%, transparent);
+}
+
+/*
+ * 多層交界的層級刻度（由 bookmark-folder-drop-indicator.ts 插入）：插入線高度上每個可選層級的感應區中心，
+ * 選中的實心、其餘空心，提示可左右移動選層級。
+ */
+.group-container :deep(.folder-drop-level-stops) {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  z-index: calc(var(--pxd-z-sticky) + 1);
+  pointer-events: none;
+}
+.group-container :deep(.folder-drop-level-stops > span) {
+  position: absolute;
+  top: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--primary) 55%, var(--muted-foreground));
+  background-color: var(--card);
+  transform: translate(-50%, -50%);
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+.group-container :deep(.folder-drop-level-stops > span[data-selected]) {
+  border-color: var(--primary);
+  background-color: var(--primary);
 }
 
 /* 中央 surface highlight (inside: 移入此資料夾) */

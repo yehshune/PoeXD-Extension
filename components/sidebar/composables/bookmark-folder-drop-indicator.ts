@@ -3,8 +3,10 @@ import type { BookmarkGroup } from '../bookmark-types';
 import type { FolderDropIntent } from '@/utils/bookmark-folder-tree';
 import {
   createFolderDropSession,
+  resolveLevelZoneWidth,
   type FolderCardGeometry,
   type FolderDropSession,
+  type LevelStops,
 } from './bookmark-folder-drop-planner';
 import {
   resolveFolderRowGap,
@@ -12,6 +14,7 @@ import {
   resolveTreeIndentationWidth,
 } from './bookmark-drag-geometry';
 import { resolveEffectiveCollapsedIds, type HoverExpand } from './bookmark-hover-expand';
+import { t } from '@/utils/i18n';
 
 export interface FolderDropIndicatorOptions {
   groups: Readonly<Ref<readonly BookmarkGroup[]>>;
@@ -31,8 +34,10 @@ export interface FolderDropIndicator {
   /** 目前插入線代表的放置意圖；沒有有效位置時為 null */
   readonly intent: FolderDropIntent | null;
   draggedSubtreeIds: (draggedFolderId: string) => ReadonlySet<string>;
-  /** 拖曳結束時丟棄本次規劃快取 */
+  /** 拖曳結束時丟棄本次規劃快取，並解除拖曳小卡 */
   reset: () => void;
+  /** 拖曳中的資料夾小卡：標示放下後的上層資料夾（`data-drop-destination`，由樣式顯示） */
+  attachChip: (chip: HTMLElement | undefined) => void;
   /**
    * 自動捲動時指標不動但卡片在移動：捲動後以最後的指標位置重新規劃（每個影格最多一次），
    * 插入線才不會停在已經捲離指標的卡片上。回傳解除監聽的函式。
@@ -113,10 +118,40 @@ function isOverDragPlaceholder(
   return rect.height > 0 && clientY >= rect.top && clientY <= rect.bottom;
 }
 
+const LEVEL_STOPS_CLASS = 'folder-drop-level-stops';
+const DESTINATION_ATTR = 'data-drop-destination';
+
 function removeIndicator(el: HTMLElement) {
   el.classList.remove(...INDICATOR_CLASSES);
   el.style.removeProperty('--drop-indicator-indent');
   el.style.removeProperty('--drop-indicator-offset-y');
+}
+
+/**
+ * 多層交界的層級刻度：插入線所在高度、每個可選層級的感應區中心各一個點，選中的實心。
+ * 讓使用者看出這裡能左右移動選層級，指標移到哪個點上就選那一層；只在交界出現。
+ */
+function renderLevelStops(
+  slotContainer: HTMLElement,
+  stops: LevelStops,
+  indentStep: number,
+  lineTop: string,
+): HTMLElement {
+  const host = slotContainer.ownerDocument.createElement('div');
+  host.className = LEVEL_STOPS_CLASS;
+  host.setAttribute('aria-hidden', 'true');
+  host.style.top = lineTop;
+  const zone = resolveLevelZoneWidth(indentStep);
+  // 位置相對插入線所在卡片：卡片左緣在根層左緣右方 slotDepth 個真實縮排處
+  const slotOffset = stops.slotDepth * indentStep;
+  for (const depth of stops.depths) {
+    const dot = slotContainer.ownerDocument.createElement('span');
+    dot.style.left = `${depth * zone + zone / 2 - slotOffset}px`;
+    if (depth === stops.selected) dot.setAttribute('data-selected', '');
+    host.appendChild(dot);
+  }
+  slotContainer.appendChild(host);
+  return host;
 }
 
 /** 資料夾拖曳的放置規劃與插入線（before／inside／after）呈現。 */
@@ -127,6 +162,14 @@ export function createFolderDropIndicator(
   let activeIndicatorEl: HTMLElement | null = null;
   let activeContainerEl: HTMLElement | null = null;
   let activeSession: DropSessionHolder | null = null;
+  let activeLevelStops: HTMLElement | null = null;
+  let chipEl: HTMLElement | null = null;
+
+  const describeDestination = (parentId: string | null): string => {
+    if (parentId === null) return t('bookmark.folder.dragDestinationRoot');
+    const name = options.groups.value.find((group) => group.id === parentId)?.name ?? '';
+    return t('bookmark.folder.dragDestinationFolder', { name });
+  };
 
   const getSession = (draggedFolderId: string): DropSessionHolder => {
     const source = options.groups.value;
@@ -156,6 +199,9 @@ export function createFolderDropIndicator(
       removeIndicator(activeContainerEl);
       activeContainerEl = null;
     }
+    activeLevelStops?.remove();
+    activeLevelStops = null;
+    chipEl?.removeAttribute(DESTINATION_ATTR);
     activeIntent = null;
   };
 
@@ -213,6 +259,12 @@ export function createFolderDropIndicator(
     }
 
     const sessionHolder = getSession(draggedFolderId);
+    // 每層縮排寬度每次拖曳只量一次：多層交界依指標水平位置選層級、after 展開子樹的負縮排都要用到
+    if (sessionHolder.indentStep === null) {
+      sessionHolder.indentStep =
+        options.indentationWidth ?? resolveTreeIndentationWidth(containerEl);
+    }
+    const indentStep = sessionHolder.indentStep;
     const plan = sessionHolder.session.plan({
       pointer: { x: clientX, y: clientY },
       hitFolderId,
@@ -221,6 +273,7 @@ export function createFolderDropIndicator(
         options.collapsedGroupIds?.value,
         options.transientIds.value,
       ),
+      indentStep,
     });
 
     if (!plan) {
@@ -232,12 +285,6 @@ export function createFolderDropIndicator(
       options.hoverExpand.schedule(plan.dropIntent.targetFolderId);
     } else {
       options.hoverExpand.cancel();
-    }
-
-    // 每層縮排寬度每次拖曳只量一次，供 after 展開子樹的負縮排使用
-    if (sessionHolder.indentStep === null) {
-      sessionHolder.indentStep =
-        options.indentationWidth ?? resolveTreeIndentationWidth(containerEl);
     }
 
     const slotContainer =
@@ -255,7 +302,7 @@ export function createFolderDropIndicator(
       indicatorPosition === 'inside'
         ? 0
         : -(resolveFolderRowGap(containerEl, slotContainer, indicatorPosition) / 2);
-    const newIndent = `${plan.indentSteps * sessionHolder.indentStep}px`;
+    const newIndent = `${plan.indentSteps * indentStep}px`;
     const newOffsetY = `${offsetY}px`;
 
     const unchanged =
@@ -276,6 +323,11 @@ export function createFolderDropIndicator(
         el.style.setProperty('--drop-indicator-offset-y', newOffsetY);
       }
     }
+    if (plan.levelStops) {
+      const lineTop = indicatorPosition === 'after' ? `calc(100% - ${offsetY}px)` : `${offsetY}px`;
+      activeLevelStops = renderLevelStops(slotContainer, plan.levelStops, indentStep, lineTop);
+    }
+    chipEl?.setAttribute(DESTINATION_ATTR, describeDestination(plan.destinationParentId));
     activeContainerEl = slotContainer;
     activeIndicatorEl = slotHeader;
     activeIntent = plan.dropIntent;
@@ -290,6 +342,12 @@ export function createFolderDropIndicator(
     draggedSubtreeIds: (draggedFolderId) => getSession(draggedFolderId).session.draggedSubtreeIds,
     reset: () => {
       activeSession = null;
+      chipEl?.removeAttribute(DESTINATION_ATTR);
+      chipEl = null;
+    },
+    attachChip: (chip) => {
+      chipEl?.removeAttribute(DESTINATION_ATTR);
+      chipEl = chip ?? null;
     },
     followScroll: (scrollRoot, draggedFolderId, getPoint) => {
       if (!scrollRoot || typeof requestAnimationFrame !== 'function') return () => {};

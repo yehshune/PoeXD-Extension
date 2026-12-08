@@ -1199,6 +1199,8 @@ export const ZH_TW_MESSAGES = {
   'bookmark.dialog.deleteFolderConfirmWithBookmarks':
     '確定要刪除「{name}」嗎？\n該資料夾中包含 {bookmarks} 個書籤，將一併刪除。',
   'bookmark.folder.dragHandleTitle': '拖曳移動資料夾',
+  'bookmark.folder.dragDestinationRoot': '移到根目錄',
+  'bookmark.folder.dragDestinationFolder': '放入「{name}」',
   'bookmark.action.changeFolderIcon': '變更圖示',
   'bookmark.folderIcon.changeTitle': '變更資料夾圖示',
   'bookmark.folderIcon.tabClass': '職業昇華',

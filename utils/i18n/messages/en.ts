@@ -1269,6 +1269,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'bookmark.dialog.deleteFolderConfirmWithBookmarks':
     'Are you sure you want to delete "{name}"?\nIt contains {bookmarks} bookmarks that will be deleted.',
   'bookmark.folder.dragHandleTitle': 'Drag to move folder',
+  'bookmark.folder.dragDestinationRoot': 'Move to root',
+  'bookmark.folder.dragDestinationFolder': 'Into "{name}"',
   'bookmark.action.changeFolderIcon': 'Change icon',
   'bookmark.folderIcon.changeTitle': 'Change folder icon',
   'bookmark.folderIcon.tabClass': 'Classes',

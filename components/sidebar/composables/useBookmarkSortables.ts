@@ -458,6 +458,7 @@ export function useBookmarkSortables(options: BookmarkSortableOptions) {
       attachEscapeCancelListener();
       options.beginDrag({ kind: 'folder', id: draggedFolderId });
       dropIndicator.clear();
+      dropIndicator.attachChip(folderEl);
       stopFollowingScroll = dropIndicator.followScroll(
         resolveScrollRoot(),
         draggedFolderId,

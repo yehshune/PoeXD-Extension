@@ -31,7 +31,12 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
   const sampleFolders: BookmarkGroup[] = [
     { id: 'root-1', name: 'Root 1', order: 0 },
     { id: 'child-1-1', name: 'Child 1.1', order: 0, parentId: 'root-1' },
-    { id: 'subchild-1-1-1', name: 'SubChild 1.1.1', order: 0, parentId: 'child-1-1' },
+    {
+      id: 'subchild-1-1-1',
+      name: 'SubChild 1.1.1',
+      order: 0,
+      parentId: 'child-1-1',
+    },
     { id: 'child-1-2', name: 'Child 1.2', order: 1, parentId: 'root-1' },
     { id: 'root-2', name: 'Root 2', order: 1 },
     { id: 'root-3', name: 'Root 3', order: 2 },
@@ -65,6 +70,8 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
           indicatorPosition: 'before',
           indentSteps: 0,
           shouldAutoExpand: false,
+          destinationParentId: null,
+          levelStops: { depths: [0, 1], selected: 0, slotDepth: 0 },
         });
 
         const insidePlan = session.plan({
@@ -79,6 +86,8 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
           indicatorPosition: 'inside',
           indentSteps: 0,
           shouldAutoExpand: false,
+          destinationParentId: 'root-2',
+          levelStops: null,
         });
 
         const afterPlan = session.plan({
@@ -93,6 +102,8 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
           indicatorPosition: 'after',
           indentSteps: 0,
           shouldAutoExpand: false,
+          destinationParentId: null,
+          levelStops: null,
         });
       }
     });
@@ -140,7 +151,10 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
         cards: [nestedCard],
         collapsedFolderIds: new Set(),
       });
-      expect(beforePlan?.dropIntent).toEqual({ targetFolderId: 'child-1-2', position: 'before' });
+      expect(beforePlan?.dropIntent).toEqual({
+        targetFolderId: 'child-1-2',
+        position: 'before',
+      });
       expect(beforePlan?.indentSteps).toBe(0);
 
       const insidePlan = session.plan({
@@ -149,7 +163,10 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
         cards: [nestedCard],
         collapsedFolderIds: new Set(),
       });
-      expect(insidePlan?.dropIntent).toEqual({ targetFolderId: 'child-1-2', position: 'inside' });
+      expect(insidePlan?.dropIntent).toEqual({
+        targetFolderId: 'child-1-2',
+        position: 'inside',
+      });
       expect(insidePlan?.indentSteps).toBe(0);
     });
   });
@@ -165,7 +182,10 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
         cards,
         collapsedFolderIds: new Set(),
       });
-      expect(snapped?.dropIntent).toEqual({ targetFolderId: 'root-1', position: 'before' });
+      expect(snapped?.dropIntent).toEqual({
+        targetFolderId: 'root-1',
+        position: 'before',
+      });
 
       const tooFarAbove = session.plan({
         pointer: { x: 100, y: 0 },
@@ -185,7 +205,10 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
         cards: defaultCards,
         collapsedFolderIds: new Set(),
       });
-      expect(upperHalf?.dropIntent).toEqual({ targetFolderId: 'child-1-2', position: 'after' });
+      expect(upperHalf?.dropIntent).toEqual({
+        targetFolderId: 'child-1-2',
+        position: 'after',
+      });
 
       const lowerHalf = session.plan({
         pointer: { x: 100, y: 190 },
@@ -193,7 +216,10 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
         cards: defaultCards,
         collapsedFolderIds: new Set(),
       });
-      expect(lowerHalf?.dropIntent).toEqual({ targetFolderId: 'root-2', position: 'before' });
+      expect(lowerHalf?.dropIntent).toEqual({
+        targetFolderId: 'root-2',
+        position: 'before',
+      });
     });
 
     it('snaps to last root folder after when pointer is pulled > 8px below a nested last card', () => {
@@ -216,7 +242,10 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
         cards,
         collapsedFolderIds: new Set(),
       });
-      expect(nearBottom?.dropIntent).toEqual({ targetFolderId: 'child-2-1', position: 'after' });
+      expect(nearBottom?.dropIntent).toEqual({
+        targetFolderId: 'child-2-1',
+        position: 'after',
+      });
       expect(nearBottom?.indentSteps).toBe(0);
 
       // More than 8px (and <= 24px) below last child -> promotes to after last root (root-2),
@@ -227,18 +256,22 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
         cards,
         collapsedFolderIds: new Set(),
       });
-      expect(outdentedBottom?.dropIntent).toEqual({ targetFolderId: 'root-2', position: 'after' });
+      expect(outdentedBottom?.dropIntent).toEqual({
+        targetFolderId: 'root-2',
+        position: 'after',
+      });
       expect(outdentedBottom?.slotFolderId).toBe('child-2-1');
       expect(outdentedBottom?.indentSteps).toBe(-1);
 
-      // Beyond 24px below last card -> null
-      const tooFarBelow = session.plan({
-        pointer: { x: 100, y: 165 },
+      // 清單尾端的空白處再往下也一樣：放到根層最後
+      const farBelow = session.plan({
+        pointer: { x: 100, y: 400 },
         hitFolderId: null,
         cards,
         collapsedFolderIds: new Set(),
       });
-      expect(tooFarBelow).toBeNull();
+      expect(farBelow?.dropIntent).toEqual({ targetFolderId: 'root-2', position: 'after' });
+      expect(farBelow?.indentSteps).toBe(-1);
     });
   });
 
@@ -260,6 +293,8 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
         indicatorPosition: 'before',
         indentSteps: 0,
         shouldAutoExpand: false,
+        destinationParentId: 'root-1',
+        levelStops: null,
       });
 
       // 巢狀的 child-1-1 下緣同理：變成 subchild-1-1-1 之前
@@ -305,7 +340,10 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
         cards,
         collapsedFolderIds: new Set(),
       });
-      expect(fromSecond?.dropIntent).toEqual({ targetFolderId: 'tie-a', position: 'before' });
+      expect(fromSecond?.dropIntent).toEqual({
+        targetFolderId: 'tie-a',
+        position: 'before',
+      });
 
       const fromFirst = createFolderDropSession(folders, 'tie-a').plan({
         pointer: { x: 100, y: 38 },
@@ -331,6 +369,8 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
         indicatorPosition: 'after',
         indentSteps: 0,
         shouldAutoExpand: false,
+        destinationParentId: 'root-1',
+        levelStops: { depths: [0, 1], selected: 1, slotDepth: 1 },
       });
     });
 
@@ -343,7 +383,10 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
         cards: defaultCards,
         collapsedFolderIds: new Set(),
       });
-      expect(plan?.dropIntent).toEqual({ targetFolderId: 'child-1-1', position: 'before' });
+      expect(plan?.dropIntent).toEqual({
+        targetFolderId: 'child-1-1',
+        position: 'before',
+      });
       expect(plan?.slotFolderId).toBe('child-1-1');
       expect(plan?.indicatorPosition).toBe('before');
     });
@@ -492,6 +535,184 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
         const placement = resolveFolderDropPlacement(sampleFolders, 'root-3', plan!.dropIntent);
         expect(placement.ok).toBe(true);
       }
+    });
+  });
+
+  describe('6. Mixed-depth junction: horizontal pointer picks the depth', () => {
+    // R1 > C1 > S1 之後接根層 R2：S1 與 R2 之間的交界可放在第 0、1、2 層
+    const folders: BookmarkGroup[] = [
+      { id: 'r1', name: 'R1', order: 0 },
+      { id: 'c1', name: 'C1', order: 0, parentId: 'r1' },
+      { id: 's1', name: 'S1', order: 0, parentId: 'c1' },
+      { id: 'r2', name: 'R2', order: 1 },
+      { id: 'r3', name: 'R3', order: 2 },
+    ];
+    const cards: FolderCardGeometry[] = [
+      makeCard('r1', 0, 0, 40),
+      makeCard('c1', 1, 48, 40),
+      makeCard('s1', 2, 96, 40), // left 40, bottom 136
+      makeCard('r2', 0, 144, 40),
+      makeCard('r3', 0, 192, 40),
+    ];
+    const plan = (
+      pointer: { x: number; y: number },
+      hitFolderId: string | null = null,
+      indentStep: number | null = 20,
+    ) =>
+      createFolderDropSession(folders, 'r3').plan({
+        pointer,
+        hitFolderId,
+        cards: hitFolderId ? cards.filter((c) => c.folderId === hitFolderId) : cards,
+        collapsedFolderIds: new Set(),
+        indentStep: indentStep ?? undefined,
+      });
+
+    it('keeps the deepest level while the pointer stays over the last nested card', () => {
+      expect(plan({ x: 100, y: 138 })).toMatchObject({
+        dropIntent: { targetFolderId: 's1', position: 'after' },
+        slotFolderId: 's1',
+        indentSteps: 0,
+      });
+    });
+
+    it('steps out one level per indent the pointer moves left into the indentation', () => {
+      expect(plan({ x: 30, y: 138 })).toEqual({
+        dropIntent: { targetFolderId: 'c1', position: 'after' },
+        slotFolderId: 's1',
+        indicatorPosition: 'after',
+        indentSteps: -1,
+        shouldAutoExpand: false,
+        destinationParentId: 'r1',
+        levelStops: { depths: [0, 1, 2], selected: 1, slotDepth: 2 },
+      });
+      expect(plan({ x: 5, y: 138 })).toMatchObject({
+        dropIntent: { targetFolderId: 'r1', position: 'after' },
+        slotFolderId: 's1',
+        indentSteps: -2,
+      });
+    });
+
+    it('also applies to the lower half of the gap and the top edge of the shallower card', () => {
+      expect(plan({ x: 30, y: 142 })?.dropIntent).toEqual({
+        targetFolderId: 'c1',
+        position: 'after',
+      });
+      expect(plan({ x: 30, y: 147 }, 'r2')?.dropIntent).toEqual({
+        targetFolderId: 'c1',
+        position: 'after',
+      });
+      // 指標在上層卡片的縮排右側：維持原本的「下一張卡片之前」
+      expect(plan({ x: 100, y: 142 })?.dropIntent).toEqual({
+        targetFolderId: 'r2',
+        position: 'before',
+      });
+    });
+
+    it('resolves the bottom edge of a nested card when the pointer is left of it', () => {
+      // S1 的下緣區（126–136），指標在 S1 左側縮排區，命中測試沒有打到任何卡片
+      expect(plan({ x: 25, y: 132 })?.dropIntent).toEqual({
+        targetFolderId: 'c1',
+        position: 'after',
+      });
+      // 中段不是插入位置，維持不顯示
+      expect(plan({ x: 25, y: 116 })).toBeNull();
+    });
+
+    it('never goes shallower than the card below the junction', () => {
+      // C1 > S1 之後接 C2（第 1 層）：交界最外只能到第 1 層
+      const nested: BookmarkGroup[] = [
+        { id: 'r1', name: 'R1', order: 0 },
+        { id: 'c1', name: 'C1', order: 0, parentId: 'r1' },
+        { id: 's1', name: 'S1', order: 0, parentId: 'c1' },
+        { id: 'c2', name: 'C2', order: 1, parentId: 'r1' },
+        { id: 'r9', name: 'R9', order: 1 },
+      ];
+      const result = createFolderDropSession(nested, 'r9').plan({
+        pointer: { x: 5, y: 138 },
+        hitFolderId: null,
+        cards: [
+          makeCard('r1', 0, 0, 40),
+          makeCard('c1', 1, 48, 40),
+          makeCard('s1', 2, 96, 40),
+          makeCard('c2', 1, 144, 40),
+        ],
+        collapsedFolderIds: new Set(),
+        indentStep: 20,
+      });
+      expect(result).toMatchObject({
+        dropIntent: { targetFolderId: 'c1', position: 'after' },
+        indentSteps: -1,
+      });
+    });
+
+    it('steps out below the last nested card at the end of the list', () => {
+      const tail: BookmarkGroup[] = [
+        { id: 'r0', name: 'R0', order: 0 },
+        { id: 'r1', name: 'R1', order: 1 },
+        { id: 'c1', name: 'C1', order: 0, parentId: 'r1' },
+      ];
+      const result = createFolderDropSession(tail, 'r0').plan({
+        pointer: { x: 5, y: 139 },
+        hitFolderId: null,
+        cards: [makeCard('r0', 0, 0, 40), makeCard('r1', 0, 48, 40), makeCard('c1', 1, 96, 40)],
+        collapsedFolderIds: new Set(),
+        indentStep: 20,
+      });
+      expect(result).toMatchObject({
+        dropIntent: { targetFolderId: 'r1', position: 'after' },
+        slotFolderId: 'c1',
+        indentSteps: -1,
+      });
+    });
+
+    it('offers the same level stops from the lower half of the gap, relative to the lower card', () => {
+      expect(plan({ x: 100, y: 142 })).toMatchObject({
+        dropIntent: { targetFolderId: 'r2', position: 'before' },
+        slotFolderId: 'r2',
+        indentSteps: 0,
+        levelStops: { depths: [0, 1, 2], selected: 0, slotDepth: 0 },
+        destinationParentId: null,
+      });
+    });
+
+    it('names the folder the dragged folder will land in', () => {
+      expect(plan({ x: 30, y: 138 })?.destinationParentId).toBe('r1');
+      expect(plan({ x: 5, y: 138 })?.destinationParentId).toBeNull();
+      expect(plan({ x: 100, y: 138 })?.destinationParentId).toBe('c1');
+      expect(plan({ x: 100, y: 116 }, 's1')).toMatchObject({
+        dropIntent: { targetFolderId: 's1', position: 'inside' },
+        destinationParentId: 's1',
+        levelStops: null,
+      });
+    });
+
+    it('keeps each level zone at least 20px wide when the real indent is narrow', () => {
+      // 實機縮排每層只有 8px：卡片左緣 0／8／16，感應區仍是每層 20px（0–20、20–40、40+）
+      const narrow = cards.map((c) => ({
+        ...c,
+        rect: { ...c.rect, left: c.depth * 8 },
+      }));
+      const planNarrow = (x: number) =>
+        createFolderDropSession(folders, 'r3').plan({
+          pointer: { x, y: 138 },
+          hitFolderId: null,
+          cards: narrow,
+          collapsedFolderIds: new Set(),
+          indentStep: 8,
+        });
+      expect(planNarrow(10)?.dropIntent.targetFolderId).toBe('r1');
+      expect(planNarrow(30)).toMatchObject({
+        dropIntent: { targetFolderId: 'c1', position: 'after' },
+        indentSteps: -1,
+      });
+      expect(planNarrow(45)?.dropIntent.targetFolderId).toBe('s1');
+    });
+
+    it('ignores the horizontal position when the indent step is unknown', () => {
+      expect(plan({ x: 30, y: 138 }, null, null)?.dropIntent).toEqual({
+        targetFolderId: 's1',
+        position: 'after',
+      });
     });
   });
 });

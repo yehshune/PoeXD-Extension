@@ -3,17 +3,31 @@ import { ref } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFolderDropIndicator } from '@/components/sidebar/composables/bookmark-folder-drop-indicator';
 import { createHoverExpand } from '@/components/sidebar/composables/bookmark-hover-expand';
+import { t } from '@/utils/i18n';
 
-function makeCard(id: string, top: number, options: { placeholder?: boolean } = {}) {
+function makeCard(
+  id: string,
+  top: number,
+  options: { placeholder?: boolean; depth?: number } = {},
+) {
+  const depth = options.depth ?? 0;
   const card = document.createElement('div');
   card.className = 'group-container';
   card.setAttribute('data-group-id', id);
-  card.setAttribute('data-depth', '0');
+  card.setAttribute('data-depth', String(depth));
   if (options.placeholder) card.setAttribute('data-dnd-placeholder', '');
   const header = document.createElement('div');
   header.className = 'group-header-row';
   card.appendChild(header);
-  const rect = { top, bottom: top + 40, left: 0, right: 200, width: 200, height: 40 } as DOMRect;
+  const left = depth * 20;
+  const rect = {
+    top,
+    bottom: top + 40,
+    left,
+    right: 200,
+    width: 200 - left,
+    height: 40,
+  } as DOMRect;
   card.getBoundingClientRect = () => rect;
   header.getBoundingClientRect = () => rect;
   return card;
@@ -74,7 +88,10 @@ describe('createFolderDropIndicator', () => {
     indicator.update('x', 100, 92);
 
     // 間隙的下半部歸給下方的 b：插入線畫在 b 上緣，就在指標旁
-    expect(indicator.intent).toEqual({ targetFolderId: 'b', position: 'before' });
+    expect(indicator.intent).toEqual({
+      targetFolderId: 'b',
+      position: 'before',
+    });
     expect(cards.b.classList.contains('drop-indicator-before')).toBe(true);
   });
 
@@ -120,12 +137,126 @@ describe('createFolderDropIndicator', () => {
 
     // b（96–136）與 c（144–184）之間的間隙下半部
     indicator.update('x', 100, 141);
-    expect(indicator.intent).toEqual({ targetFolderId: 'c', position: 'before' });
+    expect(indicator.intent).toEqual({
+      targetFolderId: 'c',
+      position: 'before',
+    });
 
     // 同一間隙上半部：仍只在 b、c 之間（b 之後）
     indicator.update('x', 100, 137);
-    expect(indicator.intent).toEqual({ targetFolderId: 'b', position: 'after' });
+    expect(indicator.intent).toEqual({
+      targetFolderId: 'b',
+      position: 'after',
+    });
     expect(cards.a.className).not.toMatch(/drop-indicator/);
+  });
+
+  it('draws the junction line at the indent the pointer moves into below a nested folder', () => {
+    // a > a1 > a2 之後接根層 b；被拖曳的是最後的 z
+    container.replaceChildren();
+    const nested = {
+      a: makeCard('a', 0),
+      a1: makeCard('a1', 48, { depth: 1 }),
+      a2: makeCard('a2', 96, { depth: 2 }),
+      b: makeCard('b', 144),
+    };
+    container.append(...Object.values(nested));
+    const transientIds = ref(new Set<string>());
+    const indicator = createFolderDropIndicator({
+      groups: ref([
+        { id: 'a', name: 'A', order: 0 },
+        { id: 'a1', name: 'A1', order: 0, parentId: 'a' },
+        { id: 'a2', name: 'A2', order: 0, parentId: 'a1' },
+        { id: 'b', name: 'B', order: 1 },
+        { id: 'z', name: 'Z', order: 2 },
+      ]),
+      isOverTrash: ref(false),
+      collapsedGroupIds: ref(new Set<string>()),
+      transientIds,
+      hoverExpand: createHoverExpand({ transientIds }),
+      resolveContainer: () => container,
+      elementFromPoint: () => container,
+      indentationWidth: 20,
+    });
+
+    const chip = document.createElement('div');
+    indicator.attachChip(chip);
+
+    // a2（96–136）與 b（144–184）之間，指標移進 a1 那一欄縮排
+    indicator.update('z', 30, 139);
+
+    expect(indicator.intent).toEqual({
+      targetFolderId: 'a1',
+      position: 'after',
+    });
+    expect(nested.a2.classList.contains('drop-indicator-after')).toBe(true);
+    expect(nested.a2.style.getPropertyValue('--drop-indicator-indent')).toBe('-20px');
+
+    // 小卡標示放下後的上層資料夾
+    expect(chip.dataset.dropDestination).toBe(
+      t('bookmark.folder.dragDestinationFolder', { name: 'A' }),
+    );
+
+    // 交界可選第 0–2 層：每層一個刻度，畫在各層感應區（每層 20px）中心，選中的是第 1 層
+    const stops = nested.a2.querySelectorAll<HTMLElement>('.folder-drop-level-stops > span');
+    expect(Array.from(stops, (el) => el.style.left)).toEqual(['-30px', '-10px', '10px']);
+    expect(Array.from(stops, (el) => el.hasAttribute('data-selected'))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+
+    // 移到第 0 層：目的地是根目錄，刻度改選第一個
+    indicator.update('z', 5, 139);
+    expect(chip.dataset.dropDestination).toBe(t('bookmark.folder.dragDestinationRoot'));
+    expect(
+      nested.a2
+        .querySelectorAll('.folder-drop-level-stops > span')[0]
+        .hasAttribute('data-selected'),
+    ).toBe(true);
+    expect(nested.a2.querySelectorAll('.folder-drop-level-stops')).toHaveLength(1);
+
+    // 不在交界（a1 上緣）：沒有刻度
+    indicator.update('z', 100, 50);
+    expect(container.querySelector('.folder-drop-level-stops')).toBeNull();
+
+    indicator.clear();
+    expect(chip.hasAttribute('data-drop-destination')).toBe(false);
+  });
+
+  it('places a nested folder after the last root folder from below its own trailing placeholder', () => {
+    // a、b > b1 > b2（被拖曳，佔位排在最後）：越過佔位往下仍要能放到根層最後
+    container.replaceChildren();
+    const nested = {
+      a: makeCard('a', 0),
+      b: makeCard('b', 48),
+      b1: makeCard('b1', 96, { depth: 1 }),
+      b2: makeCard('b2', 144, { depth: 2, placeholder: true }),
+    };
+    container.append(...Object.values(nested));
+    const transientIds = ref(new Set<string>());
+    const indicator = createFolderDropIndicator({
+      groups: ref([
+        { id: 'a', name: 'A', order: 0 },
+        { id: 'b', name: 'B', order: 1 },
+        { id: 'b1', name: 'B1', order: 0, parentId: 'b' },
+        { id: 'b2', name: 'B2', order: 0, parentId: 'b1' },
+      ]),
+      isOverTrash: ref(false),
+      collapsedGroupIds: ref(new Set<string>()),
+      transientIds,
+      hoverExpand: createHoverExpand({ transientIds }),
+      resolveContainer: () => container,
+      elementFromPoint: () => container,
+      indentationWidth: 20,
+    });
+
+    // 佔位（144–184）下方
+    indicator.update('b2', 100, 200);
+
+    expect(indicator.intent).toEqual({ targetFolderId: 'b', position: 'after' });
+    expect(nested.b1.classList.contains('drop-indicator-after')).toBe(true);
+    expect(nested.b1.style.getPropertyValue('--drop-indicator-indent')).toBe('-20px');
   });
 
   it('re-plans from the last pointer position when the list scrolls under a still pointer', async () => {
@@ -146,9 +277,15 @@ describe('createFolderDropIndicator', () => {
     });
 
     hitIndicator.update('x', 100, 116);
-    expect(hitIndicator.intent).toEqual({ targetFolderId: 'b', position: 'inside' });
+    expect(hitIndicator.intent).toEqual({
+      targetFolderId: 'b',
+      position: 'inside',
+    });
 
-    const stop = hitIndicator.followScroll(container, 'x', () => ({ x: 100, y: 116 }));
+    const stop = hitIndicator.followScroll(container, 'x', () => ({
+      x: 100,
+      y: 116,
+    }));
     // 清單往上捲：指標不動，下方改由 a 位於指標處
     const shifted = {
       top: 100,
@@ -164,13 +301,19 @@ describe('createFolderDropIndicator', () => {
     container.dispatchEvent(new Event('scroll'));
 
     await vi.waitFor(() =>
-      expect(hitIndicator.intent).toEqual({ targetFolderId: 'a', position: 'inside' }),
+      expect(hitIndicator.intent).toEqual({
+        targetFolderId: 'a',
+        position: 'inside',
+      }),
     );
 
     stop();
     hit = cards.b;
     container.dispatchEvent(new Event('scroll'));
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(hitIndicator.intent).toEqual({ targetFolderId: 'a', position: 'inside' });
+    expect(hitIndicator.intent).toEqual({
+      targetFolderId: 'a',
+      position: 'inside',
+    });
   });
 });

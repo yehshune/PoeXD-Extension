@@ -652,10 +652,33 @@ provide(BOOKMARK_PANE_CONTEXT_KEY, {
   max-width: 240px !important;
   height: auto !important;
   max-height: none !important;
+  /* Top Layer popover 的預設 overflow: auto 會裁掉畫在小卡下方的目的地標籤 */
+  overflow: visible !important;
   opacity: 0.9;
 }
 .bookmark-pane :deep(.group-container[data-dnd-dragging] > :not(.group-header-row)) {
   display: none !important;
+}
+
+/* 拖曳小卡下方標示放下後的上層資料夾（文字由 bookmark-folder-drop-indicator.ts 寫入 data-drop-destination）。
+ * 絕對定位不改變小卡尺寸，避免觸發 Feedback 的尺寸同步。 */
+.bookmark-pane :deep(.group-container[data-dnd-dragging][data-drop-destination]::after) {
+  content: attr(data-drop-destination);
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px var(--pxd-space-sm);
+  border-radius: var(--radius);
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  font-size: var(--pxd-font-secondary);
+  line-height: 1.4;
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
 }
 
 /* 當拖曳物件懸停在垃圾桶上方時，清除預覽虛線輪廓 */
