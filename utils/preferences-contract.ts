@@ -246,6 +246,8 @@ export interface Preferences {
   marketTranslationBilingual: boolean;
   /** 市集漢化的搜尋結果詞綴在譯文下方以淡色副標顯示英文原文 */
   marketTranslationResultBilingual: boolean;
+  /** 滾輪停在已聚焦的數值欄位上時只捲動頁面、不步進數值（Chrome 原生會步進，預設保留原生行為） */
+  preventNumberInputWheel: boolean;
   /** 結果詞綴高亮的強調色票 */
   resultModHighlightColor: ResultModHighlightColor;
   /** 結果詞綴高亮的外觀樣式預設 */
@@ -479,6 +481,11 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     default: true,
     validate: isBoolean,
     legacyVersionedGlobal: true,
+  },
+  preventNumberInputWheel: {
+    scope: 'global',
+    default: false,
+    validate: isBoolean,
   },
   addBookmarkBtnPosition: {
     scope: 'global',

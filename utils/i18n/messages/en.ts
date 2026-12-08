@@ -165,6 +165,11 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.affixSelector.infoAria': 'Affix Selector info',
   'settings.affixSelector.tooltip':
     'Enhance affix selection and filtering on the official search form',
+  'settings.numberInputWheelGuard.label': 'Mouse wheel does not change number fields',
+  'settings.numberInputWheelGuard.infoAria': 'Mouse wheel number field info',
+  'settings.numberInputWheelGuard.tooltip':
+    'By default the browser changes a focused number field (such as stat min/max) when you scroll over it. When on, the wheel only scrolls the page',
+  'settings.numberInputWheelGuard.keywords': 'mouse wheel scroll accidental min max stat value',
 
   'settings.autoTitle.label': 'Replace page title with item name',
   'settings.autoTitle.infoAria': 'Replace page title with item name info',

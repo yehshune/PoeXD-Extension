@@ -22,6 +22,7 @@ import {
 } from './result-enhancement-pipeline';
 import { initHotkeysAndTildeListeners } from './hotkeys';
 import { installSearchEnterCommit } from './search-enter-commit';
+import { installNumberInputWheelGuard } from './number-input-wheel-guard';
 import { connectSearchObservationSession } from './search-observation-session';
 import { mountSidebarLayout, reserveSidebarPageLayout } from './sidebar-layout';
 import {
@@ -99,6 +100,7 @@ export interface ContentPageRuntimeDeps {
   notifyTradePageOpened: (version: PoeVersion) => void;
   initHotkeysAndTildeListeners: typeof initHotkeysAndTildeListeners;
   installSearchEnterCommit: typeof installSearchEnterCommit;
+  installNumberInputWheelGuard: typeof installNumberInputWheelGuard;
   whenTradePageReady: (onReady: () => void, options?: WhenTradePageReadyOptions) => () => void;
   reserveSidebarPageLayout: typeof reserveSidebarPageLayout;
   mountSidebarLayout: typeof mountSidebarLayout;
@@ -197,6 +199,7 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   },
   initHotkeysAndTildeListeners,
   installSearchEnterCommit,
+  installNumberInputWheelGuard,
   whenTradePageReady: (onReady, options) => whenTradePageReady(document, onReady, options),
   reserveSidebarPageLayout,
   mountSidebarLayout,
@@ -505,6 +508,9 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       disposables.add(registerPageContextEvents(version, resultPipeline, deps));
       disposables.add(deps.initHotkeysAndTildeListeners(preferences));
       disposables.add(deps.installSearchEnterCommit());
+      disposables.add(
+        deps.installNumberInputWheelGuard(() => preferences.read().preventNumberInputWheel),
+      );
 
       const readyReached = await raceWithDispose(disposables, (onComplete) =>
         deps.whenTradePageReady(onComplete, { isDisposed: () => disposables.isDisposed }),

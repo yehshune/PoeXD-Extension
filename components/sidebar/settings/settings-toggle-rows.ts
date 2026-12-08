@@ -38,6 +38,13 @@ export const SEARCH_TOGGLE_ROWS: readonly SettingsToggleRow[] = Object.freeze([
     keywordsKey: 'popup.module.enableAffixSelector.description',
     guideTarget: 'affix-selector',
   },
+  {
+    id: 'prevent-number-input-wheel',
+    key: 'preventNumberInputWheel',
+    labelKey: 'settings.numberInputWheelGuard.label',
+    detailsKey: 'settings.numberInputWheelGuard.tooltip',
+    keywordsKey: 'settings.numberInputWheelGuard.keywords',
+  },
 ]);
 
 export const RESULT_TOGGLE_ROWS: readonly SettingsToggleRow[] = Object.freeze([

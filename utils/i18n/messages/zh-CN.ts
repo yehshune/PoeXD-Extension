@@ -163,6 +163,11 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.affixSelector.label': '词缀选择器',
   'settings.affixSelector.infoAria': '词缀选择器说明',
   'settings.affixSelector.tooltip': '强化官方词缀下拉菜单的选取与筛选操作体验',
+  'settings.numberInputWheelGuard.label': '滚轮不改变数值栏位',
+  'settings.numberInputWheelGuard.infoAria': '滚轮不改变数值栏位说明',
+  'settings.numberInputWheelGuard.tooltip':
+    '浏览器默认在数值栏位（如词缀 min／max）聚焦时，滚轮会增减数值。开启后滚轮只滚动页面，避免误改数值',
+  'settings.numberInputWheelGuard.keywords': '滚轮 误触 最小 最大 词缀数值 wheel scroll',
 
   'settings.autoTitle.label': '使用物品名称替换网页标题',
   'settings.autoTitle.infoAria': '使用物品名称替换网页标题说明',

@@ -51,6 +51,7 @@ describe('Preferences module interface', () => {
       marketTranslation: false,
       marketTranslationBilingual: true,
       marketTranslationResultBilingual: false,
+      preventNumberInputWheel: false,
       resultModHighlightColor: 'indigo',
       resultModHighlightStyle: 'glow',
       showAffixModTags: true,
