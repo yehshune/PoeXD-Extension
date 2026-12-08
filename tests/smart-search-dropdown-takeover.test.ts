@@ -183,9 +183,11 @@ describe('Smart Search dropdown takeover', () => {
       const page = mountFakeTradePage();
       page.input.focus();
       page.filterGroups('火抗');
-      expect(underline(page, '+#% 火焰抗性', '火抗')).toBe('+#% <u>火</u>焰<u>抗</u>性');
+      expect(underline(page, '+#% 火焰抗性', '火抗')).toBe(
+        '+#% <strong>火</strong>焰<strong>抗</strong>性',
+      );
       expect(underline(page, '<b>火</b> 抗', '火抗')).toBe(
-        '&lt;b&gt;<u>火</u>&lt;/b&gt; <u>抗</u>',
+        '&lt;b&gt;<strong>火</strong>&lt;/b&gt; <strong>抗</strong>',
       );
     });
 
@@ -233,13 +235,13 @@ describe('Smart Search dropdown takeover with the pinyin table (Match Tier 4)', 
     expect(page.filterGroups('yjo284g/au/')).toEqual(['+# 最大生命']);
   });
 
-  it('underlines the characters matched by pinyin', () => {
+  it('marks the characters matched by pinyin', () => {
     receiver.receive(TABLE_JSON);
     const page = mountFakeTradePage();
     page.input.focus();
     page.filterGroups('zdsm');
     const underline = page.ownerCtx.underline as (text: string, search: string) => string;
-    expect(underline('+# 最大生命', 'zdsm')).toBe('+# <u>最大生命</u>');
+    expect(underline('+# 最大生命', 'zdsm')).toBe('+# <strong>最大生命</strong>');
   });
 
   it('keeps Tiers 1–3 working when the table is malformed', () => {

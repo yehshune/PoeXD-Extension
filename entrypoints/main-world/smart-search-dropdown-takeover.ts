@@ -106,12 +106,15 @@ const HTML_ESCAPES: Record<string, string> = {
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char]);
 
-/** 官方 underline 的輸出經 v-html 渲染，所以這裡同樣產生 HTML，並先跳脫選項文字 */
+/**
+ * 官方 underline 的輸出經 v-html 渲染，所以這裡同樣產生 HTML，並先跳脫選項文字。
+ * 命中字沿用官方的 `<strong>` 標記，官方 CSS 的粗體與變色才會一致套用。
+ */
 function renderHighlight(text: string, plan: SmartSearchPlan | null): string {
   let html = '';
   let cursor = 0;
   for (const [start, end] of smartSearchHighlightRanges(plan, text)) {
-    html += `${escapeHtml(text.slice(cursor, start))}<u>${escapeHtml(text.slice(start, end))}</u>`;
+    html += `${escapeHtml(text.slice(cursor, start))}<strong>${escapeHtml(text.slice(start, end))}</strong>`;
     cursor = end;
   }
   return html + escapeHtml(text.slice(cursor));
