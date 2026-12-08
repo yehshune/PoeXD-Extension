@@ -69,12 +69,13 @@ const HELP = `用法：pnpm poe <command> [參數] [--tab N]
   act layout ${LAYOUTS.join('|')}
   act clear                 按官方「清除」
   perf-drag <from> <to> [--steps 40] [--commit] [--profile out.cpuprofile] [--trace]
-                            [--hold ms] [--shot out.png]
+                            [--hold ms] [--shot out.png] [--to-at x,y]
                             以真實滑鼠拖曳 from 到 to 並量測影格（selector 穿透 open shadow DOM）；
                             預設最後按 Escape 取消、不寫入資料，--commit 才放下；
                             --profile 另錄 CPU profile 並列出自身耗時最多的函式；
                             --trace 逐格記錄佔位元素位置（檢查排序動畫）；
-                            --hold 到終點後停留、--shot 停留結束時截圖（放開或取消之前）
+                            --hold 到終點後停留、--shot 停留結束時截圖（放開或取消之前）；
+                            --to-at 終點改為 to 元素左上角加位移（可為負，指到縮排區或間隙）
 
 --tab N：有多個官方搜尋分頁時指定第 N 個（從 0 起，順序同 status）。
 --url <子字串>：改選網址包含該子字串的分頁（例：--url pobb.in），支援 shot／eval／net／reload。`;
@@ -204,6 +205,13 @@ function onOff(value: string | undefined, on: string, off: string): boolean {
   throw new Error(`需要 ${on} 或 ${off}，收到「${value ?? ''}」`);
 }
 
+function parsePoint(value: string | undefined): { x: number; y: number } | undefined {
+  if (value === undefined) return undefined;
+  const [x, y] = value.split(',').map(Number);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error(`需要 x,y，收到「${value}」`);
+  return { x, y };
+}
+
 async function perfDrag(page: Page, args: CliArgs): Promise<void> {
   const [from, to] = args.positionals;
   if (!from || !to) throw new Error('用法：pnpm poe perf-drag <from> <to> [--steps 40] [--commit]');
@@ -217,6 +225,7 @@ async function perfDrag(page: Page, args: CliArgs): Promise<void> {
       tracePlaceholder: Boolean(args.flags.trace),
       holdMs: flagInt(args, 'hold'),
       screenshotPath: flagString(args, 'shot'),
+      toAt: parsePoint(flagString(args, 'to-at')),
     }),
   );
 }

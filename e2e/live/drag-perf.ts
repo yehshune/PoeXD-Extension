@@ -55,6 +55,8 @@ export interface DragPerfOptions {
   readonly holdMs?: number;
   /** 指定時在停留結束、放開或取消之前截圖到此路徑 */
   readonly screenshotPath?: string;
+  /** 終點改為 to 元素左上角加上此位移（px），而非元素中心；用來指到卡片邊緣、間隙或縮排區 */
+  readonly toAt?: { x: number; y: number };
 }
 
 /** 資料夾插入線有變化的影格：pointerY 為當下滑鼠位置，top／bottom 為顯示插入線的資料夾卡片邊界 */
@@ -107,6 +109,8 @@ export interface DragPerfResult {
   readonly placeholderTrace?: PlaceholderFrame[];
   readonly indicatorTrace?: IndicatorFrame[];
   readonly ended: 'canceled' | 'dropped';
+  /** 實際按下與放開的座標（檢查起點、終點是否落在預期位置） */
+  readonly points: { start: { x: number; y: number }; end: { x: number; y: number } };
 }
 
 interface LongFrameScript {
@@ -141,12 +145,30 @@ async function centerOf(page: Page, selector: string, scroll: boolean) {
   if ((await target.count()) === 0) throw new Error(`頁面上找不到「${selector}」`);
   return target.evaluate(async (el, shouldScroll) => {
     if (shouldScroll) {
-      el.scrollIntoView({ block: 'center' });
+      let visible: Element | null = el;
+      while (visible && visible.getBoundingClientRect().width === 0) {
+        visible = visible.parentElement ?? ((visible.getRootNode() as ShadowRoot).host || null);
+      }
+      (visible ?? el).scrollIntoView({ block: 'center' });
       // content-visibility: auto 的卡片要到下一次渲染才排版，位置會再變動；等兩個影格再量
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }
     const rect = el.getBoundingClientRect();
-    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    // 懸停才出現的元素（例如資料夾拖曳把手）尚未顯示時沒有尺寸：改量最近一個有尺寸的祖先，
+    // 先懸停在那裡讓它出現
+    let box: Element | null = el;
+    while (box && box.getBoundingClientRect().width === 0) {
+      box = box.parentElement ?? ((box.getRootNode() as ShadowRoot).host || null);
+    }
+    const hover = (box ?? el).getBoundingClientRect();
+    return {
+      x: rect.x + rect.width / 2,
+      y: rect.y + rect.height / 2,
+      left: rect.x,
+      top: rect.y,
+      hoverX: hover.x + hover.width / 2,
+      hoverY: hover.y + hover.height / 2,
+    };
   }, scroll);
 }
 
@@ -160,10 +182,13 @@ const round = (value: number) => Math.round(value * 10) / 10;
 export async function measureDrag(page: Page, options: DragPerfOptions): Promise<DragPerfResult> {
   // 只捲動起點；終點若捲動會讓起點座標失效
   await centerOf(page, options.from, true);
-  const end = await centerOf(page, options.to, false);
+  const target = await centerOf(page, options.to, false);
+  const end = options.toAt
+    ? { x: target.left + options.toAt.x, y: target.top + options.toAt.y }
+    : target;
   // 懸停會改變列內按鈕排列（例如資料夾把手隨動作列出現而位移）：先移到起點，再以懸停後的位置為準
   const hoverPoint = await centerOf(page, options.from, false);
-  await page.mouse.move(hoverPoint.x, hoverPoint.y);
+  await page.mouse.move(hoverPoint.hoverX, hoverPoint.hoverY);
   await page.waitForTimeout(50);
   const start = await centerOf(page, options.from, false);
 
@@ -433,5 +458,9 @@ export async function measureDrag(page: Page, options: DragPerfOptions): Promise
     placeholderTrace: options.tracePlaceholder ? probe.placeholderTrace : undefined,
     indicatorTrace: options.tracePlaceholder ? probe.indicatorTrace : undefined,
     ended: options.commit ? 'dropped' : 'canceled',
+    points: {
+      start: { x: Math.round(start.x), y: Math.round(start.y) },
+      end: { x: Math.round(end.x), y: Math.round(end.y) },
+    },
   };
 }
