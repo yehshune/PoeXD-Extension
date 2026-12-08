@@ -4,6 +4,19 @@ import { effectScope, nextTick } from 'vue';
 import { useAffixFilter } from '@/components/sidebar/composables/useAffixFilter';
 import { useFilterData } from '@/components/sidebar/composables/useFilterData';
 import type { ModTier } from '@/components/sidebar/types';
+import { createPhoneticIndex, parsePinyinTable } from '@/utils/smart-search-phonetic';
+
+const PINYIN_TABLE = parsePinyinTable({
+  schemaVersion: 1,
+  readings: {
+    最: ['zui'],
+    大: ['da', 'dai'],
+    生: ['sheng'],
+    命: ['ming'],
+    火: ['huo'],
+    焰: ['yan'],
+  },
+})!;
 
 const mod = (key: string, displayKey: string, officialId: string, generation = '1'): ModTier => ({
   affinities: ['normal'],
@@ -42,6 +55,10 @@ describe('affix selector Smart Search', () => {
         currentTypeGroups: () => data.currentTypeGroups.value,
         getCategoryLabel: () => '一般',
         getCategoryPriority: () => 0,
+        loadPinyinTable: async () => ({
+          table: PINYIN_TABLE,
+          index: createPhoneticIndex(PINYIN_TABLE),
+        }),
       });
     });
   });
@@ -55,6 +72,9 @@ describe('affix selector Smart Search', () => {
     filter.searchQuery.value = query;
     await nextTick();
     vi.runAllTimers();
+    await nextTick();
+    // 等拼音對照表載入完成再讀結果
+    await Promise.resolve();
     await nextTick();
     return filter.filteredModTotalCount.value;
   };
@@ -73,5 +93,13 @@ describe('affix selector Smart Search', () => {
     filter.generationFilter.value = 'suffix';
     // 被前綴篩掉的「光焰性能」連續命中，不應把級別鎖在第 1 級而讓後綴清單變空
     expect(await search('焰性')).toBe(1);
+  });
+
+  it('finds mods by pinyin and Zhuyin keys after the other filters', async () => {
+    expect(await search('zdsm')).toBe(1);
+    expect(await search('yjo284g/au/')).toBe(1);
+    filter.generationFilter.value = 'suffix';
+    expect(await search('zdsm')).toBe(0);
+    expect(await search('hy')).toBe(1);
   });
 });

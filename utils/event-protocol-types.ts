@@ -140,7 +140,7 @@ export interface PoeMainToContentEventMap {
 }
 
 /**
- * Content World -> Main World (9 個事件)
+ * Content World -> Main World (10 個事件)
  */
 export interface PoeContentToMainEventMap {
   'poexd-request-known-stats': void;
@@ -152,10 +152,11 @@ export interface PoeContentToMainEventMap {
   'poexd-move-stat-filter': string; // Wire format: serialized JSON of PoeMoveStatFilterPayload
   'poexd-livesearch-console-guard': PoeLiveSearchConsoleGuardPayload;
   'poexd-rpc-request': string; // Wire format: serialized JSON of Cross-World RPC request envelope
+  'poexd-smart-search-pinyin-table': string; // Wire format: serialized JSON of the Smart Search pinyin table
 }
 
 /**
- * 20 個跨世界通訊事件合約（Main World <-> Content World）
+ * 21 個跨世界通訊事件合約（Main World <-> Content World）
  */
 export type PoeCrossWorldEventMap = PoeMainToContentEventMap & PoeContentToMainEventMap;
 
@@ -183,6 +184,7 @@ export interface PoeCrossWorldPayloadMap {
   'poexd-whisper-outcome': WhisperOutcome;
   'poexd-rpc-request': string;
   'poexd-rpc-response': string;
+  'poexd-smart-search-pinyin-table': string;
 }
 
 // -------------------------------------------------------------

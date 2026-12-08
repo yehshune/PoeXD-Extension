@@ -57,7 +57,8 @@ type ExpectedContentToMain =
   | 'poexd-update-stat-category'
   | 'poexd-move-stat-filter'
   | 'poexd-livesearch-console-guard'
-  | 'poexd-rpc-request';
+  | 'poexd-rpc-request'
+  | 'poexd-smart-search-pinyin-table';
 type _ContentToMainExact = Assert<Equal<ContentToMainKeys, ExpectedContentToMain>>;
 
 type ExpectedInternal =

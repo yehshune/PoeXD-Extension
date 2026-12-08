@@ -153,6 +153,8 @@ export default defineConfig({
             'json/poe2/locales/*/result-labels.json',
             // 市集漢化（ADR-0012）：只有 zh-TW、zh-CN
             'json/locales/*/trade-ui.json',
+            // Smart Search 第 4 級拼音／注音對照表（ADR-0024）
+            'json/locales/pinyin.json',
             // 書籤資料夾圖示（職業／昇華、通貨裝備、輿圖機制、模式標誌）
             'json/folder-icons/index.json',
             'json/folder-icons/*.webp',

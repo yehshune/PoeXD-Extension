@@ -1,3 +1,5 @@
+import { findPhoneticRun, phoneticKeysOf, type PhoneticIndex } from './smart-search-phonetic';
+
 /**
  * Smart Search（智慧搜尋，ADR-0024）：決定可搜尋下拉要顯示哪些選項。
  * `~` 開頭沿用官方語意；其餘查詢依 Match Tier 由嚴到寬逐級嘗試，
@@ -5,12 +7,19 @@
  */
 
 /** Match Tier 由嚴到寬；`~` 開頭的查詢不屬於任何級別，沿用官方規則 */
-export type MatchTier = 'contiguous' | 'words' | 'characters';
+export type MatchTier = 'contiguous' | 'words' | 'characters' | 'phonetic';
 
 /** 一次查詢在整份清單上決定好的比對方式；每個選項只要包含全部 `terms` 就命中 */
 export interface SmartSearchPlan {
   readonly tier: MatchTier | 'official';
   readonly terms: readonly string[];
+  /** 只有第 4 級（拼音／注音）帶著對照表索引 */
+  readonly phonetic?: PhoneticIndex;
+}
+
+export interface SmartSearchOptions {
+  /** 拼音對照表索引；沒有時略過第 4 級 */
+  readonly phonetic?: PhoneticIndex | null;
 }
 
 const LOOSENING_TIERS = ['contiguous', 'words', 'characters'] as const;
@@ -29,19 +38,32 @@ function termsFor(query: string, tier: (typeof LOOSENING_TIERS)[number]): string
   return query.match(CHARACTER_TOKEN) ?? [];
 }
 
-export function matchesSmartSearchPlan(plan: SmartSearchPlan, label: SmartSearchLabel): boolean {
-  const texts = (typeof label === 'string' ? [label] : label).map(normalize);
+const textsOf = (label: SmartSearchLabel): readonly string[] =>
+  typeof label === 'string' ? [label] : label;
+
+/** `texts` 已轉成小寫；比對整份清單時只轉一次 */
+function matchesNormalizedTexts(plan: SmartSearchPlan, texts: readonly string[]): boolean {
+  const { phonetic } = plan;
+  if (phonetic) {
+    return texts.some((text) => findPhoneticRun(phonetic, plan.terms[0], text) !== null);
+  }
   // 每個詞各自在任一段文字中出現即可（詞綴可混打中文顯示文字與英文 key）
   return plan.terms.every((term) => texts.some((text) => text.includes(term)));
 }
 
+export function matchesSmartSearchPlan(plan: SmartSearchPlan, label: SmartSearchLabel): boolean {
+  return matchesNormalizedTexts(plan, textsOf(label).map(normalize));
+}
+
 /**
  * 依整份清單決定這次查詢採用的級別；空查詢回傳 null（全部顯示）。
+ * 第 1–3 級都沒命中、查詢全為 ASCII 且有對照表時，才嘗試第 4 級（拼音／注音按鍵）。
  * 沒有任何級別命中時回傳最寬的級別，結果自然是空清單。
  */
-export function planSmartSearch(
+function planForNormalizedTexts(
   query: string,
-  labels: Iterable<SmartSearchLabel>,
+  normalizedLabels: readonly (readonly string[])[],
+  options: SmartSearchOptions,
 ): SmartSearchPlan | null {
   const q = normalize(query).trim();
   if (!q) return null;
@@ -55,23 +77,44 @@ export function planSmartSearch(
         .map((term) => term.trim()),
     };
   }
-  const labelList = Array.from(labels);
+  const anyMatches = (candidate: SmartSearchPlan) =>
+    normalizedLabels.some((texts) => matchesNormalizedTexts(candidate, texts));
   let plan: SmartSearchPlan = { tier: 'contiguous', terms: [q] };
   for (const tier of LOOSENING_TIERS) {
     plan = { tier, terms: termsFor(q, tier) };
-    if (labelList.some((label) => matchesSmartSearchPlan(plan, label))) return plan;
+    if (anyMatches(plan)) return plan;
+  }
+  const keys = options.phonetic ? phoneticKeysOf(q) : null;
+  if (options.phonetic && keys) {
+    const phoneticPlan: SmartSearchPlan = {
+      tier: 'phonetic',
+      terms: [keys],
+      phonetic: options.phonetic,
+    };
+    if (anyMatches(phoneticPlan)) return phoneticPlan;
   }
   return plan;
+}
+
+export function planSmartSearch(
+  query: string,
+  labels: Iterable<SmartSearchLabel>,
+  options: SmartSearchOptions = {},
+): SmartSearchPlan | null {
+  const normalizedLabels = Array.from(labels, (label) => textsOf(label).map(normalize));
+  return planForNormalizedTexts(query, normalizedLabels, options);
 }
 
 export function filterBySmartSearch<T>(
   query: string,
   items: readonly T[],
   getLabel: (item: T) => SmartSearchLabel,
+  options: SmartSearchOptions = {},
 ): T[] {
-  const plan = planSmartSearch(query, items.map(getLabel));
+  const normalizedLabels = items.map((item) => textsOf(getLabel(item)).map(normalize));
+  const plan = planForNormalizedTexts(query, normalizedLabels, options);
   if (!plan) return [...items];
-  return items.filter((item) => matchesSmartSearchPlan(plan, getLabel(item)));
+  return items.filter((_, index) => matchesNormalizedTexts(plan, normalizedLabels[index]));
 }
 
 export type HighlightRange = readonly [start: number, end: number];
@@ -85,6 +128,10 @@ export function smartSearchHighlightRanges(
   text: string,
 ): HighlightRange[] {
   if (!plan) return [];
+  if (plan.phonetic) {
+    const run = findPhoneticRun(plan.phonetic, plan.terms[0], text);
+    return run ? [run] : [];
+  }
   const normalized = normalize(text);
   const found: Array<[number, number]> = [];
   for (const term of plan.terms) {

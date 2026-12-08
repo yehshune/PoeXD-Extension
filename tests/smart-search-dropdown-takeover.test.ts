@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installSmartSearchDropdownTakeover } from '@/entrypoints/main-world/smart-search-dropdown-takeover';
+import {
+  createPinyinTableReceiver,
+  installSmartSearchDropdownTakeover,
+} from '@/entrypoints/main-world/smart-search-dropdown-takeover';
 import {
   SMART_SEARCH_ENABLED_ATTRIBUTE,
   SMART_SEARCH_TAKEOVER_ATTRIBUTE,
@@ -196,5 +199,57 @@ describe('Smart Search dropdown takeover', () => {
       dispose = () => undefined;
       expect(page.ownerCtx.underline).toBe(officialUnderline);
     });
+  });
+});
+
+describe('Smart Search dropdown takeover with the pinyin table (Match Tier 4)', () => {
+  const TABLE_JSON = JSON.stringify({
+    schemaVersion: 1,
+    readings: { 最: ['zui'], 大: ['da', 'dai'], 生: ['sheng'], 命: ['ming'] },
+  });
+  let dispose: () => void;
+  let receiver: ReturnType<typeof createPinyinTableReceiver>;
+
+  beforeEach(() => {
+    setEnabled(true);
+    receiver = createPinyinTableReceiver();
+    dispose = installSmartSearchDropdownTakeover(document, { getPhonetic: receiver.current });
+  });
+
+  afterEach(() => {
+    dispose();
+    setEnabled(false);
+    document.body.innerHTML = '';
+  });
+
+  it('skips pinyin until the table arrives, then uses it on the next keystroke', () => {
+    const page = mountFakeTradePage();
+    page.input.focus();
+    expect(page.filterGroups('zdsm')).toEqual([]);
+
+    receiver.receive(TABLE_JSON);
+
+    expect(page.filterGroups('zdsm')).toEqual(['+# 最大生命']);
+    expect(page.filterGroups('yjo284g/au/')).toEqual(['+# 最大生命']);
+  });
+
+  it('underlines the characters matched by pinyin', () => {
+    receiver.receive(TABLE_JSON);
+    const page = mountFakeTradePage();
+    page.input.focus();
+    page.filterGroups('zdsm');
+    const underline = page.ownerCtx.underline as (text: string, search: string) => string;
+    expect(underline('+# 最大生命', 'zdsm')).toBe('+# <u>最大生命</u>');
+  });
+
+  it('keeps Tiers 1–3 working when the table is malformed', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    receiver.receive('{"schemaVersion":99}');
+    const page = mountFakeTradePage();
+    page.input.focus();
+    expect(page.filterGroups('zdsm')).toEqual([]);
+    expect(page.filterGroups('火抗')).toEqual(['+#% 火焰抗性']);
+    expect(error).toHaveBeenCalled();
+    error.mockRestore();
   });
 });

@@ -23,7 +23,7 @@ import {
 import { initHotkeysAndTildeListeners } from './hotkeys';
 import { installSearchEnterCommit } from './search-enter-commit';
 import { installNumberInputWheelGuard } from './number-input-wheel-guard';
-import { setSmartSearchEnabled } from '@/utils/smart-search-dom';
+import { syncSmartSearchEnabled } from './smart-search-sync';
 import { connectSearchObservationSession } from './search-observation-session';
 import { mountSidebarLayout, reserveSidebarPageLayout } from './sidebar-layout';
 import {
@@ -203,7 +203,7 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   initHotkeysAndTildeListeners,
   installSearchEnterCommit,
   installNumberInputWheelGuard,
-  syncSmartSearchEnabled: (enabled) => setSmartSearchEnabled(document, enabled),
+  syncSmartSearchEnabled,
   whenTradePageReady: (onReady, options) => whenTradePageReady(document, onReady, options),
   reserveSidebarPageLayout,
   mountSidebarLayout,

@@ -5,6 +5,11 @@ import {
   type SmartSearchPlan,
 } from '@/utils/smart-search';
 import { isSmartSearchEnabled, SMART_SEARCH_TAKEOVER_ATTRIBUTE } from '@/utils/smart-search-dom';
+import {
+  createPhoneticIndex,
+  parsePinyinTable,
+  type PhoneticIndex,
+} from '@/utils/smart-search-phonetic';
 import { getVue3RootComponent } from './poe-runtime-reader';
 
 /**
@@ -117,6 +122,7 @@ function takeOverUnderline(
   doc: Document,
   owner: ComponentLike | null | undefined,
   lastPlan: () => LastPlan | null,
+  getPhonetic: PhoneticSource,
 ): Takeover | null {
   const ctx = owner?.ctx;
   const original = ctx?.underline;
@@ -131,7 +137,9 @@ function takeOverUnderline(
       const normalized = String(search).toLowerCase().trim();
       const last = lastPlan();
       const plan =
-        last && last.search === normalized ? last.plan : planSmartSearch(normalized, [text]);
+        last && last.search === normalized
+          ? last.plan
+          : planSmartSearch(normalized, [text], { phonetic: getPhonetic() });
       return renderHighlight(String(text), plan);
     } catch (error) {
       console.error('[PoeXD] Smart Search 標示失敗，改用官方標示:', error);
@@ -151,14 +159,30 @@ function takeOverUnderline(
 const OFFICIAL_FILTER_OPTIONS_ARITY = 4;
 
 /** 同一次查詢在整份清單上只決定一次級別，各分組共用（ADR-0024 決策 2） */
-function createWholeDropdownPlanner(rememberPlan: (lastPlan: LastPlan) => void) {
-  let memo: { search: string; options: unknown; plan: SmartSearchPlan | null } | null = null;
+function createWholeDropdownPlanner(
+  rememberPlan: (lastPlan: LastPlan) => void,
+  getPhonetic: PhoneticSource,
+) {
+  let memo: {
+    search: string;
+    options: unknown;
+    phonetic: PhoneticIndex | null;
+    plan: SmartSearchPlan | null;
+  } | null = null;
   return (proxy: MultiselectProxy, search: string, getLabel: (option: unknown) => string) => {
-    if (!memo || memo.search !== search || memo.options !== proxy.options) {
+    const phonetic = getPhonetic();
+    // 對照表晚到時重新決定級別，已接管的下拉下一次按鍵就能用拼音／注音
+    if (
+      !memo ||
+      memo.search !== search ||
+      memo.options !== proxy.options ||
+      memo.phonetic !== phonetic
+    ) {
       memo = {
         search,
         options: proxy.options,
-        plan: planSmartSearch(search, allOptions(proxy).map(getLabel)),
+        phonetic,
+        plan: planSmartSearch(search, allOptions(proxy).map(getLabel), { phonetic }),
       };
     }
     rememberPlan({ search, plan: memo.plan });
@@ -170,6 +194,7 @@ function takeOverMultiselect(
   doc: Document,
   component: ComponentLike,
   rememberPlan: (lastPlan: LastPlan) => void,
+  getPhonetic: PhoneticSource,
 ): Takeover | null {
   const ctx = component.ctx;
   const original = ctx?.filterOptions;
@@ -177,7 +202,7 @@ function takeOverMultiselect(
     return null;
   }
   const officialFilterOptions = original as FilterOptions;
-  const planFor = createWholeDropdownPlanner(rememberPlan);
+  const planFor = createWholeDropdownPlanner(rememberPlan, getPhonetic);
 
   // 結果維持官方傳入的順序，只換掉比對規則
   const smartFilterOptions: FilterOptions = function (options, search, label, customLabel) {
@@ -208,7 +233,41 @@ function takeOverMultiselect(
   };
 }
 
-export function installSmartSearchDropdownTakeover(doc: Document = document): () => void {
+/** 主世界目前可用的拼音對照表索引；還沒收到時為 null（略過第 4 級） */
+type PhoneticSource = () => PhoneticIndex | null;
+
+/**
+ * 接收內容腳本送來的拼音對照表（JSON 字串）。內容腳本在每次 `poexd-history-changed` 都會重送，
+ * 相同內容不重建索引；格式不符時保留先前的索引。
+ */
+export function createPinyinTableReceiver() {
+  let lastJson: string | null = null;
+  let index: PhoneticIndex | null = null;
+  return {
+    receive(json: unknown) {
+      if (typeof json !== 'string' || json === lastJson) return;
+      // 先記下這份內容：格式不符時，之後每次換頁重送同一份也只記錄一次錯誤
+      lastJson = json;
+      try {
+        const table = parsePinyinTable(JSON.parse(json));
+        if (!table) throw new Error('格式或版本不符');
+        index = createPhoneticIndex(table);
+      } catch (error) {
+        console.error('[PoeXD] Smart Search 拼音對照表無法使用:', error);
+      }
+    },
+    current: (): PhoneticIndex | null => index,
+  };
+}
+
+export interface SmartSearchTakeoverOptions {
+  readonly getPhonetic?: PhoneticSource;
+}
+
+export function installSmartSearchDropdownTakeover(
+  doc: Document = document,
+  { getPhonetic = () => null }: SmartSearchTakeoverOptions = {},
+): () => void {
   const takeovers = new Map<Element, Takeover>();
   const underlineTakeovers = new Map<object, Takeover>();
   let lastPlan: LastPlan | null = null;
@@ -224,12 +283,19 @@ export function installSmartSearchDropdownTakeover(doc: Document = document): ()
     if (!multiselectEl || takeovers.has(multiselectEl)) return;
     const root = getVue3RootComponent(doc.querySelector('#trade'));
     const component = root ? findComponentByElement(root, multiselectEl) : null;
-    const takeover = component ? takeOverMultiselect(doc, component, rememberPlan) : null;
+    const takeover = component
+      ? takeOverMultiselect(doc, component, rememberPlan, getPhonetic)
+      : null;
     if (!takeover) return;
     takeovers.set(multiselectEl, takeover);
     const ownerCtx = component?.parent?.ctx;
     if (ownerCtx && !underlineTakeovers.has(ownerCtx)) {
-      const underlineTakeover = takeOverUnderline(doc, component?.parent, () => lastPlan);
+      const underlineTakeover = takeOverUnderline(
+        doc,
+        component?.parent,
+        () => lastPlan,
+        getPhonetic,
+      );
       if (underlineTakeover) underlineTakeovers.set(ownerCtx, underlineTakeover);
     }
   };

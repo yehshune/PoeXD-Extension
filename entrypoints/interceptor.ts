@@ -12,7 +12,10 @@ import { initOfficialLiveSearchAdapter } from './main-world/official-livesearch-
 import { initOfficialSimilarSearchAdapter } from './main-world/official-similar-search-adapter';
 import { initPoeRuntimeMutation } from './main-world/poe-runtime-mutation';
 import { initPoeRuntimeReader } from './main-world/poe-runtime-reader';
-import { installSmartSearchDropdownTakeover } from './main-world/smart-search-dropdown-takeover';
+import {
+  createPinyinTableReceiver,
+  installSmartSearchDropdownTakeover,
+} from './main-world/smart-search-dropdown-takeover';
 import { initTradeRequestIdle } from './main-world/trade-request-idle';
 
 export function runInterceptorBootstrap(options?: {
@@ -51,7 +54,11 @@ export function runInterceptorBootstrap(options?: {
   initOfficialLiveSearchAdapter(bridge);
   initOfficialSimilarSearchAdapter(bridge);
   initDomTagger(bridge);
-  if (doc) installSmartSearchDropdownTakeover(doc);
+  if (doc) {
+    const pinyinTable = createPinyinTableReceiver();
+    bridge.addListener('poexd-smart-search-pinyin-table', pinyinTable.receive);
+    installSmartSearchDropdownTakeover(doc, { getPhonetic: pinyinTable.current });
+  }
 
   return bridge;
 }

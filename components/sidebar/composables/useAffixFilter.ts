@@ -18,6 +18,11 @@ import {
 } from '@/utils/mod-tag-catalog';
 import { orderModsByMutexCluster } from '@/utils/mod-mutex';
 import { filterBySmartSearch } from '@/utils/smart-search';
+import type { PhoneticIndex } from '@/utils/smart-search-phonetic';
+import {
+  loadSmartSearchPinyinTable,
+  type LoadedPinyinTable,
+} from '@/utils/smart-search-pinyin-loader';
 import { useDebouncedRef } from './useDebouncedSearch';
 
 export type GenerationFilter = 'all' | 'prefix' | 'suffix';
@@ -31,6 +36,8 @@ export interface UseAffixFilterOptions {
   selectedType?: MaybeRefOrGetter<string>;
   getCategoryLabel: (affinity: string) => string;
   getCategoryPriority: (affinity: string) => number;
+  /** 載入 Smart Search 拼音對照表（第 4 級）；預設與官方下拉共用同一份 */
+  loadPinyinTable?: () => Promise<LoadedPinyinTable | null>;
 }
 
 /**
@@ -57,9 +64,19 @@ export function useAffixFilter({
   selectedType,
   getCategoryLabel,
   getCategoryPriority,
+  loadPinyinTable = loadSmartSearchPinyinTable,
 }: UseAffixFilterOptions) {
   const searchQuery = shallowRef('');
   const debouncedSearchQuery = useDebouncedRef(searchQuery);
+  // 第一次輸入關鍵字時才載入拼音對照表；載入前第 4 級略過
+  const phonetic = shallowRef<PhoneticIndex | null>(null);
+  const stopPinyinWatch = watch(debouncedSearchQuery, (query) => {
+    if (!query.trim()) return;
+    stopPinyinWatch();
+    void loadPinyinTable().then((loaded) => {
+      if (loaded) phonetic.value = loaded.index;
+    });
+  });
   const clearSearchQuery = () => {
     searchQuery.value = '';
   };
@@ -150,8 +167,11 @@ export function useAffixFilter({
       const includeEnglishKey =
         displayLocale === 'zh-TW' || displayLocale === 'zh-CN' || displayLocale === 'en';
       // 與官方下拉共用 Smart Search（ADR-0024），級別依其他條件篩完後仍可見的詞綴決定
-      filtered = filterBySmartSearch(debouncedSearchQuery.value, filtered, (m) =>
-        searchableTexts(m, includeEnglishKey),
+      filtered = filterBySmartSearch(
+        debouncedSearchQuery.value,
+        filtered,
+        (m) => searchableTexts(m, includeEnglishKey),
+        { phonetic: phonetic.value },
       );
     }
 
