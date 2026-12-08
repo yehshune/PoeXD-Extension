@@ -71,7 +71,7 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
           indentSteps: 0,
           shouldAutoExpand: false,
           destinationParentId: null,
-          levelStops: { depths: [0, 1], selected: 0, slotDepth: 0 },
+          levelStops: null,
         });
 
         const insidePlan = session.plan({
@@ -370,7 +370,7 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
         indentSteps: 0,
         shouldAutoExpand: false,
         destinationParentId: 'root-1',
-        levelStops: { depths: [0, 1], selected: 1, slotDepth: 1 },
+        levelStops: null,
       });
     });
 
@@ -583,7 +583,7 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
         indentSteps: -1,
         shouldAutoExpand: false,
         destinationParentId: 'r1',
-        levelStops: { depths: [0, 1, 2], selected: 1, slotDepth: 2 },
+        levelStops: { depths: [0, 1, 2], selected: 1, slotDepth: 2, zoneWidth: 20 },
       });
       expect(plan({ x: 5, y: 138 })).toMatchObject({
         dropIntent: { targetFolderId: 'r1', position: 'after' },
@@ -601,11 +601,56 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
         targetFolderId: 'c1',
         position: 'after',
       });
-      // 指標在上層卡片的縮排右側：維持原本的「下一張卡片之前」
+      // 交界處完全由水平位置決定：指標在右側就是最內層，不論在間隙上半部或下半部
       expect(plan({ x: 100, y: 142 })?.dropIntent).toEqual({
-        targetFolderId: 'r2',
-        position: 'before',
+        targetFolderId: 's1',
+        position: 'after',
       });
+      expect(plan({ x: 100, y: 147 }, 'r2')?.dropIntent).toEqual({
+        targetFolderId: 's1',
+        position: 'after',
+      });
+    });
+
+    it('moves monotonically outward as the pointer moves left across the junction', () => {
+      for (const y of [138, 142]) {
+        const depths = [200, 100, 45, 30, 15, 5].map((x) => {
+          const target = plan({ x, y })?.dropIntent.targetFolderId;
+          return { r1: 0, c1: 1, s1: 2 }[target as 'r1' | 'c1' | 's1'];
+        });
+        expect(depths).toEqual([2, 2, 2, 1, 0, 0]);
+      }
+    });
+
+    it('keeps deep junctions within half of the list so the right half always means innermost', () => {
+      // 第 0–8 層的鏈之後接根層：9 個可選層級
+      const chain: BookmarkGroup[] = Array.from({ length: 9 }, (_, depth) => ({
+        id: `d${depth}`,
+        name: `D${depth}`,
+        order: 0,
+        parentId: depth === 0 ? undefined : `d${depth - 1}`,
+      }));
+      chain.push({ id: 'tail', name: 'Tail', order: 1 }, { id: 'moving', name: 'M', order: 2 });
+      const chainCards = chain
+        .filter((f) => f.id !== 'moving')
+        .map((f, index) =>
+          makeCard(f.id, f.id === 'tail' ? 0 : index, index * 48, 40, {
+            left: f.id === 'tail' ? 0 : index * 8,
+          }),
+        );
+      const planChain = (x: number) =>
+        createFolderDropSession(chain, 'moving').plan({
+          pointer: { x, y: 8 * 48 + 42 },
+          hitFolderId: null,
+          cards: chainCards,
+          collapsedFolderIds: new Set(),
+          indentStep: 8,
+        });
+
+      // 清單寬 260：整段最多 130px，指標在中間（130）就是最內層
+      expect(planChain(130)?.dropIntent).toEqual({ targetFolderId: 'd8', position: 'after' });
+      expect(planChain(5)?.dropIntent).toEqual({ targetFolderId: 'd0', position: 'after' });
+      expect(planChain(130)?.levelStops?.depths).toHaveLength(9);
     });
 
     it('resolves the bottom edge of a nested card when the pointer is left of it', () => {
@@ -665,12 +710,12 @@ describe('Bookmark Folder Drop Planner (Per-Drag Session)', () => {
       });
     });
 
-    it('offers the same level stops from the lower half of the gap, relative to the lower card', () => {
-      expect(plan({ x: 100, y: 142 })).toMatchObject({
-        dropIntent: { targetFolderId: 'r2', position: 'before' },
-        slotFolderId: 'r2',
-        indentSteps: 0,
-        levelStops: { depths: [0, 1, 2], selected: 0, slotDepth: 0 },
+    it('offers level stops from the shallower card side of the junction too', () => {
+      expect(plan({ x: 5, y: 147 }, 'r2')).toMatchObject({
+        dropIntent: { targetFolderId: 'r1', position: 'after' },
+        slotFolderId: 's1',
+        indentSteps: -2,
+        levelStops: { depths: [0, 1, 2], selected: 0, slotDepth: 2, zoneWidth: 20 },
         destinationParentId: null,
       });
     });

@@ -58,15 +58,17 @@ export interface LevelStops {
   selected: number;
   /** 插入線所在卡片的層級，用來把層級換算成相對該卡片的位置 */
   slotDepth: number;
+  /** 每個可選層級的水平感應區寬度（px），從根層左緣起依序排列 */
+  zoneWidth: number;
 }
 
 /**
- * 交界處每個層級的水平感應區寬度。實際縮排可能只有幾 px（依介面縮放與密度），
- * 感應區太窄難以對準，所以至少給這個寬度；插入線仍畫在真實的縮排位置。
+ * 交界處每個層級的水平感應區寬度上限的基準。實際縮排可能只有幾 px（依介面縮放與密度），
+ * 感應區太窄難以對準，所以至少給這個寬度（層級很多時再依清單寬度壓縮）；插入線仍畫在真實的縮排位置。
  */
 const MIN_LEVEL_ZONE_PX = 20;
 
-export function resolveLevelZoneWidth(indentStep: number): number {
+function resolveLevelZoneWidth(indentStep: number): number {
   return Math.max(indentStep, MIN_LEVEL_ZONE_PX);
 }
 
@@ -182,54 +184,71 @@ function classifyVerticalZone(
   return 'inside';
 }
 
-/**
- * 多層交界：深層卡片 P 之後緊接較淺的卡片 N（或清單結尾）時，P 與 N 之間可以放在
- * N 的層級到 P 的層級之間任一層。指標往左移時，依指標所在的層級感應區（從根層左緣起每層一格）決定層級，
- * 回傳 P 在該層的祖先（放在它整個子樹之後，插入線就畫在交界處）。不在交界或指標未進縮排區時回傳 null。
- */
-function resolveJunctionTarget(
-  visibleFolders: readonly VisibleFolderItem[],
-  targetIndex: number,
-  dropPosition: FolderDropPosition,
-  pointerX: number,
-  referenceCard: FolderCardGeometry,
-  indentStep: number,
-): VisibleFolderItem | null {
-  if (dropPosition === 'inside') return null;
-  const upperIndex = dropPosition === 'after' ? targetIndex : targetIndex - 1;
-  const upper = visibleFolders[upperIndex];
-  if (!upper || upper.depth === 0) return null;
-  const lower = visibleFolders[upperIndex + 1];
-  const minDepth = lower?.depth ?? 0;
-  if (minDepth >= upper.depth) return null;
-
-  const rootLeft = referenceCard.rect.left - referenceCard.depth * indentStep;
-  const pointerDepth = Math.floor((pointerX - rootLeft) / resolveLevelZoneWidth(indentStep));
-  if (pointerDepth >= upper.depth) return null;
-
-  const depth = Math.max(minDepth, pointerDepth);
-  // 扁平化可見樹是前序排列：往前找到的第一個該層項目就是 upper 在該層的祖先
-  for (let i = upperIndex; i >= 0; i--) {
-    if (visibleFolders[i].depth === depth) return visibleFolders[i];
-  }
-  return null;
+interface Junction {
+  /** 插入線正上方的可見資料夾（較深的那一側） */
+  upperIndex: number;
+  /** 交界可選的層級（由淺到深） */
+  depths: number[];
+  /** 根層卡片左緣，層級感應區的起點 */
+  rootLeft: number;
+  zoneWidth: number;
 }
 
-/** 插入線上下兩張卡片層級不同時，列出交界可選的層級 */
-function resolveLevelStops(
+/**
+ * 多層交界：深層卡片 P 之後緊接較淺的卡片 N（或清單結尾）時，P 與 N 之間可以放在 N 的層級到 P 的層級
+ * 之間任一層。在交界處完全由指標水平位置決定層級：從根層左緣起每個可選層級一格，越往右越內層，
+ * 最後一格（最內層）延伸到右側；整段最多佔清單寬度的一半，層級再深，指標在右半邊也一定是最內層。
+ */
+function resolveJunction(
   visibleFolders: readonly VisibleFolderItem[],
-  slotIndex: number,
-  lineBelowSlot: boolean,
-  selected: number,
-): LevelStops | null {
-  const upperIndex = lineBelowSlot ? slotIndex : slotIndex - 1;
+  upperIndex: number,
+  referenceCard: FolderCardGeometry,
+  indentStep: number,
+): Junction | null {
   const upper = visibleFolders[upperIndex];
   if (!upper) return null;
   const minDepth = visibleFolders[upperIndex + 1]?.depth ?? 0;
   if (minDepth >= upper.depth) return null;
+
   const depths: number[] = [];
   for (let depth = minDepth; depth <= upper.depth; depth++) depths.push(depth);
-  return { depths, selected, slotDepth: visibleFolders[slotIndex].depth };
+  const rootLeft = referenceCard.rect.left - referenceCard.depth * indentStep;
+  const spanLimit = Math.max(0, referenceCard.rect.right - rootLeft) / 2;
+  const zoneWidth = Math.min(resolveLevelZoneWidth(indentStep), spanLimit / depths.length);
+  return { upperIndex, depths, rootLeft, zoneWidth };
+}
+
+function pickJunctionDepth(junction: Junction, pointerX: number): number {
+  const { depths, rootLeft, zoneWidth } = junction;
+  if (!(zoneWidth > 0)) return depths[depths.length - 1];
+  const index = Math.floor((pointerX - rootLeft) / zoneWidth);
+  return depths[Math.min(Math.max(index, 0), depths.length - 1)];
+}
+
+/** 前序排列的可見樹中，從 index 往前第一個該層項目就是它在該層的祖先（或它自己） */
+function findAncestorAtDepth(
+  visibleFolders: readonly VisibleFolderItem[],
+  index: number,
+  depth: number,
+): number {
+  for (let i = index; i >= 0; i--) {
+    if (visibleFolders[i].depth === depth) return i;
+  }
+  return -1;
+}
+
+/** 「放在 target 之後」實際接在它整個可見子樹之後：回傳子樹最後一個可見項目 */
+function lastVisibleDescendantIndex(
+  visibleFolders: readonly VisibleFolderItem[],
+  index: number,
+): number {
+  const depth = visibleFolders[index].depth;
+  let last = index;
+  for (let i = index + 1; i < visibleFolders.length; i++) {
+    if (visibleFolders[i].depth <= depth) break;
+    last = i;
+  }
+  return last;
 }
 
 /**
@@ -322,22 +341,31 @@ export function createFolderDropSession(
       dropPosition = 'before';
     }
 
-    let targetItem = visibleFolders[targetIndex];
-    if (!forcedTargetFolderId && input.indentStep && input.indentStep > 0) {
-      const junctionItem = resolveJunctionTarget(
+    const junction =
+      dropPosition !== 'inside' && input.indentStep && input.indentStep > 0
+        ? resolveJunction(
+            visibleFolders,
+            dropPosition === 'after'
+              ? lastVisibleDescendantIndex(visibleFolders, targetIndex)
+              : targetIndex - 1,
+            targetCard,
+            input.indentStep,
+          )
+        : null;
+    // 指標往下拉離最後一張卡片時（forcedTargetFolderId）已明確指定根層最後，不再依水平位置改層級
+    if (junction && !forcedTargetFolderId) {
+      const ancestorIndex = findAncestorAtDepth(
         visibleFolders,
-        targetIndex,
-        dropPosition,
-        input.pointer.x,
-        targetCard,
-        input.indentStep,
+        junction.upperIndex,
+        pickJunctionDepth(junction, input.pointer.x),
       );
-      if (junctionItem) {
-        targetItem = junctionItem;
-        targetIndex = visibleFolders.indexOf(junctionItem);
+      if (ancestorIndex !== -1) {
+        targetIndex = ancestorIndex;
         dropPosition = 'after';
       }
     }
+
+    const targetItem = visibleFolders[targetIndex];
 
     const dropIntent: FolderDropIntent = {
       targetFolderId: targetItem.id,
@@ -348,13 +376,10 @@ export function createFolderDropSession(
     const validation = resolveFolderDropPlacement(folders, draggedFolderId, dropIntent);
     if (!validation.ok) return null;
 
-    let slotIndex = targetIndex;
-    if (dropPosition === 'after') {
-      for (let i = targetIndex + 1; i < visibleFolders.length; i++) {
-        if (visibleFolders[i].depth <= targetItem.depth) break;
-        slotIndex = i;
-      }
-    }
+    const slotIndex =
+      dropPosition === 'after'
+        ? lastVisibleDescendantIndex(visibleFolders, targetIndex)
+        : targetIndex;
     const slotItem = visibleFolders[slotIndex];
     const slotFolderId = slotItem.id;
     const indentSteps = dropPosition === 'after' ? projectedDepth - slotItem.depth : 0;
@@ -369,10 +394,14 @@ export function createFolderDropSession(
       indentSteps,
       shouldAutoExpand,
       destinationParentId: validation.targetParentId ?? null,
-      levelStops:
-        dropPosition === 'inside'
-          ? null
-          : resolveLevelStops(visibleFolders, slotIndex, dropPosition === 'after', projectedDepth),
+      levelStops: junction
+        ? {
+            depths: junction.depths,
+            selected: projectedDepth,
+            slotDepth: slotItem.depth,
+            zoneWidth: junction.zoneWidth,
+          }
+        : null,
     };
   };
 

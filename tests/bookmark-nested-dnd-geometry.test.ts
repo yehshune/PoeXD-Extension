@@ -137,13 +137,17 @@ describe('Bookmark Nested DnD: insertion slot geometry & trash deletion', () => 
     expect(cA2.folderEl.style.getPropertyValue('--drop-indicator-indent')).toBe('0px');
     expect(cA2.folderEl.style.getPropertyValue('--drop-indicator-offset-y')).toBe('-4px');
 
-    // 3b. before pB (clientY = 146 -> top edge of pB)
+    // 3b. pB 上緣（clientY = 146）是 cA2（第 1 層）與 pB（第 0 層）的交界：層級由水平位置決定。
+    //     指標在右側 → 最內層（cA2 之後）；移到最左一格 → 根層（p-a 之後，插入線同處、負縮排一層）
     hitElement = pB.folderEl;
     moveDnd(sortables.manager, { x: 100, y: 146 });
-    expect(cA2.folderEl.classList.contains('drop-indicator-after')).toBe(false);
-    expect(pB.folderEl.classList.contains('drop-indicator-before')).toBe(true);
-    expect(pB.folderEl.style.getPropertyValue('--drop-indicator-offset-y')).toBe('-4px');
-    expect(pB.folderEl.style.getPropertyValue('--drop-indicator-indent')).toBe('0px');
+    expect(pB.folderEl.classList.contains('drop-indicator-before')).toBe(false);
+    expect(cA2.folderEl.classList.contains('drop-indicator-after')).toBe(true);
+    expect(cA2.folderEl.style.getPropertyValue('--drop-indicator-indent')).toBe('0px');
+    moveDnd(sortables.manager, { x: 5, y: 146 });
+    expect(cA2.folderEl.classList.contains('drop-indicator-after')).toBe(true);
+    expect(cA2.folderEl.style.getPropertyValue('--drop-indicator-indent')).toBe('-20px');
+    expect(cA2.folderEl.style.getPropertyValue('--drop-indicator-offset-y')).toBe('-4px');
 
     // 4. Test: Before first folder outward half-gap placement
     hitElement = pA.folderEl;

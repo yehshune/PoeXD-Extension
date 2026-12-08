@@ -84,7 +84,39 @@ describe('Bookmark Nested DnD: indentation, subtree footprint & drop affordance'
     container.remove();
   });
 
-  it('25. resolveTreeIndentationWidth resolves full nesting step (lg + md) from runtime tokens when only root folders exist', () => {
+  it('24b. resolveTreeIndentationWidth ignores the floating dragged chip that paints beside the pointer', () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const make = (id: string, depth: number, left: number, dragging = false) => {
+      const el = document.createElement('div');
+      el.className = 'group-container';
+      el.setAttribute('data-group-id', id);
+      el.setAttribute('data-depth', String(depth));
+      if (dragging) el.setAttribute('data-dnd-dragging', '');
+      el.getBoundingClientRect = () =>
+        ({
+          left,
+          top: 0,
+          right: 300,
+          bottom: 40,
+          width: 300 - left,
+          height: 40,
+          x: left,
+          y: 0,
+        }) as any;
+      container.appendChild(el);
+    };
+    // 被拖曳的是第一個根資料夾：浮動小卡畫在指標右方（left 180）
+    make('dragged-root', 0, 180, true);
+    make('root-2', 0, 12);
+    make('child', 1, 20);
+
+    expect(resolveTreeIndentationWidth(container)).toBe(8);
+
+    container.remove();
+  });
+
+  it('25. resolveTreeIndentationWidth resolves the nesting step (--pxd-space-lg, same as getFolderNestIndent) from runtime tokens when only root folders exist', () => {
     const container = document.createElement('div');
     container.className = 'bookmark-sortable-root';
     container.style.setProperty('--pxd-space-lg', '12px');
@@ -105,8 +137,8 @@ describe('Bookmark Nested DnD: indentation, subtree footprint & drop affordance'
     expect(container.querySelector('.folder-children-list')).toBeNull();
 
     const width = resolveTreeIndentationWidth(container);
-    // 必須取得完整 nesting step 12 + 8 = 20px
-    expect(width).toBe(20);
+    // 子資料夾每層內縮 --pxd-space-lg（見 bookmark-folder-depth.ts）
+    expect(width).toBe(12);
 
     container.remove();
   });
@@ -116,23 +148,23 @@ describe('Bookmark Nested DnD: indentation, subtree footprint & drop affordance'
     container.className = 'bookmark-sortable-root';
     document.body.appendChild(container);
 
-    // 1. 預設基準 (Scale 1.0, 12px + 8px = 20px)
+    // 1. 預設基準 (Scale 1.0, --pxd-space-lg = 12px)
     container.style.setProperty('--pxd-space-lg', '12px');
     container.style.setProperty('--pxd-space-md', '8px');
-    expect(resolveTreeIndentationWidth(container)).toBe(20);
+    expect(resolveTreeIndentationWidth(container)).toBe(12);
 
-    // 2. 放大 Scale (例如 Scale 1.2, 14.4px + 9.6px = 24px)
+    // 2. 放大 Scale (例如 Scale 1.2, 14.4px)：不四捨五入
     container.style.setProperty('--pxd-space-lg', '14.4px');
     container.style.setProperty('--pxd-space-md', '9.6px');
-    expect(resolveTreeIndentationWidth(container)).toBe(24);
+    expect(resolveTreeIndentationWidth(container)).toBe(14.4);
 
-    // 3. 即使只有 root folders，Scale 1.2 下依然正確取得 24px
+    // 3. 即使只有 root folders，Scale 1.2 下依然正確取得 14.4px
     const rootFolderEl = document.createElement('div');
     rootFolderEl.className = 'group-container';
     rootFolderEl.setAttribute('data-depth', '0');
     container.appendChild(rootFolderEl);
 
-    expect(resolveTreeIndentationWidth(container)).toBe(24);
+    expect(resolveTreeIndentationWidth(container)).toBe(14.4);
 
     container.remove();
   });

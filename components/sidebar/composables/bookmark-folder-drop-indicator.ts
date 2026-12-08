@@ -3,7 +3,6 @@ import type { BookmarkGroup } from '../bookmark-types';
 import type { FolderDropIntent } from '@/utils/bookmark-folder-tree';
 import {
   createFolderDropSession,
-  resolveLevelZoneWidth,
   type FolderCardGeometry,
   type FolderDropSession,
   type LevelStops,
@@ -141,15 +140,14 @@ function renderLevelStops(
   host.className = LEVEL_STOPS_CLASS;
   host.setAttribute('aria-hidden', 'true');
   host.style.top = lineTop;
-  const zone = resolveLevelZoneWidth(indentStep);
   // 位置相對插入線所在卡片：卡片左緣在根層左緣右方 slotDepth 個真實縮排處
   const slotOffset = stops.slotDepth * indentStep;
-  for (const depth of stops.depths) {
+  stops.depths.forEach((depth, index) => {
     const dot = slotContainer.ownerDocument.createElement('span');
-    dot.style.left = `${depth * zone + zone / 2 - slotOffset}px`;
+    dot.style.left = `${(index + 0.5) * stops.zoneWidth - slotOffset}px`;
     if (depth === stops.selected) dot.setAttribute('data-selected', '');
     host.appendChild(dot);
-  }
+  });
   slotContainer.appendChild(host);
   return host;
 }

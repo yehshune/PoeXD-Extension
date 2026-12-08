@@ -48,16 +48,20 @@ function readCssVarNumber(el: HTMLElement, varName: string): number {
 }
 
 /**
- * 依據當前 rendered DOM 與 CSS 變數動態測量樹狀每層縮排寬度 (Scale x Density)
+ * 依據當前 rendered DOM 與 CSS 變數動態測量樹狀每層縮排寬度 (Scale x Density)。
+ * 回傳不四捨五入的寬度：層級深時每層的誤差會累加到插入線縮排與層級感應區。
  */
 export function resolveTreeIndentationWidth(container: HTMLElement | null): number {
   if (!container || typeof window === 'undefined') {
-    return 20;
+    return 12;
   }
 
-  // 1. 若 DOM 中已存在實際渲染的扁平兄弟資料夾，優先測量真實 left 差
+  // 1. 若 DOM 中已存在實際渲染的扁平兄弟資料夾，優先測量真實 left 差。
+  //    拖曳中的浮動小卡（data-dnd-dragging）仍留在 DOM 原位卻畫在指標旁，不能拿來量
   const containers = Array.from(
-    container.querySelectorAll<HTMLElement>('.group-container[data-depth]'),
+    container.querySelectorAll<HTMLElement>(
+      '.group-container[data-depth]:not([data-dnd-dragging])',
+    ),
   );
   const rootContainer = containers.find((c) => c.getAttribute('data-depth') === '0');
   const childContainerFlat = containers.find((c) => {
@@ -70,26 +74,12 @@ export function resolveTreeIndentationWidth(container: HTMLElement | null): numb
       (childContainerFlat.getBoundingClientRect().left -
         rootContainer.getBoundingClientRect().left) /
       (depth || 1);
-    if (diff > 0) return Math.round(diff);
+    if (diff > 0) return diff;
   }
 
-  // 2. 從目前 runtime scale/density token 取得完整 nesting step (--pxd-space-lg + --pxd-space-md)
+  // 2. 從目前 runtime scale/density token 取得每層縮排；與 getFolderNestIndent 的 NEST_STEP 相同
   const tokenLg = readCssVarNumber(container, '--pxd-space-lg');
-  const tokenMd = readCssVarNumber(container, '--pxd-space-md');
-
-  if (tokenLg > 0 && tokenMd > 0) {
-    return Math.round(tokenLg + tokenMd);
-  }
-
-  const lgStep = tokenLg > 0 ? tokenLg : 12;
-  const mdStep = tokenMd > 0 ? tokenMd : 8;
-
-  const total = lgStep + mdStep;
-  if (total > 0) {
-    return Math.round(total);
-  }
-
-  return 20;
+  return tokenLg > 0 ? tokenLg : 12;
 }
 
 /**
