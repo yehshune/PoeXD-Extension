@@ -36,8 +36,8 @@ describe('number input wheel guard', () => {
   it('blurs the focused number input so the wheel scrolls instead of stepping the value', () => {
     input('min').focus();
     const event = wheel(input('min'));
+    // happy-dom 不會步進數值，所以只能驗證失焦（Chrome 只對聚焦中的欄位步進）
     expect(document.activeElement).not.toBe(input('min'));
-    expect(input('min').value).toBe('10');
     // 不取消事件，頁面才能照常原生捲動
     expect(event.defaultPrevented).toBe(false);
   });

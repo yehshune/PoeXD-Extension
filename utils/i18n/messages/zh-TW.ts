@@ -164,7 +164,7 @@ export const ZH_TW_MESSAGES = {
   'settings.numberInputWheelGuard.label': '滾輪不改變數值欄位',
   'settings.numberInputWheelGuard.infoAria': '滾輪不改變數值欄位說明',
   'settings.numberInputWheelGuard.tooltip':
-    '瀏覽器預設在數值欄位（如詞綴 min／max）聚焦時，滾輪會增減數值。開啟後滾輪只捲動頁面，避免誤改數值',
+    'Chrome／Edge 預設在數值欄位（如詞綴 min／max）聚焦時，滾輪會增減數值。開啟後滾輪只捲動頁面，避免誤改數值（Firefox 預設就不會改數值）',
   'settings.numberInputWheelGuard.keywords': '滾輪 誤觸 最小 最大 詞綴數值 wheel scroll',
 
   'settings.autoTitle.label': '使用道具名稱替換網頁標題',

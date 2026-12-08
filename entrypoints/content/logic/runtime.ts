@@ -202,7 +202,10 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   },
   initHotkeysAndTildeListeners,
   installSearchEnterCommit,
-  installNumberInputWheelGuard,
+  // Firefox 預設滾輪不會改數值欄位，開啟也只會讓欄位失焦，所以不安裝
+  installNumberInputWheelGuard: import.meta.env.FIREFOX
+    ? () => () => {}
+    : installNumberInputWheelGuard,
   syncSmartSearchEnabled,
   whenTradePageReady: (onReady, options) => whenTradePageReady(document, onReady, options),
   reserveSidebarPageLayout,

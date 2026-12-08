@@ -168,7 +168,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.numberInputWheelGuard.label': 'Mouse wheel does not change number fields',
   'settings.numberInputWheelGuard.infoAria': 'Mouse wheel number field info',
   'settings.numberInputWheelGuard.tooltip':
-    'By default the browser changes a focused number field (such as stat min/max) when you scroll over it. When on, the wheel only scrolls the page',
+    'Chrome and Edge change a focused number field (such as stat min/max) when you scroll over it. When on, the wheel only scrolls the page (Firefox never changes it by default)',
   'settings.numberInputWheelGuard.keywords': 'mouse wheel scroll accidental min max stat value',
 
   'settings.autoTitle.label': 'Replace page title with item name',
