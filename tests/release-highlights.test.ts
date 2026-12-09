@@ -82,4 +82,17 @@ describe('release highlights', () => {
       { id: 'highlight-style', section: 'resultDisplay' },
     ]);
   });
+
+  it('surfaces the 1.17 entries, each jumping to its own settings row, when upgrading from 1.16', () => {
+    expect(
+      getReleaseHighlights('1.17.0', RELEASE_HIGHLIGHTS, '1.16.0').map((h) => ({
+        id: h.id,
+        section: h.section,
+        rowId: h.rowId,
+      })),
+    ).toEqual([
+      { id: 'filter-shortcuts', section: 'searchHotkeys', rowId: 'enable-filter-shortcuts' },
+      { id: 'smart-search', section: 'searchHotkeys', rowId: 'enable-smart-search' },
+    ]);
+  });
 });

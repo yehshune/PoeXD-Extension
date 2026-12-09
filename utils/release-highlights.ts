@@ -2,7 +2,8 @@ import type { I18nKey } from './i18n';
 import type { SettingsSectionId } from './sidebar-modules';
 
 /**
- * 改版提示上的新功能跳轉：點擊後切到系統設定分頁並捲到對應區塊高亮。
+ * 改版提示上的新功能跳轉：點擊後切到系統設定分頁並捲到對應區塊；有 `rowId` 時捲到該設定列並只高亮那一列，
+ * 否則高亮整個區塊。
  * 每個項目標記它所屬的 `release`（major.minor）系列；改版提示會列出
  * 「升級前版本之後、到目前版本為止」的所有系列，跳過中間版本的使用者也看得到。
  * 發版時只需新增該版的項目。
@@ -12,6 +13,8 @@ export interface ReleaseHighlight {
   /** 顯示此項目的版本系列，格式為 `major.minor` */
   readonly release: string;
   readonly section: SettingsSectionId;
+  /** 設定列的控制項 id（SettingsRow 的 `controlId`）；指定時跳到並高亮該列 */
+  readonly rowId?: string;
   readonly labelKey: I18nKey;
 }
 
@@ -32,12 +35,14 @@ export const RELEASE_HIGHLIGHTS: readonly ReleaseHighlight[] = Object.freeze([
     id: 'similar-search',
     release: '1.15',
     section: 'resultDisplay',
+    rowId: 'enable-result-similar-search',
     labelKey: 'onboarding.update.highlight.similarSearch',
   },
   {
     id: 'two-column-layout',
     release: '1.15',
     section: 'pageLayout',
+    rowId: 'enable-two-column-layout',
     labelKey: 'onboarding.update.highlight.twoColumnLayout',
   },
   {
@@ -45,6 +50,20 @@ export const RELEASE_HIGHLIGHTS: readonly ReleaseHighlight[] = Object.freeze([
     release: '1.15',
     section: 'resultDisplay',
     labelKey: 'onboarding.update.highlight.highlightStyle',
+  },
+  {
+    id: 'filter-shortcuts',
+    release: '1.17',
+    section: 'searchHotkeys',
+    rowId: 'enable-filter-shortcuts',
+    labelKey: 'onboarding.update.highlight.filterShortcuts',
+  },
+  {
+    id: 'smart-search',
+    release: '1.17',
+    section: 'searchHotkeys',
+    rowId: 'enable-smart-search',
+    labelKey: 'onboarding.update.highlight.smartSearch',
   },
 ]);
 
@@ -89,5 +108,7 @@ export function getReleaseHighlights(
 /** Sidebar 傳給 SettingsPane 的跳轉請求；seq 讓重複點同一區塊也能再次觸發 */
 export interface SettingsFocusRequest {
   readonly section: SettingsSectionId;
+  /** 指定時捲到並高亮該設定列（見 ReleaseHighlight.rowId） */
+  readonly rowId?: string;
   readonly seq: number;
 }

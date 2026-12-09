@@ -185,6 +185,7 @@ export function createPageGuideSession(
 
     // ---- Step visibility & state machine ----
     const isConditionMet = (condition: PageGuideStepCondition): boolean => {
+      if (condition === 'filter-shortcuts-enabled') return prefs.setup.enableFilterShortcuts;
       if (condition !== 'market-translation-offer') return false;
       const env = bridge.getEnvironment();
       return shouldOfferMarketTranslation({

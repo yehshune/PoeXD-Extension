@@ -45,6 +45,8 @@ export const PAGE_GUIDE_TARGETS = {
     selectors: ['[data-poexd-page-guide-demo="true"] .poexd-tier-trigger', '.poexd-tier-trigger'],
     needs: 'stat-filter',
   },
+  // 快捷篩選列的 Shadow DOM 宿主（見 filter-shortcut-host.ts）
+  'filter-shortcut-bar': { scope: 'page', selectors: ['poexd-filter-shortcut-bar'] },
   // 導覽的示意結果列（PageGuideOfficialResult），只在結果步驟出現
   'mock-result-actions': {
     scope: 'page',

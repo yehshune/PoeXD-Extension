@@ -33,6 +33,8 @@ vi.mock('@/components/sidebar/SettingsPane.vue', () => ({
           'data-test-settings-focus': props.focusRequest
             ? `${(props.focusRequest as { section: string }).section}:${(props.focusRequest as { seq: number }).seq}`
             : undefined,
+          'data-test-settings-focus-row':
+            (props.focusRequest as { rowId?: string } | null)?.rowId ?? undefined,
         });
     },
   }),
@@ -386,9 +388,9 @@ describe('Sidebar first-install onboarding', () => {
   it('toggles result features from the mock result steps', async () => {
     snapshot = { ...snapshot, displayLocale: 'en' };
     await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall, isCollapsed_poe2: false });
-    // locale → appearance → sidebar → collapse → page-layout → affix → tier → result actions
+    // locale → appearance → sidebar → collapse → page-layout → affix → tier → filter shortcuts → result actions
     // 官方頁面與詞綴／階級步驟會收合側欄或向頁面要示範並等畫面更新，每步多等一下
-    for (let i = 0; i < 7; i += 1) {
+    for (let i = 0; i < 8; i += 1) {
       await clickNext();
       await new Promise((r) => setTimeout(r, DEMO_STEP_WAIT_MS));
     }
@@ -604,6 +606,25 @@ describe('Sidebar first-install onboarding', () => {
       'modules:2',
     );
     expect(query('[data-onboarding-update]')).not.toBeNull();
+  });
+
+  it('passes the settings row of a highlight along with its section', async () => {
+    await mountSidebar({
+      [ONBOARDING_STORAGE_KEY]: {
+        tourPending: false,
+        expandHintPending: false,
+        updatePending: true,
+        lastSeenVersion: '1.17.0',
+        highlightsSinceVersion: '1.16.0',
+      },
+      isCollapsed_poe2: false,
+    });
+    await settle();
+    query('[data-onboarding-highlight="filter-shortcuts"]')!.click();
+    await settle();
+    const focus = query('[data-test-settings-focus]')!;
+    expect(focus.getAttribute('data-test-settings-focus')).toBe('searchHotkeys:1');
+    expect(focus.getAttribute('data-test-settings-focus-row')).toBe('enable-filter-shortcuts');
   });
 
   it('starts the tour when the install state arrives after the sidebar mounted', async () => {

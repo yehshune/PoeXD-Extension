@@ -67,6 +67,8 @@ export interface PageGuideSetupState {
   readonly enableTwoColumnLayout: boolean;
   readonly enableAutoHideOfficialHeader: boolean;
   readonly enablePureBackground: boolean;
+  /** 快捷篩選列是否開啟；關閉時導覽跳過快捷篩選步驟 */
+  readonly enableFilterShortcuts: boolean;
   readonly resultFeatures: ResultFeatureFlags;
   readonly resultModHighlightStyle: ResultModHighlightStyle;
   readonly resultModHighlightColor: ResultModHighlightColor;
@@ -91,6 +93,7 @@ export function createInitialSetupState(): MutablePageGuideSetupState {
     enableTwoColumnLayout: DEFAULT_PREFERENCES.enableTwoColumnLayout,
     enableAutoHideOfficialHeader: DEFAULT_PREFERENCES.enableAutoHideOfficialHeader,
     enablePureBackground: DEFAULT_PREFERENCES.enablePureBackground,
+    enableFilterShortcuts: DEFAULT_PREFERENCES.enableFilterShortcuts,
     resultFeatures: readResultFeatures(DEFAULT_PREFERENCES),
     resultModHighlightStyle: DEFAULT_PREFERENCES.resultModHighlightStyle,
     resultModHighlightColor: DEFAULT_PREFERENCES.resultModHighlightColor,

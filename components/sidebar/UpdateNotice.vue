@@ -13,7 +13,7 @@ defineProps<{
 
 const emit = defineEmits<{
   dismiss: [];
-  openSection: [section: SettingsSectionId];
+  openSection: [section: SettingsSectionId, rowId: string | undefined];
 }>();
 </script>
 
@@ -53,7 +53,7 @@ const emit = defineEmits<{
           variant="outline"
           size="sm"
           :data-onboarding-highlight="highlight.id"
-          @click="emit('openSection', highlight.section)"
+          @click="emit('openSection', highlight.section, highlight.rowId)"
         >
           {{ t(highlight.labelKey) }}
         </Button>

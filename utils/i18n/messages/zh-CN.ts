@@ -126,8 +126,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'filterShortcuts.editor.previewLabel': '按钮预览',
   'filterShortcuts.editor.onClickSection': '按钮点击时默认填入',
   'filterShortcuts.editor.onHoverSection': '鼠标悬停时',
-  'filterShortcuts.editor.onHoverNumericHint':
-    '展开快捷菜单的数值；点下方数字可快速设为最小默认',
+  'filterShortcuts.editor.onHoverNumericHint': '展开快捷菜单的数值；点下方数字可快速设为最小默认',
   'filterShortcuts.editor.onHoverOptionHint': '勾选要显示的选项并拖拽排序，点星号设为点击默认',
   'filterShortcuts.editor.clearPreset': '清除',
   'filterShortcuts.editor.optionDefaultCurrent': '点击默认：{value}',
@@ -1837,6 +1836,9 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pageGuide.tour.tier.title': '用阶级带入范围',
   'pageGuide.tour.tier.body':
     '词缀旁的 T 按钮会列出各阶数值列表（这里已为你打开并框出），点选阶级即可带入范围。示范用的词缀与菜单会在导览结束后移除。',
+  'pageGuide.tour.filterShortcuts.title': '快捷筛选',
+  'pageGuide.tour.filterShortcuts.body':
+    '常用的筛选条件排成一行按钮。鼠标移到按钮上会展开菜单选数值；设了默认值的按钮点一下就直接套用，再点一次取消。点右侧齿轮可以新增、排序或更换图标。',
   'pageGuide.tour.settings.title': '设置',
   'pageGuide.tour.settings.body':
     '刚才的语言、位置、宽度，还有界面缩放与每个功能的开关都在这里。想再看一次导览，到工具分页点「开始导览」。',
@@ -1849,6 +1851,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'onboarding.update.highlight.twoColumnLayout': '双栏布局',
   'onboarding.update.highlight.highlightStyle': '词缀高亮样式',
   'onboarding.update.highlight.similarSearch': '找相似',
+  'onboarding.update.highlight.filterShortcuts': '快捷筛选',
+  'onboarding.update.highlight.smartSearch': '智能搜索',
   'common.promptTitle': '输入',
   'common.alertTitle': '提示',
   'affixSelector.dialog.title': '词缀选择器',

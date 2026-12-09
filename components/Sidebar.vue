@@ -226,11 +226,15 @@ const {
   onStartTour: () => pageGuide.startTour(),
 });
 
-// 改版提示的新功能按鈕：切到系統設定分頁並捲到對應區塊
+// 改版提示的新功能按鈕：切到系統設定分頁並捲到對應區塊或設定列
 const settingsFocusRequest = shallowRef<SettingsFocusRequest | null>(null);
-const openSettingsSection = (section: SettingsSectionId) => {
+const openSettingsSection = (section: SettingsSectionId, rowId?: string) => {
   setActiveTab('settings');
-  settingsFocusRequest.value = { section, seq: (settingsFocusRequest.value?.seq ?? 0) + 1 };
+  settingsFocusRequest.value = {
+    section,
+    rowId,
+    seq: (settingsFocusRequest.value?.seq ?? 0) + 1,
+  };
 };
 
 const { isArrivalActive } = useLiveSearchArrivalFeedback({

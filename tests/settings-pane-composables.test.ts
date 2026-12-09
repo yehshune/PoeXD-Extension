@@ -133,9 +133,11 @@ describe('useSettingsNavigation', () => {
   it('manages section collapse, search toggle/clear, and opens requested section on focusRequest', async () => {
     const sectionsEl = shallowRef<HTMLElement | null>(document.createElement('div'));
     const focusSearchInput = vi.fn();
-    const focusRequest = shallowRef<{ section: 'appearance' | 'modules'; seq: number } | null>(
-      null,
-    );
+    const focusRequest = shallowRef<{
+      section: 'appearance' | 'modules';
+      rowId?: string;
+      seq: number;
+    } | null>(null);
 
     const { result, unmount } = withSetup(() =>
       useSettingsNavigation({
@@ -166,6 +168,15 @@ describe('useSettingsNavigation', () => {
     expect(result.activeSection.value).toBe('appearance');
     expect(result.highlightedSection.value).toBe('appearance');
     expect(result.isSearchVisible.value).toBe(false);
+    expect(result.highlightedRow.value).toBeNull();
+
+    // A focus request naming a row highlights only that row, not the whole section
+    focusRequest.value = { section: 'modules', rowId: 'enable-smart-search', seq: 2 };
+    await flushPromises();
+    expect(result.collapsedSections.value.has('modules')).toBe(false);
+    expect(result.activeSection.value).toBe('modules');
+    expect(result.highlightedRow.value).toBe('enable-smart-search');
+    expect(result.highlightedSection.value).toBeNull();
 
     unmount();
   });

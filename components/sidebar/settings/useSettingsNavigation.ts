@@ -1,15 +1,20 @@
 import {
+  computed,
   getCurrentInstance,
   getCurrentScope,
+  inject,
   nextTick,
   onMounted,
   onScopeDispose,
+  provide,
   readonly,
   shallowReadonly,
   shallowRef,
   toValue,
   watch,
+  type InjectionKey,
   type MaybeRefOrGetter,
+  type Ref,
   type ShallowRef,
 } from 'vue';
 import { useDebouncedRef } from '../composables/useDebouncedSearch';
@@ -44,6 +49,20 @@ const DEFAULT_COLLAPSED_SECTIONS: readonly SettingsSectionId[] = [
   'modules',
 ];
 
+const HIGHLIGHT_MS = 1600;
+const HIGHLIGHTED_ROW_KEY: InjectionKey<Readonly<Ref<string | null>>> = Symbol(
+  'pxd-settings-highlighted-row',
+);
+
+/** SettingsRow 呼叫：外部跳轉指到這一列（依 controlId 比對）時短暫為 true */
+export function useSettingsRowHighlight(controlId: MaybeRefOrGetter<string | undefined>) {
+  const highlightedRow = inject(HIGHLIGHTED_ROW_KEY, null);
+  return computed(() => {
+    const id = toValue(controlId);
+    return id !== undefined && highlightedRow?.value === id;
+  });
+}
+
 export interface UseSettingsNavigationOptions {
   sectionsEl: MaybeRefOrGetter<HTMLElement | null>;
   focusSearchInput: () => void;
@@ -66,6 +85,8 @@ export function useSettingsNavigation({
 
   const activeSection = shallowRef<SettingsSectionId>('localization');
   const highlightedSection = shallowRef<SettingsSectionId | null>(null);
+  const highlightedRow = shallowRef<string | null>(null);
+  provide(HIGHLIGHTED_ROW_KEY, readonly(highlightedRow));
   const collapsedSections = shallowRef<ReadonlySet<SettingsSectionId>>(
     new Set(DEFAULT_COLLAPSED_SECTIONS),
   );
@@ -124,15 +145,18 @@ export function useSettingsNavigation({
     activeSection.value = current;
   };
 
-  const triggerSectionHighlight = (section: SettingsSectionId) => {
+  // 有 rowId 時只高亮該列，否則高亮整個區塊
+  const triggerHighlight = (section: SettingsSectionId, rowId?: string) => {
     clearTimeout(highlightTimer);
-    highlightedSection.value = section;
+    highlightedSection.value = rowId ? null : section;
+    highlightedRow.value = rowId ?? null;
     highlightTimer = setTimeout(() => {
-      if (highlightedSection.value === section) highlightedSection.value = null;
-    }, 1600);
+      highlightedSection.value = null;
+      highlightedRow.value = null;
+    }, HIGHLIGHT_MS);
   };
 
-  const openSection = (section: SettingsSectionId) => {
+  const openSection = (section: SettingsSectionId, rowId?: string) => {
     const seq = ++openSectionSeq;
     const wasSearching = isSearching.value || isSearchVisible.value;
     const wasCollapsed = collapsedSections.value.has(section);
@@ -140,10 +164,10 @@ export function useSettingsNavigation({
     closeSearch();
     expandSection(section);
     activeSection.value = section;
-    triggerSectionHighlight(section);
+    triggerHighlight(section, rowId);
     const scroll = () => {
       if (disposed || seq !== openSectionSeq) return;
-      const willScroll = scrollToSettingsSection(toValue(sectionsEl), section);
+      const willScroll = scrollToSettingsSection(toValue(sectionsEl), section, rowId);
       scrollSpy?.commitProgrammaticScroll(willScroll);
     };
     // 清除搜尋或展開區塊會改變版面高度，等更新後再捲
@@ -156,11 +180,11 @@ export function useSettingsNavigation({
     () => toValue(focusRequest)?.seq,
     () => {
       const token = ++focusRequestToken;
-      const section = toValue(focusRequest)?.section;
-      if (section) {
+      const request = toValue(focusRequest);
+      if (request) {
         void nextTick(() => {
           if (disposed || token !== focusRequestToken) return;
-          openSection(section);
+          openSection(request.section, request.rowId);
         });
       }
     },
@@ -202,6 +226,7 @@ export function useSettingsNavigation({
     hasSearchResults,
     activeSection: readonly(activeSection),
     highlightedSection: readonly(highlightedSection),
+    highlightedRow: readonly(highlightedRow),
     collapsedSections: shallowReadonly(collapsedSections) as Readonly<
       ShallowRef<ReadonlySet<SettingsSectionId>>
     >,

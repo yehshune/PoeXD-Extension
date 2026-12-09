@@ -55,6 +55,7 @@ export function usePageGuidePreferences(options: UsePageGuidePreferencesOptions)
     setupWritable.enableTwoColumnLayout = snapshot.enableTwoColumnLayout === true;
     setupWritable.enableAutoHideOfficialHeader = snapshot.enableAutoHideOfficialHeader === true;
     setupWritable.enablePureBackground = snapshot.enablePureBackground === true;
+    setupWritable.enableFilterShortcuts = snapshot.enableFilterShortcuts !== false;
     const nextResultFeatures = readResultFeatures(snapshot);
     if (
       RESULT_FEATURE_KEYS.some(

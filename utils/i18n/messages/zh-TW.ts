@@ -124,8 +124,7 @@ export const ZH_TW_MESSAGES = {
   'filterShortcuts.editor.previewLabel': '按鈕預覽',
   'filterShortcuts.editor.onClickSection': '按鈕點擊時預設填入',
   'filterShortcuts.editor.onHoverSection': '滑鼠移入時',
-  'filterShortcuts.editor.onHoverNumericHint':
-    '展開快捷選單的數值；點下方數字可快速設為最小預設',
+  'filterShortcuts.editor.onHoverNumericHint': '展開快捷選單的數值；點下方數字可快速設為最小預設',
   'filterShortcuts.editor.onHoverOptionHint': '勾選要顯示的選項並拖曳排序，點星號設為點擊預設',
   'filterShortcuts.editor.clearPreset': '清除',
   'filterShortcuts.editor.optionDefaultCurrent': '點擊預設：{value}',
@@ -1834,6 +1833,9 @@ export const ZH_TW_MESSAGES = {
   'pageGuide.tour.tier.title': '用階級帶入範圍',
   'pageGuide.tour.tier.body':
     '詞綴旁的 T 按鈕會列出各階數值清單（這裡已為你開啟並框出），點選階級即可帶入範圍。示範用的詞綴與選單會在導覽結束後移除。',
+  'pageGuide.tour.filterShortcuts.title': '快捷篩選',
+  'pageGuide.tour.filterShortcuts.body':
+    '常用的篩選條件排成一列按鈕。滑鼠移到按鈕上會展開選單挑數值；設了預設值的按鈕點一下就直接套用，再點一次取消。點右側齒輪可以新增、排序或更換圖示。',
   'pageGuide.tour.settings.title': '設定',
   'pageGuide.tour.settings.body':
     '剛才的語言、位置、寬度，還有介面縮放與每個功能的開關都在這裡。想再看一次導覽，到工具分頁點「開始導覽」。',
@@ -1846,6 +1848,8 @@ export const ZH_TW_MESSAGES = {
   'onboarding.update.highlight.twoColumnLayout': '雙欄版面',
   'onboarding.update.highlight.highlightStyle': '詞綴高亮樣式',
   'onboarding.update.highlight.similarSearch': '找相似',
+  'onboarding.update.highlight.filterShortcuts': '快捷篩選',
+  'onboarding.update.highlight.smartSearch': '智慧搜尋',
   'common.promptTitle': '輸入',
   'common.alertTitle': '提示',
   'affixSelector.dialog.title': '詞綴選擇器',

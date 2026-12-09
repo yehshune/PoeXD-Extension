@@ -30,15 +30,31 @@ function prefersReducedMotion(): boolean {
     : false;
 }
 
-/** 把設定區塊捲到捲動區頂端（保留捲動區上方內距）；回傳是否會實際觸發捲動。 */
-export function scrollToSettingsSection(root: HTMLElement | null, sectionId: string): boolean {
-  const el = root?.querySelector<HTMLElement>(`[data-settings-section="${sectionId}"]`);
-  if (!el || el.offsetParent === null) return false;
+function findVisible(root: HTMLElement | null, selector: string): HTMLElement | null {
+  const el = root?.querySelector<HTMLElement>(selector) ?? null;
+  return el && el.offsetParent !== null ? el : null;
+}
+
+/**
+ * 把設定區塊捲到捲動區頂端（保留捲動區上方內距）；指定 `rowId` 且該設定列看得到時，
+ * 改把那一列捲到捲動區中央。回傳是否會實際觸發捲動。
+ */
+export function scrollToSettingsSection(
+  root: HTMLElement | null,
+  sectionId: string,
+  rowId?: string,
+): boolean {
+  const row = rowId ? findVisible(root, `[data-settings-row-id="${CSS.escape(rowId)}"]`) : null;
+  const el = row ?? findVisible(root, `[data-settings-section="${sectionId}"]`);
+  if (!el) return false;
   const scrollParent = findSettingsScrollParent(el);
   if (!scrollParent) return false;
   const paddingTop = parseFloat(getComputedStyle(scrollParent).paddingTop) || 0;
-  const offset =
-    el.getBoundingClientRect().top - scrollParent.getBoundingClientRect().top - paddingTop;
+  const elRect = el.getBoundingClientRect();
+  const centerShift = row
+    ? Math.max(0, (scrollParent.clientHeight - paddingTop - elRect.height) / 2)
+    : 0;
+  const offset = elRect.top - scrollParent.getBoundingClientRect().top - paddingTop - centerShift;
   const rawTarget = Math.max(0, scrollParent.scrollTop + offset);
   const maxScrollTop = Math.max(0, scrollParent.scrollHeight - scrollParent.clientHeight);
   const clampedTarget = Math.min(maxScrollTop, rawTarget);

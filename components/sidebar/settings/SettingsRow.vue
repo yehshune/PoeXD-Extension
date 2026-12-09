@@ -4,6 +4,7 @@ import { Crosshair, Info } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
 import { useSettingsRow } from './settings-search';
+import { useSettingsRowHighlight } from './useSettingsNavigation';
 import type { PageGuideTargetId } from '../page-guide/page-guide-targets';
 import { usePageGuide } from '../page-guide/usePageGuide';
 
@@ -42,6 +43,7 @@ const descriptionId = `pxd-setting-desc-${uid}`;
 const detailsId = `pxd-setting-details-${uid}`;
 const detailsOpen = shallowRef(false);
 const { visible } = useSettingsRow(() => [label, description, details, ...keywords]);
+const highlighted = useSettingsRowHighlight(() => controlId);
 const pointOnPage = () => {
   if (!guideTarget || guideDisabled) return;
   void usePageGuide().pointAt(guideTarget, label);
@@ -53,10 +55,13 @@ const describedBy = computed(() => (description ? descriptionId : undefined));
   <div
     v-show="visible"
     data-settings-row
+    :data-settings-row-id="controlId"
+    :data-settings-row-highlighted="highlighted ? 'true' : undefined"
     :data-settings-row-layout="layout"
     :class="[
-      'flex min-w-0 flex-col gap-[var(--pxd-space-xs)]',
+      'flex min-w-0 flex-col gap-[var(--pxd-space-xs)] rounded-sm outline outline-1 outline-offset-[3px] transition-[outline-color] duration-300',
       nested ? 'pl-[var(--pxd-space-lg)]' : '',
+      highlighted ? 'outline-primary/70' : 'outline-transparent',
     ]"
   >
     <div

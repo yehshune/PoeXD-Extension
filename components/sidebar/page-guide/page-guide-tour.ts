@@ -20,8 +20,11 @@ export type PageGuideSetupKind =
  */
 export type PageGuideStepDemo = 'affix-selector' | 'tier-menu';
 
-/** 只在特定條件下出現的步驟；條件由側欄提供（見 usePageGuide 的 setTourContext） */
-export type PageGuideStepCondition = 'market-translation-offer';
+/**
+ * 只在特定條件下出現的步驟（見 usePageGuide 的 isConditionMet）：
+ * market-translation-offer 是該建議開啟市集漢化時；filter-shortcuts-enabled 是快捷篩選列開啟時。
+ */
+export type PageGuideStepCondition = 'market-translation-offer' | 'filter-shortcuts-enabled';
 
 /** 結果步驟要顯示示意結果列（PageGuideOfficialResult），值為說明框要列出的功能開關組 */
 export type PageGuideDemoFocus = 'actions' | 'mods' | 'price';
@@ -117,6 +120,13 @@ export const PAGE_GUIDE_TOUR_STEPS: readonly PageGuideTourStep[] = Object.freeze
     bodyKey: 'pageGuide.tour.tier.body',
     demo: 'tier-menu',
     demoTargetId: 'tier-menu',
+  },
+  {
+    id: 'filter-shortcuts',
+    targetId: 'filter-shortcut-bar',
+    titleKey: 'pageGuide.tour.filterShortcuts.title',
+    bodyKey: 'pageGuide.tour.filterShortcuts.body',
+    when: 'filter-shortcuts-enabled',
   },
   {
     id: 'result-actions',

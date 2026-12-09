@@ -121,7 +121,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'filterShortcuts.settings.positionBottom': 'Bottom',
   'filterShortcuts.settings.positionTopHint': 'Show below search name bar',
   'filterShortcuts.settings.positionBottomHint': 'Show above search controls',
-  'filterShortcuts.settings.selectPrompt': 'Select an item on the left to edit — changes apply live',
+  'filterShortcuts.settings.selectPrompt':
+    'Select an item on the left to edit — changes apply live',
   'filterShortcuts.settings.browseHint': 'Click to add or edit, or × to remove',
   'filterShortcuts.settings.addField': 'Add',
   'filterShortcuts.settings.removeField': 'Remove',
@@ -136,7 +137,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'filterShortcuts.editor.optionDefaultCurrent': 'Click default: {value}',
   'filterShortcuts.editor.optionDefaultUnset':
     'Opens menu on click (star an option below to set a default)',
-  'filterShortcuts.editor.shortNameHiddenByIcon': 'Icon is active (label shows when icon is cleared)',
+  'filterShortcuts.editor.shortNameHiddenByIcon':
+    'Icon is active (label shows when icon is cleared)',
   'filterShortcuts.editor.fieldLabel': 'Filter field',
   'filterShortcuts.editor.fieldSearchPlaceholder': 'Search filter fields',
   'filterShortcuts.editor.fieldNoMatch': 'No matching filter fields',
@@ -1939,6 +1941,9 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pageGuide.tour.tier.title': 'Fill ranges from tiers',
   'pageGuide.tour.tier.body':
     'The T button next to a stat opens its tier list (shown and framed here). Click any tier to fill in the range. The sample stat and menu are removed when the tour ends.',
+  'pageGuide.tour.filterShortcuts.title': 'Filter Shortcuts',
+  'pageGuide.tour.filterShortcuts.body':
+    'Your go-to filters sit in one row of buttons. Hover a button to open its menu and pick a value; a button with a default value applies it in one click, and a second click removes it. Use the gear on the right to add, reorder or change icons.',
   'pageGuide.tour.settings.title': 'Settings',
   'pageGuide.tour.settings.body':
     'Language, position, width, UI scale and every feature switch live here. To see this tour again, open the Tools tab and click "Take the tour".',
@@ -1951,6 +1956,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'onboarding.update.highlight.twoColumnLayout': 'Two-column layout',
   'onboarding.update.highlight.highlightStyle': 'Highlight styles',
   'onboarding.update.highlight.similarSearch': 'Similar Item Search',
+  'onboarding.update.highlight.filterShortcuts': 'Filter Shortcuts',
+  'onboarding.update.highlight.smartSearch': 'Smart Search',
   'common.promptTitle': 'Input',
   'common.alertTitle': 'Notice',
   'affixSelector.dialog.title': 'Affix Selector',

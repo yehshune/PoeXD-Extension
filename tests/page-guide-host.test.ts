@@ -28,7 +28,10 @@ import {
 } from '@/utils/preferences';
 
 /** 非國際服主機上，條件步驟（市集漢化）不會出現 */
-const visibleStepCount = PAGE_GUIDE_TOUR_STEPS.filter((step) => !step.when).length;
+// 快捷篩選列預設開啟，所以只有市集漢化步驟預設不出現
+const visibleStepCount = PAGE_GUIDE_TOUR_STEPS.filter(
+  (step) => step.when !== 'market-translation-offer',
+).length;
 
 let app: App | null = null;
 let container: HTMLElement;
