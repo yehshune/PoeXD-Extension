@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { createApp, h, nextTick } from 'vue';
+import { ConfigProvider } from 'reka-ui';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import FilterShortcutRow from '@/components/filter-shortcuts/FilterShortcutRow.vue';
 import type { FilterShortcutViewEntry } from '@/entrypoints/content/logic/filter-shortcut-controller';
@@ -87,10 +88,17 @@ function mountRow(props: {
 }) {
   container = document.createElement('div');
   document.body.appendChild(container);
+  const mountEl = document.createElement('div');
+  const portalEl = document.createElement('div');
+  container.appendChild(mountEl);
+  container.appendChild(portalEl);
   const app = createApp({
-    render: () => h(FilterShortcutRow, props),
+    render: () =>
+      h(ConfigProvider, { teleportTo: portalEl, scrollBody: false }, () =>
+        h(FilterShortcutRow, props),
+      ),
   });
-  app.mount(container);
+  app.mount(mountEl);
   unmountApp = () => app.unmount();
   return container;
 }
@@ -116,6 +124,13 @@ describe('FilterShortcutRow component wiring', () => {
     expect(root.querySelector('[data-fs-part="chevron"]')).toBeNull();
     expect(items[0].dataset.status).toBe('on');
     expect(items[0].querySelector('[data-fs-part="value"]')?.textContent?.trim()).toBe('80+');
+    // Iconless key uses inline badge; icon key with <=3 char badge uses bottom-right corner badge
+    expect(items[0].querySelector<HTMLElement>('[data-fs-part="value"]')?.dataset.fsBadgeMode).toBe(
+      'inline',
+    );
+    expect(items[1].querySelector<HTMLElement>('[data-fs-part="value"]')?.dataset.fsBadgeMode).toBe(
+      'corner',
+    );
     expect(items[1].dataset.status).toBe('off');
     expect(items[1].dataset.remembered).toBe('true');
     expect(items[2].dataset.status).toBe('disabled');
@@ -150,6 +165,9 @@ describe('FilterShortcutRow component wiring', () => {
       onClearOne,
     });
 
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await nextTick();
     expect(root.querySelector('[data-testid="shortcut-clear-all"]')).toBeNull();
 
     // Clicking quick number 75 while target defaults to 'min' sets { min: 75 }

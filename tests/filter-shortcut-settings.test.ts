@@ -65,7 +65,7 @@ describe('FilterShortcutSettings component wiring', () => {
     await nextTick();
   });
 
-  it('switches to editor view with one-click default min/max inputs (no native spinners) and validates ranges', async () => {
+  it('edits the selected shortcut live in the two-pane workbench, validates ranges, and supports option/boolean defaults', async () => {
     const onUpdate = vi.fn();
     const root = mountSettings({
       gameVersion: 'poe2',
@@ -76,14 +76,14 @@ describe('FilterShortcutSettings component wiring', () => {
           defaultMin: 80,
           values: { from: 75, to: 82, step: 1 },
         },
+        { group: 'misc_filters', field: 'corrupted' },
       ],
       onUpdate,
     });
 
-    root.querySelector<HTMLButtonElement>('[data-testid="shortcut-edit-0"]')!.click();
-    await nextTick();
-
-    expect(root.querySelector('[data-testid="shortcut-editor-back"]')).not.toBeNull();
+    // Two-pane workbench shows both list and live editor simultaneously
+    expect(root.querySelector('[data-testid="shortcut-live-bar-preview"]')).not.toBeNull();
+    expect(root.querySelector('[data-testid="filter-shortcut-editor"]')).not.toBeNull();
     expect(root.querySelector('[data-testid="shortcut-values-preview"]')).not.toBeNull();
 
     const defaultMinInput = root.querySelector<HTMLInputElement>(
@@ -96,11 +96,12 @@ describe('FilterShortcutSettings component wiring', () => {
     expect(defaultMinInput.type).toBe('text');
     expect(defaultMinInput.getAttribute('inputmode')).toBe('decimal');
 
-    // Inverted default preset (min > max) triggers validation error
+    // Inverted default preset (min > max) triggers validation error and does not emit
     defaultMaxInput.value = '70';
     defaultMaxInput.dispatchEvent(new Event('input'));
     await nextTick();
     expect(root.querySelector('[data-testid="shortcut-validation-error"]')).not.toBeNull();
+    expect(onUpdate).not.toHaveBeenCalled();
 
     // Clear defaultMax, then test >60 values range validation
     defaultMaxInput.value = '';
@@ -109,16 +110,27 @@ describe('FilterShortcutSettings component wiring', () => {
     toInput.value = '200';
     toInput.dispatchEvent(new Event('input'));
     await nextTick();
-
     expect(root.querySelector('[data-testid="shortcut-validation-error"]')).not.toBeNull();
-    const saveBtn = root.querySelector<HTMLButtonElement>('[data-testid="shortcut-save-btn"]')!;
-    expect(saveBtn.disabled).toBe(true);
-    saveBtn.click();
-    expect(onUpdate).not.toHaveBeenCalled();
 
-    root.querySelector<HTMLButtonElement>('[data-testid="shortcut-editor-back"]')!.click();
+    // Switch to corrupted (boolean) row on the left and set default to 'false'
+    root.querySelector<HTMLElement>('[data-testid="shortcut-edit-1"]')!.click();
     await nextTick();
-    expect(root.querySelectorAll('[data-shortcut-row]')).toHaveLength(1);
+    root.querySelector<HTMLButtonElement>('[data-testid="shortcut-boolean-default-no"]')!.click();
+    await nextTick();
+    expect(onUpdate).toHaveBeenLastCalledWith([
+      {
+        group: 'type_filters',
+        field: 'ilvl',
+        defaultMin: 80,
+        values: { from: 75, to: 82, step: 1 },
+      },
+      { group: 'misc_filters', field: 'corrupted', defaultOption: 'false' },
+    ]);
+
+    // Open quick-add field browser in right pane
+    root.querySelector<HTMLButtonElement>('[data-testid="shortcut-add-btn"]')!.click();
+    await nextTick();
+    expect(root.querySelector('[data-testid="shortcut-field-browser"]')).not.toBeNull();
   });
 
   it('enforces UI foundation contracts: shared dnd-kit drag, base primitives, inline keys, ScrollArea, and scale-aware tokens', () => {
@@ -127,7 +139,7 @@ describe('FilterShortcutSettings component wiring', () => {
       'components/filter-shortcuts/FilterShortcutConfigurator.vue',
       'components/sidebar/settings/FilterShortcutSettings.vue',
       'components/sidebar/settings/FilterShortcutEditor.vue',
-      'components/sidebar/settings/FilterShortcutFieldPicker.vue',
+      'components/sidebar/settings/FilterShortcutFieldBrowser.vue',
       'components/sidebar/settings/FilterShortcutIconPicker.vue',
       'components/sidebar/settings/FilterShortcutOptionList.vue',
     ];

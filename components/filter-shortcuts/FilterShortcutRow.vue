@@ -1,31 +1,39 @@
 <script setup lang="ts">
 /**
  * PoeXD 官方搜尋列停靠式快捷篩選工作條（Host-Native PoE Controls Exception）：
- * - 無間距緊貼 `#trade .search-panel > .controls` 正上方，採煙燻毛玻璃底座與靠左對齊的工作台節奏。
- * - 採「流式內嵌展開鍵 + 2px 暖金左緣狀態條」：未啟用時為緊湊暗色方鍵，啟用或有記憶值時
- *   於正常版面流中自然展開並排顯示數值（如 `80+`、`75–82`、`稀有`），徹底杜絕字體遮擋隔壁按鈕。
- * - 滑鼠移入即時於上方展開選單（並依按鈕位置自動切換靠左／靠右對齊防裁切）；點擊開關或點選數值時
- *   不強制關閉懸停中的選單，游標移出後 140ms 自然收合。
+ * - 無間距緊貼 `#trade .search-panel > .controls` 正上方，維持官方暗曜石與暖金風格（不隨側邊欄主題切色）。
+ * - 短讀數（有圖示且 ≤ 3 字，如 `是`、`否`、`20+`、`84+`、`6+`）改以圖示右下角微型角標呈現，
+ *   切換開關完全不造成橫條左右跳動；長讀數（如 `75–82`、`非傳奇道具`）或純文字鍵則自動並排展開。
+ * - 懸停選單交由 Reka `Popover` 自動避障翻轉，游標移出按鈕與彈窗 140ms 後自然收合。
  */
-import { onMounted, onUnmounted, shallowRef, useTemplateRef } from 'vue';
-import { Eraser, Settings } from '@lucide/vue';
+import { onUnmounted } from 'vue';
+import { Eraser, Funnel, Settings } from '@lucide/vue';
 import { t } from '@/utils/i18n';
 import type { FilterShortcutViewEntry } from '@/entrypoints/content/logic/filter-shortcut-controller';
-import type { FilterShortcutNumericValue } from '@/utils/filter-shortcuts';
+import type { FilterShortcutNumericValue, FilterShortcutsPosition } from '@/utils/filter-shortcuts';
 import FilterShortcutPopover from './FilterShortcutPopover.vue';
 
 const HOVER_CLOSE_DELAY_MS = 140;
+const CORNER_BADGE_MAX_CHARS = 3;
 
 const {
   entries,
   hasAnyOn,
   openPopoverKey = null,
   settingsOpen = false,
+  barPosition = 'bottom',
+  showActiveFiltersToggle = false,
+  activeFiltersOnly = false,
+  activeFiltersCount = 0,
 } = defineProps<{
   entries: readonly FilterShortcutViewEntry[];
   hasAnyOn: boolean;
   openPopoverKey?: string | null;
   settingsOpen?: boolean;
+  barPosition?: FilterShortcutsPosition;
+  showActiveFiltersToggle?: boolean;
+  activeFiltersOnly?: boolean;
+  activeFiltersCount?: number;
 }>();
 
 const emit = defineEmits<{
@@ -37,10 +45,9 @@ const emit = defineEmits<{
   clearOne: [key: string];
   clearAll: [];
   openSettings: [];
+  toggleActiveFilters: [];
 }>();
 
-const rowRef = useTemplateRef<HTMLElement>('rowRef');
-const popoverAlign = shallowRef<'left' | 'right'>('left');
 let closeTimer: ReturnType<typeof setTimeout> | null = null;
 
 const cancelCloseTimer = () => {
@@ -50,20 +57,15 @@ const cancelCloseTimer = () => {
   }
 };
 
-const computeAlignForItem = (itemEl: HTMLElement | null): 'left' | 'right' => {
-  const rowEl = rowRef.value;
-  if (!rowEl || !itemEl) return 'left';
-  const rowRect = rowEl.getBoundingClientRect();
-  const itemRect = itemEl.getBoundingClientRect();
-  if (rowRect.width <= 0) return 'left';
-  const itemCenter = itemRect.left - rowRect.left + itemRect.width / 2;
-  return itemCenter > rowRect.width * 0.58 ? 'right' : 'left';
-};
+const isCornerBadge = (entry: FilterShortcutViewEntry): boolean =>
+  Boolean(entry.iconUrl && entry.badge && entry.badge.length <= CORNER_BADGE_MAX_CHARS);
 
-const handleItemEnter = (entry: FilterShortcutViewEntry, event: MouseEvent) => {
+const isBooleanNoBadge = (entry: FilterShortcutViewEntry): boolean =>
+  entry.kind === 'boolean' && entry.activeOption === 'false';
+
+const handleItemEnter = (entry: FilterShortcutViewEntry) => {
   cancelCloseTimer();
   if (entry.status === 'disabled' || settingsOpen) return;
-  popoverAlign.value = computeAlignForItem(event.currentTarget as HTMLElement | null);
   emit('openPopover', entry.key);
 };
 
@@ -77,43 +79,56 @@ const handleItemLeave = (key: string) => {
   }, HOVER_CLOSE_DELAY_MS);
 };
 
-const handleDocumentClick = (event: MouseEvent) => {
-  if (!openPopoverKey) return;
-  const path = typeof event.composedPath === 'function' ? event.composedPath() : [];
-  if (rowRef.value && path.includes(rowRef.value)) return;
-  const target = event.target as Node | null;
-  if (target && rowRef.value?.contains(target)) return;
-  cancelCloseTimer();
-  emit('closePopover');
-};
-
-const handleKeydown = (event: KeyboardEvent) => {
-  if (event.key === 'Escape' && openPopoverKey) {
-    cancelCloseTimer();
-    emit('closePopover');
-  }
-};
-
-onMounted(() => {
-  document.addEventListener('click', handleDocumentClick);
-  document.addEventListener('keydown', handleKeydown);
-});
-
 onUnmounted(() => {
   cancelCloseTimer();
-  document.removeEventListener('click', handleDocumentClick);
-  document.removeEventListener('keydown', handleKeydown);
 });
 </script>
 
 <template>
   <div
-    ref="rowRef"
     class="pxd-fs-row"
     role="toolbar"
     :aria-label="t('filterShortcuts.title')"
     data-testid="filter-shortcut-row"
   >
+    <div v-if="showActiveFiltersToggle" class="pxd-fs-leading">
+      <button
+        type="button"
+        class="pxd-fs-key pxd-fs-key-compact"
+        :class="{ 'pxd-fs-key-on': activeFiltersOnly }"
+        :aria-pressed="activeFiltersOnly"
+        :data-active="activeFiltersOnly ? 'true' : 'false'"
+        :aria-label="
+          activeFiltersCount > 0
+            ? t('activeFiltersBar.toggleWithCount', { count: String(activeFiltersCount) })
+            : t('activeFiltersBar.toggle')
+        "
+        :title="
+          activeFiltersCount > 0
+            ? `${t('activeFiltersBar.toggleWithCount', { count: String(activeFiltersCount) })} — ${
+                activeFiltersOnly
+                  ? t('activeFiltersBar.showAllTooltip')
+                  : t('activeFiltersBar.onlyActiveTooltip')
+              }`
+            : activeFiltersOnly
+              ? t('activeFiltersBar.showAllTooltip')
+              : t('activeFiltersBar.onlyActiveTooltip')
+        "
+        data-testid="shortcut-active-filters-toggle"
+        @click="emit('toggleActiveFilters')"
+      >
+        <Funnel class="pxd-fs-funnel-icon" />
+        <span
+          v-if="activeFiltersCount > 0"
+          class="pxd-fs-corner-badge"
+          :class="{ 'pxd-fs-corner-badge-muted': !activeFiltersOnly }"
+          data-testid="shortcut-active-filters-count"
+        >
+          {{ activeFiltersCount }}
+        </span>
+      </button>
+    </div>
+
     <div class="pxd-fs-chips">
       <div
         v-for="entry in entries"
@@ -122,54 +137,73 @@ onUnmounted(() => {
         :data-shortcut-key="entry.key"
         :data-status="entry.status"
         :data-remembered="entry.hasRememberedValue ? 'true' : 'false'"
-        @mouseenter="handleItemEnter(entry, $event)"
+        @mouseenter="handleItemEnter(entry)"
         @mouseleave="handleItemLeave(entry.key)"
       >
-        <button
-          type="button"
-          class="pxd-fs-key"
-          :class="{
-            'pxd-fs-key-compact': Boolean(entry.iconUrl) && !entry.badge,
-            'pxd-fs-key-on': entry.status === 'on',
-            'pxd-fs-key-remembered': entry.status === 'off' && entry.hasRememberedValue,
-            'pxd-fs-key-open': openPopoverKey === entry.key,
-            'pxd-fs-key-disabled': entry.status === 'disabled',
-          }"
-          data-fs-part="body"
-          :disabled="entry.status === 'disabled'"
-          :aria-pressed="entry.status === 'on'"
-          :aria-expanded="openPopoverKey === entry.key"
-          :title="entry.tooltip"
-          @click="emit('toggle', entry.key)"
-        >
-          <img
-            v-if="entry.iconUrl"
-            :src="entry.iconUrl"
-            :alt="entry.shortLabel"
-            class="pxd-fs-icon"
-            loading="lazy"
-          />
-          <span v-else class="pxd-fs-label">{{ entry.shortLabel }}</span>
-
-          <span
-            v-if="entry.badge"
-            class="pxd-fs-value"
-            :class="{ 'pxd-fs-value-muted': entry.status !== 'on' }"
-            data-fs-part="value"
-          >
-            {{ entry.badge }}
-          </span>
-        </button>
-
         <FilterShortcutPopover
-          v-if="openPopoverKey === entry.key"
           :entry="entry"
-          :align="popoverAlign"
+          :open="openPopoverKey === entry.key"
+          :bar-position="barPosition"
           @set-numeric="emit('setNumeric', entry.key, $event)"
           @pick-option="emit('pickOption', entry.key, $event)"
           @clear="emit('clearOne', entry.key)"
           @close="emit('closePopover')"
-        />
+          @content-enter="cancelCloseTimer"
+          @content-leave="handleItemLeave(entry.key)"
+        >
+          <button
+            type="button"
+            class="pxd-fs-key"
+            :class="{
+              'pxd-fs-key-compact':
+                Boolean(entry.iconUrl) && (!entry.badge || isCornerBadge(entry)),
+              'pxd-fs-key-on': entry.status === 'on',
+              'pxd-fs-key-remembered': entry.status === 'off' && entry.hasRememberedValue,
+              'pxd-fs-key-open': openPopoverKey === entry.key,
+              'pxd-fs-key-disabled': entry.status === 'disabled',
+            }"
+            data-fs-part="body"
+            :disabled="entry.status === 'disabled'"
+            :aria-pressed="entry.status === 'on'"
+            :aria-expanded="openPopoverKey === entry.key"
+            :title="entry.tooltip"
+            @click="emit('toggle', entry.key)"
+          >
+            <img
+              v-if="entry.iconUrl"
+              :src="entry.iconUrl"
+              :alt="entry.shortLabel"
+              class="pxd-fs-icon"
+              loading="lazy"
+            />
+            <span v-else class="pxd-fs-label">{{ entry.shortLabel }}</span>
+
+            <!-- 短讀數（有圖示且 ≤ 3 字）：右下角微型角標，零版面跳動 -->
+            <span
+              v-if="entry.badge && isCornerBadge(entry)"
+              class="pxd-fs-corner-badge"
+              :class="{
+                'pxd-fs-corner-badge-no': isBooleanNoBadge(entry),
+                'pxd-fs-corner-badge-muted': entry.status !== 'on',
+              }"
+              data-fs-part="value"
+              data-fs-badge-mode="corner"
+            >
+              {{ entry.badge }}
+            </span>
+
+            <!-- 長讀數或純文字鍵：自然橫向並排展開 -->
+            <span
+              v-else-if="entry.badge"
+              class="pxd-fs-value"
+              :class="{ 'pxd-fs-value-muted': entry.status !== 'on' }"
+              data-fs-part="value"
+              data-fs-badge-mode="inline"
+            >
+              {{ entry.badge }}
+            </span>
+          </button>
+        </FilterShortcutPopover>
       </div>
     </div>
 
@@ -226,6 +260,20 @@ onUnmounted(() => {
   font-size: 12px;
 }
 
+.pxd-fs-leading {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding-right: 8px;
+  border-right: 1px solid oklch(0.88 0.012 80 / 0.12);
+}
+
+.pxd-fs-funnel-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
 .pxd-fs-chips {
   display: flex;
   flex-wrap: wrap;
@@ -244,11 +292,12 @@ onUnmounted(() => {
 }
 
 .pxd-fs-key {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 30px;
+  height: 34px;
   padding: 0 8px;
   margin: 0;
   border: 1px solid oklch(0.88 0.012 80 / 0.14);
@@ -270,7 +319,7 @@ onUnmounted(() => {
 }
 
 .pxd-fs-key-compact {
-  width: 30px;
+  width: 34px;
   padding: 0;
 }
 
@@ -295,12 +344,15 @@ onUnmounted(() => {
 /* PoeXD 專屬識別：啟用鍵左側 2px 暖金刻線 + 微抬升暖暗底面 */
 .pxd-fs-key-on {
   opacity: 1;
-  padding-left: 7px;
   border-color: oklch(0.72 0.072 78 / 0.68);
   border-left: 2px solid oklch(0.78 0.09 78);
   background: oklch(0.24 0.032 76 / 0.92);
   color: oklch(0.96 0.024 84);
   font-weight: 500;
+}
+
+.pxd-fs-key-on:not(.pxd-fs-key-compact) {
+  padding-left: 7px;
 }
 
 .pxd-fs-key-on:hover:not(:disabled) {
@@ -321,8 +373,8 @@ onUnmounted(() => {
 }
 
 .pxd-fs-icon {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   object-fit: contain;
   flex: 0 0 auto;
   display: block;
@@ -334,7 +386,34 @@ onUnmounted(() => {
   text-overflow: ellipsis;
 }
 
-/* 內嵌於按鈕水平流中的數值讀數，永不覆蓋隔壁按鈕 */
+/* 圖示右下角微型角標（≤ 3 字短讀數專用，不撐開按鈕寬度） */
+.pxd-fs-corner-badge {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  padding: 1px 3px;
+  border: 1px solid oklch(0.76 0.08 78 / 0.55);
+  background: oklch(0.11 0.008 70 / 0.94);
+  color: oklch(0.96 0.036 82);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.pxd-fs-corner-badge-no {
+  border-color: oklch(0.62 0.14 25 / 0.65);
+  color: oklch(0.86 0.1 25);
+}
+
+.pxd-fs-corner-badge-muted {
+  border-color: oklch(0.72 0.02 80 / 0.35);
+  color: oklch(0.76 0.014 80);
+  font-weight: 500;
+}
+
+/* 內嵌於按鈕水平流中的長讀數／純文字讀數 */
 .pxd-fs-value {
   max-width: 84px;
   overflow: hidden;

@@ -187,7 +187,7 @@ describe('Filter Shortcut Controller (unified min/max + presets)', () => {
     expect(await controller.toggle(rarityKey)).toEqual({ openPopover: true });
   });
 
-  it('toggles boolean shortcuts directly to Yes without opening popover, then off/on via Remembered Value', async () => {
+  it('toggles boolean shortcuts directly to their default without opening popover, then off/on via Remembered Value', async () => {
     const { controller, channel } = await setup();
     const corruptedKey = filterShortcutKey({ group: 'misc_filters', field: 'corrupted' });
 
@@ -198,7 +198,7 @@ describe('Filter Shortcut Controller (unified min/max + presets)', () => {
         kind: 'setPropertyFilter',
         group: 'misc_filters',
         index: 'corrupted',
-        value: { option: 'true' },
+        value: { option: 'false' },
       },
     ]);
 
@@ -307,7 +307,7 @@ describe('Filter Shortcut Controller (unified min/max + presets)', () => {
             disabled: false,
             filters: {
               corrupted: { option: 'true' },
-              mirrored: { option: 'false' },
+              synthesised_item: { option: 'false' },
             },
           },
         },
@@ -326,7 +326,7 @@ describe('Filter Shortcut Controller (unified min/max + presets)', () => {
     expect(channel.getSnapshot()).toEqual({
       filters: {
         type_filters: { disabled: false, filters: {} },
-        misc_filters: { disabled: false, filters: { mirrored: { option: 'false' } } },
+        misc_filters: { disabled: false, filters: { synthesised_item: { option: 'false' } } },
       },
     });
   });
@@ -336,5 +336,36 @@ describe('Filter Shortcut Controller (unified min/max + presets)', () => {
       shortcuts: [{ group: 'socket_filters', field: 'links', defaultMin: 6 }],
     });
     expect(controller.entries.value[0].status).toBe('disabled');
+  });
+
+  it('applies defaultOption for option and boolean shortcuts, and opens popover when boolean defaultOption is null', async () => {
+    const { controller, channel } = await setup({
+      shortcuts: [
+        { group: 'type_filters', field: 'rarity', defaultOption: 'rare' },
+        { group: 'misc_filters', field: 'corrupted', defaultOption: 'false' },
+        { group: 'misc_filters', field: 'mirrored', defaultOption: null },
+      ],
+    });
+
+    const rarityRes = await controller.toggle('type_filters.rarity');
+    expect(rarityRes).toEqual({ openPopover: false });
+    expect(channel.commits[0]).toContainEqual({
+      kind: 'setPropertyFilter',
+      group: 'type_filters',
+      index: 'rarity',
+      value: { option: 'rare' },
+    });
+
+    const corruptedRes = await controller.toggle('misc_filters.corrupted');
+    expect(corruptedRes).toEqual({ openPopover: false });
+    expect(channel.commits[1]).toContainEqual({
+      kind: 'setPropertyFilter',
+      group: 'misc_filters',
+      index: 'corrupted',
+      value: { option: 'false' },
+    });
+
+    const mirroredRes = await controller.toggle('misc_filters.mirrored');
+    expect(mirroredRes).toEqual({ openPopover: true });
   });
 });

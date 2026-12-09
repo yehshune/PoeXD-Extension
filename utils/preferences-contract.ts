@@ -22,8 +22,10 @@ import {
 import {
   DEFAULT_FILTER_SHORTCUTS_POE1,
   DEFAULT_FILTER_SHORTCUTS_POE2,
+  FILTER_SHORTCUTS_POSITIONS,
   isValidFilterShortcutList,
   type FilterShortcutDefinition,
+  type FilterShortcutsPosition,
 } from './filter-shortcuts';
 import type { PoeVersion } from './trade-context';
 
@@ -235,6 +237,8 @@ export interface Preferences {
   enableTwoColumnLayout: boolean;
   /** 快捷篩選（Filter Shortcut，見 GLOSSARY.md）：依遊戲版本獨立儲存的快捷按鈕清單 */
   filterShortcuts: readonly FilterShortcutDefinition[];
+  /** 快捷篩選列停靠位置：top（搜尋名稱列下方）或 bottom（搜尋按鈕列上方） */
+  filterShortcutsPosition: FilterShortcutsPosition;
   fontSizeScale: number;
   historyClickAction: SearchEntryClickAction;
   hotkeyClear: string;
@@ -487,10 +491,11 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     validate: isBoolean,
     legacyVersionedGlobal: true,
   },
-  enableFilterShortcuts: {
+  enableFilterShortcuts: { scope: 'global', default: true, validate: isBoolean },
+  filterShortcutsPosition: {
     scope: 'global',
-    default: true,
-    validate: isBoolean,
+    default: 'bottom',
+    validate: isOneOf(FILTER_SHORTCUTS_POSITIONS),
   },
   enableFilterTilde: {
     scope: 'global',

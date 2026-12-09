@@ -101,6 +101,15 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
   } as unknown as ResultEnhancementPipeline;
 
   const filterEnhancements: FilterDomEnhancements = {
+    activeFiltersBar: {
+      sync: vi.fn(),
+      refreshLocale: vi.fn(),
+      cleanup: vi.fn(),
+      getState: vi.fn(() => ({ activeOnly: false, activeCount: 0 })),
+      toggle: vi.fn(),
+      subscribe: vi.fn(() => () => {}),
+      setInlineToggleHidden: vi.fn(),
+    },
     initialize: vi.fn(() => order.push('init:filterEnhancements')),
     cleanup: vi.fn(() => order.push('cleanup:filterEnhancements')),
     setEditorEnabled: vi.fn(),

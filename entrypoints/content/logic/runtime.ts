@@ -581,6 +581,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
           ctx,
           version,
           preferences,
+          activeFiltersBar: filterEnhancements.activeFiltersBar,
         });
         disposables.add(() => {
           filterShortcutHost?.dispose();

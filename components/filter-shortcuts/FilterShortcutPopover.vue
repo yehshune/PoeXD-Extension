@@ -1,27 +1,32 @@
 <script setup lang="ts">
 /**
- * 快捷篩選滑鼠移入展開的選值彈窗：
- * - 完整遵循 PoeXD Theme × Scale × Density 契約（`bg-popover`、`border-border`、`rounded-md`、`shadow-xl`、
- *   shadcn `Input`／`Button`／`ToggleGroup`／`ScrollArea`）。
- * - 數值欄位提供直覺的「最小 – 最大」雙輸入框（無原生上下箭頭）與常用數字格（可切填入最小／最大／剛好），
- *   一次微調上下限而不需拆成多顆按鈕。
- * - 底部提供一致的單項「清除」列，且支援依按鈕位置自動靠左或靠右對齊避免裁切。
+ * 快捷篩選滑鼠移入展開的選值彈窗（Reka Popover 自動避障 + Fitts's Law 排版）：
+ * - 透過 Reka `Popover` 自動處理上下翻轉（`avoid-collisions`）與左右防裁切，並由 Shadow DOM
+ *   `ConfigProvider` 傳送至 `portalRoot`，完整繼承 PoeXD Theme × Scale × Density。
+ * - 「清除」收進頂部標題列右側，取消底部 footer 擋路；數值型的「快捷數字格」永遠貼近觸發按鈕那一側
+ *   （開在上方時置底、自動翻到下方時置頂），讓最高頻操作一移即達。
  */
 import { computed, shallowRef, watch } from 'vue';
 import { RotateCcw } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { t } from '@/utils/i18n';
 import type { FilterShortcutViewEntry } from '@/entrypoints/content/logic/filter-shortcut-controller';
-import type { FilterShortcutNumericValue } from '@/utils/filter-shortcuts';
+import type { FilterShortcutNumericValue, FilterShortcutsPosition } from '@/utils/filter-shortcuts';
 
 type NumericPickTarget = 'min' | 'max' | 'exact';
 
-const { entry, align = 'left' } = defineProps<{
+const {
+  entry,
+  open = false,
+  barPosition = 'bottom',
+} = defineProps<{
   entry: FilterShortcutViewEntry;
-  align?: 'left' | 'right';
+  open?: boolean;
+  barPosition?: FilterShortcutsPosition;
 }>();
 
 const emit = defineEmits<{
@@ -29,6 +34,8 @@ const emit = defineEmits<{
   pickOption: [value: string];
   clear: [];
   close: [];
+  contentEnter: [];
+  contentLeave: [];
 }>();
 
 const inferDefaultTarget = (): NumericPickTarget => {
@@ -131,35 +138,66 @@ const isQuickNumberActive = (rawVal: number | string): boolean => {
 
 const isOptionSelected = (value: number | string) =>
   entry.status === 'on' && entry.activeOption !== null && entry.activeOption === String(value);
+
+const handleOpenChange = (nextOpen: boolean) => {
+  if (!nextOpen) emit('close');
+};
 </script>
 
 <template>
-  <div
-    class="absolute bottom-full z-(--pxd-z-floating) pb-[var(--pxd-space-sm)]"
-    :class="align === 'right' ? 'right-0' : 'left-0'"
-    @click.stop
-  >
-    <section
-      class="flex min-w-[min(var(--pxd-result-board-seller-popover-width,260px),calc(100vw-32px))] max-w-[min(var(--pxd-overlay-inspect-width,300px),calc(100vw-32px))] flex-col overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-xl"
-      role="dialog"
-      :aria-label="entry.fieldLabel"
+  <Popover :open="open" @update:open="handleOpenChange">
+    <PopoverTrigger as-child>
+      <slot />
+    </PopoverTrigger>
+
+    <PopoverContent
+      :side="barPosition === 'top' ? 'bottom' : 'top'"
+      align="start"
+      :side-offset="6"
+      :collision-padding="8"
+      avoid-collisions
+      class="group pointer-events-auto flex w-auto min-w-[min(var(--pxd-result-board-seller-popover-width,260px),calc(100vw-32px))] max-w-[min(var(--pxd-overlay-inspect-width,300px),calc(100vw-32px))] flex-col overflow-hidden p-0 shadow-xl"
       data-testid="filter-shortcut-popover"
+      @open-auto-focus.prevent
+      @close-auto-focus.prevent
+      @mouseenter="emit('contentEnter')"
+      @mouseleave="emit('contentLeave')"
+      @click.stop
     >
       <header
-        class="flex items-baseline justify-between gap-[var(--pxd-space-sm)] border-b border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
+        class="flex items-center justify-between gap-[var(--pxd-space-sm)] border-b border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
       >
-        <span
-          class="min-w-0 truncate text-[length:var(--pxd-font-secondary)] font-semibold text-foreground"
+        <div class="flex min-w-0 items-baseline gap-[var(--pxd-space-xs)]">
+          <span
+            class="min-w-0 truncate text-[length:var(--pxd-font-secondary)] font-semibold text-foreground"
+          >
+            {{ entry.fieldLabel }}
+          </span>
+          <span class="shrink-0 text-[length:var(--pxd-font-micro)] text-muted-foreground">
+            {{ entry.groupLabel }}
+          </span>
+        </div>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          class="h-6 shrink-0 px-1.5 text-[length:var(--pxd-font-micro)] text-muted-foreground"
+          :disabled="!canReset"
+          :title="t('filterShortcuts.clearOneTooltip')"
+          data-testid="shortcut-popover-clear"
+          @click="emit('clear')"
         >
-          {{ entry.fieldLabel }}
-        </span>
-        <span class="shrink-0 text-[length:var(--pxd-font-micro)] text-muted-foreground">
-          {{ entry.groupLabel }}
-        </span>
+          <RotateCcw class="size-3" />
+          {{ t('filterShortcuts.clearOne') }}
+        </Button>
       </header>
 
-      <div class="flex flex-col gap-[var(--pxd-space-sm)] p-[var(--pxd-space-md)]">
+      <div
+        class="flex flex-col gap-[var(--pxd-space-sm)] p-[var(--pxd-space-md)] group-data-[side=bottom]:flex-col-reverse"
+      >
         <template v-if="entry.kind === 'numeric'">
+          <!-- 手動精調輸入列（開在上方時置於上層，不擋高頻快捷數字格） -->
           <form
             class="flex items-center gap-[var(--pxd-space-xs)]"
             data-testid="shortcut-manual-form"
@@ -189,7 +227,8 @@ const isOptionSelected = (value: number | string) =>
             </Button>
           </form>
 
-          <template v-if="entry.options.length > 0">
+          <!-- 高頻快捷數字格（最貼近按鈕那一側） -->
+          <div v-if="entry.options.length > 0" class="flex flex-col gap-[var(--pxd-space-xs)]">
             <ToggleGroup
               type="single"
               variant="outline"
@@ -225,7 +264,7 @@ const isOptionSelected = (value: number | string) =>
                 </Button>
               </div>
             </ScrollArea>
-          </template>
+          </div>
         </template>
 
         <ScrollArea
@@ -248,24 +287,6 @@ const isOptionSelected = (value: number | string) =>
           </div>
         </ScrollArea>
       </div>
-
-      <footer
-        class="flex items-center justify-end border-t border-border bg-muted/20 px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)]"
-      >
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          class="text-muted-foreground"
-          :disabled="!canReset"
-          :title="t('filterShortcuts.clearOneTooltip')"
-          data-testid="shortcut-popover-clear"
-          @click="emit('clear')"
-        >
-          <RotateCcw />
-          {{ t('filterShortcuts.clearOne') }}
-        </Button>
-      </footer>
-    </section>
-  </div>
+    </PopoverContent>
+  </Popover>
 </template>

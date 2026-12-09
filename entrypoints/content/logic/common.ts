@@ -2,7 +2,7 @@ import { type PoeVersion } from '@/utils/trade-context';
 import { registerTierSlotRefresher } from '@/utils/tier-slot-registry';
 import { syncPageThemeBridge, cleanupPageThemeBridge } from '@/lib/theme/page-theme-bridge';
 import { createTierDomainService } from './tier-domain-service';
-import { createActiveFiltersBar } from './active-filters-bar';
+import { createActiveFiltersBar, type ActiveFiltersBarController } from './active-filters-bar';
 import { createFilterDragDrop } from './filter-drag-drop';
 import { createInjectedControls } from './injected-controls';
 import { createFilterObserver } from './filter-observer';
@@ -18,6 +18,7 @@ import {
 } from './stat-group-template-slots';
 
 export interface FilterDomEnhancements {
+  readonly activeFiltersBar: ActiveFiltersBarController;
   initialize(): void;
   cleanup(): void;
   setEditorEnabled(enabled: boolean): void;
@@ -79,6 +80,7 @@ export function createFilterDomEnhancements(version: PoeVersion): FilterDomEnhan
   };
 
   return {
+    activeFiltersBar,
     initialize(): void {
       if (initialized) return;
       initialized = true;

@@ -134,6 +134,10 @@ describe('Filter Shortcut Values model', () => {
         'misc_filters.quality',
         'socket_filters.links',
         'misc_filters.corrupted',
+        'misc_filters.fractured_item',
+        'misc_filters.identified',
+        'misc_filters.crafted',
+        'misc_filters.mirrored',
         'misc_filters.gem_level',
       ]);
       expect(poe2.map(filterShortcutKey)).toEqual([
@@ -141,9 +145,19 @@ describe('Filter Shortcut Values model', () => {
         'type_filters.ilvl',
         'type_filters.quality',
         'misc_filters.corrupted',
+        'misc_filters.fractured_item',
+        'misc_filters.identified',
+        'misc_filters.desecrated',
+        'misc_filters.crafted',
+        'misc_filters.mirrored',
         'misc_filters.gem_level',
-        'req_filters.lvl',
       ]);
+      expect(poe1.find((s) => s.field === 'rarity')?.defaultOption).toBe('nonunique');
+      expect(poe2.find((s) => s.field === 'rarity')?.defaultOption).toBe('nonunique');
+      expect(poe1.find((s) => s.field === 'gem_level')?.defaultMax).toBeUndefined();
+      expect(poe2.find((s) => s.field === 'gem_level')?.defaultMax).toBeUndefined();
+      expect(poe2.find((s) => s.field === 'desecrated')?.defaultOption).toBe('false');
+      expect(poe1.find((s) => s.field === 'corrupted')?.defaultOption).toBe('false');
       expect(isValidFilterShortcutList(poe1)).toBe(true);
       expect(isValidFilterShortcutList(poe2)).toBe(true);
     });

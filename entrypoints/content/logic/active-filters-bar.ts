@@ -17,6 +17,7 @@ import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
 
 export const ACTIVE_FILTERS_STYLE_ID = 'poexd-active-filters-bar-style';
 export const ACTIVE_FILTERS_ONLY_ATTR = 'data-poexd-active-filters-only';
+export const ACTIVE_FILTERS_INLINE_HIDDEN_ATTR = 'data-poexd-active-filters-inline-hidden';
 export const ACTIVE_FILTERS_BAR_CLASS = 'poexd-active-filters-bar';
 export const ACTIVE_FILTERS_TOGGLE_CLASS = 'poexd-active-filters-toggle';
 export const ACTIVE_FILTERS_EMPTY_CLASS = 'poexd-active-filters-empty';
@@ -65,7 +66,7 @@ export function countActiveBlueFilters(bluePane: Element | null | undefined): nu
 
 export function buildActiveFiltersBarCss(): string {
   return `
-    ${HOST_VISIBLE_SCOPE} ${BLUE_PANE_SELECTOR} > .${ACTIVE_FILTERS_BAR_CLASS} {
+    ${HOST_VISIBLE_SCOPE}:not([${ACTIVE_FILTERS_INLINE_HIDDEN_ATTR}="true"]) ${BLUE_PANE_SELECTOR} > .${ACTIVE_FILTERS_BAR_CLASS} {
       display: flex !important;
       align-items: center !important;
       justify-content: flex-start !important;
@@ -173,17 +174,27 @@ export function buildActiveFiltersBarCss(): string {
       display: flex !important;
     }
 
-    html[${CONSOLE_RESULT_ONLY_ATTR}="true"] .${ACTIVE_FILTERS_BAR_CLASS},
-    html[${CONSOLE_RESULT_ONLY_ATTR}="true"] .${ACTIVE_FILTERS_EMPTY_CLASS} {
+    html[${CONSOLE_RESULT_ONLY_ATTR}="true"] ${BLUE_PANE_SELECTOR} > .${ACTIVE_FILTERS_BAR_CLASS},
+    html[${CONSOLE_RESULT_ONLY_ATTR}="true"] ${BLUE_PANE_SELECTOR} > .${ACTIVE_FILTERS_EMPTY_CLASS},
+    html[${ACTIVE_FILTERS_INLINE_HIDDEN_ATTR}="true"] ${BLUE_PANE_SELECTOR} > .${ACTIVE_FILTERS_BAR_CLASS} {
       display: none !important;
     }
   `;
+}
+
+export interface ActiveFiltersBarState {
+  readonly activeOnly: boolean;
+  readonly activeCount: number;
 }
 
 export interface ActiveFiltersBarController {
   sync(): void;
   refreshLocale(): void;
   cleanup(): void;
+  getState(): ActiveFiltersBarState;
+  toggle(): void;
+  subscribe(listener: (state: ActiveFiltersBarState) => void): () => void;
+  setInlineToggleHidden(hidden: boolean): void;
 }
 
 export interface ActiveFiltersBarOptions {
@@ -196,6 +207,9 @@ export function createActiveFiltersBar(
   const doc = options.doc ?? document;
 
   let activeOnly = false;
+  let lastActiveCount = 0;
+  let inlineToggleHidden = false;
+  const listeners = new Set<(state: ActiveFiltersBarState) => void>();
   let styleEl: HTMLStyleElement | null = null;
   let observedBluePane: HTMLElement | null = null;
   let barEl: HTMLDivElement | null = null;
@@ -220,6 +234,23 @@ export function createActiveFiltersBar(
     }
   };
 
+  const setRootInlineHiddenAttr = (hidden: boolean) => {
+    const root = doc.documentElement;
+    if (hidden) {
+      if (root.getAttribute(ACTIVE_FILTERS_INLINE_HIDDEN_ATTR) !== 'true') {
+        root.setAttribute(ACTIVE_FILTERS_INLINE_HIDDEN_ATTR, 'true');
+      }
+    } else if (root.hasAttribute(ACTIVE_FILTERS_INLINE_HIDDEN_ATTR)) {
+      root.removeAttribute(ACTIVE_FILTERS_INLINE_HIDDEN_ATTR);
+    }
+  };
+
+  const notifyListeners = () => {
+    if (listeners.size === 0) return;
+    const snapshot: ActiveFiltersBarState = { activeOnly, activeCount: lastActiveCount };
+    listeners.forEach((listener) => listener(snapshot));
+  };
+
   const ensureStyle = () => {
     if (styleEl && styleEl.isConnected) return;
     const existing = doc.getElementById(ACTIVE_FILTERS_STYLE_ID) as HTMLStyleElement | null;
@@ -241,6 +272,8 @@ export function createActiveFiltersBar(
 
   const updateBarUi = () => {
     const activeCount = countActiveBlueFilters(observedBluePane);
+    const countChanged = activeCount !== lastActiveCount;
+    lastActiveCount = activeCount;
     if (toggleBtnEl && toggleLabelEl) {
       const label =
         activeCount > 0
@@ -257,6 +290,9 @@ export function createActiveFiltersBar(
 
     setTextIfChanged(emptyTextEl, t('activeFiltersBar.emptyHint'));
     setTextIfChanged(showAllBtnEl, t('activeFiltersBar.showAll'));
+    if (countChanged) {
+      notifyListeners();
+    }
   };
 
   const setActiveOnly = (next: boolean) => {
@@ -264,6 +300,7 @@ export function createActiveFiltersBar(
     activeOnly = next;
     setRootActiveAttr(activeOnly);
     updateBarUi();
+    notifyListeners();
   };
 
   const scheduleUiRefresh = () => {
@@ -397,10 +434,31 @@ export function createActiveFiltersBar(
     },
     cleanup() {
       activeOnly = false;
+      lastActiveCount = 0;
+      inlineToggleHidden = false;
       setRootActiveAttr(false);
+      setRootInlineHiddenAttr(false);
       detachClearListener();
       detachBar();
       removeStyle();
+      notifyListeners();
+    },
+    getState() {
+      return { activeOnly, activeCount: lastActiveCount };
+    },
+    toggle() {
+      setActiveOnly(!activeOnly);
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    setInlineToggleHidden(hidden) {
+      if (inlineToggleHidden === hidden) return;
+      inlineToggleHidden = hidden;
+      setRootInlineHiddenAttr(hidden);
     },
   };
 }

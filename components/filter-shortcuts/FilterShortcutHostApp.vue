@@ -1,29 +1,43 @@
 <script setup lang="ts">
 /**
- * 快捷篩選列與頁內設定彈窗的薄殼宿主 SFC：
- * 承載 Reka `ConfigProvider`（將所有 Popover / Select 傳送至 Shadow DOM 內的 `portalRoot`），
- * 確保所有彈出層完整繼承 PoeXD Theme × Scale × Density，並與官方頁面樣式隔離。
+ * 快捷篩選列的薄殼宿主 SFC：
+ * 承載 Reka `ConfigProvider`（將 Popover 傳送至 Shadow DOM 內的 `portalRoot`），
+ * 確保所有懸停面板完整繼承 PoeXD Theme × Scale × Density，並與官方頁面樣式隔離。
+ * （設定對話框改由獨立頂層 Shadow Host `poexd-filter-shortcut-dialog` 掛載，確保層級高於市集與側邊欄。）
  */
 import { ConfigProvider } from 'reka-ui';
 import type { FilterShortcutViewEntry } from '@/entrypoints/content/logic/filter-shortcut-controller';
 import type {
   FilterShortcutDefinition,
   FilterShortcutNumericValue,
+  FilterShortcutsPosition,
 } from '@/utils/filter-shortcuts';
 import type { PoeVersion } from '@/utils/trade-context';
-import FilterShortcutConfigurator from './FilterShortcutConfigurator.vue';
 import FilterShortcutRow from './FilterShortcutRow.vue';
 
-const { portal, gameVersion, shortcuts, entries, hasAnyOn, openPopoverKey, settingsOpen } =
-  defineProps<{
-    portal: HTMLElement | null;
-    gameVersion: PoeVersion;
-    shortcuts: readonly FilterShortcutDefinition[];
-    entries: readonly FilterShortcutViewEntry[];
-    hasAnyOn: boolean;
-    openPopoverKey: string | null;
-    settingsOpen: boolean;
-  }>();
+const {
+  portal,
+  entries,
+  hasAnyOn,
+  openPopoverKey,
+  settingsOpen,
+  barPosition = 'bottom',
+  showActiveFiltersToggle = false,
+  activeFiltersOnly = false,
+  activeFiltersCount = 0,
+} = defineProps<{
+  portal: HTMLElement | null;
+  gameVersion: PoeVersion;
+  shortcuts: readonly FilterShortcutDefinition[];
+  entries: readonly FilterShortcutViewEntry[];
+  hasAnyOn: boolean;
+  openPopoverKey: string | null;
+  settingsOpen: boolean;
+  barPosition?: FilterShortcutsPosition;
+  showActiveFiltersToggle?: boolean;
+  activeFiltersOnly?: boolean;
+  activeFiltersCount?: number;
+}>();
 
 const emit = defineEmits<{
   updateShortcuts: [next: FilterShortcutDefinition[]];
@@ -37,26 +51,22 @@ const emit = defineEmits<{
   clearOne: [key: string];
   clearAll: [];
   openSettings: [];
+  toggleActiveFilters: [];
 }>();
 </script>
 
 <template>
   <ConfigProvider :teleport-to="portal ?? undefined" :scroll-body="false">
     <div class="relative w-full">
-      <FilterShortcutConfigurator
-        v-if="settingsOpen"
-        :game-version="gameVersion"
-        :shortcuts="shortcuts"
-        @update="emit('updateShortcuts', $event)"
-        @restore-defaults="emit('restoreDefaults')"
-        @close="emit('closeSettings')"
-      />
-
       <FilterShortcutRow
         :entries="entries"
         :has-any-on="hasAnyOn"
         :open-popover-key="openPopoverKey"
         :settings-open="settingsOpen"
+        :bar-position="barPosition"
+        :show-active-filters-toggle="showActiveFiltersToggle"
+        :active-filters-only="activeFiltersOnly"
+        :active-filters-count="activeFiltersCount"
         @toggle="emit('toggle', $event)"
         @open-popover="emit('openPopover', $event)"
         @close-popover="emit('closePopover')"
@@ -65,6 +75,7 @@ const emit = defineEmits<{
         @clear-one="emit('clearOne', $event)"
         @clear-all="emit('clearAll')"
         @open-settings="emit('openSettings')"
+        @toggle-active-filters="emit('toggleActiveFilters')"
       />
     </div>
   </ConfigProvider>

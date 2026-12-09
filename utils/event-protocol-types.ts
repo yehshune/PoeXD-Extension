@@ -405,12 +405,13 @@ export function parsePoeLiveTradeData(detail: unknown): PoeLiveTradeDataPayload 
   const filters = parseLiveTradeFilters(wire.propertyFilters);
   const statLabels = parseLiveStatLabels(wire.knownStats);
   const knownStats = flattenKnownStats(wire.knownStats);
-  return filters || statLabels || knownStats
+  const rawPropertyFilters = Array.isArray(wire.propertyFilters) ? wire.propertyFilters : undefined;
+  return filters || statLabels || knownStats || rawPropertyFilters
     ? {
         filters,
         statLabels,
         knownStats,
-        ...(filters ? { rawPropertyFilters: wire.propertyFilters } : {}),
+        ...(rawPropertyFilters ? { rawPropertyFilters } : {}),
       }
     : undefined;
 }

@@ -448,8 +448,18 @@ export function createFilterShortcutController(
     }
 
     if (entry.kind === 'boolean') {
-      await applyValue(entry, 'true');
+      const preset = entry.definition.defaultOption;
+      if (preset === null) return { openPopover: true };
+      await applyValue(entry, preset === 'false' ? 'false' : 'true');
       return { openPopover: false };
+    }
+
+    if (entry.kind === 'option') {
+      const preset = entry.definition.defaultOption;
+      if (typeof preset === 'string' && preset.trim()) {
+        await applyValue(entry, preset);
+        return { openPopover: false };
+      }
     }
 
     return { openPopover: true };

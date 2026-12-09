@@ -58,7 +58,7 @@ const selectIcon = (next: string | null | undefined) => {
       align="start"
       :side-offset="6"
       :collision-padding="8"
-      class="flex max-h-[var(--reka-popover-content-available-height,calc(100vh-32px))] w-[min(var(--pxd-folder-icon-picker-width,368px),calc(100vw-32px))] flex-col gap-[var(--pxd-space-md)] overflow-hidden p-[var(--pxd-space-md)] text-[length:var(--pxd-font-secondary)]"
+      class="flex max-h-[var(--reka-popover-content-available-height,calc(100vh-32px))] w-[min(420px,calc(100vw-32px))] flex-col gap-3 overflow-hidden p-3 text-[length:var(--pxd-font-secondary)]"
       @click.stop
     >
       <ToggleGroup
@@ -77,17 +77,14 @@ const selectIcon = (next: string | null | undefined) => {
         </ToggleGroupItem>
       </ToggleGroup>
 
-      <ScrollArea
-        class="h-[min(var(--pxd-folder-icon-picker-panel-height,220px),40vh)] min-h-0 shrink"
-        viewport-class="pr-[var(--pxd-space-xs)]"
-      >
-        <div class="grid grid-cols-5 gap-[var(--pxd-space-sm)]">
+      <ScrollArea class="h-[min(280px,44vh)] min-h-0 shrink" viewport-class="pr-1">
+        <div class="grid grid-cols-6 gap-2">
           <Button
             v-for="entry in tabIcons"
             :key="entry.id"
             type="button"
             variant="outline"
-            class="aspect-square h-auto w-full p-[var(--pxd-space-xs)]"
+            class="aspect-square h-auto w-full p-1.5"
             :class="
               resolvedCurrent?.id === entry.id
                 ? 'border-primary bg-primary/10 ring-1 ring-primary'
@@ -98,7 +95,7 @@ const selectIcon = (next: string | null | undefined) => {
           >
             <img
               :src="entry.url"
-              class="size-full object-contain"
+              class="size-8 object-contain"
               :alt="getShortcutIconLabel(entry.labels, locale)"
               loading="lazy"
             />

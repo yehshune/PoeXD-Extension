@@ -1497,6 +1497,40 @@
       ]
     },
     {
+      "id": "item:crafted",
+      "category": "item",
+      "wide": false,
+      "files": {
+        "poe1": "poe1-crafted.webp",
+        "poe2": "poe2-crafted.webp"
+      },
+      "labels": {
+        "en": "Crafted",
+        "zh-TW": "已工藝",
+        "zh-CN": "已工艺"
+      },
+      "fields": [
+        "crafted"
+      ]
+    },
+    {
+      "id": "item:foreseeing",
+      "category": "item",
+      "wide": false,
+      "files": {
+        "poe1": "poe1-foreseeing.webp",
+        "poe2": "poe2-foreseeing.webp"
+      },
+      "labels": {
+        "en": "Foreseeing",
+        "zh-TW": "預見",
+        "zh-CN": "预见"
+      },
+      "fields": [
+        "foreseeing"
+      ]
+    },
+    {
       "id": "item:map",
       "category": "item",
       "wide": false,

@@ -11,6 +11,10 @@
  */
 import type { PoeVersion } from './trade-context';
 
+/** 快捷篩選列在搜尋面板中的停靠位置：上方（搜尋名稱列之下）或下方（搜尋控制列之上） */
+export const FILTER_SHORTCUTS_POSITIONS = ['top', 'bottom'] as const;
+export type FilterShortcutsPosition = (typeof FILTER_SHORTCUTS_POSITIONS)[number];
+
 export interface FilterShortcutRange {
   from: number;
   to: number;
@@ -35,6 +39,8 @@ export interface FilterShortcutDefinition {
   defaultMin?: number;
   /** 數值欄位專用（選填）：一鍵點擊直接套用的預設最大值 */
   defaultMax?: number;
+  /** 選項／布林欄位專用（選填）：一鍵點擊直接套用的預設選項 id；布林設為 `null` 代表點擊改為展開選單 */
+  defaultOption?: string | null;
   /** 使用者自訂簡稱（無圖示時顯示於按鈕上） */
   shortName?: string;
   /** 圖示 id；`null` 代表刻意不顯示圖示；省略代表依預設解析順序決定 */
@@ -197,7 +203,7 @@ export function formatShortcutBadge(input: FormatShortcutBadgeInput): string {
 }
 
 export const DEFAULT_FILTER_SHORTCUTS_POE2: readonly FilterShortcutDefinition[] = Object.freeze([
-  Object.freeze({ group: 'type_filters', field: 'rarity' }),
+  Object.freeze({ group: 'type_filters', field: 'rarity', defaultOption: 'nonunique' }),
   Object.freeze({
     group: 'type_filters',
     field: 'ilvl',
@@ -210,24 +216,22 @@ export const DEFAULT_FILTER_SHORTCUTS_POE2: readonly FilterShortcutDefinition[] 
     defaultMin: 20,
     values: Object.freeze({ from: 1, to: 20, step: 1 }),
   }),
-  Object.freeze({ group: 'misc_filters', field: 'corrupted' }),
+  Object.freeze({ group: 'misc_filters', field: 'corrupted', defaultOption: 'false' }),
+  Object.freeze({ group: 'misc_filters', field: 'fractured_item', defaultOption: 'false' }),
+  Object.freeze({ group: 'misc_filters', field: 'identified', defaultOption: 'false' }),
+  Object.freeze({ group: 'misc_filters', field: 'desecrated', defaultOption: 'false' }),
+  Object.freeze({ group: 'misc_filters', field: 'crafted', defaultOption: 'false' }),
+  Object.freeze({ group: 'misc_filters', field: 'mirrored', defaultOption: 'false' }),
   Object.freeze({
     group: 'misc_filters',
     field: 'gem_level',
     defaultMin: 20,
-    defaultMax: 20,
     values: Object.freeze({ from: 1, to: 20, step: 1 }),
-  }),
-  Object.freeze({
-    group: 'req_filters',
-    field: 'lvl',
-    defaultMax: 80,
-    values: Object.freeze({ from: 1, to: 90, step: 5 }),
   }),
 ]);
 
 export const DEFAULT_FILTER_SHORTCUTS_POE1: readonly FilterShortcutDefinition[] = Object.freeze([
-  Object.freeze({ group: 'type_filters', field: 'rarity' }),
+  Object.freeze({ group: 'type_filters', field: 'rarity', defaultOption: 'nonunique' }),
   Object.freeze({
     group: 'misc_filters',
     field: 'ilvl',
@@ -246,12 +250,15 @@ export const DEFAULT_FILTER_SHORTCUTS_POE1: readonly FilterShortcutDefinition[] 
     defaultMin: 6,
     values: Object.freeze({ from: 1, to: 6, step: 1 }),
   }),
-  Object.freeze({ group: 'misc_filters', field: 'corrupted' }),
+  Object.freeze({ group: 'misc_filters', field: 'corrupted', defaultOption: 'false' }),
+  Object.freeze({ group: 'misc_filters', field: 'fractured_item', defaultOption: 'false' }),
+  Object.freeze({ group: 'misc_filters', field: 'identified', defaultOption: 'false' }),
+  Object.freeze({ group: 'misc_filters', field: 'crafted', defaultOption: 'false' }),
+  Object.freeze({ group: 'misc_filters', field: 'mirrored', defaultOption: 'false' }),
   Object.freeze({
     group: 'misc_filters',
     field: 'gem_level',
     defaultMin: 20,
-    defaultMax: 20,
     values: Object.freeze({ from: 1, to: 21, step: 1 }),
   }),
 ]);
@@ -285,6 +292,7 @@ export function normalizeFilterShortcutList(
       ...(item.values !== undefined ? { values: cloneShortcutValues(item.values) } : {}),
       ...(item.defaultMin !== undefined ? { defaultMin: item.defaultMin } : {}),
       ...(item.defaultMax !== undefined ? { defaultMax: item.defaultMax } : {}),
+      ...(item.defaultOption !== undefined ? { defaultOption: item.defaultOption } : {}),
       ...(item.shortName !== undefined ? { shortName: item.shortName } : {}),
       ...(item.icon !== undefined ? { icon: item.icon } : {}),
     });
@@ -335,6 +343,15 @@ export function isValidFilterShortcutDefinition(value: unknown): value is Filter
     typeof record.defaultMin === 'number' &&
     typeof record.defaultMax === 'number' &&
     record.defaultMin > record.defaultMax
+  ) {
+    return false;
+  }
+  if (
+    record.defaultOption !== undefined &&
+    record.defaultOption !== null &&
+    (typeof record.defaultOption !== 'string' ||
+      !record.defaultOption.trim() ||
+      record.defaultOption.length > 120)
   ) {
     return false;
   }

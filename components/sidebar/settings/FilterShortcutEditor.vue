@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue';
-import { Image as ImageIcon } from '@lucide/vue';
+import { Image as ImageIcon, ListFilter, MousePointerClick, Star, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -18,171 +18,121 @@ import { resolveShortcutIcon } from '@/utils/filter-shortcut-icons';
 import {
   FILTER_SHORTCUT_MAX_RANGE_VALUES,
   FILTER_SHORTCUT_MAX_SHORT_NAME_LENGTH,
-  checkShortcutConflict,
   expandNumericRange,
-  formatShortcutBadge,
   isFilterShortcutRange,
   type FilterShortcutDefinition,
   type FilterShortcutValues,
 } from '@/utils/filter-shortcuts';
-import FilterShortcutFieldPicker from './FilterShortcutFieldPicker.vue';
 import FilterShortcutIconPicker from './FilterShortcutIconPicker.vue';
 import FilterShortcutOptionList from './FilterShortcutOptionList.vue';
 
-const {
-  gameVersion,
-  existing,
-  editingIndex = null,
-  initial = null,
-} = defineProps<{
+const { gameVersion, shortcut } = defineProps<{
   gameVersion: PoeVersion;
-  existing: readonly FilterShortcutDefinition[];
-  editingIndex?: number | null;
-  initial?: FilterShortcutDefinition | null;
+  shortcut: FilterShortcutDefinition;
 }>();
 
 const emit = defineEmits<{
-  save: [definition: FilterShortcutDefinition];
-  cancel: [];
+  change: [definition: FilterShortcutDefinition];
 }>();
 
-interface NumericFieldDefault {
-  from: number;
-  to: number;
-  step: number;
-  defaultMin?: number;
-  defaultMax?: number;
-}
-
-const NUMERIC_FIELD_DEFAULTS: Readonly<Record<string, NumericFieldDefault>> = {
-  ilvl: { from: 75, to: 86, step: 1, defaultMin: 80 },
-  quality: { from: 1, to: 20, step: 1, defaultMin: 20 },
-  gem_level: { from: 1, to: 21, step: 1, defaultMin: 20, defaultMax: 20 },
-  lvl: { from: 10, to: 90, step: 10, defaultMax: 80 },
-  map_tier: { from: 1, to: 16, step: 1, defaultMin: 15 },
-  waystone_tier: { from: 1, to: 16, step: 1, defaultMin: 15 },
-  rune_sockets: { from: 1, to: 3, step: 1, defaultMin: 2 },
-  links: { from: 1, to: 6, step: 1, defaultMin: 6 },
-  sockets: { from: 1, to: 6, step: 1 },
-  gem_sockets: { from: 2, to: 5, step: 1, defaultMin: 4 },
-};
-
 const catalog = computed(() => getFilterShortcutCatalog(gameVersion));
-
-const pickInitialFieldKey = (): string => {
-  if (initial) return catalogFieldKey(initial.group, initial.field);
-  for (const group of catalog.value.groups) {
-    for (const field of group.fields) {
-      if (!checkShortcutConflict(existing, { group: group.id, field: field.field })) {
-        return catalogFieldKey(group.id, field.field);
-      }
-    }
-  }
-  const firstGroup = catalog.value.groups[0];
-  const firstField = firstGroup?.fields[0];
-  return firstField ? catalogFieldKey(firstGroup.id, firstField.field) : 'misc_filters.ilvl';
-};
-
-const initialKey = pickInitialFieldKey();
-const initialFieldEntry = catalog.value.byKey.get(initialKey);
-const initialNumericPreset =
-  !initial && initialFieldEntry?.kind === 'numeric'
-    ? (NUMERIC_FIELD_DEFAULTS[initialFieldEntry.field] ?? {
-        from: 1,
-        to: 20,
-        step: 1,
-      })
-    : null;
-
-const selectedFieldKey = shallowRef(initialKey);
-const defaultMinText = shallowRef(
-  initial?.defaultMin !== undefined
-    ? String(initial.defaultMin)
-    : initialNumericPreset?.defaultMin !== undefined
-      ? String(initialNumericPreset.defaultMin)
-      : '',
-);
-const defaultMaxText = shallowRef(
-  initial?.defaultMax !== undefined
-    ? String(initial.defaultMax)
-    : initialNumericPreset?.defaultMax !== undefined
-      ? String(initialNumericPreset.defaultMax)
-      : '',
-);
-const numericMode = shallowRef<'range' | 'list'>(
-  Array.isArray(initial?.values) && typeof initial.values[0] === 'number' ? 'list' : 'range',
-);
-const rangeFrom = shallowRef(
-  isFilterShortcutRange(initial?.values)
-    ? String(initial.values.from)
-    : String(initialNumericPreset?.from ?? 1),
-);
-const rangeTo = shallowRef(
-  isFilterShortcutRange(initial?.values)
-    ? String(initial.values.to)
-    : String(initialNumericPreset?.to ?? 20),
-);
-const rangeStep = shallowRef(
-  isFilterShortcutRange(initial?.values)
-    ? String(initial.values.step)
-    : String(initialNumericPreset?.step ?? 1),
-);
-const customListText = shallowRef(
-  Array.isArray(initial?.values) && typeof initial.values[0] === 'number'
-    ? (initial.values as number[]).join(', ')
-    : '',
-);
-const selectedOptions = shallowRef<string[]>(
-  Array.isArray(initial?.values) && typeof initial.values[0] === 'string'
-    ? [...(initial.values as string[])]
-    : [],
-);
-const shortName = shallowRef(initial?.shortName ?? '');
-const icon = shallowRef<string | null | undefined>(initial?.icon);
-const iconPickerOpen = shallowRef(false);
-
-const selectedField = computed(() => catalog.value.byKey.get(selectedFieldKey.value) ?? null);
-const currentGroup = computed(() => selectedField.value?.group ?? initial?.group ?? 'misc_filters');
-const currentFieldId = computed(() => selectedField.value?.field ?? initial?.field ?? 'ilvl');
-const currentFieldLabel = computed(() => getCatalogFieldLabel(currentFieldId.value, gameVersion));
-const currentGroupLabel = computed(() => getCatalogGroupLabel(currentGroup.value, gameVersion));
+const fieldKey = computed(() => catalogFieldKey(shortcut.group, shortcut.field));
+const selectedField = computed(() => catalog.value.byKey.get(fieldKey.value) ?? null);
+const currentFieldLabel = computed(() => getCatalogFieldLabel(shortcut.field, gameVersion));
+const currentGroupLabel = computed(() => getCatalogGroupLabel(shortcut.group, gameVersion));
 const fieldKind = computed(
   () =>
     selectedField.value?.kind ??
-    (initial?.defaultMin !== undefined ||
-    initial?.defaultMax !== undefined ||
-    isFilterShortcutRange(initial?.values)
+    (shortcut.defaultMin !== undefined ||
+    shortcut.defaultMax !== undefined ||
+    isFilterShortcutRange(shortcut.values)
       ? 'numeric'
       : 'option'),
 );
 const officialOptions = computed(() => selectedField.value?.options ?? []);
 
-watch(selectedFieldKey, () => {
-  if (fieldKind.value === 'option') {
-    selectedOptions.value = [...officialOptions.value];
-    return;
-  }
-  if (fieldKind.value === 'numeric' && !initial) {
-    const preset = NUMERIC_FIELD_DEFAULTS[currentFieldId.value];
-    rangeFrom.value = String(preset?.from ?? 1);
-    rangeTo.value = String(preset?.to ?? 20);
-    rangeStep.value = String(preset?.step ?? 1);
-    defaultMinText.value = preset?.defaultMin !== undefined ? String(preset.defaultMin) : '';
-    defaultMaxText.value = preset?.defaultMax !== undefined ? String(preset.defaultMax) : '';
-  }
+const kindLabel = computed(() => {
+  if (fieldKind.value === 'numeric') return t('filterShortcuts.editor.kindNumeric');
+  if (fieldKind.value === 'boolean') return t('filterShortcuts.editor.kindBoolean');
+  return t('filterShortcuts.editor.kindOption');
 });
 
-if (fieldKind.value === 'option' && selectedOptions.value.length === 0) {
-  selectedOptions.value = [...officialOptions.value];
-}
-
-const resolvedIcon = computed(() =>
-  resolveShortcutIcon(currentFieldId.value, icon.value, gameVersion),
+const defaultMinText = shallowRef(
+  shortcut.defaultMin !== undefined ? String(shortcut.defaultMin) : '',
 );
+const defaultMaxText = shallowRef(
+  shortcut.defaultMax !== undefined ? String(shortcut.defaultMax) : '',
+);
+const numericMode = shallowRef<'range' | 'list'>(
+  Array.isArray(shortcut.values) && typeof shortcut.values[0] === 'number' ? 'list' : 'range',
+);
+const rangeFrom = shallowRef(
+  isFilterShortcutRange(shortcut.values) ? String(shortcut.values.from) : '1',
+);
+const rangeTo = shallowRef(
+  isFilterShortcutRange(shortcut.values) ? String(shortcut.values.to) : '20',
+);
+const rangeStep = shallowRef(
+  isFilterShortcutRange(shortcut.values) ? String(shortcut.values.step) : '1',
+);
+const customListText = shallowRef(
+  Array.isArray(shortcut.values) && typeof shortcut.values[0] === 'number'
+    ? (shortcut.values as number[]).join(', ')
+    : '',
+);
+const selectedOptions = shallowRef<string[]>(
+  Array.isArray(shortcut.values) && typeof shortcut.values[0] === 'string'
+    ? [...(shortcut.values as string[])]
+    : [...officialOptions.value],
+);
+const defaultOption = shallowRef<string | null | undefined>(shortcut.defaultOption);
+const shortName = shallowRef(shortcut.shortName ?? '');
+const icon = shallowRef<string | null | undefined>(shortcut.icon);
+const iconPickerOpen = shallowRef(false);
+
+const resolvedIcon = computed(() => resolveShortcutIcon(shortcut.field, icon.value, gameVersion));
+
+const activeOptionDefaultLabel = computed(() => {
+  if (typeof defaultOption.value !== 'string' || !defaultOption.value.trim()) return null;
+  if (!officialOptions.value.includes(defaultOption.value)) return null;
+  return getCatalogOptionLabel(defaultOption.value, shortcut.field, gameVersion);
+});
+
+const booleanDefaultMode = computed<'true' | 'false' | 'menu'>(() => {
+  if (defaultOption.value === null) return 'menu';
+  if (defaultOption.value === 'false') return 'false';
+  return 'true';
+});
+
+const handleBooleanDefaultChange = (next: unknown) => {
+  if (next === 'true') defaultOption.value = 'true';
+  else if (next === 'false') defaultOption.value = 'false';
+  else if (next === 'menu') defaultOption.value = null;
+};
 
 const handleNumericModeChange = (next: unknown) => {
   if (next === 'range' || next === 'list') {
     numericMode.value = next;
+  }
+};
+
+const clearNumericDefault = () => {
+  defaultMinText.value = '';
+  defaultMaxText.value = '';
+};
+
+const toggleNumericChipAsDefaultMin = (val: number) => {
+  if (parsedDefaultMin.value.ok && parsedDefaultMin.value.value === val) {
+    defaultMinText.value = '';
+    return;
+  }
+  defaultMinText.value = String(val);
+  if (
+    parsedDefaultMax.value.ok &&
+    parsedDefaultMax.value.value !== undefined &&
+    parsedDefaultMax.value.value < val
+  ) {
+    defaultMaxText.value = '';
   }
 };
 
@@ -255,42 +205,7 @@ const numericPreviewValues = computed<number[] | null>(() => {
   return parsedCustomList.value.ok ? parsedCustomList.value.values : null;
 });
 
-const previewBadge = computed<string>(() => {
-  if (fieldKind.value === 'boolean') return t('filterShortcuts.boolean.yes');
-  if (fieldKind.value === 'numeric') {
-    const dMin = parsedDefaultMin.value.ok ? parsedDefaultMin.value.value : undefined;
-    const dMax = parsedDefaultMax.value.ok ? parsedDefaultMax.value.value : undefined;
-    if (dMin !== undefined || dMax !== undefined) {
-      return formatShortcutBadge({
-        kind: 'numeric',
-        value: {
-          ...(dMin !== undefined ? { min: dMin } : {}),
-          ...(dMax !== undefined ? { max: dMax } : {}),
-        },
-      });
-    }
-    const sample = numericPreviewValues.value?.[0] ?? parseDecimalInput(rangeFrom.value);
-    return formatShortcutBadge({
-      kind: 'numeric',
-      value: { min: Number.isFinite(sample) ? sample : 1 },
-    });
-  }
-  const firstOpt = selectedOptions.value[0] ?? officialOptions.value[0];
-  return firstOpt ? getCatalogOptionLabel(firstOpt, currentFieldId.value, gameVersion) : '';
-});
-
-const previewLabel = computed(() => shortName.value.trim() || currentFieldLabel.value);
-
 const validationError = computed<string | null>(() => {
-  const conflict = checkShortcutConflict(
-    existing,
-    { group: currentGroup.value, field: currentFieldId.value },
-    editingIndex ?? undefined,
-  );
-  if (conflict === 'duplicate-field') {
-    return t('filterShortcuts.validation.duplicate');
-  }
-
   if (fieldKind.value === 'numeric') {
     if (!parsedDefaultMin.value.ok) {
       return t('filterShortcuts.validation.invalidNumber', { value: parsedDefaultMin.value.raw });
@@ -330,12 +245,13 @@ const validationError = computed<string | null>(() => {
   return null;
 });
 
-const handleSave = () => {
-  if (validationError.value) return;
+const builtDefinition = computed<FilterShortcutDefinition | null>(() => {
+  if (validationError.value) return null;
 
   let values: FilterShortcutValues | undefined;
   let defaultMin: number | undefined;
   let defaultMax: number | undefined;
+  let nextDefaultOption: string | null | undefined;
 
   if (fieldKind.value === 'numeric') {
     if (parsedDefaultMin.value.ok) defaultMin = parsedDefaultMin.value.value;
@@ -358,65 +274,152 @@ const handleSave = () => {
     } else if (cleaned.length === official.length && cleaned.some((id, i) => id !== official[i])) {
       values = cleaned;
     }
+    if (typeof defaultOption.value === 'string' && official.includes(defaultOption.value)) {
+      nextDefaultOption = defaultOption.value;
+    }
+  } else if (fieldKind.value === 'boolean') {
+    if (defaultOption.value === 'false' || defaultOption.value === null) {
+      nextDefaultOption = defaultOption.value;
+    }
   }
 
   const trimmedShortName = shortName.value.trim();
-  const definition: FilterShortcutDefinition = {
-    group: currentGroup.value,
-    field: currentFieldId.value,
+  return {
+    group: shortcut.group,
+    field: shortcut.field,
     ...(defaultMin !== undefined ? { defaultMin } : {}),
     ...(defaultMax !== undefined ? { defaultMax } : {}),
+    ...(nextDefaultOption !== undefined ? { defaultOption: nextDefaultOption } : {}),
     ...(values !== undefined ? { values } : {}),
     ...(trimmedShortName ? { shortName: trimmedShortName } : {}),
     ...(icon.value !== undefined ? { icon: icon.value } : {}),
   };
-  emit('save', definition);
-};
+});
+
+let lastEmittedJson = JSON.stringify(shortcut);
+
+watch(builtDefinition, (next) => {
+  if (!next) return;
+  const serialized = JSON.stringify(next);
+  if (serialized === lastEmittedJson) return;
+  lastEmittedJson = serialized;
+  emit('change', next);
+});
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col" data-testid="filter-shortcut-editor">
-    <ScrollArea class="min-h-0 flex-1" viewport-class="p-[var(--pxd-space-lg)]">
-      <div class="flex flex-col gap-[var(--pxd-space-lg)]">
-        <!-- 即時按鈕預覽（PoeXD 內嵌流式展開鍵樣式） -->
-        <div
-          class="flex items-center justify-between gap-[var(--pxd-space-md)] rounded-md border border-border bg-muted/30 px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
+  <div class="flex min-h-0 flex-1 flex-col bg-background" data-testid="filter-shortcut-editor">
+    <!-- 頂部欄位識別與外觀（明確可點的換圖示按鈕 + 欄位名 + 條件式簡稱說明） -->
+    <div
+      class="flex shrink-0 items-center gap-[var(--pxd-space-md)] border-b border-border bg-background px-[var(--pxd-pane-padding)] py-[var(--pxd-space-md)]"
+    >
+      <FilterShortcutIconPicker
+        :open="iconPickerOpen"
+        :game-version="gameVersion"
+        :field-id="shortcut.field"
+        :icon="icon"
+        @update:open="iconPickerOpen = $event"
+        @select="icon = $event"
+      >
+        <button
+          type="button"
+          class="group flex h-12 shrink-0 cursor-pointer items-center gap-2 rounded-md border border-border bg-card px-2.5 transition-colors hover:border-primary/60 hover:bg-accent/50"
+          :title="t('filterShortcuts.editor.iconButton')"
+          data-testid="shortcut-icon-trigger"
         >
-          <span class="text-[length:var(--pxd-font-caption)] font-medium text-muted-foreground">
-            {{ t('filterShortcuts.editor.previewLabel') }}
-          </span>
-          <div class="pxd-fs-preview-wrap" aria-hidden="true">
-            <span class="pxd-fs-preview-key">
-              <img v-if="resolvedIcon" :src="resolvedIcon.url" alt="" class="pxd-fs-preview-icon" />
-              <span v-else class="pxd-fs-preview-label">{{ previewLabel }}</span>
-              <span v-if="previewBadge" class="pxd-fs-preview-value">{{ previewBadge }}</span>
-            </span>
-          </div>
-        </div>
-
-        <!-- 篩選項目 -->
-        <div class="flex flex-col gap-[var(--pxd-space-xs)]">
-          <span class="text-[length:var(--pxd-font-caption)] font-medium text-foreground">
-            {{ t('filterShortcuts.editor.fieldLabel') }}
-          </span>
-          <FilterShortcutFieldPicker
-            v-model="selectedFieldKey"
-            :game-version="gameVersion"
-            :group-label="currentGroupLabel"
-            :field-label="currentFieldLabel"
-            :field-kind="fieldKind"
-            :existing="existing"
-            :editing-index="editingIndex"
+          <img
+            v-if="resolvedIcon"
+            :src="resolvedIcon.url"
+            alt=""
+            class="size-8 shrink-0 object-contain"
           />
-        </div>
+          <ImageIcon v-else class="size-5 shrink-0 text-muted-foreground" />
+          <span
+            class="text-[length:var(--pxd-font-caption)] font-medium text-muted-foreground transition-colors group-hover:text-foreground"
+          >
+            {{ t('filterShortcuts.editor.iconButton') }}
+          </span>
+        </button>
+      </FilterShortcutIconPicker>
 
-        <!-- 數值型欄位設定 -->
-        <div v-if="fieldKind === 'numeric'" class="flex flex-col gap-[var(--pxd-space-md)]">
-          <!-- 一鍵預設（選填） -->
-          <div class="flex flex-col gap-[var(--pxd-space-xs)]">
-            <span class="text-[length:var(--pxd-font-caption)] font-medium text-foreground">
-              {{ t('filterShortcuts.editor.defaultPresetLabel') }}
-            </span>
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-[var(--pxd-space-xs)]">
+          <h4 class="m-0 truncate text-[length:var(--pxd-font-body)] font-semibold text-foreground">
+            {{ currentFieldLabel }}
+          </h4>
+          <span
+            class="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-[length:var(--pxd-font-micro)] text-muted-foreground"
+          >
+            {{ kindLabel }}
+          </span>
+        </div>
+        <div class="mt-0.5 truncate text-[length:var(--pxd-font-micro)] text-muted-foreground">
+          {{ currentGroupLabel }}
+        </div>
+      </div>
+
+      <div class="flex w-44 shrink-0 flex-col gap-0.5">
+        <Input
+          v-model="shortName"
+          size="sm"
+          :class="{ 'opacity-65': Boolean(resolvedIcon) }"
+          :maxlength="FILTER_SHORTCUT_MAX_SHORT_NAME_LENGTH"
+          :placeholder="t('filterShortcuts.editor.shortNameLabel')"
+          :title="
+            resolvedIcon
+              ? t('filterShortcuts.editor.shortNameHiddenByIcon')
+              : t('filterShortcuts.editor.shortNameHint')
+          "
+          data-testid="shortcut-short-name"
+        />
+        <span
+          v-if="resolvedIcon"
+          class="truncate text-[length:var(--pxd-font-micro)] text-muted-foreground"
+        >
+          {{ t('filterShortcuts.editor.shortNameHiddenByIcon') }}
+        </span>
+      </div>
+    </div>
+
+    <ScrollArea class="min-h-0 flex-1" viewport-class="p-[var(--pxd-pane-padding)]">
+      <div class="flex flex-col gap-[var(--pxd-space-md)]">
+        <!-- 卡片 1：點擊按鈕時（一鍵套用） -->
+        <section
+          class="flex flex-col gap-[var(--pxd-space-sm)] rounded-md border border-border bg-card p-[var(--pxd-space-md)]"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-[var(--pxd-space-xs)]">
+              <MousePointerClick class="size-4 shrink-0 text-primary" />
+              <span class="text-[length:var(--pxd-font-secondary)] font-semibold text-foreground">
+                {{ t('filterShortcuts.editor.onClickSection') }}
+              </span>
+            </div>
+            <Button
+              v-if="fieldKind === 'numeric' && (defaultMinText || defaultMaxText)"
+              type="button"
+              variant="ghost"
+              size="sm"
+              class="h-6 px-2 text-[length:var(--pxd-font-micro)] text-muted-foreground"
+              @click="clearNumericDefault"
+            >
+              <X class="size-3" />
+              {{ t('filterShortcuts.editor.clearPreset') }}
+            </Button>
+            <Button
+              v-else-if="fieldKind === 'option' && activeOptionDefaultLabel"
+              type="button"
+              variant="ghost"
+              size="sm"
+              class="h-6 px-2 text-[length:var(--pxd-font-micro)] text-muted-foreground"
+              @click="defaultOption = undefined"
+            >
+              <X class="size-3" />
+              {{ t('filterShortcuts.editor.clearPreset') }}
+            </Button>
+          </div>
+
+          <!-- 數值型預設 -->
+          <template v-if="fieldKind === 'numeric'">
             <div class="flex items-center gap-[var(--pxd-space-sm)]">
               <Input
                 v-model="defaultMinText"
@@ -439,30 +442,94 @@ const handleSave = () => {
             <span class="text-[length:var(--pxd-font-micro)] text-muted-foreground">
               {{ t('filterShortcuts.editor.defaultPresetHint') }}
             </span>
+          </template>
+
+          <!-- 選項型預設狀態（與下方星號聯動，不重複做下拉） -->
+          <template v-else-if="fieldKind === 'option'">
+            <div
+              v-if="activeOptionDefaultLabel"
+              class="flex items-center gap-2 rounded-sm border border-primary/40 bg-primary/10 px-2.5 py-1.5 text-[length:var(--pxd-font-caption)] font-medium text-foreground"
+              data-testid="shortcut-option-default-chip"
+            >
+              <Star class="size-3.5 shrink-0 fill-current text-primary" />
+              <span>
+                {{
+                  t('filterShortcuts.editor.optionDefaultCurrent', {
+                    value: activeOptionDefaultLabel,
+                  })
+                }}
+              </span>
+            </div>
+            <p v-else class="m-0 text-[length:var(--pxd-font-caption)] text-muted-foreground">
+              {{ t('filterShortcuts.editor.optionDefaultUnset') }}
+            </p>
+          </template>
+
+          <!-- 布林型預設 -->
+          <template v-else-if="fieldKind === 'boolean'">
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              class="grid w-full grid-cols-3"
+              :model-value="booleanDefaultMode"
+              @update:model-value="handleBooleanDefaultChange"
+            >
+              <ToggleGroupItem
+                value="true"
+                class="w-full"
+                data-testid="shortcut-boolean-default-yes"
+              >
+                {{ t('filterShortcuts.editor.booleanDefaultYes') }}
+              </ToggleGroupItem>
+              <ToggleGroupItem
+                value="false"
+                class="w-full"
+                data-testid="shortcut-boolean-default-no"
+              >
+                {{ t('filterShortcuts.editor.booleanDefaultNo') }}
+              </ToggleGroupItem>
+              <ToggleGroupItem
+                value="menu"
+                class="w-full"
+                data-testid="shortcut-boolean-default-menu"
+              >
+                {{ t('filterShortcuts.editor.booleanDefaultMenu') }}
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </template>
+        </section>
+
+        <!-- 卡片 2：滑鼠移入時（快捷選單內容） -->
+        <section
+          v-if="fieldKind === 'numeric' || (fieldKind === 'option' && officialOptions.length > 0)"
+          class="flex flex-col gap-[var(--pxd-space-sm)] rounded-md border border-border bg-card p-[var(--pxd-space-md)]"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-[var(--pxd-space-xs)]">
+              <ListFilter class="size-4 shrink-0 text-muted-foreground" />
+              <span class="text-[length:var(--pxd-font-secondary)] font-semibold text-foreground">
+                {{ t('filterShortcuts.editor.onHoverSection') }}
+              </span>
+            </div>
+            <ToggleGroup
+              v-if="fieldKind === 'numeric'"
+              type="single"
+              variant="outline"
+              size="sm"
+              :model-value="numericMode"
+              @update:model-value="handleNumericModeChange"
+            >
+              <ToggleGroupItem value="range" data-testid="shortcut-mode-range">
+                {{ t('filterShortcuts.editor.modeRange') }}
+              </ToggleGroupItem>
+              <ToggleGroupItem value="list" data-testid="shortcut-mode-list">
+                {{ t('filterShortcuts.editor.modeList') }}
+              </ToggleGroupItem>
+            </ToggleGroup>
           </div>
 
-          <!-- 常用數值 -->
-          <div class="flex flex-col gap-[var(--pxd-space-xs)]">
-            <div class="flex items-center justify-between gap-[var(--pxd-space-sm)]">
-              <span class="text-[length:var(--pxd-font-caption)] font-medium text-foreground">
-                {{ t('filterShortcuts.editor.valuesMode') }}
-              </span>
-              <ToggleGroup
-                type="single"
-                variant="outline"
-                size="sm"
-                :model-value="numericMode"
-                @update:model-value="handleNumericModeChange"
-              >
-                <ToggleGroupItem value="range" data-testid="shortcut-mode-range">
-                  {{ t('filterShortcuts.editor.modeRange') }}
-                </ToggleGroupItem>
-                <ToggleGroupItem value="list" data-testid="shortcut-mode-list">
-                  {{ t('filterShortcuts.editor.modeList') }}
-                </ToggleGroupItem>
-              </ToggleGroup>
-            </div>
-
+          <template v-if="fieldKind === 'numeric'">
             <div v-if="numericMode === 'range'" class="grid grid-cols-3 gap-[var(--pxd-space-sm)]">
               <label class="flex flex-col gap-1">
                 <span class="text-[length:var(--pxd-font-micro)] text-muted-foreground">
@@ -517,170 +584,71 @@ const handleSave = () => {
 
             <div
               v-if="numericPreviewValues && numericPreviewValues.length > 0"
-              class="flex flex-wrap items-center gap-1 rounded-md border border-border/70 bg-muted/25 px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] tabular-nums text-muted-foreground"
+              class="flex flex-col gap-1.5 rounded-md border border-border/70 bg-muted/25 p-2.5"
               data-testid="shortcut-values-preview"
             >
-              <span
-                v-for="val in numericPreviewValues.slice(0, 10)"
-                :key="val"
-                class="rounded-sm bg-background px-1.5 py-0.5 text-foreground"
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                  v-for="val in numericPreviewValues.slice(0, 16)"
+                  :key="val"
+                  type="button"
+                  class="cursor-pointer rounded-sm border px-2 py-0.5 text-[length:var(--pxd-font-caption)] tabular-nums transition-colors"
+                  :class="
+                    parsedDefaultMin.ok && parsedDefaultMin.value === val
+                      ? 'border-primary bg-primary/15 font-medium text-primary'
+                      : 'border-border bg-background text-foreground hover:border-primary/50 hover:bg-accent/50'
+                  "
+                  :data-testid="`shortcut-preview-chip-${val}`"
+                  @click="toggleNumericChipAsDefaultMin(val)"
+                >
+                  {{ val }}
+                </button>
+                <span
+                  v-if="numericPreviewValues.length > 16"
+                  class="text-[length:var(--pxd-font-micro)] tabular-nums text-muted-foreground"
+                >
+                  … {{ numericPreviewValues[numericPreviewValues.length - 1] }}
+                </span>
+              </div>
+              <div
+                class="flex items-center justify-between gap-2 text-[length:var(--pxd-font-micro)] text-muted-foreground"
               >
-                {{ val }}
-              </span>
-              <span v-if="numericPreviewValues.length > 10">
-                … {{ numericPreviewValues[numericPreviewValues.length - 1] }}
-              </span>
-              <span class="ml-auto shrink-0">
-                {{
-                  t('filterShortcuts.editor.previewValuesCount', {
-                    count: String(numericPreviewValues.length),
-                  })
-                }}
-              </span>
+                <span>{{ t('filterShortcuts.editor.onHoverNumericHint') }}</span>
+                <span class="shrink-0 tabular-nums">
+                  {{
+                    t('filterShortcuts.editor.previewValuesCount', {
+                      count: String(numericPreviewValues.length),
+                    })
+                  }}
+                </span>
+              </div>
             </div>
-          </div>
-        </div>
+          </template>
 
-        <!-- 選項型欄位設定 -->
-        <FilterShortcutOptionList
-          v-else-if="fieldKind === 'option' && officialOptions.length > 0"
-          v-model="selectedOptions"
-          :game-version="gameVersion"
-          :field-id="currentFieldId"
-          :official-options="officialOptions"
-        />
-
-        <!-- 布林型欄位提示 -->
-        <p
-          v-else-if="fieldKind === 'boolean'"
-          class="m-0 rounded-md border border-border/70 bg-muted/30 px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
-        >
-          {{ t('filterShortcuts.editor.booleanHint') }}
-        </p>
-
-        <!-- 圖示與按鈕文字 -->
-        <div class="flex flex-col gap-[var(--pxd-space-xs)]">
-          <span class="text-[length:var(--pxd-font-caption)] font-medium text-foreground">
-            {{ t('filterShortcuts.editor.appearanceLabel') }}
-          </span>
-          <div class="flex items-center gap-[var(--pxd-space-sm)]">
-            <FilterShortcutIconPicker
-              :open="iconPickerOpen"
+          <template v-else-if="fieldKind === 'option' && officialOptions.length > 0">
+            <span class="text-[length:var(--pxd-font-micro)] text-muted-foreground">
+              {{ t('filterShortcuts.editor.onHoverOptionHint') }}
+            </span>
+            <FilterShortcutOptionList
+              v-model="selectedOptions"
               :game-version="gameVersion"
-              :field-id="currentFieldId"
-              :icon="icon"
-              @update:open="iconPickerOpen = $event"
-              @select="icon = $event"
-            >
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                class="shrink-0"
-                data-testid="shortcut-icon-trigger"
-              >
-                <img
-                  v-if="resolvedIcon"
-                  :src="resolvedIcon.url"
-                  alt=""
-                  class="size-4 object-contain"
-                />
-                <ImageIcon v-else class="text-muted-foreground" />
-                <span>{{ t('filterShortcuts.editor.iconButton') }}</span>
-              </Button>
-            </FilterShortcutIconPicker>
-
-            <Input
-              v-model="shortName"
-              size="sm"
-              class="min-w-0 flex-1"
-              :maxlength="FILTER_SHORTCUT_MAX_SHORT_NAME_LENGTH"
-              :placeholder="t('filterShortcuts.editor.shortNameLabel')"
-              data-testid="shortcut-short-name"
+              :field-id="shortcut.field"
+              :official-options="officialOptions"
+              :default-option="typeof defaultOption === 'string' ? defaultOption : null"
+              @update:default-option="defaultOption = $event ?? undefined"
             />
-          </div>
-          <span class="text-[length:var(--pxd-font-micro)] text-muted-foreground">
-            {{ t('filterShortcuts.editor.shortNameHint') }}
-          </span>
-        </div>
+          </template>
+        </section>
       </div>
     </ScrollArea>
 
     <div
       v-if="validationError"
       role="alert"
-      class="shrink-0 border-t border-destructive/30 bg-destructive/10 px-[var(--pxd-space-lg)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-destructive"
+      class="shrink-0 border-t border-destructive/30 bg-destructive/10 px-[var(--pxd-pane-padding)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-destructive"
       data-testid="shortcut-validation-error"
     >
       {{ validationError }}
     </div>
-
-    <footer
-      class="flex shrink-0 items-center justify-end gap-[var(--pxd-space-sm)] border-t border-border bg-muted/20 px-[var(--pxd-space-lg)] py-[var(--pxd-space-md)]"
-    >
-      <Button type="button" variant="ghost" size="sm" @click="emit('cancel')">
-        {{ t('common.cancel') }}
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        :disabled="Boolean(validationError)"
-        data-testid="shortcut-save-btn"
-        @click="handleSave"
-      >
-        {{ t('common.save') }}
-      </Button>
-    </footer>
   </div>
 </template>
-
-<style scoped>
-/* 預覽區塊模擬實際官方頁面上的 PoeXD 停靠式流式展開鍵 */
-.pxd-fs-preview-wrap {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 8px;
-  border-top: 1px solid oklch(0.88 0.012 80 / 0.14);
-  border-bottom: 1px solid oklch(0.88 0.012 80 / 0.1);
-  background: oklch(0.11 0.005 70 / 0.85);
-}
-
-.pxd-fs-preview-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 8px 0 7px;
-  border: 1px solid oklch(0.72 0.072 78 / 0.68);
-  border-left: 2px solid oklch(0.78 0.09 78);
-  border-radius: 0;
-  background: oklch(0.24 0.032 76 / 0.92);
-  color: oklch(0.96 0.024 84);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
-  box-sizing: border-box;
-}
-
-.pxd-fs-preview-icon {
-  width: 20px;
-  height: 20px;
-  object-fit: contain;
-  display: block;
-}
-
-.pxd-fs-preview-label {
-  max-width: 84px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.pxd-fs-preview-value {
-  max-width: 84px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-variant-numeric: tabular-nums;
-  color: oklch(0.95 0.032 82);
-}
-</style>

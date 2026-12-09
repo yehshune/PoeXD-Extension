@@ -35,7 +35,7 @@ export interface FilterShortcutCatalog {
   readonly byKey: ReadonlyMap<string, FilterCatalogField>;
 }
 
-const EXCLUDED_GROUPS = new Set(['stats', 'pseudo']);
+const EXCLUDED_GROUPS = new Set(['stats', 'pseudo', 'status_filters']);
 const EXCLUDED_FIELDS = new Set(['price', 'account']);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -140,6 +140,7 @@ const FALLBACK_CATALOG_POE1 = buildCatalog('fallback', [
       { group: 'misc_filters', field: 'quality', kind: 'numeric' },
       { group: 'misc_filters', field: 'gem_level', kind: 'numeric' },
       { group: 'misc_filters', field: 'corrupted', kind: 'boolean', options: ['true', 'false'] },
+      { group: 'misc_filters', field: 'crafted', kind: 'boolean', options: ['true', 'false'] },
       { group: 'misc_filters', field: 'mirrored', kind: 'boolean', options: ['true', 'false'] },
       { group: 'misc_filters', field: 'identified', kind: 'boolean', options: ['true', 'false'] },
       {
@@ -194,6 +195,8 @@ const FALLBACK_CATALOG_POE2 = buildCatalog('fallback', [
     fields: [
       { group: 'misc_filters', field: 'gem_level', kind: 'numeric' },
       { group: 'misc_filters', field: 'corrupted', kind: 'boolean', options: ['true', 'false'] },
+      { group: 'misc_filters', field: 'crafted', kind: 'boolean', options: ['true', 'false'] },
+      { group: 'misc_filters', field: 'desecrated', kind: 'boolean', options: ['true', 'false'] },
       { group: 'misc_filters', field: 'mirrored', kind: 'boolean', options: ['true', 'false'] },
       { group: 'misc_filters', field: 'identified', kind: 'boolean', options: ['true', 'false'] },
       {

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ACTIVE_FILTERS_BAR_CLASS,
   ACTIVE_FILTERS_EMPTY_CLASS,
+  ACTIVE_FILTERS_INLINE_HIDDEN_ATTR,
   ACTIVE_FILTERS_ONLY_ATTR,
   ACTIVE_FILTERS_SHOW_ALL_BTN_CLASS,
   ACTIVE_FILTERS_STYLE_ID,
@@ -211,6 +212,35 @@ describe('active-filters-bar', () => {
     expect(mutations).toHaveLength(0);
 
     spyObserver.disconnect();
+    controller.cleanup();
+  });
+
+  it('supports external toggle, state subscription, and hiding inline bar when integrated into shortcut bar', () => {
+    mountMockBluePane();
+    const controller = createActiveFiltersBar();
+    const states: Array<{ activeOnly: boolean; activeCount: number }> = [];
+    const unsubscribe = controller.subscribe((state) => states.push(state));
+
+    controller.sync();
+    expect(controller.getState()).toEqual({ activeOnly: false, activeCount: 1 });
+
+    controller.setInlineToggleHidden(true);
+    expect(document.documentElement.getAttribute(ACTIVE_FILTERS_INLINE_HIDDEN_ATTR)).toBe('true');
+    const css = buildActiveFiltersBarCss();
+    expect(css).toContain(
+      `html[${ACTIVE_FILTERS_INLINE_HIDDEN_ATTR}="true"] .search-advanced-pane.blue > .${ACTIVE_FILTERS_BAR_CLASS}`,
+    );
+    expect(css).toContain(`:not([${ACTIVE_FILTERS_INLINE_HIDDEN_ATTR}="true"])`);
+
+    controller.toggle();
+    expect(controller.getState()).toEqual({ activeOnly: true, activeCount: 1 });
+    expect(document.documentElement.getAttribute(ACTIVE_FILTERS_ONLY_ATTR)).toBe('true');
+    expect(states.at(-1)).toEqual({ activeOnly: true, activeCount: 1 });
+
+    controller.setInlineToggleHidden(false);
+    expect(document.documentElement.hasAttribute(ACTIVE_FILTERS_INLINE_HIDDEN_ATTR)).toBe(false);
+
+    unsubscribe();
     controller.cleanup();
   });
 });

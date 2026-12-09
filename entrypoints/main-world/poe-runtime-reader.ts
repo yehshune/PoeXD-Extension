@@ -331,7 +331,7 @@ let sentLiveTradeData: { propertyFilters: unknown; knownStats: unknown } | null 
  * 送出官方頁面自己載入的 filters 與 stats（`static_.propertyFilters`、`static_.knownStats`），
  * 由 isolated world 驗證後作為即時市集資料。兩者都還沒載入時不送。
  */
-export function sendLiveTradeData(bridge: MainWorldBridge) {
+export function sendLiveTradeData(bridge: MainWorldBridge, options: { force?: boolean } = {}) {
   const staticData = findTradeStaticData();
   const propertyFilters = staticData?.propertyFilters;
   // 正常只送分組的 knownStats，known stats 由 content 端推導；頁面沒有分組資料時才退回 knownStatsFlat
@@ -340,6 +340,7 @@ export function sendLiveTradeData(bridge: MainWorldBridge) {
     : (staticData?.knownStatsFlat ?? staticData?.knownStats);
   if (!propertyFilters && !statsSource) return;
   if (
+    !options.force &&
     sentLiveTradeData?.propertyFilters === propertyFilters &&
     sentLiveTradeData?.knownStats === statsSource
   ) {
@@ -464,8 +465,8 @@ export function initPoeRuntimeReader(bridge: MainWorldBridge) {
   bridge.addListener('poexd-request-known-stats', () => {
     sendLiveTradeData(bridge);
   });
-  // content script 就緒後請求即時市集資料；已送過同一份時不重送
+  // content script 就緒後主動請求即時市集資料：強制重送，避免先前在監聽掛載前就已派發而被略過
   bridge.addListener('poexd-request-live-trade-data', () => {
-    sendLiveTradeData(bridge);
+    sendLiveTradeData(bridge, { force: true });
   });
 }
