@@ -239,6 +239,8 @@ export interface Preferences {
   filterShortcuts: readonly FilterShortcutDefinition[];
   /** 快捷篩選列停靠位置：top（搜尋名稱列下方）或 bottom（搜尋按鈕列上方） */
   filterShortcutsPosition: FilterShortcutsPosition;
+  /** 快捷篩選列固定顯示：單欄捲動時貼住畫面頂端（停在上方）或底端（停在下方） */
+  filterShortcutsSticky: boolean;
   fontSizeScale: number;
   historyClickAction: SearchEntryClickAction;
   hotkeyClear: string;
@@ -356,7 +358,6 @@ const isDensityScale = isOneOf(DENSITY_SCALE_VALUES);
 const normalizeDensityScale = (value: unknown): number => {
   if (isDensityScale(value)) return value;
   if (value === 0.7 || value === 0.85) return 0.8;
-  if (value === 1.15) return 1;
   return 1;
 };
 
@@ -384,26 +385,10 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     legacyKeys: LEGACY_DISPLAY_LOCALE_KEYS,
     legacyMigrate: migrateLegacyDisplayLocale,
   },
-  marketTranslation: {
-    scope: 'global',
-    default: false,
-    validate: isBoolean,
-  },
-  marketTranslationBilingual: {
-    scope: 'global',
-    default: true,
-    validate: isBoolean,
-  },
-  marketTranslationResultBilingual: {
-    scope: 'global',
-    default: false,
-    validate: isBoolean,
-  },
-  enableDataUpdate: {
-    scope: 'global',
-    default: true,
-    validate: isBoolean,
-  },
+  marketTranslation: { scope: 'global', default: false, validate: isBoolean },
+  marketTranslationBilingual: { scope: 'global', default: true, validate: isBoolean },
+  marketTranslationResultBilingual: { scope: 'global', default: false, validate: isBoolean },
+  enableDataUpdate: { scope: 'global', default: true, validate: isBoolean },
   collapsedTabTop: {
     scope: 'global',
     default: 100,
@@ -441,16 +426,8 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     validate: isBoolean,
     legacyVersionedGlobal: true,
   },
-  enableTwoColumnLayout: {
-    scope: 'global',
-    default: false,
-    validate: isBoolean,
-  },
-  enableAutoHideOfficialHeader: {
-    scope: 'global',
-    default: false,
-    validate: isBoolean,
-  },
+  enableTwoColumnLayout: { scope: 'global', default: false, validate: isBoolean },
+  enableAutoHideOfficialHeader: { scope: 'global', default: false, validate: isBoolean },
   twoColumnFilterWidth: {
     scope: 'global',
     default: 560,
@@ -497,17 +474,14 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     default: 'bottom',
     validate: isOneOf(FILTER_SHORTCUTS_POSITIONS),
   },
+  filterShortcutsSticky: { scope: 'global', default: true, validate: isBoolean },
   enableFilterTilde: {
     scope: 'global',
     default: true,
     validate: isBoolean,
     legacyVersionedGlobal: true,
   },
-  preventNumberInputWheel: {
-    scope: 'global',
-    default: false,
-    validate: isBoolean,
-  },
+  preventNumberInputWheel: { scope: 'global', default: false, validate: isBoolean },
   addBookmarkBtnPosition: {
     scope: 'global',
     default: 'top',
@@ -534,11 +508,7 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     validate: isBoolean,
     legacyVersionedGlobal: true,
   },
-  showAffixModTags: {
-    scope: 'global',
-    default: true,
-    validate: isBoolean,
-  },
+  showAffixModTags: { scope: 'global', default: true, validate: isBoolean },
   enablePriceComparison: {
     scope: 'global',
     default: true,
@@ -573,27 +543,15 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     validate: isBoolean,
     legacyVersionedGlobal: true,
   },
-  enableResultModRanges: {
-    scope: 'global',
-    default: false,
-    validate: isBoolean,
-  },
-  enableResultModHoverGuide: {
-    scope: 'global',
-    default: true,
-    validate: isBoolean,
-  },
+  enableResultModRanges: { scope: 'global', default: false, validate: isBoolean },
+  enableResultModHoverGuide: { scope: 'global', default: true, validate: isBoolean },
   enableResultPobCopy: {
     scope: 'global',
     default: true,
     validate: isBoolean,
     legacyVersionedGlobal: true,
   },
-  enableResultSimilarSearch: {
-    scope: 'global',
-    default: true,
-    validate: isBoolean,
-  },
+  enableResultSimilarSearch: { scope: 'global', default: true, validate: isBoolean },
   enableTierHelper: {
     scope: 'global',
     default: true,
@@ -620,21 +578,9 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     default: 'auto',
     validate: isOneOf(SIMILAR_WEAPON_MODE_VALUES),
   },
-  similarSearchCompareDefences: {
-    scope: 'global',
-    default: true,
-    validate: isBoolean,
-  },
-  enableItemNormalizer: {
-    scope: 'versioned',
-    default: true,
-    validate: isBoolean,
-  },
-  liveSearchDesktopNotificationEnabled: {
-    scope: 'versioned',
-    default: false,
-    validate: isBoolean,
-  },
+  similarSearchCompareDefences: { scope: 'global', default: true, validate: isBoolean },
+  enableItemNormalizer: { scope: 'versioned', default: true, validate: isBoolean },
+  liveSearchDesktopNotificationEnabled: { scope: 'versioned', default: false, validate: isBoolean },
   liveSearchFetchOrder: {
     scope: 'versioned',
     default: 'newest',
@@ -655,52 +601,20 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     default: '',
     validate: isString,
   },
-  liveSearchSoundEnabled: {
-    scope: 'versioned',
-    default: true,
-    validate: isBoolean,
-  },
+  liveSearchSoundEnabled: { scope: 'versioned', default: true, validate: isBoolean },
   liveSearchTokenMaxAgeSec: {
     scope: 'versioned',
     default: 1,
     validate: isIntegerInRange(LIVE_SEARCH_TOKEN_MAX_AGE_BOUNDS),
     normalize: normalizeTokenMaxAgeSec,
   },
-  sidebarModuleBookmarks: {
-    scope: 'versioned',
-    default: true,
-    validate: isBoolean,
-  },
-  sidebarModuleHistory: {
-    scope: 'versioned',
-    default: true,
-    validate: isBoolean,
-  },
-  sidebarModuleLiveSearch: {
-    scope: 'versioned',
-    default: true,
-    validate: isBoolean,
-  },
-  sidebarModulePinnedItems: {
-    scope: 'versioned',
-    default: true,
-    validate: isBoolean,
-  },
-  sidebarModulePobBuild: {
-    scope: 'versioned',
-    default: true,
-    validate: isBoolean,
-  },
-  sidebarModuleResultBoard: {
-    scope: 'versioned',
-    default: true,
-    validate: isBoolean,
-  },
-  sidebarModuleStatGroupTemplates: {
-    scope: 'versioned',
-    default: true,
-    validate: isBoolean,
-  },
+  sidebarModuleBookmarks: { scope: 'versioned', default: true, validate: isBoolean },
+  sidebarModuleHistory: { scope: 'versioned', default: true, validate: isBoolean },
+  sidebarModuleLiveSearch: { scope: 'versioned', default: true, validate: isBoolean },
+  sidebarModulePinnedItems: { scope: 'versioned', default: true, validate: isBoolean },
+  sidebarModulePobBuild: { scope: 'versioned', default: true, validate: isBoolean },
+  sidebarModuleResultBoard: { scope: 'versioned', default: true, validate: isBoolean },
+  sidebarModuleStatGroupTemplates: { scope: 'versioned', default: true, validate: isBoolean },
   filterShortcuts: {
     scope: 'versioned',
     default: DEFAULT_FILTER_SHORTCUTS_POE2,

@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { t } from '@/utils/i18n';
 import type { PoeVersion } from '@/utils/trade-context';
@@ -24,16 +25,19 @@ const {
   gameVersion,
   shortcuts,
   barPosition = 'bottom',
+  barSticky = true,
 } = defineProps<{
   open?: boolean;
   gameVersion: PoeVersion;
   shortcuts: readonly FilterShortcutDefinition[];
   barPosition?: FilterShortcutsPosition;
+  barSticky?: boolean;
 }>();
 
 const emit = defineEmits<{
   update: [next: FilterShortcutDefinition[]];
   updatePosition: [position: FilterShortcutsPosition];
+  updateSticky: [sticky: boolean];
   restoreDefaults: [];
   close: [];
 }>();
@@ -108,6 +112,18 @@ const handlePositionChange = (next: unknown) => {
               </ToggleGroupItem>
             </ToggleGroup>
           </div>
+
+          <label
+            class="flex cursor-pointer items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)] text-muted-foreground"
+            :title="t('filterShortcuts.settings.stickyHint')"
+          >
+            <Switch
+              :model-value="barSticky"
+              data-testid="filter-shortcut-sticky-toggle"
+              @update:model-value="emit('updateSticky', $event)"
+            />
+            {{ t('filterShortcuts.settings.sticky') }}
+          </label>
 
           <span
             class="inline-flex shrink-0 items-center gap-1 text-[length:var(--pxd-font-micro)] text-muted-foreground"

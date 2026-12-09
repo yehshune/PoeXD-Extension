@@ -16,6 +16,17 @@ import type { PoeVersion } from './trade-context';
 export const FILTER_SHORTCUTS_POSITIONS = ['top', 'bottom'] as const;
 export type FilterShortcutsPosition = (typeof FILTER_SHORTCUTS_POSITIONS)[number];
 
+/**
+ * 固定顯示時橫條要貼住的畫面邊緣：停在上方就貼頂端、停在下方就貼底端；未開啟固定時為 null。
+ * 雙欄版面的橫條本來就在不捲動的左欄外框裡，貼邊不會有作用。
+ */
+export function resolveFilterShortcutStickyEdge(
+  position: FilterShortcutsPosition,
+  sticky: boolean,
+): FilterShortcutsPosition | null {
+  return sticky ? position : null;
+}
+
 export interface FilterShortcutRange {
   from: number;
   to: number;

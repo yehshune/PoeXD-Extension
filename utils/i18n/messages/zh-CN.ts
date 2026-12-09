@@ -119,6 +119,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'filterShortcuts.settings.positionBottom': '下方',
   'filterShortcuts.settings.positionTopHint': '显示于搜索名称栏下方',
   'filterShortcuts.settings.positionBottomHint': '显示于搜索按钮栏上方',
+  'filterShortcuts.settings.sticky': '固定显示',
+  'filterShortcuts.settings.stickyHint': '滚动筛选区时让快捷筛选栏贴在屏幕顶端或底端（单栏布局）',
   'filterShortcuts.settings.selectPrompt': '选择左侧项目即可直接编辑，修改会实时生效',
   'filterShortcuts.settings.browseHint': '点卡片添加或编辑，点右侧 × 可移除',
   'filterShortcuts.settings.addField': '添加',

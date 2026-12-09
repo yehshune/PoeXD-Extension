@@ -45,6 +45,7 @@ describe('Preferences module interface', () => {
       enableTwoColumnLayout: false,
       filterShortcuts: DEFAULT_FILTER_SHORTCUTS_POE2,
       filterShortcutsPosition: 'bottom',
+      filterShortcutsSticky: true,
       fontSizeScale: 1,
       historyClickAction: 'preview',
       hotkeyClear: '\\',

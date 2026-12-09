@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { createApp, h, nextTick } from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import FilterShortcutConfigurator from '@/components/filter-shortcuts/FilterShortcutConfigurator.vue';
 import FilterShortcutSettings from '@/components/sidebar/settings/FilterShortcutSettings.vue';
 import { createUiRuntimeTokenValues, LAYOUT_TOKENS } from '@/lib/tokens';
 import type { FilterShortcutDefinition } from '@/utils/filter-shortcuts';
@@ -32,6 +33,36 @@ function mountSettings(props: {
   unmountApp = () => app.unmount();
   return container;
 }
+
+describe('FilterShortcutConfigurator sticky toggle', () => {
+  it('reflects the sticky preference and emits the new value when toggled', async () => {
+    const onUpdateSticky = vi.fn();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp({
+      render: () =>
+        h(FilterShortcutConfigurator, {
+          open: true,
+          gameVersion: 'poe2',
+          shortcuts: [],
+          barSticky: true,
+          onUpdateSticky,
+        }),
+    });
+    app.mount(container);
+    unmountApp = () => app.unmount();
+    await nextTick();
+    await nextTick();
+
+    const toggle = document.querySelector<HTMLElement>(
+      '[data-testid="filter-shortcut-sticky-toggle"]',
+    )!;
+    expect(toggle.getAttribute('data-state')).toBe('checked');
+    toggle.click();
+    await nextTick();
+    expect(onUpdateSticky).toHaveBeenCalledWith(false);
+  });
+});
 
 describe('FilterShortcutSettings component wiring', () => {
   it('renders summaries, deletes items, and triggers restore defaults without arrow reorder buttons', async () => {

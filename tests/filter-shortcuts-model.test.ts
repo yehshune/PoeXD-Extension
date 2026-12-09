@@ -9,6 +9,7 @@ import {
   getDefaultFilterShortcuts,
   isValidFilterShortcutList,
   normalizeFilterShortcutList,
+  resolveFilterShortcutStickyEdge,
   type FilterShortcutDefinition,
 } from '@/utils/filter-shortcuts';
 
@@ -197,6 +198,15 @@ describe('Filter Shortcut Values model', () => {
         { group: 'misc_filters', field: 'ilvl', defaultMin: 80 },
         { group: 'misc_filters', field: 'corrupted' },
       ]);
+    });
+  });
+
+  describe('sticky edge', () => {
+    it('pins the bar to the edge it is docked at only when sticky is on', () => {
+      expect(resolveFilterShortcutStickyEdge('top', true)).toBe('top');
+      expect(resolveFilterShortcutStickyEdge('bottom', true)).toBe('bottom');
+      expect(resolveFilterShortcutStickyEdge('top', false)).toBeNull();
+      expect(resolveFilterShortcutStickyEdge('bottom', false)).toBeNull();
     });
   });
 });

@@ -117,6 +117,8 @@ export const ZH_TW_MESSAGES = {
   'filterShortcuts.settings.positionBottom': '下方',
   'filterShortcuts.settings.positionTopHint': '顯示於搜尋名稱列下方',
   'filterShortcuts.settings.positionBottomHint': '顯示於搜尋按鈕列上方',
+  'filterShortcuts.settings.sticky': '固定顯示',
+  'filterShortcuts.settings.stickyHint': '捲動篩選區時讓快捷篩選列貼在畫面頂端或底端（單欄版面）',
   'filterShortcuts.settings.selectPrompt': '選擇左側項目即可直接編輯，修改會即時套用',
   'filterShortcuts.settings.browseHint': '點卡片加入或編輯，點右側 × 可移除',
   'filterShortcuts.settings.addField': '加入',

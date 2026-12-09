@@ -121,6 +121,9 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'filterShortcuts.settings.positionBottom': 'Bottom',
   'filterShortcuts.settings.positionTopHint': 'Show below search name bar',
   'filterShortcuts.settings.positionBottomHint': 'Show above search controls',
+  'filterShortcuts.settings.sticky': 'Stay visible',
+  'filterShortcuts.settings.stickyHint':
+    'Keep the shortcut bar pinned to the top or bottom of the screen while scrolling filters (single-column layout)',
   'filterShortcuts.settings.selectPrompt':
     'Select an item on the left to edit — changes apply live',
   'filterShortcuts.settings.browseHint': 'Click to add or edit, or × to remove',

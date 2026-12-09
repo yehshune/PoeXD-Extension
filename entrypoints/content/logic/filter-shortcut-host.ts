@@ -16,6 +16,7 @@ import { getFilterShortcutCatalog } from '@/utils/filter-shortcut-catalog';
 import {
   getDefaultFilterShortcuts,
   normalizeFilterShortcutList,
+  resolveFilterShortcutStickyEdge,
   type FilterShortcutDefinition,
   type FilterShortcutNumericValue,
   type FilterShortcutsPosition,
@@ -39,6 +40,8 @@ import {
 export const FILTER_SHORTCUT_HOST_TAG = 'poexd-filter-shortcut-bar';
 export const FILTER_SHORTCUT_DIALOG_HOST_TAG = 'poexd-filter-shortcut-dialog';
 export const FILTER_SHORTCUT_HOST_STYLE_ID = 'poexd-filter-shortcut-host-style';
+/** 固定顯示時標在橫條宿主上，值為貼住的邊緣（top／bottom） */
+export const FILTER_SHORTCUT_STICKY_ATTR = 'data-poexd-sticky';
 
 const SEARCH_CONTROLS_SELECTOR = '#trade .search-panel > .controls';
 const SEARCH_NAME_BAR_SELECTOR = '#trade .search-panel > .search-bar:not(.search-advanced)';
@@ -59,6 +62,17 @@ const SHADOW_HOST_CSS = `
   }
   :host([hidden]) {
     display: none !important;
+  }
+  /* 固定顯示：貼住畫面邊緣；z-index 3 蓋過捲到下方的官方輸入框與按鈕（2），仍低於官方下拉選單（5） */
+  :host([${FILTER_SHORTCUT_STICKY_ATTR}]) {
+    position: sticky !important;
+    z-index: 3 !important;
+  }
+  :host([${FILTER_SHORTCUT_STICKY_ATTR}="top"]) {
+    top: 0 !important;
+  }
+  :host([${FILTER_SHORTCUT_STICKY_ATTR}="bottom"]) {
+    bottom: 0 !important;
   }
 `;
 
@@ -176,6 +190,7 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
   const initialPrefs = preferences.read();
   const enabled = shallowRef(initialPrefs.enableFilterShortcuts);
   const barPositionRef = shallowRef<FilterShortcutsPosition>(initialPrefs.filterShortcutsPosition);
+  const barStickyRef = shallowRef(initialPrefs.filterShortcutsSticky);
   const shortcutsRef = shallowRef<readonly FilterShortcutDefinition[]>(
     normalizeFilterShortcutList(initialPrefs.filterShortcuts),
   );
@@ -227,10 +242,16 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
         gameVersion: version,
         shortcuts: shortcutsRef.value,
         barPosition: barPositionRef.value,
+        barSticky: barStickyRef.value,
         onUpdate: updateShortcuts,
         onUpdatePosition: (nextPosition: FilterShortcutsPosition) => {
           barPositionRef.value = nextPosition;
           void preferences.update({ filterShortcutsPosition: nextPosition });
+          anchorHost();
+        },
+        onUpdateSticky: (nextSticky: boolean) => {
+          barStickyRef.value = nextSticky;
+          void preferences.update({ filterShortcutsSticky: nextSticky });
           anchorHost();
         },
         onRestoreDefaults: () => updateShortcuts(getDefaultFilterShortcuts(version)),
@@ -282,6 +303,9 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
       return;
     }
     placeBarHost(doc, mounted.host, barPositionRef.value);
+    const stickyEdge = resolveFilterShortcutStickyEdge(barPositionRef.value, barStickyRef.value);
+    if (stickyEdge) mounted.host.setAttribute(FILTER_SHORTCUT_STICKY_ATTR, stickyEdge);
+    else mounted.host.removeAttribute(FILTER_SHORTCUT_STICKY_ATTR);
   };
 
   const barHandlers = {
@@ -379,6 +403,7 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
     latestAppearance = snapshot;
     enabled.value = snapshot.enableFilterShortcuts;
     barPositionRef.value = snapshot.filterShortcutsPosition;
+    barStickyRef.value = snapshot.filterShortcutsSticky;
     shortcutsRef.value = normalizeFilterShortcutList(snapshot.filterShortcuts);
     if (mounted) {
       applyOverlayAppearance(mounted.host, snapshot, snapshot.fontSizeScale ?? 1);
