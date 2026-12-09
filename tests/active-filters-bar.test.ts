@@ -103,6 +103,18 @@ describe('active-filters-bar', () => {
     expect(css).toContain('data-poexd-console-result-only="true"');
   });
 
+  it('stacks visible half-width filters flush left, dropping the right-column .spaced gutter', () => {
+    const css = buildActiveFiltersBarCss();
+    const rule = css.slice(
+      css.indexOf('> .filter-group-body > .filter:has(.modified, :focus-within) {'),
+    );
+    const body = rule.slice(0, rule.indexOf('}'));
+    expect(body).toContain('width: 100% !important;');
+    expect(body).toContain('margin-left: 0 !important;');
+    // 官方右欄 .filter.spaced 以 padding-left: 2px 當欄間距，改成整列寬時要歸零才會與左欄切齊
+    expect(body).toContain('padding-left: 0 !important;');
+  });
+
   it('counts only modified filter rows inside enabled (checked) blue groups', () => {
     mountMockBluePane();
     const bluePane = document.querySelector('.search-advanced-pane.blue')!;

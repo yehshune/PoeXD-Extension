@@ -162,11 +162,13 @@ export function buildActiveFiltersBarCss(): string {
       display: none !important;
     }
 
+    /* 官方半寬雙欄的右欄（.filter.spaced）以 padding-left 當欄間距；改成整列寬時一併歸零，才會與左欄切齊 */
     ${ACTIVE_ONLY_SCOPE} ${BLUE_PANE_SELECTOR} > .filter-group.expanded > .filter-group-body > .filter:has(.modified, :focus-within) {
       width: 100% !important;
       flex: 0 0 100% !important;
       float: none !important;
       margin-left: 0 !important;
+      padding-left: 0 !important;
       box-sizing: border-box !important;
     }
 
