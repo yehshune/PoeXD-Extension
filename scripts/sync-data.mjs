@@ -54,8 +54,7 @@ export const BATCH_IDS = Object.freeze([
   'poe1/trade-filters',
   'poe2/trade-filters',
   'market',
-  'folder-icons',
-  'filter-shortcut-icons',
+  'game-icons',
 ]);
 
 // ── 路徑檢查 ──────────────────────────────────────────────
@@ -75,8 +74,7 @@ const BATCH_SCOPES = Object.freeze({
   'poe1/trade-filters': { roots: ['poe1/locales/'], extensions: ['.json'] },
   'poe2/trade-filters': { roots: ['poe2/locales/'], extensions: ['.json'] },
   market: { roots: ['locales/', 'poe1/locales/', 'poe2/locales/'], extensions: ['.json'] },
-  'folder-icons': { roots: ['folder-icons/'], extensions: ['.json', '.webp'] },
-  'filter-shortcut-icons': { roots: ['filter-shortcut-icons/'], extensions: ['.json', '.webp'] },
+  'game-icons': { roots: ['game-icons/'], extensions: ['.json', '.webp'] },
 });
 
 /** 檢查資料檔路徑能否寫入該批次；可以時回傳 null，否則回傳原因 */

@@ -103,51 +103,53 @@ describe('filter-shortcut-catalog', () => {
 });
 
 describe('filter-shortcut-icons', () => {
-  it('resolves distinct local icons for PoE 1 and PoE 2, reuses folder-icons, and respects explicit null', () => {
+  it('resolves distinct local icons for PoE 1 and PoE 2 from shared game-icons and respects explicit null', () => {
     const poe1Corrupted = resolveShortcutIcon('corrupted', undefined, 'poe1');
     const poe2Corrupted = resolveShortcutIcon('corrupted', undefined, 'poe2');
-    expect(poe1Corrupted?.id).toBe('folder:item-vaal');
-    expect(poe1Corrupted?.url).toContain('/json/folder-icons/item-vaal.webp');
-    expect(poe2Corrupted?.id).toBe('poe2:vaal');
-    expect(poe2Corrupted?.url).toContain('/json/filter-shortcut-icons/poe2-vaal.webp');
+    expect(poe1Corrupted?.id).toBe('item:vaal');
+    expect(poe1Corrupted?.url).toContain('/json/game-icons/poe1-vaal.webp');
+    expect(poe2Corrupted?.id).toBe('item:vaal');
+    expect(poe2Corrupted?.url).toContain('/json/game-icons/poe2-vaal.webp');
     expect(poe1Corrupted?.url).not.toBe(poe2Corrupted?.url);
 
     const poe1Quality = resolveShortcutIcon('quality', undefined, 'poe1');
     const poe2Quality = resolveShortcutIcon('quality', undefined, 'poe2');
-    expect(poe1Quality?.id).toBe('poe1:whetstone');
-    expect(poe2Quality?.id).toBe('poe2:whetstone');
+    expect(poe1Quality?.id).toBe('item:whetstone');
+    expect(poe2Quality?.id).toBe('item:whetstone');
     expect(poe1Quality?.url).not.toBe(poe2Quality?.url);
 
     const poe1Links = resolveShortcutIcon('links', undefined, 'poe1');
-    expect(poe1Links?.id).toBe('poe1:links');
+    expect(poe1Links?.id).toBe('item:fusing');
     expect(resolveShortcutIcon('links', undefined, 'poe2')).toBeNull();
 
     const poe2Waystone = resolveShortcutIcon('map_tier', undefined, 'poe2');
-    expect(poe2Waystone?.id).toBe('folder:item-waystone');
+    expect(poe2Waystone?.id).toBe('item:waystone');
 
     // Authentic game-specific symbols & mechanics
     expect(resolveShortcutIcon('twice_corrupted', undefined, 'poe1')?.id).toBe(
-      'poe1:twice-corrupted',
+      'item:twice-corrupted',
     );
     expect(resolveShortcutIcon('twice_corrupted', undefined, 'poe2')?.id).toBe(
-      'poe2:twice-corrupted',
+      'item:twice-corrupted',
     );
-    expect(resolveShortcutIcon('searing_item', undefined, 'poe1')?.id).toBe('poe1:searing');
-    expect(resolveShortcutIcon('tangled_item', undefined, 'poe1')?.id).toBe('poe1:tangled');
-    expect(resolveShortcutIcon('veiled', undefined, 'poe1')?.id).toBe('poe1:veiled');
-    expect(resolveShortcutIcon('veiled', undefined, 'poe2')?.id).toBe('poe2:veiled');
-    expect(resolveShortcutIcon('rune_sockets', undefined, 'poe2')?.id).toBe('poe2:artificer');
-    expect(resolveShortcutIcon('spirit', undefined, 'poe2')?.id).toBe('poe2:spirit');
-    expect(resolveShortcutIcon('sanctified', undefined, 'poe2')?.id).toBe('poe2:sanctified');
-    expect(resolveShortcutIcon('desecrated', undefined, 'poe2')?.id).toBe('poe2:desecrated');
+    expect(resolveShortcutIcon('searing_item', undefined, 'poe1')?.id).toBe('item:searing');
+    expect(resolveShortcutIcon('tangled_item', undefined, 'poe1')?.id).toBe('item:tangled');
+    expect(resolveShortcutIcon('veiled', undefined, 'poe1')?.id).toBe('item:veiled-chaos');
+    expect(resolveShortcutIcon('veiled', undefined, 'poe2')?.id).toBe('item:unrevealed');
+    expect(resolveShortcutIcon('rune_sockets', undefined, 'poe2')?.id).toBe('item:artificer');
+    expect(resolveShortcutIcon('spirit', undefined, 'poe2')?.id).toBe('item:spirit');
+    expect(resolveShortcutIcon('sanctified', undefined, 'poe2')?.id).toBe('item:sanctified');
+    expect(resolveShortcutIcon('desecrated', undefined, 'poe2')?.id).toBe('item:desecrated');
 
     // Abstract fields default to clean text (null) instead of unrelated currencies
     for (const abstractField of ['ilvl', 'lvl', 'rarity', 'category', 'dps', 'ar', 'ev', 'es']) {
       expect(resolveShortcutIcon(abstractField, undefined, 'poe1')).toBeNull();
       expect(resolveShortcutIcon(abstractField, undefined, 'poe2')).toBeNull();
     }
-    // Users can still manually pick any catalog icon for abstract fields
-    expect(resolveShortcutIcon('ilvl', 'poe2:divine', 'poe2')?.id).toBe('poe2:divine');
+    // Users can manually pick any catalog icon (including legacy IDs) for abstract fields
+    expect(resolveShortcutIcon('ilvl', 'item:divine', 'poe2')?.url).toContain('poe2-divine.webp');
+    expect(resolveShortcutIcon('ilvl', 'poe2:divine', 'poe2')?.id).toBe('item:divine');
+    expect(resolveShortcutIcon('ilvl', 'folder:item-vaal', 'poe1')?.id).toBe('item:vaal');
 
     expect(resolveShortcutIcon('corrupted', null, 'poe2')).toBeNull();
     expect(resolveShortcutIcon('unknown_field', undefined, 'poe2')).toBeNull();
@@ -156,10 +158,10 @@ describe('filter-shortcut-icons', () => {
   it('lists version-specific currency and item icons without cross-game bleed', () => {
     const poe1Icons = getShortcutIconCatalog('poe1');
     const poe2Icons = getShortcutIconCatalog('poe2');
-    expect(poe1Icons.some((i) => i.id === 'poe1:links')).toBe(true);
-    expect(poe2Icons.some((i) => i.id === 'poe1:links')).toBe(false);
-    expect(poe2Icons.some((i) => i.id === 'poe2:gem-level')).toBe(true);
-    expect(poe1Icons.some((i) => i.id === 'poe2:gem-level')).toBe(false);
+    expect(poe1Icons.some((i) => i.id === 'item:fusing')).toBe(true);
+    expect(poe2Icons.some((i) => i.id === 'item:fusing')).toBe(false);
+    expect(poe2Icons.some((i) => i.id === 'item:artificer')).toBe(true);
+    expect(poe1Icons.some((i) => i.id === 'item:artificer')).toBe(false);
     expect(poe1Icons.every((i) => !i.url.startsWith('http'))).toBe(true);
     expect(poe2Icons.every((i) => !i.url.startsWith('http'))).toBe(true);
   });

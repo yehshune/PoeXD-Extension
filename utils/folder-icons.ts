@@ -1,15 +1,18 @@
-import { browser } from 'wxt/browser';
-import folderIconsManifest from '../public/json/folder-icons/index.json';
-import type { PoeVersion } from './trade-context';
+import {
+  getGameIconById,
+  getGameIconLabel,
+  getGameIconsByCategory,
+  resolveGameIconFile,
+  resolveGameIconUrl,
+  type GameIconCategory,
+  type GameIconLabels,
+} from './game-icons';
+import { getPoeVersion, type PoeVersion } from './trade-context';
 
 export type FolderIconCategory = 'class' | 'item' | 'atlas';
 export type FolderIconPickerTab = 'class' | 'item' | 'atlas' | 'general';
 
-export interface FolderIconLabels {
-  en: string;
-  'zh-TW': string;
-  'zh-CN': string;
-}
+export type FolderIconLabels = GameIconLabels;
 
 export interface FolderImageIconEntry {
   id: string;
@@ -136,10 +139,6 @@ export const FOLDER_COLORS = [
 
 export type FolderColorId = (typeof FOLDER_COLORS)[number]['id'];
 
-const IMAGE_ICONS = folderIconsManifest.icons as FolderImageIconEntry[];
-const IMAGE_ICON_BY_ID = new Map<string, FolderImageIconEntry>(
-  IMAGE_ICONS.map((entry) => [entry.id, entry]),
-);
 const LUCIDE_ICON_BY_ID = new Map<string, (typeof FOLDER_LUCIDE_ICONS)[number]>(
   FOLDER_LUCIDE_ICONS.map((entry) => [entry.id, entry]),
 );
@@ -149,13 +148,23 @@ const COLOR_BY_ID = new Map<string, (typeof FOLDER_COLORS)[number]>(
 
 const MAX_ICON_ID_LENGTH = 80;
 
+const FOLDER_CATEGORY_MAP: Record<FolderIconCategory, readonly GameIconCategory[]> = {
+  class: ['class'],
+  item: ['currency', 'item'],
+  atlas: ['atlas'],
+};
+
+function currentGameVersion(): PoeVersion {
+  return typeof window !== 'undefined' ? getPoeVersion() : 'poe1';
+}
+
 export function normalizeFolderIcon(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
   if (!trimmed || trimmed.length > MAX_ICON_ID_LENGTH) return undefined;
   // 忽略舊版或 TFT 匯入預設值
   if (trimmed === 'TFT') return undefined;
-  if (IMAGE_ICON_BY_ID.has(trimmed) || LUCIDE_ICON_BY_ID.has(trimmed)) {
+  if (getGameIconById(trimmed) || LUCIDE_ICON_BY_ID.has(trimmed)) {
     return trimmed;
   }
   return undefined;
@@ -187,21 +196,19 @@ export function getFolderImageIcons(
   category: FolderIconCategory,
   gameVersion: PoeVersion,
 ): FolderImageIconEntry[] {
-  return IMAGE_ICONS.filter(
-    (entry) => entry.category === category && entry.games.includes(gameVersion),
-  );
+  return getGameIconsByCategory(FOLDER_CATEGORY_MAP[category], gameVersion).map((entry) => ({
+    id: entry.id,
+    category,
+    file: entry.files[gameVersion]!,
+    wide: entry.wide,
+    games: Object.keys(entry.files) as PoeVersion[],
+    labels: entry.labels,
+    ...(entry.ascendancyName ? { ascendancyName: entry.ascendancyName } : {}),
+  }));
 }
 
 export function resolveFolderImageUrl(file: string): string {
-  const path = `/json/folder-icons/${file}`;
-  try {
-    if (typeof browser?.runtime?.getURL === 'function') {
-      return browser.runtime.getURL(path as any);
-    }
-  } catch {
-    // 測試或非擴充環境退回相對路徑
-  }
-  return path;
+  return resolveGameIconUrl(file);
 }
 
 export type ResolvedFolderIcon =
@@ -213,18 +220,24 @@ export type ResolvedFolderIcon =
       labels: FolderIconLabels;
     };
 
-export function resolveFolderIcon(iconId: string | undefined): ResolvedFolderIcon | undefined {
+export function resolveFolderIcon(
+  iconId: string | undefined,
+  gameVersion: PoeVersion = currentGameVersion(),
+): ResolvedFolderIcon | undefined {
   const normalized = normalizeFolderIcon(iconId);
   if (!normalized) return undefined;
-  const image = IMAGE_ICON_BY_ID.get(normalized);
+  const image = getGameIconById(normalized);
   if (image) {
-    return {
-      kind: 'image',
-      id: image.id,
-      url: resolveFolderImageUrl(image.file),
-      wide: image.wide,
-      labels: image.labels,
-    };
+    const file = resolveGameIconFile(image, gameVersion);
+    if (file) {
+      return {
+        kind: 'image',
+        id: image.id,
+        url: resolveGameIconUrl(file),
+        wide: image.wide,
+        labels: image.labels,
+      };
+    }
   }
   const lucide = LUCIDE_ICON_BY_ID.get(normalized);
   if (lucide) {
@@ -244,9 +257,7 @@ export function getFolderColorSpec(colorId: string | undefined) {
 }
 
 export function getFolderIconLabel(labels: FolderIconLabels, locale: string): string {
-  if (locale === 'zh-TW') return labels['zh-TW'];
-  if (locale === 'zh-CN') return labels['zh-CN'];
-  return labels.en;
+  return getGameIconLabel(labels, locale);
 }
 
 /**
@@ -297,7 +308,7 @@ export function localizeAscendancyOrClassName(
 ): string {
   const iconId = findAscendancyFolderIcon(gameVersion, ascendancyName, className);
   if (iconId) {
-    const entry = IMAGE_ICON_BY_ID.get(iconId);
+    const entry = getGameIconById(iconId);
     if (entry) return getFolderIconLabel(entry.labels, locale);
   }
   // PoE 1 舊版 PoB 可能仍寫 Raider，對應至新版昇華列或舊譯名

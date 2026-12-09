@@ -307,7 +307,7 @@ export function validateBatchContent(
     }
     return validateMercenaryBatch({ data: filesByPath['poe1/mercenary.json'], names });
   }
-  if (batchId === 'folder-icons' || batchId === 'filter-shortcut-icons') {
+  if (batchId === 'game-icons') {
     const indexPath = `${batchId}/index.json`;
     const index = filesByPath[indexPath];
     if (
@@ -318,10 +318,21 @@ export function validateBatchContent(
     ) {
       return [`${indexPath} 缺少或格式不符`];
     }
-    const missing = [];
+    const missing: string[] = [];
     for (const icon of index.icons) {
-      const filePath = `${batchId}/${icon?.file ?? ''}`;
-      if (!(filePath in filesByPath)) missing.push(`缺少 ${filePath}`);
+      const files = icon?.files;
+      const values =
+        typeof files === 'object' && files !== null && !Array.isArray(files)
+          ? Object.values(files)
+          : [];
+      if (values.length === 0) {
+        missing.push(`${indexPath} 條目 ${icon?.id ?? '(未知)'} 缺少 files`);
+        continue;
+      }
+      for (const file of values) {
+        const filePath = `${batchId}/${typeof file === 'string' ? file : ''}`;
+        if (!(filePath in filesByPath)) missing.push(`缺少 ${filePath}`);
+      }
     }
     return missing;
   }

@@ -34,19 +34,32 @@ describe('folder icons catalog & helpers', () => {
     expect(normalizeFolderColor('invalid-color')).toBeUndefined();
   });
 
-  it('resolves image and lucide icons with wide flag', () => {
-    const wide = resolveFolderIcon('poe1:asc:Necromancer');
+  it('resolves image and lucide icons with wide flag and version-specific currency art', () => {
+    const wide = resolveFolderIcon('poe1:asc:Necromancer', 'poe1');
     expect(wide?.kind).toBe('image');
     if (wide?.kind === 'image') {
       expect(wide.wide).toBe(true);
       expect(wide.url).toContain('poe1-asc-necromancer.webp');
     }
 
-    const square = resolveFolderIcon('item:divine');
-    expect(square?.kind).toBe('image');
-    if (square?.kind === 'image') {
-      expect(square.wide).toBe(false);
+    const poe1Divine = resolveFolderIcon('item:divine', 'poe1');
+    const poe2Divine = resolveFolderIcon('item:divine', 'poe2');
+    expect(poe1Divine?.kind).toBe('image');
+    expect(poe2Divine?.kind).toBe('image');
+    if (poe1Divine?.kind === 'image' && poe2Divine?.kind === 'image') {
+      expect(poe1Divine.wide).toBe(false);
+      expect(poe1Divine.url).toContain('/json/game-icons/poe1-divine.webp');
+      expect(poe2Divine.url).toContain('/json/game-icons/poe2-divine.webp');
+      expect(poe1Divine.url).not.toBe(poe2Divine.url);
     }
+
+    const poe1Items = getFolderImageIcons('item', 'poe1');
+    const poe2Items = getFolderImageIcons('item', 'poe2');
+    expect(poe1Items.some((i) => i.id === 'item:scarab')).toBe(true);
+    expect(poe2Items.some((i) => i.id === 'item:scarab')).toBe(false);
+    expect(poe2Items.some((i) => i.id === 'item:waystone')).toBe(true);
+    expect(poe2Items.some((i) => i.id === 'item:spirit')).toBe(true);
+    expect(poe1Items.some((i) => i.id === 'item:spirit')).toBe(false);
 
     const lucide = resolveFolderIcon('lucide:zap');
     expect(lucide).toMatchObject({ kind: 'lucide', iconKey: 'zap' });

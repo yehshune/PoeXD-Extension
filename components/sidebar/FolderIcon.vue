@@ -21,15 +21,18 @@ import {
   resolveFolderIcon,
   type FolderLucideIconKey,
 } from '@/utils/folder-icons';
+import type { PoeVersion } from '@/utils/trade-context';
 
 const {
   icon,
   color,
+  gameVersion,
   open = false,
   size = 'sm',
 } = defineProps<{
   icon?: string;
   color?: string;
+  gameVersion?: PoeVersion;
   open?: boolean;
   size?: 'sm' | 'md' | 'lg';
 }>();
@@ -49,7 +52,7 @@ const LUCIDE_COMPONENTS: Record<FolderLucideIconKey, Component> = {
   heart: Heart,
 };
 
-const resolved = computed(() => resolveFolderIcon(icon));
+const resolved = computed(() => resolveFolderIcon(icon, gameVersion));
 const colorSpec = computed(() => getFolderColorSpec(color));
 
 const colorClass = computed(() => colorSpec.value?.textClass ?? 'text-muted-foreground');

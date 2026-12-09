@@ -66,24 +66,18 @@ function publishedFiles() {
     schemaVersion: 1,
     strings: {},
   });
-  files['folder-icons/index.json'] = json({
+  files['game-icons/index.json'] = json({
     schemaVersion: 1,
-    icons: [{ file: 'witch.webp' }],
+    icons: [{ id: 'poe1:class:Witch', files: { poe1: 'witch.webp' } }],
   });
-  files['folder-icons/witch.webp'] = 'webp';
-  files['filter-shortcut-icons/index.json'] = json({
-    schemaVersion: 1,
-    icons: [{ file: 'ilvl.webp' }],
-  });
-  files['filter-shortcut-icons/ilvl.webp'] = 'webp';
+  files['game-icons/witch.webp'] = 'webp';
   files['poe2/atlas_maps.json'] = json([]);
   return files;
 }
 
 /** 模擬 poexd-data 的 catalog：fixture 裡每個發布檔案的批次（atlas 不在發布清單） */
 function publishedBatchOf(path) {
-  if (path.startsWith('folder-icons/')) return 'folder-icons';
-  if (path.startsWith('filter-shortcut-icons/')) return 'filter-shortcut-icons';
+  if (path.startsWith('game-icons/')) return 'game-icons';
   if (path.startsWith('locales/') || /\/trade-(?:stats|static|items)\.json$/.test(path))
     return 'market';
   if (path.endsWith('/trade-filters.json')) return `${path.split('/')[0]}/trade-filters`;
@@ -133,7 +127,7 @@ describe('checkDataPath', () => {
     expect(checkDataPath('poe2/locales/ko/trade-filters.json', 'poe2/trade-filters')).toBeNull();
     expect(checkDataPath('locales/zh-CN/trade-ui.json', 'market')).toBeNull();
     expect(checkDataPath('poe1/locales/en/trade-static.json', 'market')).toBeNull();
-    expect(checkDataPath('folder-icons/witch.webp', 'folder-icons')).toBeNull();
+    expect(checkDataPath('game-icons/witch.webp', 'game-icons')).toBeNull();
   });
 
   it('rejects unsafe paths: traversal, absolute, backslashes, hidden segments, other file types', () => {
@@ -155,10 +149,10 @@ describe('checkDataPath', () => {
 
   it('keeps each batch inside its own root', () => {
     expect(checkDataPath('poe2/mods-tiers.json', 'poe1/game')).not.toBeNull();
-    expect(checkDataPath('folder-icons/index.json', 'poe1/game')).not.toBeNull();
+    expect(checkDataPath('game-icons/index.json', 'poe1/game')).not.toBeNull();
     expect(checkDataPath('poe2/mercenary.json', 'poe1/mercenary')).not.toBeNull();
     expect(checkDataPath('poe1/mods-tiers.json', 'poe1/trade-filters')).not.toBeNull();
-    expect(checkDataPath('folder-icons/x.json', 'market')).not.toBeNull();
+    expect(checkDataPath('game-icons/x.json', 'market')).not.toBeNull();
     expect(checkDataPath('poe1/x.webp', 'poe1/game')).not.toBeNull();
   });
 });
@@ -180,7 +174,7 @@ describe('parseManifest', () => {
       'manifestVersion',
     );
     const tampered = manifestOf(publishedFiles());
-    tampered.files['poe1/mods-tiers.json'].batch = 'folder-icons';
+    tampered.files['poe1/mods-tiers.json'].batch = 'game-icons';
     expect(() => parseManifest(tampered)).toThrow('poe1/mods-tiers.json');
     const traversal = manifestOf(publishedFiles());
     traversal.files['poe1/../../package.json'] = { ...traversal.files['poe1/mods-tiers.json'] };
@@ -268,19 +262,31 @@ describe('validateBatchContent', () => {
     ).toEqual(['缺少 poe2/locales/en/trade-stats.json']);
   });
 
-  it('validates filter-shortcut-icons index and referenced webp files', () => {
-    expect(validateBatchContent('filter-shortcut-icons', {})).toEqual([
-      'filter-shortcut-icons/index.json 缺少或格式不符',
+  it('validates game-icons index and referenced webp files', () => {
+    expect(validateBatchContent('game-icons', {})).toEqual([
+      'game-icons/index.json 缺少或格式不符',
     ]);
     expect(
-      validateBatchContent('filter-shortcut-icons', {
-        'filter-shortcut-icons/index.json': { schemaVersion: 1, icons: [{ file: 'ilvl.webp' }] },
+      validateBatchContent('game-icons', {
+        'game-icons/index.json': {
+          schemaVersion: 1,
+          icons: [
+            { id: 'item:divine', files: { poe1: 'poe1-divine.webp', poe2: 'poe2-divine.webp' } },
+          ],
+        },
+        'game-icons/poe1-divine.webp': true,
       }),
-    ).toEqual(['缺少 filter-shortcut-icons/ilvl.webp']);
+    ).toEqual(['缺少 game-icons/poe2-divine.webp']);
     expect(
-      validateBatchContent('filter-shortcut-icons', {
-        'filter-shortcut-icons/index.json': { schemaVersion: 1, icons: [{ file: 'ilvl.webp' }] },
-        'filter-shortcut-icons/ilvl.webp': true,
+      validateBatchContent('game-icons', {
+        'game-icons/index.json': {
+          schemaVersion: 1,
+          icons: [
+            { id: 'item:divine', files: { poe1: 'poe1-divine.webp', poe2: 'poe2-divine.webp' } },
+          ],
+        },
+        'game-icons/poe1-divine.webp': true,
+        'game-icons/poe2-divine.webp': true,
       }),
     ).toEqual([]);
   });
@@ -314,7 +320,7 @@ describe('buildDataSource', () => {
       batches: {
         'poe1/game': { builtAt: '2026-12-01T00:00:00.000Z', patch: '3.27.0', schemaVersion: 1 },
         'poe2/game': { builtAt: '2026-11-30T00:00:00.000Z' },
-        'folder-icons': { builtAt: '2026-11-01T00:00:00.000Z' },
+        'game-icons': { builtAt: '2026-11-01T00:00:00.000Z' },
       },
       files: {},
     });

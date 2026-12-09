@@ -201,7 +201,12 @@ const handleRenameEscape = (event: KeyboardEvent) =>
             @mousedown.prevent
             @click.stop
           >
-            <FolderIcon :icon="node.folder.icon" :color="node.folder.color" :open="!isCollapsed" />
+            <FolderIcon
+              :icon="node.folder.icon"
+              :color="node.folder.color"
+              :game-version="tree.gameVersion"
+              :open="!isCollapsed"
+            />
             <Palette
               v-if="isEditingGroup"
               class="size-[var(--checkbox-indicator-size,12px)] shrink-0 text-primary"
@@ -364,7 +369,11 @@ const handleRenameEscape = (event: KeyboardEvent) =>
                           data-slot="indent-spacer"
                         />
                       </span>
-                      <FolderIcon :icon="target.folder.icon" :color="target.folder.color" />
+                      <FolderIcon
+                        :icon="target.folder.icon"
+                        :color="target.folder.color"
+                        :game-version="tree.gameVersion"
+                      />
                       <span class="min-w-0 flex-1 truncate">{{ target.folder.name }}</span>
                       <span
                         v-if="node.folder.parentId === target.folder.id"

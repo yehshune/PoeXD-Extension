@@ -155,12 +155,9 @@ export default defineConfig({
             'json/locales/*/trade-ui.json',
             // Smart Search 第 4 級拼音／注音對照表（ADR-0024）
             'json/locales/pinyin.json',
-            // 書籤資料夾圖示（職業／昇華、通貨裝備、輿圖機制、模式標誌）
-            'json/folder-icons/index.json',
-            'json/folder-icons/*.webp',
-            // 快捷篩選圖示（PoE 1／PoE 2 分版）
-            'json/filter-shortcut-icons/index.json',
-            'json/filter-shortcut-icons/*.webp',
+            // 遊戲圖示（書籤資料夾與快捷篩選共用，PoE 1／PoE 2 分版）
+            'json/game-icons/index.json',
+            'json/game-icons/*.webp',
           ],
           // pobb.in 翻譯腳本的資料改經 background 傳回，不列入這裡，網站便無法藉此偵測擴充
           matches: TRADE_SITE_MATCHES,
