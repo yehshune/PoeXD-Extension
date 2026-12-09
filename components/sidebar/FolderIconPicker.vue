@@ -16,6 +16,8 @@ import {
   type FolderIconPickerTab,
 } from '@/utils/folder-icons';
 import FolderIcon from './FolderIcon.vue';
+import IconPickerImageGrid from './icon-picker/IconPickerImageGrid.vue';
+import IconPickerTabs from './icon-picker/IconPickerTabs.vue';
 
 const props = defineProps<{
   open: boolean;
@@ -37,10 +39,14 @@ const normalizedIcon = computed(() => normalizeFolderIcon(props.icon));
 const normalizedColor = computed(() => normalizeFolderColor(props.color));
 
 const classIcons = computed(() => getFolderImageIcons('class', props.gameVersion));
-const squareTabIcons = computed(() =>
-  activeTab.value === 'item'
-    ? getFolderImageIcons('item', props.gameVersion)
-    : getFolderImageIcons('atlas', props.gameVersion),
+const squareTabItems = computed(() =>
+  getFolderImageIcons(activeTab.value === 'item' ? 'item' : 'atlas', props.gameVersion).map(
+    (entry) => ({
+      id: entry.id,
+      url: resolveFolderImageUrl(entry.file),
+      label: getFolderIconLabel(entry.labels, locale.value),
+    }),
+  ),
 );
 
 const tabs = computed<Array<{ id: FolderIconPickerTab; label: string }>>(() => [
@@ -99,27 +105,7 @@ const resetAppearance = () => {
       @click.stop
     >
       <!-- 分類頁籤 -->
-      <div
-        role="tablist"
-        class="grid shrink-0 grid-cols-4 gap-[var(--pxd-space-xs)] rounded-md bg-muted/60 p-[var(--pxd-space-xs)]"
-      >
-        <button
-          v-for="tab in tabs"
-          :key="tab.id"
-          type="button"
-          role="tab"
-          :aria-selected="activeTab === tab.id"
-          class="rounded-sm px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] font-medium transition-colors truncate"
-          :class="
-            activeTab === tab.id
-              ? 'bg-background text-foreground shadow-xs'
-              : 'text-muted-foreground hover:text-foreground'
-          "
-          @click="activeTab = tab.id"
-        >
-          {{ tab.label }}
-        </button>
-      </div>
+      <IconPickerTabs v-model="activeTab" :tabs="tabs" />
 
       <!-- 職業與昇華（寬版頭像） -->
       <div
@@ -153,32 +139,13 @@ const resetAppearance = () => {
         </button>
       </div>
 
-      <!-- 通貨與裝備 / 輿圖與機制（共用 5 欄方形圖片網格） -->
-      <div
+      <!-- 通貨與裝備 / 輿圖與機制（與快捷篩選圖示選單共用的 5 欄方形圖片網格） -->
+      <IconPickerImageGrid
         v-else-if="activeTab === 'item' || activeTab === 'atlas'"
-        class="pxd-scrollbar grid h-[var(--pxd-folder-icon-picker-panel-height,264px)] min-h-0 shrink content-start grid-cols-5 gap-[var(--pxd-space-sm)] overflow-y-auto pr-[var(--pxd-space-xs)]"
-      >
-        <button
-          v-for="entry in squareTabIcons"
-          :key="entry.id"
-          type="button"
-          class="flex aspect-square items-center justify-center rounded-md border p-1.5 transition-colors hover:bg-muted/70"
-          :class="
-            normalizedIcon === entry.id
-              ? 'border-primary bg-primary/10 ring-1 ring-primary'
-              : 'border-border/50 bg-card/50'
-          "
-          :title="getFolderIconLabel(entry.labels, locale)"
-          @click="selectIcon(entry.id)"
-        >
-          <img
-            :src="resolveFolderImageUrl(entry.file)"
-            class="size-full object-contain"
-            :alt="getFolderIconLabel(entry.labels, locale)"
-            loading="lazy"
-          />
-        </button>
-      </div>
+        :items="squareTabItems"
+        :selected-id="normalizedIcon ?? null"
+        @select="selectIcon"
+      />
 
       <!-- 通用：資料夾顏色 + Lucide 圖示 -->
       <div

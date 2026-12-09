@@ -1,10 +1,9 @@
 <script setup lang="ts">
+/** 快捷篩選的換圖示選單：版面、尺寸與分頁樣式對齊書籤資料夾圖示選單（共用 icon-picker 元件）。 */
 import { computed, shallowRef } from 'vue';
 import { Ban, RotateCcw } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { getActiveDisplayLocale, t } from '@/utils/i18n';
 import type { PoeVersion } from '@/utils/trade-context';
 import {
@@ -13,6 +12,8 @@ import {
   resolveShortcutIcon,
   type ShortcutIconCategory,
 } from '@/utils/filter-shortcut-icons';
+import IconPickerImageGrid from '@/components/sidebar/icon-picker/IconPickerImageGrid.vue';
+import IconPickerTabs from '@/components/sidebar/icon-picker/IconPickerTabs.vue';
 
 const {
   open,
@@ -34,14 +35,19 @@ const emit = defineEmits<{
 const activeTab = shallowRef<ShortcutIconCategory>('currency');
 const locale = computed(() => getActiveDisplayLocale());
 
-const tabIcons = computed(() => getShortcutIconCatalog(gameVersion, activeTab.value));
-const resolvedCurrent = computed(() => resolveShortcutIcon(fieldId, icon, gameVersion));
+const tabs = computed<Array<{ id: ShortcutIconCategory; label: string }>>(() => [
+  { id: 'currency', label: t('filterShortcuts.iconPicker.tabCurrency') },
+  { id: 'item', label: t('filterShortcuts.iconPicker.tabItem') },
+]);
 
-const handleTabChange = (next: unknown) => {
-  if (next === 'currency' || next === 'item') {
-    activeTab.value = next;
-  }
-};
+const tabItems = computed(() =>
+  getShortcutIconCatalog(gameVersion, activeTab.value).map((entry) => ({
+    id: entry.id,
+    url: entry.url,
+    label: getShortcutIconLabel(entry.labels, locale.value),
+  })),
+);
+const resolvedCurrent = computed(() => resolveShortcutIcon(fieldId, icon, gameVersion));
 
 const selectIcon = (next: string | null | undefined) => {
   emit('select', next);
@@ -58,53 +64,19 @@ const selectIcon = (next: string | null | undefined) => {
       align="start"
       :side-offset="6"
       :collision-padding="8"
-      class="flex max-h-[var(--reka-popover-content-available-height,calc(100vh-32px))] w-[min(420px,calc(100vw-32px))] flex-col gap-3 overflow-hidden p-3 text-[length:var(--pxd-font-secondary)]"
+      class="flex max-h-[var(--reka-popover-content-available-height,calc(100vh-32px))] w-[min(var(--pxd-folder-icon-picker-width,368px),calc(100vw-32px))] flex-col gap-[var(--pxd-space-md)] overflow-hidden text-[length:var(--pxd-font-secondary)]"
       @click.stop
     >
-      <ToggleGroup
-        type="single"
-        variant="outline"
-        size="sm"
-        class="grid w-full shrink-0 grid-cols-2"
-        :model-value="activeTab"
-        @update:model-value="handleTabChange"
-      >
-        <ToggleGroupItem value="currency" class="w-full">
-          {{ t('filterShortcuts.iconPicker.tabCurrency') }}
-        </ToggleGroupItem>
-        <ToggleGroupItem value="item" class="w-full">
-          {{ t('filterShortcuts.iconPicker.tabItem') }}
-        </ToggleGroupItem>
-      </ToggleGroup>
+      <IconPickerTabs v-model="activeTab" :tabs="tabs" />
 
-      <ScrollArea class="h-[min(280px,44vh)] min-h-0 shrink" viewport-class="pr-1">
-        <div class="grid grid-cols-6 gap-2">
-          <Button
-            v-for="entry in tabIcons"
-            :key="entry.id"
-            type="button"
-            variant="outline"
-            class="aspect-square h-auto w-full p-1.5"
-            :class="
-              resolvedCurrent?.id === entry.id
-                ? 'border-primary bg-primary/10 ring-1 ring-primary'
-                : 'border-border bg-card'
-            "
-            :title="getShortcutIconLabel(entry.labels, locale)"
-            @click="selectIcon(entry.id)"
-          >
-            <img
-              :src="entry.url"
-              class="size-8 object-contain"
-              :alt="getShortcutIconLabel(entry.labels, locale)"
-              loading="lazy"
-            />
-          </Button>
-        </div>
-      </ScrollArea>
+      <IconPickerImageGrid
+        :items="tabItems"
+        :selected-id="resolvedCurrent?.id ?? null"
+        @select="selectIcon"
+      />
 
       <div
-        class="flex shrink-0 items-center justify-between gap-[var(--pxd-space-sm)] border-t border-border pt-[var(--pxd-space-sm)]"
+        class="flex shrink-0 items-center justify-between gap-[var(--pxd-space-sm)] border-t border-border/60 pt-[var(--pxd-space-sm)]"
       >
         <Button
           type="button"
