@@ -54,7 +54,8 @@ const SHADOW_HOST_CSS = `
     position: relative !important;
     width: 100% !important;
     box-sizing: border-box !important;
-    z-index: 20 !important;
+    /* 不建立堆疊層級：官方下拉選單（z-index: 5）往下展開時要能蓋過本列；本列的選單另外傳送到頂層浮動層 */
+    z-index: auto !important;
   }
   :host([hidden]) {
     display: none !important;

@@ -384,7 +384,8 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
         right: 6px !important;
         top: 50% !important;
         transform: translateY(-50%) !important;
-        z-index: 6 !important;
+        /* 只需高過本條詞綴文字；不可高於官方下拉選單（z-index: 5） */
+        z-index: 1 !important;
         display: inline-flex !important;
         align-items: center !important;
         gap: 4px !important;

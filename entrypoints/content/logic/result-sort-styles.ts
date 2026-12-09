@@ -31,7 +31,6 @@ export const SORT_CONTROLS_CSS = `
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        z-index: 50;
         margin: 0 12px 0 0;
         flex-shrink: 0;
         font-family: var(--poexd-sort-font);
