@@ -128,6 +128,7 @@ PoeXD 介面由三個互不越權的維度正交驅動：
 8. **Result Mod Ranges** (`[data-poexd-result-mod-ranges]`)：於官方搜尋結果列常駐展開 `.item-mod > .lc.l .d` 數值範圍，以對齊官方暗黑底色之 `oklch()` 漸層／實心遮罩避免長詞綴文字重疊，不隨 PoeXD 側邊欄主題變色。
 9. **Result Mod Hover Guide** (`[data-poexd-result-mod-hover-guide]`)：懸停官方搜尋結果列 `.item-mod` 時繪製柔和暖金 `oklch()` 橫帶與左側 `3px` 暖金指示線輔助跨欄對齊，不隨 PoeXD 側邊欄主題變色。
 10. **Result Board Official Quick Filters** (`.poexd-board-quick-filters`, `.poexd-board-split-btn`, `.poexd-board-filter-btn`, `.poexd-board-filter-menu-btn`, `.poexd-board-filter-badge`, `.poexd-board-sync-banner`)：位於官方 `.row.row-total` 結果數旁的「二次篩選／賣家數量」快速按鈕（賣家數量採左側開關＋右側門檻展開的分割按鈕）與純 CSS 過濾還原橫條，不隨 PoeXD 側邊欄主題變色，統一採用固定方角 (`0px`)、`FontinSmallcaps` / `Verdana` 與官方暗黑／暖金 `oklch()` 色階融入官方結果列（按鈕開啟的浮動篩選面板與位於結果列上方的內嵌賣家列 `poexd-result-board-seller-strip` 屬於 Shadow DOM UI，完全遵守 Theme × Scale × Density 合約）。
+11. **Filter Shortcut Bar** (`poexd-filter-shortcut-bar` Shadow Host 內的 `.pxd-fs-row`, `.pxd-fs-key`, `.pxd-fs-corner-badge`, `.pxd-fs-value`, `.pxd-fs-tool-btn`)：嵌入官方 `#trade .search-panel`（搜尋名稱列之下或 `.controls` 之上）的快捷篩選工作條，按鈕列刻意模擬官方控制列，不隨 PoeXD 側邊欄主題變色、不隨 UI Scale／Density 縮放，採固定方角 (`0px`) 與官方暗黑／暖金 `oklch()` 色階（滑鼠移入或鍵盤聚焦開啟的選值彈窗 `FilterShortcutPopover` 與設定對話框 `poexd-filter-shortcut-dialog` 屬於 Shadow DOM UI，完全遵守 Theme × Scale × Density 合約）。
 
 上述控件（除 `.poexd-send-to-console-btn` 透過 `Page Theme Bridge` 讀取 `--ring` 外）不隨 PoeXD 側邊欄主題變色，統一採用固定方角 (`0px`)、`FontinSmallcaps` / `Verdana` 與對齊官方暗黑／深海藍／暗紅／暖金／增強藍語意的 PoE 原生色階，使商品卡片與操作列維持官網原生視覺一致性。
 

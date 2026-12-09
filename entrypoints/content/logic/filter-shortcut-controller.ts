@@ -30,12 +30,14 @@ import {
   expandNumericRange,
   filterShortcutKey,
   formatShortcutBadge,
-  getShortcutDefaultNumericValue,
+  getShortcutDefaultValue,
   isFilterShortcutNumericValue,
   isFilterShortcutRange,
   normalizeFilterShortcutList,
+  resolveFilterShortcutKind,
   type FilterShortcutDefinition,
   type FilterShortcutNumericValue,
+  type FilterShortcutValue,
 } from '@/utils/filter-shortcuts';
 import type { CriteriaOverlayPageChannel } from './criteria-overlay-manager';
 
@@ -91,7 +93,7 @@ export interface FilterShortcutControllerDeps {
   subscribeFormChanges?: (listener: () => void) => () => void;
 }
 
-type StoredShortcutValue = FilterShortcutNumericValue | string;
+type StoredShortcutValue = FilterShortcutValue;
 
 type RawFiltersMap = Record<
   string,
@@ -136,7 +138,7 @@ function toFiniteNumber(value: unknown): number | undefined {
 }
 
 function normalizeNumericValue(
-  value: FilterShortcutNumericValue | null | undefined,
+  value: { readonly min?: unknown; readonly max?: unknown } | null | undefined,
 ): FilterShortcutNumericValue | null {
   if (!value) return null;
   const min = toFiniteNumber(value.min);
@@ -154,13 +156,7 @@ function extractShortcutValueFromField(
 ): StoredShortcutValue | null {
   if (!rawField) return null;
   if (kind === 'numeric') {
-    const min = toFiniteNumber(rawField.min);
-    const max = toFiniteNumber(rawField.max);
-    if (min === undefined && max === undefined) return null;
-    return {
-      ...(min !== undefined ? { min } : {}),
-      ...(max !== undefined ? { max } : {}),
-    };
+    return normalizeNumericValue(rawField);
   }
   const opt = rawField.option;
   if (typeof opt === 'string' && opt !== '') return opt;
@@ -241,6 +237,112 @@ function formatFullValueText(
   return getCatalogOptionLabel(String(value), fieldId, version);
 }
 
+interface ShortcutLabels {
+  readonly key: string;
+  readonly groupLabel: string;
+  readonly fieldLabel: string;
+  readonly shortLabel: string;
+  readonly iconUrl: string | null;
+}
+
+interface YesNoLabels {
+  readonly yes: string;
+  readonly no: string;
+}
+
+function resolveShortcutLabels(def: FilterShortcutDefinition, version: PoeVersion): ShortcutLabels {
+  const fieldLabel = getCatalogFieldLabel(def.field, version);
+  return {
+    key: filterShortcutKey(def),
+    groupLabel: getCatalogGroupLabel(def.group, version),
+    fieldLabel,
+    shortLabel: def.shortName?.trim() || fieldLabel,
+    iconUrl: resolveShortcutIcon(def.field, def.icon, version)?.url ?? null,
+  };
+}
+
+/** 欄位目錄沒有此欄位（換遊戲版本或資料未到）時的停用項目 */
+function buildUnavailableEntry(
+  def: FilterShortcutDefinition,
+  labels: ShortcutLabels,
+): FilterShortcutViewEntry {
+  return {
+    ...labels,
+    definition: def,
+    kind: resolveFilterShortcutKind(def, undefined),
+    status: 'disabled',
+    hasRememberedValue: false,
+    badge: null,
+    tooltip: `${labels.fieldLabel} (${t('filterShortcuts.unavailable')})`,
+    options: [],
+    activeNumeric: null,
+    activeOption: null,
+  };
+}
+
+function formatShortcutValueBadge(
+  kind: FilterFieldKind,
+  value: StoredShortcutValue,
+  fieldId: string,
+  version: PoeVersion,
+  yesNo: YesNoLabels,
+): string {
+  if (kind === 'numeric' && isFilterShortcutNumericValue(value)) {
+    return formatShortcutBadge({ kind: 'numeric', value });
+  }
+  if (kind === 'boolean') {
+    return formatShortcutBadge({
+      kind: 'boolean',
+      value: value === 'true' ? 'true' : 'false',
+      yesLabel: yesNo.yes,
+      noLabel: yesNo.no,
+    });
+  }
+  return formatShortcutBadge({
+    kind: 'option',
+    value: String(value),
+    optionLabel: getCatalogOptionLabel(String(value), fieldId, version),
+  });
+}
+
+interface ShortcutDisplayState {
+  readonly status: ShortcutStatus;
+  readonly displayValue: StoredShortcutValue | null;
+  readonly hasRememberedValue: boolean;
+}
+
+function buildAvailableEntry(
+  def: FilterShortcutDefinition,
+  labels: ShortcutLabels,
+  catalogField: FilterCatalogField,
+  state: ShortcutDisplayState,
+  version: PoeVersion,
+  yesNo: YesNoLabels,
+): FilterShortcutViewEntry {
+  const { kind } = catalogField;
+  const { displayValue } = state;
+  const fullText =
+    displayValue === null
+      ? ''
+      : formatFullValueText(kind, displayValue, def.field, version, yesNo.yes, yesNo.no);
+  return {
+    ...labels,
+    definition: def,
+    kind,
+    status: state.status,
+    hasRememberedValue: state.hasRememberedValue,
+    badge:
+      displayValue === null
+        ? null
+        : formatShortcutValueBadge(kind, displayValue, def.field, version, yesNo),
+    tooltip: fullText ? `${labels.fieldLabel}: ${fullText}` : labels.fieldLabel,
+    options: buildOptionsForShortcut(def, catalogField, version, yesNo.yes, yesNo.no),
+    activeNumeric:
+      kind === 'numeric' && isFilterShortcutNumericValue(displayValue) ? displayValue : null,
+    activeOption: kind !== 'numeric' && typeof displayValue === 'string' ? displayValue : null,
+  };
+}
+
 export function createFilterShortcutController(
   deps: FilterShortcutControllerDeps,
 ): FilterShortcutController {
@@ -256,117 +358,41 @@ export function createFilterShortcutController(
   const entries = shallowRef<readonly FilterShortcutViewEntry[]>([]);
   const hasAnyOn = computed(() => entries.value.some((entry) => entry.status === 'on'));
 
-  const getYesNoLabels = () => ({
+  const getYesNoLabels = (): YesNoLabels => ({
     yes: t('filterShortcuts.boolean.yes'),
     no: t('filterShortcuts.boolean.no'),
   });
+
+  /** 讀表單決定 on/off；欄位有值時同步為 Remembered Value（跟隨使用者在官方表單的手動修改）。 */
+  const readDisplayState = (def: FilterShortcutDefinition, kind: FilterFieldKind, key: string) => {
+    const formValue = extractShortcutValueFromField(
+      kind,
+      readRawFieldValue(latestSnapshot, def.group, def.field),
+    );
+    if (formValue !== null) rememberedValues.set(key, formValue);
+    const status: ShortcutStatus =
+      formValue !== null && !isGroupDisabled(latestSnapshot, def.group) ? 'on' : 'off';
+    const remembered = rememberedValues.get(key) ?? null;
+    return {
+      status,
+      displayValue: status === 'on' ? formValue : remembered,
+      hasRememberedValue: remembered !== null,
+    } satisfies ShortcutDisplayState;
+  };
 
   const recomputeEntries = () => {
     if (disposed) return;
     const defs = normalizeFilterShortcutList(preferences.read().filterShortcuts);
     const catalog = getCatalog();
-    const { yes, no } = getYesNoLabels();
+    const yesNo = getYesNoLabels();
 
-    const nextEntries: FilterShortcutViewEntry[] = defs.map((def) => {
-      const key = filterShortcutKey(def);
+    entries.value = defs.map((def) => {
+      const labels = resolveShortcutLabels(def, version);
       const catalogField = catalog.byKey.get(catalogFieldKey(def.group, def.field));
-      const groupLabel = getCatalogGroupLabel(def.group, version);
-      const fieldLabel = getCatalogFieldLabel(def.field, version);
-      const shortLabel = def.shortName?.trim() || fieldLabel;
-      const iconEntry = resolveShortcutIcon(def.field, def.icon, version);
-      const iconUrl = iconEntry?.url ?? null;
-
-      if (!catalogField) {
-        const inferredNumeric =
-          def.defaultMin !== undefined ||
-          def.defaultMax !== undefined ||
-          isFilterShortcutRange(def.values);
-        return {
-          key,
-          definition: def,
-          kind: inferredNumeric ? 'numeric' : 'option',
-          groupLabel,
-          fieldLabel,
-          shortLabel,
-          iconUrl,
-          status: 'disabled',
-          hasRememberedValue: false,
-          badge: null,
-          tooltip: `${fieldLabel} (${t('filterShortcuts.unavailable')})`,
-          options: [],
-          activeNumeric: null,
-          activeOption: null,
-        };
-      }
-
-      const rawField = readRawFieldValue(latestSnapshot, def.group, def.field);
-      const formValue = extractShortcutValueFromField(catalogField.kind, rawField);
-      const groupOff = isGroupDisabled(latestSnapshot, def.group);
-
-      let status: ShortcutStatus = 'off';
-      if (formValue !== null) {
-        rememberedValues.set(key, formValue);
-        status = groupOff ? 'off' : 'on';
-      }
-
-      const remembered = rememberedValues.get(key) ?? null;
-      const displayValue = status === 'on' ? formValue : remembered;
-
-      let badge: string | null = null;
-      let tooltip = fieldLabel;
-      if (displayValue !== null) {
-        if (catalogField.kind === 'numeric' && isFilterShortcutNumericValue(displayValue)) {
-          badge = formatShortcutBadge({ kind: 'numeric', value: displayValue });
-        } else if (catalogField.kind === 'boolean') {
-          badge = formatShortcutBadge({
-            kind: 'boolean',
-            value: displayValue === 'true' ? 'true' : 'false',
-            yesLabel: yes,
-            noLabel: no,
-          });
-        } else {
-          badge = formatShortcutBadge({
-            kind: 'option',
-            value: String(displayValue),
-            optionLabel: getCatalogOptionLabel(String(displayValue), def.field, version),
-          });
-        }
-        const fullText = formatFullValueText(
-          catalogField.kind,
-          displayValue,
-          def.field,
-          version,
-          yes,
-          no,
-        );
-        tooltip = fullText ? `${fieldLabel}: ${fullText}` : fieldLabel;
-      }
-
-      const options = buildOptionsForShortcut(def, catalogField, version, yes, no);
-
-      return {
-        key,
-        definition: def,
-        kind: catalogField.kind,
-        groupLabel,
-        fieldLabel,
-        shortLabel,
-        iconUrl,
-        status,
-        hasRememberedValue: remembered !== null,
-        badge,
-        tooltip,
-        options,
-        activeNumeric:
-          catalogField.kind === 'numeric' && isFilterShortcutNumericValue(displayValue)
-            ? displayValue
-            : null,
-        activeOption:
-          catalogField.kind !== 'numeric' && typeof displayValue === 'string' ? displayValue : null,
-      };
+      if (!catalogField) return buildUnavailableEntry(def, labels);
+      const state = readDisplayState(def, catalogField.kind, labels.key);
+      return buildAvailableEntry(def, labels, catalogField, state, version, yesNo);
     });
-
-    entries.value = nextEntries;
   };
 
   const syncFromForm = async (): Promise<void> => {
@@ -432,37 +458,12 @@ export function createFilterShortcutController(
       return { openPopover: false };
     }
 
-    const remembered = rememberedValues.get(key);
-    if (remembered !== undefined) {
-      await applyValue(entry, remembered);
-      return { openPopover: false };
-    }
-
-    if (entry.kind === 'numeric') {
-      const preset = getShortcutDefaultNumericValue(entry.definition);
-      if (preset) {
-        await applyValue(entry, preset);
-        return { openPopover: false };
-      }
-      return { openPopover: true };
-    }
-
-    if (entry.kind === 'boolean') {
-      const preset = entry.definition.defaultOption;
-      if (preset === null) return { openPopover: true };
-      await applyValue(entry, preset === 'false' ? 'false' : 'true');
-      return { openPopover: false };
-    }
-
-    if (entry.kind === 'option') {
-      const preset = entry.definition.defaultOption;
-      if (typeof preset === 'string' && preset.trim()) {
-        await applyValue(entry, preset);
-        return { openPopover: false };
-      }
-    }
-
-    return { openPopover: true };
+    // 沒有 Remembered Value 時寫入一鍵預設值；沒有預設值則展開選單
+    const nextValue =
+      rememberedValues.get(key) ?? getShortcutDefaultValue(entry.definition, entry.kind);
+    if (nextValue === null) return { openPopover: true };
+    await applyValue(entry, nextValue);
+    return { openPopover: false };
   };
 
   const setNumericValue = async (

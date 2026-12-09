@@ -5,8 +5,9 @@
  * - 短讀數（有圖示且 ≤ 3 字，如 `是`、`否`、`20+`、`84+`、`6+`）改以圖示右下角微型角標呈現，
  *   切換開關完全不造成橫條左右跳動；長讀數（如 `75–82`、`非傳奇道具`）或純文字鍵則自動並排展開。
  * - 懸停選單交由 Reka `Popover` 自動避障翻轉，游標移出按鈕與彈窗 140ms 後自然收合。
+ * - 鍵盤：Tab 聚焦（focus-visible）即開啟選單，↑／↓ 把焦點移進選單，Esc 關閉並把焦點還給按鈕。
  */
-import { onUnmounted } from 'vue';
+import { nextTick, onUnmounted, useTemplateRef } from 'vue';
 import { Eraser, Funnel, Settings } from '@lucide/vue';
 import { t } from '@/utils/i18n';
 import type { FilterShortcutViewEntry } from '@/entrypoints/content/logic/filter-shortcut-controller';
@@ -60,7 +61,7 @@ const cancelCloseTimer = () => {
 const isCornerBadge = (entry: FilterShortcutViewEntry): boolean =>
   Boolean(entry.iconUrl && entry.badge && entry.badge.length <= CORNER_BADGE_MAX_CHARS);
 
-const isBooleanNoBadge = (entry: FilterShortcutViewEntry): boolean =>
+const isBooleanFalse = (entry: FilterShortcutViewEntry): boolean =>
   entry.kind === 'boolean' && entry.activeOption === 'false';
 
 const handleItemEnter = (entry: FilterShortcutViewEntry) => {
@@ -79,6 +80,47 @@ const handleItemLeave = (key: string) => {
   }, HOVER_CLOSE_DELAY_MS);
 };
 
+interface PopoverHandle {
+  focusFirstControl: () => Promise<void>;
+}
+
+const rowRef = useTemplateRef<HTMLElement>('rowRef');
+const popoverHandles = new Map<string, PopoverHandle>();
+
+const setPopoverHandle = (key: string, handle: unknown) => {
+  if (handle) popoverHandles.set(key, handle as PopoverHandle);
+  else popoverHandles.delete(key);
+};
+
+// Esc 關閉後把焦點還給按鈕時，不要因 focus-visible 又立刻重新開啟
+let returningFocusKey: string | null = null;
+
+const handleItemFocus = (entry: FilterShortcutViewEntry, event: FocusEvent) => {
+  if (returningFocusKey === entry.key) {
+    returningFocusKey = null;
+    return;
+  }
+  const target = event.target as HTMLElement | null;
+  if (target?.matches(':focus-visible')) handleItemEnter(entry);
+};
+
+const handleArrowOpen = async (entry: FilterShortcutViewEntry) => {
+  if (entry.status === 'disabled' || settingsOpen) return;
+  cancelCloseTimer();
+  emit('openPopover', entry.key);
+  await nextTick();
+  await popoverHandles.get(entry.key)?.focusFirstControl();
+};
+
+const handlePopoverEscape = (key: string) => {
+  cancelCloseTimer();
+  emit('closePopover');
+  returningFocusKey = key;
+  rowRef.value
+    ?.querySelector<HTMLElement>(`[data-shortcut-key="${CSS.escape(key)}"] [data-fs-part="body"]`)
+    ?.focus();
+};
+
 onUnmounted(() => {
   cancelCloseTimer();
 });
@@ -86,6 +128,7 @@ onUnmounted(() => {
 
 <template>
   <div
+    ref="rowRef"
     class="pxd-fs-row"
     role="toolbar"
     :aria-label="t('filterShortcuts.title')"
@@ -141,6 +184,7 @@ onUnmounted(() => {
         @mouseleave="handleItemLeave(entry.key)"
       >
         <FilterShortcutPopover
+          :ref="(handle) => setPopoverHandle(entry.key, handle)"
           :entry="entry"
           :open="openPopoverKey === entry.key"
           :bar-position="barPosition"
@@ -150,6 +194,7 @@ onUnmounted(() => {
           @close="emit('closePopover')"
           @content-enter="cancelCloseTimer"
           @content-leave="handleItemLeave(entry.key)"
+          @escape="handlePopoverEscape(entry.key)"
         >
           <button
             type="button"
@@ -168,6 +213,10 @@ onUnmounted(() => {
             :aria-expanded="openPopoverKey === entry.key"
             :title="entry.tooltip"
             @click="emit('toggle', entry.key)"
+            @focus="handleItemFocus(entry, $event)"
+            @blur="handleItemLeave(entry.key)"
+            @keydown.down.prevent="handleArrowOpen(entry)"
+            @keydown.up.prevent="handleArrowOpen(entry)"
           >
             <img
               v-if="entry.iconUrl"
@@ -183,7 +232,7 @@ onUnmounted(() => {
               v-if="entry.badge && isCornerBadge(entry)"
               class="pxd-fs-corner-badge"
               :class="{
-                'pxd-fs-corner-badge-no': isBooleanNoBadge(entry),
+                'pxd-fs-corner-badge-no': isBooleanFalse(entry),
                 'pxd-fs-corner-badge-muted': entry.status !== 'on',
               }"
               data-fs-part="value"

@@ -7,12 +7,7 @@
  */
 import { ConfigProvider } from 'reka-ui';
 import type { FilterShortcutViewEntry } from '@/entrypoints/content/logic/filter-shortcut-controller';
-import type {
-  FilterShortcutDefinition,
-  FilterShortcutNumericValue,
-  FilterShortcutsPosition,
-} from '@/utils/filter-shortcuts';
-import type { PoeVersion } from '@/utils/trade-context';
+import type { FilterShortcutNumericValue, FilterShortcutsPosition } from '@/utils/filter-shortcuts';
 import FilterShortcutRow from './FilterShortcutRow.vue';
 
 const {
@@ -27,8 +22,6 @@ const {
   activeFiltersCount = 0,
 } = defineProps<{
   portal: HTMLElement | null;
-  gameVersion: PoeVersion;
-  shortcuts: readonly FilterShortcutDefinition[];
   entries: readonly FilterShortcutViewEntry[];
   hasAnyOn: boolean;
   openPopoverKey: string | null;
@@ -40,9 +33,6 @@ const {
 }>();
 
 const emit = defineEmits<{
-  updateShortcuts: [next: FilterShortcutDefinition[]];
-  restoreDefaults: [];
-  closeSettings: [];
   toggle: [key: string];
   openPopover: [key: string];
   closePopover: [];

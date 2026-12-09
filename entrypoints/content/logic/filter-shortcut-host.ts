@@ -7,7 +7,7 @@
  * - 僅於一般 Trade 搜尋頁（`isTradeSearchFormUrl`）、非 LiveSearch Primary Page、且
  *   `enableFilterShortcuts` 總開關開啟時顯示於 `#trade .search-panel > .controls` 正上方。
  */
-import { createApp, defineComponent, h, shallowRef } from 'vue';
+import { createApp, defineComponent, h, shallowRef, type App, type VNode } from 'vue';
 import { ConfigProvider } from 'reka-ui';
 import FilterShortcutConfigurator from '@/components/filter-shortcuts/FilterShortcutConfigurator.vue';
 import FilterShortcutHostApp from '@/components/filter-shortcuts/FilterShortcutHostApp.vue';
@@ -42,6 +42,10 @@ export const FILTER_SHORTCUT_HOST_STYLE_ID = 'poexd-filter-shortcut-host-style';
 
 const SEARCH_CONTROLS_SELECTOR = '#trade .search-panel > .controls';
 const SEARCH_NAME_BAR_SELECTOR = '#trade .search-panel > .search-bar:not(.search-advanced)';
+const SEARCH_PANEL_SELECTOR = '#trade .search-panel';
+/** 官方表單連續輸入時合併重讀表單的等待時間 */
+const FORM_INPUT_DEBOUNCE_MS = 80;
+const FORM_INPUT_EVENTS = ['change', 'input', 'click'] as const;
 
 const SHADOW_HOST_CSS = `
   :host {
@@ -85,6 +89,73 @@ function ensureHostPageStyle(doc: Document): void {
   (doc.head || doc.documentElement)?.appendChild(style);
 }
 
+/**
+ * 訂閱會改變官方搜尋表單的來源：搜尋查詢、頁面資料更新與使用者在搜尋面板內的輸入
+ * （排除快捷篩選列自身，連續輸入以 `FORM_INPUT_DEBOUNCE_MS` 合併）。
+ */
+function subscribeSearchFormChanges(
+  doc: Document,
+  listener: () => void,
+  onLiveTradeData: () => void,
+): () => void {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const stopQuery = listenPoeEvent('poexd-search-query-observed', () => listener());
+  const stopLiveData = listenPoeEvent('poexd-live-trade-data', () => {
+    onLiveTradeData();
+    listener();
+  });
+  const handleInput = (event: Event) => {
+    const target = event.target as Element | null;
+    if (!target?.closest(SEARCH_PANEL_SELECTOR)) return;
+    if (target.closest(FILTER_SHORTCUT_HOST_TAG)) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      listener();
+    }, FORM_INPUT_DEBOUNCE_MS);
+  };
+  FORM_INPUT_EVENTS.forEach((type) => doc.addEventListener(type, handleInput, true));
+  return () => {
+    stopQuery();
+    stopLiveData();
+    FORM_INPUT_EVENTS.forEach((type) => doc.removeEventListener(type, handleInput, true));
+    if (timer) clearTimeout(timer);
+    timer = null;
+  };
+}
+
+/** 依停靠位置把快捷篩選列放在搜尋名稱列之下（找不到時退回）或搜尋控制列之上。 */
+function placeBarHost(doc: Document, host: HTMLElement, position: FilterShortcutsPosition): void {
+  if (position === 'top') {
+    const searchBarEl = doc.querySelector(SEARCH_NAME_BAR_SELECTOR);
+    if (searchBarEl?.parentNode) {
+      if (searchBarEl.nextElementSibling !== host) searchBarEl.after(host);
+      return;
+    }
+  }
+  const controlsEl = doc.querySelector(SEARCH_CONTROLS_SELECTOR);
+  if (controlsEl?.parentNode && host.nextElementSibling !== controlsEl) {
+    controlsEl.before(host);
+  }
+}
+
+/** 在 Shadow DOM 容器內建立 Vue 掛載點與 Reka 傳送用 portal root，並掛載根元件。 */
+function mountShadowVueApp(
+  doc: Document,
+  container: HTMLElement,
+  portalClassName: string,
+  render: (portalRoot: HTMLElement) => VNode,
+): { app: App; portalRoot: HTMLElement } {
+  const mountEl = doc.createElement('div');
+  const portalRoot = doc.createElement('div');
+  portalRoot.className = portalClassName;
+  container.appendChild(mountEl);
+  container.appendChild(portalRoot);
+  const app = createApp(defineComponent({ setup: () => () => render(portalRoot) }));
+  app.mount(mountEl);
+  return { app, portalRoot };
+}
+
 export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): FilterShortcutHost {
   const { ctx, version, preferences, activeFiltersBar } = input;
   const doc = input.doc ?? document;
@@ -98,7 +169,6 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
   let dialogMountPending = false;
   let observer: MutationObserver | null = null;
   let layoutObserver: MutationObserver | null = null;
-  let syncTimer: ReturnType<typeof setTimeout> | null = null;
 
   const openPopoverKey = shallowRef<string | null>(null);
   const settingsOpen = shallowRef(false);
@@ -140,38 +210,34 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
     version,
     channel,
     preferences,
-    subscribeFormChanges: (listener) => {
-      const stopQuery = listenPoeEvent('poexd-search-query-observed', () => listener());
-      const stopLiveData = listenPoeEvent('poexd-live-trade-data', () => {
-        controller.refreshView();
-        listener();
-      });
-      const handleInput = (event: Event) => {
-        const target = event.target as Element | null;
-        if (!target?.closest('#trade .search-panel')) return;
-        if (target.closest(FILTER_SHORTCUT_HOST_TAG)) return;
-        if (syncTimer) clearTimeout(syncTimer);
-        syncTimer = setTimeout(() => {
-          syncTimer = null;
-          listener();
-        }, 80);
-      };
-      doc.addEventListener('change', handleInput, true);
-      doc.addEventListener('input', handleInput, true);
-      doc.addEventListener('click', handleInput, true);
-      return () => {
-        stopQuery();
-        stopLiveData();
-        doc.removeEventListener('change', handleInput, true);
-        doc.removeEventListener('input', handleInput, true);
-        doc.removeEventListener('click', handleInput, true);
-        if (syncTimer) {
-          clearTimeout(syncTimer);
-          syncTimer = null;
-        }
-      };
-    },
+    subscribeFormChanges: (listener) =>
+      subscribeSearchFormChanges(doc, listener, () => controller.refreshView()),
   });
+
+  const updateShortcuts = (next: FilterShortcutDefinition[]) => {
+    shortcutsRef.value = next;
+    void preferences.update({ filterShortcuts: next });
+  };
+
+  const renderConfigurator = (portalRoot: HTMLElement) =>
+    h(ConfigProvider, { teleportTo: portalRoot, scrollBody: false }, () =>
+      h(FilterShortcutConfigurator, {
+        open: settingsOpen.value,
+        gameVersion: version,
+        shortcuts: shortcutsRef.value,
+        barPosition: barPositionRef.value,
+        onUpdate: updateShortcuts,
+        onUpdatePosition: (nextPosition: FilterShortcutsPosition) => {
+          barPositionRef.value = nextPosition;
+          void preferences.update({ filterShortcutsPosition: nextPosition });
+          anchorHost();
+        },
+        onRestoreDefaults: () => updateShortcuts(getDefaultFilterShortcuts(version)),
+        onClose: () => {
+          settingsOpen.value = false;
+        },
+      }),
+    );
 
   const ensureDialogMounted = async () => {
     if (disposed || dialogMounted || dialogMountPending) return;
@@ -184,47 +250,13 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
         (container, shadow, host) => {
           initializeOverlayContainer(container, shadow, FLOATING_HOST_CSS);
           applyOverlayAppearance(host, latestAppearance, latestAppearance.fontSizeScale ?? 1);
-
-          const mountEl = doc.createElement('div');
-          const portalRoot = doc.createElement('div');
-          portalRoot.className = 'poexd-portal-root pointer-events-auto';
-          container.appendChild(mountEl);
-          container.appendChild(portalRoot);
+          const { app, portalRoot } = mountShadowVueApp(
+            doc,
+            container,
+            'poexd-portal-root pointer-events-auto',
+            renderConfigurator,
+          );
           floatingPortalRoot.value = portalRoot;
-
-          const DialogRoot = defineComponent({
-            name: 'FilterShortcutDialogRoot',
-            setup() {
-              return () =>
-                h(ConfigProvider, { teleportTo: portalRoot, scrollBody: false }, () =>
-                  h(FilterShortcutConfigurator, {
-                    open: settingsOpen.value,
-                    gameVersion: version,
-                    shortcuts: shortcutsRef.value,
-                    barPosition: barPositionRef.value,
-                    onUpdate: (next: FilterShortcutDefinition[]) => {
-                      shortcutsRef.value = next;
-                      void preferences.update({ filterShortcuts: next });
-                    },
-                    onUpdatePosition: (nextPosition: FilterShortcutsPosition) => {
-                      barPositionRef.value = nextPosition;
-                      void preferences.update({ filterShortcutsPosition: nextPosition });
-                      anchorHost();
-                    },
-                    onRestoreDefaults: () => {
-                      const defaults = getDefaultFilterShortcuts(version);
-                      shortcutsRef.value = defaults;
-                      void preferences.update({ filterShortcuts: defaults });
-                    },
-                    onClose: () => {
-                      settingsOpen.value = false;
-                    },
-                  }),
-                );
-            },
-          });
-          const app = createApp(DialogRoot);
-          app.mount(mountEl);
           return { app, host };
         },
       );
@@ -248,20 +280,57 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
       settingsOpen.value = false;
       return;
     }
-    if (barPositionRef.value === 'top') {
-      const searchBarEl = doc.querySelector(SEARCH_NAME_BAR_SELECTOR);
-      if (searchBarEl?.parentNode) {
-        if (searchBarEl.nextElementSibling !== mounted.host) {
-          searchBarEl.after(mounted.host);
-        }
-        return;
-      }
-    }
-    const controlsEl = doc.querySelector(SEARCH_CONTROLS_SELECTOR);
-    if (controlsEl?.parentNode && mounted.host.nextElementSibling !== controlsEl) {
-      controlsEl.before(mounted.host);
-    }
+    placeBarHost(doc, mounted.host, barPositionRef.value);
   };
+
+  const barHandlers = {
+    onToggleActiveFilters: () => {
+      activeFiltersBar?.toggle();
+    },
+    onToggle: async (key: string) => {
+      settingsOpen.value = false;
+      const result = await controller.toggle(key);
+      if (result.openPopover) openPopoverKey.value = key;
+    },
+    onOpenPopover: (key: string) => {
+      if (!settingsOpen.value) openPopoverKey.value = key;
+    },
+    onClosePopover: () => {
+      openPopoverKey.value = null;
+    },
+    onSetNumeric: (key: string, value: FilterShortcutNumericValue | null) =>
+      controller.setNumericValue(key, value),
+    onPickOption: (key: string, value: string) => controller.pickOption(key, value),
+    onClearOne: (key: string) => controller.clearOne(key),
+    onClearAll: async () => {
+      openPopoverKey.value = null;
+      await controller.clearAll();
+    },
+    onOpenSettings: () => {
+      openPopoverKey.value = null;
+      settingsOpen.value = !settingsOpen.value;
+      if (!settingsOpen.value) return;
+      if (getFilterShortcutCatalog(version).source === 'fallback') {
+        dispatchPoeEvent('poexd-request-live-trade-data');
+      }
+      void ensureDialogMounted();
+    },
+  };
+
+  const renderBar = (portalRoot: HTMLElement) =>
+    h(FilterShortcutHostApp, {
+      // Popover 傳送到頂層浮動 Shadow Host（z-index: 2147483646），避免被市集表頭／排序／同步橫幅遮擋
+      portal: floatingPortalRoot.value ?? portalRoot,
+      entries: controller.entries.value,
+      hasAnyOn: controller.hasAnyOn.value,
+      openPopoverKey: openPopoverKey.value,
+      settingsOpen: settingsOpen.value,
+      barPosition: barPositionRef.value,
+      showActiveFiltersToggle: showActiveFiltersInBarRef.value,
+      activeFiltersOnly: activeFiltersOnlyRef.value,
+      activeFiltersCount: activeFiltersCountRef.value,
+      ...barHandlers,
+    });
 
   const ensureMounted = async () => {
     if (disposed || mounted || mountPending) return;
@@ -278,87 +347,7 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
         (container, shadow, host) => {
           initializeOverlayContainer(container, shadow, SHADOW_HOST_CSS);
           applyOverlayAppearance(host, latestAppearance, latestAppearance.fontSizeScale ?? 1);
-
-          const mountEl = doc.createElement('div');
-          const portalRoot = doc.createElement('div');
-          portalRoot.className = 'poexd-portal-root';
-          container.appendChild(mountEl);
-          container.appendChild(portalRoot);
-
-          const Root = defineComponent({
-            name: 'FilterShortcutHostRoot',
-            setup() {
-              return () =>
-                h(FilterShortcutHostApp, {
-                  // Popover 傳送到頂層浮動 Shadow Host（z-index: 2147483646），避免被市集表頭／排序／同步橫幅遮擋
-                  portal: floatingPortalRoot.value ?? portalRoot,
-                  gameVersion: version,
-                  shortcuts: shortcutsRef.value,
-                  entries: controller.entries.value,
-                  hasAnyOn: controller.hasAnyOn.value,
-                  openPopoverKey: openPopoverKey.value,
-                  settingsOpen: settingsOpen.value,
-                  barPosition: barPositionRef.value,
-                  showActiveFiltersToggle: showActiveFiltersInBarRef.value,
-                  activeFiltersOnly: activeFiltersOnlyRef.value,
-                  activeFiltersCount: activeFiltersCountRef.value,
-                  onToggleActiveFilters: () => {
-                    activeFiltersBar?.toggle();
-                  },
-                  onUpdateShortcuts: (next: FilterShortcutDefinition[]) => {
-                    shortcutsRef.value = next;
-                    void preferences.update({ filterShortcuts: next });
-                  },
-                  onRestoreDefaults: () => {
-                    const defaults = getDefaultFilterShortcuts(version);
-                    shortcutsRef.value = defaults;
-                    void preferences.update({ filterShortcuts: defaults });
-                  },
-                  onCloseSettings: () => {
-                    settingsOpen.value = false;
-                  },
-                  onToggle: async (key: string) => {
-                    settingsOpen.value = false;
-                    const result = await controller.toggle(key);
-                    if (result.openPopover) {
-                      openPopoverKey.value = key;
-                    }
-                  },
-                  onOpenPopover: (key: string) => {
-                    if (settingsOpen.value) return;
-                    openPopoverKey.value = key;
-                  },
-                  onClosePopover: () => {
-                    openPopoverKey.value = null;
-                  },
-                  onSetNumeric: async (key: string, value: FilterShortcutNumericValue | null) => {
-                    await controller.setNumericValue(key, value);
-                  },
-                  onPickOption: async (key: string, value: string) => {
-                    await controller.pickOption(key, value);
-                  },
-                  onClearOne: async (key: string) => {
-                    await controller.clearOne(key);
-                  },
-                  onClearAll: async () => {
-                    openPopoverKey.value = null;
-                    await controller.clearAll();
-                  },
-                  onOpenSettings: () => {
-                    openPopoverKey.value = null;
-                    settingsOpen.value = !settingsOpen.value;
-                    if (settingsOpen.value) {
-                      if (getFilterShortcutCatalog(version).source === 'fallback') {
-                        dispatchPoeEvent('poexd-request-live-trade-data');
-                      }
-                      void ensureDialogMounted();
-                    }
-                  },
-                });
-            },
-          });
-          const app = createApp(Root);
-          app.mount(mountEl);
+          const { app } = mountShadowVueApp(doc, container, 'poexd-portal-root', renderBar);
           return { app, host };
         },
       );
@@ -404,28 +393,24 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
     if (!disposed) sync();
   });
 
-  if (typeof MutationObserver !== 'undefined') {
-    observer = new MutationObserver(() => {
-      sync();
-    });
+  const observeHostDom = () => {
+    if (typeof MutationObserver === 'undefined') return;
+    observer = new MutationObserver(() => sync());
     const root = doc.getElementById('trade') ?? doc.body ?? doc.documentElement;
-    if (root) {
-      observer.observe(root, { childList: true, subtree: true });
-    }
-    if (doc.documentElement) {
-      layoutObserver = new MutationObserver(() => {
-        if (!disposed) {
-          syncActiveFiltersPlacement(
-            Boolean(mounted && enabled.value && isTradeSearchFormUrl(getHref())),
-          );
-        }
-      });
-      layoutObserver.observe(doc.documentElement, {
-        attributes: true,
-        attributeFilter: [TWO_COLUMN_ATTR],
-      });
-    }
-  }
+    if (root) observer.observe(root, { childList: true, subtree: true });
+    if (!doc.documentElement) return;
+    layoutObserver = new MutationObserver(() => {
+      if (disposed) return;
+      syncActiveFiltersPlacement(
+        Boolean(mounted && enabled.value && isTradeSearchFormUrl(getHref())),
+      );
+    });
+    layoutObserver.observe(doc.documentElement, {
+      attributes: true,
+      attributeFilter: [TWO_COLUMN_ATTR],
+    });
+  };
+  observeHostDom();
 
   return {
     sync,

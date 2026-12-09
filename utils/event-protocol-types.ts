@@ -9,7 +9,6 @@ import type {
   SearchResultSummary,
   WhisperOutcome,
 } from './result-board/board-events';
-import type { SettingsSectionId } from './sidebar-modules';
 
 export type DialogButtonVariant =
   | 'default'
@@ -215,8 +214,6 @@ export interface PoeContentInternalEventMap {
   'poexd-trigger-select-type-modal': void;
   /** 官方結果數旁的捷徑按鈕：展開側邊欄並切到搜尋結果看板 */
   'poexd-open-result-board': void;
-  /** 開啟側邊欄並切到系統設定的指定區塊（例如快捷篩選列的齒輪按鈕） */
-  'poexd-open-settings-section': { section: SettingsSectionId };
   /** 程式化定位官方結果列（看板／找相似）：通知雙欄捲動橋接暫時抑制自動載入更多 */
   'poexd-locate-result-row': void;
 }
@@ -241,7 +238,6 @@ export const POE_CONTENT_INTERNAL_EVENT_TYPES = [
   'poexd-trigger-dialog',
   'poexd-trigger-select-type-modal',
   'poexd-open-result-board',
-  'poexd-open-settings-section',
   'poexd-locate-result-row',
 ] as const satisfies readonly (keyof PoeContentInternalEventMap)[];
 

@@ -195,4 +195,48 @@ describe('FilterShortcutRow component wiring', () => {
     root.querySelector<HTMLButtonElement>('[data-testid="shortcut-popover-clear"]')!.click();
     expect(onClearOne).toHaveBeenCalledWith('misc_filters.ilvl');
   });
+
+  it('opens the popover from the keyboard, moves focus into it, and returns focus on Escape', async () => {
+    const onOpenPopover = vi.fn();
+    const onClosePopover = vi.fn();
+
+    const root = mountRow({
+      entries: sampleEntries,
+      hasAnyOn: true,
+      openPopoverKey: 'misc_filters.ilvl',
+      onOpenPopover,
+      onClosePopover,
+    });
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await nextTick();
+
+    const body = root.querySelector<HTMLButtonElement>(
+      '[data-shortcut-key="misc_filters.ilvl"] [data-fs-part="body"]',
+    )!;
+    body.focus();
+    body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(onOpenPopover).toHaveBeenCalledWith('misc_filters.ilvl');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const popover = root.querySelector('[data-testid="filter-shortcut-popover"]')!;
+    expect(popover.contains(document.activeElement)).toBe(true);
+
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    await nextTick();
+    expect(onClosePopover).toHaveBeenCalled();
+    expect(document.activeElement).toBe(body);
+  });
+
+  it('does not open a disabled shortcut from the keyboard', () => {
+    const onOpenPopover = vi.fn();
+    const root = mountRow({ entries: sampleEntries, hasAnyOn: false, onOpenPopover });
+    const disabledBody = root.querySelector<HTMLButtonElement>(
+      '[data-shortcut-key="socket_filters.links"] [data-fs-part="body"]',
+    )!;
+    disabledBody.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(onOpenPopover).not.toHaveBeenCalled();
+  });
 });

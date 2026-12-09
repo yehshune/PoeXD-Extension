@@ -9,6 +9,7 @@
  * - 徽章文字格式化（`80+`、`≤70`、`20`、`75–82`、大數值縮寫、過長選項截斷）
  * - 各遊戲版本內建預設清單與 Preference 結構驗證
  */
+import type { FilterFieldKind } from './filter-shortcut-catalog';
 import type { PoeVersion } from './trade-context';
 
 /** 快捷篩選列在搜尋面板中的停靠位置：上方（搜尋名稱列之下）或下方（搜尋控制列之上） */
@@ -27,6 +28,9 @@ export interface FilterShortcutNumericValue {
 }
 
 export type FilterShortcutValues = FilterShortcutRange | number[] | string[];
+
+/** 單一 Shortcut 寫入欄位的值：數值欄位為 `{ min?, max? }`，選項／布林欄位為選項 id */
+export type FilterShortcutValue = FilterShortcutNumericValue | string;
 
 export interface FilterShortcutDefinition {
   /** 官方篩選群組 id（例如 `misc_filters`） */
@@ -97,6 +101,40 @@ export function getShortcutDefaultNumericValue(
     ...(min !== undefined ? { min } : {}),
     ...(max !== undefined ? { max } : {}),
   };
+}
+
+/**
+ * 決定 Shortcut 的欄位種類：優先採用官方欄位目錄；目錄沒有此欄位時（換版本或資料未到），
+ * 有數值預設或範圍就視為數值欄位，否則視為選項欄位。
+ */
+export function resolveFilterShortcutKind(
+  def: Pick<FilterShortcutDefinition, 'defaultMin' | 'defaultMax' | 'values'>,
+  catalogKind: FilterFieldKind | undefined,
+): FilterFieldKind {
+  if (catalogKind) return catalogKind;
+  const looksNumeric =
+    def.defaultMin !== undefined ||
+    def.defaultMax !== undefined ||
+    isFilterShortcutRange(def.values);
+  return looksNumeric ? 'numeric' : 'option';
+}
+
+/**
+ * Shortcut 沒有 Remembered Value 時按下要直接寫入的預設值；`null` 代表改為展開選單。
+ * 布林欄位未設定時預設為「是」，設為 `null` 時展開選單。
+ */
+export function getShortcutDefaultValue(
+  def: Pick<FilterShortcutDefinition, 'defaultMin' | 'defaultMax' | 'defaultOption'>,
+  kind: FilterFieldKind,
+): FilterShortcutValue | null {
+  if (kind === 'numeric') return getShortcutDefaultNumericValue(def);
+  if (kind === 'boolean') {
+    if (def.defaultOption === null) return null;
+    return def.defaultOption === 'false' ? 'false' : 'true';
+  }
+  return typeof def.defaultOption === 'string' && def.defaultOption.trim()
+    ? def.defaultOption
+    : null;
 }
 
 function decimalPlaces(value: number): number {
@@ -262,6 +300,45 @@ export const DEFAULT_FILTER_SHORTCUTS_POE1: readonly FilterShortcutDefinition[] 
     values: Object.freeze({ from: 1, to: 21, step: 1 }),
   }),
 ]);
+
+interface NumericFieldPreset {
+  readonly values: FilterShortcutRange;
+  readonly defaultMin?: number;
+  readonly defaultMax?: number;
+}
+
+/** 從欄位目錄新增數值 Shortcut 時的起始範圍與一鍵預設 */
+const NUMERIC_FIELD_PRESETS: Readonly<Record<string, NumericFieldPreset>> = Object.freeze({
+  ilvl: { values: { from: 75, to: 86, step: 1 }, defaultMin: 80 },
+  quality: { values: { from: 1, to: 20, step: 1 }, defaultMin: 20 },
+  gem_level: { values: { from: 1, to: 21, step: 1 }, defaultMin: 20, defaultMax: 20 },
+  lvl: { values: { from: 10, to: 90, step: 10 }, defaultMax: 80 },
+  map_tier: { values: { from: 1, to: 16, step: 1 }, defaultMin: 15 },
+  waystone_tier: { values: { from: 1, to: 16, step: 1 }, defaultMin: 15 },
+  rune_sockets: { values: { from: 1, to: 3, step: 1 }, defaultMin: 2 },
+  links: { values: { from: 1, to: 6, step: 1 }, defaultMin: 6 },
+  sockets: { values: { from: 1, to: 6, step: 1 } },
+  gem_sockets: { values: { from: 2, to: 5, step: 1 }, defaultMin: 4 },
+});
+
+const FALLBACK_NUMERIC_PRESET: NumericFieldPreset = { values: { from: 1, to: 20, step: 1 } };
+
+/** 建立從欄位目錄新增的 Shortcut 定義（數值欄位帶起始範圍，其餘只帶欄位）。 */
+export function createFilterShortcutForField(field: {
+  group: string;
+  field: string;
+  kind: FilterFieldKind;
+}): FilterShortcutDefinition {
+  if (field.kind !== 'numeric') return { group: field.group, field: field.field };
+  const preset = NUMERIC_FIELD_PRESETS[field.field] ?? FALLBACK_NUMERIC_PRESET;
+  return {
+    group: field.group,
+    field: field.field,
+    values: { ...preset.values },
+    ...(preset.defaultMin !== undefined ? { defaultMin: preset.defaultMin } : {}),
+    ...(preset.defaultMax !== undefined ? { defaultMax: preset.defaultMax } : {}),
+  };
+}
 
 function cloneShortcutValues(values: FilterShortcutValues): FilterShortcutValues {
   if (!Array.isArray(values)) return { ...values };

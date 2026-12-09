@@ -1,11 +1,16 @@
 <script setup lang="ts">
+/**
+ * 單一 Shortcut 的編輯面板。本地表單狀態只在建立時讀一次 `shortcut` 初值：
+ * 父層切換編輯對象時以 `:key` 重建本元件來重設，不監聽 props 變化。
+ * 驗證與組裝交給 `utils/filter-shortcut-draft.ts`，本元件只負責表單狀態與錯誤文字翻譯。
+ */
 import { computed, shallowRef, watch } from 'vue';
 import { Image as ImageIcon, ListFilter, MousePointerClick, Star, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { t } from '@/utils/i18n';
+import { t, type I18nKey } from '@/utils/i18n';
 import type { PoeVersion } from '@/utils/trade-context';
 import {
   catalogFieldKey,
@@ -13,16 +18,26 @@ import {
   getCatalogGroupLabel,
   getCatalogOptionLabel,
   getFilterShortcutCatalog,
+  type FilterFieldKind,
 } from '@/utils/filter-shortcut-catalog';
 import { resolveShortcutIcon } from '@/utils/filter-shortcut-icons';
 import {
-  FILTER_SHORTCUT_MAX_RANGE_VALUES,
   FILTER_SHORTCUT_MAX_SHORT_NAME_LENGTH,
-  expandNumericRange,
   isFilterShortcutRange,
+  resolveFilterShortcutKind,
   type FilterShortcutDefinition,
-  type FilterShortcutValues,
 } from '@/utils/filter-shortcuts';
+import {
+  buildFilterShortcutFromDraft,
+  isBooleanDefaultMode,
+  isNumericValuesMode,
+  readNumericDraftValues,
+  readOptionalDecimal,
+  type BooleanDefaultMode,
+  type FilterShortcutDraft,
+  type FilterShortcutDraftError,
+  type NumericValuesMode,
+} from '@/utils/filter-shortcut-draft';
 import FilterShortcutIconPicker from './FilterShortcutIconPicker.vue';
 import FilterShortcutOptionList from './FilterShortcutOptionList.vue';
 
@@ -31,31 +46,33 @@ const { gameVersion, shortcut } = defineProps<{
   shortcut: FilterShortcutDefinition;
 }>();
 
-const emit = defineEmits<{
-  change: [definition: FilterShortcutDefinition];
-}>();
+const emit = defineEmits<{ change: [definition: FilterShortcutDefinition] }>();
+
+const KIND_LABEL_KEYS: Readonly<Record<FilterFieldKind, I18nKey>> = {
+  numeric: 'filterShortcuts.editor.kindNumeric',
+  boolean: 'filterShortcuts.editor.kindBoolean',
+  option: 'filterShortcuts.editor.kindOption',
+};
 
 const catalog = computed(() => getFilterShortcutCatalog(gameVersion));
-const fieldKey = computed(() => catalogFieldKey(shortcut.group, shortcut.field));
-const selectedField = computed(() => catalog.value.byKey.get(fieldKey.value) ?? null);
+const selectedField = computed(
+  () => catalog.value.byKey.get(catalogFieldKey(shortcut.group, shortcut.field)) ?? null,
+);
 const currentFieldLabel = computed(() => getCatalogFieldLabel(shortcut.field, gameVersion));
 const currentGroupLabel = computed(() => getCatalogGroupLabel(shortcut.group, gameVersion));
-const fieldKind = computed(
-  () =>
-    selectedField.value?.kind ??
-    (shortcut.defaultMin !== undefined ||
-    shortcut.defaultMax !== undefined ||
-    isFilterShortcutRange(shortcut.values)
-      ? 'numeric'
-      : 'option'),
-);
+const fieldKind = computed(() => resolveFilterShortcutKind(shortcut, selectedField.value?.kind));
 const officialOptions = computed(() => selectedField.value?.options ?? []);
+const kindLabel = computed(() => t(KIND_LABEL_KEYS[fieldKind.value]));
 
-const kindLabel = computed(() => {
-  if (fieldKind.value === 'numeric') return t('filterShortcuts.editor.kindNumeric');
-  if (fieldKind.value === 'boolean') return t('filterShortcuts.editor.kindBoolean');
-  return t('filterShortcuts.editor.kindOption');
-});
+const initialRange = isFilterShortcutRange(shortcut.values) ? shortcut.values : null;
+const initialNumberList =
+  Array.isArray(shortcut.values) && typeof shortcut.values[0] === 'number'
+    ? (shortcut.values as number[])
+    : null;
+const initialOptionList =
+  Array.isArray(shortcut.values) && typeof shortcut.values[0] === 'string'
+    ? (shortcut.values as string[])
+    : null;
 
 const defaultMinText = shallowRef(
   shortcut.defaultMin !== undefined ? String(shortcut.defaultMin) : '',
@@ -63,28 +80,12 @@ const defaultMinText = shallowRef(
 const defaultMaxText = shallowRef(
   shortcut.defaultMax !== undefined ? String(shortcut.defaultMax) : '',
 );
-const numericMode = shallowRef<'range' | 'list'>(
-  Array.isArray(shortcut.values) && typeof shortcut.values[0] === 'number' ? 'list' : 'range',
-);
-const rangeFrom = shallowRef(
-  isFilterShortcutRange(shortcut.values) ? String(shortcut.values.from) : '1',
-);
-const rangeTo = shallowRef(
-  isFilterShortcutRange(shortcut.values) ? String(shortcut.values.to) : '20',
-);
-const rangeStep = shallowRef(
-  isFilterShortcutRange(shortcut.values) ? String(shortcut.values.step) : '1',
-);
-const customListText = shallowRef(
-  Array.isArray(shortcut.values) && typeof shortcut.values[0] === 'number'
-    ? (shortcut.values as number[]).join(', ')
-    : '',
-);
-const selectedOptions = shallowRef<string[]>(
-  Array.isArray(shortcut.values) && typeof shortcut.values[0] === 'string'
-    ? [...(shortcut.values as string[])]
-    : [...officialOptions.value],
-);
+const numericMode = shallowRef<NumericValuesMode>(initialNumberList ? 'list' : 'range');
+const rangeFrom = shallowRef(initialRange ? String(initialRange.from) : '1');
+const rangeTo = shallowRef(initialRange ? String(initialRange.to) : '20');
+const rangeStep = shallowRef(initialRange ? String(initialRange.step) : '1');
+const customListText = shallowRef(initialNumberList ? initialNumberList.join(', ') : '');
+const selectedOptions = shallowRef<string[]>([...(initialOptionList ?? officialOptions.value)]);
 const defaultOption = shallowRef<string | null | undefined>(shortcut.defaultOption);
 const shortName = shallowRef(shortcut.shortName ?? '');
 const icon = shallowRef<string | null | undefined>(shortcut.icon);
@@ -98,22 +99,18 @@ const activeOptionDefaultLabel = computed(() => {
   return getCatalogOptionLabel(defaultOption.value, shortcut.field, gameVersion);
 });
 
-const booleanDefaultMode = computed<'true' | 'false' | 'menu'>(() => {
+const booleanDefaultMode = computed<BooleanDefaultMode>(() => {
   if (defaultOption.value === null) return 'menu';
-  if (defaultOption.value === 'false') return 'false';
-  return 'true';
+  return defaultOption.value === 'false' ? 'false' : 'true';
 });
 
 const handleBooleanDefaultChange = (next: unknown) => {
-  if (next === 'true') defaultOption.value = 'true';
-  else if (next === 'false') defaultOption.value = 'false';
-  else if (next === 'menu') defaultOption.value = null;
+  if (!isBooleanDefaultMode(next)) return;
+  defaultOption.value = next === 'menu' ? null : next;
 };
 
 const handleNumericModeChange = (next: unknown) => {
-  if (next === 'range' || next === 'list') {
-    numericMode.value = next;
-  }
+  if (isNumericValuesMode(next)) numericMode.value = next;
 };
 
 const clearNumericDefault = () => {
@@ -121,189 +118,77 @@ const clearNumericDefault = () => {
   defaultMaxText.value = '';
 };
 
+const defaultMinValue = computed(() => readOptionalDecimal(defaultMinText.value));
+
 const toggleNumericChipAsDefaultMin = (val: number) => {
-  if (parsedDefaultMin.value.ok && parsedDefaultMin.value.value === val) {
+  if (defaultMinValue.value === val) {
     defaultMinText.value = '';
     return;
   }
   defaultMinText.value = String(val);
-  if (
-    parsedDefaultMax.value.ok &&
-    parsedDefaultMax.value.value !== undefined &&
-    parsedDefaultMax.value.value < val
-  ) {
-    defaultMaxText.value = '';
-  }
+  const currentMax = readOptionalDecimal(defaultMaxText.value);
+  if (currentMax !== undefined && currentMax < val) defaultMaxText.value = '';
 };
 
-const parseDecimalInput = (raw: string | number): number => {
-  const trimmed = String(raw).trim();
-  if (!trimmed) return Number.NaN;
-  return Number(trimmed);
-};
-
-const parseOptionalDefault = (
-  raw: string | number,
-): { ok: true; value: number | undefined } | { ok: false; raw: string } => {
-  const trimmed = String(raw).trim();
-  if (!trimmed) return { ok: true, value: undefined };
-  const num = Number(trimmed);
-  if (!Number.isFinite(num)) return { ok: false, raw: trimmed };
-  return { ok: true, value: num };
-};
-
-const parsedDefaultMin = computed(() => parseOptionalDefault(defaultMinText.value));
-const parsedDefaultMax = computed(() => parseOptionalDefault(defaultMaxText.value));
-
-const expandedRangePreview = computed(() => {
-  if (fieldKind.value !== 'numeric' || numericMode.value !== 'range') return null;
-  return expandNumericRange({
-    from: parseDecimalInput(rangeFrom.value),
-    to: parseDecimalInput(rangeTo.value),
-    step: parseDecimalInput(rangeStep.value),
-  });
-});
-
-const parsedCustomList = computed<{ ok: true; values: number[] } | { ok: false; message: string }>(
-  () => {
-    const parts = customListText.value
-      .split(/[\s,，]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    if (parts.length === 0) {
-      return { ok: false, message: t('filterShortcuts.validation.emptyList') };
-    }
-    const nums: number[] = [];
-    for (const part of parts) {
-      const n = Number(part);
-      if (!Number.isFinite(n)) {
-        return {
-          ok: false,
-          message: t('filterShortcuts.validation.invalidNumber', { value: part }),
-        };
-      }
-      if (!nums.includes(n)) nums.push(n);
-    }
-    if (nums.length > FILTER_SHORTCUT_MAX_RANGE_VALUES) {
-      return {
-        ok: false,
-        message: t('filterShortcuts.validation.tooManyValues', {
-          count: String(nums.length),
-          max: String(FILTER_SHORTCUT_MAX_RANGE_VALUES),
-        }),
-      };
-    }
-    return { ok: true, values: nums };
-  },
-);
+const draft = computed<FilterShortcutDraft>(() => ({
+  group: shortcut.group,
+  field: shortcut.field,
+  kind: fieldKind.value,
+  numericMode: numericMode.value,
+  defaultMinText: defaultMinText.value,
+  defaultMaxText: defaultMaxText.value,
+  rangeFromText: rangeFrom.value,
+  rangeToText: rangeTo.value,
+  rangeStepText: rangeStep.value,
+  customListText: customListText.value,
+  officialOptions: officialOptions.value,
+  selectedOptions: selectedOptions.value,
+  defaultOption: defaultOption.value,
+  shortName: shortName.value,
+  icon: icon.value,
+}));
 
 const numericPreviewValues = computed<number[] | null>(() => {
   if (fieldKind.value !== 'numeric') return null;
-  if (numericMode.value === 'range') {
-    return expandedRangePreview.value?.ok ? expandedRangePreview.value.values : null;
-  }
-  return parsedCustomList.value.ok ? parsedCustomList.value.values : null;
+  const result = readNumericDraftValues(draft.value);
+  return result.ok ? result.value.expanded : null;
 });
 
-const validationError = computed<string | null>(() => {
-  if (fieldKind.value === 'numeric') {
-    if (!parsedDefaultMin.value.ok) {
-      return t('filterShortcuts.validation.invalidNumber', { value: parsedDefaultMin.value.raw });
-    }
-    if (!parsedDefaultMax.value.ok) {
-      return t('filterShortcuts.validation.invalidNumber', { value: parsedDefaultMax.value.raw });
-    }
-    if (
-      parsedDefaultMin.value.value !== undefined &&
-      parsedDefaultMax.value.value !== undefined &&
-      parsedDefaultMin.value.value > parsedDefaultMax.value.value
-    ) {
+const formatDraftError = (error: FilterShortcutDraftError): string => {
+  switch (error.code) {
+    case 'invalid-number':
+      return t('filterShortcuts.validation.invalidNumber', { value: error.value });
+    case 'invalid-default-range':
       return t('filterShortcuts.validation.invalidDefaultRange');
-    }
-
-    if (numericMode.value === 'range') {
-      const result = expandedRangePreview.value;
-      if (result && !result.ok) {
-        if (result.code === 'too-many-values') {
-          return t('filterShortcuts.validation.tooManyValues', {
-            count: String(result.count),
-            max: String(result.max),
-          });
-        }
-        if (result.code === 'non-positive-step') {
-          return t('filterShortcuts.validation.nonPositiveStep');
-        }
-        if (result.code === 'invalid-bounds') {
-          return t('filterShortcuts.validation.invalidBounds');
-        }
-        return t('filterShortcuts.validation.invalidRange');
-      }
-    } else if (!parsedCustomList.value.ok) {
-      return parsedCustomList.value.message;
-    }
+    case 'empty-list':
+      return t('filterShortcuts.validation.emptyList');
+    case 'too-many-values':
+      return t('filterShortcuts.validation.tooManyValues', {
+        count: String(error.count),
+        max: String(error.max),
+      });
+    case 'non-positive-step':
+      return t('filterShortcuts.validation.nonPositiveStep');
+    case 'invalid-bounds':
+      return t('filterShortcuts.validation.invalidBounds');
+    case 'invalid-range':
+      return t('filterShortcuts.validation.invalidRange');
   }
-  return null;
-});
+};
 
-const builtDefinition = computed<FilterShortcutDefinition | null>(() => {
-  if (validationError.value) return null;
+const buildResult = computed(() => buildFilterShortcutFromDraft(draft.value));
+const validationError = computed(() =>
+  buildResult.value.ok ? null : formatDraftError(buildResult.value.error),
+);
 
-  let values: FilterShortcutValues | undefined;
-  let defaultMin: number | undefined;
-  let defaultMax: number | undefined;
-  let nextDefaultOption: string | null | undefined;
-
-  if (fieldKind.value === 'numeric') {
-    if (parsedDefaultMin.value.ok) defaultMin = parsedDefaultMin.value.value;
-    if (parsedDefaultMax.value.ok) defaultMax = parsedDefaultMax.value.value;
-
-    if (numericMode.value === 'range') {
-      values = {
-        from: parseDecimalInput(rangeFrom.value),
-        to: parseDecimalInput(rangeTo.value),
-        step: parseDecimalInput(rangeStep.value),
-      };
-    } else if (parsedCustomList.value.ok) {
-      values = parsedCustomList.value.values;
-    }
-  } else if (fieldKind.value === 'option') {
-    const official = officialOptions.value;
-    const cleaned = selectedOptions.value.filter((id) => official.includes(id));
-    if (cleaned.length > 0 && cleaned.length < official.length) {
-      values = cleaned;
-    } else if (cleaned.length === official.length && cleaned.some((id, i) => id !== official[i])) {
-      values = cleaned;
-    }
-    if (typeof defaultOption.value === 'string' && official.includes(defaultOption.value)) {
-      nextDefaultOption = defaultOption.value;
-    }
-  } else if (fieldKind.value === 'boolean') {
-    if (defaultOption.value === 'false' || defaultOption.value === null) {
-      nextDefaultOption = defaultOption.value;
-    }
-  }
-
-  const trimmedShortName = shortName.value.trim();
-  return {
-    group: shortcut.group,
-    field: shortcut.field,
-    ...(defaultMin !== undefined ? { defaultMin } : {}),
-    ...(defaultMax !== undefined ? { defaultMax } : {}),
-    ...(nextDefaultOption !== undefined ? { defaultOption: nextDefaultOption } : {}),
-    ...(values !== undefined ? { values } : {}),
-    ...(trimmedShortName ? { shortName: trimmedShortName } : {}),
-    ...(icon.value !== undefined ? { icon: icon.value } : {}),
-  };
-});
-
+// 表單欄位多且都以 v-model 綁定，統一在組裝結果改變時即時回寫；序列化比對避免無實質變化的重複 emit
 let lastEmittedJson = JSON.stringify(shortcut);
-
-watch(builtDefinition, (next) => {
-  if (!next) return;
-  const serialized = JSON.stringify(next);
+watch(buildResult, (result) => {
+  if (!result.ok) return;
+  const serialized = JSON.stringify(result.value);
   if (serialized === lastEmittedJson) return;
   lastEmittedJson = serialized;
-  emit('change', next);
+  emit('change', result.value);
 });
 </script>
 
@@ -594,7 +479,7 @@ watch(builtDefinition, (next) => {
                   type="button"
                   class="cursor-pointer rounded-sm border px-2 py-0.5 text-[length:var(--pxd-font-caption)] tabular-nums transition-colors"
                   :class="
-                    parsedDefaultMin.ok && parsedDefaultMin.value === val
+                    defaultMinValue === val
                       ? 'border-primary bg-primary/15 font-medium text-primary'
                       : 'border-border bg-background text-foreground hover:border-primary/50 hover:bg-accent/50'
                   "

@@ -76,7 +76,6 @@ type ExpectedInternal =
   | 'poexd-trigger-dialog'
   | 'poexd-trigger-select-type-modal'
   | 'poexd-open-result-board'
-  | 'poexd-open-settings-section'
   | 'poexd-locate-result-row';
 type _InternalExact = Assert<Equal<ContentInternalKeys, ExpectedInternal>>;
 

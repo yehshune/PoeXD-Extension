@@ -6,7 +6,7 @@
  * - 「清除」收進頂部標題列右側，取消底部 footer 擋路；數值型的「快捷數字格」永遠貼近觸發按鈕那一側
  *   （開在上方時置底、自動翻到下方時置頂），讓最高頻操作一移即達。
  */
-import { computed, shallowRef, watch } from 'vue';
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 import { RotateCcw } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,8 +16,11 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { t } from '@/utils/i18n';
 import type { FilterShortcutViewEntry } from '@/entrypoints/content/logic/filter-shortcut-controller';
 import type { FilterShortcutNumericValue, FilterShortcutsPosition } from '@/utils/filter-shortcuts';
-
-type NumericPickTarget = 'min' | 'max' | 'exact';
+import {
+  isNumericPickTarget,
+  readOptionalDecimal,
+  type NumericPickTarget,
+} from '@/utils/filter-shortcut-draft';
 
 const {
   entry,
@@ -36,7 +39,19 @@ const emit = defineEmits<{
   close: [];
   contentEnter: [];
   contentLeave: [];
+  escape: [];
 }>();
+
+const headerRef = useTemplateRef<HTMLElement>('headerRef');
+
+/** 鍵盤開啟時把焦點移進彈窗的第一個可操作控制項（彈窗傳送到另一個 Shadow Host，需在此處理）。 */
+const focusFirstControl = async () => {
+  await nextTick();
+  const content = headerRef.value?.parentElement;
+  content?.querySelector<HTMLElement>('input, button:not([disabled])')?.focus();
+};
+
+defineExpose({ focusFirstControl });
 
 const inferDefaultTarget = (): NumericPickTarget => {
   const { defaultMin, defaultMax } = entry.definition;
@@ -74,16 +89,9 @@ watch(
 
 const canReset = computed(() => entry.status === 'on' || entry.hasRememberedValue);
 
-const parseOptionalDecimal = (raw: string | number): number | undefined => {
-  const trimmed = String(raw).trim();
-  if (!trimmed) return undefined;
-  const num = Number(trimmed);
-  return Number.isFinite(num) ? num : undefined;
-};
-
 const handleNumericSubmit = () => {
-  const min = parseOptionalDecimal(minText.value);
-  const max = parseOptionalDecimal(maxText.value);
+  const min = readOptionalDecimal(minText.value);
+  const max = readOptionalDecimal(maxText.value);
   if (min === undefined && max === undefined) {
     emit('setNumeric', null);
     return;
@@ -95,16 +103,14 @@ const handleNumericSubmit = () => {
 };
 
 const handleTargetChange = (next: unknown) => {
-  if (next === 'min' || next === 'max' || next === 'exact') {
-    pickTarget.value = next;
-  }
+  if (isNumericPickTarget(next)) pickTarget.value = next;
 };
 
 const handleQuickNumberPick = (rawVal: number | string) => {
   const num = Number(rawVal);
   if (!Number.isFinite(num)) return;
-  const currentMin = parseOptionalDecimal(minText.value);
-  const currentMax = parseOptionalDecimal(maxText.value);
+  const currentMin = readOptionalDecimal(minText.value);
+  const currentMax = readOptionalDecimal(maxText.value);
 
   if (pickTarget.value === 'exact') {
     minText.value = String(num);
@@ -162,9 +168,13 @@ const handleOpenChange = (nextOpen: boolean) => {
       @close-auto-focus.prevent
       @mouseenter="emit('contentEnter')"
       @mouseleave="emit('contentLeave')"
+      @focusin="emit('contentEnter')"
+      @focusout="emit('contentLeave')"
+      @escape-key-down="emit('escape')"
       @click.stop
     >
       <header
+        ref="headerRef"
         class="flex items-center justify-between gap-[var(--pxd-space-sm)] border-b border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
       >
         <div class="flex min-w-0 items-baseline gap-[var(--pxd-space-xs)]">

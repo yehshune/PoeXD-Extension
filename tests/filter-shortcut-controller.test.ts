@@ -368,4 +368,77 @@ describe('Filter Shortcut Controller (unified min/max + presets)', () => {
     const mirroredRes = await controller.toggle('misc_filters.mirrored');
     expect(mirroredRes).toEqual({ openPopover: true });
   });
+
+  it('keeps Remembered Values across a new search in the same tab and forgets them with a new controller', async () => {
+    const shortcuts: FilterShortcutDefinition[] = [
+      { group: 'type_filters', field: 'ilvl', values: { from: 75, to: 82, step: 1 } },
+    ];
+    const { controller, channel, prefs } = await setup({ shortcuts });
+    const ilvlKey = filterShortcutKey(shortcuts[0]);
+
+    await controller.setNumericValue(ilvlKey, { min: 81 });
+    await controller.toggle(ilvlKey);
+    expect(controller.entries.value[0]).toMatchObject({ status: 'off', hasRememberedValue: true });
+
+    // 同分頁開新搜尋：官方表單換成另一份查詢，Remembered Value 保留
+    channel.setSnapshot({ filters: { misc_filters: { disabled: false, filters: {} } } });
+    await controller.syncFromForm();
+    expect(controller.entries.value[0]).toMatchObject({ status: 'off', hasRememberedValue: true });
+    await controller.toggle(ilvlKey);
+    expect(channel.getSnapshot()).toMatchObject({
+      filters: { type_filters: { filters: { ilvl: { min: 81 } } } },
+    });
+
+    // 重新載入頁面＝重建控制器：Remembered Value 歸零
+    await controller.toggle(ilvlKey);
+    controller.dispose();
+    const reloaded = createFilterShortcutController({
+      version: 'poe2',
+      channel: channel.channel,
+      preferences: prefs.module,
+      getCatalog: () => TEST_CATALOG,
+    });
+    await reloaded.start();
+    expect(reloaded.entries.value[0]).toMatchObject({ status: 'off', hasRememberedValue: false });
+    expect(await reloaded.toggle(ilvlKey)).toEqual({ openPopover: true });
+  });
+
+  it('never starts a search or touches the Criteria Overlay undo slot: it only reads and writes single fields', async () => {
+    const fake = createFakeChannel();
+    const accessed = new Set<string>();
+    // 只允許 read / commit：任何其他成員（搜尋、網址同步、復原）被取用即失敗
+    const strictChannel = new Proxy(fake.channel, {
+      get(target, prop, receiver) {
+        accessed.add(String(prop));
+        if (prop !== 'read' && prop !== 'commit' && prop !== 'then') {
+          throw new Error(`unexpected channel access: ${String(prop)}`);
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    const prefs = createFakePreferences(getDefaultFilterShortcuts('poe2'));
+    const controller = createFilterShortcutController({
+      version: 'poe2',
+      channel: strictChannel,
+      preferences: prefs.module,
+      getCatalog: () => TEST_CATALOG,
+    });
+    await controller.start();
+
+    const corruptedKey = filterShortcutKey({ group: 'misc_filters', field: 'corrupted' });
+    const ilvlKey = filterShortcutKey({ group: 'type_filters', field: 'ilvl' });
+    await controller.toggle(corruptedKey);
+    await controller.toggle(ilvlKey);
+    await controller.pickOption(corruptedKey, 'true');
+    await controller.setNumericValue(ilvlKey, { min: 70, max: 80 });
+    await controller.clearOne(ilvlKey);
+    await controller.clearAll();
+
+    expect([...accessed].filter((prop) => prop !== 'then').sort()).toEqual(['commit', 'read']);
+    const opKinds = new Set(fake.commits.flat().map((op) => op.kind));
+    expect([...opKinds].sort()).toEqual(['setPropertyFilter', 'setPropertyFilterGroupDisabled']);
+    for (const op of fake.commits.flat()) {
+      if (op.kind === 'setPropertyFilter') expect(['corrupted', 'ilvl']).toContain(op.index);
+    }
+  });
 });

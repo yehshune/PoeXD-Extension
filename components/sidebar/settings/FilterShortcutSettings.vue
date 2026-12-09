@@ -15,11 +15,14 @@ import {
 } from '@/utils/filter-shortcut-catalog';
 import { resolveShortcutIcon } from '@/utils/filter-shortcut-icons';
 import {
+  createFilterShortcutForField,
   expandNumericRange,
   filterShortcutKey,
   formatShortcutBadge,
-  getShortcutDefaultNumericValue,
+  getShortcutDefaultValue,
+  isFilterShortcutNumericValue,
   isFilterShortcutRange,
+  resolveFilterShortcutKind,
   type FilterShortcutDefinition,
 } from '@/utils/filter-shortcuts';
 import FilterShortcutEditor from './FilterShortcutEditor.vue';
@@ -42,27 +45,6 @@ const emit = defineEmits<{
   restoreDefaults: [];
   close: [];
 }>();
-
-interface NumericFieldDefault {
-  from: number;
-  to: number;
-  step: number;
-  defaultMin?: number;
-  defaultMax?: number;
-}
-
-const NUMERIC_FIELD_DEFAULTS: Readonly<Record<string, NumericFieldDefault>> = {
-  ilvl: { from: 75, to: 86, step: 1, defaultMin: 80 },
-  quality: { from: 1, to: 20, step: 1, defaultMin: 20 },
-  gem_level: { from: 1, to: 21, step: 1, defaultMin: 20, defaultMax: 20 },
-  lvl: { from: 10, to: 90, step: 10, defaultMax: 80 },
-  map_tier: { from: 1, to: 16, step: 1, defaultMin: 15 },
-  waystone_tier: { from: 1, to: 16, step: 1, defaultMin: 15 },
-  rune_sockets: { from: 1, to: 3, step: 1, defaultMin: 2 },
-  links: { from: 1, to: 6, step: 1, defaultMin: 6 },
-  sockets: { from: 1, to: 6, step: 1 },
-  gem_sockets: { from: 2, to: 5, step: 1, defaultMin: 4 },
-};
 
 const rightPaneMode = shallowRef<'edit' | 'browse'>(shortcuts.length > 0 ? 'edit' : 'browse');
 const selectedKey = shallowRef<string | null>(
@@ -120,24 +102,7 @@ const handleAddField = (field: FilterCatalogField) => {
     return;
   }
 
-  let definition: FilterShortcutDefinition;
-  if (field.kind === 'numeric') {
-    const preset = NUMERIC_FIELD_DEFAULTS[field.field] ?? { from: 1, to: 20, step: 1 };
-    definition = {
-      group: field.group,
-      field: field.field,
-      values: { from: preset.from, to: preset.to, step: preset.step },
-      ...(preset.defaultMin !== undefined ? { defaultMin: preset.defaultMin } : {}),
-      ...(preset.defaultMax !== undefined ? { defaultMax: preset.defaultMax } : {}),
-    };
-  } else {
-    definition = {
-      group: field.group,
-      field: field.field,
-    };
-  }
-
-  emit('update', [...shortcuts, definition]);
+  emit('update', [...shortcuts, createFilterShortcutForField(field)]);
   selectedKey.value = key;
 };
 
@@ -157,45 +122,32 @@ const handleDelete = (index: number) => {
   }
 };
 
-const formatPresetTag = (item: FilterShortcutDefinition): string => {
-  const entry = catalog.value.byKey.get(catalogFieldKey(item.group, item.field));
-  const kind =
-    entry?.kind ??
-    (item.defaultMin !== undefined ||
-    item.defaultMax !== undefined ||
-    isFilterShortcutRange(item.values)
-      ? 'numeric'
-      : 'option');
+const resolveItemKind = (item: FilterShortcutDefinition) =>
+  resolveFilterShortcutKind(
+    item,
+    catalog.value.byKey.get(catalogFieldKey(item.group, item.field))?.kind,
+  );
 
-  if (kind === 'numeric') {
-    const preset = getShortcutDefaultNumericValue(item);
-    return preset ? formatShortcutBadge({ kind: 'numeric', value: preset }) : '';
+const formatPresetTag = (item: FilterShortcutDefinition): string => {
+  const kind = resolveItemKind(item);
+  const preset = getShortcutDefaultValue(item, kind);
+  if (preset === null) return '';
+  if (isFilterShortcutNumericValue(preset)) {
+    return formatShortcutBadge({ kind: 'numeric', value: preset });
   }
   if (kind === 'boolean') {
-    if (item.defaultOption === null) return '';
-    return item.defaultOption === 'false'
-      ? t('filterShortcuts.boolean.no')
-      : t('filterShortcuts.boolean.yes');
+    return preset === 'false' ? t('filterShortcuts.boolean.no') : t('filterShortcuts.boolean.yes');
   }
-  if (typeof item.defaultOption === 'string' && item.defaultOption.trim()) {
-    return formatShortcutBadge({
-      kind: 'option',
-      value: item.defaultOption,
-      optionLabel: getCatalogOptionLabel(item.defaultOption, item.field, gameVersion),
-    });
-  }
-  return '';
+  return formatShortcutBadge({
+    kind: 'option',
+    value: preset,
+    optionLabel: getCatalogOptionLabel(preset, item.field, gameVersion),
+  });
 };
 
 const summarizeShortcut = (item: FilterShortcutDefinition): string => {
   const entry = catalog.value.byKey.get(catalogFieldKey(item.group, item.field));
-  const kind =
-    entry?.kind ??
-    (item.defaultMin !== undefined ||
-    item.defaultMax !== undefined ||
-    isFilterShortcutRange(item.values)
-      ? 'numeric'
-      : 'option');
+  const kind = resolveItemKind(item);
 
   if (kind === 'boolean') {
     return t('filterShortcuts.settings.summaryYesNo');
