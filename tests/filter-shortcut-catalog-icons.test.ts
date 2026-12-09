@@ -141,8 +141,21 @@ describe('filter-shortcut-icons', () => {
     expect(resolveShortcutIcon('sanctified', undefined, 'poe2')?.id).toBe('item:sanctified');
     expect(resolveShortcutIcon('desecrated', undefined, 'poe2')?.id).toBe('item:desecrated');
 
+    // Item rarity uses each game's rarity emblem; item level borrows the PoE 2 level-up arrow in both games
+    expect(resolveShortcutIcon('rarity', undefined, 'poe1')?.url).toContain('poe1-rarity.webp');
+    expect(resolveShortcutIcon('rarity', undefined, 'poe2')?.url).toContain('poe2-rarity.webp');
+    expect(resolveShortcutIcon('ilvl', undefined, 'poe1')?.url).toContain('item-item-level.webp');
+    expect(resolveShortcutIcon('ilvl', undefined, 'poe2')?.url).toContain('item-item-level.webp');
+    // Required level uses each game's passive-point "+" button shown after levelling up
+    expect(resolveShortcutIcon('lvl', undefined, 'poe1')?.url).toContain(
+      'poe1-required-level.webp',
+    );
+    expect(resolveShortcutIcon('lvl', undefined, 'poe2')?.url).toContain(
+      'poe2-required-level.webp',
+    );
+
     // Abstract fields default to clean text (null) instead of unrelated currencies
-    for (const abstractField of ['ilvl', 'lvl', 'rarity', 'category', 'dps', 'ar', 'ev', 'es']) {
+    for (const abstractField of ['category', 'dps', 'ar', 'ev', 'es']) {
       expect(resolveShortcutIcon(abstractField, undefined, 'poe1')).toBeNull();
       expect(resolveShortcutIcon(abstractField, undefined, 'poe2')).toBeNull();
     }

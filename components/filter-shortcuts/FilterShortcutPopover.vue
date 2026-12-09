@@ -158,7 +158,7 @@ const handleOpenChange = (nextOpen: boolean) => {
 
     <PopoverContent
       :side="barPosition === 'top' ? 'bottom' : 'top'"
-      align="start"
+      align="center"
       :side-offset="6"
       :collision-padding="8"
       avoid-collisions

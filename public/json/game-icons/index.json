@@ -1531,6 +1531,57 @@
       ]
     },
     {
+      "id": "item:rarity",
+      "category": "item",
+      "wide": false,
+      "files": {
+        "poe1": "poe1-rarity.webp",
+        "poe2": "poe2-rarity.webp"
+      },
+      "labels": {
+        "en": "Item Rarity",
+        "zh-TW": "物品稀有度",
+        "zh-CN": "物品稀有度"
+      },
+      "fields": [
+        "rarity"
+      ]
+    },
+    {
+      "id": "item:item-level",
+      "category": "item",
+      "wide": false,
+      "files": {
+        "poe1": "item-item-level.webp",
+        "poe2": "item-item-level.webp"
+      },
+      "labels": {
+        "en": "Item Level",
+        "zh-TW": "物品等級",
+        "zh-CN": "物品等级"
+      },
+      "fields": [
+        "ilvl"
+      ]
+    },
+    {
+      "id": "item:required-level",
+      "category": "item",
+      "wide": false,
+      "files": {
+        "poe1": "poe1-required-level.webp",
+        "poe2": "poe2-required-level.webp"
+      },
+      "labels": {
+        "en": "Required Level",
+        "zh-TW": "需求等級",
+        "zh-CN": "需求等级"
+      },
+      "fields": [
+        "lvl"
+      ]
+    },
+    {
       "id": "item:map",
       "category": "item",
       "wide": false,
