@@ -3,6 +3,7 @@ import type { PageGuideDemoAction } from '@/utils/cross-world-rpc';
 import { t } from '@/utils/i18n';
 import { shouldOfferMarketTranslation } from '@/utils/onboarding';
 import { SIDEBAR_LAYOUT_TRANSITION_MS } from '@/utils/sidebar-motion';
+import { isTradeSearchFormUrl } from '@/utils/trade-search-identity';
 import {
   createPageGuideHostBridge,
   type FilterPaneDemoHandle,
@@ -185,7 +186,14 @@ export function createPageGuideSession(
 
     // ---- Step visibility & state machine ----
     const isConditionMet = (condition: PageGuideStepCondition): boolean => {
-      if (condition === 'filter-shortcuts-enabled') return prefs.setup.enableFilterShortcuts;
+      if (condition === 'filter-shortcuts-enabled') {
+        // 快捷篩選列只出現在一般搜尋頁（以物易物等頁面不顯示），其他頁面跳過這一步
+        const { pageUrl } = bridge.getEnvironment();
+        return (
+          prefs.setup.enableFilterShortcuts &&
+          (pageUrl === undefined || isTradeSearchFormUrl(pageUrl))
+        );
+      }
       if (condition !== 'market-translation-offer') return false;
       const env = bridge.getEnvironment();
       return shouldOfferMarketTranslation({

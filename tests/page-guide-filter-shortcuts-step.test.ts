@@ -24,10 +24,13 @@ async function createTestPreferences(
   return outcome.value;
 }
 
-function createFakeHost(preferences: PreferencesModule): PageGuideHost {
+function createFakeHost(
+  preferences: PreferencesModule,
+  pageUrl = 'https://www.pathofexile.com/trade2/search/poe2/Standard',
+): PageGuideHost {
   return {
     preferences,
-    getEnvironment: () => ({ hostname: 'www.pathofexile.com', browserLocale: 'zh-TW' }),
+    getEnvironment: () => ({ hostname: 'www.pathofexile.com', browserLocale: 'zh-TW', pageUrl }),
     requestDemo: vi.fn(async () => true),
     notify: vi.fn(),
     wait: async () => {},
@@ -75,6 +78,20 @@ describe('filter shortcuts tour step', () => {
   it('is skipped from the start when the bar is disabled', async () => {
     const preferences = await createTestPreferences({ enableFilterShortcuts: false });
     const guide = createPageGuideSession(createFakeHost(preferences), { steps });
+
+    await guide.startTour();
+    expect(guide.stepCount.value).toBe(1);
+
+    guide.dispose();
+  });
+
+  it('is skipped on pages without the bar, such as bulk exchange', async () => {
+    const preferences = await createTestPreferences();
+    const host = createFakeHost(
+      preferences,
+      'https://www.pathofexile.com/trade2/exchange/poe2/Standard',
+    );
+    const guide = createPageGuideSession(host, { steps });
 
     await guide.startTour();
     expect(guide.stepCount.value).toBe(1);

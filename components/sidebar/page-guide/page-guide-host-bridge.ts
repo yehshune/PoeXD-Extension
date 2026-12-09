@@ -31,6 +31,8 @@ export interface PageGuideEnvironment {
   hostname: string;
   browserLocale: string;
   browserLanguages?: readonly string[];
+  /** 目前頁面網址；未提供時視為一般搜尋頁 */
+  pageUrl?: string;
 }
 
 /**
@@ -78,6 +80,7 @@ function defaultEnvironment(): PageGuideEnvironment {
     hostname: typeof window !== 'undefined' && window.location ? window.location.hostname : '',
     browserLocale: detectBrowserLocale(),
     browserLanguages: typeof navigator !== 'undefined' ? navigator.languages : undefined,
+    pageUrl: typeof window !== 'undefined' && window.location ? window.location.href : undefined,
   };
 }
 

@@ -22,6 +22,7 @@ import { provideSettingsSearch } from './settings-search';
 import {
   createSettingsScrollSpy,
   findSettingsScrollParent,
+  findVisibleSettingsRow,
   scrollToSettingsSection,
   type SettingsScrollSpy,
 } from './settings-scroll';
@@ -164,10 +165,13 @@ export function useSettingsNavigation({
     closeSearch();
     expandSection(section);
     activeSection.value = section;
-    triggerHighlight(section, rowId);
     const scroll = () => {
       if (disposed || seq !== openSectionSeq) return;
-      const willScroll = scrollToSettingsSection(toValue(sectionsEl), section, rowId);
+      const root = toValue(sectionsEl);
+      // 指定的設定列不在畫面上（例如被其他設定收起）時，改為高亮整個區塊
+      const rowVisible = rowId !== undefined && findVisibleSettingsRow(root, rowId) !== null;
+      triggerHighlight(section, rowVisible ? rowId : undefined);
+      const willScroll = scrollToSettingsSection(root, section, rowId);
       scrollSpy?.commitProgrammaticScroll(willScroll);
     };
     // 清除搜尋或展開區塊會改變版面高度，等更新後再捲

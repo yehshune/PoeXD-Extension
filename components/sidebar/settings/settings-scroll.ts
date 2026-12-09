@@ -35,6 +35,14 @@ function findVisible(root: HTMLElement | null, selector: string): HTMLElement | 
   return el && el.offsetParent !== null ? el : null;
 }
 
+/** 找出畫面上看得到的設定列（依 SettingsRow 的 controlId）；找不到或被隱藏時回傳 null */
+export function findVisibleSettingsRow(
+  root: HTMLElement | null,
+  rowId: string,
+): HTMLElement | null {
+  return findVisible(root, `[data-settings-row-id="${CSS.escape(rowId)}"]`);
+}
+
 /**
  * 把設定區塊捲到捲動區頂端（保留捲動區上方內距）；指定 `rowId` 且該設定列看得到時，
  * 改把那一列捲到捲動區中央。回傳是否會實際觸發捲動。
@@ -44,7 +52,7 @@ export function scrollToSettingsSection(
   sectionId: string,
   rowId?: string,
 ): boolean {
-  const row = rowId ? findVisible(root, `[data-settings-row-id="${CSS.escape(rowId)}"]`) : null;
+  const row = rowId ? findVisibleSettingsRow(root, rowId) : null;
   const el = row ?? findVisible(root, `[data-settings-section="${sectionId}"]`);
   if (!el) return false;
   const scrollParent = findSettingsScrollParent(el);

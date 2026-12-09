@@ -130,6 +130,12 @@ PoeXD 介面由三個互不越權的維度正交驅動：
 10. **Result Board Official Quick Filters** (`.poexd-board-quick-filters`, `.poexd-board-split-btn`, `.poexd-board-filter-btn`, `.poexd-board-filter-menu-btn`, `.poexd-board-filter-badge`, `.poexd-board-sync-banner`)：位於官方 `.row.row-total` 結果數旁的「二次篩選／賣家數量」快速按鈕（賣家數量採左側開關＋右側門檻展開的分割按鈕）與純 CSS 過濾還原橫條，不隨 PoeXD 側邊欄主題變色，統一採用固定方角 (`0px`)、`FontinSmallcaps` / `Verdana` 與官方暗黑／暖金 `oklch()` 色階融入官方結果列（按鈕開啟的浮動篩選面板與位於結果列上方的內嵌賣家列 `poexd-result-board-seller-strip` 屬於 Shadow DOM UI，完全遵守 Theme × Scale × Density 合約）。
 11. **Filter Shortcut Bar** (`poexd-filter-shortcut-bar` Shadow Host 內的 `.pxd-fs-row`, `.pxd-fs-key`, `.pxd-fs-corner-badge`, `.pxd-fs-value`, `.pxd-fs-tool-btn`)：嵌入官方 `#trade .search-panel`（搜尋名稱列之下或 `.controls` 之上）的快捷篩選工作條，按鈕列刻意模擬官方控制列，不隨 PoeXD 側邊欄主題變色、不隨 UI Scale／Density 縮放，採固定方角 (`0px`) 與官方暗黑／暖金 `oklch()` 色階（滑鼠移入或鍵盤聚焦開啟的選值彈窗 `FilterShortcutPopover` 與設定對話框 `poexd-filter-shortcut-dialog` 屬於 Shadow DOM UI，完全遵守 Theme × Scale × Density 合約）。
 
+**市集頁面內嵌控件的層級上限**：上述嵌在官方頁面文件流裡的控件，`z-index` 一律低於官方下拉選單（multiselect 展開層 `z-index: 5`），讓官方選單往下展開時能蓋過它們；不需要層級的控件不設 `z-index`（`auto`），不建立堆疊層級。目前的例外與數值：
+
+- 快捷篩選列 Shadow Host 平時 `z-index: auto`；開啟「固定顯示」（`data-poexd-sticky`）時為 `position: sticky; z-index: 3`，高於官方數值輸入框與按鈕（`z-index: 2`），仍低於官方下拉選單。
+- 詞綴快速篩選按鈕 `z-index: 1`，只為蓋過所在結果列。
+- 需要浮在頁面最上層的選單與彈窗（例如快捷篩選的選值彈窗）一律傳送到 PoeXD 頂層浮動層，不靠提高內嵌控件的層級。
+
 上述控件（除 `.poexd-send-to-console-btn` 透過 `Page Theme Bridge` 讀取 `--ring` 外）不隨 PoeXD 側邊欄主題變色，統一採用固定方角 (`0px`)、`FontinSmallcaps` / `Verdana` 與對齊官方暗黑／深海藍／暗紅／暖金／增強藍語意的 PoE 原生色階，使商品卡片與操作列維持官網原生視覺一致性。
 
 #### 宿主整合按鈕幾何規格與 Slot 契約 (Host Buttons Spec SSOT)

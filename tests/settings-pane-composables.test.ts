@@ -170,11 +170,21 @@ describe('useSettingsNavigation', () => {
     expect(result.isSearchVisible.value).toBe(false);
     expect(result.highlightedRow.value).toBeNull();
 
-    // A focus request naming a row highlights only that row, not the whole section
+    // A row that is not on screen falls back to highlighting the whole section
     focusRequest.value = { section: 'modules', rowId: 'enable-smart-search', seq: 2 };
     await flushPromises();
     expect(result.collapsedSections.value.has('modules')).toBe(false);
     expect(result.activeSection.value).toBe('modules');
+    expect(result.highlightedRow.value).toBeNull();
+    expect(result.highlightedSection.value).toBe('modules');
+
+    // A visible row is highlighted on its own, not the whole section
+    const row = document.createElement('div');
+    row.dataset.settingsRowId = 'enable-smart-search';
+    Object.defineProperty(row, 'offsetParent', { get: () => document.body });
+    sectionsEl.value!.appendChild(row);
+    focusRequest.value = { section: 'modules', rowId: 'enable-smart-search', seq: 3 };
+    await flushPromises();
     expect(result.highlightedRow.value).toBe('enable-smart-search');
     expect(result.highlightedSection.value).toBeNull();
 
