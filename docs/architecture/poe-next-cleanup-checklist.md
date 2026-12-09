@@ -1,6 +1,6 @@
 # `poe-next` 全面升級後可移除之舊版相容清單
 
-國際服（`www.pathofexile.com`）的 PoE 1 與 PoE 2 市集已於 2026-12-07 遷移至 `poe-next` 單一 Vue 3 應用；目前保留下列舊版相容路徑，主要是為了支援尚未同步升級的區域服（台服 `pathofexile.tw`、國服 `poe.game.qq.com`、韓服 `poe.kakaogames.com`、日服等）。
+國際服（`www.pathofexile.com`）的 PoE 1 與 PoE 2 市集已於 2026-12-07 遷移至 `poe-next` 單一 Vue 3 應用；台服（`pathofexile.tw`）PoE 1 市集於 2026-12-09 實機確認同樣已是 `poe-next`（`#trade > .results`、`provides.static_`、Vue Router 4，不再載入 require.js）。目前保留下列舊版相容路徑，主要是為了支援尚未完成升級的區域服：國服（`poe.game.qq.com`，2026-12-09 確認只換了 `poe-next` 外殼，仍有 `#vue3-portal`、require.js、`translate.zh_CN.js`，且沒有 `provides.static_` 與 router）、韓服 `poe.kakaogames.com`、日服等（韓服、日服尚未確認）。
 
 **移除前置條件**：確認所有支援的區域服（PoE 1 與 PoE 2）皆已切換為 `poe-next`（皆使用 `#trade` 單一 Vue 3 app、`#trade > .results`、`provides.static_`、`window.localeContext`、`onGlobalKeydown` `blur()→focus()`）。
 
