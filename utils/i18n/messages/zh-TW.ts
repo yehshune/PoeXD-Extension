@@ -1070,6 +1070,7 @@ export const ZH_TW_MESSAGES = {
   'sidebar.nav.addConnection': '＋ 新增搜尋連線',
   'sidebar.nav.openLiveSearch': '開啟線上搜尋主控台',
   'sidebar.nav.openMarketAnalytics': '開啟市集統計',
+  'sidebar.nav.more': '更多功能',
   'sidebar.header.close': '關閉面板',
   'sidebar.header.expand': '展開面板',
   'sidebar.header.expandDraggable': '展開面板（可上下拖曳調整位置）',

@@ -482,6 +482,7 @@ onUnmounted(() => {
             :live-search-enabled="isModuleEnabled('live-search')"
             :market-analytics-enabled="isModuleEnabled('market-analytics')"
             :pinned-items-enabled="isModuleEnabled('pinned-items')"
+            :sidebar-position="sidebarPosition"
             @collapse="toggleCollapse"
             @select-tab="setActiveTab"
             @tab-intent="handleNavTabIntent"

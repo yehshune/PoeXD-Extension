@@ -1134,6 +1134,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'sidebar.nav.addConnection': '＋ Add Search Connection',
   'sidebar.nav.openLiveSearch': 'Open Live Search Console',
   'sidebar.nav.openMarketAnalytics': 'Open Market Analytics',
+  'sidebar.nav.more': 'More',
   'sidebar.header.close': 'Close panel',
   'sidebar.header.expand': 'Expand panel',
   'sidebar.header.expandDraggable': 'Expand panel (drag up or down to move)',

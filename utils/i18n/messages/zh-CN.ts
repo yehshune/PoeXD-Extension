@@ -1072,6 +1072,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'sidebar.nav.addConnection': '＋ 新增搜索连线',
   'sidebar.nav.openLiveSearch': '开启在线搜索主控台',
   'sidebar.nav.openMarketAnalytics': '开启市集统计',
+  'sidebar.nav.more': '更多功能',
   'sidebar.header.close': '关闭面板',
   'sidebar.header.expand': '展开面板',
   'sidebar.header.expandDraggable': '展开面板（可上下拖动调整位置）',

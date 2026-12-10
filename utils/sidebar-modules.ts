@@ -52,7 +52,7 @@ type SidebarDescriptorShape =
  * Sidebar 模組與固定分頁的單一宣告式描述表（純資料，不含 Vue / icon 相依）。
  *
  * - `module-tab`：可由使用者開關的功能分頁（關閉後導覽列不再顯示，對應頁面注入 UI 亦停用）
- * - `action`：可由使用者開關的外部入口按鈕（如 `live-search`，非 pane 分頁）
+ * - `action`：可由使用者開關的外部入口按鈕（如 `live-search`、`market-analytics`，非 pane 分頁）
  * - `fixed-tab`：固定分頁（`tools`、`settings`），不屬於可開關的 Sidebar Module
  */
 export const SIDEBAR_DESCRIPTORS = Object.freeze([
@@ -146,7 +146,7 @@ export type SidebarPaneTabDescriptor = Extract<
 
 export type SidebarModuleId = SidebarModuleDefinition['id'];
 export type SidebarFixedTabId = SidebarFixedTabDescriptor['id'];
-/** live-search 是開啟主控台的入口按鈕，不是分頁，所以不在可切換的分頁清單內。 */
+/** `action` 類型是開啟外部頁面的入口按鈕（如 `live-search`、`market-analytics`），不是分頁，所以不在可切換的分頁清單內。 */
 export type SidebarPaneTabId = SidebarPaneTabDescriptor['id'];
 export type SidebarModulePreferenceKey = SidebarModuleDefinition['preferenceKey'];
 

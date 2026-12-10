@@ -11,6 +11,7 @@ vi.mock('@/utils/extension-protocol', () => ({
 }));
 
 import SidebarNavRail from '@/components/sidebar/layout/SidebarNavRail.vue';
+import { computeVisibleUpperCount } from '@/components/sidebar/layout/nav-rail-overflow';
 import LedgerSettingsPanel from '@/components/market-analytics/LedgerSettingsPanel.vue';
 import {
   useLedgerManagement,
@@ -184,5 +185,152 @@ describe('SidebarNavRail Market Analytics action', () => {
 
     expect(view.querySelector('.nav-divider')).toBeNull();
     expect(view.querySelector('[data-sidebar-action="open-market-analytics"]')).toBeNull();
+  });
+});
+
+describe('SidebarNavRail compact height overflow popover', () => {
+  it('computes visible upper items from available height and keeps fixed bottom tabs', () => {
+    const base = {
+      paddingY: 16,
+      gap: 8,
+      itemHeight: 40,
+      dividerHeight: 1,
+      moduleTabCount: 6,
+      actionCount: 2,
+      fixedTabCount: 2,
+    };
+
+    // 未量測（0）或足夠容納 10 顆鈕 + 分隔線（481 + 16 = 497）時不收進選單
+    expect(computeVisibleUpperCount({ ...base, availableHeight: 0 })).toBe(8);
+    expect(computeVisibleUpperCount({ ...base, availableHeight: 497 })).toBe(8);
+
+    // 高度緊縮到放不下全部分頁與入口時，先收起外部入口，仍保留頂部分頁與底部固定分頁
+    expect(computeVisibleUpperCount({ ...base, availableHeight: 440 })).toBe(6);
+
+    // 再更矮（例如 344px = 4 + 1 + 2 = 7 顆鈕 328 + 16 padding）時，連尾端模組分頁也進選單
+    expect(computeVisibleUpperCount({ ...base, availableHeight: 344 })).toBe(4);
+  });
+
+  it('moves overflowing buttons into a menu popover on short viewports and restores them when space returns', async () => {
+    let navBodyHeight = 344;
+    const heightSpy = vi
+      .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute('data-sidebar-nav-body') ||
+          this.className.includes('py-[var(--pxd-space-md)]')
+          ? navBodyHeight
+          : 0;
+      });
+    const styleSpy = vi.spyOn(window, 'getComputedStyle').mockImplementation(
+      () =>
+        ({
+          paddingTop: '8px',
+          paddingBottom: '8px',
+          rowGap: '8px',
+          gap: '8px',
+          getPropertyValue: (prop: string) => (prop === '--control-height-lg' ? '40px' : ''),
+        }) as unknown as CSSStyleDeclaration,
+    );
+
+    const onSelectTab = vi.fn();
+    const onOpenLiveSearch = vi.fn();
+    const onOpenMarketAnalytics = vi.fn();
+    const tabs = [
+      { id: 'bookmark', name: 'Bookmarks', icon: () => null },
+      { id: 'history', name: 'History', icon: () => null },
+      { id: 'stat-group-template', name: 'Stat Groups', icon: () => null },
+      { id: 'pob-build', name: 'PoB', icon: () => null },
+      { id: 'pinned-items', name: 'Pinned', icon: () => null },
+      { id: 'result-board', name: 'Board', icon: () => null },
+    ];
+
+    try {
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      app = createApp({
+        render: () =>
+          h(SidebarNavRail, {
+            pageRole: 'normal',
+            activeTab: 'result-board',
+            primaryActiveTab: 'connections',
+            navModuleTabs: tabs,
+            toolsTab: { id: 'tools', name: 'Tools', icon: () => null },
+            settingsTab: { id: 'settings', name: 'Settings', icon: () => null },
+            liveSearchEnabled: true,
+            marketAnalyticsEnabled: true,
+            pinnedItemsEnabled: true,
+            sidebarPosition: 'left',
+            onSelectTab,
+            onOpenLiveSearch,
+            onOpenMarketAnalytics,
+          }),
+      });
+      app.mount(container);
+      await nextTick();
+
+      // 344px 只放得下前 4 個模組分頁 + 更多功能鈕 + tools + settings
+      expect(
+        Array.from(container.querySelectorAll('.sidebar-nav [data-sidebar-tab]')).map((el) =>
+          el.getAttribute('data-sidebar-tab'),
+        ),
+      ).toEqual(['bookmark', 'history', 'stat-group-template', 'pob-build', 'tools', 'settings']);
+      expect(container.querySelector('[data-sidebar-action="open-live-search"]')).toBeNull();
+      expect(container.querySelector('[data-sidebar-action="open-market-analytics"]')).toBeNull();
+
+      const moreBtn = container.querySelector<HTMLButtonElement>(
+        '[data-sidebar-action="more-nav"]',
+      );
+      expect(moreBtn).not.toBeNull();
+      expect(moreBtn?.hasAttribute('aria-pressed')).toBe(false);
+
+      // 開啟選單 Popover，應包含被收起的 2 個分頁與 2 個外部入口按鈕
+      const flushPopover = async () => {
+        await nextTick();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        await nextTick();
+      };
+      moreBtn?.click();
+      await flushPopover();
+      const popover = document.body.querySelector<HTMLElement>(
+        '[data-sidebar-nav-overflow-popover]',
+      );
+      expect(popover).not.toBeNull();
+      expect(popover?.querySelector('[data-sidebar-overflow-tab="pinned-items"]')).not.toBeNull();
+      const overflowBoardBtn = popover?.querySelector<HTMLButtonElement>(
+        '[data-sidebar-overflow-tab="result-board"]',
+      );
+      expect(overflowBoardBtn?.getAttribute('aria-pressed')).toBe('true');
+
+      // 點擊選單中的市集統計入口應觸發事件並關閉 Popover
+      popover
+        ?.querySelector<HTMLButtonElement>('[data-sidebar-overflow-action="open-market-analytics"]')
+        ?.click();
+      await flushPopover();
+      expect(onOpenMarketAnalytics).toHaveBeenCalledTimes(1);
+      expect(document.body.querySelector('[data-sidebar-nav-overflow-popover]')).toBeNull();
+
+      // 再開啟選單點擊分頁也會觸發切換並關閉 Popover
+      moreBtn?.click();
+      await flushPopover();
+      document.body
+        .querySelector<HTMLButtonElement>('[data-sidebar-overflow-tab="pinned-items"]')
+        ?.click();
+      await flushPopover();
+      expect(onSelectTab).toHaveBeenCalledWith('pinned-items');
+      expect(document.body.querySelector('[data-sidebar-nav-overflow-popover]')).toBeNull();
+
+      // 視窗拉高到足夠容納全部按鈕時，直接恢復到導覽列且移除更多鈕
+      navBodyHeight = 600;
+      window.dispatchEvent(new Event('resize'));
+      await flushPopover();
+      expect(container.querySelector('[data-sidebar-action="more-nav"]')).toBeNull();
+      expect(
+        container.querySelector('[data-sidebar-action="open-market-analytics"]'),
+      ).not.toBeNull();
+      expect(container.querySelector('[data-sidebar-tab="result-board"]')).not.toBeNull();
+    } finally {
+      heightSpy.mockRestore();
+      styleSpy.mockRestore();
+    }
   });
 });

@@ -7,6 +7,7 @@ import { listenPoeEvent } from '@/utils/event-contracts';
 import { createVersionedStorageKeys } from '@/utils/storage-contracts';
 import { getPoeVersion } from '@/utils/trade-context';
 import { SIDEBAR_LAYOUT_TRANSITION_MS } from '@/utils/sidebar-motion';
+import { SIDEBAR_MODULE_PREFERENCE_KEYS } from '@/utils/sidebar-modules';
 
 const sidebarSource = readFileSync('components/Sidebar.vue', 'utf8');
 const navRailSource = readFileSync('components/sidebar/layout/SidebarNavRail.vue', 'utf8');
@@ -691,24 +692,11 @@ describe('Sidebar Navigation Controls Migration', () => {
       await nextTick();
 
       // None of the panes should have unmounted or remounted
-      expect(paneMountCounts.bookmark).toBe(1);
-      expect(paneMountCounts.history).toBe(1);
-      expect(paneMountCounts.tools).toBe(1);
-      expect(paneMountCounts.settings).toBe(1);
-      expect(paneUnmountCounts.bookmark).toBe(0);
-      expect(paneUnmountCounts.history).toBe(0);
-      expect(paneUnmountCounts.tools).toBe(0);
-      expect(paneUnmountCounts.settings).toBe(0);
+      expect(paneMountCounts).toEqual({ bookmark: 1, history: 1, tools: 1, settings: 1 });
+      expect(paneUnmountCounts).toEqual({ bookmark: 0, history: 0, tools: 0, settings: 0 });
     });
 
     it('I. drags resize handle when expanded with default width and commits sidebarWidth', async () => {
-      activeMockPreferences = {
-        sidebarPosition: 'left',
-        sidebarWidth: 380,
-        fontSizeScale: 1,
-        densityScale: 1,
-      };
-
       const version = getPoeVersion();
       const keys = createVersionedStorageKeys(version);
       // Mount in expanded state
@@ -751,10 +739,9 @@ describe('Sidebar Navigation Controls Migration', () => {
 
     it('I2. respects sidebarPosition right diff calculation during drag and limits bounds 300 to 800', async () => {
       activeMockPreferences = {
+        ...activeMockPreferences,
         sidebarPosition: 'right',
         sidebarWidth: 420,
-        fontSizeScale: 1,
-        densityScale: 1,
       };
 
       const version = getPoeVersion();
@@ -825,12 +812,21 @@ describe('Sidebar Navigation Controls Migration', () => {
         el.getAttribute('data-sidebar-tab'),
       );
 
+    const expectNoNavActions = (root: HTMLElement) => {
+      expect(
+        root.querySelector(
+          '[data-sidebar-action="open-live-search"], [data-sidebar-action="open-market-analytics"], .nav-divider',
+        ),
+      ).toBeNull();
+    };
+
     it('hides turned-off modules from the navigation bar and keeps fixed tabs', async () => {
       activeMockPreferences = {
         ...activeMockPreferences,
         sidebarModuleHistory: false,
         sidebarModulePobBuild: false,
         sidebarModuleLiveSearch: false,
+        sidebarModuleMarketAnalytics: false,
       };
       const { container } = await mountSidebar({ [keys.isCollapsed]: false });
       expect(navTabIds(container)).toEqual([
@@ -841,7 +837,7 @@ describe('Sidebar Navigation Controls Migration', () => {
         'tools',
         'settings',
       ]);
-      expect(container.querySelector('[data-sidebar-action="open-live-search"]')).toBeNull();
+      expectNoNavActions(container);
     });
 
     it('falls back to the first enabled module when the saved tab was turned off', async () => {
@@ -858,16 +854,11 @@ describe('Sidebar Navigation Controls Migration', () => {
     it('falls back to Settings when every module is turned off', async () => {
       activeMockPreferences = {
         ...activeMockPreferences,
-        sidebarModuleBookmarks: false,
-        sidebarModuleHistory: false,
-        sidebarModuleStatGroupTemplates: false,
-        sidebarModulePobBuild: false,
-        sidebarModulePinnedItems: false,
-        sidebarModuleResultBoard: false,
-        sidebarModuleLiveSearch: false,
+        ...Object.fromEntries(SIDEBAR_MODULE_PREFERENCE_KEYS.map((key) => [key, false])),
       };
       await mountSidebar({ [keys.isCollapsed]: false, [keys.activeTab]: 'bookmark' });
       expect(navTabIds(container)).toEqual(['tools', 'settings']);
+      expectNoNavActions(container);
       const active = container.querySelector('.sidebar-nav [aria-pressed="true"]');
       expect(active?.getAttribute('data-sidebar-tab')).toBe('settings');
     });

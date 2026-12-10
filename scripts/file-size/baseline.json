@@ -42,7 +42,7 @@
   "tests/search-record-module.test.ts": 828,
   "tests/settings-pane.test.ts": 2329,
   "tests/sidebar-dialog.test.ts": 822,
-  "tests/sidebar-navigation-controls.test.ts": 880,
+  "tests/sidebar-navigation-controls.test.ts": 871,
   "tests/sidebar-scroll-foundation.test.ts": 848,
   "tests/similar-item-search-craft-plan.test.ts": 812,
   "tests/similar-search-session.test.ts": 1096,
