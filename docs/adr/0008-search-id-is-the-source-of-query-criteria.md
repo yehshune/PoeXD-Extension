@@ -9,6 +9,6 @@ The official Trade site no longer resolves short server-issued search IDs (they 
 
 ## Consequences
 
-- **Legacy Search IDs are invalid.** Support for non-gzip search IDs is removed. Existing Search Records and Bookmarks that hold one are not deleted automatically; they are shown as invalid so the user can remove them. Bookmark Transfer import (TFT and Better Trading) skips them and reports how many were skipped.
+- **Legacy Search IDs are invalid.** Support for non-gzip search IDs is removed. Existing Search Records and Bookmarks that hold one are not deleted automatically; they are shown as invalid so the user can remove them. Bookmark Transfer import (standard and heuristic) skips them and reports how many were skipped.
 - ADR-0007's note that "old `searchId` short codes may not resolve on another realm" is moot.
 - The removal of legacy search ID handling ships as its own change, separate from any feature that decodes criteria.

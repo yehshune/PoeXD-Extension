@@ -75,3 +75,14 @@ export function toBookmarkTransferInputError(error: unknown): BookmarkTransferIn
   }
   return new BookmarkTransferInputError('bookmarkTransfer.error.generic', { cause: error });
 }
+
+/**
+ * 標準格式與啟發式解析都失敗時使用：語法／解碼錯誤（JSON.parse、Base64）對使用者沒有意義，
+ * 一律視為無法辨識的格式；具體的驗證錯誤（過大、版本不符、數量上限等）則保留原訊息。
+ */
+export function toFormatDetectionError(error: unknown): BookmarkTransferInputError {
+  const mapped = toBookmarkTransferInputError(error);
+  return mapped.code === 'bookmarkTransfer.error.generic'
+    ? new BookmarkTransferInputError('bookmarkTransfer.error.unrecognizedFormat', { cause: error })
+    : mapped;
+}

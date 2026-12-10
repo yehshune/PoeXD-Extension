@@ -84,11 +84,11 @@ describe('Bookmark Transfer interface', () => {
 
   it('rejects legacy PoeXD share codes and legacy PoeXD JSON backups', async () => {
     await expect(decodeBookmarkTransfer(sharedCode)).rejects.toThrow(
-      'bookmarkTransfer.error.generic',
+      'bookmarkTransfer.error.unrecognizedFormat',
     );
     await expect(
       decodeBookmarkTransfer(await encodeLegacyCode('poexd-bm2:', sharedPayload)),
-    ).rejects.toThrow('bookmarkTransfer.error.generic');
+    ).rejects.toThrow('bookmarkTransfer.error.unrecognizedFormat');
     await expect(decodeBookmarkTransfer(JSON.stringify(sharedPayload))).rejects.toThrow(
       'bookmarkTransfer.error.unrecognizedFormat',
     );

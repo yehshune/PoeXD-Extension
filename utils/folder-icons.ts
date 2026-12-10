@@ -1,4 +1,5 @@
 import {
+  getAllGameIcons,
   getGameIconById,
   getGameIconLabel,
   getGameIconsByCategory,
@@ -344,4 +345,226 @@ export function isDefaultAscendancyBuildName(
     }
   }
   return false;
+}
+
+const IGNORED_RAW_ICONS = new Set(['tft', 'folder', 'default', 'none', '📁', '📂', '🗂', '🗂️']);
+
+const EMOJI_ICON_MAP: Readonly<Record<string, FolderLucideIconId>> = {
+  '⭐': 'lucide:star',
+  '🌟': 'lucide:star',
+  '⚡': 'lucide:zap',
+  '🔥': 'lucide:flame',
+  '👑': 'lucide:crown',
+  '💎': 'lucide:gem',
+  '⚔': 'lucide:sword',
+  '⚔️': 'lucide:sword',
+  '🗡': 'lucide:sword',
+  '🗡️': 'lucide:sword',
+  '🛡': 'lucide:shield',
+  '🛡️': 'lucide:shield',
+  '✨': 'lucide:sparkles',
+  '📜': 'lucide:scroll',
+  '🎯': 'lucide:target',
+  '🏷': 'lucide:tag',
+  '🏷️': 'lucide:tag',
+  '❤': 'lucide:heart',
+  '❤️': 'lucide:heart',
+  '♥': 'lucide:heart',
+};
+
+/**
+ * 官方遊戲圖檔名稱（CDN 網址檔名）→ 內建圖示 ID。
+ * 圖檔名稱與物品名稱無關（例如混沌石為 `CurrencyRerollRare`），無法靠名稱模糊比對。
+ */
+const OFFICIAL_ART_ICON_MAP: Readonly<Record<string, string>> = {
+  currencyrerollrare: 'item:chaos',
+  currencymodvalues: 'item:divine',
+  currencyaddmodtorare: 'item:exalted',
+  currencyduplicate: 'item:mirror',
+  currencyupgradetorare: 'item:alchemy',
+  currencyupgrademagictorare: 'item:regal',
+  currencyvaal: 'item:vaal',
+  currencygemquality: 'item:gcp',
+  currencyweaponquality: 'item:whetstone',
+  currencyidentification: 'item:wisdom',
+  currencyrerollsocketlinks: 'item:fusing',
+  currencyrerollsocketnumbers: 'item:jeweller',
+};
+
+const ICON_NOISE_TOKENS = new Set([
+  'poe',
+  'poe1',
+  'poe2',
+  'icon',
+  'icons',
+  'avatar',
+  'orb',
+  'of',
+  'the',
+  'png',
+  'webp',
+  'svg',
+  'jpg',
+  'jpeg',
+  'item',
+  'class',
+  'asc',
+  'currency',
+  'atlas',
+  'lucide',
+]);
+
+const COLOR_SYNONYMS: Readonly<Record<string, FolderColorId>> = {
+  amber: 'amber',
+  gold: 'amber',
+  yellow: 'amber',
+  orange: 'amber',
+  red: 'red',
+  crimson: 'red',
+  scarlet: 'red',
+  rose: 'rose',
+  pink: 'rose',
+  magenta: 'rose',
+  purple: 'purple',
+  violet: 'purple',
+  indigo: 'purple',
+  blue: 'blue',
+  sky: 'blue',
+  azure: 'blue',
+  cyan: 'cyan',
+  teal: 'cyan',
+  aqua: 'cyan',
+  emerald: 'emerald',
+  green: 'emerald',
+  jade: 'emerald',
+  lime: 'lime',
+  chartreuse: 'lime',
+};
+
+function tokenizeIconText(value: string): string[] {
+  const withoutExt = value.replace(/\.[a-z0-9]{2,5}$/i, '');
+  const splitCamel = withoutExt.replace(/([a-z])([A-Z])/g, '$1 $2');
+  return splitCamel
+    .toLowerCase()
+    .split(/[^a-z0-9\u4e00-\u9fff]+/)
+    .filter((token) => token.length > 0 && !ICON_NOISE_TOKENS.has(token));
+}
+
+function extractRawIconStem(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^https?:\/\//i.test(trimmed)) {
+    try {
+      const pathname = decodeURIComponent(new URL(trimmed).pathname);
+      const segments = pathname.split('/').filter(Boolean);
+      return segments[segments.length - 1] ?? '';
+    } catch {
+      return '';
+    }
+  }
+  return trimmed;
+}
+
+function scoreIconCandidate(
+  queryTokens: readonly string[],
+  candidatePhrases: readonly string[],
+): number {
+  const queryJoined = queryTokens.join('');
+  if (!queryJoined) return 0;
+
+  let best = 0;
+  for (const phrase of candidatePhrases) {
+    const candTokens = tokenizeIconText(phrase);
+    if (candTokens.length === 0) continue;
+    const candJoined = candTokens.join('');
+    if (candJoined === queryJoined) return 100;
+    if (
+      queryJoined.length >= 4 &&
+      (candJoined.startsWith(queryJoined) || queryJoined.startsWith(candJoined))
+    ) {
+      best = Math.max(best, 80);
+      continue;
+    }
+    const candSet = new Set(candTokens);
+    const shared = queryTokens.filter((token) => token.length >= 3 && candSet.has(token)).length;
+    if (shared > 0) {
+      const ratio = shared / Math.max(queryTokens.length, candTokens.length);
+      best = Math.max(best, Math.round(60 + ratio * 25));
+    }
+  }
+  return best;
+}
+
+/**
+ * 模糊比對外部資料夾圖示字串（代號、英文／中文名稱、Emoji 或圖檔 URL），
+ * 回傳目前遊戲版本最相近的 PoeXD 內建圖示 ID；找不到可靠對應時回傳 `undefined`。
+ */
+export function matchClosestFolderIcon(
+  value: unknown,
+  gameVersion: PoeVersion,
+): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+
+  const exact = normalizeFolderIcon(trimmed);
+  if (exact) return exact;
+
+  if (IGNORED_RAW_ICONS.has(trimmed.toLowerCase()) || IGNORED_RAW_ICONS.has(trimmed)) {
+    return undefined;
+  }
+  const emojiHit = EMOJI_ICON_MAP[trimmed];
+  if (emojiHit) return emojiHit;
+
+  const stem = extractRawIconStem(trimmed);
+  const artHit = OFFICIAL_ART_ICON_MAP[stem.replace(/\.[a-z0-9]{2,5}$/i, '').toLowerCase()];
+  if (artHit && getGameIconById(artHit)?.files[gameVersion]) return artHit;
+
+  const queryTokens = tokenizeIconText(stem);
+  if (queryTokens.length === 0) return undefined;
+
+  let bestId: string | undefined;
+  let bestScore = 0;
+
+  for (const entry of getAllGameIcons()) {
+    if (!entry.files[gameVersion]) continue;
+    const slug = entry.id.split(':').pop() ?? entry.id;
+    const score = scoreIconCandidate(queryTokens, [
+      slug,
+      entry.labels.en,
+      entry.labels['zh-TW'],
+      entry.labels['zh-CN'],
+      ...(entry.ascendancyName ? [entry.ascendancyName] : []),
+    ]);
+    if (score > bestScore) {
+      bestScore = score;
+      bestId = entry.id;
+    }
+  }
+
+  for (const entry of FOLDER_LUCIDE_ICONS) {
+    const score = scoreIconCandidate(queryTokens, [
+      entry.iconKey,
+      entry.labels.en,
+      entry.labels['zh-TW'],
+      entry.labels['zh-CN'],
+    ]);
+    if (score > bestScore) {
+      bestScore = score;
+      bestId = entry.id;
+    }
+  }
+
+  return bestScore >= 60 ? bestId : undefined;
+}
+
+/**
+ * 模糊比對外部資料夾顏色名稱，回傳最相近的 PoeXD 內建色票 ID。
+ */
+export function matchClosestFolderColor(value: unknown): FolderColorId | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim().toLowerCase();
+  if (!trimmed) return undefined;
+  const exact = normalizeFolderColor(trimmed);
+  if (exact) return exact;
+  return COLOR_SYNONYMS[trimmed.replace(/[^a-z]/g, '')];
 }

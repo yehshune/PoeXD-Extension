@@ -102,7 +102,7 @@ describe('Bookmark transfer controls (Static Contracts)', () => {
     expect(controls).toContain('匯入書籤…');
     expect(controls).toContain('複製分享碼');
     expect(controls).toContain('下載備份檔');
-    expect(controls).not.toContain('貼上分享碼');
+    expect(controls).not.toContain('貼上書籤內容');
     expect(controls).not.toContain('匯入JSON');
     expect(controls).not.toContain('匯出JSON');
     expect(controls).toContain('替換全部書籤聯盟');
@@ -271,7 +271,7 @@ describe('Bookmark transfer controls (Runtime & Shadow Root Portal Isolation)', 
     expect(itemTexts).toContain('匯入書籤…');
     expect(itemTexts).toContain('複製分享碼');
     expect(itemTexts).toContain('下載備份檔');
-    expect(itemTexts).not.toContain('貼上分享碼');
+    expect(itemTexts).not.toContain('貼上書籤內容');
     expect(itemTexts).not.toContain('匯入JSON');
     expect(itemTexts).not.toContain('匯出JSON');
 
@@ -306,7 +306,7 @@ describe('Bookmark transfer controls (Runtime & Shadow Root Portal Isolation)', 
     const importDialog = portalRoot.querySelector('.bookmark-import-dialog');
     expect(importDialog).not.toBeNull();
     expect(importDialog?.textContent).toContain('匯入書籤');
-    expect(importDialog?.textContent).toContain('貼上分享碼');
+    expect(importDialog?.textContent).toContain('貼上書籤內容');
     expect(importDialog?.textContent).toContain('選擇書籤檔');
   });
 

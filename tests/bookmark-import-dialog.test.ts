@@ -123,7 +123,7 @@ describe('BookmarkImportDialog', () => {
     await flushPromises();
 
     expect(bodyText()).toContain('匯入書籤');
-    expect(bodyText()).toContain('貼上分享碼、選擇或拖曳書籤備份檔，自動解析並預覽變更。');
+    expect(bodyText()).toContain('貼上書籤內容、選擇或拖曳檔案，自動智慧辨識格式並預覽變更。');
     expect(document.body.querySelector('input[aria-label="書籤分享碼"]')).not.toBeNull();
     expect(findButton('從剪貼簿匯入')).toBeDefined();
     expect(findButton('選擇書籤檔')).toBeDefined();
@@ -329,5 +329,42 @@ describe('BookmarkImportDialog', () => {
     const tree = document.body.querySelector('[aria-label="詳細變更預覽"]')!;
     expect(tree.textContent).toContain('IncomingFolder');
     expect(tree.textContent).not.toContain('ExistingBM');
+  });
+
+  it('shows AI migration prompt fallback only after unrecognized input and copies it', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+    mountDialog({ version: 'poe2', currentCollection: emptyCollection });
+    await flushPromises();
+
+    expect(findButton('複製 AI 轉換提示詞')).toBeUndefined();
+
+    await typeShareCode('not a valid bookmark export');
+    await vi.waitFor(() => {
+      expect(findButton('複製 AI 轉換提示詞')).toBeDefined();
+    });
+
+    findButton('複製 AI 轉換提示詞')!.click();
+    await flushPromises();
+
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const copiedPrompt = (writeText.mock.calls as unknown[][])[0][0] as string;
+    expect(copiedPrompt).toContain('"poeVersion": "Poe2"');
+    expect(copiedPrompt).toContain('poexd-bookmarks.json');
+    expect(bodyText()).toContain('已複製 AI 轉換提示詞');
+  });
+
+  it('smart-detects pasted Markdown trade links without needing AI conversion', async () => {
+    mountDialog({ version: 'poe1', currentCollection: emptyCollection });
+    await flushPromises();
+
+    await typeShareCode(
+      '# 開荒\n- [六連衣](https://www.pathofexile.com/trade/search/Standard/H4sI6link)',
+    );
+    await vi.waitFor(() => {
+      expect(bodyText()).toContain('新增 1 資料夾 / 1 書籤');
+    });
+    expect(findButton('複製 AI 轉換提示詞')).toBeUndefined();
   });
 });

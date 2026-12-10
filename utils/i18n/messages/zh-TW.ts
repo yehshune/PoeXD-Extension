@@ -1077,19 +1077,17 @@ export const ZH_TW_MESSAGES = {
 
   // Bookmark Transfer Errors & Status
   'bookmarkTransfer.error.generic':
-    '分享碼不完整或已損毀，請確認已完整複製（支援 TFT Trade Extension 與 Better Trading 格式）',
+    '無法解析書籤內容，請確認資料完整，或使用下方 AI 轉換提示詞協助轉換',
   'bookmarkTransfer.error.tooLarge': '書籤資料過大，無法匯入',
   'bookmarkTransfer.error.maxFolders': '資料夾數量超過上限（最多 {count} 個）',
   'bookmarkTransfer.error.maxBookmarks': '書籤數量超過上限（最多 {count} 個）',
   'bookmarkTransfer.error.invalidName': '部分資料夾或書籤名稱無效或過長',
   'bookmarkTransfer.error.gameVersionMismatch': '此書籤資料包含其他遊戲版本的書籤',
   'bookmarkTransfer.error.invalidTradeUrl': '部分書籤不是有效的官方市集搜尋',
-  'bookmarkTransfer.error.betterTradingCorrupted':
-    'Better Trading 書籤分享碼不完整或已損毀，請確認已完整複製',
   'bookmarkTransfer.error.noBookmarksForVersion':
     '此書籤資料屬於另一個遊戲版本，沒有可匯入至 {version} 的書籤',
   'bookmarkTransfer.error.unrecognizedFormat':
-    '無法辨識的書籤格式（支援 TFT Trade Extension 與 Better Trading 格式）',
+    '無法自動辨識此書籤格式，可使用下方 AI 轉換提示詞協助轉換',
   'bookmarkTransfer.failure.storage': '書籤無法儲存，請稍後再試',
   'bookmarkTransfer.failure.invalidIdentity': '目標資料夾可能已被刪除或變更，請重新開啟匯入後再試',
   'bookmarkTransfer.failure.notInitialized': '書籤功能尚未就緒，請重新整理頁面後再試',
@@ -1346,12 +1344,17 @@ export const ZH_TW_MESSAGES = {
   'bookmark.row.removeCover': '移除封面',
   'bookmark.action.deleteBookmark': '刪除書籤',
   'bookmark.folder.addCurrentPage': '＋ 新增當前網頁',
-  'bookmarkImport.dialog.description': '貼上分享碼、選擇或拖曳書籤備份檔，自動解析並預覽變更。',
+  'bookmarkImport.dialog.description': '貼上書籤內容、選擇或拖曳檔案，自動智慧辨識格式並預覽變更。',
   'bookmarkImport.input.ariaLabel': '書籤分享碼',
   'bookmarkImport.input.placeholder':
-    '貼上 TFT／Better Trading 分享碼或 JSON，或將備份檔拖曳至此視窗',
+    '貼上書籤分享碼、JSON、HTML 或網址清單，或拖曳檔案至此（智慧辨識）',
   'bookmarkImport.action.pasteClipboard': '從剪貼簿匯入',
   'bookmarkImport.action.chooseFile': '選擇書籤檔',
+  'bookmarkImport.heuristic.defaultFolder': '匯入的書籤',
+  'bookmarkImport.aiPrompt.copy': '複製 AI 轉換提示詞',
+  'bookmarkImport.aiPrompt.copied': '已複製 AI 轉換提示詞',
+  'bookmarkImport.aiPrompt.copyFailed': '無法複製提示詞至剪貼簿',
+  'bookmarkImport.aiPrompt.hint': '無法自動辨識此格式？可複製提示詞交給 AI 轉成可匯入的 JSON。',
   'bookmarkImport.status.parsing': '正在解析匯入內容…',
   'bookmarkImport.mode.groupAria': '匯入方式',
   'bookmarkImport.mode.create.label': '新增為獨立資料夾',

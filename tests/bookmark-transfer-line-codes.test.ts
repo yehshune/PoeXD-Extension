@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { decodeBookmarkTransfer } from '@/utils/bookmark-transfer';
 import { encodeTftBase64 } from '@/utils/bookmark-transfer-tft';
-import { parseBetterTradingExport } from '@/utils/bookmark-transfer-better-trading';
 
-/** 與 Better Trading 相同：js-base64 的 Base64.encode 為 UTF-8 標準 Base64。 */
-const btV3 = (folder: unknown) => `3:${encodeTftBase64(JSON.stringify(folder))}`;
-const btV2 = (folder: unknown) => `2:${encodeTftBase64(JSON.stringify(folder))}`;
-const btV1 = (folder: unknown) => btoa(JSON.stringify(folder));
+/** 每行一個資料夾的 Base64 JSON 分享碼，可帶 `N:` 版本前綴（UTF-8 標準 Base64）。 */
+const prefixedCode = (prefix: number, folder: unknown) =>
+  `${prefix}:${encodeTftBase64(JSON.stringify(folder))}`;
+const unprefixedCode = (folder: unknown) => btoa(JSON.stringify(folder));
 
 const poe1Folder = {
   icn: 'chaos',
@@ -25,9 +24,9 @@ const poe2Folder = {
   trs: [{ tit: '弓', loc: '2:search:bow42' }],
 };
 
-describe('Better Trading bookmark import', () => {
-  it('imports a v3 folder code as Auto-league bookmarks for the current game version', async () => {
-    const payload = await decodeBookmarkTransfer(btV3(poe1Folder), {
+describe('Heuristic import of line-based short-key folder codes', () => {
+  it('imports a prefixed folder code as Auto-league bookmarks for the current game version', async () => {
+    const payload = await decodeBookmarkTransfer(prefixedCode(3, poe1Folder), {
       gameVersion: 'poe1',
       fallbackLeague: 'Mercenaries',
     });
@@ -39,6 +38,7 @@ describe('Better Trading bookmark import', () => {
       folders: [
         {
           name: '通貨 ✓',
+          icon: 'item:chaos',
           bookmarks: [
             { name: '戒指', url: 'https://www.pathofexile.com/trade/search/Mercenaries/abc123' },
             { name: '兌換', url: 'https://www.pathofexile.com/trade/exchange/Mercenaries/ex999' },
@@ -48,21 +48,22 @@ describe('Better Trading bookmark import', () => {
     });
   });
 
-  it('infers PoE2 from a v3 code and builds trade2 URLs', async () => {
-    const payload = await decodeBookmarkTransfer(btV3(poe2Folder));
+  it('infers PoE2 from a prefixed code and builds trade2 URLs', async () => {
+    const payload = await decodeBookmarkTransfer(prefixedCode(3, poe2Folder));
     expect(payload.gameVersion).toBe('poe2');
     expect(payload.folders[0].bookmarks[0].url).toBe(
       'https://www.pathofexile.com/trade2/search/poe2/Standard/bow42',
     );
   });
 
-  it('reads v2 and unprefixed v1 codes as PoE1 folders', async () => {
+  it('reads older-prefix and unprefixed codes as PoE1 folders', async () => {
     const legacy = { icn: 'exalt', tit: 'Legacy', trs: [{ tit: 'Amulet', loc: 'search:amu1' }] };
-    for (const code of [btV2(legacy), btV1(legacy)]) {
+    for (const code of [prefixedCode(2, legacy), unprefixedCode(legacy)]) {
       const payload = await decodeBookmarkTransfer(code, { gameVersion: 'poe1' });
       expect(payload.folders).toEqual([
         {
           name: 'Legacy',
+          icon: 'item:exalted',
           bookmarks: [
             { name: 'Amulet', url: 'https://www.pathofexile.com/trade/search/Standard/amu1' },
           ],
@@ -79,56 +80,43 @@ describe('Better Trading bookmark import', () => {
       trs: [{ tit: 'Map', loc: '1:search:map1' }],
     };
     const backup = [
-      btV3(poe1Folder),
-      btV3(poe2Folder),
+      prefixedCode(3, poe1Folder),
+      prefixedCode(3, poe2Folder),
       '--------------------',
-      btV3(archived),
+      prefixedCode(3, archived),
     ].join('\n');
     const payload = await decodeBookmarkTransfer(backup, { gameVersion: 'poe1' });
     expect(payload.scope).toBe('collection');
     expect(payload.folders.map((folder) => folder.name)).toEqual(['通貨 ✓', '已封存']);
   });
 
-  it('keeps empty folders only for the matching game version', () => {
-    const emptyPoe2 = { icn: 'poe2-chaos', tit: '空', ver: '2', trs: [] };
-    const parsed = parseBetterTradingExport([btV3(poe1Folder), btV3(emptyPoe2)].join('\n'), {
-      gameVersion: 'poe1',
-    });
-    expect(parsed?.value.folders.map((folder) => folder.name)).toEqual(['通貨 ✓']);
-    expect(() => parseBetterTradingExport(btV3(emptyPoe2), { gameVersion: 'poe1' })).toThrow(
-      'bookmarkTransfer.error.noBookmarksForVersion',
-    );
-  });
-
   it('rejects codes that only contain another game version', async () => {
-    await expect(decodeBookmarkTransfer(btV3(poe2Folder), { gameVersion: 'poe1' })).rejects.toThrow(
-      'bookmarkTransfer.error.noBookmarksForVersion',
-    );
+    await expect(
+      decodeBookmarkTransfer(prefixedCode(3, poe2Folder), { gameVersion: 'poe1' }),
+    ).rejects.toThrow('bookmarkTransfer.error.noBookmarksForVersion');
   });
 
   it('skips malformed lines in a backup and rejects fully malformed codes', async () => {
-    const payload = await decodeBookmarkTransfer(`3:!!!\n${btV3(poe1Folder)}`, {
+    const payload = await decodeBookmarkTransfer(`3:!!!\n${prefixedCode(3, poe1Folder)}`, {
       gameVersion: 'poe1',
     });
     expect(payload.folders).toHaveLength(1);
     await expect(decodeBookmarkTransfer('3:abc')).rejects.toThrow(
-      'bookmarkTransfer.error.betterTradingCorrupted',
+      'bookmarkTransfer.error.unrecognizedFormat',
     );
-    await expect(decodeBookmarkTransfer(btV3({ tit: 'x' }))).rejects.toThrow(
-      'bookmarkTransfer.error.betterTradingCorrupted',
+    await expect(decodeBookmarkTransfer(prefixedCode(3, { tit: 'x' }))).rejects.toThrow(
+      'bookmarkTransfer.error.unrecognizedFormat',
     );
   });
 
-  it('leaves TFT share codes to the TFT decoder', async () => {
+  it('leaves standard empty folder payloads to the primary decoder', async () => {
     const tft = encodeTftBase64(JSON.stringify({ folders: [] }));
-    expect(parseBetterTradingExport(tft)).toBeUndefined();
     await expect(decodeBookmarkTransfer(tft, { gameVersion: 'poe1' })).resolves.toMatchObject({
       folders: [],
     });
   });
 
-  it('decodes the official Better Trading export fixtures (v1, v2, v3 PoE1/PoE2)', async () => {
-    // 取自 exile-center/better-trading tests/fixtures/export-v*.ts
+  it('decodes real-world short-key codes across prefix versions (PoE1/PoE2)', async () => {
     const v1 =
       'eyJpY24iOiJleGFsdCIsInRpdCI6InRlc3QgZm9sZGVyIiwidHJzIjpbeyJ0aXQiOiJ0ZXN0IHRyYWRlIiwibG9jIjoic2VhcmNoOm93V0pRRWtpbCJ9XX0=';
     const v2 =

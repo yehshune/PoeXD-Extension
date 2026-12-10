@@ -1141,7 +1141,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
 
   // Bookmark Transfer Errors & Status
   'bookmarkTransfer.error.generic':
-    'Share code is incomplete or corrupted. Please verify you copied the entire code (supports TFT Trade Extension and Better Trading formats).',
+    'Could not parse bookmark data. Please check that the content is complete, or use the AI prompt below to convert it.',
   'bookmarkTransfer.error.tooLarge': 'Bookmark data is too large to import',
   'bookmarkTransfer.error.maxFolders': 'Folder count exceeds limit (max {count})',
   'bookmarkTransfer.error.maxBookmarks': 'Bookmark count exceeds limit (max {count})',
@@ -1149,12 +1149,10 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'bookmarkTransfer.error.gameVersionMismatch':
     'This bookmark data contains bookmarks from another game version',
   'bookmarkTransfer.error.invalidTradeUrl': 'Some bookmarks are not valid official trade searches',
-  'bookmarkTransfer.error.betterTradingCorrupted':
-    'Better Trading share code is incomplete or corrupted. Please make sure it was copied in full.',
   'bookmarkTransfer.error.noBookmarksForVersion':
     'This bookmark data belongs to another game version; there are no bookmarks to import into {version}',
   'bookmarkTransfer.error.unrecognizedFormat':
-    'Unrecognized bookmark format (supports TFT Trade Extension and Better Trading formats)',
+    'Could not automatically recognize this bookmark format. Use the AI prompt below to convert it.',
   'bookmarkTransfer.failure.storage': 'Failed to save bookmarks. Please try again later.',
   'bookmarkTransfer.failure.invalidIdentity':
     'Target folder may have been deleted or modified. Please reopen import and try again.',
@@ -1427,12 +1425,18 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'bookmark.action.deleteBookmark': 'Delete Bookmark',
   'bookmark.folder.addCurrentPage': '＋ Add Current Page',
   'bookmarkImport.dialog.description':
-    'Paste a share code, choose or drag a backup file to automatically parse and preview changes.',
+    'Paste bookmark data, choose or drag a file to smart-detect the format and preview changes.',
   'bookmarkImport.input.ariaLabel': 'Bookmark share code',
   'bookmarkImport.input.placeholder':
-    'Paste TFT / Better Trading share code or JSON, or drag backup file here',
+    'Paste share code, JSON, HTML, or trade URLs, or drag a file here (smart detection)',
   'bookmarkImport.action.pasteClipboard': 'Import from clipboard',
   'bookmarkImport.action.chooseFile': 'Choose bookmark file',
+  'bookmarkImport.heuristic.defaultFolder': 'Imported Bookmarks',
+  'bookmarkImport.aiPrompt.copy': 'Copy AI conversion prompt',
+  'bookmarkImport.aiPrompt.copied': 'AI conversion prompt copied',
+  'bookmarkImport.aiPrompt.copyFailed': 'Failed to copy prompt to clipboard',
+  'bookmarkImport.aiPrompt.hint':
+    'Format not recognized automatically? Copy a prompt for AI to convert it into importable JSON.',
   'bookmarkImport.status.parsing': 'Parsing import content…',
   'bookmarkImport.mode.groupAria': 'Import mode',
   'bookmarkImport.mode.create.label': 'Add as separate folder',

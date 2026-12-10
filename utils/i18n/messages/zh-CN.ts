@@ -1079,19 +1079,17 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
 
   // Bookmark Transfer Errors & Status
   'bookmarkTransfer.error.generic':
-    '分享码不完整或已损坏，请确认已完整复制（支持 TFT Trade Extension 与 Better Trading 格式）',
+    '无法解析书签内容，请确认数据完整，或使用下方 AI 转换提示词协助转换',
   'bookmarkTransfer.error.tooLarge': '书签数据过大，无法导入',
   'bookmarkTransfer.error.maxFolders': '资料夹数量超过上限（最多 {count} 个）',
   'bookmarkTransfer.error.maxBookmarks': '书签数量超过上限（最多 {count} 个）',
   'bookmarkTransfer.error.invalidName': '部分资料夹或书签名称无效或过长',
   'bookmarkTransfer.error.gameVersionMismatch': '此书签数据包含其他游戏版本的书签',
   'bookmarkTransfer.error.invalidTradeUrl': '部分书签不是有效的官方市集搜索',
-  'bookmarkTransfer.error.betterTradingCorrupted':
-    'Better Trading 书签分享码不完整或已损坏，请确认已完整复制',
   'bookmarkTransfer.error.noBookmarksForVersion':
     '此书签数据属于另一个游戏版本，没有可导入至 {version} 的书签',
   'bookmarkTransfer.error.unrecognizedFormat':
-    '无法识别的书签格式（支持 TFT Trade Extension 与 Better Trading 格式）',
+    '无法自动识别此书签格式，可使用下方 AI 转换提示词协助转换',
   'bookmarkTransfer.failure.storage': '书签无法保存，请稍后再试',
   'bookmarkTransfer.failure.invalidIdentity': '目标资料夹可能已被删除或变更，请重新开启导入后再试',
   'bookmarkTransfer.failure.notInitialized': '书签功能尚未就绪，请刷新页面后再试',
@@ -1348,12 +1346,17 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'bookmark.row.removeCover': '移除封面',
   'bookmark.action.deleteBookmark': '删除书签',
   'bookmark.folder.addCurrentPage': '＋ 添加当前网页',
-  'bookmarkImport.dialog.description': '粘贴分享码、选择或拖拽书签备份档，自动解析并预览变更。',
+  'bookmarkImport.dialog.description': '粘贴书签内容、选择或拖拽文件，自动智能识别格式并预览变更。',
   'bookmarkImport.input.ariaLabel': '书签分享码',
   'bookmarkImport.input.placeholder':
-    '粘贴 TFT／Better Trading 分享码或 JSON，或将备份档拖拽至此窗口',
+    '粘贴书签分享码、JSON、HTML 或网址清单，或拖拽文件至此（智能识别）',
   'bookmarkImport.action.pasteClipboard': '从剪贴板导入',
   'bookmarkImport.action.chooseFile': '选择书签档',
+  'bookmarkImport.heuristic.defaultFolder': '导入的书签',
+  'bookmarkImport.aiPrompt.copy': '复制 AI 转换提示词',
+  'bookmarkImport.aiPrompt.copied': '已复制 AI 转换提示词',
+  'bookmarkImport.aiPrompt.copyFailed': '无法复制提示词至剪贴板',
+  'bookmarkImport.aiPrompt.hint': '无法自动识别此格式？可复制提示词交给 AI 转成可导入的 JSON。',
   'bookmarkImport.status.parsing': '正在解析导入内容…',
   'bookmarkImport.mode.groupAria': '导入方式',
   'bookmarkImport.mode.create.label': '新增为独立资料夹',

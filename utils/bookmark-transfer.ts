@@ -7,19 +7,13 @@ import {
 import { BOOKMARK_NAME_MAX_LENGTH } from './bookmark-collection-schema';
 import { formatFolderPath, getFolderSubtreeIds } from './bookmark-folder-tree';
 import { validateFolderHierarchy } from './bookmark-collection-schema';
-import {
-  BookmarkTransferInputError,
-  toBookmarkTransferInputError,
-} from './bookmark-transfer-errors';
-import { parseBetterTradingExport } from './bookmark-transfer-better-trading';
+import { toBookmarkTransferInputError, toFormatDetectionError } from './bookmark-transfer-errors';
+import { parseHeuristicBookmarkTransfer } from './bookmark-transfer-heuristic';
 import { isValidPoeCdnImageUrl } from './poe-cdn-url';
 import { applyFolderAppearance, normalizeFolderColor, normalizeFolderIcon } from './folder-icons';
 import {
-  decodeTftBase64,
   encodeTftBase64,
-  fromTftBookmarkExport,
-  isTftBookmarkExport,
-  readPoexdHint,
+  parseTftBookmarkInput,
   toTftBookmarkExport,
 } from './bookmark-transfer-tft';
 
@@ -863,12 +857,14 @@ export interface DecodeBookmarkTransferOptions {
   gameVersion?: PoeVersion;
   /** 自動聯盟書籤在內部記錄所使用的聯盟（通常為目前頁面聯盟）。 */
   fallbackLeague?: string;
+  /** 啟發式匯入遇到無資料夾的頂層書籤時使用的預設資料夾名稱。 */
+  defaultFolderName?: string;
 }
 
 /**
- * 解析分享碼或備份檔，自動判斷格式：
- * - TFT Trade Extension：無前綴 Base64 JSON 分享碼，或相同內容的 `{ folders }` JSON 備份檔
- * - Better Trading：`3:`／`2:`／無前綴 v1 資料夾分享碼，或多行備份檔（一律匯入為自動聯盟）
+ * 解析書籤分享碼、備份檔或常見外部格式，自動智慧辨識：
+ * - PoeXD 標準格式：無前綴 Base64 JSON 分享碼，或 `{ folders }` JSON 備份檔
+ * - 通用智慧探測：瀏覽器書籤 HTML、任意 JSON／多行 Base64 備份、Markdown／CSV／純文字網址清單
  */
 export async function decodeBookmarkTransfer(
   input: string,
@@ -887,40 +883,16 @@ function decodeBookmarkTransferInput(
   options: DecodeBookmarkTransferOptions,
 ): BookmarkTransferPayload {
   const trimmed = input.trim();
-  if (trimmed.length > MAX_CODE_LENGTH && !trimmed.startsWith('{')) {
-    throw new Error('Bookmark Transfer input is too large');
-  }
-  const betterTrading = trimmed.startsWith('{')
-    ? undefined
-    : parseBetterTradingExport(trimmed, { gameVersion: options.gameVersion });
-  if (betterTrading) {
-    return normalizeBookmarkTransfer(
-      fromTftBookmarkExport(betterTrading.value, {
-        gameVersion: betterTrading.gameVersion,
-        fallbackLeague: options.fallbackLeague,
-      }),
-    );
-  }
-  const json = trimmed.startsWith('{') ? trimmed : decodeTftBase64(trimmed);
-  if (new TextEncoder().encode(json).byteLength > MAX_JSON_LENGTH) {
+  if (new TextEncoder().encode(trimmed).byteLength > MAX_JSON_LENGTH) {
     throw new Error('Bookmark Transfer payload is too large');
   }
-  const parsed = JSON.parse(json) as unknown;
-  if (!isTftBookmarkExport(parsed)) {
-    throw new BookmarkTransferInputError('bookmarkTransfer.error.unrecognizedFormat');
+  try {
+    return normalizeBookmarkTransfer(parseTftBookmarkInput(trimmed, options));
+  } catch (structuredError) {
+    const heuristic = parseHeuristicBookmarkTransfer(trimmed, options);
+    if (heuristic) return normalizeBookmarkTransfer(heuristic);
+    throw toFormatDetectionError(structuredError);
   }
-  const gameVersion =
-    options.gameVersion ?? readPoexdHint(parsed)?.gameVersion ?? inferTftGameVersion(parsed);
-  return normalizeBookmarkTransfer(
-    fromTftBookmarkExport(parsed, { gameVersion, fallbackLeague: options.fallbackLeague }),
-  );
-}
-
-function inferTftGameVersion(value: { folders: Array<{ bookmarks: unknown[] }> }): PoeVersion {
-  const first = value.folders
-    .flatMap((folder) => folder.bookmarks)
-    .find((bookmark) => isObject(bookmark) && typeof bookmark.poeVersion === 'string');
-  return isObject(first) && first.poeVersion === 'Poe2' ? 'poe2' : 'poe1';
 }
 
 function normalizeItem(value: unknown, gameVersion: PoeVersion): BookmarkTransferItem {

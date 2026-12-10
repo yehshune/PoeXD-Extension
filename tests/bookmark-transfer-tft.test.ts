@@ -303,9 +303,9 @@ describe('TFT Trade Extension bookmark format', () => {
     );
   });
 
-  it('reports malformed Better Trading codes with a clear message', async () => {
+  it('reports malformed prefixed share codes with a clear message', async () => {
     await expect(decodeBookmarkTransfer('3:abc')).rejects.toThrow(
-      'bookmarkTransfer.error.betterTradingCorrupted',
+      'bookmarkTransfer.error.unrecognizedFormat',
     );
   });
 });

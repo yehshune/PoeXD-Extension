@@ -8,7 +8,8 @@ import {
 } from '@/utils/bookmark-transfer-messages';
 
 const GENERIC_IMPORT_ERROR_MESSAGE =
-  '分享碼不完整或已損毀，請確認已完整複製（支援 TFT Trade Extension 與 Better Trading 格式）';
+  '無法解析書籤內容，請確認資料完整，或使用下方 AI 轉換提示詞協助轉換';
+const UNRECOGNIZED_FORMAT_MESSAGE = '無法自動辨識此書籤格式，可使用下方 AI 轉換提示詞協助轉換';
 
 /** 解析器（atob / TextDecoder / JSON.parse）與內部英文驗證訊息的特徵，不得出現在使用者訊息中。 */
 const LEAKED_DETAIL =
@@ -32,15 +33,15 @@ describe('Bookmark import error messages', () => {
     ['Base64 of unrelated JSON', encodeTftBase64('{"hello":1}')],
     ['random text', 'hello world!'],
     ['legacy PoeXD code', 'poexd-bm2:abc'],
-    ['broken Better Trading code', '3:abc'],
+    ['broken prefixed folder code', '3:abc'],
   ])('never leaks parser internals for %s', async (_label, input) => {
     const error = await rejection(input);
     expect(describeBookmarkImportError(error)).not.toMatch(LEAKED_DETAIL);
   });
 
-  it('keeps the original error as cause for debugging', async () => {
+  it('reports syntax errors as an unrecognized format and keeps the original error as cause', async () => {
     const error = await rejection('{"folders": [,');
-    expect(describeBookmarkImportError(error)).toBe(GENERIC_IMPORT_ERROR_MESSAGE);
+    expect(describeBookmarkImportError(error)).toBe(UNRECOGNIZED_FORMAT_MESSAGE);
     expect(error.cause).toBeInstanceOf(SyntaxError);
   });
 

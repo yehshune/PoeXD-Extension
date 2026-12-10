@@ -63,8 +63,10 @@ export interface TftImportOptions {
   fallbackLeague?: string;
 }
 
-const FALLBACK_LEAGUE = 'Standard';
-const MAX_ENDPOINT_LENGTH = 4096;
+export const FALLBACK_LEAGUE = 'Standard';
+export const MAX_ENDPOINT_LENGTH = 4096;
+const MAX_TFT_CODE_LENGTH = 1024 * 1024;
+const MAX_TFT_JSON_LENGTH = 8 * 1024 * 1024;
 
 const toTftVersion = (version: PoeVersion): TftPoeVersion => (version === 'poe2' ? 'Poe2' : 'Poe1');
 const fromTftVersion = (version: unknown): PoeVersion | undefined =>
@@ -229,7 +231,7 @@ export function fromTftBookmarkExport(
     const icon = normalizeFolderIcon(folder.icon);
     const color = normalizeFolderColor(folder.color);
     return {
-      name: sanitizeName(folder.name, '未命名資料夾'),
+      name: sanitizeTransferName(folder.name, '未命名資料夾'),
       ...(icon ? { icon } : {}),
       ...(color ? { color } : {}),
       bookmarks,
@@ -278,13 +280,12 @@ function toTransferItem(
   const rawLeague = typeof bookmark.league === 'string' ? bookmark.league.trim() : '';
   const pinned = rawLeague !== '' && rawLeague.toLowerCase() !== BOOKMARK_AUTO_LEAGUE.toLowerCase();
   const league = pinned ? rawLeague : fallbackLeague;
-  const route = gameVersion === 'poe2' ? `trade2/${type}/poe2` : `trade/${type}`;
-  const url = `${DEFAULT_TRADE_ORIGIN}/${route}/${encodeURIComponent(league)}/${encodeURIComponent(endpoint)}`;
+  const url = buildTransferTradeUrl(gameVersion, type, league, endpoint);
   const coverImageUrl = isValidPoeCdnImageUrl(bookmark.coverImageUrl)
     ? (bookmark.coverImageUrl as string)
     : undefined;
   return {
-    name: sanitizeName(bookmark.name, '未命名書籤'),
+    name: sanitizeTransferName(bookmark.name, '未命名書籤'),
     url,
     ...(coverImageUrl ? { coverImageUrl } : {}),
     ...(pinned ? { leaguePinned: true as const } : {}),
@@ -299,7 +300,48 @@ export function readPoexdHint(value: unknown): TftBookmarkExport['poexd'] | unde
   return { scope, gameVersion };
 }
 
-function sanitizeName(value: unknown, fallback: string): string {
+export function parseTftBookmarkInput(
+  trimmed: string,
+  options: { gameVersion?: PoeVersion; fallbackLeague?: string } = {},
+): BookmarkTransferPayloadV2 {
+  if (trimmed.startsWith('[')) {
+    throw new BookmarkTransferInputError('bookmarkTransfer.error.unrecognizedFormat');
+  }
+  if (!trimmed.startsWith('{') && trimmed.length > MAX_TFT_CODE_LENGTH) {
+    throw new Error('Bookmark Transfer input is too large');
+  }
+  const json = trimmed.startsWith('{') ? trimmed : decodeTftBase64(trimmed);
+  if (new TextEncoder().encode(json).byteLength > MAX_TFT_JSON_LENGTH) {
+    throw new Error('Bookmark Transfer payload is too large');
+  }
+  const parsed = JSON.parse(json) as unknown;
+  if (!isTftBookmarkExport(parsed)) {
+    throw new BookmarkTransferInputError('bookmarkTransfer.error.unrecognizedFormat');
+  }
+  const gameVersion =
+    options.gameVersion ?? readPoexdHint(parsed)?.gameVersion ?? inferTftGameVersion(parsed);
+  return fromTftBookmarkExport(parsed, { gameVersion, fallbackLeague: options.fallbackLeague });
+}
+
+function inferTftGameVersion(value: { folders: Array<{ bookmarks: unknown[] }> }): PoeVersion {
+  const first = value.folders
+    .flatMap((folder) => folder.bookmarks)
+    .find((bookmark) => isObject(bookmark) && typeof bookmark.poeVersion === 'string');
+  return isObject(first) && first.poeVersion === 'Poe2' ? 'poe2' : 'poe1';
+}
+
+/** 由版本、類型、聯盟與搜尋代碼組出官方市集網址（不含網域差異，一律使用預設網域）。 */
+export function buildTransferTradeUrl(
+  gameVersion: PoeVersion,
+  type: TftBookmarkType,
+  league: string,
+  endpoint: string,
+): string {
+  const route = gameVersion === 'poe2' ? `trade2/${type}/poe2` : `trade/${type}`;
+  return `${DEFAULT_TRADE_ORIGIN}/${route}/${encodeURIComponent(league)}/${encodeURIComponent(endpoint)}`;
+}
+
+export function sanitizeTransferName(value: unknown, fallback: string): string {
   const trimmed = typeof value === 'string' ? value.trim() : '';
   return (trimmed || fallback).slice(0, BOOKMARK_NAME_MAX_LENGTH);
 }

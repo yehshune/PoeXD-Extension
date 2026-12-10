@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue';
 import {
   Dialog,
   DialogContent,
@@ -16,7 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { ArrowUpFromLine, ClipboardPaste } from '@lucide/vue';
+import { ArrowUpFromLine, Check, ClipboardPaste, Sparkles } from '@lucide/vue';
 import BookmarkImportDiffNode from './BookmarkImportDiffNode.vue';
 import type { PoeVersion } from '@/utils/trade-context';
 import { readBookmarkTargetContext } from '@/utils/bookmark-target';
@@ -29,8 +29,10 @@ import {
   type BookmarkTransferPayload,
   type BookmarkTransferPlan,
 } from '@/utils/bookmark-transfer';
+import { buildBookmarkMigrationPrompt } from '@/utils/bookmark-migration-prompt';
 import { describeBookmarkImportError } from '@/utils/bookmark-transfer-messages';
-import { t } from '@/utils/i18n';
+import { dispatchPoeEvent } from '@/utils/event-contracts';
+import { getActiveUiLocale, t } from '@/utils/i18n';
 
 function countIncoming(folders: readonly BookmarkTransferFolder[]): {
   folders: number;
@@ -86,6 +88,8 @@ const emit = defineEmits<{
 const shareCodeInput = shallowRef('');
 const parseError = shallowRef<string | null>(null);
 const isParsing = shallowRef(false);
+const promptCopied = shallowRef(false);
+let promptCopiedTimer: ReturnType<typeof setTimeout> | undefined;
 const fileInputRef = useTemplateRef<HTMLInputElement>('fileInputRef');
 const parsedPayload = shallowRef<BookmarkTransferPayload | null>(null);
 const importMode = shallowRef<BookmarkImportMode>('create');
@@ -97,16 +101,47 @@ let lastParsedInput = '';
 
 const isBusy = computed(() => isParsing.value);
 
+const clearPromptCopiedState = () => {
+  if (promptCopiedTimer !== undefined) {
+    clearTimeout(promptCopiedTimer);
+    promptCopiedTimer = undefined;
+  }
+  promptCopied.value = false;
+};
+
 const resetDialogState = () => {
   parseRevision += 1;
   shareCodeInput.value = '';
   lastParsedInput = '';
   parseError.value = null;
   isParsing.value = false;
+  clearPromptCopiedState();
   parsedPayload.value = null;
   importMode.value = 'create';
   targetGroupId.value = '';
   previousCandidateCount = 0;
+};
+
+onUnmounted(clearPromptCopiedState);
+
+const copyAiMigrationPrompt = async () => {
+  const prompt = buildBookmarkMigrationPrompt(version, getActiveUiLocale());
+  try {
+    await navigator.clipboard.writeText(prompt);
+    clearPromptCopiedState();
+    promptCopied.value = true;
+    promptCopiedTimer = setTimeout(() => {
+      promptCopied.value = false;
+      promptCopiedTimer = undefined;
+    }, 2000);
+    dispatchPoeEvent('poexd-toast', {
+      message: t('bookmarkImport.aiPrompt.copied'),
+      tone: 'default',
+      durationMs: 3000,
+    });
+  } catch {
+    parseError.value = t('bookmarkImport.aiPrompt.copyFailed');
+  }
 };
 
 const applyParsedPayload = (payload: BookmarkTransferPayload) => {
@@ -142,6 +177,7 @@ const parseInput = async (raw: string) => {
     const payload = await decodeBookmarkTransfer(input, {
       gameVersion: version,
       fallbackLeague: readBookmarkTargetContext().league,
+      defaultFolderName: t('bookmarkImport.heuristic.defaultFolder'),
     });
     if (revision !== parseRevision) return;
     applyParsedPayload(payload);
@@ -388,7 +424,7 @@ const handleConfirmImport = () => {
           <input
             ref="fileInputRef"
             type="file"
-            accept=".json,.txt"
+            accept=".json,.txt,.html,.htm,.md,.csv"
             class="hidden"
             @change="handleFileSelected"
           />
@@ -407,6 +443,29 @@ const handleConfirmImport = () => {
           class="break-words text-[length:var(--pxd-font-body)] text-destructive"
         >
           {{ parseError }}
+        </div>
+        <div
+          v-if="parseError && !parsedPayload"
+          class="flex flex-wrap items-center justify-between gap-[var(--pxd-space-sm)] rounded-md border border-border/70 bg-muted/35 px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
+        >
+          <p
+            class="m-0 min-w-0 flex-1 text-[length:var(--pxd-font-secondary)] text-muted-foreground"
+          >
+            {{ t('bookmarkImport.aiPrompt.hint') }}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            class="shrink-0"
+            :disabled="isBusy"
+            @click="copyAiMigrationPrompt"
+          >
+            <Check v-if="promptCopied" class="size-[var(--control-icon-sm,14px)]" />
+            <Sparkles v-else class="size-[var(--control-icon-sm,14px)]" />
+            {{
+              promptCopied ? t('bookmarkImport.aiPrompt.copied') : t('bookmarkImport.aiPrompt.copy')
+            }}
+          </Button>
         </div>
 
         <template v-if="parsedPayload">
