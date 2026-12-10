@@ -41,7 +41,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const AUTO_WEEK_SPAN_DAYS = 90;
 
 export type DateRangePreset = 'all' | '7d' | '30d' | '90d';
-export type TableScope = 'target' | 'all';
 
 export interface DateRange {
   readonly from?: number;
@@ -87,7 +86,6 @@ export function createSalesAnalyticsWorkspace(
   const targetKey = shallowRef<string | null>(null);
   const modDomain = shallowRef<ModDomainFilter>('all');
   const selectedMods = shallowRef<Set<string>>(new Set());
-  const tableScope = shallowRef<TableScope>('all');
   const query = shallowRef('');
   const currency = shallowRef<string | null>(null);
   const highlightedItemId = shallowRef<string | null>(null);
@@ -174,7 +172,7 @@ export function createSalesAnalyticsWorkspace(
 
   const tableSales = computed(() => {
     const scoped =
-      tableScope.value === 'target' && targetKey.value !== null
+      targetKey.value !== null
         ? intersectSales(targetSales.value, modsOf, selectedMods.value)
         : rangeSales.value;
     const needle = query.value.trim().toLowerCase();
@@ -191,10 +189,7 @@ export function createSalesAnalyticsWorkspace(
   });
 
   const tableRows = computed(() => {
-    const emphasis =
-      tableScope.value === 'target' && targetKey.value !== null
-        ? classifyMods(tableSales.value, modsOf)
-        : undefined;
+    const emphasis = targetKey.value !== null ? classifyMods(tableSales.value, modsOf) : undefined;
     return tableSales.value.map((sale) => ({
       ...sale,
       name: displayName(sale.record.item),
@@ -216,7 +211,6 @@ export function createSalesAnalyticsWorkspace(
     selectedDay.value = null;
     targetKey.value = null;
     selectedMods.value = new Set();
-    tableScope.value = 'all';
     highlightedItemId.value = null;
   };
 
@@ -305,7 +299,6 @@ export function createSalesAnalyticsWorkspace(
     target,
     modDomain,
     selectedMods,
-    tableScope,
     query,
     currency,
     currencies,
@@ -346,11 +339,27 @@ export function createSalesAnalyticsWorkspace(
       selectedDay.value = selectedDay.value === key ? null : key;
     },
 
-    /** 從排行選比較對象：清除舊的詞綴選取，表格切到這個對象 */
+    /** 從排行選比較對象：清除舊的詞綴選取，表格只留這個對象 */
     selectTarget(key: string | null) {
       targetKey.value = key;
       selectedMods.value = new Set();
-      tableScope.value = key === null ? 'all' : 'target';
+    },
+
+    /**
+     * 在售出紀錄點某筆的詞綴：比較對象設成這筆的傳奇或底材，切換這條詞綴的選取。
+     * 點了另一類物品的詞綴時改比較那一類，只選這一條。
+     */
+    pickMod(record: SaleRecord, key: string) {
+      const group = comparisonTargetOf(record.item).key;
+      if (group !== targetKey.value) {
+        targetKey.value = group;
+        selectedMods.value = new Set([key]);
+        return;
+      }
+      const next = new Set(selectedMods.value);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      selectedMods.value = next;
     },
 
     toggleMod(key: string) {
@@ -358,10 +367,14 @@ export function createSalesAnalyticsWorkspace(
       if (next.has(key)) next.delete(key);
       else next.add(key);
       selectedMods.value = next;
-      if (targetKey.value !== null) tableScope.value = 'target';
     },
 
     clearMods() {
+      selectedMods.value = new Set();
+    },
+
+    clearComparison() {
+      targetKey.value = null;
       selectedMods.value = new Set();
     },
 
@@ -372,10 +385,15 @@ export function createSalesAnalyticsWorkspace(
       selectedDay.value = null;
       query.value = '';
       currency.value = null;
-      if (tableScope.value === 'target') {
-        const keys = new Set(modsOf(sale.record).map((mod) => mod.key));
-        if (![...selectedMods.value].every((key) => keys.has(key))) selectedMods.value = new Set();
-        if (comparisonTargetOf(sale.record.item).key !== targetKey.value) tableScope.value = 'all';
+      if (targetKey.value !== null) {
+        if (comparisonTargetOf(sale.record.item).key !== targetKey.value) {
+          targetKey.value = null;
+          selectedMods.value = new Set();
+        } else {
+          const keys = new Set(modsOf(sale.record).map((mod) => mod.key));
+          if (![...selectedMods.value].every((key) => keys.has(key)))
+            selectedMods.value = new Set();
+        }
       }
       highlightedItemId.value = itemId;
     },

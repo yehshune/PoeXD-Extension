@@ -1,0 +1,115 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp, h, nextTick, type App } from 'vue';
+import SalesTable, { type SalesTableRow } from '@/components/market-analytics/SalesTable.vue';
+import { resetI18nStateForTests } from '@/utils/i18n';
+import { UNTRANSLATED_SALE_TEXT } from '@/utils/market-analytics/sale-text-localizer';
+import type { SaleRecord } from '@/utils/market-analytics/sale-record';
+
+const record = (itemId: string, typeLine: string): SaleRecord => ({
+  gameVersion: 'poe1',
+  realm: 'international',
+  league: 'Keepers',
+  account: 'Exile#1234',
+  itemId,
+  soldAt: Date.parse('2026-12-01T12:00:00Z'),
+  capturedAt: Date.parse('2026-12-01T12:00:00Z'),
+  item: { name: '', typeLine, rarity: 'Rare', explicitMods: ['+30 to Strength'] },
+  price: { amount: 2, currency: 'divine' },
+});
+
+const row = (itemId: string, typeLine: string): SalesTableRow => ({
+  record: record(itemId, typeLine),
+  value: 2,
+  rateSource: 'sale-time',
+  name: typeLine,
+  mods: [
+    {
+      key: 'explicit:strength',
+      domain: 'explicit',
+      label: '# to Strength',
+      text: '+30 to Strength',
+      emphasis: 'differentiating',
+    },
+  ],
+});
+
+let app: App | undefined;
+const pickMod = vi.fn();
+beforeEach(() => resetI18nStateForTests('en'));
+afterEach(() => {
+  app?.unmount();
+  app = undefined;
+  document.body.innerHTML = '';
+  pickMod.mockReset();
+});
+
+async function mountTable() {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  app = createApp({
+    render: () =>
+      h(SalesTable, {
+        rows: [row('a', 'Gold Ring'), row('b', 'Ruby Ring')],
+        targetName: null,
+        selectedMods: new Set<string>(),
+        query: '',
+        currency: null,
+        currencies: ['divine'],
+        highlighted: null,
+        dayFilter: null,
+        localizer: UNTRANSLATED_SALE_TEXT,
+        onPickMod: pickMod,
+      }),
+  });
+  app.mount(container);
+  await nextTick();
+  return container;
+}
+
+const popover = () => document.querySelector<HTMLElement>('[data-ma-item-popover]');
+const saleRow = (id: string) => document.querySelector<HTMLElement>(`[data-ma-sale="${id}"]`)!;
+
+describe('Sales table item card', () => {
+  it('shows the item card on hover and hides it on leave', async () => {
+    await mountTable();
+    saleRow('a').dispatchEvent(new MouseEvent('mouseenter'));
+    await nextTick();
+    expect(popover()?.textContent).toContain('Gold Ring');
+    expect(popover()?.dataset.pinned).toBeUndefined();
+
+    saleRow('a').dispatchEvent(new MouseEvent('mouseleave'));
+    await nextTick();
+    expect(popover()).toBeNull();
+  });
+
+  it('pins the card on click, previews other rows on hover, and unpins with Escape', async () => {
+    await mountTable();
+    saleRow('a').click();
+    await nextTick();
+    expect(popover()?.dataset.pinned).toBe('true');
+
+    saleRow('b').dispatchEvent(new MouseEvent('mouseenter'));
+    await nextTick();
+    expect(popover()?.textContent).toContain('Ruby Ring');
+    saleRow('b').dispatchEvent(new MouseEvent('mouseleave'));
+    await nextTick();
+    expect(popover()?.textContent).toContain('Gold Ring');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await nextTick();
+    expect(popover()).toBeNull();
+  });
+
+  it('picks a mod for comparison without pinning the card', async () => {
+    await mountTable();
+    saleRow('a').querySelector<HTMLButtonElement>('[data-ma-pick-mod]')!.click();
+    await nextTick();
+
+    expect(pickMod).toHaveBeenCalledWith(
+      expect.objectContaining({ itemId: 'a' }),
+      'explicit:strength',
+    );
+    expect(popover()).toBeNull();
+  });
+});

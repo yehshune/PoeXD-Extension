@@ -221,17 +221,21 @@ function parseResultLabels(data: unknown, locale: string) {
   };
 }
 
-/** 魔法前後綴與稀有品名的譯名對照（`result-labels.json`），供不經結果列 DOM 的物品標題翻譯使用 */
+/** 物品屬性標籤、魔法前後綴與稀有品名的譯名對照（`result-labels.json`），供不經結果列 DOM 的物品翻譯使用 */
 export async function loadItemNameParts(
   loadJson: (path: string) => Promise<unknown>,
   version: PoeVersion,
   locale: string,
-): Promise<{ affixes?: MagicAffixNames; rareNames?: RareNameParts }> {
-  const { affixes, rareNames } = parseResultLabels(
+): Promise<{
+  labels: Readonly<Record<string, string>>;
+  affixes?: MagicAffixNames;
+  rareNames?: RareNameParts;
+}> {
+  const { labels, affixes, rareNames } = parseResultLabels(
     await loadJson(getLocaleResultLabelsAssetPath(version, locale)),
     locale,
   );
-  return { ...(affixes ? { affixes } : {}), ...(rareNames ? { rareNames } : {}) };
+  return { labels, ...(affixes ? { affixes } : {}), ...(rareNames ? { rareNames } : {}) };
 }
 
 /** 讀取 `trade-stats.json` 的 `stats` 對照表；有帶 schemaVersion/locale 時一併驗證 */

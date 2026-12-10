@@ -29,6 +29,8 @@ export interface SaleTextLocalizer {
   /** 傳奇名或底材名（整個名稱對照） */
   name(english: string): string;
   modLine(text: string): string;
+  /** 物品屬性名稱（如 `Quality`、`Energy Shield`） */
+  label(english: string): string;
 }
 
 const englishTitle = (item: Readonly<Record<string, unknown>>): SaleItemTitle => ({
@@ -41,6 +43,7 @@ export const UNTRANSLATED_SALE_TEXT: SaleTextLocalizer = {
   itemTitle: englishTitle,
   name: (english) => english,
   modLine: (text) => text,
+  label: (english) => english,
 };
 
 const rarityOf = (item: Readonly<Record<string, unknown>>) => {
@@ -51,12 +54,13 @@ const rarityOf = (item: Readonly<Record<string, unknown>>) => {
 export interface SaleTextData {
   readonly items: TextMap;
   readonly mods?: ModLineTranslator;
+  readonly labels?: Readonly<Record<string, string>>;
   readonly affixes?: MagicAffixNames;
   readonly rareNames?: RareNameParts;
 }
 
 export function createSaleTextLocalizer(data: SaleTextData): SaleTextLocalizer {
-  const { items, mods, affixes, rareNames } = data;
+  const { items, mods, labels, affixes, rareNames } = data;
   const exact = (english: string) => (english ? items[english.toLowerCase()] : undefined);
   return {
     itemTitle(item) {
@@ -76,6 +80,7 @@ export function createSaleTextLocalizer(data: SaleTextData): SaleTextLocalizer {
     },
     name: (english) => exact(english) ?? english,
     modLine: (text) => mods?.translate(text) ?? text,
+    label: (english) => (labels && Object.hasOwn(labels, english) ? labels[english] : english),
   };
 }
 

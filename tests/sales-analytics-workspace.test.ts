@@ -252,6 +252,54 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
     ]);
   });
 
+  it('starts a comparison from a mod picked on a sale row and toggles further picks', async () => {
+    const records = eyeSales();
+    const { workspace } = await setup([
+      ...records,
+      sale({ item: { name: '', typeLine: 'Ruby Ring', explicitMods: ['+30 to Strength'] } }),
+    ]);
+    const row = workspace.tableRows.value.find((entry) =>
+      entry.mods.some((mod) => mod.label.startsWith('Discipline: # to maximum')),
+    )!;
+    const discipline = row.mods.find((mod) => mod.label.startsWith('Discipline: # to maximum'))!;
+
+    workspace.pickMod(row.record, discipline.key);
+
+    expect(workspace.target.value?.kind).toBe('unique');
+    expect([...workspace.selectedMods.value]).toEqual([discipline.key]);
+    expect(workspace.tableRows.value).toHaveLength(2);
+
+    workspace.pickMod(row.record, discipline.key);
+    expect(workspace.selectedMods.value.size).toBe(0);
+    expect(workspace.target.value?.kind).toBe('unique');
+
+    const ruby = workspace.ranking.value.find((entry) => entry.name === 'Ruby Ring')!;
+    workspace.selectTarget(ruby.key);
+    expect(workspace.selectedMods.value.size).toBe(0);
+    expect(new Set(workspace.tableRows.value.map((entry) => entry.name))).toEqual(
+      new Set(['Ruby Ring']),
+    );
+  });
+
+  it('switches the comparison to another item group when a mod of that group is picked', async () => {
+    const { workspace } = await setup([
+      sale({ item: watchersEye(['Haste: 10% chance to gain Onslaught']) }),
+      sale({ item: { name: '', typeLine: 'Ruby Ring', explicitMods: ['+30 to Strength'] } }),
+    ]);
+    const eye = workspace.tableRows.value.find((entry) => entry.name.includes("Watcher's Eye"))!;
+    workspace.pickMod(eye.record, eye.mods[1].key);
+    const rubyRecord = workspace.records.value.find(
+      (record) => record.item.typeLine === 'Ruby Ring',
+    )!;
+    workspace.clearComparison();
+    const ruby = workspace.tableRows.value.find((entry) => entry.record === rubyRecord)!;
+
+    workspace.pickMod(ruby.record, ruby.mods[0].key);
+
+    expect(workspace.target.value?.name).toBe('Ruby Ring');
+    expect([...workspace.selectedMods.value]).toEqual([ruby.mods[0].key]);
+  });
+
   it('intersects selected mods and dims mods every matching sale shares', async () => {
     const { workspace } = await setup(eyeSales());
     workspace.selectTarget(workspace.ranking.value[0].key);
@@ -276,7 +324,7 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
 });
 
 describe('SalesAnalyticsWorkspace table and actions', () => {
-  it('switches between the compared target and the full ledger and filters by text and currency', async () => {
+  it('narrows the table to the compared target until cleared and filters by text and currency', async () => {
     const { workspace } = await setup([
       sale({ item: watchersEye([]) }),
       sale({ currency: 'chaos', amount: 100 }),
@@ -292,7 +340,7 @@ describe('SalesAnalyticsWorkspace table and actions', () => {
     workspace.selectTarget(workspace.ranking.value.find((row) => row.kind === 'unique')!.key);
     expect(workspace.tableRows.value).toHaveLength(1);
 
-    workspace.tableScope.value = 'all';
+    workspace.clearComparison();
     expect(workspace.tableRows.value).toHaveLength(3);
     workspace.query.value = 'strength';
     expect(workspace.tableRows.value.map((row) => row.name)).toEqual(['Ruby Ring']);

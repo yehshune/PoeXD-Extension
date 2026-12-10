@@ -10,7 +10,7 @@ import { SALE_POLLING_INTERVALS } from '@/utils/market-analytics/sale-ledger-coo
 import type { LedgerManagement } from './useLedgerManagement';
 import { formatBytes } from './format';
 
-/** 同步與資料：自動同步、國際服歷史匯率、備份還原、刪除聯盟。以單一容器加細分隔線排成兩欄表單 */
+/** 同步與資料（放在設定抽屜裡）：同步一組、資料一組、刪除一組，每項是標題＋控制項＋說明的直向排列 */
 const props = defineProps<{ ledger: LedgerManagement; partition: SalePartition | null }>();
 
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput');
@@ -51,23 +51,29 @@ const confirmClear = () => {
   }
 };
 
-const ROW =
-  'grid grid-cols-[180px_minmax(0,1fr)] items-start gap-[var(--pxd-space-xl)] border-b border-border/60 px-[var(--pxd-space-xl)] py-[var(--pxd-space-md)] last:border-b-0';
-const HINT = 'm-0 mt-[2px] text-[length:var(--pxd-font-caption)] text-muted-foreground';
+const SECTION =
+  'flex flex-col gap-[var(--pxd-space-lg)] border-b border-border py-[var(--pxd-space-xl)] last:border-b-0';
+const SECTION_TITLE = 'm-0 text-[length:var(--pxd-font-caption)] font-medium text-muted-foreground';
+const ITEM = 'flex flex-col gap-[var(--pxd-space-sm)]';
+const HINT = 'm-0 text-[length:var(--pxd-font-caption)] text-muted-foreground';
 </script>
 
 <template>
-  <section data-ma-settings class="border-b border-border bg-muted/10">
-    <div :class="ROW">
-      <span class="font-medium">{{ t('marketAnalytics.settings.autoSync') }}</span>
-      <div>
-        <div class="flex items-center gap-[var(--pxd-space-lg)]">
+  <div data-ma-settings class="flex flex-col">
+    <section :class="SECTION">
+      <h3 :class="SECTION_TITLE">{{ t('marketAnalytics.settings.groupSync') }}</h3>
+      <div :class="ITEM">
+        <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
+          <span class="font-medium">{{ t('marketAnalytics.settings.autoSync') }}</span>
           <Switch
             :model-value="ledger.settings.value?.enabled ?? false"
             :disabled="!ledger.settings.value"
+            :aria-label="t('marketAnalytics.settings.autoSync')"
             data-ma-auto-sync
             @update:model-value="onToggleAuto"
           />
+        </div>
+        <div class="flex flex-wrap items-center gap-[var(--pxd-space-md)]">
           <span class="text-muted-foreground">{{ t('marketAnalytics.settings.interval') }}</span>
           <ToggleGroup
             :model-value="String(ledger.settings.value?.intervalMinutes ?? 30)"
@@ -88,28 +94,37 @@ const HINT = 'm-0 mt-[2px] text-[length:var(--pxd-font-caption)] text-muted-fore
         </div>
         <p :class="HINT">{{ t('marketAnalytics.settings.autoSyncHint') }}</p>
       </div>
-    </div>
-    <div :class="ROW">
-      <span class="font-medium">{{ t('marketAnalytics.settings.historicalRates') }}</span>
-      <div>
-        <Button
-          v-if="!ledger.hasHistoricalPermission.value"
-          variant="outline"
-          size="sm"
-          data-ma-grant-rates
-          @click="ledger.grantHistoricalRates()"
-        >
-          {{ t('marketAnalytics.settings.historicalRatesGrant') }}
-        </Button>
-        <span v-else class="text-primary">{{
-          t('marketAnalytics.settings.historicalRatesGranted')
-        }}</span>
+      <div :class="ITEM">
+        <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
+          <span class="font-medium">{{ t('marketAnalytics.settings.historicalRates') }}</span>
+          <Button
+            v-if="!ledger.hasHistoricalPermission.value"
+            variant="outline"
+            size="sm"
+            data-ma-grant-rates
+            @click="ledger.grantHistoricalRates()"
+          >
+            {{ t('marketAnalytics.settings.historicalRatesGrant') }}
+          </Button>
+          <span v-else class="text-muted-foreground">{{
+            t('marketAnalytics.settings.historicalRatesGranted')
+          }}</span>
+        </div>
         <p :class="HINT">{{ t('marketAnalytics.settings.historicalRatesHint') }}</p>
       </div>
-    </div>
-    <div :class="ROW">
-      <span class="font-medium">{{ t('marketAnalytics.settings.backup') }}</span>
-      <div>
+    </section>
+
+    <section :class="SECTION">
+      <h3 :class="SECTION_TITLE">{{ t('marketAnalytics.settings.groupData') }}</h3>
+      <div :class="ITEM">
+        <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
+          <span class="font-medium">{{ t('marketAnalytics.settings.backup') }}</span>
+          <span v-if="ledger.usageBytes.value !== null" class="text-muted-foreground tabular-nums">
+            {{
+              t('marketAnalytics.settings.usage', { size: formatBytes(ledger.usageBytes.value) })
+            }}
+          </span>
+        </div>
         <div class="flex items-center gap-[var(--pxd-space-sm)]">
           <Button variant="outline" size="sm" data-ma-export-backup @click="ledger.exportBackup()">
             {{ t('marketAnalytics.settings.backupExport') }}
@@ -124,33 +139,25 @@ const HINT = 'm-0 mt-[2px] text-[length:var(--pxd-font-caption)] text-muted-fore
             class="hidden"
             @change="onFile"
           />
-          <span
-            v-if="ledger.usageBytes.value !== null"
-            class="ml-[var(--pxd-space-md)] text-muted-foreground"
-          >
-            {{
-              t('marketAnalytics.settings.usage', { size: formatBytes(ledger.usageBytes.value) })
-            }}
-          </span>
         </div>
         <p :class="HINT">{{ t('marketAnalytics.settings.backupHint') }}</p>
       </div>
-    </div>
-    <div v-if="partition" :class="ROW">
-      <span class="font-medium">{{ partition.league }}</span>
-      <div>
+    </section>
+
+    <section :class="SECTION">
+      <h3 :class="SECTION_TITLE">{{ t('marketAnalytics.settings.groupDelete') }}</h3>
+      <div v-if="partition" class="flex items-center justify-between gap-[var(--pxd-space-md)]">
+        <span class="min-w-0 truncate">{{ partition.league }}</span>
         <Button variant="destructive" size="sm" data-ma-delete-league @click="confirmDelete">
           {{ t('marketAnalytics.settings.deleteLeague') }}
         </Button>
       </div>
-    </div>
-    <div :class="ROW">
-      <span class="font-medium">{{ t('marketAnalytics.settings.clearLedgerLabel') }}</span>
-      <div>
+      <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
+        <span>{{ t('marketAnalytics.settings.clearLedgerLabel') }}</span>
         <Button variant="destructive" size="sm" data-ma-clear-ledger @click="confirmClear">
           {{ t('marketAnalytics.settings.clearLedger') }}
         </Button>
       </div>
-    </div>
-  </section>
+    </section>
+  </div>
 </template>

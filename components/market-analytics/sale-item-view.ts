@@ -1,0 +1,104 @@
+/**
+ * 售出紀錄物品卡的顯示資料：依官方物品 JSON 整理成「標題、屬性、物品等級、各類詞綴」，
+ * 文字經 SaleTextLocalizer 依顯示語言翻譯。只讀資料、不碰 DOM，物品卡元件照順序畫出來。
+ */
+import type { SaleTextLocalizer } from '@/utils/market-analytics/sale-text-localizer';
+import { readTradeItemModLines, unwrapItemMarkup } from '@/utils/trade-item-mods';
+
+type Json = Readonly<Record<string, unknown>>;
+
+export type SaleItemRarity = 'normal' | 'magic' | 'rare' | 'unique' | 'gem' | 'currency';
+
+export interface SaleItemProperty {
+  readonly label: string;
+  /** 數值；`augmented` 是被詞綴提高過的數值（官方以藍色顯示） */
+  readonly values: ReadonlyArray<{ readonly text: string; readonly augmented: boolean }>;
+}
+
+export interface SaleItemModGroup {
+  readonly category: string;
+  readonly lines: readonly string[];
+}
+
+export interface SaleItemView {
+  readonly rarity: SaleItemRarity;
+  readonly name: string;
+  readonly typeLine: string;
+  readonly icon?: string;
+  readonly properties: readonly SaleItemProperty[];
+  readonly itemLevel?: number;
+  readonly mods: readonly SaleItemModGroup[];
+  readonly corrupted: boolean;
+}
+
+const RARITY_BY_FRAME: Readonly<Record<number, SaleItemRarity>> = {
+  0: 'normal',
+  1: 'magic',
+  2: 'rare',
+  3: 'unique',
+  4: 'gem',
+  5: 'currency',
+};
+
+function rarityOf(item: Json): SaleItemRarity {
+  const named = typeof item.rarity === 'string' ? item.rarity.toLowerCase() : '';
+  if (named === 'normal' || named === 'magic' || named === 'rare' || named === 'unique') {
+    return named;
+  }
+  return typeof item.frameType === 'number'
+    ? (RARITY_BY_FRAME[item.frameType] ?? 'normal')
+    : 'normal';
+}
+
+/** 物品圖只接受官方 CDN 的 https 網址；紀錄來自頁面擷取，不能直接信任 */
+const ICON_HOSTS = /(^|\.)(poecdn\.com|poecdn\.game\.qq\.com|pathofexile\.tw)$/;
+function iconOf(item: Json): string | undefined {
+  if (typeof item.icon !== 'string') return undefined;
+  try {
+    const url = new URL(item.icon);
+    return url.protocol === 'https:' && ICON_HOSTS.test(url.hostname) ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function readProperties(item: Json, localizer: SaleTextLocalizer): SaleItemProperty[] {
+  if (!Array.isArray(item.properties)) return [];
+  const result: SaleItemProperty[] = [];
+  for (const entry of item.properties as unknown[]) {
+    if (!entry || typeof entry !== 'object') continue;
+    const { name, values } = entry as { name?: unknown; values?: unknown };
+    if (typeof name !== 'string' || !name) continue;
+    const parsed = Array.isArray(values)
+      ? values.flatMap((value) =>
+          Array.isArray(value) && typeof value[0] === 'string'
+            ? [{ text: unwrapItemMarkup(value[0]), augmented: value[1] === 1 }]
+            : [],
+        )
+      : [];
+    result.push({ label: localizer.label(unwrapItemMarkup(name)), values: parsed });
+  }
+  return result;
+}
+
+export function buildSaleItemView(item: Json, localizer: SaleTextLocalizer): SaleItemView {
+  const { name, typeLine } = localizer.itemTitle(item);
+  const groups = new Map<string, string[]>();
+  for (const line of readTradeItemModLines(item as Record<string, unknown>)) {
+    if (!line.text) continue;
+    const list = groups.get(line.category) ?? [];
+    list.push(localizer.modLine(line.text));
+    groups.set(line.category, list);
+  }
+  const icon = iconOf(item);
+  return {
+    rarity: rarityOf(item),
+    name,
+    typeLine,
+    ...(icon ? { icon } : {}),
+    properties: readProperties(item, localizer),
+    ...(typeof item.ilvl === 'number' ? { itemLevel: item.ilvl } : {}),
+    mods: [...groups].map(([category, lines]) => ({ category, lines })),
+    corrupted: item.corrupted === true,
+  };
+}

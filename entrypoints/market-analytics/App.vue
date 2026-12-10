@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef, watch } from 'vue';
+import { Settings } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -10,7 +11,7 @@ import {
 } from '@/components/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { provideSaleCurrency } from '@/components/market-analytics/currency-context';
-import LedgerSettingsPanel from '@/components/market-analytics/LedgerSettingsPanel.vue';
+import LedgerSettingsDrawer from '@/components/market-analytics/LedgerSettingsDrawer.vue';
 import ModComparisonPanel from '@/components/market-analytics/ModComparisonPanel.vue';
 import SalesKpiRow from '@/components/market-analytics/SalesKpiRow.vue';
 import SalesRanking from '@/components/market-analytics/SalesRanking.vue';
@@ -188,11 +189,12 @@ onMounted(async () => {
         <Button
           variant="outline"
           size="sm"
-          :aria-pressed="settingsOpen"
+          :aria-label="t('marketAnalytics.settings.title')"
+          :title="t('marketAnalytics.settings.title')"
           data-ma-settings-toggle
-          @click="settingsOpen = !settingsOpen"
+          @click="settingsOpen = true"
         >
-          {{ t('marketAnalytics.settings.title') }}
+          <Settings class="size-[var(--control-icon-default)]" aria-hidden="true" />
         </Button>
       </div>
     </header>
@@ -290,8 +292,8 @@ onMounted(async () => {
       </ToggleGroup>
     </div>
 
-    <LedgerSettingsPanel
-      v-if="settingsOpen"
+    <LedgerSettingsDrawer
+      v-model:open="settingsOpen"
       :ledger="ledger"
       :partition="workspace.partition.value"
     />
@@ -363,45 +365,54 @@ onMounted(async () => {
         </div>
       </section>
 
+      <!-- 售出紀錄是主要工作區；右側欄有比較對象時顯示詞綴比價，沒有時顯示營收排行 -->
       <div
-        class="grid border-b border-border lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:[&>*:first-child]:border-r lg:[&>*:first-child]:border-border"
+        class="grid items-start lg:grid-cols-[minmax(0,2fr)_minmax(360px,1fr)] lg:[&>*:first-child]:border-r lg:[&>*:first-child]:border-border"
       >
-        <SalesRanking
-          :rows="workspace.ranking.value"
-          :kind="workspace.rankingKind.value"
-          :selected="workspace.targetKey.value"
-          @update:kind="workspace.rankingKind.value = $event"
-          @select="workspace.selectTarget"
+        <SalesTable
+          :rows="workspace.tableRows.value"
+          :target-name="workspace.target.value?.name ?? null"
+          :selected-mods="workspace.selectedMods.value"
+          :query="workspace.query.value"
+          :currency="workspace.currency.value"
+          :currencies="workspace.currencies.value"
+          :highlighted="workspace.highlightedItemId.value"
+          :localizer="workspace.localizer.value"
+          :day-filter="workspace.selectedDay.value"
+          @update:query="workspace.query.value = $event"
+          @update:currency="workspace.currency.value = $event"
+          @pick-mod="workspace.pickMod"
+          @clear-comparison="workspace.clearComparison"
+          @clear-day="workspace.selectedDay.value = null"
+          @export-csv="workspace.exportCsv"
         />
-        <ModComparisonPanel
-          :target="workspace.target.value"
-          :comparison="workspace.comparison.value"
-          :domain="workspace.modDomain.value"
-          :selected="workspace.selectedMods.value"
-          :intersection="workspace.intersection.value"
-          @update:domain="workspace.modDomain.value = $event"
-          @toggle="workspace.toggleMod"
-          @clear="workspace.clearMods"
-          @jump="workspace.jumpToSale"
-        />
+        <aside
+          data-ma-rail
+          class="border-t border-border lg:sticky lg:top-0 lg:max-h-screen lg:overflow-y-auto lg:border-t-0"
+        >
+          <ModComparisonPanel
+            v-if="workspace.target.value"
+            :target="workspace.target.value"
+            :comparison="workspace.comparison.value"
+            :domain="workspace.modDomain.value"
+            :selected="workspace.selectedMods.value"
+            :intersection="workspace.intersection.value"
+            @update:domain="workspace.modDomain.value = $event"
+            @toggle="workspace.toggleMod"
+            @clear="workspace.clearMods"
+            @close="workspace.clearComparison"
+            @jump="workspace.jumpToSale"
+          />
+          <SalesRanking
+            v-else
+            :rows="workspace.ranking.value"
+            :kind="workspace.rankingKind.value"
+            :selected="workspace.targetKey.value"
+            @update:kind="workspace.rankingKind.value = $event"
+            @select="workspace.selectTarget"
+          />
+        </aside>
       </div>
-
-      <SalesTable
-        :rows="workspace.tableRows.value"
-        :scope="workspace.tableScope.value"
-        :has-target="workspace.targetKey.value !== null"
-        :query="workspace.query.value"
-        :currency="workspace.currency.value"
-        :currencies="workspace.currencies.value"
-        :highlighted="workspace.highlightedItemId.value"
-        :localizer="workspace.localizer.value"
-        :day-filter="workspace.selectedDay.value"
-        @update:scope="workspace.tableScope.value = $event"
-        @update:query="workspace.query.value = $event"
-        @update:currency="workspace.currency.value = $event"
-        @clear-day="workspace.selectedDay.value = null"
-        @export-csv="workspace.exportCsv"
-      />
     </template>
 
     <p

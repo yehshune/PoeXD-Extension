@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { t } from '@/utils/i18n';
@@ -9,8 +10,8 @@ import CurrencyAmount from './CurrencyAmount.vue';
 import { formatDivine } from './format';
 
 /**
- * Same-Unique / Same-Base 詞綴比價：每條詞綴一列，共用同一個價格刻度畫出
- * min — median — max 區間與每筆售出的散點；點詞綴做 AND 交集，點散點跳到那筆售出。
+ * Same-Unique / Same-Base 詞綴比價（右側欄）：每條詞綴兩行，第一行是詞綴與筆數，第二行以共用的
+ * 價格刻度畫出 min — median — max 區間與每筆售出的散點；點詞綴做 AND 交集，點散點跳到那筆售出。
  */
 const props = defineProps<{
   target: RankingRow | undefined;
@@ -23,6 +24,8 @@ const emit = defineEmits<{
   'update:domain': [domain: ModDomainFilter];
   toggle: [key: string];
   clear: [];
+  /** 結束比較，右側欄回到營收排行 */
+  close: [];
   jump: [itemId: string];
 }>();
 
@@ -52,31 +55,40 @@ const deltaClass = (delta: number | undefined) =>
 <template>
   <section data-ma-compare class="flex min-w-0 flex-col">
     <header
-      class="flex flex-wrap items-center justify-between gap-[var(--pxd-space-md)] border-b border-border px-[var(--pxd-space-xl)] py-[var(--pxd-space-md)]"
+      class="flex flex-col gap-[var(--pxd-space-sm)] border-b border-border px-[var(--pxd-space-xl)] py-[var(--pxd-space-md)]"
     >
-      <div class="flex min-w-0 items-baseline gap-[var(--pxd-space-md)]">
-        <h2 class="m-0 text-[length:var(--pxd-font-section-title)] font-semibold">
+      <div class="flex items-center gap-[var(--pxd-space-md)]">
+        <h2 class="m-0 min-w-0 truncate text-[length:var(--pxd-font-section-title)] font-semibold">
           {{ t('marketAnalytics.compare.title') }}
+          <span v-if="target" class="font-normal text-muted-foreground">· {{ target.name }}</span>
         </h2>
-        <span
-          v-if="target"
-          class="truncate text-[length:var(--pxd-font-caption)] text-muted-foreground"
+        <Button
+          variant="ghost"
+          size="sm"
+          class="ml-auto"
+          :aria-label="t('marketAnalytics.table.clearComparison')"
+          :title="t('marketAnalytics.table.clearComparison')"
+          data-ma-compare-close
+          @click="emit('close')"
         >
-          {{ target.name }} ·
-          {{
-            t('marketAnalytics.compare.summary', {
-              count: comparison.sales,
-              median: formatDivine(comparison.targetMedian),
-            })
-          }}
-        </span>
+          <X class="size-[var(--control-icon-default)]" aria-hidden="true" />
+        </Button>
       </div>
+      <span
+        v-if="target"
+        class="flex flex-wrap items-center gap-x-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
+      >
+        {{ t('marketAnalytics.compare.salesCount', { count: comparison.sales }) }} ·
+        {{ t('marketAnalytics.compare.medianLabel') }}
+        <CurrencyAmount :amount="comparison.targetMedian" currency="divine" converted />
+      </span>
       <ToggleGroup
         v-if="target"
         :model-value="domain"
         type="single"
         variant="outline"
         size="sm"
+        class="flex-wrap justify-start"
         @update:model-value="onDomain"
       >
         <ToggleGroupItem
@@ -90,54 +102,62 @@ const deltaClass = (delta: number | undefined) =>
       </ToggleGroup>
     </header>
 
+    <div
+      v-if="selected.size > 0"
+      data-ma-intersection
+      class="flex items-center justify-between gap-[var(--pxd-space-md)] border-b border-border bg-muted/30 px-[var(--pxd-space-xl)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-secondary)]"
+    >
+      <span
+        v-if="intersection.count > 0"
+        class="flex flex-wrap items-center gap-x-[var(--pxd-space-xs)]"
+      >
+        {{
+          t('marketAnalytics.compare.intersectionCount', {
+            selected: selected.size,
+            count: intersection.count,
+          })
+        }}
+        · {{ t('marketAnalytics.compare.medianLabel') }}
+        <CurrencyAmount :amount="intersection.median" currency="divine" converted />
+      </span>
+      <span v-else>{{
+        t('marketAnalytics.compare.intersectionNone', { selected: selected.size })
+      }}</span>
+      <Button variant="ghost" size="sm" @click="emit('clear')">{{
+        t('marketAnalytics.compare.clear')
+      }}</Button>
+    </div>
     <p
-      v-if="!target"
+      v-if="comparison.mods.length === 0"
       class="m-0 px-[var(--pxd-space-xl)] py-[var(--pxd-space-lg)] text-muted-foreground"
     >
-      {{ t('marketAnalytics.compare.empty') }}
+      {{ t('marketAnalytics.compare.noMods') }}
     </p>
-    <template v-else>
-      <div
-        v-if="selected.size > 0"
-        data-ma-intersection
-        class="flex items-center justify-between gap-[var(--pxd-space-md)] border-b border-border bg-muted/30 px-[var(--pxd-space-xl)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-secondary)]"
+    <ul class="m-0 list-none p-0">
+      <li
+        v-for="mod in comparison.mods"
+        :key="mod.key"
+        class="flex flex-col gap-[var(--pxd-space-xs)] border-b border-border/60 px-[var(--pxd-space-xl)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-secondary)]"
+        :class="selected.has(mod.key) ? 'bg-accent/40' : ''"
       >
-        <span v-if="intersection.count > 0">
-          {{
-            t('marketAnalytics.compare.intersection', {
-              selected: selected.size,
-              count: intersection.count,
-              min: formatDivine(intersection.min),
-              max: formatDivine(intersection.max),
-              median: formatDivine(intersection.median),
-            })
-          }}
-        </span>
-        <span v-else>{{
-          t('marketAnalytics.compare.intersectionNone', { selected: selected.size })
-        }}</span>
-        <Button variant="ghost" size="sm" @click="emit('clear')">{{
-          t('marketAnalytics.compare.clear')
-        }}</Button>
-      </div>
-      <ul class="m-0 max-h-[420px] list-none overflow-y-auto p-0">
-        <li
-          v-for="mod in comparison.mods"
-          :key="mod.key"
-          class="grid grid-cols-[minmax(0,1fr)_40px_minmax(160px,1.2fr)_80px_80px] items-center gap-[var(--pxd-space-md)] border-b border-border/60 px-[var(--pxd-space-xl)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)]"
-          :class="selected.has(mod.key) ? 'bg-accent text-accent-foreground' : ''"
-        >
+        <div class="flex items-baseline gap-[var(--pxd-space-md)]">
           <button
             type="button"
             :data-ma-mod="mod.key"
             :aria-pressed="selected.has(mod.key)"
-            class="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-inherit hover:text-primary"
+            class="m-0 min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-inherit hover:text-primary aria-pressed:text-primary"
             :title="mod.label"
             @click="emit('toggle', mod.key)"
           >
             {{ mod.label }}
           </button>
-          <span class="text-right tabular-nums text-muted-foreground">{{ mod.count }}</span>
+          <span class="shrink-0 tabular-nums text-muted-foreground">{{
+            t('marketAnalytics.ranking.count', { count: mod.count })
+          }}</span>
+        </div>
+        <div
+          class="grid grid-cols-[minmax(0,1fr)_72px_72px] items-center gap-[var(--pxd-space-md)]"
+        >
           <svg class="block h-[18px] w-full overflow-visible" role="group" :aria-label="mod.label">
             <line x1="0" x2="100%" y1="9" y2="9" class="stroke-border" stroke-width="1" />
             <rect
@@ -188,13 +208,13 @@ const deltaClass = (delta: number | undefined) =>
               >+</template
             ><CurrencyAmount :amount="mod.deltaVsTargetMedian" currency="divine" converted />
           </span>
-        </li>
-      </ul>
-      <p
-        class="m-0 px-[var(--pxd-space-xl)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-micro)] text-muted-foreground"
-      >
-        {{ t('marketAnalytics.compare.note') }}
-      </p>
-    </template>
+        </div>
+      </li>
+    </ul>
+    <p
+      class="m-0 px-[var(--pxd-space-xl)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-micro)] text-muted-foreground"
+    >
+      {{ t('marketAnalytics.compare.note') }}
+    </p>
   </section>
 </template>

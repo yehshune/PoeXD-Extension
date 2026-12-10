@@ -9,6 +9,7 @@ const localizer = createSaleTextLocalizer({
   mods: { translate: (line) => (line === '+26 to Strength' ? '+26 力量' : undefined) },
   affixes: { prefix: { thirsty: '口渴的' }, suffix: {} },
   rareNames: { prefix: { viper: '毒蛇' }, suffix: { knot: '之結' } },
+  labels: { Quality: '品質' },
 });
 
 describe('SaleTextLocalizer', () => {
@@ -39,6 +40,8 @@ describe('SaleTextLocalizer', () => {
       'Adds 1 to 42 Lightning damage',
     );
     expect(localizer.name('Unknown Base')).toBe('Unknown Base');
+    expect(localizer.label('Quality')).toBe('品質');
+    expect(localizer.label('Spirit')).toBe('Spirit');
   });
 
   it('leaves text untouched for untranslated locales and realms', () => {
