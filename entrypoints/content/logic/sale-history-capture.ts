@@ -7,7 +7,6 @@
  */
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { listenPoeEvent, parseTradeHistoryObserved } from '@/utils/event-contracts';
-import { findSimilar } from '@/utils/similar-search-entry';
 import { getTradeLeague, type PoeVersion } from '@/utils/trade-context';
 import {
   buildTradeHistoryUrl,
@@ -54,11 +53,6 @@ export interface SaleHistoryCaptureDeps {
   readonly onRelay: (
     handler: (request: MarketAnalyticsRelayRequest) => Promise<MarketAnalyticsRelayResponse>,
   ) => () => void;
-  /** 市集統計頁送來的找相似；找相似尚未裝好時回 false，Background 會重試 */
-  readonly onRunSimilar: (
-    handler: (request: { item: unknown; league: string }) => boolean,
-  ) => () => void;
-  readonly openSimilar: (item: unknown, league: string) => boolean;
   /**
    * 這個頁面送出的請求網址（resource timing，含監聽前已發生的）。攔截器晚於官方 fetch 注入時
    * 看不到回應，但仍能從網址得知 history 頁正在看哪個聯盟。
@@ -85,9 +79,6 @@ export function installSaleHistoryCapture(
     onDescribe: (handler) => extensionMessaging.onMessage('marketAnalytics:describeTab', handler),
     onRelay: (handler) =>
       extensionMessaging.onMessage('marketAnalytics:relayHistory', ({ data }) => handler(data)),
-    onRunSimilar: (handler) =>
-      extensionMessaging.onMessage('marketAnalytics:runSimilar', ({ data }) => handler(data)),
-    openSimilar: (item, league) => findSimilar(item, document.body, partial.version, { league }),
     observeHistoryRequests: observeResourceUrls,
     createStrip: () =>
       createSaleHistoryStrip({
@@ -188,21 +179,11 @@ export function installSaleHistoryCapture(
     }
   });
 
-  const stopSimilar = deps.onRunSimilar(({ item, league }) => {
-    try {
-      return deps.openSimilar(item, league);
-    } catch (error) {
-      console.warn('[MarketAnalytics] 無法開啟找相似:', error);
-      return false;
-    }
-  });
-
   return () => {
     stopHistory();
     stopRequests();
     stopDescribe();
     stopRelay();
-    stopSimilar();
     strip?.destroy();
   };
 }

@@ -1,5 +1,4 @@
 import { computed, shallowRef } from 'vue';
-import { t } from '@/utils/i18n';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { SalePartitionSummary } from '@/utils/market-analytics/ledger-store';
 import {
@@ -388,29 +387,6 @@ export function createSalesAnalyticsWorkspace(
       const stamp = new Date(host.now()).toISOString().slice(0, 10);
       const league = current.league.replace(/[^\w-]+/g, '_');
       host.downloadText(`poexd-sales-${league}-${stamp}.csv`, `﻿${csv}`, 'text/csv');
-    },
-
-    async copyPob(record: SaleRecord) {
-      try {
-        const text = await host.buildPobText(record);
-        if (!text) {
-          host.toast(t('marketAnalytics.sales.pobUnavailable'), 'error');
-          return;
-        }
-        await host.copyText(text);
-        host.toast(t('marketAnalytics.sales.pobCopied'), 'success');
-      } catch (error) {
-        console.warn('[MarketAnalytics] 無法複製 PoB:', error);
-        host.toast(t('marketAnalytics.sales.pobUnavailable'), 'error');
-      }
-    },
-
-    async findSimilar(record: SaleRecord) {
-      const ok = await host.openSimilarSearch(record).catch((error: unknown) => {
-        console.warn('[MarketAnalytics] 無法開啟找相似:', error);
-        return false;
-      });
-      if (!ok) host.toast(t('marketAnalytics.sales.similarFailed'), 'error');
     },
   };
 }

@@ -49,7 +49,6 @@ import type {
   MarketAnalyticsIngestRequest,
   MarketAnalyticsRelayRequest,
   MarketAnalyticsRelayResponse,
-  MarketAnalyticsSimilarRequest,
   MarketAnalyticsTabInfo,
   SaleIngestOutcome,
 } from './market-analytics/messaging';
@@ -118,10 +117,6 @@ export interface ExtensionProtocolMap {
   'marketAnalytics:change': (change: MarketAnalyticsChange) => void;
   /** 開啟或切換到市集統計頁 */
   'marketAnalytics:openPage': () => boolean;
-  /** 市集統計頁的找相似：Background 找（或開）對應的官方市集分頁後轉交 */
-  'marketAnalytics:openSimilar': (request: MarketAnalyticsSimilarRequest) => boolean;
-  /** Background → 市集分頁：以封存的物品快照開啟找相似 */
-  'marketAnalytics:runSimilar': (request: { item: unknown; league: string }) => boolean;
 }
 
 export const extensionMessaging = defineExtensionMessaging<ExtensionProtocolMap>();

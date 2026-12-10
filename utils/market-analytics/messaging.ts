@@ -47,14 +47,6 @@ export interface MarketAnalyticsRelayResponse {
   readonly account: string | null;
 }
 
-/** 市集統計頁 → Background：把封存的物品交給同版本、同伺服器的官方市集分頁開啟找相似 */
-export interface MarketAnalyticsSimilarRequest {
-  readonly gameVersion: PoeVersion;
-  readonly realm: TradeRealmId;
-  readonly league: string;
-  readonly item: unknown;
-}
-
 /** 市集頁送來的擷取結果；realm 由 Background 依來源分頁網址判斷，不採用頁面送來的值 */
 export interface MarketAnalyticsIngestRequest {
   readonly gameVersion: PoeVersion;

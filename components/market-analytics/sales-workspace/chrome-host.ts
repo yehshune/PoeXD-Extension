@@ -3,15 +3,12 @@ import { downloadTextFile } from '@/utils/download-file';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { loadExtensionJson } from '@/utils/extension-json-cache';
 import { callMarketAnalytics } from '@/utils/market-analytics/client';
-import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import {
   loadSaleTextLocalizer,
   UNTRANSLATED_SALE_TEXT,
   type SaleTextLocalizer,
 } from '@/utils/market-analytics/sale-text-localizer';
 import { getActiveDisplayLocale } from '@/utils/i18n';
-import { buildPobItemText, isPobExportableItem } from '@/utils/pob-item-text';
-import { loadPobTextLexicon } from '@/utils/pob-text-lexicon';
 import { loadStatMatcher, type StatDomain, type StatMatcher } from '@/utils/pob-stat-matcher';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { SalesAnalyticsHost, SalesToastTone } from './host';
@@ -21,13 +18,6 @@ export interface PageToast {
   readonly id: number;
   readonly message: string;
   readonly tone: SalesToastTone;
-}
-
-/** 物品 JSON 是擷取當下官方頁面的語系：台服繁中、騰訊服簡中，國際服預設英文 */
-function itemLocaleOf(record: SaleRecord): string {
-  if (record.realm === 'garena-tw') return 'zh-TW';
-  if (record.realm === 'tencent') return 'zh-CN';
-  return 'en';
 }
 
 const TOAST_DURATION_MS = 3500;
@@ -119,26 +109,6 @@ export function createChromeSalesHost() {
       return outcome?.success ? outcome.data : undefined;
     },
     parseModLine: modLines.parse,
-    async buildPobText(record) {
-      if (!isPobExportableItem(record.item)) return null;
-      const locale = itemLocaleOf(record);
-      const lexicon =
-        locale === 'en'
-          ? undefined
-          : await loadPobTextLexicon(loadExtensionJson, { version: record.gameVersion, locale });
-      return buildPobItemText(record.item, { version: record.gameVersion, lexicon })?.text ?? null;
-    },
-    copyText: (text) => navigator.clipboard.writeText(text),
-    async openSimilarSearch(record) {
-      return (
-        (await extensionMessaging.sendMessage('marketAnalytics:openSimilar', {
-          gameVersion: record.gameVersion,
-          realm: record.realm,
-          league: record.league,
-          item: record.item,
-        })) === true
-      );
-    },
     downloadText: (filename, content, mimeType) =>
       downloadTextFile({ filename, content, mimeType }),
     toast(message, tone = 'default') {

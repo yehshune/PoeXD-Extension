@@ -58,8 +58,6 @@ function capture(overrides: Record<string, unknown> = {}) {
       requestListener = listener;
       return () => {};
     },
-    onRunSimilar: () => () => {},
-    openSimilar: () => true,
     createStrip: () => strip,
     ...overrides,
   });

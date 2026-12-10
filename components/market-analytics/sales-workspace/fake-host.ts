@@ -13,12 +13,10 @@ export function createFakeSalesHost(
   options: { live?: CurrencyRateSnapshot; now?: number; localizer?: SaleTextLocalizer } = {},
 ) {
   const effects = {
-    copied: [] as string[],
     downloads: [] as Array<{ filename: string; content: string; mimeType: string }>,
     toasts: [] as Array<{ message: string; tone?: SalesToastTone }>,
-    similar: [] as string[],
   };
-  const state = { records, live: options.live, similarOk: true, now: options.now ?? Date.now() };
+  const state = { records, live: options.live, now: options.now ?? Date.now() };
   const host: SalesAnalyticsHost = {
     async listPartitions() {
       const groups = new Map<string, SaleRecord[]>();
@@ -47,15 +45,6 @@ export function createFakeSalesHost(
     fetchLiveRates: async () => state.live,
     parseModLine: normalizeModTemplate,
     loadTextLocalizer: async () => options.localizer ?? UNTRANSLATED_SALE_TEXT,
-    buildPobText: async (record) =>
-      typeof record.item.typeLine === 'string' ? `Rarity: Rare\n${record.item.typeLine}` : null,
-    copyText: async (text) => {
-      effects.copied.push(text);
-    },
-    openSimilarSearch: async (record) => {
-      effects.similar.push(record.itemId);
-      return state.similarOk;
-    },
     downloadText: (filename, content, mimeType) => {
       effects.downloads.push({ filename, content, mimeType });
     },

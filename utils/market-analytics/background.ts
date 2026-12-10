@@ -5,8 +5,8 @@
 import { extensionMessaging } from '../extension-protocol';
 import type { EconomyRateService } from '../economy';
 import { loadCurrencyExchangeIdMap } from '../tw-currency-exchange';
-import { detectTradeContextFromUrl, parseTradePath, tradeVersionProfiles } from '../trade-context';
-import { getTradeRealm, resolveTradeRealmId, TRADE_PAGE_MATCH_PATTERNS } from '../trade-realms';
+import { detectTradeContextFromUrl } from '../trade-context';
+import { resolveTradeRealmId, TRADE_PAGE_MATCH_PATTERNS } from '../trade-realms';
 import { INTERNATIONAL_HISTORY_ORIGINS, MARKET_ANALYTICS_PAGE_PATH } from './background-constants';
 import { exportSaleLedgerBackup, importSaleLedgerBackup } from './ledger-backup';
 import type { SaleLedgerStore } from './ledger-store';
@@ -16,10 +16,8 @@ import {
   type MarketAnalyticsChange,
   type MarketAnalyticsCommand,
   type MarketAnalyticsCommandOutcome,
-  type MarketAnalyticsSimilarRequest,
   type MarketAnalyticsTabInfo,
 } from './messaging';
-import { normalizeLeague, SALE_ITEM_MAX_JSON_LENGTH } from './sale-record';
 import {
   createSaleLedgerCoordinator,
   DEFAULT_SALE_POLLING_SETTINGS,
@@ -205,72 +203,6 @@ export async function openMarketAnalyticsPage(): Promise<boolean> {
   return true;
 }
 
-const SIMILAR_HANDOFF_ATTEMPTS = 30;
-const SIMILAR_HANDOFF_INTERVAL_MS = 1000;
-
-function isHandoffItem(item: unknown): boolean {
-  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
-  try {
-    return JSON.stringify(item).length <= SALE_ITEM_MAX_JSON_LENGTH;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * 找相似交接：優先用同伺服器、同版本、同聯盟的官方搜尋分頁，沒有就開一個該聯盟的搜尋頁，
- * 等分頁裝好找相似後再轉交物品（分頁載入中會回 false，每秒重試，最多 30 秒）。
- */
-export async function handOffSimilarSearch(
-  request: MarketAnalyticsSimilarRequest,
-  messenger: Messenger = extensionMessaging,
-): Promise<boolean> {
-  const league = normalizeLeague(request.league);
-  if (!league || !isHandoffItem(request.item)) return false;
-  const tabs: Array<{ id?: number; url?: string; windowId?: number }> = await chrome.tabs.query({
-    url: [...TRADE_PAGE_MATCH_PATTERNS],
-  });
-  const candidates = tabs.filter((tab) => {
-    if (tab.id === undefined || !tab.url) return false;
-    const url = new URL(tab.url);
-    const path = parseTradePath(url.pathname);
-    return (
-      resolveTradeRealmId(url.hostname) === request.realm &&
-      path?.version === request.gameVersion &&
-      path.leagueIndex !== undefined
-    );
-  });
-  const sameLeague = candidates.find((tab) => {
-    const path = parseTradePath(new URL(tab.url!).pathname);
-    const tabLeague = path?.leagueIndex !== undefined ? path.parts[path.leagueIndex] : undefined;
-    return (
-      tabLeague !== undefined &&
-      decodeURIComponent(tabLeague).toLowerCase() === league.toLowerCase()
-    );
-  });
-  let tab = sameLeague ?? candidates[0];
-  if (tab?.id !== undefined) {
-    await chrome.tabs.update(tab.id, { active: true });
-    if (tab.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true });
-  } else {
-    const profile = tradeVersionProfiles[request.gameVersion];
-    const segment = profile.searchVersionSegment ? `${profile.searchVersionSegment}/` : '';
-    tab = await chrome.tabs.create({
-      url: `${getTradeRealm(request.realm).defaultOrigin}/${profile.routeRoot}/search/${segment}${encodeURIComponent(league)}`,
-    });
-  }
-  const tabId = tab?.id;
-  if (tabId === undefined) return false;
-  for (let attempt = 0; attempt < SIMILAR_HANDOFF_ATTEMPTS; attempt += 1) {
-    const opened = await messenger
-      .sendMessage('marketAnalytics:runSimilar', { item: request.item, league }, tabId)
-      .catch(() => false);
-    if (opened) return true;
-    await new Promise((resolve) => setTimeout(resolve, SIMILAR_HANDOFF_INTERVAL_MS));
-  }
-  return false;
-}
-
 export function registerMarketAnalyticsBackground(options: {
   economy: EconomyRateService;
   listTradeTabIds: () => Promise<number[]>;
@@ -342,9 +274,6 @@ export function registerMarketAnalyticsBackground(options: {
 
   messenger.onMessage('marketAnalytics:openPage', ({ sender }) =>
     sender?.id === chrome.runtime.id ? openMarketAnalyticsPage() : false,
-  );
-  messenger.onMessage('marketAnalytics:openSimilar', ({ data, sender }) =>
-    sender?.id === chrome.runtime.id ? handOffSimilarSearch(data, messenger) : false,
   );
 
   chrome.alarms.create(MARKET_ANALYTICS_POLL_ALARM, {

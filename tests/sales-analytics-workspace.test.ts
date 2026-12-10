@@ -323,20 +323,6 @@ describe('SalesAnalyticsWorkspace table and actions', () => {
     expect(row).toContain(',2,divine,2,sale-time,');
   });
 
-  it('copies PoB text and hands a sale to Similar Item Search', async () => {
-    const records = [sale()];
-    const { workspace, effects, state } = await setup(records);
-
-    await workspace.copyPob(records[0]);
-    expect(effects.copied).toEqual(['Rarity: Rare\nAmethyst Ring']);
-
-    await workspace.findSimilar(records[0]);
-    expect(effects.similar).toEqual([records[0].itemId]);
-    state.similarOk = false;
-    await workspace.findSimilar(records[0]);
-    expect(effects.toasts.at(-1)?.tone).toBe('error');
-  });
-
   it('jumps to the highest sale by clearing filters that hide it', async () => {
     const { workspace } = await setup([
       sale({ amount: 9, daysAgo: 1 }),

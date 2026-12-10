@@ -44,8 +44,6 @@ const emit = defineEmits<{
   'update:currency': [currency: string | null];
   clearDay: [];
   exportCsv: [];
-  copyPob: [record: SaleRecord];
-  findSimilar: [record: SaleRecord];
 }>();
 
 const PAGE_SIZE = 100;
@@ -239,19 +237,6 @@ const toggleExpanded = (itemId: string) => {
         class="flex items-start justify-between gap-[var(--pxd-space-xl)] border-t border-border/60 bg-muted/20 py-[var(--pxd-space-md)] pl-[calc(var(--pxd-space-xl)+112px+var(--pxd-space-md))] pr-[var(--pxd-space-xl)]"
       >
         <SaleItemCard :record="row.record" :localizer="localizer" />
-        <div class="flex shrink-0 gap-[var(--pxd-space-sm)]">
-          <Button variant="outline" size="sm" data-ma-copy-pob @click="emit('copyPob', row.record)">
-            {{ t('marketAnalytics.table.copyPob') }}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            data-ma-find-similar
-            @click="emit('findSimilar', row.record)"
-          >
-            {{ t('marketAnalytics.table.findSimilar') }}
-          </Button>
-        </div>
       </div>
     </div>
     <div

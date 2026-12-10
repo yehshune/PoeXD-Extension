@@ -401,8 +401,6 @@ onMounted(async () => {
         @update:currency="workspace.currency.value = $event"
         @clear-day="workspace.selectedDay.value = null"
         @export-csv="workspace.exportCsv"
-        @copy-pob="workspace.copyPob"
-        @find-similar="workspace.findSimilar"
       />
     </template>
 

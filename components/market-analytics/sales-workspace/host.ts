@@ -18,11 +18,6 @@ export interface SalesAnalyticsHost {
   parseModLine: ModLineParser;
   /** 依目前顯示語言翻譯這個帳本的物品文字；不需要翻譯時回傳原文版本 */
   loadTextLocalizer(partition: SalePartition): Promise<SaleTextLocalizer>;
-  /** 依顯示語系產生 PoB 物品文字；無法匯出時回傳 null */
-  buildPobText(record: SaleRecord): Promise<string | null>;
-  copyText(text: string): Promise<void>;
-  /** 把物品快照交給同版本、同伺服器的官方市集分頁開啟找相似；失敗回傳 false */
-  openSimilarSearch(record: SaleRecord): Promise<boolean>;
   downloadText(filename: string, content: string, mimeType: string): void;
   toast(message: string, tone?: SalesToastTone): void;
   now(): number;
