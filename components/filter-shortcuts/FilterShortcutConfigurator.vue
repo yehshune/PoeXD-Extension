@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 自訂快捷篩選對話框外殼：
- * - 掛載於頂層浮動 Shadow Host（`z-index: 2147483646`），並直接使用 PoeXD 共用
+ * - 掛載於頂層浮動 Shadow Host，並直接使用 PoeXD 共用
  *   `Dialog` / `DialogContent`（`layer="system"`），與詞綴篩選器、臨時搜尋對話框保持完全一致的
  *   遮罩、動畫、層級（下拉與圖示選擇器在 `z-(--pxd-z-floating)` 上方）、Theme × Scale × Density。
  */

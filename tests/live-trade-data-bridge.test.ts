@@ -245,14 +245,14 @@ describe('initPoeRuntimeReader（MAIN world）', () => {
     expect(events.some((event) => event.type === 'poexd-known-stats')).toBe(false);
   });
 
-  it('回應 content script 的請求；已送過同一份時不重送', () => {
+  it('回應 content script 的請求；強制重送避免監聽掛載前派發被略過', () => {
     mountVue3Trade({ propertyFilters: enFilters, knownStats: enStats });
     const { bridge, events, listeners } = createBridge();
     initPoeRuntimeReader(bridge);
 
     listeners.get('poexd-request-live-trade-data')?.();
     listeners.get('poexd-request-live-trade-data')?.();
-    expect(liveEvents(events)).toHaveLength(1);
+    expect(liveEvents(events)).toHaveLength(2);
   });
 });
 

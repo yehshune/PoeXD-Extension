@@ -1856,7 +1856,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
       )!;
       expect(jumpBtn).not.toBeNull();
       jumpBtn.click();
-      await nextTick();
+      await nextTick().then(() => nextTick());
 
       const appearanceSection = container.querySelector('[data-settings-section="appearance"]');
       expect(appearanceSection?.getAttribute('data-settings-section-highlighted')).toBe('true');
