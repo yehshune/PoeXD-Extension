@@ -358,6 +358,7 @@ export function tagFilterDomElements(explicitCategory?: string | null) {
 let activeTaggerObserver: MutationObserver | null = null;
 let activeReadinessObserver: MutationObserver | null = null;
 let activeObservedElement: Element | null = null;
+let isSyncingRoute = false;
 
 export function stopDomTagger() {
   if (activeTaggerObserver) {
@@ -397,65 +398,72 @@ function startTaggerOnElement(searchAdvanced: Element) {
 }
 
 export function syncDomTaggerRoute(navType?: 'pushState' | 'replaceState') {
-  const { league, mode, searchSlug } = extractLeagueAndModeFromUrl();
-  const isSearch = mode === 'search';
+  // rollover / session 初始化會呼叫 history.replaceState 寫入 __poexdSessionId，禁止重入避免無限遞迴
+  if (isSyncingRoute) return;
+  isSyncingRoute = true;
+  try {
+    const { league, mode, searchSlug } = extractLeagueAndModeFromUrl();
+    const isSearch = mode === 'search';
 
-  if (!isSearch) {
-    stopDomTagger();
-    clearPendingSearchSubmissions();
-    resetOfficialCategoryBaseline();
-    rolloverBindingSession({ league, mode, searchSlug });
-    return;
-  }
-
-  ensureActiveBindingSession({
-    league,
-    mode,
-    searchSlug,
-    navigationType: navType,
-  });
-
-  const currentObserved = document.querySelector('.search-advanced-items');
-  if (currentObserved) {
-    startTaggerOnElement(currentObserved);
-    return;
-  }
-
-  if (activeReadinessObserver) {
-    return;
-  }
-
-  const root = document.body || document.documentElement;
-  if (!root) return;
-
-  activeReadinessObserver = new MutationObserver(() => {
-    const routeNow = extractLeagueAndModeFromUrl();
-    if (routeNow.mode !== 'search') {
+    if (!isSearch) {
       stopDomTagger();
       clearPendingSearchSubmissions();
       resetOfficialCategoryBaseline();
-      rolloverBindingSession({
+      rolloverBindingSession({ league, mode, searchSlug });
+      return;
+    }
+
+    ensureActiveBindingSession({
+      league,
+      mode,
+      searchSlug,
+      navigationType: navType,
+    });
+
+    const currentObserved = document.querySelector('.search-advanced-items');
+    if (currentObserved) {
+      startTaggerOnElement(currentObserved);
+      return;
+    }
+
+    if (activeReadinessObserver) {
+      return;
+    }
+
+    const root = document.body || document.documentElement;
+    if (!root) return;
+
+    activeReadinessObserver = new MutationObserver(() => {
+      const routeNow = extractLeagueAndModeFromUrl();
+      if (routeNow.mode !== 'search') {
+        stopDomTagger();
+        clearPendingSearchSubmissions();
+        resetOfficialCategoryBaseline();
+        rolloverBindingSession({
+          league: routeNow.league,
+          mode: routeNow.mode,
+          searchSlug: routeNow.searchSlug,
+        });
+        return;
+      }
+      ensureActiveBindingSession({
         league: routeNow.league,
         mode: routeNow.mode,
         searchSlug: routeNow.searchSlug,
       });
-      return;
-    }
-    ensureActiveBindingSession({
-      league: routeNow.league,
-      mode: routeNow.mode,
-      searchSlug: routeNow.searchSlug,
+      const el = document.querySelector('.search-advanced-items');
+      if (el) {
+        startTaggerOnElement(el);
+      }
     });
-    const el = document.querySelector('.search-advanced-items');
-    if (el) {
-      startTaggerOnElement(el);
-    }
-  });
 
-  activeReadinessObserver.observe(root, {
-    childList: true,
-    subtree: true,
-  });
+    activeReadinessObserver.observe(root, {
+      childList: true,
+      subtree: true,
+    });
+  } finally {
+    isSyncingRoute = false;
+  }
 }
 
 export function initDomTagger(bridge?: MainWorldBridge) {

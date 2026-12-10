@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { runInterceptorBootstrap } from '@/entrypoints/interceptor';
 import {
   ACTIVE_SESSION_STORAGE_KEY,
+  ensureActiveBindingSession,
   resetActiveBindingSessionForTest,
 } from '@/entrypoints/main-world/category-binding-manager';
+import { syncDomTaggerRoute } from '@/entrypoints/main-world/dom-tagger';
 
 const originalPushState = window.history.pushState;
 const originalReplaceState = window.history.replaceState;
@@ -335,5 +337,20 @@ describe('interceptor DOM tagger lifecycle hardening', () => {
 
     expect(filter0.poexdCategory).toBe('boots');
     expect(filterItem.getAttribute('data-poexd-category')).toBe('boots');
+  });
+
+  it('8. prevents recursive rollover when history.replaceState triggers syncDomTaggerRoute on non-search routes', () => {
+    setupDomEnvironment('/trade/search/Standard/search_1');
+    const replaceSpy = vi.fn((...args: Parameters<History['replaceState']>) => {
+      originalReplaceState.apply(window.history, args);
+      syncDomTaggerRoute('replaceState');
+    });
+    window.history.replaceState = replaceSpy as History['replaceState'];
+
+    originalPushState.call(window.history, null, '', '/trade/exchange/Standard');
+    syncDomTaggerRoute('pushState');
+
+    expect(replaceSpy).toHaveBeenCalledTimes(1);
+    expect(ensureActiveBindingSession().mode).toBe('exchange');
   });
 });

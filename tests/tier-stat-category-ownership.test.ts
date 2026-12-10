@@ -61,15 +61,15 @@ describe('Tier Stat Category Ownership & Lifecycle Contracts', () => {
     originalPush = window.history.pushState.bind(window.history);
     originalReplace = window.history.replaceState.bind(window.history);
 
-    window.history.pushState = function (...args) {
-      originalPush(...args);
-      syncDomTaggerRoute('pushState');
-    };
-
-    window.history.replaceState = function (...args) {
-      originalReplace(...args);
-      syncDomTaggerRoute('replaceState');
-    };
+    const wrapHistory =
+      (fn: History['pushState'], navType: 'pushState' | 'replaceState'): History['pushState'] =>
+      (...args) => {
+        const prevHref = window.location.href;
+        fn(...args);
+        if (window.location.href !== prevHref) syncDomTaggerRoute(navType);
+      };
+    window.history.pushState = wrapHistory(originalPush, 'pushState');
+    window.history.replaceState = wrapHistory(originalReplace, 'replaceState');
 
     mockBridge = {
       addListener: vi.fn((event: string, cb: (payload: any) => void) => {
