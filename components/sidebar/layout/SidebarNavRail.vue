@@ -11,7 +11,7 @@ export type LiveSearchPrimaryTab = 'connections' | 'pinned-items' | 'console-set
 </script>
 
 <script setup lang="ts">
-import { Pin, Plus, Radio, Settings } from '@lucide/vue';
+import { ChartColumn, Pin, Plus, Radio, Settings } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
 import type { TradePageRole } from '@/utils/live-search-contract';
@@ -24,6 +24,7 @@ defineProps<{
   toolsTab?: SidebarNavTab;
   settingsTab?: SidebarNavTab;
   liveSearchEnabled: boolean;
+  marketAnalyticsEnabled: boolean;
   pinnedItemsEnabled: boolean;
 }>();
 
@@ -32,6 +33,7 @@ const emit = defineEmits<{
   'select-tab': [tabId: string];
   'tab-intent': [tabId: string];
   'open-live-search': [];
+  'open-market-analytics': [];
   'select-primary-tab': [tab: LiveSearchPrimaryTab];
   'open-custom-search': [];
 }>();
@@ -93,7 +95,7 @@ const emit = defineEmits<{
 
         <!-- 分隔線：區隔主要 pane tabs 與外部 action -->
         <div
-          v-if="navModuleTabs.length > 0 && liveSearchEnabled"
+          v-if="navModuleTabs.length > 0 && (liveSearchEnabled || marketAnalyticsEnabled)"
           class="nav-divider w-[60%] h-px bg-border"
         ></div>
 
@@ -109,6 +111,20 @@ const emit = defineEmits<{
           @click="emit('open-live-search')"
         >
           <Radio class="w-5 h-5 text-primary" />
+        </Button>
+
+        <!-- 開啟市集統計入口 (Action，非 pane tab) -->
+        <Button
+          v-if="marketAnalyticsEnabled"
+          type="button"
+          variant="outline"
+          size="icon-lg"
+          :title="t('sidebar.nav.openMarketAnalytics')"
+          :aria-label="t('sidebar.nav.openMarketAnalytics')"
+          data-sidebar-action="open-market-analytics"
+          @click="emit('open-market-analytics')"
+        >
+          <ChartColumn class="w-5 h-5 text-primary" />
         </Button>
 
         <!-- 底部功能區：工具與資訊置於系統設定上方 -->

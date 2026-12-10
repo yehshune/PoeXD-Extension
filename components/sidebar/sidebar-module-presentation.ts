@@ -1,6 +1,7 @@
 import type { Component } from 'vue';
 import {
   Bookmark,
+  ChartColumn,
   CircleHelp,
   History,
   LayoutList,
@@ -40,6 +41,7 @@ export const SIDEBAR_DESCRIPTOR_ICONS: Readonly<Record<SidebarDescriptorId, Comp
     'pinned-items': Pin,
     'result-board': LayoutList,
     'live-search': Radio,
+    'market-analytics': ChartColumn,
     tools: CircleHelp,
     settings: Settings,
   });

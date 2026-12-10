@@ -63,11 +63,16 @@ describe('Sidebar Modules domain', () => {
     ]);
   });
 
-  it('never lists the live search entry as a pane tab', () => {
+  it('never lists action entries as pane tabs', () => {
     expect(resolveVisiblePaneTabs(allOn)).not.toContain('live-search');
+    expect(resolveVisiblePaneTabs(allOn)).not.toContain('market-analytics');
     expect(isSidebarModuleEnabled(allOn, 'live-search')).toBe(true);
+    expect(isSidebarModuleEnabled(allOn, 'market-analytics')).toBe(true);
     expect(
       isSidebarModuleEnabled({ ...allOn, sidebarModuleLiveSearch: false }, 'live-search'),
+    ).toBe(false);
+    expect(
+      isSidebarModuleEnabled({ ...allOn, sidebarModuleMarketAnalytics: false }, 'market-analytics'),
     ).toBe(false);
   });
 
@@ -121,13 +126,13 @@ describe('Sidebar Modules domain', () => {
       expect(usesSidebarPaneScroll(tab)).toBe(true);
     }
 
-    for (const tab of ['tools', 'live-search', 'unknown-tab', '']) {
+    for (const tab of ['tools', 'live-search', 'market-analytics', 'unknown-tab', '']) {
       expect(usesSidebarPaneScroll(tab)).toBe(false);
     }
   });
 
   it('declares all toggleable modules and fixed tabs in one pure non-Vue descriptor table', () => {
-    expect(SIDEBAR_DESCRIPTORS).toHaveLength(9);
+    expect(SIDEBAR_DESCRIPTORS).toHaveLength(10);
     expect(SIDEBAR_FIXED_TAB_IDS).toEqual(['tools', 'settings']);
     expect(SIDEBAR_PANE_TABS.map((tab) => tab.id)).toEqual([
       'bookmark',

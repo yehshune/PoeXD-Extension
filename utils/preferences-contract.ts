@@ -272,6 +272,7 @@ export interface Preferences {
   sidebarModuleBookmarks: boolean;
   sidebarModuleHistory: boolean;
   sidebarModuleLiveSearch: boolean;
+  sidebarModuleMarketAnalytics: boolean;
   sidebarModulePinnedItems: boolean;
   sidebarModulePobBuild: boolean;
   sidebarModuleResultBoard: boolean;
@@ -611,6 +612,7 @@ export const PREFERENCE_SCHEMA = Object.freeze({
   sidebarModuleBookmarks: { scope: 'versioned', default: true, validate: isBoolean },
   sidebarModuleHistory: { scope: 'versioned', default: true, validate: isBoolean },
   sidebarModuleLiveSearch: { scope: 'versioned', default: true, validate: isBoolean },
+  sidebarModuleMarketAnalytics: { scope: 'versioned', default: true, validate: isBoolean },
   sidebarModulePinnedItems: { scope: 'versioned', default: true, validate: isBoolean },
   sidebarModulePobBuild: { scope: 'versioned', default: true, validate: isBoolean },
   sidebarModuleResultBoard: { scope: 'versioned', default: true, validate: isBoolean },

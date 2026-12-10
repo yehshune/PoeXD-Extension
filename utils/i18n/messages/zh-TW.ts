@@ -421,6 +421,7 @@ export const ZH_TW_MESSAGES = {
   'settings.section.modules': '側邊欄模組',
   'settings.modules.enabledCount': '已開啟 {count} / {total}',
   'settings.modules.item.live-search.label': '線上搜尋主控台入口',
+  'settings.modules.item.market-analytics.label': '市集統計入口',
   'settings.modules.item.bookmark.description': '把常用搜尋存成書籤，依資料夾與賽季整理。',
   'settings.modules.item.history.description':
     '列出最近的搜尋，可再次開啟或存成書籤。關閉時仍會在背景記錄。',
@@ -431,6 +432,8 @@ export const ZH_TW_MESSAGES = {
     '在搜尋結果上釘選物品以便比較；關閉後也會隱藏結果上的釘選按鈕。',
   'settings.modules.item.live-search.description':
     '導覽列上開啟線上搜尋主控台的按鈕；關閉後也會隱藏頁面與選單上的「送入主控台」，已開啟的主控台不受影響。',
+  'settings.modules.item.market-analytics.description':
+    '導覽列上開啟市集統計頁的按鈕；關閉後不影響背景同步與歷史頁紀錄，仍可從擴充功能彈窗開啟。',
   'settings.marketTranslation.keywords': '翻譯 中文化',
   'settings.smartSearch.label': '智慧搜尋',
   'settings.smartSearch.tooltip':
@@ -1066,6 +1069,7 @@ export const ZH_TW_MESSAGES = {
   'sidebar.nav.liveSearchSettings': '主控台設定',
   'sidebar.nav.addConnection': '＋ 新增搜尋連線',
   'sidebar.nav.openLiveSearch': '開啟線上搜尋主控台',
+  'sidebar.nav.openMarketAnalytics': '開啟市集統計',
   'sidebar.header.close': '關閉面板',
   'sidebar.header.expand': '展開面板',
   'sidebar.header.expandDraggable': '展開面板（可上下拖曳調整位置）',
@@ -1824,6 +1828,7 @@ export const ZH_TW_MESSAGES = {
   'pageGuide.tour.sidebar.item.pinnedItems': '暫存並比較搜尋結果物品',
   'pageGuide.tour.sidebar.item.resultBoard': '集中篩選、排序與依賣家整理搜尋結果',
   'pageGuide.tour.sidebar.item.liveSearch': '同時監聽多筆搜尋並即時提醒',
+  'pageGuide.tour.sidebar.item.marketAnalytics': '封存售出紀錄、統計營收與比對詞綴行情',
   'pageGuide.tour.sidebar.item.tools': '功能說明與重新觀看導覽',
   'pageGuide.tour.sidebar.item.settings': '外觀、語言與功能開關',
   'pageGuide.tour.collapse.title': '收合與拖曳',

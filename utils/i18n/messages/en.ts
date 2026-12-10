@@ -445,6 +445,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.section.modules': 'Sidebar modules',
   'settings.modules.enabledCount': '{count} of {total} on',
   'settings.modules.item.live-search.label': 'Live search console button',
+  'settings.modules.item.market-analytics.label': 'Market Analytics button',
   'settings.modules.item.bookmark.description':
     'Save searches as bookmarks, organized by folder and league.',
   'settings.modules.item.history.description':
@@ -457,6 +458,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Pin items from search results to compare them. Turning it off also hides the pin buttons on results.',
   'settings.modules.item.live-search.description':
     'The navigation button that opens the live search console. Turning it off also hides “Send to Console” buttons and menu items; consoles that are already open keep running.',
+  'settings.modules.item.market-analytics.description':
+    'The navigation button that opens Market Analytics. Turning it off does not affect background sync or history capture; you can still open it from the extension popup.',
   'settings.marketTranslation.keywords': 'translate translation Chinese',
   'settings.smartSearch.label': 'Smart search',
   'settings.smartSearch.tooltip':
@@ -1130,6 +1133,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'sidebar.nav.liveSearchSettings': 'Console Settings',
   'sidebar.nav.addConnection': '＋ Add Search Connection',
   'sidebar.nav.openLiveSearch': 'Open Live Search Console',
+  'sidebar.nav.openMarketAnalytics': 'Open Market Analytics',
   'sidebar.header.close': 'Close panel',
   'sidebar.header.expand': 'Expand panel',
   'sidebar.header.expandDraggable': 'Expand panel (drag up or down to move)',
@@ -1934,6 +1938,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pageGuide.tour.sidebar.item.pinnedItems': 'Pin and compare items across pages',
   'pageGuide.tour.sidebar.item.resultBoard': 'Filter, sort and group search results by seller',
   'pageGuide.tour.sidebar.item.liveSearch': 'Monitor multiple searches in real time',
+  'pageGuide.tour.sidebar.item.marketAnalytics':
+    'Archive sales, track revenue and compare mod prices',
   'pageGuide.tour.sidebar.item.tools': 'Help and replay this tour',
   'pageGuide.tour.sidebar.item.settings': 'Appearance, language and toggles',
   'pageGuide.tour.collapse.title': 'Collapse and drag',

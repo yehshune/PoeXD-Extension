@@ -9,7 +9,6 @@ import {
   SUPPORT_PAGE_URL,
 } from '@/utils/support-links';
 import {
-  ChartColumn,
   Coins,
   Compass,
   ExternalLink,
@@ -46,12 +45,6 @@ import {
 } from './tools-pane-utils';
 
 const startTour = () => usePageGuide().startTour();
-
-const openMarketAnalytics = () => {
-  extensionMessaging.sendMessage('marketAnalytics:openPage', undefined).catch((error: unknown) => {
-    console.warn('[PoeXD] 無法開啟市集統計:', error);
-  });
-};
 
 const version = getPoeVersion();
 const displayVersion = computed(() => (version === 'poe2' ? 'PoE 2' : 'PoE 1'));
@@ -312,29 +305,6 @@ onUnmounted(() => {
       >
         <Play aria-hidden="true" />
         {{ t('tools.tour.start') }}
-      </Button>
-    </SettingsSection>
-
-    <!-- 市集統計：售出紀錄封存與營收統計（ADR-0025），在擴充頁開啟 -->
-    <SettingsSection
-      section-id="tools-market-analytics"
-      :title="t('marketAnalytics.entry.open')"
-      :icon="ChartColumn"
-      :collapsible="false"
-      :divided="false"
-    >
-      <p class="m-0 text-[length:var(--pxd-font-caption)] leading-[1.45] text-muted-foreground">
-        {{ t('marketAnalytics.entry.description') }}
-      </p>
-      <Button
-        type="button"
-        variant="outline"
-        data-tools-action="open-market-analytics"
-        class="w-full"
-        @click="openMarketAnalytics"
-      >
-        <ExternalLink aria-hidden="true" />
-        {{ t('marketAnalytics.strip.open') }}
       </Button>
     </SettingsSection>
 

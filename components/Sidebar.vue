@@ -252,6 +252,14 @@ const handleOpenLiveSearch = async () => {
   }
 };
 
+const handleOpenMarketAnalytics = async () => {
+  try {
+    await extensionMessaging.sendMessage('marketAnalytics:openPage', undefined);
+  } catch (err) {
+    console.error('[PoeXD Sidebar] 開啟市集統計失敗:', err);
+  }
+};
+
 const handleOpenCustomSearch = () => {
   isTemporarySearchDialogOpen.value = true;
 };
@@ -472,11 +480,13 @@ onUnmounted(() => {
             :tools-tab="toolsTab"
             :settings-tab="settingsTab"
             :live-search-enabled="isModuleEnabled('live-search')"
+            :market-analytics-enabled="isModuleEnabled('market-analytics')"
             :pinned-items-enabled="isModuleEnabled('pinned-items')"
             @collapse="toggleCollapse"
             @select-tab="setActiveTab"
             @tab-intent="handleNavTabIntent"
             @open-live-search="handleOpenLiveSearch"
+            @open-market-analytics="handleOpenMarketAnalytics"
             @select-primary-tab="openPrimaryTab"
             @open-custom-search="handleOpenCustomSearch"
           />

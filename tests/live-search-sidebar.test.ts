@@ -230,11 +230,16 @@ describe('Sidebar Page Role & UI Mode Integration Tests', () => {
     expect(historyBtn).not.toBeNull();
     expect(settingsBtn).not.toBeNull();
 
-    // 驗證開啟 LiveSearch 按鈕存在
+    // 驗證開啟 LiveSearch 與市集統計按鈕存在
     const openLiveSearchBtn = container.querySelector(
       '[data-sidebar-action="open-live-search"]',
     ) as HTMLButtonElement | null;
+    const openMarketAnalyticsBtn = container.querySelector(
+      '[data-sidebar-action="open-market-analytics"]',
+    ) as HTMLButtonElement | null;
     expect(openLiveSearchBtn).not.toBeNull();
+    expect(openMarketAnalyticsBtn).not.toBeNull();
+    expect(openMarketAnalyticsBtn?.hasAttribute('aria-pressed')).toBe(false);
 
     // 只有目前分頁已掛載；其餘 normal panes（包含設定）第一次顯示時才掛載，Primary panes 一律不掛載
     expect(paneMountCounts.bookmark).toBeGreaterThan(0);
@@ -257,6 +262,11 @@ describe('Sidebar Page Role & UI Mode Integration Tests', () => {
     expect(sendSpy).toHaveBeenCalledWith('liveSearch:openPrimary', {
       gameVersion: expect.any(String),
     });
+
+    sendSpy.mockResolvedValueOnce(true as any);
+    openMarketAnalyticsBtn?.click();
+    await nextTick();
+    expect(sendSpy).toHaveBeenCalledWith('marketAnalytics:openPage', undefined);
   });
 
   it('8. Primary page 渲染專用導覽（搜尋連線、＋ 自訂搜尋、主控台設定），同步切換 activeTabName 與 Panes，且絕不 mount 普通 Bookmark / History / Settings panes', async () => {
@@ -290,11 +300,15 @@ describe('Sidebar Page Role & UI Mode Integration Tests', () => {
     const toolsBtn = container.querySelector('[data-sidebar-tab="tools"]');
     const settingsBtn = container.querySelector('[data-sidebar-tab="settings"]');
     const openLiveSearchBtn = container.querySelector('[data-sidebar-action="open-live-search"]');
+    const openMarketAnalyticsBtn = container.querySelector(
+      '[data-sidebar-action="open-market-analytics"]',
+    );
     expect(bookmarkBtn).toBeNull();
     expect(historyBtn).toBeNull();
     expect(toolsBtn).toBeNull();
     expect(settingsBtn).toBeNull();
     expect(openLiveSearchBtn).toBeNull();
+    expect(openMarketAnalyticsBtn).toBeNull();
 
     // 驗證 Primary 專用導覽按鈕存在
     const connectionsNavBtn = container.querySelector<HTMLButtonElement>(

@@ -83,6 +83,7 @@ describe('Preferences Domain Contract', () => {
       sidebarModuleBookmarks: true,
       sidebarModuleHistory: true,
       sidebarModuleLiveSearch: true,
+      sidebarModuleMarketAnalytics: true,
       sidebarModulePinnedItems: true,
       sidebarModulePobBuild: true,
       sidebarModuleResultBoard: true,

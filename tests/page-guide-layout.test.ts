@@ -38,6 +38,14 @@ describe('SIDEBAR_CALLOUT_SPECS', () => {
       descKey: 'pageGuide.tour.sidebar.item.liveSearch',
     });
 
+    const marketAnalytics = SIDEBAR_CALLOUT_SPECS.find((s) => s.id === 'market-analytics');
+    expect(marketAnalytics).toEqual({
+      id: 'market-analytics',
+      selector: '[data-sidebar-action="open-market-analytics"]',
+      titleKey: 'sidebar.nav.openMarketAnalytics',
+      descKey: 'pageGuide.tour.sidebar.item.marketAnalytics',
+    });
+
     const settings = SIDEBAR_CALLOUT_SPECS.find((s) => s.id === 'settings');
     expect(settings).toEqual({
       id: 'settings',

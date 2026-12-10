@@ -10,6 +10,7 @@ vi.mock('@/utils/extension-protocol', () => ({
   extensionMessaging: { onMessage: () => () => {}, sendMessage: vi.fn() },
 }));
 
+import SidebarNavRail from '@/components/sidebar/layout/SidebarNavRail.vue';
 import LedgerSettingsPanel from '@/components/market-analytics/LedgerSettingsPanel.vue';
 import {
   useLedgerManagement,
@@ -128,5 +129,60 @@ describe('Historical rate permission flow', () => {
     expect(callMarketAnalytics).not.toHaveBeenCalled();
     expect(ledger.hasHistoricalPermission.value).toBe(false);
     scope.stop();
+  });
+});
+
+describe('SidebarNavRail Market Analytics action', () => {
+  async function mountNavRail(options: {
+    liveSearchEnabled: boolean;
+    marketAnalyticsEnabled: boolean;
+    onOpenMarketAnalytics?: () => void;
+  }) {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    app = createApp({
+      render: () =>
+        h(SidebarNavRail, {
+          pageRole: 'normal',
+          activeTab: 'bookmark',
+          primaryActiveTab: 'connections',
+          navModuleTabs: [{ id: 'bookmark', name: 'Bookmarks', icon: () => null }],
+          liveSearchEnabled: options.liveSearchEnabled,
+          marketAnalyticsEnabled: options.marketAnalyticsEnabled,
+          pinnedItemsEnabled: true,
+          onOpenMarketAnalytics: options.onOpenMarketAnalytics,
+        }),
+    });
+    app.mount(container);
+    await nextTick();
+    return container;
+  }
+
+  it('shows the divider and Market Analytics button even when Live Search is disabled, and emits on click', async () => {
+    const onOpen = vi.fn();
+    const view = await mountNavRail({
+      liveSearchEnabled: false,
+      marketAnalyticsEnabled: true,
+      onOpenMarketAnalytics: onOpen,
+    });
+
+    expect(view.querySelector('.nav-divider')).not.toBeNull();
+    const btn = view.querySelector<HTMLButtonElement>(
+      '[data-sidebar-action="open-market-analytics"]',
+    );
+    expect(btn).not.toBeNull();
+    expect(btn?.hasAttribute('aria-pressed')).toBe(false);
+    btn?.click();
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides both the divider and Market Analytics button when all action modules are disabled', async () => {
+    const view = await mountNavRail({
+      liveSearchEnabled: false,
+      marketAnalyticsEnabled: false,
+    });
+
+    expect(view.querySelector('.nav-divider')).toBeNull();
+    expect(view.querySelector('[data-sidebar-action="open-market-analytics"]')).toBeNull();
   });
 });

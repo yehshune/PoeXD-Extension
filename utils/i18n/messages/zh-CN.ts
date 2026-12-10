@@ -423,6 +423,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.section.modules': '侧边栏模块',
   'settings.modules.enabledCount': '已开启 {count} / {total}',
   'settings.modules.item.live-search.label': '在线搜索控制台入口',
+  'settings.modules.item.market-analytics.label': '市集统计入口',
   'settings.modules.item.bookmark.description': '把常用搜索存成书签，按文件夹与赛季整理。',
   'settings.modules.item.history.description':
     '列出最近的搜索，可再次打开或存成书签。关闭时仍会在后台记录。',
@@ -433,6 +434,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
     '在搜索结果上钉选物品以便比较；关闭后也会隐藏结果上的钉选按钮。',
   'settings.modules.item.live-search.description':
     '导航栏上打开在线搜索控制台的按钮；关闭后也会隐藏页面与菜单上的“送入主控台”，已打开的控制台不受影响。',
+  'settings.modules.item.market-analytics.description':
+    '导航栏上打开市集统计页的按钮；关闭后不影响后台同步与历史页记录，仍可从扩展弹窗打开。',
   'settings.marketTranslation.keywords': '翻译 中文化',
   'settings.smartSearch.label': '智能搜索',
   'settings.smartSearch.tooltip':
@@ -1068,6 +1071,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'sidebar.nav.liveSearchSettings': '主控台设置',
   'sidebar.nav.addConnection': '＋ 新增搜索连线',
   'sidebar.nav.openLiveSearch': '开启在线搜索主控台',
+  'sidebar.nav.openMarketAnalytics': '开启市集统计',
   'sidebar.header.close': '关闭面板',
   'sidebar.header.expand': '展开面板',
   'sidebar.header.expandDraggable': '展开面板（可上下拖动调整位置）',
@@ -1827,6 +1831,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pageGuide.tour.sidebar.item.pinnedItems': '暂存并比较搜索结果物品',
   'pageGuide.tour.sidebar.item.resultBoard': '集中筛选、排序并按卖家整理搜索结果',
   'pageGuide.tour.sidebar.item.liveSearch': '同时监听多条搜索并实时提醒',
+  'pageGuide.tour.sidebar.item.marketAnalytics': '封存售出记录、统计营收与比对词缀行情',
   'pageGuide.tour.sidebar.item.tools': '功能说明与重新观看导览',
   'pageGuide.tour.sidebar.item.settings': '外观、语言与功能开关',
   'pageGuide.tour.collapse.title': '收起与拖动',

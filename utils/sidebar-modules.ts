@@ -112,6 +112,13 @@ export const SIDEBAR_DESCRIPTORS = Object.freeze([
     descriptionKey: 'settings.modules.item.live-search.description',
   },
   {
+    id: 'market-analytics',
+    kind: 'action',
+    preferenceKey: 'sidebarModuleMarketAnalytics',
+    labelKey: 'settings.modules.item.market-analytics.label',
+    descriptionKey: 'settings.modules.item.market-analytics.description',
+  },
+  {
     id: 'tools',
     kind: 'fixed-tab',
     scrollMode: 'shell',

@@ -74,6 +74,7 @@ const SIDEBAR_CALLOUT_DESC_KEYS: Readonly<Record<SidebarDescriptorId, I18nKey>> 
   'pinned-items': 'pageGuide.tour.sidebar.item.pinnedItems',
   'result-board': 'pageGuide.tour.sidebar.item.resultBoard',
   'live-search': 'pageGuide.tour.sidebar.item.liveSearch',
+  'market-analytics': 'pageGuide.tour.sidebar.item.marketAnalytics',
   tools: 'pageGuide.tour.sidebar.item.tools',
   settings: 'pageGuide.tour.sidebar.item.settings',
 });
@@ -84,6 +85,10 @@ const SIDEBAR_ACTION_CALLOUT_META: Readonly<
   'live-search': {
     selector: '[data-sidebar-action="open-live-search"]',
     titleKey: 'sidebar.nav.openLiveSearch',
+  },
+  'market-analytics': {
+    selector: '[data-sidebar-action="open-market-analytics"]',
+    titleKey: 'sidebar.nav.openMarketAnalytics',
   },
 });
 

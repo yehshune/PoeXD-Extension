@@ -397,10 +397,10 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     // Verify no RadioGroups remain in SettingsPane
     expect(container.querySelectorAll('[data-slot="radio-group"]').length).toBe(0);
 
-    // On/off settings use Switch (20 settings + 7 Sidebar Modules), sized by the checkbox token
+    // On/off settings use Switch (21 settings + 8 Sidebar Modules), sized by the checkbox token
     expect(container.querySelectorAll('[data-slot="checkbox"]').length).toBe(0);
     const switches = container.querySelectorAll('[data-slot="switch"]');
-    expect(switches.length).toBe(28);
+    expect(switches.length).toBe(29);
     switches.forEach((sw) => {
       expect(sw.className).toContain('h-[var(--checkbox-size,18px)]');
     });
@@ -1313,7 +1313,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     const { container } = await mountSettingsPane();
     const count = () =>
       container.querySelector('[data-settings-modules-count]')?.textContent?.trim();
-    expect(count()).toBe('已開啟 7 / 7');
+    expect(count()).toBe('已開啟 8 / 8');
 
     const historySwitch = container.querySelector<HTMLElement>('#sidebar-module-history')!;
     expect(historySwitch.getAttribute('data-state')).toBe('checked');
@@ -1322,7 +1322,7 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     expect(currentModule?.read().sidebarModuleHistory).toBe(false);
     expect(storage.inspect()['sidebarModuleHistory_poe1']).toBe(false);
     expect(historySwitch.getAttribute('data-state')).toBe('unchecked');
-    expect(count()).toBe('已開啟 6 / 7');
+    expect(count()).toBe('已開啟 7 / 8');
 
     // Module-local settings live in their own panes, so no module row shows a related-settings jump button
     const bookmarkRow = container.querySelector('[data-sidebar-module="bookmark"]');
