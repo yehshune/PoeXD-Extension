@@ -70,6 +70,21 @@ beforeEach(() => {
 });
 
 describe('SalesAnalyticsWorkspace KPIs', () => {
+  it('widens the default range to all time when the ledger has no sale inside it', async () => {
+    const { workspace } = await setup([sale({ daysAgo: 200 }), sale({ daysAgo: 260 })]);
+
+    expect(workspace.rangePreset.value).toBe('all');
+    expect(workspace.kpis.value.count).toBe(2);
+  });
+
+  it('keeps a range the user picked even when it is empty', async () => {
+    const { workspace } = await setup([sale({ daysAgo: 200 })]);
+    workspace.setRangePreset('7d');
+    await workspace.refreshPartitions();
+
+    expect(workspace.rangePreset.value).toBe('7d');
+  });
+
   it('summarises revenue with median and average within the selected date range', async () => {
     const { workspace } = await setup([
       sale({ amount: 1 }),

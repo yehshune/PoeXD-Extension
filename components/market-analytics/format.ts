@@ -6,7 +6,12 @@ import type { SaleSyncOutcome } from '@/utils/market-analytics/sale-ledger-coord
 /** divine 等值：小額多留小數，大額取整到 0.1 */
 export function formatDivine(value: number | undefined): string {
   if (value === undefined || !Number.isFinite(value)) return '—';
-  const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  const magnitude = Math.abs(value);
+  // 低價通貨換算後可能遠小於 0.01，不要四捨五入成 0
+  if (magnitude > 0 && magnitude < 0.01) {
+    return t('marketAnalytics.unit.divine', { value: `${value < 0 ? '-' : ''}<0.01` });
+  }
+  const digits = magnitude >= 100 ? 0 : magnitude >= 10 ? 1 : 2;
   return t('marketAnalytics.unit.divine', {
     value: value.toLocaleString(getActiveUiLocale(), {
       minimumFractionDigits: 0,

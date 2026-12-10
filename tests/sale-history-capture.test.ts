@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import {
-  buildTradeHistoryUrl,
   installSaleHistoryCapture,
   readLoggedInAccount,
 } from '@/entrypoints/content/logic/sale-history-capture';
 import { serializeTradeHistoryObserved } from '@/utils/event-contracts';
+import { buildTradeHistoryUrl } from '@/utils/market-analytics/trade-history-url';
 import { parseMarketAnalyticsCommand } from '@/utils/market-analytics/messaging';
 
 function pageWithProfile(href: string | null) {
@@ -17,6 +17,7 @@ function pageWithProfile(href: string | null) {
 
 function capture(overrides: Record<string, unknown> = {}) {
   let historyListener: (detail: string) => void = () => {};
+  let requestListener: (url: string) => void = () => {};
   let describe: () => unknown = () => undefined;
   let relay: (request: {
     gameVersion: 'poe1' | 'poe2';
@@ -53,6 +54,10 @@ function capture(overrides: Record<string, unknown> = {}) {
       relay = handler;
       return () => {};
     },
+    observeHistoryRequests: (listener: (url: string) => void) => {
+      requestListener = listener;
+      return () => {};
+    },
     onRunSimilar: () => () => {},
     openSimilar: () => true,
     createStrip: () => strip,
@@ -64,6 +69,7 @@ function capture(overrides: Record<string, unknown> = {}) {
     sendIngest,
     fetchClient,
     emit: (d: string) => historyListener(d),
+    request: (url: string) => requestListener(url),
     describe: () => describe(),
     relay: (r: Parameters<typeof relay>[0]) => relay(r),
   };
@@ -122,6 +128,24 @@ describe('Sale history capture on the official Trade page', () => {
     );
     page.stop();
     expect(page.strip.destroy).toHaveBeenCalled();
+  });
+
+  it('shows the strip from the page history request alone, even when its response was not observed', async () => {
+    pageWithProfile('/account/view-profile/Exile%231234');
+    const page = capture();
+    page.request('https://www.pathofexile.com/api/trade/search/Keepers');
+    page.request('https://www.pathofexile.com/api/trade/history/Keepers');
+
+    await vi.waitFor(() =>
+      expect(page.strip.show).toHaveBeenCalledWith({
+        gameVersion: 'poe1',
+        realm: 'international',
+        league: 'Keepers',
+        account: 'Exile#1234',
+      }),
+    );
+    expect(page.strip.show).toHaveBeenCalledTimes(1);
+    expect(page.describe()).toMatchObject({ league: 'Keepers' });
   });
 
   it('builds the same history URL the official page uses, with the PoE2 realm segment', () => {

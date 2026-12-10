@@ -182,6 +182,8 @@ export function createSalesAnalyticsWorkspace(
     range.value = preset === 'all' ? {} : { from: host.now() - PRESET_DAYS[preset] * DAY_MS };
   };
   applyPreset('30d');
+  /** 使用者自己選過範圍後就不再自動調整 */
+  let rangeChosen = false;
 
   const resetSelections = () => {
     selectedDay.value = null;
@@ -219,6 +221,14 @@ export function createSalesAnalyticsWorkspace(
   const selectPartition = async (next: SalePartition | null) => {
     partition.value = next;
     resetSelections();
+    // 預設範圍內沒有任何成交時改看全部，避免一打開就是空的（例如已結束的聯盟）
+    const summary = next
+      ? partitions.value.find((entry) => partitionKeyString(entry) === partitionKeyString(next))
+      : undefined;
+    const from = range.value.from;
+    if (!rangeChosen && summary && from !== undefined && summary.lastSoldAt < from) {
+      applyPreset('all');
+    }
     await loadRecords();
   };
 
@@ -280,11 +290,13 @@ export function createSalesAnalyticsWorkspace(
     reload: loadRecords,
 
     setRangePreset(preset: DateRangePreset) {
+      rangeChosen = true;
       applyPreset(preset);
       selectedDay.value = null;
     },
 
     setCustomRange(next: DateRange) {
+      rangeChosen = true;
       rangePreset.value = 'custom';
       range.value = next;
       selectedDay.value = null;

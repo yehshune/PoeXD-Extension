@@ -8,7 +8,11 @@
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { listenPoeEvent, parseTradeHistoryObserved } from '@/utils/event-contracts';
 import { findSimilar } from '@/utils/similar-search-entry';
-import { getTradeLeague, tradeVersionProfiles, type PoeVersion } from '@/utils/trade-context';
+import { getTradeLeague, type PoeVersion } from '@/utils/trade-context';
+import {
+  buildTradeHistoryUrl,
+  parseTradeHistoryUrl,
+} from '@/utils/market-analytics/trade-history-url';
 import { resolveTradeRealmId } from '@/utils/trade-realms';
 import { callMarketAnalytics } from '@/utils/market-analytics/client';
 import { UNIDENTIFIED_ACCOUNT, type SalePartition } from '@/utils/market-analytics/sale-record';
@@ -55,19 +59,17 @@ export interface SaleHistoryCaptureDeps {
     handler: (request: { item: unknown; league: string }) => boolean,
   ) => () => void;
   readonly openSimilar: (item: unknown, league: string) => boolean;
+  /**
+   * 這個頁面送出的請求網址（resource timing，含監聽前已發生的）。攔截器晚於官方 fetch 注入時
+   * 看不到回應，但仍能從網址得知 history 頁正在看哪個聯盟。
+   */
+  readonly observeHistoryRequests: (listener: (url: string) => void) => () => void;
   /** 交易紀錄頁頂端的封存狀態列 */
   readonly createStrip: () => { show: (partition: SalePartition) => unknown; destroy: () => void };
 }
 
 function sendIngestDefault(request: MarketAnalyticsIngestRequest) {
   return extensionMessaging.sendMessage('marketAnalytics:ingest', request);
-}
-
-export function buildTradeHistoryUrl(origin: string, version: PoeVersion, league: string): string {
-  const { routeRoot, searchVersionSegment } = tradeVersionProfiles[version];
-  // 與官方 history 頁相同的網址：PoE2 多一段 realm（`/api/trade2/history/poe2/<league>`）
-  const realm = searchVersionSegment ? `${searchVersionSegment}/` : '';
-  return `${origin}/api/${routeRoot}/history/${realm}${encodeURIComponent(league)}`;
 }
 
 /** 安裝後回傳清理函式 */
@@ -86,6 +88,7 @@ export function installSaleHistoryCapture(
     onRunSimilar: (handler) =>
       extensionMessaging.onMessage('marketAnalytics:runSimilar', ({ data }) => handler(data)),
     openSimilar: (item, league) => findSimilar(item, document.body, partial.version, { league }),
+    observeHistoryRequests: observeResourceUrls,
     createStrip: () =>
       createSaleHistoryStrip({
         doc: document,
@@ -102,6 +105,28 @@ export function installSaleHistoryCapture(
   let strip: ReturnType<SaleHistoryCaptureDeps['createStrip']> | undefined;
   const realm = resolveTradeRealmId(deps.location.hostname);
 
+  const showStrip = (league: string, account: string | null) => {
+    if (!realm || !isTradeHistoryPath(deps.location.pathname)) return;
+    strip ??= deps.createStrip();
+    return strip.show({
+      gameVersion: deps.version,
+      realm,
+      league,
+      account: account ?? UNIDENTIFIED_ACCOUNT,
+    });
+  };
+
+  const stopRequests = deps.observeHistoryRequests((url) => {
+    const target = parseTradeHistoryUrl(url, deps.location.origin);
+    if (!target || target.gameVersion !== deps.version || target.league === lastHistoryLeague) {
+      return;
+    }
+    lastHistoryLeague = target.league;
+    void Promise.resolve(showStrip(target.league, readLoggedInAccount(deps.doc))).catch(
+      (error: unknown) => console.warn('[MarketAnalytics] 無法顯示封存狀態列:', error),
+    );
+  });
+
   const stopHistory = deps.listenHistory((detail) => {
     const payload = parseTradeHistoryObserved(detail);
     if (!payload || payload.gameVersion !== deps.version) return;
@@ -117,16 +142,7 @@ export function installSaleHistoryCapture(
         status: payload.status,
         headers: payload.headers,
       })
-      .then(() => {
-        if (!realm || !isTradeHistoryPath(deps.location.pathname)) return;
-        strip ??= deps.createStrip();
-        return strip.show({
-          gameVersion: payload.gameVersion,
-          realm,
-          league: payload.league,
-          account: account ?? UNIDENTIFIED_ACCOUNT,
-        });
-      })
+      .then(() => showStrip(payload.league, account))
       .catch((error: unknown) => console.warn('[MarketAnalytics] 無法送出售出紀錄:', error));
   });
 
@@ -183,11 +199,26 @@ export function installSaleHistoryCapture(
 
   return () => {
     stopHistory();
+    stopRequests();
     stopDescribe();
     stopRelay();
     stopSimilar();
     strip?.destroy();
   };
+}
+
+function observeResourceUrls(listener: (url: string) => void): () => void {
+  if (typeof PerformanceObserver === 'undefined') return () => {};
+  const observer = new PerformanceObserver((list) => {
+    for (const entry of list.getEntries()) listener(entry.name);
+  });
+  try {
+    observer.observe({ type: 'resource', buffered: true });
+  } catch (error) {
+    console.warn('[MarketAnalytics] 無法觀察頁面請求:', error);
+    return () => {};
+  }
+  return () => observer.disconnect();
 }
 
 function emptyHeaders(): MarketAnalyticsRelayResponse['headers'] {
