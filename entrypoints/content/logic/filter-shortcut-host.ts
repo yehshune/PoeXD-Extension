@@ -331,7 +331,8 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
     onToggle: async (key: string) => {
       settingsOpen.value = false;
       const result = await controller.toggle(key);
-      if (result.openPopover) openPopoverKey.value = key;
+      // 完成一鍵切換時收合懸停選單，減少遮擋；僅於無預設值需手動挑選時維持開啟
+      openPopoverKey.value = result.openPopover ? key : null;
     },
     onOpenPopover: (key: string) => {
       if (!settingsOpen.value) openPopoverKey.value = key;

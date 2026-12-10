@@ -67,6 +67,7 @@ let container: HTMLDivElement | null = null;
 let unmountApp: (() => void) | null = null;
 
 afterEach(() => {
+  vi.useRealTimers();
   unmountApp?.();
   unmountApp = null;
   container?.remove();
@@ -104,7 +105,8 @@ function mountRow(props: {
 }
 
 describe('FilterShortcutRow component wiring', () => {
-  it('renders inline expanding keys without chevron arrows, opens popover on hover, and wires toggle/clear/gear actions', async () => {
+  it('renders inline expanding keys without chevron arrows, delays hover popover (cancelled on click/leave), and wires toggle/clear/gear actions', async () => {
+    vi.useFakeTimers();
     const onToggle = vi.fn();
     const onOpenPopover = vi.fn();
     const onClearAll = vi.fn();
@@ -135,14 +137,29 @@ describe('FilterShortcutRow component wiring', () => {
     expect(items[1].dataset.remembered).toBe('true');
     expect(items[2].dataset.status).toBe('disabled');
 
+    // Quick hover + click cancels the delayed popover open so rapid toggling does not flicker
+    items[0].dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+    expect(onOpenPopover).not.toHaveBeenCalled();
     items[0].querySelector<HTMLButtonElement>('[data-fs-part="body"]')!.click();
     expect(onToggle).toHaveBeenCalledWith('misc_filters.ilvl');
+    vi.advanceTimersByTime(300);
+    expect(onOpenPopover).not.toHaveBeenCalled();
 
+    // Hovering and leaving before the delay cancels opening
+    items[1].dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+    vi.advanceTimersByTime(100);
+    items[1].dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+    vi.advanceTimersByTime(200);
+    expect(onOpenPopover).not.toHaveBeenCalled();
+
+    // Dwelling past the hover delay opens the popover
     items[0].dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+    vi.advanceTimersByTime(180);
     expect(onOpenPopover).toHaveBeenCalledWith('misc_filters.ilvl');
 
     // Disabled item does not trigger hover popover
     items[2].dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+    vi.advanceTimersByTime(300);
     expect(onOpenPopover).toHaveBeenCalledTimes(1);
 
     root.querySelector<HTMLButtonElement>('[data-testid="shortcut-clear-all"]')!.click();
@@ -151,6 +168,20 @@ describe('FilterShortcutRow component wiring', () => {
     root.querySelector<HTMLButtonElement>('[data-testid="shortcut-open-settings"]')!.click();
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
     await nextTick();
+  });
+
+  it('switches immediately without delay when hovering an adjacent shortcut while a popover is already open', () => {
+    vi.useFakeTimers();
+    const onOpenPopover = vi.fn();
+    const root = mountRow({
+      entries: sampleEntries,
+      hasAnyOn: true,
+      openPopoverKey: 'misc_filters.ilvl',
+      onOpenPopover,
+    });
+    const items = root.querySelectorAll<HTMLElement>('[data-shortcut-key]');
+    items[1].dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
+    expect(onOpenPopover).toHaveBeenCalledWith('misc_filters.corrupted');
   });
 
   it('wires unified min/max numeric popover inputs (without native spinners), quick-pick grid, and single clear', async () => {

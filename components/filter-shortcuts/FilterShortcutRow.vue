@@ -14,6 +14,7 @@ import type { FilterShortcutViewEntry } from '@/entrypoints/content/logic/filter
 import type { FilterShortcutNumericValue, FilterShortcutsPosition } from '@/utils/filter-shortcuts';
 import FilterShortcutPopover from './FilterShortcutPopover.vue';
 
+const HOVER_OPEN_DELAY_MS = 180;
 const HOVER_CLOSE_DELAY_MS = 140;
 const CORNER_BADGE_MAX_CHARS = 3;
 
@@ -49,7 +50,15 @@ const emit = defineEmits<{
   toggleActiveFilters: [];
 }>();
 
+let openTimer: ReturnType<typeof setTimeout> | null = null;
 let closeTimer: ReturnType<typeof setTimeout> | null = null;
+
+const cancelOpenTimer = () => {
+  if (openTimer) {
+    clearTimeout(openTimer);
+    openTimer = null;
+  }
+};
 
 const cancelCloseTimer = () => {
   if (closeTimer) {
@@ -66,11 +75,21 @@ const isBooleanFalse = (entry: FilterShortcutViewEntry): boolean =>
 
 const handleItemEnter = (entry: FilterShortcutViewEntry) => {
   cancelCloseTimer();
+  cancelOpenTimer();
   if (entry.status === 'disabled' || settingsOpen) return;
-  emit('openPopover', entry.key);
+  // 已有選單展開時立即切換至鄰近按鈕；從靜止滑入時稍候再展開，避免快速連點閃爍
+  if (openPopoverKey !== null) {
+    emit('openPopover', entry.key);
+    return;
+  }
+  openTimer = setTimeout(() => {
+    openTimer = null;
+    if (!settingsOpen) emit('openPopover', entry.key);
+  }, HOVER_OPEN_DELAY_MS);
 };
 
 const handleItemLeave = (key: string) => {
+  cancelOpenTimer();
   cancelCloseTimer();
   closeTimer = setTimeout(() => {
     closeTimer = null;
@@ -78,6 +97,12 @@ const handleItemLeave = (key: string) => {
       emit('closePopover');
     }
   }, HOVER_CLOSE_DELAY_MS);
+};
+
+const handleItemClick = (entry: FilterShortcutViewEntry) => {
+  cancelOpenTimer();
+  cancelCloseTimer();
+  emit('toggle', entry.key);
 };
 
 interface PopoverHandle {
@@ -101,11 +126,16 @@ const handleItemFocus = (entry: FilterShortcutViewEntry, event: FocusEvent) => {
     return;
   }
   const target = event.target as HTMLElement | null;
-  if (target?.matches(':focus-visible')) handleItemEnter(entry);
+  if (target?.matches(':focus-visible') && entry.status !== 'disabled' && !settingsOpen) {
+    cancelOpenTimer();
+    cancelCloseTimer();
+    emit('openPopover', entry.key);
+  }
 };
 
 const handleArrowOpen = async (entry: FilterShortcutViewEntry) => {
   if (entry.status === 'disabled' || settingsOpen) return;
+  cancelOpenTimer();
   cancelCloseTimer();
   emit('openPopover', entry.key);
   await nextTick();
@@ -113,6 +143,7 @@ const handleArrowOpen = async (entry: FilterShortcutViewEntry) => {
 };
 
 const handlePopoverEscape = (key: string) => {
+  cancelOpenTimer();
   cancelCloseTimer();
   emit('closePopover');
   returningFocusKey = key;
@@ -122,6 +153,7 @@ const handlePopoverEscape = (key: string) => {
 };
 
 onUnmounted(() => {
+  cancelOpenTimer();
   cancelCloseTimer();
 });
 </script>
@@ -212,7 +244,7 @@ onUnmounted(() => {
             :aria-pressed="entry.status === 'on'"
             :aria-expanded="openPopoverKey === entry.key"
             :title="entry.tooltip"
-            @click="emit('toggle', entry.key)"
+            @click="handleItemClick(entry)"
             @focus="handleItemFocus(entry, $event)"
             @blur="handleItemLeave(entry.key)"
             @keydown.down.prevent="handleArrowOpen(entry)"
