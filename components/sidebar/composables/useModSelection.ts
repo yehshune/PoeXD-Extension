@@ -1,5 +1,5 @@
 import { computed, shallowReadonly, shallowRef, type ShallowRef } from 'vue';
-import { getTierFilterBounds } from '../utils';
+import { countMissingOfficialIdParts, getTierFilterBounds, hasAnyOfficialId } from '../utils';
 import type { CategoryGroup, ModGroup, ModTier, SelectedModInfo } from '../types';
 
 export interface UseModSelectionOptions {
@@ -86,7 +86,7 @@ export function useModSelection(options: UseModSelectionOptions = {}) {
     const newMap = new Map(selectedModsMap.value);
     let changed = false;
     for (const { mod, affinity } of entries) {
-      const hasId = Boolean(mod.officialId || (mod.ids && mod.ids.length > 0));
+      const hasId = hasAnyOfficialId(mod);
       if (!hasId) continue;
       const key = `${mod.id}_${affinity}`;
       if (!newMap.has(key)) {
@@ -148,13 +148,12 @@ export function useModSelection(options: UseModSelectionOptions = {}) {
     }
     const items = Array.from(selectedModsMap.value.values());
     clearAllSelection();
-    const validItems = items.filter((info) =>
-      Boolean(info.officialId || (info.ids && info.ids.length > 0)),
-    );
+    const validItems = items.filter((info) => hasAnyOfficialId(info));
+    const skippedCount = items.reduce((sum, info) => sum + countMissingOfficialIdParts(info), 0);
     return {
       items,
       validItems,
-      skippedCount: items.length - validItems.length,
+      skippedCount,
     };
   };
 

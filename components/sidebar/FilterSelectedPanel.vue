@@ -6,6 +6,7 @@ import type { ModGroup, SelectedModInfo } from './types';
 import { formatAffixDisplayText } from '@/utils/affix-lexicon';
 import { formatMutexConflictList } from '@/utils/mod-mutex';
 import { t, getActiveUiLocale } from '@/utils/i18n';
+import { hasAnyOfficialId, isPartialCompoundIds } from './utils';
 
 export interface SelectedModGroup {
   label: string;
@@ -76,6 +77,14 @@ const getPendingModLabel = (info: SelectedModInfo) => {
     ''
   );
 };
+
+const getPendingSubLines = (info: SelectedModInfo) => {
+  const raw = getPendingModLabel(info);
+  return raw.split('|||||').map((part, idx) => ({
+    text: formatAffixDisplayText(part.trim()),
+    hasId: Boolean(info.ids?.[idx]),
+  }));
+};
 </script>
 
 <template>
@@ -132,11 +141,30 @@ const getPendingModLabel = (info: SelectedModInfo) => {
               >
                 T{{ getDisplayTier(info.id, info.selectedTierIndex) }}+
               </span>
-              <span class="selected-mod-name whitespace-pre-line">{{
+              <span v-if="isPartialCompoundIds(info.ids)" class="selected-mod-name">
+                <span
+                  v-for="(line, lineIdx) in getPendingSubLines(info)"
+                  :key="lineIdx"
+                  class="block"
+                  :data-subline-index="lineIdx"
+                  :data-subline-has-id="line.hasId ? 'true' : 'false'"
+                >
+                  {{ line.text }}
+                  <span
+                    v-if="!line.hasId"
+                    class="no-official-id-badge ml-[var(--pxd-space-xs)] inline-flex items-center px-1.5 py-0.5 rounded-[var(--radius-sm)] text-[length:var(--pxd-font-micro)] text-status-warning bg-status-warning/10 border border-status-warning/25 shrink-0 select-none align-middle"
+                    :title="t('filterPane.badge.noOfficialIdBatchTitle')"
+                    data-badge="no-official-id"
+                  >
+                    {{ t('modItem.badge.noOfficialId') }}
+                  </span>
+                </span>
+              </span>
+              <span v-else class="selected-mod-name whitespace-pre-line">{{
                 formatAffixDisplayText(getPendingModLabel(info))
               }}</span>
               <span
-                v-if="!info.officialId && (!info.ids || info.ids.length === 0)"
+                v-if="!hasAnyOfficialId(info)"
                 class="no-official-id-badge ml-[var(--pxd-space-xs)] inline-flex items-center px-1.5 py-0.5 rounded-[var(--radius-sm)] text-[length:var(--pxd-font-micro)] text-status-warning bg-status-warning/10 border border-status-warning/25 shrink-0 select-none align-middle"
                 :title="t('filterPane.badge.noOfficialIdBatchTitle')"
                 data-badge="no-official-id"

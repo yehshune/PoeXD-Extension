@@ -1,5 +1,5 @@
 import { toValue, type MaybeRefOrGetter } from 'vue';
-import { getTierFilterBounds, isTradeStatId } from '../utils';
+import { getFirstOfficialId, getTierFilterBounds, isTradeStatId } from '../utils';
 import type { ModGroup, ModTier, StatFilterModPayload } from '../types';
 import type { BatchSelectionResult } from './useModSelection';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
@@ -149,11 +149,13 @@ export function useStatFilterDispatcher({
 
     const getSingleVal = (val?: string | string[]) => (Array.isArray(val) ? val[0] : val);
 
-    // 若具有預先解析的官方多 ID 組合 (方案 A: 複合詞多 ID 拆分)
+    // 若具有預先解析的官方多 ID 組合 (方案 A: 複合詞多 ID 拆分；支援部分子行無 ID 時改填搜尋框)
     if (mod.ids && mod.ids.length > 1) {
       const subKeys = keyToMatch.includes('|||||') ? keyToMatch.split('|||||') : [keyToMatch];
       const subKeysZh = mod.displayKey ? mod.displayKey.split('|||||') : [];
       const subTemplatesZh = mod.displayTemplate ? mod.displayTemplate.split('|||||') : [];
+
+      const unmatchedEntries: Array<{ subMod: StatFilterModPayload; subKey: string }> = [];
 
       mod.ids.forEach((statId, index) => {
         const subKey = (subKeys[index] || subKeys[0] || '').trim();
@@ -163,12 +165,21 @@ export function useStatFilterDispatcher({
           displayTemplate: subTemplatesZh[index] ? subTemplatesZh[index].trim() : undefined,
           modGroup,
           affinities,
-          officialId: statId,
+          officialId: statId || undefined,
         };
-        const subMin = Array.isArray(min) ? min[index] : index === 0 ? min : undefined;
-        const subMax = Array.isArray(max) ? max[index] : index === 0 ? max : undefined;
-        addSingleStatFilter(subMod, subMin, subMax, subKey, isBatch);
+        if (statId) {
+          const subMin = Array.isArray(min) ? min[index] : index === 0 ? min : undefined;
+          const subMax = Array.isArray(max) ? max[index] : index === 0 ? max : undefined;
+          addSingleStatFilter(subMod, subMin, subMax, subKey, isBatch);
+        } else if (!isBatch) {
+          unmatchedEntries.push({ subMod, subKey });
+        }
       });
+
+      // 單筆操作時，先插入所有有官方 ID 的子行，再將無官方 ID 的子行填入市集搜尋 input 並聚焦
+      for (const { subMod, subKey } of unmatchedEntries) {
+        addSingleStatFilter(subMod, undefined, undefined, subKey, false);
+      }
 
       if (!isBatch) {
         dispatchPoeEvent('poexd-close-affix-modal');
@@ -191,12 +202,7 @@ export function useStatFilterDispatcher({
 
   // 點擊展開 Tier 加號時，自動帶入該階級的數值區間 (max 預設不帶入數值；無官方 ID 時不可帶入數值)
   const addTierFilter = (mod: ModGroup, tier: ModTier, currentAffinity: string) => {
-    const tierOfficialId =
-      tier.officialId ||
-      (isTradeStatId(tier.id) ? tier.id : undefined) ||
-      (tier.ids && tier.ids.length > 0 ? tier.ids[0] : undefined) ||
-      mod.officialId ||
-      (mod.ids && mod.ids.length > 0 ? mod.ids[0] : undefined);
+    const tierOfficialId = getFirstOfficialId(tier) || getFirstOfficialId(mod);
 
     const tierAffinities = tier.affinities?.length ? tier.affinities : [currentAffinity];
     const hasOfficialId = Boolean(tierOfficialId);
@@ -214,7 +220,7 @@ export function useStatFilterDispatcher({
       {
         ...tier,
         officialId: tierOfficialId,
-        ids: tier.ids || (tierOfficialId ? [tierOfficialId] : mod.ids),
+        ids: tier.ids || mod.ids || (tierOfficialId ? [tierOfficialId] : undefined),
         affinities: tierAffinities,
       },
       atLeast.mins,

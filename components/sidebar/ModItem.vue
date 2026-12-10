@@ -14,7 +14,12 @@ import {
   orderDisplayModTags,
 } from '@/utils/mod-tag-catalog';
 import { formatMutexConflictList } from '@/utils/mod-mutex';
-import { isTierLockedByItemLevelMax } from './utils';
+import {
+  getFirstOfficialId,
+  hasAnyOfficialId,
+  isPartialCompoundIds,
+  isTierLockedByItemLevelMax,
+} from './utils';
 import { useSharedResizeObserver } from './composables/useSharedResizeObserver';
 import { useFilterAffixListContext } from './filter-affix-context';
 
@@ -106,9 +111,22 @@ const effectiveItemLevelMax = affixContext.itemLevelMax;
 const effectiveShowModTags = affixContext.showModTags;
 const highlightRegex = computed(() => compileHighlightRegex(effectiveSearchQuery.value));
 
+const isPartialIds = computed(() => isPartialCompoundIds(mod.ids));
+
 const modNameSegments = computed(() =>
-  splitHighlightSegments(mod.displayTemplate || mod.key, highlightRegex.value),
+  isPartialIds.value
+    ? []
+    : splitHighlightSegments(mod.displayTemplate || mod.key, highlightRegex.value),
 );
+
+const modSubLines = computed(() => {
+  if (!isPartialIds.value) return [];
+  const raw = mod.displayTemplate || mod.key;
+  return raw.split('|||||').map((part, idx) => ({
+    segments: splitHighlightSegments(part.trim(), highlightRegex.value),
+    hasId: Boolean(mod.ids?.[idx]),
+  }));
+});
 
 const tierHighlightSegments = computed(() =>
   isExpanded && mod.tiers
@@ -118,15 +136,11 @@ const tierHighlightSegments = computed(() =>
     : [],
 );
 
-const hasOfficialId = computed(() => {
-  return Boolean(mod.officialId || (mod.ids && mod.ids.length > 0));
-});
+const primaryOfficialId = computed(() => getFirstOfficialId(mod));
 
-const tierHasOfficialId = (tier: ModTier) => {
-  return Boolean(
-    tier.id || tier.officialId || (tier.ids && tier.ids.length > 0) || hasOfficialId.value,
-  );
-};
+const hasOfficialId = computed(() => hasAnyOfficialId(mod));
+
+const tierHasOfficialId = (tier: ModTier) => hasAnyOfficialId(tier) || hasOfficialId.value;
 
 const isTierItemLevelLocked = (tier: ModTier) => {
   return isTierLockedByItemLevelMax(tier.level, effectiveItemLevelMax.value);
@@ -330,7 +344,7 @@ const mutexConflictTitle = computed(() => {
     class="mod-item-container border-b border-border bg-transparent"
     :id="'mod_container_' + mod.id"
     :data-mod-id="mod.id"
-    :data-mod-official-id="mod.officialId || mod.ids?.[0] || undefined"
+    :data-mod-official-id="primaryOfficialId"
   >
     <!-- 最上層詞綴行 -->
     <div
@@ -382,6 +396,34 @@ const mutexConflictTitle = computed(() => {
             >▶</span
           >
           <span
+            v-if="isPartialIds"
+            class="mod-name text-[length:var(--pxd-font-body)] text-foreground group-hover/mod-row:text-accent-foreground break-all leading-[1.25]"
+          >
+            <span
+              v-for="(line, lineIdx) in modSubLines"
+              :key="lineIdx"
+              class="block"
+              :data-subline-index="lineIdx"
+              :data-subline-has-id="line.hasId ? 'true' : 'false'"
+            >
+              <template v-for="(segment, idx) in line.segments" :key="idx"
+                ><mark v-if="segment.highlighted" class="mod-search-highlight">{{
+                  segment.text
+                }}</mark
+                ><template v-else>{{ segment.text }}</template></template
+              >
+              <span
+                v-if="!line.hasId"
+                class="no-official-id-badge ml-[var(--pxd-space-xs)] inline-flex items-center px-1.5 py-0.5 rounded-[var(--radius-sm)] text-[length:var(--pxd-font-micro)] text-status-warning bg-status-warning/10 border border-status-warning/25 shrink-0 select-none align-middle"
+                :title="t('modItem.badge.noOfficialIdTitle')"
+                data-badge="no-official-id"
+              >
+                {{ t('modItem.badge.noOfficialId') }}
+              </span>
+            </span>
+          </span>
+          <span
+            v-else
             class="mod-name text-[length:var(--pxd-font-body)] text-foreground group-hover/mod-row:text-accent-foreground break-all whitespace-pre-line leading-[1.25]"
             ><template v-for="(segment, idx) in modNameSegments" :key="idx"
               ><mark v-if="segment.highlighted" class="mod-search-highlight">{{

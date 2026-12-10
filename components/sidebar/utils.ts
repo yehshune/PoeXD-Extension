@@ -98,6 +98,50 @@ export const isTradeStatId = (id?: string): boolean => {
   );
 };
 
+export interface OfficialIdSource {
+  officialId?: string;
+  id?: string;
+  ids?: readonly string[];
+}
+
+/** 檢查詞綴或階級是否至少具備一個有效官方市集 ID */
+export const hasAnyOfficialId = (source: OfficialIdSource): boolean => {
+  if (source.officialId) return true;
+  if (source.ids?.some(Boolean)) return true;
+  return Boolean(source.id && isTradeStatId(source.id));
+};
+
+/** 取出第一個有效官方市集 ID */
+export const getFirstOfficialId = (source: OfficialIdSource): string | undefined => {
+  if (source.officialId) return source.officialId;
+  const fromIds = source.ids?.find(Boolean);
+  if (fromIds) return fromIds;
+  return source.id && isTradeStatId(source.id) ? source.id : undefined;
+};
+
+/** 複合詞是否為「部分子行有 ID、部分子行無 ID」 */
+export const isPartialCompoundIds = (ids?: readonly string[]): boolean => {
+  if (!ids || ids.length < 2) return false;
+  let hasMatched = false;
+  let hasMissing = false;
+  for (const id of ids) {
+    if (id) hasMatched = true;
+    else hasMissing = true;
+    if (hasMatched && hasMissing) return true;
+  }
+  return false;
+};
+
+/** 計算單一待套用項目中被略過的無 ID 子行數（整條無 ID 算 1，部分無 ID 算空位數） */
+export const countMissingOfficialIdParts = (source: OfficialIdSource): number => {
+  if (source.officialId) return 0;
+  if (source.ids && source.ids.length > 0) {
+    const missing = source.ids.filter((id) => !id).length;
+    return missing === source.ids.length ? 1 : missing;
+  }
+  return source.id && isTradeStatId(source.id) ? 0 : 1;
+};
+
 /** 解析物品等級篩選輸入值；空白或負數回傳 null（表示不限） */
 export const parseItemLevelFilter = (value: string | number | null | undefined): number | null => {
   const raw = String(value ?? '').trim();
