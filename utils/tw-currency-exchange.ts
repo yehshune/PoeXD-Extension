@@ -77,9 +77,20 @@ export const FALLBACK_CURRENCY_EXCHANGE_IDS: Readonly<Record<string, string>> = 
   'Metadata/Items/Currency/CurrencyHinekorasLock': 'hinekoras-lock',
 });
 
-export function buildTwCurrencyExchangeUrl(version: PoeVersion, hourTimestamp: number): string {
+/** 官方公開 Currency Exchange CDN 主機：台服 `webtw.poecdn.com`、國際服 `web.poecdn.com`（同一份格式，ADR-0025） */
+export type CurrencyExchangeCdnHost = 'webtw.poecdn.com' | 'web.poecdn.com';
+
+export function buildCurrencyExchangeUrl(
+  host: CurrencyExchangeCdnHost,
+  version: PoeVersion,
+  hourTimestamp: number,
+): string {
   const pathPrefix = version === 'poe2' ? '/api/currency-exchange/poe2' : '/api/currency-exchange';
-  return `https://webtw.poecdn.com${pathPrefix}/${hourTimestamp}`;
+  return `https://${host}${pathPrefix}/${hourTimestamp}`;
+}
+
+export function buildTwCurrencyExchangeUrl(version: PoeVersion, hourTimestamp: number): string {
+  return buildCurrencyExchangeUrl('webtw.poecdn.com', version, hourTimestamp);
 }
 
 /** 回傳「已結算的最新一個完整小時」的整點 Unix 秒數（UTC 整點） */

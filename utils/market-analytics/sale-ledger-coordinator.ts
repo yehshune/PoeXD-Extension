@@ -1,0 +1,456 @@
+/**
+ * SaleLedgerCoordinator：Background 唯一的 Sale Record 帳本協調器（ADR-0025）。
+ *
+ * - 被動擷取：市集頁看到官方 history 回應時送進 `ingest`，以分區 + item_id 去重。
+ * - 定時輪詢：每個 (gameVersion, realm) 只挑一個已登入的官方市集分頁，透過它送同源請求，
+ *   多開分頁也不會重複送；限速剩餘次數 ≤ 5、官方懲罰或 429 期間一律跳過。
+ * - 匯率：新紀錄依 `planValuation` 鎖定或回填，網路失敗不影響寫入，之後可再回填。
+ */
+import type { CurrencyRateSnapshot } from '../price-comparison';
+import type { PoeVersion } from '../trade-context';
+import type { TradeRealmId } from '../trade-realms';
+import {
+  AUTO_SYNC_MIN_REMAINING,
+  decideRateLimit,
+  MANUAL_SYNC_MIN_REMAINING,
+  readAccountRateLimit,
+  type AccountRateLimitState,
+  type RateLimitDecision,
+  type RateLimitHeaders,
+} from './rate-limit';
+import type { SaleLedgerStore, SalePartitionSummary } from './ledger-store';
+import {
+  normalizeAccount,
+  normalizeLeague,
+  parseTradeHistoryEntries,
+  UNIDENTIFIED_ACCOUNT,
+  type LeagueKey,
+  type SalePartition,
+  type SaleRecord,
+} from './sale-record';
+import {
+  isCompletedUtcDay,
+  planValuation,
+  valuationFromSnapshot,
+  type SaleRateSource,
+} from './sale-valuation';
+
+export const SALE_POLLING_INTERVALS = [30, 60] as const;
+export type SalePollingInterval = (typeof SALE_POLLING_INTERVALS)[number];
+
+export interface SalePollingSettings {
+  readonly enabled: boolean;
+  readonly intervalMinutes: SalePollingInterval;
+}
+
+export const DEFAULT_SALE_POLLING_SETTINGS: SalePollingSettings = {
+  enabled: true,
+  intervalMinutes: 30,
+};
+
+export interface SalePollingSettingsStore {
+  get(): Promise<SalePollingSettings>;
+  set(settings: SalePollingSettings): Promise<void>;
+}
+
+/** 一個開著的官方市集分頁（由 content script 回報） */
+export interface RelayTab {
+  readonly tabId: number;
+  readonly gameVersion: PoeVersion;
+  readonly realm: TradeRealmId;
+  /** 分頁目前的聯盟；無法得知時省略 */
+  readonly league?: string;
+  /** 頁面上讀到的登入帳號；未登入或讀不到時為 null */
+  readonly account: string | null;
+}
+
+export interface RelayHistoryResponse {
+  readonly status: number;
+  readonly payload: unknown;
+  readonly headers: RateLimitHeaders;
+  readonly account: string | null;
+}
+
+/** 透過官方市集分頁送同源請求（避開 Background 直接請求遇到的 Cloudflare） */
+export interface TradeTabRelay {
+  listTabs(): Promise<RelayTab[]>;
+  fetchHistory(tab: RelayTab, league: string): Promise<RelayHistoryResponse>;
+}
+
+export interface SaleLedgerCoordinatorDeps {
+  readonly store: SaleLedgerStore;
+  readonly relay: TradeTabRelay;
+  readonly rates: SaleRateSource;
+  readonly settings: SalePollingSettingsStore;
+  readonly now?: () => number;
+}
+
+export interface SaleIngestRequest extends LeagueKey {
+  readonly account: string | null;
+  readonly entries: unknown;
+  readonly status?: number;
+  readonly headers?: RateLimitHeaders;
+}
+
+export type SaleIngestOutcome =
+  | { readonly ok: true; readonly partition: SalePartition; readonly inserted: number }
+  | { readonly ok: false; readonly reason: 'invalid-league' };
+
+export type SaleSyncOutcome =
+  | {
+      readonly ok: true;
+      readonly partition: SalePartition;
+      readonly inserted: number;
+      readonly rateLimit?: AccountRateLimitState;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: 'no-tab' | 'busy' | 'http' | 'locked' | 'quota';
+      readonly status?: number;
+      readonly retryAt?: number;
+      readonly remaining?: number;
+    };
+
+export interface SaleSyncTarget {
+  readonly gameVersion: PoeVersion;
+  readonly realm: TradeRealmId;
+  readonly league?: string;
+}
+
+export interface SaleLedgerStatus {
+  readonly count: number;
+  readonly lastSyncAt?: number;
+  readonly rateLimit?: AccountRateLimitState;
+  readonly autoSync: RateLimitDecision;
+}
+
+export type SaleLedgerChange =
+  | { readonly type: 'records'; readonly partition: SalePartition; readonly inserted: number }
+  | { readonly type: 'valuation'; readonly league: LeagueKey }
+  | { readonly type: 'deleted'; readonly league: LeagueKey }
+  | { readonly type: 'merged'; readonly to: SalePartition }
+  | { readonly type: 'settings'; readonly settings: SalePollingSettings }
+  | { readonly type: 'restored' };
+
+export type SaleLedgerListener = (change: SaleLedgerChange) => void;
+
+export function rateLimitAccountKey(realm: TradeRealmId, account: string): string {
+  return `${realm}|${account}`;
+}
+
+const groupKey = (tab: Pick<RelayTab, 'gameVersion' | 'realm'>) =>
+  `${tab.gameVersion}|${tab.realm}`;
+
+export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
+  const { store, relay, rates, settings } = deps;
+  const now = deps.now ?? Date.now;
+  const listeners = new Set<SaleLedgerListener>();
+  const inFlight = new Set<string>();
+
+  const emit = (change: SaleLedgerChange) => {
+    for (const listener of listeners) {
+      try {
+        listener(change);
+      } catch (error) {
+        console.error('[MarketAnalytics] Listener failed:', error);
+      }
+    }
+  };
+
+  const recordRateLimit = async (
+    realm: TradeRealmId,
+    account: string,
+    headers: RateLimitHeaders | undefined,
+    status: number,
+  ): Promise<AccountRateLimitState | undefined> => {
+    if (account === UNIDENTIFIED_ACCOUNT || !headers) return undefined;
+    const state = readAccountRateLimit(headers, status, now());
+    if (state) await store.putRateLimit(rateLimitAccountKey(realm, account), state);
+    return state;
+  };
+
+  /** 依序為紀錄找匯率；同一天的快照只取一次，結束的日子寫入快取 */
+  const valuate = async (records: readonly SaleRecord[], observedAt: number) => {
+    if (records.length === 0) return 0;
+    const permission = await rates.hasInternationalHistoryPermission().catch(() => false);
+    const live = new Map<string, Promise<CurrencyRateSnapshot | undefined>>();
+    const daily = new Map<string, CurrencyRateSnapshot | undefined>();
+    let valued = 0;
+    for (const record of records) {
+      const plan = planValuation(record, observedAt, permission);
+      if (plan.kind === 'none' || !record.price) continue;
+      try {
+        let snapshot: CurrencyRateSnapshot | undefined;
+        let source: 'poe-ninja' | 'currency-exchange-cdn';
+        if (plan.kind === 'live') {
+          source = 'poe-ninja';
+          const liveKey = `${record.gameVersion}|${record.league}`;
+          if (!live.has(liveKey)) live.set(liveKey, rates.fetchLive(record));
+          snapshot = await live.get(liveKey);
+        } else {
+          source = 'currency-exchange-cdn';
+          const bucketKey = { ...record, utcDay: plan.utcDay };
+          const dayKey = `${record.gameVersion}|${record.realm}|${record.league}|${plan.utcDay}`;
+          if (!daily.has(dayKey)) {
+            let cached = await store.getRateBucket(bucketKey);
+            if (!cached) {
+              cached = await rates.fetchDaily(record, plan.utcDay);
+              if (cached && isCompletedUtcDay(plan.utcDay, now())) {
+                await store.putRateBucket({
+                  gameVersion: record.gameVersion,
+                  realm: record.realm,
+                  league: record.league,
+                  utcDay: plan.utcDay,
+                  snapshot: cached,
+                });
+              }
+            }
+            daily.set(dayKey, cached);
+          }
+          snapshot = daily.get(dayKey);
+        }
+        if (!snapshot) continue;
+        const valuation = valuationFromSnapshot(record, snapshot, source, now());
+        if (!valuation) continue;
+        await store.setValuation(record, record.itemId, valuation);
+        valued += 1;
+      } catch (error) {
+        // 匯率失敗不影響帳本，之後 backfill 會再試
+        console.warn('[MarketAnalytics] Valuation failed:', error);
+      }
+    }
+    return valued;
+  };
+
+  const ingest = async (request: SaleIngestRequest): Promise<SaleIngestOutcome> => {
+    const league = normalizeLeague(request.league);
+    if (!league) return { ok: false, reason: 'invalid-league' };
+    const partition: SalePartition = {
+      gameVersion: request.gameVersion,
+      realm: request.realm,
+      league,
+      account: normalizeAccount(request.account),
+    };
+    await recordRateLimit(
+      partition.realm,
+      partition.account,
+      request.headers,
+      request.status ?? 200,
+    );
+    const capturedAt = now();
+    const entries = parseTradeHistoryEntries(request.entries);
+    const existing = new Set((await store.listRecords(partition)).map((record) => record.itemId));
+    const fresh: SaleRecord[] = entries
+      .filter((entry) => !existing.has(entry.itemId))
+      .map((entry) => ({ ...partition, ...entry, capturedAt }));
+    const inserted = await store.insertRecords(fresh);
+    if (inserted > 0) {
+      emit({ type: 'records', partition, inserted });
+      if ((await valuate(fresh, capturedAt)) > 0) emit({ type: 'valuation', league: partition });
+    }
+    return { ok: true, partition, inserted };
+  };
+
+  const pickTab = (tabs: readonly RelayTab[], target: SaleSyncTarget, requireAccount: boolean) => {
+    const candidates = tabs.filter(
+      (tab) =>
+        tab.gameVersion === target.gameVersion &&
+        tab.realm === target.realm &&
+        (target.league ?? tab.league) !== undefined &&
+        (!requireAccount || tab.account !== null),
+    );
+    const wanted = target.league?.toLowerCase();
+    return (
+      candidates.find((tab) => wanted !== undefined && tab.league?.toLowerCase() === wanted) ??
+      candidates.find((tab) => tab.account !== null) ??
+      candidates[0]
+    );
+  };
+
+  const syncThrough = async (
+    tab: RelayTab,
+    league: string,
+    minRemaining: number,
+  ): Promise<SaleSyncOutcome> => {
+    const key = groupKey(tab);
+    if (inFlight.has(key)) return { ok: false, reason: 'busy' };
+    const account = normalizeAccount(tab.account);
+    if (account !== UNIDENTIFIED_ACCOUNT) {
+      const decision = decideRateLimit(
+        await store.getRateLimit(rateLimitAccountKey(tab.realm, account)),
+        now(),
+        minRemaining,
+      );
+      if (!decision.allowed) {
+        const { allowed: _allowed, ...blocked } = decision;
+        return { ok: false, ...blocked };
+      }
+    }
+    inFlight.add(key);
+    try {
+      const partition: SalePartition = {
+        gameVersion: tab.gameVersion,
+        realm: tab.realm,
+        league,
+        account,
+      };
+      const previous = await store.getSyncState(partition);
+      await store.putSyncState(partition, { ...previous, lastAttemptAt: now() });
+      const response = await relay.fetchHistory(tab, league);
+      const responseAccount = normalizeAccount(response.account ?? tab.account);
+      const rateLimit = await recordRateLimit(
+        tab.realm,
+        responseAccount,
+        response.headers,
+        response.status,
+      );
+      if (response.status < 200 || response.status >= 300) {
+        return {
+          ok: false,
+          reason: response.status === 429 ? 'locked' : 'http',
+          status: response.status,
+          ...(rateLimit?.blockedUntil !== undefined ? { retryAt: rateLimit.blockedUntil } : {}),
+        };
+      }
+      const outcome = await ingest({
+        gameVersion: tab.gameVersion,
+        realm: tab.realm,
+        league,
+        account: responseAccount,
+        entries: response.payload,
+      });
+      if (!outcome.ok) return { ok: false, reason: 'http', status: response.status };
+      const synced = await store.getSyncState(outcome.partition);
+      await store.putSyncState(outcome.partition, {
+        ...synced,
+        lastAttemptAt: now(),
+        lastSyncAt: now(),
+      });
+      return {
+        ok: true,
+        partition: outcome.partition,
+        inserted: outcome.inserted,
+        ...(rateLimit ? { rateLimit } : {}),
+      };
+    } finally {
+      inFlight.delete(key);
+    }
+  };
+
+  return {
+    ingest,
+
+    async tick(): Promise<SaleSyncOutcome[]> {
+      const current = await settings.get();
+      if (!current.enabled) return [];
+      const tabs = await relay.listTabs();
+      const groups = new Map<string, RelayTab>();
+      for (const tab of tabs) {
+        if (tab.account === null || !tab.league || groups.has(groupKey(tab))) continue;
+        groups.set(groupKey(tab), tab);
+      }
+      const outcomes: SaleSyncOutcome[] = [];
+      for (const tab of groups.values()) {
+        const league = normalizeLeague(tab.league);
+        if (!league) continue;
+        const state = await store.getSyncState({ ...tab, league, account: tab.account! });
+        const due =
+          state?.lastAttemptAt === undefined ||
+          state.lastAttemptAt + current.intervalMinutes * 60_000 <= now();
+        if (!due) continue;
+        outcomes.push(await syncThrough(tab, league, AUTO_SYNC_MIN_REMAINING));
+      }
+      return outcomes;
+    },
+
+    async syncNow(target: SaleSyncTarget): Promise<SaleSyncOutcome> {
+      const tab = pickTab(await relay.listTabs(), target, false);
+      const league = normalizeLeague(target.league ?? tab?.league);
+      if (!tab || !league) return { ok: false, reason: 'no-tab' };
+      return syncThrough(tab, league, MANUAL_SYNC_MIN_REMAINING);
+    },
+
+    async backfillValuations(): Promise<number> {
+      const pending = (await store.listAllRecords()).filter((record) => !record.valuation);
+      const valued = await valuate(pending, now());
+      if (valued > 0) {
+        for (const league of uniqueLeagues(pending)) emit({ type: 'valuation', league });
+      }
+      return valued;
+    },
+
+    listRecords: (partition: SalePartition) => store.listRecords(partition),
+    listPartitions: (): Promise<SalePartitionSummary[]> => store.listPartitions(),
+
+    async getStatus(partition: SalePartition): Promise<SaleLedgerStatus> {
+      const [records, sync, rateLimit] = await Promise.all([
+        store.listRecords(partition),
+        store.getSyncState(partition),
+        store.getRateLimit(rateLimitAccountKey(partition.realm, partition.account)),
+      ]);
+      return {
+        count: records.length,
+        ...(sync?.lastSyncAt !== undefined ? { lastSyncAt: sync.lastSyncAt } : {}),
+        ...(rateLimit ? { rateLimit } : {}),
+        autoSync: decideRateLimit(rateLimit, now(), AUTO_SYNC_MIN_REMAINING),
+      };
+    },
+
+    async mergeUnidentified(league: LeagueKey, intoAccount: string): Promise<number> {
+      const account = normalizeAccount(intoAccount);
+      if (account === UNIDENTIFIED_ACCOUNT) return 0;
+      const to = { ...league, account };
+      const moved = await store.moveRecords({ ...league, account: UNIDENTIFIED_ACCOUNT }, to);
+      emit({ type: 'merged', to });
+      return moved;
+    },
+
+    async deleteLeague(league: LeagueKey): Promise<number> {
+      const deleted = await store.deleteLeague(league);
+      emit({ type: 'deleted', league });
+      return deleted;
+    },
+
+    getSettings: () => settings.get(),
+    async setSettings(next: SalePollingSettings): Promise<SalePollingSettings> {
+      const clean: SalePollingSettings = {
+        enabled: Boolean(next.enabled),
+        intervalMinutes: SALE_POLLING_INTERVALS.includes(next.intervalMinutes)
+          ? next.intervalMinutes
+          : DEFAULT_SALE_POLLING_SETTINGS.intervalMinutes,
+      };
+      await settings.set(clean);
+      emit({ type: 'settings', settings: clean });
+      return clean;
+    },
+
+    notifyRestored: () => emit({ type: 'restored' }),
+
+    subscribe(listener: SaleLedgerListener): () => void {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+export type SaleLedgerCoordinator = ReturnType<typeof createSaleLedgerCoordinator>;
+
+function uniqueLeagues(records: readonly SaleRecord[]): LeagueKey[] {
+  const seen = new Map<string, LeagueKey>();
+  for (const { gameVersion, realm, league } of records) {
+    seen.set(`${gameVersion}|${realm}|${league}`, { gameVersion, realm, league });
+  }
+  return [...seen.values()];
+}
+
+export function createInMemorySalePollingSettingsStore(
+  initial: SalePollingSettings = DEFAULT_SALE_POLLING_SETTINGS,
+): SalePollingSettingsStore {
+  let current = initial;
+  return {
+    get: async () => current,
+    set: async (next) => {
+      current = next;
+    },
+  };
+}
