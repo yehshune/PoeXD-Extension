@@ -270,13 +270,6 @@ export const DEFAULT_FILTER_SHORTCUTS_POE2: readonly FilterShortcutDefinition[] 
   Object.freeze({ group: 'misc_filters', field: 'identified', defaultOption: 'false' }),
   Object.freeze({ group: 'misc_filters', field: 'desecrated', defaultOption: 'false' }),
   Object.freeze({ group: 'misc_filters', field: 'crafted', defaultOption: 'false' }),
-  Object.freeze({ group: 'misc_filters', field: 'mirrored', defaultOption: 'false' }),
-  Object.freeze({
-    group: 'misc_filters',
-    field: 'gem_level',
-    defaultMin: 20,
-    values: Object.freeze({ from: 1, to: 20, step: 1 }),
-  }),
 ]);
 
 export const DEFAULT_FILTER_SHORTCUTS_POE1: readonly FilterShortcutDefinition[] = Object.freeze([
@@ -303,13 +296,6 @@ export const DEFAULT_FILTER_SHORTCUTS_POE1: readonly FilterShortcutDefinition[] 
   Object.freeze({ group: 'misc_filters', field: 'fractured_item', defaultOption: 'false' }),
   Object.freeze({ group: 'misc_filters', field: 'identified', defaultOption: 'false' }),
   Object.freeze({ group: 'misc_filters', field: 'crafted', defaultOption: 'false' }),
-  Object.freeze({ group: 'misc_filters', field: 'mirrored', defaultOption: 'false' }),
-  Object.freeze({
-    group: 'misc_filters',
-    field: 'gem_level',
-    defaultMin: 20,
-    values: Object.freeze({ from: 1, to: 21, step: 1 }),
-  }),
 ]);
 
 interface NumericFieldPreset {

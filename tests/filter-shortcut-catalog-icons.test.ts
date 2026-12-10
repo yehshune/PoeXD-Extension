@@ -114,8 +114,8 @@ describe('filter-shortcut-icons', () => {
 
     const poe1Quality = resolveShortcutIcon('quality', undefined, 'poe1');
     const poe2Quality = resolveShortcutIcon('quality', undefined, 'poe2');
-    expect(poe1Quality?.id).toBe('item:whetstone');
-    expect(poe2Quality?.id).toBe('item:whetstone');
+    expect(poe1Quality?.id).toBe('item:gcp');
+    expect(poe2Quality?.id).toBe('item:gcp');
     expect(poe1Quality?.url).not.toBe(poe2Quality?.url);
 
     const poe1Links = resolveShortcutIcon('links', undefined, 'poe1');

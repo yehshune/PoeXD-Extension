@@ -1029,7 +1029,9 @@
         "zh-TW": "寶石匠的稜鏡",
         "zh-CN": "宝石匠的棱镜"
       },
-      "fields": []
+      "fields": [
+        "quality"
+      ]
     },
     {
       "id": "item:whetstone",
@@ -1044,9 +1046,7 @@
         "zh-TW": "磨刀石",
         "zh-CN": "磨刀石"
       },
-      "fields": [
-        "quality"
-      ]
+      "fields": []
     },
     {
       "id": "item:wisdom",
