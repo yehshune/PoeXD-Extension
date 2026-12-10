@@ -70,9 +70,8 @@ const shownRecord = computed(() => {
   return target ? props.rows.find((row) => row.record.itemId === target.itemId)?.record : undefined;
 });
 
-const anchorOf = (event: Event) =>
-  (event.currentTarget as HTMLElement).querySelector<HTMLElement>('[data-ma-sale-name]') ??
-  (event.currentTarget as HTMLElement);
+// 物品卡對齊整列，放在列的旁邊，才不會蓋住這一列的詞綴標籤
+const anchorOf = (event: Event) => event.currentTarget as HTMLElement;
 const onEnter = (itemId: string, event: Event) => {
   hovered.value = { itemId, anchor: anchorOf(event) };
 };
@@ -123,10 +122,7 @@ watch(
     const row = document.querySelector<HTMLElement>(`[data-ma-sale="${itemId}"]`);
     if (!row) return;
     row.scrollIntoView({ block: 'center' });
-    pinned.value = {
-      itemId,
-      anchor: row.querySelector<HTMLElement>('[data-ma-sale-name]') ?? row,
-    };
+    pinned.value = { itemId, anchor: row };
   },
 );
 

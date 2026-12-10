@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
 import { Settings } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import {
@@ -17,6 +17,8 @@ import SalesKpiRow from '@/components/market-analytics/SalesKpiRow.vue';
 import SalesRanking from '@/components/market-analytics/SalesRanking.vue';
 import SalesTable from '@/components/market-analytics/SalesTable.vue';
 import SalesTrendChart from '@/components/market-analytics/SalesTrendChart.vue';
+import SyncQuotaStatus from '@/components/market-analytics/SyncQuotaStatus.vue';
+import { describeSyncQuota } from '@/components/market-analytics/sync-quota';
 import { createChromeSalesHost } from '@/components/market-analytics/sales-workspace/chrome-host';
 import {
   createSalesAnalyticsWorkspace,
@@ -104,28 +106,13 @@ const onGranularity = (value: unknown) => {
   if (value === 'day' || value === 'week') workspace.setGranularity(value);
 };
 
-const syncSummary = computed(() => {
-  const status = ledger.status.value;
-  if (!status) return '';
-  const parts = [
-    status.lastSyncAt
-      ? t('marketAnalytics.sync.lastSync', { time: formatTime(status.lastSyncAt) })
-      : t('marketAnalytics.sync.never'),
-  ];
-  const limit = status.rateLimit;
-  if (
-    limit?.remaining !== undefined &&
-    limit.limit !== undefined &&
-    (limit.resetAt ?? 0) > Date.now()
-  ) {
-    parts.push(t('marketAnalytics.sync.quota', { remaining: limit.remaining, limit: limit.limit }));
-  }
-  return parts.join(' · ');
-});
-const autoPausedUntil = computed(() => {
-  const decision = ledger.status.value?.autoSync;
-  return decision && !decision.allowed && decision.retryAt ? formatTime(decision.retryAt) : null;
-});
+// 每 30 秒重算一次，讓限速解除或額度回補後按鈕與文字跟著恢復
+const now = shallowRef(Date.now());
+const clock = setInterval(() => {
+  now.value = Date.now();
+}, 30_000);
+onBeforeUnmount(() => clearInterval(clock));
+const quota = computed(() => describeSyncQuota(ledger.status.value, now.value));
 
 onMounted(async () => {
   try {
@@ -164,19 +151,14 @@ onMounted(async () => {
         </span>
       </nav>
       <div class="ml-auto flex min-w-0 items-center gap-[var(--pxd-space-md)]">
-        <span
-          class="min-w-0 truncate text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums"
-          data-ma-sync-summary
-          :title="syncSummary"
-        >
-          {{ syncSummary }}
-          <template v-if="autoPausedUntil">
-            · {{ t('marketAnalytics.sync.autoPaused', { time: autoPausedUntil }) }}</template
-          >
-        </span>
+        <SyncQuotaStatus
+          v-if="ledger.status.value"
+          :last-sync-at="ledger.status.value.lastSyncAt"
+          :quota="quota"
+        />
         <Button
           size="sm"
-          :disabled="!workspace.partition.value || ledger.isSyncing.value"
+          :disabled="!workspace.partition.value || ledger.isSyncing.value || !quota.manualAllowed"
           data-ma-sync-now
           @click="ledger.syncNow()"
         >

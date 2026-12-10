@@ -7,7 +7,7 @@ import type { SaleTextLocalizer } from '@/utils/market-analytics/sale-text-local
 import SaleItemCard from './SaleItemCard.vue';
 
 /**
- * 售出紀錄的浮動物品卡：放在物品名稱右側（右邊放不下時改放左側），並限制在視窗內。
+ * 售出紀錄的浮動物品卡：放在那一列旁邊並限制在視窗內。
  * 懸停時不攔截滑鼠，固定後才能點關閉。
  */
 const props = defineProps<{
@@ -23,16 +23,28 @@ const EDGE = 8;
 const card = useTemplateRef<HTMLElement>('card');
 const position = shallowRef({ left: -9999, top: 0 });
 
+/**
+ * 依序嘗試：列的右側、左側，都放不下時改放在列的下方（下方不夠就上方）。
+ * 不論放哪裡都不與這一列重疊，詞綴標籤才點得到。
+ */
 const place = () => {
   const box = card.value;
   if (!box) return;
-  const anchorRect = props.anchor.getBoundingClientRect();
+  const row = props.anchor.getBoundingClientRect();
   const { width, height } = box.getBoundingClientRect();
-  let left = anchorRect.right + GAP;
-  if (left + width > window.innerWidth - EDGE) left = anchorRect.left - width - GAP;
-  left = Math.max(EDGE, left);
-  const top = Math.max(EDGE, Math.min(anchorRect.top, window.innerHeight - height - EDGE));
-  position.value = { left, top };
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const clampTop = (top: number) => Math.max(EDGE, Math.min(top, viewportHeight - height - EDGE));
+  if (row.right + GAP + width <= viewportWidth - EDGE) {
+    position.value = { left: row.right + GAP, top: clampTop(row.top) };
+  } else if (row.left - GAP - width >= EDGE) {
+    position.value = { left: row.left - GAP - width, top: clampTop(row.top) };
+  } else {
+    const below = row.bottom + GAP;
+    const top = below + height <= viewportHeight - EDGE ? below : row.top - GAP - height;
+    const left = Math.max(EDGE, Math.min(row.left, viewportWidth - width - EDGE));
+    position.value = { left, top: Math.max(EDGE, top) };
+  }
 };
 
 watch(

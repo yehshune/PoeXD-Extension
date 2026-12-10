@@ -2506,8 +2506,15 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.sync.syncing': 'Syncing…',
   'marketAnalytics.sync.lastSync': 'Last synced {time}',
   'marketAnalytics.sync.never': 'Not synced yet',
-  'marketAnalytics.sync.quota': 'Quota {remaining}/{limit} left',
-  'marketAnalytics.sync.autoPaused': 'Auto sync paused until {time}',
+  'marketAnalytics.sync.quota': '3-hour quota {remaining}/{limit} left',
+  'marketAnalytics.sync.low':
+    '3-hour quota {remaining}/{limit} left, auto sync paused until {time}',
+  'marketAnalytics.sync.exhausted':
+    '3-hour quota used up ({remaining}/{limit} left), back by {time}',
+  'marketAnalytics.sync.locked': 'Rate limited by the trade site until {time}',
+  'marketAnalytics.sync.quotaHelpLabel': 'About the sync quota',
+  'marketAnalytics.sync.quotaHelp':
+    'The trade history quota is strict: 15 requests per account every 3 hours (plus 5 per minute and 10 per 10 minutes), shared with your own visits to the trade history page.\nGoing over locks the account for about an hour, and you cannot open your trade history in that time either.\nSo auto sync pauses at 5 left, and Sync now keeps the last request for you.',
   'marketAnalytics.sync.result.ok': 'Synced, {count} new sales',
   'marketAnalytics.sync.result.noTab': 'Open a logged-in official Trade tab first',
   'marketAnalytics.sync.result.busy': 'A sync is already running',
