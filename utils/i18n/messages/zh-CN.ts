@@ -1141,6 +1141,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'bookmarkImport.diff.statusSkip': '已存在 (略过)',
   'bookmarkImport.diff.updated': '{count} 更新',
   'bookmarkImport.diff.skipped': '{count} 略过',
+  'bookmarkImport.diff.appearanceChanged': '更新图标',
   'bookmarkImport.diff.empty': '无内容',
 
   // History Pane

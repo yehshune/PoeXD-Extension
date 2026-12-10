@@ -26,6 +26,7 @@ import {
   planBookmarkTransferImport,
   type BookmarkImportMode,
   type BookmarkTransferFolder,
+  type BookmarkTransferGroup,
   type BookmarkTransferPayload,
   type BookmarkTransferPlan,
 } from '@/utils/bookmark-transfer';
@@ -59,7 +60,7 @@ const {
   open?: boolean;
   version: PoeVersion;
   currentCollection: {
-    groups: ReadonlyArray<{ id: string; name: string; order: number; parentId?: string }>;
+    groups: ReadonlyArray<BookmarkTransferGroup>;
     bookmarks: ReadonlyArray<{
       id: string;
       name: string;
@@ -589,6 +590,7 @@ const handleConfirmImport = () => {
                 v-for="folderNode in currentPlan.tree"
                 :key="folderNode.id || folderNode.name"
                 :node="folderNode"
+                :game-version="version"
                 show-only-changed
                 expand-all
               />

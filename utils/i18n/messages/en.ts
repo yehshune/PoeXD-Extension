@@ -1208,6 +1208,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'bookmarkImport.diff.statusSkip': 'Exists (Skipped)',
   'bookmarkImport.diff.updated': '{count} updated',
   'bookmarkImport.diff.skipped': '{count} skipped',
+  'bookmarkImport.diff.appearanceChanged': 'icon updated',
   'bookmarkImport.diff.empty': 'Empty',
 
   // History Pane

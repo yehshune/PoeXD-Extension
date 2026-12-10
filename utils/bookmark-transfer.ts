@@ -10,7 +10,7 @@ import { validateFolderHierarchy } from './bookmark-collection-schema';
 import { toBookmarkTransferInputError, toFormatDetectionError } from './bookmark-transfer-errors';
 import { parseHeuristicBookmarkTransfer } from './bookmark-transfer-heuristic';
 import { isValidPoeCdnImageUrl } from './poe-cdn-url';
-import { applyFolderAppearance, normalizeFolderColor, normalizeFolderIcon } from './folder-icons';
+import { normalizeFolderColor, normalizeFolderIcon } from './folder-icons';
 import {
   encodeTftBase64,
   parseTftBookmarkInput,
@@ -23,6 +23,16 @@ export interface BookmarkTransferItem {
   coverImageUrl?: string;
   /** 固定聯盟；未設定時為「自動」聯盟。 */
   leaguePinned?: true;
+}
+
+/** 匯入／匯出處理中使用的資料夾（群組）形狀。 */
+export interface BookmarkTransferGroup {
+  id: string;
+  name: string;
+  order: number;
+  parentId?: string;
+  icon?: string;
+  color?: string;
 }
 
 export interface BookmarkTransferFolder {
@@ -45,14 +55,7 @@ export interface BookmarkTransferPayloadV2 {
 export type BookmarkTransferPayload = BookmarkTransferPayloadV2;
 
 export interface PreparedBookmarkTransferImport {
-  groups: Array<{
-    id: string;
-    name: string;
-    order: number;
-    parentId?: string;
-    icon?: string;
-    color?: string;
-  }>;
+  groups: Array<BookmarkTransferGroup>;
   bookmarks: Array<
     BookmarkTransferItem & {
       id: string;
@@ -67,14 +70,7 @@ export function buildBookmarkTransfer(
   gameVersion: PoeVersion,
   scope: 'collection' | 'folder',
   collection: {
-    groups: Array<{
-      id: string;
-      name: string;
-      order: number;
-      parentId?: string;
-      icon?: string;
-      color?: string;
-    }>;
+    groups: Array<BookmarkTransferGroup>;
     bookmarks: Array<BookmarkTransferItem & { groupId: string; order: number }>;
   },
   groupId?: string,
@@ -180,6 +176,11 @@ export interface BookmarkTransferPlanBookmarkNode {
 export interface BookmarkTransferPlanFolderNode {
   id?: string;
   name: string;
+  /** 匯入完成後此資料夾的外觀（刪除的資料夾為目前外觀）。 */
+  icon?: string;
+  color?: string;
+  /** 保留的資料夾因匯入而改變了圖示或顏色。 */
+  appearanceChanged?: true;
   status: 'create' | 'delete' | 'retain';
   folders: BookmarkTransferPlanFolderNode[];
   bookmarks: BookmarkTransferPlanBookmarkNode[];
@@ -271,7 +272,7 @@ export interface BookmarkTransferPlan {
 export function planBookmarkTransferImport(
   value: unknown,
   current: {
-    groups: ReadonlyArray<{ id: string; name: string; order: number; parentId?: string }>;
+    groups: ReadonlyArray<BookmarkTransferGroup>;
     bookmarks: ReadonlyArray<
       BookmarkTransferItem & {
         id: string;
@@ -301,14 +302,9 @@ export function planBookmarkTransferImport(
   const targetGroupId = options.targetGroupId;
 
   const replaceCollection = mode === 'replace' && payload.scope === 'collection';
-  const groups: Array<{
-    id: string;
-    name: string;
-    order: number;
-    parentId?: string;
-    icon?: string;
-    color?: string;
-  }> = replaceCollection ? [] : current.groups.map((group) => ({ ...group }));
+  const groups: Array<BookmarkTransferGroup> = replaceCollection
+    ? []
+    : current.groups.map((group) => ({ ...group }));
   const bookmarks = replaceCollection ? [] : current.bookmarks.map((bookmark) => ({ ...bookmark }));
   const claimedGroupIds = new Set<string>();
 
@@ -320,16 +316,7 @@ export function planBookmarkTransferImport(
     current.bookmarks.forEach((b) => deletedBookmarkIds.add(b.id));
   }
 
-  let folderTargetGroup:
-    | {
-        id: string;
-        name: string;
-        order: number;
-        parentId?: string;
-        icon?: string;
-        color?: string;
-      }
-    | undefined;
+  let folderTargetGroup: BookmarkTransferGroup | undefined;
   if (payload.scope === 'folder' && (mode === 'merge' || mode === 'replace')) {
     const incomingFolder = payload.folders[0];
     if (targetGroupId) {
@@ -441,14 +428,7 @@ export function planBookmarkTransferImport(
     parentId: string | undefined,
     forcedName?: string,
     siblingIndex?: number,
-  ): {
-    id: string;
-    name: string;
-    order: number;
-    parentId?: string;
-    icon?: string;
-    color?: string;
-  } {
+  ): BookmarkTransferGroup {
     const icon = normalizeFolderIcon(folder.icon);
     const color = normalizeFolderColor(folder.color);
     const group = {
@@ -474,17 +454,7 @@ export function planBookmarkTransferImport(
     return group;
   }
 
-  function mergeSubtree(
-    folder: BookmarkTransferFolder,
-    targetGroup: {
-      id: string;
-      name: string;
-      order: number;
-      parentId?: string;
-      icon?: string;
-      color?: string;
-    },
-  ) {
+  function mergeSubtree(folder: BookmarkTransferFolder, targetGroup: BookmarkTransferGroup) {
     claimedGroupIds.add(targetGroup.id);
     if (!targetGroup.icon && folder.icon) {
       const icon = normalizeFolderIcon(folder.icon);
@@ -525,7 +495,11 @@ export function planBookmarkTransferImport(
       mergeSubtree(incomingFolder, folderTargetGroup!);
     } else if (mode === 'replace') {
       claimedGroupIds.add(folderTargetGroup!.id);
-      applyFolderAppearance(folderTargetGroup!, incomingFolder);
+      // 只覆寫匯入資料有提供的外觀；沒有圖示／顏色時保留目標資料夾原本的設定。
+      const icon = normalizeFolderIcon(incomingFolder.icon);
+      const color = normalizeFolderColor(incomingFolder.color);
+      if (icon) folderTargetGroup!.icon = icon;
+      if (color) folderTargetGroup!.color = color;
       importBookmarksIntoGroup(incomingFolder.bookmarks, folderTargetGroup!, false);
       if ('folders' in incomingFolder && Array.isArray(incomingFolder.folders)) {
         incomingFolder.folders.forEach((child: BookmarkTransferFolder, idx: number) => {
@@ -610,12 +584,14 @@ export function planBookmarkTransferImport(
   };
 }
 
+type PlanBookmarkStatus = BookmarkTransferPlanBookmarkNode['status'];
+
 function buildPlanTree(options: {
   current: {
-    groups: ReadonlyArray<{ id: string; name: string; order: number; parentId?: string }>;
+    groups: ReadonlyArray<BookmarkTransferGroup>;
     bookmarks: ReadonlyArray<BookmarkTransferItem & { id: string; groupId: string }>;
   };
-  groups: Array<{ id: string; name: string; order: number; parentId?: string }>;
+  groups: Array<BookmarkTransferGroup>;
   bookmarks: Array<BookmarkTransferItem & { id: string; groupId: string }>;
   deletedGroupIds: Set<string>;
   deletedBookmarkIds: Set<string>;
@@ -637,72 +613,69 @@ function buildPlanTree(options: {
   } = options;
 
   function buildFolderNode(
-    folder: { id: string; name: string; parentId?: string },
+    folder: BookmarkTransferGroup,
     status: 'create' | 'delete' | 'retain',
   ): BookmarkTransferPlanFolderNode {
     const childFolderNodes: BookmarkTransferPlanFolderNode[] = [];
     const bookmarkNodes: BookmarkTransferPlanBookmarkNode[] = [];
 
+    const toNode = (b: { name: string; url: string }, nodeStatus: PlanBookmarkStatus) => ({
+      name: b.name,
+      url: b.url,
+      status: nodeStatus,
+    });
+
     if (status === 'delete') {
-      const currentFolderBookmarks = current.bookmarks.filter((b) => b.groupId === folder.id);
-      currentFolderBookmarks.forEach((b) => {
-        bookmarkNodes.push({ name: b.name, url: b.url, status: 'delete' });
-      });
-      const childGroups = current.groups.filter((g) => g.parentId === folder.id);
-      childGroups.forEach((cg) => {
-        childFolderNodes.push(buildFolderNode(cg, 'delete'));
-      });
+      current.bookmarks
+        .filter((b) => b.groupId === folder.id)
+        .forEach((b) => bookmarkNodes.push(toNode(b, 'delete')));
+      current.groups
+        .filter((g) => g.parentId === folder.id)
+        .forEach((cg) => childFolderNodes.push(buildFolderNode(cg, 'delete')));
     } else if (status === 'create') {
-      const folderBookmarks = bookmarks.filter((b) => b.groupId === folder.id);
-      folderBookmarks.forEach((b) => {
-        bookmarkNodes.push({ name: b.name, url: b.url, status: 'create' });
-      });
+      bookmarks
+        .filter((b) => b.groupId === folder.id)
+        .forEach((b) => bookmarkNodes.push(toNode(b, 'create')));
       bookmarkNodes.push(...(skippedBookmarksByFolder.get(folder.id) ?? []));
-      const childGroups = groups.filter((g) => g.parentId === folder.id);
-      childGroups.forEach((cg) => {
-        childFolderNodes.push(buildFolderNode(cg, 'create'));
-      });
+      groups
+        .filter((g) => g.parentId === folder.id)
+        .forEach((cg) => childFolderNodes.push(buildFolderNode(cg, 'create')));
     } else {
-      const currentDeletedBookmarks = current.bookmarks.filter(
-        (b) => b.groupId === folder.id && deletedBookmarkIds.has(b.id),
-      );
-      currentDeletedBookmarks.forEach((b) => {
-        bookmarkNodes.push({ name: b.name, url: b.url, status: 'delete' });
-      });
-
-      const folderBookmarks = bookmarks.filter((b) => b.groupId === folder.id);
-      folderBookmarks.forEach((b) => {
-        const isCreated = createdBookmarkIds.has(b.id);
-        const isUpdated = updatedBookmarkIds.has(b.id);
-        bookmarkNodes.push({
-          name: b.name,
-          url: b.url,
-          status: isCreated ? 'create' : isUpdated ? 'update' : 'retain',
+      current.bookmarks
+        .filter((b) => b.groupId === folder.id && deletedBookmarkIds.has(b.id))
+        .forEach((b) => bookmarkNodes.push(toNode(b, 'delete')));
+      bookmarks
+        .filter((b) => b.groupId === folder.id)
+        .forEach((b) => {
+          const nodeStatus = createdBookmarkIds.has(b.id)
+            ? 'create'
+            : updatedBookmarkIds.has(b.id)
+              ? 'update'
+              : 'retain';
+          bookmarkNodes.push(toNode(b, nodeStatus));
         });
-      });
-
-      const skipped = skippedBookmarksByFolder.get(folder.id) ?? [];
-      skipped.forEach((sb) => {
-        bookmarkNodes.push(sb);
-      });
-
-      const deletedChildren = current.groups.filter(
-        (g) => g.parentId === folder.id && deletedGroupIds.has(g.id),
-      );
-      deletedChildren.forEach((dc) => {
-        childFolderNodes.push(buildFolderNode(dc, 'delete'));
-      });
-
-      const activeChildren = groups.filter((g) => g.parentId === folder.id);
-      activeChildren.forEach((ac) => {
-        const isCreated = createdGroupIds.has(ac.id);
-        childFolderNodes.push(buildFolderNode(ac, isCreated ? 'create' : 'retain'));
-      });
+      bookmarkNodes.push(...(skippedBookmarksByFolder.get(folder.id) ?? []));
+      current.groups
+        .filter((g) => g.parentId === folder.id && deletedGroupIds.has(g.id))
+        .forEach((dc) => childFolderNodes.push(buildFolderNode(dc, 'delete')));
+      groups
+        .filter((g) => g.parentId === folder.id)
+        .forEach((ac) =>
+          childFolderNodes.push(
+            buildFolderNode(ac, createdGroupIds.has(ac.id) ? 'create' : 'retain'),
+          ),
+        );
     }
 
+    const before = status === 'retain' ? current.groups.find((g) => g.id === folder.id) : undefined;
+    const appearanceChanged =
+      before !== undefined && (before.icon !== folder.icon || before.color !== folder.color);
     return {
       id: folder.id,
       name: folder.name,
+      ...(folder.icon ? { icon: folder.icon } : {}),
+      ...(folder.color ? { color: folder.color } : {}),
+      ...(appearanceChanged ? { appearanceChanged: true as const } : {}),
       status,
       folders: childFolderNodes,
       bookmarks: bookmarkNodes,
@@ -730,7 +703,7 @@ function buildPlanTree(options: {
 export function prepareBookmarkTransferImport(
   value: unknown,
   current: {
-    groups: ReadonlyArray<{ id: string; name: string; order: number; parentId?: string }>;
+    groups: ReadonlyArray<BookmarkTransferGroup>;
     bookmarks: ReadonlyArray<
       BookmarkTransferItem & {
         id: string;

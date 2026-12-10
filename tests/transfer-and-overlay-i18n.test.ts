@@ -23,13 +23,13 @@ describe('Structured Transfer & Criteria Overlay i18n (Seam 2)', () => {
       const err = toBookmarkTransferInputError(new Error('SyntaxError: Unexpected token'));
 
       setActiveDisplayLocale('zh-TW');
-      expect(describeBookmarkImportError(err)).toContain('分享碼不完整或已損毀');
+      expect(describeBookmarkImportError(err)).toContain('無法解析書籤內容');
 
       setActiveDisplayLocale('zh-CN');
-      expect(describeBookmarkImportError(err)).toContain('分享码不完整或已损坏');
+      expect(describeBookmarkImportError(err)).toContain('无法解析书签内容');
 
       setActiveDisplayLocale('en');
-      expect(describeBookmarkImportError(err)).toContain('Share code is incomplete or corrupted');
+      expect(describeBookmarkImportError(err)).toContain('Could not parse bookmark data');
     });
 
     it('localizes structured internal error descriptions across locales', () => {

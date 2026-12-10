@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue';
-import { ChevronRight, Folder, Bookmark as BookmarkIcon } from '@lucide/vue';
+import { ChevronRight, Bookmark as BookmarkIcon } from '@lucide/vue';
+import FolderIcon from './FolderIcon.vue';
 import type { BookmarkTransferPlanFolderNode } from '@/utils/bookmark-transfer';
+import type { PoeVersion } from '@/utils/trade-context';
 import { t } from '@/utils/i18n';
 
 const {
   node,
+  gameVersion,
   showOnlyChanged = false,
   expandAll = false,
 } = defineProps<{
   node: BookmarkTransferPlanFolderNode;
+  gameVersion?: PoeVersion;
   showOnlyChanged?: boolean;
   expandAll?: boolean;
 }>();
@@ -29,6 +33,7 @@ const toggleExpand = () => {
 
 function hasNodeChanges(target: BookmarkTransferPlanFolderNode): boolean {
   if (target.status === 'create' || target.status === 'delete') return true;
+  if (target.appearanceChanged) return true;
   if (
     target.bookmarks.some(
       (b) =>
@@ -70,6 +75,7 @@ const changeSummaryBadge = computed(() => {
   if (updatedCount > 0) parts.push(t('bookmarkImport.diff.updated', { count: updatedCount }));
   if (deletedCount > 0) parts.push(`-${deletedCount}`);
   if (skippedCount > 0) parts.push(t('bookmarkImport.diff.skipped', { count: skippedCount }));
+  if (node.appearanceChanged) parts.push(t('bookmarkImport.diff.appearanceChanged'));
 
   return parts.join(', ');
 });
@@ -87,7 +93,12 @@ const changeSummaryBadge = computed(() => {
           class="size-[var(--control-icon-sm,14px)] text-muted-foreground shrink-0 transition-transform duration-150"
           :class="{ 'rotate-90': isExpanded }"
         />
-        <Folder class="size-[var(--control-icon-sm,14px)] text-muted-foreground shrink-0" />
+        <FolderIcon
+          :icon="node.icon"
+          :color="node.color"
+          :game-version="gameVersion"
+          :open="isExpanded"
+        />
         <span class="font-medium truncate" :title="node.name">{{ node.name }}</span>
       </div>
 
@@ -130,6 +141,7 @@ const changeSummaryBadge = computed(() => {
         v-for="child in node.folders"
         :key="child.id || child.name"
         :node="child"
+        :game-version="gameVersion"
         :show-only-changed="showOnlyChanged"
         :expand-all="expandAll"
       />

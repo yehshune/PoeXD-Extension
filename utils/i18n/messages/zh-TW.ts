@@ -1139,6 +1139,7 @@ export const ZH_TW_MESSAGES = {
   'bookmarkImport.diff.statusSkip': '已存在 (略過)',
   'bookmarkImport.diff.updated': '{count} 更新',
   'bookmarkImport.diff.skipped': '{count} 略過',
+  'bookmarkImport.diff.appearanceChanged': '更新圖示',
   'bookmarkImport.diff.empty': '無內容',
 
   // History Pane
