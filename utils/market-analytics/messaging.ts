@@ -3,6 +3,7 @@
  * 官方 history 頁的狀態列都經由 `marketAnalytics:command` 讀寫。
  */
 import type { PoeVersion } from '../trade-context';
+import type { TradeRealmId } from '../trade-realms';
 import type { MarketAnalyticsBackup, MarketAnalyticsImportOutcome } from './ledger-backup';
 import type { RateBucketEntry, SalePartitionSummary } from './ledger-store';
 import type { RateLimitHeaders } from './rate-limit';
@@ -14,9 +15,10 @@ import type {
   SaleSyncOutcome,
   SaleSyncTarget,
 } from './sale-ledger-coordinator';
+import { SALE_POLLING_INTERVALS } from './sale-ledger-coordinator';
 import {
   normalizeAccount,
-  normalizeLeague,
+  parseGameRealm,
   parseLeagueKey,
   type LeagueKey,
   type SalePartition,
@@ -45,6 +47,14 @@ export interface MarketAnalyticsRelayResponse {
   readonly account: string | null;
 }
 
+/** 市集統計頁 → Background：把封存的物品交給同版本、同伺服器的官方市集分頁開啟找相似 */
+export interface MarketAnalyticsSimilarRequest {
+  readonly gameVersion: PoeVersion;
+  readonly realm: TradeRealmId;
+  readonly league: string;
+  readonly item: unknown;
+}
+
 /** 市集頁送來的擷取結果；realm 由 Background 依來源分頁網址判斷，不採用頁面送來的值 */
 export interface MarketAnalyticsIngestRequest {
   readonly gameVersion: PoeVersion;
@@ -55,12 +65,6 @@ export interface MarketAnalyticsIngestRequest {
   readonly headers: RateLimitHeaders;
 }
 
-export interface MarketAnalyticsHistoryPageStatus {
-  readonly partition: SalePartition;
-  readonly status: SaleLedgerStatus;
-  readonly settings: SalePollingSettings;
-}
-
 export interface MarketAnalyticsCommandMap {
   syncNow: { request: SaleSyncTarget; result: SaleSyncOutcome };
   status: { request: SalePartition; result: SaleLedgerStatus };
@@ -68,6 +72,7 @@ export interface MarketAnalyticsCommandMap {
   listRecords: { request: SalePartition; result: SaleRecord[] };
   mergeUnidentified: { request: { league: LeagueKey; account: string }; result: number };
   deleteLeague: { request: LeagueKey; result: number };
+  clearLedger: { request: undefined; result: number };
   getSettings: { request: undefined; result: SalePollingSettings };
   setSettings: { request: SalePollingSettings; result: SalePollingSettings };
   exportBackup: { request: undefined; result: MarketAnalyticsBackup };
@@ -112,11 +117,15 @@ function parsePartition(value: unknown): SalePartition | undefined {
 
 function parseSyncTarget(value: unknown): SaleSyncTarget | undefined {
   if (!isObject(value)) return undefined;
-  const base = parseLeagueKey({ ...value, league: value.league ?? 'placeholder' });
-  if (!base) return undefined;
-  const league = value.league === undefined ? undefined : normalizeLeague(value.league);
-  if (value.league !== undefined && !league) return undefined;
-  return { gameVersion: base.gameVersion, realm: base.realm, ...(league ? { league } : {}) };
+  // 沒有聯盟時由 Background 挑一個符合的市集分頁
+  if (value.league === undefined) return parseGameRealm(value);
+  return parseLeagueKey(value);
+}
+
+function parsePollingSettings(value: unknown): SalePollingSettings | undefined {
+  if (!isObject(value) || typeof value.enabled !== 'boolean') return undefined;
+  const intervalMinutes = SALE_POLLING_INTERVALS.find((entry) => entry === value.intervalMinutes);
+  return intervalMinutes ? { enabled: value.enabled, intervalMinutes } : undefined;
 }
 
 const NO_REQUEST = [
@@ -127,6 +136,7 @@ const NO_REQUEST = [
   'usage',
   'listRateBuckets',
   'hasHistoricalPermission',
+  'clearLedger',
 ] as const satisfies readonly MarketAnalyticsCommandName[];
 
 /** 驗證來自訊息的指令；不認得或內容不符時回傳 undefined */
@@ -154,16 +164,10 @@ export function parseMarketAnalyticsCommand(wire: unknown): MarketAnalyticsComma
       const league = parseLeagueKey(request.league);
       return league ? { type, request: { league, account: request.account } } : undefined;
     }
-    case 'setSettings':
-      return isObject(request)
-        ? {
-            type,
-            request: {
-              enabled: request.enabled === true,
-              intervalMinutes: request.intervalMinutes === 60 ? 60 : 30,
-            },
-          }
-        : undefined;
+    case 'setSettings': {
+      const settings = parsePollingSettings(request);
+      return settings ? { type, request: settings } : undefined;
+    }
     case 'importBackup':
       return isObject(request) ? { type, request: { backup: request.backup } } : undefined;
     default:

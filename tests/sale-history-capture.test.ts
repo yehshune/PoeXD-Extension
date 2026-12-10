@@ -22,6 +22,7 @@ function capture(overrides: Record<string, unknown> = {}) {
     league: string;
   }) => Promise<unknown> = async () => undefined;
   const sendIngest = vi.fn(async () => undefined);
+  const strip = { show: vi.fn(), destroy: vi.fn() };
   const fetchClient = vi.fn(
     async () =>
       new Response(JSON.stringify({ result: [] }), {
@@ -32,7 +33,11 @@ function capture(overrides: Record<string, unknown> = {}) {
   const stop = installSaleHistoryCapture({
     version: 'poe1',
     doc: document,
-    location: { origin: 'https://www.pathofexile.com', pathname: '/trade/history' },
+    location: {
+      origin: 'https://www.pathofexile.com',
+      hostname: 'www.pathofexile.com',
+      pathname: '/trade/history',
+    },
     sendIngest,
     fetchClient,
     listenHistory: (listener) => {
@@ -47,10 +52,14 @@ function capture(overrides: Record<string, unknown> = {}) {
       relay = handler;
       return () => {};
     },
+    onRunSimilar: () => () => {},
+    openSimilar: () => true,
+    createStrip: () => strip,
     ...overrides,
   });
   return {
     stop,
+    strip,
     sendIngest,
     fetchClient,
     emit: (d: string) => historyListener(d),
@@ -88,6 +97,30 @@ describe('Sale history capture on the official Trade page', () => {
       league: 'Keepers',
       account: 'Exile#1234',
     });
+  });
+
+  it('shows the archived-sales strip for the observed league on the history page', async () => {
+    pageWithProfile('/account/view-profile/Exile%231234');
+    const page = capture();
+    page.emit(
+      serializeTradeHistoryObserved({
+        gameVersion: 'poe1',
+        league: 'Keepers',
+        status: 200,
+        data: { result: [] },
+        headers: { account: null, accountState: null, retryAfter: null },
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(page.strip.show).toHaveBeenCalledWith({
+        gameVersion: 'poe1',
+        realm: 'international',
+        league: 'Keepers',
+        account: 'Exile#1234',
+      }),
+    );
+    page.stop();
+    expect(page.strip.destroy).toHaveBeenCalled();
   });
 
   it('relays a same-origin history request with the rate-limit headers', async () => {

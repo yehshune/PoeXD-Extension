@@ -9,6 +9,7 @@ import { buildTradeRootUrl, resolveQuickTradeRealms } from '@/utils/trade-realms
 import { bindDocumentLocaleMeta, setActiveDisplayLocalePreference, t } from '@/utils/i18n';
 import { applyThemeFromPreferences } from '@/lib/theme/theme-runtime';
 import { syncUiRuntimeTokens } from '@/lib/tokens/ui-contract';
+import { extensionMessaging } from '@/utils/extension-protocol';
 
 const containerRef = useTemplateRef<HTMLElement>('containerRef');
 const preferencesState = shallowRef<Preferences>({ ...DEFAULT_PREFERENCES });
@@ -78,6 +79,15 @@ function openTradePage(origin: string, version: PoeVersion) {
     chrome.tabs.create({ url });
   } else if (typeof window !== 'undefined') {
     window.open(url, '_blank', 'noopener,noreferrer');
+  }
+}
+
+async function openMarketAnalytics() {
+  try {
+    await extensionMessaging.sendMessage('marketAnalytics:openPage', undefined);
+    window.close();
+  } catch (err) {
+    console.error('[PoeXD Popup] 無法開啟市集統計:', err);
   }
 }
 
@@ -172,6 +182,28 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
+      <Separator class="bg-border/60 my-1" />
+      <button
+        type="button"
+        data-open-market-analytics
+        class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border border-border/80 bg-card hover:bg-muted/60 hover:border-primary/50 text-foreground transition-colors cursor-pointer text-left select-none"
+        @click="openMarketAnalytics"
+      >
+        <span class="flex flex-col gap-0.5">
+          <span class="text-[length:var(--pxd-font-body,13px)] font-medium leading-tight">
+            {{ t('marketAnalytics.entry.open') }}
+          </span>
+          <span
+            class="text-[length:var(--pxd-font-micro,11px)] text-muted-foreground leading-tight"
+          >
+            {{ t('marketAnalytics.entry.description') }}
+          </span>
+        </span>
+        <span
+          class="text-[length:var(--pxd-font-caption,12px)] text-primary font-medium shrink-0"
+          >{{ t('popup.notTrade.openAction') }}</span
+        >
+      </button>
     </div>
   </div>
 </template>

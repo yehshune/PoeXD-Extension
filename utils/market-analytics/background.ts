@@ -5,8 +5,9 @@
 import { extensionMessaging } from '../extension-protocol';
 import type { EconomyRateService } from '../economy';
 import { loadCurrencyExchangeIdMap } from '../tw-currency-exchange';
-import { detectTradeContextFromUrl } from '../trade-context';
-import { resolveTradeRealmId, TRADE_PAGE_MATCH_PATTERNS } from '../trade-realms';
+import { detectTradeContextFromUrl, parseTradePath, tradeVersionProfiles } from '../trade-context';
+import { getTradeRealm, resolveTradeRealmId, TRADE_PAGE_MATCH_PATTERNS } from '../trade-realms';
+import { INTERNATIONAL_HISTORY_ORIGINS, MARKET_ANALYTICS_PAGE_PATH } from './background-constants';
 import { exportSaleLedgerBackup, importSaleLedgerBackup } from './ledger-backup';
 import type { SaleLedgerStore } from './ledger-store';
 import { createIndexedDbSaleLedgerStore } from './indexeddb-ledger-store';
@@ -15,8 +16,10 @@ import {
   type MarketAnalyticsChange,
   type MarketAnalyticsCommand,
   type MarketAnalyticsCommandOutcome,
+  type MarketAnalyticsSimilarRequest,
   type MarketAnalyticsTabInfo,
 } from './messaging';
+import { normalizeLeague, SALE_ITEM_MAX_JSON_LENGTH } from './sale-record';
 import {
   createSaleLedgerCoordinator,
   DEFAULT_SALE_POLLING_SETTINGS,
@@ -29,9 +32,6 @@ import {
 } from './sale-ledger-coordinator';
 import { createDailySnapshotFetcher, type SaleRateSource } from './sale-valuation';
 
-export const MARKET_ANALYTICS_PAGE_PATH = '/market-analytics.html';
-/** 國際服歷史匯率的選用權限（只放 optional_host_permissions，更新時不跳權限提示） */
-export const INTERNATIONAL_HISTORY_ORIGINS = ['https://web.poecdn.com/*'] as const;
 export const MARKET_ANALYTICS_POLL_ALARM = 'poexd-market-analytics-poll';
 /** 鬧鐘每 5 分鐘醒一次；實際是否輪詢由協調器依使用者設定的間隔決定 */
 const POLL_ALARM_PERIOD_MINUTES = 5;
@@ -42,10 +42,13 @@ const RELAY_TIMEOUT_MS = 20_000;
 type Messenger = typeof extensionMessaging;
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     promise,
-    new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), ms)),
-  ]);
+    new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => resolve(undefined), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
 }
 
 export function parseSalePollingSettings(value: unknown): SalePollingSettings {
@@ -164,6 +167,8 @@ export async function executeMarketAnalyticsCommand(
       return coordinator.mergeUnidentified(command.request.league, command.request.account);
     case 'deleteLeague':
       return coordinator.deleteLeague(command.request);
+    case 'clearLedger':
+      return coordinator.clearLedger();
     case 'getSettings':
       return coordinator.getSettings();
     case 'setSettings':
@@ -198,6 +203,72 @@ export async function openMarketAnalyticsPage(): Promise<boolean> {
   }
   await chrome.tabs.create({ url });
   return true;
+}
+
+const SIMILAR_HANDOFF_ATTEMPTS = 30;
+const SIMILAR_HANDOFF_INTERVAL_MS = 1000;
+
+function isHandoffItem(item: unknown): boolean {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+  try {
+    return JSON.stringify(item).length <= SALE_ITEM_MAX_JSON_LENGTH;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 找相似交接：優先用同伺服器、同版本、同聯盟的官方搜尋分頁，沒有就開一個該聯盟的搜尋頁，
+ * 等分頁裝好找相似後再轉交物品（分頁載入中會回 false，每秒重試，最多 30 秒）。
+ */
+export async function handOffSimilarSearch(
+  request: MarketAnalyticsSimilarRequest,
+  messenger: Messenger = extensionMessaging,
+): Promise<boolean> {
+  const league = normalizeLeague(request.league);
+  if (!league || !isHandoffItem(request.item)) return false;
+  const tabs: Array<{ id?: number; url?: string; windowId?: number }> = await chrome.tabs.query({
+    url: [...TRADE_PAGE_MATCH_PATTERNS],
+  });
+  const candidates = tabs.filter((tab) => {
+    if (tab.id === undefined || !tab.url) return false;
+    const url = new URL(tab.url);
+    const path = parseTradePath(url.pathname);
+    return (
+      resolveTradeRealmId(url.hostname) === request.realm &&
+      path?.version === request.gameVersion &&
+      path.leagueIndex !== undefined
+    );
+  });
+  const sameLeague = candidates.find((tab) => {
+    const path = parseTradePath(new URL(tab.url!).pathname);
+    const tabLeague = path?.leagueIndex !== undefined ? path.parts[path.leagueIndex] : undefined;
+    return (
+      tabLeague !== undefined &&
+      decodeURIComponent(tabLeague).toLowerCase() === league.toLowerCase()
+    );
+  });
+  let tab = sameLeague ?? candidates[0];
+  if (tab?.id !== undefined) {
+    await chrome.tabs.update(tab.id, { active: true });
+    if (tab.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true });
+  } else {
+    const profile = tradeVersionProfiles[request.gameVersion];
+    const segment = profile.searchVersionSegment ? `${profile.searchVersionSegment}/` : '';
+    tab = await chrome.tabs.create({
+      url: `${getTradeRealm(request.realm).defaultOrigin}/${profile.routeRoot}/search/${segment}${encodeURIComponent(league)}`,
+    });
+  }
+  const tabId = tab?.id;
+  if (tabId === undefined) return false;
+  for (let attempt = 0; attempt < SIMILAR_HANDOFF_ATTEMPTS; attempt += 1) {
+    const opened = await messenger
+      .sendMessage('marketAnalytics:runSimilar', { item: request.item, league }, tabId)
+      .catch(() => false);
+    if (opened) return true;
+    await new Promise((resolve) => setTimeout(resolve, SIMILAR_HANDOFF_INTERVAL_MS));
+  }
+  return false;
 }
 
 export function registerMarketAnalyticsBackground(options: {
@@ -250,7 +321,7 @@ export function registerMarketAnalyticsBackground(options: {
   messenger.onMessage(
     'marketAnalytics:command',
     async ({ data, sender }): Promise<MarketAnalyticsCommandOutcome> => {
-      // 只接受擴充自己的頁面與官方市集分頁
+      // 只接受本擴充的頁面與 content script（官方市集分頁上的狀態列）
       const fromExtension = sender?.id === chrome.runtime.id;
       if (!fromExtension) return { ok: false, error: 'forbidden' };
       const command = parseMarketAnalyticsCommand(data);
@@ -262,12 +333,19 @@ export function registerMarketAnalyticsBackground(options: {
         });
         return { ok: true, value };
       } catch (error) {
-        return { ok: false, error: error instanceof Error ? error.message : String(error) };
+        // 細節只留在 Background console；回給頁面的是固定代碼，不帶可能含網址或標頭的原始訊息
+        console.error('[MarketAnalytics] Command failed:', command.type, error);
+        return { ok: false, error: 'command-failed' };
       }
     },
   );
 
-  messenger.onMessage('marketAnalytics:openPage', () => openMarketAnalyticsPage());
+  messenger.onMessage('marketAnalytics:openPage', ({ sender }) =>
+    sender?.id === chrome.runtime.id ? openMarketAnalyticsPage() : false,
+  );
+  messenger.onMessage('marketAnalytics:openSimilar', ({ data, sender }) =>
+    sender?.id === chrome.runtime.id ? handOffSimilarSearch(data, messenger) : false,
+  );
 
   chrome.alarms.create(MARKET_ANALYTICS_POLL_ALARM, {
     periodInMinutes: POLL_ALARM_PERIOD_MINUTES,
@@ -287,7 +365,9 @@ export function registerMarketAnalyticsBackground(options: {
     if (
       permissions.origins?.some((origin: string) => origin.startsWith('https://web.poecdn.com'))
     ) {
-      void coordinator.backfillValuations().catch(() => undefined);
+      void coordinator
+        .backfillValuations()
+        .catch((error: unknown) => console.error('[MarketAnalytics] Backfill failed:', error));
     }
   });
   return coordinator;

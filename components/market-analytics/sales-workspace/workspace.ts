@@ -72,7 +72,8 @@ export function createSalesAnalyticsWorkspace(
   const isLoading = shallowRef(false);
 
   const valuationMode = shallowRef<ValuationMode>('sale-time');
-  const rangePreset = shallowRef<DateRangePreset>('30d');
+  /** 'custom'：使用者自選起訖日期 */
+  const rangePreset = shallowRef<DateRangePreset | 'custom'>('30d');
   const range = shallowRef<DateRange>({});
   const granularity = shallowRef<TrendGranularity>('day');
   const selectedDay = shallowRef<string | null>(null);
@@ -180,7 +181,7 @@ export function createSalesAnalyticsWorkspace(
     rangePreset.value = preset;
     range.value = preset === 'all' ? {} : { from: host.now() - PRESET_DAYS[preset] * DAY_MS };
   };
-  applyPreset(rangePreset.value);
+  applyPreset('30d');
 
   const resetSelections = () => {
     selectedDay.value = null;
@@ -201,7 +202,11 @@ export function createSalesAnalyticsWorkspace(
     try {
       const [loaded, rates] = await Promise.all([
         host.listRecords(current),
-        host.fetchLiveRates(current).catch(() => undefined),
+        host.fetchLiveRates(current).catch((error: unknown) => {
+          // 沒有即時匯率仍可用售出時匯率顯示
+          console.warn('[MarketAnalytics] 無法取得目前匯率:', error);
+          return undefined;
+        }),
       ]);
       if (partition.value !== current) return;
       records.value = loaded;
@@ -280,6 +285,7 @@ export function createSalesAnalyticsWorkspace(
     },
 
     setCustomRange(next: DateRange) {
+      rangePreset.value = 'custom';
       range.value = next;
       selectedDay.value = null;
     },
@@ -346,13 +352,17 @@ export function createSalesAnalyticsWorkspace(
         }
         await host.copyText(text);
         host.toast(t('marketAnalytics.sales.pobCopied'), 'success');
-      } catch {
+      } catch (error) {
+        console.warn('[MarketAnalytics] 無法複製 PoB:', error);
         host.toast(t('marketAnalytics.sales.pobUnavailable'), 'error');
       }
     },
 
     async findSimilar(record: SaleRecord) {
-      const ok = await host.openSimilarSearch(record).catch(() => false);
+      const ok = await host.openSimilarSearch(record).catch((error: unknown) => {
+        console.warn('[MarketAnalytics] 無法開啟找相似:', error);
+        return false;
+      });
       if (!ok) host.toast(t('marketAnalytics.sales.similarFailed'), 'error');
     },
   };

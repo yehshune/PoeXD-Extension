@@ -2357,6 +2357,7 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.unidentified.notice': '這個聯盟有 {count} 筆紀錄擷取時無法辨識登入帳號。',
   'marketAnalytics.unidentified.mergeInto': '合併到 {account}',
   'marketAnalytics.unidentified.merged': '已合併 {count} 筆',
+  'marketAnalytics.unidentified.noTarget': '擷取到登入帳號後，就能把這些紀錄合併到該帳號。',
   'marketAnalytics.sync.now': '立即同步',
   'marketAnalytics.sync.syncing': '同步中…',
   'marketAnalytics.sync.lastSync': '上次同步 {time}',
@@ -2386,6 +2387,10 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.settings.deleteLeagueConfirm':
     '刪除 {league}（{realm} · {version}）的所有售出紀錄？此動作無法復原。',
   'marketAnalytics.settings.deleted': '已刪除 {count} 筆',
+  'marketAnalytics.settings.clearLedger': '清空全部帳本',
+  'marketAnalytics.settings.clearLedgerLabel': '全部資料',
+  'marketAnalytics.settings.clearLedgerConfirm':
+    '要刪除所有遊戲版本、伺服器與聯盟的售出紀錄嗎？此動作無法復原，建議先匯出備份。',
   'marketAnalytics.settings.historicalRates': '國際服歷史匯率',
   'marketAnalytics.settings.historicalRatesHint':
     '授權讀取 web.poecdn.com 後，超過 24 小時才擷取的國際服紀錄也會以售出當日的通貨交易所匯率換算。',
@@ -2396,6 +2401,8 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.range.30d': '30 天',
   'marketAnalytics.range.90d': '90 天',
   'marketAnalytics.range.all': '全部',
+  'marketAnalytics.range.from': '起',
+  'marketAnalytics.range.to': '迄',
   'marketAnalytics.valuation.saleTime': '售出時匯率',
   'marketAnalytics.valuation.live': '目前匯率',
   'marketAnalytics.valuation.hint': '未回填匯率的紀錄改用目前匯率',

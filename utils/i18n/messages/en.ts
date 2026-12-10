@@ -2500,6 +2500,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     '{count} sales in this league were captured while the logged-in account could not be read.',
   'marketAnalytics.unidentified.mergeInto': 'Merge into {account}',
   'marketAnalytics.unidentified.merged': 'Merged {count} sales',
+  'marketAnalytics.unidentified.noTarget':
+    'Once your logged-in account is captured, you can merge these sales into it.',
   'marketAnalytics.sync.now': 'Sync now',
   'marketAnalytics.sync.syncing': 'Syncing…',
   'marketAnalytics.sync.lastSync': 'Last synced {time}',
@@ -2531,6 +2533,10 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.settings.deleteLeagueConfirm':
     'Delete all sales for {league} ({realm} · {version})? This cannot be undone.',
   'marketAnalytics.settings.deleted': 'Deleted {count} sales',
+  'marketAnalytics.settings.clearLedger': 'Clear entire ledger',
+  'marketAnalytics.settings.clearLedgerLabel': 'All data',
+  'marketAnalytics.settings.clearLedgerConfirm':
+    'Delete sale records for every game version, realm and league? This cannot be undone; export a backup first.',
   'marketAnalytics.settings.historicalRates': 'International historical rates',
   'marketAnalytics.settings.historicalRatesHint':
     'Grant access to web.poecdn.com to value International sales captured more than 24 hours late at their sale-day Currency Exchange rate.',
@@ -2541,6 +2547,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.range.30d': '30 days',
   'marketAnalytics.range.90d': '90 days',
   'marketAnalytics.range.all': 'All',
+  'marketAnalytics.range.from': 'From',
+  'marketAnalytics.range.to': 'To',
   'marketAnalytics.valuation.saleTime': 'Sale-time rates',
   'marketAnalytics.valuation.live': 'Current rates',
   'marketAnalytics.valuation.hint': 'Sales without a sale-time rate use current rates',

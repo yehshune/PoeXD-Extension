@@ -168,12 +168,18 @@ const VALUATION_SOURCES: readonly SaleValuation['source'][] = [
 const positive = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0;
 
-export function parseLeagueKey(value: unknown): LeagueKey | undefined {
+/** 只驗遊戲版本與伺服器（不含聯盟） */
+export function parseGameRealm(value: unknown): Omit<LeagueKey, 'league'> | undefined {
   if (!isRecord(value)) return undefined;
   const gameVersion = GAME_VERSIONS.find((version) => version === value.gameVersion);
   const realm = REALM_IDS.find((id) => id === value.realm);
-  const league = normalizeLeague(value.league);
-  return gameVersion && realm && league ? { gameVersion, realm, league } : undefined;
+  return gameVersion && realm ? { gameVersion, realm } : undefined;
+}
+
+export function parseLeagueKey(value: unknown): LeagueKey | undefined {
+  const scope = parseGameRealm(value);
+  const league = isRecord(value) ? normalizeLeague(value.league) : undefined;
+  return scope && league ? { ...scope, league } : undefined;
 }
 
 export function parseSaleValuation(value: unknown): SaleValuation | undefined {

@@ -163,7 +163,8 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
     headers: RateLimitHeaders | undefined,
     status: number,
   ): Promise<AccountRateLimitState | undefined> => {
-    if (account === UNIDENTIFIED_ACCOUNT || !headers) return undefined;
+    // 未辨識帳號也照樣記錄：限速與 429 鎖定不能因為讀不到帳號而失效
+    if (!headers) return undefined;
     const state = readAccountRateLimit(headers, status, now());
     if (state) await store.putRateLimit(rateLimitAccountKey(realm, account), state);
     return state;
@@ -275,16 +276,14 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
     const key = groupKey(tab);
     if (inFlight.has(key)) return { ok: false, reason: 'busy' };
     const account = normalizeAccount(tab.account);
-    if (account !== UNIDENTIFIED_ACCOUNT) {
-      const decision = decideRateLimit(
-        await store.getRateLimit(rateLimitAccountKey(tab.realm, account)),
-        now(),
-        minRemaining,
-      );
-      if (!decision.allowed) {
-        const { allowed: _allowed, ...blocked } = decision;
-        return { ok: false, ...blocked };
-      }
+    const decision = decideRateLimit(
+      await store.getRateLimit(rateLimitAccountKey(tab.realm, account)),
+      now(),
+      minRemaining,
+    );
+    if (!decision.allowed) {
+      const { allowed: _allowed, ...blocked } = decision;
+      return { ok: false, ...blocked };
     }
     inFlight.add(key);
     try {
@@ -411,6 +410,16 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
       return deleted;
     },
 
+    /** 清空整個帳本：逐聯盟刪除，讓每個聯盟都廣播一次變動 */
+    async clearLedger(): Promise<number> {
+      let deleted = 0;
+      for (const league of uniqueLeagues(await store.listPartitions())) {
+        deleted += await store.deleteLeague(league);
+        emit({ type: 'deleted', league });
+      }
+      return deleted;
+    },
+
     getSettings: () => settings.get(),
     async setSettings(next: SalePollingSettings): Promise<SalePollingSettings> {
       const clean: SalePollingSettings = {
@@ -435,7 +444,7 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
 
 export type SaleLedgerCoordinator = ReturnType<typeof createSaleLedgerCoordinator>;
 
-function uniqueLeagues(records: readonly SaleRecord[]): LeagueKey[] {
+function uniqueLeagues(records: readonly LeagueKey[]): LeagueKey[] {
   const seen = new Map<string, LeagueKey>();
   for (const { gameVersion, realm, league } of records) {
     seen.set(`${gameVersion}|${realm}|${league}`, { gameVersion, realm, league });

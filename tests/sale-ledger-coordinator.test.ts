@@ -108,6 +108,17 @@ describe('SaleLedgerCoordinator ingestion', () => {
     const remaining = await coordinator.listPartitions();
     expect(remaining.map((summary) => summary.league)).toEqual(['Standard']);
   });
+
+  it('clears the whole ledger across leagues, realms and game versions', async () => {
+    const { coordinator } = setupLedger();
+    await coordinator.ingest({ ...partition, entries: [saleEntry('a')] });
+    await coordinator.ingest({ ...partition, league: 'Standard', entries: [saleEntry('b')] });
+    await coordinator.ingest({ ...partition, gameVersion: 'poe2', entries: [saleEntry('c')] });
+    await coordinator.ingest({ ...partition, realm: 'garena-tw', entries: [saleEntry('d')] });
+
+    expect(await coordinator.clearLedger()).toBe(4);
+    expect(await coordinator.listPartitions()).toEqual([]);
+  });
 });
 
 describe('SaleLedgerCoordinator polling', () => {
@@ -219,6 +230,23 @@ describe('SaleLedgerCoordinator polling', () => {
       ok: false,
       reason: 'locked',
     });
+    expect(relay.calls).toHaveLength(1);
+  });
+
+  it('keeps the 429 lockout when the logged-in account cannot be read', async () => {
+    const { coordinator, relay } = setupLedger({ tabs: [tradeTab({ account: null })] });
+    relay.responses.push(
+      historyResponse([], {
+        status: 429,
+        headers: { ...rateHeaders(15, 3600), retryAfter: '3600' },
+        account: null,
+      }),
+    );
+    await coordinator.syncNow({ gameVersion: 'poe1', realm: 'international' });
+
+    expect(
+      await coordinator.syncNow({ gameVersion: 'poe1', realm: 'international' }),
+    ).toMatchObject({ ok: false, reason: 'locked', retryAt: T0 + HOUR });
     expect(relay.calls).toHaveLength(1);
   });
 

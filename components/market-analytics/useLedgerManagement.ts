@@ -1,0 +1,236 @@
+import { computed, onScopeDispose, shallowRef, watch } from 'vue';
+import { t } from '@/utils/i18n';
+import { extensionMessaging } from '@/utils/extension-protocol';
+import { INTERNATIONAL_HISTORY_ORIGINS } from '@/utils/market-analytics/background-constants';
+import { callMarketAnalytics } from '@/utils/market-analytics/client';
+import {
+  isSameLeagueKey,
+  UNIDENTIFIED_ACCOUNT,
+  type SalePartition,
+} from '@/utils/market-analytics/sale-record';
+import type {
+  SaleLedgerStatus,
+  SalePollingSettings,
+} from '@/utils/market-analytics/sale-ledger-coordinator';
+import type { SalesAnalyticsHost } from './sales-workspace/host';
+import type { SalesAnalyticsWorkspace } from './sales-workspace/workspace';
+import { describeSyncOutcome } from './format';
+
+const CHANGE_DEBOUNCE_MS = 400;
+
+/** 狀態類讀取失敗不擋畫面：記錄後以 fallback 顯示「未知」 */
+function orFallback<T, F>(promise: Promise<T>, fallback: F, what: string): Promise<T | F> {
+  return promise.catch((error: unknown) => {
+    console.warn(`[MarketAnalytics] 無法讀取${what}:`, error);
+    return fallback;
+  });
+}
+
+/**
+ * 市集統計頁的帳本管理：同步狀態與立即同步、自動同步設定、未辨識帳號合併、
+ * 刪除聯盟、備份還原、國際服歷史匯率授權。Background 廣播變動時重新整理 Workspace。
+ */
+export function useLedgerManagement(workspace: SalesAnalyticsWorkspace, host: SalesAnalyticsHost) {
+  const status = shallowRef<SaleLedgerStatus | null>(null);
+  const settings = shallowRef<SalePollingSettings | null>(null);
+  const usageBytes = shallowRef<number | null>(null);
+  const hasHistoricalPermission = shallowRef(false);
+  const isSyncing = shallowRef(false);
+
+  const unidentified = computed(() => {
+    const current = workspace.partition.value;
+    if (!current) return null;
+    return (
+      workspace.partitions.value.find(
+        (entry) => entry.account === UNIDENTIFIED_ACCOUNT && isSameLeagueKey(entry, current),
+      ) ?? null
+    );
+  });
+
+  /** 未辨識紀錄可合併到同聯盟中已辨識的帳號 */
+  const mergeTargets = computed(() => {
+    const current = workspace.partition.value;
+    if (!current) return [];
+    return workspace.partitions.value
+      .filter((entry) => entry.account !== UNIDENTIFIED_ACCOUNT && isSameLeagueKey(entry, current))
+      .map((entry) => entry.account);
+  });
+
+  const refreshStatus = async () => {
+    const current = workspace.partition.value;
+    status.value = current
+      ? await orFallback(callMarketAnalytics('status', current), null, '同步狀態')
+      : null;
+  };
+
+  const refreshMeta = async () => {
+    const [nextSettings, usage, permission] = await Promise.all([
+      orFallback(callMarketAnalytics('getSettings'), null, '自動同步設定'),
+      orFallback(callMarketAnalytics('usage'), null, '儲存用量'),
+      orFallback(callMarketAnalytics('hasHistoricalPermission'), false, '歷史匯率權限'),
+    ]);
+    settings.value = nextSettings;
+    usageBytes.value = usage?.bytes ?? null;
+    hasHistoricalPermission.value = permission;
+  };
+
+  const refreshAll = async () => {
+    await workspace.refreshPartitions();
+    await Promise.all([refreshStatus(), refreshMeta()]);
+  };
+
+  watch(workspace.partition, () => void refreshStatus());
+
+  let debounce: ReturnType<typeof setTimeout> | undefined;
+  const stopChanges = extensionMessaging.onMessage('marketAnalytics:change', () => {
+    clearTimeout(debounce);
+    debounce = setTimeout(() => void refreshAll(), CHANGE_DEBOUNCE_MS);
+  });
+  onScopeDispose(() => {
+    clearTimeout(debounce);
+    stopChanges();
+  });
+
+  const run = async <T>(action: () => Promise<T>): Promise<T | undefined> => {
+    try {
+      return await action();
+    } catch (error) {
+      host.toast(
+        t('marketAnalytics.error', {
+          message: error instanceof Error ? error.message : String(error),
+        }),
+        'error',
+      );
+      return undefined;
+    }
+  };
+
+  return {
+    status,
+    settings,
+    usageBytes,
+    hasHistoricalPermission,
+    isSyncing,
+    unidentified,
+    mergeTargets,
+    refreshAll,
+
+    async syncNow() {
+      const current = workspace.partition.value;
+      if (!current || isSyncing.value) return;
+      isSyncing.value = true;
+      try {
+        const outcome = await run(() =>
+          callMarketAnalytics('syncNow', {
+            gameVersion: current.gameVersion,
+            realm: current.realm,
+            league: current.league,
+          }),
+        );
+        if (outcome) {
+          const { message, tone } = describeSyncOutcome(outcome);
+          host.toast(message, tone);
+        }
+        await refreshStatus();
+      } finally {
+        isSyncing.value = false;
+      }
+    },
+
+    async updateSettings(next: SalePollingSettings) {
+      const saved = await run(() => callMarketAnalytics('setSettings', next));
+      if (saved) settings.value = saved;
+    },
+
+    async mergeInto(account: string) {
+      const source = unidentified.value;
+      if (!source) return;
+      const moved = await run(() =>
+        callMarketAnalytics('mergeUnidentified', {
+          league: { gameVersion: source.gameVersion, realm: source.realm, league: source.league },
+          account,
+        }),
+      );
+      if (moved !== undefined) {
+        host.toast(t('marketAnalytics.unidentified.merged', { count: moved }), 'success');
+        await refreshAll();
+      }
+    },
+
+    async deleteLeague(partition: SalePartition) {
+      const deleted = await run(() =>
+        callMarketAnalytics('deleteLeague', {
+          gameVersion: partition.gameVersion,
+          realm: partition.realm,
+          league: partition.league,
+        }),
+      );
+      if (deleted !== undefined) {
+        host.toast(t('marketAnalytics.settings.deleted', { count: deleted }), 'success');
+        await refreshAll();
+      }
+    },
+
+    async clearLedger() {
+      const deleted = await run(() => callMarketAnalytics('clearLedger'));
+      if (deleted !== undefined) {
+        host.toast(t('marketAnalytics.settings.deleted', { count: deleted }), 'success');
+        await refreshAll();
+      }
+    },
+
+    async exportBackup() {
+      const backup = await run(() => callMarketAnalytics('exportBackup'));
+      if (!backup) return;
+      const stamp = new Date(host.now()).toISOString().slice(0, 10);
+      host.downloadText(
+        `poexd-market-analytics-${stamp}.json`,
+        JSON.stringify(backup),
+        'application/json',
+      );
+    },
+
+    async importBackup(file: File) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(await file.text());
+      } catch {
+        host.toast(t('marketAnalytics.settings.backupInvalid'), 'error');
+        return;
+      }
+      const outcome = await run(() => callMarketAnalytics('importBackup', { backup: parsed }));
+      if (!outcome) return;
+      if (!outcome.ok) {
+        host.toast(t('marketAnalytics.settings.backupInvalid'), 'error');
+        return;
+      }
+      host.toast(
+        t('marketAnalytics.settings.backupImported', {
+          inserted: outcome.inserted,
+          skipped: outcome.skipped,
+        }),
+        'success',
+      );
+      await refreshAll();
+    },
+
+    /** 必須在使用者點擊中呼叫（chrome.permissions.request 的限制） */
+    async grantHistoricalRates() {
+      const granted = await chrome.permissions
+        .request({ origins: [...INTERNATIONAL_HISTORY_ORIGINS] })
+        .catch((error: unknown) => {
+          console.warn('[MarketAnalytics] 無法要求歷史匯率權限:', error);
+          return false;
+        });
+      hasHistoricalPermission.value = granted;
+      if (!granted) return;
+      const count = await run(() => callMarketAnalytics('backfillValuations'));
+      if (count !== undefined) {
+        host.toast(t('marketAnalytics.settings.backfilled', { count }), 'success');
+        await workspace.reload();
+      }
+    },
+  };
+}
+
+export type LedgerManagement = ReturnType<typeof useLedgerManagement>;

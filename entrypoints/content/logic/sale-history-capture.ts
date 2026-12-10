@@ -7,8 +7,14 @@
  */
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { listenPoeEvent, parseTradeHistoryObserved } from '@/utils/event-contracts';
+import { findSimilar } from '@/utils/similar-search-entry';
 import { getTradeLeague, tradeVersionProfiles, type PoeVersion } from '@/utils/trade-context';
+import { resolveTradeRealmId } from '@/utils/trade-realms';
+import { callMarketAnalytics } from '@/utils/market-analytics/client';
+import { UNIDENTIFIED_ACCOUNT, type SalePartition } from '@/utils/market-analytics/sale-record';
+import { createSaleHistoryStrip, isTradeHistoryPath } from './sale-history-strip';
 import type {
+  MarketAnalyticsIngestRequest,
   MarketAnalyticsRelayRequest,
   MarketAnalyticsRelayResponse,
   MarketAnalyticsTabInfo,
@@ -35,25 +41,25 @@ export function readLoggedInAccount(doc: Document): string | null {
 
 export interface SaleHistoryCaptureDeps {
   readonly doc: Document;
-  readonly location: Pick<Location, 'origin' | 'pathname'>;
+  readonly location: Pick<Location, 'origin' | 'hostname' | 'pathname'>;
   readonly version: PoeVersion;
   readonly fetchClient: (url: string, init?: RequestInit) => Promise<Response>;
-  readonly sendIngest: (request: Parameters<typeof sendIngestDefault>[0]) => Promise<unknown>;
+  readonly sendIngest: (request: MarketAnalyticsIngestRequest) => Promise<unknown>;
   readonly listenHistory: (listener: (detail: string) => void) => () => void;
   readonly onDescribe: (handler: () => MarketAnalyticsTabInfo) => () => void;
   readonly onRelay: (
     handler: (request: MarketAnalyticsRelayRequest) => Promise<MarketAnalyticsRelayResponse>,
   ) => () => void;
+  /** 市集統計頁送來的找相似；找相似尚未裝好時回 false，Background 會重試 */
+  readonly onRunSimilar: (
+    handler: (request: { item: unknown; league: string }) => boolean,
+  ) => () => void;
+  readonly openSimilar: (item: unknown, league: string) => boolean;
+  /** 交易紀錄頁頂端的封存狀態列 */
+  readonly createStrip: () => { show: (partition: SalePartition) => unknown; destroy: () => void };
 }
 
-function sendIngestDefault(request: {
-  gameVersion: PoeVersion;
-  league: string;
-  account: string | null;
-  entries: unknown;
-  status: number;
-  headers: MarketAnalyticsRelayResponse['headers'];
-}) {
+function sendIngestDefault(request: MarketAnalyticsIngestRequest) {
   return extensionMessaging.sendMessage('marketAnalytics:ingest', request);
 }
 
@@ -74,24 +80,49 @@ export function installSaleHistoryCapture(
     onDescribe: (handler) => extensionMessaging.onMessage('marketAnalytics:describeTab', handler),
     onRelay: (handler) =>
       extensionMessaging.onMessage('marketAnalytics:relayHistory', ({ data }) => handler(data)),
+    onRunSimilar: (handler) =>
+      extensionMessaging.onMessage('marketAnalytics:runSimilar', ({ data }) => handler(data)),
+    openSimilar: (item, league) => findSimilar(item, document.body, partial.version, { league }),
+    createStrip: () =>
+      createSaleHistoryStrip({
+        doc: document,
+        pathname: () => window.location.pathname,
+        loadStatus: (partition) => callMarketAnalytics('status', partition),
+        syncNow: (target) => callMarketAnalytics('syncNow', target),
+        openPage: () => extensionMessaging.sendMessage('marketAnalytics:openPage', undefined),
+        onChange: (listener) => extensionMessaging.onMessage('marketAnalytics:change', listener),
+      }),
     ...partial,
   };
   /** history 頁網址沒有聯盟，記住這個分頁最後看到的 history 聯盟 */
   let lastHistoryLeague: string | undefined;
+  let strip: ReturnType<SaleHistoryCaptureDeps['createStrip']> | undefined;
+  const realm = resolveTradeRealmId(deps.location.hostname);
 
   const stopHistory = deps.listenHistory((detail) => {
     const payload = parseTradeHistoryObserved(detail);
     if (!payload || payload.gameVersion !== deps.version) return;
     lastHistoryLeague = payload.league;
     const ok = payload.status >= 200 && payload.status < 300;
+    const account = readLoggedInAccount(deps.doc);
     void deps
       .sendIngest({
         gameVersion: payload.gameVersion,
         league: payload.league,
-        account: readLoggedInAccount(deps.doc),
+        account,
         entries: ok ? payload.data : [],
         status: payload.status,
         headers: payload.headers,
+      })
+      .then(() => {
+        if (!realm || !isTradeHistoryPath(deps.location.pathname)) return;
+        strip ??= deps.createStrip();
+        return strip.show({
+          gameVersion: payload.gameVersion,
+          realm,
+          league: payload.league,
+          account: account ?? UNIDENTIFIED_ACCOUNT,
+        });
       })
       .catch((error: unknown) => console.warn('[MarketAnalytics] 無法送出售出紀錄:', error));
   });
@@ -131,8 +162,19 @@ export function installSaleHistoryCapture(
         },
         account,
       };
-    } catch {
+    } catch (error) {
+      // status 0 讓 Background 視為這次輪詢失敗，下個週期再試
+      console.warn('[MarketAnalytics] 無法讀取交易紀錄:', error);
       return { status: 0, payload: undefined, headers: emptyHeaders(), account };
+    }
+  });
+
+  const stopSimilar = deps.onRunSimilar(({ item, league }) => {
+    try {
+      return deps.openSimilar(item, league);
+    } catch (error) {
+      console.warn('[MarketAnalytics] 無法開啟找相似:', error);
+      return false;
     }
   });
 
@@ -140,6 +182,8 @@ export function installSaleHistoryCapture(
     stopHistory();
     stopDescribe();
     stopRelay();
+    stopSimilar();
+    strip?.destroy();
   };
 }
 

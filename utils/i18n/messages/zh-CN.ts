@@ -2360,6 +2360,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.unidentified.notice': '这个联盟有 {count} 笔记录抓取时无法识别登录账号。',
   'marketAnalytics.unidentified.mergeInto': '合并到 {account}',
   'marketAnalytics.unidentified.merged': '已合并 {count} 笔',
+  'marketAnalytics.unidentified.noTarget': '抓取到登录账号后，就能把这些记录合并到该账号。',
   'marketAnalytics.sync.now': '立即同步',
   'marketAnalytics.sync.syncing': '同步中…',
   'marketAnalytics.sync.lastSync': '上次同步 {time}',
@@ -2389,6 +2390,10 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.settings.deleteLeagueConfirm':
     '删除 {league}（{realm} · {version}）的所有售出记录？此操作无法撤销。',
   'marketAnalytics.settings.deleted': '已删除 {count} 笔',
+  'marketAnalytics.settings.clearLedger': '清空全部账本',
+  'marketAnalytics.settings.clearLedgerLabel': '全部数据',
+  'marketAnalytics.settings.clearLedgerConfirm':
+    '要删除所有游戏版本、服务器与赛季的售出记录吗？此操作无法撤销，建议先导出备份。',
   'marketAnalytics.settings.historicalRates': '国际服历史汇率',
   'marketAnalytics.settings.historicalRatesHint':
     '授权读取 web.poecdn.com 后，超过 24 小时才抓取的国际服记录也会以售出当日的通货交易所汇率换算。',
@@ -2399,6 +2404,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.range.30d': '30 天',
   'marketAnalytics.range.90d': '90 天',
   'marketAnalytics.range.all': '全部',
+  'marketAnalytics.range.from': '起',
+  'marketAnalytics.range.to': '止',
   'marketAnalytics.valuation.saleTime': '售出时汇率',
   'marketAnalytics.valuation.live': '当前汇率',
   'marketAnalytics.valuation.hint': '未回填汇率的记录改用当前汇率',
