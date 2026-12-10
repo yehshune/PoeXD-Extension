@@ -345,6 +345,24 @@ const rowLabelClass = 'text-[length:var(--pxd-font-secondary)] font-medium text-
       </div>
     </div>
 
+    <div
+      v-else-if="kind === 'filter-shortcuts'"
+      class="flex items-center justify-between gap-[var(--pxd-space-md)]"
+    >
+      <label
+        for="page-guide-filter-shortcuts"
+        :class="[rowLabelClass, 'cursor-pointer select-none']"
+      >
+        {{ t('settings.filterShortcuts.label') }}
+      </label>
+      <Switch
+        id="page-guide-filter-shortcuts"
+        :model-value="setup.enableFilterShortcuts"
+        data-setup-action="filter-shortcuts"
+        @update:model-value="(value: boolean) => void guide.setEnableFilterShortcuts(value)"
+      />
+    </div>
+
     <Button
       v-else-if="kind === 'demo-replay'"
       type="button"

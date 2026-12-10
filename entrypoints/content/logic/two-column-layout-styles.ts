@@ -345,10 +345,9 @@ export function buildTwoColumnLayoutCss(): string {
       box-sizing: border-box !important;
     }
 
-    /* 單欄堆疊時維持官網預設順序（屬性過濾在上、詞綴篩選在下），加細分隔線區隔兩區 */
+    /* 單欄堆疊時維持官網預設順序（屬性過濾在上、詞綴篩選在下），僅以間距區隔兩區 */
     ${ACTIVE_SCOPE} #trade > .top .search-advanced-pane + .search-advanced-pane {
       padding-top: 8px !important;
-      border-top: 1px solid oklch(0.24 0.008 250) !important;
     }
 
     /* 以物易物（/exchange）單欄堆疊時，攤平兩側 pane 並將「賣家篩選（.filter-group.blue）」置底，排成：想要 → 持有 → 賣家篩選 */
@@ -382,7 +381,6 @@ export function buildTwoColumnLayoutCss(): string {
     }
     ${WIDE_FILTERS_SCOPE} #trade > .top .search-advanced-pane + .search-advanced-pane {
       padding-top: 0 !important;
-      border-top: none !important;
     }
     ${WIDE_FILTERS_SCOPE} #trade > .top .search-advanced-items.exchange > .search-advanced-pane {
       display: flex !important;

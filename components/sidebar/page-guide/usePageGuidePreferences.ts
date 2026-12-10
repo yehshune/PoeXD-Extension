@@ -151,6 +151,9 @@ export function usePageGuidePreferences(options: UsePageGuidePreferencesOptions)
   const setEnablePureBackground = (value: boolean) =>
     updatePreference({ enablePureBackground: value }, '隱藏官方網頁背景');
 
+  const setEnableFilterShortcuts = (value: boolean) =>
+    updatePreference({ enableFilterShortcuts: value }, '快捷篩選列');
+
   const setResultFeature = (key: ResultFeatureKey, value: boolean) =>
     updatePreference({ [key]: value }, '結果列功能');
 
@@ -185,6 +188,7 @@ export function usePageGuidePreferences(options: UsePageGuidePreferencesOptions)
     setEnableTwoColumnLayout,
     setEnableAutoHideOfficialHeader,
     setEnablePureBackground,
+    setEnableFilterShortcuts,
     setResultFeature,
     setResultModHighlightStyle,
     setResultModHighlightColor,

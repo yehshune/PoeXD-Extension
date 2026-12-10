@@ -186,13 +186,10 @@ export function createPageGuideSession(
 
     // ---- Step visibility & state machine ----
     const isConditionMet = (condition: PageGuideStepCondition): boolean => {
-      if (condition === 'filter-shortcuts-enabled') {
+      if (condition === 'trade-search-form') {
         // 快捷篩選列只出現在一般搜尋頁（以物易物等頁面不顯示），其他頁面跳過這一步
         const { pageUrl } = bridge.getEnvironment();
-        return (
-          prefs.setup.enableFilterShortcuts &&
-          (pageUrl === undefined || isTradeSearchFormUrl(pageUrl))
-        );
+        return pageUrl === undefined || isTradeSearchFormUrl(pageUrl);
       }
       if (condition !== 'market-translation-offer') return false;
       const env = bridge.getEnvironment();
@@ -476,6 +473,7 @@ export function createPageGuideSession(
       setEnableTwoColumnLayout: prefs.setEnableTwoColumnLayout,
       setEnableAutoHideOfficialHeader: prefs.setEnableAutoHideOfficialHeader,
       setEnablePureBackground: prefs.setEnablePureBackground,
+      setEnableFilterShortcuts: prefs.setEnableFilterShortcuts,
       setResultFeature: prefs.setResultFeature,
       setResultModHighlightStyle: prefs.setResultModHighlightStyle,
       setResultModHighlightColor: prefs.setResultModHighlightColor,

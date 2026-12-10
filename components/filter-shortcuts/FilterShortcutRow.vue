@@ -318,8 +318,8 @@ onUnmounted(() => {
 }
 
 .pxd-fs-funnel-icon {
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
   flex: 0 0 auto;
 }
 
@@ -346,7 +346,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 40px;
+  height: 44px;
   padding: 0 8px;
   margin: 0;
   border: 1px solid oklch(0.88 0.012 80 / 0.14);
@@ -368,7 +368,7 @@ onUnmounted(() => {
 }
 
 .pxd-fs-key-compact {
-  width: 40px;
+  width: 44px;
   padding: 0;
 }
 
@@ -422,8 +422,8 @@ onUnmounted(() => {
 }
 
 .pxd-fs-icon {
-  width: 28px;
-  height: 28px;
+  width: 34px;
+  height: 34px;
   object-fit: contain;
   flex: 0 0 auto;
   display: block;
@@ -491,8 +491,8 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   margin: 0;
   border: 1px solid oklch(0.88 0.012 80 / 0.14);
@@ -525,7 +525,7 @@ onUnmounted(() => {
 }
 
 .pxd-fs-tool-icon {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
 }
 </style>

@@ -509,6 +509,7 @@ export function usePageGuideOverlayGeometry(options: UsePageGuideOverlayGeometry
       () => guide.setup.fontSizeScale,
       () => guide.setup.compactDensity,
       () => guide.setup.enableTwoColumnLayout,
+      () => guide.setup.enableFilterShortcuts,
       () => guide.setup.displayLocale,
       () => guide.setup.demoPlaying,
       () => bubble.value,

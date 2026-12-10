@@ -6,6 +6,7 @@
  *   Reka `ConfigProvider` 傳送所有 Popover／Select，完整繼承 PoeXD Theme × Scale × Density。
  * - 僅於一般 Trade 搜尋頁（`isTradeSearchFormUrl`）、非 LiveSearch Primary Page、且
  *   `enableFilterShortcuts` 總開關開啟時顯示於 `#trade .search-panel > .controls` 正上方。
+ * - 單欄模式下官方「隱藏篩選」（`.search-advanced-hidden`）時一併隱藏。
  */
 import { createApp, defineComponent, h, shallowRef, type App, type VNode } from 'vue';
 import { ConfigProvider } from 'reka-ui';
@@ -46,6 +47,9 @@ export const FILTER_SHORTCUT_STICKY_ATTR = 'data-poexd-sticky';
 const SEARCH_CONTROLS_SELECTOR = '#trade .search-panel > .controls';
 const SEARCH_NAME_BAR_SELECTOR = '#trade .search-panel > .search-bar:not(.search-advanced)';
 const SEARCH_PANEL_SELECTOR = '#trade .search-panel';
+/** 官方「隱藏篩選」後的進階篩選區（官網只加上此 class 並把高度設為 0） */
+const SEARCH_ADVANCED_SELECTOR = '#trade .search-panel > .search-advanced';
+const SEARCH_ADVANCED_HIDDEN_CLASS = 'search-advanced-hidden';
 /** 官方表單連續輸入時合併重讀表單的等待時間 */
 const FORM_INPUT_DEBOUNCE_MS = 80;
 const FORM_INPUT_EVENTS = ['change', 'input', 'click'] as const;
@@ -183,6 +187,8 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
   let mountPending = false;
   let dialogMountPending = false;
   let observer: MutationObserver | null = null;
+  let advancedClassObserver: MutationObserver | null = null;
+  let observedAdvancedEl: Element | null = null;
   let layoutObserver: MutationObserver | null = null;
 
   const openPopoverKey = shallowRef<string | null>(null);
@@ -208,6 +214,16 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
   let latestAppearance: Readonly<Preferences> = initialPrefs;
 
   const isTwoColumnActive = () => doc.documentElement?.getAttribute(TWO_COLUMN_ATTR) === 'active';
+
+  /** 單欄時跟隨官方「隱藏篩選」一併隱藏；雙欄會強制展開篩選區，故不受影響 */
+  const isOfficialFiltersHidden = () =>
+    !isTwoColumnActive() &&
+    Boolean(
+      doc.querySelector(SEARCH_ADVANCED_SELECTOR)?.classList.contains(SEARCH_ADVANCED_HIDDEN_CLASS),
+    );
+
+  const isBarVisible = () =>
+    enabled.value && isTradeSearchFormUrl(getHref()) && !isOfficialFiltersHidden();
 
   /**
    * 單一顯示原則：只有當「橫條在上方」或「雙欄實際生效」時（點擊只看已填不會造成按鈕向上飛出游標），
@@ -293,7 +309,7 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
   };
 
   const anchorHost = () => {
-    const visible = enabled.value && isTradeSearchFormUrl(getHref());
+    const visible = isBarVisible();
     syncActiveFiltersPlacement(Boolean(mounted && visible));
     if (!mounted) return;
     mounted.host.hidden = !visible;
@@ -389,8 +405,23 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
     }
   };
 
+  const observeAdvancedClass = () => {
+    if (!advancedClassObserver) return;
+    const nextAdvancedEl = doc.querySelector(SEARCH_ADVANCED_SELECTOR);
+    if (nextAdvancedEl === observedAdvancedEl) return;
+    advancedClassObserver.disconnect();
+    observedAdvancedEl = nextAdvancedEl;
+    if (observedAdvancedEl) {
+      advancedClassObserver.observe(observedAdvancedEl, {
+        attributes: true,
+        attributeFilter: ['class'],
+      });
+    }
+  };
+
   const sync = () => {
     if (disposed) return;
+    observeAdvancedClass();
     if (!mounted) {
       syncActiveFiltersPlacement(false);
       void ensureMounted();
@@ -424,13 +455,12 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
     observer = new MutationObserver(() => sync());
     const root = doc.getElementById('trade') ?? doc.body ?? doc.documentElement;
     if (root) observer.observe(root, { childList: true, subtree: true });
+    // 只針對 `.search-advanced` 本身監聽 class，避免 `#trade` 內搜尋結果列的 class 變動觸發回呼
+    advancedClassObserver = new MutationObserver(() => sync());
+    observeAdvancedClass();
     if (!doc.documentElement) return;
-    layoutObserver = new MutationObserver(() => {
-      if (disposed) return;
-      syncActiveFiltersPlacement(
-        Boolean(mounted && enabled.value && isTradeSearchFormUrl(getHref())),
-      );
-    });
+    // 雙欄開關切換會改變「隱藏篩選」是否生效與「只看已填」的擺放位置
+    layoutObserver = new MutationObserver(() => sync());
     layoutObserver.observe(doc.documentElement, {
       attributes: true,
       attributeFilter: [TWO_COLUMN_ATTR],
@@ -452,6 +482,9 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
       activeFiltersBar?.setInlineToggleHidden(false);
       observer?.disconnect();
       observer = null;
+      advancedClassObserver?.disconnect();
+      advancedClassObserver = null;
+      observedAdvancedEl = null;
       layoutObserver?.disconnect();
       layoutObserver = null;
       openPopoverKey.value = null;

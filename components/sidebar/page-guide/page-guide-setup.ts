@@ -67,7 +67,7 @@ export interface PageGuideSetupState {
   readonly enableTwoColumnLayout: boolean;
   readonly enableAutoHideOfficialHeader: boolean;
   readonly enablePureBackground: boolean;
-  /** 快捷篩選列是否開啟；關閉時導覽跳過快捷篩選步驟 */
+  /** 快捷篩選列是否開啟；導覽的快捷篩選步驟可直接切換 */
   readonly enableFilterShortcuts: boolean;
   readonly resultFeatures: ResultFeatureFlags;
   readonly resultModHighlightStyle: ResultModHighlightStyle;

@@ -11,6 +11,7 @@ export type PageGuideSetupKind =
   | 'appearance'
   | 'page-layout'
   | 'demo-replay'
+  | 'filter-shortcuts'
   | 'result-features';
 
 /**
@@ -22,9 +23,9 @@ export type PageGuideStepDemo = 'affix-selector' | 'tier-menu';
 
 /**
  * 只在特定條件下出現的步驟（見 usePageGuide 的 isConditionMet）：
- * market-translation-offer 是該建議開啟市集漢化時；filter-shortcuts-enabled 是快捷篩選列開啟時。
+ * market-translation-offer 是該建議開啟市集漢化時；trade-search-form 是一般搜尋頁（快捷篩選列只出現在這裡）。
  */
-export type PageGuideStepCondition = 'market-translation-offer' | 'filter-shortcuts-enabled';
+export type PageGuideStepCondition = 'market-translation-offer' | 'trade-search-form';
 
 /** 結果步驟要顯示示意結果列（PageGuideOfficialResult），值為說明框要列出的功能開關組 */
 export type PageGuideDemoFocus = 'actions' | 'mods' | 'price';
@@ -126,7 +127,9 @@ export const PAGE_GUIDE_TOUR_STEPS: readonly PageGuideTourStep[] = Object.freeze
     targetId: 'filter-shortcut-bar',
     titleKey: 'pageGuide.tour.filterShortcuts.title',
     bodyKey: 'pageGuide.tour.filterShortcuts.body',
-    when: 'filter-shortcuts-enabled',
+    // 關閉時仍顯示此步，讓使用者直接在說明框開啟快捷篩選列
+    setup: 'filter-shortcuts',
+    when: 'trade-search-form',
   },
   {
     id: 'result-actions',

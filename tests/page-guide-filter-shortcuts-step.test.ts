@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
+import { createApp, h, nextTick } from 'vue';
+import PageGuideSetupControls from '@/components/sidebar/page-guide/PageGuideSetupControls.vue';
 import {
   createPageGuideSession,
   type PageGuideHost,
@@ -52,8 +53,9 @@ const steps: PageGuideTourStep[] = [
 ];
 
 describe('filter shortcuts tour step', () => {
-  it('points at the filter shortcut bar host and follows the tier step', () => {
+  it('points at the filter shortcut bar host, includes its toggle setup, and follows the tier step', () => {
     expect(filterShortcutsStep.targetId).toBe('filter-shortcut-bar');
+    expect(filterShortcutsStep.setup).toBe('filter-shortcuts');
     expect(getPageGuideTarget('filter-shortcut-bar').selectors).toEqual([
       'poexd-filter-shortcut-bar',
     ]);
@@ -61,28 +63,59 @@ describe('filter shortcuts tour step', () => {
     expect(ids.indexOf('filter-shortcuts')).toBe(ids.indexOf('tier') + 1);
   });
 
-  it('is shown while the bar is enabled and skipped once it is turned off', async () => {
-    const preferences = await createTestPreferences();
+  it('stays in the tour when the bar is disabled so the user can turn it on from the step', async () => {
+    const preferences = await createTestPreferences({ enableFilterShortcuts: false });
     const guide = createPageGuideSession(createFakeHost(preferences), { steps });
 
     await guide.startTour();
     expect(guide.stepCount.value).toBe(2);
 
-    await preferences.update({ enableFilterShortcuts: false });
+    await guide.setEnableFilterShortcuts(true);
     await nextTick();
-    expect(guide.stepCount.value).toBe(1);
+    expect(guide.setup.enableFilterShortcuts).toBe(true);
+    expect(preferences.read().enableFilterShortcuts).toBe(true);
+    expect(guide.stepCount.value).toBe(2);
 
     guide.dispose();
   });
 
-  it('is skipped from the start when the bar is disabled', async () => {
+  it('toggles enableFilterShortcuts via PageGuideSetupControls', async () => {
     const preferences = await createTestPreferences({ enableFilterShortcuts: false });
     const guide = createPageGuideSession(createFakeHost(preferences), { steps });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp({
+      render: () => h(PageGuideSetupControls, { kind: 'filter-shortcuts', guide }),
+    });
+    app.mount(container);
 
-    await guide.startTour();
-    expect(guide.stepCount.value).toBe(1);
+    const flush = async () => {
+      await nextTick();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await nextTick();
+    };
 
-    guide.dispose();
+    try {
+      await flush();
+      const toggle = container.querySelector<HTMLElement>('[data-setup-action="filter-shortcuts"]');
+      expect(toggle?.getAttribute('aria-checked')).toBe('false');
+
+      toggle?.click();
+      await flush();
+      expect(guide.setup.enableFilterShortcuts).toBe(true);
+      expect(preferences.read().enableFilterShortcuts).toBe(true);
+      expect(toggle?.getAttribute('aria-checked')).toBe('true');
+
+      toggle?.click();
+      await flush();
+      expect(guide.setup.enableFilterShortcuts).toBe(false);
+      expect(preferences.read().enableFilterShortcuts).toBe(false);
+      expect(toggle?.getAttribute('aria-checked')).toBe('false');
+    } finally {
+      app.unmount();
+      container.remove();
+      guide.dispose();
+    }
   });
 
   it('is skipped on pages without the bar, such as bulk exchange', async () => {
