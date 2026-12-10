@@ -1,5 +1,6 @@
 import { defineExtensionMessaging } from '@webext-core/messaging';
 import type { PoeVersion } from './trade-context';
+import type { TradeLeague } from './trade-leagues';
 import { withTimeout } from './promise-timeout';
 import type {
   BookmarkChange,
@@ -47,6 +48,7 @@ import type {
   MarketAnalyticsCommandOutcome,
   MarketAnalyticsCommandWire,
   MarketAnalyticsIngestRequest,
+  MarketAnalyticsLeaguesRequest,
   MarketAnalyticsRelayRequest,
   MarketAnalyticsRelayResponse,
   MarketAnalyticsTabInfo,
@@ -111,6 +113,8 @@ export interface ExtensionProtocolMap {
   'marketAnalytics:relayHistory': (
     request: MarketAnalyticsRelayRequest,
   ) => MarketAnalyticsRelayResponse;
+  /** Background → 市集分頁：代送同源官方聯盟清單請求（失敗時回傳空陣列） */
+  'marketAnalytics:relayLeagues': (request: MarketAnalyticsLeaguesRequest) => TradeLeague[];
   /** 市集統計頁、Popup 與 history 狀態列讀寫帳本 */
   'marketAnalytics:command': (command: MarketAnalyticsCommandWire) => MarketAnalyticsCommandOutcome;
   /** 帳本變動廣播（市集分頁與擴充頁） */

@@ -13,6 +13,7 @@ import type {
   SaleLedgerStatus,
   SalePollingSettings,
   SaleSyncOutcome,
+  SaleSyncSource,
   SaleSyncTarget,
 } from './sale-ledger-coordinator';
 import { SALE_POLLING_INTERVALS } from './sale-ledger-coordinator';
@@ -34,6 +35,10 @@ export interface MarketAnalyticsTabInfo {
 export interface MarketAnalyticsRelayRequest {
   readonly gameVersion: PoeVersion;
   readonly league: string;
+}
+
+export interface MarketAnalyticsLeaguesRequest {
+  readonly gameVersion: PoeVersion;
 }
 
 export interface MarketAnalyticsRelayResponse {
@@ -59,6 +64,7 @@ export interface MarketAnalyticsIngestRequest {
 
 export interface MarketAnalyticsCommandMap {
   syncNow: { request: SaleSyncTarget; result: SaleSyncOutcome };
+  listSyncSources: { request: undefined; result: SaleSyncSource[] };
   status: { request: SalePartition; result: SaleLedgerStatus };
   listPartitions: { request: undefined; result: SalePartitionSummary[] };
   listRecords: { request: SalePartition; result: SaleRecord[] };
@@ -122,6 +128,7 @@ function parsePollingSettings(value: unknown): SalePollingSettings | undefined {
 
 const NO_REQUEST = [
   'listPartitions',
+  'listSyncSources',
   'getSettings',
   'exportBackup',
   'backfillValuations',

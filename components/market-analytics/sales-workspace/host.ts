@@ -1,5 +1,6 @@
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { SalePartitionSummary } from '@/utils/market-analytics/ledger-store';
+import type { SaleSyncSource } from '@/utils/market-analytics/sale-ledger-coordinator';
 import type { LeagueKey, SalePartition, SaleRecord } from '@/utils/market-analytics/sale-record';
 import type { SaleTextLocalizer } from '@/utils/market-analytics/sale-text-localizer';
 import type { ModLineParser } from './mod-comparison';
@@ -12,6 +13,8 @@ export type SalesToastTone = 'default' | 'success' | 'error';
  */
 export interface SalesAnalyticsHost {
   listPartitions(): Promise<SalePartitionSummary[]>;
+  /** 開著的官方市集分頁（版本、伺服器、帳號）與它們的官方聯盟清單 */
+  listSyncSources(): Promise<SaleSyncSource[]>;
   listRecords(partition: SalePartition): Promise<SaleRecord[]>;
   /** 目前匯率（「目前匯率」模式與未回填紀錄的退回值）；沒有來源時回傳 undefined */
   fetchLiveRates(key: LeagueKey): Promise<CurrencyRateSnapshot | undefined>;

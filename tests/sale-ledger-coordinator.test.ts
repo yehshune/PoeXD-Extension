@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { UNIDENTIFIED_ACCOUNT } from '@/utils/market-analytics';
+import { SALE_LEAGUE_CACHE_MS, UNIDENTIFIED_ACCOUNT } from '@/utils/market-analytics';
+import {
+  createChromeSaleLeagueCacheStore,
+  createChromeSalePollScheduleStore,
+} from '@/utils/market-analytics/background';
 import {
   HOUR,
   T0,
@@ -274,6 +278,191 @@ describe('SaleLedgerCoordinator polling', () => {
     expect(await coordinator.syncNow({ gameVersion: 'poe1', realm: 'international' })).toEqual({
       ok: false,
       reason: 'no-tab',
+    });
+  });
+
+  it('does not poll early when a Trade tab switches leagues inside the polling interval', async () => {
+    const { coordinator, relay, clock } = setupLedger({
+      tabs: [tradeTab({ tabId: 1, league: 'Keepers' })],
+    });
+    relay.responses.push(historyResponse([saleEntry('a')]), historyResponse([saleEntry('b')]));
+
+    await coordinator.tick();
+    expect(relay.calls).toEqual([{ tabId: 1, league: 'Keepers' }]);
+
+    // 分頁切換到另一個從未同步過的聯盟，未滿設定間隔前不應立刻打 history
+    relay.tabs[0] = tradeTab({ tabId: 1, league: 'Standard' });
+    clock.now += 10 * 60_000;
+    await coordinator.tick();
+    expect(relay.calls).toHaveLength(1);
+
+    clock.now += 20 * 60_000;
+    await coordinator.tick();
+    expect(relay.calls).toEqual([
+      { tabId: 1, league: 'Keepers' },
+      { tabId: 1, league: 'Standard' },
+    ]);
+  });
+
+  it('treats passive history captures (including league switches) as poll cooldown', async () => {
+    const { coordinator, relay, clock } = setupLedger({
+      tabs: [tradeTab({ tabId: 1, league: 'Standard' })],
+    });
+    relay.responses.push(historyResponse([]));
+
+    // 使用者在官網 history 頁切換聯盟觸發被動擷取
+    await coordinator.ingest({
+      ...partition,
+      league: 'Standard',
+      entries: [],
+      headers: rateHeaders(1),
+    });
+
+    clock.now += 15 * 60_000;
+    await coordinator.tick();
+    expect(relay.calls).toHaveLength(0);
+
+    clock.now += 15 * 60_000;
+    await coordinator.tick();
+    expect(relay.calls).toEqual([{ tabId: 1, league: 'Standard' }]);
+  });
+});
+
+describe('SaleLedgerCoordinator sync sources and league cache', () => {
+  it('picks a logged-in tab per version/realm and caches official leagues across calls', async () => {
+    const { coordinator, relay, clock } = setupLedger({
+      tabs: [
+        tradeTab({ tabId: 1, gameVersion: 'poe1', account: null }),
+        tradeTab({ tabId: 2, gameVersion: 'poe1', account: 'Exile#1234' }),
+        tradeTab({ tabId: 3, gameVersion: 'poe2', league: 'Dawn', account: 'Exile#2' }),
+      ],
+      leagues: {
+        'poe1|international': [
+          { id: 'Keepers', text: 'Keepers' },
+          { id: 'Standard', text: 'Standard' },
+        ],
+        'poe2|international': [{ id: 'Dawn', text: 'Dawn of the Hunt' }],
+      },
+    });
+
+    const first = await coordinator.listSyncSources();
+    expect(first).toEqual([
+      {
+        gameVersion: 'poe1',
+        realm: 'international',
+        account: 'Exile#1234',
+        leagues: [
+          { id: 'Keepers', text: 'Keepers' },
+          { id: 'Standard', text: 'Standard' },
+        ],
+      },
+      {
+        gameVersion: 'poe2',
+        realm: 'international',
+        account: 'Exile#2',
+        leagues: [{ id: 'Dawn', text: 'Dawn of the Hunt' }],
+      },
+    ]);
+    expect(relay.leagueCalls.map((call) => call.tabId)).toEqual([2, 3]);
+
+    // 快取時間內再次查詢不會重打聯盟 API
+    clock.now += SALE_LEAGUE_CACHE_MS - 1000;
+    await coordinator.listSyncSources();
+    expect(relay.leagueCalls).toHaveLength(2);
+
+    // 超過快取時間後才重新抓取
+    clock.now += 1000;
+    await coordinator.listSyncSources();
+    expect(relay.leagueCalls).toHaveLength(4);
+  });
+
+  it('falls back to expired cache or sibling tab leagues when fetching official leagues fails', async () => {
+    let fail = false;
+    const { coordinator, relay, clock } = setupLedger({
+      tabs: [tradeTab({ tabId: 1, league: undefined }), tradeTab({ tabId: 2, league: 'Keepers' })],
+      fetchLeagues: async () => {
+        if (fail) throw new Error('network down');
+        return [
+          { id: 'Keepers', text: 'Keepers' },
+          { id: 'Standard', text: 'Standard' },
+        ];
+      },
+    });
+
+    // 優先選帶 league 的已登入分頁，快取過期後若抓取失敗仍保留先前抓到的官方清單
+    const initial = await coordinator.listSyncSources();
+    expect(initial[0]?.leagues).toEqual([
+      { id: 'Keepers', text: 'Keepers' },
+      { id: 'Standard', text: 'Standard' },
+    ]);
+    expect(relay.leagueCalls.map((call) => call.tabId)).toEqual([2]);
+
+    fail = true;
+    clock.now += SALE_LEAGUE_CACHE_MS + 1;
+    const stale = await coordinator.listSyncSources();
+    expect(stale[0]?.leagues).toEqual([
+      { id: 'Keepers', text: 'Keepers' },
+      { id: 'Standard', text: 'Standard' },
+    ]);
+    expect(relay.leagueCalls).toHaveLength(2);
+  });
+
+  it('collects leagues from sibling tabs when no league cache exists and fetch fails', async () => {
+    const { coordinator } = setupLedger({
+      tabs: [
+        tradeTab({ tabId: 1, league: undefined }),
+        tradeTab({ tabId: 2, league: 'Keepers' }),
+        tradeTab({ tabId: 3, league: 'Standard' }),
+      ],
+      fetchLeagues: async () => {
+        throw new Error('network down');
+      },
+    });
+
+    const fallback = await coordinator.listSyncSources();
+    expect(fallback[0]?.leagues).toEqual([
+      { id: 'Keepers', text: 'Keepers' },
+      { id: 'Standard', text: 'Standard' },
+    ]);
+  });
+
+  it('persists poll schedule and league cache without concurrent write loss', async () => {
+    let data: Record<string, unknown> = {};
+    const area = {
+      get: async (keys: string[]) => {
+        await Promise.resolve();
+        return Object.fromEntries(keys.map((key) => [key, data[key]]));
+      },
+      set: async (items: Record<string, unknown>) => {
+        await Promise.resolve();
+        data = { ...data, ...items };
+      },
+    };
+    const schedule = createChromeSalePollScheduleStore(area);
+    const cache = createChromeSaleLeagueCacheStore(area);
+
+    await Promise.all([
+      schedule.set('poe1|international', 1000),
+      schedule.set('poe2|international', 2000),
+      cache.set('poe1|international', {
+        at: 1000,
+        leagues: [{ id: 'Keepers', text: 'Keepers' }],
+      }),
+      cache.set('poe2|international', {
+        at: 2000,
+        leagues: [{ id: 'Dawn', text: 'Dawn' }],
+      }),
+    ]);
+
+    expect(await schedule.get('poe1|international')).toBe(1000);
+    expect(await schedule.get('poe2|international')).toBe(2000);
+    expect(await cache.get('poe1|international')).toEqual({
+      at: 1000,
+      leagues: [{ id: 'Keepers', text: 'Keepers' }],
+    });
+    expect(await cache.get('poe2|international')).toEqual({
+      at: 2000,
+      leagues: [{ id: 'Dawn', text: 'Dawn' }],
     });
   });
 });

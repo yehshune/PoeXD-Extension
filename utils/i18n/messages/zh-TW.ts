@@ -2353,13 +2353,21 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.privacyNote': '所有資料只存在這台電腦，不會上傳。',
   'marketAnalytics.loading': '載入中…',
   'marketAnalytics.error': '無法讀取帳本：{message}',
-  'marketAnalytics.partition.label': '帳本',
-  'marketAnalytics.partition.option': '{league} · {realm} · {version} · {account}',
   'marketAnalytics.partition.empty':
     '尚無售出紀錄。開啟官方「交易紀錄」頁面，或保持已登入的官方市集分頁開著，PoeXD 會自動封存你的售出。',
   'marketAnalytics.partition.unidentified': '未辨識帳號',
   'marketAnalytics.version.poe1': 'PoE 1',
   'marketAnalytics.version.poe2': 'PoE 2',
+  'marketAnalytics.source.label': '遊戲版本',
+  'marketAnalytics.source.option': '{version} · {realm}',
+  'marketAnalytics.league.label': '聯盟',
+  'marketAnalytics.league.viewOnly': '僅檢視',
+  'marketAnalytics.league.empty': '找不到可用的聯盟，請確認官方市集分頁可正常存取聯盟清單後重試。',
+  'marketAnalytics.account.label': '帳號',
+  'marketAnalytics.partition.noRecords':
+    '這個聯盟還沒有售出紀錄。按「立即同步」從官方交易紀錄取得。',
+  'marketAnalytics.sync.viewOnly':
+    '這個聯盟沒有開著的官方市集分頁，或已不在官方聯盟清單中，只能檢視。',
   'marketAnalytics.unidentified.notice': '這個聯盟有 {count} 筆紀錄擷取時無法辨識登入帳號。',
   'marketAnalytics.unidentified.mergeInto': '合併到 {account}',
   'marketAnalytics.unidentified.merged': '已合併 {count} 筆',

@@ -1,8 +1,10 @@
-import { computed, shallowRef } from 'vue';
+import { computed, shallowReadonly, shallowRef } from 'vue';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { SalePartitionSummary } from '@/utils/market-analytics/ledger-store';
+import type { SaleSyncSource } from '@/utils/market-analytics/sale-ledger-coordinator';
 import {
   partitionKeyString,
+  UNIDENTIFIED_ACCOUNT,
   type SalePartition,
   type SaleRecord,
 } from '@/utils/market-analytics/sale-record';
@@ -11,6 +13,18 @@ import {
   type SaleTextLocalizer,
 } from '@/utils/market-analytics/sale-text-localizer';
 import type { SalesAnalyticsHost } from './host';
+import {
+  findOpenAccount,
+  isPartitionSyncable,
+  isSelectable,
+  ledgerSourceKey,
+  listAccounts,
+  listLeagueOptions,
+  listSourceOptions,
+  pickDefaultSelection,
+  resolvePartition,
+  type LedgerSource,
+} from './ledger-picker';
 import {
   classifyMods,
   compareMods,
@@ -69,6 +83,9 @@ export function createSalesAnalyticsWorkspace(
   const dayKey = options.dayKey ?? localDayKey;
 
   const partitions = shallowRef<SalePartitionSummary[]>([]);
+  /** 開著的官方市集分頁；只在開頁、帳本變動與頁面重新取得焦點時讀取 */
+  const sources = shallowRef<SaleSyncSource[]>([]);
+  const selectedSource = shallowRef<LedgerSource | null>(null);
   const partition = shallowRef<SalePartition | null>(null);
   const records = shallowRef<SaleRecord[]>([]);
   const liveRates = shallowRef<CurrencyRateSnapshot | undefined>(undefined);
@@ -214,11 +231,16 @@ export function createSalesAnalyticsWorkspace(
     highlightedItemId.value = null;
   };
 
+  let loadSeq = 0;
+  let sourcesSeq = 0;
+
   const loadRecords = async () => {
+    const seq = ++loadSeq;
     const current = partition.value;
     if (!current) {
       records.value = [];
       liveRates.value = undefined;
+      isLoading.value = false;
       return;
     }
     isLoading.value = true;
@@ -235,17 +257,18 @@ export function createSalesAnalyticsWorkspace(
           return undefined;
         }),
       ]);
-      if (partition.value !== current) return;
+      if (seq !== loadSeq || partition.value !== current) return;
       localizer.value = text;
       records.value = loaded;
       liveRates.value = rates;
     } finally {
-      isLoading.value = false;
+      if (seq === loadSeq) isLoading.value = false;
     }
   };
 
   const selectPartition = async (next: SalePartition | null) => {
     partition.value = next;
+    if (next) selectedSource.value = { gameVersion: next.gameVersion, realm: next.realm };
     resetSelections();
     // 預設範圍內沒有任何成交時改看全部，避免一打開就是空的（例如已結束的聯盟）
     const summary = next
@@ -258,37 +281,92 @@ export function createSalesAnalyticsWorkspace(
     await loadRecords();
   };
 
+  const fetchOpenSources = () =>
+    host.listSyncSources().catch((error: unknown) => {
+      // 讀不到分頁時仍可檢視帳本，只是不能同步
+      console.warn('[MarketAnalytics] 無法讀取市集分頁:', error);
+      return [];
+    });
+
+  const applyDefaultSelection = (open: readonly SaleSyncSource[]) => {
+    const picked = pickDefaultSelection(partitions.value, open);
+    selectedSource.value = picked.source;
+    return selectPartition(picked.partition);
+  };
+
   const refreshPartitions = async () => {
-    const list = await host.listPartitions();
+    const seq = ++sourcesSeq;
+    const [list, open] = await Promise.all([host.listPartitions(), fetchOpenSources()]);
+    if (seq !== sourcesSeq) return;
     partitions.value = [...list].sort((a, b) => b.lastSoldAt - a.lastSoldAt);
+    sources.value = open;
     const current = partition.value;
-    const kept =
-      current && list.find((entry) => partitionKeyString(entry) === partitionKeyString(current));
-    if (kept) {
+    if (current && isSelectable(current, partitions.value, open)) {
       await loadRecords();
       return;
     }
-    const first = partitions.value[0];
-    await selectPartition(
-      first
-        ? {
-            gameVersion: first.gameVersion,
-            realm: first.realm,
-            league: first.league,
-            account: first.account,
-          }
-        : null,
-    );
+    await applyDefaultSelection(open);
   };
 
+  /** 頁面回到前景時更新開著的市集分頁狀態，不重讀紀錄或即時匯率 */
+  const refreshSources = async () => {
+    const seq = ++sourcesSeq;
+    const startedAtPartition = partition.value;
+    const startedAtSource = selectedSource.value;
+    const open = await fetchOpenSources();
+    if (seq !== sourcesSeq) return;
+    sources.value = open;
+    const current = partition.value;
+    const userChanged = current !== startedAtPartition || selectedSource.value !== startedAtSource;
+    if (!current) {
+      const target = selectedSource.value;
+      if (target && sourceOptions.value.some((opt) => opt.key === ledgerSourceKey(target))) {
+        await selectPartition(resolvePartition(target, partitions.value, open));
+        return;
+      }
+      if (!userChanged) await applyDefaultSelection(open);
+      return;
+    }
+    if (!isSelectable(current, partitions.value, open)) {
+      await applyDefaultSelection(open);
+      return;
+    }
+    if (current.account === UNIDENTIFIED_ACCOUNT && records.value.length === 0) {
+      const openAccount = findOpenAccount(current, open);
+      if (openAccount) {
+        await selectPartition({ ...current, account: openAccount });
+      }
+    }
+  };
+
+  const sourceOptions = computed(() => listSourceOptions(partitions.value, sources.value));
+  const leagueOptions = computed(() =>
+    selectedSource.value
+      ? listLeagueOptions(selectedSource.value, partitions.value, sources.value)
+      : [],
+  );
+  const accountOptions = computed(() =>
+    partition.value ? listAccounts(partition.value, partitions.value, sources.value) : [],
+  );
+  /** 目前的分區在官方清單裡、有開著的分頁且帳號符合；其餘只能檢視 */
+  const canSync = computed(() =>
+    partition.value ? isPartitionSyncable(partition.value, sources.value) : false,
+  );
+
   return {
-    partitions,
-    partition,
-    records,
-    liveRates,
-    isLoading,
+    partitions: shallowReadonly(partitions),
+    sources: shallowReadonly(sources),
+    source: shallowReadonly(selectedSource),
+    partition: shallowReadonly(partition),
+    sourceOptions,
+    leagueOptions,
+    accountOptions,
+    canSync,
+    records: shallowReadonly(records),
+    liveRates: shallowReadonly(liveRates),
+    isLoading: shallowReadonly(isLoading),
     /** 物品快照的顯示翻譯（物品卡用） */
-    localizer,
+    localizer: shallowReadonly(localizer),
     valuationMode,
     rangePreset,
     range,
@@ -313,8 +391,37 @@ export function createSalesAnalyticsWorkspace(
     /** 載入分區清單並選最近有成交的分區（保留原本選取的分區） */
     start: refreshPartitions,
     refreshPartitions,
+    refreshSources,
     selectPartition,
     reload: loadRecords,
+
+    /** 切換版本（含伺服器）：只讀本機帳本，不會送 history 請求 */
+    selectSource(key: string) {
+      const option = sourceOptions.value.find((entry) => entry.key === key);
+      if (!option || (selectedSource.value && ledgerSourceKey(selectedSource.value) === key))
+        return;
+      selectedSource.value = { gameVersion: option.gameVersion, realm: option.realm };
+      return selectPartition(resolvePartition(option, partitions.value, sources.value));
+    },
+
+    /** 切換聯盟：只讀本機帳本，要更新請按同步 */
+    selectLeague(league: string) {
+      const current = partition.value;
+      if (!current || current.league.toLowerCase() === league.toLowerCase()) return;
+      return selectPartition(
+        resolvePartition(current, partitions.value, sources.value, {
+          league,
+          account: current.account,
+        }),
+      );
+    },
+
+    selectAccount(account: string) {
+      const current = partition.value;
+      if (!current || current.account === account) return;
+      if (!accountOptions.value.includes(account)) return;
+      return selectPartition({ ...current, account });
+    },
 
     setRangePreset(preset: DateRangePreset) {
       rangeChosen = true;

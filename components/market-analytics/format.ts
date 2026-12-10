@@ -51,16 +51,14 @@ export function accountLabel(account: string): string {
   return account === UNIDENTIFIED_ACCOUNT ? t('marketAnalytics.partition.unidentified') : account;
 }
 
-export function partitionLabel(partition: SalePartition): string {
-  return t('marketAnalytics.partition.option', {
-    league: partition.league,
-    realm: t(getTradeRealm(partition.realm).labelKey),
+export function sourceLabel(source: Pick<SalePartition, 'gameVersion' | 'realm'>): string {
+  return t('marketAnalytics.source.option', {
     version: t(
-      partition.gameVersion === 'poe2'
+      source.gameVersion === 'poe2'
         ? 'marketAnalytics.version.poe2'
         : 'marketAnalytics.version.poe1',
     ),
-    account: accountLabel(partition.account),
+    realm: t(getTradeRealm(source.realm).labelKey),
   });
 }
 

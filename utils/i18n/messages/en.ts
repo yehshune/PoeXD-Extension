@@ -2496,13 +2496,22 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.privacyNote': 'All data stays on this device and is never uploaded.',
   'marketAnalytics.loading': 'Loading…',
   'marketAnalytics.error': 'Could not read the ledger: {message}',
-  'marketAnalytics.partition.label': 'Ledger',
-  'marketAnalytics.partition.option': '{league} · {realm} · {version} · {account}',
   'marketAnalytics.partition.empty':
     'No sales yet. Open the official Trade history page, or keep a logged-in Trade tab open, and PoeXD archives your sales automatically.',
   'marketAnalytics.partition.unidentified': 'Unidentified account',
   'marketAnalytics.version.poe1': 'PoE 1',
   'marketAnalytics.version.poe2': 'PoE 2',
+  'marketAnalytics.source.label': 'Game version',
+  'marketAnalytics.source.option': '{version} · {realm}',
+  'marketAnalytics.league.label': 'League',
+  'marketAnalytics.league.viewOnly': 'view only',
+  'marketAnalytics.league.empty':
+    'No leagues available. Check that your official Trade tab can load leagues and try again.',
+  'marketAnalytics.account.label': 'Account',
+  'marketAnalytics.partition.noRecords':
+    'No sales in this league yet. Press "Sync now" to fetch them from the official Trade history.',
+  'marketAnalytics.sync.viewOnly':
+    'No official Trade tab is open for this league, or it is no longer an official league, so it is view only.',
   'marketAnalytics.unidentified.notice':
     '{count} sales in this league were captured while the logged-in account could not be read.',
   'marketAnalytics.unidentified.mergeInto': 'Merge into {account}',

@@ -2356,13 +2356,21 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.privacyNote': '所有数据只保存在这台电脑，不会上传。',
   'marketAnalytics.loading': '加载中…',
   'marketAnalytics.error': '无法读取账本：{message}',
-  'marketAnalytics.partition.label': '账本',
-  'marketAnalytics.partition.option': '{league} · {realm} · {version} · {account}',
   'marketAnalytics.partition.empty':
     '尚无售出记录。打开官方“交易记录”页面，或保持已登录的官方市集标签页打开，PoeXD 会自动封存你的售出。',
   'marketAnalytics.partition.unidentified': '未识别账号',
   'marketAnalytics.version.poe1': 'PoE 1',
   'marketAnalytics.version.poe2': 'PoE 2',
+  'marketAnalytics.source.label': '游戏版本',
+  'marketAnalytics.source.option': '{version} · {realm}',
+  'marketAnalytics.league.label': '联盟',
+  'marketAnalytics.league.viewOnly': '仅查看',
+  'marketAnalytics.league.empty':
+    '找不到可用的联盟，请确认官方市集标签页可正常访问联盟列表后重试。',
+  'marketAnalytics.account.label': '账号',
+  'marketAnalytics.partition.noRecords': '这个联盟还没有售出记录。按“立即同步”从官方交易记录获取。',
+  'marketAnalytics.sync.viewOnly':
+    '这个联盟没有打开的官方市集标签页，或已不在官方联盟列表中，只能查看。',
   'marketAnalytics.unidentified.notice': '这个联盟有 {count} 笔记录抓取时无法识别登录账号。',
   'marketAnalytics.unidentified.mergeInto': '合并到 {account}',
   'marketAnalytics.unidentified.merged': '已合并 {count} 笔',

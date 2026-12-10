@@ -4,10 +4,13 @@
  * - 被動擷取：市集頁看到官方 history 回應時送進 `ingest`，以分區 + item_id 去重。
  * - 定時輪詢：每個 (gameVersion, realm) 只挑一個已登入的官方市集分頁，透過它送同源請求，
  *   多開分頁也不會重複送；限速剩餘次數 ≤ 5、官方懲罰或 429 期間一律跳過。
+ *   間隔以 (gameVersion, realm) 計，分頁切換聯盟不會讓下一次輪詢提早。
+ * - 同步來源：列出開著的市集分頁（版本、伺服器、帳號）與官方聯盟清單（快取）。
  * - 匯率：新紀錄依 `planValuation` 鎖定或回填，網路失敗不影響寫入，之後可再回填。
  */
 import type { CurrencyRateSnapshot } from '../price-comparison';
 import type { PoeVersion } from '../trade-context';
+import type { TradeLeague } from '../trade-leagues';
 import type { TradeRealmId } from '../trade-realms';
 import {
   AUTO_SYNC_MIN_REMAINING,
@@ -53,6 +56,25 @@ export interface SalePollingSettingsStore {
   set(settings: SalePollingSettings): Promise<void>;
 }
 
+/** 每個 (gameVersion, realm) 最後一次送出 history 請求的時間（自動或手動） */
+export interface SalePollScheduleStore {
+  get(group: string): Promise<number | undefined>;
+  set(group: string, at: number): Promise<void>;
+}
+
+/** 官方聯盟清單的快取時間：清單很少變動，不必每次開頁都重抓 */
+export const SALE_LEAGUE_CACHE_MS = 60 * 60_000;
+
+export interface SaleLeagueCacheEntry {
+  readonly at: number;
+  readonly leagues: readonly TradeLeague[];
+}
+
+export interface SaleLeagueCacheStore {
+  get(group: string): Promise<SaleLeagueCacheEntry | undefined>;
+  set(group: string, entry: SaleLeagueCacheEntry): Promise<void>;
+}
+
 /** 一個開著的官方市集分頁（由 content script 回報） */
 export interface RelayTab {
   readonly tabId: number;
@@ -75,6 +97,17 @@ export interface RelayHistoryResponse {
 export interface TradeTabRelay {
   listTabs(): Promise<RelayTab[]>;
   fetchHistory(tab: RelayTab, league: string): Promise<RelayHistoryResponse>;
+  /** 官方聯盟清單；失敗時回傳空陣列 */
+  fetchLeagues(tab: RelayTab): Promise<TradeLeague[]>;
+}
+
+/** 可同步的來源：一個 (gameVersion, realm) 的市集分頁與它的官方聯盟清單 */
+export interface SaleSyncSource {
+  readonly gameVersion: PoeVersion;
+  readonly realm: TradeRealmId;
+  /** 分頁上讀到的登入帳號；讀不到時為 null */
+  readonly account: string | null;
+  readonly leagues: readonly TradeLeague[];
 }
 
 export interface SaleLedgerCoordinatorDeps {
@@ -82,6 +115,8 @@ export interface SaleLedgerCoordinatorDeps {
   readonly relay: TradeTabRelay;
   readonly rates: SaleRateSource;
   readonly settings: SalePollingSettingsStore;
+  readonly schedule?: SalePollScheduleStore;
+  readonly leagueCache?: SaleLeagueCacheStore;
   readonly now?: () => number;
 }
 
@@ -143,9 +178,46 @@ const groupKey = (tab: Pick<RelayTab, 'gameVersion' | 'realm'>) =>
 
 export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
   const { store, relay, rates, settings } = deps;
+  const schedule = deps.schedule ?? createInMemorySalePollScheduleStore();
+  const leagueCache = deps.leagueCache ?? createInMemorySaleLeagueCacheStore();
   const now = deps.now ?? Date.now;
   const listeners = new Set<SaleLedgerListener>();
   const inFlight = new Set<string>();
+  const leagueRequests = new Map<string, Promise<readonly TradeLeague[]>>();
+
+  const leaguesOf = (
+    primary: RelayTab,
+    groupTabs: readonly RelayTab[],
+  ): Promise<readonly TradeLeague[]> => {
+    const key = groupKey(primary);
+    const pending = leagueRequests.get(key);
+    if (pending) return pending;
+    const task = (async (): Promise<readonly TradeLeague[]> => {
+      const cached = await leagueCache.get(key);
+      if (cached && cached.at + SALE_LEAGUE_CACHE_MS > now()) return cached.leagues;
+      const leagues = await relay.fetchLeagues(primary).catch((error: unknown) => {
+        console.warn('[MarketAnalytics] 無法取得聯盟清單:', error);
+        return [];
+      });
+      if (leagues.length > 0) {
+        await leagueCache.set(key, { at: now(), leagues });
+        return leagues;
+      }
+      // 取得失敗時沿用過期快取；沒有快取再收集同組分頁上的聯盟（不寫入快取）
+      if (cached && cached.leagues.length > 0) return cached.leagues;
+      const seen = new Set<string>();
+      const fallbacks: TradeLeague[] = [];
+      for (const tab of groupTabs) {
+        const league = normalizeLeague(tab.league);
+        if (!league || seen.has(league.toLowerCase())) continue;
+        seen.add(league.toLowerCase());
+        fallbacks.push({ id: league, text: league });
+      }
+      return fallbacks;
+    })();
+    leagueRequests.set(key, task);
+    return task.finally(() => leagueRequests.delete(key));
+  };
 
   const emit = (change: SaleLedgerChange) => {
     for (const listener of listeners) {
@@ -239,6 +311,8 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
       request.status ?? 200,
     );
     const capturedAt = now();
+    // 官方 history 頁的被動擷取（含切換聯盟）也算一次觀察，避免隨後輪詢馬上再打一次
+    if (request.headers) await schedule.set(groupKey(partition), capturedAt);
     const entries = parseTradeHistoryEntries(request.entries);
     const existing = new Set((await store.listRecords(partition)).map((record) => record.itemId));
     const fresh: SaleRecord[] = entries
@@ -287,6 +361,7 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
     }
     inFlight.add(key);
     try {
+      await schedule.set(key, now());
       const partition: SalePartition = {
         gameVersion: tab.gameVersion,
         realm: tab.realm,
@@ -352,10 +427,9 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
       for (const tab of groups.values()) {
         const league = normalizeLeague(tab.league);
         if (!league) continue;
-        const state = await store.getSyncState({ ...tab, league, account: tab.account! });
+        const lastAttemptAt = await schedule.get(groupKey(tab));
         const due =
-          state?.lastAttemptAt === undefined ||
-          state.lastAttemptAt + current.intervalMinutes * 60_000 <= now();
+          lastAttemptAt === undefined || lastAttemptAt + current.intervalMinutes * 60_000 <= now();
         if (!due) continue;
         outcomes.push(await syncThrough(tab, league, AUTO_SYNC_MIN_REMAINING));
       }
@@ -367,6 +441,32 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
       const league = normalizeLeague(target.league ?? tab?.league);
       if (!tab || !league) return { ok: false, reason: 'no-tab' };
       return syncThrough(tab, league, MANUAL_SYNC_MIN_REMAINING);
+    },
+
+    /** 每個 (gameVersion, realm) 一筆；優先採用已登入且有聯盟資訊的分頁 */
+    async listSyncSources(): Promise<SaleSyncSource[]> {
+      const groups = new Map<string, RelayTab[]>();
+      for (const tab of await relay.listTabs()) {
+        const key = groupKey(tab);
+        const list = groups.get(key);
+        if (list) list.push(tab);
+        else groups.set(key, [tab]);
+      }
+      return Promise.all(
+        [...groups.values()].map(async (groupTabs) => {
+          const primary =
+            groupTabs.find((tab) => tab.account !== null && tab.league !== undefined) ??
+            groupTabs.find((tab) => tab.account !== null) ??
+            groupTabs.find((tab) => tab.league !== undefined) ??
+            groupTabs[0];
+          return {
+            gameVersion: primary.gameVersion,
+            realm: primary.realm,
+            account: primary.account,
+            leagues: await leaguesOf(primary, groupTabs),
+          };
+        }),
+      );
     },
 
     async backfillValuations(): Promise<number> {
@@ -450,6 +550,24 @@ function uniqueLeagues(records: readonly LeagueKey[]): LeagueKey[] {
     seen.set(`${gameVersion}|${realm}|${league}`, { gameVersion, realm, league });
   }
   return [...seen.values()];
+}
+
+function createInMemoryKeyedStore<V>() {
+  const map = new Map<string, V>();
+  return {
+    get: async (group: string) => map.get(group),
+    set: async (group: string, value: V) => {
+      map.set(group, value);
+    },
+  };
+}
+
+export function createInMemorySalePollScheduleStore(): SalePollScheduleStore {
+  return createInMemoryKeyedStore<number>();
+}
+
+export function createInMemorySaleLeagueCacheStore(): SaleLeagueCacheStore {
+  return createInMemoryKeyedStore<SaleLeagueCacheEntry>();
 }
 
 export function createInMemorySalePollingSettingsStore(

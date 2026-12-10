@@ -75,6 +75,7 @@ export function createChromeSalesHost() {
 
   const host: SalesAnalyticsHost = {
     listPartitions: () => callMarketAnalytics('listPartitions'),
+    listSyncSources: () => callMarketAnalytics('listSyncSources'),
     async listRecords(partition) {
       const [records] = await Promise.all([
         callMarketAnalytics('listRecords', partition),

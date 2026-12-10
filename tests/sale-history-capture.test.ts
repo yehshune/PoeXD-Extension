@@ -23,6 +23,8 @@ function capture(overrides: Record<string, unknown> = {}) {
     gameVersion: 'poe1' | 'poe2';
     league: string;
   }) => Promise<unknown> = async () => undefined;
+  let relayLeagues: (request: { gameVersion: 'poe1' | 'poe2' }) => Promise<unknown> = async () =>
+    undefined;
   const sendIngest = vi.fn(async () => undefined);
   const strip = { show: vi.fn(), destroy: vi.fn() };
   const fetchClient = vi.fn(
@@ -54,6 +56,10 @@ function capture(overrides: Record<string, unknown> = {}) {
       relay = handler;
       return () => {};
     },
+    onRelayLeagues: (handler) => {
+      relayLeagues = handler;
+      return () => {};
+    },
     observeHistoryRequests: (listener: (url: string) => void) => {
       requestListener = listener;
       return () => {};
@@ -70,6 +76,7 @@ function capture(overrides: Record<string, unknown> = {}) {
     request: (url: string) => requestListener(url),
     describe: () => describe(),
     relay: (r: Parameters<typeof relay>[0]) => relay(r),
+    relayLeagues: (r: Parameters<typeof relayLeagues>[0]) => relayLeagues(r),
   };
 }
 
@@ -173,10 +180,41 @@ describe('Sale history capture on the official Trade page', () => {
       headers: { accountState: '1:60:0,1:600:0,2:10800:0' },
     });
   });
+
+  it('relays a same-origin official leagues request matching the tab game version', async () => {
+    const fetchClient = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            result: [
+              { id: 'Keepers', realm: 'pc', text: 'Keepers' },
+              { id: 'Standard', realm: 'pc', text: 'Standard' },
+              { id: 'Keepers', realm: 'xbox', text: 'Keepers Xbox' },
+            ],
+          }),
+          { status: 200 },
+        ),
+    );
+    const page = capture({ fetchClient });
+
+    await expect(page.relayLeagues({ gameVersion: 'poe1' })).resolves.toEqual([
+      { id: 'Keepers', text: 'Keepers' },
+      { id: 'Standard', text: 'Standard' },
+    ]);
+    expect(fetchClient).toHaveBeenCalledWith(
+      '/api/trade/data/leagues',
+      expect.objectContaining({ credentials: 'same-origin' }),
+    );
+    await expect(page.relayLeagues({ gameVersion: 'poe2' })).resolves.toEqual([]);
+  });
 });
 
 describe('Market Analytics command validation', () => {
   it('accepts known commands and rejects malformed ones', () => {
+    expect(parseMarketAnalyticsCommand({ type: 'listSyncSources' })).toEqual({
+      type: 'listSyncSources',
+      request: undefined,
+    });
     expect(
       parseMarketAnalyticsCommand({
         type: 'status',

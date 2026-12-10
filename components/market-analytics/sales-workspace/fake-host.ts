@@ -1,4 +1,5 @@
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
+import type { SaleSyncSource } from '@/utils/market-analytics/sale-ledger-coordinator';
 import {
   UNTRANSLATED_SALE_TEXT,
   type SaleTextLocalizer,
@@ -10,14 +11,25 @@ import { normalizeModTemplate } from './mod-comparison';
 /** 測試用的 SalesAnalyticsHost：記憶體帳本、可控的即時匯率，記錄所有副作用 */
 export function createFakeSalesHost(
   records: SaleRecord[],
-  options: { live?: CurrencyRateSnapshot; now?: number; localizer?: SaleTextLocalizer } = {},
+  options: {
+    live?: CurrencyRateSnapshot;
+    now?: number;
+    localizer?: SaleTextLocalizer;
+    sources?: SaleSyncSource[];
+  } = {},
 ) {
   const effects = {
     downloads: [] as Array<{ filename: string; content: string; mimeType: string }>,
     toasts: [] as Array<{ message: string; tone?: SalesToastTone }>,
   };
-  const state = { records, live: options.live, now: options.now ?? Date.now() };
+  const state = {
+    records,
+    live: options.live,
+    now: options.now ?? Date.now(),
+    sources: options.sources ?? [],
+  };
   const host: SalesAnalyticsHost = {
+    listSyncSources: async () => state.sources,
     async listPartitions() {
       const groups = new Map<string, SaleRecord[]>();
       for (const record of state.records) {
@@ -38,7 +50,7 @@ export function createFakeSalesHost(
         (record) =>
           record.gameVersion === partition.gameVersion &&
           record.realm === partition.realm &&
-          record.league === partition.league &&
+          record.league.toLowerCase() === partition.league.toLowerCase() &&
           record.account === partition.account,
       );
     },

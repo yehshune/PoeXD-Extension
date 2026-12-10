@@ -25,10 +25,10 @@ import {
   type DateRangePreset,
 } from '@/components/market-analytics/sales-workspace/workspace';
 import { useLedgerManagement } from '@/components/market-analytics/useLedgerManagement';
-import { accountLabel, formatTime, partitionLabel } from '@/components/market-analytics/format';
+import { accountLabel, formatTime, sourceLabel } from '@/components/market-analytics/format';
+import { ledgerSourceKey } from '@/components/market-analytics/sales-workspace/ledger-picker';
 import { getActiveDisplayLocaleRef, t } from '@/utils/i18n';
 import { loadExtensionJson } from '@/utils/extension-json-cache';
-import { partitionKeyString } from '@/utils/market-analytics/sale-record';
 import { loadCurrencyNames } from '@/utils/market-analytics/sale-text-localizer';
 
 const { host, toasts } = createChromeSalesHost();
@@ -40,7 +40,7 @@ const settingsOpen = shallowRef(false);
 const RANGES: readonly DateRangePreset[] = ['7d', '30d', '90d', 'all'];
 
 // 通貨圖示依遊戲版本；其他通貨的譯名來自官方 trade-static
-const gameVersion = computed(() => workspace.partition.value?.gameVersion ?? 'poe1');
+const gameVersion = computed(() => workspace.source.value?.gameVersion ?? 'poe1');
 const currencyNames = shallowRef<Readonly<Record<string, string>>>({});
 const displayLocale = getActiveDisplayLocaleRef();
 watch(
@@ -62,16 +62,40 @@ provideSaleCurrency({
   localizedName: (code) => currencyNames.value[code],
 });
 
-const partitionKey = computed(() =>
-  workspace.partition.value ? partitionKeyString(workspace.partition.value) : '',
+// 選單切換只讀本機帳本；要取得新紀錄請按「立即同步」
+const sourceKey = computed(() =>
+  workspace.source.value ? ledgerSourceKey(workspace.source.value) : '',
 );
-const onPartition = (key: unknown) => {
-  const entry = workspace.partitions.value.find((summary) => partitionKeyString(summary) === key);
-  if (entry) {
-    const { gameVersion, realm, league, account } = entry;
-    void workspace.selectPartition({ gameVersion, realm, league, account });
-  }
+const onSource = (key: unknown) => {
+  if (typeof key === 'string') void workspace.selectSource(key);
 };
+const onLeague = (league: unknown) => {
+  if (typeof league === 'string') void workspace.selectLeague(league);
+};
+const onAccount = (account: unknown) => {
+  if (typeof account === 'string') void workspace.selectAccount(account);
+};
+const showNoRecords = computed(
+  () =>
+    workspace.partition.value !== null &&
+    !workspace.isLoading.value &&
+    workspace.records.value.length === 0,
+);
+const syncButtonTitle = computed(() =>
+  workspace.partition.value && !workspace.canSync.value
+    ? t('marketAnalytics.sync.viewOnly')
+    : undefined,
+);
+const emptyMessage = computed(() =>
+  workspace.sourceOptions.value.length === 0
+    ? t('marketAnalytics.partition.empty')
+    : t('marketAnalytics.league.empty'),
+);
+const noRecordsMessage = computed(() =>
+  workspace.canSync.value
+    ? t('marketAnalytics.partition.noRecords')
+    : t('marketAnalytics.sync.viewOnly'),
+);
 const onRange = (value: unknown) => {
   // 切到自訂時沿用目前的起訖，再由日期欄位調整
   if (value === 'custom') workspace.setCustomRange(workspace.range.value);
@@ -114,7 +138,13 @@ const clock = setInterval(() => {
 onBeforeUnmount(() => clearInterval(clock));
 const quota = computed(() => describeSyncQuota(ledger.status.value, now.value));
 
+const onFocus = () => {
+  if (!loadError.value) void workspace.refreshSources().catch(() => undefined);
+};
+onBeforeUnmount(() => window.removeEventListener('focus', onFocus));
+
 onMounted(async () => {
+  window.addEventListener('focus', onFocus);
   try {
     await ledger.refreshAll();
   } catch (error) {
@@ -158,7 +188,8 @@ onMounted(async () => {
         />
         <Button
           size="sm"
-          :disabled="!workspace.partition.value || ledger.isSyncing.value || !quota.manualAllowed"
+          :disabled="!workspace.canSync.value || ledger.isSyncing.value || !quota.manualAllowed"
+          :title="syncButtonTitle"
           data-ma-sync-now
           @click="ledger.syncNow()"
         >
@@ -192,26 +223,78 @@ onMounted(async () => {
       class="flex flex-wrap items-center gap-[var(--pxd-space-md)] border-b border-border px-[var(--pxd-space-xl)] py-[var(--pxd-space-md)]"
     >
       <Select
-        :model-value="partitionKey"
-        :disabled="workspace.partitions.value.length === 0"
-        @update:model-value="onPartition"
+        :model-value="sourceKey"
+        :disabled="workspace.sourceOptions.value.length === 0"
+        @update:model-value="onSource"
       >
         <SelectTrigger
           size="sm"
-          class="w-auto max-w-[420px]"
-          data-ma-partition
-          :aria-label="t('marketAnalytics.partition.label')"
+          class="w-auto max-w-[260px]"
+          data-ma-source
+          :aria-label="t('marketAnalytics.source.label')"
         >
-          <SelectValue :placeholder="t('marketAnalytics.partition.label')" />
+          <SelectValue :placeholder="t('marketAnalytics.source.label')" />
         </SelectTrigger>
         <SelectContent>
           <SelectItem
-            v-for="entry in workspace.partitions.value"
-            :key="partitionKeyString(entry)"
-            :value="partitionKeyString(entry)"
+            v-for="option in workspace.sourceOptions.value"
+            :key="option.key"
+            :value="option.key"
           >
-            {{ partitionLabel(entry) }}
-            <span class="text-muted-foreground tabular-nums">({{ entry.count }})</span>
+            {{ sourceLabel(option) }}
+            <span v-if="!option.open" class="text-muted-foreground">
+              · {{ t('marketAnalytics.league.viewOnly') }}
+            </span>
+          </SelectItem>
+        </SelectContent>
+      </Select>
+      <Select
+        :model-value="workspace.partition.value?.league ?? ''"
+        :disabled="workspace.leagueOptions.value.length === 0"
+        @update:model-value="onLeague"
+      >
+        <SelectTrigger
+          size="sm"
+          class="w-auto max-w-[320px]"
+          data-ma-league
+          :aria-label="t('marketAnalytics.league.label')"
+        >
+          <SelectValue :placeholder="t('marketAnalytics.league.label')" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem
+            v-for="option in workspace.leagueOptions.value"
+            :key="option.league"
+            :value="option.league"
+          >
+            <span class="min-w-0 flex-1 truncate" :title="option.text">{{ option.text }}</span>
+            <span class="text-muted-foreground tabular-nums">({{ option.count }})</span>
+            <span v-if="!option.syncable" class="text-muted-foreground">
+              · {{ t('marketAnalytics.league.viewOnly') }}
+            </span>
+          </SelectItem>
+        </SelectContent>
+      </Select>
+      <Select
+        v-if="workspace.accountOptions.value.length > 1"
+        :model-value="workspace.partition.value?.account ?? ''"
+        @update:model-value="onAccount"
+      >
+        <SelectTrigger
+          size="sm"
+          class="w-auto max-w-[260px]"
+          data-ma-account
+          :aria-label="t('marketAnalytics.account.label')"
+        >
+          <SelectValue :placeholder="t('marketAnalytics.account.label')" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem
+            v-for="account in workspace.accountOptions.value"
+            :key="account"
+            :value="account"
+          >
+            {{ accountLabel(account) }}
           </SelectItem>
         </SelectContent>
       </Select>
@@ -306,14 +389,21 @@ onMounted(async () => {
     </div>
 
     <p
-      v-if="!loadError && !workspace.isLoading.value && workspace.partitions.value.length === 0"
+      v-if="!loadError && !workspace.isLoading.value && !workspace.partition.value"
       data-ma-empty
       class="m-0 max-w-[640px] px-[var(--pxd-space-xl)] py-[var(--pxd-space-2xl)] leading-relaxed text-muted-foreground"
     >
-      {{ t('marketAnalytics.partition.empty') }}
+      {{ emptyMessage }}
     </p>
 
     <template v-else-if="workspace.partition.value">
+      <p
+        v-if="showNoRecords"
+        data-ma-no-records
+        class="m-0 border-b border-border px-[var(--pxd-space-xl)] py-[var(--pxd-space-md)] text-muted-foreground"
+      >
+        {{ noRecordsMessage }}
+      </p>
       <SalesKpiRow :kpis="workspace.kpis.value" @jump="workspace.jumpToSale" />
 
       <section class="border-b border-border">

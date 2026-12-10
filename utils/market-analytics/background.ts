@@ -6,6 +6,7 @@ import { extensionMessaging } from '../extension-protocol';
 import type { EconomyRateService } from '../economy';
 import { loadCurrencyExchangeIdMap } from '../tw-currency-exchange';
 import { detectTradeContextFromUrl } from '../trade-context';
+import type { TradeLeague } from '../trade-leagues';
 import { resolveTradeRealmId, TRADE_PAGE_MATCH_PATTERNS } from '../trade-realms';
 import { INTERNATIONAL_HISTORY_ORIGINS, MARKET_ANALYTICS_PAGE_PATH } from './background-constants';
 import { exportSaleLedgerBackup, importSaleLedgerBackup } from './ledger-backup';
@@ -23,9 +24,12 @@ import {
   DEFAULT_SALE_POLLING_SETTINGS,
   SALE_POLLING_INTERVALS,
   type RelayTab,
+  type SaleLeagueCacheEntry,
+  type SaleLeagueCacheStore,
   type SaleLedgerCoordinator,
   type SalePollingSettings,
   type SalePollingSettingsStore,
+  type SalePollScheduleStore,
   type TradeTabRelay,
 } from './sale-ledger-coordinator';
 import { createDailySnapshotFetcher, type SaleRateSource } from './sale-valuation';
@@ -34,6 +38,9 @@ export const MARKET_ANALYTICS_POLL_ALARM = 'poexd-market-analytics-poll';
 /** 鬧鐘每 5 分鐘醒一次；實際是否輪詢由協調器依使用者設定的間隔決定 */
 const POLL_ALARM_PERIOD_MINUTES = 5;
 const SETTINGS_STORAGE_KEY = 'poexdMarketAnalyticsSettingsV1';
+/** 輪詢冷卻時間與官方聯盟清單快取（僅少量協調中繼資料，帳本與匯率本體仍存 IndexedDB） */
+const SCHEDULE_STORAGE_KEY = 'poexdMarketAnalyticsPollScheduleV1';
+const LEAGUE_CACHE_STORAGE_KEY = 'poexdMarketAnalyticsLeagueCacheV1';
 const TAB_MESSAGE_TIMEOUT_MS = 3000;
 const RELAY_TIMEOUT_MS = 20_000;
 
@@ -79,6 +86,64 @@ export function createChromeSalePollingSettingsStore(
   };
 }
 
+/** 單一 storage key 的分組映射：讀寫同一把鎖，避免 poe1 / poe2 並發更新互相覆蓋 */
+function createKeyedStorageMap<V>(
+  area: KeyValueArea,
+  storageKey: string,
+  parseValue: (raw: unknown) => V | undefined,
+) {
+  let queue: Promise<void> = Promise.resolve();
+  const read = async (): Promise<Record<string, V>> => {
+    const stored = (await area.get([storageKey]))[storageKey];
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return {};
+    const out: Record<string, V> = {};
+    for (const [key, raw] of Object.entries(stored)) {
+      const parsed = parseValue(raw);
+      if (parsed !== undefined) out[key] = parsed;
+    }
+    return out;
+  };
+  return {
+    get: async (group: string) => (await read())[group],
+    set(group: string, value: V): Promise<void> {
+      const next = queue.then(async () => {
+        await area.set({ [storageKey]: { ...(await read()), [group]: value } });
+      });
+      queue = next.catch(() => undefined);
+      return next;
+    },
+  };
+}
+
+export function createChromeSalePollScheduleStore(
+  area: KeyValueArea = chrome.storage.local,
+): SalePollScheduleStore {
+  return createKeyedStorageMap(area, SCHEDULE_STORAGE_KEY, (raw) =>
+    typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined,
+  );
+}
+
+function parseLeagueCacheEntry(raw: unknown): SaleLeagueCacheEntry | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const { at, leagues } = raw as Record<string, unknown>;
+  if (typeof at !== 'number' || !Number.isFinite(at) || !Array.isArray(leagues)) return undefined;
+  const parsed: TradeLeague[] = [];
+  for (const item of leagues) {
+    if (!item || typeof item !== 'object') continue;
+    const { id, text } = item as Record<string, unknown>;
+    if (typeof id === 'string' && id && typeof text === 'string' && text) {
+      parsed.push({ id, text });
+    }
+  }
+  return parsed.length > 0 ? { at, leagues: parsed } : undefined;
+}
+
+export function createChromeSaleLeagueCacheStore(
+  area: KeyValueArea = chrome.storage.local,
+): SaleLeagueCacheStore {
+  return createKeyedStorageMap(area, LEAGUE_CACHE_STORAGE_KEY, parseLeagueCacheEntry);
+}
+
 export function createChromeTradeTabRelay(
   messenger: Messenger = extensionMessaging,
 ): TradeTabRelay {
@@ -120,6 +185,17 @@ export function createChromeTradeTabRelay(
         }
       );
     },
+    async fetchLeagues(tab) {
+      const leagues = await withTimeout(
+        messenger.sendMessage(
+          'marketAnalytics:relayLeagues',
+          { gameVersion: tab.gameVersion },
+          tab.tabId,
+        ),
+        TAB_MESSAGE_TIMEOUT_MS * 2,
+      );
+      return Array.isArray(leagues) ? leagues : [];
+    },
   };
 }
 
@@ -155,6 +231,8 @@ export async function executeMarketAnalyticsCommand(
   switch (command.type) {
     case 'syncNow':
       return coordinator.syncNow(command.request);
+    case 'listSyncSources':
+      return coordinator.listSyncSources();
     case 'status':
       return coordinator.getStatus(command.request);
     case 'listPartitions':
@@ -216,6 +294,8 @@ export function registerMarketAnalyticsBackground(options: {
     relay: createChromeTradeTabRelay(messenger),
     rates,
     settings: createChromeSalePollingSettingsStore(),
+    schedule: createChromeSalePollScheduleStore(),
+    leagueCache: createChromeSaleLeagueCacheStore(),
   });
 
   const broadcast = async (change: MarketAnalyticsChange) => {

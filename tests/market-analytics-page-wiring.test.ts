@@ -9,16 +9,24 @@ vi.mock('@/utils/market-analytics/client', () => ({
 vi.mock('@/utils/extension-protocol', () => ({
   extensionMessaging: { onMessage: () => () => {}, sendMessage: vi.fn() },
 }));
+vi.mock('@/utils/extension-json-cache', () => ({
+  loadExtensionJson: vi.fn(async () => ({})),
+}));
+
+import { TooltipProvider } from '@/components/ui/tooltip';
+import MarketAnalyticsApp from '@/entrypoints/market-analytics/App.vue';
+import { selectRekaOption } from './helpers/vue-test';
 
 import SidebarNavRail from '@/components/sidebar/layout/SidebarNavRail.vue';
 import { computeVisibleUpperCount } from '@/components/sidebar/layout/nav-rail-overflow';
 import LedgerSettingsPanel from '@/components/market-analytics/LedgerSettingsPanel.vue';
 import {
   useLedgerManagement,
+  type LedgerHostPort,
   type LedgerManagement,
+  type LedgerWorkspacePort,
 } from '@/components/market-analytics/useLedgerManagement';
-import type { SalesAnalyticsHost } from '@/components/market-analytics/sales-workspace/host';
-import type { SalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
+import { UNIDENTIFIED_ACCOUNT, type SalePartition } from '@/utils/market-analytics/sale-record';
 
 const PARTITION = {
   gameVersion: 'poe1',
@@ -93,16 +101,17 @@ describe('Ledger settings panel wiring', () => {
 });
 
 describe('Historical rate permission flow', () => {
-  function setup(granted: boolean) {
+  function setup(granted: boolean, partition: SalePartition = PARTITION) {
     const request = vi.fn(async () => granted);
     vi.stubGlobal('chrome', { permissions: { request } });
-    const workspace = {
-      partition: shallowRef(PARTITION),
+    const workspace: LedgerWorkspacePort = {
+      partition: shallowRef(partition),
       partitions: shallowRef([]),
       reload: vi.fn(async () => undefined),
       refreshPartitions: vi.fn(async () => undefined),
-    } as unknown as SalesAnalyticsWorkspace;
-    const host = { toast: vi.fn(), now: () => 0 } as unknown as SalesAnalyticsHost;
+      selectPartition: vi.fn(async () => undefined),
+    };
+    const host: LedgerHostPort = { toast: vi.fn(), now: () => 0, downloadText: vi.fn() };
     const scope = effectScope();
     const ledger = scope.run(() => useLedgerManagement(workspace, host))!;
     return { ledger, request, workspace, host, scope };
@@ -130,6 +139,182 @@ describe('Historical rate permission flow', () => {
     expect(callMarketAnalytics).not.toHaveBeenCalled();
     expect(ledger.hasHistoricalPermission.value).toBe(false);
     scope.stop();
+  });
+
+  it('upgrades _unidentified after manual sync without switching away from another identified account', async () => {
+    const unidentified = {
+      gameVersion: 'poe2' as const,
+      realm: 'international' as const,
+      league: 'Dawn',
+      account: UNIDENTIFIED_ACCOUNT,
+    };
+    const syncedPartition = { ...unidentified, account: 'Exile#2' };
+    callMarketAnalytics.mockImplementation(async (cmd: string) => {
+      if (cmd === 'syncNow') return { ok: true, partition: syncedPartition, inserted: 0 };
+      if (cmd === 'status') return { count: 0, autoSync: { allowed: true, remaining: 15 } };
+      return null;
+    });
+
+    const anon = setup(false, unidentified);
+    await anon.ledger.syncNow();
+    expect(callMarketAnalytics).toHaveBeenCalledWith('syncNow', {
+      gameVersion: 'poe2',
+      realm: 'international',
+      league: 'Dawn',
+    });
+    expect(anon.workspace.selectPartition).toHaveBeenCalledWith(syncedPartition);
+    anon.scope.stop();
+
+    const other = setup(false, { ...unidentified, account: 'OldAccount#1' });
+    await other.ledger.syncNow();
+    expect(other.workspace.selectPartition).not.toHaveBeenCalled();
+    other.scope.stop();
+  });
+});
+
+describe('Market Analytics page version/league selectors and manual sync', () => {
+  async function mountMarketAnalyticsPage(
+    overrides: Partial<Record<string, (req: unknown) => unknown>> = {},
+  ) {
+    callMarketAnalytics.mockImplementation(async (cmd: string, req?: unknown) => {
+      if (cmd in overrides) return overrides[cmd]!(req);
+      switch (cmd) {
+        case 'listPartitions':
+          return [];
+        case 'listSyncSources':
+          return [];
+        case 'listRecords':
+          return [];
+        case 'status':
+          return { count: 0, autoSync: { allowed: true, remaining: 15 } };
+        case 'getSettings':
+          return { enabled: true, intervalMinutes: 30 };
+        case 'usage':
+          return { bytes: 0 };
+        case 'hasHistoricalPermission':
+          return false;
+        default:
+          return null;
+      }
+    });
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    app = createApp({
+      render: () => h(TooltipProvider, null, () => h(MarketAnalyticsApp)),
+    });
+    app.mount(container);
+    await vi.waitFor(() => {
+      expect(container.querySelector('[data-ma-no-records]')).not.toBeNull();
+    });
+    return container;
+  }
+
+  it('switches versions, leagues and accounts without hitting history, and syncs only on button click', async () => {
+    const view = await mountMarketAnalyticsPage({
+      listPartitions: () => [
+        {
+          gameVersion: 'poe1',
+          realm: 'international',
+          league: 'Settlers',
+          account: 'Exile#1',
+          count: 3,
+          lastSoldAt: 1_700_000_000_000,
+        },
+        {
+          gameVersion: 'poe1',
+          realm: 'international',
+          league: 'Keepers',
+          account: 'OldAccount#1',
+          count: 2,
+          lastSoldAt: 1_700_000_000_000,
+        },
+      ],
+      listSyncSources: () => [
+        {
+          gameVersion: 'poe1',
+          realm: 'international',
+          account: 'Exile#1',
+          leagues: [{ id: 'Keepers', text: 'Keepers' }],
+        },
+        {
+          gameVersion: 'poe2',
+          realm: 'international',
+          account: 'Exile#2',
+          leagues: [
+            { id: 'Dawn', text: 'Dawn of the Hunt' },
+            { id: 'Standard', text: 'Standard' },
+          ],
+        },
+      ],
+      syncNow: () => ({
+        ok: true,
+        partition: {
+          gameVersion: 'poe2',
+          realm: 'international',
+          league: 'Standard',
+          account: 'Exile#2',
+        },
+        inserted: 2,
+      }),
+    });
+
+    const sourceTrigger = () => view.querySelector<HTMLButtonElement>('[data-ma-source]')!;
+    const leagueTrigger = () => view.querySelector<HTMLButtonElement>('[data-ma-league]')!;
+    const accountTrigger = () => view.querySelector<HTMLButtonElement>('[data-ma-account]')!;
+    const syncBtn = () => view.querySelector<HTMLButtonElement>('[data-ma-sync-now]')!;
+
+    // 預設顯示最近有紀錄的 Settlers（已停用聯盟，僅檢視）：同步鈕停用
+    expect(syncBtn().disabled).toBe(true);
+
+    // 切換到 PoE1 的官方聯盟 Keepers 與舊帳號，檢視僅檢視狀態與讀本機紀錄
+    await selectRekaOption(leagueTrigger(), 'Keepers');
+    await vi.waitFor(() => expect(syncBtn().disabled).toBe(false));
+    await selectRekaOption(accountTrigger(), 'OldAccount#1');
+    await vi.waitFor(() => expect(syncBtn().disabled).toBe(true));
+
+    // 切換到 PoE2 的 Dawn 與 Standard（尚無紀錄）：不自動打 syncNow
+    await selectRekaOption(sourceTrigger(), 'poe2|international');
+    await vi.waitFor(() => expect(syncBtn().disabled).toBe(false));
+    await selectRekaOption(leagueTrigger(), 'Standard');
+    await vi.waitFor(() =>
+      expect(callMarketAnalytics).toHaveBeenCalledWith('listRecords', {
+        gameVersion: 'poe2',
+        realm: 'international',
+        league: 'Standard',
+        account: 'Exile#2',
+      }),
+    );
+    expect(callMarketAnalytics.mock.calls.some(([cmd]) => cmd === 'syncNow')).toBe(false);
+
+    // 手動點擊同步後才打 syncNow，並等到 toast 與按鈕恢復待機狀態
+    syncBtn().click();
+    await vi.waitFor(() => {
+      expect(callMarketAnalytics).toHaveBeenCalledWith('syncNow', {
+        gameVersion: 'poe2',
+        realm: 'international',
+        league: 'Standard',
+      });
+      expect(view.querySelector('[role="status"]')?.textContent).toContain('2');
+      expect(syncBtn().disabled).toBe(false);
+    });
+  });
+
+  it('enables manual sync when the ledger is empty and an open Trade tab provides leagues', async () => {
+    const view = await mountMarketAnalyticsPage({
+      listSyncSources: () => [
+        {
+          gameVersion: 'poe2',
+          realm: 'international',
+          account: 'Exile#2',
+          leagues: [{ id: 'Dawn', text: 'Dawn of the Hunt' }],
+        },
+      ],
+    });
+
+    expect(view.querySelector<HTMLButtonElement>('[data-ma-source]')?.disabled).toBe(false);
+    expect(view.querySelector<HTMLButtonElement>('[data-ma-league]')?.disabled).toBe(false);
+    expect(view.querySelector<HTMLButtonElement>('[data-ma-sync-now]')?.disabled).toBe(false);
+    expect(callMarketAnalytics.mock.calls.some(([cmd]) => cmd === 'syncNow')).toBe(false);
   });
 });
 

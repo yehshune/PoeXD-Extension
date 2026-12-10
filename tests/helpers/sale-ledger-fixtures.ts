@@ -9,6 +9,7 @@ import {
   type SalePollingSettings,
 } from '@/utils/market-analytics';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
+import type { TradeLeague } from '@/utils/trade-leagues';
 
 export const HOUR = 60 * 60 * 1000;
 export const T0 = Date.parse('2026-12-10T12:00:00Z');
@@ -50,10 +51,18 @@ export interface FakeRelay {
   tabs: RelayTab[];
   responses: RelayHistoryResponse[];
   calls: Array<{ tabId: number; league: string }>;
+  leagues?: Record<string, TradeLeague[]>;
+  leagueCalls: Array<{
+    tabId: number;
+    gameVersion: RelayTab['gameVersion'];
+    realm: RelayTab['realm'];
+  }>;
 }
 
 export interface LedgerSetupOptions {
   tabs?: RelayTab[];
+  leagues?: Record<string, TradeLeague[]>;
+  fetchLeagues?: (tab: RelayTab) => Promise<TradeLeague[]>;
   settings?: SalePollingSettings;
   live?: (key: LeagueKey) => CurrencyRateSnapshot | undefined;
   daily?: (key: LeagueKey, utcDay: string) => CurrencyRateSnapshot | undefined;
@@ -63,7 +72,13 @@ export interface LedgerSetupOptions {
 
 export function setupLedger(options: LedgerSetupOptions = {}) {
   const clock = { now: T0 };
-  const relay: FakeRelay = { tabs: options.tabs ?? [], responses: [], calls: [] };
+  const relay: FakeRelay = {
+    tabs: options.tabs ?? [],
+    responses: [],
+    calls: [],
+    leagues: options.leagues,
+    leagueCalls: [],
+  };
   const rateCalls = { live: [] as LeagueKey[], daily: [] as string[] };
   const access = { permission: options.permission ?? false };
   const store = options.store ?? createInMemorySaleLedgerStore();
@@ -79,6 +94,17 @@ export function setupLedger(options: LedgerSetupOptions = {}) {
         const next = relay.responses.shift();
         if (!next) throw new Error('No fake history response queued');
         return next;
+      },
+      fetchLeagues: async (tab) => {
+        relay.leagueCalls.push({
+          tabId: tab.tabId,
+          gameVersion: tab.gameVersion,
+          realm: tab.realm,
+        });
+        if (options.fetchLeagues) return options.fetchLeagues(tab);
+        const key = `${tab.gameVersion}|${tab.realm}`;
+        if (relay.leagues && key in relay.leagues) return relay.leagues[key];
+        return tab.league ? [{ id: tab.league, text: tab.league }] : [];
       },
     },
     rates: {

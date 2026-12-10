@@ -8,6 +8,7 @@
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { listenPoeEvent, parseTradeHistoryObserved } from '@/utils/event-contracts';
 import { getTradeLeague, type PoeVersion } from '@/utils/trade-context';
+import { fetchTradeLeagues, type TradeLeague } from '@/utils/trade-leagues';
 import {
   buildTradeHistoryUrl,
   parseTradeHistoryUrl,
@@ -18,6 +19,7 @@ import { UNIDENTIFIED_ACCOUNT, type SalePartition } from '@/utils/market-analyti
 import { createSaleHistoryStrip, isTradeHistoryPath } from './sale-history-strip';
 import type {
   MarketAnalyticsIngestRequest,
+  MarketAnalyticsLeaguesRequest,
   MarketAnalyticsRelayRequest,
   MarketAnalyticsRelayResponse,
   MarketAnalyticsTabInfo,
@@ -53,6 +55,9 @@ export interface SaleHistoryCaptureDeps {
   readonly onRelay: (
     handler: (request: MarketAnalyticsRelayRequest) => Promise<MarketAnalyticsRelayResponse>,
   ) => () => void;
+  readonly onRelayLeagues: (
+    handler: (request: MarketAnalyticsLeaguesRequest) => Promise<TradeLeague[]>,
+  ) => () => void;
   /**
    * 這個頁面送出的請求網址（resource timing，含監聽前已發生的）。攔截器晚於官方 fetch 注入時
    * 看不到回應，但仍能從網址得知 history 頁正在看哪個聯盟。
@@ -79,6 +84,8 @@ export function installSaleHistoryCapture(
     onDescribe: (handler) => extensionMessaging.onMessage('marketAnalytics:describeTab', handler),
     onRelay: (handler) =>
       extensionMessaging.onMessage('marketAnalytics:relayHistory', ({ data }) => handler(data)),
+    onRelayLeagues: (handler) =>
+      extensionMessaging.onMessage('marketAnalytics:relayLeagues', ({ data }) => handler(data)),
     observeHistoryRequests: observeResourceUrls,
     createStrip: () =>
       createSaleHistoryStrip({
@@ -179,11 +186,22 @@ export function installSaleHistoryCapture(
     }
   });
 
+  const stopRelayLeagues = deps.onRelayLeagues(async (request) => {
+    if (request.gameVersion !== deps.version) return [];
+    try {
+      return await fetchTradeLeagues(deps.version, deps.fetchClient);
+    } catch (error) {
+      console.warn('[MarketAnalytics] 無法讀取聯盟清單:', error);
+      return [];
+    }
+  });
+
   return () => {
     stopHistory();
     stopRequests();
     stopDescribe();
     stopRelay();
+    stopRelayLeagues();
     strip?.destroy();
   };
 }

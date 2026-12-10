@@ -26,11 +26,18 @@ function orFallback<T, F>(promise: Promise<T>, fallback: F, what: string): Promi
   });
 }
 
+export type LedgerWorkspacePort = Pick<
+  SalesAnalyticsWorkspace,
+  'partition' | 'partitions' | 'reload' | 'refreshPartitions' | 'selectPartition'
+>;
+
+export type LedgerHostPort = Pick<SalesAnalyticsHost, 'toast' | 'now' | 'downloadText'>;
+
 /**
  * 市集統計頁的帳本管理：同步狀態與立即同步、自動同步設定、未辨識帳號合併、
  * 刪除聯盟、備份還原、國際服歷史匯率授權。Background 廣播變動時重新整理 Workspace。
  */
-export function useLedgerManagement(workspace: SalesAnalyticsWorkspace, host: SalesAnalyticsHost) {
+export function useLedgerManagement(workspace: LedgerWorkspacePort, host: LedgerHostPort) {
   const status = shallowRef<SaleLedgerStatus | null>(null);
   const settings = shallowRef<SalePollingSettings | null>(null);
   const usageBytes = shallowRef<number | null>(null);
@@ -130,6 +137,14 @@ export function useLedgerManagement(workspace: SalesAnalyticsWorkspace, host: Sa
         if (outcome) {
           const { message, tone } = describeSyncOutcome(outcome);
           host.toast(message, tone);
+          // 僅從未辨識帳號補齊成已登入帳號；不主動跳離使用者正在檢視的其他帳號
+          if (
+            outcome.ok &&
+            current.account === UNIDENTIFIED_ACCOUNT &&
+            outcome.partition.account !== current.account
+          ) {
+            await workspace.selectPartition(outcome.partition);
+          }
         }
         await refreshStatus();
       } finally {
