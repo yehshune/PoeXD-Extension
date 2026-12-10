@@ -1,0 +1,129 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import {
+  installSaleHistoryCapture,
+  readLoggedInAccount,
+} from '@/entrypoints/content/logic/sale-history-capture';
+import { serializeTradeHistoryObserved } from '@/utils/event-contracts';
+import { parseMarketAnalyticsCommand } from '@/utils/market-analytics/messaging';
+
+function pageWithProfile(href: string | null) {
+  document.body.innerHTML = href
+    ? `<header><a href="${href}">Me</a></header>`
+    : '<header></header>';
+  return document;
+}
+
+function capture(overrides: Record<string, unknown> = {}) {
+  let historyListener: (detail: string) => void = () => {};
+  let describe: () => unknown = () => undefined;
+  let relay: (request: {
+    gameVersion: 'poe1' | 'poe2';
+    league: string;
+  }) => Promise<unknown> = async () => undefined;
+  const sendIngest = vi.fn(async () => undefined);
+  const fetchClient = vi.fn(
+    async () =>
+      new Response(JSON.stringify({ result: [] }), {
+        status: 200,
+        headers: { 'x-rate-limit-account-state': '1:60:0,1:600:0,2:10800:0' },
+      }),
+  );
+  const stop = installSaleHistoryCapture({
+    version: 'poe1',
+    doc: document,
+    location: { origin: 'https://www.pathofexile.com', pathname: '/trade/history' },
+    sendIngest,
+    fetchClient,
+    listenHistory: (listener) => {
+      historyListener = listener;
+      return () => {};
+    },
+    onDescribe: (handler) => {
+      describe = handler;
+      return () => {};
+    },
+    onRelay: (handler) => {
+      relay = handler;
+      return () => {};
+    },
+    ...overrides,
+  });
+  return {
+    stop,
+    sendIngest,
+    fetchClient,
+    emit: (d: string) => historyListener(d),
+    describe: () => describe(),
+    relay: (r: Parameters<typeof relay>[0]) => relay(r),
+  };
+}
+
+describe('Sale history capture on the official Trade page', () => {
+  it('reads the logged-in account from the profile link, or null when absent', () => {
+    expect(readLoggedInAccount(pageWithProfile('/account/view-profile/Exile%231234'))).toBe(
+      'Exile#1234',
+    );
+    expect(readLoggedInAccount(pageWithProfile(null))).toBeNull();
+  });
+
+  it('forwards observed history with the account and remembers the league for polling', () => {
+    pageWithProfile('/account/view-profile/Exile%231234');
+    const page = capture();
+    page.emit(
+      serializeTradeHistoryObserved({
+        gameVersion: 'poe1',
+        league: 'Keepers',
+        status: 200,
+        data: { result: [] },
+        headers: { account: null, accountState: null, retryAfter: null },
+      }),
+    );
+
+    expect(page.sendIngest).toHaveBeenCalledWith(
+      expect.objectContaining({ gameVersion: 'poe1', league: 'Keepers', account: 'Exile#1234' }),
+    );
+    expect(page.describe()).toEqual({
+      gameVersion: 'poe1',
+      league: 'Keepers',
+      account: 'Exile#1234',
+    });
+  });
+
+  it('relays a same-origin history request with the rate-limit headers', async () => {
+    pageWithProfile('/account/view-profile/Exile%231234');
+    const page = capture();
+
+    const response = await page.relay({ gameVersion: 'poe1', league: 'Keepers League' });
+
+    expect(page.fetchClient).toHaveBeenCalledWith(
+      'https://www.pathofexile.com/api/trade/history/Keepers%20League',
+      expect.anything(),
+    );
+    expect(response).toMatchObject({
+      status: 200,
+      payload: { result: [] },
+      account: 'Exile#1234',
+      headers: { accountState: '1:60:0,1:600:0,2:10800:0' },
+    });
+  });
+});
+
+describe('Market Analytics command validation', () => {
+  it('accepts known commands and rejects malformed ones', () => {
+    expect(
+      parseMarketAnalyticsCommand({
+        type: 'status',
+        request: { gameVersion: 'poe1', realm: 'international', league: 'Keepers', account: 'A#1' },
+      }),
+    ).toMatchObject({ type: 'status' });
+    expect(parseMarketAnalyticsCommand({ type: 'usage' })).toEqual({
+      type: 'usage',
+      request: undefined,
+    });
+    expect(
+      parseMarketAnalyticsCommand({ type: 'deleteLeague', request: { gameVersion: 'poe9' } }),
+    ).toBeUndefined();
+    expect(parseMarketAnalyticsCommand({ type: 'dropDatabase' })).toBeUndefined();
+  });
+});

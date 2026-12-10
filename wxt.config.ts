@@ -102,7 +102,8 @@ export default defineConfig({
       default_locale: 'en',
       name: '__MSG_extName__',
       description: '__MSG_extDescription__',
-      permissions: ['storage', 'unlimitedStorage', 'scripting'],
+      // alarms：Market Analytics 定時同步售出紀錄（ADR-0025），不會觸發權限提示
+      permissions: ['storage', 'unlimitedStorage', 'scripting', 'alarms'],
       host_permissions: [
         'https://*.pathofexile.com/*',
         'https://*.pathofexile.tw/*',
@@ -112,7 +113,12 @@ export default defineConfig({
         'https://poe.ninja/*',
       ],
       // PoB 分享網址匯入（pobb.in、pastebin）：使用者在授權頁同意後才取用，見 utils/pob-share-url.ts
-      optional_host_permissions: ['https://pobb.in/*', 'https://pastebin.com/*'],
+      // web.poecdn.com：Market Analytics 國際服歷史匯率回填，使用者在市集統計頁同意後才取用（ADR-0025）
+      optional_host_permissions: [
+        'https://pobb.in/*',
+        'https://pastebin.com/*',
+        'https://web.poecdn.com/*',
+      ],
       web_accessible_resources: [
         {
           resources: [

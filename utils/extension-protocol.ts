@@ -42,6 +42,16 @@ import type {
   MarketTranslationRefreshRequest,
 } from './market-translation-live';
 import type { DataUpdateCheckReport, DataUpdateStatusReport } from './data-update-background';
+import type {
+  MarketAnalyticsChange,
+  MarketAnalyticsCommandOutcome,
+  MarketAnalyticsCommandWire,
+  MarketAnalyticsIngestRequest,
+  MarketAnalyticsRelayRequest,
+  MarketAnalyticsRelayResponse,
+  MarketAnalyticsTabInfo,
+  SaleIngestOutcome,
+} from './market-analytics/messaging';
 
 export interface ExtensionProtocolMap {
   'searchRecord:execute': (command: SearchRecordCommand) => SearchRecordOutcome;
@@ -93,6 +103,20 @@ export interface ExtensionProtocolMap {
   'dataUpdate:checkNow': (request?: { gameVersion?: PoeVersion }) => DataUpdateCheckReport;
   /** 關閉「遊戲資料更新」時回到內建資料 */
   'dataUpdate:reset': () => DataUpdateStatusReport;
+  /** 官方 history 回應送進 Sale Record 帳本（realm 由 background 依來源分頁判斷，ADR-0025） */
+  'marketAnalytics:ingest': (request: MarketAnalyticsIngestRequest) => SaleIngestOutcome;
+  /** Background → 市集分頁：回報遊戲版本、聯盟與登入帳號 */
+  'marketAnalytics:describeTab': () => MarketAnalyticsTabInfo;
+  /** Background → 市集分頁：代送同源 history 請求 */
+  'marketAnalytics:relayHistory': (
+    request: MarketAnalyticsRelayRequest,
+  ) => MarketAnalyticsRelayResponse;
+  /** 市集統計頁、Popup 與 history 狀態列讀寫帳本 */
+  'marketAnalytics:command': (command: MarketAnalyticsCommandWire) => MarketAnalyticsCommandOutcome;
+  /** 帳本變動廣播（市集分頁與擴充頁） */
+  'marketAnalytics:change': (change: MarketAnalyticsChange) => void;
+  /** 開啟或切換到市集統計頁 */
+  'marketAnalytics:openPage': () => boolean;
 }
 
 export const extensionMessaging = defineExtensionMessaging<ExtensionProtocolMap>();

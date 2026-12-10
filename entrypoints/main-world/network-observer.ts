@@ -1,6 +1,8 @@
 import {
   serializePoeFetchResponse,
   serializePoeSearchQueryObserved,
+  serializeTradeHistoryObserved,
+  type TradeHistoryObservedPayload,
 } from '@/utils/event-protocol-types';
 import {
   readWhisperErrorCode,
@@ -42,6 +44,78 @@ function isOfficialTradeFetchEndpoint(url: string): boolean {
 /** 官方「前往藏身處」：`POST /api/trade/whisper` */
 function isOfficialTradeWhisperEndpoint(url: string): boolean {
   return url.includes('/api/trade/whisper') || url.includes('/api/trade2/whisper');
+}
+
+const TRADE_HISTORY_PATH = /^\/api\/(trade2?)\/history\/([^/?#]+)\/?$/;
+
+/**
+ * 官方非同步交易 history：`GET /api/trade/history/<league>`、`/api/trade2/history/<league>`
+ * （Market Analytics，ADR-0025）。只被動觀察，不改變請求或回應。
+ */
+export function readTradeHistoryRequest(
+  url: string,
+  base = typeof location !== 'undefined' ? location.origin : 'https://www.pathofexile.com',
+): Pick<TradeHistoryObservedPayload, 'gameVersion' | 'league'> | undefined {
+  if (!url || !url.includes('/history/')) return undefined;
+  let pathname: string;
+  try {
+    pathname = new URL(url, base).pathname;
+  } catch {
+    return undefined;
+  }
+  const match = TRADE_HISTORY_PATH.exec(pathname);
+  if (!match) return undefined;
+  let league: string;
+  try {
+    league = decodeURIComponent(match[2]).trim();
+  } catch {
+    return undefined;
+  }
+  if (!league) return undefined;
+  return { gameVersion: match[1] === 'trade2' ? 'poe2' : 'poe1', league };
+}
+
+function dispatchTradeHistory(
+  bridge: MainWorldBridge,
+  request: Pick<TradeHistoryObservedPayload, 'gameVersion' | 'league'>,
+  status: number,
+  data: unknown,
+  readHeader: (name: string) => string | null,
+) {
+  bridge.dispatchEvent(
+    'poexd-trade-history-observed',
+    serializeTradeHistoryObserved({
+      ...request,
+      status,
+      data,
+      headers: {
+        account: readHeader('x-rate-limit-account'),
+        accountState: readHeader('x-rate-limit-account-state'),
+        retryAfter: readHeader('retry-after'),
+      },
+    }),
+  );
+}
+
+async function dispatchTradeHistoryResponse(
+  bridge: MainWorldBridge,
+  request: Pick<TradeHistoryObservedPayload, 'gameVersion' | 'league'>,
+  response: Response,
+) {
+  let data: unknown;
+  try {
+    data = await response.clone().json();
+  } catch {
+    data = undefined;
+  }
+  const readHeader = (name: string) => {
+    try {
+      return response.headers?.get(name) ?? null;
+    } catch {
+      return null;
+    }
+  };
+  dispatchTradeHistory(bridge, request, response.status, data, readHeader);
 }
 
 function dispatchWhisperResult(bridge: MainWorldBridge, status: number, body: unknown) {
@@ -108,6 +182,7 @@ export function installFetchInterceptor(bridge: MainWorldBridge, win: Window = w
 
     const isResultFetch = isOfficialTradeFetchEndpoint(url);
     const isWhisper = isOfficialTradeWhisperEndpoint(url);
+    const historyRequest = readTradeHistoryRequest(url);
     const endTradeRequest =
       isSearch || isResultFetch ? trackTradeRequest(isSearch ? 'search' : 'fetch') : null;
 
@@ -178,6 +253,8 @@ export function installFetchInterceptor(bridge: MainWorldBridge, win: Window = w
           }
         } else if (isWhisper) {
           await dispatchWhisperOutcome(bridge, response);
+        } else if (historyRequest) {
+          await dispatchTradeHistoryResponse(bridge, historyRequest, response);
         } else if (isSearch) {
           try {
             const clone = response.clone();
@@ -256,6 +333,23 @@ export function installXhrInterceptor(bridge: MainWorldBridge, win: Window = win
     }
 
     let submissionReqId: number | null = null;
+
+    const historyRequest = readTradeHistoryRequest(url);
+    if (historyRequest) {
+      this.addEventListener(
+        'load',
+        function (this: XMLHttpRequest) {
+          dispatchTradeHistory(bridge, historyRequest, this.status, readXhrJson(this), (name) => {
+            try {
+              return this.getResponseHeader(name);
+            } catch {
+              return null;
+            }
+          });
+        },
+        { once: true },
+      );
+    }
 
     if (isOfficialTradeWhisperEndpoint(url)) {
       this.addEventListener(

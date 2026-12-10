@@ -52,6 +52,19 @@ export interface PoeFetchResponsePayload {
   data: unknown;
 }
 
+/** 官方 Trade history 回應（Market Analytics，ADR-0025）；內容在 content world 重新驗證 */
+export interface TradeHistoryObservedPayload {
+  gameVersion: 'poe1' | 'poe2';
+  league: string;
+  status: number;
+  data: unknown;
+  headers: {
+    account: string | null;
+    accountState: string | null;
+    retryAfter: string | null;
+  };
+}
+
 export type PoeSearchQueryObservedSource = 'current-query' | 'search-response';
 
 export interface PoeSearchQueryObservedPayload {
@@ -124,7 +137,7 @@ export interface PoeLiveSearchConsoleGuardPayload {
 // -------------------------------------------------------------
 
 /**
- * Main World -> Content World (11 個事件)
+ * Main World -> Content World (12 個事件)
  * 帶有 JSON 結構之事件在 CustomEvent 傳輸時採用 serialized JSON string 以維持 wire 相容。
  */
 export interface PoeMainToContentEventMap {
@@ -139,6 +152,7 @@ export interface PoeMainToContentEventMap {
   'poexd-fetch-failed': string; // Wire format: serialized JSON of FetchFailure
   'poexd-whisper-outcome': string; // Wire format: serialized JSON of WhisperOutcome
   'poexd-rpc-response': string; // Wire format: serialized JSON of Cross-World RPC response envelope
+  'poexd-trade-history-observed': string; // Wire format: serialized JSON of TradeHistoryObservedPayload
 }
 
 /**
@@ -158,7 +172,7 @@ export interface PoeContentToMainEventMap {
 }
 
 /**
- * 21 個跨世界通訊事件合約（Main World <-> Content World）
+ * 22 個跨世界通訊事件合約（Main World <-> Content World）
  */
 export type PoeCrossWorldEventMap = PoeMainToContentEventMap & PoeContentToMainEventMap;
 
@@ -187,6 +201,7 @@ export interface PoeCrossWorldPayloadMap {
   'poexd-rpc-request': string;
   'poexd-rpc-response': string;
   'poexd-smart-search-pinyin-table': string;
+  'poexd-trade-history-observed': TradeHistoryObservedPayload;
 }
 
 // -------------------------------------------------------------
@@ -431,4 +446,50 @@ function flattenKnownStats(raw: unknown): PoeKnownStatsPayload | null {
     }
   }
   return result;
+}
+
+export function serializeTradeHistoryObserved(payload: TradeHistoryObservedPayload): string {
+  return JSON.stringify(payload);
+}
+
+const MAX_HEADER_LENGTH = 256;
+const MAX_HISTORY_LEAGUE_LENGTH = 128;
+
+function readHeaderValue(value: unknown): string | null {
+  return typeof value === 'string' && value.length <= MAX_HEADER_LENGTH ? value : null;
+}
+
+/** 解碼 Trade history 擷取事件；資料來自 MAIN world，視為不可信 */
+export function parseTradeHistoryObserved(
+  detail: unknown,
+): TradeHistoryObservedPayload | undefined {
+  if (typeof detail !== 'string') return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(detail);
+  } catch {
+    return undefined;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+  const value = parsed as Record<string, unknown>;
+  const gameVersion =
+    value.gameVersion === 'poe1' || value.gameVersion === 'poe2' ? value.gameVersion : undefined;
+  const league = typeof value.league === 'string' ? value.league.trim() : '';
+  const status = value.status;
+  if (!gameVersion || !league || league.length > MAX_HISTORY_LEAGUE_LENGTH) return undefined;
+  if (typeof status !== 'number' || !Number.isInteger(status) || status < 0 || status > 999) {
+    return undefined;
+  }
+  const headers = (value.headers ?? {}) as Record<string, unknown>;
+  return {
+    gameVersion,
+    league,
+    status,
+    data: value.data,
+    headers: {
+      account: readHeaderValue(headers.account),
+      accountState: readHeaderValue(headers.accountState),
+      retryAfter: readHeaderValue(headers.retryAfter),
+    },
+  };
 }

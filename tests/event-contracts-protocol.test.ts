@@ -45,6 +45,7 @@ type ExpectedMainToContent =
   | 'poexd-search-result-summary'
   | 'poexd-fetch-failed'
   | 'poexd-whisper-outcome'
+  | 'poexd-trade-history-observed'
   | 'poexd-rpc-response';
 type _MainToContentExact = Assert<Equal<MainToContentKeys, ExpectedMainToContent>>;
 

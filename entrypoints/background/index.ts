@@ -19,7 +19,8 @@ import {
   broadcastBookmarkChange,
   registerBookmarkBackgroundHandlers,
 } from '@/utils/bookmark-messaging';
-import { registerEconomyBackgroundHandlers } from '@/utils/economy';
+import { createEconomyRateService, registerEconomyBackgroundHandlers } from '@/utils/economy';
+import { registerMarketAnalyticsBackground } from '@/utils/market-analytics/background';
 import { registerPobShareBackgroundHandlers } from '@/utils/pob-share-fetch';
 import { createPinnedItemStore } from '@/utils/pinned-items';
 import { LiveSearchCoordinator } from '@/utils/live-search-coordinator';
@@ -140,9 +141,13 @@ export default defineBackground(() => {
     'economy:change',
     listTradeTabIds,
   );
+  // 匯率服務與 Market Analytics 共用，同一份快取與廣播
+  const economyService = createEconomyRateService();
   registerEconomyBackgroundHandlers({
+    service: economyService,
     broadcastTransport: economyBroadcastTransport,
   });
+  registerMarketAnalyticsBackground({ economy: economyService, listTradeTabIds });
 
   const liveSearchCoordinator = new LiveSearchCoordinator();
   extensionMessaging.onMessage('liveSearch:openPrimary', ({ data, sender }) =>

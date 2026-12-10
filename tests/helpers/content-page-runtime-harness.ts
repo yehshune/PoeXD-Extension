@@ -164,6 +164,7 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
       close: vi.fn(),
       dispose: vi.fn(() => order.push('cleanup:resultBoardQuickFilter')),
     })),
+    installSaleHistoryCapture: vi.fn(() => () => {}),
     mountFilterShortcutHost: vi.fn(() => ({
       sync: vi.fn(),
       syncPreferences: vi.fn(),

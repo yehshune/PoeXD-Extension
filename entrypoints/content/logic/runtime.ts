@@ -1,3 +1,4 @@
+import { installSaleHistoryCapture } from './sale-history-capture';
 import {
   dispatchPoeEvent,
   listenPoeEvent,
@@ -125,6 +126,8 @@ export interface ContentPageRuntimeDeps {
   installSimilarSearch: typeof installSimilarSearch;
   mountResultBoardQuickFilterHost: typeof mountResultBoardQuickFilterHost;
   mountFilterShortcutHost: typeof mountFilterShortcutHost;
+  /** Market Analytics：轉送官方 history 回應並替 Background 代送同源請求（ADR-0025） */
+  installSaleHistoryCapture: (version: PoeVersion) => () => void;
 }
 
 export interface ContentPageRuntimeInput {
@@ -135,6 +138,7 @@ export interface ContentPageRuntimeInput {
 
 /** 初始化期間需要緩衝的 Main World 事件：首批搜尋、結果與頁面資料，漏接就要等下一次才會補上 */
 const EARLY_PAGE_EVENTS = [
+  'poexd-trade-history-observed',
   'poexd-fetch-response',
   'poexd-fetch-failed',
   'poexd-search-query-observed',
@@ -235,6 +239,7 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   installSimilarSearch,
   mountResultBoardQuickFilterHost,
   mountFilterShortcutHost,
+  installSaleHistoryCapture: (version) => installSaleHistoryCapture({ version }),
 };
 
 interface DisposableStack {
@@ -407,6 +412,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
     // 各功能的監聽在初始化完成前才陸續註冊，期間的事件先緩衝，註冊時補送。
     const interceptorReady = deps.injectApiInterceptor();
     const releaseEarlyEvents = disposables.add(deps.startPoeEventBuffer(EARLY_PAGE_EVENTS));
+    disposables.add(deps.installSaleHistoryCapture(version));
 
     let cancelAffixPrewarm: (() => void) | null = null;
     disposables.add(() => {
