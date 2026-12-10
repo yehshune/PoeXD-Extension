@@ -1,15 +1,26 @@
 <script setup lang="ts">
 import { computed, nextTick, shallowRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
+import { X } from '@lucide/vue';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { t } from '@/utils/i18n';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
+import type { SaleTextLocalizer } from '@/utils/market-analytics/sale-text-localizer';
 import type { ModEmphasis, SaleMod } from './sales-workspace/mod-comparison';
 import type { ValuedSale } from './sales-workspace/sales-projections';
 import type { TableScope } from './sales-workspace/workspace';
+import CurrencyAmount from './CurrencyAmount.vue';
+import { useSaleCurrency } from './currency-context';
 import SaleItemCard from './SaleItemCard.vue';
-import { formatAmount, formatDateTime, formatDivine } from './format';
+import { formatDateTime } from './format';
 
 export interface SalesTableRow extends ValuedSale {
   readonly name: string;
@@ -25,6 +36,7 @@ const props = defineProps<{
   currencies: readonly string[];
   highlighted: string | null;
   dayFilter: string | null;
+  localizer: SaleTextLocalizer;
 }>();
 const emit = defineEmits<{
   'update:scope': [scope: TableScope];
@@ -67,9 +79,12 @@ watch(
 const onScope = (value: unknown) => {
   if (value === 'target' || value === 'all') emit('update:scope', value);
 };
-const onCurrency = (event: Event) => {
-  const value = (event.target as HTMLSelectElement).value;
-  emit('update:currency', value === '' ? null : value);
+/** reka Select 不接受空字串，「所有通貨」用保留值表示 */
+const ALL_CURRENCIES = '__all';
+const currencyOf = useSaleCurrency();
+const onCurrency = (value: unknown) => {
+  if (typeof value !== 'string') return;
+  emit('update:currency', value === ALL_CURRENCIES ? null : value);
 };
 const toggleExpanded = (itemId: string) => {
   expanded.value = expanded.value === itemId ? null : itemId;
@@ -87,8 +102,15 @@ const toggleExpanded = (itemId: string) => {
           rows.length
         }}</span>
       </h2>
-      <Button v-if="dayFilter" variant="secondary" size="sm" @click="emit('clearDay')">
-        {{ t('marketAnalytics.trend.filtered', { date: dayFilter }) }} ✕
+      <Button
+        v-if="dayFilter"
+        variant="secondary"
+        size="sm"
+        :aria-label="t('marketAnalytics.trend.clearFilter', { date: dayFilter })"
+        @click="emit('clearDay')"
+      >
+        {{ t('marketAnalytics.trend.filtered', { date: dayFilter }) }}
+        <X class="size-[var(--control-icon-default)]" aria-hidden="true" />
       </Button>
       <ToggleGroup
         v-if="hasTarget"
@@ -98,10 +120,10 @@ const toggleExpanded = (itemId: string) => {
         size="sm"
         @update:model-value="onScope"
       >
-        <ToggleGroupItem value="target" class="data-[state=on]:font-bold">
+        <ToggleGroupItem value="target" class="data-[state=on]:font-semibold">
           {{ t('marketAnalytics.table.scope.target') }}
         </ToggleGroupItem>
-        <ToggleGroupItem value="all" class="data-[state=on]:font-bold">
+        <ToggleGroupItem value="all" class="data-[state=on]:font-semibold">
           {{ t('marketAnalytics.table.scope.all') }}
         </ToggleGroupItem>
       </ToggleGroup>
@@ -113,15 +135,33 @@ const toggleExpanded = (itemId: string) => {
         data-ma-table-search
         @update:model-value="emit('update:query', String($event))"
       />
-      <select
-        :value="currency ?? ''"
-        data-ma-table-currency
-        class="h-[var(--control-height-sm)] border border-input bg-background px-[var(--pxd-space-sm)] text-[length:var(--pxd-font-control)] text-foreground"
-        @change="onCurrency"
-      >
-        <option value="">{{ t('marketAnalytics.table.allCurrencies') }}</option>
-        <option v-for="entry in currencies" :key="entry" :value="entry">{{ entry }}</option>
-      </select>
+      <Select :model-value="currency ?? ALL_CURRENCIES" @update:model-value="onCurrency">
+        <SelectTrigger
+          size="sm"
+          class="w-[160px]"
+          data-ma-table-currency
+          :aria-label="t('marketAnalytics.table.currency')"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem :value="ALL_CURRENCIES">{{
+            t('marketAnalytics.table.allCurrencies')
+          }}</SelectItem>
+          <SelectItem v-for="entry in currencies" :key="entry" :value="entry">
+            <span class="inline-flex items-center gap-[var(--pxd-space-sm)]">
+              <img
+                v-if="currencyOf(entry).icon"
+                :src="currencyOf(entry).icon"
+                alt=""
+                class="size-[1.25em] object-contain"
+                referrerpolicy="no-referrer"
+              />
+              {{ currencyOf(entry).name }}
+            </span>
+          </SelectItem>
+        </SelectContent>
+      </Select>
       <Button variant="outline" size="sm" data-ma-export-csv @click="emit('exportCsv')">
         {{ t('marketAnalytics.table.exportCsv') }}
       </Button>
@@ -172,15 +212,16 @@ const toggleExpanded = (itemId: string) => {
             </span>
           </span>
         </span>
-        <span class="text-right tabular-nums">
-          {{
-            row.record.price
-              ? `${formatAmount(row.record.price.amount)} ${row.record.price.currency}`
-              : '—'
-          }}
+        <span class="flex justify-end">
+          <CurrencyAmount
+            v-if="row.record.price"
+            :amount="row.record.price.amount"
+            :currency="row.record.price.currency"
+          />
+          <template v-else>—</template>
         </span>
-        <span class="text-right tabular-nums">
-          <span class="block">{{ formatDivine(row.value) }}</span>
+        <span class="flex flex-col items-end">
+          <CurrencyAmount :amount="row.value" currency="divine" converted />
           <span
             v-if="row.rateSource !== 'sale-time'"
             class="block text-[length:var(--pxd-font-micro)] text-muted-foreground"
@@ -197,7 +238,7 @@ const toggleExpanded = (itemId: string) => {
         v-if="expanded === row.record.itemId"
         class="flex items-start justify-between gap-[var(--pxd-space-xl)] border-t border-border/60 bg-muted/20 py-[var(--pxd-space-md)] pl-[calc(var(--pxd-space-xl)+112px+var(--pxd-space-md))] pr-[var(--pxd-space-xl)]"
       >
-        <SaleItemCard :record="row.record" />
+        <SaleItemCard :record="row.record" :localizer="localizer" />
         <div class="flex shrink-0 gap-[var(--pxd-space-sm)]">
           <Button variant="outline" size="sm" data-ma-copy-pob @click="emit('copyPob', row.record)">
             {{ t('marketAnalytics.table.copyPob') }}

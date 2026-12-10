@@ -1,7 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef } from 'vue';
+import { computed, onMounted, shallowRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { provideSaleCurrency } from '@/components/market-analytics/currency-context';
 import LedgerSettingsPanel from '@/components/market-analytics/LedgerSettingsPanel.vue';
 import ModComparisonPanel from '@/components/market-analytics/ModComparisonPanel.vue';
 import SalesKpiRow from '@/components/market-analytics/SalesKpiRow.vue';
@@ -15,8 +23,10 @@ import {
 } from '@/components/market-analytics/sales-workspace/workspace';
 import { useLedgerManagement } from '@/components/market-analytics/useLedgerManagement';
 import { accountLabel, formatTime, partitionLabel } from '@/components/market-analytics/format';
-import { t } from '@/utils/i18n';
+import { getActiveDisplayLocaleRef, t } from '@/utils/i18n';
+import { loadExtensionJson } from '@/utils/extension-json-cache';
 import { partitionKeyString } from '@/utils/market-analytics/sale-record';
+import { loadCurrencyNames } from '@/utils/market-analytics/sale-text-localizer';
 
 const { host, toasts } = createChromeSalesHost();
 const workspace = createSalesAnalyticsWorkspace(host);
@@ -26,11 +36,33 @@ const loadError = shallowRef<string | null>(null);
 const settingsOpen = shallowRef(false);
 const RANGES: readonly DateRangePreset[] = ['7d', '30d', '90d', 'all'];
 
+// 通貨圖示依遊戲版本；其他通貨的譯名來自官方 trade-static
+const gameVersion = computed(() => workspace.partition.value?.gameVersion ?? 'poe1');
+const currencyNames = shallowRef<Readonly<Record<string, string>>>({});
+const displayLocale = getActiveDisplayLocaleRef();
+watch(
+  [gameVersion, displayLocale],
+  async ([version, locale]) => {
+    try {
+      const names = await loadCurrencyNames(loadExtensionJson, { version, locale });
+      if (version === gameVersion.value && locale === displayLocale.value)
+        currencyNames.value = names;
+    } catch (error) {
+      console.warn('[MarketAnalytics] 無法載入通貨譯名，改顯示通貨代碼:', error);
+      currencyNames.value = {};
+    }
+  },
+  { immediate: true },
+);
+provideSaleCurrency({
+  version: gameVersion,
+  localizedName: (code) => currencyNames.value[code],
+});
+
 const partitionKey = computed(() =>
   workspace.partition.value ? partitionKeyString(workspace.partition.value) : '',
 );
-const onPartition = (event: Event) => {
-  const key = (event.target as HTMLSelectElement).value;
+const onPartition = (key: unknown) => {
   const entry = workspace.partitions.value.find((summary) => partitionKeyString(summary) === key);
   if (entry) {
     const { gameVersion, realm, league, account } = entry;
@@ -38,6 +70,8 @@ const onPartition = (event: Event) => {
   }
 };
 const onRange = (value: unknown) => {
+  // 切到自訂時沿用目前的起訖，再由日期欄位調整
+  if (value === 'custom') workspace.setCustomRange(workspace.range.value);
   const preset = RANGES.find((entry) => entry === value);
   if (preset) workspace.setRangePreset(preset);
 };
@@ -104,16 +138,16 @@ onMounted(async () => {
 <template>
   <div class="mx-auto flex min-h-screen max-w-[1320px] flex-col text-[length:var(--pxd-font-body)]">
     <header
-      class="flex items-center gap-[var(--pxd-space-2xl)] border-b border-border px-[var(--pxd-space-xl)] py-[var(--pxd-space-md)]"
+      class="flex flex-wrap items-center gap-x-[var(--pxd-space-2xl)] gap-y-[var(--pxd-space-sm)] border-b border-border px-[var(--pxd-space-xl)] py-[var(--pxd-space-md)]"
     >
-      <h1 class="m-0 text-[length:var(--pxd-font-heading)] font-bold">
+      <h1 class="m-0 text-[length:var(--pxd-font-heading)] font-semibold">
         {{ t('marketAnalytics.title') }}
       </h1>
       <nav class="flex items-stretch gap-[var(--pxd-space-xs)]" aria-label="modules">
         <span
           data-ma-module="sales"
           aria-current="page"
-          class="border-b-2 border-primary px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)] font-semibold"
+          class="border-b-2 border-primary px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)] font-medium"
         >
           {{ t('marketAnalytics.module.sales') }}
         </span>
@@ -128,91 +162,11 @@ onMounted(async () => {
           >
         </span>
       </nav>
-      <span class="ml-auto text-[length:var(--pxd-font-caption)] text-muted-foreground">
-        {{ t('marketAnalytics.privacyNote') }}
-      </span>
-    </header>
-
-    <p
-      v-if="loadError"
-      class="m-0 px-[var(--pxd-space-xl)] py-[var(--pxd-space-lg)] text-destructive"
-    >
-      {{ t('marketAnalytics.error', { message: loadError }) }}
-    </p>
-
-    <div
-      class="flex flex-wrap items-center gap-[var(--pxd-space-md)] border-b border-border px-[var(--pxd-space-xl)] py-[var(--pxd-space-md)]"
-    >
-      <label class="flex items-center gap-[var(--pxd-space-sm)]">
-        <span class="text-muted-foreground">{{ t('marketAnalytics.partition.label') }}</span>
-        <select
-          :value="partitionKey"
-          data-ma-partition
-          :disabled="workspace.partitions.value.length === 0"
-          class="h-[var(--control-height-sm)] max-w-[420px] border border-input bg-background px-[var(--pxd-space-sm)] text-[length:var(--pxd-font-control)] text-foreground"
-          @change="onPartition"
-        >
-          <option
-            v-for="entry in workspace.partitions.value"
-            :key="partitionKeyString(entry)"
-            :value="partitionKeyString(entry)"
-          >
-            {{ partitionLabel(entry) }} ({{ entry.count }})
-          </option>
-        </select>
-      </label>
-      <ToggleGroup
-        :model-value="workspace.rangePreset.value"
-        type="single"
-        variant="outline"
-        size="sm"
-        @update:model-value="onRange"
-      >
-        <ToggleGroupItem
-          v-for="preset in RANGES"
-          :key="preset"
-          :value="preset"
-          class="data-[state=on]:font-bold"
-        >
-          {{ t(`marketAnalytics.range.${preset}`) }}
-        </ToggleGroupItem>
-      </ToggleGroup>
-      <div class="flex items-center gap-[var(--pxd-space-xs)]" data-ma-custom-range>
-        <input
-          type="date"
-          :value="rangeFrom"
-          :aria-label="t('marketAnalytics.range.from')"
-          class="h-[var(--control-height-sm)] border border-input bg-background px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-control)] text-foreground [color-scheme:inherit]"
-          @change="onCustomDate('from', $event)"
-        />
-        <span class="text-muted-foreground">–</span>
-        <input
-          type="date"
-          :value="rangeTo"
-          :aria-label="t('marketAnalytics.range.to')"
-          class="h-[var(--control-height-sm)] border border-input bg-background px-[var(--pxd-space-xs)] text-[length:var(--pxd-font-control)] text-foreground [color-scheme:inherit]"
-          @change="onCustomDate('to', $event)"
-        />
-      </div>
-      <ToggleGroup
-        :model-value="workspace.valuationMode.value"
-        type="single"
-        variant="outline"
-        size="sm"
-        :title="t('marketAnalytics.valuation.hint')"
-        @update:model-value="onValuation"
-      >
-        <ToggleGroupItem value="sale-time" class="data-[state=on]:font-bold">{{
-          t('marketAnalytics.valuation.saleTime')
-        }}</ToggleGroupItem>
-        <ToggleGroupItem value="live" class="data-[state=on]:font-bold">{{
-          t('marketAnalytics.valuation.live')
-        }}</ToggleGroupItem>
-      </ToggleGroup>
-      <div class="ml-auto flex items-center gap-[var(--pxd-space-md)]">
+      <div class="ml-auto flex min-w-0 items-center gap-[var(--pxd-space-md)]">
         <span
-          class="text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums"
+          class="min-w-0 truncate text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums"
           data-ma-sync-summary
+          :title="syncSummary"
         >
           {{ syncSummary }}
           <template v-if="autoPausedUntil">
@@ -241,6 +195,99 @@ onMounted(async () => {
           {{ t('marketAnalytics.settings.title') }}
         </Button>
       </div>
+    </header>
+
+    <p
+      v-if="loadError"
+      class="m-0 px-[var(--pxd-space-xl)] py-[var(--pxd-space-lg)] text-destructive"
+    >
+      {{ t('marketAnalytics.error', { message: loadError }) }}
+    </p>
+
+    <div
+      class="flex flex-wrap items-center gap-[var(--pxd-space-md)] border-b border-border px-[var(--pxd-space-xl)] py-[var(--pxd-space-md)]"
+    >
+      <Select
+        :model-value="partitionKey"
+        :disabled="workspace.partitions.value.length === 0"
+        @update:model-value="onPartition"
+      >
+        <SelectTrigger
+          size="sm"
+          class="w-auto max-w-[420px]"
+          data-ma-partition
+          :aria-label="t('marketAnalytics.partition.label')"
+        >
+          <SelectValue :placeholder="t('marketAnalytics.partition.label')" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem
+            v-for="entry in workspace.partitions.value"
+            :key="partitionKeyString(entry)"
+            :value="partitionKeyString(entry)"
+          >
+            {{ partitionLabel(entry) }}
+            <span class="text-muted-foreground tabular-nums">({{ entry.count }})</span>
+          </SelectItem>
+        </SelectContent>
+      </Select>
+      <ToggleGroup
+        :model-value="workspace.rangePreset.value"
+        type="single"
+        variant="outline"
+        size="sm"
+        :aria-label="t('marketAnalytics.range.label')"
+        @update:model-value="onRange"
+      >
+        <ToggleGroupItem
+          v-for="preset in RANGES"
+          :key="preset"
+          :value="preset"
+          class="data-[state=on]:font-semibold"
+        >
+          {{ t(`marketAnalytics.range.${preset}`) }}
+        </ToggleGroupItem>
+        <ToggleGroupItem value="custom" class="data-[state=on]:font-semibold">
+          {{ t('marketAnalytics.range.custom') }}
+        </ToggleGroupItem>
+      </ToggleGroup>
+      <div
+        v-if="workspace.rangePreset.value === 'custom'"
+        class="flex items-center gap-[var(--pxd-space-xs)]"
+        data-ma-custom-range
+      >
+        <input
+          type="date"
+          :value="rangeFrom"
+          :aria-label="t('marketAnalytics.range.from')"
+          class="h-[var(--control-height-sm)] rounded-md border border-input bg-background px-[var(--pxd-space-sm)] text-[length:var(--pxd-font-control)] text-foreground [color-scheme:inherit] focus:outline-none focus:ring-1 focus:ring-ring"
+          @change="onCustomDate('from', $event)"
+        />
+        <span class="text-muted-foreground">–</span>
+        <input
+          type="date"
+          :value="rangeTo"
+          :aria-label="t('marketAnalytics.range.to')"
+          class="h-[var(--control-height-sm)] rounded-md border border-input bg-background px-[var(--pxd-space-sm)] text-[length:var(--pxd-font-control)] text-foreground [color-scheme:inherit] focus:outline-none focus:ring-1 focus:ring-ring"
+          @change="onCustomDate('to', $event)"
+        />
+      </div>
+      <ToggleGroup
+        :model-value="workspace.valuationMode.value"
+        type="single"
+        variant="outline"
+        size="sm"
+        class="ml-auto"
+        :title="t('marketAnalytics.valuation.hint')"
+        @update:model-value="onValuation"
+      >
+        <ToggleGroupItem value="sale-time" class="data-[state=on]:font-semibold">{{
+          t('marketAnalytics.valuation.saleTime')
+        }}</ToggleGroupItem>
+        <ToggleGroupItem value="live" class="data-[state=on]:font-semibold">{{
+          t('marketAnalytics.valuation.live')
+        }}</ToggleGroupItem>
+      </ToggleGroup>
     </div>
 
     <LedgerSettingsPanel
@@ -299,10 +346,10 @@ onMounted(async () => {
             size="sm"
             @update:model-value="onGranularity"
           >
-            <ToggleGroupItem value="day" class="data-[state=on]:font-bold">{{
+            <ToggleGroupItem value="day" class="data-[state=on]:font-semibold">{{
               t('marketAnalytics.trend.day')
             }}</ToggleGroupItem>
-            <ToggleGroupItem value="week" class="data-[state=on]:font-bold">{{
+            <ToggleGroupItem value="week" class="data-[state=on]:font-semibold">{{
               t('marketAnalytics.trend.week')
             }}</ToggleGroupItem>
           </ToggleGroup>
@@ -347,6 +394,7 @@ onMounted(async () => {
         :currency="workspace.currency.value"
         :currencies="workspace.currencies.value"
         :highlighted="workspace.highlightedItemId.value"
+        :localizer="workspace.localizer.value"
         :day-filter="workspace.selectedDay.value"
         @update:scope="workspace.tableScope.value = $event"
         @update:query="workspace.query.value = $event"
@@ -357,6 +405,12 @@ onMounted(async () => {
         @find-similar="workspace.findSimilar"
       />
     </template>
+
+    <p
+      class="m-0 mt-auto px-[var(--pxd-space-xl)] py-[var(--pxd-space-lg)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
+    >
+      {{ t('marketAnalytics.privacyNote') }}
+    </p>
 
     <div
       class="pointer-events-none fixed bottom-[var(--pxd-space-xl)] right-[var(--pxd-space-xl)] flex flex-col items-end gap-[var(--pxd-space-sm)]"

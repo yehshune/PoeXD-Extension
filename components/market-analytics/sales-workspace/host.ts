@@ -1,6 +1,7 @@
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { SalePartitionSummary } from '@/utils/market-analytics/ledger-store';
 import type { LeagueKey, SalePartition, SaleRecord } from '@/utils/market-analytics/sale-record';
+import type { SaleTextLocalizer } from '@/utils/market-analytics/sale-text-localizer';
 import type { ModLineParser } from './mod-comparison';
 
 export type SalesToastTone = 'default' | 'success' | 'error';
@@ -15,6 +16,8 @@ export interface SalesAnalyticsHost {
   /** 目前匯率（「目前匯率」模式與未回填紀錄的退回值）；沒有來源時回傳 undefined */
   fetchLiveRates(key: LeagueKey): Promise<CurrencyRateSnapshot | undefined>;
   parseModLine: ModLineParser;
+  /** 依目前顯示語言翻譯這個帳本的物品文字；不需要翻譯時回傳原文版本 */
+  loadTextLocalizer(partition: SalePartition): Promise<SaleTextLocalizer>;
   /** 依顯示語系產生 PoB 物品文字；無法匯出時回傳 null */
   buildPobText(record: SaleRecord): Promise<string | null>;
   copyText(text: string): Promise<void>;

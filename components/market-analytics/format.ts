@@ -3,21 +3,22 @@ import { getTradeRealm } from '@/utils/trade-realms';
 import { UNIDENTIFIED_ACCOUNT, type SalePartition } from '@/utils/market-analytics/sale-record';
 import type { SaleSyncOutcome } from '@/utils/market-analytics/sale-ledger-coordinator';
 
-/** divine 等值：小額多留小數，大額取整到 0.1 */
-export function formatDivine(value: number | undefined): string {
+/** divine 等值的數字部分：小額多留小數，大額取整；遠小於 0.01 時顯示 `<0.01` 而不是 0 */
+export function formatDivineValue(value: number | undefined): string {
   if (value === undefined || !Number.isFinite(value)) return '—';
   const magnitude = Math.abs(value);
-  // 低價通貨換算後可能遠小於 0.01，不要四捨五入成 0
-  if (magnitude > 0 && magnitude < 0.01) {
-    return t('marketAnalytics.unit.divine', { value: `${value < 0 ? '-' : ''}<0.01` });
-  }
+  if (magnitude > 0 && magnitude < 0.01) return `${value < 0 ? '-' : ''}<0.01`;
   const digits = magnitude >= 100 ? 0 : magnitude >= 10 ? 1 : 2;
-  return t('marketAnalytics.unit.divine', {
-    value: value.toLocaleString(getActiveUiLocale(), {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: digits,
-    }),
+  return value.toLocaleString(getActiveUiLocale(), {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: digits,
   });
+}
+
+/** 純文字的 divine 等值（提示文字、無障礙標籤用；畫面上用 CurrencyAmount 顯示圖示） */
+export function formatDivine(value: number | undefined): string {
+  const text = formatDivineValue(value);
+  return text === '—' ? text : t('marketAnalytics.unit.divine', { value: text });
 }
 
 export function formatAmount(value: number): string {

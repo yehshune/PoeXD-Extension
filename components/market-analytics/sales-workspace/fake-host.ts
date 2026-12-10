@@ -1,4 +1,8 @@
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
+import {
+  UNTRANSLATED_SALE_TEXT,
+  type SaleTextLocalizer,
+} from '@/utils/market-analytics/sale-text-localizer';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { SalesAnalyticsHost, SalesToastTone } from './host';
 import { normalizeModTemplate } from './mod-comparison';
@@ -6,7 +10,7 @@ import { normalizeModTemplate } from './mod-comparison';
 /** 測試用的 SalesAnalyticsHost：記憶體帳本、可控的即時匯率，記錄所有副作用 */
 export function createFakeSalesHost(
   records: SaleRecord[],
-  options: { live?: CurrencyRateSnapshot; now?: number } = {},
+  options: { live?: CurrencyRateSnapshot; now?: number; localizer?: SaleTextLocalizer } = {},
 ) {
   const effects = {
     copied: [] as string[],
@@ -42,6 +46,7 @@ export function createFakeSalesHost(
     },
     fetchLiveRates: async () => state.live,
     parseModLine: normalizeModTemplate,
+    loadTextLocalizer: async () => options.localizer ?? UNTRANSLATED_SALE_TEXT,
     buildPobText: async (record) =>
       typeof record.item.typeLine === 'string' ? `Rarity: Rare\n${record.item.typeLine}` : null,
     copyText: async (text) => {

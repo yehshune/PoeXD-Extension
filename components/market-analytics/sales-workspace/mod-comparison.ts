@@ -50,7 +50,12 @@ export const normalizeModTemplate: ModLineParser = (text) => {
   return label ? { id: label.toLowerCase(), label } : undefined;
 };
 
-export function extractSaleMods(record: SaleRecord, parse: ModLineParser): SaleMod[] {
+/** `translate` 只改顯示文字；分組代碼仍以原文比對 */
+export function extractSaleMods(
+  record: SaleRecord,
+  parse: ModLineParser,
+  translate: (text: string) => string = (text) => text,
+): SaleMod[] {
   const seen = new Set<string>();
   const mods: SaleMod[] = [];
   for (const line of readTradeItemModLines(record.item as Record<string, unknown>)) {
@@ -61,7 +66,12 @@ export function extractSaleMods(record: SaleRecord, parse: ModLineParser): SaleM
     const key = `${domain}:${template.id}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    mods.push({ key, domain, label: template.label, text: line.text });
+    const text = translate(line.text);
+    const label =
+      text === line.text
+        ? template.label
+        : (normalizeModTemplate(text, record.gameVersion)?.label ?? text);
+    mods.push({ key, domain, label, text });
   }
   return mods;
 }

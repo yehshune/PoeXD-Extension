@@ -3,6 +3,7 @@ import { createFakeSalesHost } from '@/components/market-analytics/sales-workspa
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
 import { resetI18nStateForTests } from '@/utils/i18n';
 import type { SaleRecord, SaleValuation } from '@/utils/market-analytics/sale-record';
+import { createSaleTextLocalizer } from '@/utils/market-analytics/sale-text-localizer';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.parse('2026-12-10T12:00:00Z');
@@ -139,6 +140,21 @@ describe('SalesAnalyticsWorkspace KPIs', () => {
 });
 
 describe('SalesAnalyticsWorkspace trend', () => {
+  it('groups by week when the sales span more than 90 days, unless the user picked a granularity', async () => {
+    const { workspace } = await setup([sale({ daysAgo: 1 }), sale({ daysAgo: 120 })]);
+    workspace.setRangePreset('all');
+
+    expect(workspace.granularity.value).toBe('week');
+    workspace.setGranularity('day');
+    expect(workspace.granularity.value).toBe('day');
+  });
+
+  it('keeps daily buckets for a short span', async () => {
+    const { workspace } = await setup([sale({ daysAgo: 1 }), sale({ daysAgo: 20 })]);
+
+    expect(workspace.granularity.value).toBe('day');
+  });
+
   it('buckets revenue and volume by day, filling empty days, and filters the table by a clicked day', async () => {
     const { workspace } = await setup([
       sale({ daysAgo: 1, amount: 2 }),
@@ -330,5 +346,31 @@ describe('SalesAnalyticsWorkspace table and actions', () => {
     workspace.jumpToSale(workspace.kpis.value.highest!.record.itemId);
     expect(workspace.selectedDay.value).toBeNull();
     expect(workspace.highlightedItemId.value).toBe(workspace.kpis.value.highest!.record.itemId);
+  });
+});
+
+describe('SalesAnalyticsWorkspace display translation', () => {
+  it('shows translated names and mods while grouping and search still use the original text', async () => {
+    const localizer = createSaleTextLocalizer({
+      items: { "watcher's eye": '看守之眼', 'prismatic jewel': '稜光珠寶' },
+      mods: {
+        translate: (line) =>
+          line === '+5% to maximum Energy Shield' ? '+5% 最大能量護盾' : undefined,
+      },
+    });
+    const records = [sale({ item: watchersEye([]) }), sale({ item: watchersEye([]) })];
+    const fake = createFakeSalesHost(records, { live: LIVE, now: NOW, localizer });
+    const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
+    await workspace.start();
+
+    expect(workspace.ranking.value).toHaveLength(1);
+    expect(workspace.ranking.value[0].name).toBe('看守之眼');
+    expect(workspace.tableRows.value[0].name).toBe('看守之眼 稜光珠寶');
+    expect(workspace.tableRows.value[0].mods[0].text).toBe('+5% 最大能量護盾');
+
+    workspace.query.value = "watcher's";
+    expect(workspace.tableRows.value).toHaveLength(2);
+    workspace.query.value = '能量護盾';
+    expect(workspace.tableRows.value).toHaveLength(2);
   });
 });

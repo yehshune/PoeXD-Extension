@@ -2,7 +2,8 @@
 import { computed } from 'vue';
 import { t } from '@/utils/i18n';
 import type { SalesKpis } from './sales-workspace/sales-projections';
-import { formatAmount, formatDivine } from './format';
+import CurrencyAmount from './CurrencyAmount.vue';
+import { formatAmount } from './format';
 
 const props = defineProps<{ kpis: SalesKpis }>();
 const emit = defineEmits<{ jump: [itemId: string] }>();
@@ -25,7 +26,19 @@ const hasConversion = computed(() => props.kpis.total !== undefined);
         {{ t('marketAnalytics.kpi.revenue') }}
       </span>
       <span data-ma-kpi="revenue" class="text-xl font-semibold tabular-nums">
-        {{ hasConversion ? formatDivine(kpis.total) : perCurrency || '—' }}
+        <CurrencyAmount v-if="hasConversion" :amount="kpis.total" currency="divine" converted />
+        <span
+          v-else-if="kpis.perCurrency.length > 0"
+          class="flex flex-wrap items-center gap-x-[var(--pxd-space-sm)]"
+        >
+          <CurrencyAmount
+            v-for="entry in kpis.perCurrency"
+            :key="entry.currency"
+            :amount="entry.amount"
+            :currency="entry.currency"
+          />
+        </span>
+        <template v-else>—</template>
       </span>
       <span
         v-if="kpis.excluded > 0 && hasConversion"
@@ -46,7 +59,7 @@ const hasConversion = computed(() => props.kpis.total !== undefined);
         {{ t('marketAnalytics.kpi.median') }}
       </span>
       <span data-ma-kpi="median" class="text-xl font-semibold tabular-nums">
-        {{ formatDivine(kpis.median) }}
+        <CurrencyAmount :amount="kpis.median" currency="divine" converted />
       </span>
     </div>
     <div class="flex flex-col gap-1 px-[var(--pxd-space-xl)] py-[var(--pxd-space-lg)]">
@@ -54,7 +67,7 @@ const hasConversion = computed(() => props.kpis.total !== undefined);
         {{ t('marketAnalytics.kpi.average') }}
       </span>
       <span data-ma-kpi="average" class="text-xl font-semibold tabular-nums">
-        {{ formatDivine(kpis.average) }}
+        <CurrencyAmount :amount="kpis.average" currency="divine" converted />
       </span>
     </div>
     <div class="flex min-w-0 flex-col gap-1 px-[var(--pxd-space-xl)] py-[var(--pxd-space-lg)]">
@@ -68,7 +81,7 @@ const hasConversion = computed(() => props.kpis.total !== undefined);
         class="m-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-xl font-semibold tabular-nums text-foreground hover:text-primary"
         @click="emit('jump', kpis.highest.record.itemId)"
       >
-        {{ formatDivine(kpis.highest.value) }}
+        <CurrencyAmount :amount="kpis.highest.value" currency="divine" converted />
       </button>
       <span v-else class="text-xl font-semibold">—</span>
     </div>

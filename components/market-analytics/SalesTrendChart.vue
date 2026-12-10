@@ -5,8 +5,8 @@ import type { TrendBucket } from './sales-workspace/sales-projections';
 import { formatDivine } from './format';
 
 /**
- * 營收（長條）與成交量（折線）的精簡趨勢圖，純 SVG、顏色只用主題變數。
- * 點長條會篩選表格到那一天（週）。
+ * 營收長條圖（成交筆數在提示文字裡），純 SVG、顏色只用主題變數。
+ * 有成交的日子至少畫出一小截，低價成交才看得到；點長條會篩選表格到那一天（週）。
  */
 const props = defineProps<{ buckets: readonly TrendBucket[]; selected: string | null }>();
 const emit = defineEmits<{ select: [key: string] }>();
@@ -16,28 +16,24 @@ const HEIGHT = 140;
 const PAD_TOP = 12;
 const PAD_BOTTOM = 4;
 const plotHeight = HEIGHT - PAD_TOP - PAD_BOTTOM;
+const MIN_BAR_HEIGHT = 3;
 
 const layout = computed(() => {
   const list = props.buckets;
   const maxRevenue = Math.max(0, ...list.map((bucket) => bucket.revenue));
-  const maxCount = Math.max(0, ...list.map((bucket) => bucket.count));
   const slot = list.length > 0 ? WIDTH / list.length : WIDTH;
   const barWidth = Math.max(2, Math.min(28, slot * 0.6));
   const labelEvery = Math.max(1, Math.ceil(list.length / 10));
   const bars = list.map((bucket, index) => {
     const x = index * slot + (slot - barWidth) / 2;
-    const height = maxRevenue > 0 ? (bucket.revenue / maxRevenue) * plotHeight : 0;
-    const countY =
-      maxCount > 0
-        ? PAD_TOP + plotHeight - (bucket.count / maxCount) * plotHeight
-        : PAD_TOP + plotHeight;
+    const scaled = maxRevenue > 0 ? (bucket.revenue / maxRevenue) * plotHeight : 0;
+    const height = bucket.count > 0 ? Math.max(MIN_BAR_HEIGHT, scaled) : 0;
     return {
       bucket,
       x,
       y: PAD_TOP + plotHeight - height,
       height,
       cx: index * slot + slot / 2,
-      countY,
       showLabel: index % labelEvery === 0,
       label: bucket.key.slice(5),
       title: t('marketAnalytics.trend.tooltip', {
@@ -47,8 +43,7 @@ const layout = computed(() => {
       }),
     };
   });
-  const line = bars.map((bar) => `${bar.cx.toFixed(1)},${bar.countY.toFixed(1)}`).join(' ');
-  return { bars, line, slot, barWidth };
+  return { bars, slot, barWidth };
 });
 </script>
 
@@ -96,16 +91,6 @@ const layout = computed(() => {
           class="pointer-events-none"
         />
       </g>
-      <polyline
-        v-if="layout.bars.length > 1"
-        :points="layout.line"
-        fill="none"
-        stroke="var(--foreground)"
-        stroke-opacity="0.55"
-        stroke-width="1.5"
-        vector-effect="non-scaling-stroke"
-        class="pointer-events-none"
-      />
     </svg>
     <!-- 日期標籤放在 SVG 外，避免 preserveAspectRatio="none" 把文字拉寬 -->
     <div

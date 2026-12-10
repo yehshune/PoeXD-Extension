@@ -5,6 +5,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { t } from '@/utils/i18n';
 import type { ModComparison, ModDomainFilter, PriceStats } from './sales-workspace/mod-comparison';
 import type { RankingRow } from './sales-workspace/sales-projections';
+import CurrencyAmount from './CurrencyAmount.vue';
 import { formatDivine } from './format';
 
 /**
@@ -46,9 +47,6 @@ const deltaClass = (delta: number | undefined) =>
       : delta < 0
         ? 'text-destructive'
         : 'text-muted-foreground';
-
-const formatDelta = (delta: number | undefined) =>
-  delta === undefined ? '—' : `${delta > 0 ? '+' : ''}${formatDivine(delta)}`;
 </script>
 
 <template>
@@ -85,7 +83,7 @@ const formatDelta = (delta: number | undefined) =>
           v-for="value in DOMAINS"
           :key="value"
           :value="value"
-          class="data-[state=on]:font-bold"
+          class="data-[state=on]:font-semibold"
         >
           {{ t(`marketAnalytics.compare.domain.${value}`) }}
         </ToggleGroupItem>
@@ -126,7 +124,7 @@ const formatDelta = (delta: number | undefined) =>
         <li
           v-for="mod in comparison.mods"
           :key="mod.key"
-          class="grid grid-cols-[minmax(0,1fr)_40px_minmax(160px,1.2fr)_72px_72px] items-center gap-[var(--pxd-space-md)] border-b border-border/60 px-[var(--pxd-space-xl)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)]"
+          class="grid grid-cols-[minmax(0,1fr)_40px_minmax(160px,1.2fr)_80px_80px] items-center gap-[var(--pxd-space-md)] border-b border-border/60 px-[var(--pxd-space-xl)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)]"
           :class="selected.has(mod.key) ? 'bg-accent text-accent-foreground' : ''"
         >
           <button
@@ -182,9 +180,13 @@ const formatDelta = (delta: number | undefined) =>
               </title>
             </rect>
           </svg>
-          <span class="text-right tabular-nums">{{ formatDivine(mod.median) }}</span>
-          <span class="text-right tabular-nums" :class="deltaClass(mod.deltaVsTargetMedian)">
-            {{ formatDelta(mod.deltaVsTargetMedian) }}
+          <span class="flex justify-end">
+            <CurrencyAmount :amount="mod.median" currency="divine" converted />
+          </span>
+          <span class="flex justify-end" :class="deltaClass(mod.deltaVsTargetMedian)">
+            <template v-if="mod.deltaVsTargetMedian !== undefined && mod.deltaVsTargetMedian > 0"
+              >+</template
+            ><CurrencyAmount :amount="mod.deltaVsTargetMedian" currency="divine" converted />
           </span>
         </li>
       </ul>

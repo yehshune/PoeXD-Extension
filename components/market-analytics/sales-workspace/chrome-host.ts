@@ -4,6 +4,12 @@ import { extensionMessaging } from '@/utils/extension-protocol';
 import { loadExtensionJson } from '@/utils/extension-json-cache';
 import { callMarketAnalytics } from '@/utils/market-analytics/client';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
+import {
+  loadSaleTextLocalizer,
+  UNTRANSLATED_SALE_TEXT,
+  type SaleTextLocalizer,
+} from '@/utils/market-analytics/sale-text-localizer';
+import { getActiveDisplayLocale } from '@/utils/i18n';
 import { buildPobItemText, isPobExportableItem } from '@/utils/pob-item-text';
 import { loadPobTextLexicon } from '@/utils/pob-text-lexicon';
 import { loadStatMatcher, type StatDomain, type StatMatcher } from '@/utils/pob-stat-matcher';
@@ -74,6 +80,7 @@ function createModLineParser() {
 export function createChromeSalesHost() {
   const toasts = shallowRef<PageToast[]>([]);
   const modLines = createModLineParser();
+  const localizers = new Map<string, Promise<SaleTextLocalizer>>();
   let toastSeq = 0;
 
   const host: SalesAnalyticsHost = {
@@ -84,6 +91,23 @@ export function createChromeSalesHost() {
         modLines.ensure(partition.gameVersion),
       ]);
       return records;
+    },
+    loadTextLocalizer(partition) {
+      // 台服、騰訊服的物品快照本來就是中文
+      if (partition.realm !== 'international') return Promise.resolve(UNTRANSLATED_SALE_TEXT);
+      const locale = getActiveDisplayLocale();
+      const key = `${partition.gameVersion}|${locale}`;
+      let pending = localizers.get(key);
+      if (!pending) {
+        pending = loadSaleTextLocalizer(loadExtensionJson, {
+          version: partition.gameVersion,
+          locale,
+        });
+        // 失敗不快取，下次重新整理時再試
+        pending.catch(() => localizers.delete(key));
+        localizers.set(key, pending);
+      }
+      return pending;
     },
     async fetchLiveRates(key) {
       if (key.realm === 'tencent') return undefined;

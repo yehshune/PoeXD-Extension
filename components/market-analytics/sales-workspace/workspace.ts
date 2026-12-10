@@ -7,6 +7,10 @@ import {
   type SalePartition,
   type SaleRecord,
 } from '@/utils/market-analytics/sale-record';
+import {
+  UNTRANSLATED_SALE_TEXT,
+  type SaleTextLocalizer,
+} from '@/utils/market-analytics/sale-text-localizer';
 import type { SalesAnalyticsHost } from './host';
 import {
   classifyMods,
@@ -35,6 +39,7 @@ import {
 } from './sales-projections';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const AUTO_WEEK_SPAN_DAYS = 90;
 
 export type DateRangePreset = 'all' | '7d' | '30d' | '90d';
 export type TableScope = 'target' | 'all';
@@ -70,12 +75,14 @@ export function createSalesAnalyticsWorkspace(
   const records = shallowRef<SaleRecord[]>([]);
   const liveRates = shallowRef<CurrencyRateSnapshot | undefined>(undefined);
   const isLoading = shallowRef(false);
+  const localizer = shallowRef<SaleTextLocalizer>(UNTRANSLATED_SALE_TEXT);
 
   const valuationMode = shallowRef<ValuationMode>('sale-time');
   /** 'custom'：使用者自選起訖日期 */
   const rangePreset = shallowRef<DateRangePreset | 'custom'>('30d');
   const range = shallowRef<DateRange>({});
-  const granularity = shallowRef<TrendGranularity>('day');
+  /** 使用者選的粒度；沒選時依資料跨度自動決定 */
+  const chosenGranularity = shallowRef<TrendGranularity | null>(null);
   const selectedDay = shallowRef<string | null>(null);
   const rankingKind = shallowRef<'all' | TargetKind>('all');
   const targetKey = shallowRef<string | null>(null);
@@ -90,7 +97,7 @@ export function createSalesAnalyticsWorkspace(
   const modsOf = (record: SaleRecord): SaleMod[] => {
     let mods = modCache.get(record);
     if (!mods) {
-      mods = extractSaleMods(record, host.parseModLine);
+      mods = extractSaleMods(record, host.parseModLine, localizer.value.modLine);
       modCache.set(record, mods);
     }
     return mods;
@@ -107,8 +114,26 @@ export function createSalesAnalyticsWorkspace(
   });
 
   const kpis = computed(() => computeKpis(rangeSales.value));
+  // 跨度超過 90 天時逐日長條太細、太稀疏，自動改成週
+  const granularity = computed<TrendGranularity>(() => {
+    if (chosenGranularity.value) return chosenGranularity.value;
+    const times = rangeSales.value.map(({ record }) => record.soldAt);
+    const span = times.length > 1 ? Math.max(...times) - Math.min(...times) : 0;
+    return span > AUTO_WEEK_SPAN_DAYS * DAY_MS ? 'week' : 'day';
+  });
   const trend = computed(() => computeTrend(rangeSales.value, granularity.value, dayKey));
-  const ranking = computed(() => computeRanking(rangeSales.value, rankingKind.value));
+  const localizeRow = <T extends { name: string; baseType: string }>(row: T): T => ({
+    ...row,
+    name: localizer.value.name(row.name),
+    baseType: localizer.value.name(row.baseType),
+  });
+  const displayName = (item: Readonly<Record<string, unknown>>) => {
+    const { name, typeLine } = localizer.value.itemTitle(item);
+    return name ? `${name} ${typeLine}` : typeLine;
+  };
+  const ranking = computed(() =>
+    computeRanking(rangeSales.value, rankingKind.value).map(localizeRow),
+  );
   const currencies = computed(() =>
     [
       ...new Set(records.value.flatMap((record) => (record.price ? [record.price.currency] : []))),
@@ -118,7 +143,9 @@ export function createSalesAnalyticsWorkspace(
   const target = computed(() =>
     targetKey.value === null
       ? undefined
-      : computeRanking(rangeSales.value, 'all').find((row) => row.key === targetKey.value),
+      : computeRanking(rangeSales.value, 'all')
+          .filter((row) => row.key === targetKey.value)
+          .map(localizeRow)[0],
   );
   const targetSales = computed(() =>
     targetKey.value === null
@@ -137,6 +164,7 @@ export function createSalesAnalyticsWorkspace(
     const { item } = sale.record;
     const haystack = [
       itemDisplayName(item),
+      displayName(item),
       comparisonTargetOf(item).baseType,
       ...modsOf(sale.record).map((mod) => mod.text),
     ]
@@ -170,7 +198,7 @@ export function createSalesAnalyticsWorkspace(
         : undefined;
     return tableSales.value.map((sale) => ({
       ...sale,
-      name: itemDisplayName(sale.record.item),
+      name: displayName(sale.record.item),
       mods: emphasis
         ? emphasis(sale.record)
         : modsOf(sale.record).map((mod) => ({ ...mod, emphasis: 'differentiating' as const })),
@@ -202,8 +230,12 @@ export function createSalesAnalyticsWorkspace(
     }
     isLoading.value = true;
     try {
-      const [loaded, rates] = await Promise.all([
+      const [loaded, text, rates] = await Promise.all([
         host.listRecords(current),
+        host.loadTextLocalizer(current).catch((error: unknown) => {
+          console.warn('[MarketAnalytics] 無法載入物品譯文，改顯示原文:', error);
+          return UNTRANSLATED_SALE_TEXT;
+        }),
         host.fetchLiveRates(current).catch((error: unknown) => {
           // 沒有即時匯率仍可用售出時匯率顯示
           console.warn('[MarketAnalytics] 無法取得目前匯率:', error);
@@ -211,6 +243,7 @@ export function createSalesAnalyticsWorkspace(
         }),
       ]);
       if (partition.value !== current) return;
+      localizer.value = text;
       records.value = loaded;
       liveRates.value = rates;
     } finally {
@@ -261,6 +294,8 @@ export function createSalesAnalyticsWorkspace(
     records,
     liveRates,
     isLoading,
+    /** 物品快照的顯示翻譯（物品卡用） */
+    localizer,
     valuationMode,
     rangePreset,
     range,
@@ -303,7 +338,7 @@ export function createSalesAnalyticsWorkspace(
     },
 
     setGranularity(next: TrendGranularity) {
-      granularity.value = next;
+      chosenGranularity.value = next;
       selectedDay.value = null;
     },
 
