@@ -46,10 +46,11 @@ function isOfficialTradeWhisperEndpoint(url: string): boolean {
   return url.includes('/api/trade/whisper') || url.includes('/api/trade2/whisper');
 }
 
-const TRADE_HISTORY_PATH = /^\/api\/(trade2?)\/history\/([^/?#]+)\/?$/;
+const TRADE_HISTORY_PATH = /^\/api\/(trade2?)\/history\/(?:poe2\/)?([^/?#]+)\/?$/;
 
 /**
- * 官方非同步交易 history：`GET /api/trade/history/<league>`、`/api/trade2/history/<league>`
+ * 官方非同步交易 history：`GET /api/trade/history/<league>`；PoE2 官方頁送的是
+ * `/api/trade2/history/poe2/<league>`（多一段 realm，與搜尋路由相同），也接受沒有 realm 的寫法
  * （Market Analytics，ADR-0025）。只被動觀察，不改變請求或回應。
  */
 export function readTradeHistoryRequest(

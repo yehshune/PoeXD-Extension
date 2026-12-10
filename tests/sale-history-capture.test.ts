@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import {
+  buildTradeHistoryUrl,
   installSaleHistoryCapture,
   readLoggedInAccount,
 } from '@/entrypoints/content/logic/sale-history-capture';
@@ -121,6 +122,16 @@ describe('Sale history capture on the official Trade page', () => {
     );
     page.stop();
     expect(page.strip.destroy).toHaveBeenCalled();
+  });
+
+  it('builds the same history URL the official page uses, with the PoE2 realm segment', () => {
+    const origin = 'https://www.pathofexile.com';
+    expect(buildTradeHistoryUrl(origin, 'poe1', 'Keepers')).toBe(
+      `${origin}/api/trade/history/Keepers`,
+    );
+    expect(buildTradeHistoryUrl(origin, 'poe2', 'Rise of the Abyssal')).toBe(
+      `${origin}/api/trade2/history/poe2/Rise%20of%20the%20Abyssal`,
+    );
   });
 
   it('relays a same-origin history request with the rate-limit headers', async () => {

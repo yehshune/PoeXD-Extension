@@ -109,8 +109,10 @@ export function createSaleHistoryStrip(deps: SaleHistoryStripDeps) {
     actions.append(sync, open);
     strip.append(summary, meta, note, actions);
     shadow.appendChild(strip);
-    const anchor = doc.querySelector('#trade') ?? doc.body;
-    anchor.prepend(host);
+    // 放在官方頂部選單下方：放在最上面會壓到官方置中的 logo
+    const navigation = doc.querySelector('#trade > .navigation');
+    if (navigation) navigation.after(host);
+    else (doc.querySelector('#trade') ?? doc.body).prepend(host);
     parts = { summary, meta, note, sync };
     pathTimer = setInterval(() => {
       if (!isTradeHistoryPath(deps.pathname())) unmount();

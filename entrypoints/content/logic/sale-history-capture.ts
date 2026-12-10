@@ -64,7 +64,10 @@ function sendIngestDefault(request: MarketAnalyticsIngestRequest) {
 }
 
 export function buildTradeHistoryUrl(origin: string, version: PoeVersion, league: string): string {
-  return `${origin}/api/${tradeVersionProfiles[version].routeRoot}/history/${encodeURIComponent(league)}`;
+  const { routeRoot, searchVersionSegment } = tradeVersionProfiles[version];
+  // 與官方 history 頁相同的網址：PoE2 多一段 realm（`/api/trade2/history/poe2/<league>`）
+  const realm = searchVersionSegment ? `${searchVersionSegment}/` : '';
+  return `${origin}/api/${routeRoot}/history/${realm}${encodeURIComponent(league)}`;
 }
 
 /** 安裝後回傳清理函式 */

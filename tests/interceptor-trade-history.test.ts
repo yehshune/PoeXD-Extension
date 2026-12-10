@@ -46,6 +46,8 @@ describe('network-observer Trade history capture', () => {
   it.each([
     ['poe1', 'https://www.pathofexile.com/api/trade/history/Keepers'],
     ['poe2', 'https://www.pathofexile.com/api/trade2/history/Dawn%20of%20the%20Hunt'],
+    // 官方 PoE2 history 頁實際送出的網址多一段 realm（與搜尋路由相同）
+    ['poe2', 'https://www.pathofexile.com/api/trade2/history/poe2/Dawn%20of%20the%20Hunt'],
   ])('passively captures %s history responses with rate-limit headers', async (version, url) => {
     const response = fakeResponse();
     const win = { fetch: vi.fn().mockResolvedValue(response) } as unknown as Window;
