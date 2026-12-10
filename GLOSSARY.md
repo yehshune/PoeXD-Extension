@@ -174,3 +174,19 @@ _Avoid_: Canonical text, positive form
 **Legacy Wording (舊英文寫法)**:
 An earlier English Game Wording of the same stat hash that GGG has since rewritten (for example 3.30 turned "#% increased Rarity of Items found" into "+#% to Item Rarity"). Item text exported before the change, such as Path of Building builds, still uses it. poexd-data publishes each hash's Legacy Wordings with the current wording they map to (`stat-aliases.json`), so the PoB shopping list translates old text to the current official translation. See ADR-0015.
 _Avoid_: Old mod text, deprecated mods
+
+**Market Analytics (User-facing: 市集統計)**:
+A standalone full-page local workspace where the user inspects long-term personal market data across two independent modules — archived **Sale Records** and scheduled **Price Watches** — without requiring an open official Trade tab to view. Lightweight entry points live in the Sidebar, Popup, and an inline status strip on the official Trade history page. Its data lives in its own local database with its own JSON backup/restore separate from the extension's lightweight settings backup, and is never sent to any external server. See ADR-0025.
+_Avoid_: Dashboard, Trade History, Backoffice
+
+**Sale Record (User-facing: 售出紀錄)**:
+A durably archived asynchronous sale captured from the official Trade history endpoint (`/api/trade/history/<league>` or `/api/trade2/history/<league>`), holding the sale timestamp, stable item id, full official item JSON snapshot, sale price, and optional historical exchange rate snapshot. Partitioned by `(gameVersion, realm, league, account)` — falling back to an explicit unidentified-account bucket rather than dropping records if the logged-in account cannot be read from the page — and retained indefinitely until the user clears a league or ledger. Captured passively whenever the user visits the official Trade history page, and polled conservatively (default every 30 minutes, configurable/toggleable, single-coordinator via an open same-origin Trade tab, backing off whenever the 3-hour account quota falls to 5 or fewer remaining requests or on 429) for the active league. Historical valuation backfills UTC-daily Currency Exchange CDN snapshots automatically on Taiwan (`webtw.poecdn.com`) and on user opt-in on International (`web.poecdn.com`), while near-real-time International captures (within 24 hours of sale) lock the live `poe.ninja` rate; realms or currencies without rates show per-currency totals like Result Board. See ADR-0025.
+_Avoid_: History Entry, Order, Transaction, Merchant Log
+
+**Price Watch (User-facing: 價格追蹤)**:
+A user-configured Trade query whose listed market price and supply count are sampled periodically to build a personal price history for items or mod combinations that aggregate economy sites do not track. Created from a **Bookmark** or live Trade search, it freezes an immutable `(gameVersion, realm, league, searchId)` snapshot so later edits or deletion of the source Bookmark never corrupt the chart. Defaults to instant buyout (warning if turned off), splits sampling by exact currency rather than official Equivalent pricing (`chaos` + `divine` in PoE 1, `exalted` + `divine` in PoE 2, user-configurable), and runs with no artificial active-count cap under a strictly serial, minimum-spaced, lowest-priority scheduler that yields to user searches, Similar Item Search, LiveSearch Primary Page, and rate-limit headroom. See ADR-0026.
+_Avoid_: Watchlist, Price Alert, Price Tracker, Live Search
+
+**Price Sample (User-facing: 價格取樣)**:
+One point-in-time market measurement produced by sampling a **Price Watch** sorted by ascending price (fetching the top 10 listings by default, user-configurable), recording per-currency summary statistics (`total`, sample count, `min`, `p25`, `median`) rather than archiving raw listing items. See ADR-0026.
+_Avoid_: Price Point, Quote, Market Price
