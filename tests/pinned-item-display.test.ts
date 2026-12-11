@@ -485,4 +485,49 @@ describe('PinnedItemPane gold fee, price comparison toggle & mod range display',
     ).toBe(true);
     expect(spy.mock.calls.length).toBe(callsBeforeExpand);
   });
+
+  it('overrides poe-next #trade .results width, padding, margin, and font-size rules with matching specificity', async () => {
+    const app = createApp({
+      render: () =>
+        h(PinnedItemCardView, {
+          snapshot: makeSnapshot('css-spec'),
+          collapsed: false,
+          part: 'popup',
+        }),
+    });
+    app.mount(container);
+    unmount = () => app.unmount();
+    await flush();
+
+    const shadow = (container.firstElementChild as HTMLElement).shadowRoot!;
+    const rules = (shadow.adoptedStyleSheets ?? []).flatMap((sheet) =>
+      Array.from(sheet.cssRules).filter(
+        (rule): rule is CSSStyleRule => rule instanceof CSSStyleRule,
+      ),
+    );
+    const findRule = (selector: string) =>
+      rules.find((rule) =>
+        rule.selectorText
+          .split(',')
+          .map((s) => s.trim())
+          .includes(selector),
+      );
+
+    expect(findRule('#trade .results')?.style.fontSize).toBe('13.6px');
+    expect(findRule('#trade .results')?.style.maxWidth).toBe('none');
+    expect(findRule('#trade .results .resultset')?.style.margin).toBe('0px');
+    expect(findRule('#trade .results .row')?.style.padding).toBe('0px');
+    expect(findRule('#trade .results .row')?.style.alignItems).toBe('stretch');
+    expect(findRule('#trade .results .row > .left')?.style.width).toBe('100%');
+    expect(findRule('#trade .results .row > .left')?.style.float).toBe('none');
+    expect(findRule('#trade .results .row > .middle')?.style.width).toBe('100%');
+    expect(findRule('#trade .results .row > .middle')?.style.float).toBe('none');
+    expect(findRule('#trade .results .row > .middle')?.style.padding).toBe('0px');
+    expect(findRule('#trade .results .row > .middle .itemPopupAdditional')?.style.margin).toBe(
+      '0px',
+    );
+    expect(findRule('#trade .results .row > .middle .itemPopupAdditional .s')?.style.width).toBe(
+      'auto',
+    );
+  });
 });

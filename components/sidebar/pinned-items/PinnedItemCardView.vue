@@ -15,7 +15,7 @@ const LOCAL_STYLE = `
   #trade .item-popup__header,
   #trade .itemPopupAdditional { user-select: text; cursor: text; }
 
-  /* 官方頁面 body 為 13px（.item-popup 設 110% → 14.3px），不能繼承側邊欄的 --pxd-font-secondary（12px） */
+  /* 舊版官網 body 為 13px，新版 poe-next 為 16px × .results(.85em) → 13.6px；固定 #trade / .results 字級避免繼承側邊欄 12px 或在 13px 上被 .results(.85em) 再縮成 11.05px */
   #trade {
     container-type: inline-size;
     width: 100%; min-width: 0; min-height: 0; margin: 0; padding: 0; background: none;
@@ -23,22 +23,26 @@ const LOCAL_STYLE = `
     font-size: 13px;
     line-height: 1.3;
   }
-  #trade .results { width: auto; min-width: 0; margin: 0; padding: 0; border: 0; }
-  #trade .resultset { margin: 0; padding: 0; }
-  #trade .row {
-    display: flex; flex-direction: column; align-items: stretch; gap: 0;
+  #trade .results {
+    width: auto; max-width: none; min-width: 0; margin: 0; padding: 0; border: 0;
+    font-size: 13.6px;
+  }
+  #trade .results .resultset { margin: 0; padding: 0; }
+  #trade .results .row {
+    display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0;
     width: 100%; min-height: 0; margin: 0; padding: 0; border: 0;
     background: rgba(0, 0, 0, 0.95);
   }
-  #trade .row > .left {
+  #trade .results .row > .left {
     display: flex; justify-content: center; align-items: center;
-    flex: 0 0 auto; width: 100%; min-height: 0; margin: 0; padding: 4px 0;
+    flex: 0 0 auto; float: none; width: 100%; min-height: 0; margin: 0; padding: 4px 0;
   }
-  #trade .row[data-part='icon'] {
+  #trade .results .row[data-part='icon'] {
     height: 100%;
+    justify-content: center;
     background: transparent;
   }
-  #trade .row[data-part='icon'] > .left {
+  #trade .results .row[data-part='icon'] > .left {
     height: 100%;
     padding: 0;
     overflow: hidden;
@@ -50,32 +54,34 @@ const LOCAL_STYLE = `
     height: 100%;
   }
   /* 清除官網倉庫格的藍色高亮底色，改為透明吃卡片深黑底 */
-  #trade .newItemContainer,
-  #trade .newItemContainer.itemPlaced {
+  #trade .results .row .newItemContainer,
+  #trade .results .row .newItemContainer.itemPlaced {
     background: transparent !important;
     margin: 0 auto;
   }
   /* 正規化所有官方物品格子尺寸（1x1 ~ 2x4）：1×1 維持原圖 1:1 銳利不放大，其餘依 --pxd-ui-scale 填滿 88px 框且上限 1 避免放大模糊；排除 data-fallback 避免與百分比容器雙重縮小 */
-  #trade .row[data-part='icon']:not([data-fallback]) .newItemContainer.iW1.iH1 { zoom: 1; }
-  #trade .row[data-part='icon']:not([data-fallback]) .newItemContainer.iW2:not(.iH3):not(.iH4),
-  #trade .row[data-part='icon']:not([data-fallback]) .newItemContainer.iH2 { zoom: min(1, calc(0.8 * var(--pxd-ui-scale, 1))); }
-  #trade .row[data-part='icon']:not([data-fallback]) .newItemContainer.iH3 { zoom: min(1, calc(0.54 * var(--pxd-ui-scale, 1))); }
-  #trade .row[data-part='icon']:not([data-fallback]) .newItemContainer.iH4 { zoom: min(1, calc(0.41 * var(--pxd-ui-scale, 1))); }
-  #trade .row:not([data-part='icon']) .newItemContainer.iH2 { zoom: 0.78; }
-  #trade .row:not([data-part='icon']) .newItemContainer.iH3 { zoom: 0.56; }
-  #trade .row:not([data-part='icon']) .newItemContainer.iH4 { zoom: 0.46; }
+  #trade .results .row[data-part='icon']:not([data-fallback]) .newItemContainer.iW1.iH1 { zoom: 1; }
+  #trade .results .row[data-part='icon']:not([data-fallback]) .newItemContainer.iW2:not(.iH3):not(.iH4),
+  #trade .results .row[data-part='icon']:not([data-fallback]) .newItemContainer.iH2 { zoom: min(1, calc(0.8 * var(--pxd-ui-scale, 1))); }
+  #trade .results .row[data-part='icon']:not([data-fallback]) .newItemContainer.iW3:not(.iH4),
+  #trade .results .row[data-part='icon']:not([data-fallback]) .newItemContainer.iH3 { zoom: min(1, calc(0.54 * var(--pxd-ui-scale, 1))); }
+  #trade .results .row[data-part='icon']:not([data-fallback]) .newItemContainer.iW4,
+  #trade .results .row[data-part='icon']:not([data-fallback]) .newItemContainer.iH4 { zoom: min(1, calc(0.41 * var(--pxd-ui-scale, 1))); }
+  #trade .results .row:not([data-part='icon']) .newItemContainer.iH2 { zoom: 0.78; }
+  #trade .results .row:not([data-part='icon']) .newItemContainer.iH3 { zoom: 0.56; }
+  #trade .results .row:not([data-part='icon']) .newItemContainer.iH4 { zoom: 0.46; }
 
-  #trade .row > .middle {
-    flex: 1 1 auto; min-width: 0; width: 100%; margin: 0; padding: 0; overflow: hidden;
+  #trade .results .row > .middle {
+    flex: 1 1 auto; float: none; min-width: 0; width: 100%; margin: 0; padding: 0; overflow: hidden;
   }
-  #trade .item-popup { width: 100%; min-width: 0; max-width: none; margin: 0; pointer-events: auto; }
+  #trade .results .row .item-popup { width: 100%; min-width: 0; max-width: none; margin: 0; pointer-events: auto; }
   /* 適度收斂左右飾條留白，讓雙語／長物品名稱更完整 */
-  #trade .item-popup__header--item { padding-left: 24px; padding-right: 24px; }
-  #trade .item-popup__header--double { padding-left: 34px; padding-right: 34px; }
-  #trade .item-popup__content,
-  #trade .item-popup__property { width: auto; }
-  #trade .item-popup__content * { white-space: normal; overflow-wrap: anywhere; }
-  #trade .item-popup__header-line {
+  #trade .results .row .item-popup__header--item { padding-left: 24px; padding-right: 24px; }
+  #trade .results .row .item-popup__header--double { padding-left: 34px; padding-right: 34px; }
+  #trade .results .row .item-popup__content,
+  #trade .results .row .item-popup__property { width: auto; }
+  #trade .results .row .item-popup__content * { white-space: normal; overflow-wrap: anywhere; }
+  #trade .results .row .item-popup__header-line {
     display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   }
   /* 左側 P/S 階級與數值區間與官方同字級；寬度足夠時顯示階級，窄欄預設隱藏，hover 詞綴時疊加在左側不擠壓正文 */
@@ -132,33 +138,36 @@ const LOCAL_STYLE = `
   #trade .item-popup .item-mod > .lc.r {
     display: none;
   }
-  #trade .itemPopupAdditional {
+  #trade .results .row > .middle .itemPopupAdditional {
     width: auto; margin: 0; padding: 4px 8px;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
   }
-
-  #trade .row[data-fallback] > .left .newItemContainer,
-  #trade .row[data-fallback] > .left .iconContainer,
-  #trade .row[data-fallback] > .left .icon { width: auto; height: auto; }
-  #trade .row[data-fallback] > .left .icon img {
-    display: block; width: auto; height: auto; max-width: 140px; max-height: 88px; margin: 0;
+  #trade .results .row > .middle .itemPopupAdditional .s {
+    flex: 1 1 0; width: auto; min-width: 0;
   }
-  #trade .row[data-part='icon'][data-fallback] > .left .newItemContainer,
-  #trade .row[data-part='icon'][data-fallback] > .left .iconContainer,
-  #trade .row[data-part='icon'][data-fallback] > .left .icon {
+
+  #trade .results .row[data-fallback] > .left .newItemContainer,
+  #trade .results .row[data-fallback] > .left .iconContainer,
+  #trade .results .row[data-fallback] > .left .icon { width: auto; height: auto; }
+  #trade .results .row[data-fallback] > .left .icon img {
+    display: block; width: auto; height: auto; max-width: 140px; max-height: 88px; margin: 0 auto;
+  }
+  #trade .results .row[data-part='icon'][data-fallback] > .left .newItemContainer,
+  #trade .results .row[data-part='icon'][data-fallback] > .left .iconContainer,
+  #trade .results .row[data-part='icon'][data-fallback] > .left .icon {
     width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
   }
-  #trade .row[data-part='icon'][data-fallback] > .left .icon img {
+  #trade .results .row[data-part='icon'][data-fallback] > .left .icon img {
     max-width: 100%; max-height: 100%; object-fit: contain;
   }
 
-  #trade .row[data-collapsed] .item-popup__content,
-  #trade .row[data-collapsed] .itemPopupAdditional,
-  #trade .row[data-collapsed] .sockets { display: none; }
-  #trade .row[data-collapsed] .newItemContainer.iH2 { zoom: 0.5; }
-  #trade .row[data-collapsed] .newItemContainer.iH3 { zoom: 0.34; }
-  #trade .row[data-collapsed] .newItemContainer.iH4 { zoom: 0.25; }
-  #trade .row[data-collapsed][data-fallback] > .left .icon img { max-height: 48px; }
+  #trade .results .row[data-collapsed] .item-popup__content,
+  #trade .results .row[data-collapsed] .itemPopupAdditional,
+  #trade .results .row[data-collapsed] .sockets { display: none; }
+  #trade .results .row[data-collapsed] .newItemContainer.iH2 { zoom: 0.5; }
+  #trade .results .row[data-collapsed] .newItemContainer.iH3 { zoom: 0.34; }
+  #trade .results .row[data-collapsed] .newItemContainer.iH4 { zoom: 0.25; }
+  #trade .results .row[data-collapsed][data-fallback] > .left .icon img { max-height: 48px; }
 `;
 
 let sharedLocalSheet: CSSStyleSheet | null | undefined;
