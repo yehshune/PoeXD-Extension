@@ -18,6 +18,7 @@ import type { ValuedSale } from './sales-workspace/sales-projections';
 import CurrencyAmount from './CurrencyAmount.vue';
 import { useSaleCurrency } from './currency-context';
 import SaleItemPopover from './SaleItemPopover.vue';
+import SaleItemThumb from './SaleItemThumb.vue';
 import { SALE_RARITY_COLOR, saleItemIcon, saleItemRarity } from './sale-item-view';
 import { formatDateTime } from './format';
 
@@ -259,21 +260,7 @@ const chipClass = (key: string, emphasis: ModEmphasis) =>
         formatDateTime(row.record.soldAt)
       }}</span>
       <span class="flex min-w-0 items-start gap-[var(--pxd-space-sm)]">
-        <span
-          aria-hidden="true"
-          class="flex size-[32px] shrink-0 items-center justify-center rounded-sm bg-muted/40"
-        >
-          <img
-            v-if="saleItemIcon(row.record.item)"
-            :src="saleItemIcon(row.record.item)"
-            alt=""
-            data-ma-sale-icon
-            class="max-h-full max-w-full object-contain"
-            loading="lazy"
-            referrerpolicy="no-referrer"
-            draggable="false"
-          />
-        </span>
+        <SaleItemThumb :src="saleItemIcon(row.record.item)" data-ma-sale-icon />
         <span class="min-w-0 flex-1">
           <span
             data-ma-sale-name

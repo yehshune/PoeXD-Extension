@@ -31,6 +31,8 @@ export interface SaleItemProperty {
   readonly label: string;
   /** 數值；`augmented` 是被詞綴提高過的數值（官方以藍色顯示） */
   readonly values: ReadonlyArray<{ readonly text: string; readonly augmented: boolean }>;
+  /** 官方 `displayMode === 1`（如需求力量／敏捷／智慧：數值在名稱前，例 `109 敏捷`） */
+  readonly valueFirst?: boolean;
 }
 
 export interface SaleItemModGroup {
@@ -61,14 +63,22 @@ const RARITY_BY_FRAME: Readonly<Record<number, SaleItemRarity>> = {
   9: 'unique',
 };
 
+const NAMED_RARITIES: ReadonlySet<SaleItemRarity> = new Set([
+  'normal',
+  'magic',
+  'rare',
+  'unique',
+  'gem',
+  'currency',
+  'divination',
+]);
+
 export function saleItemRarity(item: Json): SaleItemRarity {
-  const named = typeof item.rarity === 'string' ? item.rarity.toLowerCase() : '';
-  if (named === 'normal' || named === 'magic' || named === 'rare' || named === 'unique') {
-    return named;
+  if (typeof item.frameType === 'number' && item.frameType in RARITY_BY_FRAME) {
+    return RARITY_BY_FRAME[item.frameType]!;
   }
-  return typeof item.frameType === 'number'
-    ? (RARITY_BY_FRAME[item.frameType] ?? 'normal')
-    : 'normal';
+  const named = typeof item.rarity === 'string' ? item.rarity.toLowerCase() : '';
+  return NAMED_RARITIES.has(named as SaleItemRarity) ? (named as SaleItemRarity) : 'normal';
 }
 
 /** 物品圖只接受官方 CDN 的 https 網址；紀錄來自頁面擷取，不能直接信任 */
@@ -89,7 +99,11 @@ function readProperties(entries: unknown, localizer: SaleTextLocalizer): SaleIte
   const result: SaleItemProperty[] = [];
   for (const entry of entries as unknown[]) {
     if (!entry || typeof entry !== 'object') continue;
-    const { name, values } = entry as { name?: unknown; values?: unknown };
+    const { name, values, displayMode } = entry as {
+      name?: unknown;
+      values?: unknown;
+      displayMode?: unknown;
+    };
     if (typeof name !== 'string' || !name) continue;
     const parsed = Array.isArray(values)
       ? values.flatMap((value) =>
@@ -98,7 +112,11 @@ function readProperties(entries: unknown, localizer: SaleTextLocalizer): SaleIte
             : [],
         )
       : [];
-    result.push({ label: localizer.label(unwrapItemMarkup(name)), values: parsed });
+    result.push({
+      label: localizer.label(unwrapItemMarkup(name)),
+      values: parsed,
+      ...(displayMode === 1 ? { valueFirst: true } : {}),
+    });
   }
   return result;
 }

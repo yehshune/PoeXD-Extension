@@ -10,7 +10,12 @@ import { buildSaleItemView, SALE_RARITY_COLOR, type SaleItemModGroup } from './s
  * 屬性、需求、各類詞綴分段並以稀有度色的漸層分隔線隔開，物品圖放在卡片最下方。
  * 這頁拿不到官方市集 CSS 與標題圖，所以全部用 PoeXD 的稀有度與詞綴 token 重現。
  */
-const props = defineProps<{ record: SaleRecord; localizer: SaleTextLocalizer }>();
+const props = defineProps<{
+  record: SaleRecord;
+  localizer: SaleTextLocalizer;
+  /** 釘選狀態下右上角有操作按鈕，隱藏右側飾條避免重疊 */
+  hideRightOrnament?: boolean;
+}>();
 
 const view = computed(() => buildSaleItemView(props.record.item, props.localizer));
 
@@ -28,7 +33,9 @@ const MOD_COLOR: Readonly<Record<string, string>> = {
 };
 const modColor = (category: string) => MOD_COLOR[category] ?? 'var(--pxd-rarity-magic)';
 const accent = computed(() => SALE_RARITY_COLOR[view.value.rarity]);
-const doubleHeader = computed(() => view.value.name !== '');
+const ornaments = computed(() =>
+  props.hideRightOrnament ? (['left'] as const) : (['left', 'right'] as const),
+);
 
 /** 官方把附魔、天災、符文、固定詞綴各自成段，其餘詞綴（破裂、隨機、工藝…）合成一段 */
 const OWN_SECTION = new Set(['enchant', 'scourge', 'rune', 'implicit']);
@@ -71,17 +78,16 @@ const separatorStyle = computed(() => ({
   >
     <header
       data-ma-item-header
-      class="relative flex flex-col justify-center border-y px-[40px] text-[length:var(--pxd-font-section-title)] font-medium leading-tight"
-      :class="doubleHeader ? 'min-h-[54px]' : 'min-h-[34px]'"
+      class="relative flex flex-col justify-center border-y px-[calc(var(--pxd-space-2xl)+var(--pxd-space-lg))] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-section-title)] font-medium leading-tight"
       :style="headerStyle"
     >
       <span
-        v-for="side in ['left', 'right']"
+        v-for="side in ornaments"
         :key="side"
         aria-hidden="true"
         :data-ma-item-ornament="side"
-        class="absolute top-1/2 size-[8px] -translate-y-1/2 rotate-45 border"
-        :class="side === 'left' ? 'left-[10px]' : 'right-[10px]'"
+        class="absolute top-1/2 size-[var(--pxd-space-md)] -translate-y-1/2 rotate-45 border"
+        :class="side === 'left' ? 'left-[var(--pxd-space-md)]' : 'right-[var(--pxd-space-md)]'"
         :style="{ borderColor: accent, background: tint(35) }"
       />
       <span v-if="view.name" class="block truncate">{{ view.name }}</span>
@@ -89,7 +95,11 @@ const separatorStyle = computed(() => ({
     </header>
 
     <template v-for="(section, index) in sections" :key="index">
-      <div v-if="index > 0" class="mx-auto my-[2px] h-px w-[92%]" :style="separatorStyle" />
+      <div
+        v-if="index > 0"
+        class="mx-auto my-[var(--pxd-space-xs)] h-px w-[92%]"
+        :style="separatorStyle"
+      />
       <div class="px-[var(--pxd-space-lg)] py-[var(--pxd-space-xs)]">
         <template v-if="section.kind === 'properties'">
           <div v-for="(property, row) in view.properties" :key="row">
@@ -109,10 +119,23 @@ const separatorStyle = computed(() => ({
           <div v-if="view.requirements.length > 0" data-ma-item-requirements>
             {{ t('marketAnalytics.item.requires') }}
             <template v-for="(requirement, column) in view.requirements" :key="column"
-              >{{ column > 0 ? ', ' : '' }}{{ requirement.label }}
-              <span class="text-foreground">{{
-                requirement.values.map((value) => value.text).join(' ')
-              }}</span></template
+              >{{ column > 0 ? ', ' : ''
+              }}<template v-if="requirement.valueFirst"
+                ><span
+                  v-for="(value, valueIndex) in requirement.values"
+                  :key="valueIndex"
+                  :class="value.augmented ? 'text-[var(--pxd-rarity-magic)]' : 'text-foreground'"
+                  >{{ valueIndex > 0 ? ' ' : '' }}{{ value.text }}</span
+                >{{ ' ' }}{{ requirement.label }}</template
+              ><template v-else
+                >{{ requirement.label }}{{ ' '
+                }}<span
+                  v-for="(value, valueIndex) in requirement.values"
+                  :key="valueIndex"
+                  :class="value.augmented ? 'text-[var(--pxd-rarity-magic)]' : 'text-foreground'"
+                  >{{ valueIndex > 0 ? ' ' : '' }}{{ value.text }}</span
+                ></template
+              ></template
             >
           </div>
           <div v-if="view.itemLevel !== undefined">
@@ -136,7 +159,12 @@ const separatorStyle = computed(() => ({
     </template>
 
     <template v-if="view.icon">
-      <div class="mx-auto my-[2px] h-px w-[92%]" :style="separatorStyle" />
+      <div
+        v-if="sections.length > 0"
+        data-ma-item-icon-separator
+        class="mx-auto my-[var(--pxd-space-xs)] h-px w-[92%]"
+        :style="separatorStyle"
+      />
       <img
         :src="view.icon"
         alt=""

@@ -7,6 +7,8 @@ import { t } from '@/utils/i18n';
 import type { ModComparison, ModDomainFilter, PriceStats } from './sales-workspace/mod-comparison';
 import type { RankingRow } from './sales-workspace/sales-projections';
 import CurrencyAmount from './CurrencyAmount.vue';
+import SaleItemThumb from './SaleItemThumb.vue';
+import { SALE_RARITY_COLOR } from './sale-item-view';
 import { formatDivine } from './format';
 
 /**
@@ -58,9 +60,20 @@ const deltaClass = (delta: number | undefined) =>
       class="flex flex-col gap-[var(--pxd-space-sm)] border-b border-border px-[var(--pxd-space-xl)] py-[var(--pxd-space-md)]"
     >
       <div class="flex items-center gap-[var(--pxd-space-md)]">
-        <h2 class="m-0 min-w-0 truncate text-[length:var(--pxd-font-section-title)] font-semibold">
-          {{ t('marketAnalytics.compare.title') }}
-          <span v-if="target" class="font-normal text-muted-foreground">· {{ target.name }}</span>
+        <h2
+          class="m-0 flex min-w-0 items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-section-title)] font-semibold"
+        >
+          <span class="shrink-0">{{ t('marketAnalytics.compare.title') }}</span>
+          <template v-if="target">
+            <span class="shrink-0 font-normal text-muted-foreground">·</span>
+            <SaleItemThumb v-if="target.icon" :src="target.icon" size="sm" data-ma-compare-icon />
+            <span
+              data-ma-compare-target-name
+              class="min-w-0 truncate font-medium"
+              :style="target.rarity ? { color: SALE_RARITY_COLOR[target.rarity] } : undefined"
+              >{{ target.name }}</span
+            >
+          </template>
         </h2>
         <Button
           variant="ghost"

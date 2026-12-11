@@ -18,7 +18,10 @@ describe('buildSaleItemView', () => {
         ilvl: 82,
         icon: 'https://web.poecdn.com/gen/image/ring.png',
         properties: [{ name: '[Quality]', values: [['+20%', 1]], displayMode: 0 }],
-        requirements: [{ name: 'Level', values: [['57', 0]], displayMode: 0 }],
+        requirements: [
+          { name: 'Level', values: [['57', 0]], displayMode: 0 },
+          { name: 'Dex', values: [['109', 1]], displayMode: 1 },
+        ],
         implicitMods: ['+26 to Strength'],
         explicitMods: ['+76 to maximum Life'],
         corrupted: true,
@@ -33,7 +36,10 @@ describe('buildSaleItemView', () => {
       icon: 'https://web.poecdn.com/gen/image/ring.png',
       corrupted: true,
       properties: [{ label: '品質', values: [{ text: '+20%', augmented: true }] }],
-      requirements: [{ label: 'Level', values: [{ text: '57', augmented: false }] }],
+      requirements: [
+        { label: 'Level', values: [{ text: '57', augmented: false }] },
+        { label: 'Dex', values: [{ text: '109', augmented: true }], valueFirst: true },
+      ],
       mods: [
         { category: 'implicit', lines: ['+26 力量'] },
         { category: 'explicit', lines: ['+76 to maximum Life'] },
@@ -48,5 +54,20 @@ describe('buildSaleItemView', () => {
     );
     expect(view.rarity).toBe('unique');
     expect(view.icon).toBeUndefined();
+  });
+
+  it('prefers frameType over rarity for gems, currency and divination cards', () => {
+    expect(
+      buildSaleItemView({ rarity: 'Normal', frameType: 4, typeLine: 'Vaal Grace' }, localizer)
+        .rarity,
+    ).toBe('gem');
+    expect(
+      buildSaleItemView({ rarity: 'Normal', frameType: 5, typeLine: 'Divine Orb' }, localizer)
+        .rarity,
+    ).toBe('currency');
+    expect(
+      buildSaleItemView({ rarity: 'Normal', frameType: 6, typeLine: 'The Doctor' }, localizer)
+        .rarity,
+    ).toBe('divination');
   });
 });
