@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, useTemplateRef } from 'vue';
+import { useElementSize } from '@vueuse/core';
 import { ArrowLeft, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
@@ -9,7 +11,7 @@ import type {
   ModPremiumSeries,
   ModValueFilter,
 } from '../sales-workspace/item-detail';
-import type { RankingRow } from '../sales-workspace/sales-projections';
+import type { RankingRow, SalesKpis } from '../sales-workspace/sales-projections';
 import CurrencyAmount from '../CurrencyAmount.vue';
 import SaleItemThumb from '../SaleItemThumb.vue';
 import { SALE_RARITY_COLOR } from '../sale-item-view';
@@ -20,12 +22,16 @@ import DetailSalesTable, { type DetailRow } from './DetailSalesTable.vue';
 import { formatPremium } from './detail-format';
 
 /**
- * 單一物品詳細檢視：選了某件傳奇或某種底材後取代下方的售出紀錄與營收排行。
- * 上方是概況，接著是售價走勢與詞綴數值圖、詞綴影響排行與數值篩選，最下方是這件物品的詳細表格。
+ * 單一物品詳細檢視：選了某件傳奇或某種底材後取代總覽（關鍵數字、營收圖、售出紀錄與排行）。
+ * 標題列（返回、物品、概況）捲動時固定在頂端；左邊主欄是售價走勢、詞綴數值圖與這件物品的表格，
+ * 右邊側欄是詞綴影響與數值篩選，捲動時也固定，調整篩選時圖和表格一直在旁邊。窄螢幕改成單欄：
+ * 圖 → 影響與篩選 → 表格。
  */
-defineProps<{
+const props = defineProps<{
   target: RankingRow;
   detail: ItemDetail;
+  /** 這件物品在目前日期範圍內的營收（含實際收到的各通貨） */
+  kpis: SalesKpis;
   rows: readonly DetailRow[];
   filters: ModFilters;
   focusMod: string | null;
@@ -45,12 +51,27 @@ const emit = defineEmits<{
   clearDay: [];
   exportCsv: [];
 }>();
+
+// 側欄固定在標題列下方：標題列會換行，高度用量的
+const header = useTemplateRef<HTMLElement>('header');
+const { height: headerHeight } = useElementSize(header, undefined, { box: 'border-box' });
+const stickyTop = computed(() => ({ '--ma-sticky-top': `${Math.ceil(headerHeight.value)}px` }));
+const isFiltered = computed(() => props.filters.size > 0 || props.dayFilter !== null);
+// 實收的各通貨：全部都是神聖石時和換算後的營收一樣，標題列空間有限就不重複
+const showReceived = computed(() => {
+  const { perCurrency, total } = props.kpis;
+  if (perCurrency.length === 0) return false;
+  return total === undefined || perCurrency.length > 1 || perCurrency[0].currency !== 'divine';
+});
+
+const STAT = 'flex items-center gap-[var(--pxd-space-xs)]';
 </script>
 
 <template>
-  <section data-ma-detail class="flex min-w-0 flex-col">
+  <section data-ma-detail class="flex min-w-0 flex-col" :style="stickyTop">
     <header
-      class="flex flex-wrap items-center gap-x-[var(--pxd-space-lg)] gap-y-[var(--pxd-space-sm)] border-b border-border px-[var(--pxd-space-xl)] py-[var(--pxd-space-md)]"
+      ref="header"
+      class="sticky top-0 z-(--pxd-z-sticky) flex flex-wrap items-center gap-x-[var(--pxd-space-lg)] gap-y-[var(--pxd-space-sm)] border-b border-border bg-background px-[var(--pxd-space-xl)] py-[var(--pxd-space-md)]"
     >
       <Button variant="ghost" size="sm" data-ma-detail-close @click="emit('close')">
         <ArrowLeft class="size-[var(--control-icon-default)]" aria-hidden="true" />
@@ -73,20 +94,42 @@ const emit = defineEmits<{
         >
       </h2>
       <dl
-        class="m-0 ml-auto flex flex-wrap items-center gap-x-[var(--pxd-space-lg)] gap-y-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
+        class="m-0 flex flex-wrap items-center gap-x-[var(--pxd-space-lg)] gap-y-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
         data-ma-detail-stats
       >
-        <div class="flex items-center gap-[var(--pxd-space-xs)]">
+        <div :class="STAT">
           <dt class="text-muted-foreground">{{ t('marketAnalytics.detail.stats.sales') }}</dt>
           <dd class="m-0 tabular-nums">{{ detail.all.count }}</dd>
         </div>
-        <div class="flex items-center gap-[var(--pxd-space-xs)]">
+        <div :class="STAT" data-ma-detail-revenue>
+          <dt class="text-muted-foreground">{{ t('marketAnalytics.detail.stats.revenue') }}</dt>
+          <dd class="m-0 flex flex-wrap items-center gap-x-[var(--pxd-space-sm)]">
+            <span v-if="kpis.total !== undefined" class="font-medium">
+              <CurrencyAmount :amount="kpis.total" currency="divine" converted />
+            </span>
+            <span
+              v-if="showReceived"
+              class="flex flex-wrap items-center gap-x-[var(--pxd-space-sm)] text-muted-foreground"
+              data-ma-detail-received
+            >
+              <template v-if="kpis.total !== undefined">(</template>
+              <CurrencyAmount
+                v-for="entry in kpis.perCurrency"
+                :key="entry.currency"
+                :amount="entry.amount"
+                :currency="entry.currency"
+              />
+              <template v-if="kpis.total !== undefined">)</template>
+            </span>
+          </dd>
+        </div>
+        <div :class="STAT">
           <dt class="text-muted-foreground">{{ t('marketAnalytics.detail.stats.median') }}</dt>
           <dd class="m-0">
             <CurrencyAmount :amount="detail.all.median" currency="divine" converted />
           </dd>
         </div>
-        <div class="flex items-center gap-[var(--pxd-space-xs)]">
+        <div :class="STAT">
           <dt class="text-muted-foreground">{{ t('marketAnalytics.detail.stats.range') }}</dt>
           <dd class="m-0 flex items-center gap-[var(--pxd-space-xs)]">
             <CurrencyAmount :amount="detail.all.min" currency="divine" converted />
@@ -94,11 +137,7 @@ const emit = defineEmits<{
             <CurrencyAmount :amount="detail.all.max" currency="divine" converted />
           </dd>
         </div>
-        <div
-          v-if="filters.size > 0 || dayFilter"
-          class="flex items-center gap-[var(--pxd-space-xs)]"
-          data-ma-detail-matched
-        >
+        <div v-if="isFiltered" :class="STAT" data-ma-detail-matched>
           <dt class="text-muted-foreground">
             {{ t('marketAnalytics.detail.stats.matched', { count: detail.matched.count }) }}
           </dt>
@@ -114,7 +153,7 @@ const emit = defineEmits<{
           </dd>
         </div>
       </dl>
-      <div class="flex items-center gap-[var(--pxd-space-sm)]">
+      <div class="ml-auto flex items-center gap-[var(--pxd-space-sm)]">
         <Button
           v-if="dayFilter"
           variant="secondary"
@@ -133,9 +172,10 @@ const emit = defineEmits<{
     </header>
 
     <div
-      class="flex flex-col gap-[var(--pxd-space-xl)] px-[var(--pxd-space-xl)] py-[var(--pxd-space-lg)]"
+      class="grid items-start gap-[var(--pxd-space-xl)] px-[var(--pxd-space-xl)] py-[var(--pxd-space-lg)] [grid-template-areas:'charts'_'rail'_'table'] lg:grid-cols-[minmax(0,1fr)_340px] lg:[grid-template-areas:'charts_rail'_'table_rail']"
     >
       <DetailCharts
+        class="[grid-area:charts]"
         :detail="detail"
         :focus-mod="focusMod"
         :focus-series="focusSeries"
@@ -144,7 +184,10 @@ const emit = defineEmits<{
         @focus="emit('focus', $event)"
         @jump="emit('jump', $event)"
       />
-      <div class="grid gap-[var(--pxd-space-xl)] lg:grid-cols-2">
+      <aside
+        data-ma-detail-rail
+        class="pxd-scrollbar flex min-w-0 flex-col gap-[var(--pxd-space-xl)] [grid-area:rail] lg:sticky lg:top-[calc(var(--ma-sticky-top)+var(--pxd-space-lg))] lg:max-h-[calc(100vh-var(--ma-sticky-top)-var(--pxd-space-lg)*2)] lg:self-start lg:overflow-y-auto lg:pr-[var(--pxd-space-xs)]"
+      >
         <DetailModImpacts
           :impacts="detail.impacts"
           :focus-mod="focusMod"
@@ -158,17 +201,15 @@ const emit = defineEmits<{
           @set="(key, filter) => emit('setFilter', key, filter)"
           @clear="emit('clearFilters')"
         />
-      </div>
+      </aside>
       <DetailSalesTable
+        class="[grid-area:table]"
         :rows="rows"
         :columns="detail.columns"
         :mods="detail.mods"
         :highlighted="highlighted"
         :localizer="localizer"
       />
-      <p class="m-0 text-[length:var(--pxd-font-micro)] text-muted-foreground">
-        {{ t('marketAnalytics.detail.note') }}
-      </p>
     </div>
   </section>
 </template>

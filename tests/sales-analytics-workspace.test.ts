@@ -2,78 +2,20 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createFakeSalesHost } from '@/components/market-analytics/sales-workspace/fake-host';
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
 import { resetI18nStateForTests } from '@/utils/i18n';
-import {
-  UNIDENTIFIED_ACCOUNT,
-  type SaleRecord,
-  type SaleValuation,
-} from '@/utils/market-analytics/sale-record';
 import { createSaleTextLocalizer } from '@/utils/market-analytics/sale-text-localizer';
-
-const DAY = 24 * 60 * 60 * 1000;
-const NOW = Date.parse('2026-12-10T12:00:00Z');
-const utcDayKey = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-
-let seq = 0;
-function sale(
-  overrides: {
-    gameVersion?: SaleRecord['gameVersion'];
-    league?: string;
-    account?: string;
-    daysAgo?: number;
-    amount?: number;
-    currency?: string;
-    item?: Record<string, unknown>;
-    valuation?: SaleValuation | null;
-    realm?: SaleRecord['realm'];
-  } = {},
-): SaleRecord {
-  seq += 1;
-  const soldAt = NOW - (overrides.daysAgo ?? 1) * DAY;
-  return {
-    gameVersion: overrides.gameVersion ?? 'poe1',
-    realm: overrides.realm ?? 'international',
-    league: overrides.league ?? 'Keepers',
-    account: overrides.account ?? 'Exile#1234',
-    itemId: seq.toString(16).padStart(64, '0'),
-    soldAt,
-    capturedAt: soldAt,
-    item: overrides.item ?? { name: '', typeLine: 'Amethyst Ring', baseType: 'Amethyst Ring' },
-    price: { amount: overrides.amount ?? 1, currency: overrides.currency ?? 'divine' },
-    ...(overrides.valuation === null
-      ? {}
-      : {
-          valuation: overrides.valuation ?? {
-            source: 'poe-ninja',
-            primary: 'chaos',
-            currencyRate: overrides.currency === 'chaos' ? 1 : 200,
-            divineRate: 200,
-            lockedAt: soldAt,
-          },
-        }),
-  };
-}
-
-const watchersEye = (mods: string[]) => ({
-  name: "Watcher's Eye",
-  typeLine: 'Prismatic Jewel',
-  baseType: 'Prismatic Jewel',
-  rarity: 'Unique',
-  frameType: 3,
-  explicitMods: ['+5% to maximum Energy Shield', ...mods],
-});
-
-const LIVE = { primary: 'chaos', rates: { chaos: 1, divine: 250 } };
-
-async function setup(records: SaleRecord[], ...args: [live?: typeof LIVE | undefined]) {
-  const live = args.length > 0 ? args[0] : LIVE;
-  const fake = createFakeSalesHost(records, { live, now: NOW });
-  const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-  await workspace.start();
-  return { workspace, ...fake };
-}
+import {
+  DAY,
+  LIVE,
+  NOW,
+  resetSaleSeq,
+  sale,
+  setup,
+  utcDayKey,
+  watchersEye,
+} from './helpers/sales-workspace-fixtures';
 
 beforeEach(() => {
-  seq = 0;
+  resetSaleSeq();
   resetI18nStateForTests('en');
 });
 
@@ -140,9 +82,56 @@ describe('SalesAnalyticsWorkspace KPIs', () => {
     expect(workspace.kpis.value).toMatchObject({ count: 3, excluded: 3 });
     expect(workspace.kpis.value.total).toBeUndefined();
     expect(workspace.kpis.value.perCurrency).toEqual([
-      { currency: 'chaos', amount: 150 },
-      { currency: 'divine', amount: 3 },
+      { currency: 'chaos', amount: 150, count: 1 },
+      { currency: 'divine', amount: 3, count: 2 },
     ]);
+  });
+
+  it('lists the currencies actually received next to the converted total, largest first', async () => {
+    const { workspace } = await setup([
+      sale({ amount: 2 }),
+      sale({ amount: 300, currency: 'chaos' }),
+      sale({ amount: 1 }),
+      sale({ amount: 50, currency: 'exalted', valuation: null }),
+    ]);
+
+    // 200c/div：300c = 1.5 div；崇高石沒有匯率，不給換算值
+    expect(workspace.kpis.value.total).toBeCloseTo(4.5);
+    expect(workspace.kpis.value.perCurrency).toEqual([
+      { currency: 'divine', amount: 3, count: 2, value: 3 },
+      { currency: 'chaos', amount: 300, count: 1, value: 1.5 },
+      { currency: 'exalted', amount: 50, count: 1 },
+    ]);
+    expect(workspace.canConvert.value).toBe(true);
+  });
+
+  it('reports that nothing can be converted when no sale has a rate', async () => {
+    const { workspace } = await setup(
+      [sale({ realm: 'tencent', amount: 2, valuation: null })],
+      undefined,
+    );
+    expect(workspace.canConvert.value).toBe(false);
+    expect(workspace.canChooseValuation.value).toBe(false);
+  });
+
+  it('judges conversion by the selected range, so charts and KPIs agree', async () => {
+    const { workspace } = await setup(
+      [sale({ daysAgo: 1 }), sale({ daysAgo: 20, valuation: null })],
+      undefined,
+    );
+    expect(workspace.canConvert.value).toBe(true);
+    // 範圍內只剩沒有成交時匯率的舊售出：KPI 沒有換算值，圖表與表格也不該顯示
+    workspace.setCustomRange({ from: NOW - 25 * DAY, to: NOW - 10 * DAY });
+    expect(workspace.kpis.value.total).toBeUndefined();
+    expect(workspace.canConvert.value).toBe(false);
+    expect(workspace.canChooseValuation.value).toBe(true);
+  });
+
+  it('keeps the valuation toggle when current rates are missing, so the user can switch back', async () => {
+    const { workspace } = await setup([sale({ daysAgo: 1 })], undefined);
+    workspace.valuationMode.value = 'live';
+    expect(workspace.canConvert.value).toBe(false);
+    expect(workspace.canChooseValuation.value).toBe(true);
   });
 });
 
@@ -169,10 +158,13 @@ describe('SalesAnalyticsWorkspace trend', () => {
       sale({ daysAgo: 3, amount: 1 }),
     ]);
 
+    const divine = (amount: number, count: number) => [
+      { currency: 'divine', amount, count, value: amount },
+    ];
     expect(workspace.trend.value).toEqual([
-      { key: '2026-12-07', count: 1, revenue: 1, excluded: 0 },
-      { key: '2026-12-08', count: 0, revenue: 0, excluded: 0 },
-      { key: '2026-12-09', count: 2, revenue: 5, excluded: 0 },
+      { key: '2026-12-07', count: 1, revenue: 1, excluded: 0, perCurrency: divine(1, 1) },
+      { key: '2026-12-08', count: 0, revenue: 0, excluded: 0, perCurrency: [] },
+      { key: '2026-12-09', count: 2, revenue: 5, excluded: 0, perCurrency: divine(5, 2) },
     ]);
 
     workspace.toggleDay('2026-12-09');
@@ -223,8 +215,16 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
       ['Ruby Ring', 1, 4, 4],
       ['Amethyst Ring', 1, 2, 2],
     ]);
+    expect(workspace.hasMixedKinds.value).toBe(true);
     workspace.rankingKind.value = 'base';
     expect(workspace.ranking.value.map((row) => row.name)).toEqual(['Ruby Ring', 'Amethyst Ring']);
+  });
+
+  it('ignores the ranking kind when every item is the same kind', async () => {
+    const { workspace } = await setup([sale({ amount: 2 }), sale({ amount: 3 })]);
+    workspace.rankingKind.value = 'unique';
+    expect(workspace.hasMixedKinds.value).toBe(false);
+    expect(workspace.ranking.value.map((row) => row.name)).toEqual(['Amethyst Ring']);
   });
 
   it('shows official item art in the ranking and ignores art from other hosts', async () => {
@@ -551,227 +551,5 @@ describe('SalesAnalyticsWorkspace display translation', () => {
     expect(workspace.tableRows.value).toHaveLength(2);
     workspace.query.value = '能量護盾';
     expect(workspace.tableRows.value).toHaveLength(2);
-  });
-});
-
-describe('SalesAnalyticsWorkspace version and league picker', () => {
-  it('lets the user pick an open PoE version and official league without records, while marking retired leagues view-only', async () => {
-    const fake = createFakeSalesHost(
-      [
-        sale({ gameVersion: 'poe1', league: 'Settlers', daysAgo: 120 }),
-        sale({ gameVersion: 'poe1', league: 'Keepers', daysAgo: 2 }),
-      ],
-      {
-        live: LIVE,
-        now: NOW,
-        sources: [
-          {
-            gameVersion: 'poe1',
-            realm: 'international',
-            account: 'Exile#1234',
-            leagues: [
-              { id: 'Keepers', text: 'Keepers' },
-              { id: 'Standard', text: 'Standard' },
-            ],
-          },
-          {
-            gameVersion: 'poe2',
-            realm: 'international',
-            account: 'Exile#1234',
-            leagues: [{ id: 'Dawn', text: 'Dawn of the Hunt' }],
-          },
-        ],
-      },
-    );
-    const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-    await workspace.start();
-
-    // 預設選最近有紀錄的 Keepers（PoE1）；官方聯盟在前、已停用聯盟（Settlers）在後且僅供檢視
-    expect(workspace.partition.value).toMatchObject({ gameVersion: 'poe1', league: 'Keepers' });
-    expect(workspace.canSync.value).toBe(true);
-    expect(workspace.leagueOptions.value).toEqual([
-      { league: 'Keepers', text: 'Keepers', syncable: true, count: 1 },
-      { league: 'Standard', text: 'Standard', syncable: true, count: 0 },
-      { league: 'Settlers', text: 'Settlers', syncable: false, count: 1 },
-    ]);
-
-    // 切換到空的官方聯盟（Standard）：可同步，但尚未同步前顯示 0 筆
-    await workspace.selectLeague('Standard');
-    expect(workspace.partition.value).toMatchObject({ league: 'Standard', account: 'Exile#1234' });
-    expect(workspace.records.value).toHaveLength(0);
-    expect(workspace.canSync.value).toBe(true);
-
-    // 切換到已停用聯盟（Settlers）：可檢視歷史紀錄，不能同步
-    await workspace.selectLeague('Settlers');
-    expect(workspace.records.value).toHaveLength(1);
-    expect(workspace.canSync.value).toBe(false);
-
-    // 切換到開著的 PoE2 分頁（尚無帳本紀錄）：仍可選到 Dawn 並準備手動同步
-    await workspace.selectSource('poe2|international');
-    expect(workspace.partition.value).toEqual({
-      gameVersion: 'poe2',
-      realm: 'international',
-      league: 'Dawn',
-      account: 'Exile#1234',
-    });
-    expect(workspace.canSync.value).toBe(true);
-  });
-
-  it('keeps existing ledger accounts when the open tab is logged out, and refreshes open sources on focus', async () => {
-    const fake = createFakeSalesHost([sale({ league: 'Keepers', account: 'Exile#1234' })], {
-      live: LIVE,
-      now: NOW,
-      sources: [
-        {
-          gameVersion: 'poe1',
-          realm: 'international',
-          account: null,
-          leagues: [
-            { id: 'Keepers', text: 'Keepers' },
-            { id: 'Standard', text: 'Standard' },
-          ],
-        },
-      ],
-    });
-    const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-    await workspace.start();
-
-    expect(workspace.accountOptions.value).toEqual(['Exile#1234']);
-    expect(workspace.partition.value?.account).toBe('Exile#1234');
-    expect(workspace.canSync.value).toBe(true);
-
-    // 切到空的 Standard（未登入分頁）會暫用 _unidentified，分頁登入並回到視窗後自動升級為帳號名稱
-    await workspace.selectLeague('Standard');
-    expect(workspace.partition.value?.account).toBe(UNIDENTIFIED_ACCOUNT);
-    fake.state.sources = [
-      {
-        gameVersion: 'poe1',
-        realm: 'international',
-        account: 'Exile#1234',
-        leagues: [
-          { id: 'Keepers', text: 'Keepers' },
-          { id: 'Standard', text: 'Standard' },
-        ],
-      },
-    ];
-    await workspace.refreshSources();
-    expect(workspace.partition.value?.account).toBe('Exile#1234');
-
-    // 關掉官方分頁並回到視窗：有紀錄的聯盟仍保留但變成唯讀，空的聯盟改選其他有紀錄的聯盟
-    fake.state.sources = [];
-    await workspace.refreshSources();
-    expect(workspace.partition.value?.league).toBe('Keepers');
-    expect(workspace.canSync.value).toBe(false);
-  });
-
-  it('treats historical accounts as view-only when another account is logged in on the Trade tab', async () => {
-    const fake = createFakeSalesHost(
-      [
-        sale({ league: 'Keepers', account: 'OldAccount#1', amount: 1, daysAgo: 5 }),
-        sale({ league: 'Keepers', account: 'Active#2', amount: 5, daysAgo: 1 }),
-      ],
-      {
-        live: LIVE,
-        now: NOW,
-        sources: [
-          {
-            gameVersion: 'poe1',
-            realm: 'international',
-            account: 'Active#2',
-            leagues: [{ id: 'Keepers', text: 'Keepers' }],
-          },
-        ],
-      },
-    );
-    const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-    await workspace.start();
-
-    expect(workspace.partition.value?.account).toBe('Active#2');
-    expect(workspace.canSync.value).toBe(true);
-
-    await workspace.selectAccount('OldAccount#1');
-    expect(workspace.partition.value?.account).toBe('OldAccount#1');
-    expect(workspace.canSync.value).toBe(false);
-  });
-
-  it('guards rapid switches and overlapping refreshSources calls against stale async completion', async () => {
-    const fake = createFakeSalesHost(
-      [sale({ league: 'Keepers', amount: 2 }), sale({ league: 'Standard', amount: 9 })],
-      {
-        live: LIVE,
-        now: NOW,
-        sources: [
-          {
-            gameVersion: 'poe1',
-            realm: 'international',
-            account: 'Exile#1234',
-            leagues: [
-              { id: 'Keepers', text: 'Keepers' },
-              { id: 'Standard', text: 'Standard' },
-            ],
-          },
-        ],
-      },
-    );
-    const origListRecords = fake.host.listRecords.bind(fake.host);
-    const resolvers: Record<string, () => void> = {};
-    fake.host.listRecords = (partition) =>
-      new Promise((resolve) => {
-        resolvers[partition.league] = () => void origListRecords(partition).then(resolve);
-      });
-
-    const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
-    const startPromise = workspace.start();
-    await new Promise((r) => setTimeout(r, 0));
-    resolvers.Keepers?.();
-    await startPromise;
-
-    // 切到 Standard 後馬上切回 Keepers：較慢的 Standard 完成與 finally 不得提早關閉 loading
-    const pStandard = workspace.selectLeague('Standard');
-    const pKeepers = workspace.selectLeague('Keepers');
-    expect(workspace.isLoading.value).toBe(true);
-    await new Promise((r) => setTimeout(r, 0));
-
-    resolvers.Standard?.();
-    await pStandard;
-    expect(workspace.isLoading.value).toBe(true);
-    expect(workspace.partition.value?.league).toBe('Keepers');
-
-    resolvers.Keepers?.();
-    await pKeepers;
-    expect(workspace.isLoading.value).toBe(false);
-    expect(workspace.records.value[0]?.league).toBe('Keepers');
-
-    // 重疊的 refreshSources：舊的先送出但後回來，不得覆蓋較新的 sources
-    let finishFirstSources!: (s: typeof fake.state.sources) => void;
-    let callCount = 0;
-    fake.host.listSyncSources = () => {
-      callCount += 1;
-      if (callCount === 1) {
-        return new Promise((resolve) => {
-          finishFirstSources = resolve;
-        });
-      }
-      return Promise.resolve([
-        {
-          gameVersion: 'poe1',
-          realm: 'international',
-          account: 'Exile#1234',
-          leagues: [
-            { id: 'Keepers', text: 'Keepers' },
-            { id: 'Event', text: 'Event' },
-          ],
-        },
-      ]);
-    };
-
-    const staleRefresh = workspace.refreshSources();
-    const freshRefresh = workspace.refreshSources();
-    await freshRefresh;
-    finishFirstSources([]);
-    await staleRefresh;
-
-    expect(workspace.sources.value[0]?.leagues.map((l) => l.id)).toEqual(['Keepers', 'Event']);
-    expect(workspace.canSync.value).toBe(true);
   });
 });

@@ -3,6 +3,7 @@ import { computed, shallowRef } from 'vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
 import type { ModFilters, ModSummary, ModValueFilter } from '../sales-workspace/item-detail';
+import InfoHint from '../InfoHint.vue';
 import { formatModValue } from './detail-format';
 
 /**
@@ -65,9 +66,15 @@ const INPUT =
 
 <template>
   <section class="flex min-w-0 flex-col gap-[var(--pxd-space-xs)]" data-ma-detail-filters>
-    <header class="flex items-baseline justify-between gap-[var(--pxd-space-md)]">
-      <h3 class="m-0 text-[length:var(--pxd-font-secondary)] font-semibold">
+    <header class="flex items-center justify-between gap-[var(--pxd-space-md)]">
+      <h3
+        class="m-0 flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)] font-semibold"
+      >
         {{ t('marketAnalytics.detail.filter.title') }}
+        <InfoHint
+          :text="t('marketAnalytics.detail.filter.caption')"
+          :label="t('marketAnalytics.detail.filter.hintLabel')"
+        />
       </h3>
       <span class="flex items-center gap-[var(--pxd-space-sm)]">
         <span
@@ -85,9 +92,6 @@ const INPUT =
         >
       </span>
     </header>
-    <p class="m-0 text-[length:var(--pxd-font-caption)] text-muted-foreground">
-      {{ t('marketAnalytics.detail.filter.caption') }}
-    </p>
     <ul class="m-0 flex list-none flex-col p-0">
       <li
         v-for="mod in visible"
@@ -100,7 +104,6 @@ const INPUT =
           <button
             type="button"
             :aria-pressed="filters.has(mod.key)"
-            :title="t('marketAnalytics.detail.filter.requireTitle')"
             class="min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-[length:var(--pxd-font-secondary)] text-inherit hover:text-primary aria-pressed:font-medium aria-pressed:text-primary"
             :class="mod.corruption ? 'text-[var(--pxd-corrupted)]' : ''"
             data-ma-detail-filter-require

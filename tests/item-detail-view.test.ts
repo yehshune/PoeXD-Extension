@@ -77,6 +77,7 @@ async function mountDetail() {
         ? h(ItemDetailView, {
             target: workspace.target.value,
             detail: workspace.itemDetail.value,
+            kpis: workspace.targetKpis.value,
             rows: workspace.detailRows.value,
             filters: workspace.modFilters.value,
             focusMod: workspace.focusMod.value,
@@ -112,6 +113,17 @@ describe('ItemDetailView', () => {
     expect(container.querySelector('[data-ma-detail-trend]')).not.toBeNull();
     expect(all(container, '[data-ma-detail-impact]').length).toBeGreaterThan(0);
     expect(all(container, 'tbody [data-ma-detail-row]')).toHaveLength(8);
+  });
+
+  it('shows the item revenue with the currencies received and keeps impacts and filters in a side rail', async () => {
+    const { container } = await mountDetail();
+    const revenue = container.querySelector<HTMLElement>('[data-ma-detail-revenue]')!;
+    // 8 筆都以神聖石售出，合計 37 div；實收和換算一樣時不重複列出
+    expect(revenue.textContent).toContain('37');
+    expect(revenue.querySelector('[data-ma-detail-received]')).toBeNull();
+    const rail = container.querySelector<HTMLElement>('[data-ma-detail-rail]')!;
+    expect(rail.querySelector('[data-ma-detail-impact]')).not.toBeNull();
+    expect(rail.querySelector('[data-ma-detail-filter]')).not.toBeNull();
   });
 
   it('filters by a typed value range and shows the matched count', async () => {

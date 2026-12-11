@@ -1,14 +1,30 @@
 <script setup lang="ts">
+import { computed, shallowRef } from 'vue';
+import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
 import type { ModImpact } from '../sales-workspace/item-detail';
+import InfoHint from '../InfoHint.vue';
 import { formatModValue, formatSignedPercent, ratioClass } from './detail-format';
 
 /**
  * 詞綴影響排行：每條詞綴的售價比當時行情高或低幾成（已扣除物品本身的漲跌），
- * 樣本足夠的在前、影響大的在前；點一列在右邊的圖看這條詞綴。
+ * 樣本足夠的在前、影響大的在前；點一列在「詞綴數值與售價」圖看這條詞綴。
+ * 預設只列前幾名，其餘收合，側欄才不會被長清單佔滿。
  */
-defineProps<{ impacts: readonly ModImpact[]; focusMod: string | null }>();
+const { impacts, focusMod } = defineProps<{
+  impacts: readonly ModImpact[];
+  focusMod: string | null;
+}>();
 const emit = defineEmits<{ focus: [key: string] }>();
+
+const COLLAPSED_ROWS = 6;
+const expanded = shallowRef(false);
+// 收合時仍保留目前選定的詞綴，圖表對應的那一列不會被藏起來
+const visible = computed(() =>
+  expanded.value
+    ? impacts
+    : impacts.filter((impact, index) => index < COLLAPSED_ROWS || impact.key === focusMod),
+);
 
 const detailLine = (impact: ModImpact) => {
   if (impact.kind === 'value')
@@ -32,12 +48,15 @@ const detailLine = (impact: ModImpact) => {
 
 <template>
   <section class="flex min-w-0 flex-col gap-[var(--pxd-space-xs)]" data-ma-detail-impacts>
-    <h3 class="m-0 text-[length:var(--pxd-font-secondary)] font-semibold">
+    <h3
+      class="m-0 flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)] font-semibold"
+    >
       {{ t('marketAnalytics.detail.impact.title') }}
+      <InfoHint
+        :text="t('marketAnalytics.detail.impact.caption')"
+        :label="t('marketAnalytics.detail.impact.hintLabel')"
+      />
     </h3>
-    <p class="m-0 text-[length:var(--pxd-font-caption)] text-muted-foreground">
-      {{ t('marketAnalytics.detail.impact.caption') }}
-    </p>
     <p
       v-if="impacts.length === 0"
       class="m-0 py-[var(--pxd-space-md)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
@@ -45,7 +64,7 @@ const detailLine = (impact: ModImpact) => {
       {{ t('marketAnalytics.detail.impact.empty') }}
     </p>
     <ul class="m-0 flex list-none flex-col p-0">
-      <li v-for="impact in impacts" :key="`${impact.kind}:${impact.key}`">
+      <li v-for="impact in visible" :key="`${impact.kind}:${impact.key}`">
         <button
           type="button"
           :data-ma-detail-impact="`${impact.kind}:${impact.key}`"
@@ -79,5 +98,19 @@ const detailLine = (impact: ModImpact) => {
         </button>
       </li>
     </ul>
+    <Button
+      v-if="impacts.length > COLLAPSED_ROWS"
+      variant="ghost"
+      size="sm"
+      class="self-start"
+      data-ma-detail-impact-toggle
+      @click="expanded = !expanded"
+    >
+      {{
+        expanded
+          ? t('marketAnalytics.detail.filter.showLess')
+          : t('marketAnalytics.detail.impact.showAll', { count: impacts.length })
+      }}
+    </Button>
   </section>
 </template>

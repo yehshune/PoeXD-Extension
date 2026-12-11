@@ -44,6 +44,7 @@ let app: App | undefined;
 const pickMod = vi.fn();
 beforeEach(() => resetI18nStateForTests('en'));
 afterEach(() => {
+  vi.useRealTimers();
   app?.unmount();
   app = undefined;
   document.body.innerHTML = '';
@@ -63,6 +64,7 @@ async function mountTable() {
         highlighted: null,
         dayFilter: null,
         localizer: UNTRANSLATED_SALE_TEXT,
+        showValue: true,
         onPickMod: pickMod,
       }),
   });
@@ -73,6 +75,13 @@ async function mountTable() {
 
 const popover = () => document.querySelector<HTMLElement>('[data-ma-item-popover]');
 const saleRow = (id: string) => document.querySelector<HTMLElement>(`[data-ma-sale="${id}"]`)!;
+const saleName = (id: string) => saleRow(id).querySelector<HTMLElement>('[data-ma-sale-name]')!;
+/** 滑過物品名稱：等預覽延遲過去才出現物品卡 */
+async function hoverName(id: string) {
+  saleName(id).dispatchEvent(new MouseEvent('mouseenter'));
+  await vi.advanceTimersByTimeAsync(300);
+  await nextTick();
+}
 
 describe('Sales table item card', () => {
   it('shows each sale with its item art and a rarity-coloured name', async () => {
@@ -84,36 +93,92 @@ describe('Sales table item card', () => {
       saleRow('a').querySelector<HTMLElement>('[data-ma-sale-name]')?.getAttribute('style'),
     ).toContain('var(--pxd-rarity-rare)');
   });
-  it('shows the item card on hover and hides it on leave', async () => {
+  it('previews the item card after hovering the name briefly and hides it on leave', async () => {
+    vi.useFakeTimers();
     await mountTable();
-    saleRow('a').dispatchEvent(new MouseEvent('mouseenter'));
+    saleName('a').dispatchEvent(new MouseEvent('mouseenter'));
+    await nextTick();
+    // 掃過表格時不立刻跳出物品卡
+    expect(popover()).toBeNull();
+    await vi.advanceTimersByTimeAsync(300);
     await nextTick();
     expect(popover()?.textContent).toContain('Gold Ring');
     expect(popover()?.dataset.pinned).toBeUndefined();
     expect(popover()?.querySelector('[data-ma-item-ornament="right"]')).not.toBeNull();
 
-    saleRow('a').dispatchEvent(new MouseEvent('mouseleave'));
+    saleName('a').dispatchEvent(new MouseEvent('mouseleave'));
+    await nextTick();
+    expect(popover()).toBeNull();
+  });
+
+  it('previews the item card when a row gets keyboard focus', async () => {
+    vi.useFakeTimers();
+    await mountTable();
+    saleRow('a').dispatchEvent(new FocusEvent('focus'));
+    await vi.advanceTimersByTimeAsync(300);
+    await nextTick();
+    expect(popover()?.textContent).toContain('Gold Ring');
+    saleRow('a').dispatchEvent(new FocusEvent('blur'));
+    await nextTick();
+    expect(popover()).toBeNull();
+  });
+
+  it('does not preview when the pointer only crosses the row', async () => {
+    vi.useFakeTimers();
+    await mountTable();
+    saleRow('a').dispatchEvent(new MouseEvent('mouseenter'));
+    saleName('a').dispatchEvent(new MouseEvent('mouseenter'));
+    saleName('a').dispatchEvent(new MouseEvent('mouseleave'));
+    await vi.advanceTimersByTimeAsync(300);
     await nextTick();
     expect(popover()).toBeNull();
   });
 
   it('pins the card on click, previews other rows on hover, and unpins with Escape', async () => {
+    vi.useFakeTimers();
     await mountTable();
     saleRow('a').click();
     await nextTick();
     expect(popover()?.dataset.pinned).toBe('true');
     expect(popover()?.querySelector('[data-ma-item-ornament="right"]')).toBeNull();
 
-    saleRow('b').dispatchEvent(new MouseEvent('mouseenter'));
-    await nextTick();
+    // 滑過固定的那一列仍是固定狀態
+    await hoverName('a');
+    expect(popover()?.dataset.pinned).toBe('true');
+    saleName('a').dispatchEvent(new MouseEvent('mouseleave'));
+
+    await hoverName('b');
     expect(popover()?.textContent).toContain('Ruby Ring');
-    saleRow('b').dispatchEvent(new MouseEvent('mouseleave'));
+    saleName('b').dispatchEvent(new MouseEvent('mouseleave'));
     await nextTick();
     expect(popover()?.textContent).toContain('Gold Ring');
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await nextTick();
     expect(popover()).toBeNull();
+  });
+
+  it('hides the converted value column when nothing can be converted', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    app = createApp({
+      render: () =>
+        h(SalesTable, {
+          rows: [{ ...row('a', 'Gold Ring'), value: undefined }],
+          query: '',
+          currency: null,
+          currencies: ['divine'],
+          highlighted: null,
+          dayFilter: null,
+          localizer: UNTRANSLATED_SALE_TEXT,
+          showValue: false,
+        }),
+    });
+    app.mount(container);
+    await nextTick();
+    expect(container.textContent).not.toContain('Value');
+    // 只有一種通貨時不顯示通貨篩選
+    expect(container.querySelector('[data-ma-table-currency]')).toBeNull();
   });
 
   it('picks a mod for comparison without pinning the card', async () => {
