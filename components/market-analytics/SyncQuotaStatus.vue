@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { Info } from '@lucide/vue';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { t } from '@/utils/i18n';
-import { formatTime } from './format';
+import { formatSyncQuota, formatTime } from './format';
 import type { SyncQuotaView } from './sync-quota';
 
 /** 標題列的同步狀態：上次同步、3 小時額度與限速，旁邊的說明圖示講清楚額度規則 */
@@ -14,37 +14,13 @@ const lastSync = computed(() =>
     ? t('marketAnalytics.sync.lastSync', { time: formatTime(props.lastSyncAt) })
     : t('marketAnalytics.sync.never'),
 );
-const quotaText = computed(() => {
-  const quota = props.quota;
-  switch (quota.kind) {
-    case 'locked':
-      return t('marketAnalytics.sync.locked', { time: formatTime(quota.until) });
-    case 'exhausted':
-      return quota.until
-        ? t('marketAnalytics.sync.exhausted', {
-            remaining: quota.remaining,
-            limit: quota.limit,
-            time: formatTime(quota.until),
-          })
-        : t('marketAnalytics.sync.quota', { remaining: quota.remaining, limit: quota.limit });
-    case 'low':
-      return quota.autoPausedUntil
-        ? t('marketAnalytics.sync.low', {
-            remaining: quota.remaining,
-            limit: quota.limit,
-            time: formatTime(quota.autoPausedUntil),
-          })
-        : t('marketAnalytics.sync.quota', { remaining: quota.remaining, limit: quota.limit });
-    case 'ok':
-      return t('marketAnalytics.sync.quota', { remaining: quota.remaining, limit: quota.limit });
-    default:
-      return '';
-  }
-});
+const quotaText = computed(() => formatSyncQuota(props.quota));
 const tone = computed(() =>
   props.quota.kind === 'locked'
     ? 'text-destructive'
-    : props.quota.kind === 'exhausted' || props.quota.kind === 'low'
+    : props.quota.kind === 'exhausted' ||
+        props.quota.kind === 'throttled' ||
+        props.quota.kind === 'low'
       ? 'text-[var(--pxd-status-warning)]'
       : '',
 );

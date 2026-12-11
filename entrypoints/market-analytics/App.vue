@@ -17,7 +17,7 @@ import { describeSyncQuota } from '@/components/market-analytics/sync-quota';
 import { createChromeSalesHost } from '@/components/market-analytics/sales-workspace/chrome-host';
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
 import { useLedgerManagement } from '@/components/market-analytics/useLedgerManagement';
-import { accountLabel } from '@/components/market-analytics/format';
+import { accountLabel, formatSyncQuota } from '@/components/market-analytics/format';
 import { getActiveDisplayLocaleRef, t } from '@/utils/i18n';
 import { loadExtensionJson } from '@/utils/extension-json-cache';
 import { loadCurrencyNames } from '@/utils/market-analytics/sale-text-localizer';
@@ -62,11 +62,6 @@ const phase = computed(() => {
   if (workspace.kpis.value.count === 0) return 'empty-range';
   return 'ready';
 });
-const syncButtonTitle = computed(() =>
-  workspace.partition.value && !workspace.canSync.value
-    ? t('marketAnalytics.sync.viewOnly')
-    : undefined,
-);
 const emptyMessage = computed(() =>
   workspace.sourceOptions.value.length === 0
     ? t('marketAnalytics.partition.empty')
@@ -98,8 +93,35 @@ const now = shallowRef(Date.now());
 const clock = setInterval(() => {
   now.value = Date.now();
 }, 30_000);
-onBeforeUnmount(() => clearInterval(clock));
 const quota = computed(() => describeSyncQuota(ledger.status.value, now.value));
+// 短時間上限常常只擋幾十秒：在解除的那一刻就重算，不用等下一個 30 秒
+let release: ReturnType<typeof setTimeout> | undefined;
+watch(
+  () => (quota.value.kind === 'throttled' || quota.value.kind === 'locked' ? quota.value.until : 0),
+  (until) => {
+    clearTimeout(release);
+    const wait = until - Date.now();
+    if (until > 0) {
+      release = setTimeout(
+        () => {
+          now.value = Date.now();
+        },
+        Math.max(0, wait) + 250,
+      );
+    }
+  },
+  { immediate: true },
+);
+onBeforeUnmount(() => {
+  clearInterval(clock);
+  clearTimeout(release);
+});
+const syncButtonTitle = computed(() => {
+  if (workspace.partition.value && !workspace.canSync.value) {
+    return t('marketAnalytics.sync.viewOnly');
+  }
+  return quota.value.manualAllowed ? undefined : formatSyncQuota(quota.value);
+});
 
 const onFocus = () => {
   if (!loadError.value) void workspace.refreshSources().catch(() => undefined);

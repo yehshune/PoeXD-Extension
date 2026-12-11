@@ -2,6 +2,7 @@ import { getActiveUiLocale, t } from '@/utils/i18n';
 import { getTradeRealm } from '@/utils/trade-realms';
 import { UNIDENTIFIED_ACCOUNT, type SalePartition } from '@/utils/market-analytics/sale-record';
 import type { SaleSyncOutcome } from '@/utils/market-analytics/sale-ledger-coordinator';
+import type { SyncQuotaView } from './sync-quota';
 
 /** divine 等值的數字部分：小額多留小數，大額取整；遠小於 0.01 時顯示 `<0.01` 而不是 0 */
 export function formatDivineValue(value: number | undefined): string {
@@ -86,7 +87,16 @@ export function describeSyncOutcome(outcome: SaleSyncOutcome): {
       };
     case 'quota':
       return {
-        message: t('marketAnalytics.sync.result.quota', { remaining: outcome.remaining ?? 0 }),
+        message: outcome.retryAt
+          ? t('marketAnalytics.sync.result.quota', { time: formatTime(outcome.retryAt) })
+          : t('marketAnalytics.sync.result.quotaUsedUp'),
+        tone: 'error',
+      };
+    case 'throttled':
+      return {
+        message: t('marketAnalytics.sync.result.throttled', {
+          time: outcome.retryAt ? formatTime(outcome.retryAt) : '—',
+        }),
         tone: 'error',
       };
     case 'http':
@@ -94,5 +104,41 @@ export function describeSyncOutcome(outcome: SaleSyncOutcome): {
         message: t('marketAnalytics.sync.result.http', { status: outcome.status ?? 0 }),
         tone: 'error',
       };
+  }
+}
+
+/** 標題列的額度狀態文字；也是「立即同步」停用時的說明 */
+export function formatSyncQuota(quota: SyncQuotaView): string {
+  switch (quota.kind) {
+    case 'locked':
+      return t('marketAnalytics.sync.locked', { time: formatTime(quota.until) });
+    case 'exhausted':
+      return quota.until
+        ? t('marketAnalytics.sync.exhausted', {
+            remaining: quota.remaining,
+            limit: quota.limit,
+            time: formatTime(quota.until),
+          })
+        : t('marketAnalytics.sync.quota', { remaining: quota.remaining, limit: quota.limit });
+    case 'throttled':
+      return quota.remaining !== undefined && quota.limit !== undefined
+        ? t('marketAnalytics.sync.throttledWithQuota', {
+            remaining: quota.remaining,
+            limit: quota.limit,
+            time: formatTime(quota.until),
+          })
+        : t('marketAnalytics.sync.throttled', { time: formatTime(quota.until) });
+    case 'low':
+      return quota.autoPausedUntil
+        ? t('marketAnalytics.sync.low', {
+            remaining: quota.remaining,
+            limit: quota.limit,
+            time: formatTime(quota.autoPausedUntil),
+          })
+        : t('marketAnalytics.sync.quota', { remaining: quota.remaining, limit: quota.limit });
+    case 'ok':
+      return t('marketAnalytics.sync.quota', { remaining: quota.remaining, limit: quota.limit });
+    default:
+      return '';
   }
 }

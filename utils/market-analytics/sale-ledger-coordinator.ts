@@ -13,13 +13,14 @@ import type { PoeVersion } from '../trade-context';
 import type { TradeLeague } from '../trade-leagues';
 import type { TradeRealmId } from '../trade-realms';
 import {
-  AUTO_SYNC_MIN_REMAINING,
+  AUTO_SYNC_BUDGET,
   decideRateLimit,
-  MANUAL_SYNC_MIN_REMAINING,
+  MANUAL_SYNC_BUDGET,
   readAccountRateLimit,
   type AccountRateLimitState,
   type RateLimitDecision,
   type RateLimitHeaders,
+  type SyncBudget,
 } from './rate-limit';
 import type { SaleLedgerStore, SalePartitionSummary } from './ledger-store';
 import {
@@ -140,7 +141,7 @@ export type SaleSyncOutcome =
     }
   | {
       readonly ok: false;
-      readonly reason: 'no-tab' | 'busy' | 'http' | 'locked' | 'quota';
+      readonly reason: 'no-tab' | 'busy' | 'http' | 'locked' | 'quota' | 'throttled';
       readonly status?: number;
       readonly retryAt?: number;
       readonly remaining?: number;
@@ -345,22 +346,23 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
   const syncThrough = async (
     tab: RelayTab,
     league: string,
-    minRemaining: number,
+    budget: SyncBudget,
   ): Promise<SaleSyncOutcome> => {
     const key = groupKey(tab);
-    if (inFlight.has(key)) return { ok: false, reason: 'busy' };
     const account = normalizeAccount(tab.account);
-    const decision = decideRateLimit(
-      await store.getRateLimit(rateLimitAccountKey(tab.realm, account)),
-      now(),
-      minRemaining,
-    );
-    if (!decision.allowed) {
-      const { allowed: _allowed, ...blocked } = decision;
-      return { ok: false, ...blocked };
-    }
+    // 限速是每個帳號一份：同一帳號（例如 PoE 1 與 PoE 2 分頁）一次只送一個請求，
+    // 否則兩邊都讀到「還剩 1 次」就會一起送出而超過上限。先佔位再讀狀態，避免讀取期間又有人通過檢查
+    const accountKey = rateLimitAccountKey(tab.realm, account);
+    const accountLock = `account:${accountKey}`;
+    if (inFlight.has(key) || inFlight.has(accountLock)) return { ok: false, reason: 'busy' };
     inFlight.add(key);
+    inFlight.add(accountLock);
     try {
+      const decision = decideRateLimit(await store.getRateLimit(accountKey), now(), budget);
+      if (!decision.allowed) {
+        const { allowed: _allowed, ...blocked } = decision;
+        return { ok: false, ...blocked };
+      }
       await schedule.set(key, now());
       const partition: SalePartition = {
         gameVersion: tab.gameVersion,
@@ -408,6 +410,7 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
       };
     } finally {
       inFlight.delete(key);
+      inFlight.delete(accountLock);
     }
   };
 
@@ -431,7 +434,7 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
         const due =
           lastAttemptAt === undefined || lastAttemptAt + current.intervalMinutes * 60_000 <= now();
         if (!due) continue;
-        outcomes.push(await syncThrough(tab, league, AUTO_SYNC_MIN_REMAINING));
+        outcomes.push(await syncThrough(tab, league, AUTO_SYNC_BUDGET));
       }
       return outcomes;
     },
@@ -440,7 +443,7 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
       const tab = pickTab(await relay.listTabs(), target, false);
       const league = normalizeLeague(target.league ?? tab?.league);
       if (!tab || !league) return { ok: false, reason: 'no-tab' };
-      return syncThrough(tab, league, MANUAL_SYNC_MIN_REMAINING);
+      return syncThrough(tab, league, MANUAL_SYNC_BUDGET);
     },
 
     /** 每個 (gameVersion, realm) 一筆；優先採用已登入且有聯盟資訊的分頁 */
@@ -491,7 +494,7 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
         count: records.length,
         ...(sync?.lastSyncAt !== undefined ? { lastSyncAt: sync.lastSyncAt } : {}),
         ...(rateLimit ? { rateLimit } : {}),
-        autoSync: decideRateLimit(rateLimit, now(), AUTO_SYNC_MIN_REMAINING),
+        autoSync: decideRateLimit(rateLimit, now(), AUTO_SYNC_BUDGET),
       };
     },
 

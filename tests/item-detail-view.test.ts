@@ -122,6 +122,21 @@ describe('ItemDetailView', () => {
     expect(all(container, 'tbody [data-ma-detail-row]')).toHaveLength(8);
   });
 
+  it('scrolls the sales table inside its own box with the header and the time and item columns pinned', async () => {
+    const { container } = await mountDetail();
+    const scroller = container.querySelector<HTMLElement>('[data-ma-detail-scroll]')!;
+    expect(scroller.contains(container.querySelector('tbody [data-ma-detail-row]'))).toBe(true);
+    expect(scroller.className).toContain('overflow-auto');
+    expect(scroller.className).toContain('max-h-');
+    expect(scroller.style.getPropertyValue('--ma-time-col')).toMatch(/px$/);
+    const header = container.querySelectorAll('[data-ma-detail-table] thead th');
+    expect(header[0]?.classList.contains('ma-pin-time')).toBe(true);
+    expect(header[1]?.classList.contains('ma-pin-item')).toBe(true);
+    const firstRow = container.querySelector('tbody [data-ma-detail-row]')!.children;
+    expect(firstRow[0]?.classList.contains('ma-pin-time')).toBe(true);
+    expect(firstRow[1]?.classList.contains('ma-pin-item')).toBe(true);
+  });
+
   it('shows the item revenue with the currencies received and keeps filters in a side rail', async () => {
     const { container } = await mountDetail();
     const revenue = container.querySelector<HTMLElement>('[data-ma-detail-revenue]')!;
