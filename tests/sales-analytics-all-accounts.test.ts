@@ -156,6 +156,9 @@ describe('All accounts view', () => {
     expect(workspace.tableRows.value.map((row) => row.record.account)).toEqual([
       UNIDENTIFIED_ACCOUNT,
     ]);
+    // 內部代號的底線不會讓未辨識的紀錄都符合
+    workspace.query.value = '__';
+    expect(workspace.tableRows.value).toEqual([]);
   });
 
   it('opens an old league with every sale outside the default range on All time', async () => {

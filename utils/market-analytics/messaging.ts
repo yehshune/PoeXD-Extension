@@ -78,6 +78,7 @@ export interface MarketAnalyticsCommandMap {
   importBackup: { request: { backup: unknown }; result: MarketAnalyticsImportOutcome };
   backfillValuations: { request: undefined; result: number };
   usage: { request: undefined; result: { bytes: number } };
+  partitionSizes: { request: undefined; result: Record<string, number> };
   listRateBuckets: { request: undefined; result: RateBucketEntry[] };
   hasHistoricalPermission: { request: undefined; result: boolean };
 }
@@ -134,6 +135,7 @@ const NO_REQUEST = [
   'exportBackup',
   'backfillValuations',
   'usage',
+  'partitionSizes',
   'listRateBuckets',
   'hasHistoricalPermission',
   'clearLedger',

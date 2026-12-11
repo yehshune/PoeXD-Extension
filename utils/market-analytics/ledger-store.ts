@@ -56,7 +56,13 @@ export interface SaleLedgerStore {
   listRateBuckets(): Promise<RateBucketEntry[]>;
   /** 估計佔用位元組數（UI 顯示用） */
   estimateUsage(): Promise<number>;
+  /** 每個分區的售出紀錄大小（位元組，以 partitionKeyString 為鍵；只算紀錄本身，不含索引） */
+  measurePartitions(): Promise<Record<string, number>>;
 }
+
+const encoder = new TextEncoder();
+/** 一筆存檔資料序列化成 UTF-8 JSON 的位元組數（資料抽屜估計各分區大小用） */
+export const storedByteSize = (value: unknown) => encoder.encode(JSON.stringify(value)).byteLength;
 
 const rateBucketKeyString = (key: RateBucketKey) => `${leagueKeyString(key)}|${key.utcDay}`;
 
@@ -174,6 +180,15 @@ export function createInMemorySaleLedgerStore(): SaleLedgerStore {
     async estimateUsage() {
       const all = [...records.values()].flatMap((map) => [...map.values()]);
       return JSON.stringify(all).length + JSON.stringify([...buckets.values()]).length;
+    },
+    async measurePartitions() {
+      const sizes: Record<string, number> = {};
+      for (const [key, map] of records) {
+        let bytes = 0;
+        for (const record of map.values()) bytes += storedByteSize(record);
+        if (map.size > 0) sizes[key] = bytes;
+      }
+      return sizes;
     },
   };
 }

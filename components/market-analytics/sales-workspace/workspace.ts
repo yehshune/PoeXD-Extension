@@ -272,7 +272,13 @@ export function createSalesAnalyticsWorkspace(
     if (!needle) return true;
     const { item } = sale.record;
     const haystack = [
-      ...(showsAllAccounts.value ? [sale.record.account, accountLabel(sale.record.account)] : []),
+      // 未辨識帳號只用顯示名稱搜尋，不讓內部代號（底線）比對到
+      ...(showsAllAccounts.value
+        ? [
+            sale.record.account === UNIDENTIFIED_ACCOUNT ? '' : sale.record.account,
+            accountLabel(sale.record.account),
+          ]
+        : []),
       itemDisplayName(item),
       displayName(item),
       comparisonTargetOf(item).baseType,

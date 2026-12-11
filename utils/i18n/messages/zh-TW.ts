@@ -2416,7 +2416,7 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.settings.backupInvalid': '不是市集統計備份檔',
   'marketAnalytics.settings.groupStored': '已存資料',
   'marketAnalytics.settings.storedHint':
-    '這台電腦存的售出紀錄筆數。刪除聯盟會一併刪除它底下所有帳號的紀錄。',
+    '這台電腦存的售出紀錄筆數與大小。大小只算紀錄本身，不含索引與其他資料，所以加總會比本機儲存用量小。刪除聯盟會一併刪除它底下所有帳號的紀錄。',
   'marketAnalytics.settings.storedEmpty': '帳本裡還沒有售出紀錄。',
   'marketAnalytics.settings.storedCount': '{count} 筆',
   'marketAnalytics.settings.deleteLeague': '刪除 {league} 所有帳號的紀錄',

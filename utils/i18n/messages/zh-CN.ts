@@ -2419,7 +2419,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.settings.backupInvalid': '不是市集统计备份文件',
   'marketAnalytics.settings.groupStored': '已存数据',
   'marketAnalytics.settings.storedHint':
-    '这台电脑存的售出记录笔数。删除联盟会一并删除它底下所有账号的记录。',
+    '这台电脑存的售出记录笔数与大小。大小只算记录本身，不含索引与其他数据，所以加总会比本机存储用量小。删除联盟会一并删除它底下所有账号的记录。',
   'marketAnalytics.settings.storedEmpty': '账本里还没有售出记录。',
   'marketAnalytics.settings.storedCount': '{count} 笔',
   'marketAnalytics.settings.deleteLeague': '删除 {league} 所有账号的记录',

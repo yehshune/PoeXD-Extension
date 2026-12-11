@@ -2566,7 +2566,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.settings.backupInvalid': 'Not a Market Analytics backup file',
   'marketAnalytics.settings.groupStored': 'Stored data',
   'marketAnalytics.settings.storedHint':
-    'Sale records stored on this computer. Deleting a league also deletes the records of every account in it.',
+    'Sale records stored on this computer and their size. Sizes count the records only, not indexes or other data, so they add up to less than the local storage used. Deleting a league also deletes the records of every account in it.',
   'marketAnalytics.settings.storedEmpty': 'No sale records stored yet.',
   'marketAnalytics.settings.storedCount': '{count} sales',
   'marketAnalytics.settings.deleteLeague': 'Delete records of every account in {league}',

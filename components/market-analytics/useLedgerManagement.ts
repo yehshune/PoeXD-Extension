@@ -17,7 +17,7 @@ import type {
 import type { SalesAnalyticsHost } from './sales-workspace/host';
 import type { SalesAnalyticsWorkspace } from './sales-workspace/workspace';
 import { describeSyncOutcome } from './format';
-import { groupStoredLedger } from './ledger-storage';
+import { groupStoredLedger, type PartitionSizes } from './ledger-storage';
 
 const CHANGE_DEBOUNCE_MS = 400;
 
@@ -67,8 +67,37 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
       .map((entry) => entry.account);
   });
 
+  /**
+   * 各分區紀錄大小要讀過全部紀錄才量得到，所以只在資料抽屜開著時量：
+   * 抽屜呼叫 trackSizes 開始量，之後每次重新整理一起更新，關掉後停止。
+   */
+  const partitionSizes = shallowRef<PartitionSizes>(null);
+  let sizeTrackers = 0;
+  let sizeSeq = 0;
+  const refreshSizes = async () => {
+    const seq = ++sizeSeq;
+    const next = await orFallback(callMarketAnalytics('partitionSizes'), null, '各分區大小');
+    if (seq === sizeSeq && next) partitionSizes.value = next;
+  };
+  const trackSizes = () => {
+    sizeTrackers += 1;
+    void refreshSizes();
+    let tracking = true;
+    return () => {
+      if (tracking) sizeTrackers -= 1;
+      tracking = false;
+      // 抽屜關掉後不留舊的大小，下次打開時不會在新的筆數旁顯示過時的 MB
+      if (sizeTrackers === 0) {
+        sizeSeq += 1;
+        partitionSizes.value = null;
+      }
+    };
+  };
+
   /** 資料抽屜列出的已存資料：所有版本、聯盟、帳號，與目前檢視的分區無關 */
-  const stored = computed(() => groupStoredLedger(workspace.partitions.value));
+  const stored = computed(() =>
+    groupStoredLedger(workspace.partitions.value, partitionSizes.value),
+  );
 
   // 看「全部帳號」時同步狀態與額度是分頁上登入的帳號；不能同步時沒有狀態
   let statusSeq = 0;
@@ -94,7 +123,11 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
 
   const refreshAll = async () => {
     await workspace.refreshPartitions();
-    await Promise.all([refreshStatus(), refreshMeta()]);
+    await Promise.all([
+      refreshStatus(),
+      refreshMeta(),
+      ...(sizeTrackers > 0 ? [refreshSizes()] : []),
+    ]);
   };
 
   watch(
@@ -133,6 +166,7 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
     usageBytes,
     hasHistoricalPermission,
     isSyncing,
+    trackSizes,
     unidentified,
     mergeTargets,
     stored,
