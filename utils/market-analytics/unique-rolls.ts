@@ -4,7 +4,8 @@
  *
  * PoB 的詞綴是英文原文，例如 `+(80-100) to maximum Life`；把每個範圍都換成最小值、最大值各組一次，
  * 交給英文 stat 比對器得到市集代碼與兩端數值，再和售出物品同一個代碼的數值比較。
- * 同一條代碼有多個版本的範圍時，取包含這個數值的那一個（優先目前版本）；都不包含時不猜。
+ * 只用目前版本的範圍（變體名稱不是 `Pre x.y` 的都算目前，例如 Impresence 的五種元素）；
+ * 舊版數值或範圍外的數值不猜。
  */
 
 export interface UniqueModLine {
@@ -68,24 +69,43 @@ export interface UniqueRollRange {
   readonly low: number;
   /** 範圍全部取最大值時的數值 */
   readonly high: number;
-  /** 目前版本有這條詞綴（沒有變體／改版標記，或包含最後一個） */
+  /** 目前版本有這條詞綴（沒有變體標記或含非舊版的變體，沒有改版標記或含最後一個改版） */
   readonly current: boolean;
 }
 
 const statKeyOf = (statId: string) => statId.slice(statId.indexOf('.') + 1);
 
-/** 把模板的每個 `#` 依序換成數值 */
+const OPPOSITE: Readonly<Record<string, string>> = {
+  increased: 'reduced',
+  reduced: 'increased',
+  more: 'less',
+  less: 'more',
+};
+const OPPOSITE_WORD = /\b(increased|reduced|more|less)\b/;
+
+/**
+ * 把模板的每個 `#` 依序換成數值。範圍跨過 0 的單數值詞綴（`(-10-10)% reduced Charges per use`）
+ * 在負的那端改成相反寫法（`10% increased`），否則比對器會把兩端都讀成同一個負數
+ */
 function fillTemplate(template: string, values: readonly number[]): string | undefined {
+  const flip = values.length === 1 && values[0]! < 0 && OPPOSITE_WORD.test(template);
   let index = 0;
-  const text = template.replace(/#/g, () => String(values[index++]));
-  return index === values.length ? text : undefined;
+  const text = template.replace(/#/g, () => {
+    const value = values[index++]!;
+    return String(flip ? Math.abs(value) : value);
+  });
+  if (index !== values.length) return undefined;
+  return flip ? text.replace(OPPOSITE_WORD, (word) => OPPOSITE[word]!) : text;
 }
 
+/** PoB 的變體有兩種：舊版（`Pre 3.16.0`）與同時存在的選項（Impresence 的元素）；只有舊版不算目前 */
+const isLegacyVariant = (name: string | undefined) => !name || /^pre\s/i.test(name.trim());
+
 function isCurrent(line: UniqueModLine, entry: UniqueEntry): boolean {
-  const lastVariant = entry.variants?.length ?? 0;
   const lastVersion = entry.versions?.length ?? 0;
   return (
-    (!line.variants || line.variants.includes(lastVariant)) &&
+    (!line.variants ||
+      line.variants.some((variant) => !isLegacyVariant(entry.variants?.[variant - 1]))) &&
     (!line.versions || line.versions.includes(lastVersion))
   );
 }
@@ -135,7 +155,7 @@ const EPSILON = 1e-6;
 
 /**
  * 數值落在範圍的百分比（0 = 最小值、100 = 最大值，四捨五入成整數）。
- * 範圍外（舊版數值、腐化或其他來源）回傳 undefined。
+ * 只比對目前版本的範圍；範圍外（舊版數值、腐化或其他來源）回傳 undefined。
  */
 export function rollPercent(
   ranges: readonly UniqueRollRange[],
@@ -145,14 +165,14 @@ export function rollPercent(
 ): number | undefined {
   const key = statKeyOf(statId);
   const candidates = ranges
-    .filter((range) => range.statKey === key && range.group === group)
+    .filter((range) => range.current && range.statKey === key && range.group === group)
     .map((range) => ({
       range,
       ratio: (value - range.low) / (range.high - range.low),
     }))
     .filter(({ ratio }) => ratio >= -EPSILON && ratio <= 1 + EPSILON);
-  if (candidates.length === 0) return undefined;
-  const best = candidates.find(({ range }) => range.current) ?? candidates[0];
+  const best = candidates[0];
+  if (!best) return undefined;
   return Math.round(Math.min(1, Math.max(0, best.ratio)) * 100);
 }
 

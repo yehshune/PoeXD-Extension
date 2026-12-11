@@ -106,11 +106,42 @@ describe('傳奇詞綴擲值的範圍與百分比', () => {
     ]);
   });
 
-  it('數值落在哪個範圍就用哪個範圍，舊版數值也算得出；範圍外不猜', () => {
+  it('只用目前版本的範圍：舊版數值與範圍外都不猜', () => {
     expect(rollPercent(ranges, 'explicit', 'explicit.#% increased Damage', 35)).toBe(50);
-    expect(rollPercent(ranges, 'explicit', 'explicit.#% increased Damage', 20)).toBe(100);
+    expect(rollPercent(ranges, 'explicit', 'explicit.#% increased Damage', 20)).toBeUndefined();
     expect(rollPercent(ranges, 'explicit', 'explicit.#% increased Damage', 25)).toBeUndefined();
     expect(rollPercent(ranges, 'implicit', 'explicit.#% increased Damage', 35)).toBeUndefined();
+  });
+
+  it('同時存在的選項變體（不是 Pre x.y）都算目前版本', () => {
+    const options: UniqueEntry = {
+      name: 'Options',
+      base: 'Onyx Amulet',
+      variants: ['Physical', 'Fire'],
+      implicits: [],
+      explicits: [
+        line('(10-20)% increased Damage', [[10, 20]], [1]),
+        line('(30-40)% increased Damage', [[30, 40]], [2]),
+      ],
+    };
+    const optionRanges = rollRangesOf([options], fakeMatch);
+    expect(optionRanges.map((range) => range.current)).toEqual([true, true]);
+    expect(rollPercent(optionRanges, 'explicit', 'explicit.#% increased Damage', 15)).toBe(50);
+  });
+
+  it('範圍跨過 0 的詞綴：負的那端改成相反寫法再比對', () => {
+    const crossing: UniqueEntry = {
+      name: 'Crossing',
+      base: 'Silver Flask',
+      implicits: [],
+      explicits: [line('(-10-10)% reduced Charges per use', [[-10, 10]])],
+    };
+    const crossingRanges = rollRangesOf([crossing], fakeMatch);
+    expect(crossingRanges.map((range) => [range.low, range.high])).toEqual([[10, -10]]);
+    // 5% increased = 數值 5，落在 10（最小值端）到 -10（最大值端）的 25%
+    expect(
+      rollPercent(crossingRanges, 'explicit', 'explicit.#% increased Charges per use', 5),
+    ).toBe(25);
   });
 
   it('負向詞綴與兩個數值的詞綴依寫法的最小值到最大值計算', () => {
@@ -217,6 +248,29 @@ describe('傳奇詞綴擲值（真實 uniques.json 與遊戲資料）', () => {
       rollOf,
     );
     expect(mods.map((mod) => mod.roll)).toEqual([100, 0]);
+  });
+
+  it('台服：中文名稱同時是命運卡與傳奇時，挑 PoB 有的那個（王者之刃＝Kingmaker）', async () => {
+    const { parse, rollOf } = await realResolvers();
+    // Kingmaker 目前版本：(300-360)% increased Physical Damage、(7-12)% increased Attack Speed
+    const mods = extractSaleMods(
+      sale(
+        {
+          name: '王者之刃',
+          typeLine: '暴君之斧',
+          rarity: 'Unique',
+          frameType: 3,
+          explicitMods: ['增加 330% 物理傷害', '增加 12% 攻擊速度'],
+        },
+        1,
+        'garena-tw',
+      ),
+      parse,
+      undefined,
+      undefined,
+      rollOf,
+    );
+    expect(mods.map((mod) => mod.roll)).toEqual([50, 100]);
   });
 
   it('非傳奇物品不算擲值', async () => {

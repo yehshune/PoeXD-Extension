@@ -166,22 +166,27 @@ const itemNamesOf = (json: unknown): readonly unknown[] | undefined => {
   return Array.isArray(items) ? items : undefined;
 };
 
-/** 中文名稱 → 英文名稱：`items.json` 各語系依索引對齊；同一個中文名稱對到多個英文時取第一個 */
+/**
+ * 中文名稱 → 英文名稱：`items.json` 各語系依索引對齊。同一個中文名稱可能是命運卡、寶石與傳奇
+ * （王者之刃＝The King's Blade 與 Kingmaker），所以保留全部候選，查傳奇時再挑出 PoB 有的那個
+ */
 async function loadEnglishNames(
   loadJson: LoadJson,
   version: PoeVersion,
   locale: string,
-): Promise<ReadonlyMap<string, string>> {
+): Promise<ReadonlyMap<string, readonly string[]>> {
   const [en, loc] = await Promise.all([
     loadJson(getLocaleItemsAssetPath(version, 'en')).then(itemNamesOf),
     loadJson(getLocaleItemsAssetPath(version, locale)).then(itemNamesOf),
   ]);
   if (!en || !loc || en.length !== loc.length) throw new Error('items.json 索引無法對齊');
-  const names = new Map<string, string>();
+  const names = new Map<string, string[]>();
   en.forEach((english, index) => {
     const localized = loc[index];
-    if (typeof english === 'string' && typeof localized === 'string' && !names.has(localized))
-      names.set(localized, english);
+    if (typeof english !== 'string' || typeof localized !== 'string') return;
+    const candidates = names.get(localized);
+    if (!candidates) names.set(localized, [english]);
+    else if (!candidates.includes(english)) candidates.push(english);
   });
   return names;
 }
@@ -190,7 +195,7 @@ interface UniqueRollData {
   readonly byName: ReadonlyMap<string, readonly UniqueEntry[]>;
   readonly matcher: StatMatcher;
   /** 台服、騰訊服的物品名稱是中文，要先換回英文才能查 PoB 資料；國際服省略 */
-  readonly englishNames?: ReadonlyMap<string, string>;
+  readonly englishNames?: ReadonlyMap<string, readonly string[]>;
 }
 
 /**
@@ -227,6 +232,8 @@ export function createModRollResolver(loadJson: LoadJson = loadExtensionJson) {
         },
         (error: unknown) => {
           console.warn('[MarketAnalytics] 無法載入傳奇詞綴範圍，不顯示擲值:', error);
+          // 下次讀取紀錄時重試，避免一次讀檔失敗讓整個頁面都沒有擲值
+          pending.delete(key);
           return undefined;
         },
       );
@@ -242,11 +249,12 @@ export function createModRollResolver(loadJson: LoadJson = loadExtensionJson) {
     const item = record.item as Record<string, unknown>;
     const shown = typeof item.name === 'string' ? unwrapItemMarkup(item.name).trim() : '';
     if (!shown) return undefined;
-    const english = data.englishNames ? data.englishNames.get(shown) : shown;
+    const english = (data.englishNames ? (data.englishNames.get(shown) ?? []) : [shown])
+      .map((name) => name.toLowerCase())
+      .find((name) => data.byName.has(name));
     if (!english) return undefined;
-    const entries = data.byName.get(english.toLowerCase());
-    if (!entries) return undefined;
-    const cacheKey = `${key}|${english.toLowerCase()}|${String(context.preferLocal)}`;
+    const entries = data.byName.get(english)!;
+    const cacheKey = `${key}|${english}|${String(context.preferLocal)}`;
     let ranges = rangeCache.get(cacheKey);
     if (!ranges) {
       ranges = rollRangesOf(entries, (text, group: UniqueModGroup) => {
