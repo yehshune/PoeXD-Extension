@@ -21,7 +21,7 @@ import SaleItemThumb from './SaleItemThumb.vue';
 import InfoHint from './InfoHint.vue';
 import { useSaleItemCard } from './useSaleItemCard';
 import { SALE_RARITY_COLOR, saleItemIcon, saleItemRarity } from './sale-item-view';
-import { formatDateTime } from './format';
+import { accountLabel, formatDateTime } from './format';
 
 export interface SalesTableRow extends ValuedSale {
   readonly name: string;
@@ -37,6 +37,8 @@ const props = defineProps<{
   localizer: SaleTextLocalizer;
   /** 顯示換算欄 */
   showValue: boolean;
+  /** 「全部帳號」時在物品名稱下標出是哪個帳號賣的 */
+  showAccount?: boolean;
 }>();
 const emit = defineEmits<{
   'update:query': [query: string];
@@ -205,12 +207,20 @@ const onCurrency = (value: unknown) => {
       }}</span>
       <span class="flex min-w-0 items-center gap-[var(--pxd-space-sm)]">
         <SaleItemThumb :src="saleItemIcon(row.record.item)" data-ma-sale-icon />
-        <span
-          data-ma-sale-name
-          class="min-w-0 truncate font-medium"
-          :style="{ color: rarityColor(row.record) }"
-          >{{ row.name }}</span
-        >
+        <span class="flex min-w-0 flex-col">
+          <span
+            data-ma-sale-name
+            class="min-w-0 truncate font-medium"
+            :style="{ color: rarityColor(row.record) }"
+            >{{ row.name }}</span
+          >
+          <span
+            v-if="showAccount"
+            data-ma-sale-account
+            class="min-w-0 truncate text-[length:var(--pxd-font-micro)] text-muted-foreground"
+            >{{ accountLabel(row.record.account) }}</span
+          >
+        </span>
       </span>
       <span class="flex justify-end">
         <CurrencyAmount

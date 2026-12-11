@@ -5,7 +5,9 @@ import { INTERNATIONAL_HISTORY_ORIGINS } from '@/utils/market-analytics/backgrou
 import { callMarketAnalytics } from '@/utils/market-analytics/client';
 import {
   isSameLeagueKey,
+  partitionKeyString,
   UNIDENTIFIED_ACCOUNT,
+  type LeagueKey,
   type SalePartition,
 } from '@/utils/market-analytics/sale-record';
 import type {
@@ -15,6 +17,7 @@ import type {
 import type { SalesAnalyticsHost } from './sales-workspace/host';
 import type { SalesAnalyticsWorkspace } from './sales-workspace/workspace';
 import { describeSyncOutcome } from './format';
+import { groupStoredLedger } from './ledger-storage';
 
 const CHANGE_DEBOUNCE_MS = 400;
 
@@ -28,14 +31,15 @@ function orFallback<T, F>(promise: Promise<T>, fallback: F, what: string): Promi
 
 export type LedgerWorkspacePort = Pick<
   SalesAnalyticsWorkspace,
-  'partition' | 'partitions' | 'reload' | 'refreshPartitions' | 'selectPartition'
+  'partition' | 'partitions' | 'syncPartition' | 'reload' | 'refreshPartitions' | 'selectPartition'
 >;
 
 export type LedgerHostPort = Pick<SalesAnalyticsHost, 'toast' | 'now' | 'downloadText'>;
 
 /**
  * 市集統計頁的帳本管理：同步狀態與立即同步、自動同步設定、未辨識帳號合併、
- * 刪除聯盟、備份還原、國際服歷史匯率授權。Background 廣播變動時重新整理 Workspace。
+ * 已存資料（各聯盟各帳號的筆數）與逐聯盟、逐帳號刪除、備份還原、國際服歷史匯率授權。
+ * Background 廣播變動時重新整理 Workspace。
  */
 export function useLedgerManagement(workspace: LedgerWorkspacePort, host: LedgerHostPort) {
   const status = shallowRef<SaleLedgerStatus | null>(null);
@@ -63,11 +67,18 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
       .map((entry) => entry.account);
   });
 
+  /** 資料抽屜列出的已存資料：所有版本、聯盟、帳號，與目前檢視的分區無關 */
+  const stored = computed(() => groupStoredLedger(workspace.partitions.value));
+
+  // 看「全部帳號」時同步狀態與額度是分頁上登入的帳號；不能同步時沒有狀態
+  let statusSeq = 0;
   const refreshStatus = async () => {
-    const current = workspace.partition.value;
-    status.value = current
+    const seq = ++statusSeq;
+    const current = workspace.syncPartition.value;
+    const next = current
       ? await orFallback(callMarketAnalytics('status', current), null, '同步狀態')
       : null;
+    if (seq === statusSeq) status.value = next;
   };
 
   const refreshMeta = async () => {
@@ -86,7 +97,11 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
     await Promise.all([refreshStatus(), refreshMeta()]);
   };
 
-  watch(workspace.partition, () => void refreshStatus());
+  watch(
+    () =>
+      workspace.syncPartition.value ? partitionKeyString(workspace.syncPartition.value) : null,
+    () => void refreshStatus(),
+  );
 
   let debounce: ReturnType<typeof setTimeout> | undefined;
   const stopChanges = extensionMessaging.onMessage('marketAnalytics:change', () => {
@@ -120,6 +135,7 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
     isSyncing,
     unidentified,
     mergeTargets,
+    stored,
     refreshAll,
 
     async syncNow() {
@@ -172,13 +188,26 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
       }
     },
 
-    async deleteLeague(partition: SalePartition) {
+    /** 刪除整個聯盟（所有帳號） */
+    async deleteLeague(league: LeagueKey) {
       const deleted = await run(() =>
         callMarketAnalytics('deleteLeague', {
-          gameVersion: partition.gameVersion,
-          realm: partition.realm,
-          league: partition.league,
+          gameVersion: league.gameVersion,
+          realm: league.realm,
+          league: league.league,
         }),
+      );
+      if (deleted !== undefined) {
+        host.toast(t('marketAnalytics.settings.deleted', { count: deleted }), 'success');
+        await refreshAll();
+      }
+    },
+
+    /** 只刪除一個帳號在這個聯盟的紀錄 */
+    async deletePartition(partition: SalePartition) {
+      const { gameVersion, realm, league, account } = partition;
+      const deleted = await run(() =>
+        callMarketAnalytics('deletePartition', { gameVersion, realm, league, account }),
       );
       if (deleted !== undefined) {
         host.toast(t('marketAnalytics.settings.deleted', { count: deleted }), 'success');

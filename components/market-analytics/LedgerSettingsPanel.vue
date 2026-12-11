@@ -3,15 +3,17 @@ import { useTemplateRef } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { getTradeRealm } from '@/utils/trade-realms';
 import { t } from '@/utils/i18n';
-import type { SalePartition } from '@/utils/market-analytics/sale-record';
 import { SALE_POLLING_INTERVALS } from '@/utils/market-analytics/sale-ledger-coordinator';
 import type { LedgerManagement } from './useLedgerManagement';
 import { formatBytes } from './format';
+import LedgerStoredList from './LedgerStoredList.vue';
 
-/** 同步與資料（放在設定抽屜裡）：同步一組、資料一組、刪除一組，每項是標題＋控制項＋說明的直向排列 */
-const props = defineProps<{ ledger: LedgerManagement; partition: SalePartition | null }>();
+/**
+ * 同步與資料（放在設定抽屜裡）：同步一組、資料（備份）一組、已存資料一組（各聯盟各帳號的筆數與刪除），
+ * 每項是標題＋控制項＋說明的直向排列
+ */
+const props = defineProps<{ ledger: LedgerManagement }>();
 
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput');
 
@@ -30,20 +32,6 @@ const onFile = async (event: Event) => {
   const file = input.files?.[0];
   input.value = '';
   if (file) await props.ledger.importBackup(file);
-};
-const confirmDelete = () => {
-  const partition = props.partition;
-  if (!partition) return;
-  const message = t('marketAnalytics.settings.deleteLeagueConfirm', {
-    league: partition.league,
-    realm: t(getTradeRealm(partition.realm).labelKey),
-    version: t(
-      partition.gameVersion === 'poe2'
-        ? 'marketAnalytics.version.poe2'
-        : 'marketAnalytics.version.poe1',
-    ),
-  });
-  if (window.confirm(message)) void props.ledger.deleteLeague(partition);
 };
 const confirmClear = () => {
   if (window.confirm(t('marketAnalytics.settings.clearLedgerConfirm'))) {
@@ -144,15 +132,17 @@ const HINT = 'm-0 text-[length:var(--pxd-font-caption)] text-muted-foreground';
       </div>
     </section>
 
-    <section :class="SECTION">
-      <h3 :class="SECTION_TITLE">{{ t('marketAnalytics.settings.groupDelete') }}</h3>
-      <div v-if="partition" class="flex items-center justify-between gap-[var(--pxd-space-md)]">
-        <span class="min-w-0 truncate">{{ partition.league }}</span>
-        <Button variant="destructive" size="sm" data-ma-delete-league @click="confirmDelete">
-          {{ t('marketAnalytics.settings.deleteLeague') }}
-        </Button>
-      </div>
-      <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
+    <section :class="SECTION" data-ma-stored>
+      <h3 :class="SECTION_TITLE">{{ t('marketAnalytics.settings.groupStored') }}</h3>
+      <p :class="HINT">{{ t('marketAnalytics.settings.storedHint') }}</p>
+      <LedgerStoredList
+        :stored="ledger.stored.value"
+        @delete-league="ledger.deleteLeague"
+        @delete-partition="ledger.deletePartition"
+      />
+      <div
+        class="flex items-center justify-between gap-[var(--pxd-space-md)] border-t border-border pt-[var(--pxd-space-lg)]"
+      >
         <span>{{ t('marketAnalytics.settings.clearLedgerLabel') }}</span>
         <Button variant="destructive" size="sm" data-ma-clear-ledger @click="confirmClear">
           {{ t('marketAnalytics.settings.clearLedger') }}

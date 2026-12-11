@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { t } from '@/utils/i18n';
-import type { SalePartition } from '@/utils/market-analytics/sale-record';
 import LedgerSettingsPanel from './LedgerSettingsPanel.vue';
 import type { LedgerManagement } from './useLedgerManagement';
 
 /** 同步與資料的設定抽屜：從右側滑出、背景變暗，與分析內容明確分開 */
-defineProps<{ ledger: LedgerManagement; partition: SalePartition | null }>();
+defineProps<{ ledger: LedgerManagement }>();
 const open = defineModel<boolean>('open', { required: true });
 </script>
 
@@ -28,7 +27,7 @@ const open = defineModel<boolean>('open', { required: true });
           {{ t('marketAnalytics.privacyNote') }}
         </DialogDescription>
       </header>
-      <LedgerSettingsPanel :ledger="ledger" :partition="partition" />
+      <LedgerSettingsPanel :ledger="ledger" />
     </DialogContent>
   </Dialog>
 </template>

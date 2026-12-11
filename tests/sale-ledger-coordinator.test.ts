@@ -113,6 +113,32 @@ describe('SaleLedgerCoordinator ingestion', () => {
     expect(remaining.map((summary) => summary.league)).toEqual(['Standard']);
   });
 
+  it('deletes one account of a league and keeps the other accounts and leagues', async () => {
+    const { coordinator, store } = setupLedger();
+    await coordinator.ingest({ ...partition, entries: [saleEntry('a'), saleEntry('b')] });
+    await coordinator.ingest({ ...partition, account: 'Alt#2', entries: [saleEntry('c')] });
+    await coordinator.ingest({ ...partition, league: 'Standard', entries: [saleEntry('d')] });
+    await store.putSyncState(partition, { lastSyncAt: 1 });
+    const changes: unknown[] = [];
+    coordinator.subscribe((change) => changes.push(change));
+
+    expect(await coordinator.deletePartition(partition)).toBe(2);
+
+    const remaining = await coordinator.listPartitions();
+    expect(remaining.map((summary) => `${summary.league}|${summary.account}`).sort()).toEqual([
+      'Keepers|Alt#2',
+      'Standard|Exile#1234',
+    ]);
+    expect(await store.getSyncState(partition)).toBeUndefined();
+    expect(changes).toEqual([
+      {
+        type: 'deleted',
+        league: { gameVersion: 'poe1', realm: 'international', league: 'Keepers' },
+        account: 'Exile#1234',
+      },
+    ]);
+  });
+
   it('clears the whole ledger across leagues, realms and game versions', async () => {
     const { coordinator } = setupLedger();
     await coordinator.ingest({ ...partition, entries: [saleEntry('a')] });

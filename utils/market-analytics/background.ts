@@ -256,6 +256,8 @@ export async function executeMarketAnalyticsCommand(
       return coordinator.mergeUnidentified(command.request.league, command.request.account);
     case 'deleteLeague':
       return coordinator.deleteLeague(command.request);
+    case 'deletePartition':
+      return coordinator.deletePartition(command.request);
     case 'clearLedger':
       return coordinator.clearLedger();
     case 'getSettings':

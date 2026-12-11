@@ -2,6 +2,7 @@ import { computed, shallowReadonly, shallowRef } from 'vue';
 import type { SalePartitionSummary } from '@/utils/market-analytics/ledger-store';
 import type { SaleSyncSource } from '@/utils/market-analytics/sale-ledger-coordinator';
 import {
+  isSameLeagueKey,
   partitionKeyString,
   UNIDENTIFIED_ACCOUNT,
   type SalePartition,
@@ -13,15 +14,19 @@ import {
 } from '@/utils/market-analytics/sale-text-localizer';
 import type { SalesAnalyticsHost } from './host';
 import {
+  combineAccountRecords,
   findOpenAccount,
+  isAllAccounts,
   isPartitionSyncable,
   isSelectable,
   ledgerSourceKey,
-  listAccounts,
+  listAccountOptions,
+  listLedgerAccounts,
   listLeagueOptions,
   listSourceOptions,
   pickDefaultSelection,
   resolvePartition,
+  resolveSyncPartition,
   type LedgerSource,
 } from './ledger-picker';
 import { extractSaleMods, type SaleMod } from './mod-comparison';
@@ -258,10 +263,15 @@ export function createSalesAnalyticsWorkspace(
       })),
   );
 
+  const showsAllAccounts = computed(() =>
+    partition.value ? isAllAccounts(partition.value) : false,
+  );
+
   const matchesQuery = (sale: ValuedSale, needle: string) => {
     if (!needle) return true;
     const { item } = sale.record;
     const haystack = [
+      ...(showsAllAccounts.value ? [sale.record.account] : []),
       itemDisplayName(item),
       displayName(item),
       comparisonTargetOf(item).baseType,
@@ -311,6 +321,26 @@ export function createSalesAnalyticsWorkspace(
   let loadSeq = 0;
   let sourcesSeq = 0;
 
+  /** 「全部帳號」依序讀這個聯盟每個帳號的紀錄再合併；其餘只讀一個分區 */
+  const listPartitionRecords = async (current: SalePartition) => {
+    if (!isAllAccounts(current)) return host.listRecords(current);
+    const accounts = listLedgerAccounts(current, partitions.value);
+    const lists = await Promise.all(
+      accounts.map((account) => host.listRecords({ ...current, account })),
+    );
+    return combineAccountRecords(lists);
+  };
+
+  /** 這個分區（或「全部帳號」的整個聯盟）最近一筆成交；帳本沒有時為 undefined */
+  const lastSoldAtOf = (next: SalePartition) => {
+    const matches = partitions.value.filter((entry) =>
+      isAllAccounts(next)
+        ? isSameLeagueKey(entry, next)
+        : partitionKeyString(entry) === partitionKeyString(next),
+    );
+    return matches.length > 0 ? Math.max(...matches.map((entry) => entry.lastSoldAt)) : undefined;
+  };
+
   const loadRecords = async () => {
     const seq = ++loadSeq;
     const current = partition.value;
@@ -322,7 +352,7 @@ export function createSalesAnalyticsWorkspace(
     isLoading.value = true;
     try {
       const [loaded, text] = await Promise.all([
-        host.listRecords(current),
+        listPartitionRecords(current),
         host.loadTextLocalizer(current).catch((error: unknown) => {
           console.warn('[MarketAnalytics] 無法載入物品譯文，改顯示原文:', error);
           return UNTRANSLATED_SALE_TEXT;
@@ -345,11 +375,9 @@ export function createSalesAnalyticsWorkspace(
       };
     resetSelections();
     // 預設範圍內沒有任何成交時改看全部，避免一打開就是空的（例如已結束的聯盟）
-    const summary = next
-      ? partitions.value.find((entry) => partitionKeyString(entry) === partitionKeyString(next))
-      : undefined;
+    const lastSoldAt = next ? lastSoldAtOf(next) : undefined;
     const from = range.value.from;
-    if (!rangeChosen && summary && from !== undefined && summary.lastSoldAt < from) {
+    if (!rangeChosen && lastSoldAt !== undefined && from !== undefined && lastSoldAt < from) {
       applyPreset('all');
     }
     await loadRecords();
@@ -420,11 +448,15 @@ export function createSalesAnalyticsWorkspace(
       : [],
   );
   const accountOptions = computed(() =>
-    partition.value ? listAccounts(partition.value, partitions.value, sources.value) : [],
+    partition.value ? listAccountOptions(partition.value, partitions.value, sources.value) : [],
+  );
+  /** 同步狀態與「立即同步」看的分區（看「全部帳號」時是分頁上登入的帳號） */
+  const syncPartition = computed(() =>
+    partition.value ? resolveSyncPartition(partition.value, sources.value) : null,
   );
   /** 目前的分區在官方清單裡、有開著的分頁且帳號符合；其餘只能檢視 */
   const canSync = computed(() =>
-    partition.value ? isPartitionSyncable(partition.value, sources.value) : false,
+    syncPartition.value ? isPartitionSyncable(syncPartition.value, sources.value) : false,
   );
 
   return {
@@ -435,6 +467,8 @@ export function createSalesAnalyticsWorkspace(
     sourceOptions,
     leagueOptions,
     accountOptions,
+    showsAllAccounts,
+    syncPartition,
     canSync,
     records: shallowReadonly(records),
     isLoading: shallowReadonly(isLoading),

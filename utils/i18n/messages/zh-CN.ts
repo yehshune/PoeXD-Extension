@@ -2371,6 +2371,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.league.empty':
     '找不到可用的联盟，请确认官方市集标签页可正常访问联盟列表后重试。',
   'marketAnalytics.account.label': '账号',
+  'marketAnalytics.account.all': '全部账号',
   'marketAnalytics.partition.noRecords': '这个联盟还没有售出记录。按“立即同步”从官方交易记录获取。',
   'marketAnalytics.sync.viewOnly':
     '这个联盟没有打开的官方市集标签页，或已不在官方联盟列表中，只能查看。',
@@ -2379,6 +2380,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.unidentified.merged': '已合并 {count} 笔',
   'marketAnalytics.unidentified.noTarget': '抓取到登录账号后，就能把这些记录合并到该账号。',
   'marketAnalytics.sync.now': '立即同步',
+  'marketAnalytics.sync.accountTarget': '同步标签页上登录的账号：{account}',
   'marketAnalytics.sync.syncing': '同步中…',
   'marketAnalytics.sync.lastSync': '上次同步 {time}',
   'marketAnalytics.sync.never': '尚未同步',
@@ -2403,7 +2405,6 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.settings.title': '同步与数据',
   'marketAnalytics.settings.groupSync': '同步',
   'marketAnalytics.settings.groupData': '数据',
-  'marketAnalytics.settings.groupDelete': '删除',
   'marketAnalytics.settings.autoSync': '自动同步',
   'marketAnalytics.settings.autoSyncHint':
     '有已登录的官方市集标签页时，定期抓取该标签页联盟的交易记录；3 小时配额剩 5 次以下、每分钟或每 10 分钟上限快满，或遭限速时自动暂停。',
@@ -2416,9 +2417,17 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.settings.backupImport': '导入备份',
   'marketAnalytics.settings.backupImported': '已导入 {inserted} 笔（略过 {skipped} 笔重复或无效）',
   'marketAnalytics.settings.backupInvalid': '不是市集统计备份文件',
-  'marketAnalytics.settings.deleteLeague': '删除此联盟记录',
+  'marketAnalytics.settings.groupStored': '已存数据',
+  'marketAnalytics.settings.storedHint':
+    '这台电脑存的售出记录笔数。删除联盟会一并删除它底下所有账号的记录。',
+  'marketAnalytics.settings.storedEmpty': '账本里还没有售出记录。',
+  'marketAnalytics.settings.storedCount': '{count} 笔',
+  'marketAnalytics.settings.deleteLeague': '删除 {league} 所有账号的记录',
   'marketAnalytics.settings.deleteLeagueConfirm':
-    '删除 {league}（{realm} · {version}）的所有售出记录？此操作无法撤销。',
+    '删除 {league}（{source}）所有账号的 {count} 笔售出记录？此操作无法撤销。',
+  'marketAnalytics.settings.deleteAccount': '删除 {account} 的记录',
+  'marketAnalytics.settings.deleteAccountConfirm':
+    '删除 {account} 在 {league}（{source}）的 {count} 笔售出记录？此操作无法撤销。',
   'marketAnalytics.settings.deleted': '已删除 {count} 笔',
   'marketAnalytics.settings.clearLedger': '清空全部账本',
   'marketAnalytics.settings.clearLedgerLabel': '全部数据',

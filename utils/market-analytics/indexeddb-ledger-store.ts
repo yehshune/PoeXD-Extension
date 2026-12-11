@@ -240,6 +240,18 @@ export function createIndexedDbSaleLedgerStore(
       return recordKeys.length;
     },
 
+    async deletePartition(partition) {
+      const tx = (await db()).transaction([RECORDS, SYNC], 'readwrite');
+      const partitionKey = partitionKeyString(partition);
+      const recordKeys = await promisify(
+        tx.objectStore(RECORDS).index('partitionKey').getAllKeys(partitionKey),
+      );
+      for (const primaryKey of recordKeys) tx.objectStore(RECORDS).delete(primaryKey);
+      tx.objectStore(SYNC).delete(partitionKey);
+      await done(tx);
+      return recordKeys.length;
+    },
+
     async getSyncState(partition) {
       const tx = (await db()).transaction(SYNC, 'readonly');
       const value = (await promisify(tx.objectStore(SYNC).get(partitionKeyString(partition)))) as

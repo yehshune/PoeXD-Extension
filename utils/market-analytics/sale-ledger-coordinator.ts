@@ -163,7 +163,7 @@ export interface SaleLedgerStatus {
 export type SaleLedgerChange =
   | { readonly type: 'records'; readonly partition: SalePartition; readonly inserted: number }
   | { readonly type: 'valuation'; readonly league: LeagueKey }
-  | { readonly type: 'deleted'; readonly league: LeagueKey }
+  | { readonly type: 'deleted'; readonly league: LeagueKey; readonly account?: string }
   | { readonly type: 'merged'; readonly to: SalePartition }
   | { readonly type: 'settings'; readonly settings: SalePollingSettings }
   | { readonly type: 'restored' };
@@ -510,6 +510,14 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
     async deleteLeague(league: LeagueKey): Promise<number> {
       const deleted = await store.deleteLeague(league);
       emit({ type: 'deleted', league });
+      return deleted;
+    },
+
+    /** 刪除單一帳號在某聯盟的紀錄（資料抽屜逐帳號刪除） */
+    async deletePartition(partition: SalePartition): Promise<number> {
+      const deleted = await store.deletePartition(partition);
+      const { account, ...league } = partition;
+      emit({ type: 'deleted', league, account });
       return deleted;
     },
 

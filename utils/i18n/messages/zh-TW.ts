@@ -2367,6 +2367,7 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.league.viewOnly': '僅檢視',
   'marketAnalytics.league.empty': '找不到可用的聯盟，請確認官方市集分頁可正常存取聯盟清單後重試。',
   'marketAnalytics.account.label': '帳號',
+  'marketAnalytics.account.all': '全部帳號',
   'marketAnalytics.partition.noRecords':
     '這個聯盟還沒有售出紀錄。按「立即同步」從官方交易紀錄取得。',
   'marketAnalytics.sync.viewOnly':
@@ -2376,6 +2377,7 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.unidentified.merged': '已合併 {count} 筆',
   'marketAnalytics.unidentified.noTarget': '擷取到登入帳號後，就能把這些紀錄合併到該帳號。',
   'marketAnalytics.sync.now': '立即同步',
+  'marketAnalytics.sync.accountTarget': '同步分頁上登入的帳號：{account}',
   'marketAnalytics.sync.syncing': '同步中…',
   'marketAnalytics.sync.lastSync': '上次同步 {time}',
   'marketAnalytics.sync.never': '尚未同步',
@@ -2400,7 +2402,6 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.settings.title': '同步與資料',
   'marketAnalytics.settings.groupSync': '同步',
   'marketAnalytics.settings.groupData': '資料',
-  'marketAnalytics.settings.groupDelete': '刪除',
   'marketAnalytics.settings.autoSync': '自動同步',
   'marketAnalytics.settings.autoSyncHint':
     '有已登入的官方市集分頁時，定期抓取該分頁聯盟的交易紀錄；3 小時配額剩 5 次以下、每分鐘或每 10 分鐘上限快滿，或遭限速時自動暫停。',
@@ -2413,9 +2414,17 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.settings.backupImport': '匯入備份',
   'marketAnalytics.settings.backupImported': '已匯入 {inserted} 筆（略過 {skipped} 筆重複或無效）',
   'marketAnalytics.settings.backupInvalid': '不是市集統計備份檔',
-  'marketAnalytics.settings.deleteLeague': '刪除此聯盟紀錄',
+  'marketAnalytics.settings.groupStored': '已存資料',
+  'marketAnalytics.settings.storedHint':
+    '這台電腦存的售出紀錄筆數。刪除聯盟會一併刪除它底下所有帳號的紀錄。',
+  'marketAnalytics.settings.storedEmpty': '帳本裡還沒有售出紀錄。',
+  'marketAnalytics.settings.storedCount': '{count} 筆',
+  'marketAnalytics.settings.deleteLeague': '刪除 {league} 所有帳號的紀錄',
   'marketAnalytics.settings.deleteLeagueConfirm':
-    '刪除 {league}（{realm} · {version}）的所有售出紀錄？此動作無法復原。',
+    '刪除 {league}（{source}）所有帳號的 {count} 筆售出紀錄？此動作無法復原。',
+  'marketAnalytics.settings.deleteAccount': '刪除 {account} 的紀錄',
+  'marketAnalytics.settings.deleteAccountConfirm':
+    '刪除 {account} 在 {league}（{source}）的 {count} 筆售出紀錄？此動作無法復原。',
   'marketAnalytics.settings.deleted': '已刪除 {count} 筆',
   'marketAnalytics.settings.clearLedger': '清空全部帳本',
   'marketAnalytics.settings.clearLedgerLabel': '全部資料',
