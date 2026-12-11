@@ -73,7 +73,7 @@ export interface UniqueRollRange {
   readonly current: boolean;
 }
 
-const statKeyOf = (statId: string) => statId.slice(statId.indexOf('.') + 1);
+export const statKeyOf = (statId: string) => statId.slice(statId.indexOf('.') + 1);
 
 const OPPOSITE: Readonly<Record<string, string>> = {
   increased: 'reduced',
@@ -148,6 +148,28 @@ export function rollRangesOf(
     }
   }
   return ranges;
+}
+
+/**
+ * 一件傳奇在 PoB 記錄的所有固定詞綴（含固定數值與各版本）的市集代碼本體；
+ * 腐化傳奇的固定詞綴不在這裡面，就是瓦詞（腐化後多出或換掉的那條）
+ */
+export function implicitStatKeysOf(
+  entries: readonly UniqueEntry[],
+  match: EnglishStatMatch,
+): ReadonlySet<string> {
+  const keys = new Set<string>();
+  for (const entry of entries) {
+    for (const line of entry.implicits) {
+      const text = fillTemplate(
+        line.template,
+        line.ranges.map(([lo]) => lo),
+      );
+      const matched = text === undefined ? undefined : match(text, 'implicit');
+      if (matched) keys.add(statKeyOf(matched.statId));
+    }
+  }
+  return keys;
 }
 
 /** 浮點與四捨五入的容許誤差（數值在範圍外這麼一點點仍算在範圍內） */

@@ -3,6 +3,7 @@ import { downloadTextFile } from '@/utils/download-file';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { loadExtensionJson } from '@/utils/extension-json-cache';
 import { callMarketAnalytics } from '@/utils/market-analytics/client';
+import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import {
   loadSaleTextLocalizer,
   UNTRANSLATED_SALE_TEXT,
@@ -15,10 +16,13 @@ import { loadStatMatcher, type StatDomain, type StatMatcher } from '@/utils/pob-
 import { categoryOfTradeItem } from '@/utils/similar-item-search/category';
 import { createStatTierLookup, type StatTierLookup } from '@/utils/similar-item-search/tier-ladder';
 import {
+  implicitStatKeysOf,
   indexUniquesByName,
   isUniquesArtifact,
   rollPercent,
   rollRangesOf,
+  statKeyOf,
+  type EnglishStatMatch,
   type UniqueEntry,
   type UniqueModGroup,
   type UniqueRollRange,
@@ -34,7 +38,9 @@ import type { TradeRealmId } from '@/utils/trade-realms';
 import type { SalesAnalyticsHost, SalesToastTone } from './host';
 import {
   normalizeModTemplate,
+  type ModLineContext,
   type ModLineParser,
+  type ModOriginResolver,
   type ModRollResolver,
   type ModTierResolver,
 } from './mod-comparison';
@@ -207,6 +213,7 @@ export function createModRollResolver(loadJson: LoadJson = loadExtensionJson) {
   const pending = new Map<string, Promise<UniqueRollData | undefined>>();
   const ready = new Map<string, UniqueRollData>();
   const rangeCache = new Map<string, readonly UniqueRollRange[]>();
+  const implicitCache = new Map<string, ReadonlySet<string>>();
   const keyOf = (version: PoeVersion, realm: TradeRealmId) =>
     `${version}|${ITEM_TEXT_LOCALE[realm] ?? 'en'}`;
 
@@ -242,7 +249,8 @@ export function createModRollResolver(loadJson: LoadJson = loadExtensionJson) {
     return loading;
   };
 
-  const resolve: ModRollResolver = (record, domain, statId, value, context) => {
+  /** 這筆售出的傳奇在 PoB 的條目（中文伺服器先換回英文名稱）；不是已知傳奇時回傳 undefined */
+  const lookup = (record: SaleRecord) => {
     const key = keyOf(record.gameVersion, record.realm);
     const data = ready.get(key);
     if (!data) return undefined;
@@ -253,33 +261,54 @@ export function createModRollResolver(loadJson: LoadJson = loadExtensionJson) {
       .map((name) => name.toLowerCase())
       .find((name) => data.byName.has(name));
     if (!english) return undefined;
-    const entries = data.byName.get(english)!;
-    const cacheKey = `${key}|${english}|${String(context.preferLocal)}`;
+    return { data, entries: data.byName.get(english)!, cacheKey: `${key}|${english}` };
+  };
+
+  const englishMatch =
+    (data: UniqueRollData, context: ModLineContext): EnglishStatMatch =>
+    (text, group: UniqueModGroup) => {
+      // 固定詞綴的代碼不一定列在市集的 implicit 分類，對不到時改用一般詞綴的句型
+      const domains: readonly StatDomain[] =
+        group === 'implicit' ? ['implicit', 'explicit'] : ['explicit'];
+      for (const statDomain of domains) {
+        const match = data.matcher.match(text, {
+          preferLocal: context.preferLocal,
+          domain: statDomain,
+        });
+        if (match)
+          return {
+            statId: match.statId,
+            ...(match.value !== undefined ? { value: match.value } : {}),
+          };
+      }
+      return undefined;
+    };
+
+  const resolve: ModRollResolver = (record, domain, statId, value, context) => {
+    const found = lookup(record);
+    if (!found) return undefined;
+    const cacheKey = `${found.cacheKey}|${String(context.preferLocal)}`;
     let ranges = rangeCache.get(cacheKey);
     if (!ranges) {
-      ranges = rollRangesOf(entries, (text, group: UniqueModGroup) => {
-        // 固定詞綴的代碼不一定列在市集的 implicit 分類，對不到時改用一般詞綴的句型
-        const domains: readonly StatDomain[] =
-          group === 'implicit' ? ['implicit', 'explicit'] : ['explicit'];
-        for (const statDomain of domains) {
-          const match = data.matcher.match(text, {
-            preferLocal: context.preferLocal,
-            domain: statDomain,
-          });
-          if (match)
-            return {
-              statId: match.statId,
-              ...(match.value !== undefined ? { value: match.value } : {}),
-            };
-        }
-        return undefined;
-      });
+      ranges = rollRangesOf(found.entries, englishMatch(found.data, context));
       rangeCache.set(cacheKey, ranges);
     }
     return rollPercent(ranges, domain === 'implicit' ? 'implicit' : 'explicit', statId, value);
   };
 
-  return { ensure, resolve };
+  const originOf: ModOriginResolver = (record, statId, context) => {
+    const found = lookup(record);
+    if (!found) return undefined;
+    const cacheKey = `${found.cacheKey}|${String(context.preferLocal)}`;
+    let keys = implicitCache.get(cacheKey);
+    if (!keys) {
+      keys = implicitStatKeysOf(found.entries, englishMatch(found.data, context));
+      implicitCache.set(cacheKey, keys);
+    }
+    return keys.has(statKeyOf(statId)) ? 'native' : 'added';
+  };
+
+  return { ensure, resolve, originOf };
 }
 
 /** 市集統計頁的 SalesAnalyticsHost：帳本經 Background，toast 顯示在頁面右下 */
@@ -332,6 +361,7 @@ export function createChromeSalesHost() {
     parseModLine: modLines.parse,
     resolveModTier: modTiers.resolve,
     resolveModRoll: modRolls.resolve,
+    resolveModOrigin: modRolls.originOf,
     downloadText: (filename, content, mimeType) =>
       downloadTextFile({ filename, content, mimeType }),
     toast(message, tone = 'default') {

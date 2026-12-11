@@ -2462,6 +2462,18 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.compare.clear': '清除選取',
   'marketAnalytics.compare.note':
     '稀有等非傳奇物品的階級是用詞綴數值對照遊戲資料推算的，複合詞綴或特殊來源推算不出時標「?」；傳奇改依擲值分組，擲值是數值落在 Path of Building 記錄範圍的百分比（0% = 最小值、100% = 最大值），舊版數值或範圍外的標「?」。',
+  'marketAnalytics.compare.rollImpactTitle': '數值影響',
+  'marketAnalytics.compare.rollImpactCaption':
+    '每條詞綴高擲值（50% 以上）比低擲值（未滿 50%）多賣多少，用售價中位數比，價差大的在前',
+  'marketAnalytics.compare.rollImpactCounts': '{high} / {low} 筆',
+  'marketAnalytics.compare.rollImpactLowSample': '樣本少',
+  'marketAnalytics.compare.rollImpactRowTitle':
+    '高擲值 {high} 筆，中位數 {highMedian}；低擲值 {low} 筆，中位數 {lowMedian}',
+  'marketAnalytics.compare.corruptionTitle': '瓦詞',
+  'marketAnalytics.compare.corruptionCaption':
+    '腐化後多出的固定詞綴（PoB 原本沒有），價差和沒腐化的售出比 · 沒腐化中位數',
+  'marketAnalytics.table.corruptionShort': '瓦',
+  'marketAnalytics.table.corruptionBadge': '腐化後多出的固定詞綴（PoB 原本沒有）',
   'marketAnalytics.compare.rollTitle': '只看這條詞綴擲值在 {range} 的售出',
   'marketAnalytics.compare.rollUnknownTitle': '只看這條詞綴算不出擲值的售出',
   'marketAnalytics.compare.tierTitle': '只看這條詞綴是 T{tier} 的售出',

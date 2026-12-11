@@ -3,7 +3,8 @@
  * 所以依原始詞綴行正規化成 stat 模板比較「有沒有這條詞綴」對售價的影響。
  * 非傳奇物品另外以詞綴數值對照 `mods-tiers.json` 推算階級，讓同一條詞綴能依階級分組比價；
  * 複合詞綴或特殊來源對不上一般池時不猜，階級留空。
- * 傳奇物品的詞綴都一樣，改以 `uniques.json` 的範圍算出擲值百分比，依擲值分組比價。
+ * 傳奇物品的詞綴都一樣，改以 `uniques.json` 的範圍算出擲值百分比，依擲值分組比價；
+ * 另外標出腐化後多出的固定詞綴（瓦詞），和沒腐化的售出比價差，並依高低擲值的價差排出最影響售價的詞綴。
  */
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import type { LocalPreference } from '@/utils/pob-stat-matcher';
@@ -55,6 +56,16 @@ export type ModRollResolver = (
   context: ModLineContext,
 ) => number | undefined;
 
+/**
+ * 傳奇的固定詞綴是不是 PoB 記錄的原本固定詞綴：`native` 是原本的、`added` 是 PoB 沒有的；
+ * 不是傳奇或 PoB 沒有這件傳奇時回傳 undefined
+ */
+export type ModOriginResolver = (
+  record: SaleRecord,
+  statId: string,
+  context: ModLineContext,
+) => 'native' | 'added' | undefined;
+
 export interface SaleMod {
   /** `domain:templateId` */
   readonly key: string;
@@ -68,6 +79,8 @@ export interface SaleMod {
   readonly roll?: number;
   /** 擲值分組（1 = 75% 以上）；有 `roll` 時才有 */
   readonly rollBand?: RollBand;
+  /** 腐化傳奇上 PoB 沒有的固定詞綴（瓦詞） */
+  readonly corruption?: true;
 }
 
 const DOMAIN_BY_CATEGORY: Readonly<Record<string, ModDomain>> = {
@@ -107,13 +120,24 @@ function localPreferenceOf(record: SaleRecord): LocalPreference {
 /** 傳奇擲值能比較的詞綴：固定詞綴與一般詞綴（工藝、附魔不在傳奇的範圍裡） */
 const ROLLED_DOMAINS: ReadonlySet<ModDomain> = new Set(['implicit', 'explicit', 'fractured']);
 
-/** `translate` 只改顯示文字；分組代碼仍以原文比對。`tierOf` 只用在非傳奇物品，`rollOf` 只用在傳奇 */
+export const isCorruptedSale = (record: SaleRecord): boolean =>
+  (record.item as Record<string, unknown>).corrupted === true;
+
+/** 腐化加上的詞綴所在的分類：PoE 1 是固定詞綴，PoE 2 以附魔呈現 */
+const isCorruptionCategory = (record: SaleRecord, category: string): boolean =>
+  category === 'implicit' || (record.gameVersion === 'poe2' && category === 'enchant');
+
+/**
+ * `translate` 只改顯示文字；分組代碼仍以原文比對。`tierOf` 只用在非傳奇物品，`rollOf` 與 `originOf`
+ * 只用在傳奇
+ */
 export function extractSaleMods(
   record: SaleRecord,
   parse: ModLineParser,
   translate: (text: string) => string = (text) => text,
   tierOf?: ModTierResolver,
   rollOf?: ModRollResolver,
+  originOf?: ModOriginResolver,
 ): SaleMod[] {
   const seen = new Set<string>();
   const mods: SaleMod[] = [];
@@ -125,6 +149,7 @@ export function extractSaleMods(
   const unique = isUniqueItem(record.item);
   const rankTiers = tierOf !== undefined && !unique;
   const rankRolls = rollOf !== undefined && unique;
+  const markCorruption = originOf !== undefined && unique && isCorruptedSale(record);
   for (const line of readTradeItemModLines(record.item as Record<string, unknown>)) {
     const domain = DOMAIN_BY_CATEGORY[line.category] ?? DOMAIN_BY_CATEGORY[line.fieldCategory];
     if (!domain || !line.text) continue;
@@ -150,6 +175,12 @@ export function extractSaleMods(
       template.value !== undefined
         ? rollOf(record, domain, template.statId, template.value, context)
         : undefined;
+    const corruption =
+      markCorruption &&
+      domain === 'implicit' &&
+      isCorruptionCategory(record, line.category) &&
+      template.statId !== undefined &&
+      originOf(record, template.statId, context) === 'added';
     mods.push({
       key,
       domain,
@@ -157,6 +188,7 @@ export function extractSaleMods(
       text,
       ...(tier !== undefined ? { tier } : {}),
       ...(roll !== undefined ? { roll, rollBand: rollBandOf(roll) } : {}),
+      ...(corruption ? { corruption: true as const } : {}),
     });
   }
   return mods;
@@ -231,6 +263,10 @@ export interface ModDistribution {
   readonly max?: number;
   /** 與整個比較對象售價中位數的差距（divine） */
   readonly deltaVsTargetMedian?: number;
+  /** 腐化傳奇上 PoB 沒有的固定詞綴（瓦詞） */
+  readonly corruption?: true;
+  /** 瓦詞：與沒腐化的售價中位數的差距（divine）；沒有沒腐化的售出時省略 */
+  readonly deltaVsUncorrupted?: number;
   readonly points: readonly ModPricePoint[];
   /**
    * 依階級分組（高階在前、推算不出的在最後），傳奇則依擲值分組（高擲值在前）；
@@ -239,9 +275,30 @@ export interface ModDistribution {
   readonly tiers?: readonly TierBucket[];
 }
 
+/** 一條傳奇詞綴高擲值（50% 以上）與低擲值（未滿 50%）的售價中位數差 */
+export interface RollImpact {
+  readonly key: string;
+  readonly label: string;
+  readonly highCount: number;
+  readonly lowCount: number;
+  readonly highMedian: number;
+  readonly lowMedian: number;
+  /** highMedian − lowMedian（divine） */
+  readonly delta: number;
+  /** 兩組都有 `ROLL_IMPACT_MIN_SALES` 筆以上；不足時差距只供參考 */
+  readonly reliable: boolean;
+}
+
+/** 數值影響排序每一組至少要有的售出筆數，少於這個數字標為樣本不足 */
+export const ROLL_IMPACT_MIN_SALES = 3;
+
 export interface ModComparison {
   readonly sales: number;
   readonly targetMedian?: number;
+  /** 沒腐化的售價中位數；有瓦詞而且有沒腐化的售出時才有 */
+  readonly uncorruptedMedian?: number;
+  /** 依高低擲值價差排序（樣本足夠的在前、價差大的在前）；沒有傳奇擲值時是空陣列 */
+  readonly rollImpacts: readonly RollImpact[];
   readonly scale?: { readonly min: number; readonly max: number };
   readonly mods: readonly ModDistribution[];
 }
@@ -273,6 +330,11 @@ export function compareMods(
   domain: ModDomainFilter,
 ): ModComparison {
   const target = priceStats(sales);
+  const uncorrupted = median(
+    sales.flatMap((sale) =>
+      sale.value !== undefined && !isCorruptedSale(sale.record) ? [sale.value] : [],
+    ),
+  );
   interface ModGroup {
     mod: SaleMod;
     points: ModPricePoint[];
@@ -328,6 +390,10 @@ export function compareMods(
         ...(modMedian !== undefined && target.median !== undefined
           ? { deltaVsTargetMedian: modMedian - target.median }
           : {}),
+        ...(mod.corruption ? { corruption: true as const } : {}),
+        ...(mod.corruption && modMedian !== undefined && uncorrupted !== undefined
+          ? { deltaVsUncorrupted: modMedian - uncorrupted }
+          : {}),
         points,
         ...(tiers ? { tiers } : {}),
       };
@@ -341,11 +407,44 @@ export function compareMods(
   return {
     sales: sales.length,
     ...(target.median !== undefined ? { targetMedian: target.median } : {}),
+    ...(uncorrupted !== undefined && mods.some((mod) => mod.corruption)
+      ? { uncorruptedMedian: uncorrupted }
+      : {}),
+    rollImpacts: rollImpactsOf(mods),
     ...(target.min !== undefined && target.max !== undefined
       ? { scale: { min: target.min, max: target.max } }
       : {}),
     mods,
   };
+}
+
+function rollImpactsOf(mods: readonly ModDistribution[]): RollImpact[] {
+  return mods
+    .flatMap((mod): RollImpact[] => {
+      const high = mod.points.filter((point) => point.rollBand === 1 || point.rollBand === 2);
+      const low = mod.points.filter((point) => point.rollBand === 3 || point.rollBand === 4);
+      const highMedian = median(high.map((point) => point.value));
+      const lowMedian = median(low.map((point) => point.value));
+      if (highMedian === undefined || lowMedian === undefined) return [];
+      return [
+        {
+          key: mod.key,
+          label: mod.label,
+          highCount: high.length,
+          lowCount: low.length,
+          highMedian,
+          lowMedian,
+          delta: highMedian - lowMedian,
+          reliable: high.length >= ROLL_IMPACT_MIN_SALES && low.length >= ROLL_IMPACT_MIN_SALES,
+        },
+      ];
+    })
+    .sort(
+      (a, b) =>
+        Number(b.reliable) - Number(a.reliable) ||
+        b.delta - a.delta ||
+        a.label.localeCompare(b.label),
+    );
 }
 
 function gradeBuckets(
