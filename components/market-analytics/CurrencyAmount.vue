@@ -9,6 +9,8 @@ const props = defineProps<{
   currency: string;
   /** 換算後的 divine 等值 */
   converted?: boolean;
+  /** 外層已有說明提示框時不加圖示的原生提示，免得兩個提示疊在一起 */
+  bare?: boolean;
 }>();
 
 const currencyOf = useSaleCurrency();
@@ -32,7 +34,7 @@ const text = computed(() =>
       v-if="display.icon"
       :src="display.icon"
       :alt="display.name"
-      :title="display.name"
+      :title="bare ? undefined : display.name"
       class="size-[1.25em] shrink-0 object-contain"
       referrerpolicy="no-referrer"
       draggable="false"

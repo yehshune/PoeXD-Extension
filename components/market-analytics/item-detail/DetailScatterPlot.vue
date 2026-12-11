@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue';
+import ChartTooltip from '../ChartTooltip.vue';
 
 /**
  * 詳細檢視共用的散點圖：純 SVG、單一 y 軸、顏色只用主題變數。每個點至少 9px、外圈一圈背景色，
- * 滑過顯示提示框、點擊選取（跳到表格那一筆）。可另外畫一條折線（當時行情）、一條趨勢線與一條參考線。
+ * 滑過點立刻顯示提示框、離開點就收起，點擊選取（跳到表格那一筆）。可另外畫一條折線（當時行情）、一條趨勢線與一條參考線。
  * 點的鍵盤操作由同一頁的表格提供（每個點都對應表格的一列）。
  */
 export interface ScatterPoint {
@@ -174,6 +175,7 @@ const hovered = shallowRef<{ point: ScatterPoint; cx: number; cy: number } | nul
         class="cursor-pointer"
         :data-ma-detail-point="dot.point.id"
         @mouseenter="hovered = dot"
+        @mouseleave="hovered = null"
         @click="emit('select', dot.point.id)"
       >
         <!-- 比點大的透明命中區，小點也好點 -->
@@ -192,22 +194,11 @@ const hovered = shallowRef<{ point: ScatterPoint; cx: number; cy: number } | nul
         />
       </g>
     </svg>
-    <div
+    <ChartTooltip
       v-if="hovered"
-      role="tooltip"
-      class="pointer-events-none absolute z-(--pxd-z-tooltip) -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-border bg-popover px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-popover-foreground shadow-md"
-      :style="{
-        left: `${(hovered.cx / WIDTH) * 100}%`,
-        top: `calc(${(hovered.cy / HEIGHT) * 100}% - 10px)`,
-      }"
-    >
-      <div
-        v-for="(line, index) in hovered.point.lines"
-        :key="index"
-        :class="index === 0 ? 'font-medium' : 'text-muted-foreground'"
-      >
-        {{ line }}
-      </div>
-    </div>
+      :x="hovered.cx / WIDTH"
+      :y="hovered.cy / HEIGHT"
+      :lines="hovered.point.lines"
+    />
   </div>
 </template>

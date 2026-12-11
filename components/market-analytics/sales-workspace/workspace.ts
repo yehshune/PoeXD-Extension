@@ -156,9 +156,18 @@ export function createSalesAnalyticsWorkspace(
     const { name, typeLine } = localizer.value.itemTitle(item);
     return name ? `${name} ${typeLine}` : typeLine;
   };
-  const ranking = computed(() =>
-    computeRanking(rangeSales.value, rankingKind.value).map(localizeRow),
-  );
+  const allRanking = computed(() => computeRanking(rangeSales.value, 'all').map(localizeRow));
+  /** 目前範圍內同時有傳奇與底材時才需要分類切換；只有一種時一律看全部 */
+  const hasMixedKinds = computed(() => {
+    const kinds = new Set(allRanking.value.map((row) => row.kind));
+    return kinds.size > 1;
+  });
+  const ranking = computed(() => {
+    const kind = hasMixedKinds.value ? rankingKind.value : 'all';
+    return kind === 'all' ? allRanking.value : allRanking.value.filter((row) => row.kind === kind);
+  });
+  /** 有任何一筆換算得出 divine 等值（騰訊服或抓不到匯率時整頁只能看原始通貨） */
+  const canConvert = computed(() => valued.value.some((sale) => sale.value !== undefined));
   const currencies = computed(() =>
     [
       ...new Set(records.value.flatMap((record) => (record.price ? [record.price.currency] : []))),
@@ -168,9 +177,7 @@ export function createSalesAnalyticsWorkspace(
   const target = computed(() =>
     targetKey.value === null
       ? undefined
-      : computeRanking(rangeSales.value, 'all')
-          .filter((row) => row.key === targetKey.value)
-          .map(localizeRow)[0],
+      : allRanking.value.find((row) => row.key === targetKey.value),
   );
   const targetSales = computed(() =>
     targetKey.value === null
@@ -191,8 +198,10 @@ export function createSalesAnalyticsWorkspace(
     const kept = [...stored].filter(([key]) => present.has(key));
     return kept.length === stored.size ? stored : new Map(kept);
   });
+  /** 這件物品在目前日期範圍內的營收（含實際收到的各通貨） */
+  const targetKpis = computed(() => computeKpis(targetSales.value));
   const readings = computed(() => marketReadings(targetSales.value));
-  /** 詳細檢視也套用趨勢圖點選的日期（趨勢圖在詳細檢視上方仍看得到）；搜尋與幣別只屬於售出紀錄表格 */
+  /** 詳細檢視也套用趨勢圖點選的日期（詳細檢視標題列有清除鈕）；搜尋與幣別只屬於售出紀錄表格 */
   const inSelectedDay = ({ record }: ValuedSale) => {
     const day = selectedDay.value;
     if (day === null) return true;
@@ -449,8 +458,11 @@ export function createSalesAnalyticsWorkspace(
     granularity,
     selectedDay,
     rankingKind,
+    hasMixedKinds,
+    canConvert,
     targetKey,
     target,
+    targetKpis,
     modFilters,
     focusMod,
     focusSeries,

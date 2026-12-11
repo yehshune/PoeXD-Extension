@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
+import { computed, nextTick, shallowRef, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { X } from '@lucide/vue';
 import { Input } from '@/components/ui/input';
@@ -19,6 +19,8 @@ import CurrencyAmount from './CurrencyAmount.vue';
 import { useSaleCurrency } from './currency-context';
 import SaleItemPopover from './SaleItemPopover.vue';
 import SaleItemThumb from './SaleItemThumb.vue';
+import InfoHint from './InfoHint.vue';
+import { useSaleItemCard } from './useSaleItemCard';
 import { SALE_RARITY_COLOR, saleItemIcon, saleItemRarity } from './sale-item-view';
 import { formatDateTime } from './format';
 
@@ -35,6 +37,8 @@ const props = defineProps<{
   highlighted: string | null;
   dayFilter: string | null;
   localizer: SaleTextLocalizer;
+  /** 顯示換算欄 */
+  showValue: boolean;
 }>();
 const emit = defineEmits<{
   'update:query': [query: string];
@@ -55,58 +59,8 @@ watch(
   },
 );
 
-// 物品卡：懸停顯示，點擊固定；懸停其他列時暫時顯示那一列，離開後回到固定的那張
-interface CardTarget {
-  readonly itemId: string;
-  readonly anchor: HTMLElement;
-}
-const hovered = shallowRef<CardTarget | null>(null);
-const pinned = shallowRef<CardTarget | null>(null);
-const shown = computed(() => hovered.value ?? pinned.value);
-const shownRecord = computed(() => {
-  const target = shown.value;
-  return target ? props.rows.find((row) => row.record.itemId === target.itemId)?.record : undefined;
-});
-
-// 物品卡對齊整列，放在列的旁邊，才不會蓋住這一列的詞綴標籤
-const anchorOf = (event: Event) => event.currentTarget as HTMLElement;
-const onEnter = (itemId: string, event: Event) => {
-  hovered.value = { itemId, anchor: anchorOf(event) };
-};
-const onLeave = () => {
-  hovered.value = null;
-};
-const togglePin = (itemId: string, event: Event) => {
-  pinned.value = pinned.value?.itemId === itemId ? null : { itemId, anchor: anchorOf(event) };
-};
-
-const onDocumentPointerDown = (event: PointerEvent) => {
-  if (!pinned.value) return;
-  const target = event.target as Element | null;
-  if (target?.closest('[data-ma-item-popover], [data-ma-sale]')) return;
-  pinned.value = null;
-};
-const onDocumentKeydown = (event: KeyboardEvent) => {
-  if (event.key === 'Escape') pinned.value = null;
-};
-onMounted(() => {
-  document.addEventListener('pointerdown', onDocumentPointerDown);
-  document.addEventListener('keydown', onDocumentKeydown);
-});
-onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', onDocumentPointerDown);
-  document.removeEventListener('keydown', onDocumentKeydown);
-});
-
-// 篩掉的紀錄不再顯示物品卡
-watch(
-  () => props.rows,
-  (rows) => {
-    const ids = new Set(rows.map((row) => row.record.itemId));
-    if (pinned.value && !ids.has(pinned.value.itemId)) pinned.value = null;
-    if (hovered.value && !ids.has(hovered.value.itemId)) hovered.value = null;
-  },
-);
+// 物品卡：滑過物品名稱預覽、點一列固定（不與這一列重疊，詞綴標籤才點得到）
+const card = useSaleItemCard({ rows: () => props.rows, rowSelector: '[data-ma-sale]' });
 
 // 跳到某筆售出：確保它在可見範圍內、捲到畫面中央並固定它的物品卡
 watch(
@@ -120,8 +74,15 @@ watch(
     const row = document.querySelector<HTMLElement>(`[data-ma-sale="${itemId}"]`);
     if (!row) return;
     row.scrollIntoView({ block: 'center' });
-    pinned.value = { itemId, anchor: row };
+    card.pinAt(itemId, row);
   },
+);
+
+/** 沒有任何換算時（騰訊服或抓不到匯率）不顯示換算欄 */
+const gridColumns = computed(() =>
+  props.showValue
+    ? 'grid-cols-[112px_minmax(0,1fr)_104px_88px]'
+    : 'grid-cols-[112px_minmax(0,1fr)_104px]',
 );
 
 /** reka Select 不接受空字串，「所有通貨」用保留值表示 */
@@ -144,23 +105,28 @@ const CHIP_IDLE =
     <header
       class="flex flex-wrap items-center gap-[var(--pxd-space-md)] border-b border-border px-[var(--pxd-space-xl)] py-[var(--pxd-space-md)]"
     >
-      <h2 class="m-0 text-[length:var(--pxd-font-section-title)] font-semibold">
+      <h2
+        class="m-0 flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-section-title)] font-semibold"
+      >
         {{ t('marketAnalytics.table.title') }}
-        <span class="ml-[var(--pxd-space-xs)] font-normal tabular-nums text-muted-foreground">{{
-          rows.length
-        }}</span>
+        <span class="font-normal tabular-nums text-muted-foreground">{{ rows.length }}</span>
+        <InfoHint
+          :text="t('marketAnalytics.table.pickHint')"
+          :label="t('marketAnalytics.table.hintLabel')"
+        />
       </h2>
       <Button
         v-if="dayFilter"
         variant="secondary"
         size="sm"
+        data-ma-table-day
         :aria-label="t('marketAnalytics.trend.clearFilter', { date: dayFilter })"
         @click="emit('clearDay')"
       >
         {{ t('marketAnalytics.trend.filtered', { date: dayFilter }) }}
         <X class="size-[var(--control-icon-default)]" aria-hidden="true" />
       </Button>
-      <div class="ml-auto flex items-center gap-[var(--pxd-space-sm)]">
+      <div class="ml-auto flex flex-wrap items-center gap-[var(--pxd-space-sm)]">
         <Input
           :model-value="query"
           size="sm"
@@ -169,7 +135,12 @@ const CHIP_IDLE =
           data-ma-table-search
           @update:model-value="emit('update:query', String($event))"
         />
-        <Select :model-value="currency ?? ALL_CURRENCIES" @update:model-value="onCurrency">
+        <!-- 只用過一種通貨時篩選沒有意義（已選了某種通貨時保留，才能取消） -->
+        <Select
+          v-if="currencies.length > 1 || currency !== null"
+          :model-value="currency ?? ALL_CURRENCIES"
+          @update:model-value="onCurrency"
+        >
           <SelectTrigger
             size="sm"
             class="w-[140px]"
@@ -202,19 +173,15 @@ const CHIP_IDLE =
       </div>
     </header>
 
-    <p
-      v-if="rows.length > 0"
-      class="m-0 border-b border-border px-[var(--pxd-space-xl)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
-    >
-      {{ t('marketAnalytics.table.pickHint') }}
-    </p>
+    <!-- 欄位標題在捲動時固定在畫面頂端 -->
     <div
-      class="grid grid-cols-[128px_minmax(0,1fr)_96px_88px] gap-[var(--pxd-space-md)] border-b border-border px-[var(--pxd-space-xl)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
+      class="sticky top-0 z-(--pxd-z-sticky) grid gap-[var(--pxd-space-md)] border-b border-border bg-background px-[var(--pxd-space-xl)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
+      :class="gridColumns"
     >
       <span>{{ t('marketAnalytics.table.soldAt') }}</span>
       <span>{{ t('marketAnalytics.table.item') }}</span>
       <span class="text-right">{{ t('marketAnalytics.table.price') }}</span>
-      <span class="text-right">{{ t('marketAnalytics.table.value') }}</span>
+      <span v-if="showValue" class="text-right">{{ t('marketAnalytics.table.value') }}</span>
     </div>
     <p
       v-if="rows.length === 0"
@@ -227,26 +194,29 @@ const CHIP_IDLE =
       :key="row.record.itemId"
       :data-ma-sale="row.record.itemId"
       tabindex="0"
-      :aria-pressed="pinned?.itemId === row.record.itemId"
-      class="grid cursor-pointer grid-cols-[128px_minmax(0,1fr)_96px_88px] items-start gap-[var(--pxd-space-md)] border-b border-border/60 px-[var(--pxd-space-xl)] py-[var(--pxd-space-sm)] outline-none transition-colors hover:bg-muted/30 focus-visible:bg-muted/30 aria-pressed:bg-accent/40"
-      :class="highlighted === row.record.itemId ? 'bg-accent/40' : ''"
-      @mouseenter="onEnter(row.record.itemId, $event)"
-      @mouseleave="onLeave"
-      @focus="onEnter(row.record.itemId, $event)"
-      @blur="onLeave"
-      @click="togglePin(row.record.itemId, $event)"
-      @keydown.enter.self.prevent="togglePin(row.record.itemId, $event)"
+      :aria-pressed="card.pinnedId.value === row.record.itemId"
+      class="grid cursor-pointer items-start gap-[var(--pxd-space-md)] border-b border-border/60 px-[var(--pxd-space-xl)] py-[var(--pxd-space-sm)] outline-none transition-colors hover:bg-muted/30 focus-visible:bg-muted/30 aria-pressed:bg-accent/40"
+      :class="[gridColumns, highlighted === row.record.itemId ? 'bg-accent/40' : '']"
+      @click="card.togglePin(row.record.itemId, $event)"
+      @keydown.enter.self.prevent="card.togglePin(row.record.itemId, $event)"
     >
       <span class="tabular-nums text-muted-foreground">{{
         formatDateTime(row.record.soldAt)
       }}</span>
       <span class="flex min-w-0 items-start gap-[var(--pxd-space-sm)]">
-        <SaleItemThumb :src="saleItemIcon(row.record.item)" data-ma-sale-icon />
+        <SaleItemThumb
+          :src="saleItemIcon(row.record.item)"
+          data-ma-sale-icon
+          @mouseenter="card.previewEnter(row.record.itemId, $event)"
+          @mouseleave="card.previewLeave"
+        />
         <span class="min-w-0 flex-1">
           <span
             data-ma-sale-name
             class="inline-block max-w-full truncate font-medium"
             :style="{ color: rarityColor(row.record) }"
+            @mouseenter="card.previewEnter(row.record.itemId, $event)"
+            @mouseleave="card.previewLeave"
             >{{ row.name }}</span
           >
           <span
@@ -257,7 +227,6 @@ const CHIP_IDLE =
               :key="mod.key"
               type="button"
               :data-ma-pick-mod="mod.key"
-              :title="t('marketAnalytics.table.pickMod')"
               :class="[CHIP, CHIP_IDLE]"
               @click.stop="emit('pickMod', row.record, mod.key)"
             >
@@ -293,7 +262,7 @@ const CHIP_IDLE =
         />
         <template v-else>—</template>
       </span>
-      <span class="flex flex-col items-end">
+      <span v-if="showValue" class="flex flex-col items-end">
         <CurrencyAmount :amount="row.value" currency="divine" converted />
         <span
           v-if="row.rateSource !== 'sale-time'"
@@ -321,12 +290,12 @@ const CHIP_IDLE =
     </div>
 
     <SaleItemPopover
-      v-if="shown && shownRecord"
-      :record="shownRecord"
+      v-if="card.shown.value"
+      :record="card.shown.value.record"
       :localizer="localizer"
-      :anchor="shown.anchor"
-      :pinned="pinned !== null && shown === pinned"
-      @close="pinned = null"
+      :anchor="card.shown.value.anchor"
+      :pinned="card.shown.value.pinned"
+      @close="card.close"
     />
   </section>
 </template>

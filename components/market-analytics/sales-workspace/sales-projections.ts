@@ -63,7 +63,12 @@ export function median(values: readonly number[]): number | undefined {
 
 export interface CurrencyTotal {
   readonly currency: string;
+  /** 實際收到的數量 */
   readonly amount: number;
+  /** 用這種通貨成交的筆數 */
+  readonly count: number;
+  /** 其中換算得出的 divine 等值合計；整組都換算不了時省略 */
+  readonly value?: number;
 }
 
 export interface SalesKpis {
@@ -74,7 +79,7 @@ export interface SalesKpis {
   readonly highest?: ValuedSale;
   /** 無法換算、不計入換算合計的筆數 */
   readonly excluded: number;
-  /** 各通貨原始合計（騰訊服或缺匯率時顯示） */
+  /** 實際收到的各通貨合計 */
   readonly perCurrency: readonly CurrencyTotal[];
 }
 
@@ -94,18 +99,39 @@ export function computeKpis(sales: readonly ValuedSale[]): SalesKpis {
       ? { total, median: median(values), average: total / valued.length, highest }
       : {}),
     excluded: sales.length - valued.length,
-    perCurrency: sumPerCurrency(sales.map((sale) => sale.record)),
+    perCurrency: sumPerCurrency(sales),
   };
 }
 
-export function sumPerCurrency(records: readonly SaleRecord[]): CurrencyTotal[] {
-  const totals = new Map<string, number>();
-  for (const { price } of records) {
-    if (price) totals.set(price.currency, (totals.get(price.currency) ?? 0) + price.amount);
+/** 實際收到的各通貨合計：換算後價值高的在前，換算不了的依數量排在後面 */
+export function sumPerCurrency(sales: readonly ValuedSale[]): CurrencyTotal[] {
+  const totals = new Map<
+    string,
+    { amount: number; count: number; value: number; missing: number }
+  >();
+  for (const { record, value } of sales) {
+    const price = record.price;
+    if (!price) continue;
+    const total = totals.get(price.currency) ?? { amount: 0, count: 0, value: 0, missing: 0 };
+    total.amount += price.amount;
+    total.count += 1;
+    if (value === undefined) total.missing += 1;
+    else total.value += value;
+    totals.set(price.currency, total);
   }
-  return [...totals.entries()]
-    .map(([currency, amount]) => ({ currency, amount }))
-    .sort((a, b) => b.amount - a.amount);
+  return (
+    [...totals.entries()]
+      // 有任何一筆換算不了時不給換算值，免得「約多少 div」少算
+      .map(([currency, { amount, count, value, missing }]): CurrencyTotal =>
+        missing === 0 ? { currency, amount, count, value } : { currency, amount, count },
+      )
+      .sort(
+        (a, b) =>
+          (b.value ?? -1) - (a.value ?? -1) ||
+          b.amount - a.amount ||
+          a.currency.localeCompare(b.currency),
+      )
+  );
 }
 
 export type TrendGranularity = 'day' | 'week';
@@ -117,6 +143,8 @@ export interface TrendBucket {
   readonly revenue: number;
   /** 不計入 revenue 的無法換算筆數 */
   readonly excluded: number;
+  /** 這天（週）實際收到的各通貨 */
+  readonly perCurrency: readonly CurrencyTotal[];
 }
 
 export type DayKeyFn = (epochMs: number) => string;
@@ -141,17 +169,15 @@ export function computeTrend(
   granularity: TrendGranularity,
   dayKey: DayKeyFn,
 ): TrendBucket[] {
-  const buckets = new Map<string, { count: number; revenue: number; excluded: number }>();
+  const groups = new Map<string, ValuedSale[]>();
   for (const sale of sales) {
     const day = dayKey(sale.record.soldAt);
     const key = granularity === 'week' ? weekKeyOf(day) : day;
-    const bucket = buckets.get(key) ?? { count: 0, revenue: 0, excluded: 0 };
-    bucket.count += 1;
-    if (sale.value === undefined) bucket.excluded += 1;
-    else bucket.revenue += sale.value;
-    buckets.set(key, bucket);
+    const group = groups.get(key);
+    if (group) group.push(sale);
+    else groups.set(key, [sale]);
   }
-  const keys = [...buckets.keys()].sort();
+  const keys = [...groups.keys()].sort();
   if (keys.length === 0) return [];
   const step = granularity === 'week' ? 7 : 1;
   const result: TrendBucket[] = [];
@@ -159,7 +185,15 @@ export function computeTrend(
   const last = keys[keys.length - 1];
   while (cursor.toISOString().slice(0, 10) <= last) {
     const key = cursor.toISOString().slice(0, 10);
-    result.push({ key, ...(buckets.get(key) ?? { count: 0, revenue: 0, excluded: 0 }) });
+    const group = groups.get(key) ?? [];
+    const values = group.flatMap((sale) => (sale.value === undefined ? [] : [sale.value]));
+    result.push({
+      key,
+      count: group.length,
+      revenue: values.reduce((sum, value) => sum + value, 0),
+      excluded: group.length - values.length,
+      perCurrency: sumPerCurrency(group),
+    });
     cursor.setUTCDate(cursor.getUTCDate() + step);
   }
   return result;

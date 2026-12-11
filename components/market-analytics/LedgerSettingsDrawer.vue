@@ -15,7 +15,7 @@ const open = defineModel<boolean>('open', { required: true });
     <DialogContent
       placement="inset"
       data-ma-settings-drawer
-      class="inset-y-0 right-0 flex h-full w-[440px] max-w-[calc(100vw-48px)] flex-col gap-0 overflow-y-auto rounded-none border-0 border-l p-0 px-[var(--pxd-space-xl)] data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right"
+      class="inset-y-0 right-0 flex h-full w-[440px] max-w-[calc(100vw-48px)] pxd-scrollbar flex-col gap-0 overflow-y-auto rounded-none border-0 border-l p-0 px-[var(--pxd-space-xl)] data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right"
       overlay-class="bg-black/50"
     >
       <header class="border-b border-border py-[var(--pxd-space-xl)] pr-[var(--pxd-space-2xl)]">

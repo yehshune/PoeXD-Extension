@@ -14,6 +14,7 @@ import {
   type ModPremiumSeries,
 } from '../sales-workspace/item-detail';
 import { formatDateTime, formatDivine, formatDivineValue } from '../format';
+import InfoHint from '../InfoHint.vue';
 import DetailScatterPlot, { type ScatterPoint } from './DetailScatterPlot.vue';
 import {
   formatModValue,
@@ -25,8 +26,9 @@ import {
 } from './detail-format';
 
 /**
- * 詳細檢視的兩張圖：左邊是每筆售價與當時行情（點依選定詞綴的數值深淺上色），
- * 右邊是選定詞綴的數值與「比當時行情高或低」的關係（虛線是 Theil–Sen 趨勢）。
+ * 詳細檢視的兩張圖，上下排列：上面是每筆售價與當時行情（點依選定詞綴的數值深淺上色），
+ * 下面是選定詞綴的數值與「比當時行情高或低」的關係（虛線是 Theil–Sen 趨勢）。
+ * 圖的讀法收在標題旁的說明圖示裡。
  */
 const props = defineProps<{
   detail: ItemDetail;
@@ -73,6 +75,7 @@ const pricePoints = computed((): ScatterPoint[] =>
             }),
           ]
         : []),
+      t('marketAnalytics.detail.chart.clickHint'),
     ];
     const color = sequentialColor(modValue, valueRange.value.min, valueRange.value.max);
     return [
@@ -105,6 +108,7 @@ const premiumPoints = computed((): ScatterPoint[] =>
         value: formatModValue(point.x),
       }),
       t('marketAnalytics.detail.chart.premiumLine', { premium: formatPremium(point.y) }),
+      t('marketAnalytics.detail.chart.clickHint'),
     ],
   })),
 );
@@ -125,14 +129,22 @@ const premiumTrend = computed(() => {
 });
 
 const hasBaseline = computed(() => baselinePath.value.length > 0);
+const priceHint = computed(() =>
+  hasBaseline.value
+    ? t('marketAnalytics.detail.chart.priceCaption')
+    : t('marketAnalytics.detail.chart.noBaseline'),
+);
 </script>
 
 <template>
-  <div class="grid gap-[var(--pxd-space-lg)] lg:grid-cols-2" data-ma-detail-charts>
+  <div class="flex flex-col gap-[var(--pxd-space-xl)]" data-ma-detail-charts>
     <section class="flex min-w-0 flex-col gap-[var(--pxd-space-xs)]">
-      <header class="flex flex-wrap items-baseline justify-between gap-[var(--pxd-space-sm)]">
-        <h3 class="m-0 text-[length:var(--pxd-font-secondary)] font-semibold">
+      <header class="flex flex-wrap items-center justify-between gap-[var(--pxd-space-sm)]">
+        <h3
+          class="m-0 flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)] font-semibold"
+        >
           {{ t('marketAnalytics.detail.chart.priceTitle') }}
+          <InfoHint :text="priceHint" :label="t('marketAnalytics.detail.chart.priceHintLabel')" />
         </h3>
         <span
           class="flex flex-wrap items-center gap-x-[var(--pxd-space-md)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
@@ -170,19 +182,18 @@ const hasBaseline = computed(() => baselinePath.value.length > 0);
         zero-based
         @select="emit('jump', $event)"
       />
-      <p class="m-0 text-[length:var(--pxd-font-caption)] text-muted-foreground">
-        {{
-          hasBaseline
-            ? t('marketAnalytics.detail.chart.priceCaption')
-            : t('marketAnalytics.detail.chart.noBaseline')
-        }}
-      </p>
     </section>
 
     <section class="flex min-w-0 flex-col gap-[var(--pxd-space-xs)]">
       <header class="flex flex-wrap items-center justify-between gap-[var(--pxd-space-sm)]">
-        <h3 class="m-0 text-[length:var(--pxd-font-secondary)] font-semibold">
+        <h3
+          class="m-0 flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)] font-semibold"
+        >
           {{ t('marketAnalytics.detail.chart.premiumTitle') }}
+          <InfoHint
+            :text="t('marketAnalytics.detail.chart.premiumCaption')"
+            :label="t('marketAnalytics.detail.chart.premiumHintLabel')"
+          />
         </h3>
         <Select
           v-if="focusOptions.length > 0"
@@ -220,9 +231,6 @@ const hasBaseline = computed(() => baselinePath.value.length > 0);
         class="m-0 py-[var(--pxd-space-lg)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
       >
         {{ t('marketAnalytics.detail.chart.noPremium') }}
-      </p>
-      <p class="m-0 text-[length:var(--pxd-font-caption)] text-muted-foreground">
-        {{ t('marketAnalytics.detail.chart.premiumCaption') }}
       </p>
     </section>
   </div>
