@@ -3,7 +3,7 @@ import type { SalePartitionSummary } from '@/utils/market-analytics/ledger-store
 import type { SaleSyncSource } from '@/utils/market-analytics/sale-ledger-coordinator';
 import {
   isSameLeagueKey,
-  partitionKeyString,
+  isSamePartition,
   UNIDENTIFIED_ACCOUNT,
   type SalePartition,
   type SaleRecord,
@@ -322,7 +322,7 @@ export function createSalesAnalyticsWorkspace(
   let loadSeq = 0;
   let sourcesSeq = 0;
 
-  /** 「全部帳號」依序讀這個聯盟每個帳號的紀錄再合併；其餘只讀一個分區 */
+  /** 「全部帳號」同時讀這個聯盟每個帳號的紀錄再合併；其餘只讀一個分區 */
   const listPartitionRecords = async (current: SalePartition) => {
     if (!isAllAccounts(current)) return host.listRecords(current);
     const accounts = listLedgerAccounts(current, partitions.value);
@@ -335,9 +335,7 @@ export function createSalesAnalyticsWorkspace(
   /** 這個分區（或「全部帳號」的整個聯盟）最近一筆成交；帳本沒有時為 undefined */
   const lastSoldAtOf = (next: SalePartition) => {
     const matches = partitions.value.filter((entry) =>
-      isAllAccounts(next)
-        ? isSameLeagueKey(entry, next)
-        : partitionKeyString(entry) === partitionKeyString(next),
+      isAllAccounts(next) ? isSameLeagueKey(entry, next) : isSamePartition(entry, next),
     );
     return matches.length > 0 ? Math.max(...matches.map((entry) => entry.lastSoldAt)) : undefined;
   };
@@ -467,7 +465,10 @@ export function createSalesAnalyticsWorkspace(
   const syncPartition = computed(() =>
     partition.value ? resolveSyncPartition(partition.value, sources.value) : null,
   );
-  /** 目前的分區在官方清單裡、有開著的分頁且帳號符合；其餘只能檢視 */
+  /**
+   * 目前的分區在官方清單裡、有開著的分頁且帳號符合；其餘只能檢視。
+   * 「全部帳號」的分區已在 resolveSyncPartition 檢查過，單一帳號的分區在這裡才檢查。
+   */
   const canSync = computed(() =>
     syncPartition.value ? isPartitionSyncable(syncPartition.value, sources.value) : false,
   );

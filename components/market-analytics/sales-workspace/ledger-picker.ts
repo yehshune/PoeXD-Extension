@@ -132,6 +132,14 @@ export function listAccounts(
   return [...new Set(accounts)];
 }
 
+/** 帳本帳號的排序：已辨識的依筆數在前，未辨識的排最後（帳號選單與已存資料清單共用） */
+export const compareLedgerAccounts = (
+  a: Pick<SalePartitionSummary, 'account' | 'count'>,
+  b: Pick<SalePartitionSummary, 'account' | 'count'>,
+) =>
+  Number(a.account === UNIDENTIFIED_ACCOUNT) - Number(b.account === UNIDENTIFIED_ACCOUNT) ||
+  b.count - a.count;
+
 /** 這個聯盟在帳本裡有紀錄的帳號：已辨識的依筆數在前，未辨識的排最後 */
 export function listLedgerAccounts(
   league: LeagueKey,
@@ -140,11 +148,9 @@ export function listLedgerAccounts(
   const key = leagueKeyString(league);
   const accounts = partitions
     .filter((entry) => leagueKeyString(entry) === key)
-    .sort((a, b) => b.count - a.count)
+    .sort(compareLedgerAccounts)
     .map((entry) => entry.account);
-  return [...new Set(accounts)].sort(
-    (a, b) => Number(a === UNIDENTIFIED_ACCOUNT) - Number(b === UNIDENTIFIED_ACCOUNT),
-  );
+  return [...new Set(accounts)];
 }
 
 /** 帳號選單：帳本裡有兩個以上帳號的紀錄時，最前面多一個「全部帳號」 */

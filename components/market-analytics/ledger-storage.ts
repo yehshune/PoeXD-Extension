@@ -1,11 +1,14 @@
 import type { SalePartitionSummary } from '@/utils/market-analytics/ledger-store';
 import {
   leagueKeyString,
-  UNIDENTIFIED_ACCOUNT,
   type LeagueKey,
   type SalePartition,
 } from '@/utils/market-analytics/sale-record';
-import { ledgerSourceKey, type LedgerSource } from './sales-workspace/ledger-picker';
+import {
+  compareLedgerAccounts,
+  ledgerSourceKey,
+  type LedgerSource,
+} from './sales-workspace/ledger-picker';
 
 /**
  * 資料抽屜的「已存資料」：帳本裡每個版本（含伺服器）→ 聯盟 → 帳號存了幾筆售出，
@@ -86,11 +89,7 @@ function groupLeagues(entries: readonly SalePartitionSummary[]): StoredLeague[] 
     league: group.league,
     count: group.count,
     accounts: [...group.items]
-      .sort(
-        (a, b) =>
-          Number(a.account === UNIDENTIFIED_ACCOUNT) - Number(b.account === UNIDENTIFIED_ACCOUNT) ||
-          b.count - a.count,
-      )
+      .sort(compareLedgerAccounts)
       .map(({ gameVersion, realm, league, account, count }) => ({
         partition: { gameVersion, realm, league, account },
         count,

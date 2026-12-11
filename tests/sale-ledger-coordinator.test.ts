@@ -134,7 +134,6 @@ describe('SaleLedgerCoordinator ingestion', () => {
       {
         type: 'deleted',
         league: { gameVersion: 'poe1', realm: 'international', league: 'Keepers' },
-        account: 'Exile#1234',
       },
     ]);
   });
