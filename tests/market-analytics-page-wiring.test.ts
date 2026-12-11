@@ -253,10 +253,14 @@ describe('Historical rate permission flow', () => {
   });
 
   it('measures partition sizes only while the stored list is tracking them', async () => {
-    const { ledger, scope } = setup(true);
+    const { ledger, workspace, scope } = setup(true);
+    (workspace.partitions as { value: unknown }).value = [
+      { ...PARTITION, count: 1, lastSoldAt: 0 },
+    ];
     callMarketAnalytics.mockImplementation(async (cmd: string) =>
       cmd === 'partitionSizes' ? { [partitionKeyString(PARTITION)]: MB } : null,
     );
+    const accountBytes = () => ledger.stored.value[0]?.leagues[0]?.accounts[0]?.bytes;
     const sizeCalls = () =>
       callMarketAnalytics.mock.calls.filter(([cmd]) => cmd === 'partitionSizes').length;
 
@@ -267,9 +271,12 @@ describe('Historical rate permission flow', () => {
     await vi.waitFor(() => expect(sizeCalls()).toBe(1));
     await ledger.refreshAll();
     expect(sizeCalls()).toBe(2);
+    expect(accountBytes()).toBe(MB);
 
     stop();
     stop();
+    // 抽屜關掉後不留舊的大小
+    expect(accountBytes()).toBeUndefined();
     await ledger.refreshAll();
     expect(sizeCalls()).toBe(2);
     scope.stop();

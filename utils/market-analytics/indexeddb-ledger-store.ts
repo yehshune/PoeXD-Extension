@@ -324,9 +324,15 @@ export function createIndexedDbSaleLedgerStore(
         cursorRequest.onsuccess = () => {
           const cursor = cursorRequest.result;
           if (!cursor) return resolve();
-          const value = cursor.value as Partial<StoredRecord>;
-          if (typeof value.partitionKey === 'string') {
-            sizes[value.partitionKey] = (sizes[value.partitionKey] ?? 0) + storedByteSize(value);
+          // 只算紀錄本身，不含存檔時加上的索引欄位（與記憶體版一致）
+          const {
+            key: _key,
+            partitionKey,
+            leagueKey: _leagueKey,
+            ...record
+          } = cursor.value as Partial<StoredRecord>;
+          if (typeof partitionKey === 'string') {
+            sizes[partitionKey] = (sizes[partitionKey] ?? 0) + storedByteSize(record);
           }
           cursor.continue();
         };

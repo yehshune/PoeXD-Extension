@@ -86,6 +86,11 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
     return () => {
       if (tracking) sizeTrackers -= 1;
       tracking = false;
+      // 抽屜關掉後不留舊的大小，下次打開時不會在新的筆數旁顯示過時的 MB
+      if (sizeTrackers === 0) {
+        sizeSeq += 1;
+        partitionSizes.value = null;
+      }
     };
   };
 
