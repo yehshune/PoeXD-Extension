@@ -287,6 +287,12 @@ const chipClass = (key: string, emphasis: ModEmphasis) =>
               @click.stop="emit('pickMod', row.record, mod.key)"
             >
               <span
+                v-if="mod.corruption"
+                data-ma-mod-corruption
+                class="mr-[var(--pxd-space-xs)] font-semibold text-[var(--pxd-corrupted)]"
+                :title="t('marketAnalytics.table.corruptionBadge')"
+                >{{ t('marketAnalytics.table.corruptionShort') }}</span
+              ><span
                 v-if="mod.tier !== undefined"
                 data-ma-mod-tier
                 class="mr-[var(--pxd-space-xs)] font-semibold tabular-nums"

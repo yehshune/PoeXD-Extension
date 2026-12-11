@@ -117,6 +117,7 @@ export function createSalesAnalyticsWorkspace(
         localizer.value.modLine,
         host.resolveModTier,
         host.resolveModRoll,
+        host.resolveModOrigin,
       );
       modCache.set(record, mods);
     }

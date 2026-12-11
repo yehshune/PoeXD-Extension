@@ -2465,6 +2465,20 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.compare.clear': '清除选取',
   'marketAnalytics.compare.note':
     '稀有等非传奇物品的阶级是用词缀数值对照游戏数据推算的，复合词缀或特殊来源推算不出时标“?”；传奇改按掷值分组，掷值是数值落在 Path of Building 记录范围的百分比（0% = 最小值、100% = 最大值），旧版数值或范围外的标“?”。',
+  'marketAnalytics.compare.rollImpactTitle': '数值影响',
+  'marketAnalytics.compare.rollImpactCaption':
+    '每条词缀高掷值（50% 以上）比低掷值（未满 50%）多卖多少，用售价中位数比，价差大的在前',
+  'marketAnalytics.compare.rollImpactCounts': '{high} / {low} 笔',
+  'marketAnalytics.compare.rollImpactLowSample': '样本少',
+  'marketAnalytics.compare.rollImpactRowTitle':
+    '高掷值 {high} 笔，中位数 {highMedian}；低掷值 {low} 笔，中位数 {lowMedian}',
+  'marketAnalytics.compare.corruptionTitle': '瓦词',
+  'marketAnalytics.compare.corruptionCaption':
+    '腐化后多出的固定词缀（PoB 原本没有），价差和没腐化的售出比',
+  'marketAnalytics.compare.uncorruptedMedianLabel': '没腐化中位数',
+  'marketAnalytics.compare.noUncorruptedSales': '没有没腐化的售出可比',
+  'marketAnalytics.table.corruptionShort': '瓦',
+  'marketAnalytics.table.corruptionBadge': '腐化后多出的固定词缀（PoB 原本没有）',
   'marketAnalytics.compare.rollTitle': '只看这条词缀掷值在 {range} 的售出',
   'marketAnalytics.compare.rollUnknownTitle': '只看这条词缀算不出掷值的售出',
   'marketAnalytics.compare.tierTitle': '只看这条词缀是 T{tier} 的售出',

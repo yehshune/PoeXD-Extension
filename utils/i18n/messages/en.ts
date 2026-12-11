@@ -2612,6 +2612,20 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.compare.clear': 'Clear',
   'marketAnalytics.compare.note':
     'Tiers on non-unique items are estimated from each mod value against game data; hybrid or special-source mods that cannot be placed show ?. Uniques are grouped by roll instead: where the value sits in the range recorded by Path of Building (0% = minimum, 100% = maximum); legacy or out-of-range values show ?.',
+  'marketAnalytics.compare.rollImpactTitle': 'Roll impact',
+  'marketAnalytics.compare.rollImpactCaption':
+    'How much more each mod sells for with a high roll (50%+) than a low roll (under 50%), by median price; biggest gaps first',
+  'marketAnalytics.compare.rollImpactCounts': '{high} / {low} sales',
+  'marketAnalytics.compare.rollImpactLowSample': 'few sales',
+  'marketAnalytics.compare.rollImpactRowTitle':
+    'High roll: {high} sales, median {highMedian}; low roll: {low} sales, median {lowMedian}',
+  'marketAnalytics.compare.corruptionTitle': 'Corruption implicits',
+  'marketAnalytics.compare.corruptionCaption':
+    'Implicits added by corruption (not in Path of Building), compared with uncorrupted sales',
+  'marketAnalytics.compare.uncorruptedMedianLabel': 'Uncorrupted median',
+  'marketAnalytics.compare.noUncorruptedSales': 'no uncorrupted sales to compare',
+  'marketAnalytics.table.corruptionShort': 'Corr.',
+  'marketAnalytics.table.corruptionBadge': 'Implicit added by corruption (not in Path of Building)',
   'marketAnalytics.compare.rollTitle': 'Show only sales where this mod rolled {range}',
   'marketAnalytics.compare.rollUnknownTitle':
     'Show only sales where this mod roll could not be placed',
