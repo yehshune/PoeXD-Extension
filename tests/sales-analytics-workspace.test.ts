@@ -251,39 +251,56 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
     ]);
   });
 
-  it('compares normalized mods within one unique with ranges and premium against its median', async () => {
+  it('opens a detail view for one unique with its mods, observed value ranges and table columns', async () => {
     const { workspace } = await setup(eyeSales());
     workspace.selectTarget(workspace.ranking.value[0].key);
 
-    const comparison = workspace.comparison.value;
-    expect(comparison).toMatchObject({ sales: 3, targetMedian: 30, scale: { min: 10, max: 50 } });
-    const discipline = comparison.mods.find(
-      (mod) => mod.label === 'Discipline: # to maximum Energy Shield',
-    );
-    expect(discipline).toMatchObject({
-      count: 2,
-      min: 30,
-      median: 40,
-      max: 50,
-      deltaVsTargetMedian: 10,
+    const detail = workspace.itemDetail.value;
+    expect(detail.all).toMatchObject({ count: 3, min: 10, median: 30, max: 50 });
+    expect(detail.mods[0]).toMatchObject({
+      label: '#% to maximum Energy Shield',
+      count: 3,
+      valued: 3,
+      min: 5,
+      max: 5,
     });
-    expect(discipline?.points.map((point) => point.value)).toEqual([30, 50]);
-    expect(comparison.mods[0]).toMatchObject({ label: '#% to maximum Energy Shield', count: 3 });
+    const discipline = detail.mods.find(
+      (mod) => mod.label === 'Discipline: # to maximum Energy Shield',
+    )!;
+    expect(discipline).toMatchObject({ count: 2, valued: 2, min: 38, max: 40 });
+    expect(detail.columns).toEqual([detail.mods[0].key, discipline.key]);
+    // 只有 3 筆售出：其他售出不足 3 筆，不估當時行情
+    expect(detail.points.every((point) => point.premium === undefined)).toBe(true);
+    expect(workspace.detailRows.value.map((row) => row.value)).toEqual([10, 30, 50]);
   });
 
-  it('filters mods by domain', async () => {
-    const eye = watchersEye(['Haste: 10% chance to gain Onslaught']);
-    const { workspace } = await setup([
-      sale({ item: { ...eye, implicitMods: ['Corrupted: +1 to Level of Socketed Gems'] } }),
-    ]);
+  it('filters the detail by actual mod values and exports only the matching sales', async () => {
+    const { workspace, effects } = await setup(eyeSales());
     workspace.selectTarget(workspace.ranking.value[0].key);
-    workspace.modDomain.value = 'implicit';
-    expect(workspace.comparison.value.mods.map((mod) => mod.label)).toEqual([
-      'Corrupted: # to Level of Socketed Gems',
+    const discipline = workspace.itemDetail.value.mods.find(
+      (mod) => mod.label === 'Discipline: # to maximum Energy Shield',
+    )!;
+
+    workspace.setModFilter(discipline.key, { min: 39 });
+    expect(workspace.itemDetail.value.matched).toMatchObject({ count: 1, median: 30 });
+    expect(workspace.itemDetail.value.points.map((point) => point.matches)).toEqual([
+      false,
+      true,
+      false,
     ]);
+    expect(workspace.detailRows.value.map((row) => row.value)).toEqual([30]);
+
+    workspace.exportCsv();
+    const lines = effects.downloads[0].content.replace('\uFEFF', '').split('\r\n');
+    expect(lines.filter((line) => line.length > 0)).toHaveLength(2);
+
+    workspace.setModFilter(discipline.key, {});
+    expect(workspace.detailRows.value.map((row) => row.value)).toEqual([30, 50]);
+    workspace.clearModFilters();
+    expect(workspace.detailRows.value).toHaveLength(3);
   });
 
-  it('starts a comparison from a mod picked on a sale row and toggles further picks', async () => {
+  it('starts a detail view from a mod picked on a sale row and toggles further picks', async () => {
     const records = eyeSales();
     const { workspace } = await setup([
       ...records,
@@ -297,22 +314,23 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
     workspace.pickMod(row.record, discipline.key);
 
     expect(workspace.target.value?.kind).toBe('unique');
-    expect([...workspace.selectedMods.value]).toEqual([discipline.key]);
-    expect(workspace.tableRows.value).toHaveLength(2);
+    expect([...workspace.modFilters.value.keys()]).toEqual([discipline.key]);
+    expect(workspace.focusMod.value).toBe(discipline.key);
+    expect(workspace.detailRows.value).toHaveLength(2);
 
     workspace.pickMod(row.record, discipline.key);
-    expect(workspace.selectedMods.value.size).toBe(0);
+    expect(workspace.modFilters.value.size).toBe(0);
     expect(workspace.target.value?.kind).toBe('unique');
 
     const ruby = workspace.ranking.value.find((entry) => entry.name === 'Ruby Ring')!;
     workspace.selectTarget(ruby.key);
-    expect(workspace.selectedMods.value.size).toBe(0);
-    expect(new Set(workspace.tableRows.value.map((entry) => entry.name))).toEqual(
+    expect(workspace.modFilters.value.size).toBe(0);
+    expect(new Set(workspace.detailRows.value.map((entry) => entry.name))).toEqual(
       new Set(['Ruby Ring']),
     );
   });
 
-  it('switches the comparison to another item group when a mod of that group is picked', async () => {
+  it('switches the detail view to another item group when a mod of that group is picked', async () => {
     const { workspace } = await setup([
       sale({ item: watchersEye(['Haste: 10% chance to gain Onslaught']) }),
       sale({ item: { name: '', typeLine: 'Ruby Ring', explicitMods: ['+30 to Strength'] } }),
@@ -322,40 +340,135 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
     const rubyRecord = workspace.records.value.find(
       (record) => record.item.typeLine === 'Ruby Ring',
     )!;
-    workspace.clearComparison();
     const ruby = workspace.tableRows.value.find((entry) => entry.record === rubyRecord)!;
 
     workspace.pickMod(ruby.record, ruby.mods[0].key);
 
     expect(workspace.target.value?.name).toBe('Ruby Ring');
-    expect([...workspace.selectedMods.value]).toEqual([ruby.mods[0].key]);
+    expect([...workspace.modFilters.value.keys()]).toEqual([ruby.mods[0].key]);
   });
 
-  it('intersects selected mods and dims mods every matching sale shares', async () => {
+  it('measures mod impact against the market price at the time, not raw prices', async () => {
+    // 價格隨時間上漲 1→8 div；詞綴數值和時間無關，只有溢價會跟著數值走
+    const rolls = [80, 95, 85, 90, 82, 99, 88, 93];
+    const prices = [1, 2.4, 2.6, 4.4, 4.2, 7.2, 6.6, 8.6];
+    const { workspace } = await setup(
+      rolls.map((roll, index) =>
+        sale({
+          amount: prices[index],
+          daysAgo: 8 - index,
+          item: watchersEye([`Discipline: +${roll} to maximum Energy Shield`]),
+        }),
+      ),
+    );
+    workspace.selectTarget(workspace.ranking.value[0].key);
+    const detail = workspace.itemDetail.value;
+    const impact = detail.impacts.find(
+      (entry) => entry.label === 'Discipline: # to maximum Energy Shield',
+    )!;
+    expect(impact).toMatchObject({
+      kind: 'value',
+      sampleSize: 8,
+      from: 80,
+      to: 99,
+      lowSample: false,
+    });
+    expect(impact.effect).toBeGreaterThan(0);
+    expect(workspace.focusMod.value).toBe(impact.key);
+    expect(workspace.focusSeries.value.points).toHaveLength(8);
+    expect(workspace.focusValues.value.size).toBe(8);
+    expect(detail.points.every((point) => point.baseline !== undefined)).toBe(true);
+  });
+
+  it('applies the clicked trend day to the detail and exports from the detail only while it shows', async () => {
+    const { workspace, effects } = await setup([
+      sale({ amount: 10, daysAgo: 1, item: watchersEye(['Haste: 10% chance to gain Onslaught']) }),
+      sale({ amount: 20, daysAgo: 1, item: watchersEye([]) }),
+      sale({ amount: 30, daysAgo: 3, item: watchersEye([]) }),
+      sale({ amount: 5, daysAgo: 20, item: watchersEye([]) }),
+      sale({ amount: 2, daysAgo: 1 }),
+    ]);
+    workspace.selectTarget(workspace.ranking.value[0].key);
+    workspace.toggleDay('2026-12-09');
+    expect(workspace.detailRows.value.map((row) => row.value)).toEqual([10, 20]);
+    expect(workspace.itemDetail.value.all.count).toBe(4);
+    expect(workspace.itemDetail.value.matched.count).toBe(2);
+  });
+
+  it('exports the sales table once the selected item has no sales in the new range', async () => {
+    const { workspace, effects } = await setup([
+      sale({ amount: 30, daysAgo: 3, item: watchersEye([]) }),
+      sale({ amount: 2, daysAgo: 1 }),
+    ]);
+    workspace.selectTarget(workspace.ranking.value.find((row) => row.kind === 'unique')!.key);
+    workspace.setCustomRange({ from: NOW - 2 * DAY, to: NOW });
+    expect(workspace.target.value).toBeUndefined();
+
+    workspace.exportCsv();
+    const lines = effects.downloads[0].content.split('\r\n').filter((line) => line.length > 0);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain('Amethyst Ring');
+  });
+
+  it('ignores a mod filter while no sale in the current range has that mod', async () => {
+    const { workspace } = await setup([
+      sale({ amount: 10, daysAgo: 1, item: watchersEye([]) }),
+      sale({ amount: 30, daysAgo: 10, item: watchersEye(['Haste: 10% chance to gain Onslaught']) }),
+    ]);
+    workspace.selectTarget(workspace.ranking.value[0].key);
+    const haste = workspace.itemDetail.value.mods.find((mod) => mod.label.startsWith('Haste'))!;
+    workspace.setModFilter(haste.key, {});
+    expect(workspace.detailRows.value).toHaveLength(1);
+
+    workspace.setRangePreset('7d');
+    expect(workspace.modFilters.value.size).toBe(0);
+    expect(workspace.detailRows.value).toHaveLength(1);
+    // 換回有這條詞綴的範圍時，原本的篩選又看得到、也照常套用
+    workspace.setRangePreset('30d');
+    expect(workspace.modFilters.value.size).toBe(1);
+    expect(workspace.detailRows.value).toHaveLength(1);
+  });
+
+  it('falls back to the strongest value impact when the picked mod has no number', async () => {
+    const rolls = [80, 95, 85, 90, 82, 99, 88, 93];
+    const prices = [1, 2.4, 2.6, 4.4, 4.2, 7.2, 6.6, 8.6];
+    const { workspace } = await setup(
+      rolls.map((roll, index) =>
+        sale({
+          amount: prices[index],
+          daysAgo: 8 - index,
+          item: watchersEye([`Discipline: +${roll} to maximum Energy Shield`, 'Cannot be Frozen']),
+        }),
+      ),
+    );
+    const row = workspace.tableRows.value[0];
+    const frozen = row.mods.find((mod) => mod.label === 'Cannot be Frozen')!;
+    workspace.pickMod(row.record, frozen.key);
+    expect(workspace.focusMod.value).not.toBe(frozen.key);
+    expect(workspace.focusMod.value).toBe(
+      workspace.itemDetail.value.mods.find((mod) => mod.label.startsWith('Discipline'))!.key,
+    );
+  });
+
+  it('jumps to a sale hidden by a mod filter by clearing the filter', async () => {
     const { workspace } = await setup(eyeSales());
     workspace.selectTarget(workspace.ranking.value[0].key);
-    const disciplineEs = workspace.comparison.value.mods.find((mod) =>
-      mod.label.startsWith('Discipline: # to maximum'),
+    const discipline = workspace.itemDetail.value.mods.find(
+      (mod) => mod.label === 'Discipline: # to maximum Energy Shield',
     )!;
+    workspace.setModFilter(discipline.key, { min: 39 });
+    const hidden = workspace.itemDetail.value.points.find((point) => !point.matches)!;
 
-    workspace.toggleMod(disciplineEs.key);
+    workspace.jumpToSale(hidden.itemId);
 
-    expect(workspace.intersection.value).toEqual({ count: 2, min: 30, median: 40, max: 50 });
-    expect(workspace.tableRows.value).toHaveLength(2);
-    const withHaste = workspace.tableRows.value.find((row) =>
-      row.mods.some((mod) => mod.label.startsWith('Haste')),
-    )!;
-    const emphasis = Object.fromEntries(withHaste.mods.map((mod) => [mod.label, mod.emphasis]));
-    expect(emphasis).toMatchObject({
-      '#% to maximum Energy Shield': 'common',
-      'Discipline: # to maximum Energy Shield': 'common',
-      'Haste: #% chance to gain Onslaught': 'differentiating',
-    });
+    expect(workspace.modFilters.value.size).toBe(0);
+    expect(workspace.target.value?.kind).toBe('unique');
+    expect(workspace.highlightedItemId.value).toBe(hidden.itemId);
   });
 });
 
 describe('SalesAnalyticsWorkspace table and actions', () => {
-  it('narrows the table to the compared target until cleared and filters by text and currency', async () => {
+  it('narrows the detail rows to the selected item and filters the table by text and currency', async () => {
     const { workspace } = await setup([
       sale({ item: watchersEye([]) }),
       sale({ currency: 'chaos', amount: 100 }),
@@ -369,9 +482,10 @@ describe('SalesAnalyticsWorkspace table and actions', () => {
       }),
     ]);
     workspace.selectTarget(workspace.ranking.value.find((row) => row.kind === 'unique')!.key);
-    expect(workspace.tableRows.value).toHaveLength(1);
+    expect(workspace.detailRows.value).toHaveLength(1);
 
     workspace.clearComparison();
+    expect(workspace.target.value).toBeUndefined();
     expect(workspace.tableRows.value).toHaveLength(3);
     workspace.query.value = 'strength';
     expect(workspace.tableRows.value.map((row) => row.name)).toEqual(['Ruby Ring']);

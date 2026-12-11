@@ -200,18 +200,6 @@ export function rollPercent(
   return Math.round(Math.min(1, Math.max(0, best.ratio)) * 100);
 }
 
-/** 擲值分組：1 = 75% 以上、2 = 50–74%、3 = 25–49%、4 = 25% 以下（1 最好，與階級的方向一致） */
-export type RollBand = 1 | 2 | 3 | 4;
-
-export const ROLL_BANDS: readonly RollBand[] = [1, 2, 3, 4];
-
-export function rollBandOf(percent: number): RollBand {
-  if (percent >= 75) return 1;
-  if (percent >= 50) return 2;
-  if (percent >= 25) return 3;
-  return 4;
-}
-
 /** 依英文名稱（不分大小寫）找傳奇條目 */
 export function indexUniquesByName(
   artifact: UniquesArtifact,

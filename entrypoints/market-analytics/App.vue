@@ -12,7 +12,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { provideSaleCurrency } from '@/components/market-analytics/currency-context';
 import LedgerSettingsDrawer from '@/components/market-analytics/LedgerSettingsDrawer.vue';
-import ModComparisonPanel from '@/components/market-analytics/ModComparisonPanel.vue';
+import ItemDetailView from '@/components/market-analytics/item-detail/ItemDetailView.vue';
 import SalesKpiRow from '@/components/market-analytics/SalesKpiRow.vue';
 import SalesRanking from '@/components/market-analytics/SalesRanking.vue';
 import SalesTable from '@/components/market-analytics/SalesTable.vue';
@@ -437,14 +437,33 @@ onMounted(async () => {
         </div>
       </section>
 
-      <!-- 售出紀錄是主要工作區；右側欄有比較對象時顯示詞綴比價，沒有時顯示營收排行 -->
+      <!-- 選了某件物品時，下方整塊換成這件物品的詳細檢視；沒選時是售出紀錄與營收排行 -->
+      <ItemDetailView
+        v-if="workspace.target.value"
+        :target="workspace.target.value"
+        :detail="workspace.itemDetail.value"
+        :rows="workspace.detailRows.value"
+        :filters="workspace.modFilters.value"
+        :focus-mod="workspace.focusMod.value"
+        :focus-series="workspace.focusSeries.value"
+        :focus-values="workspace.focusValues.value"
+        :highlighted="workspace.highlightedItemId.value"
+        :localizer="workspace.localizer.value"
+        :day-filter="workspace.selectedDay.value"
+        @close="workspace.clearComparison"
+        @jump="workspace.jumpToSale"
+        @focus="workspace.focusOn"
+        @set-filter="workspace.setModFilter"
+        @clear-filters="workspace.clearModFilters"
+        @clear-day="workspace.selectedDay.value = null"
+        @export-csv="workspace.exportCsv"
+      />
       <div
+        v-else
         class="grid items-start lg:grid-cols-[minmax(0,2fr)_minmax(360px,1fr)] lg:[&>*:first-child]:border-r lg:[&>*:first-child]:border-border"
       >
         <SalesTable
           :rows="workspace.tableRows.value"
-          :target-name="workspace.target.value?.name ?? null"
-          :selected-mods="workspace.selectedMods.value"
           :query="workspace.query.value"
           :currency="workspace.currency.value"
           :currencies="workspace.currencies.value"
@@ -454,7 +473,6 @@ onMounted(async () => {
           @update:query="workspace.query.value = $event"
           @update:currency="workspace.currency.value = $event"
           @pick-mod="workspace.pickMod"
-          @clear-comparison="workspace.clearComparison"
           @clear-day="workspace.selectedDay.value = null"
           @export-csv="workspace.exportCsv"
         />
@@ -462,21 +480,7 @@ onMounted(async () => {
           data-ma-rail
           class="border-t border-border lg:sticky lg:top-0 lg:max-h-screen lg:overflow-y-auto lg:border-t-0"
         >
-          <ModComparisonPanel
-            v-if="workspace.target.value"
-            :target="workspace.target.value"
-            :comparison="workspace.comparison.value"
-            :domain="workspace.modDomain.value"
-            :selected="workspace.selectedMods.value"
-            :intersection="workspace.intersection.value"
-            @update:domain="workspace.modDomain.value = $event"
-            @toggle="workspace.toggleMod"
-            @clear="workspace.clearMods"
-            @close="workspace.clearComparison"
-            @jump="workspace.jumpToSale"
-          />
           <SalesRanking
-            v-else
             :rows="workspace.ranking.value"
             :kind="workspace.rankingKind.value"
             :selected="workspace.targetKey.value"
