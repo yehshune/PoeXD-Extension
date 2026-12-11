@@ -100,7 +100,7 @@ export function createSalesAnalyticsWorkspace(
   /** 詳細檢視的詞綴數值篩選（詞綴代碼 → 範圍） */
   /** 使用者設定的詞綴篩選；畫面與計算用 `modFilters`（只留這件物品在目前範圍內還有的詞綴） */
   const storedModFilters = shallowRef<ModFilters>(new Map());
-  /** 詳細檢視中使用者點選、要畫「數值 → 售價」的詞綴；沒選時用表格第一欄的詞綴 */
+  /** 詳細檢視中使用者點選、要畫「數值 → 售價」的詞綴；沒選時用數值有高有低的詞綴（表格欄位優先） */
   const chosenFocusMod = shallowRef<string | null>(null);
   const query = shallowRef('');
   const currency = shallowRef<string | null>(null);
