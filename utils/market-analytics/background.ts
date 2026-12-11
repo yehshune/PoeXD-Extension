@@ -372,7 +372,9 @@ export function registerMarketAnalyticsBackground(options: {
   // 使用者授權國際服歷史匯率後，立即回填舊紀錄
   chrome.permissions.onAdded?.addListener((permissions: { origins?: string[] }) => {
     if (
-      permissions.origins?.some((origin: string) => origin.startsWith('https://web.poecdn.com'))
+      permissions.origins?.some((origin: string) =>
+        INTERNATIONAL_HISTORY_ORIGINS.some((allowed) => origin === allowed),
+      )
     ) {
       void coordinator
         .backfillValuations()
