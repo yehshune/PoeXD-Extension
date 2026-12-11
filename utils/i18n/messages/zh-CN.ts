@@ -2394,6 +2394,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.sync.result.busy': '正在同步中',
   'marketAnalytics.sync.result.locked': '官方限速冷却中，{time} 后可再试',
   'marketAnalytics.sync.result.quota': '3 小时额度已用完，最晚 {time} 恢复',
+  'marketAnalytics.sync.result.quotaUsedUp': '3 小时额度已用完',
   'marketAnalytics.sync.result.throttled': '每分钟或每 10 分钟的上限已满，{time} 后可再试',
   'marketAnalytics.sync.result.http': '同步失败（HTTP {status}）',
   'marketAnalytics.settings.title': '同步与数据',

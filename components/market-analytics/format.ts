@@ -87,9 +87,9 @@ export function describeSyncOutcome(outcome: SaleSyncOutcome): {
       };
     case 'quota':
       return {
-        message: t('marketAnalytics.sync.result.quota', {
-          time: outcome.retryAt ? formatTime(outcome.retryAt) : '—',
-        }),
+        message: outcome.retryAt
+          ? t('marketAnalytics.sync.result.quota', { time: formatTime(outcome.retryAt) })
+          : t('marketAnalytics.sync.result.quotaUsedUp'),
         tone: 'error',
       };
     case 'throttled':

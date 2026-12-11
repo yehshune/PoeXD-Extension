@@ -10,7 +10,7 @@ const NOW = Date.parse('2026-12-11T12:00:00Z');
 const ACCOUNT = '5:60:60,10:600:120,15:10800:3600';
 
 describe('readAccountRateLimit', () => {
-  it('keeps every rule with its used count, and the 3-hour remaining for display', () => {
+  it('keeps each shorter rule with its used count, and the 3-hour remaining for display', () => {
     expect(
       readAccountRateLimit(
         { account: ACCOUNT, accountState: '2:60:0,4:600:0,7:10800:0' },
@@ -24,9 +24,40 @@ describe('readAccountRateLimit', () => {
       rules: [
         { limit: 5, period: 60, used: 2 },
         { limit: 10, period: 600, used: 4 },
-        { limit: 15, period: 10800, used: 7 },
       ],
       observedAt: NOW,
+    });
+  });
+
+  it('keeps the 3-hour quota after a 429 for a short limit', () => {
+    const state = readAccountRateLimit(
+      { account: ACCOUNT, accountState: '6:60:60,6:600:0,6:10800:0' },
+      429,
+      NOW,
+    )!;
+    expect(state).toMatchObject({ remaining: 9, blockedUntil: NOW + 60_000 });
+    expect(decideRateLimit(state, NOW + 30_000, MANUAL_SYNC_BUDGET)).toMatchObject({
+      reason: 'locked',
+    });
+    expect(decideRateLimit(state, NOW + 60_000, MANUAL_SYNC_BUDGET)).toEqual({ allowed: true });
+  });
+
+  it('ends a 429 without headers once its cooldown passes', () => {
+    const state = readAccountRateLimit({ retryAfter: '120' }, 429, NOW)!;
+    expect(state).toEqual({ blockedUntil: NOW + 120_000, observedAt: NOW });
+    expect(decideRateLimit(state, NOW + 120_000, MANUAL_SYNC_BUDGET)).toEqual({ allowed: true });
+  });
+
+  it('still checks the 10-minute rule when the 3-hour state is missing', () => {
+    const state = readAccountRateLimit(
+      { account: ACCOUNT, accountState: '2:60:0,10:600:0' },
+      200,
+      NOW,
+    )!;
+    expect(decideRateLimit(state, NOW, MANUAL_SYNC_BUDGET)).toMatchObject({
+      allowed: false,
+      reason: 'throttled',
+      retryAt: NOW + 600_000,
     });
   });
 });

@@ -96,10 +96,11 @@ const timeHeader = useTemplateRef<HTMLElement>('timeHeader');
 const { width: timeWidth } = useElementSize(timeHeader, undefined, { box: 'border-box' });
 const scrollStyle = computed(() => ({ '--ma-time-col': `${Math.ceil(timeWidth.value)}px` }));
 
+// 換行與寬度依欄位而不同（詞綴欄標題可換兩行），不放在共用的類別裡，免得互相蓋掉
 const TH =
-  'ma-head whitespace-nowrap px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-left align-bottom font-normal';
+  'ma-head px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-left align-bottom font-normal';
 const SORT_BUTTON =
-  'inline-flex max-w-[160px] cursor-pointer items-center gap-[2px] border-0 bg-transparent p-0 text-left text-inherit hover:text-foreground';
+  'inline-flex cursor-pointer gap-[2px] border-0 bg-transparent p-0 text-left text-inherit hover:text-foreground';
 const TD = 'px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] align-top';
 </script>
 
@@ -123,8 +124,12 @@ const TD = 'px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] align-top';
       <table class="w-full border-collapse text-[length:var(--pxd-font-secondary)]">
         <thead class="text-[length:var(--pxd-font-caption)] text-muted-foreground">
           <tr class="border-b border-border">
-            <th ref="timeHeader" :class="[TH, 'ma-pin-time']">
-              <button type="button" :class="SORT_BUTTON" @click="sortBy('soldAt')">
+            <th ref="timeHeader" :class="[TH, 'ma-pin-time whitespace-nowrap']">
+              <button
+                type="button"
+                :class="[SORT_BUTTON, 'items-center']"
+                @click="sortBy('soldAt')"
+              >
                 {{ t('marketAnalytics.table.soldAt') }}
                 <component
                   :is="descending ? ArrowDown : ArrowUp"
@@ -134,11 +139,13 @@ const TD = 'px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] align-top';
                 />
               </button>
             </th>
-            <th :class="[TH, 'ma-pin-item']">{{ t('marketAnalytics.table.item') }}</th>
+            <th :class="[TH, 'ma-pin-item whitespace-nowrap']">
+              {{ t('marketAnalytics.table.item') }}
+            </th>
             <th
               v-for="mod in columnMods"
               :key="mod.key"
-              :class="[TH, 'min-w-[72px] whitespace-normal']"
+              :class="[TH, 'min-w-[72px]']"
               :title="mod.label"
             >
               <button
@@ -156,11 +163,13 @@ const TD = 'px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] align-top';
                 />
               </button>
             </th>
-            <th :class="[TH, 'text-right']">{{ t('marketAnalytics.table.price') }}</th>
-            <th :class="[TH, 'text-right']">
+            <th :class="[TH, 'whitespace-nowrap text-right']">
+              {{ t('marketAnalytics.table.price') }}
+            </th>
+            <th :class="[TH, 'whitespace-nowrap text-right']">
               <button
                 type="button"
-                :class="SORT_BUTTON"
+                :class="[SORT_BUTTON, 'items-center']"
                 data-ma-detail-sort="value"
                 @click="sortBy('value')"
               >

@@ -30,7 +30,7 @@ export interface AccountRateLimitState {
   readonly resetAt?: number;
   /** 官方懲罰（或 429）結束時間 */
   readonly blockedUntil?: number;
-  /** 每條規則（每分鐘、每 10 分鐘、每 3 小時）的已用次數；舊版存下的狀態沒有 */
+  /** 比最長期間短的規則（每分鐘、每 10 分鐘）的已用次數；舊版存下的狀態沒有 */
   readonly rules?: readonly RateLimitRuleState[];
   readonly observedAt: number;
 }
@@ -81,11 +81,13 @@ export function readAccountRateLimit(
   let resetAt: number | undefined;
   let blockedUntil: number | undefined;
 
+  const longest = [...limits].sort((a, b) => b.period - a.period)[0];
+  // 最長期間的規則由 remaining／resetAt 表示；這裡只記比它短的規則
   const rules = limits.flatMap((rule) => {
+    if (rule === longest) return [];
     const used = states.find((state) => state.period === rule.period)?.first;
     return used === undefined ? [] : [{ limit: rule.first, period: rule.period, used }];
   });
-  const longest = [...limits].sort((a, b) => b.period - a.period)[0];
   if (longest) {
     const used = states.find((state) => state.period === longest.period)?.first;
     limit = longest.first;
@@ -104,10 +106,10 @@ export function readAccountRateLimit(
           ? penaltySeconds * 1000
           : DEFAULT_429_COOLDOWN_MS;
     blockedUntil = Math.max(blockedUntil ?? 0, now + cooldown);
-    remaining = 0;
+    // 有 3 小時規則的狀態就照它算：超過的可能只是每分鐘或每 10 分鐘的上限，懲罰結束後 3 小時額度仍可用
   }
 
-  if (remaining === undefined && blockedUntil === undefined) return undefined;
+  if (remaining === undefined && blockedUntil === undefined && rules.length === 0) return undefined;
   return {
     ...(remaining !== undefined ? { remaining } : {}),
     ...(limit !== undefined ? { limit } : {}),
@@ -156,11 +158,8 @@ export function decideRateLimit(
       ...(state.resetAt !== undefined ? { retryAt: state.resetAt } : {}),
     };
   }
-  const rules = state.rules ?? [];
-  const longestPeriod = Math.max(0, ...rules.map((rule) => rule.period));
   let throttledUntil: number | undefined;
-  for (const rule of rules) {
-    if (rule.period >= longestPeriod) continue;
+  for (const rule of state.rules ?? []) {
     const until = state.observedAt + rule.period * 1000;
     if (until <= now || rule.limit - rule.used > budget.shortReserve) continue;
     throttledUntil = Math.max(throttledUntil ?? 0, until);

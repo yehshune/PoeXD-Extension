@@ -349,19 +349,20 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
     budget: SyncBudget,
   ): Promise<SaleSyncOutcome> => {
     const key = groupKey(tab);
-    if (inFlight.has(key)) return { ok: false, reason: 'busy' };
     const account = normalizeAccount(tab.account);
-    const decision = decideRateLimit(
-      await store.getRateLimit(rateLimitAccountKey(tab.realm, account)),
-      now(),
-      budget,
-    );
-    if (!decision.allowed) {
-      const { allowed: _allowed, ...blocked } = decision;
-      return { ok: false, ...blocked };
-    }
+    // 限速是每個帳號一份：同一帳號（例如 PoE 1 與 PoE 2 分頁）一次只送一個請求，
+    // 否則兩邊都讀到「還剩 1 次」就會一起送出而超過上限。先佔位再讀狀態，避免讀取期間又有人通過檢查
+    const accountKey = rateLimitAccountKey(tab.realm, account);
+    const accountLock = `account:${accountKey}`;
+    if (inFlight.has(key) || inFlight.has(accountLock)) return { ok: false, reason: 'busy' };
     inFlight.add(key);
+    inFlight.add(accountLock);
     try {
+      const decision = decideRateLimit(await store.getRateLimit(accountKey), now(), budget);
+      if (!decision.allowed) {
+        const { allowed: _allowed, ...blocked } = decision;
+        return { ok: false, ...blocked };
+      }
       await schedule.set(key, now());
       const partition: SalePartition = {
         gameVersion: tab.gameVersion,
@@ -409,6 +410,7 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
       };
     } finally {
       inFlight.delete(key);
+      inFlight.delete(accountLock);
     }
   };
 

@@ -2391,6 +2391,7 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.sync.result.busy': '正在同步中',
   'marketAnalytics.sync.result.locked': '官方限速冷卻中，{time} 後可再試',
   'marketAnalytics.sync.result.quota': '3 小時額度已用完，最晚 {time} 回補',
+  'marketAnalytics.sync.result.quotaUsedUp': '3 小時額度已用完',
   'marketAnalytics.sync.result.throttled': '每分鐘或每 10 分鐘的上限已滿，{time} 後可再試',
   'marketAnalytics.sync.result.http': '同步失敗（HTTP {status}）',
   'marketAnalytics.settings.title': '同步與資料',

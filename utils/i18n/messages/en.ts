@@ -2538,6 +2538,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.sync.result.busy': 'A sync is already running',
   'marketAnalytics.sync.result.locked': 'Rate limited by the official site, try again at {time}',
   'marketAnalytics.sync.result.quota': '3-hour quota used up, back by {time}',
+  'marketAnalytics.sync.result.quotaUsedUp': '3-hour quota used up',
   'marketAnalytics.sync.result.throttled':
     'Per-minute or 10-minute limit reached, try again at {time}',
   'marketAnalytics.sync.result.http': 'Sync failed (HTTP {status})',

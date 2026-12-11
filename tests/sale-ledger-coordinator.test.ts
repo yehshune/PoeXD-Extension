@@ -321,6 +321,21 @@ describe('SaleLedgerCoordinator polling', () => {
     ).toMatchObject({ ok: true });
   });
 
+  it('sends one request at a time per account, even from PoE 1 and PoE 2 tabs', async () => {
+    const { coordinator, relay } = setupLedger({
+      tabs: [tradeTab({ tabId: 1 }), tradeTab({ tabId: 2, gameVersion: 'poe2', league: 'Dawn' })],
+    });
+    relay.responses.push(historyResponse([], { headers: rateHeaders(5, 0, 5) }));
+
+    const outcomes = await Promise.all([
+      coordinator.syncNow({ gameVersion: 'poe1', realm: 'international' }),
+      coordinator.syncNow({ gameVersion: 'poe2', realm: 'international' }),
+    ]);
+
+    expect(outcomes.map((outcome) => (outcome.ok ? 'ok' : outcome.reason))).toEqual(['ok', 'busy']);
+    expect(relay.calls).toHaveLength(1);
+  });
+
   it('reports a missing Trade tab instead of failing a manual sync', async () => {
     const { coordinator } = setupLedger({ tabs: [tradeTab({ realm: 'garena-tw' })] });
     expect(await coordinator.syncNow({ gameVersion: 'poe1', realm: 'international' })).toEqual({
