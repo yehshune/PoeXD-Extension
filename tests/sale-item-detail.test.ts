@@ -2,12 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildItemDetail,
   filterSalesByMods,
-  marketReadings,
   matchesModFilters,
-  modPremiumSeries,
-  premiumRatio,
-  spearman,
-  theilSen,
+  modPriceSeries,
 } from '@/components/market-analytics/sales-workspace/item-detail';
 import {
   displayValueOf,
@@ -98,171 +94,63 @@ describe('數值篩選', () => {
   });
 });
 
-describe('當時行情與溢價', () => {
-  it('依最接近的其他售出的漲跌趨勢推估，不含自己；最早與最晚的售出也不偏', () => {
-    // 每天翻倍的行情，第 4 天有一筆賣到行情的 3 倍
+describe('詳細檢視只呈現售出本身', () => {
+  it('點只帶售出時間、換算售價與是否符合篩選，不推估行情或溢價', () => {
     const rows: Array<[number, number, SaleMod[]]> = Array.from({ length: 8 }, (_, day) => [
-      day,
-      2 ** day * (day === 4 ? 3 : 1),
-      [],
-    ]);
-    const { sales } = build(rows);
-    const readings = marketReadings(sales);
-    const first = readings.get(sales[0].record.itemId)!;
-    const last = readings.get(sales[7].record.itemId)!;
-    const outlier = readings.get(sales[4].record.itemId)!;
-    expect(first.baseline).toBeCloseTo(1);
-    expect(last.baseline).toBeCloseTo(128);
-    expect(first.premium).toBeCloseTo(0);
-    expect(outlier.baseline).toBeCloseTo(16);
-    expect(premiumRatio(outlier.premium)).toBeCloseTo(2);
-  });
-
-  it('鄰居都在同一個時間點時用中位數', () => {
-    const { sales } = build([
-      [0, 10, []],
-      [0, 12, []],
-      [0, 30, []],
-      [5, 20, []],
-    ]);
-    expect(marketReadings(sales, 3).get(sales[3].record.itemId)?.baseline).toBe(12);
-  });
-
-  it('其他售出不足 3 筆，或沒有售價時不算溢價', () => {
-    expect(
-      marketReadings(
-        build([
-          [0, 1, []],
-          [1, 2, []],
-          [2, 3, []],
-        ]).sales,
-      ).size,
-    ).toBe(0);
-    const { sales } = build([
-      [0, 1, []],
-      [1, 2, []],
-      [2, 3, []],
-      [3, 4, []],
-    ]);
-    const withUnvalued = [...sales, { record: record(4) }];
-    const readings = marketReadings(withUnvalued);
-    expect(readings.size).toBe(4);
-    expect(readings.has(withUnvalued[4].record.itemId)).toBe(false);
-  });
-});
-
-describe('Theil–Sen 與 Spearman', () => {
-  it('斜率是成對斜率的中位數，一筆極端值不影響', () => {
-    const fit = theilSen([
-      { x: 0, y: 0 },
-      { x: 1, y: 1 },
-      { x: 2, y: 2 },
-      { x: 3, y: 30 },
-      { x: 4, y: 4 },
-    ])!;
-    expect(fit.slope).toBe(1);
-    expect(fit.intercept).toBe(0);
-    expect(
-      theilSen([
-        { x: 1, y: 1 },
-        { x: 1, y: 2 },
-      ]),
-    ).toBeUndefined();
-  });
-
-  it('等級相關處理同分，沒有變化時是 0', () => {
-    expect(spearman([1, 2, 3, 4], [10, 20, 30, 40])).toBeCloseTo(1);
-    expect(spearman([1, 2, 3, 4], [4, 3, 2, 1])).toBeCloseTo(-1);
-    expect(spearman([1, 1, 2], [5, 5, 9])).toBeCloseTo(1);
-    expect(spearman([1, 2, 3], [7, 7, 7])).toBe(0);
-  });
-});
-
-describe('詞綴影響', () => {
-  it('物品整體漲價時，高數值剛好賣在後面也不會被當成數值很值錢', () => {
-    // 行情每天翻倍成長的物品；生命數值隨時間變高，但每筆都剛好賣在行情價
-    const rows: Array<[number, number, SaleMod[]]> = Array.from({ length: 10 }, (_, day) => [
       day,
       2 ** day,
       [mod('life', 80 + day)],
     ]);
     const { sales, modsOf } = build(rows);
-    const readings = marketReadings(sales);
-    const detail = buildItemDetail(sales, modsOf, readings, new Map());
-    const life = detail.impacts.find((impact) => impact.key === 'life')!;
-    // 用原始售價看數值越高賣越貴；扣掉當時行情後每筆都是行情價，數值沒有影響
-    expect(life.effect).toBeCloseTo(0);
-    expect(detail.points.every((point) => Math.abs(point.premium!) < 1e-9)).toBe(true);
+    const detail = buildItemDetail(sales, modsOf, new Map());
+    expect(Object.keys(detail).sort()).toEqual(['all', 'columns', 'matched', 'mods', 'points']);
+    expect(detail.points[3]).toEqual({
+      itemId: sales[3].record.itemId,
+      soldAt: sales[3].record.soldAt,
+      value: 8,
+      matches: true,
+    });
   });
 
-  it('數值越高溢價越高時影響為正，換算成從最低到最高數值的差距', () => {
-    // 行情固定 10 div；數值每高 1 點售價高約 10%
-    const rows: Array<[number, number, SaleMod[]]> = [80, 90, 85, 95, 82, 88, 92, 84].map(
-      (roll, day) => [day, 10 * Math.exp(0.02 * (roll - 87)), [mod('life', roll)]],
-    );
-    const { sales, modsOf } = build(rows);
-    const detail = buildItemDetail(sales, modsOf, marketReadings(sales), new Map());
-    const [life] = detail.impacts;
-    expect(life).toMatchObject({ key: 'life', kind: 'value', from: 80, to: 95, sampleSize: 8 });
-    expect(life.lowSample).toBe(false);
-    expect(life.effect).toBeGreaterThan(0.2);
-    expect(life.correlation).toBeGreaterThan(0.8);
-
-    const series = modPremiumSeries(sales, modsOf, marketReadings(sales), 'life');
-    expect(series.points).toHaveLength(8);
-    expect(series.fit?.slope).toBeGreaterThan(0);
-  });
-
-  it('數值影響少於 4 筆不列，少於 8 筆標成樣本少並排在後面', () => {
-    const rows: Array<[number, number, SaleMod[]]> = [10, 12, 9, 11, 10, 13].map((price, day) => [
-      day,
-      price,
-      day < 3 ? [mod('res', day + 30), mod('life', day)] : [mod('life', day)],
+  it('詞綴數值與售價的散點只放有數值、換算得出售價的售出，依售出時間排序', () => {
+    const { sales, modsOf } = build([
+      [2, 30, [mod('life', 95)]],
+      [0, 10, [mod('life', 80)]],
+      [1, 20, [mod('haste')]],
     ]);
-    const { sales, modsOf } = build(rows);
-    const detail = buildItemDetail(sales, modsOf, marketReadings(sales), new Map());
-    expect(detail.impacts.some((impact) => impact.key === 'res' && impact.kind === 'value')).toBe(
-      false,
-    );
-    expect(detail.impacts.find((impact) => impact.key === 'life')?.lowSample).toBe(true);
+    const withUnvalued = [...sales, { record: record(3) }];
+    const byRecord = new Map(withUnvalued.map((sale) => [sale.record, modsOf(sale.record)]));
+    byRecord.set(withUnvalued[3].record, [mod('life', 99)]);
+    const series = modPriceSeries(withUnvalued, (r) => byRecord.get(r) ?? [], 'life');
+    expect(series.points).toEqual([
+      { itemId: sales[1].record.itemId, x: 80, y: 10 },
+      { itemId: sales[0].record.itemId, x: 95, y: 30 },
+    ]);
   });
 
-  it('有無詞綴比溢價中位數；瓦詞和沒腐化的售出比', () => {
+  it('瓦詞不當成表格欄位', () => {
     const gems = mod('gems', undefined, { domain: 'implicit', corruption: true });
-    const rows: Array<[number, number, SaleMod[], Record<string, unknown>?]> = [
-      [0, 10, [mod('haste')]],
-      [1, 10, []],
-      [2, 20, [mod('haste')]],
-      [3, 10, []],
-      [4, 10, []],
-      [5, 30, [gems], { corrupted: true }],
-      [6, 10, []],
-      [7, 30, [gems], { corrupted: true }],
-    ];
-    const { sales, modsOf } = build(rows);
-    const detail = buildItemDetail(sales, modsOf, marketReadings(sales), new Map());
-    const gemImpact = detail.impacts.find((impact) => impact.key === 'gems')!;
-    expect(gemImpact).toMatchObject({ kind: 'corruption', sampleSize: 2, comparedSize: 6 });
-    expect(gemImpact.effect).toBeGreaterThan(1);
-    const haste = detail.impacts.find((impact) => impact.key === 'haste')!;
-    expect(haste).toMatchObject({ kind: 'presence', sampleSize: 2, comparedSize: 6 });
-    expect(haste.lowSample).toBe(true);
-    // 瓦詞不當成表格欄位
+    const { sales, modsOf } = build([
+      [0, 10, [mod('life', 80)]],
+      [1, 30, [mod('life', 90), gems], { corrupted: true }],
+      [2, 30, [mod('life', 85), gems], { corrupted: true }],
+    ]);
+    const detail = buildItemDetail(sales, modsOf, new Map());
     expect(detail.mods.find((entry) => entry.key === 'gems')?.corruption).toBe(true);
-    expect(detail.columns).not.toContain('gems');
+    expect(detail.columns).toEqual(['life']);
   });
 
-  it('篩選只影響符合標記、篩選後統計與影響排行；行情仍用全部售出', () => {
+  it('篩選只影響符合標記與篩選後統計', () => {
     const rows: Array<[number, number, SaleMod[]]> = [80, 90, 85, 95, 82, 88].map((roll, day) => [
       day,
       roll / 10,
       [mod('life', roll)],
     ]);
     const { sales, modsOf } = build(rows);
-    const readings = marketReadings(sales);
-    const detail = buildItemDetail(sales, modsOf, readings, new Map([['life', { min: 88 }]]));
+    const detail = buildItemDetail(sales, modsOf, new Map([['life', { min: 88 }]]));
     expect(detail.all.count).toBe(6);
     expect(detail.matched.count).toBe(3);
+    expect(detail.matched.median).toBeCloseTo(9);
     expect(detail.points.map((point) => point.matches)).toEqual([
       false,
       true,
@@ -271,10 +159,6 @@ describe('詞綴影響', () => {
       false,
       true,
     ]);
-    expect(detail.points[1].baseline).toBe(readings.get(sales[1].record.itemId)?.baseline);
-    expect(detail.matched.medianPremium).toBeGreaterThan(0);
-    // 篩選後只剩 3 筆，不足以算數值影響
-    expect(detail.impacts).toEqual([]);
   });
 });
 

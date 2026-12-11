@@ -3,7 +3,7 @@ import { createFakeSalesHost } from '@/components/market-analytics/sales-workspa
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
 import { resetI18nStateForTests } from '@/utils/i18n';
 import { UNIDENTIFIED_ACCOUNT } from '@/utils/market-analytics/sale-record';
-import { LIVE, NOW, resetSaleSeq, sale, utcDayKey } from './helpers/sales-workspace-fixtures';
+import { NOW, resetSaleSeq, sale, utcDayKey } from './helpers/sales-workspace-fixtures';
 
 beforeEach(() => {
   resetSaleSeq();
@@ -18,7 +18,6 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
         sale({ gameVersion: 'poe1', league: 'Keepers', daysAgo: 2 }),
       ],
       {
-        live: LIVE,
         now: NOW,
         sources: [
           {
@@ -75,7 +74,6 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
 
   it('keeps existing ledger accounts when the open tab is logged out, and refreshes open sources on focus', async () => {
     const fake = createFakeSalesHost([sale({ league: 'Keepers', account: 'Exile#1234' })], {
-      live: LIVE,
       now: NOW,
       sources: [
         {
@@ -127,7 +125,6 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
         sale({ league: 'Keepers', account: 'Active#2', amount: 5, daysAgo: 1 }),
       ],
       {
-        live: LIVE,
         now: NOW,
         sources: [
           {
@@ -154,7 +151,6 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
     const fake = createFakeSalesHost(
       [sale({ league: 'Keepers', amount: 2 }), sale({ league: 'Standard', amount: 9 })],
       {
-        live: LIVE,
         now: NOW,
         sources: [
           {

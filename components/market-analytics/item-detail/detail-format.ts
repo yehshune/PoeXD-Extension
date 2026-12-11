@@ -1,21 +1,4 @@
 import { getActiveUiLocale } from '@/utils/i18n';
-import { premiumRatio } from '../sales-workspace/item-detail';
-
-/** 比例 → 帶正負號的百分比（0.234 → `+23%`）；小於 10% 時留一位小數 */
-export function formatSignedPercent(ratio: number | undefined): string {
-  if (ratio === undefined || !Number.isFinite(ratio)) return '—';
-  const percent = ratio * 100;
-  const digits = Math.abs(percent) < 10 ? 1 : 0;
-  const text = percent.toLocaleString(getActiveUiLocale(), {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: digits,
-  });
-  return `${percent > 0 ? '+' : ''}${text}%`;
-}
-
-/** 溢價（對數）→ 帶正負號的百分比 */
-export const formatPremium = (premium: number | undefined) =>
-  premium === undefined ? '—' : formatSignedPercent(premiumRatio(premium));
 
 /** 詞綴數值：最多兩位小數 */
 export const formatModValue = (value: number | undefined) =>
@@ -66,14 +49,6 @@ export function timeTicks(
   }
   return ticks;
 }
-
-/** 比例的顏色：漲綠（主色）跌紅，接近 0 用次要文字色 */
-export const ratioClass = (ratio: number | undefined, muted = false) =>
-  ratio === undefined || muted || Math.abs(ratio) < 0.005
-    ? 'text-muted-foreground'
-    : ratio > 0
-      ? 'text-primary font-semibold'
-      : 'text-destructive';
 
 /**
  * 依數值深淺上色（單一色相：淺 → 深）：最小值 25% 主色、最大值 100% 主色；沒有數值時回傳 undefined

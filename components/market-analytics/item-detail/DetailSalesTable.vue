@@ -11,14 +11,11 @@ import SaleItemThumb from '../SaleItemThumb.vue';
 import InfoHint from '../InfoHint.vue';
 import { saleItemIcon } from '../sale-item-view';
 import { formatDateTime } from '../format';
-import { formatModValue, formatPremium, ratioClass } from './detail-format';
-import { premiumRatio } from '../sales-workspace/item-detail';
+import { formatModValue } from './detail-format';
 
 export interface DetailRow extends ValuedSale {
   readonly name: string;
   readonly mods: readonly SaleMod[];
-  readonly baseline?: number;
-  readonly premium?: number;
 }
 
 /**
@@ -38,7 +35,7 @@ const emit = defineEmits<{
   pin: [itemId: string, event: Event];
 }>();
 
-type SortKey = 'soldAt' | 'value' | 'premium' | `mod:${string}`;
+type SortKey = 'soldAt' | 'value' | `mod:${string}`;
 const sortKey = shallowRef<SortKey>('soldAt');
 const descending = shallowRef(true);
 
@@ -53,7 +50,6 @@ const columnKeys = computed(() => new Set(props.columns));
 const sortValue = (row: DetailRow, key: SortKey): number | undefined => {
   if (key === 'soldAt') return row.record.soldAt;
   if (key === 'value') return row.value;
-  if (key === 'premium') return row.premium;
   const modKey = key.slice(4);
   return row.mods.find((mod) => mod.key === modKey)?.value;
 };
@@ -146,7 +142,12 @@ const TD = 'px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] align-top';
             </th>
             <th :class="[TH, 'text-right']">{{ t('marketAnalytics.table.price') }}</th>
             <th :class="[TH, 'text-right']">
-              <button type="button" :class="SORT_BUTTON" @click="sortBy('value')">
+              <button
+                type="button"
+                :class="SORT_BUTTON"
+                data-ma-detail-sort="value"
+                @click="sortBy('value')"
+              >
                 {{ t('marketAnalytics.table.value') }}
                 <component
                   :is="descending ? ArrowDown : ArrowUp"
@@ -156,27 +157,11 @@ const TD = 'px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] align-top';
                 />
               </button>
             </th>
-            <th :class="[TH, 'text-right']" :title="t('marketAnalytics.detail.table.premiumTitle')">
-              <button
-                type="button"
-                :class="SORT_BUTTON"
-                data-ma-detail-sort="premium"
-                @click="sortBy('premium')"
-              >
-                {{ t('marketAnalytics.detail.table.premium') }}
-                <component
-                  :is="descending ? ArrowDown : ArrowUp"
-                  v-if="sortKey === 'premium'"
-                  class="size-3"
-                  aria-hidden="true"
-                />
-              </button>
-            </th>
           </tr>
         </thead>
         <tbody>
           <tr v-if="rows.length === 0">
-            <td :colspan="columnMods.length + 5" :class="[TD, 'text-muted-foreground']">
+            <td :colspan="columnMods.length + 4" :class="[TD, 'text-muted-foreground']">
               {{ t('marketAnalytics.detail.table.empty') }}
             </td>
           </tr>
@@ -260,16 +245,6 @@ const TD = 'px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] align-top';
               <span class="inline-flex justify-end">
                 <CurrencyAmount :amount="row.value" currency="divine" converted />
               </span>
-            </td>
-            <td
-              :class="[
-                TD,
-                'text-right tabular-nums',
-                ratioClass(row.premium === undefined ? undefined : premiumRatio(row.premium)),
-              ]"
-              data-ma-detail-premium
-            >
-              {{ formatPremium(row.premium) }}
             </td>
           </tr>
         </tbody>

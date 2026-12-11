@@ -10,7 +10,7 @@ import type { SaleMod } from '../sales-workspace/mod-comparison';
 import type {
   ItemDetail,
   ModFilters,
-  ModPremiumSeries,
+  ModPriceSeries,
   ModValueFilter,
 } from '../sales-workspace/item-detail';
 import type { RankingRow, SalesKpis } from '../sales-workspace/sales-projections';
@@ -21,15 +21,13 @@ import { useSaleItemCard } from '../useSaleItemCard';
 import { SALE_RARITY_COLOR } from '../sale-item-view';
 import DetailCharts from './DetailCharts.vue';
 import DetailModFilters from './DetailModFilters.vue';
-import DetailModImpacts from './DetailModImpacts.vue';
 import DetailSalesTable, { type DetailRow } from './DetailSalesTable.vue';
-import { formatPremium } from './detail-format';
 
 /**
  * 單一物品詳細檢視：選了某件傳奇或某種底材後取代總覽（關鍵數字、營收圖、售出紀錄與排行）。
  * 標題列（返回、物品、概況）捲動時固定在頂端；左邊主欄是售價走勢、詞綴數值圖與這件物品的表格，
- * 右邊側欄是詞綴影響與數值篩選，捲動時也固定，調整篩選時圖和表格一直在旁邊。窄螢幕改成單欄：
- * 圖 → 影響與篩選 → 表格。
+ * 右邊側欄是數值篩選，捲動時也固定，調整篩選時圖和表格一直在旁邊。窄螢幕改成單欄：
+ * 圖 → 篩選 → 表格。
  * 圖上的點與表格的列共用一張物品卡：滑過顯示、離開收起，點一下釘選；釘選後可以點卡片上的詞綴改看它。
  */
 const props = defineProps<{
@@ -42,7 +40,7 @@ const props = defineProps<{
   sales: readonly { readonly record: SaleRecord; readonly mods: readonly SaleMod[] }[];
   filters: ModFilters;
   focusMod: string | null;
-  focusSeries: ModPremiumSeries;
+  focusSeries: ModPriceSeries;
   focusValues: ReadonlyMap<string, number>;
   localizer: SaleTextLocalizer;
   /** 趨勢圖點選的日期（也套用在詳細檢視） */
@@ -178,13 +176,6 @@ const STAT = 'flex items-center gap-[var(--pxd-space-xs)]';
           </dt>
           <dd class="m-0 flex items-center gap-[var(--pxd-space-xs)]">
             <CurrencyAmount :amount="detail.matched.median" currency="divine" converted />
-            <span v-if="detail.matched.medianPremium !== undefined" class="text-muted-foreground">
-              {{
-                t('marketAnalytics.detail.stats.matchedPremium', {
-                  premium: formatPremium(detail.matched.medianPremium),
-                })
-              }}
-            </span>
           </dd>
         </div>
       </dl>
@@ -225,11 +216,6 @@ const STAT = 'flex items-center gap-[var(--pxd-space-xs)]';
         data-ma-detail-rail
         class="pxd-scrollbar flex min-w-0 flex-col gap-[var(--pxd-space-xl)] [grid-area:rail] lg:sticky lg:top-[calc(var(--ma-sticky-top)+var(--pxd-space-lg))] lg:max-h-[calc(100vh-var(--ma-sticky-top)-var(--pxd-space-lg)*2)] lg:self-start lg:overflow-y-auto lg:pr-[var(--pxd-space-xs)]"
       >
-        <DetailModImpacts
-          :impacts="detail.impacts"
-          :focus-mod="focusMod"
-          @focus="emit('focus', $event)"
-        />
         <DetailModFilters
           :mods="detail.mods"
           :filters="filters"

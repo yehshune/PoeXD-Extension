@@ -10,7 +10,6 @@ import {
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { t } from '@/utils/i18n';
 import { accountLabel, sourceLabel } from './format';
-import InfoHint from './InfoHint.vue';
 import { ledgerSourceKey } from './sales-workspace/ledger-picker';
 import type { DateRangePreset, SalesAnalyticsWorkspace } from './sales-workspace/workspace';
 
@@ -61,9 +60,6 @@ const onCustomDate = (edge: 'from' | 'to', event: Event) => {
   const { [edge]: _previous, ...rest } = workspace.range.value;
   const time = fromDateInput((event.target as HTMLInputElement).value, edge === 'to');
   workspace.setCustomRange(time === undefined ? rest : { ...rest, [edge]: time });
-};
-const onValuation = (value: unknown) => {
-  if (value === 'sale-time' || value === 'live') workspace.valuationMode.value = value;
 };
 
 const DATE_INPUT =
@@ -190,31 +186,6 @@ const DATE_INPUT =
         :aria-label="t('marketAnalytics.range.to')"
         :class="DATE_INPUT"
         @change="onCustomDate('to', $event)"
-      />
-    </div>
-    <div
-      v-if="workspace.canChooseValuation.value"
-      class="ml-auto flex items-center gap-[var(--pxd-space-xs)]"
-      data-ma-valuation
-    >
-      <ToggleGroup
-        :model-value="workspace.valuationMode.value"
-        type="single"
-        variant="outline"
-        size="sm"
-        :aria-label="t('marketAnalytics.valuation.label')"
-        @update:model-value="onValuation"
-      >
-        <ToggleGroupItem value="sale-time" class="data-[state=on]:font-semibold">{{
-          t('marketAnalytics.valuation.saleTime')
-        }}</ToggleGroupItem>
-        <ToggleGroupItem value="live" class="data-[state=on]:font-semibold">{{
-          t('marketAnalytics.valuation.live')
-        }}</ToggleGroupItem>
-      </ToggleGroup>
-      <InfoHint
-        :text="t('marketAnalytics.valuation.hint')"
-        :label="t('marketAnalytics.valuation.hintLabel')"
       />
     </div>
   </div>

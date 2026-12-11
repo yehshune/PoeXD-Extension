@@ -8,32 +8,21 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { t } from '@/utils/i18n';
-import {
-  premiumRatio,
-  type ItemDetail,
-  type ModPremiumSeries,
-} from '../sales-workspace/item-detail';
+import type { ItemDetail, ModPriceSeries } from '../sales-workspace/item-detail';
 import { formatDateTime, formatDivine, formatDivineValue } from '../format';
 import InfoHint from '../InfoHint.vue';
 import DetailScatterPlot, { type ScatterPoint } from './DetailScatterPlot.vue';
-import {
-  formatModValue,
-  formatPremium,
-  formatShortDate,
-  timeTicks,
-  formatSignedPercent,
-  sequentialColor,
-} from './detail-format';
+import { formatModValue, formatShortDate, timeTicks, sequentialColor } from './detail-format';
 
 /**
- * 詳細檢視的兩張圖，上下排列：上面是每筆售價與當時行情（點依選定詞綴的數值深淺上色），
- * 下面是選定詞綴的數值與「比當時行情高或低」的關係（虛線是 Theil–Sen 趨勢）。
+ * 詳細檢視的兩張圖，上下排列，只畫實際售出：上面是每筆售價對售出時間（點依選定詞綴的數值深淺上色），
+ * 下面是每筆售價對選定詞綴的數值。不畫行情線或趨勢線。
  * 圖的讀法收在標題旁的說明圖示裡。滑過點顯示那一筆的物品卡（上方附這張圖的數值），點一下釘選。
  */
 const props = defineProps<{
   detail: ItemDetail;
   focusMod: string | null;
-  focusSeries: ModPremiumSeries;
+  focusSeries: ModPriceSeries;
   focusValues: ReadonlyMap<string, number>;
   /** 物品卡釘選中的那一筆，點放大 */
   pinned: string | null;
@@ -68,14 +57,6 @@ const priceLines = computed(() => {
     map.set(point.itemId, [
       formatDateTime(point.soldAt),
       t('marketAnalytics.detail.chart.priceLine', { value: formatDivine(point.value) }),
-      ...(point.baseline !== undefined
-        ? [
-            t('marketAnalytics.detail.chart.baselineLine', {
-              value: formatDivine(point.baseline),
-              premium: formatPremium(point.premium),
-            }),
-          ]
-        : []),
       ...(focused.value && modValue !== undefined
         ? [
             t('marketAnalytics.detail.chart.modLine', {
@@ -106,20 +87,10 @@ const pricePoints = computed((): ScatterPoint[] =>
   }),
 );
 
-const baselinePath = computed(() =>
-  props.detail.points.flatMap((point) =>
-    point.baseline === undefined ? [] : [{ x: point.soldAt, y: point.baseline }],
-  ),
+const modPoints = computed((): ScatterPoint[] =>
+  props.focusSeries.points.map((point) => ({ id: point.itemId, x: point.x, y: point.y })),
 );
-
-const premiumPoints = computed((): ScatterPoint[] =>
-  props.focusSeries.points.map((point) => ({
-    id: point.itemId,
-    x: point.x,
-    y: premiumRatio(point.y),
-  })),
-);
-const premiumLines = computed(
+const modLines = computed(
   () =>
     new Map(
       props.focusSeries.points.map((point) => [
@@ -129,7 +100,7 @@ const premiumLines = computed(
             mod: focused.value?.label ?? '',
             value: formatModValue(point.x),
           }),
-          t('marketAnalytics.detail.chart.premiumLine', { premium: formatPremium(point.y) }),
+          t('marketAnalytics.detail.chart.priceLine', { value: formatDivine(point.y) }),
         ] as readonly string[],
       ]),
     ),
@@ -140,32 +111,10 @@ const priceSummary =
   (id: string): Summary =>
   () =>
     priceLines.value.get(id) ?? [];
-const premiumSummary =
+const modSummary =
   (id: string): Summary =>
   () =>
-    premiumLines.value.get(id) ?? [];
-
-/** 趨勢在對數溢價上是直線，換成百分比後畫成曲線 */
-const premiumTrend = computed(() => {
-  const { fit, points } = props.focusSeries;
-  if (!fit || points.length < 2) return undefined;
-  const xs = points.map((point) => point.x);
-  const min = Math.min(...xs);
-  const max = Math.max(...xs);
-  if (min === max) return undefined;
-  const STEPS = 24;
-  return Array.from({ length: STEPS + 1 }, (_, index) => {
-    const x = min + ((max - min) * index) / STEPS;
-    return { x, y: premiumRatio(fit.intercept + fit.slope * x) };
-  });
-});
-
-const hasBaseline = computed(() => baselinePath.value.length > 0);
-const priceHint = computed(() =>
-  hasBaseline.value
-    ? t('marketAnalytics.detail.chart.priceCaption')
-    : t('marketAnalytics.detail.chart.noBaseline'),
-);
+    modLines.value.get(id) ?? [];
 </script>
 
 <template>
@@ -176,15 +125,14 @@ const priceHint = computed(() =>
           class="m-0 flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)] font-semibold"
         >
           {{ t('marketAnalytics.detail.chart.priceTitle') }}
-          <InfoHint :text="priceHint" :label="t('marketAnalytics.detail.chart.priceHintLabel')" />
+          <InfoHint
+            :text="t('marketAnalytics.detail.chart.priceCaption')"
+            :label="t('marketAnalytics.detail.chart.priceHintLabel')"
+          />
         </h3>
         <span
           class="flex flex-wrap items-center gap-x-[var(--pxd-space-md)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
         >
-          <span v-if="hasBaseline" class="inline-flex items-center gap-[var(--pxd-space-xs)]">
-            <span class="inline-block h-[2px] w-4 bg-muted-foreground" aria-hidden="true" />
-            {{ t('marketAnalytics.detail.chart.baselineLegend') }}
-          </span>
           <span
             v-if="focused && focusValues.size > 0"
             class="inline-flex items-center gap-[var(--pxd-space-xs)]"
@@ -205,7 +153,6 @@ const priceHint = computed(() =>
       </header>
       <DetailScatterPlot
         :points="pricePoints"
-        :path="baselinePath"
         :format-x="formatShortDate"
         :x-ticks="timeTicks"
         :format-y="formatDivineValue"
@@ -223,10 +170,10 @@ const priceHint = computed(() =>
         <h3
           class="m-0 flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)] font-semibold"
         >
-          {{ t('marketAnalytics.detail.chart.premiumTitle') }}
+          {{ t('marketAnalytics.detail.chart.modTitle') }}
           <InfoHint
-            :text="t('marketAnalytics.detail.chart.premiumCaption')"
-            :label="t('marketAnalytics.detail.chart.premiumHintLabel')"
+            :text="t('marketAnalytics.detail.chart.modCaption')"
+            :label="t('marketAnalytics.detail.chart.modHintLabel')"
           />
         </h3>
         <Select
@@ -250,23 +197,22 @@ const priceHint = computed(() =>
         </Select>
       </header>
       <DetailScatterPlot
-        v-if="premiumPoints.length > 0"
-        :points="premiumPoints"
-        :trend="premiumTrend"
-        :reference-y="0"
+        v-if="modPoints.length > 0"
+        :points="modPoints"
         :format-x="formatModValue"
-        :format-y="formatSignedPercent"
+        :format-y="formatDivineValue"
         :highlighted="pinned"
-        :label="t('marketAnalytics.detail.chart.premiumTitle')"
-        @enter="(id, event) => emit('enter', id, event, premiumSummary(id))"
+        :label="t('marketAnalytics.detail.chart.modTitle')"
+        zero-based
+        @enter="(id, event) => emit('enter', id, event, modSummary(id))"
         @leave="emit('leave')"
-        @pin="(id, event) => emit('pin', id, event, premiumSummary(id))"
+        @pin="(id, event) => emit('pin', id, event, modSummary(id))"
       />
       <p
         v-else
         class="m-0 py-[var(--pxd-space-lg)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
       >
-        {{ t('marketAnalytics.detail.chart.noPremium') }}
+        {{ t('marketAnalytics.detail.chart.noModPoints') }}
       </p>
     </section>
   </div>

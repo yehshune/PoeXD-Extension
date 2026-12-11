@@ -1,6 +1,5 @@
 import { shallowRef } from 'vue';
 import { downloadTextFile } from '@/utils/download-file';
-import { extensionMessaging } from '@/utils/extension-protocol';
 import { loadExtensionJson } from '@/utils/extension-json-cache';
 import { callMarketAnalytics } from '@/utils/market-analytics/client';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
@@ -349,15 +348,6 @@ export function createChromeSalesHost() {
         localizers.set(key, pending);
       }
       return pending;
-    },
-    async fetchLiveRates(key) {
-      if (key.realm === 'tencent') return undefined;
-      const outcome = await extensionMessaging.sendMessage('economy:fetchCurrencyRates', {
-        version: key.gameVersion,
-        league: key.league,
-        realm: key.realm,
-      });
-      return outcome?.success ? outcome.data : undefined;
     },
     parseModLine: modLines.parse,
     resolveModTier: modTiers.resolve,

@@ -208,13 +208,13 @@ describe('tier spans', () => {
       [sales[1].record, [mod(undefined, 80)]],
       [sales[2].record, [mod(1, 99)]],
     ]);
-    const detail = buildItemDetail(sales, (r) => tiers.get(r) ?? [], new Map(), new Map());
+    const detail = buildItemDetail(sales, (r) => tiers.get(r) ?? [], new Map());
     expect(detail.mods[0]).toMatchObject({ count: 3, valued: 3, min: 70, max: 99 });
     expect(detail.mods[0].tiers).toEqual([
       { tier: 1, count: 1, min: 99, max: 99 },
       { tier: 2, count: 1, min: 70, max: 70 },
     ]);
-    const plain = buildItemDetail(sales, () => [mod()], new Map(), new Map());
+    const plain = buildItemDetail(sales, () => [mod()], new Map());
     expect(plain.mods[0].tiers).toBeUndefined();
   });
 
