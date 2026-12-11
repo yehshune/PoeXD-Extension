@@ -144,52 +144,83 @@ export function tierOfThreshold(
   return ladder.steps.find((step) => magnitude >= Math.abs(step.floor))?.tier;
 }
 
+interface StatSlotRef {
+  tier: CompactModTier;
+  slot: number;
+  pure: boolean;
+}
+
+/** 依 stat 代碼與數值查階級表；查不到時回傳 undefined */
+export type StatTierLookup = (statKey: string, value: number) => TierLadder | undefined;
+
+const NO_TIER_LOOKUP: StatTierLookup = () => undefined;
+
+function statKeysOf(tier: CompactModTier): string[] {
+  const keys = new Set<string>();
+  if (tier.id) keys.add(tier.id);
+  for (const key of tier.statIds ?? tier.ids ?? []) if (key) keys.add(key);
+  return [...keys];
+}
+
 /**
- * 計算草稿內每條適用詞綴的階級表。
- * - 只處理有數值的非 pseudo 詞綴；`allowedTypes` 為空時拒絕比對，避免混入其他裝備類別。
+ * 預先把裝備類別一般池的詞綴依 stat 代碼建索引，之後每條詞綴只查自己的槽位。
+ * - 只處理一般隨機詞綴（前綴／後綴）；`allowedTypes` 為空時拒絕比對，避免混入其他裝備類別。
  * - 只取一般池（`normal` affinity），排除精華、勢力、隱匿等特殊池污染。
  * - 優先使用單一詞綴池（pure），找不到才退回槽位數完全對齊的複合詞綴。
  */
-export function computeTierLadders(
-  draft: SimilarSearchDraft,
+export function createStatTierLookup(
   artifact: ModsTiersArtifact | null | undefined,
   allowedTypes: ReadonlySet<string>,
-): Record<string, TierLadder> {
+): StatTierLookup {
   if (
     !artifact ||
     !Array.isArray(artifact.tiers) ||
     artifact.tiers.length === 0 ||
     allowedTypes.size === 0
   ) {
-    return {};
+    return NO_TIER_LOOKUP;
   }
-  const candidates = draft.stats.filter(
-    (stat) => !stat.pseudo && !stat.valueless && stat.value !== 0,
-  );
-  if (candidates.length === 0) return {};
-
-  const pureRanges = new Map<string, TierRange[]>();
-  const hybridRanges = new Map<string, TierRange[]>();
-  const targetStats = new Map<string, DraftStat>(candidates.map((stat) => [stat.key, stat]));
-
+  const pureRefs = new Map<string, StatSlotRef[]>();
+  const hybridRefs = new Map<string, StatSlotRef[]>();
   for (const tier of artifact.tiers) {
     if (!REGULAR_GENERATION_TYPES.has(tier.generation_type)) continue;
     if (!isNormalAffinity(tier)) continue;
     if (!tierMatchesAllowedTypes(artifact, tier, allowedTypes)) continue;
-    for (const [statKey, stat] of targetStats) {
+    for (const statKey of statKeysOf(tier)) {
       const matched = matchStatSlot(tier, statKey);
       if (!matched) continue;
-      const range = paramRangeOf(tier, matched.slot, matched.pure, stat.value < 0);
-      if (!range) continue;
-      const bucket = matched.pure ? pureRanges : hybridRanges;
-      bucket.set(statKey, [...(bucket.get(statKey) ?? []), range]);
+      const bucket = matched.pure ? pureRefs : hybridRefs;
+      bucket.set(statKey, [...(bucket.get(statKey) ?? []), { tier, ...matched }]);
     }
   }
+  const rangesOf = (refs: readonly StatSlotRef[] | undefined, negative: boolean) =>
+    (refs ?? []).flatMap(({ tier, slot, pure }) => {
+      const range = paramRangeOf(tier, slot, pure, negative);
+      return range ? [range] : [];
+    });
+  return (statKey, value) => {
+    if (!Number.isFinite(value) || value === 0) return undefined;
+    const negative = value < 0;
+    const pure = rangesOf(pureRefs.get(statKey), negative);
+    const pool = pure.length > 0 ? pure : rangesOf(hybridRefs.get(statKey), negative);
+    return pool.length > 0 ? ladderOf(pool, value) : undefined;
+  };
+}
 
+/** 計算草稿內每條適用詞綴（有數值的非 pseudo 詞綴）的階級表 */
+export function computeTierLadders(
+  draft: SimilarSearchDraft,
+  artifact: ModsTiersArtifact | null | undefined,
+  allowedTypes: ReadonlySet<string>,
+): Record<string, TierLadder> {
+  const candidates = draft.stats.filter(
+    (stat) => !stat.pseudo && !stat.valueless && stat.value !== 0,
+  );
+  if (candidates.length === 0) return {};
+  const lookup = createStatTierLookup(artifact, allowedTypes);
   return Object.fromEntries(
     candidates.flatMap((stat) => {
-      const pool = pureRanges.get(stat.key) ?? hybridRanges.get(stat.key);
-      const ladder = pool ? ladderOf(pool, stat.value) : undefined;
+      const ladder = lookup(stat.key, stat.value);
       return ladder ? [[stat.key, ladder] as const] : [];
     }),
   );

@@ -273,7 +273,14 @@ const chipClass = (key: string, emphasis: ModEmphasis) =>
             :class="[CHIP, chipClass(mod.key, mod.emphasis)]"
             @click.stop="emit('pickMod', row.record, mod.key)"
           >
-            {{ mod.text }}
+            <span
+              v-if="mod.tier !== undefined"
+              data-ma-mod-tier
+              class="mr-[var(--pxd-space-xs)] font-semibold tabular-nums"
+              :class="mod.tier === 1 ? 'text-primary' : ''"
+              :title="t('marketAnalytics.table.tierBadge', { tier: mod.tier })"
+              >T{{ mod.tier }}</span
+            >{{ mod.text }}
           </button>
         </span>
       </span>

@@ -10,8 +10,8 @@ import {
   createPriceInDivineConverter,
   loadEnglishStatText,
   loadPoe1BaseStats,
-  modTypesForTradeCategory,
 } from '@/entrypoints/content/logic/similar-search-chrome-host';
+import { modTypesForTradeCategory } from '@/utils/official-category-resolver';
 import { installSimilarSortClickInterceptor } from '@/entrypoints/content/logic/similar-search-feature';
 import {
   clampFloatingPosition,

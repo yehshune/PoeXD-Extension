@@ -111,7 +111,12 @@ export function createSalesAnalyticsWorkspace(
   const modsOf = (record: SaleRecord): SaleMod[] => {
     let mods = modCache.get(record);
     if (!mods) {
-      mods = extractSaleMods(record, host.parseModLine, localizer.value.modLine);
+      mods = extractSaleMods(
+        record,
+        host.parseModLine,
+        localizer.value.modLine,
+        host.resolveModTier,
+      );
       modCache.set(record, mods);
     }
     return mods;
@@ -497,8 +502,7 @@ export function createSalesAnalyticsWorkspace(
           targetKey.value = null;
           selectedMods.value = new Set();
         } else {
-          const keys = new Set(modsOf(sale.record).map((mod) => mod.key));
-          if (![...selectedMods.value].every((key) => keys.has(key)))
+          if (intersectSales([sale], modsOf, selectedMods.value).length === 0)
             selectedMods.value = new Set();
         }
       }

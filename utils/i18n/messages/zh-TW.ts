@@ -2460,7 +2460,10 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.compare.noMods': '這件物品沒有可比較的詞綴',
   'marketAnalytics.compare.intersectionNone': '沒有售出同時擁有選取的 {selected} 條詞綴',
   'marketAnalytics.compare.clear': '清除選取',
-  'marketAnalytics.compare.note': '官方交易紀錄不含詞綴階級，這裡只比較詞綴是否出現。',
+  'marketAnalytics.compare.note':
+    '稀有等非傳奇物品的階級是用詞綴數值對照遊戲資料推算的，複合詞綴或特殊來源推算不出時標「?」；傳奇只比較詞綴是否出現。',
+  'marketAnalytics.compare.tierTitle': '只看這條詞綴是 T{tier} 的售出',
+  'marketAnalytics.compare.tierUnknownTitle': '只看這條詞綴推算不出階級的售出',
   'marketAnalytics.compare.pointTitle': '{value}，點擊跳到這筆',
   'marketAnalytics.table.title': '售出紀錄',
   'marketAnalytics.table.search': '搜尋物品、底材或詞綴',
@@ -2480,6 +2483,7 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.table.clearComparison': '清除比較',
   'marketAnalytics.table.pickHint':
     '點詞綴標籤，比較同一件傳奇或同底材有這條詞綴的售價；滑過紀錄看物品卡，點一下固定',
+  'marketAnalytics.table.tierBadge': '推算階級 T{tier}',
   'marketAnalytics.table.pickMod': '比較有這條詞綴的售價',
   'marketAnalytics.table.currency': '通貨',
   'marketAnalytics.trend.clearFilter': '清除 {date} 篩選',

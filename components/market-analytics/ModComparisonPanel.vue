@@ -4,7 +4,12 @@ import { X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { t } from '@/utils/i18n';
-import type { ModComparison, ModDomainFilter, PriceStats } from './sales-workspace/mod-comparison';
+import type {
+  ModComparison,
+  ModDistribution,
+  ModDomainFilter,
+  PriceStats,
+} from './sales-workspace/mod-comparison';
 import type { RankingRow } from './sales-workspace/sales-projections';
 import CurrencyAmount from './CurrencyAmount.vue';
 import { formatDivine } from './format';
@@ -12,6 +17,7 @@ import { formatDivine } from './format';
 /**
  * Same-Unique / Same-Base 詞綴比價（右側欄）：每條詞綴兩行，第一行是詞綴與筆數，第二行以共用的
  * 價格刻度畫出 min — median — max 區間與每筆售出的散點；點詞綴做 AND 交集，點散點跳到那筆售出。
+ * 非傳奇物品有推算出階級時再多一行階級分組（筆數與售價中位數），點一階只看這條詞綴是那一階的售出。
  */
 const props = defineProps<{
   target: RankingRow | undefined;
@@ -41,6 +47,15 @@ const position = computed(() => {
   const span = scale.max - scale.min;
   return (value: number) => (span > 0 ? ((value - scale.min) / span) * 100 : 50);
 });
+
+const isSelected = (mod: ModDistribution) =>
+  props.selected.has(mod.key) ||
+  (mod.tiers?.some((bucket) => props.selected.has(bucket.key)) ?? false);
+
+const tierTitle = (tier: number | undefined) =>
+  tier === undefined
+    ? t('marketAnalytics.compare.tierUnknownTitle')
+    : t('marketAnalytics.compare.tierTitle', { tier });
 
 const deltaClass = (delta: number | undefined) =>
   delta === undefined
@@ -138,7 +153,7 @@ const deltaClass = (delta: number | undefined) =>
         v-for="mod in comparison.mods"
         :key="mod.key"
         class="flex flex-col gap-[var(--pxd-space-xs)] border-b border-border/60 px-[var(--pxd-space-xl)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-secondary)]"
-        :class="selected.has(mod.key) ? 'bg-accent/40' : ''"
+        :class="isSelected(mod) ? 'bg-accent/40' : ''"
       >
         <div class="flex items-baseline gap-[var(--pxd-space-md)]">
           <button
@@ -208,6 +223,30 @@ const deltaClass = (delta: number | undefined) =>
               >+</template
             ><CurrencyAmount :amount="mod.deltaVsTargetMedian" currency="divine" converted />
           </span>
+        </div>
+        <div
+          v-if="mod.tiers"
+          data-ma-tier-buckets
+          class="flex flex-wrap gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
+        >
+          <button
+            v-for="bucket in mod.tiers"
+            :key="bucket.key"
+            type="button"
+            :data-ma-tier="bucket.key"
+            :aria-pressed="selected.has(bucket.key)"
+            :title="tierTitle(bucket.tier)"
+            class="flex cursor-pointer items-center gap-[var(--pxd-space-xs)] rounded-sm border border-border bg-transparent px-[var(--pxd-space-xs)] text-inherit hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary/15"
+            @click="emit('toggle', bucket.key)"
+          >
+            <span class="font-semibold tabular-nums">{{
+              bucket.tier !== undefined ? `T${bucket.tier}` : '?'
+            }}</span>
+            <span class="tabular-nums text-muted-foreground">{{
+              t('marketAnalytics.compare.salesCount', { count: bucket.count })
+            }}</span>
+            <CurrencyAmount :amount="bucket.median" currency="divine" converted />
+          </button>
         </div>
       </li>
     </ul>

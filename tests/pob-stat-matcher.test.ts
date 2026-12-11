@@ -179,6 +179,25 @@ describe('loadStatMatcher：隨擴充發佈的資料分片', () => {
     const real = await loadStatMatcher(loadJson, 'poe2');
     expect(real.match('+117 to maximum Life', { preferLocal: false })?.value).toBe(117);
   });
+
+  it('台服、騰訊服的中文物品文字以該語系句型比對，數字旁有沒有空格都對得到', async () => {
+    const tw = await loadStatMatcher(loadJson, 'poe1', 'zh-TW');
+    expect(tw.match('+95 最大生命', { preferLocal: false })).toEqual({
+      statId: 'explicit.stat_3299347043',
+      value: 95,
+    });
+    expect(tw.match('附加 10 至 20 物理傷害', { preferLocal: true })?.statId).toBe(
+      'explicit.stat_1940865751',
+    );
+    const cn = await loadStatMatcher(loadJson, 'poe1', 'zh-CN');
+    expect(cn.match('+46% 火焰抗性', { preferLocal: false })?.statId).toBe(
+      'explicit.stat_3372524247',
+    );
+    // PoE 2 繁中句型寫成「{0:+d}最大生命」，物品文字可能有空格
+    const poe2 = await loadStatMatcher(loadJson, 'poe2', 'zh-TW');
+    expect(poe2.match('+117 最大生命', { preferLocal: false })?.value).toBe(117);
+    expect(poe2.match('+117最大生命', { preferLocal: false })?.value).toBe(117);
+  });
 });
 
 describe('PoB 物品詞綴解析', () => {

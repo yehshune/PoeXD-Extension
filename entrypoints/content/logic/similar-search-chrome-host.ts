@@ -2,7 +2,6 @@
  * 找相似 host seam（`SimilarSearchHost`）的正式環境 adapter：接上市集頁的 Cross-World RPC、
  * 限速的官方 transport、擴充套件資料、匯率與偏好。
  */
-import { getTradeMapping } from '@/components/sidebar/mapping-registry';
 import { loadModsTiersArtifact } from '@/utils/affix-lexicon';
 import { requestMainWorld } from '@/utils/cross-world-rpc';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
@@ -20,6 +19,7 @@ import {
   type CurrencyConverter,
   type Poe1BaseStats,
 } from '@/utils/similar-item-search';
+import { modTypesForTradeCategory } from '@/utils/official-category-resolver';
 import { pageSimilarBatchVisibility } from '@/utils/similar-search-ids';
 import type { PoeVersion } from '@/utils/trade-context';
 import { isPriceConversionSupported } from '@/utils/trade-realms';
@@ -131,34 +131,6 @@ export function createPriceInBaseConverter(
   rates: CurrencyRateSnapshot | undefined,
 ): CurrencyConverter | undefined {
   return createCurrencyConverter(baseCurrencyOf(version), rates);
-}
-
-function resolveJewelMainKeyPoe1(baseType: string | undefined): string {
-  const lower = (baseType ?? '').toLowerCase();
-  if (lower.includes('cluster jewel')) return 'cluster_jewel';
-  if (lower.includes('eye jewel')) return 'abyss_jewel';
-  return 'jewel';
-}
-
-/** 將官方市集類別（如 `armour.chest`、`weapon.wand`、`jewel`）展開為 `mods-tiers.json` `typeTable` 對應的所有基底鍵 */
-export function modTypesForTradeCategory(
-  version: PoeVersion,
-  category: string,
-  baseType?: string,
-): Set<string> {
-  const mapping = getTradeMapping(version);
-  if (!mapping) return new Set();
-  const normalized = category.toLowerCase();
-  const mainKey =
-    mapping.machineOptionLookup?.[normalized] ??
-    (version === 'poe1' && normalized === 'jewel' ? resolveJewelMainKeyPoe1(baseType) : undefined);
-  if (!mainKey) return new Set();
-  const keys = new Set<string>([mainKey]);
-  const row = mapping.typeRowConfigs.find((candidate) => candidate.mainKey === mainKey);
-  if (row) {
-    Object.keys(row.subKeys).forEach((subKey) => keys.add(subKey));
-  }
-  return keys;
 }
 
 export interface ChromeSimilarHostInput {

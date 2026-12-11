@@ -98,10 +98,12 @@ export {
 } from './pareto';
 export {
   computeTierLadders,
+  createStatTierLookup,
   relaxedSoftFloors,
   RELAX_TIER_STEPS,
   tierOfThreshold,
   withLadderTiers,
+  type StatTierLookup,
   type TierLadder,
   type TierLadderStep,
 } from './tier-ladder';

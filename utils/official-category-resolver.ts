@@ -144,3 +144,31 @@ export function resolveOfficialCategoryOption(
 
   return null;
 }
+
+function resolveJewelMainKeyPoe1(baseType: string | undefined): string {
+  const lower = (baseType ?? '').toLowerCase();
+  if (lower.includes('cluster jewel')) return 'cluster_jewel';
+  if (lower.includes('eye jewel')) return 'abyss_jewel';
+  return 'jewel';
+}
+
+/** 將官方市集類別（如 `armour.chest`、`weapon.wand`、`jewel`）展開為 `mods-tiers.json` `typeTable` 對應的所有基底鍵 */
+export function modTypesForTradeCategory(
+  version: PoeVersion,
+  category: string,
+  baseType?: string,
+): Set<string> {
+  const mapping = getTradeMapping(version);
+  if (!mapping) return new Set();
+  const normalized = category.toLowerCase();
+  const mainKey =
+    mapping.machineOptionLookup?.[normalized] ??
+    (version === 'poe1' && normalized === 'jewel' ? resolveJewelMainKeyPoe1(baseType) : undefined);
+  if (!mainKey) return new Set();
+  const keys = new Set<string>([mainKey]);
+  const row = mapping.typeRowConfigs.find((candidate) => candidate.mainKey === mainKey);
+  if (row) {
+    Object.keys(row.subKeys).forEach((subKey) => keys.add(subKey));
+  }
+  return keys;
+}
