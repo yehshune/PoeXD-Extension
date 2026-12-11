@@ -43,10 +43,13 @@ export function formatTime(epochMs: number): string {
   });
 }
 
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+const MEGABYTE = 1024 * 1024;
+
+/** 容量一律以 MB 顯示（小數兩位）；有資料但不到 0.01 MB 時顯示「< 0.01 MB」，不會看起來像空的 */
+export function formatMegabytes(bytes: number): string {
+  if (bytes <= 0) return '0 MB';
+  const megabytes = bytes / MEGABYTE;
+  return megabytes < 0.01 ? '< 0.01 MB' : `${megabytes.toFixed(2)} MB`;
 }
 
 export function accountLabel(account: string): string {

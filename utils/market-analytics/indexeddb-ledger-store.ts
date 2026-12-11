@@ -8,12 +8,13 @@
  * Phase 2 的 Price Watch 會在下一個資料庫版本新增 `priceWatches`、`priceSamples`。
  */
 import type { CurrencyRateSnapshot } from '../price-comparison';
-import type {
-  RateBucketEntry,
-  RateBucketKey,
-  SaleLedgerStore,
-  SalePartitionSummary,
-  SaleSyncState,
+import {
+  storedByteSize,
+  type RateBucketEntry,
+  type RateBucketKey,
+  type SaleLedgerStore,
+  type SalePartitionSummary,
+  type SaleSyncState,
 } from './ledger-store';
 import type { AccountRateLimitState } from './rate-limit';
 import {
@@ -312,6 +313,25 @@ export function createIndexedDbSaleLedgerStore(
     async listRateBuckets() {
       const values = await readAll<RateBucketEntry & { key?: string; leagueKey?: string }>(BUCKETS);
       return values.map(({ key: _key, leagueKey: _leagueKey, ...entry }) => entry);
+    },
+
+    async measurePartitions() {
+      const tx = (await db()).transaction(RECORDS, 'readonly');
+      const sizes: Record<string, number> = {};
+      await new Promise<void>((resolve, reject) => {
+        const cursorRequest = tx.objectStore(RECORDS).openCursor();
+        cursorRequest.onerror = () => reject(cursorRequest.error);
+        cursorRequest.onsuccess = () => {
+          const cursor = cursorRequest.result;
+          if (!cursor) return resolve();
+          const value = cursor.value as Partial<StoredRecord>;
+          if (typeof value.partitionKey === 'string') {
+            sizes[value.partitionKey] = (sizes[value.partitionKey] ?? 0) + storedByteSize(value);
+          }
+          cursor.continue();
+        };
+      });
+      return sizes;
     },
 
     async estimateUsage() {

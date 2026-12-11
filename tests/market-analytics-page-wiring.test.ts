@@ -31,7 +31,13 @@ import {
 } from '@/components/market-analytics/useLedgerManagement';
 import { groupStoredLedger } from '@/components/market-analytics/ledger-storage';
 import { ALL_ACCOUNTS } from '@/components/market-analytics/sales-workspace/ledger-picker';
-import { UNIDENTIFIED_ACCOUNT, type SalePartition } from '@/utils/market-analytics/sale-record';
+import {
+  partitionKeyString,
+  UNIDENTIFIED_ACCOUNT,
+  type SalePartition,
+} from '@/utils/market-analytics/sale-record';
+
+const MB = 1024 * 1024;
 
 const PARTITION = {
   gameVersion: 'poe1',
@@ -61,13 +67,22 @@ function fakeLedger(overrides: { permission?: boolean } = {}) {
     deleteLeague: vi.fn(),
     deletePartition: vi.fn(),
     clearLedger: vi.fn(),
+    stopSizes: vi.fn(),
+    trackSizes: vi.fn((): (() => void) => ledger.stopSizes),
     stored: shallowRef(
-      groupStoredLedger([
-        { ...PARTITION, count: 3, lastSoldAt: 2 },
-        { ...PARTITION, account: UNIDENTIFIED_ACCOUNT, count: 1, lastSoldAt: 2 },
-        { ...PARTITION, league: 'Standard', count: 4, lastSoldAt: 1 },
-        { ...PARTITION, gameVersion: 'poe2' as const, league: 'Dawn', count: 2, lastSoldAt: 0 },
-      ]),
+      groupStoredLedger(
+        [
+          { ...PARTITION, count: 3, lastSoldAt: 2 },
+          { ...PARTITION, account: UNIDENTIFIED_ACCOUNT, count: 1, lastSoldAt: 2 },
+          { ...PARTITION, league: 'Standard', count: 4, lastSoldAt: 1 },
+          { ...PARTITION, gameVersion: 'poe2' as const, league: 'Dawn', count: 2, lastSoldAt: 0 },
+        ],
+        {
+          [partitionKeyString(PARTITION)]: 3 * MB,
+          [partitionKeyString({ ...PARTITION, account: UNIDENTIFIED_ACCOUNT })]: 2048,
+          [partitionKeyString({ ...PARTITION, league: 'Standard' })]: MB / 2,
+        },
+      ),
     ),
   };
   return ledger;
@@ -124,6 +139,33 @@ describe('Ledger settings panel wiring', () => {
 });
 
 describe('Ledger settings stored data', () => {
+  it('shows each league and account size in MB and measures sizes only while the drawer is open', async () => {
+    const ledger = fakeLedger();
+    const view = await mountPanel(ledger);
+    expect(ledger.trackSizes).toHaveBeenCalledTimes(1);
+
+    const amounts = [...view.querySelectorAll('[data-ma-stored-amount]')].map((node) =>
+      node.textContent?.trim(),
+    );
+    expect(amounts).toEqual([
+      '8 筆 · 3.50 MB',
+      '4 筆 · 3.00 MB',
+      '3 筆 · 3.00 MB',
+      '1 筆 · < 0.01 MB',
+      '4 筆 · 0.50 MB',
+      '4 筆 · 0.50 MB',
+      // 還沒量到大小的只顯示筆數
+      '2 筆',
+      '2 筆',
+      '2 筆',
+    ]);
+    expect(view.textContent).toContain('本機儲存用量：< 0.01 MB');
+
+    app?.unmount();
+    app = undefined;
+    expect(ledger.stopSizes).toHaveBeenCalledTimes(1);
+  });
+
   it('lists every league and account with its record count', async () => {
     const view = await mountPanel(fakeLedger());
 
@@ -207,6 +249,29 @@ describe('Historical rate permission flow', () => {
 
     expect(callMarketAnalytics).not.toHaveBeenCalled();
     expect(ledger.hasHistoricalPermission.value).toBe(false);
+    scope.stop();
+  });
+
+  it('measures partition sizes only while the stored list is tracking them', async () => {
+    const { ledger, scope } = setup(true);
+    callMarketAnalytics.mockImplementation(async (cmd: string) =>
+      cmd === 'partitionSizes' ? { [partitionKeyString(PARTITION)]: MB } : null,
+    );
+    const sizeCalls = () =>
+      callMarketAnalytics.mock.calls.filter(([cmd]) => cmd === 'partitionSizes').length;
+
+    await ledger.refreshAll();
+    expect(sizeCalls()).toBe(0);
+
+    const stop = ledger.trackSizes();
+    await vi.waitFor(() => expect(sizeCalls()).toBe(1));
+    await ledger.refreshAll();
+    expect(sizeCalls()).toBe(2);
+
+    stop();
+    stop();
+    await ledger.refreshAll();
+    expect(sizeCalls()).toBe(2);
     scope.stop();
   });
 

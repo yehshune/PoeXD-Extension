@@ -275,6 +275,8 @@ export async function executeMarketAnalyticsCommand(
       return coordinator.backfillValuations();
     case 'usage':
       return { bytes: await store.estimateUsage() };
+    case 'partitionSizes':
+      return store.measurePartitions();
     case 'listRateBuckets':
       return store.listRateBuckets();
     case 'hasHistoricalPermission':

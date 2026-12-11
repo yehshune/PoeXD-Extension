@@ -1,19 +1,22 @@
 <script setup lang="ts">
-import { useTemplateRef } from 'vue';
+import { onScopeDispose, useTemplateRef } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { t } from '@/utils/i18n';
 import { SALE_POLLING_INTERVALS } from '@/utils/market-analytics/sale-ledger-coordinator';
 import type { LedgerManagement } from './useLedgerManagement';
-import { formatBytes } from './format';
+import { formatMegabytes } from './format';
 import LedgerStoredList from './LedgerStoredList.vue';
 
 /**
- * 同步與資料（放在設定抽屜裡）：同步一組、資料（備份）一組、已存資料一組（各聯盟各帳號的筆數與刪除），
+ * 同步與資料（放在設定抽屜裡）：同步一組、資料（備份）一組、已存資料一組（各聯盟各帳號的筆數、大小與刪除），
  * 每項是標題＋控制項＋說明的直向排列
  */
 const props = defineProps<{ ledger: LedgerManagement }>();
+
+// 抽屜開著（這個面板掛載中）才量各分區大小
+onScopeDispose(props.ledger.trackSizes());
 
 const fileInput = useTemplateRef<HTMLInputElement>('fileInput');
 
@@ -109,7 +112,9 @@ const HINT = 'm-0 text-[length:var(--pxd-font-caption)] text-muted-foreground';
           <span class="font-medium">{{ t('marketAnalytics.settings.backup') }}</span>
           <span v-if="ledger.usageBytes.value !== null" class="text-muted-foreground tabular-nums">
             {{
-              t('marketAnalytics.settings.usage', { size: formatBytes(ledger.usageBytes.value) })
+              t('marketAnalytics.settings.usage', {
+                size: formatMegabytes(ledger.usageBytes.value),
+              })
             }}
           </span>
         </div>
