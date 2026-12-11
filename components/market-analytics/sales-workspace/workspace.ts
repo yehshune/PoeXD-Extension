@@ -12,6 +12,7 @@ import {
   UNTRANSLATED_SALE_TEXT,
   type SaleTextLocalizer,
 } from '@/utils/market-analytics/sale-text-localizer';
+import { accountLabel } from '../format';
 import type { SalesAnalyticsHost } from './host';
 import {
   combineAccountRecords,
@@ -271,7 +272,7 @@ export function createSalesAnalyticsWorkspace(
     if (!needle) return true;
     const { item } = sale.record;
     const haystack = [
-      ...(showsAllAccounts.value ? [sale.record.account] : []),
+      ...(showsAllAccounts.value ? [sale.record.account, accountLabel(sale.record.account)] : []),
       itemDisplayName(item),
       displayName(item),
       comparisonTargetOf(item).baseType,
@@ -396,6 +397,18 @@ export function createSalesAnalyticsWorkspace(
     return selectPartition(picked.partition);
   };
 
+  /**
+   * 目前的分區不能再選（例如刪除或合併後「全部帳號」只剩一個帳號、刪掉正在看的帳號）：
+   * 聯盟還在選單裡就留在同一個聯盟換帳號，聯盟也沒了才改選預設。
+   */
+  const reselect = (current: SalePartition, open: readonly SaleSyncSource[]) => {
+    const sameLeague = resolvePartition(current, partitions.value, open, {
+      league: current.league,
+    });
+    if (sameLeague && isSameLeagueKey(sameLeague, current)) return selectPartition(sameLeague);
+    return applyDefaultSelection(open);
+  };
+
   const refreshPartitions = async () => {
     const seq = ++sourcesSeq;
     const [list, open] = await Promise.all([host.listPartitions(), fetchOpenSources()]);
@@ -407,7 +420,7 @@ export function createSalesAnalyticsWorkspace(
       await loadRecords();
       return;
     }
-    await applyDefaultSelection(open);
+    await (current ? reselect(current, open) : applyDefaultSelection(open));
   };
 
   /** 頁面回到前景時更新開著的市集分頁狀態，不重讀紀錄或即時匯率 */
@@ -430,7 +443,7 @@ export function createSalesAnalyticsWorkspace(
       return;
     }
     if (!isSelectable(current, partitions.value, open)) {
-      await applyDefaultSelection(open);
+      await reselect(current, open);
       return;
     }
     if (current.account === UNIDENTIFIED_ACCOUNT && records.value.length === 0) {

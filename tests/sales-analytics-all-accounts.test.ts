@@ -6,6 +6,10 @@ import {
   combineAccountRecords,
   resolveSyncPartition,
 } from '@/components/market-analytics/sales-workspace/ledger-picker';
+import {
+  salesToCsv,
+  valueSales,
+} from '@/components/market-analytics/sales-workspace/sales-projections';
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
 import { resetI18nStateForTests } from '@/utils/i18n';
 import type { SaleSyncSource } from '@/utils/market-analytics/sale-ledger-coordinator';
@@ -123,6 +127,37 @@ describe('All accounts view', () => {
     expect(workspace.records.value).toHaveLength(1);
   });
 
+  it('stays in the same league when deleting an account leaves All accounts with one account', async () => {
+    const { workspace, fake } = await open(
+      [
+        sale({ account: 'Main#1', daysAgo: 3 }),
+        sale({ account: 'Alt#2', daysAgo: 3 }),
+        sale({ league: 'Standard', account: 'Main#1', daysAgo: 1 }),
+      ],
+      [tab('Main#1', ['Keepers', 'Standard'])],
+    );
+    await workspace.selectLeague('Keepers');
+    await workspace.selectAccount(ALL_ACCOUNTS);
+
+    fake.state.records = fake.state.records.filter((record) => record.account !== 'Alt#2');
+    await workspace.refreshPartitions();
+
+    expect(workspace.partition.value).toMatchObject({ league: 'Keepers', account: 'Main#1' });
+  });
+
+  it('searches the unidentified account by its shown name in All accounts', async () => {
+    const { workspace } = await open([
+      sale({ account: 'Main#1' }),
+      sale({ account: UNIDENTIFIED_ACCOUNT, daysAgo: 2 }),
+    ]);
+    await workspace.selectAccount(ALL_ACCOUNTS);
+
+    workspace.query.value = 'unidentified';
+    expect(workspace.tableRows.value.map((row) => row.record.account)).toEqual([
+      UNIDENTIFIED_ACCOUNT,
+    ]);
+  });
+
   it('opens an old league with every sale outside the default range on All time', async () => {
     const { workspace } = await open(
       [
@@ -155,6 +190,14 @@ describe('combineAccountRecords', () => {
     expect(combined).toHaveLength(2);
     expect(new Set(combined.map((record) => record.itemId)).size).toBe(2);
     expect(combined[1]).toMatchObject({ account: 'Alt#2', soldAt: resale.soldAt });
+    // 匯出時寫回官方物品 ID
+    const csv = salesToCsv(valueSales(combined), () => []);
+    expect(
+      csv
+        .split('\r\n')
+        .slice(1)
+        .every((line) => line.includes(`,${first.itemId},`)),
+    ).toBe(true);
   });
 });
 

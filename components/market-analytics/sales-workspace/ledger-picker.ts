@@ -18,8 +18,11 @@ import type { TradeRealmId } from '@/utils/trade-realms';
  * 同一個聯盟有兩個以上帳號的紀錄時，帳號選單多一個「全部帳號」，把這些帳號的售出合在一起看。
  */
 
-/** 「全部帳號」：只存在畫面上的選項，不是帳本分區，不會送到 Background */
-export const ALL_ACCOUNTS = '__all__';
+/**
+ * 「全部帳號」：只存在畫面上的選項，不是帳本分區，不會送到 Background。
+ * 帳號名稱只有英數字、底線與 `#` 編號，用 `*` 包住就不會跟真的帳號撞名。
+ */
+export const ALL_ACCOUNTS = '*all*';
 
 export const isAllAccounts = (partition: Pick<SalePartition, 'account'>) =>
   partition.account === ALL_ACCOUNTS;
@@ -157,8 +160,15 @@ export function listAccountOptions(
 /**
  * 「全部帳號」的售出：依 `listLedgerAccounts` 的順序合併各帳號的紀錄。
  * 同一個物品 ID、同一個售出時間只算一次（未辨識帳號與已辨識帳號可能擷取到同一筆，保留已辨識的）；
- * 物品 ID 相同但售出時間不同是兩次真的售出（例如在自己的帳號之間轉手），畫面用的 ID 加上帳號區分。
+ * 物品 ID 相同但售出時間不同是兩次真的售出（例如在自己的帳號之間轉手），畫面用的 ID 加上帳號與時間區分；
+ * 匯出時用 `officialItemId` 還原。
  */
+const VIEW_ID_SEPARATOR = ':';
+
+/** 官方物品 ID（去掉「全部帳號」為了區分轉手而加上的部分） */
+export const officialItemId = (record: Pick<SaleRecord, 'itemId'>) =>
+  record.itemId.split(VIEW_ID_SEPARATOR, 1)[0];
+
 export function combineAccountRecords(lists: readonly (readonly SaleRecord[])[]): SaleRecord[] {
   const seen = new Map<string, Set<number>>();
   const combined: SaleRecord[] = [];
@@ -168,7 +178,10 @@ export function combineAccountRecords(lists: readonly (readonly SaleRecord[])[])
       if (soldAt?.has(record.soldAt)) continue;
       if (soldAt) {
         soldAt.add(record.soldAt);
-        combined.push({ ...record, itemId: `${record.itemId}:${record.account}:${record.soldAt}` });
+        combined.push({
+          ...record,
+          itemId: `${record.itemId}${VIEW_ID_SEPARATOR}${record.account}:${record.soldAt}`,
+        });
         continue;
       }
       seen.set(record.itemId, new Set([record.soldAt]));
