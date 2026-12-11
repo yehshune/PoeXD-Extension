@@ -9,6 +9,7 @@ import type {
   ModDistribution,
   ModDomainFilter,
   PriceStats,
+  TierBucket,
 } from './sales-workspace/mod-comparison';
 import type { RankingRow } from './sales-workspace/sales-projections';
 import CurrencyAmount from './CurrencyAmount.vue';
@@ -54,10 +55,33 @@ const isSelected = (mod: ModDistribution) =>
   props.selected.has(mod.key) ||
   (mod.tiers?.some((bucket) => props.selected.has(bucket.key)) ?? false);
 
-const tierTitle = (tier: number | undefined) =>
-  tier === undefined
-    ? t('marketAnalytics.compare.tierUnknownTitle')
-    : t('marketAnalytics.compare.tierTitle', { tier });
+/** 擲值分組的範圍文字（1 = 75% 以上） */
+const ROLL_BAND_RANGE: Readonly<Record<number, string>> = {
+  1: '75–100%',
+  2: '50–74%',
+  3: '25–49%',
+  4: '0–24%',
+};
+
+const bucketLabel = (bucket: TierBucket) =>
+  bucket.kind === 'roll'
+    ? bucket.rollBand !== undefined
+      ? ROLL_BAND_RANGE[bucket.rollBand]
+      : '?'
+    : bucket.tier !== undefined
+      ? `T${bucket.tier}`
+      : '?';
+
+const bucketTitle = (bucket: TierBucket) =>
+  bucket.kind === 'roll'
+    ? bucket.rollBand === undefined
+      ? t('marketAnalytics.compare.rollUnknownTitle')
+      : t('marketAnalytics.compare.rollTitle', {
+          range: ROLL_BAND_RANGE[bucket.rollBand],
+        })
+    : bucket.tier === undefined
+      ? t('marketAnalytics.compare.tierUnknownTitle')
+      : t('marketAnalytics.compare.tierTitle', { tier: bucket.tier });
 
 const deltaClass = (delta: number | undefined) =>
   delta === undefined
@@ -106,7 +130,8 @@ const deltaClass = (delta: number | undefined) =>
         v-if="target"
         class="flex flex-wrap items-center gap-x-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
       >
-        {{ t('marketAnalytics.compare.salesCount', { count: comparison.sales }) }} ·
+        {{ t('marketAnalytics.compare.salesCount', { count: comparison.sales }) }}
+        ·
         {{ t('marketAnalytics.compare.medianLabel') }}
         <CurrencyAmount :amount="comparison.targetMedian" currency="divine" converted />
       </span>
@@ -149,7 +174,9 @@ const deltaClass = (delta: number | undefined) =>
         <CurrencyAmount :amount="intersection.median" currency="divine" converted />
       </span>
       <span v-else>{{
-        t('marketAnalytics.compare.intersectionNone', { selected: selected.size })
+        t('marketAnalytics.compare.intersectionNone', {
+          selected: selected.size,
+        })
       }}</span>
       <Button variant="ghost" size="sm" @click="emit('clear')">{{
         t('marketAnalytics.compare.clear')
@@ -216,7 +243,9 @@ const deltaClass = (delta: number | undefined) =>
               role="button"
               tabindex="0"
               :aria-label="
-                t('marketAnalytics.compare.pointTitle', { value: formatDivine(point.value) })
+                t('marketAnalytics.compare.pointTitle', {
+                  value: formatDivine(point.value),
+                })
               "
               class="cursor-pointer fill-foreground/70 outline-none hover:fill-primary focus-visible:fill-primary"
               @click="emit('jump', point.itemId)"
@@ -224,7 +253,11 @@ const deltaClass = (delta: number | undefined) =>
               @keydown.space.prevent="emit('jump', point.itemId)"
             >
               <title>
-                {{ t('marketAnalytics.compare.pointTitle', { value: formatDivine(point.value) }) }}
+                {{
+                  t('marketAnalytics.compare.pointTitle', {
+                    value: formatDivine(point.value),
+                  })
+                }}
               </title>
             </rect>
           </svg>
@@ -248,13 +281,11 @@ const deltaClass = (delta: number | undefined) =>
             type="button"
             :data-ma-tier="bucket.key"
             :aria-pressed="selected.has(bucket.key)"
-            :title="tierTitle(bucket.tier)"
+            :title="bucketTitle(bucket)"
             class="flex cursor-pointer items-center gap-[var(--pxd-space-xs)] rounded-sm border border-border bg-transparent px-[var(--pxd-space-xs)] text-inherit hover:border-primary aria-pressed:border-primary aria-pressed:bg-primary/15"
             @click="emit('toggle', bucket.key)"
           >
-            <span class="font-semibold tabular-nums">{{
-              bucket.tier !== undefined ? `T${bucket.tier}` : '?'
-            }}</span>
+            <span class="font-semibold tabular-nums">{{ bucketLabel(bucket) }}</span>
             <span class="tabular-nums text-muted-foreground">{{
               t('marketAnalytics.compare.salesCount', { count: bucket.count })
             }}</span>

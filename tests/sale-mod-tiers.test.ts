@@ -172,13 +172,30 @@ describe('非傳奇詞綴的階級推算（真實遊戲資料）', () => {
       (mod) => mod.key === 'explicit:stat_3299347043',
     )!;
     expect(life.tiers).toEqual([
-      { key: tierSelectionKey(life.key, 1), tier: 1, count: 2, median: 40 },
-      { key: tierSelectionKey(life.key, 4), tier: 4, count: 1, median: 6 },
+      {
+        key: tierSelectionKey(life.key, 1),
+        kind: 'tier',
+        tier: 1,
+        count: 2,
+        median: 40,
+      },
+      {
+        key: tierSelectionKey(life.key, 4),
+        kind: 'tier',
+        tier: 4,
+        count: 1,
+        median: 6,
+      },
     ]);
     expect(workspace.tableRows.value[0].mods.find((mod) => mod.key === life.key)?.tier).toBe(1);
 
     workspace.toggleMod(tierSelectionKey(life.key, 1));
-    expect(workspace.intersection.value).toEqual({ count: 2, min: 30, median: 40, max: 50 });
+    expect(workspace.intersection.value).toEqual({
+      count: 2,
+      min: 30,
+      median: 40,
+      max: 50,
+    });
     expect(workspace.tableRows.value.map((row) => row.record.price?.amount)).toEqual([50, 30]);
   });
 });
@@ -194,7 +211,10 @@ describe('tier selection and buckets', () => {
   });
 
   it('puts mods without an estimated tier in a trailing ? bucket and filters by it', () => {
-    const sales: ValuedSale[] = [1, 2, 3].map((n) => ({ record: record(n), value: n }));
+    const sales: ValuedSale[] = [1, 2, 3].map((n) => ({
+      record: record(n),
+      value: n,
+    }));
     const tiers = new Map<SaleRecord, SaleMod[]>([
       [sales[0].record, [mod(2)]],
       [sales[1].record, [mod()]],

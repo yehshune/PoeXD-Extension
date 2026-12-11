@@ -39,6 +39,11 @@ export function getLocaleStatsAssetPath(version: PoeVersion, locale: string): st
   return `json/${profile.dataDirectory}/locales/${locale}/stats.json`;
 }
 
+/** 傳奇詞綴與數值範圍（poexd-data 從 Path of Building 匯入，pnpm data:sync 同步） */
+export function getUniquesAssetPath(version: PoeVersion): string {
+  return `json/${tradeVersionProfiles[version].dataDirectory}/uniques.json`;
+}
+
 export function getLocaleItemsAssetPath(version: PoeVersion, locale: string): string {
   const profile = tradeVersionProfiles[version];
   return `json/${profile.dataDirectory}/locales/${locale}/items.json`;

@@ -14,10 +14,30 @@ import { modTypesForTradeCategory } from '@/utils/official-category-resolver';
 import { loadStatMatcher, type StatDomain, type StatMatcher } from '@/utils/pob-stat-matcher';
 import { categoryOfTradeItem } from '@/utils/similar-item-search/category';
 import { createStatTierLookup, type StatTierLookup } from '@/utils/similar-item-search/tier-ladder';
-import { getModsTiersAssetPath, type PoeVersion } from '@/utils/trade-context';
+import {
+  indexUniquesByName,
+  isUniquesArtifact,
+  rollPercent,
+  rollRangesOf,
+  type UniqueEntry,
+  type UniqueModGroup,
+  type UniqueRollRange,
+} from '@/utils/market-analytics/unique-rolls';
+import { unwrapItemMarkup } from '@/utils/trade-item-mods';
+import {
+  getLocaleItemsAssetPath,
+  getModsTiersAssetPath,
+  getUniquesAssetPath,
+  type PoeVersion,
+} from '@/utils/trade-context';
 import type { TradeRealmId } from '@/utils/trade-realms';
 import type { SalesAnalyticsHost, SalesToastTone } from './host';
-import { normalizeModTemplate, type ModLineParser, type ModTierResolver } from './mod-comparison';
+import {
+  normalizeModTemplate,
+  type ModLineParser,
+  type ModRollResolver,
+  type ModTierResolver,
+} from './mod-comparison';
 
 export interface PageToast {
   readonly id: number;
@@ -72,7 +92,10 @@ export function createModLineParser(loadJson: LoadJson = loadExtensionJson) {
     const matcher = ready.get(keyOf(context.gameVersion, context.realm));
     if (!matcher || !fallback) return fallback;
     for (const domain of MATCH_DOMAINS) {
-      const match = matcher.match(text, { preferLocal: context.preferLocal, domain });
+      const match = matcher.match(text, {
+        preferLocal: context.preferLocal,
+        domain,
+      });
       // 網域另外由紀錄的詞綴欄位決定；分組只取代碼本體，讓同一 stat 歸成一組
       if (match)
         return {
@@ -137,11 +160,126 @@ export function createModTierResolver(loadJson: LoadJson = loadExtensionJson) {
   return { ensure, resolve };
 }
 
+const itemNamesOf = (json: unknown): readonly unknown[] | undefined => {
+  const items =
+    typeof json === 'object' && json !== null ? (json as { items?: unknown }).items : undefined;
+  return Array.isArray(items) ? items : undefined;
+};
+
+/** 中文名稱 → 英文名稱：`items.json` 各語系依索引對齊；同一個中文名稱對到多個英文時取第一個 */
+async function loadEnglishNames(
+  loadJson: LoadJson,
+  version: PoeVersion,
+  locale: string,
+): Promise<ReadonlyMap<string, string>> {
+  const [en, loc] = await Promise.all([
+    loadJson(getLocaleItemsAssetPath(version, 'en')).then(itemNamesOf),
+    loadJson(getLocaleItemsAssetPath(version, locale)).then(itemNamesOf),
+  ]);
+  if (!en || !loc || en.length !== loc.length) throw new Error('items.json 索引無法對齊');
+  const names = new Map<string, string>();
+  en.forEach((english, index) => {
+    const localized = loc[index];
+    if (typeof english === 'string' && typeof localized === 'string' && !names.has(localized))
+      names.set(localized, english);
+  });
+  return names;
+}
+
+interface UniqueRollData {
+  readonly byName: ReadonlyMap<string, readonly UniqueEntry[]>;
+  readonly matcher: StatMatcher;
+  /** 台服、騰訊服的物品名稱是中文，要先換回英文才能查 PoB 資料；國際服省略 */
+  readonly englishNames?: ReadonlyMap<string, string>;
+}
+
+/**
+ * 傳奇詞綴的擲值：用物品名稱（中文伺服器先換回英文）找 `uniques.json` 的條目，
+ * 以英文 stat 比對器把 PoB 詞綴的範圍對到市集代碼，再算出數值落在範圍的幾成。
+ * 每件傳奇的範圍在第一次用到時才算，依 Local 代碼偏好分開快取。資料在讀取紀錄前載入。
+ */
+export function createModRollResolver(loadJson: LoadJson = loadExtensionJson) {
+  const pending = new Map<string, Promise<UniqueRollData | undefined>>();
+  const ready = new Map<string, UniqueRollData>();
+  const rangeCache = new Map<string, readonly UniqueRollRange[]>();
+  const keyOf = (version: PoeVersion, realm: TradeRealmId) =>
+    `${version}|${ITEM_TEXT_LOCALE[realm] ?? 'en'}`;
+
+  const ensure = (version: PoeVersion, realm: TradeRealmId) => {
+    const key = keyOf(version, realm);
+    let loading = pending.get(key);
+    if (!loading) {
+      const locale = ITEM_TEXT_LOCALE[realm] ?? 'en';
+      loading = Promise.all([
+        loadJson(getUniquesAssetPath(version)),
+        loadStatMatcher(loadJson, version, 'en'),
+        locale === 'en' ? undefined : loadEnglishNames(loadJson, version, locale),
+      ]).then(
+        ([json, matcher, englishNames]) => {
+          if (!isUniquesArtifact(json)) return undefined;
+          const data: UniqueRollData = {
+            byName: indexUniquesByName(json),
+            matcher,
+            ...(englishNames ? { englishNames } : {}),
+          };
+          ready.set(key, data);
+          return data;
+        },
+        (error: unknown) => {
+          console.warn('[MarketAnalytics] 無法載入傳奇詞綴範圍，不顯示擲值:', error);
+          return undefined;
+        },
+      );
+      pending.set(key, loading);
+    }
+    return loading;
+  };
+
+  const resolve: ModRollResolver = (record, domain, statId, value, context) => {
+    const key = keyOf(record.gameVersion, record.realm);
+    const data = ready.get(key);
+    if (!data) return undefined;
+    const item = record.item as Record<string, unknown>;
+    const shown = typeof item.name === 'string' ? unwrapItemMarkup(item.name).trim() : '';
+    if (!shown) return undefined;
+    const english = data.englishNames ? data.englishNames.get(shown) : shown;
+    if (!english) return undefined;
+    const entries = data.byName.get(english.toLowerCase());
+    if (!entries) return undefined;
+    const cacheKey = `${key}|${english.toLowerCase()}|${String(context.preferLocal)}`;
+    let ranges = rangeCache.get(cacheKey);
+    if (!ranges) {
+      ranges = rollRangesOf(entries, (text, group: UniqueModGroup) => {
+        // 固定詞綴的代碼不一定列在市集的 implicit 分類，對不到時改用一般詞綴的句型
+        const domains: readonly StatDomain[] =
+          group === 'implicit' ? ['implicit', 'explicit'] : ['explicit'];
+        for (const statDomain of domains) {
+          const match = data.matcher.match(text, {
+            preferLocal: context.preferLocal,
+            domain: statDomain,
+          });
+          if (match)
+            return {
+              statId: match.statId,
+              ...(match.value !== undefined ? { value: match.value } : {}),
+            };
+        }
+        return undefined;
+      });
+      rangeCache.set(cacheKey, ranges);
+    }
+    return rollPercent(ranges, domain === 'implicit' ? 'implicit' : 'explicit', statId, value);
+  };
+
+  return { ensure, resolve };
+}
+
 /** 市集統計頁的 SalesAnalyticsHost：帳本經 Background，toast 顯示在頁面右下 */
 export function createChromeSalesHost() {
   const toasts = shallowRef<PageToast[]>([]);
   const modLines = createModLineParser();
   const modTiers = createModTierResolver();
+  const modRolls = createModRollResolver();
   const localizers = new Map<string, Promise<SaleTextLocalizer>>();
   let toastSeq = 0;
 
@@ -153,6 +291,7 @@ export function createChromeSalesHost() {
         callMarketAnalytics('listRecords', partition),
         modLines.ensure(partition.gameVersion, partition.realm),
         modTiers.ensure(partition.gameVersion),
+        modRolls.ensure(partition.gameVersion, partition.realm),
       ]);
       return records;
     },
@@ -184,6 +323,7 @@ export function createChromeSalesHost() {
     },
     parseModLine: modLines.parse,
     resolveModTier: modTiers.resolve,
+    resolveModRoll: modRolls.resolve,
     downloadText: (filename, content, mimeType) =>
       downloadTextFile({ filename, content, mimeType }),
     toast(message, tone = 'default') {

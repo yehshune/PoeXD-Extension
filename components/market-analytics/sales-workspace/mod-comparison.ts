@@ -3,6 +3,7 @@
  * 所以依原始詞綴行正規化成 stat 模板比較「有沒有這條詞綴」對售價的影響。
  * 非傳奇物品另外以詞綴數值對照 `mods-tiers.json` 推算階級，讓同一條詞綴能依階級分組比價；
  * 複合詞綴或特殊來源對不上一般池時不猜，階級留空。
+ * 傳奇物品的詞綴都一樣，改以 `uniques.json` 的範圍算出擲值百分比，依擲值分組比價。
  */
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import type { LocalPreference } from '@/utils/pob-stat-matcher';
@@ -10,6 +11,7 @@ import { categoryOfTradeItem } from '@/utils/similar-item-search/category';
 import { readTradeItemModLines } from '@/utils/trade-item-mods';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { TradeRealmId } from '@/utils/trade-realms';
+import { rollBandOf, type RollBand } from '@/utils/market-analytics/unique-rolls';
 import { isUniqueItem, median, type ValuedSale } from './sales-projections';
 
 export type ModDomain = 'implicit' | 'fractured' | 'explicit' | 'crafted';
@@ -41,6 +43,18 @@ export type ModTierResolver = (
   value: number,
 ) => number | undefined;
 
+/**
+ * 傳奇詞綴的擲值百分比（0 = 範圍最小值、100 = 最大值）；不是傳奇、沒有範圍或數值在範圍外時回傳 undefined。
+ * `domain` 決定比對固定詞綴或一般詞綴的範圍。
+ */
+export type ModRollResolver = (
+  record: SaleRecord,
+  domain: ModDomain,
+  statId: string,
+  value: number,
+  context: ModLineContext,
+) => number | undefined;
+
 export interface SaleMod {
   /** `domain:templateId` */
   readonly key: string;
@@ -50,6 +64,10 @@ export interface SaleMod {
   readonly text: string;
   /** 推算出的階級（1 = 最高）；傳奇、固定／工藝詞綴或推算不出時省略 */
   readonly tier?: number;
+  /** 傳奇詞綴的擲值百分比（0–100）；不是傳奇或算不出時省略 */
+  readonly roll?: number;
+  /** 擲值分組（1 = 75% 以上）；有 `roll` 時才有 */
+  readonly rollBand?: RollBand;
 }
 
 const DOMAIN_BY_CATEGORY: Readonly<Record<string, ModDomain>> = {
@@ -86,12 +104,16 @@ function localPreferenceOf(record: SaleRecord): LocalPreference {
   return false;
 }
 
-/** `translate` 只改顯示文字；分組代碼仍以原文比對。`tierOf` 只用在非傳奇物品 */
+/** 傳奇擲值能比較的詞綴：固定詞綴與一般詞綴（工藝、附魔不在傳奇的範圍裡） */
+const ROLLED_DOMAINS: ReadonlySet<ModDomain> = new Set(['implicit', 'explicit', 'fractured']);
+
+/** `translate` 只改顯示文字；分組代碼仍以原文比對。`tierOf` 只用在非傳奇物品，`rollOf` 只用在傳奇 */
 export function extractSaleMods(
   record: SaleRecord,
   parse: ModLineParser,
   translate: (text: string) => string = (text) => text,
   tierOf?: ModTierResolver,
+  rollOf?: ModRollResolver,
 ): SaleMod[] {
   const seen = new Set<string>();
   const mods: SaleMod[] = [];
@@ -100,7 +122,9 @@ export function extractSaleMods(
     realm: record.realm,
     preferLocal: localPreferenceOf(record),
   };
-  const rankTiers = tierOf !== undefined && !isUniqueItem(record.item);
+  const unique = isUniqueItem(record.item);
+  const rankTiers = tierOf !== undefined && !unique;
+  const rankRolls = rollOf !== undefined && unique;
   for (const line of readTradeItemModLines(record.item as Record<string, unknown>)) {
     const domain = DOMAIN_BY_CATEGORY[line.category] ?? DOMAIN_BY_CATEGORY[line.fieldCategory];
     if (!domain || !line.text) continue;
@@ -119,50 +143,83 @@ export function extractSaleMods(
       template.value !== undefined
         ? tierOf(record, template.statId, template.value)
         : undefined;
-    mods.push({ key, domain, label, text, ...(tier !== undefined ? { tier } : {}) });
+    const roll =
+      rankRolls &&
+      ROLLED_DOMAINS.has(domain) &&
+      template.statId !== undefined &&
+      template.value !== undefined
+        ? rollOf(record, domain, template.statId, template.value, context)
+        : undefined;
+    mods.push({
+      key,
+      domain,
+      label,
+      text,
+      ...(tier !== undefined ? { tier } : {}),
+      ...(roll !== undefined ? { roll, rollBand: rollBandOf(roll) } : {}),
+    });
   }
   return mods;
 }
+
+/** 分組方式：非傳奇依階級（T1 最高），傳奇依擲值分組（1 = 75% 以上） */
+export type GradeKind = 'tier' | 'roll';
+
+const gradeOf = (mod: SaleMod, kind: GradeKind): number | undefined =>
+  kind === 'tier' ? mod.tier : mod.rollBand;
 
 export interface ModPricePoint {
   readonly itemId: string;
   readonly value: number;
   readonly tier?: number;
+  readonly rollBand?: RollBand;
 }
 
-/** 同一條詞綴在某一階的售出；`tier` 省略表示推算不出階級 */
+/** 同一條詞綴在某一階（或某一段擲值）的售出；`tier`／`rollBand` 省略表示算不出的那一組 */
 export interface TierBucket {
-  /** 選取用的代碼（`tierSelectionKey`） */
+  /** 選取用的代碼（`tierSelectionKey`／`rollSelectionKey`） */
   readonly key: string;
+  readonly kind: GradeKind;
   readonly tier?: number;
+  readonly rollBand?: RollBand;
   readonly count: number;
   readonly median?: number;
 }
 
-const TIER_SELECTION = /^(.*)#T(\d+|\?)$/;
+const GRADE_SELECTION = /^(.*)#([TR])(\d+|\?)$/;
 
 /** 「這條詞綴而且是這一階」的選取代碼；`tier` 省略表示推算不出階級的那一組 */
 export const tierSelectionKey = (modKey: string, tier?: number): string =>
   `${modKey}#T${tier ?? '?'}`;
 
+/** 「這條傳奇詞綴而且擲值在這一段」的選取代碼；`band` 省略表示算不出擲值的那一組 */
+export const rollSelectionKey = (modKey: string, band?: RollBand): string =>
+  `${modKey}#R${band ?? '?'}`;
+
 interface ModSelection {
   readonly modKey: string;
-  /** undefined：只要有這條詞綴；'?'：推算不出階級 */
-  readonly tier?: number | '?';
+  readonly kind?: GradeKind;
+  /** undefined：只要有這條詞綴；'?'：算不出階級或擲值 */
+  readonly grade?: number | '?';
 }
 
 function parseSelection(key: string): ModSelection {
-  const match = TIER_SELECTION.exec(key);
+  const match = GRADE_SELECTION.exec(key);
   if (!match) return { modKey: key };
-  return { modKey: match[1], tier: match[2] === '?' ? '?' : Number(match[2]) };
+  return {
+    modKey: match[1],
+    kind: match[2] === 'T' ? 'tier' : 'roll',
+    grade: match[3] === '?' ? '?' : Number(match[3]),
+  };
 }
 
-const satisfies = (mods: readonly SaleMod[], { modKey, tier }: ModSelection) =>
-  mods.some(
-    (mod) =>
-      mod.key === modKey &&
-      (tier === undefined || (tier === '?' ? mod.tier === undefined : mod.tier === tier)),
-  );
+const satisfies = (mods: readonly SaleMod[], { modKey, kind, grade }: ModSelection) =>
+  mods.some((mod) => {
+    if (mod.key !== modKey) return false;
+    if (kind === undefined || grade === undefined) return true;
+    const value = gradeOf(mod, kind);
+    return grade === '?' ? value === undefined : value === grade;
+  });
 
 export interface ModDistribution {
   readonly key: string;
@@ -175,7 +232,10 @@ export interface ModDistribution {
   /** 與整個比較對象售價中位數的差距（divine） */
   readonly deltaVsTargetMedian?: number;
   readonly points: readonly ModPricePoint[];
-  /** 依階級分組（高階在前、推算不出的在最後）；這條詞綴沒有任何一筆推算出階級時省略 */
+  /**
+   * 依階級分組（高階在前、推算不出的在最後），傳奇則依擲值分組（高擲值在前）；
+   * 這條詞綴沒有任何一筆推算出階級或擲值時省略
+   */
   readonly tiers?: readonly TierBucket[];
 }
 
@@ -198,7 +258,11 @@ export function priceStats(sales: readonly ValuedSale[]): PriceStats {
   return {
     count: sales.length,
     ...(values.length > 0
-      ? { min: Math.min(...values), median: median(values), max: Math.max(...values) }
+      ? {
+          min: Math.min(...values),
+          median: median(values),
+          max: Math.max(...values),
+        }
       : {}),
   };
 }
@@ -214,6 +278,7 @@ export function compareMods(
     points: ModPricePoint[];
     count: number;
     tierCounts: Map<number | '?', number>;
+    rollCounts: Map<number | '?', number>;
   }
   const groups = new Map<string, ModGroup>();
   for (const sale of sales) {
@@ -224,31 +289,41 @@ export function compareMods(
         points: [],
         count: 0,
         tierCounts: new Map(),
+        rollCounts: new Map(),
       };
       group.count += 1;
       const tierKey = mod.tier ?? '?';
       group.tierCounts.set(tierKey, (group.tierCounts.get(tierKey) ?? 0) + 1);
+      const rollKey = mod.rollBand ?? '?';
+      group.rollCounts.set(rollKey, (group.rollCounts.get(rollKey) ?? 0) + 1);
       if (sale.value !== undefined)
         group.points.push({
           itemId: sale.record.itemId,
           value: sale.value,
           ...(mod.tier !== undefined ? { tier: mod.tier } : {}),
+          ...(mod.rollBand !== undefined ? { rollBand: mod.rollBand } : {}),
         });
       groups.set(mod.key, group);
     }
   }
   const mods = [...groups.values()]
-    .map(({ mod, points, count, tierCounts }): ModDistribution => {
+    .map(({ mod, points, count, tierCounts, rollCounts }): ModDistribution => {
       const values = points.map((point) => point.value);
       const modMedian = median(values);
-      const tiers = tierBuckets(mod.key, tierCounts, points);
+      const tiers =
+        gradeBuckets(mod.key, 'tier', tierCounts, points) ??
+        gradeBuckets(mod.key, 'roll', rollCounts, points);
       return {
         key: mod.key,
         domain: mod.domain,
         label: mod.label,
         count,
         ...(values.length > 0
-          ? { min: Math.min(...values), median: modMedian, max: Math.max(...values) }
+          ? {
+              min: Math.min(...values),
+              median: modMedian,
+              max: Math.max(...values),
+            }
           : {}),
         ...(modMedian !== undefined && target.median !== undefined
           ? { deltaVsTargetMedian: modMedian - target.median }
@@ -273,21 +348,36 @@ export function compareMods(
   };
 }
 
-function tierBuckets(
+function gradeBuckets(
   modKey: string,
+  kind: GradeKind,
   counts: ReadonlyMap<number | '?', number>,
   points: readonly ModPricePoint[],
 ): TierBucket[] | undefined {
-  if (![...counts.keys()].some((tier) => tier !== '?')) return undefined;
+  if (![...counts.keys()].some((grade) => grade !== '?')) return undefined;
+  const pointGrade = (point: ModPricePoint) => (kind === 'tier' ? point.tier : point.rollBand);
   return [...counts.entries()]
     .sort(([a], [b]) => (a === '?' ? 1 : b === '?' ? -1 : a - b))
-    .map(([tier, count]) => {
-      const exact = tier === '?' ? undefined : tier;
-      const values = points.filter((point) => point.tier === exact).map((point) => point.value);
+    .map(([grade, count]): TierBucket => {
+      const exact = grade === '?' ? undefined : grade;
+      const values = points
+        .filter((point) => pointGrade(point) === exact)
+        .map((point) => point.value);
       const bucketMedian = median(values);
+      const base =
+        kind === 'tier'
+          ? {
+              key: tierSelectionKey(modKey, exact),
+              kind,
+              ...(exact !== undefined ? { tier: exact } : {}),
+            }
+          : {
+              key: rollSelectionKey(modKey, exact as RollBand | undefined),
+              kind,
+              ...(exact !== undefined ? { rollBand: exact as RollBand } : {}),
+            };
       return {
-        key: tierSelectionKey(modKey, exact),
-        ...(exact !== undefined ? { tier: exact } : {}),
+        ...base,
         count,
         ...(bucketMedian !== undefined ? { median: bucketMedian } : {}),
       };
@@ -296,7 +386,7 @@ function tierBuckets(
 
 /**
  * 符合所有選取的售出（AND 交集）：選取可以是一條詞綴（`domain:模板`），
- * 或「這條詞綴而且是某一階」（`tierSelectionKey`）。
+ * 或「這條詞綴而且是某一階／某一段擲值」（`tierSelectionKey`／`rollSelectionKey`）。
  */
 export function intersectSales(
   sales: readonly ValuedSale[],

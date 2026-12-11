@@ -2464,7 +2464,9 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.compare.intersectionNone': '没有售出同时拥有选取的 {selected} 条词缀',
   'marketAnalytics.compare.clear': '清除选取',
   'marketAnalytics.compare.note':
-    '稀有等非传奇物品的阶级是用词缀数值对照游戏数据推算的，复合词缀或特殊来源推算不出时标“?”；传奇只比较词缀是否出现。',
+    '稀有等非传奇物品的阶级是用词缀数值对照游戏数据推算的，复合词缀或特殊来源推算不出时标“?”；传奇改按掷值分组，掷值是数值落在 Path of Building 记录范围的百分比（0% = 最小值、100% = 最大值），旧版数值或范围外的标“?”。',
+  'marketAnalytics.compare.rollTitle': '只看这条词缀掷值在 {range} 的售出',
+  'marketAnalytics.compare.rollUnknownTitle': '只看这条词缀算不出掷值的售出',
   'marketAnalytics.compare.tierTitle': '只看这条词缀是 T{tier} 的售出',
   'marketAnalytics.compare.tierUnknownTitle': '只看这条词缀推算不出阶级的售出',
   'marketAnalytics.compare.pointTitle': '{value}，点击跳到这笔',
@@ -2486,6 +2488,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.table.clearComparison': '清除比较',
   'marketAnalytics.table.pickHint':
     '点词缀标签，比较同一件传奇或同底材有这条词缀的售价；滑过记录看物品卡，点一下固定',
+  'marketAnalytics.table.rollBadge': '掷值 {roll}%（0% = 范围最小值、100% = 最大值）',
   'marketAnalytics.table.tierBadge': '推算阶级 T{tier}',
   'marketAnalytics.table.pickMod': '比较有这条词缀的售价',
   'marketAnalytics.table.currency': '通货',
