@@ -2611,7 +2611,10 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.compare.intersectionNone': 'No sale has all {selected} selected mods',
   'marketAnalytics.compare.clear': 'Clear',
   'marketAnalytics.compare.note':
-    'Tiers on non-unique items are estimated from each mod value against game data; hybrid or special-source mods that cannot be placed show ?. Uniques only compare whether a mod is present.',
+    'Tiers on non-unique items are estimated from each mod value against game data; hybrid or special-source mods that cannot be placed show ?. Uniques are grouped by roll instead: where the value sits in the range recorded by Path of Building (0% = minimum, 100% = maximum); legacy or out-of-range values show ?.',
+  'marketAnalytics.compare.rollTitle': 'Show only sales where this mod rolled {range}',
+  'marketAnalytics.compare.rollUnknownTitle':
+    'Show only sales where this mod roll could not be placed',
   'marketAnalytics.compare.tierTitle': 'Show only sales where this mod is T{tier}',
   'marketAnalytics.compare.tierUnknownTitle':
     'Show only sales where this mod has no estimated tier',
@@ -2634,6 +2637,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.table.clearComparison': 'Clear comparison',
   'marketAnalytics.table.pickHint':
     'Pick a mod tag to compare prices of the same unique or base with that mod. Hover a sale to see its item, click to pin it',
+  'marketAnalytics.table.rollBadge': 'Roll {roll}% (0% = minimum of the range, 100% = maximum)',
   'marketAnalytics.table.tierBadge': 'Estimated tier T{tier}',
   'marketAnalytics.table.pickMod': 'Compare prices with this mod',
   'marketAnalytics.table.currency': 'Currency',

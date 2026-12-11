@@ -116,6 +116,7 @@ export function createSalesAnalyticsWorkspace(
         host.parseModLine,
         localizer.value.modLine,
         host.resolveModTier,
+        host.resolveModRoll,
       );
       modCache.set(record, mods);
     }
@@ -217,7 +218,10 @@ export function createSalesAnalyticsWorkspace(
       name: displayName(sale.record.item),
       mods: emphasis
         ? emphasis(sale.record)
-        : modsOf(sale.record).map((mod) => ({ ...mod, emphasis: 'differentiating' as const })),
+        : modsOf(sale.record).map((mod) => ({
+            ...mod,
+            emphasis: 'differentiating' as const,
+          })),
     }));
   });
 
@@ -273,7 +277,11 @@ export function createSalesAnalyticsWorkspace(
 
   const selectPartition = async (next: SalePartition | null) => {
     partition.value = next;
-    if (next) selectedSource.value = { gameVersion: next.gameVersion, realm: next.realm };
+    if (next)
+      selectedSource.value = {
+        gameVersion: next.gameVersion,
+        realm: next.realm,
+      };
     resetSelections();
     // 預設範圍內沒有任何成交時改看全部，避免一打開就是空的（例如已結束的聯盟）
     const summary = next
@@ -405,7 +413,10 @@ export function createSalesAnalyticsWorkspace(
       const option = sourceOptions.value.find((entry) => entry.key === key);
       if (!option || (selectedSource.value && ledgerSourceKey(selectedSource.value) === key))
         return;
-      selectedSource.value = { gameVersion: option.gameVersion, realm: option.realm };
+      selectedSource.value = {
+        gameVersion: option.gameVersion,
+        realm: option.realm,
+      };
       return selectPartition(resolvePartition(option, partitions.value, sources.value));
     },
 

@@ -2461,7 +2461,9 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.compare.intersectionNone': '沒有售出同時擁有選取的 {selected} 條詞綴',
   'marketAnalytics.compare.clear': '清除選取',
   'marketAnalytics.compare.note':
-    '稀有等非傳奇物品的階級是用詞綴數值對照遊戲資料推算的，複合詞綴或特殊來源推算不出時標「?」；傳奇只比較詞綴是否出現。',
+    '稀有等非傳奇物品的階級是用詞綴數值對照遊戲資料推算的，複合詞綴或特殊來源推算不出時標「?」；傳奇改依擲值分組，擲值是數值落在 Path of Building 記錄範圍的百分比（0% = 最小值、100% = 最大值），舊版數值或範圍外的標「?」。',
+  'marketAnalytics.compare.rollTitle': '只看這條詞綴擲值在 {range} 的售出',
+  'marketAnalytics.compare.rollUnknownTitle': '只看這條詞綴算不出擲值的售出',
   'marketAnalytics.compare.tierTitle': '只看這條詞綴是 T{tier} 的售出',
   'marketAnalytics.compare.tierUnknownTitle': '只看這條詞綴推算不出階級的售出',
   'marketAnalytics.compare.pointTitle': '{value}，點擊跳到這筆',
@@ -2483,6 +2485,7 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.table.clearComparison': '清除比較',
   'marketAnalytics.table.pickHint':
     '點詞綴標籤，比較同一件傳奇或同底材有這條詞綴的售價；滑過紀錄看物品卡，點一下固定',
+  'marketAnalytics.table.rollBadge': '擲值 {roll}%（0% = 範圍最小值、100% = 最大值）',
   'marketAnalytics.table.tierBadge': '推算階級 T{tier}',
   'marketAnalytics.table.pickMod': '比較有這條詞綴的售價',
   'marketAnalytics.table.currency': '通貨',

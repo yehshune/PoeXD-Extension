@@ -166,7 +166,12 @@ const chipClass = (key: string, emphasis: ModEmphasis) =>
         :aria-label="t('marketAnalytics.table.clearComparison')"
         @click="emit('clearComparison')"
       >
-        {{ t('marketAnalytics.table.comparing', { name: targetName, count: selectedMods.size }) }}
+        {{
+          t('marketAnalytics.table.comparing', {
+            name: targetName,
+            count: selectedMods.size,
+          })
+        }}
         <X class="size-[var(--control-icon-default)]" aria-hidden="true" />
       </Button>
       <Button
@@ -288,6 +293,13 @@ const chipClass = (key: string, emphasis: ModEmphasis) =>
                 :class="mod.tier === 1 ? 'text-primary' : ''"
                 :title="t('marketAnalytics.table.tierBadge', { tier: mod.tier })"
                 >T{{ mod.tier }}</span
+              ><span
+                v-else-if="mod.roll !== undefined"
+                data-ma-mod-roll
+                class="mr-[var(--pxd-space-xs)] font-semibold tabular-nums"
+                :class="mod.rollBand === 1 ? 'text-primary' : ''"
+                :title="t('marketAnalytics.table.rollBadge', { roll: mod.roll })"
+                >{{ mod.roll }}%</span
               >{{ mod.text }}
             </button>
           </span>

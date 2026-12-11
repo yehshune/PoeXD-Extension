@@ -3,7 +3,7 @@ import type { SalePartitionSummary } from '@/utils/market-analytics/ledger-store
 import type { SaleSyncSource } from '@/utils/market-analytics/sale-ledger-coordinator';
 import type { LeagueKey, SalePartition, SaleRecord } from '@/utils/market-analytics/sale-record';
 import type { SaleTextLocalizer } from '@/utils/market-analytics/sale-text-localizer';
-import type { ModLineParser, ModTierResolver } from './mod-comparison';
+import type { ModLineParser, ModRollResolver, ModTierResolver } from './mod-comparison';
 
 export type SalesToastTone = 'default' | 'success' | 'error';
 
@@ -21,6 +21,8 @@ export interface SalesAnalyticsHost {
   parseModLine: ModLineParser;
   /** 非傳奇物品的詞綴階級推算；省略時不顯示階級 */
   resolveModTier?: ModTierResolver;
+  /** 傳奇詞綴的擲值百分比；省略時傳奇只比詞綴有沒有出現 */
+  resolveModRoll?: ModRollResolver;
   /** 依目前顯示語言翻譯這個帳本的物品文字；不需要翻譯時回傳原文版本 */
   loadTextLocalizer(partition: SalePartition): Promise<SaleTextLocalizer>;
   downloadText(filename: string, content: string, mimeType: string): void;
