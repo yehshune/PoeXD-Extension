@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApp, effectScope, h, nextTick, shallowRef, type App } from 'vue';
+import { computed, createApp, effectScope, h, nextTick, shallowRef, type App } from 'vue';
 
 const callMarketAnalytics = vi.fn();
 vi.mock('@/utils/market-analytics/client', () => ({
@@ -18,6 +18,7 @@ vi.mock('@/utils/extension-json-cache', () => ({
 import { TooltipProvider } from '@/components/ui/tooltip';
 import MarketAnalyticsApp from '@/entrypoints/market-analytics/App.vue';
 import { selectRekaOption } from './helpers/vue-test';
+import { t } from '@/utils/i18n';
 
 import SidebarNavRail from '@/components/sidebar/layout/SidebarNavRail.vue';
 import { computeVisibleUpperCount } from '@/components/sidebar/layout/nav-rail-overflow';
@@ -28,6 +29,8 @@ import {
   type LedgerManagement,
   type LedgerWorkspacePort,
 } from '@/components/market-analytics/useLedgerManagement';
+import { groupStoredLedger } from '@/components/market-analytics/ledger-storage';
+import { ALL_ACCOUNTS } from '@/components/market-analytics/sales-workspace/ledger-picker';
 import { UNIDENTIFIED_ACCOUNT, type SalePartition } from '@/utils/market-analytics/sale-record';
 
 const PARTITION = {
@@ -56,7 +59,16 @@ function fakeLedger(overrides: { permission?: boolean } = {}) {
     exportBackup: vi.fn(),
     importBackup: vi.fn(),
     deleteLeague: vi.fn(),
+    deletePartition: vi.fn(),
     clearLedger: vi.fn(),
+    stored: shallowRef(
+      groupStoredLedger([
+        { ...PARTITION, count: 3, lastSoldAt: 2 },
+        { ...PARTITION, account: UNIDENTIFIED_ACCOUNT, count: 1, lastSoldAt: 2 },
+        { ...PARTITION, league: 'Standard', count: 4, lastSoldAt: 1 },
+        { ...PARTITION, gameVersion: 'poe2' as const, league: 'Dawn', count: 2, lastSoldAt: 0 },
+      ]),
+    ),
   };
   return ledger;
 }
@@ -68,7 +80,6 @@ async function mountPanel(ledger: ReturnType<typeof fakeLedger>) {
     render: () =>
       h(LedgerSettingsPanel, {
         ledger: ledger as unknown as LedgerManagement,
-        partition: PARTITION,
       }),
   });
   app.mount(container);
@@ -112,12 +123,58 @@ describe('Ledger settings panel wiring', () => {
   });
 });
 
+describe('Ledger settings stored data', () => {
+  it('lists every league and account with its record count', async () => {
+    const view = await mountPanel(fakeLedger());
+
+    const sources = [...view.querySelectorAll('[data-ma-stored-source]')];
+    expect(sources.map((source) => source.querySelector('span')?.textContent?.trim())).toEqual([
+      expect.stringContaining('PoE 1'),
+      expect.stringContaining('PoE 2'),
+    ]);
+    const leagues = [...view.querySelectorAll('[data-ma-stored-league]')];
+    expect(leagues.map((league) => league.textContent)).toEqual([
+      expect.stringMatching(/Mercenaries.*4.*seller#1234.*3.*1/s),
+      expect.stringMatching(/Standard.*4/s),
+      expect.stringMatching(/Dawn.*2/s),
+    ]);
+  });
+
+  it('deletes one account or a whole league only after the user confirms', async () => {
+    const ledger = fakeLedger();
+    const view = await mountPanel(ledger);
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    const accountButtons = view.querySelectorAll<HTMLButtonElement>('[data-ma-delete-account]');
+    const leagueButtons = view.querySelectorAll<HTMLButtonElement>('[data-ma-delete-league]');
+
+    accountButtons[1]?.click();
+    expect(ledger.deletePartition).not.toHaveBeenCalled();
+
+    confirm.mockReturnValue(true);
+    accountButtons[1]?.click();
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('Mercenaries'));
+    expect(ledger.deletePartition).toHaveBeenCalledWith({
+      ...PARTITION,
+      account: UNIDENTIFIED_ACCOUNT,
+    });
+
+    leagueButtons[1]?.click();
+    expect(ledger.deleteLeague).toHaveBeenCalledWith({
+      gameVersion: 'poe1',
+      realm: 'international',
+      league: 'Standard',
+    });
+  });
+});
+
 describe('Historical rate permission flow', () => {
   function setup(granted: boolean, partition: SalePartition = PARTITION) {
     const request = vi.fn(async () => granted);
     vi.stubGlobal('chrome', { permissions: { request } });
     const workspace: LedgerWorkspacePort = {
       partition: shallowRef(partition),
+      syncPartition: computed(() => partition),
       partitions: shallowRef([]),
       reload: vi.fn(async () => undefined),
       refreshPartitions: vi.fn(async () => undefined),
@@ -187,6 +244,7 @@ describe('Historical rate permission flow', () => {
 describe('Market Analytics page version/league selectors and manual sync', () => {
   async function mountMarketAnalyticsPage(
     overrides: Partial<Record<string, (req: unknown) => unknown>> = {},
+    ready = '[data-ma-no-records]',
   ) {
     callMarketAnalytics.mockImplementation(async (cmd: string, req?: unknown) => {
       if (cmd in overrides) return overrides[cmd]!(req);
@@ -216,7 +274,7 @@ describe('Market Analytics page version/league selectors and manual sync', () =>
     });
     app.mount(container);
     await vi.waitFor(() => {
-      expect(container.querySelector('[data-ma-no-records]')).not.toBeNull();
+      expect(container.querySelector(ready)).not.toBeNull();
     });
     return container;
   }
@@ -309,6 +367,70 @@ describe('Market Analytics page version/league selectors and manual sync', () =>
       expect(view.querySelector('[role="status"]')?.textContent).toContain('2');
       expect(syncBtn().disabled).toBe(false);
     });
+  });
+
+  it('views all accounts of a league together and syncs the account signed in on the tab', async () => {
+    const records = (account: string, id: string) => [
+      {
+        gameVersion: 'poe1',
+        realm: 'international',
+        league: 'Keepers',
+        account,
+        itemId: id.repeat(64),
+        soldAt: Date.now() - 60_000,
+        capturedAt: Date.now() - 60_000,
+        item: { name: '', typeLine: `Ring ${id}`, baseType: 'Amethyst Ring' },
+        price: { amount: 1, currency: 'divine' },
+      },
+    ];
+    const view = await mountMarketAnalyticsPage(
+      {
+        listPartitions: () =>
+          ['Exile#1', 'Alt#2'].map((account) => ({
+            gameVersion: 'poe1',
+            realm: 'international',
+            league: 'Keepers',
+            account,
+            count: 1,
+            lastSoldAt: Date.now() - 60_000,
+          })),
+        listSyncSources: () => [
+          {
+            gameVersion: 'poe1',
+            realm: 'international',
+            account: 'Exile#1',
+            leagues: [{ id: 'Keepers', text: 'Keepers' }],
+          },
+        ],
+        listRecords: (req) => {
+          const { account } = req as SalePartition;
+          return account === 'Exile#1' ? records(account, 'a') : records(account, 'b');
+        },
+      },
+      '[data-ma-sale]',
+    );
+
+    await selectRekaOption(
+      view.querySelector<HTMLButtonElement>('[data-ma-account]')!,
+      ALL_ACCOUNTS,
+    );
+    expect(view.querySelector('[data-ma-account]')?.textContent).toContain(
+      t('marketAnalytics.account.all'),
+    );
+
+    await vi.waitFor(() => {
+      expect(view.querySelectorAll('[data-ma-sale]')).toHaveLength(2);
+    });
+    expect(
+      [...view.querySelectorAll('[data-ma-sale-account]')].map((el) => el.textContent),
+    ).toEqual(expect.arrayContaining(['Exile#1', 'Alt#2']));
+    const syncBtn = view.querySelector<HTMLButtonElement>('[data-ma-sync-now]')!;
+    expect(syncBtn.disabled).toBe(false);
+    expect(syncBtn.title).toContain('Exile#1');
+    const accountsSent = callMarketAnalytics.mock.calls
+      .filter(([cmd]) => cmd === 'listRecords' || cmd === 'status')
+      .map(([, req]) => (req as SalePartition).account);
+    expect(accountsSent).not.toContain(ALL_ACCOUNTS);
   });
 
   it('enables manual sync when the ledger is empty and an open Trade tab provides leagues', async () => {

@@ -513,6 +513,14 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
       return deleted;
     },
 
+    /** 刪除單一帳號在某聯盟的紀錄（資料抽屜逐帳號刪除） */
+    async deletePartition(partition: SalePartition): Promise<number> {
+      const deleted = await store.deletePartition(partition);
+      const { gameVersion, realm, league } = partition;
+      emit({ type: 'deleted', league: { gameVersion, realm, league } });
+      return deleted;
+    },
+
     /** 清空整個帳本：逐聯盟刪除，讓每個聯盟都廣播一次變動 */
     async clearLedger(): Promise<number> {
       let deleted = 0;

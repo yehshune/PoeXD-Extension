@@ -2,6 +2,7 @@ import { getActiveUiLocale, t } from '@/utils/i18n';
 import { getTradeRealm } from '@/utils/trade-realms';
 import { UNIDENTIFIED_ACCOUNT, type SalePartition } from '@/utils/market-analytics/sale-record';
 import type { SaleSyncOutcome } from '@/utils/market-analytics/sale-ledger-coordinator';
+import { ALL_ACCOUNTS } from './sales-workspace/ledger-picker';
 import type { SyncQuotaView } from './sync-quota';
 
 /** divine 等值的數字部分：小額多留小數，大額取整；遠小於 0.01 時顯示 `<0.01` 而不是 0 */
@@ -49,6 +50,7 @@ export function formatBytes(bytes: number): string {
 }
 
 export function accountLabel(account: string): string {
+  if (account === ALL_ACCOUNTS) return t('marketAnalytics.account.all');
   return account === UNIDENTIFIED_ACCOUNT ? t('marketAnalytics.partition.unidentified') : account;
 }
 

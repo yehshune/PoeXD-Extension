@@ -45,6 +45,8 @@ export interface SaleLedgerStore {
   moveRecords(from: SalePartition, to: SalePartition): Promise<number>;
   /** 刪除整個聯盟（所有帳號）的紀錄與同步狀態，回傳刪除筆數 */
   deleteLeague(key: LeagueKey): Promise<number>;
+  /** 刪除單一帳號在這個聯盟的紀錄與同步狀態（帳號的官方額度狀態保留），回傳刪除筆數 */
+  deletePartition(partition: SalePartition): Promise<number>;
   getSyncState(partition: SalePartition): Promise<SaleSyncState | undefined>;
   putSyncState(partition: SalePartition, state: SaleSyncState): Promise<void>;
   getRateLimit(accountKey: string): Promise<AccountRateLimitState | undefined>;
@@ -139,6 +141,13 @@ export function createInMemorySaleLedgerStore(): SaleLedgerStore {
       for (const stateKey of [...syncStates.keys()]) {
         if (stateKey.startsWith(prefix)) syncStates.delete(stateKey);
       }
+      return deleted;
+    },
+    async deletePartition(partition) {
+      const key = partitionKeyString(partition);
+      const deleted = records.get(key)?.size ?? 0;
+      records.delete(key);
+      syncStates.delete(key);
       return deleted;
     },
     async getSyncState(partition) {

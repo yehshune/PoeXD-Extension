@@ -70,6 +70,7 @@ export interface MarketAnalyticsCommandMap {
   listRecords: { request: SalePartition; result: SaleRecord[] };
   mergeUnidentified: { request: { league: LeagueKey; account: string }; result: number };
   deleteLeague: { request: LeagueKey; result: number };
+  deletePartition: { request: SalePartition; result: number };
   clearLedger: { request: undefined; result: number };
   getSettings: { request: undefined; result: SalePollingSettings };
   setSettings: { request: SalePollingSettings; result: SalePollingSettings };
@@ -150,7 +151,8 @@ export function parseMarketAnalyticsCommand(wire: unknown): MarketAnalyticsComma
       return target ? { type, request: target } : undefined;
     }
     case 'status':
-    case 'listRecords': {
+    case 'listRecords':
+    case 'deletePartition': {
       const partition = parsePartition(request);
       return partition ? { type, request: partition } : undefined;
     }

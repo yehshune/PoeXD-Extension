@@ -120,7 +120,12 @@ const syncButtonTitle = computed(() => {
   if (workspace.partition.value && !workspace.canSync.value) {
     return t('marketAnalytics.sync.viewOnly');
   }
-  return quota.value.manualAllowed ? undefined : formatSyncQuota(quota.value);
+  if (!quota.value.manualAllowed) return formatSyncQuota(quota.value);
+  // 看「全部帳號」時同步的是分頁上登入的帳號
+  const target = workspace.syncPartition.value;
+  return workspace.showsAllAccounts.value && target
+    ? t('marketAnalytics.sync.accountTarget', { account: accountLabel(target.account) })
+    : undefined;
 });
 
 const onFocus = () => {
@@ -209,11 +214,7 @@ onMounted(async () => {
 
       <SalesFilterBar :workspace="workspace" />
 
-      <LedgerSettingsDrawer
-        v-model:open="settingsOpen"
-        :ledger="ledger"
-        :partition="workspace.partition.value"
-      />
+      <LedgerSettingsDrawer v-model:open="settingsOpen" :ledger="ledger" />
 
       <div
         v-if="ledger.unidentified.value"
@@ -354,6 +355,7 @@ onMounted(async () => {
               :localizer="workspace.localizer.value"
               :day-filter="workspace.selectedDay.value"
               :show-value="workspace.canConvert.value"
+              :show-account="workspace.showsAllAccounts.value"
               @update:query="workspace.query.value = $event"
               @update:currency="workspace.currency.value = $event"
               @open="workspace.openSale"

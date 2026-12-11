@@ -228,6 +228,21 @@ describe('Market Analytics command validation', () => {
     expect(
       parseMarketAnalyticsCommand({ type: 'deleteLeague', request: { gameVersion: 'poe9' } }),
     ).toBeUndefined();
+    expect(
+      parseMarketAnalyticsCommand({
+        type: 'deletePartition',
+        request: { gameVersion: 'poe1', realm: 'international', league: 'Keepers', account: 'A#1' },
+      }),
+    ).toEqual({
+      type: 'deletePartition',
+      request: { gameVersion: 'poe1', realm: 'international', league: 'Keepers', account: 'A#1' },
+    });
+    expect(
+      parseMarketAnalyticsCommand({
+        type: 'deletePartition',
+        request: { gameVersion: 'poe1', realm: 'international', league: 'Keepers' },
+      }),
+    ).toBeUndefined();
     expect(parseMarketAnalyticsCommand({ type: 'dropDatabase' })).toBeUndefined();
   });
 });

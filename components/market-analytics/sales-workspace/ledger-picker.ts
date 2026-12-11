@@ -6,6 +6,7 @@ import {
   UNIDENTIFIED_ACCOUNT,
   type LeagueKey,
   type SalePartition,
+  type SaleRecord,
 } from '@/utils/market-analytics/sale-record';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { TradeRealmId } from '@/utils/trade-realms';
@@ -14,7 +15,17 @@ import type { TradeRealmId } from '@/utils/trade-realms';
  * 市集統計的帳本選單：版本（含伺服器）→ 聯盟 → 帳號。
  * 開著的官方市集分頁提供版本、帳號與官方聯盟清單（可同步）；帳本裡有紀錄、但不在官方清單或
  * 沒有對應分頁的聯盟（例如已結束的賽季）只能檢視。
+ * 同一個聯盟有兩個以上帳號的紀錄時，帳號選單多一個「全部帳號」，把這些帳號的售出合在一起看。
  */
+
+/**
+ * 「全部帳號」：只存在畫面上的選項，不是帳本分區，不會送到 Background。
+ * 帳號名稱只有英數字、底線與 `#` 編號，用 `*` 包住就不會跟真的帳號撞名。
+ */
+export const ALL_ACCOUNTS = '*all*';
+
+export const isAllAccounts = (partition: Pick<SalePartition, 'account'>) =>
+  partition.account === ALL_ACCOUNTS;
 
 export interface LedgerSource {
   readonly gameVersion: PoeVersion;
@@ -121,6 +132,71 @@ export function listAccounts(
   return [...new Set(accounts)];
 }
 
+/** 帳本帳號的排序：已辨識的依筆數在前，未辨識的排最後（帳號選單與已存資料清單共用） */
+export const compareLedgerAccounts = (
+  a: Pick<SalePartitionSummary, 'account' | 'count'>,
+  b: Pick<SalePartitionSummary, 'account' | 'count'>,
+) =>
+  Number(a.account === UNIDENTIFIED_ACCOUNT) - Number(b.account === UNIDENTIFIED_ACCOUNT) ||
+  b.count - a.count;
+
+/** 這個聯盟在帳本裡有紀錄的帳號：已辨識的依筆數在前，未辨識的排最後 */
+export function listLedgerAccounts(
+  league: LeagueKey,
+  partitions: readonly SalePartitionSummary[],
+): string[] {
+  const key = leagueKeyString(league);
+  const accounts = partitions
+    .filter((entry) => leagueKeyString(entry) === key)
+    .sort(compareLedgerAccounts)
+    .map((entry) => entry.account);
+  return [...new Set(accounts)];
+}
+
+/** 帳號選單：帳本裡有兩個以上帳號的紀錄時，最前面多一個「全部帳號」 */
+export function listAccountOptions(
+  league: LeagueKey,
+  partitions: readonly SalePartitionSummary[],
+  sources: readonly SaleSyncSource[],
+): string[] {
+  const accounts = listAccounts(league, partitions, sources);
+  return listLedgerAccounts(league, partitions).length > 1 ? [ALL_ACCOUNTS, ...accounts] : accounts;
+}
+
+/**
+ * 「全部帳號」的售出：依 `listLedgerAccounts` 的順序合併各帳號的紀錄。
+ * 同一個物品 ID、同一個售出時間只算一次（未辨識帳號與已辨識帳號可能擷取到同一筆，保留已辨識的）；
+ * 物品 ID 相同但售出時間不同是兩次真的售出（例如在自己的帳號之間轉手），畫面用的 ID 加上帳號與時間區分；
+ * 匯出時用 `officialItemId` 還原。
+ */
+const VIEW_ID_SEPARATOR = ':';
+
+/** 官方物品 ID（去掉「全部帳號」為了區分轉手而加上的部分） */
+export const officialItemId = (record: Pick<SaleRecord, 'itemId'>) =>
+  record.itemId.split(VIEW_ID_SEPARATOR, 1)[0];
+
+export function combineAccountRecords(lists: readonly (readonly SaleRecord[])[]): SaleRecord[] {
+  const seen = new Map<string, Set<number>>();
+  const combined: SaleRecord[] = [];
+  for (const list of lists) {
+    for (const record of list) {
+      const soldAt = seen.get(record.itemId);
+      if (soldAt?.has(record.soldAt)) continue;
+      if (soldAt) {
+        soldAt.add(record.soldAt);
+        combined.push({
+          ...record,
+          itemId: `${record.itemId}${VIEW_ID_SEPARATOR}${record.account}:${record.soldAt}`,
+        });
+        continue;
+      }
+      seen.set(record.itemId, new Set([record.soldAt]));
+      combined.push(record);
+    }
+  }
+  return combined;
+}
+
 /**
  * 選定版本或聯盟後要顯示的分區：沿用想要的聯盟與帳號（還在選項裡時），
  * 否則選這個版本最近有成交的聯盟，再退回官方清單的第一個。
@@ -143,8 +219,10 @@ export function resolvePartition(
     leagues[0];
   if (!league) return null;
   const key = { gameVersion: source.gameVersion, realm: source.realm, league: league.league };
-  const accounts = listAccounts(key, partitions, sources);
-  const account = accounts.find((entry) => entry === wanted.account) ?? accounts[0];
+  const accounts = listAccountOptions(key, partitions, sources);
+  const account =
+    accounts.find((entry) => entry === wanted.account) ??
+    accounts.find((entry) => entry !== ALL_ACCOUNTS);
   return account ? { ...key, account } : null;
 }
 
@@ -154,7 +232,7 @@ export function isSelectable(
   partitions: readonly SalePartitionSummary[],
   sources: readonly SaleSyncSource[],
 ): boolean {
-  return listAccounts(partition, partitions, sources).includes(partition.account);
+  return listAccountOptions(partition, partitions, sources).includes(partition.account);
 }
 
 /** 這個分區目前是否能手動同步：有對應官方分頁、聯盟在官方清單內，且帳號符合分頁（或未辨識） */
@@ -179,6 +257,20 @@ export function findOpenAccount(
 ): string | undefined {
   const raw = sources.find((entry) => sameSource(entry, target))?.account;
   return raw ? normalizeAccount(raw) : undefined;
+}
+
+/**
+ * 同步狀態、額度與「立即同步」看的分區：一般就是正在看的帳號；看「全部帳號」時是這個版本分頁上
+ * 登入的帳號（讀不到時為未辨識），這個聯盟不能同步時為 null。
+ */
+export function resolveSyncPartition(
+  partition: SalePartition,
+  sources: readonly SaleSyncSource[],
+): SalePartition | null {
+  if (!isAllAccounts(partition)) return partition;
+  const account = findOpenAccount(partition, sources) ?? UNIDENTIFIED_ACCOUNT;
+  const target = { ...partition, account };
+  return isPartitionSyncable(target, sources) ? target : null;
 }
 
 /** 沒有目前選取時挑選起始版本與分區：先看最近有成交的帳本，再選第一個有聯盟的開著分頁 */

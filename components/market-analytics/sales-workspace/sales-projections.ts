@@ -6,6 +6,7 @@
  * 不同版本、不同來源（poe.ninja 與 CDN 的 primary 可能不同）都能直接相加。
  */
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
+import { officialItemId } from './ledger-picker';
 import { resolveTradeItemTypeLine, unwrapItemMarkup } from '@/utils/trade-item-mods';
 import { saleItemIcon, saleItemRarity, type SaleItemRarity } from '../sale-item-view';
 
@@ -301,7 +302,7 @@ export function salesToCsv(
       record.price?.amount,
       record.price?.currency,
       value === undefined ? undefined : Number(value.toFixed(4)),
-      record.itemId,
+      officialItemId(record),
       modTexts(record).join(' | '),
     ]
       .map(csvCell)

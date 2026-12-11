@@ -2,7 +2,8 @@ import { computed, shallowReadonly, shallowRef } from 'vue';
 import type { SalePartitionSummary } from '@/utils/market-analytics/ledger-store';
 import type { SaleSyncSource } from '@/utils/market-analytics/sale-ledger-coordinator';
 import {
-  partitionKeyString,
+  isSameLeagueKey,
+  isSamePartition,
   UNIDENTIFIED_ACCOUNT,
   type SalePartition,
   type SaleRecord,
@@ -11,17 +12,22 @@ import {
   UNTRANSLATED_SALE_TEXT,
   type SaleTextLocalizer,
 } from '@/utils/market-analytics/sale-text-localizer';
+import { accountLabel } from '../format';
 import type { SalesAnalyticsHost } from './host';
 import {
+  combineAccountRecords,
   findOpenAccount,
+  isAllAccounts,
   isPartitionSyncable,
   isSelectable,
   ledgerSourceKey,
-  listAccounts,
+  listAccountOptions,
+  listLedgerAccounts,
   listLeagueOptions,
   listSourceOptions,
   pickDefaultSelection,
   resolvePartition,
+  resolveSyncPartition,
   type LedgerSource,
 } from './ledger-picker';
 import { extractSaleMods, type SaleMod } from './mod-comparison';
@@ -258,10 +264,15 @@ export function createSalesAnalyticsWorkspace(
       })),
   );
 
+  const showsAllAccounts = computed(() =>
+    partition.value ? isAllAccounts(partition.value) : false,
+  );
+
   const matchesQuery = (sale: ValuedSale, needle: string) => {
     if (!needle) return true;
     const { item } = sale.record;
     const haystack = [
+      ...(showsAllAccounts.value ? [sale.record.account, accountLabel(sale.record.account)] : []),
       itemDisplayName(item),
       displayName(item),
       comparisonTargetOf(item).baseType,
@@ -311,6 +322,24 @@ export function createSalesAnalyticsWorkspace(
   let loadSeq = 0;
   let sourcesSeq = 0;
 
+  /** 「全部帳號」同時讀這個聯盟每個帳號的紀錄再合併；其餘只讀一個分區 */
+  const listPartitionRecords = async (current: SalePartition) => {
+    if (!isAllAccounts(current)) return host.listRecords(current);
+    const accounts = listLedgerAccounts(current, partitions.value);
+    const lists = await Promise.all(
+      accounts.map((account) => host.listRecords({ ...current, account })),
+    );
+    return combineAccountRecords(lists);
+  };
+
+  /** 這個分區（或「全部帳號」的整個聯盟）最近一筆成交；帳本沒有時為 undefined */
+  const lastSoldAtOf = (next: SalePartition) => {
+    const matches = partitions.value.filter((entry) =>
+      isAllAccounts(next) ? isSameLeagueKey(entry, next) : isSamePartition(entry, next),
+    );
+    return matches.length > 0 ? Math.max(...matches.map((entry) => entry.lastSoldAt)) : undefined;
+  };
+
   const loadRecords = async () => {
     const seq = ++loadSeq;
     const current = partition.value;
@@ -322,7 +351,7 @@ export function createSalesAnalyticsWorkspace(
     isLoading.value = true;
     try {
       const [loaded, text] = await Promise.all([
-        host.listRecords(current),
+        listPartitionRecords(current),
         host.loadTextLocalizer(current).catch((error: unknown) => {
           console.warn('[MarketAnalytics] 無法載入物品譯文，改顯示原文:', error);
           return UNTRANSLATED_SALE_TEXT;
@@ -345,11 +374,9 @@ export function createSalesAnalyticsWorkspace(
       };
     resetSelections();
     // 預設範圍內沒有任何成交時改看全部，避免一打開就是空的（例如已結束的聯盟）
-    const summary = next
-      ? partitions.value.find((entry) => partitionKeyString(entry) === partitionKeyString(next))
-      : undefined;
+    const lastSoldAt = next ? lastSoldAtOf(next) : undefined;
     const from = range.value.from;
-    if (!rangeChosen && summary && from !== undefined && summary.lastSoldAt < from) {
+    if (!rangeChosen && lastSoldAt !== undefined && from !== undefined && lastSoldAt < from) {
       applyPreset('all');
     }
     await loadRecords();
@@ -368,6 +395,18 @@ export function createSalesAnalyticsWorkspace(
     return selectPartition(picked.partition);
   };
 
+  /**
+   * 目前的分區不能再選（例如刪除或合併後「全部帳號」只剩一個帳號、刪掉正在看的帳號）：
+   * 聯盟還在選單裡就留在同一個聯盟換帳號，聯盟也沒了才改選預設。
+   */
+  const reselect = (current: SalePartition, open: readonly SaleSyncSource[]) => {
+    const sameLeague = resolvePartition(current, partitions.value, open, {
+      league: current.league,
+    });
+    if (sameLeague && isSameLeagueKey(sameLeague, current)) return selectPartition(sameLeague);
+    return applyDefaultSelection(open);
+  };
+
   const refreshPartitions = async () => {
     const seq = ++sourcesSeq;
     const [list, open] = await Promise.all([host.listPartitions(), fetchOpenSources()]);
@@ -379,7 +418,7 @@ export function createSalesAnalyticsWorkspace(
       await loadRecords();
       return;
     }
-    await applyDefaultSelection(open);
+    await (current ? reselect(current, open) : applyDefaultSelection(open));
   };
 
   /** 頁面回到前景時更新開著的市集分頁狀態，不重讀紀錄或即時匯率 */
@@ -402,7 +441,7 @@ export function createSalesAnalyticsWorkspace(
       return;
     }
     if (!isSelectable(current, partitions.value, open)) {
-      await applyDefaultSelection(open);
+      await reselect(current, open);
       return;
     }
     if (current.account === UNIDENTIFIED_ACCOUNT && records.value.length === 0) {
@@ -420,11 +459,18 @@ export function createSalesAnalyticsWorkspace(
       : [],
   );
   const accountOptions = computed(() =>
-    partition.value ? listAccounts(partition.value, partitions.value, sources.value) : [],
+    partition.value ? listAccountOptions(partition.value, partitions.value, sources.value) : [],
   );
-  /** 目前的分區在官方清單裡、有開著的分頁且帳號符合；其餘只能檢視 */
+  /** 同步狀態與「立即同步」看的分區（看「全部帳號」時是分頁上登入的帳號） */
+  const syncPartition = computed(() =>
+    partition.value ? resolveSyncPartition(partition.value, sources.value) : null,
+  );
+  /**
+   * 目前的分區在官方清單裡、有開著的分頁且帳號符合；其餘只能檢視。
+   * 「全部帳號」的分區已在 resolveSyncPartition 檢查過，單一帳號的分區在這裡才檢查。
+   */
   const canSync = computed(() =>
-    partition.value ? isPartitionSyncable(partition.value, sources.value) : false,
+    syncPartition.value ? isPartitionSyncable(syncPartition.value, sources.value) : false,
   );
 
   return {
@@ -435,6 +481,8 @@ export function createSalesAnalyticsWorkspace(
     sourceOptions,
     leagueOptions,
     accountOptions,
+    showsAllAccounts,
+    syncPartition,
     canSync,
     records: shallowReadonly(records),
     isLoading: shallowReadonly(isLoading),

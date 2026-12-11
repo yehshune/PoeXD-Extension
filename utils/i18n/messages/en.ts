@@ -2511,6 +2511,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.league.empty':
     'No leagues available. Check that your official Trade tab can load leagues and try again.',
   'marketAnalytics.account.label': 'Account',
+  'marketAnalytics.account.all': 'All accounts',
   'marketAnalytics.partition.noRecords':
     'No sales in this league yet. Press "Sync now" to fetch them from the official Trade history.',
   'marketAnalytics.sync.viewOnly':
@@ -2522,6 +2523,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.unidentified.noTarget':
     'Once your logged-in account is captured, you can merge these sales into it.',
   'marketAnalytics.sync.now': 'Sync now',
+  'marketAnalytics.sync.accountTarget': 'Syncs the account signed in on the Trade tab: {account}',
   'marketAnalytics.sync.syncing': 'Syncing…',
   'marketAnalytics.sync.lastSync': 'Last synced {time}',
   'marketAnalytics.sync.never': 'Not synced yet',
@@ -2548,7 +2550,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.settings.title': 'Sync & data',
   'marketAnalytics.settings.groupSync': 'Sync',
   'marketAnalytics.settings.groupData': 'Data',
-  'marketAnalytics.settings.groupDelete': 'Delete',
   'marketAnalytics.settings.autoSync': 'Auto sync',
   'marketAnalytics.settings.autoSyncHint':
     'While a logged-in Trade tab is open, periodically fetch its league’s Trade history. Pauses when 5 or fewer requests remain in the 3-hour quota, when the per-minute or 10-minute limit is nearly full, or after a rate limit.',
@@ -2563,9 +2564,17 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.settings.backupImported':
     'Imported {inserted} sales ({skipped} duplicates or invalid skipped)',
   'marketAnalytics.settings.backupInvalid': 'Not a Market Analytics backup file',
-  'marketAnalytics.settings.deleteLeague': 'Delete this league',
+  'marketAnalytics.settings.groupStored': 'Stored data',
+  'marketAnalytics.settings.storedHint':
+    'Sale records stored on this computer. Deleting a league also deletes the records of every account in it.',
+  'marketAnalytics.settings.storedEmpty': 'No sale records stored yet.',
+  'marketAnalytics.settings.storedCount': '{count} sales',
+  'marketAnalytics.settings.deleteLeague': 'Delete records of every account in {league}',
   'marketAnalytics.settings.deleteLeagueConfirm':
-    'Delete all sales for {league} ({realm} · {version})? This cannot be undone.',
+    'Delete all {count} sales of every account in {league} ({source})? This cannot be undone.',
+  'marketAnalytics.settings.deleteAccount': 'Delete records of {account}',
+  'marketAnalytics.settings.deleteAccountConfirm':
+    'Delete {count} sales of {account} in {league} ({source})? This cannot be undone.',
   'marketAnalytics.settings.deleted': 'Deleted {count} sales',
   'marketAnalytics.settings.clearLedger': 'Clear entire ledger',
   'marketAnalytics.settings.clearLedgerLabel': 'All data',
