@@ -227,6 +227,30 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
     expect(workspace.ranking.value.map((row) => row.name)).toEqual(['Ruby Ring', 'Amethyst Ring']);
   });
 
+  it('shows official item art in the ranking and ignores art from other hosts', async () => {
+    const { workspace } = await setup([
+      sale({ item: { typeLine: 'Ruby Ring', icon: 'https://evil.example/ruby.png' } }),
+      sale({ item: { typeLine: 'Ruby Ring', icon: 'https://web.poecdn.com/gen/image/ruby.png' } }),
+    ]);
+    expect(workspace.ranking.value[0]?.icon).toBe('https://web.poecdn.com/gen/image/ruby.png');
+    expect(workspace.ranking.value[0]?.rarity).toBeUndefined();
+  });
+
+  it('assigns fixed rarity colours in the ranking for uniques, gems, currency and divination cards', async () => {
+    const { workspace } = await setup([
+      sale({ amount: 5, item: watchersEye([]) }),
+      sale({ amount: 3, item: { typeLine: 'Awakened Multistrike', frameType: 4 } }),
+      sale({ amount: 2, item: { typeLine: 'The Doctor', frameType: 6 } }),
+      sale({ amount: 1, item: { typeLine: 'Ruby Ring', frameType: 2 } }),
+    ]);
+    expect(workspace.ranking.value.map((row) => [row.name, row.rarity])).toEqual([
+      ["Watcher's Eye", 'unique'],
+      ['Awakened Multistrike', 'gem'],
+      ['The Doctor', 'divination'],
+      ['Ruby Ring', undefined],
+    ]);
+  });
+
   it('compares normalized mods within one unique with ranges and premium against its median', async () => {
     const { workspace } = await setup(eyeSales());
     workspace.selectTarget(workspace.ranking.value[0].key);

@@ -8,6 +8,7 @@
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import { resolveTradeItemTypeLine, unwrapItemMarkup } from '@/utils/trade-item-mods';
+import { saleItemIcon, saleItemRarity, type SaleItemRarity } from '../sale-item-view';
 
 export type ValuationMode = 'sale-time' | 'live';
 
@@ -205,7 +206,13 @@ export interface RankingRow extends ComparisonTargetIdentity {
   readonly count: number;
   readonly median?: number;
   readonly revenue: number;
+  /** 這組第一件有官方圖的物品圖 */
+  readonly icon?: string;
+  /** 傳奇或整組同屬固定稀有度（寶石／通貨／命運卡）時的稀有度色票來源 */
+  readonly rarity?: SaleItemRarity;
 }
+
+const FIXED_BASE_RARITIES: ReadonlySet<SaleItemRarity> = new Set(['gem', 'currency', 'divination']);
 
 export function computeRanking(
   sales: readonly ValuedSale[],
@@ -213,22 +220,40 @@ export function computeRanking(
 ): RankingRow[] {
   const groups = new Map<
     string,
-    { identity: ComparisonTargetIdentity; values: number[]; count: number }
+    {
+      identity: ComparisonTargetIdentity;
+      values: number[];
+      count: number;
+      icon?: string;
+      /** 追蹤同組是否全為同一種固定稀有度；`null` 表示不適用或混雜 */
+      fixedRarity?: SaleItemRarity | null;
+    }
   >();
   for (const sale of sales) {
     const identity = comparisonTargetOf(sale.record.item);
     if (kind !== 'all' && identity.kind !== kind) continue;
     const group = groups.get(identity.key) ?? { identity, values: [], count: 0 };
     group.count += 1;
+    group.icon ??= saleItemIcon(sale.record.item);
+    if (identity.kind === 'unique') {
+      group.fixedRarity = 'unique';
+    } else if (group.fixedRarity !== null) {
+      const rarity = saleItemRarity(sale.record.item);
+      if (!FIXED_BASE_RARITIES.has(rarity)) group.fixedRarity = null;
+      else if (group.fixedRarity === undefined) group.fixedRarity = rarity;
+      else if (group.fixedRarity !== rarity) group.fixedRarity = null;
+    }
     if (sale.value !== undefined) group.values.push(sale.value);
     groups.set(identity.key, group);
   }
   return [...groups.values()]
-    .map(({ identity, values, count }) => ({
+    .map(({ identity, values, count, icon, fixedRarity }) => ({
       ...identity,
       count,
       ...(values.length > 0 ? { median: median(values) } : {}),
       revenue: values.reduce((sum, value) => sum + value, 0),
+      ...(icon ? { icon } : {}),
+      ...(fixedRarity ? { rarity: fixedRarity } : {}),
     }))
     .sort((a, b) => b.revenue - a.revenue || b.count - a.count || a.name.localeCompare(b.name));
 }

@@ -74,7 +74,7 @@ onBeforeUnmount(() => {
       :class="pinned ? 'pointer-events-auto' : 'pointer-events-none'"
       :style="{ left: `${position.left}px`, top: `${position.top}px` }"
     >
-      <SaleItemCard :record="record" :localizer="localizer" />
+      <SaleItemCard :record="record" :localizer="localizer" :hide-right-ornament="pinned" />
       <div
         v-if="pinned"
         class="absolute right-[var(--pxd-space-xs)] top-[var(--pxd-space-xs)] flex items-center gap-[var(--pxd-space-xs)] text-muted-foreground"

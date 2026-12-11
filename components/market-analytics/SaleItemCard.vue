@@ -3,24 +3,22 @@ import { computed } from 'vue';
 import { t } from '@/utils/i18n';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import type { SaleTextLocalizer } from '@/utils/market-analytics/sale-text-localizer';
-import { buildSaleItemView, type SaleItemRarity } from './sale-item-view';
+import { buildSaleItemView, SALE_RARITY_COLOR, type SaleItemModGroup } from './sale-item-view';
 
 /**
- * 官方出售紀錄樣式的物品卡：稀有度色的置中標題、細分隔線、屬性與各類詞綴依官方配色。
- * 這頁拿不到官方市集 CSS，所以用擴充自己的稀有度與詞綴色票重現。
+ * 照官方市集 item-popup 排版的物品卡：稀有度色的單／雙行標題帶（兩端菱形飾條）、
+ * 屬性、需求、各類詞綴分段並以稀有度色的漸層分隔線隔開，物品圖放在卡片最下方。
+ * 這頁拿不到官方市集 CSS 與標題圖，所以全部用 PoeXD 的稀有度與詞綴 token 重現。
  */
-const props = defineProps<{ record: SaleRecord; localizer: SaleTextLocalizer }>();
+const props = defineProps<{
+  record: SaleRecord;
+  localizer: SaleTextLocalizer;
+  /** 釘選狀態下右上角有操作按鈕，隱藏右側飾條避免重疊 */
+  hideRightOrnament?: boolean;
+}>();
 
 const view = computed(() => buildSaleItemView(props.record.item, props.localizer));
 
-const RARITY_COLOR: Readonly<Record<SaleItemRarity, string>> = {
-  normal: 'var(--foreground)',
-  magic: 'var(--pxd-rarity-magic)',
-  rare: 'var(--pxd-rarity-rare)',
-  unique: 'var(--pxd-rarity-unique)',
-  gem: 'var(--pxd-rarity-gem)',
-  currency: 'var(--pxd-rarity-currency)',
-};
 const MOD_COLOR: Readonly<Record<string, string>> = {
   implicit: 'var(--pxd-stat-implicit)',
   enchant: 'var(--pxd-stat-enchant)',
@@ -33,52 +31,77 @@ const MOD_COLOR: Readonly<Record<string, string>> = {
   veiled: 'var(--pxd-stat-veiled)',
   sanctum: 'var(--pxd-stat-sanctum)',
 };
-const accent = computed(() => RARITY_COLOR[view.value.rarity]);
 const modColor = (category: string) => MOD_COLOR[category] ?? 'var(--pxd-rarity-magic)';
+const accent = computed(() => SALE_RARITY_COLOR[view.value.rarity]);
+const ornaments = computed(() =>
+  props.hideRightOrnament ? (['left'] as const) : (['left', 'right'] as const),
+);
+
+/** 官方把附魔、天災、符文、固定詞綴各自成段，其餘詞綴（破裂、隨機、工藝…）合成一段 */
+const OWN_SECTION = new Set(['enchant', 'scourge', 'rune', 'implicit']);
+type Section =
+  | { kind: 'properties' }
+  | { kind: 'requirements' }
+  | { kind: 'mods'; groups: readonly SaleItemModGroup[] }
+  | { kind: 'corrupted' };
 const sections = computed(() => {
-  const list: Array<'properties' | 'level' | 'mods'> = [];
-  if (view.value.properties.length > 0) list.push('properties');
-  if (view.value.itemLevel !== undefined) list.push('level');
-  if (view.value.mods.length > 0 || view.value.corrupted) list.push('mods');
+  const { properties, requirements, itemLevel, mods, corrupted } = view.value;
+  const list: Section[] = [];
+  if (properties.length > 0) list.push({ kind: 'properties' });
+  if (requirements.length > 0 || itemLevel !== undefined) list.push({ kind: 'requirements' });
+  const rest: SaleItemModGroup[] = [];
+  for (const group of mods) {
+    if (OWN_SECTION.has(group.category)) list.push({ kind: 'mods', groups: [group] });
+    else rest.push(group);
+  }
+  if (rest.length > 0) list.push({ kind: 'mods', groups: rest });
+  if (corrupted) list.push({ kind: 'corrupted' });
   return list;
 });
+
+const tint = (percent: number) => `color-mix(in oklch, ${accent.value} ${percent}%, transparent)`;
+const headerStyle = computed(() => ({
+  color: accent.value,
+  borderColor: tint(55),
+  background: `linear-gradient(90deg, ${tint(6)}, ${tint(20)} 50%, ${tint(6)})`,
+}));
+const separatorStyle = computed(() => ({
+  background: `linear-gradient(90deg, transparent, ${tint(70)} 50%, transparent)`,
+}));
 </script>
 
 <template>
   <div
     data-ma-item-card
-    class="w-[360px] max-w-full border bg-[oklch(0.13_0.005_60)] text-center text-[length:var(--pxd-font-secondary)] leading-snug text-muted-foreground"
-    :style="{ borderColor: `color-mix(in oklch, ${accent} 45%, transparent)` }"
+    :data-rarity="view.rarity"
+    class="w-[360px] max-w-full bg-popover pb-[var(--pxd-space-sm)] text-center text-[length:var(--pxd-font-secondary)] leading-snug text-muted-foreground"
   >
     <header
-      class="flex flex-col items-center gap-[var(--pxd-space-xs)] border-b px-[var(--pxd-space-lg)] py-[var(--pxd-space-sm)]"
-      :style="{
-        color: accent,
-        borderColor: `color-mix(in oklch, ${accent} 35%, transparent)`,
-        background: `color-mix(in oklch, ${accent} 10%, transparent)`,
-      }"
+      data-ma-item-header
+      class="relative flex flex-col justify-center border-y px-[calc(var(--pxd-space-2xl)+var(--pxd-space-lg))] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-section-title)] font-medium leading-tight"
+      :style="headerStyle"
     >
-      <img
-        v-if="view.icon"
-        :src="view.icon"
-        alt=""
-        class="max-h-[96px] max-w-[96px] object-contain"
-        referrerpolicy="no-referrer"
-        draggable="false"
+      <span
+        v-for="side in ornaments"
+        :key="side"
+        aria-hidden="true"
+        :data-ma-item-ornament="side"
+        class="absolute top-1/2 size-[var(--pxd-space-md)] -translate-y-1/2 rotate-45 border"
+        :class="side === 'left' ? 'left-[var(--pxd-space-md)]' : 'right-[var(--pxd-space-md)]'"
+        :style="{ borderColor: accent, background: tint(35) }"
       />
-      <span v-if="view.name" class="text-[length:var(--pxd-font-body)] font-medium">{{
-        view.name
-      }}</span>
-      <span class="text-[length:var(--pxd-font-body)] font-medium">{{ view.typeLine }}</span>
+      <span v-if="view.name" class="block truncate">{{ view.name }}</span>
+      <span class="block truncate">{{ view.typeLine }}</span>
     </header>
-    <template v-for="(section, index) in sections" :key="section">
+
+    <template v-for="(section, index) in sections" :key="index">
       <div
         v-if="index > 0"
-        class="mx-auto h-px w-4/5"
-        :style="{ background: `color-mix(in oklch, ${accent} 30%, transparent)` }"
+        class="mx-auto my-[var(--pxd-space-xs)] h-px w-[92%]"
+        :style="separatorStyle"
       />
-      <div class="px-[var(--pxd-space-lg)] py-[var(--pxd-space-sm)]">
-        <template v-if="section === 'properties'">
+      <div class="px-[var(--pxd-space-lg)] py-[var(--pxd-space-xs)]">
+        <template v-if="section.kind === 'properties'">
           <div v-for="(property, row) in view.properties" :key="row">
             <span>{{ property.label }}</span
             ><template v-if="property.values.length > 0"
@@ -92,24 +115,64 @@ const sections = computed(() => {
             >
           </div>
         </template>
-        <div v-else-if="section === 'level'">
-          {{ t('marketAnalytics.item.itemLevel', { level: view.itemLevel ?? 0 }) }}
-        </div>
-        <template v-else>
+        <template v-else-if="section.kind === 'requirements'">
+          <div v-if="view.requirements.length > 0" data-ma-item-requirements>
+            {{ t('marketAnalytics.item.requires') }}
+            <template v-for="(requirement, column) in view.requirements" :key="column"
+              >{{ column > 0 ? ', ' : ''
+              }}<template v-if="requirement.valueFirst"
+                ><span
+                  v-for="(value, valueIndex) in requirement.values"
+                  :key="valueIndex"
+                  :class="value.augmented ? 'text-[var(--pxd-rarity-magic)]' : 'text-foreground'"
+                  >{{ valueIndex > 0 ? ' ' : '' }}{{ value.text }}</span
+                >{{ ' ' }}{{ requirement.label }}</template
+              ><template v-else
+                >{{ requirement.label }}{{ ' '
+                }}<span
+                  v-for="(value, valueIndex) in requirement.values"
+                  :key="valueIndex"
+                  :class="value.augmented ? 'text-[var(--pxd-rarity-magic)]' : 'text-foreground'"
+                  >{{ valueIndex > 0 ? ' ' : '' }}{{ value.text }}</span
+                ></template
+              ></template
+            >
+          </div>
+          <div v-if="view.itemLevel !== undefined">
+            {{ t('marketAnalytics.item.itemLevel', { level: view.itemLevel }) }}
+          </div>
+        </template>
+        <template v-else-if="section.kind === 'mods'">
           <div
-            v-for="group in view.mods"
+            v-for="group in section.groups"
             :key="group.category"
             :data-ma-mod-category="group.category"
-            class="py-[2px]"
             :style="{ color: modColor(group.category) }"
           >
             <div v-for="(line, row) in group.lines" :key="row">{{ line }}</div>
           </div>
-          <div v-if="view.corrupted" class="pt-[var(--pxd-space-xs)] text-[var(--pxd-corrupted)]">
-            {{ t('marketAnalytics.item.corrupted') }}
-          </div>
         </template>
+        <div v-else class="text-[var(--pxd-corrupted)]">
+          {{ t('marketAnalytics.item.corrupted') }}
+        </div>
       </div>
+    </template>
+
+    <template v-if="view.icon">
+      <div
+        v-if="sections.length > 0"
+        data-ma-item-icon-separator
+        class="mx-auto my-[var(--pxd-space-xs)] h-px w-[92%]"
+        :style="separatorStyle"
+      />
+      <img
+        :src="view.icon"
+        alt=""
+        data-ma-item-icon
+        class="mx-auto mt-[var(--pxd-space-xs)] block max-h-[96px] max-w-[96px] object-contain"
+        referrerpolicy="no-referrer"
+        draggable="false"
+      />
     </template>
   </div>
 </template>
