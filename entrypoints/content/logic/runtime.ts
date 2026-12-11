@@ -412,7 +412,19 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
     // 各功能的監聽在初始化完成前才陸續註冊，期間的事件先緩衝，註冊時補送。
     const interceptorReady = deps.injectApiInterceptor();
     const releaseEarlyEvents = disposables.add(deps.startPoeEventBuffer(EARLY_PAGE_EVENTS));
-    disposables.add(deps.installSaleHistoryCapture(version));
+    // 售出紀錄擷取只在市集統計模組開啟時運作；讀到偏好設定後才安裝，期間的 history 事件由上面的緩衝補送
+    let stopSaleHistoryCapture: (() => void) | null = null;
+    const syncSaleHistoryCapture = (enabled: boolean) => {
+      if (enabled) {
+        if (stopSaleHistoryCapture || disposables.isDisposed) return;
+        stopSaleHistoryCapture = deps.installSaleHistoryCapture(version);
+        return;
+      }
+      const stop = stopSaleHistoryCapture;
+      stopSaleHistoryCapture = null;
+      stop?.();
+    };
+    disposables.add(() => syncSaleHistoryCapture(false));
 
     let cancelAffixPrewarm: (() => void) | null = null;
     disposables.add(() => {
@@ -465,6 +477,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
         snapshot: Readonly<Preferences>,
         { deferAffixLexicon = false }: { deferAffixLexicon?: boolean } = {},
       ) => {
+        syncSaleHistoryCapture(snapshot.sidebarModuleMarketAnalytics);
         const effectiveLocalePref = snapshot.displayLocale;
         deps.setActiveDisplayLocalePreference(effectiveLocalePref);
         // 智慧搜尋與舊版補 `~` 共用同一組偏好（設定頁合成一個開關，ADR-0024）；

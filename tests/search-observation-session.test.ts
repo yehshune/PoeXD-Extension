@@ -364,6 +364,35 @@ describe('Search Observation Session interface', () => {
     expect(page.title.innerText).toBe(getTradeVersionProfile('poe1').defaultTitle);
   });
 
+  it('keeps updating the Search Record but adds no history entry while the history module is off', async () => {
+    const execute = vi.fn().mockResolvedValue({ ok: true, changed: true });
+    let snapshot = { enableAutoTitle: true, sidebarModuleHistory: false };
+    const preferences = {
+      read: () => snapshot,
+      update: vi.fn(),
+      subscribe: () => () => undefined,
+    } as any;
+    installPage('https://www.pathofexile.com/trade/search/Standard');
+    await connect({ execute, preferences });
+
+    emitQuery('A');
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    emitQuery('B');
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(2));
+    snapshot = { ...snapshot, sidebarModuleHistory: true };
+    emitQuery('A');
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(3));
+
+    expect(execute.mock.calls.map(([command]) => command.type)).toEqual([
+      'upsert-search-record',
+      'upsert-search-record',
+      'record-history',
+    ]);
+    expect(execute.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ usedAt: expect.any(Number) }),
+    );
+  });
+
   it('does not record a new history use during page reload with same search id, but records next real search', async () => {
     const execute = vi.fn().mockResolvedValue({ ok: true, changed: true });
     const page = installPage('https://www.pathofexile.com/trade/search/Standard/existing-A');

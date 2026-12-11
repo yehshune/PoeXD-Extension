@@ -10,10 +10,13 @@ import { bindDocumentLocaleMeta, setActiveDisplayLocalePreference, t } from '@/u
 import { applyThemeFromPreferences } from '@/lib/theme/theme-runtime';
 import { syncUiRuntimeTokens } from '@/lib/tokens/ui-contract';
 import { extensionMessaging } from '@/utils/extension-protocol';
+import { useMarketAnalyticsModuleSwitch } from '@/components/market-analytics/useMarketAnalyticsModuleSwitch';
 
 const containerRef = useTemplateRef<HTMLElement>('containerRef');
 const preferencesState = shallowRef<Preferences>({ ...DEFAULT_PREFERENCES });
 const loading = shallowRef(true);
+// 兩個遊戲版本都關閉市集統計模組時不顯示入口
+const { enabled: marketAnalyticsEnabled } = useMarketAnalyticsModuleSwitch();
 
 const POE_VERSIONS: readonly PoeVersion[] = ['poe1', 'poe2'];
 
@@ -182,28 +185,30 @@ onUnmounted(() => {
           </div>
         </div>
       </div>
-      <Separator class="bg-border/60 my-1" />
-      <button
-        type="button"
-        data-open-market-analytics
-        class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border border-border/80 bg-card hover:bg-muted/60 hover:border-primary/50 text-foreground transition-colors cursor-pointer text-left select-none"
-        @click="openMarketAnalytics"
-      >
-        <span class="flex flex-col gap-0.5">
-          <span class="text-[length:var(--pxd-font-body,13px)] font-medium leading-tight">
-            {{ t('marketAnalytics.entry.open') }}
+      <template v-if="marketAnalyticsEnabled">
+        <Separator class="bg-border/60 my-1" />
+        <button
+          type="button"
+          data-open-market-analytics
+          class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border border-border/80 bg-card hover:bg-muted/60 hover:border-primary/50 text-foreground transition-colors cursor-pointer text-left select-none"
+          @click="openMarketAnalytics"
+        >
+          <span class="flex flex-col gap-0.5">
+            <span class="text-[length:var(--pxd-font-body,13px)] font-medium leading-tight">
+              {{ t('marketAnalytics.entry.open') }}
+            </span>
+            <span
+              class="text-[length:var(--pxd-font-micro,11px)] text-muted-foreground leading-tight"
+            >
+              {{ t('marketAnalytics.entry.description') }}
+            </span>
           </span>
           <span
-            class="text-[length:var(--pxd-font-micro,11px)] text-muted-foreground leading-tight"
+            class="text-[length:var(--pxd-font-caption,12px)] text-primary font-medium shrink-0"
+            >{{ t('popup.notTrade.openAction') }}</span
           >
-            {{ t('marketAnalytics.entry.description') }}
-          </span>
-        </span>
-        <span
-          class="text-[length:var(--pxd-font-caption,12px)] text-primary font-medium shrink-0"
-          >{{ t('popup.notTrade.openAction') }}</span
-        >
-      </button>
+        </button>
+      </template>
     </div>
   </div>
 </template>

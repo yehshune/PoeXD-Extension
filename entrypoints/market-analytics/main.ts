@@ -1,6 +1,6 @@
 import { createApp } from 'vue';
 import '@/assets/main.css';
-import App from './App.vue';
+import Root from './Root.vue';
 import { getPreferences } from '@/utils/preferences';
 import { bindDocumentLocaleMeta, setActiveDisplayLocalePreference, t } from '@/utils/i18n';
 import { applyThemeFromPreferences } from '@/lib/theme/theme-runtime';
@@ -26,7 +26,7 @@ async function bootstrap() {
     console.error('[PoeXD] 市集統計頁載入設定失敗:', error);
   }
   bindDocumentLocaleMeta(() => t('marketAnalytics.documentTitle'));
-  createApp(App).mount('#app');
+  createApp(Root).mount('#app');
 }
 
 void bootstrap();

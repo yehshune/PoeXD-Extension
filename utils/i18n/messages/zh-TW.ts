@@ -421,10 +421,10 @@ export const ZH_TW_MESSAGES = {
   'settings.section.modules': '側邊欄模組',
   'settings.modules.enabledCount': '已開啟 {count} / {total}',
   'settings.modules.item.live-search.label': '線上搜尋主控台入口',
-  'settings.modules.item.market-analytics.label': '市集統計入口',
+  'settings.modules.item.market-analytics.label': '市集統計',
   'settings.modules.item.bookmark.description': '把常用搜尋存成書籤，依資料夾與賽季整理。',
   'settings.modules.item.history.description':
-    '列出最近的搜尋，可再次開啟或存成書籤。關閉時仍會在背景記錄。',
+    '列出最近的搜尋，可再次開啟或存成書籤。關閉後也會停止寫入搜尋歷史，已有的歷史會保留。',
   'settings.modules.item.stat-group-template.description':
     '儲存常用的詞綴群組；關閉後也會隱藏「新增詞綴群組」旁的選單。',
   'settings.modules.item.pob-build.description': '匯入 PoB 配裝，把裝備整理成購物清單。',
@@ -433,7 +433,7 @@ export const ZH_TW_MESSAGES = {
   'settings.modules.item.live-search.description':
     '導覽列上開啟線上搜尋主控台的按鈕；關閉後也會隱藏頁面與選單上的「送入主控台」，已開啟的主控台不受影響。',
   'settings.modules.item.market-analytics.description':
-    '導覽列上開啟市集統計頁的按鈕；關閉後不影響背景同步與歷史頁紀錄，仍可從擴充功能彈窗開啟。',
+    '從交易紀錄頁封存售出紀錄並在背景同步。關閉後停止擷取、同步與交易紀錄頁的同步列，也會隱藏導覽列按鈕；已封存的紀錄會保留。PoE 1 與 PoE 2 都關閉時，市集統計頁與擴充功能彈窗的入口也會關閉。',
   'settings.marketTranslation.keywords': '翻譯 中文化',
   'settings.smartSearch.label': '智慧搜尋',
   'settings.smartSearch.tooltip':
@@ -2346,6 +2346,9 @@ export const ZH_TW_MESSAGES = {
 
   // Market Analytics（市集統計，ADR-0025）
   'marketAnalytics.documentTitle': '市集統計 - PoeXD',
+  'marketAnalytics.moduleOff.title': '市集統計已關閉',
+  'marketAnalytics.moduleOff.description':
+    '目前不會擷取或同步售出紀錄，已封存的紀錄仍保留。要再次檢視，請到官方市集頁側邊欄的「系統設定 → 側邊欄模組」開啟市集統計。',
   'marketAnalytics.title': '市集統計',
   'marketAnalytics.module.sales': '售出紀錄',
   'marketAnalytics.module.priceWatch': '價格追蹤',
