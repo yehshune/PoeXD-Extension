@@ -2611,7 +2611,10 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.compare.intersectionNone': 'No sale has all {selected} selected mods',
   'marketAnalytics.compare.clear': 'Clear',
   'marketAnalytics.compare.note':
-    'Official Trade history has no mod tiers, so this compares whether a mod is present.',
+    'Tiers on non-unique items are estimated from each mod value against game data; hybrid or special-source mods that cannot be placed show ?. Uniques only compare whether a mod is present.',
+  'marketAnalytics.compare.tierTitle': 'Show only sales where this mod is T{tier}',
+  'marketAnalytics.compare.tierUnknownTitle':
+    'Show only sales where this mod has no estimated tier',
   'marketAnalytics.compare.pointTitle': '{value}, click to jump to this sale',
   'marketAnalytics.table.title': 'Sales',
   'marketAnalytics.table.search': 'Search item, base or mod',
@@ -2631,6 +2634,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.table.clearComparison': 'Clear comparison',
   'marketAnalytics.table.pickHint':
     'Pick a mod tag to compare prices of the same unique or base with that mod. Hover a sale to see its item, click to pin it',
+  'marketAnalytics.table.tierBadge': 'Estimated tier T{tier}',
   'marketAnalytics.table.pickMod': 'Compare prices with this mod',
   'marketAnalytics.table.currency': 'Currency',
   'marketAnalytics.trend.clearFilter': 'Clear the {date} filter',

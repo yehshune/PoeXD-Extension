@@ -12,7 +12,7 @@
 import type { ModLinePairs } from './market-mod-lines';
 import { getLocaleTradeStatsAssetPath, type PoeVersion } from './trade-context';
 import { buildStatDomainIndex, statDomainsOf } from './stat-domain-order';
-import { loadEnglishLines } from './paired-line-shards';
+import { loadEnglishLines, loadPairedLineShard } from './paired-line-shards';
 
 /** 市集 stat 代碼的網域：一般詞綴、固定詞綴、附魔、工藝詞綴 */
 export type StatDomain = 'explicit' | 'implicit' | 'enchant' | 'crafted';
@@ -164,7 +164,15 @@ export type EnglishModLines = Readonly<
 export function createStatMatcher(data: {
   modLines: EnglishModLines;
   tradeStats: TradeStatTexts;
+  /**
+   * 骨架忽略所有空白：中文句型與物品文字在數字旁不一定有空格（`{0:+d}最大生命` 對上 `+117 最大生命`），
+   * 只用在中文這類不靠空白分詞的語系
+   */
+  ignoreSpaces?: boolean;
 }): StatMatcher {
+  const keyOf = data.ignoreSpaces
+    ? (skeleton: string) => skeleton.replace(/ /g, '')
+    : (skeleton: string) => skeleton;
   const fromModLines = new Map<StatDomain, TemplateIndex>(DOMAINS.map((d) => [d, new Map()]));
   const fromTradeText = new Map<StatDomain, TemplateIndex>(DOMAINS.map((d) => [d, new Map()]));
 
@@ -178,7 +186,7 @@ export function createStatMatcher(data: {
         // 多行詞綴在 PoB 的物品文字裡是分開的兩行，無法以單行比對
         if (typeof english !== 'string' || english.includes('\\n')) continue;
         const { skeleton, slots } = compileTemplate(english);
-        addTemplate(fromModLines.get(domain)!, skeleton, {
+        addTemplate(fromModLines.get(domain)!, keyOf(skeleton), {
           statId,
           slots,
           ...localFlags(tradeText(data.tradeStats, statId)),
@@ -193,7 +201,7 @@ export function createStatMatcher(data: {
     if (!parsed || !text || text.includes('\n')) continue;
     const [, domain, name, option] = parsed as unknown as [string, StatDomain, string, string?];
     const { skeleton, slots } = compileTradeText(text.replace(LOCAL_MARKER, ''));
-    addTemplate(fromTradeText.get(domain)!, skeleton, {
+    addTemplate(fromTradeText.get(domain)!, keyOf(skeleton), {
       statId: `${domain}.${name}`,
       slots,
       ...localFlags(text),
@@ -207,7 +215,7 @@ export function createStatMatcher(data: {
     line: string,
     { preferLocal, domain = 'explicit' }: StatMatchOptions,
   ): StatMatch | undefined => {
-    const skeleton = modLineSkeleton(line);
+    const skeleton = keyOf(modLineSkeleton(line));
     const chosen =
       choose(fromModLines.get(domain)?.get(skeleton), preferLocal) ??
       choose(
@@ -248,10 +256,21 @@ export function createStatMatcher(data: {
 export async function loadStatMatcher(
   loadJson: (path: string) => Promise<unknown>,
   version: PoeVersion,
+  /** 物品文字的語系：省略或 `en` 比對英文；其他語系以該語系的遊戲句型比對（台服、騰訊服的物品文字） */
+  locale = 'en',
 ): Promise<StatMatcher> {
-  // 只需要英文模板：讀所有語系共用的 en 分片
+  // 代碼清單與 Local 標記一律取國際服英文 trade-stats；句型才依語系切換
   const [lines, tradeStats] = await Promise.all([
-    loadEnglishLines(loadJson, 'mod-lines', version),
+    locale === 'en'
+      ? loadEnglishLines(loadJson, 'mod-lines', version)
+      : loadPairedLineShard(loadJson, 'mod-lines', version, locale).then(({ lines: pairs }) =>
+          Object.fromEntries(
+            Object.entries(pairs).map(([hash, entries]) => [
+              hash,
+              entries.map(([, localized]) => localized),
+            ]),
+          ),
+        ),
     loadJson(getLocaleTradeStatsAssetPath(version, 'en')),
   ]);
   const stats =
@@ -264,5 +283,6 @@ export async function loadStatMatcher(
   return createStatMatcher({
     modLines: lines,
     tradeStats: stats as TradeStatTexts,
+    ignoreSpaces: locale.startsWith('zh'),
   });
 }

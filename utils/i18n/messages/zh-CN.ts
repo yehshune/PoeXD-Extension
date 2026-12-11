@@ -2463,7 +2463,10 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.compare.noMods': '这件物品没有可比较的词缀',
   'marketAnalytics.compare.intersectionNone': '没有售出同时拥有选取的 {selected} 条词缀',
   'marketAnalytics.compare.clear': '清除选取',
-  'marketAnalytics.compare.note': '官方交易记录不含词缀阶级，这里只比较词缀是否出现。',
+  'marketAnalytics.compare.note':
+    '稀有等非传奇物品的阶级是用词缀数值对照游戏数据推算的，复合词缀或特殊来源推算不出时标“?”；传奇只比较词缀是否出现。',
+  'marketAnalytics.compare.tierTitle': '只看这条词缀是 T{tier} 的售出',
+  'marketAnalytics.compare.tierUnknownTitle': '只看这条词缀推算不出阶级的售出',
   'marketAnalytics.compare.pointTitle': '{value}，点击跳到这笔',
   'marketAnalytics.table.title': '售出记录',
   'marketAnalytics.table.search': '搜索物品、底材或词缀',
@@ -2483,6 +2486,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.table.clearComparison': '清除比较',
   'marketAnalytics.table.pickHint':
     '点词缀标签，比较同一件传奇或同底材有这条词缀的售价；滑过记录看物品卡，点一下固定',
+  'marketAnalytics.table.tierBadge': '推算阶级 T{tier}',
   'marketAnalytics.table.pickMod': '比较有这条词缀的售价',
   'marketAnalytics.table.currency': '通货',
   'marketAnalytics.trend.clearFilter': '清除 {date} 筛选',
