@@ -207,4 +207,30 @@ describe('FilterObserver readiness and debounce contracts', () => {
     vi.advanceTimersByTime(100);
     expect(onRefresh).not.toHaveBeenCalled();
   });
+
+  it('ignores dropdown option list mutations inside .multiselect__content-wrapper', async () => {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'multiselect__content-wrapper';
+    const list = document.createElement('ul');
+    list.className = 'multiselect__content';
+    wrapper.appendChild(list);
+    searchAdvanced.appendChild(wrapper);
+
+    observerInstance = createFilterObserver({
+      onRefresh,
+      isCurrentGeneration,
+    });
+
+    observerInstance.start(1);
+    onRefresh.mockClear();
+
+    for (let i = 0; i < 5; i += 1) {
+      const li = document.createElement('li');
+      li.className = 'multiselect__element';
+      list.appendChild(li);
+    }
+    await Promise.resolve();
+    vi.advanceTimersByTime(100);
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
 });

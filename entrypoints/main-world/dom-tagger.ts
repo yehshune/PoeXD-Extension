@@ -13,6 +13,7 @@ import {
 import { getVueStore } from './poe-runtime-reader';
 import type { HostVuexStore } from './host-types';
 import type { MainWorldBridge } from './bridge-bootstrap';
+import { isDropdownOptionsMutation } from '@/utils/smart-search-dom';
 import {
   resolveOfficialTierCategory,
   type OfficialTierCategoryResolution,
@@ -388,7 +389,11 @@ function startTaggerOnElement(searchAdvanced: Element) {
   }
   activeObservedElement = searchAdvanced;
   tagFilterDomElements();
-  activeTaggerObserver = new MutationObserver(() => {
+  activeTaggerObserver = new MutationObserver((mutations) => {
+    // 官網可搜尋下拉在輸入時會一次替換數百個 <li> 選項，不影響已選詞綴與群組結構，直接略過以免每鍵重標
+    if (mutations.length > 0 && mutations.every(isDropdownOptionsMutation)) {
+      return;
+    }
     tagFilterDomElements();
   });
   activeTaggerObserver.observe(searchAdvanced, {

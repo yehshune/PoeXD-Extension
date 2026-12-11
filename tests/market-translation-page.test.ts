@@ -676,6 +676,16 @@ describe('translateResultsHeadingText & localizeResultsAppDom', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(h3.textContent).toBe('顯示 2 筆結果');
 
+    // 下拉選單選項變動不應觸發結果區 DOM 重掃
+    const querySpy = vi.spyOn(document, 'querySelectorAll');
+    const list = document.createElement('ul');
+    list.className = 'multiselect__content-wrapper';
+    document.body.appendChild(list);
+    list.appendChild(document.createElement('li'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(querySpy).not.toHaveBeenCalled();
+
+    list.remove();
     results.remove();
     stop();
     postSpy.mockRestore();

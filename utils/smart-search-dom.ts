@@ -20,3 +20,19 @@ export function isSmartSearchEnabled(doc: Document): boolean {
 export function isInsideSmartSearchDropdown(element: Element): boolean {
   return element.closest(`[${SMART_SEARCH_TAKEOVER_ATTRIBUTE}]`) !== null;
 }
+
+/** 官方 vue-multiselect 展開選項清單的容器選擇器 */
+export const DROPDOWN_CONTENT_WRAPPER_SELECTOR = '.multiselect__content-wrapper';
+
+export function mutationTargetElement(record: MutationRecord): Element | null {
+  const target = record.target as Node | null;
+  if (!target) return null;
+  return typeof (target as Element).closest === 'function'
+    ? (target as Element)
+    : (target.parentElement ?? null);
+}
+
+/** 判斷變更是否發生在官方下拉選項清單內（輸入時會批量替換 `<li>`，無需觸發重標／重掃） */
+export function isDropdownOptionsMutation(record: MutationRecord): boolean {
+  return Boolean(mutationTargetElement(record)?.closest(DROPDOWN_CONTENT_WRAPPER_SELECTOR));
+}

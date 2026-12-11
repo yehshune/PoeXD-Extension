@@ -199,11 +199,38 @@ function keyBit(key: string): readonly [number, number] {
 }
 
 /** 選項文字拆成字元後的按鍵資料、各字元開頭按鍵的位元遮罩（每字兩格）與 UTF-16 起點 */
+interface CharKeyInfo {
+  readonly keys: CharacterKeys;
+  readonly maskLow: number;
+  readonly maskHigh: number;
+}
+
 interface PhoneticText {
   readonly characters: readonly CharacterKeys[];
   readonly firstKeyMasks: Uint32Array;
   readonly offsets: readonly number[];
+  /** 全段所有字元的第一鍵位元聯集，用來 O(1) 排除不可能的選項 */
+  readonly anyMaskLow: number;
+  readonly anyMaskHigh: number;
+  /** 第一個／最後一個有讀音的字元索引；-1 表示全句無可比對的中文字 */
+  readonly firstActive: number;
+  readonly lastActive: number;
+  /** 最長連續有讀音字元的長度，搭配 maxKeyLen 快速排除過短片段 */
+  readonly maxRun: number;
 }
+
+const EMPTY_CHARACTER_KEYS: CharacterKeys = new Map();
+const EMPTY_CHAR_INFO: CharKeyInfo = { keys: EMPTY_CHARACTER_KEYS, maskLow: 0, maskHigh: 0 };
+const EMPTY_PHONETIC_TEXT: PhoneticText = {
+  characters: [],
+  firstKeyMasks: new Uint32Array(0),
+  offsets: [0],
+  anyMaskLow: 0,
+  anyMaskHigh: 0,
+  firstActive: -1,
+  lastActive: -1,
+  maxRun: 0,
+};
 
 function firstKeyMask(keys: CharacterKeys): readonly [number, number] {
   let low = 0;
@@ -216,41 +243,168 @@ function firstKeyMask(keys: CharacterKeys): readonly [number, number] {
   return [low >>> 0, high >>> 0];
 }
 
-/** 依對照表查每個字可接受的按鍵；同一份清單反覆比對時沿用快取 */
+/** 依對照表查每個字可接受的按鍵並比對連續中文字；同一份清單反覆比對時沿用快取 */
 export interface PhoneticIndex {
-  textOf(text: string): PhoneticText;
+  findRun(keys: string, text: string): readonly [number, number] | null;
 }
 
 /** 選項文字快取上限；超過時整份清掉重來，避免長時間開著的頁面無限成長 */
 const MAX_CACHED_TEXTS = 50_000;
 
 export function createPhoneticIndex(table: PinyinTable): PhoneticIndex {
-  const keyCache = new Map<string, CharacterKeys>();
+  const keyCache = new Map<string, CharKeyInfo>();
   const textCache = new Map<string, PhoneticText>();
-  const keysOf = (character: string): CharacterKeys => {
+  const hasAsciiReadings = Object.keys(table.readings).some((ch) => ch.charCodeAt(0) < 128);
+  let maxKeyLen = 1;
+  let stamps = new Uint32Array(256);
+  let stamp = 0;
+
+  const infoOf = (character: string): CharKeyInfo => {
     const cached = keyCache.get(character);
     if (cached) return cached;
-    const keys = [...new Set((table.readings[character] ?? []).flatMap(keysForReading))];
-    const entry = groupByFirstKey(keys);
+    const readings = Object.prototype.hasOwnProperty.call(table.readings, character)
+      ? table.readings[character]
+      : undefined;
+    if (!readings || readings.length === 0) {
+      keyCache.set(character, EMPTY_CHAR_INFO);
+      return EMPTY_CHAR_INFO;
+    }
+    const keys = [...new Set(readings.flatMap(keysForReading))];
+    for (const key of keys) {
+      if (key.length > maxKeyLen) maxKeyLen = key.length;
+    }
+    const grouped = groupByFirstKey(keys);
+    const [maskLow, maskHigh] = firstKeyMask(grouped);
+    const entry: CharKeyInfo = { keys: grouped, maskLow, maskHigh };
     keyCache.set(character, entry);
     return entry;
   };
+
+  const textOf = (text: string): PhoneticText => {
+    const cached = textCache.get(text);
+    if (cached) return cached;
+    if (textCache.size >= MAX_CACHED_TEXTS) textCache.clear();
+    const charInfos: CharKeyInfo[] = [];
+    const offsets: number[] = [0];
+    let anyMaskLow = 0;
+    let anyMaskHigh = 0;
+    let firstActive = -1;
+    let lastActive = -1;
+    let run = 0;
+    let maxRun = 0;
+    for (let i = 0, pos = 0; i < text.length; pos += 1) {
+      const code = text.charCodeAt(i);
+      let step = 1;
+      let info: CharKeyInfo;
+      if (code < 128 && !hasAsciiReadings) {
+        info = EMPTY_CHAR_INFO;
+      } else {
+        if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+          const next = text.charCodeAt(i + 1);
+          if (next >= 0xdc00 && next <= 0xdfff) step = 2;
+        }
+        info = infoOf(text.slice(i, i + step));
+      }
+      i += step;
+      offsets.push(i);
+      charInfos.push(info);
+      if (info.maskLow !== 0 || info.maskHigh !== 0) {
+        anyMaskLow |= info.maskLow;
+        anyMaskHigh |= info.maskHigh;
+        if (firstActive === -1) firstActive = pos;
+        lastActive = pos;
+        run += 1;
+        if (run > maxRun) maxRun = run;
+      } else {
+        run = 0;
+      }
+    }
+    if (firstActive === -1) {
+      textCache.set(text, EMPTY_PHONETIC_TEXT);
+      return EMPTY_PHONETIC_TEXT;
+    }
+    const len = charInfos.length;
+    const characters = new Array<CharacterKeys>(len);
+    const firstKeyMasks = new Uint32Array(len * 2);
+    for (let pos = 0; pos < len; pos += 1) {
+      const info = charInfos[pos];
+      characters[pos] = info.keys;
+      firstKeyMasks[pos * 2] = info.maskLow;
+      firstKeyMasks[pos * 2 + 1] = info.maskHigh;
+    }
+    const phoneticText: PhoneticText = {
+      characters,
+      firstKeyMasks,
+      offsets,
+      anyMaskLow: anyMaskLow >>> 0,
+      anyMaskHigh: anyMaskHigh >>> 0,
+      firstActive,
+      lastActive,
+      maxRun,
+    };
+    textCache.set(text, phoneticText);
+    return phoneticText;
+  };
+
+  const nextStamp = (needed: number): number => {
+    if (stamps.length < needed) {
+      let size = stamps.length || 256;
+      while (size < needed) size *= 2;
+      stamps = new Uint32Array(size);
+      stamp = 0;
+    }
+    stamp += 1;
+    if (stamp === 0xffffffff) {
+      stamps.fill(0);
+      stamp = 1;
+    }
+    return stamp;
+  };
+
   return {
-    textOf(text) {
-      const cached = textCache.get(text);
-      if (cached) return cached;
-      if (textCache.size >= MAX_CACHED_TEXTS) textCache.clear();
-      const parts = [...text];
-      const offsets = [0];
-      for (const part of parts) offsets.push(offsets[offsets.length - 1] + part.length);
-      const characters = parts.map(keysOf);
-      const firstKeyMasks = new Uint32Array(characters.length * 2);
-      characters.forEach((keys, position) => {
-        firstKeyMasks.set(firstKeyMask(keys), position * 2);
-      });
-      const phoneticText = { characters, firstKeyMasks, offsets };
-      textCache.set(text, phoneticText);
-      return phoneticText;
+    findRun(keys, text) {
+      const [bitLow, bitHigh] = keyBit(keys[0]);
+      if (bitLow === 0 && bitHigh === 0) return null;
+      const {
+        characters,
+        firstKeyMasks,
+        offsets,
+        anyMaskLow,
+        anyMaskHigh,
+        firstActive,
+        lastActive,
+        maxRun,
+      } = textOf(text);
+      if (firstActive === -1) return null;
+      if ((anyMaskLow & bitLow) === 0 && (anyMaskHigh & bitHigh) === 0) return null;
+      if (maxRun * maxKeyLen < keys.length) return null;
+
+      const stride = characters.length + 1;
+      const activeStamp = nextStamp((keys.length + 1) * stride);
+
+      const consume = (keyPos: number, charIndex: number): number | null => {
+        if (keyPos === keys.length) return charIndex;
+        if (charIndex > lastActive) return null;
+        const memoKey = keyPos * stride + charIndex;
+        if (stamps[memoKey] === activeStamp) return null;
+        for (const candidate of characters[charIndex].get(keys[keyPos]) ?? []) {
+          if (!keys.startsWith(candidate, keyPos)) continue;
+          const end = consume(keyPos + candidate.length, charIndex + 1);
+          if (end !== null) return end;
+        }
+        stamps[memoKey] = activeStamp;
+        return null;
+      };
+
+      for (let start = firstActive; start <= lastActive; start += 1) {
+        const canStart =
+          (firstKeyMasks[start * 2] & bitLow) !== 0 ||
+          (firstKeyMasks[start * 2 + 1] & bitHigh) !== 0;
+        if (!canStart) continue;
+        const end = consume(0, start);
+        if (end !== null) return [offsets[start], offsets[end]];
+      }
+      return null;
     },
   };
 }
@@ -273,32 +427,5 @@ export function findPhoneticRun(
   keys: string,
   text: string,
 ): readonly [number, number] | null {
-  const [bitLow, bitHigh] = keyBit(keys[0]);
-  if (bitLow === 0 && bitHigh === 0) return null;
-  const { characters, firstKeyMasks, offsets } = index.textOf(text);
-  let failed: Set<number> | null = null;
-
-  const consume = (keyPos: number, charIndex: number): number | null => {
-    if (keyPos === keys.length) return charIndex;
-    if (charIndex >= characters.length) return null;
-    const memoKey = keyPos * (characters.length + 1) + charIndex;
-    if (failed?.has(memoKey)) return null;
-    for (const candidate of characters[charIndex].get(keys[keyPos]) ?? []) {
-      if (!keys.startsWith(candidate, keyPos)) continue;
-      const end = consume(keyPos + candidate.length, charIndex + 1);
-      if (end !== null) return end;
-    }
-    failed ??= new Set();
-    failed.add(memoKey);
-    return null;
-  };
-
-  for (let start = 0; start < characters.length; start += 1) {
-    const canStart =
-      (firstKeyMasks[start * 2] & bitLow) !== 0 || (firstKeyMasks[start * 2 + 1] & bitHigh) !== 0;
-    if (!canStart) continue;
-    const end = consume(0, start);
-    if (end !== null) return [offsets[start], offsets[end]];
-  }
-  return null;
+  return index.findRun(keys, text);
 }

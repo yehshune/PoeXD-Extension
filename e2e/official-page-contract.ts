@@ -511,9 +511,20 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
     type MultiselectComponent = Vue3Component & {
       ctx?: Record<string, unknown>;
       vnode?: { el?: unknown };
+      type?: { render?: unknown };
+      render?: unknown;
     };
+    const REQUIRED_MULTISELECT_METHODS = [
+      'filterOptions',
+      'updateSearch',
+      'pointerSet',
+      'select',
+      'deactivate',
+    ] as const;
     let multiselectCount = 0;
     let filterOptionsArity = -1;
+    const missingMethods = new Set<string>();
+    let hasContentWrapperInRender = false;
     if (rootComp) {
       const seen = new Set<unknown>();
       const pending: unknown[] = [rootComp];
@@ -529,6 +540,13 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
         if (isMultiselect && typeof filterOptions === 'function') {
           multiselectCount += 1;
           filterOptionsArity = filterOptions.length;
+          for (const name of REQUIRED_MULTISELECT_METHODS) {
+            if (typeof component.ctx?.[name] !== 'function') missingMethods.add(name);
+          }
+          const renderFn = component.type?.render ?? component.render;
+          if (String(renderFn ?? '').includes('multiselect__content-wrapper')) {
+            hasContentWrapperInRender = true;
+          }
         }
         if (vnode.component) pending.push(vnode.component);
         if ('subTree' in component) pending.push(component.subTree);
@@ -536,13 +554,22 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
         if (Array.isArray(vnode.children)) pending.push(...vnode.children);
       }
     }
+    const missingList = [...missingMethods];
     results.push({
       id: 'smart-search-dropdown',
-      ok: multiselectCount > 0 && filterOptionsArity === 4,
+      ok:
+        multiselectCount > 0 &&
+        filterOptionsArity === 4 &&
+        missingList.length === 0 &&
+        hasContentWrapperInRender,
       detail:
         multiselectCount === 0
           ? '找不到 ctx 上有 filterOptions 的官方 multiselect 實例'
-          : `${multiselectCount} 個 multiselect，filterOptions 參數 ${filterOptionsArity} 個（預期 4）`,
+          : missingList.length > 0
+            ? `${multiselectCount} 個 multiselect，缺少方法：${missingList.join(', ')}`
+            : !hasContentWrapperInRender
+              ? `${multiselectCount} 個 multiselect 的 render 中找不到 multiselect__content-wrapper`
+              : `${multiselectCount} 個 multiselect，filterOptions 參數 ${filterOptionsArity} 個（預期 4），具備 updateSearch/pointerSet/select/deactivate 與 multiselect__content-wrapper`,
     });
   }
 

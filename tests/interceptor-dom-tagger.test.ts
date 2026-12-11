@@ -353,4 +353,29 @@ describe('interceptor DOM tagger lifecycle hardening', () => {
     expect(replaceSpy).toHaveBeenCalledTimes(1);
     expect(ensureActiveBindingSession().mode).toBe('exchange');
   });
+
+  it('9. skips re-tagging when all mutations are inside .multiselect__content-wrapper', () => {
+    setupDomEnvironment('/trade/search/Standard/test-dropdown-skip');
+    const { container } = buildSearchAdvancedDom();
+    const wrapper = document.createElement('div');
+    wrapper.className = 'multiselect__content-wrapper';
+    const list = document.createElement('ul');
+    list.className = 'multiselect__content';
+    wrapper.appendChild(list);
+    container.appendChild(wrapper);
+    document.body.appendChild(container);
+
+    loadInterceptor();
+
+    const tradeEl = document.querySelector('#trade') as any;
+    const storeCommitSpy = tradeEl.__vue__.$store._withCommit;
+    const withCommitSpy = vi.spyOn(tradeEl.__vue__.$store, '_withCommit');
+    expect(storeCommitSpy).toBeTypeOf('function');
+
+    const activeObserver = FakeMutationObserver.instances.find(
+      (obs) => !obs.disconnected && obs.target === container,
+    );
+    activeObserver?.trigger([{ target: list } as unknown as MutationRecord]);
+    expect(withCommitSpy).not.toHaveBeenCalled();
+  });
 });

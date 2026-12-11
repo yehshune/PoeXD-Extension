@@ -24,6 +24,7 @@ import {
   isMarketTranslationPortMessage,
   type MarketTranslationPayload,
 } from './market-translation-protocol';
+import { isDropdownOptionsMutation, mutationTargetElement } from './smart-search-dom';
 
 /** 同源的四份 data API 回傳其種類，其他請求回傳 null */
 export function getTradeDataRequestKind(
@@ -467,6 +468,22 @@ export function startMarketTranslationPage(
       localizeResultsAppDom(win.document, activeUiStrings);
     });
   };
+  const isResultsMutation = (record: MutationRecord): boolean => {
+    if (isDropdownOptionsMutation(record)) return false;
+    const el = mutationTargetElement(record);
+    if (el?.closest('.results')) return true;
+    if (record.type === 'childList') {
+      for (const node of Array.from(record.addedNodes)) {
+        if (node.nodeType === 1) {
+          const addedEl = node as Element;
+          if (addedEl.classList.contains('results') || addedEl.querySelector('.results')) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  };
   const ensureResultsAppLocalized = (strings: Record<string, string>) => {
     activeUiStrings = strings;
     localizeResultsAppDom(win.document, strings);
@@ -474,7 +491,9 @@ export function startMarketTranslationPage(
     if (resultsObserver || typeof Observer !== 'function') return;
     const root = win.document.documentElement;
     if (!root) return;
-    const observer = new Observer(() => {
+    const observer = new Observer((mutations) => {
+      // 僅結果區自身或掛載結果區時才需重掃，避免下拉選單等頁面其他部位變動時跟著重掃 DOM
+      if (mutations.length > 0 && !mutations.some(isResultsMutation)) return;
       scheduleResultsDomLocalization();
     });
     observer.observe(root, {

@@ -32,6 +32,9 @@ export type SmartSearchLabel = string | readonly string[];
 
 const normalize = (text: string) => text.toLowerCase();
 
+/** 將查詢文字正規化為統一比對格式（轉小寫並去頭尾空白） */
+export const normalizeSmartSearchQuery = (query: string): string => normalize(query).trim();
+
 function termsFor(query: string, tier: (typeof LOOSENING_TIERS)[number]): string[] {
   if (tier === 'contiguous') return [query];
   if (tier === 'words') return query.split(/\s+/).filter(Boolean);
@@ -55,34 +58,73 @@ export function matchesSmartSearchPlan(plan: SmartSearchPlan, label: SmartSearch
   return matchesNormalizedTexts(plan, textsOf(label).map(normalize));
 }
 
+/** 已正規化的搜尋項目；呼叫端可預先快取各選項文字避免每次輸入重複轉換 */
+export interface PreparedSmartSearchEntry<T> {
+  readonly item: T;
+  readonly normalizedTexts: readonly string[];
+}
+
+export interface SmartSearchMatchResult<T> {
+  readonly plan: SmartSearchPlan | null;
+  readonly matches: T[];
+}
+
+function sameTerms(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function collectEntryMatches<T>(
+  plan: SmartSearchPlan,
+  entries: readonly PreparedSmartSearchEntry<T>[],
+): T[] {
+  const matches: T[] = [];
+  for (const entry of entries) {
+    if (matchesNormalizedTexts(plan, entry.normalizedTexts)) {
+      matches.push(entry.item);
+    }
+  }
+  return matches;
+}
+
+function officialPlanFor(q: string): SmartSearchPlan {
+  // 與官方相同：去掉 `~` 後以單一空白切詞、各自 trim
+  return {
+    tier: 'official',
+    terms: q
+      .slice(1)
+      .split(' ')
+      .map((term) => term.trim()),
+  };
+}
+
 /**
- * 依整份清單決定這次查詢採用的級別；空查詢回傳 null（全部顯示）。
- * 第 1–3 級都沒命中、查詢全為 ASCII 且有對照表時，才嘗試第 4 級（拼音／注音按鍵）。
- * 沒有任何級別命中時回傳最寬的級別，結果自然是空清單。
+ * 共用的 Match Tier 決策迴圈：由嚴到寬嘗試各級別（相同 terms 跳過不重複掃描），
+ * 由呼叫端提供的 `acceptPlan` 決定是否命中並可順帶收集命中清單。
  */
-function planForNormalizedTexts(
+function resolveSmartSearchPlan(
   query: string,
-  normalizedLabels: readonly (readonly string[])[],
+  acceptPlan: (plan: SmartSearchPlan) => boolean,
   options: SmartSearchOptions,
 ): SmartSearchPlan | null {
   const q = normalize(query).trim();
   if (!q) return null;
   if (q.startsWith('~')) {
-    // 與官方相同：去掉 `~` 後以單一空白切詞、各自 trim
-    return {
-      tier: 'official',
-      terms: q
-        .slice(1)
-        .split(' ')
-        .map((term) => term.trim()),
-    };
+    const plan = officialPlanFor(q);
+    acceptPlan(plan);
+    return plan;
   }
-  const anyMatches = (candidate: SmartSearchPlan) =>
-    normalizedLabels.some((texts) => matchesNormalizedTexts(candidate, texts));
   let plan: SmartSearchPlan = { tier: 'contiguous', terms: [q] };
+  let prevTerms: readonly string[] | null = null;
   for (const tier of LOOSENING_TIERS) {
-    plan = { tier, terms: termsFor(q, tier) };
-    if (anyMatches(plan)) return plan;
+    const terms = termsFor(q, tier);
+    plan = { tier, terms };
+    if (prevTerms && sameTerms(prevTerms, terms)) continue;
+    prevTerms = terms;
+    if (acceptPlan(plan)) return plan;
   }
   const keys = options.phonetic ? phoneticKeysOf(q) : null;
   if (options.phonetic && keys) {
@@ -91,7 +133,7 @@ function planForNormalizedTexts(
       terms: [keys],
       phonetic: options.phonetic,
     };
-    if (anyMatches(phoneticPlan)) return phoneticPlan;
+    if (acceptPlan(phoneticPlan)) return phoneticPlan;
   }
   return plan;
 }
@@ -101,8 +143,36 @@ export function planSmartSearch(
   labels: Iterable<SmartSearchLabel>,
   options: SmartSearchOptions = {},
 ): SmartSearchPlan | null {
+  if (!normalize(query).trim()) return null;
   const normalizedLabels = Array.from(labels, (label) => textsOf(label).map(normalize));
-  return planForNormalizedTexts(query, normalizedLabels, options);
+  return resolveSmartSearchPlan(
+    query,
+    (candidate) => normalizedLabels.some((texts) => matchesNormalizedTexts(candidate, texts)),
+    options,
+  );
+}
+
+/** 對已預先正規化的項目以單次走訪決定級別並收集命中項目 */
+export function filterPreparedSmartSearch<T>(
+  query: string,
+  entries: readonly PreparedSmartSearchEntry<T>[],
+  options: SmartSearchOptions = {},
+): SmartSearchMatchResult<T> {
+  if (!normalize(query).trim()) {
+    return { plan: null, matches: entries.map((entry) => entry.item) };
+  }
+  let matches: T[] = [];
+  const plan = resolveSmartSearchPlan(
+    query,
+    (candidate) => {
+      const found = collectEntryMatches(candidate, entries);
+      if (found.length === 0) return false;
+      matches = found;
+      return true;
+    },
+    options,
+  );
+  return { plan, matches };
 }
 
 export function filterBySmartSearch<T>(
@@ -111,10 +181,12 @@ export function filterBySmartSearch<T>(
   getLabel: (item: T) => SmartSearchLabel,
   options: SmartSearchOptions = {},
 ): T[] {
-  const normalizedLabels = items.map((item) => textsOf(getLabel(item)).map(normalize));
-  const plan = planForNormalizedTexts(query, normalizedLabels, options);
-  if (!plan) return [...items];
-  return items.filter((_, index) => matchesNormalizedTexts(plan, normalizedLabels[index]));
+  if (!normalize(query).trim()) return [...items];
+  const entries: PreparedSmartSearchEntry<T>[] = items.map((item) => ({
+    item,
+    normalizedTexts: textsOf(getLabel(item)).map(normalize),
+  }));
+  return filterPreparedSmartSearch(query, entries, options).matches;
 }
 
 export type HighlightRange = readonly [start: number, end: number];

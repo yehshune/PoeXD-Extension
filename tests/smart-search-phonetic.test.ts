@@ -106,6 +106,21 @@ describe('Smart Search Match Tier 4 (pinyin)', () => {
     expect(smartSearchHighlightRanges(plan, '+#% 火焰抗性')).toEqual([[4, 8]]);
     expect(smartSearchHighlightRanges(plan, '+# 最大生命')).toEqual([]);
   });
+
+  it('skips ASCII wrappers in bilingual labels and keeps repeated searches isolated', () => {
+    const bilingual = [
+      '(explicit) +# 最大生命 (+# to maximum Life)',
+      '(explicit) +#% 火焰抗性 (+#% to Fire Resistance)',
+    ];
+    expect(search('maxlife', bilingual)).toEqual([]);
+    expect(search('zdsm', bilingual)).toEqual(['(explicit) +# 最大生命 (+# to maximum Life)']);
+    expect(search('zuidashengming', bilingual)).toEqual([
+      '(explicit) +# 最大生命 (+# to maximum Life)',
+    ]);
+    // 超過字串長度的拼音不會誤中，也不會殘留上一次失敗記憶狀態
+    expect(search('zuidashengmingextra', bilingual)).toEqual([]);
+    expect(search('hykx', bilingual)).toEqual(['(explicit) +#% 火焰抗性 (+#% to Fire Resistance)']);
+  });
 });
 
 describe('Smart Search Match Tier 4 (Zhuyin keys on the Dàqiān layout)', () => {

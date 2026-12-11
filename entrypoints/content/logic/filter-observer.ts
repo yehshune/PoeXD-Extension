@@ -1,3 +1,5 @@
+import { isDropdownOptionsMutation, mutationTargetElement } from '@/utils/smart-search-dom';
+
 export interface FilterObserverOptions {
   onRefresh: (generation: number) => void;
   isCurrentGeneration: (generation: number) => boolean;
@@ -8,13 +10,13 @@ export interface FilterObserver {
   stop(): void;
 }
 
-function isActiveFiltersBarMutation(record: MutationRecord): boolean {
-  const target = record.target as Node | null;
-  const el =
-    target && typeof (target as Element).closest === 'function'
-      ? (target as Element)
-      : (target?.parentElement ?? null);
-  return Boolean(el?.closest('.poexd-active-filters-bar, .poexd-active-filters-empty'));
+function isIgnoredFilterUiMutation(record: MutationRecord): boolean {
+  if (isDropdownOptionsMutation(record)) return true;
+  return Boolean(
+    mutationTargetElement(record)?.closest(
+      '.poexd-active-filters-bar, .poexd-active-filters-empty',
+    ),
+  );
 }
 
 function isAuthoritativeAttributeMutation(record: MutationRecord): boolean {
@@ -68,7 +70,7 @@ export function createFilterObserver(options: FilterObserverOptions): FilterObse
     options.onRefresh(generation);
 
     observer = new MutationObserver((mutations) => {
-      if (mutations.every(isActiveFiltersBarMutation)) {
+      if (mutations.length > 0 && mutations.every(isIgnoredFilterUiMutation)) {
         return;
       }
 

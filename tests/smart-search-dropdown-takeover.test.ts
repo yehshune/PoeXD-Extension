@@ -43,7 +43,9 @@ function officialUnderline(text: string, search: string) {
  */
 function mountFakeTradePage({
   filterOptions = officialFilterOptions as unknown,
-}: { filterOptions?: unknown } = {}) {
+  preserveSearch = false,
+  clearOnSelect = true,
+}: { filterOptions?: unknown; preserveSearch?: boolean; clearOnSelect?: boolean } = {}) {
   document.body.innerHTML = `
     <div id="trade">
       <div class="owner">
@@ -54,8 +56,26 @@ function mountFakeTradePage({
   const multiselectEl = trade.querySelector('.multiselect')!;
   const ownerCtx: Record<string, unknown> = { underline: officialUnderline };
   const owner = { ctx: ownerCtx, proxy: ownerCtx, vnode: { el: trade.querySelector('.owner') } };
-  const ctx: Record<string, unknown> = filterOptions ? { filterOptions } : {};
-  const proxy = { options: GROUPS, groupValues: 'entries', ctx };
+  const updateSearchSpy = vi.fn();
+  const pointerSetSpy = vi.fn();
+  const selectSpy = vi.fn();
+  const deactivateSpy = vi.fn();
+  const ctx: Record<string, unknown> = filterOptions
+    ? {
+        filterOptions,
+        updateSearch: updateSearchSpy,
+        pointerSet: pointerSetSpy,
+        select: selectSpy,
+        deactivate: deactivateSpy,
+      }
+    : {};
+  const proxy: {
+    options: unknown;
+    groupValues?: string;
+    preserveSearch: boolean;
+    clearOnSelect: boolean;
+    ctx: Record<string, unknown>;
+  } = { options: GROUPS, groupValues: 'entries', preserveSearch, clearOnSelect, ctx };
   const multiselect = { ctx, proxy, parent: owner, vnode: { el: multiselectEl }, subTree: null };
   (owner as Record<string, unknown>).subTree = { component: multiselect };
   const root = { subTree: { children: [{ component: owner }] } };
@@ -73,7 +93,29 @@ function mountFakeTradePage({
         .call(proxy, group.entries, search, 'text', customLabel)
         .map((option) => option.text),
     );
-  return { input, multiselectEl, ctx, ownerCtx, filterGroups };
+  const typeInput = (value: string) => {
+    input.value = value;
+    // 模擬 Vue 在目標 <input> 上執行的 @input="updateSearch($event.target.value)"
+    input.addEventListener(
+      'input',
+      () => (ctx.updateSearch as (v: string) => void).call(proxy, input.value),
+      { once: true },
+    );
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  return {
+    input,
+    multiselectEl,
+    ctx,
+    proxy,
+    ownerCtx,
+    filterGroups,
+    typeInput,
+    updateSearchSpy,
+    pointerSetSpy,
+    selectSpy,
+    deactivateSpy,
+  };
 }
 
 const setEnabled = (enabled: boolean) => {
@@ -253,5 +295,160 @@ describe('Smart Search dropdown takeover with the pinyin table (Match Tier 4)', 
     expect(page.filterGroups('火抗')).toEqual(['+#% 火焰抗性']);
     expect(error).toHaveBeenCalled();
     error.mockRestore();
+  });
+
+  it('debounces rapid input updates, flushes on navigation/pointerSet, and restores updateSearch on dispose', () => {
+    vi.useFakeTimers();
+    try {
+      const page = mountFakeTradePage();
+      page.input.focus();
+
+      page.typeInput('s');
+      page.typeInput('sh');
+      page.typeInput('she');
+      expect(page.updateSearchSpy).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(79);
+      expect(page.updateSearchSpy).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(1);
+      expect(page.updateSearchSpy).toHaveBeenCalledTimes(1);
+      expect(page.updateSearchSpy).toHaveBeenLastCalledWith('she');
+
+      // 按 Enter／方向鍵前立刻 flush 尚未送出的輸入
+      page.typeInput('shen');
+      page.typeInput('sheng');
+      page.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      expect(page.updateSearchSpy).toHaveBeenCalledTimes(2);
+      expect(page.updateSearchSpy).toHaveBeenLastCalledWith('sheng');
+
+      // 滑鼠懸停選項（pointerSet）前也立即 flush，避免重繪把輸入框值覆寫回舊字串
+      page.typeInput('max');
+      (page.ctx.pointerSet as (index: number) => void).call(page.proxy, 2);
+      expect(page.updateSearchSpy).toHaveBeenCalledTimes(3);
+      expect(page.updateSearchSpy).toHaveBeenLastCalledWith('max');
+      expect(page.pointerSetSpy).toHaveBeenCalledWith(2);
+
+      // 非輸入事件（例如 select / deactivate 清空）取消待送出的防抖並立即執行
+      page.typeInput('temp');
+      (page.ctx.updateSearch as (v: string) => void).call(page.proxy, '');
+      expect(page.updateSearchSpy).toHaveBeenCalledTimes(4);
+      expect(page.updateSearchSpy).toHaveBeenLastCalledWith('');
+      vi.advanceTimersByTime(100);
+      expect(page.updateSearchSpy).toHaveBeenCalledTimes(4);
+
+      dispose();
+      dispose = () => undefined;
+      page.typeInput('after');
+      expect(page.updateSearchSpy).toHaveBeenCalledTimes(5);
+      expect(page.updateSearchSpy).toHaveBeenLastCalledWith('after');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rebuilds the cached corpus when group entries change and caches repeated queries', () => {
+    const customLabel = (option: FakeOption, label: string) =>
+      (option as unknown as Record<string, string>)[label];
+    const dynamicGroups = [
+      { label: 'G1', entries: [{ text: '+# 最大生命' }] },
+      { label: 'G2', entries: [{ text: '+#% 火焰抗性' }] },
+    ];
+    const page = mountFakeTradePage();
+    page.proxy.options = dynamicGroups;
+    page.input.focus();
+
+    const filterFn = page.ctx.filterOptions as typeof officialFilterOptions;
+    const run = (q: string) =>
+      dynamicGroups.flatMap((g) =>
+        filterFn.call(page.proxy, g.entries, q, 'text', customLabel).map((o) => o.text),
+      );
+
+    expect(run('火抗')).toEqual(['+#% 火焰抗性']);
+    expect(run('')).toEqual(['+# 最大生命', '+#% 火焰抗性']);
+    expect(run('火抗')).toEqual(['+#% 火焰抗性']);
+
+    // 原地新增與替換選項時皆會偵測並重建索引
+    dynamicGroups[1].entries.push({ text: '+#% 火焰抗性額外' });
+    expect(run('火抗')).toEqual(['+#% 火焰抗性', '+#% 火焰抗性額外']);
+
+    dynamicGroups[0].entries[0] = { text: '+#% 火焰抗性替換' };
+    expect(run('火抗')).toEqual(['+#% 火焰抗性替換', '+#% 火焰抗性', '+#% 火焰抗性額外']);
+  });
+
+  it('caches ungrouped dropdowns across concat() copies and isolates returned arrays from taggable mutations', () => {
+    const customLabel = vi.fn(
+      (option: FakeOption, label: string) => (option as unknown as Record<string, string>)[label],
+    );
+    const flatOptions: FakeOption[] = [
+      { text: '+# 最大生命' },
+      { text: '+#% 火焰抗性' },
+      { text: '+#% 冰冷抗性' },
+    ];
+    const page = mountFakeTradePage();
+    page.proxy.options = flatOptions;
+    delete page.proxy.groupValues;
+    page.input.focus();
+
+    const filterFn = page.ctx.filterOptions as typeof officialFilterOptions;
+    const first = filterFn.call(page.proxy, flatOptions.concat(), '抗', 'text', customLabel);
+    expect(first.map((o) => o.text)).toEqual(['+#% 火焰抗性', '+#% 冰冷抗性']);
+
+    // 模擬 taggable:true 時官網對回傳陣列呼叫 push，不應汙染快取
+    first.push({ text: 'TAG' });
+
+    customLabel.mockClear();
+    const second = filterFn.call(page.proxy, flatOptions.concat(), '抗', 'text', customLabel);
+    expect(second.map((o) => o.text)).toEqual(['+#% 火焰抗性', '+#% 冰冷抗性']);
+    // 第二次應命中快取，不再重抽 label
+    expect(customLabel).not.toHaveBeenCalled();
+  });
+
+  it('cancels pending search on select/deactivate/blur when preserveSearch is false and protects IME composition', () => {
+    vi.useFakeTimers();
+    try {
+      const page = mountFakeTradePage({ preserveSearch: false, clearOnSelect: true });
+      page.input.focus();
+
+      // 1. select() 觸發時（clearOnSelect=true）必須取消待送出防抖，不能 80ms 後寫回舊字串
+      page.typeInput('abc');
+      (page.ctx.select as (opt: FakeOption) => void).call(page.proxy, { text: 'x' });
+      expect(page.selectSpy).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(100);
+      expect(page.updateSearchSpy).not.toHaveBeenCalled();
+
+      // 2. deactivate() / focusout 在 preserveSearch=false 時也必須取消待送出防抖
+      page.typeInput('def');
+      (page.ctx.deactivate as () => void).call(page.proxy);
+      expect(page.deactivateSpy).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(100);
+      expect(page.updateSearchSpy).not.toHaveBeenCalled();
+
+      page.typeInput('ghi');
+      page.input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      vi.advanceTimersByTime(100);
+      expect(page.updateSearchSpy).not.toHaveBeenCalled();
+
+      // 3. IME 組字中（compositionstart .. compositionend）不應提前 flush，組字結束後才送出
+      page.input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      page.typeInput('ㄓ');
+      const composingEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true });
+      Object.defineProperty(composingEnter, 'isComposing', { value: true });
+      page.input.dispatchEvent(composingEnter);
+      vi.advanceTimersByTime(100);
+      expect(page.updateSearchSpy).not.toHaveBeenCalled();
+
+      page.input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+      vi.advanceTimersByTime(80);
+      expect(page.updateSearchSpy).toHaveBeenCalledTimes(1);
+      expect(page.updateSearchSpy).toHaveBeenLastCalledWith('ㄓ');
+
+      dispose();
+      dispose = () => undefined;
+      expect(page.ctx.select).toBe(page.selectSpy);
+      expect(page.ctx.deactivate).toBe(page.deactivateSpy);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
