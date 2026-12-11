@@ -18,6 +18,7 @@ import type { ValuedSale } from './sales-workspace/sales-projections';
 import CurrencyAmount from './CurrencyAmount.vue';
 import { useSaleCurrency } from './currency-context';
 import SaleItemPopover from './SaleItemPopover.vue';
+import { SALE_RARITY_COLOR, saleItemIcon, saleItemRarity } from './sale-item-view';
 import { formatDateTime } from './format';
 
 export interface SalesTableRow extends ValuedSale {
@@ -128,6 +129,7 @@ watch(
 
 /** reka Select 不接受空字串，「所有通貨」用保留值表示 */
 const ALL_CURRENCIES = '__all';
+const rarityColor = (record: SaleRecord) => SALE_RARITY_COLOR[saleItemRarity(record.item)];
 const currencyOf = useSaleCurrency();
 const onCurrency = (value: unknown) => {
   if (typeof value !== 'string') return;
@@ -256,25 +258,45 @@ const chipClass = (key: string, emphasis: ModEmphasis) =>
       <span class="tabular-nums text-muted-foreground">{{
         formatDateTime(row.record.soldAt)
       }}</span>
-      <span class="min-w-0">
-        <span data-ma-sale-name class="inline-block max-w-full truncate font-medium">{{
-          row.name
-        }}</span>
+      <span class="flex min-w-0 items-start gap-[var(--pxd-space-sm)]">
         <span
-          class="-mx-[var(--pxd-space-xs)] mt-[2px] flex flex-wrap gap-y-[2px] text-[length:var(--pxd-font-caption)]"
+          aria-hidden="true"
+          class="flex size-[32px] shrink-0 items-center justify-center rounded-sm bg-muted/40"
         >
-          <button
-            v-for="mod in row.mods"
-            :key="mod.key"
-            type="button"
-            :data-ma-pick-mod="mod.key"
-            :aria-pressed="selectedMods.has(mod.key)"
-            :title="t('marketAnalytics.table.pickMod')"
-            :class="[CHIP, chipClass(mod.key, mod.emphasis)]"
-            @click.stop="emit('pickMod', row.record, mod.key)"
+          <img
+            v-if="saleItemIcon(row.record.item)"
+            :src="saleItemIcon(row.record.item)"
+            alt=""
+            data-ma-sale-icon
+            class="max-h-full max-w-full object-contain"
+            loading="lazy"
+            referrerpolicy="no-referrer"
+            draggable="false"
+          />
+        </span>
+        <span class="min-w-0 flex-1">
+          <span
+            data-ma-sale-name
+            class="inline-block max-w-full truncate font-medium"
+            :style="{ color: rarityColor(row.record) }"
+            >{{ row.name }}</span
           >
-            {{ mod.text }}
-          </button>
+          <span
+            class="-mx-[var(--pxd-space-xs)] mt-[2px] flex flex-wrap gap-y-[2px] text-[length:var(--pxd-font-caption)]"
+          >
+            <button
+              v-for="mod in row.mods"
+              :key="mod.key"
+              type="button"
+              :data-ma-pick-mod="mod.key"
+              :aria-pressed="selectedMods.has(mod.key)"
+              :title="t('marketAnalytics.table.pickMod')"
+              :class="[CHIP, chipClass(mod.key, mod.emphasis)]"
+              @click.stop="emit('pickMod', row.record, mod.key)"
+            >
+              {{ mod.text }}
+            </button>
+          </span>
         </span>
       </span>
       <span class="flex justify-end">

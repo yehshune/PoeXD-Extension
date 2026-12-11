@@ -71,7 +71,11 @@ onBeforeUnmount(() => {
       data-ma-item-popover
       :data-pinned="pinned || undefined"
       class="fixed z-(--pxd-z-floating) shadow-lg"
-      :class="pinned ? 'pointer-events-auto' : 'pointer-events-none'"
+      :class="
+        pinned
+          ? 'pointer-events-auto [&_[data-ma-item-ornament=right]]:invisible'
+          : 'pointer-events-none'
+      "
       :style="{ left: `${position.left}px`, top: `${position.top}px` }"
     >
       <SaleItemCard :record="record" :localizer="localizer" />

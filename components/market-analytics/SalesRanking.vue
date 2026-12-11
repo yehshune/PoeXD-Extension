@@ -59,14 +59,29 @@ const onKind = (value: unknown) => {
           type="button"
           :data-ma-target="row.key"
           :aria-pressed="selected === row.key"
-          class="grid w-full cursor-pointer grid-cols-[20px_minmax(0,1fr)_48px_96px] items-center gap-[var(--pxd-space-md)] border-0 border-b border-border/60 bg-transparent px-[var(--pxd-space-xl)] py-[var(--pxd-space-sm)] text-left text-[length:var(--pxd-font-body)] text-foreground hover:bg-muted/40 aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+          class="grid w-full cursor-pointer grid-cols-[20px_32px_minmax(0,1fr)_48px_96px] items-center gap-[var(--pxd-space-md)] border-0 border-b border-border/60 bg-transparent px-[var(--pxd-space-xl)] py-[var(--pxd-space-sm)] text-left text-[length:var(--pxd-font-body)] text-foreground hover:bg-muted/40 aria-pressed:bg-accent aria-pressed:text-accent-foreground"
           @click="emit('select', selected === row.key ? null : row.key)"
         >
           <span class="text-right tabular-nums text-muted-foreground">{{ index + 1 }}</span>
+          <span
+            aria-hidden="true"
+            class="flex size-[32px] items-center justify-center rounded-sm bg-muted/40"
+          >
+            <img
+              v-if="row.icon"
+              :src="row.icon"
+              alt=""
+              data-ma-target-icon
+              class="max-h-full max-w-full object-contain"
+              loading="lazy"
+              referrerpolicy="no-referrer"
+              draggable="false"
+            />
+          </span>
           <span class="min-w-0">
             <span
               class="block truncate font-medium"
-              :class="row.kind === 'unique' ? 'text-primary' : ''"
+              :style="row.kind === 'unique' ? { color: 'var(--pxd-rarity-unique)' } : undefined"
             >
               {{ row.name }}
             </span>

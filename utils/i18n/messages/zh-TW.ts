@@ -2485,6 +2485,7 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.trend.clearFilter': '清除 {date} 篩選',
   'marketAnalytics.range.label': '日期範圍',
   'marketAnalytics.range.custom': '自訂',
+  'marketAnalytics.item.requires': '需求',
   'marketAnalytics.item.itemLevel': '物品等級 {level}',
   'marketAnalytics.item.corrupted': '已汙染',
   'marketAnalytics.entry.open': '市集統計',

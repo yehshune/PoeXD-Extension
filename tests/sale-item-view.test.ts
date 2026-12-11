@@ -18,6 +18,7 @@ describe('buildSaleItemView', () => {
         ilvl: 82,
         icon: 'https://web.poecdn.com/gen/image/ring.png',
         properties: [{ name: '[Quality]', values: [['+20%', 1]], displayMode: 0 }],
+        requirements: [{ name: 'Level', values: [['57', 0]], displayMode: 0 }],
         implicitMods: ['+26 to Strength'],
         explicitMods: ['+76 to maximum Life'],
         corrupted: true,
@@ -32,6 +33,7 @@ describe('buildSaleItemView', () => {
       icon: 'https://web.poecdn.com/gen/image/ring.png',
       corrupted: true,
       properties: [{ label: '品質', values: [{ text: '+20%', augmented: true }] }],
+      requirements: [{ label: 'Level', values: [{ text: '57', augmented: false }] }],
       mods: [
         { category: 'implicit', lines: ['+26 力量'] },
         { category: 'explicit', lines: ['+76 to maximum Life'] },

@@ -2636,6 +2636,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.trend.clearFilter': 'Clear the {date} filter',
   'marketAnalytics.range.label': 'Date range',
   'marketAnalytics.range.custom': 'Custom',
+  'marketAnalytics.item.requires': 'Requires',
   'marketAnalytics.item.itemLevel': 'Item level {level}',
   'marketAnalytics.item.corrupted': 'Corrupted',
   'marketAnalytics.entry.open': 'Market Analytics',

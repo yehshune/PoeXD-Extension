@@ -8,6 +8,7 @@
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import { resolveTradeItemTypeLine, unwrapItemMarkup } from '@/utils/trade-item-mods';
+import { saleItemIcon } from '../sale-item-view';
 
 export type ValuationMode = 'sale-time' | 'live';
 
@@ -205,6 +206,8 @@ export interface RankingRow extends ComparisonTargetIdentity {
   readonly count: number;
   readonly median?: number;
   readonly revenue: number;
+  /** 這組第一件有官方圖的物品圖 */
+  readonly icon?: string;
 }
 
 export function computeRanking(
@@ -213,22 +216,24 @@ export function computeRanking(
 ): RankingRow[] {
   const groups = new Map<
     string,
-    { identity: ComparisonTargetIdentity; values: number[]; count: number }
+    { identity: ComparisonTargetIdentity; values: number[]; count: number; icon?: string }
   >();
   for (const sale of sales) {
     const identity = comparisonTargetOf(sale.record.item);
     if (kind !== 'all' && identity.kind !== kind) continue;
     const group = groups.get(identity.key) ?? { identity, values: [], count: 0 };
     group.count += 1;
+    group.icon ??= saleItemIcon(sale.record.item);
     if (sale.value !== undefined) group.values.push(sale.value);
     groups.set(identity.key, group);
   }
   return [...groups.values()]
-    .map(({ identity, values, count }) => ({
+    .map(({ identity, values, count, icon }) => ({
       ...identity,
       count,
       ...(values.length > 0 ? { median: median(values) } : {}),
       revenue: values.reduce((sum, value) => sum + value, 0),
+      ...(icon ? { icon } : {}),
     }))
     .sort((a, b) => b.revenue - a.revenue || b.count - a.count || a.name.localeCompare(b.name));
 }

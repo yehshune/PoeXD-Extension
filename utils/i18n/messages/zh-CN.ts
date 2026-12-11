@@ -2488,6 +2488,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.trend.clearFilter': '清除 {date} 筛选',
   'marketAnalytics.range.label': '日期范围',
   'marketAnalytics.range.custom': '自定义',
+  'marketAnalytics.item.requires': '需求',
   'marketAnalytics.item.itemLevel': '物品等级 {level}',
   'marketAnalytics.item.corrupted': '已污染',
   'marketAnalytics.entry.open': '市集统计',

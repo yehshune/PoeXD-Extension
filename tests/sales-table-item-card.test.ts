@@ -14,7 +14,13 @@ const record = (itemId: string, typeLine: string): SaleRecord => ({
   itemId,
   soldAt: Date.parse('2026-12-01T12:00:00Z'),
   capturedAt: Date.parse('2026-12-01T12:00:00Z'),
-  item: { name: '', typeLine, rarity: 'Rare', explicitMods: ['+30 to Strength'] },
+  item: {
+    name: '',
+    typeLine,
+    rarity: 'Rare',
+    icon: `https://web.poecdn.com/gen/image/${itemId}.png`,
+    explicitMods: ['+30 to Strength'],
+  },
   price: { amount: 2, currency: 'divine' },
 });
 
@@ -71,6 +77,15 @@ const popover = () => document.querySelector<HTMLElement>('[data-ma-item-popover
 const saleRow = (id: string) => document.querySelector<HTMLElement>(`[data-ma-sale="${id}"]`)!;
 
 describe('Sales table item card', () => {
+  it('shows each sale with its item art and a rarity-coloured name', async () => {
+    await mountTable();
+    expect(saleRow('a').querySelector<HTMLImageElement>('[data-ma-sale-icon]')?.src).toBe(
+      'https://web.poecdn.com/gen/image/a.png',
+    );
+    expect(
+      saleRow('a').querySelector<HTMLElement>('[data-ma-sale-name]')?.getAttribute('style'),
+    ).toContain('var(--pxd-rarity-rare)');
+  });
   it('shows the item card on hover and hides it on leave', async () => {
     await mountTable();
     saleRow('a').dispatchEvent(new MouseEvent('mouseenter'));
