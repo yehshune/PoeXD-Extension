@@ -13,6 +13,14 @@ export interface RateLimitHeaders {
   readonly retryAfter?: string | null;
 }
 
+/** 單一規則在觀察當下的狀態，例如「每 60 秒 5 次、已用 2 次」 */
+export interface RateLimitRuleState {
+  readonly limit: number;
+  /** 期間（秒） */
+  readonly period: number;
+  readonly used: number;
+}
+
 export interface AccountRateLimitState {
   /** 最長期間（3 小時）規則剩餘可用次數；無法得知時省略 */
   readonly remaining?: number;
@@ -22,13 +30,26 @@ export interface AccountRateLimitState {
   readonly resetAt?: number;
   /** 官方懲罰（或 429）結束時間 */
   readonly blockedUntil?: number;
+  /** 每條規則（每分鐘、每 10 分鐘、每 3 小時）的已用次數；舊版存下的狀態沒有 */
+  readonly rules?: readonly RateLimitRuleState[];
   readonly observedAt: number;
 }
 
-/** 自動輪詢在剩餘次數小於等於此值時停下 */
-export const AUTO_SYNC_MIN_REMAINING = 5;
-/** 手動「立即同步」保留的最後一次（避免把使用者自己瀏覽 history 的額度用光） */
-export const MANUAL_SYNC_MIN_REMAINING = 1;
+/** 送出前每條規則至少要留下的次數：剩下的次數「大於」這個值才送 */
+export interface SyncBudget {
+  /** 最長期間（3 小時）規則 */
+  readonly reserve: number;
+  /** 較短期間（每分鐘、每 10 分鐘）的規則 */
+  readonly shortReserve: number;
+}
+
+/**
+ * 自動輪詢：3 小時剩 5 次以下就停，短規則也留 1 次，
+ * 不和使用者正在瀏覽的交易紀錄頁搶同一分鐘的額度。
+ */
+export const AUTO_SYNC_BUDGET: SyncBudget = { reserve: 5, shortReserve: 1 };
+/** 手動「立即同步」：每條規則都還有次數就能送 */
+export const MANUAL_SYNC_BUDGET: SyncBudget = { reserve: 0, shortReserve: 0 };
 /** 429 但沒有 `retry-after` 與懲罰秒數時的保守冷卻 */
 const DEFAULT_429_COOLDOWN_MS = 60 * 60 * 1000;
 
@@ -60,6 +81,10 @@ export function readAccountRateLimit(
   let resetAt: number | undefined;
   let blockedUntil: number | undefined;
 
+  const rules = limits.flatMap((rule) => {
+    const used = states.find((state) => state.period === rule.period)?.first;
+    return used === undefined ? [] : [{ limit: rule.first, period: rule.period, used }];
+  });
   const longest = [...limits].sort((a, b) => b.period - a.period)[0];
   if (longest) {
     const used = states.find((state) => state.period === longest.period)?.first;
@@ -88,6 +113,7 @@ export function readAccountRateLimit(
     ...(limit !== undefined ? { limit } : {}),
     ...(resetAt !== undefined ? { resetAt } : {}),
     ...(blockedUntil !== undefined ? { blockedUntil } : {}),
+    ...(rules.length > 0 ? { rules } : {}),
     observedAt: now,
   };
 }
@@ -96,17 +122,25 @@ export type RateLimitDecision =
   | { readonly allowed: true }
   | {
       readonly allowed: false;
-      readonly reason: 'locked' | 'quota';
+      /**
+       * `locked`：官方懲罰中；`quota`：3 小時額度不夠；
+       * `throttled`：每分鐘或每 10 分鐘的上限已滿
+       */
+      readonly reason: 'locked' | 'quota' | 'throttled';
       /** 預計可以再試的時間 */
       readonly retryAt?: number;
+      /** 3 小時規則剩餘次數 */
       readonly remaining?: number;
     };
 
-/** 依目前狀態決定能不能再送一次 history 請求 */
+/**
+ * 依目前狀態決定能不能再送一次 history 請求。
+ * 只知道觀察當下的已用次數，所以一條規則要等觀察後滿一個期間才視為回補（保守估計）。
+ */
 export function decideRateLimit(
   state: AccountRateLimitState | undefined,
   now: number,
-  minRemaining: number,
+  budget: SyncBudget,
 ): RateLimitDecision {
   if (!state) return { allowed: true };
   if (state.blockedUntil !== undefined && state.blockedUntil > now) {
@@ -114,12 +148,29 @@ export function decideRateLimit(
   }
   // 超過最長期間後，之前用掉的次數都已經回補
   const expired = state.resetAt !== undefined && state.resetAt <= now;
-  if (!expired && state.remaining !== undefined && state.remaining <= minRemaining) {
+  if (!expired && state.remaining !== undefined && state.remaining <= budget.reserve) {
     return {
       allowed: false,
       reason: 'quota',
       remaining: state.remaining,
       ...(state.resetAt !== undefined ? { retryAt: state.resetAt } : {}),
+    };
+  }
+  const rules = state.rules ?? [];
+  const longestPeriod = Math.max(0, ...rules.map((rule) => rule.period));
+  let throttledUntil: number | undefined;
+  for (const rule of rules) {
+    if (rule.period >= longestPeriod) continue;
+    const until = state.observedAt + rule.period * 1000;
+    if (until <= now || rule.limit - rule.used > budget.shortReserve) continue;
+    throttledUntil = Math.max(throttledUntil ?? 0, until);
+  }
+  if (throttledUntil !== undefined) {
+    return {
+      allowed: false,
+      reason: 'throttled',
+      retryAt: throttledUntil,
+      ...(!expired && state.remaining !== undefined ? { remaining: state.remaining } : {}),
     };
   }
   return { allowed: true };

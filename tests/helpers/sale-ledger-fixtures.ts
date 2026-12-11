@@ -40,10 +40,11 @@ export const RATE_HEADERS_FRESH = {
   accountState: '1:60:0,1:600:0,1:10800:0',
 };
 
-export function rateHeaders(usedIn3h: number, penaltySeconds = 0) {
+/** 官方 history 的帳號限速標頭；`usedIn1m`、`usedIn10m` 是每分鐘、每 10 分鐘規則的已用次數 */
+export function rateHeaders(usedIn3h: number, penaltySeconds = 0, usedIn1m = 1, usedIn10m = 1) {
   return {
     account: '5:60:60,10:600:120,15:10800:3600',
-    accountState: `1:60:0,1:600:0,${usedIn3h}:10800:${penaltySeconds}`,
+    accountState: `${usedIn1m}:60:0,${usedIn10m}:600:0,${usedIn3h}:10800:${penaltySeconds}`,
   };
 }
 

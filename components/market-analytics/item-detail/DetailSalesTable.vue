@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue';
+import { computed, shallowRef, useTemplateRef, watch } from 'vue';
+import { useElementSize } from '@vueuse/core';
 import { ArrowDown, ArrowUp } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
@@ -21,6 +22,7 @@ export interface DetailRow extends ValuedSale {
 /**
  * 詳細表格：每筆售出一列，多數售出都有的詞綴各自一欄（數值，傳奇附擲值、非傳奇附階級），
  * 其餘詞綴（含瓦詞）列在物品名稱下方。點欄位標題排序；滑過一列顯示物品卡、點一列釘選（物品卡由上層管理）。
+ * 表格放在高度不超過視窗的捲動框裡：橫向捲軸一直在畫面內，表頭固定在上方，時間與物品兩欄固定在左邊。
  */
 const props = defineProps<{
   rows: readonly DetailRow[];
@@ -89,10 +91,15 @@ watch(
 const cellOf = (row: DetailRow, key: string) => row.mods.find((mod) => mod.key === key);
 const otherMods = (row: DetailRow) => row.mods.filter((mod) => !columnKeys.value.has(mod.key));
 
+// 物品欄固定在時間欄右邊，要知道時間欄的實際寬度（依語系的日期格式而不同）
+const timeHeader = useTemplateRef<HTMLElement>('timeHeader');
+const { width: timeWidth } = useElementSize(timeHeader, undefined, { box: 'border-box' });
+const scrollStyle = computed(() => ({ '--ma-time-col': `${Math.ceil(timeWidth.value)}px` }));
+
 const TH =
-  'whitespace-nowrap px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-left font-normal';
+  'ma-head whitespace-nowrap px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-left align-bottom font-normal';
 const SORT_BUTTON =
-  'inline-flex max-w-[160px] cursor-pointer items-center gap-[2px] border-0 bg-transparent p-0 text-inherit hover:text-foreground';
+  'inline-flex max-w-[160px] cursor-pointer items-center gap-[2px] border-0 bg-transparent p-0 text-left text-inherit hover:text-foreground';
 const TD = 'px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] align-top';
 </script>
 
@@ -108,11 +115,15 @@ const TD = 'px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] align-top';
         :label="t('marketAnalytics.detail.table.hintLabel')"
       />
     </h3>
-    <div class="pxd-scrollbar overflow-x-auto">
+    <div
+      class="pxd-scrollbar isolate max-h-[calc(100vh-var(--ma-sticky-top,0px)-var(--pxd-space-lg)*2)] overflow-auto"
+      :style="scrollStyle"
+      data-ma-detail-scroll
+    >
       <table class="w-full border-collapse text-[length:var(--pxd-font-secondary)]">
         <thead class="text-[length:var(--pxd-font-caption)] text-muted-foreground">
           <tr class="border-b border-border">
-            <th :class="TH">
+            <th ref="timeHeader" :class="[TH, 'ma-pin-time']">
               <button type="button" :class="SORT_BUTTON" @click="sortBy('soldAt')">
                 {{ t('marketAnalytics.table.soldAt') }}
                 <component
@@ -123,15 +134,20 @@ const TD = 'px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] align-top';
                 />
               </button>
             </th>
-            <th :class="TH">{{ t('marketAnalytics.table.item') }}</th>
-            <th v-for="mod in columnMods" :key="mod.key" :class="TH" :title="mod.label">
+            <th :class="[TH, 'ma-pin-item']">{{ t('marketAnalytics.table.item') }}</th>
+            <th
+              v-for="mod in columnMods"
+              :key="mod.key"
+              :class="[TH, 'min-w-[72px] whitespace-normal']"
+              :title="mod.label"
+            >
               <button
                 type="button"
-                :class="SORT_BUTTON"
+                :class="[SORT_BUTTON, 'max-w-[128px] items-end']"
                 :data-ma-detail-sort="mod.key"
                 @click="sortBy(`mod:${mod.key}`)"
               >
-                <span class="truncate">{{ mod.label }}</span>
+                <span class="line-clamp-2 break-words">{{ mod.label }}</span>
                 <component
                   :is="descending ? ArrowDown : ArrowUp"
                   v-if="sortKey === `mod:${mod.key}`"
@@ -179,10 +195,10 @@ const TD = 'px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] align-top';
             @click="emit('pin', row.record.itemId, $event)"
             @keydown.enter.self.prevent="emit('pin', row.record.itemId, $event)"
           >
-            <td :class="[TD, 'whitespace-nowrap tabular-nums text-muted-foreground']">
+            <td :class="[TD, 'ma-pin-time whitespace-nowrap tabular-nums text-muted-foreground']">
               {{ formatDateTime(row.record.soldAt) }}
             </td>
-            <td :class="[TD, 'min-w-[200px]']">
+            <td :class="[TD, 'ma-pin-item min-w-[200px] max-w-[280px]']">
               <span class="flex items-start gap-[var(--pxd-space-sm)]">
                 <SaleItemThumb :src="saleItemIcon(row.record.item)" size="sm" />
                 <span class="min-w-0">
@@ -261,3 +277,58 @@ const TD = 'px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] align-top';
     </div>
   </section>
 </template>
+
+<style scoped>
+/* 捲動框有 isolate，這裡的疊層不會蓋過頁面的固定標題列。
+   固定的表頭與左側兩欄要不透明，捲動時底下的內容才不會透出來；列的滑過與釘選底色另外疊上去 */
+.ma-head {
+  position: sticky;
+  top: 0;
+  z-index: var(--pxd-z-raised);
+  background-color: var(--color-background);
+  box-shadow: inset 0 -1px 0 var(--color-border);
+}
+.ma-pin-time,
+.ma-pin-item {
+  background-color: var(--color-background);
+}
+@media (min-width: 640px) {
+  .ma-pin-time,
+  .ma-pin-item {
+    position: sticky;
+    z-index: var(--pxd-z-raised);
+  }
+  .ma-pin-time {
+    left: 0;
+  }
+  .ma-pin-item {
+    left: var(--ma-time-col, 0px);
+    box-shadow: inset -1px 0 0 var(--color-border);
+  }
+  .ma-head.ma-pin-time,
+  .ma-head.ma-pin-item {
+    z-index: var(--pxd-z-sticky);
+  }
+  .ma-head.ma-pin-item {
+    box-shadow:
+      inset 0 -1px 0 var(--color-border),
+      inset -1px 0 0 var(--color-border);
+  }
+}
+tr:hover > .ma-pin-time,
+tr:hover > .ma-pin-item,
+tr:focus-visible > .ma-pin-time,
+tr:focus-visible > .ma-pin-item {
+  background-image: linear-gradient(
+    color-mix(in oklab, var(--color-muted) 30%, transparent),
+    color-mix(in oklab, var(--color-muted) 30%, transparent)
+  );
+}
+tr[aria-pressed='true'] > .ma-pin-time,
+tr[aria-pressed='true'] > .ma-pin-item {
+  background-image: linear-gradient(
+    color-mix(in oklab, var(--color-accent) 40%, transparent),
+    color-mix(in oklab, var(--color-accent) 40%, transparent)
+  );
+}
+</style>

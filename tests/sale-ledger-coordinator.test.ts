@@ -254,7 +254,7 @@ describe('SaleLedgerCoordinator polling', () => {
     expect(relay.calls).toHaveLength(1);
   });
 
-  it('lets a manual sync use the headroom automatic polling keeps in reserve', async () => {
+  it('lets a manual sync use every request left in the 3-hour quota', async () => {
     const { coordinator, relay } = setupLedger({ tabs: [tradeTab()] });
     await coordinator.ingest({ ...partition, entries: [], headers: rateHeaders(12) });
     relay.responses.push(historyResponse([saleEntry('a')], { headers: rateHeaders(13) }));
@@ -263,14 +263,62 @@ describe('SaleLedgerCoordinator polling', () => {
 
     expect(outcome).toMatchObject({ ok: true, inserted: 1, rateLimit: { remaining: 2 } });
     relay.responses.push(historyResponse([], { headers: rateHeaders(14) }));
+    relay.responses.push(historyResponse([], { headers: rateHeaders(15) }));
     await coordinator.syncNow({ gameVersion: 'poe1', realm: 'international' });
+    expect(
+      await coordinator.syncNow({ gameVersion: 'poe1', realm: 'international' }),
+    ).toMatchObject({ ok: true, rateLimit: { remaining: 0 } });
     expect(
       await coordinator.syncNow({ gameVersion: 'poe1', realm: 'international' }),
     ).toMatchObject({
       ok: false,
       reason: 'quota',
-      remaining: 1,
+      remaining: 0,
+      retryAt: T0 + 3 * HOUR,
     });
+    expect(relay.calls).toHaveLength(3);
+  });
+
+  it('holds a manual sync while the per-minute limit is full, then lets it through', async () => {
+    const { coordinator, relay, clock } = setupLedger({ tabs: [tradeTab()] });
+    await coordinator.ingest({ ...partition, entries: [], headers: rateHeaders(5, 0, 5, 5) });
+
+    expect(
+      await coordinator.syncNow({ gameVersion: 'poe1', realm: 'international' }),
+    ).toMatchObject({ ok: false, reason: 'throttled', retryAt: T0 + 60_000, remaining: 10 });
+    expect(relay.calls).toHaveLength(0);
+
+    clock.now += 60_000;
+    relay.responses.push(historyResponse([], { headers: rateHeaders(6, 0, 1, 6) }));
+    expect(
+      await coordinator.syncNow({ gameVersion: 'poe1', realm: 'international' }),
+    ).toMatchObject({ ok: true });
+  });
+
+  it('holds a manual sync while the 10-minute limit is full', async () => {
+    const { coordinator, relay } = setupLedger({ tabs: [tradeTab()] });
+    await coordinator.ingest({ ...partition, entries: [], headers: rateHeaders(10, 0, 2, 10) });
+
+    expect(
+      await coordinator.syncNow({ gameVersion: 'poe1', realm: 'international' }),
+    ).toMatchObject({ ok: false, reason: 'throttled', retryAt: T0 + 600_000 });
+    expect(relay.calls).toHaveLength(0);
+  });
+
+  it('keeps one request of each short limit free from automatic polling', async () => {
+    const { coordinator, relay } = setupLedger({ tabs: [tradeTab()] });
+    await coordinator.ingest({ ...partition, entries: [], headers: rateHeaders(9, 0, 1, 9) });
+
+    expect((await coordinator.getStatus(partition)).autoSync).toEqual({
+      allowed: false,
+      reason: 'throttled',
+      retryAt: T0 + 600_000,
+      remaining: 6,
+    });
+    relay.responses.push(historyResponse([], { headers: rateHeaders(10, 0, 2, 10) }));
+    expect(
+      await coordinator.syncNow({ gameVersion: 'poe1', realm: 'international' }),
+    ).toMatchObject({ ok: true });
   });
 
   it('reports a missing Trade tab instead of failing a manual sync', async () => {

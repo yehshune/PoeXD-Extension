@@ -2525,17 +2525,21 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.sync.quota': '3-hour quota {remaining}/{limit} left',
   'marketAnalytics.sync.low':
     '3-hour quota {remaining}/{limit} left, auto sync paused until {time}',
-  'marketAnalytics.sync.exhausted':
-    '3-hour quota used up ({remaining}/{limit} left), back by {time}',
+  'marketAnalytics.sync.exhausted': '3-hour quota used up, back by {time}',
+  'marketAnalytics.sync.throttled': 'Per-minute or 10-minute limit reached, sync again at {time}',
+  'marketAnalytics.sync.throttledWithQuota':
+    '3-hour quota {remaining}/{limit} left, short-term limit reached, sync again at {time}',
   'marketAnalytics.sync.locked': 'Rate limited by the trade site until {time}',
   'marketAnalytics.sync.quotaHelpLabel': 'About the sync quota',
   'marketAnalytics.sync.quotaHelp':
-    'The trade history quota is strict: 15 requests per account every 3 hours (plus 5 per minute and 10 per 10 minutes), shared with your own visits to the trade history page.\nGoing over locks the account for about an hour, and you cannot open your trade history in that time either.\nSo auto sync pauses at 5 left, and Sync now keeps the last request for you.',
+    'The trade history quota is strict: 5 requests per minute, 10 per 10 minutes and 15 per 3 hours for each account, shared with your own visits to the trade history page.\nGoing over the 3-hour limit locks the account for about an hour, and you cannot open your trade history in that time either. Going over the per-minute or 10-minute limit locks it for 1 to 2 minutes.\nSo auto sync pauses at 5 left in the 3-hour quota. Sync now works whenever every limit has a request left, but once the quota is used up you have to wait for it to come back before you can open your trade history yourself.',
   'marketAnalytics.sync.result.ok': 'Synced, {count} new sales',
   'marketAnalytics.sync.result.noTab': 'Open a logged-in official Trade tab first',
   'marketAnalytics.sync.result.busy': 'A sync is already running',
   'marketAnalytics.sync.result.locked': 'Rate limited by the official site, try again at {time}',
-  'marketAnalytics.sync.result.quota': 'Only {remaining} requests left, kept for your own browsing',
+  'marketAnalytics.sync.result.quota': '3-hour quota used up, back by {time}',
+  'marketAnalytics.sync.result.throttled':
+    'Per-minute or 10-minute limit reached, try again at {time}',
   'marketAnalytics.sync.result.http': 'Sync failed (HTTP {status})',
   'marketAnalytics.settings.title': 'Sync & data',
   'marketAnalytics.settings.groupSync': 'Sync',
@@ -2543,7 +2547,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.settings.groupDelete': 'Delete',
   'marketAnalytics.settings.autoSync': 'Auto sync',
   'marketAnalytics.settings.autoSyncHint':
-    'While a logged-in Trade tab is open, periodically fetch its league’s Trade history. Pauses when 5 or fewer requests remain in the 3-hour quota or after a rate limit.',
+    'While a logged-in Trade tab is open, periodically fetch its league’s Trade history. Pauses when 5 or fewer requests remain in the 3-hour quota, when the per-minute or 10-minute limit is nearly full, or after a rate limit.',
   'marketAnalytics.settings.interval': 'Interval',
   'marketAnalytics.settings.intervalMinutes': '{minutes} min',
   'marketAnalytics.settings.usage': 'Local storage used: {size}',
