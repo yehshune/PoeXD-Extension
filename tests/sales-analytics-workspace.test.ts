@@ -5,7 +5,6 @@ import { resetI18nStateForTests } from '@/utils/i18n';
 import { createSaleTextLocalizer } from '@/utils/market-analytics/sale-text-localizer';
 import {
   DAY,
-  LIVE,
   NOW,
   resetSaleSeq,
   sale,
@@ -57,27 +56,26 @@ describe('SalesAnalyticsWorkspace KPIs', () => {
     expect(workspace.kpis.value).toMatchObject({ count: 5, total: 76 });
   });
 
-  it('toggles between sale-time rates and current live rates', async () => {
+  it('leaves sales without a sale-time rate unconverted instead of guessing a rate', async () => {
     const { workspace } = await setup([
       sale({ amount: 200, currency: 'chaos' }),
       sale({ amount: 300, currency: 'chaos', valuation: null }),
     ]);
 
-    // 未回填的紀錄退回目前匯率（250c/div）
-    expect(workspace.kpis.value.total).toBeCloseTo(1 + 300 / 250);
-    workspace.valuationMode.value = 'live';
-    expect(workspace.kpis.value.total).toBeCloseTo(500 / 250);
+    // 200c/div：只換算有成交時匯率的那筆，另一筆只算進實收通貨
+    expect(workspace.kpis.value.total).toBeCloseTo(1);
+    expect(workspace.kpis.value.excluded).toBe(1);
+    expect(workspace.kpis.value.perCurrency).toEqual([
+      { currency: 'chaos', amount: 500, count: 2 },
+    ]);
   });
 
   it('falls back to per-currency totals and reports excluded sales without any rate', async () => {
-    const { workspace } = await setup(
-      [
-        sale({ realm: 'tencent', amount: 2, valuation: null }),
-        sale({ realm: 'tencent', amount: 150, currency: 'chaos', valuation: null }),
-        sale({ realm: 'tencent', amount: 1, valuation: null }),
-      ],
-      undefined,
-    );
+    const { workspace } = await setup([
+      sale({ realm: 'tencent', amount: 2, valuation: null }),
+      sale({ realm: 'tencent', amount: 150, currency: 'chaos', valuation: null }),
+      sale({ realm: 'tencent', amount: 1, valuation: null }),
+    ]);
 
     expect(workspace.kpis.value).toMatchObject({ count: 3, excluded: 3 });
     expect(workspace.kpis.value.total).toBeUndefined();
@@ -106,32 +104,20 @@ describe('SalesAnalyticsWorkspace KPIs', () => {
   });
 
   it('reports that nothing can be converted when no sale has a rate', async () => {
-    const { workspace } = await setup(
-      [sale({ realm: 'tencent', amount: 2, valuation: null })],
-      undefined,
-    );
+    const { workspace } = await setup([sale({ realm: 'tencent', amount: 2, valuation: null })]);
     expect(workspace.canConvert.value).toBe(false);
-    expect(workspace.canChooseValuation.value).toBe(false);
   });
 
   it('judges conversion by the selected range, so charts and KPIs agree', async () => {
-    const { workspace } = await setup(
-      [sale({ daysAgo: 1 }), sale({ daysAgo: 20, valuation: null })],
-      undefined,
-    );
+    const { workspace } = await setup([
+      sale({ daysAgo: 1 }),
+      sale({ daysAgo: 20, valuation: null }),
+    ]);
     expect(workspace.canConvert.value).toBe(true);
     // 範圍內只剩沒有成交時匯率的舊售出：KPI 沒有換算值，圖表與表格也不該顯示
     workspace.setCustomRange({ from: NOW - 25 * DAY, to: NOW - 10 * DAY });
     expect(workspace.kpis.value.total).toBeUndefined();
     expect(workspace.canConvert.value).toBe(false);
-    expect(workspace.canChooseValuation.value).toBe(true);
-  });
-
-  it('keeps the valuation toggle when current rates are missing, so the user can switch back', async () => {
-    const { workspace } = await setup([sale({ daysAgo: 1 })], undefined);
-    workspace.valuationMode.value = 'live';
-    expect(workspace.canConvert.value).toBe(false);
-    expect(workspace.canChooseValuation.value).toBe(true);
   });
 });
 
@@ -269,8 +255,6 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
     )!;
     expect(discipline).toMatchObject({ count: 2, valued: 2, min: 38, max: 40 });
     expect(detail.columns).toEqual([detail.mods[0].key, discipline.key]);
-    // 只有 3 筆售出：其他售出不足 3 筆，不估當時行情
-    expect(detail.points.every((point) => point.premium === undefined)).toBe(true);
     expect(workspace.detailRows.value.map((row) => row.value)).toEqual([10, 30, 50]);
   });
 
@@ -328,10 +312,9 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
     expect(workspace.modFilters.value.size).toBe(0);
   });
 
-  it('measures mod impact against the market price at the time, not raw prices', async () => {
-    // 價格隨時間上漲 1→8 div；詞綴數值和時間無關，只有溢價會跟著數值走
-    const rolls = [80, 95, 85, 90, 82, 99, 88, 93];
-    const prices = [1, 2.4, 2.6, 4.4, 4.2, 7.2, 6.6, 8.6];
+  it('charts the focused mod as actual price against its value, without any trend or baseline', async () => {
+    const rolls = [80, 95, 85, 90];
+    const prices = [1, 2.4, 2.6, 4.4];
     const { workspace } = await setup(
       rolls.map((roll, index) =>
         sale({
@@ -342,22 +325,16 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
       ),
     );
     workspace.selectTarget(workspace.ranking.value[0].key);
-    const detail = workspace.itemDetail.value;
-    const impact = detail.impacts.find(
-      (entry) => entry.label === 'Discipline: # to maximum Energy Shield',
+    const discipline = workspace.itemDetail.value.mods.find(
+      (mod) => mod.label === 'Discipline: # to maximum Energy Shield',
     )!;
-    expect(impact).toMatchObject({
-      kind: 'value',
-      sampleSize: 8,
-      from: 80,
-      to: 99,
-      lowSample: false,
-    });
-    expect(impact.effect).toBeGreaterThan(0);
-    expect(workspace.focusMod.value).toBe(impact.key);
-    expect(workspace.focusSeries.value.points).toHaveLength(8);
-    expect(workspace.focusValues.value.size).toBe(8);
-    expect(detail.points.every((point) => point.baseline !== undefined)).toBe(true);
+    workspace.focusOn(discipline.key);
+
+    expect(workspace.focusSeries.value.points.map(({ x, y }) => [x, y])).toEqual(
+      rolls.map((roll, index) => [roll, prices[index]]),
+    );
+    expect(Object.keys(workspace.focusSeries.value)).toEqual(['points']);
+    expect(workspace.focusValues.value.size).toBe(4);
   });
 
   it('applies the clicked trend day to the detail and exports from the detail only while it shows', async () => {
@@ -409,7 +386,7 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
     expect(workspace.detailRows.value).toHaveLength(1);
   });
 
-  it('falls back to the strongest value impact when the picked mod has no number', async () => {
+  it('falls back to a mod whose values vary when the picked mod has no number', async () => {
     const rolls = [80, 95, 85, 90, 82, 99, 88, 93];
     const prices = [1, 2.4, 2.6, 4.4, 4.2, 7.2, 6.6, 8.6];
     const { workspace } = await setup(
@@ -490,12 +467,12 @@ describe('SalesAnalyticsWorkspace table and actions', () => {
     expect(download.filename).toBe('poexd-sales-Keepers-2026-12-10.csv');
     const [header, row] = download.content.replace('﻿', '').split('\r\n');
     expect(header).toBe(
-      'soldAt,league,account,name,baseType,amount,currency,valueDivine,rateSource,itemId,mods',
+      'soldAt,league,account,name,baseType,amount,currency,valueDivine,itemId,mods',
     );
     expect(row).toContain(`'=cmd Amethyst Ring`);
     // 以 + 開頭的詞綴也加上 ' 前綴，避免試算表當成公式
     expect(row).toContain(`"'+1 to ""x"", y"`);
-    expect(row).toContain(',2,divine,2,sale-time,');
+    expect(row).toContain(',2,divine,2,');
   });
 
   it('jumps to the highest sale by clearing filters that hide it', async () => {
@@ -520,7 +497,7 @@ describe('SalesAnalyticsWorkspace display translation', () => {
       },
     });
     const records = [sale({ item: watchersEye([]) }), sale({ item: watchersEye([]) })];
-    const fake = createFakeSalesHost(records, { live: LIVE, now: NOW, localizer });
+    const fake = createFakeSalesHost(records, { now: NOW, localizer });
     const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
     await workspace.start();
 

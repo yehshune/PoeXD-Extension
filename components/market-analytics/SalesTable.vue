@@ -223,14 +223,10 @@ const onCurrency = (value: unknown) => {
       <span v-if="showValue" class="flex flex-col items-end">
         <CurrencyAmount :amount="row.value" currency="divine" converted />
         <span
-          v-if="row.rateSource !== 'sale-time'"
+          v-if="row.value === undefined"
           class="text-[length:var(--pxd-font-micro)] text-muted-foreground"
         >
-          {{
-            row.rateSource === 'live'
-              ? t('marketAnalytics.table.rateLive')
-              : t('marketAnalytics.table.noRate')
-          }}
+          {{ t('marketAnalytics.table.noRate') }}
         </span>
       </span>
     </div>

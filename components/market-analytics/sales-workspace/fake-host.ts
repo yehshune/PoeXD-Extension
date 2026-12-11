@@ -4,15 +4,13 @@ import {
   UNTRANSLATED_SALE_TEXT,
   type SaleTextLocalizer,
 } from '@/utils/market-analytics/sale-text-localizer';
-import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { SalesAnalyticsHost, SalesToastTone } from './host';
 import { normalizeModTemplate } from './mod-comparison';
 
-/** 測試用的 SalesAnalyticsHost：記憶體帳本、可控的即時匯率，記錄所有副作用 */
+/** 測試用的 SalesAnalyticsHost：記憶體帳本，記錄所有副作用 */
 export function createFakeSalesHost(
   records: SaleRecord[],
   options: {
-    live?: CurrencyRateSnapshot;
     now?: number;
     localizer?: SaleTextLocalizer;
     sources?: SaleSyncSource[];
@@ -24,7 +22,6 @@ export function createFakeSalesHost(
   };
   const state = {
     records,
-    live: options.live,
     now: options.now ?? Date.now(),
     sources: options.sources ?? [],
   };
@@ -54,7 +51,6 @@ export function createFakeSalesHost(
           record.account === partition.account,
       );
     },
-    fetchLiveRates: async () => state.live,
     parseModLine: normalizeModTemplate,
     loadTextLocalizer: async () => options.localizer ?? UNTRANSLATED_SALE_TEXT,
     downloadText: (filename, content, mimeType) => {

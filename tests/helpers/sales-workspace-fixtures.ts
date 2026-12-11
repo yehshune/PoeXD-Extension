@@ -61,11 +61,8 @@ export const watchersEye = (mods: string[]) => ({
   explicitMods: ['+5% to maximum Energy Shield', ...mods],
 });
 
-export const LIVE = { primary: 'chaos', rates: { chaos: 1, divine: 250 } };
-
-export async function setup(records: SaleRecord[], ...args: [live?: typeof LIVE | undefined]) {
-  const live = args.length > 0 ? args[0] : LIVE;
-  const fake = createFakeSalesHost(records, { live, now: NOW });
+export async function setup(records: SaleRecord[]) {
+  const fake = createFakeSalesHost(records, { now: NOW });
   const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
   await workspace.start();
   return { workspace, ...fake };

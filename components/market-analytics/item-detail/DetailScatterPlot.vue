@@ -3,7 +3,7 @@ import { computed, shallowRef } from 'vue';
 
 /**
  * 詳細檢視共用的散點圖：純 SVG、單一 y 軸、顏色只用主題變數。每個點至少 9px、外圈一圈背景色，
- * 滑過點、離開點與點擊都交給上層（顯示、收起與釘選那一筆的物品卡）。可另外畫一條折線（當時行情）、一條趨勢線與一條參考線。
+ * 滑過點、離開點與點擊都交給上層（顯示、收起與釘選那一筆的物品卡）。只畫實際的售出，不畫推估的線。
  * 點的鍵盤操作由同一頁的表格提供（每個點都對應表格的一列）。
  */
 export interface ScatterPoint {
@@ -18,17 +18,13 @@ export interface ScatterPoint {
 
 const props = defineProps<{
   points: readonly ScatterPoint[];
-  path?: ReadonlyArray<{ x: number; y: number }>;
-  /** 趨勢線（主色虛線） */
-  trend?: ReadonlyArray<{ x: number; y: number }>;
-  referenceY?: number;
   formatX: (x: number) => string;
   formatY: (y: number) => string;
   /** 自訂 x 軸刻度（例如時間軸）；省略時用一般的整齊刻度與 `formatX` */
   xTicks?: (min: number, max: number) => Array<{ value: number; label: string }>;
   highlighted?: string | null;
   label: string;
-  /** y 軸從 0 開始（價格）；溢價等可正可負的量省略 */
+  /** y 軸從 0 開始（價格） */
   zeroBased?: boolean;
 }>();
 const emit = defineEmits<{
@@ -57,12 +53,7 @@ function niceTicks(min: number, max: number, count: number): number[] {
 
 const layout = computed(() => {
   const xs = props.points.map((p) => p.x);
-  const ys = [
-    ...props.points.map((p) => p.y),
-    ...(props.path ?? []).map((p) => p.y),
-    ...(props.trend ?? []).map((p) => p.y),
-    ...(props.referenceY !== undefined ? [props.referenceY] : []),
-  ];
+  const ys = props.points.map((p) => p.y);
   let xMin = xs.length > 0 ? Math.min(...xs) : 0;
   let xMax = xs.length > 0 ? Math.max(...xs) : 1;
   if (xMin === xMax) {
@@ -89,20 +80,11 @@ const layout = computed(() => {
     props.xTicks?.(xMin, xMax) ??
     niceTicks(xMin, xMax, 5).map((value) => ({ value, label: props.formatX(value) }))
   ).map(({ value, label }) => ({ v: value, x: sx(value), label }));
-  const path = (props.path ?? []).map((p) => `${sx(p.x)},${sy(p.y)}`).join(' ');
-  const trend = (props.trend ?? []).map((p) => `${sx(p.x)},${sy(p.y)}`).join(' ');
   // 淡化的點先畫，符合篩選的點疊在上面
   const dots = [...props.points]
     .sort((a, b) => Number(Boolean(b.faded)) - Number(Boolean(a.faded)))
     .map((p) => ({ point: p, cx: sx(p.x), cy: sy(p.y) }));
-  return {
-    yTicks,
-    xTicks,
-    path,
-    trend,
-    dots,
-    refY: props.referenceY !== undefined ? sy(props.referenceY) : undefined,
-  };
+  return { yTicks, xTicks, dots };
 });
 
 const hoveredId = shallowRef<string | null>(null);
@@ -149,35 +131,6 @@ const onLeave = () => {
           {{ tick.label }}
         </text>
       </g>
-      <line
-        v-if="layout.refY !== undefined"
-        :x1="PAD.left"
-        :x2="WIDTH - PAD.right"
-        :y1="layout.refY"
-        :y2="layout.refY"
-        stroke="var(--muted-foreground)"
-        stroke-width="1"
-        stroke-dasharray="4 4"
-        data-ma-detail-reference
-      />
-      <polyline
-        v-if="layout.path"
-        :points="layout.path"
-        fill="none"
-        stroke="var(--muted-foreground)"
-        stroke-width="2"
-        stroke-linejoin="round"
-        data-ma-detail-baseline
-      />
-      <polyline
-        v-if="layout.trend"
-        :points="layout.trend"
-        fill="none"
-        stroke="var(--primary)"
-        stroke-width="2"
-        stroke-dasharray="6 3"
-        data-ma-detail-trend
-      />
       <g
         v-for="dot in layout.dots"
         :key="dot.point.id"

@@ -28,7 +28,6 @@ const record = (itemId: string, typeLine: string): SaleRecord => ({
 const row = (itemId: string, typeLine: string): SalesTableRow => ({
   record: record(itemId, typeLine),
   value: 2,
-  rateSource: 'sale-time',
   name: typeLine,
 });
 

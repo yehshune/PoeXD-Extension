@@ -5,52 +5,26 @@
  * 換算單位一律是 divine 等值：同一份匯率快照內 `currencyRate / divineRate`，
  * 不同版本、不同來源（poe.ninja 與 CDN 的 primary 可能不同）都能直接相加。
  */
-import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import { resolveTradeItemTypeLine, unwrapItemMarkup } from '@/utils/trade-item-mods';
 import { saleItemIcon, saleItemRarity, type SaleItemRarity } from '../sale-item-view';
 
-export type ValuationMode = 'sale-time' | 'live';
-
 export interface ValuedSale {
   readonly record: SaleRecord;
-  /** divine 等值；無法換算時省略 */
+  /** 以售出時鎖定的匯率換算的 divine 等值；沒有售出時匯率或缺價時省略 */
   readonly value?: number;
-  readonly rateSource?: 'sale-time' | 'live';
 }
 
-function rateOf(snapshot: CurrencyRateSnapshot, currency: string): number | undefined {
-  if (Object.hasOwn(snapshot.rates, currency)) {
-    const rate = snapshot.rates[currency];
-    return Number.isFinite(rate) && rate > 0 ? rate : undefined;
-  }
-  return snapshot.primary === currency ? 1 : undefined;
-}
-
-function liveValue(record: SaleRecord, live: CurrencyRateSnapshot | undefined) {
-  if (!record.price || !live) return undefined;
-  const rate = rateOf(live, record.price.currency);
-  const divine = rateOf(live, 'divine');
-  return rate && divine ? (record.price.amount * rate) / divine : undefined;
-}
-
-/** 依估值模式算出每筆的 divine 等值：售出時匯率優先，沒有時退回目前匯率 */
-export function valueSales(
-  records: readonly SaleRecord[],
-  mode: ValuationMode,
-  live: CurrencyRateSnapshot | undefined,
-): ValuedSale[] {
+/**
+ * 每筆售出的 divine 等值：只用售出時鎖定的匯率（`record.valuation`）。沒有售出時匯率的紀錄不換算，
+ * 只計入實收的各通貨數量，不拿今天的匯率去猜當時值多少。
+ */
+export function valueSales(records: readonly SaleRecord[]): ValuedSale[] {
   return records.map((record) => {
     const valuation = record.valuation;
-    if (mode === 'sale-time' && record.price && valuation?.divineRate) {
-      return {
-        record,
-        value: (record.price.amount * valuation.currencyRate) / valuation.divineRate,
-        rateSource: 'sale-time',
-      };
-    }
-    const value = liveValue(record, live);
-    return value === undefined ? { record } : { record, value, rateSource: 'live' };
+    return record.price && valuation?.divineRate
+      ? { record, value: (record.price.amount * valuation.currencyRate) / valuation.divineRate }
+      : { record };
   });
 }
 
@@ -301,7 +275,6 @@ const CSV_COLUMNS = [
   'amount',
   'currency',
   'valueDivine',
-  'rateSource',
   'itemId',
   'mods',
 ] as const;
@@ -318,7 +291,7 @@ export function salesToCsv(
   sales: readonly ValuedSale[],
   modTexts: (record: SaleRecord) => readonly string[],
 ): string {
-  const lines = sales.map(({ record, value, rateSource }) =>
+  const lines = sales.map(({ record, value }) =>
     [
       new Date(record.soldAt).toISOString(),
       record.league,
@@ -328,7 +301,6 @@ export function salesToCsv(
       record.price?.amount,
       record.price?.currency,
       value === undefined ? undefined : Number(value.toFixed(4)),
-      rateSource,
       record.itemId,
       modTexts(record).join(' | '),
     ]

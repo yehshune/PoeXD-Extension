@@ -1,5 +1,4 @@
 import { computed, shallowReadonly, shallowRef } from 'vue';
-import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { SalePartitionSummary } from '@/utils/market-analytics/ledger-store';
 import type { SaleSyncSource } from '@/utils/market-analytics/sale-ledger-coordinator';
 import {
@@ -29,8 +28,7 @@ import { extractSaleMods, type SaleMod } from './mod-comparison';
 import {
   buildItemDetail,
   filterSalesByMods,
-  marketReadings,
-  modPremiumSeries,
+  modPriceSeries,
   type ModFilters,
   type ModValueFilter,
 } from './item-detail';
@@ -47,7 +45,6 @@ import {
   type DayKeyFn,
   type TargetKind,
   type TrendGranularity,
-  type ValuationMode,
   type ValuedSale,
 } from './sales-projections';
 
@@ -89,11 +86,9 @@ export function createSalesAnalyticsWorkspace(
   const selectedSource = shallowRef<LedgerSource | null>(null);
   const partition = shallowRef<SalePartition | null>(null);
   const records = shallowRef<SaleRecord[]>([]);
-  const liveRates = shallowRef<CurrencyRateSnapshot | undefined>(undefined);
   const isLoading = shallowRef(false);
   const localizer = shallowRef<SaleTextLocalizer>(UNTRANSLATED_SALE_TEXT);
 
-  const valuationMode = shallowRef<ValuationMode>('sale-time');
   /** 'custom'：使用者自選起訖日期 */
   const rangePreset = shallowRef<DateRangePreset | 'custom'>('30d');
   const range = shallowRef<DateRange>({});
@@ -105,7 +100,7 @@ export function createSalesAnalyticsWorkspace(
   /** 詳細檢視的詞綴數值篩選（詞綴代碼 → 範圍） */
   /** 使用者設定的詞綴篩選；畫面與計算用 `modFilters`（只留這件物品在目前範圍內還有的詞綴） */
   const storedModFilters = shallowRef<ModFilters>(new Map());
-  /** 詳細檢視中使用者點選、要畫「數值 → 溢價」的詞綴；沒選時用影響最大的那條 */
+  /** 詳細檢視中使用者點選、要畫「數值 → 售價」的詞綴；沒選時用數值有高有低的詞綴（表格欄位優先） */
   const chosenFocusMod = shallowRef<string | null>(null);
   const query = shallowRef('');
   const currency = shallowRef<string | null>(null);
@@ -128,7 +123,7 @@ export function createSalesAnalyticsWorkspace(
     return mods;
   };
 
-  const valued = computed(() => valueSales(records.value, valuationMode.value, liveRates.value));
+  const valued = computed(() => valueSales(records.value));
 
   const rangeSales = computed(() => {
     const { from, to } = range.value;
@@ -168,18 +163,9 @@ export function createSalesAnalyticsWorkspace(
   });
   /**
    * 目前範圍內有任何一筆換算得出 divine 等值；圖表、表格、排行與 KPI 都看這個，彼此才不會一邊有換算值一邊沒有。
-   * 騰訊服或抓不到匯率時整頁只能看原始通貨。
+   * 騰訊服或沒有售出時匯率的紀錄只能看原始通貨。
    */
   const canConvert = computed(() => kpis.value.total !== undefined);
-  /**
-   * 兩種匯率任一種換算得出就顯示切換：只看目前模式的話，切到「目前匯率」後換到沒有即時匯率的分區，
-   * 切換鈕會跟著消失、回不到成交時匯率。
-   */
-  const canChooseValuation = computed(() => {
-    const has = (mode: ValuationMode) =>
-      valueSales(records.value, mode, liveRates.value).some((sale) => sale.value !== undefined);
-    return has('sale-time') || has('live');
-  });
   const currencies = computed(() =>
     [
       ...new Set(records.value.flatMap((record) => (record.price ? [record.price.currency] : []))),
@@ -212,7 +198,6 @@ export function createSalesAnalyticsWorkspace(
   });
   /** 這件物品在目前日期範圍內的營收（含實際收到的各通貨） */
   const targetKpis = computed(() => computeKpis(targetSales.value));
-  const readings = computed(() => marketReadings(targetSales.value));
   /** 詳細檢視也套用趨勢圖點選的日期（詳細檢視標題列有清除鈕）；搜尋與幣別只屬於售出紀錄表格 */
   const inSelectedDay = ({ record }: ValuedSale) => {
     const day = selectedDay.value;
@@ -224,25 +209,28 @@ export function createSalesAnalyticsWorkspace(
     filterSalesByMods(targetSales.value.filter(inSelectedDay), modsOf, modFilters.value),
   );
   const itemDetail = computed(() =>
-    buildItemDetail(targetSales.value, modsOf, readings.value, modFilters.value, inSelectedDay),
+    buildItemDetail(targetSales.value, modsOf, modFilters.value, inSelectedDay),
   );
   const focusMod = computed(() => {
     const detail = itemDetail.value;
     const chosen = chosenFocusMod.value;
-    // 只接受有數值的詞綴（圖表的詞綴選單也只列這些），例如從沒有數字的詞綴打開詳細檢視時改用影響最大的
+    // 只接受有數值的詞綴（圖表的詞綴選單也只列這些），例如從沒有數字的詞綴打開詳細檢視時改用表格第一欄
     if (chosen !== null && detail.mods.some((mod) => mod.key === chosen && mod.valued >= 2))
       return chosen;
-    return (
-      detail.impacts.find((impact) => impact.kind === 'value' && !impact.lowSample)?.key ??
-      detail.impacts.find((impact) => impact.kind === 'value')?.key ??
-      detail.columns[0] ??
-      null
-    );
+    // 預設挑數值有高有低的詞綴，數值都一樣時圖上只有一條直線；表格欄位優先
+    const valued = detail.mods.filter((mod) => mod.valued >= 2);
+    const varies = (mod: (typeof valued)[number]) =>
+      mod.min !== undefined && mod.max !== undefined && mod.min < mod.max;
+    const ordered = [
+      ...detail.columns.flatMap((key) => valued.filter((mod) => mod.key === key)),
+      ...valued,
+    ];
+    return (ordered.find(varies) ?? ordered[0])?.key ?? null;
   });
   const focusSeries = computed(() =>
     focusMod.value === null
       ? { points: [] }
-      : modPremiumSeries(matchedTargetSales.value, modsOf, readings.value, focusMod.value),
+      : modPriceSeries(matchedTargetSales.value, modsOf, focusMod.value),
   );
   /** 每筆售出在選定詞綴上的數值（價格走勢圖依此上色） */
   const focusValues = computed(() => {
@@ -263,15 +251,11 @@ export function createSalesAnalyticsWorkspace(
   const detailRows = computed(() =>
     [...matchedTargetSales.value]
       .sort((a, b) => b.record.soldAt - a.record.soldAt)
-      .map((sale) => {
-        const reading = readings.value.get(sale.record.itemId);
-        return {
-          ...sale,
-          name: displayName(sale.record.item),
-          mods: modsOf(sale.record),
-          ...(reading ? { baseline: reading.baseline, premium: reading.premium } : {}),
-        };
-      }),
+      .map((sale) => ({
+        ...sale,
+        name: displayName(sale.record.item),
+        mods: modsOf(sale.record),
+      })),
   );
 
   const matchesQuery = (sale: ValuedSale, needle: string) => {
@@ -332,28 +316,21 @@ export function createSalesAnalyticsWorkspace(
     const current = partition.value;
     if (!current) {
       records.value = [];
-      liveRates.value = undefined;
       isLoading.value = false;
       return;
     }
     isLoading.value = true;
     try {
-      const [loaded, text, rates] = await Promise.all([
+      const [loaded, text] = await Promise.all([
         host.listRecords(current),
         host.loadTextLocalizer(current).catch((error: unknown) => {
           console.warn('[MarketAnalytics] 無法載入物品譯文，改顯示原文:', error);
           return UNTRANSLATED_SALE_TEXT;
         }),
-        host.fetchLiveRates(current).catch((error: unknown) => {
-          // 沒有即時匯率仍可用售出時匯率顯示
-          console.warn('[MarketAnalytics] 無法取得目前匯率:', error);
-          return undefined;
-        }),
       ]);
       if (seq !== loadSeq || partition.value !== current) return;
       localizer.value = text;
       records.value = loaded;
-      liveRates.value = rates;
     } finally {
       if (seq === loadSeq) isLoading.value = false;
     }
@@ -460,11 +437,9 @@ export function createSalesAnalyticsWorkspace(
     accountOptions,
     canSync,
     records: shallowReadonly(records),
-    liveRates: shallowReadonly(liveRates),
     isLoading: shallowReadonly(isLoading),
     /** 物品快照的顯示翻譯（物品卡用） */
     localizer: shallowReadonly(localizer),
-    valuationMode,
     rangePreset,
     range,
     granularity,
@@ -472,7 +447,6 @@ export function createSalesAnalyticsWorkspace(
     rankingKind,
     hasMixedKinds,
     canConvert,
-    canChooseValuation,
     targetKey,
     target,
     targetKpis,
@@ -579,7 +553,7 @@ export function createSalesAnalyticsWorkspace(
       storedModFilters.value = new Map();
     },
 
-    /** 選要畫「數值 → 溢價」的詞綴 */
+    /** 選要畫「詞綴數值 → 售價」的詞綴 */
     focusOn(key: string) {
       chosenFocusMod.value = key;
     },

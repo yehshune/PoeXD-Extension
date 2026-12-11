@@ -109,25 +109,26 @@ const firstPriceDot = (container: HTMLElement) =>
   container.querySelector<SVGGElement>('[data-ma-detail-point]')!;
 
 describe('ItemDetailView', () => {
-  it('renders the price chart with a baseline, the mod chart, impacts and one table row per sale', async () => {
+  it('renders only actual sales: the price chart, the mod chart and one table row per sale', async () => {
     const { container } = await mountDetail();
     expect(container.querySelector('[data-ma-detail-name]')?.textContent).toBe("Watcher's Eye");
-    expect(container.querySelector('[data-ma-detail-baseline]')).not.toBeNull();
     // 售價走勢 8 點＋詞綴數值 8 點
     expect(all(container, '[data-ma-detail-point]')).toHaveLength(16);
-    expect(container.querySelector('[data-ma-detail-trend]')).not.toBeNull();
-    expect(all(container, '[data-ma-detail-impact]').length).toBeGreaterThan(0);
+    // 沒有推估的行情線、趨勢線、詞綴影響排行或比行情欄
+    expect(container.querySelector('[data-ma-detail-baseline]')).toBeNull();
+    expect(container.querySelector('[data-ma-detail-trend]')).toBeNull();
+    expect(container.querySelector('[data-ma-detail-impact]')).toBeNull();
+    expect(container.querySelector('[data-ma-detail-premium]')).toBeNull();
     expect(all(container, 'tbody [data-ma-detail-row]')).toHaveLength(8);
   });
 
-  it('shows the item revenue with the currencies received and keeps impacts and filters in a side rail', async () => {
+  it('shows the item revenue with the currencies received and keeps filters in a side rail', async () => {
     const { container } = await mountDetail();
     const revenue = container.querySelector<HTMLElement>('[data-ma-detail-revenue]')!;
     // 8 筆都以神聖石售出，合計 37 div；實收和換算一樣時不重複列出
     expect(revenue.textContent).toContain('37');
     expect(revenue.querySelector('[data-ma-detail-received]')).toBeNull();
     const rail = container.querySelector<HTMLElement>('[data-ma-detail-rail]')!;
-    expect(rail.querySelector('[data-ma-detail-impact]')).not.toBeNull();
     expect(rail.querySelector('[data-ma-detail-filter]')).not.toBeNull();
   });
 
@@ -172,7 +173,7 @@ describe('ItemDetailView', () => {
     expect(workspace.modFilters.value.size).toBe(0);
   });
 
-  it('toggles a presence filter from the mod label and sets focus from an impact row', async () => {
+  it('toggles a presence filter from the mod label', async () => {
     const { container, workspace } = await mountDetail();
     const haste = all(container, '[data-ma-detail-filter]').find((entry) =>
       entry.textContent?.includes('Haste'),
@@ -180,25 +181,22 @@ describe('ItemDetailView', () => {
     haste.querySelector<HTMLButtonElement>('[data-ma-detail-filter-require]')!.click();
     await nextTick();
     expect(all(container, 'tbody [data-ma-detail-row]')).toHaveLength(4);
-
-    const impact = container.querySelector<HTMLButtonElement>('[data-ma-detail-impact]')!;
-    impact.click();
-    await nextTick();
-    expect(impact.getAttribute('data-ma-detail-impact')).toContain(workspace.focusMod.value!);
+    expect(workspace.modFilters.value.size).toBe(1);
   });
 
-  it('sorts the table by premium and closes back to the overview', async () => {
+  it('sorts the table by actual price and closes back to the overview', async () => {
     const { container, workspace } = await mountDetail();
-    container.querySelector<HTMLButtonElement>('[data-ma-detail-sort="premium"]')!.click();
+    container.querySelector<HTMLButtonElement>('[data-ma-detail-sort="value"]')!.click();
     await nextTick();
-    const premiums = all(container, 'tbody [data-ma-detail-premium]').map((cell) =>
-      Number.parseFloat((cell.textContent ?? '').replace(/[^\d.+-]/g, '')),
+    const valueOf = new Map(
+      workspace.detailRows.value.map((row) => [row.record.itemId, row.value!]),
     );
-    expect(premiums).toHaveLength(8);
-    const descending = premiums.every(
-      (value, index) => index === 0 || premiums[index - 1] >= value,
+    const values = all(container, 'tbody [data-ma-detail-row]').map((row) =>
+      valueOf.get(row.getAttribute('data-ma-detail-row')!)!,
     );
-    const ascending = premiums.every((value, index) => index === 0 || premiums[index - 1] <= value);
+    expect(values).toHaveLength(8);
+    const descending = values.every((value, index) => index === 0 || values[index - 1] >= value);
+    const ascending = values.every((value, index) => index === 0 || values[index - 1] <= value);
     expect(descending || ascending).toBe(true);
 
     container.querySelector<HTMLButtonElement>('[data-ma-detail-close]')!.click();

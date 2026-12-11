@@ -47,7 +47,7 @@ describe('SalesKpiRow', () => {
         total: 4.5,
         median: 1.25,
         average: 1.5,
-        highest: { record: highestRecord, value: 1.5, rateSource: 'sale-time' },
+        highest: { record: highestRecord, value: 1.5 },
         excluded: 1,
         perCurrency: [
           { currency: 'divine', amount: 3, count: 2, value: 3 },
