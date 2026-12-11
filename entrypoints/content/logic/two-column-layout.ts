@@ -10,6 +10,7 @@ import { t } from '@/utils/i18n';
 import type { TradePageRole } from '@/utils/live-search-contract';
 import type { TwoColumnMaxWidth } from '@/utils/preferences-contract';
 import { createSvgIcon, setAttrIfChanged } from '@/utils/safe-dom';
+import { OFFICIAL_TRADE_NAV_CHILD_SELECTOR } from '@/utils/trade-navigation-selectors';
 import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
 import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
 import { createTwoColumnResultsHostTracker } from './two-column-results-host';
@@ -180,6 +181,9 @@ export function createTwoColumnLayoutController(
   let eventCleanups: (() => void)[] = [];
   let listenersAttached = false;
   let activeDragCleanup: (() => void) | null = null;
+
+  const queryResultsEl = () =>
+    doc.querySelector<HTMLElement>(`#trade .results:not([${PAGE_GUIDE_MOCK_ATTR}])`);
 
   const readContentWidth = (): number => {
     const content = doc.querySelector<HTMLElement>('.content');
@@ -452,9 +456,7 @@ export function createTwoColumnLayoutController(
     const active =
       root.getAttribute(TWO_COLUMN_ATTR) === 'active' &&
       root.getAttribute(CONSOLE_RESULT_ONLY_ATTR) !== 'true';
-    const results = active
-      ? doc.querySelector<HTMLElement>(`#trade .results:not([${PAGE_GUIDE_MOCK_ATTR}])`)
-      : null;
+    const results = active ? queryResultsEl() : null;
     const rect = results?.getBoundingClientRect();
     if (!rect || !(rect.width > 0)) {
       if (toast === anchoredToastEl) releaseBottomToast();
@@ -591,9 +593,7 @@ export function createTwoColumnLayoutController(
 
   const ensureResultsBridgeMounted = () => {
     const tradeEl = doc.querySelector<HTMLElement>('#trade');
-    const resultsEl = doc.querySelector<HTMLElement>(
-      `#trade .results:not([${PAGE_GUIDE_MOCK_ATTR}])`,
-    );
+    const resultsEl = queryResultsEl();
     if (!tradeEl || !resultsEl) {
       detachResultsBridge();
       return;
@@ -724,17 +724,16 @@ export function createTwoColumnLayoutController(
     appliedMaxWidthCss = maxWidthCss;
   };
 
-  /** 依 `.results` 實際捲軸寬度（Chrome 6px／Firefox thin／macOS 疊加 0px）同步 `#trade > .navigation` 右內距 */
+  /** 依 `.results` 實際捲軸寬度（Chrome 6px／Firefox thin／macOS 疊加 0px）同步官方導覽列右內距 */
   const syncNavigationScrollbarInset = (resultsEl?: HTMLElement | null) => {
-    const navEl = doc.querySelector<HTMLElement>('#trade > .navigation');
+    const navEl = doc.querySelector<HTMLElement>(OFFICIAL_TRADE_NAV_CHILD_SELECTOR);
     if (appliedNavEl && appliedNavEl !== navEl) {
       appliedNavEl.style.removeProperty('padding-right');
       appliedNavPaddingRight = null;
     }
     appliedNavEl = navEl;
     if (!navEl) return;
-    const targetResults =
-      resultsEl ?? doc.querySelector<HTMLElement>(`#trade .results:not([${PAGE_GUIDE_MOCK_ATTR}])`);
+    const targetResults = resultsEl ?? queryResultsEl();
     const rawInset =
       targetResults && targetResults.offsetWidth > 0
         ? Math.max(0, Math.round(targetResults.offsetWidth - targetResults.clientWidth))
@@ -749,18 +748,19 @@ export function createTwoColumnLayoutController(
   };
 
   const clearDirectGridGeometry = () => {
-    appliedTradeEl?.style.removeProperty('grid-template-columns');
-    doc.querySelector<HTMLElement>('#trade')?.style.removeProperty('grid-template-columns');
+    const targets: Array<[HTMLElement | null, string, string]> = [
+      [appliedTradeEl, '#trade', 'grid-template-columns'],
+      [appliedWrapperEl, '.wrapper', 'max-width'],
+      [appliedNavEl, OFFICIAL_TRADE_NAV_CHILD_SELECTOR, 'padding-right'],
+    ];
+    for (const [appliedEl, selector, prop] of targets) {
+      appliedEl?.style.removeProperty(prop);
+      doc.querySelector<HTMLElement>(selector)?.style.removeProperty(prop);
+    }
     appliedTradeEl = null;
     appliedLeftWidth = null;
-
-    appliedWrapperEl?.style.removeProperty('max-width');
-    doc.querySelector<HTMLElement>('.wrapper')?.style.removeProperty('max-width');
     appliedWrapperEl = null;
     appliedMaxWidthCss = null;
-
-    appliedNavEl?.style.removeProperty('padding-right');
-    doc.querySelector<HTMLElement>('#trade > .navigation')?.style.removeProperty('padding-right');
     appliedNavEl = null;
     appliedNavPaddingRight = null;
   };

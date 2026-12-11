@@ -560,4 +560,30 @@ describe('LiveSearch Console Host Guard & Network Safety Net', () => {
     expect(searchResAfterDispose.status).toBe(200);
     expect(originalFetchSpy).toHaveBeenCalledTimes(2);
   });
+
+  it('4. poe-next .trade__navigation: hides, blocks navigation clicks, emits CSS rule, and restores on dispose', () => {
+    document.body.innerHTML = buildOfficialTradeDomFixture();
+    const navEl = document.getElementById('official-navigation')!;
+    navEl.className = 'trade__navigation';
+    for (const ul of navEl.querySelectorAll('ul')) ul.classList.remove('nav', 'nav-tabs');
+
+    const guard = createLiveSearchConsoleHostGuard({ doc: document, dispatchGuardState: () => {} });
+    guard.start();
+
+    expect(navEl.getAttribute('data-poexd-console-hidden')).toBe('true');
+    expect(navEl.style.getPropertyValue('display')).toBe('none');
+    expect(document.getElementById('poexd-console-result-only-style')?.textContent).toContain(
+      '#trade > .trade__navigation',
+    );
+
+    const exchangeClicked = vi.fn();
+    const exchangeLink = document.getElementById('nav-exchange-link')!;
+    exchangeLink.addEventListener('click', exchangeClicked);
+    exchangeLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(exchangeClicked).not.toHaveBeenCalled();
+
+    guard.dispose();
+    expect(navEl.getAttribute('data-poexd-console-hidden')).toBeNull();
+    expect(navEl.style.getPropertyValue('display')).toBe('');
+  });
 });

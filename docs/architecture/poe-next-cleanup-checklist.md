@@ -18,13 +18,14 @@
 
 ## 二、DOM 結構舊版相容（`#vue3-portal`、`#app`、舊 Toast 容器）
 
-| 項目                         | 檔案                                                          | 清理內容                                                                                                                        |
-| ---------------------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| 雙欄版面 `#vue3-portal` CSS  | `entrypoints/content/logic/two-column-layout-styles.ts`       | 移除 `:not(#vue3-portal)` 與 `#trade > #vue3-portal` 規則（保留動態標記包裝層 `data-poexd-results-host` 防禦未來改版）          |
-| 雙欄版面 `#vue3-portal` 測試 | `tests/two-column-layout.test.ts`                             | 將模擬 DOM 改以直接 `#trade > .results` 為主，移除 `#vue3-portal` 專用案例                                                      |
-| 線上搜尋主控台防呆           | `entrypoints/content/logic/live-search-console-host-guard.ts` | 從 `PRESERVED_CONSOLE_RESULT_SELECTORS` 移除 `#vue3-portal`、從 `REQUIRED_CONSOLE_ANCESTOR_SELECTORS` 移除 `#app`               |
-| 官方 Toast 監聽              | `utils/trade-toast-translation.ts`                            | 移除 `#vue3-portal` 與舊版 `#trade.firstElementChild` 匿名包裝監聽（僅保留 `document.body`、`#trade` 與 `body` 下匿名 `<div>`） |
-| 過場頁分類器                 | `utils/trade-interstitial-classifier.ts`                      | 檢視是否還需 `#app` / `.layout` 判斷                                                                                            |
+| 項目                                   | 檔案                                                                   | 清理內容                                                                                                                        |
+| -------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 雙欄版面 `#vue3-portal` CSS            | `entrypoints/content/logic/two-column-layout-styles.ts`                | 移除 `:not(#vue3-portal)` 與 `#trade > #vue3-portal` 規則（保留動態標記包裝層 `data-poexd-results-host` 防禦未來改版）          |
+| 雙欄版面 `#vue3-portal` 測試           | `tests/two-column-layout.test.ts`                                      | 將模擬 DOM 改以直接 `#trade > .results` 為主，移除 `#vue3-portal` 專用案例                                                      |
+| 線上搜尋主控台防呆                     | `entrypoints/content/logic/live-search-console-host-guard.ts`          | 從 `PRESERVED_CONSOLE_RESULT_SELECTORS` 移除 `#vue3-portal`、從 `REQUIRED_CONSOLE_ANCESTOR_SELECTORS` 移除 `#app`               |
+| 官方 Toast 監聽                        | `utils/trade-toast-translation.ts`                                     | 移除 `#vue3-portal` 與舊版 `#trade.firstElementChild` 匿名包裝監聽（僅保留 `document.body`、`#trade` 與 `body` 下匿名 `<div>`） |
+| 官方導覽列 `.navigation` / `.nav-tabs` | `utils/trade-navigation-selectors.ts`、`e2e/official-page-contract.ts` | 移除 `.navigation` 與 `.nav-tabs` 舊版回退，只保留 `poe-next` 的 `.trade__navigation` 與 `ul.main` / `ul.account`               |
+| 過場頁分類器                           | `utils/trade-interstitial-classifier.ts`                               | 檢視是否還需 `#app` / `.layout` 判斷                                                                                            |
 
 ---
 

@@ -7,12 +7,13 @@
  *   （`poe-next` 上為 0 個），以攔截延遲掛載的 `.results`，完全不碰結果列內部節點。
  */
 import { setAttrIfChanged } from '@/utils/safe-dom';
+import { OFFICIAL_TRADE_NAV_CLASS_SELECTORS } from '@/utils/trade-navigation-selectors';
 import {
   TWO_COLUMN_RESULTS_HOST_ATTR,
   TWO_COLUMN_TOP_BTN_CLASS,
 } from '@/utils/two-column-dom-contract';
 
-const NON_WRAPPER_TRADE_CHILD_SELECTOR = `.navigation, .top, .results, .clear, audio, .loader, .top-btn, .${TWO_COLUMN_TOP_BTN_CLASS}`;
+const NON_WRAPPER_TRADE_CHILD_SELECTOR = `${OFFICIAL_TRADE_NAV_CLASS_SELECTORS.join(', ')}, .top, .results, .clear, audio, .loader, .top-btn, .${TWO_COLUMN_TOP_BTN_CLASS}`;
 
 export interface TwoColumnResultsHostTracker {
   syncHostWrappers(tradeEl: Element | null, resultsEl: Element | null): void;

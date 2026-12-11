@@ -18,6 +18,12 @@ import {
 import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
 import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
 import { buildAutoHideHeaderCss } from './two-column-header-styles';
+import {
+  OFFICIAL_TRADE_NAV_CHILD_SELECTORS,
+  OFFICIAL_TRADE_NAV_NOT_SELECTOR,
+  OFFICIAL_TRADE_NAV_TABLIST_SELECTORS,
+  joinScopedSelectors,
+} from '@/utils/trade-navigation-selectors';
 
 import {
   TWO_COLUMN_ATTR,
@@ -39,29 +45,6 @@ const SINGLE_SEARCH_BAR_SCOPE = `${ACTIVE_SCOPE}[${TWO_COLUMN_SEARCH_BAR_ATTR}="
 const SINGLE_CONTROLS_SCOPE = `${ACTIVE_SCOPE}[${TWO_COLUMN_CONTROLS_ATTR}="single"]`;
 const WIDE_FILTERS_SCOPE = `${ACTIVE_SCOPE}[${TWO_COLUMN_FILTERS_ATTR}="wide"]`;
 const NARROW_FILTERS_SCOPE = `${ACTIVE_SCOPE}[${TWO_COLUMN_FILTERS_ATTR}="narrow"]`;
-
-function buildSingleColumnResultsetCss(selector: string): string {
-  return `
-    ${selector} {
-      display: flex !important;
-      flex-direction: column !important;
-      flex-wrap: nowrap !important;
-      align-items: center !important;
-      width: 100% !important;
-      max-width: none !important;
-      margin: 0 0 12px !important;
-    }
-
-    ${selector} > .row {
-      flex: 0 0 auto !important;
-      width: 100% !important;
-      max-width: 920px !important;
-      box-sizing: border-box !important;
-      margin-left: auto !important;
-      margin-right: auto !important;
-    }
-  `;
-}
 
 export function buildTwoColumnLayoutCss(): string {
   return `
@@ -108,7 +91,7 @@ export function buildTwoColumnLayoutCss(): string {
       position: relative !important;
     }
 
-    /* 未啟用收合頂部時保留官方原生 .logo 高度，避免雙欄 #trade > .navigation 與左上角絕對定位的 #statusBar／.linkBack 重疊 */
+    /* 未啟用收合頂部時保留官方原生 .logo 高度，避免雙欄導覽列與左上角絕對定位的 #statusBar／.linkBack 重疊 */
     ${ACTIVE_SCOPE} .wrapper > .logo {
       flex: 0 0 auto !important;
     }
@@ -116,7 +99,7 @@ export function buildTwoColumnLayoutCss(): string {
     ${buildAutoHideHeaderCss()}
 
     /* 僅雙欄模式隱藏官方導覽列底部的貫穿橫線，單純收合頂部時保留原生底線 */
-    ${ACTIVE_SCOPE} #trade > .navigation > .nav-tabs {
+    ${joinScopedSelectors(ACTIVE_SCOPE, OFFICIAL_TRADE_NAV_TABLIST_SELECTORS, ',\n    ')} {
       border-bottom: none !important;
     }
 
@@ -139,7 +122,7 @@ export function buildTwoColumnLayoutCss(): string {
       position: relative !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .navigation {
+    ${joinScopedSelectors(ACTIVE_SCOPE, OFFICIAL_TRADE_NAV_CHILD_SELECTORS, ',\n    ')} {
       grid-column: 1 / -1 !important;
       grid-row: 1 !important;
       display: flow-root !important;
@@ -161,7 +144,7 @@ export function buildTwoColumnLayoutCss(): string {
     }
 
     /* 預留給官方橫幅或頂部訊息列（TODO(poe-next-cleanup): 全服升上 poe-next 後移除 :not(#vue3-portal) 與 #trade > #vue3-portal） */
-    ${ACTIVE_SCOPE} #trade > :not(.navigation):not(.top):not(.results):not([${TWO_COLUMN_RESULTS_HOST_ATTR}="true"]):not(#vue3-portal):not(.clear):not(audio):not(.loader):not(.top-btn):not(.${TWO_COLUMN_TOP_BTN_CLASS}) {
+    ${ACTIVE_SCOPE} #trade > ${OFFICIAL_TRADE_NAV_NOT_SELECTOR}:not(.top):not(.results):not([${TWO_COLUMN_RESULTS_HOST_ATTR}="true"]):not(#vue3-portal):not(.clear):not(audio):not(.loader):not(.top-btn):not(.${TWO_COLUMN_TOP_BTN_CLASS}) {
       grid-column: 2 !important;
     }
 
@@ -638,7 +621,24 @@ export function buildTwoColumnLayoutCss(): string {
     }
 
     /* 單欄 compact：強制維持 1 列 1 張卡片（防止寬螢幕超過 1840px 時 flex-wrap 誤折成 2 欄） */
-    ${buildSingleColumnResultsetCss(`${ACTIVE_SCOPE} #trade .results.compact:not(.two) .resultset`)}
+    ${ACTIVE_SCOPE} #trade .results.compact:not(.two) .resultset {
+      display: flex !important;
+      flex-direction: column !important;
+      flex-wrap: nowrap !important;
+      align-items: center !important;
+      width: 100% !important;
+      max-width: none !important;
+      margin: 0 0 12px !important;
+    }
+
+    ${ACTIVE_SCOPE} #trade .results.compact:not(.two) .resultset > .row {
+      flex: 0 0 auto !important;
+      width: 100% !important;
+      max-width: 920px !important;
+      box-sizing: border-box !important;
+      margin-left: auto !important;
+      margin-right: auto !important;
+    }
 
     /* 雙欄 compact-two：一律尊重使用者選擇的 2 欄版面（不因右欄較窄而擅自切回單欄），
        改用 CSS Grid 鎖定左右等寬等高（上限 1520px、單卡最高 760px）；

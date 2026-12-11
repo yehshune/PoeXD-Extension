@@ -507,7 +507,7 @@ Browser native WebSocket
   - 根節點掛載 `data-poexd-console-result-only="true"` 並注入 `<style id="poexd-console-result-only-style">`，同時由 `MutationObserver` 對匹配元素標記 `data-poexd-console-hidden="true"`、`aria-hidden="true"` 及行內 `!important` 隱藏樣式（`display: none !important; visibility: hidden !important; pointer-events: none !important;`，防止官方 `RootTrade.mounted` 的 `$("#trade .top").fadeIn()` 重新顯示面板）：
     - 官方頂部帳號/狀態列：`#statusBar`
     - 官方返回主頁、Logo 與語系切換列：`.wrapper > .linkBack`、`.wrapper > .logo`、`.wrapper > .language-select`
-    - 官方交易導覽分頁列：`#trade > .navigation`（搜尋列表、批量交易、關於、設定、歷史）
+    - 官方交易導覽分頁列：`#trade > .navigation`／`#trade > .trade__navigation`（搜尋列表、批量交易、關於、設定、歷史）
     - 官方頂部搜尋與附屬面板容器：`#trade > .top`、`.search-panel`（含 `.search-bar`、`.search-advanced` 與頂/底 `.controls`）
     - 官方頁尾：`.content > .bottom`
 - **強制保留之結果渲染祖先鏈、官方浮層與 PoeXD UI (`PRESERVED_CONSOLE_RESULT_SELECTORS` / `REQUIRED_CONSOLE_ANCESTOR_SELECTORS`)**：

@@ -287,12 +287,27 @@ describe('createTwoColumnLayoutController', () => {
     expect(css).not.toContain(
       `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([data-poexd-console-result-only="true"]) #trade > .navigation {`,
     );
-    // 僅雙欄模式隱藏官方導覽列底部的貫穿橫線，單純收合頂部時保留原生底線
+    expect(css).not.toContain(
+      `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([data-poexd-console-result-only="true"]) #trade > .trade__navigation {`,
+    );
+    // 僅雙欄模式隱藏官方導覽列底部的貫穿橫線，單純收合頂部時保留原生底線（相容舊版 .navigation/.nav-tabs 與新版 .trade__navigation/ul.{main,account}）
     expect(css).toContain(
-      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .navigation > .nav-tabs {\n      border-bottom: none !important;`,
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .navigation > .nav-tabs,\n    html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .trade__navigation > ul.main,\n    html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .trade__navigation > ul.account {\n      border-bottom: none !important;`,
+    );
+    expect(css).toContain(
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .navigation,\n    html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .trade__navigation {\n      grid-column: 1 / -1 !important;\n      grid-row: 1 !important;`,
+    );
+    expect(css).toContain(
+      '#trade > :not(.navigation):not(.trade__navigation):not(.top):not(.results)',
     );
     expect(css).not.toContain(
       `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([data-poexd-console-result-only="true"]) #trade > .navigation > .nav-tabs`,
+    );
+    expect(css).not.toContain(
+      `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([data-poexd-console-result-only="true"]) #trade > .trade__navigation > ul.main`,
+    );
+    expect(css).not.toContain(
+      `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([data-poexd-console-result-only="true"]) #trade > .trade__navigation > ul.account`,
     );
     // 雙欄導覽列下方不額外加 margin-bottom，讓「搜尋道具」與下方搜尋框間距貼近官方原生
     expect(css).toContain('margin-bottom: 0 !important;');
@@ -751,5 +766,21 @@ describe('createTwoColumnLayoutController', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('syncs scrollbar padding-right and clears it on cleanup for poe-next .trade__navigation', () => {
+    mountMockTradeDom(2560);
+    document.querySelector('#trade > .navigation')!.className = 'trade__navigation';
+    const navEl = document.querySelector<HTMLElement>('#trade > .trade__navigation')!;
+    const resultsEl = document.querySelector<HTMLElement>('#trade .results')!;
+    Object.defineProperty(resultsEl, 'offsetWidth', { configurable: true, value: 948 });
+    Object.defineProperty(resultsEl, 'clientWidth', { configurable: true, value: 942 });
+
+    const controller = createTwoColumnLayoutController();
+    controller.applyConfig({ enabled: true });
+    expect(navEl.style.getPropertyValue('padding-right')).toBe('6px');
+
+    controller.cleanup();
+    expect(navEl.style.getPropertyValue('padding-right')).toBe('');
   });
 });

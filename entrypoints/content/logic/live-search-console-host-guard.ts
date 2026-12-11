@@ -1,5 +1,9 @@
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
+import {
+  OFFICIAL_TRADE_NAV_CHILD_SELECTORS,
+  joinScopedSelectors,
+} from '@/utils/trade-navigation-selectors';
 
 export const OFFICIAL_SEARCH_CONTROL_SELECTORS = [
   '.search-panel .controls button.search-btn',
@@ -26,7 +30,7 @@ export const OFFICIAL_NON_RESULT_CHROME_SELECTORS = [
   '.logo',
   '.wrapper > .language-select',
   '.language-select',
-  '#trade > .navigation',
+  ...OFFICIAL_TRADE_NAV_CHILD_SELECTORS,
   '#trade > .top',
   '#trade .search-panel',
   '.search-panel',
@@ -73,7 +77,7 @@ html[${CONSOLE_RESULT_ONLY_ATTR}="true"] #statusBar,
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] .wrapper > .linkBack,
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] .wrapper > .logo,
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] .wrapper > .language-select,
-html[${CONSOLE_RESULT_ONLY_ATTR}="true"] #trade > .navigation,
+${joinScopedSelectors(`html[${CONSOLE_RESULT_ONLY_ATTR}="true"]`, OFFICIAL_TRADE_NAV_CHILD_SELECTORS, ',\n')},
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] #trade > .top,
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] #trade .search-panel,
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] .content > .bottom,

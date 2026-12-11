@@ -6,6 +6,7 @@
 import { describeSyncOutcome, formatTime } from '@/components/market-analytics/format';
 import { t } from '@/utils/i18n';
 import type { SalePartition } from '@/utils/market-analytics/sale-record';
+import { OFFICIAL_TRADE_NAV_CHILD_SELECTOR } from '@/utils/trade-navigation-selectors';
 import type {
   SaleLedgerStatus,
   SaleSyncOutcome,
@@ -110,7 +111,7 @@ export function createSaleHistoryStrip(deps: SaleHistoryStripDeps) {
     strip.append(summary, meta, note, actions);
     shadow.appendChild(strip);
     // 放在官方頂部選單下方：放在最上面會壓到官方置中的 logo
-    const navigation = doc.querySelector('#trade > .navigation');
+    const navigation = doc.querySelector(OFFICIAL_TRADE_NAV_CHILD_SELECTOR);
     if (navigation) navigation.after(host);
     else (doc.querySelector('#trade') ?? doc.body).prepend(host);
     parts = { summary, meta, note, sync };

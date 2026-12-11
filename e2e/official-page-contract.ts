@@ -93,8 +93,9 @@ export const SEARCH_PAGE_DOM: readonly DomCheck[] = [
   },
   {
     id: 'trade-navigation',
-    selector: '#trade > .navigation',
-    usedBy: 'two-column-layout, live-search-console-host-guard',
+    // TODO(poe-next-cleanup): 全服升上 poe-next 後移除 `#trade > .navigation` 舊版回退
+    selector: '#trade > .navigation, #trade > .trade__navigation',
+    usedBy: 'two-column-layout, live-search-console-host-guard, sale-history-strip',
     offline: false,
   },
   {
