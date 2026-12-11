@@ -166,8 +166,20 @@ export function createSalesAnalyticsWorkspace(
     const kind = hasMixedKinds.value ? rankingKind.value : 'all';
     return kind === 'all' ? allRanking.value : allRanking.value.filter((row) => row.kind === kind);
   });
-  /** 有任何一筆換算得出 divine 等值（騰訊服或抓不到匯率時整頁只能看原始通貨） */
-  const canConvert = computed(() => valued.value.some((sale) => sale.value !== undefined));
+  /**
+   * 目前範圍內有任何一筆換算得出 divine 等值；圖表、表格、排行與 KPI 都看這個，彼此才不會一邊有換算值一邊沒有。
+   * 騰訊服或抓不到匯率時整頁只能看原始通貨。
+   */
+  const canConvert = computed(() => kpis.value.total !== undefined);
+  /**
+   * 兩種匯率任一種換算得出就顯示切換：只看目前模式的話，切到「目前匯率」後換到沒有即時匯率的分區，
+   * 切換鈕會跟著消失、回不到成交時匯率。
+   */
+  const canChooseValuation = computed(() => {
+    const has = (mode: ValuationMode) =>
+      valueSales(records.value, mode, liveRates.value).some((sale) => sale.value !== undefined);
+    return has('sale-time') || has('live');
+  });
   const currencies = computed(() =>
     [
       ...new Set(records.value.flatMap((record) => (record.price ? [record.price.currency] : []))),
@@ -460,6 +472,7 @@ export function createSalesAnalyticsWorkspace(
     rankingKind,
     hasMixedKinds,
     canConvert,
+    canChooseValuation,
     targetKey,
     target,
     targetKpis,

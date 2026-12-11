@@ -193,7 +193,7 @@ const DATE_INPUT =
       />
     </div>
     <div
-      v-if="workspace.canConvert.value"
+      v-if="workspace.canChooseValuation.value"
       class="ml-auto flex items-center gap-[var(--pxd-space-xs)]"
       data-ma-valuation
     >

@@ -111,6 +111,18 @@ describe('Sales table item card', () => {
     expect(popover()).toBeNull();
   });
 
+  it('previews the item card when a row gets keyboard focus', async () => {
+    vi.useFakeTimers();
+    await mountTable();
+    saleRow('a').dispatchEvent(new FocusEvent('focus'));
+    await vi.advanceTimersByTimeAsync(300);
+    await nextTick();
+    expect(popover()?.textContent).toContain('Gold Ring');
+    saleRow('a').dispatchEvent(new FocusEvent('blur'));
+    await nextTick();
+    expect(popover()).toBeNull();
+  });
+
   it('does not preview when the pointer only crosses the row', async () => {
     vi.useFakeTimers();
     await mountTable();

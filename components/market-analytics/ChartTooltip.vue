@@ -4,7 +4,7 @@ import { computed } from 'vue';
 /**
  * 圖表共用的提示框：定位在資料點旁邊（以圖表寬高的比例表示），
  * 靠近左右邊緣時改成靠左或靠右對齊、靠近頂端時改放在點的下方，避免被裁掉。
- * 不攔截滑鼠，移動到其他點時直接換內容。
+ * 不攔截滑鼠，移動到其他點時直接換內容。過長的行（長物品名、詞綴）換行顯示，不截斷。
  */
 const { x, y, lines } = defineProps<{
   /** 0–1：點在圖表寬度上的位置 */
@@ -37,7 +37,7 @@ const style = computed(() => {
     <div
       v-for="(line, index) in lines"
       :key="index"
-      class="truncate"
+      class="break-words"
       :class="index === 0 ? 'font-medium' : 'text-muted-foreground'"
     >
       {{ line }}

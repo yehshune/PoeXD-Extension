@@ -111,6 +111,27 @@ describe('SalesAnalyticsWorkspace KPIs', () => {
       undefined,
     );
     expect(workspace.canConvert.value).toBe(false);
+    expect(workspace.canChooseValuation.value).toBe(false);
+  });
+
+  it('judges conversion by the selected range, so charts and KPIs agree', async () => {
+    const { workspace } = await setup(
+      [sale({ daysAgo: 1 }), sale({ daysAgo: 20, valuation: null })],
+      undefined,
+    );
+    expect(workspace.canConvert.value).toBe(true);
+    // 範圍內只剩沒有成交時匯率的舊售出：KPI 沒有換算值，圖表與表格也不該顯示
+    workspace.setCustomRange({ from: NOW - 25 * DAY, to: NOW - 10 * DAY });
+    expect(workspace.kpis.value.total).toBeUndefined();
+    expect(workspace.canConvert.value).toBe(false);
+    expect(workspace.canChooseValuation.value).toBe(true);
+  });
+
+  it('keeps the valuation toggle when current rates are missing, so the user can switch back', async () => {
+    const { workspace } = await setup([sale({ daysAgo: 1 })], undefined);
+    workspace.valuationMode.value = 'live';
+    expect(workspace.canConvert.value).toBe(false);
+    expect(workspace.canChooseValuation.value).toBe(true);
   });
 });
 

@@ -90,60 +90,63 @@ const barOpacity = (key: string) => {
 </script>
 
 <template>
-  <div class="relative">
-    <svg
-      data-ma-trend
-      :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
-      preserveAspectRatio="none"
-      class="block h-[140px] w-full"
-      role="img"
-      :aria-label="t('marketAnalytics.trend.title')"
-      @mouseleave="hoveredKey = null"
-    >
-      <line
-        :x1="0"
-        :x2="WIDTH"
-        :y1="PAD_TOP + plotHeight"
-        :y2="PAD_TOP + plotHeight"
-        stroke="var(--border)"
-        stroke-width="1"
-        vector-effect="non-scaling-stroke"
+  <div>
+    <!-- 提示框的比例座標以這層為準，所以只包住 SVG，不含下方日期列 -->
+    <div class="relative">
+      <svg
+        data-ma-trend
+        :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
+        preserveAspectRatio="none"
+        class="block h-[140px] w-full"
+        role="img"
+        :aria-label="t('marketAnalytics.trend.title')"
+        @mouseleave="hoveredKey = null"
+      >
+        <line
+          :x1="0"
+          :x2="WIDTH"
+          :y1="PAD_TOP + plotHeight"
+          :y2="PAD_TOP + plotHeight"
+          stroke="var(--border)"
+          stroke-width="1"
+          vector-effect="non-scaling-stroke"
+        />
+        <g v-for="bar in layout.bars" :key="bar.bucket.key">
+          <rect
+            :x="bar.cx - layout.slot / 2"
+            :y="PAD_TOP"
+            :width="layout.slot"
+            :height="plotHeight"
+            :fill="
+              selected === bar.bucket.key
+                ? 'var(--accent)'
+                : hoveredKey === bar.bucket.key
+                  ? 'var(--muted)'
+                  : 'transparent'
+            "
+            :class="bar.bucket.count > 0 ? 'cursor-pointer' : ''"
+            :data-ma-trend-bucket="bar.bucket.key"
+            @mouseenter="hoveredKey = bar.bucket.key"
+            @click="bar.bucket.count > 0 && emit('select', bar.bucket.key)"
+          />
+          <rect
+            :x="bar.x"
+            :y="bar.y"
+            :width="layout.barWidth"
+            :height="bar.height"
+            :fill="barFill(bar.bucket.key)"
+            :opacity="barOpacity(bar.bucket.key)"
+            class="pointer-events-none"
+          />
+        </g>
+      </svg>
+      <ChartTooltip
+        v-if="hovered"
+        :x="hovered.cx / WIDTH"
+        :y="Math.min(hovered.y, PAD_TOP + plotHeight - 24) / HEIGHT"
+        :lines="tooltipLines"
       />
-      <g v-for="bar in layout.bars" :key="bar.bucket.key">
-        <rect
-          :x="bar.cx - layout.slot / 2"
-          :y="PAD_TOP"
-          :width="layout.slot"
-          :height="plotHeight"
-          :fill="
-            selected === bar.bucket.key
-              ? 'var(--accent)'
-              : hoveredKey === bar.bucket.key
-                ? 'var(--muted)'
-                : 'transparent'
-          "
-          :class="bar.bucket.count > 0 ? 'cursor-pointer' : ''"
-          :data-ma-trend-bucket="bar.bucket.key"
-          @mouseenter="hoveredKey = bar.bucket.key"
-          @click="bar.bucket.count > 0 && emit('select', bar.bucket.key)"
-        />
-        <rect
-          :x="bar.x"
-          :y="bar.y"
-          :width="layout.barWidth"
-          :height="bar.height"
-          :fill="barFill(bar.bucket.key)"
-          :opacity="barOpacity(bar.bucket.key)"
-          class="pointer-events-none"
-        />
-      </g>
-    </svg>
-    <ChartTooltip
-      v-if="hovered"
-      :x="hovered.cx / WIDTH"
-      :y="Math.min(hovered.y, PAD_TOP + plotHeight - 24) / HEIGHT"
-      :lines="tooltipLines"
-    />
+    </div>
     <!-- 日期標籤放在 SVG 外，避免 preserveAspectRatio="none" 把文字拉寬 -->
     <div
       class="relative h-[18px] text-[length:var(--pxd-font-micro)] text-muted-foreground tabular-nums"

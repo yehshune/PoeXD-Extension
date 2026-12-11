@@ -207,6 +207,8 @@ const TD = 'px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] align-top';
             :class="highlighted === row.record.itemId ? 'bg-accent/40' : ''"
             @click="card.togglePin(row.record.itemId, $event)"
             @keydown.enter.self.prevent="card.togglePin(row.record.itemId, $event)"
+            @focus.self="card.previewEnter(row.record.itemId, $event)"
+            @blur.self="card.previewLeave"
           >
             <td :class="[TD, 'whitespace-nowrap tabular-nums text-muted-foreground']">
               {{ formatDateTime(row.record.soldAt) }}
