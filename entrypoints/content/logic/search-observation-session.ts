@@ -277,9 +277,11 @@ class SearchObservationSession {
       recordsUse = this.activeSearchIdentity !== identity;
     }
 
-    const outcome = recordsUse
-      ? await this.capture.captureSearchUse(observation)
-      : await this.capture.captureEnrichment(observation);
+    // 搜尋歷史模組關閉時只更新 Search Record（書籤要用），不新增歷史項目。
+    const outcome =
+      recordsUse && this.historyModuleEnabled()
+        ? await this.capture.captureSearchUse(observation)
+        : await this.capture.captureEnrichment(observation);
     if (
       outcome.ok &&
       !this.disposed &&
@@ -315,6 +317,15 @@ class SearchObservationSession {
       () => undefined,
     );
     return result;
+  }
+
+  private historyModuleEnabled() {
+    try {
+      return this.dependencies.preferences.read().sidebarModuleHistory !== false;
+    } catch (error) {
+      this.reportOptionalFailure('讀取搜尋歷史模組 Preference', error);
+      return true;
+    }
   }
 
   private applyAutoTitlePreference(enabled: boolean) {

@@ -5,7 +5,7 @@
 import { extensionMessaging } from '../extension-protocol';
 import type { EconomyRateService } from '../economy';
 import { loadCurrencyExchangeIdMap } from '../tw-currency-exchange';
-import { detectTradeContextFromUrl } from '../trade-context';
+import { detectTradeContextFromUrl, type PoeVersion } from '../trade-context';
 import type { TradeLeague } from '../trade-leagues';
 import { resolveTradeRealmId, TRADE_PAGE_MATCH_PATTERNS } from '../trade-realms';
 import { INTERNATIONAL_HISTORY_ORIGINS, MARKET_ANALYTICS_PAGE_PATH } from './background-constants';
@@ -33,6 +33,7 @@ import {
   type TradeTabRelay,
 } from './sale-ledger-coordinator';
 import { createDailySnapshotFetcher, type SaleRateSource } from './sale-valuation';
+import { isMarketAnalyticsModuleEnabled } from './module-switch';
 
 export const MARKET_ANALYTICS_POLL_ALARM = 'poexd-market-analytics-poll';
 /** 鬧鐘每 5 分鐘醒一次；實際是否輪詢由協調器依使用者設定的間隔決定 */
@@ -146,17 +147,29 @@ export function createChromeSaleLeagueCacheStore(
 
 export function createChromeTradeTabRelay(
   messenger: Messenger = extensionMessaging,
+  isModuleEnabled: (version: PoeVersion) => Promise<boolean> = isMarketAnalyticsModuleEnabled,
 ): TradeTabRelay {
   return {
     async listTabs() {
       const tabs: Array<{ id?: number; url?: string; discarded?: boolean }> =
         await chrome.tabs.query({ url: [...TRADE_PAGE_MATCH_PATTERNS] });
+      const enabledVersions = new Map<PoeVersion, Promise<boolean>>();
+      const isEnabled = (version: PoeVersion) => {
+        let pending = enabledVersions.get(version);
+        if (!pending) {
+          pending = isModuleEnabled(version);
+          enabledVersions.set(version, pending);
+        }
+        return pending;
+      };
       const described = await Promise.all(
         tabs.map(async (tab): Promise<RelayTab | undefined> => {
           if (tab.id === undefined || tab.discarded || !tab.url) return undefined;
           const realm = resolveTradeRealmId(new URL(tab.url).hostname);
           const context = detectTradeContextFromUrl(tab.url);
           if (!realm || !context.isTradePage) return undefined;
+          // 模組關閉的版本不輪詢、不手動同步（這個版本的分頁也不會擷取售出紀錄）
+          if (!(await isEnabled(context.version))) return undefined;
           const info = await withTimeout(
             messenger.sendMessage('marketAnalytics:describeTab', undefined, tab.id),
             TAB_MESSAGE_TIMEOUT_MS,

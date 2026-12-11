@@ -70,6 +70,26 @@ describe('Popup App Component (Quick Trade Links, Theme Token & Locale Reactivit
     expect(document.documentElement.getAttribute('data-poexd-theme')).toBe('ledger');
   });
 
+  it('shows the Market Analytics entry while either game version has the module on', async () => {
+    storage = createInMemoryPreferencesStorage({ sidebarModuleMarketAnalytics_poe1: false });
+    app = createApp(PopupApp);
+    app.mount(container);
+    await vi.waitFor(() =>
+      expect(container.querySelector('[data-open-market-analytics]')).not.toBeNull(),
+    );
+    app.unmount();
+
+    storage = createInMemoryPreferencesStorage({
+      sidebarModuleMarketAnalytics_poe1: false,
+      sidebarModuleMarketAnalytics_poe2: false,
+    });
+    app = createApp(PopupApp);
+    app.mount(container);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(container.textContent).toContain('PoeXD');
+    expect(container.querySelector('[data-open-market-analytics]')).toBeNull();
+  });
+
   it('renders brand emblem and quick trade website links with NO module toggle popover menu', async () => {
     const createTabMock = vi.fn();
     (globalThis as any).chrome = {

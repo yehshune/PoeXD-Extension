@@ -423,10 +423,10 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.section.modules': '侧边栏模块',
   'settings.modules.enabledCount': '已开启 {count} / {total}',
   'settings.modules.item.live-search.label': '在线搜索控制台入口',
-  'settings.modules.item.market-analytics.label': '市集统计入口',
+  'settings.modules.item.market-analytics.label': '市集统计',
   'settings.modules.item.bookmark.description': '把常用搜索存成书签，按文件夹与赛季整理。',
   'settings.modules.item.history.description':
-    '列出最近的搜索，可再次打开或存成书签。关闭时仍会在后台记录。',
+    '列出最近的搜索，可再次打开或存成书签。关闭后也会停止写入搜索历史，已有的历史会保留。',
   'settings.modules.item.stat-group-template.description':
     '保存常用的词缀组；关闭后也会隐藏“新增词缀组”旁的菜单。',
   'settings.modules.item.pob-build.description': '导入 PoB 配装，把装备整理成购物清单。',
@@ -435,7 +435,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.modules.item.live-search.description':
     '导航栏上打开在线搜索控制台的按钮；关闭后也会隐藏页面与菜单上的“送入主控台”，已打开的控制台不受影响。',
   'settings.modules.item.market-analytics.description':
-    '导航栏上打开市集统计页的按钮；关闭后不影响后台同步与历史页记录，仍可从扩展弹窗打开。',
+    '从交易记录页封存售出记录并在后台同步。关闭后停止抓取、同步与交易记录页的同步栏，也会隐藏导航栏按钮；已封存的记录会保留。PoE 1 与 PoE 2 都关闭时，市集统计页与扩展弹窗的入口也会关闭。',
   'settings.marketTranslation.keywords': '翻译 中文化',
   'settings.smartSearch.label': '智能搜索',
   'settings.smartSearch.tooltip':
@@ -2349,6 +2349,9 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
 
   // Market Analytics（市集統計，ADR-0025）
   'marketAnalytics.documentTitle': '市集统计 - PoeXD',
+  'marketAnalytics.moduleOff.title': '市集统计已关闭',
+  'marketAnalytics.moduleOff.description':
+    '目前不会抓取或同步售出记录，已封存的记录仍保留。要再次查看，请到官方市集页侧边栏的“系统设置 → 侧边栏模块”开启市集统计。',
   'marketAnalytics.title': '市集统计',
   'marketAnalytics.module.sales': '售出记录',
   'marketAnalytics.module.priceWatch': '价格追踪',

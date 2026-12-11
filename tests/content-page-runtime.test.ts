@@ -41,6 +41,51 @@ describe('ContentPageRuntime', () => {
     expect(h.cleanups.earlyBufferRelease).toHaveBeenCalledTimes(1);
   });
 
+  it('installs sale history capture only while the Market Analytics module is on', async () => {
+    const stopCapture = vi.fn();
+    const h = createFakeRuntimeHarness({
+      installSaleHistoryCapture: vi.fn(() => {
+        h.order.push('install:saleHistory');
+        return stopCapture;
+      }),
+    });
+    h.pageLoadGateDeferred.resolve();
+    const runtime = createContentPageRuntime({ ctx: h.ctx, version: 'poe2', deps: h.deps });
+
+    await runtime.start();
+
+    // 讀到偏好設定後才安裝，早期 history 事件由緩衝補送
+    expect(h.deps.installSaleHistoryCapture).toHaveBeenCalledTimes(1);
+    expect(h.deps.installSaleHistoryCapture).toHaveBeenCalledWith('poe2');
+    expect(h.order.indexOf('get:preferences')).toBeLessThan(h.order.indexOf('install:saleHistory'));
+    expect(h.order.indexOf('install:saleHistory')).toBeLessThan(
+      h.order.indexOf('release:earlyBuffer'),
+    );
+
+    h.preferences.emit({ sidebarModuleMarketAnalytics: false });
+    expect(stopCapture).toHaveBeenCalledTimes(1);
+    h.preferences.emit({ sidebarModuleMarketAnalytics: false, theme: 'ledger' });
+    expect(stopCapture).toHaveBeenCalledTimes(1);
+
+    h.preferences.emit({ sidebarModuleMarketAnalytics: true });
+    expect(h.deps.installSaleHistoryCapture).toHaveBeenCalledTimes(2);
+
+    runtime.dispose();
+    expect(stopCapture).toHaveBeenCalledTimes(2);
+  });
+
+  it('never installs sale history capture when the Market Analytics module starts off', async () => {
+    const h = createFakeRuntimeHarness();
+    h.preferences.emit({ sidebarModuleMarketAnalytics: false });
+    h.pageLoadGateDeferred.resolve();
+    const runtime = createContentPageRuntime({ ctx: h.ctx, version: 'poe1', deps: h.deps });
+
+    await runtime.start();
+    runtime.dispose();
+
+    expect(h.deps.installSaleHistoryCapture).not.toHaveBeenCalled();
+  });
+
   it('isolates normal vs live-search-primary TradePageRole behavior and prewarm lifecycle', async () => {
     // 1. Normal role: waits for pageLoadGate, enables ResultBoard, runs 2-stage idle prewarm
     const normal = createFakeRuntimeHarness();

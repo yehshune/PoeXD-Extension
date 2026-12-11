@@ -445,11 +445,11 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.section.modules': 'Sidebar modules',
   'settings.modules.enabledCount': '{count} of {total} on',
   'settings.modules.item.live-search.label': 'Live search console button',
-  'settings.modules.item.market-analytics.label': 'Market Analytics button',
+  'settings.modules.item.market-analytics.label': 'Market Analytics',
   'settings.modules.item.bookmark.description':
     'Save searches as bookmarks, organized by folder and league.',
   'settings.modules.item.history.description':
-    'Lists recent searches to reopen or bookmark. Searches are still recorded while it is off.',
+    'Lists recent searches to reopen or bookmark. Turning it off also stops adding searches to history; existing history is kept.',
   'settings.modules.item.stat-group-template.description':
     'Save stat groups you use often. Turning it off also hides the menu next to “Add Stat Group”.',
   'settings.modules.item.pob-build.description':
@@ -459,7 +459,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.modules.item.live-search.description':
     'The navigation button that opens the live search console. Turning it off also hides “Send to Console” buttons and menu items; consoles that are already open keep running.',
   'settings.modules.item.market-analytics.description':
-    'The navigation button that opens Market Analytics. Turning it off does not affect background sync or history capture; you can still open it from the extension popup.',
+    'Archives your sales from the trade history page and syncs them in the background. Turning it off stops capturing, syncing and the sync bar on the history page, and hides the navigation button; archived sales are kept. The Market Analytics page and the extension popup entry turn off once both PoE 1 and PoE 2 have it off.',
   'settings.marketTranslation.keywords': 'translate translation Chinese',
   'settings.smartSearch.label': 'Smart search',
   'settings.smartSearch.tooltip':
@@ -2489,6 +2489,9 @@ export const EN_MESSAGES: I18nMessageCatalog = {
 
   // Market Analytics（市集統計，ADR-0025）
   'marketAnalytics.documentTitle': 'Market Analytics - PoeXD',
+  'marketAnalytics.moduleOff.title': 'Market Analytics is turned off',
+  'marketAnalytics.moduleOff.description':
+    'Sales are not being captured or synced. Archived sales are kept. To view them again, turn on Market Analytics under System Settings > Sidebar modules in the sidebar on the trade site.',
   'marketAnalytics.title': 'Market Analytics',
   'marketAnalytics.module.sales': 'Sale Records',
   'marketAnalytics.module.priceWatch': 'Price Watch',
