@@ -60,6 +60,8 @@ interface Template {
   /** Local 代碼而且是防禦類數值 */
   localDefence: boolean;
   option?: number;
+  /** 句型只是多行代碼的其中一行（例如「範圍內天賦…\n通途」帶的 `{1:+d}% to all Elemental Resistances`） */
+  fragment?: boolean;
 }
 
 const DOMAINS: readonly StatDomain[] = ['explicit', 'implicit', 'enchant', 'crafted'];
@@ -147,7 +149,10 @@ function choose(all: readonly Template[] | undefined, preferLocal: LocalPreferen
     preferLocal === 'defence'
       ? [all.filter((template) => template.localDefence), all.filter((template) => !template.local)]
       : [all.filter((template) => template.local === preferLocal)];
-  const group = preferred.find((candidates) => candidates.length > 0) ?? all;
+  const found = preferred.find((candidates) => candidates.length > 0) ?? all;
+  // 單獨一行的物品文字對的是單行代碼；多行代碼的片段只在沒有別的候選時才用
+  const whole = found.filter((template) => !template.fragment);
+  const group = whole.length > 0 ? whole : found;
   return group.find((template) => !isNegated(template)) ?? group[0];
 }
 
@@ -186,10 +191,12 @@ export function createStatMatcher(data: {
         // 多行詞綴在 PoB 的物品文字裡是分開的兩行，無法以單行比對
         if (typeof english !== 'string' || english.includes('\\n')) continue;
         const { skeleton, slots } = compileTemplate(english);
+        const text = tradeText(data.tradeStats, statId);
         addTemplate(fromModLines.get(domain)!, keyOf(skeleton), {
           statId,
           slots,
-          ...localFlags(tradeText(data.tradeStats, statId)),
+          ...localFlags(text),
+          ...(text.includes('\n') ? { fragment: true } : {}),
         });
       }
     }

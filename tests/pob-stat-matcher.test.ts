@@ -89,7 +89,9 @@ describe('createStatMatcher', () => {
       }),
     ).toEqual({ statId: 'implicit.stat_4237190083', value: 8 });
     expect(
-      reservation.match('5% reduced Mana Reservation Efficiency of Skills', { preferLocal: false }),
+      reservation.match('5% reduced Mana Reservation Efficiency of Skills', {
+        preferLocal: false,
+      }),
     ).toEqual({ statId: 'explicit.stat_1269219558', value: 5 });
   });
 
@@ -132,7 +134,9 @@ describe('createStatMatcher', () => {
     });
     expect(matcher.match('Adds 65 to 119 Cold Damage', { preferLocal: false })?.value).toBe(92);
     expect(
-      matcher.match('Regenerate 30 Life per second for 4 seconds', { preferLocal: false }),
+      matcher.match('Regenerate 30 Life per second for 4 seconds', {
+        preferLocal: false,
+      }),
     ).toEqual({ statId: 'explicit.stat_3', value: 30 });
   });
 
@@ -173,6 +177,15 @@ describe('loadStatMatcher：隨擴充發佈的資料分片', () => {
     expect(real.match('+35 to Armour', { preferLocal: true })?.statId).toBe(
       'explicit.stat_3484657501',
     );
+  });
+
+  it('PoE 1：多行代碼的片段不搶走同一句話的單行代碼（全部元素抗性）', async () => {
+    // 1725885727（範圍內天賦…\n通途）的 mod-lines 也有一行「{1:+d}% to all Elemental Resistances」
+    const real = await loadStatMatcher(loadJson, 'poe1');
+    expect(real.match('+15% to all Elemental Resistances', { preferLocal: false })).toEqual({
+      statId: 'explicit.stat_2901986750',
+      value: 15,
+    });
   });
 
   it('PoE 2 可載入', async () => {
@@ -247,7 +260,11 @@ Implicits: 1
   it('依 Implicits 行分出固定與一般詞綴，去掉標記並略過屬性行與狀態行', () => {
     expect(gloves.implicitMods).toEqual([
       // 屬性區標了 Searing Exarch Item：非附魔的固定詞綴是 Eldritch 固定詞綴
-      { text: '3% increased Damage per 100 Strength', crafted: false, eldritch: true },
+      {
+        text: '3% increased Damage per 100 Strength',
+        crafted: false,
+        eldritch: true,
+      },
       { text: '+7% to Fire Damage over Time Multiplier', crafted: true },
     ]);
     expect(gloves.explicitMods).toEqual([
@@ -268,7 +285,9 @@ Implicits: 1
   it('稀有裝備的搜尋：手套的護甲對到裝備本身的代碼，數值下限八成，工藝詞綴不列入', () => {
     const [entry] = buildShoppingList(
       parsePobBuildXml(xml),
-      createTradeNameCatalog({ englishItems: ['Leviathan Gauntlets', 'Leather Belt'] }),
+      createTradeNameCatalog({
+        englishItems: ['Leviathan Gauntlets', 'Leather Belt'],
+      }),
       {},
       matcher,
     ).filter((item) => item.kind === 'equipment');
@@ -276,7 +295,9 @@ Implicits: 1
     expect(entry.query).toEqual({
       status: { option: 'securable' },
       type: 'Leviathan Gauntlets',
-      filters: { type_filters: { filters: { rarity: { option: 'nonunique' } } } },
+      filters: {
+        type_filters: { filters: { rarity: { option: 'nonunique' } } },
+      },
       stats: [
         {
           type: 'and',
@@ -507,9 +528,11 @@ describe('createModLineTranslator：市集文字補充句型', () => {
       '插槽中寶石被等級 20 的穿透輔助',
     );
     // stat_999 不在 mod-lines 裡，交回一般規則走前綴 + mod-lines，不會被 trade-stats 吃掉 + 號
-    expect(scoped.translate('Bonded: +20 to maximum Life', { statId: 'explicit.stat_999' })).toBe(
-      '命定: +20 最大生命',
-    );
+    expect(
+      scoped.translate('Bonded: +20 to maximum Life', {
+        statId: 'explicit.stat_999',
+      }),
+    ).toBe('命定: +20 最大生命');
   });
 });
 
@@ -550,7 +573,10 @@ describe('createModLineTranslator：寶石名稱與前綴', () => {
         ],
       ],
     },
-    { toLocalizedName: (english) => names[english], labels: { 'Bonded:': '命定:' } },
+    {
+      toLocalizedName: (english) => names[english],
+      labels: { 'Bonded:': '命定:' },
+    },
   );
 
   it('PoB 在輔助寶石名稱後多寫的 Support 不影響比對', () => {
@@ -604,16 +630,25 @@ describe('loadModLineTranslator：隨擴充發佈的資料分片', () => {
     JSON.parse(await readFile(resolve(__dirname, '../public', path), 'utf8')) as unknown;
 
   it('PoE 1 台服與騰訊服可翻譯常見詞綴', async () => {
-    const tw = await loadModLineTranslator(loadJson, { version: 'poe1', locale: 'zh-TW' });
+    const tw = await loadModLineTranslator(loadJson, {
+      version: 'poe1',
+      locale: 'zh-TW',
+    });
     expect(tw?.translate('+100 to maximum Life')).toBe('+100 最大生命');
     expect(tw?.translate('Adds 65 to 119 Cold Damage')).toBe('附加 65 至 119 冰冷傷害');
     expect(tw?.translate('8% increased Attack Speed')).toBe('增加 8% 攻擊速度');
-    const cn = await loadModLineTranslator(loadJson, { version: 'poe1', locale: 'zh-CN' });
+    const cn = await loadModLineTranslator(loadJson, {
+      version: 'poe1',
+      locale: 'zh-CN',
+    });
     expect(cn?.translate('+100 to maximum Life')).toBeTruthy();
   });
 
   it('PoE 1 台服：禁忌軍帽與勢力裝備的輔助寶石詞綴對齊市集寫法，缺少市集譯文時仍以框架備援', async () => {
-    const tw = await loadModLineTranslator(loadJson, { version: 'poe1', locale: 'zh-TW' });
+    const tw = await loadModLineTranslator(loadJson, {
+      version: 'poe1',
+      locale: 'zh-TW',
+    });
     // 禁忌軍帽（explicit.indexable_support_*）：對齊市集寫法，不被 stat-text-items 同名獨立詞綴或學出框架覆蓋
     expect(tw?.translate('Socketed Gems are Supported by Level 3 Burning Damage')).toBe(
       '插槽中的寶石被等級 3 的 燃燒傷害',
@@ -649,7 +684,10 @@ describe('loadModLineTranslator：隨擴充發佈的資料分片', () => {
   });
 
   it('PoE 1 台服：塗油、星團附魔與藥劑的多行詞綴', async () => {
-    const tw = await loadModLineTranslator(loadJson, { version: 'poe1', locale: 'zh-TW' });
+    const tw = await loadModLineTranslator(loadJson, {
+      version: 'poe1',
+      locale: 'zh-TW',
+    });
     expect(tw?.translate('Allocates Vigour')).toBe('配置 活力之源');
     expect(
       tw?.translate(
@@ -662,7 +700,10 @@ describe('loadModLineTranslator：隨擴充發佈的資料分片', () => {
   });
 
   it('PoE 2 台服可翻譯，Bonded 前綴用官方標籤', async () => {
-    const tw = await loadModLineTranslator(loadJson, { version: 'poe2', locale: 'zh-TW' });
+    const tw = await loadModLineTranslator(loadJson, {
+      version: 'poe2',
+      locale: 'zh-TW',
+    });
     expect(tw?.translate('Bonded: +20 to maximum Life')).toBe('命定: +20最大生命');
     expect(tw?.translate('29% increased Evasion and Energy Shield')).toBe('增加29%閃避和能量護盾');
   });
