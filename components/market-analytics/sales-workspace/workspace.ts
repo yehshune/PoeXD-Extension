@@ -25,15 +25,15 @@ import {
   resolvePartition,
   type LedgerSource,
 } from './ledger-picker';
+import { extractSaleMods, type SaleMod } from './mod-comparison';
 import {
-  classifyMods,
-  compareMods,
-  extractSaleMods,
-  intersectSales,
-  priceStats,
-  type ModDomainFilter,
-  type SaleMod,
-} from './mod-comparison';
+  buildItemDetail,
+  filterSalesByMods,
+  marketReadings,
+  modPremiumSeries,
+  type ModFilters,
+  type ModValueFilter,
+} from './item-detail';
 import {
   comparisonTargetOf,
   computeKpis,
@@ -74,7 +74,8 @@ const PRESET_DAYS: Readonly<Record<Exclude<DateRangePreset, 'all'>, number>> = {
 
 /**
  * 市集統計「售出紀錄」模組的單一深層模組：選擇帳本分區、估值模式、日期範圍，投影出 KPI、
- * 趨勢、營收排行、Same-Unique / Same-Base 詞綴比價與售出表格。外部互動只經過 `SalesAnalyticsHost`。
+ * 趨勢、營收排行與售出表格；選了某件傳奇或底材時再投影出這件物品的詳細檢視（行情、溢價、詞綴影響、
+ * 數值篩選）。外部互動只經過 `SalesAnalyticsHost`。
  */
 export function createSalesAnalyticsWorkspace(
   host: SalesAnalyticsHost,
@@ -101,8 +102,11 @@ export function createSalesAnalyticsWorkspace(
   const selectedDay = shallowRef<string | null>(null);
   const rankingKind = shallowRef<'all' | TargetKind>('all');
   const targetKey = shallowRef<string | null>(null);
-  const modDomain = shallowRef<ModDomainFilter>('all');
-  const selectedMods = shallowRef<Set<string>>(new Set());
+  /** 詳細檢視的詞綴數值篩選（詞綴代碼 → 範圍） */
+  /** 使用者設定的詞綴篩選；畫面與計算用 `modFilters`（只留這件物品在目前範圍內還有的詞綴） */
+  const storedModFilters = shallowRef<ModFilters>(new Map());
+  /** 詳細檢視中使用者點選、要畫「數值 → 溢價」的詞綴；沒選時用影響最大的那條 */
+  const chosenFocusMod = shallowRef<string | null>(null);
   const query = shallowRef('');
   const currency = shallowRef<string | null>(null);
   const highlightedItemId = shallowRef<string | null>(null);
@@ -175,9 +179,74 @@ export function createSalesAnalyticsWorkspace(
           ({ record }) => comparisonTargetOf(record.item).key === targetKey.value,
         ),
   );
-  const comparison = computed(() => compareMods(targetSales.value, modsOf, modDomain.value));
-  const intersection = computed(() =>
-    priceStats(intersectSales(targetSales.value, modsOf, selectedMods.value)),
+  /**
+   * 換日期範圍後某條詞綴可能已經沒有任何售出：這種篩選看不到也改不了，卻會把全部售出篩掉，所以直接不算。
+   */
+  const modFilters = computed<ModFilters>(() => {
+    const stored = storedModFilters.value;
+    if (stored.size === 0) return stored;
+    const present = new Set(
+      targetSales.value.flatMap(({ record }) => modsOf(record).map((mod) => mod.key)),
+    );
+    const kept = [...stored].filter(([key]) => present.has(key));
+    return kept.length === stored.size ? stored : new Map(kept);
+  });
+  const readings = computed(() => marketReadings(targetSales.value));
+  /** 詳細檢視也套用趨勢圖點選的日期（趨勢圖在詳細檢視上方仍看得到）；搜尋與幣別只屬於售出紀錄表格 */
+  const inSelectedDay = ({ record }: ValuedSale) => {
+    const day = selectedDay.value;
+    if (day === null) return true;
+    const key = dayKey(record.soldAt);
+    return granularity.value === 'week' ? weekKeyOf(key) === day : key === day;
+  };
+  const matchedTargetSales = computed(() =>
+    filterSalesByMods(targetSales.value.filter(inSelectedDay), modsOf, modFilters.value),
+  );
+  const itemDetail = computed(() =>
+    buildItemDetail(targetSales.value, modsOf, readings.value, modFilters.value, inSelectedDay),
+  );
+  const focusMod = computed(() => {
+    const detail = itemDetail.value;
+    const chosen = chosenFocusMod.value;
+    // 只接受有數值的詞綴（圖表的詞綴選單也只列這些），例如從沒有數字的詞綴打開詳細檢視時改用影響最大的
+    if (chosen !== null && detail.mods.some((mod) => mod.key === chosen && mod.valued >= 2))
+      return chosen;
+    return (
+      detail.impacts.find((impact) => impact.kind === 'value' && !impact.lowSample)?.key ??
+      detail.impacts.find((impact) => impact.kind === 'value')?.key ??
+      detail.columns[0] ??
+      null
+    );
+  });
+  const focusSeries = computed(() =>
+    focusMod.value === null
+      ? { points: [] }
+      : modPremiumSeries(matchedTargetSales.value, modsOf, readings.value, focusMod.value),
+  );
+  /** 每筆售出在選定詞綴上的數值（價格走勢圖依此上色） */
+  const focusValues = computed(() => {
+    const key = focusMod.value;
+    const values = new Map<string, number>();
+    if (key === null) return values;
+    for (const sale of targetSales.value) {
+      const value = modsOf(sale.record).find((mod) => mod.key === key)?.value;
+      if (value !== undefined) values.set(sale.record.itemId, value);
+    }
+    return values;
+  });
+  /** 詳細檢視的表格：符合篩選的售出，新的在前 */
+  const detailRows = computed(() =>
+    [...matchedTargetSales.value]
+      .sort((a, b) => b.record.soldAt - a.record.soldAt)
+      .map((sale) => {
+        const reading = readings.value.get(sale.record.itemId);
+        return {
+          ...sale,
+          name: displayName(sale.record.item),
+          mods: modsOf(sale.record),
+          ...(reading ? { baseline: reading.baseline, premium: reading.premium } : {}),
+        };
+      }),
   );
 
   const matchesQuery = (sale: ValuedSale, needle: string) => {
@@ -195,36 +264,29 @@ export function createSalesAnalyticsWorkspace(
   };
 
   const tableSales = computed(() => {
-    const scoped =
-      targetKey.value !== null
-        ? intersectSales(targetSales.value, modsOf, selectedMods.value)
-        : rangeSales.value;
     const needle = query.value.trim().toLowerCase();
-    const day = selectedDay.value;
-    return scoped
-      .filter(({ record }) => {
-        if (currency.value !== null && record.price?.currency !== currency.value) return false;
-        if (day === null) return true;
-        const key = dayKey(record.soldAt);
-        return granularity.value === 'week' ? weekKeyOf(key) === day : key === day;
-      })
+    return rangeSales.value
+      .filter(
+        (sale) =>
+          (currency.value === null || sale.record.price?.currency === currency.value) &&
+          inSelectedDay(sale),
+      )
       .filter((sale) => matchesQuery(sale, needle))
       .sort((a, b) => b.record.soldAt - a.record.soldAt);
   });
 
-  const tableRows = computed(() => {
-    const emphasis = targetKey.value !== null ? classifyMods(tableSales.value, modsOf) : undefined;
-    return tableSales.value.map((sale) => ({
+  const tableRows = computed(() =>
+    tableSales.value.map((sale) => ({
       ...sale,
       name: displayName(sale.record.item),
-      mods: emphasis
-        ? emphasis(sale.record)
-        : modsOf(sale.record).map((mod) => ({
-            ...mod,
-            emphasis: 'differentiating' as const,
-          })),
-    }));
-  });
+      mods: modsOf(sale.record),
+    })),
+  );
+
+  const clearDetailState = () => {
+    storedModFilters.value = new Map();
+    chosenFocusMod.value = null;
+  };
 
   const applyPreset = (preset: DateRangePreset) => {
     rangePreset.value = preset;
@@ -237,7 +299,7 @@ export function createSalesAnalyticsWorkspace(
   const resetSelections = () => {
     selectedDay.value = null;
     targetKey.value = null;
-    selectedMods.value = new Set();
+    clearDetailState();
     highlightedItemId.value = null;
   };
 
@@ -389,8 +451,12 @@ export function createSalesAnalyticsWorkspace(
     rankingKind,
     targetKey,
     target,
-    modDomain,
-    selectedMods,
+    modFilters,
+    focusMod,
+    focusSeries,
+    focusValues,
+    itemDetail,
+    detailRows,
     query,
     currency,
     currencies,
@@ -398,8 +464,6 @@ export function createSalesAnalyticsWorkspace(
     kpis,
     trend,
     ranking,
-    comparison,
-    intersection,
     tableRows,
 
     /** 載入分區清單並選最近有成交的分區（保留原本選取的分區） */
@@ -463,46 +527,53 @@ export function createSalesAnalyticsWorkspace(
       selectedDay.value = selectedDay.value === key ? null : key;
     },
 
-    /** 從排行選比較對象：清除舊的詞綴選取，表格只留這個對象 */
+    /** 從排行選物品：下方工作區換成這件物品的詳細檢視，清除舊的篩選 */
     selectTarget(key: string | null) {
       targetKey.value = key;
-      selectedMods.value = new Set();
+      clearDetailState();
     },
 
     /**
-     * 在售出紀錄點某筆的詞綴：比較對象設成這筆的傳奇或底材，切換這條詞綴的選取。
-     * 點了另一類物品的詞綴時改比較那一類，只選這一條。
+     * 在售出紀錄點某筆的詞綴：打開這筆的傳奇或底材的詳細檢視，並只看有這條詞綴的售出；
+     * 已在看同一件物品時切換這條詞綴的篩選。
      */
     pickMod(record: SaleRecord, key: string) {
       const group = comparisonTargetOf(record.item).key;
       if (group !== targetKey.value) {
         targetKey.value = group;
-        selectedMods.value = new Set([key]);
+        storedModFilters.value = new Map([[key, {}]]);
+        chosenFocusMod.value = key;
         return;
       }
-      const next = new Set(selectedMods.value);
+      const next = new Map(modFilters.value);
       if (next.has(key)) next.delete(key);
-      else next.add(key);
-      selectedMods.value = next;
+      else next.set(key, {});
+      storedModFilters.value = next;
     },
 
-    toggleMod(key: string) {
-      const next = new Set(selectedMods.value);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      selectedMods.value = next;
+    /** 設定一條詞綴的數值範圍；傳 undefined 移除這條篩選 */
+    setModFilter(key: string, filter: ModValueFilter | undefined) {
+      const next = new Map(modFilters.value);
+      if (filter === undefined) next.delete(key);
+      else next.set(key, filter);
+      storedModFilters.value = next;
     },
 
-    clearMods() {
-      selectedMods.value = new Set();
+    clearModFilters() {
+      storedModFilters.value = new Map();
+    },
+
+    /** 選要畫「數值 → 溢價」的詞綴 */
+    focusOn(key: string) {
+      chosenFocusMod.value = key;
     },
 
     clearComparison() {
       targetKey.value = null;
-      selectedMods.value = new Set();
+      clearDetailState();
     },
 
-    /** 跳到某筆售出（最高售價、散點）：清除會把它篩掉的條件並標記 */
+    /** 跳到某筆售出（最高售價、圖上的點）：清除會把它篩掉的條件並標記 */
     jumpToSale(itemId: string) {
       const sale = rangeSales.value.find((entry) => entry.record.itemId === itemId);
       if (!sale) return;
@@ -512,10 +583,9 @@ export function createSalesAnalyticsWorkspace(
       if (targetKey.value !== null) {
         if (comparisonTargetOf(sale.record.item).key !== targetKey.value) {
           targetKey.value = null;
-          selectedMods.value = new Set();
-        } else {
-          if (intersectSales([sale], modsOf, selectedMods.value).length === 0)
-            selectedMods.value = new Set();
+          clearDetailState();
+        } else if (filterSalesByMods([sale], modsOf, modFilters.value).length === 0) {
+          storedModFilters.value = new Map();
         }
       }
       highlightedItemId.value = itemId;
@@ -524,7 +594,9 @@ export function createSalesAnalyticsWorkspace(
     exportCsv() {
       const current = partition.value;
       if (!current) return;
-      const csv = salesToCsv(tableSales.value, (record) => modsOf(record).map((mod) => mod.text));
+      // 詳細檢視時匯出這件物品符合篩選的售出，否則匯出表格目前的內容
+      const sales = target.value !== undefined ? detailRows.value : tableSales.value;
+      const csv = salesToCsv(sales, (record) => modsOf(record).map((mod) => mod.text));
       const stamp = new Date(host.now()).toISOString().slice(0, 10);
       const league = current.league.replace(/[^\w-]+/g, '_');
       host.downloadText(`poexd-sales-${league}-${stamp}.csv`, `﻿${csv}`, 'text/csv');

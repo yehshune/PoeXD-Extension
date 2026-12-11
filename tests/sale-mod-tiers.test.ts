@@ -6,12 +6,10 @@ import {
   createModTierResolver,
 } from '@/components/market-analytics/sales-workspace/chrome-host';
 import { createFakeSalesHost } from '@/components/market-analytics/sales-workspace/fake-host';
+import { buildItemDetail } from '@/components/market-analytics/sales-workspace/item-detail';
 import {
-  compareMods,
   extractSaleMods,
-  intersectSales,
   normalizeModTemplate,
-  tierSelectionKey,
   type ModLineParser,
   type SaleMod,
 } from '@/components/market-analytics/sales-workspace/mod-comparison';
@@ -149,7 +147,7 @@ describe('非傳奇詞綴的階級推算（真實遊戲資料）', () => {
     ]);
   });
 
-  it('依階級分組比價，點一階只留這條詞綴是那一階的售出', async () => {
+  it('詳細檢視列出各階實際出現的數值範圍，依數值篩選只留範圍內的售出', async () => {
     const { parse, tierOf } = await realHost();
     const fake = createFakeSalesHost(
       [
@@ -168,83 +166,56 @@ describe('非傳奇詞綴的階級推算（真實遊戲資料）', () => {
     await workspace.start();
     workspace.selectTarget(workspace.ranking.value[0].key);
 
-    const life = workspace.comparison.value.mods.find(
+    const life = workspace.itemDetail.value.mods.find(
       (mod) => mod.key === 'explicit:stat_3299347043',
     )!;
+    expect(life).toMatchObject({ count: 3, valued: 3, min: 95, max: 135 });
     expect(life.tiers).toEqual([
-      {
-        key: tierSelectionKey(life.key, 1),
-        kind: 'tier',
-        tier: 1,
-        count: 2,
-        median: 40,
-      },
-      {
-        key: tierSelectionKey(life.key, 4),
-        kind: 'tier',
-        tier: 4,
-        count: 1,
-        median: 6,
-      },
+      { tier: 1, count: 2, min: 131, max: 135 },
+      { tier: 4, count: 1, min: 95, max: 95 },
     ]);
-    expect(workspace.tableRows.value[0].mods.find((mod) => mod.key === life.key)?.tier).toBe(1);
+    expect(workspace.detailRows.value[0].mods.find((mod) => mod.key === life.key)?.tier).toBe(1);
 
-    workspace.toggleMod(tierSelectionKey(life.key, 1));
-    expect(workspace.intersection.value).toEqual({
+    workspace.setModFilter(life.key, { min: 131, max: 135 });
+    expect(workspace.itemDetail.value.matched).toMatchObject({
       count: 2,
       min: 30,
       median: 40,
       max: 50,
     });
-    expect(workspace.tableRows.value.map((row) => row.record.price?.amount)).toEqual([50, 30]);
+    expect(workspace.detailRows.value.map((row) => row.value)).toEqual([50, 30]);
   });
 });
 
-describe('tier selection and buckets', () => {
+describe('tier spans', () => {
   const record = (n: number): SaleRecord => sale({ typeLine: `Item ${n}` }, n);
-  const mod = (tier?: number): SaleMod => ({
+  const mod = (tier?: number, value?: number): SaleMod => ({
     key: 'explicit:life',
     domain: 'explicit',
     label: '+# to maximum Life',
     text: '+# to maximum Life',
     ...(tier !== undefined ? { tier } : {}),
+    ...(value !== undefined ? { value } : {}),
   });
 
-  it('puts mods without an estimated tier in a trailing ? bucket and filters by it', () => {
+  it('summarizes tier spans only from mods that have both a tier and a value', () => {
     const sales: ValuedSale[] = [1, 2, 3].map((n) => ({
       record: record(n),
       value: n,
     }));
     const tiers = new Map<SaleRecord, SaleMod[]>([
-      [sales[0].record, [mod(2)]],
-      [sales[1].record, [mod()]],
-      [sales[2].record, [mod(1)]],
+      [sales[0].record, [mod(2, 70)]],
+      [sales[1].record, [mod(undefined, 80)]],
+      [sales[2].record, [mod(1, 99)]],
     ]);
-    const modsOf = (r: SaleRecord) => tiers.get(r) ?? [];
-
-    const [life] = compareMods(sales, modsOf, 'all').mods;
-    expect(life.tiers?.map((bucket) => [bucket.tier, bucket.count, bucket.median])).toEqual([
-      [1, 1, 3],
-      [2, 1, 1],
-      [undefined, 1, 2],
+    const detail = buildItemDetail(sales, (r) => tiers.get(r) ?? [], new Map(), new Map());
+    expect(detail.mods[0]).toMatchObject({ count: 3, valued: 3, min: 70, max: 99 });
+    expect(detail.mods[0].tiers).toEqual([
+      { tier: 1, count: 1, min: 99, max: 99 },
+      { tier: 2, count: 1, min: 70, max: 70 },
     ]);
-    expect(
-      intersectSales(sales, modsOf, new Set([tierSelectionKey('explicit:life')])).map(
-        (entry) => entry.value,
-      ),
-    ).toEqual([2]);
-    expect(
-      intersectSales(
-        sales,
-        modsOf,
-        new Set(['explicit:life', tierSelectionKey('explicit:life', 2)]),
-      ).length,
-    ).toBe(1);
-  });
-
-  it('omits buckets when no sale of that mod has a tier', () => {
-    const sales: ValuedSale[] = [{ record: record(1), value: 1 }];
-    expect(compareMods(sales, () => [mod()], 'all').mods[0].tiers).toBeUndefined();
+    const plain = buildItemDetail(sales, () => [mod()], new Map(), new Map());
+    expect(plain.mods[0].tiers).toBeUndefined();
   });
 
   it('keeps the plain template fallback when the parser has no game data', () => {
@@ -261,6 +232,7 @@ describe('tier selection and buckets', () => {
         domain: 'explicit',
         label: '# to maximum Life',
         text: '+95 to maximum Life',
+        value: 95,
       },
     ]);
   });

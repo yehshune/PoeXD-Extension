@@ -13,7 +13,7 @@ import {
 import { t } from '@/utils/i18n';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import type { SaleTextLocalizer } from '@/utils/market-analytics/sale-text-localizer';
-import type { ModEmphasis, SaleMod } from './sales-workspace/mod-comparison';
+import type { SaleMod } from './sales-workspace/mod-comparison';
 import type { ValuedSale } from './sales-workspace/sales-projections';
 import CurrencyAmount from './CurrencyAmount.vue';
 import { useSaleCurrency } from './currency-context';
@@ -24,14 +24,11 @@ import { formatDateTime } from './format';
 
 export interface SalesTableRow extends ValuedSale {
   readonly name: string;
-  readonly mods: ReadonlyArray<SaleMod & { emphasis: ModEmphasis }>;
+  readonly mods: readonly SaleMod[];
 }
 
 const props = defineProps<{
   rows: readonly SalesTableRow[];
-  /** 目前的比較對象名稱；沒有比較時為 null */
-  targetName: string | null;
-  selectedMods: ReadonlySet<string>;
   query: string;
   currency: string | null;
   currencies: readonly string[];
@@ -43,7 +40,6 @@ const emit = defineEmits<{
   'update:query': [query: string];
   'update:currency': [currency: string | null];
   pickMod: [record: SaleRecord, key: string];
-  clearComparison: [];
   clearDay: [];
   exportCsv: [];
 }>();
@@ -139,12 +135,8 @@ const onCurrency = (value: unknown) => {
 
 const CHIP =
   'cursor-pointer rounded-sm border px-[var(--pxd-space-xs)] text-left transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring';
-const chipClass = (key: string, emphasis: ModEmphasis) =>
-  props.selectedMods.has(key)
-    ? 'border-primary bg-primary/15 text-foreground'
-    : emphasis === 'common'
-      ? 'border-transparent text-muted-foreground/60 hover:border-border hover:text-muted-foreground'
-      : 'border-transparent text-muted-foreground hover:border-border hover:text-foreground';
+const CHIP_IDLE =
+  'border-transparent text-muted-foreground hover:border-border hover:text-foreground';
 </script>
 
 <template>
@@ -158,22 +150,6 @@ const chipClass = (key: string, emphasis: ModEmphasis) =>
           rows.length
         }}</span>
       </h2>
-      <Button
-        v-if="targetName"
-        variant="secondary"
-        size="sm"
-        data-ma-comparison-chip
-        :aria-label="t('marketAnalytics.table.clearComparison')"
-        @click="emit('clearComparison')"
-      >
-        {{
-          t('marketAnalytics.table.comparing', {
-            name: targetName,
-            count: selectedMods.size,
-          })
-        }}
-        <X class="size-[var(--control-icon-default)]" aria-hidden="true" />
-      </Button>
       <Button
         v-if="dayFilter"
         variant="secondary"
@@ -227,7 +203,7 @@ const chipClass = (key: string, emphasis: ModEmphasis) =>
     </header>
 
     <p
-      v-if="!targetName && rows.length > 0"
+      v-if="rows.length > 0"
       class="m-0 border-b border-border px-[var(--pxd-space-xl)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
     >
       {{ t('marketAnalytics.table.pickHint') }}
@@ -281,9 +257,8 @@ const chipClass = (key: string, emphasis: ModEmphasis) =>
               :key="mod.key"
               type="button"
               :data-ma-pick-mod="mod.key"
-              :aria-pressed="selectedMods.has(mod.key)"
               :title="t('marketAnalytics.table.pickMod')"
-              :class="[CHIP, chipClass(mod.key, mod.emphasis)]"
+              :class="[CHIP, CHIP_IDLE]"
               @click.stop="emit('pickMod', row.record, mod.key)"
             >
               <span
@@ -303,7 +278,6 @@ const chipClass = (key: string, emphasis: ModEmphasis) =>
                 v-else-if="mod.roll !== undefined"
                 data-ma-mod-roll
                 class="mr-[var(--pxd-space-xs)] font-semibold tabular-nums"
-                :class="mod.rollBand === 1 ? 'text-primary' : ''"
                 :title="t('marketAnalytics.table.rollBadge', { roll: mod.roll })"
                 >{{ mod.roll }}%</span
               >{{ mod.text }}

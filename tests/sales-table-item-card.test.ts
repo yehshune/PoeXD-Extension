@@ -36,7 +36,6 @@ const row = (itemId: string, typeLine: string): SalesTableRow => ({
       domain: 'explicit',
       label: '# to Strength',
       text: '+30 to Strength',
-      emphasis: 'differentiating',
     },
   ],
 });
@@ -58,8 +57,6 @@ async function mountTable() {
     render: () =>
       h(SalesTable, {
         rows: [row('a', 'Gold Ring'), row('b', 'Ruby Ring')],
-        targetName: null,
-        selectedMods: new Set<string>(),
         query: '',
         currency: null,
         currencies: ['divine'],

@@ -5,20 +5,11 @@ import {
   createModLineParser,
   createModRollResolver,
 } from '@/components/market-analytics/sales-workspace/chrome-host';
-import {
-  compareMods,
-  extractSaleMods,
-  intersectSales,
-  ROLL_IMPACT_MIN_SALES,
-  rollSelectionKey,
-  type SaleMod,
-} from '@/components/market-analytics/sales-workspace/mod-comparison';
-import type { ValuedSale } from '@/components/market-analytics/sales-workspace/sales-projections';
+import { extractSaleMods } from '@/components/market-analytics/sales-workspace/mod-comparison';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import {
   implicitStatKeysOf,
   isUniquesArtifact,
-  rollBandOf,
   rollPercent,
   rollRangesOf,
   type EnglishStatMatch,
@@ -151,10 +142,6 @@ describe('傳奇詞綴擲值的範圍與百分比', () => {
     expect(rollPercent(ranges, 'explicit', 'fractured.Adds # to # Fire Damage', 7)).toBe(50);
   });
 
-  it('擲值分組：75% 以上是 1，未滿 25% 是 4', () => {
-    expect([100, 75, 74, 50, 49, 25, 24, 0].map(rollBandOf)).toEqual([1, 1, 2, 2, 3, 3, 4, 4]);
-  });
-
   it('只接受有 uniques 陣列且詞綴格式正確的資料', () => {
     expect(isUniquesArtifact({ uniques: [entry] })).toBe(true);
     expect(
@@ -213,10 +200,10 @@ describe('傳奇詞綴擲值（真實 uniques.json 與遊戲資料）', () => {
       undefined,
       rollOf,
     );
-    expect(mods.map((mod) => [mod.text, mod.roll, mod.rollBand])).toEqual([
-      ['+40 to Evasion Rating', 50, 2],
-      ['+10% to Item Rarity', undefined, undefined],
-      ['+38% to all Elemental Resistances', 80, 1],
+    expect(mods.map((mod) => [mod.text, mod.value, mod.roll])).toEqual([
+      ['+40 to Evasion Rating', 40, 50],
+      ['+10% to Item Rarity', 10, undefined],
+      ['+38% to all Elemental Resistances', 38, 80],
     ]);
 
     const outOfRange = extractSaleMods(
@@ -288,66 +275,7 @@ describe('傳奇詞綴擲值（真實 uniques.json 與遊戲資料）', () => {
   });
 });
 
-describe('傳奇擲值分組與篩選', () => {
-  const record = (n: number): SaleRecord => sale({ typeLine: `Item ${n}`, rarity: 'Unique' }, n);
-  const mod = (roll?: number): SaleMod => ({
-    key: 'explicit:life',
-    domain: 'explicit',
-    label: '+# to maximum Life',
-    text: '+# to maximum Life',
-    ...(roll !== undefined ? { roll, rollBand: rollBandOf(roll) } : {}),
-  });
-
-  it('依擲值分組（高擲值在前、算不出的在最後），並能只看某一段擲值', () => {
-    const sales: ValuedSale[] = [1, 2, 3, 4].map((n) => ({
-      record: record(n),
-      value: n * 10,
-    }));
-    const byRecord = new Map<SaleRecord, SaleMod[]>([
-      [sales[0].record, [mod(10)]],
-      [sales[1].record, [mod(90)]],
-      [sales[2].record, [mod()]],
-      [sales[3].record, [mod(80)]],
-    ]);
-    const modsOf = (r: SaleRecord) => byRecord.get(r) ?? [];
-
-    const [life] = compareMods(sales, modsOf, 'all').mods;
-    expect(life.tiers).toEqual([
-      {
-        key: rollSelectionKey('explicit:life', 1),
-        kind: 'roll',
-        rollBand: 1,
-        count: 2,
-        median: 30,
-      },
-      {
-        key: rollSelectionKey('explicit:life', 4),
-        kind: 'roll',
-        rollBand: 4,
-        count: 1,
-        median: 10,
-      },
-      {
-        key: rollSelectionKey('explicit:life'),
-        kind: 'roll',
-        count: 1,
-        median: 30,
-      },
-    ]);
-    expect(
-      intersectSales(sales, modsOf, new Set([rollSelectionKey('explicit:life', 1)])).map(
-        (entry) => entry.value,
-      ),
-    ).toEqual([20, 40]);
-    expect(
-      intersectSales(sales, modsOf, new Set([rollSelectionKey('explicit:life')])).map(
-        (entry) => entry.value,
-      ),
-    ).toEqual([30]);
-  });
-});
-
-describe('瓦詞與數值影響', () => {
+describe('瓦詞', () => {
   it('PoB 記錄的固定詞綴（含固定數值）都列入原本的固定詞綴', () => {
     const entry: UniqueEntry = {
       name: 'Implicit Unique',
@@ -397,105 +325,5 @@ describe('瓦詞與數值影響', () => {
       ['implicit', false],
       ['explicit', false],
     ]);
-  });
-
-  it('瓦詞的價差和沒腐化的售出比；數值影響依高低擲值價差排序，樣本少的排後面', () => {
-    const corruptedRecord = (n: number) =>
-      sale({ typeLine: `Item ${n}`, rarity: 'Unique', corrupted: true }, n);
-    const cleanRecord = (n: number) => sale({ typeLine: `Item ${n}`, rarity: 'Unique' }, n);
-    const rolled = (key: string, roll: number): SaleMod => ({
-      key,
-      domain: 'explicit',
-      label: key,
-      text: key,
-      roll,
-      rollBand: rollBandOf(roll),
-    });
-    const gems: SaleMod = {
-      key: 'implicit:gems',
-      domain: 'implicit',
-      label: '+# to Level of Socketed Gems',
-      text: '+1 to Level of Socketed Gems',
-      corruption: true,
-    };
-    // 生命：高擲值 3 筆（30、40、50）、低擲值 3 筆（10、10、20）→ 價差 30
-    // 攻速：高擲值 3 筆（10、10、20）、低擲值 3 筆（30、40、50）→ 價差 -30，絕對值一樣大
-    // 法術：高擲值 3 筆（10、20、50）、低擲值 3 筆（10、30、40）→ 價差 -10，排在後面
-    // 抗性：高擲值 1 筆、低擲值 5 筆 → 樣本少，排在最後
-    // 第一筆瓦詞沒有標記（例如當時查不到傳奇），這條詞綴仍算瓦詞
-    const rows: Array<[SaleRecord, number, SaleMod[]]> = [
-      [
-        cleanRecord(1),
-        10,
-        [rolled('life', 10), rolled('res', 10), rolled('speed', 90), rolled('spell', 90)],
-      ],
-      [
-        cleanRecord(2),
-        10,
-        [rolled('life', 20), rolled('res', 20), rolled('speed', 90), rolled('spell', 10)],
-      ],
-      [
-        cleanRecord(3),
-        20,
-        [rolled('life', 30), rolled('res', 30), rolled('speed', 90), rolled('spell', 90)],
-      ],
-      [
-        cleanRecord(4),
-        30,
-        [rolled('life', 80), rolled('res', 40), rolled('speed', 10), rolled('spell', 10)],
-      ],
-      [
-        corruptedRecord(5),
-        40,
-        [
-          rolled('life', 90),
-          rolled('res', 0),
-          rolled('speed', 10),
-          rolled('spell', 10),
-          { ...gems, corruption: undefined },
-        ],
-      ],
-      [
-        corruptedRecord(6),
-        50,
-        [rolled('life', 100), rolled('res', 100), rolled('speed', 10), rolled('spell', 90), gems],
-      ],
-    ];
-    const sales: ValuedSale[] = rows.map(([record, value]) => ({ record, value }));
-    const byRecord = new Map(rows.map(([record, , mods]) => [record, mods]));
-    const comparison = compareMods(sales, (record) => byRecord.get(record) ?? [], 'all');
-
-    // 沒腐化的 10、10、20、30 → 中位數 15；瓦詞 40、50 → 中位數 45
-    expect(comparison.uncorruptedMedian).toBe(15);
-    const gemRow = comparison.mods.find((mod) => mod.key === 'implicit:gems');
-    expect(gemRow).toMatchObject({ corruption: true, median: 45, deltaVsUncorrupted: 30 });
-    expect(comparison.mods.find((mod) => mod.key === 'life')?.corruption).toBeUndefined();
-
-    expect(ROLL_IMPACT_MIN_SALES).toBe(3);
-    expect(
-      comparison.rollImpacts.map((impact) => [
-        impact.key,
-        impact.highCount,
-        impact.lowCount,
-        impact.delta,
-        impact.reliable,
-      ]),
-    ).toEqual([
-      ['life', 3, 3, 30, true],
-      ['speed', 3, 3, -30, true],
-      ['spell', 3, 3, -10, true],
-      ['res', 1, 5, 30, false],
-    ]);
-  });
-
-  it('沒有傳奇擲值時數值影響是空的，也沒有沒腐化中位數', () => {
-    const record = sale({ typeLine: 'Rare', rarity: 'Rare' }, 1);
-    const comparison = compareMods(
-      [{ record, value: 1 }],
-      () => [{ key: 'explicit:x', domain: 'explicit', label: 'x', text: 'x', tier: 1 }],
-      'all',
-    );
-    expect(comparison.rollImpacts).toEqual([]);
-    expect(comparison.uncorruptedMedian).toBeUndefined();
   });
 });

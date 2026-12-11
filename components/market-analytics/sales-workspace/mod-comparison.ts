@@ -1,10 +1,8 @@
 /**
- * Same-Unique / Same-Base 詞綴比價（ADR-0025）：history 回應沒有 `item.extended`，
- * 所以依原始詞綴行正規化成 stat 模板比較「有沒有這條詞綴」對售價的影響。
- * 非傳奇物品另外以詞綴數值對照 `mods-tiers.json` 推算階級，讓同一條詞綴能依階級分組比價；
- * 複合詞綴或特殊來源對不上一般池時不猜，階級留空。
- * 傳奇物品的詞綴都一樣，改以 `uniques.json` 的範圍算出擲值百分比，依擲值分組比價；
- * 另外標出腐化後多出的固定詞綴（瓦詞），和沒腐化的售出比價差，並依高低擲值的價差排出最影響售價的詞綴。
+ * 售出物品的詞綴解析（ADR-0025）：history 回應沒有 `item.extended`，所以把原始詞綴行正規化成
+ * stat 模板（同一條詞綴的不同寫法歸成一組），並取出物品上的數值，供單一物品詳細檢視依實際數值篩選與分析。
+ * 非傳奇物品另外以詞綴數值對照 `mods-tiers.json` 推算階級；複合詞綴或特殊來源對不上一般池時不猜。
+ * 傳奇以 `uniques.json` 的範圍算出擲值百分比（只供參考），並標出腐化後多出的固定詞綴（瓦詞）。
  */
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import type { LocalPreference } from '@/utils/pob-stat-matcher';
@@ -12,11 +10,9 @@ import { categoryOfTradeItem } from '@/utils/similar-item-search/category';
 import { readTradeItemModLines } from '@/utils/trade-item-mods';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { TradeRealmId } from '@/utils/trade-realms';
-import { rollBandOf, type RollBand } from '@/utils/market-analytics/unique-rolls';
 import { isUniqueItem, median, type ValuedSale } from './sales-projections';
 
 export type ModDomain = 'implicit' | 'fractured' | 'explicit' | 'crafted';
-export type ModDomainFilter = 'all' | ModDomain;
 
 /** 一行詞綴正規化後的模板（數字換成 #） */
 export interface ModTemplate {
@@ -75,10 +71,13 @@ export interface SaleMod {
   readonly text: string;
   /** 推算出的階級（1 = 最高）；傳奇、固定／工藝詞綴或推算不出時省略 */
   readonly tier?: number;
+  /**
+   * 物品上的數值（兩個數值的詞綴取平均），依物品文字的寫法（`10% reduced` 是 10）；
+   * 沒有數值或數值超過兩個時省略
+   */
+  readonly value?: number;
   /** 傳奇詞綴的擲值百分比（0–100）；不是傳奇或算不出時省略 */
   readonly roll?: number;
-  /** 擲值分組（1 = 75% 以上）；有 `roll` 時才有 */
-  readonly rollBand?: RollBand;
   /** 腐化傳奇上 PoB 沒有的固定詞綴（瓦詞） */
   readonly corruption?: true;
 }
@@ -105,6 +104,24 @@ export const normalizeModTemplate: ModLineParser = (text) => {
     .trim();
   return label ? { id: label.toLowerCase(), label } : undefined;
 };
+
+/** 數字；前面緊接英數字時（例如 `5-10` 的 `-10`）連字號不當成負號 */
+const NUMBER = /(?<![\w.])[+-]?\d+(?:\.\d+)?|\d+(?:\.\d+)?/g;
+/** 「10 to 20」「10-20」「10 到 20」這類兩個數值是同一個範圍的寫法 */
+const NUMBER_PAIR = /^[^\d]*\d+(?:\.\d+)?\s*(?:to|-|–|到|至)\s*\d+(?:\.\d+)?[^\d]*$/;
+
+/**
+ * 篩選與顯示用的數值：比對器的數值會把 `reduced`／`less` 等負向寫法轉成負數，這裡改回物品上寫的正數，
+ * 讓使用者輸入的範圍和物品文字一致。比對不到時只在文字裡只有一個數字，或兩個數字是「X to Y」這類
+ * 範圍寫法（取平均）時才用；其他寫法（例如「10% 機率…持續 4 秒」）的數字彼此無關，不猜。
+ */
+export function displayValueOf(text: string, parsed: number | undefined): number | undefined {
+  const numbers = (text.match(NUMBER) ?? []).map(Number).filter(Number.isFinite);
+  if (parsed !== undefined) return parsed < 0 && !numbers.some((n) => n < 0) ? -parsed : parsed;
+  if (numbers.length === 1) return numbers[0];
+  if (numbers.length === 2 && NUMBER_PAIR.test(text)) return (numbers[0] + numbers[1]) / 2;
+  return undefined;
+}
 
 /** 只有一般隨機詞綴（含破裂）在 `mods-tiers.json` 的前綴／後綴池裡有階級 */
 const TIERED_DOMAINS: ReadonlySet<ModDomain> = new Set(['explicit', 'fractured']);
@@ -175,6 +192,7 @@ export function extractSaleMods(
       template.value !== undefined
         ? rollOf(record, domain, template.statId, template.value, context)
         : undefined;
+    const value = displayValueOf(line.text, template.value);
     const corruption =
       markCorruption &&
       domain === 'implicit' &&
@@ -187,120 +205,12 @@ export function extractSaleMods(
       label,
       text,
       ...(tier !== undefined ? { tier } : {}),
-      ...(roll !== undefined ? { roll, rollBand: rollBandOf(roll) } : {}),
+      ...(value !== undefined ? { value } : {}),
+      ...(roll !== undefined ? { roll } : {}),
       ...(corruption ? { corruption: true as const } : {}),
     });
   }
   return mods;
-}
-
-/** 分組方式：非傳奇依階級（T1 最高），傳奇依擲值分組（1 = 75% 以上） */
-export type GradeKind = 'tier' | 'roll';
-
-const gradeOf = (mod: SaleMod, kind: GradeKind): number | undefined =>
-  kind === 'tier' ? mod.tier : mod.rollBand;
-
-export interface ModPricePoint {
-  readonly itemId: string;
-  readonly value: number;
-  readonly tier?: number;
-  readonly rollBand?: RollBand;
-}
-
-/** 同一條詞綴在某一階（或某一段擲值）的售出；`tier`／`rollBand` 省略表示算不出的那一組 */
-export interface TierBucket {
-  /** 選取用的代碼（`tierSelectionKey`／`rollSelectionKey`） */
-  readonly key: string;
-  readonly kind: GradeKind;
-  readonly tier?: number;
-  readonly rollBand?: RollBand;
-  readonly count: number;
-  readonly median?: number;
-}
-
-const GRADE_SELECTION = /^(.*)#([TR])(\d+|\?)$/;
-
-/** 「這條詞綴而且是這一階」的選取代碼；`tier` 省略表示推算不出階級的那一組 */
-export const tierSelectionKey = (modKey: string, tier?: number): string =>
-  `${modKey}#T${tier ?? '?'}`;
-
-/** 「這條傳奇詞綴而且擲值在這一段」的選取代碼；`band` 省略表示算不出擲值的那一組 */
-export const rollSelectionKey = (modKey: string, band?: RollBand): string =>
-  `${modKey}#R${band ?? '?'}`;
-
-interface ModSelection {
-  readonly modKey: string;
-  readonly kind?: GradeKind;
-  /** undefined：只要有這條詞綴；'?'：算不出階級或擲值 */
-  readonly grade?: number | '?';
-}
-
-function parseSelection(key: string): ModSelection {
-  const match = GRADE_SELECTION.exec(key);
-  if (!match) return { modKey: key };
-  return {
-    modKey: match[1],
-    kind: match[2] === 'T' ? 'tier' : 'roll',
-    grade: match[3] === '?' ? '?' : Number(match[3]),
-  };
-}
-
-const satisfies = (mods: readonly SaleMod[], { modKey, kind, grade }: ModSelection) =>
-  mods.some((mod) => {
-    if (mod.key !== modKey) return false;
-    if (kind === undefined || grade === undefined) return true;
-    const value = gradeOf(mod, kind);
-    return grade === '?' ? value === undefined : value === grade;
-  });
-
-export interface ModDistribution {
-  readonly key: string;
-  readonly domain: ModDomain;
-  readonly label: string;
-  readonly count: number;
-  readonly min?: number;
-  readonly median?: number;
-  readonly max?: number;
-  /** 與整個比較對象售價中位數的差距（divine） */
-  readonly deltaVsTargetMedian?: number;
-  /** 腐化傳奇上 PoB 沒有的固定詞綴（瓦詞） */
-  readonly corruption?: true;
-  /** 瓦詞：與沒腐化的售價中位數的差距（divine）；沒有沒腐化的售出時省略 */
-  readonly deltaVsUncorrupted?: number;
-  readonly points: readonly ModPricePoint[];
-  /**
-   * 依階級分組（高階在前、推算不出的在最後），傳奇則依擲值分組（高擲值在前）；
-   * 這條詞綴沒有任何一筆推算出階級或擲值時省略
-   */
-  readonly tiers?: readonly TierBucket[];
-}
-
-/** 一條傳奇詞綴高擲值（50% 以上）與低擲值（未滿 50%）的售價中位數差 */
-export interface RollImpact {
-  readonly key: string;
-  readonly label: string;
-  readonly highCount: number;
-  readonly lowCount: number;
-  readonly highMedian: number;
-  readonly lowMedian: number;
-  /** highMedian − lowMedian（divine） */
-  readonly delta: number;
-  /** 兩組都有 `ROLL_IMPACT_MIN_SALES` 筆以上；不足時差距只供參考 */
-  readonly reliable: boolean;
-}
-
-/** 數值影響排序每一組至少要有的售出筆數，少於這個數字標為樣本不足 */
-export const ROLL_IMPACT_MIN_SALES = 3;
-
-export interface ModComparison {
-  readonly sales: number;
-  readonly targetMedian?: number;
-  /** 沒腐化的售價中位數；有瓦詞而且有沒腐化的售出時才有 */
-  readonly uncorruptedMedian?: number;
-  /** 依高低擲值價差排序（樣本足夠的在前、價差絕對值大的在前）；沒有傳奇擲值時是空陣列 */
-  readonly rollImpacts: readonly RollImpact[];
-  readonly scale?: { readonly min: number; readonly max: number };
-  readonly mods: readonly ModDistribution[];
 }
 
 export interface PriceStats {
@@ -322,203 +232,4 @@ export function priceStats(sales: readonly ValuedSale[]): PriceStats {
         }
       : {}),
   };
-}
-
-export function compareMods(
-  sales: readonly ValuedSale[],
-  modsOf: (record: SaleRecord) => readonly SaleMod[],
-  domain: ModDomainFilter,
-): ModComparison {
-  const target = priceStats(sales);
-  const uncorrupted = median(
-    sales.flatMap((sale) =>
-      sale.value !== undefined && !isCorruptedSale(sale.record) ? [sale.value] : [],
-    ),
-  );
-  interface ModGroup {
-    mod: SaleMod;
-    points: ModPricePoint[];
-    count: number;
-    tierCounts: Map<number | '?', number>;
-    rollCounts: Map<number | '?', number>;
-    /** 任何一筆把這條詞綴標成瓦詞就算瓦詞（同一條詞綴不因售出順序換區） */
-    corruption: boolean;
-  }
-  const groups = new Map<string, ModGroup>();
-  for (const sale of sales) {
-    for (const mod of modsOf(sale.record)) {
-      if (domain !== 'all' && mod.domain !== domain) continue;
-      const group: ModGroup = groups.get(mod.key) ?? {
-        mod,
-        points: [],
-        count: 0,
-        tierCounts: new Map(),
-        rollCounts: new Map(),
-        corruption: false,
-      };
-      group.count += 1;
-      if (mod.corruption) group.corruption = true;
-      const tierKey = mod.tier ?? '?';
-      group.tierCounts.set(tierKey, (group.tierCounts.get(tierKey) ?? 0) + 1);
-      const rollKey = mod.rollBand ?? '?';
-      group.rollCounts.set(rollKey, (group.rollCounts.get(rollKey) ?? 0) + 1);
-      if (sale.value !== undefined)
-        group.points.push({
-          itemId: sale.record.itemId,
-          value: sale.value,
-          ...(mod.tier !== undefined ? { tier: mod.tier } : {}),
-          ...(mod.rollBand !== undefined ? { rollBand: mod.rollBand } : {}),
-        });
-      groups.set(mod.key, group);
-    }
-  }
-  const mods = [...groups.values()]
-    .map(({ mod, points, count, tierCounts, rollCounts, corruption }): ModDistribution => {
-      const values = points.map((point) => point.value);
-      const modMedian = median(values);
-      const tiers =
-        gradeBuckets(mod.key, 'tier', tierCounts, points) ??
-        gradeBuckets(mod.key, 'roll', rollCounts, points);
-      return {
-        key: mod.key,
-        domain: mod.domain,
-        label: mod.label,
-        count,
-        ...(values.length > 0
-          ? {
-              min: Math.min(...values),
-              median: modMedian,
-              max: Math.max(...values),
-            }
-          : {}),
-        ...(modMedian !== undefined && target.median !== undefined
-          ? { deltaVsTargetMedian: modMedian - target.median }
-          : {}),
-        ...(corruption ? { corruption: true as const } : {}),
-        ...(corruption && modMedian !== undefined && uncorrupted !== undefined
-          ? { deltaVsUncorrupted: modMedian - uncorrupted }
-          : {}),
-        points,
-        ...(tiers ? { tiers } : {}),
-      };
-    })
-    .sort(
-      (a, b) =>
-        b.count - a.count ||
-        (b.median ?? -Infinity) - (a.median ?? -Infinity) ||
-        a.label.localeCompare(b.label),
-    );
-  return {
-    sales: sales.length,
-    ...(target.median !== undefined ? { targetMedian: target.median } : {}),
-    ...(uncorrupted !== undefined && mods.some((mod) => mod.corruption)
-      ? { uncorruptedMedian: uncorrupted }
-      : {}),
-    rollImpacts: rollImpactsOf(mods),
-    ...(target.min !== undefined && target.max !== undefined
-      ? { scale: { min: target.min, max: target.max } }
-      : {}),
-    mods,
-  };
-}
-
-function rollImpactsOf(mods: readonly ModDistribution[]): RollImpact[] {
-  return mods
-    .flatMap((mod): RollImpact[] => {
-      const high = mod.points.filter((point) => point.rollBand === 1 || point.rollBand === 2);
-      const low = mod.points.filter((point) => point.rollBand === 3 || point.rollBand === 4);
-      const highMedian = median(high.map((point) => point.value));
-      const lowMedian = median(low.map((point) => point.value));
-      if (highMedian === undefined || lowMedian === undefined) return [];
-      return [
-        {
-          key: mod.key,
-          label: mod.label,
-          highCount: high.length,
-          lowCount: low.length,
-          highMedian,
-          lowMedian,
-          delta: highMedian - lowMedian,
-          reliable: high.length >= ROLL_IMPACT_MIN_SALES && low.length >= ROLL_IMPACT_MIN_SALES,
-        },
-      ];
-    })
-    .sort(
-      (a, b) =>
-        Number(b.reliable) - Number(a.reliable) ||
-        Math.abs(b.delta) - Math.abs(a.delta) ||
-        a.label.localeCompare(b.label),
-    );
-}
-
-function gradeBuckets(
-  modKey: string,
-  kind: GradeKind,
-  counts: ReadonlyMap<number | '?', number>,
-  points: readonly ModPricePoint[],
-): TierBucket[] | undefined {
-  if (![...counts.keys()].some((grade) => grade !== '?')) return undefined;
-  const pointGrade = (point: ModPricePoint) => (kind === 'tier' ? point.tier : point.rollBand);
-  return [...counts.entries()]
-    .sort(([a], [b]) => (a === '?' ? 1 : b === '?' ? -1 : a - b))
-    .map(([grade, count]): TierBucket => {
-      const exact = grade === '?' ? undefined : grade;
-      const values = points
-        .filter((point) => pointGrade(point) === exact)
-        .map((point) => point.value);
-      const bucketMedian = median(values);
-      const base =
-        kind === 'tier'
-          ? {
-              key: tierSelectionKey(modKey, exact),
-              kind,
-              ...(exact !== undefined ? { tier: exact } : {}),
-            }
-          : {
-              key: rollSelectionKey(modKey, exact as RollBand | undefined),
-              kind,
-              ...(exact !== undefined ? { rollBand: exact as RollBand } : {}),
-            };
-      return {
-        ...base,
-        count,
-        ...(bucketMedian !== undefined ? { median: bucketMedian } : {}),
-      };
-    });
-}
-
-/**
- * 符合所有選取的售出（AND 交集）：選取可以是一條詞綴（`domain:模板`），
- * 或「這條詞綴而且是某一階／某一段擲值」（`tierSelectionKey`／`rollSelectionKey`）。
- */
-export function intersectSales(
-  sales: readonly ValuedSale[],
-  modsOf: (record: SaleRecord) => readonly SaleMod[],
-  selected: ReadonlySet<string>,
-): ValuedSale[] {
-  if (selected.size === 0) return [...sales];
-  const wanted = [...selected].map(parseSelection);
-  return sales.filter((sale) => {
-    const mods = modsOf(sale.record);
-    return wanted.every((selection) => satisfies(mods, selection));
-  });
-}
-
-export type ModEmphasis = 'common' | 'differentiating';
-
-/** 在一組售出中，每一筆都有的詞綴是 common（淡化），其餘是 differentiating（突顯） */
-export function classifyMods(
-  sales: readonly ValuedSale[],
-  modsOf: (record: SaleRecord) => readonly SaleMod[],
-): (record: SaleRecord) => ReadonlyArray<SaleMod & { emphasis: ModEmphasis }> {
-  const counts = new Map<string, number>();
-  for (const sale of sales) {
-    for (const mod of modsOf(sale.record)) counts.set(mod.key, (counts.get(mod.key) ?? 0) + 1);
-  }
-  return (record) =>
-    modsOf(record).map((mod) => ({
-      ...mod,
-      emphasis:
-        sales.length > 1 && counts.get(mod.key) === sales.length ? 'common' : 'differentiating',
-    }));
 }
