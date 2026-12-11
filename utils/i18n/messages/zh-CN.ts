@@ -2474,7 +2474,9 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
     '高掷值 {high} 笔，中位数 {highMedian}；低掷值 {low} 笔，中位数 {lowMedian}',
   'marketAnalytics.compare.corruptionTitle': '瓦词',
   'marketAnalytics.compare.corruptionCaption':
-    '腐化后多出的固定词缀（PoB 原本没有），价差和没腐化的售出比 · 没腐化中位数',
+    '腐化后多出的固定词缀（PoB 原本没有），价差和没腐化的售出比',
+  'marketAnalytics.compare.uncorruptedMedianLabel': '没腐化中位数',
+  'marketAnalytics.compare.noUncorruptedSales': '没有没腐化的售出可比',
   'marketAnalytics.table.corruptionShort': '瓦',
   'marketAnalytics.table.corruptionBadge': '腐化后多出的固定词缀（PoB 原本没有）',
   'marketAnalytics.compare.rollTitle': '只看这条词缀掷值在 {range} 的售出',

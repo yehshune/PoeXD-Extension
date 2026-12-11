@@ -270,7 +270,11 @@ const deltaClass = (delta: number | undefined) =>
           class="flex flex-wrap items-center gap-x-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
         >
           {{ t('marketAnalytics.compare.corruptionCaption') }}
-          <CurrencyAmount :amount="comparison.uncorruptedMedian" currency="divine" converted />
+          <template v-if="comparison.uncorruptedMedian !== undefined">
+            · {{ t('marketAnalytics.compare.uncorruptedMedianLabel') }}
+            <CurrencyAmount :amount="comparison.uncorruptedMedian" currency="divine" converted />
+          </template>
+          <template v-else>· {{ t('marketAnalytics.compare.noUncorruptedSales') }}</template>
         </span>
       </div>
       <ul class="m-0 list-none p-0" :data-ma-mod-section="section.id">

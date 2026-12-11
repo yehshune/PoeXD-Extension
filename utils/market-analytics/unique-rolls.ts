@@ -152,12 +152,13 @@ export function rollRangesOf(
 
 /**
  * 一件傳奇在 PoB 記錄的所有固定詞綴（含固定數值與各版本）的市集代碼本體；
- * 腐化傳奇的固定詞綴不在這裡面，就是瓦詞（腐化後多出或換掉的那條）
+ * 腐化傳奇的固定詞綴不在這裡面，就是瓦詞（腐化後多出或換掉的那條）。
+ * 只要有一條原本的固定詞綴對不到市集代碼就回傳 undefined：無法判斷，不把原本的詞綴誤標成瓦詞
  */
 export function implicitStatKeysOf(
   entries: readonly UniqueEntry[],
   match: EnglishStatMatch,
-): ReadonlySet<string> {
+): ReadonlySet<string> | undefined {
   const keys = new Set<string>();
   for (const entry of entries) {
     for (const line of entry.implicits) {
@@ -166,7 +167,8 @@ export function implicitStatKeysOf(
         line.ranges.map(([lo]) => lo),
       );
       const matched = text === undefined ? undefined : match(text, 'implicit');
-      if (matched) keys.add(statKeyOf(matched.statId));
+      if (!matched) return undefined;
+      keys.add(statKeyOf(matched.statId));
     }
   }
   return keys;

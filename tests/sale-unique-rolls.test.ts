@@ -358,10 +358,14 @@ describe('瓦詞與數值影響', () => {
       ],
       explicits: [line('(10-20)% increased Damage', [[10, 20]])],
     };
-    expect([...implicitStatKeysOf([entry], fakeMatch)]).toEqual([
+    expect([...(implicitStatKeysOf([entry], fakeMatch) ?? [])]).toEqual([
       '+# to all Attributes',
       '+#% to Item Rarity',
     ]);
+    // 有一條原本的固定詞綴對不到代碼時無法判斷，不回傳清單
+    const unmatched: EnglishStatMatch = (text, group) =>
+      text.includes('Rarity') ? undefined : fakeMatch(text, group);
+    expect(implicitStatKeysOf([entry], unmatched)).toBeUndefined();
   });
 
   it('真實資料：腐化 Astramentis 上 PoB 沒有的固定詞綴才標成瓦詞，沒腐化的不標', async () => {
@@ -415,14 +419,47 @@ describe('瓦詞與數值影響', () => {
       corruption: true,
     };
     // 生命：高擲值 3 筆（30、40、50）、低擲值 3 筆（10、10、20）→ 價差 30
-    // 抗性：高擲值 1 筆、低擲值 5 筆 → 樣本少，排在生命後面
+    // 攻速：高擲值 3 筆（10、10、20）、低擲值 3 筆（30、40、50）→ 價差 -30，絕對值一樣大
+    // 法術：高擲值 3 筆（10、20、50）、低擲值 3 筆（10、30、40）→ 價差 -10，排在後面
+    // 抗性：高擲值 1 筆、低擲值 5 筆 → 樣本少，排在最後
+    // 第一筆瓦詞沒有標記（例如當時查不到傳奇），這條詞綴仍算瓦詞
     const rows: Array<[SaleRecord, number, SaleMod[]]> = [
-      [cleanRecord(1), 10, [rolled('life', 10), rolled('res', 10)]],
-      [cleanRecord(2), 10, [rolled('life', 20), rolled('res', 20)]],
-      [cleanRecord(3), 20, [rolled('life', 30), rolled('res', 30)]],
-      [cleanRecord(4), 30, [rolled('life', 80), rolled('res', 40)]],
-      [corruptedRecord(5), 40, [rolled('life', 90), rolled('res', 0), gems]],
-      [corruptedRecord(6), 50, [rolled('life', 100), rolled('res', 100), gems]],
+      [
+        cleanRecord(1),
+        10,
+        [rolled('life', 10), rolled('res', 10), rolled('speed', 90), rolled('spell', 90)],
+      ],
+      [
+        cleanRecord(2),
+        10,
+        [rolled('life', 20), rolled('res', 20), rolled('speed', 90), rolled('spell', 10)],
+      ],
+      [
+        cleanRecord(3),
+        20,
+        [rolled('life', 30), rolled('res', 30), rolled('speed', 90), rolled('spell', 90)],
+      ],
+      [
+        cleanRecord(4),
+        30,
+        [rolled('life', 80), rolled('res', 40), rolled('speed', 10), rolled('spell', 10)],
+      ],
+      [
+        corruptedRecord(5),
+        40,
+        [
+          rolled('life', 90),
+          rolled('res', 0),
+          rolled('speed', 10),
+          rolled('spell', 10),
+          { ...gems, corruption: undefined },
+        ],
+      ],
+      [
+        corruptedRecord(6),
+        50,
+        [rolled('life', 100), rolled('res', 100), rolled('speed', 10), rolled('spell', 90), gems],
+      ],
     ];
     const sales: ValuedSale[] = rows.map(([record, value]) => ({ record, value }));
     const byRecord = new Map(rows.map(([record, , mods]) => [record, mods]));
@@ -445,6 +482,8 @@ describe('瓦詞與數值影響', () => {
       ]),
     ).toEqual([
       ['life', 3, 3, 30, true],
+      ['speed', 3, 3, -30, true],
+      ['spell', 3, 3, -10, true],
       ['res', 1, 5, 30, false],
     ]);
   });

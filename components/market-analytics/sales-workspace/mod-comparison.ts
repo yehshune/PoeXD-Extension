@@ -297,7 +297,7 @@ export interface ModComparison {
   readonly targetMedian?: number;
   /** 沒腐化的售價中位數；有瓦詞而且有沒腐化的售出時才有 */
   readonly uncorruptedMedian?: number;
-  /** 依高低擲值價差排序（樣本足夠的在前、價差大的在前）；沒有傳奇擲值時是空陣列 */
+  /** 依高低擲值價差排序（樣本足夠的在前、價差絕對值大的在前）；沒有傳奇擲值時是空陣列 */
   readonly rollImpacts: readonly RollImpact[];
   readonly scale?: { readonly min: number; readonly max: number };
   readonly mods: readonly ModDistribution[];
@@ -341,6 +341,8 @@ export function compareMods(
     count: number;
     tierCounts: Map<number | '?', number>;
     rollCounts: Map<number | '?', number>;
+    /** 任何一筆把這條詞綴標成瓦詞就算瓦詞（同一條詞綴不因售出順序換區） */
+    corruption: boolean;
   }
   const groups = new Map<string, ModGroup>();
   for (const sale of sales) {
@@ -352,8 +354,10 @@ export function compareMods(
         count: 0,
         tierCounts: new Map(),
         rollCounts: new Map(),
+        corruption: false,
       };
       group.count += 1;
+      if (mod.corruption) group.corruption = true;
       const tierKey = mod.tier ?? '?';
       group.tierCounts.set(tierKey, (group.tierCounts.get(tierKey) ?? 0) + 1);
       const rollKey = mod.rollBand ?? '?';
@@ -369,7 +373,7 @@ export function compareMods(
     }
   }
   const mods = [...groups.values()]
-    .map(({ mod, points, count, tierCounts, rollCounts }): ModDistribution => {
+    .map(({ mod, points, count, tierCounts, rollCounts, corruption }): ModDistribution => {
       const values = points.map((point) => point.value);
       const modMedian = median(values);
       const tiers =
@@ -390,8 +394,8 @@ export function compareMods(
         ...(modMedian !== undefined && target.median !== undefined
           ? { deltaVsTargetMedian: modMedian - target.median }
           : {}),
-        ...(mod.corruption ? { corruption: true as const } : {}),
-        ...(mod.corruption && modMedian !== undefined && uncorrupted !== undefined
+        ...(corruption ? { corruption: true as const } : {}),
+        ...(corruption && modMedian !== undefined && uncorrupted !== undefined
           ? { deltaVsUncorrupted: modMedian - uncorrupted }
           : {}),
         points,
@@ -442,7 +446,7 @@ function rollImpactsOf(mods: readonly ModDistribution[]): RollImpact[] {
     .sort(
       (a, b) =>
         Number(b.reliable) - Number(a.reliable) ||
-        b.delta - a.delta ||
+        Math.abs(b.delta) - Math.abs(a.delta) ||
         a.label.localeCompare(b.label),
     );
 }

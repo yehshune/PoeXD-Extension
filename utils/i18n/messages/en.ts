@@ -2621,7 +2621,9 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'High roll: {high} sales, median {highMedian}; low roll: {low} sales, median {lowMedian}',
   'marketAnalytics.compare.corruptionTitle': 'Corruption implicits',
   'marketAnalytics.compare.corruptionCaption':
-    'Implicits added by corruption (not in Path of Building), compared with uncorrupted sales · uncorrupted median',
+    'Implicits added by corruption (not in Path of Building), compared with uncorrupted sales',
+  'marketAnalytics.compare.uncorruptedMedianLabel': 'Uncorrupted median',
+  'marketAnalytics.compare.noUncorruptedSales': 'no uncorrupted sales to compare',
   'marketAnalytics.table.corruptionShort': 'Corr.',
   'marketAnalytics.table.corruptionBadge': 'Implicit added by corruption (not in Path of Building)',
   'marketAnalytics.compare.rollTitle': 'Show only sales where this mod rolled {range}',

@@ -2471,7 +2471,9 @@ export const ZH_TW_MESSAGES = {
     '高擲值 {high} 筆，中位數 {highMedian}；低擲值 {low} 筆，中位數 {lowMedian}',
   'marketAnalytics.compare.corruptionTitle': '瓦詞',
   'marketAnalytics.compare.corruptionCaption':
-    '腐化後多出的固定詞綴（PoB 原本沒有），價差和沒腐化的售出比 · 沒腐化中位數',
+    '腐化後多出的固定詞綴（PoB 原本沒有），價差和沒腐化的售出比',
+  'marketAnalytics.compare.uncorruptedMedianLabel': '沒腐化中位數',
+  'marketAnalytics.compare.noUncorruptedSales': '沒有沒腐化的售出可比',
   'marketAnalytics.table.corruptionShort': '瓦',
   'marketAnalytics.table.corruptionBadge': '腐化後多出的固定詞綴（PoB 原本沒有）',
   'marketAnalytics.compare.rollTitle': '只看這條詞綴擲值在 {range} 的售出',

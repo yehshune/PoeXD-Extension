@@ -213,7 +213,7 @@ export function createModRollResolver(loadJson: LoadJson = loadExtensionJson) {
   const pending = new Map<string, Promise<UniqueRollData | undefined>>();
   const ready = new Map<string, UniqueRollData>();
   const rangeCache = new Map<string, readonly UniqueRollRange[]>();
-  const implicitCache = new Map<string, ReadonlySet<string>>();
+  const implicitCache = new Map<string, ReadonlySet<string> | null>();
   const keyOf = (version: PoeVersion, realm: TradeRealmId) =>
     `${version}|${ITEM_TEXT_LOCALE[realm] ?? 'en'}`;
 
@@ -301,10 +301,11 @@ export function createModRollResolver(loadJson: LoadJson = loadExtensionJson) {
     if (!found) return undefined;
     const cacheKey = `${found.cacheKey}|${String(context.preferLocal)}`;
     let keys = implicitCache.get(cacheKey);
-    if (!keys) {
-      keys = implicitStatKeysOf(found.entries, englishMatch(found.data, context));
+    if (keys === undefined) {
+      keys = implicitStatKeysOf(found.entries, englishMatch(found.data, context)) ?? null;
       implicitCache.set(cacheKey, keys);
     }
+    if (!keys) return undefined;
     return keys.has(statKeyOf(statId)) ? 'native' : 'added';
   };
 
