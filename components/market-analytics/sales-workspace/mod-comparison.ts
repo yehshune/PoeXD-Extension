@@ -96,6 +96,10 @@ const DOMAIN_BY_CATEGORY: Readonly<Record<string, ModDomain>> = {
   crafted: 'crafted',
 };
 
+/** 物品卡上一組詞綴（依官方分類）所屬的比較範圍；不比較的分類回傳 undefined */
+export const modDomainOfCategory = (category: string): ModDomain | undefined =>
+  DOMAIN_BY_CATEGORY[category];
+
 /** 預設正規化：數字（含小數、正負號）換成 #，空白收斂 */
 export const normalizeModTemplate: ModLineParser = (text) => {
   const label = text

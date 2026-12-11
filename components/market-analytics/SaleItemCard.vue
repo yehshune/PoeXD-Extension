@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { t } from '@/utils/i18n';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import type { SaleTextLocalizer } from '@/utils/market-analytics/sale-text-localizer';
+import { modDomainOfCategory, type SaleMod } from './sales-workspace/mod-comparison';
 import { buildSaleItemView, SALE_RARITY_COLOR, type SaleItemModGroup } from './sale-item-view';
 
 /**
@@ -15,7 +16,29 @@ const props = defineProps<{
   localizer: SaleTextLocalizer;
   /** 釘選狀態下右上角有操作按鈕，隱藏右側飾條避免重疊 */
   hideRightOrnament?: boolean;
+  /** 可以點選的詞綴（詳細檢視釘選時：點了改看這條詞綴）；省略時詞綴只是文字 */
+  pickableMods?: readonly SaleMod[];
+  /** 目前選定的詞綴，標出來 */
+  activeMod?: string | null;
 }>();
+const emit = defineEmits<{ pick: [key: string] }>();
+
+/**
+ * 卡片上的詞綴行與詞綴代碼都是同一行原文經過同一個在地化，所以用「比較範圍＋文字」對應；
+ * 只用文字的話固定詞綴與隨機詞綴同字時會對到別條。
+ */
+const pickKeys = computed(() => {
+  const map = new Map<string, string>();
+  for (const mod of props.pickableMods ?? []) {
+    const id = `${mod.domain}|${mod.text}`;
+    if (!map.has(id)) map.set(id, mod.key);
+  }
+  return map;
+});
+const pickKeyOf = (category: string, line: string) => {
+  const domain = modDomainOfCategory(category);
+  return domain ? pickKeys.value.get(`${domain}|${line}`) : undefined;
+};
 
 const view = computed(() => buildSaleItemView(props.record.item, props.localizer));
 
@@ -149,7 +172,19 @@ const separatorStyle = computed(() => ({
             :data-ma-mod-category="group.category"
             :style="{ color: modColor(group.category) }"
           >
-            <div v-for="(line, row) in group.lines" :key="row">{{ line }}</div>
+            <template v-for="(line, row) in group.lines" :key="row">
+              <button
+                v-if="pickKeyOf(group.category, line)"
+                type="button"
+                :data-ma-card-mod="pickKeyOf(group.category, line)"
+                :aria-pressed="pickKeyOf(group.category, line) === activeMod"
+                class="-mx-[var(--pxd-space-xs)] block w-[calc(100%+2*var(--pxd-space-xs))] cursor-pointer rounded-sm border border-transparent bg-transparent px-[var(--pxd-space-xs)] text-inherit transition-colors hover:border-border hover:bg-muted/40 focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-primary/10"
+                @click="emit('pick', pickKeyOf(group.category, line) ?? '')"
+              >
+                {{ line }}
+              </button>
+              <div v-else>{{ line }}</div>
+            </template>
           </div>
         </template>
         <div v-else class="text-[var(--pxd-corrupted)]">

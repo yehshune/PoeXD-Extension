@@ -2482,7 +2482,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.detail.chart.priceCaption':
     '每个点是一笔售出，灰线是当时行情（依时间上最接近的 6 笔售出的涨跌趋势推估）；点的深浅是「词缀数值与售价」图选定词缀的数值，淡灰色是不符合筛选的售出',
   'marketAnalytics.detail.chart.priceHintLabel': '售价走势说明',
-  'marketAnalytics.detail.chart.clickHint': '点一下在表格中找到这笔',
+  'marketAnalytics.detail.cardHint': '点一下固定，就能点卡片上的词缀改看它的影响',
   'marketAnalytics.detail.chart.noBaseline': '每个点是一笔售出；售出少于 4 笔，还估不出当时行情',
   'marketAnalytics.detail.chart.baselineLegend': '当时行情',
   'marketAnalytics.detail.chart.priceLine': '售价 {value}',
@@ -2544,8 +2544,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.table.showMore': '再显示 {count} 笔',
   'marketAnalytics.table.itemCard': '物品卡',
   'marketAnalytics.table.closeCard': '关闭物品卡',
-  'marketAnalytics.table.pickHint':
-    '滑过物品图标或名称看物品卡，点一下记录固定；点词缀标签，打开这件物品的详细视图并只看有这条词缀的售出',
+  'marketAnalytics.table.pickHint': '滑过一笔售出看物品卡；点一下打开这件物品的详细视图',
   'marketAnalytics.table.hintLabel': '售出记录操作说明',
   'marketAnalytics.table.rollBadge': '掷值 {roll}%（0% = 范围最小值、100% = 最大值）',
   'marketAnalytics.table.tierBadge': '推算阶级 T{tier}',

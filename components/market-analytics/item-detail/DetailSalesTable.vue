@@ -1,17 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, shallowRef, watch } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { ArrowDown, ArrowUp } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
-import type { SaleTextLocalizer } from '@/utils/market-analytics/sale-text-localizer';
 import type { SaleMod } from '../sales-workspace/mod-comparison';
 import type { ModSummary } from '../sales-workspace/item-detail';
 import type { ValuedSale } from '../sales-workspace/sales-projections';
 import CurrencyAmount from '../CurrencyAmount.vue';
-import SaleItemPopover from '../SaleItemPopover.vue';
 import SaleItemThumb from '../SaleItemThumb.vue';
 import InfoHint from '../InfoHint.vue';
-import { useSaleItemCard } from '../useSaleItemCard';
 import { saleItemIcon } from '../sale-item-view';
 import { formatDateTime } from '../format';
 import { formatModValue, formatPremium, ratioClass } from './detail-format';
@@ -26,14 +23,19 @@ export interface DetailRow extends ValuedSale {
 
 /**
  * 詳細表格：每筆售出一列，多數售出都有的詞綴各自一欄（數值，傳奇附擲值、非傳奇附階級），
- * 其餘詞綴（含瓦詞）列在物品名稱下方。點欄位標題排序；滑過物品名稱預覽物品卡、點一列固定。
+ * 其餘詞綴（含瓦詞）列在物品名稱下方。點欄位標題排序；滑過一列顯示物品卡、點一列釘選（物品卡由上層管理）。
  */
 const props = defineProps<{
   rows: readonly DetailRow[];
   columns: readonly string[];
   mods: readonly ModSummary[];
-  highlighted: string | null;
-  localizer: SaleTextLocalizer;
+  /** 物品卡釘選中的那一列 */
+  pinned: string | null;
+}>();
+const emit = defineEmits<{
+  enter: [itemId: string, event: Event];
+  leave: [];
+  pin: [itemId: string, event: Event];
 }>();
 
 type SortKey = 'soldAt' | 'value' | 'premium' | `mod:${string}`;
@@ -90,25 +92,6 @@ watch(
 
 const cellOf = (row: DetailRow, key: string) => row.mods.find((mod) => mod.key === key);
 const otherMods = (row: DetailRow) => row.mods.filter((mod) => !columnKeys.value.has(mod.key));
-
-// 物品卡：與售出紀錄表格相同，滑過物品名稱預覽、點一列固定
-const card = useSaleItemCard({ rows: () => props.rows, rowSelector: '[data-ma-detail-row]' });
-
-// 從圖上點某筆：確保它在可見範圍內、捲到畫面中央並固定物品卡
-watch(
-  () => props.highlighted,
-  async (itemId) => {
-    if (!itemId) return;
-    const index = sorted.value.findIndex((row) => row.record.itemId === itemId);
-    if (index < 0) return;
-    visibleCount.value = Math.max(visibleCount.value, index + 1);
-    await nextTick();
-    const row = document.querySelector<HTMLElement>(`[data-ma-detail-row="${itemId}"]`);
-    if (!row) return;
-    row.scrollIntoView({ block: 'center' });
-    card.pinAt(itemId, row);
-  },
-);
 
 const TH =
   'whitespace-nowrap px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-left font-normal';
@@ -202,33 +185,25 @@ const TD = 'px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] align-top';
             :key="row.record.itemId"
             :data-ma-detail-row="row.record.itemId"
             tabindex="0"
-            :aria-pressed="card.pinnedId.value === row.record.itemId"
+            :aria-pressed="pinned === row.record.itemId"
             class="cursor-pointer border-b border-border/60 outline-none hover:bg-muted/30 focus-visible:bg-muted/30 aria-pressed:bg-accent/40"
-            :class="highlighted === row.record.itemId ? 'bg-accent/40' : ''"
-            @click="card.togglePin(row.record.itemId, $event)"
-            @keydown.enter.self.prevent="card.togglePin(row.record.itemId, $event)"
-            @focus.self="card.previewEnter(row.record.itemId, $event)"
-            @blur.self="card.previewLeave"
+            @mouseenter="emit('enter', row.record.itemId, $event)"
+            @mouseleave="emit('leave')"
+            @focus.self="emit('enter', row.record.itemId, $event)"
+            @blur.self="emit('leave')"
+            @click="emit('pin', row.record.itemId, $event)"
+            @keydown.enter.self.prevent="emit('pin', row.record.itemId, $event)"
           >
             <td :class="[TD, 'whitespace-nowrap tabular-nums text-muted-foreground']">
               {{ formatDateTime(row.record.soldAt) }}
             </td>
             <td :class="[TD, 'min-w-[200px]']">
               <span class="flex items-start gap-[var(--pxd-space-sm)]">
-                <SaleItemThumb
-                  :src="saleItemIcon(row.record.item)"
-                  size="sm"
-                  @mouseenter="card.previewEnter(row.record.itemId, $event)"
-                  @mouseleave="card.previewLeave"
-                />
+                <SaleItemThumb :src="saleItemIcon(row.record.item)" size="sm" />
                 <span class="min-w-0">
-                  <span
-                    class="block truncate font-medium"
-                    data-ma-detail-row-name
-                    @mouseenter="card.previewEnter(row.record.itemId, $event)"
-                    @mouseleave="card.previewLeave"
-                    >{{ row.name }}</span
-                  >
+                  <span class="block truncate font-medium" data-ma-detail-row-name>{{
+                    row.name
+                  }}</span>
                   <span
                     v-for="mod in otherMods(row)"
                     :key="mod.key"
@@ -309,13 +284,5 @@ const TD = 'px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] align-top';
         }}
       </Button>
     </div>
-    <SaleItemPopover
-      v-if="card.shown.value"
-      :record="card.shown.value.record"
-      :localizer="localizer"
-      :anchor="card.shown.value.anchor"
-      :pinned="card.shown.value.pinned"
-      @close="card.close"
-    />
   </section>
 </template>

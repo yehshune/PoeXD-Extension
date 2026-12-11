@@ -255,6 +255,10 @@ export function createSalesAnalyticsWorkspace(
     }
     return values;
   });
+  /** 詳細檢視的物品卡可能顯示的售出（含圖上淡化、不符合篩選的點）與它們的詞綴 */
+  const detailSales = computed(() =>
+    targetSales.value.map(({ record }) => ({ record, mods: modsOf(record) })),
+  );
   /** 詳細檢視的表格：符合篩選的售出，新的在前 */
   const detailRows = computed(() =>
     [...matchedTargetSales.value]
@@ -297,11 +301,7 @@ export function createSalesAnalyticsWorkspace(
   });
 
   const tableRows = computed(() =>
-    tableSales.value.map((sale) => ({
-      ...sale,
-      name: displayName(sale.record.item),
-      mods: modsOf(sale.record),
-    })),
+    tableSales.value.map((sale) => ({ ...sale, name: displayName(sale.record.item) })),
   );
 
   const clearDetailState = () => {
@@ -482,6 +482,7 @@ export function createSalesAnalyticsWorkspace(
     focusValues,
     itemDetail,
     detailRows,
+    detailSales,
     query,
     currency,
     currencies,
@@ -558,22 +559,12 @@ export function createSalesAnalyticsWorkspace(
       clearDetailState();
     },
 
-    /**
-     * 在售出紀錄點某筆的詞綴：打開這筆的傳奇或底材的詳細檢視，並只看有這條詞綴的售出；
-     * 已在看同一件物品時切換這條詞綴的篩選。
-     */
-    pickMod(record: SaleRecord, key: string) {
+    /** 在售出紀錄點某筆：打開這筆的傳奇或底材的詳細檢視 */
+    openSale(record: SaleRecord) {
       const group = comparisonTargetOf(record.item).key;
-      if (group !== targetKey.value) {
-        targetKey.value = group;
-        storedModFilters.value = new Map([[key, {}]]);
-        chosenFocusMod.value = key;
-        return;
-      }
-      const next = new Map(modFilters.value);
-      if (next.has(key)) next.delete(key);
-      else next.set(key, {});
-      storedModFilters.value = next;
+      if (group === targetKey.value) return;
+      targetKey.value = group;
+      clearDetailState();
     },
 
     /** 設定一條詞綴的數值範圍；傳 undefined 移除這條篩選 */
