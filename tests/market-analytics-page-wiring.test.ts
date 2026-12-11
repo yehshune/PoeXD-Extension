@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, effectScope, h, nextTick, shallowRef, type App } from 'vue';
 
@@ -97,6 +99,16 @@ describe('Ledger settings panel wiring', () => {
     confirm.mockReturnValue(true);
     view.querySelector<HTMLButtonElement>('[data-ma-clear-ledger]')?.click();
     expect(ledger.clearLedger).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses browser default scrollbar on the outermost market-analytics html element', () => {
+    const html = readFileSync(
+      resolve(process.cwd(), 'entrypoints/market-analytics/index.html'),
+      'utf8',
+    );
+    expect(html).toMatch(/<html\b[^>]*>/);
+    const htmlTag = html.match(/<html\b[^>]*>/)?.[0] ?? '';
+    expect(htmlTag).not.toContain('pxd-scrollbar');
   });
 });
 
