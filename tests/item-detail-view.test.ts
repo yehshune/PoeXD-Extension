@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, type App } from 'vue';
 import ItemDetailView from '@/components/market-analytics/item-detail/ItemDetailView.vue';
 import { createFakeSalesHost } from '@/components/market-analytics/sales-workspace/fake-host';
@@ -47,6 +47,8 @@ beforeEach(() => {
   resetI18nStateForTests('en');
 });
 afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   app?.unmount();
   app = undefined;
   document.body.innerHTML = '';
@@ -79,15 +81,14 @@ async function mountDetail() {
             detail: workspace.itemDetail.value,
             kpis: workspace.targetKpis.value,
             rows: workspace.detailRows.value,
+            sales: workspace.detailSales.value,
             filters: workspace.modFilters.value,
             focusMod: workspace.focusMod.value,
             focusSeries: workspace.focusSeries.value,
             focusValues: workspace.focusValues.value,
-            highlighted: workspace.highlightedItemId.value,
             localizer: workspace.localizer.value,
             dayFilter: workspace.selectedDay.value,
             onClose: workspace.clearComparison,
-            onJump: workspace.jumpToSale,
             onFocus: workspace.focusOn,
             onSetFilter: workspace.setModFilter,
             onClearFilters: workspace.clearModFilters,
@@ -102,6 +103,10 @@ async function mountDetail() {
 }
 
 const all = (root: ParentNode, selector: string) => [...root.querySelectorAll(selector)];
+const popover = () => document.querySelector<HTMLElement>('[data-ma-item-popover]');
+/** 售價走勢圖上的第一個點（前 8 個點屬於售價走勢） */
+const firstPriceDot = (container: HTMLElement) =>
+  container.querySelector<SVGGElement>('[data-ma-detail-point]')!;
 
 describe('ItemDetailView', () => {
   it('renders the price chart with a baseline, the mod chart, impacts and one table row per sale', async () => {
@@ -200,5 +205,109 @@ describe('ItemDetailView', () => {
     await nextTick();
     expect(workspace.target.value).toBeUndefined();
     expect(container.querySelector('[data-closed]')).not.toBeNull();
+  });
+
+  it('shows the item card with the chart values while hovering a dot and hides it on leave', async () => {
+    const { container } = await mountDetail();
+    vi.useFakeTimers();
+    const dot = firstPriceDot(container);
+    dot.dispatchEvent(new MouseEvent('mouseenter'));
+    await vi.advanceTimersByTimeAsync(300);
+    await nextTick();
+    expect(popover()?.dataset.pinned).toBeUndefined();
+    expect(popover()?.querySelector('[data-ma-item-card]')?.textContent).toContain("Watcher's Eye");
+    // 卡片上方帶這個點在圖上的售價；還沒釘選時詞綴不能點，下方提示可以釘選
+    expect(popover()?.querySelector('[data-ma-item-summary]')?.textContent).toContain('div');
+    expect(popover()?.querySelector('[data-ma-card-mod]')).toBeNull();
+    expect(popover()?.querySelector('[data-ma-item-hint]')).not.toBeNull();
+
+    dot.dispatchEvent(new MouseEvent('mouseleave'));
+    await nextTick();
+    expect(popover()).toBeNull();
+  });
+
+  it('pins the card on a dot click without scrolling, and picks a mod from the pinned card', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const { container, workspace } = await mountDetail();
+    const dot = firstPriceDot(container);
+    dot.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await nextTick();
+    expect(popover()?.dataset.pinned).toBe('true');
+    expect(scroll).not.toHaveBeenCalled();
+    expect(popover()?.querySelector('[data-ma-item-hint]')).toBeNull();
+
+    const haste = [...popover()!.querySelectorAll<HTMLButtonElement>('[data-ma-card-mod]')].find(
+      (button) => button.textContent?.includes('Haste'),
+    )!;
+    expect(haste).toBeDefined();
+    haste.click();
+    await nextTick();
+    expect(workspace.focusMod.value).toBe(haste.dataset.maCardMod);
+    // 換了詞綴後卡片仍釘選，並標出目前看的詞綴
+    expect(popover()?.dataset.pinned).toBe('true');
+    expect(
+      popover()
+        ?.querySelector(`[data-ma-card-mod="${haste.dataset.maCardMod}"]`)
+        ?.getAttribute('aria-pressed'),
+    ).toBe('true');
+
+    // 再點同一點取消釘選
+    firstPriceDot(container).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await nextTick();
+    expect(popover()).toBeNull();
+  });
+
+  it('shares the card between the table rows and the chart dots', async () => {
+    const { container } = await mountDetail();
+    const row = container.querySelector<HTMLElement>('tbody [data-ma-detail-row]')!;
+    row.click();
+    await nextTick();
+    expect(popover()?.dataset.pinned).toBe('true');
+    expect(row.getAttribute('aria-pressed')).toBe('true');
+    // 同一筆在圖上的點跟著放大
+    const id = row.getAttribute('data-ma-detail-row')!;
+    const circle = container.querySelectorAll(`[data-ma-detail-point="${id}"] circle`)[1];
+    expect(circle?.getAttribute('r')).toBe('7');
+    // 表格列本身已有數值，不帶摘要
+    expect(popover()?.querySelector('[data-ma-item-summary]')).toBeNull();
+  });
+
+  it('moves the pinned card to another spot of the same sale instead of unpinning it', async () => {
+    const { container } = await mountDetail();
+    const row = container.querySelector<HTMLElement>('tbody [data-ma-detail-row]')!;
+    const id = row.getAttribute('data-ma-detail-row')!;
+    row.click();
+    await nextTick();
+    const dot = container.querySelector<SVGGElement>(`[data-ma-detail-point="${id}"]`)!;
+    dot.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await nextTick();
+    expect(popover()?.dataset.pinned).toBe('true');
+    // 改釘到圖上的點，帶上這張圖的摘要
+    expect(popover()?.querySelector('[data-ma-item-summary]')).not.toBeNull();
+  });
+
+  it('keeps the pinned card on the page when its dot leaves the mod chart after picking another mod', async () => {
+    const { container, workspace } = await mountDetail();
+    // 第 2 筆沒有 Haste：釘選它在詞綴圖上的點，再從卡片改看 Haste，這個點就不在詞綴圖上了
+    const id = workspace.detailSales.value[1].record.itemId;
+    const dots = container.querySelectorAll<SVGGElement>(`[data-ma-detail-point="${id}"]`);
+    expect(dots).toHaveLength(2);
+    dots[1].dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await nextTick();
+    const haste = [...popover()!.querySelectorAll<HTMLButtonElement>('[data-ma-card-mod]')].find(
+      (button) => button.textContent?.includes('Haste'),
+    );
+    // 這筆沒有 Haste，卡片上沒有這條可點；改用工作區切換詞綴
+    expect(haste).toBeUndefined();
+    const hasteKey = workspace.itemDetail.value.mods.find((mod) =>
+      mod.label.startsWith('Haste'),
+    )!.key;
+    workspace.focusOn(hasteKey);
+    await nextTick();
+    await nextTick();
+    await nextTick();
+    expect(container.querySelectorAll(`[data-ma-detail-point="${id}"]`)).toHaveLength(1);
+    expect(popover()?.dataset.pinned).toBe('true');
   });
 });

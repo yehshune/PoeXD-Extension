@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue';
-import ChartTooltip from '../ChartTooltip.vue';
 
 /**
  * 詳細檢視共用的散點圖：純 SVG、單一 y 軸、顏色只用主題變數。每個點至少 9px、外圈一圈背景色，
- * 滑過點立刻顯示提示框、離開點就收起，點擊選取（跳到表格那一筆）。可另外畫一條折線（當時行情）、一條趨勢線與一條參考線。
+ * 滑過點、離開點與點擊都交給上層（顯示、收起與釘選那一筆的物品卡）。可另外畫一條折線（當時行情）、一條趨勢線與一條參考線。
  * 點的鍵盤操作由同一頁的表格提供（每個點都對應表格的一列）。
  */
 export interface ScatterPoint {
@@ -15,8 +14,6 @@ export interface ScatterPoint {
   readonly color?: string;
   /** 不符合篩選：淡化 */
   readonly faded?: boolean;
-  /** 提示框每一行 */
-  readonly lines: readonly string[];
 }
 
 const props = defineProps<{
@@ -34,7 +31,11 @@ const props = defineProps<{
   /** y 軸從 0 開始（價格）；溢價等可正可負的量省略 */
   zeroBased?: boolean;
 }>();
-const emit = defineEmits<{ select: [id: string] }>();
+const emit = defineEmits<{
+  enter: [id: string, event: Event];
+  leave: [];
+  pin: [id: string, event: Event];
+}>();
 
 const WIDTH = 720;
 const HEIGHT = 240;
@@ -104,17 +105,25 @@ const layout = computed(() => {
   };
 });
 
-const hovered = shallowRef<{ point: ScatterPoint; cx: number; cy: number } | null>(null);
+const hoveredId = shallowRef<string | null>(null);
+const radius = (id: string) => (props.highlighted === id ? 7 : hoveredId.value === id ? 6 : 4.5);
+const onEnter = (id: string, event: Event) => {
+  hoveredId.value = id;
+  emit('enter', id, event);
+};
+const onLeave = () => {
+  hoveredId.value = null;
+  emit('leave');
+};
 </script>
 
 <template>
-  <div class="relative">
+  <div>
     <svg
       :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
       class="block h-auto w-full"
       role="group"
       :aria-label="label"
-      @mouseleave="hovered = null"
     >
       <g class="text-[11px]" fill="var(--muted-foreground)">
         <template v-for="tick in layout.yTicks" :key="`y${tick.v}`">
@@ -174,16 +183,16 @@ const hovered = shallowRef<{ point: ScatterPoint; cx: number; cy: number } | nul
         :key="dot.point.id"
         class="cursor-pointer"
         :data-ma-detail-point="dot.point.id"
-        @mouseenter="hovered = dot"
-        @mouseleave="hovered = null"
-        @click="emit('select', dot.point.id)"
+        @mouseenter="onEnter(dot.point.id, $event)"
+        @mouseleave="onLeave"
+        @click="emit('pin', dot.point.id, $event)"
       >
         <!-- 比點大的透明命中區，小點也好點 -->
         <circle :cx="dot.cx" :cy="dot.cy" r="10" fill="transparent" />
         <circle
           :cx="dot.cx"
           :cy="dot.cy"
-          :r="highlighted === dot.point.id ? 7 : 4.5"
+          :r="radius(dot.point.id)"
           :fill="
             dot.point.faded ? 'var(--muted-foreground)' : (dot.point.color ?? 'var(--primary)')
           "
@@ -194,11 +203,5 @@ const hovered = shallowRef<{ point: ScatterPoint; cx: number; cy: number } | nul
         />
       </g>
     </svg>
-    <ChartTooltip
-      v-if="hovered"
-      :x="hovered.cx / WIDTH"
-      :y="hovered.cy / HEIGHT"
-      :lines="hovered.point.lines"
-    />
   </div>
 </template>

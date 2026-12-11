@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, useTemplateRef } from 'vue';
+import { computed, nextTick, useTemplateRef } from 'vue';
 import { useElementSize } from '@vueuse/core';
 import { ArrowLeft, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
+import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import type { SaleTextLocalizer } from '@/utils/market-analytics/sale-text-localizer';
+import type { SaleMod } from '../sales-workspace/mod-comparison';
 import type {
   ItemDetail,
   ModFilters,
@@ -13,7 +15,9 @@ import type {
 } from '../sales-workspace/item-detail';
 import type { RankingRow, SalesKpis } from '../sales-workspace/sales-projections';
 import CurrencyAmount from '../CurrencyAmount.vue';
+import SaleItemPopover from '../SaleItemPopover.vue';
 import SaleItemThumb from '../SaleItemThumb.vue';
+import { useSaleItemCard } from '../useSaleItemCard';
 import { SALE_RARITY_COLOR } from '../sale-item-view';
 import DetailCharts from './DetailCharts.vue';
 import DetailModFilters from './DetailModFilters.vue';
@@ -26,6 +30,7 @@ import { formatPremium } from './detail-format';
  * 標題列（返回、物品、概況）捲動時固定在頂端；左邊主欄是售價走勢、詞綴數值圖與這件物品的表格，
  * 右邊側欄是詞綴影響與數值篩選，捲動時也固定，調整篩選時圖和表格一直在旁邊。窄螢幕改成單欄：
  * 圖 → 影響與篩選 → 表格。
+ * 圖上的點與表格的列共用一張物品卡：滑過顯示、離開收起，點一下釘選；釘選後可以點卡片上的詞綴改看它。
  */
 const props = defineProps<{
   target: RankingRow;
@@ -33,18 +38,18 @@ const props = defineProps<{
   /** 這件物品在目前日期範圍內的營收（含實際收到的各通貨） */
   kpis: SalesKpis;
   rows: readonly DetailRow[];
+  /** 物品卡可能顯示的售出（含圖上不符合篩選的點）與它們的詞綴 */
+  sales: readonly { readonly record: SaleRecord; readonly mods: readonly SaleMod[] }[];
   filters: ModFilters;
   focusMod: string | null;
   focusSeries: ModPremiumSeries;
   focusValues: ReadonlyMap<string, number>;
-  highlighted: string | null;
   localizer: SaleTextLocalizer;
   /** 趨勢圖點選的日期（也套用在詳細檢視） */
   dayFilter: string | null;
 }>();
 const emit = defineEmits<{
   close: [];
-  jump: [itemId: string];
   focus: [key: string];
   setFilter: [key: string, filter: ModValueFilter | undefined];
   clearFilters: [];
@@ -63,6 +68,36 @@ const showReceived = computed(() => {
   if (perCurrency.length === 0) return false;
   return total === undefined || perCurrency.length > 1 || perCurrency[0].currency !== 'divine';
 });
+
+const card = useSaleItemCard({
+  records: () => props.sales.map((sale) => sale.record),
+  anchorSelector: '[data-ma-detail-row], [data-ma-detail-point]',
+});
+// 卡片上能點的詞綴：只有詞綴圖選得到的（有數值、至少兩筆）
+const focusable = computed(
+  () => new Set(props.detail.mods.filter((mod) => mod.valued >= 2).map((mod) => mod.key)),
+);
+const cardMods = computed(() => {
+  const shown = card.shown.value;
+  if (!shown) return [];
+  const sale = props.sales.find((entry) => entry.record === shown.record);
+  return (sale?.mods ?? []).filter((mod) => focusable.value.has(mod.key));
+});
+
+/** 用鍵盤（Enter）釘選時把焦點移到卡片上的第一個詞綴，卡片在頁面最後面，Tab 走不到 */
+const onPin = (itemId: string, event: Event, summary?: () => readonly string[]) => {
+  card.togglePin(itemId, event, summary);
+  if (!(event instanceof KeyboardEvent) || card.pinnedId.value !== itemId) return;
+  void nextTick(() =>
+    document
+      .querySelector<HTMLElement>(
+        '[data-ma-item-popover] [data-ma-card-mod], [data-ma-item-popover-close]',
+      )
+      ?.focus(),
+  );
+};
+// 換詞綴、篩選或日期後點會移動，物品卡跟著重新定位
+const relayoutKey = computed(() => [props.focusMod, props.filters, props.dayFilter]);
 
 const STAT = 'flex items-center gap-[var(--pxd-space-xs)]';
 </script>
@@ -180,9 +215,11 @@ const STAT = 'flex items-center gap-[var(--pxd-space-xs)]';
         :focus-mod="focusMod"
         :focus-series="focusSeries"
         :focus-values="focusValues"
-        :highlighted="highlighted"
+        :pinned="card.pinnedId.value"
         @focus="emit('focus', $event)"
-        @jump="emit('jump', $event)"
+        @enter="card.previewEnter"
+        @leave="card.previewLeave"
+        @pin="onPin"
       />
       <aside
         data-ma-detail-rail
@@ -207,9 +244,26 @@ const STAT = 'flex items-center gap-[var(--pxd-space-xs)]';
         :rows="rows"
         :columns="detail.columns"
         :mods="detail.mods"
-        :highlighted="highlighted"
-        :localizer="localizer"
+        :pinned="card.pinnedId.value"
+        @enter="card.previewEnter"
+        @leave="card.previewLeave"
+        @pin="onPin"
       />
     </div>
+    <SaleItemPopover
+      v-if="card.shown.value"
+      :record="card.shown.value.record"
+      :localizer="localizer"
+      :anchor="card.shown.value.anchor"
+      :pinned="card.shown.value.pinned"
+      :summary="card.shown.value.summary"
+      :pickable-mods="cardMods"
+      :active-mod="focusMod"
+      :hint="cardMods.length > 0 ? t('marketAnalytics.detail.cardHint') : undefined"
+      :relayout-key="relayoutKey"
+      @close="card.close"
+      @detached="card.reanchor"
+      @pick="emit('focus', $event)"
+    />
   </section>
 </template>

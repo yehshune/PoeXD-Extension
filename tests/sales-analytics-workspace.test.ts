@@ -300,52 +300,32 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
     expect(workspace.detailRows.value).toHaveLength(3);
   });
 
-  it('starts a detail view from a mod picked on a sale row and toggles further picks', async () => {
-    const records = eyeSales();
-    const { workspace } = await setup([
-      ...records,
-      sale({ item: { name: '', typeLine: 'Ruby Ring', explicitMods: ['+30 to Strength'] } }),
-    ]);
-    const row = workspace.tableRows.value.find((entry) =>
-      entry.mods.some((mod) => mod.label.startsWith('Discipline: # to maximum')),
-    )!;
-    const discipline = row.mods.find((mod) => mod.label.startsWith('Discipline: # to maximum'))!;
-
-    workspace.pickMod(row.record, discipline.key);
-
-    expect(workspace.target.value?.kind).toBe('unique');
-    expect([...workspace.modFilters.value.keys()]).toEqual([discipline.key]);
-    expect(workspace.focusMod.value).toBe(discipline.key);
-    expect(workspace.detailRows.value).toHaveLength(2);
-
-    workspace.pickMod(row.record, discipline.key);
-    expect(workspace.modFilters.value.size).toBe(0);
-    expect(workspace.target.value?.kind).toBe('unique');
-
-    const ruby = workspace.ranking.value.find((entry) => entry.name === 'Ruby Ring')!;
-    workspace.selectTarget(ruby.key);
-    expect(workspace.modFilters.value.size).toBe(0);
-    expect(new Set(workspace.detailRows.value.map((entry) => entry.name))).toEqual(
-      new Set(['Ruby Ring']),
-    );
-  });
-
-  it('switches the detail view to another item group when a mod of that group is picked', async () => {
-    const { workspace } = await setup([
-      sale({ item: watchersEye(['Haste: 10% chance to gain Onslaught']) }),
-      sale({ item: { name: '', typeLine: 'Ruby Ring', explicitMods: ['+30 to Strength'] } }),
-    ]);
+  it('opens the detail view of the item a sale row belongs to', async () => {
+    const { workspace } = await setup(eyeSales());
     const eye = workspace.tableRows.value.find((entry) => entry.name.includes("Watcher's Eye"))!;
-    workspace.pickMod(eye.record, eye.mods[1].key);
+    workspace.openSale(eye.record);
+    expect(workspace.target.value?.kind).toBe('unique');
+    expect(workspace.modFilters.value.size).toBe(0);
+    expect(workspace.detailRows.value).toHaveLength(3);
+    // 物品卡可以顯示這件物品的每一筆售出，並帶著詞綴
+    expect(workspace.detailSales.value).toHaveLength(3);
+    expect(workspace.detailSales.value[0].mods.length).toBeGreaterThan(0);
+
+    // 已在看同一件物品時不重設篩選
+    const discipline = workspace.itemDetail.value.mods.find((mod) =>
+      mod.label.startsWith('Discipline: # to maximum'),
+    )!;
+    workspace.setModFilter(discipline.key, {});
+    workspace.openSale(eye.record);
+    expect(workspace.modFilters.value.size).toBe(1);
+
+    // 換到另一件物品時清掉舊的篩選
     const rubyRecord = workspace.records.value.find(
       (record) => record.item.typeLine === 'Ruby Ring',
     )!;
-    const ruby = workspace.tableRows.value.find((entry) => entry.record === rubyRecord)!;
-
-    workspace.pickMod(ruby.record, ruby.mods[0].key);
-
+    workspace.openSale(rubyRecord);
     expect(workspace.target.value?.name).toBe('Ruby Ring');
-    expect([...workspace.modFilters.value.keys()]).toEqual([ruby.mods[0].key]);
+    expect(workspace.modFilters.value.size).toBe(0);
   });
 
   it('measures mod impact against the market price at the time, not raw prices', async () => {
@@ -441,9 +421,11 @@ describe('SalesAnalyticsWorkspace ranking and mod comparison', () => {
         }),
       ),
     );
-    const row = workspace.tableRows.value[0];
-    const frozen = row.mods.find((mod) => mod.label === 'Cannot be Frozen')!;
-    workspace.pickMod(row.record, frozen.key);
+    workspace.selectTarget(workspace.ranking.value[0].key);
+    const frozen = workspace.detailSales.value[0].mods.find(
+      (mod) => mod.label === 'Cannot be Frozen',
+    )!;
+    workspace.focusOn(frozen.key);
     expect(workspace.focusMod.value).not.toBe(frozen.key);
     expect(workspace.focusMod.value).toBe(
       workspace.itemDetail.value.mods.find((mod) => mod.label.startsWith('Discipline'))!.key,
@@ -545,11 +527,13 @@ describe('SalesAnalyticsWorkspace display translation', () => {
     expect(workspace.ranking.value).toHaveLength(1);
     expect(workspace.ranking.value[0].name).toBe('看守之眼');
     expect(workspace.tableRows.value[0].name).toBe('看守之眼 稜光珠寶');
-    expect(workspace.tableRows.value[0].mods[0].text).toBe('+5% 最大能量護盾');
 
     workspace.query.value = "watcher's";
     expect(workspace.tableRows.value).toHaveLength(2);
     workspace.query.value = '能量護盾';
     expect(workspace.tableRows.value).toHaveLength(2);
+
+    workspace.selectTarget(workspace.ranking.value[0].key);
+    expect(workspace.detailSales.value[0].mods[0].text).toBe('+5% 最大能量護盾');
   });
 });

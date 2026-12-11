@@ -13,7 +13,6 @@ import {
 import { t } from '@/utils/i18n';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import type { SaleTextLocalizer } from '@/utils/market-analytics/sale-text-localizer';
-import type { SaleMod } from './sales-workspace/mod-comparison';
 import type { ValuedSale } from './sales-workspace/sales-projections';
 import CurrencyAmount from './CurrencyAmount.vue';
 import { useSaleCurrency } from './currency-context';
@@ -26,7 +25,6 @@ import { formatDateTime } from './format';
 
 export interface SalesTableRow extends ValuedSale {
   readonly name: string;
-  readonly mods: readonly SaleMod[];
 }
 
 const props = defineProps<{
@@ -43,7 +41,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:query': [query: string];
   'update:currency': [currency: string | null];
-  pickMod: [record: SaleRecord, key: string];
+  open: [record: SaleRecord];
   clearDay: [];
   exportCsv: [];
 }>();
@@ -59,8 +57,11 @@ watch(
   },
 );
 
-// 物品卡：滑過物品名稱預覽、點一列固定（不與這一列重疊，詞綴標籤才點得到）
-const card = useSaleItemCard({ rows: () => props.rows, rowSelector: '[data-ma-sale]' });
+// 物品卡：滑過一列稍等一下就預覽、離開收起；點一列打開這件物品的詳細檢視
+const card = useSaleItemCard({
+  records: () => props.rows.map((row) => row.record),
+  anchorSelector: '[data-ma-sale]',
+});
 
 // 跳到某筆售出：確保它在可見範圍內、捲到畫面中央並固定它的物品卡
 watch(
@@ -93,11 +94,6 @@ const onCurrency = (value: unknown) => {
   if (typeof value !== 'string') return;
   emit('update:currency', value === ALL_CURRENCIES ? null : value);
 };
-
-const CHIP =
-  'cursor-pointer rounded-sm border px-[var(--pxd-space-xs)] text-left transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring';
-const CHIP_IDLE =
-  'border-transparent text-muted-foreground hover:border-border hover:text-foreground';
 </script>
 
 <template>
@@ -194,67 +190,27 @@ const CHIP_IDLE =
       :key="row.record.itemId"
       :data-ma-sale="row.record.itemId"
       tabindex="0"
-      :aria-pressed="card.pinnedId.value === row.record.itemId"
-      class="grid cursor-pointer items-start gap-[var(--pxd-space-md)] border-b border-border/60 px-[var(--pxd-space-xl)] py-[var(--pxd-space-sm)] outline-none transition-colors hover:bg-muted/30 focus-visible:bg-muted/30 aria-pressed:bg-accent/40"
+      role="button"
+      class="grid cursor-pointer items-center gap-[var(--pxd-space-md)] border-b border-border/60 px-[var(--pxd-space-xl)] py-[var(--pxd-space-sm)] outline-none transition-colors hover:bg-muted/30 focus-visible:bg-muted/30"
       :class="[gridColumns, highlighted === row.record.itemId ? 'bg-accent/40' : '']"
-      @click="card.togglePin(row.record.itemId, $event)"
-      @keydown.enter.self.prevent="card.togglePin(row.record.itemId, $event)"
+      @mouseenter="card.previewEnter(row.record.itemId, $event)"
+      @mouseleave="card.previewLeave"
       @focus.self="card.previewEnter(row.record.itemId, $event)"
       @blur.self="card.previewLeave"
+      @click="emit('open', row.record)"
+      @keydown.enter.self.prevent="emit('open', row.record)"
     >
       <span class="tabular-nums text-muted-foreground">{{
         formatDateTime(row.record.soldAt)
       }}</span>
-      <span class="flex min-w-0 items-start gap-[var(--pxd-space-sm)]">
-        <SaleItemThumb
-          :src="saleItemIcon(row.record.item)"
-          data-ma-sale-icon
-          @mouseenter="card.previewEnter(row.record.itemId, $event)"
-          @mouseleave="card.previewLeave"
-        />
-        <span class="min-w-0 flex-1">
-          <span
-            data-ma-sale-name
-            class="inline-block max-w-full truncate font-medium"
-            :style="{ color: rarityColor(row.record) }"
-            @mouseenter="card.previewEnter(row.record.itemId, $event)"
-            @mouseleave="card.previewLeave"
-            >{{ row.name }}</span
-          >
-          <span
-            class="-mx-[var(--pxd-space-xs)] mt-[2px] flex flex-wrap gap-y-[2px] text-[length:var(--pxd-font-caption)]"
-          >
-            <button
-              v-for="mod in row.mods"
-              :key="mod.key"
-              type="button"
-              :data-ma-pick-mod="mod.key"
-              :class="[CHIP, CHIP_IDLE]"
-              @click.stop="emit('pickMod', row.record, mod.key)"
-            >
-              <span
-                v-if="mod.corruption"
-                data-ma-mod-corruption
-                class="mr-[var(--pxd-space-xs)] font-semibold text-[var(--pxd-corrupted)]"
-                :title="t('marketAnalytics.table.corruptionBadge')"
-                >{{ t('marketAnalytics.table.corruptionShort') }}</span
-              ><span
-                v-if="mod.tier !== undefined"
-                data-ma-mod-tier
-                class="mr-[var(--pxd-space-xs)] font-semibold tabular-nums"
-                :class="mod.tier === 1 ? 'text-primary' : ''"
-                :title="t('marketAnalytics.table.tierBadge', { tier: mod.tier })"
-                >T{{ mod.tier }}</span
-              ><span
-                v-else-if="mod.roll !== undefined"
-                data-ma-mod-roll
-                class="mr-[var(--pxd-space-xs)] font-semibold tabular-nums"
-                :title="t('marketAnalytics.table.rollBadge', { roll: mod.roll })"
-                >{{ mod.roll }}%</span
-              >{{ mod.text }}
-            </button>
-          </span>
-        </span>
+      <span class="flex min-w-0 items-center gap-[var(--pxd-space-sm)]">
+        <SaleItemThumb :src="saleItemIcon(row.record.item)" data-ma-sale-icon />
+        <span
+          data-ma-sale-name
+          class="min-w-0 truncate font-medium"
+          :style="{ color: rarityColor(row.record) }"
+          >{{ row.name }}</span
+        >
       </span>
       <span class="flex justify-end">
         <CurrencyAmount
@@ -298,6 +254,7 @@ const CHIP_IDLE =
       :anchor="card.shown.value.anchor"
       :pinned="card.shown.value.pinned"
       @close="card.close"
+      @detached="card.reanchor"
     />
   </section>
 </template>

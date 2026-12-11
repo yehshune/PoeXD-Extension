@@ -2629,7 +2629,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.detail.chart.priceCaption':
     'Each dot is a sale; the grey line is the market at the time (the price trend of the 6 nearest sales). Dot shade follows the mod picked in the “Mod value vs price” chart; faded dots do not match the filters.',
   'marketAnalytics.detail.chart.priceHintLabel': 'About the price chart',
-  'marketAnalytics.detail.chart.clickHint': 'Click to find this sale in the table',
+  'marketAnalytics.detail.cardHint': 'Click to pin, then click a mod on the card to see its impact',
   'marketAnalytics.detail.chart.noBaseline':
     'Each dot is a sale. With fewer than 4 sales the market at the time cannot be estimated yet.',
   'marketAnalytics.detail.chart.baselineLegend': 'Market at the time',
@@ -2695,7 +2695,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.table.itemCard': 'Item card',
   'marketAnalytics.table.closeCard': 'Close item card',
   'marketAnalytics.table.pickHint':
-    'Hover an item’s icon or name for its item card, click a sale to pin it; click a mod tag to open that item’s detail view showing only sales with the mod',
+    'Hover a sale to see its item card; click it to open that item’s detail view',
   'marketAnalytics.table.hintLabel': 'How to use the sales table',
   'marketAnalytics.table.rollBadge': 'Roll {roll}% (0% = minimum of the range, 100% = maximum)',
   'marketAnalytics.table.tierBadge': 'Estimated tier T{tier}',

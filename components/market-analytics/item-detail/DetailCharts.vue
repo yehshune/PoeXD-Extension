@@ -28,16 +28,24 @@ import {
 /**
  * 詳細檢視的兩張圖，上下排列：上面是每筆售價與當時行情（點依選定詞綴的數值深淺上色），
  * 下面是選定詞綴的數值與「比當時行情高或低」的關係（虛線是 Theil–Sen 趨勢）。
- * 圖的讀法收在標題旁的說明圖示裡。
+ * 圖的讀法收在標題旁的說明圖示裡。滑過點顯示那一筆的物品卡（上方附這張圖的數值），點一下釘選。
  */
 const props = defineProps<{
   detail: ItemDetail;
   focusMod: string | null;
   focusSeries: ModPremiumSeries;
   focusValues: ReadonlyMap<string, number>;
-  highlighted: string | null;
+  /** 物品卡釘選中的那一筆，點放大 */
+  pinned: string | null;
 }>();
-const emit = defineEmits<{ focus: [key: string]; jump: [itemId: string] }>();
+/** `summary` 取那一點在這張圖上的數值，放在物品卡上方 */
+type Summary = () => readonly string[];
+const emit = defineEmits<{
+  focus: [key: string];
+  enter: [itemId: string, event: Event, summary: Summary];
+  leave: [];
+  pin: [itemId: string, event: Event, summary: Summary];
+}>();
 
 const focusOptions = computed(() => props.detail.mods.filter((mod) => mod.valued >= 2));
 const focused = computed(() => props.detail.mods.find((mod) => mod.key === props.focusMod));
@@ -52,11 +60,12 @@ const valueRange = computed(() => {
     : { min: 0, max: 0 };
 });
 
-const pricePoints = computed((): ScatterPoint[] =>
-  props.detail.points.flatMap((point) => {
-    if (point.value === undefined) return [];
+const priceLines = computed(() => {
+  const map = new Map<string, readonly string[]>();
+  for (const point of props.detail.points) {
+    if (point.value === undefined) continue;
     const modValue = props.focusValues.get(point.itemId);
-    const lines = [
+    map.set(point.itemId, [
       formatDateTime(point.soldAt),
       t('marketAnalytics.detail.chart.priceLine', { value: formatDivine(point.value) }),
       ...(point.baseline !== undefined
@@ -75,8 +84,15 @@ const pricePoints = computed((): ScatterPoint[] =>
             }),
           ]
         : []),
-      t('marketAnalytics.detail.chart.clickHint'),
-    ];
+    ]);
+  }
+  return map;
+});
+
+const pricePoints = computed((): ScatterPoint[] =>
+  props.detail.points.flatMap((point) => {
+    if (point.value === undefined) return [];
+    const modValue = props.focusValues.get(point.itemId);
     const color = sequentialColor(modValue, valueRange.value.min, valueRange.value.max);
     return [
       {
@@ -84,7 +100,6 @@ const pricePoints = computed((): ScatterPoint[] =>
         x: point.soldAt,
         y: point.value,
         faded: !point.matches,
-        lines,
         ...(color ? { color } : {}),
       },
     ];
@@ -102,16 +117,33 @@ const premiumPoints = computed((): ScatterPoint[] =>
     id: point.itemId,
     x: point.x,
     y: premiumRatio(point.y),
-    lines: [
-      t('marketAnalytics.detail.chart.modLine', {
-        mod: focused.value?.label ?? '',
-        value: formatModValue(point.x),
-      }),
-      t('marketAnalytics.detail.chart.premiumLine', { premium: formatPremium(point.y) }),
-      t('marketAnalytics.detail.chart.clickHint'),
-    ],
   })),
 );
+const premiumLines = computed(
+  () =>
+    new Map(
+      props.focusSeries.points.map((point) => [
+        point.itemId,
+        [
+          t('marketAnalytics.detail.chart.modLine', {
+            mod: focused.value?.label ?? '',
+            value: formatModValue(point.x),
+          }),
+          t('marketAnalytics.detail.chart.premiumLine', { premium: formatPremium(point.y) }),
+        ] as readonly string[],
+      ]),
+    ),
+);
+
+// 物品卡上方的摘要：釘選後換了詞綴，摘要跟著這張圖的新數值更新（換掉後已不在詞綴圖上的點就不帶摘要）
+const priceSummary =
+  (id: string): Summary =>
+  () =>
+    priceLines.value.get(id) ?? [];
+const premiumSummary =
+  (id: string): Summary =>
+  () =>
+    premiumLines.value.get(id) ?? [];
 
 /** 趨勢在對數溢價上是直線，換成百分比後畫成曲線 */
 const premiumTrend = computed(() => {
@@ -177,10 +209,12 @@ const priceHint = computed(() =>
         :format-x="formatShortDate"
         :x-ticks="timeTicks"
         :format-y="formatDivineValue"
-        :highlighted="highlighted"
+        :highlighted="pinned"
         :label="t('marketAnalytics.detail.chart.priceTitle')"
         zero-based
-        @select="emit('jump', $event)"
+        @enter="(id, event) => emit('enter', id, event, priceSummary(id))"
+        @leave="emit('leave')"
+        @pin="(id, event) => emit('pin', id, event, priceSummary(id))"
       />
     </section>
 
@@ -222,9 +256,11 @@ const priceHint = computed(() =>
         :reference-y="0"
         :format-x="formatModValue"
         :format-y="formatSignedPercent"
-        :highlighted="highlighted"
+        :highlighted="pinned"
         :label="t('marketAnalytics.detail.chart.premiumTitle')"
-        @select="emit('jump', $event)"
+        @enter="(id, event) => emit('enter', id, event, premiumSummary(id))"
+        @leave="emit('leave')"
+        @pin="(id, event) => emit('pin', id, event, premiumSummary(id))"
       />
       <p
         v-else

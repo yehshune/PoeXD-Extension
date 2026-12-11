@@ -2479,7 +2479,7 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.detail.chart.priceCaption':
     '每個點是一筆售出，灰線是當時行情（依時間上最接近的 6 筆售出的漲跌趨勢推估）；點的深淺是「詞綴數值與售價」圖選定詞綴的數值，淡灰色是不符合篩選的售出',
   'marketAnalytics.detail.chart.priceHintLabel': '售價走勢說明',
-  'marketAnalytics.detail.chart.clickHint': '點一下在表格中找到這筆',
+  'marketAnalytics.detail.cardHint': '點一下釘選，就能點卡片上的詞綴改看它的影響',
   'marketAnalytics.detail.chart.noBaseline': '每個點是一筆售出；售出少於 4 筆，還估不出當時行情',
   'marketAnalytics.detail.chart.baselineLegend': '當時行情',
   'marketAnalytics.detail.chart.priceLine': '售價 {value}',
@@ -2541,8 +2541,7 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.table.showMore': '再顯示 {count} 筆',
   'marketAnalytics.table.itemCard': '物品卡',
   'marketAnalytics.table.closeCard': '關閉物品卡',
-  'marketAnalytics.table.pickHint':
-    '滑過物品圖示或名稱看物品卡，點一下紀錄固定；點詞綴標籤，打開這件物品的詳細檢視並只看有這條詞綴的售出',
+  'marketAnalytics.table.pickHint': '滑過一筆售出看物品卡；點一下打開這件物品的詳細檢視',
   'marketAnalytics.table.hintLabel': '售出紀錄操作說明',
   'marketAnalytics.table.rollBadge': '擲值 {roll}%（0% = 範圍最小值、100% = 最大值）',
   'marketAnalytics.table.tierBadge': '推算階級 T{tier}',
