@@ -405,7 +405,7 @@ export function createSalesAnalyticsWorkspace(
     pendingFocus = null;
     if (!focus) return false;
     const key = ledgerSourceKey(focus);
-    const option = listSourceOptions(partitions.value, open).find((entry) => entry.key === key);
+    const option = sourceOptions.value.find((entry) => entry.key === key);
     if (!option) return false;
     selectedSource.value = { gameVersion: option.gameVersion, realm: option.realm };
     await selectPartition(
@@ -432,9 +432,19 @@ export function createSalesAnalyticsWorkspace(
     return applyDefaultSelection(open);
   };
 
+  /** 正在重讀分區清單的次數；這段期間 `refreshSources` 交給它，以免作廢它而漏套 `pendingFocus` */
+  let partitionReads = 0;
+
   const refreshPartitions = async () => {
     const seq = ++sourcesSeq;
-    const [list, open] = await Promise.all([host.listPartitions(), fetchOpenSources()]);
+    partitionReads += 1;
+    let list: readonly SalePartitionSummary[];
+    let open: SaleSyncSource[];
+    try {
+      [list, open] = await Promise.all([host.listPartitions(), fetchOpenSources()]);
+    } finally {
+      partitionReads -= 1;
+    }
     if (seq !== sourcesSeq) return;
     partitions.value = [...list].sort((a, b) => b.lastSoldAt - a.lastSoldAt);
     sources.value = open;
@@ -449,6 +459,8 @@ export function createSalesAnalyticsWorkspace(
 
   /** 頁面回到前景時更新開著的市集分頁狀態，不重讀紀錄或即時匯率 */
   const refreshSources = async () => {
+    // 分區清單正在重讀時它也會讀開著的分頁，這裡不再另讀
+    if (partitionReads > 0) return;
     const seq = ++sourcesSeq;
     const startedAtPartition = partition.value;
     const startedAtSource = selectedSource.value;
