@@ -5,3 +5,6 @@ export * from './sale-valuation';
 export * from './sale-ledger-coordinator';
 export * from './ledger-backup';
 export * from './indexeddb-ledger-store';
+export * from './price-watch';
+export * from './price-watch-store';
+export * from './indexeddb-price-watch-store';

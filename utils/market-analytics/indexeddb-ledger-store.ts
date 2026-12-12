@@ -5,7 +5,8 @@
  * - `saleRecords`：主鍵 `分區|itemId`，索引 `partitionSoldAt`（分區 + 售出時間）、`leagueKey`、`itemId`。
  * - `historicalRateBuckets`：主鍵 `聯盟|UTC 日`，快取已解出的每日匯率。
  * - `syncState`：每個分區的同步時間；`rateLimits`：每個 (realm, account) 的限速狀態。
- * Phase 2 的 Price Watch 會在下一個資料庫版本新增 `priceWatches`、`priceSamples`。
+ * - 版本 2 起另有 Price Watch（ADR-0026）的 `priceWatches`、`priceSamples`，讀寫在
+ *   `indexeddb-price-watch-store.ts`。
  */
 import type { CurrencyRateSnapshot } from '../price-comparison';
 import {
@@ -26,9 +27,11 @@ import {
 } from './sale-record';
 
 export const MARKET_ANALYTICS_DB_NAME = 'poexd-market-analytics';
-export const MARKET_ANALYTICS_DB_VERSION = 1;
-/** 保留給 Phase 2（ADR-0026），本版不建立 */
-export const RESERVED_PRICE_WATCH_STORES = ['priceWatches', 'priceSamples'] as const;
+export const MARKET_ANALYTICS_DB_VERSION = 2;
+/** Price Watch（ADR-0026）：主鍵 `id` */
+export const PRICE_WATCHES_STORE = 'priceWatches';
+/** Price Sample：主鍵 `[watchId, sampledAt]`，索引 `watchId` */
+export const PRICE_SAMPLES_STORE = 'priceSamples';
 
 const RECORDS = 'saleRecords';
 const BUCKETS = 'historicalRateBuckets';
@@ -58,14 +61,14 @@ function fromStored(value: unknown): SaleRecord | undefined {
   return parseStoredSaleRecord(value);
 }
 
-function promisify<T>(request: IDBRequest<T>): Promise<T> {
+export function promisify<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
 
-function done(tx: IDBTransaction): Promise<void> {
+export function done(tx: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
@@ -97,8 +100,21 @@ export function openMarketAnalyticsDatabase(factory: IDBFactory = indexedDB): Pr
       if (!db.objectStoreNames.contains(RATE_LIMITS)) {
         db.createObjectStore(RATE_LIMITS, { keyPath: 'accountKey' });
       }
+      if (!db.objectStoreNames.contains(PRICE_WATCHES_STORE)) {
+        db.createObjectStore(PRICE_WATCHES_STORE, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(PRICE_SAMPLES_STORE)) {
+        db.createObjectStore(PRICE_SAMPLES_STORE, {
+          keyPath: ['watchId', 'sampledAt'],
+        }).createIndex('watchId', 'watchId');
+      }
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onsuccess = () => {
+      const db = request.result;
+      // 之後的版本升級要求關閉時讓路，不讓新版擴充卡在 blocked
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
     request.onerror = () => reject(request.error);
     request.onblocked = () => reject(new Error('Market Analytics database upgrade blocked'));
   });
