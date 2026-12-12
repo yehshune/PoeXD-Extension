@@ -2,6 +2,7 @@
  * 價格追蹤的 Background 接線：IndexedDB store、chrome.alarms 每分鐘喚醒排程器、
  * 透過官方市集分頁代送 `/search` 與 `/fetch`、退避狀態存在 chrome.storage。
  */
+import { withTimeout } from '../promise-timeout';
 import { extensionMessaging } from '../extension-protocol';
 import { decodeGzipBase64UrlToQuery } from '../trade-search-code';
 import { createIndexedDbPriceWatchStore } from './indexeddb-price-watch-store';
@@ -21,16 +22,6 @@ const PROBE_TIMEOUT_MS = 3000;
 const RELAY_TIMEOUT_MS = 20_000;
 
 type Messenger = typeof extensionMessaging;
-
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([
-    promise,
-    new Promise<undefined>((resolve) => {
-      timer = setTimeout(() => resolve(undefined), ms);
-    }),
-  ]).finally(() => clearTimeout(timer));
-}
 
 interface KeyValueArea {
   get(keys: string[]): Promise<Record<string, unknown>>;

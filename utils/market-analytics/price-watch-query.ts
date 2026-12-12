@@ -80,6 +80,14 @@ function withPriceCurrency(query: JsonObject, currency: string): JsonObject {
 }
 
 /**
+ * 原本的價格條件是單一通貨時，統計就用那個通貨；
+ * 「混沌或神聖」這類合併選項（`chaos_divine`、`exalted_divine`）的刊登通貨不固定，回傳 null 讓取樣時以最多的通貨統計。
+ */
+function singleCurrencyOption(option: string | undefined): string | null {
+  return option && !option.includes('_') ? option : null;
+}
+
+/**
  * 產生一次取樣要送出的查詢。搜尋代碼無法解碼時回傳 undefined。
  *
  * @param decoded 解碼後的搜尋內容（`decodeGzipBase64UrlToQuery` 的結果）
@@ -97,7 +105,7 @@ export function buildPriceWatchQueries(
     return [
       {
         key: AS_IS_QUERY_KEY,
-        expectedCurrency: readPriceOption(base) ?? null,
+        expectedCurrency: singleCurrencyOption(readPriceOption(base)),
         body: { query: base, sort },
       },
     ];

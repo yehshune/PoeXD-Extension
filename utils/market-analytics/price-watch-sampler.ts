@@ -88,7 +88,7 @@ function quantile(sorted: readonly number[], q: number): number {
   return sorted[lower] + (sorted[upper] - sorted[lower]) * (position - lower);
 }
 
-/** 沒有指定通貨時，以刊登最多的通貨統計（同數量時取較便宜、較早出現的那個） */
+/** 沒有指定通貨時，以刊登最多的通貨統計（同數量時取先出現的那個；刊登依價格由低到高排序） */
 function mostCommonCurrency(prices: readonly ListingPrice[]): string | null {
   const counts = new Map<string, number>();
   for (const { currency } of prices) counts.set(currency, (counts.get(currency) ?? 0) + 1);

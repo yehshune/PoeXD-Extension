@@ -24,6 +24,7 @@ async function readBookmarks(gameVersion: PoeVersion): Promise<PriceWatchBookmar
         id: bookmark.id,
         gameVersion,
         name: bookmark.name,
+        // 市集統計頁沒有 Trade 頁面情境，沿用書籤存的網址（含當時的聯盟）
         url: bookmark.url,
       }));
   } catch {

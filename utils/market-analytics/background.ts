@@ -14,6 +14,7 @@ import type { SaleLedgerStore } from './ledger-store';
 import {
   createIndexedDbSaleLedgerStore,
   openMarketAnalyticsDatabase,
+  reusableDatabase,
 } from './indexeddb-ledger-store';
 import { encodeFocusHash, focusFromTradeUrl, type MarketAnalyticsFocus } from './page-focus';
 import {
@@ -352,12 +353,7 @@ export function registerMarketAnalyticsBackground(options: {
 }): SaleLedgerCoordinator {
   const messenger = options.messenger ?? extensionMessaging;
   // 帳本與價格追蹤共用同一個資料庫連線
-  let dbPromise: Promise<IDBDatabase> | undefined;
-  const openDb = () =>
-    (dbPromise ??= openMarketAnalyticsDatabase().catch((error: unknown) => {
-      dbPromise = undefined;
-      throw error;
-    }));
+  const openDb = reusableDatabase(openMarketAnalyticsDatabase);
   const store = createIndexedDbSaleLedgerStore(openDb);
   const rates = createBackgroundSaleRateSource(options.economy);
   const tradeRelay = createChromeTradeTabRelay(messenger);

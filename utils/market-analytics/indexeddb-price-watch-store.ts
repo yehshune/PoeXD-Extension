@@ -9,6 +9,7 @@ import {
   PRICE_SAMPLES_STORE,
   PRICE_WATCHES_STORE,
   promisify,
+  reusableDatabase,
 } from './indexeddb-ledger-store';
 import { parseStoredPriceSample, parseStoredPriceWatch } from './price-watch';
 import type { PriceWatchStore } from './price-watch-store';
@@ -36,17 +37,8 @@ function addIgnoringDuplicates(store: IDBObjectStore, values: readonly unknown[]
 }
 
 export function createIndexedDbPriceWatchStore(
-  openDb: () => Promise<IDBDatabase> = () => openMarketAnalyticsDatabase(),
+  db: () => Promise<IDBDatabase> = reusableDatabase(openMarketAnalyticsDatabase),
 ): PriceWatchStore {
-  let dbPromise: Promise<IDBDatabase> | undefined;
-  const db = () => {
-    dbPromise ??= openDb().catch((error: unknown) => {
-      dbPromise = undefined;
-      throw error;
-    });
-    return dbPromise;
-  };
-
   const readAll = async (storeName: string, index?: string, query?: IDBValidKey) => {
     const tx = (await db()).transaction(storeName, 'readonly');
     const source = index ? tx.objectStore(storeName).index(index) : tx.objectStore(storeName);
@@ -98,7 +90,7 @@ export function createIndexedDbPriceWatchStore(
     async listSamples(watchId) {
       // 主鍵是 [watchId, sampledAt]，依 watchId 索引讀出時已按取樣時間排序
       const values = await readAll(PRICE_SAMPLES_STORE, 'watchId', watchId);
-      return parseAll(values, parseStoredPriceSample).sort((a, b) => a.sampledAt - b.sampledAt);
+      return parseAll(values, parseStoredPriceSample);
     },
 
     async listAllSamples() {

@@ -196,7 +196,7 @@ describe('PriceWatchWorkspace charts', () => {
     expect(workspace.series.value[0].points).toEqual([]);
   });
 
-  it('labels an as-is series with the currency most samples used', async () => {
+  it('splits an as-is series by currency, most used first', async () => {
     const { workspace, recordSample } = await setup();
     const watch = (await workspace.addFromUrl(POE1_URL, 'Ring'))!;
     await workspace.updateConfig(watch.id, { currencyModes: 'as-is' });
@@ -213,8 +213,26 @@ describe('PriceWatchWorkspace charts', () => {
     }
     await flush();
 
-    expect(workspace.series.value).toHaveLength(1);
-    expect(workspace.series.value[0]).toMatchObject({ key: 'as-is', currency: 'divine' });
+    await recordSample({
+      watchId: watch.id,
+      sampledAt: 4,
+      buckets: {
+        'as-is': bucket(null, { total: 0, sampleCount: 0, min: null, p25: null, median: null }),
+      },
+    });
+    await flush();
+
+    expect(
+      workspace.series.value.map((series) => ({
+        id: series.id,
+        key: series.key,
+        currency: series.currency,
+        at: series.points.map((point) => point.sampledAt),
+      })),
+    ).toEqual([
+      { id: 'as-is:divine', key: 'as-is', currency: 'divine', at: [1, 3, 4] },
+      { id: 'as-is:chaos', key: 'as-is', currency: 'chaos', at: [2, 4] },
+    ]);
   });
 
   it('charts exact-currency samples on a realm without currency conversion', async () => {

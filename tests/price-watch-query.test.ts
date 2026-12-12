@@ -73,6 +73,17 @@ describe('Price Watch query derivation', () => {
     });
   });
 
+  it('summarizes by the most common currency when the original filter combines currencies', () => {
+    for (const option of ['chaos_divine', 'exalted_divine']) {
+      const body = {
+        query: { filters: { trade_filters: { filters: { price: { option } } } } },
+      };
+      const [query] = buildPriceWatchQueries(body, config('as-is'))!;
+      expect(query.expectedCurrency).toBeNull();
+      expect((query.body.query as any).filters.trade_filters.filters.price).toEqual({ option });
+    }
+  });
+
   it('applies online status when instant buyout is turned off', () => {
     const [query] = buildPriceWatchQueries(officialBody, config(['chaos'], 'online'))!;
 

@@ -7,11 +7,12 @@ import { findTradeRealm } from '../trade-realms';
  * 不是官方市集的搜尋頁、即時搜尋頁或舊式短代碼時回傳 undefined。
  */
 export function priceWatchTargetFromUrl(url: string): PriceWatchTarget | undefined {
-  const parsed = parseTradeSearchUrl(url.trim());
+  const clean = url.trim();
+  const parsed = parseTradeSearchUrl(clean);
   if (!parsed) return undefined;
   let hostname: string;
   try {
-    const parsedUrl = new URL(url.trim());
+    const parsedUrl = new URL(clean);
     if (parsedUrl.pathname.split('/').some((part) => part.toLowerCase() === 'live')) {
       return undefined;
     }
@@ -24,7 +25,7 @@ export function priceWatchTargetFromUrl(url: string): PriceWatchTarget | undefin
   return parsePriceWatchTarget({
     gameVersion: parsed.gameVersion,
     realm,
-    league: getTradeSearchLeagueLabel(url.trim()) ?? parsed.league,
+    league: getTradeSearchLeagueLabel(clean) ?? parsed.league,
     searchId: parsed.searchId,
   });
 }

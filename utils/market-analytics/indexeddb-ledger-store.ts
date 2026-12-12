@@ -120,18 +120,32 @@ export function openMarketAnalyticsDatabase(factory: IDBFactory = indexedDB): Pr
   });
 }
 
-export function createIndexedDbSaleLedgerStore(
-  openDb: () => Promise<IDBDatabase> = () => openMarketAnalyticsDatabase(),
-): SaleLedgerStore {
+/**
+ * 重用同一個連線；開啟失敗、版本升級要求關閉或連線意外中斷後，下次呼叫重新開啟，
+ * 避免一直拿已關閉的連線開交易而失敗。
+ */
+export function reusableDatabase(open: () => Promise<IDBDatabase>): () => Promise<IDBDatabase> {
   let dbPromise: Promise<IDBDatabase> | undefined;
-  const db = () => {
-    dbPromise ??= openDb().catch((error: unknown) => {
-      dbPromise = undefined;
-      throw error;
-    });
-    return dbPromise;
-  };
+  return () =>
+    (dbPromise ??= open().then(
+      (db) => {
+        const forget = () => {
+          dbPromise = undefined;
+        };
+        db.addEventListener('versionchange', forget);
+        db.addEventListener('close', forget);
+        return db;
+      },
+      (error: unknown) => {
+        dbPromise = undefined;
+        throw error;
+      },
+    ));
+}
 
+export function createIndexedDbSaleLedgerStore(
+  db: () => Promise<IDBDatabase> = reusableDatabase(openMarketAnalyticsDatabase),
+): SaleLedgerStore {
   const readAll = async <T>(storeName: string, index?: string, query?: IDBValidKey) => {
     const tx = (await db()).transaction(storeName, 'readonly');
     const source = index ? tx.objectStore(storeName).index(index) : tx.objectStore(storeName);

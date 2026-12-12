@@ -130,7 +130,7 @@ const tooltipLines = computed(() => {
 </script>
 
 <template>
-  <figure class="m-0" data-ma-pw-chart :data-ma-pw-series="series.key">
+  <figure class="m-0" data-ma-pw-chart :data-ma-pw-series="series.id">
     <figcaption
       class="flex flex-wrap items-baseline justify-between gap-[var(--pxd-space-sm)] pb-[var(--pxd-space-xs)]"
     >

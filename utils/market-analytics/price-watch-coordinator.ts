@@ -13,6 +13,8 @@ import type { TradeRealmId } from '../trade-realms';
 import {
   applyPriceWatchEdit,
   createPriceWatch,
+  priceWatchQueryKeys,
+  SAMPLED_PRICE_WATCH_STATUSES,
   type CreatePriceWatchInput,
   type PriceSample,
   type PriceSampleBucket,
@@ -120,8 +122,7 @@ export type PriceWatchChange =
 export function priceWatchRequestCount(
   watch: Pick<PriceWatch, 'currencyModes' | 'fetchCount'>,
 ): number {
-  const queries = watch.currencyModes === 'as-is' ? 1 : watch.currencyModes.length;
-  return queries * priceWatchRequestsPerQuery(watch.fetchCount);
+  return priceWatchQueryKeys(watch).length * priceWatchRequestsPerQuery(watch.fetchCount);
 }
 
 /**
@@ -244,14 +245,13 @@ export function createPriceWatchCoordinator(deps: PriceWatchCoordinatorDeps) {
     const current = await store.getWatch(watch.id);
     if (!current) return { watchId: watch.id, status: 'not-found' };
     const finishedAt = now();
-    const nextEligibleAt =
-      status === 'ok' || status === 'invalid-search'
-        ? startedAt + current.intervalMinutes * 60_000
-        : status === 'yielded'
-          ? finishedAt + PRICE_WATCH_YIELD_RETRY_MS
-          : status === 'rate-limited'
-            ? Math.max(retryAt ?? 0, finishedAt + PRICE_WATCH_REQUEST_SPACING_MS)
-            : finishedAt + PRICE_WATCH_ERROR_RETRY_MS;
+    const nextEligibleAt = SAMPLED_PRICE_WATCH_STATUSES.has(status)
+      ? startedAt + current.intervalMinutes * 60_000
+      : status === 'yielded'
+        ? finishedAt + PRICE_WATCH_YIELD_RETRY_MS
+        : status === 'rate-limited'
+          ? Math.max(retryAt ?? 0, finishedAt + PRICE_WATCH_REQUEST_SPACING_MS)
+          : finishedAt + PRICE_WATCH_ERROR_RETRY_MS;
     await store.putWatch({
       ...current,
       lastStatus: status,

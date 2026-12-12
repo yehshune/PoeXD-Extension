@@ -110,6 +110,12 @@ export function installPriceWatchRelay(
   /** 價格追蹤自己送出、還沒在 resource timing 出現的網址 */
   const ownRequests = new Map<string, number>();
 
+  const releaseOwnRequest = (url: string) => {
+    const own = ownRequests.get(url) ?? 0;
+    if (own <= 1) ownRequests.delete(url);
+    else ownRequests.set(url, own - 1);
+  };
+
   const noteActivity = (at: number) => {
     lastActivityAt = Math.max(lastActivityAt ?? at, at);
   };
@@ -118,10 +124,8 @@ export function installPriceWatchRelay(
 
   const stopObserve = deps.observeRequests((url, finishedAt) => {
     if (!TRADE_API_REQUEST.test(url)) return;
-    const own = ownRequests.get(url);
-    if (own !== undefined) {
-      if (own <= 1) ownRequests.delete(url);
-      else ownRequests.set(url, own - 1);
+    if (ownRequests.has(url)) {
+      releaseOwnRequest(url);
       return;
     }
     noteActivity(finishedAt);
@@ -166,6 +170,8 @@ export function installPriceWatchRelay(
         rateLimit: { rules: parsed.rules, retryAfterMs: parsed.retryAfterMs },
       };
     } catch (error) {
+      // 失敗的請求不一定會留下 resource timing；不收回的話，之後同網址的使用者搜尋會被當成自己的而不讓路
+      releaseOwnRequest(url);
       console.warn('[PriceWatch] 無法送出價格追蹤請求:', error);
       return failed();
     }

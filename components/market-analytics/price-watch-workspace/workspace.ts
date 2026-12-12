@@ -73,17 +73,19 @@ export function createPriceWatchWorkspace(host: PriceWatchHost) {
     if (request === samplesRequest) samples.value = next;
   };
 
-  const refresh = async () => {
+  /** 重新讀取清單；`samplesUnchanged` 時取樣只在選取換了才重讀（取樣另有 priceSamples 通知） */
+  const refresh = async ({ samplesUnchanged = false } = {}) => {
     isLoading.value = true;
     try {
       const overview = await host.listOverview();
       watches.value = overview.watches;
       estimatedCycleMinutes.value = overview.estimatedCycleMinutes;
       cycleStretched.value = overview.cycleStretched;
+      const previous = selectedId.value;
       if (!overview.watches.some((watch) => watch.id === selectedId.value)) {
         selectedId.value = overview.watches[0]?.id ?? null;
       }
-      await loadSamples();
+      if (!samplesUnchanged || selectedId.value !== previous) await loadSamples();
     } finally {
       isLoading.value = false;
     }
@@ -133,7 +135,7 @@ export function createPriceWatchWorkspace(host: PriceWatchHost) {
 
   const unsubscribe = host.subscribe((change) => {
     if (change.type === 'priceWatches') {
-      void refresh().catch(fail);
+      void refresh({ samplesUnchanged: true }).catch(fail);
     } else if (change.watchId === selectedId.value) {
       void loadSamples().catch(fail);
     }

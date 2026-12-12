@@ -5,6 +5,7 @@
 import type { PoeVersion } from '../trade-context';
 import {
   normalizePriceWatchLabel,
+  PRICE_WATCH_MAX_ID_LENGTH,
   parsePriceWatchEdit,
   parsePriceWatchTarget,
   type CreatePriceWatchInput,
@@ -35,15 +36,13 @@ export type PriceWatchCommand = {
   [K in keyof PriceWatchCommandMap]: { type: K; request: PriceWatchCommandMap[K]['request'] };
 }[keyof PriceWatchCommandMap];
 
-const MAX_ID_LENGTH = 128;
-
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function parseId(request: unknown): string | undefined {
   if (!isObject(request) || typeof request.id !== 'string') return undefined;
   const id = request.id.trim();
-  return id && id.length <= MAX_ID_LENGTH ? id : undefined;
+  return id && id.length <= PRICE_WATCH_MAX_ID_LENGTH ? id : undefined;
 }
 
 function parseCreate(request: unknown): CreatePriceWatchInput | undefined {
@@ -92,7 +91,7 @@ export function isPriceWatchChange(change: unknown): change is PriceWatchChange 
 /** Background → 市集分頁：這個分頁距離上一次市集請求多久 */
 export interface PriceWatchProbe {
   readonly gameVersion: PoeVersion;
-  /** 沒看過任何市集請求時為 null；有請求還沒回應時為 0 */
+  /** 距離上一次完成的市集請求（或按下搜尋）多久；沒看過任何請求時為 null。還沒回應的請求要等完成才看得到 */
   readonly idleForMs: number | null;
 }
 

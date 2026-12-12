@@ -105,7 +105,7 @@ export interface PriceWatchEdit {
 export const AS_IS_QUERY_KEY = 'as-is';
 export const PRICE_WATCH_LABEL_MAX_LENGTH = 120;
 const MAX_SEARCH_ID_LENGTH = 16 * 1024;
-const MAX_ID_LENGTH = 64;
+export const PRICE_WATCH_MAX_ID_LENGTH = 64;
 const MAX_CURRENCY_LENGTH = 32;
 const MAX_CURRENCIES = 6;
 const STATUS_MODES: readonly PriceWatchStatusMode[] = ['securable', 'online'];
@@ -241,12 +241,27 @@ export function createPriceWatch(
   };
 }
 
-/** 套用修改：凍結的查詢、建立時間與遙測欄位永遠不變；縮短間隔時下一次取樣跟著提前 */
+/**
+ * 套用修改：凍結的查詢、建立時間與遙測欄位永遠不變；改間隔時下一次取樣依新間隔重算，
+ * 但上次是讓路、限流或錯誤時保留原本的重試時間，不讓改設定提早撞上限流。
+ */
 export function applyPriceWatchEdit(watch: PriceWatch, edit: PriceWatchEdit): PriceWatch {
   const next: PriceWatch = { ...watch, ...omitUndefined(edit) };
   if (edit.intervalMinutes === undefined || watch.lastSampledAt === undefined) return next;
-  return { ...next, nextEligibleAt: watch.lastSampledAt + edit.intervalMinutes * 60_000 };
+  const byInterval = watch.lastSampledAt + edit.intervalMinutes * 60_000;
+  const waitingToRetry =
+    watch.lastStatus !== undefined && !SAMPLED_PRICE_WATCH_STATUSES.has(watch.lastStatus);
+  return {
+    ...next,
+    nextEligibleAt: waitingToRetry ? Math.max(byInterval, watch.nextEligibleAt) : byInterval,
+  };
 }
+
+/** 依間隔排下一次的結果；其他結果的 nextEligibleAt 是重試時間 */
+export const SAMPLED_PRICE_WATCH_STATUSES: ReadonlySet<PriceWatchLastStatus> = new Set([
+  'ok',
+  'invalid-search',
+]);
 
 function omitUndefined<T extends object>(value: T): Partial<T> {
   return Object.fromEntries(
@@ -259,7 +274,7 @@ export function parseStoredPriceWatch(value: unknown): PriceWatch | undefined {
   const target = parsePriceWatchTarget(value);
   if (!target || !isRecord(value)) return undefined;
   const id = typeof value.id === 'string' ? value.id.trim() : '';
-  if (!id || id.length > MAX_ID_LENGTH) return undefined;
+  if (!id || id.length > PRICE_WATCH_MAX_ID_LENGTH) return undefined;
   const label = normalizePriceWatchLabel(value.label);
   if (!label || !finiteTime(value.createdAt)) return undefined;
   const config = parsePriceWatchEdit({
@@ -319,7 +334,8 @@ export function parsePriceSampleBucket(value: unknown): PriceSampleBucket | unde
 /** 驗證從資料庫或備份讀回的取樣；只保留摘要欄位，任何其他欄位（例如刊登物品）都會丟掉 */
 export function parseStoredPriceSample(value: unknown): PriceSample | undefined {
   if (!isRecord(value) || typeof value.watchId !== 'string' || !value.watchId) return undefined;
-  if (value.watchId.length > MAX_ID_LENGTH || !finiteTime(value.sampledAt)) return undefined;
+  if (value.watchId.length > PRICE_WATCH_MAX_ID_LENGTH || !finiteTime(value.sampledAt))
+    return undefined;
   if (!isRecord(value.buckets)) return undefined;
   const buckets: Record<string, PriceSampleBucket> = {};
   for (const [key, raw] of Object.entries(value.buckets)) {

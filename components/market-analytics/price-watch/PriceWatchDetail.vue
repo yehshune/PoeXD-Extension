@@ -141,7 +141,7 @@ const onDelete = () => {
       </label>
       <PriceWatchChart
         v-for="entry in series"
-        :key="entry.key"
+        :key="entry.id"
         :series="entry"
         :show-min="showMin"
       />

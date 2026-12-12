@@ -115,6 +115,15 @@ describe('Price Watch relay on a Trade tab', () => {
     expect(h.probe().idleForMs).toBeNull();
   });
 
+  it('still notices the user’s search after its own request failed without a timing entry', async () => {
+    const h = setup();
+    h.fetchClient.mockRejectedValueOnce(new TypeError('network'));
+    expect((await h.relay(search)).status).toBe(0);
+
+    h.observe(`${ORIGIN}/api/trade/search/Mercenaries`, h.now);
+    expect(h.probe().idleForMs).toBe(0);
+  });
+
   it('yields without sending when the tab just had a Trade request', async () => {
     const h = setup();
     h.observe(`${ORIGIN}/api/trade/search/Mercenaries`, h.now - 1_000);

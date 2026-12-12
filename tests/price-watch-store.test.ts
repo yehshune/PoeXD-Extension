@@ -98,6 +98,21 @@ describe('Price Watch creation', () => {
     );
   });
 
+  it('keeps a pending retry when the interval changes after a rate limit', () => {
+    const retryAt = T0 + 90 * 60_000;
+    const watch = {
+      ...createPriceWatch({ target: target(), label: 'x' }, 'w', T0),
+      lastSampledAt: T0,
+      lastStatus: 'rate-limited' as const,
+      nextEligibleAt: retryAt,
+    };
+
+    expect(applyPriceWatchEdit(watch, { intervalMinutes: 30 }).nextEligibleAt).toBe(retryAt);
+    expect(applyPriceWatchEdit(watch, { intervalMinutes: 240 }).nextEligibleAt).toBe(
+      T0 + 240 * 60_000,
+    );
+  });
+
   it('rejects legacy search ids and invalid settings', () => {
     expect(parsePriceWatchTarget(target({ searchId: 'Ab3dEf' }))).toBeUndefined();
     expect(parsePriceWatchEdit({ fetchCount: 15 })).toBeUndefined();
