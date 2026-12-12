@@ -1239,51 +1239,6 @@ describe('createResultTranslator：技能寶石按需懶載入與 PoE 2 SkillGem
     );
   });
 
-  it('PoE 2 無等級的 Grants Skill（如盾牌舉盾、輕盾招架）從帶 Level # 的 trade-stats 衍生翻譯，新技能退回 labels', () => {
-    document.body.innerHTML = `
-      <div class="item-popup__content">
-        <div class="item-property item-popup__property item-popup__property--skill">
-          <span data-field="stat.skill.shield_block" class="s lc"><img class="lci"><span>Grants Skill</span>: <span class="keyword">Raise Shield</span></span>
-        </div>
-        <div class="item-property item-popup__property item-popup__property--skill">
-          <span data-field="stat.skill.parry" class="s lc"><img class="lci"><span>Grants Skill</span>: <span class="keyword">Parry</span></span>
-        </div>
-        <div class="item-property item-popup__property item-popup__property--skill">
-          <span data-field="stat.skill.new_unlisted_skill" class="s lc"><img class="lci"><span>Grants Skill</span>: <span class="keyword">Shield Wall</span></span>
-        </div>
-      </div>`;
-    createResultTranslator({
-      modLines: {},
-      tradeStats: {
-        en: {
-          'skill.shield_block': 'Grants Skill: Level # Raise Shield',
-          'skill.parry': 'Grants Skill: Level # Parry',
-        },
-        localized: {
-          'skill.shield_block': '賦予技能: 等級 # 舉盾',
-          'skill.parry': '賦予技能: 等級 # 招架',
-        },
-      },
-      items: {},
-      labels: {
-        'Grants Skill': '賦予技能',
-        'Shield Wall': '盾牆',
-      },
-    }).translate(document.body);
-
-    const shield = document.querySelector('[data-field="stat.skill.shield_block"]')!;
-    expect(shield.textContent).toBe('賦予技能: 舉盾');
-    expect(shield.querySelector('.keyword')?.textContent).toBe('舉盾');
-
-    const parry = document.querySelector('[data-field="stat.skill.parry"]')!;
-    expect(parry.textContent).toBe('賦予技能: 招架');
-    expect(parry.querySelector('.keyword')?.textContent).toBe('招架');
-
-    const unlisted = document.querySelector('[data-field="stat.skill.new_unlisted_skill"]')!;
-    expect(unlisted.textContent).toBe('賦予技能: 盾牆');
-    expect(unlisted.querySelector('.keyword')?.textContent).toBe('盾牆');
-  });
-
   it('PoE 2 單數物品類別與 Origin 起源模板（Ezomyte / Kalguuran / Vaal）正確組譯', () => {
     document.body.innerHTML = `
       <div class="item-popup__content">

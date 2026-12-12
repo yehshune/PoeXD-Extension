@@ -15,6 +15,11 @@ import { tradeTextToModTemplate, translateModLine, type ModLinePairs } from './m
 import { modLineSkeleton, modTemplateSkeleton } from './pob-stat-matcher';
 import { PAGE_GUIDE_MOCK_ATTR } from './trade-results-root';
 import {
+  skillTemplatePairs,
+  splitSkillTranslation,
+  translateSkillByLabels,
+} from './market-skill-lines';
+import {
   createLabelLookup,
   normalizeSpace,
   translateListedTime,
@@ -159,7 +164,6 @@ const SEPARATOR_NODE = /^[^\p{L}\p{N}]+$/u;
 const LINE_BREAK = /\\n|\n/;
 const TRAILING_PAREN = /\s*\([^()]*\)\s*$/;
 /** PoE 2 trade-stats `skill.*` 條目的等級片段（中英文皆統一格式） */
-const SKILL_LEVEL_TOKEN = /\bLevel #\s+|等級 #\s+|等级 #\s+/;
 
 /** 節點在 root 內部是否屬於要略過的區塊（root 外層的祖先不算） */
 /** target（含）到 root（含）之間有我們自己插入的節點；root 外層不看 */
@@ -420,6 +424,7 @@ export function createResultTranslator(
         en.length === localized.length
           ? en.flatMap((text, i): Array<readonly [string, string]> => {
               const zh = localized[i];
+              if (statId.startsWith('skill.')) return skillTemplatePairs(text, zh);
               const exact = [
                 tradeTextToModTemplate(text, { stripTrailingParen: false }),
                 tradeTextToModTemplate(zh, { stripTrailingParen: false }),
@@ -427,22 +432,6 @@ export function createResultTranslator(
               const pairs: Array<readonly [string, string]> = [exact];
               if (TRAILING_PAREN.test(text)) {
                 pairs.push([tradeTextToModTemplate(text), tradeTextToModTemplate(zh)] as const);
-              }
-              // PoE 2 trade-stats 的 skill.* 條目一律帶等級佔位符（如 `Grants Skill: Level # Raise Shield`），
-              // 但盾牌／輕盾等無等級賦予技能在結果列省略 `Level #`，一併衍生無等級寫法。
-              if (
-                statId.startsWith('skill.') &&
-                SKILL_LEVEL_TOKEN.test(text) &&
-                SKILL_LEVEL_TOKEN.test(zh)
-              ) {
-                pairs.push([
-                  tradeTextToModTemplate(text.replace(SKILL_LEVEL_TOKEN, ''), {
-                    stripTrailingParen: false,
-                  }),
-                  tradeTextToModTemplate(zh.replace(SKILL_LEVEL_TOKEN, ''), {
-                    stripTrailingParen: false,
-                  }),
-                ] as const);
               }
               return pairs;
             })
@@ -640,11 +629,20 @@ export function createResultTranslator(
       return;
     }
     const byLine = element.querySelector('br') !== null;
-    const english = nodes.map((node) => node.data).join(byLine ? '\n' : '');
+    const isSkill = field[1].startsWith('skill.');
+    // 賦予技能列的兩段之間可能只隔一個空白節點（poe-next 拿掉了冒號），比對時保留那個空白
+    const english = isSkill
+      ? textNodesOf(element, true)
+          .map((node) => node.data)
+          .join('')
+      : nodes.map((node) => node.data).join(byLine ? '\n' : '');
+    const writeBack = (translated: string) =>
+      (isSkill ? splitSkillTranslation(nodes.length, translated) : null) ??
+      distribute(nodes, translated, byLine);
     const apply = (pairs: ModLinePairs | undefined): boolean => {
       const translated = translateModLine(english, pairs);
       if (translated === null) return false;
-      distribute(nodes, translated, byLine).forEach((text, i) => setText(nodes[i], text));
+      writeBack(translated).forEach((text, i) => setText(nodes[i], text));
       const trimmedEnglish = english.trim();
       if (trimmedEnglish && translated.trim() !== trimmedEnglish) {
         ensureTierAlignStyle(element);
@@ -662,23 +660,12 @@ export function createResultTranslator(
     // 非 stat_<hash> 的代碼（例如永恆珠寶 pseudo_timeless_jewel_*）若市集寫法不完整，改比對遊戲寫法句型表
     if (!hash && apply(pairsForSentence(english))) return;
     // 尚不在 trade-stats 的賦予技能（如新版本技能）退回查 labels（Grants Skill + 技能名）
-    if (!hash && field[1].startsWith('skill.')) {
-      const skillMatch = english.trim().match(/^(Grants Skill)(:\s*)(?:(Level)\s+(\d+)\s+)?(.+)$/);
-      if (skillMatch) {
-        const [, grantEn, sep, levelEn, levelNum, skillEn] = skillMatch;
-        const grantZh = data.labels[grantEn];
-        const skillZh = data.labels[normalizeSpace(skillEn)];
-        const levelZh = levelEn ? data.labels[levelEn] : undefined;
-        if (grantZh && skillZh && (!levelEn || levelZh)) {
-          const translated = levelEn
-            ? `${grantZh}${sep}${levelZh} ${levelNum} ${skillZh}`
-            : `${grantZh}${sep}${skillZh}`;
-          distribute(nodes, translated, byLine).forEach((text, i) => setText(nodes[i], text));
-          originalEnglish.set(element, english.trim());
-          syncSubtitle(element);
-          return;
-        }
-      }
+    const byLabels = !hash && isSkill ? translateSkillByLabels(english, data.labels) : null;
+    if (byLabels) {
+      writeBack(byLabels).forEach((text, i) => setText(nodes[i], text));
+      originalEnglish.set(element, english.trim());
+      syncSubtitle(element);
+      return;
     }
     originalEnglish.delete(element);
     removeSubtitle(element);

@@ -1,0 +1,64 @@
+import { normalizeSpace } from './market-result-labels';
+import { tradeTextToModTemplate } from './market-mod-lines';
+
+/**
+ * 結果列的「賦予技能」行（PoE 2 `stat.skill.*`）。
+ *
+ * trade-stats 的寫法一律是 `Grants Skill: Level # <技能>`，但結果列有幾種變形：
+ * - 盾牌／輕盾等無等級技能省略 `Level #`（`Grants Skill: Raise Shield`）。
+ * - 官方 poe-next 拿掉了冒號，兩段之間只隔一個空白節點（`Grants Skill` `Level 9 …`）。
+ * - 尚未收進 trade-stats 的新技能只能逐段查 labels。
+ */
+
+const SKILL_LEVEL_TOKEN = /\bLevel #\s+|等級 #\s+|等级 #\s+/;
+/** 開頭的冒號（`Grants Skill: `、`賦予技能: `） */
+const SKILL_GRANT_COLON = /^([^:：]+?)\s*[:：]\s*/;
+const SKILL_LINE = /^(Grants Skill)(:\s*|\s+)(?:(Level)\s+(\d+)\s+)?(.+)$/;
+
+const toTemplate = (text: string) => tradeTextToModTemplate(text, { stripTrailingParen: false });
+
+/** trade-stats 的一組英文／在地寫法 → 結果列可能出現的所有句型（含無等級、無冒號） */
+export function skillTemplatePairs(
+  en: string,
+  localized: string,
+): Array<readonly [string, string]> {
+  const forms: Array<readonly [string, string]> = [[en, localized]];
+  if (SKILL_LEVEL_TOKEN.test(en) && SKILL_LEVEL_TOKEN.test(localized)) {
+    forms.push([en.replace(SKILL_LEVEL_TOKEN, ''), localized.replace(SKILL_LEVEL_TOKEN, '')]);
+  }
+  return forms.flatMap(([enForm, localizedForm]) => {
+    const pair = [toTemplate(enForm), toTemplate(localizedForm)] as const;
+    const plain = [
+      pair[0].replace(SKILL_GRANT_COLON, '$1 '),
+      pair[1].replace(SKILL_GRANT_COLON, '$1 '),
+    ] as const;
+    return plain[0] === pair[0] ? [pair] : [pair, plain];
+  });
+}
+
+/** 不在 trade-stats 的技能：`Grants Skill`、`Level` 與技能名各自查 labels，沿用原本的分隔（冒號或空白） */
+export function translateSkillByLabels(
+  english: string,
+  labels: Readonly<Record<string, string>>,
+): string | null {
+  const match = english.trim().match(SKILL_LINE);
+  if (!match) return null;
+  const [, grantEn, separator, levelEn, levelNum, skillEn] = match;
+  const grant = labels[grantEn];
+  const skill = labels[normalizeSpace(skillEn)];
+  const level = levelEn ? labels[levelEn] : undefined;
+  if (!grant || !skill || (levelEn && !level)) return null;
+  return levelEn
+    ? `${grant}${separator}${level} ${levelNum} ${skill}`
+    : `${grant}${separator}${skill}`;
+}
+
+/**
+ * 無冒號的技能列只有兩個文字節點（`Grants Skill`、`Level 9 …`）：譯文在第一個空白處切成兩段。
+ * 其他形狀回傳 null，交給一般的分段方式。
+ */
+export function splitSkillTranslation(nodeCount: number, translated: string): string[] | null {
+  if (nodeCount !== 2) return null;
+  const match = translated.trim().match(/^(\S+)\s+(.+)$/);
+  return match ? [match[1], match[2]] : null;
+}
