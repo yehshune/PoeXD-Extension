@@ -8,3 +8,4 @@ export * from './indexeddb-ledger-store';
 export * from './price-watch';
 export * from './price-watch-store';
 export * from './indexeddb-price-watch-store';
+export * from './price-watch-query';
