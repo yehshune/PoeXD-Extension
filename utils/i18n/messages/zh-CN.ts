@@ -1865,6 +1865,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'onboarding.update.highlight.similarSearch': '找相似',
   'onboarding.update.highlight.filterShortcuts': '快捷筛选',
   'onboarding.update.highlight.smartSearch': '智能搜索',
+  'onboarding.update.highlight.marketAnalytics': '市集统计',
   'common.promptTitle': '输入',
   'common.alertTitle': '提示',
   'affixSelector.dialog.title': '词缀选择器',

@@ -1,6 +1,7 @@
 import { computed, shallowReadonly, shallowRef } from 'vue';
 import type { SalePartitionSummary } from '@/utils/market-analytics/ledger-store';
 import type { SaleSyncSource } from '@/utils/market-analytics/sale-ledger-coordinator';
+import type { MarketAnalyticsFocus } from '@/utils/market-analytics/page-focus';
 import {
   isSameLeagueKey,
   isSamePartition,
@@ -395,6 +396,24 @@ export function createSalesAnalyticsWorkspace(
       return [];
     });
 
+  /** 從市集分頁開啟時要先選的版本與聯盟；下一次讀完分區清單時套用一次 */
+  let pendingFocus: MarketAnalyticsFocus | null = null;
+
+  /** 套用並清掉 `pendingFocus`；那個版本不在選單裡（沒有紀錄也沒有分頁）時回傳 false */
+  const applyPendingFocus = async (open: readonly SaleSyncSource[]) => {
+    const focus = pendingFocus;
+    pendingFocus = null;
+    if (!focus) return false;
+    const key = ledgerSourceKey(focus);
+    const option = listSourceOptions(partitions.value, open).find((entry) => entry.key === key);
+    if (!option) return false;
+    selectedSource.value = { gameVersion: option.gameVersion, realm: option.realm };
+    await selectPartition(
+      resolvePartition(option, partitions.value, open, { league: focus.league }),
+    );
+    return true;
+  };
+
   const applyDefaultSelection = (open: readonly SaleSyncSource[]) => {
     const picked = pickDefaultSelection(partitions.value, open);
     selectedSource.value = picked.source;
@@ -419,6 +438,7 @@ export function createSalesAnalyticsWorkspace(
     if (seq !== sourcesSeq) return;
     partitions.value = [...list].sort((a, b) => b.lastSoldAt - a.lastSoldAt);
     sources.value = open;
+    if (await applyPendingFocus(open)) return;
     const current = partition.value;
     if (current && isSelectable(current, partitions.value, open)) {
       await loadRecords();
@@ -526,6 +546,10 @@ export function createSalesAnalyticsWorkspace(
     refreshSources,
     selectPartition,
     reload: loadRecords,
+    /** 下一次 `refreshPartitions` 改選這個版本與聯盟（從市集分頁開啟時） */
+    queueFocus(focus: MarketAnalyticsFocus) {
+      pendingFocus = focus;
+    },
 
     /** 切換版本（含伺服器）：只讀本機帳本，不會送 history 請求 */
     selectSource(key: string) {

@@ -1862,6 +1862,7 @@ export const ZH_TW_MESSAGES = {
   'onboarding.update.highlight.similarSearch': '找相似',
   'onboarding.update.highlight.filterShortcuts': '快捷篩選',
   'onboarding.update.highlight.smartSearch': '智慧搜尋',
+  'onboarding.update.highlight.marketAnalytics': '市集統計',
   'common.promptTitle': '輸入',
   'common.alertTitle': '提示',
   'affixSelector.dialog.title': '詞綴選擇器',

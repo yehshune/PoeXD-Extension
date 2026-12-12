@@ -16,6 +16,7 @@ import SyncQuotaStatus from '@/components/market-analytics/SyncQuotaStatus.vue';
 import { describeSyncQuota } from '@/components/market-analytics/sync-quota';
 import { createChromeSalesHost } from '@/components/market-analytics/sales-workspace/chrome-host';
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
+import { parseFocusHash } from '@/utils/market-analytics/page-focus';
 import { useLedgerManagement } from '@/components/market-analytics/useLedgerManagement';
 import { accountLabel, formatSyncQuota } from '@/components/market-analytics/format';
 import { getActiveDisplayLocaleRef, t } from '@/utils/i18n';
@@ -131,10 +132,27 @@ const syncButtonTitle = computed(() => {
 const onFocus = () => {
   if (!loadError.value) void workspace.refreshSources().catch(() => undefined);
 };
-onBeforeUnmount(() => window.removeEventListener('focus', onFocus));
+
+/** 從市集分頁開啟時網址帶著那個分頁的版本與聯盟；選取後清掉，同一個分頁再開一次也會重新選 */
+const takeFocusFromHash = () => {
+  if (!location.hash) return false;
+  const focus = parseFocusHash(location.hash);
+  history.replaceState(null, '', location.pathname + location.search);
+  if (focus) workspace.queueFocus(focus);
+  return focus !== undefined;
+};
+const onHashChange = () => {
+  if (takeFocusFromHash() && !loadError.value) void ledger.refreshAll().catch(() => undefined);
+};
+onBeforeUnmount(() => {
+  window.removeEventListener('focus', onFocus);
+  window.removeEventListener('hashchange', onHashChange);
+});
 
 onMounted(async () => {
   window.addEventListener('focus', onFocus);
+  window.addEventListener('hashchange', onHashChange);
+  takeFocusFromHash();
   try {
     await ledger.refreshAll();
   } catch (error) {

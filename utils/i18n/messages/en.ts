@@ -1973,6 +1973,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'onboarding.update.highlight.similarSearch': 'Similar Item Search',
   'onboarding.update.highlight.filterShortcuts': 'Filter Shortcuts',
   'onboarding.update.highlight.smartSearch': 'Smart Search',
+  'onboarding.update.highlight.marketAnalytics': 'Market Analytics',
   'common.promptTitle': 'Input',
   'common.alertTitle': 'Notice',
   'affixSelector.dialog.title': 'Affix Selector',

@@ -554,6 +554,7 @@ onUnmounted(() => {
                     :highlights="updateNoticeHighlights"
                     @dismiss="dismissUpdateNotice"
                     @open-section="openSettingsSection"
+                    @run-action="handleOpenMarketAnalytics"
                   />
                 </div>
                 <!-- 分頁第一次在展開的側邊欄顯示時才掛載，之後以 v-show 保留狀態 -->

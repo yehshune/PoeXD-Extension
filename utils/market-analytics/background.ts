@@ -12,6 +12,7 @@ import { INTERNATIONAL_HISTORY_ORIGINS, MARKET_ANALYTICS_PAGE_PATH } from './bac
 import { exportSaleLedgerBackup, importSaleLedgerBackup } from './ledger-backup';
 import type { SaleLedgerStore } from './ledger-store';
 import { createIndexedDbSaleLedgerStore } from './indexeddb-ledger-store';
+import { encodeFocusHash, focusFromTradeUrl, type MarketAnalyticsFocus } from './page-focus';
 import {
   parseMarketAnalyticsCommand,
   type MarketAnalyticsChange,
@@ -284,18 +285,37 @@ export async function executeMarketAnalyticsCommand(
   }
 }
 
-/** 開啟或切換到市集統計頁 */
-export async function openMarketAnalyticsPage(): Promise<boolean> {
-  const url = chrome.runtime.getURL(MARKET_ANALYTICS_PAGE_PATH);
-  const [existing] = await chrome.tabs.query({ url: `${url}*` });
+/**
+ * 開啟或切換到市集統計頁。有 `focus` 時放進網址 hash，讓頁面先選那個版本、伺服器與聯盟；
+ * 頁面已開著時只改 hash，不會重新載入。
+ */
+export async function openMarketAnalyticsPage(focus?: MarketAnalyticsFocus): Promise<boolean> {
+  const base = chrome.runtime.getURL(MARKET_ANALYTICS_PAGE_PATH);
+  const url = focus ? `${base}${encodeFocusHash(focus)}` : base;
+  const [existing] = await chrome.tabs.query({ url: `${base}*` });
   if (existing?.id !== undefined) {
-    await chrome.tabs.update(existing.id, { active: true });
+    await chrome.tabs.update(existing.id, focus ? { active: true, url } : { active: true });
     if (existing.windowId !== undefined)
       await chrome.windows.update(existing.windowId, { focused: true });
     return true;
   }
   await chrome.tabs.create({ url });
   return true;
+}
+
+/**
+ * 發出開啟的市集分頁網址：側邊欄與改版提示從分頁送出，用分頁本身；擴充功能彈窗沒有分頁，
+ * 用它底下那個視窗的使用中分頁。
+ */
+async function openerTabUrl(senderTabUrl: string | undefined): Promise<string | undefined> {
+  if (senderTabUrl) return senderTabUrl;
+  try {
+    const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    return active?.url;
+  } catch (error) {
+    console.warn('[MarketAnalytics] 無法讀取使用中分頁:', error);
+    return undefined;
+  }
 }
 
 export function registerMarketAnalyticsBackground(options: {
@@ -369,9 +389,10 @@ export function registerMarketAnalyticsBackground(options: {
     },
   );
 
-  messenger.onMessage('marketAnalytics:openPage', ({ sender }) =>
-    sender?.id === chrome.runtime.id ? openMarketAnalyticsPage() : false,
-  );
+  messenger.onMessage('marketAnalytics:openPage', async ({ sender }) => {
+    if (sender?.id !== chrome.runtime.id) return false;
+    return openMarketAnalyticsPage(focusFromTradeUrl(await openerTabUrl(sender.tab?.url)));
+  });
 
   chrome.alarms.create(MARKET_ANALYTICS_POLL_ALARM, {
     periodInMinutes: POLL_ALARM_PERIOD_MINUTES,

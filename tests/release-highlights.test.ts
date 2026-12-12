@@ -74,7 +74,7 @@ describe('release highlights', () => {
     expect(
       getReleaseHighlights('1.15.0', RELEASE_HIGHLIGHTS, '1.14.0').map((h) => ({
         id: h.id,
-        section: h.section,
+        section: 'section' in h ? h.section : undefined,
       })),
     ).toEqual([
       { id: 'similar-search', section: 'resultDisplay' },
@@ -83,16 +83,17 @@ describe('release highlights', () => {
     ]);
   });
 
-  it('surfaces the 1.17 entries, each jumping to its own settings row, when upgrading from 1.16', () => {
+  it('surfaces the 1.17 entries when upgrading from 1.16: settings rows plus opening Market Analytics', () => {
     expect(
-      getReleaseHighlights('1.17.0', RELEASE_HIGHLIGHTS, '1.16.0').map((h) => ({
-        id: h.id,
-        section: h.section,
-        rowId: h.rowId,
-      })),
+      getReleaseHighlights('1.17.0', RELEASE_HIGHLIGHTS, '1.16.0').map((h) =>
+        'action' in h
+          ? { id: h.id, action: h.action }
+          : { id: h.id, section: h.section, rowId: h.rowId },
+      ),
     ).toEqual([
       { id: 'filter-shortcuts', section: 'searchHotkeys', rowId: 'enable-filter-shortcuts' },
       { id: 'smart-search', section: 'searchHotkeys', rowId: 'enable-smart-search' },
+      { id: 'market-analytics', action: 'open-market-analytics' },
     ]);
   });
 });

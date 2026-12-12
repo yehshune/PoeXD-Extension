@@ -4,6 +4,7 @@ import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick, onMounted } from 'vue';
 import Sidebar from '@/components/Sidebar.vue';
 import { ONBOARDING_STORAGE_KEY } from '@/utils/onboarding';
+import { extensionMessaging } from '@/utils/extension-protocol';
 import { selectRekaOption } from './helpers/vue-test';
 
 vi.mock('@/components/sidebar/FilterPane.vue', () => ({
@@ -625,6 +626,27 @@ describe('Sidebar first-install onboarding', () => {
     const focus = query('[data-test-settings-focus]')!;
     expect(focus.getAttribute('data-test-settings-focus')).toBe('searchHotkeys:1');
     expect(focus.getAttribute('data-test-settings-focus-row')).toBe('enable-filter-shortcuts');
+  });
+
+  it('opens Market Analytics from its highlight instead of jumping to settings', async () => {
+    await mountSidebar({
+      [ONBOARDING_STORAGE_KEY]: {
+        tourPending: false,
+        expandHintPending: false,
+        updatePending: true,
+        lastSeenVersion: '1.17.0',
+        highlightsSinceVersion: '1.16.0',
+      },
+      isCollapsed_poe2: false,
+    });
+    await settle();
+    const sendSpy = vi.spyOn(extensionMessaging, 'sendMessage').mockResolvedValueOnce(true as any);
+    query('[data-onboarding-highlight="market-analytics"]')!.click();
+    await settle();
+    expect(sendSpy).toHaveBeenCalledWith('marketAnalytics:openPage', undefined);
+    expect(query('[data-sidebar-tab="settings"]')!.getAttribute('aria-pressed')).not.toBe('true');
+    expect(query('[data-onboarding-update]')).not.toBeNull();
+    sendSpy.mockRestore();
   });
 
   it('starts the tour when the install state arrives after the sidebar mounted', async () => {

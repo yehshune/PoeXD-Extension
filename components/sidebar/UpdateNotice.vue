@@ -3,7 +3,7 @@ import { X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { RELEASES_PAGE_URL } from '@/utils/support-links';
 import { t } from '@/utils/i18n';
-import type { ReleaseHighlight } from '@/utils/release-highlights';
+import type { ReleaseHighlight, ReleaseHighlightAction } from '@/utils/release-highlights';
 import type { SettingsSectionId } from '@/utils/sidebar-modules';
 
 defineProps<{
@@ -14,7 +14,13 @@ defineProps<{
 const emit = defineEmits<{
   dismiss: [];
   openSection: [section: SettingsSectionId, rowId: string | undefined];
+  runAction: [action: ReleaseHighlightAction];
 }>();
+
+const openHighlight = (highlight: ReleaseHighlight) => {
+  if ('action' in highlight) emit('runAction', highlight.action);
+  else emit('openSection', highlight.section, highlight.rowId);
+};
 </script>
 
 <template>
@@ -53,7 +59,7 @@ const emit = defineEmits<{
           variant="outline"
           size="sm"
           :data-onboarding-highlight="highlight.id"
-          @click="emit('openSection', highlight.section, highlight.rowId)"
+          @click="openHighlight(highlight)"
         >
           {{ t(highlight.labelKey) }}
         </Button>
