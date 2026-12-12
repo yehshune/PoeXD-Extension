@@ -44,6 +44,11 @@ const onSampleNow = onSelected(workspace.sampleNow);
 const onRemove = onSelected(workspace.remove);
 const onUpdateConfig = onSelected(workspace.updateConfig);
 
+const toggleAdding = () => {
+  adding.value = !adding.value;
+  if (adding.value) void workspace.loadBookmarks();
+};
+
 const onAdd = async (target: PriceWatchTarget, label: string) => {
   if (await workspace.add(target, label)) adding.value = false;
 };
@@ -67,7 +72,7 @@ onBeforeUnmount(() => workspace.dispose());
         size="sm"
         :variant="adding ? 'outline' : 'default'"
         data-ma-pw-add
-        @click="adding = !adding"
+        @click="toggleAdding"
       >
         <Plus class="size-[var(--control-icon-default)]" aria-hidden="true" />
         {{ t('marketAnalytics.priceWatch.add.open') }}
@@ -105,6 +110,7 @@ onBeforeUnmount(() => workspace.dispose());
     <PriceWatchAddForm
       v-if="adding"
       :parse-url="workspace.parseUrl"
+      :bookmarks="workspace.bookmarks.value"
       @submit="onAdd"
       @cancel="adding = false"
     />

@@ -25,8 +25,11 @@ import {
   Pencil,
   FolderInput,
   Trash2,
+  TrendingUp,
 } from '@lucide/vue';
 import { BOOKMARK_NAME_MAX_LENGTH } from '@/utils/bookmark-collection-schema';
+import { readBookmarkTargetContext, resolveBookmarkUrl } from '@/utils/bookmark-target';
+import { trackPriceWatch } from '@/utils/market-analytics/track-price-watch';
 import {
   getTradeSearchLeagueLabel,
   isLegacyTradeSearchUrl,
@@ -62,6 +65,20 @@ const { tree, editing, menus, actions, preview } = useBookmarkPaneContext('Bookm
 const isEditing = computed(() => editing.editingBookmarkId.value === bm.id);
 const isMenuOpen = computed(() => menus.activeBookmarkMenuId.value === bm.id);
 const isLegacyUrl = computed(() => isLegacyTradeSearchUrl(bm.url));
+
+/** 以目前頁面的網域與聯盟解析書籤（與開啟書籤相同），凍結成價格追蹤；之後改書籤不影響追蹤 */
+const trackBookmarkPrice = () => {
+  if (isLegacyUrl.value) return;
+  menus.closeAll();
+  void trackPriceWatch(
+    resolveBookmarkUrl(
+      bm.canonicalUrl ?? bm.url,
+      { leaguePinned: bm.leaguePinned },
+      readBookmarkTargetContext(),
+    ),
+    bm.name,
+  );
+};
 const isCurrentBookmark = computed(() => {
   const currentUrl = tree.currentPageUrl.value;
   return currentUrl ? isSameTradeSearchPageUrl(currentUrl, bm.url) : false;
@@ -260,6 +277,15 @@ const handleRenameEscape = (event: KeyboardEvent) =>
               <Radio class="text-muted-foreground" />
               <!-- 使用線上搜尋開啟 -->
               {{ t('common.openLiveSearch') }}
+            </DropdownMenuItem>
+
+            <DropdownMenuItem
+              :disabled="isLegacyUrl"
+              data-test="bookmark-track-price"
+              @click="trackBookmarkPrice"
+            >
+              <TrendingUp class="text-muted-foreground" />
+              {{ t('marketAnalytics.priceWatch.track.action') }}
             </DropdownMenuItem>
 
             <DropdownMenuSeparator />

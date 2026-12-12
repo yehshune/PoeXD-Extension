@@ -2362,7 +2362,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.priceWatch.deleted': '已删除“{label}”及其取样',
   'marketAnalytics.priceWatch.invalidUrl': '这不是官方市集的搜索网址',
   'marketAnalytics.priceWatch.empty':
-    '还没有价格追踪。粘贴官方市集的搜索网址就能开始追踪这个搜索的价格。',
+    '还没有价格追踪。可以在官方市集的搜索栏或书签菜单按「加入价格追踪」，或在这里挑书签、粘贴搜索网址。',
   'marketAnalytics.priceWatch.cycle': '启用中 {count} 个 · 跑完一轮约 {minutes} 分钟',
   'marketAnalytics.priceWatch.cycleStretched':
     '追踪较多，跑完一轮约需 {minutes} 分钟，比部分追踪设置的间隔还长，实际取样会比设置的稀疏。可以暂停一些追踪或拉长间隔。',
@@ -2383,8 +2383,19 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.priceWatch.add.labelPlaceholder': '例如：三抗戒指',
   'marketAnalytics.priceWatch.add.submit': '加入追踪',
   'marketAnalytics.priceWatch.add.cancel': '取消',
+  'marketAnalytics.priceWatch.add.bookmark': '从书签挑选',
+  'marketAnalytics.priceWatch.add.bookmarkPlaceholder': '选一个已存的书签',
   'marketAnalytics.priceWatch.add.hint':
     '建立时会冻结这个搜索，之后改书签或重新搜索都不会影响已记录的走势。',
+  'marketAnalytics.priceWatch.track.action': '加入价格追踪',
+  'marketAnalytics.priceWatch.track.buttonTitle':
+    '把当前的搜索加入市集统计的价格追踪，定期记录最低价走势',
+  'marketAnalytics.priceWatch.track.title': '加入价格追踪',
+  'marketAnalytics.priceWatch.track.confirm':
+    '把「{label}」（{league}）加入价格追踪？\n默认只看即时购买、按通货分开查价，每次取 {count} 笔、每 {minutes} 分钟取样一次。需要开着官方市集页面才会取样，设置可以到市集统计的价格追踪调整。',
+  'marketAnalytics.priceWatch.track.added':
+    '已加入价格追踪：{label}。到市集统计的价格追踪可以看走势与调整设置',
+  'marketAnalytics.priceWatch.track.moduleOff': '这个版本的市集统计已关闭，请先在侧边栏设置开启',
   'marketAnalytics.priceWatch.meta': '{source} · {league}',
   'marketAnalytics.priceWatch.status.paused': '已暂停',
   'marketAnalytics.priceWatch.status.never': '尚未取样',

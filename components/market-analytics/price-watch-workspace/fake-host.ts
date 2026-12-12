@@ -5,7 +5,7 @@ import {
   type PriceWatchRunOutcome,
 } from '@/utils/market-analytics/price-watch-coordinator';
 import type { SalesToastTone } from '../sales-workspace/host';
-import type { PriceWatchHost } from './host';
+import type { PriceWatchBookmark, PriceWatchHost } from './host';
 
 /**
  * 測試用的 PriceWatchHost：真正的排程器配記憶體 store（建立、修改、刪除與週期估計都走正式邏輯），
@@ -15,6 +15,7 @@ export function createFakePriceWatchHost(options: { now?: number } = {}) {
   const state = {
     now: options.now ?? Date.parse('2026-12-12T00:00:00Z'),
     sampleOutcome: undefined as Omit<PriceWatchRunOutcome, 'watchId'> | undefined,
+    bookmarks: [] as PriceWatchBookmark[],
   };
   const effects = {
     downloads: [] as Array<{ filename: string; content: string; mimeType: string }>,
@@ -47,6 +48,7 @@ export function createFakePriceWatchHost(options: { now?: number } = {}) {
       effects.sampled.push(id);
       return { watchId: id, status: 'no-tab', ...state.sampleOutcome };
     },
+    listBookmarks: async () => state.bookmarks,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

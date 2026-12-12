@@ -2359,7 +2359,7 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.priceWatch.deleted': '已刪除「{label}」與它的取樣',
   'marketAnalytics.priceWatch.invalidUrl': '這不是官方市集的搜尋網址',
   'marketAnalytics.priceWatch.empty':
-    '還沒有價格追蹤。貼上官方市集的搜尋網址就能開始追蹤這個搜尋的價格。',
+    '還沒有價格追蹤。可以在官方市集的搜尋列或書籤選單按「加入價格追蹤」，或在這裡挑書籤、貼上搜尋網址。',
   'marketAnalytics.priceWatch.cycle': '啟用中 {count} 個 · 跑完一輪約 {minutes} 分鐘',
   'marketAnalytics.priceWatch.cycleStretched':
     '追蹤較多，跑完一輪約需 {minutes} 分鐘，比部分追蹤設定的間隔還長，實際取樣會比設定的稀疏。可以暫停一些追蹤或拉長間隔。',
@@ -2380,8 +2380,19 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.priceWatch.add.labelPlaceholder': '例如：三抗戒指',
   'marketAnalytics.priceWatch.add.submit': '加入追蹤',
   'marketAnalytics.priceWatch.add.cancel': '取消',
+  'marketAnalytics.priceWatch.add.bookmark': '從書籤挑選',
+  'marketAnalytics.priceWatch.add.bookmarkPlaceholder': '選一個已存的書籤',
   'marketAnalytics.priceWatch.add.hint':
     '建立時會凍結這個搜尋，之後改書籤或重新搜尋都不會影響已記錄的走勢。',
+  'marketAnalytics.priceWatch.track.action': '加入價格追蹤',
+  'marketAnalytics.priceWatch.track.buttonTitle':
+    '把目前的搜尋加入市集統計的價格追蹤，定期記錄最低價走勢',
+  'marketAnalytics.priceWatch.track.title': '加入價格追蹤',
+  'marketAnalytics.priceWatch.track.confirm':
+    '把「{label}」（{league}）加入價格追蹤？\n預設只看即時購買、依通貨分開查價，每次取 {count} 筆、每 {minutes} 分鐘取樣一次。需要開著官方市集分頁才會取樣，設定可以到市集統計的價格追蹤調整。',
+  'marketAnalytics.priceWatch.track.added':
+    '已加入價格追蹤：{label}。到市集統計的價格追蹤可以看走勢與調整設定',
+  'marketAnalytics.priceWatch.track.moduleOff': '這個版本的市集統計已關閉，請先在側邊欄設定開啟',
   'marketAnalytics.priceWatch.meta': '{source} · {league}',
   'marketAnalytics.priceWatch.status.paused': '已暫停',
   'marketAnalytics.priceWatch.status.never': '尚未取樣',

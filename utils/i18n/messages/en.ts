@@ -2502,7 +2502,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.priceWatch.deleted': 'Deleted "{label}" and its samples',
   'marketAnalytics.priceWatch.invalidUrl': 'That isn’t an official Trade search URL',
   'marketAnalytics.priceWatch.empty':
-    'No price watches yet. Paste an official Trade search URL to start tracking its prices.',
+    'No price watches yet. Use “Track price” on the official Trade search bar or a bookmark menu, or pick a bookmark or paste a search URL here.',
   'marketAnalytics.priceWatch.cycle': '{count} active · about {minutes} min per round',
   'marketAnalytics.priceWatch.cycleStretched':
     'With this many watches one round takes about {minutes} min, longer than some watches’ interval, so they’ll be sampled less often than set. Pause some watches or widen intervals.',
@@ -2527,8 +2527,20 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.priceWatch.add.labelPlaceholder': 'e.g. Triple-res ring',
   'marketAnalytics.priceWatch.add.submit': 'Add',
   'marketAnalytics.priceWatch.add.cancel': 'Cancel',
+  'marketAnalytics.priceWatch.add.bookmark': 'Pick a bookmark',
+  'marketAnalytics.priceWatch.add.bookmarkPlaceholder': 'Choose a saved bookmark',
   'marketAnalytics.priceWatch.add.hint':
     'The search is frozen when you add it, so later bookmark edits or new searches never change its recorded history.',
+  'marketAnalytics.priceWatch.track.action': 'Track price',
+  'marketAnalytics.priceWatch.track.buttonTitle':
+    'Add this search to Price Watch in Market Analytics and record its lowest prices over time',
+  'marketAnalytics.priceWatch.track.title': 'Track price',
+  'marketAnalytics.priceWatch.track.confirm':
+    'Add “{label}” ({league}) to Price Watch?\nBy default it checks instant buyout only, splits prices by currency, reads {count} listings and samples every {minutes} minutes. Sampling needs an open official Trade tab; you can change the settings in Market Analytics › Price Watch.',
+  'marketAnalytics.priceWatch.track.added':
+    'Added to Price Watch: {label}. See the trend and settings in Market Analytics › Price Watch',
+  'marketAnalytics.priceWatch.track.moduleOff':
+    'Market Analytics is turned off for this version. Turn it on in the sidebar settings first.',
   'marketAnalytics.priceWatch.meta': '{source} · {league}',
   'marketAnalytics.priceWatch.status.paused': 'Paused',
   'marketAnalytics.priceWatch.status.never': 'Not sampled yet',

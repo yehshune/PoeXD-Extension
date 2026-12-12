@@ -462,7 +462,7 @@ export function buildTwoColumnLayoutCss(): string {
       margin: 0 !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .controls .poexd-send-to-console-btn {
+    ${ACTIVE_SCOPE} #trade > .top .search-panel > .controls :is(.poexd-send-to-console-btn, .poexd-track-price-btn) {
       order: 3 !important;
       flex: 1 1 100px !important;
       width: auto !important;
@@ -482,7 +482,7 @@ export function buildTwoColumnLayoutCss(): string {
       order: 0 !important;
       flex: 0 1 auto !important;
     }
-    ${SINGLE_CONTROLS_SCOPE} #trade > .top .search-panel > .controls .poexd-send-to-console-btn {
+    ${SINGLE_CONTROLS_SCOPE} #trade > .top .search-panel > .controls :is(.poexd-send-to-console-btn, .poexd-track-price-btn) {
       order: 1 !important;
       flex: 0 1 auto !important;
     }

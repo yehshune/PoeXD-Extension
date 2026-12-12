@@ -141,46 +141,46 @@ export function injectCustomStyles(): void {
       cursor: pointer !important;
     }
 
-    #trade .controls .controls-left:has(.poexd-send-to-console-btn) {
+    #trade .controls .controls-left:has(.poexd-send-to-console-btn, .poexd-track-price-btn) {
       display: flex !important;
       flex-wrap: wrap !important;
       align-items: center !important;
       gap: 4px !important;
     }
     @media (max-width: 767px) {
-      #trade .controls .controls-left:has(.poexd-send-to-console-btn) {
+      #trade .controls .controls-left:has(.poexd-send-to-console-btn, .poexd-track-price-btn) {
         margin-bottom: 5px !important;
       }
-      #trade .controls .controls-left:has(.poexd-send-to-console-btn) .livesearch-btn {
+      #trade .controls .controls-left:has(.poexd-send-to-console-btn, .poexd-track-price-btn) .livesearch-btn {
         margin-bottom: 0 !important;
       }
     }
     @media (min-width: 1200px) {
-      #trade .controls:has(.poexd-send-to-console-btn) {
+      #trade .controls:has(.poexd-send-to-console-btn, .poexd-track-price-btn) {
         display: flex !important;
         align-items: flex-start !important;
       }
-      #trade .controls:has(.poexd-send-to-console-btn) .controls-left,
-      #trade .controls:has(.poexd-send-to-console-btn) .controls-right {
+      #trade .controls:has(.poexd-send-to-console-btn, .poexd-track-price-btn) .controls-left,
+      #trade .controls:has(.poexd-send-to-console-btn, .poexd-track-price-btn) .controls-right {
         flex: 1 1 0 !important;
         width: auto !important;
         float: none !important;
       }
-      #trade .controls:has(.poexd-send-to-console-btn) .controls-center {
+      #trade .controls:has(.poexd-send-to-console-btn, .poexd-track-price-btn) .controls-center {
         flex: 0 0 28% !important;
         width: auto !important;
         float: none !important;
       }
-      #trade .controls:has(.poexd-send-to-console-btn) .controls-center .search-btn {
+      #trade .controls:has(.poexd-send-to-console-btn, .poexd-track-price-btn) .controls-center .search-btn {
         width: 100% !important;
       }
-      #trade .controls:has(.poexd-send-to-console-btn) > .clear {
+      #trade .controls:has(.poexd-send-to-console-btn, .poexd-track-price-btn) > .clear {
         display: none !important;
       }
     }
 
     /* 顏色以 oklch() 對齊官網搜尋按鈕藍，不寫原始 hex/rgb */
-    .poexd-send-to-console-btn {
+    :is(.poexd-send-to-console-btn, .poexd-track-price-btn) {
       display: inline-flex !important;
       align-items: center !important;
       justify-content: center !important;
@@ -200,17 +200,17 @@ export function injectCustomStyles(): void {
       cursor: pointer !important;
       transition: background-color 0.15s, border-color 0.15s, opacity 0.15s !important;
     }
-    .poexd-send-to-console-btn:hover:not(:disabled) {
+    :is(.poexd-send-to-console-btn, .poexd-track-price-btn):hover:not(:disabled) {
       background-color: oklch(0.345 0.075 246) !important;
       border-color: oklch(0.55 0.085 268) !important;
       color: oklch(0.913 0 0) !important;
     }
-    .poexd-send-to-console-btn:focus,
-    .poexd-send-to-console-btn:focus-visible {
+    :is(.poexd-send-to-console-btn, .poexd-track-price-btn):focus,
+    :is(.poexd-send-to-console-btn, .poexd-track-price-btn):focus-visible {
       outline: none !important;
       box-shadow: 0 0 0 2px var(--ring) !important;
     }
-    .poexd-send-to-console-btn:disabled {
+    :is(.poexd-send-to-console-btn, .poexd-track-price-btn):disabled {
       opacity: 0.6 !important;
       cursor: wait !important;
     }

@@ -12,14 +12,14 @@ import {
 } from '@/utils/market-analytics/price-watch';
 import type { PriceWatchRunStatus } from '@/utils/market-analytics/price-watch-coordinator';
 import type { SalesToastTone } from '../sales-workspace/host';
-import type { PriceWatchHost } from './host';
+import type { PriceWatchBookmark, PriceWatchHost } from './host';
 import {
   priceSamplesToCsv,
   priceSeriesOf,
   priceWatchFileSlug,
   priceWatchTradeUrl,
 } from './projections';
-import { priceWatchTargetFromUrl } from './target-from-url';
+import { priceWatchTargetFromUrl } from '@/utils/market-analytics/price-watch-url';
 
 /** 「立即取樣」結果的提示 */
 const RUN_MESSAGES: Readonly<Record<PriceWatchRunStatus, { key: I18nKey; tone: SalesToastTone }>> =
@@ -50,6 +50,8 @@ export function createPriceWatchWorkspace(host: PriceWatchHost) {
   const showMin = shallowRef(false);
   /** 正在「立即取樣」的追蹤 */
   const sampling = shallowRef<ReadonlySet<string>>(new Set());
+  /** 新增表單可挑的書籤；打開表單時才讀 */
+  const bookmarks = shallowRef<readonly PriceWatchBookmark[]>([]);
 
   const selected = computed(
     () => watches.value.find((watch) => watch.id === selectedId.value) ?? null,
@@ -147,6 +149,7 @@ export function createPriceWatchWorkspace(host: PriceWatchHost) {
     series,
     isLoading,
     showMin,
+    bookmarks,
     sampling,
     priceFixerWarning,
     activeCount,
@@ -164,6 +167,14 @@ export function createPriceWatchWorkspace(host: PriceWatchHost) {
     parseUrl: priceWatchTargetFromUrl,
 
     add,
+
+    async loadBookmarks() {
+      try {
+        bookmarks.value = await host.listBookmarks();
+      } catch (error) {
+        fail(error);
+      }
+    },
 
     async addFromUrl(url: string, label: string, config?: Partial<PriceWatchConfig>) {
       const target = priceWatchTargetFromUrl(url);

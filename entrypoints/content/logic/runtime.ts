@@ -502,6 +502,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
         filterEnhancements.setTierHelperEnabled(snapshot.enableTierHelper);
         filterEnhancements.setAffixSelectorEnabled(snapshot.enableAffixSelector);
         filterEnhancements.setSendToConsoleEnabled(snapshot.sidebarModuleLiveSearch);
+        filterEnhancements.setTrackPriceEnabled(snapshot.sidebarModuleMarketAnalytics);
         filterEnhancements.refreshAffixDisplayLocale();
         await resultPipeline.applyPreferences(snapshot);
         if (disposables.isDisposed) return;

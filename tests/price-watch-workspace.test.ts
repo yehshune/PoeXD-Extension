@@ -72,6 +72,20 @@ describe('PriceWatchWorkspace list management', () => {
     });
   });
 
+  it('lists saved bookmarks to pick from when the add form opens', async () => {
+    const { workspace, state } = await setup();
+    state.bookmarks = [{ id: 'bm-1', gameVersion: 'poe2', name: 'Ring', url: POE2_URL }];
+    expect(workspace.bookmarks.value).toEqual([]);
+
+    await workspace.loadBookmarks();
+
+    expect(workspace.bookmarks.value).toEqual(state.bookmarks);
+    expect(workspace.parseUrl(workspace.bookmarks.value[0].url)).toMatchObject({
+      gameVersion: 'poe2',
+      league: 'Rise of the Abyssal',
+    });
+  });
+
   it('rejects URLs that are not frozen official searches', async () => {
     const { workspace, effects } = await setup();
 

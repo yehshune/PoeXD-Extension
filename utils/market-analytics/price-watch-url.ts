@@ -1,6 +1,6 @@
-import { parsePriceWatchTarget, type PriceWatchTarget } from '@/utils/market-analytics/price-watch';
-import { getTradeSearchLeagueLabel, parseTradeSearchUrl } from '@/utils/trade-search-identity';
-import { findTradeRealm } from '@/utils/trade-realms';
+import { parsePriceWatchTarget, type PriceWatchTarget } from './price-watch';
+import { getTradeSearchLeagueLabel, parseTradeSearchUrl } from '../trade-search-identity';
+import { findTradeRealm } from '../trade-realms';
 
 /**
  * 官方市集搜尋網址 → 要凍結的查詢（伺服器、版本、聯盟原本的大小寫、搜尋代碼）。

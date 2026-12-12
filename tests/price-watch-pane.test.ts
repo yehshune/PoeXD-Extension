@@ -39,6 +39,23 @@ const target = () => ({
 });
 
 describe('PriceWatchPane', () => {
+  it('offers saved bookmarks in the add form only when there are some', async () => {
+    const empty = await mountPane();
+    empty.root.querySelector<HTMLButtonElement>('[data-ma-pw-add]')!.click();
+    await vi.waitFor(() =>
+      expect(empty.root.querySelector('[data-ma-pw-add-form]')).not.toBeNull(),
+    );
+    expect(empty.root.querySelector('[data-ma-pw-add-bookmark]')).toBeNull();
+
+    const withBookmarks = await mountPane(async ({ state }) => {
+      state.bookmarks = [{ id: 'bm-1', gameVersion: 'poe1', name: 'Ring', url: POE1_URL }];
+    });
+    withBookmarks.root.querySelector<HTMLButtonElement>('[data-ma-pw-add]')!.click();
+    await vi.waitFor(() =>
+      expect(withBookmarks.root.querySelector('[data-ma-pw-add-bookmark]')).not.toBeNull(),
+    );
+  });
+
   it('adds a watch from a pasted Trade URL and shows it selected', async () => {
     const { root } = await mountPane();
     root.querySelector<HTMLButtonElement>('[data-ma-pw-add]')!.click();
