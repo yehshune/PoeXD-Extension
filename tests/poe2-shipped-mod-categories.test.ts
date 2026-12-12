@@ -36,6 +36,7 @@ describe('shipped PoE 2 mod categories', () => {
     'coffer-relic',
     'incense-relic',
     'diamond',
+    'coin',
   ])('ships affixes for %s', (type) => {
     expect(countTiersFor(type)).toBeGreaterThan(0);
   });

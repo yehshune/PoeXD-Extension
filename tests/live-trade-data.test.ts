@@ -12,6 +12,7 @@ const readJson = (path: string): any =>
 /**
  * 2026-11-14 取自官方市集頁面的 static_.propertyFilters 與裁切過的 static_.knownStats
  * （ADR-0014 第 0 階段；國際服擷取時市集漢化已關閉）。對照同一天由 poexd-data 自同一網域產生並同步的打包檔。
+ * poe2-zh-TW 另補上 PoE 2 1.0 新增的物品類別 weapon.trap（依官方 /data/filters 的位置與文字）。
  */
 const CASES = [
   { name: 'poe1-en', version: 'poe1', locale: 'en' },
