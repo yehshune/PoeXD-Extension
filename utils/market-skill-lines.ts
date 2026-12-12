@@ -15,19 +15,34 @@ const SKILL_LEVEL_TOKEN = /\bLevel #\s+|等級 #\s+|等级 #\s+/;
 const SKILL_GRANT_COLON = /^([^:：]+?)\s*[:：]\s*/;
 const SKILL_LINE = /^(Grants Skill)(:\s*|\s+)(?:(Level)\s+(\d+)\s+)?(.+)$/;
 
-const toTemplate = (text: string) => tradeTextToModTemplate(text, { stripTrailingParen: false });
+const TRAILING_PAREN = /\s*\([^()]*\)\s*$/;
 
-/** trade-stats 的一組英文／在地寫法 → 結果列可能出現的所有句型（含無等級、無冒號） */
+/**
+ * trade-stats 的一組英文／在地寫法 → 結果列可能出現的所有句型：原句、去掉結尾括號（與其他詞綴相同）、
+ * 無等級，以及上述每一種的無冒號寫法。
+ */
 export function skillTemplatePairs(
   en: string,
   localized: string,
 ): Array<readonly [string, string]> {
-  const forms: Array<readonly [string, string]> = [[en, localized]];
-  if (SKILL_LEVEL_TOKEN.test(en) && SKILL_LEVEL_TOKEN.test(localized)) {
-    forms.push([en.replace(SKILL_LEVEL_TOKEN, ''), localized.replace(SKILL_LEVEL_TOKEN, '')]);
+  const forms: Array<readonly [string, string]> = [
+    [
+      tradeTextToModTemplate(en, { stripTrailingParen: false }),
+      tradeTextToModTemplate(localized, { stripTrailingParen: false }),
+    ],
+  ];
+  if (TRAILING_PAREN.test(en)) {
+    forms.push([tradeTextToModTemplate(en), tradeTextToModTemplate(localized)]);
   }
-  return forms.flatMap(([enForm, localizedForm]) => {
-    const pair = [toTemplate(enForm), toTemplate(localizedForm)] as const;
+  if (SKILL_LEVEL_TOKEN.test(en) && SKILL_LEVEL_TOKEN.test(localized)) {
+    forms.push([
+      tradeTextToModTemplate(en.replace(SKILL_LEVEL_TOKEN, ''), { stripTrailingParen: false }),
+      tradeTextToModTemplate(localized.replace(SKILL_LEVEL_TOKEN, ''), {
+        stripTrailingParen: false,
+      }),
+    ]);
+  }
+  return forms.flatMap((pair) => {
     const plain = [
       pair[0].replace(SKILL_GRANT_COLON, '$1 '),
       pair[1].replace(SKILL_GRANT_COLON, '$1 '),

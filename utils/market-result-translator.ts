@@ -163,7 +163,6 @@ const STAT_HASH = /^stat_(\d+)$/;
 const SEPARATOR_NODE = /^[^\p{L}\p{N}]+$/u;
 const LINE_BREAK = /\\n|\n/;
 const TRAILING_PAREN = /\s*\([^()]*\)\s*$/;
-/** PoE 2 trade-stats `skill.*` 條目的等級片段（中英文皆統一格式） */
 
 /** 節點在 root 內部是否屬於要略過的區塊（root 外層的祖先不算） */
 /** target（含）到 root（含）之間有我們自己插入的節點；root 外層不看 */

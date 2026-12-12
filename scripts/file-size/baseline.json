@@ -53,7 +53,7 @@
   "tests/tools-pane.test.ts": 826,
   "utils/affix-lexicon.ts": 892,
   "utils/bookmark-transfer.ts": 932,
-  "utils/market-result-translator.ts": 1349,
+  "utils/market-result-translator.ts": 1348,
   "utils/poe2-item-normalizer.ts": 1255,
   "utils/search-records.ts": 1041,
   "utils/similar-item-search/craft.ts": 899,

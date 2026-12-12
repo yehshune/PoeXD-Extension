@@ -66,7 +66,7 @@ import {
   usesSidebarPaneScroll,
   type SettingsSectionId,
 } from '@/utils/sidebar-modules';
-import type { SettingsFocusRequest } from '@/utils/release-highlights';
+import type { ReleaseHighlightAction, SettingsFocusRequest } from '@/utils/release-highlights';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { t } from '@/utils/i18n';
 import type { TradePageRole } from '@/utils/live-search-contract';
@@ -257,6 +257,19 @@ const handleOpenMarketAnalytics = async () => {
     await extensionMessaging.sendMessage('marketAnalytics:openPage', undefined);
   } catch (err) {
     console.error('[PoeXD Sidebar] 開啟市集統計失敗:', err);
+  }
+};
+
+/** 改版提示上不在設定裡的新功能（ReleaseHighlight 的 `action`） */
+const runReleaseHighlightAction = (action: ReleaseHighlightAction) => {
+  switch (action) {
+    case 'open-market-analytics':
+      void handleOpenMarketAnalytics();
+      return;
+    default: {
+      const unhandled: never = action;
+      console.warn('[PoeXD Sidebar] 未處理的改版提示動作:', unhandled);
+    }
   }
 };
 
@@ -554,7 +567,7 @@ onUnmounted(() => {
                     :highlights="updateNoticeHighlights"
                     @dismiss="dismissUpdateNotice"
                     @open-section="openSettingsSection"
-                    @run-action="handleOpenMarketAnalytics"
+                    @run-action="runReleaseHighlightAction"
                   />
                 </div>
                 <!-- 分頁第一次在展開的側邊欄顯示時才掛載，之後以 v-show 保留狀態 -->

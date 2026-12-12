@@ -21,6 +21,15 @@ describe('賦予技能行的句型', () => {
     ]);
   });
 
+  it('結尾帶括號的技能與其他詞綴一樣多衍生去掉括號的寫法', () => {
+    expect(skillTemplatePairs('Grants Skill: Foo (Bar)', '賦予技能: 福 (巴)')).toEqual([
+      ['Grants Skill: Foo (Bar)', '賦予技能: 福 (巴)'],
+      ['Grants Skill Foo (Bar)', '賦予技能 福 (巴)'],
+      ['Grants Skill: Foo', '賦予技能: 福'],
+      ['Grants Skill Foo', '賦予技能 福'],
+    ]);
+  });
+
   it('labels 退回沿用原本的分隔，缺任何一段就不翻', () => {
     const labels = { 'Grants Skill': '賦予技能', Level: '等級', 'Shield Wall': '盾牆' };
     expect(translateSkillByLabels('Grants Skill: Level 3 Shield Wall', labels)).toBe(
