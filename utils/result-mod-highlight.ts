@@ -185,6 +185,10 @@ export function buildResultModHighlightCss(): string {
       }
 ${colorRules}
 ${styleRules}
+      /* poe-next 的技能列是物品內容裡的 inline-block 欄位，沒有外層列；高亮時撐滿整列，外觀與詞綴列一致 */
+      .item-popup__content > span.poexd-filter-mod-highlight {
+        display: block !important;
+      }
       /* 沉浸模式為置中排版且外圍有官方道具框線，無外框樣式（bar／fill）改採內縮對稱內距避免左溢破框 */
       [${RESULT_MOD_HIGHLIGHT_STYLE_ATTR}="bar"] #trade .results:not(.compact) .poexd-filter-mod-highlight,
       [${RESULT_MOD_HIGHLIGHT_STYLE_ATTR}="fill"] #trade .results:not(.compact) .poexd-filter-mod-highlight {
