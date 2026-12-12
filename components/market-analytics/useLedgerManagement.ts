@@ -284,11 +284,18 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
         host.toast(t('marketAnalytics.settings.backupInvalid'), 'error');
         return;
       }
+      const message = t('marketAnalytics.settings.backupImported', {
+        inserted: outcome.inserted,
+        skipped: outcome.skipped,
+      });
+      // 第 1 版備份與沒有價格追蹤的備份只顯示售出紀錄
       host.toast(
-        t('marketAnalytics.settings.backupImported', {
-          inserted: outcome.inserted,
-          skipped: outcome.skipped,
-        }),
+        outcome.priceWatches > 0 || outcome.priceSamples > 0
+          ? `${message}${t('marketAnalytics.settings.backupImportedWatches', {
+              watches: outcome.priceWatches,
+              samples: outcome.priceSamples,
+            })}`
+          : message,
         'success',
       );
       await refreshAll();

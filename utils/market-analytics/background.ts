@@ -9,7 +9,7 @@ import { detectTradeContextFromUrl, type PoeVersion } from '../trade-context';
 import type { TradeLeague } from '../trade-leagues';
 import { resolveTradeRealmId, TRADE_PAGE_MATCH_PATTERNS } from '../trade-realms';
 import { INTERNATIONAL_HISTORY_ORIGINS, MARKET_ANALYTICS_PAGE_PATH } from './background-constants';
-import { exportSaleLedgerBackup, importSaleLedgerBackup } from './ledger-backup';
+import { exportMarketAnalyticsBackup, importMarketAnalyticsBackup } from './ledger-backup';
 import type { SaleLedgerStore } from './ledger-store';
 import {
   createIndexedDbSaleLedgerStore,
@@ -289,9 +289,13 @@ export async function executeMarketAnalyticsCommand(
     case 'setSettings':
       return coordinator.setSettings(command.request);
     case 'exportBackup':
-      return exportSaleLedgerBackup(store, options.now());
+      return exportMarketAnalyticsBackup(store, priceWatches, options.now());
     case 'importBackup': {
-      const outcome = await importSaleLedgerBackup(store, command.request.backup);
+      const outcome = await importMarketAnalyticsBackup(
+        store,
+        priceWatches,
+        command.request.backup,
+      );
       if (outcome.ok) coordinator.notifyRestored();
       return outcome;
     }

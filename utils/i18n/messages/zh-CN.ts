@@ -2493,10 +2493,13 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.settings.intervalMinutes': '{minutes} 分钟',
   'marketAnalytics.settings.usage': '本机存储用量：{size}',
   'marketAnalytics.settings.backup': '备份',
-  'marketAnalytics.settings.backupHint': '市集统计的备份与一般设置备份分开。',
+  'marketAnalytics.settings.backupHint': '市集统计的备份（售出记录与价格追踪）与一般设置备份分开。',
   'marketAnalytics.settings.backupExport': '导出备份',
   'marketAnalytics.settings.backupImport': '导入备份',
-  'marketAnalytics.settings.backupImported': '已导入 {inserted} 笔（略过 {skipped} 笔重复或无效）',
+  'marketAnalytics.settings.backupImported':
+    '已导入售出记录 {inserted} 笔（略过 {skipped} 笔重复或无效）',
+  'marketAnalytics.settings.backupImportedWatches':
+    '；价格追踪新增 {watches} 个、取样 {samples} 笔',
   'marketAnalytics.settings.backupInvalid': '不是市集统计备份文件',
   'marketAnalytics.settings.groupStored': '已存数据',
   'marketAnalytics.settings.storedHint':

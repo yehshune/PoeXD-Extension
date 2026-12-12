@@ -2490,10 +2490,13 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.settings.intervalMinutes': '{minutes} 分鐘',
   'marketAnalytics.settings.usage': '本機儲存用量：{size}',
   'marketAnalytics.settings.backup': '備份',
-  'marketAnalytics.settings.backupHint': '市集統計的備份與一般設定備份分開。',
+  'marketAnalytics.settings.backupHint': '市集統計的備份（售出紀錄與價格追蹤）與一般設定備份分開。',
   'marketAnalytics.settings.backupExport': '匯出備份',
   'marketAnalytics.settings.backupImport': '匯入備份',
-  'marketAnalytics.settings.backupImported': '已匯入 {inserted} 筆（略過 {skipped} 筆重複或無效）',
+  'marketAnalytics.settings.backupImported':
+    '已匯入售出紀錄 {inserted} 筆（略過 {skipped} 筆重複或無效）',
+  'marketAnalytics.settings.backupImportedWatches':
+    '；價格追蹤新增 {watches} 個、取樣 {samples} 筆',
   'marketAnalytics.settings.backupInvalid': '不是市集統計備份檔',
   'marketAnalytics.settings.groupStored': '已存資料',
   'marketAnalytics.settings.storedHint':

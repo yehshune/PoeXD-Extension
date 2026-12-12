@@ -319,6 +319,33 @@ export function createPriceWatchCoordinator(deps: PriceWatchCoordinatorDeps) {
 
     listSamples: (id: string) => store.listSamples(id),
 
+    /** 備份用：全部追蹤與取樣 */
+    async exportAll(): Promise<{ watches: PriceWatch[]; samples: PriceSample[] }> {
+      const [watches, samples] = await Promise.all([store.listWatches(), store.listAllSamples()]);
+      return { watches, samples };
+    },
+
+    /**
+     * 還原備份：追蹤以 id、取樣以 watchId + 取樣時間去重合併，不覆蓋既有資料；
+     * 找不到對應追蹤的取樣丟掉。回傳實際新增的筆數。
+     */
+    async importAll(
+      watches: readonly PriceWatch[],
+      samples: readonly PriceSample[],
+    ): Promise<{ watches: number; samples: number }> {
+      const insertedWatches = await store.insertWatches(watches);
+      const known = new Set((await store.listWatches()).map((watch) => watch.id));
+      const kept = samples.filter((sample) => known.has(sample.watchId));
+      const insertedSamples = await store.insertSamples(kept);
+      if (insertedWatches > 0 || insertedSamples > 0) emit({ type: 'priceWatches' });
+      if (insertedSamples > 0) {
+        for (const watchId of new Set(kept.map((sample) => sample.watchId))) {
+          emit({ type: 'priceSamples', watchId });
+        }
+      }
+      return { watches: insertedWatches, samples: insertedSamples };
+    },
+
     /**
      * 鬧鐘每次醒來呼叫：距離上一個追蹤結束滿最小間隔，且有到期、有可代送分頁、沒有在長時間退避的追蹤時，
      * 取樣最早到期的那一個。沒有執行任何追蹤時回傳 undefined。

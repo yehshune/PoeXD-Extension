@@ -2644,11 +2644,13 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.settings.usage': 'Local storage used: {size}',
   'marketAnalytics.settings.backup': 'Backup',
   'marketAnalytics.settings.backupHint':
-    'Market Analytics backups are separate from the settings backup.',
+    'Market Analytics backups (sales and price watches) are separate from the settings backup.',
   'marketAnalytics.settings.backupExport': 'Export backup',
   'marketAnalytics.settings.backupImport': 'Import backup',
   'marketAnalytics.settings.backupImported':
     'Imported {inserted} sales ({skipped} duplicates or invalid skipped)',
+  'marketAnalytics.settings.backupImportedWatches':
+    '; added {watches} price watches and {samples} samples',
   'marketAnalytics.settings.backupInvalid': 'Not a Market Analytics backup file',
   'marketAnalytics.settings.groupStored': 'Stored data',
   'marketAnalytics.settings.storedHint':
