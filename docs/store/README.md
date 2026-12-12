@@ -53,9 +53,11 @@ FEATURES
 • Similar Item Search – find comparable, upgrade, or craftable rare items from results, Pinned Items, Result Board, or PoB entries, with a Pareto effective-cost vs. similarity chart and PoE 1 Craft Plan estimates (bench, Harvest resist swap, quality, catalysts).
 • Live Search Console – watch multiple live searches in one tab with auto-reconnect, per-connection mute, newest-first rate-limit handling, skipped-item summaries, and sound/desktop notifications.
 • Affix selector & tier tools – browse affixes by item class and item level with left-click include / right-click exclude tag filters, mutex group hints, inline tiers, and T-button range pickers.
+• Filter Shortcuts & Smart Search – a configurable shortcut bar in the official search panel sets rarity, level and other non-stat filters in one click; official dropdowns and the affix selector match Chinese stats without exact wording (word order, single characters, pinyin and Zhuyin keys).
 • Trade result enhancements – International (poe.ninja) & Taiwan (official Currency Exchange CDN) price conversion & sorting, PoE 2 3-tier price ladder & rune/sort toolbar (with greater elemental runes and rune persistence), customizable matched-affix highlights (4 styles × 5 colors), always-on mod tier & roll ranges, hover alignment & floating affix names, +And / -Not quick filters, PoB item copy, and PoEDB links.
 • Result Board – filter and sort results in the sidebar or directly via inline secondary & multi-item seller quick filters on the official header, with batch load controls, official-list CSS sync, per-stash hideout travel, and auto-copied stash search regex.
 • Pinned items – pin trade results and compare them later as official-style cards; sold listings are grouped automatically.
+• Market Analytics – archive the sales from your official Trade history on your device, review revenue per league and account converted at sale-time exchange rates, and compare your own sale prices by mod values, estimated rare tiers and unique roll percentages.
 • PoB shopping list – import Path of Building codes or poe.ninja / pobb.in / pastebin share links into a paper-doll gear and gem view, tune mod filters, and search the trade site in one click.
 • Bookmarks, history & stat groups – nested folders with custom icons and colors, date-grouped search history, search preview before opening, overlayable stat group templates, and TFT Trade import/export.
 • Market Translation – display the international trade site and pobb.in pages in Traditional or Simplified Chinese using official Taiwan or China realm wording (optional bilingual mode).
@@ -63,7 +65,8 @@ FEATURES
 • Interface in English, Traditional Chinese, and Simplified Chinese.
 
 PRIVACY
-• No account, no user backend, no analytics, no ads. All bookmarks, PoB lists, pinned items, and preferences stay in your browser.
+• No account, no user backend, no analytics, no ads. All bookmarks, PoB lists, pinned items, Market Analytics sale records, and preferences stay in your browser.
+• Market Analytics reads only your own Trade history from the official site, through an open trade tab with your own login (every 30 minutes by default; can be turned off).
 • Optional Game Data Updates fetches public static game-data JSON files (verified by SHA-256) without cookies or personal data and can be turned off anytime in Settings.
 • Fully open source under the MIT license.
 
@@ -93,9 +96,11 @@ PoeXD 是專為《流亡黯道》（Path of Exile / PoE 1 & PoE2）官方交易�
 • 找相似（稀有裝備比價與升級）：從搜尋結果、釘選物品、搜尋結果看板或 PoB 購物清單一鍵尋找同級、升級或可加工裝備，內建 Pareto 落地總成本 vs 相似度圖，PoE 1 另估算工藝台、豐收轉抗、品質與觸媒加工方案。
 • 線上搜尋主控台（Live Search）：在單一分頁同時監聽多組即時搜尋，斷線自動重連，支援單一連線靜音、優先抓取最新上架、API 速率與略過統計、官方／自訂提示音與背景桌面通知。
 • 詞綴選擇器與 T 階工具：依物品類別（含單／雙手武器與副手）與物等瀏覽詞綴，支援標籤左鍵包含／右鍵排除、同組互斥群組提示、展開 T 階批次套用與篩選欄旁 T 階選單。
+• 快捷篩選與智慧搜尋：在官方搜尋面板加上自訂快捷列，一鍵設定稀有度、等級等非詞綴篩選；官方下拉選單與詞綴選擇器改用智慧搜尋，中文詞綴不必打完整字串，可不分順序、逐字比對，也支援拼音與注音按鍵。
 • 搜尋結果強化：整合國際服（poe.ninja）與台服（官方通貨交易所 CDN）匯率換算與排序、PoE 2 三層價格換算與符文／排序工具列（含大階元素符文與符文選擇記憶）、自訂詞綴高亮（4 樣式 × 5 色）、常駐詞綴階級與數值範圍、懸停詞綴橫向對齊與詞綴名稱浮動、+和 / -不 快篩、複製英文 PoB 裝備文字與 PoEDB 連結。
 • 搜尋結果看板：除了側邊欄集中篩選排序，也直接在官方頁結果列內嵌次級篩選與多件賣家快篩（含門檻切換、批次載入與同步過濾橫幅），依倉庫分組找出多件直購賣家並支援分倉前往藏身處與自動複製倉庫搜尋字串。
 • 釘選物品：釘選搜尋結果以官方卡片樣式回頭比價，已售出商品自動歸納。
+• 市集統計：將官方交易歷史的售出紀錄永久封存於本機，依聯盟與帳號檢視營收並以成交當時匯率換算，可依詞綴數值、稀有裝備估計階級與傳奇擲值比對自己的成交價。
 • PoB 購物清單：匯入 Path of Building 代碼或 poe.ninja、pobb.in、pastebin 分享網址，以附物品圖示與插槽連線的裝備紙娃娃整理裝備與寶石並一鍵搜尋。
 • 書籤、歷史與常用詞綴群組：樹狀資料夾（自訂圖示與顏色）、依日期分組的搜尋歷史、開啟前搜尋預覽、可疊加的常用詞綴群組，以及與 TFT Trade Extension 雙向匯入匯出。
 • POE 市集漢化與 pobb.in 翻譯：以台服或騰訊服官方用語顯示國際服市集介面、篩選器與搜尋結果，可獨立開啟下拉選單與結果詞綴的中英並列；授權後同步漢化 pobb.in 分享頁。
@@ -103,7 +108,8 @@ PoeXD 是專為《流亡黯道》（Path of Exile / PoE 1 & PoE2）官方交易�
 • 擴充介面支援繁體中文、简体中文與 English。
 
 隱私與授權
-• 免註冊帳號、無用戶後端、無廣告或分析追蹤，所有書籤、PoB 清單與設定均保存於本機瀏覽器。
+• 免註冊帳號、無用戶後端、無廣告或分析追蹤，所有書籤、PoB 清單、市集統計的售出紀錄與設定均保存於本機瀏覽器。
+• 市集統計只經已開啟的官方市集分頁、以你自己的登入狀態讀取你的交易歷史（預設每 30 分鐘，可關閉）。
 • 「遊戲資料更新」僅向公開靜態端點下載公開遊戲詞綴 JSON（經 SHA-256 校驗，不帶 cookie），可隨時於設定關閉。
 • 以 MIT 授權開源，原始碼與問題回報：https://github.com/yehshune/PoeXD-Extension
 • 使用教學：https://yehshune.github.io/poexd/
@@ -132,9 +138,11 @@ PoeXD 是专为《流放之路》（Path of Exile / PoE 1 & PoE2）官方交易�
 • 找相似（稀有装备比价与升级）：从搜索结果、置顶物品、搜索结果看板或 PoB 购物清单一键寻找同级、升级或可加工装备，内置 Pareto 落地总成本 vs 相似度图，PoE 1 另估算工艺台、丰收转抗、品质与触媒加工方案。
 • 线上搜索主控台（Live Search）：在单个标签页同时监听多组实时搜索，断线自动重连，支持单个连接静音、优先抓取最新上架、API 速率与跳过统计、官方／自定义提示音与后台桌面通知。
 • 词缀选择器与 T 阶工具：按物品类别（含单／双手武器与副手）与物等浏览词缀，支持标签左键包含／右键排除、同组互斥分组提示、展开 T 阶批量应用与筛选栏旁 T 阶菜单。
+• 快捷筛选与智能搜索：在官方搜索面板加上自定义快捷栏，一键设置稀有度、等级等非词缀筛选；官方下拉菜单与词缀选择器改用智能搜索，中文词缀无需输入完整字串，可不分顺序、逐字匹配，也支持拼音与注音按键。
 • 搜索结果增强：集成国际服（poe.ninja）与台服（官方通货交易所 CDN）汇率换算与排序、PoE 2 三层价格换算与符文／排序工具栏（含高阶元素符文与符文选择记忆）、自定义词缀高亮（4 样式 × 5 色）、常驻词缀阶级与数值范围、悬停词缀横向对齐与词缀名称浮动、+与 / -非 快筛、复制英文 PoB 装备文本与 PoEDB 链接。
 • 搜索结果看板：除侧边栏集中筛选排序外，也在官方页结果栏直接内嵌次级筛选与多件卖家快筛（含阈值切换、批量加载与同步过滤横幅），按仓库分组找出多件直购卖家并支持分仓前往藏身处及自动复制仓库搜索字串。
 • 置顶物品：置顶搜索结果以官方卡片样式回头比价，已售出商品自动归纳。
+• 市集统计：将官方交易历史的售出记录永久保存在本地，按联盟与账号查看营收并以成交当时汇率换算，可按词缀数值、稀有装备估计阶级与传奇 roll 值百分比比对自己的成交价。
 • PoB 购物清单：导入 Path of Building 代码或 poe.ninja、pobb.in、pastebin 分享链接，以附物品图标与插槽连线的装备纸娃娃整理装备与宝石并一键搜索。
 • 书签、历史与常用词缀群组：树状文件夹（自定义图标与颜色）、按日期分组的搜索历史、打开前搜索预览、可叠加的常用词缀群组，以及与 TFT Trade Extension 双向导入导出。
 • POE 市集汉化与 pobb.in 翻译：以腾讯服或台服官方用语显示国际服市集界面、筛选器与搜索结果，可独立开启下拉菜单与结果词缀的中英对照；授权后同步汉化 pobb.in 分享页。
@@ -142,7 +150,8 @@ PoeXD 是专为《流放之路》（Path of Exile / PoE 1 & PoE2）官方交易�
 • 扩展界面支持简体中文、繁体中文与 English。
 
 隐私与许可
-• 无需注册账号、无用户后端、无广告或统计追踪，所有书签、PoB 清单与设置均保存在你的浏览器本地。
+• 无需注册账号、无用户后端、无广告或统计追踪，所有书签、PoB 清单、市集统计的售出记录与设置均保存在你的浏览器本地。
+• 市集统计只通过已打开的官方市集标签页、以你自己的登录状态读取你的交易历史（默认每 30 分钟，可关闭）。
 • 「游戏数据更新」仅向公开静态端点下载公开游戏词缀 JSON（经 SHA-256 校验，不带 cookie），可随时在设置关闭。
 • 以 MIT 协议开源，源码与问题反馈：https://github.com/yehshune/PoeXD-Extension
 • 使用教程：https://yehshune.github.io/poexd/zh-cn/
@@ -158,20 +167,22 @@ PoeXD 为玩家社区自制工具，与 Grinding Gear Games 或腾讯无隶属�
 ### 單一用途 / Single purpose
 
 ```text
-PoeXD enhances the official Path of Exile trade website: it lets players organize, revisit and monitor their trade searches (bookmarks, history, live search console) and adds display helpers to the trade page, including an optional Chinese display of the international trade site using the official Taiwan or China realm wording.
+PoeXD enhances the official Path of Exile trade website: it lets players organize, revisit and monitor their trade searches (bookmarks, history, live search console), review their own completed sales from the official Trade history and adds display helpers to the trade page, including an optional Chinese display of the international trade site using the official Taiwan or China realm wording.
 ```
 
 ### 權限用途說明 / Permission justifications
 
-| 權限                                                                                           | 填寫內容                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `storage`                                                                                      | `Stores the user's bookmarks, folders, search history, stat group templates, pinned trade results and preferences locally in the browser. Nothing is sent to a server.`                                                                                                                                                                                                                                                                                     |
-| `unlimitedStorage`                                                                             | `Bookmarks and search history can grow beyond the default 10 MB quota for long-time users, and the extension also caches trade stat dictionaries, currency rates and optional downloaded game data updates locally. Without this permission older records or data batches would be lost.`                                                                                                                                                                   |
-| `scripting`                                                                                    | `Used only to dynamically register or unregister the content script for pobb.in after the user grants or revokes the optional https://pobb.in/* host permission, keeping pobb.in strictly optional at install time.`                                                                                                                                                                                                                                        |
-| Host：`https://*.pathofexile.com/*`、`https://*.pathofexile.tw/*`、`https://poe.game.qq.com/*` | `Content scripts run only on the official Path of Exile trade pages (/trade* and /trade2*). Broad domain host permissions also allow the background service worker to fetch official trade data APIs (/api/trade[2]/data/*) and live search endpoints on the international, Taiwan and China realms.`                                                                                                                                                       |
-| Host：`https://webtw.poecdn.com/*`、`https://poecdn.game.qq.com/*`                             | `Used when the user enables optional Market Translation (Chinese display on the international trade site) to refresh official public UI translation dictionaries (translate.zh_TW.js / translate.zh_CN.js) as data without waiting for an extension release. On the Taiwan realm (pathofexile.tw), webtw.poecdn.com is also used without cookies to fetch official public hourly Currency Exchange snapshots for price conversion and Similar Item Search.` |
-| Host：`https://poe.ninja/*`                                                                    | `When the user enables price conversion or starts Similar Item Search on the International realm, the extension downloads public currency exchange rates from poe.ninja. Only the league name is sent. When the user pastes a poe.ninja PoB share link into the PoB shopping list, the extension fetches the raw PoB code of that link.`                                                                                                                    |
-| Optional host：`https://pobb.in/*`、`https://pastebin.com/*`                                   | `Optional, requested only when the user chooses to allow it on the extension's permission page. Used to fetch the raw Path of Building code of a pobb.in or pastebin share link the user pasted into the PoB shopping list (and, on pobb.in when Market Translation is enabled, to display item/gem/passive text in Chinese using bundled official data). The request carries no cookies and sends nothing else.`                                           |
+| 權限                                                                                           | 填寫內容                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storage`                                                                                      | `Stores the user's bookmarks, folders, search history, stat group templates, pinned trade results and preferences locally in the browser. Nothing is sent to a server.`                                                                                                                                                                                                                                                                                                                             |
+| `alarms`                                                                                       | `Schedules the optional Market Analytics sync (every 30 or 60 minutes, can be turned off) that reads the user's own sales from the official Trade history through an already open official trade tab. Polling is skipped while Market Analytics is turned off.`                                                                                                                                                                                                                                     |
+| `unlimitedStorage`                                                                             | `Bookmarks and search history can grow beyond the default 10 MB quota for long-time users, and the extension also caches trade stat dictionaries, currency rates and optional downloaded game data updates locally. Market Analytics keeps the user's own sale records in IndexedDB until the user deletes them. Without this permission older records or data batches would be lost.`                                                                                                              |
+| `scripting`                                                                                    | `Used only to dynamically register or unregister the content script for pobb.in after the user grants or revokes the optional https://pobb.in/* host permission, keeping pobb.in strictly optional at install time.`                                                                                                                                                                                                                                                                                |
+| Host：`https://*.pathofexile.com/*`、`https://*.pathofexile.tw/*`、`https://poe.game.qq.com/*` | `Content scripts run only on the official Path of Exile trade pages (/trade* and /trade2*). Broad domain host permissions also allow the background service worker to fetch official trade data APIs (/api/trade[2]/data/*) and live search endpoints on the international, Taiwan and China realms. Market Analytics requests the user's own Trade history (/api/trade[2]/history/<league>) through an open trade tab with the user's own session.`                                                |
+| Host：`https://webtw.poecdn.com/*`、`https://poecdn.game.qq.com/*`                             | `Used when the user enables optional Market Translation (Chinese display on the international trade site) to refresh official public UI translation dictionaries (translate.zh_TW.js / translate.zh_CN.js) as data without waiting for an extension release. On the Taiwan realm (pathofexile.tw), webtw.poecdn.com is also used without cookies to fetch official public hourly Currency Exchange snapshots for price conversion, Similar Item Search and valuing past sales in Market Analytics.` |
+| Host：`https://poe.ninja/*`                                                                    | `When the user enables price conversion, starts Similar Item Search, or Market Analytics values a newly captured sale on the International realm, the extension downloads public currency exchange rates from poe.ninja. Only the league name is sent. When the user pastes a poe.ninja PoB share link into the PoB shopping list, the extension fetches the raw PoB code of that link.`                                                                                                            |
+| Optional host：`https://pobb.in/*`、`https://pastebin.com/*`                                   | `Optional, requested only when the user chooses to allow it on the extension's permission page. Used to fetch the raw Path of Building code of a pobb.in or pastebin share link the user pasted into the PoB shopping list (and, on pobb.in when Market Translation is enabled, to display item/gem/passive text in Chinese using bundled official data). The request carries no cookies and sends nothing else.`                                                                                   |
+| Optional host：`https://web.poecdn.com/*`                                                      | `Optional, requested only when the user chooses to allow it inside Market Analytics. Used without cookies to fetch official public hourly Currency Exchange snapshots (/api/currency-exchange/<hour>) so older International-realm sales can be converted at the exchange rate of the day they sold. Nothing about the user is sent.`                                                                                                                                                               |
 
 ### 遠端程式碼 / Remote code
 
@@ -179,7 +190,7 @@ PoeXD enhances the official Path of Exile trade website: it lets players organiz
 
 ### 資料使用 / Data usage
 
-所有資料類別都**不勾**：書籤、搜尋紀錄與設定只存在使用者的瀏覽器裡，從不傳送。
+所有資料類別都**不勾**：書籤、搜尋紀錄、市集統計的售出紀錄與設定只存在使用者的瀏覽器裡，從不傳送給開發者或第三方。
 
 三項聲明全部勾選：
 
@@ -206,12 +217,16 @@ Testing steps:
 5. Click a bookmark name to open "Search Preview", or open the "History" tab to see recorded searches.
 6. All personal data stays strictly in local browser storage (`chrome.storage.local`) with no user backend or trackers. Optional "Game data updates" (toggleable in Settings) fetches public static JSON files (item names, affix wording, and tier tables verified by SHA-256) from https://poexd-data.poexd.workers.dev (falling back to https://yehshune.github.io/poexd-data-dist) via CORS without cookies or user data; all game data is rendered strictly as plain text and never executed as code.
 7. Optional "Chinese Trade Site": open PoeXD settings, set Language to Traditional or Simplified Chinese, turn on "Chinese Trade Site", then reload the international trade page. The interface, filters, dropdowns and results are shown in Chinese.
+8. Optional "Market Analytics": click the chart icon in the sidebar rail (or "Market Analytics" in the toolbar popup). It opens an extension page that lists the logged-in account's own sales from the official Trade history (https://www.pathofexile.com/trade2/history or /trade/history). A test account without sales shows an empty ledger; "Sync now" requests the history once through the open trade tab. The data is stored only in the extension's IndexedDB.
 
 How the "Chinese Trade Site" feature works:
 - A content script runs in the page context (MAIN world) on www.pathofexile.com/trade* only. It wraps window.fetch and, for the four official trade data endpoints (/api/trade[2]/data/items, stats, static, filters), rewrites the display text of the JSON response in memory using translation dictionaries bundled in the extension package and refreshed in the background (6-hour local cache) from the official Taiwan/China realm public data endpoints when Market Translation is enabled.
 - Only display text is changed. Request URLs, request bodies, search ids and every value sent to the official API stay identical to the English page. No user data leaves the browser, and downloaded official dictionaries are parsed purely as data (no eval) and cached locally.
 - Result rows are translated by replacing the text of existing DOM text nodes and title attributes; no HTML is injected.
 - When the feature is off, the wrapper passes every request and response through unchanged.
+
+How "Smart Search" works:
+- On the official trade pages, a MAIN world content script replaces, on each official searchable dropdown instance when it is focused, the option-matching method (filterOptions) and the related match-underline and search-update methods with bundled matching code, so Chinese stats can be found without exact wording. A query starting with "~" keeps the official behaviour. Only which options are shown changes; selected values, search requests and API calls stay official. When Smart Search is turned off in Settings, the replaced methods hand every call straight back to the official functions.
 
 Trade page fix:
 - On the trade search form, pressing Enter in a filter input dispatches that input's own "change" event just before the official site's search handler runs, so the search includes the value the user just typed (the official site otherwise needs Enter twice). No request is created or modified by the extension.
