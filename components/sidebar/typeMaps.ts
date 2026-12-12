@@ -28,6 +28,16 @@ export {
   resolveClusterSubcategoryPoe1,
 } from './typeMapsPoe1';
 
+const POE2_TABLET_CAT = [
+  '碑牌',
+  '先驅碑牌',
+  '先驱碑牌',
+  '石板',
+  '先驱石板',
+  'Tablet',
+  'Precursor Tablet',
+];
+
 export const typeMapPoe2: Record<string, TypeInfo> = {
   // === 防具 (Armour) ===
   'body-armour': { cat: ['胸甲', 'Body Armour'] },
@@ -98,6 +108,7 @@ export const typeMapPoe2: Record<string, TypeInfo> = {
   amulet: { cat: ['項鍊', '项链', '護身符', '护身符', 'Amulet'] },
   ring: { cat: ['戒指', 'Ring'] },
   belt: { cat: ['腰帶', '腰带', 'Belt'] },
+  coin: { cat: ['硬幣', '硬币', 'Coin'] },
   quiver: { cat: ['箭袋', 'Quiver'] },
 
   // === 珠寶與藥劑 (Jewels & Flasks & Charms) ===
@@ -150,39 +161,22 @@ export const typeMapPoe2: Record<string, TypeInfo> = {
   },
 
   // === 石碑 (Tablets) ===
-  tablet: {
-    cat: ['碑牌', '先驅碑牌', '先驱碑牌', '石板', '先驱石板', 'Tablet', 'Precursor Tablet'],
-  },
-  'breach-tablet': {
-    cat: ['碑牌', '先驅碑牌', '先驱碑牌', '石板', '先驱石板', 'Tablet', 'Precursor Tablet'],
-    sub: ['裂痕', '裂隙', 'Breach', 'Breach Tablet'],
-  },
+  tablet: { cat: POE2_TABLET_CAT },
+  'breach-tablet': { cat: POE2_TABLET_CAT, sub: ['裂痕', '裂隙', 'Breach', 'Breach Tablet'] },
   'expedition-tablet': {
-    cat: ['碑牌', '先驅碑牌', '先驱碑牌', '石板', '先驱石板', 'Tablet', 'Precursor Tablet'],
+    cat: POE2_TABLET_CAT,
     sub: ['探險', '探险', '先祖秘藏', 'Expedition', 'Expedition Tablet'],
   },
-  'delirium-tablet': {
-    cat: ['碑牌', '先驅碑牌', '先驱碑牌', '石板', '先驱石板', 'Tablet', 'Precursor Tablet'],
-    sub: ['譫妄', '谵妄', 'Delirium', 'Delirium Tablet'],
-  },
-  'ritual-tablet': {
-    cat: ['碑牌', '先驅碑牌', '先驱碑牌', '石板', '先驱石板', 'Tablet', 'Precursor Tablet'],
-    sub: ['祭祀', '仪式', 'Ritual', 'Ritual Tablet'],
-  },
+  'delirium-tablet': { cat: POE2_TABLET_CAT, sub: ['譫妄', '谵妄', 'Delirium', 'Delirium Tablet'] },
+  'ritual-tablet': { cat: POE2_TABLET_CAT, sub: ['祭祀', '仪式', 'Ritual', 'Ritual Tablet'] },
   'irradiated-tablet': {
-    cat: ['碑牌', '先驅碑牌', '先驱碑牌', '石板', '先驱石板', 'Tablet', 'Precursor Tablet'],
+    cat: POE2_TABLET_CAT,
     sub: ['輻照', '辐照', '辐射', 'Irradiated', 'Irradiated Tablet'],
   },
-  'overseer-tablet': {
-    cat: ['碑牌', '先驅碑牌', '先驱碑牌', '石板', '先驱石板', 'Tablet', 'Precursor Tablet'],
-    sub: ['總督', '总督', 'Overseer', 'Overseer Tablet'],
-  },
-  'abyss-tablet': {
-    cat: ['碑牌', '先驅碑牌', '先驱碑牌', '石板', '先驱石板', 'Tablet', 'Precursor Tablet'],
-    sub: ['深淵', '深渊', 'Abyss', 'Abyss Tablet'],
-  },
+  'overseer-tablet': { cat: POE2_TABLET_CAT, sub: ['總督', '总督', 'Overseer', 'Overseer Tablet'] },
+  'abyss-tablet': { cat: POE2_TABLET_CAT, sub: ['深淵', '深渊', 'Abyss', 'Abyss Tablet'] },
   'temple-tablet': {
-    cat: ['碑牌', '先驅碑牌', '先驱碑牌', '石板', '先驱石板', 'Tablet', 'Precursor Tablet'],
+    cat: POE2_TABLET_CAT,
     sub: ['神廟', '神庙', 'Temple', 'Temple Tablet', 'Incursion Tablet'],
   },
 
@@ -252,6 +246,7 @@ const TYPE_NAMES_POE2_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<strin
     amulet: '項鍊',
     ring: '戒指',
     belt: '腰帶',
+    coin: '硬幣',
     quiver: '箭袋',
     jewel: '珠寶',
     ruby: '紅玉',
@@ -347,6 +342,7 @@ const TYPE_NAMES_POE2_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<strin
     amulet: '项链',
     ring: '戒指',
     belt: '腰带',
+    coin: '硬币',
     quiver: '箭袋',
     jewel: '珠宝',
     ruby: '红玉',
@@ -442,6 +438,7 @@ const TYPE_NAMES_POE2_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<strin
     amulet: 'Amulet',
     ring: 'Ring',
     belt: 'Belt',
+    coin: 'Coin',
     quiver: 'Quiver',
     jewel: 'Jewel',
     ruby: 'Ruby',
@@ -551,7 +548,7 @@ const POE2_OFFHAND_KEYS = [
   'quiver',
 ];
 
-const POE2_ACCESSORY_KEYS = ['amulet', 'ring', 'belt'];
+const POE2_ACCESSORY_KEYS = ['amulet', 'ring', 'belt', 'coin'];
 
 const POE2_JEWEL_KEYS = [
   'jewel',

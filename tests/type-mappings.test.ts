@@ -213,6 +213,7 @@ describe('trade mapping registry', () => {
     expect(groupOf('focus')).toBe('副手');
     expect(groupOf('quiver')).toBe('副手');
     expect(groupOf('amulet')).toBe('飾品');
+    expect(groupOf('coin')).toBe('飾品');
     expect(groupOf('jewel')).toBe('珠寶');
     expect(groupOf('flask')).toBe('藥劑與護符');
     expect(groupOf('charm')).toBe('藥劑與護符');

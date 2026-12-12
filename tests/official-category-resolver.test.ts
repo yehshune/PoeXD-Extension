@@ -233,6 +233,32 @@ describe('official category structured query resolver', () => {
     });
   });
 
+  it('resolves PoE2 coins from the base type because the trade site has no coin category', () => {
+    const coinQuery = (type: unknown, option?: string) => ({
+      type,
+      filters: { type_filters: { filters: option ? { category: { option } } : {} } },
+    });
+    for (const name of ["Prospero's Coin", '普洛斯彼羅之幣', '普洛斯彼罗的硬币']) {
+      expect(resolveOfficialTierCategory('poe2', coinQuery(name))).toEqual({
+        status: 'known_category',
+        category: 'coin',
+      });
+    }
+    expect(
+      resolveOfficialTierCategory('poe2', coinQuery({ option: "Prospero's Coin" }, 'accessory')),
+    ).toEqual({ status: 'known_category', category: 'coin' });
+    // 其他類別或 PoE 1 不受基底名稱影響
+    expect(
+      resolveOfficialTierCategory('poe2', coinQuery("Prospero's Coin", 'accessory.ring')),
+    ).toEqual({ status: 'known_category', category: 'ring' });
+    expect(resolveOfficialTierCategory('poe2', coinQuery('Gold Ring', 'accessory'))).toEqual({
+      status: 'unavailable',
+    });
+    expect(resolveOfficialTierCategory('poe1', coinQuery("Prospero's Coin"))).toEqual({
+      status: 'known_cleared',
+    });
+  });
+
   it('unwraps outer query object correctly', () => {
     const wrapped = {
       query: {

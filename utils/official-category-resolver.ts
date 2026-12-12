@@ -10,6 +10,16 @@ export type OfficialTierCategoryResolution =
   | { status: 'known_cleared' }
   | { status: 'unavailable' };
 
+/**
+ * PoE 2 1.0 的錢幣（Prospero's Coin）沒有官方類別代碼，市集把它放在 accessory 群組下，只能從物品基底辨識。
+ * 依序為國際服、台服、騰訊服的基底名稱（官方查詢的 `type` 依網域語言）。
+ */
+const POE2_COIN_BASE_NAMES = ["prospero's coin", '普洛斯彼羅之幣', '普洛斯彼罗的硬币'];
+
+function isPoe2CoinBase(refinementText: string): boolean {
+  return POE2_COIN_BASE_NAMES.some((name) => refinementText.includes(name));
+}
+
 function extractRefinementText(target: unknown): string {
   if (!target) return '';
   if (typeof target === 'string') return target.trim().toLowerCase();
@@ -57,6 +67,14 @@ export function resolveOfficialTierCategory(
   const rawOption = categoryFilter?.option;
   const machineOption =
     rawOption === undefined || rawOption === null ? '' : String(rawOption).trim().toLowerCase();
+
+  if (
+    version === 'poe2' &&
+    (!machineOption || machineOption === 'accessory') &&
+    isPoe2CoinBase(combinedRefinementText)
+  ) {
+    return { status: 'known_category', category: 'coin' };
+  }
 
   // 1. 若 category 欄位不存在，或 option 為 null/undefined/空字串
   if (!machineOption) {
