@@ -1,4 +1,5 @@
 import { installSaleHistoryCapture } from './sale-history-capture';
+import { installPriceWatchRelay } from './price-watch-relay';
 import {
   dispatchPoeEvent,
   listenPoeEvent,
@@ -239,7 +240,15 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
   installSimilarSearch,
   mountResultBoardQuickFilterHost,
   mountFilterShortcutHost,
-  installSaleHistoryCapture: (version) => installSaleHistoryCapture({ version }),
+  installSaleHistoryCapture: (version) => {
+    // 市集統計模組開啟時，這個分頁也代送價格追蹤的請求
+    const stopCapture = installSaleHistoryCapture({ version });
+    const stopPriceWatch = installPriceWatchRelay({ version });
+    return () => {
+      stopCapture();
+      stopPriceWatch();
+    };
+  },
 };
 
 interface DisposableStack {

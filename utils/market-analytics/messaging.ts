@@ -6,6 +6,8 @@ import type { PoeVersion } from '../trade-context';
 import type { TradeRealmId } from '../trade-realms';
 import type { MarketAnalyticsBackup, MarketAnalyticsImportOutcome } from './ledger-backup';
 import type { RateBucketEntry, SalePartitionSummary } from './ledger-store';
+import type { PriceWatchChange } from './price-watch-coordinator';
+import { parsePriceWatchCommand, type PriceWatchCommandMap } from './price-watch-messaging';
 import type { RateLimitHeaders } from './rate-limit';
 import type {
   SaleIngestOutcome,
@@ -62,7 +64,7 @@ export interface MarketAnalyticsIngestRequest {
   readonly headers: RateLimitHeaders;
 }
 
-export interface MarketAnalyticsCommandMap {
+export interface MarketAnalyticsCommandMap extends PriceWatchCommandMap {
   syncNow: { request: SaleSyncTarget; result: SaleSyncOutcome };
   listSyncSources: { request: undefined; result: SaleSyncSource[] };
   status: { request: SalePartition; result: SaleLedgerStatus };
@@ -102,7 +104,7 @@ export type MarketAnalyticsCommandOutcome =
   | { readonly ok: true; readonly value: unknown }
   | { readonly ok: false; readonly error: string };
 
-export type MarketAnalyticsChange = SaleLedgerChange;
+export type MarketAnalyticsChange = SaleLedgerChange | PriceWatchChange;
 
 export type { SaleIngestOutcome };
 
@@ -174,6 +176,6 @@ export function parseMarketAnalyticsCommand(wire: unknown): MarketAnalyticsComma
     case 'importBackup':
       return isObject(request) ? { type, request: { backup: request.backup } } : undefined;
     default:
-      return undefined;
+      return parsePriceWatchCommand(type, request);
   }
 }

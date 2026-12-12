@@ -10,3 +10,6 @@ export * from './price-watch-store';
 export * from './indexeddb-price-watch-store';
 export * from './price-watch-query';
 export * from './price-watch-sampler';
+export * from './price-watch-rate-guard';
+export * from './price-watch-coordinator';
+export * from './price-watch-messaging';

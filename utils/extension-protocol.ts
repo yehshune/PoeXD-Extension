@@ -54,6 +54,11 @@ import type {
   MarketAnalyticsTabInfo,
   SaleIngestOutcome,
 } from './market-analytics/messaging';
+import type {
+  PriceWatchProbe,
+  PriceWatchRelayRequest,
+} from './market-analytics/price-watch-messaging';
+import type { PriceWatchRelayResponse } from './market-analytics/price-watch-coordinator';
 
 export interface ExtensionProtocolMap {
   'searchRecord:execute': (command: SearchRecordCommand) => SearchRecordOutcome;
@@ -121,6 +126,10 @@ export interface ExtensionProtocolMap {
   'marketAnalytics:change': (change: MarketAnalyticsChange) => void;
   /** 開啟或切換到市集統計頁 */
   'marketAnalytics:openPage': () => boolean;
+  /** Background → 市集分頁：價格追蹤送出前確認這個分頁最近有沒有市集請求 */
+  'marketAnalytics:priceWatchProbe': () => PriceWatchProbe;
+  /** Background → 市集分頁：代送價格追蹤的同源 `/search` 或 `/fetch` */
+  'marketAnalytics:priceWatchRelay': (request: PriceWatchRelayRequest) => PriceWatchRelayResponse;
 }
 
 export const extensionMessaging = defineExtensionMessaging<ExtensionProtocolMap>();

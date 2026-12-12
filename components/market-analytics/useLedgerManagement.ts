@@ -3,6 +3,7 @@ import { t } from '@/utils/i18n';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { INTERNATIONAL_HISTORY_ORIGINS } from '@/utils/market-analytics/background-constants';
 import { callMarketAnalytics } from '@/utils/market-analytics/client';
+import { isPriceWatchChange } from '@/utils/market-analytics/price-watch-messaging';
 import {
   isSameLeagueKey,
   partitionKeyString,
@@ -137,7 +138,8 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
   );
 
   let debounce: ReturnType<typeof setTimeout> | undefined;
-  const stopChanges = extensionMessaging.onMessage('marketAnalytics:change', () => {
+  const stopChanges = extensionMessaging.onMessage('marketAnalytics:change', ({ data }) => {
+    if (isPriceWatchChange(data)) return;
     clearTimeout(debounce);
     debounce = setTimeout(() => void refreshAll(), CHANGE_DEBOUNCE_MS);
   });
