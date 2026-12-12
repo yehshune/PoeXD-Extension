@@ -163,6 +163,7 @@ export function useFilterData(
       'amulet',
       'ring',
       'belt',
+      'coin',
       'quiver',
       'waystone',
       'waystone-t1',

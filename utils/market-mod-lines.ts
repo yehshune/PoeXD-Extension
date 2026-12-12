@@ -108,6 +108,9 @@ export function translateModLine(
   return null;
 }
 
+/** 結尾的括號說明（如 `(Local)`）；結果列常省略，比對時另外衍生去掉它的寫法 */
+export const TRAILING_PAREN = /\s*\([^()]*\)\s*$/;
+
 /**
  * 市集寫法（`#` 佔位符）轉成同格式模板，供描述檔查不到的代碼備援。
  * 預設去掉結尾的市集專用括號（例如 `(Local)`、`(部分)`），它們不會出現在結果列；
@@ -119,7 +122,23 @@ export function tradeTextToModTemplate(
   options?: { stripTrailingParen?: boolean },
 ): string {
   let index = 0;
-  const source =
-    options?.stripTrailingParen === false ? text : text.replace(/\s*\([^()]*\)\s*$/, '');
+  const source = options?.stripTrailingParen === false ? text : text.replace(TRAILING_PAREN, '');
   return source.replace(/(\+?)#/g, (_match, plus: string) => `{${index++}:${plus}d}`);
+}
+
+/** trade-stats 的一組英文／在地寫法 → 結果列比對用的句型：原句，結尾有括號時再加上去掉括號的寫法 */
+export function tradeTextTemplatePairs(
+  en: string,
+  localized: string,
+): Array<readonly [string, string]> {
+  const pairs: Array<readonly [string, string]> = [
+    [
+      tradeTextToModTemplate(en, { stripTrailingParen: false }),
+      tradeTextToModTemplate(localized, { stripTrailingParen: false }),
+    ],
+  ];
+  if (TRAILING_PAREN.test(en)) {
+    pairs.push([tradeTextToModTemplate(en), tradeTextToModTemplate(localized)]);
+  }
+  return pairs;
 }

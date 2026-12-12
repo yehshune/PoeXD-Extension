@@ -11,7 +11,7 @@
  * 只改既有文字節點的內容、不增刪節點，Vue 的節點對應不受影響。官網重繪把文字換回英文時，
  * MutationObserver 會再翻一次。
  */
-import { tradeTextToModTemplate, translateModLine, type ModLinePairs } from './market-mod-lines';
+import { tradeTextTemplatePairs, translateModLine, type ModLinePairs } from './market-mod-lines';
 import { modLineSkeleton, modTemplateSkeleton } from './pob-stat-matcher';
 import { PAGE_GUIDE_MOCK_ATTR } from './trade-results-root';
 import {
@@ -162,7 +162,6 @@ const STAT_HASH = /^stat_(\d+)$/;
 /** 只有標點與空白的節點（如「: 」），多節點詞綴以它切段 */
 const SEPARATOR_NODE = /^[^\p{L}\p{N}]+$/u;
 const LINE_BREAK = /\\n|\n/;
-const TRAILING_PAREN = /\s*\([^()]*\)\s*$/;
 
 /** 節點在 root 內部是否屬於要略過的區塊（root 外層的祖先不算） */
 /** target（含）到 root（含）之間有我們自己插入的節點；root 外層不看 */
@@ -421,19 +420,11 @@ export function createResultTranslator(
       const localized = asList(data.tradeStats.localized[statId]);
       fallback =
         en.length === localized.length
-          ? en.flatMap((text, i): Array<readonly [string, string]> => {
-              const zh = localized[i];
-              if (statId.startsWith('skill.')) return skillTemplatePairs(text, zh);
-              const exact = [
-                tradeTextToModTemplate(text, { stripTrailingParen: false }),
-                tradeTextToModTemplate(zh, { stripTrailingParen: false }),
-              ] as const;
-              const pairs: Array<readonly [string, string]> = [exact];
-              if (TRAILING_PAREN.test(text)) {
-                pairs.push([tradeTextToModTemplate(text), tradeTextToModTemplate(zh)] as const);
-              }
-              return pairs;
-            })
+          ? en.flatMap((text, i) =>
+              statId.startsWith('skill.')
+                ? skillTemplatePairs(text, localized[i])
+                : tradeTextTemplatePairs(text, localized[i]),
+            )
           : [];
       fallbackPairs.set(statId, fallback);
     }

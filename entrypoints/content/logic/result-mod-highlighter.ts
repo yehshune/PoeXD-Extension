@@ -130,17 +130,13 @@ function hasNegativeWeight(value: unknown): boolean {
 
 /**
  * 要高亮的那一列：詞綴與屬性列各自包在一個 DIV（`.item-mod`、`.item-property`），高亮那個 DIV。
- * 官方 poe-next 的技能列（`.item-popup__property--skill`）直接放在物品內容裡，父層是整個物品，
- * 這時改高亮欄位本身，否則整件物品都會被標成命中。
+ * 官方 poe-next 的技能列（`.item-popup__property--skill`）直接放在物品內容 `.item-popup__content` 裡，
+ * 這時改高亮欄位本身，否則整件物品都會被標成命中；樣式那邊同樣只為這個位置的欄位撐滿整列。
  */
 function highlightTarget(field: Element): Element | null {
   const parent = field.parentElement;
   if (!parent || parent.tagName !== 'DIV') return null;
-  if (parent.matches('.item-mod, .item-property')) return parent;
-  const isItemBody =
-    parent.classList.contains('item-popup__content') ||
-    parent.querySelectorAll('[data-field]').length > 1;
-  return isItemBody ? field : parent;
+  return parent.classList.contains('item-popup__content') ? field : parent;
 }
 
 function normalizeDataFieldId(dataField: string): string {

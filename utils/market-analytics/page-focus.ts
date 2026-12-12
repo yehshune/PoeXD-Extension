@@ -1,5 +1,11 @@
-import { detectTradeContextFromUrl, getTradeLeague, type PoeVersion } from '@/utils/trade-context';
+import {
+  decodeRepeatedly,
+  detectTradeContextFromUrl,
+  getTradeLeague,
+  type PoeVersion,
+} from '@/utils/trade-context';
 import { resolveTradeRealmId, TRADE_REALMS, type TradeRealmId } from '@/utils/trade-realms';
+import { normalizeLeague } from './sale-record';
 
 /**
  * 從官方市集分頁開啟市集統計時要先選的版本、伺服器與聯盟（ADR-0025）。
@@ -11,22 +17,12 @@ export interface MarketAnalyticsFocus {
   readonly league?: string;
 }
 
-const MAX_LEAGUE_LENGTH = 100;
 const TRADE_HISTORY_PAGE = /^\/trade2?\/history\/(?:poe2\/)?([^/]+)\/?$/;
 
-const normalizeLeague = (value: string | undefined) => {
-  const league = value?.trim().replace(/\s+/g, ' ');
-  return league && league.length <= MAX_LEAGUE_LENGTH ? league : undefined;
-};
-
+/** 交易紀錄頁的聯盟；與 `getTradeLeague` 一樣解開多層網址編碼 */
 function historyPageLeague(pathname: string): string | undefined {
   const match = TRADE_HISTORY_PAGE.exec(pathname);
-  if (!match) return undefined;
-  try {
-    return decodeURIComponent(match[1]);
-  } catch {
-    return undefined;
-  }
+  return match ? decodeRepeatedly(match[1]) : undefined;
 }
 
 /** 官方市集分頁網址 → 要先選的版本、伺服器與聯盟；不是官方市集頁時為 undefined */

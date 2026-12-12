@@ -1,6 +1,9 @@
 import type { I18nKey } from './i18n';
 import type { SettingsSectionId } from './sidebar-modules';
 
+/** 改版提示可直接執行的動作 */
+export type ReleaseHighlightAction = 'open-market-analytics';
+
 /**
  * 改版提示上的新功能跳轉：點擊後切到系統設定分頁並捲到對應區塊；有 `rowId` 時捲到該設定列並只高亮那一列，
  * 否則高亮整個區塊。不在設定裡的功能（例如另開頁面的市集統計）改用 `action`，點擊後直接開啟該功能。
@@ -8,9 +11,6 @@ import type { SettingsSectionId } from './sidebar-modules';
  * 「升級前版本之後、到目前版本為止」的所有系列，跳過中間版本的使用者也看得到。
  * 發版時只需新增該版的項目。
  */
-/** 改版提示可直接執行的動作 */
-export type ReleaseHighlightAction = 'open-market-analytics';
-
 export type ReleaseHighlight = {
   readonly id: string;
   /** 顯示此項目的版本系列，格式為 `major.minor` */
