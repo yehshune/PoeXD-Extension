@@ -11,6 +11,7 @@ import type { I18nKey } from './i18n/messages/zh-TW';
 import { detectBrowserLocale, resolveDisplayLocale } from './locale-resolution';
 import type { DisplayLocalePreference, SupportedLocale } from './preferences-contract';
 import type { PoeVersion } from './trade-context';
+import { POE2_ONLY_DOMAINS } from './trade-route-boundary';
 
 export type TradeRealmId = 'international' | 'garena-tw' | 'tencent';
 
@@ -73,12 +74,6 @@ export const TRADE_PAGE_MATCH_PATTERNS: readonly string[] = [
   '*://*.pathofexile.tw/trade*',
   '*://poe.game.qq.com/trade*',
 ];
-
-/**
- * 只有 PoE 2 的官方網域：市集頁是 `/trade/search/poe2/...`、API 是 `/api/trade/...`，
- * 不像 `pathofexile.com` 用 `/trade2` 區分兩代。
- */
-const POE2_ONLY_DOMAINS: readonly string[] = ['pathofexile2.com'];
 
 function matchesDomain(host: string, domain: string): boolean {
   return host === domain || host.endsWith(`.${domain}`);
