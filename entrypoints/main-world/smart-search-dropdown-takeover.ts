@@ -14,6 +14,7 @@ import {
   type PhoneticIndex,
 } from '@/utils/smart-search-phonetic';
 import { getVue3RootComponent } from './poe-runtime-reader';
+import { queryTradeAppElement } from '@/utils/trade-page-dom';
 
 /**
  * Smart Search 接管官方可搜尋下拉的比對步驟（ADR-0024）。
@@ -653,7 +654,7 @@ export function installSmartSearchDropdownTakeover(
     if (!(target instanceof Element) || !target.matches('.multiselect__input')) return;
     const multiselectEl = target.closest('.multiselect');
     if (!multiselectEl || takeovers.has(multiselectEl)) return;
-    const root = getVue3RootComponent(doc.querySelector('#trade'));
+    const root = getVue3RootComponent(queryTradeAppElement(doc));
     const component = root ? findComponentByElement(root, multiselectEl) : null;
     const takeover = component
       ? takeOverMultiselect(doc, component, rememberPlan, getPhonetic)

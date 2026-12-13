@@ -5,6 +5,7 @@ import {
 import type { MainWorldBridge } from './bridge-bootstrap';
 import type { HostStaticData, HostVueInstance, HostVuexStore } from './host-types';
 import { runWhenTradeRequestsIdle } from './trade-request-idle';
+import { queryTradeAppElement } from '@/utils/trade-page-dom';
 
 export function getVueStore(): HostVuexStore | null {
   if (typeof document === 'undefined') return null;
@@ -47,7 +48,7 @@ export interface HostVueRouter {
 /** 取得 `poe-next` 掛在 `#trade.__vue_app__` 上的 Vue Router 4 實例；舊版無 router 時回傳 null。 */
 export function getVueRouter(): HostVueRouter | null {
   if (typeof document === 'undefined') return null;
-  const el = document.querySelector('#trade') as TradeHostElement | null;
+  const el = queryTradeAppElement() as TradeHostElement | null;
   const router = el?.__vue_app__?.config?.globalProperties?.$router;
   return router && typeof router === 'object' ? (router as HostVueRouter) : null;
 }
@@ -304,7 +305,7 @@ export function getVue3RootComponent(el: TradeHostElement | null): Vue3Component
  */
 export function getTradeRootComponent(): HostTradeRoot | null {
   if (typeof document === 'undefined') return null;
-  const el = document.querySelector('#trade') as TradeHostElement | null;
+  const el = queryTradeAppElement() as TradeHostElement | null;
   if (!el) return null;
   const component = getVue3RootComponent(el);
   if (component) {
@@ -378,7 +379,7 @@ function findKnownStatsFlat() {
  */
 function findTradeStaticData(): HostStaticData | undefined {
   if (typeof document === 'undefined') return undefined;
-  const tradeEl = document.querySelector('#trade') as
+  const tradeEl = queryTradeAppElement() as
     | (Element & { __vue__?: HostVueInstance; __vue_app__?: HostVueInstance })
     | null;
   const providedStatic = tradeEl?.__vue_app__?._context?.provides?.static_;

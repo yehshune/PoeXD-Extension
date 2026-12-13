@@ -13,6 +13,7 @@ import type {
   SaleSyncTarget,
 } from '@/utils/market-analytics/sale-ledger-coordinator';
 import { appendShadowHostStyle } from './shadow-host-style';
+import { queryTradeRoot } from '@/utils/trade-page-dom';
 
 const HISTORY_PATH = /^\/trade2?\/history(?:\/|$)/;
 const HOST_ATTR = 'data-poexd-sale-strip';
@@ -113,7 +114,7 @@ export function createSaleHistoryStrip(deps: SaleHistoryStripDeps) {
     // 放在官方頂部選單下方：放在最上面會壓到官方置中的 logo
     const navigation = doc.querySelector(OFFICIAL_TRADE_NAV_CHILD_SELECTOR);
     if (navigation) navigation.after(host);
-    else (doc.querySelector('#trade') ?? doc.body).prepend(host);
+    else (queryTradeRoot(doc) ?? doc.body).prepend(host);
     parts = { summary, meta, note, sync };
     pathTimer = setInterval(() => {
       if (!isTradeHistoryPath(deps.pathname())) unmount();

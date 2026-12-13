@@ -1,10 +1,13 @@
 import { listenPoeEvent } from '@/utils/event-contracts';
+import { TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 
 /**
- * 官方頁面元件已掛載的特徵。`#trade` 底下的 loader、navigation 等是靜態 HTML，
+ * 官方頁面元件已掛載的特徵。市集根元素底下的 loader、navigation 等是靜態 HTML，
  * 搜尋列與結果區要等官方程式啟動後才會出現。
  */
-const APP_READY_SELECTOR = '#trade .search-bar, #trade .search-panel, #trade .results';
+const APP_READY_SELECTOR = ['.search-bar', '.search-panel', '.results']
+  .map((selector) => `${TRADE_ROOT_SELECTOR} ${selector}`)
+  .join(', ');
 
 /** 總上限：任何訊號都沒來（官方改版、搜尋失敗）時也不能讓擴充永遠不初始化 */
 const DEFAULT_MAX_WAIT_MS = 5000;

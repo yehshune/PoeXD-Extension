@@ -1,5 +1,8 @@
+import { PAGE_FRAME_SELECTOR } from '@/utils/trade-page-dom';
+
+/** 頁面容器（舊版 `.content`、新版包住 `main.trade__main` 的 `#app`）出現即可掛載 */
 export function isTradePageReady(root: Pick<Document, 'querySelector'>) {
-  return root.querySelector('.content') !== null;
+  return root.querySelector(PAGE_FRAME_SELECTOR) !== null;
 }
 
 export { isCloudflareChallenge } from '@/utils/trade-interstitial-classifier';

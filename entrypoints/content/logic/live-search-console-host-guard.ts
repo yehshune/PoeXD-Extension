@@ -4,6 +4,7 @@ import {
   OFFICIAL_TRADE_NAV_CHILD_SELECTORS,
   joinScopedSelectors,
 } from '@/utils/trade-navigation-selectors';
+import { TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 
 export const OFFICIAL_SEARCH_CONTROL_SELECTORS = [
   '.search-panel .controls button.search-btn',
@@ -22,6 +23,13 @@ export const OFFICIAL_SEARCH_CONTAINER_SELECTORS = [
 export const OFFICIAL_ENTER_SEARCH_INPUT_SELECTOR =
   '.search-panel .search-advanced input.form-control';
 
+/** 新版頁框（pathofexile2.com）在市集根元素之外的帳號列、導覽列（含市集分頁）與頁尾 */
+const NEXT_FRAME_CHROME_SELECTORS = [
+  '#app > .account-bar',
+  '#app > nav.poe2-nav',
+  '#app > footer.footer',
+];
+
 export const OFFICIAL_NON_RESULT_CHROME_SELECTORS = [
   '#statusBar',
   '.wrapper > .linkBack',
@@ -31,8 +39,9 @@ export const OFFICIAL_NON_RESULT_CHROME_SELECTORS = [
   '.wrapper > .language-select',
   '.language-select',
   ...OFFICIAL_TRADE_NAV_CHILD_SELECTORS,
-  '#trade > .top',
-  '#trade .search-panel',
+  ...NEXT_FRAME_CHROME_SELECTORS,
+  `${TRADE_ROOT_SELECTOR} > .top`,
+  `${TRADE_ROOT_SELECTOR} .search-panel`,
   '.search-panel',
   '.content > .bottom',
 ].join(', ');
@@ -59,8 +68,8 @@ export const REQUIRED_CONSOLE_ANCESTOR_SELECTORS = [
   '.container-fluid',
   '.content',
   '.wrapper',
-  '#trade',
-  // TODO(poe-next-cleanup): 全服升上 poe-next 後可移除 `#app`
+  TRADE_ROOT_SELECTOR,
+  // TODO(poe-next-cleanup): 全服升上 poe-next 後可移除 `#app`（新版頁框 pathofexile2.com 仍需要）
   '#app',
 ].join(', ');
 
@@ -78,8 +87,9 @@ html[${CONSOLE_RESULT_ONLY_ATTR}="true"] .wrapper > .linkBack,
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] .wrapper > .logo,
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] .wrapper > .language-select,
 ${joinScopedSelectors(`html[${CONSOLE_RESULT_ONLY_ATTR}="true"]`, OFFICIAL_TRADE_NAV_CHILD_SELECTORS, ',\n')},
-html[${CONSOLE_RESULT_ONLY_ATTR}="true"] #trade > .top,
-html[${CONSOLE_RESULT_ONLY_ATTR}="true"] #trade .search-panel,
+${joinScopedSelectors(`html[${CONSOLE_RESULT_ONLY_ATTR}="true"]`, NEXT_FRAME_CHROME_SELECTORS, ',\n')},
+html[${CONSOLE_RESULT_ONLY_ATTR}="true"] ${TRADE_ROOT_SELECTOR} > .top,
+html[${CONSOLE_RESULT_ONLY_ATTR}="true"] ${TRADE_ROOT_SELECTOR} .search-panel,
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] .content > .bottom,
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] [${HIDDEN_ATTR}="true"] {
   display: none !important;

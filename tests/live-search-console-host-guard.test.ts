@@ -453,6 +453,29 @@ describe('LiveSearch Console Host Guard & Network Safety Net', () => {
     expect(officialLiveWsCreated).toBe(true);
   });
 
+  it('新版頁框（pathofexile2.com）：隱藏帳號列、導覽列、搜尋區與頁尾，保留 #app 與 main.trade__main 結果區', () => {
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="account-bar" id="next-account-bar"></div>
+        <nav class="poe2-nav" id="next-nav"><div class="trade__navigation"></div></nav>
+        <main class="trade__main" id="next-main">
+          <div class="top" id="next-top"><div class="search-panel"></div></div>
+          <div class="results" id="next-results"><div class="resultset"><div class="row"></div></div></div>
+        </main>
+        <footer class="footer" id="next-footer"></footer>
+      </div>`;
+    const guard = createLiveSearchConsoleHostGuard({ doc: document, dispatchGuardState: () => {} });
+    guard.start();
+
+    for (const id of ['next-account-bar', 'next-nav', 'next-top', 'next-footer']) {
+      expect(document.getElementById(id)!.getAttribute('data-poexd-console-hidden')).toBe('true');
+    }
+    for (const id of ['app', 'next-main', 'next-results']) {
+      expect(document.getElementById(id)!.getAttribute('data-poexd-console-hidden')).toBeNull();
+    }
+    guard.dispose();
+  });
+
   it('結果區內的 DOM 變動不觸發全頁重掃；結果區外的變動仍會重新套用守衛', async () => {
     document.body.innerHTML = buildOfficialTradeDomFixture();
     const guard = createLiveSearchConsoleHostGuard({ doc: document, dispatchGuardState: () => {} });

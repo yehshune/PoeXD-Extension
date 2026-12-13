@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { PAGE_FRAME_SELECTOR } from '@/utils/trade-page-dom';
 import {
   isTradePageReady,
   whenTradePageReady,
@@ -6,7 +7,9 @@ import {
 
 describe('Trade page readiness', () => {
   it('recognizes the real trade site content', () => {
-    const root = { querySelector: (selector: string) => (selector === '.content' ? {} : null) };
+    const root = {
+      querySelector: (selector: string) => (selector === PAGE_FRAME_SELECTOR ? {} : null),
+    };
 
     expect(isTradePageReady(root as Pick<Document, 'querySelector'>)).toBe(true);
   });
@@ -21,7 +24,7 @@ describe('Trade page readiness', () => {
     const onReady = vi.fn();
     const fakeDoc = {
       readyState: 'complete',
-      querySelector: (selector: string) => (selector === '.content' ? {} : null),
+      querySelector: (selector: string) => (selector === PAGE_FRAME_SELECTOR ? {} : null),
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
       documentElement: {},
@@ -39,7 +42,8 @@ describe('Trade page readiness', () => {
 
     const fakeDoc = {
       readyState: 'loading',
-      querySelector: (selector: string) => (selector === '.content' && hasContent ? {} : null),
+      querySelector: (selector: string) =>
+        selector === PAGE_FRAME_SELECTOR && hasContent ? {} : null,
       addEventListener: vi.fn((event: string, listener: any) => {
         if (event === 'DOMContentLoaded') domContentLoadedListener = listener;
       }),
@@ -83,7 +87,8 @@ describe('Trade page readiness', () => {
     try {
       const fakeDoc = {
         readyState: 'complete',
-        querySelector: (selector: string) => (selector === '.content' && hasContent ? {} : null),
+        querySelector: (selector: string) =>
+          selector === PAGE_FRAME_SELECTOR && hasContent ? {} : null,
         addEventListener: vi.fn(),
         removeEventListener: vi.fn(),
         documentElement: {},
@@ -124,7 +129,8 @@ describe('Trade page readiness', () => {
     try {
       const fakeDoc = {
         readyState: 'complete',
-        querySelector: (selector: string) => (selector === '.content' && hasContent ? {} : null),
+        querySelector: (selector: string) =>
+          selector === PAGE_FRAME_SELECTOR && hasContent ? {} : null,
         addEventListener: vi.fn(),
         removeEventListener: vi.fn(),
         documentElement: {},
@@ -149,7 +155,7 @@ describe('Trade page readiness', () => {
     const onReady = vi.fn();
     const fakeDoc = {
       readyState: 'complete',
-      querySelector: (selector: string) => (selector === '.content' ? {} : null),
+      querySelector: (selector: string) => (selector === PAGE_FRAME_SELECTOR ? {} : null),
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
       documentElement: {},

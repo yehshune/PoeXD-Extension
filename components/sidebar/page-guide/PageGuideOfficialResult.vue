@@ -27,6 +27,7 @@ import {
   readSidebarViewportInsets,
 } from '@/utils/sidebar-viewport-insets';
 import { RESULT_FEATURE_KEYS, type ResultFeatureFlags } from './page-guide-setup';
+import { queryTradeRoot } from '@/utils/trade-page-dom';
 
 /**
  * 導覽用的示意結果列：沿用官方結果列的 DOM 結構與 class，放進官方 `#trade` 底下讓官方樣式直接套用，
@@ -104,7 +105,7 @@ function readCompactMode(): boolean {
 }
 
 function measure() {
-  const trade = document.getElementById('trade');
+  const trade = queryTradeRoot();
   const rect = trade?.getBoundingClientRect();
   const hasTradeBox = Boolean(rect && rect.width > 0);
   const viewportWidth = window.innerWidth;
@@ -155,7 +156,7 @@ function handleSidebarLayoutChange() {
 
 onMounted(() => {
   ensureResultEnhancementStyles();
-  const trade = document.getElementById('trade');
+  const trade = queryTradeRoot();
   teleportTarget.value = trade ?? document.body;
   compact.value = readCompactMode();
   measure();

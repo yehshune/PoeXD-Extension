@@ -10,6 +10,7 @@
  * - 釘選物品前往藏身處（`usePinnedItems.ts`）回報官方 API 錯誤時同步中文化。
  */
 import type { MarketTranslationLocale } from './market-translation';
+import { queryTradeRoot } from './trade-page-dom';
 
 export interface TradeToastTranslateOptions {
   /** 官方 `trade-ui.json` 字串表；未傳入時回退使用模組目前登錄的字典 */
@@ -376,7 +377,7 @@ export function observeOfficialTradeToasts(
 
   const bindKnownHosts = (): boolean => {
     const body = doc.body;
-    const trade = doc.getElementById('trade');
+    const trade = queryTradeRoot(doc);
     // TODO(poe-next-cleanup): 全服升上 poe-next 後移除 `#vue3-portal` 與舊版 `#trade.firstElementChild` 監聽
     const portal = doc.getElementById('vue3-portal');
     if (body) {

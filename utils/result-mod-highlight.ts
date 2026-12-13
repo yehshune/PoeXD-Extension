@@ -1,4 +1,5 @@
 import type { ResultModHighlightColor, ResultModHighlightStyle } from './preferences-contract';
+import { TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 
 export const RESULT_MOD_HIGHLIGHT_STYLE_ATTR = 'data-poexd-mod-highlight-style';
 export const RESULT_MOD_HIGHLIGHT_COLOR_ATTR = 'data-poexd-mod-highlight-color';
@@ -190,8 +191,8 @@ ${styleRules}
         display: block !important;
       }
       /* 沉浸模式為置中排版且外圍有官方道具框線，無外框樣式（bar／fill）改採內縮對稱內距避免左溢破框 */
-      [${RESULT_MOD_HIGHLIGHT_STYLE_ATTR}="bar"] #trade .results:not(.compact) .poexd-filter-mod-highlight,
-      [${RESULT_MOD_HIGHLIGHT_STYLE_ATTR}="fill"] #trade .results:not(.compact) .poexd-filter-mod-highlight {
+      [${RESULT_MOD_HIGHLIGHT_STYLE_ATTR}="bar"] ${TRADE_ROOT_SELECTOR} .results:not(.compact) .poexd-filter-mod-highlight,
+      [${RESULT_MOD_HIGHLIGHT_STYLE_ATTR}="fill"] ${TRADE_ROOT_SELECTOR} .results:not(.compact) .poexd-filter-mod-highlight {
         margin-left: 0;
         padding-left: 8px;
         padding-right: 8px;

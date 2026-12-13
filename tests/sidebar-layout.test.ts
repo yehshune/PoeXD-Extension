@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 import { readFileSync } from 'node:fs';
 import { createApp, defineComponent, h, ref } from 'vue';
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
@@ -599,7 +600,7 @@ describe('injectCustomStyles offscreen result virtualization', () => {
     const customStyle = document.getElementById('poexd-custom-style') as HTMLStyleElement;
     expect(customStyle).not.toBeNull();
     expect(customStyle.textContent).toContain(
-      '#trade .results:not([data-poexd-guide-mock]) .resultset > .row',
+      `${TRADE_ROOT_SELECTOR} .results:not([data-poexd-guide-mock]) .resultset > .row`,
     );
     expect(customStyle.textContent).toContain('content-visibility: auto !important;');
     expect(customStyle.textContent).toContain(

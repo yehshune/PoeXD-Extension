@@ -8,6 +8,7 @@ import { type PoeVersion } from '@/utils/trade-context';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
 import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
+import { TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 
 /**
  * 「類別過濾」群組標題：國際服英文、台服，以及市集漢化（ADR-0012）改寫後的繁中／簡中
@@ -141,40 +142,40 @@ export function injectCustomStyles(): void {
       cursor: pointer !important;
     }
 
-    #trade .controls .controls-left:has(.poexd-send-to-console-btn) {
+    ${TRADE_ROOT_SELECTOR} .controls .controls-left:has(.poexd-send-to-console-btn) {
       display: flex !important;
       flex-wrap: wrap !important;
       align-items: center !important;
       gap: 4px !important;
     }
     @media (max-width: 767px) {
-      #trade .controls .controls-left:has(.poexd-send-to-console-btn) {
+      ${TRADE_ROOT_SELECTOR} .controls .controls-left:has(.poexd-send-to-console-btn) {
         margin-bottom: 5px !important;
       }
-      #trade .controls .controls-left:has(.poexd-send-to-console-btn) .livesearch-btn {
+      ${TRADE_ROOT_SELECTOR} .controls .controls-left:has(.poexd-send-to-console-btn) .livesearch-btn {
         margin-bottom: 0 !important;
       }
     }
     @media (min-width: 1200px) {
-      #trade .controls:has(.poexd-send-to-console-btn) {
+      ${TRADE_ROOT_SELECTOR} .controls:has(.poexd-send-to-console-btn) {
         display: flex !important;
         align-items: flex-start !important;
       }
-      #trade .controls:has(.poexd-send-to-console-btn) .controls-left,
-      #trade .controls:has(.poexd-send-to-console-btn) .controls-right {
+      ${TRADE_ROOT_SELECTOR} .controls:has(.poexd-send-to-console-btn) .controls-left,
+      ${TRADE_ROOT_SELECTOR} .controls:has(.poexd-send-to-console-btn) .controls-right {
         flex: 1 1 0 !important;
         width: auto !important;
         float: none !important;
       }
-      #trade .controls:has(.poexd-send-to-console-btn) .controls-center {
+      ${TRADE_ROOT_SELECTOR} .controls:has(.poexd-send-to-console-btn) .controls-center {
         flex: 0 0 28% !important;
         width: auto !important;
         float: none !important;
       }
-      #trade .controls:has(.poexd-send-to-console-btn) .controls-center .search-btn {
+      ${TRADE_ROOT_SELECTOR} .controls:has(.poexd-send-to-console-btn) .controls-center .search-btn {
         width: 100% !important;
       }
-      #trade .controls:has(.poexd-send-to-console-btn) > .clear {
+      ${TRADE_ROOT_SELECTOR} .controls:has(.poexd-send-to-console-btn) > .clear {
         display: none !important;
       }
     }
@@ -231,11 +232,11 @@ export function injectCustomStyles(): void {
     }
 
     /* 官方結果列離屏虛擬化：80～100 筆結果時跳過畫面外卡片排版與繪製，避免調整側欄或視窗寬度時卡頓 */
-    #trade .results:not([${PAGE_GUIDE_MOCK_ATTR}]) .resultset > .row {
+    ${TRADE_ROOT_SELECTOR} .results:not([${PAGE_GUIDE_MOCK_ATTR}]) .resultset > .row {
       content-visibility: auto !important;
       contain-intrinsic-block-size: auto 280px !important;
     }
-    #trade .results:not([${PAGE_GUIDE_MOCK_ATTR}]) .resultset.exchange > .row.exchange {
+    ${TRADE_ROOT_SELECTOR} .results:not([${PAGE_GUIDE_MOCK_ATTR}]) .resultset.exchange > .row.exchange {
       contain-intrinsic-block-size: auto 81px !important;
     }
   `;

@@ -59,6 +59,7 @@ import { setKnownStats } from '@/utils/known-stats-store';
 import { setLiveTradeData, setMarketLiveTradeData } from '@/utils/trade-label-resolver';
 import { startMarketLiveLabelsSync } from '@/utils/market-live-labels';
 import { detectBrowserLocale, resolvePageLocale } from '@/utils/locale-resolution';
+import { hasClassicPageFrame } from '@/utils/trade-page-dom';
 
 export interface ContentPageRuntime {
   start(): Promise<void>;
@@ -108,6 +109,8 @@ export interface ContentPageRuntimeDeps {
   /** 依偏好在頁面標記智慧搜尋是否開啟，main world 的下拉接管據此決定（ADR-0024） */
   syncSmartSearchEnabled: (enabled: boolean) => void;
   whenTradePageReady: (onReady: () => void, options?: WhenTradePageReadyOptions) => () => void;
+  /** 是否為舊版頁框（`.wrapper > .content`）；兩欄版面只支援舊版頁框 */
+  hasClassicPageFrame: () => boolean;
   reserveSidebarPageLayout: typeof reserveSidebarPageLayout;
   mountSidebarLayout: typeof mountSidebarLayout;
   getPageRole: (
@@ -216,6 +219,7 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
     : installNumberInputWheelGuard,
   syncSmartSearchEnabled,
   whenTradePageReady: (onReady, options) => whenTradePageReady(document, onReady, options),
+  hasClassicPageFrame: () => hasClassicPageFrame(document),
   reserveSidebarPageLayout,
   mountSidebarLayout,
   getPageRole: (version) =>
@@ -607,7 +611,8 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
           filterShortcutHost = null;
         });
       }
-      twoColumnLayoutAllowed = pageRole === 'normal';
+      // 兩欄版面依舊版頁框（.wrapper／.content）設計，新版頁框維持官方單欄
+      twoColumnLayoutAllowed = pageRole === 'normal' && deps.hasClassicPageFrame();
       syncTwoColumnLayout(preferences.read(), pageRole);
       resultPipeline.setPageRole(pageRole);
       resultPipeline.init();

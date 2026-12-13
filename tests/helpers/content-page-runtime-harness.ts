@@ -156,6 +156,7 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
   const deps: ContentPageRuntimeDeps = {
     isCloudflareChallenge: vi.fn(() => false),
     getCurrentHref: vi.fn(() => 'https://www.pathofexile.com/trade/search/Keepers'),
+    hasClassicPageFrame: vi.fn(() => true),
     getHostname: vi.fn(() => 'www.pathofexile.com'),
     getTradeLeague: vi.fn(() => 'Keepers'),
     installSimilarSearch: vi.fn(() => () => order.push('cleanup:similarSearch')),

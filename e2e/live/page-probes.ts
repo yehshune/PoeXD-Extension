@@ -16,7 +16,9 @@ export interface TradePageSummary {
 
 export function summarizeTradePage(): TradePageSummary {
   type VueHost = Element & { __vue_app__?: { config?: { globalProperties?: { $store?: any } } } };
-  const host = document.querySelector('#trade') as VueHost | null;
+  // 新版頁框（pathofexile2.com）沒有 #trade，Vue app 掛在 #app
+  const host = (document.querySelector('#trade') ??
+    document.querySelector('#app')) as VueHost | null;
   const state = host?.__vue_app__?.config?.globalProperties?.$store?.state;
   const advanced = document.querySelector('.search-panel .search-advanced');
   const text = (selector: string) =>

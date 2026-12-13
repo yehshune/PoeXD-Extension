@@ -86,6 +86,21 @@ describe('ContentPageRuntime', () => {
     expect(h.deps.installSaleHistoryCapture).not.toHaveBeenCalled();
   });
 
+  it('keeps the official single column on the new page frame even when two-column layout is on', async () => {
+    const h = createFakeRuntimeHarness({ hasClassicPageFrame: vi.fn(() => false) });
+    h.preferences.emit({ enableTwoColumnLayout: true, enableAutoHideOfficialHeader: true });
+    h.pageLoadGateDeferred.resolve();
+    const runtime = createContentPageRuntime({ ctx: h.ctx, version: 'poe2', deps: h.deps });
+
+    await runtime.start();
+    runtime.dispose();
+
+    expect(h.twoColumnLayout.applyConfig).toHaveBeenCalled();
+    for (const [config] of vi.mocked(h.twoColumnLayout.applyConfig).mock.calls) {
+      expect(config).toMatchObject({ enabled: false, autoHideHeader: false });
+    }
+  });
+
   it('isolates normal vs live-search-primary TradePageRole behavior and prewarm lifecycle', async () => {
     // 1. Normal role: waits for pageLoadGate, enables ResultBoard, runs 2-stage idle prewarm
     const normal = createFakeRuntimeHarness();
