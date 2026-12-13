@@ -88,6 +88,17 @@ describe('Sale history capture on the official Trade page', () => {
     expect(readLoggedInAccount(pageWithProfile(null))).toBeNull();
   });
 
+  it('reads the account name from the account bar on the new page frame', () => {
+    document.body.innerHTML = `<div id="app"><div class="account-bar">
+      <button class="account-bar__account-name"><span class="account-bar__title-style"> Exile#1234 </span></button>
+    </div><main class="trade__main"></main></div>`;
+    expect(readLoggedInAccount(document)).toBe('Exile#1234');
+
+    // 未登入時帳號列沒有帳號按鈕
+    document.body.innerHTML = '<div id="app"><div class="account-bar"></div></div>';
+    expect(readLoggedInAccount(document)).toBeNull();
+  });
+
   it('forwards observed history with the account and remembers the league for polling', () => {
     pageWithProfile('/account/view-profile/Exile%231234');
     const page = capture();

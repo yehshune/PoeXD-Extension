@@ -14,6 +14,7 @@ import {
   parseTradeHistoryUrl,
 } from '@/utils/market-analytics/trade-history-url';
 import { resolveTradeRealmId } from '@/utils/trade-realms';
+import { NEXT_FRAME_ACCOUNT_BAR_SELECTOR } from '@/utils/trade-page-dom';
 import { callMarketAnalytics } from '@/utils/market-analytics/client';
 import { UNIDENTIFIED_ACCOUNT, type SalePartition } from '@/utils/market-analytics/sale-record';
 import { createSaleHistoryStrip, isTradeHistoryPath } from './sale-history-strip';
@@ -26,22 +27,29 @@ import type {
 } from '@/utils/market-analytics/messaging';
 
 const PROFILE_LINK_SELECTOR = 'a[href*="/account/view-profile/"]';
+/** 新版頁框（pathofexile2.com）的帳號列只顯示帳號名稱，沒有個人檔案連結；未登入時沒有這個按鈕 */
+const NEXT_FRAME_ACCOUNT_NAME_SELECTOR = `${NEXT_FRAME_ACCOUNT_BAR_SELECTOR} .account-bar__account-name`;
 const MAX_ACCOUNT_LENGTH = 128;
 
-/** 從頁首個人檔案連結讀登入帳號（`name#1234`）；未登入或結構改變時回傳 null */
+const validAccount = (value: string | null | undefined): string | null => {
+  const account = value?.trim();
+  return account && account.length <= MAX_ACCOUNT_LENGTH ? account : null;
+};
+
+/** 從頁首讀登入帳號（`name#1234`）：舊版頁框讀個人檔案連結，新版頁框讀帳號列；未登入或結構改變時回傳 null */
 export function readLoggedInAccount(doc: Document): string | null {
   for (const link of doc.querySelectorAll<HTMLAnchorElement>(PROFILE_LINK_SELECTOR)) {
     const href = link.getAttribute('href') ?? '';
     const segment = href.split('/account/view-profile/')[1]?.split(/[/?#]/)[0];
     if (!segment) continue;
     try {
-      const account = decodeURIComponent(segment).trim();
-      if (account && account.length <= MAX_ACCOUNT_LENGTH) return account;
+      const account = validAccount(decodeURIComponent(segment));
+      if (account) return account;
     } catch {
       // 無法解碼的連結略過
     }
   }
-  return null;
+  return validAccount(doc.querySelector(NEXT_FRAME_ACCOUNT_NAME_SELECTOR)?.textContent);
 }
 
 export interface SaleHistoryCaptureDeps {
