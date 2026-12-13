@@ -103,6 +103,7 @@ export function installSaleHistoryCapture(
         syncNow: (target) => callMarketAnalytics('syncNow', target),
         openPage: () => extensionMessaging.sendMessage('marketAnalytics:openPage', undefined),
         onChange: (listener) => extensionMessaging.onMessage('marketAnalytics:change', listener),
+        onRouteChange: subscribeTradeRouteChange,
       }),
     ...partial,
   };
@@ -227,6 +228,65 @@ function observeResourceUrls(listener: (url: string) => void): () => void {
     return () => {};
   }
   return () => observer.disconnect();
+}
+
+const ROUTE_FALLBACK_POLL_MS = 2000;
+
+interface RouteWatcherWindow {
+  location: { pathname: string };
+  addEventListener(type: 'popstate', listener: () => void): void;
+  removeEventListener(type: 'popstate', listener: () => void): void;
+  setInterval(handler: () => void, timeout: number): ReturnType<typeof setInterval>;
+  clearInterval(id: ReturnType<typeof setInterval>): void;
+  navigation?: {
+    addEventListener(type: 'currententrychange', fn: () => void): void;
+    removeEventListener(type: 'currententrychange', fn: () => void): void;
+  };
+}
+
+/**
+ * 監聽市集頁內 SPA 路由變化：
+ * - 結合 `poexd-history-changed`、`popstate` 與 Navigation API `currententrychange`，
+ *   以 `pathname` 去重避免同一次導航觸發多次回呼（例如重複 `loadStatus`）。
+ * - 無 Navigation API（Firefox）時保留輪詢兜底，避免主世界攔截器未注入時漏掉 `pushState`。
+ */
+export function subscribeTradeRouteChange(
+  listener: () => void,
+  options: {
+    win?: RouteWatcherWindow;
+    listenHistoryChanged?: (fn: () => void) => () => void;
+  } = {},
+): () => void {
+  const win =
+    options.win ?? (typeof window !== 'undefined' ? (window as RouteWatcherWindow) : undefined);
+  const listenHistoryChanged =
+    options.listenHistoryChanged ??
+    ((fn: () => void) => listenPoeEvent('poexd-history-changed', fn));
+  let lastPath = win?.location.pathname;
+  const notify = () => {
+    const nextPath = win?.location.pathname;
+    if (nextPath !== undefined && nextPath === lastPath) return;
+    lastPath = nextPath;
+    listener();
+  };
+
+  const cleanups: Array<() => void> = [];
+  cleanups.push(listenHistoryChanged(notify));
+  if (win) {
+    win.addEventListener('popstate', notify);
+    cleanups.push(() => win.removeEventListener('popstate', notify));
+    const navigation = win.navigation;
+    if (navigation) {
+      navigation.addEventListener('currententrychange', notify);
+      cleanups.push(() => navigation.removeEventListener('currententrychange', notify));
+    } else {
+      const timer = win.setInterval(notify, ROUTE_FALLBACK_POLL_MS);
+      cleanups.push(() => win.clearInterval(timer));
+    }
+  }
+  return () => {
+    for (const cleanup of cleanups.splice(0)) cleanup();
+  };
 }
 
 function emptyHeaders(): MarketAnalyticsRelayResponse['headers'] {

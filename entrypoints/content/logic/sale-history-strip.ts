@@ -31,6 +31,8 @@ export interface SaleHistoryStripDeps {
   readonly syncNow: (target: SaleSyncTarget) => Promise<SaleSyncOutcome>;
   readonly openPage: () => Promise<unknown>;
   readonly onChange: (listener: () => void) => () => void;
+  /** 頁內 SPA 路由變化時立即通知（缺省時退回定時檢查路徑） */
+  readonly onRouteChange?: (listener: () => void) => () => void;
 }
 
 // 顏色一律用 oklch()（主題契約不允許原始 hex 色碼）
@@ -117,9 +119,11 @@ export function createSaleHistoryStrip(deps: SaleHistoryStripDeps) {
     if (navigation) navigation.after(host);
     else (queryTradeRoot(doc) ?? doc.body).prepend(host);
     parts = { summary, meta, note, sync };
-    pathTimer = setInterval(() => {
-      if (!isTradeHistoryPath(deps.pathname())) unmount();
-    }, PATH_CHECK_MS);
+    if (!deps.onRouteChange) {
+      pathTimer = setInterval(() => {
+        if (!isTradeHistoryPath(deps.pathname())) unmount();
+      }, PATH_CHECK_MS);
+    }
     return parts;
   };
 
@@ -149,6 +153,10 @@ export function createSaleHistoryStrip(deps: SaleHistoryStripDeps) {
       status = await deps.loadStatus(target);
     } catch (error) {
       console.warn('[MarketAnalytics] 無法讀取售出紀錄狀態:', error);
+      return;
+    }
+    if (!isTradeHistoryPath(deps.pathname())) {
+      unmount();
       return;
     }
     if (token !== renderToken || target !== partition) return;
@@ -184,6 +192,14 @@ export function createSaleHistoryStrip(deps: SaleHistoryStripDeps) {
   };
 
   const stopChange = deps.onChange(() => void refresh());
+  const stopRouteChange = deps.onRouteChange?.(() => {
+    if (!isTradeHistoryPath(deps.pathname())) {
+      renderToken += 1;
+      unmount();
+      return;
+    }
+    if (partition && !host?.isConnected) void refresh();
+  });
 
   return {
     /** history 回應帶出聯盟後呼叫；同一分割重複呼叫只會重新整理 */
@@ -193,6 +209,7 @@ export function createSaleHistoryStrip(deps: SaleHistoryStripDeps) {
     },
     destroy() {
       stopChange();
+      stopRouteChange?.();
       partition = null;
       unmount();
     },
