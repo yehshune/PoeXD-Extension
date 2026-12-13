@@ -41,6 +41,63 @@ describe('Trade league discovery', () => {
     expect(http).toHaveBeenCalledWith('/api/trade2/data/leagues', { credentials: 'same-origin' });
   });
 
+  it('uses /internal-api/content/trade on pathofexile2.com to avoid DPoP 401 on /api/trade/data/leagues', async () => {
+    const http = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        context: {
+          realm: 'poe2',
+          leagues: [
+            { id: 'Conquerors of Wraeclast', text: 'Conquerors of Wraeclast', realm: 'poe2' },
+            { id: 'Standard', text: 'Standard', realm: 'poe2' },
+            { id: 'Standard', text: 'Standard', realm: 'pc' },
+          ],
+        },
+      }),
+    }));
+
+    await expect(fetchTradeLeagues('poe2', http, undefined, 'pathofexile2.com')).resolves.toEqual([
+      { id: 'Conquerors of Wraeclast', text: 'Conquerors of Wraeclast' },
+      { id: 'Standard', text: 'Standard' },
+    ]);
+    expect(http).toHaveBeenCalledTimes(1);
+    expect(http).toHaveBeenCalledWith('/internal-api/content/trade', {
+      credentials: 'same-origin',
+    });
+  });
+
+  it('falls back to /internal-api/content/trade when a PoE2 /data/leagues endpoint returns 401', async () => {
+    const http = vi.fn(async (url: string) => {
+      if (url === '/api/trade/data/leagues') {
+        return {
+          ok: false,
+          status: 401,
+          json: async () => ({ error: { code: 8, message: 'Unauthorized' } }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          context: {
+            leagues: [
+              { id: 'Conquerors of Wraeclast', text: 'Conquerors of Wraeclast', realm: 'poe2' },
+            ],
+          },
+        }),
+      };
+    });
+
+    await expect(
+      fetchTradeLeagues('poe2', http, undefined, 'poe2.kakaogames.com'),
+    ).resolves.toEqual([{ id: 'Conquerors of Wraeclast', text: 'Conquerors of Wraeclast' }]);
+    expect(http.mock.calls.map(([url]) => url)).toEqual([
+      '/api/trade/data/leagues',
+      '/internal-api/content/trade',
+    ]);
+  });
+
   it('rejects cleanly when the league endpoint hangs past timeoutMs', async () => {
     const hangingHttp = vi.fn(() => new Promise<Response>(() => {}));
 

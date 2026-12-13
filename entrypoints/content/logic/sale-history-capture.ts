@@ -199,7 +199,12 @@ export function installSaleHistoryCapture(
   const stopRelayLeagues = deps.onRelayLeagues(async (request) => {
     if (request.gameVersion !== deps.version) return [];
     try {
-      return await fetchTradeLeagues(deps.version, deps.fetchClient);
+      return await fetchTradeLeagues(
+        deps.version,
+        deps.fetchClient,
+        undefined,
+        deps.location.hostname,
+      );
     } catch (error) {
       console.warn('[MarketAnalytics] 無法讀取聯盟清單:', error);
       return [];
