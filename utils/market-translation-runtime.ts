@@ -100,6 +100,7 @@ async function buildStartupMessage(
     enabled: stored.marketTranslation === true,
     displayLocale: resolveStoredDisplayLocale(stored),
     hostname: deps.hostname,
+    pathname: deps.pathname,
     browserLocale: deps.browserLocale,
   });
   if (!locale) return { message: createDisabledMessage() };

@@ -130,15 +130,17 @@ export function markExpandHintSeen(state: OnboardingState): OnboardingState {
 
 export interface MarketTranslationOfferInput {
   hostname: string;
+  pathname?: string;
   displayLocale: DisplayLocalePreference;
   browserLocale?: string;
 }
 
 /** 國際服英文市集且介面語言為繁中或簡中時，初始導覽才提供「用中文顯示這個市集」 */
 export function shouldOfferMarketTranslation(input: MarketTranslationOfferInput): boolean {
-  if (!isMarketTranslationHost(input.hostname)) return false;
+  if (!isMarketTranslationHost(input.hostname, input.pathname)) return false;
   const resolved = resolveDisplayLocale(input.displayLocale, {
     hostname: input.hostname,
+    pathname: input.pathname,
     browserLocale: input.browserLocale,
   });
   return (MARKET_TRANSLATION_LOCALES as readonly string[]).includes(resolved);

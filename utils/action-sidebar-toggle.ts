@@ -1,5 +1,6 @@
 import { createVersionedStorageKeys, readStorageValue } from './storage-contracts';
 import { detectTradeContextFromUrl, type PoeVersion, type TradeUrlContext } from './trade-context';
+import { isTradePagePath } from './trade-route-boundary';
 
 export const DEFAULT_ACTION_POPUP = 'popup.html';
 
@@ -83,8 +84,7 @@ function pickTabUrl(...candidates: Array<string | undefined>): string | undefine
 function isSidebarTradeUrl(rawUrl?: string): TradeUrlContext {
   if (!rawUrl) return { isTradePage: false, version: 'poe1' };
   try {
-    const firstSegment = new URL(rawUrl).pathname.split('/').filter(Boolean)[0];
-    if (firstSegment !== 'trade' && firstSegment !== 'trade2') {
+    if (!isTradePagePath(new URL(rawUrl).pathname)) {
       return { isTradePage: false, version: 'poe1' };
     }
   } catch {

@@ -1,4 +1,5 @@
 import { isPoe2OnlyTradeHost, isSupportedTradeHost } from './trade-realms';
+import { isPoe2LocalePathPrefix } from './trade-route-boundary';
 
 export type PoeVersion = 'poe1' | 'poe2';
 
@@ -114,13 +115,25 @@ export function getLocaleTradeFiltersAssetPath(version: PoeVersion, locale: stri
 export interface ParsedTradePath {
   version: PoeVersion;
   parts: string[];
+  /** `trade`／`trade2` 在 `parts` 中的索引（一般為 0；`pathofexile2.com` 帶語系前綴如 `/br/trade` 時為 1） */
+  routeRootIndex: number;
   leagueIndex?: number;
 }
 
+function stripLocalePrefixParts(parts: string[]): {
+  routeRootIndex: number;
+  tradeParts: string[];
+} {
+  if (isPoe2LocalePathPrefix(parts[0]) && (parts[1] === 'trade' || parts[1] === 'trade2')) {
+    return { routeRootIndex: 1, tradeParts: parts.slice(1) };
+  }
+  return { routeRootIndex: 0, tradeParts: parts };
+}
+
 /**
- * 由市集路徑（不含 `/api`）與網域判斷遊戲版本；不是市集路徑時回傳 undefined。
+ * 由市集路徑（不含 `/api` 與語系前綴）與網域判斷遊戲版本；不是市集路徑時回傳 undefined。
  * - `pathofexile.com`：`/trade2` 是 PoE 2、`/trade` 是 PoE 1
- * - PoE 2 專屬網域（`pathofexile2.com`）：`/trade` 就是 PoE 2
+ * - PoE 2 專屬網域（`pathofexile2.com`）：`/trade` 與 `/:lang/trade` 都是 PoE 2
  * 搜尋與兌換路徑在 `search`／`exchange` 後多一段 realm `poe2`，只看路徑也能認出 PoE 2；
  * `/trade`、`/trade/history` 這類沒有 realm 段的路徑需要網域才能判斷。
  */
@@ -134,30 +147,31 @@ function versionOfTradePath(parts: string[], hostname: string | undefined): PoeV
 /** 解析完整網址時請一併傳入網域（見 versionOfTradePath） */
 export function parseTradePath(pathname: string, hostname?: string): ParsedTradePath | undefined {
   const parts = pathname.split('/').filter(Boolean);
-  const version = versionOfTradePath(parts, hostname);
+  const { routeRootIndex, tradeParts } = stripLocalePrefixParts(parts);
+  const version = versionOfTradePath(tradeParts, hostname);
   if (!version) return undefined;
 
-  const resultIndex = parts.findIndex((part) => part === 'search' || part === 'exchange');
-  if (resultIndex !== 1) return { version, parts };
+  const resultOffset = tradeParts.findIndex((part) => part === 'search' || part === 'exchange');
+  if (resultOffset !== 1) return { version, parts, routeRootIndex };
   const profile = tradeVersionProfiles[version];
   const hasExpectedSegment = profile.searchVersionSegment
-    ? parts[resultIndex + 1] === profile.searchVersionSegment
-    : parts[resultIndex + 1] !== tradeVersionProfiles.poe2.searchVersionSegment;
+    ? tradeParts[resultOffset + 1] === profile.searchVersionSegment
+    : tradeParts[resultOffset + 1] !== tradeVersionProfiles.poe2.searchVersionSegment;
   if (!hasExpectedSegment) return undefined;
 
   return {
     version,
     parts,
-    leagueIndex: resultIndex + (profile.searchVersionSegment ? 2 : 1),
+    routeRootIndex,
+    leagueIndex: routeRootIndex + resultOffset + (profile.searchVersionSegment ? 2 : 1),
   };
 }
 
 /** 省略參數時讀目前頁面的路徑與網域；只給路徑時不考慮網域 */
 export function getPoeVersion(pathname?: string, hostname?: string): PoeVersion {
   const location = pathname === undefined ? window.location : { pathname, hostname };
-  return (
-    versionOfTradePath(location.pathname.split('/').filter(Boolean), location.hostname) ?? 'poe1'
-  );
+  const { tradeParts } = stripLocalePrefixParts(location.pathname.split('/').filter(Boolean));
+  return versionOfTradePath(tradeParts, location.hostname) ?? 'poe1';
 }
 
 /** 完整網址（含網域）的遊戲版本；無法解析時視為 PoE 1 */
@@ -188,7 +202,8 @@ export function detectTradeContextFromUrl(rawUrl?: string): TradeUrlContext {
       return { isTradePage: false, version: 'poe1' };
     }
     const parts = url.pathname.split('/').filter(Boolean);
-    const version = versionOfTradePath(parts[0] === 'api' ? parts.slice(1) : parts, url.hostname);
+    const stripped = parts[0] === 'api' ? parts.slice(1) : stripLocalePrefixParts(parts).tradeParts;
+    const version = versionOfTradePath(stripped, url.hostname);
     return version ? { isTradePage: true, version } : { isTradePage: false, version: 'poe1' };
   } catch {
     return { isTradePage: false, version: 'poe1' };

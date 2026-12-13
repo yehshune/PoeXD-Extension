@@ -24,6 +24,7 @@ import {
   getSupportedTradeOrigin,
   isSupportedTradeHost,
 } from './trade-realms';
+import { isTradePagePath } from './trade-route-boundary';
 
 export const LIVE_SEARCH_PRIMARY_STORAGE_KEY = LIVE_SEARCH_PRIMARY_STORAGE_KEY_POE2;
 export const DEFAULT_FORWARD_ENQUEUE_TIMEOUT_MS = 2500;
@@ -83,13 +84,7 @@ export function isEligibleTradeUrl(url?: string, expectedVersion?: PoeVersion): 
   try {
     const parsed = new URL(url);
     if (!isSupportedTradeHost(parsed.hostname)) return false;
-    const pathname = parsed.pathname.toLowerCase();
-    const isTradePath =
-      pathname === '/trade' ||
-      pathname.startsWith('/trade/') ||
-      pathname === '/trade2' ||
-      pathname.startsWith('/trade2/');
-    if (!isTradePath) return false;
+    if (!isTradePagePath(parsed.pathname)) return false;
     if (expectedVersion) {
       return getPoeVersion(parsed.pathname, parsed.hostname) === expectedVersion;
     }

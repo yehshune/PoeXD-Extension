@@ -145,6 +145,7 @@ const applyPreferences = (snapshot: Readonly<Preferences>) => {
     snapshot,
     {
       hostname: typeof window !== 'undefined' ? window.location.hostname : '',
+      pathname: typeof window !== 'undefined' ? window.location.pathname : undefined,
       browserLocale: detectBrowserLocale(),
     },
   );

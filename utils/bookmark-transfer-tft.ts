@@ -159,7 +159,7 @@ function readTradeTarget(
     const url = new URL(urlValue);
     const path = parseTradePath(url.pathname, url.hostname);
     if (path?.leagueIndex === undefined) return undefined;
-    const type = path.parts[1] === 'exchange' ? 'exchange' : 'search';
+    const type = path.parts[path.routeRootIndex + 1] === 'exchange' ? 'exchange' : 'search';
     const league = readTradeUrlLeague(urlValue);
     const endpoint = decodeRepeatedly(path.parts[path.leagueIndex + 1] || '').trim();
     if (!league || !endpoint || endpoint === 'live') return undefined;

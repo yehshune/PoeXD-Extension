@@ -5,6 +5,7 @@ import {
   type PoeVersion,
 } from '@/utils/trade-context';
 import { resolveTradeRealmId, TRADE_REALMS, type TradeRealmId } from '@/utils/trade-realms';
+import { splitPoe2LocalePrefix } from '@/utils/trade-route-boundary';
 import { normalizeLeague } from './sale-record';
 
 /**
@@ -21,7 +22,7 @@ const TRADE_HISTORY_PAGE = /^\/trade2?\/history\/(?:poe2\/)?([^/]+)\/?$/;
 
 /** 交易紀錄頁的聯盟；與 `getTradeLeague` 一樣解開多層網址編碼 */
 function historyPageLeague(pathname: string): string | undefined {
-  const match = TRADE_HISTORY_PAGE.exec(pathname);
+  const match = TRADE_HISTORY_PAGE.exec(splitPoe2LocalePrefix(pathname).tradePathname);
   return match ? decodeRepeatedly(match[1]) : undefined;
 }
 

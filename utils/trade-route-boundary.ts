@@ -14,12 +14,53 @@
  */
 export const POE2_ONLY_DOMAINS: readonly string[] = ['pathofexile2.com'];
 
+/** `pathofexile2.com` 的語系路徑前綴（對齊官網 Vue Router `/:lang(...)`） */
+export const POE2_LOCALE_PATH_PREFIXES = [
+  'en',
+  'br',
+  'ru',
+  'th',
+  'de',
+  'fr',
+  'es',
+  'jp',
+  'tr',
+  'kr',
+] as const;
+
+export type Poe2LocalePathPrefix = (typeof POE2_LOCALE_PATH_PREFIXES)[number];
+
+const POE2_LOCALE_PREFIX_SET: ReadonlySet<string> = new Set(POE2_LOCALE_PATH_PREFIXES);
+
+export function isPoe2LocalePathPrefix(
+  segment: string | undefined,
+): segment is Poe2LocalePathPrefix {
+  return !!segment && POE2_LOCALE_PREFIX_SET.has(segment.toLowerCase());
+}
+
+/**
+ * 拆出 `pathofexile2.com` 可選的首段語系前綴（如 `/br/trade/search/poe2` → `br` + `/trade/search/poe2`）。
+ * 雙斜線 `//br/trade` 不視為合法首段前綴，與 manifest match pattern 對齊。
+ */
+export function splitPoe2LocalePrefix(pathname: string): {
+  localePrefix?: Poe2LocalePathPrefix;
+  tradePathname: string;
+} {
+  if (!pathname.startsWith('/')) return { tradePathname: pathname };
+  const first = pathname.split('/')[1]?.toLowerCase();
+  if (!isPoe2LocalePathPrefix(first)) return { tradePathname: pathname };
+  return {
+    localePrefix: first,
+    tradePathname: pathname.slice(first.length + 1) || '/',
+  };
+}
+
 /** PoE 2 專屬 SPA 網域的整站 match pattern，供非市集頁監看跨入市集邊界 */
 export const POE2_SPA_SITE_MATCH_PATTERNS: readonly string[] = POE2_ONLY_DOMAINS.map(
   (domain) => `*://*.${domain}/*`,
 );
 
-/** PoE 2 專屬 SPA 網域的市集路徑排除清單（對齊首段 `/trade`、`/trade2`，不誤排 `/tradehouse`） */
+/** PoE 2 專屬 SPA 網域的市集路徑排除清單（含 `/trade`、`/trade2` 與 `/:lang/trade`，不誤排 `/tradehouse`） */
 export const POE2_SPA_TRADE_EXCLUDE_PATTERNS: readonly string[] = POE2_ONLY_DOMAINS.flatMap(
   (domain) => [
     `*://*.${domain}/trade`,
@@ -28,12 +69,18 @@ export const POE2_SPA_TRADE_EXCLUDE_PATTERNS: readonly string[] = POE2_ONLY_DOMA
     `*://*.${domain}/trade2`,
     `*://*.${domain}/trade2/*`,
     `*://*.${domain}/trade2?*`,
+    ...POE2_LOCALE_PATH_PREFIXES.flatMap((lang) => [
+      `*://*.${domain}/${lang}/trade`,
+      `*://*.${domain}/${lang}/trade/*`,
+      `*://*.${domain}/${lang}/trade?*`,
+    ]),
   ],
 );
 
-/** 市集頁路徑：首段為 `/trade`、`/trade2` 與其下的路由（對齊 manifest match pattern，不誤判 `//trade`） */
+/** 市集頁路徑：首段（或可選 `/:lang` 前綴之後）為 `/trade`、`/trade2` 與其下的路由，不誤判 `//trade` */
 export function isTradePagePath(pathname: string): boolean {
-  const first = pathname.split('/')[1]?.toLowerCase();
+  const { tradePathname } = splitPoe2LocalePrefix(pathname);
+  const first = tradePathname.split('/')[1]?.toLowerCase();
   return first === 'trade' || first === 'trade2';
 }
 

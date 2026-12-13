@@ -11,7 +11,7 @@ import type { I18nKey } from './i18n/messages/zh-TW';
 import { detectBrowserLocale, resolveDisplayLocale } from './locale-resolution';
 import type { DisplayLocalePreference, SupportedLocale } from './preferences-contract';
 import type { PoeVersion } from './trade-context';
-import { POE2_ONLY_DOMAINS } from './trade-route-boundary';
+import { POE2_LOCALE_PATH_PREFIXES, POE2_ONLY_DOMAINS } from './trade-route-boundary';
 
 export type TradeRealmId = 'international' | 'garena-tw' | 'tencent';
 
@@ -71,6 +71,7 @@ export const DEFAULT_TRADE_ORIGIN = 'https://www.pathofexile.com';
 export const TRADE_PAGE_MATCH_PATTERNS: readonly string[] = [
   '*://*.pathofexile.com/trade*',
   '*://*.pathofexile2.com/trade*',
+  ...POE2_LOCALE_PATH_PREFIXES.map((lang) => `*://*.pathofexile2.com/${lang}/trade*`),
   '*://*.pathofexile.tw/trade*',
   '*://poe.game.qq.com/trade*',
 ];

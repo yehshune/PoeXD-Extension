@@ -12,6 +12,7 @@ import {
   resolvePreferredChineseLocale,
   type LocaleResolutionInput,
 } from './locale-resolution';
+import { splitPoe2LocalePrefix } from './trade-route-boundary';
 
 export const MARKET_TRANSLATION_LOCALES = ['zh-TW', 'zh-CN'] as const;
 export type MarketTranslationLocale = (typeof MARKET_TRANSLATION_LOCALES)[number];
@@ -31,8 +32,14 @@ const MARKET_TRANSLATION_HOSTS = new Set([
   'pathofexile2.com',
 ]);
 
-export function isMarketTranslationHost(hostname: string): boolean {
-  return MARKET_TRANSLATION_HOSTS.has(hostname.trim().toLowerCase());
+export function isMarketTranslationHost(hostname: string, pathname?: string): boolean {
+  const normalized = hostname.trim().toLowerCase();
+  if (!MARKET_TRANSLATION_HOSTS.has(normalized)) return false;
+  if (pathname && (normalized === 'pathofexile2.com' || normalized === 'www.pathofexile2.com')) {
+    const { localePrefix } = splitPoe2LocalePrefix(pathname);
+    if (localePrefix && localePrefix !== 'en') return false;
+  }
+  return true;
 }
 
 export const isMarketTranslationLocale = (value: string): value is MarketTranslationLocale =>
@@ -74,6 +81,7 @@ export interface MarketTranslationLocaleInput {
   enabled: boolean;
   displayLocale: DisplayLocalePreference;
   hostname: string;
+  pathname?: string;
   browserLocale?: string;
   browserLanguages?: readonly string[];
 }
@@ -82,9 +90,10 @@ export interface MarketTranslationLocaleInput {
 export function resolveMarketTranslationLocale(
   input: MarketTranslationLocaleInput,
 ): MarketTranslationLocale | null {
-  if (!input.enabled || !isMarketTranslationHost(input.hostname)) return null;
+  if (!input.enabled || !isMarketTranslationHost(input.hostname, input.pathname)) return null;
   const resolved = resolveDisplayLocale(input.displayLocale, {
     hostname: input.hostname,
+    pathname: input.pathname,
     browserLocale: input.browserLocale,
     browserLanguages: input.browserLanguages,
   });
@@ -102,6 +111,7 @@ export type MarketTranslationPreferenceSnapshot = Partial<
 
 export interface MarketTranslationContext {
   hostname: string;
+  pathname?: string;
   browserLocale: string;
   browserLanguages?: readonly string[];
 }
@@ -115,6 +125,7 @@ export function resolveEffectiveMarketTranslationState(
     enabled: snapshot.marketTranslation === true,
     displayLocale: snapshot.displayLocale ?? 'auto',
     hostname: context.hostname,
+    pathname: context.pathname,
     browserLocale: context.browserLocale,
     browserLanguages: context.browserLanguages,
   });

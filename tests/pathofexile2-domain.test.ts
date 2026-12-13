@@ -18,7 +18,23 @@ import {
   isSupportedTradeHost,
   resolveTradeOrigin,
   resolveTradeRealmId,
+  TRADE_PAGE_MATCH_PATTERNS,
 } from '@/utils/trade-realms';
+import {
+  isTradePagePath,
+  POE2_SPA_TRADE_EXCLUDE_PATTERNS,
+  splitPoe2LocalePrefix,
+} from '@/utils/trade-route-boundary';
+import { MARKET_TRANSLATION_MATCH_PATTERNS } from '@/utils/market-translation-protocol';
+import { resolveActionPopupForUrl } from '@/utils/action-sidebar-toggle';
+import { isTwoColumnEligiblePath } from '@/utils/two-column-layout';
+import {
+  isSameTradeSearchPageUrl,
+  parseTradeSearchUrl,
+  withTradeLeague,
+  withTradeSearchId,
+} from '@/utils/trade-search-identity';
+import { shouldOfferMarketTranslation } from '@/utils/onboarding';
 import { buildTradeCodeUrl } from '@/utils/pob-shopping-list';
 import { resolveBookmarkUrl } from '@/utils/bookmark-target';
 import { buildDefaultTradeUrl, isEligibleTradeUrl } from '@/utils/live-search-coordinator';
@@ -34,7 +50,10 @@ import { focusFromTradeUrl } from '@/utils/market-analytics/page-focus';
 import { buildPinnedItemFetchUrl, buildPinnedItemSourceUrl } from '@/utils/pinned-item-actions';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
 import { resolvePageLocale } from '@/utils/locale-resolution';
-import { isMarketTranslationHost } from '@/utils/market-translation';
+import {
+  isMarketTranslationHost,
+  resolveMarketTranslationLocale,
+} from '@/utils/market-translation';
 
 const POE2_ORIGIN = 'https://pathofexile2.com';
 const SEARCH_URL = `${POE2_ORIGIN}/trade/search/poe2/Conquerors%20of%20Wraeclast/abc123`;
@@ -203,5 +222,121 @@ describe('opening bookmarks across pathofexile.com and pathofexile2.com', () => 
     expect(resolveBookmarkUrl(malformed, { leaguePinned: true }, { origin: POE2_ORIGIN })).toBe(
       malformed,
     );
+  });
+});
+
+describe('localized path prefixes on pathofexile2.com (/:lang/trade/...)', () => {
+  const BR_SEARCH_URL = `${POE2_ORIGIN}/br/trade/search/poe2/Conquerors%20of%20Wraeclast/H4sIabc`;
+
+  it('includes locale-prefixed trade routes in manifest match and exclude patterns', () => {
+    expect(TRADE_PAGE_MATCH_PATTERNS).toContain('*://*.pathofexile2.com/br/trade*');
+    expect(TRADE_PAGE_MATCH_PATTERNS).toContain('*://*.pathofexile2.com/jp/trade*');
+    expect(TRADE_PAGE_MATCH_PATTERNS).toContain('*://*.pathofexile2.com/en/trade*');
+    expect(POE2_SPA_TRADE_EXCLUDE_PATTERNS).toContain('*://*.pathofexile2.com/br/trade');
+    expect(POE2_SPA_TRADE_EXCLUDE_PATTERNS).toContain('*://*.pathofexile2.com/br/trade/*');
+    expect(MARKET_TRANSLATION_MATCH_PATTERNS).toContain('*://pathofexile2.com/en/trade*');
+    expect(MARKET_TRANSLATION_MATCH_PATTERNS).not.toContain('*://pathofexile2.com/br/trade*');
+  });
+
+  it('splits locale prefixes and recognises trade boundaries without matching non-trade paths', () => {
+    expect(splitPoe2LocalePrefix('/br/trade/search/poe2')).toEqual({
+      localePrefix: 'br',
+      tradePathname: '/trade/search/poe2',
+    });
+    expect(splitPoe2LocalePrefix('//br/trade')).toEqual({ tradePathname: '//br/trade' });
+    expect(isTradePagePath('/br/trade')).toBe(true);
+    expect(isTradePagePath('/br/trade/search/poe2')).toBe(true);
+    expect(isTradePagePath('/jp/trade/exchange/poe2')).toBe(true);
+    expect(isTradePagePath('/br/home')).toBe(false);
+    expect(isTradePagePath('/br/tradehouse')).toBe(false);
+    expect(isTradePagePath('//br/trade')).toBe(false);
+  });
+
+  it('parses PoE 2 version, league, search identity, two-column, action popup, live search, and focus', () => {
+    expect(detectTradeContextFromUrl(BR_SEARCH_URL)).toEqual({
+      isTradePage: true,
+      version: 'poe2',
+    });
+    expect(getPoeVersion('/br/trade', 'pathofexile2.com')).toBe('poe2');
+    expect(getPoeVersionFromUrl(`${POE2_ORIGIN}/kr/trade/history`)).toBe('poe2');
+    expect(readTradeUrlLeague(BR_SEARCH_URL)).toBe('Conquerors of Wraeclast');
+    expect(
+      parseTradePath('/br/trade/search/poe2/Standard/H4sI1', 'pathofexile2.com'),
+    ).toMatchObject({
+      version: 'poe2',
+      routeRootIndex: 1,
+      leagueIndex: 4,
+    });
+    expect(parseTradeSearchUrl(BR_SEARCH_URL)).toEqual({
+      gameVersion: 'poe2',
+      league: 'conquerors of wraeclast',
+      searchId: 'H4sIabc',
+    });
+    expect(withTradeSearchId(BR_SEARCH_URL, 'H4sIxyz')).toBe(
+      `${POE2_ORIGIN}/br/trade/search/poe2/Conquerors%20of%20Wraeclast/H4sIxyz`,
+    );
+    expect(withTradeLeague(BR_SEARCH_URL, 'Standard')).toBe(
+      `${POE2_ORIGIN}/br/trade/search/poe2/Standard/H4sIabc`,
+    );
+    expect(isSameTradeSearchPageUrl(BR_SEARCH_URL, `${BR_SEARCH_URL}/live`)).toBe(true);
+    expect(isTwoColumnEligiblePath('/br/trade/search/poe2')).toBe(true);
+    expect(isTwoColumnEligiblePath('/br/trade/settings')).toBe(false);
+    expect(resolveActionPopupForUrl(BR_SEARCH_URL)).toBe('');
+    expect(resolveActionPopupForUrl(`${POE2_ORIGIN}/br/home`)).toBe('popup.html');
+    expect(isEligibleTradeUrl(BR_SEARCH_URL, 'poe2')).toBe(true);
+    expect(isEligibleTradeUrl(BR_SEARCH_URL, 'poe1')).toBe(false);
+    expect(focusFromTradeUrl(`${POE2_ORIGIN}/br/trade/history/poe2/Standard`)).toEqual({
+      gameVersion: 'poe2',
+      realm: 'international',
+      league: 'Standard',
+    });
+    expect(
+      resolveBookmarkUrl(
+        BR_SEARCH_URL,
+        { leaguePinned: true },
+        { origin: 'https://www.pathofexile.com' },
+      ),
+    ).toBe('https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/H4sIabc');
+  });
+
+  it('resolves non-English path locale and disables Chinese market translation on localized paths', () => {
+    expect(
+      resolvePageLocale({ hostname: 'pathofexile2.com', pathname: '/br/trade/search/poe2' }),
+    ).toBe('pt');
+    expect(
+      resolvePageLocale({ hostname: 'pathofexile2.com', pathname: '/jp/trade/search/poe2' }),
+    ).toBe('ja');
+    expect(
+      resolvePageLocale({ hostname: 'pathofexile2.com', pathname: '/kr/trade/search/poe2' }),
+    ).toBe('ko');
+    expect(
+      resolvePageLocale({ hostname: 'pathofexile2.com', pathname: '/en/trade/search/poe2' }),
+    ).toBe('en');
+
+    expect(isMarketTranslationHost('pathofexile2.com', '/br/trade/search/poe2')).toBe(false);
+    expect(isMarketTranslationHost('pathofexile2.com', '/en/trade/search/poe2')).toBe(true);
+    expect(
+      resolveMarketTranslationLocale({
+        enabled: true,
+        displayLocale: 'zh-TW',
+        hostname: 'pathofexile2.com',
+        pathname: '/br/trade/search/poe2',
+      }),
+    ).toBeNull();
+    expect(
+      resolveMarketTranslationLocale({
+        enabled: true,
+        displayLocale: 'zh-TW',
+        hostname: 'pathofexile2.com',
+        pathname: '/en/trade/search/poe2',
+      }),
+    ).toBe('zh-TW');
+    expect(
+      shouldOfferMarketTranslation({
+        hostname: 'pathofexile2.com',
+        pathname: '/br/trade/search/poe2',
+        displayLocale: 'zh-TW',
+      }),
+    ).toBe(false);
   });
 });

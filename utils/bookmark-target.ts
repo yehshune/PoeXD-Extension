@@ -53,7 +53,7 @@ function rebaseTradeUrl(url: URL, target: URL): string | undefined {
   const path = parseTradePath(url.pathname, url.hostname);
   // 認不出版本就無法重算路徑根，硬搬可能變成目標網域上不存在的路由
   if (!path || resolveTradeOrigin(target.origin, path.version) !== target.origin) return undefined;
-  const pathname = `/${[getTradeRouteRoot(path.version, target.hostname), ...path.parts.slice(1)].join('/')}`;
+  const pathname = `/${[getTradeRouteRoot(path.version, target.hostname), ...path.parts.slice(path.routeRootIndex + 1)].join('/')}`;
   return `${target.origin}${pathname}${url.search}${url.hash}`;
 }
 

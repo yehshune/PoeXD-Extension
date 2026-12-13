@@ -344,10 +344,17 @@ function registerPageContextEvents(
     }),
   );
   // 市集漢化啟用時，背景從目標服官方 API 更新的快取也供側邊欄標籤使用（ADR-0012）
+  let currentPathname: string | undefined;
+  try {
+    currentPathname = new URL(deps.getCurrentHref()).pathname;
+  } catch {
+    currentPathname = undefined;
+  }
   cleanups.push(
     deps.startMarketLiveLabelsSync({
       version,
       hostname: deps.getHostname(),
+      pathname: currentPathname,
       browserLocale: deps.detectBrowserLocale(),
       readStorage: deps.readLocalStorage,
       subscribeStorage: deps.subscribeLocalStorage,

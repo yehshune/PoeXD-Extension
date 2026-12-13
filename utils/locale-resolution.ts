@@ -4,6 +4,7 @@ import {
   type SupportedLocale,
   type SupportedUiLocale,
 } from './preferences-contract';
+import { splitPoe2LocalePrefix } from './trade-route-boundary';
 
 /**
  * 語系解析：由官方市集主機、頁面 <html lang> 與瀏覽器語系推導 Page Locale、
@@ -14,6 +15,7 @@ const TENCENT_TRADE_HOST = 'poe.game.qq.com';
 
 export interface LocaleResolutionInput {
   hostname?: string;
+  pathname?: string;
   htmlLang?: string;
   browserLocale?: string;
   browserLanguages?: readonly string[];
@@ -143,6 +145,11 @@ export function resolvePageLocale(input: LocaleResolutionInput = {}): SupportedL
   const rawHost =
     input.hostname ??
     (typeof window !== 'undefined' && window.location ? window.location.hostname : '');
+  const rawPath =
+    input.pathname ??
+    (input.hostname === undefined && typeof window !== 'undefined' && window.location
+      ? window.location.pathname
+      : undefined);
   const host = rawHost.trim().toLowerCase();
 
   if (host) {
@@ -157,6 +164,12 @@ export function resolvePageLocale(input: LocaleResolutionInput = {}): SupportedL
       const sub = parts.length > 2 ? parts[0] : 'www';
       if (sub in SUBDOMAIN_TO_LOCALE && sub !== 'www') {
         return SUBDOMAIN_TO_LOCALE[sub];
+      }
+      if (rawPath && (host === 'pathofexile2.com' || host.endsWith('.pathofexile2.com'))) {
+        const prefix = splitPoe2LocalePrefix(rawPath).localePrefix;
+        if (prefix && prefix !== 'en' && prefix in SUBDOMAIN_TO_LOCALE) {
+          return SUBDOMAIN_TO_LOCALE[prefix];
+        }
       }
       const fromHtml = normalizeLocaleTag(input.htmlLang);
       if (fromHtml) return fromHtml;
