@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/fbbkaeekjalfecgjfcephaiopffeobjg"><img src="https://img.shields.io/badge/Chrome-Web%20Store-1b1814?style=flat-square&labelColor=14120f" alt="Chrome Web Store"></a>
   <a href="https://microsoftedge.microsoft.com/addons/detail/hnnpgpcnmgjbmmhgogcljbnfoklblgmb"><img src="https://img.shields.io/badge/Edge-Add--ons-1b1814?style=flat-square&labelColor=14120f" alt="Edge Add-ons"></a>
-  <a href="https://yehshune.github.io/poexd/"><img src="https://img.shields.io/badge/%E4%BD%BF%E7%94%A8%E6%95%99%E5%AD%B8-v1.17.0-c29a5b?style=flat-square&labelColor=14120f" alt="使用教學"></a>
+  <a href="https://yehshune.github.io/poexd/"><img src="https://img.shields.io/badge/%E4%BD%BF%E7%94%A8%E6%95%99%E5%AD%B8-v1.17.1-c29a5b?style=flat-square&labelColor=14120f" alt="使用教學"></a>
   <a href="https://discord.gg/pSVjxmnBP7"><img src="https://img.shields.io/badge/Discord-%E7%A4%BE%E7%BE%A4-1b1814?style=flat-square&labelColor=14120f" alt="Discord"></a>
   <img src="https://img.shields.io/badge/PoE-1%20%26%202-1b1814?style=flat-square&labelColor=14120f" alt="PoE 1 & 2">
   <img src="https://img.shields.io/badge/License-MIT-1b1814?style=flat-square&labelColor=14120f" alt="License">
@@ -23,7 +23,7 @@
 | Microsoft Edge            | [Edge 附加元件](https://microsoftedge.microsoft.com/addons/detail/hnnpgpcnmgjbmmhgogcljbnfoklblgmb)                                                                           |
 | 手動安裝（不會自動更新）  | 到 [Releases](https://github.com/yehshune/PoeXD-Extension/releases) 下載 `chromium.zip` 解壓縮，在 `chrome://extensions/` 開啟「開發人員模式」→「載入未封裝項目」選擇該資料夾 |
 
-商店版會自動更新，建議優先使用；Firefox 目前尚未上架。安裝後開啟[官方交易網站](https://www.pathofexile.com/trade)（台服與騰訊服同樣支援），點擊視窗側邊的貼邊收合拉耳即可展開側邊欄並開始導覽，詳見[第一次使用](https://yehshune.github.io/poexd/#first-run)。
+商店版會自動更新，建議優先使用；Firefox 目前尚未上架。安裝後開啟[官方交易網站](https://www.pathofexile.com/trade)（亦支援 PoE 2 新網域 `pathofexile2.com`、台服、騰訊服與韓服），點擊視窗側邊的貼邊收合拉耳即可展開側邊欄並開始導覽，詳見[第一次使用](https://yehshune.github.io/poexd/#first-run)。
 
 ## 功能一覽
 
@@ -48,7 +48,7 @@
 
 ## 社群與問題回報
 
-日常討論與快速回報可加入 [Discord 社群](https://discord.gg/pSVjxmnBP7)；錯誤追蹤與功能需求請至 [GitHub Issues](https://github.com/yehshune/PoeXD-Extension/issues) 建立回報，附上擴充版本、瀏覽器、PoE 1 或 2、伺服器（國際服／台服／騰訊服）與重現步驟可加快排查。回報時請勿貼出 `POESESSID` 等 cookie。
+日常討論與快速回報可加入 [Discord 社群](https://discord.gg/pSVjxmnBP7)；錯誤追蹤與功能需求請至 [GitHub Issues](https://github.com/yehshune/PoeXD-Extension/issues) 建立回報，附上擴充版本、瀏覽器、PoE 1 或 2、伺服器（國際服／台服／騰訊服／韓服）與重現步驟可加快排查。回報時請勿貼出 `POESESSID` 等 cookie。
 
 ## 隱私
 

@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://chromewebstore.google.com/detail/fbbkaeekjalfecgjfcephaiopffeobjg"><img src="https://img.shields.io/badge/Chrome-Web%20Store-1b1814?style=flat-square&labelColor=14120f" alt="Chrome Web Store"></a>
   <a href="https://microsoftedge.microsoft.com/addons/detail/hnnpgpcnmgjbmmhgogcljbnfoklblgmb"><img src="https://img.shields.io/badge/Edge-Add--ons-1b1814?style=flat-square&labelColor=14120f" alt="Edge Add-ons"></a>
-  <a href="https://yehshune.github.io/poexd/"><img src="https://img.shields.io/badge/Guide-v1.17.0-c29a5b?style=flat-square&labelColor=14120f" alt="User Guide"></a>
+  <a href="https://yehshune.github.io/poexd/"><img src="https://img.shields.io/badge/Guide-v1.17.1-c29a5b?style=flat-square&labelColor=14120f" alt="User Guide"></a>
   <a href="https://discord.gg/pSVjxmnBP7"><img src="https://img.shields.io/badge/Discord-Community-1b1814?style=flat-square&labelColor=14120f" alt="Discord"></a>
   <img src="https://img.shields.io/badge/PoE-1%20%26%202-1b1814?style=flat-square&labelColor=14120f" alt="PoE 1 & 2">
   <img src="https://img.shields.io/badge/License-MIT-1b1814?style=flat-square&labelColor=14120f" alt="License">
@@ -23,7 +23,7 @@
 | Microsoft Edge                   | [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/hnnpgpcnmgjbmmhgogcljbnfoklblgmb)                                                                          |
 | Manual install (no auto-update)  | Download `chromium.zip` from [Releases](https://github.com/yehshune/PoeXD-Extension/releases), unzip, enable Developer mode in `chrome://extensions/`, then "Load unpacked" |
 
-Store versions update automatically and are recommended. Firefox is not published yet. After installing, open the [official trade site](https://www.pathofexile.com/trade) (Taiwan and China realms are also supported) and click the edge handle to expand the sidebar and start the guided tour. See [first run](https://yehshune.github.io/poexd/#first-run).
+Store versions update automatically and are recommended. Firefox is not published yet. After installing, open the [official trade site](https://www.pathofexile.com/trade) (`pathofexile2.com`, Taiwan, China and Korea realms are also supported) and click the edge handle to expand the sidebar and start the guided tour. See [first run](https://yehshune.github.io/poexd/#first-run).
 
 ## Features
 
@@ -48,7 +48,7 @@ Release notes are on [Releases](https://github.com/yehshune/PoeXD-Extension/rele
 
 ## Feedback
 
-Join the [Discord community](https://discord.gg/pSVjxmnBP7) for discussion and quick feedback, or file bug reports and feature requests on [GitHub Issues](https://github.com/yehshune/PoeXD-Extension/issues). Including the extension version, browser, PoE 1 or 2, realm (International / Taiwan / China), and steps to reproduce helps a lot. Never post your `POESESSID` or other cookies.
+Join the [Discord community](https://discord.gg/pSVjxmnBP7) for discussion and quick feedback, or file bug reports and feature requests on [GitHub Issues](https://github.com/yehshune/PoeXD-Extension/issues). Including the extension version, browser, PoE 1 or 2, realm (International / Taiwan / China / Korea), and steps to reproduce helps a lot. Never post your `POESESSID` or other cookies.
 
 ## Privacy
 

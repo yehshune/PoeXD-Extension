@@ -89,7 +89,7 @@ Source code and issue tracker: https://github.com/yehshune/PoeXD-Extension
 **詳細說明**：
 
 ```text
-PoeXD 是專為《流亡黯道》（Path of Exile / PoE 1 & PoE2）官方交易市集打造的免費開源輔助工具，同時支援國際服、台服與騰訊服。除了提供國際服 POE 市集完整漢化（支援繁簡中文與中英並列），也在交易頁旁加上可收合的側邊工作台，整合雙欄版面、找相似估價、PoB 購物清單與集中即時搜尋（Live Search）。
+PoeXD 是專為《流亡黯道》（Path of Exile / PoE 1 & PoE2）官方交易市集打造的免費開源輔助工具，同時支援國際服（含 PoE 2 新網域 pathofexile2.com）、台服、騰訊服與韓服。除了提供國際服 POE 市集完整漢化（支援繁簡中文與中英並列），也在交易頁旁加上可收合的側邊工作台，整合雙欄版面、找相似估價、PoB 購物清單與集中即時搜尋（Live Search）。
 
 功能項目
 • 寬螢幕雙欄版面：將官方篩選欄固定於結果列表旁，支援拖曳分隔線調整寬度、一鍵收合、自動隱藏官網標頭與「只看已填屬性」精簡檢視列。
@@ -131,7 +131,7 @@ PoeXD 為玩家社群自製工具，與 Grinding Gear Games 無隸屬或背書�
 **详细说明**：
 
 ```text
-PoeXD 是专为《流放之路》（Path of Exile / PoE 1 & PoE2）官方交易市集打造的免费开源辅助工具，同时支持国际服、腾讯服与台服。除了提供国际服 POE 市集完整汉化（支持简繁中文与中英对照），也在交易页旁加上可折叠的侧边工作台，整合双栏布局、找相似估价、PoB 购物清单与集中实时搜索（Live Search）。
+PoeXD 是专为《流放之路》（Path of Exile / PoE 1 & PoE2）官方交易市集打造的免费开源辅助工具，同时支持国际服（含 PoE 2 新域名 pathofexile2.com）、腾讯服、台服与韩服。除了提供国际服 POE 市集完整汉化（支持简繁中文与中英对照），也在交易页旁加上可折叠的侧边工作台，整合双栏布局、找相似估价、PoB 购物清单与集中实时搜索（Live Search）。
 
 功能项目
 • 宽屏双栏布局：将官方筛选栏固定于结果列表旁，支持拖拽分隔线调整宽度、一键折叠、自动隐藏官网标题栏与「只看已填属性」精简视图栏。
@@ -207,22 +207,26 @@ Chrome 的「測試說明」、Edge 的「Notes for certification」與 Firefox 
 The official Path of Exile trade website requires users to log in with a Path of Exile account before search interfaces and trading results are loaded. A free registered account is sufficient to test all features.
 
 Testing steps:
-1. Log in to the official Path of Exile website (https://www.pathofexile.com/login). Any free registered account works (registration is free at https://www.pathofexile.com/register).
+1. Log in to the official Path of Exile website (https://www.pathofexile.com/login or https://pathofexile2.com/). Any free registered account works (registration is free at https://www.pathofexile.com/register).
 2. Once logged in, open the official trade search page:
-   - PoE 2: https://www.pathofexile.com/trade2/search/poe2/Standard
+   - PoE 2: https://pathofexile2.com/trade/search/poe2/Standard (or https://www.pathofexile.com/trade2/search/poe2/Standard)
    - PoE 1: https://www.pathofexile.com/trade/search/Standard
 3. The PoeXD sidebar edge handle appears on the left side of the page; click it to expand the sidebar.
 4. Run any search on the trade page, then click "New Folder" in the sidebar and use "+ Add Current Page" in the folder to bookmark the current search.
 5. Click a bookmark name to open "Search Preview", or open the "History" tab to see recorded searches.
 6. All personal data stays strictly in local browser storage (`chrome.storage.local`) with no user backend or trackers. Optional "Game data updates" (toggleable in Settings) fetches public static JSON files (item names, affix wording, and tier tables verified by SHA-256) from https://poexd-data.poexd.workers.dev (falling back to https://yehshune.github.io/poexd-data-dist) via CORS without cookies or user data; all game data is rendered strictly as plain text and never executed as code.
-7. Optional "Chinese Trade Site": open PoeXD settings, set Language to Traditional or Simplified Chinese, turn on "Chinese Trade Site", then reload the international trade page. The interface, filters, dropdowns and results are shown in Chinese.
-8. Optional "Market Analytics": click the chart icon in the sidebar rail (or "Market Analytics" in the toolbar popup). It opens an extension page that lists the logged-in account's own sales from the official Trade history (https://www.pathofexile.com/trade2/history or /trade/history). A test account without sales shows an empty ledger; "Sync now" requests the history once through the open trade tab. The data is stored only in the extension's IndexedDB.
+7. Optional "Chinese Trade Site": open PoeXD settings, set Language to Traditional or Simplified Chinese, turn on "Chinese Trade Site", then reload the international trade page. The interface, filters, dropdowns and results are shown in Chinese (and pobb.in share pages are also translated unless turned off in Settings).
+8. Optional "Market Analytics": click the chart icon in the sidebar rail (or "Market Analytics" in the toolbar popup). It opens an extension page that lists the logged-in account's own sales from the official Trade history (https://pathofexile2.com/trade/history, https://www.pathofexile.com/trade2/history, or /trade/history). A test account without sales shows an empty ledger; "Sync now" requests the history once through the open trade tab. The data is stored only in the extension's IndexedDB.
 
 How the "Chinese Trade Site" feature works:
-- A content script runs in the page context (MAIN world) on www.pathofexile.com/trade* only. It wraps window.fetch and, for the four official trade data endpoints (/api/trade[2]/data/items, stats, static, filters), rewrites the display text of the JSON response in memory using translation dictionaries bundled in the extension package and refreshed in the background (6-hour local cache) from the official Taiwan/China realm public data endpoints when Market Translation is enabled.
+- A content script runs in the page context (MAIN world) on www.pathofexile.com/trade* and pathofexile2.com[/en]/trade* only. It wraps window.fetch and, for the four official trade data endpoints (/api/trade[2]/data/items, stats, static, filters), rewrites the display text of the JSON response in memory using translation dictionaries bundled in the extension package and refreshed in the background (6-hour local cache) from the official Taiwan/China realm public data endpoints when Market Translation is enabled.
 - Only display text is changed. Request URLs, request bodies, search ids and every value sent to the official API stay identical to the English page. No user data leaves the browser, and downloaded official dictionaries are parsed purely as data (no eval) and cached locally.
 - Result rows are translated by replacing the text of existing DOM text nodes and title attributes; no HTML is injected.
 - When the feature is off, the wrapper passes every request and response through unchanged.
+- On pobb.in, a lightweight content script exits immediately unless Chinese Trade Site and its pobb.in sub-toggle are enabled; when enabled, it requests bundled official translation JSON from the background worker and replaces item/gem/passive text nodes only.
+
+How SPA route-boundary navigation works on PoE 2 domains:
+- Because pathofexile2.com and poe2.kakaogames.com are single-page applications, a lightweight content script (`trade-route-entry.js`) listens for transitions between non-trade pages (e.g. /home) and /trade pages so the trade-page content scripts initialize cleanly via normal navigation. It does not inject UI or read user data on non-trade pages.
 
 How "Smart Search" works:
 - On the official trade pages, a MAIN world content script replaces, on each official searchable dropdown instance when it is focused, the option-matching method (filterOptions) and the related match-underline and search-update methods with bundled matching code, so Chinese stats can be found without exact wording. A query starting with "~" keeps the official behaviour. Only which options are shown changes; selected values, search requests and API calls stay official. When Smart Search is turned off in Settings, the replaced methods hand every call straight back to the official functions.
