@@ -68,7 +68,9 @@ const currentRealmLabel = computed(() =>
 );
 
 const currentLeague = shallowRef<string | undefined>(
-  typeof window !== 'undefined' ? getTradeLeague(window.location.pathname) : undefined,
+  typeof window !== 'undefined'
+    ? getTradeLeague(window.location.pathname, window.location.hostname)
+    : undefined,
 );
 
 const economyMetadata = shallowRef<EconomyRateMetadata>({
@@ -170,7 +172,9 @@ const applyEconomyMetadata = (incoming: EconomyRateMetadata): boolean => {
 const refreshEconomyMetadata = async () => {
   if (!priceConversionSupported) return;
   const league =
-    typeof window !== 'undefined' ? getTradeLeague(window.location.pathname) : undefined;
+    typeof window !== 'undefined'
+      ? getTradeLeague(window.location.pathname, window.location.hostname)
+      : undefined;
   currentLeague.value = league;
   if (!league) {
     economyMetadata.value = {

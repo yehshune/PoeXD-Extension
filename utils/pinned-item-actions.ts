@@ -8,7 +8,7 @@
  */
 import type { PinnedItemSnapshot } from './pinned-items';
 import { tradeVersionProfiles } from './trade-context';
-import { findTradeRealm } from './trade-realms';
+import { findTradeRealm, getTradeRouteRootForOrigin } from './trade-realms';
 
 /** token 剩餘有效時間不足這麼久就重新取得，避免送出途中過期 */
 const TOKEN_EXPIRY_MARGIN_MS = 15_000;
@@ -72,7 +72,7 @@ function readUsableHideoutToken(listing: unknown, nowMs: number): string | undef
 }
 
 function apiBase(snapshot: PinnedItemSnapshot): string {
-  return `${snapshot.origin}/api/${tradeVersionProfiles[snapshot.gameVersion].routeRoot}`;
+  return `${snapshot.origin}/api/${getTradeRouteRootForOrigin(snapshot.gameVersion, snapshot.origin)}`;
 }
 
 export function buildPinnedItemFetchUrl(snapshot: PinnedItemSnapshot, searchId?: string): string {
@@ -88,7 +88,7 @@ export function buildPinnedItemSourceUrl(snapshot: PinnedItemSnapshot): string |
   if (!snapshot.sourceSearchId) return undefined;
   const profile = tradeVersionProfiles[snapshot.gameVersion];
   const segments = [
-    profile.routeRoot,
+    getTradeRouteRootForOrigin(snapshot.gameVersion, snapshot.origin),
     'search',
     ...(profile.searchVersionSegment ? [profile.searchVersionSegment] : []),
     encodeURIComponent(snapshot.league),

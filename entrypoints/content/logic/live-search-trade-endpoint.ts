@@ -4,6 +4,7 @@
  * 「物品資料或分類過的失敗原因」。
  */
 import type { PoeVersion } from '@/utils/trade-context';
+import { getTradeRouteRootForOrigin } from '@/utils/trade-realms';
 import type { ILiveSearchFetchRateGate } from './live-search-fetch-rate-gate';
 
 /**
@@ -51,9 +52,10 @@ export function buildLiveSearchWebSocketUrl(
   const host = origin.replace(/^https?:\/\//, '');
   const encodedLeague = encodeURIComponent(league);
   const encodedSearchId = encodeURIComponent(searchId);
+  const routeRoot = getTradeRouteRootForOrigin(gameVersion, origin);
 
   if (gameVersion === 'poe2') {
-    return `${wsProto}//${host}/api/trade2/live/poe2/${encodedLeague}/${encodedSearchId}`;
+    return `${wsProto}//${host}/api/${routeRoot}/live/poe2/${encodedLeague}/${encodedSearchId}`;
   }
   return `${wsProto}//${host}/api/trade/live/${encodedLeague}/${encodedSearchId}`;
 }
@@ -87,7 +89,8 @@ function buildFetchUrl(
   const encodedSearchId = encodeURIComponent(searchId);
 
   if (gameVersion === 'poe2') {
-    return `${origin}/api/trade2/fetch/${encodedToken}?query=${encodedSearchId}&realm=poe2`;
+    const routeRoot = getTradeRouteRootForOrigin(gameVersion, origin);
+    return `${origin}/api/${routeRoot}/fetch/${encodedToken}?query=${encodedSearchId}&realm=poe2`;
   }
   return `${origin}/api/trade/fetch/${encodedToken}?query=${encodedSearchId}`;
 }

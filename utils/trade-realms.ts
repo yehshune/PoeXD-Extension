@@ -1,7 +1,8 @@
 /**
  * 官方市集網域（Trade Realm）註冊表：所有「是否為支援的官方市集網域」判斷的單一來源。
  *
- * - 國際服：`www.pathofexile.com` 與各語系子網域（`ru.`、`br.`、`th.`、`de.`、`fr.`、`es.`、`jp.`、`kr.` 等）
+ * - 國際服：`www.pathofexile.com` 與各語系子網域（`ru.`、`br.`、`th.`、`de.`、`fr.`、`es.`、`jp.`、`kr.` 等），
+ *   以及 PoE 2 專屬的 `pathofexile2.com`
  * - 台服：`pathofexile.tw`
  * - 騰訊服：`poe.game.qq.com`
  */
@@ -38,7 +39,7 @@ export const TRADE_REALMS: readonly TradeRealm[] = [
     priceConversion: true,
     economyProvider: 'poe-ninja',
     hosts: [],
-    wildcardDomains: ['pathofexile.com'],
+    wildcardDomains: ['pathofexile.com', 'pathofexile2.com'],
     defaultOrigin: 'https://www.pathofexile.com',
   },
   {
@@ -68,9 +69,47 @@ export const DEFAULT_TRADE_ORIGIN = 'https://www.pathofexile.com';
  */
 export const TRADE_PAGE_MATCH_PATTERNS: readonly string[] = [
   '*://*.pathofexile.com/trade*',
+  '*://*.pathofexile2.com/trade*',
   '*://*.pathofexile.tw/trade*',
   '*://poe.game.qq.com/trade*',
 ];
+
+/**
+ * 只有 PoE 2 的官方網域：市集頁是 `/trade/search/poe2/...`、API 是 `/api/trade/...`，
+ * 不像 `pathofexile.com` 用 `/trade2` 區分兩代。
+ */
+const POE2_ONLY_DOMAINS: readonly string[] = ['pathofexile2.com'];
+
+function matchesDomain(host: string, domain: string): boolean {
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
+export function isPoe2OnlyTradeHost(hostname: string | undefined): boolean {
+  const host = hostname?.trim().toLowerCase();
+  return !!host && POE2_ONLY_DOMAINS.some((domain) => matchesDomain(host, domain));
+}
+
+/** 該網域上指定遊戲版本的市集路徑根：`trade` 或 `trade2`（PoE 2 專屬網域一律是 `trade`） */
+export function getTradeRouteRoot(
+  version: PoeVersion,
+  hostname: string | undefined,
+): 'trade' | 'trade2' {
+  return version === 'poe2' && !isPoe2OnlyTradeHost(hostname) ? 'trade2' : 'trade';
+}
+
+/** 依市集 origin（例如 `https://pathofexile2.com`）取得路徑根；origin 無法解析時視為一般網域 */
+export function getTradeRouteRootForOrigin(
+  version: PoeVersion,
+  origin: string,
+): 'trade' | 'trade2' {
+  let hostname: string | undefined;
+  try {
+    hostname = new URL(origin).hostname;
+  } catch {
+    hostname = undefined;
+  }
+  return getTradeRouteRoot(version, hostname);
+}
 
 export function findTradeRealm(hostname: string): TradeRealm | undefined {
   const host = hostname.trim().toLowerCase();
@@ -78,7 +117,7 @@ export function findTradeRealm(hostname: string): TradeRealm | undefined {
   return TRADE_REALMS.find(
     (realm) =>
       realm.hosts.includes(host) ||
-      realm.wildcardDomains.some((domain) => host === domain || host.endsWith(`.${domain}`)),
+      realm.wildcardDomains.some((domain) => matchesDomain(host, domain)),
   );
 }
 
@@ -180,9 +219,7 @@ export function formatTradeHostLabel(origin: string): string {
 }
 
 export function buildTradeRootUrl(origin: string, version: PoeVersion): string {
-  // 直接對應 /trade 與 /trade2，避免與 trade-context 形成執行期循環相依
-  const routeRoot = version === 'poe2' ? 'trade2' : 'trade';
-  return `${origin}/${routeRoot}`;
+  return `${origin}/${getTradeRouteRootForOrigin(version, origin)}`;
 }
 
 function createQuickTradeRealmEntry(

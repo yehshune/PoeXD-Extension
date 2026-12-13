@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { readTradeUrlLeague, resolveBookmarkUrl } from '@/utils/bookmark-target';
+import { resolveBookmarkUrl } from '@/utils/bookmark-target';
+import { readTradeUrlLeague } from '@/utils/trade-context';
 import {
   TRADE_PAGE_MATCH_PATTERNS,
   findTradeRealm,

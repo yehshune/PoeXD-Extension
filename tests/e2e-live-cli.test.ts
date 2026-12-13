@@ -35,6 +35,19 @@ describe('parseTradeUrl', () => {
     });
   });
 
+  it('解析 PoE 2 專屬網域 pathofexile2.com 的 /trade 搜尋頁，組回時沿用 /trade', () => {
+    const url = 'https://pathofexile2.com/trade/search/poe2/Conquerors%20of%20Wraeclast/abc123';
+    const parsed = parseTradeUrl(url);
+    expect(parsed).toMatchObject({
+      origin: 'https://pathofexile2.com',
+      game: 'poe2',
+      league: 'Conquerors of Wraeclast',
+      searchId: 'abc123',
+      live: false,
+    });
+    expect(buildSearchUrl({ ...parsed!, league: parsed!.league! })).toBe(url);
+  });
+
   it('非搜尋頁或無效網址回傳 null', () => {
     expect(parseTradeUrl('chrome://history/')).toBeNull();
     expect(parseTradeUrl('https://www.pathofexile.com/forum')).toBeNull();

@@ -14,10 +14,12 @@ import type { MarketTradeDictionary } from './market-translation-data';
 
 export const MARKET_MESSAGE_SOURCE = 'poexd-market-translation';
 
-/** 兩支市集漢化 content script 的比對範圍：只有國際服英文市集（`*.pathofexile.com` 的在地化子網域不含在內） */
+/** 兩支市集漢化 content script 的比對範圍：只有國際服英文市集（在地化子網域不含在內） */
 export const MARKET_TRANSLATION_MATCH_PATTERNS = [
   '*://www.pathofexile.com/trade*',
   '*://pathofexile.com/trade*',
+  '*://www.pathofexile2.com/trade*',
+  '*://pathofexile2.com/trade*',
 ];
 
 /** data API 最多等待 isolated world 回覆的時間（毫秒）；逾時就放行英文 */

@@ -10,7 +10,12 @@ import {
   type ParsedTradeSearchIdentity,
 } from '@/utils/trade-search-identity';
 import type { LiveSearchSubscriptionStatus } from '@/utils/live-search-contract';
-import { DEFAULT_TRADE_ORIGIN, getSupportedTradeOrigin } from '@/utils/trade-realms';
+import {
+  buildTradeRootUrl,
+  DEFAULT_TRADE_ORIGIN,
+  getSupportedTradeOrigin,
+  isPoe2OnlyTradeHost,
+} from '@/utils/trade-realms';
 import {
   PREVIOUS_SOURCE_ID_PREFIX,
   SESSION_SOURCE_ID_PREFIX,
@@ -49,9 +54,13 @@ export function buildCanonicalTradeSearchUrl(
   const cleanLeague = encodeURIComponent(league.trim());
   const cleanSearchId = encodeURIComponent(searchId.trim());
   if (gameVersion === 'poe2') {
-    return `${currentOrigin}/trade2/search/poe2/${cleanLeague}/${cleanSearchId}`;
+    return `${buildTradeRootUrl(currentOrigin, gameVersion)}/search/poe2/${cleanLeague}/${cleanSearchId}`;
   }
-  return `${currentOrigin}/trade/search/${cleanLeague}/${cleanSearchId}`;
+  // PoE 2 專屬網域沒有 PoE 1 市集
+  const poe1Origin = isPoe2OnlyTradeHost(new URL(currentOrigin).hostname)
+    ? DEFAULT_TRADE_ORIGIN
+    : currentOrigin;
+  return `${poe1Origin}/trade/search/${cleanLeague}/${cleanSearchId}`;
 }
 
 /**

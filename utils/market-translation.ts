@@ -24,7 +24,12 @@ export const MARKET_TRANSLATION_STORAGE_KEYS = [
 ] as const;
 
 /** 國際服英文市集的主機；在地化子網域（jp.、ru.…）頁面本身已是當地語言，不處理 */
-const MARKET_TRANSLATION_HOSTS = new Set(['www.pathofexile.com', 'pathofexile.com']);
+const MARKET_TRANSLATION_HOSTS = new Set([
+  'www.pathofexile.com',
+  'pathofexile.com',
+  'www.pathofexile2.com',
+  'pathofexile2.com',
+]);
 
 export function isMarketTranslationHost(hostname: string): boolean {
   return MARKET_TRANSLATION_HOSTS.has(hostname.trim().toLowerCase());

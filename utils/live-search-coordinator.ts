@@ -19,8 +19,10 @@ import { getPoeVersion, type PoeVersion } from './trade-context';
 import { withTimeout } from './promise-timeout';
 import { localized } from './localized-message';
 import {
+  buildTradeRootUrl,
   DEFAULT_TRADE_ORIGIN,
   getSupportedTradeOrigin,
+  isPoe2OnlyTradeHost,
   isSupportedTradeHost,
 } from './trade-realms';
 
@@ -90,7 +92,7 @@ export function isEligibleTradeUrl(url?: string, expectedVersion?: PoeVersion): 
       pathname.startsWith('/trade2/');
     if (!isTradePath) return false;
     if (expectedVersion) {
-      return getPoeVersion(parsed.pathname) === expectedVersion;
+      return getPoeVersion(parsed.pathname, parsed.hostname) === expectedVersion;
     }
     return true;
   } catch {
@@ -101,7 +103,8 @@ export function isEligibleTradeUrl(url?: string, expectedVersion?: PoeVersion): 
 export function inferTradeUrlVersion(url?: string): PoeVersion | undefined {
   if (!url || !isEligibleTradeUrl(url)) return undefined;
   try {
-    return getPoeVersion(new URL(url).pathname);
+    const parsed = new URL(url);
+    return getPoeVersion(parsed.pathname, parsed.hostname);
   } catch {
     return undefined;
   }
@@ -124,9 +127,13 @@ export function isTabEligibleAsPrimary(tab?: LiveSearchTab, expectedVersion?: Po
 }
 
 export function buildDefaultTradeUrl(version: PoeVersion = 'poe2', origin?: string): string {
-  const base = getSupportedTradeOrigin(origin) ?? DEFAULT_TRADE_ORIGIN;
-  const root = version === 'poe2' ? 'trade2' : 'trade';
-  return `${base}/${root}`;
+  const supported = getSupportedTradeOrigin(origin);
+  // PoE 2 專屬網域沒有 PoE 1 市集，PoE 1 改開預設網域
+  const usable =
+    supported && !(version === 'poe1' && isPoe2OnlyTradeHost(new URL(supported).hostname))
+      ? supported
+      : undefined;
+  return buildTradeRootUrl(usable ?? DEFAULT_TRADE_ORIGIN, version);
 }
 
 export function createInMemoryLiveSearchStorage(): LiveSearchSessionStorage {

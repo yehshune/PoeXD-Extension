@@ -78,7 +78,7 @@ export function withTradeSearchId(urlValue: string, searchId: string): string | 
 }
 
 function getSearchPath(url: URL) {
-  const path = parseTradePath(url.pathname);
+  const path = parseTradePath(url.pathname, url.hostname);
   if (!path || path.leagueIndex === undefined) return undefined;
   return {
     parts: path.parts,
@@ -148,8 +148,8 @@ export function isSameTradeSearchIdentity(
 
 function getTradeRouteKind(urlValue: string): 'search' | 'exchange' | undefined {
   try {
-    const path = parseTradePath(new URL(urlValue).pathname);
-    const kind = path?.parts[1];
+    const url = new URL(urlValue);
+    const kind = parseTradePath(url.pathname, url.hostname)?.parts[1];
     return kind === 'search' || kind === 'exchange' ? kind : undefined;
   } catch {
     return undefined;
@@ -196,8 +196,8 @@ export function isLegacyTradeSearchUrl(urlValue: string): boolean {
   const identity = parseTradeSearchUrl(urlValue);
   if (!identity) return false;
   try {
-    const path = parseTradePath(new URL(urlValue).pathname);
-    if (path?.parts[1] !== 'search') return false;
+    const url = new URL(urlValue);
+    if (parseTradePath(url.pathname, url.hostname)?.parts[1] !== 'search') return false;
   } catch {
     return false;
   }

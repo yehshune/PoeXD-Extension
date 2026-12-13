@@ -32,7 +32,9 @@ export function focusFromTradeUrl(rawUrl: string | undefined): MarketAnalyticsFo
   const url = new URL(rawUrl);
   const realm = resolveTradeRealmId(url.hostname);
   if (!realm) return undefined;
-  const league = normalizeLeague(getTradeLeague(url.pathname) ?? historyPageLeague(url.pathname));
+  const league = normalizeLeague(
+    getTradeLeague(url.pathname, url.hostname) ?? historyPageLeague(url.pathname),
+  );
   return league
     ? { gameVersion: context.version, realm, league }
     : { gameVersion: context.version, realm };

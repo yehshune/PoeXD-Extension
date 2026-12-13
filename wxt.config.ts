@@ -42,6 +42,7 @@ async function clearCachedServiceWorkers(profileDir: string): Promise<void> {
 
 const TRADE_SITE_MATCHES = [
   '*://*.pathofexile.com/*',
+  '*://*.pathofexile2.com/*',
   '*://*.pathofexile.tw/*',
   '*://poe.game.qq.com/*',
 ];
@@ -106,6 +107,7 @@ export default defineConfig({
       permissions: ['storage', 'unlimitedStorage', 'scripting', 'alarms'],
       host_permissions: [
         'https://*.pathofexile.com/*',
+        'https://*.pathofexile2.com/*',
         'https://*.pathofexile.tw/*',
         'https://poe.game.qq.com/*',
         'https://webtw.poecdn.com/*',

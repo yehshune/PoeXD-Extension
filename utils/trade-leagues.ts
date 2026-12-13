@@ -1,4 +1,5 @@
-import { getTradeVersionProfile, type PoeVersion } from './trade-context';
+import type { PoeVersion } from './trade-context';
+import { getTradeRouteRoot } from './trade-realms';
 import { withTimeout } from './promise-timeout';
 import { t } from './i18n';
 
@@ -19,7 +20,8 @@ export async function fetchTradeLeagues(
   http: TradeLeagueHttpClient = fetch,
   timeoutMs: number = DEFAULT_TRADE_LEAGUES_TIMEOUT_MS,
 ): Promise<TradeLeague[]> {
-  const routeRoot = getTradeVersionProfile(version).routeRoot;
+  // 以相對路徑向目前市集頁同源請求，路徑根依目前網域決定
+  const routeRoot = getTradeRouteRoot(version, globalThis.location?.hostname);
   const controller =
     http === fetch && typeof AbortController !== 'undefined' ? new AbortController() : undefined;
   const init: RequestInit = controller

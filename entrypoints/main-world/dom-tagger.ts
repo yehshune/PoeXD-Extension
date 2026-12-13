@@ -18,7 +18,7 @@ import {
   resolveOfficialTierCategory,
   type OfficialTierCategoryResolution,
 } from '@/utils/official-category-resolver';
-import type { PoeVersion } from '@/utils/trade-context';
+import { getPoeVersion, type PoeVersion } from '@/utils/trade-context';
 
 let activeBridge: MainWorldBridge | null = null;
 let unlistenCategoryRequest: (() => void) | null = null;
@@ -115,10 +115,7 @@ function syncOfficialCategoryWithStatus(queryOverride?: unknown): {
     return { resolution: currentOfficialResolution, dispatched };
   }
 
-  const version: PoeVersion =
-    typeof window !== 'undefined' && window.location.pathname.startsWith('/trade2')
-      ? 'poe2'
-      : 'poe1';
+  const version: PoeVersion = typeof window !== 'undefined' ? getPoeVersion() : 'poe1';
 
   const resolution = resolveOfficialTierCategory(version, query);
   currentOfficialResolution = resolution;

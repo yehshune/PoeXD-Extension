@@ -145,7 +145,8 @@ export function installSaleHistoryCapture(
   });
 
   const stopDescribe = deps.onDescribe(() => {
-    const league = getTradeLeague(deps.location.pathname) ?? lastHistoryLeague;
+    const league =
+      getTradeLeague(deps.location.pathname, deps.location.hostname) ?? lastHistoryLeague;
     return {
       gameVersion: deps.version,
       ...(league ? { league } : {}),

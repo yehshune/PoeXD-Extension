@@ -48,6 +48,7 @@ import {
   type StatMatcher,
 } from './pob-stat-matcher';
 import { getLocaleItemsAssetPath, tradeVersionProfiles, type PoeVersion } from './trade-context';
+import { getTradeRouteRootForOrigin } from './trade-realms';
 
 export type {
   GemQualitySection,
@@ -764,9 +765,10 @@ export function buildShoppingList(
   return [...equipment, ...sortedGems];
 }
 
-const searchPath = (version: PoeVersion, league: string): string => {
+const searchPath = (origin: string, version: PoeVersion, league: string): string => {
   const profile = tradeVersionProfiles[version];
-  return [profile.routeRoot, 'search', profile.searchVersionSegment, league]
+  const routeRoot = getTradeRouteRootForOrigin(version, origin);
+  return [routeRoot, 'search', profile.searchVersionSegment, league]
     .filter((segment): segment is string => Boolean(segment))
     .map(encodeURIComponent)
     .join('/');
@@ -780,7 +782,7 @@ export function buildTradeSearchUrl(options: {
   query: Record<string, unknown>;
 }): string {
   const payload = JSON.stringify({ query: options.query, sort: { price: 'asc' } });
-  return `${options.origin}/${searchPath(options.version, options.league)}?q=${encodeURIComponent(payload)}`;
+  return `${options.origin}/${searchPath(options.origin, options.version, options.league)}?q=${encodeURIComponent(payload)}`;
 }
 
 /**
@@ -793,5 +795,5 @@ export function buildTradeCodeUrl(options: {
   league: string;
   code: string;
 }): string {
-  return `${options.origin}/${searchPath(options.version, options.league)}/${encodeURIComponent(options.code)}`;
+  return `${options.origin}/${searchPath(options.origin, options.version, options.league)}/${encodeURIComponent(options.code)}`;
 }

@@ -104,7 +104,7 @@ async function buildStartupMessage(
   });
   if (!locale) return { message: createDisabledMessage() };
 
-  const version = getPoeVersion(deps.pathname);
+  const version = getPoeVersion(deps.pathname, deps.hostname);
 
   // 介面字典（~56 KB）與大型 data 分片／快取並行載入，前者備妥就立刻送給 MAIN world 寫入 window.__，
   // 避免官網已快取的 JS 模組在 data 載完前就先求值模組頂層的 translate() 而鎖死英文

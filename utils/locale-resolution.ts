@@ -132,6 +132,13 @@ export function resolvePreferredChineseLocale(
   return resolveBrowserLocaleTag(input) === 'zh-CN' ? 'zh-CN' : 'zh-TW';
 }
 
+/** 國際服網域（`pathofexile.com` 與 PoE 2 專屬的 `pathofexile2.com`），語系由子網域決定 */
+function isInternationalHost(host: string): boolean {
+  return ['pathofexile.com', 'pathofexile2.com'].some(
+    (domain) => host === domain || host.endsWith(`.${domain}`),
+  );
+}
+
 export function resolvePageLocale(input: LocaleResolutionInput = {}): SupportedLocale {
   const rawHost =
     input.hostname ??
@@ -145,7 +152,7 @@ export function resolvePageLocale(input: LocaleResolutionInput = {}): SupportedL
     if (host === TENCENT_TRADE_HOST) {
       return 'zh-CN';
     }
-    if (host === 'pathofexile.com' || host.endsWith('.pathofexile.com')) {
+    if (isInternationalHost(host)) {
       const parts = host.split('.');
       const sub = parts.length > 2 ? parts[0] : 'www';
       if (sub in SUBDOMAIN_TO_LOCALE && sub !== 'www') {
@@ -176,8 +183,7 @@ function isOfficialTradeHost(rawHost: string): boolean {
     host === 'pathofexile.tw' ||
     host.endsWith('.pathofexile.tw') ||
     host === TENCENT_TRADE_HOST ||
-    host === 'pathofexile.com' ||
-    host.endsWith('.pathofexile.com')
+    isInternationalHost(host)
   );
 }
 

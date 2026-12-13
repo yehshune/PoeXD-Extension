@@ -183,13 +183,13 @@ export function extractLeagueAndModeFromUrl(url: string = window.location.href):
   try {
     const urlObj = new URL(url);
     const parts = urlObj.pathname.split('/').filter(Boolean);
-    const isPoe2 = parts[0] === 'trade2';
     const modeIdx = parts.findIndex((p) => p === 'search' || p === 'exchange');
     if (modeIdx === -1) {
       return { league: null, mode: 'other', searchSlug: null };
     }
     const mode = parts[modeIdx] as 'search' | 'exchange';
-    const leagueIdx = modeIdx + (isPoe2 && parts[modeIdx + 1] === 'poe2' ? 2 : 1);
+    // PoE 2 在 search／exchange 之後多一段 realm `poe2`（`/trade2/...` 與 pathofexile2.com 的 `/trade/...` 都是）
+    const leagueIdx = modeIdx + (parts[modeIdx + 1] === 'poe2' ? 2 : 1);
     const league = parts[leagueIdx] ? decodeURIComponent(parts[leagueIdx]) : null;
     const searchSlugPart = parts[leagueIdx + 1];
     const searchSlug =
