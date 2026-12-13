@@ -102,6 +102,7 @@ export const typeMapPoe2: Record<string, TypeInfo> = {
   quarterstaff: { cat: ['細杖', '节杖', 'Quarterstaff'] },
   crossbow: { cat: ['十字弓', '弩', 'Crossbow'] },
   talisman: { cat: ['魔符', '护符武器', 'Talisman'] },
+  trap: { cat: ['陷阱', 'Trap'] },
   'fishing-rod': { cat: ['魚竿', '鱼竿', 'Fishing Rod'] },
 
   // === 飾品與副手 (Accessories) ===
@@ -177,7 +178,7 @@ export const typeMapPoe2: Record<string, TypeInfo> = {
   'abyss-tablet': { cat: POE2_TABLET_CAT, sub: ['深淵', '深渊', 'Abyss', 'Abyss Tablet'] },
   'temple-tablet': {
     cat: POE2_TABLET_CAT,
-    sub: ['神廟', '神庙', 'Temple', 'Temple Tablet', 'Incursion Tablet'],
+    sub: ['神廟', '神庙', 'Temple', 'Temple Tablet', 'Incursion'],
   },
 
   // === 換界石 (Waystones) ===
@@ -242,6 +243,7 @@ const TYPE_NAMES_POE2_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<strin
     quarterstaff: '細杖',
     crossbow: '十字弓',
     talisman: '魔符',
+    trap: '陷阱',
     'fishing-rod': '魚竿',
     amulet: '項鍊',
     ring: '戒指',
@@ -338,6 +340,7 @@ const TYPE_NAMES_POE2_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<strin
     quarterstaff: '节杖',
     crossbow: '十字弓',
     talisman: '魔符',
+    trap: '陷阱',
     'fishing-rod': '鱼竿',
     amulet: '项链',
     ring: '戒指',
@@ -434,6 +437,7 @@ const TYPE_NAMES_POE2_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<strin
     quarterstaff: 'Quarterstaff',
     crossbow: 'Crossbow',
     talisman: 'Talisman',
+    trap: 'Trap',
     'fishing-rod': 'Fishing Rod',
     amulet: 'Amulet',
     ring: 'Ring',
@@ -502,6 +506,7 @@ const POE2_TWO_HAND_WEAPON_KEYS = [
   'staff',
   'quarterstaff',
   'talisman',
+  'trap',
   'fishing-rod',
 ];
 
@@ -854,6 +859,7 @@ export const officialCategoryMapPoe2: Record<string, string> = {
   'weapon.twomace': 'two-hand-mace',
   'weapon.crossbow': 'crossbow',
   'weapon.talisman': 'talisman',
+  'weapon.trap': 'trap',
   'weapon.rod': 'fishing-rod',
 
   // === 護甲 ===
@@ -889,16 +895,10 @@ export const officialCategoryMapPoe2: Record<string, string> = {
   sanctum: 'relic',
 };
 
-const POE2_TABLET_SUBCATEGORIES: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ['breach-tablet', ['裂痕', '裂隙', 'breach']],
-  ['expedition-tablet', ['探險', '探险', '先祖秘藏', 'expedition']],
-  ['delirium-tablet', ['譫妄', '谵妄', 'delirium']],
-  ['ritual-tablet', ['祭祀', '仪式', 'ritual']],
-  ['irradiated-tablet', ['輻照', '辐照', '辐射', 'irradiated']],
-  ['overseer-tablet', ['總督', '总督', 'overseer']],
-  ['abyss-tablet', ['深淵', '深渊', 'abyss']],
-  ['temple-tablet', ['神廟', '神庙', 'temple', 'incursion']],
-];
+// 碑牌子類的關鍵字就是 typeMapPoe2 的 sub 標籤（比對時不分大小寫）
+const POE2_TABLET_SUBCATEGORIES = Object.entries(typeMapPoe2).flatMap(([key, info]) =>
+  info.cat === POE2_TABLET_CAT && info.sub ? [[key, info.sub] as const] : [],
+);
 
 export function resolveTabletSubcategoryPoe2(rawText: string): string | null {
   return matchKeywordSubcategory(rawText, POE2_TABLET_SUBCATEGORIES);

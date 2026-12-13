@@ -7,6 +7,7 @@ import {
   typeNamesPoe2,
   officialCategoryMapPoe1,
   officialCategoryMapPoe2,
+  resolveTabletSubcategoryPoe2,
 } from '@/components/sidebar/typeMaps';
 import { tradeMappings, validateTradeMapping } from '@/components/sidebar/mapping-registry';
 import { resetI18nStateForTests, setActiveDisplayLocale } from '@/utils/i18n';
@@ -206,6 +207,10 @@ describe('trade mapping registry', () => {
     expect(groupOf('bow')).toBe('雙手武器');
     expect(groupOf('quarterstaff')).toBe('雙手武器');
     expect(groupOf('talisman')).toBe('雙手武器');
+    // PoE 2 1.0 新增的雙手遠程武器陷阱（ItemClass TrapTool），市集類別 weapon.trap
+    expect(groupOf('trap')).toBe('雙手武器');
+    expect(poe2.typeNames.trap).toBe('陷阱');
+    expect(poe2.machineOptionLookup['weapon.trap']).toBe('trap');
     expect(groupOf('body-armour')).toBe('防具');
     expect(groupOf('shield')).toBe('副手');
     expect(groupOf('shields_str')).toBe('副手');
@@ -246,6 +251,27 @@ describe('trade mapping registry', () => {
       'coffer-relic',
       'incense-relic',
     ]);
+  });
+});
+
+describe('resolveTabletSubcategoryPoe2', () => {
+  it.each([
+    ['Breach Precursor Tablet', 'breach-tablet'],
+    ['探險先驅碑牌', 'expedition-tablet'],
+    ['譫妄先驅碑牌', 'delirium-tablet'],
+    ['Ritual Precursor Tablet', 'ritual-tablet'],
+    ['辐射先驱石板', 'irradiated-tablet'],
+    ['總督先驅碑牌', 'overseer-tablet'],
+    ['Abyss Precursor Tablet', 'abyss-tablet'],
+    ['Temple Precursor Tablet', 'temple-tablet'],
+    ['Incursion Precursor Tablet', 'temple-tablet'],
+  ])('maps %s to %s', (text, expected) => {
+    expect(resolveTabletSubcategoryPoe2(text)).toBe(expected);
+  });
+
+  it('returns null for an unknown or generic tablet', () => {
+    expect(resolveTabletSubcategoryPoe2('Precursor Tablet')).toBeNull();
+    expect(resolveTabletSubcategoryPoe2('')).toBeNull();
   });
 });
 
