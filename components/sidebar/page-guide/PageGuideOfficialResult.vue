@@ -30,7 +30,7 @@ import { RESULT_FEATURE_KEYS, type ResultFeatureFlags } from './page-guide-setup
 import { queryTradeRoot } from '@/utils/trade-page-dom';
 
 /**
- * 導覽用的示意結果列：沿用官方結果列的 DOM 結構與 class，放進官方 `#trade` 底下讓官方樣式直接套用，
+ * 導覽用的示意結果列：沿用官方結果列的 DOM 結構與 class，放進官方市集根元素（`#trade` 或 `main.trade__main`）底下讓官方樣式直接套用，
  * 外觀與真的結果一致。標上 `data-poexd-guide-mock`，結果強化功能與官方搜尋都不會處理它；
  * 按鈕都不能點。哪些按鈕出現跟著目前的功能開關走。
  */

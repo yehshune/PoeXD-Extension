@@ -1,5 +1,5 @@
 import { getTradeLeague, parseTradePath } from './trade-context';
-import { getSupportedTradeOrigin, getTradeRouteRoot, isPoe2OnlyTradeHost } from './trade-realms';
+import { getSupportedTradeOrigin, getTradeRouteRoot, resolveTradeOrigin } from './trade-realms';
 import { withTradeLeague } from './trade-search-identity';
 
 /**
@@ -47,16 +47,13 @@ export function resolveBookmarkUrl(
 /**
  * 把市集網址搬到另一個 origin。`pathofexile.com` 的 PoE 2 路徑根是 `trade2`，
  * PoE 2 專屬網域（`pathofexile2.com`）是 `trade`，所以路徑根要依目標網域重算。
- * PoE 1 網址無法搬到 PoE 2 專屬網域，回傳 undefined 保留原網址。
+ * PoE 1 網址無法搬到 PoE 2 專屬網域、或認不出版本時，回傳 undefined 保留原網址。
  */
 function rebaseTradeUrl(url: URL, target: URL): string | undefined {
   const path = parseTradePath(url.pathname, url.hostname);
-  let pathname = url.pathname;
-  if (path) {
-    if (path.version === 'poe1' && isPoe2OnlyTradeHost(target.hostname)) return undefined;
-    const root = getTradeRouteRoot(path.version, target.hostname);
-    pathname = `/${[root, ...path.parts.slice(1)].join('/')}`;
-  }
+  // 認不出版本就無法重算路徑根，硬搬可能變成目標網域上不存在的路由
+  if (!path || resolveTradeOrigin(target.origin, path.version) !== target.origin) return undefined;
+  const pathname = `/${[getTradeRouteRoot(path.version, target.hostname), ...path.parts.slice(1)].join('/')}`;
   return `${target.origin}${pathname}${url.search}${url.hash}`;
 }
 

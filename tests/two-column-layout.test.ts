@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
+import { TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 import {
   TWO_COLUMN_ATTR,
   TWO_COLUMN_NARROW_ATTR,
@@ -231,14 +232,16 @@ describe('createTwoColumnLayoutController', () => {
     expect(css).toContain('contain: paint !important;');
     expect(css).toContain('contain: strict !important;');
     // 雙欄 .results 容器與離屏虛擬化必須排除導覽示意卡，避免 contain: strict 讓示意卡塌陷成 0px
-    expect(css).toContain('#trade .results:not([data-poexd-guide-mock]) {');
+    expect(css).toContain(`${TRADE_ROOT_SELECTOR} .results:not([data-poexd-guide-mock]) {`);
     expect(css).toContain('background: transparent !important;');
     expect(css).toContain('padding-right: 0 !important;');
     expect(css).toContain('scrollbar-gutter: stable !important;');
     expect(css).toContain('::-webkit-scrollbar {\n      width: 6px !important;');
     // #trade > .navigation 右內距改由控制器依實際捲軸寬度動態同步，不在 CSS 寫死 6px
     expect(css).not.toContain('padding-right: 6px !important;');
-    expect(css).toContain('#trade .results:not([data-poexd-guide-mock]) .resultset > .row');
+    expect(css).toContain(
+      `${TRADE_ROOT_SELECTOR} .results:not([data-poexd-guide-mock]) .resultset > .row`,
+    );
     expect(css).toContain('display: flow-root !important;');
     expect(css).toContain('height: 100vh !important;');
     expect(css).toContain('overflow-y: auto !important;');
@@ -255,7 +258,7 @@ describe('createTwoColumnLayoutController', () => {
     expect(css).toContain('.results.two .resultset > .row.controls');
     // compact-two 不因右欄較窄而擅自切回單欄，全程尊重官方 2 欄版面
     expect(css).toContain(
-      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade .results.two .resultset {`,
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) ${TRADE_ROOT_SELECTOR} .results.two .resultset {`,
     );
     expect(css).not.toContain('data-poexd-two-col-results');
     expect(css).toContain('max-width: 760px !important;');
@@ -263,16 +266,16 @@ describe('createTwoColumnLayoutController', () => {
     expect(css).toContain('text-overflow: ellipsis !important;');
     // 頂部搜尋列停用 Bootstrap clearfix 偽元素、覆寫 .search-left 原生 display: table 並裁切兩側 .multiselect__single，避免長道具名將右側篩選選單擠過雙欄中線
     expect(css).toContain(
-      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .top .search-panel > .search-bar:not(.search-advanced)::before,`,
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) ${TRADE_ROOT_SELECTOR} > .top .search-panel > .search-bar:not(.search-advanced)::before,`,
     );
     expect(css).toContain(
-      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-left,\n    html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-right {\n      display: block !important;`,
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) ${TRADE_ROOT_SELECTOR} > .top .search-panel > .search-bar:not(.search-advanced) .search-left,\n    html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) ${TRADE_ROOT_SELECTOR} > .top .search-panel > .search-bar:not(.search-advanced) .search-right {\n      display: block !important;`,
     );
     expect(css).toContain(
-      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .top .search-panel > .search-bar:not(.search-advanced) .multiselect__single {`,
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) ${TRADE_ROOT_SELECTOR} > .top .search-panel > .search-bar:not(.search-advanced) .multiselect__single {`,
     );
     expect(css).toContain(
-      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"])[${TWO_COLUMN_SEARCH_BAR_ATTR}="single"] #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-left .multiselect__content-wrapper {\n      min-width: 544px !important;`,
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"])[${TWO_COLUMN_SEARCH_BAR_ATTR}="single"] ${TRADE_ROOT_SELECTOR} > .top .search-panel > .search-bar:not(.search-advanced) .search-left .multiselect__content-wrapper {\n      min-width: 544px !important;`,
     );
     expect(css).toContain('.wrapper > .logo');
     // 雙欄未啟用收合頂部時保留原生 .logo 高度（不可縮成 54px），避免 #trade > .navigation 與左上角 .linkBack 重疊
@@ -298,7 +301,7 @@ describe('createTwoColumnLayoutController', () => {
       `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .navigation,\n    html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .trade__navigation {\n      grid-column: 1 / -1 !important;\n      grid-row: 1 !important;`,
     );
     expect(css).toContain(
-      '#trade > :not(.navigation):not(.trade__navigation):not(.top):not(.results)',
+      `${TRADE_ROOT_SELECTOR} > :not(.navigation):not(.trade__navigation):not(.top):not(.results)`,
     );
     expect(css).not.toContain(
       `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([data-poexd-console-result-only="true"]) #trade > .navigation > .nav-tabs`,

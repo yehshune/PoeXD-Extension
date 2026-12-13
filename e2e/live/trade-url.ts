@@ -7,6 +7,11 @@
  * - PoE 2 專屬網域（pathofexile2.com）：`/trade/search/poe2/{league}/{searchId}[/live]`
  */
 
+/** 與 `utils/trade-realms.ts` 的 `isPoe2OnlyTradeHost` 相同：根網域本身或其子網域 */
+function isPoe2OnlyHost(hostname: string): boolean {
+  return hostname === 'pathofexile2.com' || hostname.endsWith('.pathofexile2.com');
+}
+
 export const TRADE_SEARCH_URL = /pathofexile2?\.(com|tw)\/trade2?\/search\//;
 
 export type TradeGame = 'poe1' | 'poe2';
@@ -38,9 +43,7 @@ export function parseTradeUrl(url: string): TradeUrlInfo | null {
   if (!isTradeSearchUrl(parsed.href)) return null;
   const segments = parsed.pathname.split('/').filter(Boolean).map(decodeURIComponent);
   const game: TradeGame =
-    segments[0] === 'trade2' ||
-    segments[2] === 'poe2' ||
-    parsed.hostname.endsWith('pathofexile2.com')
+    segments[0] === 'trade2' || segments[2] === 'poe2' || isPoe2OnlyHost(parsed.hostname)
       ? 'poe2'
       : 'poe1';
   // PoE 2 多一段 realm（poe2）
@@ -60,7 +63,7 @@ export interface SearchUrlParts {
 
 export function buildSearchUrl(parts: SearchUrlParts): string {
   const origin = parts.origin ?? 'https://www.pathofexile.com';
-  const poe2Root = new URL(origin).hostname.endsWith('pathofexile2.com') ? 'trade' : 'trade2';
+  const poe2Root = isPoe2OnlyHost(new URL(origin).hostname) ? 'trade' : 'trade2';
   const base =
     parts.game === 'poe2' ? `${origin}/${poe2Root}/search/poe2` : `${origin}/trade/search`;
   const tail = [parts.league, parts.searchId, parts.live ? 'live' : null]

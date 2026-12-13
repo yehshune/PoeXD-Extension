@@ -513,6 +513,8 @@ describe('PinnedItemPane gold fee, price comparison toggle & mod range display',
           .includes(selector),
       );
 
+    // 新版頁框（pathofexile2.com）的官方樣式以 `.trade__main` 為範圍
+    expect(shadow.querySelector('#trade.trade__main > .results')).not.toBeNull();
     expect(findRule('#trade .results')?.style.fontSize).toBe('13.6px');
     expect(findRule('#trade .results')?.style.maxWidth).toBe('none');
     expect(findRule('#trade .results .resultset')?.style.margin).toBe('0px');

@@ -5,7 +5,7 @@
  * - 於 Shadow DOM 內建立獨立 `poexd-portal-root` 並交由 `FilterShortcutHostApp` 內的
  *   Reka `ConfigProvider` 傳送所有 Popover／Select，完整繼承 PoeXD Theme × Scale × Density。
  * - 僅於一般 Trade 搜尋頁（`isTradeSearchFormUrl`）、非 LiveSearch Primary Page、且
- *   `enableFilterShortcuts` 總開關開啟時顯示於 `#trade .search-panel > .controls` 正上方。
+ *   `enableFilterShortcuts` 總開關開啟時顯示於市集根元素 `.search-panel > .controls` 正上方。
  * - 單欄模式下官方「隱藏篩選」（`.search-advanced-hidden`）時一併隱藏。
  */
 import { createApp, defineComponent, h, shallowRef, type App, type VNode } from 'vue';
@@ -457,7 +457,7 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
     observer = new MutationObserver(() => sync());
     const root = queryTradeRoot(doc) ?? doc.body ?? doc.documentElement;
     if (root) observer.observe(root, { childList: true, subtree: true });
-    // 只針對 `.search-advanced` 本身監聽 class，避免 `#trade` 內搜尋結果列的 class 變動觸發回呼
+    // 只針對 `.search-advanced` 本身監聽 class，避免市集根元素內搜尋結果列的 class 變動觸發回呼
     advancedClassObserver = new MutationObserver(() => sync());
     observeAdvancedClass();
     if (!doc.documentElement) return;

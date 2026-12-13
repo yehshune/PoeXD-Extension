@@ -5,7 +5,7 @@
   "components/sidebar/typeMaps.ts": 905,
   "entrypoints/content/logic/live-search-primary-runtime.ts": 1316,
   "entrypoints/content/logic/live-search-sources/source-engine.ts": 1671,
-  "entrypoints/content/logic/two-column-layout.ts": 1150,
+  "entrypoints/content/logic/two-column-layout.ts": 1148,
   "lib/tokens/ui-contract.ts": 983,
   "tests/bookmark-coordinator.test.ts": 804,
   "tests/bookmark-drag-reconciliation.test.ts": 1074,

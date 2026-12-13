@@ -65,6 +65,33 @@ function mountPoeNextTrade(staticData: Record<string, unknown>) {
   return tradeEl;
 }
 
+/**
+ * 模擬新版頁框（pathofexile2.com）：Vue app 掛在 `body > #app`，app 層沒有 `static_`；
+ * Trade 主元件在 App > ErrorBoundary > RouterView > AppWrapper 底下約第 10 層 vnode，從 proxy 讀到 inject 的 `static_`。
+ */
+function mountNextFrameTrade(staticData: Record<string, unknown>) {
+  const tradeRoot = {
+    proxy: {
+      static_: staticData,
+      save: () => {},
+      updateUrl: () => {},
+      setPropertyFilterGroupDisabled: () => {},
+      loaded: true,
+    },
+  };
+  let node: Record<string, unknown> = { component: tradeRoot };
+  for (let depth = 0; depth < 8; depth++) node = { children: [node] };
+  const app = document.createElement('div');
+  app.id = 'app';
+  app.innerHTML = '<main class="trade__main"></main>';
+  (app as any).__vue_app__ = {
+    _context: { provides: {} },
+    _container: { _vnode: { component: { proxy: {}, subTree: node } } },
+  };
+  document.body.appendChild(app);
+  return tradeRoot.proxy;
+}
+
 const liveEvents = (events: DispatchedEvent[]) =>
   events.filter((event) => event.type === 'poexd-live-trade-data');
 
@@ -175,6 +202,16 @@ describe('sendLiveTradeData（MAIN world）', () => {
     expect(payload?.filters).not.toBeNull();
     // 攤平資料沒有群組標題與 pseudo 群組，不當作市集寫法來源
     expect(payload?.statLabels).toBeNull();
+  });
+
+  it('新版頁框：從深層 Trade 主元件找到 static_ 並送出', () => {
+    const proxy = mountNextFrameTrade({ propertyFilters: enFilters, knownStats: enStats });
+    const { bridge, events } = createBridge();
+
+    expect(getTradeRootComponent()).toBe(proxy);
+    sendLiveTradeData(bridge);
+    expect(liveEvents(events)).toHaveLength(1);
+    expect(parsePoeLiveTradeData(liveEvents(events)[0].payload)?.filters).not.toBeNull();
   });
 
   it('頁面資料尚未載入時不送', () => {

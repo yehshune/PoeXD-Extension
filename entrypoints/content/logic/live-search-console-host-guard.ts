@@ -4,7 +4,12 @@ import {
   OFFICIAL_TRADE_NAV_CHILD_SELECTORS,
   joinScopedSelectors,
 } from '@/utils/trade-navigation-selectors';
-import { TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
+import {
+  NEXT_FRAME_ACCOUNT_BAR_SELECTOR,
+  NEXT_FRAME_FOOTER_SELECTOR,
+  NEXT_FRAME_NAV_SELECTOR,
+  TRADE_ROOT_SELECTOR,
+} from '@/utils/trade-page-dom';
 
 export const OFFICIAL_SEARCH_CONTROL_SELECTORS = [
   '.search-panel .controls button.search-btn',
@@ -25,9 +30,9 @@ export const OFFICIAL_ENTER_SEARCH_INPUT_SELECTOR =
 
 /** 新版頁框（pathofexile2.com）在市集根元素之外的帳號列、導覽列（含市集分頁）與頁尾 */
 const NEXT_FRAME_CHROME_SELECTORS = [
-  '#app > .account-bar',
-  '#app > nav.poe2-nav',
-  '#app > footer.footer',
+  NEXT_FRAME_ACCOUNT_BAR_SELECTOR,
+  NEXT_FRAME_NAV_SELECTOR,
+  NEXT_FRAME_FOOTER_SELECTOR,
 ];
 
 export const OFFICIAL_NON_RESULT_CHROME_SELECTORS = [
@@ -69,7 +74,7 @@ export const REQUIRED_CONSOLE_ANCESTOR_SELECTORS = [
   '.content',
   '.wrapper',
   TRADE_ROOT_SELECTOR,
-  // TODO(poe-next-cleanup): 全服升上 poe-next 後可移除 `#app`（新版頁框 pathofexile2.com 仍需要）
+  // 新版頁框（pathofexile2.com）的整頁容器；舊版部分區域服的 `#app` 也要保留
   '#app',
 ].join(', ');
 

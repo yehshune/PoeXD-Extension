@@ -218,8 +218,23 @@ export function formatTradeHostLabel(origin: string): string {
   return new URL(origin).hostname.replace(/^www\./, '');
 }
 
+/**
+ * 能開指定遊戲版本市集的 origin。PoE 2 專屬網域（`pathofexile2.com`）沒有 PoE 1 市集，
+ * PoE 1 改用預設網域；其他情況原樣回傳。
+ */
+export function resolveTradeOrigin(origin: string, version: PoeVersion): string {
+  if (version !== 'poe1') return origin;
+  try {
+    return isPoe2OnlyTradeHost(new URL(origin).hostname) ? DEFAULT_TRADE_ORIGIN : origin;
+  } catch {
+    return origin;
+  }
+}
+
+/** 市集首頁網址（`<origin>/trade` 或 `<origin>/trade2`）；PoE 1 不會落在 PoE 2 專屬網域 */
 export function buildTradeRootUrl(origin: string, version: PoeVersion): string {
-  return `${origin}/${getTradeRouteRootForOrigin(version, origin)}`;
+  const resolved = resolveTradeOrigin(origin, version);
+  return `${resolved}/${getTradeRouteRootForOrigin(version, resolved)}`;
 }
 
 function createQuickTradeRealmEntry(

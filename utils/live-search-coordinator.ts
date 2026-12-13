@@ -22,7 +22,6 @@ import {
   buildTradeRootUrl,
   DEFAULT_TRADE_ORIGIN,
   getSupportedTradeOrigin,
-  isPoe2OnlyTradeHost,
   isSupportedTradeHost,
 } from './trade-realms';
 
@@ -127,13 +126,7 @@ export function isTabEligibleAsPrimary(tab?: LiveSearchTab, expectedVersion?: Po
 }
 
 export function buildDefaultTradeUrl(version: PoeVersion = 'poe2', origin?: string): string {
-  const supported = getSupportedTradeOrigin(origin);
-  // PoE 2 專屬網域沒有 PoE 1 市集，PoE 1 改開預設網域
-  const usable =
-    supported && !(version === 'poe1' && isPoe2OnlyTradeHost(new URL(supported).hostname))
-      ? supported
-      : undefined;
-  return buildTradeRootUrl(usable ?? DEFAULT_TRADE_ORIGIN, version);
+  return buildTradeRootUrl(getSupportedTradeOrigin(origin) ?? DEFAULT_TRADE_ORIGIN, version);
 }
 
 export function createInMemoryLiveSearchStorage(): LiveSearchSessionStorage {

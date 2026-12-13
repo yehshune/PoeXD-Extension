@@ -9,7 +9,7 @@ import { queryTradeAppElement } from '@/utils/trade-page-dom';
 
 export function getVueStore(): HostVuexStore | null {
   if (typeof document === 'undefined') return null;
-  // TODO(poe-next-cleanup): 全服升上 poe-next 後移除 `.layout` / `#app` / `body` / `.search-advanced-items` 與下方 Vue 2 `__vue__` 路徑
+  // TODO(poe-next-cleanup): 全服升上 poe-next 後移除 `.layout` / `body` / `.search-advanced-items` 與下方 Vue 2 `__vue__` 路徑（`#app` 是新版頁框的 Vue app，要保留）
   const elements = ['#trade', '.layout', '#app', 'body', '.search-advanced-items'];
   for (const sel of elements) {
     const el = document.querySelector(sel) as
@@ -45,7 +45,7 @@ export interface HostVueRouter {
   replace?: (...args: unknown[]) => unknown;
 }
 
-/** 取得 `poe-next` 掛在 `#trade.__vue_app__` 上的 Vue Router 4 實例；舊版無 router 時回傳 null。 */
+/** 取得 `poe-next` 掛在 Vue app 元素（舊版頁框 `#trade`、新版頁框 `#app`）`__vue_app__` 上的 Vue Router 4 實例；舊版無 router 時回傳 null。 */
 export function getVueRouter(): HostVueRouter | null {
   if (typeof document === 'undefined') return null;
   const el = queryTradeAppElement() as TradeHostElement | null;
@@ -209,7 +209,11 @@ interface Vue3ComponentLike {
   subTree?: unknown;
 }
 
-const TRADE_ROOT_SEARCH_MAX_DEPTH = 6;
+/**
+ * vnode 層數上限（每層 children／suspense 都算一層）。新版頁框（pathofexile2.com）的 Trade 主元件
+ * 在 App > ErrorBoundary > RouterView > AppWrapper 之下，約第 10 層；找到滿分元件就提早結束，舊版頁框不受影響。
+ */
+const TRADE_ROOT_SEARCH_MAX_DEPTH = 12;
 const FULL_TRADE_ROOT_SCORE = 4;
 
 /**
@@ -231,7 +235,7 @@ function scoreTradeRootProxy(candidate: unknown): number {
 /**
  * 在 Vue 3 元件子樹中廣度優先尋找最符合官方 Trade 主操作介面的元件 proxy：
  * - 舊版 Vue 3：第 0 層根元件本身即具備完整介面。
- * - 新版 `poe-next`：第 0 層為 `App` 外殼，實際 Trade 主元件位在子樹第 2 層。
+ * - 新版 `poe-next`：第 0 層為 `App` 外殼，實際 Trade 主元件位在子樹第 2 層（新版頁框約第 10 層）。
  */
 function findNestedTradeRootProxy(rootComponent: Vue3ComponentLike): HostTradeRoot | null {
   let bestProxy: HostTradeRoot | null = null;
@@ -300,7 +304,7 @@ export function getVue3RootComponent(el: TradeHostElement | null): Vue3Component
 
 /**
  * 取得官方 Trade 主元件 proxy：
- * - 優先在 `#trade` 的 Vue 3 元件樹尋找具備 `save`／`updateUrl`／`setPropertyFilterGroupDisabled` 的最佳匹配元件（相容 `poe-next` 外層 `App` 包裝）；
+ * - 優先在 Vue app 元素（`#trade` 或新版頁框的 `#app`）的 Vue 3 元件樹尋找具備 `save`／`updateUrl`／`setPropertyFilterGroupDisabled` 的最佳匹配元件（相容 `poe-next` 外層 `App` 包裝）；
  * - 若為 Vue 2 且 `#trade.__vue__` 具備 Trade 主方法則回傳之；否則回傳 null（避免外層 `App` 空殼誤報為已找到）。
  */
 export function getTradeRootComponent(): HostTradeRoot | null {
@@ -374,7 +378,8 @@ function findKnownStatsFlat() {
 
 /**
  * 官方 Trade 的靜態資料（`static_`）：
- * - 新版 `poe-next`（Vue 3）：掛在 `#trade.__vue_app__._context.provides.static_`（優先）。
+ * - 新版 `poe-next`（Vue 3）：掛在 Vue app 元素（`#trade`）的 `__vue_app__._context.provides.static_`（優先）。
+ * - 新版頁框（`#app`）：由巢狀元件 provide，從 Trade 主元件 proxy 讀取。
  * - 舊版 Vue 3 / Vue 2（尚未升版的區域服）：退回根元件 `proxy.static_` 與 `_data.static_` / `$children`。
  */
 function findTradeStaticData(): HostStaticData | undefined {
@@ -384,6 +389,9 @@ function findTradeStaticData(): HostStaticData | undefined {
     | null;
   const providedStatic = tradeEl?.__vue_app__?._context?.provides?.static_;
   if (providedStatic && typeof providedStatic === 'object') return providedStatic;
+  // 新版頁框（pathofexile2.com）：static_ 由巢狀的 AppWrapper 元件 provide，Trade 主元件 inject 後掛在 proxy 上
+  const rootStatic = (getTradeRootComponent() as HostVueInstance | null)?.static_;
+  if (rootStatic && typeof rootStatic === 'object') return rootStatic;
 
   // TODO(poe-next-cleanup): 全服升上 poe-next 後移除下方 Vue 2 (`_data.static_` / `$children`) 與舊版 Vue 3 (`proxy.static_`) fallback
   const app = tradeEl?.__vue__ || (tradeEl?.parentElement as any)?.__vue__ || tradeEl?.__vue_app__;

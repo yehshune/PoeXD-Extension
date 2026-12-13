@@ -16,8 +16,10 @@ import {
   getTradeRouteRoot,
   isPoe2OnlyTradeHost,
   isSupportedTradeHost,
+  resolveTradeOrigin,
   resolveTradeRealmId,
 } from '@/utils/trade-realms';
+import { buildTradeCodeUrl } from '@/utils/pob-shopping-list';
 import { resolveBookmarkUrl } from '@/utils/bookmark-target';
 import { buildDefaultTradeUrl, isEligibleTradeUrl } from '@/utils/live-search-coordinator';
 import { buildLiveSearchWebSocketUrl } from '@/entrypoints/content/logic/live-search-trade-endpoint';
@@ -129,6 +131,14 @@ describe('building pathofexile2.com trade URLs', () => {
     expect(buildCanonicalTradeSearchUrl('poe1', 'Standard', 'abc', POE2_ORIGIN)).toBe(
       'https://www.pathofexile.com/trade/search/Standard/abc',
     );
+    expect(buildTradeRootUrl(POE2_ORIGIN, 'poe1')).toBe('https://www.pathofexile.com/trade');
+    expect(resolveTradeOrigin(POE2_ORIGIN, 'poe2')).toBe(POE2_ORIGIN);
+    expect(
+      buildTradeCodeUrl({ origin: POE2_ORIGIN, version: 'poe1', league: 'Standard', code: 'x' }),
+    ).toBe('https://www.pathofexile.com/trade/search/Standard/x');
+    expect(
+      buildTradeCodeUrl({ origin: POE2_ORIGIN, version: 'poe2', league: 'Dawn', code: 'x' }),
+    ).toBe(`${POE2_ORIGIN}/trade/search/poe2/Dawn/x`);
   });
 
   it('builds pinned item URLs for the origin the item was pinned on', () => {
@@ -186,5 +196,12 @@ describe('opening bookmarks across pathofexile.com and pathofexile2.com', () => 
   it('keeps PoE 1 bookmarks on their own domain', () => {
     const poe1 = 'https://www.pathofexile.com/trade/search/Standard/abc';
     expect(resolveBookmarkUrl(poe1, { leaguePinned: true }, { origin: POE2_ORIGIN })).toBe(poe1);
+  });
+
+  it('keeps a bookmark whose path cannot be parsed instead of moving it to a missing route', () => {
+    const malformed = 'https://www.pathofexile.com/trade2/search/Standard/abc';
+    expect(resolveBookmarkUrl(malformed, { leaguePinned: true }, { origin: POE2_ORIGIN })).toBe(
+      malformed,
+    );
   });
 });

@@ -8,6 +8,7 @@ import {
 import { createTwoColumnResultsHostTracker } from '@/entrypoints/content/logic/two-column-results-host';
 import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
 import { TWO_COLUMN_RESULTS_HOST_ATTR } from '@/utils/two-column-dom-contract';
+import { TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 
 function mountTradeShell(width: number, bodyMarkup: string): void {
   window.history.replaceState(null, '', '/trade2/search/poe2/Standard/abc');
@@ -132,7 +133,7 @@ describe('two-column results host wrapper penetration', () => {
 
   it('emits zero-:has() display: contents CSS rule for dynamically marked results hosts', () => {
     const css = buildTwoColumnLayoutCss();
-    expect(css).toContain(`#trade [${TWO_COLUMN_RESULTS_HOST_ATTR}="true"]`);
+    expect(css).toContain(`${TRADE_ROOT_SELECTOR} [${TWO_COLUMN_RESULTS_HOST_ATTR}="true"]`);
     expect(css).toContain(`:not([${TWO_COLUMN_RESULTS_HOST_ATTR}="true"])`);
     expect(css).not.toContain(':has(');
   });

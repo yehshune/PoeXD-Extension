@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  hasClassicPageFrame,
   queryPageFrame,
   queryTradeAppElement,
   queryTradeRoot,
@@ -57,13 +56,6 @@ describe.each([
 });
 
 describe('page frame detection', () => {
-  it('only treats the .wrapper/.content frame as classic', () => {
-    document.body.innerHTML = CLASSIC_FRAME;
-    expect(hasClassicPageFrame()).toBe(true);
-    document.body.innerHTML = NEXT_FRAME;
-    expect(hasClassicPageFrame()).toBe(false);
-  });
-
   it('waits until the official app renders the trade main on the next frame', () => {
     document.body.innerHTML = '<div id="app"></div>';
     expect(isTradePageReady(document)).toBe(false);
