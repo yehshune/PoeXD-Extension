@@ -163,21 +163,20 @@ const STAT_HASH = /^stat_(\d+)$/;
 const SEPARATOR_NODE = /^[^\p{L}\p{N}]+$/u;
 const LINE_BREAK = /\\n|\n/;
 
-/** 節點在 root 內部是否屬於要略過的區塊（root 外層的祖先不算） */
-/** target（含）到 root（含）之間有我們自己插入的節點；root 外層不看 */
-function isInsideOwnNode(target: Element, root: Element): boolean {
-  for (let el: Element | null = target; el && el !== root.parentElement; el = el.parentElement) {
-    if (el.matches(OWN_NODE_SELECTOR)) return true;
+/** 節點（含）到 root（含）之間是否有符合選擇器的祖先；root 外層不看 */
+function hasAncestor(start: Element | null, root: Element, selector: string): boolean {
+  for (let el = start; el && el !== root.parentElement; el = el.parentElement) {
+    if (el.matches(selector)) return true;
   }
   return false;
 }
 
-function isSkipped(node: Text, root: Element): boolean {
-  for (let el = node.parentElement; el && el !== root.parentElement; el = el.parentElement) {
-    if (el.matches(SKIP_SELECTOR)) return true;
-  }
-  return false;
-}
+const isInsideOwnNode = (target: Element, root: Element) =>
+  hasAncestor(target, root, OWN_NODE_SELECTOR);
+const isInsideKeyword = (node: Text, root: Element) =>
+  hasAncestor(node.parentElement, root, '.keyword');
+const isSkipped = (node: Text, root: Element) =>
+  hasAncestor(node.parentElement, root, SKIP_SELECTOR);
 
 const asList = (value: string | readonly string[] | undefined): readonly string[] =>
   value === undefined ? [] : typeof value === 'string' ? [value] : value;
@@ -268,13 +267,11 @@ export function translateMagicItemName(
   const words = name.split(' ');
   for (let size = words.length - 1; size > 0; size -= 1) {
     for (let start = 0; start + size <= words.length; start += 1) {
-      const base =
-        items[
-          words
-            .slice(start, start + size)
-            .join(' ')
-            .toLowerCase()
-        ];
+      const key = words
+        .slice(start, start + size)
+        .join(' ')
+        .toLowerCase();
+      const base = items[key];
       if (!base) continue;
       const left = words.slice(0, start).join(' ');
       const right = words.slice(start + size).join(' ');
@@ -308,13 +305,11 @@ export function translateResultItemName(
   const words = name.split(' ');
   for (let size = words.length - 1; size > 0; size -= 1) {
     for (let start = 0; start + size <= words.length; start += 1) {
-      const translated =
-        items[
-          words
-            .slice(start, start + size)
-            .join(' ')
-            .toLowerCase()
-        ];
+      const key = words
+        .slice(start, start + size)
+        .join(' ')
+        .toLowerCase();
+      const translated = items[key];
       if (!translated) continue;
       return [...words.slice(0, start), translated, ...words.slice(start + size)].join(' ');
     }
@@ -350,23 +345,12 @@ function findSubtitleAnchor(element: Element, subtitle: Element): Element {
 function ensureStyle(element: Element, styleId: string, cssText: string): void {
   const rootNode = element.getRootNode();
   const doc = element.ownerDocument;
-  if (typeof ShadowRoot !== 'undefined' && rootNode instanceof ShadowRoot) {
-    if (rootNode.querySelector(`#${styleId}`)) return;
-    const style = doc.createElement('style');
-    style.id = styleId;
-    style.textContent = cssText;
-    rootNode.appendChild(style);
-    return;
-  }
-  if (doc.getElementById(styleId)) return;
+  const isShadow = typeof ShadowRoot !== 'undefined' && rootNode instanceof ShadowRoot;
+  if (isShadow ? rootNode.querySelector(`#${styleId}`) : doc.getElementById(styleId)) return;
   const style = doc.createElement('style');
   style.id = styleId;
   style.textContent = cssText;
-  (doc.head || doc.documentElement)?.appendChild(style);
-}
-
-function ensureSubtitleStyle(element: Element): void {
-  ensureStyle(element, RESULT_MOD_ENGLISH_STYLE_ID, RESULT_MOD_ENGLISH_STYLE_CSS);
+  (isShadow ? rootNode : doc.head || doc.documentElement)?.appendChild(style);
 }
 
 function ensureTierAlignStyle(element: Element): void {
@@ -527,43 +511,35 @@ export function createResultTranslator(
     }
   };
 
-  /**
-   * 把整句譯文分回多個文字節點：以 <br> 分行的逐行寫回；以「: 」這類分隔節點相連的，
-   * 在譯文中找同一個分隔符切段；都對不上時整句寫進第一個節點、其餘清空。
-   */
-  const distribute = (nodes: Text[], translated: string, byLine: boolean): string[] => {
-    if (nodes.length === 1) return [translated];
-    if (byLine) {
-      const lines = translated.split('\n');
-      if (lines.length === nodes.length) return lines;
-    } else {
-      const pieces: string[] = [];
-      let rest = translated;
-      let pending = -1;
-      let ok = true;
-      nodes.forEach((node, i) => {
-        if (!ok) return;
-        const separator = node.data.trim();
-        if (!SEPARATOR_NODE.test(separator)) {
-          pending = i;
-          return;
-        }
-        const at = rest.indexOf(separator);
-        if (pending < 0 || at < 0) {
-          ok = false;
-          return;
-        }
-        pieces[pending] = rest.slice(0, at).trim();
-        pieces[i] = node.data;
-        rest = rest.slice(at + separator.length);
-        pending = -1;
-      });
-      if (ok && pending >= 0) {
-        pieces[pending] = rest.trim();
-        if (nodes.every((_, i) => pieces[i] !== undefined)) return pieces;
+  /** 以「: 」這類分隔節點把單行譯文切回多節點；不適用時回傳 null 交由整段合併寫回 */
+  const distributeBySeparator = (nodes: Text[], translated: string): string[] | null => {
+    if (nodes.length <= 1) return null;
+    const pieces: string[] = [];
+    let rest = translated;
+    let pending = -1;
+    let ok = true;
+    nodes.forEach((node, i) => {
+      if (!ok) return;
+      const separator = node.data.trim();
+      if (!SEPARATOR_NODE.test(separator)) {
+        pending = i;
+        return;
       }
+      const at = rest.indexOf(separator);
+      if (pending < 0 || at < 0) {
+        ok = false;
+        return;
+      }
+      pieces[pending] = rest.slice(0, at).trim();
+      pieces[i] = node.data;
+      rest = rest.slice(at + separator.length);
+      pending = -1;
+    });
+    if (ok && pending >= 0) {
+      pieces[pending] = rest.trim();
+      if (nodes.every((_, i) => pieces[i] !== undefined)) return pieces;
     }
-    return nodes.map((_, i) => (i === 0 ? translated : ''));
+    return null;
   };
 
   const removeSubtitle = (element: Element) => {
@@ -583,7 +559,7 @@ export function createResultTranslator(
       removeSubtitle(element);
       return;
     }
-    ensureSubtitleStyle(element);
+    ensureStyle(element, RESULT_MOD_ENGLISH_STYLE_ID, RESULT_MOD_ENGLISH_STYLE_CSS);
     const isTier = element.matches(MOD_TIER_SUBTITLE_SELECTOR);
     let subtitle = subtitles.get(element);
     if (!subtitle) {
@@ -604,6 +580,52 @@ export function createResultTranslator(
     if (subtitle.previousElementSibling !== anchor) anchor.after(subtitle);
   };
 
+  /** 把元素內被 `<br>` 分隔的文字節點分組（保留 PoE 2 相鄰 `<span class="keyword">` 間的空白節點） */
+  const splitModLinesByBr = (element: Element, skipStat = true): Text[][] => {
+    const groups: Text[][] = [[]];
+    const walk = (node: Node) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const text = node as Text;
+        if (!skipStat || !isSkipped(text, element)) groups[groups.length - 1].push(text);
+        return;
+      }
+      if (!(node instanceof Element)) return;
+      if (isInsideOwnNode(node, element)) return;
+      if (node.tagName === 'BR') {
+        groups.push([]);
+        return;
+      }
+      for (const child of Array.from(node.childNodes)) walk(child);
+    };
+    for (const child of Array.from(element.childNodes)) walk(child);
+    return groups.filter((group) => group.some((node) => node.data.trim()));
+  };
+
+  /**
+   * 把合併後的單行譯文寫回節點群組：多節點合併時優先寫入 `.keyword` 外的純文字節點，
+   * 避免把整句中文塞進第一個 `<span class="keyword">` 而造成整行底線與誤觸發第一個關鍵字說明。
+   */
+  const writeLineGroup = (element: Element, group: Text[], text: string) => {
+    const nonBlank = group.filter((node) => node.data.trim());
+    const target =
+      (nonBlank.length > 1
+        ? (nonBlank.find((node) => !isInsideKeyword(node, element)) ??
+          group.find((node) => node.data && !isInsideKeyword(node, element)))
+        : undefined) ??
+      nonBlank[0] ??
+      group[0];
+    for (const node of group) setText(node, node === target ? text : '');
+  };
+
+  const writeLineGroups = (element: Element, groups: Text[][], translated: string) => {
+    const lines = translated.split('\n');
+    if (lines.length === groups.length) {
+      groups.forEach((group, i) => writeLineGroup(element, group, lines[i]));
+    } else {
+      writeLineGroup(element, groups.flat(), translated);
+    }
+  };
+
   const translateStat = (element: Element) => {
     const field = element.getAttribute('data-field')?.match(STAT_FIELD);
     if (!field) {
@@ -613,26 +635,28 @@ export function createResultTranslator(
     }
     const hash = field[2].match(STAT_HASH)?.[1];
     const candidates = pairsFor(field[1], hash);
-    const nodes = textNodesOf(element);
+    const groups = splitModLinesByBr(element, false);
+    const allNodes = groups.flat();
+    const nodes = allNodes.filter((node) => node.data.trim());
     if (!nodes.length || nodes.every(isCurrent)) {
       syncSubtitle(element);
       return;
     }
-    const byLine = element.querySelector('br') !== null;
     const isSkill = field[1].startsWith('skill.');
-    // 賦予技能列的兩段之間可能只隔一個空白節點（poe-next 拿掉了冒號），比對時保留那個空白
-    const english = isSkill
-      ? textNodesOf(element, true)
-          .map((node) => node.data)
-          .join('')
-      : nodes.map((node) => node.data).join(byLine ? '\n' : '');
-    const writeBack = (translated: string) =>
-      (isSkill ? splitSkillTranslation(nodes.length, translated) : null) ??
-      distribute(nodes, translated, byLine);
+    // 保留相鄰 `<span class="keyword">` 或無冒號賦予技能之間的空白節點，僅在 `<br>` 處換行
+    const english = groups.map((group) => group.map((node) => node.data).join('')).join('\n');
+    const writeTranslated = (translated: string) => {
+      if (groups.length > 1) return writeLineGroups(element, groups, translated);
+      const parts =
+        (isSkill ? splitSkillTranslation(nodes.length, translated) : null) ??
+        distributeBySeparator(nodes, translated);
+      if (parts) parts.forEach((text, i) => setText(nodes[i], text));
+      else writeLineGroup(element, allNodes, translated);
+    };
     const apply = (pairs: ModLinePairs | undefined): boolean => {
       const translated = translateModLine(english, pairs);
       if (translated === null) return false;
-      writeBack(translated).forEach((text, i) => setText(nodes[i], text));
+      writeTranslated(translated);
       const trimmedEnglish = english.trim();
       if (trimmedEnglish && translated.trim() !== trimmedEnglish) {
         ensureTierAlignStyle(element);
@@ -652,34 +676,13 @@ export function createResultTranslator(
     // 尚不在 trade-stats 的賦予技能（如新版本技能）退回查 labels（Grants Skill + 技能名）
     const byLabels = !hash && isSkill ? translateSkillByLabels(english, data.labels) : null;
     if (byLabels) {
-      writeBack(byLabels).forEach((text, i) => setText(nodes[i], text));
+      writeTranslated(byLabels);
       originalEnglish.set(element, english.trim());
       syncSubtitle(element);
       return;
     }
     originalEnglish.delete(element);
     removeSubtitle(element);
-  };
-
-  /** 把元素內被 `<br>` 分隔的文字節點分組（處理 PoE 2 內嵌 `<span class="keyword">` 的多節點詞綴） */
-  const splitModLinesByBr = (element: Element): Text[][] => {
-    const groups: Text[][] = [[]];
-    const walk = (node: Node) => {
-      if (node.nodeType === Node.TEXT_NODE) {
-        const text = node as Text;
-        if (!isSkipped(text, element)) groups[groups.length - 1].push(text);
-        return;
-      }
-      if (!(node instanceof Element)) return;
-      if (isInsideOwnNode(node, element)) return;
-      if (node.tagName === 'BR') {
-        groups.push([]);
-        return;
-      }
-      for (const child of Array.from(node.childNodes)) walk(child);
-    };
-    for (const child of Array.from(element.childNodes)) walk(child);
-    return groups.filter((group) => group.some((node) => node.data.trim()));
   };
 
   const requestSkillModLines = (element: Element) => {
@@ -775,16 +778,7 @@ export function createResultTranslator(
     if (groups.length > 1 && !hasPriorTranslated) {
       const wholeTranslated = translateModSentence(english);
       if (wholeTranslated !== null && wholeTranslated.trim() !== english) {
-        const lines = wholeTranslated.split('\n');
-        if (lines.length === groups.length) {
-          groups.forEach((group, i) =>
-            group.forEach((node, j) => setText(node, j === 0 ? lines[i] : '')),
-          );
-        } else {
-          groups.forEach((group, i) =>
-            group.forEach((node, j) => setText(node, i === 0 && j === 0 ? wholeTranslated : '')),
-          );
-        }
+        writeLineGroups(element, groups, wholeTranslated);
         originalEnglish.set(element, english);
         syncSubtitle(element);
         return;
@@ -819,7 +813,7 @@ export function createResultTranslator(
     let anyTranslated = false;
     for (const { group, translated } of planned) {
       if (translated === null) continue;
-      group.forEach((node, i) => setText(node, i === 0 ? translated : ''));
+      writeLineGroup(element, group, translated);
       anyTranslated = true;
     }
     if (anyMissed) requestSkillModLines(element);
@@ -1044,7 +1038,7 @@ export function createResultTranslator(
       const joined = spanNodes.map((node) => node.data).join('');
       const translated = keepPadding(joined, lookup.translateText);
       if (translated && translated !== joined) {
-        spanNodes.forEach((node, index) => setText(node, index === 0 ? translated : ''));
+        writeLineGroup(element, spanNodes, translated);
         translateTitles(element);
         return;
       }
