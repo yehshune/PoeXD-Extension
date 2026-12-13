@@ -530,54 +530,78 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
     id: 'poexd-normalized-stats-style-v2',
     legacyIds: [LEGACY_NORMALIZER_STYLE_ID],
     content: `
-      /* 官方 .itemPopupAdditional 行內符文覆寫附註：移除官方 span::before 冒號，並依版型區分浮層與橫列排版 */
-      .results .row .middle .itemPopupAdditional .s .poexd-inline-override::before,
-      .results .row .middle .itemPopupAdditional .s .poexd-inline-override *::before {
+      /* 官方 .itemPopupAdditional 行內符文覆寫附註：
+         官方樣式帶 #trade ID 權重（#trade ... .itemPopupAdditional .s { width: 20%; padding: 0 }），
+         故以 :is(#trade, #app, body) 對齊權重並同時相容新版頁框與測試環境。 */
+      :is(#trade, #app, body) .results .row .middle .itemPopupAdditional .s .poexd-inline-override::before,
+      :is(#trade, #app, body) .results .row .middle .itemPopupAdditional .s .poexd-inline-override *::before {
         content: none !important;
       }
-      .results .row .middle .itemPopupAdditional .poexd-inline-override {
+      :is(#trade, #app, body) .results .row .middle .itemPopupAdditional .poexd-inline-override {
         display: inline-flex;
         align-items: baseline;
-        gap: 2px;
+        gap: 4px;
         margin-left: 4px;
-        font-size: 0.92em;
-        font-weight: 600;
+        font-size: 1em;
+        font-weight: 500;
         font-variant-numeric: tabular-nums;
-        color: oklch(0.84 0.095 82);
+        color: oklch(0.858 0.068 82.8);
         white-space: nowrap;
         cursor: help;
+        text-decoration: underline dotted transparent;
+        text-underline-offset: 2px;
+        transition:
+          color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+          text-decoration-color 140ms cubic-bezier(0.22, 1, 0.36, 1);
       }
-      .results .row .middle .itemPopupAdditional .poexd-inline-arrow {
-        font-size: 0.85em;
-        opacity: 0.72;
+      :is(#trade, #app, body) .results .row .middle .itemPopupAdditional .poexd-inline-override:hover {
+        color: oklch(0.96 0.028 82);
+        text-decoration-color: oklch(0.858 0.068 82.8 / 0.4);
+      }
+      :is(#trade, #app, body) .results .row .middle .itemPopupAdditional .poexd-inline-arrow {
+        font-size: 0.9em;
+        font-weight: 400;
+        color: oklch(0.64 0.02 78);
       }
 
-      /* Compact / Compact Two 版型（右上角浮層）：維持原有垂直行數，依內容向右對齊展開 */
-      .results.compact .row .middle .itemPopupAdditional:has(.poexd-inline-override) {
+      /* Compact / Compact Two 版型（右上角浮層）：維持原 inline 流動保留官方「最高品質」前綴空白，並補齊寬度與等寬數字對齊 */
+      :is(#trade, #app, body) .results.compact .resultset:not(.exchange) .row .middle .itemPopupAdditional:has(.poexd-inline-override) {
         width: max-content;
-        max-width: min(260px, 68%);
+        max-width: min(300px, 68%);
         align-items: flex-end;
       }
-      .results.compact .row .middle .itemPopupAdditional > .s:has(.poexd-inline-override) {
-        display: inline-flex;
-        align-items: baseline;
-        justify-content: flex-end;
-        flex-wrap: nowrap;
-        width: auto;
+      :is(#trade, #app, body) .results.compact .resultset:not(.exchange) .row .middle .itemPopupAdditional:has(.poexd-inline-override) > .s:not(.invisible) {
+        display: block;
+        width: fit-content;
+        margin-left: auto;
+        height: 16px;
+        line-height: 16px;
+        font-variant-numeric: tabular-nums;
         white-space: nowrap;
       }
 
-      /* Default 版型（下方橫列）：保留全寬橫列，讓含覆寫的欄位依內容擴展寬度避免相鄰重疊 */
-      .results:not(.compact) .row .middle .itemPopupAdditional:has(.poexd-inline-override) {
+      /* Default 版型（下方橫列）：收折無效佔位格避免多出空白黑帶，改由可見欄位依內容自然展寬並以細線區隔 */
+      :is(#trade, #app, body) .results:not(.compact) .row .middle .itemPopupAdditional:has(.poexd-inline-override) {
         flex-wrap: wrap;
-        gap: 4px 6px;
+        align-items: center;
+        justify-content: center;
+        gap: 4px 0;
+        padding: 4px 8px;
       }
-      .results:not(.compact) .row .middle .itemPopupAdditional > .s:has(.poexd-inline-override) {
-        flex: 0 1 auto;
-        min-width: 20%;
+      :is(#trade, #app, body) .results:not(.compact) .row .middle .itemPopupAdditional:has(.poexd-inline-override) > .s.invisible {
+        display: none;
+      }
+      :is(#trade, #app, body) .results:not(.compact) .row .middle .itemPopupAdditional:has(.poexd-inline-override) > .s:not(.invisible) {
+        display: block;
+        flex: 0 0 auto;
         width: auto;
-        padding: 0 6px;
+        padding: 0 12px;
+        line-height: 20px;
+        font-variant-numeric: tabular-nums;
         white-space: nowrap;
+      }
+      :is(#trade, #app, body) .results:not(.compact) .row .middle .itemPopupAdditional:has(.poexd-inline-override) > .s:not(.invisible) ~ .s:not(.invisible):not([data-poexd-similar-mark]) {
+        border-left: 1px solid oklch(0.92 0.01 80 / 0.1);
       }
     `,
   },
