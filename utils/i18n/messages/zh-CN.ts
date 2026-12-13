@@ -393,9 +393,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.dataUpdate.failed': '无法获取游戏数据状态，请稍后再试',
   'settings.marketTranslation.pobbin.label': 'pobb.in 分享页汉化',
   'settings.marketTranslation.pobbin.tooltip':
-    '允许访问 pobb.in 后，开启市集汉化时会一并翻译 pobb.in 页面上的装备、宝石、天赋与摘要（沿用上方语言与中英并列设置）',
-  'settings.marketTranslation.pobbin.granted': '已启用',
-  'settings.marketTranslation.pobbin.notGranted': '需授权',
+    '开启市集汉化时一并翻译 pobb.in 页面上的装备、宝石、天赋与摘要（沿用上方语言与中英并列设置，刷新 pobb.in 页面后生效）',
 
   'settings.itemNormalizer.label': '符文覆写试算',
   'settings.itemNormalizer.infoAria': '符文覆写试算说明',
@@ -705,26 +703,26 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pobBuild.error.noLeague': '当前页面没有赛季信息，请先在市集选择赛季',
   'pobBuild.error.share.invalidUrl':
     '不支持这个链接，目前支持 poe.ninja、pobb.in、pastebin 的 PoB 分享链接',
-  'pobBuild.error.share.permission': '从 pobb.in、pastebin 导入需要先允许扩展连接到该网站',
+  'pobBuild.error.share.permission': '从 pastebin 导入需要先允许扩展连接到 pastebin.com',
   'pobBuild.error.share.notFound': '找不到这个分享，链接可能已失效',
   'pobBuild.error.share.http': '分享网站暂时无法响应，请稍后再试',
   'pobBuild.error.share.timeout': '连接分享网站超时，请稍后再试',
   'pobBuild.error.share.network': '无法连接到分享网站，请检查网络或稍后再试',
   'pobBuild.error.share.invalid': '分享网站返回的内容不是 PoB 代码',
   'pobBuild.share.grantBtn': '前往授权',
-  'pobShare.settings.label': '从 pobb.in、pastebin 分享链接导入 PoB',
+  'pobShare.settings.label': '从 pastebin 分享链接导入 PoB',
   'pobShare.settings.manageBtn': '设置权限',
   'pobShare.page.documentTitle': 'PoeXD · PoB 分享链接权限',
-  'pobShare.page.title': '允许访问 pobb.in 与 pastebin',
+  'pobShare.page.title': '允许访问 pastebin.com',
   'pobShare.page.description':
-    '允许后可启用两项功能：① 在 PoB 购物清单粘贴 pobb.in 或 pastebin 分享链接时取回 PoB 代码（poe.ninja 不需另外授权）；② 开启市集汉化时，在 pobb.in 分享页以中文显示装备、宝石、天赋与摘要。不会发送任何个人数据。',
-  'pobShare.page.sites': '会连接的网站：pobb.in、pastebin.com',
+    '允许后可在 PoB 购物清单粘贴 pastebin 分享链接时取回 PoB 代码（poe.ninja 与 pobb.in 不需另外授权）。不会发送任何个人数据。',
+  'pobShare.page.sites': '会连接的网站：pastebin.com',
   'pobShare.page.granted': '已允许',
   'pobShare.page.notGranted': '尚未允许',
   'pobShare.page.grantBtn': '允许',
   'pobShare.page.revokeBtn': '取消允许',
   'pobShare.page.denied': '没有获得权限，可以再点一次「允许」',
-  'pobShare.page.done': '完成后可以关闭这个标签页，回到市集重新导入或刷新 pobb.in 页面',
+  'pobShare.page.done': '完成后可以关闭这个标签页，回到市集重新导入',
 
   // Affix Selector (FilterPane & ModItem)
   'filterPane.loading': '加载词缀数据中...',
@@ -2434,12 +2432,6 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.settings.clearLedgerLabel': '全部数据',
   'marketAnalytics.settings.clearLedgerConfirm':
     '要删除所有游戏版本、服务器与赛季的售出记录吗？此操作无法撤销，建议先导出备份。',
-  'marketAnalytics.settings.historicalRates': '国际服历史汇率',
-  'marketAnalytics.settings.historicalRatesHint':
-    '授权读取 web.poecdn.com 后，超过 24 小时才抓取的国际服记录也会以售出当日的通货交易所汇率换算。',
-  'marketAnalytics.settings.historicalRatesGrant': '授权并回填',
-  'marketAnalytics.settings.historicalRatesGranted': '已授权',
-  'marketAnalytics.settings.backfilled': '已回填 {count} 笔汇率',
   'marketAnalytics.range.7d': '7 天',
   'marketAnalytics.range.30d': '30 天',
   'marketAnalytics.range.90d': '90 天',

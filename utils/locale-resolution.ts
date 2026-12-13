@@ -12,6 +12,7 @@ import { splitPoe2LocalePrefix } from './trade-route-boundary';
  */
 
 const TENCENT_TRADE_HOST = 'poe.game.qq.com';
+const KOREAN_TRADE_HOSTS = new Set(['poe.kakaogames.com', 'poe2.kakaogames.com']);
 
 export interface LocaleResolutionInput {
   hostname?: string;
@@ -159,6 +160,9 @@ export function resolvePageLocale(input: LocaleResolutionInput = {}): SupportedL
     if (host === TENCENT_TRADE_HOST) {
       return 'zh-CN';
     }
+    if (KOREAN_TRADE_HOSTS.has(host)) {
+      return 'ko';
+    }
     if (isInternationalHost(host)) {
       const parts = host.split('.');
       const sub = parts.length > 2 ? parts[0] : 'www';
@@ -197,6 +201,7 @@ function isOfficialTradeHost(rawHost: string): boolean {
     host === 'pathofexile.tw' ||
     host.endsWith('.pathofexile.tw') ||
     host === TENCENT_TRADE_HOST ||
+    KOREAN_TRADE_HOSTS.has(host) ||
     isInternationalHost(host)
   );
 }

@@ -246,12 +246,11 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
   /** 依序為紀錄找匯率；同一天的快照只取一次，結束的日子寫入快取 */
   const valuate = async (records: readonly SaleRecord[], observedAt: number) => {
     if (records.length === 0) return 0;
-    const permission = await rates.hasInternationalHistoryPermission().catch(() => false);
     const live = new Map<string, Promise<CurrencyRateSnapshot | undefined>>();
     const daily = new Map<string, CurrencyRateSnapshot | undefined>();
     let valued = 0;
     for (const record of records) {
-      const plan = planValuation(record, observedAt, permission);
+      const plan = planValuation(record, observedAt);
       if (plan.kind === 'none' || !record.price) continue;
       try {
         let snapshot: CurrencyRateSnapshot | undefined;

@@ -196,7 +196,6 @@ describe('MarketTranslationSettings', () => {
   beforeEach(() => {
     sendMessageMock.mockReset();
     sendMessageMock.mockImplementation(async (name: string) => {
-      if (name === 'pobShare:hasPobbinPermission') return true;
       if (name === 'marketTranslation:refresh') return { ok: true };
       return undefined;
     });
@@ -206,8 +205,9 @@ describe('MarketTranslationSettings', () => {
     cleanupTrackedVueResources();
   });
 
-  it('displays pobb.in permission status, filters bilingual subgroup via SettingsSearch, and triggers cache refresh', async () => {
+  it('toggles pobb.in translation switch, filters bilingual subgroup via SettingsSearch, and triggers cache refresh', async () => {
     const reloadSpy = vi.fn();
+    const pobbinToggleSpy = vi.fn();
     const query = shallowRef('');
     const Host = defineComponent({
       setup() {
@@ -219,14 +219,22 @@ describe('MarketTranslationSettings', () => {
             marketTranslation: true,
             marketTranslationBilingual: false,
             marketTranslationResultBilingual: false,
+            marketTranslationPobbin: true,
             reloadRequired: false,
             onReload: reloadSpy,
+            'onUpdate:marketTranslationPobbin': pobbinToggleSpy,
           });
       },
     });
     const { container, unmount } = mountVue(Host);
     await flushPromises();
-    expect(container.querySelector('[data-test="market-translation-pobbin-status"]')).toBeTruthy();
+    const pobbinSwitch = container.querySelector<HTMLButtonElement>(
+      '[data-test="market-translation-pobbin-switch"]',
+    );
+    expect(pobbinSwitch).toBeTruthy();
+    pobbinSwitch!.click();
+    await nextTick();
+    expect(pobbinToggleSpy).toHaveBeenCalledWith(false);
 
     const bilingualGroup = container.querySelector<HTMLElement>(
       '[data-settings-group="market-translation-bilingual"]',

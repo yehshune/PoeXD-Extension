@@ -25,11 +25,10 @@ describe('parsePobShareUrl', () => {
     );
   });
 
-  it('pobb.in 與 pastebin 需要選用權限，raw 網址由這裡組出', () => {
+  it('pobb.in 不需選用權限，只有 pastebin 需要選用權限，raw 網址由這裡組出', () => {
     expect(parsePobShareUrl('https://pobb.in/AbCd-123')).toEqual({
       site: 'pobb-in',
       rawUrl: 'https://pobb.in/AbCd-123/raw',
-      optionalOrigin: 'https://pobb.in/*',
     });
     expect(parsePobShareUrl('http://pastebin.com/raw/Xy12Ab34?foo=1#x')).toEqual({
       site: 'pastebin',

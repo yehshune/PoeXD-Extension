@@ -1,8 +1,8 @@
 /**
  * 官方市集網域（Trade Realm）註冊表：所有「是否為支援的官方市集網域」判斷的單一來源。
  *
- * - 國際服：`www.pathofexile.com` 與各語系子網域（`ru.`、`br.`、`th.`、`de.`、`fr.`、`es.`、`jp.`、`kr.` 等），
- *   以及 PoE 2 專屬的 `pathofexile2.com`
+ * - 國際服：`www.pathofexile.com` 與各語系子網域（`ru.`、`br.`、`th.`、`de.`、`fr.`、`es.`、`jp.` 等）、
+ *   PoE 2 專屬的 `pathofexile2.com`，以及與國際服共用經濟與市集的韓服（Kakao）`poe.kakaogames.com`、`poe2.kakaogames.com`
  * - 台服：`pathofexile.tw`
  * - 騰訊服：`poe.game.qq.com`
  */
@@ -11,7 +11,11 @@ import type { I18nKey } from './i18n/messages/zh-TW';
 import { detectBrowserLocale, resolveDisplayLocale } from './locale-resolution';
 import type { DisplayLocalePreference, SupportedLocale } from './preferences-contract';
 import type { PoeVersion } from './trade-context';
-import { POE2_LOCALE_PATH_PREFIXES, POE2_ONLY_DOMAINS } from './trade-route-boundary';
+import {
+  POE2_LOCALE_PATH_PREFIXES,
+  POE2_ONLY_EXACT_HOSTS,
+  POE2_ONLY_WILDCARD_DOMAINS,
+} from './trade-route-boundary';
 
 export type TradeRealmId = 'international' | 'garena-tw' | 'tencent';
 
@@ -39,7 +43,7 @@ export const TRADE_REALMS: readonly TradeRealm[] = [
     labelKey: 'realm.international',
     priceConversion: true,
     economyProvider: 'poe-ninja',
-    hosts: [],
+    hosts: ['poe.kakaogames.com', 'poe2.kakaogames.com'],
     wildcardDomains: ['pathofexile.com', 'pathofexile2.com'],
     defaultOrigin: 'https://www.pathofexile.com',
   },
@@ -74,6 +78,8 @@ export const TRADE_PAGE_MATCH_PATTERNS: readonly string[] = [
   ...POE2_LOCALE_PATH_PREFIXES.map((lang) => `*://*.pathofexile2.com/${lang}/trade*`),
   '*://*.pathofexile.tw/trade*',
   '*://poe.game.qq.com/trade*',
+  '*://poe.kakaogames.com/trade*',
+  '*://poe2.kakaogames.com/trade*',
 ];
 
 function matchesDomain(host: string, domain: string): boolean {
@@ -82,7 +88,17 @@ function matchesDomain(host: string, domain: string): boolean {
 
 export function isPoe2OnlyTradeHost(hostname: string | undefined): boolean {
   const host = hostname?.trim().toLowerCase();
-  return !!host && POE2_ONLY_DOMAINS.some((domain) => matchesDomain(host, domain));
+  return (
+    !!host &&
+    (POE2_ONLY_EXACT_HOSTS.includes(host) ||
+      POE2_ONLY_WILDCARD_DOMAINS.some((domain) => matchesDomain(host, domain)))
+  );
+}
+
+/** 該網域是否使用 PoE 2 多語系路徑前綴（如 `pathofexile2.com/br/trade`；韓服 `poe2.kakaogames.com` 不使用） */
+export function supportsPoe2LocalePathPrefixes(hostname: string | undefined): boolean {
+  const host = hostname?.trim().toLowerCase();
+  return !!host && POE2_ONLY_WILDCARD_DOMAINS.some((domain) => matchesDomain(host, domain));
 }
 
 /** 該網域上指定遊戲版本的市集路徑根：`trade` 或 `trade2`（PoE 2 專屬網域一律是 `trade`） */
@@ -185,12 +201,13 @@ const POPUP_REALM_LABEL_KEYS: Readonly<Record<TradeRealmId, I18nKey>> = Object.f
   tencent: 'popup.notTrade.realm.tencent',
 });
 
+const KOREAN_TRADE_ORIGIN = 'https://poe.kakaogames.com';
+
 const INTERNATIONAL_LOCALE_SUBDOMAINS: Readonly<
-  Record<Exclude<SupportedLocale, 'zh-TW' | 'zh-CN'>, string>
+  Record<Exclude<SupportedLocale, 'zh-TW' | 'zh-CN' | 'ko'>, string>
 > = Object.freeze({
   en: 'www',
   ja: 'jp',
-  ko: 'kr',
   ru: 'ru',
   de: 'de',
   fr: 'fr',
@@ -215,13 +232,15 @@ export function formatTradeHostLabel(origin: string): string {
 }
 
 /**
- * 能開指定遊戲版本市集的 origin。PoE 2 專屬網域（`pathofexile2.com`）沒有 PoE 1 市集，
- * PoE 1 改用預設網域；其他情況原樣回傳。
+ * 能開指定遊戲版本市集的 origin。PoE 2 專屬網域（`pathofexile2.com`、`poe2.kakaogames.com`）沒有 PoE 1 市集，
+ * PoE 1 改回對應的 PoE 1 網域；其他情況原樣回傳。
  */
 export function resolveTradeOrigin(origin: string, version: PoeVersion): string {
   if (version !== 'poe1') return origin;
   try {
-    return isPoe2OnlyTradeHost(new URL(origin).hostname) ? DEFAULT_TRADE_ORIGIN : origin;
+    const hostname = new URL(origin).hostname.toLowerCase();
+    if (hostname === 'poe2.kakaogames.com') return KOREAN_TRADE_ORIGIN;
+    return isPoe2OnlyTradeHost(hostname) ? DEFAULT_TRADE_ORIGIN : origin;
   } catch {
     return origin;
   }
@@ -270,6 +289,9 @@ export function resolveQuickTradeRealms(
   }
   if (resolved === 'zh-CN') {
     return [createQuickTradeRealmEntry('international'), createQuickTradeRealmEntry('tencent')];
+  }
+  if (resolved === 'ko') {
+    return [createQuickTradeRealmEntry('international', KOREAN_TRADE_ORIGIN)];
   }
 
   const subdomain = INTERNATIONAL_LOCALE_SUBDOMAINS[resolved] ?? 'www';

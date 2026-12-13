@@ -85,24 +85,6 @@ const HINT = 'm-0 text-[length:var(--pxd-font-caption)] text-muted-foreground';
         </div>
         <p :class="HINT">{{ t('marketAnalytics.settings.autoSyncHint') }}</p>
       </div>
-      <div :class="ITEM">
-        <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
-          <span class="font-medium">{{ t('marketAnalytics.settings.historicalRates') }}</span>
-          <Button
-            v-if="!ledger.hasHistoricalPermission.value"
-            variant="outline"
-            size="sm"
-            data-ma-grant-rates
-            @click="ledger.grantHistoricalRates()"
-          >
-            {{ t('marketAnalytics.settings.historicalRatesGrant') }}
-          </Button>
-          <span v-else class="text-muted-foreground">{{
-            t('marketAnalytics.settings.historicalRatesGranted')
-          }}</span>
-        </div>
-        <p :class="HINT">{{ t('marketAnalytics.settings.historicalRatesHint') }}</p>
-      </div>
     </section>
 
     <section :class="SECTION">

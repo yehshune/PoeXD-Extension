@@ -32,7 +32,7 @@
   "tests/pob-build-section.test.ts": 1699,
   "tests/pob-shopping-search.test.ts": 1183,
   "tests/pob-workspace-session.test.ts": 861,
-  "tests/pobbin-translator.test.ts": 825,
+  "tests/pobbin-translator.test.ts": 816,
   "tests/poe2-item-normalizer.test.ts": 946,
   "tests/result-board-pane.test.ts": 1618,
   "tests/result-board-projection.test.ts": 872,

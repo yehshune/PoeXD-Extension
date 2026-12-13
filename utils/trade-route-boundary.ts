@@ -12,7 +12,8 @@
  * 只有 PoE 2 的官方網域：市集頁是 `/trade/search/poe2/...`、API 是 `/api/trade/...`，
  * 且整站為單一 SPA。集中定義於此（無額外相依），讓 `trade-route-entry` 維持極小體積並由 `utils/trade-realms.ts` 共用。
  */
-export const POE2_ONLY_DOMAINS: readonly string[] = ['pathofexile2.com'];
+export const POE2_ONLY_WILDCARD_DOMAINS: readonly string[] = ['pathofexile2.com'];
+export const POE2_ONLY_EXACT_HOSTS: readonly string[] = ['poe2.kakaogames.com'];
 
 /** `pathofexile2.com` 的語系路徑前綴（對齊官網 Vue Router `/:lang(...)`） */
 export const POE2_LOCALE_PATH_PREFIXES = [
@@ -56,26 +57,34 @@ export function splitPoe2LocalePrefix(pathname: string): {
 }
 
 /** PoE 2 專屬 SPA 網域的整站 match pattern，供非市集頁監看跨入市集邊界 */
-export const POE2_SPA_SITE_MATCH_PATTERNS: readonly string[] = POE2_ONLY_DOMAINS.map(
-  (domain) => `*://*.${domain}/*`,
-);
+export const POE2_SPA_SITE_MATCH_PATTERNS: readonly string[] = [
+  ...POE2_ONLY_WILDCARD_DOMAINS.map((domain) => `*://*.${domain}/*`),
+  ...POE2_ONLY_EXACT_HOSTS.map((host) => `*://${host}/*`),
+];
+
+function buildTradeExcludePatterns(hostPattern: string, includeLocalePrefixes: boolean): string[] {
+  return [
+    `*://${hostPattern}/trade`,
+    `*://${hostPattern}/trade/*`,
+    `*://${hostPattern}/trade?*`,
+    `*://${hostPattern}/trade2`,
+    `*://${hostPattern}/trade2/*`,
+    `*://${hostPattern}/trade2?*`,
+    ...(includeLocalePrefixes
+      ? POE2_LOCALE_PATH_PREFIXES.flatMap((lang) => [
+          `*://${hostPattern}/${lang}/trade`,
+          `*://${hostPattern}/${lang}/trade/*`,
+          `*://${hostPattern}/${lang}/trade?*`,
+        ])
+      : []),
+  ];
+}
 
 /** PoE 2 專屬 SPA 網域的市集路徑排除清單（含 `/trade`、`/trade2` 與 `/:lang/trade`，不誤排 `/tradehouse`） */
-export const POE2_SPA_TRADE_EXCLUDE_PATTERNS: readonly string[] = POE2_ONLY_DOMAINS.flatMap(
-  (domain) => [
-    `*://*.${domain}/trade`,
-    `*://*.${domain}/trade/*`,
-    `*://*.${domain}/trade?*`,
-    `*://*.${domain}/trade2`,
-    `*://*.${domain}/trade2/*`,
-    `*://*.${domain}/trade2?*`,
-    ...POE2_LOCALE_PATH_PREFIXES.flatMap((lang) => [
-      `*://*.${domain}/${lang}/trade`,
-      `*://*.${domain}/${lang}/trade/*`,
-      `*://*.${domain}/${lang}/trade?*`,
-    ]),
-  ],
-);
+export const POE2_SPA_TRADE_EXCLUDE_PATTERNS: readonly string[] = [
+  ...POE2_ONLY_WILDCARD_DOMAINS.flatMap((domain) => buildTradeExcludePatterns(`*.${domain}`, true)),
+  ...POE2_ONLY_EXACT_HOSTS.flatMap((host) => buildTradeExcludePatterns(host, false)),
+];
 
 /** 市集頁路徑：首段（或可選 `/:lang` 前綴之後）為 `/trade`、`/trade2` 與其下的路由，不誤判 `//trade` */
 export function isTradePagePath(pathname: string): boolean {

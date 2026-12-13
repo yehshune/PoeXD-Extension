@@ -48,6 +48,31 @@ describe('parseTradeUrl', () => {
     expect(buildSearchUrl({ ...parsed!, league: parsed!.league! })).toBe(url);
   });
 
+  it('解析韓服 poe.kakaogames.com 與 PoE 2 專屬網域 poe2.kakaogames.com 搜尋頁', () => {
+    const krPoe1 = parseTradeUrl('https://poe.kakaogames.com/trade/search/Standard/abc123');
+    expect(krPoe1).toMatchObject({
+      origin: 'https://poe.kakaogames.com',
+      game: 'poe1',
+      league: 'Standard',
+      searchId: 'abc123',
+      live: false,
+    });
+    expect(buildSearchUrl({ ...krPoe1!, league: krPoe1!.league! })).toBe(
+      'https://poe.kakaogames.com/trade/search/Standard/abc123',
+    );
+
+    const krPoe2Url = 'https://poe2.kakaogames.com/trade/search/poe2/Standard/xyz789';
+    const krPoe2 = parseTradeUrl(krPoe2Url);
+    expect(krPoe2).toMatchObject({
+      origin: 'https://poe2.kakaogames.com',
+      game: 'poe2',
+      league: 'Standard',
+      searchId: 'xyz789',
+      live: false,
+    });
+    expect(buildSearchUrl({ ...krPoe2!, league: krPoe2!.league! })).toBe(krPoe2Url);
+  });
+
   it('非搜尋頁或無效網址回傳 null', () => {
     expect(parseTradeUrl('chrome://history/')).toBeNull();
     expect(parseTradeUrl('https://www.pathofexile.com/forum')).toBeNull();

@@ -391,9 +391,7 @@ export const ZH_TW_MESSAGES = {
   'settings.dataUpdate.failed': '無法取得遊戲資料狀態，請稍後再試',
   'settings.marketTranslation.pobbin.label': 'pobb.in 分享頁漢化',
   'settings.marketTranslation.pobbin.tooltip':
-    '允許存取 pobb.in 後，開啟市集漢化時會一併翻譯 pobb.in 頁面上的裝備、寶石、天賦與摘要（沿用上方語言與中英並列設定）',
-  'settings.marketTranslation.pobbin.granted': '已啟用',
-  'settings.marketTranslation.pobbin.notGranted': '需授權',
+    '開啟市集漢化時一併翻譯 pobb.in 頁面上的裝備、寶石、天賦與摘要（沿用上方語言與中英並列設定，重新整理 pobb.in 頁面後生效）',
 
   'settings.itemNormalizer.label': '符文覆寫試算',
   'settings.itemNormalizer.infoAria': '符文覆寫試算說明',
@@ -703,26 +701,26 @@ export const ZH_TW_MESSAGES = {
   'pobBuild.error.noLeague': '目前頁面沒有聯盟資訊，請先在市集選擇聯盟',
   'pobBuild.error.share.invalidUrl':
     '不支援這個網址，目前支援 poe.ninja、pobb.in、pastebin 的 PoB 分享網址',
-  'pobBuild.error.share.permission': '從 pobb.in、pastebin 匯入需要先允許擴充連線到該網站',
+  'pobBuild.error.share.permission': '從 pastebin 匯入需要先允許擴充連線到 pastebin.com',
   'pobBuild.error.share.notFound': '找不到這個分享，網址可能已失效',
   'pobBuild.error.share.http': '分享網站暫時無法回應，請稍後再試',
   'pobBuild.error.share.timeout': '連線分享網站逾時，請稍後再試',
   'pobBuild.error.share.network': '無法連線到分享網站，請確認網路或稍後再試',
   'pobBuild.error.share.invalid': '分享網站回傳的內容不是 PoB 代碼',
   'pobBuild.share.grantBtn': '前往授權',
-  'pobShare.settings.label': '從 pobb.in、pastebin 分享網址匯入 PoB',
+  'pobShare.settings.label': '從 pastebin 分享網址匯入 PoB',
   'pobShare.settings.manageBtn': '設定權限',
   'pobShare.page.documentTitle': 'PoeXD · PoB 分享網址權限',
-  'pobShare.page.title': '允許存取 pobb.in 與 pastebin',
+  'pobShare.page.title': '允許存取 pastebin.com',
   'pobShare.page.description':
-    '允許後可啟用兩項功能：① 在 PoB 購物清單貼上 pobb.in 或 pastebin 分享網址時取回 PoB 代碼（poe.ninja 不需另外授權）；② 開啟市集漢化時，於 pobb.in 分享頁以中文顯示裝備、寶石、天賦與摘要。不會傳送任何個人資料。',
-  'pobShare.page.sites': '會連線的網站：pobb.in、pastebin.com',
+    '允許後可在 PoB 購物清單貼上 pastebin 分享網址時取回 PoB 代碼（poe.ninja 與 pobb.in 不需另外授權）。不會傳送任何個人資料。',
+  'pobShare.page.sites': '會連線的網站：pastebin.com',
   'pobShare.page.granted': '已允許',
   'pobShare.page.notGranted': '尚未允許',
   'pobShare.page.grantBtn': '允許',
   'pobShare.page.revokeBtn': '取消允許',
   'pobShare.page.denied': '沒有取得權限，可以再按一次「允許」',
-  'pobShare.page.done': '完成後可以關閉這個分頁，回到市集重新匯入或重新整理 pobb.in 頁面',
+  'pobShare.page.done': '完成後可以關閉這個分頁，回到市集重新匯入',
 
   // Affix Selector (FilterPane & ModItem)
   'filterPane.loading': '載入詞綴資料中...',
@@ -2431,12 +2429,6 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.settings.clearLedgerLabel': '全部資料',
   'marketAnalytics.settings.clearLedgerConfirm':
     '要刪除所有遊戲版本、伺服器與聯盟的售出紀錄嗎？此動作無法復原，建議先匯出備份。',
-  'marketAnalytics.settings.historicalRates': '國際服歷史匯率',
-  'marketAnalytics.settings.historicalRatesHint':
-    '授權讀取 web.poecdn.com 後，超過 24 小時才擷取的國際服紀錄也會以售出當日的通貨交易所匯率換算。',
-  'marketAnalytics.settings.historicalRatesGrant': '授權並回填',
-  'marketAnalytics.settings.historicalRatesGranted': '已授權',
-  'marketAnalytics.settings.backfilled': '已回填 {count} 筆匯率',
   'marketAnalytics.range.7d': '7 天',
   'marketAnalytics.range.30d': '30 天',
   'marketAnalytics.range.90d': '90 天',

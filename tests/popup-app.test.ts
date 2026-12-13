@@ -296,7 +296,7 @@ describe('Popup App Component (Quick Trade Links, Theme Token & Locale Reactivit
     ).toEqual(['https://jp.pathofexile.com']);
     expect(
       resolveQuickTradeRealms({ displayLocale: 'ko', browserLocale: 'zh-TW' }).map((r) => r.origin),
-    ).toEqual(['https://kr.pathofexile.com']);
+    ).toEqual(['https://poe.kakaogames.com']);
     expect(
       resolveQuickTradeRealms({ displayLocale: 'pt', browserLocale: 'zh-TW' }).map((r) => r.origin),
     ).toEqual(['https://br.pathofexile.com']);

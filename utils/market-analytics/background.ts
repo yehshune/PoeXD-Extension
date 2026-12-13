@@ -8,7 +8,7 @@ import { loadCurrencyExchangeIdMap } from '../tw-currency-exchange';
 import { detectTradeContextFromUrl, type PoeVersion } from '../trade-context';
 import type { TradeLeague } from '../trade-leagues';
 import { resolveTradeRealmId, TRADE_PAGE_MATCH_PATTERNS } from '../trade-realms';
-import { INTERNATIONAL_HISTORY_ORIGINS, MARKET_ANALYTICS_PAGE_PATH } from './background-constants';
+import { MARKET_ANALYTICS_PAGE_PATH } from './background-constants';
 import { exportSaleLedgerBackup, importSaleLedgerBackup } from './ledger-backup';
 import type { SaleLedgerStore } from './ledger-store';
 import { createIndexedDbSaleLedgerStore } from './indexeddb-ledger-store';
@@ -231,8 +231,6 @@ export function createBackgroundSaleRateSource(economy: EconomyRateService): Sal
       return outcome.success ? outcome.data : undefined;
     },
     fetchDaily,
-    hasInternationalHistoryPermission: () =>
-      chrome.permissions.contains({ origins: [...INTERNATIONAL_HISTORY_ORIGINS] }),
   };
 }
 
@@ -240,7 +238,7 @@ export async function executeMarketAnalyticsCommand(
   coordinator: SaleLedgerCoordinator,
   store: SaleLedgerStore,
   command: MarketAnalyticsCommand,
-  options: { now: () => number; hasHistoricalPermission: () => Promise<boolean> },
+  options: { now: () => number },
 ): Promise<unknown> {
   switch (command.type) {
     case 'syncNow':
@@ -280,8 +278,6 @@ export async function executeMarketAnalyticsCommand(
       return store.measurePartitions();
     case 'listRateBuckets':
       return store.listRateBuckets();
-    case 'hasHistoricalPermission':
-      return options.hasHistoricalPermission();
   }
 }
 
@@ -378,7 +374,6 @@ export function registerMarketAnalyticsBackground(options: {
       try {
         const value = await executeMarketAnalyticsCommand(coordinator, store, command, {
           now: Date.now,
-          hasHistoricalPermission: rates.hasInternationalHistoryPermission,
         });
         return { ok: true, value };
       } catch (error) {
@@ -406,18 +401,6 @@ export function registerMarketAnalyticsBackground(options: {
         if (outcomes.some((outcome) => outcome.ok)) return coordinator.backfillValuations();
       })
       .catch((error: unknown) => console.error('[MarketAnalytics] Poll failed:', error));
-  });
-  // 使用者授權國際服歷史匯率後，立即回填舊紀錄
-  chrome.permissions.onAdded?.addListener((permissions: { origins?: string[] }) => {
-    if (
-      permissions.origins?.some((origin: string) =>
-        INTERNATIONAL_HISTORY_ORIGINS.some((allowed) => origin === allowed),
-      )
-    ) {
-      void coordinator
-        .backfillValuations()
-        .catch((error: unknown) => console.error('[MarketAnalytics] Backfill failed:', error));
-    }
   });
   return coordinator;
 }

@@ -11,12 +11,8 @@ import {
   isPobbinAssetPath,
   loadPobbinTranslatorData,
   POBBIN_ENGLISH_SUBTITLE_CLASS,
-  POBBIN_ORIGIN,
-  POBBIN_TRANSLATION_SCRIPT_FILE,
-  POBBIN_TRANSLATION_SCRIPT_ID,
   resolvePobbinTranslationConfig,
   startPobbinTranslation,
-  syncPobbinTranslationContentScript,
   type PobbinTranslatorData,
   detectPobbinGameVersion,
 } from '@/utils/pobbin-translator';
@@ -786,40 +782,35 @@ describe('startPobbinTranslation', () => {
     });
     expect(stop).toBeNull();
     expect(loaded).toBe(false);
+    expect(requestedKeys).toContain('marketTranslationPobbin');
     expect(requestedKeys).toContain('marketTranslationResultBilingual');
   });
 
-  it('依選用權限狀態動態註冊與取消註冊 pobb.in 翻譯腳本', async () => {
-    const scripting = {
-      getRegisteredContentScripts: vi.fn(),
-      registerContentScripts: vi.fn().mockResolvedValue(undefined),
-      unregisterContentScripts: vi.fn().mockResolvedValue(undefined),
-    };
+  it('pobb.in 漢化子開關關閉時不翻譯也不載入資料', async () => {
+    expect(
+      resolvePobbinTranslationConfig({
+        stored: {
+          marketTranslation: true,
+          marketTranslationPobbin: false,
+          displayLocale: 'zh-TW',
+        },
+      }),
+    ).toBeNull();
 
-    scripting.getRegisteredContentScripts.mockResolvedValueOnce([]);
-    await syncPobbinTranslationContentScript({
-      hasPermission: async () => true,
-      scripting,
-    });
-    expect(scripting.registerContentScripts).toHaveBeenCalledWith([
-      {
-        id: POBBIN_TRANSLATION_SCRIPT_ID,
-        matches: [POBBIN_ORIGIN],
-        js: [POBBIN_TRANSLATION_SCRIPT_FILE],
-        runAt: 'document_idle',
-        persistAcrossSessions: true,
+    let loaded = false;
+    const stop = await startPobbinTranslation({
+      doc: document,
+      readStorage: async () => ({
+        marketTranslation: true,
+        marketTranslationPobbin: false,
+        displayLocale: 'zh-TW',
+      }),
+      loadJson: async () => {
+        loaded = true;
+        return {};
       },
-    ]);
-
-    scripting.getRegisteredContentScripts.mockResolvedValueOnce([
-      { id: POBBIN_TRANSLATION_SCRIPT_ID },
-    ]);
-    await syncPobbinTranslationContentScript({
-      hasPermission: async () => false,
-      scripting,
     });
-    expect(scripting.unregisterContentScripts).toHaveBeenCalledWith({
-      ids: [POBBIN_TRANSLATION_SCRIPT_ID],
-    });
+    expect(stop).toBeNull();
+    expect(loaded).toBe(false);
   });
 });

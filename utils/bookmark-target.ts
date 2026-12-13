@@ -2,8 +2,8 @@ import { getTradeLeague, parseTradePath } from './trade-context';
 import {
   getSupportedTradeOrigin,
   getTradeRouteRoot,
-  isPoe2OnlyTradeHost,
   resolveTradeOrigin,
+  supportsPoe2LocalePathPrefixes,
 } from './trade-realms';
 import { splitPoe2LocalePrefix } from './trade-route-boundary';
 import { withTradeLeague } from './trade-search-identity';
@@ -44,7 +44,7 @@ export function resolveBookmarkUrl(
       const url = new URL(resolved);
       const target = new URL(origin);
       const needsLocaleSync =
-        isPoe2OnlyTradeHost(target.hostname) &&
+        supportsPoe2LocalePathPrefixes(target.hostname) &&
         'localePrefix' in context &&
         splitPoe2LocalePrefix(url.pathname).localePrefix !== context.localePrefix;
       if (getSupportedTradeOrigin(url.toString()) && (url.origin !== origin || needsLocaleSync)) {
@@ -67,7 +67,9 @@ function rebaseTradeUrl(url: URL, target: URL, targetLocalePrefix?: string): str
   // 認不出版本就無法重算路徑根，硬搬可能變成目標網域上不存在的路由
   if (!path || resolveTradeOrigin(target.origin, path.version) !== target.origin) return undefined;
   const prefixSegments =
-    isPoe2OnlyTradeHost(target.hostname) && targetLocalePrefix ? [targetLocalePrefix] : [];
+    supportsPoe2LocalePathPrefixes(target.hostname) && targetLocalePrefix
+      ? [targetLocalePrefix]
+      : [];
   const pathname = `/${[...prefixSegments, getTradeRouteRoot(path.version, target.hostname), ...path.parts.slice(path.routeRootIndex + 1)].join('/')}`;
   return `${target.origin}${pathname}${url.search}${url.hash}`;
 }
@@ -82,7 +84,7 @@ export function readBookmarkTargetContext(
   if (!location) return {};
   return {
     origin: location.origin,
-    ...(isPoe2OnlyTradeHost(location.hostname)
+    ...(supportsPoe2LocalePathPrefixes(location.hostname)
       ? { localePrefix: splitPoe2LocalePrefix(location.pathname).localePrefix }
       : {}),
     league: getTradeLeague(location.pathname, location.hostname),

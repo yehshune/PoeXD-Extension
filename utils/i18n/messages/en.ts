@@ -414,9 +414,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.dataUpdate.failed': 'Could not get game data status; try again later',
   'settings.marketTranslation.pobbin.label': 'Translate pobb.in share pages',
   'settings.marketTranslation.pobbin.tooltip':
-    'After granting pobb.in access, enabling Chinese Trade Site also translates gear, gems, passives, and summaries on pobb.in using the same language and bilingual settings',
-  'settings.marketTranslation.pobbin.granted': 'Active',
-  'settings.marketTranslation.pobbin.notGranted': 'Needs access',
+    'When Chinese Trade Site is enabled, also translate gear, gems, passives, and summaries on pobb.in using the same language and bilingual settings (reload pobb.in to apply)',
 
   'settings.itemNormalizer.label': 'Rune Override Calculator',
   'settings.itemNormalizer.infoAria': 'Rune Override Calculator info',
@@ -756,7 +754,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pobBuild.error.share.invalidUrl':
     'This link is not supported. Use a PoB share link from poe.ninja, pobb.in or pastebin',
   'pobBuild.error.share.permission':
-    'Importing from pobb.in or pastebin needs permission to connect to that site first',
+    'Importing from pastebin needs permission to connect to pastebin.com first',
   'pobBuild.error.share.notFound': 'This share was not found. The link may have expired',
   'pobBuild.error.share.http': 'The share site is not responding. Try again later',
   'pobBuild.error.share.timeout': 'The share site took too long to respond. Try again later',
@@ -764,19 +762,19 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Could not reach the share site. Check your connection or try again later',
   'pobBuild.error.share.invalid': 'The share site did not return a PoB code',
   'pobBuild.share.grantBtn': 'Grant access',
-  'pobShare.settings.label': 'Import PoB from pobb.in and pastebin links',
+  'pobShare.settings.label': 'Import PoB from pastebin links',
   'pobShare.settings.manageBtn': 'Permissions',
   'pobShare.page.documentTitle': 'PoeXD · PoB share link access',
-  'pobShare.page.title': 'Allow access to pobb.in and pastebin',
+  'pobShare.page.title': 'Allow access to pastebin.com',
   'pobShare.page.description':
-    'Granting access enables two features: (1) fetching PoB codes when you paste a pobb.in or pastebin link into the PoB shopping list (poe.ninja needs no extra permission); (2) translating gear, gems, passives, and summaries on pobb.in pages when Chinese Trade Site is enabled. No personal data is sent.',
-  'pobShare.page.sites': 'Sites contacted: pobb.in, pastebin.com',
+    'Granting access lets the PoB shopping list fetch raw PoB codes when you paste a pastebin share link (poe.ninja and pobb.in need no extra permission). No personal data is sent.',
+  'pobShare.page.sites': 'Site contacted: pastebin.com',
   'pobShare.page.granted': 'Allowed',
   'pobShare.page.notGranted': 'Not allowed yet',
   'pobShare.page.grantBtn': 'Allow',
   'pobShare.page.revokeBtn': 'Revoke',
   'pobShare.page.denied': 'Permission was not granted. You can press Allow again',
-  'pobShare.page.done': 'You can close this tab, then import again or reload your pobb.in page',
+  'pobShare.page.done': 'You can close this tab, then import again',
 
   // Affix Selector (FilterPane & ModItem)
   'filterPane.loading': 'Loading affix data...',
@@ -2581,12 +2579,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.settings.clearLedgerLabel': 'All data',
   'marketAnalytics.settings.clearLedgerConfirm':
     'Delete sale records for every game version, realm and league? This cannot be undone; export a backup first.',
-  'marketAnalytics.settings.historicalRates': 'International historical rates',
-  'marketAnalytics.settings.historicalRatesHint':
-    'Grant access to web.poecdn.com to value International sales captured more than 24 hours late at their sale-day Currency Exchange rate.',
-  'marketAnalytics.settings.historicalRatesGrant': 'Grant and backfill',
-  'marketAnalytics.settings.historicalRatesGranted': 'Granted',
-  'marketAnalytics.settings.backfilled': 'Backfilled {count} rates',
   'marketAnalytics.range.7d': '7 days',
   'marketAnalytics.range.30d': '30 days',
   'marketAnalytics.range.90d': '90 days',

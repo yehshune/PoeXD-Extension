@@ -4,9 +4,10 @@
  * 只接受白名單網站與固定路徑格式，網址來自使用者輸入，視為不可信：不接受帳密、自訂連接埠、
  * 其他路徑，換出的原始代碼網址一律由這裡組出，不沿用輸入的路徑或參數。
  *
- * - poe.ninja：已在 `host_permissions`，不需額外授權。分享頁 `/{poe1|poe2}/pob/<id>`，
- *   原始代碼 `/{poe1|poe2}/pob/raw/<id>`；舊網址 `/pob/<id>` 官網會轉到 poe1（2026-11 實測）。
- * - pobb.in、pastebin.com：選用權限（`optional_host_permissions`），使用者在授權頁同意後才能取用。
+ * - poe.ninja、pobb.in：已在 `host_permissions`，不需額外授權。
+ *   poe.ninja 分享頁 `/{poe1|poe2}/pob/<id>`，原始代碼 `/{poe1|poe2}/pob/raw/<id>`；
+ *   舊網址 `/pob/<id>` 官網會轉到 poe1（2026-11 實測）。
+ * - pastebin.com：通用第三方網站維持選用權限（`optional_host_permissions`），使用者在授權頁同意後才能取用。
  */
 import type { PoeVersion } from './trade-context';
 
@@ -21,7 +22,7 @@ export interface PobShareLink {
 }
 
 /** manifest 的 optional_host_permissions，與授權頁共用 */
-export const POB_SHARE_OPTIONAL_ORIGINS = ['https://pobb.in/*', 'https://pastebin.com/*'] as const;
+export const POB_SHARE_OPTIONAL_ORIGINS = ['https://pastebin.com/*'] as const;
 
 const MAX_INPUT_LENGTH = 512;
 const POE_NINJA_PATH = /^\/(?:(poe1|poe2)\/)?pob\/(?:raw\/)?([A-Za-z0-9_-]{1,64})\/?$/;
@@ -62,7 +63,6 @@ export function parsePobShareUrl(input: string): PobShareLink | undefined {
     return {
       site: 'pobb-in',
       rawUrl: `https://pobb.in/${match[1]}/raw`,
-      optionalOrigin: POB_SHARE_OPTIONAL_ORIGINS[0],
     };
   }
   if (host === 'pastebin.com') {
@@ -71,7 +71,7 @@ export function parsePobShareUrl(input: string): PobShareLink | undefined {
     return {
       site: 'pastebin',
       rawUrl: `https://pastebin.com/raw/${match[1]}`,
-      optionalOrigin: POB_SHARE_OPTIONAL_ORIGINS[1],
+      optionalOrigin: POB_SHARE_OPTIONAL_ORIGINS[0],
     };
   }
   return undefined;

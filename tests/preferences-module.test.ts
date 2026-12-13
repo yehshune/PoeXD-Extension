@@ -59,6 +59,7 @@ describe('Preferences module interface', () => {
       liveSearchTokenMaxAgeSec: 1,
       marketTranslation: false,
       marketTranslationBilingual: true,
+      marketTranslationPobbin: true,
       marketTranslationResultBilingual: false,
       preventNumberInputWheel: false,
       resultModHighlightColor: 'indigo',

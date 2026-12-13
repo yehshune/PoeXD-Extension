@@ -22,6 +22,7 @@ import {
 } from '@/utils/trade-realms';
 import {
   isTradePagePath,
+  POE2_SPA_SITE_MATCH_PATTERNS,
   POE2_SPA_TRADE_EXCLUDE_PATTERNS,
   splitPoe2LocalePrefix,
 } from '@/utils/trade-route-boundary';
@@ -372,5 +373,84 @@ describe('localized path prefixes on pathofexile2.com (/:lang/trade/...)', () =>
         displayLocale: 'zh-TW',
       }),
     ).toBe(false);
+  });
+
+  it('supports Korea (Kakao) PoE 1/2 (poe.kakaogames.com) and PoE 2-only new domain (poe2.kakaogames.com)', () => {
+    expect(isSupportedTradeHost('poe.kakaogames.com')).toBe(true);
+    expect(isSupportedTradeHost('poe2.kakaogames.com')).toBe(true);
+    expect(isPoe2OnlyTradeHost('poe.kakaogames.com')).toBe(false);
+    expect(isPoe2OnlyTradeHost('poe2.kakaogames.com')).toBe(true);
+    expect(resolveTradeRealmId('poe.kakaogames.com')).toBe('international');
+    expect(resolveTradeRealmId('poe2.kakaogames.com')).toBe('international');
+
+    expect(TRADE_PAGE_MATCH_PATTERNS).toContain('*://poe.kakaogames.com/trade*');
+    expect(TRADE_PAGE_MATCH_PATTERNS).toContain('*://poe2.kakaogames.com/trade*');
+    expect(POE2_SPA_SITE_MATCH_PATTERNS).toContain('*://poe2.kakaogames.com/*');
+    expect(POE2_SPA_TRADE_EXCLUDE_PATTERNS).toContain('*://poe2.kakaogames.com/trade');
+    expect(POE2_SPA_TRADE_EXCLUDE_PATTERNS).toContain('*://poe2.kakaogames.com/trade/*');
+
+    expect(getTradeRouteRoot('poe1', 'poe.kakaogames.com')).toBe('trade');
+    expect(getTradeRouteRoot('poe2', 'poe.kakaogames.com')).toBe('trade2');
+    expect(getTradeRouteRoot('poe2', 'poe2.kakaogames.com')).toBe('trade');
+
+    expect(resolveTradeOrigin('https://poe2.kakaogames.com', 'poe1')).toBe(
+      'https://poe.kakaogames.com',
+    );
+    expect(resolveTradeOrigin('https://poe2.kakaogames.com', 'poe2')).toBe(
+      'https://poe2.kakaogames.com',
+    );
+    expect(buildTradeRootUrl('https://poe2.kakaogames.com', 'poe1')).toBe(
+      'https://poe.kakaogames.com/trade',
+    );
+    expect(buildTradeRootUrl('https://poe2.kakaogames.com', 'poe2')).toBe(
+      'https://poe2.kakaogames.com/trade',
+    );
+    expect(buildTradeRootUrl('https://poe.kakaogames.com', 'poe2')).toBe(
+      'https://poe.kakaogames.com/trade2',
+    );
+
+    expect(
+      resolveBookmarkUrl(
+        'https://poe.kakaogames.com/trade2/search/poe2/Standard/abc',
+        { leaguePinned: true },
+        { origin: 'https://poe2.kakaogames.com' },
+      ),
+    ).toBe('https://poe2.kakaogames.com/trade/search/poe2/Standard/abc');
+    expect(
+      resolveBookmarkUrl(
+        'https://poe2.kakaogames.com/trade/search/poe2/Standard/abc',
+        { leaguePinned: true },
+        { origin: 'https://poe.kakaogames.com' },
+      ),
+    ).toBe('https://poe.kakaogames.com/trade2/search/poe2/Standard/abc');
+    expect(
+      resolveBookmarkUrl(
+        'https://poe.kakaogames.com/trade/search/Standard/abc',
+        { leaguePinned: true },
+        { origin: 'https://poe2.kakaogames.com' },
+      ),
+    ).toBe('https://poe.kakaogames.com/trade/search/Standard/abc');
+    expect(
+      resolveBookmarkUrl(
+        'https://pathofexile2.com/br/trade/search/poe2/Standard/abc',
+        { leaguePinned: true },
+        { origin: 'https://poe2.kakaogames.com', localePrefix: 'br' },
+      ),
+    ).toBe('https://poe2.kakaogames.com/trade/search/poe2/Standard/abc');
+    expect(
+      readBookmarkTargetContext(new URL('https://poe2.kakaogames.com/trade/search/poe2/Standard')),
+    ).toEqual({
+      origin: 'https://poe2.kakaogames.com',
+      league: 'Standard',
+    });
+
+    expect(resolvePageLocale({ hostname: 'poe.kakaogames.com' })).toBe('ko');
+    expect(resolvePageLocale({ hostname: 'poe2.kakaogames.com' })).toBe('ko');
+    expect(isMarketTranslationHost('poe.kakaogames.com')).toBe(false);
+    expect(isMarketTranslationHost('poe2.kakaogames.com')).toBe(false);
+    expect(MARKET_TRANSLATION_MATCH_PATTERNS.some((p) => p.includes('kakaogames'))).toBe(false);
+    expect(
+      buildLiveSearchWebSocketUrl('https://poe2.kakaogames.com', 'poe2', 'Standard', 'abc'),
+    ).toBe('wss://poe2.kakaogames.com/api/trade/live/poe2/Standard/abc');
   });
 });

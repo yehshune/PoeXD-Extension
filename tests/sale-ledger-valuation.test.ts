@@ -31,20 +31,16 @@ describe('Sale Record valuation', () => {
     });
   });
 
-  it('leaves older International sales unvalued until the historical permission is granted', async () => {
+  it('automatically backfills older International sales from the daily CDN snapshot', async () => {
     const daily = (_key: unknown, day: string) =>
       day === '2026-12-05' ? { primary: 'chaos', rates: { chaos: 1, divine: 150 } } : undefined;
-    const { coordinator, access, rateCalls } = setupLedger({ live: () => liveRates, daily });
+    const { coordinator, rateCalls } = setupLedger({ live: () => liveRates, daily });
     await coordinator.ingest({
       ...intl,
       entries: [saleEntry('a', { currency: 'divine', time: at(T0 - 5 * DAY) })],
     });
-    expect((await coordinator.listRecords(intl))[0].valuation).toBeUndefined();
-    expect(rateCalls.daily).toEqual([]);
 
-    access.permission = true;
-    expect(await coordinator.backfillValuations()).toBe(1);
-
+    expect(rateCalls.daily).toEqual(['2026-12-05']);
     expect((await coordinator.listRecords(intl))[0].valuation).toMatchObject({
       source: 'currency-exchange-cdn',
       currencyRate: 150,

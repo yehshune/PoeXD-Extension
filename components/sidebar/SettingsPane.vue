@@ -119,6 +119,7 @@ const {
   marketTranslation,
   marketTranslationBilingual,
   marketTranslationResultBilingual,
+  marketTranslationPobbin,
   enableDataUpdate,
 } = toRefs(preferenceState);
 
@@ -444,6 +445,7 @@ const openPobSharePermissionPage = () => {
             :market-translation="marketTranslation"
             :market-translation-bilingual="marketTranslationBilingual"
             :market-translation-result-bilingual="marketTranslationResultBilingual"
+            :market-translation-pobbin="marketTranslationPobbin"
             :reload-required="marketTranslationReloadRequired"
             @update:market-translation="
               (value) => {
@@ -463,8 +465,13 @@ const openPobSharePermissionPage = () => {
                 savePreference('marketTranslationResultBilingual');
               }
             "
+            @update:market-translation-pobbin="
+              (value) => {
+                marketTranslationPobbin = value;
+                savePreference('marketTranslationPobbin');
+              }
+            "
             @reload="reloadPage"
-            @open-pob-share-permission="openPobSharePermissionPage"
           />
 
           <DataUpdateSettings

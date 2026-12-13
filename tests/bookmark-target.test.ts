@@ -13,19 +13,49 @@ import { detectTradeContextFromUrl } from '@/utils/trade-context';
 import { isEligibleTradeUrl } from '@/utils/live-search-coordinator';
 
 describe('Trade realm registry', () => {
-  it('supports international, language subdomains, Taiwan and Tencent hosts', () => {
+  it('supports international, language subdomains, Korea (Kakao), Taiwan and Tencent hosts', () => {
     expect(findTradeRealm('www.pathofexile.com')?.id).toBe('international');
     expect(findTradeRealm('ru.pathofexile.com')?.id).toBe('international');
+    expect(findTradeRealm('poe.kakaogames.com')?.id).toBe('international');
+    expect(findTradeRealm('poe2.kakaogames.com')?.id).toBe('international');
     expect(findTradeRealm('pathofexile.tw')?.id).toBe('garena-tw');
     expect(findTradeRealm('poe.game.qq.com')?.id).toBe('tencent');
   });
 
-  it('does not support Korean realms or look-alike hosts', () => {
-    expect(isSupportedTradeHost('poe.kakaogames.com')).toBe(false);
+  it('does not support deprecated Daum, promo subdomains, or look-alike hosts', () => {
     expect(isSupportedTradeHost('pathofexile2.kakaogames.com')).toBe(false);
+    expect(isSupportedTradeHost('sub.poe.kakaogames.com')).toBe(false);
+    expect(isSupportedTradeHost('sub.poe2.kakaogames.com')).toBe(false);
     expect(isSupportedTradeHost('poe.game.daum.net')).toBe(false);
     expect(isSupportedTradeHost('evilpathofexile.com')).toBe(false);
     expect(isSupportedTradeHost('game.qq.com')).toBe(false);
+  });
+
+  it('injects the content script on Korean Kakao PoE 1 and PoE 2 trade pages', () => {
+    expect(TRADE_PAGE_MATCH_PATTERNS).toContain('*://poe.kakaogames.com/trade*');
+    expect(TRADE_PAGE_MATCH_PATTERNS).toContain('*://poe2.kakaogames.com/trade*');
+    expect(
+      detectTradeContextFromUrl('https://poe.kakaogames.com/trade/search/Standard/abc'),
+    ).toEqual({
+      isTradePage: true,
+      version: 'poe1',
+    });
+    expect(
+      detectTradeContextFromUrl('https://poe.kakaogames.com/trade2/search/poe2/Standard/abc'),
+    ).toEqual({
+      isTradePage: true,
+      version: 'poe2',
+    });
+    expect(
+      detectTradeContextFromUrl('https://poe2.kakaogames.com/trade/search/poe2/Standard/abc'),
+    ).toEqual({
+      isTradePage: true,
+      version: 'poe2',
+    });
+    expect(isEligibleTradeUrl('https://poe.kakaogames.com/trade/search/Standard/abc')).toBe(true);
+    expect(isEligibleTradeUrl('https://poe2.kakaogames.com/trade/search/poe2/Standard/abc')).toBe(
+      true,
+    );
   });
 
   it('injects the content script on Tencent trade pages', () => {
@@ -50,9 +80,11 @@ describe('Trade realm registry', () => {
     expect(getTradeRealmLabel('not a url')).toBeUndefined();
   });
 
-  it('supports price conversion on international and Taiwan realms only', () => {
+  it('supports price conversion on international (including Korea) and Taiwan realms only', () => {
     expect(isPriceConversionSupported('www.pathofexile.com')).toBe(true);
     expect(isPriceConversionSupported('jp.pathofexile.com')).toBe(true);
+    expect(isPriceConversionSupported('poe.kakaogames.com')).toBe(true);
+    expect(isPriceConversionSupported('poe2.kakaogames.com')).toBe(true);
     expect(isPriceConversionSupported('pathofexile.tw')).toBe(true);
     expect(isPriceConversionSupported('poe.game.qq.com')).toBe(false);
     expect(isPriceConversionSupported('example.com')).toBe(false);

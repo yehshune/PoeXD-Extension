@@ -4,15 +4,21 @@
  * - PoE1：`/trade/search/{league}/{searchId}[/live]`
  * - PoE2：`/trade2/search/poe2/{league}/{searchId}[/live]`
  * - 台服（pathofexile.tw）同樣是 `/trade/search/...`
- * - PoE 2 專屬網域（pathofexile2.com）：`/trade/search/poe2/{league}/{searchId}[/live]`
+ * - 韓服（poe.kakaogames.com）同國際服；PoE 2 專屬網域（pathofexile2.com、poe2.kakaogames.com）：`/trade/search/poe2/{league}/{searchId}[/live]`
  */
 
-/** 與 `utils/trade-realms.ts` 的 `isPoe2OnlyTradeHost` 相同：根網域本身或其子網域 */
+/** 與 `utils/trade-realms.ts` 的 `isPoe2OnlyTradeHost` 相同 */
 function isPoe2OnlyHost(hostname: string): boolean {
-  return hostname === 'pathofexile2.com' || hostname.endsWith('.pathofexile2.com');
+  const host = hostname.toLowerCase();
+  return (
+    host === 'pathofexile2.com' ||
+    host.endsWith('.pathofexile2.com') ||
+    host === 'poe2.kakaogames.com'
+  );
 }
 
-export const TRADE_SEARCH_URL = /pathofexile2?\.(com|tw)\/trade2?\/search\//;
+export const TRADE_SEARCH_URL =
+  /(?:pathofexile2?\.(?:com|tw)|poe2?\.kakaogames\.com)\/trade2?\/search\//;
 
 export type TradeGame = 'poe1' | 'poe2';
 

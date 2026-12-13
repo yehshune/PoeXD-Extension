@@ -80,7 +80,6 @@ export interface MarketAnalyticsCommandMap {
   usage: { request: undefined; result: { bytes: number } };
   partitionSizes: { request: undefined; result: Record<string, number> };
   listRateBuckets: { request: undefined; result: RateBucketEntry[] };
-  hasHistoricalPermission: { request: undefined; result: boolean };
 }
 
 export type MarketAnalyticsCommandName = keyof MarketAnalyticsCommandMap;
@@ -137,7 +136,6 @@ const NO_REQUEST = [
   'usage',
   'partitionSizes',
   'listRateBuckets',
-  'hasHistoricalPermission',
   'clearLedger',
 ] as const satisfies readonly MarketAnalyticsCommandName[];
 

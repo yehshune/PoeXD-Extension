@@ -85,7 +85,7 @@ export interface PobBuilds {
    * 分享網址或無法解碼的代碼回傳 undefined，不影響錯誤狀態。
    */
   previewDefaultName(code: string): Promise<string | undefined>;
-  /** 開啟分享網址的授權頁（pobb.in、pastebin 需要使用者同意） */
+  /** 開啟分享網址的授權頁（pastebin.com 需要使用者同意） */
   openSharePermissionPage(): void;
   /**
    * 換成新的 PoB 代碼，保留名稱、進度與搜尋調整，清掉新代碼裡已不存在的項目；成功回傳 true，
