@@ -101,6 +101,12 @@ export function supportsPoe2LocalePathPrefixes(hostname: string | undefined): bo
   return !!host && POE2_ONLY_WILDCARD_DOMAINS.some((domain) => matchesDomain(host, domain));
 }
 
+/** 該網域是否為 PoE 2 新版 SPA 頁框（`pathofexile2.com`：`/api/trade/data/leagues` 需 DPoP，公開設定位於 `/internal-api/content/trade`） */
+export function usesPoe2NextTradeFrame(hostname: string | undefined): boolean {
+  const host = hostname?.trim().toLowerCase();
+  return !!host && POE2_ONLY_WILDCARD_DOMAINS.some((domain) => matchesDomain(host, domain));
+}
+
 /** 該網域上指定遊戲版本的市集路徑根：`trade` 或 `trade2`（PoE 2 專屬網域一律是 `trade`） */
 export function getTradeRouteRoot(
   version: PoeVersion,

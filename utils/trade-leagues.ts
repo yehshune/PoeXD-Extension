@@ -1,5 +1,5 @@
 import type { PoeVersion } from './trade-context';
-import { getTradeRouteRoot, supportsPoe2LocalePathPrefixes } from './trade-realms';
+import { getTradeRouteRoot, usesPoe2NextTradeFrame } from './trade-realms';
 import { withTimeout } from './promise-timeout';
 import { t } from './i18n';
 
@@ -14,6 +14,11 @@ const POE2_NEXT_CONTENT_TRADE_URL = '/internal-api/content/trade';
 export interface TradeLeague {
   id: string;
   text: string;
+}
+
+export interface FetchTradeLeaguesOptions {
+  timeoutMs?: number;
+  hostname?: string;
 }
 
 type TradeLeagueHttpClient = (
@@ -31,14 +36,31 @@ function extractRawLeagueList(payload: unknown, fromContentTrade: boolean): unkn
   return Array.isArray(payload.result) ? payload.result : null;
 }
 
+async function readLeagueJson(
+  response: Pick<Response, 'ok' | 'status' | 'json'>,
+): Promise<unknown> {
+  if (!response.ok) {
+    throw new Error(t('bookmark.league.httpFailed', { status: response.status }));
+  }
+  return (await response.json()) as unknown;
+}
+
 export async function fetchTradeLeagues(
   version: PoeVersion,
   http: TradeLeagueHttpClient = fetch,
-  timeoutMs: number = DEFAULT_TRADE_LEAGUES_TIMEOUT_MS,
-  hostname: string | undefined = globalThis.location?.hostname,
+  options?: number | FetchTradeLeaguesOptions,
 ): Promise<TradeLeague[]> {
+  const timeoutMs =
+    typeof options === 'number'
+      ? options
+      : (options?.timeoutMs ?? DEFAULT_TRADE_LEAGUES_TIMEOUT_MS);
+  const hostname =
+    typeof options === 'object' && options !== null && 'hostname' in options
+      ? options.hostname
+      : globalThis.location?.hostname;
+
   // 以相對路徑向目前市集頁同源請求，路徑根依目前網域決定
-  const useContentTradeDirectly = version === 'poe2' && supportsPoe2LocalePathPrefixes(hostname);
+  const useContentTradeDirectly = version === 'poe2' && usesPoe2NextTradeFrame(hostname);
   const routeRoot = getTradeRouteRoot(version, hostname);
   const controller =
     http === fetch && typeof AbortController !== 'undefined' ? new AbortController() : undefined;
@@ -46,27 +68,22 @@ export async function fetchTradeLeagues(
     ? { credentials: 'same-origin', signal: controller.signal }
     : { credentials: 'same-origin' };
 
-  let payload: unknown;
-  let fromContentTrade = useContentTradeDirectly;
+  let fetched: { payload: unknown; fromContentTrade: boolean };
   try {
-    payload = await withTimeout(
+    fetched = await withTimeout(
       (async () => {
         const primaryUrl = useContentTradeDirectly
           ? POE2_NEXT_CONTENT_TRADE_URL
           : `/api/${routeRoot}/data/leagues`;
-        const response = await http(primaryUrl, init);
-        if (!useContentTradeDirectly && version === 'poe2' && response.status === 401) {
-          fromContentTrade = true;
-          const fallback = await http(POE2_NEXT_CONTENT_TRADE_URL, init);
-          if (!fallback.ok) {
-            throw new Error(t('bookmark.league.httpFailed', { status: fallback.status }));
-          }
-          return (await fallback.json()) as unknown;
+        const primaryResponse = await http(primaryUrl, init);
+        if (!useContentTradeDirectly && version === 'poe2' && primaryResponse.status === 401) {
+          const fallbackResponse = await http(POE2_NEXT_CONTENT_TRADE_URL, init);
+          return { payload: await readLeagueJson(fallbackResponse), fromContentTrade: true };
         }
-        if (!response.ok) {
-          throw new Error(t('bookmark.league.httpFailed', { status: response.status }));
-        }
-        return (await response.json()) as unknown;
+        return {
+          payload: await readLeagueJson(primaryResponse),
+          fromContentTrade: useContentTradeDirectly,
+        };
       })(),
       timeoutMs,
       t('bookmark.league.timeout'),
@@ -75,7 +92,7 @@ export async function fetchTradeLeagues(
     controller?.abort();
     throw err;
   }
-  const rawList = extractRawLeagueList(payload, fromContentTrade);
+  const rawList = extractRawLeagueList(fetched.payload, fetched.fromContentTrade);
   if (!rawList) {
     throw new Error(t('bookmark.league.invalidFormat'));
   }

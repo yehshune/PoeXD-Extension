@@ -41,7 +41,7 @@ describe('Trade league discovery', () => {
     expect(http).toHaveBeenCalledWith('/api/trade2/data/leagues', { credentials: 'same-origin' });
   });
 
-  it('uses /internal-api/content/trade on pathofexile2.com to avoid DPoP 401 on /api/trade/data/leagues', async () => {
+  it('uses /internal-api/content/trade on pathofexile2.com and its subdomains to avoid DPoP 401', async () => {
     const http = vi.fn(async () => ({
       ok: true,
       status: 200,
@@ -57,12 +57,17 @@ describe('Trade league discovery', () => {
       }),
     }));
 
-    await expect(fetchTradeLeagues('poe2', http, undefined, 'pathofexile2.com')).resolves.toEqual([
-      { id: 'Conquerors of Wraeclast', text: 'Conquerors of Wraeclast' },
-      { id: 'Standard', text: 'Standard' },
-    ]);
-    expect(http).toHaveBeenCalledTimes(1);
-    expect(http).toHaveBeenCalledWith('/internal-api/content/trade', {
+    for (const hostname of ['pathofexile2.com', 'www.pathofexile2.com']) {
+      await expect(fetchTradeLeagues('poe2', http, { hostname })).resolves.toEqual([
+        { id: 'Conquerors of Wraeclast', text: 'Conquerors of Wraeclast' },
+        { id: 'Standard', text: 'Standard' },
+      ]);
+    }
+    expect(http).toHaveBeenCalledTimes(2);
+    expect(http).toHaveBeenNthCalledWith(1, '/internal-api/content/trade', {
+      credentials: 'same-origin',
+    });
+    expect(http).toHaveBeenNthCalledWith(2, '/internal-api/content/trade', {
       credentials: 'same-origin',
     });
   });
@@ -90,7 +95,7 @@ describe('Trade league discovery', () => {
     });
 
     await expect(
-      fetchTradeLeagues('poe2', http, undefined, 'poe2.kakaogames.com'),
+      fetchTradeLeagues('poe2', http, { hostname: 'poe2.kakaogames.com' }),
     ).resolves.toEqual([{ id: 'Conquerors of Wraeclast', text: 'Conquerors of Wraeclast' }]);
     expect(http.mock.calls.map(([url]) => url)).toEqual([
       '/api/trade/data/leagues',

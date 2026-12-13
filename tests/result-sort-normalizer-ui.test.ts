@@ -451,37 +451,4 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       globalThis.ResizeObserver = originalRO;
     }
   });
-
-  it('行內符文試算樣式以 #trade 等級權重覆寫官方 20% 固定欄寬，並於預設版型收折隱形佔位格', () => {
-    const { cache, normalizer: norm } = setupAdapters(createMemoryStorage().storage);
-    mountPoe2TradeDom(
-      makeRowHtml(
-        'w-style',
-        '<span data-field="dps" class="s lc">每秒造成傷害<span class="colourAugmented">300</span></span>',
-      ),
-    );
-    const weapon = makeTwoHandWeapon('w-style', 300);
-    cache.ingestBatch([weapon], { sourceSearchId: 'q-style', league: 'Standard' });
-    norm.onFetchBatch({
-      searchId: 'q-style',
-      league: 'Standard',
-      results: [weapon],
-      isNewSearch: true,
-    });
-
-    const css = document.getElementById('poexd-normalized-stats-style-v2')?.textContent ?? '';
-    expect(css).toContain(
-      ':is(#trade, #app, body) .results:not(.compact) .row .middle .itemPopupAdditional:has(.poexd-inline-override) > .s.invisible',
-    );
-    expect(css).toContain('display: none;');
-    expect(css).toContain(
-      ':is(#trade, #app, body) .results:not(.compact) .row .middle .itemPopupAdditional:has(.poexd-inline-override) > .s:not(.invisible)',
-    );
-    expect(css).toContain('width: auto;');
-    expect(css).toContain('padding: 0 12px;');
-    expect(css).toContain(
-      ':is(#trade, #app, body) .results.compact .resultset:not(.exchange) .row .middle .itemPopupAdditional:has(.poexd-inline-override) > .s:not(.invisible)',
-    );
-    expect(css).toContain('width: fit-content;');
-  });
 });

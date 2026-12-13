@@ -218,6 +218,42 @@ describe('Sale history capture on the official Trade page', () => {
     );
     await expect(page.relayLeagues({ gameVersion: 'poe2' })).resolves.toEqual([]);
   });
+
+  it('relays PoE2 leagues from /internal-api/content/trade on pathofexile2.com', async () => {
+    const fetchClient = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            context: {
+              realm: 'poe2',
+              leagues: [
+                { id: 'Conquerors of Wraeclast', realm: 'poe2', text: 'Conquerors of Wraeclast' },
+                { id: 'Standard', realm: 'poe2', text: 'Standard' },
+              ],
+            },
+          }),
+          { status: 200 },
+        ),
+    );
+    const page = capture({
+      version: 'poe2',
+      location: {
+        origin: 'https://pathofexile2.com',
+        hostname: 'pathofexile2.com',
+        pathname: '/trade/search/poe2/Conquerors%20of%20Wraeclast',
+      },
+      fetchClient,
+    });
+
+    await expect(page.relayLeagues({ gameVersion: 'poe2' })).resolves.toEqual([
+      { id: 'Conquerors of Wraeclast', text: 'Conquerors of Wraeclast' },
+      { id: 'Standard', text: 'Standard' },
+    ]);
+    expect(fetchClient).toHaveBeenCalledWith(
+      '/internal-api/content/trade',
+      expect.objectContaining({ credentials: 'same-origin' }),
+    );
+  });
 });
 
 describe('Market Analytics command validation', () => {
