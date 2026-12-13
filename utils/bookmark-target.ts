@@ -1,5 +1,11 @@
 import { getTradeLeague, parseTradePath } from './trade-context';
-import { getSupportedTradeOrigin, getTradeRouteRoot, resolveTradeOrigin } from './trade-realms';
+import {
+  getSupportedTradeOrigin,
+  getTradeRouteRoot,
+  isPoe2OnlyTradeHost,
+  resolveTradeOrigin,
+} from './trade-realms';
+import { splitPoe2LocalePrefix } from './trade-route-boundary';
 import { withTradeLeague } from './trade-search-identity';
 
 /**
@@ -11,13 +17,15 @@ export const BOOKMARK_AUTO_LEAGUE = 'Auto';
 export interface BookmarkTargetContext {
   /** 目前所在官方市集的 origin（例如 `https://poe.game.qq.com`）。 */
   origin?: string;
+  /** 目前所在 `pathofexile2.com` 的語系路徑前綴（例如 `'br'`）；非語系前綴頁為 `undefined` */
+  localePrefix?: string;
   /** 目前頁面的聯盟；未知時自動書籤保留記錄中的聯盟。 */
   league?: string;
 }
 
 /**
  * 將書籤記錄的網址解析為可在目前網域、目前聯盟開啟的網址。
- * 書籤本身不綁網域：一律改寫為目前所在的官方市集 origin。
+ * 書籤本身不綁網域：一律改寫為目前所在的官方市集 origin（`pathofexile2.com` 亦對齊目前語系前綴）。
  */
 export function resolveBookmarkUrl(
   storedUrl: string,
@@ -34,8 +42,13 @@ export function resolveBookmarkUrl(
   if (origin) {
     try {
       const url = new URL(resolved);
-      if (getSupportedTradeOrigin(url.toString()) && url.origin !== origin) {
-        resolved = rebaseTradeUrl(url, new URL(origin)) ?? resolved;
+      const target = new URL(origin);
+      const needsLocaleSync =
+        isPoe2OnlyTradeHost(target.hostname) &&
+        'localePrefix' in context &&
+        splitPoe2LocalePrefix(url.pathname).localePrefix !== context.localePrefix;
+      if (getSupportedTradeOrigin(url.toString()) && (url.origin !== origin || needsLocaleSync)) {
+        resolved = rebaseTradeUrl(url, target, context.localePrefix) ?? resolved;
       }
     } catch {
       return resolved;
@@ -49,11 +62,13 @@ export function resolveBookmarkUrl(
  * PoE 2 專屬網域（`pathofexile2.com`）是 `trade`，所以路徑根要依目標網域重算。
  * PoE 1 網址無法搬到 PoE 2 專屬網域、或認不出版本時，回傳 undefined 保留原網址。
  */
-function rebaseTradeUrl(url: URL, target: URL): string | undefined {
+function rebaseTradeUrl(url: URL, target: URL, targetLocalePrefix?: string): string | undefined {
   const path = parseTradePath(url.pathname, url.hostname);
   // 認不出版本就無法重算路徑根，硬搬可能變成目標網域上不存在的路由
   if (!path || resolveTradeOrigin(target.origin, path.version) !== target.origin) return undefined;
-  const pathname = `/${[getTradeRouteRoot(path.version, target.hostname), ...path.parts.slice(path.routeRootIndex + 1)].join('/')}`;
+  const prefixSegments =
+    isPoe2OnlyTradeHost(target.hostname) && targetLocalePrefix ? [targetLocalePrefix] : [];
+  const pathname = `/${[...prefixSegments, getTradeRouteRoot(path.version, target.hostname), ...path.parts.slice(path.routeRootIndex + 1)].join('/')}`;
   return `${target.origin}${pathname}${url.search}${url.hash}`;
 }
 
@@ -67,6 +82,9 @@ export function readBookmarkTargetContext(
   if (!location) return {};
   return {
     origin: location.origin,
+    ...(isPoe2OnlyTradeHost(location.hostname)
+      ? { localePrefix: splitPoe2LocalePrefix(location.pathname).localePrefix }
+      : {}),
     league: getTradeLeague(location.pathname, location.hostname),
   };
 }

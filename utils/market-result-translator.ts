@@ -620,10 +620,10 @@ export function createResultTranslator(
   const writeLineGroups = (element: Element, groups: Text[][], translated: string) => {
     const lines = translated.split('\n');
     if (lines.length === groups.length) {
-      groups.forEach((group, i) => writeLineGroup(element, group, lines[i]));
-    } else {
-      writeLineGroup(element, groups.flat(), translated);
+      return groups.forEach((group, i) => writeLineGroup(element, group, lines[i]));
     }
+    writeLineGroup(element, groups[0], translated);
+    groups.slice(1).forEach((group) => group.forEach((node) => setText(node, '')));
   };
 
   const translateStat = (element: Element) => {

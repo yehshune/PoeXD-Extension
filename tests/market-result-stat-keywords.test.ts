@@ -11,6 +11,7 @@ const BASE_DATA: ResultTranslatorData = {
     '3837707023': [['Minions have {0:+d}% to Chaos Resistance', '召喚物{0:+d}%混沌抗性']],
     '2639966148': [['Minions Revive {0:d}% faster', '召喚物的復甦速度加快{0:d}%']],
     '777777': [['Chaos Resistance', '混沌抗性']],
+    '888888': [['Chaos\nHits ignore Resistance', '混沌命中無視抗性']],
     '999999': [
       [
         'Minions Revive {0:d}% faster\nMinions have {1:+d}% to Chaos Resistance',
@@ -149,5 +150,20 @@ describe('createResultTranslator — PoE 2 stat keyword spans', () => {
     const desc = document.getElementById('desc')!;
     expect(desc.textContent).toBe('被招架的敵人承受更多傷害。');
     expect(desc.querySelector('.keyword')?.textContent).toBe('');
+  });
+
+  it('keeps collapsed multiline translations before <br> even when only the second line has plain text', () => {
+    document.body.innerHTML = `
+      <div class="item-mod">
+        <span data-field="stat.explicit.stat_888888" class="s lc"><span><span class="keyword">Chaos</span></span><br><span>Hits ignore Resistance</span></span>
+      </div>
+    `;
+
+    const translator = createResultTranslator(BASE_DATA);
+    translator.translate(document.body);
+
+    const field = document.querySelector('[data-field="stat.explicit.stat_888888"]')!;
+    const spans = Array.from(field.children).filter((el) => el.tagName === 'SPAN');
+    expect(spans.map((el) => el.textContent)).toEqual(['混沌命中無視抗性', '']);
   });
 });

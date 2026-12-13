@@ -112,7 +112,28 @@ function isUnmodifiedPrimaryClick(event: MouseEvent): boolean {
   );
 }
 
-function isCrossBoundaryAnchorClick(event: MouseEvent, win: Window, insideTrade: boolean): boolean {
+function tradeRouteLocale(pathname: string): Poe2LocalePathPrefix {
+  return splitPoe2LocalePrefix(pathname).localePrefix ?? 'en';
+}
+
+function crossesTradeBoundary(
+  nextPathname: string,
+  insideTrade: boolean,
+  initialLocale: Poe2LocalePathPrefix,
+): boolean {
+  const nextInside = isTradePagePath(nextPathname);
+  if (nextInside !== insideTrade) return true;
+  // 市集內切換語系前綴（如 `/trade` ↔ `/br/trade`）時，`market-translation*.content.ts`
+  // 與頁面語系快取需靠整頁導航／重載重新初始化。
+  return insideTrade && tradeRouteLocale(nextPathname) !== initialLocale;
+}
+
+function isCrossBoundaryAnchorClick(
+  event: MouseEvent,
+  win: Window,
+  insideTrade: boolean,
+  initialLocale: Poe2LocalePathPrefix,
+): boolean {
   if (!isUnmodifiedPrimaryClick(event)) return false;
   const rawTarget = event.target as (Element & { parentElement?: Element | null }) | null;
   const targetEl =
@@ -136,10 +157,10 @@ function isCrossBoundaryAnchorClick(event: MouseEvent, win: Window, insideTrade:
   }
   if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') return false;
   if (resolved.origin !== win.location.origin) return false;
-  return isTradePagePath(resolved.pathname) !== insideTrade;
+  return crossesTradeBoundary(resolved.pathname, insideTrade, initialLocale);
 }
 
-/** 網址跨過市集邊界時切為原生導航或重新載入一次；回傳停止監看的函式 */
+/** 網址跨過市集邊界（或市集內切換語系前綴）時切為原生導航或重新載入一次；回傳停止監看的函式 */
 export function watchTradeRouteBoundary(options: TradeRouteBoundaryOptions): () => void {
   const win = options.win ?? window;
   // 若初始路徑本身就與宣告側不符（例如 match pattern 區分大小寫或比對到 `/tradehouse`），
@@ -148,6 +169,7 @@ export function watchTradeRouteBoundary(options: TradeRouteBoundaryOptions): () 
     return () => {};
   }
 
+  const initialLocale = tradeRouteLocale(win.location.pathname);
   const reload =
     options.reload ??
     (() => {
@@ -158,7 +180,11 @@ export function watchTradeRouteBoundary(options: TradeRouteBoundaryOptions): () 
   let reloading = false;
 
   const check = () => {
-    if (reloading || isTradePagePath(win.location.pathname) === options.insideTrade) return;
+    if (
+      reloading ||
+      !crossesTradeBoundary(win.location.pathname, options.insideTrade, initialLocale)
+    )
+      return;
     reloading = true;
     stop();
     reload();
@@ -172,7 +198,9 @@ export function watchTradeRouteBoundary(options: TradeRouteBoundaryOptions): () 
   // 又讓同掛在 document capture 的線上搜尋主控台防誤點守衛（live-search-console-host-guard）
   // 仍能執行 preventDefault() 取消導航。
   const onClick = (event: MouseEvent) => {
-    if (reloading || !isCrossBoundaryAnchorClick(event, win, options.insideTrade)) return;
+    if (reloading || !isCrossBoundaryAnchorClick(event, win, options.insideTrade, initialLocale)) {
+      return;
+    }
     event.stopPropagation();
   };
   win.document?.addEventListener('click', onClick, true);

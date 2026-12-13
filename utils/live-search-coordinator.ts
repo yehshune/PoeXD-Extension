@@ -22,9 +22,10 @@ import {
   buildTradeRootUrl,
   DEFAULT_TRADE_ORIGIN,
   getSupportedTradeOrigin,
+  isPoe2OnlyTradeHost,
   isSupportedTradeHost,
 } from './trade-realms';
-import { isTradePagePath } from './trade-route-boundary';
+import { isTradePagePath, splitPoe2LocalePrefix } from './trade-route-boundary';
 
 export const LIVE_SEARCH_PRIMARY_STORAGE_KEY = LIVE_SEARCH_PRIMARY_STORAGE_KEY_POE2;
 export const DEFAULT_FORWARD_ENQUEUE_TIMEOUT_MS = 2500;
@@ -120,8 +121,20 @@ export function isTabEligibleAsPrimary(tab?: LiveSearchTab, expectedVersion?: Po
   return isEligibleTradeUrl(effectiveUrl, expectedVersion);
 }
 
-export function buildDefaultTradeUrl(version: PoeVersion = 'poe2', origin?: string): string {
-  return buildTradeRootUrl(getSupportedTradeOrigin(origin) ?? DEFAULT_TRADE_ORIGIN, version);
+export function buildDefaultTradeUrl(version: PoeVersion = 'poe2', originOrUrl?: string): string {
+  const origin = getSupportedTradeOrigin(originOrUrl) ?? DEFAULT_TRADE_ORIGIN;
+  if (version === 'poe2' && originOrUrl) {
+    try {
+      const parsed = new URL(originOrUrl);
+      if (isPoe2OnlyTradeHost(parsed.hostname)) {
+        const { localePrefix } = splitPoe2LocalePrefix(parsed.pathname);
+        if (localePrefix) return `${origin}/${localePrefix}/trade`;
+      }
+    } catch {
+      // ignore invalid URL and fall back to root
+    }
+  }
+  return buildTradeRootUrl(origin, version);
 }
 
 export function createInMemoryLiveSearchStorage(): LiveSearchSessionStorage {

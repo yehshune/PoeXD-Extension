@@ -288,4 +288,38 @@ describe('watchTradeRouteBoundary', () => {
 
     stop();
   });
+
+  it('reloads when switching between different locale prefixes inside trade, but ignores /trade <-> /en/trade and non-trade locale switches', () => {
+    history.replaceState(null, '', '/trade/search/poe2');
+    const reload = vi.fn();
+    let notify = () => {};
+    const stop = watchTradeRouteBoundary({
+      insideTrade: true,
+      reload,
+      subscribe: (onChange) => {
+        notify = onChange;
+        return () => {};
+      },
+    });
+
+    // /trade 與 /en/trade 同屬英文區，不需重載
+    history.pushState(null, '', '/en/trade/search/poe2');
+    notify();
+    expect(reload).not.toHaveBeenCalled();
+
+    // 切到 /br/trade 需重載讓市集漢化與頁面語系重新初始化
+    history.pushState(null, '', '/br/trade/search/poe2');
+    notify();
+    expect(reload).toHaveBeenCalledTimes(1);
+    stop();
+
+    // 非市集頁內切換語系（/home -> /br/home）不應觸發重載
+    history.replaceState(null, '', '/home');
+    const nonTradeReload = vi.fn();
+    const stopNonTrade = watchTradeRouteBoundary({ insideTrade: false, reload: nonTradeReload });
+    history.pushState(null, '', '/br/home');
+    vi.advanceTimersByTime(1000);
+    expect(nonTradeReload).not.toHaveBeenCalled();
+    stopNonTrade();
+  });
 });

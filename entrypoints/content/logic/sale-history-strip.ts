@@ -14,13 +14,14 @@ import type {
 } from '@/utils/market-analytics/sale-ledger-coordinator';
 import { appendShadowHostStyle } from './shadow-host-style';
 import { queryTradeRoot } from '@/utils/trade-page-dom';
+import { splitPoe2LocalePrefix } from '@/utils/trade-route-boundary';
 
 const HISTORY_PATH = /^\/trade2?\/history(?:\/|$)/;
 const HOST_ATTR = 'data-poexd-sale-strip';
 const PATH_CHECK_MS = 2000;
 
 export function isTradeHistoryPath(pathname: string): boolean {
-  return HISTORY_PATH.test(pathname);
+  return HISTORY_PATH.test(splitPoe2LocalePrefix(pathname).tradePathname);
 }
 
 export interface SaleHistoryStripDeps {

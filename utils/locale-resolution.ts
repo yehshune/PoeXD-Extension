@@ -167,7 +167,8 @@ export function resolvePageLocale(input: LocaleResolutionInput = {}): SupportedL
       }
       if (rawPath && (host === 'pathofexile2.com' || host.endsWith('.pathofexile2.com'))) {
         const prefix = splitPoe2LocalePrefix(rawPath).localePrefix;
-        if (prefix && prefix !== 'en' && prefix in SUBDOMAIN_TO_LOCALE) {
+        if (prefix === 'en') return 'en';
+        if (prefix && prefix in SUBDOMAIN_TO_LOCALE) {
           return SUBDOMAIN_TO_LOCALE[prefix];
         }
       }

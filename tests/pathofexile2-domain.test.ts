@@ -36,7 +36,8 @@ import {
 } from '@/utils/trade-search-identity';
 import { shouldOfferMarketTranslation } from '@/utils/onboarding';
 import { buildTradeCodeUrl } from '@/utils/pob-shopping-list';
-import { resolveBookmarkUrl } from '@/utils/bookmark-target';
+import { readBookmarkTargetContext, resolveBookmarkUrl } from '@/utils/bookmark-target';
+import { isTradeHistoryPath } from '@/entrypoints/content/logic/sale-history-strip';
 import { buildDefaultTradeUrl, isEligibleTradeUrl } from '@/utils/live-search-coordinator';
 import { buildLiveSearchWebSocketUrl } from '@/entrypoints/content/logic/live-search-trade-endpoint';
 import { buildCanonicalTradeSearchUrl } from '@/entrypoints/content/logic/live-search-sources/source-filters';
@@ -290,6 +291,35 @@ describe('localized path prefixes on pathofexile2.com (/:lang/trade/...)', () =>
       realm: 'international',
       league: 'Standard',
     });
+    expect(isTradeHistoryPath('/br/trade/history/poe2/Standard')).toBe(true);
+    expect(isTradeHistoryPath('/br/trade/search/poe2')).toBe(false);
+    expect(buildDefaultTradeUrl('poe2', BR_SEARCH_URL)).toBe(`${POE2_ORIGIN}/br/trade`);
+    expect(readBookmarkTargetContext(new URL(BR_SEARCH_URL))).toEqual({
+      origin: POE2_ORIGIN,
+      localePrefix: 'br',
+      league: 'Conquerors of Wraeclast',
+    });
+    expect(
+      resolveBookmarkUrl(
+        'https://www.pathofexile.com/trade2/search/poe2/Standard/abc',
+        { leaguePinned: true },
+        readBookmarkTargetContext(new URL(BR_SEARCH_URL)),
+      ),
+    ).toBe(`${POE2_ORIGIN}/br/trade/search/poe2/Standard/abc`);
+    expect(
+      resolveBookmarkUrl(
+        `${POE2_ORIGIN}/trade/search/poe2/Standard/abc`,
+        { leaguePinned: true },
+        readBookmarkTargetContext(new URL(BR_SEARCH_URL)),
+      ),
+    ).toBe(`${POE2_ORIGIN}/br/trade/search/poe2/Standard/abc`);
+    expect(
+      resolveBookmarkUrl(
+        BR_SEARCH_URL,
+        { leaguePinned: true },
+        readBookmarkTargetContext(new URL(SEARCH_URL)),
+      ),
+    ).toBe(`${POE2_ORIGIN}/trade/search/poe2/Conquerors%20of%20Wraeclast/H4sIabc`);
     expect(
       resolveBookmarkUrl(
         BR_SEARCH_URL,
@@ -310,7 +340,11 @@ describe('localized path prefixes on pathofexile2.com (/:lang/trade/...)', () =>
       resolvePageLocale({ hostname: 'pathofexile2.com', pathname: '/kr/trade/search/poe2' }),
     ).toBe('ko');
     expect(
-      resolvePageLocale({ hostname: 'pathofexile2.com', pathname: '/en/trade/search/poe2' }),
+      resolvePageLocale({
+        hostname: 'pathofexile2.com',
+        pathname: '/en/trade/search/poe2',
+        htmlLang: 'pt-BR',
+      }),
     ).toBe('en');
 
     expect(isMarketTranslationHost('pathofexile2.com', '/br/trade/search/poe2')).toBe(false);
