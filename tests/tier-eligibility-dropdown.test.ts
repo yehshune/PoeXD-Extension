@@ -586,10 +586,9 @@ describe('Tier slot eligibility & dropdown empty-state contracts', () => {
         'searing',
         'eater',
       ]);
-      expect(resolveTargetAffinitiesByStatId('explicit.stat_12345')).toEqual(['normal']);
-      expect(resolveTargetAffinitiesByStatId('fractured.stat_12345')).toEqual(['normal']);
-      expect(resolveTargetAffinitiesByStatId(null)).toEqual(['normal']);
-      expect(resolveTargetAffinitiesByStatId(undefined)).toEqual(['normal']);
+      for (const statId of ['explicit.stat_12345', 'fractured.stat_12345', null, undefined]) {
+        expect(resolveTargetAffinitiesByStatId(statId)).toEqual(['normal']);
+      }
     });
 
     it('PoE 1 只有灼燒/吞噬天地階級的固定詞綴（如胸甲的戰吼增益效果）仍有 T 階按鈕', () => {
