@@ -160,6 +160,9 @@ export default defineConfig({
             'json/poe2/stat-aliases.json',
             'json/poe2/item-art.json',
             'json/poe2/locales/*/result-labels.json',
+            // 符文覆寫的局部增幅規格與補裝成本的通貨交易所代碼（ADR-0027），由內容腳本讀取
+            'json/poe2/socketables.json',
+            'json/poe2/currency-exchange-ids.json',
             // 市集漢化（ADR-0012）：只有 zh-TW、zh-CN
             'json/locales/*/trade-ui.json',
             // Smart Search 第 4 級拼音／注音對照表（ADR-0024）
