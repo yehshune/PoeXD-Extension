@@ -54,7 +54,7 @@
   "utils/affix-lexicon.ts": 892,
   "utils/bookmark-transfer.ts": 932,
   "utils/market-result-translator.ts": 1333,
-  "utils/poe2-item-normalizer.ts": 1255,
+  "utils/poe2-item-normalizer.ts": 1246,
   "utils/search-records.ts": 1041,
   "utils/similar-item-search/craft.ts": 899,
   "utils/similar-item-search/run.ts": 1268

@@ -44,6 +44,7 @@ const CATEGORY_BY_ART: Readonly<Record<string, string>> = {
   'Weapons/TwoHandWeapons/WarStaves': 'weapon.warstaff',
   'Weapons/TwoHandWeapons/Bows': 'weapon.bow',
   'Weapons/TwoHandWeapons/Crossbows': 'weapon.crossbow',
+  'Weapons/TwoHandWeapons/Traps': 'weapon.trap',
 };
 
 /** 只在該版本存在的類別 */
@@ -55,6 +56,7 @@ const VERSION_ONLY: Readonly<Record<string, PoeVersion>> = {
   'weapon.flail': 'poe2',
   'weapon.crossbow': 'poe2',
   'weapon.talisman': 'poe2',
+  'weapon.trap': 'poe2',
 };
 
 /** PoE 2 的輕盾放在 `Offhand/Shields/Buckler*`，和一般盾牌共用同一目錄 */

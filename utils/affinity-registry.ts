@@ -122,6 +122,7 @@ const POE2_AFFINITY_NAMES_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<s
     breach_minion: '裂痕 (召喚物)',
     breach_caster: '裂痕 (施法者)',
     corrupted: '已汙染',
+    orb_of_sacrifice: '奉獻寶珠',
     enchant: '附魔',
     sanctum: '聖域',
   },
@@ -143,6 +144,7 @@ const POE2_AFFINITY_NAMES_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<s
     breach_minion: '裂隙 (召唤物)',
     breach_caster: '裂隙 (施法者)',
     corrupted: '已腐化',
+    orb_of_sacrifice: '献祭宝珠',
     enchant: '附魔',
     sanctum: '圣域',
   },
@@ -164,6 +166,7 @@ const POE2_AFFINITY_NAMES_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<s
     breach_minion: 'Breach (Minion)',
     breach_caster: 'Breach (Caster)',
     corrupted: 'Corrupted',
+    orb_of_sacrifice: 'Orb of Sacrifice',
     enchant: 'Enchant',
     sanctum: 'Sanctum',
   },
@@ -249,7 +252,7 @@ export const poe2AffinityProfile: AffinityProfile = {
       return ['sanctum'];
     }
     if (statId.startsWith('enchant.')) {
-      return ['corrupted', 'enchant'];
+      return ['corrupted', 'orb_of_sacrifice', 'enchant'];
     }
     if (statId.startsWith('rune.')) {
       return ['socketable', 'bonded'];
@@ -294,7 +297,8 @@ export const poe2AffinityProfile: AffinityProfile = {
     breach_minion: 41,
     breach_caster: 42,
     corrupted: 50,
-    enchant: 51,
+    orb_of_sacrifice: 51,
+    enchant: 52,
   },
 };
 
@@ -319,7 +323,7 @@ export const commonAffinityProfile: CommonAffinityProfile = {
       return ['sanctum'];
     }
     if (statId.startsWith('enchant.')) {
-      return ['corrupted', 'enchant'];
+      return ['corrupted', 'orb_of_sacrifice', 'enchant'];
     }
     if (statId.startsWith('rune.')) {
       return ['socketable', 'bonded'];

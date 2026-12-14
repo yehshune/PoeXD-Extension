@@ -302,7 +302,7 @@ const resolveNavTier = (affinity: string): number => {
   ) {
     return 1;
   }
-  if (['corrupted', 'enchant', 'heist'].includes(affinity)) return 3;
+  if (['corrupted', 'orb_of_sacrifice', 'enchant', 'heist'].includes(affinity)) return 3;
   return 2;
 };
 

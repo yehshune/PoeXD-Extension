@@ -92,6 +92,7 @@ describe('createSimilarSearchDraft：哪些物品可以找相似', () => {
       ['Offhand/Shields/Buckler01', 'poe2', 'armour.buckler'],
       ['Offhand/Foci/Basetypes/Focus01', 'poe2', 'armour.focus'],
       ['Offhand/Talismans/ChangelingTalisman', 'poe2', 'weapon.talisman'],
+      ['Weapons/TwoHandWeapons/Traps/Trap01', 'poe2', 'weapon.trap'],
     ];
     for (const [path, version, category] of cases) {
       const item = { ...poe1Chest, icon: iconFor(path), properties: [], extended: {} };
@@ -106,6 +107,12 @@ describe('createSimilarSearchDraft：哪些物品可以找相似', () => {
     expect(
       createSimilarSearchDraft(
         { ...poe1Chest, icon: iconFor('Offhand/Shields/Buckler01'), properties: [] },
+        contextFor('poe1'),
+      ),
+    ).toBeNull();
+    expect(
+      createSimilarSearchDraft(
+        { ...poe1Chest, icon: iconFor('Weapons/TwoHandWeapons/Traps/Trap01'), properties: [] },
         contextFor('poe1'),
       ),
     ).toBeNull();

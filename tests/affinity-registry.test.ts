@@ -90,8 +90,17 @@ describe('Affinity Registry & Version Profiles', () => {
       expect(poe2AffinityProfile.categoryNames.bonded).toBe('命定詞綴');
       expect(poe2AffinityProfile.categoryNames.liquid).toBe('液態情感');
       expect(poe2AffinityProfile.categoryNames.sanctum).toBe('聖域');
+      expect(poe2AffinityProfile.categoryNames.orb_of_sacrifice).toBe('奉獻寶珠');
+      expect(poe2AffinityProfile.categoryPriorities.orb_of_sacrifice).toBeGreaterThan(
+        poe2AffinityProfile.categoryPriorities.corrupted,
+      );
       expect(poe2AffinityProfile.categoryNames.master).toBeUndefined();
       expect(poe2AffinityProfile.resolveTargetAffinities('sanctum.stat_1234')).toEqual(['sanctum']);
+      expect(poe2AffinityProfile.resolveTargetAffinities('enchant.stat_1234')).toEqual([
+        'corrupted',
+        'orb_of_sacrifice',
+        'enchant',
+      ]);
     });
   });
 
@@ -129,6 +138,7 @@ describe('Affinity Registry & Version Profiles', () => {
       expect(getAffinityProfile('poe1').categoryNames.veiled).toBe('隐匿');
       expect(getAffinityProfile('poe2').categoryNames.bonded).toBe('命定词缀');
       expect(getAffinityProfile('poe2').categoryNames.liquid).toBe('液态情感');
+      expect(getAffinityProfile('poe2').categoryNames.orb_of_sacrifice).toBe('献祭宝珠');
 
       setActiveDisplayLocale('en');
       expect(getAffinityProfile('poe1').categoryNames.master).toBe('Crafted');
@@ -136,6 +146,7 @@ describe('Affinity Registry & Version Profiles', () => {
       expect(getAffinityProfile('poe1').categoryNames.shaper).toBe('Shaper');
       expect(getAffinityProfile('poe2').categoryNames.bonded).toBe('Bonded');
       expect(getAffinityProfile('poe2').categoryNames.liquid).toBe('Distilled');
+      expect(getAffinityProfile('poe2').categoryNames.orb_of_sacrifice).toBe('Orb of Sacrifice');
     });
   });
 

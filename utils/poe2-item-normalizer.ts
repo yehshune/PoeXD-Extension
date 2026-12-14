@@ -274,12 +274,9 @@ export function resolveEquipmentSlot(raw: RawPoeItem): EquipmentSlot {
     if (weapons.length > 0) {
       const w = weapons[0].toLowerCase();
       if (
-        w.includes('twohand') ||
-        w.includes('bow') ||
-        w.includes('crossbow') ||
-        w.includes('quarterstaff') ||
-        w.includes('staff') ||
-        w.includes('talisman')
+        ['twohand', 'bow', 'crossbow', 'quarterstaff', 'staff', 'talisman', 'trap'].some((k) =>
+          w.includes(k),
+        )
       ) {
         return 'two_hand_weapon';
       }
@@ -306,44 +303,38 @@ export function resolveEquipmentSlot(raw: RawPoeItem): EquipmentSlot {
   const name = `${raw.baseType || ''} ${raw.typeLine || ''}`.toLowerCase();
 
   // 1. 雙手武器特徵
-  if (
-    name.includes('quarterstaff') ||
-    name.includes('bow') ||
-    name.includes('crossbow') ||
-    name.includes('two-hand') ||
-    name.includes('two hand') ||
-    name.includes('warstaff') ||
-    name.includes('staff') ||
-    name.includes('greatsword') ||
-    name.includes('greataxe') ||
-    name.includes('warhammer') ||
-    name.includes('maul') ||
-    name.includes('talisman')
-  ) {
-    return 'two_hand_weapon';
-  }
+  const twoHandKeywords = [
+    'quarterstaff',
+    'bow',
+    'crossbow',
+    'two-hand',
+    'two hand',
+    'warstaff',
+    'staff',
+    'greatsword',
+    'greataxe',
+    'warhammer',
+    'maul',
+    'talisman',
+    'trap',
+  ];
+  if (twoHandKeywords.some((k) => name.includes(k))) return 'two_hand_weapon';
 
   // 2. 單手武器特徵
-  if (
-    name.includes('wand') ||
-    name.includes('sceptre') ||
-    name.includes('dagger') ||
-    name.includes('claw') ||
-    name.includes('flail') ||
-    name.includes('one-hand') ||
-    name.includes('one hand') ||
-    name.includes('rapier')
-  ) {
-    return 'one_hand_weapon';
-  }
+  const oneHandKeywords = [
+    'wand',
+    'sceptre',
+    'dagger',
+    'claw',
+    'flail',
+    'one-hand',
+    'one hand',
+    'rapier',
+  ];
+  if (oneHandKeywords.some((k) => name.includes(k))) return 'one_hand_weapon';
 
   // 3. 副手特徵
-  if (
-    name.includes('shield') ||
-    name.includes('focus') ||
-    name.includes('quiver') ||
-    name.includes('buckler')
-  ) {
+  if (['shield', 'targe', 'focus', 'quiver', 'buckler'].some((k) => name.includes(k))) {
     return 'offhand';
   }
 
