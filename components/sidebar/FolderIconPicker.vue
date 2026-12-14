@@ -8,6 +8,7 @@ import type { PoeVersion } from '@/utils/trade-context';
 import {
   FOLDER_COLORS,
   FOLDER_LUCIDE_ICONS,
+  getFolderClassIconGroups,
   getFolderIconLabel,
   getFolderImageIcons,
   normalizeFolderColor,
@@ -16,6 +17,9 @@ import {
   type FolderIconPickerTab,
 } from '@/utils/folder-icons';
 import FolderIcon from './FolderIcon.vue';
+import IconPickerClassGroups, {
+  type IconPickerClassGroup,
+} from './icon-picker/IconPickerClassGroups.vue';
 import IconPickerImageGrid from './icon-picker/IconPickerImageGrid.vue';
 import IconPickerTabs from './icon-picker/IconPickerTabs.vue';
 
@@ -38,7 +42,17 @@ const activeTab = shallowRef<FolderIconPickerTab>('class');
 const normalizedIcon = computed(() => normalizeFolderIcon(props.icon));
 const normalizedColor = computed(() => normalizeFolderColor(props.color));
 
-const classIcons = computed(() => getFolderImageIcons('class', props.gameVersion));
+const classGroups = computed<IconPickerClassGroup[]>(() =>
+  getFolderClassIconGroups(props.gameVersion).map((group) => ({
+    id: group.baseClass.id,
+    label: getFolderIconLabel(group.baseClass.labels, locale.value),
+    items: [group.baseClass, ...group.ascendancies].map((entry) => ({
+      id: entry.id,
+      url: resolveFolderImageUrl(entry.file),
+      label: getFolderIconLabel(entry.labels, locale.value),
+    })),
+  })),
+);
 const squareTabItems = computed(() =>
   getFolderImageIcons(activeTab.value === 'item' ? 'item' : 'atlas', props.gameVersion).map(
     (entry) => ({
@@ -107,37 +121,13 @@ const resetAppearance = () => {
       <!-- 分類頁籤 -->
       <IconPickerTabs v-model="activeTab" :tabs="tabs" />
 
-      <!-- 職業與昇華（寬版頭像） -->
-      <div
+      <!-- 職業與昇華（依職業分區的寬版頭像） -->
+      <IconPickerClassGroups
         v-if="activeTab === 'class'"
-        class="pxd-scrollbar grid h-[var(--pxd-folder-icon-picker-panel-height,264px)] min-h-0 shrink content-start grid-cols-4 gap-[var(--pxd-space-sm)] overflow-y-auto pr-[var(--pxd-space-xs)]"
-      >
-        <button
-          v-for="entry in classIcons"
-          :key="entry.id"
-          type="button"
-          class="flex flex-col items-center justify-center rounded-md border p-[var(--pxd-space-xs)] transition-colors hover:bg-muted/70"
-          :class="
-            normalizedIcon === entry.id
-              ? 'border-primary bg-primary/10 ring-1 ring-primary'
-              : 'border-border/50 bg-card/50'
-          "
-          :title="getFolderIconLabel(entry.labels, locale)"
-          @click="selectIcon(entry.id)"
-        >
-          <img
-            :src="resolveFolderImageUrl(entry.file)"
-            class="h-[var(--pxd-folder-icon-picker-wide-height,45px)] w-[var(--pxd-folder-icon-picker-wide-width,60px)] rounded-xs object-cover"
-            :alt="getFolderIconLabel(entry.labels, locale)"
-            loading="lazy"
-          />
-          <span
-            class="mt-[var(--pxd-space-xs)] w-full truncate text-center text-[length:var(--pxd-font-micro)] text-muted-foreground"
-          >
-            {{ getFolderIconLabel(entry.labels, locale) }}
-          </span>
-        </button>
-      </div>
+        :groups="classGroups"
+        :selected-id="normalizedIcon ?? null"
+        @select="selectIcon"
+      />
 
       <!-- 通貨與裝備 / 輿圖與機制（與快捷篩選圖示選單共用的 5 欄方形圖片網格） -->
       <IconPickerImageGrid

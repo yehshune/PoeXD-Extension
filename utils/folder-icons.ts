@@ -23,6 +23,12 @@ export interface FolderImageIconEntry {
   games: PoeVersion[];
   labels: FolderIconLabels;
   ascendancyName?: string;
+  baseClassId?: string;
+}
+
+export interface FolderClassIconGroup {
+  readonly baseClass: FolderImageIconEntry;
+  readonly ascendancies: readonly FolderImageIconEntry[];
 }
 
 export const FOLDER_LUCIDE_ICONS = [
@@ -205,6 +211,29 @@ export function getFolderImageIcons(
     games: Object.keys(entry.files) as PoeVersion[],
     labels: entry.labels,
     ...(entry.ascendancyName ? { ascendancyName: entry.ascendancyName } : {}),
+    ...(entry.baseClassId ? { baseClassId: entry.baseClassId } : {}),
+  }));
+}
+
+/** 依基礎職業將職業與其對應昇華分組，供圖示選擇彈窗分區顯示 */
+export function getFolderClassIconGroups(gameVersion: PoeVersion): FolderClassIconGroup[] {
+  const entries = getFolderImageIcons('class', gameVersion);
+  const baseClasses: FolderImageIconEntry[] = [];
+  const ascendanciesByBase = new Map<string, FolderImageIconEntry[]>();
+
+  for (const entry of entries) {
+    if (entry.id.includes(':class:')) {
+      baseClasses.push(entry);
+    } else if (entry.baseClassId) {
+      const list = ascendanciesByBase.get(entry.baseClassId);
+      if (list) list.push(entry);
+      else ascendanciesByBase.set(entry.baseClassId, [entry]);
+    }
+  }
+
+  return baseClasses.map((baseClass) => ({
+    baseClass,
+    ascendancies: ascendanciesByBase.get(baseClass.id) ?? [],
   }));
 }
 

@@ -24,6 +24,7 @@ export interface GameIconEntry {
   readonly labels: GameIconLabels;
   readonly fields: readonly string[];
   readonly ascendancyName?: string;
+  readonly baseClassId?: string;
 }
 
 const GAME_ICONS = gameIconsManifest.icons as readonly GameIconEntry[];
