@@ -15,6 +15,7 @@ import { tradeTextTemplatePairs, translateModLine, type ModLinePairs } from './m
 import { modLineSkeleton, modTemplateSkeleton } from './pob-stat-matcher';
 import { PAGE_GUIDE_MOCK_ATTR } from './trade-results-root';
 import {
+  SKILL_LINE_SELECTOR,
   skillTemplatePairs,
   splitSkillTranslation,
   translateSkillByLabels,
@@ -60,7 +61,7 @@ export interface ResultTranslatorData {
   rareNames?: RareNameParts;
 }
 
-const STAT_SELECTOR = '[data-field^="stat."]';
+const STAT_SELECTOR = `[data-field^="stat."], ${SKILL_LINE_SELECTOR}`;
 const HEADER_SELECTOR = '.item-popup__header-line, .gem-popup__header-line';
 /** 整行先比對句型、再逐節點查標籤的行：屬性行與傭兵技能、輔助的每一段 */
 const PROPERTY_SELECTOR = '.item-property, .item-mod--mercenary > div > span';
@@ -628,13 +629,14 @@ export function createResultTranslator(
 
   const translateStat = (element: Element) => {
     const field = element.getAttribute('data-field')?.match(STAT_FIELD);
-    if (!field) {
+    const isSkill = field ? field[1].startsWith('skill.') : element.matches(SKILL_LINE_SELECTOR);
+    if (!field && !isSkill) {
       originalEnglish.delete(element);
       removeSubtitle(element);
       return;
     }
-    const hash = field[2].match(STAT_HASH)?.[1];
-    const candidates = pairsFor(field[1], hash);
+    const hash = field?.[2].match(STAT_HASH)?.[1];
+    const candidates = field ? pairsFor(field[1], hash) : [];
     const groups = splitModLinesByBr(element, false);
     const allNodes = groups.flat();
     const nodes = allNodes.filter((node) => node.data.trim());
@@ -642,7 +644,6 @@ export function createResultTranslator(
       syncSubtitle(element);
       return;
     }
-    const isSkill = field[1].startsWith('skill.');
     // 保留相鄰 `<span class="keyword">` 或無冒號賦予技能之間的空白節點，僅在 `<br>` 處換行
     const english = groups.map((group) => group.map((node) => node.data).join('')).join('\n');
     const writeTranslated = (translated: string) => {
@@ -653,8 +654,7 @@ export function createResultTranslator(
       if (parts) parts.forEach((text, i) => setText(nodes[i], text));
       else writeLineGroup(element, allNodes, translated);
     };
-    const apply = (pairs: ModLinePairs | undefined): boolean => {
-      const translated = translateModLine(english, pairs);
+    const commit = (translated: string | null): boolean => {
       if (translated === null) return false;
       writeTranslated(translated);
       const trimmedEnglish = english.trim();
@@ -669,18 +669,12 @@ export function createResultTranslator(
       return true;
     };
     for (const pairs of candidates) {
-      if (apply(pairs)) return;
+      if (commit(translateModLine(english, pairs))) return;
     }
     // 非 stat_<hash> 的代碼（例如永恆珠寶 pseudo_timeless_jewel_*）若市集寫法不完整，改比對遊戲寫法句型表
-    if (!hash && apply(pairsForSentence(english))) return;
-    // 尚不在 trade-stats 的賦予技能（如新版本技能）退回查 labels（Grants Skill + 技能名）
-    const byLabels = !hash && isSkill ? translateSkillByLabels(english, data.labels) : null;
-    if (byLabels) {
-      writeTranslated(byLabels);
-      originalEnglish.set(element, english.trim());
-      syncSubtitle(element);
-      return;
-    }
+    if (!hash && commit(translateModLine(english, pairsForSentence(english)))) return;
+    // 尚不在 trade-stats 或無 data-field 的賦予技能退回查 labels（Grants Skill + 技能名）
+    if (!hash && isSkill && commit(translateSkillByLabels(english, data.labels))) return;
     originalEnglish.delete(element);
     removeSubtitle(element);
   };
