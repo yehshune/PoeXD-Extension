@@ -178,7 +178,7 @@ const separatorStyle = computed(() => ({
                 type="button"
                 :data-ma-card-mod="pickKeyOf(group.category, line)"
                 :aria-pressed="pickKeyOf(group.category, line) === activeMod"
-                class="-mx-[var(--pxd-space-xs)] block w-[calc(100%+2*var(--pxd-space-xs))] cursor-pointer rounded-sm border border-transparent bg-transparent px-[var(--pxd-space-xs)] text-inherit transition-colors hover:border-border hover:bg-muted/40 focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-primary/10"
+                class="-mx-1 block w-[calc(100%+8px)] cursor-pointer border border-transparent bg-transparent px-1 py-0.5 text-inherit transition-colors hover:border-[var(--pxd-o-divider)] hover:bg-[var(--pxd-o-cell)] focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring aria-pressed:border-[var(--pxd-o-mark,var(--primary))] aria-pressed:bg-[var(--pxd-o-selected)]"
                 @click="emit('pick', pickKeyOf(group.category, line) ?? '')"
               >
                 {{ line }}

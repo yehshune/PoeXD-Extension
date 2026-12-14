@@ -61,6 +61,8 @@ function fakeLedger() {
     usageBytes: shallowRef<number | null>(1024),
     updateSettings: vi.fn(),
     exportBackup: vi.fn(),
+    exportLeague: vi.fn(),
+    exportPartition: vi.fn(),
     importBackup: vi.fn(),
     deleteLeague: vi.fn(),
     deletePartition: vi.fn(),
@@ -193,6 +195,24 @@ describe('Ledger settings stored data', () => {
       gameVersion: 'poe1',
       realm: 'international',
       league: 'Standard',
+    });
+  });
+
+  it('exports a single league or a single account without confirmation', async () => {
+    const ledger = fakeLedger();
+    const view = await mountPanel(ledger);
+
+    view.querySelectorAll<HTMLButtonElement>('[data-ma-export-league]')[1]?.click();
+    expect(ledger.exportLeague).toHaveBeenCalledWith({
+      gameVersion: 'poe1',
+      realm: 'international',
+      league: 'Standard',
+    });
+
+    view.querySelectorAll<HTMLButtonElement>('[data-ma-export-account]')[1]?.click();
+    expect(ledger.exportPartition).toHaveBeenCalledWith({
+      ...PARTITION,
+      account: UNIDENTIFIED_ACCOUNT,
     });
   });
 });

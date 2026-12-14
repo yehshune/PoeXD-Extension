@@ -39,7 +39,7 @@ import {
   type SaleRateSource,
 } from './sale-valuation';
 
-export const SALE_POLLING_INTERVALS = [30, 60] as const;
+export const SALE_POLLING_INTERVALS = [30, 60, 120, 180, 360] as const;
 export type SalePollingInterval = (typeof SALE_POLLING_INTERVALS)[number];
 
 export interface SalePollingSettings {
@@ -49,7 +49,7 @@ export interface SalePollingSettings {
 
 export const DEFAULT_SALE_POLLING_SETTINGS: SalePollingSettings = {
   enabled: true,
-  intervalMinutes: 30,
+  intervalMinutes: 60,
 };
 
 export interface SalePollingSettingsStore {

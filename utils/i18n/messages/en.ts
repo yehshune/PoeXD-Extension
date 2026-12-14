@@ -2551,20 +2551,24 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'While a logged-in Trade tab is open, periodically fetch its league’s Trade history. Pauses when 5 or fewer requests remain in the 3-hour quota, when the per-minute or 10-minute limit is nearly full, or after a rate limit.',
   'marketAnalytics.settings.interval': 'Interval',
   'marketAnalytics.settings.intervalMinutes': '{minutes} min',
+  'marketAnalytics.settings.intervalHours': '{hours} hr',
   'marketAnalytics.settings.usage': 'Local storage used: {size}',
   'marketAnalytics.settings.backup': 'Backup',
   'marketAnalytics.settings.backupHint':
     'Market Analytics backups are separate from the settings backup.',
   'marketAnalytics.settings.backupExport': 'Export backup',
+  'marketAnalytics.settings.backupExportAll': 'Export all',
   'marketAnalytics.settings.backupImport': 'Import backup',
   'marketAnalytics.settings.backupImported':
     'Imported {inserted} sales ({skipped} duplicates or invalid skipped)',
   'marketAnalytics.settings.backupInvalid': 'Not a Market Analytics backup file',
-  'marketAnalytics.settings.groupStored': 'Stored data',
+  'marketAnalytics.settings.groupStored': 'Ledger data',
   'marketAnalytics.settings.storedHint':
-    'Sale records stored on this computer and their size. Sizes count the records only, not indexes or other data, so they add up to less than the local storage used. Deleting a league also deletes the records of every account in it.',
+    'Separate from extension settings; imports merge without duplicating sales. Row sizes count records only (excluding indexes and rate caches), so they total less than local storage used.',
   'marketAnalytics.settings.storedEmpty': 'No sale records stored yet.',
   'marketAnalytics.settings.storedCount': '{count} sales',
+  'marketAnalytics.settings.exportLeague': 'Export backup of every account in {league}',
+  'marketAnalytics.settings.exportAccount': 'Export backup of {account}',
   'marketAnalytics.settings.deleteLeague': 'Delete records of every account in {league}',
   'marketAnalytics.settings.deleteLeagueConfirm':
     'Delete all {count} sales of every account in {league} ({source})? This cannot be undone.',

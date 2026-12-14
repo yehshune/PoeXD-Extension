@@ -264,7 +264,7 @@ export async function executeMarketAnalyticsCommand(
     case 'setSettings':
       return coordinator.setSettings(command.request);
     case 'exportBackup':
-      return exportSaleLedgerBackup(store, options.now());
+      return exportSaleLedgerBackup(store, options.now(), command.request);
     case 'importBackup': {
       const outcome = await importSaleLedgerBackup(store, command.request.backup);
       if (outcome.ok) coordinator.notifyRestored();

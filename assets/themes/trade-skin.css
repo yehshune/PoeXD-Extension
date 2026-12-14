@@ -154,6 +154,7 @@
     [data-page-guide-preview-bar]
   ),
 :host([data-poexd-theme]) [data-similar-panel],
+:host([data-poexd-theme]) [data-ma-page],
 [data-poexd-theme] .sidebar-container,
 [data-poexd-theme]
   :is(
@@ -170,7 +171,8 @@
     [data-page-guide-resize-grip],
     [data-page-guide-preview-bar]
   ),
-[data-poexd-theme] [data-similar-panel] {
+[data-poexd-theme] [data-similar-panel],
+[data-poexd-theme] [data-ma-page] {
   --background: var(--pxd-o-base);
   --card: var(--pxd-o-panel);
   --popover: var(--pxd-o-float);

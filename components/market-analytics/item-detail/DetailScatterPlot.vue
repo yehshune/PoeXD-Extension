@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue';
+import { computed, shallowRef, useTemplateRef } from 'vue';
+import { useElementSize } from '@vueuse/core';
 
 /**
- * 詳細檢視共用的散點圖：純 SVG、單一 y 軸、顏色只用主題變數。每個點至少 9px、外圈一圈背景色，
+ * 詳細檢視共用的散點圖：純 SVG、依實寬繪製、單一 Y 軸、顏色只用主題變數。
  * 滑過點、離開點與點擊都交給上層（顯示、收起與釘選那一筆的物品卡）。只畫實際的售出，不畫推估的線。
- * 點的鍵盤操作由同一頁的表格提供（每個點都對應表格的一列）。
+ * 保留每個點內第二個 <circle> 作為可見點（釘選 r=7），維持測試契約與鍵盤操作一致。
  */
 export interface ScatterPoint {
   readonly id: string;
@@ -33,61 +34,83 @@ const emit = defineEmits<{
   pin: [id: string, event: Event];
 }>();
 
-const WIDTH = 720;
-const HEIGHT = 240;
-const PAD = { top: 12, right: 16, bottom: 26, left: 56 };
-const plotWidth = WIDTH - PAD.left - PAD.right;
+const host = useTemplateRef<HTMLElement>('host');
+const { width: measuredWidth } = useElementSize(host);
+
+const HEIGHT = 216;
+const PAD = { top: 14, right: 16, bottom: 26, left: 48 };
 const plotHeight = HEIGHT - PAD.top - PAD.bottom;
 
-function niceTicks(min: number, max: number, count: number): number[] {
+function niceTicks(min: number, max: number, count: number, integerOnly = false): number[] {
   if (!(max > min)) return [min];
   const raw = (max - min) / count;
   const power = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * power).find((s) => s >= raw) ?? raw;
+  const candidates = [1, 2, 2.5, 5, 10].map((m) => m * power);
+  let step = candidates.find((s) => s >= raw) ?? raw;
+  if (integerOnly && step < 1) step = 1;
   const ticks: number[] = [];
   for (let v = Math.ceil(min / step) * step; v <= max + step * 1e-9; v += step) {
-    ticks.push(Number(v.toPrecision(12)));
+    const rounded = Number(v.toPrecision(12));
+    if (!integerOnly || Number.isInteger(rounded)) ticks.push(rounded);
   }
   return ticks;
 }
 
+const svgWidth = computed(() => Math.max(320, Math.round(measuredWidth.value) || 480));
+
 const layout = computed(() => {
+  const width = svgWidth.value;
+  const plotWidth = Math.max(120, width - PAD.left - PAD.right);
   const xs = props.points.map((p) => p.x);
   const ys = props.points.map((p) => p.y);
+  const integerX = xs.length > 0 && xs.every((x) => Number.isInteger(x));
+
   let xMin = xs.length > 0 ? Math.min(...xs) : 0;
   let xMax = xs.length > 0 ? Math.max(...xs) : 1;
   if (xMin === xMax) {
     xMin -= 1;
     xMax += 1;
   }
-  const xPad = (xMax - xMin) * 0.03;
-  xMin -= xPad;
-  xMax += xPad;
+  const xPad = (xMax - xMin) * 0.06;
+  const xDomainMin = xMin - xPad;
+  const xDomainMax = xMax + xPad;
+
   let yMin = ys.length > 0 ? Math.min(...ys) : 0;
   let yMax = ys.length > 0 ? Math.max(...ys) : 1;
-  if (props.zeroBased) yMin = Math.min(0, yMin);
+  // 價格集中在高區間（例如 0.89–1.12 div）時聚焦到資料區間，避免全部點擠在頂端看不出價差
+  const anchorZero = Boolean(props.zeroBased) && !(yMin > 0 && yMin / yMax >= 0.55);
+  if (anchorZero) yMin = Math.min(0, yMin);
   if (yMin === yMax) {
-    yMin -= 1;
+    yMin = anchorZero ? 0 : yMin - 1;
     yMax += 1;
   }
-  const yPad = (yMax - yMin) * 0.06;
-  if (!props.zeroBased || yMin < 0) yMin -= yPad;
+  const yPad = (yMax - yMin) * 0.1;
+  if (!anchorZero || yMin < 0) yMin = Math.max(props.zeroBased ? 0 : -Infinity, yMin - yPad);
   yMax += yPad;
-  const sx = (x: number) => PAD.left + ((x - xMin) / (xMax - xMin)) * plotWidth;
+
+  const sx = (x: number) => PAD.left + ((x - xDomainMin) / (xDomainMax - xDomainMin)) * plotWidth;
   const sy = (y: number) => PAD.top + plotHeight - ((y - yMin) / (yMax - yMin)) * plotHeight;
+
   const yTicks = niceTicks(yMin, yMax, 4).map((v) => ({ v, y: sy(v), label: props.formatY(v) }));
-  const xTicks = (
-    props.xTicks?.(xMin, xMax) ??
-    niceTicks(xMin, xMax, 5).map((value) => ({ value, label: props.formatX(value) }))
-  ).map(({ value, label }) => ({ v: value, x: sx(value), label }));
-  // 淡化的點先畫，符合篩選的點疊在上面
+  const rawXTicks =
+    props.xTicks?.(xDomainMin, xDomainMax) ??
+    niceTicks(xMin, xMax, 5, integerX).map((value) => ({ value, label: props.formatX(value) }));
+  const xTicks = rawXTicks.map(({ value, label }) => ({ v: value, x: sx(value), label }));
+
+  // 淡化的點先畫，符合篩選的點疊在上面（維持各點 DOM 順序穩定）
   const dots = [...props.points]
     .sort((a, b) => Number(Boolean(b.faded)) - Number(Boolean(a.faded)))
     .map((p) => ({ point: p, cx: sx(p.x), cy: sy(p.y) }));
-  return { yTicks, xTicks, dots };
+
+  return { width, yTicks, xTicks, dots };
 });
 
 const hoveredId = shallowRef<string | null>(null);
+const activeDot = computed(() => {
+  const id = hoveredId.value ?? props.highlighted;
+  return id ? (layout.value.dots.find((dot) => dot.point.id === id) ?? null) : null;
+});
+
 const radius = (id: string) => (props.highlighted === id ? 7 : hoveredId.value === id ? 6 : 4.5);
 const onEnter = (id: string, event: Event) => {
   hoveredId.value = id;
@@ -100,24 +123,30 @@ const onLeave = () => {
 </script>
 
 <template>
-  <div>
+  <div ref="host" class="w-full">
     <svg
-      :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
-      class="block h-auto w-full"
+      :viewBox="`0 0 ${layout.width} ${HEIGHT}`"
+      class="block h-[216px] w-full select-none"
       role="group"
       :aria-label="label"
     >
-      <g class="text-[11px]" fill="var(--muted-foreground)">
+      <!-- Y 軸刻度與靜音網格線 -->
+      <g class="text-[11px] tabular-nums" fill="var(--pxd-o-muted, var(--muted-foreground))">
         <template v-for="tick in layout.yTicks" :key="`y${tick.v}`">
           <line
             :x1="PAD.left"
-            :x2="WIDTH - PAD.right"
+            :x2="layout.width - PAD.right"
             :y1="tick.y"
             :y2="tick.y"
-            stroke="var(--border)"
+            :stroke="
+              tick.v === 0
+                ? 'var(--pxd-o-divider, var(--border))'
+                : 'var(--pxd-o-divider-soft, var(--border))'
+            "
+            :stroke-dasharray="tick.v === 0 ? undefined : '2 3'"
             stroke-width="1"
           />
-          <text :x="PAD.left - 6" :y="tick.y" text-anchor="end" dominant-baseline="middle">
+          <text :x="PAD.left - 8" :y="tick.y" text-anchor="end" dominant-baseline="middle">
             {{ tick.label }}
           </text>
         </template>
@@ -131,6 +160,20 @@ const onLeave = () => {
           {{ tick.label }}
         </text>
       </g>
+
+      <!-- 懸停／釘選時的安靜十字輔助線，方便直讀座標值 -->
+      <g
+        v-if="activeDot"
+        class="pointer-events-none"
+        stroke="var(--pxd-o-divider, var(--border))"
+        stroke-dasharray="2 2"
+        stroke-width="1"
+      >
+        <line :x1="activeDot.cx" :x2="activeDot.cx" :y1="PAD.top" :y2="PAD.top + plotHeight" />
+        <line :x1="PAD.left" :x2="layout.width - PAD.right" :y1="activeDot.cy" :y2="activeDot.cy" />
+      </g>
+
+      <!-- 實際售出散點 -->
       <g
         v-for="dot in layout.dots"
         :key="dot.point.id"
@@ -147,11 +190,17 @@ const onLeave = () => {
           :cy="dot.cy"
           :r="radius(dot.point.id)"
           :fill="
-            dot.point.faded ? 'var(--muted-foreground)' : (dot.point.color ?? 'var(--primary)')
+            dot.point.faded
+              ? 'var(--pxd-o-muted, var(--muted-foreground))'
+              : (dot.point.color ?? 'var(--pxd-o-mark, var(--primary))')
           "
-          :fill-opacity="dot.point.faded ? 0.25 : 1"
-          stroke="var(--background)"
-          stroke-width="2"
+          :fill-opacity="dot.point.faded ? 0.28 : 1"
+          :stroke="
+            highlighted === dot.point.id
+              ? 'var(--pxd-o-title, var(--foreground))'
+              : 'var(--pxd-o-panel, var(--background))'
+          "
+          :stroke-width="highlighted === dot.point.id ? 2 : 1.5"
           class="pointer-events-none"
         />
       </g>

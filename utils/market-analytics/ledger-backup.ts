@@ -4,11 +4,23 @@
  */
 import { parseCurrencyRateSnapshot } from '../price-comparison';
 import type { RateBucketEntry, SaleLedgerStore } from './ledger-store';
-import { parseLeagueKey, parseStoredSaleRecord, type SaleRecord } from './sale-record';
+import {
+  isSameLeagueKey,
+  parseLeagueKey,
+  parseStoredSaleRecord,
+  type LeagueKey,
+  type SalePartition,
+  type SaleRecord,
+} from './sale-record';
 
 export const MARKET_ANALYTICS_BACKUP_FORMAT = 'poexd-market-analytics';
 export const MARKET_ANALYTICS_BACKUP_VERSION = 1;
 const UTC_DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** 匯出範圍：省略為全部帳本，或指定單一聯盟（所有帳號）／單一帳號分區，皆輸出相同備份格式 */
+export type SaleLedgerBackupScope =
+  | { readonly kind: 'league'; readonly league: LeagueKey }
+  | { readonly kind: 'partition'; readonly partition: SalePartition };
 
 export interface MarketAnalyticsBackup {
   readonly format: typeof MARKET_ANALYTICS_BACKUP_FORMAT;
@@ -30,11 +42,25 @@ export type MarketAnalyticsImportOutcome =
 export async function exportSaleLedgerBackup(
   store: SaleLedgerStore,
   exportedAt: number,
+  scope?: SaleLedgerBackupScope,
 ): Promise<MarketAnalyticsBackup> {
-  const [records, rateBuckets] = await Promise.all([
-    store.listAllRecords(),
+  const [allRecords, allBuckets] = await Promise.all([
+    scope?.kind === 'partition' ? store.listRecords(scope.partition) : store.listAllRecords(),
     store.listRateBuckets(),
   ]);
+  const records =
+    scope?.kind === 'league'
+      ? allRecords.filter((record) => isSameLeagueKey(record, scope.league))
+      : allRecords;
+  const leagueFilter =
+    scope?.kind === 'league'
+      ? scope.league
+      : scope?.kind === 'partition'
+        ? scope.partition
+        : undefined;
+  const rateBuckets = leagueFilter
+    ? allBuckets.filter((bucket) => isSameLeagueKey(bucket, leagueFilter))
+    : allBuckets;
   return {
     format: MARKET_ANALYTICS_BACKUP_FORMAT,
     version: MARKET_ANALYTICS_BACKUP_VERSION,

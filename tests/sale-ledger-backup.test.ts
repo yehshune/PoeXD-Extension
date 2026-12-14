@@ -75,4 +75,41 @@ describe('Market Analytics backup', () => {
       skipped: 1,
     });
   });
+
+  it('exports a single league or a single account partition in the same backup format', async () => {
+    const source = await seededLedger();
+    const otherAccount = { ...partition, account: 'Alt#9999' } as const;
+    const otherLeague = { ...partition, league: 'Standard' } as const;
+    await source.coordinator.ingest({ ...otherAccount, entries: [saleEntry('c')] });
+    await source.coordinator.ingest({
+      ...otherLeague,
+      entries: [saleEntry('d', { time: new Date(T0 - 48 * HOUR).toISOString() })],
+    });
+
+    const leagueBackup = await exportSaleLedgerBackup(source.store, T0, {
+      kind: 'league',
+      league: { gameVersion: 'poe1', realm: 'garena-tw', league: 'Keepers' },
+    });
+    expect(leagueBackup.records.map((r) => r.account).sort()).toEqual([
+      'Alt#9999',
+      'Exile#1234',
+      'Exile#1234',
+    ]);
+    expect(leagueBackup.rateBuckets.every((b) => b.league === 'Keepers')).toBe(true);
+
+    const partitionBackup = await exportSaleLedgerBackup(source.store, T0, {
+      kind: 'partition',
+      partition: otherAccount,
+    });
+    expect(partitionBackup.records).toHaveLength(1);
+    expect(partitionBackup.records[0].account).toBe('Alt#9999');
+    expect(partitionBackup.rateBuckets.every((b) => b.league === 'Keepers')).toBe(true);
+
+    const target = setupLedger();
+    expect(await importSaleLedgerBackup(target.store, partitionBackup)).toMatchObject({
+      ok: true,
+      inserted: 1,
+      skipped: 0,
+    });
+  });
 });

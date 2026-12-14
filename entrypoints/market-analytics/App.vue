@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
-import { Settings } from '@lucide/vue';
+import { RefreshCw, Settings, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -167,206 +167,256 @@ onMounted(async () => {
 <template>
   <TooltipProvider :delay-duration="150">
     <div
-      class="mx-auto flex min-h-screen max-w-[1320px] flex-col text-[length:var(--pxd-font-body)]"
+      data-ma-page
+      class="flex min-h-screen flex-col bg-background text-[length:var(--pxd-font-body)] text-foreground"
     >
-      <header
-        class="flex flex-wrap items-center gap-x-[var(--pxd-space-2xl)] gap-y-[var(--pxd-space-sm)] border-b border-border px-[var(--pxd-space-xl)] py-[var(--pxd-space-md)]"
-      >
-        <h1 class="m-0 text-[length:var(--pxd-font-heading)] font-semibold">
-          {{ t('marketAnalytics.title') }}
-        </h1>
-        <nav class="flex items-stretch gap-[var(--pxd-space-xs)]" aria-label="modules">
-          <span
-            data-ma-module="sales"
-            aria-current="page"
-            class="border-b-2 border-primary px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)] font-medium"
-          >
-            {{ t('marketAnalytics.module.sales') }}
-          </span>
-          <span
-            data-ma-module="price-watch"
-            aria-disabled="true"
-            class="border-b-2 border-transparent px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)] text-muted-foreground"
-          >
-            {{ t('marketAnalytics.module.priceWatch') }}
-            <span class="text-[length:var(--pxd-font-micro)]"
-              >· {{ t('marketAnalytics.module.soon') }}</span
+      <header class="ma-chrome-bar border-b">
+        <div
+          class="mx-auto flex min-h-14 max-w-[1440px] flex-wrap items-center gap-x-6 gap-y-2 px-6 py-2"
+        >
+          <div class="flex items-center gap-4">
+            <h1 class="ma-heading m-0 text-[length:var(--pxd-font-heading)]">
+              {{ t('marketAnalytics.title') }}
+            </h1>
+            <span class="h-4 w-px bg-[var(--pxd-o-divider)]" aria-hidden="true" />
+            <nav class="flex items-stretch gap-1" aria-label="modules">
+              <span
+                data-ma-module="sales"
+                aria-current="page"
+                class="border-b-2 border-[var(--pxd-o-mark,var(--primary))] px-2.5 py-1.5 text-[length:var(--pxd-font-secondary)] font-medium text-[var(--pxd-o-title,var(--foreground))]"
+              >
+                {{ t('marketAnalytics.module.sales') }}
+              </span>
+              <span
+                data-ma-module="price-watch"
+                aria-disabled="true"
+                class="border-b-2 border-transparent px-2.5 py-1.5 text-[length:var(--pxd-font-secondary)] text-muted-foreground/75"
+              >
+                {{ t('marketAnalytics.module.priceWatch') }}
+                <span class="ml-1 text-[length:var(--pxd-font-micro)] text-muted-foreground/65">
+                  {{ t('marketAnalytics.module.soon') }}
+                </span>
+              </span>
+            </nav>
+          </div>
+
+          <div class="ml-auto flex min-w-0 items-center gap-3">
+            <SyncQuotaStatus
+              v-if="ledger.status.value"
+              :last-sync-at="ledger.status.value.lastSyncAt"
+              :quota="quota"
+            />
+            <Button
+              size="sm"
+              :disabled="!workspace.canSync.value || ledger.isSyncing.value || !quota.manualAllowed"
+              :title="syncButtonTitle"
+              data-ma-sync-now
+              @click="ledger.syncNow()"
             >
-          </span>
-        </nav>
-        <div class="ml-auto flex min-w-0 items-center gap-[var(--pxd-space-md)]">
-          <SyncQuotaStatus
-            v-if="ledger.status.value"
-            :last-sync-at="ledger.status.value.lastSyncAt"
-            :quota="quota"
-          />
-          <Button
-            size="sm"
-            :disabled="!workspace.canSync.value || ledger.isSyncing.value || !quota.manualAllowed"
-            :title="syncButtonTitle"
-            data-ma-sync-now
-            @click="ledger.syncNow()"
-          >
-            {{
-              ledger.isSyncing.value
-                ? t('marketAnalytics.sync.syncing')
-                : t('marketAnalytics.sync.now')
-            }}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            :aria-label="t('marketAnalytics.settings.title')"
-            :title="t('marketAnalytics.settings.title')"
-            data-ma-settings-toggle
-            @click="settingsOpen = true"
-          >
-            <Settings class="size-[var(--control-icon-default)]" aria-hidden="true" />
-          </Button>
+              <RefreshCw
+                class="size-3.5"
+                :class="ledger.isSyncing.value ? 'animate-spin' : ''"
+                aria-hidden="true"
+              />
+              {{
+                ledger.isSyncing.value
+                  ? t('marketAnalytics.sync.syncing')
+                  : t('marketAnalytics.sync.now')
+              }}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              :aria-label="t('marketAnalytics.settings.title')"
+              :title="t('marketAnalytics.settings.title')"
+              data-ma-settings-toggle
+              @click="settingsOpen = true"
+            >
+              <Settings class="size-[var(--control-icon-default)]" aria-hidden="true" />
+            </Button>
+          </div>
         </div>
       </header>
-
-      <p
-        v-if="loadError"
-        class="m-0 px-[var(--pxd-space-xl)] py-[var(--pxd-space-lg)] text-destructive"
-      >
-        {{ t('marketAnalytics.error', { message: loadError }) }}
-      </p>
 
       <SalesFilterBar :workspace="workspace" />
 
       <LedgerSettingsDrawer v-model:open="settingsOpen" :ledger="ledger" />
 
+      <div v-if="loadError" class="border-b border-destructive/40 bg-destructive/10">
+        <p class="m-0 mx-auto max-w-[1440px] px-6 py-3 text-destructive">
+          {{ t('marketAnalytics.error', { message: loadError }) }}
+        </p>
+      </div>
+
       <div
         v-if="ledger.unidentified.value"
         data-ma-unidentified
-        class="flex flex-wrap items-center gap-[var(--pxd-space-md)] border-b border-border bg-muted/30 px-[var(--pxd-space-xl)] py-[var(--pxd-space-sm)]"
+        class="border-b border-[var(--pxd-o-edge)] bg-[var(--pxd-o-selected)]"
       >
-        <span>{{
-          t('marketAnalytics.unidentified.notice', { count: ledger.unidentified.value.count })
-        }}</span>
-        <Button
-          v-for="account in ledger.mergeTargets.value"
-          :key="account"
-          variant="outline"
-          size="sm"
-          @click="ledger.mergeInto(account)"
-        >
-          {{ t('marketAnalytics.unidentified.mergeInto', { account: accountLabel(account) }) }}
-        </Button>
-        <span
-          v-if="ledger.mergeTargets.value.length === 0"
-          class="text-[length:var(--pxd-font-caption)] text-muted-foreground"
-        >
-          {{ t('marketAnalytics.unidentified.noTarget') }}
-        </span>
-      </div>
-
-      <p
-        v-if="!loadError && !workspace.isLoading.value && !workspace.partition.value"
-        data-ma-empty
-        class="m-0 max-w-[640px] px-[var(--pxd-space-xl)] py-[var(--pxd-space-2xl)] leading-relaxed text-muted-foreground"
-      >
-        {{ emptyMessage }}
-      </p>
-
-      <template v-else-if="workspace.partition.value">
-        <p
-          v-if="phase === 'loading'"
-          data-ma-loading
-          class="m-0 px-[var(--pxd-space-xl)] py-[var(--pxd-space-2xl)] text-muted-foreground"
-        >
-          {{ t('marketAnalytics.loading') }}
-        </p>
-        <p
-          v-else-if="phase === 'no-records'"
-          data-ma-no-records
-          class="m-0 max-w-[640px] px-[var(--pxd-space-xl)] py-[var(--pxd-space-2xl)] leading-relaxed text-muted-foreground"
-        >
-          {{ noRecordsMessage }}
-        </p>
-        <div
-          v-else-if="phase === 'empty-range'"
-          data-ma-empty-range
-          class="flex flex-wrap items-center gap-[var(--pxd-space-md)] px-[var(--pxd-space-xl)] py-[var(--pxd-space-2xl)] text-muted-foreground"
-        >
-          <span>{{ t('marketAnalytics.range.empty') }}</span>
+        <div class="mx-auto flex max-w-[1440px] flex-wrap items-center gap-3 px-6 py-2.5">
+          <span class="text-[length:var(--pxd-font-secondary)] text-foreground">
+            {{
+              t('marketAnalytics.unidentified.notice', { count: ledger.unidentified.value.count })
+            }}
+          </span>
           <Button
-            v-if="workspace.rangePreset.value !== 'all'"
+            v-for="account in ledger.mergeTargets.value"
+            :key="account"
             variant="outline"
             size="sm"
-            data-ma-show-all
-            @click="workspace.setRangePreset('all')"
+            @click="ledger.mergeInto(account)"
           >
-            {{ t('marketAnalytics.range.showAll') }}
+            {{ t('marketAnalytics.unidentified.mergeInto', { account: accountLabel(account) }) }}
           </Button>
+          <span
+            v-if="ledger.mergeTargets.value.length === 0"
+            class="text-[length:var(--pxd-font-caption)] text-muted-foreground"
+          >
+            {{ t('marketAnalytics.unidentified.noTarget') }}
+          </span>
+        </div>
+      </div>
+
+      <main class="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-6 px-6 py-6">
+        <div
+          v-if="!loadError && !workspace.isLoading.value && !workspace.partition.value"
+          data-ma-empty
+          class="ma-panel max-w-[680px] p-6"
+        >
+          <p class="m-0 leading-relaxed text-muted-foreground">
+            {{ emptyMessage }}
+          </p>
         </div>
 
-        <!-- 選了某件物品時整個內容區換成這件物品的詳細檢視（它有自己的概況與售價走勢），返回後回到總覽 -->
-        <ItemDetailView
-          v-else-if="workspace.target.value"
-          :target="workspace.target.value"
-          :detail="workspace.itemDetail.value"
-          :kpis="workspace.targetKpis.value"
-          :rows="workspace.detailRows.value"
-          :sales="workspace.detailSales.value"
-          :filters="workspace.modFilters.value"
-          :focus-mod="workspace.focusMod.value"
-          :focus-series="workspace.focusSeries.value"
-          :focus-values="workspace.focusValues.value"
-          :localizer="workspace.localizer.value"
-          :day-filter="workspace.selectedDay.value"
-          @close="workspace.clearComparison"
-          @focus="workspace.focusOn"
-          @set-filter="workspace.setModFilter"
-          @clear-filters="workspace.clearModFilters"
-          @clear-day="workspace.selectedDay.value = null"
-          @export-csv="workspace.exportCsv"
-        />
+        <template v-else-if="workspace.partition.value">
+          <div
+            v-if="phase === 'loading'"
+            data-ma-loading
+            class="ma-panel max-w-[480px] p-6 text-muted-foreground"
+          >
+            {{ t('marketAnalytics.loading') }}
+          </div>
+          <div
+            v-else-if="phase === 'no-records'"
+            data-ma-no-records
+            class="ma-panel max-w-[680px] p-6"
+          >
+            <p class="m-0 leading-relaxed text-muted-foreground">
+              {{ noRecordsMessage }}
+            </p>
+          </div>
+          <div
+            v-else-if="phase === 'empty-range'"
+            data-ma-empty-range
+            class="ma-panel flex max-w-[680px] flex-wrap items-center gap-4 p-6 text-muted-foreground"
+          >
+            <span>{{ t('marketAnalytics.range.empty') }}</span>
+            <Button
+              v-if="workspace.rangePreset.value !== 'all'"
+              variant="outline"
+              size="sm"
+              data-ma-show-all
+              @click="workspace.setRangePreset('all')"
+            >
+              {{ t('marketAnalytics.range.showAll') }}
+            </Button>
+          </div>
 
-        <template v-else>
-          <SalesKpiRow
-            :kpis="workspace.kpis.value"
+          <!-- 單一物品詳細檢視 -->
+          <ItemDetailView
+            v-else-if="workspace.target.value"
+            class="ma-enter"
+            :target="workspace.target.value"
+            :detail="workspace.itemDetail.value"
+            :kpis="workspace.targetKpis.value"
+            :rows="workspace.detailRows.value"
+            :sales="workspace.detailSales.value"
+            :filters="workspace.modFilters.value"
+            :focus-mod="workspace.focusMod.value"
+            :focus-series="workspace.focusSeries.value"
+            :focus-values="workspace.focusValues.value"
             :localizer="workspace.localizer.value"
-            @jump="workspace.jumpToSale"
+            :day-filter="workspace.selectedDay.value"
+            @close="workspace.clearComparison"
+            @focus="workspace.focusOn"
+            @set-filter="workspace.setModFilter"
+            @clear-filters="workspace.clearModFilters"
+            @clear-day="workspace.selectedDay.value = null"
+            @export-csv="workspace.exportCsv"
           />
 
-          <section class="border-b border-border" data-ma-trend>
-            <header
-              class="flex items-center justify-between px-[var(--pxd-space-xl)] pt-[var(--pxd-space-md)]"
-            >
-              <h2 class="m-0 text-[length:var(--pxd-font-section-title)] font-semibold">
-                {{ t('marketAnalytics.trend.title') }}
-              </h2>
-              <ToggleGroup
-                :model-value="workspace.granularity.value"
-                type="single"
-                variant="outline"
-                size="sm"
-                @update:model-value="onGranularity"
-              >
-                <ToggleGroupItem value="day" class="data-[state=on]:font-semibold">{{
-                  t('marketAnalytics.trend.day')
-                }}</ToggleGroupItem>
-                <ToggleGroupItem value="week" class="data-[state=on]:font-semibold">{{
-                  t('marketAnalytics.trend.week')
-                }}</ToggleGroupItem>
-              </ToggleGroup>
-            </header>
-            <div class="px-[var(--pxd-space-xl)] pb-[var(--pxd-space-sm)] pt-[var(--pxd-space-sm)]">
-              <SalesTrendChart
-                :buckets="workspace.trend.value"
-                :selected="workspace.selectedDay.value"
-                :granularity="workspace.granularity.value"
-                :show-value="workspace.canConvert.value"
-                @select="workspace.toggleDay"
-              />
-            </div>
-          </section>
+          <!-- 總覽：KPI 帶 → 雙欄分析首屏（左趨勢圖／右營收排行）→ 全寬售出明細表 -->
+          <template v-else>
+            <SalesKpiRow
+              :kpis="workspace.kpis.value"
+              :localizer="workspace.localizer.value"
+              @jump="workspace.jumpToSale"
+            />
 
-          <div
-            class="grid items-start lg:grid-cols-[minmax(0,2fr)_minmax(360px,1fr)] lg:[&>*:first-child]:border-r lg:[&>*:first-child]:border-border"
-          >
+            <div class="grid items-stretch gap-6 lg:grid-cols-[minmax(0,1.75fr)_minmax(340px,1fr)]">
+              <section class="ma-panel flex min-w-0 flex-col" data-ma-trend>
+                <header
+                  class="ma-panel-header flex flex-wrap items-center justify-between gap-2 px-4 py-2.5"
+                >
+                  <div class="flex items-center gap-2">
+                    <h2 class="ma-section-title m-0 text-[length:var(--pxd-font-section-title)]">
+                      {{ t('marketAnalytics.trend.title') }}
+                    </h2>
+                    <button
+                      v-if="workspace.selectedDay.value"
+                      type="button"
+                      data-active="true"
+                      class="ma-chip inline-flex h-6 cursor-pointer items-center gap-1 px-2 text-[length:var(--pxd-font-micro)] tabular-nums"
+                      :aria-label="
+                        t('marketAnalytics.trend.clearFilter', {
+                          date: workspace.selectedDay.value,
+                        })
+                      "
+                      @click="workspace.selectedDay.value = null"
+                    >
+                      {{ workspace.selectedDay.value }}
+                      <X class="size-3" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <ToggleGroup
+                    :model-value="workspace.granularity.value"
+                    type="single"
+                    variant="outline"
+                    size="sm"
+                    @update:model-value="onGranularity"
+                  >
+                    <ToggleGroupItem value="day">{{
+                      t('marketAnalytics.trend.day')
+                    }}</ToggleGroupItem>
+                    <ToggleGroupItem value="week">{{
+                      t('marketAnalytics.trend.week')
+                    }}</ToggleGroupItem>
+                  </ToggleGroup>
+                </header>
+                <div class="flex flex-1 items-center px-4 py-3">
+                  <SalesTrendChart
+                    :buckets="workspace.trend.value"
+                    :selected="workspace.selectedDay.value"
+                    :granularity="workspace.granularity.value"
+                    :show-value="workspace.canConvert.value"
+                    @select="workspace.toggleDay"
+                  />
+                </div>
+              </section>
+
+              <aside data-ma-rail class="ma-panel flex min-h-0 min-w-0 flex-col">
+                <SalesRanking
+                  :rows="workspace.ranking.value"
+                  :kind="workspace.rankingKind.value"
+                  :selected="workspace.targetKey.value"
+                  :show-kinds="workspace.hasMixedKinds.value"
+                  :show-value="workspace.canConvert.value"
+                  @update:kind="workspace.rankingKind.value = $event"
+                  @select="workspace.selectTarget"
+                />
+              </aside>
+            </div>
+
             <SalesTable
               :rows="workspace.tableRows.value"
               :query="workspace.query.value"
@@ -383,45 +433,33 @@ onMounted(async () => {
               @clear-day="workspace.selectedDay.value = null"
               @export-csv="workspace.exportCsv"
             />
-            <aside
-              data-ma-rail
-              class="pxd-scrollbar border-t border-border lg:sticky lg:top-0 lg:max-h-screen lg:overflow-y-auto lg:border-t-0"
-            >
-              <SalesRanking
-                :rows="workspace.ranking.value"
-                :kind="workspace.rankingKind.value"
-                :selected="workspace.targetKey.value"
-                :show-kinds="workspace.hasMixedKinds.value"
-                :show-value="workspace.canConvert.value"
-                @update:kind="workspace.rankingKind.value = $event"
-                @select="workspace.selectTarget"
-              />
-            </aside>
-          </div>
+          </template>
         </template>
-      </template>
+      </main>
 
-      <p
-        class="m-0 mt-auto px-[var(--pxd-space-xl)] py-[var(--pxd-space-lg)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
-      >
-        {{ t('marketAnalytics.privacyNote') }}
-      </p>
+      <footer class="border-t border-[var(--pxd-o-divider-soft)]">
+        <p
+          class="m-0 mx-auto max-w-[1440px] px-6 py-4 text-[length:var(--pxd-font-caption)] text-muted-foreground"
+        >
+          {{ t('marketAnalytics.privacyNote') }}
+        </p>
+      </footer>
 
       <div
-        class="pointer-events-none fixed bottom-[var(--pxd-space-xl)] right-[var(--pxd-space-xl)] flex flex-col items-end gap-[var(--pxd-space-sm)]"
+        class="pointer-events-none fixed bottom-6 right-6 z-(--pxd-z-toast) flex flex-col items-end gap-2"
         aria-live="polite"
       >
         <div
           v-for="toast in toasts"
           :key="toast.id"
           role="status"
-          class="pointer-events-auto border border-border bg-background px-[var(--pxd-space-lg)] py-[var(--pxd-space-sm)] shadow-lg"
+          class="ma-toast pointer-events-auto px-4 py-2.5 text-[length:var(--pxd-font-secondary)]"
           :class="
             toast.tone === 'error'
-              ? 'text-destructive'
+              ? 'border-l-2 border-l-destructive text-destructive'
               : toast.tone === 'success'
-                ? 'text-primary'
-                : ''
+                ? 'ma-lead-accent text-[var(--pxd-o-title,var(--foreground))]'
+                : 'text-foreground'
           "
         >
           {{ toast.message }}

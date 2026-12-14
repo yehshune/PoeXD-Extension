@@ -51,11 +51,11 @@ export function timeTicks(
 }
 
 /**
- * 依數值深淺上色（單一色相：淺 → 深）：最小值 25% 主色、最大值 100% 主色；沒有數值時回傳 undefined
+ * 依數值深淺上色（中性石色 → 主色）：最低值保持清晰可讀，高值亮為主色標記；無數值回傳 undefined。
  */
 export function sequentialColor(value: number | undefined, min: number, max: number) {
   if (value === undefined) return undefined;
   const ratio = max > min ? (value - min) / (max - min) : 1;
-  const share = Math.round(25 + Math.min(1, Math.max(0, ratio)) * 75);
-  return `color-mix(in oklab, var(--primary) ${share}%, var(--background))`;
+  const share = Math.round(15 + Math.min(1, Math.max(0, ratio)) * 85);
+  return `color-mix(in oklab, var(--pxd-o-mark, var(--primary)) ${share}%, var(--pxd-o-muted, var(--muted-foreground)))`;
 }

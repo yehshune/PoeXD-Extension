@@ -15,7 +15,7 @@ import type {
 } from '@/utils/market-analytics/sale-ledger-coordinator';
 import type { SalesAnalyticsHost } from './sales-workspace/host';
 import type { SalesAnalyticsWorkspace } from './sales-workspace/workspace';
-import { describeSyncOutcome } from './format';
+import { accountLabel, describeSyncOutcome } from './format';
 import { groupStoredLedger, type PartitionSizes } from './ledger-storage';
 
 const CHANGE_DEBOUNCE_MS = 400;
@@ -258,6 +258,52 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
       const stamp = new Date(host.now()).toISOString().slice(0, 10);
       host.downloadText(
         `poexd-market-analytics-${stamp}.json`,
+        JSON.stringify(backup),
+        'application/json',
+      );
+    },
+
+    /** 匯出單一聯盟（含所有帳號與對應匯率快取），使用同一份標準 JSON 備份格式 */
+    async exportLeague(league: LeagueKey) {
+      const backup = await run(() =>
+        callMarketAnalytics('exportBackup', {
+          kind: 'league',
+          league: {
+            gameVersion: league.gameVersion,
+            realm: league.realm,
+            league: league.league,
+          },
+        }),
+      );
+      if (!backup) return;
+      const stamp = new Date(host.now()).toISOString().slice(0, 10);
+      const slug = league.league.replace(/[^\w-]+/g, '_');
+      host.downloadText(
+        `poexd-market-analytics-${slug}-${stamp}.json`,
+        JSON.stringify(backup),
+        'application/json',
+      );
+    },
+
+    /** 匯出單一帳號在該聯盟的紀錄（含對應聯盟匯率快取），使用同一份標準 JSON 備份格式 */
+    async exportPartition(partition: SalePartition) {
+      const backup = await run(() =>
+        callMarketAnalytics('exportBackup', {
+          kind: 'partition',
+          partition: {
+            gameVersion: partition.gameVersion,
+            realm: partition.realm,
+            league: partition.league,
+            account: partition.account,
+          },
+        }),
+      );
+      if (!backup) return;
+      const stamp = new Date(host.now()).toISOString().slice(0, 10);
+      const leagueSlug = partition.league.replace(/[^\w-]+/g, '_');
+      const accountSlug = accountLabel(partition.account).replace(/[^\w-]+/g, '_');
+      host.downloadText(
+        `poexd-market-analytics-${leagueSlug}-${accountSlug}-${stamp}.json`,
         JSON.stringify(backup),
         'application/json',
       );

@@ -18,11 +18,11 @@ const { text, label } = defineProps<{
     <TooltipTrigger as-child>
       <button
         type="button"
-        class="inline-flex shrink-0 cursor-help items-center rounded-sm border-0 bg-transparent p-[2px] align-middle text-muted-foreground hover:text-foreground focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring"
+        class="inline-flex shrink-0 cursor-help items-center border-0 bg-transparent p-1 align-middle text-muted-foreground transition-colors hover:text-[var(--pxd-o-title,var(--foreground))] focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring"
         :aria-label="label"
         data-ma-info-hint
       >
-        <Info class="size-[var(--control-icon-default)]" aria-hidden="true" />
+        <Info class="size-3.5" aria-hidden="true" />
       </button>
     </TooltipTrigger>
     <TooltipContent side="bottom" align="start" class="max-w-[360px] whitespace-pre-line">

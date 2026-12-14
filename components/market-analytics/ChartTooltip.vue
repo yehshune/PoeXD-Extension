@@ -31,14 +31,18 @@ const style = computed(() => {
   <div
     role="tooltip"
     data-ma-chart-tooltip
-    class="pointer-events-none absolute z-(--pxd-z-tooltip) w-max max-w-[320px] rounded-md border border-border bg-popover px-[var(--pxd-space-sm)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-popover-foreground shadow-md"
+    class="ma-popover-frame pointer-events-none absolute z-(--pxd-z-tooltip) w-max max-w-[320px] px-3 py-2 text-[length:var(--pxd-font-caption)] tabular-nums text-popover-foreground"
     :style="style"
   >
     <div
       v-for="(line, index) in lines"
       :key="index"
-      class="break-words"
-      :class="index === 0 ? 'font-medium' : 'text-muted-foreground'"
+      class="break-words leading-snug"
+      :class="
+        index === 0
+          ? 'font-medium text-[var(--pxd-o-title,var(--popover-foreground))]'
+          : 'mt-0.5 text-muted-foreground'
+      "
     >
       {{ line }}
     </div>

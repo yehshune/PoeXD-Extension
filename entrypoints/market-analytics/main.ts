@@ -1,5 +1,6 @@
 import { createApp } from 'vue';
 import '@/assets/main.css';
+import './market-analytics.css';
 import Root from './Root.vue';
 import { getPreferences } from '@/utils/preferences';
 import { bindDocumentLocaleMeta, setActiveDisplayLocalePreference, t } from '@/utils/i18n';

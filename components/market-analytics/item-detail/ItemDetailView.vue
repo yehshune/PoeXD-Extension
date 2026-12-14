@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, useTemplateRef } from 'vue';
 import { useElementSize } from '@vueuse/core';
-import { ArrowLeft, X } from '@lucide/vue';
+import { ArrowLeft, Download, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
@@ -24,11 +24,9 @@ import DetailModFilters from './DetailModFilters.vue';
 import DetailSalesTable, { type DetailRow } from './DetailSalesTable.vue';
 
 /**
- * 單一物品詳細檢視：選了某件傳奇或某種底材後取代總覽（關鍵數字、營收圖、售出紀錄與排行）。
- * 標題列（返回、物品、概況）捲動時固定在頂端；左邊主欄是售價走勢、詞綴數值圖與這件物品的表格，
- * 右邊側欄是數值篩選，捲動時也固定，調整篩選時圖和表格一直在旁邊。窄螢幕改成單欄：
- * 圖 → 篩選 → 表格。
- * 圖上的點與表格的列共用一張物品卡：滑過顯示、離開收起，點一下釘選；釘選後可以點卡片上的詞綴改看它。
+ * 單一物品詳細檢視：精簡的固定標題列（返回＋物品身分＋操作）→ 獨立單品 KPI 帶 →
+ * 主欄（雙散點圖左右並列＋單品售出明細表）與右側固定詞綴篩選欄。
+ * 圖上的點與表格的列共用一張物品卡：滑過顯示、離開收起，點一下釘選；釘選後可點卡片上的詞綴改看它。
  */
 const props = defineProps<{
   target: RankingRow;
@@ -55,12 +53,13 @@ const emit = defineEmits<{
   exportCsv: [];
 }>();
 
-// 側欄固定在標題列下方：標題列會換行，高度用量的
+// 側欄固定在標題列下方：標題列高度用量的
 const header = useTemplateRef<HTMLElement>('header');
 const { height: headerHeight } = useElementSize(header, undefined, { box: 'border-box' });
 const stickyTop = computed(() => ({ '--ma-sticky-top': `${Math.ceil(headerHeight.value)}px` }));
 const isFiltered = computed(() => props.filters.size > 0 || props.dayFilter !== null);
-// 實收的各通貨：全部都是神聖石時和換算後的營收一樣，標題列空間有限就不重複
+
+// 實收的各通貨：全部都是神聖石時和換算後的營收一樣，就不重複列出
 const showReceived = computed(() => {
   const { perCurrency, total } = props.kpis;
   if (perCurrency.length === 0) return false;
@@ -97,108 +96,147 @@ const onPin = (itemId: string, event: Event, summary?: () => readonly string[]) 
 // 換詞綴、篩選或日期後點會移動，物品卡跟著重新定位
 const relayoutKey = computed(() => [props.focusMod, props.filters, props.dayFilter]);
 
-const STAT = 'flex items-center gap-[var(--pxd-space-xs)]';
+const KPI_CELL = 'flex min-w-0 flex-col justify-start gap-2 px-5 py-4';
+const KPI_LABEL = 'text-[length:var(--pxd-font-caption)] text-muted-foreground';
+const KPI_VALUE =
+  'text-[24px] leading-none font-medium tabular-nums text-[var(--pxd-o-title,var(--foreground))]';
 </script>
 
 <template>
-  <section data-ma-detail class="flex min-w-0 flex-col" :style="stickyTop">
+  <section data-ma-detail class="flex min-w-0 flex-col gap-5" :style="stickyTop">
+    <!-- 固定精簡標題列：返回 + 物品身分 + 匯出，不再把統計數字擠成 12px 單行 -->
     <header
       ref="header"
-      class="sticky top-0 z-(--pxd-z-sticky) flex flex-wrap items-center gap-x-[var(--pxd-space-lg)] gap-y-[var(--pxd-space-sm)] border-b border-border bg-background px-[var(--pxd-space-xl)] py-[var(--pxd-space-md)]"
+      class="ma-panel sticky top-0 z-(--pxd-z-sticky) flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5"
     >
-      <Button variant="ghost" size="sm" data-ma-detail-close @click="emit('close')">
-        <ArrowLeft class="size-[var(--control-icon-default)]" aria-hidden="true" />
+      <Button variant="outline" size="sm" data-ma-detail-close @click="emit('close')">
+        <ArrowLeft class="size-3.5" aria-hidden="true" />
         {{ t('marketAnalytics.detail.back') }}
       </Button>
+      <span class="h-5 w-px bg-[var(--pxd-o-divider)]" aria-hidden="true" />
       <h2
-        class="m-0 flex min-w-0 items-center gap-[var(--pxd-space-sm)] text-[length:var(--pxd-font-section-title)] font-semibold"
+        class="m-0 flex min-w-0 items-center gap-2.5 text-[length:var(--pxd-font-heading)] font-medium"
       >
-        <SaleItemThumb v-if="target.icon" :src="target.icon" size="sm" />
-        <span
-          data-ma-detail-name
-          class="min-w-0 truncate"
-          :style="target.rarity ? { color: SALE_RARITY_COLOR[target.rarity] } : undefined"
-          >{{ target.name }}</span
-        >
-        <span
-          v-if="target.kind === 'unique' && target.baseType !== target.name"
-          class="truncate font-normal text-muted-foreground"
-          >{{ target.baseType }}</span
-        >
+        <SaleItemThumb v-if="target.icon" :src="target.icon" size="default" />
+        <span class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+          <span
+            data-ma-detail-name
+            class="min-w-0 truncate"
+            :style="target.rarity ? { color: SALE_RARITY_COLOR[target.rarity] } : undefined"
+            >{{ target.name }}</span
+          >
+          <span
+            v-if="target.kind === 'unique' && target.baseType !== target.name"
+            class="truncate text-[length:var(--pxd-font-secondary)] font-normal text-muted-foreground"
+            >{{ target.baseType }}</span
+          >
+        </span>
       </h2>
-      <dl
-        class="m-0 flex flex-wrap items-center gap-x-[var(--pxd-space-lg)] gap-y-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)]"
-        data-ma-detail-stats
-      >
-        <div :class="STAT">
-          <dt class="text-muted-foreground">{{ t('marketAnalytics.detail.stats.sales') }}</dt>
-          <dd class="m-0 tabular-nums">{{ detail.all.count }}</dd>
-        </div>
-        <div :class="STAT" data-ma-detail-revenue>
-          <dt class="text-muted-foreground">{{ t('marketAnalytics.detail.stats.revenue') }}</dt>
-          <dd class="m-0 flex flex-wrap items-center gap-x-[var(--pxd-space-sm)]">
-            <span v-if="kpis.total !== undefined" class="font-medium">
-              <CurrencyAmount :amount="kpis.total" currency="divine" converted />
-            </span>
-            <span
-              v-if="showReceived"
-              class="flex flex-wrap items-center gap-x-[var(--pxd-space-sm)] text-muted-foreground"
-              data-ma-detail-received
-            >
-              <template v-if="kpis.total !== undefined">(</template>
-              <CurrencyAmount
-                v-for="entry in kpis.perCurrency"
-                :key="entry.currency"
-                :amount="entry.amount"
-                :currency="entry.currency"
-              />
-              <template v-if="kpis.total !== undefined">)</template>
-            </span>
-          </dd>
-        </div>
-        <div :class="STAT">
-          <dt class="text-muted-foreground">{{ t('marketAnalytics.detail.stats.median') }}</dt>
-          <dd class="m-0">
-            <CurrencyAmount :amount="detail.all.median" currency="divine" converted />
-          </dd>
-        </div>
-        <div :class="STAT">
-          <dt class="text-muted-foreground">{{ t('marketAnalytics.detail.stats.range') }}</dt>
-          <dd class="m-0 flex items-center gap-[var(--pxd-space-xs)]">
-            <CurrencyAmount :amount="detail.all.min" currency="divine" converted />
-            –
-            <CurrencyAmount :amount="detail.all.max" currency="divine" converted />
-          </dd>
-        </div>
-        <div v-if="isFiltered" :class="STAT" data-ma-detail-matched>
-          <dt class="text-muted-foreground">
-            {{ t('marketAnalytics.detail.stats.matched', { count: detail.matched.count }) }}
-          </dt>
-          <dd class="m-0 flex items-center gap-[var(--pxd-space-xs)]">
-            <CurrencyAmount :amount="detail.matched.median" currency="divine" converted />
-          </dd>
-        </div>
-      </dl>
-      <div class="ml-auto flex items-center gap-[var(--pxd-space-sm)]">
-        <Button
+
+      <div class="ml-auto flex items-center gap-2">
+        <button
           v-if="dayFilter"
-          variant="secondary"
-          size="sm"
+          type="button"
           data-ma-detail-day
+          data-active="true"
           :aria-label="t('marketAnalytics.trend.clearFilter', { date: dayFilter })"
+          class="ma-chip inline-flex h-[var(--control-height-sm)] cursor-pointer items-center gap-1.5 px-2.5 text-[length:var(--pxd-font-caption)] tabular-nums"
           @click="emit('clearDay')"
         >
           {{ t('marketAnalytics.trend.filtered', { date: dayFilter }) }}
-          <X class="size-[var(--control-icon-default)]" aria-hidden="true" />
-        </Button>
+          <X class="size-3.5" aria-hidden="true" />
+        </button>
         <Button variant="outline" size="sm" data-ma-export-csv @click="emit('exportCsv')">
+          <Download class="size-3.5" aria-hidden="true" />
           {{ t('marketAnalytics.table.exportCsv') }}
         </Button>
       </div>
     </header>
 
+    <!-- 獨立單品 KPI 帶：總營收、售出筆數、中位數、價格範圍，以及篩選後的即時對比格 -->
+    <dl
+      data-ma-detail-stats
+      class="ma-panel m-0 grid grid-cols-2 divide-y divide-[var(--pxd-o-divider-soft)] md:divide-x md:divide-y-0"
+      :class="
+        isFiltered
+          ? 'md:grid-cols-[minmax(0,1.6fr)_repeat(4,minmax(0,1fr))]'
+          : 'md:grid-cols-[minmax(0,1.8fr)_repeat(3,minmax(0,1fr))]'
+      "
+    >
+      <div :class="[KPI_CELL, 'ma-lead-accent col-span-2 md:col-span-1']" data-ma-detail-revenue>
+        <dt :class="KPI_LABEL">{{ t('marketAnalytics.detail.stats.revenue') }}</dt>
+        <dd class="m-0 flex flex-col gap-2">
+          <span
+            v-if="kpis.total !== undefined"
+            class="text-[24px] leading-none font-medium tabular-nums text-[var(--pxd-o-title,var(--foreground))]"
+          >
+            <CurrencyAmount :amount="kpis.total" currency="divine" converted />
+          </span>
+          <span
+            v-if="showReceived"
+            class="flex flex-wrap items-center gap-1.5"
+            :class="
+              kpis.total !== undefined
+                ? 'text-[length:var(--pxd-font-caption)] text-foreground'
+                : 'text-[24px] leading-none font-medium tabular-nums text-[var(--pxd-o-title,var(--foreground))]'
+            "
+            data-ma-detail-received
+          >
+            <span
+              v-for="entry in kpis.perCurrency"
+              :key="entry.currency"
+              :class="
+                kpis.total !== undefined
+                  ? 'border border-[var(--pxd-o-divider-soft)] bg-[var(--pxd-o-cell)] px-1.5 py-0.5'
+                  : ''
+              "
+            >
+              <CurrencyAmount :amount="entry.amount" :currency="entry.currency" />
+            </span>
+          </span>
+        </dd>
+      </div>
+
+      <div :class="KPI_CELL">
+        <dt :class="KPI_LABEL">{{ t('marketAnalytics.detail.stats.sales') }}</dt>
+        <dd class="m-0" :class="KPI_VALUE">{{ detail.all.count }}</dd>
+      </div>
+
+      <div :class="KPI_CELL">
+        <dt :class="KPI_LABEL">{{ t('marketAnalytics.detail.stats.median') }}</dt>
+        <dd class="m-0" :class="KPI_VALUE">
+          <CurrencyAmount :amount="detail.all.median" currency="divine" converted />
+        </dd>
+      </div>
+
+      <div :class="KPI_CELL">
+        <dt :class="KPI_LABEL">{{ t('marketAnalytics.detail.stats.range') }}</dt>
+        <dd class="m-0 flex flex-wrap items-center gap-1.5" :class="KPI_VALUE">
+          <CurrencyAmount :amount="detail.all.min" currency="divine" converted />
+          <span class="text-muted-foreground">–</span>
+          <CurrencyAmount :amount="detail.all.max" currency="divine" converted />
+        </dd>
+      </div>
+
+      <div
+        v-if="isFiltered"
+        :class="[KPI_CELL, 'ma-lead-accent bg-[var(--pxd-o-selected)]']"
+        data-ma-detail-matched
+      >
+        <dt
+          class="text-[length:var(--pxd-font-caption)] font-medium text-[var(--pxd-o-tab-fg,var(--foreground))]"
+        >
+          {{ t('marketAnalytics.detail.stats.matched', { count: detail.matched.count }) }}
+        </dt>
+        <dd class="m-0 flex items-center gap-1.5" :class="KPI_VALUE">
+          <CurrencyAmount :amount="detail.matched.median" currency="divine" converted />
+        </dd>
+      </div>
+    </dl>
+
+    <!-- 主工作區：左側（雙圖並列＋明細表），右側固定詞綴篩選欄 -->
     <div
-      class="grid items-start gap-[var(--pxd-space-xl)] px-[var(--pxd-space-xl)] py-[var(--pxd-space-lg)] [grid-template-areas:'charts'_'rail'_'table'] lg:grid-cols-[minmax(0,1fr)_340px] lg:[grid-template-areas:'charts_rail'_'table_rail']"
+      class="grid items-start gap-6 [grid-template-areas:'charts'_'rail'_'table'] lg:grid-cols-[minmax(0,1fr)_328px] lg:[grid-template-areas:'charts_rail'_'table_rail']"
     >
       <DetailCharts
         class="[grid-area:charts]"
@@ -214,7 +252,7 @@ const STAT = 'flex items-center gap-[var(--pxd-space-xs)]';
       />
       <aside
         data-ma-detail-rail
-        class="pxd-scrollbar flex min-w-0 flex-col gap-[var(--pxd-space-xl)] [grid-area:rail] lg:sticky lg:top-[calc(var(--ma-sticky-top)+var(--pxd-space-lg))] lg:max-h-[calc(100vh-var(--ma-sticky-top)-var(--pxd-space-lg)*2)] lg:self-start lg:overflow-y-auto lg:pr-[var(--pxd-space-xs)]"
+        class="pxd-scrollbar flex min-w-0 flex-col gap-4 [grid-area:rail] lg:sticky lg:top-[calc(var(--ma-sticky-top)+16px)] lg:max-h-[calc(100vh-var(--ma-sticky-top)-32px)] lg:self-start lg:overflow-y-auto"
       >
         <DetailModFilters
           :mods="detail.mods"
@@ -230,12 +268,14 @@ const STAT = 'flex items-center gap-[var(--pxd-space-xs)]';
         :rows="rows"
         :columns="detail.columns"
         :mods="detail.mods"
+        :total-sales="detail.all.count"
         :pinned="card.pinnedId.value"
         @enter="card.previewEnter"
         @leave="card.previewLeave"
         @pin="onPin"
       />
     </div>
+
     <SaleItemPopover
       v-if="card.shown.value"
       :record="card.shown.value.record"
