@@ -38,6 +38,8 @@ export interface SortExtraControl {
   getHeader(): string;
   getHelpLabel?(): string;
   getHelpTooltip?(): string;
+  getToggleGroupLabel?(): string;
+  onOpen?(): void;
   getOptions(): ToolbarDropdownOption[];
   getSegments?(): ToolbarSegmentedControl[];
   getToggles?(): ToolbarDropdownToggle[];
@@ -141,7 +143,11 @@ export interface SortModeOptionSpec {
 type StatSortMode = Exclude<SortMode, 'default' | 'price_asc' | 'price_desc'>;
 
 const STAT_SORT_SPECS: ReadonlyArray<
-  readonly [key: StatSortMode, group: 'weapon' | 'armour' | 'sceptre' | 'value', groupLabelKey?: I18nKey]
+  readonly [
+    key: StatSortMode,
+    group: 'weapon' | 'armour' | 'sceptre' | 'value',
+    groupLabelKey?: I18nKey,
+  ]
 > = [
   ['potential_dps', 'weapon', 'normalizer.sortGroup.weapon'],
   ['potential_pdps', 'weapon'],

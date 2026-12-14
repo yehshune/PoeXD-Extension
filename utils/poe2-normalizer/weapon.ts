@@ -286,7 +286,9 @@ export function normalizeWeapon(
   const cleanPdps =
     currentPdps > 0 && totalPhysScale > 0
       ? runeFlatPhysAvg > 0
-        ? roundToTwo(cleanBasePhysAvg * cleanPhysScale * baseQualScale * (currentAps * cleanApsRatio))
+        ? roundToTwo(
+            cleanBasePhysAvg * cleanPhysScale * baseQualScale * (currentAps * cleanApsRatio),
+          )
         : roundToTwo(((currentPdps * cleanPhysScale) / totalPhysScale) * cleanApsRatio)
       : 0;
 
@@ -498,6 +500,7 @@ export function normalizeWeapon(
     filledSocketsCount: socketAnalysis.filledSockets,
     emptySocketsCount: socketAnalysis.emptySockets,
     socketAnalysis,
+    currentQuality,
     baselineQuality,
     targetQuality,
     plan: best.plan,

@@ -64,7 +64,7 @@ export const SORT_CONTROLS_CSS = `
         border-radius: 0;
         color: var(--poexd-sort-gold);
         font-family: var(--poexd-sort-font);
-        font-size: 12px;
+        font-size: 13px;
         font-weight: 400;
         line-height: 1;
         font-variant-numeric: tabular-nums;
@@ -123,7 +123,7 @@ export const SORT_CONTROLS_CSS = `
       }
       .poexd-total-controls .poexd-btn-label {
         display: inline-block;
-        max-width: 88px;
+        max-width: 160px;
         overflow: hidden;
         text-overflow: ellipsis;
         letter-spacing: 0;
@@ -172,12 +172,12 @@ export const SORT_CONTROLS_CSS = `
         position: absolute;
         top: calc(100% + 4px);
         left: 0;
-        min-width: 248px;
+        min-width: 292px;
         box-sizing: border-box;
         background: var(--poexd-sort-panel);
         border: 1px solid var(--poexd-sort-border-strong);
         border-radius: 0;
-        padding: 4px;
+        padding: 6px;
         box-shadow: 0 10px 28px oklch(0 0 0 / 0.65);
         z-index: 99999;
         font-family: var(--poexd-sort-font);
@@ -192,12 +192,12 @@ export const SORT_CONTROLS_CSS = `
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        margin: 0 -4px 4px;
+        margin: -2px -6px 6px;
         padding: 8px 12px;
         font-family: var(--poexd-sort-font-display);
-        font-size: 12px;
+        font-size: 13px;
         font-weight: 400;
-        line-height: 1.3;
+        line-height: 1.35;
         color: var(--poexd-sort-gold);
         border-bottom: 1px solid var(--poexd-sort-hairline);
         letter-spacing: 0.02em;
@@ -234,24 +234,30 @@ export const SORT_CONTROLS_CSS = `
       .poexd-total-controls .poexd-popover-help-tip {
         display: none;
         position: absolute;
-        top: calc(100% + 4px);
-        left: 0;
-        width: 288px;
+        top: -1px;
+        left: calc(100% + 8px);
+        width: 332px;
         box-sizing: border-box;
-        padding: 10px 12px;
+        padding: 12px 14px;
         background: oklch(0.145 0.006 250 / 0.99);
         border: 1px solid oklch(0.92 0.01 80 / 0.18);
         border-radius: 2px;
         box-shadow: 0 12px 28px oklch(0 0 0 / 0.78);
         font-family: var(--poexd-sort-font);
-        font-size: 11px;
+        font-size: 13px;
         font-weight: 400;
-        line-height: 1.5;
+        line-height: 1.55;
         letter-spacing: 0;
         color: oklch(0.88 0.012 80);
         white-space: pre-line;
         pointer-events: none;
         z-index: 100001;
+      }
+      @media (max-width: 640px) {
+        .poexd-total-controls .poexd-popover-help-tip {
+          top: calc(100% + 4px);
+          left: 0;
+        }
       }
       .poexd-total-controls .poexd-popover-help-wrap:hover .poexd-popover-help-tip,
       .poexd-total-controls .poexd-popover-help-wrap:focus-within .poexd-popover-help-tip {
@@ -276,7 +282,7 @@ export const SORT_CONTROLS_CSS = `
         border-top: 1px solid var(--poexd-sort-hairline);
       }
       .poexd-total-controls .poexd-popover-seg-label {
-        font-size: 11px;
+        font-size: 12px;
         color: var(--poexd-sort-muted);
         user-select: none;
         white-space: nowrap;
@@ -294,14 +300,18 @@ export const SORT_CONTROLS_CSS = `
       }
       .poexd-total-controls .poexd-popover-seg-btn {
         appearance: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
         flex: 1 1 0;
-        min-height: 24px;
-        padding: 0 8px;
+        min-height: 26px;
+        padding: 0 10px;
         border: 0;
         border-radius: 0;
         background: transparent;
         font-family: var(--poexd-sort-font);
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 400;
         line-height: 1;
         color: var(--poexd-sort-secondary);
@@ -310,6 +320,14 @@ export const SORT_CONTROLS_CSS = `
         transition:
           background-color 140ms var(--poexd-sort-ease),
           color 140ms var(--poexd-sort-ease);
+      }
+      .poexd-total-controls .poexd-popover-seg-btn.poexd-has-indicator::after {
+        content: '';
+        width: 5px;
+        height: 5px;
+        border-radius: 999px;
+        background: var(--poexd-sort-gold);
+        flex-shrink: 0;
       }
       .poexd-total-controls .poexd-popover-seg-btn:hover:not(:disabled) {
         color: var(--poexd-sort-gold-bright);
@@ -342,9 +360,9 @@ export const SORT_CONTROLS_CSS = `
       }
       .poexd-total-controls .poexd-popover-group-label {
         padding: 4px 8px 2px;
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 400;
-        line-height: 1.3;
+        line-height: 1.35;
         color: var(--poexd-sort-muted);
         user-select: none;
       }
@@ -352,14 +370,14 @@ export const SORT_CONTROLS_CSS = `
         appearance: none;
         width: 100%;
         box-sizing: border-box;
-        min-height: 28px;
+        min-height: 30px;
         margin: 0;
-        padding: 4px 8px;
+        padding: 5px 8px;
         border: 0;
         border-radius: 0;
         background: transparent;
         font-family: var(--poexd-sort-font);
-        font-size: 12px;
+        font-size: 13px;
         font-weight: 400;
         line-height: 1.4;
         color: var(--poexd-sort-fg);
@@ -403,7 +421,7 @@ export const SORT_CONTROLS_CSS = `
         flex-shrink: 0;
       }
       .poexd-total-controls .poexd-popover-meta {
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 400;
         color: var(--poexd-sort-muted);
         font-variant-numeric: tabular-nums;
@@ -443,14 +461,14 @@ export const SORT_CONTROLS_CSS = `
         appearance: none;
         width: 100%;
         box-sizing: border-box;
-        min-height: 28px;
+        min-height: 30px;
         margin: 0;
-        padding: 4px 8px;
+        padding: 5px 8px;
         border: 0;
         border-radius: 0;
         background: transparent;
         font-family: var(--poexd-sort-font);
-        font-size: 12px;
+        font-size: 13px;
         font-weight: 400;
         line-height: 1.4;
         color: var(--poexd-sort-fg);

@@ -96,6 +96,7 @@ const {
   overrideMinText,
   overrideMaxText,
   clearOverrideFilter,
+  overrideTargetText,
   itemMinSellerCount,
   selectedSellerAccount,
   loadPreset,
@@ -126,6 +127,7 @@ provideResultBoardContext({
   rates,
   currencies,
   isExpanded: board.isExpanded,
+  overrideSummary: board.overrideSummary,
   cardSnapshot: board.cardSnapshot,
   stashRegexForEntries: board.stashRegexForEntries,
   hideSeller: board.hideSeller,
@@ -284,9 +286,15 @@ const summaryTokens = computed(() =>
 );
 
 const overrideChipText = computed(() => {
-  const metric = resolveEffectiveOverrideMetric(overrideMetric.value, availableOverrideMetrics.value);
+  const metric = resolveEffectiveOverrideMetric(
+    overrideMetric.value,
+    availableOverrideMetrics.value,
+  );
   if (!metric) return '';
-  const range = formatBoundRange(parseBound(overrideMinText.value), parseBound(overrideMaxText.value));
+  const range = formatBoundRange(
+    parseBound(overrideMinText.value),
+    parseBound(overrideMaxText.value),
+  );
   if (!range) return '';
   return `${t(BOARD_OVERRIDE_METRIC_LABEL_KEYS[metric])} ${range}`;
 });
@@ -459,6 +467,7 @@ function resetAllFilters(): void {
               v-model:max="overrideMaxText"
               :metric="overrideMetric"
               :available-metrics="availableOverrideMetrics"
+              :active-target-text="overrideTargetText"
               @update:metric="overrideMetric = $event"
               @clear="clearOverrideFilter"
             />

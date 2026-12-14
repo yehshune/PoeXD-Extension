@@ -975,6 +975,11 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
     '自动推导计算符文（{tier}）\n最高总伤害：比较锻铁（+{iron}% 物伤）、锻炼（{tempered} 物点）与三元素点伤（火 {fire}／冰 {cold}／电 {lightning}）。纯看 DPS 时暴风均伤最高；若流派指定火／冰请切「手动插满」。\n纯物理伤害：仅比较锻铁与锻炼符文。\n纯元素点伤：比较火／冰／电点伤，取最高均伤（暴风 {lightning}）。\n混插勾选：开启时另比较 1 孔攻速核心（+{aps}%）或混沌核心（{chaos}）。',
   'normalizer.help.armourAuto':
     '自动推导计算符文（{tier}）\n最高总防御：比较全插锻铁（+{iron}% 防御）与胸甲 1 孔崇敬基准（{foundations}）混插锻铁；纯符文保护基底会自动改算最佳符文保护。\n最高符文保护：穷举保护符文（+{ward}）与增援保护符文（+{wardPct}%）最佳混搭。\n最高格挡率：盾牌满插公牛魔偶（+{block}% 格挡）。',
+  'normalizer.help.weaponManual':
+    '手动插满（{tier}）\n全孔填入指定主符文。\n下方混插勾选开启时，另比较将其中 1 孔替换为攻速核心（+{aps}%）或混沌核心（{chaos}）。',
+  'normalizer.help.armourManual':
+    '手动插满（{tier}）\n全孔填入指定防具符文或魔偶。\n若想比较胸甲 1 孔崇敬基准（{foundations}）或自动混搭保护符文，请切回「自动推导」。',
+  'normalizer.toggle.groupLabel': '可选 1 孔混插',
   'normalizer.toggle.allowApsCore': '允许 1 孔攻速核心',
   'normalizer.toggle.allowApsCoreMeta': '+5% 攻速',
   'normalizer.toggle.allowApsCoreShort': '攻速',
@@ -1124,6 +1129,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'normalizer.sortShort.potential_spirit': '精魂',
   'normalizer.sortShort.cp_ratio': '性价比',
   'normalizer.hover.socketsSummary': '{current} 孔（已插 {filled}）',
+  'normalizer.hover.socketsEmpty': '{current} 孔',
   'normalizer.hover.socketsExpand': ' → 可打孔至 {target} 孔',
   'normalizer.hover.cleanBase': '净底子',
   'normalizer.hover.afterOverride': '覆写后',
@@ -1163,6 +1169,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.overrideFilter.label': '符文覆写',
   'resultBoard.overrideFilter.min': '下限',
   'resultBoard.overrideFilter.max': '上限',
+  'resultBoard.overrideFilter.activeTarget': '套用目标：{target}',
   'normalizer.sortBanner.active': '扩展排序中：{label}',
   'normalizer.sortBanner.target': '目标：{target}',
   'normalizer.sortBanner.scope': '仅排序当前已显示的 {count} 条',

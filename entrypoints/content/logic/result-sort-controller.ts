@@ -236,10 +236,10 @@ export class ResultSortControllerAdapter {
       return;
     }
 
+    ensureResultEnhancementStyle('sort-controls', this.doc);
     this.ensureToolbar();
     this.reorderDomRows(resultsRoot);
     this.syncSortBanner(resultsRoot);
-    ensureResultEnhancementStyle('sort-controls', this.doc);
   }
 
   applyBatch(rows: Element[]): void {
@@ -351,6 +351,8 @@ export class ResultSortControllerAdapter {
           header: extra.getHeader(),
           helpLabel: extra.getHelpLabel?.(),
           helpTooltip: extra.getHelpTooltip?.(),
+          toggleGroupLabel: extra.getToggleGroupLabel?.(),
+          onOpen: extra.onOpen,
           buttonLabel: state.buttonLabel,
           options: extra.getOptions(),
           segments: extra.getSegments?.(),

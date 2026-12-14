@@ -19,6 +19,11 @@ import {
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
 import {
+  formatActiveRuneTargets,
+  formatNormalizedOverrideSummary,
+  type NormalizedOverrideSummary,
+} from '@/utils/poe2-normalizer/display';
+import {
   notifyBoardToast,
   travelBoardEntries,
   travelBoardEntry,
@@ -30,6 +35,7 @@ import {
   MIN_OFFICIAL_SELLER_COUNT,
 } from '@/utils/result-board/board-filter-store';
 import type { BoardLoadPreset } from '@/utils/result-board/board-load-preset';
+import { BOARD_OVERRIDE_METRIC_ORDER } from '@/utils/result-board/board-override';
 import {
   describeMatchedMods,
   parsePriceBound,
@@ -73,6 +79,9 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     ensureRates,
     modDictTick,
     ensureModDictionary,
+    runeConfig,
+    socketables,
+    overrideMetrics,
     priceFilterModel,
     projection: rawProjection,
     canLoadMore,
@@ -133,7 +142,8 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   const availableOverrideMetrics = computed(() => projection.value.availableOverrideMetrics);
   const overrideMetric = computed<BoardOverrideMetricKey | null>({
     get: () => filterState.value.overrideMetric,
-    set: (value: BoardOverrideMetricKey | null) => runtime.filters.setOverrideMetric(value, 'sidebar'),
+    set: (value: BoardOverrideMetricKey | null) =>
+      runtime.filters.setOverrideMetric(value, 'sidebar'),
   });
   const overrideMinText = computed({
     get: () => filterState.value.overrideMinText,
@@ -148,6 +158,37 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   function clearOverrideFilter(): void {
     runtime.filters.clearOverrideFilter('sidebar');
   }
+  const overrideSummaryById = computed<ReadonlyMap<string, NormalizedOverrideSummary>>(() => {
+    const map = new Map<string, NormalizedOverrideSummary>();
+    const byId = overrideMetrics.value?.byId;
+    if (!byId || byId.size === 0) return map;
+    const config = runeConfig.value;
+    for (const [id, entry] of byId) {
+      const summary = formatNormalizedOverrideSummary(entry.stats, config);
+      if (summary) map.set(id, summary);
+    }
+    return map;
+  });
+  function overrideSummary(id: string): NormalizedOverrideSummary | undefined {
+    return overrideSummaryById.value.get(id);
+  }
+  const overrideTargetText = computed(() => {
+    const metrics = availableOverrideMetrics.value;
+    if (metrics.length === 0) return '';
+    const metricSet = new Set(metrics);
+    return formatActiveRuneTargets(
+      runeConfig.value,
+      {
+        hasWeapons: BOARD_OVERRIDE_METRIC_ORDER.slice(0, 5).some((k) => metricSet.has(k)),
+        hasArmours:
+          metricSet.has('potential_def') ||
+          metricSet.has('potential_ward') ||
+          metricSet.has('potential_block'),
+        hasSceptres: metricSet.has('potential_spirit'),
+      },
+      socketables.value,
+    );
+  });
   const itemMinSellerCount = computed({
     get: () => filterState.value.itemMinSellerCount,
     set: (value: number) => runtime.filters.setItemMinSellerCount(value, 'sidebar'),
@@ -460,6 +501,8 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     overrideMinText,
     overrideMaxText,
     clearOverrideFilter,
+    overrideSummary,
+    overrideTargetText,
     itemMinSellerCount,
     selectedSellerAccount,
     selectSellerAccount: (account: string | null) => runtime.filters.selectSellerAccount(account),

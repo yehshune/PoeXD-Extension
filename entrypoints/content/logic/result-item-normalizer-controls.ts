@@ -15,10 +15,12 @@ import { getArmourPrimaryMetric } from '@/utils/poe2-normalizer/display';
 import {
   getArmourRuneKey,
   getArmourRuneOptions,
+  getArmourTabForConfig,
   getSceptreRuneKey,
   getSceptreRuneOptions,
   getWeaponRuneKey,
   getWeaponRuneOptions,
+  getWeaponTabForConfig,
   resolveArmourConfigByKey,
   resolveWeaponConfigByKey,
   type RuneTabMode,
@@ -264,7 +266,12 @@ export function getNormalizerSortMetric(
   }
 }
 
-const TIER_LABEL_KEYS: Readonly<Record<RuneBudgetTier, 'normalizer.tier.perfect' | 'normalizer.tier.greater' | 'normalizer.tier.normal'>> = {
+const TIER_LABEL_KEYS: Readonly<
+  Record<
+    RuneBudgetTier,
+    'normalizer.tier.perfect' | 'normalizer.tier.greater' | 'normalizer.tier.normal'
+  >
+> = {
   perfect: 'normalizer.tier.perfect',
   greater: 'normalizer.tier.greater',
   normal: 'normalizer.tier.normal',
@@ -272,46 +279,65 @@ const TIER_LABEL_KEYS: Readonly<Record<RuneBudgetTier, 'normalizer.tier.perfect'
 
 function buildWeaponHelpTooltip(
   tier: RuneBudgetTier,
+  tab: RuneTabMode,
   socketables?: PoE2SocketablesArtifact,
 ): string {
   const catalog = getActivePoE2Socketables(socketables);
   const ids = TIER_AUGMENT_IDS[tier];
-  return t('normalizer.help.weaponAuto', {
-    tier: t(TIER_LABEL_KEYS[tier]),
+  const tierLabel = t(TIER_LABEL_KEYS[tier]);
+  const aps = formatAugmentEffectText(catalog, AUGMENT_IDS.quipolatl, 'aps_percent');
+  const chaos = formatAugmentEffectText(catalog, AUGMENT_IDS.citaqualotlChaos, 'flat_chaos');
+  const autoText = t('normalizer.help.weaponAuto', {
+    tier: tierLabel,
     iron: formatAugmentEffectText(catalog, ids.iron, 'phys_percent'),
     tempered: formatAugmentEffectText(catalog, ids.tempered, 'flat_phys'),
     fire: formatAugmentEffectText(catalog, ids.desert, 'flat_fire'),
     cold: formatAugmentEffectText(catalog, ids.glacial, 'flat_cold'),
     lightning: formatAugmentEffectText(catalog, ids.storm, 'flat_lightning'),
-    aps: formatAugmentEffectText(catalog, AUGMENT_IDS.quipolatl, 'aps_percent'),
-    chaos: formatAugmentEffectText(catalog, AUGMENT_IDS.citaqualotlChaos, 'flat_chaos'),
+    aps,
+    chaos,
   });
+  if (tab !== 'manual') return autoText;
+  const manualText = t('normalizer.help.weaponManual', { tier: tierLabel, aps, chaos });
+  return `${manualText}\n\n${autoText}`;
 }
 
 function buildArmourHelpTooltip(
   tier: RuneBudgetTier,
+  tab: RuneTabMode,
   socketables?: PoE2SocketablesArtifact,
 ): string {
   const catalog = getActivePoE2Socketables(socketables);
   const ids = TIER_AUGMENT_IDS[tier];
+  const tierLabel = t(TIER_LABEL_KEYS[tier]);
   const fAr = formatAugmentEffectText(catalog, AUGMENT_IDS.foundations, 'flat_armour');
   const fEv = formatAugmentEffectText(catalog, AUGMENT_IDS.foundations, 'flat_evasion');
   const fEs = formatAugmentEffectText(catalog, AUGMENT_IDS.foundations, 'flat_es');
-  return t('normalizer.help.armourAuto', {
-    tier: t(TIER_LABEL_KEYS[tier]),
+  const foundations = `+${fAr}/+${fEv}/+${fEs}`;
+  const autoText = t('normalizer.help.armourAuto', {
+    tier: tierLabel,
     iron: formatAugmentEffectText(catalog, ids.iron, 'def_percent'),
-    foundations: `+${fAr}/+${fEv}/+${fEs}`,
+    foundations,
     ward: formatAugmentEffectText(catalog, ids.ward, 'flat_ward'),
     wardPct: formatAugmentEffectText(catalog, AUGMENT_IDS.wardingReinforcement, 'ward_percent'),
     block: formatAugmentEffectText(catalog, AUGMENT_IDS.oxIdol, 'block_percent'),
   });
+  if (tab !== 'manual') return autoText;
+  const manualText = t('normalizer.help.armourManual', { tier: tierLabel, foundations });
+  return `${manualText}\n\n${autoText}`;
 }
 
-function buildModeTierStates(tab: RuneTabMode, tier: RuneBudgetTier, isNone: boolean) {
+function buildModeTierStates(
+  tab: RuneTabMode,
+  tier: RuneBudgetTier,
+  isNone: boolean,
+  activeOwnerTab?: RuneTabMode,
+) {
   return [
     {
       key: 'mode',
       activeKey: tab,
+      indicatorKey: isNone ? undefined : activeOwnerTab,
       options: [
         { key: 'auto', label: t('normalizer.mode.auto') },
         { key: 'manual', label: t('normalizer.mode.manual') },
@@ -335,10 +361,11 @@ function buildModeTierSegments(
   tab: RuneTabMode,
   tier: RuneBudgetTier,
   isNone: boolean,
+  activeOwnerTab: RuneTabMode | undefined,
   onTab: (tab: RuneTabMode) => void,
   onTier: (tier: RuneBudgetTier) => void,
 ) {
-  const states = buildModeTierStates(tab, tier, isNone);
+  const states = buildModeTierStates(tab, tier, isNone, activeOwnerTab);
   return [
     {
       ...states[0],
@@ -405,7 +432,18 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
       getHeader: () => t('normalizer.btn.weaponHeader'),
       getHelpLabel: () => t('normalizer.help.label'),
       getHelpTooltip: () =>
-        buildWeaponHelpTooltip(ctx.getRuneConfig().weaponRune.tier ?? 'perfect', ctx.getSocketables()),
+        buildWeaponHelpTooltip(
+          ctx.getRuneConfig().weaponRune.tier ?? 'perfect',
+          ctx.getWeaponTab(),
+          ctx.getSocketables(),
+        ),
+      getToggleGroupLabel: () => t('normalizer.toggle.groupLabel'),
+      onOpen: () => {
+        const cfg = ctx.getRuneConfig();
+        if (cfg.weaponRune.type === 'none') return;
+        const ownerTab = getWeaponTabForConfig(cfg.weaponRune);
+        if (ownerTab !== ctx.getWeaponTab()) ctx.setWeaponTab(ownerTab);
+      },
       getOptions: () => {
         const cfg = ctx.getRuneConfig();
         const tier = cfg.weaponRune.tier ?? 'perfect';
@@ -434,6 +472,7 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
           ctx.getWeaponTab(),
           cfg.weaponRune.tier ?? 'perfect',
           cfg.weaponRune.type === 'none',
+          getWeaponTabForConfig(cfg.weaponRune),
           (tab) => ctx.setWeaponTab(tab),
           setWeaponTier,
         );
@@ -479,13 +518,13 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
           titleText: t('normalizer.activeWeaponRune', { label: labelWithMeta }),
           headerText: t('normalizer.btn.weaponHeader'),
           helpLabel: t('normalizer.help.label'),
-          helpTooltip: buildWeaponHelpTooltip(tier, ctx.getSocketables()),
+          helpTooltip: buildWeaponHelpTooltip(tier, tab, ctx.getSocketables()),
           buttonLabel: formatWeaponTargetLabel(cfg, ctx.getSocketables()),
           isActive: false,
           isMuted: isNone,
           hidden: (ctx.hasFetchedBatch() || presence.total > 0) && !presence.hasWeapons,
           hiddenKeys,
-          segments: buildModeTierStates(tab, tier, isNone),
+          segments: buildModeTierStates(tab, tier, isNone, getWeaponTabForConfig(cfg.weaponRune)),
           toggles: buildWeaponToggleStates(cfg, isNone),
         };
       },
@@ -497,7 +536,17 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
       getHeader: () => t('normalizer.btn.armourHeader'),
       getHelpLabel: () => t('normalizer.help.label'),
       getHelpTooltip: () =>
-        buildArmourHelpTooltip(ctx.getRuneConfig().armourRune.tier ?? 'perfect', ctx.getSocketables()),
+        buildArmourHelpTooltip(
+          ctx.getRuneConfig().armourRune.tier ?? 'perfect',
+          ctx.getArmourTab(),
+          ctx.getSocketables(),
+        ),
+      onOpen: () => {
+        const cfg = ctx.getRuneConfig();
+        if (cfg.armourRune.type === 'none') return;
+        const ownerTab = getArmourTabForConfig(cfg.armourRune);
+        if (ownerTab !== ctx.getArmourTab()) ctx.setArmourTab(ownerTab);
+      },
       getOptions: () => {
         const cfg = ctx.getRuneConfig();
         const tier = cfg.armourRune.tier ?? 'perfect';
@@ -524,6 +573,7 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
           ctx.getArmourTab(),
           cfg.armourRune.tier ?? 'perfect',
           cfg.armourRune.type === 'none',
+          getArmourTabForConfig(cfg.armourRune),
           (tab) => ctx.setArmourTab(tab),
           setArmourTier,
         );
@@ -547,19 +597,24 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
           if (currentKey !== 'auto_block') hiddenKeys.add('auto_block');
           if (currentKey !== 'block_15') hiddenKeys.add('block_15');
         }
+        if (presence.total > 0 && !presence.hasWard) {
+          if (currentKey !== 'auto_ward') hiddenKeys.add('auto_ward');
+          if (currentKey !== 'ward_flat') hiddenKeys.add('ward_flat');
+          if (currentKey !== 'ward_pct') hiddenKeys.add('ward_pct');
+        }
         const isNone = currentKey === 'none';
         return {
           currentKey,
           titleText: t('normalizer.activeArmourRune', { label: labelWithMeta }),
           headerText: t('normalizer.btn.armourHeader'),
           helpLabel: t('normalizer.help.label'),
-          helpTooltip: buildArmourHelpTooltip(tier, ctx.getSocketables()),
+          helpTooltip: buildArmourHelpTooltip(tier, tab, ctx.getSocketables()),
           buttonLabel: currentOpt.shortLabel,
           isActive: false,
           isMuted: isNone,
           hidden: (ctx.hasFetchedBatch() || presence.total > 0) && !presence.hasArmours,
           hiddenKeys,
-          segments: buildModeTierStates(tab, tier, isNone),
+          segments: buildModeTierStates(tab, tier, isNone, getArmourTabForConfig(cfg.armourRune)),
         };
       },
     },

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_RUNE_CONFIG, type RuneSubstitutionConfig } from '@/utils/poe2-item-normalizer';
+import {
+  formatActiveRuneTargets,
+  formatNormalizedOverrideSummary,
+} from '@/utils/poe2-normalizer/display';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import {
   countActiveSecondaryFilters,
@@ -8,11 +12,7 @@ import {
 import { buildBoardOverrideMetrics } from '@/utils/result-board/board-override';
 import { projectBoardView } from '@/utils/result-board/board-projection';
 
-function makeBoardEntry(
-  id: string,
-  order: number,
-  priceAmount: number,
-): BoardEntry {
+function makeBoardEntry(id: string, order: number, priceAmount: number): BoardEntry {
   return {
     id,
     order,
@@ -173,5 +173,27 @@ describe('Result Board — PoE 2 符文覆寫動態篩選、排序與官方 CSS 
     expect(store.getState().overrideMetric).toBeNull();
     expect(store.getState().overrideMinText).toBe('');
     expect(store.getState().overrideMaxText).toBe('');
+  });
+
+  it('可從看板覆寫指標產生列摘要與目前套用目標文案', () => {
+    const entries = [makeBoardEntry('w1', 0, 100)];
+    const rawItems: Record<string, unknown> = { w1: makeWeaponRaw(300, 1.5, 0) };
+    const overrideMetrics = buildBoardOverrideMetrics(
+      entries,
+      (id) => rawItems[id],
+      DEFAULT_RUNE_CONFIG,
+    );
+    const stats = overrideMetrics.byId.get('w1')!.stats;
+    const summary = formatNormalizedOverrideSummary(stats, DEFAULT_RUNE_CONFIG);
+    expect(summary).toBeDefined();
+    expect(summary!.valueText).toBe('420');
+    expect(summary!.diffText).toBe('+120');
+
+    const targetText = formatActiveRuneTargets(DEFAULT_RUNE_CONFIG, {
+      hasWeapons: true,
+      hasArmours: true,
+      hasSceptres: false,
+    });
+    expect(targetText).toContain(' / ');
   });
 });

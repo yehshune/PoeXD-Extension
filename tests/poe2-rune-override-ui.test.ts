@@ -202,9 +202,16 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
   }
 
   it('語境化顯示與隱藏工具列按鈕與排序分組：純武器隱藏防具與權杖，權杖批次顯示權杖按鈕，盾牌批次顯示格擋選項', () => {
-    const { cache, normalizer: norm, sorter: sort } = setup({ storage: createMemoryStorage().storage });
+    const {
+      cache,
+      normalizer: norm,
+      sorter: sort,
+    } = setup({ storage: createMemoryStorage().storage });
     const { results, rowTotal } = mountTradeDom(
-      makeRowHtml('w1', '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">400</span></span>'),
+      makeRowHtml(
+        'w1',
+        '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">400</span></span>',
+      ),
     );
 
     const w1 = makeWeapon('w1', { dps: 400, sockets: 2, quality: 20 });
@@ -215,8 +222,12 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     sort.apply(results);
 
     expect(rowTotal.querySelector<HTMLElement>('.poexd-weapon-wrapper')?.style.display).toBe('');
-    expect(rowTotal.querySelector<HTMLElement>('.poexd-armour-wrapper')?.style.display).toBe('none');
-    expect(rowTotal.querySelector<HTMLElement>('.poexd-sceptre-wrapper')?.style.display).toBe('none');
+    expect(rowTotal.querySelector<HTMLElement>('.poexd-armour-wrapper')?.style.display).toBe(
+      'none',
+    );
+    expect(rowTotal.querySelector<HTMLElement>('.poexd-sceptre-wrapper')?.style.display).toBe(
+      'none',
+    );
 
     // 排序選單應隱藏防具與權杖指標
     expect(
@@ -224,8 +235,8 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
         .display,
     ).toBe('none');
     expect(
-      rowTotal.querySelector<HTMLElement>('.poexd-sort-popover [data-value="potential_spirit"]')?.style
-        .display,
+      rowTotal.querySelector<HTMLElement>('.poexd-sort-popover [data-value="potential_spirit"]')
+        ?.style.display,
     ).toBe('none');
     expect(
       rowTotal.querySelector<HTMLElement>('.poexd-sort-popover [data-value="potential_dph"]')?.style
@@ -249,7 +260,9 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     sort.onFetchBatch(batch2);
     sort.apply(results);
 
-    expect(rowTotal.querySelector<HTMLElement>('.poexd-weapon-wrapper')?.style.display).toBe('none');
+    expect(rowTotal.querySelector<HTMLElement>('.poexd-weapon-wrapper')?.style.display).toBe(
+      'none',
+    );
     expect(rowTotal.querySelector<HTMLElement>('.poexd-armour-wrapper')?.style.display).toBe('');
     expect(rowTotal.querySelector<HTMLElement>('.poexd-sceptre-wrapper')?.style.display).toBe('');
     // 預設在「自動推導」分頁應顯示 auto_block（最高格擋率），且手動清單不應出現限 1 的 def_foundations
@@ -257,16 +270,20 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       rowTotal.querySelector<HTMLElement>('.poexd-armour-popover [data-value="auto_block"]')?.style
         .display,
     ).toBe('');
-    expect(rowTotal.querySelector('.poexd-armour-popover [data-value="def_foundations"]')).toBeNull();
     expect(
-      document.querySelector('[data-id="s1"] .item-popup__property [data-field="spirit"] .poexd-inline-override')
-        ?.textContent,
+      rowTotal.querySelector('.poexd-armour-popover [data-value="def_foundations"]'),
+    ).toBeNull();
+    expect(
+      document.querySelector(
+        '[data-id="s1"] .item-popup__property [data-field="spirit"] .poexd-inline-override',
+      )?.textContent,
     ).toBe('→115');
     // 切換防具為最高格擋率（公牛魔偶 +15% 格擋）-> 盾牌 .item-popup__property [data-field="block"] 顯示 →30%
     rowTotal.querySelector<HTMLElement>('.poexd-armour-popover [data-value="auto_block"]')!.click();
     expect(
-      document.querySelector('[data-id="sh1"] .item-popup__property [data-field="block"] .poexd-inline-override')
-        ?.textContent,
+      document.querySelector(
+        '[data-id="sh1"] .item-popup__property [data-field="block"] .poexd-inline-override',
+      )?.textContent,
     ).toBe('→30%');
   });
 
@@ -274,7 +291,10 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     const mem = createMemoryStorage();
     const { cache, normalizer: norm, sorter: sort } = setup({ storage: mem.storage });
     const { results, rowTotal } = mountTradeDom(
-      makeRowHtml('w1', '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">500</span></span>'),
+      makeRowHtml(
+        'w1',
+        '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">500</span></span>',
+      ),
     );
 
     const w1 = makeWeapon('w1', {
@@ -327,7 +347,11 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
   });
 
   it('行內負向變動加掛降幅樣式、插槽綁定增幅在 diff=0 時仍顯示常駐鎖頭標章，且自訂即時懸停卡不阻擋官方欄位點擊', () => {
-    const { cache, normalizer: norm, sorter: sort } = setup({
+    const {
+      cache,
+      normalizer: norm,
+      sorter: sort,
+    } = setup({
       storage: createMemoryStorage().storage,
       rates: {
         primary: 'exalted',
@@ -339,8 +363,14 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       },
     });
     const { results, rowTotal } = mountTradeDom(
-      makeRowHtml('w-down', '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">500</span></span>') +
-        makeRowHtml('w-locked', '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">420</span></span>'),
+      makeRowHtml(
+        'w-down',
+        '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">500</span></span>',
+      ) +
+        makeRowHtml(
+          'w-locked',
+          '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">420</span></span>',
+        ),
     );
 
     // w-down：現有 2 顆完美鐵符文（+40% 物傷），切到純淨底後數值下降
@@ -380,7 +410,9 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     sort.apply(results);
 
     // w-locked 即使 diff === 0，也必須常駐顯示 SVG 鎖頭標章＋鎖孔數（無 emoji）且可懸停開啟拆解卡
-    const lockBadge = document.querySelector<HTMLElement>('[data-id="w-locked"] .poexd-inline-lock')!;
+    const lockBadge = document.querySelector<HTMLElement>(
+      '[data-id="w-locked"] .poexd-inline-lock',
+    )!;
     expect(lockBadge).not.toBeNull();
     expect(lockBadge.querySelector('svg')).not.toBeNull();
     expect(lockBadge.textContent).toBe('1');
@@ -394,7 +426,9 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     const styleEl = document.getElementById('poexd-normalized-stats-style-v2');
     expect(styleEl?.textContent).toContain('pointer-events: none');
     const officialClickSpy = vi.fn();
-    const dpsField = document.querySelector<HTMLElement>('[data-id="w-locked"] [data-field="dps"]')!;
+    const dpsField = document.querySelector<HTMLElement>(
+      '[data-id="w-locked"] [data-field="dps"]',
+    )!;
     dpsField.addEventListener('click', officialClickSpy);
     lockBadge.click();
     expect(officialClickSpy).toHaveBeenCalledTimes(1);
@@ -405,12 +439,18 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
 
     // 切換武器為純淨底 -> w-down 出現負向變動樣式
     rowTotal.querySelector<HTMLElement>('.poexd-weapon-popover [data-value="none"]')!.click();
-    const downSpan = document.querySelector('[data-id="w-down"] [data-field="dps"] .poexd-inline-override');
+    const downSpan = document.querySelector(
+      '[data-id="w-down"] [data-field="dps"] .poexd-inline-override',
+    );
     expect(downSpan?.classList.contains('poexd-inline-override--down')).toBe(true);
   });
 
   it('cp_ratio 使用落地總成本（標價 + 補裝成本）排序，且排序中橫條顯示目前目標符文摘要', () => {
-    const { cache, normalizer: norm, sorter: sort } = setup({
+    const {
+      cache,
+      normalizer: norm,
+      sorter: sort,
+    } = setup({
       storage: createMemoryStorage().storage,
       rates: {
         primary: 'exalted',
@@ -424,8 +464,14 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       prices: { 'w-raw': 100, 'w-ready': 150 },
     });
     const { results, rowTotal, resultSet } = mountTradeDom(
-      makeRowHtml('w-raw', '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">500</span></span>') +
-        makeRowHtml('w-ready', '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">700</span></span>'),
+      makeRowHtml(
+        'w-raw',
+        '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">500</span></span>',
+      ) +
+        makeRowHtml(
+          'w-ready',
+          '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">700</span></span>',
+        ),
     );
 
     // 兩把武器最終潛力 DPS 相同（700）：
@@ -473,7 +519,11 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
   });
 
   it('非裝備搜尋批次（如戒指／通貨）會自動隱藏武器、防具與權杖覆寫按鈕與裝備排序項目', () => {
-    const { cache, normalizer: norm, sorter: sort } = setup({
+    const {
+      cache,
+      normalizer: norm,
+      sorter: sort,
+    } = setup({
       storage: createMemoryStorage().storage,
     });
     const { results, rowTotal } = mountTradeDom(makeRowHtml('ring-1', ''));
@@ -493,9 +543,15 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     sort.onFetchBatch(batch);
     sort.apply(results);
 
-    expect(rowTotal.querySelector<HTMLElement>('.poexd-weapon-wrapper')?.style.display).toBe('none');
-    expect(rowTotal.querySelector<HTMLElement>('.poexd-armour-wrapper')?.style.display).toBe('none');
-    expect(rowTotal.querySelector<HTMLElement>('.poexd-sceptre-wrapper')?.style.display).toBe('none');
+    expect(rowTotal.querySelector<HTMLElement>('.poexd-weapon-wrapper')?.style.display).toBe(
+      'none',
+    );
+    expect(rowTotal.querySelector<HTMLElement>('.poexd-armour-wrapper')?.style.display).toBe(
+      'none',
+    );
+    expect(rowTotal.querySelector<HTMLElement>('.poexd-sceptre-wrapper')?.style.display).toBe(
+      'none',
+    );
     expect(
       rowTotal.querySelector<HTMLElement>('.poexd-sort-popover [data-value="potential_dps"]')?.style
         .display,
@@ -508,5 +564,111 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       rowTotal.querySelector<HTMLElement>('.poexd-sort-popover [data-value="price_asc"]')?.style
         .display,
     ).toBe('');
+  });
+
+  it('0% 品質與 0 孔裝備懸停卡顯示 0% → 20%、省略「已插 0」，並為小額神聖石總成本附上次通貨換算', () => {
+    const {
+      cache,
+      normalizer: norm,
+      sorter: sort,
+    } = setup({
+      storage: createMemoryStorage().storage,
+      rates: {
+        primary: 'divine',
+        rates: {
+          divine: 1,
+          exalted: 0.01,
+          artificers: 0.02,
+          whetstone: 0.005,
+          'perfect-iron-rune': 0.05,
+        },
+      },
+      prices: { 'w-q0': 0.02 },
+    });
+    const { results } = mountTradeDom(
+      makeRowHtml(
+        'w-q0',
+        '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">400</span></span>',
+      ),
+    );
+    const wQ0 = makeWeapon('w-q0', { dps: 400, sockets: 0, quality: 0, priceAmount: 2 });
+    cache.ingestBatch([wQ0], { sourceSearchId: 's-q0', league: 'Standard' });
+    const batch = { searchId: 's-q0', league: 'Standard', results: [wQ0], isNewSearch: true };
+    norm.onFetchBatch(batch);
+    sort.onFetchBatch(batch);
+    sort.apply(results);
+
+    const inline = document.querySelector<HTMLElement>('[data-id="w-q0"] .poexd-inline-override')!;
+    inline.dispatchEvent(new MouseEvent('mouseenter'));
+    const popoverText = document.querySelector('.poexd-override-popover')?.textContent ?? '';
+    expect(popoverText).toContain('品質 0% → 20%');
+    expect(popoverText).toContain('0 孔 → 可打孔至 2 孔');
+    expect(popoverText).not.toContain('已插 0');
+    expect(popoverText).toContain('≈');
+    expect(popoverText).toContain('崇高石');
+  });
+
+  it('選單切分頁標示生效分頁圓點、更新手動說明、重開自動對齊，且非保護防具批次隱藏保護選項', () => {
+    const {
+      cache,
+      normalizer: norm,
+      sorter: sort,
+    } = setup({
+      storage: createMemoryStorage().storage,
+    });
+    const { results, rowTotal } = mountTradeDom(
+      makeRowHtml(
+        'w1',
+        '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">400</span></span>',
+      ) +
+        makeRowHtml(
+          'sh1',
+          '<span data-field="ar" class="s lc">護甲<span class="colourAugmented">400</span></span>',
+        ),
+    );
+    const w1 = makeWeapon('w1', { dps: 400, sockets: 2, quality: 20 });
+    const sh1 = makeShield('sh1', 26, 400);
+    cache.ingestBatch([w1, sh1], { sourceSearchId: 's-tabs', league: 'Standard' });
+    const batch = { searchId: 's-tabs', league: 'Standard', results: [w1, sh1], isNewSearch: true };
+    norm.onFetchBatch(batch);
+    sort.onFetchBatch(batch);
+    sort.apply(results);
+
+    const weaponBtn = rowTotal.querySelector<HTMLButtonElement>('.poexd-weapon-btn')!;
+    const weaponPopover = rowTotal.querySelector<HTMLElement>('.poexd-weapon-popover')!;
+    const autoTab = weaponPopover.querySelector<HTMLButtonElement>('[data-segment-val="auto"]')!;
+    const manualTab = weaponPopover.querySelector<HTMLButtonElement>(
+      '[data-segment-val="manual"]',
+    )!;
+
+    // 開啟並切至「手動插滿」：autoTab 應顯示生效指示點，且說明改以手動插滿開頭
+    weaponBtn.click();
+    manualTab.click();
+    expect(autoTab.classList.contains('poexd-has-indicator')).toBe(true);
+    expect(weaponPopover.querySelector('.poexd-popover-help-tip')?.textContent).toContain(
+      '手動插滿',
+    );
+    expect(
+      weaponPopover.querySelector('.poexd-popover-toggle-row .poexd-popover-group-label')
+        ?.textContent,
+    ).toBe('可選 1 孔混插');
+
+    // 關閉後再點按鈕重開，應自動切回生效設定所屬的「自動推導」分頁
+    weaponBtn.click();
+    weaponBtn.click();
+    expect(autoTab.classList.contains('poexd-active')).toBe(true);
+    expect(autoTab.classList.contains('poexd-has-indicator')).toBe(false);
+
+    // 非保護防具批次應隱藏防具選單中的 auto_ward / ward_flat / ward_pct
+    const armourPopover = rowTotal.querySelector<HTMLElement>('.poexd-armour-popover')!;
+    expect(
+      armourPopover.querySelector<HTMLElement>('[data-value="auto_ward"]')?.style.display,
+    ).toBe('none');
+    expect(
+      armourPopover.querySelector<HTMLElement>('[data-value="ward_flat"]')?.style.display,
+    ).toBe('none');
+    expect(armourPopover.querySelector<HTMLElement>('[data-value="ward_pct"]')?.style.display).toBe(
+      'none',
+    );
   });
 });

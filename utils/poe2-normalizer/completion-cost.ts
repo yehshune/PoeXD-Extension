@@ -4,7 +4,12 @@
  * 只計達成覆寫目標實際缺少的工匠石、品質通貨與目標增幅（既有未鎖定孔若已插相同增幅則不重複計費）；
  * 查無官方 Currency Exchange 報價的項目誠實記錄於 `unpricedItems` 而不猜價。
  */
-import { convertPrice, type CurrencyRateSnapshot, type ListingPrice } from '@/utils/price-comparison';
+import {
+  convertPrice,
+  resolveReadableConvertedPrice,
+  type CurrencyRateSnapshot,
+  type ListingPrice,
+} from '@/utils/price-comparison';
 import {
   FALLBACK_POE2_EXCHANGE_IDS,
   findAugmentByName,
@@ -99,7 +104,9 @@ export function computeCompletionCost(
     metadataId: string | undefined,
   ) => {
     if (count <= 0) return;
-    const currencyId = metadataId ? (idMap[metadataId] ?? FALLBACK_POE2_EXCHANGE_IDS[metadataId]) : undefined;
+    const currencyId = metadataId
+      ? (idMap[metadataId] ?? FALLBACK_POE2_EXCHANGE_IDS[metadataId])
+      : undefined;
     const unitPrimary = resolveRateInPrimary(currencyId, rates);
     if (unitPrimary !== undefined) {
       const subtotal = roundCost(unitPrimary * count);
@@ -156,6 +163,17 @@ export function computeCompletionCost(
   const effectivePrimary =
     listedPrimary !== undefined ? roundCost(listedPrimary + totalPrimary) : undefined;
 
+  const toReadableHint = (
+    amount: number | undefined,
+  ): { amount: number; currency: string } | undefined => {
+    if (amount === undefined || amount <= 0 || amount >= 1) return undefined;
+    const readable = resolveReadableConvertedPrice(amount, rates.primary, rates, 'poe2');
+    if (readable.currency === rates.primary) return undefined;
+    return { amount: readable.amount, currency: readable.currency };
+  };
+  const readableEffective = toReadableHint(effectivePrimary);
+  const readableTotal = toReadableHint(totalPrimary);
+
   return {
     primaryCurrency: rates.primary,
     missingSockets,
@@ -165,5 +183,7 @@ export function computeCompletionCost(
     unpricedItems,
     ...(listedPrimary !== undefined ? { listedPrimary: roundCost(listedPrimary) } : {}),
     ...(effectivePrimary !== undefined ? { effectivePrimary } : {}),
+    ...(readableEffective ? { readableEffective } : {}),
+    ...(readableTotal ? { readableTotal } : {}),
   };
 }

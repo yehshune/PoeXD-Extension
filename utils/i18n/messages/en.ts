@@ -1035,6 +1035,11 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Auto Rune Pool ({tier})\nMax Total Damage: compares Iron (+{iron}% Phys), Tempered ({tempered} Phys) and all elemental flat runes (Fire {fire}, Cold {cold}, Lightning {lightning}). Storm wins raw DPS via highest average; switch to Manual for Fire/Cold-specific builds.\nPure Physical: compares Iron & Tempered only.\nElemental Flat: compares Fire/Cold/Lightning, picking highest avg (Storm {lightning}).\nMix Toggles: also tests 1× APS (+{aps}%) or Chaos ({chaos}) Core when enabled.',
   'normalizer.help.armourAuto':
     'Auto Rune Pool ({tier})\nMax Total Defence: compares full Iron (+{iron}% Def) vs Body Armour 1× Foundations ({foundations}) + Iron; pure Runic Ward bases automatically evaluate optimal Ward.\nMax Runic Ward: enumerates optimal flat (+{ward}) + percent (+{wardPct}%) Ward mix.\nMax Block Chance: fills Shield with Ox Idol (+{block}% Block).',
+  'normalizer.help.weaponManual':
+    'Manual Fill ({tier})\nFills all open sockets with the chosen primary rune.\nWhen mix toggles below are enabled, also compares replacing 1 socket with APS (+{aps}%) or Chaos ({chaos}) Core.',
+  'normalizer.help.armourManual':
+    'Manual Fill ({tier})\nFills all open sockets with the chosen armour rune or idol.\nSwitch back to Auto to compare Body Armour 1× Foundations ({foundations}) or optimal Ward mixes.',
+  'normalizer.toggle.groupLabel': 'Optional 1-socket mix',
   'normalizer.toggle.allowApsCore': 'Allow 1× Attack Speed Core',
   'normalizer.toggle.allowApsCoreMeta': '+5% APS',
   'normalizer.toggle.allowApsCoreShort': 'APS',
@@ -1184,6 +1189,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'normalizer.sortShort.potential_spirit': 'Spirit ↓',
   'normalizer.sortShort.cp_ratio': 'Value ↓',
   'normalizer.hover.socketsSummary': '{current} sockets ({filled} filled)',
+  'normalizer.hover.socketsEmpty': '{current} sockets',
   'normalizer.hover.socketsExpand': ' → up to {target}',
   'normalizer.hover.cleanBase': 'Clean base',
   'normalizer.hover.afterOverride': 'After override',
@@ -1223,6 +1229,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'resultBoard.overrideFilter.label': 'Rune Override',
   'resultBoard.overrideFilter.min': 'Min',
   'resultBoard.overrideFilter.max': 'Max',
+  'resultBoard.overrideFilter.activeTarget': 'Target: {target}',
   'normalizer.sortBanner.active': 'Extension sorting: {label}',
   'normalizer.sortBanner.target': 'Target: {target}',
   'normalizer.sortBanner.scope': 'Sorting only the {count} displayed items',

@@ -78,7 +78,9 @@ function scaleStatWithFlatAndQuality(params: {
 
   if (currentRuneFlat === 0 && targetRuneFlat === 0) {
     if (currentVal <= 0 || totalScale <= 0 || baseQualScale <= 0) return 0;
-    return Math.round(((currentVal * targetScale) / totalScale) * (targetQualScale / baseQualScale));
+    return Math.round(
+      ((currentVal * targetScale) / totalScale) * (targetQualScale / baseQualScale),
+    );
   }
 
   const currentBase =
@@ -133,9 +135,24 @@ export function normalizeArmour(
   const rawWard = extractWardProperty(raw.properties);
   const rawBlock = extractBlockProperty(raw.properties);
 
-  const arBase = resolveBaselineProp(rawAr, raw.extended?.ar, currentQuality, extendedBaselineQuality);
-  const evBase = resolveBaselineProp(rawEv, raw.extended?.ev, currentQuality, extendedBaselineQuality);
-  const esBase = resolveBaselineProp(rawEs, raw.extended?.es, currentQuality, extendedBaselineQuality);
+  const arBase = resolveBaselineProp(
+    rawAr,
+    raw.extended?.ar,
+    currentQuality,
+    extendedBaselineQuality,
+  );
+  const evBase = resolveBaselineProp(
+    rawEv,
+    raw.extended?.ev,
+    currentQuality,
+    extendedBaselineQuality,
+  );
+  const esBase = resolveBaselineProp(
+    rawEs,
+    raw.extended?.es,
+    currentQuality,
+    extendedBaselineQuality,
+  );
   const wardBase = resolveBaselineProp(
     rawWard,
     raw.extended?.ward,
@@ -610,6 +627,7 @@ export function normalizeArmour(
     filledSocketsCount: socketAnalysis.filledSockets,
     emptySocketsCount: socketAnalysis.emptySockets,
     socketAnalysis,
+    currentQuality,
     baselineQuality: displayQual,
     targetQuality,
     isPureWard,
@@ -678,7 +696,9 @@ export function normalizeSceptre(
   for (const aug of lockedAugments) {
     const augType = inferAugmentTypeFromItem(aug, catalog);
     const mult = getAugmentMultiplier(augmentEffects, augType);
-    lockedIncSpiritRaw += Math.round(extractIncSpiritPercent(collectSocketedSceptreMods([aug])) * mult);
+    lockedIncSpiritRaw += Math.round(
+      extractIncSpiritPercent(collectSocketedSceptreMods([aug])) * mult,
+    );
   }
   const lockedIncSpirit = Math.min(runeIncSpirit, lockedIncSpiritRaw);
 
@@ -747,6 +767,7 @@ export function normalizeSceptre(
     filledSocketsCount: socketAnalysis.filledSockets,
     emptySocketsCount: socketAnalysis.emptySockets,
     socketAnalysis,
+    currentQuality,
     baselineQuality: currentQuality,
     targetQuality,
     plan,

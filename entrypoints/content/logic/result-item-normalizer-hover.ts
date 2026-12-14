@@ -64,12 +64,7 @@ function createTextEl(doc: Document, tag: string, className: string, text: strin
   return el;
 }
 
-function createKvRow(
-  doc: Document,
-  label: string,
-  value: string,
-  extraClass = '',
-): HTMLElement {
+function createKvRow(doc: Document, label: string, value: string, extraClass = ''): HTMLElement {
   const row = doc.createElement('div');
   row.className = extraClass
     ? `poexd-override-popover-kv ${extraClass}`
@@ -93,11 +88,7 @@ function collectStatusTags(stats: NormalizedItemStats): string[] {
   return tags;
 }
 
-function appendCostSection(
-  doc: Document,
-  card: HTMLElement,
-  cost: CompletionCostBreakdown,
-): void {
+function appendCostSection(doc: Document, card: HTMLElement, cost: CompletionCostBreakdown): void {
   const sec = doc.createElement('div');
   sec.className = 'poexd-override-popover-section';
   sec.appendChild(
@@ -120,6 +111,15 @@ function appendCostSection(
     }
   }
 
+  const formatTotalWithHint = (
+    primaryAmount: number,
+    readable: { amount: number; currency: string } | undefined,
+  ): string => {
+    const primaryText = formatPrimaryCurrencyCost(primaryAmount, cost.primaryCurrency);
+    if (!readable) return primaryText;
+    return `${primaryText} (≈ ${formatPrimaryCurrencyCost(readable.amount, readable.currency)})`;
+  };
+
   if (cost.listedPrimary !== undefined && cost.effectivePrimary !== undefined) {
     const totals = doc.createElement('div');
     totals.className = 'poexd-override-popover-totals';
@@ -133,7 +133,7 @@ function appendCostSection(
       createKvRow(
         doc,
         t('normalizer.hover.effectiveCost'),
-        formatPrimaryCurrencyCost(cost.effectivePrimary, cost.primaryCurrency),
+        formatTotalWithHint(cost.effectivePrimary, cost.readableEffective),
         'poexd-override-popover-kv--strong',
       ),
     );
@@ -145,7 +145,7 @@ function appendCostSection(
       createKvRow(
         doc,
         t('normalizer.hover.completionCost'),
-        formatPrimaryCurrencyCost(cost.totalPrimary, cost.primaryCurrency),
+        formatTotalWithHint(cost.totalPrimary, cost.readableTotal),
         'poexd-override-popover-kv--strong',
       ),
     );
@@ -178,7 +178,12 @@ function appendStatsRows(doc: Document, sec: HTMLElement, stats: NormalizedItemS
     });
     const potDetail = `${w.potential.dps} DPS (${formatSigned(w.potential.diffDps)})`;
     sec.append(
-      createKvRow(doc, t('normalizer.hover.cleanBase'), cleanDetail, 'poexd-override-popover-kv--muted'),
+      createKvRow(
+        doc,
+        t('normalizer.hover.cleanBase'),
+        cleanDetail,
+        'poexd-override-popover-kv--muted',
+      ),
       createKvRow(
         doc,
         t('normalizer.hover.afterOverride'),
@@ -201,8 +206,10 @@ function appendStatsRows(doc: Document, sec: HTMLElement, stats: NormalizedItemS
     const a = stats as ArmourNormalizedStats;
     if (!a.isPureWard) {
       const breakdownParts: string[] = [];
-      if (a.clean.armour > 0) breakdownParts.push(`${t('normalizer.hover.arShort')} ${a.clean.armour}`);
-      if (a.clean.evasion > 0) breakdownParts.push(`${t('normalizer.hover.evShort')} ${a.clean.evasion}`);
+      if (a.clean.armour > 0)
+        breakdownParts.push(`${t('normalizer.hover.arShort')} ${a.clean.armour}`);
+      if (a.clean.evasion > 0)
+        breakdownParts.push(`${t('normalizer.hover.evShort')} ${a.clean.evasion}`);
       if (a.clean.energyShield > 0) {
         breakdownParts.push(`${t('normalizer.hover.esShort')} ${a.clean.energyShield}`);
       }
@@ -211,7 +218,12 @@ function appendStatsRows(doc: Document, sec: HTMLElement, stats: NormalizedItemS
           ? `${a.clean.totalDefense} (${breakdownParts.join(' / ')})`
           : `${a.clean.totalDefense}`;
       sec.append(
-        createKvRow(doc, t('normalizer.hover.cleanBase'), cleanVal, 'poexd-override-popover-kv--muted'),
+        createKvRow(
+          doc,
+          t('normalizer.hover.cleanBase'),
+          cleanVal,
+          'poexd-override-popover-kv--muted',
+        ),
         createKvRow(
           doc,
           t('normalizer.hover.afterOverride'),
@@ -308,21 +320,28 @@ export function buildOverridePopoverElement(
   // 2. Meta: 部位 · 孔數 · 品質（單區塊緊湊摘要，無多餘圓點前綴）
   const metaSec = doc.createElement('div');
   metaSec.className = 'poexd-override-popover-meta';
-  const socketPart = `${t('normalizer.hover.socketsSummary', {
-    current: stats.socketsCount,
-    filled: stats.filledSocketsCount,
-  })}${
+  const baseSocketText =
+    stats.filledSocketsCount > 0
+      ? t('normalizer.hover.socketsSummary', {
+          current: stats.socketsCount,
+          filled: stats.filledSocketsCount,
+        })
+      : t('normalizer.hover.socketsEmpty', {
+          current: stats.socketsCount,
+        });
+  const socketPart = `${baseSocketText}${
     analysis.canAddSockets
       ? t('normalizer.hover.socketsExpand', { target: analysis.targetSockets })
       : ''
   }`;
+  const actualQuality = stats.currentQuality ?? stats.baselineQuality;
   const qualityPart =
-    stats.targetQuality !== stats.baselineQuality
+    stats.targetQuality !== actualQuality
       ? t('normalizer.hover.quality', {
-          base: stats.baselineQuality,
+          base: actualQuality,
           target: stats.targetQuality,
         })
-      : t('normalizer.hover.qualitySingle', { base: stats.baselineQuality });
+      : t('normalizer.hover.qualitySingle', { base: actualQuality });
   metaSec.textContent = `${slotDisplayName(analysis.slot)} · ${socketPart} · ${qualityPart}`;
   card.appendChild(metaSec);
 

@@ -973,6 +973,11 @@ export const ZH_TW_MESSAGES = {
     '自動推導計算符文（{tier}）\n最高總傷害：比較鍛鐵（+{iron}% 物傷）、鍛煉（{tempered} 物點）與三元素點傷（火 {fire}／冰 {cold}／電 {lightning}）。純看 DPS 時暴風均傷最高；若流派指定火／冰請切「手動插滿」。\n純物理傷害：僅比較鍛鐵與鍛煉符文。\n純元素點傷：比較火／冰／電點傷，取最高均傷（暴風 {lightning}）。\n混插勾選：開啟時另比較 1 孔攻速核心（+{aps}%）或混沌核心（{chaos}）。',
   'normalizer.help.armourAuto':
     '自動推導計算符文（{tier}）\n最高總防禦：比較全插鍛鐵（+{iron}% 防禦）與胸甲 1 孔崇敬基準（{foundations}）混插鍛鐵；純符文保護基底會自動改算最佳符文保護。\n最高符文保護：窮舉保護符文（+{ward}）與增援保護符文（+{wardPct}%）最佳混搭。\n最高格擋率：盾牌滿插公牛魔偶（+{block}% 格擋）。',
+  'normalizer.help.weaponManual':
+    '手動插滿（{tier}）\n全孔填入指定主符文。\n下方混插勾選開啟時，另比較將其中 1 孔替換為攻速核心（+{aps}%）或混沌核心（{chaos}）。',
+  'normalizer.help.armourManual':
+    '手動插滿（{tier}）\n全孔填入指定防具符文或魔偶。\n若想比較胸甲 1 孔崇敬基準（{foundations}）或自動混搭保護符文，請切回「自動推導」。',
+  'normalizer.toggle.groupLabel': '可選 1 孔混插',
   'normalizer.toggle.allowApsCore': '允許 1 孔攻速核心',
   'normalizer.toggle.allowApsCoreMeta': '+5% 攻速',
   'normalizer.toggle.allowApsCoreShort': '攻速',
@@ -1122,6 +1127,7 @@ export const ZH_TW_MESSAGES = {
   'normalizer.sortShort.potential_spirit': '精魂',
   'normalizer.sortShort.cp_ratio': '性價比',
   'normalizer.hover.socketsSummary': '{current} 孔（已插 {filled}）',
+  'normalizer.hover.socketsEmpty': '{current} 孔',
   'normalizer.hover.socketsExpand': ' → 可打孔至 {target} 孔',
   'normalizer.hover.cleanBase': '淨底子',
   'normalizer.hover.afterOverride': '覆寫後',
@@ -1161,6 +1167,7 @@ export const ZH_TW_MESSAGES = {
   'resultBoard.overrideFilter.label': '符文覆寫',
   'resultBoard.overrideFilter.min': '下限',
   'resultBoard.overrideFilter.max': '上限',
+  'resultBoard.overrideFilter.activeTarget': '套用目標：{target}',
   'normalizer.sortBanner.active': '擴充排序中：{label}',
   'normalizer.sortBanner.target': '目標：{target}',
   'normalizer.sortBanner.scope': '僅排序目前已顯示的 {count} 筆',

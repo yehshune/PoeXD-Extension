@@ -21,9 +21,10 @@ import { parseBound } from './useResultBoard';
 const min = defineModel<string>('min', { required: true });
 const max = defineModel<string>('max', { required: true });
 
-const { metric, availableMetrics } = defineProps<{
+const { metric, availableMetrics, activeTargetText } = defineProps<{
   metric: BoardOverrideMetricKey | null;
   availableMetrics: readonly BoardOverrideMetricKey[];
+  activeTargetText?: string;
 }>();
 
 const emit = defineEmits<{
@@ -82,7 +83,16 @@ watch(open, async (isOpen) => {
       data-board-override-popover
       @keydown.enter.prevent="open = false"
     >
-      <span class="font-medium text-foreground">{{ t('resultBoard.overrideFilter.label') }}</span>
+      <div class="flex flex-col gap-[2px]">
+        <span class="font-medium text-foreground">{{ t('resultBoard.overrideFilter.label') }}</span>
+        <span
+          v-if="activeTargetText"
+          class="text-[length:var(--pxd-font-micro)] text-muted-foreground"
+          data-board-override-target
+        >
+          {{ t('resultBoard.overrideFilter.activeTarget', { target: activeTargetText }) }}
+        </span>
+      </div>
       <div class="flex flex-wrap gap-[var(--pxd-space-xs)]" data-board-override-metrics>
         <Button
           v-for="key in availableMetrics"

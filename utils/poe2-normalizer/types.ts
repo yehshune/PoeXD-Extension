@@ -14,12 +14,7 @@ export type EquipmentSlot =
   | 'accessory'
   | 'unknown';
 
-export type PoE2AugmentType =
-  | 'rune'
-  | 'soul_core'
-  | 'idol'
-  | 'abyssal_eye'
-  | 'congealed_mist';
+export type PoE2AugmentType = 'rune' | 'soul_core' | 'idol' | 'abyssal_eye' | 'congealed_mist';
 
 export type PoE2AugmentTier = 'lesser' | 'normal' | 'greater' | 'perfect' | 'special';
 
@@ -208,6 +203,10 @@ export interface CompletionCostBreakdown {
   listedPrimary?: number;
   /** 落地總成本 = listedPrimary + totalPrimary（若 listedPrimary 可換算） */
   effectivePrimary?: number;
+  /** 落地總成本在主通貨數值過小時（< 1）的次通貨可讀換算（如 0.15 divine -> 12 exalted） */
+  readableEffective?: { amount: number; currency: string };
+  /** 補裝總成本在主通貨數值過小時（< 1）的次通貨可讀換算 */
+  readableTotal?: { amount: number; currency: string };
 }
 
 export interface SocketAnalysis {
@@ -244,6 +243,8 @@ export interface WeaponNormalizedStats {
   filledSocketsCount: number;
   emptySocketsCount: number;
   socketAnalysis: SocketAnalysis;
+  /** 裝備實際品質（來自 raw.properties，用於拆解卡對齊補裝品質通貨顯示） */
+  currentQuality: number;
   baselineQuality: number;
   targetQuality: number;
   plan: AugmentPlanItem[];
@@ -288,6 +289,8 @@ export interface ArmourNormalizedStats {
   filledSocketsCount: number;
   emptySocketsCount: number;
   socketAnalysis: SocketAnalysis;
+  /** 裝備實際品質（來自 raw.properties，用於拆解卡對齊補裝品質通貨顯示） */
+  currentQuality: number;
   baselineQuality: number;
   targetQuality: number;
   isPureWard: boolean;
@@ -335,6 +338,8 @@ export interface SceptreNormalizedStats {
   filledSocketsCount: number;
   emptySocketsCount: number;
   socketAnalysis: SocketAnalysis;
+  /** 裝備實際品質（來自 raw.properties，用於拆解卡對齊補裝品質通貨顯示） */
+  currentQuality: number;
   baselineQuality: number;
   targetQuality: number;
   plan: AugmentPlanItem[];

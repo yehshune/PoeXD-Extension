@@ -9,7 +9,32 @@
 import { getActiveDisplayLocale, t, type I18nKey } from '@/utils/i18n';
 import { formatConvertedAmount } from '@/utils/price-comparison';
 import { translateItemName } from '@/utils/trade-stat-dictionary';
-import type { ArmourNormalizedStats, RuneSubstitutionConfig } from './types';
+import {
+  getArmourRuneKey,
+  getArmourRuneOptions,
+  getArmourTabForConfig,
+  getSceptreRuneKey,
+  getSceptreRuneOptions,
+  getWeaponRuneKey,
+  getWeaponRuneOptions,
+} from './presets';
+import type {
+  ArmourNormalizedStats,
+  NormalizedItemStats,
+  PoE2SocketablesArtifact,
+  RuneSubstitutionConfig,
+} from './types';
+
+export interface NormalizedOverrideSummary {
+  readonly label: string;
+  readonly valueText: string;
+  readonly diffText: string;
+  readonly isDown: boolean;
+  readonly lockedSockets: number;
+  readonly planText?: string;
+  readonly effectiveCostText?: string;
+  readonly tooltip: string;
+}
 
 const CRAFTING_CURRENCY_I18N: Readonly<Record<string, I18nKey>> = {
   "Artificer's Orb": 'normalizer.currency.artificer',
@@ -57,12 +82,7 @@ export function getArmourPrimaryMetric(
   if (mode === 'block_percent' && stats.hasShieldBlock) {
     return { kind: 'block', value: stats.potential.block, diff: stats.potential.diffBlock };
   }
-  if (
-    stats.isPureWard ||
-    mode === 'auto_ward' ||
-    mode === 'flat_ward' ||
-    mode === 'ward_percent'
-  ) {
+  if (stats.isPureWard || mode === 'auto_ward' || mode === 'flat_ward' || mode === 'ward_percent') {
     if (stats.potential.ward > 0 || stats.current.ward > 0) {
       return { kind: 'ward', value: stats.potential.ward, diff: stats.potential.diffWard };
     }
@@ -72,4 +92,132 @@ export function getArmourPrimaryMetric(
     value: stats.potential.totalDefense,
     diff: stats.potential.diffTotalDefense,
   };
+}
+
+function pickSummaryMetric(
+  stats: NormalizedItemStats,
+  config: RuneSubstitutionConfig,
+): { label: string; valueText: string; diff: number; potential: number } {
+  if (stats.type === 'weapon') {
+    return {
+      label: t('normalizer.stat.overrideDps'),
+      valueText: String(stats.potential.dps),
+      diff: stats.potential.diffDps,
+      potential: stats.potential.dps,
+    };
+  }
+  if (stats.type === 'sceptre') {
+    return {
+      label: t('normalizer.stat.overrideSpirit'),
+      valueText: String(stats.potential.spirit),
+      diff: stats.potential.diffSpirit,
+      potential: stats.potential.spirit,
+    };
+  }
+  const primary = getArmourPrimaryMetric(stats, config);
+  if (primary.kind === 'block') {
+    return {
+      label: t('normalizer.stat.overrideBlock'),
+      valueText: `${primary.value}%`,
+      diff: primary.diff,
+      potential: primary.value,
+    };
+  }
+  if (primary.kind === 'ward') {
+    return {
+      label: t('normalizer.stat.overrideWard'),
+      valueText: String(primary.value),
+      diff: primary.diff,
+      potential: primary.value,
+    };
+  }
+  return {
+    label: t('normalizer.stat.overrideDef'),
+    valueText: String(primary.value),
+    diff: primary.diff,
+    potential: primary.value,
+  };
+}
+
+/** 依覆寫試算結果產生精簡列摘要（供釘選物品與搜尋結果看板共用） */
+export function formatNormalizedOverrideSummary(
+  stats: NormalizedItemStats,
+  config: RuneSubstitutionConfig,
+): NormalizedOverrideSummary | undefined {
+  const metric = pickSummaryMetric(stats, config);
+  const lockedSockets = stats.socketAnalysis.lockedSockets;
+  const completionTotal = stats.completionCost?.totalPrimary ?? 0;
+
+  if (metric.potential <= 0) return undefined;
+  if (Math.abs(metric.diff) < 0.01 && lockedSockets === 0 && completionTotal <= 0) {
+    return undefined;
+  }
+
+  const diffText = metric.diff >= 0 ? `+${metric.diff}` : `${metric.diff}`;
+  const planText =
+    stats.plan.length > 0
+      ? stats.plan.map((p) => `${p.count}× ${formatLocalizedPoe2ItemName(p.name)}`).join(' + ')
+      : undefined;
+
+  let effectiveCostText: string | undefined;
+  const cost = stats.completionCost;
+  if (cost && cost.effectivePrimary !== undefined && cost.totalPrimary > 0) {
+    const costDisplay = cost.readableEffective
+      ? formatPrimaryCurrencyCost(cost.readableEffective.amount, cost.readableEffective.currency)
+      : formatPrimaryCurrencyCost(cost.effectivePrimary, cost.primaryCurrency);
+    effectiveCostText = `${t('normalizer.hover.effectiveCost')} ${costDisplay}`;
+  }
+
+  const tooltipLines = [
+    `${metric.label}: ${metric.valueText} (${diffText})`,
+    ...(planText ? [`${t('normalizer.hover.plan')}: ${planText}`] : []),
+    ...(lockedSockets > 0 ? [t('normalizer.hover.lockedList', { count: lockedSockets })] : []),
+    ...(effectiveCostText ? [effectiveCostText] : []),
+  ];
+
+  return {
+    label: metric.label,
+    valueText: metric.valueText,
+    diffText,
+    isDown: metric.diff < 0,
+    lockedSockets,
+    planText,
+    effectiveCostText,
+    tooltip: tooltipLines.join('\n'),
+  };
+}
+
+/** 組合目前生效的符文覆寫目標精簡文案（供看板覆寫篩選彈窗顯示） */
+export function formatActiveRuneTargets(
+  config: RuneSubstitutionConfig,
+  presence: { hasWeapons: boolean; hasArmours: boolean; hasSceptres: boolean },
+  socketables?: PoE2SocketablesArtifact,
+): string {
+  const parts: string[] = [];
+  if (presence.hasWeapons) {
+    const tier = config.weaponRune.tier ?? 'perfect';
+    const key = getWeaponRuneKey(config.weaponRune);
+    const options = getWeaponRuneOptions(socketables, tier);
+    let label = (options.find((o) => o.key === key) ?? options[0]).shortLabel;
+    if (key !== 'none') {
+      if (config.weaponRune.allowApsCore) label += `+${t('normalizer.toggle.allowApsCoreShort')}`;
+      if (config.weaponRune.allowChaosCore && config.weaponRune.type !== 'auto_phys') {
+        label += `+${t('normalizer.toggle.allowChaosCoreShort')}`;
+      }
+    }
+    parts.push(label);
+  }
+  if (presence.hasArmours) {
+    const tier = config.armourRune.tier ?? 'perfect';
+    const tab = getArmourTabForConfig(config.armourRune);
+    const key = getArmourRuneKey(config.armourRune, tab);
+    const options = getArmourRuneOptions(socketables, tier);
+    parts.push((options.find((o) => o.key === key) ?? options[0]).shortLabel);
+  }
+  if (presence.hasSceptres) {
+    const key = getSceptreRuneKey(config.sceptreRune);
+    const options = getSceptreRuneOptions(socketables);
+    parts.push((options.find((o) => o.key === key) ?? options[0]).shortLabel);
+  }
+  return parts.join(' / ');
 }

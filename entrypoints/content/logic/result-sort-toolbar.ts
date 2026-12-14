@@ -14,69 +14,36 @@ import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 import { SORT_BANNER_CLASS } from './result-sort-styles';
 
-const CHEVRON_DOWN_SVG: SvgIconSpec = {
-  attrs: {
-    width: '11',
-    height: '11',
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '2',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true',
-  },
-  paths: ['m6 9 6 6 6-6'],
-};
+function makeToolbarSvg(size: string, paths: readonly string[], strokeWidth = '1.75'): SvgIconSpec {
+  return {
+    attrs: {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': strokeWidth,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'aria-hidden': 'true',
+    },
+    paths,
+  };
+}
 
-const CHECK_SVG: SvgIconSpec = {
-  attrs: {
-    width: '12',
-    height: '12',
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '2.2',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true',
-  },
-  paths: ['M20 6 9 17l-5-5'],
-};
-
-const BANNER_SORT_SVG: SvgIconSpec = {
-  attrs: {
-    width: '14',
-    height: '14',
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '1.75',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true',
-  },
-  paths: ['m3 16 4 4 4-4', 'M7 20V4', 'm21 8-4-4-4 4', 'M17 4v16'],
-};
-
-const HELP_CIRCLE_SVG: SvgIconSpec = {
-  attrs: {
-    width: '13',
-    height: '13',
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '1.75',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true',
-  },
-  paths: [
-    'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z',
-    'M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3',
-    'M12 17h.01',
-  ],
-};
+const CHEVRON_DOWN_SVG = makeToolbarSvg('11', ['m6 9 6 6 6-6'], '2');
+const CHECK_SVG = makeToolbarSvg('12', ['M20 6 9 17l-5-5'], '2.2');
+const BANNER_SORT_SVG = makeToolbarSvg('14', [
+  'm3 16 4 4 4-4',
+  'M7 20V4',
+  'm21 8-4-4-4 4',
+  'M17 4v16',
+]);
+const HELP_CIRCLE_SVG = makeToolbarSvg('13', [
+  'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z',
+  'M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3',
+  'M12 17h.01',
+]);
 
 const COMPACT_LABELS_WIDTH_THRESHOLD_PX = 760;
 
@@ -112,6 +79,7 @@ export interface ToolbarSegmentedControl {
   /** 'tabs' 用於主模式分頁（滿寬 2 格）；'inline' 用於行內階級切換 */
   variant: 'tabs' | 'inline';
   activeKey: string;
+  indicatorKey?: string;
   disabled?: boolean;
   options: ToolbarSegmentOption[];
   onSelect: (key: string) => void;
@@ -124,6 +92,8 @@ export interface ToolbarDropdownSpec {
   header: string;
   helpLabel?: string;
   helpTooltip?: string;
+  toggleGroupLabel?: string;
+  onOpen?: () => void;
   buttonLabel: string;
   options: ToolbarDropdownOption[];
   segments?: ToolbarSegmentedControl[];
@@ -134,6 +104,7 @@ export interface ToolbarSegmentState {
   key: string;
   label?: string;
   activeKey: string;
+  indicatorKey?: string;
   disabled?: boolean;
   options: ToolbarSegmentOption[];
 }
@@ -199,7 +170,7 @@ function observeRowTotalCompactLabels(doc: Document, rowTotal: Element): void {
       (entry?.contentRect?.width && entry.contentRect.width > 0
         ? entry.contentRect.width
         : (rowTotal as HTMLElement).clientWidth);
-    applyCompactLabelState(controls, observedWidth);
+    applyCompactLabelState(controls, rowTotal, observedWidth);
   });
   observer.observe(rowTotal);
   rowTotalResizeObservers.set(doc, { observer, target: rowTotal });
@@ -341,6 +312,10 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
       segBtn.setAttribute('aria-selected', String(opt.key === seg.activeKey));
       segBtn.setAttribute('aria-checked', String(opt.key === seg.activeKey));
       segBtn.classList.toggle('poexd-active', opt.key === seg.activeKey);
+      segBtn.classList.toggle(
+        'poexd-has-indicator',
+        Boolean(seg.indicatorKey && opt.key === seg.indicatorKey && opt.key !== seg.activeKey),
+      );
       segBtn.textContent = opt.label;
       segBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -410,6 +385,12 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
   if (spec.toggles && spec.toggles.length > 0) {
     const footer = doc.createElement('div');
     footer.className = 'poexd-popover-toggle-row';
+    if (spec.toggleGroupLabel) {
+      const grpLbl = doc.createElement('div');
+      grpLbl.className = 'poexd-popover-group-label';
+      grpLbl.textContent = spec.toggleGroupLabel;
+      footer.appendChild(grpLbl);
+    }
     for (const toggleSpec of spec.toggles) {
       const toggleBtn = doc.createElement('button');
       toggleBtn.type = 'button';
@@ -453,6 +434,7 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
     const isOpen = popover.classList.contains('poexd-open');
     closeOpenPopovers(doc);
     if (!isOpen) {
+      spec.onOpen?.();
       setDropdownOpen(wrapper, true);
     }
   });
@@ -503,6 +485,17 @@ export function mountOrUpdateSortToolbar(
   syncWithNativeLayoutButtons(controls, rowTotal);
   observeRowTotalCompactLabels(doc, rowTotal);
   return controls;
+}
+
+function syncMetaSpan(container: Element, meta: string | undefined): void {
+  const metaSpan = container.querySelector<HTMLElement>('.poexd-popover-meta');
+  if (!metaSpan) return;
+  if (meta) {
+    setTextIfChanged(metaSpan, meta);
+    metaSpan.style.display = '';
+  } else {
+    metaSpan.style.display = 'none';
+  }
 }
 
 export function syncSortToolbarStates(
@@ -573,15 +566,7 @@ export function syncSortToolbarStates(
       if (opt) {
         const textSpan = item.querySelector('.poexd-popover-label');
         if (textSpan) setTextIfChanged(textSpan, opt.label);
-        const metaSpan = item.querySelector<HTMLElement>('.poexd-popover-meta');
-        if (metaSpan) {
-          if (opt.meta) {
-            setTextIfChanged(metaSpan, opt.meta);
-            metaSpan.style.display = '';
-          } else {
-            metaSpan.style.display = 'none';
-          }
-        }
+        syncMetaSpan(item, opt.meta);
       }
     });
 
@@ -614,6 +599,10 @@ export function syncSortToolbarStates(
           const active = val === segState.activeKey;
           segBtn.disabled = Boolean(segState.disabled);
           segBtn.classList.toggle('poexd-active', active);
+          segBtn.classList.toggle(
+            'poexd-has-indicator',
+            Boolean(segState.indicatorKey && val === segState.indicatorKey && !active),
+          );
           setAttrIfChanged(segBtn, 'aria-selected', String(active));
           setAttrIfChanged(segBtn, 'aria-checked', String(active));
           const nextText = optLabelByKey.get(val);
@@ -630,25 +619,14 @@ export function syncSortToolbarStates(
         if (!toggleBtn) continue;
         toggleBtn.disabled = Boolean(tState.disabled);
         toggleBtn.classList.toggle('poexd-checked', tState.checked && !tState.disabled);
-        setAttrIfChanged(
-          toggleBtn,
-          'aria-checked',
-          String(tState.checked && !tState.disabled),
-        );
+        setAttrIfChanged(toggleBtn, 'aria-checked', String(tState.checked && !tState.disabled));
         const labelEl = toggleBtn.querySelector('.poexd-popover-label');
         if (labelEl) setTextIfChanged(labelEl, tState.label);
-        const metaEl = toggleBtn.querySelector<HTMLElement>('.poexd-popover-meta');
-        if (metaEl) {
-          if (tState.meta) {
-            setTextIfChanged(metaEl, tState.meta);
-            metaEl.style.display = '';
-          } else {
-            metaEl.style.display = 'none';
-          }
-        }
+        syncMetaSpan(toggleBtn, tState.meta);
       }
     }
   }
+  syncToolbarCompactLabels(doc);
 }
 
 export function closeOpenPopovers(doc: Document): void {
@@ -725,15 +703,13 @@ export function upsertSortBanner(doc: Document, spec: SortBannerSpec): HTMLEleme
   }
 
   bannerResetHandlers.set(banner, spec.onReset);
-  const titleEl = banner.querySelector('.poexd-sort-banner-title');
-  const scopeEl = banner.querySelector('.poexd-sort-banner-scope');
-  const resetBtn = banner.querySelector<HTMLButtonElement>('button[data-poexd-sort-reset]');
-
-  if (titleEl) setTextIfChanged(titleEl, spec.titleText);
-  if (scopeEl) setTextIfChanged(scopeEl, spec.scopeText);
-  if (resetBtn) {
-    setTextIfChanged(resetBtn, spec.resetLabel);
-  }
+  const setBannerPart = (sel: string, text: string) => {
+    const el = banner!.querySelector(sel);
+    if (el) setTextIfChanged(el, text);
+  };
+  setBannerPart('.poexd-sort-banner-title', spec.titleText);
+  setBannerPart('.poexd-sort-banner-scope', spec.scopeText);
+  setBannerPart('button[data-poexd-sort-reset]', spec.resetLabel);
   return banner;
 }
 
@@ -748,40 +724,71 @@ export function syncToolbarCompactLabels(doc: Document): void {
   const rowTotal = doc.querySelector<HTMLElement>(`${TRADE_RESULTS_SELECTOR} .row.row-total`);
   const controls = rowTotal?.querySelector<HTMLElement>('.poexd-total-controls');
   if (!rowTotal || !controls) return;
-  applyCompactLabelState(controls, rowTotal.clientWidth);
+  applyCompactLabelState(controls, rowTotal, rowTotal.clientWidth);
 }
 
-function applyCompactLabelState(controls: HTMLElement, rowWidth: number): void {
+function readVisibleButtonsMetrics(controls: HTMLElement): { sig: string; width: number } {
+  const sigParts: string[] = [];
+  let width = 0;
+  let count = 0;
+  for (const w of controls.querySelectorAll<HTMLElement>('.poexd-btn-wrapper')) {
+    if (w.style.display === 'none') continue;
+    sigParts.push(
+      `${w.getAttribute('data-control') ?? ''}:${w.querySelector('.poexd-btn-label')?.textContent ?? ''}`,
+    );
+    const btnW = w.querySelector<HTMLElement>('.poexd-icon-btn')?.offsetWidth ?? 0;
+    if (btnW > 0) {
+      width += btnW;
+      count += 1;
+    }
+  }
+  return { sig: sigParts.join('|'), width: count > 0 ? width + (count - 1) * 4 : 0 };
+}
+
+function applyCompactLabelState(controls: HTMLElement, rowTotal: Element, rowWidth: number): void {
   if (!Number.isFinite(rowWidth) || rowWidth <= 0) return;
-  if (rowWidth < COMPACT_LABELS_WIDTH_THRESHOLD_PX) {
+  let { sig, width } = readVisibleButtonsMetrics(controls);
+  let isCompact = controls.hasAttribute('data-poexd-compact-labels');
+  if (
+    isCompact &&
+    rowWidth >= COMPACT_LABELS_WIDTH_THRESHOLD_PX &&
+    controls.dataset?.poexdExpandedSig !== sig
+  ) {
+    controls.removeAttribute('data-poexd-compact-labels');
+    isCompact = false;
+    ({ sig, width } = readVisibleButtonsMetrics(controls));
+  }
+  if (!isCompact && width > 0 && controls.dataset) {
+    controls.dataset.poexdExpandedWidth = String(Math.ceil(width));
+    controls.dataset.poexdExpandedSig = sig;
+  }
+  const expandedWidth = Number(controls.dataset?.poexdExpandedWidth ?? 0);
+  const headingWidth = rowTotal.querySelector<HTMLElement>('h3')?.offsetWidth ?? 0;
+  const availableLeft = headingWidth > 0 ? (rowWidth - headingWidth) / 2 - 16 : Infinity;
+  const shouldCompact =
+    rowWidth < COMPACT_LABELS_WIDTH_THRESHOLD_PX ||
+    (expandedWidth > 0 && expandedWidth > availableLeft);
+  if (shouldCompact) {
     setAttrIfChanged(controls, 'data-poexd-compact-labels', '1');
-  } else if (controls.hasAttribute('data-poexd-compact-labels')) {
+  } else if (isCompact) {
     controls.removeAttribute('data-poexd-compact-labels');
   }
 }
 
-function syncWithNativeLayoutButtons(controls: HTMLElement, rowTotal: Element): void {
-  applyCompactLabelState(controls, (rowTotal as HTMLElement).clientWidth);
+function setCssVarIfChanged(el: HTMLElement, name: string, value: string): void {
+  if (el.style.getPropertyValue(name) !== value) el.style.setProperty(name, value);
+}
 
+function syncWithNativeLayoutButtons(controls: HTMLElement, rowTotal: Element): void {
+  applyCompactLabelState(controls, rowTotal, (rowTotal as HTMLElement).clientWidth);
   if (controls.dataset?.poexdLayoutSynced === '1') return;
   const nativeBtn = rowTotal.querySelector<HTMLElement>('.layout-btn');
-  if (!nativeBtn) return;
-  const size = nativeBtn.offsetHeight;
-  if (!Number.isFinite(size) || size < 16 || size > 64) return;
-  const sizeValue = `${size}px`;
-  if (controls.style.getPropertyValue('--poexd-native-btn-size') !== sizeValue) {
-    controls.style.setProperty('--poexd-native-btn-size', sizeValue);
-  }
+  const size = nativeBtn?.offsetHeight ?? 0;
+  if (!nativeBtn || !Number.isFinite(size) || size < 16 || size > 64) return;
+  setCssVarIfChanged(controls, '--poexd-native-btn-size', `${size}px`);
   // 雙欄模式由樣式表覆寫 `.layout-btn` 為 `top: 10px !important`，此處不得將雙欄偏移永久快取為單欄基準
-  const isTwoColumnActive =
-    controls.ownerDocument?.documentElement?.getAttribute(TWO_COLUMN_ATTR) === 'active';
-  if (isTwoColumnActive) return;
+  if (controls.ownerDocument?.documentElement?.getAttribute(TWO_COLUMN_ATTR) === 'active') return;
   const top = Number.isFinite(nativeBtn.offsetTop) ? nativeBtn.offsetTop : 0;
-  const topValue = `${top}px`;
-  if (controls.style.getPropertyValue('--poexd-native-btn-top') !== topValue) {
-    controls.style.setProperty('--poexd-native-btn-top', topValue);
-  }
-  if (controls.dataset) {
-    controls.dataset.poexdLayoutSynced = '1';
-  }
+  setCssVarIfChanged(controls, '--poexd-native-btn-top', `${top}px`);
+  if (controls.dataset) controls.dataset.poexdLayoutSynced = '1';
 }

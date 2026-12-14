@@ -77,18 +77,18 @@ export function buildItemNormalizerCss(): string {
         position: fixed;
         z-index: 99999;
         pointer-events: none;
-        min-width: 256px;
-        max-width: 344px;
+        min-width: 280px;
+        max-width: 380px;
         box-sizing: border-box;
-        padding: 12px;
+        padding: 14px;
         background: oklch(0.155 0.006 250 / 0.98);
         border: 1px solid oklch(0.92 0.01 80 / 0.16);
         border-radius: 2px;
         box-shadow: 0 12px 28px oklch(0 0 0 / 0.72);
         color: oklch(0.92 0.012 80);
         font-family: Verdana, Arial, Helvetica, sans-serif;
-        font-size: 12px;
-        line-height: 1.45;
+        font-size: 13px;
+        line-height: 1.5;
         font-variant-numeric: tabular-nums;
         text-align: left;
       }
@@ -108,11 +108,11 @@ export function buildItemNormalizerCss(): string {
       .poexd-override-popover-title {
         color: oklch(0.94 0.015 80);
         font-weight: 500;
-        font-size: 12px;
+        font-size: 14px;
       }
       .poexd-override-popover-delta {
         flex-shrink: 0;
-        font-size: 12px;
+        font-size: 14px;
         font-weight: 500;
         color: oklch(0.858 0.068 82.8);
       }
@@ -121,8 +121,8 @@ export function buildItemNormalizerCss(): string {
       }
       .poexd-override-popover-meta {
         margin-top: 8px;
-        font-size: 11px;
-        line-height: 1.4;
+        font-size: 12px;
+        line-height: 1.45;
         color: oklch(0.7 0.012 250);
       }
       .poexd-override-popover-section {
@@ -134,12 +134,12 @@ export function buildItemNormalizerCss(): string {
         gap: 4px;
       }
       .poexd-override-popover-kicker {
-        font-size: 11px;
+        font-size: 12px;
         font-weight: 500;
         color: oklch(0.68 0.018 78);
       }
       .poexd-override-popover-plan {
-        font-size: 12px;
+        font-size: 13px;
         font-weight: 500;
         color: oklch(0.93 0.015 80);
       }
@@ -151,11 +151,11 @@ export function buildItemNormalizerCss(): string {
       }
       .poexd-override-popover-muted {
         color: oklch(0.7 0.012 250);
-        font-size: 11px;
+        font-size: 12px;
       }
       .poexd-override-popover-warn {
         color: oklch(0.8 0.095 64);
-        font-size: 11px;
+        font-size: 12px;
       }
       .poexd-override-popover-lock-row {
         display: inline-flex;
@@ -172,8 +172,8 @@ export function buildItemNormalizerCss(): string {
       }
       .poexd-override-popover-tag {
         display: inline-block;
-        padding: 0 4px;
-        font-size: 11px;
+        padding: 1px 6px;
+        font-size: 12px;
         line-height: 1.45;
         color: oklch(0.84 0.035 80);
         background: oklch(0.24 0.014 78 / 0.6);
@@ -185,10 +185,10 @@ export function buildItemNormalizerCss(): string {
         align-items: baseline;
         justify-content: space-between;
         gap: 12px;
-        font-size: 12px;
+        font-size: 13px;
       }
       .poexd-override-popover-kv--muted {
-        font-size: 11px;
+        font-size: 12px;
         color: oklch(0.72 0.012 250);
       }
       .poexd-override-popover-kv--accent .poexd-override-popover-v {
@@ -236,6 +236,12 @@ export function buildItemNormalizerCss(): string {
         line-height: 16px;
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
+      }
+      ${compactBar} .poexd-inline-override {
+        gap: 2px;
+        margin-left: 3px;
+        font-size: 0.92em;
+        line-height: 16px;
       }
 
       /* Default 版型（下方橫列）：收折無效佔位格避免多出空白黑帶，改由可見欄位依內容自然展寬並以細線區隔 */
