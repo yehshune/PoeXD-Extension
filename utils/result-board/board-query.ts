@@ -9,13 +9,21 @@ import {
   type CurrencyRateSnapshot,
 } from '@/utils/price-comparison';
 import type { BoardEntry } from './board-entry';
+import {
+  availableBoardOverrideSortModes,
+  getBoardOverrideSortValue,
+  type BoardOverrideEntryMetrics,
+  type BoardOverrideMetricKey,
+  type BoardOverrideSortMode,
+} from './board-override';
 
 export type BoardSortMode =
   | 'official'
   | 'price-asc'
   | 'price-desc'
   | 'indexed-desc'
-  | 'seller-count-desc';
+  | 'seller-count-desc'
+  | BoardOverrideSortMode;
 
 export interface EntryFilter {
   instantBuyoutOnly: boolean;
@@ -27,10 +35,18 @@ export interface EntryFilter {
   priceCurrency?: string;
 }
 
-export function availableSortModes(conversionAvailable: boolean): BoardSortMode[] {
-  return conversionAvailable
+export function availableSortModes(
+  conversionAvailable: boolean,
+  availableOverrideMetrics: readonly BoardOverrideMetricKey[] = [],
+): BoardSortMode[] {
+  const base: BoardSortMode[] = conversionAvailable
     ? ['official', 'price-asc', 'price-desc', 'indexed-desc', 'seller-count-desc']
     : ['official', 'indexed-desc', 'seller-count-desc'];
+  const overrideModes = availableBoardOverrideSortModes(
+    availableOverrideMetrics,
+    conversionAvailable,
+  );
+  return overrideModes.length > 0 ? [...base, ...overrideModes] : base;
 }
 
 const byOrder = (a: BoardEntry, b: BoardEntry): number => a.order - b.order;
@@ -71,6 +87,7 @@ export function sortEntries(
   entries: readonly BoardEntry[],
   mode: BoardSortMode,
   rates: CurrencyRateSnapshot | undefined,
+  overrideMetricsById?: ReadonlyMap<string, BoardOverrideEntryMetrics>,
 ): BoardEntry[] {
   const converted = (entry: BoardEntry) => convertPrice(entry.price, rates);
   switch (mode) {
@@ -82,6 +99,21 @@ export function sortEntries(
       return sortByOptional(entries, (entry) => entry.indexedAt, -1);
     case 'seller-count-desc':
       return sortBySellerCount(entries);
+    case 'override-dps':
+    case 'override-pdps':
+    case 'override-dph':
+    case 'override-def':
+    case 'override-ward':
+    case 'override-block':
+    case 'override-spirit':
+    case 'override-cp':
+      return overrideMetricsById
+        ? sortByOptional(
+            entries,
+            (entry) => getBoardOverrideSortValue(overrideMetricsById.get(entry.id), mode),
+            -1,
+          )
+        : [...entries].sort(byOrder);
     case 'official':
     default:
       return [...entries].sort(byOrder);

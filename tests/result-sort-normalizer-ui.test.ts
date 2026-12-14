@@ -179,17 +179,21 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       el.getAttribute('data-value'),
     );
     expect(optionKeys).toEqual([
+      'auto_dps',
+      'auto_phys',
       'phys_20',
       'phys_18',
+      'phys_flat_9_12',
       'fire_17_20',
       'fire_13_16',
       'cold_16_20',
       'cold_9_15',
       'lightning_1_40',
       'lightning_1_30',
+      'chaos_19_29',
       'none',
     ]);
-    expect(weaponPopover.querySelectorAll('.poexd-popover-group')).toHaveLength(3);
+    expect(weaponPopover.querySelectorAll('.poexd-popover-group')).toHaveLength(5);
 
     // 選擇高階沙漠符文（13–16 火，均傷 14.5）x 2 孔 x 2.0 APS = +58 eDPS -> 總 DPS 258
     weaponPopover.querySelector<HTMLElement>('[data-value="fire_13_16"]')!.click();
@@ -249,16 +253,19 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     );
     expect(rowTotal.querySelector('.poexd-armour-btn .poexd-btn-label')?.textContent).toBe('18%防');
 
-    // 不應再注入裝備下方打孔潛力標籤，改由行內覆寫 tooltip 呈現完整孔數拆解
+    // 不應再注入裝備下方打孔潛力標籤，改由自訂即時懸停拆解卡呈現完整孔數拆解（移除原生 title）
     expect(document.querySelector('.poexd-left-badges')).toBeNull();
-    const armourTip = document
-      .querySelector('[data-id="arm-1"] [data-field="ar"] .poexd-inline-override')
-      ?.getAttribute('title');
-    expect(armourTip).toContain('可打孔至 2 孔');
+    const armourOverride = document.querySelector<HTMLElement>(
+      '[data-id="arm-1"] [data-field="ar"] .poexd-inline-override',
+    )!;
+    expect(armourOverride.getAttribute('title')).toBeNull();
+    armourOverride.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(document.querySelector('.poexd-override-popover')?.textContent).toContain('可打孔至 2 孔');
+    armourOverride.dispatchEvent(new MouseEvent('mouseleave'));
 
     // 切換防具符文為純淨底 -> 寫回儲存並加上柔和態
     rowTotal.querySelector<HTMLElement>('.poexd-armour-popover [data-value="none"]')!.click();
-    expect(mem.current).toEqual({ weaponKey: 'lightning_1_30', armourKey: 'none' });
+    expect(mem.current).toMatchObject({ weaponKey: 'lightning_1_30', armourKey: 'none' });
     expect(rowTotal.querySelector('.poexd-armour-btn')?.classList.contains('poexd-muted')).toBe(
       true,
     );

@@ -13,6 +13,7 @@ import {
   SIMILAR_SEARCH_BUTTON_CSS,
   SIMILAR_SEARCH_MARKS_CSS,
 } from './similar-search-styles';
+import { buildItemNormalizerCss } from './result-item-normalizer-styles';
 import { SORT_CONTROLS_CSS } from './result-sort-styles';
 import { TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 
@@ -221,87 +222,6 @@ function buildResultModAffixPopoverCss(): string {
         text-align: right !important;
         white-space: normal !important;
         line-height: 1.35 !important;
-      }
-    `;
-}
-
-function buildItemNormalizerCss(): string {
-  const base = `${TRADE_ROOT_SELECTOR} .results .row .middle .itemPopupAdditional`;
-  const compactBar = `${TRADE_ROOT_SELECTOR} .results.compact .resultset:not(.exchange) .row .middle .itemPopupAdditional:has(.poexd-inline-override)`;
-  const defaultBar = `${TRADE_ROOT_SELECTOR} .results:not(.compact) .row .middle .itemPopupAdditional:has(.poexd-inline-override)`;
-  return `
-      /* 官方 .itemPopupAdditional 行內符文覆寫附註：
-         官方樣式帶 #trade ID 權重（#trade ... .itemPopupAdditional .s { width: 20%; padding: 0 }），
-         故以 TRADE_ROOT_SELECTOR（:is(#trade, main.trade__main)）對齊權重並同時支援新舊頁框。 */
-      ${base} .s .poexd-inline-override::before,
-      ${base} .s .poexd-inline-override *::before {
-        content: none !important;
-      }
-      ${base} .poexd-inline-override {
-        display: inline-flex;
-        align-items: baseline;
-        gap: 4px;
-        margin-left: 4px;
-        font-size: 1em;
-        font-weight: 500;
-        font-variant-numeric: tabular-nums;
-        color: oklch(0.858 0.068 82.8);
-        white-space: nowrap;
-        cursor: help;
-        text-decoration: underline dotted transparent;
-        text-underline-offset: 2px;
-        transition:
-          color 140ms cubic-bezier(0.22, 1, 0.36, 1),
-          text-decoration-color 140ms cubic-bezier(0.22, 1, 0.36, 1);
-      }
-      ${base} .poexd-inline-override:hover {
-        color: oklch(0.96 0.028 82);
-        text-decoration-color: oklch(0.858 0.068 82.8 / 0.4);
-      }
-      ${base} .poexd-inline-arrow {
-        font-size: 0.9em;
-        font-weight: 400;
-        color: oklch(0.64 0.02 78);
-      }
-
-      /* Compact / Compact Two 版型（右上角浮層）：維持原 inline 流動保留官方「最高品質」前綴空白，並補齊寬度與等寬數字對齊 */
-      ${compactBar} {
-        width: max-content;
-        max-width: min(300px, 68%);
-        align-items: flex-end;
-      }
-      ${compactBar} > .s:not(.invisible) {
-        display: block;
-        width: fit-content;
-        margin-left: auto;
-        height: 16px;
-        line-height: 16px;
-        font-variant-numeric: tabular-nums;
-        white-space: nowrap;
-      }
-
-      /* Default 版型（下方橫列）：收折無效佔位格避免多出空白黑帶，改由可見欄位依內容自然展寬並以細線區隔 */
-      ${defaultBar} {
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: center;
-        gap: 4px 0;
-        padding: 4px 8px;
-      }
-      ${defaultBar} > .s.invisible {
-        display: none;
-      }
-      ${defaultBar} > .s:not(.invisible) {
-        display: block;
-        flex: 0 0 auto;
-        width: auto;
-        padding: 0 12px;
-        line-height: 20px;
-        font-variant-numeric: tabular-nums;
-        white-space: nowrap;
-      }
-      ${defaultBar} > .s:not(.invisible) ~ .s:not(.invisible):not([${RESULT_SIMILAR_MARK_ATTR}]) {
-        border-left: 1px solid oklch(0.92 0.01 80 / 0.1);
       }
     `;
 }

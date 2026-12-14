@@ -73,17 +73,27 @@ export interface ToolbarDropdownOption extends ToolbarDropdownOptionState {
   onSelect: () => void;
 }
 
+export interface ToolbarDropdownToggle {
+  key: string;
+  label: string;
+  meta?: string;
+  checked: boolean;
+  disabled?: boolean;
+  onToggle: (checked: boolean) => void;
+}
+
 export interface ToolbarDropdownSpec {
-  readonly type: 'weapon' | 'armour' | 'sort';
+  readonly type: 'weapon' | 'armour' | 'sceptre' | 'sort';
   icon: SvgIconSpec;
   title: string;
   header: string;
   buttonLabel: string;
   options: ToolbarDropdownOption[];
+  toggle?: ToolbarDropdownToggle;
 }
 
 export interface ToolbarDropdownState {
-  readonly type: 'weapon' | 'armour' | 'sort';
+  readonly type: 'weapon' | 'armour' | 'sceptre' | 'sort';
   currentKey: string;
   options: ToolbarDropdownOptionState[];
   titleText: string;
@@ -91,7 +101,15 @@ export interface ToolbarDropdownState {
   buttonLabel: string;
   isActive: boolean;
   isMuted?: boolean;
+  /** 依目前搜尋結果裝備類型動態隱藏不相關的工具列控制項 */
+  hidden?: boolean;
   hiddenKeys?: ReadonlySet<string>;
+  toggle?: {
+    label: string;
+    meta?: string;
+    checked: boolean;
+    disabled?: boolean;
+  };
 }
 
 export interface SortBannerSpec {
@@ -256,6 +274,45 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
     popover.appendChild(groupEl);
   }
 
+  if (spec.toggle) {
+    const toggleSpec = spec.toggle;
+    const footer = doc.createElement('div');
+    footer.className = 'poexd-popover-toggle-row';
+
+    const toggleBtn = doc.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'poexd-popover-toggle';
+    toggleBtn.setAttribute('role', 'menuitemcheckbox');
+    toggleBtn.setAttribute('aria-checked', String(toggleSpec.checked));
+    toggleBtn.setAttribute('data-toggle-key', toggleSpec.key);
+
+    const box = doc.createElement('span');
+    box.className = 'poexd-popover-checkbox';
+    box.appendChild(createSvgIcon(CHECK_SVG, doc));
+
+    const labelEl = doc.createElement('span');
+    labelEl.className = 'poexd-popover-label';
+    labelEl.textContent = toggleSpec.label;
+
+    const metaEl = doc.createElement('span');
+    metaEl.className = 'poexd-popover-meta';
+    if (toggleSpec.meta) {
+      metaEl.textContent = toggleSpec.meta;
+    } else {
+      metaEl.style.display = 'none';
+    }
+
+    toggleBtn.append(box, labelEl, metaEl);
+    toggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (toggleBtn.disabled) return;
+      const next = toggleBtn.getAttribute('aria-checked') !== 'true';
+      toggleSpec.onToggle(next);
+    });
+    footer.appendChild(toggleBtn);
+    popover.appendChild(footer);
+  }
+
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     const isOpen = popover.classList.contains('poexd-open');
@@ -321,6 +378,14 @@ export function syncSortToolbarStates(
   if (!controls) return;
 
   for (const state of states) {
+    const wrapper = controls.querySelector(`.poexd-${state.type}-wrapper`) as HTMLElement | null;
+    if (wrapper?.style) {
+      wrapper.style.display = state.hidden ? 'none' : '';
+      if (state.hidden) {
+        setDropdownOpen(wrapper, false);
+      }
+    }
+
     const btn = controls.querySelector(`.poexd-${state.type}-btn`) as HTMLElement | null;
     if (btn) {
       setAttrIfChanged(btn, 'title', state.titleText);
@@ -390,6 +455,28 @@ export function syncSortToolbarStates(
         groupEl.setAttribute('data-poexd-hidden', '1');
       }
     });
+
+    const toggleBtn = popover.querySelector<HTMLButtonElement>('.poexd-popover-toggle');
+    if (toggleBtn && state.toggle) {
+      toggleBtn.disabled = Boolean(state.toggle.disabled);
+      toggleBtn.classList.toggle('poexd-checked', state.toggle.checked && !state.toggle.disabled);
+      setAttrIfChanged(
+        toggleBtn,
+        'aria-checked',
+        String(state.toggle.checked && !state.toggle.disabled),
+      );
+      const labelEl = toggleBtn.querySelector('.poexd-popover-label');
+      if (labelEl) setTextIfChanged(labelEl, state.toggle.label);
+      const metaEl = toggleBtn.querySelector<HTMLElement>('.poexd-popover-meta');
+      if (metaEl) {
+        if (state.toggle.meta) {
+          setTextIfChanged(metaEl, state.toggle.meta);
+          metaEl.style.display = '';
+        } else {
+          metaEl.style.display = 'none';
+        }
+      }
+    }
   }
 }
 

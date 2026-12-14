@@ -35,6 +35,13 @@ import {
   type BoardSortMode,
 } from './board-query';
 import {
+  isOverrideFilterActive,
+  matchesBoardOverrideFilter,
+  type BoardOverrideFilter,
+  type BoardOverrideMetricKey,
+  type BoardOverrideMetricsResult,
+} from './board-override';
+import {
   aggregateSellers,
   filterSellers,
   groupSellerEntriesByStash,
@@ -59,6 +66,9 @@ export {
   type BoardModQuickFilter,
   type BoardModRoll,
   type BoardModTierCap,
+  type BoardOverrideFilter,
+  type BoardOverrideMetricKey,
+  type BoardOverrideMetricsResult,
   type BoardSortMode,
   type PriceRange,
   type PriceTotal,
@@ -148,6 +158,9 @@ export interface BoardViewProjectionInput {
   modConditions: readonly BoardModCondition[];
   modPickerQuery: string;
   modQuickFilter: BoardModQuickFilter;
+  /** PoE 2 符文覆寫動態指標篩選與預先算好的覆寫指標表 */
+  overrideFilter?: BoardOverrideFilter;
+  overrideMetrics?: BoardOverrideMetricsResult;
   rates: CurrencyRateSnapshot | undefined;
   extraSearchLines?: (entry: BoardEntry) => readonly string[];
   resolveStatLabel: (hash: string) => string;
@@ -179,6 +192,8 @@ export interface BoardViewProjection {
   filteredModOptions: readonly BoardModOption[];
   modOptionByKey: ReadonlyMap<string, BoardModOption>;
   priceSummary: PriceSummary | undefined;
+  /** 目前看板結果批次中實際存在的 PoE 2 符文覆寫指標（無可用裝備時為空陣列） */
+  availableOverrideMetrics: readonly BoardOverrideMetricKey[];
   hasActiveFilters: boolean;
   matchedIds: ReadonlySet<string>;
 }
@@ -259,6 +274,8 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
     modConditions,
     modPickerQuery,
     modQuickFilter,
+    overrideFilter,
+    overrideMetrics,
     rates,
     extraSearchLines,
     resolveStatLabel,
@@ -271,7 +288,9 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
   const hasSoldEntries = soldIds.size > 0;
   const hasMixedInstantBuyout = detectMixedInstantBuyout(entries);
   const conversionAvailable = rates !== undefined;
-  const sortModes = availableSortModes(conversionAvailable);
+  const availableOverrideMetrics = overrideMetrics?.availableMetrics ?? [];
+  const hasOverrideFilter = isOverrideFilterActive(overrideFilter, availableOverrideMetrics);
+  const sortModes = availableSortModes(conversionAvailable, availableOverrideMetrics);
 
   const visibleEntries =
     hasSoldEntries && hideSold ? entries.filter((entry) => !soldIds.has(entry.id)) : entries;
@@ -280,13 +299,15 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
   const hasTokens = tokens.include.length > 0 || tokens.exclude.length > 0;
   const hasMods = modConditions.length > 0;
 
-  // 單一共同過濾通道：關鍵字與獨立詞綴條件對每筆結果只計算一次
+  // 單一共同過濾通道：關鍵字、獨立詞綴與 PoE 2 符文覆寫門檻對每筆結果只計算一次
   const sharedEntries =
-    hasTokens || hasMods
+    hasTokens || hasMods || hasOverrideFilter
       ? entries.filter(
           (entry) =>
             (!hasTokens || matchesBoardEntry(entry, tokens, extraSearchLines?.(entry))) &&
-            matchesModConditions(entry, modConditions),
+            matchesModConditions(entry, modConditions) &&
+            (!hasOverrideFilter ||
+              matchesBoardOverrideFilter(overrideMetrics?.byId.get(entry.id), overrideFilter)),
         )
       : entries;
 
@@ -363,7 +384,12 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
       ? qualifyingSellerItems.filter((entry) => entry.seller.account === validSelectedSeller)
       : qualifyingSellerItems;
 
-  const filteredEntries = sortEntries(sellerCountFilteredItems, sortMode, rates);
+  const filteredEntries = sortEntries(
+    sellerCountFilteredItems,
+    sortMode,
+    rates,
+    overrideMetrics?.byId,
+  );
 
   const modOptions = aggregateBoardModOptions(visibleEntries, resolveStatLabel, modConditions);
   const selectedModKeys = new Set(modConditions.map((cond) => cond.key));
@@ -380,6 +406,7 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
 
   const hasActiveFilters =
     hasMods ||
+    hasOverrideFilter ||
     keyword.trim().length > 0 ||
     hiddenAccounts.size > 0 ||
     (conversionAvailable && (priceMin !== undefined || priceMax !== undefined)) ||
@@ -406,6 +433,7 @@ export function projectBoardView(input: BoardViewProjectionInput): BoardViewProj
     filteredModOptions,
     modOptionByKey,
     priceSummary,
+    availableOverrideMetrics,
     hasActiveFilters,
     matchedIds,
   };

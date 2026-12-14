@@ -63,6 +63,7 @@ export function usePinnedItems() {
   const currentLeague = shallowRef<string | undefined>(getTradeLeague());
   const currentOrigin = window.location.origin;
   const enablePriceComparison = shallowRef(true);
+  const enableItemNormalizer = shallowRef(true);
   const { rates: currencyRates, ensureRates: ensureCurrencyRates } = useCurrencyRates({
     version,
     resolveLeague: () => currentLeague.value,
@@ -118,7 +119,10 @@ export function usePinnedItems() {
     void getPreferences(version).then((outcome) => {
       if (disposed || !outcome.ok) return;
       unsubscribePrefs = outcome.value.subscribe((snapshot) => {
-        if (!disposed) enablePriceComparison.value = snapshot.enablePriceComparison;
+        if (!disposed) {
+          enablePriceComparison.value = snapshot.enablePriceComparison;
+          enableItemNormalizer.value = snapshot.enableItemNormalizer;
+        }
       });
     });
     unsubscribe = client.subscribe((next) => {
@@ -292,6 +296,7 @@ export function usePinnedItems() {
     states,
     currencyRates,
     enablePriceComparison,
+    enableItemNormalizer,
     ensureCurrencyRates,
     currentLeague: readonly(currentLeague),
     limit: PINNED_ITEM_LIMIT,

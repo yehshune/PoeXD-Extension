@@ -2,7 +2,7 @@
  * 結果列排序內部 adapter。
  *
  * 專注於排序模式狀態、原始順序追蹤、LIS 最小 DOM 移動與 `isReordering` / `recentlyMovedRows` 守衛；
- * 工具列與下拉選單 DOM 委派給 `result-sort-toolbar.ts`，並由 Host 統一協調價格與符文標準化資料。
+ * 排序模式定義見 `result-sort-modes.ts`，工具列與下拉選單 DOM 委派給 `result-sort-toolbar.ts`。
  */
 import { listenPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
@@ -16,6 +16,18 @@ import {
 } from './result-enhancement-styles';
 import { collectResultRows, resolveRowId } from './result-left-actions';
 import {
+  formatSortOptionDisplay,
+  getSortModeOptions,
+  isPriceDependentSortMode,
+  isPurePriceSortMode,
+  isStatDependentSortMode,
+  PRICE_DEPENDENT_SORT_MODES,
+  type SortExtraControl,
+  type SortMode,
+  type SortPriceSource,
+  type SortStatSource,
+} from './result-sort-modes';
+import {
   closeOpenPopovers,
   mountOrUpdateSortToolbar,
   removeSortBanner,
@@ -23,81 +35,13 @@ import {
   syncSortToolbarStates,
   syncToolbarCompactLabels,
   upsertSortBanner,
-  type ToolbarDropdownOption,
   type ToolbarDropdownSpec,
   type ToolbarDropdownState,
 } from './result-sort-toolbar';
 
-export type SortMode =
-  | 'default'
-  | 'price_asc'
-  | 'price_desc'
-  | 'potential_dps'
-  | 'potential_pdps'
-  | 'potential_edps'
-  | 'potential_def'
-  | 'potential_armour'
-  | 'potential_evasion'
-  | 'potential_es'
-  | 'cp_ratio';
-
-export interface SortExtraControl {
-  readonly type: 'weapon' | 'armour';
-  getIcon(): SvgIconSpec;
-  getTitle(): string;
-  getHeader(): string;
-  getOptions(): ToolbarDropdownOption[];
-  getState(): {
-    currentKey: string;
-    titleText: string;
-    headerText: string;
-    buttonLabel: string;
-    isActive: boolean;
-    isMuted?: boolean;
-  };
-}
-
-export interface SortPriceSource {
-  isPriceAvailable(): boolean;
-  getPrimaryPrice(id: string): number | undefined;
-}
-
-export interface SortStatSource {
-  isActive(): boolean;
-  getSortMetric(mode: SortMode, id: string): number | undefined;
-  getLeadingControls(): SortExtraControl[];
-}
+export type { SortExtraControl, SortMode, SortPriceSource, SortStatSource };
 
 const MISSING_ORIGINAL_INDEX = Number.MAX_SAFE_INTEGER;
-
-const PRICE_DEPENDENT_SORT_MODES: ReadonlySet<SortMode> = new Set<SortMode>([
-  'price_asc',
-  'price_desc',
-  'cp_ratio',
-]);
-
-const STAT_DEPENDENT_SORT_MODES: ReadonlySet<SortMode> = new Set<SortMode>([
-  'potential_dps',
-  'potential_pdps',
-  'potential_edps',
-  'potential_def',
-  'potential_armour',
-  'potential_evasion',
-  'potential_es',
-  'cp_ratio',
-]);
-
-function isPurePriceSortMode(mode: SortMode): mode is 'price_asc' | 'price_desc' {
-  return mode === 'price_asc' || mode === 'price_desc';
-}
-
-function isPriceDependentSortMode(mode: SortMode): boolean {
-  return PRICE_DEPENDENT_SORT_MODES.has(mode);
-}
-
-function isStatDependentSortMode(mode: SortMode): boolean {
-  return STAT_DEPENDENT_SORT_MODES.has(mode);
-}
 
 const SORT_SVG: SvgIconSpec = {
   attrs: {
@@ -116,82 +60,6 @@ const SORT_SVG: SvgIconSpec = {
 
 /** 官方結果列上可點擊排序的欄位（詞綴、報價、物品等級等），點下去官方會帶新的 sort 重新查詢 */
 const OFFICIAL_SORT_FIELD_SELECTOR = `${TRADE_RESULTS_SELECTOR} .row .s[data-field]`;
-
-interface SortModeOptionSpec {
-  key: SortMode;
-  label: string;
-  shortLabel: string;
-  meta?: string;
-  group?: string;
-  groupLabel?: string;
-}
-
-const STAT_SORT_SPECS: ReadonlyArray<
-  readonly [
-    key: Exclude<SortMode, 'default' | 'price_asc' | 'price_desc'>,
-    group: 'weapon' | 'armour' | 'value',
-    groupLabelKey?:
-      | 'normalizer.sortGroup.weapon'
-      | 'normalizer.sortGroup.armour'
-      | 'normalizer.sortGroup.value',
-  ]
-> = [
-  ['potential_dps', 'weapon', 'normalizer.sortGroup.weapon'],
-  ['potential_pdps', 'weapon'],
-  ['potential_edps', 'weapon'],
-  ['potential_def', 'armour', 'normalizer.sortGroup.armour'],
-  ['potential_armour', 'armour'],
-  ['potential_evasion', 'armour'],
-  ['potential_es', 'armour'],
-  ['cp_ratio', 'value', 'normalizer.sortGroup.value'],
-];
-
-function getSortModeOptions(includeStatModes: boolean): SortModeOptionSpec[] {
-  const ascMeta = t('normalizer.sortDir.asc');
-  const descMeta = t('normalizer.sortDir.desc');
-  const base: SortModeOptionSpec[] = [
-    {
-      key: 'default',
-      label: t('normalizer.sort.default'),
-      shortLabel: t('normalizer.sortShort.default'),
-      group: 'general',
-      groupLabel: includeStatModes ? t('normalizer.sortGroup.general') : undefined,
-    },
-    {
-      key: 'price_asc',
-      label: t('normalizer.sort.price_asc'),
-      shortLabel: t('normalizer.sortShort.price_asc'),
-      meta: ascMeta,
-      group: 'general',
-    },
-    {
-      key: 'price_desc',
-      label: t('normalizer.sort.price_desc'),
-      shortLabel: t('normalizer.sortShort.price_desc'),
-      meta: descMeta,
-      group: 'general',
-    },
-  ];
-  if (!includeStatModes) {
-    return base;
-  }
-  return [
-    ...base,
-    ...STAT_SORT_SPECS.map(([key, group, groupLabelKey]) => ({
-      key,
-      label: t(`normalizer.sort.${key}`),
-      shortLabel: t(`normalizer.sortShort.${key}`),
-      meta: descMeta,
-      group,
-      groupLabel: groupLabelKey ? t(groupLabelKey) : undefined,
-    })),
-  ];
-}
-
-function formatSortOptionDisplay(opt: SortModeOptionSpec | undefined): string {
-  if (!opt) return '';
-  return opt.meta ? `${opt.label} (${opt.meta})` : opt.label;
-}
 
 export class ResultSortControllerAdapter {
   private enabled = true;
@@ -238,7 +106,10 @@ export class ResultSortControllerAdapter {
     if (!this.isFeatureActive()) return;
     this.updateControlsState();
     const root = this.doc.querySelector(TRADE_RESULTS_SELECTOR);
-    if (root) this.reorderDomRows(root);
+    if (root) {
+      this.reorderDomRows(root);
+      this.syncSortBanner(root);
+    }
   }
 
   /** 真正的新一次 `/api/trade/search` 回應（即使與前一次同 searchId）：清空舊一輪官方順序 */
@@ -448,8 +319,18 @@ export class ResultSortControllerAdapter {
     }
     const sortOptions = getSortModeOptions(this.hasActiveStats());
     const currentOpt = sortOptions.find((o) => o.key === this.sortMode);
+    const baseTitle = t('normalizer.sortBanner.active', {
+      label: formatSortOptionDisplay(currentOpt),
+    });
+    const targetSummary = this.hasActiveStats()
+      ? this.statSource.getActiveTargetSummary?.(this.sortMode)
+      : undefined;
+    const titleText = targetSummary
+      ? `${baseTitle} · ${t('normalizer.sortBanner.target', { target: targetSummary })}`
+      : baseTitle;
+
     upsertSortBanner(this.doc, {
-      titleText: t('normalizer.sortBanner.active', { label: formatSortOptionDisplay(currentOpt) }),
+      titleText,
       scopeText: t('normalizer.sortBanner.scope', { count: rows.length }),
       resetLabel: t('normalizer.sortBanner.reset'),
       onReset: () => this.setSortMode('default'),
@@ -470,6 +351,7 @@ export class ResultSortControllerAdapter {
           header: extra.getHeader(),
           buttonLabel: state.buttonLabel,
           options: extra.getOptions(),
+          toggle: extra.getToggle?.(),
         });
       }
     }
@@ -514,12 +396,26 @@ export class ResultSortControllerAdapter {
           buttonLabel: state.buttonLabel,
           isActive: state.isActive,
           isMuted: state.isMuted,
+          hidden: state.hidden,
+          hiddenKeys: state.hiddenKeys,
+          toggle: state.toggle,
         });
       }
     }
 
     const sortOptions = getSortModeOptions(includeStats);
     const currentSortOpt = sortOptions.find((o) => o.key === this.sortMode) ?? sortOptions[0];
+
+    const hiddenSortKeys = new Set<string>();
+    if (!this.priceSource.isPriceAvailable()) {
+      for (const key of PRICE_DEPENDENT_SORT_MODES) hiddenSortKeys.add(key);
+    }
+    if (includeStats && this.statSource.getHiddenSortModes) {
+      for (const key of this.statSource.getHiddenSortModes()) {
+        if (key !== this.sortMode) hiddenSortKeys.add(key);
+      }
+    }
+
     states.push({
       type: 'sort',
       currentKey: this.sortMode,
@@ -528,7 +424,7 @@ export class ResultSortControllerAdapter {
       headerText: t('normalizer.btn.sortHeader'),
       buttonLabel: currentSortOpt.shortLabel,
       isActive: this.sortMode !== 'default',
-      hiddenKeys: !this.priceSource.isPriceAvailable() ? PRICE_DEPENDENT_SORT_MODES : undefined,
+      hiddenKeys: hiddenSortKeys.size > 0 ? hiddenSortKeys : undefined,
     });
 
     syncSortToolbarStates(this.doc, states);
@@ -668,7 +564,8 @@ export class ResultSortControllerAdapter {
         const rawStat = this.statSource.getSortMetric(this.sortMode, id);
         let val = rawStat;
         if (this.sortMode === 'cp_ratio' && rawStat !== undefined) {
-          const price = this.priceSource.getPrimaryPrice(id);
+          const price =
+            this.statSource.getEffectiveCost?.(id) ?? this.priceSource.getPrimaryPrice(id);
           val =
             typeof price === 'number' && Number.isFinite(price) && price > 0 ? rawStat / price : 0;
         }

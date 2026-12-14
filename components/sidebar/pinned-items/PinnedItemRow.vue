@@ -17,6 +17,7 @@ import type { MetaPart } from '../result-row/result-meta';
 import PinnedItemActions from './PinnedItemActions.vue';
 import PinnedItemCardView from './PinnedItemCardView.vue';
 import { RARITY_COLOURS, resolveRarityClass } from './pinned-item-card';
+import type { PinnedOverrideSummary } from './pinned-item-override';
 import type { PinnedPriceComparison } from './pinned-item-sort';
 import type { PinnedItemTransientState } from './usePinnedItems';
 
@@ -34,6 +35,8 @@ const props = defineProps<{
   /** 伺服器與目前不同時附在灰色資訊 */
   realmLabel?: string;
   priceComparison?: PinnedPriceComparison;
+  /** PoE 2 符文覆寫即時試算摘要（依目前符文覆寫偏好重算，不存入快照） */
+  overrideSummary?: PinnedOverrideSummary;
   /** 可以從這件物品找相似（ADR-0020） */
   canFindSimilar?: boolean;
 }>();
@@ -173,6 +176,38 @@ const actionState = computed<PinnedItemTransientState | undefined>(() =>
           :expanded="expanded"
           data-pinned-item-meta
         />
+        <span
+          v-if="overrideSummary"
+          data-pinned-item-override
+          :title="overrideSummary.tooltip"
+          class="inline-flex max-w-full flex-wrap items-baseline gap-x-1.5 text-[length:var(--pxd-font-micro)] leading-snug tabular-nums"
+        >
+          <span
+            class="font-medium"
+            :class="overrideSummary.isDown ? 'text-destructive' : 'text-primary'"
+            >{{ overrideSummary.label }} → {{ overrideSummary.valueText }} ({{
+              overrideSummary.diffText
+            }})</span
+          >
+          <span
+            v-if="overrideSummary.lockedSockets > 0"
+            data-pinned-item-override-lock
+            class="text-muted-foreground"
+            >🔒{{ overrideSummary.lockedSockets }}</span
+          >
+          <span
+            v-if="overrideSummary.effectiveCostText"
+            data-pinned-item-effective-cost
+            class="text-muted-foreground"
+            >· {{ overrideSummary.effectiveCostText }}</span
+          >
+          <span
+            v-if="expanded && overrideSummary.planText"
+            data-pinned-item-override-plan
+            class="text-muted-foreground"
+            >· {{ overrideSummary.planText }}</span
+          >
+        </span>
       </template>
       <template #expanded-details>
         <div

@@ -1,0 +1,69 @@
+/**
+ * 側邊欄與官方快速篩選共用的 PoE 2 符文覆寫（Rune Override）設定訂閱 composable（ADR-0027）。
+ *
+ * 立即初始化並透過 `onScopeDispose` 清理，確保在 Vue 元件與無元件掛載的 `effectScope()`
+ * （例如 `result-board-quick-filter-host.ts`）中都能即時讀取與訂閱設定變更。
+ */
+import { onScopeDispose, readonly, shallowRef } from 'vue';
+import {
+  DEFAULT_RUNE_CONFIG,
+  DEFAULT_SCEPTRE_RUNE_CONFIG,
+  type PoE2SocketablesArtifact,
+  type RuneSubstitutionConfig,
+} from '@/utils/poe2-item-normalizer';
+import {
+  createChromeRuneSelectionStorage,
+  materializeRuneConfigFromSelection,
+  subscribePoe2RuneConfigChanges,
+} from '@/utils/poe2-normalizer/presets';
+import { loadPoE2Socketables } from '@/utils/poe2-normalizer/socketables';
+import type { PoeVersion } from '@/utils/trade-context';
+import { loadCurrencyExchangeIdMap } from '@/utils/tw-currency-exchange';
+
+export function usePoe2RuneConfig(version: PoeVersion) {
+  const runeConfig = shallowRef<RuneSubstitutionConfig>({
+    weaponRune: { ...DEFAULT_RUNE_CONFIG.weaponRune },
+    armourRune: { ...DEFAULT_RUNE_CONFIG.armourRune },
+    sceptreRune: { ...DEFAULT_SCEPTRE_RUNE_CONFIG },
+  });
+  const socketables = shallowRef<PoE2SocketablesArtifact | undefined>(undefined);
+  const exchangeIdMap = shallowRef<Record<string, string> | undefined>(undefined);
+
+  let disposed = false;
+  let unsubscribe: (() => void) | undefined;
+
+  if (version === 'poe2') {
+    const storage = createChromeRuneSelectionStorage('poe2');
+
+    void Promise.all([
+      storage.load().catch(() => null),
+      loadPoE2Socketables().catch(() => undefined),
+      loadCurrencyExchangeIdMap('poe2').catch(() => undefined),
+    ]).then(([saved, catalog, exchangeMap]) => {
+      if (disposed) return;
+      if (catalog) socketables.value = catalog;
+      if (exchangeMap && Object.keys(exchangeMap).length > 0) {
+        exchangeIdMap.value = exchangeMap;
+      }
+      if (saved) {
+        runeConfig.value = materializeRuneConfigFromSelection(saved, catalog);
+      }
+    });
+
+    unsubscribe = subscribePoe2RuneConfigChanges((next) => {
+      if (!disposed) runeConfig.value = next;
+    }, 'poe2');
+  }
+
+  onScopeDispose(() => {
+    disposed = true;
+    unsubscribe?.();
+    unsubscribe = undefined;
+  });
+
+  return {
+    runeConfig: readonly(runeConfig),
+    socketables: readonly(socketables),
+    exchangeIdMap: readonly(exchangeIdMap),
+  };
+}

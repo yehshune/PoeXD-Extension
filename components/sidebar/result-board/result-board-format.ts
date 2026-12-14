@@ -10,9 +10,31 @@ import {
   getPriceComparisonCurrency,
 } from '@/utils/price-comparison';
 import { getPoeVersion, type PoeVersion } from '@/utils/trade-context';
-import type { PriceTotal } from '@/utils/result-board/board-projection';
+import type { BoardSortMode, PriceTotal } from '@/utils/result-board/board-projection';
 import type { CurrencyDisplay } from '@/utils/result-board/board-session';
 import { RARITY_COLOURS, resolveRarityClass } from '../pinned-items/pinned-item-card';
+
+export const BOARD_SORT_LABEL_KEYS: Readonly<Record<BoardSortMode, I18nKey>> = {
+  official: 'resultBoard.sort.official',
+  'price-asc': 'resultBoard.sort.priceAsc',
+  'price-desc': 'resultBoard.sort.priceDesc',
+  'indexed-desc': 'resultBoard.sort.newest',
+  'seller-count-desc': 'resultBoard.sort.sellerCount',
+  'override-dps': 'normalizer.sort.potential_dps',
+  'override-pdps': 'normalizer.sort.potential_pdps',
+  'override-dph': 'normalizer.sort.potential_dph',
+  'override-def': 'normalizer.sort.potential_def',
+  'override-ward': 'normalizer.sort.potential_ward',
+  'override-block': 'normalizer.sort.potential_block',
+  'override-spirit': 'normalizer.sort.potential_spirit',
+  'override-cp': 'normalizer.sort.cp_ratio',
+};
+
+export function formatBoundRange(min: number | undefined, max: number | undefined): string {
+  if (min !== undefined && max !== undefined) return `${min}–${max}`;
+  if (min !== undefined) return `${min}–`;
+  return max !== undefined ? `–${max}` : '';
+}
 
 export function rarityHeaderClass(entry: BoardEntry): string {
   return `item-popup__header--${resolveRarityClass({ frameType: entry.frameType })}`;

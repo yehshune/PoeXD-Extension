@@ -1,0 +1,482 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ResultItemNormalizerAdapter,
+  type PersistedRuneSelection,
+  type RuneSelectionStorage,
+} from '@/entrypoints/content/logic/result-item-normalizer';
+import { ResultSortControllerAdapter } from '@/entrypoints/content/logic/result-sort-controller';
+import { SORT_BANNER_CLASS } from '@/entrypoints/content/logic/result-sort-styles';
+import { setActiveDisplayLocale } from '@/utils/i18n';
+import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
+import { TradeResultCache } from '@/utils/trade-result-cache';
+
+function mountTradeDom(rowsHtml: string) {
+  document.body.innerHTML = `
+    <div id="trade">
+      <div class="results compact two">
+        <div class="row row-total">
+          <h3>顯示結果</h3>
+          <button class="layout-btn"></button>
+        </div>
+        <div class="resultset">${rowsHtml}</div>
+      </div>
+    </div>
+  `;
+  return {
+    results: document.querySelector<HTMLElement>('#trade .results')!,
+    rowTotal: document.querySelector<HTMLElement>('.row.row-total')!,
+    resultSet: document.querySelector<HTMLElement>('.resultset')!,
+  };
+}
+
+function makeRowHtml(id: string, additionalHtml: string): string {
+  return `
+    <div class="row" data-id="${id}">
+      <div class="left"><div class="iconContainer"></div></div>
+      <div class="middle">
+        <div class="itemPopupAdditional">${additionalHtml}</div>
+        <div class="s" data-field="stat.explicit.stat_1">Mod</div>
+      </div>
+    </div>
+  `;
+}
+
+function createMemoryStorage(initial: PersistedRuneSelection | null = null) {
+  let current = initial;
+  return {
+    get current() {
+      return current;
+    },
+    storage: {
+      async load() {
+        return current;
+      },
+      async save(selection: PersistedRuneSelection) {
+        current = selection;
+      },
+    } satisfies RuneSelectionStorage,
+  };
+}
+
+function makeWeapon(
+  id: string,
+  opts: {
+    dps: number;
+    pdps?: number;
+    aps?: number;
+    sockets?: number;
+    quality?: number;
+    explicitMods?: string[];
+    runeMods?: string[];
+    socketedItems?: unknown[];
+    corrupted?: boolean;
+    priceAmount?: number;
+  },
+) {
+  return {
+    id,
+    item: {
+      realm: 'poe2',
+      baseType: 'Expert Dualstring Bow',
+      typeLine: 'Expert Dualstring Bow',
+      corrupted: opts.corrupted,
+      sockets: Array.from({ length: opts.sockets ?? 0 }, () => ({ group: 0, type: 'rune' })),
+      socketedItems: opts.socketedItems,
+      properties: [
+        { name: 'Attacks per Second', type: 13, values: [[String(opts.aps ?? 1.5), 0]] },
+        ...(opts.quality !== undefined
+          ? [{ name: 'Quality', type: 6, values: [[`+${opts.quality}%`, 1]] }]
+          : []),
+      ],
+      explicitMods: opts.explicitMods ?? [],
+      runeMods: opts.runeMods ?? [],
+      extended: {
+        dps: opts.dps,
+        pdps: opts.pdps ?? opts.dps,
+        edps: opts.dps - (opts.pdps ?? opts.dps),
+      },
+    },
+    listing: { price: { amount: opts.priceAmount ?? 100, currency: 'exalted' } },
+  };
+}
+
+function makeShield(id: string, block: number, armour: number) {
+  return {
+    id,
+    item: {
+      realm: 'poe2',
+      baseType: 'Expert Tower Shield',
+      typeLine: 'Expert Tower Shield',
+      icon: 'https://web.poecdn.com/image/Art/2DItems/Armours/Shields/ShieldStr1.png',
+      sockets: [{ group: 0, type: 'rune' }],
+      properties: [
+        { name: 'Chance to Block', type: 15, values: [[`${block}%`, 0]] },
+        { name: 'Armour', type: 16, values: [[String(armour), 1]] },
+        { name: 'Quality', type: 6, values: [['+20%', 1]] },
+      ],
+      explicitMods: [],
+      runeMods: [],
+      extended: { ar: armour },
+    },
+    listing: { price: { amount: 50, currency: 'exalted' } },
+  };
+}
+
+function makeSceptre(id: string, spirit: number) {
+  return {
+    id,
+    item: {
+      realm: 'poe2',
+      baseType: 'Omen Sceptre',
+      typeLine: 'Omen Sceptre',
+      icon: 'https://web.poecdn.com/image/Art/2DItems/Weapons/OneHandWeapons/Scepters/Scepter1.png',
+      sockets: [{ group: 0, type: 'rune' }],
+      properties: [
+        { name: 'Spirit', values: [[String(spirit), 1]] },
+        { name: 'Quality', type: 6, values: [['+20%', 1]] },
+      ],
+      explicitMods: [],
+      runeMods: [],
+    },
+    listing: { price: { amount: 80, currency: 'exalted' } },
+  };
+}
+
+describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降幅與鎖孔標章、即時懸停卡、落地 CP）', () => {
+  let normalizer: ResultItemNormalizerAdapter | undefined;
+  let sorter: ResultSortControllerAdapter | undefined;
+
+  beforeEach(() => {
+    setActiveDisplayLocale('zh-TW');
+    document.head.innerHTML = '';
+    document.body.innerHTML = '';
+  });
+
+  afterEach(() => {
+    sorter?.cleanup();
+    normalizer?.cleanup();
+    sorter = undefined;
+    normalizer = undefined;
+    vi.restoreAllMocks();
+  });
+
+  function setup(opts?: {
+    storage?: RuneSelectionStorage;
+    rates?: CurrencyRateSnapshot;
+    prices?: Record<string, number>;
+  }) {
+    const cache = new TradeResultCache();
+    let reorderFlag = false;
+    let currentRates = opts?.rates;
+    const priceSource = {
+      isPriceAvailable: () => true,
+      getPrimaryPrice: (id: string) => opts?.prices?.[id] ?? 100,
+    };
+    normalizer = new ResultItemNormalizerAdapter(
+      'poe2',
+      document,
+      cache,
+      () => sorter?.onMetricsChanged(),
+      () => reorderFlag,
+      opts?.storage,
+      () => currentRates,
+    );
+    sorter = new ResultSortControllerAdapter('poe2', document, priceSource, normalizer);
+    Object.defineProperty(sorter, 'isReordering', {
+      get: () => reorderFlag,
+      set: (v: boolean) => {
+        reorderFlag = v;
+      },
+    });
+    return {
+      cache,
+      normalizer,
+      sorter,
+      setRates: (next: CurrencyRateSnapshot | undefined) => {
+        currentRates = next;
+        normalizer?.onRatesUpdated();
+        sorter?.onRatesUpdated();
+      },
+    };
+  }
+
+  it('語境化顯示與隱藏工具列按鈕與排序分組：純武器隱藏防具與權杖，權杖批次顯示權杖按鈕，盾牌批次顯示格擋選項', () => {
+    const { cache, normalizer: norm, sorter: sort } = setup({ storage: createMemoryStorage().storage });
+    const { results, rowTotal } = mountTradeDom(
+      makeRowHtml('w1', '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">400</span></span>'),
+    );
+
+    const w1 = makeWeapon('w1', { dps: 400, sockets: 2, quality: 20 });
+    cache.ingestBatch([w1], { sourceSearchId: 's-weapons', league: 'Standard' });
+    const batch1 = { searchId: 's-weapons', league: 'Standard', results: [w1], isNewSearch: true };
+    norm.onFetchBatch(batch1);
+    sort.onFetchBatch(batch1);
+    sort.apply(results);
+
+    expect(rowTotal.querySelector<HTMLElement>('.poexd-weapon-wrapper')?.style.display).toBe('');
+    expect(rowTotal.querySelector<HTMLElement>('.poexd-armour-wrapper')?.style.display).toBe('none');
+    expect(rowTotal.querySelector<HTMLElement>('.poexd-sceptre-wrapper')?.style.display).toBe('none');
+
+    // 排序選單應隱藏防具與權杖指標
+    expect(
+      rowTotal.querySelector<HTMLElement>('.poexd-sort-popover [data-value="potential_def"]')?.style
+        .display,
+    ).toBe('none');
+    expect(
+      rowTotal.querySelector<HTMLElement>('.poexd-sort-popover [data-value="potential_spirit"]')?.style
+        .display,
+    ).toBe('none');
+    expect(
+      rowTotal.querySelector<HTMLElement>('.poexd-sort-popover [data-value="potential_dph"]')?.style
+        .display,
+    ).toBe('');
+
+    // 改搜尋權杖 + 盾牌 -> 隱藏武器、顯示防具（含格擋）與權杖按鈕
+    const s1 = makeSceptre('s1', 100);
+    const sh1 = makeShield('sh1', 26, 400);
+    document.querySelector('.resultset')!.innerHTML =
+      makeRowHtml('s1', '<span data-field="spirit" class="s lc">精魂<span class="colourAugmented">100</span></span>') +
+      makeRowHtml('sh1', '<span data-field="block" class="s lc">格擋<span class="colourAugmented">26%</span></span>');
+    cache.ingestBatch([s1, sh1], { sourceSearchId: 's-sceptre-shield', league: 'Standard' });
+    const batch2 = {
+      searchId: 's-sceptre-shield',
+      league: 'Standard',
+      results: [s1, sh1],
+      isNewSearch: true,
+    };
+    norm.onFetchBatch(batch2);
+    sort.onFetchBatch(batch2);
+    sort.apply(results);
+
+    expect(rowTotal.querySelector<HTMLElement>('.poexd-weapon-wrapper')?.style.display).toBe('none');
+    expect(rowTotal.querySelector<HTMLElement>('.poexd-armour-wrapper')?.style.display).toBe('');
+    expect(rowTotal.querySelector<HTMLElement>('.poexd-sceptre-wrapper')?.style.display).toBe('');
+    expect(
+      rowTotal.querySelector<HTMLElement>('.poexd-armour-popover [data-value="block_15"]')?.style
+        .display,
+    ).toBe('');
+    expect(
+      document.querySelector('[data-id="s1"] [data-field="spirit"] .poexd-inline-override')?.textContent,
+    ).toBe('→115');
+  });
+
+  it('武器選單內正交「允許 1 孔改插攻速核心」預設關閉、可獨立切換並持久化，切至純淨底時停用', () => {
+    const mem = createMemoryStorage();
+    const { cache, normalizer: norm, sorter: sort } = setup({ storage: mem.storage });
+    const { results, rowTotal } = mountTradeDom(
+      makeRowHtml('w1', '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">500</span></span>'),
+    );
+
+    const w1 = makeWeapon('w1', {
+      dps: 500,
+      aps: 1.5,
+      sockets: 2,
+      quality: 20,
+      explicitMods: ['180% increased Physical Damage'],
+    });
+    cache.ingestBatch([w1], { sourceSearchId: 's-aps', league: 'Standard' });
+    const batch = { searchId: 's-aps', league: 'Standard', results: [w1], isNewSearch: true };
+    norm.onFetchBatch(batch);
+    sort.onFetchBatch(batch);
+    sort.apply(results);
+
+    const toggle = rowTotal.querySelector<HTMLButtonElement>(
+      '.poexd-weapon-popover [data-toggle-key="allowApsCore"]',
+    )!;
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(toggle.disabled).toBe(false);
+
+    // 勾選允許攻速核心 -> 按鈕標籤加上「+攻速」、存入 storage、數值重算
+    toggle.click();
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(mem.current?.weaponAllowApsCore).toBe(true);
+    expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).toContain('+攻速');
+
+    // 切至純淨底 -> 攻速核勾選改為停用
+    rowTotal.querySelector<HTMLElement>('.poexd-weapon-popover [data-value="none"]')!.click();
+    expect(toggle.disabled).toBe(true);
+  });
+
+  it('行內負向變動加掛降幅樣式、插槽綁定增幅在 diff=0 時仍顯示常駐鎖頭標章，且自訂即時懸停卡不阻擋官方欄位點擊', () => {
+    const { cache, normalizer: norm, sorter: sort } = setup({
+      storage: createMemoryStorage().storage,
+      rates: {
+        primary: 'exalted',
+        rates: {
+          exalted: 1,
+          artificers: 2,
+          'perfect-iron-rune': 15,
+        },
+      },
+    });
+    const { results, rowTotal } = mountTradeDom(
+      makeRowHtml('w-down', '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">500</span></span>') +
+        makeRowHtml('w-locked', '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">420</span></span>'),
+    );
+
+    // w-down：現有 2 顆完美鐵符文（+40% 物傷），切到純淨底後數值下降
+    const wDown = makeWeapon('w-down', {
+      dps: 500,
+      sockets: 2,
+      quality: 20,
+      runeMods: ['40% increased Physical Damage'],
+    });
+    // w-locked：已污染 1 孔且插著插槽綁定增幅，無可覆寫孔（diff === 0）
+    const wLocked = makeWeapon('w-locked', {
+      dps: 420,
+      sockets: 1,
+      quality: 20,
+      corrupted: true,
+      runeMods: ['20% increased Physical Damage'],
+      socketedItems: [
+        {
+          baseType: "Farrul's Rune of the Hunt",
+          typeLine: "Farrul's Rune of the Hunt",
+          properties: [{ name: 'Limited to: 1' }],
+          runeMods: ['[SocketBound|Socket-Bound]'],
+          explicitMods: ['20% increased Physical Damage'],
+        },
+      ],
+    });
+
+    cache.ingestBatch([wDown, wLocked], { sourceSearchId: 's-inline', league: 'Standard' });
+    const batch = {
+      searchId: 's-inline',
+      league: 'Standard',
+      results: [wDown, wLocked],
+      isNewSearch: true,
+    };
+    norm.onFetchBatch(batch);
+    sort.onFetchBatch(batch);
+    sort.apply(results);
+
+    // w-locked 即使 diff === 0，也必須常駐顯示 🔒1 標章且可懸停開啟拆解卡
+    const lockBadge = document.querySelector<HTMLElement>('[data-id="w-locked"] .poexd-inline-lock')!;
+    expect(lockBadge).not.toBeNull();
+    expect(lockBadge.textContent).toBe('🔒1');
+    lockBadge.dispatchEvent(new MouseEvent('mouseenter'));
+    const popover = document.querySelector<HTMLElement>('.poexd-override-popover')!;
+    expect(popover).not.toBeNull();
+    expect(popover.textContent).toContain("Farrul's Rune of the Hunt");
+
+    // 確認樣式宣告 pointer-events: none 且點擊官方 .s[data-field] 不受阻擋
+    const styleEl = document.getElementById('poexd-normalized-stats-style-v2');
+    expect(styleEl?.textContent).toContain('pointer-events: none');
+    const officialClickSpy = vi.fn();
+    const dpsField = document.querySelector<HTMLElement>('[data-id="w-locked"] [data-field="dps"]')!;
+    dpsField.addEventListener('click', officialClickSpy);
+    lockBadge.click();
+    expect(officialClickSpy).toHaveBeenCalledTimes(1);
+
+    // 按 Escape 關閉懸停卡
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(document.querySelector('.poexd-override-popover')).toBeNull();
+
+    // 切換武器為純淨底 -> w-down 出現負向變動樣式
+    rowTotal.querySelector<HTMLElement>('.poexd-weapon-popover [data-value="none"]')!.click();
+    const downSpan = document.querySelector('[data-id="w-down"] [data-field="dps"] .poexd-inline-override');
+    expect(downSpan?.classList.contains('poexd-inline-override--down')).toBe(true);
+  });
+
+  it('cp_ratio 使用落地總成本（標價 + 補裝成本）排序，且排序中橫條顯示目前目標符文摘要', () => {
+    const { cache, normalizer: norm, sorter: sort } = setup({
+      storage: createMemoryStorage().storage,
+      rates: {
+        primary: 'exalted',
+        rates: {
+          exalted: 1,
+          artificers: 10,
+          whetstone: 2,
+          'perfect-iron-rune': 50,
+        },
+      },
+      prices: { 'w-raw': 100, 'w-ready': 150 },
+    });
+    const { results, rowTotal, resultSet } = mountTradeDom(
+      makeRowHtml('w-raw', '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">500</span></span>') +
+        makeRowHtml('w-ready', '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">700</span></span>'),
+    );
+
+    // 兩把武器最終潛力 DPS 相同（700）：
+    // w-raw 標價 100 ex，但 0 孔 0% 品質 -> 需補 2 工匠(20) + 20 磨刀石(40) + 2 完美鐵(100) = 160 ex -> 落地 260 ex
+    // w-ready 標價 150 ex，但已 2 孔 20% 品質且插好 2 顆完美鐵 -> 補裝 0 ex -> 落地 150 ex（CP 更高！）
+    const wRaw = makeWeapon('w-raw', {
+      dps: 500,
+      sockets: 0,
+      quality: 0,
+      priceAmount: 100,
+    });
+    const wReady = makeWeapon('w-ready', {
+      dps: 700,
+      sockets: 2,
+      quality: 20,
+      runeMods: ['40% increased Physical Damage'],
+      socketedItems: [
+        { baseType: 'Perfect Iron Rune', typeLine: 'Perfect Iron Rune' },
+        { baseType: 'Perfect Iron Rune', typeLine: 'Perfect Iron Rune' },
+      ],
+      priceAmount: 150,
+    });
+
+    cache.ingestBatch([wRaw, wReady], { sourceSearchId: 's-cp', league: 'Standard' });
+    const batch = {
+      searchId: 's-cp',
+      league: 'Standard',
+      results: [wRaw, wReady],
+      isNewSearch: true,
+    };
+    norm.onFetchBatch(batch);
+    sort.onFetchBatch(batch);
+    sort.apply(results);
+
+    // 切換 cp_ratio 排序：雖然 w-raw 標價較便宜，但加上補裝成本後 w-ready 落地總成本更低，應排第一
+    rowTotal.querySelector<HTMLElement>('.poexd-sort-popover [data-value="cp_ratio"]')!.click();
+    expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
+      'w-ready',
+      'w-raw',
+    ]);
+
+    // 排序中橫條應附帶目前生效的目標符文摘要
+    const bannerText = document.querySelector(`.${SORT_BANNER_CLASS}`)?.textContent ?? '';
+    expect(bannerText).toContain('目標：20%物');
+  });
+
+  it('非裝備搜尋批次（如戒指／通貨）會自動隱藏武器、防具與權杖覆寫按鈕與裝備排序項目', () => {
+    const { cache, normalizer: norm, sorter: sort } = setup({
+      storage: createMemoryStorage().storage,
+    });
+    const { results, rowTotal } = mountTradeDom(makeRowHtml('ring-1', ''));
+    const ring = {
+      id: 'ring-1',
+      item: {
+        realm: 'poe2',
+        baseType: 'Prismatic Ring',
+        typeLine: 'Prismatic Ring',
+        explicitMods: ['+10% to all Elemental Resistances'],
+      },
+      listing: { price: { amount: 25, currency: 'exalted' } },
+    };
+    cache.ingestBatch([ring], { sourceSearchId: 's-ring', league: 'Standard' });
+    const batch = { searchId: 's-ring', league: 'Standard', results: [ring], isNewSearch: true };
+    norm.onFetchBatch(batch);
+    sort.onFetchBatch(batch);
+    sort.apply(results);
+
+    expect(rowTotal.querySelector<HTMLElement>('.poexd-weapon-wrapper')?.style.display).toBe('none');
+    expect(rowTotal.querySelector<HTMLElement>('.poexd-armour-wrapper')?.style.display).toBe('none');
+    expect(rowTotal.querySelector<HTMLElement>('.poexd-sceptre-wrapper')?.style.display).toBe('none');
+    expect(
+      rowTotal.querySelector<HTMLElement>('.poexd-sort-popover [data-value="potential_dps"]')?.style
+        .display,
+    ).toBe('none');
+    expect(
+      rowTotal.querySelector<HTMLElement>('.poexd-sort-popover [data-value="cp_ratio"]')?.style
+        .display,
+    ).toBe('none');
+    expect(
+      rowTotal.querySelector<HTMLElement>('.poexd-sort-popover [data-value="price_asc"]')?.style
+        .display,
+    ).toBe('');
+  });
+});

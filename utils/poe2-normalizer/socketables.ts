@@ -1,0 +1,402 @@
+/**
+ * PoE 2 局部增幅規格表載入器與查詢器（`json/poe2/socketables.json`，ADR-0013 / ADR-0022 / ADR-0027）。
+ *
+ * 執行期透過 `loadExtensionJson` 讀取（自動吃 Data Update 覆蓋）；
+ * 在尚未完成非同步載入或獨立單元測試中，內建 PoE 2 1.0 核心增幅規格作為同步 fallback。
+ */
+import { loadExtensionJson } from '@/utils/extension-json-cache';
+import { translateItemName } from '@/utils/trade-stat-dictionary';
+import type {
+  PoE2AugmentType,
+  PoE2SocketableEffect,
+  PoE2SocketableEffectKind,
+  PoE2SocketableEntry,
+  PoE2SocketablesArtifact,
+  SocketAnalysis,
+} from './types';
+
+export const POE2_SOCKETABLES_ASSET_PATH = 'json/poe2/socketables.json';
+
+export const AUGMENT_IDS = Object.freeze({
+  perfectIron: 'Metadata/Items/SoulCores/RuneEnhancePerfect',
+  greaterIron: 'Metadata/Items/SoulCores/RuneEnhanceGreater',
+  greaterTempered: 'Metadata/Items/SoulCores/RunePhysicalGreater',
+  perfectDesert: 'Metadata/Items/SoulCores/RuneFirePerfect',
+  greaterDesert: 'Metadata/Items/SoulCores/RuneFireGreater',
+  perfectGlacial: 'Metadata/Items/SoulCores/RuneColdPerfect',
+  greaterGlacial: 'Metadata/Items/SoulCores/RuneColdGreater',
+  perfectStorm: 'Metadata/Items/SoulCores/RuneLightningPerfect',
+  greaterStorm: 'Metadata/Items/SoulCores/RuneLightningGreater',
+  quipolatl: 'Metadata/Items/SoulCores/SoulCoreSpeed',
+  citaqualotlChaos: 'Metadata/Items/SoulCores/SoulCoreSpecial14',
+  foundations: 'Metadata/Items/SoulCores/RuneOfTheAncients20',
+  perfectWard: 'Metadata/Items/SoulCores/RuneWard1Perfect',
+  greaterWard: 'Metadata/Items/SoulCores/RuneWard1Greater',
+  wardingReinforcement: 'Metadata/Items/SoulCores/RuneWardSpecial1',
+  oxIdol: 'Metadata/Items/SoulCores/TalismanOx',
+  rabbitIdol: 'Metadata/Items/SoulCores/TalismanRabbit',
+});
+
+/** 內建 PoE 2 1.0 核心局部增幅規格（與 `public/json/poe2/socketables.json` 對齊） */
+export const FALLBACK_POE2_SOCKETABLES: PoE2SocketablesArtifact = Object.freeze<PoE2SocketablesArtifact>({
+  schemaVersion: 1,
+  patch: '1.0.0.3.3',
+  entries: [
+    {
+      id: AUGMENT_IDS.perfectIron,
+      name: 'Perfect Iron Rune',
+      augmentType: 'rune',
+      tier: 'perfect',
+      requiredLevel: 50,
+      targets: [
+        { category: 'Martial Weapon', effects: [{ kind: 'phys_percent', value: 20 }] },
+        { category: 'Armour', effects: [{ kind: 'def_percent', value: 20 }] },
+      ],
+    },
+    {
+      id: AUGMENT_IDS.greaterIron,
+      name: 'Greater Iron Rune',
+      augmentType: 'rune',
+      tier: 'greater',
+      requiredLevel: 30,
+      targets: [
+        { category: 'Martial Weapon', effects: [{ kind: 'phys_percent', value: 18 }] },
+        { category: 'Armour', effects: [{ kind: 'def_percent', value: 18 }] },
+      ],
+    },
+    {
+      id: AUGMENT_IDS.greaterTempered,
+      name: 'Greater Tempered Rune',
+      augmentType: 'rune',
+      tier: 'greater',
+      requiredLevel: 30,
+      targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_phys', range: [9, 12] }] }],
+    },
+    {
+      id: AUGMENT_IDS.perfectDesert,
+      name: 'Perfect Desert Rune',
+      augmentType: 'rune',
+      tier: 'perfect',
+      requiredLevel: 50,
+      targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_fire', range: [17, 20] }] }],
+    },
+    {
+      id: AUGMENT_IDS.greaterDesert,
+      name: 'Greater Desert Rune',
+      augmentType: 'rune',
+      tier: 'greater',
+      requiredLevel: 30,
+      targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_fire', range: [13, 16] }] }],
+    },
+    {
+      id: AUGMENT_IDS.perfectGlacial,
+      name: 'Perfect Glacial Rune',
+      augmentType: 'rune',
+      tier: 'perfect',
+      requiredLevel: 50,
+      targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_cold', range: [16, 20] }] }],
+    },
+    {
+      id: AUGMENT_IDS.greaterGlacial,
+      name: 'Greater Glacial Rune',
+      augmentType: 'rune',
+      tier: 'greater',
+      requiredLevel: 30,
+      targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_cold', range: [9, 15] }] }],
+    },
+    {
+      id: AUGMENT_IDS.perfectStorm,
+      name: 'Perfect Storm Rune',
+      augmentType: 'rune',
+      tier: 'perfect',
+      requiredLevel: 50,
+      targets: [
+        { category: 'Martial Weapon', effects: [{ kind: 'flat_lightning', range: [1, 40] }] },
+      ],
+    },
+    {
+      id: AUGMENT_IDS.greaterStorm,
+      name: 'Greater Storm Rune',
+      augmentType: 'rune',
+      tier: 'greater',
+      requiredLevel: 30,
+      targets: [
+        { category: 'Martial Weapon', effects: [{ kind: 'flat_lightning', range: [1, 30] }] },
+      ],
+    },
+    {
+      id: AUGMENT_IDS.quipolatl,
+      name: 'Soul Core of Quipolatl',
+      augmentType: 'soul_core',
+      tier: 'special',
+      requiredLevel: 0,
+      limit: 1,
+      targets: [{ category: 'Martial Weapon', effects: [{ kind: 'aps_percent', value: 5 }] }],
+    },
+    {
+      id: AUGMENT_IDS.citaqualotlChaos,
+      name: "Citaqualotl's Soul Core of Foulness",
+      augmentType: 'soul_core',
+      tier: 'special',
+      requiredLevel: 50,
+      limit: 1,
+      targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_chaos', range: [19, 29] }] }],
+    },
+    {
+      id: AUGMENT_IDS.foundations,
+      name: 'Rune of Foundations',
+      augmentType: 'rune',
+      tier: 'special',
+      requiredLevel: 15,
+      limit: 1,
+      targets: [
+        {
+          category: 'Body Armour',
+          effects: [
+            { kind: 'flat_armour', value: 30 },
+            { kind: 'flat_evasion', value: 30 },
+            { kind: 'flat_es', value: 10 },
+          ],
+        },
+      ],
+    },
+    {
+      id: AUGMENT_IDS.perfectWard,
+      name: 'Perfect Ward Rune',
+      augmentType: 'rune',
+      tier: 'perfect',
+      requiredLevel: 50,
+      targets: [{ category: 'Armour', effects: [{ kind: 'flat_ward', value: 30 }] }],
+    },
+    {
+      id: AUGMENT_IDS.greaterWard,
+      name: 'Greater Ward Rune',
+      augmentType: 'rune',
+      tier: 'greater',
+      requiredLevel: 30,
+      targets: [{ category: 'Armour', effects: [{ kind: 'flat_ward', value: 25 }] }],
+    },
+    {
+      id: AUGMENT_IDS.wardingReinforcement,
+      name: 'Warding Rune of Reinforcement',
+      augmentType: 'rune',
+      tier: 'special',
+      requiredLevel: 15,
+      targets: [{ category: 'Armour', effects: [{ kind: 'ward_percent', value: 20 }] }],
+    },
+    {
+      id: AUGMENT_IDS.oxIdol,
+      name: 'Ox Idol',
+      augmentType: 'idol',
+      tier: 'special',
+      requiredLevel: 0,
+      targets: [{ category: 'Shield', effects: [{ kind: 'block_percent', value: 15 }] }],
+    },
+    {
+      id: AUGMENT_IDS.rabbitIdol,
+      name: 'Rabbit Idol',
+      augmentType: 'idol',
+      tier: 'special',
+      requiredLevel: 0,
+      limit: 1,
+      targets: [{ category: 'Sceptre', effects: [{ kind: 'spirit_percent', value: 15 }] }],
+    },
+  ],
+  socketBoundNames: [
+    "Atziri's Soul Core of Alacrity",
+    "Atziri's Soul Core of Devotion",
+    "Atziri's Soul Core of Inoculation",
+    "Atziri's Soul Core of Vitality",
+    "Astrid's Creativity",
+    "Cadigan's Epiphany",
+    'Legacy of Aegis Aurora',
+    'Legacy of Quill Rain',
+    "Legacy of Runeseeker's Call",
+    "Legacy of Serle's Grit",
+    'Legacy of The Blood Thorn',
+    "Serle's Triumph",
+  ],
+});
+
+/** 內建核心增幅與通貨交易所 ID 對照 fallback（實際載入 `poe2/currency-exchange-ids.json` 後以完整表為主） */
+export const FALLBACK_POE2_EXCHANGE_IDS: Readonly<Record<string, string>> = Object.freeze({
+  'Metadata/Items/Currency/CurrencyAddEquipmentSocket': 'artificers',
+  'Metadata/Items/Currency/CurrencyWeaponQuality': 'whetstone',
+  'Metadata/Items/Currency/CurrencyArmourQuality': 'scrap',
+  'Metadata/Items/Currency/CurrencyMagicQuality': 'etcher',
+  [AUGMENT_IDS.perfectIron]: 'perfect-iron-rune',
+  [AUGMENT_IDS.greaterIron]: 'greater-iron-rune',
+  [AUGMENT_IDS.perfectDesert]: 'perfect-desert-rune',
+  [AUGMENT_IDS.greaterDesert]: 'greater-desert-rune',
+  [AUGMENT_IDS.perfectGlacial]: 'perfect-glacial-rune',
+  [AUGMENT_IDS.greaterGlacial]: 'greater-glacial-rune',
+  [AUGMENT_IDS.perfectStorm]: 'perfect-storm-rune',
+  [AUGMENT_IDS.greaterStorm]: 'greater-storm-rune',
+  [AUGMENT_IDS.quipolatl]: 'soul-core-of-quipolatl',
+  [AUGMENT_IDS.citaqualotlChaos]: 'citaqualotls-soul-core-of-foulness',
+  [AUGMENT_IDS.foundations]: 'rune-of-foundations',
+  [AUGMENT_IDS.perfectWard]: 'perfect-ward-rune',
+  [AUGMENT_IDS.greaterWard]: 'greater-ward-rune',
+  [AUGMENT_IDS.wardingReinforcement]: 'warding-rune-of-reinforcement',
+  [AUGMENT_IDS.oxIdol]: 'ox-idol',
+  [AUGMENT_IDS.rabbitIdol]: 'rabbit-idol',
+});
+
+let loadedSocketables: PoE2SocketablesArtifact | null = null;
+let inflightLoad: Promise<PoE2SocketablesArtifact> | null = null;
+
+export function parsePoE2Socketables(raw: unknown): PoE2SocketablesArtifact | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const candidate = raw as Partial<PoE2SocketablesArtifact>;
+  if (
+    candidate.schemaVersion !== 1 ||
+    typeof candidate.patch !== 'string' ||
+    !Array.isArray(candidate.entries) ||
+    candidate.entries.length === 0 ||
+    !Array.isArray(candidate.socketBoundNames)
+  ) {
+    return null;
+  }
+  const entries: PoE2SocketableEntry[] = [];
+  for (const item of candidate.entries) {
+    if (
+      !item ||
+      typeof item !== 'object' ||
+      typeof item.id !== 'string' ||
+      !item.id ||
+      typeof item.name !== 'string' ||
+      !item.name ||
+      !Array.isArray(item.targets) ||
+      item.targets.length === 0
+    ) {
+      continue;
+    }
+    entries.push(item as PoE2SocketableEntry);
+  }
+  if (entries.length === 0) return null;
+  return {
+    schemaVersion: 1,
+    patch: candidate.patch,
+    entries,
+    socketBoundNames: candidate.socketBoundNames.filter(
+      (name): name is string => typeof name === 'string' && name.length > 0,
+    ),
+  };
+}
+
+export function getActivePoE2Socketables(
+  override?: PoE2SocketablesArtifact,
+): PoE2SocketablesArtifact {
+  return override ?? loadedSocketables ?? FALLBACK_POE2_SOCKETABLES;
+}
+
+export async function loadPoE2Socketables(
+  loader?: (path: string) => Promise<unknown>,
+): Promise<PoE2SocketablesArtifact> {
+  if (loadedSocketables) return loadedSocketables;
+  if (!loader) {
+    const getUrl = (globalThis as { chrome?: typeof chrome }).chrome?.runtime?.getURL;
+    if (typeof getUrl !== 'function') {
+      return FALLBACK_POE2_SOCKETABLES;
+    }
+  }
+  const activeLoader = loader ?? loadExtensionJson;
+  if (!inflightLoad) {
+    inflightLoad = activeLoader(POE2_SOCKETABLES_ASSET_PATH)
+      .then((raw) => {
+        const parsed = parsePoE2Socketables(raw);
+        if (parsed) loadedSocketables = parsed;
+        return parsed ?? FALLBACK_POE2_SOCKETABLES;
+      })
+      .catch(() => FALLBACK_POE2_SOCKETABLES)
+      .finally(() => {
+        inflightLoad = null;
+      });
+  }
+  return inflightLoad;
+}
+
+export function resetPoE2SocketablesCacheForTests(): void {
+  loadedSocketables = null;
+  inflightLoad = null;
+}
+
+export function findAugmentByName(
+  catalog: PoE2SocketablesArtifact,
+  name: string | undefined,
+): PoE2SocketableEntry | undefined {
+  if (!name) return undefined;
+  const lower = name.trim().toLowerCase();
+  if (!lower) return undefined;
+  const direct = catalog.entries.find((e) => e.name.toLowerCase() === lower);
+  if (direct) return direct;
+  // 台服／簡中服 `socketedItems` 的 `baseType` 為在地化名稱：比對當前 Display Locale 的 items.json 譯名
+  return catalog.entries.find(
+    (e) => translateItemName(e.name, 'poe2').trim().toLowerCase() === lower,
+  );
+}
+
+export function findAugmentById(
+  catalog: PoE2SocketablesArtifact,
+  id: string | undefined,
+): PoE2SocketableEntry | undefined {
+  if (!id) return undefined;
+  return catalog.entries.find((e) => e.id === id);
+}
+
+/** 檢查該增幅是否允許鑲嵌於已汙染或已聖化裝備上（對應 `socketables.json` 的 `canSocketInCorruptedSanctified`） */
+export function isAugmentAllowedOnItem(
+  entry: PoE2SocketableEntry | undefined,
+  socketAnalysis: Pick<SocketAnalysis, 'isCorrupted' | 'isSanctified'>,
+): boolean {
+  if (!entry) return true;
+  if ((socketAnalysis.isCorrupted || socketAnalysis.isSanctified) && entry.canSocketInCorruptedSanctified === false) {
+    return false;
+  }
+  return true;
+}
+
+export function getEffectScalarValue(effect: PoE2SocketableEffect): number {
+  if (effect.range) return (effect.range[0] + effect.range[1]) / 2;
+  return effect.value ?? 0;
+}
+
+export function getAugmentEffect(
+  entry: PoE2SocketableEntry | undefined,
+  kind: PoE2SocketableEffectKind,
+): PoE2SocketableEffect | undefined {
+  if (!entry) return undefined;
+  for (const target of entry.targets) {
+    const found = target.effects.find((ef) => ef.kind === kind);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+export function isKnownSocketBoundName(
+  catalog: PoE2SocketablesArtifact,
+  name: string | undefined,
+): boolean {
+  if (!name) return false;
+  const lower = name.trim().toLowerCase();
+  if (!lower) return false;
+  return catalog.socketBoundNames.some((n) => n.toLowerCase() === lower);
+}
+
+export function inferAugmentTypeFromItem(
+  item: { baseType?: string; typeLine?: string; name?: string },
+  catalog: PoE2SocketablesArtifact,
+): PoE2AugmentType {
+  const candidateName = item.baseType || item.typeLine || item.name || '';
+  const entry = findAugmentByName(catalog, candidateName);
+  if (entry) return entry.augmentType;
+  const lower = candidateName.toLowerCase();
+  if (lower.includes('soul core') || lower.includes('靈魂核心') || lower.includes('灵魂核心')) {
+    return 'soul_core';
+  }
+  if (lower.includes('idol') || lower.includes('魔偶') || lower.includes('神像')) {
+    return 'idol';
+  }
+  if (lower.includes('gaze') || lower.includes('abyssal')) return 'abyssal_eye';
+  return 'rune';
+}

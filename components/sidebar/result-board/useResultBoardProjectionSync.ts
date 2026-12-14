@@ -5,9 +5,16 @@ import {
 } from '@/entrypoints/content/logic/result-board-runtime';
 import { useCurrencyRates } from '@/components/sidebar/composables/useCurrencyRates';
 import { useDebouncedRef } from '@/components/sidebar/composables/useDebouncedSearch';
+import { usePoe2RuneConfig } from '@/components/sidebar/composables/usePoe2RuneConfig';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type { BoardFilterState } from '@/utils/result-board/board-filter-store';
+import {
+  buildBoardOverrideMetrics,
+  resolveEffectiveOverrideMetric,
+  type BoardOverrideFilter,
+  type BoardOverrideMetricsResult,
+} from '@/utils/result-board/board-override';
 import {
   buildOfficialFilterSyncPayload,
   persistBoardLoadPreset,
@@ -87,6 +94,22 @@ export function useResultBoardProjectionSync(options: UseResultBoardProjectionSy
     ...(loadDictionaries ? [loadDictionaries] : []),
   );
 
+  const { runeConfig, socketables, exchangeIdMap } = usePoe2RuneConfig(version);
+
+  const overrideMetrics = computed<BoardOverrideMetricsResult | undefined>(() => {
+    if (version !== 'poe2' || !toValue(enabled)) return undefined;
+    return buildBoardOverrideMetrics(
+      sessionState.value.ledger.entries,
+      (id) => runtime.readEntryItem(id),
+      runeConfig.value,
+      {
+        socketables: socketables.value,
+        currencyExchangeIds: exchangeIdMap.value,
+        rates: rates.value,
+      },
+    );
+  });
+
   const debouncedKeyword = useDebouncedRef(() => filterState.value.keyword);
   const debouncedModPickerQuery = useDebouncedRef(() => filterState.value.modPickerQuery);
 
@@ -113,6 +136,18 @@ export function useResultBoardProjectionSync(options: UseResultBoardProjectionSy
     void modDictTick.value;
     const filters = filterState.value;
     const state = sessionState.value;
+    const currentOverrideMetrics = overrideMetrics.value;
+    const resolvedMetric = resolveEffectiveOverrideMetric(
+      filters.overrideMetric,
+      currentOverrideMetrics?.availableMetrics ?? [],
+    );
+    const overrideMin = parsePriceBound(filters.overrideMinText);
+    const overrideMax = parsePriceBound(filters.overrideMaxText);
+    const overrideFilter: BoardOverrideFilter | undefined =
+      resolvedMetric && (overrideMin !== undefined || overrideMax !== undefined)
+        ? { metric: resolvedMetric, min: overrideMin, max: overrideMax }
+        : undefined;
+
     return projectBoardView({
       entries: state.ledger.entries,
       marks: state.marks,
@@ -129,6 +164,8 @@ export function useResultBoardProjectionSync(options: UseResultBoardProjectionSy
       modConditions: filters.modConditions,
       modPickerQuery: debouncedModPickerQuery.value,
       modQuickFilter: filters.modQuickFilter,
+      overrideFilter,
+      overrideMetrics: currentOverrideMetrics,
       rates: rates.value,
       extraSearchLines,
       resolveStatLabel: (hash) => translateStatLines(hash, version).join(' / '),

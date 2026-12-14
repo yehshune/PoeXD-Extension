@@ -176,6 +176,13 @@ export const RESULT_ROW_DOM: readonly DomCheck[] = [
     offline: true,
   },
   {
+    id: 'row-item-popup-additional',
+    selector: ':scope > .middle .itemPopupAdditional',
+    usedBy:
+      'result-item-normalizer-inline（PoE 2 符文覆寫行內附註：[data-field="dps"|"pdps"|"edps"|"ar"|"ev"|"es"|"ward"|"block"|"spirit"]）',
+    offline: false,
+  },
+  {
     id: 'row-item-header',
     selector: '.item-popup__header-line',
     usedBy: 'market-result-translator, result-board-runtime（看板品名搜尋，含漢化後品名）',

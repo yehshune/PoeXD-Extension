@@ -36,6 +36,7 @@ import {
   type BoardModCondition,
   type BoardModQuickFilter,
   type BoardModTierCap,
+  type BoardOverrideMetricKey,
   type BoardSortMode,
   type SellerSummary,
 } from '@/utils/result-board/board-projection';
@@ -128,6 +129,24 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   }
   function clearPriceRange(): void {
     runtime.filters.clearPriceRange('sidebar');
+  }
+  const availableOverrideMetrics = computed(() => projection.value.availableOverrideMetrics);
+  const overrideMetric = computed<BoardOverrideMetricKey | null>({
+    get: () => filterState.value.overrideMetric,
+    set: (value: BoardOverrideMetricKey | null) => runtime.filters.setOverrideMetric(value, 'sidebar'),
+  });
+  const overrideMinText = computed({
+    get: () => filterState.value.overrideMinText,
+    set: (value: string) =>
+      runtime.filters.setOverrideMinText(value, 'sidebar', availableOverrideMetrics.value[0]),
+  });
+  const overrideMaxText = computed({
+    get: () => filterState.value.overrideMaxText,
+    set: (value: string) =>
+      runtime.filters.setOverrideMaxText(value, 'sidebar', availableOverrideMetrics.value[0]),
+  });
+  function clearOverrideFilter(): void {
+    runtime.filters.clearOverrideFilter('sidebar');
   }
   const itemMinSellerCount = computed({
     get: () => filterState.value.itemMinSellerCount,
@@ -254,6 +273,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
         conversionAvailable: projection.value.conversionAvailable,
         hasMixedInstantBuyout: projection.value.hasMixedInstantBuyout,
         hasSoldEntries: projection.value.hasSoldEntries,
+        overrideAvailable: projection.value.availableOverrideMetrics.length > 0,
       });
       syncOfficialFilterWithProjection({
         projection: projection.value,
@@ -435,6 +455,11 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     priceFilterModel,
     setPriceCurrency,
     clearPriceRange,
+    availableOverrideMetrics,
+    overrideMetric,
+    overrideMinText,
+    overrideMaxText,
+    clearOverrideFilter,
     itemMinSellerCount,
     selectedSellerAccount,
     selectSellerAccount: (account: string | null) => runtime.filters.selectSellerAccount(account),

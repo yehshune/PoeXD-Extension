@@ -297,7 +297,10 @@ export function mountResultBoardQuickFilterHost(
         state.marks,
         rates.value,
       );
-      return countActiveSecondaryFilters(filters, capabilities);
+      return countActiveSecondaryFilters(filters, {
+        ...capabilities,
+        overrideAvailable: (projection.value?.availableOverrideMetrics.length ?? 0) > 0,
+      });
     });
 
     const matchingSellerCount = computed(() => {

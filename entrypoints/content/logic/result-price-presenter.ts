@@ -55,6 +55,12 @@ export class ResultPricePresenterAdapter {
     return !this.disposed && this.isSupported();
   }
 
+  /** 取得最新匯率快照（供 PoE 2 符文覆寫計算補裝成本與落地總成本） */
+  getLatestRates(): CurrencyRateSnapshot | undefined {
+    if (!this.isPriceAvailable() || !this.scopeActive) return undefined;
+    return this.latestRates;
+  }
+
   /** 是否在官方結果列行內渲染 `≈` 換算標籤。 */
   private isDisplayEnabled(): boolean {
     return this.isPriceAvailable() && this.displayEnabled;

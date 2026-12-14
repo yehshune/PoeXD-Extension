@@ -5,6 +5,7 @@
  * - 當側邊欄的「搜尋結果看板」開啟時，兩邊讀寫同一份狀態，條件即時同步。
  */
 import { DEFAULT_LOAD_PRESET, isBoardLoadPreset, type BoardLoadPreset } from './board-load-preset';
+import type { BoardOverrideMetricKey } from './board-override';
 import {
   parsePriceBound,
   type BoardModCondition,
@@ -36,6 +37,10 @@ export interface BoardFilterState {
   readonly priceMaxText: string;
   /** 使用者選定或輸入時鎖定的價格區間幣別；`null` 代表尚未鎖定，自動跟隨目前結果中位價 */
   readonly priceCurrency: string | null;
+  /** PoE 2 符文覆寫動態指標篩選（`null` 代表自動預選目前批次第一個可用指標） */
+  readonly overrideMetric: BoardOverrideMetricKey | null;
+  readonly overrideMinText: string;
+  readonly overrideMaxText: string;
   readonly instantOnly: boolean;
   readonly hideSold: boolean;
   /** 官方結果列與側邊欄看板共用的「賣家至少可直購 N 件」門檻（0 = 關閉／一般物品清單；>= 2 = 開啟／賣家分組模式） */
@@ -67,6 +72,8 @@ export function hasAnySecondaryFilterInput(state: BoardFilterState): boolean {
     state.keyword.trim().length > 0 ||
     state.priceMinText.length > 0 ||
     state.priceMaxText.length > 0 ||
+    state.overrideMinText.length > 0 ||
+    state.overrideMaxText.length > 0 ||
     state.instantOnly ||
     state.hideSold
   );
@@ -79,6 +86,7 @@ export function countActiveSecondaryFilters(
     conversionAvailable: boolean;
     hasMixedInstantBuyout: boolean;
     hasSoldEntries: boolean;
+    overrideAvailable?: boolean;
   },
 ): number {
   if (!hasAnySecondaryFilterInput(state)) return 0;
@@ -88,6 +96,14 @@ export function countActiveSecondaryFilters(
     capabilities.conversionAvailable &&
     (parsePriceBound(state.priceMinText) !== undefined ||
       parsePriceBound(state.priceMaxText) !== undefined)
+  ) {
+    count += 1;
+  }
+  if (
+    capabilities.overrideAvailable &&
+    state.overrideMetric !== null &&
+    (parsePriceBound(state.overrideMinText) !== undefined ||
+      parsePriceBound(state.overrideMaxText) !== undefined)
   ) {
     count += 1;
   }
@@ -105,6 +121,9 @@ export function createInitialBoardFilterState(): BoardFilterState {
     priceMinText: '',
     priceMaxText: '',
     priceCurrency: null,
+    overrideMetric: null,
+    overrideMinText: '',
+    overrideMaxText: '',
     instantOnly: false,
     hideSold: false,
     itemMinSellerCount: 0,
@@ -215,6 +234,57 @@ export class ResultBoardFilterStore {
       return;
     }
     this.patchFrom(source, { priceMinText: '', priceMaxText: '', priceCurrency: null }, false);
+  }
+
+  setOverrideMetric(
+    metric: BoardOverrideMetricKey | null,
+    source: FilterUpdateSource = 'sidebar',
+  ): void {
+    const hasBound =
+      parsePriceBound(this.state.overrideMinText) !== undefined ||
+      parsePriceBound(this.state.overrideMaxText) !== undefined;
+    this.patchFrom(source, { overrideMetric: metric }, metric !== null && hasBound);
+  }
+
+  setOverrideMinText(
+    value: string,
+    source: FilterUpdateSource = 'sidebar',
+    fallbackMetric?: BoardOverrideMetricKey,
+  ): void {
+    const hasBound = parsePriceBound(value) !== undefined;
+    const nextMetric =
+      this.state.overrideMetric === null && hasBound && fallbackMetric
+        ? { overrideMetric: fallbackMetric }
+        : {};
+    this.patchFrom(source, { overrideMinText: value, ...nextMetric }, hasBound);
+  }
+
+  setOverrideMaxText(
+    value: string,
+    source: FilterUpdateSource = 'sidebar',
+    fallbackMetric?: BoardOverrideMetricKey,
+  ): void {
+    const hasBound = parsePriceBound(value) !== undefined;
+    const nextMetric =
+      this.state.overrideMetric === null && hasBound && fallbackMetric
+        ? { overrideMetric: fallbackMetric }
+        : {};
+    this.patchFrom(source, { overrideMaxText: value, ...nextMetric }, hasBound);
+  }
+
+  clearOverrideFilter(source: FilterUpdateSource = 'sidebar'): void {
+    if (
+      !this.state.overrideMinText &&
+      !this.state.overrideMaxText &&
+      this.state.overrideMetric === null
+    ) {
+      return;
+    }
+    this.patchFrom(
+      source,
+      { overrideMetric: null, overrideMinText: '', overrideMaxText: '' },
+      false,
+    );
   }
 
   setInstantOnly(value: boolean, source: FilterUpdateSource = 'sidebar'): void {
@@ -340,6 +410,9 @@ export class ResultBoardFilterStore {
       priceMinText: '',
       priceMaxText: '',
       priceCurrency: null,
+      overrideMetric: null,
+      overrideMinText: '',
+      overrideMaxText: '',
       instantOnly: false,
       hideSold: false,
     });
@@ -355,6 +428,9 @@ export class ResultBoardFilterStore {
       priceMinText: '',
       priceMaxText: '',
       priceCurrency: null,
+      overrideMetric: null,
+      overrideMinText: '',
+      overrideMaxText: '',
       instantOnly: false,
       hideSold: false,
       itemMinSellerCount: 0,
@@ -392,6 +468,9 @@ export class ResultBoardFilterStore {
       modConditions: [],
       modPickerQuery: '',
       modQuickFilter: 'all',
+      overrideMetric: null,
+      overrideMinText: '',
+      overrideMaxText: '',
       itemMinSellerCount: 0,
       selectedSellerAccount: null,
       unpickedIds: EMPTY_STRING_SET,

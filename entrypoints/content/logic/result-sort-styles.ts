@@ -296,6 +296,71 @@ export const SORT_CONTROLS_CSS = `
       .poexd-total-controls .poexd-popover-item.poexd-selected .poexd-check-mark {
         visibility: visible;
       }
+      .poexd-total-controls .poexd-popover-toggle-row {
+        margin-top: 4px;
+        padding-top: 4px;
+        border-top: 1px solid var(--poexd-sort-hairline);
+      }
+      .poexd-total-controls .poexd-popover-toggle {
+        appearance: none;
+        width: 100%;
+        box-sizing: border-box;
+        min-height: 28px;
+        margin: 0;
+        padding: 4px 8px;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        font-family: var(--poexd-sort-font);
+        font-size: 12px;
+        font-weight: 400;
+        line-height: 1.4;
+        color: var(--poexd-sort-fg);
+        text-align: left;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        transition:
+          background-color 140ms var(--poexd-sort-ease),
+          color 140ms var(--poexd-sort-ease);
+        user-select: none;
+        white-space: nowrap;
+      }
+      .poexd-total-controls .poexd-popover-toggle:hover:not(:disabled) {
+        background: oklch(0.32 0.03 76 / 0.72);
+        color: var(--poexd-sort-gold-bright);
+      }
+      .poexd-total-controls .poexd-popover-toggle:focus-visible {
+        outline: 1px solid var(--poexd-sort-gold);
+        outline-offset: -1px;
+      }
+      .poexd-total-controls .poexd-popover-toggle:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .poexd-total-controls .poexd-popover-toggle .poexd-popover-label {
+        flex: 1 1 auto;
+      }
+      .poexd-total-controls .poexd-popover-checkbox {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 14px;
+        height: 14px;
+        flex-shrink: 0;
+        border: 1px solid var(--poexd-sort-border-strong);
+        background: oklch(0.18 0.004 250);
+        color: transparent;
+      }
+      .poexd-total-controls .poexd-popover-toggle[aria-checked="true"] .poexd-popover-checkbox {
+        border-color: var(--poexd-sort-gold);
+        background: oklch(0.28 0.032 76 / 0.85);
+        color: var(--poexd-sort-gold-bright);
+      }
+      .poexd-total-controls .poexd-popover-toggle[aria-checked="true"] {
+        color: var(--poexd-sort-gold);
+      }
 
       /* 擴充排序中橫條：與看板篩選中橫條 (.poexd-board-sync-banner) 同家族設計 */
       .${SORT_BANNER_CLASS} {
@@ -377,6 +442,7 @@ export const SORT_CONTROLS_CSS = `
         .poexd-total-controls .poexd-icon-btn,
         .poexd-total-controls .poexd-btn-caret,
         .poexd-total-controls .poexd-popover-item,
+        .poexd-total-controls .poexd-popover-toggle,
         .${SORT_BANNER_CLASS} .poexd-sort-banner-reset {
           transition: none;
         }

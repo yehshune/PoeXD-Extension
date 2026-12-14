@@ -1,0 +1,408 @@
+/**
+ * PoE 2 符文覆寫（Rune Override）共用資料型別（ADR-0027）。
+ */
+import type { CurrencyRateSnapshot, ListingPrice } from '@/utils/price-comparison';
+
+export type EquipmentSlot =
+  | 'two_hand_weapon'
+  | 'one_hand_weapon'
+  | 'offhand'
+  | 'body_armour'
+  | 'helmet'
+  | 'gloves'
+  | 'boots'
+  | 'accessory'
+  | 'unknown';
+
+export type PoE2AugmentType =
+  | 'rune'
+  | 'soul_core'
+  | 'idol'
+  | 'abyssal_eye'
+  | 'congealed_mist';
+
+export type PoE2AugmentTier = 'lesser' | 'normal' | 'greater' | 'perfect' | 'special';
+
+export type PoE2SocketableEffectKind =
+  | 'phys_percent'
+  | 'flat_phys'
+  | 'flat_fire'
+  | 'flat_cold'
+  | 'flat_lightning'
+  | 'flat_chaos'
+  | 'aps_percent'
+  | 'def_percent'
+  | 'flat_armour'
+  | 'flat_evasion'
+  | 'flat_es'
+  | 'flat_ward'
+  | 'ward_percent'
+  | 'block_percent'
+  | 'flat_block'
+  | 'spirit_percent'
+  | 'max_quality'
+  | 'rune_effect_percent';
+
+export interface PoE2SocketableEffect {
+  readonly kind: PoE2SocketableEffectKind;
+  readonly value?: number;
+  readonly range?: readonly [number, number];
+}
+
+export interface PoE2SocketableTargetEntry {
+  readonly category: string;
+  readonly effects: readonly PoE2SocketableEffect[];
+}
+
+export interface PoE2SocketableEntry {
+  readonly id: string;
+  readonly name: string;
+  readonly augmentType: PoE2AugmentType;
+  readonly tier: PoE2AugmentTier;
+  readonly requiredLevel: number;
+  readonly limit?: number;
+  readonly socketBound?: true;
+  readonly canSocketInCorruptedSanctified?: false;
+  readonly targets: readonly PoE2SocketableTargetEntry[];
+}
+
+export interface PoE2SocketablesArtifact {
+  readonly schemaVersion: 1;
+  readonly patch: string;
+  readonly entries: readonly PoE2SocketableEntry[];
+  readonly socketBoundNames: readonly string[];
+}
+
+export interface WeaponRuneConfig {
+  type:
+    | 'auto_dps'
+    | 'auto_phys'
+    | 'phys_percent'
+    | 'flat_phys'
+    | 'flat_fire'
+    | 'flat_cold'
+    | 'flat_lightning'
+    | 'flat_chaos'
+    | 'none';
+  value: number;
+  /** 正交開關：允許將最多 1 個可覆寫孔改插克特帕托靈魂核心（+5% 局部攻速）；預設關閉 */
+  allowApsCore?: boolean;
+  /** 對應 socketables.json 的 Metadata ID（供補裝成本查價） */
+  augmentId?: string;
+}
+
+export interface ArmourRuneConfig {
+  type:
+    | 'auto_def'
+    | 'auto_ward'
+    | 'def_percent'
+    | 'flat_def'
+    | 'flat_ward'
+    | 'ward_percent'
+    | 'block_percent'
+    | 'none';
+  value: number;
+  /** 對應 socketables.json 的 Metadata ID（供補裝成本查價） */
+  augmentId?: string;
+}
+
+export interface SceptreRuneConfig {
+  type: 'spirit_percent' | 'none';
+  value: number;
+  augmentId?: string;
+}
+
+export interface RuneSubstitutionConfig {
+  weaponRune: WeaponRuneConfig;
+  armourRune: ArmourRuneConfig;
+  sceptreRune?: SceptreRuneConfig;
+}
+
+export const DEFAULT_SCEPTRE_RUNE_CONFIG: SceptreRuneConfig = {
+  type: 'spirit_percent',
+  value: 15,
+  augmentId: 'Metadata/Items/SoulCores/TalismanRabbit',
+};
+
+export const DEFAULT_RUNE_CONFIG: RuneSubstitutionConfig = {
+  weaponRune: {
+    type: 'phys_percent',
+    value: 20,
+    allowApsCore: false,
+    augmentId: 'Metadata/Items/SoulCores/RuneEnhancePerfect',
+  },
+  armourRune: {
+    type: 'def_percent',
+    value: 20,
+    augmentId: 'Metadata/Items/SoulCores/RuneEnhancePerfect',
+  },
+  sceptreRune: DEFAULT_SCEPTRE_RUNE_CONFIG,
+};
+
+export interface AugmentPlanItem {
+  /** socketables.json 的 Metadata ID（內建或資料驅動） */
+  augmentId: string;
+  /** 英文標準名稱 */
+  name: string;
+  augmentType: PoE2AugmentType;
+  count: number;
+}
+
+export interface CompletionCostLine {
+  kind: 'socket' | 'quality' | 'augment';
+  /** 市集通貨代碼（如 artificers、whetstone、scrap、perfect-iron-rune） */
+  currencyId?: string;
+  /** 項目英文名稱（供顯示或找不到對照時辨識） */
+  name: string;
+  count: number;
+  /** 單價（換算為 rates.primary）；無市價時省略 */
+  unitPrimary?: number;
+  /** 小計（換算為 rates.primary）；無市價時省略 */
+  totalPrimary?: number;
+}
+
+export interface CompletionCostBreakdown {
+  /** 匯率主通貨代碼（例如 divine / exalted） */
+  primaryCurrency: string;
+  /** 需補孔數（工匠石） */
+  missingSockets: number;
+  /** 需補品質通貨數（磨刀石／護甲片） */
+  missingQualityOrbs: number;
+  /** 所有待補項目明細 */
+  items: CompletionCostLine[];
+  /** 已成功定價的補裝總成本（主通貨單位） */
+  totalPrimary: number;
+  /** 查無通貨交易所報價而未計入成本的項目名稱 */
+  unpricedItems: string[];
+  /** 掛單標價折合主通貨（若有傳入 listingPrice 且可換算） */
+  listedPrimary?: number;
+  /** 落地總成本 = listedPrimary + totalPrimary（若 listedPrimary 可換算） */
+  effectivePrimary?: number;
+}
+
+export interface SocketAnalysis {
+  currentSockets: number;
+  filledSockets: number;
+  emptySockets: number;
+  /** 部位基礎孔數上限 (卓越裝備會在此基礎上 +1) */
+  baseLimit: number;
+  /** 實際可達孔數上限 (含卓越裝備與固定孔數詞綴) */
+  defaultLimit: number;
+  targetSockets: number;
+  isCorrupted: boolean;
+  isSanctified: boolean;
+  isMirrored: boolean;
+  /** 已汙染、已聖化、已複製或不可修改（不可再打孔或提升品質） */
+  isCraftingLocked: boolean;
+  isExceptional: boolean;
+  hasFixedSockets: boolean;
+  hasNoSockets: boolean;
+  /** 被插槽綁定增幅永久佔用、無法取代的孔數 */
+  lockedSockets: number;
+  /** 被鎖定的插槽綁定增幅名稱清單（保留原始語系文字） */
+  lockedAugmentNames: string[];
+  /** 滿孔試算時可替換為目標符文的孔數 (= targetSockets - lockedSockets，複製裝固定 0) */
+  overridableSockets: number;
+  isOvercapped: boolean;
+  canAddSockets: boolean;
+  slot: EquipmentSlot;
+}
+
+export interface WeaponNormalizedStats {
+  type: 'weapon';
+  socketsCount: number;
+  filledSocketsCount: number;
+  emptySocketsCount: number;
+  socketAnalysis: SocketAnalysis;
+  baselineQuality: number;
+  targetQuality: number;
+  plan: AugmentPlanItem[];
+  completionCost?: CompletionCostBreakdown;
+  current: {
+    pdps: number;
+    edps: number;
+    dps: number;
+    aps: number;
+    dph: number;
+    pdph: number;
+  };
+  clean: {
+    pdps: number;
+    edps: number;
+    dps: number;
+    aps: number;
+    dph: number;
+    pdph: number;
+  };
+  potential: {
+    pdps: number;
+    edps: number;
+    dps: number;
+    aps: number;
+    dph: number;
+    pdph: number;
+    diffDps: number;
+  };
+  runeModifiers: {
+    incPhysPercent: number;
+    flatPhysAvg: number;
+    flatElemDps: number;
+    flatChaosDps: number;
+    incApsPercent: number;
+  };
+}
+
+export interface ArmourNormalizedStats {
+  type: 'armour';
+  socketsCount: number;
+  filledSocketsCount: number;
+  emptySocketsCount: number;
+  socketAnalysis: SocketAnalysis;
+  baselineQuality: number;
+  targetQuality: number;
+  isPureWard: boolean;
+  hasShieldBlock: boolean;
+  plan: AugmentPlanItem[];
+  completionCost?: CompletionCostBreakdown;
+  current: {
+    armour: number;
+    evasion: number;
+    energyShield: number;
+    totalDefense: number;
+    ward: number;
+    block: number;
+  };
+  clean: {
+    armour: number;
+    evasion: number;
+    energyShield: number;
+    totalDefense: number;
+    ward: number;
+    block: number;
+  };
+  potential: {
+    armour: number;
+    evasion: number;
+    energyShield: number;
+    totalDefense: number;
+    diffTotalDefense: number;
+    ward: number;
+    diffWard: number;
+    block: number;
+    diffBlock: number;
+  };
+  runeModifiers: {
+    incDefPercent: number;
+    flatWard: number;
+    incWardPercent: number;
+    incBlockPercent: number;
+  };
+}
+
+export interface SceptreNormalizedStats {
+  type: 'sceptre';
+  socketsCount: number;
+  filledSocketsCount: number;
+  emptySocketsCount: number;
+  socketAnalysis: SocketAnalysis;
+  baselineQuality: number;
+  targetQuality: number;
+  plan: AugmentPlanItem[];
+  completionCost?: CompletionCostBreakdown;
+  current: {
+    spirit: number;
+  };
+  clean: {
+    spirit: number;
+  };
+  potential: {
+    spirit: number;
+    diffSpirit: number;
+  };
+  runeModifiers: {
+    incSpiritPercent: number;
+  };
+}
+
+export type NormalizedItemStats =
+  | WeaponNormalizedStats
+  | ArmourNormalizedStats
+  | SceptreNormalizedStats;
+
+export interface RawItemProperty {
+  name: string;
+  values: Array<[string, number]>;
+  displayMode?: number;
+  type?: number;
+}
+
+export interface RawItemMod {
+  description?: string;
+  domain?: string;
+  hash?: string;
+}
+
+export type RawModEntry = RawItemMod | string;
+
+/** 鑲嵌在裝備上的物品：增幅 (符文/靈魂核心/魔偶/插槽綁定增幅) 或技能寶石 */
+export interface RawSocketedItem {
+  socket?: number;
+  name?: string;
+  typeLine?: string;
+  baseType?: string;
+  frameType?: number;
+  frameTypeId?: string;
+  support?: boolean;
+  runeMods?: RawModEntry[];
+  explicitMods?: RawModEntry[];
+}
+
+export interface RawPoeItem {
+  realm?: string;
+  baseType?: string;
+  typeLine?: string;
+  icon?: string;
+  rarity?: string;
+  corrupted?: boolean;
+  sanctified?: boolean;
+  mirrored?: boolean;
+  unmodifiable?: boolean;
+  category?: Record<string, unknown>;
+  sockets?: Array<{ group?: number; type?: string }>;
+  properties?: RawItemProperty[];
+  runeMods?: RawModEntry[];
+  explicitMods?: RawModEntry[];
+  implicitMods?: RawModEntry[];
+  craftedMods?: RawModEntry[];
+  fracturedMods?: RawModEntry[];
+  desecratedMods?: RawModEntry[];
+  enchantMods?: RawModEntry[];
+  desecrated?: boolean;
+  socketedItems?: RawSocketedItem[];
+  extended?: {
+    dps?: number;
+    pdps?: number;
+    edps?: number;
+    dps_aug?: boolean;
+    pdps_aug?: boolean;
+    ar?: number;
+    ev?: number;
+    es?: number;
+    ward?: number;
+    ar_aug?: boolean;
+    ev_aug?: boolean;
+    es_aug?: boolean;
+    ward_aug?: boolean;
+  };
+}
+
+export interface NormalizePoe2Options {
+  /** 注入已載入的 socketables 目錄（省略時使用全域已載入或內建 1.0 fallback） */
+  socketables?: PoE2SocketablesArtifact;
+  /** 注入匯率快照（傳入時同步計算補裝成本與落地總成本） */
+  rates?: CurrencyRateSnapshot;
+  /** 注入 `Metadata/Items/...` → 市集通貨代碼對照表 */
+  currencyExchangeIds?: Readonly<Record<string, string>>;
+  /** 該件物品的掛單標價（用於計算落地總成本） */
+  listingPrice?: ListingPrice;
+}

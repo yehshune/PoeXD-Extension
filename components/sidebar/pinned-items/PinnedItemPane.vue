@@ -32,9 +32,14 @@ import SidebarFilterEmptyState from '../layout/SidebarFilterEmptyState.vue';
 import DragTrashZone from '../layout/DragTrashZone.vue';
 import { useSortableTrashList } from '../composables/useSortableTrashList';
 import { useDebouncedRef } from '../composables/useDebouncedSearch';
+import { usePoe2RuneConfig } from '../composables/usePoe2RuneConfig';
 import { requestResultTranslation } from '@/utils/market-result-translation-request';
 import PinnedItemRow from './PinnedItemRow.vue';
 import { filterPinnedItems } from './pinned-item-filter';
+import {
+  resolvePinnedOverrideSummary,
+  type PinnedOverrideSummary,
+} from './pinned-item-override';
 import {
   PINNED_SORT_MODES,
   resolvePinnedPriceComparison,
@@ -63,6 +68,7 @@ const {
   states,
   currencyRates,
   enablePriceComparison,
+  enableItemNormalizer,
   ensureCurrencyRates,
   currentLeague,
   limit,
@@ -224,6 +230,29 @@ const rowMetaById = computed<ReadonlyMap<string, PinnedRowMeta>>(() => {
       realmLabel: isSameRealm ? undefined : t(getTradeRealm(item.realm).labelKey),
       canFindSimilar: isSameRealm && canFindSimilar(item.item, item.gameVersion),
     });
+  }
+  return map;
+});
+
+const { runeConfig, socketables, exchangeIdMap } = usePoe2RuneConfig(version);
+
+/** 依目前 PoE 2 符文覆寫設定即時重算釘選清單摘要（不寫入快照，切換符文時立即連動）。 */
+const overrideSummaryById = computed<ReadonlyMap<string, PinnedOverrideSummary | undefined>>(() => {
+  const map = new Map<string, PinnedOverrideSummary | undefined>();
+  if (version !== 'poe2' || !enableItemNormalizer.value) return map;
+  const config = runeConfig.value;
+  const catalog = socketables.value;
+  const exchange = exchangeIdMap.value;
+  const rates = currencyRates.value;
+  for (const item of visibleItems.value) {
+    map.set(
+      item.id,
+      resolvePinnedOverrideSummary(item, config, {
+        socketables: catalog,
+        currencyExchangeIds: exchange,
+        rates,
+      }),
+    );
   }
   return map;
 });
@@ -450,6 +479,7 @@ const priceComparisonById = computed<ReadonlyMap<string, PinnedPriceComparison |
             :show-league="rowMetaById.get(item.id)!.showLeague"
             :realm-label="rowMetaById.get(item.id)!.realmLabel"
             :price-comparison="priceComparisonById.get(item.id)"
+            :override-summary="overrideSummaryById.get(item.id)"
             :can-find-similar="rowMetaById.get(item.id)!.canFindSimilar"
             :draggable="canDrag"
             @toggle="toggleExpanded(item)"

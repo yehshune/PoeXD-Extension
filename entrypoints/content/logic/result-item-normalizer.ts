@@ -1,34 +1,71 @@
 /**
- * PoE 2 符文標準化內部 adapter。
+ * PoE 2 符文覆寫（Rune Override）結果列內部 adapter（ADR-0027）。
  *
- * 物品原始資料直接讀取共用 `TradeResultCache`，不再維護私密 `rawItemsMap` 或雙向註冊排序控制器。
- * 武器／防具目標符文選擇透過 `chrome.storage.local` 持久化記憶；孔數與覆寫拆解整合至行內 `→ 數值` 提示。
+ * 物品原始資料直接讀取共用 `TradeResultCache`；
+ * 支援 1.0 符文保護（Ward）、盾牌格擋、權杖精魂、武器／防具自動最佳配符、正交攻速核心勾選、
+ * 補裝／落地總成本（Effective Cost）、語境化工具列隱藏與自訂即時懸停拆解卡。
  */
-import { getActiveUiLocale, t, type I18nKey } from '@/utils/i18n';
+import { t } from '@/utils/i18n';
 import {
   DEFAULT_RUNE_CONFIG,
+  DEFAULT_SCEPTRE_RUNE_CONFIG,
   createResultNormalizedItems,
   normalizePoe2Item,
-  type ArmourNormalizedStats,
-  type ArmourRuneConfig,
   type NormalizedItemStats,
+  type PoE2SocketablesArtifact,
   type RawPoeItem,
   type RuneSubstitutionConfig,
-  type WeaponNormalizedStats,
-  type WeaponRuneConfig,
 } from '@/utils/poe2-item-normalizer';
+import { getArmourPrimaryMetric } from '@/utils/poe2-normalizer/display';
+import {
+  createChromeRuneSelectionStorage,
+  getArmourRuneKey,
+  getArmourRuneOptions,
+  getSceptreRuneKey,
+  getSceptreRuneOptions,
+  getWeaponRuneKey,
+  getWeaponRuneOptions,
+  materializeRuneConfigFromSelection,
+  parsePersistedRuneSelection,
+  resolveArmourConfigByKey,
+  resolveSceptreConfigByKey,
+  resolveWeaponConfigByKey,
+  type PersistedRuneSelection,
+  type RuneSelectionStorage,
+} from '@/utils/poe2-normalizer/presets';
+import { loadPoE2Socketables } from '@/utils/poe2-normalizer/socketables';
+import type { CurrencyRateSnapshot, ListingPrice } from '@/utils/price-comparison';
 import type { SvgIconSpec } from '@/utils/safe-dom';
-import { createVersionedStorageKeys } from '@/utils/storage-contracts';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
 import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
+import { loadCurrencyExchangeIdMap } from '@/utils/tw-currency-exchange';
 import type { ResultFetchBatch } from './result-enhancement-host-port';
 import {
   ensureResultEnhancementStyle,
   removeResultEnhancementStyle,
 } from './result-enhancement-styles';
+import { removeOverrideHoverPopover } from './result-item-normalizer-hover';
+import { renderInlinePopupOverrides } from './result-item-normalizer-inline';
 import { collectResultRows, resolveMappedRowId } from './result-left-actions';
-import type { SortExtraControl, SortMode } from './result-sort-controller';
+import {
+  ARMOUR_BLOCK_SORT_MODES,
+  ARMOUR_DEFENSE_SORT_MODES,
+  ARMOUR_WARD_SORT_MODES,
+  SCEPTRE_SORT_MODES,
+  WEAPON_SORT_MODES,
+  type SortExtraControl,
+  type SortMode,
+} from './result-sort-modes';
+
+export {
+  getArmourRuneOptions,
+  getSceptreRuneOptions,
+  getWeaponRuneOptions,
+  parsePersistedRuneSelection,
+  type PersistedRuneSelection,
+  type RuneSelectionStorage,
+};
 
 const ICON_SVG_ATTRS = {
   width: '14',
@@ -52,222 +89,73 @@ const SHIELD_SVG: SvgIconSpec = {
   paths: ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'],
 };
 
-export interface PersistedRuneSelection {
-  weaponKey?: string;
-  armourKey?: string;
+const SCEPTRE_SVG: SvgIconSpec = {
+  attrs: ICON_SVG_ATTRS,
+  paths: ['m15 4 5 5-11 11-5-5L15 4Z', 'M12 7 5 14', 'M18 3l3 3', 'M3 21l3-3'],
+};
+
+interface BatchPresence {
+  total: number;
+  hasWeapons: boolean;
+  hasArmours: boolean;
+  hasSceptres: boolean;
+  hasTraditionalDefense: boolean;
+  hasWard: boolean;
+  hasShieldBlock: boolean;
+  hasBodyArmour: boolean;
 }
 
-export interface RuneSelectionStorage {
-  load(): Promise<PersistedRuneSelection | null>;
-  save(selection: PersistedRuneSelection): Promise<void>;
-}
+function computeBatchPresence(map: Record<string, NormalizedItemStats>): BatchPresence {
+  const values = Object.values(map);
+  let hasWeapons = false;
+  let hasArmours = false;
+  let hasSceptres = false;
+  let hasTraditionalDefense = false;
+  let hasWard = false;
+  let hasShieldBlock = false;
+  let hasBodyArmour = false;
 
-interface RuneOptionSpec<TConfig> {
-  key: string;
-  label: string;
-  shortLabel: string;
-  meta?: string;
-  group?: string;
-  groupLabel?: string;
-  config: TConfig;
-}
+  for (const s of values) {
+    if (s.type === 'weapon') {
+      hasWeapons = true;
+    } else if (s.type === 'sceptre') {
+      hasSceptres = true;
+    } else {
+      hasArmours = true;
+      if (!s.isPureWard && (s.current.totalDefense > 0 || s.potential.totalDefense > 0)) {
+        hasTraditionalDefense = true;
+      }
+      if (s.current.ward > 0 || s.potential.ward > 0) {
+        hasWard = true;
+      }
+      if (s.hasShieldBlock) {
+        hasShieldBlock = true;
+      }
+      if (s.socketAnalysis.slot === 'body_armour') {
+        hasBodyArmour = true;
+      }
+    }
+  }
 
-interface RuneOptionDef<TConfig> {
-  readonly key: string;
-  readonly labelKey: I18nKey;
-  readonly shortLabelKey: I18nKey;
-  readonly metaKey?: I18nKey;
-  readonly group: string;
-  readonly groupLabelKey?: I18nKey;
-  readonly config: TConfig;
-}
-
-const WEAPON_RUNE_DEFS: readonly RuneOptionDef<WeaponRuneConfig>[] = [
-  {
-    key: 'phys_20',
-    labelKey: 'normalizer.rune.phys_20',
-    shortLabelKey: 'normalizer.runeShort.phys_20',
-    metaKey: 'normalizer.runeMeta.phys_20',
-    group: 'physical',
-    groupLabelKey: 'normalizer.group.physical',
-    config: { type: 'phys_percent', value: 20 },
-  },
-  {
-    key: 'phys_18',
-    labelKey: 'normalizer.rune.phys_18',
-    shortLabelKey: 'normalizer.runeShort.phys_18',
-    metaKey: 'normalizer.runeMeta.phys_18',
-    group: 'physical',
-    config: { type: 'phys_percent', value: 18 },
-  },
-  {
-    key: 'fire_17_20',
-    labelKey: 'normalizer.rune.fire_17_20',
-    shortLabelKey: 'normalizer.runeShort.fire_17_20',
-    metaKey: 'normalizer.runeMeta.fire_17_20',
-    group: 'elemental',
-    groupLabelKey: 'normalizer.group.elemental',
-    config: { type: 'flat_fire', value: 18.5 },
-  },
-  {
-    key: 'fire_13_16',
-    labelKey: 'normalizer.rune.fire_13_16',
-    shortLabelKey: 'normalizer.runeShort.fire_13_16',
-    metaKey: 'normalizer.runeMeta.fire_13_16',
-    group: 'elemental',
-    config: { type: 'flat_fire', value: 14.5 },
-  },
-  {
-    key: 'cold_16_20',
-    labelKey: 'normalizer.rune.cold_16_20',
-    shortLabelKey: 'normalizer.runeShort.cold_16_20',
-    metaKey: 'normalizer.runeMeta.cold_16_20',
-    group: 'elemental',
-    config: { type: 'flat_cold', value: 18 },
-  },
-  {
-    key: 'cold_9_15',
-    labelKey: 'normalizer.rune.cold_9_15',
-    shortLabelKey: 'normalizer.runeShort.cold_9_15',
-    metaKey: 'normalizer.runeMeta.cold_9_15',
-    group: 'elemental',
-    config: { type: 'flat_cold', value: 12 },
-  },
-  {
-    key: 'lightning_1_40',
-    labelKey: 'normalizer.rune.lightning_1_40',
-    shortLabelKey: 'normalizer.runeShort.lightning_1_40',
-    metaKey: 'normalizer.runeMeta.lightning_1_40',
-    group: 'elemental',
-    config: { type: 'flat_lightning', value: 20.5 },
-  },
-  {
-    key: 'lightning_1_30',
-    labelKey: 'normalizer.rune.lightning_1_30',
-    shortLabelKey: 'normalizer.runeShort.lightning_1_30',
-    metaKey: 'normalizer.runeMeta.lightning_1_30',
-    group: 'elemental',
-    config: { type: 'flat_lightning', value: 15.5 },
-  },
-  {
-    key: 'none',
-    labelKey: 'normalizer.rune.none',
-    shortLabelKey: 'normalizer.runeShort.none',
-    group: 'clean',
-    config: { type: 'none', value: 0 },
-  },
-];
-
-const ARMOUR_RUNE_DEFS: readonly RuneOptionDef<ArmourRuneConfig>[] = [
-  {
-    key: 'def_20',
-    labelKey: 'normalizer.rune.def_20',
-    shortLabelKey: 'normalizer.runeShort.def_20',
-    metaKey: 'normalizer.runeMeta.def_20',
-    group: 'defense',
-    config: { type: 'def_percent', value: 20 },
-  },
-  {
-    key: 'def_18',
-    labelKey: 'normalizer.rune.def_18',
-    shortLabelKey: 'normalizer.runeShort.def_18',
-    metaKey: 'normalizer.runeMeta.def_18',
-    group: 'defense',
-    config: { type: 'def_percent', value: 18 },
-  },
-  {
-    key: 'none',
-    labelKey: 'normalizer.rune.none',
-    shortLabelKey: 'normalizer.runeShort.none',
-    group: 'clean',
-    config: { type: 'none', value: 0 },
-  },
-];
-
-function materializeRuneOptions<TConfig>(
-  defs: readonly RuneOptionDef<TConfig>[],
-): RuneOptionSpec<TConfig>[] {
-  return defs.map((def) => ({
-    key: def.key,
-    label: t(def.labelKey),
-    shortLabel: t(def.shortLabelKey),
-    meta: def.metaKey ? t(def.metaKey) : undefined,
-    group: def.group,
-    groupLabel: def.groupLabelKey ? t(def.groupLabelKey) : undefined,
-    config: def.config,
-  }));
-}
-
-export function getWeaponRuneOptions(): RuneOptionSpec<WeaponRuneConfig>[] {
-  return materializeRuneOptions(WEAPON_RUNE_DEFS);
-}
-
-export function getArmourRuneOptions(): RuneOptionSpec<ArmourRuneConfig>[] {
-  return materializeRuneOptions(ARMOUR_RUNE_DEFS);
-}
-
-function getWeaponRuneKey(config: WeaponRuneConfig): string {
-  const match = WEAPON_RUNE_DEFS.find(
-    (def) => def.config.type === config.type && def.config.value === config.value,
-  );
-  return match ? match.key : WEAPON_RUNE_DEFS[0].key;
-}
-
-function getArmourRuneKey(config: ArmourRuneConfig): string {
-  const match = ARMOUR_RUNE_DEFS.find(
-    (def) => def.config.type === config.type && def.config.value === config.value,
-  );
-  return match ? match.key : ARMOUR_RUNE_DEFS[0].key;
-}
-
-function resolveWeaponConfigByKey(key: unknown): WeaponRuneConfig | undefined {
-  if (typeof key !== 'string') return undefined;
-  return WEAPON_RUNE_DEFS.find((def) => def.key === key)?.config;
-}
-
-function resolveArmourConfigByKey(key: unknown): ArmourRuneConfig | undefined {
-  if (typeof key !== 'string') return undefined;
-  return ARMOUR_RUNE_DEFS.find((def) => def.key === key)?.config;
-}
-
-export function parsePersistedRuneSelection(raw: unknown): PersistedRuneSelection | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const candidate = raw as { weaponKey?: unknown; armourKey?: unknown };
-  const weaponKey =
-    typeof candidate.weaponKey === 'string' && resolveWeaponConfigByKey(candidate.weaponKey)
-      ? candidate.weaponKey
-      : undefined;
-  const armourKey =
-    typeof candidate.armourKey === 'string' && resolveArmourConfigByKey(candidate.armourKey)
-      ? candidate.armourKey
-      : undefined;
-  if (!weaponKey && !armourKey) return null;
-  return { weaponKey, armourKey };
-}
-
-function createChromeRuneSelectionStorage(version: PoeVersion): RuneSelectionStorage {
-  const storageKey = createVersionedStorageKeys(version).itemNormalizerRunes;
   return {
-    async load() {
-      const storageLocal = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
-      if (!storageLocal?.get) return null;
-      try {
-        const data = await storageLocal.get([storageKey]);
-        return parsePersistedRuneSelection(data?.[storageKey]);
-      } catch {
-        return null;
-      }
-    },
-    async save(selection) {
-      const storageLocal = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
-      if (!storageLocal?.set) return;
-      try {
-        await storageLocal.set({ [storageKey]: selection });
-      } catch {
-        // 忽略無儲存權限或環境不可用時的錯誤
-      }
-    },
+    total: values.length,
+    hasWeapons,
+    hasArmours,
+    hasSceptres,
+    hasTraditionalDefense,
+    hasWard,
+    hasShieldBlock,
+    hasBodyArmour,
   };
+}
+
+function extractListingPrice(entry: { listing?: unknown }): ListingPrice | undefined {
+  const listing = entry.listing as { price?: { amount?: unknown; currency?: unknown } } | undefined;
+  const p = listing?.price;
+  if (p && typeof p.amount === 'number' && typeof p.currency === 'string') {
+    return { amount: p.amount, currency: p.currency };
+  }
+  return undefined;
 }
 
 export class ResultItemNormalizerAdapter {
@@ -275,10 +163,19 @@ export class ResultItemNormalizerAdapter {
   private scopeActive = true;
   private disposed = false;
   private activeSearchId?: string;
+  private hasFetchedBatch = false;
   private normalizedMap: Record<string, NormalizedItemStats> = {};
-  private runeConfig: RuneSubstitutionConfig = { ...DEFAULT_RUNE_CONFIG };
+  private runeConfig: RuneSubstitutionConfig = {
+    weaponRune: { ...DEFAULT_RUNE_CONFIG.weaponRune },
+    armourRune: { ...DEFAULT_RUNE_CONFIG.armourRune },
+    sceptreRune: { ...DEFAULT_SCEPTRE_RUNE_CONFIG },
+  };
   private userOverrodeWeapon = false;
   private userOverrodeArmour = false;
+  private userOverrodeSceptre = false;
+  private socketables?: PoE2SocketablesArtifact;
+  private exchangeIdMap?: Record<string, string>;
+  private popoverDismissCleanup: (() => void) | null = null;
   private readonly storage: RuneSelectionStorage;
 
   constructor(
@@ -288,10 +185,47 @@ export class ResultItemNormalizerAdapter {
     private readonly onMetricsChanged: () => void,
     private readonly isReordering: () => boolean,
     storage?: RuneSelectionStorage,
+    private readonly getRates?: () => CurrencyRateSnapshot | undefined,
   ) {
     this.storage = storage ?? createChromeRuneSelectionStorage(version);
     if (this.version === 'poe2') {
       void this.hydrateSavedRunes();
+      void this.loadStaticArtifacts();
+      this.registerPopoverDismissListeners();
+    }
+  }
+
+  private registerPopoverDismissListeners(): void {
+    if (this.popoverDismissCleanup || typeof this.doc.addEventListener !== 'function') return;
+    const dismiss = () => removeOverrideHoverPopover(this.doc);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') dismiss();
+    };
+    this.doc.addEventListener('scroll', dismiss, true);
+    this.doc.addEventListener('keydown', onKeyDown);
+    this.popoverDismissCleanup = () => {
+      this.doc.removeEventListener('scroll', dismiss, true);
+      this.doc.removeEventListener('keydown', onKeyDown);
+    };
+  }
+
+  private async loadStaticArtifacts(): Promise<void> {
+    const [socketables, exchangeIdMap] = await Promise.all([
+      loadPoE2Socketables().catch(() => undefined),
+      loadCurrencyExchangeIdMap('poe2').catch(() => undefined),
+    ]);
+    if (this.disposed) return;
+    let updated = false;
+    if (socketables) {
+      this.socketables = socketables;
+      updated = true;
+    }
+    if (exchangeIdMap && Object.keys(exchangeIdMap).length > 0) {
+      this.exchangeIdMap = exchangeIdMap;
+      updated = true;
+    }
+    if (updated && this.activeSearchId && Object.keys(this.normalizedMap).length > 0) {
+      this.recomputeActiveSearch();
     }
   }
 
@@ -299,28 +233,55 @@ export class ResultItemNormalizerAdapter {
     const saved = await this.storage.load();
     if (this.disposed || !saved) return;
 
+    const materialized = materializeRuneConfigFromSelection(saved, this.socketables);
     const next: Partial<RuneSubstitutionConfig> = {};
-    if (!this.userOverrodeWeapon && saved.weaponKey) {
-      const resolved = resolveWeaponConfigByKey(saved.weaponKey);
+
+    if (!this.userOverrodeWeapon && (saved.weaponKey || saved.weaponAllowApsCore !== undefined)) {
+      const resolved = saved.weaponKey
+        ? resolveWeaponConfigByKey(
+            saved.weaponKey,
+            saved.weaponAllowApsCore ?? Boolean(this.runeConfig.weaponRune.allowApsCore),
+            this.socketables,
+          )
+        : {
+            ...this.runeConfig.weaponRune,
+            allowApsCore: saved.weaponAllowApsCore ?? false,
+          };
       if (resolved) next.weaponRune = resolved;
     }
     if (!this.userOverrodeArmour && saved.armourKey) {
-      const resolved = resolveArmourConfigByKey(saved.armourKey);
+      const resolved = resolveArmourConfigByKey(saved.armourKey, this.socketables);
       if (resolved) next.armourRune = resolved;
     }
-    if (!next.weaponRune && !next.armourRune) return;
+    if (!this.userOverrodeSceptre && saved.sceptreKey) {
+      const resolved = resolveSceptreConfigByKey(saved.sceptreKey, this.socketables);
+      if (resolved) next.sceptreRune = resolved;
+    }
+    if (!next.weaponRune && !next.armourRune && !next.sceptreRune) return;
 
     const weaponChanged =
       next.weaponRune !== undefined &&
       (next.weaponRune.type !== this.runeConfig.weaponRune.type ||
-        next.weaponRune.value !== this.runeConfig.weaponRune.value);
+        next.weaponRune.value !== this.runeConfig.weaponRune.value ||
+        Boolean(next.weaponRune.allowApsCore) !== Boolean(this.runeConfig.weaponRune.allowApsCore));
     const armourChanged =
       next.armourRune !== undefined &&
       (next.armourRune.type !== this.runeConfig.armourRune.type ||
         next.armourRune.value !== this.runeConfig.armourRune.value);
-    if (!weaponChanged && !armourChanged) return;
+    const curSceptre = this.runeConfig.sceptreRune ?? DEFAULT_SCEPTRE_RUNE_CONFIG;
+    const sceptreChanged =
+      next.sceptreRune !== undefined &&
+      (next.sceptreRune.type !== curSceptre.type || next.sceptreRune.value !== curSceptre.value);
 
-    this.applyRuneConfig(next, false);
+    if (!weaponChanged && !armourChanged && !sceptreChanged) return;
+    this.applyRuneConfig(
+      {
+        weaponRune: next.weaponRune ?? materialized.weaponRune,
+        armourRune: next.armourRune ?? this.runeConfig.armourRune,
+        sceptreRune: next.sceptreRune ?? this.runeConfig.sceptreRune,
+      },
+      false,
+    );
   }
 
   isActive(): boolean {
@@ -328,7 +289,91 @@ export class ResultItemNormalizerAdapter {
   }
 
   getSortMetric(mode: SortMode, id: string): number | undefined {
-    return getSortMetric(this.normalizedMap[id], mode);
+    return getSortMetric(this.normalizedMap[id], mode, this.runeConfig);
+  }
+
+  getEffectiveCost(id: string): number | undefined {
+    const cost = this.normalizedMap[id]?.completionCost?.effectivePrimary;
+    return typeof cost === 'number' && Number.isFinite(cost) && cost > 0 ? cost : undefined;
+  }
+
+  getHiddenSortModes(): ReadonlySet<SortMode> {
+    const presence = computeBatchPresence(this.normalizedMap);
+    const hidden = new Set<SortMode>();
+    if (!this.hasFetchedBatch && presence.total === 0) return hidden;
+
+    if (!presence.hasWeapons) {
+      for (const m of WEAPON_SORT_MODES) hidden.add(m);
+    }
+    if (!presence.hasTraditionalDefense) {
+      for (const m of ARMOUR_DEFENSE_SORT_MODES) hidden.add(m);
+    }
+    if (!presence.hasWard) {
+      for (const m of ARMOUR_WARD_SORT_MODES) hidden.add(m);
+    }
+    if (!presence.hasShieldBlock) {
+      for (const m of ARMOUR_BLOCK_SORT_MODES) hidden.add(m);
+    }
+    if (!presence.hasSceptres) {
+      for (const m of SCEPTRE_SORT_MODES) hidden.add(m);
+    }
+    if (presence.total === 0) {
+      hidden.add('cp_ratio');
+    }
+    return hidden;
+  }
+
+  getActiveTargetSummary(mode: SortMode): string | undefined {
+    if (WEAPON_SORT_MODES.includes(mode)) {
+      return this.formatWeaponTargetLabel();
+    }
+    if (
+      ARMOUR_DEFENSE_SORT_MODES.includes(mode) ||
+      ARMOUR_WARD_SORT_MODES.includes(mode) ||
+      ARMOUR_BLOCK_SORT_MODES.includes(mode)
+    ) {
+      return this.formatArmourTargetLabel();
+    }
+    if (SCEPTRE_SORT_MODES.includes(mode)) {
+      return this.formatSceptreTargetLabel();
+    }
+    if (mode === 'cp_ratio') {
+      const presence = computeBatchPresence(this.normalizedMap);
+      const parts: string[] = [];
+      if (presence.hasWeapons || presence.total === 0) parts.push(this.formatWeaponTargetLabel());
+      if (presence.hasArmours) parts.push(this.formatArmourTargetLabel());
+      if (presence.hasSceptres) parts.push(this.formatSceptreTargetLabel());
+      return parts.join(' / ') || undefined;
+    }
+    return undefined;
+  }
+
+  private formatWeaponTargetLabel(): string {
+    const key = getWeaponRuneKey(this.runeConfig.weaponRune);
+    const opt =
+      getWeaponRuneOptions(this.socketables).find((o) => o.key === key) ??
+      getWeaponRuneOptions(this.socketables)[0];
+    const base = opt.shortLabel;
+    if (this.runeConfig.weaponRune.allowApsCore && key !== 'none') {
+      return `${base}+${t('normalizer.toggle.allowApsCoreShort')}`;
+    }
+    return base;
+  }
+
+  private formatArmourTargetLabel(): string {
+    const key = getArmourRuneKey(this.runeConfig.armourRune);
+    const opt =
+      getArmourRuneOptions(this.socketables).find((o) => o.key === key) ??
+      getArmourRuneOptions(this.socketables)[0];
+    return opt.shortLabel;
+  }
+
+  private formatSceptreTargetLabel(): string {
+    const key = getSceptreRuneKey(this.runeConfig.sceptreRune);
+    const opt =
+      getSceptreRuneOptions(this.socketables).find((o) => o.key === key) ??
+      getSceptreRuneOptions(this.socketables)[0];
+    return opt.shortLabel;
   }
 
   getLeadingControls(): SortExtraControl[] {
@@ -339,28 +384,57 @@ export class ResultItemNormalizerAdapter {
         getTitle: () => t('normalizer.btn.weaponTitle'),
         getHeader: () => t('normalizer.btn.weaponHeader'),
         getOptions: () =>
-          getWeaponRuneOptions().map((opt) => ({
+          getWeaponRuneOptions(this.socketables).map((opt) => ({
             key: opt.key,
             label: opt.label,
             meta: opt.meta,
             group: opt.group,
             groupLabel: opt.groupLabel,
-            onSelect: () => this.setRuneConfig({ weaponRune: opt.config }),
+            onSelect: () =>
+              this.setRuneConfig({
+                weaponRune: {
+                  ...opt.config,
+                  allowApsCore: Boolean(this.runeConfig.weaponRune.allowApsCore),
+                },
+              }),
           })),
+        getToggle: () => ({
+          key: 'allowApsCore',
+          label: t('normalizer.toggle.allowApsCore'),
+          meta: t('normalizer.toggle.allowApsCoreMeta'),
+          checked: Boolean(this.runeConfig.weaponRune.allowApsCore),
+          disabled: this.runeConfig.weaponRune.type === 'none',
+          onToggle: (checked) =>
+            this.setRuneConfig({
+              weaponRune: { ...this.runeConfig.weaponRune, allowApsCore: checked },
+            }),
+        }),
         getState: () => {
+          const presence = computeBatchPresence(this.normalizedMap);
           const currentKey = getWeaponRuneKey(this.runeConfig.weaponRune);
-          const options = getWeaponRuneOptions();
+          const options = getWeaponRuneOptions(this.socketables);
           const currentOpt = options.find((o) => o.key === currentKey) ?? options[0];
           const labelWithMeta = currentOpt.meta
             ? `${currentOpt.label} (${currentOpt.meta})`
             : currentOpt.label;
+          const allowAps = Boolean(this.runeConfig.weaponRune.allowApsCore);
           return {
             currentKey,
             titleText: t('normalizer.activeWeaponRune', { label: labelWithMeta }),
             headerText: t('normalizer.btn.weaponHeader'),
-            buttonLabel: currentOpt.shortLabel,
+            buttonLabel:
+              allowAps && currentKey !== 'none'
+                ? `${currentOpt.shortLabel}+${t('normalizer.toggle.allowApsCoreShort')}`
+                : currentOpt.shortLabel,
             isActive: false,
             isMuted: currentKey === 'none',
+            hidden: (this.hasFetchedBatch || presence.total > 0) && !presence.hasWeapons,
+            toggle: {
+              label: t('normalizer.toggle.allowApsCore'),
+              meta: t('normalizer.toggle.allowApsCoreMeta'),
+              checked: allowAps,
+              disabled: currentKey === 'none',
+            },
           };
         },
       },
@@ -370,7 +444,7 @@ export class ResultItemNormalizerAdapter {
         getTitle: () => t('normalizer.btn.armourTitle'),
         getHeader: () => t('normalizer.btn.armourHeader'),
         getOptions: () =>
-          getArmourRuneOptions().map((opt) => ({
+          getArmourRuneOptions(this.socketables).map((opt) => ({
             key: opt.key,
             label: opt.label,
             meta: opt.meta,
@@ -379,12 +453,20 @@ export class ResultItemNormalizerAdapter {
             onSelect: () => this.setRuneConfig({ armourRune: opt.config }),
           })),
         getState: () => {
+          const presence = computeBatchPresence(this.normalizedMap);
           const currentKey = getArmourRuneKey(this.runeConfig.armourRune);
-          const options = getArmourRuneOptions();
+          const options = getArmourRuneOptions(this.socketables);
           const currentOpt = options.find((o) => o.key === currentKey) ?? options[0];
           const labelWithMeta = currentOpt.meta
             ? `${currentOpt.label} (${currentOpt.meta})`
             : currentOpt.label;
+          const hiddenKeys = new Set<string>();
+          if (presence.total > 0 && !presence.hasShieldBlock && currentKey !== 'block_15') {
+            hiddenKeys.add('block_15');
+          }
+          if (presence.total > 0 && !presence.hasBodyArmour && currentKey !== 'def_foundations') {
+            hiddenKeys.add('def_foundations');
+          }
           return {
             currentKey,
             titleText: t('normalizer.activeArmourRune', { label: labelWithMeta }),
@@ -392,6 +474,41 @@ export class ResultItemNormalizerAdapter {
             buttonLabel: currentOpt.shortLabel,
             isActive: false,
             isMuted: currentKey === 'none',
+            hidden: (this.hasFetchedBatch || presence.total > 0) && !presence.hasArmours,
+            hiddenKeys: hiddenKeys.size > 0 ? hiddenKeys : undefined,
+          };
+        },
+      },
+      {
+        type: 'sceptre',
+        getIcon: () => SCEPTRE_SVG,
+        getTitle: () => t('normalizer.btn.sceptreTitle'),
+        getHeader: () => t('normalizer.btn.sceptreHeader'),
+        getOptions: () =>
+          getSceptreRuneOptions(this.socketables).map((opt) => ({
+            key: opt.key,
+            label: opt.label,
+            meta: opt.meta,
+            group: opt.group,
+            groupLabel: opt.groupLabel,
+            onSelect: () => this.setRuneConfig({ sceptreRune: opt.config }),
+          })),
+        getState: () => {
+          const presence = computeBatchPresence(this.normalizedMap);
+          const currentKey = getSceptreRuneKey(this.runeConfig.sceptreRune);
+          const options = getSceptreRuneOptions(this.socketables);
+          const currentOpt = options.find((o) => o.key === currentKey) ?? options[0];
+          const labelWithMeta = currentOpt.meta
+            ? `${currentOpt.label} (${currentOpt.meta})`
+            : currentOpt.label;
+          return {
+            currentKey,
+            titleText: t('normalizer.activeSceptreRune', { label: labelWithMeta }),
+            headerText: t('normalizer.btn.sceptreHeader'),
+            buttonLabel: currentOpt.shortLabel,
+            isActive: false,
+            isMuted: currentKey === 'none',
+            hidden: !presence.hasSceptres,
           };
         },
       },
@@ -406,14 +523,25 @@ export class ResultItemNormalizerAdapter {
       this.normalizedMap = {};
       this.removeInjectedElements();
     }
+    this.hasFetchedBatch = true;
 
-    const itemsMap = createResultNormalizedItems([...batch.results], this.runeConfig);
+    const itemsMap = createResultNormalizedItems([...batch.results], this.runeConfig, {
+      socketables: this.socketables,
+      rates: this.getRates?.(),
+      currencyExchangeIds: this.exchangeIdMap,
+    });
     Object.assign(this.normalizedMap, itemsMap);
 
     const root = this.doc.querySelector(TRADE_RESULTS_SELECTOR);
     if (root && this.isActive()) {
       this.renderOnContainer(root);
     }
+  }
+
+  onRatesUpdated(): void {
+    if (!this.scopeActive || this.version !== 'poe2' || !this.activeSearchId) return;
+    if (Object.keys(this.normalizedMap).length === 0) return;
+    this.recomputeActiveSearch();
   }
 
   setEnabled(enabled: boolean): void {
@@ -438,6 +566,7 @@ export class ResultItemNormalizerAdapter {
     if (this.version !== 'poe2') return;
     if (config.weaponRune) this.userOverrodeWeapon = true;
     if (config.armourRune) this.userOverrodeArmour = true;
+    if (config.sceptreRune) this.userOverrodeSceptre = true;
     this.applyRuneConfig(config, true);
   }
 
@@ -446,13 +575,25 @@ export class ResultItemNormalizerAdapter {
     if (persist) {
       void this.storage.save({
         weaponKey: getWeaponRuneKey(this.runeConfig.weaponRune),
+        weaponAllowApsCore: Boolean(this.runeConfig.weaponRune.allowApsCore),
         armourKey: getArmourRuneKey(this.runeConfig.armourRune),
+        sceptreKey: getSceptreRuneKey(this.runeConfig.sceptreRune),
       });
     }
+    this.recomputeActiveSearch();
+  }
+
+  private recomputeActiveSearch(): void {
     this.normalizedMap = {};
     const entries = this.activeSearchId ? this.cache.entriesForSearch(this.activeSearchId) : [];
+    const rates = this.getRates?.();
     for (const entry of entries) {
-      const stats = normalizePoe2Item(entry.item as RawPoeItem, this.runeConfig);
+      const stats = normalizePoe2Item(entry.item as RawPoeItem, this.runeConfig, {
+        socketables: this.socketables,
+        rates,
+        currencyExchangeIds: this.exchangeIdMap,
+        listingPrice: extractListingPrice(entry),
+      });
       if (stats) this.normalizedMap[entry.id] = stats;
     }
     const root = this.doc.querySelector(TRADE_RESULTS_SELECTOR);
@@ -490,20 +631,24 @@ export class ResultItemNormalizerAdapter {
   cleanup(): void {
     this.disposed = true;
     this.enabled = false;
+    this.popoverDismissCleanup?.();
+    this.popoverDismissCleanup = null;
     this.resetState();
     removeResultEnhancementStyle('item-normalizer', this.doc);
   }
 
   private resetState(): void {
     this.activeSearchId = undefined;
+    this.hasFetchedBatch = false;
     this.normalizedMap = {};
     this.removeInjectedElements();
   }
 
   private removeInjectedElements(): void {
+    removeOverrideHoverPopover(this.doc);
     this.doc
       .querySelectorAll(
-        '.poexd-inline-override, .poexd-additional, .poexd-left-badges, .poexd-stat-badges, .poexd-custom-additional',
+        '.poexd-inline-override, .poexd-inline-lock, .poexd-additional, .poexd-left-badges, .poexd-stat-badges, .poexd-custom-additional',
       )
       .forEach((el) => el.remove());
   }
@@ -527,179 +672,11 @@ export class ResultItemNormalizerAdapter {
   }
 }
 
-function buildItemTooltipLines(
-  stats: NormalizedItemStats,
-  fieldLabel: string,
-  targetText: string,
-  diffText: string,
-): string[] {
-  const analysis = stats.socketAnalysis;
-  const tooltipLines: string[] = [
-    t('normalizer.tooltip.title'),
-    `• ${fieldLabel}: ${targetText} (${diffText})`,
-    t('normalizer.tooltip.slot', {
-      slot: slotDisplayName(analysis.slot),
-      limit: analysis.defaultLimit,
-    }),
-    `${t('normalizer.tooltip.socketsCurrent', {
-      current: stats.socketsCount,
-      filled: stats.filledSocketsCount,
-    })}${
-      analysis.canAddSockets
-        ? t('normalizer.tooltip.canAddSockets', { target: analysis.targetSockets })
-        : ''
-    }${analysis.isCorrupted ? t('normalizer.tooltip.corrupted') : ''}`,
-  ];
-  if (analysis.lockedSockets > 0) {
-    tooltipLines.push(
-      t('normalizer.tooltip.lockedSockets', {
-        locked: analysis.lockedSockets,
-        overridable: analysis.overridableSockets,
-      }),
-    );
-  }
-
-  if (stats.type === 'weapon') {
-    const w = stats as WeaponNormalizedStats;
-    tooltipLines.push(
-      t('normalizer.tooltip.cleanWeapon', {
-        pdps: w.clean.pdps,
-        edps: w.clean.edps,
-        dps: w.clean.dps,
-      }),
-    );
-    tooltipLines.push(
-      t('normalizer.tooltip.potentialWeapon', {
-        pdps: w.potential.pdps,
-        edps: w.potential.edps,
-        dps: w.potential.dps,
-        diff: w.potential.diffDps >= 0 ? `+${w.potential.diffDps}` : `${w.potential.diffDps}`,
-      }),
-    );
-  } else {
-    const a = stats as ArmourNormalizedStats;
-    tooltipLines.push(
-      t('normalizer.tooltip.cleanArmour', {
-        total: a.clean.totalDefense,
-        armour: a.clean.armour,
-        evasion: a.clean.evasion,
-        es: a.clean.energyShield,
-      }),
-    );
-    tooltipLines.push(
-      t('normalizer.tooltip.potentialArmour', {
-        total: a.potential.totalDefense,
-        diff:
-          a.potential.diffTotalDefense >= 0
-            ? `+${a.potential.diffTotalDefense}`
-            : `${a.potential.diffTotalDefense}`,
-      }),
-    );
-  }
-  return tooltipLines;
-}
-
-function isCachedBadgeState(
-  existing: HTMLElement | null,
-  expectedVal: string,
-  locale: string,
-): boolean {
-  return Boolean(
-    existing &&
-    existing.dataset?.poexdVal === expectedVal &&
-    existing.dataset?.poexdLocale === locale,
-  );
-}
-
-function readDisplayedPopupNumber(fieldSpan: Element): number | null {
-  const valueNode = fieldSpan.querySelector('.colourAugmented, .colourDefault');
-  const rawText = valueNode?.textContent?.trim();
-  if (!rawText) return null;
-  const parsed = Number.parseFloat(rawText);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-interface InlineOverrideSpec {
-  field: string;
-  current: number;
-  potential: number;
-}
-
-function renderInlinePopupOverrides(doc: Document, row: Element, stats: NormalizedItemStats): void {
-  const popupAdditional = row.querySelector('.itemPopupAdditional');
-  if (!popupAdditional) return;
-
-  const isWeapon = stats.type === 'weapon';
-  const specs: InlineOverrideSpec[] = isWeapon
-    ? [
-        { field: 'dps', current: stats.current.dps, potential: stats.potential.dps },
-        { field: 'pdps', current: stats.current.pdps, potential: stats.potential.pdps },
-        { field: 'edps', current: stats.current.edps, potential: stats.potential.edps },
-      ]
-    : [
-        { field: 'ar', current: stats.current.armour, potential: stats.potential.armour },
-        { field: 'ev', current: stats.current.evasion, potential: stats.potential.evasion },
-        {
-          field: 'es',
-          current: stats.current.energyShield,
-          potential: stats.potential.energyShield,
-        },
-      ];
-
-  const activeLocale = getActiveUiLocale();
-  const labelText = isWeapon ? t('normalizer.stat.overrideDps') : t('normalizer.stat.overrideDef');
-  const analysis = stats.socketAnalysis;
-
-  for (const spec of specs) {
-    const fieldSpan = popupAdditional.querySelector(`[data-field="${spec.field}"]`);
-    if (!fieldSpan) continue;
-
-    const existing = fieldSpan.querySelector('.poexd-inline-override') as HTMLElement | null;
-    const isHidden = fieldSpan.classList?.contains('invisible');
-    const displayedVal = readDisplayedPopupNumber(fieldSpan);
-    const baseline = displayedVal ?? spec.current;
-    const diff = isWeapon
-      ? Math.round((spec.potential - baseline) * 100) / 100
-      : spec.potential - baseline;
-
-    if (isHidden || spec.potential <= 0 || Math.abs(diff) < 0.01) {
-      if (existing) existing.remove();
-      continue;
-    }
-
-    const targetText = String(spec.potential);
-    const diffText = diff >= 0 ? `+${diff}` : `${diff}`;
-    const cacheKey = `${targetText}|${diffText}|${stats.socketsCount}-${analysis.targetSockets}-${analysis.lockedSockets}`;
-    if (isCachedBadgeState(existing, cacheKey, activeLocale)) {
-      continue;
-    }
-
-    fieldSpan.querySelectorAll('.poexd-inline-override').forEach((el) => el.remove());
-
-    const inline = doc.createElement('span');
-    inline.className = 'poexd-inline-override';
-    inline.setAttribute('data-poexd-field', spec.field);
-    inline.dataset.poexdVal = cacheKey;
-    inline.dataset.poexdLocale = activeLocale;
-    inline.setAttribute(
-      'title',
-      buildItemTooltipLines(stats, labelText, targetText, diffText).join('\n'),
-    );
-
-    const arrow = doc.createElement('span');
-    arrow.className = 'poexd-inline-arrow';
-    arrow.textContent = '→';
-
-    const value = doc.createElement('span');
-    value.className = 'poexd-inline-val';
-    value.textContent = targetText;
-
-    inline.append(arrow, value);
-    fieldSpan.appendChild(inline);
-  }
-}
-
-function getSortMetric(stats: NormalizedItemStats | undefined, mode: SortMode): number | undefined {
+function getSortMetric(
+  stats: NormalizedItemStats | undefined,
+  mode: SortMode,
+  config: RuneSubstitutionConfig,
+): number | undefined {
   if (!stats) return undefined;
   if (stats.type === 'weapon') {
     switch (mode) {
@@ -710,36 +687,39 @@ function getSortMetric(stats: NormalizedItemStats | undefined, mode: SortMode): 
         return stats.potential.pdps;
       case 'potential_edps':
         return stats.potential.edps;
+      case 'potential_dph':
+        return stats.potential.dph;
+      case 'potential_pdph':
+        return stats.potential.pdph;
+      default:
+        return 0;
+    }
+  }
+  if (stats.type === 'sceptre') {
+    switch (mode) {
+      case 'potential_spirit':
+      case 'cp_ratio':
+        return stats.potential.spirit;
       default:
         return 0;
     }
   }
   switch (mode) {
     case 'potential_def':
-    case 'cp_ratio':
       return stats.potential.totalDefense;
+    case 'cp_ratio':
+      return getArmourPrimaryMetric(stats, config).value;
     case 'potential_armour':
       return stats.potential.armour;
     case 'potential_evasion':
       return stats.potential.evasion;
     case 'potential_es':
       return stats.potential.energyShield;
+    case 'potential_ward':
+      return stats.potential.ward;
+    case 'potential_block':
+      return stats.potential.block;
     default:
       return 0;
   }
-}
-
-const SLOT_I18N_KEYS: Record<string, I18nKey> = {
-  two_hand_weapon: 'normalizer.slot.two_hand_weapon',
-  one_hand_weapon: 'normalizer.slot.one_hand_weapon',
-  offhand: 'normalizer.slot.offhand',
-  body_armour: 'normalizer.slot.body_armour',
-  helmet: 'normalizer.slot.helmet',
-  gloves: 'normalizer.slot.gloves',
-  boots: 'normalizer.slot.boots',
-  accessory: 'normalizer.slot.accessory',
-};
-
-function slotDisplayName(slot: string): string {
-  return t(SLOT_I18N_KEYS[slot] ?? 'normalizer.slot.other');
 }

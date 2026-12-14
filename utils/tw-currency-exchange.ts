@@ -357,6 +357,8 @@ export async function loadCurrencyExchangeIdMap(
 
 export interface TwCurrencyExchangeAdapterOptions {
   version: PoeVersion;
+  /** 預設台服 `webtw.poecdn.com`；國際服補價時傳入 `web.poecdn.com` */
+  host?: CurrencyExchangeCdnHost;
   http?: TwCurrencyExchangeHttpClient;
   now?: () => number;
   maxLookbackHours?: number;
@@ -385,9 +387,10 @@ export function createTwCurrencyExchangeAdapter(options: TwCurrencyExchangeAdapt
       let lastHttpStatus: number | undefined;
       let latestSnapshot: CurrencyRateSnapshot | undefined;
 
+      const host = options.host ?? 'webtw.poecdn.com';
       for (let offset = 0; offset < maxLookback; offset++) {
         const hourTs = startHour - offset * HOUR_SECONDS;
-        const url = buildTwCurrencyExchangeUrl(options.version, hourTs);
+        const url = buildCurrencyExchangeUrl(host, options.version, hourTs);
         const response = await http(url);
 
         if (response.status === 404) {
