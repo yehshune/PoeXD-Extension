@@ -260,6 +260,22 @@ export function isExceptionalItem(raw: RawPoeItem): boolean {
   return EXCEPTIONAL_PREFIXES.some((prefix) => typeLine.startsWith(prefix));
 }
 
+const TWO_HAND_CATEGORY_KEYWORDS = [
+  'twohand',
+  'bow',
+  'crossbow',
+  'quarterstaff',
+  'staff',
+  'talisman',
+  'trap',
+] as const;
+
+// trap 與 targe 採單字邊界，避免誤中 Trapper Hood、Wondertrap、Trapping 前綴或 of Targeting 後綴
+const TWO_HAND_NAME_PATTERN =
+  /quarterstaff|bow|crossbow|two-hand|two hand|warstaff|staff|greatsword|greataxe|warhammer|maul|talisman|\btrap\b/;
+const ONE_HAND_NAME_PATTERN = /wand|sceptre|dagger|claw|flail|one-hand|one hand|rapier/;
+const OFFHAND_NAME_PATTERN = /shield|\btarge\b|focus|quiver|buckler/;
+
 /**
  * 解析物品所屬裝備部位 (Equipment Slot)
  */
@@ -273,13 +289,7 @@ export function resolveEquipmentSlot(raw: RawPoeItem): EquipmentSlot {
     const weapons = Array.isArray(category.weapons) ? (category.weapons as string[]) : [];
     if (weapons.length > 0) {
       const w = weapons[0].toLowerCase();
-      if (
-        ['twohand', 'bow', 'crossbow', 'quarterstaff', 'staff', 'talisman', 'trap'].some((k) =>
-          w.includes(k),
-        )
-      ) {
-        return 'two_hand_weapon';
-      }
+      if (TWO_HAND_CATEGORY_KEYWORDS.some((k) => w.includes(k))) return 'two_hand_weapon';
       return 'one_hand_weapon';
     }
 
@@ -299,44 +309,12 @@ export function resolveEquipmentSlot(raw: RawPoeItem): EquipmentSlot {
     if (accessories.length > 0) return 'accessory';
   }
 
-  // 從 baseType 或 typeLine 推斷
-  const name = `${raw.baseType || ''} ${raw.typeLine || ''}`.toLowerCase();
+  // 優先僅看 baseType，避免魔法前後綴（如 Trapping、of Targeting）汙染部位判定；無 baseType 時才退回 typeLine
+  const name = (raw.baseType || raw.typeLine || '').toLowerCase();
 
-  // 1. 雙手武器特徵
-  const twoHandKeywords = [
-    'quarterstaff',
-    'bow',
-    'crossbow',
-    'two-hand',
-    'two hand',
-    'warstaff',
-    'staff',
-    'greatsword',
-    'greataxe',
-    'warhammer',
-    'maul',
-    'talisman',
-    'trap',
-  ];
-  if (twoHandKeywords.some((k) => name.includes(k))) return 'two_hand_weapon';
-
-  // 2. 單手武器特徵
-  const oneHandKeywords = [
-    'wand',
-    'sceptre',
-    'dagger',
-    'claw',
-    'flail',
-    'one-hand',
-    'one hand',
-    'rapier',
-  ];
-  if (oneHandKeywords.some((k) => name.includes(k))) return 'one_hand_weapon';
-
-  // 3. 副手特徵
-  if (['shield', 'targe', 'focus', 'quiver', 'buckler'].some((k) => name.includes(k))) {
-    return 'offhand';
-  }
+  if (TWO_HAND_NAME_PATTERN.test(name)) return 'two_hand_weapon';
+  if (ONE_HAND_NAME_PATTERN.test(name)) return 'one_hand_weapon';
+  if (OFFHAND_NAME_PATTERN.test(name)) return 'offhand';
 
   // 4. 防具特徵
   if (

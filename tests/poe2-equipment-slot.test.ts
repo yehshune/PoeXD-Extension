@@ -10,4 +10,15 @@ describe('resolveEquipmentSlot (PoE 2 1.0 fallback)', () => {
   it('classifies Targe shields as offhand via baseType without icon', () => {
     expect(resolveEquipmentSlot({ baseType: 'Hardwood Targe' })).toBe('offhand');
   });
+
+  it('does not misclassify items whose baseType or magic affixes contain trap or targe substrings', () => {
+    expect(resolveEquipmentSlot({ baseType: 'Trapper Hood' })).toBe('helmet');
+    expect(resolveEquipmentSlot({ baseType: 'Runeforged Trapper Hood' })).toBe('helmet');
+    expect(resolveEquipmentSlot({ typeLine: 'Wondertrap' })).not.toBe('two_hand_weapon');
+    expect(
+      resolveEquipmentSlot({ baseType: 'Iron Ring', typeLine: 'Iron Ring of Targeting' }),
+    ).toBe('accessory');
+    expect(resolveEquipmentSlot({ typeLine: 'Linen Gloves of Targeting' })).toBe('gloves');
+    expect(resolveEquipmentSlot({ typeLine: 'Trapping Iron Ring' })).toBe('accessory');
+  });
 });

@@ -11,6 +11,7 @@ import {
   resolveScopedModGroupId,
   getAffinityDisplayName,
   getAffinityPriority,
+  getAffinityNavTier,
 } from '@/utils/affinity-registry';
 import { resetI18nStateForTests, setActiveDisplayLocale } from '@/utils/i18n';
 
@@ -211,6 +212,17 @@ describe('Affinity Registry & Version Profiles', () => {
         getAffinityPriority('redeemer', 'poe1'),
       );
       expect(getAffinityPriority('unknown_aff')).toBe(999);
+    });
+
+    it('groups affinities into sidebar navigation tiers including orb_of_sacrifice', () => {
+      expect(getAffinityNavTier('normal')).toBe(0);
+      expect(getAffinityNavTier('cluster')).toBe(0);
+      expect(getAffinityNavTier('shaper')).toBe(1);
+      expect(getAffinityNavTier('essence')).toBe(2);
+      expect(getAffinityNavTier('desecrated')).toBe(2);
+      expect(getAffinityNavTier('corrupted')).toBe(3);
+      expect(getAffinityNavTier('orb_of_sacrifice')).toBe(3);
+      expect(getAffinityNavTier('enchant')).toBe(3);
     });
   });
 });

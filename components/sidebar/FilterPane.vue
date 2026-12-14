@@ -43,7 +43,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { getAffinityProfile } from '@/utils/affinity-registry';
+import { getAffinityNavTier, getAffinityProfile } from '@/utils/affinity-registry';
 import { getModTagLabel } from '@/utils/mod-tag-catalog';
 import {
   computeSelectedMutexConflicts,
@@ -293,25 +293,12 @@ watch(
   { immediate: true },
 );
 
-const resolveNavTier = (affinity: string): number => {
-  if (affinity === 'normal' || affinity === 'cluster') return 0;
-  if (
-    ['searing', 'eater', 'shaper', 'elder', 'crusader', 'redeemer', 'hunter', 'warlord'].includes(
-      affinity,
-    )
-  ) {
-    return 1;
-  }
-  if (['corrupted', 'orb_of_sacrifice', 'enchant', 'heist'].includes(affinity)) return 3;
-  return 2;
-};
-
 const shouldShowNavDivider = (index: number): boolean => {
   if (index <= 0) return false;
   const prev = groupedAffixes.value[index - 1];
   const curr = groupedAffixes.value[index];
   if (!prev || !curr) return false;
-  return resolveNavTier(prev.affinity) !== resolveNavTier(curr.affinity);
+  return getAffinityNavTier(prev.affinity) !== getAffinityNavTier(curr.affinity);
 };
 
 let unsubscribePreferences = () => {};

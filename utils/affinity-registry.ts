@@ -446,3 +446,29 @@ export function getAffinityDisplayName(affinity: string, version?: PoeVersion): 
 export function getAffinityPriority(affinity: string, version?: PoeVersion): number {
   return lookupAffinityField(affinity, (p) => p.categoryPriorities, 999, version);
 }
+
+const INFLUENCE_NAV_AFFINITIES = new Set([
+  'searing',
+  'eater',
+  'shaper',
+  'elder',
+  'crusader',
+  'redeemer',
+  'hunter',
+  'warlord',
+]);
+
+const SPECIAL_BOTTOM_NAV_AFFINITIES = new Set([
+  'corrupted',
+  'orb_of_sacrifice',
+  'enchant',
+  'heist',
+]);
+
+/** 詞綴選擇器側邊快速導覽分層（同層之間不顯示分隔線） */
+export function getAffinityNavTier(affinity: string): number {
+  if (affinity === 'normal' || affinity === 'cluster') return 0;
+  if (INFLUENCE_NAV_AFFINITIES.has(affinity)) return 1;
+  if (SPECIAL_BOTTOM_NAV_AFFINITIES.has(affinity)) return 3;
+  return 2;
+}
