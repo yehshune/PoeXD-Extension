@@ -35,7 +35,7 @@ import {
   MIN_OFFICIAL_SELLER_COUNT,
 } from '@/utils/result-board/board-filter-store';
 import type { BoardLoadPreset } from '@/utils/result-board/board-load-preset';
-import { BOARD_OVERRIDE_METRIC_ORDER } from '@/utils/result-board/board-override';
+import { resolveBoardOverridePresence } from '@/utils/result-board/board-override';
 import {
   describeMatchedMods,
   parsePriceBound,
@@ -175,17 +175,9 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   const overrideTargetText = computed(() => {
     const metrics = availableOverrideMetrics.value;
     if (metrics.length === 0) return '';
-    const metricSet = new Set(metrics);
     return formatActiveRuneTargets(
       runeConfig.value,
-      {
-        hasWeapons: BOARD_OVERRIDE_METRIC_ORDER.slice(0, 5).some((k) => metricSet.has(k)),
-        hasArmours:
-          metricSet.has('potential_def') ||
-          metricSet.has('potential_ward') ||
-          metricSet.has('potential_block'),
-        hasSceptres: metricSet.has('potential_spirit'),
-      },
+      resolveBoardOverridePresence(metrics),
       socketables.value,
     );
   });

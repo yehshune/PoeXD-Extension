@@ -670,5 +670,60 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     expect(armourPopover.querySelector<HTMLElement>('[data-value="ward_pct"]')?.style.display).toBe(
       'none',
     );
+
+    // 在盾牌批次於「自動推導」選取 auto_block：切去手動頁應在「自動推導」亮圓點，重開應回到「自動推導」
+    const armourBtn = rowTotal.querySelector<HTMLButtonElement>('.poexd-armour-btn')!;
+    const armourAutoTab = armourPopover.querySelector<HTMLButtonElement>(
+      '[data-segment-val="auto"]',
+    )!;
+    const armourManualTab = armourPopover.querySelector<HTMLButtonElement>(
+      '[data-segment-val="manual"]',
+    )!;
+    armourBtn.click();
+    armourPopover.querySelector<HTMLElement>('[data-value="auto_block"]')!.click();
+    armourBtn.click();
+    expect(armourAutoTab.classList.contains('poexd-active')).toBe(true);
+    armourManualTab.click();
+    expect(armourAutoTab.classList.contains('poexd-has-indicator')).toBe(true);
+    armourBtn.click(); // close
+    armourBtn.click(); // reopen -> 自動對齊回「自動推導」
+    expect(armourAutoTab.classList.contains('poexd-active')).toBe(true);
+    expect(armourAutoTab.classList.contains('poexd-has-indicator')).toBe(false);
+    armourBtn.click();
+  });
+
+  it('即使防具預設停在 auto_ward，無符文保護裝備批次仍不會誤判 hasWard 而顯示其他保護選項', () => {
+    const {
+      cache,
+      normalizer: norm,
+      sorter: sort,
+    } = setup({
+      storage: createMemoryStorage({ armourKey: 'auto_ward', armourTier: 'perfect' }).storage,
+    });
+    const { results, rowTotal } = mountTradeDom(
+      makeRowHtml(
+        'sh1',
+        '<span data-field="ar" class="s lc">護甲<span class="colourAugmented">400</span></span>',
+      ),
+    );
+    const sh1 = makeShield('sh1', 26, 400);
+    cache.ingestBatch([sh1], { sourceSearchId: 's-no-ward', league: 'Standard' });
+    const batch = { searchId: 's-no-ward', league: 'Standard', results: [sh1], isNewSearch: true };
+    norm.onFetchBatch(batch);
+    sort.onFetchBatch(batch);
+    sort.apply(results);
+
+    const armourPopover = rowTotal.querySelector<HTMLElement>('.poexd-armour-popover')!;
+    // 僅保留目前選中的 auto_ward，其餘 ward_flat / ward_pct 與排序 potential_ward 仍應隱藏
+    expect(
+      armourPopover.querySelector<HTMLElement>('[data-value="ward_flat"]')?.style.display,
+    ).toBe('none');
+    expect(armourPopover.querySelector<HTMLElement>('[data-value="ward_pct"]')?.style.display).toBe(
+      'none',
+    );
+    expect(
+      rowTotal.querySelector<HTMLElement>('.poexd-sort-popover [data-value="potential_ward"]')
+        ?.style.display,
+    ).toBe('none');
   });
 });

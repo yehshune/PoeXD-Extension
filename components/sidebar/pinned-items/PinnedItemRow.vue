@@ -5,12 +5,13 @@
  * 外層的 `<li>` 帶 `data-pinned-item-id`，供拖曳排序與拖到垃圾桶取消釘選辨識。
  */
 import { computed, useTemplateRef } from 'vue';
-import { Loader2, Lock } from '@lucide/vue';
+import { Loader2 } from '@lucide/vue';
 import { getActiveUiLocale, t } from '@/utils/i18n';
 import { GOLD_COIN_ICON_URL } from '@/utils/poe-cdn-url';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
 import { resolveTradeItemTypeLine, unwrapItemMarkup } from '@/utils/trade-item-mods';
 import ResultMetaLine from '../result-row/ResultMetaLine.vue';
+import ResultOverrideSummary from '../result-row/ResultOverrideSummary.vue';
 import ResultPriceLabel from '../result-row/ResultPriceLabel.vue';
 import ResultSummaryRow from '../result-row/ResultSummaryRow.vue';
 import type { MetaPart } from '../result-row/result-meta';
@@ -176,40 +177,12 @@ const actionState = computed<PinnedItemTransientState | undefined>(() =>
           :expanded="expanded"
           data-pinned-item-meta
         />
-        <span
+        <ResultOverrideSummary
           v-if="overrideSummary"
-          data-pinned-item-override
-          :title="overrideSummary.tooltip"
-          class="inline-flex max-w-full flex-wrap items-baseline gap-x-1.5 text-[length:var(--pxd-font-micro)] leading-snug tabular-nums"
-        >
-          <span
-            class="font-medium"
-            :class="overrideSummary.isDown ? 'text-destructive' : 'text-primary'"
-            >{{ overrideSummary.label }} → {{ overrideSummary.valueText }} ({{
-              overrideSummary.diffText
-            }})</span
-          >
-          <span
-            v-if="overrideSummary.lockedSockets > 0"
-            data-pinned-item-override-lock
-            class="inline-flex items-center gap-0.5 text-muted-foreground"
-          >
-            <Lock class="size-3 shrink-0" aria-hidden="true" />
-            <span>{{ overrideSummary.lockedSockets }}</span>
-          </span>
-          <span
-            v-if="overrideSummary.effectiveCostText"
-            data-pinned-item-effective-cost
-            class="text-muted-foreground"
-            >· {{ overrideSummary.effectiveCostText }}</span
-          >
-          <span
-            v-if="expanded && overrideSummary.planText"
-            data-pinned-item-override-plan
-            class="text-muted-foreground"
-            >· {{ overrideSummary.planText }}</span
-          >
-        </span>
+          :summary="overrideSummary"
+          :expanded="expanded"
+          prefix="pinned-item"
+        />
       </template>
       <template #expanded-details>
         <div

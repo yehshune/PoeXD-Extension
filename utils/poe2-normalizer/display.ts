@@ -17,6 +17,7 @@ import {
   getSceptreRuneOptions,
   getWeaponRuneKey,
   getWeaponRuneOptions,
+  type RuneTabMode,
 } from './presets';
 import type {
   ArmourNormalizedStats,
@@ -162,9 +163,10 @@ export function formatNormalizedOverrideSummary(
   let effectiveCostText: string | undefined;
   const cost = stats.completionCost;
   if (cost && cost.effectivePrimary !== undefined && cost.totalPrimary > 0) {
+    const primaryDisplay = formatPrimaryCurrencyCost(cost.effectivePrimary, cost.primaryCurrency);
     const costDisplay = cost.readableEffective
-      ? formatPrimaryCurrencyCost(cost.readableEffective.amount, cost.readableEffective.currency)
-      : formatPrimaryCurrencyCost(cost.effectivePrimary, cost.primaryCurrency);
+      ? `${primaryDisplay} (≈ ${formatPrimaryCurrencyCost(cost.readableEffective.amount, cost.readableEffective.currency)})`
+      : primaryDisplay;
     effectiveCostText = `${t('normalizer.hover.effectiveCost')} ${costDisplay}`;
   }
 
@@ -187,6 +189,44 @@ export function formatNormalizedOverrideSummary(
   };
 }
 
+export function formatWeaponTargetLabel(
+  config: RuneSubstitutionConfig,
+  socketables?: PoE2SocketablesArtifact,
+): string {
+  const tier = config.weaponRune.tier ?? 'perfect';
+  const key = getWeaponRuneKey(config.weaponRune);
+  const options = getWeaponRuneOptions(socketables, tier);
+  const opt = options.find((o) => o.key === key) ?? options[0];
+  let label = opt.shortLabel;
+  if (key !== 'none') {
+    if (config.weaponRune.allowApsCore) label += `+${t('normalizer.toggle.allowApsCoreShort')}`;
+    if (config.weaponRune.allowChaosCore && config.weaponRune.type !== 'auto_phys') {
+      label += `+${t('normalizer.toggle.allowChaosCoreShort')}`;
+    }
+  }
+  return label;
+}
+
+export function formatArmourTargetLabel(
+  config: RuneSubstitutionConfig,
+  armourTab: RuneTabMode = getArmourTabForConfig(config.armourRune),
+  socketables?: PoE2SocketablesArtifact,
+): string {
+  const tier = config.armourRune.tier ?? 'perfect';
+  const key = getArmourRuneKey(config.armourRune, armourTab);
+  const options = getArmourRuneOptions(socketables, tier);
+  return (options.find((o) => o.key === key) ?? options[0]).shortLabel;
+}
+
+export function formatSceptreTargetLabel(
+  config: RuneSubstitutionConfig,
+  socketables?: PoE2SocketablesArtifact,
+): string {
+  const key = getSceptreRuneKey(config.sceptreRune);
+  const options = getSceptreRuneOptions(socketables);
+  return (options.find((o) => o.key === key) ?? options[0]).shortLabel;
+}
+
 /** 組合目前生效的符文覆寫目標精簡文案（供看板覆寫篩選彈窗顯示） */
 export function formatActiveRuneTargets(
   config: RuneSubstitutionConfig,
@@ -194,30 +234,12 @@ export function formatActiveRuneTargets(
   socketables?: PoE2SocketablesArtifact,
 ): string {
   const parts: string[] = [];
-  if (presence.hasWeapons) {
-    const tier = config.weaponRune.tier ?? 'perfect';
-    const key = getWeaponRuneKey(config.weaponRune);
-    const options = getWeaponRuneOptions(socketables, tier);
-    let label = (options.find((o) => o.key === key) ?? options[0]).shortLabel;
-    if (key !== 'none') {
-      if (config.weaponRune.allowApsCore) label += `+${t('normalizer.toggle.allowApsCoreShort')}`;
-      if (config.weaponRune.allowChaosCore && config.weaponRune.type !== 'auto_phys') {
-        label += `+${t('normalizer.toggle.allowChaosCoreShort')}`;
-      }
-    }
-    parts.push(label);
-  }
+  if (presence.hasWeapons) parts.push(formatWeaponTargetLabel(config, socketables));
   if (presence.hasArmours) {
-    const tier = config.armourRune.tier ?? 'perfect';
-    const tab = getArmourTabForConfig(config.armourRune);
-    const key = getArmourRuneKey(config.armourRune, tab);
-    const options = getArmourRuneOptions(socketables, tier);
-    parts.push((options.find((o) => o.key === key) ?? options[0]).shortLabel);
+    parts.push(
+      formatArmourTargetLabel(config, getArmourTabForConfig(config.armourRune), socketables),
+    );
   }
-  if (presence.hasSceptres) {
-    const key = getSceptreRuneKey(config.sceptreRune);
-    const options = getSceptreRuneOptions(socketables);
-    parts.push((options.find((o) => o.key === key) ?? options[0]).shortLabel);
-  }
+  if (presence.hasSceptres) parts.push(formatSceptreTargetLabel(config, socketables));
   return parts.join(' / ');
 }

@@ -77,7 +77,9 @@ export const BOARD_OVERRIDE_METRIC_LABEL_KEYS: Readonly<Record<BoardOverrideMetr
   potential_spirit: 'normalizer.sortShort.potential_spirit',
 };
 
-const SORT_MODE_TO_METRIC: Readonly<Record<Exclude<BoardOverrideSortMode, 'override-cp'>, BoardOverrideMetricKey>> = {
+const SORT_MODE_TO_METRIC: Readonly<
+  Record<Exclude<BoardOverrideSortMode, 'override-cp'>, BoardOverrideMetricKey>
+> = {
   'override-dps': 'potential_dps',
   'override-pdps': 'potential_pdps',
   'override-dph': 'potential_dph',
@@ -96,6 +98,36 @@ export const BOARD_OVERRIDE_SORT_ORDER: readonly Exclude<BoardOverrideSortMode, 
   'override-block',
   'override-spirit',
 ];
+
+const WEAPON_BOARD_METRICS: ReadonlySet<BoardOverrideMetricKey> = new Set([
+  'potential_dps',
+  'potential_pdps',
+  'potential_edps',
+  'potential_dph',
+  'potential_pdph',
+]);
+
+const ARMOUR_BOARD_METRICS: ReadonlySet<BoardOverrideMetricKey> = new Set([
+  'potential_def',
+  'potential_ward',
+  'potential_block',
+]);
+
+export function resolveBoardOverridePresence(availableMetrics: readonly BoardOverrideMetricKey[]): {
+  hasWeapons: boolean;
+  hasArmours: boolean;
+  hasSceptres: boolean;
+} {
+  let hasWeapons = false;
+  let hasArmours = false;
+  let hasSceptres = false;
+  for (const key of availableMetrics) {
+    if (WEAPON_BOARD_METRICS.has(key)) hasWeapons = true;
+    else if (ARMOUR_BOARD_METRICS.has(key)) hasArmours = true;
+    else if (key === 'potential_spirit') hasSceptres = true;
+  }
+  return { hasWeapons, hasArmours, hasSceptres };
+}
 
 export function resolveEffectiveOverrideMetric(
   metric: BoardOverrideMetricKey | null | undefined,

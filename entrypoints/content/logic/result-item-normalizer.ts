@@ -18,6 +18,12 @@ import {
 } from '@/utils/poe2-item-normalizer';
 import {
   createChromeRuneSelectionStorage,
+  materializeRuneConfigFromSelection,
+  parsePersistedRuneSelection,
+  type PersistedRuneSelection,
+  type RuneSelectionStorage,
+} from '@/utils/poe2-normalizer/preset-storage';
+import {
   getArmourRuneKey,
   getArmourRuneOptions,
   getArmourTabForConfig,
@@ -26,10 +32,6 @@ import {
   getWeaponRuneKey,
   getWeaponRuneOptions,
   getWeaponTabForConfig,
-  materializeRuneConfigFromSelection,
-  parsePersistedRuneSelection,
-  type PersistedRuneSelection,
-  type RuneSelectionStorage,
   type RuneTabMode,
 } from '@/utils/poe2-normalizer/presets';
 import { loadPoE2Socketables } from '@/utils/poe2-normalizer/socketables';
@@ -132,7 +134,9 @@ export class ResultItemNormalizerAdapter {
     const [socketables, exchangeIdMap] = await Promise.all([
       loadPoE2Socketables().catch(() => undefined),
       loadCurrencyExchangeIdMap('poe2').catch(() => undefined),
-      hasExtensionRuntime ? loadTradeDictionaries('poe2').catch(() => undefined) : Promise.resolve(),
+      hasExtensionRuntime
+        ? loadTradeDictionaries('poe2').catch(() => undefined)
+        : Promise.resolve(),
     ]);
     if (this.disposed) return;
     let updated = false;

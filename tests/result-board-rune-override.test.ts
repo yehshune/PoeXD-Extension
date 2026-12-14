@@ -9,7 +9,10 @@ import {
   countActiveSecondaryFilters,
   ResultBoardFilterStore,
 } from '@/utils/result-board/board-filter-store';
-import { buildBoardOverrideMetrics } from '@/utils/result-board/board-override';
+import {
+  buildBoardOverrideMetrics,
+  resolveBoardOverridePresence,
+} from '@/utils/result-board/board-override';
 import { projectBoardView } from '@/utils/result-board/board-projection';
 
 function makeBoardEntry(id: string, order: number, priceAmount: number): BoardEntry {
@@ -189,11 +192,29 @@ describe('Result Board — PoE 2 符文覆寫動態篩選、排序與官方 CSS 
     expect(summary!.valueText).toBe('420');
     expect(summary!.diffText).toBe('+120');
 
-    const targetText = formatActiveRuneTargets(DEFAULT_RUNE_CONFIG, {
-      hasWeapons: true,
-      hasArmours: true,
-      hasSceptres: false,
-    });
+    const presence = resolveBoardOverridePresence(['potential_dps', 'potential_def']);
+    expect(presence).toEqual({ hasWeapons: true, hasArmours: true, hasSceptres: false });
+
+    const targetText = formatActiveRuneTargets(DEFAULT_RUNE_CONFIG, presence);
     expect(targetText).toContain(' / ');
+
+    // 小額神聖石總成本應保留主通貨並附加 (≈ ...) 次通貨換算，而非取代主通貨
+    const smallDivineMetrics = buildBoardOverrideMetrics(
+      [makeBoardEntry('w1', 0, 10)],
+      (id) => rawItems[id],
+      DEFAULT_RUNE_CONFIG,
+      {
+        rates: {
+          primary: 'divine',
+          rates: { divine: 1, exalted: 0.01, artificers: 0.02, 'perfect-iron-rune': 0.05 },
+        },
+      },
+    );
+    const smallSummary = formatNormalizedOverrideSummary(
+      smallDivineMetrics.byId.get('w1')!.stats,
+      DEFAULT_RUNE_CONFIG,
+    );
+    expect(smallSummary?.effectiveCostText).toContain('0.24');
+    expect(smallSummary?.effectiveCostText).toContain('≈');
   });
 });

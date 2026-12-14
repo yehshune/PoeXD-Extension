@@ -176,6 +176,14 @@ function observeRowTotalCompactLabels(doc: Document, rowTotal: Element): void {
   rowTotalResizeObservers.set(doc, { observer, target: rowTotal });
 }
 
+function createPopoverMetaSpan(doc: Document, meta: string | undefined): HTMLSpanElement {
+  const el = doc.createElement('span');
+  el.className = 'poexd-popover-meta';
+  if (meta) el.textContent = meta;
+  else el.style.display = 'none';
+  return el;
+}
+
 function createPopoverOptionItem(
   doc: Document,
   item: ToolbarDropdownOption,
@@ -194,20 +202,10 @@ function createPopoverOptionItem(
 
   const rightEl = doc.createElement('span');
   rightEl.className = 'poexd-popover-right';
-
-  const metaEl = doc.createElement('span');
-  metaEl.className = 'poexd-popover-meta';
-  if (item.meta) {
-    metaEl.textContent = item.meta;
-  } else {
-    metaEl.style.display = 'none';
-  }
-
   const checkMark = doc.createElement('span');
   checkMark.className = 'poexd-check-mark';
   checkMark.appendChild(createSvgIcon(CHECK_SVG, doc));
-
-  rightEl.append(metaEl, checkMark);
+  rightEl.append(createPopoverMetaSpan(doc, item.meta), checkMark);
   itemEl.append(labelEl, rightEl);
 
   itemEl.addEventListener('click', (e) => {
@@ -218,14 +216,33 @@ function createPopoverOptionItem(
   return itemEl;
 }
 
+function lockTabsPopoverWidth(popover: HTMLElement): void {
+  if (!popover.querySelector('.poexd-popover-seg-row--tabs')) return;
+  const hidden = Array.from(
+    popover.querySelectorAll<HTMLElement>('.poexd-popover-item, .poexd-popover-group'),
+  )
+    .filter((el) => el.style.display === 'none' || el.hasAttribute('data-poexd-hidden'))
+    .map((el) => [el, el.style.display, el.hasAttribute('data-poexd-hidden')] as const);
+  popover.style.minWidth = '';
+  for (const [el] of hidden) {
+    el.style.display = '';
+    el.removeAttribute('data-poexd-hidden');
+  }
+  const maxW = Math.ceil(popover.getBoundingClientRect().width);
+  for (const [el, disp, hadAttr] of hidden) {
+    el.style.display = disp;
+    if (hadAttr) el.setAttribute('data-poexd-hidden', '1');
+  }
+  if (maxW > 0) popover.style.minWidth = `${maxW}px`;
+}
+
 function setDropdownOpen(wrapper: HTMLElement, open: boolean): void {
-  const popover = wrapper.querySelector('.poexd-popover');
+  const popover = wrapper.querySelector<HTMLElement>('.poexd-popover');
   const btn = wrapper.querySelector('.poexd-icon-btn');
   wrapper.classList.toggle('poexd-open', open);
   popover?.classList.toggle('poexd-open', open);
-  if (btn) {
-    setAttrIfChanged(btn, 'aria-expanded', String(open));
-  }
+  if (open && popover) lockTabsPopoverWidth(popover);
+  if (btn) setAttrIfChanged(btn, 'aria-expanded', String(open));
 }
 
 export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec): HTMLElement {
@@ -407,15 +424,7 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
       labelEl.className = 'poexd-popover-label';
       labelEl.textContent = toggleSpec.label;
 
-      const metaEl = doc.createElement('span');
-      metaEl.className = 'poexd-popover-meta';
-      if (toggleSpec.meta) {
-        metaEl.textContent = toggleSpec.meta;
-      } else {
-        metaEl.style.display = 'none';
-      }
-
-      toggleBtn.append(box, labelEl, metaEl);
+      toggleBtn.append(box, labelEl, createPopoverMetaSpan(doc, toggleSpec.meta));
       toggleBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         if (toggleBtn.disabled) return;
@@ -439,8 +448,7 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
     }
   });
 
-  wrapper.appendChild(btn);
-  wrapper.appendChild(popover);
+  wrapper.append(btn, popover);
   return wrapper;
 }
 
@@ -506,12 +514,10 @@ export function syncSortToolbarStates(
   if (!controls) return;
 
   for (const state of states) {
-    const wrapper = controls.querySelector(`.poexd-${state.type}-wrapper`) as HTMLElement | null;
+    const wrapper = controls.querySelector<HTMLElement>(`.poexd-${state.type}-wrapper`);
     if (wrapper?.style) {
       wrapper.style.display = state.hidden ? 'none' : '';
-      if (state.hidden) {
-        setDropdownOpen(wrapper, false);
-      }
+      if (state.hidden) setDropdownOpen(wrapper, false);
     }
 
     const btn = controls.querySelector(`.poexd-${state.type}-btn`) as HTMLElement | null;
@@ -695,11 +701,8 @@ export function upsertSortBanner(doc: Document, spec: SortBannerSpec): HTMLEleme
     actions.append(resetBtn);
 
     banner.append(summary, actions);
-    if (rowTotal) {
-      rowTotal.after(banner);
-    } else {
-      resultset?.before(banner);
-    }
+    if (rowTotal) rowTotal.after(banner);
+    else resultset?.before(banner);
   }
 
   bannerResetHandlers.set(banner, spec.onReset);

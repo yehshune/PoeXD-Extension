@@ -83,7 +83,7 @@ watch(open, async (isOpen) => {
       data-board-override-popover
       @keydown.enter.prevent="open = false"
     >
-      <div class="flex flex-col gap-[2px]">
+      <div class="flex flex-col gap-[var(--pxd-space-xs)]">
         <span class="font-medium text-foreground">{{ t('resultBoard.overrideFilter.label') }}</span>
         <span
           v-if="activeTargetText"

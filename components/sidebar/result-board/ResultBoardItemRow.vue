@@ -4,7 +4,7 @@
  * 定位、前往藏身處、釘選都交給官方結果列（ADR-0018）。
  */
 import { computed, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue';
-import { Home, Loader2, Lock, MoreVertical, Pin, ScanSearch, Sparkles, Users } from '@lucide/vue';
+import { Home, Loader2, MoreVertical, Pin, ScanSearch, Sparkles, Users } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -20,6 +20,7 @@ import { compareListingPrice, getPriceComparisonCurrency } from '@/utils/price-c
 import { getEconomyProvider } from '@/utils/trade-realms';
 import { getPoeVersion } from '@/utils/trade-context';
 import ResultMetaLine from '../result-row/ResultMetaLine.vue';
+import ResultOverrideSummary from '../result-row/ResultOverrideSummary.vue';
 import type { MetaPart } from '../result-row/result-meta';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type { BoardMark } from '@/utils/result-board/board-session';
@@ -292,40 +293,12 @@ onBeforeUnmount(stopObserving);
             {{ t('resultBoard.sameSeller', { count: sameSellerCount ?? 0 }) }}
           </span>
         </div>
-        <span
+        <ResultOverrideSummary
           v-if="overrideSummary"
-          data-board-entry-override
-          :title="overrideSummary.tooltip"
-          class="inline-flex max-w-full flex-wrap items-baseline gap-x-1.5 text-[length:var(--pxd-font-micro)] leading-snug tabular-nums"
-        >
-          <span
-            class="font-medium"
-            :class="overrideSummary.isDown ? 'text-destructive' : 'text-primary'"
-            >{{ overrideSummary.label }} → {{ overrideSummary.valueText }} ({{
-              overrideSummary.diffText
-            }})</span
-          >
-          <span
-            v-if="overrideSummary.lockedSockets > 0"
-            data-board-entry-override-lock
-            class="inline-flex items-center gap-0.5 text-muted-foreground"
-          >
-            <Lock class="size-3 shrink-0" aria-hidden="true" />
-            <span>{{ overrideSummary.lockedSockets }}</span>
-          </span>
-          <span
-            v-if="overrideSummary.effectiveCostText"
-            data-board-entry-effective-cost
-            class="text-muted-foreground"
-            >· {{ overrideSummary.effectiveCostText }}</span
-          >
-          <span
-            v-if="expanded && overrideSummary.planText"
-            data-board-entry-override-plan
-            class="text-muted-foreground"
-            >· {{ overrideSummary.planText }}</span
-          >
-        </span>
+          :summary="overrideSummary"
+          :expanded="expanded"
+          prefix="board-entry"
+        />
         <span
           v-if="matchedModText"
           class="text-[length:var(--pxd-font-caption)] font-medium leading-tight text-primary"

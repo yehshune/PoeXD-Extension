@@ -11,7 +11,12 @@ import {
   type RuneBudgetTier,
   type RuneSubstitutionConfig,
 } from '@/utils/poe2-item-normalizer';
-import { getArmourPrimaryMetric } from '@/utils/poe2-normalizer/display';
+import {
+  formatArmourTargetLabel,
+  formatSceptreTargetLabel,
+  formatWeaponTargetLabel,
+  getArmourPrimaryMetric,
+} from '@/utils/poe2-normalizer/display';
 import {
   getArmourRuneKey,
   getArmourRuneOptions,
@@ -110,7 +115,7 @@ export function computeBatchPresence(map: Record<string, NormalizedItemStats>): 
       if (!s.isPureWard && (s.current.totalDefense > 0 || s.potential.totalDefense > 0)) {
         hasTraditionalDefense = true;
       }
-      if (s.current.ward > 0 || s.potential.ward > 0) hasWard = true;
+      if (s.isPureWard || s.clean.ward > 0 || s.current.ward > 0) hasWard = true;
       if (s.hasShieldBlock) hasShieldBlock = true;
     }
   }
@@ -153,43 +158,7 @@ export function getNormalizerHiddenSortModes(
   return hidden;
 }
 
-export function formatWeaponTargetLabel(
-  config: RuneSubstitutionConfig,
-  socketables?: PoE2SocketablesArtifact,
-): string {
-  const tier = config.weaponRune.tier ?? 'perfect';
-  const key = getWeaponRuneKey(config.weaponRune);
-  const options = getWeaponRuneOptions(socketables, tier);
-  const opt = options.find((o) => o.key === key) ?? options[0];
-  let label = opt.shortLabel;
-  if (key !== 'none') {
-    if (config.weaponRune.allowApsCore) label += `+${t('normalizer.toggle.allowApsCoreShort')}`;
-    if (config.weaponRune.allowChaosCore && config.weaponRune.type !== 'auto_phys') {
-      label += `+${t('normalizer.toggle.allowChaosCoreShort')}`;
-    }
-  }
-  return label;
-}
-
-export function formatArmourTargetLabel(
-  config: RuneSubstitutionConfig,
-  armourTab: RuneTabMode,
-  socketables?: PoE2SocketablesArtifact,
-): string {
-  const tier = config.armourRune.tier ?? 'perfect';
-  const key = getArmourRuneKey(config.armourRune, armourTab);
-  const options = getArmourRuneOptions(socketables, tier);
-  return (options.find((o) => o.key === key) ?? options[0]).shortLabel;
-}
-
-export function formatSceptreTargetLabel(
-  config: RuneSubstitutionConfig,
-  socketables?: PoE2SocketablesArtifact,
-): string {
-  const key = getSceptreRuneKey(config.sceptreRune);
-  const options = getSceptreRuneOptions(socketables);
-  return (options.find((o) => o.key === key) ?? options[0]).shortLabel;
-}
+export { formatArmourTargetLabel, formatSceptreTargetLabel, formatWeaponTargetLabel };
 
 export function getNormalizerActiveTargetSummary(
   mode: SortMode,
