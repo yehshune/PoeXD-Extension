@@ -126,7 +126,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Keep the shortcut bar pinned to the top or bottom of the screen while scrolling filters (single-column layout)',
   'filterShortcuts.settings.selectPrompt':
     'Select an item on the left to edit — changes apply live',
-  'filterShortcuts.settings.browseHint': 'Click to add or edit, or × to remove',
   'filterShortcuts.settings.addField': 'Add',
   'filterShortcuts.settings.removeField': 'Remove',
   'filterShortcuts.editor.previewLabel': 'Preview',
@@ -140,8 +139,6 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'filterShortcuts.editor.optionDefaultCurrent': 'Click default: {value}',
   'filterShortcuts.editor.optionDefaultUnset':
     'Opens menu on click (star an option below to set a default)',
-  'filterShortcuts.editor.shortNameHiddenByIcon':
-    'Icon is active (label shows when icon is cleared)',
   'filterShortcuts.editor.fieldLabel': 'Filter field',
   'filterShortcuts.editor.fieldSearchPlaceholder': 'Search filter fields',
   'filterShortcuts.editor.fieldNoMatch': 'No matching filter fields',

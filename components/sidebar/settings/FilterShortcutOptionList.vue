@@ -16,12 +16,14 @@ const {
   officialOptions,
   modelValue,
   defaultOption = null,
+  hint = '',
 } = defineProps<{
   gameVersion: PoeVersion;
   fieldId: string;
   officialOptions: readonly string[];
   modelValue: readonly string[];
   defaultOption?: string | null;
+  hint?: string;
 }>();
 
 const emit = defineEmits<{
@@ -100,16 +102,28 @@ useSortableTrashList({
 </script>
 
 <template>
-  <div class="pxd-shortcut-option-list flex flex-col gap-2">
+  <div class="pxd-shortcut-option-list flex flex-col gap-[var(--pxd-space-md)]">
     <div class="flex items-center justify-between gap-2">
-      <span class="text-[length:var(--pxd-font-caption)] font-medium text-foreground">
-        {{ t('filterShortcuts.editor.optionsLabel') }}
+      <span class="text-[length:var(--pxd-font-micro)] text-muted-foreground">
+        {{ hint || t('filterShortcuts.editor.optionsLabel') }}
       </span>
-      <div class="flex items-center gap-1">
-        <Button type="button" variant="ghost" size="sm" @click="selectAll">
+      <div class="flex shrink-0 items-center gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          class="h-6 px-2 text-[length:var(--pxd-font-micro)] text-muted-foreground hover:text-foreground"
+          @click="selectAll"
+        >
           {{ t('filterShortcuts.editor.selectAll') }}
         </Button>
-        <Button type="button" variant="ghost" size="sm" @click="clearSelection">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          class="h-6 px-2 text-[length:var(--pxd-font-micro)] text-muted-foreground hover:text-foreground"
+          @click="clearSelection"
+        >
           {{ t('filterShortcuts.editor.clearSelection') }}
         </Button>
       </div>
@@ -117,7 +131,8 @@ useSortableTrashList({
 
     <div v-if="officialOptions.length > 8" class="relative">
       <Search
-        class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+        class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+        :stroke-width="1.5"
       />
       <Input
         v-model="filterText"
@@ -127,20 +142,17 @@ useSortableTrashList({
       />
     </div>
 
-    <ScrollArea
-      class="rounded-md border border-border bg-card/40"
-      viewport-class="max-h-[248px] p-1.5"
-    >
-      <div class="flex flex-col gap-1">
+    <ScrollArea class="border border-border bg-card/50" viewport-class="max-h-[280px]">
+      <div class="divide-y divide-border/50">
         <div
           v-if="visibleActiveOptions.length > 0"
           ref="selectedListRef"
-          class="flex flex-col gap-1"
+          class="divide-y divide-border/50"
         >
           <div
             v-for="optId in visibleActiveOptions"
             :key="optId"
-            class="pxd-shortcut-option-row flex items-center gap-2 rounded-sm px-2 py-1.5 transition-colors hover:bg-accent/50"
+            class="pxd-shortcut-option-row group flex min-h-9 items-center gap-2 px-3 py-1.5 transition-colors hover:bg-accent/50"
             :class="[
               canDrag ? 'cursor-grab active:cursor-grabbing' : '',
               defaultOption === optId ? 'bg-primary/10' : '',
@@ -148,8 +160,9 @@ useSortableTrashList({
             :data-shortcut-option-row="optId"
           >
             <GripVertical
-              class="size-4 shrink-0 text-muted-foreground"
-              :class="{ 'opacity-30': !canDrag }"
+              class="size-4 shrink-0 text-muted-foreground transition-opacity"
+              :class="canDrag ? 'opacity-35 group-hover:opacity-80' : 'opacity-20'"
+              :stroke-width="1.5"
             />
             <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
               <Checkbox :model-value="true" @update:model-value="toggleOption(optId)" />
@@ -159,17 +172,21 @@ useSortableTrashList({
             </label>
             <button
               type="button"
-              class="inline-flex shrink-0 items-center gap-1 rounded-sm px-2 py-0.5 text-[length:var(--pxd-font-micro)] transition-colors"
+              class="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 px-2 text-[length:var(--pxd-font-micro)] transition-colors"
               :class="
                 defaultOption === optId
                   ? 'bg-primary/15 font-medium text-primary'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                  : 'text-muted-foreground opacity-40 hover:bg-muted hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100'
               "
               :title="t('filterShortcuts.editor.setAsDefault')"
               :data-testid="`shortcut-option-default-${optId}`"
               @click.stop="toggleDefault(optId)"
             >
-              <Star class="size-3.5" :class="{ 'fill-current': defaultOption === optId }" />
+              <Star
+                class="size-3.5"
+                :class="{ 'fill-current': defaultOption === optId }"
+                :stroke-width="1.5"
+              />
               <span v-if="defaultOption === optId">{{
                 t('filterShortcuts.editor.isDefault')
               }}</span>
@@ -180,7 +197,7 @@ useSortableTrashList({
         <div
           v-for="optId in visibleUnselectedOptions"
           :key="optId"
-          class="flex items-center gap-2 rounded-sm px-2 py-1.5 opacity-75 transition-colors hover:bg-accent/50 hover:opacity-100"
+          class="group flex min-h-9 items-center gap-2 px-3 py-1.5 opacity-70 transition-colors hover:bg-accent/50 hover:opacity-100"
         >
           <span class="size-4 shrink-0" aria-hidden="true" />
           <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
@@ -191,12 +208,12 @@ useSortableTrashList({
           </label>
           <button
             type="button"
-            class="inline-flex shrink-0 items-center gap-1 rounded-sm px-2 py-0.5 text-[length:var(--pxd-font-micro)] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            class="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 px-2 text-[length:var(--pxd-font-micro)] text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
             :title="t('filterShortcuts.editor.setAsDefault')"
             :data-testid="`shortcut-option-default-${optId}`"
             @click.stop="toggleDefault(optId)"
           >
-            <Star class="size-3.5" />
+            <Star class="size-3.5" :stroke-width="1.5" />
           </button>
         </div>
       </div>

@@ -65,6 +65,8 @@ export interface FilterShortcutDefinition {
 export const FILTER_SHORTCUT_MAX_RANGE_VALUES = 60;
 export const FILTER_SHORTCUT_MAX_SHORT_NAME_LENGTH = 24;
 export const FILTER_SHORTCUT_MAX_ICON_ID_LENGTH = 100;
+/** 有圖示的快捷鍵在此字數以內（如 `是`、`否`、`80+`、`20+`）改以右下角微角標呈現，避免撐開橫條 */
+export const FILTER_SHORTCUT_CORNER_BADGE_MAX_CHARS = 3;
 const BADGE_OPTION_MAX_CHARS = 10;
 
 export type FilterShortcutRangeResult =

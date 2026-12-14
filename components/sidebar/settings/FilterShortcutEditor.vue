@@ -5,7 +5,7 @@
  * 驗證與組裝交給 `utils/filter-shortcut-draft.ts`，本元件只負責表單狀態與錯誤文字翻譯。
  */
 import { computed, shallowRef, watch } from 'vue';
-import { Image as ImageIcon, ListFilter, MousePointerClick, Star, X } from '@lucide/vue';
+import { Image as ImageIcon, Star, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -194,9 +194,9 @@ watch(buildResult, (result) => {
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col bg-background" data-testid="filter-shortcut-editor">
-    <!-- 頂部欄位識別與外觀（明確可點的換圖示按鈕 + 欄位名 + 條件式簡稱說明） -->
+    <!-- 頂部欄位識別與換圖示入口 -->
     <div
-      class="flex shrink-0 items-center gap-[var(--pxd-space-md)] border-b border-border bg-background px-[var(--pxd-pane-padding)] py-[var(--pxd-space-md)]"
+      class="flex shrink-0 items-center gap-[var(--pxd-space-lg)] border-b border-border bg-background px-[var(--pxd-pane-padding)] py-[var(--pxd-space-lg)]"
     >
       <FilterShortcutIconPicker
         :open="iconPickerOpen"
@@ -208,7 +208,7 @@ watch(buildResult, (result) => {
       >
         <button
           type="button"
-          class="group flex h-12 shrink-0 cursor-pointer items-center gap-2 rounded-md border border-border bg-card px-2.5 transition-colors hover:border-primary/60 hover:bg-accent/50"
+          class="group flex h-11 shrink-0 cursor-pointer items-center gap-2 border border-border bg-card px-2.5 transition-colors hover:border-primary/60 hover:bg-accent/50"
           :title="t('filterShortcuts.editor.iconButton')"
           data-testid="shortcut-icon-trigger"
         >
@@ -216,11 +216,11 @@ watch(buildResult, (result) => {
             v-if="resolvedIcon"
             :src="resolvedIcon.url"
             alt=""
-            class="size-8 shrink-0 object-contain"
+            class="size-7 shrink-0 object-contain"
           />
-          <ImageIcon v-else class="size-5 shrink-0 text-muted-foreground" />
+          <ImageIcon v-else class="size-4 shrink-0 text-muted-foreground" :stroke-width="1.5" />
           <span
-            class="text-[length:var(--pxd-font-caption)] font-medium text-muted-foreground transition-colors group-hover:text-foreground"
+            class="text-[length:var(--pxd-font-caption)] text-muted-foreground transition-colors group-hover:text-foreground"
           >
             {{ t('filterShortcuts.editor.iconButton') }}
           </span>
@@ -228,77 +228,55 @@ watch(buildResult, (result) => {
       </FilterShortcutIconPicker>
 
       <div class="min-w-0 flex-1">
-        <div class="flex items-center gap-[var(--pxd-space-xs)]">
-          <h4 class="m-0 truncate text-[length:var(--pxd-font-body)] font-semibold text-foreground">
-            {{ currentFieldLabel }}
-          </h4>
-          <span
-            class="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-[length:var(--pxd-font-micro)] text-muted-foreground"
-          >
-            {{ kindLabel }}
-          </span>
+        <h4 class="m-0 truncate text-[length:var(--pxd-font-heading)] font-medium text-foreground">
+          {{ currentFieldLabel }}
+        </h4>
+        <div class="mt-0.5 truncate text-[length:var(--pxd-font-caption)] text-muted-foreground">
+          {{ currentGroupLabel }} · {{ kindLabel }}
         </div>
-        <div class="mt-0.5 truncate text-[length:var(--pxd-font-micro)] text-muted-foreground">
-          {{ currentGroupLabel }}
-        </div>
-      </div>
-
-      <div class="flex w-44 shrink-0 flex-col gap-0.5">
-        <Input
-          v-model="shortName"
-          size="sm"
-          :class="{ 'opacity-65': Boolean(resolvedIcon) }"
-          :maxlength="FILTER_SHORTCUT_MAX_SHORT_NAME_LENGTH"
-          :placeholder="t('filterShortcuts.editor.shortNameLabel')"
-          :title="
-            resolvedIcon
-              ? t('filterShortcuts.editor.shortNameHiddenByIcon')
-              : t('filterShortcuts.editor.shortNameHint')
-          "
-          data-testid="shortcut-short-name"
-        />
-        <span
-          v-if="resolvedIcon"
-          class="truncate text-[length:var(--pxd-font-micro)] text-muted-foreground"
-        >
-          {{ t('filterShortcuts.editor.shortNameHiddenByIcon') }}
-        </span>
       </div>
     </div>
 
+    <!-- 純文字模式（取消圖示）時展開完整按鈕文字設定列，避免有圖示時在標題區截斷佔位 -->
+    <div
+      v-if="!resolvedIcon"
+      class="flex shrink-0 items-center justify-between gap-[var(--pxd-space-lg)] border-b border-border/70 bg-muted/15 px-[var(--pxd-pane-padding)] py-[var(--pxd-space-md)]"
+    >
+      <div class="min-w-0">
+        <div class="text-[length:var(--pxd-font-secondary)] font-medium text-foreground">
+          {{ t('filterShortcuts.editor.shortNameLabel') }}
+        </div>
+        <div class="text-[length:var(--pxd-font-micro)] text-muted-foreground">
+          {{ t('filterShortcuts.editor.shortNameHint') }}
+        </div>
+      </div>
+      <Input
+        v-model="shortName"
+        size="sm"
+        class="w-48 shrink-0"
+        :maxlength="FILTER_SHORTCUT_MAX_SHORT_NAME_LENGTH"
+        :placeholder="currentFieldLabel"
+        data-testid="shortcut-short-name"
+      />
+    </div>
+
     <ScrollArea class="min-h-0 flex-1" viewport-class="p-[var(--pxd-pane-padding)]">
-      <div class="flex flex-col gap-[var(--pxd-space-md)]">
-        <!-- 卡片 1：點擊按鈕時（一鍵套用） -->
-        <section
-          class="flex flex-col gap-[var(--pxd-space-sm)] rounded-md border border-border bg-card p-[var(--pxd-space-md)]"
-        >
+      <div class="flex flex-col gap-[var(--pxd-space-xl)]">
+        <!-- 區塊 1：點擊按鈕時（一鍵套用） -->
+        <section class="flex flex-col gap-[var(--pxd-space-md)]">
           <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-[var(--pxd-space-xs)]">
-              <MousePointerClick class="size-4 shrink-0 text-primary" />
-              <span class="text-[length:var(--pxd-font-secondary)] font-semibold text-foreground">
-                {{ t('filterShortcuts.editor.onClickSection') }}
-              </span>
-            </div>
+            <h5 class="m-0 text-[length:var(--pxd-font-secondary)] font-medium text-foreground">
+              {{ t('filterShortcuts.editor.onClickSection') }}
+            </h5>
             <Button
               v-if="fieldKind === 'numeric' && (defaultMinText || defaultMaxText)"
               type="button"
               variant="ghost"
               size="sm"
-              class="h-6 px-2 text-[length:var(--pxd-font-micro)] text-muted-foreground"
+              class="h-6 gap-1 px-2 text-[length:var(--pxd-font-micro)] text-muted-foreground hover:text-foreground"
               @click="clearNumericDefault"
             >
-              <X class="size-3" />
-              {{ t('filterShortcuts.editor.clearPreset') }}
-            </Button>
-            <Button
-              v-else-if="fieldKind === 'option' && activeOptionDefaultLabel"
-              type="button"
-              variant="ghost"
-              size="sm"
-              class="h-6 px-2 text-[length:var(--pxd-font-micro)] text-muted-foreground"
-              @click="defaultOption = undefined"
-            >
-              <X class="size-3" />
+              <X class="size-3.5" :stroke-width="1.5" />
               {{ t('filterShortcuts.editor.clearPreset') }}
             </Button>
           </div>
@@ -329,21 +307,33 @@ watch(buildResult, (result) => {
             </span>
           </template>
 
-          <!-- 選項型預設狀態（與下方星號聯動，不重複做下拉） -->
+          <!-- 選項型預設狀態（與下方星號聯動，單層乾淨狀態列） -->
           <template v-else-if="fieldKind === 'option'">
             <div
               v-if="activeOptionDefaultLabel"
-              class="flex items-center gap-2 rounded-sm border border-primary/40 bg-primary/10 px-2.5 py-1.5 text-[length:var(--pxd-font-caption)] font-medium text-foreground"
+              class="flex items-center justify-between gap-2 border border-primary/40 bg-primary/10 px-3 py-2 text-[length:var(--pxd-font-caption)] text-foreground"
               data-testid="shortcut-option-default-chip"
             >
-              <Star class="size-3.5 shrink-0 fill-current text-primary" />
-              <span>
-                {{
-                  t('filterShortcuts.editor.optionDefaultCurrent', {
-                    value: activeOptionDefaultLabel,
-                  })
-                }}
+              <span class="flex min-w-0 items-center gap-2 font-medium">
+                <Star class="size-3.5 shrink-0 fill-current text-primary" :stroke-width="1.5" />
+                <span class="truncate">
+                  {{
+                    t('filterShortcuts.editor.optionDefaultCurrent', {
+                      value: activeOptionDefaultLabel,
+                    })
+                  }}
+                </span>
               </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="h-6 shrink-0 gap-1 px-2 text-[length:var(--pxd-font-micro)] text-muted-foreground hover:text-foreground"
+                @click="defaultOption = undefined"
+              >
+                <X class="size-3.5" :stroke-width="1.5" />
+                {{ t('filterShortcuts.editor.clearPreset') }}
+              </Button>
             </div>
             <p v-else class="m-0 text-[length:var(--pxd-font-caption)] text-muted-foreground">
               {{ t('filterShortcuts.editor.optionDefaultUnset') }}
@@ -385,18 +375,15 @@ watch(buildResult, (result) => {
           </template>
         </section>
 
-        <!-- 卡片 2：滑鼠移入時（快捷選單內容） -->
+        <!-- 區塊 2：滑鼠移入時（快捷選單內容） -->
         <section
           v-if="fieldKind === 'numeric' || (fieldKind === 'option' && officialOptions.length > 0)"
-          class="flex flex-col gap-[var(--pxd-space-sm)] rounded-md border border-border bg-card p-[var(--pxd-space-md)]"
+          class="flex flex-col gap-[var(--pxd-space-md)] border-t border-border/70 pt-[var(--pxd-space-xl)]"
         >
           <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-[var(--pxd-space-xs)]">
-              <ListFilter class="size-4 shrink-0 text-muted-foreground" />
-              <span class="text-[length:var(--pxd-font-secondary)] font-semibold text-foreground">
-                {{ t('filterShortcuts.editor.onHoverSection') }}
-              </span>
-            </div>
+            <h5 class="m-0 text-[length:var(--pxd-font-secondary)] font-medium text-foreground">
+              {{ t('filterShortcuts.editor.onHoverSection') }}
+            </h5>
             <ToggleGroup
               v-if="fieldKind === 'numeric'"
               type="single"
@@ -415,7 +402,7 @@ watch(buildResult, (result) => {
           </div>
 
           <template v-if="fieldKind === 'numeric'">
-            <div v-if="numericMode === 'range'" class="grid grid-cols-3 gap-[var(--pxd-space-sm)]">
+            <div v-if="numericMode === 'range'" class="grid grid-cols-3 gap-[var(--pxd-space-md)]">
               <label class="flex flex-col gap-1">
                 <span class="text-[length:var(--pxd-font-micro)] text-muted-foreground">
                   {{ t('filterShortcuts.editor.from') }}
@@ -469,32 +456,9 @@ watch(buildResult, (result) => {
 
             <div
               v-if="numericPreviewValues && numericPreviewValues.length > 0"
-              class="flex flex-col gap-1.5 rounded-md border border-border/70 bg-muted/25 p-2.5"
+              class="flex flex-col gap-[var(--pxd-space-md)] border border-border/70 bg-card/50 p-[var(--pxd-space-lg)]"
               data-testid="shortcut-values-preview"
             >
-              <div class="flex flex-wrap items-center gap-1.5">
-                <button
-                  v-for="val in numericPreviewValues.slice(0, 16)"
-                  :key="val"
-                  type="button"
-                  class="cursor-pointer rounded-sm border px-2 py-0.5 text-[length:var(--pxd-font-caption)] tabular-nums transition-colors"
-                  :class="
-                    defaultMinValue === val
-                      ? 'border-primary bg-primary/15 font-medium text-primary'
-                      : 'border-border bg-background text-foreground hover:border-primary/50 hover:bg-accent/50'
-                  "
-                  :data-testid="`shortcut-preview-chip-${val}`"
-                  @click="toggleNumericChipAsDefaultMin(val)"
-                >
-                  {{ val }}
-                </button>
-                <span
-                  v-if="numericPreviewValues.length > 16"
-                  class="text-[length:var(--pxd-font-micro)] tabular-nums text-muted-foreground"
-                >
-                  … {{ numericPreviewValues[numericPreviewValues.length - 1] }}
-                </span>
-              </div>
               <div
                 class="flex items-center justify-between gap-2 text-[length:var(--pxd-font-micro)] text-muted-foreground"
               >
@@ -507,19 +471,40 @@ watch(buildResult, (result) => {
                   }}
                 </span>
               </div>
+              <div class="flex flex-wrap items-center gap-1">
+                <button
+                  v-for="val in numericPreviewValues.slice(0, 16)"
+                  :key="val"
+                  type="button"
+                  class="inline-flex h-7 min-w-9 cursor-pointer items-center justify-center border px-2 text-[length:var(--pxd-font-caption)] tabular-nums transition-colors"
+                  :class="
+                    defaultMinValue === val
+                      ? 'border-primary bg-primary/15 font-medium text-primary'
+                      : 'border-border bg-background text-foreground hover:border-primary/50 hover:bg-accent/50'
+                  "
+                  :data-testid="`shortcut-preview-chip-${val}`"
+                  @click="toggleNumericChipAsDefaultMin(val)"
+                >
+                  {{ val }}
+                </button>
+                <span
+                  v-if="numericPreviewValues.length > 16"
+                  class="px-1 text-[length:var(--pxd-font-micro)] tabular-nums text-muted-foreground"
+                >
+                  … {{ numericPreviewValues[numericPreviewValues.length - 1] }}
+                </span>
+              </div>
             </div>
           </template>
 
           <template v-else-if="fieldKind === 'option' && officialOptions.length > 0">
-            <span class="text-[length:var(--pxd-font-micro)] text-muted-foreground">
-              {{ t('filterShortcuts.editor.onHoverOptionHint') }}
-            </span>
             <FilterShortcutOptionList
               v-model="selectedOptions"
               :game-version="gameVersion"
               :field-id="shortcut.field"
               :official-options="officialOptions"
               :default-option="typeof defaultOption === 'string' ? defaultOption : null"
+              :hint="t('filterShortcuts.editor.onHoverOptionHint')"
               @update:default-option="defaultOption = $event ?? undefined"
             />
           </template>
@@ -530,7 +515,7 @@ watch(buildResult, (result) => {
     <div
       v-if="validationError"
       role="alert"
-      class="shrink-0 border-t border-destructive/30 bg-destructive/10 px-[var(--pxd-pane-padding)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-destructive"
+      class="shrink-0 border-t border-destructive/30 bg-destructive/10 px-[var(--pxd-pane-padding)] py-[var(--pxd-space-md)] text-[length:var(--pxd-font-caption)] text-destructive"
       data-testid="shortcut-validation-error"
     >
       {{ validationError }}

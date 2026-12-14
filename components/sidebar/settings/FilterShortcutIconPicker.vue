@@ -85,7 +85,7 @@ const selectIcon = (next: string | null | undefined) => {
           :class="{ 'border-primary bg-primary/10': icon === null }"
           @click="selectIcon(null)"
         >
-          <Ban />
+          <Ban :stroke-width="1.5" />
           {{ t('filterShortcuts.iconPicker.noIcon') }}
         </Button>
         <Button
@@ -95,7 +95,7 @@ const selectIcon = (next: string | null | undefined) => {
           :disabled="icon === undefined"
           @click="selectIcon(undefined)"
         >
-          <RotateCcw />
+          <RotateCcw :stroke-width="1.5" />
           {{ t('filterShortcuts.iconPicker.useDefault') }}
         </Button>
       </div>

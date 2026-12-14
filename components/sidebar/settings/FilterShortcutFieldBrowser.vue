@@ -73,19 +73,15 @@ const filteredGroups = computed(() => {
 <template>
   <div class="flex min-h-0 flex-1 flex-col" data-testid="shortcut-field-browser">
     <div
-      class="flex shrink-0 flex-col gap-[var(--pxd-space-sm)] border-b border-border bg-background px-[var(--pxd-pane-padding)] py-[var(--pxd-space-md)]"
+      class="flex shrink-0 flex-col gap-[var(--pxd-space-md)] border-b border-border bg-background px-[var(--pxd-pane-padding)] py-[var(--pxd-space-lg)]"
     >
-      <div class="flex items-center justify-between gap-2">
-        <h4 class="m-0 text-[length:var(--pxd-font-body)] font-medium text-foreground">
-          {{ t('filterShortcuts.settings.addTitle') }}
-        </h4>
-        <span class="text-[length:var(--pxd-font-micro)] text-muted-foreground">
-          {{ t('filterShortcuts.settings.browseHint') }}
-        </span>
-      </div>
+      <h4 class="m-0 text-[length:var(--pxd-font-heading)] font-medium text-foreground">
+        {{ t('filterShortcuts.settings.addTitle') }}
+      </h4>
       <div class="relative">
         <Search
           class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+          :stroke-width="1.5"
         />
         <Input
           v-model="searchText"
@@ -100,28 +96,30 @@ const filteredGroups = computed(() => {
     <ScrollArea class="min-h-0 flex-1" viewport-class="p-[var(--pxd-pane-padding)]">
       <div
         v-if="filteredGroups.length === 0"
-        class="rounded-md border border-dashed border-border bg-muted/20 px-[var(--pxd-pane-padding)] py-[var(--pxd-space-xl)] text-center text-[length:var(--pxd-font-caption)] text-muted-foreground"
+        class="border border-dashed border-border bg-muted/20 px-[var(--pxd-pane-padding)] py-[var(--pxd-space-xl)] text-center text-[length:var(--pxd-font-caption)] text-muted-foreground"
       >
         {{ t('filterShortcuts.editor.fieldNoMatch') }}
       </div>
 
-      <div v-else class="flex flex-col gap-[var(--pxd-space-lg)]">
+      <div v-else class="flex flex-col gap-[var(--pxd-space-xl)]">
         <section
           v-for="group in filteredGroups"
           :key="group.id"
-          class="flex flex-col gap-[var(--pxd-space-sm)]"
+          class="flex flex-col gap-[var(--pxd-space-md)]"
         >
-          <h5 class="m-0 text-[length:var(--pxd-font-caption)] font-semibold text-muted-foreground">
+          <h5
+            class="m-0 border-b border-border/60 pb-1 text-[length:var(--pxd-font-caption)] font-medium text-muted-foreground"
+          >
             {{ group.label }}
           </h5>
-          <div class="grid grid-cols-2 gap-[var(--pxd-space-sm)]">
+          <div class="grid grid-cols-2 gap-[var(--pxd-space-md)]">
             <div
               v-for="item in group.fields"
               :key="item.key"
-              class="flex items-center gap-2 rounded-md border px-2.5 py-2 transition-colors"
+              class="group flex items-center gap-2 border px-2.5 py-2 transition-colors"
               :class="
                 item.added
-                  ? 'border-primary/40 bg-primary/5 text-foreground hover:bg-primary/10'
+                  ? 'border-primary/45 bg-primary/8 text-foreground hover:bg-primary/14'
                   : 'border-border bg-card text-foreground hover:border-border/80 hover:bg-accent/50'
               "
             >
@@ -134,7 +132,7 @@ const filteredGroups = computed(() => {
                 "
               >
                 <span
-                  class="flex size-8 shrink-0 items-center justify-center rounded-sm border border-border/70 bg-muted/40"
+                  class="flex size-8 shrink-0 items-center justify-center border border-border/70 bg-muted/40"
                 >
                   <img
                     v-if="item.iconUrl"
@@ -145,7 +143,7 @@ const filteredGroups = computed(() => {
                   />
                   <span
                     v-else
-                    class="whitespace-nowrap text-[length:var(--pxd-font-micro)] leading-none font-medium text-muted-foreground"
+                    class="whitespace-nowrap text-[length:var(--pxd-font-micro)] leading-none text-muted-foreground"
                   >
                     {{ item.fieldLabel.slice(0, 2) }}
                   </span>
@@ -157,33 +155,42 @@ const filteredGroups = computed(() => {
                   >
                     {{ item.fieldLabel }}
                   </span>
-                  <span class="block text-[length:var(--pxd-font-micro)] text-muted-foreground">
+                  <span
+                    class="mt-0.5 block text-[length:var(--pxd-font-micro)] text-muted-foreground"
+                  >
                     {{ kindLabel(item.field.kind) }}
                   </span>
                 </span>
 
                 <span
-                  v-if="item.added"
-                  class="inline-flex shrink-0 items-center gap-1 text-[length:var(--pxd-font-micro)] font-medium text-primary"
+                  v-if="!item.added"
+                  class="flex size-6 shrink-0 items-center justify-center text-muted-foreground transition-colors group-hover:text-foreground"
                 >
-                  <Check class="size-3.5" />
-                  {{ t('filterShortcuts.editor.fieldAdded') }}
+                  <Plus class="size-4" :stroke-width="1.5" aria-hidden="true" />
                 </span>
-                <Plus v-else class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               </button>
 
-              <Button
+              <div
                 v-if="item.added"
-                type="button"
-                variant="ghost-destructive"
-                size="icon-sm"
-                class="size-6 shrink-0"
-                :title="t('filterShortcuts.settings.removeField')"
-                :aria-label="t('filterShortcuts.settings.removeField')"
-                @click.stop="emit('removeField', item.key)"
+                class="relative flex size-6 shrink-0 items-center justify-center"
               >
-                <X class="size-3.5" />
-              </Button>
+                <Check
+                  class="pointer-events-none size-4 text-primary transition-opacity group-hover:opacity-0 group-focus-within:opacity-0"
+                  :stroke-width="1.5"
+                  :aria-label="t('filterShortcuts.editor.fieldAdded')"
+                />
+                <Button
+                  type="button"
+                  variant="ghost-destructive"
+                  size="icon-sm"
+                  class="pointer-events-none absolute inset-0 size-6 opacity-0 transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100"
+                  :title="t('filterShortcuts.settings.removeField')"
+                  :aria-label="t('filterShortcuts.settings.removeField')"
+                  @click.stop="emit('removeField', item.key)"
+                >
+                  <X class="size-3.5" :stroke-width="1.5" />
+                </Button>
+              </div>
             </div>
           </div>
         </section>
