@@ -21,6 +21,7 @@ export interface GameDataBatch {
   passiveNames?: Shards;
   resultLabels?: Shards;
   statAliases?: any;
+  socketables?: any;
 }
 
 export interface MercenaryBatch {
@@ -227,6 +228,19 @@ export function validateGameDataBatch(batch: GameDataBatch): string[] {
       errors.push('stat-aliases.json 格式不符');
     }
   }
+  if (batch.socketables !== undefined && batch.socketables !== null) {
+    if (batch.socketables?.patch !== patch) {
+      errors.push(`socketables.json patch ${batch.socketables?.patch ?? '缺少'} ≠ ${patch}`);
+    }
+    if (
+      batch.socketables?.schemaVersion !== 1 ||
+      !Array.isArray(batch.socketables?.entries) ||
+      batch.socketables.entries.length === 0 ||
+      !Array.isArray(batch.socketables?.socketBoundNames)
+    ) {
+      errors.push('socketables.json 格式不符');
+    }
+  }
   return errors;
 }
 
@@ -281,6 +295,7 @@ export function validateBatchContent(
       passiveNames: {},
       resultLabels: {},
       statAliases: filesByPath[`${version}/stat-aliases.json`],
+      socketables: filesByPath[`${version}/socketables.json`],
     };
     const keyByFile: Record<string, keyof GameDataBatch> = {
       'stats.json': 'stats',
