@@ -4,6 +4,7 @@ import { useElementSize } from '@vueuse/core';
 import { t } from '@/utils/i18n';
 import type { TrendBucket, TrendGranularity } from './sales-workspace/sales-projections';
 import ChartTooltip from './ChartTooltip.vue';
+import { niceTicks } from './chart-scale';
 import { useSaleCurrency } from './currency-context';
 import { formatAmount, formatDivine, formatDivineValue } from './format';
 
@@ -28,19 +29,6 @@ const PAD = { top: 16, right: 12, bottom: 26, left: 48 };
 const plotHeight = HEIGHT - PAD.top - PAD.bottom;
 const MIN_BAR_HEIGHT = 3;
 
-function niceTicks(max: number, count: number): number[] {
-  if (!(max > 0)) return [0];
-  const raw = max / count;
-  const power = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * power).find((s) => s >= raw) ?? raw;
-  const ticks: number[] = [];
-  for (let v = 0; v <= max + step * 0.999; v += step) {
-    ticks.push(Number(v.toPrecision(12)));
-    if (v >= max) break;
-  }
-  return ticks;
-}
-
 const currencyOf = useSaleCurrency();
 const measure = (bucket: TrendBucket) => (showValue ? bucket.revenue : bucket.count);
 
@@ -50,7 +38,7 @@ const layout = computed(() => {
   const width = svgWidth.value;
   const plotWidth = Math.max(120, width - PAD.left - PAD.right);
   const maxRaw = Math.max(0, ...buckets.map(measure));
-  const tickValues = niceTicks(maxRaw, 4);
+  const tickValues = niceTicks(0, maxRaw, 4, { integerOnly: !showValue });
   const axisMax = Math.max(maxRaw, tickValues.at(-1) ?? 0);
   const sy = (value: number) =>
     axisMax > 0 ? PAD.top + plotHeight - (value / axisMax) * plotHeight : PAD.top + plotHeight;

@@ -20,6 +20,15 @@ import { groupStoredLedger, type PartitionSizes } from './ledger-storage';
 
 const CHANGE_DEBOUNCE_MS = 400;
 
+/** 清理匯出檔名段落：保留各語系文字與數字（含中文聯盟與帳號名稱），僅將路徑／檔名不安全字元轉為底線 */
+export function sanitizeBackupSlug(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/[^\p{L}\p{N}_-]+/gu, '_')
+    .replace(/^_+|_+$/g, '');
+  return cleaned || 'ledger';
+}
+
 /** 狀態類讀取失敗不擋畫面：記錄後以 fallback 顯示「未知」 */
 function orFallback<T, F>(promise: Promise<T>, fallback: F, what: string): Promise<T | F> {
   return promise.catch((error: unknown) => {
@@ -156,6 +165,20 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
     }
   };
 
+  const downloadBackup = async (
+    scope: Parameters<typeof callMarketAnalytics<'exportBackup'>>[1],
+    slugs: readonly string[],
+  ) => {
+    const backup = await run(() => callMarketAnalytics('exportBackup', scope));
+    if (!backup) return;
+    const stamp = new Date(host.now()).toISOString().slice(0, 10);
+    const suffix = slugs.map(sanitizeBackupSlug).join('-');
+    const filename = suffix
+      ? `poexd-market-analytics-${suffix}-${stamp}.json`
+      : `poexd-market-analytics-${stamp}.json`;
+    host.downloadText(filename, JSON.stringify(backup), 'application/json');
+  };
+
   return {
     status,
     settings,
@@ -253,42 +276,28 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
     },
 
     async exportBackup() {
-      const backup = await run(() => callMarketAnalytics('exportBackup'));
-      if (!backup) return;
-      const stamp = new Date(host.now()).toISOString().slice(0, 10);
-      host.downloadText(
-        `poexd-market-analytics-${stamp}.json`,
-        JSON.stringify(backup),
-        'application/json',
-      );
+      await downloadBackup(undefined, []);
     },
 
     /** 匯出單一聯盟（含所有帳號與對應匯率快取），使用同一份標準 JSON 備份格式 */
     async exportLeague(league: LeagueKey) {
-      const backup = await run(() =>
-        callMarketAnalytics('exportBackup', {
+      await downloadBackup(
+        {
           kind: 'league',
           league: {
             gameVersion: league.gameVersion,
             realm: league.realm,
             league: league.league,
           },
-        }),
-      );
-      if (!backup) return;
-      const stamp = new Date(host.now()).toISOString().slice(0, 10);
-      const slug = league.league.replace(/[^\w-]+/g, '_');
-      host.downloadText(
-        `poexd-market-analytics-${slug}-${stamp}.json`,
-        JSON.stringify(backup),
-        'application/json',
+        },
+        [league.league],
       );
     },
 
     /** 匯出單一帳號在該聯盟的紀錄（含對應聯盟匯率快取），使用同一份標準 JSON 備份格式 */
     async exportPartition(partition: SalePartition) {
-      const backup = await run(() =>
-        callMarketAnalytics('exportBackup', {
+      await downloadBackup(
+        {
           kind: 'partition',
           partition: {
             gameVersion: partition.gameVersion,
@@ -296,16 +305,8 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
             league: partition.league,
             account: partition.account,
           },
-        }),
-      );
-      if (!backup) return;
-      const stamp = new Date(host.now()).toISOString().slice(0, 10);
-      const leagueSlug = partition.league.replace(/[^\w-]+/g, '_');
-      const accountSlug = accountLabel(partition.account).replace(/[^\w-]+/g, '_');
-      host.downloadText(
-        `poexd-market-analytics-${leagueSlug}-${accountSlug}-${stamp}.json`,
-        JSON.stringify(backup),
-        'application/json',
+        },
+        [partition.league, accountLabel(partition.account)],
       );
     },
 

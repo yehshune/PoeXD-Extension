@@ -128,7 +128,8 @@ const INPUT =
           :model-value="filterQuery"
           size="sm"
           class="w-full pl-8 pr-7"
-          :placeholder="t('marketAnalytics.detail.chart.focusLabel')"
+          :placeholder="t('marketAnalytics.detail.filter.search')"
+          :aria-label="t('marketAnalytics.detail.filter.search')"
           @update:model-value="filterQuery = String($event)"
         />
         <button
@@ -178,10 +179,12 @@ const INPUT =
             <span
               class="min-w-0 flex-1 leading-snug"
               :class="[
-                mod.corruption ? 'text-[var(--pxd-corrupted)]' : '',
-                filters.has(mod.key)
-                  ? 'font-medium text-[var(--pxd-o-title,var(--foreground))]'
-                  : '',
+                mod.corruption
+                  ? 'text-[var(--pxd-corrupted)]'
+                  : filters.has(mod.key)
+                    ? 'text-[var(--pxd-o-title,var(--foreground))]'
+                    : '',
+                filters.has(mod.key) ? 'font-medium' : '',
               ]"
             >
               {{ mod.label }}

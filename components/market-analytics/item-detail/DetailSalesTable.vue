@@ -12,6 +12,7 @@ import SaleItemThumb from '../SaleItemThumb.vue';
 import InfoHint from '../InfoHint.vue';
 import { saleItemIcon } from '../sale-item-view';
 import { formatDateTime } from '../format';
+import { findUniversalStaticModKeys } from '../chart-scale';
 import { formatModValue } from './detail-format';
 
 export interface DetailRow extends ValuedSale {
@@ -89,16 +90,10 @@ watch(
 );
 
 const cellOf = (row: DetailRow, key: string) => row.mods.find((mod) => mod.key === key);
-/** 每筆都出現且無數值、非瓦詞的固定說明詞綴（如傳奇長篇效果文字）省略不重複佔滿每一列，懸停物品卡仍可完整檢視 */
-const universalStaticKeys = computed(() => {
-  const total = props.totalSales ?? props.rows.length;
-  if (total <= 1) return new Set<string>();
-  return new Set(
-    props.mods
-      .filter((mod) => mod.count >= total && mod.valued === 0 && !mod.corruption)
-      .map((mod) => mod.key),
-  );
-});
+/** 每筆都出現且文字完全一致、無數值、非瓦詞的固定說明詞綴（如傳奇長篇效果文字）省略不重複佔滿每一列，懸停物品卡仍可完整檢視 */
+const universalStaticKeys = computed(() =>
+  findUniversalStaticModKeys(props.mods, props.rows, props.totalSales ?? props.rows.length),
+);
 const otherMods = (row: DetailRow) =>
   row.mods.filter(
     (mod) => !columnKeys.value.has(mod.key) && !universalStaticKeys.value.has(mod.key),

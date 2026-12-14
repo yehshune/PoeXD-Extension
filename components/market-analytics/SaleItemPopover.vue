@@ -56,12 +56,11 @@ const place = () => {
 
   if (props.placement === 'row-channel') {
     const priceBox = props.anchor.querySelector('[data-ma-sale-price]')?.getBoundingClientRect();
-    const nameBox = props.anchor.querySelector('[data-ma-sale-name]')?.getBoundingClientRect();
+    const itemBox = props.anchor.querySelector('[data-ma-sale-item]')?.getBoundingClientRect();
     if (priceBox && priceBox.width > 0) {
       const channelLeft = priceBox.left - 24 - width;
-      const minClearLeft = nameBox
-        ? nameBox.left + Math.min(nameBox.width, 220) + 16
-        : row.left + 380;
+      // 以欄起點而非逐列字寬決定是否放得下空白帶，上下掃描時不會因單列名稱長短在 row-channel 與 side 間跳動
+      const minClearLeft = itemBox ? itemBox.left + 260 : row.left + 380;
       if (channelLeft >= minClearLeft && channelLeft + width <= viewportWidth - EDGE) {
         position.value = { left: channelLeft, top: clampTop(row.top - 8) };
         return;

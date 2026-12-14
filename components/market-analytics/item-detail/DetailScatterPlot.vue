@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef, useTemplateRef } from 'vue';
 import { useElementSize } from '@vueuse/core';
+import { niceTicks } from '../chart-scale';
 
 /**
  * 詳細檢視共用的散點圖：純 SVG、依實寬繪製、單一 Y 軸、顏色只用主題變數。
@@ -41,21 +42,6 @@ const HEIGHT = 216;
 const PAD = { top: 14, right: 16, bottom: 26, left: 48 };
 const plotHeight = HEIGHT - PAD.top - PAD.bottom;
 
-function niceTicks(min: number, max: number, count: number, integerOnly = false): number[] {
-  if (!(max > min)) return [min];
-  const raw = (max - min) / count;
-  const power = 10 ** Math.floor(Math.log10(raw));
-  const candidates = [1, 2, 2.5, 5, 10].map((m) => m * power);
-  let step = candidates.find((s) => s >= raw) ?? raw;
-  if (integerOnly && step < 1) step = 1;
-  const ticks: number[] = [];
-  for (let v = Math.ceil(min / step) * step; v <= max + step * 1e-9; v += step) {
-    const rounded = Number(v.toPrecision(12));
-    if (!integerOnly || Number.isInteger(rounded)) ticks.push(rounded);
-  }
-  return ticks;
-}
-
 const svgWidth = computed(() => Math.max(320, Math.round(measuredWidth.value) || 480));
 
 const layout = computed(() => {
@@ -94,7 +80,10 @@ const layout = computed(() => {
   const yTicks = niceTicks(yMin, yMax, 4).map((v) => ({ v, y: sy(v), label: props.formatY(v) }));
   const rawXTicks =
     props.xTicks?.(xDomainMin, xDomainMax) ??
-    niceTicks(xMin, xMax, 5, integerX).map((value) => ({ value, label: props.formatX(value) }));
+    niceTicks(xMin, xMax, 5, { integerOnly: integerX }).map((value) => ({
+      value,
+      label: props.formatX(value),
+    }));
   const xTicks = rawXTicks.map(({ value, label }) => ({ v: value, x: sx(value), label }));
 
   // 淡化的點先畫，符合篩選的點疊在上面（維持各點 DOM 順序穩定）

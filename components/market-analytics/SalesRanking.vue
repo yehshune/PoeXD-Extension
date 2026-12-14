@@ -87,12 +87,7 @@ const sharePercent = (row: RankingRow) => {
           type="button"
           :data-ma-target="row.key"
           :aria-pressed="selected === row.key"
-          class="ma-row group relative grid w-full cursor-pointer items-center gap-3 border-0 px-4 py-2.5 text-left text-[length:var(--pxd-font-body)] text-foreground focus-visible:outline-none"
-          :class="
-            showValue
-              ? 'grid-cols-[20px_32px_minmax(0,1fr)_auto_16px]'
-              : 'grid-cols-[20px_32px_minmax(0,1fr)_auto_16px]'
-          "
+          class="ma-row group relative grid w-full cursor-pointer grid-cols-[20px_var(--control-height-default)_minmax(0,1fr)_auto_16px] items-center gap-3 border-0 px-4 py-2.5 text-left text-[length:var(--pxd-font-body)] text-foreground focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[-1px] focus-visible:outline-ring"
           @click="emit('select', selected === row.key ? null : row.key)"
         >
           <span
@@ -112,11 +107,12 @@ const sharePercent = (row: RankingRow) => {
               {{ row.name }}
             </span>
             <span
+              v-if="row.kind === 'unique' || showValue"
               class="mt-0.5 flex items-center gap-1.5 text-[length:var(--pxd-font-caption)] text-muted-foreground"
             >
               <span v-if="row.kind === 'unique'" class="truncate">{{ row.baseType }}</span>
-              <span v-if="row.kind === 'unique'" aria-hidden="true">·</span>
-              <span class="shrink-0 tabular-nums">{{
+              <span v-if="row.kind === 'unique' && showValue" aria-hidden="true">·</span>
+              <span v-if="showValue" class="shrink-0 tabular-nums">{{
                 t('marketAnalytics.ranking.count', { count: row.count })
               }}</span>
             </span>

@@ -58,6 +58,17 @@ const header = useTemplateRef<HTMLElement>('header');
 const { height: headerHeight } = useElementSize(header, undefined, { box: 'border-box' });
 const stickyTop = computed(() => ({ '--ma-sticky-top': `${Math.ceil(headerHeight.value)}px` }));
 const isFiltered = computed(() => props.filters.size > 0 || props.dayFilter !== null);
+const hasConversion = computed(() => props.kpis.total !== undefined);
+const statsGridClass = computed(() => {
+  if (hasConversion.value) {
+    return isFiltered.value
+      ? 'md:grid-cols-[minmax(0,1.6fr)_repeat(4,minmax(0,1fr))]'
+      : 'md:grid-cols-[minmax(0,1.8fr)_repeat(3,minmax(0,1fr))]';
+  }
+  return isFiltered.value
+    ? 'md:grid-cols-[minmax(0,1.8fr)_repeat(2,minmax(0,1fr))]'
+    : 'md:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]';
+});
 
 // 實收的各通貨：全部都是神聖石時和換算後的營收一樣，就不重複列出
 const showReceived = computed(() => {
@@ -157,11 +168,7 @@ const KPI_VALUE =
     <dl
       data-ma-detail-stats
       class="ma-panel m-0 grid grid-cols-2 divide-y divide-[var(--pxd-o-divider-soft)] md:divide-x md:divide-y-0"
-      :class="
-        isFiltered
-          ? 'md:grid-cols-[minmax(0,1.6fr)_repeat(4,minmax(0,1fr))]'
-          : 'md:grid-cols-[minmax(0,1.8fr)_repeat(3,minmax(0,1fr))]'
-      "
+      :class="statsGridClass"
     >
       <div :class="[KPI_CELL, 'ma-lead-accent col-span-2 md:col-span-1']" data-ma-detail-revenue>
         <dt :class="KPI_LABEL">{{ t('marketAnalytics.detail.stats.revenue') }}</dt>
@@ -202,14 +209,14 @@ const KPI_VALUE =
         <dd class="m-0" :class="KPI_VALUE">{{ detail.all.count }}</dd>
       </div>
 
-      <div :class="KPI_CELL">
+      <div v-if="hasConversion" :class="KPI_CELL" data-ma-detail-median>
         <dt :class="KPI_LABEL">{{ t('marketAnalytics.detail.stats.median') }}</dt>
         <dd class="m-0" :class="KPI_VALUE">
           <CurrencyAmount :amount="detail.all.median" currency="divine" converted />
         </dd>
       </div>
 
-      <div :class="KPI_CELL">
+      <div v-if="hasConversion" :class="KPI_CELL" data-ma-detail-range>
         <dt :class="KPI_LABEL">{{ t('marketAnalytics.detail.stats.range') }}</dt>
         <dd class="m-0 flex flex-wrap items-center gap-1.5" :class="KPI_VALUE">
           <CurrencyAmount :amount="detail.all.min" currency="divine" converted />
@@ -229,7 +236,13 @@ const KPI_VALUE =
           {{ t('marketAnalytics.detail.stats.matched', { count: detail.matched.count }) }}
         </dt>
         <dd class="m-0 flex items-center gap-1.5" :class="KPI_VALUE">
-          <CurrencyAmount :amount="detail.matched.median" currency="divine" converted />
+          <CurrencyAmount
+            v-if="hasConversion"
+            :amount="detail.matched.median"
+            currency="divine"
+            converted
+          />
+          <template v-else>{{ detail.matched.count }}</template>
         </dd>
       </div>
     </dl>

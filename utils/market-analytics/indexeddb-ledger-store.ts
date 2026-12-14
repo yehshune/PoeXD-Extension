@@ -345,9 +345,9 @@ export function createIndexedDbSaleLedgerStore(
         const estimate = (await navigator.storage?.estimate?.()) as
           | (StorageEstimate & { usageDetails?: { indexedDB?: number } })
           | undefined;
-        // Chromium 的 usage 包含擴充 Service Worker 註冊檔（約 1 MB），優先取 IndexedDB 實際用量
-        const idb = estimate?.usageDetails?.indexedDB;
-        return typeof idb === 'number' ? idb : (estimate?.usage ?? 0);
+        // Chromium 的 usage 包含擴充 Service Worker 註冊檔（約 1 MB），且 0 byte 時會省略 indexedDB 鍵
+        if (estimate?.usageDetails) return estimate.usageDetails.indexedDB ?? 0;
+        return estimate?.usage ?? 0;
       } catch {
         return 0;
       }

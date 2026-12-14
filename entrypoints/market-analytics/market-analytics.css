@@ -10,13 +10,7 @@
 }
 
 /* 標題字族與清晰層級（400/500，不靠粗黑體撐層級） */
-.ma-heading {
-  font-family: var(--pxd-o-font);
-  font-weight: 400;
-  color: var(--pxd-o-title);
-  text-shadow: var(--pxd-o-title-shadow);
-}
-
+.ma-heading,
 .ma-section-title {
   font-family: var(--pxd-o-font);
   font-weight: 400;

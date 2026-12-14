@@ -2644,6 +2644,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.detail.chart.noModPoints':
     'No sale has both a value for this mod and a price that can be converted',
   'marketAnalytics.detail.filter.title': 'Value filters',
+  'marketAnalytics.detail.filter.search': 'Filter mods',
   'marketAnalytics.detail.filter.caption':
     'Type the value range to look at (one side is fine); click a mod name to keep only sales with that mod',
   'marketAnalytics.detail.filter.hintLabel': 'About value filters',

@@ -227,7 +227,7 @@ const onCurrency = (value: unknown) => {
       >
         {{ formatDateTime(row.record.soldAt) }}
       </span>
-      <span class="flex min-w-0 items-center gap-3">
+      <span data-ma-sale-item class="flex min-w-0 items-center gap-3">
         <SaleItemThumb :src="saleItemIcon(row.record.item)" data-ma-sale-icon />
         <span class="flex min-w-0 flex-col">
           <span

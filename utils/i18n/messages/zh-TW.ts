@@ -2494,6 +2494,7 @@ export const ZH_TW_MESSAGES = {
   'marketAnalytics.detail.chart.modHintLabel': '詞綴數值與售價說明',
   'marketAnalytics.detail.chart.noModPoints': '這條詞綴沒有同時有數值、而且換算得出售價的售出',
   'marketAnalytics.detail.filter.title': '數值篩選',
+  'marketAnalytics.detail.filter.search': '篩選詞綴',
   'marketAnalytics.detail.filter.caption':
     '輸入要看的數值範圍（只填一邊也可以）；點詞綴名稱只看有這條詞綴的售出',
   'marketAnalytics.detail.filter.hintLabel': '數值篩選說明',

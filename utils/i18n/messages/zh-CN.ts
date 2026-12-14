@@ -2497,6 +2497,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.detail.chart.modHintLabel': '词缀数值与售价说明',
   'marketAnalytics.detail.chart.noModPoints': '这条词缀没有同时有数值、而且换算得出售价的售出',
   'marketAnalytics.detail.filter.title': '数值筛选',
+  'marketAnalytics.detail.filter.search': '筛选词缀',
   'marketAnalytics.detail.filter.caption':
     '输入要看的数值范围（只填一边也可以）；点词缀名称只看有这条词缀的售出',
   'marketAnalytics.detail.filter.hintLabel': '数值筛选说明',
