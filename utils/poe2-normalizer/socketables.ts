@@ -12,6 +12,7 @@ import type {
   PoE2SocketableEffectKind,
   PoE2SocketableEntry,
   PoE2SocketablesArtifact,
+  RuneBudgetTier,
   SocketAnalysis,
 } from './types';
 
@@ -42,6 +43,68 @@ export const AUGMENT_IDS = Object.freeze({
   oxIdol: 'Metadata/Items/SoulCores/TalismanOx',
   rabbitIdol: 'Metadata/Items/SoulCores/TalismanRabbit',
 });
+
+export const TIER_AUGMENT_IDS: Readonly<
+  Record<
+    RuneBudgetTier,
+    {
+      readonly iron: string;
+      readonly tempered: string;
+      readonly desert: string;
+      readonly glacial: string;
+      readonly storm: string;
+      readonly ward: string;
+    }
+  >
+> = Object.freeze({
+  perfect: {
+    iron: AUGMENT_IDS.perfectIron,
+    tempered: AUGMENT_IDS.greaterTempered,
+    desert: AUGMENT_IDS.perfectDesert,
+    glacial: AUGMENT_IDS.perfectGlacial,
+    storm: AUGMENT_IDS.perfectStorm,
+    ward: AUGMENT_IDS.perfectWard,
+  },
+  greater: {
+    iron: AUGMENT_IDS.greaterIron,
+    tempered: AUGMENT_IDS.greaterTempered,
+    desert: AUGMENT_IDS.greaterDesert,
+    glacial: AUGMENT_IDS.greaterGlacial,
+    storm: AUGMENT_IDS.greaterStorm,
+    ward: AUGMENT_IDS.greaterWard,
+  },
+  normal: {
+    iron: AUGMENT_IDS.iron,
+    tempered: AUGMENT_IDS.tempered,
+    desert: AUGMENT_IDS.desert,
+    glacial: AUGMENT_IDS.glacial,
+    storm: AUGMENT_IDS.storm,
+    ward: AUGMENT_IDS.ward,
+  },
+});
+
+export function formatAugmentEffectText(
+  catalog: PoE2SocketablesArtifact,
+  augmentId: string,
+  kind: PoE2SocketableEffectKind,
+): string {
+  const entry = findAugmentById(catalog, augmentId) ?? findAugmentById(FALLBACK_POE2_SOCKETABLES, augmentId);
+  const effect = getAugmentEffect(entry, kind);
+  if (!effect) return '';
+  if (effect.range) return `${effect.range[0]}–${effect.range[1]}`;
+  return String(effect.value ?? '');
+}
+
+export function getAugmentScalarValue(
+  catalog: PoE2SocketablesArtifact,
+  augmentId: string,
+  kind: PoE2SocketableEffectKind,
+  fallback: number,
+): number {
+  const entry = findAugmentById(catalog, augmentId) ?? findAugmentById(FALLBACK_POE2_SOCKETABLES, augmentId);
+  const effect = getAugmentEffect(entry, kind);
+  return effect ? getEffectScalarValue(effect) : fallback;
+}
 
 /** 內建 PoE 2 1.0 核心局部增幅規格（與 `public/json/poe2/socketables.json` 對齊） */
 export const FALLBACK_POE2_SOCKETABLES: PoE2SocketablesArtifact = Object.freeze<PoE2SocketablesArtifact>({

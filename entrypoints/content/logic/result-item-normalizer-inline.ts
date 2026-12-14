@@ -3,29 +3,12 @@
  */
 import { getActiveUiLocale, t } from '@/utils/i18n';
 import type { NormalizedItemStats } from '@/utils/poe2-item-normalizer';
-import { createSvgIcon, type SvgIconSpec } from '@/utils/safe-dom';
+import { createSvgIcon } from '@/utils/safe-dom';
 import {
+  LOCK_ICON_SVG,
   removeOverrideHoverPopover,
   showOverrideHoverPopover,
 } from './result-item-normalizer-hover';
-
-const LOCK_ICON_SVG: SvgIconSpec = {
-  attrs: {
-    width: '12',
-    height: '12',
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '1.75',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true',
-  },
-  paths: [
-    'M7 11V7a5 5 0 0 1 10 0v4',
-    'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z',
-  ],
-};
 
 interface HoverPayload {
   stats: NormalizedItemStats;

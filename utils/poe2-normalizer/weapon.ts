@@ -30,9 +30,11 @@ import {
 } from './slot-and-sockets';
 import {
   AUGMENT_IDS,
+  TIER_AUGMENT_IDS,
   findAugmentById,
   getActivePoE2Socketables,
   getAugmentEffect,
+  getAugmentScalarValue,
   getEffectScalarValue,
   inferAugmentTypeFromItem,
   isAugmentAllowedOnItem,
@@ -88,33 +90,44 @@ function buildManualCandidate(
   }
 
   const tier = weaponRune.tier ?? 'perfect';
+  const tierIds = TIER_AUGMENT_IDS[tier];
   const defaultIdByType = (): string => {
     if (weaponRune.augmentId) return weaponRune.augmentId;
     switch (weaponRune.type) {
       case 'phys_percent':
-        if (tier === 'normal' || weaponRune.value <= 16) return AUGMENT_IDS.iron;
-        return tier === 'greater' || weaponRune.value <= 18
-          ? AUGMENT_IDS.greaterIron
-          : AUGMENT_IDS.perfectIron;
+        if (weaponRune.tier) return tierIds.iron;
+        return weaponRune.value <= 16
+          ? AUGMENT_IDS.iron
+          : weaponRune.value <= 18
+            ? AUGMENT_IDS.greaterIron
+            : AUGMENT_IDS.perfectIron;
       case 'flat_phys':
-        return tier === 'normal' || weaponRune.value <= 8
-          ? AUGMENT_IDS.tempered
-          : AUGMENT_IDS.greaterTempered;
+        return weaponRune.tier
+          ? tierIds.tempered
+          : weaponRune.value <= 8
+            ? AUGMENT_IDS.tempered
+            : AUGMENT_IDS.greaterTempered;
       case 'flat_fire':
-        if (tier === 'normal' || weaponRune.value <= 10) return AUGMENT_IDS.desert;
-        return tier === 'greater' || weaponRune.value <= 15
-          ? AUGMENT_IDS.greaterDesert
-          : AUGMENT_IDS.perfectDesert;
+        if (weaponRune.tier) return tierIds.desert;
+        return weaponRune.value <= 10
+          ? AUGMENT_IDS.desert
+          : weaponRune.value <= 15
+            ? AUGMENT_IDS.greaterDesert
+            : AUGMENT_IDS.perfectDesert;
       case 'flat_cold':
-        if (tier === 'normal' || weaponRune.value <= 9) return AUGMENT_IDS.glacial;
-        return tier === 'greater' || weaponRune.value <= 13
-          ? AUGMENT_IDS.greaterGlacial
-          : AUGMENT_IDS.perfectGlacial;
+        if (weaponRune.tier) return tierIds.glacial;
+        return weaponRune.value <= 9
+          ? AUGMENT_IDS.glacial
+          : weaponRune.value <= 13
+            ? AUGMENT_IDS.greaterGlacial
+            : AUGMENT_IDS.perfectGlacial;
       case 'flat_lightning':
-        if (tier === 'normal' || weaponRune.value <= 12) return AUGMENT_IDS.storm;
-        return tier === 'greater' || weaponRune.value <= 16
-          ? AUGMENT_IDS.greaterStorm
-          : AUGMENT_IDS.perfectStorm;
+        if (weaponRune.tier) return tierIds.storm;
+        return weaponRune.value <= 12
+          ? AUGMENT_IDS.storm
+          : weaponRune.value <= 16
+            ? AUGMENT_IDS.greaterStorm
+            : AUGMENT_IDS.perfectStorm;
       case 'flat_chaos':
         return AUGMENT_IDS.citaqualotlChaos;
       default:
@@ -151,111 +164,34 @@ function getAutoCandidates(
   tier: RuneBudgetTier,
   catalog: PoE2SocketablesArtifact,
 ): WeaponRuneCandidate[] {
-  const ironId =
-    tier === 'normal'
-      ? AUGMENT_IDS.iron
-      : tier === 'greater'
-        ? AUGMENT_IDS.greaterIron
-        : AUGMENT_IDS.perfectIron;
-  const temperedId = tier === 'normal' ? AUGMENT_IDS.tempered : AUGMENT_IDS.greaterTempered;
-  const desertId =
-    tier === 'normal'
-      ? AUGMENT_IDS.desert
-      : tier === 'greater'
-        ? AUGMENT_IDS.greaterDesert
-        : AUGMENT_IDS.perfectDesert;
-  const glacialId =
-    tier === 'normal'
-      ? AUGMENT_IDS.glacial
-      : tier === 'greater'
-        ? AUGMENT_IDS.greaterGlacial
-        : AUGMENT_IDS.perfectGlacial;
-  const stormId =
-    tier === 'normal'
-      ? AUGMENT_IDS.storm
-      : tier === 'greater'
-        ? AUGMENT_IDS.greaterStorm
-        : AUGMENT_IDS.perfectStorm;
-
-  const iron = findAugmentById(catalog, ironId);
-  const tempered = findAugmentById(catalog, temperedId);
-  const desert = findAugmentById(catalog, desertId);
-  const glacial = findAugmentById(catalog, glacialId);
-  const storm = findAugmentById(catalog, stormId);
-
-  const physPct = getEffectScalarValue(
-    getAugmentEffect(iron, 'phys_percent') ?? {
-      kind: 'phys_percent',
-      value: tier === 'normal' ? 16 : tier === 'greater' ? 18 : 20,
-    },
-  );
-  const physFlat = getEffectScalarValue(
-    getAugmentEffect(tempered, 'flat_phys') ?? {
-      kind: 'flat_phys',
-      range: tier === 'normal' ? [6, 9] : [9, 12],
-    },
-  );
-  const fireFlat = getEffectScalarValue(
-    getAugmentEffect(desert, 'flat_fire') ?? {
-      kind: 'flat_fire',
-      range: tier === 'normal' ? [7, 11] : tier === 'greater' ? [13, 16] : [17, 20],
-    },
-  );
-  const coldFlat = getEffectScalarValue(
-    getAugmentEffect(glacial, 'flat_cold') ?? {
-      kind: 'flat_cold',
-      range: tier === 'normal' ? [6, 10] : tier === 'greater' ? [9, 15] : [16, 20],
-    },
-  );
-  const stormFlat = getEffectScalarValue(
-    getAugmentEffect(storm, 'flat_lightning') ?? {
-      kind: 'flat_lightning',
-      range: tier === 'normal' ? [1, 20] : tier === 'greater' ? [1, 30] : [1, 40],
-    },
-  );
+  const ids = TIER_AUGMENT_IDS[tier];
+  const makeCandidate = (
+    augmentId: string,
+    effectKind: 'phys_percent' | 'flat_phys' | 'flat_fire' | 'flat_cold' | 'flat_lightning',
+    kind: WeaponRuneCandidate['kind'],
+  ): WeaponRuneCandidate => {
+    const entry = findAugmentById(catalog, augmentId);
+    return {
+      augmentId,
+      name: entry?.name ?? augmentId,
+      augmentType: entry?.augmentType ?? 'rune',
+      kind,
+      value: getAugmentScalarValue(catalog, augmentId, effectKind, 0),
+    };
+  };
 
   // 三元素點傷完整納入候選（1.0 數值下暴風均傷最高，若未來版本改動火／冰數值會自動改選）
   const elemCandidates: WeaponRuneCandidate[] = [
-    {
-      augmentId: stormId,
-      name: storm?.name ?? stormId,
-      augmentType: storm?.augmentType ?? 'rune',
-      kind: 'flat_elem',
-      value: stormFlat,
-    },
-    {
-      augmentId: desertId,
-      name: desert?.name ?? desertId,
-      augmentType: desert?.augmentType ?? 'rune',
-      kind: 'flat_elem',
-      value: fireFlat,
-    },
-    {
-      augmentId: glacialId,
-      name: glacial?.name ?? glacialId,
-      augmentType: glacial?.augmentType ?? 'rune',
-      kind: 'flat_elem',
-      value: coldFlat,
-    },
+    makeCandidate(ids.storm, 'flat_lightning', 'flat_elem'),
+    makeCandidate(ids.desert, 'flat_fire', 'flat_elem'),
+    makeCandidate(ids.glacial, 'flat_cold', 'flat_elem'),
   ];
 
   if (mode === 'auto_elem') return elemCandidates;
 
   const physCandidates: WeaponRuneCandidate[] = [
-    {
-      augmentId: ironId,
-      name: iron?.name ?? ironId,
-      augmentType: iron?.augmentType ?? 'rune',
-      kind: 'phys_percent',
-      value: physPct,
-    },
-    {
-      augmentId: temperedId,
-      name: tempered?.name ?? temperedId,
-      augmentType: tempered?.augmentType ?? 'rune',
-      kind: 'flat_phys',
-      value: physFlat,
-    },
+    makeCandidate(ids.iron, 'phys_percent', 'phys_percent'),
+    makeCandidate(ids.tempered, 'flat_phys', 'flat_phys'),
   ];
 
   return mode === 'auto_dps' ? [...physCandidates, ...elemCandidates] : physCandidates;
@@ -505,63 +441,41 @@ export function normalizeWeapon(
     const apsOptions = allowAps ? [0, 1] : [0];
     const chaosOptions = allowChaos ? [0, 1] : [0];
 
-    if (
+    const rawCandidates =
       weaponRune.type === 'auto_dps' ||
       weaponRune.type === 'auto_phys' ||
       weaponRune.type === 'auto_elem'
-    ) {
-      const candidates = getAutoCandidates(weaponRune.type, budgetTier, catalog).filter((cand) =>
-        isAugmentAllowedOnItem(findAugmentById(catalog, cand.augmentId), socketAnalysis),
-      );
-      const isBetter = (a: WeaponPlanEval, b: WeaponPlanEval): boolean => {
-        if (weaponRune.type === 'auto_phys') return a.pdps > b.pdps;
-        if (weaponRune.type === 'auto_elem') {
-          return allowChaos ? a.dps > b.dps : a.edps > b.edps || (a.edps === b.edps && a.dps > b.dps);
-        }
-        return a.dps > b.dps;
-      };
+        ? getAutoCandidates(weaponRune.type, budgetTier, catalog)
+        : ([buildManualCandidate(weaponRune, catalog)].filter(Boolean) as WeaponRuneCandidate[]);
+    const candidates = rawCandidates.filter((cand) =>
+      isAugmentAllowedOnItem(findAugmentById(catalog, cand.augmentId), socketAnalysis),
+    );
+    const isBetter = (a: WeaponPlanEval, b: WeaponPlanEval): boolean => {
+      if (weaponRune.type === 'auto_phys') return a.pdps > b.pdps;
+      if (weaponRune.type === 'auto_elem') {
+        return allowChaos ? a.dps > b.dps : a.edps > b.edps || (a.edps === b.edps && a.dps > b.dps);
+      }
+      return a.dps > b.dps;
+    };
 
-      let chosen: WeaponPlanEval | null = null;
-      for (const apsCount of apsOptions) {
-        for (const chaosCount of chaosOptions) {
-          const remaining = targetSockets - apsCount - chaosCount;
-          if (remaining < 0) continue;
-          if (remaining === 0 || candidates.length === 0) {
-            const ev = evaluatePlan(apsCount, chaosCount, null, 0);
-            if (!chosen || isBetter(ev, chosen)) chosen = ev;
-            continue;
-          }
-          for (const cand of candidates) {
-            const count = cand.limit ? Math.min(remaining, cand.limit) : remaining;
-            const ev = evaluatePlan(apsCount, chaosCount, cand, count);
-            if (!chosen || isBetter(ev, chosen)) chosen = ev;
-          }
+    let chosen: WeaponPlanEval | null = null;
+    for (const apsCount of apsOptions) {
+      for (const chaosCount of chaosOptions) {
+        const remaining = targetSockets - apsCount - chaosCount;
+        if (remaining < 0) continue;
+        if (remaining === 0 || candidates.length === 0) {
+          const ev = evaluatePlan(apsCount, chaosCount, null, 0);
+          if (!chosen || isBetter(ev, chosen)) chosen = ev;
+          continue;
+        }
+        for (const cand of candidates) {
+          const count = cand.limit ? Math.min(remaining, cand.limit) : remaining;
+          const ev = evaluatePlan(apsCount, chaosCount, cand, count);
+          if (!chosen || isBetter(ev, chosen)) chosen = ev;
         }
       }
-      best = chosen ?? evaluatePlan(0, 0, null, 0);
-    } else {
-      const rawManual = buildManualCandidate(weaponRune, catalog);
-      const manual =
-        rawManual && isAugmentAllowedOnItem(findAugmentById(catalog, rawManual.augmentId), socketAnalysis)
-          ? rawManual
-          : null;
-      let chosen: WeaponPlanEval | null = null;
-      for (const apsCount of apsOptions) {
-        for (const chaosCount of chaosOptions) {
-          const remaining = targetSockets - apsCount - chaosCount;
-          if (remaining < 0) continue;
-          const count =
-            manual && remaining > 0
-              ? manual.limit
-                ? Math.min(remaining, manual.limit)
-                : remaining
-              : 0;
-          const ev = evaluatePlan(apsCount, chaosCount, manual, count);
-          if (!chosen || ev.dps > chosen.dps) chosen = ev;
-        }
-      }
-      best = chosen ?? evaluatePlan(0, 0, null, 0);
     }
+    best = chosen ?? evaluatePlan(0, 0, null, 0);
   }
 
   const diffDps = roundToTwo(best.dps - currentDps);

@@ -11,7 +11,9 @@ import { createVersionedStorageKeys } from '@/utils/storage-contracts';
 import type { PoeVersion } from '@/utils/trade-context';
 import {
   AUGMENT_IDS,
+  TIER_AUGMENT_IDS,
   findAugmentById,
+  formatAugmentEffectText,
   getActivePoE2Socketables,
   getAugmentEffect,
   getEffectScalarValue,
@@ -75,46 +77,28 @@ interface TieredRuneOptionDef<TConfig> {
   readonly normal?: TierVariantSpec<TConfig>;
 }
 
-function autoWeaponDef(
-  key: 'auto_dps' | 'auto_phys' | 'auto_elem',
+function makeAutoDef<TKey extends string, TConfig extends { type: TKey; value: number; tier?: RuneBudgetTier }>(
+  key: TKey,
   perfectMeta: I18nKey,
   greaterMeta: I18nKey,
   normalMeta: I18nKey,
-): TieredRuneOptionDef<WeaponRuneConfig> {
+): TieredRuneOptionDef<TConfig> {
   const labelKey = `normalizer.rune.${key}` as I18nKey;
   const shortLabelKey = `normalizer.runeShort.${key}` as I18nKey;
   return {
     key,
     mode: 'auto',
     group: 'auto',
-    perfect: { labelKey, shortLabelKey, metaKey: perfectMeta, config: { type: key, value: 0, tier: 'perfect' } },
-    greater: { labelKey, shortLabelKey, metaKey: greaterMeta, config: { type: key, value: 0, tier: 'greater' } },
-    normal: { labelKey, shortLabelKey, metaKey: normalMeta, config: { type: key, value: 0, tier: 'normal' } },
-  };
-}
-
-function autoArmourDef(
-  key: 'auto_def' | 'auto_ward',
-  perfectMeta: I18nKey,
-  greaterMeta: I18nKey,
-  normalMeta: I18nKey,
-): TieredRuneOptionDef<ArmourRuneConfig> {
-  const labelKey = `normalizer.rune.${key}` as I18nKey;
-  const shortLabelKey = `normalizer.runeShort.${key}` as I18nKey;
-  return {
-    key,
-    mode: 'auto',
-    group: 'auto',
-    perfect: { labelKey, shortLabelKey, metaKey: perfectMeta, config: { type: key, value: 0, tier: 'perfect' } },
-    greater: { labelKey, shortLabelKey, metaKey: greaterMeta, config: { type: key, value: 0, tier: 'greater' } },
-    normal: { labelKey, shortLabelKey, metaKey: normalMeta, config: { type: key, value: 0, tier: 'normal' } },
+    perfect: { labelKey, shortLabelKey, metaKey: perfectMeta, config: { type: key, value: 0, tier: 'perfect' } as TConfig },
+    greater: { labelKey, shortLabelKey, metaKey: greaterMeta, config: { type: key, value: 0, tier: 'greater' } as TConfig },
+    normal: { labelKey, shortLabelKey, metaKey: normalMeta, config: { type: key, value: 0, tier: 'normal' } as TConfig },
   };
 }
 
 export const WEAPON_RUNE_DEFS: readonly TieredRuneOptionDef<WeaponRuneConfig>[] = [
-  autoWeaponDef('auto_dps', 'normalizer.runeMeta.auto_dps', 'normalizer.runeMeta.auto_dps_greater', 'normalizer.runeMeta.auto_dps_normal'),
-  autoWeaponDef('auto_phys', 'normalizer.runeMeta.auto_phys', 'normalizer.runeMeta.auto_phys_greater', 'normalizer.runeMeta.auto_phys_normal'),
-  autoWeaponDef('auto_elem', 'normalizer.runeMeta.auto_elem', 'normalizer.runeMeta.auto_elem_greater', 'normalizer.runeMeta.auto_elem_normal'),
+  makeAutoDef('auto_dps', 'normalizer.runeMeta.auto_dps', 'normalizer.runeMeta.auto_dps_greater', 'normalizer.runeMeta.auto_dps_normal'),
+  makeAutoDef('auto_phys', 'normalizer.runeMeta.auto_phys', 'normalizer.runeMeta.auto_phys_greater', 'normalizer.runeMeta.auto_phys_normal'),
+  makeAutoDef('auto_elem', 'normalizer.runeMeta.auto_elem', 'normalizer.runeMeta.auto_elem_greater', 'normalizer.runeMeta.auto_elem_normal'),
   {
     key: 'phys_pct',
     mode: 'manual',
@@ -273,8 +257,8 @@ export const WEAPON_RUNE_DEFS: readonly TieredRuneOptionDef<WeaponRuneConfig>[] 
 ];
 
 export const ARMOUR_RUNE_DEFS: readonly TieredRuneOptionDef<ArmourRuneConfig>[] = [
-  autoArmourDef('auto_def', 'normalizer.runeMeta.auto_def', 'normalizer.runeMeta.auto_def_greater', 'normalizer.runeMeta.auto_def_normal'),
-  autoArmourDef('auto_ward', 'normalizer.runeMeta.auto_ward', 'normalizer.runeMeta.auto_ward_greater', 'normalizer.runeMeta.auto_ward_normal'),
+  makeAutoDef('auto_def', 'normalizer.runeMeta.auto_def', 'normalizer.runeMeta.auto_def_greater', 'normalizer.runeMeta.auto_def_normal'),
+  makeAutoDef('auto_ward', 'normalizer.runeMeta.auto_ward', 'normalizer.runeMeta.auto_ward_greater', 'normalizer.runeMeta.auto_ward_normal'),
   {
     key: 'auto_block',
     mode: 'auto',
@@ -435,6 +419,20 @@ function resolveDynamicValue<TConfig extends { value: number }>(
   return { ...variant.config, value: getEffectScalarValue(effect) };
 }
 
+function resolveOptionMeta(
+  defKey: string,
+  metaKey: I18nKey | undefined,
+  tier: RuneBudgetTier,
+  catalog: PoE2SocketablesArtifact,
+): string | undefined {
+  if (!metaKey) return undefined;
+  if (defKey === 'auto_elem') {
+    const stormRange = formatAugmentEffectText(catalog, TIER_AUGMENT_IDS[tier].storm, 'flat_lightning');
+    return t(metaKey, { range: stormRange });
+  }
+  return t(metaKey);
+}
+
 function materializeTieredOptions<TConfig extends { value: number }>(
   defs: readonly TieredRuneOptionDef<TConfig>[],
   tier: RuneBudgetTier,
@@ -447,7 +445,7 @@ function materializeTieredOptions<TConfig extends { value: number }>(
       key: def.key,
       label: t(variant.labelKey),
       shortLabel: t(variant.shortLabelKey),
-      meta: variant.metaKey ? t(variant.metaKey) : undefined,
+      meta: resolveOptionMeta(def.key, variant.metaKey, tier, active),
       mode: def.mode,
       group: def.group,
       config: resolveDynamicValue(variant, active),
@@ -536,7 +534,12 @@ export function getWeaponTabForConfig(config: WeaponRuneConfig): RuneTabMode {
     : 'manual';
 }
 
-export function getArmourTabForConfig(config: ArmourRuneConfig): RuneTabMode {
+export function getArmourTabForConfig(
+  config: ArmourRuneConfig,
+  persistedKey?: string,
+): RuneTabMode {
+  if (persistedKey === 'auto_block') return 'auto';
+  if (persistedKey === 'block_15') return 'manual';
   return config.type === 'auto_def' ||
     config.type === 'auto_ward' ||
     config.type === 'flat_def' ||

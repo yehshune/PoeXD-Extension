@@ -20,7 +20,7 @@ import { createSvgIcon, type SvgIconSpec } from '@/utils/safe-dom';
 
 export const OVERRIDE_POPOVER_CLASS = 'poexd-override-popover';
 
-const LOCK_ICON_SVG: SvgIconSpec = {
+export const LOCK_ICON_SVG: SvgIconSpec = {
   attrs: {
     width: '12',
     height: '12',
@@ -171,7 +171,11 @@ function appendCostSection(
 function appendStatsRows(doc: Document, sec: HTMLElement, stats: NormalizedItemStats): void {
   if (stats.type === 'weapon') {
     const w = stats as WeaponNormalizedStats;
-    const cleanDetail = `${w.clean.dps} DPS (${w.clean.pdps}p / ${w.clean.edps}e)`;
+    const cleanDetail = t('normalizer.hover.weaponSplit', {
+      dps: w.clean.dps,
+      pdps: w.clean.pdps,
+      edps: w.clean.edps,
+    });
     const potDetail = `${w.potential.dps} DPS (${formatSigned(w.potential.diffDps)})`;
     sec.append(
       createKvRow(doc, t('normalizer.hover.cleanBase'), cleanDetail, 'poexd-override-popover-kv--muted'),
@@ -197,9 +201,11 @@ function appendStatsRows(doc: Document, sec: HTMLElement, stats: NormalizedItemS
     const a = stats as ArmourNormalizedStats;
     if (!a.isPureWard) {
       const breakdownParts: string[] = [];
-      if (a.clean.armour > 0) breakdownParts.push(`AR ${a.clean.armour}`);
-      if (a.clean.evasion > 0) breakdownParts.push(`EV ${a.clean.evasion}`);
-      if (a.clean.energyShield > 0) breakdownParts.push(`ES ${a.clean.energyShield}`);
+      if (a.clean.armour > 0) breakdownParts.push(`${t('normalizer.hover.arShort')} ${a.clean.armour}`);
+      if (a.clean.evasion > 0) breakdownParts.push(`${t('normalizer.hover.evShort')} ${a.clean.evasion}`);
+      if (a.clean.energyShield > 0) {
+        breakdownParts.push(`${t('normalizer.hover.esShort')} ${a.clean.energyShield}`);
+      }
       const cleanVal =
         breakdownParts.length > 1
           ? `${a.clean.totalDefense} (${breakdownParts.join(' / ')})`
@@ -386,7 +392,7 @@ export function showOverrideHoverPopover(
     const height = popover.offsetHeight || 180;
     const left = Math.max(8, Math.min(vw - width - 8, rect.left));
     const preferBelow = rect.bottom + 8 + height <= vh;
-    const top = preferBelow ? rect.bottom + 6 : Math.max(8, rect.top - height - 6);
+    const top = preferBelow ? rect.bottom + 4 : Math.max(8, rect.top - height - 4);
     popover.style.left = `${Math.round(left)}px`;
     popover.style.top = `${Math.round(top)}px`;
   }

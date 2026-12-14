@@ -23,6 +23,12 @@ import {
   resolveWeaponConfigByKey,
   type RuneTabMode,
 } from '@/utils/poe2-normalizer/presets';
+import {
+  AUGMENT_IDS,
+  TIER_AUGMENT_IDS,
+  formatAugmentEffectText,
+  getActivePoE2Socketables,
+} from '@/utils/poe2-normalizer/socketables';
 import type { SvgIconSpec } from '@/utils/safe-dom';
 import {
   ARMOUR_BLOCK_SORT_MODES,
@@ -258,44 +264,46 @@ export function getNormalizerSortMetric(
   }
 }
 
-const TIER_WEAPON_VALUES: Record<
-  RuneBudgetTier,
-  { iron: number; tempered: string; fire: string; cold: string; lightning: string }
-> = {
-  perfect: { iron: 20, tempered: '9–12', fire: '17–20', cold: '16–20', lightning: '1–40' },
-  greater: { iron: 18, tempered: '9–12', fire: '13–16', cold: '9–15', lightning: '1–30' },
-  normal: { iron: 16, tempered: '6–9', fire: '7–11', cold: '6–10', lightning: '1–20' },
+const TIER_LABEL_KEYS: Readonly<Record<RuneBudgetTier, 'normalizer.tier.perfect' | 'normalizer.tier.greater' | 'normalizer.tier.normal'>> = {
+  perfect: 'normalizer.tier.perfect',
+  greater: 'normalizer.tier.greater',
+  normal: 'normalizer.tier.normal',
 };
 
-const TIER_ARMOUR_VALUES: Record<RuneBudgetTier, { iron: number; ward: number }> = {
-  perfect: { iron: 20, ward: 30 },
-  greater: { iron: 18, ward: 25 },
-  normal: { iron: 16, ward: 20 },
-};
-
-function tierDisplayLabel(tier: RuneBudgetTier): string {
-  if (tier === 'normal') return t('normalizer.tier.normal');
-  return tier === 'greater' ? t('normalizer.tier.greater') : t('normalizer.tier.perfect');
-}
-
-function buildWeaponHelpTooltip(tier: RuneBudgetTier): string {
-  const vals = TIER_WEAPON_VALUES[tier];
+function buildWeaponHelpTooltip(
+  tier: RuneBudgetTier,
+  socketables?: PoE2SocketablesArtifact,
+): string {
+  const catalog = getActivePoE2Socketables(socketables);
+  const ids = TIER_AUGMENT_IDS[tier];
   return t('normalizer.help.weaponAuto', {
-    tier: tierDisplayLabel(tier),
-    iron: vals.iron,
-    tempered: vals.tempered,
-    fire: vals.fire,
-    cold: vals.cold,
-    lightning: vals.lightning,
+    tier: t(TIER_LABEL_KEYS[tier]),
+    iron: formatAugmentEffectText(catalog, ids.iron, 'phys_percent'),
+    tempered: formatAugmentEffectText(catalog, ids.tempered, 'flat_phys'),
+    fire: formatAugmentEffectText(catalog, ids.desert, 'flat_fire'),
+    cold: formatAugmentEffectText(catalog, ids.glacial, 'flat_cold'),
+    lightning: formatAugmentEffectText(catalog, ids.storm, 'flat_lightning'),
+    aps: formatAugmentEffectText(catalog, AUGMENT_IDS.quipolatl, 'aps_percent'),
+    chaos: formatAugmentEffectText(catalog, AUGMENT_IDS.citaqualotlChaos, 'flat_chaos'),
   });
 }
 
-function buildArmourHelpTooltip(tier: RuneBudgetTier): string {
-  const vals = TIER_ARMOUR_VALUES[tier];
+function buildArmourHelpTooltip(
+  tier: RuneBudgetTier,
+  socketables?: PoE2SocketablesArtifact,
+): string {
+  const catalog = getActivePoE2Socketables(socketables);
+  const ids = TIER_AUGMENT_IDS[tier];
+  const fAr = formatAugmentEffectText(catalog, AUGMENT_IDS.foundations, 'flat_armour');
+  const fEv = formatAugmentEffectText(catalog, AUGMENT_IDS.foundations, 'flat_evasion');
+  const fEs = formatAugmentEffectText(catalog, AUGMENT_IDS.foundations, 'flat_es');
   return t('normalizer.help.armourAuto', {
-    tier: tierDisplayLabel(tier),
-    iron: vals.iron,
-    ward: vals.ward,
+    tier: t(TIER_LABEL_KEYS[tier]),
+    iron: formatAugmentEffectText(catalog, ids.iron, 'def_percent'),
+    foundations: `+${fAr}/+${fEv}/+${fEs}`,
+    ward: formatAugmentEffectText(catalog, ids.ward, 'flat_ward'),
+    wardPct: formatAugmentEffectText(catalog, AUGMENT_IDS.wardingReinforcement, 'ward_percent'),
+    block: formatAugmentEffectText(catalog, AUGMENT_IDS.oxIdol, 'block_percent'),
   });
 }
 
@@ -396,7 +404,8 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
       getTitle: () => t('normalizer.btn.weaponTitle'),
       getHeader: () => t('normalizer.btn.weaponHeader'),
       getHelpLabel: () => t('normalizer.help.label'),
-      getHelpTooltip: () => buildWeaponHelpTooltip(ctx.getRuneConfig().weaponRune.tier ?? 'perfect'),
+      getHelpTooltip: () =>
+        buildWeaponHelpTooltip(ctx.getRuneConfig().weaponRune.tier ?? 'perfect', ctx.getSocketables()),
       getOptions: () => {
         const cfg = ctx.getRuneConfig();
         const tier = cfg.weaponRune.tier ?? 'perfect';
@@ -470,7 +479,7 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
           titleText: t('normalizer.activeWeaponRune', { label: labelWithMeta }),
           headerText: t('normalizer.btn.weaponHeader'),
           helpLabel: t('normalizer.help.label'),
-          helpTooltip: buildWeaponHelpTooltip(tier),
+          helpTooltip: buildWeaponHelpTooltip(tier, ctx.getSocketables()),
           buttonLabel: formatWeaponTargetLabel(cfg, ctx.getSocketables()),
           isActive: false,
           isMuted: isNone,
@@ -487,7 +496,8 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
       getTitle: () => t('normalizer.btn.armourTitle'),
       getHeader: () => t('normalizer.btn.armourHeader'),
       getHelpLabel: () => t('normalizer.help.label'),
-      getHelpTooltip: () => buildArmourHelpTooltip(ctx.getRuneConfig().armourRune.tier ?? 'perfect'),
+      getHelpTooltip: () =>
+        buildArmourHelpTooltip(ctx.getRuneConfig().armourRune.tier ?? 'perfect', ctx.getSocketables()),
       getOptions: () => {
         const cfg = ctx.getRuneConfig();
         const tier = cfg.armourRune.tier ?? 'perfect';
@@ -543,7 +553,7 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
           titleText: t('normalizer.activeArmourRune', { label: labelWithMeta }),
           headerText: t('normalizer.btn.armourHeader'),
           helpLabel: t('normalizer.help.label'),
-          helpTooltip: buildArmourHelpTooltip(tier),
+          helpTooltip: buildArmourHelpTooltip(tier, ctx.getSocketables()),
           buttonLabel: currentOpt.shortLabel,
           isActive: false,
           isMuted: isNone,

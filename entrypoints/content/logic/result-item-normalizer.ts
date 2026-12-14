@@ -162,7 +162,7 @@ export class ResultItemNormalizerAdapter {
     }
     if (!this.userOverrodeArmour) {
       next.armourRune = materialized.armourRune;
-      this.armourTab = getArmourTabForConfig(materialized.armourRune);
+      this.armourTab = getArmourTabForConfig(materialized.armourRune, saved.armourKey);
     }
     if (!this.userOverrodeSceptre) {
       next.sceptreRune = materialized.sceptreRune;

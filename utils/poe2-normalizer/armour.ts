@@ -30,9 +30,11 @@ import {
 } from './slot-and-sockets';
 import {
   AUGMENT_IDS,
+  TIER_AUGMENT_IDS,
   findAugmentById,
   getActivePoE2Socketables,
   getAugmentEffect,
+  getAugmentScalarValue,
   getEffectScalarValue,
   inferAugmentTypeFromItem,
   isAugmentAllowedOnItem,
@@ -379,42 +381,17 @@ export function normalizeArmour(
   const isPureWardBase = currentTotal === 0 && currentWard > 0;
   let best: ArmourEval;
 
-  const ironId =
-    tier === 'normal'
-      ? AUGMENT_IDS.iron
-      : tier === 'greater'
-        ? AUGMENT_IDS.greaterIron
-        : AUGMENT_IDS.perfectIron;
+  const tierIds = TIER_AUGMENT_IDS[tier];
+  const ironId = tierIds.iron;
   const ironEntry = findAugmentById(catalog, ironId);
-  const ironVal = getEffectScalarValue(
-    getAugmentEffect(ironEntry, 'def_percent') ?? {
-      kind: 'def_percent',
-      value: tier === 'normal' ? 16 : tier === 'greater' ? 18 : 20,
-    },
-  );
+  const ironVal = getAugmentScalarValue(catalog, ironId, 'def_percent', 20);
   const foundationsEntry = findAugmentById(catalog, AUGMENT_IDS.foundations);
-  const foundAr = getEffectScalarValue(
-    getAugmentEffect(foundationsEntry, 'flat_armour') ?? { kind: 'flat_armour', value: 30 },
-  );
-  const foundEv = getEffectScalarValue(
-    getAugmentEffect(foundationsEntry, 'flat_evasion') ?? { kind: 'flat_evasion', value: 30 },
-  );
-  const foundEs = getEffectScalarValue(
-    getAugmentEffect(foundationsEntry, 'flat_es') ?? { kind: 'flat_es', value: 10 },
-  );
-  const wardFlatId =
-    tier === 'normal'
-      ? AUGMENT_IDS.ward
-      : tier === 'greater'
-        ? AUGMENT_IDS.greaterWard
-        : AUGMENT_IDS.perfectWard;
+  const foundAr = getAugmentScalarValue(catalog, AUGMENT_IDS.foundations, 'flat_armour', 30);
+  const foundEv = getAugmentScalarValue(catalog, AUGMENT_IDS.foundations, 'flat_evasion', 30);
+  const foundEs = getAugmentScalarValue(catalog, AUGMENT_IDS.foundations, 'flat_es', 10);
+  const wardFlatId = tierIds.ward;
   const wardFlatEntry = findAugmentById(catalog, wardFlatId);
-  const wardFlatVal = getEffectScalarValue(
-    getAugmentEffect(wardFlatEntry, 'flat_ward') ?? {
-      kind: 'flat_ward',
-      value: tier === 'normal' ? 20 : tier === 'greater' ? 25 : 30,
-    },
-  );
+  const wardFlatVal = getAugmentScalarValue(catalog, wardFlatId, 'flat_ward', 30);
   const wardPctEntry = findAugmentById(catalog, AUGMENT_IDS.wardingReinforcement);
   const wardPctVal = getEffectScalarValue(
     getAugmentEffect(wardPctEntry, 'ward_percent') ?? { kind: 'ward_percent', value: 20 },

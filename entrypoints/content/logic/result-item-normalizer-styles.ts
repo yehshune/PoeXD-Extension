@@ -172,9 +172,9 @@ export function buildItemNormalizerCss(): string {
       }
       .poexd-override-popover-tag {
         display: inline-block;
-        padding: 1px 6px;
+        padding: 0 4px;
         font-size: 11px;
-        line-height: 1.3;
+        line-height: 1.45;
         color: oklch(0.84 0.035 80);
         background: oklch(0.24 0.014 78 / 0.6);
         border: 1px solid oklch(0.92 0.01 80 / 0.14);

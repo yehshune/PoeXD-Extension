@@ -9,7 +9,8 @@ import type {
   ToolbarDropdownOption,
   ToolbarDropdownToggle,
   ToolbarSegmentedControl,
-  ToolbarSegmentOption,
+  ToolbarSegmentState,
+  ToolbarToggleState,
 } from './result-sort-toolbar';
 
 export type SortMode =
@@ -51,20 +52,8 @@ export interface SortExtraControl {
     isMuted?: boolean;
     hidden?: boolean;
     hiddenKeys?: ReadonlySet<string>;
-    segments?: Array<{
-      key: string;
-      label?: string;
-      activeKey: string;
-      disabled?: boolean;
-      options: ToolbarSegmentOption[];
-    }>;
-    toggles?: Array<{
-      key: string;
-      label: string;
-      meta?: string;
-      checked: boolean;
-      disabled?: boolean;
-    }>;
+    segments?: ToolbarSegmentState[];
+    toggles?: ToolbarToggleState[];
   };
 }
 

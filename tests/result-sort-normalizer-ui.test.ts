@@ -327,6 +327,34 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     );
   });
 
+  it('已記憶的 auto_block 重載後還原至「自動推導」分頁並保持 auto_block 儲存鍵', async () => {
+    const mem = createMemoryStorage({ armourKey: 'auto_block', armourTier: 'perfect' });
+    const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.storage);
+    const { results, rowTotal } = mountPoe2TradeDom(
+      makeRowHtml(
+        'arm-1',
+        '<span data-field="ar" class="s lc">護甲<span class="colourAugmented">500</span></span>',
+      ),
+    );
+    const items = [makeBodyArmour('arm-1', 500, 1)];
+    cache.ingestBatch(items, { sourceSearchId: 'q-autoblock', league: 'Standard' });
+    const batch = { searchId: 'q-autoblock', league: 'Standard', results: items, isNewSearch: true };
+    norm.onFetchBatch(batch);
+    sort.onFetchBatch(batch);
+    sort.apply(results);
+    await flushMicrotasks();
+
+    const armourPopover = rowTotal.querySelector('.poexd-armour-popover')!;
+    expect(
+      armourPopover
+        .querySelector('[data-segment-key="mode"] [data-segment-val="auto"]')
+        ?.classList.contains('poexd-active'),
+    ).toBe(true);
+    expect(
+      armourPopover.querySelector('[data-value="auto_block"]')?.classList.contains('poexd-selected'),
+    ).toBe(true);
+  });
+
   it('接管官方排序時顯示「擴充排序中」橫條、標示已顯示筆數，點按鈕可切回官方原始排序', () => {
     const mem = createMemoryStorage();
     const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.storage);
