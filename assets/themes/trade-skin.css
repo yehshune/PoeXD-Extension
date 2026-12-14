@@ -1095,7 +1095,7 @@
 
 :host([data-poexd-theme]) [data-page-guide-header],
 [data-poexd-theme] [data-page-guide-header] {
-  padding-bottom: var(--pxd-space-md);
+  padding-bottom: var(--pxd-space-lg);
   border-bottom: 1px solid var(--pxd-o-rule);
 }
 
@@ -1117,7 +1117,53 @@
 [data-poexd-theme] [data-page-guide-shortcuts] kbd {
   border-color: var(--pxd-o-divider);
   background-color: var(--pxd-o-ctl);
-  color: var(--pxd-o-text);
+  color: var(--pxd-o-muted);
+}
+
+/* 導覽控制項：開關列滑過底色、子群組左引導線、預覽卡片與零圓角方形色票，與設定頁維持同一套官方帳本語彙 */
+:host([data-poexd-theme]) [data-page-guide-setup] [data-setup-row]:hover,
+[data-poexd-theme] [data-page-guide-setup] [data-setup-row]:hover {
+  background-color: var(--pxd-o-cell);
+}
+
+:host([data-poexd-theme]) [data-page-guide-setup] [data-setup-group],
+[data-poexd-theme] [data-page-guide-setup] [data-setup-group] {
+  border-left-color: var(--pxd-o-divider);
+}
+
+:host([data-poexd-theme]) [data-setup-preview='market-translation'],
+[data-poexd-theme] [data-setup-preview='market-translation'] {
+  border-color: var(--pxd-o-divider);
+  background-color: var(--pxd-o-panel);
+}
+
+:host([data-poexd-theme]) [data-setup-preview='market-translation'] [data-setup-preview-header],
+[data-poexd-theme] [data-setup-preview='market-translation'] [data-setup-preview-header] {
+  border-bottom-color: var(--pxd-o-divider-soft);
+  background-color: var(--pxd-o-cell-hover);
+}
+
+:host([data-poexd-theme]) [data-setup-highlight-color],
+[data-poexd-theme] [data-setup-highlight-color] {
+  border-radius: 0;
+  border-color: var(--pxd-o-divider);
+  background-color: var(--pxd-o-well);
+}
+
+:host([data-poexd-theme]) [data-setup-highlight-color]:hover,
+[data-poexd-theme] [data-setup-highlight-color]:hover {
+  border-color: var(--pxd-o-edge-strong);
+}
+
+:host([data-poexd-theme]) [data-setup-highlight-color][aria-pressed='true'],
+[data-poexd-theme] [data-setup-highlight-color][aria-pressed='true'] {
+  border-color: var(--pxd-o-mark);
+  background-color: var(--pxd-o-selected);
+}
+
+:host([data-poexd-theme]) [data-setup-highlight-color] > span,
+[data-poexd-theme] [data-setup-highlight-color] > span {
+  border-radius: 0;
 }
 
 /* 側欄圖示標註、寬度／拉耳就地標註與預覽列：100% 實心浮層底＋雙線外框，隔絕背景文字干擾 */

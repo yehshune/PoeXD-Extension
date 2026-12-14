@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from 'vue';
 import { t } from '@/utils/i18n';
 import { PAGE_GUIDE_REVEAL_ATTR } from '@/utils/page-guide-reveal';
 import { PAGE_GUIDE_MOCK_ATTR, PAGE_GUIDE_MOCK_Z_INDEX } from '@/utils/trade-results-root';
@@ -26,7 +34,13 @@ import {
   SIDEBAR_LAYOUT_STYLE_ID,
   readSidebarViewportInsets,
 } from '@/utils/sidebar-viewport-insets';
+import {
+  computeCenteredMockBounds,
+  resolveMockShowcaseLayout,
+  type MockShowcaseLayoutMode,
+} from './page-guide-layout';
 import { RESULT_FEATURE_KEYS, type ResultFeatureFlags } from './page-guide-setup';
+import type { PageGuideDemoFocus } from './page-guide-tour';
 import { queryTradeRoot } from '@/utils/trade-page-dom';
 
 /**
@@ -41,7 +55,21 @@ const props = defineProps<{
   /** 結果詞綴高亮樣式與顏色（與設定面板即時協作） */
   highlightStyle?: ResultModHighlightStyle;
   highlightColor?: ResultModHighlightColor;
+  /** 導覽模式中需與說明框協調上下或左右排版；設定預覽模式維持置中 */
+  tourMode?: boolean;
+  /** 導覽步驟目前聚焦的結果區（供估算配套說明框高度） */
+  demoFocus?: PageGuideDemoFocus | null;
+  /** 介面縮放比例（供導覽模式估算說明框高度並決定上下或並排） */
+  fontSizeScale?: number;
 }>();
+
+const emit = defineEmits<{
+  layoutModeChange: [mode: MockShowcaseLayoutMode];
+}>();
+
+const frameEl = useTemplateRef<HTMLElement>('frameEl');
+const DEFAULT_MOCK_HEIGHT = 292;
+let lastEmittedLayoutMode: MockShowcaseLayoutMode | null = null;
 
 /** 精簡與雙欄精簡版面的一筆示意結果寬度 */
 const MOCK_WIDTH_COMPACT = 620;
@@ -124,13 +152,35 @@ function measure() {
     maxWidth > 0
       ? Math.min(targetWidth, maxWidth)
       : Math.min(targetWidth, Math.max(320, viewportWidth - EDGE_GAP * 2));
-  const useEdgeGap = areaWidth >= width + EDGE_GAP * 2;
-  const minLeft = areaLeft + (useEdgeGap ? EDGE_GAP : 0);
-  const maxLeft = Math.max(minLeft, areaRight - width - (useEdgeGap ? EDGE_GAP : 0));
-  const centeredLeft = Math.round(areaLeft + (areaWidth - width) / 2);
-  const left = Math.max(minLeft, Math.min(centeredLeft, maxLeft));
+
+  if (props.tourMode) {
+    const measuredHeight = frameEl.value?.offsetHeight || DEFAULT_MOCK_HEIGHT;
+    const tourAreaLeft = Math.max(0, insets.left);
+    const tourAreaRight = Math.min(viewportWidth, viewportWidth - insets.right);
+    const layoutAreaLeft = tourAreaRight > tourAreaLeft ? tourAreaLeft : areaLeft;
+    const layoutAreaRight = tourAreaRight > tourAreaLeft ? tourAreaRight : areaRight;
+    const layout = resolveMockShowcaseLayout({
+      areaLeft: layoutAreaLeft,
+      areaRight: layoutAreaRight,
+      viewportHeight: window.innerHeight,
+      mockWidth: width,
+      mockHeight: measuredHeight,
+      demoFocus: props.demoFocus,
+      fontSizeScale: props.fontSizeScale,
+      highlightExpanded: props.features.enableResultModHighlight,
+      edgeGap: EDGE_GAP,
+    });
+    if (layout.mode !== lastEmittedLayoutMode) {
+      lastEmittedLayoutMode = layout.mode;
+      emit('layoutModeChange', layout.mode);
+    }
+    position.value = { left: layout.left, top: layout.top, width };
+    return;
+  }
+
+  const { centeredLeft } = computeCenteredMockBounds(areaLeft, areaRight, width, EDGE_GAP);
   position.value = {
-    left,
+    left: centeredLeft,
     top: Math.round(Math.min(160, window.innerHeight * 0.18)),
     width,
   };
@@ -144,6 +194,7 @@ function syncCompactMode() {
 }
 
 let tradeObserver: ResizeObserver | null = null;
+let frameObserver: ResizeObserver | null = null;
 let resultsClassObserver: MutationObserver | null = null;
 let layoutStyleObserver: MutationObserver | null = null;
 let layoutTransitionTimer: ReturnType<typeof setTimeout> | undefined;
@@ -160,10 +211,14 @@ onMounted(() => {
   teleportTarget.value = trade ?? document.body;
   compact.value = readCompactMode();
   measure();
+  void nextTick(measure);
   window.addEventListener('resize', measure);
   if (trade && typeof ResizeObserver !== 'undefined') {
     tradeObserver = new ResizeObserver(measure);
     tradeObserver.observe(trade);
+  }
+  if (typeof ResizeObserver !== 'undefined') {
+    frameObserver = new ResizeObserver(measure);
   }
   const realResults = document.querySelector(`.results:not([${PAGE_GUIDE_MOCK_ATTR}])`);
   if (realResults && typeof MutationObserver !== 'undefined') {
@@ -183,11 +238,35 @@ onMounted(() => {
   }
 });
 
+watch(frameEl, (el, prev) => {
+  if (prev) frameObserver?.unobserve(prev);
+  if (el) {
+    frameObserver?.observe(el);
+    measure();
+  }
+});
+
+watch(
+  () =>
+    [
+      props.tourMode,
+      props.demoFocus,
+      props.resultBilingual,
+      props.fontSizeScale,
+      props.features.enableResultModHighlight,
+    ] as const,
+  () => {
+    void nextTick(measure);
+  },
+);
+
 onBeforeUnmount(() => {
   window.removeEventListener('resize', measure);
   clearTimeout(layoutTransitionTimer);
   tradeObserver?.disconnect();
   tradeObserver = null;
+  frameObserver?.disconnect();
+  frameObserver = null;
   resultsClassObserver?.disconnect();
   resultsClassObserver = null;
   layoutStyleObserver?.disconnect();
@@ -219,6 +298,7 @@ const highlightAttrs = computed(() => ({
   <Teleport v-if="teleportTarget" :to="teleportTarget">
     <!-- 外層只負責定位；官方樣式依 .results 排版，直接把 .results 設成 fixed 會跑版 -->
     <div
+      ref="frameEl"
       data-page-guide-mock-frame
       v-bind="highlightAttrs"
       aria-hidden="true"

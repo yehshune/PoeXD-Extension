@@ -35,6 +35,7 @@ import {
   sameSidebarCallouts,
   SIDEBAR_CALLOUT_SPECS,
   type CollapsedTabIndicator,
+  type MockShowcaseLayoutMode,
   type ResizeHandleGeometry,
   type ResizeHandleIndicator,
   type SidebarCallout,
@@ -58,6 +59,7 @@ export interface UsePageGuideOverlayGeometryOptions {
   portalTarget: MaybeRefOrGetter<HTMLElement | null>;
   anchor: Readonly<Ref<HTMLElement | null>>;
   bubble: Readonly<Ref<HTMLElement | null>>;
+  mockLayoutMode?: MaybeRefOrGetter<MockShowcaseLayoutMode>;
 }
 
 /**
@@ -310,7 +312,14 @@ export function usePageGuideOverlayGeometry(options: UsePageGuideOverlayGeometry
         nextBubblePosition = placeGuideBubble(bubbleTarget, bubbleSize, viewport);
       } else {
         const bubbleTarget = expandTargetForCallouts(spotlight ?? nextRing, nextCallouts);
-        nextBubblePosition = placeGuideBubble(bubbleTarget, bubbleSize, viewport);
+        const preferSide = Boolean(
+          guide.state.demoFocus && toValue(options.mockLayoutMode) === 'side',
+        );
+        const avoidRect = spotlight && nextRing ? nextRing : null;
+        nextBubblePosition = placeGuideBubble(bubbleTarget, bubbleSize, viewport, 12, {
+          preferSide,
+          avoidRect,
+        });
       }
       const current = bubblePosition.value;
       if (
@@ -512,6 +521,7 @@ export function usePageGuideOverlayGeometry(options: UsePageGuideOverlayGeometry
       () => guide.setup.enableFilterShortcuts,
       () => guide.setup.displayLocale,
       () => guide.setup.demoPlaying,
+      () => toValue(options.mockLayoutMode),
       () => bubble.value,
     ],
     () => {
