@@ -54,6 +54,43 @@ import {
   type SocketAnalysis,
 } from './types';
 
+interface ArmourCombo {
+  defPercent?: number;
+  flatAr?: number;
+  flatEv?: number;
+  flatEs?: number;
+  flatWard?: number;
+  wardPercent?: number;
+  blockPercent?: number;
+  plan: AugmentPlanItem[];
+}
+
+/** 防具上一組符文的局部貢獻（現有全部符文或僅鎖定的插槽綁定增幅） */
+interface ArmourRuneContribution {
+  incDef: DefenceBreakdown;
+  flatDef: DefenceBreakdown;
+  flatWard: number;
+  incWard: number;
+  incBlock: number;
+  flatBlock: number;
+}
+
+const NO_DEFENCE: DefenceBreakdown = { armour: 0, evasion: 0, energyShield: 0 };
+const NO_ARMOUR_RUNES: ArmourRuneContribution = {
+  incDef: NO_DEFENCE,
+  flatDef: NO_DEFENCE,
+  flatWard: 0,
+  incWard: 0,
+  incBlock: 0,
+  flatBlock: 0,
+};
+
+const minDefence = (a: DefenceBreakdown, b: DefenceBreakdown): DefenceBreakdown => ({
+  armour: Math.min(a.armour, b.armour),
+  evasion: Math.min(a.evasion, b.evasion),
+  energyShield: Math.min(a.energyShield, b.energyShield),
+});
+
 function scaleStatWithFlatAndQuality(params: {
   currentVal: number;
   explicitInc: number;
@@ -166,46 +203,22 @@ export function normalizeArmour(
 
   // 用於呈現「當前（基準品質）」的值：若有 extended 則直接用，否則按目標品質（20% 起跳）換算
   const displayQual = isCraftingLocked ? currentQuality : Math.max(20, currentQuality);
-  const currentArmour = scaleStatWithFlatAndQuality({
-    currentVal: arBase.value,
-    explicitInc: 0,
-    currentRuneInc: 0,
-    currentRuneFlat: 0,
-    targetRuneInc: 0,
-    targetRuneFlat: 0,
-    baseQuality: arBase.baselineQuality,
-    targetQuality: displayQual,
-  });
-  const currentEvasion = scaleStatWithFlatAndQuality({
-    currentVal: evBase.value,
-    explicitInc: 0,
-    currentRuneInc: 0,
-    currentRuneFlat: 0,
-    targetRuneInc: 0,
-    targetRuneFlat: 0,
-    baseQuality: evBase.baselineQuality,
-    targetQuality: displayQual,
-  });
-  const currentEnergyShield = scaleStatWithFlatAndQuality({
-    currentVal: esBase.value,
-    explicitInc: 0,
-    currentRuneInc: 0,
-    currentRuneFlat: 0,
-    targetRuneInc: 0,
-    targetRuneFlat: 0,
-    baseQuality: esBase.baselineQuality,
-    targetQuality: displayQual,
-  });
-  const currentWard = scaleStatWithFlatAndQuality({
-    currentVal: wardBase.value,
-    explicitInc: 0,
-    currentRuneInc: 0,
-    currentRuneFlat: 0,
-    targetRuneInc: 0,
-    targetRuneFlat: 0,
-    baseQuality: wardBase.baselineQuality,
-    targetQuality: displayQual,
-  });
+  // 只換算品質（不含任何符文差異），把各防禦值統一到 displayQual
+  const atDisplayQuality = (prop: { value: number; baselineQuality: number }) =>
+    scaleStatWithFlatAndQuality({
+      currentVal: prop.value,
+      explicitInc: 0,
+      currentRuneInc: 0,
+      currentRuneFlat: 0,
+      targetRuneInc: 0,
+      targetRuneFlat: 0,
+      baseQuality: prop.baselineQuality,
+      targetQuality: displayQual,
+    });
+  const currentArmour = atDisplayQuality(arBase);
+  const currentEvasion = atDisplayQuality(evBase);
+  const currentEnergyShield = atDisplayQuality(esBase);
+  const currentWard = atDisplayQuality(wardBase);
   const currentTotal = currentArmour + currentEvasion + currentEnergyShield;
   const currentBlock = Math.round(rawBlock);
 
@@ -251,142 +264,81 @@ export function normalizeArmour(
     lockedFlatBlockRaw += Math.round(extractFlatBlock(augMods) * mult);
   }
 
-  const lockedIncDef: DefenceBreakdown = {
-    armour: Math.min(runeIncDef.armour, lockedIncDefRaw.armour),
-    evasion: Math.min(runeIncDef.evasion, lockedIncDefRaw.evasion),
-    energyShield: Math.min(runeIncDef.energyShield, lockedIncDefRaw.energyShield),
+  const existingRunes: ArmourRuneContribution = {
+    incDef: runeIncDef,
+    flatDef: runeFlatDef,
+    flatWard: runeFlatWard,
+    incWard: runeIncWard,
+    incBlock: runeIncBlock,
+    flatBlock: runeFlatBlock,
   };
-  const lockedFlatDef: DefenceBreakdown = {
-    armour: Math.min(runeFlatDef.armour, lockedFlatDefRaw.armour),
-    evasion: Math.min(runeFlatDef.evasion, lockedFlatDefRaw.evasion),
-    energyShield: Math.min(runeFlatDef.energyShield, lockedFlatDefRaw.energyShield),
-  };
-  const lockedFlatWard = Math.min(runeFlatWard, lockedFlatWardRaw);
-  const lockedIncWard = Math.min(runeIncWard, lockedIncWardRaw);
-  const lockedIncBlock = Math.min(runeIncBlock, lockedIncBlockRaw);
-  const lockedFlatBlock = Math.min(runeFlatBlock, lockedFlatBlockRaw);
-
-  // 淨底子（扣除全部現存符文，維持 displayQual）
-  const cleanArmour = scaleStatWithFlatAndQuality({
-    currentVal: currentArmour,
-    explicitInc: explicitIncDef.armour,
-    currentRuneInc: runeIncDef.armour,
-    currentRuneFlat: runeFlatDef.armour,
-    targetRuneInc: 0,
-    targetRuneFlat: 0,
-    baseQuality: displayQual,
-    targetQuality: displayQual,
-  });
-  const cleanEvasion = scaleStatWithFlatAndQuality({
-    currentVal: currentEvasion,
-    explicitInc: explicitIncDef.evasion,
-    currentRuneInc: runeIncDef.evasion,
-    currentRuneFlat: runeFlatDef.evasion,
-    targetRuneInc: 0,
-    targetRuneFlat: 0,
-    baseQuality: displayQual,
-    targetQuality: displayQual,
-  });
-  const cleanEnergyShield = scaleStatWithFlatAndQuality({
-    currentVal: currentEnergyShield,
-    explicitInc: explicitIncDef.energyShield,
-    currentRuneInc: runeIncDef.energyShield,
-    currentRuneFlat: runeFlatDef.energyShield,
-    targetRuneInc: 0,
-    targetRuneFlat: 0,
-    baseQuality: displayQual,
-    targetQuality: displayQual,
-  });
-  const cleanTotal = cleanArmour + cleanEvasion + cleanEnergyShield;
-  const cleanWard = scaleStatWithFlatAndQuality({
-    currentVal: currentWard,
-    explicitInc: explicitIncWard,
-    currentRuneInc: runeIncWard,
-    currentRuneFlat: runeFlatWard,
-    targetRuneInc: 0,
-    targetRuneFlat: 0,
-    baseQuality: displayQual,
-    targetQuality: displayQual,
-  });
-  const cleanBlock = scaleStatWithFlatAndQuality({
-    currentVal: currentBlock,
-    explicitInc: explicitIncBlock,
-    currentRuneInc: runeIncBlock,
-    currentRuneFlat: runeFlatBlock,
-    targetRuneInc: 0,
-    targetRuneFlat: 0,
-    baseQuality: 0,
-    targetQuality: 0,
-  });
-  const clean = {
-    armour: cleanArmour,
-    evasion: cleanEvasion,
-    energyShield: cleanEnergyShield,
-    totalDefense: cleanTotal,
-    ward: cleanWard,
-    block: cleanBlock,
-  };
+  // 已複製裝備完全凍結：既有符文（含未綁定）全數視為鎖定（ADR-0027）
+  const lockedRunes: ArmourRuneContribution = socketAnalysis.isMirrored
+    ? existingRunes
+    : {
+        incDef: minDefence(runeIncDef, lockedIncDefRaw),
+        flatDef: minDefence(runeFlatDef, lockedFlatDefRaw),
+        flatWard: Math.min(runeFlatWard, lockedFlatWardRaw),
+        incWard: Math.min(runeIncWard, lockedIncWardRaw),
+        incBlock: Math.min(runeIncBlock, lockedIncBlockRaw),
+        flatBlock: Math.min(runeFlatBlock, lockedFlatBlockRaw),
+      };
 
   const runeMult = getAugmentMultiplier(augmentEffects, 'rune');
   const idolMult = getAugmentMultiplier(augmentEffects, 'idol');
 
-  const evaluateCombo = (combo: {
-    defPercent?: number;
-    flatAr?: number;
-    flatEv?: number;
-    flatEs?: number;
-    flatWard?: number;
-    wardPercent?: number;
-    blockPercent?: number;
-    plan: AugmentPlanItem[];
-  }): ArmourEval => {
+  const evaluateCombo = (
+    combo: ArmourCombo,
+    base = lockedRunes,
+    quality = targetQuality,
+  ): ArmourEval => {
     const potAr = scaleStatWithFlatAndQuality({
       currentVal: currentArmour,
       explicitInc: explicitIncDef.armour,
       currentRuneInc: runeIncDef.armour,
       currentRuneFlat: runeFlatDef.armour,
-      targetRuneInc: lockedIncDef.armour + (combo.defPercent ?? 0),
-      targetRuneFlat: lockedFlatDef.armour + (combo.flatAr ?? 0),
+      targetRuneInc: base.incDef.armour + (combo.defPercent ?? 0),
+      targetRuneFlat: base.flatDef.armour + (combo.flatAr ?? 0),
       baseQuality: displayQual,
-      targetQuality,
+      targetQuality: quality,
     });
     const potEv = scaleStatWithFlatAndQuality({
       currentVal: currentEvasion,
       explicitInc: explicitIncDef.evasion,
       currentRuneInc: runeIncDef.evasion,
       currentRuneFlat: runeFlatDef.evasion,
-      targetRuneInc: lockedIncDef.evasion + (combo.defPercent ?? 0),
-      targetRuneFlat: lockedFlatDef.evasion + (combo.flatEv ?? 0),
+      targetRuneInc: base.incDef.evasion + (combo.defPercent ?? 0),
+      targetRuneFlat: base.flatDef.evasion + (combo.flatEv ?? 0),
       baseQuality: displayQual,
-      targetQuality,
+      targetQuality: quality,
     });
     const potEs = scaleStatWithFlatAndQuality({
       currentVal: currentEnergyShield,
       explicitInc: explicitIncDef.energyShield,
       currentRuneInc: runeIncDef.energyShield,
       currentRuneFlat: runeFlatDef.energyShield,
-      targetRuneInc: lockedIncDef.energyShield + (combo.defPercent ?? 0),
-      targetRuneFlat: lockedFlatDef.energyShield + (combo.flatEs ?? 0),
+      targetRuneInc: base.incDef.energyShield + (combo.defPercent ?? 0),
+      targetRuneFlat: base.flatDef.energyShield + (combo.flatEs ?? 0),
       baseQuality: displayQual,
-      targetQuality,
+      targetQuality: quality,
     });
     const potWard = scaleStatWithFlatAndQuality({
       currentVal: currentWard,
       explicitInc: explicitIncWard,
       currentRuneInc: runeIncWard,
       currentRuneFlat: runeFlatWard,
-      targetRuneInc: lockedIncWard + (combo.wardPercent ?? 0),
-      targetRuneFlat: lockedFlatWard + (combo.flatWard ?? 0),
+      targetRuneInc: base.incWard + (combo.wardPercent ?? 0),
+      targetRuneFlat: base.flatWard + (combo.flatWard ?? 0),
       baseQuality: displayQual,
-      targetQuality,
+      targetQuality: quality,
     });
     const potBlock = scaleStatWithFlatAndQuality({
       currentVal: currentBlock,
       explicitInc: explicitIncBlock,
       currentRuneInc: runeIncBlock,
       currentRuneFlat: runeFlatBlock,
-      targetRuneInc: lockedIncBlock + (combo.blockPercent ?? 0),
-      targetRuneFlat: lockedFlatBlock,
+      targetRuneInc: base.incBlock + (combo.blockPercent ?? 0),
+      targetRuneFlat: base.flatBlock,
       baseQuality: 0,
       targetQuality: 0,
     });
@@ -400,6 +352,19 @@ export function normalizeArmour(
       block: potBlock,
       plan: combo.plan,
     };
+  };
+
+  // 模式不適用或無可替換插槽時保留現有符文，不把既有符文當成被拔除
+  const keepCurrent = (): ArmourEval => evaluateCombo({ plan: [] }, existingRunes);
+  // 淨底子：扣除全部現存符文，維持 displayQual
+  const cleanEval = evaluateCombo({ plan: [] }, NO_ARMOUR_RUNES, displayQual);
+  const clean = {
+    armour: cleanEval.armour,
+    evasion: cleanEval.evasion,
+    energyShield: cleanEval.energyShield,
+    totalDefense: cleanEval.totalDefense,
+    ward: cleanEval.ward,
+    block: cleanEval.block,
   };
 
   const targetSockets = socketAnalysis.overridableSockets;
@@ -464,11 +429,13 @@ export function normalizeArmour(
         chosen = candidate;
       }
     }
-    return chosen ?? evaluateCombo({ plan: [] });
+    return chosen ?? keepCurrent();
   };
 
-  if (targetSockets === 0 || armourRune.type === 'none') {
+  if (armourRune.type === 'none') {
     best = evaluateCombo({ plan: [] });
+  } else if (targetSockets === 0) {
+    best = keepCurrent();
   } else if (armourRune.type === 'auto_def') {
     // 純符文保護底子（AR=EV=ES=0）在「最高總防禦」下自動套用最佳符文保護配法，開箱即用
     if (isPureWardBase) {
@@ -487,7 +454,7 @@ export function normalizeArmour(
               },
             ],
           })
-        : evaluateCombo({ plan: [] });
+        : keepCurrent();
       best = fullIron;
       if (isBodyArmour && isAugmentAllowedOnItem(foundationsEntry, socketAnalysis)) {
         const remaining = targetSockets - 1;
@@ -550,7 +517,7 @@ export function normalizeArmour(
             },
           ],
         })
-      : evaluateCombo({ plan: [] });
+      : keepCurrent();
   } else if (armourRune.type === 'flat_def') {
     // Rune of Foundations 僅適用於胸甲且上限 1 顆；非胸甲或不允許鑲嵌時安全退回空配法
     if (isBodyArmour && isAugmentAllowedOnItem(foundationsEntry, socketAnalysis)) {
@@ -568,7 +535,7 @@ export function normalizeArmour(
         ],
       });
     } else {
-      best = evaluateCombo({ plan: [] });
+      best = keepCurrent();
     }
   } else if (armourRune.type === 'flat_ward') {
     const augId =
@@ -591,7 +558,7 @@ export function normalizeArmour(
             },
           ],
         })
-      : evaluateCombo({ plan: [] });
+      : keepCurrent();
   } else if (armourRune.type === 'ward_percent') {
     best = isAugmentAllowedOnItem(wardPctEntry, socketAnalysis)
       ? evaluateCombo({
@@ -605,7 +572,7 @@ export function normalizeArmour(
             },
           ],
         })
-      : evaluateCombo({ plan: [] });
+      : keepCurrent();
   } else if (armourRune.type === 'block_percent') {
     if (hasShieldBlock && isAugmentAllowedOnItem(oxEntry, socketAnalysis)) {
       const pct = armourRune.value > 0 ? armourRune.value : oxVal;
@@ -621,10 +588,10 @@ export function normalizeArmour(
         ],
       });
     } else {
-      best = evaluateCombo({ plan: [] });
+      best = keepCurrent();
     }
   } else {
-    best = evaluateCombo({ plan: [] });
+    best = keepCurrent();
   }
 
   const isPureWard = currentTotal === 0 && (currentWard > 0 || best.ward > 0);
@@ -713,7 +680,10 @@ export function normalizeSceptre(
       extractIncSpiritPercent(collectSocketedSceptreMods([aug])) * mult,
     );
   }
-  const lockedIncSpirit = Math.min(runeIncSpirit, lockedIncSpiritRaw);
+  // 已複製權杖完全凍結：既有符文全數視為鎖定（ADR-0027）
+  const lockedIncSpirit = socketAnalysis.isMirrored
+    ? runeIncSpirit
+    : Math.min(runeIncSpirit, lockedIncSpiritRaw);
 
   const cleanSpirit = scaleStatWithFlatAndQuality({
     currentVal: currentSpirit,
@@ -739,6 +709,9 @@ export function normalizeSceptre(
   const targetIncSpirit = canUseRabbit
     ? Math.round((sceptreRune.value > 0 ? sceptreRune.value : rabbitVal) * idolMult)
     : 0;
+  // 換不了兔子神像時保留現有符文；只有選「純淨底」才扣除未鎖定的符文
+  const keptIncSpirit =
+    canUseRabbit || sceptreRune.type === 'none' ? lockedIncSpirit : runeIncSpirit;
   const plan: AugmentPlanItem[] = canUseRabbit
     ? [
         {
@@ -755,7 +728,7 @@ export function normalizeSceptre(
     explicitInc: explicitIncSpirit,
     currentRuneInc: runeIncSpirit,
     currentRuneFlat: 0,
-    targetRuneInc: lockedIncSpirit + targetIncSpirit,
+    targetRuneInc: keptIncSpirit + targetIncSpirit,
     targetRuneFlat: 0,
     baseQuality: currentQuality,
     targetQuality,
