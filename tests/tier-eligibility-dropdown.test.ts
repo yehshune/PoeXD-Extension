@@ -574,6 +574,7 @@ describe('Tier slot eligibility & dropdown empty-state contracts', () => {
     it('resolveTargetAffinitiesByStatId 正確映射各大類前綴至相應 affinities', () => {
       expect(resolveTargetAffinitiesByStatId('enchant.stat_2923486259')).toEqual([
         'corrupted',
+        'orb_of_sacrifice',
         'enchant',
       ]);
       expect(resolveTargetAffinitiesByStatId('rune.stat_12345')).toEqual(['socketable', 'bonded']);

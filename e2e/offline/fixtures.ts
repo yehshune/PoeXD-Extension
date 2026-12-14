@@ -161,6 +161,13 @@ function replay(
   ) {
     return { json: TW_CURRENCY_EXCHANGE_BUCKET };
   }
+  // 國際服 PoE 2 官方 Currency Exchange CDN（ADR-0027）：回空快照，價格只用 poe.ninja
+  if (
+    url.hostname === 'web.poecdn.com' &&
+    /^\/api\/currency-exchange\/poe2\/\d+$/.test(url.pathname)
+  ) {
+    return { json: { markets: [] } };
+  }
   if (/(^|\.)poecdn\.com$/.test(url.hostname) && url.pathname.endsWith('.png')) {
     return { png: BLANK_PNG };
   }
