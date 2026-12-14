@@ -116,6 +116,7 @@ describe('PoE 2 Rune Override keeps existing runes when nothing can change', () 
       ...DEFAULT_RUNE_CONFIG,
       armourRune: { type: 'none', value: 0 },
     });
+    expect(cleanRes?.type).toBe('armour');
     if (cleanRes?.type !== 'armour') return;
     expect(cleanRes.potential.block).toBe(25);
   });

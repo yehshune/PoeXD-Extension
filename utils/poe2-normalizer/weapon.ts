@@ -486,7 +486,8 @@ export function normalizeWeapon(
       return a.dps > b.dps;
     };
 
-    let chosen: WeaponPlanEval | null = null;
+    // 沒有可放的符文時，只放核心的配法要比「保留現有符文」更好才採用
+    let chosen: WeaponPlanEval | null = candidates.length === 0 ? keepCurrent() : null;
     for (const apsCount of apsOptions) {
       for (const chaosCount of chaosOptions) {
         const remaining = targetSockets - apsCount - chaosCount;
