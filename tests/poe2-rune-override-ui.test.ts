@@ -232,12 +232,12 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
         .display,
     ).toBe('');
 
-    // 改搜尋權杖 + 盾牌 -> 隱藏武器、顯示防具（含格擋）與權杖按鈕
+    // 改搜尋權杖 + 盾牌（比照真實 PoE 2 DOM：權杖無 .itemPopupAdditional，精魂與格擋位於 .item-popup__property）
     const s1 = makeSceptre('s1', 100);
     const sh1 = makeShield('sh1', 26, 400);
     document.querySelector('.resultset')!.innerHTML =
-      makeRowHtml('s1', '<span data-field="spirit" class="s lc">精魂<span class="colourAugmented">100</span></span>') +
-      makeRowHtml('sh1', '<span data-field="block" class="s lc">格擋<span class="colourAugmented">26%</span></span>');
+      `<div class="row" data-id="s1"><div class="middle"><div class="item-property item-popup__property"><span data-field="spirit">精魂: 100</span></div></div></div>` +
+      `<div class="row" data-id="sh1"><div class="middle"><div class="item-property item-popup__property"><span data-field="block">格擋機率: 26%</span></div><div class="itemPopupAdditional"><span data-field="ar" class="s lc">護甲<span class="colourAugmented">400</span></span></div></div></div>`;
     cache.ingestBatch([s1, sh1], { sourceSearchId: 's-sceptre-shield', league: 'Standard' });
     const batch2 = {
       searchId: 's-sceptre-shield',
@@ -257,8 +257,15 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
         .display,
     ).toBe('');
     expect(
-      document.querySelector('[data-id="s1"] [data-field="spirit"] .poexd-inline-override')?.textContent,
+      document.querySelector('[data-id="s1"] .item-popup__property [data-field="spirit"] .poexd-inline-override')
+        ?.textContent,
     ).toBe('→115');
+    // 切換防具為公牛魔偶（+15% 格擋）-> 盾牌 .item-popup__property [data-field="block"] 顯示 →30%
+    rowTotal.querySelector<HTMLElement>('.poexd-armour-popover [data-value="block_15"]')!.click();
+    expect(
+      document.querySelector('[data-id="sh1"] .item-popup__property [data-field="block"] .poexd-inline-override')
+        ?.textContent,
+    ).toBe('→30%');
   });
 
   it('武器選單內正交「允許 1 孔改插攻速核心」預設關閉、可獨立切換並持久化，切至純淨底時停用', () => {

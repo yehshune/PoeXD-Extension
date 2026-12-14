@@ -7,16 +7,19 @@ import { TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 import { RESULT_SIMILAR_MARK_ATTR } from './similar-search-styles';
 
 export function buildItemNormalizerCss(): string {
-  const base = `${TRADE_ROOT_SELECTOR} .results .row .middle .itemPopupAdditional`;
+  const base = `${TRADE_ROOT_SELECTOR} .results .row .middle :is(.itemPopupAdditional, .item-popup__property)`;
   const compactBar = `${TRADE_ROOT_SELECTOR} .results.compact .resultset:not(.exchange) .row .middle .itemPopupAdditional:has(.poexd-inline-override, .poexd-inline-lock)`;
   const defaultBar = `${TRADE_ROOT_SELECTOR} .results:not(.compact) .row .middle .itemPopupAdditional:has(.poexd-inline-override, .poexd-inline-lock)`;
   return `
-      /* 官方 .itemPopupAdditional 行內符文覆寫附註：
+      /* 官方 .itemPopupAdditional 與 .item-popup__property（盾牌格擋／權杖精魂）行內符文覆寫附註：
          官方樣式帶 #trade ID 權重（#trade ... .itemPopupAdditional .s { width: 20%; padding: 0 }），
          故以 TRADE_ROOT_SELECTOR（:is(#trade, main.trade__main)）對齊權重並同時支援新舊頁框。 */
       ${base} .s .poexd-inline-override::before,
       ${base} .s .poexd-inline-override *::before,
-      ${base} .s .poexd-inline-lock::before {
+      ${base} .s .poexd-inline-lock::before,
+      ${base} [data-field] .poexd-inline-override::before,
+      ${base} [data-field] .poexd-inline-override *::before,
+      ${base} [data-field] .poexd-inline-lock::before {
         content: none !important;
       }
       ${base} .poexd-inline-override {

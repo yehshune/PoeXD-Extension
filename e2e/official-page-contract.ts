@@ -179,7 +179,14 @@ export const RESULT_ROW_DOM: readonly DomCheck[] = [
     id: 'row-item-popup-additional',
     selector: ':scope > .middle .itemPopupAdditional',
     usedBy:
-      'result-item-normalizer-inline（PoE 2 符文覆寫行內附註：[data-field="dps"|"pdps"|"edps"|"ar"|"ev"|"es"|"ward"|"block"|"spirit"]）',
+      'result-item-normalizer-inline（PoE 2 符文覆寫行內附註：[data-field="dps"|"pdps"|"edps"|"ar"|"ev"|"es"|"ward"]）',
+    offline: false,
+  },
+  {
+    id: 'row-item-popup-property',
+    selector: ':scope > .middle .item-popup__property',
+    usedBy:
+      'result-item-normalizer-inline（PoE 2 符文覆寫盾牌格擋／權杖精魂行內附註：[data-field="block"|"spirit"]）',
     offline: false,
   },
   {

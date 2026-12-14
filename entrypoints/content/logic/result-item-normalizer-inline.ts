@@ -40,9 +40,26 @@ function isCachedBadgeState(
 function readDisplayedPopupNumber(fieldSpan: Element): number | null {
   const valueNode = fieldSpan.querySelector('.colourAugmented, .colourDefault');
   const rawText = valueNode?.textContent?.trim();
-  if (!rawText) return null;
-  const parsed = Number.parseFloat(rawText);
-  return Number.isFinite(parsed) ? parsed : null;
+  if (rawText) {
+    const parsed = Number.parseFloat(rawText);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  // 權杖精魂與盾牌格擋位於 `.item-popup__property [data-field]`，可能直接為純文字（如 "精魂: 100"、"格擋機率: 20%"）
+  let plain = '';
+  for (const child of Array.from(fieldSpan.childNodes)) {
+    if (
+      child.nodeType === 1 &&
+      ((child as Element).classList?.contains('poexd-inline-override') ||
+        (child as Element).classList?.contains('poexd-inline-lock'))
+    ) {
+      continue;
+    }
+    plain += child.textContent ?? '';
+  }
+  const match = plain.match(/(\d+(?:\.\d+)?)/);
+  if (!match) return null;
+  const fallback = Number.parseFloat(match[1]);
+  return Number.isFinite(fallback) ? fallback : null;
 }
 
 function bindHoverPopover(doc: Document, el: HTMLElement, payload: HoverPayload): void {
@@ -117,7 +134,6 @@ export function renderInlinePopupOverrides(
   stats: NormalizedItemStats,
 ): void {
   const popupAdditional = row.querySelector('.itemPopupAdditional');
-  if (!popupAdditional) return;
 
   const isWeapon = stats.type === 'weapon';
   const specs = buildInlineSpecs(stats);
@@ -127,7 +143,11 @@ export function renderInlinePopupOverrides(
   let lockBadgeRendered = false;
 
   for (const spec of specs) {
-    const fieldSpan = popupAdditional.querySelector(`[data-field="${spec.field}"]`);
+    // 武器 DPS 與防具三防／符文保護位於 `.itemPopupAdditional`；
+    // 盾牌格擋（block）與權杖精魂（spirit）在官方 PoE 2 頁面上位於 `.item-popup__property [data-field]`
+    const fieldSpan =
+      popupAdditional?.querySelector(`[data-field="${spec.field}"]`) ??
+      row.querySelector(`.item-popup__property [data-field="${spec.field}"]`);
     if (!fieldSpan) continue;
 
     const existing = fieldSpan.querySelector('.poexd-inline-override') as HTMLElement | null;

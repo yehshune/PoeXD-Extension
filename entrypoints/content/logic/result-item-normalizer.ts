@@ -39,6 +39,7 @@ import type { SvgIconSpec } from '@/utils/safe-dom';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
 import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
+import { loadTradeDictionaries } from '@/utils/trade-stat-dictionary';
 import { loadCurrencyExchangeIdMap } from '@/utils/tw-currency-exchange';
 import type { ResultFetchBatch } from './result-enhancement-host-port';
 import {
@@ -210,9 +211,13 @@ export class ResultItemNormalizerAdapter {
   }
 
   private async loadStaticArtifacts(): Promise<void> {
+    const hasExtensionRuntime =
+      typeof (globalThis as { chrome?: typeof chrome }).chrome?.runtime?.getURL === 'function';
     const [socketables, exchangeIdMap] = await Promise.all([
       loadPoE2Socketables().catch(() => undefined),
       loadCurrencyExchangeIdMap('poe2').catch(() => undefined),
+      // 預先載入 poe2 items.json 分片，讓懸停拆解卡即使在側邊欄未開啟時也能顯示在地化增幅名稱
+      hasExtensionRuntime ? loadTradeDictionaries('poe2').catch(() => undefined) : Promise.resolve(),
     ]);
     if (this.disposed) return;
     let updated = false;

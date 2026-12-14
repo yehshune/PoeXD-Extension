@@ -18,6 +18,7 @@ import {
 } from '@/utils/poe2-normalizer/presets';
 import { loadPoE2Socketables } from '@/utils/poe2-normalizer/socketables';
 import type { PoeVersion } from '@/utils/trade-context';
+import { loadTradeDictionaries } from '@/utils/trade-stat-dictionary';
 import { loadCurrencyExchangeIdMap } from '@/utils/tw-currency-exchange';
 
 export function usePoe2RuneConfig(version: PoeVersion) {
@@ -34,11 +35,14 @@ export function usePoe2RuneConfig(version: PoeVersion) {
 
   if (version === 'poe2') {
     const storage = createChromeRuneSelectionStorage('poe2');
+    const hasExtensionRuntime =
+      typeof (globalThis as { chrome?: typeof chrome }).chrome?.runtime?.getURL === 'function';
 
     void Promise.all([
       storage.load().catch(() => null),
       loadPoE2Socketables().catch(() => undefined),
       loadCurrencyExchangeIdMap('poe2').catch(() => undefined),
+      hasExtensionRuntime ? loadTradeDictionaries('poe2').catch(() => undefined) : Promise.resolve(),
     ]).then(([saved, catalog, exchangeMap]) => {
       if (disposed) return;
       if (catalog) socketables.value = catalog;
