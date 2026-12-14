@@ -349,9 +349,12 @@ export class ResultSortControllerAdapter {
           icon: extra.getIcon(),
           title: extra.getTitle(),
           header: extra.getHeader(),
+          helpLabel: extra.getHelpLabel?.(),
+          helpTooltip: extra.getHelpTooltip?.(),
           buttonLabel: state.buttonLabel,
           options: extra.getOptions(),
-          toggle: extra.getToggle?.(),
+          segments: extra.getSegments?.(),
+          toggles: extra.getToggles?.(),
         });
       }
     }
@@ -393,12 +396,15 @@ export class ResultSortControllerAdapter {
           options: extra.getOptions(),
           titleText: state.titleText,
           headerText: state.headerText,
+          helpLabel: state.helpLabel,
+          helpTooltip: state.helpTooltip,
           buttonLabel: state.buttonLabel,
           isActive: state.isActive,
           isMuted: state.isMuted,
           hidden: state.hidden,
           hiddenKeys: state.hiddenKeys,
-          toggle: state.toggle,
+          segments: state.segments,
+          toggles: state.toggles,
         });
       }
     }

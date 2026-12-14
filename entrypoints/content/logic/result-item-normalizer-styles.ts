@@ -58,14 +58,18 @@ export function buildItemNormalizerCss(): string {
       ${base} .poexd-inline-lock {
         display: inline-flex;
         align-items: center;
-        gap: 1px;
+        gap: 2px;
         margin-left: 4px;
         font-size: 0.88em;
         font-weight: 500;
         font-variant-numeric: tabular-nums;
-        color: oklch(0.78 0.09 64);
+        color: oklch(0.78 0.08 64);
         white-space: nowrap;
         cursor: help;
+      }
+      ${base} .poexd-inline-lock svg {
+        flex-shrink: 0;
+        display: block;
       }
 
       /* 自訂即時懸停拆解卡（pointer-events: none 確保絕不阻擋點擊官方 .s[data-field] 觸發排序） */
@@ -73,15 +77,15 @@ export function buildItemNormalizerCss(): string {
         position: fixed;
         z-index: 99999;
         pointer-events: none;
-        min-width: 244px;
+        min-width: 256px;
         max-width: 344px;
         box-sizing: border-box;
-        padding: 8px 10px;
-        background: oklch(0.165 0.006 250 / 0.97);
-        border: 1px solid oklch(0.48 0.04 76 / 0.9);
-        border-radius: 0;
-        box-shadow: 0 10px 28px oklch(0 0 0 / 0.72);
-        color: oklch(0.92 0.015 80);
+        padding: 12px;
+        background: oklch(0.155 0.006 250 / 0.98);
+        border: 1px solid oklch(0.92 0.01 80 / 0.16);
+        border-radius: 2px;
+        box-shadow: 0 12px 28px oklch(0 0 0 / 0.72);
+        color: oklch(0.92 0.012 80);
         font-family: Verdana, Arial, Helvetica, sans-serif;
         font-size: 12px;
         line-height: 1.45;
@@ -89,61 +93,115 @@ export function buildItemNormalizerCss(): string {
         text-align: left;
       }
       .poexd-override-popover-header {
-        padding-bottom: 5px;
-        margin-bottom: 6px;
-        border-bottom: 1px solid oklch(0.42 0.025 76 / 0.65);
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid oklch(0.92 0.01 80 / 0.1);
+      }
+      .poexd-override-popover-header-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
       }
       .poexd-override-popover-title {
-        color: oklch(0.88 0.068 82.8);
-        font-weight: 600;
-        font-size: 12.5px;
+        color: oklch(0.94 0.015 80);
+        font-weight: 500;
+        font-size: 12px;
       }
-      .poexd-override-popover-section + .poexd-override-popover-section {
-        margin-top: 6px;
-        padding-top: 6px;
-        border-top: 1px solid oklch(0.32 0.01 250 / 0.8);
+      .poexd-override-popover-delta {
+        flex-shrink: 0;
+        font-size: 12px;
+        font-weight: 500;
+        color: oklch(0.858 0.068 82.8);
+      }
+      .poexd-override-popover-delta--down {
+        color: oklch(0.75 0.13 24);
+      }
+      .poexd-override-popover-meta {
+        margin-top: 8px;
+        font-size: 11px;
+        line-height: 1.4;
+        color: oklch(0.7 0.012 250);
+      }
+      .poexd-override-popover-section {
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px solid oklch(0.92 0.01 80 / 0.1);
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
       }
       .poexd-override-popover-kicker {
         font-size: 11px;
-        color: oklch(0.72 0.03 78);
-        margin-bottom: 2px;
+        font-weight: 500;
+        color: oklch(0.68 0.018 78);
       }
-      .poexd-override-popover-line {
-        color: oklch(0.92 0.015 80);
+      .poexd-override-popover-plan {
+        font-size: 12px;
+        font-weight: 500;
+        color: oklch(0.93 0.015 80);
+      }
+      .poexd-override-popover-stats {
+        margin-top: 4px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
       }
       .poexd-override-popover-muted {
-        color: oklch(0.72 0.015 250);
-        font-size: 11.5px;
+        color: oklch(0.7 0.012 250);
+        font-size: 11px;
       }
       .poexd-override-popover-warn {
-        color: oklch(0.8 0.11 64);
-        font-size: 11.5px;
-        margin-top: 2px;
+        color: oklch(0.8 0.095 64);
+        font-size: 11px;
+      }
+      .poexd-override-popover-lock-row {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .poexd-override-popover-lock-row svg {
+        flex-shrink: 0;
       }
       .poexd-override-popover-tags {
         display: flex;
         flex-wrap: wrap;
         gap: 4px;
-        margin-top: 4px;
       }
       .poexd-override-popover-tag {
         display: inline-block;
-        padding: 1px 5px;
-        font-size: 10.5px;
+        padding: 1px 6px;
+        font-size: 11px;
         line-height: 1.3;
-        color: oklch(0.88 0.05 80);
-        background: oklch(0.26 0.02 76 / 0.6);
-        border: 1px solid oklch(0.46 0.035 76 / 0.7);
+        color: oklch(0.84 0.035 80);
+        background: oklch(0.24 0.014 78 / 0.6);
+        border: 1px solid oklch(0.92 0.01 80 / 0.14);
+        border-radius: 2px;
       }
       .poexd-override-popover-kv {
         display: flex;
         align-items: baseline;
         justify-content: space-between;
         gap: 12px;
+        font-size: 12px;
+      }
+      .poexd-override-popover-kv--muted {
+        font-size: 11px;
+        color: oklch(0.72 0.012 250);
+      }
+      .poexd-override-popover-kv--accent .poexd-override-popover-v {
+        color: oklch(0.858 0.068 82.8);
+        font-weight: 500;
+      }
+      .poexd-override-popover-kv--down .poexd-override-popover-v {
+        color: oklch(0.75 0.13 24);
+        font-weight: 500;
       }
       .poexd-override-popover-kv--strong {
-        color: oklch(0.94 0.05 82);
-        font-weight: 600;
+        color: oklch(0.94 0.045 82);
+        font-weight: 500;
       }
       .poexd-override-popover-k {
         min-width: 0;
@@ -158,7 +216,10 @@ export function buildItemNormalizerCss(): string {
       .poexd-override-popover-totals {
         margin-top: 4px;
         padding-top: 4px;
-        border-top: 1px dashed oklch(0.36 0.015 250 / 0.85);
+        border-top: 1px solid oklch(0.92 0.01 80 / 0.1);
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
       }
 
       /* Compact / Compact Two 版型（右上角浮層）：維持原 inline 流動保留官方「最高品質」前綴空白，並補齊寬度與等寬數字對齊 */

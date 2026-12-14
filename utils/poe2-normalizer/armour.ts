@@ -373,13 +373,24 @@ export function normalizeArmour(
 
   const targetSockets = socketAnalysis.overridableSockets;
   const armourRune = config.armourRune;
+  const tier = armourRune.tier ?? 'perfect';
   const isBodyArmour = socketAnalysis.slot === 'body_armour';
   const hasShieldBlock = isShieldOrBuckler(raw) && currentBlock > 0;
+  const isPureWardBase = currentTotal === 0 && currentWard > 0;
   let best: ArmourEval;
 
-  const ironEntry = findAugmentById(catalog, AUGMENT_IDS.perfectIron);
+  const ironId =
+    tier === 'normal'
+      ? AUGMENT_IDS.iron
+      : tier === 'greater'
+        ? AUGMENT_IDS.greaterIron
+        : AUGMENT_IDS.perfectIron;
+  const ironEntry = findAugmentById(catalog, ironId);
   const ironVal = getEffectScalarValue(
-    getAugmentEffect(ironEntry, 'def_percent') ?? { kind: 'def_percent', value: 20 },
+    getAugmentEffect(ironEntry, 'def_percent') ?? {
+      kind: 'def_percent',
+      value: tier === 'normal' ? 16 : tier === 'greater' ? 18 : 20,
+    },
   );
   const foundationsEntry = findAugmentById(catalog, AUGMENT_IDS.foundations);
   const foundAr = getEffectScalarValue(
@@ -391,9 +402,18 @@ export function normalizeArmour(
   const foundEs = getEffectScalarValue(
     getAugmentEffect(foundationsEntry, 'flat_es') ?? { kind: 'flat_es', value: 10 },
   );
-  const perfectWardEntry = findAugmentById(catalog, AUGMENT_IDS.perfectWard);
+  const wardFlatId =
+    tier === 'normal'
+      ? AUGMENT_IDS.ward
+      : tier === 'greater'
+        ? AUGMENT_IDS.greaterWard
+        : AUGMENT_IDS.perfectWard;
+  const wardFlatEntry = findAugmentById(catalog, wardFlatId);
   const wardFlatVal = getEffectScalarValue(
-    getAugmentEffect(perfectWardEntry, 'flat_ward') ?? { kind: 'flat_ward', value: 30 },
+    getAugmentEffect(wardFlatEntry, 'flat_ward') ?? {
+      kind: 'flat_ward',
+      value: tier === 'normal' ? 20 : tier === 'greater' ? 25 : 30,
+    },
   );
   const wardPctEntry = findAugmentById(catalog, AUGMENT_IDS.wardingReinforcement);
   const wardPctVal = getEffectScalarValue(
@@ -404,60 +424,19 @@ export function normalizeArmour(
     getAugmentEffect(oxEntry, 'block_percent') ?? { kind: 'block_percent', value: 15 },
   );
 
-  if (targetSockets === 0 || armourRune.type === 'none') {
-    best = evaluateCombo({ plan: [] });
-  } else if (armourRune.type === 'auto_def') {
-    const fullIron = evaluateCombo({
-      defPercent: Math.round(targetSockets * ironVal * runeMult),
-      plan: [
-        {
-          augmentId: AUGMENT_IDS.perfectIron,
-          name: ironEntry?.name ?? 'Perfect Iron Rune',
-          augmentType: 'rune',
-          count: targetSockets,
-        },
-      ],
-    });
-    best = fullIron;
-    if (isBodyArmour) {
-      const remaining = targetSockets - 1;
-      const plan: AugmentPlanItem[] = [
-        {
-          augmentId: AUGMENT_IDS.foundations,
-          name: foundationsEntry?.name ?? 'Rune of Foundations',
-          augmentType: 'rune',
-          count: 1,
-        },
-      ];
-      if (remaining > 0) {
-        plan.push({
-          augmentId: AUGMENT_IDS.perfectIron,
-          name: ironEntry?.name ?? 'Perfect Iron Rune',
-          augmentType: 'rune',
-          count: remaining,
-        });
-      }
-      const withFoundations = evaluateCombo({
-        defPercent: Math.round(remaining * ironVal * runeMult),
-        flatAr: Math.round(foundAr * runeMult),
-        flatEv: Math.round(foundEv * runeMult),
-        flatEs: Math.round(foundEs * runeMult),
-        plan,
-      });
-      if (withFoundations.totalDefense > best.totalDefense) {
-        best = withFoundations;
-      }
-    }
-  } else if (armourRune.type === 'auto_ward') {
-    // 精確枚舉 k 顆完美保護 (+30) + (n - k) 顆強化保護 (+20%)，取最高符文保護
+  const evaluateBestWard = (): ArmourEval => {
+    const flatAllowed = isAugmentAllowedOnItem(wardFlatEntry, socketAnalysis);
+    const pctAllowed = isAugmentAllowedOnItem(wardPctEntry, socketAnalysis);
     let chosen: ArmourEval | null = null;
     for (let flatCount = 0; flatCount <= targetSockets; flatCount++) {
       const pctCount = targetSockets - flatCount;
+      if (flatCount > 0 && !flatAllowed) continue;
+      if (pctCount > 0 && !pctAllowed) continue;
       const plan: AugmentPlanItem[] = [];
       if (flatCount > 0) {
         plan.push({
-          augmentId: AUGMENT_IDS.perfectWard,
-          name: perfectWardEntry?.name ?? 'Perfect Ward Rune',
+          augmentId: wardFlatId,
+          name: wardFlatEntry?.name ?? wardFlatId,
           augmentType: 'rune',
           count: flatCount,
         });
@@ -479,11 +458,71 @@ export function normalizeArmour(
         chosen = candidate;
       }
     }
-    best = chosen ?? evaluateCombo({ plan: [] });
+    return chosen ?? evaluateCombo({ plan: [] });
+  };
+
+  if (targetSockets === 0 || armourRune.type === 'none') {
+    best = evaluateCombo({ plan: [] });
+  } else if (armourRune.type === 'auto_def') {
+    // 純符文保護底子（AR=EV=ES=0）在「最高總防禦」下自動套用最佳符文保護配法，開箱即用
+    if (isPureWardBase) {
+      best = evaluateBestWard();
+    } else {
+      const ironAllowed = isAugmentAllowedOnItem(ironEntry, socketAnalysis);
+      const fullIron = ironAllowed
+        ? evaluateCombo({
+            defPercent: Math.round(targetSockets * ironVal * runeMult),
+            plan: [
+              {
+                augmentId: ironId,
+                name: ironEntry?.name ?? ironId,
+                augmentType: 'rune',
+                count: targetSockets,
+              },
+            ],
+          })
+        : evaluateCombo({ plan: [] });
+      best = fullIron;
+      if (isBodyArmour && isAugmentAllowedOnItem(foundationsEntry, socketAnalysis)) {
+        const remaining = targetSockets - 1;
+        const plan: AugmentPlanItem[] = [
+          {
+            augmentId: AUGMENT_IDS.foundations,
+            name: foundationsEntry?.name ?? 'Rune of Foundations',
+            augmentType: 'rune',
+            count: 1,
+          },
+        ];
+        if (remaining > 0 && ironAllowed) {
+          plan.push({
+            augmentId: ironId,
+            name: ironEntry?.name ?? ironId,
+            augmentType: 'rune',
+            count: remaining,
+          });
+        }
+        const withFoundations = evaluateCombo({
+          defPercent: ironAllowed ? Math.round(remaining * ironVal * runeMult) : 0,
+          flatAr: Math.round(foundAr * runeMult),
+          flatEv: Math.round(foundEv * runeMult),
+          flatEs: Math.round(foundEs * runeMult),
+          plan,
+        });
+        if (withFoundations.totalDefense > best.totalDefense) {
+          best = withFoundations;
+        }
+      }
+    }
+  } else if (armourRune.type === 'auto_ward') {
+    best = evaluateBestWard();
   } else if (armourRune.type === 'def_percent') {
     const augId =
       armourRune.augmentId ??
-      (armourRune.value <= 18 ? AUGMENT_IDS.greaterIron : AUGMENT_IDS.perfectIron);
+      (armourRune.value <= 16
+        ? AUGMENT_IDS.iron
+        : armourRune.value <= 18
+          ? AUGMENT_IDS.greaterIron
+          : AUGMENT_IDS.perfectIron);
     const entry = findAugmentById(catalog, augId);
     best = isAugmentAllowedOnItem(entry, socketAnalysis)
       ? evaluateCombo({
@@ -520,7 +559,11 @@ export function normalizeArmour(
   } else if (armourRune.type === 'flat_ward') {
     const augId =
       armourRune.augmentId ??
-      (armourRune.value <= 25 ? AUGMENT_IDS.greaterWard : AUGMENT_IDS.perfectWard);
+      (armourRune.value <= 20
+        ? AUGMENT_IDS.ward
+        : armourRune.value <= 25
+          ? AUGMENT_IDS.greaterWard
+          : AUGMENT_IDS.perfectWard);
     const entry = findAugmentById(catalog, augId);
     best = isAugmentAllowedOnItem(entry, socketAnalysis)
       ? evaluateCombo({

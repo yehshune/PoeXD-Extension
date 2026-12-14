@@ -16,8 +16,27 @@ import {
   formatLocalizedPoe2ItemName,
   formatPrimaryCurrencyCost,
 } from '@/utils/poe2-normalizer/display';
+import { createSvgIcon, type SvgIconSpec } from '@/utils/safe-dom';
 
 export const OVERRIDE_POPOVER_CLASS = 'poexd-override-popover';
+
+const LOCK_ICON_SVG: SvgIconSpec = {
+  attrs: {
+    width: '12',
+    height: '12',
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.75',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+  },
+  paths: [
+    'M7 11V7a5 5 0 0 1 10 0v4',
+    'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z',
+  ],
+};
 
 const SLOT_I18N_KEYS: Record<string, I18nKey> = {
   two_hand_weapon: 'normalizer.slot.two_hand_weapon',
@@ -45,6 +64,23 @@ function createTextEl(doc: Document, tag: string, className: string, text: strin
   return el;
 }
 
+function createKvRow(
+  doc: Document,
+  label: string,
+  value: string,
+  extraClass = '',
+): HTMLElement {
+  const row = doc.createElement('div');
+  row.className = extraClass
+    ? `poexd-override-popover-kv ${extraClass}`
+    : 'poexd-override-popover-kv';
+  row.append(
+    createTextEl(doc, 'span', 'poexd-override-popover-k', label),
+    createTextEl(doc, 'span', 'poexd-override-popover-v', value),
+  );
+  return row;
+}
+
 function collectStatusTags(stats: NormalizedItemStats): string[] {
   const a = stats.socketAnalysis;
   const tags: string[] = [];
@@ -64,7 +100,9 @@ function appendCostSection(
 ): void {
   const sec = doc.createElement('div');
   sec.className = 'poexd-override-popover-section';
-  sec.appendChild(createTextEl(doc, 'div', 'poexd-override-popover-kicker', t('normalizer.hover.costSection')));
+  sec.appendChild(
+    createTextEl(doc, 'div', 'poexd-override-popover-kicker', t('normalizer.hover.costSection')),
+  );
 
   if (cost.items.length === 0) {
     sec.appendChild(
@@ -76,61 +114,42 @@ function appendCostSection(
         line.totalPrimary !== undefined
           ? formatPrimaryCurrencyCost(line.totalPrimary, cost.primaryCurrency)
           : '—';
-      const row = doc.createElement('div');
-      row.className = 'poexd-override-popover-kv';
-      row.append(
-        createTextEl(
-          doc,
-          'span',
-          'poexd-override-popover-k',
-          `${line.count}× ${formatLocalizedPoe2ItemName(line.name)}`,
-        ),
-        createTextEl(doc, 'span', 'poexd-override-popover-v', priceText),
+      sec.appendChild(
+        createKvRow(doc, `${line.count}× ${formatLocalizedPoe2ItemName(line.name)}`, priceText),
       );
-      sec.appendChild(row);
     }
   }
 
   if (cost.listedPrimary !== undefined && cost.effectivePrimary !== undefined) {
     const totals = doc.createElement('div');
     totals.className = 'poexd-override-popover-totals';
-    const listedRow = doc.createElement('div');
-    listedRow.className = 'poexd-override-popover-kv';
-    listedRow.append(
-      createTextEl(doc, 'span', 'poexd-override-popover-k', t('normalizer.hover.listedPrice')),
-      createTextEl(
+    totals.append(
+      createKvRow(
         doc,
-        'span',
-        'poexd-override-popover-v',
+        t('normalizer.hover.listedPrice'),
         formatPrimaryCurrencyCost(cost.listedPrimary, cost.primaryCurrency),
+        'poexd-override-popover-kv--muted',
       ),
-    );
-    const effRow = doc.createElement('div');
-    effRow.className = 'poexd-override-popover-kv poexd-override-popover-kv--strong';
-    effRow.append(
-      createTextEl(doc, 'span', 'poexd-override-popover-k', t('normalizer.hover.effectiveCost')),
-      createTextEl(
+      createKvRow(
         doc,
-        'span',
-        'poexd-override-popover-v',
+        t('normalizer.hover.effectiveCost'),
         formatPrimaryCurrencyCost(cost.effectivePrimary, cost.primaryCurrency),
+        'poexd-override-popover-kv--strong',
       ),
     );
-    totals.append(listedRow, effRow);
     sec.appendChild(totals);
   } else if (cost.totalPrimary > 0) {
-    const compRow = doc.createElement('div');
-    compRow.className = 'poexd-override-popover-kv poexd-override-popover-kv--strong';
-    compRow.append(
-      createTextEl(doc, 'span', 'poexd-override-popover-k', t('normalizer.hover.completionCost')),
-      createTextEl(
+    const totals = doc.createElement('div');
+    totals.className = 'poexd-override-popover-totals';
+    totals.append(
+      createKvRow(
         doc,
-        'span',
-        'poexd-override-popover-v',
+        t('normalizer.hover.completionCost'),
         formatPrimaryCurrencyCost(cost.totalPrimary, cost.primaryCurrency),
+        'poexd-override-popover-kv--strong',
       ),
     );
-    sec.appendChild(compRow);
+    sec.appendChild(totals);
   }
 
   if (cost.unpricedItems.length > 0) {
@@ -149,6 +168,94 @@ function appendCostSection(
   card.appendChild(sec);
 }
 
+function appendStatsRows(doc: Document, sec: HTMLElement, stats: NormalizedItemStats): void {
+  if (stats.type === 'weapon') {
+    const w = stats as WeaponNormalizedStats;
+    const cleanDetail = `${w.clean.dps} DPS (${w.clean.pdps}p / ${w.clean.edps}e)`;
+    const potDetail = `${w.potential.dps} DPS (${formatSigned(w.potential.diffDps)})`;
+    sec.append(
+      createKvRow(doc, t('normalizer.hover.cleanBase'), cleanDetail, 'poexd-override-popover-kv--muted'),
+      createKvRow(
+        doc,
+        t('normalizer.hover.afterOverride'),
+        potDetail,
+        w.potential.diffDps < 0
+          ? 'poexd-override-popover-kv--down'
+          : 'poexd-override-popover-kv--accent',
+      ),
+      createKvRow(
+        doc,
+        t('normalizer.hover.dphLabel'),
+        `${w.clean.dph} → ${w.potential.dph}`,
+        'poexd-override-popover-kv--muted',
+      ),
+    );
+    return;
+  }
+
+  if (stats.type === 'armour') {
+    const a = stats as ArmourNormalizedStats;
+    if (!a.isPureWard) {
+      const breakdownParts: string[] = [];
+      if (a.clean.armour > 0) breakdownParts.push(`AR ${a.clean.armour}`);
+      if (a.clean.evasion > 0) breakdownParts.push(`EV ${a.clean.evasion}`);
+      if (a.clean.energyShield > 0) breakdownParts.push(`ES ${a.clean.energyShield}`);
+      const cleanVal =
+        breakdownParts.length > 1
+          ? `${a.clean.totalDefense} (${breakdownParts.join(' / ')})`
+          : `${a.clean.totalDefense}`;
+      sec.append(
+        createKvRow(doc, t('normalizer.hover.cleanBase'), cleanVal, 'poexd-override-popover-kv--muted'),
+        createKvRow(
+          doc,
+          t('normalizer.hover.afterOverride'),
+          `${a.potential.totalDefense} (${formatSigned(a.potential.diffTotalDefense)})`,
+          a.potential.diffTotalDefense < 0
+            ? 'poexd-override-popover-kv--down'
+            : 'poexd-override-popover-kv--accent',
+        ),
+      );
+    }
+    if (a.current.ward > 0 || a.potential.ward > 0) {
+      sec.append(
+        createKvRow(
+          doc,
+          t('normalizer.hover.wardLabel'),
+          `${a.clean.ward} → ${a.potential.ward} (${formatSigned(a.potential.diffWard)})`,
+          a.potential.diffWard < 0
+            ? 'poexd-override-popover-kv--down'
+            : 'poexd-override-popover-kv--accent',
+        ),
+      );
+    }
+    if (a.hasShieldBlock) {
+      sec.append(
+        createKvRow(
+          doc,
+          t('normalizer.hover.blockLabel'),
+          `${a.clean.block}% → ${a.potential.block}% (${formatSigned(a.potential.diffBlock)})`,
+          a.potential.diffBlock < 0
+            ? 'poexd-override-popover-kv--down'
+            : 'poexd-override-popover-kv--accent',
+        ),
+      );
+    }
+    return;
+  }
+
+  const s = stats as SceptreNormalizedStats;
+  sec.append(
+    createKvRow(
+      doc,
+      t('normalizer.hover.spiritLabel'),
+      `${s.clean.spirit} → ${s.potential.spirit} (${formatSigned(s.potential.diffSpirit)})`,
+      s.potential.diffSpirit < 0
+        ? 'poexd-override-popover-kv--down'
+        : 'poexd-override-popover-kv--accent',
+    ),
+  );
+}
+
 export function buildOverridePopoverElement(
   doc: Document,
   stats: NormalizedItemStats,
@@ -161,47 +268,25 @@ export function buildOverridePopoverElement(
   card.setAttribute('role', 'tooltip');
 
   const analysis = stats.socketAnalysis;
+  const isDown = diffText.startsWith('-');
 
-  // Header
+  // 1. Header: 標題 + 增減幅度 + 狀態標籤
   const header = doc.createElement('div');
   header.className = 'poexd-override-popover-header';
-  header.append(
-    createTextEl(doc, 'span', 'poexd-override-popover-title', `${fieldLabel} ${targetText} (${diffText})`),
-  );
-  card.appendChild(header);
-
-  // Meta: Slot, sockets, quality, status tags
-  const metaSec = doc.createElement('div');
-  metaSec.className = 'poexd-override-popover-section';
-  metaSec.appendChild(
+  const headerRow = doc.createElement('div');
+  headerRow.className = 'poexd-override-popover-header-row';
+  headerRow.append(
+    createTextEl(doc, 'span', 'poexd-override-popover-title', `${fieldLabel} ${targetText}`),
     createTextEl(
       doc,
-      'div',
-      'poexd-override-popover-line',
-      t('normalizer.tooltip.slot', {
-        slot: slotDisplayName(analysis.slot),
-        limit: analysis.defaultLimit,
-      }),
+      'span',
+      isDown
+        ? 'poexd-override-popover-delta poexd-override-popover-delta--down'
+        : 'poexd-override-popover-delta',
+      diffText,
     ),
   );
-  const socketText = `${t('normalizer.tooltip.socketsCurrent', {
-    current: stats.socketsCount,
-    filled: stats.filledSocketsCount,
-  })}${
-    analysis.canAddSockets
-      ? t('normalizer.tooltip.canAddSockets', { target: analysis.targetSockets })
-      : ''
-  }`;
-  metaSec.appendChild(createTextEl(doc, 'div', 'poexd-override-popover-line', socketText));
-
-  const qualLine =
-    stats.targetQuality !== stats.baselineQuality
-      ? t('normalizer.hover.quality', {
-          base: stats.baselineQuality,
-          target: stats.targetQuality,
-        })
-      : t('normalizer.hover.qualitySingle', { base: stats.baselineQuality });
-  metaSec.appendChild(createTextEl(doc, 'div', 'poexd-override-popover-muted', qualLine));
+  header.appendChild(headerRow);
 
   const tags = collectStatusTags(stats);
   if (tags.length > 0) {
@@ -210,148 +295,64 @@ export function buildOverridePopoverElement(
     for (const tag of tags) {
       tagsEl.appendChild(createTextEl(doc, 'span', 'poexd-override-popover-tag', tag));
     }
-    metaSec.appendChild(tagsEl);
+    header.appendChild(tagsEl);
   }
+  card.appendChild(header);
+
+  // 2. Meta: 部位 · 孔數 · 品質（單區塊緊湊摘要，無多餘圓點前綴）
+  const metaSec = doc.createElement('div');
+  metaSec.className = 'poexd-override-popover-meta';
+  const socketPart = `${t('normalizer.hover.socketsSummary', {
+    current: stats.socketsCount,
+    filled: stats.filledSocketsCount,
+  })}${
+    analysis.canAddSockets
+      ? t('normalizer.hover.socketsExpand', { target: analysis.targetSockets })
+      : ''
+  }`;
+  const qualityPart =
+    stats.targetQuality !== stats.baselineQuality
+      ? t('normalizer.hover.quality', {
+          base: stats.baselineQuality,
+          target: stats.targetQuality,
+        })
+      : t('normalizer.hover.qualitySingle', { base: stats.baselineQuality });
+  metaSec.textContent = `${slotDisplayName(analysis.slot)} · ${socketPart} · ${qualityPart}`;
   card.appendChild(metaSec);
 
-  // Plan & Locked Socket-Bound augments
+  // 3. Plan & Clean -> Potential comparison
   const planSec = doc.createElement('div');
   planSec.className = 'poexd-override-popover-section';
-  planSec.appendChild(createTextEl(doc, 'div', 'poexd-override-popover-kicker', t('normalizer.hover.plan')));
+  planSec.appendChild(
+    createTextEl(doc, 'div', 'poexd-override-popover-kicker', t('normalizer.hover.plan')),
+  );
   const planSummary =
     stats.plan.length > 0
       ? stats.plan.map((p) => `${p.count}× ${formatLocalizedPoe2ItemName(p.name)}`).join(' + ')
       : t('normalizer.hover.planNone');
-  planSec.appendChild(createTextEl(doc, 'div', 'poexd-override-popover-line', planSummary));
+  planSec.appendChild(createTextEl(doc, 'div', 'poexd-override-popover-plan', planSummary));
 
   if (analysis.lockedSockets > 0) {
+    const lockedEl = doc.createElement('div');
+    lockedEl.className = 'poexd-override-popover-warn poexd-override-popover-lock-row';
     const lockedLabel = t('normalizer.hover.lockedList', { count: analysis.lockedSockets });
     const names =
       analysis.lockedAugmentNames.length > 0
         ? `: ${analysis.lockedAugmentNames.map(formatLocalizedPoe2ItemName).join(', ')}`
         : '';
-    planSec.appendChild(
-      createTextEl(doc, 'div', 'poexd-override-popover-warn', `${lockedLabel}${names}`),
-    );
+    const textSpan = doc.createElement('span');
+    textSpan.textContent = `${lockedLabel}${names}`;
+    lockedEl.append(createSvgIcon(LOCK_ICON_SVG, doc), textSpan);
+    planSec.appendChild(lockedEl);
   }
+
+  const statsWrap = doc.createElement('div');
+  statsWrap.className = 'poexd-override-popover-stats';
+  appendStatsRows(doc, statsWrap, stats);
+  planSec.appendChild(statsWrap);
   card.appendChild(planSec);
 
-  // Clean -> Potential stats breakdown
-  const statsSec = doc.createElement('div');
-  statsSec.className = 'poexd-override-popover-section';
-  if (stats.type === 'weapon') {
-    const w = stats as WeaponNormalizedStats;
-    statsSec.appendChild(
-      createTextEl(
-        doc,
-        'div',
-        'poexd-override-popover-line',
-        t('normalizer.tooltip.cleanWeapon', {
-          pdps: w.clean.pdps,
-          edps: w.clean.edps,
-          dps: w.clean.dps,
-        }),
-      ),
-    );
-    statsSec.appendChild(
-      createTextEl(
-        doc,
-        'div',
-        'poexd-override-popover-line',
-        t('normalizer.tooltip.potentialWeapon', {
-          pdps: w.potential.pdps,
-          edps: w.potential.edps,
-          dps: w.potential.dps,
-          diff: formatSigned(w.potential.diffDps),
-        }),
-      ),
-    );
-    statsSec.appendChild(
-      createTextEl(
-        doc,
-        'div',
-        'poexd-override-popover-muted',
-        t('normalizer.hover.dphLine', {
-          clean: w.clean.dph,
-          potential: w.potential.dph,
-          cleanPhys: w.clean.pdph,
-          potentialPhys: w.potential.pdph,
-        }),
-      ),
-    );
-  } else if (stats.type === 'armour') {
-    const a = stats as ArmourNormalizedStats;
-    if (!a.isPureWard) {
-      statsSec.appendChild(
-        createTextEl(
-          doc,
-          'div',
-          'poexd-override-popover-line',
-          t('normalizer.tooltip.cleanArmour', {
-            total: a.clean.totalDefense,
-            armour: a.clean.armour,
-            evasion: a.clean.evasion,
-            es: a.clean.energyShield,
-          }),
-        ),
-      );
-      statsSec.appendChild(
-        createTextEl(
-          doc,
-          'div',
-          'poexd-override-popover-line',
-          t('normalizer.tooltip.potentialArmour', {
-            total: a.potential.totalDefense,
-            diff: formatSigned(a.potential.diffTotalDefense),
-          }),
-        ),
-      );
-    }
-    if (a.current.ward > 0 || a.potential.ward > 0) {
-      statsSec.appendChild(
-        createTextEl(
-          doc,
-          'div',
-          'poexd-override-popover-line',
-          t('normalizer.hover.wardLine', {
-            clean: a.clean.ward,
-            potential: a.potential.ward,
-            diff: formatSigned(a.potential.diffWard),
-          }),
-        ),
-      );
-    }
-    if (a.hasShieldBlock) {
-      statsSec.appendChild(
-        createTextEl(
-          doc,
-          'div',
-          'poexd-override-popover-line',
-          t('normalizer.hover.blockLine', {
-            clean: a.clean.block,
-            potential: a.potential.block,
-            diff: formatSigned(a.potential.diffBlock),
-          }),
-        ),
-      );
-    }
-  } else {
-    const s = stats as SceptreNormalizedStats;
-    statsSec.appendChild(
-      createTextEl(
-        doc,
-        'div',
-        'poexd-override-popover-line',
-        t('normalizer.hover.spiritLine', {
-          clean: s.clean.spirit,
-          potential: s.potential.spirit,
-          diff: formatSigned(s.potential.diffSpirit),
-        }),
-      ),
-    );
-  }
-  card.appendChild(statsSec);
-
+  // 4. Completion & Effective Cost Ledger
   if (stats.completionCost) {
     appendCostSection(doc, card, stats.completionCost);
   }
@@ -375,7 +376,8 @@ export function showOverrideHoverPopover(
   const popover = buildOverridePopoverElement(doc, stats, fieldLabel, targetText, diffText);
   doc.body?.appendChild(popover);
 
-  const rect = typeof anchor.getBoundingClientRect === 'function' ? anchor.getBoundingClientRect() : null;
+  const rect =
+    typeof anchor.getBoundingClientRect === 'function' ? anchor.getBoundingClientRect() : null;
   if (rect) {
     const win = doc.defaultView;
     const vw = win?.innerWidth ?? 1280;

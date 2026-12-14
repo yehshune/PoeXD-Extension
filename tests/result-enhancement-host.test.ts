@@ -484,14 +484,14 @@ describe('ResultEnhancementHost', () => {
     expect(normStyle?.textContent).toContain('.poexd-inline-override::before');
     expect(normStyle?.textContent).toContain('content: none !important');
 
-    // 透過工具列切換防具符文為 18% -> 從 TradeResultCache 重算並原地更新
+    // 透過工具列切換防具符文為手動高階 18% -> 從 TradeResultCache 重算並原地更新
     const toolbar = rowTotal!.querySelector('.poexd-total-controls')!;
     expect(toolbar.querySelector('.poexd-weapon-btn')).not.toBeNull();
     expect(toolbar.querySelector('.poexd-armour-btn')).not.toBeNull();
-    toolbar.querySelector<HTMLElement>('.poexd-armour-popover [data-value="def_18"]')!.click();
-    expect(hybridRow.querySelector('[data-field="ar"] .poexd-inline-override')?.textContent).toBe(
-      '→627',
-    );
+    toolbar.querySelector<HTMLElement>('.poexd-armour-popover [data-segment-val="manual"]')!.click();
+    toolbar.querySelector<HTMLElement>('.poexd-armour-popover [data-segment-val="greater"]')!.click();
+    toolbar.querySelector<HTMLElement>('.poexd-armour-popover [data-value="def_pct"]')!.click();
+    expect(hybridRow.querySelector('[data-field="ar"] .poexd-inline-override')?.textContent).toBe('→627');
     expect(hybridRow.querySelectorAll('[data-field="ar"] .poexd-inline-override')).toHaveLength(1);
 
     // 依 potential_dps 排序

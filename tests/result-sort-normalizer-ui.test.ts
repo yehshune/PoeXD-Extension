@@ -156,7 +156,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     return { cache, normalizer, sorter };
   }
 
-  it('武器選單提供 3 種高階元素點傷符文、依類別分組，且試算數值正確', () => {
+  it('武器選單採「自動推導 ｜ 手動插滿」雙分頁與「完美 ｜ 高階」階級切換，高階元素點傷試算數值正確', () => {
     const mem = createMemoryStorage();
     const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.storage);
     const { results, rowTotal } = mountPoe2TradeDom(
@@ -181,22 +181,71 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     expect(optionKeys).toEqual([
       'auto_dps',
       'auto_phys',
-      'phys_20',
-      'phys_18',
-      'phys_flat_9_12',
-      'fire_17_20',
-      'fire_13_16',
-      'cold_16_20',
-      'cold_9_15',
-      'lightning_1_40',
-      'lightning_1_30',
-      'chaos_19_29',
+      'auto_elem',
+      'phys_pct',
+      'phys_flat',
+      'fire_flat',
+      'cold_flat',
+      'lightning_flat',
       'none',
     ]);
-    expect(weaponPopover.querySelectorAll('.poexd-popover-group')).toHaveLength(5);
+    // 預設在「自動推導」分頁：只顯示 auto_* 與頁尾 none
+    const visibleAuto = Array.from(weaponPopover.querySelectorAll<HTMLElement>('.poexd-popover-item'))
+      .filter((el) => el.style.display !== 'none')
+      .map((el) => el.getAttribute('data-value'));
+    expect(visibleAuto).toEqual(['auto_dps', 'auto_phys', 'auto_elem', 'none']);
+
+    // 武器選單標頭應提供 ? 問號說明，且隨符文階級切換即時更新內容
+    const helpTip = weaponPopover.querySelector('.poexd-popover-help-tip');
+    expect(helpTip?.textContent).toContain('完美');
+    expect(helpTip?.textContent).toContain('1–40');
+
+    // 切到「手動插滿」分頁＋「高階」符文階級
+    weaponPopover
+      .querySelector<HTMLButtonElement>('[data-segment-key="mode"] [data-segment-val="manual"]')!
+      .click();
+    weaponPopover
+      .querySelector<HTMLButtonElement>('[data-segment-key="tier"] [data-segment-val="greater"]')!
+      .click();
+    expect(helpTip?.textContent).toContain('高階');
+    expect(helpTip?.textContent).toContain('1–30');
+    expect(
+      weaponPopover.querySelector('[data-value="fire_flat"] .poexd-popover-label')?.textContent,
+    ).toBe('高階沙漠符文');
+
+    // 切到「普通」符文階級：暴風符文（1–20 電，均傷 10.5）x 2 孔 x 2.0 APS = +42 -> 總 DPS 242
+    weaponPopover
+      .querySelector<HTMLButtonElement>('[data-segment-key="tier"] [data-segment-val="normal"]')!
+      .click();
+    expect(helpTip?.textContent).toContain('普通');
+    expect(helpTip?.textContent).toContain('1–20');
+    weaponPopover.querySelector<HTMLElement>('[data-value="lightning_flat"]')!.click();
+    expect(document.querySelector('[data-field="dps"] .poexd-inline-override')?.textContent).toBe(
+      '→242',
+    );
+    expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).toBe(
+      '電1–20',
+    );
+
+    // 切回「高階」階級驗證高階元素點傷試算
+    weaponPopover
+      .querySelector<HTMLButtonElement>('[data-segment-key="tier"] [data-segment-val="greater"]')!
+      .click();
+
+    const visibleManual = Array.from(weaponPopover.querySelectorAll<HTMLElement>('.poexd-popover-item'))
+      .filter((el) => el.style.display !== 'none')
+      .map((el) => el.getAttribute('data-value'));
+    expect(visibleManual).toEqual([
+      'phys_pct',
+      'phys_flat',
+      'fire_flat',
+      'cold_flat',
+      'lightning_flat',
+      'none',
+    ]);
 
     // 選擇高階沙漠符文（13–16 火，均傷 14.5）x 2 孔 x 2.0 APS = +58 eDPS -> 總 DPS 258
-    weaponPopover.querySelector<HTMLElement>('[data-value="fire_13_16"]')!.click();
+    weaponPopover.querySelector<HTMLElement>('[data-value="fire_flat"]')!.click();
     expect(document.querySelector('[data-field="dps"] .poexd-inline-override')?.textContent).toBe(
       '→258',
     );
@@ -205,19 +254,19 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     );
 
     // 選擇高階冰川符文（9–15 冰，均傷 12）x 2 孔 x 2.0 APS = +48 eDPS -> 總 DPS 248
-    weaponPopover.querySelector<HTMLElement>('[data-value="cold_9_15"]')!.click();
+    weaponPopover.querySelector<HTMLElement>('[data-value="cold_flat"]')!.click();
     expect(document.querySelector('[data-field="dps"] .poexd-inline-override')?.textContent).toBe(
       '→248',
     );
 
     // 選擇高階暴風符文（1–30 電，均傷 15.5）x 2 孔 x 2.0 APS = +62 eDPS -> 總 DPS 262
-    weaponPopover.querySelector<HTMLElement>('[data-value="lightning_1_30"]')!.click();
+    weaponPopover.querySelector<HTMLElement>('[data-value="lightning_flat"]')!.click();
     expect(document.querySelector('[data-field="dps"] .poexd-inline-override')?.textContent).toBe(
       '→262',
     );
   });
 
-  it('記憶武器與防具符文選擇並於重新初始化時還原，且不渲染裝備下方打孔潛力標籤', async () => {
+  it('記憶武器與防具符文選擇（含舊版儲存鍵遷移）並於重新初始化時還原，且不渲染裝備下方打孔潛力標籤', async () => {
     const mem = createMemoryStorage({ weaponKey: 'lightning_1_30', armourKey: 'def_18' });
     const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.storage);
     const { results, rowTotal } = mountPoe2TradeDom(
@@ -239,7 +288,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     sort.apply(results);
     await flushMicrotasks();
 
-    // 應自動套用已記憶的高階暴風符文（200 + 62 = 262）與高階鍛鐵防具符文（500 * 1.36 = 680）
+    // 應自動套用已遷移的高階暴風符文（200 + 62 = 262）與高階鍛鐵防具符文（500 * 1.36 = 680）
     expect(
       document.querySelector('[data-id="w-low"] [data-field="dps"] .poexd-inline-override')
         ?.textContent,
@@ -265,7 +314,11 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
 
     // 切換防具符文為純淨底 -> 寫回儲存並加上柔和態
     rowTotal.querySelector<HTMLElement>('.poexd-armour-popover [data-value="none"]')!.click();
-    expect(mem.current).toMatchObject({ weaponKey: 'lightning_1_30', armourKey: 'none' });
+    expect(mem.current).toMatchObject({
+      weaponKey: 'lightning_flat',
+      weaponTier: 'greater',
+      armourKey: 'none',
+    });
     expect(rowTotal.querySelector('.poexd-armour-btn')?.classList.contains('poexd-muted')).toBe(
       true,
     );

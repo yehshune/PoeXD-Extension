@@ -6,8 +6,8 @@
  */
 import { onScopeDispose, readonly, shallowRef } from 'vue';
 import {
-  DEFAULT_RUNE_CONFIG,
   DEFAULT_SCEPTRE_RUNE_CONFIG,
+  DEFAULT_UI_RUNE_CONFIG,
   type PoE2SocketablesArtifact,
   type RuneSubstitutionConfig,
 } from '@/utils/poe2-item-normalizer';
@@ -23,8 +23,8 @@ import { loadCurrencyExchangeIdMap } from '@/utils/tw-currency-exchange';
 
 export function usePoe2RuneConfig(version: PoeVersion) {
   const runeConfig = shallowRef<RuneSubstitutionConfig>({
-    weaponRune: { ...DEFAULT_RUNE_CONFIG.weaponRune },
-    armourRune: { ...DEFAULT_RUNE_CONFIG.armourRune },
+    weaponRune: { ...DEFAULT_UI_RUNE_CONFIG.weaponRune },
+    armourRune: { ...DEFAULT_UI_RUNE_CONFIG.armourRune },
     sceptreRune: { ...DEFAULT_SCEPTRE_RUNE_CONFIG },
   });
   const socketables = shallowRef<PoE2SocketablesArtifact | undefined>(undefined);

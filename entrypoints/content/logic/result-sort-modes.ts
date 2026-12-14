@@ -5,7 +5,12 @@
  */
 import { t, type I18nKey } from '@/utils/i18n';
 import type { SvgIconSpec } from '@/utils/safe-dom';
-import type { ToolbarDropdownOption, ToolbarDropdownToggle } from './result-sort-toolbar';
+import type {
+  ToolbarDropdownOption,
+  ToolbarDropdownToggle,
+  ToolbarSegmentedControl,
+  ToolbarSegmentOption,
+} from './result-sort-toolbar';
 
 export type SortMode =
   | 'default'
@@ -30,23 +35,36 @@ export interface SortExtraControl {
   getIcon(): SvgIconSpec;
   getTitle(): string;
   getHeader(): string;
+  getHelpLabel?(): string;
+  getHelpTooltip?(): string;
   getOptions(): ToolbarDropdownOption[];
-  getToggle?(): ToolbarDropdownToggle | undefined;
+  getSegments?(): ToolbarSegmentedControl[];
+  getToggles?(): ToolbarDropdownToggle[];
   getState(): {
     currentKey: string;
     titleText: string;
     headerText: string;
+    helpLabel?: string;
+    helpTooltip?: string;
     buttonLabel: string;
     isActive: boolean;
     isMuted?: boolean;
     hidden?: boolean;
     hiddenKeys?: ReadonlySet<string>;
-    toggle?: {
+    segments?: Array<{
+      key: string;
+      label?: string;
+      activeKey: string;
+      disabled?: boolean;
+      options: ToolbarSegmentOption[];
+    }>;
+    toggles?: Array<{
+      key: string;
       label: string;
       meta?: string;
       checked: boolean;
       disabled?: boolean;
-    };
+    }>;
   };
 }
 

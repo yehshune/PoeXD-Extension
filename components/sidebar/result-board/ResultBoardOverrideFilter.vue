@@ -6,7 +6,7 @@
  * 指標清單動態跟隨目前批次實際存在的屬性（如武器 DPS/DPH、防具防禦/符文保護/格擋、權杖精魂）。
  */
 import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
-import { Sparkles, X } from '@lucide/vue';
+import { Gem, X } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -71,7 +71,7 @@ watch(open, async (isOpen) => {
         :aria-label="t('resultBoard.overrideFilter.label')"
         data-board-override-toggle
       >
-        <Sparkles />
+        <Gem />
       </Button>
     </PopoverTrigger>
     <PopoverContent

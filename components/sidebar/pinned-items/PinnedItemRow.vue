@@ -5,7 +5,7 @@
  * 外層的 `<li>` 帶 `data-pinned-item-id`，供拖曳排序與拖到垃圾桶取消釘選辨識。
  */
 import { computed, useTemplateRef } from 'vue';
-import { Loader2 } from '@lucide/vue';
+import { Loader2, Lock } from '@lucide/vue';
 import { getActiveUiLocale, t } from '@/utils/i18n';
 import { GOLD_COIN_ICON_URL } from '@/utils/poe-cdn-url';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
@@ -192,9 +192,11 @@ const actionState = computed<PinnedItemTransientState | undefined>(() =>
           <span
             v-if="overrideSummary.lockedSockets > 0"
             data-pinned-item-override-lock
-            class="text-muted-foreground"
-            >🔒{{ overrideSummary.lockedSockets }}</span
+            class="inline-flex items-center gap-0.5 text-muted-foreground"
           >
+            <Lock class="size-3 shrink-0" aria-hidden="true" />
+            <span>{{ overrideSummary.lockedSockets }}</span>
+          </span>
           <span
             v-if="overrideSummary.effectiveCostText"
             data-pinned-item-effective-cost

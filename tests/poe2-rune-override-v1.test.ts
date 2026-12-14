@@ -423,6 +423,107 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
       expect(autoPhys.potential.pdps).toBe(197.64);
       expect(autoPhys.potential.pdph).toBe(109.8);
     });
+
+    it('supports auto_elem, greater tier budget, allowChaosCore mix, and pure-Ward fallback in auto_def', () => {
+      const eleBow: RawPoeItem = {
+        realm: 'poe2',
+        baseType: 'Expert Dualstring Bow',
+        sockets: [
+          { group: 0, type: 'rune' },
+          { group: 1, type: 'rune' },
+        ],
+        properties: [
+          { name: 'Quality', type: 6, values: [['+20%', 1]] },
+          { name: 'Attacks per Second', type: 13, values: [['2.00', 0]] },
+        ],
+        extended: { dps: 400, pdps: 0, edps: 400 },
+      };
+
+      // auto_elem (greater): 2x Greater Storm (15.5) * 2.0 APS = +62 eDPS -> 462
+      const autoElemGreater = normalizePoe2Item(eleBow, {
+        ...DEFAULT_RUNE_CONFIG,
+        weaponRune: { type: 'auto_elem', value: 0, tier: 'greater' },
+      });
+      expect(autoElemGreater?.type).toBe('weapon');
+      if (autoElemGreater?.type === 'weapon') {
+        expect(autoElemGreater.potential.edps).toBe(462);
+        expect(autoElemGreater.plan[0]?.augmentId).toBe(AUGMENT_IDS.greaterStorm);
+      }
+
+      // allowChaosCore on auto_dps: 1x Citaqualotl (24) + 1x Perfect Storm (20.5) = 44.5 * 2 = +89 > 2x Storm (+82)
+      const autoWithChaos = normalizePoe2Item(eleBow, {
+        ...DEFAULT_RUNE_CONFIG,
+        weaponRune: { type: 'auto_dps', value: 0, tier: 'perfect', allowChaosCore: true },
+      });
+      expect(autoWithChaos?.type).toBe('weapon');
+      if (autoWithChaos?.type === 'weapon') {
+        expect(autoWithChaos.potential.dps).toBe(489);
+        expect(autoWithChaos.plan.map((p) => p.augmentId)).toEqual([
+          AUGMENT_IDS.citaqualotlChaos,
+          AUGMENT_IDS.perfectStorm,
+        ]);
+      }
+
+      // auto_def on a pure-Ward chest automatically evaluates optimal Ward instead of returning 0 gain
+      const pureWardChest: RawPoeItem = {
+        realm: 'poe2',
+        baseType: "Runefather's Grasping Mail",
+        sockets: [
+          { group: 0, type: 'rune' },
+          { group: 1, type: 'rune' },
+        ],
+        properties: [
+          { name: 'Quality', type: 6, values: [['+20%', 1]] },
+          { name: 'Runic Ward', type: 54, values: [['990', 1]] },
+        ],
+        explicitMods: [{ description: '50% increased Runic Ward', hash: 'explicit.stat_830161081' }],
+        extended: { ward: 990 },
+      };
+      const autoDefWard = normalizePoe2Item(pureWardChest, {
+        ...DEFAULT_RUNE_CONFIG,
+        armourRune: { type: 'auto_def', value: 0, tier: 'perfect' },
+      });
+      expect(autoDefWard?.type).toBe('armour');
+      if (autoDefWard?.type === 'armour') {
+        expect(autoDefWard.potential.ward).toBe(1254);
+        expect(autoDefWard.plan[0]?.augmentId).toBe(AUGMENT_IDS.wardingReinforcement);
+      }
+
+      // normal tier budget: 2x Storm Rune (1-20, avg 10.5) * 2.0 APS = +42 eDPS -> 442
+      const autoElemNormal = normalizePoe2Item(eleBow, {
+        ...DEFAULT_RUNE_CONFIG,
+        weaponRune: { type: 'auto_elem', value: 0, tier: 'normal' },
+      });
+      expect(autoElemNormal?.type).toBe('weapon');
+      if (autoElemNormal?.type === 'weapon') {
+        expect(autoElemNormal.potential.edps).toBe(442);
+        expect(autoElemNormal.plan[0]?.augmentId).toBe(AUGMENT_IDS.storm);
+      }
+
+      // normal tier armour: 2x Iron Rune (+32% def) on 500 AR -> 660
+      const normalChest: RawPoeItem = {
+        realm: 'poe2',
+        baseType: 'Expert Vaal Cuirass',
+        sockets: [
+          { group: 0, type: 'rune' },
+          { group: 1, type: 'rune' },
+        ],
+        properties: [
+          { name: 'Quality', type: 6, values: [['+20%', 1]] },
+          { name: 'Armour', type: 16, values: [['500', 0]] },
+        ],
+        extended: { ar: 500 },
+      };
+      const armourNormal = normalizePoe2Item(normalChest, {
+        ...DEFAULT_RUNE_CONFIG,
+        armourRune: { type: 'def_percent', value: 16, tier: 'normal' },
+      });
+      expect(armourNormal?.type).toBe('armour');
+      if (armourNormal?.type === 'armour') {
+        expect(armourNormal.potential.armour).toBe(660);
+        expect(armourNormal.plan[0]?.augmentId).toBe(AUGMENT_IDS.iron);
+      }
+    });
   });
 
   describe('Shield Block & Sceptre Spirit overrides', () => {

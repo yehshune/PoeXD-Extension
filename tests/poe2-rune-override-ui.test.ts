@@ -252,23 +252,25 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     expect(rowTotal.querySelector<HTMLElement>('.poexd-weapon-wrapper')?.style.display).toBe('none');
     expect(rowTotal.querySelector<HTMLElement>('.poexd-armour-wrapper')?.style.display).toBe('');
     expect(rowTotal.querySelector<HTMLElement>('.poexd-sceptre-wrapper')?.style.display).toBe('');
+    // 預設在「自動推導」分頁應顯示 auto_block（最高格擋率），且手動清單不應出現限 1 的 def_foundations
     expect(
-      rowTotal.querySelector<HTMLElement>('.poexd-armour-popover [data-value="block_15"]')?.style
+      rowTotal.querySelector<HTMLElement>('.poexd-armour-popover [data-value="auto_block"]')?.style
         .display,
     ).toBe('');
+    expect(rowTotal.querySelector('.poexd-armour-popover [data-value="def_foundations"]')).toBeNull();
     expect(
       document.querySelector('[data-id="s1"] .item-popup__property [data-field="spirit"] .poexd-inline-override')
         ?.textContent,
     ).toBe('→115');
-    // 切換防具為公牛魔偶（+15% 格擋）-> 盾牌 .item-popup__property [data-field="block"] 顯示 →30%
-    rowTotal.querySelector<HTMLElement>('.poexd-armour-popover [data-value="block_15"]')!.click();
+    // 切換防具為最高格擋率（公牛魔偶 +15% 格擋）-> 盾牌 .item-popup__property [data-field="block"] 顯示 →30%
+    rowTotal.querySelector<HTMLElement>('.poexd-armour-popover [data-value="auto_block"]')!.click();
     expect(
       document.querySelector('[data-id="sh1"] .item-popup__property [data-field="block"] .poexd-inline-override')
         ?.textContent,
     ).toBe('→30%');
   });
 
-  it('武器選單內正交「允許 1 孔改插攻速核心」預設關閉、可獨立切換並持久化，切至純淨底時停用', () => {
+  it('武器選單內正交「允許 1 孔攻速核心」與「允許 1 孔混沌核心」預設關閉、可獨立切換並依情境停用', () => {
     const mem = createMemoryStorage();
     const { cache, normalizer: norm, sorter: sort } = setup({ storage: mem.storage });
     const { results, rowTotal } = mountTradeDom(
@@ -288,21 +290,40 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     sort.onFetchBatch(batch);
     sort.apply(results);
 
-    const toggle = rowTotal.querySelector<HTMLButtonElement>(
+    const apsToggle = rowTotal.querySelector<HTMLButtonElement>(
       '.poexd-weapon-popover [data-toggle-key="allowApsCore"]',
     )!;
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(toggle.disabled).toBe(false);
+    const chaosToggle = rowTotal.querySelector<HTMLButtonElement>(
+      '.poexd-weapon-popover [data-toggle-key="allowChaosCore"]',
+    )!;
+    expect(apsToggle.getAttribute('aria-checked')).toBe('false');
+    expect(apsToggle.disabled).toBe(false);
+    expect(chaosToggle.getAttribute('aria-checked')).toBe('false');
+    expect(chaosToggle.disabled).toBe(false);
 
-    // 勾選允許攻速核心 -> 按鈕標籤加上「+攻速」、存入 storage、數值重算
-    toggle.click();
-    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    // 勾選允許攻速核心與混沌核心 -> 按鈕標籤加上「+攻速+混」、存入 storage
+    apsToggle.click();
+    chaosToggle.click();
+    expect(apsToggle.getAttribute('aria-checked')).toBe('true');
+    expect(chaosToggle.getAttribute('aria-checked')).toBe('true');
     expect(mem.current?.weaponAllowApsCore).toBe(true);
-    expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).toContain('+攻速');
+    expect(mem.current?.weaponAllowChaosCore).toBe(true);
+    expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).toContain(
+      '+攻速+混',
+    );
 
-    // 切至純淨底 -> 攻速核勾選改為停用
+    // 切至純物理傷害 -> 混沌核心自動停用，攻速核心仍啟用
+    rowTotal.querySelector<HTMLElement>('.poexd-weapon-popover [data-value="auto_phys"]')!.click();
+    expect(chaosToggle.disabled).toBe(true);
+    expect(apsToggle.disabled).toBe(false);
+    expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).not.toContain(
+      '+混',
+    );
+
+    // 切至純淨底 -> 兩個核勾選皆停用
     rowTotal.querySelector<HTMLElement>('.poexd-weapon-popover [data-value="none"]')!.click();
-    expect(toggle.disabled).toBe(true);
+    expect(apsToggle.disabled).toBe(true);
+    expect(chaosToggle.disabled).toBe(true);
   });
 
   it('行內負向變動加掛降幅樣式、插槽綁定增幅在 diff=0 時仍顯示常駐鎖頭標章，且自訂即時懸停卡不阻擋官方欄位點擊', () => {
@@ -358,10 +379,12 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     sort.onFetchBatch(batch);
     sort.apply(results);
 
-    // w-locked 即使 diff === 0，也必須常駐顯示 🔒1 標章且可懸停開啟拆解卡
+    // w-locked 即使 diff === 0，也必須常駐顯示 SVG 鎖頭標章＋鎖孔數（無 emoji）且可懸停開啟拆解卡
     const lockBadge = document.querySelector<HTMLElement>('[data-id="w-locked"] .poexd-inline-lock')!;
     expect(lockBadge).not.toBeNull();
-    expect(lockBadge.textContent).toBe('🔒1');
+    expect(lockBadge.querySelector('svg')).not.toBeNull();
+    expect(lockBadge.textContent).toBe('1');
+    expect(lockBadge.textContent).not.toContain('🔒');
     lockBadge.dispatchEvent(new MouseEvent('mouseenter'));
     const popover = document.querySelector<HTMLElement>('.poexd-override-popover')!;
     expect(popover).not.toBeNull();
@@ -444,9 +467,9 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       'w-raw',
     ]);
 
-    // 排序中橫條應附帶目前生效的目標符文摘要
+    // 排序中橫條應附帶目前生效的目標符文摘要（預設為自動推導：最佳總傷）
     const bannerText = document.querySelector(`.${SORT_BANNER_CLASS}`)?.textContent ?? '';
-    expect(bannerText).toContain('目標：20%物');
+    expect(bannerText).toContain('目標：最佳總傷');
   });
 
   it('非裝備搜尋批次（如戒指／通貨）會自動隱藏武器、防具與權杖覆寫按鈕與裝備排序項目', () => {

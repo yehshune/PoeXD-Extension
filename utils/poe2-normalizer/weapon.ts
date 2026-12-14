@@ -43,6 +43,7 @@ import type {
   PoE2AugmentType,
   PoE2SocketablesArtifact,
   RawPoeItem,
+  RuneBudgetTier,
   RuneSubstitutionConfig,
   SocketAnalysis,
   WeaponNormalizedStats,
@@ -77,23 +78,43 @@ function buildManualCandidate(
   weaponRune: WeaponRuneConfig,
   catalog: PoE2SocketablesArtifact,
 ): WeaponRuneCandidate | null {
-  if (weaponRune.type === 'none' || weaponRune.type === 'auto_dps' || weaponRune.type === 'auto_phys') {
+  if (
+    weaponRune.type === 'none' ||
+    weaponRune.type === 'auto_dps' ||
+    weaponRune.type === 'auto_phys' ||
+    weaponRune.type === 'auto_elem'
+  ) {
     return null;
   }
 
+  const tier = weaponRune.tier ?? 'perfect';
   const defaultIdByType = (): string => {
     if (weaponRune.augmentId) return weaponRune.augmentId;
     switch (weaponRune.type) {
       case 'phys_percent':
-        return weaponRune.value <= 18 ? AUGMENT_IDS.greaterIron : AUGMENT_IDS.perfectIron;
+        if (tier === 'normal' || weaponRune.value <= 16) return AUGMENT_IDS.iron;
+        return tier === 'greater' || weaponRune.value <= 18
+          ? AUGMENT_IDS.greaterIron
+          : AUGMENT_IDS.perfectIron;
       case 'flat_phys':
-        return AUGMENT_IDS.greaterTempered;
+        return tier === 'normal' || weaponRune.value <= 8
+          ? AUGMENT_IDS.tempered
+          : AUGMENT_IDS.greaterTempered;
       case 'flat_fire':
-        return weaponRune.value <= 15 ? AUGMENT_IDS.greaterDesert : AUGMENT_IDS.perfectDesert;
+        if (tier === 'normal' || weaponRune.value <= 10) return AUGMENT_IDS.desert;
+        return tier === 'greater' || weaponRune.value <= 15
+          ? AUGMENT_IDS.greaterDesert
+          : AUGMENT_IDS.perfectDesert;
       case 'flat_cold':
-        return weaponRune.value <= 13 ? AUGMENT_IDS.greaterGlacial : AUGMENT_IDS.perfectGlacial;
+        if (tier === 'normal' || weaponRune.value <= 9) return AUGMENT_IDS.glacial;
+        return tier === 'greater' || weaponRune.value <= 13
+          ? AUGMENT_IDS.greaterGlacial
+          : AUGMENT_IDS.perfectGlacial;
       case 'flat_lightning':
-        return weaponRune.value <= 16 ? AUGMENT_IDS.greaterStorm : AUGMENT_IDS.perfectStorm;
+        if (tier === 'normal' || weaponRune.value <= 12) return AUGMENT_IDS.storm;
+        return tier === 'greater' || weaponRune.value <= 16
+          ? AUGMENT_IDS.greaterStorm
+          : AUGMENT_IDS.perfectStorm;
       case 'flat_chaos':
         return AUGMENT_IDS.citaqualotlChaos;
       default:
@@ -104,7 +125,7 @@ function buildManualCandidate(
   const augmentId = defaultIdByType();
   const entry = findAugmentById(catalog, augmentId);
   const kindMap: Record<
-    Exclude<WeaponRuneConfig['type'], 'none' | 'auto_dps' | 'auto_phys'>,
+    Exclude<WeaponRuneConfig['type'], 'none' | 'auto_dps' | 'auto_phys' | 'auto_elem'>,
     WeaponRuneCandidate['kind']
   > = {
     phys_percent: 'phys_percent',
@@ -126,45 +147,118 @@ function buildManualCandidate(
 }
 
 function getAutoCandidates(
-  mode: 'auto_dps' | 'auto_phys',
+  mode: 'auto_dps' | 'auto_phys' | 'auto_elem',
+  tier: RuneBudgetTier,
   catalog: PoE2SocketablesArtifact,
 ): WeaponRuneCandidate[] {
-  const iron = findAugmentById(catalog, AUGMENT_IDS.perfectIron);
-  const tempered = findAugmentById(catalog, AUGMENT_IDS.greaterTempered);
-  const storm = findAugmentById(catalog, AUGMENT_IDS.perfectStorm);
+  const ironId =
+    tier === 'normal'
+      ? AUGMENT_IDS.iron
+      : tier === 'greater'
+        ? AUGMENT_IDS.greaterIron
+        : AUGMENT_IDS.perfectIron;
+  const temperedId = tier === 'normal' ? AUGMENT_IDS.tempered : AUGMENT_IDS.greaterTempered;
+  const desertId =
+    tier === 'normal'
+      ? AUGMENT_IDS.desert
+      : tier === 'greater'
+        ? AUGMENT_IDS.greaterDesert
+        : AUGMENT_IDS.perfectDesert;
+  const glacialId =
+    tier === 'normal'
+      ? AUGMENT_IDS.glacial
+      : tier === 'greater'
+        ? AUGMENT_IDS.greaterGlacial
+        : AUGMENT_IDS.perfectGlacial;
+  const stormId =
+    tier === 'normal'
+      ? AUGMENT_IDS.storm
+      : tier === 'greater'
+        ? AUGMENT_IDS.greaterStorm
+        : AUGMENT_IDS.perfectStorm;
 
-  const physPct = getEffectScalarValue(getAugmentEffect(iron, 'phys_percent') ?? { kind: 'phys_percent', value: 20 });
-  const physFlat = getEffectScalarValue(getAugmentEffect(tempered, 'flat_phys') ?? { kind: 'flat_phys', range: [9, 12] });
-  const stormFlat = getEffectScalarValue(getAugmentEffect(storm, 'flat_lightning') ?? { kind: 'flat_lightning', range: [1, 40] });
+  const iron = findAugmentById(catalog, ironId);
+  const tempered = findAugmentById(catalog, temperedId);
+  const desert = findAugmentById(catalog, desertId);
+  const glacial = findAugmentById(catalog, glacialId);
+  const storm = findAugmentById(catalog, stormId);
 
-  const candidates: WeaponRuneCandidate[] = [
+  const physPct = getEffectScalarValue(
+    getAugmentEffect(iron, 'phys_percent') ?? {
+      kind: 'phys_percent',
+      value: tier === 'normal' ? 16 : tier === 'greater' ? 18 : 20,
+    },
+  );
+  const physFlat = getEffectScalarValue(
+    getAugmentEffect(tempered, 'flat_phys') ?? {
+      kind: 'flat_phys',
+      range: tier === 'normal' ? [6, 9] : [9, 12],
+    },
+  );
+  const fireFlat = getEffectScalarValue(
+    getAugmentEffect(desert, 'flat_fire') ?? {
+      kind: 'flat_fire',
+      range: tier === 'normal' ? [7, 11] : tier === 'greater' ? [13, 16] : [17, 20],
+    },
+  );
+  const coldFlat = getEffectScalarValue(
+    getAugmentEffect(glacial, 'flat_cold') ?? {
+      kind: 'flat_cold',
+      range: tier === 'normal' ? [6, 10] : tier === 'greater' ? [9, 15] : [16, 20],
+    },
+  );
+  const stormFlat = getEffectScalarValue(
+    getAugmentEffect(storm, 'flat_lightning') ?? {
+      kind: 'flat_lightning',
+      range: tier === 'normal' ? [1, 20] : tier === 'greater' ? [1, 30] : [1, 40],
+    },
+  );
+
+  // 三元素點傷完整納入候選（1.0 數值下暴風均傷最高，若未來版本改動火／冰數值會自動改選）
+  const elemCandidates: WeaponRuneCandidate[] = [
     {
-      augmentId: AUGMENT_IDS.perfectIron,
-      name: iron?.name ?? 'Perfect Iron Rune',
+      augmentId: stormId,
+      name: storm?.name ?? stormId,
+      augmentType: storm?.augmentType ?? 'rune',
+      kind: 'flat_elem',
+      value: stormFlat,
+    },
+    {
+      augmentId: desertId,
+      name: desert?.name ?? desertId,
+      augmentType: desert?.augmentType ?? 'rune',
+      kind: 'flat_elem',
+      value: fireFlat,
+    },
+    {
+      augmentId: glacialId,
+      name: glacial?.name ?? glacialId,
+      augmentType: glacial?.augmentType ?? 'rune',
+      kind: 'flat_elem',
+      value: coldFlat,
+    },
+  ];
+
+  if (mode === 'auto_elem') return elemCandidates;
+
+  const physCandidates: WeaponRuneCandidate[] = [
+    {
+      augmentId: ironId,
+      name: iron?.name ?? ironId,
       augmentType: iron?.augmentType ?? 'rune',
       kind: 'phys_percent',
       value: physPct,
     },
     {
-      augmentId: AUGMENT_IDS.greaterTempered,
-      name: tempered?.name ?? 'Greater Tempered Rune',
+      augmentId: temperedId,
+      name: tempered?.name ?? temperedId,
       augmentType: tempered?.augmentType ?? 'rune',
       kind: 'flat_phys',
       value: physFlat,
     },
   ];
 
-  if (mode === 'auto_dps') {
-    candidates.push({
-      augmentId: AUGMENT_IDS.perfectStorm,
-      name: storm?.name ?? 'Perfect Storm Rune',
-      augmentType: storm?.augmentType ?? 'rune',
-      kind: 'flat_elem',
-      value: stormFlat,
-    });
-  }
-
-  return candidates;
+  return mode === 'auto_dps' ? [...physCandidates, ...elemCandidates] : physCandidates;
 }
 
 export function normalizeWeapon(
@@ -273,16 +367,22 @@ export function normalizeWeapon(
   const cleanDph = cleanAps > 0 ? roundToTwo(cleanDps / cleanAps) : 0;
   const cleanPdph = cleanAps > 0 ? roundToTwo(cleanPdps / cleanAps) : 0;
 
-  // 6. 評估任意候選配符組合的函式
+  // 6. 評估任意候選配符組合的函式（支援正交 1 孔攻速核心與 1 孔混沌核心混插）
+  const quipolatl = findAugmentById(catalog, AUGMENT_IDS.quipolatl);
+  const quipolatlVal = getEffectScalarValue(
+    getAugmentEffect(quipolatl, 'aps_percent') ?? { kind: 'aps_percent', value: 5 },
+  );
+  const chaosCore = findAugmentById(catalog, AUGMENT_IDS.citaqualotlChaos);
+  const chaosCoreVal = getEffectScalarValue(
+    getAugmentEffect(chaosCore, 'flat_chaos') ?? { kind: 'flat_chaos', range: [19, 29] },
+  );
+
   const evaluatePlan = (
     apsCoreCount: number,
+    chaosCoreCount: number,
     primaryCandidate: WeaponRuneCandidate | null,
     primaryCount: number,
   ): WeaponPlanEval => {
-    const quipolatl = findAugmentById(catalog, AUGMENT_IDS.quipolatl);
-    const quipolatlVal = getEffectScalarValue(
-      getAugmentEffect(quipolatl, 'aps_percent') ?? { kind: 'aps_percent', value: 5 },
-    );
     const soulCoreMult = getAugmentMultiplier(augmentEffects, 'soul_core');
     const addedIncAps =
       apsCoreCount > 0 ? Math.round(apsCoreCount * quipolatlVal * soulCoreMult) : 0;
@@ -295,7 +395,7 @@ export function normalizeWeapon(
     let addedIncPhys = 0;
     let addedFlatPhys = 0;
     let addedFlatElem = 0;
-    let addedFlatChaos = 0;
+    let addedFlatChaos = chaosCoreCount > 0 ? chaosCoreCount * chaosCoreVal * soulCoreMult : 0;
 
     if (primaryCandidate && primaryCount > 0) {
       const mult = getAugmentMultiplier(augmentEffects, primaryCandidate.augmentType);
@@ -306,7 +406,7 @@ export function normalizeWeapon(
       } else if (primaryCandidate.kind === 'flat_elem') {
         addedFlatElem = primaryCount * primaryCandidate.value * mult;
       } else if (primaryCandidate.kind === 'flat_chaos') {
-        addedFlatChaos = primaryCount * primaryCandidate.value * mult;
+        addedFlatChaos += primaryCount * primaryCandidate.value * mult;
       }
     }
 
@@ -355,6 +455,14 @@ export function normalizeWeapon(
         count: apsCoreCount,
       });
     }
+    if (chaosCoreCount > 0) {
+      plan.push({
+        augmentId: AUGMENT_IDS.citaqualotlChaos,
+        name: chaosCore?.name ?? "Citaqualotl's Soul Core of Foulness",
+        augmentType: 'soul_core',
+        count: chaosCoreCount,
+      });
+    }
     if (primaryCandidate && primaryCount > 0) {
       plan.push({
         augmentId: primaryCandidate.augmentId,
@@ -379,41 +487,58 @@ export function normalizeWeapon(
   // 7. 依使用者模式決定候選並取最佳解
   const targetSockets = socketAnalysis.overridableSockets;
   const weaponRune = config.weaponRune;
+  const budgetTier: RuneBudgetTier = weaponRune.tier ?? 'perfect';
   let best: WeaponPlanEval;
 
   if (targetSockets === 0 || weaponRune.type === 'none') {
-    best = evaluatePlan(0, null, 0);
+    best = evaluatePlan(0, 0, null, 0);
   } else {
-    const quipolatlAllowed = isAugmentAllowedOnItem(
-      findAugmentById(catalog, AUGMENT_IDS.quipolatl),
-      socketAnalysis,
-    );
+    const quipolatlAllowed = isAugmentAllowedOnItem(quipolatl, socketAnalysis);
+    const chaosCoreAllowed = isAugmentAllowedOnItem(chaosCore, socketAnalysis);
     const allowAps = Boolean(weaponRune.allowApsCore) && quipolatlAllowed;
-    const apsOptions = allowAps ? [0, 1] : [0];
+    const allowChaos =
+      Boolean(weaponRune.allowChaosCore) &&
+      chaosCoreAllowed &&
+      weaponRune.type !== 'auto_phys' &&
+      weaponRune.type !== 'flat_chaos';
 
-    if (weaponRune.type === 'auto_dps' || weaponRune.type === 'auto_phys') {
-      const candidates = getAutoCandidates(weaponRune.type, catalog).filter((cand) =>
+    const apsOptions = allowAps ? [0, 1] : [0];
+    const chaosOptions = allowChaos ? [0, 1] : [0];
+
+    if (
+      weaponRune.type === 'auto_dps' ||
+      weaponRune.type === 'auto_phys' ||
+      weaponRune.type === 'auto_elem'
+    ) {
+      const candidates = getAutoCandidates(weaponRune.type, budgetTier, catalog).filter((cand) =>
         isAugmentAllowedOnItem(findAugmentById(catalog, cand.augmentId), socketAnalysis),
       );
-      const isBetter = (a: WeaponPlanEval, b: WeaponPlanEval): boolean =>
-        weaponRune.type === 'auto_phys' ? a.pdps > b.pdps : a.dps > b.dps;
+      const isBetter = (a: WeaponPlanEval, b: WeaponPlanEval): boolean => {
+        if (weaponRune.type === 'auto_phys') return a.pdps > b.pdps;
+        if (weaponRune.type === 'auto_elem') {
+          return allowChaos ? a.dps > b.dps : a.edps > b.edps || (a.edps === b.edps && a.dps > b.dps);
+        }
+        return a.dps > b.dps;
+      };
 
       let chosen: WeaponPlanEval | null = null;
       for (const apsCount of apsOptions) {
-        const remaining = targetSockets - apsCount;
-        if (remaining === 0 || candidates.length === 0) {
-          const ev = evaluatePlan(apsCount, null, 0);
-          if (!chosen || isBetter(ev, chosen)) chosen = ev;
-          continue;
-        }
-        // 支援單一候選填滿，以及多孔時「鐵符文 + 物理點傷 / 暴風」的同類混插比較
-        for (const cand of candidates) {
-          const count = cand.limit ? Math.min(remaining, cand.limit) : remaining;
-          const ev = evaluatePlan(apsCount, cand, count);
-          if (!chosen || isBetter(ev, chosen)) chosen = ev;
+        for (const chaosCount of chaosOptions) {
+          const remaining = targetSockets - apsCount - chaosCount;
+          if (remaining < 0) continue;
+          if (remaining === 0 || candidates.length === 0) {
+            const ev = evaluatePlan(apsCount, chaosCount, null, 0);
+            if (!chosen || isBetter(ev, chosen)) chosen = ev;
+            continue;
+          }
+          for (const cand of candidates) {
+            const count = cand.limit ? Math.min(remaining, cand.limit) : remaining;
+            const ev = evaluatePlan(apsCount, chaosCount, cand, count);
+            if (!chosen || isBetter(ev, chosen)) chosen = ev;
+          }
         }
       }
-      best = chosen ?? evaluatePlan(0, null, 0);
+      best = chosen ?? evaluatePlan(0, 0, null, 0);
     } else {
       const rawManual = buildManualCandidate(weaponRune, catalog);
       const manual =
@@ -422,17 +547,20 @@ export function normalizeWeapon(
           : null;
       let chosen: WeaponPlanEval | null = null;
       for (const apsCount of apsOptions) {
-        const remaining = targetSockets - apsCount;
-        const count =
-          manual && remaining > 0
-            ? manual.limit
-              ? Math.min(remaining, manual.limit)
-              : remaining
-            : 0;
-        const ev = evaluatePlan(apsCount, manual, count);
-        if (!chosen || ev.dps > chosen.dps) chosen = ev;
+        for (const chaosCount of chaosOptions) {
+          const remaining = targetSockets - apsCount - chaosCount;
+          if (remaining < 0) continue;
+          const count =
+            manual && remaining > 0
+              ? manual.limit
+                ? Math.min(remaining, manual.limit)
+                : remaining
+              : 0;
+          const ev = evaluatePlan(apsCount, chaosCount, manual, count);
+          if (!chosen || ev.dps > chosen.dps) chosen = ev;
+        }
       }
-      best = chosen ?? evaluatePlan(0, null, 0);
+      best = chosen ?? evaluatePlan(0, 0, null, 0);
     }
   }
 

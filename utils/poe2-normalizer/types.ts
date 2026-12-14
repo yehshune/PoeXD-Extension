@@ -23,6 +23,9 @@ export type PoE2AugmentType =
 
 export type PoE2AugmentTier = 'lesser' | 'normal' | 'greater' | 'perfect' | 'special';
 
+/** 使用者在選單內選擇的符文預算階級上限（完美／高階／普通） */
+export type RuneBudgetTier = 'perfect' | 'greater' | 'normal';
+
 export type PoE2SocketableEffectKind =
   | 'phys_percent'
   | 'flat_phys'
@@ -77,6 +80,7 @@ export interface WeaponRuneConfig {
   type:
     | 'auto_dps'
     | 'auto_phys'
+    | 'auto_elem'
     | 'phys_percent'
     | 'flat_phys'
     | 'flat_fire'
@@ -85,8 +89,12 @@ export interface WeaponRuneConfig {
     | 'flat_chaos'
     | 'none';
   value: number;
+  /** 符文預算階級上限（預設 'perfect'，可切換 'greater'／'normal'，自動與手動皆套用） */
+  tier?: RuneBudgetTier;
   /** 正交開關：允許將最多 1 個可覆寫孔改插克特帕托靈魂核心（+5% 局部攻速）；預設關閉 */
   allowApsCore?: boolean;
+  /** 正交開關：允許將最多 1 個可覆寫孔改插希特克拉多靈魂核心（19–29 混沌）；預設關閉 */
+  allowChaosCore?: boolean;
   /** 對應 socketables.json 的 Metadata ID（供補裝成本查價） */
   augmentId?: string;
 }
@@ -102,6 +110,8 @@ export interface ArmourRuneConfig {
     | 'block_percent'
     | 'none';
   value: number;
+  /** 符文預算階級上限（預設 'perfect'，可切換 'greater'／'normal'，自動與手動皆套用） */
+  tier?: RuneBudgetTier;
   /** 對應 socketables.json 的 Metadata ID（供補裝成本查價） */
   augmentId?: string;
 }
@@ -128,13 +138,33 @@ export const DEFAULT_RUNE_CONFIG: RuneSubstitutionConfig = {
   weaponRune: {
     type: 'phys_percent',
     value: 20,
+    tier: 'perfect',
     allowApsCore: false,
+    allowChaosCore: false,
     augmentId: 'Metadata/Items/SoulCores/RuneEnhancePerfect',
   },
   armourRune: {
     type: 'def_percent',
     value: 20,
+    tier: 'perfect',
     augmentId: 'Metadata/Items/SoulCores/RuneEnhancePerfect',
+  },
+  sceptreRune: DEFAULT_SCEPTRE_RUNE_CONFIG,
+};
+
+/** 結果頁／看板／釘選 UI 預設（無記憶選擇時開箱即用的自動推導模式） */
+export const DEFAULT_UI_RUNE_CONFIG: RuneSubstitutionConfig = {
+  weaponRune: {
+    type: 'auto_dps',
+    value: 0,
+    tier: 'perfect',
+    allowApsCore: false,
+    allowChaosCore: false,
+  },
+  armourRune: {
+    type: 'auto_def',
+    value: 0,
+    tier: 'perfect',
   },
   sceptreRune: DEFAULT_SCEPTRE_RUNE_CONFIG,
 };

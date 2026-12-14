@@ -59,6 +59,25 @@ const BANNER_SORT_SVG: SvgIconSpec = {
   paths: ['m3 16 4 4 4-4', 'M7 20V4', 'm21 8-4-4-4 4', 'M17 4v16'],
 };
 
+const HELP_CIRCLE_SVG: SvgIconSpec = {
+  attrs: {
+    width: '13',
+    height: '13',
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.75',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+  },
+  paths: [
+    'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z',
+    'M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3',
+    'M12 17h.01',
+  ],
+};
+
 const COMPACT_LABELS_WIDTH_THRESHOLD_PX = 760;
 
 export interface ToolbarDropdownOptionState {
@@ -82,14 +101,33 @@ export interface ToolbarDropdownToggle {
   onToggle: (checked: boolean) => void;
 }
 
+export interface ToolbarSegmentOption {
+  key: string;
+  label: string;
+}
+
+export interface ToolbarSegmentedControl {
+  key: string;
+  label?: string;
+  /** 'tabs' 用於主模式分頁（滿寬 2 格）；'inline' 用於行內階級切換 */
+  variant: 'tabs' | 'inline';
+  activeKey: string;
+  disabled?: boolean;
+  options: ToolbarSegmentOption[];
+  onSelect: (key: string) => void;
+}
+
 export interface ToolbarDropdownSpec {
   readonly type: 'weapon' | 'armour' | 'sceptre' | 'sort';
   icon: SvgIconSpec;
   title: string;
   header: string;
+  helpLabel?: string;
+  helpTooltip?: string;
   buttonLabel: string;
   options: ToolbarDropdownOption[];
-  toggle?: ToolbarDropdownToggle;
+  segments?: ToolbarSegmentedControl[];
+  toggles?: ToolbarDropdownToggle[];
 }
 
 export interface ToolbarDropdownState {
@@ -98,18 +136,28 @@ export interface ToolbarDropdownState {
   options: ToolbarDropdownOptionState[];
   titleText: string;
   headerText: string;
+  helpLabel?: string;
+  helpTooltip?: string;
   buttonLabel: string;
   isActive: boolean;
   isMuted?: boolean;
   /** 依目前搜尋結果裝備類型動態隱藏不相關的工具列控制項 */
   hidden?: boolean;
   hiddenKeys?: ReadonlySet<string>;
-  toggle?: {
+  segments?: Array<{
+    key: string;
+    label?: string;
+    activeKey: string;
+    disabled?: boolean;
+    options: ToolbarSegmentOption[];
+  }>;
+  toggles?: Array<{
+    key: string;
     label: string;
     meta?: string;
     checked: boolean;
     disabled?: boolean;
-  };
+  }>;
 }
 
 export interface SortBannerSpec {
@@ -236,8 +284,77 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
 
   const header = doc.createElement('div');
   header.className = 'poexd-popover-header';
-  header.textContent = spec.header;
+  const headerTitle = doc.createElement('span');
+  headerTitle.className = 'poexd-popover-header-title';
+  headerTitle.textContent = spec.header;
+  header.appendChild(headerTitle);
+
+  if (spec.helpTooltip) {
+    const helpWrap = doc.createElement('span');
+    helpWrap.className = 'poexd-popover-help-wrap';
+
+    const helpBtn = doc.createElement('button');
+    helpBtn.type = 'button';
+    helpBtn.className = 'poexd-popover-help-btn';
+    helpBtn.setAttribute('aria-label', spec.helpLabel ?? '?');
+    helpBtn.appendChild(createSvgIcon(HELP_CIRCLE_SVG, doc));
+    helpBtn.addEventListener('click', (e) => e.stopPropagation());
+
+    const helpTip = doc.createElement('div');
+    helpTip.className = 'poexd-popover-help-tip';
+    helpTip.setAttribute('role', 'tooltip');
+    helpTip.textContent = spec.helpTooltip;
+
+    helpWrap.append(helpBtn, helpTip);
+    header.appendChild(helpWrap);
+  }
   popover.appendChild(header);
+
+  const buildSegmentedEl = (seg: ToolbarSegmentedControl): HTMLElement => {
+    const row = doc.createElement('div');
+    row.className =
+      seg.variant === 'tabs'
+        ? 'poexd-popover-seg-row poexd-popover-seg-row--tabs'
+        : 'poexd-popover-seg-row poexd-popover-seg-row--inline';
+    row.setAttribute('data-segment-key', seg.key);
+
+    if (seg.label) {
+      const lbl = doc.createElement('span');
+      lbl.className = 'poexd-popover-seg-label';
+      lbl.textContent = seg.label;
+      row.appendChild(lbl);
+    }
+
+    const track = doc.createElement('div');
+    track.className = 'poexd-popover-seg-track';
+    track.setAttribute('role', seg.variant === 'tabs' ? 'tablist' : 'radiogroup');
+    for (const opt of seg.options) {
+      const segBtn = doc.createElement('button');
+      segBtn.type = 'button';
+      segBtn.className = 'poexd-popover-seg-btn';
+      segBtn.setAttribute('data-segment-val', opt.key);
+      segBtn.setAttribute('role', seg.variant === 'tabs' ? 'tab' : 'radio');
+      segBtn.setAttribute('aria-selected', String(opt.key === seg.activeKey));
+      segBtn.setAttribute('aria-checked', String(opt.key === seg.activeKey));
+      segBtn.classList.toggle('poexd-active', opt.key === seg.activeKey);
+      segBtn.textContent = opt.label;
+      segBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (segBtn.disabled) return;
+        seg.onSelect(opt.key);
+      });
+      track.appendChild(segBtn);
+    }
+    row.appendChild(track);
+    return row;
+  };
+
+  // 'tabs' 類分段控制置於選單頂部（例如「自動推導 | 手動插滿」）
+  const tabSegments = (spec.segments ?? []).filter((s) => s.variant === 'tabs');
+  const inlineSegments = (spec.segments ?? []).filter((s) => s.variant === 'inline');
+  for (const seg of tabSegments) {
+    popover.appendChild(buildSegmentedEl(seg));
+  }
 
   // 依連續 group 分組渲染；若無任何選項指定 group 則放於單一群組
   const groups: Array<{
@@ -256,62 +373,76 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
     }
   }
 
-  for (const group of groups) {
-    const groupEl = doc.createElement('div');
-    groupEl.className = 'poexd-popover-group';
-    groupEl.setAttribute('data-group', group.key);
-    if (group.label && groups.length > 1) {
-      const groupLabelEl = doc.createElement('div');
-      groupLabelEl.className = 'poexd-popover-group-label';
-      groupLabelEl.textContent = group.label;
-      groupEl.appendChild(groupLabelEl);
+  const cleanGroups = groups.filter((g) => g.key === 'clean');
+  const mainGroups = groups.filter((g) => g.key !== 'clean');
+
+  const appendGroups = (list: typeof groups) => {
+    for (const group of list) {
+      const groupEl = doc.createElement('div');
+      groupEl.className = 'poexd-popover-group';
+      groupEl.setAttribute('data-group', group.key);
+      if (group.label && groups.length > 1) {
+        const groupLabelEl = doc.createElement('div');
+        groupLabelEl.className = 'poexd-popover-group-label';
+        groupLabelEl.textContent = group.label;
+        groupEl.appendChild(groupLabelEl);
+      }
+      for (const item of group.items) {
+        groupEl.appendChild(
+          createPopoverOptionItem(doc, item, () => setDropdownOpen(wrapper, false)),
+        );
+      }
+      popover.appendChild(groupEl);
     }
-    for (const item of group.items) {
-      groupEl.appendChild(
-        createPopoverOptionItem(doc, item, () => setDropdownOpen(wrapper, false)),
-      );
-    }
-    popover.appendChild(groupEl);
+  };
+
+  appendGroups(mainGroups);
+
+  // 'inline' 類分段控制（例如「階級：完美 | 高階」）與正交勾選列置於主選項下方、純淨底上方
+  for (const seg of inlineSegments) {
+    popover.appendChild(buildSegmentedEl(seg));
   }
 
-  if (spec.toggle) {
-    const toggleSpec = spec.toggle;
+  if (spec.toggles && spec.toggles.length > 0) {
     const footer = doc.createElement('div');
     footer.className = 'poexd-popover-toggle-row';
+    for (const toggleSpec of spec.toggles) {
+      const toggleBtn = doc.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'poexd-popover-toggle';
+      toggleBtn.setAttribute('role', 'menuitemcheckbox');
+      toggleBtn.setAttribute('aria-checked', String(toggleSpec.checked));
+      toggleBtn.setAttribute('data-toggle-key', toggleSpec.key);
 
-    const toggleBtn = doc.createElement('button');
-    toggleBtn.type = 'button';
-    toggleBtn.className = 'poexd-popover-toggle';
-    toggleBtn.setAttribute('role', 'menuitemcheckbox');
-    toggleBtn.setAttribute('aria-checked', String(toggleSpec.checked));
-    toggleBtn.setAttribute('data-toggle-key', toggleSpec.key);
+      const box = doc.createElement('span');
+      box.className = 'poexd-popover-checkbox';
+      box.appendChild(createSvgIcon(CHECK_SVG, doc));
 
-    const box = doc.createElement('span');
-    box.className = 'poexd-popover-checkbox';
-    box.appendChild(createSvgIcon(CHECK_SVG, doc));
+      const labelEl = doc.createElement('span');
+      labelEl.className = 'poexd-popover-label';
+      labelEl.textContent = toggleSpec.label;
 
-    const labelEl = doc.createElement('span');
-    labelEl.className = 'poexd-popover-label';
-    labelEl.textContent = toggleSpec.label;
+      const metaEl = doc.createElement('span');
+      metaEl.className = 'poexd-popover-meta';
+      if (toggleSpec.meta) {
+        metaEl.textContent = toggleSpec.meta;
+      } else {
+        metaEl.style.display = 'none';
+      }
 
-    const metaEl = doc.createElement('span');
-    metaEl.className = 'poexd-popover-meta';
-    if (toggleSpec.meta) {
-      metaEl.textContent = toggleSpec.meta;
-    } else {
-      metaEl.style.display = 'none';
+      toggleBtn.append(box, labelEl, metaEl);
+      toggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (toggleBtn.disabled) return;
+        const next = toggleBtn.getAttribute('aria-checked') !== 'true';
+        toggleSpec.onToggle(next);
+      });
+      footer.appendChild(toggleBtn);
     }
-
-    toggleBtn.append(box, labelEl, metaEl);
-    toggleBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (toggleBtn.disabled) return;
-      const next = toggleBtn.getAttribute('aria-checked') !== 'true';
-      toggleSpec.onToggle(next);
-    });
-    footer.appendChild(toggleBtn);
     popover.appendChild(footer);
   }
+
+  appendGroups(cleanGroups);
 
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -399,9 +530,20 @@ export function syncSortToolbarStates(
     const popover = controls.querySelector(`.poexd-${state.type}-popover`);
     if (!popover) continue;
 
-    const header = popover.querySelector('.poexd-popover-header');
-    if (header) {
-      setTextIfChanged(header, state.headerText);
+    const headerTitle = popover.querySelector('.poexd-popover-header-title');
+    if (headerTitle) {
+      setTextIfChanged(headerTitle, state.headerText);
+    } else {
+      const header = popover.querySelector('.poexd-popover-header');
+      if (header) setTextIfChanged(header, state.headerText);
+    }
+    const helpTip = popover.querySelector('.poexd-popover-help-tip');
+    if (helpTip && state.helpTooltip) {
+      setTextIfChanged(helpTip, state.helpTooltip);
+    }
+    const helpBtn = popover.querySelector('.poexd-popover-help-btn');
+    if (helpBtn && state.helpLabel) {
+      setAttrIfChanged(helpBtn, 'aria-label', state.helpLabel);
     }
 
     const optByKey = new Map<string, ToolbarDropdownOptionState>();
@@ -456,24 +598,49 @@ export function syncSortToolbarStates(
       }
     });
 
-    const toggleBtn = popover.querySelector<HTMLButtonElement>('.poexd-popover-toggle');
-    if (toggleBtn && state.toggle) {
-      toggleBtn.disabled = Boolean(state.toggle.disabled);
-      toggleBtn.classList.toggle('poexd-checked', state.toggle.checked && !state.toggle.disabled);
-      setAttrIfChanged(
-        toggleBtn,
-        'aria-checked',
-        String(state.toggle.checked && !state.toggle.disabled),
-      );
-      const labelEl = toggleBtn.querySelector('.poexd-popover-label');
-      if (labelEl) setTextIfChanged(labelEl, state.toggle.label);
-      const metaEl = toggleBtn.querySelector<HTMLElement>('.poexd-popover-meta');
-      if (metaEl) {
-        if (state.toggle.meta) {
-          setTextIfChanged(metaEl, state.toggle.meta);
-          metaEl.style.display = '';
-        } else {
-          metaEl.style.display = 'none';
+    if (state.segments) {
+      for (const segState of state.segments) {
+        const segRow = popover.querySelector<HTMLElement>(`[data-segment-key="${segState.key}"]`);
+        if (!segRow) continue;
+        const lbl = segRow.querySelector('.poexd-popover-seg-label');
+        if (lbl && segState.label) setTextIfChanged(lbl, segState.label);
+        const optLabelByKey = new Map(segState.options.map((o) => [o.key, o.label]));
+        segRow.querySelectorAll<HTMLButtonElement>('.poexd-popover-seg-btn').forEach((segBtn) => {
+          const val = segBtn.getAttribute('data-segment-val') ?? '';
+          const active = val === segState.activeKey;
+          segBtn.disabled = Boolean(segState.disabled);
+          segBtn.classList.toggle('poexd-active', active);
+          setAttrIfChanged(segBtn, 'aria-selected', String(active));
+          setAttrIfChanged(segBtn, 'aria-checked', String(active));
+          const nextText = optLabelByKey.get(val);
+          if (nextText) setTextIfChanged(segBtn, nextText);
+        });
+      }
+    }
+
+    if (state.toggles) {
+      for (const tState of state.toggles) {
+        const toggleBtn = popover.querySelector<HTMLButtonElement>(
+          `.poexd-popover-toggle[data-toggle-key="${tState.key}"]`,
+        );
+        if (!toggleBtn) continue;
+        toggleBtn.disabled = Boolean(tState.disabled);
+        toggleBtn.classList.toggle('poexd-checked', tState.checked && !tState.disabled);
+        setAttrIfChanged(
+          toggleBtn,
+          'aria-checked',
+          String(tState.checked && !tState.disabled),
+        );
+        const labelEl = toggleBtn.querySelector('.poexd-popover-label');
+        if (labelEl) setTextIfChanged(labelEl, tState.label);
+        const metaEl = toggleBtn.querySelector<HTMLElement>('.poexd-popover-meta');
+        if (metaEl) {
+          if (tState.meta) {
+            setTextIfChanged(metaEl, tState.meta);
+            metaEl.style.display = '';
+          } else {
+            metaEl.style.display = 'none';
+          }
         }
       }
     }
