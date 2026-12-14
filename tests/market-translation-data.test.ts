@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   expandKnownItemFilters,
+  extractStatCategoryUiStrings,
   getTradeDataKind,
   localizeTradeData,
   type MarketTradeDictionary,
@@ -618,5 +619,46 @@ describe('expandKnownItemFilters', () => {
     expect(expandKnownItemFilters(FILTERS, { result: [] }, DICT, { bilingual: false })).toBe(
       FILTERS,
     );
+  });
+});
+
+describe('extractStatCategoryUiStrings', () => {
+  it('從官方 /data/stats 群組標題與條目 type 推導 PoE 2 詞綴分類小寫標籤（如 augment / desecrated / sanctum / skill）', () => {
+    const response = {
+      result: [
+        {
+          id: 'rune',
+          label: 'Augment',
+          entries: [{ id: 'rune.stat_1', text: 'Adds # to # Chaos damage', type: 'augment' }],
+        },
+        {
+          id: 'desecrated',
+          label: 'Desecrated',
+          entries: [{ id: 'desecrated.stat_1', text: 'Test', type: 'desecrated' }],
+        },
+        {
+          id: 'sanctum',
+          label: 'Sanctum',
+          entries: [{ id: 'sanctum.stat_1', text: 'Test', type: 'sanctum' }],
+        },
+        {
+          id: 'skill',
+          label: 'Skill',
+          entries: [{ id: 'skill.stat_1', text: 'Test', type: 'skill' }],
+        },
+      ],
+    };
+    const dict: NonNullable<MarketTradeDictionary['stats']> = {
+      labels: { rune: '增幅', desecrated: '褻瀆', sanctum: '聖域', skill: '技能' },
+      stats: {},
+      options: {},
+    };
+    expect(extractStatCategoryUiStrings(response, dict)).toEqual({
+      rune: '增幅',
+      augment: '增幅',
+      desecrated: '褻瀆',
+      sanctum: '聖域',
+      skill: '技能',
+    });
   });
 });

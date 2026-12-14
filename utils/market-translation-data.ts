@@ -351,6 +351,37 @@ export function expandKnownItemFilters(
   return changed ? { ...filtersData, result } : filtersData;
 }
 
+/**
+ * 從官方 `/data/stats` 回應與目標語系群組標題推導缺少的詞綴分類小寫 UI 標籤
+ * （例如 PoE 2 的 `augment` → `增幅`、`desecrated` → `褻瀆`、`sanctum` → `聖域`、`skill` → `技能`），
+ * 全部來自官方 API 與語系分片，零手寫字典（ADR-0012）。
+ */
+export function extractStatCategoryUiStrings(
+  data: unknown,
+  dict: NonNullable<MarketTradeDictionary['stats']>,
+): Record<string, string> {
+  if (!hasResultArray(data)) return {};
+  const result: Record<string, string> = {};
+  for (const group of data.result) {
+    const label = pick(dict.labels, group.id);
+    if (!label) continue;
+    if (typeof group.id === 'string' && group.id && !(group.id in result)) {
+      result[group.id] = label;
+    }
+    if (typeof group.label === 'string' && group.label) {
+      const lower = group.label.toLowerCase();
+      if (!(lower in result)) result[lower] = label;
+    }
+    if (Array.isArray(group.entries)) {
+      for (const entry of group.entries) {
+        if (!isRecord(entry) || typeof entry.type !== 'string' || !entry.type) continue;
+        if (!(entry.type in result)) result[entry.type] = label;
+      }
+    }
+  }
+  return result;
+}
+
 export function localizeTradeData(
   kind: TradeDataKind,
   data: unknown,

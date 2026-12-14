@@ -88,8 +88,102 @@ function compileTemplate([english, localized]: readonly [string, string]): Compi
 export interface LabelLookup {
   /** 單一文字（已去前後空白）的譯文；查不到回傳 null */
   translateText(text: string): string | null;
+  /** 單一句型或標籤譯文（不做 `, ` 逗號清單拆段，供合併 `.keyword` 詞組使用） */
+  translatePhrase(text: string): string | null;
   /** 整句比對模板 */
   matchTemplate(text: string): TemplateMatch | null;
+}
+
+const POSTFIX_SUFFIX = /^[之－-]/;
+
+export function lookupCaseInsensitive(map: TextMap, key: string): string | undefined {
+  return map[key] ?? map[key.toLowerCase()];
+}
+
+/**
+ * 翻譯稀有裝備第一行隨機名稱（`Words.datc64` Wordlist 1 + 2，如 `Storm Nail` → `風暴 寶戒`）。
+ * 必須整行切成「前字 ＋ 後字」且兩段都查得到才套用，避免誤翻稀有怪物或未收錄名稱。
+ */
+export function translateRareItemName(
+  name: string,
+  rareNames: RareNameParts | undefined,
+): string | null {
+  if (!rareNames) return null;
+  const words = name.split(' ');
+  for (let i = 1; i < words.length; i += 1) {
+    const left = words.slice(0, i).join(' ');
+    const right = words.slice(i).join(' ');
+    const leftZh = lookupCaseInsensitive(rareNames.prefix, left);
+    if (!leftZh) continue;
+    const rightZh = lookupCaseInsensitive(rareNames.suffix, right);
+    if (!rightZh) continue;
+    return `${leftZh} ${rightZh}`;
+  }
+  return null;
+}
+
+/**
+ * 完整還原魔法物品標題（如 `Rhex's Closed Helm of the Troll` → `雛鳥的食人之緊閉之盔`）。
+ * 必須整行所有單字都被「可選前綴 ＋ 基底 ＋ 可選後綴」合法覆蓋才重組，避免誤拆未知詞或基底名中的 `of`。
+ * 繁中一般後綴（`XX之`／`XX的`）置於基底前；極少數以 `之`／`－` 開頭的後綴（如 `之修復`、`－動亂`）接在基底後。
+ */
+export function translateMagicItemName(
+  name: string,
+  items: TextMap,
+  affixes: MagicAffixNames | undefined,
+): string | null {
+  if (!affixes) return null;
+  const words = name.split(' ');
+  for (let size = words.length - 1; size > 0; size -= 1) {
+    for (let start = 0; start + size <= words.length; start += 1) {
+      const key = words
+        .slice(start, start + size)
+        .join(' ')
+        .toLowerCase();
+      const base = items[key];
+      if (!base) continue;
+      const left = words.slice(0, start).join(' ');
+      const right = words.slice(start + size).join(' ');
+      if (!left && !right) continue;
+      const prefix = left ? lookupCaseInsensitive(affixes.prefix, left) : '';
+      if (left && !prefix) continue;
+      const suffix = right ? lookupCaseInsensitive(affixes.suffix, right) : '';
+      if (right && !suffix) continue;
+      if (suffix && POSTFIX_SUFFIX.test(suffix)) {
+        return `${prefix}${base}${suffix}`;
+      }
+      return `${prefix}${suffix}${base}`;
+    }
+  }
+  return null;
+}
+
+/**
+ * 物品名查 `items`：整行查不到且允許部分比對時（單行標題），找最長的連續單字段落。
+ * 魔法物品的 typeLine 是「前綴 基底 後綴」（如 `Thirsty Vaal Regalia of the Whale`），
+ * 品質普通物品帶 `Superior`；基底一定是其中連續的單字。前後綴沒有譯名資料，保留英文。
+ * 稀有名稱（雙行標題第一行）不做部分比對，避免隨機名字的單字被誤翻。
+ */
+export function translateResultItemName(
+  name: string,
+  items: TextMap,
+  partial: boolean,
+): string | null {
+  const exact = items[name.toLowerCase()];
+  if (exact || !partial) return exact ?? null;
+  const words = name.split(' ');
+  for (let size = words.length - 1; size > 0; size -= 1) {
+    for (let start = 0; start + size <= words.length; start += 1) {
+      const key = words
+        .slice(start, start + size)
+        .join(' ')
+        .toLowerCase();
+      const translated = items[key];
+      if (!translated) continue;
+      return [...words.slice(0, start), translated, ...words.slice(start + size)].join(' ');
+    }
+  }
+  return null;
 }
 
 /** 「名, the 稱號」→ 名的譯文接稱號的譯文；任一段查不到回傳 undefined */
@@ -167,7 +261,7 @@ export function createLabelLookup(
     return null;
   };
 
-  const translateText = (text: string): string | null => {
+  const translatePhrase = (text: string): string | null => {
     const key = normalizeSpace(text);
     if (!key || !/[A-Za-z]/.test(key)) return null;
     const direct = label(key);
@@ -180,6 +274,13 @@ export function createLabelLookup(
     const numbered = key.match(NUMBER_WITH_LABEL);
     const numberedLabel = numbered && label(numbered[2]);
     if (numberedLabel) return `${numbered[1]} ${numberedLabel}`;
+    return null;
+  };
+
+  const translateText = (text: string): string | null => {
+    const phrase = translatePhrase(text);
+    if (phrase) return phrase;
+    const key = normalizeSpace(text);
     if (key.includes(', ')) {
       const parts = key.split(', ').map(label);
       if (parts.every(Boolean)) return parts.join(', ');
@@ -187,7 +288,7 @@ export function createLabelLookup(
     return null;
   };
 
-  return { translateText, matchTemplate };
+  return { translateText, translatePhrase, matchTemplate };
 }
 
 const RELATIVE_TIME_BODY =

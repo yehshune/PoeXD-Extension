@@ -22,8 +22,12 @@ import {
 } from './market-skill-lines';
 import {
   createLabelLookup,
+  lookupCaseInsensitive,
   normalizeSpace,
   translateListedTime,
+  translateMagicItemName,
+  translateRareItemName,
+  translateResultItemName,
   type LabelTemplates,
   type MagicAffixNames,
   type NameParts,
@@ -31,6 +35,8 @@ import {
   type TemplateMatch,
   type TextMap,
 } from './market-result-labels';
+
+export { translateMagicItemName, translateRareItemName, translateResultItemName };
 
 type TradeStatTexts = Readonly<Record<string, string | readonly string[]>>;
 
@@ -206,10 +212,6 @@ function keepPadding(text: string, translate: (core: string) => string | null): 
   return translated ? `${parts[0]}${translated}${parts[2]}` : null;
 }
 
-function lookupCaseInsensitive(map: TextMap, key: string): string | undefined {
-  return map[key] ?? map[key.toLowerCase()];
-}
-
 /** 標題只有一行（普通、魔法、寶石、通貨、未鑑定）；稀有、傳奇的第一行是名稱、第二行才是基底 */
 function isSingleLineHeader(line: Element): boolean {
   const parent = line.parentElement;
@@ -228,94 +230,6 @@ function isRareFirstHeaderLine(line: Element): boolean {
   if (!parent || !line.closest('.item-popup__header--rare, .item-popup--rare')) return false;
   const lines = Array.from(parent.children).filter((el) => el.matches(HEADER_SELECTOR));
   return lines.length >= 2 && lines[0] === line;
-}
-
-/**
- * 翻譯稀有裝備第一行隨機名稱（`Words.datc64` Wordlist 1 + 2，如 `Storm Nail` → `風暴 寶戒`）。
- * 必須整行切成「前字 ＋ 後字」且兩段都查得到才套用，避免誤翻稀有怪物或未收錄名稱。
- */
-export function translateRareItemName(
-  name: string,
-  rareNames: RareNameParts | undefined,
-): string | null {
-  if (!rareNames) return null;
-  const words = name.split(' ');
-  for (let i = 1; i < words.length; i += 1) {
-    const left = words.slice(0, i).join(' ');
-    const right = words.slice(i).join(' ');
-    const leftZh = lookupCaseInsensitive(rareNames.prefix, left);
-    if (!leftZh) continue;
-    const rightZh = lookupCaseInsensitive(rareNames.suffix, right);
-    if (!rightZh) continue;
-    return `${leftZh} ${rightZh}`;
-  }
-  return null;
-}
-
-const POSTFIX_SUFFIX = /^[之－-]/;
-
-/**
- * 完整還原魔法物品標題（如 `Rhex's Closed Helm of the Troll` → `雛鳥的食人之緊閉之盔`）。
- * 必須整行所有單字都被「可選前綴 ＋ 基底 ＋ 可選後綴」合法覆蓋才重組，避免誤拆未知詞或基底名中的 `of`。
- * 繁中一般後綴（`XX之`／`XX的`）置於基底前；極少數以 `之`／`－` 開頭的後綴（如 `之修復`、`－動亂`）接在基底後。
- */
-export function translateMagicItemName(
-  name: string,
-  items: TextMap,
-  affixes: MagicAffixNames | undefined,
-): string | null {
-  if (!affixes) return null;
-  const words = name.split(' ');
-  for (let size = words.length - 1; size > 0; size -= 1) {
-    for (let start = 0; start + size <= words.length; start += 1) {
-      const key = words
-        .slice(start, start + size)
-        .join(' ')
-        .toLowerCase();
-      const base = items[key];
-      if (!base) continue;
-      const left = words.slice(0, start).join(' ');
-      const right = words.slice(start + size).join(' ');
-      if (!left && !right) continue;
-      const prefix = left ? lookupCaseInsensitive(affixes.prefix, left) : '';
-      if (left && !prefix) continue;
-      const suffix = right ? lookupCaseInsensitive(affixes.suffix, right) : '';
-      if (right && !suffix) continue;
-      if (suffix && POSTFIX_SUFFIX.test(suffix)) {
-        return `${prefix}${base}${suffix}`;
-      }
-      return `${prefix}${suffix}${base}`;
-    }
-  }
-  return null;
-}
-
-/**
- * 物品名查 `items`：整行查不到且允許部分比對時（單行標題），找最長的連續單字段落。
- * 魔法物品的 typeLine 是「前綴 基底 後綴」（如 `Thirsty Vaal Regalia of the Whale`），
- * 品質普通物品帶 `Superior`；基底一定是其中連續的單字。前後綴沒有譯名資料，保留英文。
- * 稀有名稱（雙行標題第一行）不做部分比對，避免隨機名字的單字被誤翻。
- */
-export function translateResultItemName(
-  name: string,
-  items: TextMap,
-  partial: boolean,
-): string | null {
-  const exact = items[name.toLowerCase()];
-  if (exact || !partial) return exact ?? null;
-  const words = name.split(' ');
-  for (let size = words.length - 1; size > 0; size -= 1) {
-    for (let start = 0; start + size <= words.length; start += 1) {
-      const key = words
-        .slice(start, start + size)
-        .join(' ')
-        .toLowerCase();
-      const translated = items[key];
-      if (!translated) continue;
-      return [...words.slice(0, start), translated, ...words.slice(start + size)].join(' ');
-    }
-  }
-  return null;
 }
 
 export interface ResultTranslatorOptions {
@@ -494,7 +408,60 @@ export function createResultTranslator(
     setText(node, translated);
   };
 
+  /**
+   * 合併 PoE 2 內嵌 `<span class="keyword">` 的連續標籤詞組（如 `<span class="keyword">Critical Hit</span> Chance`、
+   * `<span class="keyword">Elemental</span> Damage`、`<span class="keyword">Block</span> chance`），
+   * 先整段比對模板／完整標籤再交回逐節點翻譯，避免只翻到一半或拆出多餘空白。
+   */
+  const translateKeywordRuns = (element: Element) => {
+    const parents = new Set<Element>();
+    for (const kw of Array.from(element.querySelectorAll('.keyword'))) {
+      const parent = kw.parentElement;
+      if (!parent || hasAncestor(parent, element, SKIP_SELECTOR)) continue;
+      parents.add(parent);
+    }
+    for (const parent of parents) {
+      const runs: Text[][] = [];
+      let current: Text[] = [];
+      let hasKeyword = false;
+      const flush = () => {
+        if (hasKeyword && current.length > 0) runs.push(current);
+        current = [];
+        hasKeyword = false;
+      };
+      for (const child of Array.from(parent.childNodes)) {
+        if (child.nodeType === Node.TEXT_NODE) {
+          current.push(child as Text);
+        } else if (
+          child instanceof Element &&
+          child.matches('.keyword') &&
+          !child.matches(SKIP_SELECTOR)
+        ) {
+          hasKeyword = true;
+          for (const text of textNodesOf(child, true)) current.push(text);
+        } else {
+          flush();
+        }
+      }
+      flush();
+      for (const run of runs) {
+        const nonBlank = run.filter((node) => node.data.trim());
+        if (nonBlank.length <= 1 || nonBlank.every(isCurrent)) continue;
+        const spanNodes = run.slice(
+          run.indexOf(nonBlank[0]),
+          run.indexOf(nonBlank[nonBlank.length - 1]) + 1,
+        );
+        const joined = spanNodes.map((node) => node.data).join('');
+        const match = lookup.matchTemplate(joined);
+        if (match && applyLine(spanNodes, match)) continue;
+        const translated = keepPadding(joined, lookup.translatePhrase);
+        if (translated && translated !== joined) writeLineGroup(parent, spanNodes, translated);
+      }
+    }
+  };
+
   const translateNodes = (element: Element) => {
+    translateKeywordRuns(element);
     for (const node of textNodesOf(element)) {
       if (isSkipped(node, element)) continue;
       replace(node, (text) => keepPadding(text, lookup.translateText));

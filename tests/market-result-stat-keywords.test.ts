@@ -30,6 +30,19 @@ const BASE_DATA: ResultTranslatorData = {
   items: {},
   labels: {
     'Energy Shield': '能量護盾',
+    'Critical Hit Chance': '暴擊率',
+    'Elemental Damage': '元素傷害',
+    'Physical Damage': '物理傷害',
+    'Chaos Damage': '混沌傷害',
+    'Reload Time': '重新載入時間',
+    'Block chance': '格擋機率',
+    Physical: '物理',
+    Chaos: '混沌',
+    Damage: '傷害',
+    Reload: '重新載入',
+    Time: '時間',
+    Block: '格擋',
+    Melee: '近戰',
     'Parried enemies take more damage.': '被招架的敵人承受更多傷害。',
   },
 };
@@ -165,5 +178,36 @@ describe('createResultTranslator — PoE 2 stat keyword spans', () => {
     const field = document.querySelector('[data-field="stat.explicit.stat_888888"]')!;
     const spans = Array.from(field.children).filter((el) => el.tagName === 'SPAN');
     expect(spans.map((el) => el.textContent)).toEqual(['混沌命中無視抗性', '']);
+  });
+
+  it('merges PoE 2 property labels split across <span class="keyword"> spans without half-translations or stray spaces', () => {
+    document.body.innerHTML = `
+      <div class="item-property"><span id="crit" data-field="crit" class="s lc"><span><span class="keyword" keyword="Critical">Critical Hit</span> Chance</span>: <span>10.00%</span></span></div>
+      <div class="item-property"><span id="edamage" data-field="edamage" class="s lc"><span><span class="keyword" keyword="ElementalDamage">Elemental</span> Damage</span>: <span>62-128</span>, <span>1-107</span></span></div>
+      <div class="item-property"><span id="pdamage" data-field="pdamage" class="s lc"><span><span class="keyword" keyword="Physical">Physical</span> Damage</span>: <span>172-286</span></span></div>
+      <div class="item-property"><span id="cdamage" data-field="cdamage" class="s lc"><span><span class="keyword" keyword="Chaos">Chaos</span> Damage</span>: <span>19-29</span></span></div>
+      <div class="item-property"><span id="reload" data-field="reload_time" class="s lc"><span><span class="keyword" keyword="Reload">Reload</span> Time</span>: <span>0.85</span></span></div>
+      <div class="item-property"><span id="block" data-field="block" class="s lc"><span><span class="keyword" keyword="Block">Block</span> chance</span>: <span>26%</span></span></div>
+      <div class="gem-popup__tags"><span class="keyword">Melee</span>, <span class="keyword">Physical</span></div>
+    `;
+
+    const translator = createResultTranslator(BASE_DATA);
+    translator.translate(document.body);
+    // 重複執行應保持冪等
+    translator.translate(document.body);
+
+    expect(document.getElementById('crit')!.textContent).toBe('暴擊率: 10.00%');
+    expect(document.getElementById('crit')!.querySelector('.keyword')?.textContent).toBe('');
+    expect(document.getElementById('edamage')!.textContent).toBe('元素傷害: 62-128, 1-107');
+    expect(document.getElementById('pdamage')!.textContent).toBe('物理傷害: 172-286');
+    expect(document.getElementById('cdamage')!.textContent).toBe('混沌傷害: 19-29');
+    expect(document.getElementById('reload')!.textContent).toBe('重新載入時間: 0.85');
+    expect(document.getElementById('block')!.textContent).toBe('格擋機率: 26%');
+
+    // 逗號分隔的多關鍵字標籤不應合併進逗號節點，維持各自獨立的 .keyword span
+    const gemTags = Array.from(document.querySelectorAll('.gem-popup__tags .keyword')).map(
+      (el) => el.textContent,
+    );
+    expect(gemTags).toEqual(['近戰', '物理']);
   });
 });

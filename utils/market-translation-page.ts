@@ -13,6 +13,7 @@
  */
 import {
   expandKnownItemFilters,
+  extractStatCategoryUiStrings,
   getTradeDataKind,
   localizeTradeData,
   type TradeDataKind,
@@ -67,10 +68,15 @@ async function localizeResponse(
   payload: MarketTranslationPayload | null,
   loadItems?: () => Promise<unknown>,
   mergedUi?: Record<string, string>,
+  onDerivedUi?: (strings: Record<string, string>) => void,
 ): Promise<Response> {
   if (!payload?.data || !response.ok) return response;
   try {
     const original: unknown = await response.clone().json();
+    if (kind === 'stats' && payload.data.stats && onDerivedUi) {
+      const derived = extractStatCategoryUiStrings(original, payload.data.stats);
+      if (Object.keys(derived).length > 0) onDerivedUi(derived);
+    }
     const dictionary = { ...payload.data, ui: mergedUi ?? payload.ui };
     const options = { bilingual: payload.bilingual };
     let localized = localizeTradeData(kind, original, dictionary, options);
@@ -134,6 +140,7 @@ export function wrapFetchWithGate(
   gate: PayloadGate,
   onDataResponse?: (payload: MarketTranslationPayload) => void,
   getUi?: () => Record<string, string>,
+  onDerivedUi?: (strings: Record<string, string>) => void,
 ): () => void {
   const originalFetch = win.fetch;
   if (typeof originalFetch !== 'function') return () => {};
@@ -170,7 +177,7 @@ export function wrapFetchWithGate(
           )
       : undefined;
     if (payload) onDataResponse?.(payload);
-    return localizeResponse(response, kind, payload, loadItems, getUi?.());
+    return localizeResponse(response, kind, payload, loadItems, getUi?.(), onDerivedUi);
   };
   win.fetch = gatedFetch as typeof fetch;
   return () => {
@@ -550,6 +557,21 @@ export function startMarketTranslationPage(
   const localeBridge = installLocaleContextBridge(win, {
     onCatalogUpdated: () => applyMergedUiToPage(true),
   });
+  const mergeMissingUiStrings = (derived: Record<string, string>, applyNow = true) => {
+    const current = localeBridge.getMergedUi();
+    const missing: Record<string, string> = {};
+    let count = 0;
+    for (const [key, value] of Object.entries(derived)) {
+      if (!key || !value || Object.prototype.hasOwnProperty.call(current, key)) continue;
+      missing[key] = value;
+      count += 1;
+    }
+    if (count === 0) return;
+    localeBridge.setUi(missing);
+    if (!applyNow) return;
+    applyUiDictionary(win, missing);
+    if (win.document.querySelector('.mutate-type')) forceRerenderVueApps(win.document);
+  };
   const restoreFetch = wrapFetchWithGate(
     win,
     gate,
@@ -559,6 +581,7 @@ export function startMarketTranslationPage(
       ensureTradeStaticUiLocalized(localeBridge.getMergedUi());
     },
     () => localeBridge.getMergedUi(),
+    mergeMissingUiStrings,
   );
 
   const receive = (data: unknown) => {
@@ -578,6 +601,9 @@ export function startMarketTranslationPage(
       return;
     }
     localeBridge.setUi(message.payload.ui, message.payload.locale);
+    if (message.payload.data?.stats?.labels) {
+      mergeMissingUiStrings(message.payload.data.stats.labels, false);
+    }
     gate.settle(message.payload);
     applyMergedUiToPage();
   };
