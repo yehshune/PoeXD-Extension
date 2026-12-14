@@ -152,8 +152,12 @@ The deterministic, non-conflicting PoE 1 finishing steps (Crafting Bench additio
 _Avoid_: Crafting simulation, craft suggestion, crafting base mode
 
 **Effective Cost (落地總成本)**:
-A candidate listing's listed price plus the estimated cost of its Craft Plan, used for value ordering, price ordering, and the Pareto frontier so cheaper craftable items compete fairly against finished listings while direct-equip items win ties.
+A candidate listing's listed price plus the estimated cost to bring it to the target state, used for value ordering, price ordering, and the Pareto frontier so cheaper unfinished items compete fairly against ready-to-equip listings while finished items win ties. In PoE 1 Similar Item Search it adds the **Craft Plan** cost; in PoE 2 **Rune Override** it adds the **Completion Cost** (falling back to listed price when exchange rates are unavailable).
 _Avoid_: Total price, craft-adjusted price
+
+**Completion Cost (補裝成本)**:
+In PoE 2 **Rune Override**, the estimated currency cost of the missing Artificer's Orbs (to add sockets up to the item's reachable limit), quality currency (when bringing an uncorrupted, unsanctified, unmirrored item up to its reachable quality cap), and the target augments (runes, soul cores, or idols) needed to replace or fill unlocked sockets up to the chosen override target. Existing unlocked sockets that already hold the same target augment cost nothing; items whose market price is unavailable from the official Currency Exchange are omitted and noted rather than guessed.
+_Avoid_: Socket cost, rune cost, crafting cost
 
 **Price Axis (價格軸)**:
 The single currency one Similar Item Search reads prices and Craft Plan costs in for a given purpose: divine orbs for value and price ordering, the official relative base currency (PoE 1 chaos, PoE 2 exalted) for market weights, the budget staircase, field sorting and the Pareto chart, and, when no exchange rates are available, the currency most priced results share (or the single Budget currency). Listed price and Craft Plan cost are always converted on the same axis so an Effective Cost never adds two currencies.

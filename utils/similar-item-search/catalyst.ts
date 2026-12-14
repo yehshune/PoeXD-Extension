@@ -1,7 +1,7 @@
 /**
- * PoE 1 飾品觸媒（ADR-0020 Decision 3、7）：戒指、項鍊、腰帶的觸媒品質只放大對應種類的詞綴（不含固定詞綴）。
- * - 推導草稿時，受影響詞綴的門檻以 0% 品質基準（顯示值 ÷ (1 + 品質)）計算，避免擋掉同階未上觸媒的物品。
- * - Craft Plan 對未上觸媒、未汙染的候選物品計入 20% 觸媒（含估算的觸媒成本）。
+ * PoE 1 飾品催化劑（ADR-0020 Decision 3、7）：戒指、項鍊、腰帶的催化劑品質只放大對應種類的詞綴（不含固定詞綴）。
+ * - 推導草稿時，受影響詞綴的門檻以 0% 品質基準（顯示值 ÷ (1 + 品質)）計算，避免擋掉同階未上催化劑的物品。
+ * - Craft Plan 對未上催化劑、未汙染的候選物品計入 20% 催化劑（含估算的催化劑成本）。
  * 優先依 `mods-tiers.json` 的官方詞綴標籤（`ImplicitTags`）判定；缺少標籤表或查無代碼時退回英文寫法近似判斷。
  */
 import { resolveCompactTierTags, type ModsTiersArtifact } from '../affix-lexicon';
@@ -29,12 +29,12 @@ export interface CatalystQuality {
   quality: number;
 }
 
-/** 觸媒能補到的品質上限 */
+/** 催化劑能補到的品質上限 */
 export const CATALYST_MAX_QUALITY = 20;
-/** 稀有物品每個觸媒 +1% 品質：從 0 補到 20% 估 20 個 */
+/** 稀有物品每個催化劑 +1% 品質：從 0 補到 20% 估 20 個 */
 export const CATALYSTS_PER_FULL_QUALITY = 20;
 
-/** 物品屬性 `Quality (… Modifiers)` 的種類名稱 → 觸媒種類 */
+/** 物品屬性 `Quality (… Modifiers)` 的種類名稱 → 催化劑種類 */
 const FAMILY_BY_LABEL: Readonly<Record<string, CatalystFamily>> = {
   Attack: 'attack',
   Attribute: 'attribute',
@@ -50,7 +50,7 @@ const FAMILY_BY_LABEL: Readonly<Record<string, CatalystFamily>> = {
   Suffix: 'suffix',
 };
 
-/** 觸媒種類 → 官方市集通貨代碼 */
+/** 催化劑種類 → 官方市集通貨代碼 */
 export const CATALYST_CURRENCY: Readonly<Record<CatalystFamily, string>> = {
   attack: 'abrasive-catalyst',
   attribute: 'intrinsic-catalyst',
@@ -66,7 +66,7 @@ export const CATALYST_CURRENCY: Readonly<Record<CatalystFamily, string>> = {
   suffix: 'dextral-catalyst',
 };
 
-/** 觸媒種類 → 官方 `ImplicitTags`（前綴 / 後綴觸媒另以詞綴位置判斷） */
+/** 催化劑種類 → 官方 `ImplicitTags`（前綴 / 後綴催化劑另以詞綴位置判斷） */
 const FAMILY_MOD_TAGS: Readonly<Partial<Record<CatalystFamily, readonly string[]>>> = {
   attack: ['attack'],
   attribute: ['attribute'],
@@ -80,7 +80,7 @@ const FAMILY_MOD_TAGS: Readonly<Partial<Record<CatalystFamily, readonly string[]
   speed: ['speed'],
 };
 
-/** 依英文市集寫法判斷詞綴種類（缺少官方詞綴標籤時的備援；前綴 / 後綴觸媒另以詞綴位置判斷） */
+/** 依英文市集寫法判斷詞綴種類（缺少官方詞綴標籤時的備援；前綴 / 後綴催化劑另以詞綴位置判斷） */
 const FAMILY_TEXT: Readonly<Partial<Record<CatalystFamily, RegExp>>> = {
   attack: /\bAttacks?\b|Accuracy/i,
   attribute: /Strength|Dexterity|Intelligence|Attributes/i,
@@ -94,7 +94,7 @@ const FAMILY_TEXT: Readonly<Partial<Record<CatalystFamily, RegExp>>> = {
   speed: /Attack Speed|Cast Speed|Movement Speed/i,
 };
 
-/** 觸媒會放大的詞綴分類（固定詞綴、附魔不受影響） */
+/** 催化劑會放大的詞綴分類（固定詞綴、附魔不受影響） */
 const CATALYST_CATEGORIES = new Set(['explicit', 'crafted', 'fractured']);
 const JEWELLERY_MOD_TYPES_BY_CATEGORY: Readonly<Record<string, ReadonlySet<string>>> = {
   'accessory.ring': new Set(['ring', 'rings_minion', 'unset_ring']),
@@ -109,7 +109,7 @@ const QUALITY_LABEL = /^Quality \((.+) Modifiers\)$/;
 
 export type StatTagsLookup = (statHash: string) => ReadonlySet<string> | undefined;
 
-/** 裝備類別集合是否包含飾品部位（非飾品不必建立觸媒標籤查詢表） */
+/** 裝備類別集合是否包含飾品部位（非飾品不必建立催化劑標籤查詢表） */
 export const hasJewelleryModType = (allowedTypes: ReadonlySet<string>): boolean => {
   for (const type of allowedTypes) {
     if (ALL_JEWELLERY_MOD_TYPES.has(type)) return true;
@@ -161,11 +161,11 @@ export function createCatalystTagLookup(
   return (statHash: string) => singleByHash.get(statHash) ?? hybridByHash.get(statHash);
 }
 
-/** 只有 PoE 1 的戒指、項鍊、腰帶有觸媒 */
+/** 只有 PoE 1 的戒指、項鍊、腰帶有催化劑 */
 export const isCatalystJewellery = (version: PoeVersion, category: string): boolean =>
   version === 'poe1' && JEWELLERY.has(category);
 
-/** 物品上的觸媒品質（`properties` 裡的 `Quality (Resistance Modifiers): +20%`）；沒有時回傳 undefined */
+/** 物品上的催化劑品質（`properties` 裡的 `Quality (Resistance Modifiers): +20%`）；沒有時回傳 undefined */
 export function catalystOfItem(item: Record<string, unknown>): CatalystQuality | undefined {
   const properties = Array.isArray(item.properties) ? item.properties : [];
   for (const property of properties) {
@@ -183,7 +183,7 @@ export function catalystOfItem(item: Record<string, unknown>): CatalystQuality |
   return undefined;
 }
 
-/** 這一行詞綴是否被這種觸媒放大 */
+/** 這一行詞綴是否被這種催化劑放大 */
 export function catalystAffects(
   family: CatalystFamily,
   line: SourceLine,

@@ -86,7 +86,7 @@ export interface SimilarSearchAssets {
   prepareSource?: (item: Record<string, unknown>) => Promise<Record<string, unknown>>;
   /** 依 mods-tiers 計算草稿各詞綴的階級表 */
   loadTierLadders?: (draft: SimilarSearchDraft) => Promise<Record<string, TierLadder>>;
-  /** 載入 `mods-tiers.json`（供 PoE 1 飾品觸媒在推導草稿時查詢官方詞綴標籤） */
+  /** 載入 `mods-tiers.json`（供 PoE 1 飾品催化劑在推導草稿時查詢官方詞綴標籤） */
   loadModsTiers?: () => Promise<ModsTiersArtifact | null>;
 }
 

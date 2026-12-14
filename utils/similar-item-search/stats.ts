@@ -54,7 +54,7 @@ interface Contribution {
   key: string;
   line: SourceLine;
   value: number;
-  /** 觸媒還原到 0% 品質後的數值 */
+  /** 催化劑還原到 0% 品質後的數值 */
   baseline: number;
   pseudo: boolean;
   qualifies: boolean;
@@ -173,9 +173,9 @@ export function deriveDraftStats(
     version: PoeVersion;
     tolerance: number;
     englishStatText: (statId: string) => string | undefined;
-    /** PoE 1 飾品的觸媒品質：受影響詞綴的門檻還原到 0% 品質 */
+    /** PoE 1 飾品的催化劑品質：受影響詞綴的門檻還原到 0% 品質 */
     catalyst?: CatalystQuality;
-    /** 可選的官方詞綴標籤查詢器（供觸媒判斷，省略時退回英文寫法） */
+    /** 可選的官方詞綴標籤查詢器（供催化劑判斷，省略時退回英文寫法） */
     catalystTagsOf?: StatTagsLookup;
   },
 ): DraftStat[] {

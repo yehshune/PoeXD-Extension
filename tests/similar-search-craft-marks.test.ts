@@ -193,7 +193,7 @@ describe('結果列：Craft Plan 標章與 craftable 詞綴標記', () => {
     expect(fire.getAttribute('data-poexd-similar-mark')).toBe('missing');
   });
 
-  it('觸媒步驟與官方工藝台的各種通貨都有可讀的名稱', () => {
+  it('催化劑步驟與官方工藝台的各種通貨都有可讀的名稱', () => {
     mountRow('r1');
     const adapter = new ResultSimilarMarksAdapter(document);
     adapter.setView(

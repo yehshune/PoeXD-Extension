@@ -28,7 +28,7 @@ describe('Craft Plan 通貨名稱', () => {
     expect(synced.filter((code) => !CRAFT_CURRENCY_CODES.has(code))).toEqual([]);
   });
 
-  it('觸媒通貨來自 CATALYST_CURRENCY（單一來源）', () => {
+  it('催化劑通貨來自 CATALYST_CURRENCY（單一來源）', () => {
     for (const code of Object.values(CATALYST_CURRENCY)) {
       expect(CRAFT_CURRENCY_CODES.has(code)).toBe(true);
     }

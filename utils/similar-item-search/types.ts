@@ -70,7 +70,7 @@ export interface DraftStat {
   /** Source Item 上至少有一行是工藝（`crafted`）詞綴；craft 探測優先挑這種詞綴 */
   crafted?: boolean;
   /**
-   * PoE 1 飾品觸媒還原到 0% 品質的基準值（只在有詞綴受觸媒影響時存在）：
+   * PoE 1 飾品催化劑還原到 0% 品質的基準值（只在有詞綴受催化劑影響時存在）：
    * 容忍度門檻與 `count` 軟下限以它計算，Similarity 目標仍是 `value`。
    */
   baselineValue?: number;
@@ -112,7 +112,7 @@ export interface SimilarSearchDraft {
   status: string;
   stats: DraftStat[];
   properties: DraftProperty[];
-  /** PoE 1 飾品 Source Item 的觸媒品質；Craft Plan 對未上觸媒的候選物品計入同種觸媒 */
+  /** PoE 1 飾品 Source Item 的催化劑品質；Craft Plan 對未上催化劑的候選物品計入同種催化劑 */
   catalyst?: CatalystQuality;
   /** 使用者設的價格預算上限；每一次搜尋都帶上，省略表示不限 */
   budget?: SimilarBudget;
@@ -122,7 +122,7 @@ export interface SimilarSearchContext {
   version: PoeVersion;
   /** stat 代碼的英文市集寫法（`explicit.stat_…` → `+#% to Fire Resistance`），用來對 pseudo 總和 */
   englishStatText: (statId: string) => string | undefined;
-  /** 可選的 `mods-tiers.json`（PoE 1 飾品觸媒用來查官方詞綴標籤，省略時退回英文寫法判斷） */
+  /** 可選的 `mods-tiers.json`（PoE 1 飾品催化劑用來查官方詞綴標籤，省略時退回英文寫法判斷） */
   modsTiers?: ModsTiersArtifact | null;
   /** 目前頁面的販售狀態；省略時為直購 */
   status?: string;

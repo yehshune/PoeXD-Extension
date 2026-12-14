@@ -2616,7 +2616,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.ranking.title': 'Revenue ranking',
   'marketAnalytics.ranking.all': 'All',
   'marketAnalytics.ranking.unique': 'Unique',
-  'marketAnalytics.ranking.base': 'Base',
+  'marketAnalytics.ranking.base': 'Non-unique',
   'marketAnalytics.ranking.count': '{count} sold',
   'marketAnalytics.ranking.hint': 'Pick a row to see each sale of that item and its mod values',
   'marketAnalytics.ranking.hintLabel': 'About the revenue ranking',

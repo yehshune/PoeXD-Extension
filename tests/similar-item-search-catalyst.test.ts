@@ -24,7 +24,7 @@ function catalystQuality(label: string, value: number) {
   ];
 }
 
-/** 戒指：火抗（已含觸媒加成的顯示值）+ 生命；`properties` 帶觸媒品質 */
+/** 戒指：火抗（已含催化劑加成的顯示值）+ 生命；`properties` 帶催化劑品質 */
 function ring(
   id: string,
   lines: { fire: number; life: number },
@@ -74,8 +74,8 @@ const resistanceStats = (draft: SimilarSearchDraft) =>
 const lifeStat = (draft: SimilarSearchDraft) =>
   draft.stats.find((stat) => stat.key.includes('life'))!;
 
-describe('PoE 1 飾品 20% 觸媒：門檻還原到 0% 品質', () => {
-  it('受觸媒影響的詞綴門檻以 48 ÷ 1.2 = 40 計算（80% → 32），Similarity 目標仍是來源數值 48', () => {
+describe('PoE 1 飾品 20% 催化劑：門檻還原到 0% 品質', () => {
+  it('受催化劑影響的詞綴門檻以 48 ÷ 1.2 = 40 計算（80% → 32），Similarity 目標仍是來源數值 48', () => {
     const draft = sourceDraft();
     expect(draft.catalyst).toEqual({ family: 'resistance', quality: 20 });
     const resistances = resistanceStats(draft);
@@ -98,7 +98,7 @@ describe('PoE 1 飾品 20% 觸媒：門檻還原到 0% 品質', () => {
     expect(resistance?.value).toEqual({ min: 28 });
   });
 
-  it('PoE 2 或沒有觸媒品質時不還原', () => {
+  it('PoE 2 或沒有催化劑品質時不還原', () => {
     const poe2 = sourceDraft('poe2');
     expect(poe2.catalyst).toBeUndefined();
     const plain = createSimilarSearchDraft(ring('plain', { fire: 48, life: 60 }).item, {
@@ -112,14 +112,14 @@ describe('PoE 1 飾品 20% 觸媒：門檻還原到 0% 品質', () => {
   });
 });
 
-describe('Craft Plan：未上觸媒、未汙染的飾品計入 20% 觸媒', () => {
+describe('Craft Plan：未上催化劑、未汙染的飾品計入 20% 催化劑', () => {
   const planner = createCraftPlanner({
     artifact: chestBenchArtifact(),
     allowedTypes: new Set(['ring']),
     englishStatText,
   })!;
 
-  it('同階未上觸媒的戒指（火抗 40）：加上 20 個稜光觸媒，火抗投影成 48、Similarity 回到 1', () => {
+  it('同階未上催化劑的戒指（火抗 40）：加上 20 個多稜的催化劑，火抗投影成 48、Similarity 回到 1', () => {
     const draft = sourceDraft();
     const candidate = ring('uncatalyzed', { fire: 40, life: 60 });
     const plan = planner.plan(draft, candidate);
@@ -139,7 +139,7 @@ describe('Craft Plan：未上觸媒、未汙染的飾品計入 20% 觸媒', () =
     expect(scored.similarity).toBe(1);
   });
 
-  it('已上其他觸媒、已有同種觸媒或汙染的戒指不計入觸媒', () => {
+  it('已上其他催化劑、已有同種催化劑或汙染的戒指不計入催化劑', () => {
     const draft = sourceDraft();
     const other = ring(
       'other',
@@ -161,7 +161,7 @@ describe('Craft Plan：未上觸媒、未汙染的飾品計入 20% 觸媒', () =
     expect(planner.plan(draft, corrupted)).toBeUndefined();
   });
 
-  it('有 mods-tiers.json 官方詞綴標籤時，依 ImplicitTags 精準判定觸媒，不被英文關鍵字與混合詞誤判', () => {
+  it('有 mods-tiers.json 官方詞綴標籤時，依 ImplicitTags 精準判定催化劑，不被英文關鍵字與混合詞誤判', () => {
     const CHAOS_DOT_TAKEN = 'stat_900000001';
     const CHAOS_DMG = 'stat_900000002';
     const FIRE_LEECH_LIFE = 'stat_900000003';
@@ -214,7 +214,7 @@ describe('Craft Plan：未上觸媒、未汙染的飾品計入 20% 觸媒', () =
           generation_type: '2',
           ids: [`explicit.${FIRE}`, `explicit.${FIRE_LEECH_LIFE}`],
         },
-        // 英文寫法含 "Chaos Damage" 但官方標籤只有 chaos + resistance（無 chaos_damage），劇毒觸媒不得放大
+        // 英文寫法含 "Chaos Damage" 但官方標籤只有 chaos + resistance（無 chaos_damage），毒性催化劑不得放大
         {
           modId: 'ReducedChaosDoTTaken1',
           level: 1,
@@ -260,7 +260,7 @@ describe('Craft Plan：未上觸媒、未汙染的飾品計入 20% 觸媒', () =
         [`explicit.${CHAOS_DMG}`]: '#% increased Chaos Damage',
       })[statId] ?? englishStatText(statId);
 
-    // 1. 劇毒觸媒（Physical and Chaos Damage）：放大 Chaos Damage（chaos_damage），不誤放 reduced Chaos Damage taken over time
+    // 1. 毒性催化劑（Physical and Chaos Damage）：放大 Chaos Damage（chaos_damage），不誤放 reduced Chaos Damage taken over time
     const noxiousRing = {
       ...ring(
         'noxious',
@@ -294,7 +294,7 @@ describe('Craft Plan：未上觸媒、未汙染的飾品計入 20% 觸媒', () =
       noxiousDraft.stats.find((s) => s.key === `explicit.${CHAOS_DOT_TAKEN}`)?.baselineValue,
     ).toBeUndefined();
 
-    // 2. 肥沃觸媒（Life and Mana）：單純火抗不得因混合詞的 life 標籤被誤放
+    // 2. 富饒的催化劑（Life and Mana）：單純火抗不得因混合詞的 life 標籤被誤放
     const fertileRing = ring(
       'fertile',
       { fire: 48, life: 60 },
@@ -310,7 +310,7 @@ describe('Craft Plan：未上觸媒、未汙染的飾品計入 20% 觸媒', () =
       expect(stat.baselineValue).toBeUndefined();
     }
 
-    // 3. CraftPlanner 端同樣使用官方標籤，只對 chaos_damage 投影 20% 劇毒觸媒
+    // 3. CraftPlanner 端同樣使用官方標籤，只對 chaos_damage 投影 20% 毒性催化劑
     const ringPlanner = createCraftPlanner({
       artifact: ringArtifact,
       allowedTypes: new Set(['ring']),

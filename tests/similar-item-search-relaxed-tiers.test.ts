@@ -56,7 +56,7 @@ describe('relaxedSoftFloors：放寬到來源往下兩階', () => {
     });
   });
 
-  it('忽略、沒有數值與觸媒基準的詞綴不設', () => {
+  it('忽略、沒有數值與催化劑基準的詞綴不設', () => {
     const draft = chestDraft({
       stats: [
         { ...referenceStat(APS, 27), role: 'ignored' },
