@@ -118,10 +118,13 @@ export function createEconomyAdapters(
     poe2: {
       async fetch(league) {
         const url = `https://poe.ninja/poe2/api/economy/exchange/current/overview?league=${encodeURIComponent(league)}&type=Currency`;
-        const base = parseExchangeOverview(await fetchJson(http, url));
-        if (!poe2OverlayAdapter) return base;
-        const supplement = await poe2OverlayAdapter.fetch(league).catch(() => undefined);
-        return mergeSupplementalCurrencyRates(base, supplement);
+        if (!poe2OverlayAdapter) return parseExchangeOverview(await fetchJson(http, url));
+        // poe.ninja 與官方 CDN 的增幅匯率互不相依，並行抓取
+        const [overview, supplement] = await Promise.all([
+          fetchJson(http, url),
+          poe2OverlayAdapter.fetch(league).catch(() => undefined),
+        ]);
+        return mergeSupplementalCurrencyRates(parseExchangeOverview(overview), supplement);
       },
     },
   };

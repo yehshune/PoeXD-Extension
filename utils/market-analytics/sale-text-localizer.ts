@@ -8,8 +8,10 @@ import {
   translateMagicItemName,
   translateRareItemName,
   translateResultItemName,
-} from '@/utils/market-result-translator';
-import type { MagicAffixNames, RareNameParts, TextMap } from '@/utils/market-result-labels';
+  type MagicAffixNames,
+  type RareNameParts,
+  type TextMap,
+} from '@/utils/market-result-labels';
 import { loadModLineTranslator, type ModLineTranslator } from '@/utils/pob-mod-translator';
 import { resolveTradeItemTypeLine, unwrapItemMarkup } from '@/utils/trade-item-mods';
 import {
