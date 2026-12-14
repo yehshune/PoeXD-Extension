@@ -205,30 +205,47 @@ export const SORT_CONTROLS_CSS = `
       .poexd-total-controls .poexd-popover-header-title {
         min-width: 0;
       }
+      .poexd-total-controls .poexd-popover-header-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+        margin: -2px -4px -2px 0;
+      }
       .poexd-total-controls .poexd-popover-help-wrap {
         display: inline-flex;
         align-items: center;
         flex-shrink: 0;
       }
-      .poexd-total-controls .poexd-popover-help-btn {
+      .poexd-total-controls .poexd-popover-help-btn,
+      .poexd-total-controls .poexd-popover-close-btn {
         appearance: none;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 20px;
-        height: 20px;
+        width: 22px;
+        height: 22px;
         padding: 0;
-        margin: -2px -4px -2px 0;
         border: 0;
-        border-radius: 2px;
+        border-radius: 0;
         background: transparent;
         color: var(--poexd-sort-muted);
+        transition:
+          color 140ms var(--poexd-sort-ease),
+          background-color 140ms var(--poexd-sort-ease);
+      }
+      .poexd-total-controls .poexd-popover-help-btn {
         cursor: help;
-        transition: color 140ms var(--poexd-sort-ease);
+      }
+      .poexd-total-controls .poexd-popover-close-btn {
+        cursor: pointer;
       }
       .poexd-total-controls .poexd-popover-help-btn:hover,
-      .poexd-total-controls .poexd-popover-help-btn:focus-visible {
+      .poexd-total-controls .poexd-popover-help-btn:focus-visible,
+      .poexd-total-controls .poexd-popover-close-btn:hover,
+      .poexd-total-controls .poexd-popover-close-btn:focus-visible {
         color: var(--poexd-sort-gold-bright);
+        background: oklch(0.92 0.01 80 / 0.08);
         outline: none;
       }
       .poexd-total-controls .poexd-popover-help-tip {
@@ -280,6 +297,14 @@ export const SORT_CONTROLS_CSS = `
         padding: 8px 8px 4px;
         justify-content: space-between;
         border-top: 1px solid var(--poexd-sort-hairline);
+      }
+      .poexd-total-controls .poexd-popover-seg-row[data-poexd-hidden="1"] {
+        display: none;
+      }
+      .poexd-total-controls .poexd-popover-seg-row--inline:not([data-poexd-hidden="1"]) ~ .poexd-popover-seg-row--inline:not([data-poexd-hidden="1"]) {
+        margin-top: 0;
+        padding-top: 4px;
+        border-top: 0;
       }
       .poexd-total-controls .poexd-popover-seg-label {
         font-size: 12px;
@@ -350,7 +375,7 @@ export const SORT_CONTROLS_CSS = `
         flex-direction: column;
         gap: 2px;
       }
-      .poexd-total-controls .poexd-popover-group + .poexd-popover-group {
+      .poexd-total-controls .poexd-popover-group:not([data-poexd-hidden="1"]) ~ .poexd-popover-group:not([data-poexd-hidden="1"]) {
         margin-top: 4px;
         padding-top: 4px;
         border-top: 1px solid var(--poexd-sort-hairline);

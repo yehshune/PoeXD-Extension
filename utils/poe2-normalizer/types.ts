@@ -94,6 +94,29 @@ export interface WeaponRuneConfig {
   augmentId?: string;
 }
 
+export type ArmourDefenseFocus = 'armour' | 'evasion' | 'es';
+
+export interface ArmourDefenseValues {
+  armour: number;
+  evasion: number;
+  energyShield: number;
+  totalDefense: number;
+}
+
+export const ARMOUR_DEFENSE_FOCUS_ORDER: readonly ArmourDefenseFocus[] = [
+  'armour',
+  'evasion',
+  'es',
+];
+
+export const ARMOUR_DEFENSE_FIELD: Readonly<
+  Record<ArmourDefenseFocus, keyof Omit<ArmourDefenseValues, 'totalDefense'>>
+> = {
+  armour: 'armour',
+  evasion: 'evasion',
+  es: 'energyShield',
+};
+
 export interface ArmourRuneConfig {
   type:
     | 'auto_def'
@@ -109,8 +132,44 @@ export interface ArmourRuneConfig {
   tier?: RuneBudgetTier;
   /** 區分同型別預設來自「自動推導」或「手動插滿」（如 auto_block vs block_15） */
   sourceMode?: 'auto' | 'manual';
+  /** 關注的傳統防禦維度子集合；空陣列或省略代表自動依每件裝備原生 > 0 的防禦維度計分 */
+  defenseFocus?: readonly ArmourDefenseFocus[];
   /** 對應 socketables.json 的 Metadata ID（供補裝成本查價） */
   augmentId?: string;
+}
+
+export function isArmourDefenseFocusApplicable(mode: ArmourRuneConfig['type']): boolean {
+  return mode === 'auto_def' || mode === 'def_percent';
+}
+
+export function normalizeArmourDefenseFocus(raw: unknown): ArmourDefenseFocus[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const set = new Set<ArmourDefenseFocus>();
+  for (const item of raw) {
+    if (item === 'armour' || item === 'evasion' || item === 'es') set.add(item);
+  }
+  if (set.size === 0 || set.size >= ARMOUR_DEFENSE_FOCUS_ORDER.length) return undefined;
+  return ARMOUR_DEFENSE_FOCUS_ORDER.filter((k) => set.has(k));
+}
+
+export function getEffectiveArmourDefenseFocus(
+  armourRune: Pick<ArmourRuneConfig, 'type' | 'defenseFocus'>,
+): ArmourDefenseFocus[] | undefined {
+  if (!isArmourDefenseFocusApplicable(armourRune.type)) return undefined;
+  return normalizeArmourDefenseFocus(armourRune.defenseFocus);
+}
+
+export function sumFocusedArmourDefense(
+  bucket: ArmourDefenseValues,
+  focus: readonly ArmourDefenseFocus[] | undefined,
+): number {
+  const normalized = normalizeArmourDefenseFocus(focus);
+  if (!normalized) return bucket.totalDefense;
+  let total = 0;
+  for (const dim of normalized) {
+    total += bucket[ARMOUR_DEFENSE_FIELD[dim]];
+  }
+  return total;
 }
 
 export interface SceptreRuneConfig {
@@ -299,27 +358,15 @@ export interface ArmourNormalizedStats {
   hasShieldBlock: boolean;
   plan: AugmentPlanItem[];
   completionCost?: CompletionCostBreakdown;
-  current: {
-    armour: number;
-    evasion: number;
-    energyShield: number;
-    totalDefense: number;
+  current: ArmourDefenseValues & {
     ward: number;
     block: number;
   };
-  clean: {
-    armour: number;
-    evasion: number;
-    energyShield: number;
-    totalDefense: number;
+  clean: ArmourDefenseValues & {
     ward: number;
     block: number;
   };
-  potential: {
-    armour: number;
-    evasion: number;
-    energyShield: number;
-    totalDefense: number;
+  potential: ArmourDefenseValues & {
     diffTotalDefense: number;
     ward: number;
     diffWard: number;

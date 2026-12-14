@@ -12,6 +12,10 @@ import {
   type RuneSubstitutionConfig,
 } from '@/utils/poe2-item-normalizer';
 import { getArmourPrimaryMetric } from '@/utils/poe2-normalizer/display';
+import {
+  getEffectiveArmourDefenseFocus,
+  sumFocusedArmourDefense,
+} from '@/utils/poe2-normalizer/types';
 import { convertPrice, type CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { BoardEntry } from './board-entry';
 
@@ -189,8 +193,14 @@ export function buildBoardOverrideMetrics(
       cpNumerator = stats.potential.spirit;
     } else {
       if (!stats.isPureWard && stats.potential.totalDefense > 0) {
-        metrics.potential_def = stats.potential.totalDefense;
-        present.add('potential_def');
+        const focusedDef = sumFocusedArmourDefense(
+          stats.potential,
+          getEffectiveArmourDefenseFocus(config.armourRune),
+        );
+        if (focusedDef > 0) {
+          metrics.potential_def = focusedDef;
+          present.add('potential_def');
+        }
       }
       if (stats.potential.ward > 0) {
         metrics.potential_ward = stats.potential.ward;

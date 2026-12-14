@@ -19,11 +19,14 @@ import {
   getWeaponRuneOptions,
   type RuneTabMode,
 } from './presets';
-import type {
-  ArmourNormalizedStats,
-  NormalizedItemStats,
-  PoE2SocketablesArtifact,
-  RuneSubstitutionConfig,
+import {
+  getEffectiveArmourDefenseFocus,
+  sumFocusedArmourDefense,
+  type ArmourDefenseFocus,
+  type ArmourNormalizedStats,
+  type NormalizedItemStats,
+  type PoE2SocketablesArtifact,
+  type RuneSubstitutionConfig,
 } from './types';
 
 export interface NormalizedOverrideSummary {
@@ -71,14 +74,40 @@ export function formatPrimaryCurrencyCost(amount: number, primaryCurrency: strin
   return `${formatConvertedAmount(amount, getActiveDisplayLocale())} ${formatPrimaryCurrencyUnit(primaryCurrency)}`;
 }
 
+const ARMOUR_DEFENSE_FOCUS_META: Readonly<
+  Record<ArmourDefenseFocus, { labelKey: I18nKey; shortKey: I18nKey; sortKey: I18nKey }>
+> = {
+  armour: {
+    labelKey: 'normalizer.defenseFocus.armour',
+    shortKey: 'normalizer.defenseFocus.shortArmour',
+    sortKey: 'normalizer.sort.potential_armour',
+  },
+  evasion: {
+    labelKey: 'normalizer.defenseFocus.evasion',
+    shortKey: 'normalizer.defenseFocus.shortEvasion',
+    sortKey: 'normalizer.sort.potential_evasion',
+  },
+  es: {
+    labelKey: 'normalizer.defenseFocus.es',
+    shortKey: 'normalizer.defenseFocus.shortEs',
+    sortKey: 'normalizer.sort.potential_es',
+  },
+};
+
 /**
- * 依 ADR-0027 規則決定防具的主指標（供性價比與釘選摘要共用）：
- * 盾牌格擋模式優先格擋率；純符文保護底子或選擇符文保護模式時採符文保護；其餘採傳統三防總和。
+ * 依 ADR-0027 規則決定防具的主指標（供性價比與釘選／看板摘要共用）：
+ * 盾牌格擋模式優先格擋率；純符文保護底子或選擇符文保護模式時採符文保護；
+ * 其餘在適用防禦焦點的模式下採關注防禦維度合計，未限定時為傳統三防總和。
  */
 export function getArmourPrimaryMetric(
   stats: ArmourNormalizedStats,
   config: RuneSubstitutionConfig,
-): { kind: 'block' | 'ward' | 'defense'; value: number; diff: number } {
+): {
+  kind: 'block' | 'ward' | 'defense';
+  value: number;
+  diff: number;
+  focus?: ArmourDefenseFocus[];
+} {
   const mode = config.armourRune.type;
   if (mode === 'block_percent' && stats.hasShieldBlock) {
     return { kind: 'block', value: stats.potential.block, diff: stats.potential.diffBlock };
@@ -87,6 +116,12 @@ export function getArmourPrimaryMetric(
     if (stats.potential.ward > 0 || stats.current.ward > 0) {
       return { kind: 'ward', value: stats.potential.ward, diff: stats.potential.diffWard };
     }
+  }
+  const focus = getEffectiveArmourDefenseFocus(config.armourRune);
+  if (focus) {
+    const pot = sumFocusedArmourDefense(stats.potential, focus);
+    const cur = sumFocusedArmourDefense(stats.current, focus);
+    return { kind: 'defense', value: pot, diff: pot - cur, focus };
   }
   return {
     kind: 'defense',
@@ -132,8 +167,12 @@ function pickSummaryMetric(
       potential: primary.value,
     };
   }
+  const focusLabel =
+    primary.focus?.length === 1
+      ? t(ARMOUR_DEFENSE_FOCUS_META[primary.focus[0]].sortKey)
+      : t('normalizer.stat.overrideDef');
   return {
-    label: t('normalizer.stat.overrideDef'),
+    label: focusLabel,
     valueText: String(primary.value),
     diff: primary.diff,
     potential: primary.value,
@@ -215,7 +254,18 @@ export function formatArmourTargetLabel(
   const tier = config.armourRune.tier ?? 'perfect';
   const key = getArmourRuneKey(config.armourRune, armourTab);
   const options = getArmourRuneOptions(socketables, tier);
-  return (options.find((o) => o.key === key) ?? options[0]).shortLabel;
+  const baseLabel = (options.find((o) => o.key === key) ?? options[0]).shortLabel;
+  const focus = getEffectiveArmourDefenseFocus(config.armourRune);
+  if (!focus) return baseLabel;
+  const formatShortFocus = () =>
+    focus.map((d) => t(ARMOUR_DEFENSE_FOCUS_META[d].shortKey)).join('+');
+  if (key === 'auto_def') {
+    const suffix =
+      focus.length === 1 ? t(ARMOUR_DEFENSE_FOCUS_META[focus[0]].labelKey) : formatShortFocus();
+    return `${t('normalizer.defenseFocus.autoPrefix')}${suffix}`;
+  }
+  if (key === 'def_pct') return `${baseLabel}·${formatShortFocus()}`;
+  return baseLabel;
 }
 
 export function formatSceptreTargetLabel(

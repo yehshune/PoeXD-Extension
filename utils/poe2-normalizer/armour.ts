@@ -39,16 +39,20 @@ import {
   inferAugmentTypeFromItem,
   isAugmentAllowedOnItem,
 } from './socketables';
-import type {
-  ArmourNormalizedStats,
-  AugmentPlanItem,
-  NormalizePoe2Options,
-  RawPoeItem,
-  RuneSubstitutionConfig,
-  SceptreNormalizedStats,
-  SocketAnalysis,
+import {
+  ARMOUR_DEFENSE_FIELD,
+  ARMOUR_DEFENSE_FOCUS_ORDER,
+  DEFAULT_SCEPTRE_RUNE_CONFIG,
+  getEffectiveArmourDefenseFocus,
+  sumFocusedArmourDefense,
+  type ArmourNormalizedStats,
+  type AugmentPlanItem,
+  type NormalizePoe2Options,
+  type RawPoeItem,
+  type RuneSubstitutionConfig,
+  type SceptreNormalizedStats,
+  type SocketAnalysis,
 } from './types';
-import { DEFAULT_SCEPTRE_RUNE_CONFIG } from './types';
 
 function scaleStatWithFlatAndQuality(params: {
   currentVal: number;
@@ -314,6 +318,14 @@ export function normalizeArmour(
     baseQuality: 0,
     targetQuality: 0,
   });
+  const clean = {
+    armour: cleanArmour,
+    evasion: cleanEvasion,
+    energyShield: cleanEnergyShield,
+    totalDefense: cleanTotal,
+    ward: cleanWard,
+    block: cleanBlock,
+  };
 
   const runeMult = getAugmentMultiplier(augmentEffects, 'rune');
   const idolMult = getAugmentMultiplier(augmentEffects, 'idol');
@@ -502,7 +514,15 @@ export function normalizeArmour(
           flatEs: Math.round(foundEs * runeMult),
           plan,
         });
-        if (withFoundations.totalDefense > best.totalDefense) {
+        const explicitFocus = getEffectiveArmourDefenseFocus(armourRune);
+        const nativeDims = ARMOUR_DEFENSE_FOCUS_ORDER.filter(
+          (dim) => clean[ARMOUR_DEFENSE_FIELD[dim]] > 0,
+        );
+        const scoringDims = explicitFocus ?? (nativeDims.length > 0 ? nativeDims : undefined);
+        if (
+          sumFocusedArmourDefense(withFoundations, scoringDims) >
+          sumFocusedArmourDefense(best, scoringDims)
+        ) {
           best = withFoundations;
         }
       }
@@ -642,14 +662,7 @@ export function normalizeArmour(
       ward: currentWard,
       block: currentBlock,
     },
-    clean: {
-      armour: cleanArmour,
-      evasion: cleanEvasion,
-      energyShield: cleanEnergyShield,
-      totalDefense: cleanTotal,
-      ward: cleanWard,
-      block: cleanBlock,
-    },
+    clean,
     potential: {
       armour: best.armour,
       evasion: best.evasion,

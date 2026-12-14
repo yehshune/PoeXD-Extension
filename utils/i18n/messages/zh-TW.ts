@@ -968,11 +968,19 @@ export const ZH_TW_MESSAGES = {
   'normalizer.tier.perfect': '完美',
   'normalizer.tier.greater': '高階',
   'normalizer.tier.normal': '普通',
+  'normalizer.defenseFocus.label': '關注防禦',
+  'normalizer.defenseFocus.armour': '護甲',
+  'normalizer.defenseFocus.evasion': '閃避',
+  'normalizer.defenseFocus.es': '護盾',
+  'normalizer.defenseFocus.shortArmour': '甲',
+  'normalizer.defenseFocus.shortEvasion': '閃',
+  'normalizer.defenseFocus.shortEs': '盾',
+  'normalizer.defenseFocus.autoPrefix': '最佳',
   'normalizer.help.label': '自動推導符文說明',
   'normalizer.help.weaponAuto':
     '自動推導計算符文（{tier}）\n最高總傷害：比較鍛鐵（+{iron}% 物傷）、鍛煉（{tempered} 物點）與三元素點傷（火 {fire}／冰 {cold}／電 {lightning}）。純看 DPS 時暴風均傷最高；若流派指定火／冰請切「手動插滿」。\n純物理傷害：僅比較鍛鐵與鍛煉符文。\n純元素點傷：比較火／冰／電點傷，取最高均傷（暴風 {lightning}）。\n混插勾選：開啟時另比較 1 孔攻速核心（+{aps}%）或混沌核心（{chaos}）。',
   'normalizer.help.armourAuto':
-    '自動推導計算符文（{tier}）\n最高總防禦：比較全插鍛鐵（+{iron}% 防禦）與胸甲 1 孔崇敬基準（{foundations}）混插鍛鐵；純符文保護基底會自動改算最佳符文保護。\n最高符文保護：窮舉保護符文（+{ward}）與增援保護符文（+{wardPct}%）最佳混搭。\n最高格擋率：盾牌滿插公牛魔偶（+{block}% 格擋）。',
+    '自動推導計算符文（{tier}）\n最高總防禦：依關注防禦（預設取裝備原生防禦）比較全插鍛鐵（+{iron}% 防禦）與胸甲 1 孔崇敬基準（{foundations}）混插鍛鐵；純符文保護基底會自動改算最佳符文保護。\n最高符文保護：窮舉保護符文（+{ward}）與增援保護符文（+{wardPct}%）最佳混搭。\n最高格擋率：盾牌滿插公牛魔偶（+{block}% 格擋）。',
   'normalizer.help.weaponManual':
     '手動插滿（{tier}）\n全孔填入指定主符文。\n下方混插勾選開啟時，另比較將其中 1 孔替換為攻速核心（+{aps}%）或混沌核心（{chaos}）。',
   'normalizer.help.armourManual':

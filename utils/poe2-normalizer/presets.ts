@@ -18,6 +18,8 @@ import {
 } from './socketables';
 import {
   DEFAULT_SCEPTRE_RUNE_CONFIG,
+  getEffectiveArmourDefenseFocus,
+  type ArmourDefenseFocus,
   type ArmourRuneConfig,
   type PoE2SocketableEffectKind,
   type PoE2SocketablesArtifact,
@@ -705,7 +707,11 @@ export function resolveWeaponConfigByKey(
 
 export function resolveArmourConfigByKey(
   key: unknown,
-  options?: { tier?: RuneBudgetTier; catalog?: PoE2SocketablesArtifact },
+  options?: {
+    tier?: RuneBudgetTier;
+    defenseFocus?: readonly ArmourDefenseFocus[];
+    catalog?: PoE2SocketablesArtifact;
+  },
 ): ArmourRuneConfig | undefined {
   if (typeof key !== 'string') return undefined;
   const legacy = LEGACY_ARMOUR_KEY_MAP[key];
@@ -714,9 +720,15 @@ export function resolveArmourConfigByKey(
   const def = ARMOUR_RUNE_DEFS.find((d) => d.key === resolvedKey);
   if (!def) return undefined;
   const variant = pickTierVariant(def, tier);
+  const resolved = resolveDynamicValue(variant, getActivePoE2Socketables(options?.catalog));
+  const defenseFocus = getEffectiveArmourDefenseFocus({
+    type: resolved.type,
+    defenseFocus: options?.defenseFocus,
+  });
   return {
-    ...resolveDynamicValue(variant, getActivePoE2Socketables(options?.catalog)),
+    ...resolved,
     tier,
+    ...(defenseFocus ? { defenseFocus } : {}),
   };
 }
 

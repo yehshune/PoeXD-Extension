@@ -22,6 +22,8 @@ import {
   DEFAULT_RUNE_CONFIG,
   DEFAULT_SCEPTRE_RUNE_CONFIG,
   DEFAULT_UI_RUNE_CONFIG,
+  type ArmourDefenseFocus,
+  type ArmourDefenseValues,
   type ArmourNormalizedStats,
   type ArmourRuneConfig,
   type AugmentPlanItem,
@@ -66,6 +68,8 @@ export {
   resolveEquipmentSlot,
 };
 export type {
+  ArmourDefenseFocus,
+  ArmourDefenseValues,
   ArmourNormalizedStats,
   ArmourRuneConfig,
   AugmentPlanItem,

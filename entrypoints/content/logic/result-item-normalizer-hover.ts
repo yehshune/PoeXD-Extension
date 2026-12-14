@@ -6,6 +6,7 @@
  */
 import { t, type I18nKey } from '@/utils/i18n';
 import type {
+  ArmourDefenseValues,
   ArmourNormalizedStats,
   CompletionCostBreakdown,
   NormalizedItemStats,
@@ -205,29 +206,28 @@ function appendStatsRows(doc: Document, sec: HTMLElement, stats: NormalizedItemS
   if (stats.type === 'armour') {
     const a = stats as ArmourNormalizedStats;
     if (!a.isPureWard) {
-      const breakdownParts: string[] = [];
-      if (a.clean.armour > 0)
-        breakdownParts.push(`${t('normalizer.hover.arShort')} ${a.clean.armour}`);
-      if (a.clean.evasion > 0)
-        breakdownParts.push(`${t('normalizer.hover.evShort')} ${a.clean.evasion}`);
-      if (a.clean.energyShield > 0) {
-        breakdownParts.push(`${t('normalizer.hover.esShort')} ${a.clean.energyShield}`);
-      }
-      const cleanVal =
-        breakdownParts.length > 1
-          ? `${a.clean.totalDefense} (${breakdownParts.join(' / ')})`
-          : `${a.clean.totalDefense}`;
+      const formatDefTotal = (bucket: ArmourDefenseValues): string => {
+        const parts: string[] = [];
+        if (bucket.armour > 0) parts.push(`${t('normalizer.hover.arShort')} ${bucket.armour}`);
+        if (bucket.evasion > 0) parts.push(`${t('normalizer.hover.evShort')} ${bucket.evasion}`);
+        if (bucket.energyShield > 0) {
+          parts.push(`${t('normalizer.hover.esShort')} ${bucket.energyShield}`);
+        }
+        return parts.length > 1
+          ? `${bucket.totalDefense} (${parts.join(' / ')})`
+          : `${bucket.totalDefense}`;
+      };
       sec.append(
         createKvRow(
           doc,
           t('normalizer.hover.cleanBase'),
-          cleanVal,
+          formatDefTotal(a.clean),
           'poexd-override-popover-kv--muted',
         ),
         createKvRow(
           doc,
           t('normalizer.hover.afterOverride'),
-          `${a.potential.totalDefense} (${formatSigned(a.potential.diffTotalDefense)})`,
+          `${formatDefTotal(a.potential)} (${formatSigned(a.potential.diffTotalDefense)})`,
           a.potential.diffTotalDefense < 0
             ? 'poexd-override-popover-kv--down'
             : 'poexd-override-popover-kv--accent',

@@ -3,6 +3,7 @@
  *
  * 從 `ResultSortController` 拆離，使排序控制器專注於順序追蹤與 LIS DOM 重排。
  */
+import { t } from '@/utils/i18n';
 import {
   createSvgIcon,
   setAttrIfChanged,
@@ -12,7 +13,7 @@ import {
 import type { PoeVersion } from '@/utils/trade-context';
 import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
-import { SORT_BANNER_CLASS } from './result-sort-styles';
+import { removeSortBanner } from './result-sort-banner';
 
 function makeToolbarSvg(size: string, paths: readonly string[], strokeWidth = '1.75'): SvgIconSpec {
   return {
@@ -33,12 +34,7 @@ function makeToolbarSvg(size: string, paths: readonly string[], strokeWidth = '1
 
 const CHEVRON_DOWN_SVG = makeToolbarSvg('11', ['m6 9 6 6 6-6'], '2');
 const CHECK_SVG = makeToolbarSvg('12', ['M20 6 9 17l-5-5'], '2.2');
-const BANNER_SORT_SVG = makeToolbarSvg('14', [
-  'm3 16 4 4 4-4',
-  'M7 20V4',
-  'm21 8-4-4-4 4',
-  'M17 4v16',
-]);
+const CLOSE_SVG = makeToolbarSvg('13', ['M18 6 6 18', 'm6 6 12 12'], '2');
 const HELP_CIRCLE_SVG = makeToolbarSvg('13', [
   'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z',
   'M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3',
@@ -73,17 +69,22 @@ export interface ToolbarSegmentOption {
   label: string;
 }
 
-export interface ToolbarSegmentedControl {
+type ToolbarSegmentSelection =
+  | { multiSelect?: false; activeKey: string }
+  | { multiSelect: true; activeKeys: readonly string[] };
+
+export type ToolbarSegmentedControl = {
   key: string;
   label?: string;
-  /** 'tabs' 用於主模式分頁（滿寬 2 格）；'inline' 用於行內階級切換 */
+  /** 'tabs' 用於主模式分頁（滿寬 2 格）；'inline' 用於行內階級與多選切換 */
   variant: 'tabs' | 'inline';
-  activeKey: string;
   indicatorKey?: string;
+  hidden?: boolean;
+  hiddenOptionKeys?: ReadonlySet<string>;
   disabled?: boolean;
   options: ToolbarSegmentOption[];
   onSelect: (key: string) => void;
-}
+} & ToolbarSegmentSelection;
 
 export interface ToolbarDropdownSpec {
   readonly type: 'weapon' | 'armour' | 'sceptre' | 'sort';
@@ -100,14 +101,15 @@ export interface ToolbarDropdownSpec {
   toggles?: ToolbarDropdownToggle[];
 }
 
-export interface ToolbarSegmentState {
+export type ToolbarSegmentState = {
   key: string;
   label?: string;
-  activeKey: string;
   indicatorKey?: string;
+  hidden?: boolean;
+  hiddenOptionKeys?: ReadonlySet<string>;
   disabled?: boolean;
   options: ToolbarSegmentOption[];
-}
+} & ToolbarSegmentSelection;
 
 export interface ToolbarToggleState {
   key: string;
@@ -135,14 +137,6 @@ export interface ToolbarDropdownState {
   toggles?: ToolbarToggleState[];
 }
 
-export interface SortBannerSpec {
-  titleText: string;
-  scopeText: string;
-  resetLabel: string;
-  onReset: () => void;
-}
-
-const bannerResetHandlers = new WeakMap<HTMLElement, () => void>();
 const rowTotalResizeObservers = new WeakMap<
   Document,
   { observer: ResizeObserver; target: Element }
@@ -184,11 +178,7 @@ function createPopoverMetaSpan(doc: Document, meta: string | undefined): HTMLSpa
   return el;
 }
 
-function createPopoverOptionItem(
-  doc: Document,
-  item: ToolbarDropdownOption,
-  onPicked: () => void,
-): HTMLButtonElement {
+function createPopoverOptionItem(doc: Document, item: ToolbarDropdownOption): HTMLButtonElement {
   const itemEl = doc.createElement('button');
   itemEl.type = 'button';
   itemEl.className = 'poexd-popover-item';
@@ -211,7 +201,6 @@ function createPopoverOptionItem(
   itemEl.addEventListener('click', (e) => {
     e.stopPropagation();
     item.onSelect();
-    onPicked();
   });
   return itemEl;
 }
@@ -234,6 +223,24 @@ function lockTabsPopoverWidth(popover: HTMLElement): void {
     if (hadAttr) el.setAttribute('data-poexd-hidden', '1');
   }
   if (maxW > 0) popover.style.minWidth = `${maxW}px`;
+}
+
+function syncSegmentButtonState(
+  segBtn: HTMLButtonElement,
+  val: string,
+  seg: ToolbarSegmentState,
+  activeSet: ReadonlySet<string> | null,
+): void {
+  const active = activeSet ? activeSet.has(val) : !seg.multiSelect && val === seg.activeKey;
+  segBtn.style.display = seg.hiddenOptionKeys?.has(val) ? 'none' : '';
+  segBtn.disabled = Boolean(seg.disabled);
+  segBtn.classList.toggle('poexd-active', active);
+  segBtn.classList.toggle(
+    'poexd-has-indicator',
+    Boolean(seg.indicatorKey && val === seg.indicatorKey && !active),
+  );
+  setAttrIfChanged(segBtn, 'aria-selected', String(active));
+  setAttrIfChanged(segBtn, 'aria-checked', String(active));
 }
 
 function setDropdownOpen(wrapper: HTMLElement, open: boolean): void {
@@ -281,6 +288,9 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
   headerTitle.textContent = spec.header;
   header.appendChild(headerTitle);
 
+  const headerActions = doc.createElement('span');
+  headerActions.className = 'poexd-popover-header-actions';
+
   if (spec.helpTooltip) {
     const helpWrap = doc.createElement('span');
     helpWrap.className = 'poexd-popover-help-wrap';
@@ -298,8 +308,22 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
     helpTip.textContent = spec.helpTooltip;
 
     helpWrap.append(helpBtn, helpTip);
-    header.appendChild(helpWrap);
+    headerActions.appendChild(helpWrap);
   }
+
+  const closeBtn = doc.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.className = 'poexd-popover-close-btn';
+  const closeLabel = t('common.close');
+  closeBtn.setAttribute('title', closeLabel);
+  closeBtn.setAttribute('aria-label', closeLabel);
+  closeBtn.appendChild(createSvgIcon(CLOSE_SVG, doc));
+  closeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setDropdownOpen(wrapper, false);
+  });
+  headerActions.appendChild(closeBtn);
+  header.appendChild(headerActions);
   popover.appendChild(header);
 
   const buildSegmentedEl = (seg: ToolbarSegmentedControl): HTMLElement => {
@@ -309,6 +333,7 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
         ? 'poexd-popover-seg-row poexd-popover-seg-row--tabs'
         : 'poexd-popover-seg-row poexd-popover-seg-row--inline';
     row.setAttribute('data-segment-key', seg.key);
+    if (seg.hidden) row.setAttribute('data-poexd-hidden', '1');
 
     if (seg.label) {
       const lbl = doc.createElement('span');
@@ -319,20 +344,21 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
 
     const track = doc.createElement('div');
     track.className = 'poexd-popover-seg-track';
-    track.setAttribute('role', seg.variant === 'tabs' ? 'tablist' : 'radiogroup');
+    track.setAttribute(
+      'role',
+      seg.variant === 'tabs' ? 'tablist' : seg.multiSelect ? 'group' : 'radiogroup',
+    );
+    const activeSet = seg.multiSelect ? new Set(seg.activeKeys) : null;
     for (const opt of seg.options) {
       const segBtn = doc.createElement('button');
       segBtn.type = 'button';
       segBtn.className = 'poexd-popover-seg-btn';
       segBtn.setAttribute('data-segment-val', opt.key);
-      segBtn.setAttribute('role', seg.variant === 'tabs' ? 'tab' : 'radio');
-      segBtn.setAttribute('aria-selected', String(opt.key === seg.activeKey));
-      segBtn.setAttribute('aria-checked', String(opt.key === seg.activeKey));
-      segBtn.classList.toggle('poexd-active', opt.key === seg.activeKey);
-      segBtn.classList.toggle(
-        'poexd-has-indicator',
-        Boolean(seg.indicatorKey && opt.key === seg.indicatorKey && opt.key !== seg.activeKey),
+      segBtn.setAttribute(
+        'role',
+        seg.variant === 'tabs' ? 'tab' : seg.multiSelect ? 'checkbox' : 'radio',
       );
+      syncSegmentButtonState(segBtn, opt.key, seg, activeSet);
       segBtn.textContent = opt.label;
       segBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -384,9 +410,7 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
         groupEl.appendChild(groupLabelEl);
       }
       for (const item of group.items) {
-        groupEl.appendChild(
-          createPopoverOptionItem(doc, item, () => setDropdownOpen(wrapper, false)),
-        );
+        groupEl.appendChild(createPopoverOptionItem(doc, item));
       }
       popover.appendChild(groupEl);
     }
@@ -548,6 +572,12 @@ export function syncSortToolbarStates(
     if (helpBtn && state.helpLabel) {
       setAttrIfChanged(helpBtn, 'aria-label', state.helpLabel);
     }
+    const closeBtn = popover.querySelector('.poexd-popover-close-btn');
+    if (closeBtn) {
+      const closeLabel = t('common.close');
+      setAttrIfChanged(closeBtn, 'title', closeLabel);
+      setAttrIfChanged(closeBtn, 'aria-label', closeLabel);
+    }
 
     const optByKey = new Map<string, ToolbarDropdownOptionState>();
     const groupLabelByKey = new Map<string, string>();
@@ -597,20 +627,15 @@ export function syncSortToolbarStates(
       for (const segState of state.segments) {
         const segRow = popover.querySelector<HTMLElement>(`[data-segment-key="${segState.key}"]`);
         if (!segRow) continue;
+        if (segState.hidden) segRow.setAttribute('data-poexd-hidden', '1');
+        else segRow.removeAttribute('data-poexd-hidden');
         const lbl = segRow.querySelector('.poexd-popover-seg-label');
         if (lbl && segState.label) setTextIfChanged(lbl, segState.label);
         const optLabelByKey = new Map(segState.options.map((o) => [o.key, o.label]));
+        const activeSet = segState.multiSelect ? new Set(segState.activeKeys) : null;
         segRow.querySelectorAll<HTMLButtonElement>('.poexd-popover-seg-btn').forEach((segBtn) => {
           const val = segBtn.getAttribute('data-segment-val') ?? '';
-          const active = val === segState.activeKey;
-          segBtn.disabled = Boolean(segState.disabled);
-          segBtn.classList.toggle('poexd-active', active);
-          segBtn.classList.toggle(
-            'poexd-has-indicator',
-            Boolean(segState.indicatorKey && val === segState.indicatorKey && !active),
-          );
-          setAttrIfChanged(segBtn, 'aria-selected', String(active));
-          setAttrIfChanged(segBtn, 'aria-checked', String(active));
+          syncSegmentButtonState(segBtn, val, segState, activeSet);
           const nextText = optLabelByKey.get(val);
           if (nextText) setTextIfChanged(segBtn, nextText);
         });
@@ -650,77 +675,6 @@ export function removeSortToolbar(doc: Document): void {
     .querySelectorAll('.poexd-results-toolbar, .poexd-total-controls')
     .forEach((el) => el.remove());
   removeSortBanner(doc);
-}
-
-/** 掛載或更新「擴充排序中」提示橫條（與看板篩選中橫條同位階，位於 `.row.row-total` 正下方） */
-export function upsertSortBanner(doc: Document, spec: SortBannerSpec): HTMLElement | null {
-  const resultsRoot = doc.querySelector(TRADE_RESULTS_SELECTOR);
-  if (!resultsRoot) return null;
-  const rowTotal = resultsRoot.querySelector('.row.row-total');
-  const resultset = resultsRoot.querySelector('.resultset');
-  const anchor = rowTotal ?? resultset;
-  if (!anchor?.parentNode) return null;
-
-  let banner = doc.querySelector<HTMLElement>(`.${SORT_BANNER_CLASS}`);
-  if (!banner) {
-    banner = doc.createElement('div');
-    banner.className = SORT_BANNER_CLASS;
-    banner.setAttribute('role', 'status');
-
-    const summary = doc.createElement('div');
-    summary.className = 'poexd-sort-banner-summary';
-
-    const icon = createSvgIcon(BANNER_SORT_SVG, doc);
-    icon.classList.add('poexd-sort-banner-icon');
-
-    const title = doc.createElement('span');
-    title.className = 'poexd-sort-banner-title';
-
-    const sep = doc.createElement('span');
-    sep.className = 'poexd-sort-banner-sep';
-    sep.setAttribute('aria-hidden', 'true');
-    sep.textContent = '·';
-
-    const scope = doc.createElement('span');
-    scope.className = 'poexd-sort-banner-scope';
-
-    summary.append(icon, title, sep, scope);
-
-    const actions = doc.createElement('div');
-    actions.className = 'poexd-sort-banner-actions';
-
-    const resetBtn = doc.createElement('button');
-    resetBtn.type = 'button';
-    resetBtn.className = 'poexd-sort-banner-reset';
-    resetBtn.setAttribute('data-poexd-sort-reset', '');
-    resetBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      bannerResetHandlers.get(banner!)?.();
-    });
-    actions.append(resetBtn);
-
-    banner.append(summary, actions);
-    if (rowTotal) rowTotal.after(banner);
-    else resultset?.before(banner);
-  }
-
-  bannerResetHandlers.set(banner, spec.onReset);
-  const setBannerPart = (sel: string, text: string) => {
-    const el = banner!.querySelector(sel);
-    if (el) setTextIfChanged(el, text);
-  };
-  setBannerPart('.poexd-sort-banner-title', spec.titleText);
-  setBannerPart('.poexd-sort-banner-scope', spec.scopeText);
-  setBannerPart('button[data-poexd-sort-reset]', spec.resetLabel);
-  return banner;
-}
-
-export function removeSortBanner(doc: Document): void {
-  doc.querySelectorAll<HTMLElement>(`.${SORT_BANNER_CLASS}`).forEach((el) => {
-    bannerResetHandlers.delete(el);
-    el.remove();
-  });
 }
 
 export function syncToolbarCompactLabels(doc: Document): void {

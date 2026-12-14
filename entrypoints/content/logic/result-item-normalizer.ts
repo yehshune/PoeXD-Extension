@@ -287,6 +287,9 @@ export class ResultItemNormalizerAdapter {
         weaponAllowChaosCore: Boolean(this.runeConfig.weaponRune.allowChaosCore),
         armourKey: getArmourRuneKey(this.runeConfig.armourRune, this.armourTab),
         armourTier: this.runeConfig.armourRune.tier ?? 'perfect',
+        ...(this.runeConfig.armourRune.defenseFocus?.length
+          ? { armourDefenseFocus: [...this.runeConfig.armourRune.defenseFocus] }
+          : {}),
         sceptreKey: getSceptreRuneKey(this.runeConfig.sceptreRune),
       });
     }

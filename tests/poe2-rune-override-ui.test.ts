@@ -671,7 +671,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       'none',
     );
 
-    // 在盾牌批次於「自動推導」選取 auto_block：切去手動頁應在「自動推導」亮圓點，重開應回到「自動推導」
+    // 在盾牌批次於「自動推導」選取 auto_block：選取後維持開啟，切去手動頁應在「自動推導」亮圓點，按關閉鈕關閉後重開應回到「自動推導」
     const armourBtn = rowTotal.querySelector<HTMLButtonElement>('.poexd-armour-btn')!;
     const armourAutoTab = armourPopover.querySelector<HTMLButtonElement>(
       '[data-segment-val="auto"]',
@@ -681,15 +681,35 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     )!;
     armourBtn.click();
     armourPopover.querySelector<HTMLElement>('[data-value="auto_block"]')!.click();
-    armourBtn.click();
+    expect(armourPopover.classList.contains('poexd-open')).toBe(true);
     expect(armourAutoTab.classList.contains('poexd-active')).toBe(true);
     armourManualTab.click();
     expect(armourAutoTab.classList.contains('poexd-has-indicator')).toBe(true);
-    armourBtn.click(); // close
-    armourBtn.click(); // reopen -> 自動對齊回「自動推導」
+    // 透過標頭關閉按鈕關閉
+    armourPopover.querySelector<HTMLButtonElement>('.poexd-popover-close-btn')!.click();
+    expect(armourPopover.classList.contains('poexd-open')).toBe(false);
+    expect(armourBtn.getAttribute('aria-expanded')).toBe('false');
+    // 重開 -> 自動對齊回「自動推導」；點外部關閉
+    armourBtn.click();
     expect(armourAutoTab.classList.contains('poexd-active')).toBe(true);
     expect(armourAutoTab.classList.contains('poexd-has-indicator')).toBe(false);
+    document.body.click();
+    expect(armourPopover.classList.contains('poexd-open')).toBe(false);
+
+    // 切換分頁時，無可見選項的群組應標記 data-poexd-hidden="1"，有可見選項時則移除
+    const autoGroup = armourPopover.querySelector<HTMLElement>(
+      '.poexd-popover-group[data-group="auto"]',
+    )!;
+    const manualGroup = armourPopover.querySelector<HTMLElement>(
+      '.poexd-popover-group[data-group="manual"]',
+    )!;
     armourBtn.click();
+    expect(autoGroup.hasAttribute('data-poexd-hidden')).toBe(false);
+    expect(manualGroup.getAttribute('data-poexd-hidden')).toBe('1');
+    armourManualTab.click();
+    expect(autoGroup.getAttribute('data-poexd-hidden')).toBe('1');
+    expect(manualGroup.hasAttribute('data-poexd-hidden')).toBe(false);
+    document.body.click();
   });
 
   it('即使防具預設停在 auto_ward，無符文保護裝備批次仍不會誤判 hasWard 而顯示其他保護選項', () => {

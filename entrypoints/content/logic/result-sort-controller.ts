@@ -27,14 +27,13 @@ import {
   type SortPriceSource,
   type SortStatSource,
 } from './result-sort-modes';
+import { removeSortBanner, upsertSortBanner } from './result-sort-banner';
 import {
   closeOpenPopovers,
   mountOrUpdateSortToolbar,
-  removeSortBanner,
   removeSortToolbar,
   syncSortToolbarStates,
   syncToolbarCompactLabels,
-  upsertSortBanner,
   type ToolbarDropdownSpec,
   type ToolbarDropdownState,
 } from './result-sort-toolbar';

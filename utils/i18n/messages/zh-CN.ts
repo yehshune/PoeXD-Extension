@@ -970,11 +970,19 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'normalizer.tier.perfect': '完美',
   'normalizer.tier.greater': '高阶',
   'normalizer.tier.normal': '普通',
+  'normalizer.defenseFocus.label': '关注防御',
+  'normalizer.defenseFocus.armour': '护甲',
+  'normalizer.defenseFocus.evasion': '闪避',
+  'normalizer.defenseFocus.es': '护盾',
+  'normalizer.defenseFocus.shortArmour': '甲',
+  'normalizer.defenseFocus.shortEvasion': '闪',
+  'normalizer.defenseFocus.shortEs': '盾',
+  'normalizer.defenseFocus.autoPrefix': '最佳',
   'normalizer.help.label': '自动推导符文说明',
   'normalizer.help.weaponAuto':
     '自动推导计算符文（{tier}）\n最高总伤害：比较锻铁（+{iron}% 物伤）、锻炼（{tempered} 物点）与三元素点伤（火 {fire}／冰 {cold}／电 {lightning}）。纯看 DPS 时暴风均伤最高；若流派指定火／冰请切「手动插满」。\n纯物理伤害：仅比较锻铁与锻炼符文。\n纯元素点伤：比较火／冰／电点伤，取最高均伤（暴风 {lightning}）。\n混插勾选：开启时另比较 1 孔攻速核心（+{aps}%）或混沌核心（{chaos}）。',
   'normalizer.help.armourAuto':
-    '自动推导计算符文（{tier}）\n最高总防御：比较全插锻铁（+{iron}% 防御）与胸甲 1 孔崇敬基准（{foundations}）混插锻铁；纯符文保护基底会自动改算最佳符文保护。\n最高符文保护：穷举保护符文（+{ward}）与增援保护符文（+{wardPct}%）最佳混搭。\n最高格挡率：盾牌满插公牛魔偶（+{block}% 格挡）。',
+    '自动推导计算符文（{tier}）\n最高总防御：依关注防御（默认取装备原生防御）比较全插锻铁（+{iron}% 防御）与胸甲 1 孔崇敬基准（{foundations}）混插锻铁；纯符文保护基底会自动改算最佳符文保护。\n最高符文保护：穷举保护符文（+{ward}）与增援保护符文（+{wardPct}%）最佳混搭。\n最高格挡率：盾牌满插公牛魔偶（+{block}% 格挡）。',
   'normalizer.help.weaponManual':
     '手动插满（{tier}）\n全孔填入指定主符文。\n下方混插勾选开启时，另比较将其中 1 孔替换为攻速核心（+{aps}%）或混沌核心（{chaos}）。',
   'normalizer.help.armourManual':

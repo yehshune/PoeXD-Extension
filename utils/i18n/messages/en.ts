@@ -1030,11 +1030,19 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'normalizer.tier.perfect': 'Perfect',
   'normalizer.tier.greater': 'Greater',
   'normalizer.tier.normal': 'Normal',
+  'normalizer.defenseFocus.label': 'Focus',
+  'normalizer.defenseFocus.armour': 'AR',
+  'normalizer.defenseFocus.evasion': 'EV',
+  'normalizer.defenseFocus.es': 'ES',
+  'normalizer.defenseFocus.shortArmour': 'AR',
+  'normalizer.defenseFocus.shortEvasion': 'EV',
+  'normalizer.defenseFocus.shortEs': 'ES',
+  'normalizer.defenseFocus.autoPrefix': 'Auto ',
   'normalizer.help.label': 'About Auto Rune Pool',
   'normalizer.help.weaponAuto':
     'Auto Rune Pool ({tier})\nMax Total Damage: compares Iron (+{iron}% Phys), Tempered ({tempered} Phys) and all elemental flat runes (Fire {fire}, Cold {cold}, Lightning {lightning}). Storm wins raw DPS via highest average; switch to Manual for Fire/Cold-specific builds.\nPure Physical: compares Iron & Tempered only.\nElemental Flat: compares Fire/Cold/Lightning, picking highest avg (Storm {lightning}).\nMix Toggles: also tests 1× APS (+{aps}%) or Chaos ({chaos}) Core when enabled.',
   'normalizer.help.armourAuto':
-    'Auto Rune Pool ({tier})\nMax Total Defence: compares full Iron (+{iron}% Def) vs Body Armour 1× Foundations ({foundations}) + Iron; pure Runic Ward bases automatically evaluate optimal Ward.\nMax Runic Ward: enumerates optimal flat (+{ward}) + percent (+{wardPct}%) Ward mix.\nMax Block Chance: fills Shield with Ox Idol (+{block}% Block).',
+    'Auto Rune Pool ({tier})\nMax Total Defence: compares full Iron (+{iron}% Def) vs Body Armour 1× Foundations ({foundations}) + Iron on focused defences (defaults to the item’s native defences); pure Runic Ward bases automatically evaluate optimal Ward.\nMax Runic Ward: enumerates optimal flat (+{ward}) + percent (+{wardPct}%) Ward mix.\nMax Block Chance: fills Shield with Ox Idol (+{block}% Block).',
   'normalizer.help.weaponManual':
     'Manual Fill ({tier})\nFills all open sockets with the chosen primary rune.\nWhen mix toggles below are enabled, also compares replacing 1 socket with APS (+{aps}%) or Chaos ({chaos}) Core.',
   'normalizer.help.armourManual':

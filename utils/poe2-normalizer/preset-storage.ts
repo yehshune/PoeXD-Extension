@@ -13,6 +13,8 @@ import {
 import {
   DEFAULT_SCEPTRE_RUNE_CONFIG,
   DEFAULT_UI_RUNE_CONFIG,
+  normalizeArmourDefenseFocus,
+  type ArmourDefenseFocus,
   type PoE2SocketablesArtifact,
   type RuneBudgetTier,
   type RuneSubstitutionConfig,
@@ -25,6 +27,7 @@ export interface PersistedRuneSelection {
   weaponAllowChaosCore?: boolean;
   armourKey?: string;
   armourTier?: RuneBudgetTier;
+  armourDefenseFocus?: ArmourDefenseFocus[];
   sceptreKey?: string;
 }
 
@@ -59,6 +62,7 @@ export function parsePersistedRuneSelection(raw: unknown): PersistedRuneSelectio
       ? (legacyA?.key ?? rawArmourKey)
       : undefined;
   const armourTier = parseTier(c.armourTier) ?? legacyA?.tier;
+  const armourDefenseFocus = normalizeArmourDefenseFocus(c.armourDefenseFocus);
 
   const sceptreKey =
     typeof c.sceptreKey === 'string' && resolveSceptreConfigByKey(c.sceptreKey)
@@ -72,6 +76,7 @@ export function parsePersistedRuneSelection(raw: unknown): PersistedRuneSelectio
     weaponAllowChaosCore === undefined &&
     !armourKey &&
     !armourTier &&
+    !armourDefenseFocus &&
     !sceptreKey
   ) {
     return null;
@@ -83,6 +88,7 @@ export function parsePersistedRuneSelection(raw: unknown): PersistedRuneSelectio
     ...(weaponAllowChaosCore !== undefined ? { weaponAllowChaosCore } : {}),
     ...(armourKey ? { armourKey } : {}),
     ...(armourTier ? { armourTier } : {}),
+    ...(armourDefenseFocus ? { armourDefenseFocus } : {}),
     ...(sceptreKey ? { sceptreKey } : {}),
   };
 }
@@ -93,6 +99,7 @@ export function materializeRuneConfigFromSelection(
 ): RuneSubstitutionConfig {
   const explicitWTier = selection?.weaponTier;
   const explicitATier = selection?.armourTier;
+  const armourDefenseFocus = normalizeArmourDefenseFocus(selection?.armourDefenseFocus);
   const allowAps = selection?.weaponAllowApsCore ?? false;
   const allowChaos = selection?.weaponAllowChaosCore;
   return {
@@ -110,10 +117,15 @@ export function materializeRuneConfigFromSelection(
       allowChaosCore: Boolean(allowChaos),
     },
     armourRune: (selection?.armourKey
-      ? resolveArmourConfigByKey(selection.armourKey, { tier: explicitATier, catalog })
+      ? resolveArmourConfigByKey(selection.armourKey, {
+          tier: explicitATier,
+          defenseFocus: armourDefenseFocus,
+          catalog,
+        })
       : undefined) ?? {
       ...DEFAULT_UI_RUNE_CONFIG.armourRune,
       tier: explicitATier ?? 'perfect',
+      ...(armourDefenseFocus ? { defenseFocus: armourDefenseFocus } : {}),
     },
     sceptreRune: (selection?.sceptreKey
       ? resolveSceptreConfigByKey(selection.sceptreKey, catalog)

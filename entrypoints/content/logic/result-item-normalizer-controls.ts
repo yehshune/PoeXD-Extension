@@ -6,6 +6,7 @@
  */
 import { t } from '@/utils/i18n';
 import {
+  type ArmourDefenseFocus,
   type NormalizedItemStats,
   type PoE2SocketablesArtifact,
   type RuneBudgetTier,
@@ -30,6 +31,13 @@ import {
   resolveWeaponConfigByKey,
   type RuneTabMode,
 } from '@/utils/poe2-normalizer/presets';
+import {
+  ARMOUR_DEFENSE_FOCUS_ORDER,
+  getEffectiveArmourDefenseFocus,
+  isArmourDefenseFocusApplicable,
+  normalizeArmourDefenseFocus,
+  sumFocusedArmourDefense,
+} from '@/utils/poe2-normalizer/types';
 import {
   AUGMENT_IDS,
   TIER_AUGMENT_IDS,
@@ -80,6 +88,7 @@ export interface BatchPresence {
   hasArmours: boolean;
   hasSceptres: boolean;
   hasTraditionalDefense: boolean;
+  presentDefenses: ReadonlySet<ArmourDefenseFocus>;
   hasWard: boolean;
   hasShieldBlock: boolean;
 }
@@ -102,6 +111,7 @@ export function computeBatchPresence(map: Record<string, NormalizedItemStats>): 
   let hasArmours = false;
   let hasSceptres = false;
   let hasTraditionalDefense = false;
+  const presentDefenses = new Set<ArmourDefenseFocus>();
   let hasWard = false;
   let hasShieldBlock = false;
 
@@ -115,6 +125,9 @@ export function computeBatchPresence(map: Record<string, NormalizedItemStats>): 
       if (!s.isPureWard && (s.current.totalDefense > 0 || s.potential.totalDefense > 0)) {
         hasTraditionalDefense = true;
       }
+      if (s.clean.armour > 0 || s.current.armour > 0) presentDefenses.add('armour');
+      if (s.clean.evasion > 0 || s.current.evasion > 0) presentDefenses.add('evasion');
+      if (s.clean.energyShield > 0 || s.current.energyShield > 0) presentDefenses.add('es');
       if (s.isPureWard || s.clean.ward > 0 || s.current.ward > 0) hasWard = true;
       if (s.hasShieldBlock) hasShieldBlock = true;
     }
@@ -126,6 +139,7 @@ export function computeBatchPresence(map: Record<string, NormalizedItemStats>): 
     hasArmours,
     hasSceptres,
     hasTraditionalDefense,
+    presentDefenses,
     hasWard,
     hasShieldBlock,
   };
@@ -217,7 +231,10 @@ export function getNormalizerSortMetric(
   }
   switch (mode) {
     case 'potential_def':
-      return stats.potential.totalDefense;
+      return sumFocusedArmourDefense(
+        stats.potential,
+        getEffectiveArmourDefenseFocus(config.armourRune),
+      );
     case 'cp_ratio':
       return getArmourPrimaryMetric(stats, config).value;
     case 'potential_armour':
@@ -372,6 +389,43 @@ function buildWeaponToggleStates(config: RuneSubstitutionConfig, isNone: boolean
   ];
 }
 
+function getVisibleArmourDefenseDims(
+  presence: BatchPresence,
+  activeFocus: readonly ArmourDefenseFocus[],
+): ArmourDefenseFocus[] {
+  if (presence.total === 0) return [...ARMOUR_DEFENSE_FOCUS_ORDER];
+  return ARMOUR_DEFENSE_FOCUS_ORDER.filter(
+    (dim) => presence.presentDefenses.has(dim) || activeFocus.includes(dim),
+  );
+}
+
+function buildArmourDefenseFocusState(config: RuneSubstitutionConfig, presence: BatchPresence) {
+  const focusApplicable = isArmourDefenseFocusApplicable(config.armourRune.type);
+  const activeFocus = getEffectiveArmourDefenseFocus(config.armourRune) ?? [];
+  const visibleDims = new Set(getVisibleArmourDefenseDims(presence, activeFocus));
+  const hiddenOptionKeys = new Set<string>(
+    ARMOUR_DEFENSE_FOCUS_ORDER.filter((dim) => !visibleDims.has(dim)),
+  );
+  const hidden =
+    !focusApplicable ||
+    (presence.total > 0 && presence.presentDefenses.size < 2 && activeFocus.length === 0);
+
+  return {
+    key: 'defenseFocus',
+    label: t('normalizer.defenseFocus.label'),
+    multiSelect: true as const,
+    activeKeys: activeFocus,
+    hidden,
+    hiddenOptionKeys,
+    disabled: !focusApplicable,
+    options: [
+      { key: 'armour', label: t('normalizer.defenseFocus.armour') },
+      { key: 'evasion', label: t('normalizer.defenseFocus.evasion') },
+      { key: 'es', label: t('normalizer.defenseFocus.es') },
+    ],
+  };
+}
+
 export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): SortExtraControl[] {
   const setWeaponTier = (tier: RuneBudgetTier): void => {
     const cfg = ctx.getRuneConfig();
@@ -388,9 +442,33 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
     const cfg = ctx.getRuneConfig();
     const resolved = resolveArmourConfigByKey(
       getArmourRuneKey(cfg.armourRune, ctx.getArmourTab()),
-      { tier, catalog: ctx.getSocketables() },
+      { tier, defenseFocus: cfg.armourRune.defenseFocus, catalog: ctx.getSocketables() },
     );
     if (resolved) ctx.setRuneConfig({ armourRune: resolved });
+  };
+
+  const toggleArmourDefenseFocus = (dim: string): void => {
+    if (dim !== 'armour' && dim !== 'evasion' && dim !== 'es') return;
+    const cfg = ctx.getRuneConfig();
+    if (!isArmourDefenseFocusApplicable(cfg.armourRune.type)) return;
+    const presence = computeBatchPresence(ctx.getNormalizedMap());
+    const prevFocus = getEffectiveArmourDefenseFocus(cfg.armourRune) ?? [];
+    const visibleDims = getVisibleArmourDefenseDims(presence, prevFocus);
+    const current = new Set<ArmourDefenseFocus>(prevFocus);
+    if (current.has(dim)) current.delete(dim);
+    else current.add(dim);
+    const nextList = ARMOUR_DEFENSE_FOCUS_ORDER.filter((k) => current.has(k));
+    const allVisibleSelected = visibleDims.length >= 2 && visibleDims.every((k) => current.has(k));
+    const normalized =
+      nextList.length === 0 || allVisibleSelected
+        ? undefined
+        : normalizeArmourDefenseFocus(nextList);
+    ctx.setRuneConfig({
+      armourRune: {
+        ...cfg.armourRune,
+        ...(normalized ? { defenseFocus: normalized } : { defenseFocus: undefined }),
+      },
+    });
   };
 
   return [
@@ -528,6 +606,7 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
             const latest = ctx.getRuneConfig();
             const resolved = resolveArmourConfigByKey(opt.key, {
               tier: latest.armourRune.tier ?? 'perfect',
+              defenseFocus: latest.armourRune.defenseFocus,
               catalog: ctx.getSocketables(),
             });
             if (!resolved) return;
@@ -538,14 +617,22 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
       },
       getSegments: () => {
         const cfg = ctx.getRuneConfig();
-        return buildModeTierSegments(
-          ctx.getArmourTab(),
-          cfg.armourRune.tier ?? 'perfect',
-          cfg.armourRune.type === 'none',
-          getArmourTabForConfig(cfg.armourRune),
-          (tab) => ctx.setArmourTab(tab),
-          setArmourTier,
-        );
+        const presence = computeBatchPresence(ctx.getNormalizedMap());
+        return [
+          ...buildModeTierSegments(
+            ctx.getArmourTab(),
+            cfg.armourRune.tier ?? 'perfect',
+            cfg.armourRune.type === 'none',
+            getArmourTabForConfig(cfg.armourRune),
+            (tab) => ctx.setArmourTab(tab),
+            setArmourTier,
+          ),
+          {
+            ...buildArmourDefenseFocusState(cfg, presence),
+            variant: 'inline' as const,
+            onSelect: toggleArmourDefenseFocus,
+          },
+        ];
       },
       getState: () => {
         const cfg = ctx.getRuneConfig();
@@ -578,12 +665,15 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
           headerText: t('normalizer.btn.armourHeader'),
           helpLabel: t('normalizer.help.label'),
           helpTooltip: buildArmourHelpTooltip(tier, tab, ctx.getSocketables()),
-          buttonLabel: currentOpt.shortLabel,
+          buttonLabel: formatArmourTargetLabel(cfg, tab, ctx.getSocketables()),
           isActive: false,
           isMuted: isNone,
           hidden: (ctx.hasFetchedBatch() || presence.total > 0) && !presence.hasArmours,
           hiddenKeys,
-          segments: buildModeTierStates(tab, tier, isNone, getArmourTabForConfig(cfg.armourRune)),
+          segments: [
+            ...buildModeTierStates(tab, tier, isNone, getArmourTabForConfig(cfg.armourRune)),
+            buildArmourDefenseFocusState(cfg, presence),
+          ],
         };
       },
     },
