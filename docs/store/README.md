@@ -54,7 +54,7 @@ FEATURES
 • Live Search Console – watch multiple live searches in one tab with auto-reconnect, per-connection mute, newest-first rate-limit handling, skipped-item summaries, and sound/desktop notifications.
 • Affix selector & tier tools – browse affixes by item class and item level with left-click include / right-click exclude tag filters, mutex group hints, inline tiers, and T-button range pickers.
 • Filter Shortcuts & Smart Search – a configurable shortcut bar in the official search panel sets rarity, level and other non-stat filters in one click; official dropdowns and the affix selector match Chinese stats without exact wording (word order, single characters, pinyin and Zhuyin keys).
-• Trade result enhancements – International (poe.ninja) & Taiwan (official Currency Exchange CDN) price conversion & sorting, PoE 2 3-tier price ladder & rune/sort toolbar (with greater elemental runes and rune persistence), customizable matched-affix highlights (4 styles × 5 colors), always-on mod tier & roll ranges, hover alignment & floating affix names, +And / -Not quick filters, PoB item copy, and PoEDB links.
+• Trade result enhancements – International (poe.ninja) & Taiwan (official Currency Exchange CDN) price conversion & sorting, PoE 2 3-tier price ladder & Rune Override/sort toolbar (updated for PoE 2 1.0: auto plans, Ward, completion & effective cost, rune persistence), customizable matched-affix highlights (4 styles × 5 colors), always-on mod tier & roll ranges, hover alignment & floating affix names, +And / -Not quick filters, PoB item copy, and PoEDB links.
 • Result Board – filter and sort results in the sidebar or directly via inline secondary & multi-item seller quick filters on the official header, with batch load controls, official-list CSS sync, per-stash hideout travel, and auto-copied stash search regex.
 • Pinned items – pin trade results and compare them later as official-style cards; sold listings are grouped automatically.
 • Market Analytics – archive the sales from your official Trade history on your device, review revenue per league and account converted at sale-time exchange rates, and compare your own sale prices by mod values, estimated rare tiers and unique roll percentages.
@@ -66,7 +66,7 @@ FEATURES
 
 PRIVACY
 • No account, no user backend, no analytics, no ads. All bookmarks, PoB lists, pinned items, Market Analytics sale records, and preferences stay in your browser.
-• Market Analytics reads only your own Trade history from the official site, through an open trade tab with your own login (every 30 minutes by default; can be turned off).
+• Market Analytics reads only your own Trade history from the official site, through an open trade tab with your own login (every 60 minutes by default; adjustable from 30 minutes to 6 hours, or off).
 • Optional Game Data Updates fetches public static game-data JSON files (verified by SHA-256) without cookies or personal data and can be turned off anytime in Settings.
 • Fully open source under the MIT license.
 
@@ -97,7 +97,7 @@ PoeXD 是專為《流亡黯道》（Path of Exile / PoE 1 & PoE2）官方交易�
 • 線上搜尋主控台（Live Search）：在單一分頁同時監聽多組即時搜尋，斷線自動重連，支援單一連線靜音、優先抓取最新上架、API 速率與略過統計、官方／自訂提示音與背景桌面通知。
 • 詞綴選擇器與 T 階工具：依物品類別（含單／雙手武器與副手）與物等瀏覽詞綴，支援標籤左鍵包含／右鍵排除、同組互斥群組提示、展開 T 階批次套用與篩選欄旁 T 階選單。
 • 快捷篩選與智慧搜尋：在官方搜尋面板加上自訂快捷列，一鍵設定稀有度、等級等非詞綴篩選；官方下拉選單與詞綴選擇器改用智慧搜尋，中文詞綴不必打完整字串，可不分順序、逐字比對，也支援拼音與注音按鍵。
-• 搜尋結果強化：整合國際服（poe.ninja）與台服（官方通貨交易所 CDN）匯率換算與排序、PoE 2 三層價格換算與符文／排序工具列（含大階元素符文與符文選擇記憶）、自訂詞綴高亮（4 樣式 × 5 色）、常駐詞綴階級與數值範圍、懸停詞綴橫向對齊與詞綴名稱浮動、+和 / -不 快篩、複製英文 PoB 裝備文字與 PoEDB 連結。
+• 搜尋結果強化：整合國際服（poe.ninja）與台服（官方通貨交易所 CDN）匯率換算與排序、PoE 2 三層價格換算與符文覆寫試算／排序工具列（已支援 PoE 2 1.0：自動推導、符文保護、預估補裝與落地總成本、符文選擇記憶）、自訂詞綴高亮（4 樣式 × 5 色）、常駐詞綴階級與數值範圍、懸停詞綴橫向對齊與詞綴名稱浮動、+和 / -不 快篩、複製英文 PoB 裝備文字與 PoEDB 連結。
 • 搜尋結果看板：除了側邊欄集中篩選排序，也直接在官方頁結果列內嵌次級篩選與多件賣家快篩（含門檻切換、批次載入與同步過濾橫幅），依倉庫分組找出多件直購賣家並支援分倉前往藏身處與自動複製倉庫搜尋字串。
 • 釘選物品：釘選搜尋結果以官方卡片樣式回頭比價，已售出商品自動歸納。
 • 市集統計：將官方交易歷史的售出紀錄永久封存於本機，依聯盟與帳號檢視營收並以成交當時匯率換算，可依詞綴數值、稀有裝備估計階級與傳奇擲值比對自己的成交價。
@@ -109,7 +109,7 @@ PoeXD 是專為《流亡黯道》（Path of Exile / PoE 1 & PoE2）官方交易�
 
 隱私與授權
 • 免註冊帳號、無用戶後端、無廣告或分析追蹤，所有書籤、PoB 清單、市集統計的售出紀錄與設定均保存於本機瀏覽器。
-• 市集統計只經已開啟的官方市集分頁、以你自己的登入狀態讀取你的交易歷史（預設每 30 分鐘，可關閉）。
+• 市集統計只經已開啟的官方市集分頁、以你自己的登入狀態讀取你的交易歷史（預設每 60 分鐘，可改為 30 分鐘到 6 小時或關閉）。
 • 「遊戲資料更新」僅向公開靜態端點下載公開遊戲詞綴 JSON（經 SHA-256 校驗，不帶 cookie），可隨時於設定關閉。
 • 以 MIT 授權開源，原始碼與問題回報：https://github.com/yehshune/PoeXD-Extension
 • 使用教學：https://yehshune.github.io/poexd/
@@ -139,7 +139,7 @@ PoeXD 是专为《流放之路》（Path of Exile / PoE 1 & PoE2）官方交易�
 • 线上搜索主控台（Live Search）：在单个标签页同时监听多组实时搜索，断线自动重连，支持单个连接静音、优先抓取最新上架、API 速率与跳过统计、官方／自定义提示音与后台桌面通知。
 • 词缀选择器与 T 阶工具：按物品类别（含单／双手武器与副手）与物等浏览词缀，支持标签左键包含／右键排除、同组互斥分组提示、展开 T 阶批量应用与筛选栏旁 T 阶菜单。
 • 快捷筛选与智能搜索：在官方搜索面板加上自定义快捷栏，一键设置稀有度、等级等非词缀筛选；官方下拉菜单与词缀选择器改用智能搜索，中文词缀无需输入完整字串，可不分顺序、逐字匹配，也支持拼音与注音按键。
-• 搜索结果增强：集成国际服（poe.ninja）与台服（官方通货交易所 CDN）汇率换算与排序、PoE 2 三层价格换算与符文／排序工具栏（含高阶元素符文与符文选择记忆）、自定义词缀高亮（4 样式 × 5 色）、常驻词缀阶级与数值范围、悬停词缀横向对齐与词缀名称浮动、+与 / -非 快筛、复制英文 PoB 装备文本与 PoEDB 链接。
+• 搜索结果增强：集成国际服（poe.ninja）与台服（官方通货交易所 CDN）汇率换算与排序、PoE 2 三层价格换算与符文覆写试算／排序工具栏（已支持 PoE 2 1.0：自动推导、符文保护、预估补装与落地总成本、符文选择记忆）、自定义词缀高亮（4 样式 × 5 色）、常驻词缀阶级与数值范围、悬停词缀横向对齐与词缀名称浮动、+与 / -非 快筛、复制英文 PoB 装备文本与 PoEDB 链接。
 • 搜索结果看板：除侧边栏集中筛选排序外，也在官方页结果栏直接内嵌次级筛选与多件卖家快筛（含阈值切换、批量加载与同步过滤横幅），按仓库分组找出多件直购卖家并支持分仓前往藏身处及自动复制仓库搜索字串。
 • 置顶物品：置顶搜索结果以官方卡片样式回头比价，已售出商品自动归纳。
 • 市集统计：将官方交易历史的售出记录永久保存在本地，按联盟与账号查看营收并以成交当时汇率换算，可按词缀数值、稀有装备估计阶级与传奇 roll 值百分比比对自己的成交价。
@@ -151,7 +151,7 @@ PoeXD 是专为《流放之路》（Path of Exile / PoE 1 & PoE2）官方交易�
 
 隐私与许可
 • 无需注册账号、无用户后端、无广告或统计追踪，所有书签、PoB 清单、市集统计的售出记录与设置均保存在你的浏览器本地。
-• 市集统计只通过已打开的官方市集标签页、以你自己的登录状态读取你的交易历史（默认每 30 分钟，可关闭）。
+• 市集统计只通过已打开的官方市集标签页、以你自己的登录状态读取你的交易历史（默认每 60 分钟，可改为 30 分钟到 6 小时或关闭）。
 • 「游戏数据更新」仅向公开静态端点下载公开游戏词缀 JSON（经 SHA-256 校验，不带 cookie），可随时在设置关闭。
 • 以 MIT 协议开源，源码与问题反馈：https://github.com/yehshune/PoeXD-Extension
 • 使用教程：https://yehshune.github.io/poexd/zh-cn/
@@ -175,7 +175,7 @@ PoeXD enhances the official Path of Exile trade website: it lets players organiz
 | 權限                                                                                                                                                                                            | 填寫內容                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `storage`                                                                                                                                                                                       | `Stores the user's bookmarks, folders, search history, stat group templates, pinned trade results and preferences locally in the browser. Nothing is sent to a server.`                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `alarms`                                                                                                                                                                                        | `Schedules the optional Market Analytics sync (every 30 or 60 minutes, can be turned off) that reads the user's own sales from the official Trade history through an already open official trade tab. Polling is skipped while Market Analytics is turned off.`                                                                                                                                                                                                                                                                                                                                    |
+| `alarms`                                                                                                                                                                                        | `Schedules the optional Market Analytics sync (every 60 minutes by default, adjustable from 30 minutes to 6 hours, can be turned off) that reads the user's own sales from the official Trade history through an already open official trade tab. Polling is skipped while Market Analytics is turned off.`                                                                                                                                                                                                                                                                                        |
 | `unlimitedStorage`                                                                                                                                                                              | `Bookmarks and search history can grow beyond the default 10 MB quota for long-time users, and the extension also caches trade stat dictionaries, currency rates and optional downloaded game data updates locally. Market Analytics keeps the user's own sale records in IndexedDB until the user deletes them. Without this permission older records or data batches would be lost.`                                                                                                                                                                                                             |
 | Host：`https://*.pathofexile.com/*`、`https://*.pathofexile2.com/*`、`https://*.pathofexile.tw/*`、`https://poe.game.qq.com/*`、`https://poe.kakaogames.com/*`、`https://poe2.kakaogames.com/*` | `Content scripts run only on the official Path of Exile trade pages (/trade*, /trade2*, and pathofexile2.com locale-prefixed /:lang/trade*, plus a lightweight SPA route-boundary listener on PoE 2-only SPA domains). Broad domain host permissions also allow the background service worker to fetch official trade data APIs (/api/trade[2]/data/*) and live search endpoints across the international, Korea (Kakao), Taiwan and China realms. Market Analytics requests the user's own Trade history (/api/trade[2]/history/<league>) through an open trade tab with the user's own session.` |
 | Host：`https://web.poecdn.com/*`、`https://webtw.poecdn.com/*`、`https://poecdn.game.qq.com/*`                                                                                                  | `Used when the user enables optional Market Translation (Chinese display on the international trade site) to refresh official public UI translation dictionaries (translate.zh_TW.js / translate.zh_CN.js) as data without waiting for an extension release. webtw.poecdn.com (Taiwan realm) and web.poecdn.com (International realm) are also used without cookies to fetch official public hourly Currency Exchange snapshots for price conversion, Similar Item Search and valuing past sales in Market Analytics.`                                                                             |
