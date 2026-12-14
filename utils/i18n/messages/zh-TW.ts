@@ -1164,7 +1164,8 @@ export const ZH_TW_MESSAGES = {
   'normalizer.hover.tagExceptional': '卓越',
   'normalizer.hover.tagFixedSockets': '固定孔數',
   'normalizer.hover.tagNoSockets': '無增幅孔',
-  'normalizer.hover.dphLine': '單次均傷：{clean} → {potential}（物理 {cleanPhys} → {potentialPhys}）',
+  'normalizer.hover.dphLine':
+    '單次均傷：{clean} → {potential}（物理 {cleanPhys} → {potentialPhys}）',
   'normalizer.hover.wardLine': '符文保護：{clean} → {potential}（{diff}）',
   'normalizer.hover.blockLine': '格擋率：{clean}% → {potential}%（{diff}）',
   'normalizer.hover.spiritLine': '精魂：{clean} → {potential}（{diff}）',

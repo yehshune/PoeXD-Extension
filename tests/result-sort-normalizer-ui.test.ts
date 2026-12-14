@@ -190,7 +190,9 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       'none',
     ]);
     // 預設在「自動推導」分頁：只顯示 auto_* 與頁尾 none
-    const visibleAuto = Array.from(weaponPopover.querySelectorAll<HTMLElement>('.poexd-popover-item'))
+    const visibleAuto = Array.from(
+      weaponPopover.querySelectorAll<HTMLElement>('.poexd-popover-item'),
+    )
       .filter((el) => el.style.display !== 'none')
       .map((el) => el.getAttribute('data-value'));
     expect(visibleAuto).toEqual(['auto_dps', 'auto_phys', 'auto_elem', 'none']);
@@ -232,7 +234,9 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       .querySelector<HTMLButtonElement>('[data-segment-key="tier"] [data-segment-val="greater"]')!
       .click();
 
-    const visibleManual = Array.from(weaponPopover.querySelectorAll<HTMLElement>('.poexd-popover-item'))
+    const visibleManual = Array.from(
+      weaponPopover.querySelectorAll<HTMLElement>('.poexd-popover-item'),
+    )
       .filter((el) => el.style.display !== 'none')
       .map((el) => el.getAttribute('data-value'));
     expect(visibleManual).toEqual([
@@ -309,7 +313,9 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     )!;
     expect(armourOverride.getAttribute('title')).toBeNull();
     armourOverride.dispatchEvent(new MouseEvent('mouseenter'));
-    expect(document.querySelector('.poexd-override-popover')?.textContent).toContain('可打孔至 2 孔');
+    expect(document.querySelector('.poexd-override-popover')?.textContent).toContain(
+      '可打孔至 2 孔',
+    );
     armourOverride.dispatchEvent(new MouseEvent('mouseleave'));
 
     // 切換防具符文為純淨底 -> 寫回儲存並加上柔和態
@@ -338,7 +344,12 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     );
     const items = [makeBodyArmour('arm-1', 500, 1)];
     cache.ingestBatch(items, { sourceSearchId: 'q-autoblock', league: 'Standard' });
-    const batch = { searchId: 'q-autoblock', league: 'Standard', results: items, isNewSearch: true };
+    const batch = {
+      searchId: 'q-autoblock',
+      league: 'Standard',
+      results: items,
+      isNewSearch: true,
+    };
     norm.onFetchBatch(batch);
     sort.onFetchBatch(batch);
     sort.apply(results);
@@ -351,7 +362,9 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
         ?.classList.contains('poexd-active'),
     ).toBe(true);
     expect(
-      armourPopover.querySelector('[data-value="auto_block"]')?.classList.contains('poexd-selected'),
+      armourPopover
+        .querySelector('[data-value="auto_block"]')
+        ?.classList.contains('poexd-selected'),
     ).toBe(true);
   });
 

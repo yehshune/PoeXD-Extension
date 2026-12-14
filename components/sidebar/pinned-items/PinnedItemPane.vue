@@ -36,10 +36,7 @@ import { usePoe2RuneConfig } from '../composables/usePoe2RuneConfig';
 import { requestResultTranslation } from '@/utils/market-result-translation-request';
 import PinnedItemRow from './PinnedItemRow.vue';
 import { filterPinnedItems } from './pinned-item-filter';
-import {
-  resolvePinnedOverrideSummary,
-  type PinnedOverrideSummary,
-} from './pinned-item-override';
+import { resolvePinnedOverrideSummary, type PinnedOverrideSummary } from './pinned-item-override';
 import {
   PINNED_SORT_MODES,
   resolvePinnedPriceComparison,

@@ -114,6 +114,10 @@ function makePrefs(overrides: Partial<Preferences> = {}): Readonly<Preferences> 
   return { ...DEFAULT_PREFERENCES, ...overrides };
 }
 
+/** 目前結果區由上到下的列 id */
+const rowIds = (resultSet: Element) =>
+  Array.from(resultSet.children).map((el) => el.getAttribute('data-id'));
+
 function createFakeHostHarness(
   options: {
     version?: PoeVersion;
@@ -369,25 +373,13 @@ describe('ResultEnhancementHost', () => {
       true,
     );
     toolbar!.querySelector<HTMLElement>('.poexd-sort-popover [data-value="price_asc"]')!.click();
-    expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
-      'cheap',
-      'exp',
-      'unpriced',
-    ]);
+    expect(rowIds(resultSet)).toEqual(['cheap', 'exp', 'unpriced']);
 
     toolbar!.querySelector<HTMLElement>('.poexd-sort-popover [data-value="price_desc"]')!.click();
-    expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
-      'exp',
-      'cheap',
-      'unpriced',
-    ]);
+    expect(rowIds(resultSet)).toEqual(['exp', 'cheap', 'unpriced']);
 
     toolbar!.querySelector<HTMLElement>('.poexd-sort-popover [data-value="default"]')!.click();
-    expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
-      'exp',
-      'unpriced',
-      'cheap',
-    ]);
+    expect(rowIds(resultSet)).toEqual(['exp', 'unpriced', 'cheap']);
 
     // 語系切換更新價格換算提示與貨幣名稱
     setActiveDisplayLocale('en');
@@ -403,11 +395,7 @@ describe('ResultEnhancementHost', () => {
     expect(document.querySelector('.poexd-price-comparison')).toBeNull();
     expect(rowTotal!.querySelector('.poexd-total-controls')).not.toBeNull();
     rowTotal!.querySelector<HTMLElement>('.poexd-sort-popover [data-value="price_asc"]')!.click();
-    expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
-      'cheap',
-      'exp',
-      'unpriced',
-    ]);
+    expect(rowIds(resultSet)).toEqual(['cheap', 'exp', 'unpriced']);
 
     await harness.host.applyPreferences(makePrefs({ enablePriceComparison: true }));
     expect(document.querySelectorAll('.poexd-price-comparison').length).toBeGreaterThan(0);
@@ -472,13 +460,15 @@ describe('ResultEnhancementHost', () => {
     );
 
     const hybridRow = document.querySelector('[data-id="hybrid-armour-1"]')!;
-    const arOverride = hybridRow.querySelector<HTMLElement>('[data-field="ar"] .poexd-inline-override')!;
+    const override = (field: string) =>
+      hybridRow.querySelector<HTMLElement>(`[data-field="${field}"] .poexd-inline-override`);
+    const arOverride = override('ar')!;
     expect(arOverride.textContent).toBe('→642');
     arOverride.dispatchEvent(new MouseEvent('mouseenter'));
     expect(document.querySelector('.poexd-override-popover')?.textContent).toContain('2');
     arOverride.dispatchEvent(new MouseEvent('mouseleave'));
-    expect(hybridRow.querySelector('[data-field="ev"] .poexd-inline-override')?.textContent).toBe('→585');
-    expect(hybridRow.querySelector('[data-field="es"] .poexd-inline-override')).toBeNull();
+    expect(override('ev')?.textContent).toBe('→585');
+    expect(override('es')).toBeNull();
     expect(hybridRow.querySelector('.left > .poexd-left-badges')).toBeNull();
     const normStyle = document.getElementById('poexd-normalized-stats-style-v2');
     expect(normStyle?.textContent).toContain('.poexd-inline-override::before');
@@ -488,27 +478,23 @@ describe('ResultEnhancementHost', () => {
     const toolbar = rowTotal!.querySelector('.poexd-total-controls')!;
     expect(toolbar.querySelector('.poexd-weapon-btn')).not.toBeNull();
     expect(toolbar.querySelector('.poexd-armour-btn')).not.toBeNull();
-    toolbar.querySelector<HTMLElement>('.poexd-armour-popover [data-segment-val="manual"]')!.click();
-    toolbar.querySelector<HTMLElement>('.poexd-armour-popover [data-segment-val="greater"]')!.click();
-    toolbar.querySelector<HTMLElement>('.poexd-armour-popover [data-value="def_pct"]')!.click();
-    expect(hybridRow.querySelector('[data-field="ar"] .poexd-inline-override')?.textContent).toBe('→627');
+    const pickArmour = (selector: string) =>
+      toolbar.querySelector<HTMLElement>(`.poexd-armour-popover ${selector}`)!.click();
+    pickArmour('[data-segment-val="manual"]');
+    pickArmour('[data-segment-val="greater"]');
+    pickArmour('[data-value="def_pct"]');
+    expect(override('ar')?.textContent).toBe('→627');
     expect(hybridRow.querySelectorAll('[data-field="ar"] .poexd-inline-override')).toHaveLength(1);
 
     // 依 potential_dps 排序
     toolbar.querySelector<HTMLElement>('.poexd-sort-popover [data-value="potential_dps"]')!.click();
-    expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))[0]).toBe(
-      'high-dps',
-    );
+    expect(rowIds(resultSet)[0]).toBe('high-dps');
 
     // 關閉 enableItemNormalizer -> 還原順序、移除前導符文按鈕與覆寫標籤，保留價格排序
     await harness.host.applyPreferences(
       makePrefs({ enableItemNormalizer: false, enablePriceComparison: true }),
     );
-    expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
-      'low-dps',
-      'high-dps',
-      'hybrid-armour-1',
-    ]);
+    expect(rowIds(resultSet)).toEqual(['low-dps', 'high-dps', 'hybrid-armour-1']);
     expect(rowTotal!.querySelector('.poexd-weapon-btn')).toBeNull();
     expect(document.querySelectorAll('.poexd-inline-override')).toHaveLength(0);
     expect(document.querySelectorAll('.poexd-left-badges')).toHaveLength(0);
@@ -565,12 +551,7 @@ describe('ResultEnhancementHost', () => {
       'Standard',
     );
     expect(insertSpy).toHaveBeenCalledTimes(1);
-    expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
-      'd',
-      'a',
-      'b',
-      'c',
-    ]);
+    expect(rowIds(resultSet)).toEqual(['d', 'a', 'b', 'c']);
     const nodes = Array.from(resultSet.childNodes);
     expect(nodes.indexOf(resultSet.children[3])).toBeLessThan(nodes.indexOf(anchor));
 
@@ -593,11 +574,7 @@ describe('ResultEnhancementHost', () => {
       ]),
       'Standard',
     );
-    expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
-      'c',
-      'a',
-      'b',
-    ]);
+    expect(rowIds(resultSet)).toEqual(['c', 'a', 'b']);
   });
 
   it('PoB 複製與 PoEDB 外部連結共用快取字典，切斷跨層耦合且共享左上工具列容器', async () => {
@@ -1060,11 +1037,7 @@ describe('ResultEnhancementHost', () => {
     const toolbar = rowTotal!.querySelector('.poexd-total-controls')!;
     toolbar.querySelector<HTMLElement>('.poexd-sort-btn')!.click();
     toolbar.querySelector<HTMLElement>('.poexd-sort-popover [data-value="price_desc"]')!.click();
-    expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
-      'exp',
-      'cheap',
-      'unpriced',
-    ]);
+    expect(rowIds(resultSet)).toEqual(['exp', 'cheap', 'unpriced']);
 
     try {
       // 進入找相似合成批次：隱藏官方排序工具列，且不再把合成批次的 DOM 順序強改回 price_desc
@@ -1073,31 +1046,21 @@ describe('ResultEnhancementHost', () => {
 
       resultSet.innerHTML = makeRowHtml('cheap') + makeRowHtml('exp');
       await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
-        'cheap',
-        'exp',
-      ]);
+      expect(rowIds(resultSet)).toEqual(['cheap', 'exp']);
 
       // 暫停期間即使有其他偏好更新（例如切換找相似目標），也不得把使用者原排序重設為 default
       await harness.host.applyPreferences(
         makePrefs({ enablePriceComparison: true, similarSearchGoal: 'upgrade' }),
       );
       expect(rowTotal!.querySelector('.poexd-total-controls')).toBeNull();
-      expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
-        'cheap',
-        'exp',
-      ]);
+      expect(rowIds(resultSet)).toEqual(['cheap', 'exp']);
 
       // 回到使用者原搜尋：恢復工具列並重新套回原本選定的 price_desc 排序
       resultSet.innerHTML = makeRowHtml('exp') + makeRowHtml('unpriced') + makeRowHtml('cheap');
       setSimilarBatchActive(false);
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(rowTotal!.querySelector('.poexd-total-controls')).not.toBeNull();
-      expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
-        'exp',
-        'cheap',
-        'unpriced',
-      ]);
+      expect(rowIds(resultSet)).toEqual(['exp', 'cheap', 'unpriced']);
     } finally {
       setSimilarBatchActive(false);
     }

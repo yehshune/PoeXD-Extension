@@ -1226,7 +1226,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'normalizer.hover.tagExceptional': 'Exceptional',
   'normalizer.hover.tagFixedSockets': 'Fixed sockets',
   'normalizer.hover.tagNoSockets': 'No augment sockets',
-  'normalizer.hover.dphLine': 'Hit Damage: {clean} → {potential} (Phys {cleanPhys} → {potentialPhys})',
+  'normalizer.hover.dphLine':
+    'Hit Damage: {clean} → {potential} (Phys {cleanPhys} → {potentialPhys})',
   'normalizer.hover.wardLine': 'Runic Ward: {clean} → {potential} ({diff})',
   'normalizer.hover.blockLine': 'Block Chance: {clean}% → {potential}% ({diff})',
   'normalizer.hover.spiritLine': 'Spirit: {clean} → {potential} ({diff})',

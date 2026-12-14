@@ -233,7 +233,12 @@ export function isSceptreWeapon(raw: RawPoeItem): boolean {
     if (weapons.some((w) => w === 'sceptre' || w === 'scepter')) return true;
   }
   const name = `${raw.baseType || ''} ${raw.typeLine || ''}`.toLowerCase();
-  return name.includes('sceptre') || name.includes('scepter') || name.includes('權杖') || name.includes('权杖');
+  return (
+    name.includes('sceptre') ||
+    name.includes('scepter') ||
+    name.includes('權杖') ||
+    name.includes('权杖')
+  );
 }
 
 /**
@@ -398,9 +403,7 @@ export function analyzeSockets(
     .filter((name) => name.length > 0);
 
   // 已複製裝備完全凍結，連既有未綁定符文都不可替換
-  const lockedSockets = isMirrored
-    ? targetSockets
-    : Math.min(targetSockets, lockedAugments.length);
+  const lockedSockets = isMirrored ? targetSockets : Math.min(targetSockets, lockedAugments.length);
   const overridableSockets = isMirrored ? 0 : Math.max(0, targetSockets - lockedSockets);
 
   return {

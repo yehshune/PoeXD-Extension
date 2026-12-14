@@ -1166,7 +1166,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'normalizer.hover.tagExceptional': '卓越',
   'normalizer.hover.tagFixedSockets': '固定孔数',
   'normalizer.hover.tagNoSockets': '无增幅孔',
-  'normalizer.hover.dphLine': '单次均伤：{clean} → {potential}（物理 {cleanPhys} → {potentialPhys}）',
+  'normalizer.hover.dphLine':
+    '单次均伤：{clean} → {potential}（物理 {cleanPhys} → {potentialPhys}）',
   'normalizer.hover.wardLine': '符文保护：{clean} → {potential}（{diff}）',
   'normalizer.hover.blockLine': '格挡率：{clean}% → {potential}%（{diff}）',
   'normalizer.hover.spiritLine': '精魂：{clean} → {potential}（{diff}）',
