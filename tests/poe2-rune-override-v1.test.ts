@@ -97,12 +97,12 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
   });
 
   describe('Clean-base subtraction for 1.0 flat physical, chaos, and flat defence augments', () => {
-    it('subtracts socketed flat physical damage (Tempered Rune) and flat chaos damage (Citaqualotl) cleanly', () => {
+    it('subtracts socketed flat physical damage (Legacy of The Blood Thorn) and flat chaos damage (Citaqualotl) cleanly', () => {
       // Base weapon avg phys = 100, +100% explicit phys, +20% quality, APS = 2.0
-      // Socketed: 1x Greater Tempered (9-12 -> avg 10.5) + 1x Citaqualotl Chaos (19-29 -> avg 24)
-      // Current pdps = (100 + 10.5) * 2.0 * 1.2 * 2.0 = 530.4
+      // Socketed: 1x Legacy of The Blood Thorn (socket-bound, 10-17 -> avg 13.5) + 1x Citaqualotl Chaos (19-29 -> avg 24)
+      // Current pdps = (100 + 13.5) * 2.0 * 1.2 * 2.0 = 544.8
       // Current chaos dps = 24 * 2.0 = 48
-      // Current dps = 578.4
+      // Current dps = 592.8
       const weapon: RawPoeItem = {
         realm: 'poe2',
         baseType: 'Expert Quarterstaff',
@@ -111,7 +111,10 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
           { group: 1, type: 'rune' },
         ],
         socketedItems: [
-          { baseType: 'Greater Tempered Rune' },
+          {
+            baseType: 'Legacy of The Blood Thorn',
+            explicitMods: ['Adds 10 to 17 Physical Damage'],
+          },
           { baseType: "Citaqualotl's Soul Core of Foulness" },
         ],
         properties: [
@@ -122,10 +125,10 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
           { description: '100% increased Physical Damage', hash: 'explicit.stat_1509134228' },
         ],
         runeMods: [
-          { description: 'Adds 9 to 12 Physical Damage', hash: 'rune.stat_1940865751' },
+          { description: 'Adds 10 to 17 Physical Damage', hash: 'rune.stat_1940865751' },
           { description: 'Adds 19 to 29 Chaos Damage', hash: 'rune.stat_2223678961' },
         ],
-        extended: { dps: 578.4, pdps: 530.4, edps: 0 },
+        extended: { dps: 592.8, pdps: 544.8, edps: 0 },
       };
 
       const cleanRes = normalizePoe2Item(weapon, {
@@ -135,10 +138,11 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
       expect(cleanRes?.type).toBe('weapon');
       if (cleanRes?.type !== 'weapon') return;
 
-      // Clean pdps = 100 * 2.0 * 1.2 * 2.0 = 480; chaos subtracted so clean dps = 480
+      // Clean subtracts all runeMods: pdps = 100 * 2.0 * 1.2 * 2.0 = 480; chaos subtracted so clean dps = 480
       expect(cleanRes.clean.pdps).toBe(480);
       expect(cleanRes.clean.dps).toBe(480);
-      expect(cleanRes.potential.dps).toBe(480);
+      // Potential keeps socket-bound Legacy of The Blood Thorn (+13.5 flat phys -> 544.8) while stripping unbound Citaqualotl
+      expect(cleanRes.potential.dps).toBe(544.8);
       expect(cleanRes.clean.dph).toBe(240);
       expect(cleanRes.clean.pdph).toBe(240);
     });
@@ -357,7 +361,7 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
   });
 
   describe('Weapon Auto Optimal boundaries & orthogonal APS Core toggle', () => {
-    it('excludes Chaos flat from auto_dps and keeps auto_phys strictly physical', () => {
+    it('excludes Chaos flat from auto_dps and compares Iron vs Storm with optional APS Core mix', () => {
       // Pure elemental weapon (0 pdps, 400 edps, APS 2.0, 2 sockets)
       const eleBow: RawPoeItem = {
         realm: 'poe2',
@@ -404,35 +408,35 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
       expect(highAutoWithAps.potential.dps).toBe(1303.05);
       expect(highAutoWithAps.plan[0]?.augmentId).toBe(AUGMENT_IDS.quipolatl);
 
-      // Low base phys weapon with +200% explicit phys: Greater Tempered beats Perfect Iron in auto_phys
-      const fastDagger: RawPoeItem = {
+      // High physical weapon: Perfect Iron beats Perfect Storm in auto_dps
+      const physAxe: RawPoeItem = {
         realm: 'poe2',
-        baseType: 'Expert Dagger',
+        baseType: 'Expert Vaal Axe',
         sockets: [{ group: 0, type: 'rune' }],
         properties: [
           { name: 'Quality', type: 6, values: [['+20%', 1]] },
-          { name: 'Attacks per Second', type: 13, values: [['1.80', 0]] },
+          { name: 'Attacks per Second', type: 13, values: [['1.20', 0]] },
         ],
         explicitMods: [
-          { description: '200% increased Physical Damage', hash: 'explicit.stat_1509134228' },
+          { description: '100% increased Physical Damage', hash: 'explicit.stat_1509134228' },
         ],
-        // base phys avg = 20 -> pdps = 20 * 3.0 * 1.2 * 1.8 = 129.6
-        extended: { dps: 129.6, pdps: 129.6, edps: 0 },
+        // base phys avg = 200 -> pdps = 200 * 2.0 * 1.2 * 1.2 = 576
+        extended: { dps: 576, pdps: 576, edps: 0 },
       };
-      const autoPhys = normalizePoe2Item(fastDagger, {
+      const autoPhysWin = normalizePoe2Item(physAxe, {
         ...DEFAULT_RUNE_CONFIG,
-        weaponRune: { type: 'auto_phys', value: 0, allowApsCore: false },
+        weaponRune: { type: 'auto_dps', value: 0, allowApsCore: false },
       });
-      expect(autoPhys?.type).toBe('weapon');
-      if (autoPhys?.type !== 'weapon') return;
-      // 1x Perfect Iron: 129.6 * 3.2 / 3.0 = 138.24
-      // 1x Greater Tempered (+10.5): (20 + 10.5) * 3.0 * 1.2 * 1.8 = 197.64
-      expect(autoPhys.plan[0]?.augmentId).toBe(AUGMENT_IDS.greaterTempered);
-      expect(autoPhys.potential.pdps).toBe(197.64);
-      expect(autoPhys.potential.pdph).toBe(109.8);
+      expect(autoPhysWin?.type).toBe('weapon');
+      if (autoPhysWin?.type !== 'weapon') return;
+      // 2-hand axe defaults to 2 sockets -> 2x Perfect Iron: 576 * 2.4 / 2.0 = 691.2 > 2x Perfect Storm (+49.2 -> 625.2)
+      expect(autoPhysWin.plan[0]?.augmentId).toBe(AUGMENT_IDS.perfectIron);
+      expect(autoPhysWin.plan[0]?.count).toBe(2);
+      expect(autoPhysWin.potential.pdps).toBe(691.2);
+      expect(autoPhysWin.potential.pdph).toBe(576);
     });
 
-    it('supports auto_elem, greater tier budget, allowChaosCore mix, and pure-Ward fallback in auto_def', () => {
+    it('supports greater/normal tier budgets, allowChaosCore mix, and pure-Ward fallback in auto_def', () => {
       const eleBow: RawPoeItem = {
         realm: 'poe2',
         baseType: 'Expert Dualstring Bow',
@@ -447,15 +451,15 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
         extended: { dps: 400, pdps: 0, edps: 400 },
       };
 
-      // auto_elem (greater): 2x Greater Storm (15.5) * 2.0 APS = +62 eDPS -> 462
-      const autoElemGreater = normalizePoe2Item(eleBow, {
+      // auto_dps (greater) on pure elemental bow: 2x Greater Storm (15.5) * 2.0 APS = +62 eDPS -> 462
+      const autoDpsGreater = normalizePoe2Item(eleBow, {
         ...DEFAULT_RUNE_CONFIG,
-        weaponRune: { type: 'auto_elem', value: 0, tier: 'greater' },
+        weaponRune: { type: 'auto_dps', value: 0, tier: 'greater' },
       });
-      expect(autoElemGreater?.type).toBe('weapon');
-      if (autoElemGreater?.type === 'weapon') {
-        expect(autoElemGreater.potential.edps).toBe(462);
-        expect(autoElemGreater.plan[0]?.augmentId).toBe(AUGMENT_IDS.greaterStorm);
+      expect(autoDpsGreater?.type).toBe('weapon');
+      if (autoDpsGreater?.type === 'weapon') {
+        expect(autoDpsGreater.potential.edps).toBe(462);
+        expect(autoDpsGreater.plan[0]?.augmentId).toBe(AUGMENT_IDS.greaterStorm);
       }
 
       // allowChaosCore on auto_dps: 1x Citaqualotl (24) + 1x Perfect Storm (20.5) = 44.5 * 2 = +89 > 2x Storm (+82)
@@ -500,14 +504,14 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
       }
 
       // normal tier budget: 2x Storm Rune (1-20, avg 10.5) * 2.0 APS = +42 eDPS -> 442
-      const autoElemNormal = normalizePoe2Item(eleBow, {
+      const autoDpsNormal = normalizePoe2Item(eleBow, {
         ...DEFAULT_RUNE_CONFIG,
-        weaponRune: { type: 'auto_elem', value: 0, tier: 'normal' },
+        weaponRune: { type: 'auto_dps', value: 0, tier: 'normal' },
       });
-      expect(autoElemNormal?.type).toBe('weapon');
-      if (autoElemNormal?.type === 'weapon') {
-        expect(autoElemNormal.potential.edps).toBe(442);
-        expect(autoElemNormal.plan[0]?.augmentId).toBe(AUGMENT_IDS.storm);
+      expect(autoDpsNormal?.type).toBe('weapon');
+      if (autoDpsNormal?.type === 'weapon') {
+        expect(autoDpsNormal.potential.edps).toBe(442);
+        expect(autoDpsNormal.plan[0]?.augmentId).toBe(AUGMENT_IDS.storm);
       }
 
       // normal tier armour: 2x Iron Rune (+32% def) on 500 AR -> 660

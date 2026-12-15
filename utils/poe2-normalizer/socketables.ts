@@ -22,8 +22,6 @@ export const AUGMENT_IDS = Object.freeze({
   perfectIron: 'Metadata/Items/SoulCores/RuneEnhancePerfect',
   greaterIron: 'Metadata/Items/SoulCores/RuneEnhanceGreater',
   iron: 'Metadata/Items/SoulCores/RuneEnhance',
-  greaterTempered: 'Metadata/Items/SoulCores/RunePhysicalGreater',
-  tempered: 'Metadata/Items/SoulCores/RunePhysical',
   perfectDesert: 'Metadata/Items/SoulCores/RuneFirePerfect',
   greaterDesert: 'Metadata/Items/SoulCores/RuneFireGreater',
   desert: 'Metadata/Items/SoulCores/RuneFire',
@@ -49,7 +47,6 @@ export const TIER_AUGMENT_IDS: Readonly<
     RuneBudgetTier,
     {
       readonly iron: string;
-      readonly tempered: string;
       readonly desert: string;
       readonly glacial: string;
       readonly storm: string;
@@ -59,7 +56,6 @@ export const TIER_AUGMENT_IDS: Readonly<
 > = Object.freeze({
   perfect: {
     iron: AUGMENT_IDS.perfectIron,
-    tempered: AUGMENT_IDS.greaterTempered,
     desert: AUGMENT_IDS.perfectDesert,
     glacial: AUGMENT_IDS.perfectGlacial,
     storm: AUGMENT_IDS.perfectStorm,
@@ -67,7 +63,6 @@ export const TIER_AUGMENT_IDS: Readonly<
   },
   greater: {
     iron: AUGMENT_IDS.greaterIron,
-    tempered: AUGMENT_IDS.greaterTempered,
     desert: AUGMENT_IDS.greaterDesert,
     glacial: AUGMENT_IDS.greaterGlacial,
     storm: AUGMENT_IDS.greaterStorm,
@@ -75,7 +70,6 @@ export const TIER_AUGMENT_IDS: Readonly<
   },
   normal: {
     iron: AUGMENT_IDS.iron,
-    tempered: AUGMENT_IDS.tempered,
     desert: AUGMENT_IDS.desert,
     glacial: AUGMENT_IDS.glacial,
     storm: AUGMENT_IDS.storm,
@@ -146,22 +140,6 @@ export const FALLBACK_POE2_SOCKETABLES: PoE2SocketablesArtifact =
           { category: 'Martial Weapon', effects: [{ kind: 'phys_percent', value: 16 }] },
           { category: 'Armour', effects: [{ kind: 'def_percent', value: 16 }] },
         ],
-      },
-      {
-        id: AUGMENT_IDS.greaterTempered,
-        name: 'Greater Tempered Rune',
-        augmentType: 'rune',
-        tier: 'greater',
-        requiredLevel: 30,
-        targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_phys', range: [9, 12] }] }],
-      },
-      {
-        id: AUGMENT_IDS.tempered,
-        name: 'Tempered Rune',
-        augmentType: 'rune',
-        tier: 'normal',
-        requiredLevel: 15,
-        targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_phys', range: [6, 9] }] }],
       },
       {
         id: AUGMENT_IDS.perfectDesert,

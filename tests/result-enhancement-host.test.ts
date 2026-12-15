@@ -480,7 +480,6 @@ describe('ResultEnhancementHost', () => {
     expect(toolbar.querySelector('.poexd-armour-btn')).not.toBeNull();
     const pickArmour = (selector: string) =>
       toolbar.querySelector<HTMLElement>(`.poexd-armour-popover ${selector}`)!.click();
-    pickArmour('[data-segment-val="manual"]');
     pickArmour('[data-segment-val="greater"]');
     pickArmour('[data-value="def_pct"]');
     expect(override('ar')?.textContent).toBe('→627');

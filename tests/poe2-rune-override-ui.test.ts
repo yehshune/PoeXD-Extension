@@ -265,9 +265,9 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     );
     expect(rowTotal.querySelector<HTMLElement>('.poexd-armour-wrapper')?.style.display).toBe('');
     expect(rowTotal.querySelector<HTMLElement>('.poexd-sceptre-wrapper')?.style.display).toBe('');
-    // 預設在「自動推導」分頁應顯示 auto_block（最高格擋率），且手動清單不應出現限 1 的 def_foundations
+    // 單層分組清單應顯示公牛魔偶 block_15，且不應出現限 1 的 def_foundations
     expect(
-      rowTotal.querySelector<HTMLElement>('.poexd-armour-popover [data-value="auto_block"]')?.style
+      rowTotal.querySelector<HTMLElement>('.poexd-armour-popover [data-value="block_15"]')?.style
         .display,
     ).toBe('');
     expect(
@@ -278,8 +278,8 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
         '[data-id="s1"] .item-popup__property [data-field="spirit"] .poexd-inline-override',
       )?.textContent,
     ).toBe('→115');
-    // 切換防具為最高格擋率（公牛魔偶 +15% 格擋）-> 盾牌 .item-popup__property [data-field="block"] 顯示 →30%
-    rowTotal.querySelector<HTMLElement>('.poexd-armour-popover [data-value="auto_block"]')!.click();
+    // 切換防具為公牛魔偶（+15% 格擋）-> 盾牌 .item-popup__property [data-field="block"] 顯示 →30%
+    rowTotal.querySelector<HTMLElement>('.poexd-armour-popover [data-value="block_15"]')!.click();
     expect(
       document.querySelector(
         '[data-id="sh1"] .item-popup__property [data-field="block"] .poexd-inline-override',
@@ -332,12 +332,12 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       '+攻速+混',
     );
 
-    // 切至純物理傷害 -> 混沌核心自動停用，攻速核心仍啟用
-    rowTotal.querySelector<HTMLElement>('.poexd-weapon-popover [data-value="auto_phys"]')!.click();
-    expect(chaosToggle.disabled).toBe(true);
+    // 切至鍛鐵符文（指定純物理）-> 兩個核心勾選仍保持可用（可自由決定是否混插 1 孔核心）
+    rowTotal.querySelector<HTMLElement>('.poexd-weapon-popover [data-value="phys_pct"]')!.click();
     expect(apsToggle.disabled).toBe(false);
-    expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).not.toContain(
-      '+混',
+    expect(chaosToggle.disabled).toBe(false);
+    expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).toContain(
+      '+攻速+混',
     );
 
     // 切至純淨底 -> 兩個核勾選皆停用
@@ -608,7 +608,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     expect(popoverText).toContain('崇高石');
   });
 
-  it('選單切分頁標示生效分頁圓點、更新手動說明、重開自動對齊，且非保護防具批次隱藏保護選項', () => {
+  it('單層分組選單顯示群組標題與 1 孔混插區塊、關閉鈕與外部點擊皆可關閉，且非保護防具批次隱藏保護選項', () => {
     const {
       cache,
       normalizer: norm,
@@ -636,28 +636,23 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
 
     const weaponBtn = rowTotal.querySelector<HTMLButtonElement>('.poexd-weapon-btn')!;
     const weaponPopover = rowTotal.querySelector<HTMLElement>('.poexd-weapon-popover')!;
-    const autoTab = weaponPopover.querySelector<HTMLButtonElement>('[data-segment-val="auto"]')!;
-    const manualTab = weaponPopover.querySelector<HTMLButtonElement>(
-      '[data-segment-val="manual"]',
-    )!;
+    expect(weaponPopover.querySelector('[data-segment-key="mode"]')).toBeNull();
 
-    // 開啟並切至「手動插滿」：autoTab 應顯示生效指示點，且說明改以手動插滿開頭
+    // 開啟武器單層選單：同時顯示「自動推導」與「指定符文」群組標題、說明卡與 1 孔混插區塊
     weaponBtn.click();
-    manualTab.click();
-    expect(autoTab.classList.contains('poexd-has-indicator')).toBe(true);
+    const weaponGroupLabels = Array.from(
+      weaponPopover.querySelectorAll('.poexd-popover-group .poexd-popover-group-label'),
+    ).map((el) => el.textContent);
+    expect(weaponGroupLabels).toEqual(['自動推導', '指定符文']);
     expect(weaponPopover.querySelector('.poexd-popover-help-tip')?.textContent).toContain(
-      '手動插滿',
+      '指定符文',
     );
     expect(
       weaponPopover.querySelector('.poexd-popover-toggle-row .poexd-popover-group-label')
         ?.textContent,
     ).toBe('可選 1 孔混插');
-
-    // 關閉後再點按鈕重開，應自動切回生效設定所屬的「自動推導」分頁
     weaponBtn.click();
-    weaponBtn.click();
-    expect(autoTab.classList.contains('poexd-active')).toBe(true);
-    expect(autoTab.classList.contains('poexd-has-indicator')).toBe(false);
+    expect(weaponPopover.classList.contains('poexd-open')).toBe(false);
 
     // 非保護防具批次應隱藏防具選單中的 auto_ward / ward_flat / ward_pct
     const armourPopover = rowTotal.querySelector<HTMLElement>('.poexd-armour-popover')!;
@@ -671,45 +666,29 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       'none',
     );
 
-    // 在盾牌批次於「自動推導」選取 auto_block：選取後維持開啟，切去手動頁應在「自動推導」亮圓點，按關閉鈕關閉後重開應回到「自動推導」
+    // 單層防具選單不再出現模式分頁，直接同時展示「自動推導」與「指定增幅」分組，選取 block_15 後維持開啟，按關閉鈕與外部點擊皆可關閉
     const armourBtn = rowTotal.querySelector<HTMLButtonElement>('.poexd-armour-btn')!;
-    const armourAutoTab = armourPopover.querySelector<HTMLButtonElement>(
-      '[data-segment-val="auto"]',
-    )!;
-    const armourManualTab = armourPopover.querySelector<HTMLButtonElement>(
-      '[data-segment-val="manual"]',
-    )!;
+    expect(armourPopover.querySelector('[data-segment-key="mode"]')).toBeNull();
     armourBtn.click();
-    armourPopover.querySelector<HTMLElement>('[data-value="auto_block"]')!.click();
+    armourPopover.querySelector<HTMLElement>('[data-value="block_15"]')!.click();
     expect(armourPopover.classList.contains('poexd-open')).toBe(true);
-    expect(armourAutoTab.classList.contains('poexd-active')).toBe(true);
-    armourManualTab.click();
-    expect(armourAutoTab.classList.contains('poexd-has-indicator')).toBe(true);
-    // 透過標頭關閉按鈕關閉
-    armourPopover.querySelector<HTMLButtonElement>('.poexd-popover-close-btn')!.click();
-    expect(armourPopover.classList.contains('poexd-open')).toBe(false);
-    expect(armourBtn.getAttribute('aria-expanded')).toBe('false');
-    // 重開 -> 自動對齊回「自動推導」；點外部關閉
-    armourBtn.click();
-    expect(armourAutoTab.classList.contains('poexd-active')).toBe(true);
-    expect(armourAutoTab.classList.contains('poexd-has-indicator')).toBe(false);
-    document.body.click();
-    expect(armourPopover.classList.contains('poexd-open')).toBe(false);
-
-    // 切換分頁時，無可見選項的群組應標記 data-poexd-hidden="1"，有可見選項時則移除
     const autoGroup = armourPopover.querySelector<HTMLElement>(
       '.poexd-popover-group[data-group="auto"]',
     )!;
     const manualGroup = armourPopover.querySelector<HTMLElement>(
       '.poexd-popover-group[data-group="manual"]',
     )!;
-    armourBtn.click();
     expect(autoGroup.hasAttribute('data-poexd-hidden')).toBe(false);
-    expect(manualGroup.getAttribute('data-poexd-hidden')).toBe('1');
-    armourManualTab.click();
-    expect(autoGroup.getAttribute('data-poexd-hidden')).toBe('1');
     expect(manualGroup.hasAttribute('data-poexd-hidden')).toBe(false);
+    // 透過標頭關閉按鈕關閉
+    armourPopover.querySelector<HTMLButtonElement>('.poexd-popover-close-btn')!.click();
+    expect(armourPopover.classList.contains('poexd-open')).toBe(false);
+    expect(armourBtn.getAttribute('aria-expanded')).toBe('false');
+    // 重開 -> 點外部關閉
+    armourBtn.click();
+    expect(armourPopover.classList.contains('poexd-open')).toBe(true);
     document.body.click();
+    expect(armourPopover.classList.contains('poexd-open')).toBe(false);
   });
 
   it('即使防具預設停在 auto_ward，無符文保護裝備批次仍不會誤判 hasWard 而顯示其他保護選項', () => {

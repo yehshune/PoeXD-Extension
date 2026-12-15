@@ -5,7 +5,7 @@
  * - 完整淨底還原（物傷 %、局部物理點傷、元素點傷、混沌點傷、局部攻速 %）
  * - 三種局部增幅放大係數分流（泛用 / 僅符文 / 僅靈魂核心）
  * - 可達品質上限推算（如 Maximum Quality is 40%）
- * - 兩種穩定自動最佳模式（`auto_dps` 排除混沌、`auto_phys` 純物理）＋ 正交 `allowApsCore`（上限 1 顆克特帕托）
+ * - 自動推導模式（`auto_dps` 比較鍛鐵與三元素點傷，排除混沌）＋ 正交 `allowApsCore`／`allowChaosCore`（各上限 1 孔）
  * - 同時輸出 DPS 與單次傷害（DPH / Phys DPH）及補裝／落地總成本
  */
 import { computeCompletionCost } from './completion-cost';
@@ -99,12 +99,7 @@ function buildManualCandidate(
   weaponRune: WeaponRuneConfig,
   catalog: PoE2SocketablesArtifact,
 ): WeaponRuneCandidate | null {
-  if (
-    weaponRune.type === 'none' ||
-    weaponRune.type === 'auto_dps' ||
-    weaponRune.type === 'auto_phys' ||
-    weaponRune.type === 'auto_elem'
-  ) {
+  if (weaponRune.type === 'none' || weaponRune.type === 'auto_dps') {
     return null;
   }
 
@@ -120,12 +115,6 @@ function buildManualCandidate(
           : weaponRune.value <= 18
             ? AUGMENT_IDS.greaterIron
             : AUGMENT_IDS.perfectIron;
-      case 'flat_phys':
-        return weaponRune.tier
-          ? tierIds.tempered
-          : weaponRune.value <= 8
-            ? AUGMENT_IDS.tempered
-            : AUGMENT_IDS.greaterTempered;
       case 'flat_fire':
         if (weaponRune.tier) return tierIds.desert;
         return weaponRune.value <= 10
@@ -157,11 +146,10 @@ function buildManualCandidate(
   const augmentId = defaultIdByType();
   const entry = findAugmentById(catalog, augmentId);
   const kindMap: Record<
-    Exclude<WeaponRuneConfig['type'], 'none' | 'auto_dps' | 'auto_phys' | 'auto_elem'>,
+    Exclude<WeaponRuneConfig['type'], 'none' | 'auto_dps'>,
     WeaponRuneCandidate['kind']
   > = {
     phys_percent: 'phys_percent',
-    flat_phys: 'flat_phys',
     flat_fire: 'flat_elem',
     flat_cold: 'flat_elem',
     flat_lightning: 'flat_elem',
@@ -179,14 +167,13 @@ function buildManualCandidate(
 }
 
 function getAutoCandidates(
-  mode: 'auto_dps' | 'auto_phys' | 'auto_elem',
   tier: RuneBudgetTier,
   catalog: PoE2SocketablesArtifact,
 ): WeaponRuneCandidate[] {
   const ids = TIER_AUGMENT_IDS[tier];
   const makeCandidate = (
     augmentId: string,
-    effectKind: 'phys_percent' | 'flat_phys' | 'flat_fire' | 'flat_cold' | 'flat_lightning',
+    effectKind: 'phys_percent' | 'flat_fire' | 'flat_cold' | 'flat_lightning',
     kind: WeaponRuneCandidate['kind'],
   ): WeaponRuneCandidate => {
     const entry = findAugmentById(catalog, augmentId);
@@ -199,21 +186,13 @@ function getAutoCandidates(
     };
   };
 
-  // 三元素點傷完整納入候選（1.0 數值下暴風均傷最高，若未來版本改動火／冰數值會自動改選）
-  const elemCandidates: WeaponRuneCandidate[] = [
+  // 比較鍛鐵與三元素點傷（1.0 數值下暴風均傷最高，若未來版本改動火／冰數值會自動改選）
+  return [
+    makeCandidate(ids.iron, 'phys_percent', 'phys_percent'),
     makeCandidate(ids.storm, 'flat_lightning', 'flat_elem'),
     makeCandidate(ids.desert, 'flat_fire', 'flat_elem'),
     makeCandidate(ids.glacial, 'flat_cold', 'flat_elem'),
   ];
-
-  if (mode === 'auto_elem') return elemCandidates;
-
-  const physCandidates: WeaponRuneCandidate[] = [
-    makeCandidate(ids.iron, 'phys_percent', 'phys_percent'),
-    makeCandidate(ids.tempered, 'flat_phys', 'flat_phys'),
-  ];
-
-  return mode === 'auto_dps' ? [...physCandidates, ...elemCandidates] : physCandidates;
 }
 
 export function normalizeWeapon(
@@ -511,30 +490,19 @@ export function normalizeWeapon(
     const chaosCoreAllowed = isAugmentAllowedOnItem(chaosCore, socketAnalysis);
     const allowAps = Boolean(weaponRune.allowApsCore) && quipolatlAllowed;
     const allowChaos =
-      Boolean(weaponRune.allowChaosCore) &&
-      chaosCoreAllowed &&
-      weaponRune.type !== 'auto_phys' &&
-      weaponRune.type !== 'flat_chaos';
+      Boolean(weaponRune.allowChaosCore) && chaosCoreAllowed && weaponRune.type !== 'flat_chaos';
 
     const apsOptions = allowAps ? [0, 1] : [0];
     const chaosOptions = allowChaos ? [0, 1] : [0];
 
     const rawCandidates =
-      weaponRune.type === 'auto_dps' ||
-      weaponRune.type === 'auto_phys' ||
-      weaponRune.type === 'auto_elem'
-        ? getAutoCandidates(weaponRune.type, budgetTier, catalog)
+      weaponRune.type === 'auto_dps'
+        ? getAutoCandidates(budgetTier, catalog)
         : ([buildManualCandidate(weaponRune, catalog)].filter(Boolean) as WeaponRuneCandidate[]);
     const candidates = rawCandidates.filter((cand) =>
       isAugmentAllowedOnItem(findAugmentById(catalog, cand.augmentId), socketAnalysis),
     );
-    const isBetter = (a: WeaponPlanEval, b: WeaponPlanEval): boolean => {
-      if (weaponRune.type === 'auto_phys') return a.pdps > b.pdps;
-      if (weaponRune.type === 'auto_elem') {
-        return allowChaos ? a.dps > b.dps : a.edps > b.edps || (a.edps === b.edps && a.dps > b.dps);
-      }
-      return a.dps > b.dps;
-    };
+    const isBetter = (a: WeaponPlanEval, b: WeaponPlanEval): boolean => a.dps > b.dps;
 
     // 沒有可放的符文時，只放核心的配法要比「保留現有符文」更好才採用
     let chosen: WeaponPlanEval | null = candidates.length === 0 ? keepCurrent() : null;

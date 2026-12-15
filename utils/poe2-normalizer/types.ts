@@ -74,10 +74,7 @@ export interface PoE2SocketablesArtifact {
 export interface WeaponRuneConfig {
   type:
     | 'auto_dps'
-    | 'auto_phys'
-    | 'auto_elem'
     | 'phys_percent'
-    | 'flat_phys'
     | 'flat_fire'
     | 'flat_cold'
     | 'flat_lightning'
@@ -130,8 +127,6 @@ export interface ArmourRuneConfig {
   value: number;
   /** 符文預算階級上限（預設 'perfect'，可切換 'greater'／'normal'，自動與手動皆套用） */
   tier?: RuneBudgetTier;
-  /** 區分同型別預設來自「自動推導」或「手動插滿」（如 auto_block vs block_15） */
-  sourceMode?: 'auto' | 'manual';
   /** 關注的傳統防禦維度子集合；空陣列或省略代表自動依每件裝備原生 > 0 的防禦維度計分 */
   defenseFocus?: readonly ArmourDefenseFocus[];
   /** 對應 socketables.json 的 Metadata ID（供補裝成本查價） */

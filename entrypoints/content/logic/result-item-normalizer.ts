@@ -1,9 +1,9 @@
 /**
  * PoE 2 符文覆寫（Rune Override）結果列內部 adapter（ADR-0027）。
  *
- * 採「自動推導 ｜ 手動插滿」雙模式選單＋「完美 ｜ 高階」符文預算切換：
+ * 採單層分組選單（「自動推導」＋「指定符文／指定增幅」）＋「完美｜高階｜普通」符文階級切換：
  * - 預設開箱即用「自動推導（最高總傷害／最高總防禦）」
- * - 限 1 增幅（崇敬基準、攻速核心、混沌核心）收斂進自動推導與武器 1 孔混插勾選，不獨立佔據手動插滿清單
+ * - 限 1 增幅（崇敬基準、攻速核心、混沌核心）收斂進自動推導與武器 1 孔混插勾選
  * - 支援補裝／落地總成本（Effective Cost）、語境化工具列隱藏與自訂即時懸停拆解卡
  */
 import {
@@ -26,13 +26,10 @@ import {
 import {
   getArmourRuneKey,
   getArmourRuneOptions,
-  getArmourTabForConfig,
   getSceptreRuneKey,
   getSceptreRuneOptions,
   getWeaponRuneKey,
   getWeaponRuneOptions,
-  getWeaponTabForConfig,
-  type RuneTabMode,
 } from '@/utils/poe2-normalizer/presets';
 import { loadPoE2Socketables } from '@/utils/poe2-normalizer/socketables';
 import type { CurrencyRateSnapshot, ListingPrice } from '@/utils/price-comparison';
@@ -87,8 +84,6 @@ export class ResultItemNormalizerAdapter {
     armourRune: { ...DEFAULT_UI_RUNE_CONFIG.armourRune },
     sceptreRune: { ...DEFAULT_SCEPTRE_RUNE_CONFIG },
   };
-  private weaponTab: RuneTabMode = 'auto';
-  private armourTab: RuneTabMode = 'auto';
   private userOverrodeWeapon = false;
   private userOverrodeArmour = false;
   private userOverrodeSceptre = false;
@@ -162,11 +157,9 @@ export class ResultItemNormalizerAdapter {
 
     if (!this.userOverrodeWeapon) {
       next.weaponRune = materialized.weaponRune;
-      this.weaponTab = getWeaponTabForConfig(materialized.weaponRune);
     }
     if (!this.userOverrodeArmour) {
       next.armourRune = materialized.armourRune;
-      this.armourTab = getArmourTabForConfig(materialized.armourRune, saved.armourKey);
     }
     if (!this.userOverrodeSceptre) {
       next.sceptreRune = materialized.sceptreRune;
@@ -197,7 +190,6 @@ export class ResultItemNormalizerAdapter {
       mode,
       this.normalizedMap,
       this.runeConfig,
-      this.armourTab,
       this.socketables,
     );
   }
@@ -208,16 +200,6 @@ export class ResultItemNormalizerAdapter {
       getRuneConfig: () => this.runeConfig,
       getSocketables: () => this.socketables,
       hasFetchedBatch: () => this.hasFetchedBatch,
-      getWeaponTab: () => this.weaponTab,
-      setWeaponTab: (tab) => {
-        this.weaponTab = tab;
-        this.onMetricsChanged();
-      },
-      getArmourTab: () => this.armourTab,
-      setArmourTab: (tab) => {
-        this.armourTab = tab;
-        this.onMetricsChanged();
-      },
       setRuneConfig: (config) => this.setRuneConfig(config),
     });
   }
@@ -285,7 +267,7 @@ export class ResultItemNormalizerAdapter {
         weaponTier: this.runeConfig.weaponRune.tier ?? 'perfect',
         weaponAllowApsCore: Boolean(this.runeConfig.weaponRune.allowApsCore),
         weaponAllowChaosCore: Boolean(this.runeConfig.weaponRune.allowChaosCore),
-        armourKey: getArmourRuneKey(this.runeConfig.armourRune, this.armourTab),
+        armourKey: getArmourRuneKey(this.runeConfig.armourRune),
         armourTier: this.runeConfig.armourRune.tier ?? 'perfect',
         ...(this.runeConfig.armourRune.defenseFocus?.length
           ? { armourDefenseFocus: [...this.runeConfig.armourRune.defenseFocus] }

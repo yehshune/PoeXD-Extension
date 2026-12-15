@@ -157,7 +157,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     return { cache, normalizer, sorter };
   }
 
-  it('武器選單採「自動推導 ｜ 手動插滿」雙分頁與「完美 ｜ 高階」階級切換，高階元素點傷試算數值正確', () => {
+  it('武器選單採單層分組清單與「完美｜高階｜普通」階級切換，高階元素點傷試算數值正確', () => {
     const mem = createMemoryStorage();
     const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.storage);
     const { results, rowTotal } = mountPoe2TradeDom(
@@ -177,37 +177,40 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     sort.apply(results);
 
     const weaponPopover = rowTotal.querySelector('.poexd-weapon-popover')!;
+    expect(weaponPopover.querySelector('[data-segment-key="mode"]')).toBeNull();
     const optionKeys = Array.from(weaponPopover.querySelectorAll('.poexd-popover-item')).map((el) =>
       el.getAttribute('data-value'),
     );
     expect(optionKeys).toEqual([
       'auto_dps',
-      'auto_phys',
-      'auto_elem',
       'phys_pct',
-      'phys_flat',
       'fire_flat',
       'cold_flat',
       'lightning_flat',
       'none',
     ]);
-    // 預設在「自動推導」分頁：只顯示 auto_* 與頁尾 none
-    const visibleAuto = Array.from(
+    // 單層分組清單：所有武器選項一次可見，無需切換分頁
+    const visibleAll = Array.from(
       weaponPopover.querySelectorAll<HTMLElement>('.poexd-popover-item'),
     )
       .filter((el) => el.style.display !== 'none')
       .map((el) => el.getAttribute('data-value'));
-    expect(visibleAuto).toEqual(['auto_dps', 'auto_phys', 'auto_elem', 'none']);
+    expect(visibleAll).toEqual([
+      'auto_dps',
+      'phys_pct',
+      'fire_flat',
+      'cold_flat',
+      'lightning_flat',
+      'none',
+    ]);
 
-    // 武器選單標頭應提供 ? 問號說明，且隨符文階級切換即時更新內容
+    // 武器選單標頭應提供 ? 問號說明，且隨符文階級切換即時更新內容（不再提及鍛煉符文）
     const helpTip = weaponPopover.querySelector('.poexd-popover-help-tip');
     expect(helpTip?.textContent).toContain('完美');
     expect(helpTip?.textContent).toContain('1–40');
+    expect(helpTip?.textContent).not.toContain('鍛煉');
 
-    // 切到「手動插滿」分頁＋「高階」符文階級
-    weaponPopover
-      .querySelector<HTMLButtonElement>('[data-segment-key="mode"] [data-segment-val="manual"]')!
-      .click();
+    // 切到「高階」符文階級
     weaponPopover
       .querySelector<HTMLButtonElement>('[data-segment-key="tier"] [data-segment-val="greater"]')!
       .click();
@@ -235,20 +238,6 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     weaponPopover
       .querySelector<HTMLButtonElement>('[data-segment-key="tier"] [data-segment-val="greater"]')!
       .click();
-
-    const visibleManual = Array.from(
-      weaponPopover.querySelectorAll<HTMLElement>('.poexd-popover-item'),
-    )
-      .filter((el) => el.style.display !== 'none')
-      .map((el) => el.getAttribute('data-value'));
-    expect(visibleManual).toEqual([
-      'phys_pct',
-      'phys_flat',
-      'fire_flat',
-      'cold_flat',
-      'lightning_flat',
-      'none',
-    ]);
 
     // 選擇高階沙漠符文（13–16 火，均傷 14.5）x 2 孔 x 2.0 APS = +58 eDPS -> 總 DPS 258
     weaponPopover.querySelector<HTMLElement>('[data-value="fire_flat"]')!.click();
@@ -336,19 +325,28 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     );
   });
 
-  it('已記憶的 auto_block 重載後還原至「自動推導」分頁並保持 auto_block 儲存鍵', async () => {
-    const mem = createMemoryStorage({ armourKey: 'auto_block', armourTier: 'perfect' });
+  it('舊版已記憶的 auto_block / auto_phys 鍵重載後平滑遷移至 block_15 / phys_pct', async () => {
+    const mem = createMemoryStorage({
+      weaponKey: 'auto_phys',
+      weaponTier: 'greater',
+      armourKey: 'auto_block',
+      armourTier: 'perfect',
+    });
     const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.storage);
     const { results, rowTotal } = mountPoe2TradeDom(
       makeRowHtml(
-        'arm-1',
-        '<span data-field="ar" class="s lc">護甲<span class="colourAugmented">500</span></span>',
-      ),
+        'w-1',
+        '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">300</span></span>',
+      ) +
+        makeRowHtml(
+          'arm-1',
+          '<span data-field="ar" class="s lc">護甲<span class="colourAugmented">500</span></span>',
+        ),
     );
-    const items = [makeBodyArmour('arm-1', 500, 1)];
-    cache.ingestBatch(items, { sourceSearchId: 'q-autoblock', league: 'Standard' });
+    const items = [makeTwoHandWeapon('w-1', 300, 2.0, 0), makeBodyArmour('arm-1', 500, 1)];
+    cache.ingestBatch(items, { sourceSearchId: 'q-legacy-migrate', league: 'Standard' });
     const batch = {
-      searchId: 'q-autoblock',
+      searchId: 'q-legacy-migrate',
       league: 'Standard',
       results: items,
       isNewSearch: true,
@@ -359,16 +357,14 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     sort.apply(results);
     await flushMicrotasks();
 
+    const weaponPopover = rowTotal.querySelector('.poexd-weapon-popover')!;
     const armourPopover = rowTotal.querySelector('.poexd-armour-popover')!;
     expect(
-      armourPopover
-        .querySelector('[data-segment-key="mode"] [data-segment-val="auto"]')
-        ?.classList.contains('poexd-active'),
+      weaponPopover.querySelector('[data-value="phys_pct"]')?.classList.contains('poexd-selected'),
     ).toBe(true);
+    expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).toBe('18%物');
     expect(
-      armourPopover
-        .querySelector('[data-value="auto_block"]')
-        ?.classList.contains('poexd-selected'),
+      armourPopover.querySelector('[data-value="block_15"]')?.classList.contains('poexd-selected'),
     ).toBe(true);
   });
 
@@ -577,13 +573,13 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
 
     // 1. 結構化 ? 問號說明卡片
     const helpTip = rowTotal.querySelector('.poexd-weapon-popover .poexd-popover-help-tip')!;
-    expect(helpTip.querySelector('.poexd-help-title')?.textContent).toBe('自動推導');
+    expect(helpTip.querySelector('.poexd-help-title')?.textContent).toBe('武器覆寫目標');
     expect(helpTip.querySelector('.poexd-help-tier')?.textContent).toBe('完美');
     const itemTitles = Array.from(helpTip.querySelectorAll('.poexd-help-item-title')).map(
       (el) => el.textContent,
     );
-    expect(itemTitles).toEqual(['最高總傷害', '純物理傷害', '純元素點傷', '可選 1 孔混插']);
-    expect(helpTip.querySelectorAll('.poexd-help-item-meta').length).toBeGreaterThanOrEqual(3);
+    expect(itemTitles).toEqual(['最高總傷害', '指定符文', '可選 1 孔混插']);
+    expect(helpTip.querySelectorAll('.poexd-help-item-meta').length).toBeGreaterThanOrEqual(2);
 
     // 2. 物品覆寫懸停拆解卡顯示計算過程，且在 Compact 右側邊界會避讓到左側、不蓋住錨點與標題
     results.classList.add('compact');
@@ -637,7 +633,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     // 切為元素符文（完美暴風）後應補顯示「元素 X DPS（單下 Y）」
     removeOverrideHoverPopover(document);
     rowTotal
-      .querySelector<HTMLButtonElement>('.poexd-weapon-popover [data-value="auto_elem"]')!
+      .querySelector<HTMLButtonElement>('.poexd-weapon-popover [data-value="lightning_flat"]')!
       .click();
     row
       .querySelector<HTMLElement>('.poexd-inline-override')!

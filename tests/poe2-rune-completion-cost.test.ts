@@ -66,14 +66,14 @@ describe('PoE 2 Rune Override completion cost, effective cost & international CD
     };
     const cfg: RuneSubstitutionConfig = {
       ...DEFAULT_RUNE_CONFIG,
-      weaponRune: { type: 'flat_phys', value: 10.5 },
+      weaponRune: { type: 'flat_lightning', value: 20.5, tier: 'perfect' },
     };
     const res = normalizePoe2Item(weapon, cfg, {
       rates,
       listingPrice: { amount: 20, currency: 'exalted' },
     });
     expect(res?.completionCost?.totalPrimary).toBe(0);
-    expect(res?.completionCost?.unpricedItems).toEqual(['Greater Tempered Rune']);
+    expect(res?.completionCost?.unpricedItems).toEqual(['Perfect Storm Rune']);
     expect(res?.completionCost?.effectivePrimary).toBe(20);
   });
 

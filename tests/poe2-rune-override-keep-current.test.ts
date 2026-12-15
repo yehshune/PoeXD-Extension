@@ -15,7 +15,7 @@ describe('PoE 2 Rune Override keeps existing runes when nothing can change', () 
       { group: 1, type: 'rune' },
     ],
     socketedItems: [
-      { baseType: 'Greater Tempered Rune' },
+      { baseType: 'Perfect Iron Rune' },
       { baseType: "Citaqualotl's Soul Core of Foulness" },
     ],
     properties: [
@@ -26,10 +26,10 @@ describe('PoE 2 Rune Override keeps existing runes when nothing can change', () 
       { description: '100% increased Physical Damage', hash: 'explicit.stat_1509134228' },
     ],
     runeMods: [
-      { description: 'Adds 9 to 12 Physical Damage', hash: 'rune.stat_1940865751' },
+      { description: '20% increased Physical Damage', hash: 'rune.stat_1509134228' },
       { description: 'Adds 19 to 29 Chaos Damage', hash: 'rune.stat_2223678961' },
     ],
-    extended: { dps: 578.4, pdps: 530.4, edps: 0 },
+    extended: { dps: 576, pdps: 528, edps: 0 },
   };
 
   const chest: RawPoeItem = {
@@ -63,7 +63,7 @@ describe('PoE 2 Rune Override keeps existing runes when nothing can change', () 
     expect(res.socketAnalysis.overridableSockets).toBe(0);
     expect(res.potential.pdps).toBeCloseTo(res.current.pdps, 1);
     expect(res.potential.dps).toBeCloseTo(res.current.dps, 1);
-    expect(res.current.dps).toBeCloseTo(578.4, 1);
+    expect(res.current.dps).toBeCloseTo(576, 1);
     expect(res.plan).toEqual([]);
     // 淨底子仍扣除全部符文，供比較用
     expect(res.clean.dps).toBe(480);

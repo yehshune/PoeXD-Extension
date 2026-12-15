@@ -1,17 +1,15 @@
 /**
- * PoE 2 符文覆寫（Rune Override）「自動推導 ｜ 手動插滿」雙模式選項定義與跨模組持久化（ADR-0027）。
+ * PoE 2 符文覆寫（Rune Override）單層分組選項定義與跨模組持久化（ADR-0027）。
  *
  * 設計原則：
- * - 預設「自動推導」讓使用者只選目標方向與符文預算階級（完美／高階），不再暴露令人困惑的獨立限 1 選項
- * - 「手動插滿」僅列出可插滿全孔的符文；武器正交 1 孔混插（攻速核心／混沌核心）在兩種模式皆可獨立勾選
- * - 完整向下相容舊版 `chrome.storage.local` 儲存鍵（如 `phys_18`、`def_foundations`、`chaos_19_29`）
+ * - 以單層分組清單同時呈現「自動推導」與「指定符文／指定增幅」，下方搭配「完美｜高階｜普通」階級切換
+ * - 武器正交 1 孔混插（攻速核心／混沌核心）獨立勾選；限 1 防具符文（崇敬基準）收斂於自動推導
+ * - 完整向下相容舊版 `chrome.storage.local` 儲存鍵（如 `auto_phys`、`auto_elem`、`phys_flat`、`auto_block`）
  */
 import { t, type I18nKey } from '@/utils/i18n';
 import {
   AUGMENT_IDS,
-  TIER_AUGMENT_IDS,
   findAugmentById,
-  formatAugmentEffectText,
   getActivePoE2Socketables,
   getAugmentEffect,
   getEffectScalarValue,
@@ -28,15 +26,11 @@ import {
   type WeaponRuneConfig,
 } from './types';
 
-export type RuneTabMode = 'auto' | 'manual';
-
 export interface RuneOptionSpec<TConfig> {
   key: string;
   label: string;
   shortLabel: string;
   meta?: string;
-  /** 所屬模式分頁（'auto' | 'manual' | 'none'） */
-  mode: RuneTabMode | 'none';
   group?: string;
   groupLabel?: string;
   config: TConfig;
@@ -53,8 +47,8 @@ interface TierVariantSpec<TConfig> {
 
 interface TieredRuneOptionDef<TConfig> {
   readonly key: string;
-  readonly mode: RuneTabMode | 'none';
   readonly group: string;
+  readonly groupLabelKey?: I18nKey;
   readonly perfect: TierVariantSpec<TConfig>;
   readonly greater?: TierVariantSpec<TConfig>;
   readonly normal?: TierVariantSpec<TConfig>;
@@ -73,8 +67,8 @@ function makeAutoDef<
   const shortLabelKey = `normalizer.runeShort.${key}` as I18nKey;
   return {
     key,
-    mode: 'auto',
     group: 'auto',
+    groupLabelKey: 'normalizer.runeGroup.auto',
     perfect: {
       labelKey,
       shortLabelKey,
@@ -103,22 +97,10 @@ export const WEAPON_RUNE_DEFS: readonly TieredRuneOptionDef<WeaponRuneConfig>[] 
     'normalizer.runeMeta.auto_dps_greater',
     'normalizer.runeMeta.auto_dps_normal',
   ),
-  makeAutoDef(
-    'auto_phys',
-    'normalizer.runeMeta.auto_phys',
-    'normalizer.runeMeta.auto_phys_greater',
-    'normalizer.runeMeta.auto_phys_normal',
-  ),
-  makeAutoDef(
-    'auto_elem',
-    'normalizer.runeMeta.auto_elem',
-    'normalizer.runeMeta.auto_elem_greater',
-    'normalizer.runeMeta.auto_elem_normal',
-  ),
   {
     key: 'phys_pct',
-    mode: 'manual',
     group: 'manual',
+    groupLabelKey: 'normalizer.runeGroup.weaponManual',
     perfect: {
       labelKey: 'normalizer.rune.phys_20',
       shortLabelKey: 'normalizer.runeShort.phys_20',
@@ -155,48 +137,9 @@ export const WEAPON_RUNE_DEFS: readonly TieredRuneOptionDef<WeaponRuneConfig>[] 
     },
   },
   {
-    key: 'phys_flat',
-    mode: 'manual',
-    group: 'manual',
-    perfect: {
-      labelKey: 'normalizer.rune.phys_flat_9_12',
-      shortLabelKey: 'normalizer.runeShort.phys_flat_9_12',
-      metaKey: 'normalizer.runeMeta.phys_flat_9_12',
-      augmentId: AUGMENT_IDS.greaterTempered,
-      effectKind: 'flat_phys',
-      config: {
-        type: 'flat_phys',
-        value: 10.5,
-        tier: 'perfect',
-        augmentId: AUGMENT_IDS.greaterTempered,
-      },
-    },
-    greater: {
-      labelKey: 'normalizer.rune.phys_flat_9_12',
-      shortLabelKey: 'normalizer.runeShort.phys_flat_9_12',
-      metaKey: 'normalizer.runeMeta.phys_flat_9_12',
-      augmentId: AUGMENT_IDS.greaterTempered,
-      effectKind: 'flat_phys',
-      config: {
-        type: 'flat_phys',
-        value: 10.5,
-        tier: 'greater',
-        augmentId: AUGMENT_IDS.greaterTempered,
-      },
-    },
-    normal: {
-      labelKey: 'normalizer.rune.phys_flat_6_9',
-      shortLabelKey: 'normalizer.runeShort.phys_flat_6_9',
-      metaKey: 'normalizer.runeMeta.phys_flat_6_9',
-      augmentId: AUGMENT_IDS.tempered,
-      effectKind: 'flat_phys',
-      config: { type: 'flat_phys', value: 7.5, tier: 'normal', augmentId: AUGMENT_IDS.tempered },
-    },
-  },
-  {
     key: 'fire_flat',
-    mode: 'manual',
     group: 'manual',
+    groupLabelKey: 'normalizer.runeGroup.weaponManual',
     perfect: {
       labelKey: 'normalizer.rune.fire_17_20',
       shortLabelKey: 'normalizer.runeShort.fire_17_20',
@@ -234,8 +177,8 @@ export const WEAPON_RUNE_DEFS: readonly TieredRuneOptionDef<WeaponRuneConfig>[] 
   },
   {
     key: 'cold_flat',
-    mode: 'manual',
     group: 'manual',
+    groupLabelKey: 'normalizer.runeGroup.weaponManual',
     perfect: {
       labelKey: 'normalizer.rune.cold_16_20',
       shortLabelKey: 'normalizer.runeShort.cold_16_20',
@@ -273,8 +216,8 @@ export const WEAPON_RUNE_DEFS: readonly TieredRuneOptionDef<WeaponRuneConfig>[] 
   },
   {
     key: 'lightning_flat',
-    mode: 'manual',
     group: 'manual',
+    groupLabelKey: 'normalizer.runeGroup.weaponManual',
     perfect: {
       labelKey: 'normalizer.rune.lightning_1_40',
       shortLabelKey: 'normalizer.runeShort.lightning_1_40',
@@ -312,7 +255,6 @@ export const WEAPON_RUNE_DEFS: readonly TieredRuneOptionDef<WeaponRuneConfig>[] 
   },
   {
     key: 'none',
-    mode: 'none',
     group: 'clean',
     perfect: {
       labelKey: 'normalizer.rune.none',
@@ -336,28 +278,9 @@ export const ARMOUR_RUNE_DEFS: readonly TieredRuneOptionDef<ArmourRuneConfig>[] 
     'normalizer.runeMeta.auto_ward_normal',
   ),
   {
-    key: 'auto_block',
-    mode: 'auto',
-    group: 'auto',
-    perfect: {
-      labelKey: 'normalizer.rune.auto_block',
-      shortLabelKey: 'normalizer.runeShort.block_15',
-      metaKey: 'normalizer.runeMeta.block_15',
-      augmentId: AUGMENT_IDS.oxIdol,
-      effectKind: 'block_percent',
-      config: {
-        type: 'block_percent',
-        value: 15,
-        tier: 'perfect',
-        sourceMode: 'auto',
-        augmentId: AUGMENT_IDS.oxIdol,
-      },
-    },
-  },
-  {
     key: 'def_pct',
-    mode: 'manual',
     group: 'manual',
+    groupLabelKey: 'normalizer.runeGroup.armourManual',
     perfect: {
       labelKey: 'normalizer.rune.def_20',
       shortLabelKey: 'normalizer.runeShort.def_20',
@@ -395,8 +318,8 @@ export const ARMOUR_RUNE_DEFS: readonly TieredRuneOptionDef<ArmourRuneConfig>[] 
   },
   {
     key: 'ward_flat',
-    mode: 'manual',
     group: 'manual',
+    groupLabelKey: 'normalizer.runeGroup.armourManual',
     perfect: {
       labelKey: 'normalizer.rune.ward_30',
       shortLabelKey: 'normalizer.runeShort.ward_30',
@@ -424,8 +347,8 @@ export const ARMOUR_RUNE_DEFS: readonly TieredRuneOptionDef<ArmourRuneConfig>[] 
   },
   {
     key: 'ward_pct',
-    mode: 'manual',
     group: 'manual',
+    groupLabelKey: 'normalizer.runeGroup.armourManual',
     perfect: {
       labelKey: 'normalizer.rune.ward_20pct',
       shortLabelKey: 'normalizer.runeShort.ward_20pct',
@@ -442,8 +365,8 @@ export const ARMOUR_RUNE_DEFS: readonly TieredRuneOptionDef<ArmourRuneConfig>[] 
   },
   {
     key: 'block_15',
-    mode: 'manual',
     group: 'manual',
+    groupLabelKey: 'normalizer.runeGroup.armourManual',
     perfect: {
       labelKey: 'normalizer.rune.block_15',
       shortLabelKey: 'normalizer.runeShort.block_15',
@@ -454,14 +377,12 @@ export const ARMOUR_RUNE_DEFS: readonly TieredRuneOptionDef<ArmourRuneConfig>[] 
         type: 'block_percent',
         value: 15,
         tier: 'perfect',
-        sourceMode: 'manual',
         augmentId: AUGMENT_IDS.oxIdol,
       },
     },
   },
   {
     key: 'none',
-    mode: 'none',
     group: 'clean',
     perfect: {
       labelKey: 'normalizer.rune.none',
@@ -474,7 +395,6 @@ export const ARMOUR_RUNE_DEFS: readonly TieredRuneOptionDef<ArmourRuneConfig>[] 
 export const SCEPTRE_RUNE_DEFS: readonly TieredRuneOptionDef<SceptreRuneConfig>[] = [
   {
     key: 'spirit_15',
-    mode: 'auto',
     group: 'sceptre',
     perfect: {
       labelKey: 'normalizer.rune.spirit_15',
@@ -487,7 +407,6 @@ export const SCEPTRE_RUNE_DEFS: readonly TieredRuneOptionDef<SceptreRuneConfig>[
   },
   {
     key: 'none',
-    mode: 'none',
     group: 'clean',
     perfect: {
       labelKey: 'normalizer.rune.none',
@@ -517,24 +436,6 @@ function resolveDynamicValue<TConfig extends { value: number }>(
   return { ...variant.config, value: getEffectScalarValue(effect) };
 }
 
-function resolveOptionMeta(
-  defKey: string,
-  metaKey: I18nKey | undefined,
-  tier: RuneBudgetTier,
-  catalog: PoE2SocketablesArtifact,
-): string | undefined {
-  if (!metaKey) return undefined;
-  if (defKey === 'auto_elem') {
-    const stormRange = formatAugmentEffectText(
-      catalog,
-      TIER_AUGMENT_IDS[tier].storm,
-      'flat_lightning',
-    );
-    return t(metaKey, { range: stormRange });
-  }
-  return t(metaKey);
-}
-
 function materializeTieredOptions<TConfig extends { value: number }>(
   defs: readonly TieredRuneOptionDef<TConfig>[],
   tier: RuneBudgetTier,
@@ -547,9 +448,9 @@ function materializeTieredOptions<TConfig extends { value: number }>(
       key: def.key,
       label: t(variant.labelKey),
       shortLabel: t(variant.shortLabelKey),
-      meta: resolveOptionMeta(def.key, variant.metaKey, tier, active),
-      mode: def.mode,
+      meta: variant.metaKey ? t(variant.metaKey) : undefined,
       group: def.group,
+      groupLabel: def.groupLabelKey ? t(def.groupLabelKey) : undefined,
       config: resolveDynamicValue(variant, active),
     };
   });
@@ -579,14 +480,8 @@ export function getWeaponRuneKey(config: WeaponRuneConfig): string {
   switch (config.type) {
     case 'auto_dps':
       return 'auto_dps';
-    case 'auto_phys':
-      return 'auto_phys';
-    case 'auto_elem':
-      return 'auto_elem';
     case 'phys_percent':
       return 'phys_pct';
-    case 'flat_phys':
-      return 'phys_flat';
     case 'flat_fire':
       return 'fire_flat';
     case 'flat_cold':
@@ -600,10 +495,7 @@ export function getWeaponRuneKey(config: WeaponRuneConfig): string {
   }
 }
 
-export function getArmourRuneKey(
-  config: ArmourRuneConfig,
-  activeTab: RuneTabMode = 'auto',
-): string {
+export function getArmourRuneKey(config: ArmourRuneConfig): string {
   switch (config.type) {
     case 'auto_def':
     case 'flat_def':
@@ -617,7 +509,7 @@ export function getArmourRuneKey(
     case 'ward_percent':
       return 'ward_pct';
     case 'block_percent':
-      return (config.sourceMode ?? activeTab) === 'manual' ? 'block_15' : 'auto_block';
+      return 'block_15';
     case 'none':
       return 'none';
     default:
@@ -630,37 +522,17 @@ export function getSceptreRuneKey(config: SceptreRuneConfig | undefined): string
   return resolved.type === 'none' ? 'none' : 'spirit_15';
 }
 
-export function getWeaponTabForConfig(config: WeaponRuneConfig): RuneTabMode {
-  return config.type === 'auto_dps' ||
-    config.type === 'auto_phys' ||
-    config.type === 'auto_elem' ||
-    config.type === 'none'
-    ? 'auto'
-    : 'manual';
-}
-
-export function getArmourTabForConfig(
-  config: ArmourRuneConfig,
-  persistedKey?: string,
-): RuneTabMode {
-  if (persistedKey === 'auto_block') return 'auto';
-  if (persistedKey === 'block_15') return 'manual';
-  if (config.sourceMode === 'auto' || config.sourceMode === 'manual') return config.sourceMode;
-  return config.type === 'auto_def' ||
-    config.type === 'auto_ward' ||
-    config.type === 'flat_def' ||
-    config.type === 'none'
-    ? 'auto'
-    : 'manual';
-}
-
 /** 向下相容舊版持久化 key 映射表 */
 export const LEGACY_WEAPON_KEY_MAP: Readonly<
   Record<string, { key: string; tier?: RuneBudgetTier; allowChaosCore?: boolean }>
 > = {
+  auto_phys: { key: 'phys_pct' },
+  auto_elem: { key: 'lightning_flat' },
+  phys_flat: { key: 'phys_pct' },
   phys_20: { key: 'phys_pct', tier: 'perfect' },
   phys_18: { key: 'phys_pct', tier: 'greater' },
-  phys_flat_9_12: { key: 'phys_flat', tier: 'perfect' },
+  phys_flat_9_12: { key: 'phys_pct', tier: 'perfect' },
+  phys_flat_6_9: { key: 'phys_pct', tier: 'normal' },
   fire_17_20: { key: 'fire_flat', tier: 'perfect' },
   fire_13_16: { key: 'fire_flat', tier: 'greater' },
   cold_16_20: { key: 'cold_flat', tier: 'perfect' },
@@ -673,6 +545,7 @@ export const LEGACY_WEAPON_KEY_MAP: Readonly<
 export const LEGACY_ARMOUR_KEY_MAP: Readonly<
   Record<string, { key: string; tier?: RuneBudgetTier }>
 > = {
+  auto_block: { key: 'block_15' },
   def_20: { key: 'def_pct', tier: 'perfect' },
   def_18: { key: 'def_pct', tier: 'greater' },
   def_foundations: { key: 'auto_def', tier: 'perfect' },

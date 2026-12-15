@@ -12,12 +12,10 @@ import { translateItemName } from '@/utils/trade-stat-dictionary';
 import {
   getArmourRuneKey,
   getArmourRuneOptions,
-  getArmourTabForConfig,
   getSceptreRuneKey,
   getSceptreRuneOptions,
   getWeaponRuneKey,
   getWeaponRuneOptions,
-  type RuneTabMode,
 } from './presets';
 import {
   getEffectiveArmourDefenseFocus,
@@ -239,7 +237,7 @@ export function formatWeaponTargetLabel(
   let label = opt.shortLabel;
   if (key !== 'none') {
     if (config.weaponRune.allowApsCore) label += `+${t('normalizer.toggle.allowApsCoreShort')}`;
-    if (config.weaponRune.allowChaosCore && config.weaponRune.type !== 'auto_phys') {
+    if (config.weaponRune.allowChaosCore) {
       label += `+${t('normalizer.toggle.allowChaosCoreShort')}`;
     }
   }
@@ -248,11 +246,10 @@ export function formatWeaponTargetLabel(
 
 export function formatArmourTargetLabel(
   config: RuneSubstitutionConfig,
-  armourTab: RuneTabMode = getArmourTabForConfig(config.armourRune),
   socketables?: PoE2SocketablesArtifact,
 ): string {
   const tier = config.armourRune.tier ?? 'perfect';
-  const key = getArmourRuneKey(config.armourRune, armourTab);
+  const key = getArmourRuneKey(config.armourRune);
   const options = getArmourRuneOptions(socketables, tier);
   const baseLabel = (options.find((o) => o.key === key) ?? options[0]).shortLabel;
   const focus = getEffectiveArmourDefenseFocus(config.armourRune);
@@ -286,9 +283,7 @@ export function formatActiveRuneTargets(
   const parts: string[] = [];
   if (presence.hasWeapons) parts.push(formatWeaponTargetLabel(config, socketables));
   if (presence.hasArmours) {
-    parts.push(
-      formatArmourTargetLabel(config, getArmourTabForConfig(config.armourRune), socketables),
-    );
+    parts.push(formatArmourTargetLabel(config, socketables));
   }
   if (presence.hasSceptres) parts.push(formatSceptreTargetLabel(config, socketables));
   return parts.join(' / ');
