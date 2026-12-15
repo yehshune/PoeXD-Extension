@@ -237,7 +237,7 @@ describe('createTwoColumnLayoutController', () => {
     expect(css).toContain('padding-right: 0 !important;');
     expect(css).toContain('scrollbar-gutter: stable !important;');
     expect(css).toContain('::-webkit-scrollbar {\n      width: 6px !important;');
-    // #trade > .navigation 右內距改由控制器依實際捲軸寬度動態同步，不在 CSS 寫死 6px
+    // #trade > .trade__navigation 右內距改由控制器依實際捲軸寬度動態同步，不在 CSS 寫死 6px
     expect(css).not.toContain('padding-right: 6px !important;');
     expect(css).toContain(
       `${TRADE_ROOT_SELECTOR} .results:not([data-poexd-guide-mock]) .resultset > .row`,
@@ -278,12 +278,12 @@ describe('createTwoColumnLayoutController', () => {
       `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"])[${TWO_COLUMN_SEARCH_BAR_ATTR}="single"] ${TRADE_ROOT_SELECTOR} > .top .search-panel > .search-bar:not(.search-advanced) .search-left .multiselect__content-wrapper {\n      min-width: 544px !important;`,
     );
     expect(css).toContain('.wrapper > .logo');
-    // 雙欄未啟用收合頂部時保留原生 .logo 高度（不可縮成 54px），避免 #trade > .navigation 與左上角 .linkBack 重疊
+    // 雙欄未啟用收合頂部時保留原生 .logo 高度（不可縮成 54px），避免 #trade > .trade__navigation 與左上角 .linkBack 重疊
     expect(css).toContain(
       `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) .wrapper > .logo {\n      flex: 0 0 auto !important;\n    }`,
     );
     expect(css).not.toContain('max-width: 72px !important;');
-    // 收合頂部時的上緣間距加在 #trade，避免擠壓單欄模式下固定高度 .navigation 與下方搜尋框的原生間距
+    // 收合頂部時的上緣間距加在 #trade，避免擠壓單欄模式下固定高度 .trade__navigation 與下方搜尋框的原生間距
     expect(css).toContain(
       `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([data-poexd-console-result-only="true"]) #trade {\n      padding-top: 8px !important;`,
     );

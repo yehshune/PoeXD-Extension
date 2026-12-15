@@ -3,8 +3,8 @@
  *
  * - 包住 `fetch`，四份 data API 等到 isolated world 送來 payload（或停用、逾時）才送出，
  *   讓官網開始渲染前就拿得到翻譯資料。
- * - 收到 payload 後把官方介面字典寫進全域 `__`（官網 `translate()` 每次顯示文字都讀它）。
- *   若 Vue app 已經掛載，對所有元件 `$forceUpdate()` 讓已顯示的文字重新取字。
+ * - 收到介面字典後交給 `localeContext` 橋接（官網 `createTranslate()` 每次顯示文字都會查它），
+ *   回填 Trade `static_` 裡已求值的英文選項；若 Vue app 已經掛載，對所有元件 `$forceUpdate()` 讓已顯示的文字重新取字。
  *
  * - payload 帶 data API 字典時，把四份 data API 的回應換成中文版（只換顯示文字，id 不變）。
  *
@@ -195,26 +195,40 @@ interface VNodeLike {
 interface ComponentInstanceLike {
   proxy?: {
     $forceUpdate?: () => void;
+    static_?: unknown;
   } | null;
   subTree?: VNodeLike | null;
 }
 
-function forceUpdateTree(instance: ComponentInstanceLike, visited: Set<unknown>): void {
-  if (visited.has(instance)) return;
+/** 走訪時回傳 true 代表已找到，停止走訪 */
+type ComponentVisitor = (instance: ComponentInstanceLike) => boolean | void;
+
+/** 深度優先走訪 Vue 3 元件樹（含 `<Suspense>` 的 activeBranch 與 ssContent）；visitor 回傳 true 時提早結束 */
+function walkComponentTree(
+  instance: ComponentInstanceLike,
+  visit: ComponentVisitor,
+  visited: Set<unknown> = new Set(),
+): boolean {
+  if (visited.has(instance)) return false;
   visited.add(instance);
-  instance.proxy?.$forceUpdate?.();
-  if (instance.subTree) visitVNode(instance.subTree, visited);
+  if (visit(instance)) return true;
+  return instance.subTree ? walkVNode(instance.subTree, visit, visited) : false;
 }
 
-function visitVNode(vnode: unknown, visited: Set<unknown>): void {
-  if (!vnode || typeof vnode !== 'object') return;
+function walkVNode(vnode: unknown, visit: ComponentVisitor, visited: Set<unknown>): boolean {
+  if (!vnode || typeof vnode !== 'object') return false;
   const node = vnode as VNodeLike;
-  if (node.component) forceUpdateTree(node.component, visited);
-  if (node.suspense?.activeBranch) visitVNode(node.suspense.activeBranch, visited);
-  if (node.ssContent) visitVNode(node.ssContent, visited);
-  if (Array.isArray(node.children)) {
-    for (const child of node.children) visitVNode(child, visited);
+  if (node.component && walkComponentTree(node.component, visit, visited)) return true;
+  if (node.suspense?.activeBranch && walkVNode(node.suspense.activeBranch, visit, visited)) {
+    return true;
   }
+  if (node.ssContent && walkVNode(node.ssContent, visit, visited)) return true;
+  if (Array.isArray(node.children)) {
+    for (const child of node.children) {
+      if (walkVNode(child, visit, visited)) return true;
+    }
+  }
+  return false;
 }
 
 interface VueHostLike {
@@ -235,15 +249,28 @@ function getVueRootInstance(host: VueHostLike): ComponentInstanceLike | null {
   );
 }
 
+const isStaticState = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === 'object';
+
 /**
- * 取得 `poe-next` Trade 掛在 `app._context.provides.static_` 的靜態選項。
+ * 取得官方 Trade 的靜態選項 `static_`：
+ * - `poe-next`（`#trade`）：掛在 `app._context.provides.static_`。
+ * - 新版頁框（`pathofexile2.com` 的 `#app`）：由巢狀 AppWrapper provide，app 層讀不到，
+ *   改從元件樹找到 inject 了它的 Trade 主元件 proxy（實測在第 6 層）。
  */
 function getTradeStaticState(host: VueHostLike): Record<string, unknown> | null {
   const fromProvides = host.__vue_app__?._context?.provides?.static_;
-  if (fromProvides && typeof fromProvides === 'object') {
-    return fromProvides as Record<string, unknown>;
-  }
-  return null;
+  if (isStaticState(fromProvides)) return fromProvides;
+  const root = getVueRootInstance(host);
+  if (!root) return null;
+  let found: Record<string, unknown> | null = null;
+  walkComponentTree(root, (instance) => {
+    const candidate = instance.proxy?.static_;
+    if (!isStaticState(candidate)) return false;
+    found = candidate;
+    return true;
+  });
+  return found;
 }
 
 function translateField(
@@ -323,10 +350,12 @@ export function forceRerenderVueApps(doc: Document): boolean {
     const root = getVueRootInstance(host as unknown as VueHostLike);
     if (!root) continue;
     try {
-      forceUpdateTree(root, new Set());
+      walkComponentTree(root, (instance) => {
+        instance.proxy?.$forceUpdate?.();
+      });
       updated = true;
     } catch {
-      // 官網改版導致結構不符時放棄重繪：只影響已顯示的文字，之後的渲染仍會讀到 `__`
+      // 官網改版導致結構不符時放棄重繪：只影響已顯示的文字，之後的渲染仍會經 `localeContext` 取到譯文
     }
   }
   return updated;
@@ -342,7 +371,6 @@ function lookupUiString(strings: Record<string, string>, key: string): string | 
 }
 
 /**
- * 官網結果區由較新的 `#app` Vue 3 實例渲染（使用私有 `Symbol(locale)`，於英文站不讀 `window.__`）。
  * 依官方 `trade-ui.json` 字典原地轉換 `.row-total h3` 的筆數標題（零手寫字典，符合 ADR-0012）。
  */
 export function translateResultsHeadingText(text: string, strings: Record<string, string>): string {
@@ -377,8 +405,8 @@ export function translateResultsHeadingText(text: string, strings: Record<string
 
 /**
  * TODO(poe-next-cleanup): 全服升上 poe-next 後確認結果區所有文字皆由 `localeContext` 覆蓋，再決定是否移除此 DOM 補翻。
- * 將官網 `#app` 結果區內未走 `window.__` 的介面文字（筆數標題、版型提示、載入更多、找不到物品）
- * 以官方 `trade-ui.json` 字典原地替換；字典缺鍵時保留原文。回傳更新節點數。
+ * 將官網結果區（`.results`）內的介面文字（筆數標題、版型提示、載入更多、找不到物品）
+ * 以合併後的介面字典原地替換，作為 `localeContext` 沒涵蓋時的兜底；字典缺鍵時保留原文。回傳更新節點數。
  */
 export function localizeResultsAppDom(doc: Document, strings: Record<string, string>): number {
   let updated = 0;

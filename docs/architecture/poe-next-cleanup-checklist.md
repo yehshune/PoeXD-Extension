@@ -18,7 +18,7 @@
 - **Vue 2 與舊版 `static_` 回退**：
   - `entrypoints/main-world/poe-runtime-reader.ts`、`entrypoints/main-world/host-types.ts`、`e2e/official-page-contract.ts`、`e2e/stat-group-template.e2e.ts`：移除 Vue 2 `__vue__`（含 `$children` / `_data.static_` BFS）、`.layout` / `body` / `.search-advanced-items` 與舊版第 0 層 `proxy.static_` 回退（保留 `#trade` 的 `provides.static_` 與新版頁框 `#app` 深層 Trade 主元件的 `proxy.static_`）。
 - **市集漢化 `window.__` 與第 0 層 `proxy.static_`**：
-  - `utils/market-translation-page.ts`：移除 `applyUiDictionary`（`window.__` 寫入）與 `getTradeStaticState` 的 `proxy.static_` 回退（僅保留 `provides.static_`）。
+  - `utils/market-translation-page.ts`：移除 `applyUiDictionary`（`window.__` 寫入）與 `getTradeStaticState` 的第 0 層 `proxy.static_` 回退。實機確認 `pathofexile2.com` 的 `static_` 在第 6 層 Trade 主元件上、第 0 層本來就讀不到，因此 `getTradeStaticState` 讀不到 `provides.static_` 時改走訪元件樹找深層 `proxy.static_`（與 `forceRerenderVueApps` 共用 `walkComponentTree`）。
 - **擴充不再即時刷新 `translate.zh_*.js`**：
   - `utils/market-translation-live.ts`、`utils/market-translation/live-parsers.ts`、`utils/market-live-cache.ts`、`utils/market-translation-runtime.ts`：移除 `ui` 來源、`parseOfficialTranslateJs` 與 `poexd_market_live_ui_*` 快取槽位；舊槽位在下次刷新與 `clearAll()` 時清除。
   - 理由（2026-12-15 實機）：`translate.zh_*.js` 停在 2026-11，內容與打包的 `trade-ui.json` 相同。國際服、台服、國服註冊的是同一組 5 份 `/dist/zh_*.<hash>.json`，各 CDN 上同 hash 的內容逐位元相同；擴充在頁面上由 `market-translation-locale-context` 抓取並併入 `getMergedUi()`，結果區與 `static_` 補翻都已使用。

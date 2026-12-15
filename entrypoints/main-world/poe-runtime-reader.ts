@@ -166,6 +166,8 @@ export function awaitOfficialRouteMutation(
  * - `boolean`（舊版）直接回傳；
  * - Deferred 物件（`poe-next`：`{ state: 'resolved' | 'pending' | ... }`）以 `state === 'resolved'` 判定；
  * - 無法判斷時回傳 `null`。
+ *
+ * TODO(poe-next-cleanup): 全服都是 poe-next 後可簡化為只支援 Deferred `{ state }`。
  */
 export function resolveTradeRootLoaded(loaded: HostTradeRoot['loaded']): boolean | null {
   if (typeof loaded === 'boolean') return loaded;

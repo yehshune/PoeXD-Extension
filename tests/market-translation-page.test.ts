@@ -5,7 +5,6 @@ import {
   forceRerenderVueApps,
   isTradeDataRequest,
   localizeResultsAppDom,
-  localizeTradeStoreUi,
   startMarketTranslationPage,
   translateResultsHeadingText,
   wrapFetchWithGate,
@@ -337,62 +336,6 @@ describe('forceRerenderVueApps', () => {
   });
 });
 
-describe('localizeTradeStoreUi', () => {
-  it('原地回填 provides.static_ 中已求值的英文靜態選項，保留物件參考且冪等', () => {
-    const defaultLayout = { text: 'Controls at Bottom (Default)', value: null };
-    const state = {
-      account: {
-        status: [{ id: 'league', text: 'Show my Status (Default)' }],
-        languages: [{ id: '', text: 'Last Client Language (Default)' }],
-        statusRetrieving: 'Fetching...',
-      },
-      exchangeStatus: [{ id: 'online', text: 'Online Only' }],
-      searchBarLayouts: [defaultLayout],
-      socketVariants: [{ text: 'Default', value: 1 }],
-      notifications: [{ file: 'audio/trade/pulse.mp3', name: 'Pulse' }],
-      notificationVolumes: [
-        { text: 'Muted', value: 0 },
-        { text: '10%', value: 10 },
-      ],
-      statGroups: [{ type: 'and', title: 'And', tip: 'Match all' }],
-    };
-    const host = document.createElement('div');
-    host.setAttribute('data-v-app', '');
-    (host as any).__vue_app__ = { _context: { provides: { static_: state } } };
-    document.body.appendChild(host);
-
-    const strings = {
-      'Show my Status (Default)': '顯示我的上線狀態（預設）',
-      'Last Client Language (Default)': '上次登入語言（預設）',
-      'Fetching...': '讀取中...',
-      'Online Only': '只顯示線上',
-      'Controls at Bottom (Default)': '底部控制 (預設)',
-      Default: '預設',
-      Pulse: '脈搏',
-      Muted: '靜音',
-      And: '且',
-      'Match all': '符合全部',
-    };
-
-    expect(localizeTradeStoreUi(document, strings)).toBe(10);
-    expect(state.searchBarLayouts[0]).toBe(defaultLayout);
-    expect(defaultLayout.text).toBe('底部控制 (預設)');
-    expect(state.socketVariants[0].text).toBe('預設');
-    expect(state.notifications[0].name).toBe('脈搏');
-    expect(state.notificationVolumes[0].text).toBe('靜音');
-    expect(state.notificationVolumes[1].text).toBe('10%');
-    expect(state.account.status[0].text).toBe('顯示我的上線狀態（預設）');
-    expect(state.account.languages[0].text).toBe('上次登入語言（預設）');
-    expect(state.account.statusRetrieving).toBe('讀取中...');
-    expect(state.exchangeStatus[0].text).toBe('只顯示線上');
-    expect(state.statGroups[0]).toEqual({ type: 'and', title: '且', tip: '符合全部' });
-
-    // 第二次執行為冪等，不再重複修改
-    expect(localizeTradeStoreUi(document, strings)).toBe(0);
-    host.remove();
-  });
-});
-
 describe('startMarketTranslationPage', () => {
   const post = (data: unknown) =>
     window.dispatchEvent(new MessageEvent('message', { data, source: window }));
@@ -690,31 +633,6 @@ describe('translateResultsHeadingText & localizeResultsAppDom', () => {
     results.remove();
     stop();
     postSpy.mockRestore();
-  });
-
-  it('localizeTradeStoreUi 同步支援新版 poe-next 掛在 app._context.provides.static_ 的靜態選項', () => {
-    const host = document.createElement('div');
-    host.setAttribute('data-v-app', '');
-    const staticState = {
-      account: { status: [{ id: 'league', text: 'Show my Status (Default)' }] },
-      statGroups: [
-        { type: 'and', title: 'And' },
-        { type: 'not', title: 'Not' },
-      ],
-    };
-    (host as any).__vue_app__ = { _context: { provides: { static_: staticState } } };
-    document.body.appendChild(host);
-
-    const updated = localizeTradeStoreUi(document, {
-      'Show my Status (Default)': '顯示我的狀態(默認)',
-      And: '和',
-      Not: '不',
-    });
-    expect(updated).toBe(3);
-    expect(staticState.account.status[0].text).toBe('顯示我的狀態(默認)');
-    expect(staticState.statGroups.map((g) => g.title)).toEqual(['和', '不']);
-
-    host.remove();
   });
 
   it('forceRerenderVueApps 同步遞迴 Vue 3 <Suspense> 的 activeBranch 與 ssContent', () => {
