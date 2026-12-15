@@ -17,6 +17,12 @@ import {
   formatLocalizedPoe2ItemName,
   formatPrimaryCurrencyCost,
 } from '@/utils/poe2-normalizer/display';
+import {
+  FALLBACK_POE2_SOCKETABLES,
+  findAugmentById,
+  getActivePoE2Socketables,
+  getAugmentEffect,
+} from '@/utils/poe2-normalizer/socketables';
 import { createSvgIcon, type SvgIconSpec } from '@/utils/safe-dom';
 
 export const OVERRIDE_POPOVER_CLASS = 'poexd-override-popover';
@@ -357,6 +363,17 @@ export function buildOverridePopoverElement(
       : t('normalizer.hover.planNone');
   planSec.appendChild(createTextEl(doc, 'div', 'poexd-override-popover-plan', planSummary));
 
+  const calcStepText = buildCalculationStepText(stats, targetText);
+  if (calcStepText) {
+    const calcBox = doc.createElement('div');
+    calcBox.className = 'poexd-override-popover-calc';
+    calcBox.append(
+      createTextEl(doc, 'span', 'poexd-override-popover-calc-k', t('normalizer.hover.calcLabel')),
+      createTextEl(doc, 'span', 'poexd-override-popover-calc-v', calcStepText),
+    );
+    planSec.appendChild(calcBox);
+  }
+
   if (analysis.lockedSockets > 0) {
     const lockedEl = doc.createElement('div');
     lockedEl.className = 'poexd-override-popover-warn poexd-override-popover-lock-row';
@@ -385,8 +402,284 @@ export function buildOverridePopoverElement(
   return card;
 }
 
+interface RectLike {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
+
+function summarizePlanEffects(stats: NormalizedItemStats): string[] {
+  if (stats.plan.length === 0) return [];
+  const catalog = getActivePoE2Socketables();
+  const parts: string[] = [];
+  const scaleRange = (range: readonly [number, number], count: number): string =>
+    `${range[0] * count}–${range[1] * count}`;
+
+  for (const item of stats.plan) {
+    const entry =
+      findAugmentById(catalog, item.augmentId) ??
+      findAugmentById(FALLBACK_POE2_SOCKETABLES, item.augmentId);
+    if (!entry) continue;
+
+    if (stats.type === 'weapon') {
+      const phys = getAugmentEffect(entry, 'phys_percent');
+      if (phys?.value) {
+        parts.push(t('normalizer.hover.effectPhysPct', { val: phys.value * item.count }));
+      }
+      const flatPhys = getAugmentEffect(entry, 'flat_phys');
+      if (flatPhys?.range) {
+        parts.push(
+          t('normalizer.hover.effectFlatPhys', { val: scaleRange(flatPhys.range, item.count) }),
+        );
+      }
+      const fire = getAugmentEffect(entry, 'flat_fire');
+      if (fire?.range) {
+        parts.push(
+          t('normalizer.hover.effectFlatFire', { val: scaleRange(fire.range, item.count) }),
+        );
+      }
+      const cold = getAugmentEffect(entry, 'flat_cold');
+      if (cold?.range) {
+        parts.push(
+          t('normalizer.hover.effectFlatCold', { val: scaleRange(cold.range, item.count) }),
+        );
+      }
+      const ltng = getAugmentEffect(entry, 'flat_lightning');
+      if (ltng?.range) {
+        parts.push(
+          t('normalizer.hover.effectFlatLightning', { val: scaleRange(ltng.range, item.count) }),
+        );
+      }
+      const chaos = getAugmentEffect(entry, 'flat_chaos');
+      if (chaos?.range) {
+        parts.push(
+          t('normalizer.hover.effectFlatChaos', { val: scaleRange(chaos.range, item.count) }),
+        );
+      }
+      const aps = getAugmentEffect(entry, 'aps_percent');
+      if (aps?.value) {
+        parts.push(t('normalizer.hover.effectApsPct', { val: aps.value * item.count }));
+      }
+    } else if (stats.type === 'armour') {
+      const defPct = getAugmentEffect(entry, 'def_percent');
+      if (defPct?.value) {
+        parts.push(t('normalizer.hover.effectDefPct', { val: defPct.value * item.count }));
+      }
+      const fAr = getAugmentEffect(entry, 'flat_armour')?.value ?? 0;
+      const fEv = getAugmentEffect(entry, 'flat_evasion')?.value ?? 0;
+      const fEs = getAugmentEffect(entry, 'flat_es')?.value ?? 0;
+      if (fAr > 0 || fEv > 0 || fEs > 0) {
+        parts.push(
+          t('normalizer.hover.effectFlatDef', {
+            ar: fAr * item.count,
+            ev: fEv * item.count,
+            es: fEs * item.count,
+          }),
+        );
+      }
+      const flatWard = getAugmentEffect(entry, 'flat_ward');
+      if (flatWard?.value) {
+        parts.push(t('normalizer.hover.effectFlatWard', { val: flatWard.value * item.count }));
+      }
+      const wardPct = getAugmentEffect(entry, 'ward_percent');
+      if (wardPct?.value) {
+        parts.push(t('normalizer.hover.effectWardPct', { val: wardPct.value * item.count }));
+      }
+      const blockPct = getAugmentEffect(entry, 'block_percent');
+      if (blockPct?.value) {
+        parts.push(t('normalizer.hover.effectBlockPct', { val: blockPct.value * item.count }));
+      }
+    } else {
+      const spiritPct = getAugmentEffect(entry, 'spirit_percent');
+      if (spiritPct?.value) {
+        parts.push(t('normalizer.hover.effectSpiritPct', { val: spiritPct.value * item.count }));
+      }
+    }
+  }
+  return parts;
+}
+
+function buildCalculationStepText(stats: NormalizedItemStats, targetText: string): string | null {
+  const actualQual = stats.currentQuality ?? stats.baselineQuality;
+  const baseQual = stats.baselineQuality;
+  const targetQual = stats.targetQuality;
+  const effectParts = summarizePlanEffects(stats);
+  if (targetQual > baseQual) {
+    effectParts.unshift(t('normalizer.hover.calcTargetQual', { qual: targetQual }));
+  }
+
+  if (stats.type === 'weapon') {
+    const w = stats as WeaponNormalizedStats;
+    const steps: string[] = [];
+    const hadRunes = Math.abs(w.current.dps - w.clean.dps) >= 0.01;
+    if (hadRunes) {
+      steps.push(t('normalizer.hover.calcCurrent', { val: w.current.dps }));
+      steps.push(t('normalizer.hover.calcStripClean', { val: w.clean.dps }));
+    } else if (actualQual < baseQual) {
+      steps.push(t('normalizer.hover.calcQualClean', { qual: baseQual, val: w.clean.dps }));
+    } else {
+      steps.push(t('normalizer.hover.calcClean', { val: w.clean.dps }));
+    }
+    if (effectParts.length > 0) steps.push(effectParts.join(' · '));
+    const apsChanged = Math.abs(w.potential.aps - w.clean.aps) >= 0.01;
+    const endText = apsChanged
+      ? `${w.potential.dps}（${t('normalizer.hover.calcApsShift', { from: w.clean.aps, to: w.potential.aps })}）`
+      : `${w.potential.dps}`;
+    if (steps.length === 1 && effectParts.length === 0) return null;
+    steps.push(endText);
+    return steps.join(' → ');
+  }
+
+  if (stats.type === 'armour') {
+    const a = stats as ArmourNormalizedStats;
+    const isWardOnly = a.isPureWard && a.potential.ward > 0;
+    const isBlockOnly = a.hasShieldBlock && targetText.endsWith('%');
+    const curVal = isBlockOnly
+      ? a.current.block
+      : isWardOnly
+        ? a.current.ward
+        : a.current.totalDefense;
+    const cleanVal = isBlockOnly ? a.clean.block : isWardOnly ? a.clean.ward : a.clean.totalDefense;
+    const potVal = isBlockOnly
+      ? a.potential.block
+      : isWardOnly
+        ? a.potential.ward
+        : a.potential.totalDefense;
+    const suffix = isBlockOnly ? '%' : '';
+    const steps: string[] = [];
+    const hadRunes = curVal !== cleanVal;
+
+    if (!isBlockOnly && !hadRunes && stats.filledSocketsCount === 0 && actualQual < baseQual) {
+      const rawEst = Math.round((cleanVal * (1 + actualQual / 100)) / (1 + baseQual / 100));
+      steps.push(t('normalizer.hover.calcRawQual', { val: rawEst, qual: actualQual }));
+      steps.push(t('normalizer.hover.calcQualClean', { qual: baseQual, val: cleanVal }));
+    } else if (hadRunes) {
+      steps.push(t('normalizer.hover.calcCurrent', { val: `${curVal}${suffix}` }));
+      steps.push(t('normalizer.hover.calcStripClean', { val: `${cleanVal}${suffix}` }));
+    } else {
+      steps.push(t('normalizer.hover.calcClean', { val: `${cleanVal}${suffix}` }));
+    }
+    if (effectParts.length > 0) steps.push(effectParts.join(' · '));
+    if (steps.length === 1 && effectParts.length === 0) return null;
+    steps.push(`${potVal}${suffix}`);
+    return steps.join(' → ');
+  }
+
+  const s = stats as SceptreNormalizedStats;
+  const steps: string[] = [];
+  if (s.current.spirit !== s.clean.spirit) {
+    steps.push(t('normalizer.hover.calcCurrent', { val: s.current.spirit }));
+    steps.push(t('normalizer.hover.calcStripClean', { val: s.clean.spirit }));
+  } else {
+    steps.push(t('normalizer.hover.calcClean', { val: s.clean.spirit }));
+  }
+  if (effectParts.length > 0) steps.push(effectParts.join(' · '));
+  if (steps.length === 1 && effectParts.length === 0) return null;
+  steps.push(`${s.potential.spirit}`);
+  return steps.join(' → ');
+}
+
+/**
+ * 將結構化說明文字（段落以空行分隔、標題與選項欄位以 `｜` 分隔）轉為具階層的卡片 DOM，
+ * 供武器／防具目標符文的 `?` 說明提示使用。
+ */
+export function renderStructuredHelpTooltip(
+  doc: Document,
+  container: HTMLElement,
+  text: string,
+): void {
+  container.replaceChildren();
+  const blocks = text
+    .split(/\n{2,}/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+
+  for (const block of blocks) {
+    const lines = block
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length === 0) continue;
+
+    const section = doc.createElement('div');
+    section.className = 'poexd-help-section';
+
+    const headParts = lines[0].split('｜');
+    const head = doc.createElement('div');
+    head.className = 'poexd-help-head';
+    head.appendChild(createTextEl(doc, 'span', 'poexd-help-title', headParts[0].trim()));
+    if (headParts[1]) {
+      head.appendChild(createTextEl(doc, 'span', 'poexd-help-tier', headParts[1].trim()));
+    }
+    section.appendChild(head);
+
+    if (lines.length > 1) {
+      const list = doc.createElement('div');
+      list.className = 'poexd-help-list';
+      for (const line of lines.slice(1)) {
+        const parts = line.split('｜');
+        if (parts.length >= 2) {
+          const item = doc.createElement('div');
+          item.className = 'poexd-help-item';
+          item.append(
+            createTextEl(doc, 'div', 'poexd-help-item-title', parts[0].trim()),
+            createTextEl(doc, 'div', 'poexd-help-item-desc', parts[1].trim()),
+          );
+          if (parts[2]) {
+            item.appendChild(createTextEl(doc, 'div', 'poexd-help-item-meta', parts[2].trim()));
+          }
+          list.appendChild(item);
+        } else {
+          list.appendChild(createTextEl(doc, 'div', 'poexd-help-note', line));
+        }
+      }
+      section.appendChild(list);
+    }
+
+    container.appendChild(section);
+  }
+}
+
+function overlapArea(
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+  other: RectLike | null,
+): number {
+  if (!other || other.width <= 0 || other.height <= 0) return 0;
+  const x = Math.max(0, Math.min(left + width, other.right) - Math.max(left, other.left));
+  const y = Math.max(0, Math.min(top + height, other.bottom) - Math.max(top, other.top));
+  return x * y;
+}
+
+function clampCoord(val: number, min: number, max: number): number {
+  return max < min ? min : Math.max(min, Math.min(max, val));
+}
+
+function findRowTitleRect(anchor: HTMLElement): RectLike | null {
+  const row = anchor.closest?.('.row');
+  if (!row) return null;
+  const titleEl = row.querySelector<HTMLElement>(
+    '.itemHeader, .item-popup__header, .itemName, .itemBoxContent .header',
+  );
+  if (!titleEl || typeof titleEl.getBoundingClientRect !== 'function') return null;
+  const r = titleEl.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 ? r : null;
+}
+
 export function removeOverrideHoverPopover(doc: Document): void {
   doc.querySelectorAll(`.${OVERRIDE_POPOVER_CLASS}`).forEach((el) => el.remove());
+}
+
+function findProtectedAnchorRect(anchor: HTMLElement, fallback: RectLike): RectLike {
+  const fieldEl = anchor.closest?.('[data-field]');
+  if (!fieldEl || typeof fieldEl.getBoundingClientRect !== 'function') return fallback;
+  const r = fieldEl.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 ? r : fallback;
 }
 
 export function showOverrideHoverPopover(
@@ -407,13 +700,66 @@ export function showOverrideHoverPopover(
     const win = doc.defaultView;
     const vw = win?.innerWidth ?? 1280;
     const vh = win?.innerHeight ?? 800;
+    const margin = 8;
+    const vGap = 8;
+    const hGap = 12;
     const width = popover.offsetWidth || 280;
     const height = popover.offsetHeight || 180;
-    const left = Math.max(8, Math.min(vw - width - 8, rect.left));
-    const preferBelow = rect.bottom + 8 + height <= vh;
-    const top = preferBelow ? rect.bottom + 4 : Math.max(8, rect.top - height - 4);
-    popover.style.left = `${Math.round(left)}px`;
-    popover.style.top = `${Math.round(top)}px`;
+    const anchorBox = findProtectedAnchorRect(anchor, rect);
+    const titleRect = findRowTitleRect(anchor);
+    const isCompact = Boolean(anchor.closest?.('.results.compact'));
+    const nearRightEdge = anchorBox.right > vw - width - margin;
+
+    const belowLeft = clampCoord(
+      nearRightEdge ? anchorBox.right - width : anchorBox.left,
+      margin,
+      vw - width - margin,
+    );
+    const sideTop = clampCoord(anchorBox.top - 8, margin, vh - height - margin);
+
+    const candidates = isCompact
+      ? [
+          // Compact 版型錨點在列右上角：優先放錨點左側，避開右邊界與標題
+          { left: anchorBox.left - width - hGap, top: sideTop },
+          { left: belowLeft, top: anchorBox.bottom + vGap },
+          { left: anchorBox.right + hGap, top: sideTop },
+          { left: belowLeft, top: anchorBox.top - height - vGap },
+        ]
+      : [
+          // Default 版型錨點在物品底部：優先放下方，再放右側（避開左側物品卡片本體與標題）
+          { left: belowLeft, top: anchorBox.bottom + vGap },
+          { left: anchorBox.right + hGap, top: sideTop },
+          { left: anchorBox.left - width - hGap, top: sideTop },
+          { left: belowLeft, top: anchorBox.top - height - vGap },
+        ];
+
+    let best = candidates[0];
+    let bestScore = Number.POSITIVE_INFINITY;
+
+    for (let i = 0; i < candidates.length; i += 1) {
+      const c = candidates[i];
+      const overflowX = Math.max(0, margin - c.left) + Math.max(0, c.left + width - (vw - margin));
+      const overflowY = Math.max(0, margin - c.top) + Math.max(0, c.top + height - (vh - margin));
+      const clampedLeft = clampCoord(c.left, margin, vw - width - margin);
+      const clampedTop = clampCoord(c.top, margin, vh - height - margin);
+      const anchorHit = overlapArea(clampedLeft, clampedTop, width, height, anchorBox);
+      const titleHit = overlapArea(clampedLeft, clampedTop, width, height, titleRect);
+
+      // 權重：不蓋該欄位與錨點 > 不超出視窗 > 不蓋該行標題 > 維持偏好方向順序
+      const score =
+        (anchorHit > 0 ? 1e9 + anchorHit : 0) +
+        (overflowX + overflowY > 0 ? 1e6 + (overflowX + overflowY) * 100 : 0) +
+        (titleHit > 0 ? 1e3 + titleHit : 0) +
+        i;
+
+      if (score < bestScore) {
+        bestScore = score;
+        best = { left: clampedLeft, top: clampedTop };
+      }
+    }
+
+    popover.style.left = `${Math.round(best.left)}px`;
+    popover.style.top = `${Math.round(best.top)}px`;
   }
 
   return popover;

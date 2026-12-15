@@ -253,22 +253,91 @@ export const SORT_CONTROLS_CSS = `
         position: absolute;
         top: -1px;
         left: calc(100% + 8px);
-        width: 332px;
+        width: 384px;
+        max-width: min(384px, calc(100vw - 24px));
         box-sizing: border-box;
-        padding: 12px 14px;
+        padding: 12px 16px;
         background: oklch(0.145 0.006 250 / 0.99);
-        border: 1px solid oklch(0.92 0.01 80 / 0.18);
+        border: 1px solid oklch(0.92 0.01 80 / 0.16);
         border-radius: 2px;
         box-shadow: 0 12px 28px oklch(0 0 0 / 0.78);
         font-family: var(--poexd-sort-font);
-        font-size: 13px;
+        font-size: 12px;
         font-weight: 400;
-        line-height: 1.55;
+        line-height: 1.5;
         letter-spacing: 0;
-        color: oklch(0.88 0.012 80);
-        white-space: pre-line;
+        font-variant-numeric: tabular-nums;
+        color: oklch(0.84 0.012 80);
+        text-align: left;
         pointer-events: none;
         z-index: 100001;
+      }
+      .poexd-total-controls .poexd-help-section + .poexd-help-section {
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid oklch(0.92 0.01 80 / 0.1);
+      }
+      .poexd-total-controls .poexd-help-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-bottom: 8px;
+        margin-bottom: 8px;
+        border-bottom: 1px solid oklch(0.92 0.01 80 / 0.1);
+      }
+      .poexd-total-controls .poexd-help-title {
+        font-size: 13px;
+        font-weight: 500;
+        color: oklch(0.94 0.014 80);
+      }
+      .poexd-total-controls .poexd-help-tier {
+        padding: 2px 6px;
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 1.25;
+        color: oklch(0.858 0.068 82.8);
+        background: oklch(0.858 0.068 82.8 / 0.12);
+        border: 1px solid oklch(0.858 0.068 82.8 / 0.24);
+        border-radius: 2px;
+      }
+      .poexd-total-controls .poexd-help-list {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .poexd-total-controls .poexd-help-item {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .poexd-total-controls .poexd-help-item-title {
+        font-size: 12.5px;
+        font-weight: 500;
+        color: oklch(0.92 0.025 82);
+      }
+      .poexd-total-controls .poexd-help-item-desc {
+        font-size: 12px;
+        line-height: 1.45;
+        color: oklch(0.76 0.01 250);
+      }
+      .poexd-total-controls .poexd-help-item-meta {
+        margin-top: 2px;
+        padding: 4px 8px;
+        font-size: 11.5px;
+        line-height: 1.45;
+        color: oklch(0.82 0.02 80);
+        background: oklch(0.2 0.008 250 / 0.72);
+        border-left: 2px solid oklch(0.858 0.068 82.8 / 0.45);
+        border-radius: 1px;
+      }
+      .poexd-total-controls .poexd-help-note {
+        margin-top: 4px;
+        padding-top: 8px;
+        border-top: 1px solid oklch(0.92 0.01 80 / 0.08);
+        font-size: 11.5px;
+        line-height: 1.45;
+        color: oklch(0.66 0.012 250);
       }
       @media (max-width: 640px) {
         .poexd-total-controls .poexd-popover-help-tip {

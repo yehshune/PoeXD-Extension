@@ -5,6 +5,7 @@ import {
   type PersistedRuneSelection,
   type RuneSelectionStorage,
 } from '@/entrypoints/content/logic/result-item-normalizer';
+import { removeOverrideHoverPopover } from '@/entrypoints/content/logic/result-item-normalizer-hover';
 import { ResultSortControllerAdapter } from '@/entrypoints/content/logic/result-sort-controller';
 import { SORT_BANNER_CLASS } from '@/entrypoints/content/logic/result-sort-styles';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
@@ -172,6 +173,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     const batch = { searchId: 'q-runes', league: 'Standard', results: [weapon], isNewSearch: true };
     norm.onFetchBatch(batch);
     sort.onFetchBatch(batch);
+    norm.apply(results);
     sort.apply(results);
 
     const weaponPopover = rowTotal.querySelector('.poexd-weapon-popover')!;
@@ -289,6 +291,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     const batch = { searchId: 'q-persist', league: 'Standard', results: items, isNewSearch: true };
     norm.onFetchBatch(batch);
     sort.onFetchBatch(batch);
+    norm.apply(results);
     sort.apply(results);
     await flushMicrotasks();
 
@@ -352,6 +355,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     };
     norm.onFetchBatch(batch);
     sort.onFetchBatch(batch);
+    norm.apply(results);
     sort.apply(results);
     await flushMicrotasks();
 
@@ -387,6 +391,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     const batch = { searchId: 'q-banner', league: 'Standard', results: items, isNewSearch: true };
     norm.onFetchBatch(batch);
     sort.onFetchBatch(batch);
+    norm.apply(results);
     sort.apply(results);
 
     // 預設官方順序：沒有排序橫條，排序鈕未啟用強調
@@ -460,6 +465,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     const batch = { searchId: 'q-esc', league: 'Standard', results: [weapon], isNewSearch: true };
     norm.onFetchBatch(batch);
     sort.onFetchBatch(batch);
+    norm.apply(results);
     sort.apply(results);
 
     const sortBtn = rowTotal.querySelector<HTMLButtonElement>('.poexd-sort-btn')!;
@@ -551,5 +557,77 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     } finally {
       globalThis.ResizeObserver = originalRO;
     }
+  });
+
+  it('將 ? 問號說明渲染為結構化選項清單，並於懸停拆解卡顯示計算過程與避讓右側邊界與標題', () => {
+    const { cache, normalizer: norm, sorter: sort } = setupAdapters(createMemoryStorage().storage);
+    const { results, rowTotal } = mountPoe2TradeDom(
+      makeRowHtml(
+        'w-calc',
+        '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">300</span></span>',
+      ),
+    );
+    const weapon = makeTwoHandWeapon('w-calc', 300, 1.5, 2);
+    cache.ingestBatch([weapon], { sourceSearchId: 'q-calc', league: 'Standard' });
+    const batch = { searchId: 'q-calc', league: 'Standard', results: [weapon], isNewSearch: true };
+    norm.onFetchBatch(batch);
+    sort.onFetchBatch(batch);
+    norm.apply(results);
+    sort.apply(results);
+
+    // 1. 結構化 ? 問號說明卡片
+    const helpTip = rowTotal.querySelector('.poexd-weapon-popover .poexd-popover-help-tip')!;
+    expect(helpTip.querySelector('.poexd-help-title')?.textContent).toBe('自動推導');
+    expect(helpTip.querySelector('.poexd-help-tier')?.textContent).toBe('完美');
+    const itemTitles = Array.from(helpTip.querySelectorAll('.poexd-help-item-title')).map(
+      (el) => el.textContent,
+    );
+    expect(itemTitles).toEqual(['最高總傷害', '純物理傷害', '純元素點傷', '可選 1 孔混插']);
+    expect(helpTip.querySelectorAll('.poexd-help-item-meta').length).toBeGreaterThanOrEqual(3);
+
+    // 2. 物品覆寫懸停拆解卡顯示計算過程，且在 Compact 右側邊界會避讓到左側、不蓋住錨點與標題
+    results.classList.add('compact');
+    const row = results.querySelector<HTMLElement>('.row[data-id="w-calc"]')!;
+    const titleEl = document.createElement('div');
+    titleEl.className = 'itemHeader';
+    row.prepend(titleEl);
+    vi.spyOn(titleEl, 'getBoundingClientRect').mockReturnValue({
+      left: 360,
+      right: 600,
+      top: 290,
+      bottom: 320,
+      width: 240,
+      height: 30,
+      x: 360,
+      y: 290,
+      toJSON: () => ({}),
+    });
+
+    const inline = row.querySelector<HTMLElement>('.poexd-inline-override')!;
+    vi.spyOn(inline, 'getBoundingClientRect').mockReturnValue({
+      left: 960,
+      right: 1000,
+      top: 312,
+      bottom: 328,
+      width: 40,
+      height: 16,
+      x: 960,
+      y: 312,
+      toJSON: () => ({}),
+    });
+
+    inline.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+    const popover = document.querySelector<HTMLElement>('.poexd-override-popover')!;
+    expect(popover).not.toBeNull();
+    expect(popover.querySelector('.poexd-override-popover-calc')?.textContent).toContain(
+      '計算過程',
+    );
+    expect(popover.querySelector('.poexd-override-popover-calc')?.textContent).toContain('300');
+    expect(popover.querySelector('.poexd-override-popover-calc')?.textContent).toContain('→');
+
+    // happy-dom 預設寬度 1024、popover 預設寬度 280：放左側應為 960 - 280 - 12 = 668，完全在錨點左方且在標題右方
+    expect(Number.parseInt(popover.style.left, 10)).toBeLessThanOrEqual(960 - 280);
+    expect(Number.parseInt(popover.style.left, 10)).toBeGreaterThanOrEqual(600);
+    removeOverrideHoverPopover(document);
   });
 });

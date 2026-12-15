@@ -77,18 +77,18 @@ export function buildItemNormalizerCss(): string {
         position: fixed;
         z-index: 99999;
         pointer-events: none;
-        min-width: 280px;
-        max-width: 380px;
+        min-width: 264px;
+        max-width: min(320px, calc(100vw - 16px));
         box-sizing: border-box;
-        padding: 14px;
+        padding: 12px;
         background: oklch(0.155 0.006 250 / 0.98);
         border: 1px solid oklch(0.92 0.01 80 / 0.16);
         border-radius: 2px;
         box-shadow: 0 12px 28px oklch(0 0 0 / 0.72);
         color: oklch(0.92 0.012 80);
         font-family: Verdana, Arial, Helvetica, sans-serif;
-        font-size: 13px;
-        line-height: 1.5;
+        font-size: 12.5px;
+        line-height: 1.4;
         font-variant-numeric: tabular-nums;
         text-align: left;
       }
@@ -142,6 +142,27 @@ export function buildItemNormalizerCss(): string {
         font-size: 13px;
         font-weight: 500;
         color: oklch(0.93 0.015 80);
+      }
+      .poexd-override-popover-calc {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        margin-top: 4px;
+        padding: 6px 8px;
+        background: oklch(0.2 0.008 250 / 0.72);
+        border-left: 2px solid oklch(0.858 0.068 82.8 / 0.45);
+        border-radius: 1px;
+        font-size: 12px;
+        line-height: 1.45;
+      }
+      .poexd-override-popover-calc-k {
+        font-size: 11px;
+        font-weight: 500;
+        color: oklch(0.68 0.015 250);
+      }
+      .poexd-override-popover-calc-v {
+        color: oklch(0.86 0.018 80);
+        word-break: break-word;
       }
       .poexd-override-popover-stats {
         margin-top: 4px;

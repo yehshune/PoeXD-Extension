@@ -14,6 +14,7 @@ import type { PoeVersion } from '@/utils/trade-context';
 import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 import { removeSortBanner } from './result-sort-banner';
+import { renderStructuredHelpTooltip } from './result-item-normalizer-hover';
 
 function makeToolbarSvg(size: string, paths: readonly string[], strokeWidth = '1.75'): SvgIconSpec {
   return {
@@ -305,7 +306,8 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
     const helpTip = doc.createElement('div');
     helpTip.className = 'poexd-popover-help-tip';
     helpTip.setAttribute('role', 'tooltip');
-    helpTip.textContent = spec.helpTooltip;
+    helpTip.dataset.poexdHelpRaw = spec.helpTooltip;
+    renderStructuredHelpTooltip(doc, helpTip, spec.helpTooltip);
 
     helpWrap.append(helpBtn, helpTip);
     headerActions.appendChild(helpWrap);
@@ -564,9 +566,10 @@ export function syncSortToolbarStates(
       const header = popover.querySelector('.poexd-popover-header');
       if (header) setTextIfChanged(header, state.headerText);
     }
-    const helpTip = popover.querySelector('.poexd-popover-help-tip');
-    if (helpTip && state.helpTooltip) {
-      setTextIfChanged(helpTip, state.helpTooltip);
+    const helpTip = popover.querySelector<HTMLElement>('.poexd-popover-help-tip');
+    if (helpTip && state.helpTooltip && helpTip.dataset.poexdHelpRaw !== state.helpTooltip) {
+      helpTip.dataset.poexdHelpRaw = state.helpTooltip;
+      renderStructuredHelpTooltip(helpTip.ownerDocument, helpTip, state.helpTooltip);
     }
     const helpBtn = popover.querySelector('.poexd-popover-help-btn');
     if (helpBtn && state.helpLabel) {
