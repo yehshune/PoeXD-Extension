@@ -182,6 +182,29 @@ describe('MarketLiveCache', () => {
     expect(after.needsRefresh).toBe(false);
   });
 
+  it('只清舊槽位或拆分舊格式而沒有抓取時，保留仍在冷卻中的錯誤紀錄', async () => {
+    const nowMs = 4_200_000;
+    const errorRecord = { failedAt: nowMs - 1000, failedSources: ['static'] };
+    const { store, storage } = createMemoryStorage({
+      'poexd_market_live_ui_zh-TW': {
+        schemaVersion: 1,
+        locale: 'zh-TW',
+        updatedAt: 1,
+        strings: {},
+      },
+      'poexd_market_live_error_poe1_zh-TW': errorRecord,
+    });
+    const cache = createMarketLiveCache({ storage, now: () => nowMs });
+
+    const state = await cache.readRefreshState('poe1', 'zh-TW');
+    expect(state.hasErrorRecord).toBe(true);
+    await cache.writeRefresh('poe1', 'zh-TW', { previous: state, migrateLegacy: false });
+
+    expect(store).not.toHaveProperty('poexd_market_live_ui_zh-TW');
+    expect(store['poexd_market_live_error_poe1_zh-TW']).toEqual(errorRecord);
+    expect((await cache.readRefreshState('poe1', 'zh-TW')).sourcesToFetch).not.toContain('static');
+  });
+
   it('回報並在下次寫入時移除舊版的介面字典槽位，且不再排入 ui 來源', async () => {
     const nowMs = 4_500_000;
     const { store, storage } = createMemoryStorage({

@@ -27,7 +27,6 @@ export type MarketLiveDataSourceKey =
   | 'enStats'
   | 'enFilters'
   | 'enItems';
-export type MarketLiveSourceKey = MarketLiveDataSourceKey;
 
 const DATA_SOURCE_FIELDS = {
   stats: 'stats',
@@ -111,7 +110,7 @@ export interface MarketLiveRefreshState {
   /** 舊版留下的介面字典槽位仍在，下次 writeRefresh 時移除 */
   hasLegacyUi: boolean;
   endpointUpdatedAt: Partial<Record<MarketLiveDataSourceKey, number>>;
-  sourcesToFetch: readonly MarketLiveSourceKey[];
+  sourcesToFetch: readonly MarketLiveDataSourceKey[];
   hasErrorRecord: boolean;
 }
 
@@ -119,7 +118,11 @@ export interface MarketLiveRefreshCommit {
   previous?: MarketLiveRefreshState;
   data?: MarketLiveDataPayload;
   updatedDataSources?: readonly MarketLiveDataSourceKey[];
-  failedSources?: readonly MarketLiveSourceKey[];
+  /**
+   * 本輪實際抓取後失敗的來源。省略代表本輪沒有抓取（只清舊槽位或拆分舊格式），
+   * 既有錯誤紀錄原樣保留；傳空陣列代表全部成功，清除錯誤紀錄。
+   */
+  failedSources?: readonly MarketLiveDataSourceKey[];
   migrateLegacy?: boolean;
 }
 
@@ -331,7 +334,7 @@ function readCooldownSet(
   rawError: unknown,
   nowMs: number,
   force: boolean | undefined,
-): Set<MarketLiveSourceKey> | null {
+): Set<MarketLiveDataSourceKey> | null {
   if (force || !isRecord(rawError) || typeof rawError.failedAt !== 'number') return null;
   if (rawError.failedAt <= 0 || nowMs - rawError.failedAt >= MARKET_LIVE_ERROR_COOLDOWN_MS) {
     return null;
@@ -340,11 +343,11 @@ function readCooldownSet(
     return new Set(DATA_SOURCE_KEYS);
   }
   // 舊版紀錄裡的 'ui' 不在有效來源內，會在這裡被濾掉
-  const valid = new Set<MarketLiveSourceKey>(DATA_SOURCE_KEYS);
+  const valid = new Set<MarketLiveDataSourceKey>(DATA_SOURCE_KEYS);
   return new Set(
     rawError.failedSources.filter(
-      (item): item is MarketLiveSourceKey =>
-        typeof item === 'string' && valid.has(item as MarketLiveSourceKey),
+      (item): item is MarketLiveDataSourceKey =>
+        typeof item === 'string' && valid.has(item as MarketLiveDataSourceKey),
     ),
   );
 }
@@ -461,7 +464,7 @@ export function createMarketLiveCache(options: MarketLiveCacheOptions = {}): Mar
         if (ts !== undefined) endpointUpdatedAt[ep] = ts;
       }
 
-      const shouldFetch = (source: MarketLiveSourceKey, fresh: boolean): boolean =>
+      const shouldFetch = (source: MarketLiveDataSourceKey, fresh: boolean): boolean =>
         Boolean(readOptions.force) || (!fresh && !(cooledDown?.has(source) ?? false));
 
       const sourcesToFetch = DATA_SOURCE_KEYS.filter((ep) =>
@@ -537,7 +540,7 @@ export function createMarketLiveCache(options: MarketLiveCacheOptions = {}): Mar
           failedAt: fetchedAt,
           failedSources: [...commit.failedSources],
         };
-      } else if (commit.previous?.hasErrorRecord) {
+      } else if (commit.failedSources && commit.previous?.hasErrorRecord) {
         nextWrites[errorKey] = { failedAt: 0, failedSources: [] };
       }
 

@@ -13,7 +13,6 @@ import {
   createMarketLiveCache,
   type MarketLiveCache,
   type MarketLiveDataSourceKey,
-  type MarketLiveSourceKey,
 } from './market-live-cache';
 import {
   parseOfficialTradeStats,
@@ -107,7 +106,7 @@ export function createMarketTranslationLiveService(
       return { ok: true, updated: false, sources: [] };
     }
 
-    const toFetch = new Set<MarketLiveSourceKey>(attemptedSources);
+    const toFetch = new Set<MarketLiveDataSourceKey>(attemptedSources);
     const endpoints = getRealmEndpoints(version, locale);
     const [statsRes, staticRes, filtersRes, itemsRes, enStatsRes, enFiltersRes, enItemsRes] =
       await Promise.allSettled([
@@ -173,15 +172,13 @@ export function createMarketTranslationLiveService(
     if (nextEnFields) updatedDataSources.push('enFilters');
     if (nextEnItems) updatedDataSources.push('enItems');
 
-    const updatedSources: MarketLiveSourceKey[] = updatedDataSources;
-
     // 若本次補抓到 enStats 而既有的 stats 尚未依英文對齊，一併修剪既有 stats 以免重複 id 錯位
     let retainedStats = prevData?.stats;
     if (!nextStats && retainedStats && nextEnStats) {
       retainedStats = alignLiveStatsWithEnglish(retainedStats, nextEnStats) ?? undefined;
     }
 
-    const updatedSet = new Set<MarketLiveSourceKey>(updatedSources);
+    const updatedSet = new Set<MarketLiveDataSourceKey>(updatedDataSources);
     const failedSources = attemptedSources.filter((source) => !updatedSet.has(source));
 
     await cache.writeRefresh(version, locale, {
@@ -205,8 +202,8 @@ export function createMarketTranslationLiveService(
       failedSources,
     });
 
-    if (updatedSources.length > 0) {
-      return { ok: true, updated: true, sources: updatedSources };
+    if (updatedDataSources.length > 0) {
+      return { ok: true, updated: true, sources: updatedDataSources };
     }
     return { ok: false, error: '所有官方翻譯來源皆取得失敗或格式不符' };
   }
