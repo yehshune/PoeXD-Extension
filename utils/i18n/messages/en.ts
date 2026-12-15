@@ -2108,6 +2108,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'onboarding.update.highlight.filterShortcuts': 'Filter Shortcuts',
   'onboarding.update.highlight.smartSearch': 'Smart Search',
   'onboarding.update.highlight.marketAnalytics': 'Market Analytics',
+  'onboarding.update.highlight.runeOverride': 'Rune Override 1.0',
   'common.promptTitle': 'Input',
   'common.alertTitle': 'Notice',
   'affixSelector.dialog.title': 'Affix Selector',

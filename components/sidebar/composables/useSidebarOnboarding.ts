@@ -21,6 +21,7 @@ import {
   type OnboardingStore,
 } from '@/utils/onboarding';
 import type { TradePageRole } from '@/utils/live-search-contract';
+import type { PoeVersion } from '@/utils/trade-context';
 
 export function formatVersionTag(version: string | undefined): string {
   if (!version) return '';
@@ -33,6 +34,7 @@ export interface UseSidebarOnboardingOptions {
   preferencesReady: MaybeRefOrGetter<boolean>;
   isCollapsed: MaybeRefOrGetter<boolean>;
   appVersion: string;
+  gameVersion?: MaybeRefOrGetter<PoeVersion>;
   onStartTour: () => void;
   store?: OnboardingStore;
 }
@@ -47,6 +49,7 @@ export function useSidebarOnboarding({
   preferencesReady,
   isCollapsed,
   appVersion,
+  gameVersion,
   onStartTour,
   store,
 }: UseSidebarOnboardingOptions) {
@@ -76,6 +79,7 @@ export function useSidebarOnboarding({
       updateNoticeVersion.value,
       undefined,
       onboarding.value.highlightsSinceVersion,
+      gameVersion ? toValue(gameVersion) : undefined,
     ),
   );
 
