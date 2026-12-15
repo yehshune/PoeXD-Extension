@@ -543,6 +543,62 @@ export const SORT_CONTROLS_CSS = `
         padding-top: 4px;
         border-top: 1px solid var(--poexd-sort-hairline);
       }
+      /* 排序選單雙欄矩陣排版（unslop）：壓縮單欄高度至一屏收完，武器採左 DPS／右單下對稱 */
+      .poexd-total-controls .poexd-sort-popover {
+        width: 312px;
+        max-height: calc(100vh - 96px);
+        overflow-y: auto;
+        padding: 8px;
+      }
+      .poexd-total-controls .poexd-sort-popover .poexd-popover-header {
+        margin: -4px -8px 8px;
+        padding: 8px 12px;
+      }
+      .poexd-total-controls .poexd-sort-popover .poexd-popover-group:not([data-poexd-hidden="1"]) ~ .poexd-popover-group:not([data-poexd-hidden="1"]) {
+        margin-top: 8px;
+        padding-top: 8px;
+      }
+      .poexd-total-controls .poexd-sort-popover .poexd-popover-group-label {
+        padding: 0 4px 4px;
+        font-size: 11px;
+        letter-spacing: 0.01em;
+      }
+      .poexd-total-controls .poexd-sort-popover .poexd-popover-group[data-group="general"],
+      .poexd-total-controls .poexd-sort-popover .poexd-popover-group[data-group="weapon"],
+      .poexd-total-controls .poexd-sort-popover .poexd-popover-group[data-group="armour"] {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px;
+      }
+      .poexd-total-controls .poexd-sort-popover .poexd-popover-group[data-group="general"] > .poexd-popover-group-label,
+      .poexd-total-controls .poexd-sort-popover .poexd-popover-group[data-group="weapon"] > .poexd-popover-group-label,
+      .poexd-total-controls .poexd-sort-popover .poexd-popover-group[data-group="armour"] > .poexd-popover-group-label,
+      .poexd-total-controls .poexd-sort-popover .poexd-popover-item[data-value="default"] {
+        grid-column: 1 / -1;
+      }
+      .poexd-total-controls .poexd-sort-popover .poexd-popover-item {
+        min-height: 28px;
+        padding: 4px 8px;
+        gap: 6px;
+        font-size: 12.5px;
+        border: 1px solid oklch(0.92 0.01 80 / 0.06);
+        background: oklch(0.18 0.006 250 / 0.5);
+        border-radius: 2px;
+      }
+      .poexd-total-controls .poexd-sort-popover .poexd-popover-item:hover {
+        background: oklch(0.3 0.026 76 / 0.65);
+        border-color: oklch(0.858 0.068 82.8 / 0.25);
+      }
+      .poexd-total-controls .poexd-sort-popover .poexd-popover-item.poexd-selected {
+        background: oklch(0.28 0.026 76 / 0.72);
+        border-color: oklch(0.858 0.068 82.8 / 0.42);
+      }
+      .poexd-total-controls .poexd-sort-popover .poexd-popover-right {
+        gap: 4px;
+      }
+      .poexd-total-controls .poexd-sort-popover .poexd-popover-meta {
+        font-size: 11px;
+      }
       .poexd-total-controls .poexd-popover-toggle-row {
         display: flex;
         flex-direction: column;

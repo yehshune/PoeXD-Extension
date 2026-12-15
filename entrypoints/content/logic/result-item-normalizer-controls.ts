@@ -222,6 +222,8 @@ export function getNormalizerSortMetric(
         return stats.potential.dph;
       case 'potential_pdph':
         return stats.potential.pdph;
+      case 'potential_edph':
+        return stats.potential.edph;
       default:
         return 0;
     }

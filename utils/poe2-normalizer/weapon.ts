@@ -82,6 +82,16 @@ interface WeaponPlanEval {
   aps: number;
   dph: number;
   pdph: number;
+  edph: number;
+  afterRune: {
+    pdps: number;
+    edps: number;
+    dps: number;
+    aps: number;
+    dph: number;
+    pdph: number;
+    edph: number;
+  };
   plan: AugmentPlanItem[];
 }
 
@@ -323,8 +333,30 @@ export function normalizeWeapon(
 
   const currentDph = currentAps > 0 ? roundToTwo(currentDps / currentAps) : 0;
   const currentPdph = currentAps > 0 ? roundToTwo(currentPdps / currentAps) : 0;
+  const currentEdph = currentAps > 0 ? roundToTwo(currentEdps / currentAps) : 0;
   const cleanDph = cleanAps > 0 ? roundToTwo(cleanDps / cleanAps) : 0;
   const cleanPdph = cleanAps > 0 ? roundToTwo(cleanPdps / cleanAps) : 0;
+  const cleanEdph = cleanAps > 0 ? roundToTwo(cleanEdps / cleanAps) : 0;
+
+  // 0% 品質、無符文的純原始數值（品質僅乘物理，不影響元素／混沌）
+  const rawPdps =
+    currentPdps > 0 && totalPhysScale > 0 && baseQualScale > 0
+      ? runeFlatPhysAvg > 0
+        ? roundToTwo(cleanBasePhysAvg * cleanPhysScale * (currentAps * cleanApsRatio))
+        : roundToTwo(
+            ((currentPdps * cleanPhysScale) / totalPhysScale / baseQualScale) * cleanApsRatio,
+          )
+      : 0;
+  const rawDps = roundToTwo(rawPdps + cleanEdps + cleanOtherDps);
+  const rawBase = {
+    pdps: rawPdps,
+    edps: cleanEdps,
+    dps: rawDps,
+    aps: cleanAps,
+    dph: cleanAps > 0 ? roundToTwo(rawDps / cleanAps) : 0,
+    pdph: cleanAps > 0 ? roundToTwo(rawPdps / cleanAps) : 0,
+    edph: cleanEdph,
+  };
 
   // 6. 評估任意候選配符組合的函式（支援正交 1 孔攻速核心與 1 孔混沌核心混插）
   const quipolatl = findAugmentById(catalog, AUGMENT_IDS.quipolatl);
@@ -374,14 +406,18 @@ export function normalizeWeapon(
     const qualRatio = baseQualScale > 0 ? targetQualScale / baseQualScale : 1;
 
     let potPdps = 0;
+    let unqualPdps = 0;
     if (runeFlatPhysAvg > 0 || base.flatPhys > 0 || addedFlatPhys > 0) {
-      potPdps = roundToTwo(
-        (cleanBasePhysAvg + base.flatPhys + addedFlatPhys) *
-          potPhysScale *
-          targetQualScale *
-          potApsExact,
-      );
+      const unqualBase =
+        (cleanBasePhysAvg + base.flatPhys + addedFlatPhys) * potPhysScale * potApsExact;
+      unqualPdps = roundToTwo(unqualBase);
+      potPdps = roundToTwo(unqualBase * targetQualScale);
     } else if (currentPdps > 0 && totalPhysScale > 0) {
+      const unqualBase =
+        baseQualScale > 0
+          ? ((currentPdps * potPhysScale) / totalPhysScale / baseQualScale) * potApsRatio
+          : 0;
+      unqualPdps = roundToTwo(unqualBase);
       potPdps = roundToTwo(
         ((currentPdps * potPhysScale) / totalPhysScale) * qualRatio * potApsRatio,
       );
@@ -404,6 +440,10 @@ export function normalizeWeapon(
     const potDps = roundToTwo(potPdps + potEdps + potChaosAndOtherDps);
     const potDph = potApsExact > 0 ? roundToTwo(potDps / potApsExact) : 0;
     const potPdph = potApsExact > 0 ? roundToTwo(potPdps / potApsExact) : 0;
+    const potEdph = potApsExact > 0 ? roundToTwo(potEdps / potApsExact) : 0;
+    const unqualDps = roundToTwo(unqualPdps + potEdps + potChaosAndOtherDps);
+    const unqualDph = potApsExact > 0 ? roundToTwo(unqualDps / potApsExact) : 0;
+    const unqualPdph = potApsExact > 0 ? roundToTwo(unqualPdps / potApsExact) : 0;
 
     const plan: AugmentPlanItem[] = [];
     if (apsCoreCount > 0) {
@@ -439,6 +479,16 @@ export function normalizeWeapon(
       aps: potAps,
       dph: potDph,
       pdph: potPdph,
+      edph: potEdph,
+      afterRune: {
+        pdps: unqualPdps,
+        edps: potEdps,
+        dps: unqualDps,
+        aps: potAps,
+        dph: unqualDph,
+        pdph: unqualPdph,
+        edph: potEdph,
+      },
       plan,
     };
   };
@@ -534,6 +584,8 @@ export function normalizeWeapon(
     targetQuality,
     plan: best.plan,
     ...(completionCost ? { completionCost } : {}),
+    rawBase,
+    afterRune: best.afterRune,
     current: {
       pdps: currentPdps,
       edps: currentEdps,
@@ -541,6 +593,7 @@ export function normalizeWeapon(
       aps: currentAps,
       dph: currentDph,
       pdph: currentPdph,
+      edph: currentEdph,
     },
     clean: {
       pdps: cleanPdps,
@@ -549,6 +602,7 @@ export function normalizeWeapon(
       aps: cleanAps,
       dph: cleanDph,
       pdph: cleanPdph,
+      edph: cleanEdph,
     },
     potential: {
       pdps: best.pdps,
@@ -557,6 +611,7 @@ export function normalizeWeapon(
       aps: best.aps,
       dph: best.dph,
       pdph: best.pdph,
+      edph: best.edph,
       diffDps,
     },
     runeModifiers: {

@@ -23,6 +23,7 @@ export const BOARD_SORT_LABEL_KEYS: Readonly<Record<BoardSortMode, I18nKey>> = {
   'override-dps': 'normalizer.sort.potential_dps',
   'override-pdps': 'normalizer.sort.potential_pdps',
   'override-dph': 'normalizer.sort.potential_dph',
+  'override-edph': 'normalizer.sort.potential_edph',
   'override-def': 'normalizer.sort.potential_def',
   'override-ward': 'normalizer.sort.potential_ward',
   'override-block': 'normalizer.sort.potential_block',

@@ -298,6 +298,16 @@ export interface SocketAnalysis {
   slot: EquipmentSlot;
 }
 
+export interface WeaponDamageSnapshot {
+  pdps: number;
+  edps: number;
+  dps: number;
+  aps: number;
+  dph: number;
+  pdph: number;
+  edph: number;
+}
+
 export interface WeaponNormalizedStats {
   type: 'weapon';
   socketsCount: number;
@@ -310,29 +320,13 @@ export interface WeaponNormalizedStats {
   targetQuality: number;
   plan: AugmentPlanItem[];
   completionCost?: CompletionCostBreakdown;
-  current: {
-    pdps: number;
-    edps: number;
-    dps: number;
-    aps: number;
-    dph: number;
-    pdph: number;
-  };
-  clean: {
-    pdps: number;
-    edps: number;
-    dps: number;
-    aps: number;
-    dph: number;
-    pdph: number;
-  };
-  potential: {
-    pdps: number;
-    edps: number;
-    dps: number;
-    aps: number;
-    dph: number;
-    pdph: number;
+  /** 0% 品質、扣除全部符文的純原始數值 */
+  rawBase?: WeaponDamageSnapshot;
+  /** 0% 品質、套用目標符文後的數值（乘品質前） */
+  afterRune?: WeaponDamageSnapshot;
+  current: WeaponDamageSnapshot;
+  clean: WeaponDamageSnapshot;
+  potential: WeaponDamageSnapshot & {
     diffDps: number;
   };
   runeModifiers: {
@@ -343,6 +337,11 @@ export interface WeaponNormalizedStats {
     incApsPercent: number;
   };
 }
+
+export type ArmourSnapshot = ArmourDefenseValues & {
+  ward: number;
+  block: number;
+};
 
 export interface ArmourNormalizedStats {
   type: 'armour';
@@ -358,14 +357,12 @@ export interface ArmourNormalizedStats {
   hasShieldBlock: boolean;
   plan: AugmentPlanItem[];
   completionCost?: CompletionCostBreakdown;
-  current: ArmourDefenseValues & {
-    ward: number;
-    block: number;
-  };
-  clean: ArmourDefenseValues & {
-    ward: number;
-    block: number;
-  };
+  /** 0% 品質、扣除全部符文的純原始數值 */
+  rawBase?: ArmourSnapshot;
+  /** 0% 品質、套用目標符文後的數值（乘品質前） */
+  afterRune?: ArmourSnapshot;
+  current: ArmourSnapshot;
+  clean: ArmourSnapshot;
   potential: ArmourDefenseValues & {
     diffTotalDefense: number;
     ward: number;
@@ -393,6 +390,14 @@ export interface SceptreNormalizedStats {
   targetQuality: number;
   plan: AugmentPlanItem[];
   completionCost?: CompletionCostBreakdown;
+  /** 0% 品質、扣除全部符文的純原始精魂 */
+  rawBase?: {
+    spirit: number;
+  };
+  /** 0% 品質、套用目標符文後的精魂（乘品質前） */
+  afterRune?: {
+    spirit: number;
+  };
   current: {
     spirit: number;
   };

@@ -619,15 +619,81 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     inline.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
     const popover = document.querySelector<HTMLElement>('.poexd-override-popover')!;
     expect(popover).not.toBeNull();
-    expect(popover.querySelector('.poexd-override-popover-calc')?.textContent).toContain(
-      '計算過程',
+    // 武器應以三段階梯表同時呈現總 DPS、物理 DPS 與物理大傷（從 0% 品質無符起算）
+    const stageRows = Array.from(popover.querySelectorAll('.poexd-override-stage-row')).map((r) =>
+      Array.from(r.children).map((c) => c.textContent?.trim()),
     );
-    expect(popover.querySelector('.poexd-override-popover-calc')?.textContent).toContain('300');
-    expect(popover.querySelector('.poexd-override-popover-calc')?.textContent).toContain('→');
+    expect(stageRows).toEqual([
+      ['', '總 DPS', '物理 DPS', '物理大傷'],
+      ['無符無品', '250', '250', '166.67'],
+      ['插符文後', '350', '350', '233.33'],
+      ['20% 品質', '420', '420', '280'],
+    ]);
+    expect(popover.querySelector('.poexd-override-stage-meta')?.textContent).toContain('總單下');
+    expect(popover.querySelector('.poexd-override-stage-meta')?.textContent).toContain('攻速 1.5');
+    // 純物理武器（元素 DPS = 0）不應顯示多餘的元素單下行
+    expect(popover.querySelectorAll('.poexd-override-stage-meta')).toHaveLength(1);
 
+    // 切為元素符文（完美暴風）後應補顯示「元素 X DPS（單下 Y）」
+    removeOverrideHoverPopover(document);
+    rowTotal
+      .querySelector<HTMLButtonElement>('.poexd-weapon-popover [data-value="auto_elem"]')!
+      .click();
+    row
+      .querySelector<HTMLElement>('.poexd-inline-override')!
+      .dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+    const elemMetas = Array.from(
+      document.querySelectorAll('.poexd-override-popover .poexd-override-stage-meta'),
+    ).map((el) => el.textContent);
+    expect(elemMetas).toHaveLength(2);
+    expect(elemMetas[1]).toBe('元素 61.5 DPS（單下 41）');
+    removeOverrideHoverPopover(document);
+
+    // 武器排序分組採 2×3 對稱順序（左 DPS／右單下），並含元素大傷 potential_edph
+    const weaponSortKeys = Array.from(
+      rowTotal.querySelectorAll(
+        '.poexd-sort-popover .poexd-popover-group[data-group="weapon"] .poexd-popover-item',
+      ),
+    ).map((el) => el.getAttribute('data-value'));
+    expect(weaponSortKeys).toEqual([
+      'potential_dps',
+      'potential_dph',
+      'potential_pdps',
+      'potential_pdph',
+      'potential_edps',
+      'potential_edph',
+    ]);
+    rowTotal
+      .querySelector<HTMLButtonElement>('.poexd-sort-popover [data-value="potential_edph"]')!
+      .click();
+    expect(rowTotal.querySelector('.poexd-sort-btn .poexd-btn-label')?.textContent).toBe(
+      '元素大傷',
+    );
+    rowTotal
+      .querySelector<HTMLButtonElement>('.poexd-sort-popover [data-value="default"]')!
+      .click();
+
+    // 還原預設模式再驗證 Compact 右側邊界避讓
+    rowTotal
+      .querySelector<HTMLButtonElement>('.poexd-weapon-popover [data-value="auto_dps"]')!
+      .click();
+    const restoredInline = row.querySelector<HTMLElement>('.poexd-inline-override')!;
+    vi.spyOn(restoredInline, 'getBoundingClientRect').mockReturnValue({
+      left: 960,
+      right: 1000,
+      top: 312,
+      bottom: 328,
+      width: 40,
+      height: 16,
+      x: 960,
+      y: 312,
+      toJSON: () => ({}),
+    });
+    restoredInline.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+    const repositioned = document.querySelector<HTMLElement>('.poexd-override-popover')!;
     // happy-dom 預設寬度 1024、popover 預設寬度 280：放左側應為 960 - 280 - 12 = 668，完全在錨點左方且在標題右方
-    expect(Number.parseInt(popover.style.left, 10)).toBeLessThanOrEqual(960 - 280);
-    expect(Number.parseInt(popover.style.left, 10)).toBeGreaterThanOrEqual(600);
+    expect(Number.parseInt(repositioned.style.left, 10)).toBeLessThanOrEqual(960 - 280);
+    expect(Number.parseInt(repositioned.style.left, 10)).toBeGreaterThanOrEqual(600);
     removeOverrideHoverPopover(document);
   });
 });

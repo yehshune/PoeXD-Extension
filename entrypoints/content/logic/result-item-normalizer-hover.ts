@@ -17,12 +17,6 @@ import {
   formatLocalizedPoe2ItemName,
   formatPrimaryCurrencyCost,
 } from '@/utils/poe2-normalizer/display';
-import {
-  FALLBACK_POE2_SOCKETABLES,
-  findAugmentById,
-  getActivePoE2Socketables,
-  getAugmentEffect,
-} from '@/utils/poe2-normalizer/socketables';
 import { createSvgIcon, type SvgIconSpec } from '@/utils/safe-dom';
 
 export const OVERRIDE_POPOVER_CLASS = 'poexd-override-popover';
@@ -175,42 +169,142 @@ function appendCostSection(doc: Document, card: HTMLElement, cost: CompletionCos
   card.appendChild(sec);
 }
 
+function appendThreeStageRows(
+  doc: Document,
+  sec: HTMLElement,
+  opts: {
+    rawText: string;
+    runeText: string;
+    finalText: string;
+    showRuneRow: boolean;
+    targetQuality: number;
+    isDown: boolean;
+  },
+): void {
+  const accentClass = opts.isDown
+    ? 'poexd-override-popover-kv--down'
+    : 'poexd-override-popover-kv--accent';
+  const showQualRow = opts.targetQuality > 0;
+  sec.appendChild(
+    createKvRow(
+      doc,
+      t('normalizer.hover.stageRaw'),
+      opts.rawText,
+      'poexd-override-popover-kv--muted',
+    ),
+  );
+  if (opts.showRuneRow) {
+    sec.appendChild(
+      createKvRow(
+        doc,
+        t('normalizer.hover.stageRune'),
+        opts.runeText,
+        showQualRow ? '' : accentClass,
+      ),
+    );
+  }
+  if (showQualRow) {
+    sec.appendChild(
+      createKvRow(
+        doc,
+        t('normalizer.hover.stageQuality', { qual: opts.targetQuality }),
+        opts.finalText,
+        accentClass,
+      ),
+    );
+  }
+}
+
 function appendStatsRows(doc: Document, sec: HTMLElement, stats: NormalizedItemStats): void {
   if (stats.type === 'weapon') {
     const w = stats as WeaponNormalizedStats;
-    const cleanDetail = t('normalizer.hover.weaponSplit', {
-      dps: w.clean.dps,
-      pdps: w.clean.pdps,
-      edps: w.clean.edps,
-    });
-    const potDetail = `${w.potential.dps} DPS (${formatSigned(w.potential.diffDps)})`;
-    sec.append(
-      createKvRow(
+    const raw = w.rawBase ?? w.clean;
+    const rune = w.afterRune ?? w.potential;
+    const final = w.potential;
+    const showRuneRow = w.plan.length > 0 || rune.dps !== raw.dps || rune.pdps !== raw.pdps;
+    const showQualRow = w.targetQuality > 0;
+    const accentMod =
+      final.diffDps < 0 ? 'poexd-override-stage-row--down' : 'poexd-override-stage-row--accent';
+
+    const grid = doc.createElement('div');
+    grid.className = 'poexd-override-stage-grid';
+
+    const appendGridRow = (cells: readonly [string, string, string, string], cls: string) => {
+      const row = doc.createElement('div');
+      row.className = `poexd-override-stage-row ${cls}`;
+      cells.forEach((text, idx) => {
+        row.appendChild(
+          createTextEl(
+            doc,
+            'span',
+            idx === 0 ? 'poexd-override-stage-k' : 'poexd-override-stage-v',
+            text,
+          ),
+        );
+      });
+      grid.appendChild(row);
+    };
+
+    appendGridRow(
+      [
+        '',
+        t('normalizer.hover.colDps'),
+        t('normalizer.hover.colPdps'),
+        t('normalizer.hover.colPdph'),
+      ],
+      'poexd-override-stage-row--head',
+    );
+    appendGridRow(
+      [t('normalizer.hover.stageRaw'), `${raw.dps}`, `${raw.pdps}`, `${raw.pdph}`],
+      'poexd-override-stage-row--muted',
+    );
+    if (showRuneRow) {
+      appendGridRow(
+        [t('normalizer.hover.stageRune'), `${rune.dps}`, `${rune.pdps}`, `${rune.pdph}`],
+        showQualRow ? '' : accentMod,
+      );
+    }
+    if (showQualRow) {
+      appendGridRow(
+        [
+          t('normalizer.hover.stageQuality', { qual: w.targetQuality }),
+          `${final.dps}`,
+          `${final.pdps}`,
+          `${final.pdph}`,
+        ],
+        accentMod,
+      );
+    }
+    sec.appendChild(grid);
+
+    const dphText = raw.dph !== final.dph ? `${raw.dph} → ${final.dph}` : `${final.dph}`;
+    const apsText = raw.aps !== final.aps ? `${raw.aps} → ${final.aps}` : `${final.aps}`;
+    sec.appendChild(
+      createTextEl(
         doc,
-        t('normalizer.hover.cleanBase'),
-        cleanDetail,
-        'poexd-override-popover-kv--muted',
-      ),
-      createKvRow(
-        doc,
-        t('normalizer.hover.afterOverride'),
-        potDetail,
-        w.potential.diffDps < 0
-          ? 'poexd-override-popover-kv--down'
-          : 'poexd-override-popover-kv--accent',
-      ),
-      createKvRow(
-        doc,
-        t('normalizer.hover.dphLabel'),
-        `${w.clean.dph} → ${w.potential.dph}`,
-        'poexd-override-popover-kv--muted',
+        'div',
+        'poexd-override-stage-meta',
+        t('normalizer.hover.weaponMeta', { dph: dphText, aps: apsText }),
       ),
     );
+    if (final.edps > 0) {
+      sec.appendChild(
+        createTextEl(
+          doc,
+          'div',
+          'poexd-override-stage-meta',
+          t('normalizer.hover.weaponElemMeta', { edps: final.edps, edph: final.edph }),
+        ),
+      );
+    }
     return;
   }
 
   if (stats.type === 'armour') {
     const a = stats as ArmourNormalizedStats;
+    const raw = a.rawBase ?? a.clean;
+    const rune = a.afterRune ?? a.potential;
+    const final = a.potential;
     if (!a.isPureWard) {
       const formatDefTotal = (bucket: ArmourDefenseValues): string => {
         const parts: string[] = [];
@@ -223,42 +317,49 @@ function appendStatsRows(doc: Document, sec: HTMLElement, stats: NormalizedItemS
           ? `${bucket.totalDefense} (${parts.join(' / ')})`
           : `${bucket.totalDefense}`;
       };
-      sec.append(
-        createKvRow(
-          doc,
-          t('normalizer.hover.cleanBase'),
-          formatDefTotal(a.clean),
-          'poexd-override-popover-kv--muted',
-        ),
-        createKvRow(
-          doc,
-          t('normalizer.hover.afterOverride'),
-          `${formatDefTotal(a.potential)} (${formatSigned(a.potential.diffTotalDefense)})`,
-          a.potential.diffTotalDefense < 0
-            ? 'poexd-override-popover-kv--down'
-            : 'poexd-override-popover-kv--accent',
-        ),
-      );
+      appendThreeStageRows(doc, sec, {
+        rawText: formatDefTotal(raw),
+        runeText: formatDefTotal(rune),
+        finalText: formatDefTotal(final),
+        showRuneRow: a.plan.length > 0 || rune.totalDefense !== raw.totalDefense,
+        targetQuality: a.targetQuality,
+        isDown: final.diffTotalDefense < 0,
+      });
     }
-    if (a.current.ward > 0 || a.potential.ward > 0) {
-      sec.append(
-        createKvRow(
-          doc,
-          t('normalizer.hover.wardLabel'),
-          `${a.clean.ward} → ${a.potential.ward} (${formatSigned(a.potential.diffWard)})`,
-          a.potential.diffWard < 0
-            ? 'poexd-override-popover-kv--down'
-            : 'poexd-override-popover-kv--accent',
-        ),
-      );
+    if (a.current.ward > 0 || final.ward > 0) {
+      if (a.isPureWard) {
+        appendThreeStageRows(doc, sec, {
+          rawText: `${raw.ward}`,
+          runeText: `${rune.ward}`,
+          finalText: `${final.ward}`,
+          showRuneRow: a.plan.length > 0 || rune.ward !== raw.ward,
+          targetQuality: a.targetQuality,
+          isDown: final.diffWard < 0,
+        });
+      } else {
+        const wardSteps =
+          a.targetQuality > 0 && rune.ward !== raw.ward
+            ? `${raw.ward} → ${rune.ward} → ${final.ward}`
+            : `${raw.ward} → ${final.ward}`;
+        sec.appendChild(
+          createKvRow(
+            doc,
+            t('normalizer.hover.wardLabel'),
+            wardSteps,
+            final.diffWard < 0
+              ? 'poexd-override-popover-kv--down'
+              : 'poexd-override-popover-kv--accent',
+          ),
+        );
+      }
     }
     if (a.hasShieldBlock) {
-      sec.append(
+      sec.appendChild(
         createKvRow(
           doc,
           t('normalizer.hover.blockLabel'),
-          `${a.clean.block}% → ${a.potential.block}% (${formatSigned(a.potential.diffBlock)})`,
-          a.potential.diffBlock < 0
+          `${raw.block}% → ${final.block}% (${formatSigned(final.diffBlock)})`,
+          final.diffBlock < 0
             ? 'poexd-override-popover-kv--down'
             : 'poexd-override-popover-kv--accent',
         ),
@@ -268,16 +369,16 @@ function appendStatsRows(doc: Document, sec: HTMLElement, stats: NormalizedItemS
   }
 
   const s = stats as SceptreNormalizedStats;
-  sec.append(
-    createKvRow(
-      doc,
-      t('normalizer.hover.spiritLabel'),
-      `${s.clean.spirit} → ${s.potential.spirit} (${formatSigned(s.potential.diffSpirit)})`,
-      s.potential.diffSpirit < 0
-        ? 'poexd-override-popover-kv--down'
-        : 'poexd-override-popover-kv--accent',
-    ),
-  );
+  const rawSpirit = s.rawBase?.spirit ?? s.clean.spirit;
+  const runeSpirit = s.afterRune?.spirit ?? s.potential.spirit;
+  appendThreeStageRows(doc, sec, {
+    rawText: `${rawSpirit}`,
+    runeText: `${runeSpirit}`,
+    finalText: `${s.potential.spirit}`,
+    showRuneRow: s.plan.length > 0 || runeSpirit !== rawSpirit,
+    targetQuality: s.targetQuality,
+    isDown: s.potential.diffSpirit < 0,
+  });
 }
 
 export function buildOverridePopoverElement(
@@ -363,17 +464,6 @@ export function buildOverridePopoverElement(
       : t('normalizer.hover.planNone');
   planSec.appendChild(createTextEl(doc, 'div', 'poexd-override-popover-plan', planSummary));
 
-  const calcStepText = buildCalculationStepText(stats, targetText);
-  if (calcStepText) {
-    const calcBox = doc.createElement('div');
-    calcBox.className = 'poexd-override-popover-calc';
-    calcBox.append(
-      createTextEl(doc, 'span', 'poexd-override-popover-calc-k', t('normalizer.hover.calcLabel')),
-      createTextEl(doc, 'span', 'poexd-override-popover-calc-v', calcStepText),
-    );
-    planSec.appendChild(calcBox);
-  }
-
   if (analysis.lockedSockets > 0) {
     const lockedEl = doc.createElement('div');
     lockedEl.className = 'poexd-override-popover-warn poexd-override-popover-lock-row';
@@ -409,177 +499,6 @@ interface RectLike {
   bottom: number;
   width: number;
   height: number;
-}
-
-function summarizePlanEffects(stats: NormalizedItemStats): string[] {
-  if (stats.plan.length === 0) return [];
-  const catalog = getActivePoE2Socketables();
-  const parts: string[] = [];
-  const scaleRange = (range: readonly [number, number], count: number): string =>
-    `${range[0] * count}–${range[1] * count}`;
-
-  for (const item of stats.plan) {
-    const entry =
-      findAugmentById(catalog, item.augmentId) ??
-      findAugmentById(FALLBACK_POE2_SOCKETABLES, item.augmentId);
-    if (!entry) continue;
-
-    if (stats.type === 'weapon') {
-      const phys = getAugmentEffect(entry, 'phys_percent');
-      if (phys?.value) {
-        parts.push(t('normalizer.hover.effectPhysPct', { val: phys.value * item.count }));
-      }
-      const flatPhys = getAugmentEffect(entry, 'flat_phys');
-      if (flatPhys?.range) {
-        parts.push(
-          t('normalizer.hover.effectFlatPhys', { val: scaleRange(flatPhys.range, item.count) }),
-        );
-      }
-      const fire = getAugmentEffect(entry, 'flat_fire');
-      if (fire?.range) {
-        parts.push(
-          t('normalizer.hover.effectFlatFire', { val: scaleRange(fire.range, item.count) }),
-        );
-      }
-      const cold = getAugmentEffect(entry, 'flat_cold');
-      if (cold?.range) {
-        parts.push(
-          t('normalizer.hover.effectFlatCold', { val: scaleRange(cold.range, item.count) }),
-        );
-      }
-      const ltng = getAugmentEffect(entry, 'flat_lightning');
-      if (ltng?.range) {
-        parts.push(
-          t('normalizer.hover.effectFlatLightning', { val: scaleRange(ltng.range, item.count) }),
-        );
-      }
-      const chaos = getAugmentEffect(entry, 'flat_chaos');
-      if (chaos?.range) {
-        parts.push(
-          t('normalizer.hover.effectFlatChaos', { val: scaleRange(chaos.range, item.count) }),
-        );
-      }
-      const aps = getAugmentEffect(entry, 'aps_percent');
-      if (aps?.value) {
-        parts.push(t('normalizer.hover.effectApsPct', { val: aps.value * item.count }));
-      }
-    } else if (stats.type === 'armour') {
-      const defPct = getAugmentEffect(entry, 'def_percent');
-      if (defPct?.value) {
-        parts.push(t('normalizer.hover.effectDefPct', { val: defPct.value * item.count }));
-      }
-      const fAr = getAugmentEffect(entry, 'flat_armour')?.value ?? 0;
-      const fEv = getAugmentEffect(entry, 'flat_evasion')?.value ?? 0;
-      const fEs = getAugmentEffect(entry, 'flat_es')?.value ?? 0;
-      if (fAr > 0 || fEv > 0 || fEs > 0) {
-        parts.push(
-          t('normalizer.hover.effectFlatDef', {
-            ar: fAr * item.count,
-            ev: fEv * item.count,
-            es: fEs * item.count,
-          }),
-        );
-      }
-      const flatWard = getAugmentEffect(entry, 'flat_ward');
-      if (flatWard?.value) {
-        parts.push(t('normalizer.hover.effectFlatWard', { val: flatWard.value * item.count }));
-      }
-      const wardPct = getAugmentEffect(entry, 'ward_percent');
-      if (wardPct?.value) {
-        parts.push(t('normalizer.hover.effectWardPct', { val: wardPct.value * item.count }));
-      }
-      const blockPct = getAugmentEffect(entry, 'block_percent');
-      if (blockPct?.value) {
-        parts.push(t('normalizer.hover.effectBlockPct', { val: blockPct.value * item.count }));
-      }
-    } else {
-      const spiritPct = getAugmentEffect(entry, 'spirit_percent');
-      if (spiritPct?.value) {
-        parts.push(t('normalizer.hover.effectSpiritPct', { val: spiritPct.value * item.count }));
-      }
-    }
-  }
-  return parts;
-}
-
-function buildCalculationStepText(stats: NormalizedItemStats, targetText: string): string | null {
-  const actualQual = stats.currentQuality ?? stats.baselineQuality;
-  const baseQual = stats.baselineQuality;
-  const targetQual = stats.targetQuality;
-  const effectParts = summarizePlanEffects(stats);
-  if (targetQual > baseQual) {
-    effectParts.unshift(t('normalizer.hover.calcTargetQual', { qual: targetQual }));
-  }
-
-  if (stats.type === 'weapon') {
-    const w = stats as WeaponNormalizedStats;
-    const steps: string[] = [];
-    const hadRunes = Math.abs(w.current.dps - w.clean.dps) >= 0.01;
-    if (hadRunes) {
-      steps.push(t('normalizer.hover.calcCurrent', { val: w.current.dps }));
-      steps.push(t('normalizer.hover.calcStripClean', { val: w.clean.dps }));
-    } else if (actualQual < baseQual) {
-      steps.push(t('normalizer.hover.calcQualClean', { qual: baseQual, val: w.clean.dps }));
-    } else {
-      steps.push(t('normalizer.hover.calcClean', { val: w.clean.dps }));
-    }
-    if (effectParts.length > 0) steps.push(effectParts.join(' · '));
-    const apsChanged = Math.abs(w.potential.aps - w.clean.aps) >= 0.01;
-    const endText = apsChanged
-      ? `${w.potential.dps}（${t('normalizer.hover.calcApsShift', { from: w.clean.aps, to: w.potential.aps })}）`
-      : `${w.potential.dps}`;
-    if (steps.length === 1 && effectParts.length === 0) return null;
-    steps.push(endText);
-    return steps.join(' → ');
-  }
-
-  if (stats.type === 'armour') {
-    const a = stats as ArmourNormalizedStats;
-    const isWardOnly = a.isPureWard && a.potential.ward > 0;
-    const isBlockOnly = a.hasShieldBlock && targetText.endsWith('%');
-    const curVal = isBlockOnly
-      ? a.current.block
-      : isWardOnly
-        ? a.current.ward
-        : a.current.totalDefense;
-    const cleanVal = isBlockOnly ? a.clean.block : isWardOnly ? a.clean.ward : a.clean.totalDefense;
-    const potVal = isBlockOnly
-      ? a.potential.block
-      : isWardOnly
-        ? a.potential.ward
-        : a.potential.totalDefense;
-    const suffix = isBlockOnly ? '%' : '';
-    const steps: string[] = [];
-    const hadRunes = curVal !== cleanVal;
-
-    if (!isBlockOnly && !hadRunes && stats.filledSocketsCount === 0 && actualQual < baseQual) {
-      const rawEst = Math.round((cleanVal * (1 + actualQual / 100)) / (1 + baseQual / 100));
-      steps.push(t('normalizer.hover.calcRawQual', { val: rawEst, qual: actualQual }));
-      steps.push(t('normalizer.hover.calcQualClean', { qual: baseQual, val: cleanVal }));
-    } else if (hadRunes) {
-      steps.push(t('normalizer.hover.calcCurrent', { val: `${curVal}${suffix}` }));
-      steps.push(t('normalizer.hover.calcStripClean', { val: `${cleanVal}${suffix}` }));
-    } else {
-      steps.push(t('normalizer.hover.calcClean', { val: `${cleanVal}${suffix}` }));
-    }
-    if (effectParts.length > 0) steps.push(effectParts.join(' · '));
-    if (steps.length === 1 && effectParts.length === 0) return null;
-    steps.push(`${potVal}${suffix}`);
-    return steps.join(' → ');
-  }
-
-  const s = stats as SceptreNormalizedStats;
-  const steps: string[] = [];
-  if (s.current.spirit !== s.clean.spirit) {
-    steps.push(t('normalizer.hover.calcCurrent', { val: s.current.spirit }));
-    steps.push(t('normalizer.hover.calcStripClean', { val: s.clean.spirit }));
-  } else {
-    steps.push(t('normalizer.hover.calcClean', { val: s.clean.spirit }));
-  }
-  if (effectParts.length > 0) steps.push(effectParts.join(' · '));
-  if (steps.length === 1 && effectParts.length === 0) return null;
-  steps.push(`${s.potential.spirit}`);
-  return steps.join(' → ');
 }
 
 /**

@@ -370,8 +370,8 @@ export class ResultSortControllerAdapter {
       buttonLabel: currentSortOpt.shortLabel,
       options: sortOptions.map((opt) => ({
         key: opt.key,
-        label: opt.label,
-        meta: opt.meta,
+        label: opt.menuLabel ?? opt.label,
+        meta: opt.menuMeta,
         group: opt.group,
         groupLabel: opt.groupLabel,
         onSelect: () => this.setSortMode(opt.key),
@@ -426,7 +426,13 @@ export class ResultSortControllerAdapter {
     states.push({
       type: 'sort',
       currentKey: this.sortMode,
-      options: sortOptions,
+      options: sortOptions.map((opt) => ({
+        key: opt.key,
+        label: opt.menuLabel ?? opt.label,
+        meta: opt.menuMeta,
+        group: opt.group,
+        groupLabel: opt.groupLabel,
+      })),
       titleText: t('normalizer.activeSort', { label: formatSortOptionDisplay(currentSortOpt) }),
       headerText: t('normalizer.btn.sortHeader'),
       buttonLabel: currentSortOpt.shortLabel,

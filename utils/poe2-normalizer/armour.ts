@@ -154,7 +154,18 @@ interface ArmourEval {
   ward: number;
   block: number;
   plan: AugmentPlanItem[];
+  combo: ArmourCombo;
+  base: ArmourRuneContribution;
 }
+
+const toArmourSnapshot = (ev: ArmourEval) => ({
+  armour: ev.armour,
+  evasion: ev.evasion,
+  energyShield: ev.energyShield,
+  totalDefense: ev.totalDefense,
+  ward: ev.ward,
+  block: ev.block,
+});
 
 export function normalizeArmour(
   raw: RawPoeItem,
@@ -351,21 +362,16 @@ export function normalizeArmour(
       ward: potWard,
       block: potBlock,
       plan: combo.plan,
+      combo,
+      base,
     };
   };
 
   // 模式不適用或無可替換插槽時保留現有符文，不把既有符文當成被拔除
   const keepCurrent = (): ArmourEval => evaluateCombo({ plan: [] }, existingRunes);
-  // 淨底子：扣除全部現存符文，維持 displayQual
-  const cleanEval = evaluateCombo({ plan: [] }, NO_ARMOUR_RUNES, displayQual);
-  const clean = {
-    armour: cleanEval.armour,
-    evasion: cleanEval.evasion,
-    energyShield: cleanEval.energyShield,
-    totalDefense: cleanEval.totalDefense,
-    ward: cleanEval.ward,
-    block: cleanEval.block,
-  };
+  // 淨底子：扣除全部現存符文，維持 displayQual；rawBase 為 0% 品質無符文
+  const clean = toArmourSnapshot(evaluateCombo({ plan: [] }, NO_ARMOUR_RUNES, displayQual));
+  const rawBase = toArmourSnapshot(evaluateCombo({ plan: [] }, NO_ARMOUR_RUNES, 0));
 
   const targetSockets = socketAnalysis.overridableSockets;
   const armourRune = config.armourRune;
@@ -608,6 +614,7 @@ export function normalizeArmour(
     listingPrice: options?.listingPrice,
   });
 
+  const afterRune = toArmourSnapshot(evaluateCombo(best.combo, best.base, 0));
   return {
     type: 'armour',
     socketsCount: socketAnalysis.currentSockets,
@@ -621,6 +628,8 @@ export function normalizeArmour(
     hasShieldBlock,
     plan: best.plan,
     ...(completionCost ? { completionCost } : {}),
+    rawBase,
+    afterRune,
     current: {
       armour: currentArmour,
       evasion: currentEvasion,
@@ -685,16 +694,19 @@ export function normalizeSceptre(
     ? runeIncSpirit
     : Math.min(runeIncSpirit, lockedIncSpiritRaw);
 
-  const cleanSpirit = scaleStatWithFlatAndQuality({
-    currentVal: currentSpirit,
-    explicitInc: explicitIncSpirit,
-    currentRuneInc: runeIncSpirit,
-    currentRuneFlat: 0,
-    targetRuneInc: 0,
-    targetRuneFlat: 0,
-    baseQuality: currentQuality,
-    targetQuality: currentQuality,
-  });
+  const evalSpirit = (targetRuneInc: number, quality: number) =>
+    scaleStatWithFlatAndQuality({
+      currentVal: currentSpirit,
+      explicitInc: explicitIncSpirit,
+      currentRuneInc: runeIncSpirit,
+      currentRuneFlat: 0,
+      targetRuneInc,
+      targetRuneFlat: 0,
+      baseQuality: currentQuality,
+      targetQuality: quality,
+    });
+  const cleanSpirit = evalSpirit(0, currentQuality);
+  const rawBaseSpirit = evalSpirit(0, 0);
 
   const sceptreRune = config.sceptreRune ?? DEFAULT_SCEPTRE_RUNE_CONFIG;
   const rabbitEntry = findAugmentById(catalog, AUGMENT_IDS.rabbitIdol);
@@ -723,16 +735,8 @@ export function normalizeSceptre(
       ]
     : [];
 
-  const potentialSpirit = scaleStatWithFlatAndQuality({
-    currentVal: currentSpirit,
-    explicitInc: explicitIncSpirit,
-    currentRuneInc: runeIncSpirit,
-    currentRuneFlat: 0,
-    targetRuneInc: keptIncSpirit + targetIncSpirit,
-    targetRuneFlat: 0,
-    baseQuality: currentQuality,
-    targetQuality,
-  });
+  const afterRuneSpirit = evalSpirit(keptIncSpirit + targetIncSpirit, 0);
+  const potentialSpirit = evalSpirit(keptIncSpirit + targetIncSpirit, targetQuality);
 
   const completionCost = computeCompletionCost({
     raw,
@@ -758,6 +762,8 @@ export function normalizeSceptre(
     targetQuality,
     plan,
     ...(completionCost ? { completionCost } : {}),
+    rawBase: { spirit: rawBaseSpirit },
+    afterRune: { spirit: afterRuneSpirit },
     current: { spirit: currentSpirit },
     clean: { spirit: cleanSpirit },
     potential: {

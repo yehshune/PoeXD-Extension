@@ -22,6 +22,7 @@ export type SortMode =
   | 'potential_edps'
   | 'potential_dph'
   | 'potential_pdph'
+  | 'potential_edph'
   | 'potential_def'
   | 'potential_armour'
   | 'potential_evasion'
@@ -88,6 +89,7 @@ export const STAT_DEPENDENT_SORT_MODES: ReadonlySet<SortMode> = new Set<SortMode
   'potential_edps',
   'potential_dph',
   'potential_pdph',
+  'potential_edph',
   'potential_def',
   'potential_armour',
   'potential_evasion',
@@ -100,10 +102,11 @@ export const STAT_DEPENDENT_SORT_MODES: ReadonlySet<SortMode> = new Set<SortMode
 
 export const WEAPON_SORT_MODES: readonly SortMode[] = [
   'potential_dps',
-  'potential_pdps',
-  'potential_edps',
   'potential_dph',
+  'potential_pdps',
   'potential_pdph',
+  'potential_edps',
+  'potential_edph',
 ];
 
 export const ARMOUR_DEFENSE_SORT_MODES: readonly SortMode[] = [
@@ -135,6 +138,10 @@ export interface SortModeOptionSpec {
   key: SortMode;
   label: string;
   shortLabel: string;
+  /** 排序下拉選單內使用的精簡標籤（省去重複的「覆寫」前綴，供 2 欄矩陣排版） */
+  menuLabel?: string;
+  /** 排序下拉選單內顯示的右欄補充（僅價格項顯示方向，數值項方向由分組標題統一標示） */
+  menuMeta?: string;
   meta?: string;
   group?: string;
   groupLabel?: string;
@@ -149,11 +156,13 @@ const STAT_SORT_SPECS: ReadonlyArray<
     groupLabelKey?: I18nKey,
   ]
 > = [
+  // 武器採 2×3 對稱矩陣：左欄每秒 DPS、右欄單下大傷
   ['potential_dps', 'weapon', 'normalizer.sortGroup.weapon'],
-  ['potential_pdps', 'weapon'],
-  ['potential_edps', 'weapon'],
   ['potential_dph', 'weapon'],
+  ['potential_pdps', 'weapon'],
   ['potential_pdph', 'weapon'],
+  ['potential_edps', 'weapon'],
+  ['potential_edph', 'weapon'],
   ['potential_def', 'armour', 'normalizer.sortGroup.armour'],
   ['potential_armour', 'armour'],
   ['potential_evasion', 'armour'],
@@ -164,6 +173,12 @@ const STAT_SORT_SPECS: ReadonlyArray<
   ['cp_ratio', 'value', 'normalizer.sortGroup.value'],
 ];
 
+function resolveStatMenuLabel(key: StatSortMode, label: string, shortLabel: string): string {
+  if (key === 'cp_ratio') return label;
+  if (key === 'potential_dps') return t('normalizer.hover.colDps');
+  return shortLabel.replace(/\s*↓$/, '');
+}
+
 export function getSortModeOptions(includeStatModes: boolean): SortModeOptionSpec[] {
   const ascMeta = t('normalizer.sortDir.asc');
   const descMeta = t('normalizer.sortDir.desc');
@@ -172,6 +187,7 @@ export function getSortModeOptions(includeStatModes: boolean): SortModeOptionSpe
       key: 'default',
       label: t('normalizer.sort.default'),
       shortLabel: t('normalizer.sortShort.default'),
+      menuLabel: t('normalizer.sort.default'),
       group: 'general',
       groupLabel: includeStatModes ? t('normalizer.sortGroup.general') : undefined,
     },
@@ -179,6 +195,8 @@ export function getSortModeOptions(includeStatModes: boolean): SortModeOptionSpe
       key: 'price_asc',
       label: t('normalizer.sort.price_asc'),
       shortLabel: t('normalizer.sortShort.price_asc'),
+      menuLabel: t('normalizer.sortShort.price_asc'),
+      menuMeta: ascMeta,
       meta: ascMeta,
       group: 'general',
     },
@@ -186,6 +204,8 @@ export function getSortModeOptions(includeStatModes: boolean): SortModeOptionSpe
       key: 'price_desc',
       label: t('normalizer.sort.price_desc'),
       shortLabel: t('normalizer.sortShort.price_desc'),
+      menuLabel: t('normalizer.sortShort.price_desc'),
+      menuMeta: descMeta,
       meta: descMeta,
       group: 'general',
     },
@@ -195,14 +215,24 @@ export function getSortModeOptions(includeStatModes: boolean): SortModeOptionSpe
   }
   return [
     ...base,
-    ...STAT_SORT_SPECS.map(([key, group, groupLabelKey]) => ({
-      key,
-      label: t(`normalizer.sort.${key}` as I18nKey),
-      shortLabel: t(`normalizer.sortShort.${key}` as I18nKey),
-      meta: descMeta,
-      group,
-      groupLabel: groupLabelKey ? t(groupLabelKey) : undefined,
-    })),
+    ...STAT_SORT_SPECS.map(([key, group, groupLabelKey]) => {
+      const label = t(`normalizer.sort.${key}` as I18nKey);
+      const shortLabel = t(`normalizer.sortShort.${key}` as I18nKey);
+      const groupLabel = groupLabelKey
+        ? group === 'value'
+          ? t(groupLabelKey)
+          : `${t(groupLabelKey)} · ${descMeta}`
+        : undefined;
+      return {
+        key,
+        label,
+        shortLabel,
+        menuLabel: resolveStatMenuLabel(key, label, shortLabel),
+        meta: descMeta,
+        group,
+        groupLabel,
+      };
+    }),
   ];
 }
 

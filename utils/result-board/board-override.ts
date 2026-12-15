@@ -25,6 +25,7 @@ export type BoardOverrideMetricKey =
   | 'potential_edps'
   | 'potential_dph'
   | 'potential_pdph'
+  | 'potential_edph'
   | 'potential_def'
   | 'potential_ward'
   | 'potential_block'
@@ -34,6 +35,7 @@ export type BoardOverrideSortMode =
   | 'override-dps'
   | 'override-pdps'
   | 'override-dph'
+  | 'override-edph'
   | 'override-def'
   | 'override-ward'
   | 'override-block'
@@ -63,6 +65,7 @@ export const BOARD_OVERRIDE_METRIC_ORDER: readonly BoardOverrideMetricKey[] = [
   'potential_edps',
   'potential_dph',
   'potential_pdph',
+  'potential_edph',
   'potential_def',
   'potential_ward',
   'potential_block',
@@ -75,6 +78,7 @@ export const BOARD_OVERRIDE_METRIC_LABEL_KEYS: Readonly<Record<BoardOverrideMetr
   potential_edps: 'normalizer.sortShort.potential_edps',
   potential_dph: 'normalizer.sortShort.potential_dph',
   potential_pdph: 'normalizer.sortShort.potential_pdph',
+  potential_edph: 'normalizer.sortShort.potential_edph',
   potential_def: 'normalizer.sortShort.potential_def',
   potential_ward: 'normalizer.sortShort.potential_ward',
   potential_block: 'normalizer.sortShort.potential_block',
@@ -87,6 +91,7 @@ const SORT_MODE_TO_METRIC: Readonly<
   'override-dps': 'potential_dps',
   'override-pdps': 'potential_pdps',
   'override-dph': 'potential_dph',
+  'override-edph': 'potential_edph',
   'override-def': 'potential_def',
   'override-ward': 'potential_ward',
   'override-block': 'potential_block',
@@ -97,6 +102,7 @@ export const BOARD_OVERRIDE_SORT_ORDER: readonly Exclude<BoardOverrideSortMode, 
   'override-dps',
   'override-pdps',
   'override-dph',
+  'override-edph',
   'override-def',
   'override-ward',
   'override-block',
@@ -109,6 +115,7 @@ const WEAPON_BOARD_METRICS: ReadonlySet<BoardOverrideMetricKey> = new Set([
   'potential_edps',
   'potential_dph',
   'potential_pdph',
+  'potential_edph',
 ]);
 
 const ARMOUR_BOARD_METRICS: ReadonlySet<BoardOverrideMetricKey> = new Set([
@@ -183,6 +190,10 @@ export function buildBoardOverrideMetrics(
       if (stats.potential.pdph > 0) {
         metrics.potential_pdph = stats.potential.pdph;
         present.add('potential_pdph');
+      }
+      if (stats.potential.edph > 0) {
+        metrics.potential_edph = stats.potential.edph;
+        present.add('potential_edph');
       }
       cpNumerator = stats.potential.dps;
     } else if (stats.type === 'sceptre') {

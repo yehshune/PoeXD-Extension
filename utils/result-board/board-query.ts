@@ -102,6 +102,7 @@ export function sortEntries(
     case 'override-dps':
     case 'override-pdps':
     case 'override-dph':
+    case 'override-edph':
     case 'override-def':
     case 'override-ward':
     case 'override-block':

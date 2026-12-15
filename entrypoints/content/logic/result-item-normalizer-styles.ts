@@ -143,26 +143,48 @@ export function buildItemNormalizerCss(): string {
         font-weight: 500;
         color: oklch(0.93 0.015 80);
       }
-      .poexd-override-popover-calc {
+      .poexd-override-stage-grid {
         display: flex;
         flex-direction: column;
-        gap: 2px;
-        margin-top: 4px;
-        padding: 6px 8px;
-        background: oklch(0.2 0.008 250 / 0.72);
-        border-left: 2px solid oklch(0.858 0.068 82.8 / 0.45);
-        border-radius: 1px;
+        gap: 4px;
+      }
+      .poexd-override-stage-row {
+        display: grid;
+        grid-template-columns: minmax(64px, auto) repeat(3, minmax(0, 1fr));
+        align-items: baseline;
+        gap: 8px;
         font-size: 12px;
-        line-height: 1.45;
+        line-height: 1.4;
       }
-      .poexd-override-popover-calc-k {
+      .poexd-override-stage-row--head {
         font-size: 11px;
-        font-weight: 500;
-        color: oklch(0.68 0.015 250);
+        color: oklch(0.66 0.012 250);
+        padding-bottom: 2px;
+        border-bottom: 1px solid oklch(0.92 0.01 80 / 0.08);
       }
-      .poexd-override-popover-calc-v {
-        color: oklch(0.86 0.018 80);
-        word-break: break-word;
+      .poexd-override-stage-row--muted {
+        color: oklch(0.72 0.012 250);
+      }
+      .poexd-override-stage-row--accent .poexd-override-stage-v {
+        color: oklch(0.858 0.068 82.8);
+        font-weight: 500;
+      }
+      .poexd-override-stage-row--down .poexd-override-stage-v {
+        color: oklch(0.75 0.13 24);
+        font-weight: 500;
+      }
+      .poexd-override-stage-k {
+        white-space: nowrap;
+        color: oklch(0.74 0.012 250);
+      }
+      .poexd-override-stage-v {
+        text-align: right;
+        white-space: nowrap;
+      }
+      .poexd-override-stage-meta {
+        margin-top: 2px;
+        font-size: 11.5px;
+        color: oklch(0.7 0.012 250);
       }
       .poexd-override-popover-stats {
         margin-top: 4px;
