@@ -133,6 +133,12 @@ export function buildAutoHideHeaderCss(): string {
     ${HEADER_OPEN_SCOPE} .wrapper > .logo img {
       max-width: 140px !important;
     }
+
+    /* 自動收合頂部（z-index: 40～43）於單欄單獨啟用時，也要讓官方懸浮卡容器（原生 z-index: 5）高於頂部 Logo 與標頭 */
+    ${HIDE_HEADER_SCOPE} body > .popup-manager,
+    ${HIDE_HEADER_SCOPE} body > #poe-popup-container {
+      z-index: 50 !important;
+    }
   `;
 }
 

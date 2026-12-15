@@ -111,4 +111,38 @@ describe('two-column layout on the next page frame (pathofexile2.com)', () => {
     expect(css).toContain(`${active} main.trade__main > .top {\n      margin: 0 !important;`);
     expect(css).not.toContain(':has(');
   });
+
+  it('elevates official popup containers above two-column filter pane and auto-hide header', () => {
+    const css = buildTwoColumnLayoutCss();
+    const active = `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"])`;
+    const hideHeader = `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([data-poexd-console-result-only="true"])`;
+
+    const popupZ = (scope: string) => {
+      const escaped = scope.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const match = css.match(
+        new RegExp(
+          `${escaped}\\s+body > \\.popup-manager,\\s*${escaped}\\s+body > #poe-popup-container\\s*\\{\\s*z-index:\\s*(\\d+)\\s*!important;`,
+        ),
+      );
+      expect(match, `missing popup z-index rule for ${scope}`).not.toBeNull();
+      return Number(match![1]);
+    };
+
+    const topZ = Number(
+      css.match(/:is\(#trade, main\.trade__main\) > \.top\s*\{[^}]*?z-index:\s*(\d+)\s*!important;/)?.[1],
+    );
+    const topBtnZ = Number(
+      css.match(/\.poexd-two-col-top-btn\s*\{[^}]*?z-index:\s*(\d+)\s*!important;/)?.[1],
+    );
+    const logoZ = Number(
+      css.match(/\.poe2-nav__logo-container\s*\{[^}]*?z-index:\s*(\d+)\s*!important;/)?.[1],
+    );
+
+    expect(topZ).toBeGreaterThan(5);
+    expect(topBtnZ).toBeGreaterThan(topZ);
+    expect(logoZ).toBeGreaterThan(topBtnZ);
+    expect(popupZ(active)).toBeGreaterThan(logoZ);
+    expect(popupZ(hideHeader)).toBeGreaterThan(logoZ);
+    expect(popupZ(active)).toBeLessThan(9999);
+  });
 });

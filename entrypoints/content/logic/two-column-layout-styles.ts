@@ -749,5 +749,12 @@ export function buildTwoColumnLayoutCss(): string {
       width: 22px !important;
       height: 36px !important;
     }
+
+    /* 官方關鍵字／道具懸浮卡容器（原生 z-index: 5）須高於雙欄左篩選欄（15）、回頂端鈕（26）與自動收合頂部（40～43），
+       並維持低於官方燈箱／通知與 PoeXD 浮層 */
+    ${ACTIVE_SCOPE} body > .popup-manager,
+    ${ACTIVE_SCOPE} body > #poe-popup-container {
+      z-index: 50 !important;
+    }
   `;
 }
