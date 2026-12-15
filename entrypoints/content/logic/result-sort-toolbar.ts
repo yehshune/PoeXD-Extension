@@ -6,6 +6,7 @@
 import { t } from '@/utils/i18n';
 import {
   createSvgIcon,
+  createTextEl,
   setAttrIfChanged,
   setTextIfChanged,
   type SvgIconSpec,
@@ -14,18 +15,6 @@ import type { PoeVersion } from '@/utils/trade-context';
 import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 import { removeSortBanner } from './result-sort-banner';
-
-function createHelpTextEl(
-  doc: Document,
-  tag: string,
-  className: string,
-  text: string,
-): HTMLElement {
-  const el = doc.createElement(tag);
-  el.className = className;
-  el.textContent = text;
-  return el;
-}
 
 /**
  * 將結構化說明文字（首行 `標題｜階級`，其餘行 `項目｜說明｜數值`）轉為卡片 DOM，
@@ -45,9 +34,9 @@ function renderStructuredHelpTooltip(doc: Document, container: HTMLElement, text
   const headParts = lines[0].split('｜');
   const head = doc.createElement('div');
   head.className = 'poexd-help-head';
-  head.appendChild(createHelpTextEl(doc, 'span', 'poexd-help-title', headParts[0].trim()));
+  head.appendChild(createTextEl(doc, 'span', 'poexd-help-title', headParts[0].trim()));
   if (headParts[1]) {
-    head.appendChild(createHelpTextEl(doc, 'span', 'poexd-help-tier', headParts[1].trim()));
+    head.appendChild(createTextEl(doc, 'span', 'poexd-help-tier', headParts[1].trim()));
   }
   section.appendChild(head);
 
@@ -60,11 +49,11 @@ function renderStructuredHelpTooltip(doc: Document, container: HTMLElement, text
       const item = doc.createElement('div');
       item.className = 'poexd-help-item';
       item.append(
-        createHelpTextEl(doc, 'div', 'poexd-help-item-title', parts[0].trim()),
-        createHelpTextEl(doc, 'div', 'poexd-help-item-desc', parts[1].trim()),
+        createTextEl(doc, 'div', 'poexd-help-item-title', parts[0].trim()),
+        createTextEl(doc, 'div', 'poexd-help-item-desc', parts[1].trim()),
       );
       if (parts[2]) {
-        item.appendChild(createHelpTextEl(doc, 'div', 'poexd-help-item-meta', parts[2].trim()));
+        item.appendChild(createTextEl(doc, 'div', 'poexd-help-item-meta', parts[2].trim()));
       }
       list.appendChild(item);
     }

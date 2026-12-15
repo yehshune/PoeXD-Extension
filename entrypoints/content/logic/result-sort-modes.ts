@@ -7,6 +7,7 @@ import { t, type I18nKey } from '@/utils/i18n';
 import type { SvgIconSpec } from '@/utils/safe-dom';
 import type {
   ToolbarDropdownOption,
+  ToolbarDropdownOptionState,
   ToolbarDropdownToggle,
   ToolbarSegmentedControl,
   ToolbarSegmentState,
@@ -99,15 +100,6 @@ export const STAT_DEPENDENT_SORT_MODES: ReadonlySet<SortMode> = new Set<SortMode
   'cp_ratio',
 ]);
 
-export const WEAPON_SORT_MODES: readonly SortMode[] = [
-  'potential_dps',
-  'potential_dph',
-  'potential_pdps',
-  'potential_pdph',
-  'potential_edps',
-  'potential_edph',
-];
-
 export const ARMOUR_DEFENSE_SORT_MODES: readonly SortMode[] = [
   'potential_def',
   'potential_armour',
@@ -171,6 +163,22 @@ const STAT_SORT_SPECS: ReadonlyArray<
   ['potential_spirit', 'sceptre', 'normalizer.sortGroup.sceptre'],
   ['cp_ratio', 'value', 'normalizer.sortGroup.value'],
 ];
+
+/** 武器排序模式，順序與排序選單的武器分組一致 */
+export const WEAPON_SORT_MODES: readonly SortMode[] = STAT_SORT_SPECS.filter(
+  ([, group]) => group === 'weapon',
+).map(([key]) => key);
+
+/** 排序選項轉為下拉選單項目（選單內改用精簡標籤與右欄補充） */
+export function toSortMenuOption(opt: SortModeOptionSpec): ToolbarDropdownOptionState {
+  return {
+    key: opt.key,
+    label: opt.menuLabel ?? opt.label,
+    meta: opt.menuMeta,
+    group: opt.group,
+    groupLabel: opt.groupLabel,
+  };
+}
 
 function resolveStatMenuLabel(key: StatSortMode, label: string, shortLabel: string): string {
   if (key === 'cp_ratio') return label;

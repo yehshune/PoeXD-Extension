@@ -17,7 +17,7 @@ import {
   formatLocalizedPoe2ItemName,
   formatPrimaryCurrencyCost,
 } from '@/utils/poe2-normalizer/display';
-import { createSvgIcon, type SvgIconSpec } from '@/utils/safe-dom';
+import { createSvgIcon, createTextEl, type SvgIconSpec } from '@/utils/safe-dom';
 
 export const OVERRIDE_POPOVER_CLASS = 'poexd-override-popover';
 
@@ -56,13 +56,6 @@ export function slotDisplayName(slot: string): string {
 
 function formatSigned(val: number): string {
   return val >= 0 ? `+${val}` : `${val}`;
-}
-
-function createTextEl(doc: Document, tag: string, className: string, text: string): HTMLElement {
-  const el = doc.createElement(tag);
-  el.className = className;
-  el.textContent = text;
-  return el;
 }
 
 function createKvRow(doc: Document, label: string, value: string, extraClass = ''): HTMLElement {
@@ -218,8 +211,8 @@ function appendThreeStageRows(
 function appendStatsRows(doc: Document, sec: HTMLElement, stats: NormalizedItemStats): void {
   if (stats.type === 'weapon') {
     const w = stats as WeaponNormalizedStats;
-    const raw = w.rawBase ?? w.clean;
-    const rune = w.afterRune ?? w.potential;
+    const raw = w.rawBase;
+    const rune = w.afterRune;
     const final = w.potential;
     const showRuneRow = w.plan.length > 0 || rune.dps !== raw.dps || rune.pdps !== raw.pdps;
     const showQualRow = w.targetQuality > 0;
@@ -302,8 +295,8 @@ function appendStatsRows(doc: Document, sec: HTMLElement, stats: NormalizedItemS
 
   if (stats.type === 'armour') {
     const a = stats as ArmourNormalizedStats;
-    const raw = a.rawBase ?? a.clean;
-    const rune = a.afterRune ?? a.potential;
+    const raw = a.rawBase;
+    const rune = a.afterRune;
     const final = a.potential;
     if (!a.isPureWard) {
       const formatDefTotal = (bucket: ArmourDefenseValues): string => {

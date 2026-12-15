@@ -316,9 +316,9 @@ export interface WeaponNormalizedStats {
   plan: AugmentPlanItem[];
   completionCost?: CompletionCostBreakdown;
   /** 0% 品質、扣除全部符文的純原始數值 */
-  rawBase?: WeaponDamageSnapshot;
+  rawBase: WeaponDamageSnapshot;
   /** 0% 品質、套用目標符文後的數值（乘品質前） */
-  afterRune?: WeaponDamageSnapshot;
+  afterRune: WeaponDamageSnapshot;
   current: WeaponDamageSnapshot;
   clean: WeaponDamageSnapshot;
   potential: WeaponDamageSnapshot & {
@@ -353,9 +353,9 @@ export interface ArmourNormalizedStats {
   plan: AugmentPlanItem[];
   completionCost?: CompletionCostBreakdown;
   /** 0% 品質、扣除全部符文的純原始數值 */
-  rawBase?: ArmourSnapshot;
+  rawBase: ArmourSnapshot;
   /** 0% 品質、套用目標符文後的數值（乘品質前） */
-  afterRune?: ArmourSnapshot;
+  afterRune: ArmourSnapshot;
   current: ArmourSnapshot;
   clean: ArmourSnapshot;
   potential: ArmourDefenseValues & {

@@ -22,6 +22,7 @@ import {
   isPurePriceSortMode,
   isStatDependentSortMode,
   PRICE_DEPENDENT_SORT_MODES,
+  toSortMenuOption,
   type SortExtraControl,
   type SortMode,
   type SortPriceSource,
@@ -368,11 +369,7 @@ export class ResultSortControllerAdapter {
       header: t('normalizer.btn.sortHeader'),
       buttonLabel: currentSortOpt.shortLabel,
       options: sortOptions.map((opt) => ({
-        key: opt.key,
-        label: opt.menuLabel ?? opt.label,
-        meta: opt.menuMeta,
-        group: opt.group,
-        groupLabel: opt.groupLabel,
+        ...toSortMenuOption(opt),
         onSelect: () => this.setSortMode(opt.key),
       })),
     });
@@ -425,13 +422,7 @@ export class ResultSortControllerAdapter {
     states.push({
       type: 'sort',
       currentKey: this.sortMode,
-      options: sortOptions.map((opt) => ({
-        key: opt.key,
-        label: opt.menuLabel ?? opt.label,
-        meta: opt.menuMeta,
-        group: opt.group,
-        groupLabel: opt.groupLabel,
-      })),
+      options: sortOptions.map(toSortMenuOption),
       titleText: t('normalizer.activeSort', { label: formatSortOptionDisplay(currentSortOpt) }),
       headerText: t('normalizer.btn.sortHeader'),
       buttonLabel: currentSortOpt.shortLabel,

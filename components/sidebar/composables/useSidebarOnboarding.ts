@@ -79,7 +79,7 @@ export function useSidebarOnboarding({
       updateNoticeVersion.value,
       undefined,
       onboarding.value.highlightsSinceVersion,
-      gameVersion ? toValue(gameVersion) : undefined,
+      toValue(gameVersion),
     ),
   );
 
