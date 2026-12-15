@@ -1,7 +1,7 @@
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
 import {
-  OFFICIAL_TRADE_NAV_CHILD_SELECTORS,
+  OFFICIAL_TRADE_NAV_CHILD_SELECTOR,
   joinScopedSelectors,
 } from '@/utils/trade-navigation-selectors';
 import {
@@ -43,7 +43,7 @@ export const OFFICIAL_NON_RESULT_CHROME_SELECTORS = [
   '.logo',
   '.wrapper > .language-select',
   '.language-select',
-  ...OFFICIAL_TRADE_NAV_CHILD_SELECTORS,
+  OFFICIAL_TRADE_NAV_CHILD_SELECTOR,
   ...NEXT_FRAME_CHROME_SELECTORS,
   `${TRADE_ROOT_SELECTOR} > .top`,
   `${TRADE_ROOT_SELECTOR} .search-panel`,
@@ -89,7 +89,7 @@ html[${CONSOLE_RESULT_ONLY_ATTR}="true"] #statusBar,
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] .wrapper > .linkBack,
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] .wrapper > .logo,
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] .wrapper > .language-select,
-${joinScopedSelectors(`html[${CONSOLE_RESULT_ONLY_ATTR}="true"]`, OFFICIAL_TRADE_NAV_CHILD_SELECTORS, ',\n')},
+html[${CONSOLE_RESULT_ONLY_ATTR}="true"] ${OFFICIAL_TRADE_NAV_CHILD_SELECTOR},
 ${joinScopedSelectors(`html[${CONSOLE_RESULT_ONLY_ATTR}="true"]`, NEXT_FRAME_CHROME_SELECTORS, ',\n')},
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] ${TRADE_ROOT_SELECTOR} > .top,
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] ${TRADE_ROOT_SELECTOR} .search-panel,

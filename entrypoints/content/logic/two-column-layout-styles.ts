@@ -21,7 +21,7 @@ import { buildAutoHideHeaderCss, buildOfficialPopupLayerCss } from './two-column
 import { buildTwoColumnFrameCss } from './two-column-frame-styles';
 import { TRADE_ROOT_SELECTOR as TRADE_ROOT } from '@/utils/trade-page-dom';
 import {
-  OFFICIAL_TRADE_NAV_CHILD_SELECTORS,
+  OFFICIAL_TRADE_NAV_CHILD_SELECTOR,
   OFFICIAL_TRADE_NAV_NOT_SELECTOR,
   OFFICIAL_TRADE_NAV_TABLIST_SELECTORS,
   joinScopedSelectors,
@@ -78,7 +78,7 @@ export function buildTwoColumnLayoutCss(): string {
       position: relative !important;
     }
 
-    ${joinScopedSelectors(ACTIVE_SCOPE, OFFICIAL_TRADE_NAV_CHILD_SELECTORS, ',\n    ')} {
+    ${ACTIVE_SCOPE} ${OFFICIAL_TRADE_NAV_CHILD_SELECTOR} {
       grid-column: 1 / -1 !important;
       grid-row: 1 !important;
       display: flow-root !important;

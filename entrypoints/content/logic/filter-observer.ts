@@ -1,4 +1,5 @@
 import { isDropdownOptionsMutation, mutationTargetElement } from '@/utils/smart-search-dom';
+import { DND_OVERLAY_ATTR, FILTER_OVERLAY_HOST_ATTR } from './filter-drag-drop';
 
 export interface FilterObserverOptions {
   onRefresh: (generation: number) => void;
@@ -13,7 +14,7 @@ export interface FilterObserver {
 function isDragOverlayNode(node: Node): boolean {
   return (
     node instanceof Element &&
-    (node.hasAttribute('data-poexd-drag-overlay-host') || node.hasAttribute('data-dnd-overlay'))
+    (node.hasAttribute(FILTER_OVERLAY_HOST_ATTR) || node.hasAttribute(DND_OVERLAY_ATTR))
   );
 }
 
@@ -29,7 +30,7 @@ function isIgnoredFilterUiMutation(record: MutationRecord): boolean {
   }
   return Boolean(
     mutationTargetElement(record)?.closest(
-      '.poexd-active-filters-bar, .poexd-active-filters-empty, [data-poexd-drag-overlay-host]',
+      `.poexd-active-filters-bar, .poexd-active-filters-empty, [${FILTER_OVERLAY_HOST_ATTR}]`,
     ),
   );
 }
