@@ -106,8 +106,18 @@ function buildInlineSpecs(stats: NormalizedItemStats): InlineOverrideSpec[] {
   }
   const defLabel = t('normalizer.stat.overrideDef');
   return [
-    { field: 'ar', label: defLabel, current: stats.current.armour, potential: stats.potential.armour },
-    { field: 'ev', label: defLabel, current: stats.current.evasion, potential: stats.potential.evasion },
+    {
+      field: 'ar',
+      label: defLabel,
+      current: stats.current.armour,
+      potential: stats.potential.armour,
+    },
+    {
+      field: 'ev',
+      label: defLabel,
+      current: stats.current.evasion,
+      potential: stats.potential.evasion,
+    },
     {
       field: 'es',
       label: defLabel,
@@ -141,7 +151,8 @@ export function renderInlinePopupOverrides(
   const specs = buildInlineSpecs(stats);
   const activeLocale = getActiveUiLocale();
   const analysis = stats.socketAnalysis;
-  const costKey = stats.completionCost?.effectivePrimary ?? stats.completionCost?.totalPrimary ?? '';
+  const costKey =
+    stats.completionCost?.effectivePrimary ?? stats.completionCost?.totalPrimary ?? '';
   let lockBadgeRendered = false;
 
   for (const spec of specs) {
@@ -165,7 +176,10 @@ export function renderInlinePopupOverrides(
     const diffText = diff >= 0 ? `+${diff}` : `${diff}`;
     const hasDelta = !isHidden && spec.potential > 0 && Math.abs(diff) >= 0.01;
     const shouldRenderLock =
-      !isHidden && analysis.lockedSockets > 0 && !lockBadgeRendered && (spec.potential > 0 || baseline > 0);
+      !isHidden &&
+      analysis.lockedSockets > 0 &&
+      !lockBadgeRendered &&
+      (spec.potential > 0 || baseline > 0);
 
     if (!hasDelta) {
       if (existing) existing.remove();
@@ -210,7 +224,10 @@ export function renderInlinePopupOverrides(
         lockEl.className = 'poexd-inline-lock';
         lockEl.dataset.poexdVal = lockKey;
         lockEl.dataset.poexdLocale = activeLocale;
-        lockEl.setAttribute('aria-label', t('normalizer.hover.lockedList', { count: analysis.lockedSockets }));
+        lockEl.setAttribute(
+          'aria-label',
+          t('normalizer.hover.lockedList', { count: analysis.lockedSockets }),
+        );
         const countEl = doc.createElement('span');
         countEl.className = 'poexd-inline-lock-count';
         countEl.textContent = `${analysis.lockedSockets}`;

@@ -56,6 +56,15 @@ function roundToTwo(num: number): number {
   return Math.round(num * 100) / 100;
 }
 
+/** 武器上一組符文的局部貢獻（現有全部符文或僅鎖定的插槽綁定增幅） */
+interface WeaponRuneContribution {
+  incPhys: number;
+  flatPhys: number;
+  flatElem: number;
+  flatChaos: number;
+  incAps: number;
+}
+
 interface WeaponRuneCandidate {
   augmentId: string;
   name: string;
@@ -257,11 +266,23 @@ export function normalizeWeapon(
     lockedIncApsRaw += Math.round(extractLocalIncAttackSpeedPercent(augMods) * mult);
   }
 
-  const lockedIncPhys = Math.min(runeIncPhys, lockedIncPhysRaw);
-  const lockedFlatPhysAvg = Math.min(runeFlatPhysAvg, lockedFlatPhysRaw);
-  const lockedFlatElemAvg = Math.min(runeFlatElemAvg, lockedFlatElemRaw);
-  const lockedFlatChaosAvg = Math.min(runeFlatChaosAvg, lockedFlatChaosRaw);
-  const lockedIncAps = Math.min(runeIncAps, lockedIncApsRaw);
+  const existingRunes: WeaponRuneContribution = {
+    incPhys: runeIncPhys,
+    flatPhys: runeFlatPhysAvg,
+    flatElem: runeFlatElemAvg,
+    flatChaos: runeFlatChaosAvg,
+    incAps: runeIncAps,
+  };
+  // 已複製裝備完全凍結：既有符文（含未綁定）全數視為鎖定（ADR-0027）
+  const lockedRunes: WeaponRuneContribution = socketAnalysis.isMirrored
+    ? existingRunes
+    : {
+        incPhys: Math.min(runeIncPhys, lockedIncPhysRaw),
+        flatPhys: Math.min(runeFlatPhysAvg, lockedFlatPhysRaw),
+        flatElem: Math.min(runeFlatElemAvg, lockedFlatElemRaw),
+        flatChaos: Math.min(runeFlatChaosAvg, lockedFlatChaosRaw),
+        incAps: Math.min(runeIncAps, lockedIncApsRaw),
+      };
 
   // 4. 攻速與品質倍率基礎
   const totalApsScale = 1 + (explicitIncAps + runeIncAps) / 100;
@@ -320,12 +341,13 @@ export function normalizeWeapon(
     chaosCoreCount: number,
     primaryCandidate: WeaponRuneCandidate | null,
     primaryCount: number,
+    base = lockedRunes,
   ): WeaponPlanEval => {
     const soulCoreMult = getAugmentMultiplier(augmentEffects, 'soul_core');
     const addedIncAps =
       apsCoreCount > 0 ? Math.round(apsCoreCount * quipolatlVal * soulCoreMult) : 0;
 
-    const potApsScale = 1 + (explicitIncAps + lockedIncAps + addedIncAps) / 100;
+    const potApsScale = 1 + (explicitIncAps + base.incAps + addedIncAps) / 100;
     const potApsRatio = totalApsScale > 0 ? potApsScale / totalApsScale : 1;
     const potApsExact = currentAps * potApsRatio;
     const potAps = roundToTwo(potApsExact);
@@ -348,13 +370,13 @@ export function normalizeWeapon(
       }
     }
 
-    const potPhysScale = 1 + (explicitIncPhys + lockedIncPhys + addedIncPhys) / 100;
+    const potPhysScale = 1 + (explicitIncPhys + base.incPhys + addedIncPhys) / 100;
     const qualRatio = baseQualScale > 0 ? targetQualScale / baseQualScale : 1;
 
     let potPdps = 0;
-    if (runeFlatPhysAvg > 0 || lockedFlatPhysAvg > 0 || addedFlatPhys > 0) {
+    if (runeFlatPhysAvg > 0 || base.flatPhys > 0 || addedFlatPhys > 0) {
       potPdps = roundToTwo(
-        (cleanBasePhysAvg + lockedFlatPhysAvg + addedFlatPhys) *
+        (cleanBasePhysAvg + base.flatPhys + addedFlatPhys) *
           potPhysScale *
           targetQualScale *
           potApsExact,
@@ -368,15 +390,14 @@ export function normalizeWeapon(
     const potEdps = Math.max(
       0,
       roundToTwo(
-        baseEdpsWithoutRuneFlat * potApsRatio + (lockedFlatElemAvg + addedFlatElem) * potApsExact,
+        baseEdpsWithoutRuneFlat * potApsRatio + (base.flatElem + addedFlatElem) * potApsExact,
       ),
     );
 
     const potChaosAndOtherDps = Math.max(
       0,
       roundToTwo(
-        baseOtherWithoutRuneChaos * potApsRatio +
-          (lockedFlatChaosAvg + addedFlatChaos) * potApsExact,
+        baseOtherWithoutRuneChaos * potApsRatio + (base.flatChaos + addedFlatChaos) * potApsExact,
       ),
     );
 
@@ -428,8 +449,13 @@ export function normalizeWeapon(
   const budgetTier: RuneBudgetTier = weaponRune.tier ?? 'perfect';
   let best: WeaponPlanEval;
 
-  if (targetSockets === 0 || weaponRune.type === 'none') {
+  // 模式不適用或無可替換插槽時保留現有符文，不把既有符文當成被拔除
+  const keepCurrent = (): WeaponPlanEval => evaluatePlan(0, 0, null, 0, existingRunes);
+
+  if (weaponRune.type === 'none') {
     best = evaluatePlan(0, 0, null, 0);
+  } else if (targetSockets === 0) {
+    best = keepCurrent();
   } else {
     const quipolatlAllowed = isAugmentAllowedOnItem(quipolatl, socketAnalysis);
     const chaosCoreAllowed = isAugmentAllowedOnItem(chaosCore, socketAnalysis);
@@ -460,12 +486,15 @@ export function normalizeWeapon(
       return a.dps > b.dps;
     };
 
-    let chosen: WeaponPlanEval | null = null;
+    // 沒有可放的符文時，只放核心的配法要比「保留現有符文」更好才採用
+    let chosen: WeaponPlanEval | null = candidates.length === 0 ? keepCurrent() : null;
     for (const apsCount of apsOptions) {
       for (const chaosCount of chaosOptions) {
         const remaining = targetSockets - apsCount - chaosCount;
         if (remaining < 0) continue;
         if (remaining === 0 || candidates.length === 0) {
+          // 沒有可放的符文也沒有核心時不算一種配法（交給 keepCurrent 保留現有符文）
+          if (apsCount + chaosCount === 0 && remaining > 0) continue;
           const ev = evaluatePlan(apsCount, chaosCount, null, 0);
           if (!chosen || isBetter(ev, chosen)) chosen = ev;
           continue;
@@ -477,7 +506,7 @@ export function normalizeWeapon(
         }
       }
     }
-    best = chosen ?? evaluatePlan(0, 0, null, 0);
+    best = chosen ?? keepCurrent();
   }
 
   const diffDps = roundToTwo(best.dps - currentDps);

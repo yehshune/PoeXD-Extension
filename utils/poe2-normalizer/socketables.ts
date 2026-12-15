@@ -88,7 +88,8 @@ export function formatAugmentEffectText(
   augmentId: string,
   kind: PoE2SocketableEffectKind,
 ): string {
-  const entry = findAugmentById(catalog, augmentId) ?? findAugmentById(FALLBACK_POE2_SOCKETABLES, augmentId);
+  const entry =
+    findAugmentById(catalog, augmentId) ?? findAugmentById(FALLBACK_POE2_SOCKETABLES, augmentId);
   const effect = getAugmentEffect(entry, kind);
   if (!effect) return '';
   if (effect.range) return `${effect.range[0]}–${effect.range[1]}`;
@@ -101,244 +102,254 @@ export function getAugmentScalarValue(
   kind: PoE2SocketableEffectKind,
   fallback: number,
 ): number {
-  const entry = findAugmentById(catalog, augmentId) ?? findAugmentById(FALLBACK_POE2_SOCKETABLES, augmentId);
+  const entry =
+    findAugmentById(catalog, augmentId) ?? findAugmentById(FALLBACK_POE2_SOCKETABLES, augmentId);
   const effect = getAugmentEffect(entry, kind);
   return effect ? getEffectScalarValue(effect) : fallback;
 }
 
 /** 內建 PoE 2 1.0 核心局部增幅規格（與 `public/json/poe2/socketables.json` 對齊） */
-export const FALLBACK_POE2_SOCKETABLES: PoE2SocketablesArtifact = Object.freeze<PoE2SocketablesArtifact>({
-  schemaVersion: 1,
-  patch: '1.0.0.3.3',
-  entries: [
-    {
-      id: AUGMENT_IDS.perfectIron,
-      name: 'Perfect Iron Rune',
-      augmentType: 'rune',
-      tier: 'perfect',
-      requiredLevel: 50,
-      targets: [
-        { category: 'Martial Weapon', effects: [{ kind: 'phys_percent', value: 20 }] },
-        { category: 'Armour', effects: [{ kind: 'def_percent', value: 20 }] },
-      ],
-    },
-    {
-      id: AUGMENT_IDS.greaterIron,
-      name: 'Greater Iron Rune',
-      augmentType: 'rune',
-      tier: 'greater',
-      requiredLevel: 30,
-      targets: [
-        { category: 'Martial Weapon', effects: [{ kind: 'phys_percent', value: 18 }] },
-        { category: 'Armour', effects: [{ kind: 'def_percent', value: 18 }] },
-      ],
-    },
-    {
-      id: AUGMENT_IDS.iron,
-      name: 'Iron Rune',
-      augmentType: 'rune',
-      tier: 'normal',
-      requiredLevel: 15,
-      targets: [
-        { category: 'Martial Weapon', effects: [{ kind: 'phys_percent', value: 16 }] },
-        { category: 'Armour', effects: [{ kind: 'def_percent', value: 16 }] },
-      ],
-    },
-    {
-      id: AUGMENT_IDS.greaterTempered,
-      name: 'Greater Tempered Rune',
-      augmentType: 'rune',
-      tier: 'greater',
-      requiredLevel: 30,
-      targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_phys', range: [9, 12] }] }],
-    },
-    {
-      id: AUGMENT_IDS.tempered,
-      name: 'Tempered Rune',
-      augmentType: 'rune',
-      tier: 'normal',
-      requiredLevel: 15,
-      targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_phys', range: [6, 9] }] }],
-    },
-    {
-      id: AUGMENT_IDS.perfectDesert,
-      name: 'Perfect Desert Rune',
-      augmentType: 'rune',
-      tier: 'perfect',
-      requiredLevel: 50,
-      targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_fire', range: [17, 20] }] }],
-    },
-    {
-      id: AUGMENT_IDS.greaterDesert,
-      name: 'Greater Desert Rune',
-      augmentType: 'rune',
-      tier: 'greater',
-      requiredLevel: 30,
-      targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_fire', range: [13, 16] }] }],
-    },
-    {
-      id: AUGMENT_IDS.desert,
-      name: 'Desert Rune',
-      augmentType: 'rune',
-      tier: 'normal',
-      requiredLevel: 15,
-      targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_fire', range: [7, 11] }] }],
-    },
-    {
-      id: AUGMENT_IDS.perfectGlacial,
-      name: 'Perfect Glacial Rune',
-      augmentType: 'rune',
-      tier: 'perfect',
-      requiredLevel: 50,
-      targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_cold', range: [16, 20] }] }],
-    },
-    {
-      id: AUGMENT_IDS.greaterGlacial,
-      name: 'Greater Glacial Rune',
-      augmentType: 'rune',
-      tier: 'greater',
-      requiredLevel: 30,
-      targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_cold', range: [9, 15] }] }],
-    },
-    {
-      id: AUGMENT_IDS.glacial,
-      name: 'Glacial Rune',
-      augmentType: 'rune',
-      tier: 'normal',
-      requiredLevel: 15,
-      targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_cold', range: [6, 10] }] }],
-    },
-    {
-      id: AUGMENT_IDS.perfectStorm,
-      name: 'Perfect Storm Rune',
-      augmentType: 'rune',
-      tier: 'perfect',
-      requiredLevel: 50,
-      targets: [
-        { category: 'Martial Weapon', effects: [{ kind: 'flat_lightning', range: [1, 40] }] },
-      ],
-    },
-    {
-      id: AUGMENT_IDS.greaterStorm,
-      name: 'Greater Storm Rune',
-      augmentType: 'rune',
-      tier: 'greater',
-      requiredLevel: 30,
-      targets: [
-        { category: 'Martial Weapon', effects: [{ kind: 'flat_lightning', range: [1, 30] }] },
-      ],
-    },
-    {
-      id: AUGMENT_IDS.storm,
-      name: 'Storm Rune',
-      augmentType: 'rune',
-      tier: 'normal',
-      requiredLevel: 15,
-      targets: [
-        { category: 'Martial Weapon', effects: [{ kind: 'flat_lightning', range: [1, 20] }] },
-      ],
-    },
-    {
-      id: AUGMENT_IDS.quipolatl,
-      name: 'Soul Core of Quipolatl',
-      augmentType: 'soul_core',
-      tier: 'special',
-      requiredLevel: 0,
-      limit: 1,
-      targets: [{ category: 'Martial Weapon', effects: [{ kind: 'aps_percent', value: 5 }] }],
-    },
-    {
-      id: AUGMENT_IDS.citaqualotlChaos,
-      name: "Citaqualotl's Soul Core of Foulness",
-      augmentType: 'soul_core',
-      tier: 'special',
-      requiredLevel: 50,
-      limit: 1,
-      targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_chaos', range: [19, 29] }] }],
-    },
-    {
-      id: AUGMENT_IDS.foundations,
-      name: 'Rune of Foundations',
-      augmentType: 'rune',
-      tier: 'special',
-      requiredLevel: 15,
-      limit: 1,
-      targets: [
-        {
-          category: 'Body Armour',
-          effects: [
-            { kind: 'flat_armour', value: 30 },
-            { kind: 'flat_evasion', value: 30 },
-            { kind: 'flat_es', value: 10 },
-          ],
-        },
-      ],
-    },
-    {
-      id: AUGMENT_IDS.perfectWard,
-      name: 'Perfect Ward Rune',
-      augmentType: 'rune',
-      tier: 'perfect',
-      requiredLevel: 50,
-      targets: [{ category: 'Armour', effects: [{ kind: 'flat_ward', value: 30 }] }],
-    },
-    {
-      id: AUGMENT_IDS.greaterWard,
-      name: 'Greater Ward Rune',
-      augmentType: 'rune',
-      tier: 'greater',
-      requiredLevel: 30,
-      targets: [{ category: 'Armour', effects: [{ kind: 'flat_ward', value: 25 }] }],
-    },
-    {
-      id: AUGMENT_IDS.ward,
-      name: 'Ward Rune',
-      augmentType: 'rune',
-      tier: 'normal',
-      requiredLevel: 15,
-      targets: [{ category: 'Armour', effects: [{ kind: 'flat_ward', value: 20 }] }],
-    },
-    {
-      id: AUGMENT_IDS.wardingReinforcement,
-      name: 'Warding Rune of Reinforcement',
-      augmentType: 'rune',
-      tier: 'special',
-      requiredLevel: 15,
-      targets: [{ category: 'Armour', effects: [{ kind: 'ward_percent', value: 20 }] }],
-    },
-    {
-      id: AUGMENT_IDS.oxIdol,
-      name: 'Ox Idol',
-      augmentType: 'idol',
-      tier: 'special',
-      requiredLevel: 0,
-      targets: [{ category: 'Shield', effects: [{ kind: 'block_percent', value: 15 }] }],
-    },
-    {
-      id: AUGMENT_IDS.rabbitIdol,
-      name: 'Rabbit Idol',
-      augmentType: 'idol',
-      tier: 'special',
-      requiredLevel: 0,
-      limit: 1,
-      targets: [{ category: 'Sceptre', effects: [{ kind: 'spirit_percent', value: 15 }] }],
-    },
-  ],
-  socketBoundNames: [
-    "Atziri's Soul Core of Alacrity",
-    "Atziri's Soul Core of Devotion",
-    "Atziri's Soul Core of Inoculation",
-    "Atziri's Soul Core of Vitality",
-    "Astrid's Creativity",
-    "Cadigan's Epiphany",
-    'Legacy of Aegis Aurora',
-    'Legacy of Quill Rain',
-    "Legacy of Runeseeker's Call",
-    "Legacy of Serle's Grit",
-    'Legacy of The Blood Thorn',
-    "Serle's Triumph",
-  ],
-});
+export const FALLBACK_POE2_SOCKETABLES: PoE2SocketablesArtifact =
+  Object.freeze<PoE2SocketablesArtifact>({
+    schemaVersion: 1,
+    patch: '1.0.0.3.3',
+    entries: [
+      {
+        id: AUGMENT_IDS.perfectIron,
+        name: 'Perfect Iron Rune',
+        augmentType: 'rune',
+        tier: 'perfect',
+        requiredLevel: 50,
+        targets: [
+          { category: 'Martial Weapon', effects: [{ kind: 'phys_percent', value: 20 }] },
+          { category: 'Armour', effects: [{ kind: 'def_percent', value: 20 }] },
+        ],
+      },
+      {
+        id: AUGMENT_IDS.greaterIron,
+        name: 'Greater Iron Rune',
+        augmentType: 'rune',
+        tier: 'greater',
+        requiredLevel: 30,
+        targets: [
+          { category: 'Martial Weapon', effects: [{ kind: 'phys_percent', value: 18 }] },
+          { category: 'Armour', effects: [{ kind: 'def_percent', value: 18 }] },
+        ],
+      },
+      {
+        id: AUGMENT_IDS.iron,
+        name: 'Iron Rune',
+        augmentType: 'rune',
+        tier: 'normal',
+        requiredLevel: 15,
+        targets: [
+          { category: 'Martial Weapon', effects: [{ kind: 'phys_percent', value: 16 }] },
+          { category: 'Armour', effects: [{ kind: 'def_percent', value: 16 }] },
+        ],
+      },
+      {
+        id: AUGMENT_IDS.greaterTempered,
+        name: 'Greater Tempered Rune',
+        augmentType: 'rune',
+        tier: 'greater',
+        requiredLevel: 30,
+        targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_phys', range: [9, 12] }] }],
+      },
+      {
+        id: AUGMENT_IDS.tempered,
+        name: 'Tempered Rune',
+        augmentType: 'rune',
+        tier: 'normal',
+        requiredLevel: 15,
+        targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_phys', range: [6, 9] }] }],
+      },
+      {
+        id: AUGMENT_IDS.perfectDesert,
+        name: 'Perfect Desert Rune',
+        augmentType: 'rune',
+        tier: 'perfect',
+        requiredLevel: 50,
+        targets: [
+          { category: 'Martial Weapon', effects: [{ kind: 'flat_fire', range: [17, 20] }] },
+        ],
+      },
+      {
+        id: AUGMENT_IDS.greaterDesert,
+        name: 'Greater Desert Rune',
+        augmentType: 'rune',
+        tier: 'greater',
+        requiredLevel: 30,
+        targets: [
+          { category: 'Martial Weapon', effects: [{ kind: 'flat_fire', range: [13, 16] }] },
+        ],
+      },
+      {
+        id: AUGMENT_IDS.desert,
+        name: 'Desert Rune',
+        augmentType: 'rune',
+        tier: 'normal',
+        requiredLevel: 15,
+        targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_fire', range: [7, 11] }] }],
+      },
+      {
+        id: AUGMENT_IDS.perfectGlacial,
+        name: 'Perfect Glacial Rune',
+        augmentType: 'rune',
+        tier: 'perfect',
+        requiredLevel: 50,
+        targets: [
+          { category: 'Martial Weapon', effects: [{ kind: 'flat_cold', range: [16, 20] }] },
+        ],
+      },
+      {
+        id: AUGMENT_IDS.greaterGlacial,
+        name: 'Greater Glacial Rune',
+        augmentType: 'rune',
+        tier: 'greater',
+        requiredLevel: 30,
+        targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_cold', range: [9, 15] }] }],
+      },
+      {
+        id: AUGMENT_IDS.glacial,
+        name: 'Glacial Rune',
+        augmentType: 'rune',
+        tier: 'normal',
+        requiredLevel: 15,
+        targets: [{ category: 'Martial Weapon', effects: [{ kind: 'flat_cold', range: [6, 10] }] }],
+      },
+      {
+        id: AUGMENT_IDS.perfectStorm,
+        name: 'Perfect Storm Rune',
+        augmentType: 'rune',
+        tier: 'perfect',
+        requiredLevel: 50,
+        targets: [
+          { category: 'Martial Weapon', effects: [{ kind: 'flat_lightning', range: [1, 40] }] },
+        ],
+      },
+      {
+        id: AUGMENT_IDS.greaterStorm,
+        name: 'Greater Storm Rune',
+        augmentType: 'rune',
+        tier: 'greater',
+        requiredLevel: 30,
+        targets: [
+          { category: 'Martial Weapon', effects: [{ kind: 'flat_lightning', range: [1, 30] }] },
+        ],
+      },
+      {
+        id: AUGMENT_IDS.storm,
+        name: 'Storm Rune',
+        augmentType: 'rune',
+        tier: 'normal',
+        requiredLevel: 15,
+        targets: [
+          { category: 'Martial Weapon', effects: [{ kind: 'flat_lightning', range: [1, 20] }] },
+        ],
+      },
+      {
+        id: AUGMENT_IDS.quipolatl,
+        name: 'Soul Core of Quipolatl',
+        augmentType: 'soul_core',
+        tier: 'special',
+        requiredLevel: 0,
+        limit: 1,
+        targets: [{ category: 'Martial Weapon', effects: [{ kind: 'aps_percent', value: 5 }] }],
+      },
+      {
+        id: AUGMENT_IDS.citaqualotlChaos,
+        name: "Citaqualotl's Soul Core of Foulness",
+        augmentType: 'soul_core',
+        tier: 'special',
+        requiredLevel: 50,
+        limit: 1,
+        targets: [
+          { category: 'Martial Weapon', effects: [{ kind: 'flat_chaos', range: [19, 29] }] },
+        ],
+      },
+      {
+        id: AUGMENT_IDS.foundations,
+        name: 'Rune of Foundations',
+        augmentType: 'rune',
+        tier: 'special',
+        requiredLevel: 15,
+        limit: 1,
+        targets: [
+          {
+            category: 'Body Armour',
+            effects: [
+              { kind: 'flat_armour', value: 30 },
+              { kind: 'flat_evasion', value: 30 },
+              { kind: 'flat_es', value: 10 },
+            ],
+          },
+        ],
+      },
+      {
+        id: AUGMENT_IDS.perfectWard,
+        name: 'Perfect Ward Rune',
+        augmentType: 'rune',
+        tier: 'perfect',
+        requiredLevel: 50,
+        targets: [{ category: 'Armour', effects: [{ kind: 'flat_ward', value: 30 }] }],
+      },
+      {
+        id: AUGMENT_IDS.greaterWard,
+        name: 'Greater Ward Rune',
+        augmentType: 'rune',
+        tier: 'greater',
+        requiredLevel: 30,
+        targets: [{ category: 'Armour', effects: [{ kind: 'flat_ward', value: 25 }] }],
+      },
+      {
+        id: AUGMENT_IDS.ward,
+        name: 'Ward Rune',
+        augmentType: 'rune',
+        tier: 'normal',
+        requiredLevel: 15,
+        targets: [{ category: 'Armour', effects: [{ kind: 'flat_ward', value: 20 }] }],
+      },
+      {
+        id: AUGMENT_IDS.wardingReinforcement,
+        name: 'Warding Rune of Reinforcement',
+        augmentType: 'rune',
+        tier: 'special',
+        requiredLevel: 15,
+        targets: [{ category: 'Armour', effects: [{ kind: 'ward_percent', value: 20 }] }],
+      },
+      {
+        id: AUGMENT_IDS.oxIdol,
+        name: 'Ox Idol',
+        augmentType: 'idol',
+        tier: 'special',
+        requiredLevel: 0,
+        targets: [{ category: 'Shield', effects: [{ kind: 'block_percent', value: 15 }] }],
+      },
+      {
+        id: AUGMENT_IDS.rabbitIdol,
+        name: 'Rabbit Idol',
+        augmentType: 'idol',
+        tier: 'special',
+        requiredLevel: 0,
+        limit: 1,
+        targets: [{ category: 'Sceptre', effects: [{ kind: 'spirit_percent', value: 15 }] }],
+      },
+    ],
+    socketBoundNames: [
+      "Atziri's Soul Core of Alacrity",
+      "Atziri's Soul Core of Devotion",
+      "Atziri's Soul Core of Inoculation",
+      "Atziri's Soul Core of Vitality",
+      "Astrid's Creativity",
+      "Cadigan's Epiphany",
+      'Legacy of Aegis Aurora',
+      'Legacy of Quill Rain',
+      "Legacy of Runeseeker's Call",
+      "Legacy of Serle's Grit",
+      'Legacy of The Blood Thorn',
+      "Serle's Triumph",
+    ],
+  });
 
 /** 內建核心增幅與通貨交易所 ID 對照 fallback（實際載入 `poe2/currency-exchange-ids.json` 後以完整表為主） */
 export const FALLBACK_POE2_EXCHANGE_IDS: Readonly<Record<string, string>> = Object.freeze({
@@ -477,7 +488,10 @@ export function isAugmentAllowedOnItem(
   socketAnalysis: Pick<SocketAnalysis, 'isCorrupted' | 'isSanctified'>,
 ): boolean {
   if (!entry) return true;
-  if ((socketAnalysis.isCorrupted || socketAnalysis.isSanctified) && entry.canSocketInCorruptedSanctified === false) {
+  if (
+    (socketAnalysis.isCorrupted || socketAnalysis.isSanctified) &&
+    entry.canSocketInCorruptedSanctified === false
+  ) {
     return false;
   }
   return true;

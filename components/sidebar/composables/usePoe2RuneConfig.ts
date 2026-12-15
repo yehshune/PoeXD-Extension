@@ -17,6 +17,7 @@ import {
   subscribePoe2RuneConfigChanges,
 } from '@/utils/poe2-normalizer/preset-storage';
 import { loadPoE2Socketables } from '@/utils/poe2-normalizer/socketables';
+import { getPreferences } from '@/utils/preferences';
 import type { PoeVersion } from '@/utils/trade-context';
 import { loadTradeDictionaries } from '@/utils/trade-stat-dictionary';
 import { loadCurrencyExchangeIdMap } from '@/utils/tw-currency-exchange';
@@ -29,9 +30,12 @@ export function usePoe2RuneConfig(version: PoeVersion) {
   });
   const socketables = shallowRef<PoE2SocketablesArtifact | undefined>(undefined);
   const exchangeIdMap = shallowRef<Record<string, string> | undefined>(undefined);
+  /** 設定中的「符文覆寫」模組開關（enableItemNormalizer），關閉時不應顯示覆寫結果 */
+  const enabled = shallowRef(true);
 
   let disposed = false;
   let unsubscribe: (() => void) | undefined;
+  let unsubscribePrefs: (() => void) | undefined;
 
   if (version === 'poe2') {
     const storage = createChromeRuneSelectionStorage('poe2');
@@ -59,17 +63,29 @@ export function usePoe2RuneConfig(version: PoeVersion) {
     unsubscribe = subscribePoe2RuneConfigChanges((next) => {
       if (!disposed) runeConfig.value = next;
     }, 'poe2');
+
+    void getPreferences('poe2')
+      .then((outcome) => {
+        if (disposed || !outcome.ok) return;
+        unsubscribePrefs = outcome.value.subscribe((snapshot) => {
+          if (!disposed) enabled.value = snapshot.enableItemNormalizer !== false;
+        });
+      })
+      .catch(() => undefined);
   }
 
   onScopeDispose(() => {
     disposed = true;
     unsubscribe?.();
     unsubscribe = undefined;
+    unsubscribePrefs?.();
+    unsubscribePrefs = undefined;
   });
 
   return {
     runeConfig: readonly(runeConfig),
     socketables: readonly(socketables),
     exchangeIdMap: readonly(exchangeIdMap),
+    enabled: readonly(enabled),
   };
 }

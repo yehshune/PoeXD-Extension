@@ -5,9 +5,9 @@ import {
   RESULT_MOD_TIER_ALIGN_STYLE_ID,
   RESULT_MOD_TIER_ENGLISH_SUBTITLE_CLASS,
   createResultTranslator,
-  translateResultItemName,
   type ResultTranslatorData,
 } from '@/utils/market-result-translator';
+import { translateResultItemName } from '@/utils/market-result-labels';
 
 // 取自 2026-11-12 國際服 PoE2 結果列的實際結構
 const ROW = `

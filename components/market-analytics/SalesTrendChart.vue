@@ -84,6 +84,8 @@ const layout = computed(() => {
   return { width, plotWidth, yTicks, bars, slot, barWidth };
 });
 
+const labelBars = computed(() => layout.value.bars.filter((entry) => entry.showLabel));
+
 const hoveredKey = shallowRef<string | null>(null);
 const hovered = computed(
   () => layout.value.bars.find((bar) => bar.bucket.key === hoveredKey.value) ?? null,
@@ -205,7 +207,7 @@ const barOpacity = (bar: (typeof layout.value.bars)[number]) => {
       <!-- X 軸日期標籤 -->
       <g class="text-[11px] tabular-nums" fill="var(--pxd-o-muted, var(--muted-foreground))">
         <text
-          v-for="bar in layout.bars.filter((entry) => entry.showLabel)"
+          v-for="bar in labelBars"
           :key="`lbl-${bar.bucket.key}`"
           :x="bar.cx"
           :y="HEIGHT - 8"

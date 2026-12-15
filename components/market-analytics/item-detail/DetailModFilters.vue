@@ -118,7 +118,10 @@ const INPUT =
       </span>
     </header>
 
-    <div v-if="mods.length > 8" class="border-b border-[var(--pxd-o-divider-soft)] px-3 py-2">
+    <div
+      v-if="mods.length > 8 || filterQuery"
+      class="border-b border-[var(--pxd-o-divider-soft)] px-3 py-2"
+    >
       <div class="relative flex items-center">
         <Search
           class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground"

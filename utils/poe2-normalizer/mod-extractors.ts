@@ -140,7 +140,14 @@ export function extractSpiritProperty(properties?: RawItemProperty[]): number {
 
 export function extractWardProperty(properties?: RawItemProperty[]): number {
   return Math.round(
-    extractPropertyValue(properties, 54, ['Runic Ward', 'Ward', '符文保護', '保護', '结界', '符文保护']),
+    extractPropertyValue(properties, 54, [
+      'Runic Ward',
+      'Ward',
+      '符文保護',
+      '保護',
+      '结界',
+      '符文保护',
+    ]),
   );
 }
 
@@ -491,7 +498,8 @@ export function extractFlatDefMap(mods?: RawModEntry[]): DefenceBreakdown {
 
     for (const line of lines) {
       const norm = line.replace(/\s*\((?:Local|部分|局部)\)\s*$/i, '').trim();
-      let m = norm.match(/^\+?(\d+)\s+to\s+Armour$/i) || norm.match(/^\+?(\d+)\s*(?:護甲值?|护甲)$/);
+      let m =
+        norm.match(/^\+?(\d+)\s+to\s+Armour$/i) || norm.match(/^\+?(\d+)\s*(?:護甲值?|护甲)$/);
       if (m) {
         acc.armour += parseInt(m[1], 10);
         continue;
