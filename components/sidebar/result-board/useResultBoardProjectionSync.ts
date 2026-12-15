@@ -94,10 +94,15 @@ export function useResultBoardProjectionSync(options: UseResultBoardProjectionSy
     ...(loadDictionaries ? [loadDictionaries] : []),
   );
 
-  const { runeConfig, socketables, exchangeIdMap } = usePoe2RuneConfig(version);
+  const {
+    runeConfig,
+    socketables,
+    exchangeIdMap,
+    enabled: runeOverrideEnabled,
+  } = usePoe2RuneConfig(version);
 
   const overrideMetrics = computed<BoardOverrideMetricsResult | undefined>(() => {
-    if (version !== 'poe2' || !toValue(enabled)) return undefined;
+    if (version !== 'poe2' || !toValue(enabled) || !runeOverrideEnabled.value) return undefined;
     return buildBoardOverrideMetrics(
       sessionState.value.ledger.entries,
       (id) => runtime.readEntryItem(id),

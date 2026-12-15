@@ -86,25 +86,28 @@ function matchesDomain(host: string, domain: string): boolean {
   return host === domain || host.endsWith(`.${domain}`);
 }
 
+function normalizeHost(hostname: string | undefined): string | undefined {
+  return hostname?.trim().toLowerCase() || undefined;
+}
+
+/** `pathofexile2.com` 系列網域（PoE 2 專屬的萬用網域） */
+function isPoe2WildcardHost(host: string | undefined): boolean {
+  return !!host && POE2_ONLY_WILDCARD_DOMAINS.some((domain) => matchesDomain(host, domain));
+}
+
 export function isPoe2OnlyTradeHost(hostname: string | undefined): boolean {
-  const host = hostname?.trim().toLowerCase();
-  return (
-    !!host &&
-    (POE2_ONLY_EXACT_HOSTS.includes(host) ||
-      POE2_ONLY_WILDCARD_DOMAINS.some((domain) => matchesDomain(host, domain)))
-  );
+  const host = normalizeHost(hostname);
+  return !!host && (POE2_ONLY_EXACT_HOSTS.includes(host) || isPoe2WildcardHost(host));
 }
 
 /** 該網域是否使用 PoE 2 多語系路徑前綴（如 `pathofexile2.com/br/trade`；韓服 `poe2.kakaogames.com` 不使用） */
 export function supportsPoe2LocalePathPrefixes(hostname: string | undefined): boolean {
-  const host = hostname?.trim().toLowerCase();
-  return !!host && POE2_ONLY_WILDCARD_DOMAINS.some((domain) => matchesDomain(host, domain));
+  return isPoe2WildcardHost(normalizeHost(hostname));
 }
 
 /** 該網域是否為 PoE 2 新版 SPA 頁框（`pathofexile2.com`：`/api/trade/data/leagues` 需 DPoP，公開設定位於 `/internal-api/content/trade`） */
 export function usesPoe2NextTradeFrame(hostname: string | undefined): boolean {
-  const host = hostname?.trim().toLowerCase();
-  return !!host && POE2_ONLY_WILDCARD_DOMAINS.some((domain) => matchesDomain(host, domain));
+  return isPoe2WildcardHost(normalizeHost(hostname));
 }
 
 /** 該網域上指定遊戲版本的市集路徑根：`trade` 或 `trade2`（PoE 2 專屬網域一律是 `trade`） */

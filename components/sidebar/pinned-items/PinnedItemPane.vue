@@ -36,10 +36,7 @@ import { usePoe2RuneConfig } from '../composables/usePoe2RuneConfig';
 import { requestResultTranslation } from '@/utils/market-result-translation-request';
 import PinnedItemRow from './PinnedItemRow.vue';
 import { filterPinnedItems } from './pinned-item-filter';
-import {
-  resolvePinnedOverrideSummary,
-  type PinnedOverrideSummary,
-} from './pinned-item-override';
+import { resolvePinnedOverrideSummary, type PinnedOverrideSummary } from './pinned-item-override';
 import {
   PINNED_SORT_MODES,
   resolvePinnedPriceComparison,
@@ -68,7 +65,6 @@ const {
   states,
   currencyRates,
   enablePriceComparison,
-  enableItemNormalizer,
   ensureCurrencyRates,
   currentLeague,
   limit,
@@ -234,12 +230,17 @@ const rowMetaById = computed<ReadonlyMap<string, PinnedRowMeta>>(() => {
   return map;
 });
 
-const { runeConfig, socketables, exchangeIdMap } = usePoe2RuneConfig(version);
+const {
+  runeConfig,
+  socketables,
+  exchangeIdMap,
+  enabled: runeOverrideEnabled,
+} = usePoe2RuneConfig(version);
 
 /** 依目前 PoE 2 符文覆寫設定即時重算釘選清單摘要（不寫入快照，切換符文時立即連動）。 */
 const overrideSummaryById = computed<ReadonlyMap<string, PinnedOverrideSummary | undefined>>(() => {
   const map = new Map<string, PinnedOverrideSummary | undefined>();
-  if (version !== 'poe2' || !enableItemNormalizer.value) return map;
+  if (version !== 'poe2' || !runeOverrideEnabled.value) return map;
   const config = runeConfig.value;
   const catalog = socketables.value;
   const exchange = exchangeIdMap.value;

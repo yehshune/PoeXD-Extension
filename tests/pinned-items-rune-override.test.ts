@@ -9,7 +9,10 @@ import {
 } from '@/utils/pinned-items';
 import { DEFAULT_RUNE_CONFIG, type RuneSubstitutionConfig } from '@/utils/poe2-item-normalizer';
 
-function makeSnapshot(item: Record<string, unknown>, version: 'poe1' | 'poe2' = 'poe2'): PinnedItemSnapshot {
+function makeSnapshot(
+  item: Record<string, unknown>,
+  version: 'poe1' | 'poe2' = 'poe2',
+): PinnedItemSnapshot {
   const snap = createPinnedItemSnapshot(
     {
       id: 'pin-1',

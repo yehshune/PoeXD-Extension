@@ -36,8 +36,6 @@ import {
   type TextMap,
 } from './market-result-labels';
 
-export { translateMagicItemName, translateRareItemName, translateResultItemName };
-
 type TradeStatTexts = Readonly<Record<string, string | readonly string[]>>;
 
 export interface ResultTranslatorData {
