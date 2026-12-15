@@ -397,6 +397,11 @@ describe('useSidebarOnboarding', () => {
     expect(state).toMatchObject({ updatePending: true, updateDismissedOn: 'poe1' });
     expect(result.showUpdateNotice.value).toBe(false);
 
+    // 同版本（例如另一個 PoE 1 分頁）重複關閉，不應誤清 PoE 2 待看提示
+    result.dismissUpdateNotice();
+    await flushPromises();
+    expect(state).toMatchObject({ updatePending: true, updateDismissedOn: 'poe1' });
+
     // PoE 2：只補看本版本專屬項目，關閉後整個結束
     gameVersion.value = 'poe2';
     expect(result.showUpdateNotice.value).toBe(true);
@@ -405,6 +410,37 @@ describe('useSidebarOnboarding', () => {
     await flushPromises();
     expect(state).not.toHaveProperty('updatePending');
     expect(state).not.toHaveProperty('updateDismissedOn');
+    expect(result.showUpdateNotice.value).toBe(false);
+  });
+
+  it('does not show an empty update notice on the second game when no game-specific highlights remain', async () => {
+    const state: OnboardingState = {
+      ...NO_ONBOARDING,
+      updatePending: true,
+      lastSeenVersion: '1.18.0',
+      highlightsSinceVersion: '1.17.1',
+      updateDismissedOn: 'poe2',
+    };
+    const store: OnboardingStore = {
+      read: vi.fn(async () => state),
+      update: vi.fn(async (mutate) => mutate(state)),
+      subscribe: vi.fn(() => () => {}),
+    };
+    const { result } = withSetup(() =>
+      useSidebarOnboarding({
+        pageRole: 'normal',
+        sidebarStateReady: true,
+        preferencesReady: true,
+        isCollapsed: false,
+        appVersion: 'v1.18.0',
+        gameVersion: 'poe1',
+        onStartTour: vi.fn(),
+        store,
+      }),
+    );
+    await flushPromises();
+
+    expect(result.updateNoticeHighlights.value).toEqual([]);
     expect(result.showUpdateNotice.value).toBe(false);
   });
 });

@@ -66,16 +66,6 @@ export function useSidebarOnboarding({
   const isCollapsedTabExpanded = computed(() => showExpandHint.value);
 
   const currentGameVersion = () => toValue(gameVersion);
-  const showUpdateNotice = computed(
-    () =>
-      toValue(pageRole) === 'normal' &&
-      !onboarding.value.tourPending &&
-      onboarding.value.updatePending === true &&
-      !(
-        onboarding.value.updateDismissedOn &&
-        onboarding.value.updateDismissedOn === currentGameVersion()
-      ),
-  );
   const updateNoticeVersion = computed(
     () => formatVersionTag(onboarding.value.lastSeenVersion) || appVersion,
   );
@@ -98,6 +88,22 @@ export function useSidebarOnboarding({
       onboarding.value.highlightsSinceVersion,
       game,
     );
+  });
+  const showUpdateNotice = computed(() => {
+    if (
+      toValue(pageRole) !== 'normal' ||
+      onboarding.value.tourPending ||
+      onboarding.value.updatePending !== true
+    ) {
+      return false;
+    }
+    if (onboarding.value.updateDismissedOn) {
+      return (
+        onboarding.value.updateDismissedOn !== currentGameVersion() &&
+        updateNoticeHighlights.value.length > 0
+      );
+    }
+    return true;
   });
 
   // 依序寫入：store.update 是「讀取→修改→寫回」，同時送出的兩筆更新會互相蓋掉

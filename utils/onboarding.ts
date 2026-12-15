@@ -134,12 +134,16 @@ export function markTourStarted(state: OnboardingState): OnboardingState {
 
 /**
  * 關閉改版提示。`otherVersionPending` 代表另一遊戲版本還有專屬新功能沒看過：
- * 第一次關閉時只記錄已在 `dismissedOn` 版本關閉，提示保留給另一版本。
+ * 第一次關閉時只記錄已在 `dismissedOn` 版本關閉，提示保留給另一版本；
+ * 同一版本重複關閉（例如多個分頁同時點關閉）維持原狀不誤清。
  */
 export function dismissUpdate(
   state: OnboardingState,
   options?: { dismissedOn?: PoeVersion; otherVersionPending?: boolean },
 ): OnboardingState {
+  if (options?.dismissedOn && state.updateDismissedOn === options.dismissedOn) {
+    return state;
+  }
   if (options?.dismissedOn && options.otherVersionPending && !state.updateDismissedOn) {
     return Object.freeze({ ...state, updateDismissedOn: options.dismissedOn });
   }

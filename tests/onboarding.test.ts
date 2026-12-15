@@ -121,6 +121,8 @@ describe('createUpdateOnboardingState', () => {
     const onPoe1 = dismissUpdate(updated, { dismissedOn: 'poe1', otherVersionPending: true });
     expect(onPoe1).toMatchObject({ updatePending: true, updateDismissedOn: 'poe1' });
     expect(parseOnboardingState({ ...onPoe1 }).updateDismissedOn).toBe('poe1');
+    // 同一版本重複關閉（例如多個分頁同時關閉）維持原狀，不誤清另一版本的提示
+    expect(dismissUpdate(onPoe1, { dismissedOn: 'poe1', otherVersionPending: true })).toBe(onPoe1);
     // 第二次關閉（另一版本）整個結束
     expect(dismissUpdate(onPoe1, { dismissedOn: 'poe2', otherVersionPending: true })).toEqual({
       tourPending: false,
