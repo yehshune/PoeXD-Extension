@@ -669,8 +669,9 @@ export function normalizeSceptre(
   if (currentSpirit <= 0) return null;
 
   const catalog = getActivePoE2Socketables(options?.socketables);
+  // PoE 2 權杖品質（奧術蝕刻師）僅影響賦予技能品質，不影響局部精魂（ADR-0027）
   const currentQuality = extractQualityPercent(raw.properties);
-  const { targetQuality } = resolveTargetQuality(raw, currentQuality);
+  const targetQuality = currentQuality;
 
   const equipmentMods = collectEquipmentMods(raw);
   const explicitIncSpirit = extractIncSpiritPercent(equipmentMods);
@@ -694,7 +695,7 @@ export function normalizeSceptre(
     ? runeIncSpirit
     : Math.min(runeIncSpirit, lockedIncSpiritRaw);
 
-  const evalSpirit = (targetRuneInc: number, quality: number) =>
+  const evalSpirit = (targetRuneInc: number) =>
     scaleStatWithFlatAndQuality({
       currentVal: currentSpirit,
       explicitInc: explicitIncSpirit,
@@ -702,11 +703,11 @@ export function normalizeSceptre(
       currentRuneFlat: 0,
       targetRuneInc,
       targetRuneFlat: 0,
-      baseQuality: currentQuality,
-      targetQuality: quality,
+      baseQuality: 0,
+      targetQuality: 0,
     });
-  const cleanSpirit = evalSpirit(0, currentQuality);
-  const rawBaseSpirit = evalSpirit(0, 0);
+  const cleanSpirit = evalSpirit(0);
+  const rawBaseSpirit = cleanSpirit;
 
   const sceptreRune = config.sceptreRune ?? DEFAULT_SCEPTRE_RUNE_CONFIG;
   const rabbitEntry = findAugmentById(catalog, AUGMENT_IDS.rabbitIdol);
@@ -735,8 +736,8 @@ export function normalizeSceptre(
       ]
     : [];
 
-  const afterRuneSpirit = evalSpirit(keptIncSpirit + targetIncSpirit, 0);
-  const potentialSpirit = evalSpirit(keptIncSpirit + targetIncSpirit, targetQuality);
+  const potentialSpirit = evalSpirit(keptIncSpirit + targetIncSpirit);
+  const afterRuneSpirit = potentialSpirit;
 
   const completionCost = computeCompletionCost({
     raw,

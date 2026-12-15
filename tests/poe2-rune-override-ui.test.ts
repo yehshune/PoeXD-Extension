@@ -273,11 +273,19 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     expect(
       rowTotal.querySelector('.poexd-armour-popover [data-value="def_foundations"]'),
     ).toBeNull();
-    expect(
-      document.querySelector(
-        '[data-id="s1"] .item-popup__property [data-field="spirit"] .poexd-inline-override',
-      )?.textContent,
-    ).toBe('→115');
+    const sceptreOverride = document.querySelector<HTMLElement>(
+      '[data-id="s1"] .item-popup__property [data-field="spirit"] .poexd-inline-override',
+    )!;
+    expect(sceptreOverride.textContent).toBe('→115');
+    // 權杖品質不影響精魂，懸停拆解卡不應顯示品質列或品質階梯
+    sceptreOverride.dispatchEvent(new MouseEvent('mouseenter'));
+    const sceptreCardText = document.querySelector('.poexd-override-popover')?.textContent ?? '';
+    expect(sceptreCardText).toContain('淨底子');
+    expect(sceptreCardText).toContain('100');
+    expect(sceptreCardText).toContain('覆寫後');
+    expect(sceptreCardText).toContain('115');
+    expect(sceptreCardText).not.toContain('品質');
+    sceptreOverride.dispatchEvent(new MouseEvent('mouseleave'));
     // 切換防具為公牛魔偶（+15% 格擋）-> 盾牌 .item-popup__property [data-field="block"] 顯示 →30%
     rowTotal.querySelector<HTMLElement>('.poexd-armour-popover [data-value="block_15"]')!.click();
     expect(

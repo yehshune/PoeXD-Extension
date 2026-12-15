@@ -338,12 +338,22 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
         sockets: [{ group: 0, type: 'rune' }],
         properties: [{ name: '精魂', type: 40, values: [['100', 0]] }],
       };
-      const res = normalizePoe2Item(twSceptre);
+      const res = normalizePoe2Item(twSceptre, DEFAULT_RUNE_CONFIG, {
+        rates: {
+          primary: 'exalted',
+          rates: { exalted: 1, etcher: 10, 'rabbit-idol': 5 },
+        },
+        listingPrice: { amount: 20, currency: 'exalted' },
+      });
       expect(res?.type).toBe('sceptre');
       if (res?.type !== 'sceptre') return;
       expect(res.current.spirit).toBe(100);
-      // 0% 品質未汙染推算至 20% 品質 (1.2x) × Rabbit Idol (+15% = 1.15x) = 138
-      expect(res.potential.spirit).toBe(138);
+      // PoE 2 權杖品質（奧術蝕刻師）僅影響賦予技能品質、不影響精魂：0% 與 20% 品質皆為 100 × 1.15 = 115，且不計品質通貨成本
+      expect(res.clean.spirit).toBe(100);
+      expect(res.potential.spirit).toBe(115);
+      expect(res.targetQuality).toBe(0);
+      expect(res.completionCost?.missingQualityOrbs).toBe(0);
+      expect(res.completionCost?.totalPrimary).toBe(5);
 
       const twSceptre20Qual: RawPoeItem = {
         ...twSceptre,
@@ -355,6 +365,7 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
       const res20 = normalizePoe2Item(twSceptre20Qual);
       expect(res20?.type).toBe('sceptre');
       if (res20?.type === 'sceptre') {
+        expect(res20.clean.spirit).toBe(100);
         expect(res20.potential.spirit).toBe(115);
       }
     });

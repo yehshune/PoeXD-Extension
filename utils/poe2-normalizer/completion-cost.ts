@@ -32,7 +32,6 @@ import type {
 const ARTIFICER_METADATA_ID = 'Metadata/Items/Currency/CurrencyAddEquipmentSocket';
 const WHETSTONE_METADATA_ID = 'Metadata/Items/Currency/CurrencyWeaponQuality';
 const SCRAP_METADATA_ID = 'Metadata/Items/Currency/CurrencyArmourQuality';
-const ETCHER_METADATA_ID = 'Metadata/Items/Currency/CurrencyMagicQuality';
 
 function resolveRateInPrimary(
   currencyId: string | undefined,
@@ -131,8 +130,9 @@ export function computeCompletionCost(
     : 0;
   pushLine('socket', "Artificer's Orb", missingSockets, ARTIFICER_METADATA_ID);
 
-  // 2. 補品質（武器用磨刀石、防具用護甲片、權杖用奧術蝕刻師）
-  const qualityDiff = Math.max(0, input.targetQuality - input.currentQuality);
+  // 2. 補品質（武器用磨刀石、防具用護甲片；權杖品質不影響精魂故不計入補裝成本）
+  const qualityDiff =
+    input.itemKind === 'sceptre' ? 0 : Math.max(0, input.targetQuality - input.currentQuality);
   const missingQualityOrbs =
     !input.socketAnalysis.isCraftingLocked && qualityDiff > 0
       ? Math.ceil(qualityDiff / qualityPerOrbForRarity(input.raw.rarity))
@@ -141,9 +141,7 @@ export function computeCompletionCost(
     const qualityMeta =
       input.itemKind === 'weapon'
         ? { name: "Blacksmith's Whetstone", id: WHETSTONE_METADATA_ID }
-        : input.itemKind === 'sceptre'
-          ? { name: "Arcanist's Etcher", id: ETCHER_METADATA_ID }
-          : { name: "Armourer's Scrap", id: SCRAP_METADATA_ID };
+        : { name: "Armourer's Scrap", id: SCRAP_METADATA_ID };
     pushLine('quality', qualityMeta.name, missingQualityOrbs, qualityMeta.id);
   }
 

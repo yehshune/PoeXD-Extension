@@ -369,16 +369,24 @@ function appendStatsRows(doc: Document, sec: HTMLElement, stats: NormalizedItemS
   }
 
   const s = stats as SceptreNormalizedStats;
-  const rawSpirit = s.rawBase?.spirit ?? s.clean.spirit;
-  const runeSpirit = s.afterRune?.spirit ?? s.potential.spirit;
-  appendThreeStageRows(doc, sec, {
-    rawText: `${rawSpirit}`,
-    runeText: `${runeSpirit}`,
-    finalText: `${s.potential.spirit}`,
-    showRuneRow: s.plan.length > 0 || runeSpirit !== rawSpirit,
-    targetQuality: s.targetQuality,
-    isDown: s.potential.diffSpirit < 0,
-  });
+  const accentClass =
+    s.potential.diffSpirit < 0
+      ? 'poexd-override-popover-kv--down'
+      : 'poexd-override-popover-kv--accent';
+  // 權杖品質不影響精魂，拆解卡僅呈現淨底子與覆寫後（不顯示品質階梯）
+  sec.appendChild(
+    createKvRow(
+      doc,
+      t('normalizer.hover.cleanBase'),
+      `${s.clean.spirit}`,
+      'poexd-override-popover-kv--muted',
+    ),
+  );
+  if (s.plan.length > 0 || s.potential.spirit !== s.clean.spirit) {
+    sec.appendChild(
+      createKvRow(doc, t('normalizer.hover.afterOverride'), `${s.potential.spirit}`, accentClass),
+    );
+  }
 }
 
 export function buildOverridePopoverElement(
@@ -449,7 +457,10 @@ export function buildOverridePopoverElement(
           target: stats.targetQuality,
         })
       : t('normalizer.hover.qualitySingle', { base: actualQuality });
-  metaSec.textContent = `${slotDisplayName(analysis.slot)} · ${socketPart} · ${qualityPart}`;
+  metaSec.textContent =
+    stats.type === 'sceptre'
+      ? `${slotDisplayName(analysis.slot)} · ${socketPart}`
+      : `${slotDisplayName(analysis.slot)} · ${socketPart} · ${qualityPart}`;
   card.appendChild(metaSec);
 
   // 3. Plan & Clean -> Potential comparison
