@@ -358,6 +358,55 @@ describe('useSidebarOnboarding', () => {
     unmount();
     expect(listeners.size).toBe(0);
   });
+
+  it('keeps a game-specific highlight pending for the other game after dismissing elsewhere', async () => {
+    let state: OnboardingState = {
+      ...NO_ONBOARDING,
+      updatePending: true,
+      lastSeenVersion: '1.18.0',
+      highlightsSinceVersion: '1.17.1',
+    };
+    const store: OnboardingStore = {
+      read: vi.fn(async () => state),
+      update: vi.fn(async (mutate) => {
+        state = mutate(state);
+        return state;
+      }),
+      subscribe: vi.fn(() => () => {}),
+    };
+    const gameVersion = shallowRef<'poe1' | 'poe2'>('poe1');
+    const { result } = withSetup(() =>
+      useSidebarOnboarding({
+        pageRole: 'normal',
+        sidebarStateReady: true,
+        preferencesReady: true,
+        isCollapsed: false,
+        appVersion: 'v1.18.0',
+        gameVersion,
+        onStartTour: vi.fn(),
+        store,
+      }),
+    );
+    await flushPromises();
+
+    // PoE 1：1.18 只有 PoE 2 專屬項目，提示照常顯示但沒有項目
+    expect(result.showUpdateNotice.value).toBe(true);
+    expect(result.updateNoticeHighlights.value).toEqual([]);
+    result.dismissUpdateNotice();
+    await flushPromises();
+    expect(state).toMatchObject({ updatePending: true, updateDismissedOn: 'poe1' });
+    expect(result.showUpdateNotice.value).toBe(false);
+
+    // PoE 2：只補看本版本專屬項目，關閉後整個結束
+    gameVersion.value = 'poe2';
+    expect(result.showUpdateNotice.value).toBe(true);
+    expect(result.updateNoticeHighlights.value.map((h) => h.id)).toEqual(['rune-override']);
+    result.dismissUpdateNotice();
+    await flushPromises();
+    expect(state).not.toHaveProperty('updatePending');
+    expect(state).not.toHaveProperty('updateDismissedOn');
+    expect(result.showUpdateNotice.value).toBe(false);
+  });
 });
 
 describe('useSidebarPreferencesSync', () => {

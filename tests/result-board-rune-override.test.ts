@@ -10,7 +10,10 @@ import {
   ResultBoardFilterStore,
 } from '@/utils/result-board/board-filter-store';
 import {
+  availableBoardOverrideSortModes,
+  BOARD_OVERRIDE_METRIC_ORDER,
   buildBoardOverrideMetrics,
+  getBoardOverrideSortValue,
   resolveBoardOverridePresence,
 } from '@/utils/result-board/board-override';
 import { projectBoardView } from '@/utils/result-board/board-projection';
@@ -119,6 +122,28 @@ describe('Result Board — PoE 2 符文覆寫動態篩選、排序與官方 CSS 
     expect(view.sortModes).toContain('override-dps');
     expect(view.sortModes).toContain('override-cp');
     expect(view.sortModes).not.toContain('override-ward');
+  });
+
+  it('每個覆寫指標都有對應的看板排序，含物理單下大傷與元素 DPS', () => {
+    const modes = availableBoardOverrideSortModes(BOARD_OVERRIDE_METRIC_ORDER, false);
+    expect(modes).toEqual([
+      'override-dps',
+      'override-pdps',
+      'override-edps',
+      'override-dph',
+      'override-pdph',
+      'override-edph',
+      'override-def',
+      'override-ward',
+      'override-block',
+      'override-spirit',
+    ]);
+    const metrics = {
+      stats: {} as never,
+      metrics: { potential_pdph: 120, potential_edps: 340 },
+    };
+    expect(getBoardOverrideSortValue(metrics, 'override-pdph')).toBe(120);
+    expect(getBoardOverrideSortValue(metrics, 'override-edps')).toBe(340);
   });
 
   it('純符文保護防具批次動態出現 potential_ward 篩選與排序，且支援自動最佳配符', () => {

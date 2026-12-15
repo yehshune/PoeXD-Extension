@@ -101,7 +101,9 @@ export function sortEntries(
       return sortBySellerCount(entries);
     case 'override-dps':
     case 'override-pdps':
+    case 'override-edps':
     case 'override-dph':
+    case 'override-pdph':
     case 'override-edph':
     case 'override-def':
     case 'override-ward':
