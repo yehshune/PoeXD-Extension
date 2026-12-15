@@ -89,16 +89,14 @@ describe('createSaleHistoryStrip', () => {
     expect(root()?.textContent).toContain('42');
   });
 
-  it.each(['navigation', 'trade__navigation'])(
-    'sits below the official top %s',
-    async (navClass) => {
-      const { strip } = setup();
-      document.body.innerHTML = `<div id="trade"><div class="${navClass}">nav</div><div class="trade__main">main</div></div>`;
-      await strip.show(PARTITION);
-      const host = document.querySelector('[data-poexd-sale-strip]');
-      expect(host?.previousElementSibling?.className).toBe(navClass);
-    },
-  );
+  it('sits below the official top trade__navigation', async () => {
+    const { strip } = setup();
+    document.body.innerHTML =
+      '<div id="trade"><div class="trade__navigation">nav</div><div class="trade__main">main</div></div>';
+    await strip.show(PARTITION);
+    const host = document.querySelector('[data-poexd-sale-strip]');
+    expect(host?.previousElementSibling?.className).toBe('trade__navigation');
+  });
 
   it('stays hidden off the history page', async () => {
     const { deps, strip, root } = setup({ pathname: '/trade/search/Mercenaries' });

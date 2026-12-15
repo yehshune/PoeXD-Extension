@@ -22,11 +22,15 @@ function runCurrentQueryCapture(query: Record<string, unknown>) {
   document.body.innerHTML = '';
   const tradeEl = document.createElement('div');
   tradeEl.id = 'trade';
-  (tradeEl as any).__vue__ = {
-    $store: {
-      state: { query },
-      _withCommit: vi.fn(),
-      commit: vi.fn(),
+  (tradeEl as any).__vue_app__ = {
+    config: {
+      globalProperties: {
+        $store: {
+          state: { query },
+          _withCommit: vi.fn(),
+          commit: vi.fn(),
+        },
+      },
     },
   };
   document.body.appendChild(tradeEl);
@@ -195,11 +199,15 @@ describe('interceptor search history capture', () => {
     document.body.innerHTML = '';
     const tradeEl = document.createElement('div');
     tradeEl.id = 'trade';
-    (tradeEl as any).__vue__ = {
-      $store: {
-        state: { query: { type: 'Bow' } },
-        _withCommit: vi.fn(),
-        commit: vi.fn(),
+    (tradeEl as any).__vue_app__ = {
+      config: {
+        globalProperties: {
+          $store: {
+            state: { query: { type: 'Bow' } },
+            _withCommit: vi.fn(),
+            commit: vi.fn(),
+          },
+        },
       },
     };
     document.body.appendChild(tradeEl);

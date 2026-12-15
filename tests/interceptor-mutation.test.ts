@@ -42,7 +42,7 @@ describe('initPoeRuntimeMutation runtime regression', () => {
 
     tradeEl = document.createElement('div');
     tradeEl.id = 'trade';
-    (tradeEl as any).__vue__ = { $store: mockStore };
+    (tradeEl as any).__vue_app__ = { config: { globalProperties: { $store: mockStore } } };
     document.body.appendChild(tradeEl);
 
     teardownMutation = initPoeRuntimeMutation(bridge);

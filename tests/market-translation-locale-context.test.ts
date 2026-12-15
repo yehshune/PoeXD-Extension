@@ -327,8 +327,6 @@ describe('installLocaleContextBridge', () => {
     await window.fetch('/api/trade2/data/stats');
     expect(t('augment')).toBe('增幅');
     expect(t('crafted')).toBe('工藝');
-    expect((window as any).__?.augment).toBe('增幅');
-    expect((window as any).__?.crafted).toBe('工藝');
 
     stop();
     postSpy.mockRestore();

@@ -38,19 +38,23 @@ describe('installFetchInterceptor runtime regression', () => {
 
     tradeEl = document.createElement('div');
     tradeEl.id = 'trade';
-    (tradeEl as any).__vue__ = {
-      $store: mockStore,
-      static_: {
-        knownStatsFlat: {
-          'stat.test': { id: 'stat.test', text: 'Test Stat', type: 'explicit' },
-        },
-        knownStats: [
-          {
-            id: 'explicit',
-            label: 'Explicit',
-            entries: [{ id: 'stat.test', text: 'Test Stat', type: 'explicit' }],
+    (tradeEl as any).__vue_app__ = {
+      config: { globalProperties: { $store: mockStore } },
+      _context: {
+        provides: {
+          static_: {
+            knownStatsFlat: {
+              'stat.test': { id: 'stat.test', text: 'Test Stat', type: 'explicit' },
+            },
+            knownStats: [
+              {
+                id: 'explicit',
+                label: 'Explicit',
+                entries: [{ id: 'stat.test', text: 'Test Stat', type: 'explicit' }],
+              },
+            ],
           },
-        ],
+        },
       },
     };
     document.body.appendChild(tradeEl);
@@ -131,8 +135,9 @@ describe('installFetchInterceptor runtime regression', () => {
     // known stats 由即時市集資料推導，不再另外序列化 knownStatsFlat
     expect(dispatchedEvents.some((e) => e.type === 'poexd-known-stats')).toBe(false);
 
-    (tradeEl as any).__vue__.static_.knownStats = [
-      ...(tradeEl as any).__vue__.static_.knownStats,
+    const staticData = (tradeEl as any).__vue_app__._context.provides.static_;
+    staticData.knownStats = [
+      ...staticData.knownStats,
       { id: 'pseudo', label: 'Pseudo', entries: [] },
     ];
     await win.fetch('https://www.pathofexile.com/api/trade/data/stats');

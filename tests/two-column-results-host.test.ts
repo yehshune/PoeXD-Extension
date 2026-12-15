@@ -17,7 +17,7 @@ function mountTradeShell(width: number, bodyMarkup: string): void {
       <div class="content">
         <div class="wrapper">
           <div id="trade">
-            <div class="navigation"></div>
+            <div class="trade__navigation"></div>
             <div class="top"><div class="search-panel"><div class="search-bar"></div></div></div>
             ${bodyMarkup}
             <div class="clear"></div>
@@ -50,23 +50,19 @@ describe('two-column results host wrapper penetration', () => {
     vi.restoreAllMocks();
   });
 
-  it.each(['navigation', 'trade__navigation'])(
-    'marks no wrappers when .results is mounted directly under #trade (%s)',
-    (navClass) => {
-      mountTradeShell(2560, '<div class="results compact"><div class="resultset"></div></div>');
-      document.querySelector('#trade > .navigation')!.className = navClass;
-      const observeSpy = vi.spyOn(MutationObserver.prototype, 'observe');
-      const controller = createTwoColumnLayoutController();
-      controller.applyConfig({ enabled: true });
+  it('marks no wrappers when .results is mounted directly under #trade', () => {
+    mountTradeShell(2560, '<div class="results compact"><div class="resultset"></div></div>');
+    const observeSpy = vi.spyOn(MutationObserver.prototype, 'observe');
+    const controller = createTwoColumnLayoutController();
+    controller.applyConfig({ enabled: true });
 
-      expect(document.querySelectorAll(`[${TWO_COLUMN_RESULTS_HOST_ATTR}]`)).toHaveLength(0);
-      expect(document.querySelector(`.${TWO_COLUMN_TOP_BTN_CLASS}`)).not.toBeNull();
-      const navEl = document.querySelector(`#trade > .${navClass}`)!;
-      expect(observeSpy.mock.calls.some(([target]) => target === navEl)).toBe(false);
+    expect(document.querySelectorAll(`[${TWO_COLUMN_RESULTS_HOST_ATTR}]`)).toHaveLength(0);
+    expect(document.querySelector(`.${TWO_COLUMN_TOP_BTN_CLASS}`)).not.toBeNull();
+    const navEl = document.querySelector('#trade > .trade__navigation')!;
+    expect(observeSpy.mock.calls.some(([target]) => target === navEl)).toBe(false);
 
-      controller.cleanup();
-    },
-  );
+    controller.cleanup();
+  });
 
   it('detects late-mounted .results inside an arbitrary unknown wrapper and cleans up the mark', async () => {
     mountTradeShell(2560, '<div class="future-portal-shell"></div>');

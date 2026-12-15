@@ -65,7 +65,6 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
   const searchSessionCleanup = vi.fn(() => order.push('cleanup:searchSession'));
   const pageModeCleanup = vi.fn(() => order.push('cleanup:pageMode'));
   const hotkeysCleanup = vi.fn(() => order.push('cleanup:hotkeys'));
-  const enterCommitCleanup = vi.fn(() => order.push('cleanup:enterCommit'));
   const marketSyncCleanup = vi.fn(() => order.push('cleanup:marketSync'));
   const tradeReadyCleanup = vi.fn(() => order.push('cleanup:tradeReady'));
   const reserveSidebarCleanup = vi.fn(() => order.push('cleanup:reserveSidebar'));
@@ -227,7 +226,6 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     }),
     notifyTradePageOpened: vi.fn(),
     initHotkeysAndTildeListeners: vi.fn(() => hotkeysCleanup),
-    installSearchEnterCommit: vi.fn(() => enterCommitCleanup),
     installNumberInputWheelGuard: vi.fn(() => () => undefined),
     syncSmartSearchEnabled: vi.fn(),
     whenTradePageReady: vi.fn((onReady) => {
@@ -285,7 +283,6 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
       searchSessionCleanup,
       pageModeCleanup,
       hotkeysCleanup,
-      enterCommitCleanup,
       marketSyncCleanup,
       tradeReadyCleanup,
       reserveSidebarCleanup,

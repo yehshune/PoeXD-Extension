@@ -1,6 +1,6 @@
 /**
  * 雙欄右欄 `.results` 中間包裝容器追蹤器：
- * - 不論官方將 `.results` 直接掛在 `#trade` 下（`poe-next`），或包在 `#vue3-portal`／任意未知包裝層內，
+ * - 不論官方將 `.results` 直接掛在 `#trade` 下（`poe-next`），或包在任意未知包裝層內，
  *   都只沿 `resultsEl.parentElement` 往 `#trade` 標記 `data-poexd-results-host="true"`，
  *   讓 CSS 以 O(1) 屬性選擇器套用 `display: contents`，無需寫死包裝 id 也不用 CSS `:has()`。
  * - 只對 `#trade` 底下非官方固定區塊的少數直屬子元素掛淺層 `MutationObserver({ childList: true })`

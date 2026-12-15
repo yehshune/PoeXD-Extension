@@ -9,32 +9,10 @@ import { queryTradeAppElement } from '@/utils/trade-page-dom';
 
 export function getVueStore(): HostVuexStore | null {
   if (typeof document === 'undefined') return null;
-  // TODO(poe-next-cleanup): 全服升上 poe-next 後移除 `.layout` / `body` / `.search-advanced-items` 與下方 Vue 2 `__vue__` 路徑（`#app` 是新版頁框的 Vue app，要保留）
-  const elements = ['#trade', '.layout', '#app', 'body', '.search-advanced-items'];
-  for (const sel of elements) {
-    const el = document.querySelector(sel) as
-      | (Element & { __vue__?: HostVueInstance; __vue_app__?: HostVueInstance })
-      | null;
-    if (el) {
-      if (el.__vue__ && el.__vue__.$store) return el.__vue__.$store;
-      if (el.__vue_app__ && el.__vue_app__.config?.globalProperties?.$store) {
-        return el.__vue_app__.config.globalProperties.$store;
-      }
-
-      if (el.__vue__) {
-        const queue: HostVueInstance[] = [el.__vue__];
-        const visited = new Set<HostVueInstance>();
-        while (queue.length > 0) {
-          const item = queue.shift();
-          if (!item || visited.has(item)) continue;
-          visited.add(item);
-          if (item.$store) return item.$store;
-          if (item.$children) {
-            queue.push(...item.$children);
-          }
-        }
-      }
-    }
+  for (const sel of ['#trade', '#app']) {
+    const el = document.querySelector(sel) as (Element & { __vue_app__?: HostVueInstance }) | null;
+    const store = el?.__vue_app__?.config?.globalProperties?.$store;
+    if (store) return store;
   }
   return null;
 }
@@ -292,7 +270,7 @@ function findNestedTradeRootProxy(rootComponent: Vue3ComponentLike): HostTradeRo
   return bestProxy;
 }
 
-type TradeHostElement = Element & { __vue__?: unknown; __vue_app__?: any; _vnode?: any };
+type TradeHostElement = Element & { __vue_app__?: any; _vnode?: any };
 
 export function getVue3RootComponent(el: TradeHostElement | null): Vue3ComponentLike | undefined {
   if (!el) return undefined;
@@ -304,8 +282,9 @@ export function getVue3RootComponent(el: TradeHostElement | null): Vue3Component
 
 /**
  * 取得官方 Trade 主元件 proxy：
- * - 優先在 Vue app 元素（`#trade` 或新版頁框的 `#app`）的 Vue 3 元件樹尋找具備 `save`／`updateUrl`／`setPropertyFilterGroupDisabled` 的最佳匹配元件（相容 `poe-next` 外層 `App` 包裝）；
- * - 若為 Vue 2 且 `#trade.__vue__` 具備 Trade 主方法則回傳之；否則回傳 null（避免外層 `App` 空殼誤報為已找到）。
+ * 在 Vue app 元素（`#trade` 或新版頁框的 `#app`）的 Vue 3 元件樹尋找具備
+ * `save`／`updateUrl`／`setPropertyFilterGroupDisabled` 的最佳匹配元件；
+ * 尚未掛載時回傳 null（避免外層 `App` 空殼誤報為已找到）。
  */
 export function getTradeRootComponent(): HostTradeRoot | null {
   if (typeof document === 'undefined') return null;
@@ -315,10 +294,6 @@ export function getTradeRootComponent(): HostTradeRoot | null {
   if (component) {
     const matched = findNestedTradeRootProxy(component);
     if (matched) return matched;
-  }
-  // TODO(poe-next-cleanup): 全服升上 poe-next 後移除 Vue 2 `#trade.__vue__` fallback
-  if (scoreTradeRootProxy(el.__vue__) > 0) {
-    return el.__vue__ as HostTradeRoot;
   }
   return null;
 }
@@ -378,47 +353,18 @@ function findKnownStatsFlat() {
 
 /**
  * 官方 Trade 的靜態資料（`static_`）：
- * - 新版 `poe-next`（Vue 3）：掛在 Vue app 元素（`#trade`）的 `__vue_app__._context.provides.static_`（優先）。
- * - 新版頁框（`#app`）：由巢狀元件 provide，從 Trade 主元件 proxy 讀取。
- * - 舊版 Vue 3 / Vue 2（尚未升版的區域服）：退回根元件 `proxy.static_` 與 `_data.static_` / `$children`。
+ * - `poe-next`（`#trade`）：掛在 `__vue_app__._context.provides.static_`（優先）。
+ * - 新版頁框（`pathofexile2.com` 的 `#app`）：由巢狀的 AppWrapper 元件 provide，從 Trade 主元件 proxy 讀取。
  */
 function findTradeStaticData(): HostStaticData | undefined {
   if (typeof document === 'undefined') return undefined;
-  const tradeEl = queryTradeAppElement() as
-    | (Element & { __vue__?: HostVueInstance; __vue_app__?: HostVueInstance })
-    | null;
+  const tradeEl = queryTradeAppElement() as (Element & { __vue_app__?: HostVueInstance }) | null;
   const providedStatic = tradeEl?.__vue_app__?._context?.provides?.static_;
   if (providedStatic && typeof providedStatic === 'object') return providedStatic;
   // 新版頁框（pathofexile2.com）：static_ 由巢狀的 AppWrapper 元件 provide，Trade 主元件 inject 後掛在 proxy 上
   const rootStatic = (getTradeRootComponent() as HostVueInstance | null)?.static_;
   if (rootStatic && typeof rootStatic === 'object') return rootStatic;
-
-  // TODO(poe-next-cleanup): 全服升上 poe-next 後移除下方 Vue 2 (`_data.static_` / `$children`) 與舊版 Vue 3 (`proxy.static_`) fallback
-  const app = tradeEl?.__vue__ || (tradeEl?.parentElement as any)?.__vue__ || tradeEl?.__vue_app__;
-  let staticData = app?._data?.static_ || app?.static;
-  if (!staticData && app) {
-    const queue: HostVueInstance[] = [app];
-    const visited = new Set<HostVueInstance>();
-    while (queue.length > 0) {
-      const item = queue.shift();
-      if (!item || visited.has(item)) continue;
-      visited.add(item);
-      if (item.static_ || item.static) {
-        staticData = item.static_ || item.static;
-        break;
-      }
-      if (item.$children) queue.push(...item.$children);
-    }
-  }
-
-  if (!staticData) {
-    // 舊版 Vue 3：靜態資料掛在 Trade 元件或第 0 層根元件 proxy 上
-    const tradeRoot = getTradeRootComponent() as HostVueInstance | null;
-    const rawRoot = getVue3RootComponent(tradeEl as TradeHostElement | null)
-      ?.proxy as HostVueInstance | null;
-    staticData = tradeRoot?.static_ || tradeRoot?.static || rawRoot?.static_ || rawRoot?.static;
-  }
-  return staticData;
+  return undefined;
 }
 
 export function sendCurrentQuery(bridge: MainWorldBridge) {
@@ -452,8 +398,7 @@ export function sendCurrentQuery(bridge: MainWorldBridge) {
 }
 
 export function initPoeRuntimeReader(bridge: MainWorldBridge) {
-  // 輪詢嘗試抓取，防範 SPA 延遲初始化。Vue 3 的靜態資料在根元件 proxy 上，
-  // 必須用 findTradeStaticData（直接讀 `__vue_app__._data` 在 Vue 3 一定落空）
+  // 輪詢嘗試抓取，防範 SPA 延遲初始化（經由 findTradeStaticData 讀取 provides.static_ 或新版頁框 Trade proxy.static_）
   let attempts = 0;
   const pollInterval = setInterval(() => {
     attempts++;

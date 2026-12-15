@@ -47,7 +47,7 @@ export const SEARCH_PAGE_DOM: readonly DomCheck[] = [
   {
     id: 'search-advanced',
     selector: '.search-panel .search-advanced',
-    usedBy: 'search-enter-commit, stat-group-template-slots',
+    usedBy: 'stat-group-template-slots',
     offline: true,
   },
   {
@@ -100,9 +100,7 @@ export const SEARCH_PAGE_DOM: readonly DomCheck[] = [
   },
   {
     id: 'trade-navigation',
-    // TODO(poe-next-cleanup): 全服升上 poe-next 後移除 `#trade > .navigation` 舊版回退
-    selector:
-      '#trade > .navigation, #trade > .trade__navigation, body > #app > nav.poe2-nav .trade__navigation',
+    selector: '#trade > .trade__navigation, body > #app > nav.poe2-nav .trade__navigation',
     usedBy: 'two-column-layout, live-search-console-host-guard, sale-history-strip',
     offline: false,
   },
@@ -330,10 +328,8 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
     suspense?: { activeBranch?: unknown } | null;
     ssContent?: unknown;
   };
-  // TODO(poe-next-cleanup): 全服升上 poe-next 後移除 Vue 2 `__vue__`、`.layout` 與 `proxy.static_` 回退（`#app` 是新版頁框的 Vue app，保留）
-  // 與 poe-runtime-reader 的 getVueStore 相同順序：Vue 2 的 `__vue__.$store`，再來是 Vue 3 的 app 全域屬性
+  // 與 poe-runtime-reader 的 getVueStore 一致：舊版頁框掛在 #trade，新版頁框（pathofexile2.com）掛在 #app
   type VueHost = Element & {
-    __vue__?: { $store?: Store };
     __vue_app__?: {
       config?: {
         globalProperties?: {
@@ -349,12 +345,9 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
   };
   let store: Store | undefined;
   let storePath = '';
-  for (const selector of ['#trade', '.layout', '#app']) {
+  for (const selector of ['#trade', '#app']) {
     const host = document.querySelector(selector) as VueHost | null;
-    if (host?.__vue__?.$store) {
-      store = host.__vue__.$store;
-      storePath = `${selector}.__vue__.$store`;
-    } else if (host?.__vue_app__?.config?.globalProperties?.$store) {
+    if (host?.__vue_app__?.config?.globalProperties?.$store) {
       store = host.__vue_app__.config.globalProperties.$store;
       storePath = `${selector}.__vue_app__.config.globalProperties.$store`;
     }
@@ -363,7 +356,7 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
   results.push({
     id: 'store',
     ok: Boolean(store),
-    detail: store ? storePath : '#trade / .layout / #app 上都找不到 Vuex store',
+    detail: store ? storePath : '#trade / #app 上都找不到 Vuex store',
   });
   if (store) {
     const transient = store.state?.transient;
@@ -498,7 +491,6 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
     const staticProvides = tradeHost?.__vue_app__?._context?.provides?.static_;
     // 新版頁框（pathofexile2.com）的 static_ 由巢狀元件 provide，Trade 主元件 inject 後掛在 proxy 上
     const staticFromRoot = tradeRootProxy?.static_;
-    const staticProxy = tradeHost?._vnode?.component?.proxy?.static_;
     let staticObj: Record<string, unknown> | null = null;
     let staticSource = '';
     if (staticProvides && typeof staticProvides === 'object') {
@@ -507,9 +499,6 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
     } else if (staticFromRoot && typeof staticFromRoot === 'object') {
       staticObj = staticFromRoot as Record<string, unknown>;
       staticSource = `Trade 主元件 proxy.static_（depth ${tradeRootDepth}）`;
-    } else if (staticProxy && typeof staticProxy === 'object') {
-      staticObj = staticProxy as Record<string, unknown>;
-      staticSource = '<app>._vnode.component.proxy.static_';
     }
     const missingStaticFields: string[] = [];
     if (staticObj) {

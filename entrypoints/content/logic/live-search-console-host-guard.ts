@@ -52,8 +52,6 @@ export const OFFICIAL_NON_RESULT_CHROME_SELECTORS = [
 ].join(', ');
 
 export const PRESERVED_CONSOLE_RESULT_SELECTORS = [
-  // TODO(poe-next-cleanup): 全服升上 poe-next 後可移除 `#vue3-portal`
-  '#vue3-portal',
   '.results',
   '#poe-popup-container',
   '.popup-manager',
@@ -74,7 +72,7 @@ export const REQUIRED_CONSOLE_ANCESTOR_SELECTORS = [
   '.content',
   '.wrapper',
   TRADE_ROOT_SELECTOR,
-  // 新版頁框（pathofexile2.com）的整頁容器；舊版部分區域服的 `#app` 也要保留
+  // 新版頁框（pathofexile2.com）的整頁容器
   '#app',
 ].join(', ');
 

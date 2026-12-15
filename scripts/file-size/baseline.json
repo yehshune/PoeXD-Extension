@@ -49,7 +49,7 @@
   "tests/temporary-search-dialog.test.ts": 829,
   "tests/tier-dropdown-host.test.ts": 1743,
   "tests/tier-eligibility-dropdown.test.ts": 1578,
-  "tests/tier-stat-category-ownership.test.ts": 2067,
+  "tests/tier-stat-category-ownership.test.ts": 2065,
   "tests/tools-pane.test.ts": 826,
   "utils/affix-lexicon.ts": 892,
   "utils/bookmark-transfer.ts": 932,

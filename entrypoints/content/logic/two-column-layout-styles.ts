@@ -99,8 +99,8 @@ export function buildTwoColumnLayoutCss(): string {
       grid-row: 2 !important;
     }
 
-    /* 預留給官方橫幅或頂部訊息列（TODO(poe-next-cleanup): 全服升上 poe-next 後移除 :not(#vue3-portal) 與 #trade > #vue3-portal） */
-    ${ACTIVE_SCOPE} ${TRADE_ROOT} > ${OFFICIAL_TRADE_NAV_NOT_SELECTOR}:not(.top):not(.results):not([${TWO_COLUMN_RESULTS_HOST_ATTR}="true"]):not(#vue3-portal):not(.clear):not(audio):not(.loader):not(.top-btn):not(.${TWO_COLUMN_TOP_BTN_CLASS}) {
+    /* 預留給官方橫幅或頂部訊息列 */
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > ${OFFICIAL_TRADE_NAV_NOT_SELECTOR}:not(.top):not(.results):not([${TWO_COLUMN_RESULTS_HOST_ATTR}="true"]):not(.clear):not(audio):not(.loader):not(.top-btn):not(.${TWO_COLUMN_TOP_BTN_CLASS}) {
       grid-column: 2 !important;
     }
 
@@ -457,8 +457,8 @@ export function buildTwoColumnLayoutCss(): string {
       display: none !important;
     }
 
-    /* 右欄：動態標記包裝層與舊版 #vue3-portal 以 display: contents 穿透（TODO(poe-next-cleanup): 移除 #trade > #vue3-portal） */
-    ${ACTIVE_SCOPE} ${TRADE_ROOT} [${TWO_COLUMN_RESULTS_HOST_ATTR}="true"], ${ACTIVE_SCOPE} ${TRADE_ROOT} > #vue3-portal {
+    /* 右欄：動態標記包裝層以 display: contents 穿透（防禦未來官網改版包層） */
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} [${TWO_COLUMN_RESULTS_HOST_ATTR}="true"] {
       display: contents !important;
     }
 

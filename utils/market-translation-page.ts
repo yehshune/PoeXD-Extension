@@ -185,27 +185,6 @@ export function wrapFetchWithGate(
   };
 }
 
-/**
- * TODO(poe-next-cleanup): 全服升上 poe-next 後移除舊版全域 `window.__` 寫入。
- * 寫入全域 `__`；已有 `__`（例如其他翻譯擴充）時只補缺的鍵。回傳新增的鍵數。
- */
-export function applyUiDictionary(win: Window, strings: Record<string, string>): number {
-  const host = win as unknown as { __?: Record<string, string> };
-  const existing = host.__;
-  if (!existing || typeof existing !== 'object') {
-    host.__ = { ...strings };
-    return Object.keys(strings).length;
-  }
-  let added = 0;
-  for (const [key, value] of Object.entries(strings)) {
-    if (!(key in existing)) {
-      existing[key] = value;
-      added += 1;
-    }
-  }
-  return added;
-}
-
 interface VNodeLike {
   component?: ComponentInstanceLike | null;
   children?: unknown;
@@ -216,7 +195,6 @@ interface VNodeLike {
 interface ComponentInstanceLike {
   proxy?: {
     $forceUpdate?: () => void;
-    static_?: Record<string, unknown> | null;
   } | null;
   subTree?: VNodeLike | null;
 }
@@ -258,13 +236,9 @@ function getVueRootInstance(host: VueHostLike): ComponentInstanceLike | null {
 }
 
 /**
- * TODO(poe-next-cleanup): 全服升上 poe-next 後可移除 `proxy.static_` 舊版回退（僅保留 `provides.static_`），
- * 並檢查 `window.__` 與 `localizeResultsAppDom` 是否仍需留作兜底。
- * 取得 Trade 根元件的 `static_`（相容舊版 `proxy.static_` 與新版 `poe-next` 的 `provides.static_`）
+ * 取得 `poe-next` Trade 掛在 `app._context.provides.static_` 的靜態選項。
  */
 function getTradeStaticState(host: VueHostLike): Record<string, unknown> | null {
-  const fromProxy = getVueRootInstance(host)?.proxy?.static_;
-  if (fromProxy && typeof fromProxy === 'object') return fromProxy;
   const fromProvides = host.__vue_app__?._context?.provides?.static_;
   if (fromProvides && typeof fromProvides === 'object') {
     return fromProvides as Record<string, unknown>;
@@ -309,7 +283,7 @@ function hasMountedTradeStatic(doc: Document): boolean {
 
 /**
  * 官網 bundle 的靜態初始選項（設定頁下拉、以物易物狀態、詞綴群組標題等）在啟動階段
- * 就會呼叫 `translate()`，並掛在 Trade 的 `static_`（舊版 `proxy.static_`、新版 `provides.static_`）。
+ * 就會呼叫 `translate()`，並掛在 Trade 的 `provides.static_`。
  * 若模組求值早於字典送達，於此原地回填仍維持英文原鍵的欄位，讓後續掛載的設定頁與下拉元件直接讀到中文。
  */
 export function localizeTradeStoreUi(doc: Document, strings: Record<string, string>): number {
@@ -549,7 +523,6 @@ export function startMarketTranslationPage(
   };
   const applyMergedUiToPage = (forceStatic = false) => {
     const merged = localeBridge.getMergedUi();
-    applyUiDictionary(win, merged);
     ensureTradeStaticUiLocalized(merged, forceStatic);
     ensureResultsAppLocalized(merged);
     forceRerenderVueApps(win.document);
@@ -569,7 +542,6 @@ export function startMarketTranslationPage(
     if (count === 0) return;
     localeBridge.setUi(missing);
     if (!applyNow) return;
-    applyUiDictionary(win, missing);
     if (win.document.querySelector('.mutate-type')) forceRerenderVueApps(win.document);
   };
   const restoreFetch = wrapFetchWithGate(

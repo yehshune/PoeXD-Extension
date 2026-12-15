@@ -13,7 +13,7 @@ const CLASSIC_FRAME = `
   <div class="wrapper">
     <div class="content">
       <div id="trade">
-        <div class="navigation"></div>
+        <div class="trade__navigation"></div>
         <div class="top"><div class="search-panel"></div></div>
         <div class="results"></div>
       </div>
