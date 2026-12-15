@@ -6,6 +6,7 @@ import {
   type RuneSelectionStorage,
 } from '@/entrypoints/content/logic/result-item-normalizer';
 import { removeOverrideHoverPopover } from '@/entrypoints/content/logic/result-item-normalizer-hover';
+import { SORT_CONTROLS_CSS } from '@/entrypoints/content/logic/result-sort-styles';
 import { ResultSortControllerAdapter } from '@/entrypoints/content/logic/result-sort-controller';
 import { SORT_BANNER_CLASS } from '@/entrypoints/content/logic/result-sort-styles';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
@@ -325,10 +326,11 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     );
   });
 
-  it('舊版已記憶的 auto_block / auto_phys 鍵重載後平滑遷移至 block_15 / phys_pct', async () => {
+  it('舊版已記憶的 auto_block / auto_phys 鍵重載後平滑遷移至 block_15 / phys_pct，並重設停用中的混沌核心', async () => {
     const mem = createMemoryStorage({
       weaponKey: 'auto_phys',
       weaponTier: 'greater',
+      weaponAllowChaosCore: true,
       armourKey: 'auto_block',
       armourTier: 'perfect',
     });
@@ -364,8 +366,20 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     ).toBe(true);
     expect(rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent).toBe('18%物');
     expect(
+      weaponPopover
+        .querySelector('[data-toggle-key="allowChaosCore"]')
+        ?.getAttribute('aria-checked'),
+    ).toBe('false');
+    expect(
       armourPopover.querySelector('[data-value="block_15"]')?.classList.contains('poexd-selected'),
     ).toBe(true);
+    // 雙欄排序選單 CSS 僅套用於未隱藏分組，避免覆蓋 data-poexd-hidden="1"
+    expect(SORT_CONTROLS_CSS).toContain(
+      '.poexd-sort-popover .poexd-popover-group[data-group="weapon"]:not([data-poexd-hidden="1"])',
+    );
+    expect(SORT_CONTROLS_CSS).toContain(
+      '.poexd-sort-popover .poexd-popover-group[data-group="armour"]:not([data-poexd-hidden="1"])',
+    );
   });
 
   it('接管官方排序時顯示「擴充排序中」橫條、標示已顯示筆數，點按鈕可切回官方原始排序', () => {
@@ -585,7 +599,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     results.classList.add('compact');
     const row = results.querySelector<HTMLElement>('.row[data-id="w-calc"]')!;
     const titleEl = document.createElement('div');
-    titleEl.className = 'itemHeader';
+    titleEl.className = 'item-popup__header-line';
     row.prepend(titleEl);
     vi.spyOn(titleEl, 'getBoundingClientRect').mockReturnValue({
       left: 360,

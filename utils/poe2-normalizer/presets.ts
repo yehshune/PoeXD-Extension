@@ -526,7 +526,7 @@ export function getSceptreRuneKey(config: SceptreRuneConfig | undefined): string
 export const LEGACY_WEAPON_KEY_MAP: Readonly<
   Record<string, { key: string; tier?: RuneBudgetTier; allowChaosCore?: boolean }>
 > = {
-  auto_phys: { key: 'phys_pct' },
+  auto_phys: { key: 'phys_pct', allowChaosCore: false },
   auto_elem: { key: 'lightning_flat' },
   phys_flat: { key: 'phys_pct' },
   phys_20: { key: 'phys_pct', tier: 'perfect' },
@@ -574,7 +574,7 @@ export function resolveWeaponConfigByKey(
     ...resolveDynamicValue(variant, getActivePoE2Socketables(options?.catalog)),
     tier,
     allowApsCore: Boolean(options?.allowApsCore),
-    allowChaosCore: Boolean(options?.allowChaosCore ?? legacy?.allowChaosCore),
+    allowChaosCore: Boolean(legacy?.allowChaosCore ?? options?.allowChaosCore),
   };
 }
 

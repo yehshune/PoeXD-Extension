@@ -48,6 +48,7 @@ import type {
   RuneBudgetTier,
   RuneSubstitutionConfig,
   SocketAnalysis,
+  WeaponDamageSnapshot,
   WeaponNormalizedStats,
   WeaponRuneConfig,
 } from './types';
@@ -69,7 +70,7 @@ interface WeaponRuneCandidate {
   augmentId: string;
   name: string;
   augmentType: PoE2AugmentType;
-  kind: 'phys_percent' | 'flat_phys' | 'flat_elem' | 'flat_chaos';
+  kind: 'phys_percent' | 'flat_elem' | 'flat_chaos';
   value: number;
   limit?: number;
 }
@@ -83,15 +84,7 @@ interface WeaponPlanEval {
   dph: number;
   pdph: number;
   edph: number;
-  afterRune: {
-    pdps: number;
-    edps: number;
-    dps: number;
-    aps: number;
-    dph: number;
-    pdph: number;
-    edph: number;
-  };
+  afterRune: WeaponDamageSnapshot;
   plan: AugmentPlanItem[];
 }
 
@@ -364,7 +357,6 @@ export function normalizeWeapon(
     const potAps = roundToTwo(potApsExact);
 
     let addedIncPhys = 0;
-    let addedFlatPhys = 0;
     let addedFlatElem = 0;
     let addedFlatChaos = chaosCoreCount > 0 ? chaosCoreCount * chaosCoreVal * soulCoreMult : 0;
 
@@ -372,8 +364,6 @@ export function normalizeWeapon(
       const mult = getAugmentMultiplier(augmentEffects, primaryCandidate.augmentType);
       if (primaryCandidate.kind === 'phys_percent') {
         addedIncPhys = Math.round(primaryCount * primaryCandidate.value * mult);
-      } else if (primaryCandidate.kind === 'flat_phys') {
-        addedFlatPhys = primaryCount * primaryCandidate.value * mult;
       } else if (primaryCandidate.kind === 'flat_elem') {
         addedFlatElem = primaryCount * primaryCandidate.value * mult;
       } else if (primaryCandidate.kind === 'flat_chaos') {
@@ -386,9 +376,8 @@ export function normalizeWeapon(
 
     let potPdps = 0;
     let unqualPdps = 0;
-    if (runeFlatPhysAvg > 0 || base.flatPhys > 0 || addedFlatPhys > 0) {
-      const unqualBase =
-        (cleanBasePhysAvg + base.flatPhys + addedFlatPhys) * potPhysScale * potApsExact;
+    if (runeFlatPhysAvg > 0 || base.flatPhys > 0) {
+      const unqualBase = (cleanBasePhysAvg + base.flatPhys) * potPhysScale * potApsExact;
       unqualPdps = roundToTwo(unqualBase);
       potPdps = roundToTwo(unqualBase * targetQualScale);
     } else if (currentPdps > 0 && totalPhysScale > 0) {

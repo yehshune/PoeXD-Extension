@@ -707,7 +707,6 @@ export function normalizeSceptre(
       targetQuality: 0,
     });
   const cleanSpirit = evalSpirit(0);
-  const rawBaseSpirit = cleanSpirit;
 
   const sceptreRune = config.sceptreRune ?? DEFAULT_SCEPTRE_RUNE_CONFIG;
   const rabbitEntry = findAugmentById(catalog, AUGMENT_IDS.rabbitIdol);
@@ -737,7 +736,6 @@ export function normalizeSceptre(
     : [];
 
   const potentialSpirit = evalSpirit(keptIncSpirit + targetIncSpirit);
-  const afterRuneSpirit = potentialSpirit;
 
   const completionCost = computeCompletionCost({
     raw,
@@ -763,8 +761,6 @@ export function normalizeSceptre(
     targetQuality,
     plan,
     ...(completionCost ? { completionCost } : {}),
-    rawBase: { spirit: rawBaseSpirit },
-    afterRune: { spirit: afterRuneSpirit },
     current: { spirit: currentSpirit },
     clean: { spirit: cleanSpirit },
     potential: {

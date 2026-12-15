@@ -53,7 +53,11 @@ export function parsePersistedRuneSelection(raw: unknown): PersistedRuneSelectio
   const weaponAllowApsCore =
     typeof c.weaponAllowApsCore === 'boolean' ? c.weaponAllowApsCore : undefined;
   const weaponAllowChaosCore =
-    typeof c.weaponAllowChaosCore === 'boolean' ? c.weaponAllowChaosCore : legacyW?.allowChaosCore;
+    legacyW?.allowChaosCore !== undefined
+      ? legacyW.allowChaosCore
+      : typeof c.weaponAllowChaosCore === 'boolean'
+        ? c.weaponAllowChaosCore
+        : undefined;
 
   const rawArmourKey = typeof c.armourKey === 'string' ? c.armourKey : undefined;
   const legacyA = rawArmourKey ? LEGACY_ARMOUR_KEY_MAP[rawArmourKey] : undefined;

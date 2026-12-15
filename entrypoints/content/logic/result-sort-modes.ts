@@ -40,7 +40,6 @@ export interface SortExtraControl {
   getHelpLabel?(): string;
   getHelpTooltip?(): string;
   getToggleGroupLabel?(): string;
-  onOpen?(): void;
   getOptions(): ToolbarDropdownOption[];
   getSegments?(): ToolbarSegmentedControl[];
   getToggles?(): ToolbarDropdownToggle[];

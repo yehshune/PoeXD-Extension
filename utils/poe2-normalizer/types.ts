@@ -385,14 +385,6 @@ export interface SceptreNormalizedStats {
   targetQuality: number;
   plan: AugmentPlanItem[];
   completionCost?: CompletionCostBreakdown;
-  /** 0% 品質、扣除全部符文的純原始精魂 */
-  rawBase?: {
-    spirit: number;
-  };
-  /** 0% 品質、套用目標符文後的精魂（乘品質前） */
-  afterRune?: {
-    spirit: number;
-  };
   current: {
     spirit: number;
   };

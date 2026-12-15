@@ -351,7 +351,6 @@ export class ResultSortControllerAdapter {
           helpLabel: extra.getHelpLabel?.(),
           helpTooltip: extra.getHelpTooltip?.(),
           toggleGroupLabel: extra.getToggleGroupLabel?.(),
-          onOpen: extra.onOpen,
           buttonLabel: state.buttonLabel,
           options: extra.getOptions(),
           segments: extra.getSegments?.(),

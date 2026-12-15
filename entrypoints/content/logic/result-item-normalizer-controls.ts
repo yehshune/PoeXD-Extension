@@ -319,7 +319,6 @@ function buildTierSegment(
 ) {
   return {
     ...buildTierSegmentState(tier, isNone),
-    variant: 'inline' as const,
     onSelect: (key: string) => {
       if (key === 'perfect' || key === 'greater' || key === 'normal') onTier(key);
     },
@@ -562,7 +561,6 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
           ),
           {
             ...buildArmourDefenseFocusState(cfg, presence),
-            variant: 'inline' as const,
             onSelect: toggleArmourDefenseFocus,
           },
         ];

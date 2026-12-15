@@ -14,7 +14,65 @@ import type { PoeVersion } from '@/utils/trade-context';
 import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 import { removeSortBanner } from './result-sort-banner';
-import { renderStructuredHelpTooltip } from './result-item-normalizer-hover';
+
+function createHelpTextEl(
+  doc: Document,
+  tag: string,
+  className: string,
+  text: string,
+): HTMLElement {
+  const el = doc.createElement(tag);
+  el.className = className;
+  el.textContent = text;
+  return el;
+}
+
+/**
+ * 將結構化說明文字（首行 `標題｜階級`，其餘行 `項目｜說明｜數值`）轉為卡片 DOM，
+ * 供武器／防具目標符文的 `?` 說明提示使用。
+ */
+function renderStructuredHelpTooltip(doc: Document, container: HTMLElement, text: string): void {
+  container.replaceChildren();
+  const lines = text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return;
+
+  const section = doc.createElement('div');
+  section.className = 'poexd-help-section';
+
+  const headParts = lines[0].split('｜');
+  const head = doc.createElement('div');
+  head.className = 'poexd-help-head';
+  head.appendChild(createHelpTextEl(doc, 'span', 'poexd-help-title', headParts[0].trim()));
+  if (headParts[1]) {
+    head.appendChild(createHelpTextEl(doc, 'span', 'poexd-help-tier', headParts[1].trim()));
+  }
+  section.appendChild(head);
+
+  if (lines.length > 1) {
+    const list = doc.createElement('div');
+    list.className = 'poexd-help-list';
+    for (const line of lines.slice(1)) {
+      const parts = line.split('｜');
+      if (parts.length < 2) continue;
+      const item = doc.createElement('div');
+      item.className = 'poexd-help-item';
+      item.append(
+        createHelpTextEl(doc, 'div', 'poexd-help-item-title', parts[0].trim()),
+        createHelpTextEl(doc, 'div', 'poexd-help-item-desc', parts[1].trim()),
+      );
+      if (parts[2]) {
+        item.appendChild(createHelpTextEl(doc, 'div', 'poexd-help-item-meta', parts[2].trim()));
+      }
+      list.appendChild(item);
+    }
+    section.appendChild(list);
+  }
+
+  container.appendChild(section);
+}
 
 function makeToolbarSvg(size: string, paths: readonly string[], strokeWidth = '1.75'): SvgIconSpec {
   return {
@@ -77,9 +135,6 @@ type ToolbarSegmentSelection =
 export type ToolbarSegmentedControl = {
   key: string;
   label?: string;
-  /** 'tabs' 用於主模式分頁（滿寬 2 格）；'inline' 用於行內階級與多選切換 */
-  variant: 'tabs' | 'inline';
-  indicatorKey?: string;
   hidden?: boolean;
   hiddenOptionKeys?: ReadonlySet<string>;
   disabled?: boolean;
@@ -95,7 +150,6 @@ export interface ToolbarDropdownSpec {
   helpLabel?: string;
   helpTooltip?: string;
   toggleGroupLabel?: string;
-  onOpen?: () => void;
   buttonLabel: string;
   options: ToolbarDropdownOption[];
   segments?: ToolbarSegmentedControl[];
@@ -105,7 +159,6 @@ export interface ToolbarDropdownSpec {
 export type ToolbarSegmentState = {
   key: string;
   label?: string;
-  indicatorKey?: string;
   hidden?: boolean;
   hiddenOptionKeys?: ReadonlySet<string>;
   disabled?: boolean;
@@ -206,26 +259,6 @@ function createPopoverOptionItem(doc: Document, item: ToolbarDropdownOption): HT
   return itemEl;
 }
 
-function lockTabsPopoverWidth(popover: HTMLElement): void {
-  if (!popover.querySelector('.poexd-popover-seg-row--tabs')) return;
-  const hidden = Array.from(
-    popover.querySelectorAll<HTMLElement>('.poexd-popover-item, .poexd-popover-group'),
-  )
-    .filter((el) => el.style.display === 'none' || el.hasAttribute('data-poexd-hidden'))
-    .map((el) => [el, el.style.display, el.hasAttribute('data-poexd-hidden')] as const);
-  popover.style.minWidth = '';
-  for (const [el] of hidden) {
-    el.style.display = '';
-    el.removeAttribute('data-poexd-hidden');
-  }
-  const maxW = Math.ceil(popover.getBoundingClientRect().width);
-  for (const [el, disp, hadAttr] of hidden) {
-    el.style.display = disp;
-    if (hadAttr) el.setAttribute('data-poexd-hidden', '1');
-  }
-  if (maxW > 0) popover.style.minWidth = `${maxW}px`;
-}
-
 function syncSegmentButtonState(
   segBtn: HTMLButtonElement,
   val: string,
@@ -236,10 +269,6 @@ function syncSegmentButtonState(
   segBtn.style.display = seg.hiddenOptionKeys?.has(val) ? 'none' : '';
   segBtn.disabled = Boolean(seg.disabled);
   segBtn.classList.toggle('poexd-active', active);
-  segBtn.classList.toggle(
-    'poexd-has-indicator',
-    Boolean(seg.indicatorKey && val === seg.indicatorKey && !active),
-  );
   setAttrIfChanged(segBtn, 'aria-selected', String(active));
   setAttrIfChanged(segBtn, 'aria-checked', String(active));
 }
@@ -249,7 +278,6 @@ function setDropdownOpen(wrapper: HTMLElement, open: boolean): void {
   const btn = wrapper.querySelector('.poexd-icon-btn');
   wrapper.classList.toggle('poexd-open', open);
   popover?.classList.toggle('poexd-open', open);
-  if (open && popover) lockTabsPopoverWidth(popover);
   if (btn) setAttrIfChanged(btn, 'aria-expanded', String(open));
 }
 
@@ -330,10 +358,7 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
 
   const buildSegmentedEl = (seg: ToolbarSegmentedControl): HTMLElement => {
     const row = doc.createElement('div');
-    row.className =
-      seg.variant === 'tabs'
-        ? 'poexd-popover-seg-row poexd-popover-seg-row--tabs'
-        : 'poexd-popover-seg-row poexd-popover-seg-row--inline';
+    row.className = 'poexd-popover-seg-row poexd-popover-seg-row--inline';
     row.setAttribute('data-segment-key', seg.key);
     if (seg.hidden) row.setAttribute('data-poexd-hidden', '1');
 
@@ -346,20 +371,14 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
 
     const track = doc.createElement('div');
     track.className = 'poexd-popover-seg-track';
-    track.setAttribute(
-      'role',
-      seg.variant === 'tabs' ? 'tablist' : seg.multiSelect ? 'group' : 'radiogroup',
-    );
+    track.setAttribute('role', seg.multiSelect ? 'group' : 'radiogroup');
     const activeSet = seg.multiSelect ? new Set(seg.activeKeys) : null;
     for (const opt of seg.options) {
       const segBtn = doc.createElement('button');
       segBtn.type = 'button';
       segBtn.className = 'poexd-popover-seg-btn';
       segBtn.setAttribute('data-segment-val', opt.key);
-      segBtn.setAttribute(
-        'role',
-        seg.variant === 'tabs' ? 'tab' : seg.multiSelect ? 'checkbox' : 'radio',
-      );
+      segBtn.setAttribute('role', seg.multiSelect ? 'checkbox' : 'radio');
       syncSegmentButtonState(segBtn, opt.key, seg, activeSet);
       segBtn.textContent = opt.label;
       segBtn.addEventListener('click', (e) => {
@@ -372,13 +391,6 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
     row.appendChild(track);
     return row;
   };
-
-  // 'tabs' 類分段控制置於選單頂部（例如「自動推導 | 手動插滿」）
-  const tabSegments = (spec.segments ?? []).filter((s) => s.variant === 'tabs');
-  const inlineSegments = (spec.segments ?? []).filter((s) => s.variant === 'inline');
-  for (const seg of tabSegments) {
-    popover.appendChild(buildSegmentedEl(seg));
-  }
 
   // 依連續 group 分組渲染；若無任何選項指定 group 則放於單一群組
   const groups: Array<{
@@ -420,8 +432,8 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
 
   appendGroups(mainGroups);
 
-  // 'inline' 類分段控制（例如「階級：完美 | 高階」）與正交勾選列置於主選項下方、純淨底上方
-  for (const seg of inlineSegments) {
+  // 行內分段控制（例如「符文階級：完美 | 高階 | 普通」、「關注防禦」）與正交勾選列置於主選項下方、純淨底上方
+  for (const seg of spec.segments ?? []) {
     popover.appendChild(buildSegmentedEl(seg));
   }
 
@@ -469,7 +481,6 @@ export function createDropdownElement(doc: Document, spec: ToolbarDropdownSpec):
     const isOpen = popover.classList.contains('poexd-open');
     closeOpenPopovers(doc);
     if (!isOpen) {
-      spec.onOpen?.();
       setDropdownOpen(wrapper, true);
     }
   });

@@ -512,67 +512,6 @@ interface RectLike {
   height: number;
 }
 
-/**
- * 將結構化說明文字（段落以空行分隔、標題與選項欄位以 `｜` 分隔）轉為具階層的卡片 DOM，
- * 供武器／防具目標符文的 `?` 說明提示使用。
- */
-export function renderStructuredHelpTooltip(
-  doc: Document,
-  container: HTMLElement,
-  text: string,
-): void {
-  container.replaceChildren();
-  const blocks = text
-    .split(/\n{2,}/)
-    .map((b) => b.trim())
-    .filter(Boolean);
-
-  for (const block of blocks) {
-    const lines = block
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (lines.length === 0) continue;
-
-    const section = doc.createElement('div');
-    section.className = 'poexd-help-section';
-
-    const headParts = lines[0].split('｜');
-    const head = doc.createElement('div');
-    head.className = 'poexd-help-head';
-    head.appendChild(createTextEl(doc, 'span', 'poexd-help-title', headParts[0].trim()));
-    if (headParts[1]) {
-      head.appendChild(createTextEl(doc, 'span', 'poexd-help-tier', headParts[1].trim()));
-    }
-    section.appendChild(head);
-
-    if (lines.length > 1) {
-      const list = doc.createElement('div');
-      list.className = 'poexd-help-list';
-      for (const line of lines.slice(1)) {
-        const parts = line.split('｜');
-        if (parts.length >= 2) {
-          const item = doc.createElement('div');
-          item.className = 'poexd-help-item';
-          item.append(
-            createTextEl(doc, 'div', 'poexd-help-item-title', parts[0].trim()),
-            createTextEl(doc, 'div', 'poexd-help-item-desc', parts[1].trim()),
-          );
-          if (parts[2]) {
-            item.appendChild(createTextEl(doc, 'div', 'poexd-help-item-meta', parts[2].trim()));
-          }
-          list.appendChild(item);
-        } else {
-          list.appendChild(createTextEl(doc, 'div', 'poexd-help-note', line));
-        }
-      }
-      section.appendChild(list);
-    }
-
-    container.appendChild(section);
-  }
-}
-
 function overlapArea(
   left: number,
   top: number,
@@ -593,9 +532,8 @@ function clampCoord(val: number, min: number, max: number): number {
 function findRowTitleRect(anchor: HTMLElement): RectLike | null {
   const row = anchor.closest?.('.row');
   if (!row) return null;
-  const titleEl = row.querySelector<HTMLElement>(
-    '.itemHeader, .item-popup__header, .itemName, .itemBoxContent .header',
-  );
+  // 對應官方 DOM 契約（e2e/official-page-contract.ts: row-item-header）
+  const titleEl = row.querySelector<HTMLElement>('.item-popup__header-line');
   if (!titleEl || typeof titleEl.getBoundingClientRect !== 'function') return null;
   const r = titleEl.getBoundingClientRect();
   return r.width > 0 && r.height > 0 ? r : null;
