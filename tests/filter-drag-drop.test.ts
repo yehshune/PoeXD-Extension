@@ -13,6 +13,25 @@ import {
   stopDnd,
 } from './helpers/dnd-kit-test-driver';
 
+function createStatFilterRow(testRowId: string): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'filter';
+  row.dataset.testRow = testRowId;
+
+  const handle = document.createElement('span');
+  handle.className = 'input-group-btn';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  handle.appendChild(btn);
+  row.appendChild(handle);
+
+  const input = document.createElement('input');
+  input.className = 'form-control';
+  row.appendChild(input);
+
+  return row;
+}
+
 function createStatFilterPane(groupRowCounts: number[]): {
   pane: HTMLElement;
   groups: HTMLElement[];
@@ -39,21 +58,7 @@ function createStatFilterPane(groupRowCounts: number[]): {
 
     const rows: HTMLElement[] = [];
     for (let i = 0; i < count; i += 1) {
-      const row = document.createElement('div');
-      row.className = 'filter';
-      row.dataset.testRow = `g${gIdx}-f${i}`;
-
-      const handle = document.createElement('span');
-      handle.className = 'input-group-btn';
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      handle.appendChild(btn);
-      row.appendChild(handle);
-
-      const input = document.createElement('input');
-      input.className = 'form-control';
-      row.appendChild(input);
-
+      const row = createStatFilterRow(`g${gIdx}-f${i}`);
       body.appendChild(row);
       rows.push(row);
     }
@@ -579,12 +584,12 @@ describe('filter-drag-drop (@dnd-kit/dom)', () => {
     await startDnd(controller.manager, String(draggable0.id));
     await settle();
 
-    // Feedback 必須使用獨立複本作為 overlay，不得在官方詞綴元素上掛 popover 或呼叫 showPopover
+    // Feedback 必須使用包在獨立 overlay host 內的複本，既不觸發官方元素 popover toggle，也不成為 pane 直接子元素吃到 margin-top
     const overlayEl = feedback.overlay;
     expect(overlayEl).toBeInstanceOf(HTMLElement);
     expect(overlayEl).not.toBe(row0);
-    expect(overlayEl?.parentElement).toBe(pane);
-    expect((overlayEl as HTMLElement).style.margin).toMatch(/^0(px)?$/);
+    expect(overlayEl?.parentElement?.hasAttribute('data-poexd-drag-overlay-host')).toBe(true);
+    expect(overlayEl?.parentElement?.parentElement).toBe(pane);
     expect(overlayEl?.querySelector('input')?.value).toBe('42');
     expect(row0.hasAttribute('popover')).toBe(false);
     expect(row0.classList.contains('poexd-sortable-ghost')).toBe(true);
@@ -596,6 +601,7 @@ describe('filter-drag-drop (@dnd-kit/dom)', () => {
     expect(vueFallthroughToggleSpy).not.toHaveBeenCalled();
     expect(feedback.overlay).toBeUndefined();
     expect(overlayEl?.isConnected).toBe(false);
+    expect(pane.querySelector('[data-poexd-drag-overlay-host]')).toBeNull();
     expect(row0.classList.contains('poexd-sortable-ghost')).toBe(false);
 
     controller.cleanup();
@@ -619,11 +625,7 @@ describe('filter-drag-drop (@dnd-kit/dom)', () => {
     const unsub = listenPoeEvent('poexd-move-stat-filter', () => {
       queueMicrotask(() => {
         row0.remove();
-        newlyMountedRow = document.createElement('div');
-        newlyMountedRow.className = 'filter';
-        newlyMountedRow.dataset.testRow = 'g1-mounted';
-        newlyMountedRow.innerHTML =
-          '<span class="input-group-btn"><button type="button"></button></span><input class="form-control" />';
+        newlyMountedRow = createStatFilterRow('g1-mounted');
         bodies[1].insertBefore(newlyMountedRow, bodies[1].querySelector('.filter-padded'));
       });
     });
@@ -663,6 +665,38 @@ describe('filter-drag-drop (@dnd-kit/dom)', () => {
     await settle();
 
     unsub();
+    controller.cleanup();
+  });
+
+  it('flushes pendingSync once status returns to idle after a canceled drag without dropAnimation', async () => {
+    const { bodies, rowsByGroup } = createStatFilterPane([1]);
+    const controller = createFilterDragDrop();
+    controller.sync();
+
+    const row0 = rowsByGroup[0][0];
+    const draggable0 = Array.from(controller.manager.registry.draggables).find(
+      (d) => d.element === row0,
+    )!;
+
+    await startDnd(controller.manager, String(draggable0.id));
+    await settle();
+
+    // 模擬拖曳期間外部新增了一列並呼叫 sync()（此時非 idle，應排入 pendingSync 並於取消回到 idle 後自動補跑）
+    const addedRow = createStatFilterRow('g0-added');
+    bodies[0].insertBefore(addedRow, bodies[0].querySelector('.filter-padded'));
+    controller.sync();
+    expect(addedRow.getAttribute('data-poexd-filter-idx')).toBeNull();
+
+    await stopDnd(controller.manager, { canceled: true });
+    await settle();
+
+    expect(controller.manager.dragOperation.status.idle).toBe(true);
+    expect(addedRow.getAttribute('data-poexd-filter-idx')).toBe('1');
+    const addedDraggable = Array.from(controller.manager.registry.draggables).find(
+      (d) => d.element === addedRow,
+    );
+    expect(addedDraggable).toBeDefined();
+
     controller.cleanup();
   });
 });

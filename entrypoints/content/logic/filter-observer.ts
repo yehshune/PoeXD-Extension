@@ -10,11 +10,26 @@ export interface FilterObserver {
   stop(): void;
 }
 
+function isDragOverlayNode(node: Node): boolean {
+  return (
+    node instanceof Element &&
+    (node.hasAttribute('data-poexd-drag-overlay-host') || node.hasAttribute('data-dnd-overlay'))
+  );
+}
+
 function isIgnoredFilterUiMutation(record: MutationRecord): boolean {
   if (isDropdownOptionsMutation(record)) return true;
+  if (
+    record.type === 'childList' &&
+    (record.addedNodes.length > 0 || record.removedNodes.length > 0) &&
+    Array.from(record.addedNodes).every(isDragOverlayNode) &&
+    Array.from(record.removedNodes).every(isDragOverlayNode)
+  ) {
+    return true;
+  }
   return Boolean(
     mutationTargetElement(record)?.closest(
-      '.poexd-active-filters-bar, .poexd-active-filters-empty',
+      '.poexd-active-filters-bar, .poexd-active-filters-empty, [data-poexd-drag-overlay-host]',
     ),
   );
 }
