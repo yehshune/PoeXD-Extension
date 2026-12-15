@@ -16,6 +16,7 @@ import {
   observeDropAnimationEnd,
   shouldPreventDragActivation,
 } from '@/components/sidebar/composables/dnd-kit-shared';
+import { DND_OVERLAY_ATTR, FILTER_OVERLAY_HOST_ATTR } from './filter-observer';
 import { dispatchPoeEvent, serializePoeMoveStatFilter } from '@/utils/event-contracts';
 
 export interface FilterDragDrop {
@@ -30,9 +31,6 @@ const FILTER_GROUP_SELECTOR = '.search-advanced-pane.brown .filter-group';
 const FILTER_ROW_SELECTOR = '.filter:not(.filter-padded)';
 const FILTER_HANDLE_SELECTOR = '.input-group-btn';
 const FILTER_GHOST_CLASS = 'poexd-sortable-ghost';
-export const FILTER_OVERLAY_HOST_ATTR = 'data-poexd-drag-overlay-host';
-/** dnd-kit 辨識拖曳 overlay 的屬性（filter-observer 據此忽略 overlay 掛載／移除） */
-export const DND_OVERLAY_ATTR = 'data-dnd-overlay';
 const FILTER_GROUP_COLLISION_PRIORITY_LOW = 1;
 
 const FILTER_SORTABLE_TRANSITION = {

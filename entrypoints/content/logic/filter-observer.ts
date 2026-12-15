@@ -1,5 +1,9 @@
 import { isDropdownOptionsMutation, mutationTargetElement } from '@/utils/smart-search-dom';
-import { DND_OVERLAY_ATTR, FILTER_OVERLAY_HOST_ATTR } from './filter-drag-drop';
+
+/** 詞綴拖曳 overlay 的外層容器屬性（filter-drag-drop 設定，本模組據此忽略 overlay 掛載／移除） */
+export const FILTER_OVERLAY_HOST_ATTR = 'data-poexd-drag-overlay-host';
+/** dnd-kit 辨識拖曳 overlay 的屬性 */
+export const DND_OVERLAY_ATTR = 'data-dnd-overlay';
 
 export interface FilterObserverOptions {
   onRefresh: (generation: number) => void;
