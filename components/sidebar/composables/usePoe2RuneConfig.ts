@@ -22,7 +22,13 @@ import type { PoeVersion } from '@/utils/trade-context';
 import { loadTradeDictionaries } from '@/utils/trade-stat-dictionary';
 import { loadCurrencyExchangeIdMap } from '@/utils/tw-currency-exchange';
 
-export function usePoe2RuneConfig(version: PoeVersion) {
+export interface UsePoe2RuneConfigOptions {
+  /** 設為 false 時不載入資料、不訂閱設定，並將 `enabled` 固定為 false */
+  active?: boolean;
+}
+
+export function usePoe2RuneConfig(version: PoeVersion, options: UsePoe2RuneConfigOptions = {}) {
+  const active = options.active !== false;
   const runeConfig = shallowRef<RuneSubstitutionConfig>({
     weaponRune: { ...DEFAULT_UI_RUNE_CONFIG.weaponRune },
     armourRune: { ...DEFAULT_UI_RUNE_CONFIG.armourRune },
@@ -31,13 +37,13 @@ export function usePoe2RuneConfig(version: PoeVersion) {
   const socketables = shallowRef<PoE2SocketablesArtifact | undefined>(undefined);
   const exchangeIdMap = shallowRef<Record<string, string> | undefined>(undefined);
   /** 設定中的「符文覆寫」模組開關（enableItemNormalizer），關閉時不應顯示覆寫結果 */
-  const enabled = shallowRef(true);
+  const enabled = shallowRef(active);
 
   let disposed = false;
   let unsubscribe: (() => void) | undefined;
   let unsubscribePrefs: (() => void) | undefined;
 
-  if (version === 'poe2') {
+  if (active && version === 'poe2') {
     const storage = createChromeRuneSelectionStorage('poe2');
     const hasExtensionRuntime =
       typeof (globalThis as { chrome?: typeof chrome }).chrome?.runtime?.getURL === 'function';

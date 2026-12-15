@@ -59,6 +59,7 @@ import ResultBoardSellerRow from './ResultBoardSellerRow.vue';
 import { BOARD_SORT_LABEL_KEYS, formatBoundRange } from './result-board-format';
 import { provideResultBoardContext } from './result-board-context';
 import { parseBound, useResultBoard } from './useResultBoard';
+import { RESULT_BOARD_RUNE_OVERRIDE_ENABLED } from './useResultBoardProjectionSync';
 
 const board = useResultBoard();
 const openBoardSimilar = (id: string, anchor: Element): void => {
@@ -286,6 +287,7 @@ const summaryTokens = computed(() =>
 );
 
 const overrideChipText = computed(() => {
+  if (!RESULT_BOARD_RUNE_OVERRIDE_ENABLED) return '';
   const metric = resolveEffectiveOverrideMetric(
     overrideMetric.value,
     availableOverrideMetrics.value,
@@ -462,7 +464,11 @@ function resetAllFilters(): void {
             class="order-2 ml-auto flex shrink-0 items-center gap-[var(--pxd-space-sm)] @[460px]:order-3"
           >
             <ResultBoardOverrideFilter
-              v-if="version === 'poe2' && availableOverrideMetrics.length > 0"
+              v-if="
+                RESULT_BOARD_RUNE_OVERRIDE_ENABLED &&
+                version === 'poe2' &&
+                availableOverrideMetrics.length > 0
+              "
               v-model:min="overrideMinText"
               v-model:max="overrideMaxText"
               :metric="overrideMetric"

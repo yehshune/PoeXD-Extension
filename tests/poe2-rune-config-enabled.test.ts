@@ -42,4 +42,13 @@ describe('usePoe2RuneConfig 跟隨「符文覆寫」模組開關', () => {
     scope.stop();
     expect(prefListeners.size).toBe(0);
   });
+
+  it('active: false 時停用載入與訂閱並維持 enabled 為 false', async () => {
+    const scope = effectScope();
+    const config = scope.run(() => usePoe2RuneConfig('poe2', { active: false }))!;
+    await Promise.resolve();
+    expect(config.enabled.value).toBe(false);
+    expect(prefListeners.size).toBe(0);
+    scope.stop();
+  });
 });
