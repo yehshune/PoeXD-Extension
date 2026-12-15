@@ -108,15 +108,12 @@ async function buildStartupMessage(
   const version = getPoeVersion(deps.pathname, deps.hostname);
 
   // 介面字典（~56 KB）與大型 data 分片／快取並行載入，前者備妥就立刻送給 MAIN world 註冊至 localeContext，
-  // 避免官網已快取的 JS 模組在 data 載完前就先求值模組頂層的 translate() 而鎖死英文
-  const uiPromise = Promise.all([
-    deps.loadJson(getMarketUiAssetPath(locale)),
-    cache.readUi(locale).catch(() => null),
-  ]).then(([uiAsset, uiRead]) => {
-    const bundledUi = parseMarketUiAsset(uiAsset, locale);
-    const ui = cache.mergeUiStrings(bundledUi, uiRead?.strings);
+  // 避免官網已快取的 JS 模組在 data 載完前就先求值模組頂層的 translate() 而鎖死英文。
+  // 介面字典只用打包（或 Data Update）的 trade-ui.json；官方新字由 MAIN world 讀 /dist/zh_*.json 補上
+  const uiPromise = deps.loadJson(getMarketUiAssetPath(locale)).then((uiAsset) => {
+    const ui = parseMarketUiAsset(uiAsset, locale);
     onUiReady(ui, locale);
-    return { ui, uiRead };
+    return ui;
   });
 
   const dataPromise = Promise.all([
@@ -125,9 +122,9 @@ async function buildStartupMessage(
   ]).then(([bundledData, dataRead]) => ({ bundledData, dataRead }));
 
   // 介面字典失敗就整個停用；data 字典與本機快取各自容錯
-  const [{ ui, uiRead }, { bundledData, dataRead }] = await Promise.all([uiPromise, dataPromise]);
+  const [ui, { bundledData, dataRead }] = await Promise.all([uiPromise, dataPromise]);
 
-  if (!uiRead?.fresh || !dataRead || dataRead.needsRefresh) {
+  if (!dataRead || dataRead.needsRefresh) {
     try {
       void Promise.resolve(deps.requestLiveRefresh?.({ version, locale })).catch(() => undefined);
     } catch {

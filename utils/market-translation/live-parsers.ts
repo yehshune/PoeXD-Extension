@@ -1,12 +1,11 @@
 /**
  * @internal 僅供 `./market-translation-live` 使用的官方即時資料解析與英文對齊實作（非對外介面）：
- * 把官方 translate.js 與 trade data API 的回應轉成字典片段，並以國際服英文資料對齊、拒絕退回英文的在地化內容。
+ * 把官方 trade data API 的回應轉成字典片段，並以國際服英文資料對齊、拒絕退回英文的在地化內容。
  */
 import { parseLiveTradeFilters } from '../live-trade-data';
 import type { MarketTradeDictionary } from '../market-translation-data';
 import type { MarketLiveDiscItemsRaw, MarketLiveEnglishItems } from '../market-live-cache';
 
-const MIN_UI_STRINGS = 100;
 const MIN_STATS_COUNT = 500;
 const MIN_STATIC_GROUPS = 3;
 const MIN_STATIC_ENTRIES = 20;
@@ -21,108 +20,6 @@ function hasAnyCjk(values: Iterable<string>): boolean {
     if (CJK_RE.test(value)) return true;
   }
   return false;
-}
-
-/** 解碼 JS 單/雙引號字串內容（不含外層引號）；遇到不支援的跳脫時回傳 null */
-function unescapeJsString(raw: string): string | null {
-  let out = '';
-  for (let i = 0; i < raw.length; i += 1) {
-    const ch = raw[i];
-    if (ch !== '\\') {
-      out += ch;
-      continue;
-    }
-    i += 1;
-    if (i >= raw.length) return null;
-    const esc = raw[i];
-    if (esc === "'" || esc === '"' || esc === '\\' || esc === '/') out += esc;
-    else if (esc === 'n') out += '\n';
-    else if (esc === 'r') out += '\r';
-    else if (esc === 't') out += '\t';
-    else if (esc === 'b') out += '\b';
-    else if (esc === 'f') out += '\f';
-    else if (esc === 'x') {
-      const hex = raw.slice(i + 1, i + 3);
-      if (!/^[0-9a-fA-F]{2}$/.test(hex)) return null;
-      out += String.fromCharCode(parseInt(hex, 16));
-      i += 2;
-    } else if (esc === 'u') {
-      if (raw[i + 1] === '{') {
-        const end = raw.indexOf('}', i + 2);
-        if (end < 0) return null;
-        const hex = raw.slice(i + 2, end);
-        if (!/^[0-9a-fA-F]{1,6}$/.test(hex)) return null;
-        out += String.fromCodePoint(parseInt(hex, 16));
-        i = end;
-      } else {
-        const hex = raw.slice(i + 1, i + 5);
-        if (!/^[0-9a-fA-F]{4}$/.test(hex)) return null;
-        out += String.fromCharCode(parseInt(hex, 16));
-        i += 4;
-      }
-    } else {
-      out += esc;
-    }
-  }
-  return out;
-}
-
-/** 從行首開始讀取一個 JS 單引號或雙引號字串字面值，回傳解碼文字與結束後索引 */
-function readJsStringLiteral(line: string, start: number): { value: string; next: number } | null {
-  const quote = line[start];
-  if (quote !== "'" && quote !== '"') return null;
-  let i = start + 1;
-  while (i < line.length) {
-    const ch = line[i];
-    if (ch === '\\') {
-      i += 2;
-      continue;
-    }
-    if (ch === quote) {
-      const value = unescapeJsString(line.slice(start + 1, i));
-      return value === null ? null : { value, next: i + 1 };
-    }
-    i += 1;
-  }
-  return null;
-}
-
-/**
- * 嚴格解析官方 `translate.zh_TW.js` / `translate.zh_CN.js`（不使用 eval）：
- * 僅允許空白、註解、宣告 `__` 的標頭與 `__['k'] = 'v';` 賦值行；任何無法辨識的行都整份拒絕。
- */
-export function parseOfficialTranslateJs(source: string): Record<string, string> | null {
-  const cleaned = source.replace(/^\uFEFF/, '');
-  if (!cleaned || /^\s*</.test(cleaned.slice(0, 64))) return null;
-
-  const strings: Record<string, string> = {};
-  const lines = cleaned.split(/\r?\n/);
-
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('//')) continue;
-    if (/^(?:var\s+)?(?:window\.)?__\s*=\s*(?:(?:window\.)?__\s*\|\|\s*)?\{\}\s*;?$/.test(line)) {
-      continue;
-    }
-    if (!line.startsWith('__[')) return null;
-    const keyPart = readJsStringLiteral(line, 3);
-    if (!keyPart) return null;
-    const midMatch = line.slice(keyPart.next).match(/^\]\s*=\s*/);
-    if (!midMatch) return null;
-    const valStart = keyPart.next + midMatch[0].length;
-    const valPart = readJsStringLiteral(line, valStart);
-    if (!valPart) return null;
-    const tail = line.slice(valPart.next).trim();
-    if (tail && tail !== ';') return null;
-
-    if (keyPart.value && valPart.value && valPart.value !== keyPart.value) {
-      strings[keyPart.value] = valPart.value;
-    }
-  }
-
-  const values = Object.values(strings);
-  if (values.length < MIN_UI_STRINGS || !hasAnyCjk(values)) return null;
-  return strings;
 }
 
 function collectTradeStatsEntries(raw: unknown) {
