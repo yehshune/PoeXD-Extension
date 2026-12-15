@@ -15,10 +15,21 @@ import {
   NEXT_FRAME_ACCOUNT_BAR_SELECTOR,
   NEXT_FRAME_APP_CSS_SELECTOR,
   NEXT_FRAME_NAV_SELECTOR,
+  OFFICIAL_POPUP_CONTAINER_SELECTORS,
 } from '@/utils/trade-page-dom';
+import { joinScopedSelectors } from '@/utils/trade-navigation-selectors';
 
 const HIDE_HEADER_SCOPE = `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([${CONSOLE_RESULT_ONLY_ATTR}="true"])`;
 const HEADER_OPEN_SCOPE = `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"][${TWO_COLUMN_HEADER_OPEN_ATTR}="true"]:not([${CONSOLE_RESULT_ONLY_ATTR}="true"])`;
+/** 官方懸浮卡容器提升層級：高於雙欄左篩選欄（15）、回頂端鈕（26）與收合標頭（40～43），低於官方燈箱與 PoeXD 浮層 */
+const OFFICIAL_POPUP_ELEVATED_Z_INDEX = 50;
+
+export function buildOfficialPopupLayerCss(scope: string): string {
+  return `
+    ${joinScopedSelectors(scope, OFFICIAL_POPUP_CONTAINER_SELECTORS, ',\n    ')} {
+      z-index: ${OFFICIAL_POPUP_ELEVATED_Z_INDEX} !important;
+    }`;
+}
 
 export function buildAutoHideHeaderCss(): string {
   return `${buildNextFrameHeaderCss()}
@@ -135,10 +146,7 @@ export function buildAutoHideHeaderCss(): string {
     }
 
     /* 自動收合頂部（z-index: 40～43）於單欄單獨啟用時，也要讓官方懸浮卡容器（原生 z-index: 5）高於頂部 Logo 與標頭 */
-    ${HIDE_HEADER_SCOPE} body > .popup-manager,
-    ${HIDE_HEADER_SCOPE} body > #poe-popup-container {
-      z-index: 50 !important;
-    }
+    ${buildOfficialPopupLayerCss(HIDE_HEADER_SCOPE)}
   `;
 }
 

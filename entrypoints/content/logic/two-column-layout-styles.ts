@@ -17,7 +17,7 @@ import {
 } from '@/utils/two-column-layout';
 import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
 import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
-import { buildAutoHideHeaderCss } from './two-column-header-styles';
+import { buildAutoHideHeaderCss, buildOfficialPopupLayerCss } from './two-column-header-styles';
 import { buildTwoColumnFrameCss } from './two-column-frame-styles';
 import { TRADE_ROOT_SELECTOR as TRADE_ROOT } from '@/utils/trade-page-dom';
 import {
@@ -750,11 +750,7 @@ export function buildTwoColumnLayoutCss(): string {
       height: 36px !important;
     }
 
-    /* 官方關鍵字／道具懸浮卡容器（原生 z-index: 5）須高於雙欄左篩選欄（15）、回頂端鈕（26）與自動收合頂部（40～43），
-       並維持低於官方燈箱／通知與 PoeXD 浮層 */
-    ${ACTIVE_SCOPE} body > .popup-manager,
-    ${ACTIVE_SCOPE} body > #poe-popup-container {
-      z-index: 50 !important;
-    }
+    /* 官方關鍵字／道具懸浮卡容器（原生 z-index: 5）須高於雙欄左篩選欄（15）、回頂端鈕（26）與自動收合頂部（40～43） */
+    ${buildOfficialPopupLayerCss(ACTIVE_SCOPE)}
   `;
 }

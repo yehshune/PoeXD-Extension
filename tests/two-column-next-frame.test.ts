@@ -129,7 +129,9 @@ describe('two-column layout on the next page frame (pathofexile2.com)', () => {
     };
 
     const topZ = Number(
-      css.match(/:is\(#trade, main\.trade__main\) > \.top\s*\{[^}]*?z-index:\s*(\d+)\s*!important;/)?.[1],
+      css.match(
+        /:is\(#trade, main\.trade__main\) > \.top\s*\{[^}]*?z-index:\s*(\d+)\s*!important;/,
+      )?.[1],
     );
     const topBtnZ = Number(
       css.match(/\.poexd-two-col-top-btn\s*\{[^}]*?z-index:\s*(\d+)\s*!important;/)?.[1],

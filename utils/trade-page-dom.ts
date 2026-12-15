@@ -39,6 +39,12 @@ export const HEADER_HOST_SELECTOR = `.wrapper, ${NEXT_PAGE_FRAME_SELECTOR}`;
 /** 雙欄版面限制最大寬度的容器：舊版 `.wrapper`（含 Logo 與 `#trade`）、新版 `main.trade__main` */
 export const LAYOUT_WRAPPER_SELECTOR = '.wrapper, main.trade__main';
 
+/** 官方關鍵字／道具懸浮卡容器（新版 `.popup-manager`、舊版 `#poe-popup-container`，皆掛在 `<body>` 直屬） */
+export const OFFICIAL_POPUP_CONTAINER_SELECTORS = [
+  'body > .popup-manager',
+  'body > #poe-popup-container',
+] as const;
+
 export function queryTradeRoot(root: ParentNode = document): HTMLElement | null {
   return root.querySelector<HTMLElement>(TRADE_ROOT_SELECTOR);
 }
