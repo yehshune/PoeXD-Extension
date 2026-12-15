@@ -34,7 +34,9 @@ export type BoardOverrideMetricKey =
 export type BoardOverrideSortMode =
   | 'override-dps'
   | 'override-pdps'
+  | 'override-edps'
   | 'override-dph'
+  | 'override-pdph'
   | 'override-edph'
   | 'override-def'
   | 'override-ward'
@@ -90,7 +92,9 @@ const SORT_MODE_TO_METRIC: Readonly<
 > = {
   'override-dps': 'potential_dps',
   'override-pdps': 'potential_pdps',
+  'override-edps': 'potential_edps',
   'override-dph': 'potential_dph',
+  'override-pdph': 'potential_pdph',
   'override-edph': 'potential_edph',
   'override-def': 'potential_def',
   'override-ward': 'potential_ward',
@@ -101,7 +105,9 @@ const SORT_MODE_TO_METRIC: Readonly<
 export const BOARD_OVERRIDE_SORT_ORDER: readonly Exclude<BoardOverrideSortMode, 'override-cp'>[] = [
   'override-dps',
   'override-pdps',
+  'override-edps',
   'override-dph',
+  'override-pdph',
   'override-edph',
   'override-def',
   'override-ward',

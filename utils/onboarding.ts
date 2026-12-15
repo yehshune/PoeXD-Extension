@@ -8,6 +8,7 @@
 import { resolveDisplayLocale } from './locale-resolution';
 import { isMarketTranslationHost, MARKET_TRANSLATION_LOCALES } from './market-translation';
 import type { DisplayLocalePreference } from './preferences-contract';
+import type { PoeVersion } from './trade-context';
 
 export const ONBOARDING_STORAGE_KEY = 'poexdOnboarding';
 
@@ -25,6 +26,15 @@ export interface OnboardingState {
    * 連續升級但尚未關閉提示時保留最早的版本，跳過的系列也會一併顯示。
    */
   readonly highlightsSinceVersion?: string;
+  /**
+   * 已在哪個遊戲版本的市集關閉改版提示，但另一版本還有專屬新功能未看過；
+   * 該版本不再顯示提示，另一版本只顯示其專屬項目，關閉後才整個結束。
+   */
+  readonly updateDismissedOn?: PoeVersion;
+}
+
+function isPoeVersion(value: unknown): value is PoeVersion {
+  return value === 'poe1' || value === 'poe2';
 }
 
 /** 沒有狀態時（舊使用者或資料無效）一律視為不需引導 */
@@ -59,6 +69,9 @@ export function parseOnboardingState(raw: unknown): OnboardingState {
       : {}),
     ...(typeof raw.highlightsSinceVersion === 'string' && raw.highlightsSinceVersion
       ? { highlightsSinceVersion: raw.highlightsSinceVersion }
+      : {}),
+    ...(raw.updatePending === true && isPoeVersion(raw.updateDismissedOn)
+      ? { updateDismissedOn: raw.updateDismissedOn }
       : {}),
   });
 }
@@ -119,8 +132,22 @@ export function markTourStarted(state: OnboardingState): OnboardingState {
   return Object.freeze({ ...state, tourPending: false });
 }
 
-export function dismissUpdate(state: OnboardingState): OnboardingState {
-  const { updatePending: _, highlightsSinceVersion: __, ...rest } = state;
+/**
+ * 關閉改版提示。`otherVersionPending` 代表另一遊戲版本還有專屬新功能沒看過：
+ * 第一次關閉時只記錄已在 `dismissedOn` 版本關閉，提示保留給另一版本；
+ * 同一版本重複關閉（例如多個分頁同時點關閉）維持原狀不誤清。
+ */
+export function dismissUpdate(
+  state: OnboardingState,
+  options?: { dismissedOn?: PoeVersion; otherVersionPending?: boolean },
+): OnboardingState {
+  if (options?.dismissedOn && state.updateDismissedOn === options.dismissedOn) {
+    return state;
+  }
+  if (options?.dismissedOn && options.otherVersionPending && !state.updateDismissedOn) {
+    return Object.freeze({ ...state, updateDismissedOn: options.dismissedOn });
+  }
+  const { updatePending: _, highlightsSinceVersion: __, updateDismissedOn: ___, ...rest } = state;
   return Object.freeze(rest);
 }
 
@@ -175,7 +202,8 @@ export function createOnboardingStore(area: OnboardingStorageArea): OnboardingSt
         next.expandHintPending === current.expandHintPending &&
         Boolean(next.updatePending) === Boolean(current.updatePending) &&
         next.lastSeenVersion === current.lastSeenVersion &&
-        next.highlightsSinceVersion === current.highlightsSinceVersion
+        next.highlightsSinceVersion === current.highlightsSinceVersion &&
+        next.updateDismissedOn === current.updateDismissedOn
       ) {
         return current;
       }

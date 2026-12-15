@@ -32,6 +32,19 @@ export function createSvgIcon(spec: SvgIconSpec, doc: Document = document): SVGS
   return svg;
 }
 
+/** 建立帶 class 與純文字內容的元素 */
+export function createTextEl(
+  doc: Document,
+  tag: string,
+  className: string,
+  text: string,
+): HTMLElement {
+  const el = doc.createElement(tag);
+  el.className = className;
+  el.textContent = text;
+  return el;
+}
+
 /** 在 parent 尾端加入「標籤文字 + 帶 class 的數值 span」 */
 export function appendLabeledValue(
   parent: Element,

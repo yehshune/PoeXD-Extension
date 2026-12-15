@@ -46,6 +46,7 @@ import {
   getEffectiveArmourDefenseFocus,
   sumFocusedArmourDefense,
   type ArmourNormalizedStats,
+  type ArmourSnapshot,
   type AugmentPlanItem,
   type NormalizePoe2Options,
   type RawPoeItem,
@@ -146,13 +147,7 @@ function resolveBaselineProp(
   return { value: rawPropVal, baselineQuality: currentQuality };
 }
 
-interface ArmourEval {
-  armour: number;
-  evasion: number;
-  energyShield: number;
-  totalDefense: number;
-  ward: number;
-  block: number;
+interface ArmourEval extends ArmourSnapshot {
   plan: AugmentPlanItem[];
   combo: ArmourCombo;
   base: ArmourRuneContribution;

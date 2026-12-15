@@ -112,6 +112,35 @@ describe('createUpdateOnboardingState', () => {
     expect(legacy).not.toHaveProperty('highlightsSinceVersion');
   });
 
+  it('keeps the notice for the other game only when it still has unseen game-specific highlights', () => {
+    const updated = createUpdateOnboardingState({
+      reason: 'update',
+      version: '1.18.0',
+      previousVersion: '1.17.1',
+    })!;
+    const onPoe1 = dismissUpdate(updated, { dismissedOn: 'poe1', otherVersionPending: true });
+    expect(onPoe1).toMatchObject({ updatePending: true, updateDismissedOn: 'poe1' });
+    expect(parseOnboardingState({ ...onPoe1 }).updateDismissedOn).toBe('poe1');
+    // 同一版本重複關閉（例如多個分頁同時關閉）維持原狀，不誤清另一版本的提示
+    expect(dismissUpdate(onPoe1, { dismissedOn: 'poe1', otherVersionPending: true })).toBe(onPoe1);
+    // 第二次關閉（另一版本）整個結束
+    expect(dismissUpdate(onPoe1, { dismissedOn: 'poe2', otherVersionPending: true })).toEqual({
+      tourPending: false,
+      expandHintPending: false,
+      lastSeenVersion: '1.18.0',
+    });
+    expect(
+      dismissUpdate(updated, { dismissedOn: 'poe2', otherVersionPending: false }),
+    ).not.toHaveProperty('updatePending');
+    // 無效值或提示已關閉時不保留
+    expect(parseOnboardingState({ ...updated, updateDismissedOn: 'poe3' })).not.toHaveProperty(
+      'updateDismissedOn',
+    );
+    expect(
+      parseOnboardingState({ ...updated, updatePending: false, updateDismissedOn: 'poe1' }),
+    ).not.toHaveProperty('updateDismissedOn');
+  });
+
   it('clears the highlight range when the update notice is dismissed', () => {
     const updated = createUpdateOnboardingState({
       reason: 'update',

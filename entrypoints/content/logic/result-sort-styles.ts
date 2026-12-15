@@ -272,11 +272,6 @@ export const SORT_CONTROLS_CSS = `
         pointer-events: none;
         z-index: 100001;
       }
-      .poexd-total-controls .poexd-help-section + .poexd-help-section {
-        margin-top: 12px;
-        padding-top: 12px;
-        border-top: 1px solid oklch(0.92 0.01 80 / 0.1);
-      }
       .poexd-total-controls .poexd-help-head {
         display: flex;
         align-items: center;

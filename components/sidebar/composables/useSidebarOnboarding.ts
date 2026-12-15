@@ -65,23 +65,46 @@ export function useSidebarOnboarding({
   // 僅初次安裝尚未展開過時保持展開提示；其餘時候（包含導覽中）皆維持真實貼邊 20px 微縮拉耳，滑鼠移入再滑出
   const isCollapsedTabExpanded = computed(() => showExpandHint.value);
 
-  const showUpdateNotice = computed(
-    () =>
-      toValue(pageRole) === 'normal' &&
-      !onboarding.value.tourPending &&
-      onboarding.value.updatePending === true,
-  );
+  const currentGameVersion = () => toValue(gameVersion);
   const updateNoticeVersion = computed(
     () => formatVersionTag(onboarding.value.lastSeenVersion) || appVersion,
   );
-  const updateNoticeHighlights = computed(() =>
+  const allUpdateHighlights = computed(() =>
     getReleaseHighlights(
       updateNoticeVersion.value,
       undefined,
       onboarding.value.highlightsSinceVersion,
-      gameVersion ? toValue(gameVersion) : undefined,
     ),
   );
+  // 依目前遊戲版本篩選；已在另一版本關閉過時只留本版本專屬項目
+  const updateNoticeHighlights = computed(() => {
+    const game = currentGameVersion();
+    if (onboarding.value.updateDismissedOn && game) {
+      return allUpdateHighlights.value.filter((highlight) => highlight.version === game);
+    }
+    return getReleaseHighlights(
+      updateNoticeVersion.value,
+      undefined,
+      onboarding.value.highlightsSinceVersion,
+      game,
+    );
+  });
+  const showUpdateNotice = computed(() => {
+    if (
+      toValue(pageRole) !== 'normal' ||
+      onboarding.value.tourPending ||
+      onboarding.value.updatePending !== true
+    ) {
+      return false;
+    }
+    if (onboarding.value.updateDismissedOn) {
+      return (
+        onboarding.value.updateDismissedOn !== currentGameVersion() &&
+        updateNoticeHighlights.value.length > 0
+      );
+    }
+    return true;
+  });
 
   // 依序寫入：store.update 是「讀取→修改→寫回」，同時送出的兩筆更新會互相蓋掉
   let onboardingWrite: Promise<unknown> = Promise.resolve();
@@ -126,7 +149,15 @@ export function useSidebarOnboarding({
     return true;
   });
 
-  const dismissUpdateNotice = () => updateOnboarding(dismissUpdate);
+  const dismissUpdateNotice = () => {
+    const game = currentGameVersion();
+    const otherVersionPending =
+      game !== undefined &&
+      allUpdateHighlights.value.some(
+        (highlight) => highlight.version && highlight.version !== game,
+      );
+    updateOnboarding((state) => dismissUpdate(state, { dismissedOn: game, otherVersionPending }));
+  };
 
   const hydrate = () => {
     if (disposed || stopStoreSubscription) return;
