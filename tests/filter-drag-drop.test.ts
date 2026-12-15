@@ -508,22 +508,159 @@ describe('filter-drag-drop (@dnd-kit/dom)', () => {
     const stopPromise = stopDnd(controller.manager);
     await settle();
 
-    // Still animating -> Feedback has not removed data-dnd-dragging yet, so Vuex dispatch must wait
-    expect(row1.hasAttribute('data-dnd-dragging')).toBe(true);
+    // Still animating -> Feedback has not removed data-dnd-dragging from the overlay yet, so Vuex dispatch must wait
+    const overlayEl = feedback.overlay;
+    expect(overlayEl?.hasAttribute('data-dnd-dragging')).toBe(true);
+    expect(row1.classList.contains('poexd-sortable-ghost')).toBe(true);
     expect(events).toHaveLength(0);
 
-    // Feedback finishes dropAnimation -> removes data-dnd-dragging -> finalizeDrop runs
+    // Feedback finishes dropAnimation -> removes data-dnd-dragging -> finalizeDrop runs and removes overlay
     finishDropAnim?.();
     await stopPromise;
     await settle();
 
-    expect(row1.hasAttribute('data-dnd-dragging')).toBe(false);
+    expect(feedback.overlay).toBeUndefined();
+    expect(overlayEl?.isConnected).toBe(false);
+    expect(row1.classList.contains('poexd-sortable-ghost')).toBe(false);
     expect(events).toEqual([{ fromGroup: 0, fromFilter: 1, toGroup: 0, toFilter: 0 }]);
     expect(
       Array.from(bodies[0].querySelectorAll('.filter:not(.filter-padded)')).map(
         (el) => (el as HTMLElement).dataset.testRow,
       ),
     ).toEqual(['g0-f0', 'g0-f1']);
+
+    unsub();
+    controller.cleanup();
+  });
+
+  it('uses a cloned Feedback.overlay so the official Vue 3 stat filter element never receives Popover toggle events', async () => {
+    const { pane, rowsByGroup } = createStatFilterPane([2]);
+    const row0 = rowsByGroup[0][0];
+    const row0Input = row0.querySelector('input')!;
+    row0Input.value = '42';
+
+    // 模擬官方 Vue 3（pathofexile2.com）ItemFilter 未宣告 emits 時，@toggle 透傳綁在根節點 div.filter 上的監聽器
+    const vueFallthroughToggleSpy = vi.fn();
+    row0.addEventListener('toggle', vueFallthroughToggleSpy);
+
+    // 模擬瀏覽器 Popover API：呼叫 showPopover 會在元素上派發原生 toggle 事件
+    let popoverOpen = false;
+    const origMatches = row0.matches.bind(row0);
+    vi.spyOn(row0, 'matches').mockImplementation((sel: string) =>
+      sel === ':popover-open' ? popoverOpen : origMatches(sel),
+    );
+    const showPopoverSpy = vi.fn(() => {
+      popoverOpen = true;
+      row0.dispatchEvent(new Event('toggle', { bubbles: false }));
+    });
+    const hidePopoverSpy = vi.fn(() => {
+      popoverOpen = false;
+      row0.dispatchEvent(new Event('toggle', { bubbles: false }));
+    });
+    Object.defineProperty(row0, 'showPopover', {
+      configurable: true,
+      writable: true,
+      value: showPopoverSpy,
+    });
+    Object.defineProperty(row0, 'hidePopover', {
+      configurable: true,
+      writable: true,
+      value: hidePopoverSpy,
+    });
+
+    const controller = createFilterDragDrop();
+    controller.sync();
+
+    const feedback = controller.manager.registry.plugins.get(Feedback)!;
+    const draggable0 = Array.from(controller.manager.registry.draggables).find(
+      (d) => d.element === row0,
+    )!;
+
+    await startDnd(controller.manager, String(draggable0.id));
+    await settle();
+
+    // Feedback 必須使用獨立複本作為 overlay，不得在官方詞綴元素上掛 popover 或呼叫 showPopover
+    const overlayEl = feedback.overlay;
+    expect(overlayEl).toBeInstanceOf(HTMLElement);
+    expect(overlayEl).not.toBe(row0);
+    expect(overlayEl?.parentElement).toBe(pane);
+    expect((overlayEl as HTMLElement).style.margin).toMatch(/^0(px)?$/);
+    expect(overlayEl?.querySelector('input')?.value).toBe('42');
+    expect(row0.hasAttribute('popover')).toBe(false);
+    expect(row0.classList.contains('poexd-sortable-ghost')).toBe(true);
+    expect(showPopoverSpy).not.toHaveBeenCalled();
+
+    await stopDnd(controller.manager);
+    await settle();
+    expect(hidePopoverSpy).not.toHaveBeenCalled();
+    expect(vueFallthroughToggleSpy).not.toHaveBeenCalled();
+    expect(feedback.overlay).toBeUndefined();
+    expect(overlayEl?.isConnected).toBe(false);
+    expect(row0.classList.contains('poexd-sortable-ghost')).toBe(false);
+
+    controller.cleanup();
+  });
+
+  it('re-syncs newly mounted target row after cross-group dropAnimation so it can be dragged again immediately', async () => {
+    const { bodies, rowsByGroup } = createStatFilterPane([2, 0]);
+    const controller = createFilterDragDrop();
+    controller.sync();
+
+    const row0 = rowsByGroup[0][0];
+    const draggable0 = Array.from(controller.manager.registry.draggables).find(
+      (d) => d.element === row0,
+    )!;
+    const body1Droppable = Array.from(controller.manager.registry.droppables).find(
+      (d) => d.element === bodies[1],
+    )!;
+
+    // 模擬官方 Vue 3 收到 poexd-move-stat-filter 後，於微任務卸載來源群組舊列並在目標群組掛載全新 DOM 節點
+    let newlyMountedRow: HTMLElement | null = null;
+    const unsub = listenPoeEvent('poexd-move-stat-filter', () => {
+      queueMicrotask(() => {
+        row0.remove();
+        newlyMountedRow = document.createElement('div');
+        newlyMountedRow.className = 'filter';
+        newlyMountedRow.dataset.testRow = 'g1-mounted';
+        newlyMountedRow.innerHTML =
+          '<span class="input-group-btn"><button type="button"></button></span><input class="form-control" />';
+        bodies[1].insertBefore(newlyMountedRow, bodies[1].querySelector('.filter-padded'));
+      });
+    });
+
+    await startDnd(controller.manager, String(draggable0.id));
+    await settle();
+    await controller.manager.actions.setDropTarget(body1Droppable.id);
+    await settle();
+
+    let finishDropAnim: (() => void) | undefined;
+    const dropAnimFinished = new Promise<void>((resolve) => {
+      finishDropAnim = resolve;
+    });
+    const feedback = controller.manager.registry.plugins.get(Feedback)!;
+    feedback.dropAnimation = () => dropAnimFinished;
+
+    const stopPromise = stopDnd(controller.manager);
+    await settle();
+    finishDropAnim?.();
+    await stopPromise;
+    await settle();
+
+    expect(newlyMountedRow).not.toBeNull();
+    // 即使外部 MutationObserver 尚未補跑，drop 收尾本身也必須等 status 回到 idle 並完成新列註冊
+    expect(controller.manager.dragOperation.status.idle).toBe(true);
+    const newDraggable = Array.from(controller.manager.registry.draggables).find(
+      (d) => d.element === newlyMountedRow,
+    );
+    expect(newDraggable).toBeDefined();
+    expect(newlyMountedRow!.getAttribute('data-poexd-filter-idx')).toBe('0');
+
+    // 驗證新掛載的詞綴列可立即再次啟動拖曳
+    await startDnd(controller.manager, String(newDraggable!.id));
+    await settle();
+    expect(feedback.overlay?.hasAttribute('data-dnd-dragging')).toBe(true);
+    await stopDnd(controller.manager, { canceled: true });
+    await settle();
 
     unsub();
     controller.cleanup();

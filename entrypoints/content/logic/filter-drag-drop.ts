@@ -29,6 +29,7 @@ const FILTER_PANE_SELECTOR = '.search-advanced-pane.brown';
 const FILTER_GROUP_SELECTOR = '.search-advanced-pane.brown .filter-group';
 const FILTER_ROW_SELECTOR = '.filter:not(.filter-padded)';
 const FILTER_HANDLE_SELECTOR = '.input-group-btn';
+const FILTER_GHOST_CLASS = 'poexd-sortable-ghost';
 const FILTER_GROUP_COLLISION_PRIORITY_LOW = 1;
 
 const FILTER_SORTABLE_TRANSITION = {
@@ -107,7 +108,7 @@ function snapshotFilterPaneLayoutTops(): Map<HTMLElement, number> {
   const pane = document.querySelector<HTMLElement>(FILTER_PANE_SELECTOR);
   if (!pane) return tops;
   const targets = pane.querySelectorAll<HTMLElement>(
-    '.filter-group-header, .filter-group-body > .filter-padded, .filter-group-body > .filter:not(.filter-padded):not([data-dnd-dragging]):not([data-dnd-placeholder])',
+    `.filter-group-header, .filter-group-body > .filter-padded, .filter-group-body > .filter:not(.filter-padded):not(.${FILTER_GHOST_CLASS}):not([data-dnd-dragging]):not([data-dnd-placeholder])`,
   );
   targets.forEach((el) => {
     const rect = el.getBoundingClientRect();
@@ -178,6 +179,33 @@ function restoreFilterElementToOriginalSlot(
   }
 }
 
+/**
+ * 建立由 PoeXD 自行管理的拖曳預覽複本供 `Feedback.overlay` 使用。
+ *
+ * 新版官方市集（Vue 3，`pathofexile2.com`）的 `ItemFilter` 元件未宣告 `emits`，
+ * 使父層 `@toggle="toggleFilter"` 透傳綁成根節點 `div.filter` 的原生 DOM `toggle` 監聽器；
+ * 若讓 `Feedback` 直接對官方 `div.filter` 掛 `popover="manual"` 並呼叫 `showPopover()`，
+ * 瀏覽器派發的 `ToggleEvent('toggle')` 會喚起預期數字索引的 `toggleFilter(index)` 而拋出 TypeError。
+ * 改由複本承載 Top Layer Popover，即可同時避開原生 `toggle` 誤觸與雙欄模式 `.search-advanced` 的 `contain: paint` 裁切偏移。
+ */
+function createDragOverlayClone(filterEl: HTMLElement): HTMLElement {
+  const clone = filterEl.cloneNode(true) as HTMLElement;
+  clone.removeAttribute('id');
+  clone.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+  const srcInputs = filterEl.querySelectorAll<HTMLInputElement>('input');
+  const dstInputs = clone.querySelectorAll<HTMLInputElement>('input');
+  srcInputs.forEach((input, idx) => {
+    const target = dstInputs[idx];
+    if (target) target.value = input.value;
+  });
+  clone.setAttribute('data-dnd-overlay', '');
+  clone.setAttribute('aria-hidden', 'true');
+  // 覆蓋官網 .search-advanced-pane.brown > .filter 的 margin（例如 margin-top: 33px），
+  // 避免壓過 @layer dnd-kit 的 margin: unset 而造成拖曳預覽偏離指標
+  clone.style.margin = '0';
+  return clone;
+}
+
 export function createFilterDragDrop(): FilterDragDrop {
   const groupBodyDroppableMap = new Map<HTMLElement, Droppable>();
   const filterSortableMap = new Map<HTMLElement, Sortable>();
@@ -191,6 +219,7 @@ export function createFilterDragDrop(): FilterDragDrop {
   let pendingSync = false;
   let suppressingCleanupStop = false;
   let activeOrigin: ActiveFilterDragOrigin | null = null;
+  let activeOverlay: { overlayEl: HTMLElement; sourceEl: HTMLElement } | null = null;
   let removeEscapeCancel: (() => void) | null = null;
   let disconnectDropEndObserver: (() => void) | null = null;
   let pendingDropFinalize: (() => void) | null = null;
@@ -265,6 +294,27 @@ export function createFilterDragDrop(): FilterDragDrop {
   const clearEscapeCancel = () => {
     removeEscapeCancel?.();
     removeEscapeCancel = null;
+  };
+
+  const clearDragOverlay = () => {
+    const current = activeOverlay;
+    activeOverlay = null;
+    if (!current) return;
+    current.sourceEl.classList.remove(FILTER_GHOST_CLASS);
+    current.overlayEl.remove();
+    const feedback = manager.registry.plugins.get(Feedback);
+    if (!feedback || feedback.overlay !== current.overlayEl) return;
+    // Feedback.overlay 為 reactive signal：若在 dragOperation.status 回到 idle 前就清為 undefined，
+    // Feedback.render() 會立刻重跑並退回對官方 source.element 掛 popover；僅於 idle 後才釋放參考。
+    if (manager.dragOperation.status.idle) {
+      feedback.overlay = undefined;
+    } else {
+      setTimeout(() => {
+        if (feedback.overlay === current.overlayEl && manager.dragOperation.status.idle) {
+          feedback.overlay = undefined;
+        }
+      }, 0);
+    }
   };
 
   const clearRegisteredEntities = () => {
@@ -397,14 +447,30 @@ export function createFilterDragDrop(): FilterDragDrop {
     }
   };
 
-  const unsubDragStart = manager.monitor.addEventListener('dragstart', (event) => {
+  const unsubBeforeDragStart = manager.monitor.addEventListener('beforedragstart', (event) => {
     if (disposed) return;
     flushPendingDropFinalize();
+    clearDragOverlay();
     const feedback = manager.registry.plugins.get(Feedback);
     if (feedback) {
       feedback.dropAnimation = undefined;
     }
 
+    const source = event.operation.source;
+    if (!source || !isSortable(source) || !isStatFilterData(source.data)) return;
+    const filterEl = source.data.filterEl;
+    const overlayEl = createDragOverlayClone(filterEl);
+    const overlayHost = filterEl.closest<HTMLElement>(FILTER_PANE_SELECTOR) ?? document.body;
+    overlayHost.appendChild(overlayEl);
+    filterEl.classList.add(FILTER_GHOST_CLASS);
+    activeOverlay = { overlayEl, sourceEl: filterEl };
+    if (feedback) {
+      feedback.overlay = overlayEl;
+    }
+  });
+
+  const unsubDragStart = manager.monitor.addEventListener('dragstart', (event) => {
+    if (disposed) return;
     const source = event.operation.source;
     if (!source || !isSortable(source) || !isStatFilterData(source.data)) return;
     const filterEl = source.data.filterEl;
@@ -478,12 +544,19 @@ export function createFilterDragDrop(): FilterDragDrop {
       }
     }
 
-    if (!origin) return;
+    if (!origin) {
+      clearDragOverlay();
+      return;
+    }
 
+    let finalized = false;
     const finalizeDrop = () => {
+      if (finalized) return;
+      finalized = true;
       pendingDropFinalize = null;
       if (disposed) return;
-      // 1. 還原 DOM 節點位置，防止官方 Vue 2 響應式更新時因 DOM 脫節而報錯
+      clearDragOverlay();
+      // 1. 還原 DOM 節點位置，防止官方 Vue 響應式更新時因 DOM 脫節而報錯
       restoreFilterElementToOriginalSlot(origin.fromBodyEl, origin.filterEl, origin.oldIndex);
 
       const toBodyEl =
@@ -497,12 +570,10 @@ export function createFilterDragDrop(): FilterDragDrop {
       const toGroup = Number(toGroupAttr ?? fromGroup);
       const fromFilter = origin.oldIndex;
       const toFilter = newIndex;
+      const moved =
+        !canceled && toFilter !== undefined && (fromGroup !== toGroup || fromFilter !== toFilter);
 
-      if (
-        !canceled &&
-        toFilter !== undefined &&
-        (fromGroup !== toGroup || fromFilter !== toFilter)
-      ) {
+      if (moved) {
         // 2. 派發自訂排序事件給官方 Vuex 進行資料移動
         dispatchPoeEvent(
           'poexd-move-stat-filter',
@@ -510,18 +581,39 @@ export function createFilterDragDrop(): FilterDragDrop {
         );
       }
 
-      if (pendingSync && !disposed) {
-        pendingSync = false;
-        sync();
+      const flushSync = () => {
+        if (disposed) return;
+        if (pendingSync || moved) {
+          pendingSync = false;
+          sync();
+        }
+      };
+
+      if (manager.dragOperation.status.idle) {
+        flushSync();
+      }
+      // 跨群組移動時官方 Vue 會在微任務重新掛載目標群組的新 DOM 節點，等微任務完成後補跑一次 sync 確保新列立即可再拖曳
+      if (moved) {
+        void Promise.resolve()
+          .then(() => Promise.resolve())
+          .then(() => {
+            if (!disposed) sync();
+          });
       }
     };
 
-    // 若本次結束保留 150ms dropAnimation，待 Feedback 動畫完成移除 data-dnd-dragging 後再還原 DOM 並提交 Vuex
+    // 若本次結束保留 150ms dropAnimation，待 Feedback 動畫完成移除 overlay 的 data-dnd-dragging 後，
+    // 經 dropQueue（macrotask，排在 Feedback.overlay 的 setTimeout(finalize, 0) 之後）確保 status 已回到 idle 再提交與同步
     clearDropEndObserver();
-    if (!canceled && origin.filterEl.hasAttribute('data-dnd-dragging')) {
-      const disconnect = observeDropAnimationEnd(origin.filterEl, () => {
+    const draggingFeedbackEl = activeOverlay?.overlayEl ?? origin.filterEl;
+    if (!canceled && draggingFeedbackEl.hasAttribute('data-dnd-dragging')) {
+      const disconnect = observeDropAnimationEnd(draggingFeedbackEl, () => {
         disconnectDropEndObserver = null;
-        finalizeDrop();
+        if (activeOverlay) {
+          activeOverlay.sourceEl.classList.remove(FILTER_GHOST_CLASS);
+          activeOverlay.overlayEl.remove();
+        }
+        dropQueue.enqueue(finalizeDrop);
       });
       if (disconnect) {
         pendingDropFinalize = finalizeDrop;
@@ -530,6 +622,7 @@ export function createFilterDragDrop(): FilterDragDrop {
       }
     }
 
+    pendingDropFinalize = finalizeDrop;
     dropQueue.enqueue(finalizeDrop);
   });
 
@@ -666,8 +759,10 @@ export function createFilterDragDrop(): FilterDragDrop {
         suppressingCleanupStop = false;
       }
     }
+    clearDragOverlay();
     activeOrigin = null;
     clearRegisteredEntities();
+    unsubBeforeDragStart();
     unsubDragStart();
     unsubDragOver();
     unsubDragEnd();

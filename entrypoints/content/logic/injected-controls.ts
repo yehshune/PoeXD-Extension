@@ -224,6 +224,8 @@ export function injectCustomStyles(): void {
     }
     .search-advanced-pane.brown .filter[data-dnd-dragging],
     .poexd-sortable-drag {
+      /* 覆蓋官網 .search-advanced-pane.brown > .filter 的 margin-top（33px），避免浮動預覽偏離滑鼠 */
+      margin: 0 !important;
       background-color: var(--popover) !important;
       color: var(--popover-foreground) !important;
       box-shadow: var(--shadow-md) !important;
