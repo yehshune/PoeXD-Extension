@@ -86,12 +86,20 @@ describe('Affinity Registry & Version Profiles', () => {
     it('contains poe2 specific special affinities and categories', () => {
       expect(poe2AffinityProfile.specialExplicitAffinities.has('bonded')).toBe(true);
       expect(poe2AffinityProfile.specialExplicitAffinities.has('desecrated')).toBe(true);
+      expect(poe2AffinityProfile.specialExplicitAffinities.has('bloodforged')).toBe(true);
       expect(poe2AffinityProfile.specialExplicitAffinities.has('bestiary')).toBe(false);
 
       expect(poe2AffinityProfile.categoryNames.bonded).toBe('命定詞綴');
+      expect(poe2AffinityProfile.categoryNames.bloodforged).toBe('血鍛');
       expect(poe2AffinityProfile.categoryNames.liquid).toBe('液態情感');
       expect(poe2AffinityProfile.categoryNames.sanctum).toBe('聖域');
       expect(poe2AffinityProfile.categoryNames.orb_of_sacrifice).toBe('奉獻寶珠');
+      expect(poe2AffinityProfile.categoryPriorities.bloodforged).toBeGreaterThan(
+        poe2AffinityProfile.categoryPriorities.desecrated,
+      );
+      expect(poe2AffinityProfile.categoryPriorities.bloodforged).toBeLessThan(
+        poe2AffinityProfile.categoryPriorities.corrupted,
+      );
       expect(poe2AffinityProfile.categoryPriorities.orb_of_sacrifice).toBeGreaterThan(
         poe2AffinityProfile.categoryPriorities.corrupted,
       );
@@ -125,6 +133,7 @@ describe('Affinity Registry & Version Profiles', () => {
     it('combines special explicit affinities from both games', () => {
       expect(commonAffinityProfile.specialExplicitAffinities.has('bestiary')).toBe(true);
       expect(commonAffinityProfile.specialExplicitAffinities.has('bonded')).toBe(true);
+      expect(commonAffinityProfile.specialExplicitAffinities.has('bloodforged')).toBe(true);
     });
 
     it('resolves affinity categoryNames across zh-TW, zh-CN, and en in the active Display Locale', () => {
@@ -132,12 +141,14 @@ describe('Affinity Registry & Version Profiles', () => {
       expect(getAffinityProfile('poe1').categoryNames.master).toBe('工藝');
       expect(getAffinityProfile('poe1').categoryNames.shaper).toBe('塑界者');
       expect(getAffinityProfile('poe2').categoryNames.bonded).toBe('命定詞綴');
+      expect(getAffinityProfile('poe2').categoryNames.bloodforged).toBe('血鍛');
       expect(getAffinityProfile('poe2').categoryNames.liquid).toBe('液態情感');
 
       setActiveDisplayLocale('zh-CN');
       expect(getAffinityProfile('poe1').categoryNames.master).toBe('工艺');
       expect(getAffinityProfile('poe1').categoryNames.veiled).toBe('隐匿');
       expect(getAffinityProfile('poe2').categoryNames.bonded).toBe('命定词缀');
+      expect(getAffinityProfile('poe2').categoryNames.bloodforged).toBe('血锻');
       expect(getAffinityProfile('poe2').categoryNames.liquid).toBe('液态情感');
       expect(getAffinityProfile('poe2').categoryNames.orb_of_sacrifice).toBe('献祭宝珠');
 
@@ -146,6 +157,7 @@ describe('Affinity Registry & Version Profiles', () => {
       expect(getAffinityProfile('poe1').categoryNames.veiled).toBe('Veiled');
       expect(getAffinityProfile('poe1').categoryNames.shaper).toBe('Shaper');
       expect(getAffinityProfile('poe2').categoryNames.bonded).toBe('Bonded');
+      expect(getAffinityProfile('poe2').categoryNames.bloodforged).toBe('Bloodforged');
       expect(getAffinityProfile('poe2').categoryNames.liquid).toBe('Distilled');
       expect(getAffinityProfile('poe2').categoryNames.orb_of_sacrifice).toBe('Orb of Sacrifice');
     });
@@ -220,6 +232,7 @@ describe('Affinity Registry & Version Profiles', () => {
       expect(getAffinityNavTier('shaper')).toBe(1);
       expect(getAffinityNavTier('essence')).toBe(2);
       expect(getAffinityNavTier('desecrated')).toBe(2);
+      expect(getAffinityNavTier('bloodforged')).toBe(2);
       expect(getAffinityNavTier('corrupted')).toBe(3);
       expect(getAffinityNavTier('orb_of_sacrifice')).toBe(3);
       expect(getAffinityNavTier('enchant')).toBe(3);
