@@ -13,6 +13,7 @@ describe('resolveEquipmentSlot (PoE 2 1.0 fallback)', () => {
     expect(resolveEquipmentSlot({ category: { armour: ['crestshield'] } })).toBe('offhand');
     expect(resolveEquipmentSlot({ baseType: 'Hardwood Targe' })).toBe('offhand');
     expect(isShieldOrBuckler({ category: { armour: ['targe'] } })).toBe(true);
+    expect(isShieldOrBuckler({ category: { armour: ['Targe'] } })).toBe(true);
     expect(isShieldOrBuckler({ category: { armour: ['towershield'] } })).toBe(true);
     expect(isShieldOrBuckler({ category: { armour: ['crestshield'] } })).toBe(true);
   });

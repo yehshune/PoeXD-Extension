@@ -101,24 +101,21 @@ describe('createSimilarSearchDraft：哪些物品可以找相似', () => {
       const item = { ...poe1Chest, icon: iconFor(path), properties: [], extended: {} };
       expect(createSimilarSearchDraft(item, contextFor(version))?.category).toBe(category);
     }
-    expect(
-      createSimilarSearchDraft(
-        { ...poe1Chest, icon: iconFor('Offhand/Foci/Basetypes/Focus01'), properties: [] },
-        contextFor('poe1'),
-      ),
-    ).toBeNull();
-    expect(
-      createSimilarSearchDraft(
-        { ...poe1Chest, icon: iconFor('Offhand/Shields/Buckler01'), properties: [] },
-        contextFor('poe1'),
-      ),
-    ).toBeNull();
-    expect(
-      createSimilarSearchDraft(
-        { ...poe1Chest, icon: iconFor('Weapons/TwoHandWeapons/Traps/Trap01'), properties: [] },
-        contextFor('poe1'),
-      ),
-    ).toBeNull();
+    for (const poe2OnlyPath of [
+      'Offhand/Foci/Basetypes/Focus01',
+      'Offhand/Shields/Tower01',
+      'Offhand/Shields/Shield01',
+      'Offhand/Shields/Crest01',
+      'Offhand/Shields/Buckler01',
+      'Weapons/TwoHandWeapons/Traps/Trap01',
+    ]) {
+      expect(
+        createSimilarSearchDraft(
+          { ...poe1Chest, icon: iconFor(poe2OnlyPath), properties: [] },
+          contextFor('poe1'),
+        ),
+      ).toBeNull();
+    }
   });
 });
 

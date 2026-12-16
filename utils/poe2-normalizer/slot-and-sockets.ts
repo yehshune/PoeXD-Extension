@@ -103,6 +103,13 @@ const TWO_HAND_NAME_PATTERN =
 const ONE_HAND_NAME_PATTERN = /wand|sceptre|scepter|dagger|claw|flail|one-hand|one hand|rapier/;
 const OFFHAND_NAME_PATTERN = /shield|\btarge\b|focus|quiver|buckler/;
 
+function isShieldArmourCategory(rawCategory: string): boolean {
+  const normalized = rawCategory.toLowerCase();
+  return (
+    normalized.includes('shield') || normalized.includes('targe') || normalized.includes('buckler')
+  );
+}
+
 export function resolveEquipmentSlot(raw: RawPoeItem): EquipmentSlot {
   const iconSlot = resolveSlotFromIconPath(decodePoeIconArtPath(raw.icon));
   if (iconSlot) return iconSlot;
@@ -120,13 +127,7 @@ export function resolveEquipmentSlot(raw: RawPoeItem): EquipmentSlot {
     if (armour.length > 0) {
       const a = armour[0].toLowerCase();
       if (a.includes('chest')) return 'body_armour';
-      if (
-        a.includes('shield') ||
-        a.includes('targe') ||
-        a.includes('buckler') ||
-        a.includes('quiver') ||
-        a.includes('focus')
-      ) {
+      if (isShieldArmourCategory(a) || a.includes('quiver') || a.includes('focus')) {
         return 'offhand';
       }
       if (a.includes('helmet')) return 'helmet';
@@ -274,7 +275,7 @@ export function isShieldOrBuckler(raw: RawPoeItem): boolean {
   }
   if (raw.category && typeof raw.category === 'object') {
     const armour = Array.isArray(raw.category.armour) ? (raw.category.armour as string[]) : [];
-    if (armour.some((a) => a.includes('shield') || a.includes('targe') || a.includes('buckler'))) {
+    if (armour.some(isShieldArmourCategory)) {
       return true;
     }
   }
