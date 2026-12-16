@@ -2,7 +2,7 @@
  * `pnpm poe <command>`：在 `pnpm dev` 開的瀏覽器（CDP 9222）上快速查看與操作官方交易頁。
  * 給臨時驗證用；固定的回歸檢查請寫成 `e2e/*.e2e.ts`。執行 `pnpm poe help` 看指令說明。
  */
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { flagInt, flagString, parseCliArgs, type CliArgs } from './cli-args.ts';
@@ -34,8 +34,17 @@ import {
   type DevBrowserConnection,
 } from './trade-page.ts';
 import { parseTradeUrl, resolveOpenTarget } from './trade-url.ts';
+import {
+  buildBookmarkExport,
+  matchNinjaMods,
+  readNinjaModShares,
+  readOfficialData,
+  splitLocalizedStat,
+  toNinjaLeagueSlug,
+} from './ninja-bookmarks.ts';
 
 const SHOTS_DIR = path.resolve(import.meta.dirname, '../.shots');
+const NINJA_DIR = path.resolve(import.meta.dirname, '../.ninja');
 
 const HELP = `用法：pnpm poe <command> [參數] [--tab N]
 
@@ -76,6 +85,11 @@ const HELP = `用法：pnpm poe <command> [參數] [--tab N]
                             --trace 逐格記錄佔位元素位置（檢查排序動畫）；
                             --hold 到終點後停留、--shot 停留結束時截圖（放開或取消之前）；
                             --to-at 終點改為 to 元素左上角加位移（可為負，指到縮排區或間隙）
+
+個人工具（產出寫到 e2e/.ninja/，不進版控、不打包）：
+  ninja-bookmarks "<唯一物品英文名>" [--tiers 2,0.5,0.2] [--singles 0.5] [--ninja-league slug]
+                            讀 poe.ninja 流派頁該物品的詞綴占比，依占比分級產生 PoeXD 書籤檔；
+                            聯盟預設取目前官方搜尋分頁，需要一個官方搜尋分頁取 stat 定義
 
 --tab N：有多個官方搜尋分頁時指定第 N 個（從 0 起，順序同 status）。
 --url <子字串>：改選網址包含該子字串的分頁（例：--url pobb.in），支援 shot／eval／net／reload。`;
@@ -251,6 +265,60 @@ async function act(page: Page, args: CliArgs): Promise<void> {
   print(await page.evaluate(summarizeTradePage));
 }
 
+function parseTiers(value: string | undefined): number[] {
+  const tiers = (value ?? '2,0.5,0.2').split(',').map(Number);
+  if (tiers.some((tier) => !(tier > 0)) || tiers.some((tier, i) => i > 0 && tier >= tiers[i - 1]))
+    throw new Error(`--tiers 需要由大到小的正數，例：2,0.5,0.2，收到「${value}」`);
+  return tiers;
+}
+
+async function ninjaBookmarks({ browser }: DevBrowserConnection, args: CliArgs): Promise<void> {
+  const itemName = args.positionals.join(' ').trim();
+  if (!itemName) throw new Error('用法：pnpm poe ninja-bookmarks "<唯一物品英文名>"');
+  const tiers = parseTiers(flagString(args, 'tiers'));
+  const singlesMin = Number(flagString(args, 'singles') ?? '0.5');
+  if (!(singlesMin >= 0)) throw new Error('--singles 需要非負數');
+
+  const trade = await requireTradePage(browser, flagInt(args, 'tab'));
+  const league = parseTradeUrl(trade.url())?.league;
+  const slug = flagString(args, 'ninja-league') ?? (league ? toNinjaLeagueSlug(league) : undefined);
+  if (!slug) throw new Error('讀不到目前聯盟，請加 --ninja-league <ninja 聯盟代號>');
+
+  const official = await readOfficialData(trade, itemName);
+  if (!official.item) throw new Error(`官方資料找不到唯一物品「${itemName}」（請用英文名）`);
+
+  const ninja = await browser.contexts()[0].newPage();
+  try {
+    const url = `https://poe.ninja/poe2/builds/${slug}?items=${encodeURIComponent(itemName)}`;
+    await ninja.goto(url);
+    const shares = await readNinjaModShares(ninja, itemName);
+    const { matched, missing } = matchNinjaMods(shares, official.stats);
+    const date = new Date().toISOString().slice(0, 10);
+    const item = {
+      name: itemName,
+      type: official.item.type,
+      label: splitLocalizedStat(official.item.label).label,
+    };
+    const output = buildBookmarkExport(item, matched, { tiers, singlesMin }, date);
+
+    const base = path.join(NINJA_DIR, `${itemName.replace(/[^\w]+/g, '-')}-${date}`);
+    await mkdir(NINJA_DIR, { recursive: true });
+    await writeFile(`${base}.ninja.json`, JSON.stringify({ url, shares, missing }, null, 2));
+    await writeFile(`${base}.bookmarks.json`, JSON.stringify(output, null, 2));
+    print({
+      ninja: url,
+      mods: shares.length,
+      matched: matched.length,
+      missing,
+      folders: output.folders.map((folder) => `${folder.name}：${folder.bookmarks.length} 個書籤`),
+      snapshot: `${base}.ninja.json`,
+      bookmarks: `${base}.bookmarks.json`,
+    });
+  } finally {
+    await ninja.close();
+  }
+}
+
 /** 依賴版面尺寸的指令：視窗太小時暫時模擬桌面尺寸 */
 const VIEWPORT_COMMANDS = new Set(['shot', 'act', 'eval', 'net', 'perf-drag']);
 
@@ -271,6 +339,7 @@ async function main(): Promise<void> {
     if (args.command === 'status') return status(conn, args);
     if (args.command === 'open') return open(conn, args);
     if (args.command === 'close-trade') return closeTrade(conn);
+    if (args.command === 'ninja-bookmarks') return ninjaBookmarks(conn, args);
     if (args.command === 'ext-storage')
       return print(await readExtensionStorage(conn.browser, args.positionals));
     if (args.command === 'ext-eval') return print(await extensionEval(conn, args));

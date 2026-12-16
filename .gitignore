@@ -35,6 +35,7 @@ e2e/.report
 e2e/.results-offline
 e2e/.report-offline
 e2e/.shots
+e2e/.ninja
 .claude/settings.local.json
 
 # Local test data & captures
