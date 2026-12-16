@@ -5,14 +5,13 @@ import { ArrowDown, ArrowUp } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
 import type { SaleMod } from '../sales-workspace/mod-comparison';
-import type { ModSummary } from '../sales-workspace/item-detail';
+import { findUniversalStaticModKeys, type ModSummary } from '../sales-workspace/item-detail';
 import type { ValuedSale } from '../sales-workspace/sales-projections';
 import CurrencyAmount from '../CurrencyAmount.vue';
 import SaleItemThumb from '../SaleItemThumb.vue';
 import InfoHint from '../InfoHint.vue';
 import { saleItemIcon } from '../sale-item-view';
 import { formatDateTime } from '../format';
-import { findUniversalStaticModKeys } from '../chart-scale';
 import { formatModValue } from './detail-format';
 
 export interface DetailRow extends ValuedSale {

@@ -10,6 +10,10 @@ import {
   salesToCsv,
   valueSales,
 } from '@/components/market-analytics/sales-workspace/sales-projections';
+import {
+  FALLBACK_SALE_MOD_ANALYZER,
+  type SaleModAnalyzer,
+} from '@/components/market-analytics/sales-workspace/sale-mod-analyzer';
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
 import { resetI18nStateForTests } from '@/utils/i18n';
 import type { SaleSyncSource } from '@/utils/market-analytics/sale-ledger-coordinator';
@@ -51,6 +55,36 @@ describe('All accounts view', () => {
 
     await workspace.selectLeague('Standard');
     expect(workspace.accountOptions.value).toEqual(['Main#1']);
+  });
+
+  it('prepares game data once per load even when All accounts reads several accounts', async () => {
+    const prepared: string[] = [];
+    const analyzer: SaleModAnalyzer = {
+      prepare(gameVersion, realm, displayLocale) {
+        prepared.push(`${gameVersion}|${realm}|${displayLocale}`);
+        return FALLBACK_SALE_MOD_ANALYZER.prepare(gameVersion, realm, displayLocale);
+      },
+    };
+    const fake = createFakeSalesHost(
+      [
+        sale({ account: 'Main#1' }),
+        sale({ account: 'Alt#2' }),
+        sale({ account: UNIDENTIFIED_ACCOUNT }),
+      ],
+      { now: NOW, sources: [tab('Main#1')] },
+    );
+    const workspace = createSalesAnalyticsWorkspace(fake.host, {
+      dayKey: utcDayKey,
+      analyzer,
+      displayLocale: () => 'zh-TW',
+    });
+    await workspace.start();
+    prepared.length = 0;
+
+    await workspace.selectAccount(ALL_ACCOUNTS);
+
+    expect(workspace.records.value).toHaveLength(3);
+    expect(prepared).toEqual(['poe1|international|zh-TW']);
   });
 
   it('combines every account of the league into one set of figures', async () => {
