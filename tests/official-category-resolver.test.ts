@@ -19,6 +19,18 @@ describe('official category structured query resolver', () => {
       status: 'known_category',
       category: 'buckler',
     });
+    expect(resolveOfficialTierCategory('poe2', makeCategoryQuery('armour.towershield'))).toEqual({
+      status: 'known_category',
+      category: 'shields_str',
+    });
+    expect(resolveOfficialTierCategory('poe2', makeCategoryQuery('armour.targe'))).toEqual({
+      status: 'known_category',
+      category: 'shields_str_dex',
+    });
+    expect(resolveOfficialTierCategory('poe2', makeCategoryQuery('armour.crestshield'))).toEqual({
+      status: 'known_category',
+      category: 'shields_str_int',
+    });
     expect(resolveOfficialTierCategory('poe2', makeCategoryQuery('weapon.talisman'))).toEqual({
       status: 'known_category',
       category: 'talisman',
@@ -395,6 +407,22 @@ describe('official category structured query resolver', () => {
     expect(resolveOfficialCategoryOption('poe2', 'life-flask')).toEqual({
       option: 'flask.life',
       mainCategory: 'life-flask',
+    });
+    expect(resolveOfficialCategoryOption('poe2', 'shield')).toEqual({
+      option: 'armour.shield',
+      mainCategory: 'shield',
+    });
+    expect(resolveOfficialCategoryOption('poe2', 'shields_str')).toEqual({
+      option: 'armour.towershield',
+      mainCategory: 'shields_str',
+    });
+    expect(resolveOfficialCategoryOption('poe2', 'shields_str_dex')).toEqual({
+      option: 'armour.targe',
+      mainCategory: 'shields_str_dex',
+    });
+    expect(resolveOfficialCategoryOption('poe2', 'shields_str_int')).toEqual({
+      option: 'armour.crestshield',
+      mainCategory: 'shields_str_int',
     });
     expect(resolveOfficialCategoryOption('poe1', 'nonexistent_type')).toBeNull();
   });

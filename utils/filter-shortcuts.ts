@@ -315,6 +315,7 @@ const NUMERIC_FIELD_PRESETS: Readonly<Record<string, NumericFieldPreset>> = Obje
   map_tier: { values: { from: 1, to: 16, step: 1 }, defaultMin: 15 },
   waystone_tier: { values: { from: 1, to: 16, step: 1 }, defaultMin: 15 },
   rune_sockets: { values: { from: 1, to: 3, step: 1 }, defaultMin: 2 },
+  total_augment_sockets: { values: { from: 1, to: 3, step: 1 }, defaultMin: 2 },
   links: { values: { from: 1, to: 6, step: 1 }, defaultMin: 6 },
   sockets: { values: { from: 1, to: 6, step: 1 } },
   gem_sockets: { values: { from: 2, to: 5, step: 1 }, defaultMin: 4 },

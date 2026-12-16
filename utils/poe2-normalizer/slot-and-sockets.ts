@@ -122,6 +122,7 @@ export function resolveEquipmentSlot(raw: RawPoeItem): EquipmentSlot {
       if (a.includes('chest')) return 'body_armour';
       if (
         a.includes('shield') ||
+        a.includes('targe') ||
         a.includes('buckler') ||
         a.includes('quiver') ||
         a.includes('focus')
@@ -273,7 +274,9 @@ export function isShieldOrBuckler(raw: RawPoeItem): boolean {
   }
   if (raw.category && typeof raw.category === 'object') {
     const armour = Array.isArray(raw.category.armour) ? (raw.category.armour as string[]) : [];
-    if (armour.some((a) => a.includes('shield') || a.includes('buckler'))) return true;
+    if (armour.some((a) => a.includes('shield') || a.includes('targe') || a.includes('buckler'))) {
+      return true;
+    }
   }
   const name = (raw.baseType || raw.typeLine || '').toLowerCase();
   if (/\b(?:shield|buckler|targe)\b/.test(name)) return true;

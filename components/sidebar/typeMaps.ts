@@ -646,53 +646,21 @@ function buildPoe2RowConfigs(locale: SupportedUiLocale): TypeRowConfig[] {
   const si = isEn ? 'S/I' : '力智';
   const di = isEn ? 'D/I' : '敏智';
   const sdi = isEn ? 'S/D/I' : '力敏智';
+  const armourSubKeys = (prefix: string, includeAll = false): Record<string, string> => ({
+    [`${prefix}_str`]: s,
+    [`${prefix}_dex`]: d,
+    [`${prefix}_int`]: i,
+    [`${prefix}_str_dex`]: sd,
+    [`${prefix}_str_int`]: si,
+    [`${prefix}_dex_int`]: di,
+    ...(includeAll ? { [`${prefix}_str_dex_int`]: sdi } : {}),
+  });
 
   return [
-    {
-      mainKey: 'body-armour',
-      subKeys: {
-        body_armours_str: s,
-        body_armours_dex: d,
-        body_armours_int: i,
-        body_armours_str_dex: sd,
-        body_armours_str_int: si,
-        body_armours_dex_int: di,
-        body_armours_str_dex_int: sdi,
-      },
-    },
-    {
-      mainKey: 'helmet',
-      subKeys: {
-        helmets_str: s,
-        helmets_dex: d,
-        helmets_int: i,
-        helmets_str_dex: sd,
-        helmets_str_int: si,
-        helmets_dex_int: di,
-      },
-    },
-    {
-      mainKey: 'gloves',
-      subKeys: {
-        gloves_str: s,
-        gloves_dex: d,
-        gloves_int: i,
-        gloves_str_dex: sd,
-        gloves_str_int: si,
-        gloves_dex_int: di,
-      },
-    },
-    {
-      mainKey: 'boots',
-      subKeys: {
-        boots_str: s,
-        boots_dex: d,
-        boots_int: i,
-        boots_str_dex: sd,
-        boots_str_int: si,
-        boots_dex_int: di,
-      },
-    },
+    { mainKey: 'body-armour', subKeys: armourSubKeys('body_armours', true) },
+    { mainKey: 'helmet', subKeys: armourSubKeys('helmets') },
+    { mainKey: 'gloves', subKeys: armourSubKeys('gloves') },
+    { mainKey: 'boots', subKeys: armourSubKeys('boots') },
     {
       mainKey: 'shield',
       subKeys: {
@@ -868,6 +836,9 @@ export const officialCategoryMapPoe2: Record<string, string> = {
   'armour.gloves': 'gloves',
   'armour.boots': 'boots',
   'armour.shield': 'shield',
+  'armour.towershield': 'shields_str',
+  'armour.targe': 'shields_str_dex',
+  'armour.crestshield': 'shields_str_int',
   'armour.buckler': 'buckler',
   'armour.focus': 'focus',
   'armour.quiver': 'quiver',
