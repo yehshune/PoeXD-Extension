@@ -58,7 +58,7 @@ export class ResultItemNormalizerAdapter {
   private scopeActive = true;
   private activeSearchId?: string;
   private hasFetchedBatch = false;
-  private evaluations = new Map<string, RuneOverrideEvaluation>();
+  private evaluations: ReadonlyMap<string, RuneOverrideEvaluation> = new Map();
   private presence: RuneOverridePresence = EMPTY_PRESENCE;
   private popoverDismissCleanup: (() => void) | null = null;
   private readonly runtime: RuneOverrideRuntime;
@@ -75,10 +75,16 @@ export class ResultItemNormalizerAdapter {
   ) {
     this.runtime = runtime ?? getPageRuneOverrideRuntime(version);
     // 選擇或規格表／交易所對照更新時重算目前搜尋（同一分頁內與看板、釘選共用同一份執行期）
-    this.unsubscribeRuntime = this.runtime.subscribe(() => {
-      if (this.activeSearchId && this.evaluations.size > 0) this.recomputeActiveSearch();
-      // 尚無可試算結果時仍需讓工具列刷新目前選擇
-      else this.onMetricsChanged();
+    // 結果頁的模組開關由 pipeline 透過 setEnabled 控制，只有開關變動時不必重算
+    let previous = this.runtime.getState();
+    this.unsubscribeRuntime = this.runtime.subscribe((state) => {
+      const enabledOnly =
+        state.selection === previous.selection &&
+        state.socketables === previous.socketables &&
+        state.currencyExchangeIds === previous.currencyExchangeIds &&
+        state.enabled !== previous.enabled;
+      previous = state;
+      if (!enabledOnly) this.recomputeActiveSearch();
     });
     if (this.version === 'poe2') {
       this.runtime.activate();
@@ -135,15 +141,14 @@ export class ResultItemNormalizerAdapter {
 
     if (batch.isNewSearch || batch.searchId !== this.activeSearchId) {
       this.activeSearchId = batch.searchId;
-      this.evaluations = new Map();
-      this.presence = EMPTY_PRESENCE;
+      this.setEvaluations(new Map());
       this.removeInjectedElements();
     }
     this.hasFetchedBatch = true;
 
-    const { byId } = this.evaluate(batch.results);
-    for (const [id, evaluation] of byId) this.evaluations.set(id, evaluation);
-    this.presence = computeRuneOverridePresence([...this.evaluations.values()].map((e) => e.stats));
+    const merged = new Map(this.evaluations);
+    for (const [id, evaluation] of this.evaluate(batch.results).byId) merged.set(id, evaluation);
+    this.setEvaluations(merged);
 
     const root = this.doc.querySelector(TRADE_RESULTS_SELECTOR);
     if (root && this.isActive()) {
@@ -176,8 +181,14 @@ export class ResultItemNormalizerAdapter {
   }
 
   setRuneConfig(config: Partial<RuneOverrideSelection>): void {
-    if (this.version !== 'poe2') return;
     this.runtime.updateSelection(config);
+  }
+
+  private setEvaluations(evaluations: ReadonlyMap<string, RuneOverrideEvaluation>): void {
+    this.evaluations = evaluations;
+    this.presence = computeRuneOverridePresence(
+      Array.from(evaluations.values(), (evaluation) => evaluation.stats),
+    );
   }
 
   private evaluate(entries: Iterable<unknown>) {
@@ -196,9 +207,7 @@ export class ResultItemNormalizerAdapter {
 
   private recomputeActiveSearch(): void {
     const entries = this.activeSearchId ? this.cache.entriesForSearch(this.activeSearchId) : [];
-    const { byId, presence } = this.evaluate(entries);
-    this.evaluations = new Map(byId);
-    this.presence = presence;
+    this.setEvaluations(this.evaluate(entries).byId);
     const root = this.doc.querySelector(TRADE_RESULTS_SELECTOR);
     if (root && this.isActive()) {
       this.renderOnContainer(root);
@@ -243,8 +252,7 @@ export class ResultItemNormalizerAdapter {
   private resetState(): void {
     this.activeSearchId = undefined;
     this.hasFetchedBatch = false;
-    this.evaluations = new Map();
-    this.presence = EMPTY_PRESENCE;
+    this.setEvaluations(new Map());
     this.removeInjectedElements();
   }
 

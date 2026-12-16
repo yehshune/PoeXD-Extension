@@ -26,7 +26,7 @@ export function useRuneOverride(version: PoeVersion, options: UseRuneOverrideOpt
   const selection = shallowRef(initial.selection);
   const socketables = shallowRef(initial.socketables);
   const currencyExchangeIds = shallowRef(initial.currencyExchangeIds);
-  const enabled = shallowRef(false);
+  const enabled = shallowRef(active && initial.enabled);
 
   const sync = (next: RuneOverrideRuntimeState) => {
     selection.value = next.selection;
@@ -39,7 +39,6 @@ export function useRuneOverride(version: PoeVersion, options: UseRuneOverrideOpt
   if (active) {
     unsubscribe = runtime.subscribe(sync);
     runtime.activate();
-    sync(runtime.getState());
   }
 
   onScopeDispose(() => {

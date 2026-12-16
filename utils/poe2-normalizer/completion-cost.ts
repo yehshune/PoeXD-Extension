@@ -5,7 +5,7 @@
  * 查無官方 Currency Exchange 報價的項目誠實記錄於 `unpricedItems` 而不猜價。
  */
 import {
-  convertPrice,
+  convertPriceBoundToPrimary,
   resolveReadableConvertedPrice,
   type CurrencyRateSnapshot,
   type ListingPrice,
@@ -49,9 +49,8 @@ export function convertListingPriceToPrimary(
   price: ListingPrice | undefined,
   rates: CurrencyRateSnapshot | undefined,
 ): number | undefined {
-  if (!price || !rates || !Number.isFinite(price.amount)) return undefined;
-  if (price.currency === rates.primary) return price.amount;
-  return convertPrice(price, rates);
+  if (!price || !rates) return undefined;
+  return convertPriceBoundToPrimary(price.amount, price.currency, rates);
 }
 
 function qualityPerOrbForRarity(rarity: string | undefined): number {

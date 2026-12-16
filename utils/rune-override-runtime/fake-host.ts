@@ -30,14 +30,6 @@ export interface FakeRuneOverrideHost extends RuneOverrideHost {
   ): void;
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve };
-}
-
 export function createFakeRuneOverrideHost(
   init: {
     stored?: unknown;
@@ -56,8 +48,8 @@ export function createFakeRuneOverrideHost(
     enabledSubscribers: 0,
   };
   const enabledListeners = new Set<(enabled: boolean) => void>();
-  const selectionGate = deferred<void>();
-  const catalogGate = deferred<{
+  const selectionGate = Promise.withResolvers<void>();
+  const catalogGate = Promise.withResolvers<{
     socketables?: PoE2SocketablesArtifact;
     currencyExchangeIds?: Readonly<Record<string, string>>;
   }>();

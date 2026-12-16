@@ -47,9 +47,7 @@ export function createChromeRuneOverrideHost(version: PoeVersion): RuneOverrideH
         unsubscribe?.();
       };
     },
-    async loadSocketables() {
-      return hasExtensionRuntime() ? loadPoE2Socketables() : undefined;
-    },
+    loadSocketables: () => loadPoE2Socketables(),
     async loadCurrencyExchangeIds() {
       return loadCurrencyExchangeIdMap(version);
     },

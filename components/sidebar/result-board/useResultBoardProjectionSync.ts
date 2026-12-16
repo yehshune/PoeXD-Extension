@@ -229,7 +229,6 @@ export function useResultBoardProjectionSync(options: UseResultBoardProjectionSy
     modDictTick,
     ensureModDictionary,
     runeConfig,
-    socketables,
     overrideMetrics,
     debouncedKeyword,
     debouncedModPickerQuery,

@@ -42,7 +42,7 @@ export type RuneOverrideMetricKey =
 export interface RuneOverrideContext {
   readonly socketables?: PoE2SocketablesArtifact;
   readonly currencyExchangeIds?: Readonly<Record<string, string>>;
-  readonly rates?: CurrencyRateSnapshot | null;
+  readonly rates?: CurrencyRateSnapshot;
 }
 
 export interface RuneOverrideEntryInput {
@@ -119,13 +119,12 @@ function computeCpRatio(
   stats: NormalizedItemStats,
   selection: RuneOverrideSelection,
   listingPrice: ListingPrice | undefined,
-  rates: CurrencyRateSnapshot | null | undefined,
+  rates: CurrencyRateSnapshot | undefined,
 ): number | undefined {
   const numerator = primaryMetricOf(stats, selection);
   if (!Number.isFinite(numerator) || numerator <= 0) return undefined;
   const cost =
-    stats.completionCost?.effectivePrimary ??
-    convertListingPriceToPrimary(listingPrice, rates ?? undefined);
+    stats.completionCost?.effectivePrimary ?? convertListingPriceToPrimary(listingPrice, rates);
   if (typeof cost !== 'number' || !Number.isFinite(cost) || cost <= 0) return undefined;
   return numerator / cost;
 }
@@ -139,7 +138,7 @@ export function evaluateRuneOverrideItem(
   const stats = normalizePoe2Item(item, selection, {
     socketables: context.socketables,
     currencyExchangeIds: context.currencyExchangeIds,
-    rates: context.rates ?? undefined,
+    rates: context.rates,
     listingPrice: context.listingPrice,
   });
   if (!stats) return null;

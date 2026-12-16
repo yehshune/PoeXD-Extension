@@ -103,7 +103,7 @@ const MANUAL_WEAPON_EFFECT: Record<
 };
 
 /** 由（手動模式, 預算階級）解析目標增幅 ID；數值一律在試算時由 catalog 讀取 */
-export function resolveManualWeaponAugmentId(mode: ManualWeaponMode, tier: RuneBudgetTier): string {
+function resolveManualWeaponAugmentId(mode: ManualWeaponMode, tier: RuneBudgetTier): string {
   const ids = TIER_AUGMENT_IDS[tier];
   switch (mode) {
     case 'phys_percent':
