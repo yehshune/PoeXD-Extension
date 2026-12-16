@@ -24,14 +24,18 @@ const HEADER_OPEN_SCOPE = `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"][${TWO_COL
 /** 官方懸浮卡容器提升層級：高於雙欄左篩選欄（15）、回頂端鈕（26）與收合標頭（40～43），低於官方燈箱與 PoeXD 浮層 */
 const OFFICIAL_POPUP_ELEVATED_Z_INDEX = 50;
 
-export function buildOfficialPopupLayerCss(scope: string): string {
+function buildOfficialPopupLayerCss(scopes: readonly string[]): string {
+  if (scopes.length === 0) return '';
+  const selectors = scopes
+    .map((scope) => joinScopedSelectors(scope, OFFICIAL_POPUP_CONTAINER_SELECTORS, ',\n    '))
+    .join(',\n    ');
   return `
-    ${joinScopedSelectors(scope, OFFICIAL_POPUP_CONTAINER_SELECTORS, ',\n    ')} {
+    ${selectors} {
       z-index: ${OFFICIAL_POPUP_ELEVATED_Z_INDEX} !important;
     }`;
 }
 
-export function buildAutoHideHeaderCss(): string {
+export function buildAutoHideHeaderCss(extraPopupScopes: readonly string[] = []): string {
   return `${buildNextFrameHeaderCss()}
     /* 自動收合頂部官方標頭（單欄／雙欄共用；保留頂部中央官方 Logo，hover Logo 時顯示完整標頭） */
     ${HIDE_HEADER_SCOPE} .wrapper {
@@ -145,8 +149,8 @@ export function buildAutoHideHeaderCss(): string {
       max-width: 140px !important;
     }
 
-    /* 自動收合頂部（z-index: 40～43）於單欄單獨啟用時，也要讓官方懸浮卡容器（原生 z-index: 5）高於頂部 Logo 與標頭 */
-    ${buildOfficialPopupLayerCss(HIDE_HEADER_SCOPE)}
+    /* 官方關鍵字／道具懸浮卡容器（原生 z-index: 5）須高於雙欄左篩選欄（15）、回頂端鈕（26）與自動收合頂部（40～43），合併為單一規則 */
+    ${buildOfficialPopupLayerCss([...extraPopupScopes, HIDE_HEADER_SCOPE])}
   `;
 }
 

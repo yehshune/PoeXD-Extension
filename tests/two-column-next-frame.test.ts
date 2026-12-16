@@ -117,16 +117,16 @@ describe('two-column layout on the next page frame (pathofexile2.com)', () => {
     const active = `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"])`;
     const hideHeader = `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([data-poexd-console-result-only="true"])`;
 
-    const popupZ = (scope: string) => {
-      const escaped = scope.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const match = css.match(
-        new RegExp(
-          `${escaped}\\s+body > \\.popup-manager,\\s*${escaped}\\s+body > #poe-popup-container\\s*\\{\\s*z-index:\\s*(\\d+)\\s*!important;`,
-        ),
-      );
-      expect(match, `missing popup z-index rule for ${scope}`).not.toBeNull();
-      return Number(match![1]);
-    };
+    const popupRuleMatches = Array.from(
+      css.matchAll(/([^{}]*body > \.popup-manager[^{}]*)\{\s*z-index:\s*(\d+)\s*!important;/g),
+    );
+    expect(popupRuleMatches).toHaveLength(1);
+    const [, popupSelectorBlock, popupZRaw] = popupRuleMatches[0];
+    const popupZ = Number(popupZRaw);
+    expect(popupSelectorBlock).toContain(`${active} body > .popup-manager`);
+    expect(popupSelectorBlock).toContain(`${active} body > #poe-popup-container`);
+    expect(popupSelectorBlock).toContain(`${hideHeader} body > .popup-manager`);
+    expect(popupSelectorBlock).toContain(`${hideHeader} body > #poe-popup-container`);
 
     const topZ = Number(
       css.match(
@@ -143,8 +143,7 @@ describe('two-column layout on the next page frame (pathofexile2.com)', () => {
     expect(topZ).toBeGreaterThan(5);
     expect(topBtnZ).toBeGreaterThan(topZ);
     expect(logoZ).toBeGreaterThan(topBtnZ);
-    expect(popupZ(active)).toBeGreaterThan(logoZ);
-    expect(popupZ(hideHeader)).toBeGreaterThan(logoZ);
-    expect(popupZ(active)).toBeLessThan(9999);
+    expect(popupZ).toBeGreaterThan(logoZ);
+    expect(popupZ).toBeLessThan(9999);
   });
 });

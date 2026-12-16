@@ -17,7 +17,7 @@ import {
 } from '@/utils/two-column-layout';
 import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
 import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
-import { buildAutoHideHeaderCss, buildOfficialPopupLayerCss } from './two-column-header-styles';
+import { buildAutoHideHeaderCss } from './two-column-header-styles';
 import { buildTwoColumnFrameCss } from './two-column-frame-styles';
 import { TRADE_ROOT_SELECTOR as TRADE_ROOT } from '@/utils/trade-page-dom';
 import {
@@ -52,7 +52,7 @@ export function buildTwoColumnLayoutCss(): string {
   return `
     ${buildTwoColumnFrameCss(ACTIVE_SCOPE)}
 
-    ${buildAutoHideHeaderCss()}
+    ${buildAutoHideHeaderCss([ACTIVE_SCOPE])}
 
     /* 僅雙欄模式隱藏官方導覽列底部的貫穿橫線，單純收合頂部時保留原生底線 */
     ${joinScopedSelectors(ACTIVE_SCOPE, OFFICIAL_TRADE_NAV_TABLIST_SELECTORS, ',\n    ')} {
@@ -749,8 +749,5 @@ export function buildTwoColumnLayoutCss(): string {
       width: 22px !important;
       height: 36px !important;
     }
-
-    /* 官方關鍵字／道具懸浮卡容器（原生 z-index: 5）須高於雙欄左篩選欄（15）、回頂端鈕（26）與自動收合頂部（40～43） */
-    ${buildOfficialPopupLayerCss(ACTIVE_SCOPE)}
   `;
 }
