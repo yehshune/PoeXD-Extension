@@ -93,6 +93,10 @@ describe('Sale history capture on the official Trade page', () => {
     expect(readLoggedInAccount(pageWithProfile('/account/view-profile/Trader-5678', 'Me'))).toBe(
       'Trader#5678',
     );
+    // 連結文字含內部換行／空白時不直接採用，退回解碼 href
+    expect(
+      readLoggedInAccount(pageWithProfile('/account/view-profile/Exile-1234', 'Exile \n #1234')),
+    ).toBe('Exile#1234');
     expect(readLoggedInAccount(pageWithProfile(null))).toBeNull();
 
     // 舊版頁框未登入時，不得把搜尋結果裡的賣家連結誤認成登入帳號

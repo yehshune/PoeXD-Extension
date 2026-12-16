@@ -37,19 +37,17 @@ import type {
 const LEGACY_PROFILE_LINK_SELECTOR = '#statusBar a[href*="/account/view-profile/"]';
 /** 新版頁框（pathofexile2.com）的帳號列只顯示帳號名稱，沒有個人檔案連結；未登入時沒有這個按鈕 */
 const NEXT_FRAME_ACCOUNT_NAME_SELECTOR = `${NEXT_FRAME_ACCOUNT_BAR_SELECTOR} .account-bar__account-name`;
-const MAX_ACCOUNT_LENGTH = 128;
 
 const validAccount = (value: string | null | undefined): string | null => {
-  const account = value?.trim();
-  if (!account || account.length > MAX_ACCOUNT_LENGTH) return null;
-  const normalized = normalizeAccount(account);
+  const normalized = normalizeAccount(value);
   return normalized === UNIDENTIFIED_ACCOUNT ? null : normalized;
 };
 
 function accountFromProfileLink(link: HTMLAnchorElement): string | null {
-  // 舊版頁框連結文字已是 `name#1234`，而 href 往往是 URL slug `name-1234`；優先取含 `#` 的文字
+  // 舊版頁框連結文字已是 `name#1234`，而 href 往往是 URL slug `name-1234`；
+  // 僅在文字含 `#` 且不含內部空白／換行時直接採用，否則退回解碼 href
   const text = validAccount(link.textContent);
-  if (text && text.includes('#')) return text;
+  if (text && text.includes('#') && !/\s/.test(text)) return text;
   const href = link.getAttribute('href') ?? '';
   const segment = href.split('/account/view-profile/')[1]?.split(/[/?#]/)[0];
   if (!segment) return null;

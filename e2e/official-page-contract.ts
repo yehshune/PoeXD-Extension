@@ -111,6 +111,13 @@ export const SEARCH_PAGE_DOM: readonly DomCheck[] = [
     offline: false,
   },
   {
+    id: 'account-bar',
+    selector: '#statusBar, body > #app > .account-bar',
+    usedBy:
+      'sale-history-capture（頁首登入帳號偵測，避免誤抓搜尋結果賣家連結）, two-column-header-styles, live-search-console-host-guard',
+    offline: false,
+  },
+  {
     id: 'trade-top',
     selector: `${TRADE_ROOT} > .top`,
     usedBy: 'two-column-layout（左側篩選欄容器）',

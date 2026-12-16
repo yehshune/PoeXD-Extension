@@ -112,4 +112,46 @@ describe('Market Analytics backup', () => {
       skipped: 0,
     });
   });
+
+  it('normalizes legacy hyphenated accounts on import and deduplicates against canonical records', async () => {
+    const target = setupLedger();
+    await target.coordinator.ingest({ ...partition, entries: [saleEntry('a')] });
+
+    const legacyBackup = {
+      format: MARKET_ANALYTICS_BACKUP_FORMAT,
+      version: 1,
+      exportedAt: T0,
+      records: [
+        {
+          ...partition,
+          account: 'Exile-1234',
+          itemId: itemId('a'),
+          soldAt: T0 - HOUR,
+          capturedAt: T0,
+          item: { name: '', typeLine: 'Amethyst Ring', baseType: 'Amethyst Ring' },
+          price: { amount: 1, currency: 'chaos' },
+        },
+        {
+          ...partition,
+          account: 'Exile-1234',
+          itemId: itemId('b'),
+          soldAt: T0 - HOUR,
+          capturedAt: T0,
+          item: { name: '', typeLine: 'Amethyst Ring', baseType: 'Amethyst Ring' },
+          price: { amount: 2, currency: 'chaos' },
+        },
+      ],
+      rateBuckets: [],
+    };
+
+    expect(await importSaleLedgerBackup(target.store, legacyBackup)).toEqual({
+      ok: true,
+      inserted: 1,
+      skipped: 1,
+      rateBuckets: 0,
+    });
+    expect(await target.coordinator.listPartitions()).toEqual([
+      expect.objectContaining({ ...partition, count: 2 }),
+    ]);
+  });
 });

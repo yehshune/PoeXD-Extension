@@ -78,145 +78,159 @@ function mergeStoredRecords(existing: StoredRecord, incoming: StoredRecord): Sto
   };
 }
 
-/** v1 → v2 遷移規劃：把舊版頁框 URL slug（`name-1234`）正規化為 `name#1234` 並依分區 + itemId 去重合併 */
-export function planSaleRecordAccountMigration(
-  rows: readonly StoredRecord[],
-): StoreMigrationPlan<StoredRecord> {
-  const byTarget = new Map<string, StoredRecord>();
+function planStoreKeyMigration<Row>(
+  rows: readonly Row[],
+  options: {
+    readonly normalize: (row: Row) =>
+      | {
+          readonly oldKey: string;
+          readonly nextKey: string;
+          readonly canonical: Row;
+          readonly changed: boolean;
+        }
+      | undefined;
+    readonly merge: (existing: Row, incoming: Row) => Row;
+  },
+): StoreMigrationPlan<Row> {
+  const byTarget = new Map<string, Row>();
   const deletes: string[] = [];
   const touched = new Set<string>();
   for (const row of rows) {
-    if (!row || typeof row.key !== 'string' || typeof row.account !== 'string') continue;
-    const account = normalizeAccount(row.account);
-    const canonical = toStored({ ...row, account });
-    const changed =
-      row.key !== canonical.key ||
-      row.account !== canonical.account ||
-      row.partitionKey !== canonical.partitionKey;
-    if (row.key !== canonical.key) deletes.push(row.key);
-    if (changed) touched.add(canonical.key);
-    const existing = byTarget.get(canonical.key);
+    const mapped = options.normalize(row);
+    if (!mapped) continue;
+    const { oldKey, nextKey, canonical, changed } = mapped;
+    if (oldKey !== nextKey) deletes.push(oldKey);
+    if (changed) touched.add(nextKey);
+    const existing = byTarget.get(nextKey);
     if (existing) {
-      byTarget.set(canonical.key, mergeStoredRecords(existing, canonical));
-      touched.add(canonical.key);
+      byTarget.set(nextKey, options.merge(existing, canonical));
+      touched.add(nextKey);
     } else {
-      byTarget.set(canonical.key, canonical);
+      byTarget.set(nextKey, canonical);
     }
   }
-  const puts: StoredRecord[] = [];
+  const puts: Row[] = [];
   for (const key of touched) {
     const merged = byTarget.get(key);
     if (merged) puts.push(merged);
   }
   return { deletes, puts };
+}
+
+/** v1 → v2 遷移規劃：把舊版頁框 URL slug（`name-1234`）正規化為 `name#1234` 並依分區 + itemId 去重合併 */
+export function planSaleRecordAccountMigration(
+  rows: readonly StoredRecord[],
+): StoreMigrationPlan<StoredRecord> {
+  return planStoreKeyMigration(rows, {
+    normalize(row) {
+      if (
+        !row ||
+        typeof row.key !== 'string' ||
+        typeof row.account !== 'string' ||
+        typeof row.gameVersion !== 'string' ||
+        typeof row.realm !== 'string' ||
+        typeof row.league !== 'string' ||
+        !row.league.trim() ||
+        typeof row.itemId !== 'string' ||
+        !row.itemId
+      ) {
+        return undefined;
+      }
+      const account = normalizeAccount(row.account);
+      const canonical = toStored({ ...row, account });
+      return {
+        oldKey: row.key,
+        nextKey: canonical.key,
+        canonical,
+        changed:
+          row.key !== canonical.key ||
+          row.account !== canonical.account ||
+          row.partitionKey !== canonical.partitionKey,
+      };
+    },
+    merge: mergeStoredRecords,
+  });
 }
 
 /** v1 → v2 遷移規劃：合併 `syncState` 的 `name-1234` 與 `name#1234`（保留較新的同步時間） */
 export function planSyncStateAccountMigration(
   rows: readonly StoredSyncState[],
 ): StoreMigrationPlan<StoredSyncState> {
-  const byTarget = new Map<string, StoredSyncState>();
-  const deletes: string[] = [];
-  const touched = new Set<string>();
-  for (const row of rows) {
-    if (
-      !row ||
-      typeof row.partitionKey !== 'string' ||
-      typeof row.leagueKey !== 'string' ||
-      !row.partitionKey.startsWith(`${row.leagueKey}|`)
-    ) {
-      continue;
-    }
-    const rawAccount = row.partitionKey.slice(row.leagueKey.length + 1);
-    const account = normalizeAccount(rawAccount);
-    const targetKey = `${row.leagueKey}|${account}`;
-    const canonical: StoredSyncState = { ...row, partitionKey: targetKey };
-    if (row.partitionKey !== targetKey) {
-      deletes.push(row.partitionKey);
-      touched.add(targetKey);
-    }
-    const existing = byTarget.get(targetKey);
-    if (existing) {
-      const lastSyncAt = maxDefined(existing.lastSyncAt, canonical.lastSyncAt);
-      const lastAttemptAt = maxDefined(existing.lastAttemptAt, canonical.lastAttemptAt);
-      byTarget.set(targetKey, {
-        partitionKey: targetKey,
-        leagueKey: row.leagueKey,
+  return planStoreKeyMigration(rows, {
+    normalize(row) {
+      if (
+        !row ||
+        typeof row.partitionKey !== 'string' ||
+        typeof row.leagueKey !== 'string' ||
+        !row.partitionKey.startsWith(`${row.leagueKey}|`)
+      ) {
+        return undefined;
+      }
+      const rawAccount = row.partitionKey.slice(row.leagueKey.length + 1);
+      const account = normalizeAccount(rawAccount);
+      const nextKey = `${row.leagueKey}|${account}`;
+      return {
+        oldKey: row.partitionKey,
+        nextKey,
+        canonical: { ...row, partitionKey: nextKey },
+        changed: row.partitionKey !== nextKey,
+      };
+    },
+    merge(existing, incoming) {
+      const lastSyncAt = maxDefined(existing.lastSyncAt, incoming.lastSyncAt);
+      const lastAttemptAt = maxDefined(existing.lastAttemptAt, incoming.lastAttemptAt);
+      return {
+        partitionKey: existing.partitionKey,
+        leagueKey: existing.leagueKey,
         ...(lastSyncAt !== undefined ? { lastSyncAt } : {}),
         ...(lastAttemptAt !== undefined ? { lastAttemptAt } : {}),
-      });
-      touched.add(targetKey);
-    } else {
-      byTarget.set(targetKey, canonical);
-    }
-  }
-  const puts: StoredSyncState[] = [];
-  for (const key of touched) {
-    const merged = byTarget.get(key);
-    if (merged) puts.push(merged);
-  }
-  return { deletes, puts };
+      };
+    },
+  });
 }
 
 /** v1 → v2 遷移規劃：合併 `rateLimits` 的 `realm|name-1234` 與 `realm|name#1234`（保留較新的觀察時間） */
 export function planRateLimitAccountMigration(
   rows: readonly StoredRateLimit[],
 ): StoreMigrationPlan<StoredRateLimit> {
-  const byTarget = new Map<string, StoredRateLimit>();
-  const deletes: string[] = [];
-  const touched = new Set<string>();
-  for (const row of rows) {
-    if (!row || typeof row.accountKey !== 'string') continue;
-    const sep = row.accountKey.indexOf('|');
-    if (sep <= 0) continue;
-    const realm = row.accountKey.slice(0, sep);
-    const rawAccount = row.accountKey.slice(sep + 1);
-    const account = normalizeAccount(rawAccount);
-    const targetKey = `${realm}|${account}`;
-    const canonical: StoredRateLimit = { ...row, accountKey: targetKey };
-    if (row.accountKey !== targetKey) {
-      deletes.push(row.accountKey);
-      touched.add(targetKey);
-    }
-    const existing = byTarget.get(targetKey);
-    if (existing) {
-      byTarget.set(targetKey, canonical.observedAt >= existing.observedAt ? canonical : existing);
-      touched.add(targetKey);
-    } else {
-      byTarget.set(targetKey, canonical);
-    }
-  }
-  const puts: StoredRateLimit[] = [];
-  for (const key of touched) {
-    const merged = byTarget.get(key);
-    if (merged) puts.push(merged);
-  }
-  return { deletes, puts };
+  return planStoreKeyMigration(rows, {
+    normalize(row) {
+      if (!row || typeof row.accountKey !== 'string') return undefined;
+      const sep = row.accountKey.indexOf('|');
+      if (sep <= 0) return undefined;
+      const realm = row.accountKey.slice(0, sep);
+      const account = normalizeAccount(row.accountKey.slice(sep + 1));
+      const nextKey = `${realm}|${account}`;
+      return {
+        oldKey: row.accountKey,
+        nextKey,
+        canonical: { ...row, accountKey: nextKey },
+        changed: row.accountKey !== nextKey,
+      };
+    },
+    merge: (existing, incoming) =>
+      incoming.observedAt >= existing.observedAt ? incoming : existing,
+  });
 }
 
-function applyMigrationPlan<T>(store: IDBObjectStore, plan: StoreMigrationPlan<T>): void {
-  for (const key of plan.deletes) store.delete(key);
-  for (const value of plan.puts) store.put(value);
+function migrateStore<Row>(
+  tx: IDBTransaction,
+  storeName: string,
+  plan: (rows: readonly Row[]) => StoreMigrationPlan<Row>,
+): void {
+  const store = tx.objectStore(storeName);
+  store.getAll().onsuccess = (event) => {
+    const rows = (event.target as IDBRequest<Row[]>).result;
+    const { deletes, puts } = plan(rows);
+    for (const key of deletes) store.delete(key);
+    for (const value of puts) store.put(value);
+  };
 }
 
 function migrateAccountDiscriminators(tx: IDBTransaction): void {
-  const recordsStore = tx.objectStore(RECORDS);
-  recordsStore.getAll().onsuccess = (event) => {
-    const rows = (event.target as IDBRequest<StoredRecord[]>).result;
-    applyMigrationPlan(recordsStore, planSaleRecordAccountMigration(rows));
-  };
-
-  const syncStore = tx.objectStore(SYNC);
-  syncStore.getAll().onsuccess = (event) => {
-    const rows = (event.target as IDBRequest<StoredSyncState[]>).result;
-    applyMigrationPlan(syncStore, planSyncStateAccountMigration(rows));
-  };
-
-  const rateStore = tx.objectStore(RATE_LIMITS);
-  rateStore.getAll().onsuccess = (event) => {
-    const rows = (event.target as IDBRequest<StoredRateLimit[]>).result;
-    applyMigrationPlan(rateStore, planRateLimitAccountMigration(rows));
-  };
+  migrateStore<StoredRecord>(tx, RECORDS, planSaleRecordAccountMigration);
+  migrateStore<StoredSyncState>(tx, SYNC, planSyncStateAccountMigration);
+  migrateStore<StoredRateLimit>(tx, RATE_LIMITS, planRateLimitAccountMigration);
 }
 
 const recordKey = (partition: SalePartition, itemId: string) =>

@@ -258,14 +258,6 @@ export function describePartitionSyncability(
     : { ok: false, reason: 'account-mismatch', openAccount };
 }
 
-/** 這個分區目前是否能手動同步：有對應官方分頁、聯盟在官方清單內，且帳號符合分頁（或未辨識） */
-export function isPartitionSyncable(
-  partition: SalePartition,
-  sources: readonly SaleSyncSource[],
-): boolean {
-  return describePartitionSyncability(partition, sources).ok;
-}
-
 /** 取得目前同版本分頁讀到的登入帳號（正規化後） */
 export function findOpenAccount(
   target: LedgerSource,
@@ -286,7 +278,7 @@ export function resolveSyncPartition(
   if (!isAllAccounts(partition)) return partition;
   const account = findOpenAccount(partition, sources) ?? UNIDENTIFIED_ACCOUNT;
   const target = { ...partition, account };
-  return isPartitionSyncable(target, sources) ? target : null;
+  return describePartitionSyncability(target, sources).ok ? target : null;
 }
 
 /** 沒有目前選取時挑選起始版本與分區：先看最近有成交的帳本，再選第一個有聯盟的開著分頁 */

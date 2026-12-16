@@ -1,32 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
+  openMarketAnalyticsDatabase,
   planRateLimitAccountMigration,
   planSaleRecordAccountMigration,
   planSyncStateAccountMigration,
 } from '@/utils/market-analytics/indexeddb-ledger-store';
-import {
-  importSaleLedgerBackup,
-  MARKET_ANALYTICS_BACKUP_FORMAT,
-  MARKET_ANALYTICS_BACKUP_VERSION,
-} from '@/utils/market-analytics/ledger-backup';
-import {
-  normalizeAccount,
-  partitionKeyString,
-  UNIDENTIFIED_ACCOUNT,
-} from '@/utils/market-analytics/sale-record';
-import {
-  historyResponse,
-  itemId,
-  saleEntry,
-  setupLedger,
-  T0,
-} from './helpers/sale-ledger-fixtures';
+import { normalizeAccount, UNIDENTIFIED_ACCOUNT } from '@/utils/market-analytics/sale-record';
+import { itemId, T0 } from './helpers/sale-ledger-fixtures';
+
+type StoredSaleRow = Parameters<typeof planSaleRecordAccountMigration>[0][number];
+type StoredSyncRow = Parameters<typeof planSyncStateAccountMigration>[0][number];
+type StoredRateLimitRow = Parameters<typeof planRateLimitAccountMigration>[0][number];
 
 function storedRecord(
   account: string,
   seed: string,
-  extra: Partial<Parameters<typeof planSaleRecordAccountMigration>[0][number]> = {},
-) {
+  extra: Partial<StoredSaleRow> = {},
+): StoredSaleRow {
   const base = {
     gameVersion: 'poe2' as const,
     realm: 'international' as const,
@@ -46,6 +36,77 @@ function storedRecord(
     leagueKey: `${base.gameVersion}|${base.realm}|${base.league.toLowerCase()}`,
     key: `${partitionKey}|${base.itemId}`,
   };
+}
+
+function createStubUpgradeFactory(seed: {
+  saleRecords: StoredSaleRow[];
+  syncState: StoredSyncRow[];
+  rateLimits: StoredRateLimitRow[];
+}) {
+  const stores: Record<string, { keyPath: string; rows: Map<string, Record<string, unknown>> }> = {
+    saleRecords: {
+      keyPath: 'key',
+      rows: new Map(
+        seed.saleRecords.map((row) => [row.key, row as unknown as Record<string, unknown>]),
+      ),
+    },
+    historicalRateBuckets: { keyPath: 'key', rows: new Map() },
+    syncState: {
+      keyPath: 'partitionKey',
+      rows: new Map(
+        seed.syncState.map((row) => [row.partitionKey, row as unknown as Record<string, unknown>]),
+      ),
+    },
+    rateLimits: {
+      keyPath: 'accountKey',
+      rows: new Map(
+        seed.rateLimits.map((row) => [row.accountKey, row as unknown as Record<string, unknown>]),
+      ),
+    },
+  };
+
+  const makeObjectStore = (name: string) => {
+    const bucket = stores[name];
+    return {
+      getAll() {
+        const req: { result: unknown[]; onsuccess?: (event: { target: unknown }) => void } = {
+          result: [...bucket.rows.values()],
+        };
+        queueMicrotask(() => req.onsuccess?.({ target: req }));
+        return req;
+      },
+      delete(key: string) {
+        bucket.rows.delete(key);
+      },
+      put(value: Record<string, unknown>) {
+        bucket.rows.set(String(value[bucket.keyPath]), value);
+      },
+    };
+  };
+
+  const db = {
+    objectStoreNames: { contains: (name: string) => name in stores },
+  } as unknown as IDBDatabase;
+
+  const factory = {
+    open(_name: string, version: number) {
+      const request = {
+        result: db,
+        transaction: { objectStore: makeObjectStore },
+        onupgradeneeded: null as ((event: IDBVersionChangeEvent) => void) | null,
+        onsuccess: null as (() => void) | null,
+        onerror: null as (() => void) | null,
+        onblocked: null as (() => void) | null,
+      };
+      queueMicrotask(() => {
+        request.onupgradeneeded?.({ oldVersion: 1, newVersion: version } as IDBVersionChangeEvent);
+        queueMicrotask(() => request.onsuccess?.());
+      });
+      return request as unknown as IDBOpenDBRequest;
+    },
+  } as unknown as IDBFactory;
+
+  return { factory, stores };
 }
 
 describe('normalizeAccount', () => {
@@ -105,6 +166,23 @@ describe('IndexedDB v1 -> v2 account discriminator migration', () => {
       expect(mergedB.valuation).toEqual(newerValuation);
       expect(mergedB.userMeta).toEqual({ note: 'keep' });
     }
+  });
+
+  it('skips malformed sale records without throwing during upgrade', () => {
+    const valid = storedRecord('Exile-1234', 'a');
+    const missingLeague = {
+      ...storedRecord('Exile-1234', 'b'),
+      league: undefined,
+    } as unknown as StoredSaleRow;
+    const emptyItemId = {
+      ...storedRecord('Exile-1234', 'c'),
+      itemId: '',
+    } as unknown as StoredSaleRow;
+
+    const plan = planSaleRecordAccountMigration([missingLeague, emptyItemId, valid]);
+    expect(plan.deletes).toEqual([valid.key]);
+    expect(plan.puts).toHaveLength(1);
+    expect(plan.puts[0]?.account).toBe('Exile#1234');
   });
 
   it('produces an empty migration plan when all records are already canonical', () => {
@@ -185,62 +263,52 @@ describe('IndexedDB v1 -> v2 account discriminator migration', () => {
     ]);
   });
 
-  it('normalizes hyphenated accounts when importing older backups and deduplicates against canonical records', async () => {
-    const ledger = setupLedger();
-    const canonical = {
-      gameVersion: 'poe2' as const,
-      realm: 'international' as const,
-      league: 'Conquerors of Wraeclast',
-      account: 'Exile#1234',
-    };
-    await ledger.coordinator.ingest({ ...canonical, entries: [saleEntry('a')] });
-
-    const outcome = await importSaleLedgerBackup(ledger.store, {
-      format: MARKET_ANALYTICS_BACKUP_FORMAT,
-      version: MARKET_ANALYTICS_BACKUP_VERSION,
-      exportedAt: T0,
-      records: [storedRecord('Exile-1234', 'a'), storedRecord('Exile-1234', 'b')],
-      rateBuckets: [],
-    });
-
-    expect(outcome).toEqual({ ok: true, inserted: 1, skipped: 1, rateBuckets: 0 });
-    expect(await ledger.coordinator.listPartitions()).toEqual([
-      expect.objectContaining({ ...canonical, count: 2 }),
-    ]);
-    expect(partitionKeyString(canonical)).toBe(
-      'poe2|international|conquerors of wraeclast|Exile#1234',
-    );
-  });
-
-  it('syncNow prefers a logged-in tab over an earlier logged-out tab in the same league', async () => {
-    const ledger = setupLedger({
-      tabs: [
+  it('runs the v1 -> v2 upgrade inside openMarketAnalyticsDatabase across all three stores', async () => {
+    const leagueKey = 'poe2|international|conquerors of wraeclast';
+    const { factory, stores } = createStubUpgradeFactory({
+      saleRecords: [
+        storedRecord('Exile-1234', 'a', { capturedAt: T0 - 4000 }),
+        storedRecord('Exile-1234', 'b', { capturedAt: T0 - 5000 }),
+        storedRecord('Exile#1234', 'b', { capturedAt: T0 - 1000 }),
+      ],
+      syncState: [
+        { partitionKey: `${leagueKey}|Exile-1234`, leagueKey, lastSyncAt: 200 },
+        { partitionKey: `${leagueKey}|Exile#1234`, leagueKey, lastSyncAt: 100 },
+      ],
+      rateLimits: [
         {
-          tabId: 1,
-          gameVersion: 'poe2',
-          realm: 'international',
-          league: 'Conquerors of Wraeclast',
-          account: null,
+          accountKey: 'international|Exile-1234',
+          remaining: 14,
+          limit: 15,
+          resetAt: 2000,
+          rules: [],
+          observedAt: 1500,
         },
         {
-          tabId: 2,
-          gameVersion: 'poe2',
-          realm: 'international',
-          league: 'Conquerors of Wraeclast',
-          account: 'Exile#1234',
+          accountKey: 'international|Exile#1234',
+          remaining: 8,
+          limit: 15,
+          resetAt: 1800,
+          rules: [],
+          observedAt: 1000,
         },
       ],
     });
 
-    ledger.relay.responses.push(historyResponse([], { account: 'Exile#1234' }));
+    await openMarketAnalyticsDatabase(factory);
 
-    const outcome = await ledger.coordinator.syncNow({
-      gameVersion: 'poe2',
-      realm: 'international',
-      league: 'Conquerors of Wraeclast',
+    expect([...stores.saleRecords.rows.keys()].sort()).toEqual([
+      `${leagueKey}|Exile#1234|${itemId('a')}`,
+      `${leagueKey}|Exile#1234|${itemId('b')}`,
+    ]);
+    expect(stores.syncState.rows.get(`${leagueKey}|Exile#1234`)).toMatchObject({
+      lastSyncAt: 200,
     });
-
-    expect(outcome.ok).toBe(true);
-    expect(ledger.relay.calls).toEqual([{ tabId: 2, league: 'Conquerors of Wraeclast' }]);
+    expect([...stores.syncState.rows.keys()]).toEqual([`${leagueKey}|Exile#1234`]);
+    expect(stores.rateLimits.rows.get('international|Exile#1234')).toMatchObject({
+      remaining: 14,
+      observedAt: 1500,
+    });
+    expect([...stores.rateLimits.rows.keys()]).toEqual(['international|Exile#1234']);
   });
 });

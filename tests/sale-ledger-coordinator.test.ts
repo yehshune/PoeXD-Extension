@@ -553,4 +553,23 @@ describe('SaleLedgerCoordinator sync sources and league cache', () => {
       leagues: [{ id: 'Dawn', text: 'Dawn' }],
     });
   });
+
+  it('prefers a logged-in tab over an earlier logged-out tab in the same league on syncNow', async () => {
+    const { coordinator, relay } = setupLedger({
+      tabs: [
+        tradeTab({ tabId: 1, gameVersion: 'poe2', league: 'Dawn', account: null }),
+        tradeTab({ tabId: 2, gameVersion: 'poe2', league: 'Dawn', account: 'Exile#1234' }),
+      ],
+    });
+    relay.responses.push(historyResponse([], { account: 'Exile#1234' }));
+
+    const outcome = await coordinator.syncNow({
+      gameVersion: 'poe2',
+      realm: 'international',
+      league: 'Dawn',
+    });
+
+    expect(outcome.ok).toBe(true);
+    expect(relay.calls).toEqual([{ tabId: 2, league: 'Dawn' }]);
+  });
 });
