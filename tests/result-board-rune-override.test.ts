@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RUNE_CONFIG, type RuneSubstitutionConfig } from '@/utils/poe2-item-normalizer';
+import { DEFAULT_RUNE_SELECTION, type RuneOverrideSelection } from '@/utils/poe2-item-normalizer';
 import {
   formatActiveRuneTargets,
   formatNormalizedOverrideSummary,
@@ -14,7 +14,6 @@ import {
   BOARD_OVERRIDE_METRIC_ORDER,
   buildBoardOverrideMetrics,
   getBoardOverrideSortValue,
-  resolveBoardOverridePresence,
 } from '@/utils/result-board/board-override';
 import { projectBoardView } from '@/utils/result-board/board-projection';
 
@@ -87,7 +86,7 @@ describe('Result Board — PoE 2 符文覆寫動態篩選、排序與官方 CSS 
     const overrideMetrics = buildBoardOverrideMetrics(
       entries,
       (id) => rawItems[id],
-      DEFAULT_RUNE_CONFIG,
+      DEFAULT_RUNE_SELECTION,
       { rates },
     );
 
@@ -152,9 +151,9 @@ describe('Result Board — PoE 2 符文覆寫動態篩選、排序與官方 CSS 
       a1: makeWardArmourRaw(100),
       a2: makeWardArmourRaw(220),
     };
-    const wardConfig: RuneSubstitutionConfig = {
-      ...DEFAULT_RUNE_CONFIG,
-      armourRune: { type: 'auto_ward', value: 0 },
+    const wardConfig: RuneOverrideSelection = {
+      ...DEFAULT_RUNE_SELECTION,
+      armourRune: { type: 'auto_ward' },
     };
 
     const overrideMetrics = buildBoardOverrideMetrics(entries, (id) => rawItems[id], wardConfig);
@@ -209,25 +208,34 @@ describe('Result Board — PoE 2 符文覆寫動態篩選、排序與官方 CSS 
     const overrideMetrics = buildBoardOverrideMetrics(
       entries,
       (id) => rawItems[id],
-      DEFAULT_RUNE_CONFIG,
+      DEFAULT_RUNE_SELECTION,
     );
     const stats = overrideMetrics.byId.get('w1')!.stats;
-    const summary = formatNormalizedOverrideSummary(stats, DEFAULT_RUNE_CONFIG);
+    const summary = formatNormalizedOverrideSummary(stats, DEFAULT_RUNE_SELECTION);
     expect(summary).toBeDefined();
     expect(summary!.valueText).toBe('420');
     expect(summary!.diffText).toBe('+120');
 
-    const presence = resolveBoardOverridePresence(['potential_dps', 'potential_def']);
-    expect(presence).toEqual({ hasWeapons: true, hasArmours: true, hasSceptres: false });
-
-    const targetText = formatActiveRuneTargets(DEFAULT_RUNE_CONFIG, presence);
+    expect(overrideMetrics.presence).toMatchObject({
+      hasWeapons: true,
+      hasArmours: false,
+      hasSceptres: false,
+    });
+    expect(formatActiveRuneTargets(DEFAULT_RUNE_SELECTION, overrideMetrics.presence)).not.toContain(
+      ' / ',
+    );
+    const targetText = formatActiveRuneTargets(DEFAULT_RUNE_SELECTION, {
+      hasWeapons: true,
+      hasArmours: true,
+      hasSceptres: false,
+    });
     expect(targetText).toContain(' / ');
 
     // 小額神聖石總成本應保留主通貨並附加 (≈ ...) 次通貨換算，而非取代主通貨
     const smallDivineMetrics = buildBoardOverrideMetrics(
       [makeBoardEntry('w1', 0, 10)],
       (id) => rawItems[id],
-      DEFAULT_RUNE_CONFIG,
+      DEFAULT_RUNE_SELECTION,
       {
         rates: {
           primary: 'divine',
@@ -237,7 +245,7 @@ describe('Result Board — PoE 2 符文覆寫動態篩選、排序與官方 CSS 
     );
     const smallSummary = formatNormalizedOverrideSummary(
       smallDivineMetrics.byId.get('w1')!.stats,
-      DEFAULT_RUNE_CONFIG,
+      DEFAULT_RUNE_SELECTION,
     );
     expect(smallSummary?.effectiveCostText).toContain('0.24');
     expect(smallSummary?.effectiveCostText).toContain('≈');

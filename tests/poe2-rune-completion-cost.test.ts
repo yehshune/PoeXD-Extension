@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createEconomyAdapters, mergeSupplementalCurrencyRates } from '@/utils/economy';
 import {
-  DEFAULT_RUNE_CONFIG,
+  DEFAULT_RUNE_SELECTION,
   normalizePoe2Item,
   type RawPoeItem,
-  type RuneSubstitutionConfig,
+  type RuneOverrideSelection,
 } from '@/utils/poe2-item-normalizer';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 
@@ -36,7 +36,7 @@ describe('PoE 2 Rune Override completion cost, effective cost & international CD
       extended: { dps: 600, pdps: 600, edps: 0 },
     };
 
-    const res = normalizePoe2Item(bow1Socket, DEFAULT_RUNE_CONFIG, {
+    const res = normalizePoe2Item(bow1Socket, DEFAULT_RUNE_SELECTION, {
       rates,
       listingPrice: { amount: 50, currency: 'exalted' },
     });
@@ -64,9 +64,9 @@ describe('PoE 2 Rune Override completion cost, effective cost & international CD
       ],
       extended: { dps: 200, pdps: 200, edps: 0 },
     };
-    const cfg: RuneSubstitutionConfig = {
-      ...DEFAULT_RUNE_CONFIG,
-      weaponRune: { type: 'flat_lightning', value: 20.5, tier: 'perfect' },
+    const cfg: RuneOverrideSelection = {
+      ...DEFAULT_RUNE_SELECTION,
+      weaponRune: { type: 'flat_lightning', tier: 'perfect' },
     };
     const res = normalizePoe2Item(weapon, cfg, {
       rates,

@@ -5,18 +5,16 @@
  * 確保絕不阻擋使用者點擊官方 `.s[data-field]` 欄位觸發官方排序。
  */
 import { t, type I18nKey } from '@/utils/i18n';
-import type {
-  ArmourDefenseValues,
-  ArmourNormalizedStats,
-  CompletionCostBreakdown,
-  NormalizedItemStats,
-  SceptreNormalizedStats,
-  WeaponNormalizedStats,
-} from '@/utils/poe2-item-normalizer';
 import {
   formatLocalizedPoe2ItemName,
   formatPrimaryCurrencyCost,
-} from '@/utils/poe2-normalizer/display';
+  type ArmourDefenseValues,
+  type ArmourNormalizedStats,
+  type CompletionCostBreakdown,
+  type NormalizedItemStats,
+  type SceptreNormalizedStats,
+  type WeaponNormalizedStats,
+} from '@/utils/poe2-item-normalizer';
 import { createSvgIcon, createTextEl, type SvgIconSpec } from '@/utils/safe-dom';
 
 export const OVERRIDE_POPOVER_CLASS = 'poexd-override-popover';

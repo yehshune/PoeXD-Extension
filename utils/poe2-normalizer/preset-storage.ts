@@ -1,9 +1,13 @@
 /**
- * PoE 2 符文覆寫（Rune Override）跨模組持久化、舊版鍵相容解析與變更訂閱（ADR-0027）。
+ * PoE 2 符文覆寫（Rune Override）選擇的持久化格式編解碼與舊版鍵相容解析（ADR-0027）。
+ *
+ * 純函式：儲存格式維持 `{ weaponKey, weaponTier, ... }` 以相容既有 `chrome.storage.local` 資料；
+ * 實際讀寫由頁面 Rune Override 執行期的 host 負責。
  */
-import { createVersionedStorageKeys } from '@/utils/storage-contracts';
-import type { PoeVersion } from '@/utils/trade-context';
 import {
+  getArmourRuneKey,
+  getSceptreRuneKey,
+  getWeaponRuneKey,
   LEGACY_ARMOUR_KEY_MAP,
   LEGACY_WEAPON_KEY_MAP,
   resolveArmourConfigByKey,
@@ -11,13 +15,12 @@ import {
   resolveWeaponConfigByKey,
 } from './presets';
 import {
-  DEFAULT_SCEPTRE_RUNE_CONFIG,
-  DEFAULT_UI_RUNE_CONFIG,
+  DEFAULT_SCEPTRE_RUNE_SELECTION,
+  DEFAULT_UI_RUNE_SELECTION,
   normalizeArmourDefenseFocus,
   type ArmourDefenseFocus,
-  type PoE2SocketablesArtifact,
   type RuneBudgetTier,
-  type RuneSubstitutionConfig,
+  type RuneOverrideSelection,
 } from './types';
 
 export interface PersistedRuneSelection {
@@ -29,11 +32,6 @@ export interface PersistedRuneSelection {
   armourTier?: RuneBudgetTier;
   armourDefenseFocus?: ArmourDefenseFocus[];
   sceptreKey?: string;
-}
-
-export interface RuneSelectionStorage {
-  load(): Promise<PersistedRuneSelection | null>;
-  save(selection: PersistedRuneSelection): Promise<void>;
 }
 
 function parseTier(raw: unknown): RuneBudgetTier | undefined {
@@ -97,10 +95,10 @@ export function parsePersistedRuneSelection(raw: unknown): PersistedRuneSelectio
   };
 }
 
-export function materializeRuneConfigFromSelection(
+/** 將儲存格式還原為完整的符號化選擇（缺少的群組採 UI 預設） */
+export function materializeRuneSelection(
   selection: PersistedRuneSelection | null,
-  catalog?: PoE2SocketablesArtifact,
-): RuneSubstitutionConfig {
+): RuneOverrideSelection {
   const explicitWTier = selection?.weaponTier;
   const explicitATier = selection?.armourTier;
   const armourDefenseFocus = normalizeArmourDefenseFocus(selection?.armourDefenseFocus);
@@ -112,10 +110,9 @@ export function materializeRuneConfigFromSelection(
           tier: explicitWTier,
           allowApsCore: allowAps,
           allowChaosCore: allowChaos,
-          catalog,
         })
       : undefined) ?? {
-      ...DEFAULT_UI_RUNE_CONFIG.weaponRune,
+      ...DEFAULT_UI_RUNE_SELECTION.weaponRune,
       tier: explicitWTier ?? 'perfect',
       allowApsCore: allowAps,
       allowChaosCore: Boolean(allowChaos),
@@ -124,57 +121,31 @@ export function materializeRuneConfigFromSelection(
       ? resolveArmourConfigByKey(selection.armourKey, {
           tier: explicitATier,
           defenseFocus: armourDefenseFocus,
-          catalog,
         })
       : undefined) ?? {
-      ...DEFAULT_UI_RUNE_CONFIG.armourRune,
+      ...DEFAULT_UI_RUNE_SELECTION.armourRune,
       tier: explicitATier ?? 'perfect',
       ...(armourDefenseFocus ? { defenseFocus: armourDefenseFocus } : {}),
     },
     sceptreRune: (selection?.sceptreKey
-      ? resolveSceptreConfigByKey(selection.sceptreKey, catalog)
-      : undefined) ?? { ...DEFAULT_SCEPTRE_RUNE_CONFIG },
+      ? resolveSceptreConfigByKey(selection.sceptreKey)
+      : undefined) ?? { ...DEFAULT_SCEPTRE_RUNE_SELECTION },
   };
 }
 
-export function createChromeRuneSelectionStorage(version: PoeVersion): RuneSelectionStorage {
-  const storageKey = createVersionedStorageKeys(version).itemNormalizerRunes;
+/** 將符號化選擇編碼為儲存格式 */
+export function serializeRuneSelection(selection: RuneOverrideSelection): PersistedRuneSelection {
+  const { weaponRune, armourRune } = selection;
   return {
-    async load() {
-      const storageLocal = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
-      if (!storageLocal?.get) return null;
-      try {
-        const data = await storageLocal.get([storageKey]);
-        return parsePersistedRuneSelection(data?.[storageKey]);
-      } catch {
-        return null;
-      }
-    },
-    async save(selection) {
-      const storageLocal = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
-      if (!storageLocal?.set) return;
-      try {
-        await storageLocal.set({ [storageKey]: selection });
-      } catch {
-        // 忽略無儲存權限或環境不可用時的錯誤
-      }
-    },
+    weaponKey: getWeaponRuneKey(weaponRune),
+    weaponTier: weaponRune.tier ?? 'perfect',
+    weaponAllowApsCore: Boolean(weaponRune.allowApsCore),
+    weaponAllowChaosCore: Boolean(weaponRune.allowChaosCore),
+    armourKey: getArmourRuneKey(armourRune),
+    armourTier: armourRune.tier ?? 'perfect',
+    ...(armourRune.defenseFocus?.length
+      ? { armourDefenseFocus: [...armourRune.defenseFocus] }
+      : {}),
+    sceptreKey: getSceptreRuneKey(selection.sceptreRune),
   };
-}
-
-/** 訂閱 PoE 2 符文覆寫設定變更（供看板與釘選物品即時連動） */
-export function subscribePoe2RuneConfigChanges(
-  onChange: (config: RuneSubstitutionConfig) => void,
-  version: PoeVersion = 'poe2',
-): () => void {
-  const storageOnChanged = typeof chrome !== 'undefined' ? chrome.storage?.onChanged : undefined;
-  if (!storageOnChanged?.addListener) return () => {};
-  const storageKey = createVersionedStorageKeys(version).itemNormalizerRunes;
-  const listener = (changes: Record<string, { newValue?: unknown }>, areaName: string) => {
-    if (areaName !== 'local' || !Object.hasOwn(changes, storageKey)) return;
-    const parsed = parsePersistedRuneSelection(changes[storageKey]?.newValue);
-    onChange(materializeRuneConfigFromSelection(parsed));
-  };
-  storageOnChanged.addListener(listener);
-  return () => storageOnChanged.removeListener(listener);
 }

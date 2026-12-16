@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { resolvePinnedOverrideSummary } from '@/components/sidebar/pinned-items/pinned-item-override';
 import { setActiveDisplayLocale } from '@/utils/i18n';
 import {
   createPinnedItemSnapshot,
@@ -7,7 +6,24 @@ import {
   sanitizePinnedItemData,
   type PinnedItemSnapshot,
 } from '@/utils/pinned-items';
-import { DEFAULT_RUNE_CONFIG, type RuneSubstitutionConfig } from '@/utils/poe2-item-normalizer';
+import {
+  DEFAULT_RUNE_SELECTION,
+  formatRuneOverrideItemSummary,
+  type RuneOverrideContext,
+  type RuneOverrideSelection,
+} from '@/utils/poe2-item-normalizer';
+
+/** 釘選頁的試算一律由封裝模組即時計算（快照不保存結果，ADR-0017） */
+function summarizePinned(
+  snapshot: PinnedItemSnapshot,
+  selection: RuneOverrideSelection,
+  context: RuneOverrideContext = {},
+) {
+  return formatRuneOverrideItemSummary(snapshot.item, selection, {
+    ...context,
+    listingPrice: snapshot.listing.price,
+  });
+}
 
 function makeSnapshot(
   item: Record<string, unknown>,
@@ -91,7 +107,7 @@ describe('Pinned Items — PoE 2 符文覆寫即時重算與白名單相容性',
       },
     };
 
-    const physSummary = resolvePinnedOverrideSummary(snapshot, DEFAULT_RUNE_CONFIG, { rates });
+    const physSummary = summarizePinned(snapshot, DEFAULT_RUNE_SELECTION, { rates });
     expect(physSummary).toBeDefined();
     expect(physSummary?.valueText).toBe('280');
     expect(physSummary?.diffText).toBe('+80');
@@ -99,11 +115,11 @@ describe('Pinned Items — PoE 2 符文覆寫即時重算與白名單相容性',
     expect(physSummary?.effectiveCostText).toContain('落地總成本');
 
     // 切換為高階暴風符文（+15.5 電 * 2 孔 * 2.0 APS = +62）
-    const lightningConfig: RuneSubstitutionConfig = {
-      ...DEFAULT_RUNE_CONFIG,
-      weaponRune: { type: 'flat_lightning', value: 15.5 },
+    const lightningConfig: RuneOverrideSelection = {
+      ...DEFAULT_RUNE_SELECTION,
+      weaponRune: { type: 'flat_lightning', tier: 'greater' },
     };
-    const lightningSummary = resolvePinnedOverrideSummary(snapshot, lightningConfig, { rates });
+    const lightningSummary = summarizePinned(snapshot, lightningConfig, { rates });
     expect(lightningSummary?.valueText).toBe('262');
     expect(lightningSummary?.diffText).toBe('+62');
   });
@@ -119,7 +135,7 @@ describe('Pinned Items — PoE 2 符文覆寫即時重算與白名單相容性',
       extended: { ar: 500 },
     });
 
-    const summary = resolvePinnedOverrideSummary(legacySnapshot, DEFAULT_RUNE_CONFIG);
+    const summary = summarizePinned(legacySnapshot, DEFAULT_RUNE_SELECTION);
     expect(summary).toBeDefined();
     expect(summary?.valueText).toBe('700');
     expect(summary?.lockedSockets).toBe(0);
@@ -132,6 +148,6 @@ describe('Pinned Items — PoE 2 符文覆寫即時重算與白名單相容性',
       },
       'poe1',
     );
-    expect(resolvePinnedOverrideSummary(poe1Snapshot, DEFAULT_RUNE_CONFIG)).toBeUndefined();
+    expect(summarizePinned(poe1Snapshot, DEFAULT_RUNE_SELECTION)).toBeUndefined();
   });
 });

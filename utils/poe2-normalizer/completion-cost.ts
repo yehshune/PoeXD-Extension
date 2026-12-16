@@ -44,6 +44,16 @@ function resolveRateInPrimary(
   return typeof val === 'number' && Number.isFinite(val) && val > 0 ? val : undefined;
 }
 
+/** 掛單標價折合主通貨：主通貨本身直接採用金額，其餘依匯率換算；無法換算時回傳 undefined */
+export function convertListingPriceToPrimary(
+  price: ListingPrice | undefined,
+  rates: CurrencyRateSnapshot | undefined,
+): number | undefined {
+  if (!price || !rates || !Number.isFinite(price.amount)) return undefined;
+  if (price.currency === rates.primary) return price.amount;
+  return convertPrice(price, rates);
+}
+
 function qualityPerOrbForRarity(rarity: string | undefined): number {
   const lower = (rarity ?? '').toLowerCase();
   if (lower === 'normal') return 5;
@@ -157,7 +167,7 @@ export function computeCompletionCost(
     pushLine('augment', slot.name, needed, slot.augmentId);
   }
 
-  const listedPrimary = convertPrice(input.listingPrice, rates);
+  const listedPrimary = convertListingPriceToPrimary(input.listingPrice, rates);
   const effectivePrimary =
     listedPrimary !== undefined ? roundCost(listedPrimary + totalPrimary) : undefined;
 

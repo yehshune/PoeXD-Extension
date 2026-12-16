@@ -1,21 +1,20 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  ResultItemNormalizerAdapter,
-  type PersistedRuneSelection,
-  type RuneSelectionStorage,
-} from '@/entrypoints/content/logic/result-item-normalizer';
+import { ResultItemNormalizerAdapter } from '@/entrypoints/content/logic/result-item-normalizer';
+import type { PersistedRuneSelection } from '@/utils/poe2-item-normalizer';
+import { createRuneOverrideRuntime, type RuneOverrideRuntime } from '@/utils/rune-override-runtime';
+import { createFakeRuneOverrideHost } from '@/utils/rune-override-runtime/fake-host';
 import { ResultSortControllerAdapter } from '@/entrypoints/content/logic/result-sort-controller';
 import { setActiveDisplayLocale } from '@/utils/i18n';
 import {
-  DEFAULT_UI_RUNE_CONFIG,
+  DEFAULT_UI_RUNE_SELECTION,
   normalizePoe2Item,
   type ArmourNormalizedStats,
-  type RuneSubstitutionConfig,
+  type RuneOverrideSelection,
 } from '@/utils/poe2-item-normalizer';
 import { getArmourPrimaryMetric } from '@/utils/poe2-normalizer/display';
 import {
-  materializeRuneConfigFromSelection,
+  materializeRuneSelection,
   parsePersistedRuneSelection,
 } from '@/utils/poe2-normalizer/preset-storage';
 import { buildBoardOverrideMetrics } from '@/utils/result-board/board-override';
@@ -83,19 +82,15 @@ function mountDom(rowsHtml: string) {
 }
 
 function makeMemoryStorage(initial: PersistedRuneSelection | null = null) {
-  let current = initial;
+  const host = createFakeRuneOverrideHost({ stored: initial });
   return {
-    get current() {
-      return current;
+    get saved() {
+      return host.state.saved;
     },
-    storage: {
-      async load() {
-        return current;
-      },
-      async save(selection: PersistedRuneSelection) {
-        current = selection;
-      },
-    } satisfies RuneSelectionStorage,
+    get current() {
+      return host.state.stored as PersistedRuneSelection | null;
+    },
+    runtime: createRuneOverrideRuntime({ version: 'poe2', host }),
   };
 }
 
@@ -118,7 +113,7 @@ describe('PoE 2 防具「關注防禦（defenseFocus）」計分、拆解分項�
 
   it('純閃避胸甲在預設 auto_def 僅以原生閃避評分，選擇 2× 完美鍛鐵（744）而非為了假護甲／護盾犧牲閃避（707）', () => {
     const raw = makePureEvasionChest('pain-wrap').item;
-    const stats = normalizePoe2Item(raw, DEFAULT_UI_RUNE_CONFIG) as ArmourNormalizedStats;
+    const stats = normalizePoe2Item(raw, DEFAULT_UI_RUNE_SELECTION) as ArmourNormalizedStats;
     expect(stats).not.toBeNull();
     expect(stats.potential.evasion).toBe(744);
     expect(stats.potential.armour).toBe(0);
@@ -129,10 +124,10 @@ describe('PoE 2 防具「關注防禦（defenseFocus）」計分、拆解分項�
   it('雙防胸甲切換 defenseFocus 僅追能量護盾時，配符只最大化能量護盾而不被閃避牽引', () => {
     // 低閃避高護盾雙防胸甲：EV=120（基準加很多 EV）, ES=260（2×鍛鐵比基準多 ES）
     const raw = makeHybridEvEsChest('hyb', 120, 260).item;
-    const autoAll = normalizePoe2Item(raw, DEFAULT_UI_RUNE_CONFIG) as ArmourNormalizedStats;
-    const esOnlyConfig: RuneSubstitutionConfig = {
-      ...DEFAULT_UI_RUNE_CONFIG,
-      armourRune: { ...DEFAULT_UI_RUNE_CONFIG.armourRune, defenseFocus: ['es'] },
+    const autoAll = normalizePoe2Item(raw, DEFAULT_UI_RUNE_SELECTION) as ArmourNormalizedStats;
+    const esOnlyConfig: RuneOverrideSelection = {
+      ...DEFAULT_UI_RUNE_SELECTION,
+      armourRune: { ...DEFAULT_UI_RUNE_SELECTION.armourRune, defenseFocus: ['es'] },
     };
     const esOnly = normalizePoe2Item(raw, esOnlyConfig) as ArmourNormalizedStats;
 
@@ -150,7 +145,7 @@ describe('PoE 2 防具「關注防禦（defenseFocus）」計分、拆解分項�
       parsePersistedRuneSelection({ armourDefenseFocus: ['armour', 'evasion', 'es'] }),
     ).toBeNull();
 
-    const mat = materializeRuneConfigFromSelection({
+    const mat = materializeRuneSelection({
       armourKey: 'auto_def',
       armourDefenseFocus: ['es'],
     });
@@ -168,7 +163,7 @@ describe('PoE 2 防具「關注防禦（defenseFocus）」計分、拆解分項�
       cache,
       () => sorter?.onMetricsChanged(),
       () => reorderFlag,
-      mem.storage,
+      mem.runtime,
     );
     sorter = new ResultSortControllerAdapter('poe2', document, priceSource, normalizer);
 
@@ -246,9 +241,9 @@ describe('PoE 2 防具「關注防禦（defenseFocus）」計分、拆解分項�
   it('直接傳入全部三種 defenseFocus 仍比照正規化為原生維度計分（純閃避胸甲不扣閃避）', () => {
     const raw = makePureEvasionChest('pain-wrap-all3').item;
     const stats = normalizePoe2Item(raw, {
-      ...DEFAULT_UI_RUNE_CONFIG,
+      ...DEFAULT_UI_RUNE_SELECTION,
       armourRune: {
-        ...DEFAULT_UI_RUNE_CONFIG.armourRune,
+        ...DEFAULT_UI_RUNE_SELECTION.armourRune,
         defenseFocus: ['armour', 'evasion', 'es'],
       },
     }) as ArmourNormalizedStats;
@@ -270,11 +265,10 @@ describe('PoE 2 防具「關注防禦（defenseFocus）」計分、拆解分項�
       cache,
       () => sorter?.onMetricsChanged(),
       () => false,
-      mem.storage,
+      mem.runtime,
     );
     sorter = new ResultSortControllerAdapter('poe2', document, priceSource, normalizer);
-    await Promise.resolve();
-    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     const hyb = makeHybridEvEsChest('hyb-stale', 120, 260);
     const { results, rowTotal } = mountDom(
@@ -303,16 +297,16 @@ describe('PoE 2 防具「關注防禦（defenseFocus）」計分、拆解分項�
 
   it('非適用防禦焦點的護甲模式（none / auto_ward / block_percent）忽略 defenseFocus，不留下隱藏過濾', () => {
     const hyb = makeHybridEvEsChest('hyb-none', 120, 260);
-    const matNone = materializeRuneConfigFromSelection({
+    const matNone = materializeRuneSelection({
       armourKey: 'none',
       armourDefenseFocus: ['es'],
     });
     expect(matNone.armourRune.defenseFocus).toBeUndefined();
 
     // 即使外部直接構造帶 defenseFocus 的 none 設定，主指標與看板 potential_def 皆應維持完整總防禦
-    const directNoneConfig: RuneSubstitutionConfig = {
-      ...DEFAULT_UI_RUNE_CONFIG,
-      armourRune: { type: 'none', value: 0, defenseFocus: ['es'] },
+    const directNoneConfig: RuneOverrideSelection = {
+      ...DEFAULT_UI_RUNE_SELECTION,
+      armourRune: { type: 'none', defenseFocus: ['es'] },
     };
     const stats = normalizePoe2Item(hyb.item, directNoneConfig) as ArmourNormalizedStats;
     const primary = getArmourPrimaryMetric(stats, directNoneConfig);

@@ -8,22 +8,13 @@
  */
 import { t, type I18nKey } from '@/utils/i18n';
 import {
-  AUGMENT_IDS,
-  findAugmentById,
-  getActivePoE2Socketables,
-  getAugmentEffect,
-  getEffectScalarValue,
-} from './socketables';
-import {
-  DEFAULT_SCEPTRE_RUNE_CONFIG,
+  DEFAULT_SCEPTRE_RUNE_SELECTION,
   getEffectiveArmourDefenseFocus,
   type ArmourDefenseFocus,
-  type ArmourRuneConfig,
-  type PoE2SocketableEffectKind,
-  type PoE2SocketablesArtifact,
+  type ArmourRuneSelection,
   type RuneBudgetTier,
-  type SceptreRuneConfig,
-  type WeaponRuneConfig,
+  type SceptreRuneSelection,
+  type WeaponRuneSelection,
 } from './types';
 
 export interface RuneOptionSpec<TConfig> {
@@ -40,8 +31,6 @@ interface TierVariantSpec<TConfig> {
   readonly labelKey: I18nKey;
   readonly shortLabelKey: I18nKey;
   readonly metaKey?: I18nKey;
-  readonly augmentId?: string;
-  readonly effectKind?: PoE2SocketableEffectKind;
   readonly config: TConfig;
 }
 
@@ -54,10 +43,7 @@ interface TieredRuneOptionDef<TConfig> {
   readonly normal?: TierVariantSpec<TConfig>;
 }
 
-function makeAutoDef<
-  TKey extends string,
-  TConfig extends { type: TKey; value: number; tier?: RuneBudgetTier },
->(
+function makeAutoDef<TKey extends string, TConfig extends { type: TKey; tier?: RuneBudgetTier }>(
   key: TKey,
   perfectMeta: I18nKey,
   greaterMeta: I18nKey,
@@ -73,24 +59,24 @@ function makeAutoDef<
       labelKey,
       shortLabelKey,
       metaKey: perfectMeta,
-      config: { type: key, value: 0, tier: 'perfect' } as TConfig,
+      config: { type: key, tier: 'perfect' } as TConfig,
     },
     greater: {
       labelKey,
       shortLabelKey,
       metaKey: greaterMeta,
-      config: { type: key, value: 0, tier: 'greater' } as TConfig,
+      config: { type: key, tier: 'greater' } as TConfig,
     },
     normal: {
       labelKey,
       shortLabelKey,
       metaKey: normalMeta,
-      config: { type: key, value: 0, tier: 'normal' } as TConfig,
+      config: { type: key, tier: 'normal' } as TConfig,
     },
   };
 }
 
-export const WEAPON_RUNE_DEFS: readonly TieredRuneOptionDef<WeaponRuneConfig>[] = [
+export const WEAPON_RUNE_DEFS: readonly TieredRuneOptionDef<WeaponRuneSelection>[] = [
   makeAutoDef(
     'auto_dps',
     'normalizer.runeMeta.auto_dps',
@@ -105,35 +91,19 @@ export const WEAPON_RUNE_DEFS: readonly TieredRuneOptionDef<WeaponRuneConfig>[] 
       labelKey: 'normalizer.rune.phys_20',
       shortLabelKey: 'normalizer.runeShort.phys_20',
       metaKey: 'normalizer.runeMeta.phys_20',
-      augmentId: AUGMENT_IDS.perfectIron,
-      effectKind: 'phys_percent',
-      config: {
-        type: 'phys_percent',
-        value: 20,
-        tier: 'perfect',
-        augmentId: AUGMENT_IDS.perfectIron,
-      },
+      config: { type: 'phys_percent', tier: 'perfect' },
     },
     greater: {
       labelKey: 'normalizer.rune.phys_18',
       shortLabelKey: 'normalizer.runeShort.phys_18',
       metaKey: 'normalizer.runeMeta.phys_18',
-      augmentId: AUGMENT_IDS.greaterIron,
-      effectKind: 'phys_percent',
-      config: {
-        type: 'phys_percent',
-        value: 18,
-        tier: 'greater',
-        augmentId: AUGMENT_IDS.greaterIron,
-      },
+      config: { type: 'phys_percent', tier: 'greater' },
     },
     normal: {
       labelKey: 'normalizer.rune.phys_16',
       shortLabelKey: 'normalizer.runeShort.phys_16',
       metaKey: 'normalizer.runeMeta.phys_16',
-      augmentId: AUGMENT_IDS.iron,
-      effectKind: 'phys_percent',
-      config: { type: 'phys_percent', value: 16, tier: 'normal', augmentId: AUGMENT_IDS.iron },
+      config: { type: 'phys_percent', tier: 'normal' },
     },
   },
   {
@@ -144,35 +114,19 @@ export const WEAPON_RUNE_DEFS: readonly TieredRuneOptionDef<WeaponRuneConfig>[] 
       labelKey: 'normalizer.rune.fire_17_20',
       shortLabelKey: 'normalizer.runeShort.fire_17_20',
       metaKey: 'normalizer.runeMeta.fire_17_20',
-      augmentId: AUGMENT_IDS.perfectDesert,
-      effectKind: 'flat_fire',
-      config: {
-        type: 'flat_fire',
-        value: 18.5,
-        tier: 'perfect',
-        augmentId: AUGMENT_IDS.perfectDesert,
-      },
+      config: { type: 'flat_fire', tier: 'perfect' },
     },
     greater: {
       labelKey: 'normalizer.rune.fire_13_16',
       shortLabelKey: 'normalizer.runeShort.fire_13_16',
       metaKey: 'normalizer.runeMeta.fire_13_16',
-      augmentId: AUGMENT_IDS.greaterDesert,
-      effectKind: 'flat_fire',
-      config: {
-        type: 'flat_fire',
-        value: 14.5,
-        tier: 'greater',
-        augmentId: AUGMENT_IDS.greaterDesert,
-      },
+      config: { type: 'flat_fire', tier: 'greater' },
     },
     normal: {
       labelKey: 'normalizer.rune.fire_7_11',
       shortLabelKey: 'normalizer.runeShort.fire_7_11',
       metaKey: 'normalizer.runeMeta.fire_7_11',
-      augmentId: AUGMENT_IDS.desert,
-      effectKind: 'flat_fire',
-      config: { type: 'flat_fire', value: 9, tier: 'normal', augmentId: AUGMENT_IDS.desert },
+      config: { type: 'flat_fire', tier: 'normal' },
     },
   },
   {
@@ -183,35 +137,19 @@ export const WEAPON_RUNE_DEFS: readonly TieredRuneOptionDef<WeaponRuneConfig>[] 
       labelKey: 'normalizer.rune.cold_16_20',
       shortLabelKey: 'normalizer.runeShort.cold_16_20',
       metaKey: 'normalizer.runeMeta.cold_16_20',
-      augmentId: AUGMENT_IDS.perfectGlacial,
-      effectKind: 'flat_cold',
-      config: {
-        type: 'flat_cold',
-        value: 18,
-        tier: 'perfect',
-        augmentId: AUGMENT_IDS.perfectGlacial,
-      },
+      config: { type: 'flat_cold', tier: 'perfect' },
     },
     greater: {
       labelKey: 'normalizer.rune.cold_9_15',
       shortLabelKey: 'normalizer.runeShort.cold_9_15',
       metaKey: 'normalizer.runeMeta.cold_9_15',
-      augmentId: AUGMENT_IDS.greaterGlacial,
-      effectKind: 'flat_cold',
-      config: {
-        type: 'flat_cold',
-        value: 12,
-        tier: 'greater',
-        augmentId: AUGMENT_IDS.greaterGlacial,
-      },
+      config: { type: 'flat_cold', tier: 'greater' },
     },
     normal: {
       labelKey: 'normalizer.rune.cold_6_10',
       shortLabelKey: 'normalizer.runeShort.cold_6_10',
       metaKey: 'normalizer.runeMeta.cold_6_10',
-      augmentId: AUGMENT_IDS.glacial,
-      effectKind: 'flat_cold',
-      config: { type: 'flat_cold', value: 8, tier: 'normal', augmentId: AUGMENT_IDS.glacial },
+      config: { type: 'flat_cold', tier: 'normal' },
     },
   },
   {
@@ -222,35 +160,19 @@ export const WEAPON_RUNE_DEFS: readonly TieredRuneOptionDef<WeaponRuneConfig>[] 
       labelKey: 'normalizer.rune.lightning_1_40',
       shortLabelKey: 'normalizer.runeShort.lightning_1_40',
       metaKey: 'normalizer.runeMeta.lightning_1_40',
-      augmentId: AUGMENT_IDS.perfectStorm,
-      effectKind: 'flat_lightning',
-      config: {
-        type: 'flat_lightning',
-        value: 20.5,
-        tier: 'perfect',
-        augmentId: AUGMENT_IDS.perfectStorm,
-      },
+      config: { type: 'flat_lightning', tier: 'perfect' },
     },
     greater: {
       labelKey: 'normalizer.rune.lightning_1_30',
       shortLabelKey: 'normalizer.runeShort.lightning_1_30',
       metaKey: 'normalizer.runeMeta.lightning_1_30',
-      augmentId: AUGMENT_IDS.greaterStorm,
-      effectKind: 'flat_lightning',
-      config: {
-        type: 'flat_lightning',
-        value: 15.5,
-        tier: 'greater',
-        augmentId: AUGMENT_IDS.greaterStorm,
-      },
+      config: { type: 'flat_lightning', tier: 'greater' },
     },
     normal: {
       labelKey: 'normalizer.rune.lightning_1_20',
       shortLabelKey: 'normalizer.runeShort.lightning_1_20',
       metaKey: 'normalizer.runeMeta.lightning_1_20',
-      augmentId: AUGMENT_IDS.storm,
-      effectKind: 'flat_lightning',
-      config: { type: 'flat_lightning', value: 10.5, tier: 'normal', augmentId: AUGMENT_IDS.storm },
+      config: { type: 'flat_lightning', tier: 'normal' },
     },
   },
   {
@@ -259,12 +181,12 @@ export const WEAPON_RUNE_DEFS: readonly TieredRuneOptionDef<WeaponRuneConfig>[] 
     perfect: {
       labelKey: 'normalizer.rune.none',
       shortLabelKey: 'normalizer.runeShort.none',
-      config: { type: 'none', value: 0, tier: 'perfect' },
+      config: { type: 'none', tier: 'perfect' },
     },
   },
 ];
 
-export const ARMOUR_RUNE_DEFS: readonly TieredRuneOptionDef<ArmourRuneConfig>[] = [
+export const ARMOUR_RUNE_DEFS: readonly TieredRuneOptionDef<ArmourRuneSelection>[] = [
   makeAutoDef(
     'auto_def',
     'normalizer.runeMeta.auto_def',
@@ -285,35 +207,19 @@ export const ARMOUR_RUNE_DEFS: readonly TieredRuneOptionDef<ArmourRuneConfig>[] 
       labelKey: 'normalizer.rune.def_20',
       shortLabelKey: 'normalizer.runeShort.def_20',
       metaKey: 'normalizer.runeMeta.def_20',
-      augmentId: AUGMENT_IDS.perfectIron,
-      effectKind: 'def_percent',
-      config: {
-        type: 'def_percent',
-        value: 20,
-        tier: 'perfect',
-        augmentId: AUGMENT_IDS.perfectIron,
-      },
+      config: { type: 'def_percent', tier: 'perfect' },
     },
     greater: {
       labelKey: 'normalizer.rune.def_18',
       shortLabelKey: 'normalizer.runeShort.def_18',
       metaKey: 'normalizer.runeMeta.def_18',
-      augmentId: AUGMENT_IDS.greaterIron,
-      effectKind: 'def_percent',
-      config: {
-        type: 'def_percent',
-        value: 18,
-        tier: 'greater',
-        augmentId: AUGMENT_IDS.greaterIron,
-      },
+      config: { type: 'def_percent', tier: 'greater' },
     },
     normal: {
       labelKey: 'normalizer.rune.def_16',
       shortLabelKey: 'normalizer.runeShort.def_16',
       metaKey: 'normalizer.runeMeta.def_16',
-      augmentId: AUGMENT_IDS.iron,
-      effectKind: 'def_percent',
-      config: { type: 'def_percent', value: 16, tier: 'normal', augmentId: AUGMENT_IDS.iron },
+      config: { type: 'def_percent', tier: 'normal' },
     },
   },
   {
@@ -324,25 +230,19 @@ export const ARMOUR_RUNE_DEFS: readonly TieredRuneOptionDef<ArmourRuneConfig>[] 
       labelKey: 'normalizer.rune.ward_30',
       shortLabelKey: 'normalizer.runeShort.ward_30',
       metaKey: 'normalizer.runeMeta.ward_30',
-      augmentId: AUGMENT_IDS.perfectWard,
-      effectKind: 'flat_ward',
-      config: { type: 'flat_ward', value: 30, tier: 'perfect', augmentId: AUGMENT_IDS.perfectWard },
+      config: { type: 'flat_ward', tier: 'perfect' },
     },
     greater: {
       labelKey: 'normalizer.rune.ward_25',
       shortLabelKey: 'normalizer.runeShort.ward_25',
       metaKey: 'normalizer.runeMeta.ward_25',
-      augmentId: AUGMENT_IDS.greaterWard,
-      effectKind: 'flat_ward',
-      config: { type: 'flat_ward', value: 25, tier: 'greater', augmentId: AUGMENT_IDS.greaterWard },
+      config: { type: 'flat_ward', tier: 'greater' },
     },
     normal: {
       labelKey: 'normalizer.rune.ward_20',
       shortLabelKey: 'normalizer.runeShort.ward_20',
       metaKey: 'normalizer.runeMeta.ward_20',
-      augmentId: AUGMENT_IDS.ward,
-      effectKind: 'flat_ward',
-      config: { type: 'flat_ward', value: 20, tier: 'normal', augmentId: AUGMENT_IDS.ward },
+      config: { type: 'flat_ward', tier: 'normal' },
     },
   },
   {
@@ -353,14 +253,7 @@ export const ARMOUR_RUNE_DEFS: readonly TieredRuneOptionDef<ArmourRuneConfig>[] 
       labelKey: 'normalizer.rune.ward_20pct',
       shortLabelKey: 'normalizer.runeShort.ward_20pct',
       metaKey: 'normalizer.runeMeta.ward_20pct',
-      augmentId: AUGMENT_IDS.wardingReinforcement,
-      effectKind: 'ward_percent',
-      config: {
-        type: 'ward_percent',
-        value: 20,
-        tier: 'perfect',
-        augmentId: AUGMENT_IDS.wardingReinforcement,
-      },
+      config: { type: 'ward_percent', tier: 'perfect' },
     },
   },
   {
@@ -371,14 +264,7 @@ export const ARMOUR_RUNE_DEFS: readonly TieredRuneOptionDef<ArmourRuneConfig>[] 
       labelKey: 'normalizer.rune.block_15',
       shortLabelKey: 'normalizer.runeShort.block_15',
       metaKey: 'normalizer.runeMeta.block_15',
-      augmentId: AUGMENT_IDS.oxIdol,
-      effectKind: 'block_percent',
-      config: {
-        type: 'block_percent',
-        value: 15,
-        tier: 'perfect',
-        augmentId: AUGMENT_IDS.oxIdol,
-      },
+      config: { type: 'block_percent', tier: 'perfect' },
     },
   },
   {
@@ -387,12 +273,12 @@ export const ARMOUR_RUNE_DEFS: readonly TieredRuneOptionDef<ArmourRuneConfig>[] 
     perfect: {
       labelKey: 'normalizer.rune.none',
       shortLabelKey: 'normalizer.runeShort.none',
-      config: { type: 'none', value: 0, tier: 'perfect' },
+      config: { type: 'none', tier: 'perfect' },
     },
   },
 ];
 
-export const SCEPTRE_RUNE_DEFS: readonly TieredRuneOptionDef<SceptreRuneConfig>[] = [
+export const SCEPTRE_RUNE_DEFS: readonly TieredRuneOptionDef<SceptreRuneSelection>[] = [
   {
     key: 'spirit_15',
     group: 'sceptre',
@@ -400,9 +286,7 @@ export const SCEPTRE_RUNE_DEFS: readonly TieredRuneOptionDef<SceptreRuneConfig>[
       labelKey: 'normalizer.rune.spirit_15',
       shortLabelKey: 'normalizer.runeShort.spirit_15',
       metaKey: 'normalizer.runeMeta.spirit_15',
-      augmentId: AUGMENT_IDS.rabbitIdol,
-      effectKind: 'spirit_percent',
-      config: { type: 'spirit_percent', value: 15, augmentId: AUGMENT_IDS.rabbitIdol },
+      config: { type: 'spirit_percent' },
     },
   },
   {
@@ -411,7 +295,7 @@ export const SCEPTRE_RUNE_DEFS: readonly TieredRuneOptionDef<SceptreRuneConfig>[
     perfect: {
       labelKey: 'normalizer.rune.none',
       shortLabelKey: 'normalizer.runeShort.none',
-      config: { type: 'none', value: 0 },
+      config: { type: 'none' },
     },
   },
 ];
@@ -425,23 +309,10 @@ function pickTierVariant<TConfig>(
   return def.perfect;
 }
 
-function resolveDynamicValue<TConfig extends { value: number }>(
-  variant: TieredRuneOptionDef<TConfig>['perfect'],
-  catalog: PoE2SocketablesArtifact,
-): TConfig {
-  if (!variant.augmentId || !variant.effectKind) return { ...variant.config };
-  const entry = findAugmentById(catalog, variant.augmentId);
-  const effect = getAugmentEffect(entry, variant.effectKind);
-  if (!effect) return { ...variant.config };
-  return { ...variant.config, value: getEffectScalarValue(effect) };
-}
-
-function materializeTieredOptions<TConfig extends { value: number }>(
+function materializeTieredOptions<TConfig>(
   defs: readonly TieredRuneOptionDef<TConfig>[],
   tier: RuneBudgetTier,
-  catalog?: PoE2SocketablesArtifact,
 ): RuneOptionSpec<TConfig>[] {
-  const active = getActivePoE2Socketables(catalog);
   return defs.map((def) => {
     const variant = pickTierVariant(def, tier);
     return {
@@ -451,32 +322,28 @@ function materializeTieredOptions<TConfig extends { value: number }>(
       meta: variant.metaKey ? t(variant.metaKey) : undefined,
       group: def.group,
       groupLabel: def.groupLabelKey ? t(def.groupLabelKey) : undefined,
-      config: resolveDynamicValue(variant, active),
+      config: { ...variant.config },
     };
   });
 }
 
 export function getWeaponRuneOptions(
-  catalog?: PoE2SocketablesArtifact,
   tier: RuneBudgetTier = 'perfect',
-): RuneOptionSpec<WeaponRuneConfig>[] {
-  return materializeTieredOptions(WEAPON_RUNE_DEFS, tier, catalog);
+): RuneOptionSpec<WeaponRuneSelection>[] {
+  return materializeTieredOptions(WEAPON_RUNE_DEFS, tier);
 }
 
 export function getArmourRuneOptions(
-  catalog?: PoE2SocketablesArtifact,
   tier: RuneBudgetTier = 'perfect',
-): RuneOptionSpec<ArmourRuneConfig>[] {
-  return materializeTieredOptions(ARMOUR_RUNE_DEFS, tier, catalog);
+): RuneOptionSpec<ArmourRuneSelection>[] {
+  return materializeTieredOptions(ARMOUR_RUNE_DEFS, tier);
 }
 
-export function getSceptreRuneOptions(
-  catalog?: PoE2SocketablesArtifact,
-): RuneOptionSpec<SceptreRuneConfig>[] {
-  return materializeTieredOptions(SCEPTRE_RUNE_DEFS, 'perfect', catalog);
+export function getSceptreRuneOptions(): RuneOptionSpec<SceptreRuneSelection>[] {
+  return materializeTieredOptions(SCEPTRE_RUNE_DEFS, 'perfect');
 }
 
-export function getWeaponRuneKey(config: WeaponRuneConfig): string {
+export function getWeaponRuneKey(config: WeaponRuneSelection): string {
   switch (config.type) {
     case 'auto_dps':
       return 'auto_dps';
@@ -495,7 +362,7 @@ export function getWeaponRuneKey(config: WeaponRuneConfig): string {
   }
 }
 
-export function getArmourRuneKey(config: ArmourRuneConfig): string {
+export function getArmourRuneKey(config: ArmourRuneSelection): string {
   switch (config.type) {
     case 'auto_def':
     case 'flat_def':
@@ -517,8 +384,8 @@ export function getArmourRuneKey(config: ArmourRuneConfig): string {
   }
 }
 
-export function getSceptreRuneKey(config: SceptreRuneConfig | undefined): string {
-  const resolved = config ?? DEFAULT_SCEPTRE_RUNE_CONFIG;
+export function getSceptreRuneKey(config: SceptreRuneSelection | undefined): string {
+  const resolved = config ?? DEFAULT_SCEPTRE_RUNE_SELECTION;
   return resolved.type === 'none' ? 'none' : 'spirit_15';
 }
 
@@ -560,9 +427,8 @@ export function resolveWeaponConfigByKey(
     tier?: RuneBudgetTier;
     allowApsCore?: boolean;
     allowChaosCore?: boolean;
-    catalog?: PoE2SocketablesArtifact;
   },
-): WeaponRuneConfig | undefined {
+): WeaponRuneSelection | undefined {
   if (typeof key !== 'string') return undefined;
   const legacy = LEGACY_WEAPON_KEY_MAP[key];
   const resolvedKey = legacy?.key ?? key;
@@ -571,7 +437,7 @@ export function resolveWeaponConfigByKey(
   if (!def) return undefined;
   const variant = pickTierVariant(def, tier);
   return {
-    ...resolveDynamicValue(variant, getActivePoE2Socketables(options?.catalog)),
+    ...variant.config,
     tier,
     allowApsCore: Boolean(options?.allowApsCore),
     allowChaosCore: Boolean(legacy?.allowChaosCore ?? options?.allowChaosCore),
@@ -583,9 +449,8 @@ export function resolveArmourConfigByKey(
   options?: {
     tier?: RuneBudgetTier;
     defenseFocus?: readonly ArmourDefenseFocus[];
-    catalog?: PoE2SocketablesArtifact;
   },
-): ArmourRuneConfig | undefined {
+): ArmourRuneSelection | undefined {
   if (typeof key !== 'string') return undefined;
   const legacy = LEGACY_ARMOUR_KEY_MAP[key];
   const resolvedKey = legacy?.key ?? key;
@@ -593,7 +458,7 @@ export function resolveArmourConfigByKey(
   const def = ARMOUR_RUNE_DEFS.find((d) => d.key === resolvedKey);
   if (!def) return undefined;
   const variant = pickTierVariant(def, tier);
-  const resolved = resolveDynamicValue(variant, getActivePoE2Socketables(options?.catalog));
+  const resolved = variant.config;
   const defenseFocus = getEffectiveArmourDefenseFocus({
     type: resolved.type,
     defenseFocus: options?.defenseFocus,
@@ -605,12 +470,9 @@ export function resolveArmourConfigByKey(
   };
 }
 
-export function resolveSceptreConfigByKey(
-  key: unknown,
-  catalog?: PoE2SocketablesArtifact,
-): SceptreRuneConfig | undefined {
+export function resolveSceptreConfigByKey(key: unknown): SceptreRuneSelection | undefined {
   if (typeof key !== 'string') return undefined;
   const def = SCEPTRE_RUNE_DEFS.find((d) => d.key === key);
   if (!def) return undefined;
-  return resolveDynamicValue(def.perfect, getActivePoE2Socketables(catalog));
+  return { ...def.perfect.config };
 }

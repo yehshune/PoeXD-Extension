@@ -2,45 +2,34 @@
  * PoE 2 符文覆寫（Rune Override）工具列控制項與排序指標投影（ADR-0027）。
  *
  * 將武器／防具／權杖單層分組下拉選單（「完美｜高階｜普通」階級切換、
- * 正交 1 孔混插勾選）、語境化隱藏判斷與排序指標萃取收斂成純投影模組。
+ * 正交 1 孔混插勾選）與語境化隱藏判斷收斂成純投影模組；指標與存在性一律來自封裝模組的批次試算。
  */
 import { t } from '@/utils/i18n';
 import {
-  type ArmourDefenseFocus,
-  type NormalizedItemStats,
-  type PoE2SocketablesArtifact,
-  type RuneBudgetTier,
-  type RuneSubstitutionConfig,
-} from '@/utils/poe2-item-normalizer';
-import {
+  ARMOUR_DEFENSE_FOCUS_ORDER,
+  formatActiveRuneTargets,
+  formatArmourRuneHelpText,
   formatArmourTargetLabel,
   formatSceptreTargetLabel,
+  formatWeaponRuneHelpText,
   formatWeaponTargetLabel,
-  getArmourPrimaryMetric,
-} from '@/utils/poe2-normalizer/display';
-import {
   getArmourRuneKey,
   getArmourRuneOptions,
+  getEffectiveArmourDefenseFocus,
   getSceptreRuneKey,
   getSceptreRuneOptions,
   getWeaponRuneKey,
   getWeaponRuneOptions,
-  resolveArmourConfigByKey,
-  resolveWeaponConfigByKey,
-} from '@/utils/poe2-normalizer/presets';
-import {
-  ARMOUR_DEFENSE_FOCUS_ORDER,
-  getEffectiveArmourDefenseFocus,
   isArmourDefenseFocusApplicable,
   normalizeArmourDefenseFocus,
-  sumFocusedArmourDefense,
-} from '@/utils/poe2-normalizer/types';
-import {
-  AUGMENT_IDS,
-  TIER_AUGMENT_IDS,
-  formatAugmentEffectText,
-  getActivePoE2Socketables,
-} from '@/utils/poe2-normalizer/socketables';
+  resolveArmourConfigByKey,
+  resolveWeaponConfigByKey,
+  type ArmourDefenseFocus,
+  type PoE2SocketablesArtifact,
+  type RuneBudgetTier,
+  type RuneOverridePresence,
+  type RuneOverrideSelection,
+} from '@/utils/poe2-item-normalizer';
 import type { SvgIconSpec } from '@/utils/safe-dom';
 import {
   ARMOUR_BLOCK_SORT_MODES,
@@ -79,70 +68,18 @@ const SCEPTRE_SVG: SvgIconSpec = {
   paths: ['m15 4 5 5-11 11-5-5L15 4Z', 'M12 7 5 14', 'M18 3l3 3', 'M3 21l3-3'],
 };
 
-export interface BatchPresence {
-  total: number;
-  hasWeapons: boolean;
-  hasArmours: boolean;
-  hasSceptres: boolean;
-  hasTraditionalDefense: boolean;
-  presentDefenses: ReadonlySet<ArmourDefenseFocus>;
-  hasWard: boolean;
-  hasShieldBlock: boolean;
-}
-
 export interface NormalizerControlsContext {
-  getNormalizedMap(): Record<string, NormalizedItemStats>;
-  getRuneConfig(): RuneSubstitutionConfig;
+  getPresence(): RuneOverridePresence;
+  getRuneConfig(): RuneOverrideSelection;
   getSocketables(): PoE2SocketablesArtifact | undefined;
   hasFetchedBatch(): boolean;
-  setRuneConfig(config: Partial<RuneSubstitutionConfig>): void;
-}
-
-export function computeBatchPresence(map: Record<string, NormalizedItemStats>): BatchPresence {
-  const values = Object.values(map);
-  let hasWeapons = false;
-  let hasArmours = false;
-  let hasSceptres = false;
-  let hasTraditionalDefense = false;
-  const presentDefenses = new Set<ArmourDefenseFocus>();
-  let hasWard = false;
-  let hasShieldBlock = false;
-
-  for (const s of values) {
-    if (s.type === 'weapon') {
-      hasWeapons = true;
-    } else if (s.type === 'sceptre') {
-      hasSceptres = true;
-    } else {
-      hasArmours = true;
-      if (!s.isPureWard && (s.current.totalDefense > 0 || s.potential.totalDefense > 0)) {
-        hasTraditionalDefense = true;
-      }
-      if (s.clean.armour > 0 || s.current.armour > 0) presentDefenses.add('armour');
-      if (s.clean.evasion > 0 || s.current.evasion > 0) presentDefenses.add('evasion');
-      if (s.clean.energyShield > 0 || s.current.energyShield > 0) presentDefenses.add('es');
-      if (s.isPureWard || s.clean.ward > 0 || s.current.ward > 0) hasWard = true;
-      if (s.hasShieldBlock) hasShieldBlock = true;
-    }
-  }
-
-  return {
-    total: values.length,
-    hasWeapons,
-    hasArmours,
-    hasSceptres,
-    hasTraditionalDefense,
-    presentDefenses,
-    hasWard,
-    hasShieldBlock,
-  };
+  setRuneConfig(config: Partial<RuneOverrideSelection>): void;
 }
 
 export function getNormalizerHiddenSortModes(
-  map: Record<string, NormalizedItemStats>,
+  presence: RuneOverridePresence,
   hasFetchedBatch: boolean,
 ): ReadonlySet<SortMode> {
-  const presence = computeBatchPresence(map);
   const hidden = new Set<SortMode>();
   if (!hasFetchedBatch && presence.total === 0) return hidden;
 
@@ -165,137 +102,29 @@ export function getNormalizerHiddenSortModes(
   return hidden;
 }
 
-export { formatArmourTargetLabel, formatSceptreTargetLabel, formatWeaponTargetLabel };
-
 export function getNormalizerActiveTargetSummary(
   mode: SortMode,
-  map: Record<string, NormalizedItemStats>,
-  config: RuneSubstitutionConfig,
-  socketables?: PoE2SocketablesArtifact,
+  presence: RuneOverridePresence,
+  config: RuneOverrideSelection,
 ): string | undefined {
-  if (WEAPON_SORT_MODES.includes(mode)) return formatWeaponTargetLabel(config, socketables);
+  if (WEAPON_SORT_MODES.includes(mode)) return formatWeaponTargetLabel(config);
   if (
     ARMOUR_DEFENSE_SORT_MODES.includes(mode) ||
     ARMOUR_WARD_SORT_MODES.includes(mode) ||
     ARMOUR_BLOCK_SORT_MODES.includes(mode)
   ) {
-    return formatArmourTargetLabel(config, socketables);
+    return formatArmourTargetLabel(config);
   }
-  if (SCEPTRE_SORT_MODES.includes(mode)) return formatSceptreTargetLabel(config, socketables);
+  if (SCEPTRE_SORT_MODES.includes(mode)) return formatSceptreTargetLabel(config);
   if (mode === 'cp_ratio') {
-    const presence = computeBatchPresence(map);
-    const parts: string[] = [];
-    if (presence.hasWeapons || presence.total === 0) {
-      parts.push(formatWeaponTargetLabel(config, socketables));
-    }
-    if (presence.hasArmours) parts.push(formatArmourTargetLabel(config, socketables));
-    if (presence.hasSceptres) parts.push(formatSceptreTargetLabel(config, socketables));
-    return parts.join(' / ') || undefined;
+    return (
+      formatActiveRuneTargets(config, {
+        ...presence,
+        hasWeapons: presence.hasWeapons || presence.total === 0,
+      }) || undefined
+    );
   }
   return undefined;
-}
-
-export function getNormalizerSortMetric(
-  stats: NormalizedItemStats | undefined,
-  mode: SortMode,
-  config: RuneSubstitutionConfig,
-): number | undefined {
-  if (!stats) return undefined;
-  if (stats.type === 'weapon') {
-    switch (mode) {
-      case 'potential_dps':
-      case 'cp_ratio':
-        return stats.potential.dps;
-      case 'potential_pdps':
-        return stats.potential.pdps;
-      case 'potential_edps':
-        return stats.potential.edps;
-      case 'potential_dph':
-        return stats.potential.dph;
-      case 'potential_pdph':
-        return stats.potential.pdph;
-      case 'potential_edph':
-        return stats.potential.edph;
-      default:
-        return 0;
-    }
-  }
-  if (stats.type === 'sceptre') {
-    return mode === 'potential_spirit' || mode === 'cp_ratio' ? stats.potential.spirit : 0;
-  }
-  switch (mode) {
-    case 'potential_def':
-      return sumFocusedArmourDefense(
-        stats.potential,
-        getEffectiveArmourDefenseFocus(config.armourRune),
-      );
-    case 'cp_ratio':
-      return getArmourPrimaryMetric(stats, config).value;
-    case 'potential_armour':
-      return stats.potential.armour;
-    case 'potential_evasion':
-      return stats.potential.evasion;
-    case 'potential_es':
-      return stats.potential.energyShield;
-    case 'potential_ward':
-      return stats.potential.ward;
-    case 'potential_block':
-      return stats.potential.block;
-    default:
-      return 0;
-  }
-}
-
-const TIER_LABEL_KEYS: Readonly<
-  Record<
-    RuneBudgetTier,
-    'normalizer.tier.perfect' | 'normalizer.tier.greater' | 'normalizer.tier.normal'
-  >
-> = {
-  perfect: 'normalizer.tier.perfect',
-  greater: 'normalizer.tier.greater',
-  normal: 'normalizer.tier.normal',
-};
-
-function buildWeaponHelpTooltip(
-  tier: RuneBudgetTier,
-  socketables?: PoE2SocketablesArtifact,
-): string {
-  const catalog = getActivePoE2Socketables(socketables);
-  const ids = TIER_AUGMENT_IDS[tier];
-  const tierLabel = t(TIER_LABEL_KEYS[tier]);
-  const aps = formatAugmentEffectText(catalog, AUGMENT_IDS.quipolatl, 'aps_percent');
-  const chaos = formatAugmentEffectText(catalog, AUGMENT_IDS.citaqualotlChaos, 'flat_chaos');
-  return t('normalizer.help.weapon', {
-    tier: tierLabel,
-    iron: formatAugmentEffectText(catalog, ids.iron, 'phys_percent'),
-    fire: formatAugmentEffectText(catalog, ids.desert, 'flat_fire'),
-    cold: formatAugmentEffectText(catalog, ids.glacial, 'flat_cold'),
-    lightning: formatAugmentEffectText(catalog, ids.storm, 'flat_lightning'),
-    aps,
-    chaos,
-  });
-}
-
-function buildArmourHelpTooltip(
-  tier: RuneBudgetTier,
-  socketables?: PoE2SocketablesArtifact,
-): string {
-  const catalog = getActivePoE2Socketables(socketables);
-  const ids = TIER_AUGMENT_IDS[tier];
-  const tierLabel = t(TIER_LABEL_KEYS[tier]);
-  const fAr = formatAugmentEffectText(catalog, AUGMENT_IDS.foundations, 'flat_armour');
-  const fEv = formatAugmentEffectText(catalog, AUGMENT_IDS.foundations, 'flat_evasion');
-  const fEs = formatAugmentEffectText(catalog, AUGMENT_IDS.foundations, 'flat_es');
-  const foundations = `+${fAr}/+${fEv}/+${fEs}`;
-  return t('normalizer.help.armour', {
-    tier: tierLabel,
-    iron: formatAugmentEffectText(catalog, ids.iron, 'def_percent'),
-    foundations,
-    ward: formatAugmentEffectText(catalog, ids.ward, 'flat_ward'),
-    wardPct: formatAugmentEffectText(catalog, AUGMENT_IDS.wardingReinforcement, 'ward_percent'),
-    block: formatAugmentEffectText(catalog, AUGMENT_IDS.oxIdol, 'block_percent'),
-  });
 }
 
 function buildTierSegmentState(tier: RuneBudgetTier, isNone: boolean) {
@@ -325,7 +154,7 @@ function buildTierSegment(
   };
 }
 
-function buildWeaponToggleStates(config: RuneSubstitutionConfig, isNone: boolean) {
+function buildWeaponToggleStates(config: RuneOverrideSelection, isNone: boolean) {
   return [
     {
       key: 'allowApsCore',
@@ -345,7 +174,7 @@ function buildWeaponToggleStates(config: RuneSubstitutionConfig, isNone: boolean
 }
 
 function getVisibleArmourDefenseDims(
-  presence: BatchPresence,
+  presence: RuneOverridePresence,
   activeFocus: readonly ArmourDefenseFocus[],
 ): ArmourDefenseFocus[] {
   if (presence.total === 0) return [...ARMOUR_DEFENSE_FOCUS_ORDER];
@@ -354,7 +183,10 @@ function getVisibleArmourDefenseDims(
   );
 }
 
-function buildArmourDefenseFocusState(config: RuneSubstitutionConfig, presence: BatchPresence) {
+function buildArmourDefenseFocusState(
+  config: RuneOverrideSelection,
+  presence: RuneOverridePresence,
+) {
   const focusApplicable = isArmourDefenseFocusApplicable(config.armourRune.type);
   const activeFocus = getEffectiveArmourDefenseFocus(config.armourRune) ?? [];
   const visibleDims = new Set(getVisibleArmourDefenseDims(presence, activeFocus));
@@ -388,7 +220,6 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
       tier,
       allowApsCore: Boolean(cfg.weaponRune.allowApsCore),
       allowChaosCore: Boolean(cfg.weaponRune.allowChaosCore),
-      catalog: ctx.getSocketables(),
     });
     if (resolved) ctx.setRuneConfig({ weaponRune: resolved });
   };
@@ -398,7 +229,6 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
     const resolved = resolveArmourConfigByKey(getArmourRuneKey(cfg.armourRune), {
       tier,
       defenseFocus: cfg.armourRune.defenseFocus,
-      catalog: ctx.getSocketables(),
     });
     if (resolved) ctx.setRuneConfig({ armourRune: resolved });
   };
@@ -407,7 +237,7 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
     if (dim !== 'armour' && dim !== 'evasion' && dim !== 'es') return;
     const cfg = ctx.getRuneConfig();
     if (!isArmourDefenseFocusApplicable(cfg.armourRune.type)) return;
-    const presence = computeBatchPresence(ctx.getNormalizedMap());
+    const presence = ctx.getPresence();
     const prevFocus = getEffectiveArmourDefenseFocus(cfg.armourRune) ?? [];
     const visibleDims = getVisibleArmourDefenseDims(presence, prevFocus);
     const current = new Set<ArmourDefenseFocus>(prevFocus);
@@ -435,7 +265,7 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
       getHeader: () => t('normalizer.btn.weaponHeader'),
       getHelpLabel: () => t('normalizer.help.label'),
       getHelpTooltip: () =>
-        buildWeaponHelpTooltip(
+        formatWeaponRuneHelpText(
           ctx.getRuneConfig().weaponRune.tier ?? 'perfect',
           ctx.getSocketables(),
         ),
@@ -443,7 +273,7 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
       getOptions: () => {
         const cfg = ctx.getRuneConfig();
         const tier = cfg.weaponRune.tier ?? 'perfect';
-        return getWeaponRuneOptions(ctx.getSocketables(), tier).map((opt) => ({
+        return getWeaponRuneOptions(tier).map((opt) => ({
           key: opt.key,
           label: opt.label,
           meta: opt.meta,
@@ -455,7 +285,6 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
               tier: latest.weaponRune.tier ?? 'perfect',
               allowApsCore: Boolean(latest.weaponRune.allowApsCore),
               allowChaosCore: Boolean(latest.weaponRune.allowChaosCore),
-              catalog: ctx.getSocketables(),
             });
             if (!resolved) return;
             ctx.setRuneConfig({ weaponRune: resolved });
@@ -494,10 +323,10 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
       },
       getState: () => {
         const cfg = ctx.getRuneConfig();
-        const presence = computeBatchPresence(ctx.getNormalizedMap());
+        const presence = ctx.getPresence();
         const tier = cfg.weaponRune.tier ?? 'perfect';
         const currentKey = getWeaponRuneKey(cfg.weaponRune);
-        const options = getWeaponRuneOptions(ctx.getSocketables(), tier);
+        const options = getWeaponRuneOptions(tier);
         const currentOpt = options.find((o) => o.key === currentKey) ?? options[0];
         const labelWithMeta = currentOpt.meta
           ? `${currentOpt.label} (${currentOpt.meta})`
@@ -508,8 +337,8 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
           titleText: t('normalizer.activeWeaponRune', { label: labelWithMeta }),
           headerText: t('normalizer.btn.weaponHeader'),
           helpLabel: t('normalizer.help.label'),
-          helpTooltip: buildWeaponHelpTooltip(tier, ctx.getSocketables()),
-          buttonLabel: formatWeaponTargetLabel(cfg, ctx.getSocketables()),
+          helpTooltip: formatWeaponRuneHelpText(tier, ctx.getSocketables()),
+          buttonLabel: formatWeaponTargetLabel(cfg),
           isActive: false,
           isMuted: isNone,
           hidden: (ctx.hasFetchedBatch() || presence.total > 0) && !presence.hasWeapons,
@@ -525,14 +354,14 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
       getHeader: () => t('normalizer.btn.armourHeader'),
       getHelpLabel: () => t('normalizer.help.label'),
       getHelpTooltip: () =>
-        buildArmourHelpTooltip(
+        formatArmourRuneHelpText(
           ctx.getRuneConfig().armourRune.tier ?? 'perfect',
           ctx.getSocketables(),
         ),
       getOptions: () => {
         const cfg = ctx.getRuneConfig();
         const tier = cfg.armourRune.tier ?? 'perfect';
-        return getArmourRuneOptions(ctx.getSocketables(), tier).map((opt) => ({
+        return getArmourRuneOptions(tier).map((opt) => ({
           key: opt.key,
           label: opt.label,
           meta: opt.meta,
@@ -543,7 +372,6 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
             const resolved = resolveArmourConfigByKey(opt.key, {
               tier: latest.armourRune.tier ?? 'perfect',
               defenseFocus: latest.armourRune.defenseFocus,
-              catalog: ctx.getSocketables(),
             });
             if (!resolved) return;
             ctx.setRuneConfig({ armourRune: resolved });
@@ -552,7 +380,7 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
       },
       getSegments: () => {
         const cfg = ctx.getRuneConfig();
-        const presence = computeBatchPresence(ctx.getNormalizedMap());
+        const presence = ctx.getPresence();
         return [
           buildTierSegment(
             cfg.armourRune.tier ?? 'perfect',
@@ -567,10 +395,10 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
       },
       getState: () => {
         const cfg = ctx.getRuneConfig();
-        const presence = computeBatchPresence(ctx.getNormalizedMap());
+        const presence = ctx.getPresence();
         const tier = cfg.armourRune.tier ?? 'perfect';
         const currentKey = getArmourRuneKey(cfg.armourRune);
-        const options = getArmourRuneOptions(ctx.getSocketables(), tier);
+        const options = getArmourRuneOptions(tier);
         const currentOpt = options.find((o) => o.key === currentKey) ?? options[0];
         const labelWithMeta = currentOpt.meta
           ? `${currentOpt.label} (${currentOpt.meta})`
@@ -590,8 +418,8 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
           titleText: t('normalizer.activeArmourRune', { label: labelWithMeta }),
           headerText: t('normalizer.btn.armourHeader'),
           helpLabel: t('normalizer.help.label'),
-          helpTooltip: buildArmourHelpTooltip(tier, ctx.getSocketables()),
-          buttonLabel: formatArmourTargetLabel(cfg, ctx.getSocketables()),
+          helpTooltip: formatArmourRuneHelpText(tier, ctx.getSocketables()),
+          buttonLabel: formatArmourTargetLabel(cfg),
           isActive: false,
           isMuted: isNone,
           hidden: (ctx.hasFetchedBatch() || presence.total > 0) && !presence.hasArmours,
@@ -609,7 +437,7 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
       getTitle: () => t('normalizer.btn.sceptreTitle'),
       getHeader: () => t('normalizer.btn.sceptreHeader'),
       getOptions: () =>
-        getSceptreRuneOptions(ctx.getSocketables()).map((opt) => ({
+        getSceptreRuneOptions().map((opt) => ({
           key: opt.key,
           label: opt.label,
           meta: opt.meta,
@@ -618,9 +446,9 @@ export function buildNormalizerLeadingControls(ctx: NormalizerControlsContext): 
         })),
       getState: () => {
         const cfg = ctx.getRuneConfig();
-        const presence = computeBatchPresence(ctx.getNormalizedMap());
+        const presence = ctx.getPresence();
         const currentKey = getSceptreRuneKey(cfg.sceptreRune);
-        const options = getSceptreRuneOptions(ctx.getSocketables());
+        const options = getSceptreRuneOptions();
         const currentOpt = options.find((o) => o.key === currentKey) ?? options[0];
         const labelWithMeta = currentOpt.meta
           ? `${currentOpt.label} (${currentOpt.meta})`

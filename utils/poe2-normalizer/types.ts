@@ -71,24 +71,29 @@ export interface PoE2SocketablesArtifact {
   readonly socketBoundNames: readonly string[];
 }
 
-export interface WeaponRuneConfig {
-  type:
-    | 'auto_dps'
-    | 'phys_percent'
-    | 'flat_fire'
-    | 'flat_cold'
-    | 'flat_lightning'
-    | 'flat_chaos'
-    | 'none';
-  value: number;
+export type WeaponRuneMode =
+  | 'auto_dps'
+  | 'phys_percent'
+  | 'flat_fire'
+  | 'flat_cold'
+  | 'flat_lightning'
+  | 'flat_chaos'
+  | 'none';
+
+/**
+ * 武器符文覆寫的符號化選擇（Rune Override Selection）。
+ *
+ * 只描述「模式＋階級＋開關」，不內嵌任何數值或 augment ID；
+ * 實際增幅 ID、數值與說明一律在試算／格式化時由局部增幅規格表（catalog）解析。
+ */
+export interface WeaponRuneSelection {
+  readonly type: WeaponRuneMode;
   /** 符文預算階級上限（預設 'perfect'，可切換 'greater'／'normal'，自動與手動皆套用） */
-  tier?: RuneBudgetTier;
-  /** 正交開關：允許將最多 1 個可覆寫孔改插克特帕托靈魂核心（+5% 局部攻速）；預設關閉 */
-  allowApsCore?: boolean;
-  /** 正交開關：允許將最多 1 個可覆寫孔改插希特克拉多靈魂核心（19–29 混沌）；預設關閉 */
-  allowChaosCore?: boolean;
-  /** 對應 socketables.json 的 Metadata ID（供補裝成本查價） */
-  augmentId?: string;
+  readonly tier?: RuneBudgetTier;
+  /** 正交開關：允許將最多 1 個可覆寫孔改插克特帕托靈魂核心（局部攻速）；預設關閉 */
+  readonly allowApsCore?: boolean;
+  /** 正交開關：允許將最多 1 個可覆寫孔改插希特克拉多靈魂核心（混沌點傷）；預設關閉 */
+  readonly allowChaosCore?: boolean;
 }
 
 export type ArmourDefenseFocus = 'armour' | 'evasion' | 'es';
@@ -114,26 +119,26 @@ export const ARMOUR_DEFENSE_FIELD: Readonly<
   es: 'energyShield',
 };
 
-export interface ArmourRuneConfig {
-  type:
-    | 'auto_def'
-    | 'auto_ward'
-    | 'def_percent'
-    | 'flat_def'
-    | 'flat_ward'
-    | 'ward_percent'
-    | 'block_percent'
-    | 'none';
-  value: number;
+export type ArmourRuneMode =
+  | 'auto_def'
+  | 'auto_ward'
+  | 'def_percent'
+  | 'flat_def'
+  | 'flat_ward'
+  | 'ward_percent'
+  | 'block_percent'
+  | 'none';
+
+/** 防具符文覆寫的符號化選擇（不內嵌數值或 augment ID） */
+export interface ArmourRuneSelection {
+  readonly type: ArmourRuneMode;
   /** 符文預算階級上限（預設 'perfect'，可切換 'greater'／'normal'，自動與手動皆套用） */
-  tier?: RuneBudgetTier;
+  readonly tier?: RuneBudgetTier;
   /** 關注的傳統防禦維度子集合；空陣列或省略代表自動依每件裝備原生 > 0 的防禦維度計分 */
-  defenseFocus?: readonly ArmourDefenseFocus[];
-  /** 對應 socketables.json 的 Metadata ID（供補裝成本查價） */
-  augmentId?: string;
+  readonly defenseFocus?: readonly ArmourDefenseFocus[];
 }
 
-export function isArmourDefenseFocusApplicable(mode: ArmourRuneConfig['type']): boolean {
+export function isArmourDefenseFocusApplicable(mode: ArmourRuneMode): boolean {
   return mode === 'auto_def' || mode === 'def_percent';
 }
 
@@ -148,7 +153,7 @@ export function normalizeArmourDefenseFocus(raw: unknown): ArmourDefenseFocus[] 
 }
 
 export function getEffectiveArmourDefenseFocus(
-  armourRune: Pick<ArmourRuneConfig, 'type' | 'defenseFocus'>,
+  armourRune: Pick<ArmourRuneSelection, 'type' | 'defenseFocus'>,
 ): ArmourDefenseFocus[] | undefined {
   if (!isArmourDefenseFocusApplicable(armourRune.type)) return undefined;
   return normalizeArmourDefenseFocus(armourRune.defenseFocus);
@@ -167,58 +172,47 @@ export function sumFocusedArmourDefense(
   return total;
 }
 
-export interface SceptreRuneConfig {
-  type: 'spirit_percent' | 'none';
-  value: number;
-  augmentId?: string;
+export type SceptreRuneMode = 'spirit_percent' | 'none';
+
+/** 權杖符文覆寫的符號化選擇（精魂魔偶數值由 catalog 解析） */
+export interface SceptreRuneSelection {
+  readonly type: SceptreRuneMode;
 }
 
-export interface RuneSubstitutionConfig {
-  weaponRune: WeaponRuneConfig;
-  armourRune: ArmourRuneConfig;
-  sceptreRune?: SceptreRuneConfig;
+/** 單一正規化的符文覆寫選擇：結果頁、看板與釘選共用 */
+export interface RuneOverrideSelection {
+  readonly weaponRune: WeaponRuneSelection;
+  readonly armourRune: ArmourRuneSelection;
+  readonly sceptreRune?: SceptreRuneSelection;
 }
 
-export const DEFAULT_SCEPTRE_RUNE_CONFIG: SceptreRuneConfig = {
+export const DEFAULT_SCEPTRE_RUNE_SELECTION: SceptreRuneSelection = Object.freeze({
   type: 'spirit_percent',
-  value: 15,
-  augmentId: 'Metadata/Items/SoulCores/TalismanRabbit',
-};
+});
 
-export const DEFAULT_RUNE_CONFIG: RuneSubstitutionConfig = {
-  weaponRune: {
+/** 純試算預設（未指定選擇時）：完美鍛鐵物傷% / 完美鍛鐵防禦% / 精魂 */
+export const DEFAULT_RUNE_SELECTION: RuneOverrideSelection = Object.freeze({
+  weaponRune: Object.freeze({
     type: 'phys_percent',
-    value: 20,
     tier: 'perfect',
     allowApsCore: false,
     allowChaosCore: false,
-    augmentId: 'Metadata/Items/SoulCores/RuneEnhancePerfect',
-  },
-  armourRune: {
-    type: 'def_percent',
-    value: 20,
-    tier: 'perfect',
-    augmentId: 'Metadata/Items/SoulCores/RuneEnhancePerfect',
-  },
-  sceptreRune: DEFAULT_SCEPTRE_RUNE_CONFIG,
-};
+  }),
+  armourRune: Object.freeze({ type: 'def_percent', tier: 'perfect' }),
+  sceptreRune: DEFAULT_SCEPTRE_RUNE_SELECTION,
+});
 
 /** 結果頁／看板／釘選 UI 預設（無記憶選擇時開箱即用的自動推導模式） */
-export const DEFAULT_UI_RUNE_CONFIG: RuneSubstitutionConfig = {
-  weaponRune: {
+export const DEFAULT_UI_RUNE_SELECTION: RuneOverrideSelection = Object.freeze({
+  weaponRune: Object.freeze({
     type: 'auto_dps',
-    value: 0,
     tier: 'perfect',
     allowApsCore: false,
     allowChaosCore: false,
-  },
-  armourRune: {
-    type: 'auto_def',
-    value: 0,
-    tier: 'perfect',
-  },
-  sceptreRune: DEFAULT_SCEPTRE_RUNE_CONFIG,
-};
+  }),
+  armourRune: Object.freeze({ type: 'auto_def', tier: 'perfect' }),
+  sceptreRune: DEFAULT_SCEPTRE_RUNE_SELECTION,
+});
 
 export interface AugmentPlanItem {
   /** socketables.json 的 Metadata ID（內建或資料驅動） */

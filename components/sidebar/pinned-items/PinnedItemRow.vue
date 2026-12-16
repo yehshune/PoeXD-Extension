@@ -18,7 +18,7 @@ import type { MetaPart } from '../result-row/result-meta';
 import PinnedItemActions from './PinnedItemActions.vue';
 import PinnedItemCardView from './PinnedItemCardView.vue';
 import { RARITY_COLOURS, resolveRarityClass } from './pinned-item-card';
-import type { PinnedOverrideSummary } from './pinned-item-override';
+import type { NormalizedOverrideSummary as PinnedOverrideSummary } from '@/utils/poe2-item-normalizer';
 import type { PinnedPriceComparison } from './pinned-item-sort';
 import type { PinnedItemTransientState } from './usePinnedItems';
 

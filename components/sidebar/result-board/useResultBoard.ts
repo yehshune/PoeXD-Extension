@@ -22,7 +22,7 @@ import {
   formatActiveRuneTargets,
   formatNormalizedOverrideSummary,
   type NormalizedOverrideSummary,
-} from '@/utils/poe2-normalizer/display';
+} from '@/utils/poe2-item-normalizer';
 import {
   notifyBoardToast,
   travelBoardEntries,
@@ -35,7 +35,6 @@ import {
   MIN_OFFICIAL_SELLER_COUNT,
 } from '@/utils/result-board/board-filter-store';
 import type { BoardLoadPreset } from '@/utils/result-board/board-load-preset';
-import { resolveBoardOverridePresence } from '@/utils/result-board/board-override';
 import {
   describeMatchedMods,
   parsePriceBound,
@@ -80,7 +79,6 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     modDictTick,
     ensureModDictionary,
     runeConfig,
-    socketables,
     overrideMetrics,
     priceFilterModel,
     projection: rawProjection,
@@ -173,13 +171,9 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     return overrideSummaryById.value.get(id);
   }
   const overrideTargetText = computed(() => {
-    const metrics = availableOverrideMetrics.value;
-    if (metrics.length === 0) return '';
-    return formatActiveRuneTargets(
-      runeConfig.value,
-      resolveBoardOverridePresence(metrics),
-      socketables.value,
-    );
+    const result = overrideMetrics.value;
+    if (!result || result.availableMetrics.length === 0) return '';
+    return formatActiveRuneTargets(runeConfig.value, result.presence);
   });
   const itemMinSellerCount = computed({
     get: () => filterState.value.itemMinSellerCount,

@@ -5,7 +5,7 @@ import {
 } from '@/entrypoints/content/logic/result-board-runtime';
 import { useCurrencyRates } from '@/components/sidebar/composables/useCurrencyRates';
 import { useDebouncedRef } from '@/components/sidebar/composables/useDebouncedSearch';
-import { usePoe2RuneConfig } from '@/components/sidebar/composables/usePoe2RuneConfig';
+import { useRuneOverride } from '@/components/sidebar/composables/useRuneOverride';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type { BoardFilterState } from '@/utils/result-board/board-filter-store';
@@ -98,11 +98,11 @@ export function useResultBoardProjectionSync(options: UseResultBoardProjectionSy
   );
 
   const {
-    runeConfig,
+    selection: runeConfig,
     socketables,
-    exchangeIdMap,
+    currencyExchangeIds,
     enabled: runeOverrideEnabled,
-  } = usePoe2RuneConfig(version, { active: RESULT_BOARD_RUNE_OVERRIDE_ENABLED });
+  } = useRuneOverride(version, { active: RESULT_BOARD_RUNE_OVERRIDE_ENABLED });
 
   const overrideMetrics = computed<BoardOverrideMetricsResult | undefined>(() => {
     if (version !== 'poe2' || !toValue(enabled) || !runeOverrideEnabled.value) return undefined;
@@ -112,7 +112,7 @@ export function useResultBoardProjectionSync(options: UseResultBoardProjectionSy
       runeConfig.value,
       {
         socketables: socketables.value,
-        currencyExchangeIds: exchangeIdMap.value,
+        currencyExchangeIds: currencyExchangeIds.value,
         rates: rates.value,
       },
     );

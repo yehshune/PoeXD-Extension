@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_RUNE_CONFIG,
+  DEFAULT_RUNE_SELECTION,
   normalizePoe2Item,
   resolveEquipmentSlot,
   type RawPoeItem,
@@ -39,8 +39,8 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
       };
 
       const res = normalizePoe2Item(pureWardChest, {
-        ...DEFAULT_RUNE_CONFIG,
-        armourRune: { type: 'auto_ward', value: 0 },
+        ...DEFAULT_RUNE_SELECTION,
+        armourRune: { type: 'auto_ward' },
       });
       expect(res?.type).toBe('armour');
       if (res?.type !== 'armour') return;
@@ -79,8 +79,8 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
       };
 
       const res = normalizePoe2Item(hybridWardChest, {
-        ...DEFAULT_RUNE_CONFIG,
-        armourRune: { type: 'auto_ward', value: 0 },
+        ...DEFAULT_RUNE_SELECTION,
+        armourRune: { type: 'auto_ward' },
       });
       expect(res?.type).toBe('armour');
       if (res?.type !== 'armour') return;
@@ -132,8 +132,8 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
       };
 
       const cleanRes = normalizePoe2Item(weapon, {
-        ...DEFAULT_RUNE_CONFIG,
-        weaponRune: { type: 'none', value: 0 },
+        ...DEFAULT_RUNE_SELECTION,
+        weaponRune: { type: 'none' },
       });
       expect(cleanRes?.type).toBe('weapon');
       if (cleanRes?.type !== 'weapon') return;
@@ -175,8 +175,8 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
       };
 
       const res = normalizePoe2Item(chest, {
-        ...DEFAULT_RUNE_CONFIG,
-        armourRune: { type: 'auto_def', value: 0 },
+        ...DEFAULT_RUNE_SELECTION,
+        armourRune: { type: 'auto_def' },
       });
       expect(res?.type).toBe('armour');
       if (res?.type !== 'armour') return;
@@ -309,8 +309,8 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
       };
 
       const withAps = normalizePoe2Item(weapon, {
-        ...DEFAULT_RUNE_CONFIG,
-        weaponRune: { type: 'flat_lightning', value: 20.5, allowApsCore: true },
+        ...DEFAULT_RUNE_SELECTION,
+        weaponRune: { type: 'flat_lightning', tier: 'perfect', allowApsCore: true },
       });
       expect(withAps?.type).toBe('weapon');
       if (withAps?.type !== 'weapon') return;
@@ -338,7 +338,7 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
         sockets: [{ group: 0, type: 'rune' }],
         properties: [{ name: '精魂', type: 40, values: [['100', 0]] }],
       };
-      const res = normalizePoe2Item(twSceptre, DEFAULT_RUNE_CONFIG, {
+      const res = normalizePoe2Item(twSceptre, DEFAULT_RUNE_SELECTION, {
         rates: {
           primary: 'exalted',
           rates: { exalted: 1, etcher: 10, 'rabbit-idol': 5 },
@@ -386,8 +386,8 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
       };
 
       const autoDps = normalizePoe2Item(eleBow, {
-        ...DEFAULT_RUNE_CONFIG,
-        weaponRune: { type: 'auto_dps', value: 0, allowApsCore: false },
+        ...DEFAULT_RUNE_SELECTION,
+        weaponRune: { type: 'auto_dps', allowApsCore: false },
       });
       expect(autoDps?.type).toBe('weapon');
       if (autoDps?.type !== 'weapon') return;
@@ -410,8 +410,8 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
         extended: { dps: 1200, pdps: 0, edps: 1200 },
       };
       const highAutoWithAps = normalizePoe2Item(highEleBow, {
-        ...DEFAULT_RUNE_CONFIG,
-        weaponRune: { type: 'auto_dps', value: 0, allowApsCore: true },
+        ...DEFAULT_RUNE_SELECTION,
+        weaponRune: { type: 'auto_dps', allowApsCore: true },
       });
       expect(highAutoWithAps?.type).toBe('weapon');
       if (highAutoWithAps?.type !== 'weapon') return;
@@ -435,8 +435,8 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
         extended: { dps: 576, pdps: 576, edps: 0 },
       };
       const autoPhysWin = normalizePoe2Item(physAxe, {
-        ...DEFAULT_RUNE_CONFIG,
-        weaponRune: { type: 'auto_dps', value: 0, allowApsCore: false },
+        ...DEFAULT_RUNE_SELECTION,
+        weaponRune: { type: 'auto_dps', allowApsCore: false },
       });
       expect(autoPhysWin?.type).toBe('weapon');
       if (autoPhysWin?.type !== 'weapon') return;
@@ -464,8 +464,8 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
 
       // auto_dps (greater) on pure elemental bow: 2x Greater Storm (15.5) * 2.0 APS = +62 eDPS -> 462
       const autoDpsGreater = normalizePoe2Item(eleBow, {
-        ...DEFAULT_RUNE_CONFIG,
-        weaponRune: { type: 'auto_dps', value: 0, tier: 'greater' },
+        ...DEFAULT_RUNE_SELECTION,
+        weaponRune: { type: 'auto_dps', tier: 'greater' },
       });
       expect(autoDpsGreater?.type).toBe('weapon');
       if (autoDpsGreater?.type === 'weapon') {
@@ -475,8 +475,8 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
 
       // allowChaosCore on auto_dps: 1x Citaqualotl (24) + 1x Perfect Storm (20.5) = 44.5 * 2 = +89 > 2x Storm (+82)
       const autoWithChaos = normalizePoe2Item(eleBow, {
-        ...DEFAULT_RUNE_CONFIG,
-        weaponRune: { type: 'auto_dps', value: 0, tier: 'perfect', allowChaosCore: true },
+        ...DEFAULT_RUNE_SELECTION,
+        weaponRune: { type: 'auto_dps', tier: 'perfect', allowChaosCore: true },
       });
       expect(autoWithChaos?.type).toBe('weapon');
       if (autoWithChaos?.type === 'weapon') {
@@ -505,8 +505,8 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
         extended: { ward: 990 },
       };
       const autoDefWard = normalizePoe2Item(pureWardChest, {
-        ...DEFAULT_RUNE_CONFIG,
-        armourRune: { type: 'auto_def', value: 0, tier: 'perfect' },
+        ...DEFAULT_RUNE_SELECTION,
+        armourRune: { type: 'auto_def', tier: 'perfect' },
       });
       expect(autoDefWard?.type).toBe('armour');
       if (autoDefWard?.type === 'armour') {
@@ -516,8 +516,8 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
 
       // normal tier budget: 2x Storm Rune (1-20, avg 10.5) * 2.0 APS = +42 eDPS -> 442
       const autoDpsNormal = normalizePoe2Item(eleBow, {
-        ...DEFAULT_RUNE_CONFIG,
-        weaponRune: { type: 'auto_dps', value: 0, tier: 'normal' },
+        ...DEFAULT_RUNE_SELECTION,
+        weaponRune: { type: 'auto_dps', tier: 'normal' },
       });
       expect(autoDpsNormal?.type).toBe('weapon');
       if (autoDpsNormal?.type === 'weapon') {
@@ -540,8 +540,8 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
         extended: { ar: 500 },
       };
       const armourNormal = normalizePoe2Item(normalChest, {
-        ...DEFAULT_RUNE_CONFIG,
-        armourRune: { type: 'def_percent', value: 16, tier: 'normal' },
+        ...DEFAULT_RUNE_SELECTION,
+        armourRune: { type: 'def_percent', tier: 'normal' },
       });
       expect(armourNormal?.type).toBe('armour');
       if (armourNormal?.type === 'armour') {
@@ -568,8 +568,8 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
       };
 
       const defOverride = normalizePoe2Item(shield, {
-        ...DEFAULT_RUNE_CONFIG,
-        armourRune: { type: 'def_percent', value: 20 },
+        ...DEFAULT_RUNE_SELECTION,
+        armourRune: { type: 'def_percent', tier: 'perfect' },
       });
       expect(defOverride?.type).toBe('armour');
       if (defOverride?.type !== 'armour') return;
@@ -580,8 +580,8 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
       expect(defOverride.potential.armour).toBe(480);
 
       const blockOverride = normalizePoe2Item(shield, {
-        ...DEFAULT_RUNE_CONFIG,
-        armourRune: { type: 'block_percent', value: 15 },
+        ...DEFAULT_RUNE_SELECTION,
+        armourRune: { type: 'block_percent' },
       });
       expect(blockOverride?.type).toBe('armour');
       if (blockOverride?.type !== 'armour') return;
@@ -661,7 +661,7 @@ describe('PoE 2 1.0 Rune Override engine (ADR-0027)', () => {
         ],
         extended: { dps: 300, pdps: 300, edps: 0 },
       };
-      const res = normalizePoe2Item(corruptedBow, DEFAULT_RUNE_CONFIG, {
+      const res = normalizePoe2Item(corruptedBow, DEFAULT_RUNE_SELECTION, {
         socketables: restrictedCatalog,
       });
       expect(res?.plan).toEqual([]);

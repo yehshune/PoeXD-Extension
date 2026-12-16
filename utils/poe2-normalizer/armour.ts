@@ -33,16 +33,14 @@ import {
   TIER_AUGMENT_IDS,
   findAugmentById,
   getActivePoE2Socketables,
-  getAugmentEffect,
   getAugmentScalarValue,
-  getEffectScalarValue,
   inferAugmentTypeFromItem,
   isAugmentAllowedOnItem,
 } from './socketables';
 import {
   ARMOUR_DEFENSE_FIELD,
   ARMOUR_DEFENSE_FOCUS_ORDER,
-  DEFAULT_SCEPTRE_RUNE_CONFIG,
+  DEFAULT_SCEPTRE_RUNE_SELECTION,
   getEffectiveArmourDefenseFocus,
   sumFocusedArmourDefense,
   type ArmourNormalizedStats,
@@ -50,7 +48,7 @@ import {
   type AugmentPlanItem,
   type NormalizePoe2Options,
   type RawPoeItem,
-  type RuneSubstitutionConfig,
+  type RuneOverrideSelection,
   type SceptreNormalizedStats,
   type SocketAnalysis,
 } from './types';
@@ -165,7 +163,7 @@ const toArmourSnapshot = (ev: ArmourEval) => ({
 export function normalizeArmour(
   raw: RawPoeItem,
   socketAnalysis: SocketAnalysis,
-  config: RuneSubstitutionConfig,
+  config: RuneOverrideSelection,
   options?: NormalizePoe2Options,
 ): ArmourNormalizedStats {
   const catalog = getActivePoE2Socketables(options?.socketables);
@@ -379,22 +377,23 @@ export function normalizeArmour(
   const tierIds = TIER_AUGMENT_IDS[tier];
   const ironId = tierIds.iron;
   const ironEntry = findAugmentById(catalog, ironId);
-  const ironVal = getAugmentScalarValue(catalog, ironId, 'def_percent', 20);
+  const ironVal = getAugmentScalarValue(catalog, ironId, 'def_percent', 0);
   const foundationsEntry = findAugmentById(catalog, AUGMENT_IDS.foundations);
-  const foundAr = getAugmentScalarValue(catalog, AUGMENT_IDS.foundations, 'flat_armour', 30);
-  const foundEv = getAugmentScalarValue(catalog, AUGMENT_IDS.foundations, 'flat_evasion', 30);
-  const foundEs = getAugmentScalarValue(catalog, AUGMENT_IDS.foundations, 'flat_es', 10);
+  const foundAr = getAugmentScalarValue(catalog, AUGMENT_IDS.foundations, 'flat_armour', 0);
+  const foundEv = getAugmentScalarValue(catalog, AUGMENT_IDS.foundations, 'flat_evasion', 0);
+  const foundEs = getAugmentScalarValue(catalog, AUGMENT_IDS.foundations, 'flat_es', 0);
   const wardFlatId = tierIds.ward;
   const wardFlatEntry = findAugmentById(catalog, wardFlatId);
-  const wardFlatVal = getAugmentScalarValue(catalog, wardFlatId, 'flat_ward', 30);
+  const wardFlatVal = getAugmentScalarValue(catalog, wardFlatId, 'flat_ward', 0);
   const wardPctEntry = findAugmentById(catalog, AUGMENT_IDS.wardingReinforcement);
-  const wardPctVal = getEffectScalarValue(
-    getAugmentEffect(wardPctEntry, 'ward_percent') ?? { kind: 'ward_percent', value: 20 },
+  const wardPctVal = getAugmentScalarValue(
+    catalog,
+    AUGMENT_IDS.wardingReinforcement,
+    'ward_percent',
+    0,
   );
   const oxEntry = findAugmentById(catalog, AUGMENT_IDS.oxIdol);
-  const oxVal = getEffectScalarValue(
-    getAugmentEffect(oxEntry, 'block_percent') ?? { kind: 'block_percent', value: 15 },
-  );
+  const oxVal = getAugmentScalarValue(catalog, AUGMENT_IDS.oxIdol, 'block_percent', 0);
 
   const evaluateBestWard = (): ArmourEval => {
     const flatAllowed = isAugmentAllowedOnItem(wardFlatEntry, socketAnalysis);
@@ -498,17 +497,11 @@ export function normalizeArmour(
   } else if (armourRune.type === 'auto_ward') {
     best = evaluateBestWard();
   } else if (armourRune.type === 'def_percent') {
-    const augId =
-      armourRune.augmentId ??
-      (armourRune.value <= 16
-        ? AUGMENT_IDS.iron
-        : armourRune.value <= 18
-          ? AUGMENT_IDS.greaterIron
-          : AUGMENT_IDS.perfectIron);
+    const augId = ironId;
     const entry = findAugmentById(catalog, augId);
     best = isAugmentAllowedOnItem(entry, socketAnalysis)
       ? evaluateCombo({
-          defPercent: Math.round(targetSockets * armourRune.value * runeMult),
+          defPercent: Math.round(targetSockets * ironVal * runeMult),
           plan: [
             {
               augmentId: augId,
@@ -539,17 +532,11 @@ export function normalizeArmour(
       best = keepCurrent();
     }
   } else if (armourRune.type === 'flat_ward') {
-    const augId =
-      armourRune.augmentId ??
-      (armourRune.value <= 20
-        ? AUGMENT_IDS.ward
-        : armourRune.value <= 25
-          ? AUGMENT_IDS.greaterWard
-          : AUGMENT_IDS.perfectWard);
+    const augId = wardFlatId;
     const entry = findAugmentById(catalog, augId);
     best = isAugmentAllowedOnItem(entry, socketAnalysis)
       ? evaluateCombo({
-          flatWard: Math.round(targetSockets * armourRune.value * runeMult),
+          flatWard: Math.round(targetSockets * wardFlatVal * runeMult),
           plan: [
             {
               augmentId: augId,
@@ -563,7 +550,7 @@ export function normalizeArmour(
   } else if (armourRune.type === 'ward_percent') {
     best = isAugmentAllowedOnItem(wardPctEntry, socketAnalysis)
       ? evaluateCombo({
-          wardPercent: Math.round(targetSockets * armourRune.value * runeMult),
+          wardPercent: Math.round(targetSockets * wardPctVal * runeMult),
           plan: [
             {
               augmentId: AUGMENT_IDS.wardingReinforcement,
@@ -576,9 +563,8 @@ export function normalizeArmour(
       : keepCurrent();
   } else if (armourRune.type === 'block_percent') {
     if (hasShieldBlock && isAugmentAllowedOnItem(oxEntry, socketAnalysis)) {
-      const pct = armourRune.value > 0 ? armourRune.value : oxVal;
       best = evaluateCombo({
-        blockPercent: Math.round(targetSockets * pct * idolMult),
+        blockPercent: Math.round(targetSockets * oxVal * idolMult),
         plan: [
           {
             augmentId: AUGMENT_IDS.oxIdol,
@@ -657,7 +643,7 @@ export function normalizeArmour(
 export function normalizeSceptre(
   raw: RawPoeItem,
   socketAnalysis: SocketAnalysis,
-  config: RuneSubstitutionConfig,
+  config: RuneOverrideSelection,
   options?: NormalizePoe2Options,
 ): SceptreNormalizedStats | null {
   const currentSpirit = extractSpiritProperty(raw.properties);
@@ -703,19 +689,15 @@ export function normalizeSceptre(
     });
   const cleanSpirit = evalSpirit(0);
 
-  const sceptreRune = config.sceptreRune ?? DEFAULT_SCEPTRE_RUNE_CONFIG;
+  const sceptreRune = config.sceptreRune ?? DEFAULT_SCEPTRE_RUNE_SELECTION;
   const rabbitEntry = findAugmentById(catalog, AUGMENT_IDS.rabbitIdol);
-  const rabbitVal = getEffectScalarValue(
-    getAugmentEffect(rabbitEntry, 'spirit_percent') ?? { kind: 'spirit_percent', value: 15 },
-  );
+  const rabbitVal = getAugmentScalarValue(catalog, AUGMENT_IDS.rabbitIdol, 'spirit_percent', 0);
 
   const canUseRabbit =
     sceptreRune.type === 'spirit_percent' &&
     socketAnalysis.overridableSockets >= 1 &&
     isAugmentAllowedOnItem(rabbitEntry, socketAnalysis);
-  const targetIncSpirit = canUseRabbit
-    ? Math.round((sceptreRune.value > 0 ? sceptreRune.value : rabbitVal) * idolMult)
-    : 0;
+  const targetIncSpirit = canUseRabbit ? Math.round(rabbitVal * idolMult) : 0;
   // 換不了兔子神像時保留現有符文；只有選「純淨底」才扣除未鎖定的符文
   const keptIncSpirit =
     canUseRabbit || sceptreRune.type === 'none' ? lockedIncSpirit : runeIncSpirit;

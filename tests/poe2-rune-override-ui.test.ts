@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  ResultItemNormalizerAdapter,
-  type PersistedRuneSelection,
-  type RuneSelectionStorage,
-} from '@/entrypoints/content/logic/result-item-normalizer';
+import { ResultItemNormalizerAdapter } from '@/entrypoints/content/logic/result-item-normalizer';
+import type { PersistedRuneSelection } from '@/utils/poe2-item-normalizer';
+import { createRuneOverrideRuntime, type RuneOverrideRuntime } from '@/utils/rune-override-runtime';
+import { createFakeRuneOverrideHost } from '@/utils/rune-override-runtime/fake-host';
 import { ResultSortControllerAdapter } from '@/entrypoints/content/logic/result-sort-controller';
 import { SORT_BANNER_CLASS } from '@/entrypoints/content/logic/result-sort-styles';
 import { setActiveDisplayLocale } from '@/utils/i18n';
@@ -43,19 +42,15 @@ function makeRowHtml(id: string, additionalHtml: string): string {
 }
 
 function createMemoryStorage(initial: PersistedRuneSelection | null = null) {
-  let current = initial;
+  const host = createFakeRuneOverrideHost({ stored: initial });
   return {
-    get current() {
-      return current;
+    get saved() {
+      return host.state.saved;
     },
-    storage: {
-      async load() {
-        return current;
-      },
-      async save(selection: PersistedRuneSelection) {
-        current = selection;
-      },
-    } satisfies RuneSelectionStorage,
+    get current() {
+      return host.state.stored as PersistedRuneSelection | null;
+    },
+    runtime: createRuneOverrideRuntime({ version: 'poe2', host }),
   };
 }
 
@@ -162,7 +157,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
   });
 
   function setup(opts?: {
-    storage?: RuneSelectionStorage;
+    runtime?: RuneOverrideRuntime;
     rates?: CurrencyRateSnapshot;
     prices?: Record<string, number>;
   }) {
@@ -179,7 +174,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       cache,
       () => sorter?.onMetricsChanged(),
       () => reorderFlag,
-      opts?.storage,
+      opts?.runtime ?? createMemoryStorage().runtime,
       () => currentRates,
     );
     sorter = new ResultSortControllerAdapter('poe2', document, priceSource, normalizer);
@@ -206,7 +201,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       cache,
       normalizer: norm,
       sorter: sort,
-    } = setup({ storage: createMemoryStorage().storage });
+    } = setup({ runtime: createMemoryStorage().runtime });
     const { results, rowTotal } = mountTradeDom(
       makeRowHtml(
         'w1',
@@ -297,7 +292,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
 
   it('武器選單內正交「允許 1 孔攻速核心」與「允許 1 孔混沌核心」預設關閉、可獨立切換並依情境停用', () => {
     const mem = createMemoryStorage();
-    const { cache, normalizer: norm, sorter: sort } = setup({ storage: mem.storage });
+    const { cache, normalizer: norm, sorter: sort } = setup({ runtime: mem.runtime });
     const { results, rowTotal } = mountTradeDom(
       makeRowHtml(
         'w1',
@@ -360,7 +355,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       normalizer: norm,
       sorter: sort,
     } = setup({
-      storage: createMemoryStorage().storage,
+      runtime: createMemoryStorage().runtime,
       rates: {
         primary: 'exalted',
         rates: {
@@ -459,7 +454,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       normalizer: norm,
       sorter: sort,
     } = setup({
-      storage: createMemoryStorage().storage,
+      runtime: createMemoryStorage().runtime,
       rates: {
         primary: 'exalted',
         rates: {
@@ -526,13 +521,56 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     expect(bannerText).toContain('目標：最佳總傷');
   });
 
+  it('cp_ratio 下無法換算成本的物品（未知通貨標價）一律排在最後，而不是當成 0 混在中間', () => {
+    const {
+      cache,
+      normalizer: norm,
+      sorter: sort,
+    } = setup({
+      rates: { primary: 'exalted', rates: { exalted: 1 } },
+    });
+    const { results, rowTotal, resultSet } = mountTradeDom(
+      ['w-unpriced', 'w-weak', 'w-strong']
+        .map((id) =>
+          makeRowHtml(
+            id,
+            '<span data-field="dps" class="s lc">DPS<span class="colourAugmented">500</span></span>',
+          ),
+        )
+        .join(''),
+    );
+    const unpriced = makeWeapon('w-unpriced', { dps: 900, sockets: 2, quality: 20 });
+    (unpriced.listing.price as { currency: string }).currency = 'mystery-orb';
+    const weak = makeWeapon('w-weak', { dps: 300, sockets: 2, quality: 20, priceAmount: 100 });
+    const strong = makeWeapon('w-strong', { dps: 600, sockets: 2, quality: 20, priceAmount: 100 });
+
+    cache.ingestBatch([unpriced, weak, strong], { sourceSearchId: 's-np', league: 'Standard' });
+    const batch = {
+      searchId: 's-np',
+      league: 'Standard',
+      results: [unpriced, weak, strong],
+      isNewSearch: true,
+    };
+    norm.onFetchBatch(batch);
+    sort.onFetchBatch(batch);
+    sort.apply(results);
+
+    expect(norm.getSortMetric('cp_ratio', 'w-unpriced')).toBeUndefined();
+    rowTotal.querySelector<HTMLElement>('.poexd-sort-popover [data-value="cp_ratio"]')!.click();
+    expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
+      'w-strong',
+      'w-weak',
+      'w-unpriced',
+    ]);
+  });
+
   it('非裝備搜尋批次（如戒指／通貨）會自動隱藏武器、防具與權杖覆寫按鈕與裝備排序項目', () => {
     const {
       cache,
       normalizer: norm,
       sorter: sort,
     } = setup({
-      storage: createMemoryStorage().storage,
+      runtime: createMemoryStorage().runtime,
     });
     const { results, rowTotal } = mountTradeDom(makeRowHtml('ring-1', ''));
     const ring = {
@@ -580,7 +618,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       normalizer: norm,
       sorter: sort,
     } = setup({
-      storage: createMemoryStorage().storage,
+      runtime: createMemoryStorage().runtime,
       rates: {
         primary: 'divine',
         rates: {
@@ -622,7 +660,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       normalizer: norm,
       sorter: sort,
     } = setup({
-      storage: createMemoryStorage().storage,
+      runtime: createMemoryStorage().runtime,
     });
     const { results, rowTotal } = mountTradeDom(
       makeRowHtml(
@@ -705,7 +743,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       normalizer: norm,
       sorter: sort,
     } = setup({
-      storage: createMemoryStorage({ armourKey: 'auto_ward', armourTier: 'perfect' }).storage,
+      runtime: createMemoryStorage({ armourKey: 'auto_ward', armourTier: 'perfect' }).runtime,
     });
     const { results, rowTotal } = mountTradeDom(
       makeRowHtml(

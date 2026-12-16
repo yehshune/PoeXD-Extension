@@ -1,6 +1,6 @@
 import { inject, provide, type InjectionKey, type Ref } from 'vue';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
-import type { NormalizedOverrideSummary } from '@/utils/poe2-normalizer/display';
+import type { NormalizedOverrideSummary } from '@/utils/poe2-item-normalizer';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type { SellerSummary } from '@/utils/result-board/board-projection';

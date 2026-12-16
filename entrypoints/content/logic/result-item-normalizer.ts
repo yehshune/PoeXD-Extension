@@ -7,37 +7,22 @@
  * - 支援補裝／落地總成本（Effective Cost）、語境化工具列隱藏與自訂即時懸停拆解卡
  */
 import {
-  DEFAULT_SCEPTRE_RUNE_CONFIG,
-  DEFAULT_UI_RUNE_CONFIG,
-  createResultNormalizedItems,
-  normalizePoe2Item,
-  type NormalizedItemStats,
-  type PoE2SocketablesArtifact,
-  type RawPoeItem,
-  type RuneSubstitutionConfig,
+  computeRuneOverridePresence,
+  evaluateRuneOverrideBatch,
+  type RuneOverrideEntryInput,
+  type RuneOverrideEvaluation,
+  type RuneOverrideMetricKey,
+  type RuneOverridePresence,
+  type RuneOverrideSelection,
 } from '@/utils/poe2-item-normalizer';
-import {
-  createChromeRuneSelectionStorage,
-  materializeRuneConfigFromSelection,
-  parsePersistedRuneSelection,
-  type PersistedRuneSelection,
-  type RuneSelectionStorage,
-} from '@/utils/poe2-normalizer/preset-storage';
-import {
-  getArmourRuneKey,
-  getArmourRuneOptions,
-  getSceptreRuneKey,
-  getSceptreRuneOptions,
-  getWeaponRuneKey,
-  getWeaponRuneOptions,
-} from '@/utils/poe2-normalizer/presets';
-import { loadPoE2Socketables } from '@/utils/poe2-normalizer/socketables';
 import type { CurrencyRateSnapshot, ListingPrice } from '@/utils/price-comparison';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
 import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
-import { loadTradeDictionaries } from '@/utils/trade-stat-dictionary';
-import { loadCurrencyExchangeIdMap } from '@/utils/tw-currency-exchange';
+import {
+  getPageRuneOverrideRuntime,
+  type RuneOverrideRuntime,
+} from '@/utils/rune-override-runtime';
 import type { ResultFetchBatch } from './result-enhancement-host-port';
 import {
   ensureResultEnhancementStyle,
@@ -47,50 +32,37 @@ import {
   buildNormalizerLeadingControls,
   getNormalizerActiveTargetSummary,
   getNormalizerHiddenSortModes,
-  getNormalizerSortMetric,
 } from './result-item-normalizer-controls';
 import { removeOverrideHoverPopover } from './result-item-normalizer-hover';
 import { renderInlinePopupOverrides } from './result-item-normalizer-inline';
 import { collectResultRows, resolveMappedRowId } from './result-left-actions';
 import type { SortExtraControl, SortMode } from './result-sort-modes';
 
-export {
-  getArmourRuneOptions,
-  getSceptreRuneOptions,
-  getWeaponRuneOptions,
-  parsePersistedRuneSelection,
-  type PersistedRuneSelection,
-  type RuneSelectionStorage,
-};
-
-function extractListingPrice(entry: { listing?: unknown }): ListingPrice | undefined {
-  const listing = entry.listing as { price?: { amount?: unknown; currency?: unknown } } | undefined;
-  const p = listing?.price;
-  if (p && typeof p.amount === 'number' && typeof p.currency === 'string') {
-    return { amount: p.amount, currency: p.currency };
-  }
-  return undefined;
+function toEntryInput(entry: unknown): RuneOverrideEntryInput | undefined {
+  if (!entry || typeof entry !== 'object') return undefined;
+  const { id, item, listing } = entry as { id?: unknown; item?: unknown; listing?: unknown };
+  if (typeof id !== 'string' || !item) return undefined;
+  const price = (listing as { price?: { amount?: unknown; currency?: unknown } } | undefined)
+    ?.price;
+  const listingPrice: ListingPrice | undefined =
+    price && typeof price.amount === 'number' && typeof price.currency === 'string'
+      ? { amount: price.amount, currency: price.currency }
+      : undefined;
+  return { id, item, listingPrice };
 }
+
+const EMPTY_PRESENCE: RuneOverridePresence = computeRuneOverridePresence([]);
 
 export class ResultItemNormalizerAdapter {
   private enabled = true;
   private scopeActive = true;
-  private disposed = false;
   private activeSearchId?: string;
   private hasFetchedBatch = false;
-  private normalizedMap: Record<string, NormalizedItemStats> = {};
-  private runeConfig: RuneSubstitutionConfig = {
-    weaponRune: { ...DEFAULT_UI_RUNE_CONFIG.weaponRune },
-    armourRune: { ...DEFAULT_UI_RUNE_CONFIG.armourRune },
-    sceptreRune: { ...DEFAULT_SCEPTRE_RUNE_CONFIG },
-  };
-  private userOverrodeWeapon = false;
-  private userOverrodeArmour = false;
-  private userOverrodeSceptre = false;
-  private socketables?: PoE2SocketablesArtifact;
-  private exchangeIdMap?: Record<string, string>;
+  private evaluations = new Map<string, RuneOverrideEvaluation>();
+  private presence: RuneOverridePresence = EMPTY_PRESENCE;
   private popoverDismissCleanup: (() => void) | null = null;
-  private readonly storage: RuneSelectionStorage;
+  private readonly runtime: RuneOverrideRuntime;
+  private readonly unsubscribeRuntime: () => void;
 
   constructor(
     private readonly version: PoeVersion,
@@ -98,13 +70,16 @@ export class ResultItemNormalizerAdapter {
     private readonly cache: TradeResultCache,
     private readonly onMetricsChanged: () => void,
     private readonly isReordering: () => boolean,
-    storage?: RuneSelectionStorage,
+    runtime?: RuneOverrideRuntime,
     private readonly getRates?: () => CurrencyRateSnapshot | undefined,
   ) {
-    this.storage = storage ?? createChromeRuneSelectionStorage(version);
+    this.runtime = runtime ?? getPageRuneOverrideRuntime(version);
+    // 選擇或規格表／交易所對照更新時重算目前搜尋（同一分頁內與看板、釘選共用同一份執行期）
+    this.unsubscribeRuntime = this.runtime.subscribe(() => {
+      if (this.activeSearchId && this.evaluations.size > 0) this.recomputeActiveSearch();
+    });
     if (this.version === 'poe2') {
-      void this.hydrateSavedRunes();
-      void this.loadStaticArtifacts();
+      this.runtime.activate();
       this.registerPopoverDismissListeners();
     }
   }
@@ -123,82 +98,31 @@ export class ResultItemNormalizerAdapter {
     };
   }
 
-  private async loadStaticArtifacts(): Promise<void> {
-    const hasExtensionRuntime =
-      typeof (globalThis as { chrome?: typeof chrome }).chrome?.runtime?.getURL === 'function';
-    const [socketables, exchangeIdMap] = await Promise.all([
-      loadPoE2Socketables().catch(() => undefined),
-      loadCurrencyExchangeIdMap('poe2').catch(() => undefined),
-      hasExtensionRuntime
-        ? loadTradeDictionaries('poe2').catch(() => undefined)
-        : Promise.resolve(),
-    ]);
-    if (this.disposed) return;
-    let updated = false;
-    if (socketables) {
-      this.socketables = socketables;
-      updated = true;
-    }
-    if (exchangeIdMap && Object.keys(exchangeIdMap).length > 0) {
-      this.exchangeIdMap = exchangeIdMap;
-      updated = true;
-    }
-    if (updated && this.activeSearchId && Object.keys(this.normalizedMap).length > 0) {
-      this.recomputeActiveSearch();
-    }
-  }
-
-  private async hydrateSavedRunes(): Promise<void> {
-    const saved = await this.storage.load();
-    if (this.disposed || !saved) return;
-
-    const materialized = materializeRuneConfigFromSelection(saved, this.socketables);
-    const next: Partial<RuneSubstitutionConfig> = {};
-
-    if (!this.userOverrodeWeapon) {
-      next.weaponRune = materialized.weaponRune;
-    }
-    if (!this.userOverrodeArmour) {
-      next.armourRune = materialized.armourRune;
-    }
-    if (!this.userOverrodeSceptre) {
-      next.sceptreRune = materialized.sceptreRune;
-    }
-
-    this.applyRuneConfig(next, false);
-  }
-
   isActive(): boolean {
     return this.version === 'poe2' && this.enabled && this.scopeActive;
   }
 
+  /** 符文覆寫指標；`cp_ratio` 為預先算好的性價比（未定價時 undefined） */
   getSortMetric(mode: SortMode, id: string): number | undefined {
-    return getNormalizerSortMetric(this.normalizedMap[id], mode, this.runeConfig);
-  }
-
-  getEffectiveCost(id: string): number | undefined {
-    const cost = this.normalizedMap[id]?.completionCost?.effectivePrimary;
-    return typeof cost === 'number' && Number.isFinite(cost) && cost > 0 ? cost : undefined;
+    const evaluation = this.evaluations.get(id);
+    if (!evaluation) return undefined;
+    if (mode === 'cp_ratio') return evaluation.cpRatio;
+    return evaluation.metrics[mode as RuneOverrideMetricKey] ?? 0;
   }
 
   getHiddenSortModes(): ReadonlySet<SortMode> {
-    return getNormalizerHiddenSortModes(this.normalizedMap, this.hasFetchedBatch);
+    return getNormalizerHiddenSortModes(this.presence, this.hasFetchedBatch);
   }
 
   getActiveTargetSummary(mode: SortMode): string | undefined {
-    return getNormalizerActiveTargetSummary(
-      mode,
-      this.normalizedMap,
-      this.runeConfig,
-      this.socketables,
-    );
+    return getNormalizerActiveTargetSummary(mode, this.presence, this.runtime.getState().selection);
   }
 
   getLeadingControls(): SortExtraControl[] {
     return buildNormalizerLeadingControls({
-      getNormalizedMap: () => this.normalizedMap,
-      getRuneConfig: () => this.runeConfig,
-      getSocketables: () => this.socketables,
+      getPresence: () => this.presence,
+      getRuneConfig: () => this.runtime.getState().selection,
+      getSocketables: () => this.runtime.getState().socketables,
       hasFetchedBatch: () => this.hasFetchedBatch,
       setRuneConfig: (config) => this.setRuneConfig(config),
     });
@@ -209,17 +133,15 @@ export class ResultItemNormalizerAdapter {
 
     if (batch.isNewSearch || batch.searchId !== this.activeSearchId) {
       this.activeSearchId = batch.searchId;
-      this.normalizedMap = {};
+      this.evaluations = new Map();
+      this.presence = EMPTY_PRESENCE;
       this.removeInjectedElements();
     }
     this.hasFetchedBatch = true;
 
-    const itemsMap = createResultNormalizedItems([...batch.results], this.runeConfig, {
-      socketables: this.socketables,
-      rates: this.getRates?.(),
-      currencyExchangeIds: this.exchangeIdMap,
-    });
-    Object.assign(this.normalizedMap, itemsMap);
+    const { byId } = this.evaluate(batch.results);
+    for (const [id, evaluation] of byId) this.evaluations.set(id, evaluation);
+    this.presence = computeRuneOverridePresence([...this.evaluations.values()].map((e) => e.stats));
 
     const root = this.doc.querySelector(TRADE_RESULTS_SELECTOR);
     if (root && this.isActive()) {
@@ -229,7 +151,7 @@ export class ResultItemNormalizerAdapter {
 
   onRatesUpdated(): void {
     if (!this.scopeActive || this.version !== 'poe2' || !this.activeSearchId) return;
-    if (Object.keys(this.normalizedMap).length === 0) return;
+    if (this.evaluations.size === 0) return;
     this.recomputeActiveSearch();
   }
 
@@ -251,46 +173,30 @@ export class ResultItemNormalizerAdapter {
     }
   }
 
-  setRuneConfig(config: Partial<RuneSubstitutionConfig>): void {
+  setRuneConfig(config: Partial<RuneOverrideSelection>): void {
     if (this.version !== 'poe2') return;
-    if (config.weaponRune) this.userOverrodeWeapon = true;
-    if (config.armourRune) this.userOverrodeArmour = true;
-    if (config.sceptreRune) this.userOverrodeSceptre = true;
-    this.applyRuneConfig(config, true);
+    this.runtime.updateSelection(config);
   }
 
-  private applyRuneConfig(config: Partial<RuneSubstitutionConfig>, persist: boolean): void {
-    this.runeConfig = { ...this.runeConfig, ...config };
-    if (persist) {
-      void this.storage.save({
-        weaponKey: getWeaponRuneKey(this.runeConfig.weaponRune),
-        weaponTier: this.runeConfig.weaponRune.tier ?? 'perfect',
-        weaponAllowApsCore: Boolean(this.runeConfig.weaponRune.allowApsCore),
-        weaponAllowChaosCore: Boolean(this.runeConfig.weaponRune.allowChaosCore),
-        armourKey: getArmourRuneKey(this.runeConfig.armourRune),
-        armourTier: this.runeConfig.armourRune.tier ?? 'perfect',
-        ...(this.runeConfig.armourRune.defenseFocus?.length
-          ? { armourDefenseFocus: [...this.runeConfig.armourRune.defenseFocus] }
-          : {}),
-        sceptreKey: getSceptreRuneKey(this.runeConfig.sceptreRune),
-      });
+  private evaluate(entries: Iterable<unknown>) {
+    const state = this.runtime.getState();
+    const inputs: RuneOverrideEntryInput[] = [];
+    for (const entry of entries) {
+      const input = toEntryInput(entry);
+      if (input) inputs.push(input);
     }
-    this.recomputeActiveSearch();
+    return evaluateRuneOverrideBatch(inputs, state.selection, {
+      socketables: state.socketables,
+      currencyExchangeIds: state.currencyExchangeIds,
+      rates: this.getRates?.(),
+    });
   }
 
   private recomputeActiveSearch(): void {
-    this.normalizedMap = {};
     const entries = this.activeSearchId ? this.cache.entriesForSearch(this.activeSearchId) : [];
-    const rates = this.getRates?.();
-    for (const entry of entries) {
-      const stats = normalizePoe2Item(entry.item as RawPoeItem, this.runeConfig, {
-        socketables: this.socketables,
-        rates,
-        currencyExchangeIds: this.exchangeIdMap,
-        listingPrice: extractListingPrice(entry),
-      });
-      if (stats) this.normalizedMap[entry.id] = stats;
-    }
+    const { byId, presence } = this.evaluate(entries);
+    this.evaluations = new Map(byId);
+    this.presence = presence;
     const root = this.doc.querySelector(TRADE_RESULTS_SELECTOR);
     if (root && this.isActive()) {
       this.renderOnContainer(root);
@@ -324,8 +230,8 @@ export class ResultItemNormalizerAdapter {
   }
 
   cleanup(): void {
-    this.disposed = true;
     this.enabled = false;
+    this.unsubscribeRuntime();
     this.popoverDismissCleanup?.();
     this.popoverDismissCleanup = null;
     this.resetState();
@@ -335,7 +241,8 @@ export class ResultItemNormalizerAdapter {
   private resetState(): void {
     this.activeSearchId = undefined;
     this.hasFetchedBatch = false;
-    this.normalizedMap = {};
+    this.evaluations = new Map();
+    this.presence = EMPTY_PRESENCE;
     this.removeInjectedElements();
   }
 
@@ -355,9 +262,9 @@ export class ResultItemNormalizerAdapter {
 
   private applyPoe2RowEnhancements(rows: Element[]): void {
     for (const row of rows) {
-      const resultId = resolveMappedRowId(row, this.normalizedMap);
+      const resultId = resolveMappedRowId(row, this.evaluations);
       if (!resultId) continue;
-      const stats = this.normalizedMap[resultId];
+      const stats = this.evaluations.get(resultId)?.stats;
       if (!stats) continue;
 
       row.querySelector('.poexd-left-badges')?.remove();
