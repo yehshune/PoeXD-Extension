@@ -54,6 +54,7 @@ export {
   type NormalizedOverrideSummary,
 } from './poe2-normalizer/display';
 export {
+  AUGMENT_IDS,
   FALLBACK_POE2_SOCKETABLES,
   loadPoE2Socketables,
   parsePoE2Socketables,

@@ -2,12 +2,12 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  AUGMENT_IDS,
   DEFAULT_RUNE_SELECTION,
   normalizePoe2Item,
   resolveEquipmentSlot,
   type RawPoeItem,
 } from '@/utils/poe2-item-normalizer';
-import { AUGMENT_IDS } from '@/utils/poe2-normalizer/socketables';
 
 function encodeIconArt(artPath: string): string {
   const payload = JSON.stringify([25, 14, { f: artPath, scale: 1, realm: 'poe2' }]);

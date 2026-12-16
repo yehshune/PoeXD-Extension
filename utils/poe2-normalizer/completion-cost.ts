@@ -5,7 +5,6 @@
  * 查無官方 Currency Exchange 報價的項目誠實記錄於 `unpricedItems` 而不猜價。
  */
 import {
-  convertPriceBoundToPrimary,
   resolveReadableConvertedPrice,
   type CurrencyRateSnapshot,
   type ListingPrice,
@@ -44,13 +43,17 @@ function resolveRateInPrimary(
   return typeof val === 'number' && Number.isFinite(val) && val > 0 ? val : undefined;
 }
 
-/** 掛單標價折合主通貨：主通貨本身直接採用金額，其餘依匯率換算；無法換算時回傳 undefined */
+/** 掛單標價折合主通貨：主通貨本身直接採用金額，其餘依匯率換算；標價無效（空幣別、≤ 0、非有限數）或無法換算時回傳 undefined */
 export function convertListingPriceToPrimary(
   price: ListingPrice | undefined,
   rates: CurrencyRateSnapshot | undefined,
 ): number | undefined {
   if (!price || !rates) return undefined;
-  return convertPriceBoundToPrimary(price.amount, price.currency, rates);
+  if (!Number.isFinite(price.amount) || price.amount <= 0) return undefined;
+  const rate = resolveRateInPrimary(price.currency, rates);
+  if (rate === undefined) return undefined;
+  const converted = price.amount * rate;
+  return Number.isFinite(converted) && converted > 0 ? converted : undefined;
 }
 
 function qualityPerOrbForRarity(rarity: string | undefined): number {

@@ -8,15 +8,13 @@ import { ResultSortControllerAdapter } from '@/entrypoints/content/logic/result-
 import { setActiveDisplayLocale } from '@/utils/i18n';
 import {
   DEFAULT_UI_RUNE_SELECTION,
+  getArmourPrimaryMetric,
+  materializeRuneSelection,
   normalizePoe2Item,
+  parsePersistedRuneSelection,
   type ArmourNormalizedStats,
   type RuneOverrideSelection,
 } from '@/utils/poe2-item-normalizer';
-import { getArmourPrimaryMetric } from '@/utils/poe2-normalizer/display';
-import {
-  materializeRuneSelection,
-  parsePersistedRuneSelection,
-} from '@/utils/poe2-normalizer/preset-storage';
 import { buildBoardOverrideMetrics } from '@/utils/result-board/board-override';
 import { TradeResultCache } from '@/utils/trade-result-cache';
 

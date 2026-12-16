@@ -77,14 +77,24 @@ export const TIER_AUGMENT_IDS: Readonly<
   },
 });
 
+function resolveAugmentEffect(
+  catalog: PoE2SocketablesArtifact,
+  augmentId: string,
+  kind: PoE2SocketableEffectKind,
+): PoE2SocketableEffect | undefined {
+  // 載入的規格表缺少該增幅或該效果種類時，退回內建規格，避免靜默退化成空白或 +0
+  return (
+    getAugmentEffect(findAugmentById(catalog, augmentId), kind) ??
+    getAugmentEffect(findAugmentById(FALLBACK_POE2_SOCKETABLES, augmentId), kind)
+  );
+}
+
 export function formatAugmentEffectText(
   catalog: PoE2SocketablesArtifact,
   augmentId: string,
   kind: PoE2SocketableEffectKind,
 ): string {
-  const entry =
-    findAugmentById(catalog, augmentId) ?? findAugmentById(FALLBACK_POE2_SOCKETABLES, augmentId);
-  const effect = getAugmentEffect(entry, kind);
+  const effect = resolveAugmentEffect(catalog, augmentId, kind);
   if (!effect) return '';
   if (effect.range) return `${effect.range[0]}–${effect.range[1]}`;
   return String(effect.value ?? '');
@@ -96,10 +106,7 @@ export function getAugmentScalarValue(
   kind: PoE2SocketableEffectKind,
   fallback: number,
 ): number {
-  // 載入的規格表缺少該增幅或該效果種類時，退回內建規格，避免靜默算成 +0 卻仍列入補裝成本
-  const effect =
-    getAugmentEffect(findAugmentById(catalog, augmentId), kind) ??
-    getAugmentEffect(findAugmentById(FALLBACK_POE2_SOCKETABLES, augmentId), kind);
+  const effect = resolveAugmentEffect(catalog, augmentId, kind);
   return effect ? getEffectScalarValue(effect) : fallback;
 }
 

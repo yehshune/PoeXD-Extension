@@ -1,4 +1,6 @@
+import { effectScope } from 'vue';
 import { describe, expect, it } from 'vitest';
+import { useRuneOverride } from '@/components/sidebar/composables/useRuneOverride';
 import { DEFAULT_UI_RUNE_SELECTION, FALLBACK_POE2_SOCKETABLES } from '@/utils/poe2-item-normalizer';
 import { createRuneOverrideRuntime } from '@/utils/rune-override-runtime';
 import { createFakeRuneOverrideHost } from '@/utils/rune-override-runtime/fake-host';
@@ -130,5 +132,53 @@ describe('Rune Override page runtime (issue #110)', () => {
     await flush();
     expect(seen).not.toContain(true);
     expect(runtime.getState().enabled).toBe(false);
+  });
+});
+
+describe('useRuneOverride sidebar adapter (issue #110)', () => {
+  it('stays completely inert when active is false', async () => {
+    const host = createFakeRuneOverrideHost();
+    const runtime = createRuneOverrideRuntime({ version: 'poe2', host });
+    const scope = effectScope();
+    const state = scope.run(() => useRuneOverride('poe2', { active: false, runtime }))!;
+    await flush();
+
+    expect(host.state.calls).toEqual([]);
+    expect(host.state.enabledSubscribers).toBe(0);
+    expect(state.enabled.value).toBe(false);
+
+    // 即使執行期被其他介面啟用，active: false 的側邊欄仍保持停用
+    runtime.activate();
+    await flush();
+    expect(state.enabled.value).toBe(false);
+    scope.stop();
+  });
+
+  it('tracks live preference, selection, and catalog updates, and unsubscribes on scope dispose', async () => {
+    const host = createFakeRuneOverrideHost({ deferCatalog: true });
+    const runtime = createRuneOverrideRuntime({ version: 'poe2', host });
+    const scope = effectScope();
+    const state = scope.run(() => useRuneOverride('poe2', { runtime }))!;
+    await flush();
+
+    expect(state.enabled.value).toBe(true);
+    expect(state.socketables.value).toBeUndefined();
+
+    host.resolveCatalog(FALLBACK_POE2_SOCKETABLES, { divine: 'divine' });
+    await flush();
+    expect(state.socketables.value).toBe(FALLBACK_POE2_SOCKETABLES);
+    expect(state.currencyExchangeIds.value).toEqual({ divine: 'divine' });
+
+    runtime.updateSelection({ armourRune: { type: 'block_percent', tier: 'perfect' } });
+    expect(state.selection.value.armourRune.type).toBe('block_percent');
+
+    host.setEnabled(false);
+    expect(state.enabled.value).toBe(false);
+
+    scope.stop();
+    host.setEnabled(true);
+    runtime.updateSelection({ armourRune: { type: 'none', tier: 'perfect' } });
+    expect(state.enabled.value).toBe(false);
+    expect(state.selection.value.armourRune.type).toBe('block_percent');
   });
 });

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RUNE_SELECTION, type RuneOverrideSelection } from '@/utils/poe2-item-normalizer';
 import {
+  DEFAULT_RUNE_SELECTION,
   formatActiveRuneTargets,
   formatNormalizedOverrideSummary,
-} from '@/utils/poe2-normalizer/display';
+  type RuneOverrideSelection,
+} from '@/utils/poe2-item-normalizer';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import {
   countActiveSecondaryFilters,
