@@ -335,9 +335,13 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
         (!requireAccount || tab.account !== null),
     );
     const wanted = target.league?.toLowerCase();
+    const matchesLeague = (tab: RelayTab) =>
+      wanted !== undefined && tab.league?.toLowerCase() === wanted;
+    // 優先選已登入且同聯盟的分頁（與 listSyncSources 一致，避免同網域開了未登入分頁時打到 401）
     return (
-      candidates.find((tab) => wanted !== undefined && tab.league?.toLowerCase() === wanted) ??
+      candidates.find((tab) => tab.account !== null && matchesLeague(tab)) ??
       candidates.find((tab) => tab.account !== null) ??
+      candidates.find(matchesLeague) ??
       candidates[0]
     );
   };

@@ -77,10 +77,19 @@ export function normalizeLeague(league: unknown): string | undefined {
   return clean && clean.length <= MAX_LEAGUE_LENGTH ? clean : undefined;
 }
 
+/**
+ * 官方個人檔案連結會把帳號識別碼的 `#` 編碼成 `-`（例如 `/account/view-profile/Exile-1234`），
+ * 而新版頁框與介面顯示的是 `Exile#1234`。帳號名本身不含 `-`，尾端 `-4位數字` 一律正規化為 `#1234`。
+ */
+const URL_DISCRIMINATOR_PATTERN = /^([^#]+)-(\d{4})$/;
+
 export function normalizeAccount(account: unknown): string {
   if (typeof account !== 'string') return UNIDENTIFIED_ACCOUNT;
   const clean = account.trim();
-  return clean && clean.length <= MAX_ACCOUNT_LENGTH ? clean : UNIDENTIFIED_ACCOUNT;
+  if (!clean || clean.length > MAX_ACCOUNT_LENGTH) return UNIDENTIFIED_ACCOUNT;
+  if (clean === UNIDENTIFIED_ACCOUNT) return UNIDENTIFIED_ACCOUNT;
+  const match = URL_DISCRIMINATOR_PATTERN.exec(clean);
+  return match ? `${match[1]}#${match[2]}` : clean;
 }
 
 export function parseSalePrice(value: unknown): SalePrice | null {

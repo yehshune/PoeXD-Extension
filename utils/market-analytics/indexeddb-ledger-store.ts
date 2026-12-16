@@ -19,6 +19,7 @@ import {
 import type { AccountRateLimitState } from './rate-limit';
 import {
   leagueKeyString,
+  normalizeAccount,
   parseStoredSaleRecord,
   partitionKeyString,
   type SalePartition,
@@ -26,7 +27,7 @@ import {
 } from './sale-record';
 
 export const MARKET_ANALYTICS_DB_NAME = 'poexd-market-analytics';
-export const MARKET_ANALYTICS_DB_VERSION = 1;
+export const MARKET_ANALYTICS_DB_VERSION = 2;
 /** 保留給 Phase 2（ADR-0026），本版不建立 */
 export const RESERVED_PRICE_WATCH_STORES = ['priceWatches', 'priceSamples'] as const;
 
@@ -39,6 +40,183 @@ interface StoredRecord extends SaleRecord {
   key: string;
   partitionKey: string;
   leagueKey: string;
+}
+
+interface StoredSyncState extends SaleSyncState {
+  partitionKey: string;
+  leagueKey: string;
+}
+
+interface StoredRateLimit extends AccountRateLimitState {
+  accountKey: string;
+}
+
+export interface StoreMigrationPlan<T> {
+  readonly deletes: readonly string[];
+  readonly puts: readonly T[];
+}
+
+const maxDefined = (a: number | undefined, b: number | undefined): number | undefined => {
+  if (a === undefined) return b;
+  if (b === undefined) return a;
+  return Math.max(a, b);
+};
+
+function mergeStoredRecords(existing: StoredRecord, incoming: StoredRecord): StoredRecord {
+  const valuation =
+    existing.valuation && incoming.valuation
+      ? incoming.valuation.lockedAt > existing.valuation.lockedAt
+        ? incoming.valuation
+        : existing.valuation
+      : (existing.valuation ?? incoming.valuation);
+  const userMeta = existing.userMeta ?? incoming.userMeta;
+  return {
+    ...existing,
+    capturedAt: Math.min(existing.capturedAt, incoming.capturedAt),
+    ...(valuation ? { valuation } : {}),
+    ...(userMeta ? { userMeta } : {}),
+  };
+}
+
+/** v1 → v2 遷移規劃：把舊版頁框 URL slug（`name-1234`）正規化為 `name#1234` 並依分區 + itemId 去重合併 */
+export function planSaleRecordAccountMigration(
+  rows: readonly StoredRecord[],
+): StoreMigrationPlan<StoredRecord> {
+  const byTarget = new Map<string, StoredRecord>();
+  const deletes: string[] = [];
+  const touched = new Set<string>();
+  for (const row of rows) {
+    if (!row || typeof row.key !== 'string' || typeof row.account !== 'string') continue;
+    const account = normalizeAccount(row.account);
+    const canonical = toStored({ ...row, account });
+    const changed =
+      row.key !== canonical.key ||
+      row.account !== canonical.account ||
+      row.partitionKey !== canonical.partitionKey;
+    if (row.key !== canonical.key) deletes.push(row.key);
+    if (changed) touched.add(canonical.key);
+    const existing = byTarget.get(canonical.key);
+    if (existing) {
+      byTarget.set(canonical.key, mergeStoredRecords(existing, canonical));
+      touched.add(canonical.key);
+    } else {
+      byTarget.set(canonical.key, canonical);
+    }
+  }
+  const puts: StoredRecord[] = [];
+  for (const key of touched) {
+    const merged = byTarget.get(key);
+    if (merged) puts.push(merged);
+  }
+  return { deletes, puts };
+}
+
+/** v1 → v2 遷移規劃：合併 `syncState` 的 `name-1234` 與 `name#1234`（保留較新的同步時間） */
+export function planSyncStateAccountMigration(
+  rows: readonly StoredSyncState[],
+): StoreMigrationPlan<StoredSyncState> {
+  const byTarget = new Map<string, StoredSyncState>();
+  const deletes: string[] = [];
+  const touched = new Set<string>();
+  for (const row of rows) {
+    if (
+      !row ||
+      typeof row.partitionKey !== 'string' ||
+      typeof row.leagueKey !== 'string' ||
+      !row.partitionKey.startsWith(`${row.leagueKey}|`)
+    ) {
+      continue;
+    }
+    const rawAccount = row.partitionKey.slice(row.leagueKey.length + 1);
+    const account = normalizeAccount(rawAccount);
+    const targetKey = `${row.leagueKey}|${account}`;
+    const canonical: StoredSyncState = { ...row, partitionKey: targetKey };
+    if (row.partitionKey !== targetKey) {
+      deletes.push(row.partitionKey);
+      touched.add(targetKey);
+    }
+    const existing = byTarget.get(targetKey);
+    if (existing) {
+      const lastSyncAt = maxDefined(existing.lastSyncAt, canonical.lastSyncAt);
+      const lastAttemptAt = maxDefined(existing.lastAttemptAt, canonical.lastAttemptAt);
+      byTarget.set(targetKey, {
+        partitionKey: targetKey,
+        leagueKey: row.leagueKey,
+        ...(lastSyncAt !== undefined ? { lastSyncAt } : {}),
+        ...(lastAttemptAt !== undefined ? { lastAttemptAt } : {}),
+      });
+      touched.add(targetKey);
+    } else {
+      byTarget.set(targetKey, canonical);
+    }
+  }
+  const puts: StoredSyncState[] = [];
+  for (const key of touched) {
+    const merged = byTarget.get(key);
+    if (merged) puts.push(merged);
+  }
+  return { deletes, puts };
+}
+
+/** v1 → v2 遷移規劃：合併 `rateLimits` 的 `realm|name-1234` 與 `realm|name#1234`（保留較新的觀察時間） */
+export function planRateLimitAccountMigration(
+  rows: readonly StoredRateLimit[],
+): StoreMigrationPlan<StoredRateLimit> {
+  const byTarget = new Map<string, StoredRateLimit>();
+  const deletes: string[] = [];
+  const touched = new Set<string>();
+  for (const row of rows) {
+    if (!row || typeof row.accountKey !== 'string') continue;
+    const sep = row.accountKey.indexOf('|');
+    if (sep <= 0) continue;
+    const realm = row.accountKey.slice(0, sep);
+    const rawAccount = row.accountKey.slice(sep + 1);
+    const account = normalizeAccount(rawAccount);
+    const targetKey = `${realm}|${account}`;
+    const canonical: StoredRateLimit = { ...row, accountKey: targetKey };
+    if (row.accountKey !== targetKey) {
+      deletes.push(row.accountKey);
+      touched.add(targetKey);
+    }
+    const existing = byTarget.get(targetKey);
+    if (existing) {
+      byTarget.set(targetKey, canonical.observedAt >= existing.observedAt ? canonical : existing);
+      touched.add(targetKey);
+    } else {
+      byTarget.set(targetKey, canonical);
+    }
+  }
+  const puts: StoredRateLimit[] = [];
+  for (const key of touched) {
+    const merged = byTarget.get(key);
+    if (merged) puts.push(merged);
+  }
+  return { deletes, puts };
+}
+
+function applyMigrationPlan<T>(store: IDBObjectStore, plan: StoreMigrationPlan<T>): void {
+  for (const key of plan.deletes) store.delete(key);
+  for (const value of plan.puts) store.put(value);
+}
+
+function migrateAccountDiscriminators(tx: IDBTransaction): void {
+  const recordsStore = tx.objectStore(RECORDS);
+  recordsStore.getAll().onsuccess = (event) => {
+    const rows = (event.target as IDBRequest<StoredRecord[]>).result;
+    applyMigrationPlan(recordsStore, planSaleRecordAccountMigration(rows));
+  };
+
+  const syncStore = tx.objectStore(SYNC);
+  syncStore.getAll().onsuccess = (event) => {
+    const rows = (event.target as IDBRequest<StoredSyncState[]>).result;
+    applyMigrationPlan(syncStore, planSyncStateAccountMigration(rows));
+  };
+
+  const rateStore = tx.objectStore(RATE_LIMITS);
+  rateStore.getAll().onsuccess = (event) => {
+    const rows = (event.target as IDBRequest<StoredRateLimit[]>).result;
+    applyMigrationPlan(rateStore, planRateLimitAccountMigration(rows));
+  };
 }
 
 const recordKey = (partition: SalePartition, itemId: string) =>
@@ -76,7 +254,7 @@ function done(tx: IDBTransaction): Promise<void> {
 export function openMarketAnalyticsDatabase(factory: IDBFactory = indexedDB): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = factory.open(MARKET_ANALYTICS_DB_NAME, MARKET_ANALYTICS_DB_VERSION);
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = (event) => {
       const db = request.result;
       if (!db.objectStoreNames.contains(RECORDS)) {
         const records = db.createObjectStore(RECORDS, { keyPath: 'key' });
@@ -96,6 +274,9 @@ export function openMarketAnalyticsDatabase(factory: IDBFactory = indexedDB): Pr
       }
       if (!db.objectStoreNames.contains(RATE_LIMITS)) {
         db.createObjectStore(RATE_LIMITS, { keyPath: 'accountKey' });
+      }
+      if (event.oldVersion > 0 && event.oldVersion < 2 && request.transaction) {
+        migrateAccountDiscriminators(request.transaction);
       }
     };
     request.onsuccess = () => resolve(request.result);

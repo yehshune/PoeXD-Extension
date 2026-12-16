@@ -68,10 +68,17 @@ const emptyMessage = computed(() =>
     ? t('marketAnalytics.partition.empty')
     : t('marketAnalytics.league.empty'),
 );
+const syncBlockedMessage = computed(() => {
+  const state = workspace.syncability.value;
+  if (state.ok) return undefined;
+  return state.reason === 'account-mismatch'
+    ? t('marketAnalytics.sync.accountMismatch', { account: accountLabel(state.openAccount) })
+    : t('marketAnalytics.sync.viewOnly');
+});
 const noRecordsMessage = computed(() =>
   workspace.canSync.value
     ? t('marketAnalytics.partition.noRecords')
-    : t('marketAnalytics.sync.viewOnly'),
+    : (syncBlockedMessage.value ?? t('marketAnalytics.sync.viewOnly')),
 );
 const onGranularity = (value: unknown) => {
   if (value === 'day' || value === 'week') workspace.setGranularity(value);
@@ -119,7 +126,7 @@ onBeforeUnmount(() => {
 });
 const syncButtonTitle = computed(() => {
   if (workspace.partition.value && !workspace.canSync.value) {
-    return t('marketAnalytics.sync.viewOnly');
+    return syncBlockedMessage.value;
   }
   if (!quota.value.manualAllowed) return formatSyncQuota(quota.value);
   // 看「全部帳號」時同步的是分頁上登入的帳號

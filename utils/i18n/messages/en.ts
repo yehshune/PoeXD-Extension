@@ -2639,6 +2639,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'No sales in this league yet. Press "Sync now" to fetch them from the official Trade history.',
   'marketAnalytics.sync.viewOnly':
     'No official Trade tab is open for this league, or it is no longer an official league, so it is view only.',
+  'marketAnalytics.sync.accountMismatch':
+    'The open Trade tab is signed in as {account}. Switch to that account or sign in as this one to sync.',
   'marketAnalytics.unidentified.notice':
     '{count} sales in this league were captured while the logged-in account could not be read.',
   'marketAnalytics.unidentified.mergeInto': 'Merge into {account}',

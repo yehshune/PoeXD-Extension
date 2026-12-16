@@ -2499,6 +2499,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'marketAnalytics.partition.noRecords': '这个联盟还没有售出记录。按“立即同步”从官方交易记录获取。',
   'marketAnalytics.sync.viewOnly':
     '这个联盟没有打开的官方市集标签页，或已不在官方联盟列表中，只能查看。',
+  'marketAnalytics.sync.accountMismatch':
+    '当前官方市集标签页登录的是 {account}，切换到该账号或重新登录后才能同步。',
   'marketAnalytics.unidentified.notice': '这个联盟有 {count} 笔记录抓取时无法识别登录账号。',
   'marketAnalytics.unidentified.mergeInto': '合并到 {account}',
   'marketAnalytics.unidentified.merged': '已合并 {count} 笔',

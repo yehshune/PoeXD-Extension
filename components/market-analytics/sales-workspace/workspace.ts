@@ -17,9 +17,9 @@ import { accountLabel } from '../format';
 import type { SalesAnalyticsHost } from './host';
 import {
   combineAccountRecords,
+  describePartitionSyncability,
   findOpenAccount,
   isAllAccounts,
-  isPartitionSyncable,
   isSelectable,
   ledgerSourceKey,
   listAccountOptions,
@@ -30,6 +30,7 @@ import {
   resolvePartition,
   resolveSyncPartition,
   type LedgerSource,
+  type PartitionSyncability,
 } from './ledger-picker';
 import { extractSaleMods, type SaleMod } from './mod-comparison';
 import {
@@ -507,9 +508,12 @@ export function createSalesAnalyticsWorkspace(
    * 目前的分區在官方清單裡、有開著的分頁且帳號符合；其餘只能檢視。
    * 「全部帳號」的分區已在 resolveSyncPartition 檢查過，單一帳號的分區在這裡才檢查。
    */
-  const canSync = computed(() =>
-    syncPartition.value ? isPartitionSyncable(syncPartition.value, sources.value) : false,
+  const syncability = computed<PartitionSyncability>(() =>
+    syncPartition.value
+      ? describePartitionSyncability(syncPartition.value, sources.value)
+      : { ok: false, reason: 'view-only' },
   );
+  const canSync = computed(() => syncability.value.ok);
 
   return {
     partitions: shallowReadonly(partitions),
@@ -521,6 +525,7 @@ export function createSalesAnalyticsWorkspace(
     accountOptions,
     showsAllAccounts,
     syncPartition,
+    syncability,
     canSync,
     records: shallowReadonly(records),
     isLoading: shallowReadonly(isLoading),

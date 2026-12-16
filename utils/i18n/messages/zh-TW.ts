@@ -2496,6 +2496,8 @@ export const ZH_TW_MESSAGES = {
     '這個聯盟還沒有售出紀錄。按「立即同步」從官方交易紀錄取得。',
   'marketAnalytics.sync.viewOnly':
     '這個聯盟沒有開著的官方市集分頁，或已不在官方聯盟清單中，只能檢視。',
+  'marketAnalytics.sync.accountMismatch':
+    '目前官方市集分頁登入的是 {account}，切到該帳號或重新登入才能同步。',
   'marketAnalytics.unidentified.notice': '這個聯盟有 {count} 筆紀錄擷取時無法辨識登入帳號。',
   'marketAnalytics.unidentified.mergeInto': '合併到 {account}',
   'marketAnalytics.unidentified.merged': '已合併 {count} 筆',

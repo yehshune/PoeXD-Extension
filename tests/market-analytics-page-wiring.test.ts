@@ -394,6 +394,7 @@ describe('Market Analytics page version/league selectors and manual sync', () =>
     await vi.waitFor(() => expect(syncBtn().disabled).toBe(false));
     await selectRekaOption(accountTrigger(), 'OldAccount#1');
     await vi.waitFor(() => expect(syncBtn().disabled).toBe(true));
+    expect(syncBtn().title).toContain('Exile#1');
 
     // 切換到 PoE2 的 Dawn 與 Standard（尚無紀錄）：不自動打 syncNow
     await selectRekaOption(sourceTrigger(), 'poe2|international');

@@ -235,19 +235,35 @@ export function isSelectable(
   return listAccountOptions(partition, partitions, sources).includes(partition.account);
 }
 
+export type PartitionSyncability =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: 'view-only' }
+  | { readonly ok: false; readonly reason: 'account-mismatch'; readonly openAccount: string };
+
+/** 判斷這個分區目前是否能手動同步，不能時區分「沒有對應分頁／聯盟」與「分頁登入的是其他帳號」 */
+export function describePartitionSyncability(
+  partition: SalePartition,
+  sources: readonly SaleSyncSource[],
+): PartitionSyncability {
+  const source = sources.find((entry) => sameSource(entry, partition));
+  if (!source) return { ok: false, reason: 'view-only' };
+  const official = source.leagues.some(
+    (entry) => leagueId(entry.id) === leagueId(partition.league),
+  );
+  if (!official) return { ok: false, reason: 'view-only' };
+  if (source.account === null || partition.account === UNIDENTIFIED_ACCOUNT) return { ok: true };
+  const openAccount = normalizeAccount(source.account);
+  return partition.account === openAccount
+    ? { ok: true }
+    : { ok: false, reason: 'account-mismatch', openAccount };
+}
+
 /** 這個分區目前是否能手動同步：有對應官方分頁、聯盟在官方清單內，且帳號符合分頁（或未辨識） */
 export function isPartitionSyncable(
   partition: SalePartition,
   sources: readonly SaleSyncSource[],
 ): boolean {
-  const source = sources.find((entry) => sameSource(entry, partition));
-  if (!source) return false;
-  const official = source.leagues.some(
-    (entry) => leagueId(entry.id) === leagueId(partition.league),
-  );
-  if (!official) return false;
-  if (source.account === null || partition.account === UNIDENTIFIED_ACCOUNT) return true;
-  return partition.account === normalizeAccount(source.account);
+  return describePartitionSyncability(partition, sources).ok;
 }
 
 /** 取得目前同版本分頁讀到的登入帳號（正規化後） */
