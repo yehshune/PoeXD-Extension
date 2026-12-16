@@ -3,7 +3,7 @@
  * PoE 2 符文覆寫（Rune Override）精簡列摘要（供釘選物品列與搜尋結果看板列共用）。
  */
 import { Lock } from '@lucide/vue';
-import type { NormalizedOverrideSummary } from '@/utils/poe2-normalizer/display';
+import type { NormalizedOverrideSummary } from '@/utils/poe2-item-normalizer';
 
 const { summary, expanded, prefix } = defineProps<{
   summary: NormalizedOverrideSummary;

@@ -77,14 +77,24 @@ export const TIER_AUGMENT_IDS: Readonly<
   },
 });
 
+function resolveAugmentEffect(
+  catalog: PoE2SocketablesArtifact,
+  augmentId: string,
+  kind: PoE2SocketableEffectKind,
+): PoE2SocketableEffect | undefined {
+  // 載入的規格表缺少該增幅或該效果種類時，退回內建規格，避免靜默退化成空白或 +0
+  return (
+    getAugmentEffect(findAugmentById(catalog, augmentId), kind) ??
+    getAugmentEffect(findAugmentById(FALLBACK_POE2_SOCKETABLES, augmentId), kind)
+  );
+}
+
 export function formatAugmentEffectText(
   catalog: PoE2SocketablesArtifact,
   augmentId: string,
   kind: PoE2SocketableEffectKind,
 ): string {
-  const entry =
-    findAugmentById(catalog, augmentId) ?? findAugmentById(FALLBACK_POE2_SOCKETABLES, augmentId);
-  const effect = getAugmentEffect(entry, kind);
+  const effect = resolveAugmentEffect(catalog, augmentId, kind);
   if (!effect) return '';
   if (effect.range) return `${effect.range[0]}–${effect.range[1]}`;
   return String(effect.value ?? '');
@@ -96,9 +106,7 @@ export function getAugmentScalarValue(
   kind: PoE2SocketableEffectKind,
   fallback: number,
 ): number {
-  const entry =
-    findAugmentById(catalog, augmentId) ?? findAugmentById(FALLBACK_POE2_SOCKETABLES, augmentId);
-  const effect = getAugmentEffect(entry, kind);
+  const effect = resolveAugmentEffect(catalog, augmentId, kind);
   return effect ? getEffectScalarValue(effect) : fallback;
 }
 
@@ -358,9 +366,6 @@ export const FALLBACK_POE2_EXCHANGE_IDS: Readonly<Record<string, string>> = Obje
   [AUGMENT_IDS.rabbitIdol]: 'rabbit-idol',
 });
 
-let loadedSocketables: PoE2SocketablesArtifact | null = null;
-let inflightLoad: Promise<PoE2SocketablesArtifact> | null = null;
-
 export function parsePoE2Socketables(raw: unknown): PoE2SocketablesArtifact | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const candidate = raw as Partial<PoE2SocketablesArtifact>;
@@ -400,41 +405,27 @@ export function parsePoE2Socketables(raw: unknown): PoE2SocketablesArtifact | nu
   };
 }
 
+/**
+ * 取得試算使用的局部增幅規格表：呼叫端顯式傳入者優先，否則一律使用內建 bundled fallback。
+ * 本模組不持有任何隱性全域快取；執行期載入結果由頁面 Rune Override 執行期保存並顯式傳入。
+ */
 export function getActivePoE2Socketables(
   override?: PoE2SocketablesArtifact,
 ): PoE2SocketablesArtifact {
-  return override ?? loadedSocketables ?? FALLBACK_POE2_SOCKETABLES;
+  return override ?? FALLBACK_POE2_SOCKETABLES;
 }
 
+/** 讀取（可被 Data Update 覆蓋的）局部增幅規格表；解析失敗時回傳內建 fallback。不做模組層快取。 */
 export async function loadPoE2Socketables(
-  loader?: (path: string) => Promise<unknown>,
+  loader: (path: string) => Promise<unknown> = loadExtensionJson,
 ): Promise<PoE2SocketablesArtifact> {
-  if (loadedSocketables) return loadedSocketables;
-  if (!loader) {
-    const getUrl = (globalThis as { chrome?: typeof chrome }).chrome?.runtime?.getURL;
-    if (typeof getUrl !== 'function') {
-      return FALLBACK_POE2_SOCKETABLES;
-    }
+  try {
+    return (
+      parsePoE2Socketables(await loader(POE2_SOCKETABLES_ASSET_PATH)) ?? FALLBACK_POE2_SOCKETABLES
+    );
+  } catch {
+    return FALLBACK_POE2_SOCKETABLES;
   }
-  const activeLoader = loader ?? loadExtensionJson;
-  if (!inflightLoad) {
-    inflightLoad = activeLoader(POE2_SOCKETABLES_ASSET_PATH)
-      .then((raw) => {
-        const parsed = parsePoE2Socketables(raw);
-        if (parsed) loadedSocketables = parsed;
-        return parsed ?? FALLBACK_POE2_SOCKETABLES;
-      })
-      .catch(() => FALLBACK_POE2_SOCKETABLES)
-      .finally(() => {
-        inflightLoad = null;
-      });
-  }
-  return inflightLoad;
-}
-
-export function resetPoE2SocketablesCacheForTests(): void {
-  loadedSocketables = null;
-  inflightLoad = null;
 }
 
 export function findAugmentByName(

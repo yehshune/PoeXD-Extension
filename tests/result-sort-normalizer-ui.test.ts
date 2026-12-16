@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  ResultItemNormalizerAdapter,
-  type PersistedRuneSelection,
-  type RuneSelectionStorage,
-} from '@/entrypoints/content/logic/result-item-normalizer';
+import { ResultItemNormalizerAdapter } from '@/entrypoints/content/logic/result-item-normalizer';
+import type { PersistedRuneSelection } from '@/utils/poe2-item-normalizer';
+import { createRuneOverrideRuntime, type RuneOverrideRuntime } from '@/utils/rune-override-runtime';
+import { createFakeRuneOverrideHost } from '@/utils/rune-override-runtime/fake-host';
 import { removeOverrideHoverPopover } from '@/entrypoints/content/logic/result-item-normalizer-hover';
 import { SORT_CONTROLS_CSS } from '@/entrypoints/content/logic/result-sort-styles';
 import { ResultSortControllerAdapter } from '@/entrypoints/content/logic/result-sort-controller';
@@ -82,31 +81,16 @@ function makeRowHtml(id: string, additionalHtml: string): string {
   `;
 }
 
-function createMemoryStorage(initial: PersistedRuneSelection | null = null): {
-  storage: RuneSelectionStorage;
-  saved: PersistedRuneSelection[];
-  current: PersistedRuneSelection | null;
-} {
-  const state = {
-    current: initial,
-    saved: [] as PersistedRuneSelection[],
-  };
+function createMemoryStorage(initial: PersistedRuneSelection | null = null) {
+  const host = createFakeRuneOverrideHost({ stored: initial });
   return {
     get saved() {
-      return state.saved;
+      return host.state.saved;
     },
     get current() {
-      return state.current;
+      return host.state.stored as PersistedRuneSelection | null;
     },
-    storage: {
-      async load() {
-        return state.current;
-      },
-      async save(selection) {
-        state.current = selection;
-        state.saved.push(selection);
-      },
-    },
+    runtime: createRuneOverrideRuntime({ version: 'poe2', host }),
   };
 }
 
@@ -132,7 +116,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     vi.restoreAllMocks();
   });
 
-  function setupAdapters(storage?: RuneSelectionStorage) {
+  function setupAdapters(runtime: RuneOverrideRuntime = createMemoryStorage().runtime) {
     const cache = new TradeResultCache();
     let reorderFlag = false;
     const priceSource = {
@@ -146,7 +130,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       cache,
       onMetricsChanged,
       () => reorderFlag,
-      storage,
+      runtime,
     );
     sorter = new ResultSortControllerAdapter('poe2', document, priceSource, normalizer);
     Object.defineProperty(sorter, 'isReordering', {
@@ -160,7 +144,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
 
   it('武器選單採單層分組清單與「完美｜高階｜普通」階級切換，高階元素點傷試算數值正確', () => {
     const mem = createMemoryStorage();
-    const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.storage);
+    const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.runtime);
     const { results, rowTotal } = mountPoe2TradeDom(
       makeRowHtml(
         'w-low',
@@ -264,7 +248,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
 
   it('記憶武器與防具符文選擇（含舊版儲存鍵遷移）並於重新初始化時還原，且不渲染裝備下方打孔潛力標籤', async () => {
     const mem = createMemoryStorage({ weaponKey: 'lightning_1_30', armourKey: 'def_18' });
-    const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.storage);
+    const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.runtime);
     const { results, rowTotal } = mountPoe2TradeDom(
       makeRowHtml(
         'w-low',
@@ -334,7 +318,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       armourKey: 'auto_block',
       armourTier: 'perfect',
     });
-    const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.storage);
+    const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.runtime);
     const { results, rowTotal } = mountPoe2TradeDom(
       makeRowHtml(
         'w-1',
@@ -384,7 +368,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
 
   it('接管官方排序時顯示「擴充排序中」橫條、標示已顯示筆數，點按鈕可切回官方原始排序', () => {
     const mem = createMemoryStorage();
-    const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.storage);
+    const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.runtime);
     const { results, rowTotal, resultSet } = mountPoe2TradeDom(
       makeRowHtml(
         'w-low',
@@ -463,7 +447,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
   });
 
   it('支援 Escape 關閉展開中的工具列選單、語意化 button 選項與側邊欄寬度變更即時收折摘要', () => {
-    const { cache, normalizer: norm, sorter: sort } = setupAdapters(createMemoryStorage().storage);
+    const { cache, normalizer: norm, sorter: sort } = setupAdapters();
     const { results, rowTotal } = mountPoe2TradeDom(
       makeRowHtml(
         'w-low',
@@ -523,11 +507,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
 
     try {
-      const {
-        cache,
-        normalizer: norm,
-        sorter: sort,
-      } = setupAdapters(createMemoryStorage().storage);
+      const { cache, normalizer: norm, sorter: sort } = setupAdapters();
       const { results, rowTotal } = mountPoe2TradeDom(
         makeRowHtml(
           'w-ro',
@@ -570,7 +550,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
   });
 
   it('將 ? 問號說明渲染為結構化選項清單，並於懸停拆解卡顯示計算過程與避讓右側邊界與標題', () => {
-    const { cache, normalizer: norm, sorter: sort } = setupAdapters(createMemoryStorage().storage);
+    const { cache, normalizer: norm, sorter: sort } = setupAdapters();
     const { results, rowTotal } = mountPoe2TradeDom(
       makeRowHtml(
         'w-calc',

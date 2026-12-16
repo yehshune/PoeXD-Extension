@@ -564,15 +564,8 @@ export class ResultSortControllerAdapter {
       this.hasReorderedDom = true;
       const items = rows.map((row) => {
         const id = resolveRowId(row);
-        const rawStat = this.statSource.getSortMetric(this.sortMode, id);
-        let val = rawStat;
-        if (this.sortMode === 'cp_ratio' && rawStat !== undefined) {
-          const price =
-            this.statSource.getEffectiveCost?.(id) ?? this.priceSource.getPrimaryPrice(id);
-          val =
-            typeof price === 'number' && Number.isFinite(price) && price > 0 ? rawStat / price : 0;
-        }
-        return { row, val };
+        // cp_ratio 由符文覆寫試算預先算好；未定價或無指標時為 undefined，排在最後
+        return { row, val: this.statSource.getSortMetric(this.sortMode, id) };
       });
       items.sort((a, b) => compareOptionalMetricDesc(a.val, b.val));
       sortedRows = items.map((i) => i.row);

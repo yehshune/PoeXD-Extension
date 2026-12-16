@@ -5,7 +5,6 @@
  * 查無官方 Currency Exchange 報價的項目誠實記錄於 `unpricedItems` 而不猜價。
  */
 import {
-  convertPrice,
   resolveReadableConvertedPrice,
   type CurrencyRateSnapshot,
   type ListingPrice,
@@ -42,6 +41,19 @@ function resolveRateInPrimary(
   if (!Object.hasOwn(rates.rates, currencyId)) return undefined;
   const val = rates.rates[currencyId];
   return typeof val === 'number' && Number.isFinite(val) && val > 0 ? val : undefined;
+}
+
+/** 掛單標價折合主通貨：主通貨本身直接採用金額，其餘依匯率換算；標價無效（空幣別、≤ 0、非有限數）或無法換算時回傳 undefined */
+export function convertListingPriceToPrimary(
+  price: ListingPrice | undefined,
+  rates: CurrencyRateSnapshot | undefined,
+): number | undefined {
+  if (!price || !rates) return undefined;
+  if (!Number.isFinite(price.amount) || price.amount <= 0) return undefined;
+  const rate = resolveRateInPrimary(price.currency, rates);
+  if (rate === undefined) return undefined;
+  const converted = price.amount * rate;
+  return Number.isFinite(converted) && converted > 0 ? converted : undefined;
 }
 
 function qualityPerOrbForRarity(rarity: string | undefined): number {
@@ -157,7 +169,7 @@ export function computeCompletionCost(
     pushLine('augment', slot.name, needed, slot.augmentId);
   }
 
-  const listedPrimary = convertPrice(input.listingPrice, rates);
+  const listedPrimary = convertListingPriceToPrimary(input.listingPrice, rates);
   const effectivePrimary =
     listedPrimary !== undefined ? roundCost(listedPrimary + totalPrimary) : undefined;
 

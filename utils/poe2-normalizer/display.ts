@@ -18,13 +18,20 @@ import {
   getWeaponRuneOptions,
 } from './presets';
 import {
+  AUGMENT_IDS,
+  TIER_AUGMENT_IDS,
+  formatAugmentEffectText,
+  getActivePoE2Socketables,
+} from './socketables';
+import {
   getEffectiveArmourDefenseFocus,
   sumFocusedArmourDefense,
   type ArmourDefenseFocus,
   type ArmourNormalizedStats,
   type NormalizedItemStats,
   type PoE2SocketablesArtifact,
-  type RuneSubstitutionConfig,
+  type RuneBudgetTier,
+  type RuneOverrideSelection,
 } from './types';
 
 export interface NormalizedOverrideSummary {
@@ -99,7 +106,7 @@ const ARMOUR_DEFENSE_FOCUS_META: Readonly<
  */
 export function getArmourPrimaryMetric(
   stats: ArmourNormalizedStats,
-  config: RuneSubstitutionConfig,
+  config: RuneOverrideSelection,
 ): {
   kind: 'block' | 'ward' | 'defense';
   value: number;
@@ -130,7 +137,7 @@ export function getArmourPrimaryMetric(
 
 function pickSummaryMetric(
   stats: NormalizedItemStats,
-  config: RuneSubstitutionConfig,
+  config: RuneOverrideSelection,
 ): { label: string; valueText: string; diff: number; potential: number } {
   if (stats.type === 'weapon') {
     return {
@@ -180,7 +187,7 @@ function pickSummaryMetric(
 /** 依覆寫試算結果產生精簡列摘要（供釘選物品與搜尋結果看板共用） */
 export function formatNormalizedOverrideSummary(
   stats: NormalizedItemStats,
-  config: RuneSubstitutionConfig,
+  config: RuneOverrideSelection,
 ): NormalizedOverrideSummary | undefined {
   const metric = pickSummaryMetric(stats, config);
   const lockedSockets = stats.socketAnalysis.lockedSockets;
@@ -226,13 +233,10 @@ export function formatNormalizedOverrideSummary(
   };
 }
 
-export function formatWeaponTargetLabel(
-  config: RuneSubstitutionConfig,
-  socketables?: PoE2SocketablesArtifact,
-): string {
+export function formatWeaponTargetLabel(config: RuneOverrideSelection): string {
   const tier = config.weaponRune.tier ?? 'perfect';
   const key = getWeaponRuneKey(config.weaponRune);
-  const options = getWeaponRuneOptions(socketables, tier);
+  const options = getWeaponRuneOptions(tier);
   const opt = options.find((o) => o.key === key) ?? options[0];
   let label = opt.shortLabel;
   if (key !== 'none') {
@@ -244,13 +248,10 @@ export function formatWeaponTargetLabel(
   return label;
 }
 
-export function formatArmourTargetLabel(
-  config: RuneSubstitutionConfig,
-  socketables?: PoE2SocketablesArtifact,
-): string {
+export function formatArmourTargetLabel(config: RuneOverrideSelection): string {
   const tier = config.armourRune.tier ?? 'perfect';
   const key = getArmourRuneKey(config.armourRune);
-  const options = getArmourRuneOptions(socketables, tier);
+  const options = getArmourRuneOptions(tier);
   const baseLabel = (options.find((o) => o.key === key) ?? options[0]).shortLabel;
   const focus = getEffectiveArmourDefenseFocus(config.armourRune);
   if (!focus) return baseLabel;
@@ -265,26 +266,76 @@ export function formatArmourTargetLabel(
   return baseLabel;
 }
 
-export function formatSceptreTargetLabel(
-  config: RuneSubstitutionConfig,
-  socketables?: PoE2SocketablesArtifact,
-): string {
+export function formatSceptreTargetLabel(config: RuneOverrideSelection): string {
   const key = getSceptreRuneKey(config.sceptreRune);
-  const options = getSceptreRuneOptions(socketables);
+  const options = getSceptreRuneOptions();
   return (options.find((o) => o.key === key) ?? options[0]).shortLabel;
 }
 
 /** 組合目前生效的符文覆寫目標精簡文案（供看板覆寫篩選彈窗顯示） */
 export function formatActiveRuneTargets(
-  config: RuneSubstitutionConfig,
+  config: RuneOverrideSelection,
   presence: { hasWeapons: boolean; hasArmours: boolean; hasSceptres: boolean },
-  socketables?: PoE2SocketablesArtifact,
 ): string {
   const parts: string[] = [];
-  if (presence.hasWeapons) parts.push(formatWeaponTargetLabel(config, socketables));
+  if (presence.hasWeapons) parts.push(formatWeaponTargetLabel(config));
   if (presence.hasArmours) {
-    parts.push(formatArmourTargetLabel(config, socketables));
+    parts.push(formatArmourTargetLabel(config));
   }
-  if (presence.hasSceptres) parts.push(formatSceptreTargetLabel(config, socketables));
+  if (presence.hasSceptres) parts.push(formatSceptreTargetLabel(config));
   return parts.join(' / ');
+}
+
+const TIER_LABEL_KEYS: Readonly<
+  Record<
+    RuneBudgetTier,
+    'normalizer.tier.perfect' | 'normalizer.tier.greater' | 'normalizer.tier.normal'
+  >
+> = {
+  perfect: 'normalizer.tier.perfect',
+  greater: 'normalizer.tier.greater',
+  normal: 'normalizer.tier.normal',
+};
+
+/** 武器覆寫說明（數值一律由規格表解析） */
+export function formatWeaponRuneHelpText(
+  tier: RuneBudgetTier,
+  socketables?: PoE2SocketablesArtifact,
+): string {
+  const catalog = getActivePoE2Socketables(socketables);
+  const ids = TIER_AUGMENT_IDS[tier];
+  const tierLabel = t(TIER_LABEL_KEYS[tier]);
+  const aps = formatAugmentEffectText(catalog, AUGMENT_IDS.quipolatl, 'aps_percent');
+  const chaos = formatAugmentEffectText(catalog, AUGMENT_IDS.citaqualotlChaos, 'flat_chaos');
+  return t('normalizer.help.weapon', {
+    tier: tierLabel,
+    iron: formatAugmentEffectText(catalog, ids.iron, 'phys_percent'),
+    fire: formatAugmentEffectText(catalog, ids.desert, 'flat_fire'),
+    cold: formatAugmentEffectText(catalog, ids.glacial, 'flat_cold'),
+    lightning: formatAugmentEffectText(catalog, ids.storm, 'flat_lightning'),
+    aps,
+    chaos,
+  });
+}
+
+/** 防具覆寫說明（數值一律由規格表解析） */
+export function formatArmourRuneHelpText(
+  tier: RuneBudgetTier,
+  socketables?: PoE2SocketablesArtifact,
+): string {
+  const catalog = getActivePoE2Socketables(socketables);
+  const ids = TIER_AUGMENT_IDS[tier];
+  const tierLabel = t(TIER_LABEL_KEYS[tier]);
+  const fAr = formatAugmentEffectText(catalog, AUGMENT_IDS.foundations, 'flat_armour');
+  const fEv = formatAugmentEffectText(catalog, AUGMENT_IDS.foundations, 'flat_evasion');
+  const fEs = formatAugmentEffectText(catalog, AUGMENT_IDS.foundations, 'flat_es');
+  const foundations = `+${fAr}/+${fEv}/+${fEs}`;
+  return t('normalizer.help.armour', {
+    tier: tierLabel,
+    iron: formatAugmentEffectText(catalog, ids.iron, 'def_percent'),
+    foundations,
+    ward: formatAugmentEffectText(catalog, ids.ward, 'flat_ward'),
+    wardPct: formatAugmentEffectText(catalog, AUGMENT_IDS.wardingReinforcement, 'ward_percent'),
+    block: formatAugmentEffectText(catalog, AUGMENT_IDS.oxIdol, 'block_percent'),
+  });
 }

@@ -33,9 +33,7 @@ import {
   TIER_AUGMENT_IDS,
   findAugmentById,
   getActivePoE2Socketables,
-  getAugmentEffect,
   getAugmentScalarValue,
-  getEffectScalarValue,
   inferAugmentTypeFromItem,
   isAugmentAllowedOnItem,
 } from './socketables';
@@ -46,11 +44,11 @@ import type {
   PoE2SocketablesArtifact,
   RawPoeItem,
   RuneBudgetTier,
-  RuneSubstitutionConfig,
+  RuneOverrideSelection,
   SocketAnalysis,
   WeaponDamageSnapshot,
   WeaponNormalizedStats,
-  WeaponRuneConfig,
+  WeaponRuneSelection,
 } from './types';
 
 function roundToTwo(num: number): number {
@@ -88,73 +86,55 @@ interface WeaponPlanEval {
   plan: AugmentPlanItem[];
 }
 
+type ManualWeaponMode = Exclude<WeaponRuneSelection['type'], 'none' | 'auto_dps'>;
+
+const MANUAL_WEAPON_EFFECT: Record<
+  ManualWeaponMode,
+  {
+    effectKind: 'phys_percent' | 'flat_fire' | 'flat_cold' | 'flat_lightning' | 'flat_chaos';
+    kind: WeaponRuneCandidate['kind'];
+  }
+> = {
+  phys_percent: { effectKind: 'phys_percent', kind: 'phys_percent' },
+  flat_fire: { effectKind: 'flat_fire', kind: 'flat_elem' },
+  flat_cold: { effectKind: 'flat_cold', kind: 'flat_elem' },
+  flat_lightning: { effectKind: 'flat_lightning', kind: 'flat_elem' },
+  flat_chaos: { effectKind: 'flat_chaos', kind: 'flat_chaos' },
+};
+
+/** 由（手動模式, 預算階級）解析目標增幅 ID；數值一律在試算時由 catalog 讀取 */
+function resolveManualWeaponAugmentId(mode: ManualWeaponMode, tier: RuneBudgetTier): string {
+  const ids = TIER_AUGMENT_IDS[tier];
+  switch (mode) {
+    case 'phys_percent':
+      return ids.iron;
+    case 'flat_fire':
+      return ids.desert;
+    case 'flat_cold':
+      return ids.glacial;
+    case 'flat_lightning':
+      return ids.storm;
+    case 'flat_chaos':
+      return AUGMENT_IDS.citaqualotlChaos;
+  }
+}
+
 function buildManualCandidate(
-  weaponRune: WeaponRuneConfig,
+  weaponRune: WeaponRuneSelection,
   catalog: PoE2SocketablesArtifact,
 ): WeaponRuneCandidate | null {
   if (weaponRune.type === 'none' || weaponRune.type === 'auto_dps') {
     return null;
   }
-
-  const tier = weaponRune.tier ?? 'perfect';
-  const tierIds = TIER_AUGMENT_IDS[tier];
-  const defaultIdByType = (): string => {
-    if (weaponRune.augmentId) return weaponRune.augmentId;
-    switch (weaponRune.type) {
-      case 'phys_percent':
-        if (weaponRune.tier) return tierIds.iron;
-        return weaponRune.value <= 16
-          ? AUGMENT_IDS.iron
-          : weaponRune.value <= 18
-            ? AUGMENT_IDS.greaterIron
-            : AUGMENT_IDS.perfectIron;
-      case 'flat_fire':
-        if (weaponRune.tier) return tierIds.desert;
-        return weaponRune.value <= 10
-          ? AUGMENT_IDS.desert
-          : weaponRune.value <= 15
-            ? AUGMENT_IDS.greaterDesert
-            : AUGMENT_IDS.perfectDesert;
-      case 'flat_cold':
-        if (weaponRune.tier) return tierIds.glacial;
-        return weaponRune.value <= 9
-          ? AUGMENT_IDS.glacial
-          : weaponRune.value <= 13
-            ? AUGMENT_IDS.greaterGlacial
-            : AUGMENT_IDS.perfectGlacial;
-      case 'flat_lightning':
-        if (weaponRune.tier) return tierIds.storm;
-        return weaponRune.value <= 12
-          ? AUGMENT_IDS.storm
-          : weaponRune.value <= 16
-            ? AUGMENT_IDS.greaterStorm
-            : AUGMENT_IDS.perfectStorm;
-      case 'flat_chaos':
-        return AUGMENT_IDS.citaqualotlChaos;
-      default:
-        return AUGMENT_IDS.perfectIron;
-    }
-  };
-
-  const augmentId = defaultIdByType();
+  const { effectKind, kind } = MANUAL_WEAPON_EFFECT[weaponRune.type];
+  const augmentId = resolveManualWeaponAugmentId(weaponRune.type, weaponRune.tier ?? 'perfect');
   const entry = findAugmentById(catalog, augmentId);
-  const kindMap: Record<
-    Exclude<WeaponRuneConfig['type'], 'none' | 'auto_dps'>,
-    WeaponRuneCandidate['kind']
-  > = {
-    phys_percent: 'phys_percent',
-    flat_fire: 'flat_elem',
-    flat_cold: 'flat_elem',
-    flat_lightning: 'flat_elem',
-    flat_chaos: 'flat_chaos',
-  };
-
   return {
     augmentId,
     name: entry?.name ?? augmentId,
     augmentType: entry?.augmentType ?? (weaponRune.type === 'flat_chaos' ? 'soul_core' : 'rune'),
-    kind: kindMap[weaponRune.type],
-    value: weaponRune.value,
+    kind,
+    value: getAugmentScalarValue(catalog, augmentId, effectKind, 0),
     limit: entry?.limit,
   };
 }
@@ -191,7 +171,7 @@ function getAutoCandidates(
 export function normalizeWeapon(
   raw: RawPoeItem,
   socketAnalysis: SocketAnalysis,
-  config: RuneSubstitutionConfig,
+  config: RuneOverrideSelection,
   options?: NormalizePoe2Options,
 ): WeaponNormalizedStats {
   const catalog = getActivePoE2Socketables(options?.socketables);
@@ -332,12 +312,13 @@ export function normalizeWeapon(
 
   // 6. 評估任意候選配符組合的函式（支援正交 1 孔攻速核心與 1 孔混沌核心混插）
   const quipolatl = findAugmentById(catalog, AUGMENT_IDS.quipolatl);
-  const quipolatlVal = getEffectScalarValue(
-    getAugmentEffect(quipolatl, 'aps_percent') ?? { kind: 'aps_percent', value: 5 },
-  );
+  const quipolatlVal = getAugmentScalarValue(catalog, AUGMENT_IDS.quipolatl, 'aps_percent', 0);
   const chaosCore = findAugmentById(catalog, AUGMENT_IDS.citaqualotlChaos);
-  const chaosCoreVal = getEffectScalarValue(
-    getAugmentEffect(chaosCore, 'flat_chaos') ?? { kind: 'flat_chaos', range: [19, 29] },
+  const chaosCoreVal = getAugmentScalarValue(
+    catalog,
+    AUGMENT_IDS.citaqualotlChaos,
+    'flat_chaos',
+    0,
   );
 
   const evaluatePlan = (

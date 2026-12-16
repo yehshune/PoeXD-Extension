@@ -30,9 +30,14 @@ export function resolveRowId(row: Element): string {
   return row.getAttribute('data-id') || row.getAttribute('id') || '';
 }
 
-export function resolveMappedRowId<T>(row: Element, map: Record<string, T>): string | undefined {
+export function resolveMappedRowId<T>(
+  row: Element,
+  map: Readonly<Record<string, T>> | ReadonlyMap<string, T>,
+): string | undefined {
+  const has = (key: string) =>
+    map instanceof Map ? map.has(key) : Boolean((map as Record<string, T>)[key]);
   const candidates = [row.getAttribute('data-id'), row.getAttribute('id')];
-  return candidates.find((candidate) => candidate && map[candidate]) || undefined;
+  return candidates.find((candidate) => candidate && has(candidate)) || undefined;
 }
 
 export function collectResultRows(container: Element): Element[] {

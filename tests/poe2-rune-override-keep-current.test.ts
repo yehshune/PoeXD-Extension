@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_RUNE_CONFIG,
+  DEFAULT_RUNE_SELECTION,
   normalizePoe2Item,
   type RawPoeItem,
 } from '@/utils/poe2-item-normalizer';
@@ -56,7 +56,7 @@ describe('PoE 2 Rune Override keeps existing runes when nothing can change', () 
   };
 
   it('keeps unbound runes on a Mirrored weapon instead of treating them as removed', () => {
-    const res = normalizePoe2Item({ ...weapon, mirrored: true }, DEFAULT_RUNE_CONFIG);
+    const res = normalizePoe2Item({ ...weapon, mirrored: true }, DEFAULT_RUNE_SELECTION);
     expect(res?.type).toBe('weapon');
     if (res?.type !== 'weapon') return;
 
@@ -72,7 +72,7 @@ describe('PoE 2 Rune Override keeps existing runes when nothing can change', () 
   it('keeps unbound runes on a Mirrored armour piece instead of treating them as removed', () => {
     const res = normalizePoe2Item(
       { ...chest, mirrored: true },
-      { ...DEFAULT_RUNE_CONFIG, armourRune: { type: 'auto_def', value: 0 } },
+      { ...DEFAULT_RUNE_SELECTION, armourRune: { type: 'auto_def' } },
     );
     expect(res?.type).toBe('armour');
     if (res?.type !== 'armour') return;
@@ -101,8 +101,8 @@ describe('PoE 2 Rune Override keeps existing runes when nothing can change', () 
     };
 
     const res = normalizePoe2Item(shield, {
-      ...DEFAULT_RUNE_CONFIG,
-      armourRune: { type: 'flat_def', value: 0 },
+      ...DEFAULT_RUNE_SELECTION,
+      armourRune: { type: 'flat_def' },
     });
     expect(res?.type).toBe('armour');
     if (res?.type !== 'armour') return;
@@ -113,8 +113,8 @@ describe('PoE 2 Rune Override keeps existing runes when nothing can change', () 
     expect(res.potential.armour).toBe(400);
     // 選「純淨底」時才扣除未鎖定的符文
     const cleanRes = normalizePoe2Item(shield, {
-      ...DEFAULT_RUNE_CONFIG,
-      armourRune: { type: 'none', value: 0 },
+      ...DEFAULT_RUNE_SELECTION,
+      armourRune: { type: 'none' },
     });
     expect(cleanRes?.type).toBe('armour');
     if (cleanRes?.type !== 'armour') return;

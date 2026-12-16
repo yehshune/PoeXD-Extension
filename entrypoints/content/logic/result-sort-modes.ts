@@ -71,8 +71,6 @@ export interface SortStatSource {
   getLeadingControls(): SortExtraControl[];
   /** 依目前搜尋結果批次裝備類型隱藏不相關的排序模式 */
   getHiddenSortModes?(): ReadonlySet<SortMode>;
-  /** 取得落地總成本（標價 + 補裝成本），無補裝成本資料時回傳 undefined 並回退至標價 */
-  getEffectiveCost?(id: string): number | undefined;
   /** 取得目前生效的目標符文摘要（顯示於「擴充排序中」橫條） */
   getActiveTargetSummary?(mode: SortMode): string | undefined;
 }

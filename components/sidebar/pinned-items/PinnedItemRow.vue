@@ -18,7 +18,7 @@ import type { MetaPart } from '../result-row/result-meta';
 import PinnedItemActions from './PinnedItemActions.vue';
 import PinnedItemCardView from './PinnedItemCardView.vue';
 import { RARITY_COLOURS, resolveRarityClass } from './pinned-item-card';
-import type { PinnedOverrideSummary } from './pinned-item-override';
+import type { NormalizedOverrideSummary } from '@/utils/poe2-item-normalizer';
 import type { PinnedPriceComparison } from './pinned-item-sort';
 import type { PinnedItemTransientState } from './usePinnedItems';
 
@@ -37,7 +37,7 @@ const props = defineProps<{
   realmLabel?: string;
   priceComparison?: PinnedPriceComparison;
   /** PoE 2 符文覆寫即時試算摘要（依目前符文覆寫偏好重算，不存入快照） */
-  overrideSummary?: PinnedOverrideSummary;
+  overrideSummary?: NormalizedOverrideSummary;
   /** 可以從這件物品找相似（ADR-0020） */
   canFindSimilar?: boolean;
 }>();
