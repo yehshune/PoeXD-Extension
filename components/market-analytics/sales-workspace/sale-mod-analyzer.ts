@@ -9,7 +9,7 @@
  * 對照載不到不顯示擲值與瓦詞，譯文載不到顯示原文。載入失敗的分片不留在快取，下一次 `prepare` 會重試。
  */
 import { isModsTiersArtifact, type ModsTiersArtifact } from '@/utils/affix-lexicon';
-import { loadItemNameParts } from '@/utils/market-translation-assets';
+import { alignItemShards, loadItemNameParts } from '@/utils/market-translation-assets';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import {
   createSaleTextLocalizer,
@@ -104,30 +104,17 @@ interface TierLadder {
   readonly lookups: Map<string, StatTierLookup>;
 }
 
-const itemNamesOf = (json: unknown): readonly unknown[] | undefined => {
-  const items =
-    typeof json === 'object' && json !== null ? (json as { items?: unknown }).items : undefined;
-  return Array.isArray(items) ? items : undefined;
-};
-
 function alignItemNames(english: unknown, localized: unknown): ItemNameAlignment {
-  const en = itemNamesOf(english);
-  const loc = itemNamesOf(localized);
-  if (!en || !loc || en.length !== loc.length) throw new Error('items.json 索引無法對齊');
-  const toLocalized: Record<string, string> = {};
-  const toLocalizedExact = new Map<string, string>();
+  const aligned = alignItemShards(english, localized, { preferFirst: true });
   const toEnglish = new Map<string, string[]>();
-  en.forEach((name, index) => {
-    const local = loc[index];
-    if (typeof name !== 'string' || typeof local !== 'string' || !name || !local) return;
-    const lower = name.toLowerCase();
-    if (!(lower in toLocalized)) toLocalized[lower] = local;
-    if (!toLocalizedExact.has(name)) toLocalizedExact.set(name, local);
+  aligned.englishItems.forEach((name, index) => {
+    const local = aligned.localizedItems[index];
+    if (!name || !local) return;
     const candidates = toEnglish.get(local);
     if (!candidates) toEnglish.set(local, [name]);
     else if (!candidates.includes(name)) candidates.push(name);
   });
-  return { toLocalized, toLocalizedExact, toEnglish };
+  return { toLocalized: aligned.items, toLocalizedExact: aligned.exactItems, toEnglish };
 }
 
 /** 武器詞綴優先 Local 代碼、防具只有防禦類優先 Local，其餘用全域代碼（與市集分類一致） */
@@ -292,7 +279,6 @@ function createPrepared(shards: PreparedShards): PreparedSaleModAnalyzer {
       const value = displayValueOf(line.text, parsed);
       const corruption =
         corruptionKeys !== undefined &&
-        domain === 'implicit' &&
         isCorruptionCategory(version, line.category) &&
         statId !== undefined &&
         !corruptionKeys.has(statKeyOf(statId));
@@ -336,24 +322,35 @@ export const FALLBACK_SALE_MOD_ANALYZER: SaleModAnalyzer = {
 function createShardCache() {
   const entries = new Map<string, Promise<unknown>>();
   return <T>(key: string, load: () => Promise<T>): Promise<T> => {
-    let pending = entries.get(key) as Promise<T> | undefined;
-    if (!pending) {
-      const loading = load();
-      pending = loading;
-      entries.set(key, loading);
-      loading.catch(() => {
-        if (entries.get(key) === loading) entries.delete(key);
-      });
-    }
-    return pending;
+    const cached = entries.get(key) as Promise<T> | undefined;
+    if (cached) return cached;
+    const loading = load();
+    entries.set(key, loading);
+    loading.catch(() => {
+      if (entries.get(key) === loading) entries.delete(key);
+    });
+    return loading;
   };
 }
 
-const optional = <T>(pending: Promise<T>, what: string): Promise<T | undefined> =>
-  pending.catch((error: unknown) => {
-    console.warn(`[MarketAnalytics] 無法載入${what}:`, error);
-    return undefined;
-  });
+/** 可缺的分片：載入失敗時警告並回傳 undefined，讓那項分析降級 */
+type Optional = <T>(pending: Promise<T>, what: string) => Promise<T | undefined>;
+
+/** 一次 `prepare` 用的 `optional`；記下是否有分片缺席，缺分片的結果不快取 */
+function optionalTracker(): { optional: Optional; readonly complete: boolean } {
+  let complete = true;
+  return {
+    optional: (pending, what) =>
+      pending.catch((error: unknown) => {
+        complete = false;
+        console.warn(`[MarketAnalytics] 無法載入${what}:`, error);
+        return undefined;
+      }),
+    get complete() {
+      return complete;
+    },
+  };
+}
 
 export function createSaleModAnalyzer(loadJson: LoadJson): SaleModAnalyzer {
   const shard = createShardCache();
@@ -398,24 +395,34 @@ export function createSaleModAnalyzer(loadJson: LoadJson): SaleModAnalyzer {
     shard(`name-parts|${version}|${locale}`, () => loadItemNameParts(loadJson, version, locale));
 
   /** 物品名稱對照是必要的；詞綴譯文與前後綴譯名載不到就少翻幾種文字 */
-  const localizerOf = async (version: PoeVersion, locale: string) => {
+  const localizerOf = async (version: PoeVersion, locale: string, optional: Optional) => {
+    // 前後綴譯名不依賴物品對照，和物品譯名同時開始載入
+    const partsLoad = optional(nameParts(version, locale), '物品前後綴譯名，改顯示原文');
     const names = await optional(itemNames(version, locale), '物品譯名，改顯示原文');
     if (!names) return UNTRANSLATED_SALE_TEXT;
     const [mods, parts] = await Promise.all([
       optional(modTranslator(version, locale, names), '詞綴譯文，改顯示原文'),
-      optional(nameParts(version, locale), '物品前後綴譯名，改顯示原文'),
+      partsLoad,
     ]);
     return createSaleTextLocalizer({ items: names.toLocalized, mods, ...parts });
   };
 
+  /** 分片全部載入成功的分析器依（版本、文字語系、顯示語言）重用，傳奇範圍與逐筆結果不必重算 */
+  const preparedCache = new Map<string, PreparedSaleModAnalyzer>();
+
   return {
     async prepare(version, realm, displayLocale) {
-      const textLocale = ITEM_TEXT_LOCALE[realm] ?? 'en';
-      // 台服、騰訊服的物品快照本來就是中文，只有國際服依顯示語言翻譯
-      const translate =
-        realm === 'international' && TRANSLATED_SALE_TEXT_LOCALES.includes(displayLocale);
-      const [localizer, matcher, englishMatcher, tiers, byName, toEnglish] = await Promise.all([
-        translate ? localizerOf(version, displayLocale) : UNTRANSLATED_SALE_TEXT,
+      const textLocale = ITEM_TEXT_LOCALE[realm];
+      // 台服、騰訊服的物品快照本來就是中文，只有英文快照依顯示語言翻譯
+      const translate = textLocale === 'en' && TRANSLATED_SALE_TEXT_LOCALES.includes(displayLocale);
+      const cacheKey = `${version}|${textLocale}|${translate ? displayLocale : '-'}`;
+      const cached = preparedCache.get(cacheKey);
+      if (cached) return cached;
+
+      const tracker = optionalTracker();
+      const { optional } = tracker;
+      const [localizer, matcher, englishMatcher, tiers, byName, names] = await Promise.all([
+        translate ? localizerOf(version, displayLocale, optional) : UNTRANSLATED_SALE_TEXT,
         optional(statMatcher(version, textLocale), '詞綴資料，改用文字句型比對'),
         optional(statMatcher(version, 'en'), '英文詞綴資料，不顯示擲值'),
         optional(tierLadder(version), '詞綴階級資料，不顯示階級'),
@@ -424,21 +431,17 @@ export function createSaleModAnalyzer(loadJson: LoadJson): SaleModAnalyzer {
           ? undefined
           : optional(itemNames(version, textLocale), '傳奇英文名稱，不顯示擲值'),
       ]);
-      const canRoll = byName && englishMatcher && (textLocale === 'en' || toEnglish);
-      return createPrepared({
+      const canRoll = byName && englishMatcher && (textLocale === 'en' || names);
+      const prepared = createPrepared({
         localizer,
-        ...(matcher ? { matcher } : {}),
-        ...(tiers ? { tiers } : {}),
-        ...(canRoll
-          ? {
-              uniques: {
-                byName,
-                matcher: englishMatcher,
-                ...(toEnglish ? { toEnglish: toEnglish.toEnglish } : {}),
-              },
-            }
-          : {}),
+        matcher,
+        tiers,
+        uniques: canRoll
+          ? { byName, matcher: englishMatcher, toEnglish: names?.toEnglish }
+          : undefined,
       });
+      if (tracker.complete) preparedCache.set(cacheKey, prepared);
+      return prepared;
     },
   };
 }

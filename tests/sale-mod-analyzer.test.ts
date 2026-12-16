@@ -164,4 +164,22 @@ describe('Sale Mod Analyzer：遊戲資料分片', () => {
     const record = rareHelmet();
     expect(prepared.analyze(record)).toBe(prepared.analyze(record));
   });
+
+  it('資料齊全時，同一帳本再次載入會沿用上次的結果；缺資料的載入不沿用', async () => {
+    const tiers = getModsTiersAssetPath('poe1');
+    const { loadJson } = countingLoader([tiers]);
+    const analyzer = createSaleModAnalyzer(loadJson);
+    const record = rareHelmet();
+
+    const degraded = await analyzer.prepare('poe1', 'international', 'en');
+    const complete = await analyzer.prepare('poe1', 'international', 'en');
+    expect(complete).not.toBe(degraded);
+    expect(complete.analyze(record)[0]?.tier).toBe(4);
+
+    const again = await analyzer.prepare('poe1', 'international', 'en');
+    expect(again).toBe(complete);
+    expect(again.analyze(record)).toBe(complete.analyze(record));
+    // 換了顯示語言就是另一份準備
+    expect(await analyzer.prepare('poe1', 'international', 'zh-TW')).not.toBe(complete);
+  });
 });

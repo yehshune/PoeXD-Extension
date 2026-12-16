@@ -1,6 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { readPublicJson } from './helpers/sales-workspace-fixtures';
 import { createSaleModAnalyzer } from '@/components/market-analytics/sales-workspace/sale-mod-analyzer';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import {
@@ -12,8 +11,7 @@ import {
   type UniqueEntry,
 } from '@/utils/market-analytics/unique-rolls';
 
-const loadJson = async (path: string) =>
-  JSON.parse(await readFile(resolve(__dirname, '../public', path), 'utf8')) as unknown;
+const loadJson = readPublicJson;
 
 const NOW = Date.parse('2026-12-10T12:00:00Z');
 
