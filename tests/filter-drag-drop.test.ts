@@ -699,4 +699,36 @@ describe('filter-drag-drop (@dnd-kit/dom)', () => {
 
     controller.cleanup();
   });
+
+  it('defers post-move sync until after microtasks so moved drops only scan DOM once', async () => {
+    const { bodies, rowsByGroup } = createStatFilterPane([2, 0]);
+    const controller = createFilterDragDrop();
+    controller.sync();
+
+    const row0 = rowsByGroup[0][0];
+    const draggable0 = Array.from(controller.manager.registry.draggables).find(
+      (d) => d.element === row0,
+    )!;
+    const body1Droppable = Array.from(controller.manager.registry.droppables).find(
+      (d) => d.element === bodies[1],
+    )!;
+
+    const querySpy = vi.spyOn(document, 'querySelectorAll');
+    const countGroupScans = () =>
+      querySpy.mock.calls.filter(([sel]) => sel === '.search-advanced-pane.brown .filter-group')
+        .length;
+
+    await startDnd(controller.manager, String(draggable0.id));
+    await controller.manager.actions.setDropTarget(body1Droppable.id);
+    await settle();
+
+    const scansBeforeStop = countGroupScans();
+    await stopDnd(controller.manager);
+    await settle();
+
+    expect(countGroupScans() - scansBeforeStop).toBe(1);
+
+    querySpy.mockRestore();
+    controller.cleanup();
+  });
 });

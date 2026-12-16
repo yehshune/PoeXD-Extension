@@ -617,16 +617,12 @@ export function createFilterDragDrop(): FilterDragDrop {
           'poexd-move-stat-filter',
           serializePoeMoveStatFilter({ fromGroup, fromFilter, toGroup, toFilter }),
         );
-      }
-
-      if (pendingSync || moved) {
-        sync();
-      }
-      // 跨群組移動時官方 Vue 會在微任務重新掛載目標群組的新 DOM 節點，等微任務完成後補跑一次 sync 確保新列立即可再拖曳
-      if (moved) {
+        // 官方 Vue 會在微任務更新 DOM（跨群組時重新掛載目標群組的新節點），等微任務完成後統一 sync 一次，避免先掃舊 DOM 再掃一次
         void Promise.resolve()
           .then(() => Promise.resolve())
           .then(sync);
+      } else if (pendingSync) {
+        sync();
       }
     };
 
