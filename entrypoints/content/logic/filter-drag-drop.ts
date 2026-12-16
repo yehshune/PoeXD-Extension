@@ -16,6 +16,7 @@ import {
   observeDropAnimationEnd,
   shouldPreventDragActivation,
 } from '@/components/sidebar/composables/dnd-kit-shared';
+import { DND_OVERLAY_ATTR, FILTER_OVERLAY_HOST_ATTR } from './filter-observer';
 import { dispatchPoeEvent, serializePoeMoveStatFilter } from '@/utils/event-contracts';
 
 export interface FilterDragDrop {
@@ -30,7 +31,6 @@ const FILTER_GROUP_SELECTOR = '.search-advanced-pane.brown .filter-group';
 const FILTER_ROW_SELECTOR = '.filter:not(.filter-padded)';
 const FILTER_HANDLE_SELECTOR = '.input-group-btn';
 const FILTER_GHOST_CLASS = 'poexd-sortable-ghost';
-const FILTER_OVERLAY_HOST_ATTR = 'data-poexd-drag-overlay-host';
 const FILTER_GROUP_COLLISION_PRIORITY_LOW = 1;
 
 const FILTER_SORTABLE_TRANSITION = {
@@ -205,7 +205,7 @@ function createDragOverlayClone(filterEl: HTMLElement): HTMLElement {
     const target = dstInputs[idx];
     if (target) target.value = input.value;
   });
-  clone.setAttribute('data-dnd-overlay', '');
+  clone.setAttribute(DND_OVERLAY_ATTR, '');
   clone.setAttribute('aria-hidden', 'true');
   return clone;
 }
@@ -633,6 +633,7 @@ export function createFilterDragDrop(): FilterDragDrop {
     // 若本次結束保留 150ms dropAnimation，待 Feedback 動畫完成移除 overlay 的 data-dnd-dragging 後，
     // 經 dropQueue（macrotask，排在 Feedback.overlay 的 setTimeout(finalize, 0) 之後）確保 status 已回到 idle 再提交與同步
     clearDropEndObserver();
+    pendingDropFinalize = finalizeDrop;
     const draggingFeedbackEl = activeOverlay?.overlayEl ?? origin.filterEl;
     if (!canceled && draggingFeedbackEl.hasAttribute('data-dnd-dragging')) {
       const disconnect = observeDropAnimationEnd(draggingFeedbackEl, () => {
@@ -643,13 +644,11 @@ export function createFilterDragDrop(): FilterDragDrop {
         dropQueue.enqueue(finalizeDrop);
       });
       if (disconnect) {
-        pendingDropFinalize = finalizeDrop;
         disconnectDropEndObserver = disconnect;
         return;
       }
     }
 
-    pendingDropFinalize = finalizeDrop;
     dropQueue.enqueue(finalizeDrop);
   });
 

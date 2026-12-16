@@ -39,7 +39,7 @@ import { currencyDisplayOf } from './result-board-format';
 import { useTradeModDictionary } from './useTradeModDictionary';
 
 /** 暫時停用搜尋結果看板內的 PoE 2 符文覆寫計算、篩選、排序與顯示 */
-export const RESULT_BOARD_RUNE_OVERRIDE_ENABLED = false;
+const RESULT_BOARD_RUNE_OVERRIDE_ENABLED = false;
 
 export interface UseResultBoardProjectionSyncOptions {
   version: PoeVersion;
@@ -105,14 +105,7 @@ export function useResultBoardProjectionSync(options: UseResultBoardProjectionSy
   } = usePoe2RuneConfig(version, { active: RESULT_BOARD_RUNE_OVERRIDE_ENABLED });
 
   const overrideMetrics = computed<BoardOverrideMetricsResult | undefined>(() => {
-    if (
-      !RESULT_BOARD_RUNE_OVERRIDE_ENABLED ||
-      version !== 'poe2' ||
-      !toValue(enabled) ||
-      !runeOverrideEnabled.value
-    ) {
-      return undefined;
-    }
+    if (version !== 'poe2' || !toValue(enabled) || !runeOverrideEnabled.value) return undefined;
     return buildBoardOverrideMetrics(
       sessionState.value.ledger.entries,
       (id) => runtime.readEntryItem(id),

@@ -2,16 +2,12 @@
  * 官方交易頁頂部導覽列（搜尋／以物易物／關於／設定／歷史訊息）的 DOM 選擇器契約：
  * `#trade > .trade__navigation`（內層 `ul.main` / `ul.account`）。
  */
-export const OFFICIAL_TRADE_NAV_CLASS_SELECTORS = ['.trade__navigation'] as const;
+/** 單一選擇器：下方衍生字串與呼叫端直接加作用域前綴，不可改成以逗號分隔的清單 */
+export const OFFICIAL_TRADE_NAV_CLASS_SELECTOR = '.trade__navigation';
 
-export const OFFICIAL_TRADE_NAV_NOT_SELECTOR = OFFICIAL_TRADE_NAV_CLASS_SELECTORS.map(
-  (selector) => `:not(${selector})`,
-).join('');
+export const OFFICIAL_TRADE_NAV_NOT_SELECTOR = `:not(${OFFICIAL_TRADE_NAV_CLASS_SELECTOR})`;
 
-export const OFFICIAL_TRADE_NAV_CHILD_SELECTORS: readonly string[] =
-  OFFICIAL_TRADE_NAV_CLASS_SELECTORS.map((selector) => `#trade > ${selector}`);
-
-export const OFFICIAL_TRADE_NAV_CHILD_SELECTOR = OFFICIAL_TRADE_NAV_CHILD_SELECTORS.join(', ');
+export const OFFICIAL_TRADE_NAV_CHILD_SELECTOR = `#trade > ${OFFICIAL_TRADE_NAV_CLASS_SELECTOR}`;
 
 export const OFFICIAL_TRADE_NAV_TABLIST_SELECTORS = [
   '#trade > .trade__navigation > ul.main',

@@ -303,9 +303,14 @@ function translateArrayField(
   return updated;
 }
 
-function hasMountedTradeStatic(doc: Document): boolean {
-  const hosts = Array.from(doc.querySelectorAll('[data-v-app]'));
-  return hosts.some((host) => getTradeStaticState(host as unknown as VueHostLike) !== null);
+/** 收集頁面上已掛載 Trade 的 `static_`（依物件去重）；尚未掛載時回傳空陣列 */
+function collectTradeStaticStates(doc: Document): Record<string, unknown>[] {
+  const states = new Set<Record<string, unknown>>();
+  for (const host of Array.from(doc.querySelectorAll('[data-v-app]'))) {
+    const state = getTradeStaticState(host as unknown as VueHostLike);
+    if (state) states.add(state);
+  }
+  return Array.from(states);
 }
 
 /**
@@ -314,13 +319,15 @@ function hasMountedTradeStatic(doc: Document): boolean {
  * 若模組求值早於字典送達，於此原地回填仍維持英文原鍵的欄位，讓後續掛載的設定頁與下拉元件直接讀到中文。
  */
 export function localizeTradeStoreUi(doc: Document, strings: Record<string, string>): number {
-  const hosts = Array.from(doc.querySelectorAll('[data-v-app]'));
-  const visited = new Set<object>();
+  return localizeTradeStaticStates(collectTradeStaticStates(doc), strings);
+}
+
+function localizeTradeStaticStates(
+  states: readonly Record<string, unknown>[],
+  strings: Record<string, string>,
+): number {
   let updated = 0;
-  for (const host of hosts) {
-    const state = getTradeStaticState(host as unknown as VueHostLike);
-    if (!state || visited.has(state)) continue;
-    visited.add(state);
+  for (const state of states) {
     try {
       const account = state.account;
       if (account && typeof account === 'object') {
@@ -514,8 +521,9 @@ export function startMarketTranslationPage(
   };
   const ensureTradeStaticUiLocalized = (strings: Record<string, string>, force = false) => {
     if (staticUiChecked && !force) return;
-    if (hasMountedTradeStatic(win.document)) {
-      localizeTradeStoreUi(win.document, strings);
+    const states = collectTradeStaticStates(win.document);
+    if (states.length > 0) {
+      localizeTradeStaticStates(states, strings);
       staticUiChecked = true;
       stopMountObserver();
       return;
@@ -537,8 +545,9 @@ export function startMarketTranslationPage(
     if (mountObserver || typeof Observer !== 'function') return;
     const observer = new Observer(() => {
       if (staticUiChecked || !pendingStrings) return stopMountObserver();
-      if (!hasMountedTradeStatic(win.document)) return;
-      localizeTradeStoreUi(win.document, pendingStrings);
+      const states = collectTradeStaticStates(win.document);
+      if (states.length === 0) return;
+      localizeTradeStaticStates(states, pendingStrings);
       staticUiChecked = true;
       stopMountObserver();
     });
