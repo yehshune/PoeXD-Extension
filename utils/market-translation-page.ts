@@ -26,6 +26,11 @@ import {
   type MarketTranslationPayload,
 } from './market-translation-protocol';
 import { isDropdownOptionsMutation, mutationTargetElement } from './smart-search-dom';
+import {
+  findTradeStaticFromHost,
+  getVue3RootComponent,
+  walkVue3ComponentTree,
+} from './vue3-host-tree';
 
 /** 同源的四份 data API 回傳其種類，其他請求回傳 null */
 export function getTradeDataRequestKind(
@@ -185,94 +190,6 @@ export function wrapFetchWithGate(
   };
 }
 
-interface VNodeLike {
-  component?: ComponentInstanceLike | null;
-  children?: unknown;
-  ssContent?: VNodeLike | null;
-  suspense?: { activeBranch?: VNodeLike | null } | null;
-}
-
-interface ComponentInstanceLike {
-  proxy?: {
-    $forceUpdate?: () => void;
-    static_?: unknown;
-  } | null;
-  subTree?: VNodeLike | null;
-}
-
-/** 走訪時回傳 true 代表已找到，停止走訪 */
-type ComponentVisitor = (instance: ComponentInstanceLike) => boolean | void;
-
-/** 深度優先走訪 Vue 3 元件樹（含 `<Suspense>` 的 activeBranch 與 ssContent）；visitor 回傳 true 時提早結束 */
-function walkComponentTree(
-  instance: ComponentInstanceLike,
-  visit: ComponentVisitor,
-  visited: Set<unknown> = new Set(),
-): boolean {
-  if (visited.has(instance)) return false;
-  visited.add(instance);
-  if (visit(instance)) return true;
-  return instance.subTree ? walkVNode(instance.subTree, visit, visited) : false;
-}
-
-function walkVNode(vnode: unknown, visit: ComponentVisitor, visited: Set<unknown>): boolean {
-  if (!vnode || typeof vnode !== 'object') return false;
-  const node = vnode as VNodeLike;
-  if (node.component && walkComponentTree(node.component, visit, visited)) return true;
-  if (node.suspense?.activeBranch && walkVNode(node.suspense.activeBranch, visit, visited)) {
-    return true;
-  }
-  if (node.ssContent && walkVNode(node.ssContent, visit, visited)) return true;
-  if (Array.isArray(node.children)) {
-    for (const child of node.children) {
-      if (walkVNode(child, visit, visited)) return true;
-    }
-  }
-  return false;
-}
-
-interface VueHostLike {
-  _vnode?: VNodeLike | null;
-  __vue_app__?: {
-    _instance?: ComponentInstanceLike | null;
-    _container?: { _vnode?: VNodeLike | null } | null;
-    _context?: { provides?: Record<string, unknown> | null } | null;
-  } | null;
-}
-
-function getVueRootInstance(host: VueHostLike): ComponentInstanceLike | null {
-  return (
-    host._vnode?.component ??
-    host.__vue_app__?._container?._vnode?.component ??
-    host.__vue_app__?._instance ??
-    null
-  );
-}
-
-const isStaticState = (value: unknown): value is Record<string, unknown> =>
-  Boolean(value) && typeof value === 'object';
-
-/**
- * 取得官方 Trade 的靜態選項 `static_`：
- * - `poe-next`（`#trade`）：掛在 `app._context.provides.static_`。
- * - 新版頁框（`pathofexile2.com` 的 `#app`）：由巢狀 AppWrapper provide，app 層讀不到，
- *   改從元件樹找到 inject 了它的 Trade 主元件 proxy（實測在第 6 層）。
- */
-function getTradeStaticState(host: VueHostLike): Record<string, unknown> | null {
-  const fromProvides = host.__vue_app__?._context?.provides?.static_;
-  if (isStaticState(fromProvides)) return fromProvides;
-  const root = getVueRootInstance(host);
-  if (!root) return null;
-  let found: Record<string, unknown> | null = null;
-  walkComponentTree(root, (instance) => {
-    const candidate = instance.proxy?.static_;
-    if (!isStaticState(candidate)) return false;
-    found = candidate;
-    return true;
-  });
-  return found;
-}
-
 function translateField(
   target: Record<string, unknown>,
   key: string,
@@ -307,7 +224,7 @@ function translateArrayField(
 function collectTradeStaticStates(doc: Document): Record<string, unknown>[] {
   const states = new Set<Record<string, unknown>>();
   for (const host of Array.from(doc.querySelectorAll('[data-v-app]'))) {
-    const state = getTradeStaticState(host as unknown as VueHostLike);
+    const state = findTradeStaticFromHost(host);
     if (state) states.add(state);
   }
   return Array.from(states);
@@ -354,10 +271,10 @@ export function forceRerenderVueApps(doc: Document): boolean {
   const hosts = Array.from(doc.querySelectorAll('[data-v-app]'));
   let updated = false;
   for (const host of hosts) {
-    const root = getVueRootInstance(host as unknown as VueHostLike);
+    const root = getVue3RootComponent(host);
     if (!root) continue;
     try {
-      walkComponentTree(root, (instance) => {
+      walkVue3ComponentTree(root, (instance) => {
         instance.proxy?.$forceUpdate?.();
       });
       updated = true;

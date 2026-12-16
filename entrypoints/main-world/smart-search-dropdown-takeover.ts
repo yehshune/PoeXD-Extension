@@ -13,7 +13,7 @@ import {
   parsePinyinTable,
   type PhoneticIndex,
 } from '@/utils/smart-search-phonetic';
-import { getVue3RootComponent } from './poe-runtime-reader';
+import { getVue3RootComponent } from '@/utils/vue3-host-tree';
 import { queryTradeAppElement } from '@/utils/trade-page-dom';
 
 /**

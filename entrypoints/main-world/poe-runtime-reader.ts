@@ -6,6 +6,12 @@ import type { MainWorldBridge } from './bridge-bootstrap';
 import type { HostStaticData, HostVueInstance, HostVuexStore } from './host-types';
 import { runWhenTradeRequestsIdle } from './trade-request-idle';
 import { queryTradeAppElement } from '@/utils/trade-page-dom';
+import {
+  findTradeStaticFromHost,
+  getVue3RootComponent,
+  type Vue3ComponentLike,
+  type Vue3VNodeLike,
+} from '@/utils/vue3-host-tree';
 
 export function getVueStore(): HostVuexStore | null {
   if (typeof document === 'undefined') return null;
@@ -177,18 +183,6 @@ export function resolveTradeRootLoaded(loaded: HostTradeRoot['loaded']): boolean
   return null;
 }
 
-interface Vue3VNodeLike {
-  component?: Vue3ComponentLike | null;
-  children?: unknown;
-  suspense?: { activeBranch?: unknown } | null;
-  ssContent?: unknown;
-}
-
-interface Vue3ComponentLike {
-  proxy?: unknown;
-  subTree?: unknown;
-}
-
 /**
  * vnode 層數上限（每層 children／suspense 都算一層）。新版頁框（pathofexile2.com）的 Trade 主元件
  * 在 App > ErrorBoundary > RouterView > AppWrapper 之下，約第 10 層；找到滿分元件就提早結束，舊版頁框不受影響。
@@ -274,14 +268,6 @@ function findNestedTradeRootProxy(rootComponent: Vue3ComponentLike): HostTradeRo
 
 type TradeHostElement = Element & { __vue_app__?: any; _vnode?: any };
 
-export function getVue3RootComponent(el: TradeHostElement | null): Vue3ComponentLike | undefined {
-  if (!el) return undefined;
-  const app = el.__vue_app__;
-  return (app?._container?._vnode?.component ?? el._vnode?.component ?? app?._instance) as
-    | Vue3ComponentLike
-    | undefined;
-}
-
 /**
  * 取得官方 Trade 主元件 proxy：
  * 在 Vue app 元素（`#trade` 或新版頁框的 `#app`）的 Vue 3 元件樹尋找具備
@@ -290,7 +276,7 @@ export function getVue3RootComponent(el: TradeHostElement | null): Vue3Component
  */
 export function getTradeRootComponent(): HostTradeRoot | null {
   if (typeof document === 'undefined') return null;
-  const el = queryTradeAppElement() as TradeHostElement | null;
+  const el = queryTradeAppElement();
   if (!el) return null;
   const component = getVue3RootComponent(el);
   if (component) {
@@ -360,13 +346,7 @@ function findKnownStatsFlat() {
  */
 function findTradeStaticData(): HostStaticData | undefined {
   if (typeof document === 'undefined') return undefined;
-  const tradeEl = queryTradeAppElement() as (Element & { __vue_app__?: HostVueInstance }) | null;
-  const providedStatic = tradeEl?.__vue_app__?._context?.provides?.static_;
-  if (providedStatic && typeof providedStatic === 'object') return providedStatic;
-  // 新版頁框（pathofexile2.com）：static_ 由巢狀的 AppWrapper 元件 provide，Trade 主元件 inject 後掛在 proxy 上
-  const rootStatic = (getTradeRootComponent() as HostVueInstance | null)?.static_;
-  if (rootStatic && typeof rootStatic === 'object') return rootStatic;
-  return undefined;
+  return (findTradeStaticFromHost(queryTradeAppElement()) as HostStaticData | null) ?? undefined;
 }
 
 export function sendCurrentQuery(bridge: MainWorldBridge) {
