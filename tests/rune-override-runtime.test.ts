@@ -66,6 +66,8 @@ describe('Rune Override page runtime (issue #110)', () => {
     await flush();
     expect(runtime.getState().selection.weaponRune).toEqual({ type: 'none', tier: 'perfect' });
     expect(runtime.getState().selection.armourRune).toEqual({ type: 'flat_ward', tier: 'perfect' });
+    // 載入前那次寫入帶的是預設防具；合併後重新寫入，下次開頁仍是已存的符文保護
+    expect(host.state.saved.at(-1)).toMatchObject({ weaponKey: 'none', armourKey: 'ward_flat' });
   });
 
   it('starts from the saved selection, migrating legacy keys', async () => {
@@ -117,5 +119,16 @@ describe('Rune Override page runtime (issue #110)', () => {
 
     runtime.dispose();
     expect(host.state.enabledSubscribers).toBe(0);
+  });
+
+  it('never reports enabled when the module is switched off, even before the preference arrives', async () => {
+    const host = createFakeRuneOverrideHost({ enabled: false });
+    const runtime = createRuneOverrideRuntime({ version: 'poe2', host });
+    const seen: boolean[] = [];
+    runtime.subscribe((s) => seen.push(s.enabled));
+    runtime.activate();
+    await flush();
+    expect(seen).not.toContain(true);
+    expect(runtime.getState().enabled).toBe(false);
   });
 });

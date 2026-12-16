@@ -53,6 +53,10 @@ export function createRuneOverrideRuntime(options: {
   let disposed = false;
   let unsubscribeEnabled: (() => void) | undefined;
 
+  const persist = () => {
+    void host.saveSelection(serializeRuneSelection(state.selection)).catch(() => undefined);
+  };
+
   const setState = (patch: Partial<RuneOverrideRuntimeState>) => {
     state = { ...state, ...patch };
     for (const listener of [...listeners]) listener(state);
@@ -68,6 +72,8 @@ export function createRuneOverrideRuntime(options: {
       sceptreRune: touched.has('sceptreRune') ? state.selection.sceptreRune : saved.sceptreRune,
     };
     setState({ selection: merged });
+    // 載入前已修改過的群組曾以預設值寫入其餘群組；合併後重新寫入，保住其餘群組的已存選擇
+    if (touched.size > 0) persist();
   };
 
   const loadArtifacts = async () => {
@@ -96,7 +102,7 @@ export function createRuneOverrideRuntime(options: {
     activate() {
       if (!supported || activated || disposed) return;
       activated = true;
-      setState({ enabled: true });
+      // enabled 只採用偏好設定回報的值，避免模組已關閉時先短暫顯示覆寫結果
       unsubscribeEnabled = host.subscribeEnabled((enabled) => {
         if (!disposed && enabled !== state.enabled) setState({ enabled });
       });
@@ -109,7 +115,7 @@ export function createRuneOverrideRuntime(options: {
         if (patch[group]) touched.add(group);
       }
       setState({ selection: { ...state.selection, ...patch } });
-      void host.saveSelection(serializeRuneSelection(state.selection)).catch(() => undefined);
+      persist();
     },
     dispose() {
       disposed = true;

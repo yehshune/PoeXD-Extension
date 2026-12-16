@@ -77,6 +77,8 @@ export class ResultItemNormalizerAdapter {
     // 選擇或規格表／交易所對照更新時重算目前搜尋（同一分頁內與看板、釘選共用同一份執行期）
     this.unsubscribeRuntime = this.runtime.subscribe(() => {
       if (this.activeSearchId && this.evaluations.size > 0) this.recomputeActiveSearch();
+      // 尚無可試算結果時仍需讓工具列刷新目前選擇
+      else this.onMetricsChanged();
     });
     if (this.version === 'poe2') {
       this.runtime.activate();

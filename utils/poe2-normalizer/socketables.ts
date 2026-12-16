@@ -96,9 +96,10 @@ export function getAugmentScalarValue(
   kind: PoE2SocketableEffectKind,
   fallback: number,
 ): number {
-  const entry =
-    findAugmentById(catalog, augmentId) ?? findAugmentById(FALLBACK_POE2_SOCKETABLES, augmentId);
-  const effect = getAugmentEffect(entry, kind);
+  // 載入的規格表缺少該增幅或該效果種類時，退回內建規格，避免靜默算成 +0 卻仍列入補裝成本
+  const effect =
+    getAugmentEffect(findAugmentById(catalog, augmentId), kind) ??
+    getAugmentEffect(findAugmentById(FALLBACK_POE2_SOCKETABLES, augmentId), kind);
   return effect ? getEffectScalarValue(effect) : fallback;
 }
 

@@ -521,6 +521,21 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     expect(bannerText).toContain('目標：最佳總傷');
   });
 
+  it('尚未有可試算的結果時切換符文，仍會通知工具列刷新目前選擇', () => {
+    const onMetricsChanged = vi.fn();
+    normalizer = new ResultItemNormalizerAdapter(
+      'poe2',
+      document,
+      new TradeResultCache(),
+      onMetricsChanged,
+      () => false,
+      createMemoryStorage().runtime,
+    );
+    onMetricsChanged.mockClear();
+    normalizer.setRuneConfig({ weaponRune: { type: 'flat_lightning', tier: 'perfect' } });
+    expect(onMetricsChanged).toHaveBeenCalled();
+  });
+
   it('cp_ratio 下無法換算成本的物品（未知通貨標價）一律排在最後，而不是當成 0 混在中間', () => {
     const {
       cache,
