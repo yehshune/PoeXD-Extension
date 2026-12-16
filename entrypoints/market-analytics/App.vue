@@ -15,6 +15,7 @@ import SalesTrendChart from '@/components/market-analytics/SalesTrendChart.vue';
 import SyncQuotaStatus from '@/components/market-analytics/SyncQuotaStatus.vue';
 import { describeSyncQuota } from '@/components/market-analytics/sync-quota';
 import { createChromeSalesHost } from '@/components/market-analytics/sales-workspace/chrome-host';
+import { createSaleModAnalyzer } from '@/components/market-analytics/sales-workspace/sale-mod-analyzer';
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
 import { parseFocusHash } from '@/utils/market-analytics/page-focus';
 import { useLedgerManagement } from '@/components/market-analytics/useLedgerManagement';
@@ -24,7 +25,9 @@ import { loadExtensionJson } from '@/utils/extension-json-cache';
 import { loadCurrencyNames } from '@/utils/market-analytics/sale-text-localizer';
 
 const { host, toasts } = createChromeSalesHost();
-const workspace = createSalesAnalyticsWorkspace(host);
+const workspace = createSalesAnalyticsWorkspace(host, {
+  analyzer: createSaleModAnalyzer(loadExtensionJson),
+});
 const ledger = useLedgerManagement(workspace, host);
 
 const loadError = shallowRef<string | null>(null);

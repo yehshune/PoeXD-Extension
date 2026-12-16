@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { createFakeSalesHost } from '@/components/market-analytics/sales-workspace/fake-host';
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
 import type { SaleRecord, SaleValuation } from '@/utils/market-analytics/sale-record';
@@ -51,6 +53,10 @@ export function sale(
         }),
   };
 }
+
+/** 以 `public/` 底下的真實遊戲資料取代擴充的 JSON 載入器 */
+export const readPublicJson = async (path: string): Promise<unknown> =>
+  JSON.parse(await readFile(resolve(__dirname, '../../public', path), 'utf8'));
 
 export const watchersEye = (mods: string[]) => ({
   name: "Watcher's Eye",

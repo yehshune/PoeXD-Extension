@@ -1,11 +1,6 @@
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import {
-  createModLineParser,
-  createModRollResolver,
-} from '@/components/market-analytics/sales-workspace/chrome-host';
-import { extractSaleMods } from '@/components/market-analytics/sales-workspace/mod-comparison';
+import { readPublicJson } from './helpers/sales-workspace-fixtures';
+import { createSaleModAnalyzer } from '@/components/market-analytics/sales-workspace/sale-mod-analyzer';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import {
   implicitStatKeysOf,
@@ -16,8 +11,7 @@ import {
   type UniqueEntry,
 } from '@/utils/market-analytics/unique-rolls';
 
-const loadJson = async (path: string) =>
-  JSON.parse(await readFile(resolve(__dirname, '../public', path), 'utf8')) as unknown;
+const loadJson = readPublicJson;
 
 const NOW = Date.parse('2026-12-10T12:00:00Z');
 
@@ -160,16 +154,12 @@ const HELMET_ICON =
     .replace(/\//g, '_') +
   '/abc/Item.png';
 
-async function realResolvers() {
-  const parser = createModLineParser(loadJson);
-  const rolls = createModRollResolver(loadJson);
-  await Promise.all([
-    parser.ensure('poe1', 'international'),
-    parser.ensure('poe1', 'garena-tw'),
-    rolls.ensure('poe1', 'international'),
-    rolls.ensure('poe1', 'garena-tw'),
-  ]);
-  return { parse: parser.parse, rollOf: rolls.resolve, originOf: rolls.originOf };
+const analyzer = createSaleModAnalyzer(loadJson);
+
+/** 以真實遊戲資料分析一筆售出（顯示語言英文，不翻譯） */
+async function analyze(record: SaleRecord) {
+  const prepared = await analyzer.prepare(record.gameVersion, record.realm, 'en');
+  return prepared.analyze(record);
 }
 
 const goldrim = (explicitMods: string[]) => ({
@@ -184,9 +174,8 @@ const goldrim = (explicitMods: string[]) => ({
 
 describe('傳奇詞綴擲值（真實 uniques.json 與遊戲資料）', () => {
   it('國際服：依 PoB 範圍算出擲值，固定數值與範圍外的不標', async () => {
-    const { parse, rollOf } = await realResolvers();
     // Goldrim：+(30-50) to Evasion Rating、+10% to Item Rarity、+(30-40)% to all Elemental Resistances
-    const mods = extractSaleMods(
+    const mods = await analyze(
       sale(
         goldrim([
           '+40 to Evasion Rating',
@@ -195,10 +184,6 @@ describe('傳奇詞綴擲值（真實 uniques.json 與遊戲資料）', () => {
         ]),
         1,
       ),
-      parse,
-      undefined,
-      undefined,
-      rollOf,
     );
     expect(mods.map((mod) => [mod.text, mod.value, mod.roll])).toEqual([
       ['+40 to Evasion Rating', 40, 50],
@@ -206,20 +191,13 @@ describe('傳奇詞綴擲值（真實 uniques.json 與遊戲資料）', () => {
       ['+38% to all Elemental Resistances', 38, 80],
     ]);
 
-    const outOfRange = extractSaleMods(
-      sale(goldrim(['+60 to Evasion Rating']), 1),
-      parse,
-      undefined,
-      undefined,
-      rollOf,
-    );
+    const outOfRange = await analyze(sale(goldrim(['+60 to Evasion Rating']), 1));
     expect(outOfRange[0].roll).toBeUndefined();
   });
 
   it('台服：中文傳奇名稱先換回英文再查範圍', async () => {
-    const { parse, rollOf } = await realResolvers();
     // 獸腹（Belly of the Beast）：(30-40)% increased maximum Life、+(10-15)% to all Elemental Resistances
-    const mods = extractSaleMods(
+    const mods = await analyze(
       sale(
         {
           name: '獸腹',
@@ -231,18 +209,13 @@ describe('傳奇詞綴擲值（真實 uniques.json 與遊戲資料）', () => {
         1,
         'garena-tw',
       ),
-      parse,
-      undefined,
-      undefined,
-      rollOf,
     );
     expect(mods.map((mod) => mod.roll)).toEqual([100, 0]);
   });
 
   it('台服：中文名稱同時是命運卡與傳奇時，挑 PoB 有的那個（王者之刃＝Kingmaker）', async () => {
-    const { parse, rollOf } = await realResolvers();
     // Kingmaker 目前版本：(300-360)% increased Physical Damage、(7-12)% increased Attack Speed
-    const mods = extractSaleMods(
+    const mods = await analyze(
       sale(
         {
           name: '王者之刃',
@@ -254,22 +227,13 @@ describe('傳奇詞綴擲值（真實 uniques.json 與遊戲資料）', () => {
         1,
         'garena-tw',
       ),
-      parse,
-      undefined,
-      undefined,
-      rollOf,
     );
     expect(mods.map((mod) => mod.roll)).toEqual([50, 100]);
   });
 
   it('非傳奇物品不算擲值', async () => {
-    const { parse, rollOf } = await realResolvers();
-    const mods = extractSaleMods(
+    const mods = await analyze(
       sale({ ...goldrim(['+40 to Evasion Rating']), rarity: 'Rare', frameType: 2 }, 1),
-      parse,
-      undefined,
-      undefined,
-      rollOf,
     );
     expect(mods[0].roll).toBeUndefined();
   });
@@ -297,7 +261,6 @@ describe('瓦詞', () => {
   });
 
   it('真實資料：腐化 Astramentis 上 PoB 沒有的固定詞綴才標成瓦詞，沒腐化的不標', async () => {
-    const { parse, rollOf, originOf } = await realResolvers();
     const astramentis = (implicitMods: string[], corrupted: boolean) => ({
       name: 'Astramentis',
       typeLine: 'Onyx Amulet',
@@ -308,20 +271,17 @@ describe('瓦詞', () => {
       explicitMods: ['+90 to all Attributes'],
       ...(corrupted ? { corrupted: true } : {}),
     });
-    const corruptionOf = (item: Record<string, unknown>) =>
-      extractSaleMods(sale(item, 1), parse, undefined, undefined, rollOf, originOf).map((mod) => [
-        mod.domain,
-        mod.corruption ?? false,
-      ]);
-    expect(corruptionOf(astramentis(['+12 to all Attributes'], true))).toEqual([
+    const corruptionOf = async (item: Record<string, unknown>) =>
+      (await analyze(sale(item, 1))).map((mod) => [mod.domain, mod.corruption ?? false]);
+    expect(await corruptionOf(astramentis(['+12 to all Attributes'], true))).toEqual([
       ['implicit', false],
       ['explicit', false],
     ]);
-    expect(corruptionOf(astramentis(['+1 to Maximum Power Charges'], true))).toEqual([
+    expect(await corruptionOf(astramentis(['+1 to Maximum Power Charges'], true))).toEqual([
       ['implicit', true],
       ['explicit', false],
     ]);
-    expect(corruptionOf(astramentis(['+1 to Maximum Power Charges'], false))).toEqual([
+    expect(await corruptionOf(astramentis(['+1 to Maximum Power Charges'], false))).toEqual([
       ['implicit', false],
       ['explicit', false],
     ]);

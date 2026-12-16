@@ -1,18 +1,12 @@
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import type { SaleSyncSource } from '@/utils/market-analytics/sale-ledger-coordinator';
-import {
-  UNTRANSLATED_SALE_TEXT,
-  type SaleTextLocalizer,
-} from '@/utils/market-analytics/sale-text-localizer';
 import type { SalesAnalyticsHost, SalesToastTone } from './host';
-import { normalizeModTemplate } from './mod-comparison';
 
 /** 測試用的 SalesAnalyticsHost：記憶體帳本，記錄所有副作用 */
 export function createFakeSalesHost(
   records: SaleRecord[],
   options: {
     now?: number;
-    localizer?: SaleTextLocalizer;
     sources?: SaleSyncSource[];
   } = {},
 ) {
@@ -51,8 +45,6 @@ export function createFakeSalesHost(
           record.account === partition.account,
       );
     },
-    parseModLine: normalizeModTemplate,
-    loadTextLocalizer: async () => options.localizer ?? UNTRANSLATED_SALE_TEXT,
     downloadText: (filename, content, mimeType) => {
       effects.downloads.push({ filename, content, mimeType });
     },

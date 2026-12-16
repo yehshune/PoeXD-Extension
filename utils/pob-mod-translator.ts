@@ -456,12 +456,19 @@ export function readAliases(
     : undefined;
 }
 
-/** 該語言沒有對照資料時回傳 undefined（不是錯誤） */
+/**
+ * 該語言沒有對照資料時回傳 undefined（不是錯誤）。呼叫端已經有 `items.json` 的英文 → 譯名對照時傳
+ * `toLocalizedName`，就不再另外讀取 `items.json`
+ */
 export async function loadModLineTranslator(
   loadJson: (path: string) => Promise<unknown>,
-  options: { version: PoeVersion; locale: string },
+  options: {
+    version: PoeVersion;
+    locale: string;
+    toLocalizedName?: (english: string) => string | undefined;
+  },
 ): Promise<ModLineTranslator | undefined> {
-  const { version, locale } = options;
+  const { version, locale, toLocalizedName } = options;
   if (!TRANSLATED_LOCALES.includes(locale)) return undefined;
   // mod-lines 是必要的；其餘只用來補強，載不到就少翻幾種句子
   const optional = (path: string) => loadJson(path).catch(() => undefined);
@@ -476,8 +483,8 @@ export async function loadModLineTranslator(
     aliases,
   ] = await Promise.all([
     loadPairedLineShard(loadJson, 'mod-lines', version, locale),
-    optional(getLocaleItemsAssetPath(version, 'en')),
-    optional(getLocaleItemsAssetPath(version, locale)),
+    toLocalizedName ? undefined : optional(getLocaleItemsAssetPath(version, 'en')),
+    toLocalizedName ? undefined : optional(getLocaleItemsAssetPath(version, locale)),
     optional(getLocaleResultLabelsAssetPath(version, locale)),
     optional(getLocaleTradeStatsAssetPath(version, 'en')),
     optional(getLocaleTradeStatsAssetPath(version, locale)),
@@ -489,7 +496,7 @@ export async function loadModLineTranslator(
   const english = readTradeStats(englishStats);
   const localized = readTradeStats(localizedStats);
   return createModLineTranslator(lines as Record<string, ModLinePairs>, {
-    toLocalizedName: buildNameLookup(englishItems, localizedItems),
+    toLocalizedName: toLocalizedName ?? buildNameLookup(englishItems, localizedItems),
     labels: readLabels(labels),
     ...(english && localized ? { tradeStats: { english, localized } } : {}),
     statText: readStatText(statText),
