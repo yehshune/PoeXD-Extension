@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSaleModAnalyzer } from '@/components/market-analytics/sales-workspace/sale-mod-analyzer';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 import {
   getLocaleItemsAssetPath,
   getLocaleTradeStatsAssetPath,
   getModsTiersAssetPath,
+  getStatAliasesAssetPath,
   getUniquesAssetPath,
 } from '@/utils/trade-context';
 import { readPublicJson, resetSaleSeq, sale } from './helpers/sales-workspace-fixtures';
@@ -70,6 +71,10 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe('Sale Mod Analyzer：遊戲資料分片', () => {
   it('中文傳奇查詢與顯示翻譯共用同一份 items.json 對照', async () => {
     const { loadJson, countOf } = countingLoader();
@@ -82,6 +87,18 @@ describe('Sale Mod Analyzer：遊戲資料分片', () => {
     expect(international.localizer.name("Watcher's Eye")).toBe('看守之眼');
     expect(countOf(getLocaleItemsAssetPath('poe1', 'zh-TW'))).toBe(1);
     expect(countOf(getLocaleItemsAssetPath('poe1', 'en'))).toBe(1);
+  });
+
+  it('跨繁中與簡中伺服器對齊時，英文 items.json 只讀一次', async () => {
+    const { loadJson, countOf } = countingLoader();
+    const analyzer = createSaleModAnalyzer(loadJson);
+
+    await analyzer.prepare('poe1', 'garena-tw', 'zh-TW');
+    await analyzer.prepare('poe1', 'tencent', 'zh-CN');
+
+    expect(countOf(getLocaleItemsAssetPath('poe1', 'en'))).toBe(1);
+    expect(countOf(getLocaleItemsAssetPath('poe1', 'zh-TW'))).toBe(1);
+    expect(countOf(getLocaleItemsAssetPath('poe1', 'zh-CN'))).toBe(1);
   });
 
   it('台服的帳本不翻譯；國際服只在中文顯示語言時翻譯', async () => {
@@ -97,18 +114,19 @@ describe('Sale Mod Analyzer：遊戲資料分片', () => {
     const { loadJson, countOf } = countingLoader([tiers]);
     const analyzer = createSaleModAnalyzer(loadJson);
 
-    const degraded = (await analyzer.prepare('poe1', 'international', 'en')).analyze(rareHelmet());
+    const first = await analyzer.prepare('poe1', 'international', 'en');
+    const degraded = first.analyze(rareHelmet());
     expect(degraded).toMatchObject([{ key: 'explicit:stat_3299347043', value: 95 }]);
     expect(degraded[0].tier).toBeUndefined();
-    const rolls = (await analyzer.prepare('poe1', 'international', 'en')).analyze(goldrim());
-    expect(rolls[0].roll).toBe(50);
+    expect(first.analyze(goldrim())[0].roll).toBe(50);
 
-    const recovered = (await analyzer.prepare('poe1', 'international', 'en')).analyze(rareHelmet());
-    expect(recovered[0].tier).toBe(4);
+    const second = await analyzer.prepare('poe1', 'international', 'en');
+    expect(second.analyze(rareHelmet())[0].tier).toBe(4);
     expect(countOf(tiers)).toBe(2);
   });
 
   it('比對器讀取失敗時改用數字換成 # 的句型分組，下一次 prepare 會重試', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const stats = getLocaleTradeStatsAssetPath('poe1', 'en');
     const { loadJson } = countingLoader([stats]);
     const analyzer = createSaleModAnalyzer(loadJson);
@@ -123,6 +141,7 @@ describe('Sale Mod Analyzer：遊戲資料分片', () => {
         value: 95,
       },
     ]);
+    expect(warn).toHaveBeenCalledTimes(1);
 
     const recovered = (await analyzer.prepare('poe1', 'international', 'en')).analyze(rareHelmet());
     expect(recovered).toMatchObject([{ key: 'explicit:stat_3299347043', tier: 4 }]);
@@ -153,6 +172,25 @@ describe('Sale Mod Analyzer：遊戲資料分片', () => {
 
     const second = await analyzer.prepare('poe1', 'international', 'zh-TW');
     expect(second.localizer.name("Watcher's Eye")).toBe('看守之眼');
+  });
+
+  it('詞綴譯文補強分片暫時失敗時仍保留可用翻譯，且不留快取讓下次 prepare 重試', async () => {
+    const aliases = getStatAliasesAssetPath('poe1');
+    const { loadJson, countOf } = countingLoader([aliases]);
+    const analyzer = createSaleModAnalyzer(loadJson);
+
+    const first = await analyzer.prepare('poe1', 'international', 'zh-TW');
+    expect(first.localizer.name("Watcher's Eye")).toBe('看守之眼');
+    expect(first.analyze(rareHelmet())).toMatchObject([{ text: '+95 最大生命', tier: 4 }]);
+    expect(countOf(aliases)).toBe(1);
+
+    const second = await analyzer.prepare('poe1', 'international', 'zh-TW');
+    expect(second).not.toBe(first);
+    expect(countOf(aliases)).toBe(2);
+
+    const third = await analyzer.prepare('poe1', 'international', 'zh-TW');
+    expect(third).toBe(second);
+    expect(countOf(aliases)).toBe(2);
   });
 
   it('同一個準備好的分析器對同一筆紀錄回傳同一份結果', async () => {

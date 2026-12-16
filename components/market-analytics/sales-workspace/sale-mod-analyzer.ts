@@ -155,7 +155,7 @@ function parseModLine(
     // 網域另外由紀錄的詞綴欄位決定；分組只取代碼本體，讓同一 stat 歸成一組
     if (match)
       return {
-        id: match.statId.slice(match.statId.indexOf('.') + 1),
+        id: statKeyOf(match.statId),
         label: fallback.label,
         statId: match.statId,
         ...(match.value !== undefined ? { value: match.value } : {}),
@@ -318,17 +318,20 @@ export const FALLBACK_SALE_MOD_ANALYZER: SaleModAnalyzer = {
   prepare: async () => fallbackSaleModAnalysis(),
 };
 
-/** 載入失敗的分片不留在快取，下一次 `prepare` 重新讀取 */
+/** 載入失敗（或 `keep` 判定不完整）的分片不留在快取，下一次 `prepare` 重新讀取 */
 function createShardCache() {
   const entries = new Map<string, Promise<unknown>>();
-  return <T>(key: string, load: () => Promise<T>): Promise<T> => {
+  return <T>(key: string, load: () => Promise<T>, keep?: (value: T) => boolean): Promise<T> => {
     const cached = entries.get(key) as Promise<T> | undefined;
     if (cached) return cached;
+    const evict = () => {
+      if (entries.get(key) === loading) entries.delete(key);
+    };
     const loading = load();
     entries.set(key, loading);
-    loading.catch(() => {
-      if (entries.get(key) === loading) entries.delete(key);
-    });
+    loading.then((value) => {
+      if (keep && !keep(value)) evict();
+    }, evict);
     return loading;
   };
 }
@@ -336,8 +339,14 @@ function createShardCache() {
 /** 可缺的分片：載入失敗時警告並回傳 undefined，讓那項分析降級 */
 type Optional = <T>(pending: Promise<T>, what: string) => Promise<T | undefined>;
 
+interface OptionalTracker {
+  readonly optional: Optional;
+  markIncomplete(): void;
+  readonly complete: boolean;
+}
+
 /** 一次 `prepare` 用的 `optional`；記下是否有分片缺席，缺分片的結果不快取 */
-function optionalTracker(): { optional: Optional; readonly complete: boolean } {
+function optionalTracker(): OptionalTracker {
   let complete = true;
   return {
     optional: (pending, what) =>
@@ -346,11 +355,22 @@ function optionalTracker(): { optional: Optional; readonly complete: boolean } {
         console.warn(`[MarketAnalytics] 無法載入${what}:`, error);
         return undefined;
       }),
+    markIncomplete() {
+      complete = false;
+    },
     get complete() {
       return complete;
     },
   };
 }
+
+const isItemsShard = (data: unknown): boolean => {
+  const items =
+    typeof data === 'object' && data !== null && !Array.isArray(data)
+      ? (data as { items?: unknown }).items
+      : undefined;
+  return Array.isArray(items) && items.every((entry) => typeof entry === 'string');
+};
 
 export function createSaleModAnalyzer(loadJson: LoadJson): SaleModAnalyzer {
   const shard = createShardCache();
@@ -372,36 +392,65 @@ export function createSaleModAnalyzer(loadJson: LoadJson): SaleModAnalyzer {
       return indexUniquesByName(json);
     });
 
+  /** 每個（版本、語系）的 `items.json` 原檔只讀一次，跨語系對齊共用英文原檔 */
+  const rawItemsJson = (version: PoeVersion, locale: string) =>
+    shard(`items-json|${version}|${locale}`, async () => {
+      const json = await loadJson(getLocaleItemsAssetPath(version, locale));
+      if (!isItemsShard(json)) throw new Error('items.json 格式錯誤');
+      return json;
+    });
+
   /** 中文傳奇查詢與顯示翻譯共用同一份 `items.json` 對照 */
   const itemNames = (version: PoeVersion, locale: string) =>
     shard(`items|${version}|${locale}`, async () => {
       const [english, localized] = await Promise.all([
-        loadJson(getLocaleItemsAssetPath(version, 'en')),
-        loadJson(getLocaleItemsAssetPath(version, locale)),
+        rawItemsJson(version, 'en'),
+        rawItemsJson(version, locale),
       ]);
       return alignItemNames(english, localized);
     });
 
-  const modTranslator = (version: PoeVersion, locale: string, names: ItemNameAlignment) =>
-    shard(`mod-lines|${version}|${locale}`, () =>
-      loadModLineTranslator(loadJson, {
-        version,
-        locale,
-        toLocalizedName: (english) => names.toLocalizedExact.get(english),
-      }),
-    );
+  /** 詞綴譯文內部的補強分片任一失敗時仍降級回傳，但不留快取，下次 `prepare` 重新載入 */
+  const modTranslator = (
+    version: PoeVersion,
+    locale: string,
+    names: ItemNameAlignment,
+    tracker: OptionalTracker,
+  ) =>
+    shard(
+      `mod-lines|${version}|${locale}`,
+      async () => {
+        let complete = true;
+        const trackedLoad: LoadJson = (path) =>
+          loadJson(path).catch((error: unknown) => {
+            complete = false;
+            throw error;
+          });
+        const translator = await loadModLineTranslator(trackedLoad, {
+          version,
+          locale,
+          toLocalizedName: (english) => names.toLocalizedExact.get(english),
+        });
+        return { translator, complete };
+      },
+      ({ complete }) => complete,
+    ).then((result) => {
+      if (!result.complete) tracker.markIncomplete();
+      return result.translator;
+    });
 
   const nameParts = (version: PoeVersion, locale: string) =>
     shard(`name-parts|${version}|${locale}`, () => loadItemNameParts(loadJson, version, locale));
 
   /** 物品名稱對照是必要的；詞綴譯文與前後綴譯名載不到就少翻幾種文字 */
-  const localizerOf = async (version: PoeVersion, locale: string, optional: Optional) => {
+  const localizerOf = async (version: PoeVersion, locale: string, tracker: OptionalTracker) => {
+    const { optional } = tracker;
     // 前後綴譯名不依賴物品對照，和物品譯名同時開始載入
     const partsLoad = optional(nameParts(version, locale), '物品前後綴譯名，改顯示原文');
     const names = await optional(itemNames(version, locale), '物品譯名，改顯示原文');
     if (!names) return UNTRANSLATED_SALE_TEXT;
     const [mods, parts] = await Promise.all([
-      optional(modTranslator(version, locale, names), '詞綴譯文，改顯示原文'),
+      optional(modTranslator(version, locale, names, tracker), '詞綴譯文，改顯示原文'),
       partsLoad,
     ]);
     return createSaleTextLocalizer({ items: names.toLocalized, mods, ...parts });
@@ -421,10 +470,13 @@ export function createSaleModAnalyzer(loadJson: LoadJson): SaleModAnalyzer {
 
       const tracker = optionalTracker();
       const { optional } = tracker;
+      const matcherLoad = optional(statMatcher(version, textLocale), '詞綴資料，改用文字句型比對');
       const [localizer, matcher, englishMatcher, tiers, byName, names] = await Promise.all([
-        translate ? localizerOf(version, displayLocale, optional) : UNTRANSLATED_SALE_TEXT,
-        optional(statMatcher(version, textLocale), '詞綴資料，改用文字句型比對'),
-        optional(statMatcher(version, 'en'), '英文詞綴資料，不顯示擲值'),
+        translate ? localizerOf(version, displayLocale, tracker) : UNTRANSLATED_SALE_TEXT,
+        matcherLoad,
+        textLocale === 'en'
+          ? matcherLoad
+          : optional(statMatcher(version, 'en'), '英文詞綴資料，不顯示擲值'),
         optional(tierLadder(version), '詞綴階級資料，不顯示階級'),
         optional(uniqueRanges(version), '傳奇詞綴範圍，不顯示擲值'),
         textLocale === 'en'
