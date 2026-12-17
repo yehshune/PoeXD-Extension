@@ -27,7 +27,7 @@
   "tests/market-result-translator.test.ts": 1631,
   "tests/official-livesearch-adapter.test.ts": 1021,
   "tests/page-guide-store.test.ts": 1250,
-  "tests/pob-build-import.test.ts": 861,
+  "tests/pob-build-import.test.ts": 833,
   "tests/pob-build-pane.test.ts": 1993,
   "tests/pob-build-section.test.ts": 1699,
   "tests/pob-shopping-search.test.ts": 1183,

@@ -7,7 +7,6 @@ import { PobBuildError, parsePobBuildXml } from '@/utils/pob-build';
 import { PobBuildCodeError, decodePobBuildCode } from '@/utils/pob-build-code';
 import {
   buildShoppingList,
-  buildTradeSearchUrl,
   createTradeNameCatalog,
   loadTradeNameCatalog,
   migrateLegacyGemKeys,
@@ -559,33 +558,6 @@ describe('buildShoppingList', () => {
     expect(endgame.find((entry) => entry.label === 'Punishment')?.key).not.toBe(
       leveling.find((entry) => entry.label === 'Punishment')?.key,
     );
-  });
-});
-
-describe('buildTradeSearchUrl', () => {
-  const query = { status: { option: 'securable' }, type: '紫晶藥劑' };
-
-  it('PoE 1 與 PoE 2 的路徑不同，聯盟與查詢都做編碼', () => {
-    const poe1 = buildTradeSearchUrl({
-      origin: 'https://pathofexile.tw',
-      version: 'poe1',
-      league: '巫影密會',
-      query,
-    });
-    const url = new URL(poe1);
-    expect(url.pathname).toBe(`/trade/search/${encodeURIComponent('巫影密會')}`);
-    expect(JSON.parse(url.searchParams.get('q') ?? '')).toEqual({ query, sort: { price: 'asc' } });
-
-    expect(
-      new URL(
-        buildTradeSearchUrl({
-          origin: 'https://www.pathofexile.com',
-          version: 'poe2',
-          league: 'Forbidden Rites',
-          query,
-        }),
-      ).pathname,
-    ).toBe('/trade2/search/poe2/Forbidden%20Rites');
   });
 });
 

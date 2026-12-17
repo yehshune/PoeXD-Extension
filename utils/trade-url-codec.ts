@@ -131,10 +131,59 @@ export async function encodeQueryToGzipBase64Url(query: unknown): Promise<string
   const json = JSON.stringify(query);
   if (typeof json !== 'string') throw new TypeError('query 無法轉成 JSON');
   const stream = new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'));
-  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  return toBase64Url(new Uint8Array(await new Response(stream).arrayBuffer()));
+}
+
+/** deflate stored（不壓縮）區塊的長度上限 */
+const STORED_BLOCK_MAX = 0xffff;
+
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (const byte of bytes) crc = CRC32_TABLE[(crc ^ byte) & 0xff]! ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function toBase64Url(bytes: Uint8Array): string {
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/**
+ * encodeQueryToGzipBase64Url 的同步版：以 deflate stored（不壓縮）區塊組出合法 gzip。
+ * 給必須同步拿到網址的地方（`<a href>` 中鍵開新分頁）；代碼比壓縮版長，官網同樣解得開
+ * （pathofexile2.com 新頁框已實測）。新頁框不讀 `?q=`，帶條件開搜尋一律用代碼網址。
+ */
+export function encodeQueryToGzipBase64UrlSync(query: unknown): string {
+  const json = JSON.stringify(query);
+  if (typeof json !== 'string') throw new TypeError('query 無法轉成 JSON');
+  const data = new TextEncoder().encode(json);
+  const blockCount = Math.max(1, Math.ceil(data.length / STORED_BLOCK_MAX));
+  const out = new Uint8Array(10 + blockCount * 5 + data.length + 8);
+  const view = new DataView(out.buffer);
+  out.set([0x1f, 0x8b, 0x08, 0, 0, 0, 0, 0, 0, 0xff]);
+  let offset = 10;
+  for (let block = 0; block < blockCount; block += 1) {
+    const chunk = data.subarray(block * STORED_BLOCK_MAX, (block + 1) * STORED_BLOCK_MAX);
+    out[offset] = block === blockCount - 1 ? 1 : 0;
+    view.setUint16(offset + 1, chunk.length, true);
+    view.setUint16(offset + 3, ~chunk.length & 0xffff, true);
+    out.set(chunk, offset + 5);
+    offset += 5 + chunk.length;
+  }
+  view.setUint32(offset, crc32(data), true);
+  view.setUint32(offset + 4, data.length >>> 0, true);
+  return toBase64Url(out);
 }
 
 export interface DecodedTradeSearchResult extends ParsedTradeSearchIdentity {

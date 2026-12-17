@@ -30,7 +30,6 @@ import {
 } from '@/utils/pob-entry-search';
 import {
   buildTradeCodeUrl,
-  buildTradeSearchUrl,
   migrateLegacyGemKeys,
   type ShoppingEntry,
   type TradeNameCatalog,
@@ -40,7 +39,10 @@ import type { ModLineTranslator } from '@/utils/pob-mod-translator';
 import type { StatMatcher } from '@/utils/pob-stat-matcher';
 import { getTradeLeague, type PoeVersion } from '@/utils/trade-context';
 import { parseTradeSearchUrl } from '@/utils/trade-search-identity';
-import { encodeQueryToGzipBase64Url } from '@/utils/trade-url-codec';
+import {
+  encodeQueryToGzipBase64Url,
+  encodeQueryToGzipBase64UrlSync,
+} from '@/utils/trade-url-codec';
 import { resolveSingleEnqueueToast } from '../live-search-presentation';
 import type { PobBookmarkBridge, PobBookmarkFolder } from '../pob-build/pob-bookmark-bridge';
 import type { PobDataLoader } from '../pob-build/pob-data-loader';
@@ -473,40 +475,38 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
     return league;
   };
 
-  /**
-   * 以搜尋代碼組成的固定網址（主控台、書籤、線上搜尋用）：有存回的搜尋就用它，否則把目前條件
-   * 編成代碼。項目無法搜尋或頁面沒有聯盟時回傳 undefined。
-   */
-  const resolveCodeUrl = async (
-    buildId: string,
-    entry: ShoppingEntry,
-  ): Promise<string | undefined> => {
+  /** 項目開搜尋的共同前提：有存回的搜尋或條件、頁面有聯盟；不符時回傳 undefined */
+  const entryTarget = (buildId: string, entry: ShoppingEntry, reportNoLeague: boolean) => {
     const session = find(buildId);
     const override = session?.searchOverrides[entry.key];
     if (!session || (!override && !entry.query)) return undefined;
-    const league = requireLeague();
-    if (!league) return undefined;
-    const code = override ?? (await encodeQueryToGzipBase64Url(entry.query));
-    return buildTradeCodeUrl({ origin: navigation.readLocation().origin, version, league, code });
+    const league = reportNoLeague ? requireLeague() : getLeague();
+    return league ? { origin: navigation.readLocation().origin, league, override } : undefined;
   };
 
-  /** 依項目查詢或存回覆寫同步組出市集搜尋網址（供點擊、中鍵 `<a href>` 共用） */
+  /** 主控台、書籤、線上搜尋用的代碼網址：有存回的搜尋就用它，否則把目前條件壓縮成代碼 */
+  const resolveCodeUrl = async (buildId: string, entry: ShoppingEntry) => {
+    const target = entryTarget(buildId, entry, true);
+    if (!target) return undefined;
+    const code = target.override ?? (await encodeQueryToGzipBase64Url(entry.query));
+    return buildTradeCodeUrl({ origin: target.origin, version, league: target.league, code });
+  };
+
+  /** 點擊、中鍵 `<a href>` 用的代碼網址，須同步產生（未壓縮 gzip）；新頁框不讀 `?q=` */
   const buildEntryUrl = (
     buildId: string,
     entry: ShoppingEntry,
     { reportNoLeague = false }: { reportNoLeague?: boolean } = {},
   ): string | undefined => {
-    const session = find(buildId);
-    const override = session?.searchOverrides[entry.key];
-    if (!session || (!override && !entry.query)) return undefined;
-    const league = reportNoLeague ? requireLeague() : getLeague();
-    if (!league) return undefined;
-    const origin = navigation.readLocation().origin;
+    const target = entryTarget(buildId, entry, reportNoLeague);
+    if (!target) return undefined;
+    const { origin, league, override } = target;
     if (override) return buildTradeCodeUrl({ origin, version, league, code: override });
     const query = entry.query!;
     const cached = searchUrlCache.get(query);
     if (cached && cached.origin === origin && cached.league === league) return cached.url;
-    const url = buildTradeSearchUrl({ origin, version, league, query });
+    const code = encodeQueryToGzipBase64UrlSync(query);
+    const url = buildTradeCodeUrl({ origin, version, league, code });
     searchUrlCache.set(query, { origin, league, url });
     return url;
   };

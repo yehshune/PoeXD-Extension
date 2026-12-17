@@ -774,20 +774,9 @@ const searchUrl = (origin: string, version: PoeVersion, league: string): string 
   return [buildTradeRootUrl(origin, version), ...segments].join('/');
 };
 
-/** 官方市集支援以 `?q=` 帶入查詢條件，開啟後由官網自己執行搜尋（含價格排序） */
-export function buildTradeSearchUrl(options: {
-  origin: string;
-  version: PoeVersion;
-  league: string;
-  query: Record<string, unknown>;
-}): string {
-  const payload = JSON.stringify({ query: options.query, sort: { price: 'asc' } });
-  return `${searchUrl(options.origin, options.version, options.league)}?q=${encodeURIComponent(payload)}`;
-}
-
 /**
- * 以搜尋代碼組成的固定網址（`…/search/<聯盟>/<代碼>`）。線上搜尋主控台與書籤需要這種網址，
- * 代碼由呼叫端產生（市集 query 的 gzip，或使用者存下的代碼）。
+ * 以搜尋代碼組成的固定網址（`…/search/<聯盟>/<代碼>`），代碼由呼叫端產生（市集 query 的 gzip，
+ * 或使用者存下的代碼）。帶條件開搜尋一律用這種網址：pathofexile2.com 新頁框不讀 `?q=`，會開成空白搜尋。
  */
 export function buildTradeCodeUrl(options: {
   origin: string;

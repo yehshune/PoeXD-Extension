@@ -1250,8 +1250,8 @@ Large Cluster Jewel
       pob.selectItemSet('build-1', '2');
       pob.saveSelection('build-1', plateOf(pob).key, { stats: { [LIFE]: { min: 120 } } });
       pob.openSearch('build-1', plateOf(pob), 'current');
-      const url = new URL(navigate.mock.calls[0][0] as string);
-      expect(JSON.parse(url.searchParams.get('q')!).query.stats[0].filters).toEqual([
+      const { searchId } = parseTradeSearchUrl(navigate.mock.calls[0][0] as string)!;
+      expect((await decodeGzipBase64UrlToQuery(searchId)).stats[0].filters).toEqual([
         { id: LIFE, value: { min: 120 } },
       ]);
     });
@@ -1615,9 +1615,9 @@ Large Cluster Jewel
       const phoenix = rowByLabel(first(pob), 'Rise of the Phoenix');
 
       expect(pob.openSearch('build-1', phoenix, 'current')).toBe(true);
-      const url = new URL(navigate.mock.calls[0][0] as string);
-      expect(url.origin + url.pathname).toBe('https://www.pathofexile.com/trade/search/Standard');
-      expect(JSON.parse(url.searchParams.get('q') ?? '').query).toEqual({
+      const href = navigate.mock.calls[0][0] as string;
+      expect(new URL(href).pathname).toMatch(/^\/trade\/search\/Standard\/H4sI[\w-]+$/);
+      expect(await decodeGzipBase64UrlToQuery(parseTradeSearchUrl(href)!.searchId)).toEqual({
         status: { option: 'securable' },
         name: 'Rise of the Phoenix',
         type: 'Mosaic Kite Shield',
@@ -1689,7 +1689,7 @@ Large Cluster Jewel
       const rare = rowByLabel(build, 'Rise of the Phoenix');
 
       expect(pob.resolveSearchUrl(build.id, rare)).toContain(
-        'https://www.pathofexile.com/trade/search/Standard?q=',
+        'https://www.pathofexile.com/trade/search/Standard/H4sI',
       );
       getLeague.mockReturnValue(undefined);
       expect(pob.resolveSearchUrl(build.id, rare)).toBeUndefined();
