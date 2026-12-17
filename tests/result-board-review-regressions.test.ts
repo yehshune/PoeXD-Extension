@@ -203,7 +203,7 @@ describe('Result Board code-review regressions', () => {
       { id: 'b3', account: 'Beta', name: 'Ring B3', amount: 50 },
     ]);
 
-    host = mountResultBoardQuickFilterHost({ version: 'poe1', runtime, doc: document });
+    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
     await flush();
 
     const sellerToggleBtn = document.querySelector<HTMLButtonElement>(
@@ -241,7 +241,7 @@ describe('Result Board code-review regressions', () => {
       's1',
     );
 
-    host = mountResultBoardQuickFilterHost({ version: 'poe1', runtime, doc: document });
+    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
     await flush();
 
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
@@ -322,10 +322,7 @@ describe('Result Board code-review regressions', () => {
         provideStubResultBoardContext({
           stashRegexForEntries: (entries) =>
             buildStashRegex({ picked: entries, others: [], maxLength: 250 }),
-          stashCopy: {
-            copied: workspace.selection.copiedStash,
-            copy: workspace.selection.copyStashRegex,
-          },
+          stashCopy: workspace.selection.stashCopy,
         });
         return () =>
           h(ResultBoardStashGroup, {

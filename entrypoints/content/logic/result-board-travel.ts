@@ -2,6 +2,7 @@
  * 搜尋結果看板的「前往藏身處」狀態機（`ResultBoardRuntime` 內部實作檔）：
  * 統一擁有 `refreshing` / `traveling` 狀態、1,200ms 防連點冷卻、過期重整輪詢與 whisper 回應配對。
  */
+import type { BoardTravelFailure } from '@/utils/result-board/board-actions';
 import type { WhisperOutcome } from '@/utils/result-board/board-events';
 import type { BoardMark } from '@/utils/result-board/board-session';
 import {
@@ -30,7 +31,7 @@ export const TRAVEL_COOLDOWN_MS = 1_200;
  * - `busy`：連結過期、但正在載入更多，重新整理的 fetch 會和載入混在一起，先不處理
  * - `refresh-failed`：重新整理後按鈕仍未恢復（逾時、結果列消失或已下架）
  */
-export type TravelOutcome = 'travelled' | 'in-progress' | 'unavailable' | 'busy' | 'refresh-failed';
+export type TravelOutcome = 'travelled' | 'in-progress' | BoardTravelFailure;
 
 export type TravelPhase = 'refreshing' | 'traveling';
 export type TravelStateMap = Readonly<Record<string, TravelPhase>>;

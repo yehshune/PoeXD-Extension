@@ -9,7 +9,7 @@ import type { PinnedItemSnapshot } from '@/utils/pinned-items';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import { ResultBoardFilterStore } from '@/utils/result-board/board-filter-store';
 import { ResultBoardLoader } from '@/utils/result-board/board-loader';
-import { ResultBoardSession } from '@/utils/result-board/board-session';
+import { boardSearchKey, ResultBoardSession } from '@/utils/result-board/board-session';
 import { createRuneOverrideRuntime, type RuneOverrideRuntime } from '@/utils/rune-override-runtime';
 import { createFakeRuneOverrideHost } from '@/utils/rune-override-runtime/fake-host';
 import type { PoeVersion } from '@/utils/trade-context';
@@ -128,9 +128,9 @@ export function createFakeResultBoardWorkspaceHost(
   if (!state.deferPrefs) prefsGate.resolve();
 
   // 與 ResultBoardRuntime 相同：換搜尋時由看板接線單一負責重設暫時篩選並清掉官方過濾
-  let observed = `${session.getState().searchId}:${session.getState().startedAt}`;
-  session.subscribe(({ searchId, startedAt }) => {
-    const key = `${searchId}:${startedAt}`;
+  let observed = boardSearchKey(session.getState());
+  session.subscribe((next) => {
+    const key = boardSearchKey(next);
     if (key === observed) return;
     observed = key;
     loader.reset();

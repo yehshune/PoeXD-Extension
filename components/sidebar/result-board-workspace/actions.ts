@@ -1,5 +1,8 @@
 import { getCurrentScope, onScopeDispose, readonly, shallowRef, type Ref } from 'vue';
-import { buildGroupStashRegex } from '@/components/sidebar/result-board/stash-section';
+import {
+  buildGroupStashRegex,
+  type StashCopyFeedback,
+} from '@/components/sidebar/result-board/stash-section';
 import {
   pickBoardTravelTarget,
   resolveStashRegexAutoCopy,
@@ -166,12 +169,9 @@ export function createBoardActions(input: BoardActionsInput) {
     hideSeller,
     showAllSellers: () => board.showAllSellers(),
     focusSeller,
-    copiedStash: readonly(copiedStash),
-    copyStashRegex,
+    stashCopy: { copied: readonly(copiedStash), copy: copyStashRegex } satisfies StashCopyFeedback,
     canFindSimilar: (id: string) => host.similar.canOpen(board.readEntryItem(id)),
     openSimilar: (id: string, anchor: Element) =>
       host.similar.open(board.readEntryItem(id), anchor),
   };
 }
-
-export type BoardActions = ReturnType<typeof createBoardActions>;

@@ -593,7 +593,6 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       if (resultBoardAllowed) {
         resultBoardQuickFilterHost = deps.mountResultBoardQuickFilterHost({
           ctx,
-          version,
           runtime: resultBoard as ResultBoardRuntime,
         });
         resultBoardQuickFilterHost.syncAppearance(preferences.read());

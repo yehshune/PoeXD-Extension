@@ -50,6 +50,24 @@ export interface BoardProjectionInput {
   active: () => boolean;
 }
 
+/** 投影實際讀取的篩選欄位；輸入中的關鍵字、勾選與門檻設定等其他欄位變動時不重跑投影 */
+const PROJECTION_FILTER_KEYS = [
+  'instantOnly',
+  'hideSold',
+  'priceMinText',
+  'priceMaxText',
+  'priceCurrency',
+  'itemMinSellerCount',
+  'selectedSellerAccount',
+  'modConditions',
+  'modQuickFilter',
+  'overrideMetric',
+  'overrideMinText',
+  'overrideMaxText',
+] as const satisfies readonly (keyof BoardFilterState)[];
+
+type ProjectionFilters = Pick<BoardFilterState, (typeof PROJECTION_FILTER_KEYS)[number]>;
+
 const EMPTY_SUMMARIES: ReadonlyMap<string, NormalizedOverrideSummary> = new Map();
 const EMPTY_MATCHED_MODS: ReadonlyMap<string, readonly string[]> = new Map();
 
@@ -123,12 +141,19 @@ export function createBoardProjection(input: BoardProjectionInput) {
   const extraSearchLines = (entry: BoardEntry): readonly string[] =>
     buildBoardEntrySearchLines(entry, board, version);
 
+  const projectionFilters = computed<ProjectionFilters>((previous) => {
+    const current = filters.value;
+    return previous && PROJECTION_FILTER_KEYS.every((key) => previous[key] === current[key])
+      ? previous
+      : current;
+  });
+
   const priceFilterModel = computed(() =>
     resolveBoardPriceFilterModel({
       version,
       rates: rates.value,
       entries: session.value.ledger.entries,
-      selectedCurrency: filters.value.priceCurrency,
+      selectedCurrency: projectionFilters.value.priceCurrency,
       resolveCurrencyDisplay: (code) => currencyDisplayOf(code, session.value.currencies, version),
     }),
   );
@@ -136,7 +161,7 @@ export function createBoardProjection(input: BoardProjectionInput) {
   const view = computed<BoardViewProjection | null>(() => {
     if (!active()) return null;
     void modDictTick.value;
-    const currentFilters = filters.value;
+    const currentFilters = projectionFilters.value;
     const state = session.value;
     const currentOverrideMetrics = overrideMetrics.value;
     const resolvedMetric = resolveEffectiveOverrideMetric(
@@ -201,7 +226,7 @@ export function createBoardProjection(input: BoardProjectionInput) {
   /** 以 computed 快取每筆可見物品命中的詞綴文字，避免切換選單等無關重繪時逐列重算 */
   const matchedModsById = computed<ReadonlyMap<string, readonly string[]>>(() => {
     void modDictTick.value;
-    const conditions = filters.value.modConditions;
+    const conditions = projectionFilters.value.modConditions;
     const projected = view.value;
     if (conditions.length === 0 || !projected) return EMPTY_MATCHED_MODS;
     const map = new Map<string, readonly string[]>();

@@ -21,8 +21,6 @@ import {
   type SvgIconSpec,
 } from '@/utils/safe-dom';
 
-export type { OfficialFilterBannerLoadAction, OfficialFilterSync };
-
 export const SYNC_BANNER_CLASS = 'poexd-board-sync-banner';
 const SYNC_SUMMARY_CLASS = 'poexd-board-sync-summary';
 const SYNC_DELTA_CLASS = 'poexd-board-sync-delta';

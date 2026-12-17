@@ -17,8 +17,12 @@ import {
   sliceRecordBySeller,
   useBoardSelection,
 } from '@/components/sidebar/result-board/useBoardSelection';
-import type { QuickFilterKind } from '@/entrypoints/content/logic/result-board-runtime';
+import type {
+  QuickFilterKind,
+  TravelStateMap,
+} from '@/entrypoints/content/logic/result-board-runtime';
 import type { BoardSortMode, BoardViewProjection } from '@/utils/result-board/board-projection';
+import { boardSearchKey } from '@/utils/result-board/board-session';
 import type { PoeVersion } from '@/utils/trade-context';
 import { createBoardActions } from './actions';
 import type { ResultBoardWorkspaceHost } from './host';
@@ -30,7 +34,7 @@ export interface ResultBoardWorkspaceOptions {
   version: PoeVersion;
 }
 
-const EMPTY_TRAVEL_STATES: Readonly<Record<string, 'refreshing' | 'traveling'>> = Object.freeze({});
+const EMPTY_TRAVEL_STATES: TravelStateMap = Object.freeze({});
 const EMPTY_SELLERS: BoardViewProjection['sellers'] = [];
 const EMPTY_ENTRIES: BoardViewProjection['filteredEntries'] = [];
 const EMPTY_COUNTS: ReadonlyMap<string, number> = new Map();
@@ -139,9 +143,7 @@ export function createResultBoardWorkspace(
       expandSeller: expansion.expandSeller,
     });
 
-    const sellerTravelStatesByAccount = computed<
-      ReadonlyMap<string, Readonly<Record<string, 'refreshing' | 'traveling'>>>
-    >((previous) =>
+    const sellerTravelStatesByAccount = computed<ReadonlyMap<string, TravelStateMap>>((previous) =>
       sliceRecordBySeller(sellers.value, travelStates.value, previous, EMPTY_TRAVEL_STATES),
     );
 
@@ -155,15 +157,13 @@ export function createResultBoardWorkspace(
     );
 
     // 共用篩選條件的跨搜尋重設由 ResultBoardRuntime 負責；這裡重設各介面的暫時狀態
-    watch(
-      () => `${session.value.searchId}:${session.value.startedAt}`,
-      () => {
-        selection.resetSelection();
-        expansion.resetExpansion();
-        official.closePanel();
-        isLiveMode.value = sources.readPageMode() === 'live';
-      },
-    );
+    const searchKey = computed(() => boardSearchKey(session.value));
+    watch(searchKey, () => {
+      selection.resetSelection();
+      expansion.resetExpansion();
+      official.closePanel();
+      isLiveMode.value = sources.readPageMode() === 'live';
+    });
 
     watch(
       () => view.value?.sortModes,
@@ -180,7 +180,7 @@ export function createResultBoardWorkspace(
         () => official.sellerStripView.value !== null,
         () => filters.value.priceMinText !== '' || filters.value.priceMaxText !== '',
         () => session.value.ledger.entries.length,
-        () => `${session.value.searchId}:${session.value.startedAt}`,
+        searchKey,
       ],
       ([sidebar, secondaryOpen, stripVisible, hasPriceBound, entryCount]) => {
         if (sidebar || (entryCount > 0 && (secondaryOpen || stripVisible || hasPriceBound))) {
@@ -252,17 +252,14 @@ export function createResultBoardWorkspace(
       travelStates: shallowReadonly(travelStates),
       isLiveMode: readonly(isLiveMode),
       rates: projection.rates,
-      entryItem: (id: string) => board.readEntryItem(id),
     },
     surfaces: {
-      sidebarAttached: built.sidebarAttached,
       attachSidebar: built.attachSidebar,
       detachSidebar: built.detachSidebar,
     },
     /** 篩選條件寫入一律經由 runtime 的 filter store（附來源 `sidebar`／`official`） */
     filters: {
       store,
-      activeSecondaryCount: official.activeSecondaryCount,
       sellerFilterActive: official.sellerFilterActive,
     },
     projection: {
@@ -307,8 +304,7 @@ export function createResultBoardWorkspace(
       togglePicked: selection.togglePicked,
       toggleGroupPicked: selection.toggleGroupPicked,
       stashRegexForEntries: selection.stashRegexForEntries,
-      copiedStash: actions.copiedStash,
-      copyStashRegex: actions.copyStashRegex,
+      stashCopy: actions.stashCopy,
     },
     expansion,
     loading: {

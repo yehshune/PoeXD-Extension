@@ -102,5 +102,3 @@ export function createBoardPrefs(input: BoardPrefsInput) {
     },
   };
 }
-
-export type BoardPrefs = ReturnType<typeof createBoardPrefs>;

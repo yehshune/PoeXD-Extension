@@ -20,8 +20,7 @@ import {
   type BoardLoadPreset,
 } from '@/utils/result-board/board-load-preset';
 import type { LoaderState } from '@/utils/result-board/board-loader';
-import { readBoardFilterCapabilities } from '@/utils/result-board/board-projection';
-import type { BoardState } from '@/utils/result-board/board-session';
+import { boardSearchKey, type BoardState } from '@/utils/result-board/board-session';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { ResultBoardWorkspaceHost } from './host';
 import type { BoardProjection } from './projection';
@@ -68,15 +67,17 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
       filters.value.itemMinSellerCount >= MIN_OFFICIAL_SELLER_COUNT,
   );
 
-  /** 官方工具列徽章的二次篩選數量；面板關閉且未同步時不需要計算 */
+  /** 官方工具列徽章的二次篩選數量；面板關閉且未同步時投影短路，不需要計算 */
   const activeSecondaryCount = computed(() => {
     const current = filters.value;
-    if (openPanel.value === null && current.officialFilterMode === 'none') return 0;
     if (!hasAnySecondaryFilterInput(current)) return 0;
-    const state = session.value;
+    const view = projection.view.value;
+    if (!view) return 0;
     return countActiveSecondaryFilters(current, {
-      ...readBoardFilterCapabilities(state.ledger.entries, state.marks, projection.rates.value),
-      overrideAvailable: (projection.view.value?.availableOverrideMetrics.length ?? 0) > 0,
+      conversionAvailable: view.conversionAvailable,
+      hasMixedInstantBuyout: view.hasMixedInstantBuyout,
+      hasSoldEntries: view.hasSoldEntries,
+      overrideAvailable: view.availableOverrideMetrics.length > 0,
     });
   });
 
@@ -253,7 +254,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     const state = session.value;
     return {
       version,
-      searchKey: `${state.searchId}:${state.startedAt}`,
+      searchKey: boardSearchKey(state),
       minCount: current.itemMinSellerCount,
       sellers: view.itemSellers,
       selectedSellerAccount: view.selectedSellerAccount,
@@ -276,12 +277,8 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
     toggleSellerFilter,
     toggleSidebarSync,
     sellerFilterActive,
-    activeSecondaryCount,
     secondaryView,
     sellerView,
     sellerStripView,
-    similarBatchActive,
   };
 }
-
-export type OfficialCoordinator = ReturnType<typeof createOfficialCoordinator>;

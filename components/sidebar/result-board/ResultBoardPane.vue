@@ -39,7 +39,6 @@ import {
   type BoardLoadPreset,
 } from '@/utils/result-board/board-load-preset';
 import { MIN_OFFICIAL_SELLER_COUNT } from '@/utils/result-board/board-filter-store';
-import type { BoardModTierCap } from '@/utils/result-board/board-projection';
 import { isPriceConversionSupported } from '@/utils/trade-realms';
 import SidebarPane from '../layout/SidebarPane.vue';
 import SidebarEmptyState from '../layout/SidebarEmptyState.vue';
@@ -57,8 +56,7 @@ import { BOARD_SORT_LABEL_KEYS, formatBoundRange } from './result-board-format';
 import { provideResultBoardContext } from './result-board-context';
 import { parseBound, useResultBoard } from './useResultBoard';
 
-const { workspace: ws, view, models } = useResultBoard();
-const { store } = ws.filters;
+const { workspace: ws, view, models, edit } = useResultBoard();
 const {
   keyword,
   modPickerQuery,
@@ -83,6 +81,7 @@ const { sortMode, priceFilterModel, overrideTargetText, matchedModsById } = ws.p
 const isSearchVisible = ws.prefs.searchVisible;
 const {
   list: sellers,
+  selectedAccount: selectedSellerAccount,
   instantCounts: sellerInstantCounts,
   pickStateByAccount: sellerPickStateByAccount,
   marksByAccount: sellerMarksByAccount,
@@ -105,23 +104,23 @@ const hasMixedInstantBuyout = computed(() => view.value.hasMixedInstantBuyout);
 const conversionAvailable = computed(() => view.value.conversionAvailable);
 const hasActiveFilters = computed(() => view.value.hasActiveFilters);
 const filteredEntries = computed(() => view.value.filteredEntries);
-const selectedSellerAccount = computed(() => view.value.selectedSellerAccount);
 const modOptions = computed(() => view.value.modOptions);
 const filteredModOptions = computed(() => view.value.filteredModOptions);
 const modOptionByKey = computed(() => view.value.modOptionByKey);
 const priceSummary = computed(() => view.value.priceSummary);
 const availableOverrideMetrics = computed(() => view.value.availableOverrideMetrics);
 
-const toggleSellerFilter = () => store.toggleSellerFilter('sidebar');
-const setSellerThreshold = (count: number) => store.setSellerThreshold(count, 'sidebar');
-const setPriceCurrency = (currency: string) => store.setPriceCurrency(currency);
-const clearPriceRange = () => store.clearPriceRange('sidebar');
-const clearOverrideFilter = () => store.clearOverrideFilter('sidebar');
-const setModCondition = (key: string, maxTier?: BoardModTierCap) =>
-  store.setModCondition(key, maxTier, 'sidebar');
-const toggleModOption = (key: string) => store.toggleModOption(key, 'sidebar');
-const removeModCondition = (key: string) => store.removeModCondition(key, 'sidebar');
-const clearModConditions = () => store.clearModConditions('sidebar');
+const {
+  toggleSellerFilter,
+  setSellerThreshold,
+  setPriceCurrency,
+  clearPriceRange,
+  clearOverrideFilter,
+  setModCondition,
+  toggleModOption,
+  removeModCondition,
+  clearModConditions,
+} = edit;
 
 const EMPTY_MODS: readonly string[] = [];
 const EMPTY_RECORD = Object.freeze({}) as Readonly<Record<string, never>>;
@@ -135,7 +134,7 @@ provideResultBoardContext({
   overrideSummary: ws.projection.overrideSummary,
   cardSnapshot: ws.expansion.cardSnapshot,
   stashRegexForEntries: ws.selection.stashRegexForEntries,
-  stashCopy: { copied: ws.selection.copiedStash, copy: ws.selection.copyStashRegex },
+  stashCopy: ws.selection.stashCopy,
   hideSeller: ws.sellers.hide,
   travelSeller: ws.sellers.travel,
   travelEntries: ws.actions.travelEntries,

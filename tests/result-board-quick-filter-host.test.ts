@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "https://www.pathofexile.com/trade/search/Covens" }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { disposeResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
+import {
+  disposeResultBoardWorkspace,
+  getResultBoardWorkspace,
+} from '@/components/sidebar/result-board-workspace';
 import { createApp, h, nextTick } from 'vue';
 import ResultBoardPane from '@/components/sidebar/result-board/ResultBoardPane.vue';
 import {
@@ -116,14 +119,15 @@ describe('result-board-quick-filter-host', () => {
     runtimeHolder.current = runtime;
     runtime.setEnabled(true);
     host = mountResultBoardQuickFilterHost({
-      version: 'poe1',
       runtime,
       doc: document,
-      loadRates: vi.fn(async () => ({
-        primary: 'chaos',
-        rates: { chaos: 1, divine: 200 },
-      })),
-      loadDictionaries: vi.fn(async () => undefined),
+      workspace: getResultBoardWorkspace(runtime, {
+        loadRates: vi.fn(async () => ({
+          primary: 'chaos',
+          rates: { chaos: 1, divine: 200 },
+        })),
+        loadDictionaries: vi.fn(async () => undefined),
+      }),
     });
     await flush();
   });

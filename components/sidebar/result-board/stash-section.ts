@@ -76,7 +76,7 @@ export function buildGroupStashRegex(
  */
 export interface StashCopyFeedback {
   readonly copied: Readonly<Ref<StashRegexCopiedEvent | null>>;
-  readonly copy: (text: string, target: StashRegexCopiedEvent) => Promise<boolean> | void;
+  readonly copy: (text: string, target: StashRegexCopiedEvent) => Promise<boolean>;
 }
 
 /**

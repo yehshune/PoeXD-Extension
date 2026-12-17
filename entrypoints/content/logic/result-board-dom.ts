@@ -14,12 +14,11 @@ import {
   type QuickFilterClickKind,
   type QuickFilterKind,
 } from './result-board-quick-filters';
-import {
-  ResultBoardSyncBannerController,
-  SYNC_BANNER_STYLES,
-  type OfficialFilterBannerLoadAction,
-  type OfficialFilterSync,
-} from './result-board-sync-banner';
+import type {
+  OfficialFilterBannerLoadAction,
+  OfficialFilterSync,
+} from '@/utils/result-board/board-load-preset';
+import { ResultBoardSyncBannerController, SYNC_BANNER_STYLES } from './result-board-sync-banner';
 
 export type {
   OfficialFilterBannerLoadAction,

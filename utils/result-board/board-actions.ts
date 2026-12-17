@@ -48,17 +48,13 @@ export function resolveStashRegexAutoCopy(
   regex: StashRegexResult | undefined,
 ): StashRegexAutoCopy | undefined {
   if (!regex || regex.parts.length === 0) return undefined;
-  if (regex.parts.length === 1) {
-    return {
-      text: regex.parts[0],
-      partKey: 'single',
-      successMessage: 'resultBoard.regex.autoCopied',
-    };
-  }
-  return {
-    text: regex.parts[0],
-    partKey: 'part-0',
-    successMessage: 'resultBoard.regex.autoCopiedPart',
-    successParams: { count: regex.parts.length },
-  };
+  const text = regex.parts[0];
+  return regex.parts.length === 1
+    ? { text, partKey: 'single', successMessage: 'resultBoard.regex.autoCopied' }
+    : {
+        text,
+        partKey: 'part-0',
+        successMessage: 'resultBoard.regex.autoCopiedPart',
+        successParams: { count: regex.parts.length },
+      };
 }

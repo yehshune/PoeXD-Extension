@@ -19,10 +19,8 @@ import {
 } from '@/components/sidebar/result-board-workspace';
 import { LAYOUT_TOKENS, scaleGeometryPx } from '@/lib/tokens';
 import { listenPoeEvent } from '@/utils/event-contracts';
-import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { BoardModQuickFilter, BoardModTierCap } from '@/utils/result-board/board-projection';
 import { readSidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
-import type { PoeVersion } from '@/utils/trade-context';
 import {
   FLOATING_HOST_CSS,
   INLINE_STRIP_HOST_CSS,
@@ -57,13 +55,10 @@ export interface ResultBoardQuickFilterHost {
 
 export interface MountResultBoardQuickFilterHostInput {
   ctx?: unknown;
-  version: PoeVersion;
   runtime: ResultBoardRuntime;
   doc?: Document;
-  /** 本頁共用的 Workspace；省略時依 runtime 取得（匯率與字典來源只在第一次建立時生效） */
+  /** 本頁共用的 Workspace；省略時依 runtime 取得 */
   workspace?: ResultBoardWorkspace;
-  loadRates?: (version: PoeVersion, league: string) => Promise<CurrencyRateSnapshot | undefined>;
-  loadDictionaries?: (version: PoeVersion) => Promise<void>;
 }
 
 export function mountResultBoardQuickFilterHost(
@@ -72,12 +67,7 @@ export function mountResultBoardQuickFilterHost(
   const { runtime } = input;
   const doc = input.doc ?? document;
   const win = doc.defaultView ?? window;
-  const workspace =
-    input.workspace ??
-    getResultBoardWorkspace(runtime, {
-      ...(input.loadRates ? { loadRates: input.loadRates } : {}),
-      ...(input.loadDictionaries ? { loadDictionaries: input.loadDictionaries } : {}),
-    });
+  const workspace = input.workspace ?? getResultBoardWorkspace(runtime);
   const { official } = workspace;
   const { store } = workspace.filters;
 
@@ -250,10 +240,7 @@ export function mountResultBoardQuickFilterHost(
     togglePickedGroup: (ids: readonly string[]) => store.togglePickedIds(ids),
     locate: workspace.actions.locate,
     travelEntries: workspace.actions.travelEntries,
-    stashCopy: {
-      copied: workspace.selection.copiedStash,
-      copy: workspace.selection.copyStashRegex,
-    },
+    stashCopy: workspace.selection.stashCopy,
     hideSeller: workspace.sellers.hide,
     showAllSellers: workspace.sellers.showAll,
   };

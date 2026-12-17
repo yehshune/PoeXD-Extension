@@ -89,6 +89,11 @@ export interface BoardState {
   currencies: Readonly<Record<string, CurrencyDisplay>>;
 }
 
+/** 一次搜尋的識別：同條件重新搜尋時 searchId 不變，需搭配開始時間 */
+export function boardSearchKey(state: Pick<BoardState, 'searchId' | 'startedAt'>): string {
+  return `${state.searchId}:${state.startedAt}`;
+}
+
 export type BoardEntrySource = (searchId: string) => readonly TradeResultEntry[];
 
 const emptyState = (

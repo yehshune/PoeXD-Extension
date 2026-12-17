@@ -184,7 +184,7 @@ describe('Result Board UX enhancements', () => {
       { resultCount: 40 },
     );
 
-    host = mountResultBoardQuickFilterHost({ version: 'poe1', runtime, doc: document });
+    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
     await flush();
 
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
@@ -301,7 +301,7 @@ describe('Result Board UX enhancements', () => {
     });
 
     try {
-      host = mountResultBoardQuickFilterHost({ version: 'poe1', runtime, doc: document });
+      host = mountResultBoardQuickFilterHost({ runtime, doc: document });
       await flush();
 
       document
@@ -380,7 +380,7 @@ describe('Result Board UX enhancements', () => {
       { resultCount: 50 },
     );
 
-    host = mountResultBoardQuickFilterHost({ version: 'poe1', runtime, doc: document });
+    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
     await flush();
 
     // Turn on both seller filter (>= 3 -> 0 sellers) and secondary keyword filter
@@ -455,7 +455,7 @@ describe('Result Board UX enhancements', () => {
       value: { writeText },
     });
 
-    host = mountResultBoardQuickFilterHost({ version: 'poe1', runtime, doc: document });
+    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
     await flush();
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
     await flush();
@@ -495,7 +495,7 @@ describe('Result Board UX enhancements', () => {
       { id: 'b2', account: 'Beta', name: 'Ring B2', amount: 40, currency: 'chaos' },
     ]);
 
-    host = mountResultBoardQuickFilterHost({ version: 'poe1', runtime, doc: document });
+    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
     await flush();
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
     await flush();

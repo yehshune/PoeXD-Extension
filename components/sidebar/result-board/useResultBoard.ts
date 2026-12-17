@@ -3,18 +3,12 @@
  * 並提供側邊欄輸入框用的雙向綁定（寫入一律標記來源 `sidebar`）。看板狀態與動作都在 Workspace。
  */
 import { computed, onUnmounted } from 'vue';
-import {
-  getResultBoardWorkspace,
-  type ResultBoardWorkspace,
-} from '@/components/sidebar/result-board-workspace';
-import {
-  getResultBoardRuntime,
-  type ResultBoardRuntime,
-} from '@/entrypoints/content/logic/result-board-runtime';
+import { getResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
 import { DEFAULT_MIN_SELLER_COUNT } from '@/utils/result-board/board-filter-store';
 import {
   parsePriceBound,
   type BoardModQuickFilter,
+  type BoardModTierCap,
   type BoardOverrideMetricKey,
 } from '@/utils/result-board/board-projection';
 
@@ -23,10 +17,8 @@ export { DEFAULT_MIN_SELLER_COUNT };
 /** 輸入框的字串 → 數值；空白或不是正數時視為沒有設定 */
 export const parseBound = parsePriceBound;
 
-export function useResultBoard(
-  runtime: ResultBoardRuntime = getResultBoardRuntime(),
-  workspace: ResultBoardWorkspace = getResultBoardWorkspace(runtime),
-) {
+export function useResultBoard() {
+  const workspace = getResultBoardWorkspace();
   workspace.surfaces.attachSidebar();
   onUnmounted(() => workspace.surfaces.detachSidebar());
 
@@ -81,5 +73,19 @@ export function useResultBoard(
     }),
   };
 
-  return { workspace, view, models };
+  /** 側邊欄的篩選動作（來源 `sidebar`） */
+  const edit = {
+    toggleSellerFilter: () => store.toggleSellerFilter('sidebar'),
+    setSellerThreshold: (count: number) => store.setSellerThreshold(count, 'sidebar'),
+    setPriceCurrency: (currency: string) => store.setPriceCurrency(currency),
+    clearPriceRange: () => store.clearPriceRange('sidebar'),
+    clearOverrideFilter: () => store.clearOverrideFilter('sidebar'),
+    setModCondition: (key: string, maxTier?: BoardModTierCap) =>
+      store.setModCondition(key, maxTier, 'sidebar'),
+    toggleModOption: (key: string) => store.toggleModOption(key, 'sidebar'),
+    removeModCondition: (key: string) => store.removeModCondition(key, 'sidebar'),
+    clearModConditions: () => store.clearModConditions('sidebar'),
+  };
+
+  return { workspace, view, models, edit };
 }

@@ -148,6 +148,32 @@ describe('Result Board Workspace', () => {
     expect(host.state.officialSyncs.at(-1)).toBeNull();
   });
 
+  it('只有投影用到的篩選欄位變動才重算：輸入中的關鍵字與勾選不重建投影', async () => {
+    const { host, ws } = setup();
+    host.ingest(sampleEntries());
+    await flushPromises();
+    ws.surfaces.attachSidebar();
+    await flushPromises();
+    const before = ws.projection.view.value;
+    expect(before).not.toBeNull();
+
+    vi.useFakeTimers();
+    ws.filters.store.setKeyword('Shop', 'sidebar');
+    ws.filters.store.setModPickerQuery('Life');
+    ws.filters.store.togglePickedId('a1');
+    await nextTick();
+    expect(ws.projection.view.value).toBe(before);
+
+    vi.advanceTimersByTime(DEFAULT_SEARCH_DEBOUNCE_MS);
+    await nextTick();
+    expect(ws.projection.view.value).not.toBe(before);
+    const afterKeyword = ws.projection.view.value;
+
+    ws.filters.store.setInstantOnly(true, 'sidebar');
+    await nextTick();
+    expect(ws.projection.view.value).not.toBe(afterKeyword);
+  });
+
   it('側邊欄關閉不影響官方 direct 過濾', async () => {
     const { host, ws } = setup();
     host.ingest(sampleEntries());
@@ -364,20 +390,20 @@ describe('Result Board Workspace', () => {
       const { host, ws } = setup();
       const target = { entryId: 'a1', partKey: 'p0' };
 
-      await ws.selection.copyStashRegex('"Shop"', target);
+      await ws.selection.stashCopy.copy('"Shop"', target);
       expect(host.state.clipboard).toEqual(['"Shop"']);
-      expect(ws.selection.copiedStash.value).toEqual(target);
+      expect(ws.selection.stashCopy.copied.value).toEqual(target);
       expect(host.state.toasts.at(-1)).toEqual({
         message: 'resultBoard.regex.copied',
         tone: 'success',
       });
 
       vi.advanceTimersByTime(STASH_COPY_FEEDBACK_MS);
-      expect(ws.selection.copiedStash.value).toBeNull();
+      expect(ws.selection.stashCopy.copied.value).toBeNull();
 
       host.state.clipboardRejects = true;
-      await ws.selection.copyStashRegex('"Shop"', target);
-      expect(ws.selection.copiedStash.value).toBeNull();
+      await ws.selection.stashCopy.copy('"Shop"', target);
+      expect(ws.selection.stashCopy.copied.value).toBeNull();
       expect(host.state.toasts.at(-1)).toEqual({
         message: 'resultBoard.regex.copyFailed',
         tone: 'error',
@@ -398,7 +424,7 @@ describe('Result Board Workspace', () => {
 
       expect(host.state.travelled).toHaveLength(1);
       expect(host.state.clipboard).toHaveLength(1);
-      expect(ws.selection.copiedStash.value?.entryId).toBe(host.state.travelled[0]);
+      expect(ws.selection.stashCopy.copied.value?.entryId).toBe(host.state.travelled[0]);
     });
 
     it('前往失敗時提示原因；剪貼簿被拒絕時改提示手動複製', async () => {
