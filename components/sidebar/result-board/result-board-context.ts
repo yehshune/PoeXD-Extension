@@ -1,5 +1,6 @@
 import { inject, provide, type InjectionKey, type Ref } from 'vue';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
+import type { NormalizedOverrideSummary } from '@/utils/poe2-item-normalizer';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type { SellerSummary } from '@/utils/result-board/board-projection';
@@ -12,6 +13,7 @@ export interface ResultBoardContext {
   readonly rates: Readonly<Ref<CurrencyRateSnapshot | undefined>>;
   readonly currencies: Readonly<Ref<Readonly<Record<string, CurrencyDisplay>>>>;
   readonly isExpanded: (id: string) => boolean;
+  readonly overrideSummary?: (id: string) => NormalizedOverrideSummary | undefined;
   readonly cardSnapshot: (id: string) => PinnedItemSnapshot | undefined;
   readonly stashRegexForEntries: (
     entries: readonly BoardEntry[],

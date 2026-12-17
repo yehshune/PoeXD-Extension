@@ -119,6 +119,7 @@ const {
   marketTranslation,
   marketTranslationBilingual,
   marketTranslationResultBilingual,
+  marketTranslationPobbin,
   enableDataUpdate,
 } = toRefs(preferenceState);
 
@@ -145,6 +146,7 @@ const applyPreferences = (snapshot: Readonly<Preferences>) => {
     snapshot,
     {
       hostname: typeof window !== 'undefined' ? window.location.hostname : '',
+      pathname: typeof window !== 'undefined' ? window.location.pathname : undefined,
       browserLocale: detectBrowserLocale(),
     },
   );
@@ -443,6 +445,7 @@ const openPobSharePermissionPage = () => {
             :market-translation="marketTranslation"
             :market-translation-bilingual="marketTranslationBilingual"
             :market-translation-result-bilingual="marketTranslationResultBilingual"
+            :market-translation-pobbin="marketTranslationPobbin"
             :reload-required="marketTranslationReloadRequired"
             @update:market-translation="
               (value) => {
@@ -462,8 +465,13 @@ const openPobSharePermissionPage = () => {
                 savePreference('marketTranslationResultBilingual');
               }
             "
+            @update:market-translation-pobbin="
+              (value) => {
+                marketTranslationPobbin = value;
+                savePreference('marketTranslationPobbin');
+              }
+            "
             @reload="reloadPage"
-            @open-pob-share-permission="openPobSharePermissionPage"
           />
 
           <DataUpdateSettings

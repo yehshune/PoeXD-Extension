@@ -982,11 +982,12 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     await currentModule!.update({ marketTranslation: true, displayLocale: 'zh-TW' });
     await flushAsync();
     const group = container.querySelector('[data-settings-group="market-translation-bilingual"]');
+    const pobbin = container.querySelector('[data-test="market-translation-pobbin-switch"]');
     expect(group?.textContent).toContain('中英並列');
     expect(group?.querySelector('#enable-market-translation-bilingual')).not.toBeNull();
     expect(group?.querySelector('#enable-market-translation-result-bilingual')).not.toBeNull();
     expect(group?.querySelector('[data-test="market-translation-refresh-btn"]')).toBeNull();
-    expect(group?.querySelector('[data-test="market-translation-pobbin-permission"]')).toBeNull();
+    expect(Boolean(pobbin) && !group?.contains(pobbin)).toBe(true);
   });
 
   it('shows a narrow-window fallback hint when two-column layout is enabled but viewport is too narrow', async () => {
@@ -1879,7 +1880,6 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
     const sendSpy = vi
       .spyOn(extensionMessaging, 'sendMessage')
       .mockImplementation(async (type: string) => {
-        if (type === 'pobShare:hasPobbinPermission') return false as never;
         if (type === 'marketTranslation:refresh') {
           refreshAttempt += 1;
           return (

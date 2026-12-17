@@ -19,7 +19,8 @@ import {
   type PageInspection,
 } from '../official-page-contract.ts';
 
-const OFFICIAL_SEARCH_PAGE = /^https:\/\/www\.pathofexile\.com\/trade2?\/search\//;
+const OFFICIAL_SEARCH_PAGE =
+  /^https:\/\/(www\.pathofexile\.com\/trade2?|pathofexile2\.com\/trade)\/search\//;
 
 const USED_BY = new Map<string, string>([
   ...[...SEARCH_PAGE_DOM, ...RESULT_ROW_DOM].map((check: DomCheck): [string, string] => [
@@ -79,7 +80,7 @@ async function main(): Promise<void> {
       .filter((page) => OFFICIAL_SEARCH_PAGE.test(page.url()));
     if (pages.length === 0) {
       throw new Error(
-        'dev 瀏覽器裡沒有官方搜尋頁（https://www.pathofexile.com/trade/search/... 或 /trade2/search/...）',
+        'dev 瀏覽器裡沒有官方搜尋頁（https://www.pathofexile.com/trade{,2}/search/... 或 https://pathofexile2.com/trade/search/...）',
       );
     }
     let failures = 0;

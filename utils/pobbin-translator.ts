@@ -1,5 +1,5 @@
 /**
- * pobb.in 分享頁翻譯：在使用者已授權 `https://pobb.in/*` 選用權限、且開啟市集漢化（繁中／簡中）時，
+ * pobb.in 分享頁翻譯：在開啟市集漢化與 pobb.in 分享頁漢化偏好（繁中／簡中）時，
  * 直接以擴充現有的官方資料（`items.json`、`mod-lines.json`、`stat-text-items.json`、
  * `stat-text-passives.json`、`passive-names.json`、`stat-aliases.json`、`trade-stats.json`、
  * `result-labels.json`、`trade-ui.json`）翻譯頁面上的裝備與藥劑懸浮框、技能寶石清單、
@@ -29,16 +29,25 @@ import {
 import { resolveStoredDisplayLocale } from './preferences-contract';
 import { getStatAliasesAssetPath, type PoeVersion } from './trade-context';
 
-export {
-  isPobbinAssetPath,
-  isPobbinSenderUrl,
-  POBBIN_ORIGIN,
-  POBBIN_TRANSLATION_SCRIPT_FILE,
-  POBBIN_TRANSLATION_SCRIPT_ID,
-  registerPobbinBackgroundHandlers,
-  syncPobbinTranslationContentScript,
-  type PobbinScriptingPort,
-} from './pobbin/scripting';
+/**
+ * pobb.in 翻譯腳本可以向 background 要的資料檔。資料改由 background 讀取後經訊息傳回，
+ * 不把這些檔案列入 pobb.in 的 web_accessible_resources（否則網站能藉此偵測擴充是否安裝）。
+ */
+const POBBIN_ASSET_PATH =
+  /^json\/(?:poe1|poe2)\/(?:locales\/(?:en|zh-TW|zh-CN)\/(?:items|mod-lines|stat-text-items|stat-text-passives|passive-names|result-labels|trade-stats|trade-filters)\.json|stat-aliases\.json)$|^json\/locales\/(?:zh-TW|zh-CN)\/trade-ui\.json$/;
+
+export const isPobbinAssetPath = (value: unknown): value is string =>
+  typeof value === 'string' && POBBIN_ASSET_PATH.test(value);
+
+/** 訊息必須來自 pobb.in 分頁裡的翻譯腳本 */
+export function isPobbinSenderUrl(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  try {
+    return new URL(value).origin === 'https://pobb.in';
+  } catch {
+    return false;
+  }
+}
 
 export interface PobbinTranslationConfig {
   locale: MarketTranslationLocale;
@@ -120,14 +129,14 @@ const TARGET_SELECTOR = [
   SUMMARY_BLOCK_SELECTOR,
 ].join(', ');
 
-/** 依市集漢化開關、顯示語言與搜尋結果中英並列偏好決定 pobb.in 是否啟用翻譯與目標語系 */
+/** 依市集漢化開關、pobb.in 漢化子開關、顯示語言與搜尋結果中英並列偏好決定 pobb.in 是否啟用翻譯與目標語系 */
 export function resolvePobbinTranslationConfig(input: {
   stored: Readonly<Record<string, unknown>> | undefined | null;
   browserLocale?: string;
   browserLanguages?: readonly string[];
 }): PobbinTranslationConfig | null {
   const stored = input.stored ?? {};
-  if (stored.marketTranslation !== true) return null;
+  if (stored.marketTranslation !== true || stored.marketTranslationPobbin === false) return null;
   const resolved = resolveDisplayLocale(resolveStoredDisplayLocale(stored), {
     hostname: 'www.pathofexile.com',
     browserLocale: input.browserLocale,
@@ -706,9 +715,10 @@ export async function detectPobbinGameVersion(doc: Document): Promise<PoeVersion
   return undefined;
 }
 
-/** pobb.in 啟動時需讀取的 storage key：除市集漢化設定外，另含搜尋結果中英並列旗標 */
+/** pobb.in 啟動時需讀取的 storage key：除市集漢化設定外，另含 pobb.in 開關與搜尋結果中英並列旗標 */
 const POBBIN_STORAGE_KEYS = [
   ...MARKET_TRANSLATION_STORAGE_KEYS,
+  'marketTranslationPobbin',
   'marketTranslationResultBilingual',
 ] as const;
 

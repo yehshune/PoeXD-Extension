@@ -208,12 +208,7 @@ describe('Async onMounted unmount guards (#60)', () => {
     expect(subscribeSpy).not.toHaveBeenCalled();
   });
 
-  it('SettingsPane removes window focus listener and cancels pending focusRequest nextTick on unmount', async () => {
-    const sentTypes: string[] = [];
-    mockState.sendMessageImpl = async (type: string) => {
-      sentTypes.push(type);
-      return false;
-    };
+  it('SettingsPane cancels pending focusRequest nextTick on unmount', async () => {
     const scrollSpy = vi
       .spyOn(HTMLElement.prototype, 'scrollIntoView')
       .mockImplementation(() => {});
@@ -229,13 +224,6 @@ describe('Async onMounted unmount guards (#60)', () => {
     await nextTick();
     await nextTick();
 
-    const callsBeforeFocus = sentTypes.filter((t) => t === 'pobShare:hasPobbinPermission').length;
-    window.dispatchEvent(new Event('focus'));
-    await Promise.resolve();
-
-    expect(sentTypes.filter((t) => t === 'pobShare:hasPobbinPermission').length).toBe(
-      callsBeforeFocus,
-    );
     expect(scrollSpy).not.toHaveBeenCalled();
     scrollSpy.mockRestore();
   });

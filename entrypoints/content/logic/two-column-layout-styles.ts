@@ -18,8 +18,10 @@ import {
 import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
 import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
 import { buildAutoHideHeaderCss } from './two-column-header-styles';
+import { buildTwoColumnFrameCss } from './two-column-frame-styles';
+import { TRADE_ROOT_SELECTOR as TRADE_ROOT } from '@/utils/trade-page-dom';
 import {
-  OFFICIAL_TRADE_NAV_CHILD_SELECTORS,
+  OFFICIAL_TRADE_NAV_CHILD_SELECTOR,
   OFFICIAL_TRADE_NAV_NOT_SELECTOR,
   OFFICIAL_TRADE_NAV_TABLIST_SELECTORS,
   joinScopedSelectors,
@@ -48,62 +50,16 @@ const NARROW_FILTERS_SCOPE = `${ACTIVE_SCOPE}[${TWO_COLUMN_FILTERS_ATTR}="narrow
 
 export function buildTwoColumnLayoutCss(): string {
   return `
-    /* 鎖定外層視窗為 100vh，避免出現最外層捲軸；改由左篩選欄與右結果欄各自獨立捲動 */
-    ${ACTIVE_SCOPE},
-    ${ACTIVE_SCOPE} body {
-      height: 100vh !important;
-      max-height: 100vh !important;
-      overflow: hidden !important;
-    }
+    ${buildTwoColumnFrameCss(ACTIVE_SCOPE)}
 
-    ${ACTIVE_SCOPE} .container-fluid {
-      height: 100vh !important;
-      max-height: 100vh !important;
-      overflow: hidden !important;
-      box-sizing: border-box !important;
-    }
-
-    ${ACTIVE_SCOPE} .content {
-      height: 100vh !important;
-      max-height: 100vh !important;
-      overflow: hidden !important;
-      display: flex !important;
-      flex-direction: column !important;
-      float: none !important;
-      box-sizing: border-box !important;
-    }
-
-    ${ACTIVE_SCOPE} .content > .bottom {
-      display: none !important;
-    }
-
-    ${ACTIVE_SCOPE} .wrapper {
-      flex: 1 1 auto !important;
-      min-height: 0 !important;
-      height: 100% !important;
-      width: 100% !important;
-      /* 實際上限由控制器以 inline !important 寫在 .wrapper（不寫 <html> CSS 變數，避免整份文件樣式重算） */
-      max-width: none !important;
-      margin-inline: auto !important;
-      display: flex !important;
-      flex-direction: column !important;
-      overflow: hidden !important;
-      position: relative !important;
-    }
-
-    /* 未啟用收合頂部時保留官方原生 .logo 高度，避免雙欄導覽列與左上角絕對定位的 #statusBar／.linkBack 重疊 */
-    ${ACTIVE_SCOPE} .wrapper > .logo {
-      flex: 0 0 auto !important;
-    }
-
-    ${buildAutoHideHeaderCss()}
+    ${buildAutoHideHeaderCss([ACTIVE_SCOPE])}
 
     /* 僅雙欄模式隱藏官方導覽列底部的貫穿橫線，單純收合頂部時保留原生底線 */
     ${joinScopedSelectors(ACTIVE_SCOPE, OFFICIAL_TRADE_NAV_TABLIST_SELECTORS, ',\n    ')} {
       border-bottom: none !important;
     }
 
-    ${ACTIVE_SCOPE} #trade {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} {
       flex: 1 1 auto !important;
       min-height: 0 !important;
       height: auto !important;
@@ -122,7 +78,7 @@ export function buildTwoColumnLayoutCss(): string {
       position: relative !important;
     }
 
-    ${joinScopedSelectors(ACTIVE_SCOPE, OFFICIAL_TRADE_NAV_CHILD_SELECTORS, ',\n    ')} {
+    ${ACTIVE_SCOPE} ${OFFICIAL_TRADE_NAV_CHILD_SELECTOR} {
       grid-column: 1 / -1 !important;
       grid-row: 1 !important;
       display: flow-root !important;
@@ -132,24 +88,24 @@ export function buildTwoColumnLayoutCss(): string {
       box-sizing: border-box !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .clear,
-    ${ACTIVE_SCOPE} #trade > audio,
-    ${ACTIVE_SCOPE} #trade > .top-btn {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .clear,
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > audio,
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top-btn {
       display: none !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .loader {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .loader {
       grid-column: 2 !important;
       grid-row: 2 !important;
     }
 
-    /* 預留給官方橫幅或頂部訊息列（TODO(poe-next-cleanup): 全服升上 poe-next 後移除 :not(#vue3-portal) 與 #trade > #vue3-portal） */
-    ${ACTIVE_SCOPE} #trade > ${OFFICIAL_TRADE_NAV_NOT_SELECTOR}:not(.top):not(.results):not([${TWO_COLUMN_RESULTS_HOST_ATTR}="true"]):not(#vue3-portal):not(.clear):not(audio):not(.loader):not(.top-btn):not(.${TWO_COLUMN_TOP_BTN_CLASS}) {
+    /* 預留給官方橫幅或頂部訊息列 */
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > ${OFFICIAL_TRADE_NAV_NOT_SELECTOR}:not(.top):not(.results):not([${TWO_COLUMN_RESULTS_HOST_ATTR}="true"]):not(.clear):not(audio):not(.loader):not(.top-btn):not(.${TWO_COLUMN_TOP_BTN_CLASS}) {
       grid-column: 2 !important;
     }
 
     /* 左欄：不透明深色表面＋貼合剩餘視窗高度 */
-    ${ACTIVE_SCOPE} #trade > .top {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top {
       grid-column: 1 !important;
       grid-row: 2 !important;
       position: relative !important;
@@ -167,7 +123,7 @@ export function buildTwoColumnLayoutCss(): string {
       overflow: visible !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top > .search-panel {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top > .search-panel {
       display: flex !important;
       flex-direction: column !important;
       width: 100% !important;
@@ -178,7 +134,7 @@ export function buildTwoColumnLayoutCss(): string {
     }
 
     /* 左欄頂部：物品名稱搜尋框與聯盟／伺服器／狀態選單（2 個或 3 個選單皆自動均分） */
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced) {
       flex: 0 0 auto !important;
       display: flex !important;
       flex-direction: column !important;
@@ -193,15 +149,15 @@ export function buildTwoColumnLayoutCss(): string {
     }
 
     /* 停用官方 Bootstrap clearfix 偽元素，避免在 flex 容器內額外佔用左右／上下 gap */
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced)::before,
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced)::after {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced)::before,
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced)::after {
       display: none !important;
       content: none !important;
     }
 
     /* 官方原生 .search-left 為 display: table，長道具名會撐寬整列將右側選單推過雙欄中線；改為 block + min-width: 0 允許 flex 收縮 */
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-left,
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-right {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced) .search-left,
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced) .search-right {
       display: block !important;
       float: none !important;
       width: 100% !important;
@@ -212,19 +168,19 @@ export function buildTwoColumnLayoutCss(): string {
       box-sizing: border-box !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-left .multiselect {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced) .search-left .multiselect {
       max-width: 100% !important;
       min-width: 0 !important;
       box-sizing: border-box !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-right {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced) .search-right {
       display: flex !important;
       align-items: center !important;
       gap: 4px !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-right > * {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced) .search-right > * {
       display: block !important;
       flex: 1 1 0 !important;
       width: auto !important;
@@ -232,16 +188,16 @@ export function buildTwoColumnLayoutCss(): string {
       padding: 0 !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .multiselect__select {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced) .multiselect__select {
       width: 22px !important;
       padding: 4px 2px !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .multiselect__tags {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced) .multiselect__tags {
       padding-right: 22px !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .multiselect__single {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced) .multiselect__single {
       display: block !important;
       max-width: 100% !important;
       overflow: hidden !important;
@@ -249,46 +205,46 @@ export function buildTwoColumnLayoutCss(): string {
       white-space: nowrap !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-right .multiselect__content-wrapper {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced) .search-right .multiselect__content-wrapper {
       min-width: max-content !important;
       width: auto !important;
       max-width: 300px !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-right > :last-child .multiselect__content-wrapper {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced) .search-right > :last-child .multiselect__content-wrapper {
       left: auto !important;
       right: 0 !important;
     }
 
     /* 左欄寬度 >= 560px 時，將搜尋框與精簡的伺服器／聯盟／交易狀態選單併回同一列，僅在極窄時才換兩列 */
-    ${SINGLE_SEARCH_BAR_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) {
+    ${SINGLE_SEARCH_BAR_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced) {
       flex-direction: row !important;
       align-items: center !important;
       gap: 6px !important;
     }
-    ${SINGLE_SEARCH_BAR_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-left {
+    ${SINGLE_SEARCH_BAR_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced) .search-left {
       flex: 1 1 0 !important;
       min-width: 170px !important;
       width: auto !important;
     }
-    ${SINGLE_SEARCH_BAR_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-left .multiselect__content-wrapper {
+    ${SINGLE_SEARCH_BAR_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced) .search-left .multiselect__content-wrapper {
       min-width: ${TWO_COLUMN_SINGLE_ROW_SEARCH_BAR_BREAKPOINT - 16}px !important;
       width: 100% !important;
     }
-    ${SINGLE_SEARCH_BAR_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-right {
+    ${SINGLE_SEARCH_BAR_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced) .search-right {
       flex: 0 1 auto !important;
       width: auto !important;
       max-width: 65% !important;
     }
-    ${SINGLE_SEARCH_BAR_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-right > * {
+    ${SINGLE_SEARCH_BAR_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced) .search-right > * {
       flex: 0 1 auto !important;
       min-width: 96px !important;
       max-width: 132px !important;
     }
 
     /* 左欄主體：不透明底色＋GPU 合成層獨立捲動；底部保留足夠留白方便最下方詞綴選單展開 */
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar.search-advanced,
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .search-bar.search-advanced.search-advanced-hidden {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar.search-advanced,
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar.search-advanced.search-advanced-hidden {
       display: block !important;
       flex: 1 1 auto !important;
       min-height: 0 !important;
@@ -306,7 +262,7 @@ export function buildTwoColumnLayoutCss(): string {
       scrollbar-color: oklch(0.36 0.01 250) transparent !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-advanced-items {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-advanced-items {
       display: flex !important;
       flex-direction: column !important;
       gap: 10px !important;
@@ -315,8 +271,8 @@ export function buildTwoColumnLayoutCss(): string {
       padding: 0 !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-advanced-pane.blue,
-    ${ACTIVE_SCOPE} #trade > .top .search-advanced-pane.brown {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-advanced-pane.blue,
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-advanced-pane.brown {
       float: none !important;
       width: 100% !important;
       max-width: 100% !important;
@@ -329,56 +285,56 @@ export function buildTwoColumnLayoutCss(): string {
     }
 
     /* 單欄堆疊時維持官網預設順序（屬性過濾在上、詞綴篩選在下），僅以間距區隔兩區 */
-    ${ACTIVE_SCOPE} #trade > .top .search-advanced-pane + .search-advanced-pane {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-advanced-pane + .search-advanced-pane {
       padding-top: 8px !important;
     }
 
     /* 以物易物（/exchange）單欄堆疊時，攤平兩側 pane 並將「賣家篩選（.filter-group.blue）」置底，排成：想要 → 持有 → 賣家篩選 */
-    ${ACTIVE_SCOPE} #trade > .top .search-advanced-items.exchange > .search-advanced-pane {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-advanced-items.exchange > .search-advanced-pane {
       display: contents !important;
     }
-    ${ACTIVE_SCOPE} #trade > .top .search-advanced-items.exchange .filter-group {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-advanced-items.exchange .filter-group {
       width: 100% !important;
       margin: 0 !important;
       box-sizing: border-box !important;
     }
-    ${ACTIVE_SCOPE} #trade > .top .search-advanced-items.exchange > .search-advanced-pane:nth-child(2) > .filter-group {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-advanced-items.exchange > .search-advanced-pane:nth-child(2) > .filter-group {
       padding-top: 8px !important;
       border-top: 1px solid oklch(0.24 0.008 250) !important;
     }
-    ${ACTIVE_SCOPE} #trade > .top .search-advanced-items.exchange .filter-group.blue {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-advanced-items.exchange .filter-group.blue {
       order: 2 !important;
       padding-top: 8px !important;
       border-top: 1px solid oklch(0.24 0.008 250) !important;
     }
 
     /* 左欄拉寬至 >= 920px 時，自動恢復「左屬性過濾（藍區）＋右詞綴篩選（棕區）」或以物易物「左想要＋賣家／右持有」雙區並排 */
-    ${WIDE_FILTERS_SCOPE} #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-right > * {
+    ${WIDE_FILTERS_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar:not(.search-advanced) .search-right > * {
       max-width: 156px !important;
     }
-    ${WIDE_FILTERS_SCOPE} #trade > .top .search-advanced-items {
+    ${WIDE_FILTERS_SCOPE} ${TRADE_ROOT} > .top .search-advanced-items {
       display: grid !important;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
       gap: 12px !important;
       align-items: start !important;
     }
-    ${WIDE_FILTERS_SCOPE} #trade > .top .search-advanced-pane + .search-advanced-pane {
+    ${WIDE_FILTERS_SCOPE} ${TRADE_ROOT} > .top .search-advanced-pane + .search-advanced-pane {
       padding-top: 0 !important;
     }
-    ${WIDE_FILTERS_SCOPE} #trade > .top .search-advanced-items.exchange > .search-advanced-pane {
+    ${WIDE_FILTERS_SCOPE} ${TRADE_ROOT} > .top .search-advanced-items.exchange > .search-advanced-pane {
       display: flex !important;
       gap: 10px !important;
     }
-    ${WIDE_FILTERS_SCOPE} #trade > .top .search-advanced-items.exchange > .search-advanced-pane:nth-child(2) > .filter-group,
-    ${WIDE_FILTERS_SCOPE} #trade > .top .search-advanced-items.exchange .filter-group.blue {
+    ${WIDE_FILTERS_SCOPE} ${TRADE_ROOT} > .top .search-advanced-items.exchange > .search-advanced-pane:nth-child(2) > .filter-group,
+    ${WIDE_FILTERS_SCOPE} ${TRADE_ROOT} > .top .search-advanced-items.exchange .filter-group.blue {
       order: 0 !important;
       padding-top: 0 !important;
       border-top: none !important;
     }
 
     /* 左欄較窄時（< 460px）將藍區雙欄屬性列與以物易物賣家篩選改為單欄避免輸入框過擠 */
-    ${NARROW_FILTERS_SCOPE} #trade > .top .search-advanced-pane.blue .filter.filter-padded,
-    ${NARROW_FILTERS_SCOPE} #trade > .top .search-advanced-items.exchange .filter-group.blue .filter.filter-property {
+    ${NARROW_FILTERS_SCOPE} ${TRADE_ROOT} > .top .search-advanced-pane.blue .filter.filter-padded,
+    ${NARROW_FILTERS_SCOPE} ${TRADE_ROOT} > .top .search-advanced-items.exchange .filter-group.blue .filter.filter-property {
       width: 100% !important;
       flex: 0 0 100% !important;
       float: none !important;
@@ -386,7 +342,7 @@ export function buildTwoColumnLayoutCss(): string {
     }
 
     /* 左欄底部固定操作列：極窄（< 480px）時精簡為 2 列（[搜尋][清除] + [啟動線上搜尋][送入主控台]），不佔 3 列 */
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .controls {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .controls {
       flex: 0 0 auto !important;
       display: flex !important;
       flex-direction: row !important;
@@ -403,18 +359,18 @@ export function buildTwoColumnLayoutCss(): string {
       z-index: 4 !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .controls > .clear {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .controls > .clear {
       display: none !important;
     }
 
     /* 將官網三段容器透明化，讓按鈕依寬度直接精準排成 1 列或 2 列 */
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .controls .controls-left,
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .controls .controls-center,
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .controls .controls-right {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .controls .controls-left,
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .controls .controls-center,
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .controls .controls-right {
       display: contents !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .controls .search-btn {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .controls .search-btn {
       order: 0 !important;
       flex: 1 1 calc(100% - 88px) !important;
       width: auto !important;
@@ -423,7 +379,7 @@ export function buildTwoColumnLayoutCss(): string {
       white-space: nowrap !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .controls .clear-btn {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .controls .clear-btn {
       order: 1 !important;
       flex: 0 0 auto !important;
       width: auto !important;
@@ -433,7 +389,7 @@ export function buildTwoColumnLayoutCss(): string {
       white-space: nowrap !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .controls .livesearch-btn {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .controls .livesearch-btn {
       order: 2 !important;
       display: inline-flex !important;
       align-items: center !important;
@@ -449,20 +405,20 @@ export function buildTwoColumnLayoutCss(): string {
       white-space: nowrap !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .controls .livesearch-btn > span:not(.plus) {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .controls .livesearch-btn > span:not(.plus) {
       min-width: 0 !important;
       overflow: hidden !important;
       text-overflow: ellipsis !important;
       white-space: nowrap !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .controls .livesearch-btn .plus {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .controls .livesearch-btn .plus {
       flex: 0 0 auto !important;
       float: none !important;
       margin: 0 !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .controls :is(.poexd-send-to-console-btn, .poexd-track-price-btn) {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .controls :is(.poexd-send-to-console-btn, .poexd-track-price-btn) {
       order: 3 !important;
       flex: 1 1 100px !important;
       width: auto !important;
@@ -475,38 +431,38 @@ export function buildTwoColumnLayoutCss(): string {
     }
 
     /* 左欄寬度 >= 480px 時，全部底部操作按鈕直接併成精簡單排 */
-    ${SINGLE_CONTROLS_SCOPE} #trade > .top .search-panel > .controls {
+    ${SINGLE_CONTROLS_SCOPE} ${TRADE_ROOT} > .top .search-panel > .controls {
       flex-wrap: nowrap !important;
     }
-    ${SINGLE_CONTROLS_SCOPE} #trade > .top .search-panel > .controls .livesearch-btn {
+    ${SINGLE_CONTROLS_SCOPE} ${TRADE_ROOT} > .top .search-panel > .controls .livesearch-btn {
       order: 0 !important;
       flex: 0 1 auto !important;
     }
-    ${SINGLE_CONTROLS_SCOPE} #trade > .top .search-panel > .controls :is(.poexd-send-to-console-btn, .poexd-track-price-btn) {
+    ${SINGLE_CONTROLS_SCOPE} ${TRADE_ROOT} > .top .search-panel > .controls :is(.poexd-send-to-console-btn, .poexd-track-price-btn) {
       order: 1 !important;
       flex: 0 1 auto !important;
     }
-    ${SINGLE_CONTROLS_SCOPE} #trade > .top .search-panel > .controls .search-btn {
+    ${SINGLE_CONTROLS_SCOPE} ${TRADE_ROOT} > .top .search-panel > .controls .search-btn {
       order: 2 !important;
       flex: 1 1 110px !important;
       min-width: 84px !important;
     }
-    ${SINGLE_CONTROLS_SCOPE} #trade > .top .search-panel > .controls .clear-btn {
+    ${SINGLE_CONTROLS_SCOPE} ${TRADE_ROOT} > .top .search-panel > .controls .clear-btn {
       order: 3 !important;
       flex: 0 0 auto !important;
     }
 
     /* 雙欄模式下改由分隔線上的收合按鈕控制整個左側篩選欄，隱藏官網原本的上下展開／收合鈕 */
-    ${ACTIVE_SCOPE} #trade > .top .search-panel > .controls .toggle-search-btn {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .controls .toggle-search-btn {
       display: none !important;
     }
 
-    /* 右欄：動態標記包裝層與舊版 #vue3-portal 以 display: contents 穿透（TODO(poe-next-cleanup): 移除 #trade > #vue3-portal） */
-    ${ACTIVE_SCOPE} #trade [${TWO_COLUMN_RESULTS_HOST_ATTR}="true"], ${ACTIVE_SCOPE} #trade > #vue3-portal {
+    /* 右欄：動態標記包裝層以 display: contents 穿透（防禦未來官網改版包層） */
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} [${TWO_COLUMN_RESULTS_HOST_ATTR}="true"] {
       display: contents !important;
     }
 
-    ${ACTIVE_SCOPE} #trade .results:not([${PAGE_GUIDE_MOCK_ATTR}]) {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results:not([${PAGE_GUIDE_MOCK_ATTR}]) {
       grid-column: 2 !important;
       grid-row: 2 !important;
       min-width: 0 !important;
@@ -526,26 +482,26 @@ export function buildTwoColumnLayoutCss(): string {
       contain: strict !important;
     }
 
-    ${ACTIVE_SCOPE} #trade .results:not([${PAGE_GUIDE_MOCK_ATTR}])::-webkit-scrollbar {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results:not([${PAGE_GUIDE_MOCK_ATTR}])::-webkit-scrollbar {
       width: 6px !important;
       height: 6px !important;
     }
 
-    ${ACTIVE_SCOPE} #trade .results:not([${PAGE_GUIDE_MOCK_ATTR}])::-webkit-scrollbar-track {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results:not([${PAGE_GUIDE_MOCK_ATTR}])::-webkit-scrollbar-track {
       background: transparent !important;
     }
 
-    ${ACTIVE_SCOPE} #trade .results:not([${PAGE_GUIDE_MOCK_ATTR}])::-webkit-scrollbar-thumb {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results:not([${PAGE_GUIDE_MOCK_ATTR}])::-webkit-scrollbar-thumb {
       background: oklch(0.36 0.01 250) !important;
       border-radius: 3px !important;
     }
 
-    ${ACTIVE_SCOPE} #trade .results:not([${PAGE_GUIDE_MOCK_ATTR}])::-webkit-scrollbar-thumb:hover {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results:not([${PAGE_GUIDE_MOCK_ATTR}])::-webkit-scrollbar-thumb:hover {
       background: oklch(0.48 0.014 250) !important;
     }
 
     @supports not selector(::-webkit-scrollbar) {
-      ${ACTIVE_SCOPE} #trade .results:not([${PAGE_GUIDE_MOCK_ATTR}]) {
+      ${ACTIVE_SCOPE} ${TRADE_ROOT} .results:not([${PAGE_GUIDE_MOCK_ATTR}]) {
         scrollbar-width: thin !important;
         scrollbar-color: oklch(0.36 0.01 250) transparent !important;
       }
@@ -553,7 +509,7 @@ export function buildTwoColumnLayoutCss(): string {
 
     /* 結果頂部總數／排序／看板列：純不透明深色底（避免毛玻璃濾鏡重繪），滿寬固定於右欄頂端，
        高度對齊左欄單列搜尋列（51px）並將頂部按鈕下移置中，避免操作左上排列／排序鈕時誤觸上方收合 Logo */
-    ${ACTIVE_SCOPE} #trade .results > .row.row-total {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results > .row.row-total {
       position: sticky !important;
       top: 0 !important;
       z-index: 12 !important;
@@ -570,13 +526,13 @@ export function buildTwoColumnLayoutCss(): string {
       border-bottom: 1px solid oklch(0.24 0.008 250) !important;
     }
 
-    ${ACTIVE_SCOPE} #trade .results > .row.row-total > .poexd-total-controls,
-    ${ACTIVE_SCOPE} #trade .results > .row.row-total > .poexd-board-quick-filters,
-    ${ACTIVE_SCOPE} #trade .results > .row.row-total > .layout-btn {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results > .row.row-total > .poexd-total-controls,
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results > .row.row-total > .poexd-board-quick-filters,
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results > .row.row-total > .layout-btn {
       top: 10px !important;
     }
 
-    ${ACTIVE_SCOPE} #trade .results > .controls {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results > .controls {
       width: 100% !important;
       max-width: 1520px !important;
       margin: 0 auto 24px !important;
@@ -584,44 +540,44 @@ export function buildTwoColumnLayoutCss(): string {
     }
 
     /* 沉浸模式（immersion）與以物易物（exchange）：保留官方 1520px 上限並置中 */
-    ${ACTIVE_SCOPE} #trade .results:not(.compact) .resultset {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results:not(.compact) .resultset {
       width: 100% !important;
       max-width: 1520px !important;
       margin: 0 auto 12px !important;
     }
 
     /* 看板官方頁內嵌賣家列：依單／雙欄寬度與結果列對齊 */
-    ${ACTIVE_SCOPE} #trade .results > poexd-result-board-seller-strip {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results > poexd-result-board-seller-strip {
       width: 100% !important;
       max-width: 1520px !important;
       margin: 6px auto !important;
       box-sizing: border-box !important;
     }
-    ${ACTIVE_SCOPE} #trade .results.compact:not(.two) > poexd-result-board-seller-strip {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results.compact:not(.two) > poexd-result-board-seller-strip {
       max-width: 920px !important;
     }
 
     /* 結果列離屏虛擬化：80～100 筆結果（上萬 DOM 節點）時跳過畫面外卡片的排版與繪製，避免拖慢側邊欄與結果區捲動 */
-    ${ACTIVE_SCOPE} #trade .results:not([${PAGE_GUIDE_MOCK_ATTR}]) .resultset > .row {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results:not([${PAGE_GUIDE_MOCK_ATTR}]) .resultset > .row {
       content-visibility: auto !important;
       contain-intrinsic-block-size: auto 280px !important;
       scroll-margin-top: 52px !important;
     }
 
     /* 以物易物結果列：確保在窄右欄下三段欄位可彈性收縮不溢出，並設定貼近 81px 的預設高度 */
-    ${ACTIVE_SCOPE} #trade .results .resultset.exchange > .row.exchange {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results .resultset.exchange > .row.exchange {
       width: 100% !important;
       box-sizing: border-box !important;
       contain-intrinsic-block-size: auto 81px !important;
     }
-    ${ACTIVE_SCOPE} #trade .results .resultset.exchange > .row.exchange > .left,
-    ${ACTIVE_SCOPE} #trade .results .resultset.exchange > .row.exchange > .middle,
-    ${ACTIVE_SCOPE} #trade .results .resultset.exchange > .row.exchange > .right {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results .resultset.exchange > .row.exchange > .left,
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results .resultset.exchange > .row.exchange > .middle,
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results .resultset.exchange > .row.exchange > .right {
       min-width: 0 !important;
     }
 
     /* 單欄 compact：強制維持 1 列 1 張卡片（防止寬螢幕超過 1840px 時 flex-wrap 誤折成 2 欄） */
-    ${ACTIVE_SCOPE} #trade .results.compact:not(.two) .resultset {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results.compact:not(.two) .resultset {
       display: flex !important;
       flex-direction: column !important;
       flex-wrap: nowrap !important;
@@ -631,7 +587,7 @@ export function buildTwoColumnLayoutCss(): string {
       margin: 0 0 12px !important;
     }
 
-    ${ACTIVE_SCOPE} #trade .results.compact:not(.two) .resultset > .row {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results.compact:not(.two) .resultset > .row {
       flex: 0 0 auto !important;
       width: 100% !important;
       max-width: 920px !important;
@@ -643,7 +599,7 @@ export function buildTwoColumnLayoutCss(): string {
     /* 雙欄 compact-two：一律尊重使用者選擇的 2 欄版面（不因右欄較窄而擅自切回單欄），
        改用 CSS Grid 鎖定左右等寬等高（上限 1520px、單卡最高 760px）；
        停用此模式的 content-visibility 避免雙卡並排捲動時高度重算抖動，並讓 .row.controls（「讀取更多」）橫跨雙欄 */
-    ${ACTIVE_SCOPE} #trade .results.two .resultset {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results.two .resultset {
       display: grid !important;
       grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
       align-items: stretch !important;
@@ -651,7 +607,7 @@ export function buildTwoColumnLayoutCss(): string {
       max-width: 1520px !important;
       margin: 0 auto 12px !important;
     }
-    ${ACTIVE_SCOPE} #trade .results.two .resultset > .row:not(.controls) {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results.two .resultset > .row:not(.controls) {
       width: 100% !important;
       max-width: 760px !important;
       min-width: 0 !important;
@@ -661,7 +617,7 @@ export function buildTwoColumnLayoutCss(): string {
       content-visibility: visible !important;
       contain: layout style !important;
     }
-    ${ACTIVE_SCOPE} #trade .results.two .resultset > .row.controls {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} .results.two .resultset > .row.controls {
       grid-column: 1 / -1 !important;
       width: 100% !important;
       max-width: none !important;
@@ -673,7 +629,7 @@ export function buildTwoColumnLayoutCss(): string {
     }
 
     /* 右下角「回到結果頂端」按鈕（市集原生暗黑方角＋暖金風格，不跟隨 PoeXD 主題） */
-    ${ACTIVE_SCOPE} #trade > .${TWO_COLUMN_TOP_BTN_CLASS} {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .${TWO_COLUMN_TOP_BTN_CLASS} {
       position: absolute !important;
       right: 18px !important;
       bottom: 18px !important;
@@ -696,20 +652,20 @@ export function buildTwoColumnLayoutCss(): string {
       transition: opacity 0.14s ease, transform 0.14s ease, background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .${TWO_COLUMN_TOP_BTN_CLASS}[data-visible="true"] {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .${TWO_COLUMN_TOP_BTN_CLASS}[data-visible="true"] {
       opacity: 1 !important;
       pointer-events: auto !important;
       transform: translateY(0) !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .${TWO_COLUMN_TOP_BTN_CLASS}:hover {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .${TWO_COLUMN_TOP_BTN_CLASS}:hover {
       background: oklch(0.295 0.006 250) !important;
       border-color: oklch(0.52 0.04 76) !important;
       color: oklch(0.95 0.025 82) !important;
     }
 
     /* 分隔線拖曳拉桿與收合按鈕（市集原生暗黑方角＋暖金風格） */
-    ${ACTIVE_SCOPE} #trade > .top > .${TWO_COLUMN_SPLITTER_CLASS} {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top > .${TWO_COLUMN_SPLITTER_CLASS} {
       position: absolute !important;
       top: 0 !important;
       /* 拉桿寬度為 gap + 4px；中心對準 gap 正中央（+gap/2）時右緣位於 +(gap + 2) */
@@ -724,7 +680,7 @@ export function buildTwoColumnLayoutCss(): string {
       touch-action: none !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top > .${TWO_COLUMN_SPLITTER_CLASS}::before {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top > .${TWO_COLUMN_SPLITTER_CLASS}::before {
       content: '' !important;
       position: absolute !important;
       top: 0 !important;
@@ -736,12 +692,12 @@ export function buildTwoColumnLayoutCss(): string {
       transition: background-color 0.15s ease !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top > .${TWO_COLUMN_SPLITTER_CLASS}:hover::before,
-    ${ACTIVE_SCOPE} #trade > .top > .${TWO_COLUMN_SPLITTER_CLASS}[data-resizing="true"]::before {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top > .${TWO_COLUMN_SPLITTER_CLASS}:hover::before,
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top > .${TWO_COLUMN_SPLITTER_CLASS}[data-resizing="true"]::before {
       background: oklch(0.654 0.055 78 / 0.85) !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top > .${TWO_COLUMN_SPLITTER_CLASS} > .${TWO_COLUMN_COLLAPSE_BTN_CLASS} {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top > .${TWO_COLUMN_SPLITTER_CLASS} > .${TWO_COLUMN_COLLAPSE_BTN_CLASS} {
       position: relative !important;
       margin-top: 8px !important;
       width: 20px !important;
@@ -760,35 +716,35 @@ export function buildTwoColumnLayoutCss(): string {
       z-index: 2 !important;
     }
 
-    ${ACTIVE_SCOPE} #trade > .top > .${TWO_COLUMN_SPLITTER_CLASS} > .${TWO_COLUMN_COLLAPSE_BTN_CLASS}:hover {
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top > .${TWO_COLUMN_SPLITTER_CLASS} > .${TWO_COLUMN_COLLAPSE_BTN_CLASS}:hover {
       background: oklch(0.295 0.006 250) !important;
       border-color: oklch(0.52 0.04 76) !important;
       color: oklch(0.95 0.025 82) !important;
     }
 
     /* 左側篩選欄收合狀態：縮成滿高窄直條，結果區幾乎吃滿全寬 */
-    ${COLLAPSED_SCOPE} #trade > .top {
+    ${COLLAPSED_SCOPE} ${TRADE_ROOT} > .top {
       width: ${TWO_COLUMN_COLLAPSED_WIDTH}px !important;
       height: 100% !important;
       overflow: visible !important;
     }
 
-    ${COLLAPSED_SCOPE} #trade > .top > .search-panel {
+    ${COLLAPSED_SCOPE} ${TRADE_ROOT} > .top > .search-panel {
       display: none !important;
     }
 
-    ${COLLAPSED_SCOPE} #trade > .top > .${TWO_COLUMN_SPLITTER_CLASS} {
+    ${COLLAPSED_SCOPE} ${TRADE_ROOT} > .top > .${TWO_COLUMN_SPLITTER_CLASS} {
       inset: 0 !important;
       right: 0 !important;
       width: 100% !important;
       cursor: pointer !important;
     }
 
-    ${COLLAPSED_SCOPE} #trade > .top > .${TWO_COLUMN_SPLITTER_CLASS}::before {
+    ${COLLAPSED_SCOPE} ${TRADE_ROOT} > .top > .${TWO_COLUMN_SPLITTER_CLASS}::before {
       display: none !important;
     }
 
-    ${COLLAPSED_SCOPE} #trade > .top > .${TWO_COLUMN_SPLITTER_CLASS} > .${TWO_COLUMN_COLLAPSE_BTN_CLASS} {
+    ${COLLAPSED_SCOPE} ${TRADE_ROOT} > .top > .${TWO_COLUMN_SPLITTER_CLASS} > .${TWO_COLUMN_COLLAPSE_BTN_CLASS} {
       margin-top: 8px !important;
       width: 22px !important;
       height: 36px !important;

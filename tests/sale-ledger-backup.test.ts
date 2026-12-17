@@ -4,6 +4,7 @@ import {
   importMarketAnalyticsBackup,
   MARKET_ANALYTICS_BACKUP_FORMAT,
   type PriceWatchChange,
+  type SaleLedgerBackupScope,
 } from '@/utils/market-analytics';
 import { createPriceWatchHarness, poe1Target } from './helpers/price-watch-harness';
 import { HOUR, T0, itemId, saleEntry, setupLedger } from './helpers/sale-ledger-fixtures';
@@ -18,7 +19,8 @@ function setupAnalytics(ledger = setupLedger()) {
   return {
     ...ledger,
     watches,
-    exportBackup: () => exportMarketAnalyticsBackup(ledger.store, watches.coordinator, T0),
+    exportBackup: (scope?: SaleLedgerBackupScope) =>
+      exportMarketAnalyticsBackup(ledger.store, watches.coordinator, T0, scope),
     importBackup: (value: unknown) =>
       importMarketAnalyticsBackup(ledger.store, watches.coordinator, value),
   };
@@ -186,5 +188,89 @@ describe('Market Analytics backup', () => {
       ok: false,
       reason: 'unsupported-version',
     });
+  });
+
+  it('exports a single league or a single account partition in the same backup format', async () => {
+    const source = await seededLedger();
+    const otherAccount = { ...partition, account: 'Alt#9999' } as const;
+    const otherLeague = { ...partition, league: 'Standard' } as const;
+    await source.coordinator.ingest({ ...otherAccount, entries: [saleEntry('c')] });
+    await source.coordinator.ingest({
+      ...otherLeague,
+      entries: [saleEntry('d', { time: new Date(T0 - 48 * HOUR).toISOString() })],
+    });
+
+    const leagueBackup = await setupAnalytics(source).exportBackup({
+      kind: 'league',
+      league: { gameVersion: 'poe1', realm: 'garena-tw', league: 'Keepers' },
+    });
+    expect(leagueBackup.records.map((r) => r.account).sort()).toEqual([
+      'Alt#9999',
+      'Exile#1234',
+      'Exile#1234',
+    ]);
+    expect(leagueBackup.rateBuckets.every((b) => b.league === 'Keepers')).toBe(true);
+
+    const partitionBackup = await setupAnalytics(source).exportBackup({
+      kind: 'partition',
+      partition: otherAccount,
+    });
+    expect(partitionBackup.records).toHaveLength(1);
+    expect(partitionBackup.records[0].account).toBe('Alt#9999');
+    expect(partitionBackup.rateBuckets.every((b) => b.league === 'Keepers')).toBe(true);
+
+    expect(partitionBackup.priceWatches).toEqual([]);
+    expect(leagueBackup.priceSamples).toEqual([]);
+
+    const target = setupAnalytics();
+    expect(await target.importBackup(partitionBackup)).toMatchObject({
+      ok: true,
+      inserted: 1,
+      skipped: 0,
+    });
+  });
+
+  it('normalizes legacy hyphenated accounts on import and deduplicates against canonical records', async () => {
+    const target = setupAnalytics();
+    await target.coordinator.ingest({ ...partition, entries: [saleEntry('a')] });
+
+    const legacyBackup = {
+      format: MARKET_ANALYTICS_BACKUP_FORMAT,
+      version: 1,
+      exportedAt: T0,
+      records: [
+        {
+          ...partition,
+          account: 'Exile-1234',
+          itemId: itemId('a'),
+          soldAt: T0 - HOUR,
+          capturedAt: T0,
+          item: { name: '', typeLine: 'Amethyst Ring', baseType: 'Amethyst Ring' },
+          price: { amount: 1, currency: 'chaos' },
+        },
+        {
+          ...partition,
+          account: 'Exile-1234',
+          itemId: itemId('b'),
+          soldAt: T0 - HOUR,
+          capturedAt: T0,
+          item: { name: '', typeLine: 'Amethyst Ring', baseType: 'Amethyst Ring' },
+          price: { amount: 2, currency: 'chaos' },
+        },
+      ],
+      rateBuckets: [],
+    };
+
+    expect(await target.importBackup(legacyBackup)).toEqual({
+      ok: true,
+      inserted: 1,
+      skipped: 1,
+      rateBuckets: 0,
+      priceWatches: 0,
+      priceSamples: 0,
+    });
+    expect(await target.coordinator.listPartitions()).toEqual([
+      expect.objectContaining({ ...partition, count: 2 }),
+    ]);
   });
 });

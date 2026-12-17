@@ -1,12 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  applyUiDictionary,
   createPayloadGate,
   forceRerenderVueApps,
   isTradeDataRequest,
   localizeResultsAppDom,
-  localizeTradeStoreUi,
   startMarketTranslationPage,
   translateResultsHeadingText,
   wrapFetchWithGate,
@@ -57,7 +55,6 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   window.fetch = originalWindowFetch;
-  delete (window as any).__;
   delete (window as any).localeContext;
   document.body.innerHTML = '';
 });
@@ -300,22 +297,6 @@ describe('wrapFetchWithGate：data API 改寫', () => {
   });
 });
 
-describe('applyUiDictionary', () => {
-  it('沒有 __ 時建立全域字典', () => {
-    expect(applyUiDictionary(window, payload.ui)).toBe(2);
-    expect((window as any).__['Search Listed Items']).toBe('搜尋道具');
-  });
-
-  it('已有 __ 時只補入缺的鍵，不覆寫既有翻譯', () => {
-    (window as any).__ = { 'Search Listed Items': '別人的翻譯' };
-    expect(applyUiDictionary(window, payload.ui)).toBe(1);
-    expect((window as any).__).toEqual({
-      'Search Listed Items': '別人的翻譯',
-      'Bulk Item Exchange': '以物易物',
-    });
-  });
-});
-
 describe('forceRerenderVueApps', () => {
   it('對已掛載的 Vue 3 app 逐一呼叫 $forceUpdate', () => {
     const childUpdate = vi.fn();
@@ -355,73 +336,22 @@ describe('forceRerenderVueApps', () => {
   });
 });
 
-describe('localizeTradeStoreUi', () => {
-  it('原地回填 Trade 根元件 proxy.static_ 中已求值的英文靜態選項，保留物件參考且冪等', () => {
-    const defaultLayout = { text: 'Controls at Bottom (Default)', value: null };
-    const state = {
-      account: {
-        status: [{ id: 'league', text: 'Show my Status (Default)' }],
-        languages: [{ id: '', text: 'Last Client Language (Default)' }],
-        statusRetrieving: 'Fetching...',
-      },
-      exchangeStatus: [{ id: 'online', text: 'Online Only' }],
-      searchBarLayouts: [defaultLayout],
-      socketVariants: [{ text: 'Default', value: 1 }],
-      notifications: [{ file: 'audio/trade/pulse.mp3', name: 'Pulse' }],
-      notificationVolumes: [
-        { text: 'Muted', value: 0 },
-        { text: '10%', value: 10 },
-      ],
-      statGroups: [{ type: 'and', title: 'And', tip: 'Match all' }],
-    };
-    const host = document.createElement('div');
-    host.setAttribute('data-v-app', '');
-    (host as any)._vnode = { component: { proxy: { static_: state } } };
-    document.body.appendChild(host);
-
-    const strings = {
-      'Show my Status (Default)': '顯示我的上線狀態（預設）',
-      'Last Client Language (Default)': '上次登入語言（預設）',
-      'Fetching...': '讀取中...',
-      'Online Only': '只顯示線上',
-      'Controls at Bottom (Default)': '底部控制 (預設)',
-      Default: '預設',
-      Pulse: '脈搏',
-      Muted: '靜音',
-      And: '且',
-      'Match all': '符合全部',
-    };
-
-    expect(localizeTradeStoreUi(document, strings)).toBe(10);
-    expect(state.searchBarLayouts[0]).toBe(defaultLayout);
-    expect(defaultLayout.text).toBe('底部控制 (預設)');
-    expect(state.socketVariants[0].text).toBe('預設');
-    expect(state.notifications[0].name).toBe('脈搏');
-    expect(state.notificationVolumes[0].text).toBe('靜音');
-    expect(state.notificationVolumes[1].text).toBe('10%');
-    expect(state.account.status[0].text).toBe('顯示我的上線狀態（預設）');
-    expect(state.account.languages[0].text).toBe('上次登入語言（預設）');
-    expect(state.account.statusRetrieving).toBe('讀取中...');
-    expect(state.exchangeStatus[0].text).toBe('只顯示線上');
-    expect(state.statGroups[0]).toEqual({ type: 'and', title: '且', tip: '符合全部' });
-
-    // 第二次執行為冪等，不再重複修改
-    expect(localizeTradeStoreUi(document, strings)).toBe(0);
-    host.remove();
-  });
-});
-
 describe('startMarketTranslationPage', () => {
   const post = (data: unknown) =>
     window.dispatchEvent(new MessageEvent('message', { data, source: window }));
 
-  it('啟動時請求 payload，收到後套用 __ 並放行 data API', async () => {
+  it('啟動時請求 payload，收到後回填靜態選項並放行 data API', async () => {
     const original = vi.fn(async () => new Response('{}'));
     (window as any).fetch = original;
     const posted: unknown[] = [];
     const postSpy = vi.spyOn(window, 'postMessage').mockImplementation((data: unknown) => {
       posted.push(data);
     });
+    const state = { exchangeStatus: [{ id: 'bulk', text: 'Bulk Item Exchange' }] };
+    const host = document.createElement('div');
+    host.setAttribute('data-v-app', '');
+    (host as any).__vue_app__ = { _context: { provides: { static_: state } } };
+    document.body.appendChild(host);
 
     const stop = startMarketTranslationPage(window, { timeoutMs: 1500 });
     expect(posted).toContainEqual({ source: MARKET_MESSAGE_SOURCE, type: 'request' });
@@ -431,16 +361,22 @@ describe('startMarketTranslationPage', () => {
     post({ source: MARKET_MESSAGE_SOURCE, type: 'payload', payload });
     await pending;
     expect(original).toHaveBeenCalledTimes(1);
-    expect((window as any).__['Bulk Item Exchange']).toBe('以物易物');
+    expect(state.exchangeStatus[0].text).toBe('以物易物');
 
+    host.remove();
     stop();
     postSpy.mockRestore();
   });
 
-  it('payload 經 MessageChannel 送達時套用 __ 並放行 data API', async () => {
+  it('payload 經 MessageChannel 送達時回填靜態選項並放行 data API', async () => {
     const original = vi.fn(async () => new Response('{}'));
     (window as any).fetch = original;
     const postSpy = vi.spyOn(window, 'postMessage').mockImplementation(() => {});
+    const state = { exchangeStatus: [{ id: 'bulk', text: 'Bulk Item Exchange' }] };
+    const host = document.createElement('div');
+    host.setAttribute('data-v-app', '');
+    (host as any).__vue_app__ = { _context: { provides: { static_: state } } };
+    document.body.appendChild(host);
     const stop = startMarketTranslationPage(window, { timeoutMs: 1500 });
 
     const pending = window.fetch('/api/trade/data/stats');
@@ -456,20 +392,21 @@ describe('startMarketTranslationPage', () => {
 
     await pending;
     expect(original).toHaveBeenCalledTimes(1);
-    expect((window as any).__['Bulk Item Exchange']).toBe('以物易物');
+    expect(state.exchangeStatus[0].text).toBe('以物易物');
     expect(port.close).toHaveBeenCalled();
+    host.remove();
     stop();
     postSpy.mockRestore();
   });
 
-  it('收到輕量 ui 訊息時立刻寫入 __ 與回填 store，但不提前放行 data API', async () => {
+  it('收到輕量 ui 訊息時立刻回填 store，但不提前放行 data API', async () => {
     const original = vi.fn(async () => new Response('{}'));
     (window as any).fetch = original;
     const postSpy = vi.spyOn(window, 'postMessage').mockImplementation(() => {});
     const state = { searchBarLayouts: [{ text: 'Controls at Bottom (Default)', value: null }] };
     const host = document.createElement('div');
     host.setAttribute('data-v-app', '');
-    (host as any)._vnode = { component: { proxy: { static_: state } } };
+    (host as any).__vue_app__ = { _context: { provides: { static_: state } } };
     document.body.appendChild(host);
 
     const stop = startMarketTranslationPage(window, { timeoutMs: 1500 });
@@ -483,7 +420,6 @@ describe('startMarketTranslationPage', () => {
         'Controls at Bottom (Default)': '底部控制 (預設)',
       },
     });
-    expect((window as any).__['Search Listed Items']).toBe('搜尋道具');
     expect(state.searchBarLayouts[0].text).toBe('底部控制 (預設)');
     expect(original).not.toHaveBeenCalled();
 
@@ -496,13 +432,13 @@ describe('startMarketTranslationPage', () => {
     postSpy.mockRestore();
   });
 
-  it('官網 #trade 在 payload 送達後才非同步掛載時，於 data API 回應返回前補齊 proxy.static_', async () => {
+  it('官網 #trade 在 payload 送達後才非同步掛載時，於 data API 回應返回前補齊 provides.static_', async () => {
     const state = { searchBarLayouts: [{ text: 'Controls at Bottom (Default)', value: null }] };
     const host = document.createElement('div');
     host.setAttribute('data-v-app', '');
     const original = vi.fn(async () => {
-      // 模擬官網非同步掛載：在 data API 請求期間 #trade 才掛上 _vnode.component.proxy.static_
-      (host as any)._vnode = { component: { proxy: { static_: state } } };
+      // 模擬官網非同步掛載：在 data API 請求期間 #trade 才掛上 __vue_app__._context.provides.static_
+      (host as any).__vue_app__ = { _context: { provides: { static_: state } } };
       document.body.appendChild(host);
       return new Response('{}');
     });
@@ -545,9 +481,10 @@ describe('startMarketTranslationPage', () => {
     await window.fetch('/api/trade/data/static');
     expect(state.searchBarLayouts[0].text).toBe('Controls at Bottom (Default)');
 
-    // 模擬 Vue 3 掛載完成：先接上根元件，再於容器設 data-v-app
-    (host as any)._vnode = {
-      component: { proxy: { static_: state, $forceUpdate: rootUpdate }, subTree: null },
+    // 模擬 Vue 3 掛載完成：先接上 app provides 與根元件，再於容器設 data-v-app
+    (host as any).__vue_app__ = {
+      _context: { provides: { static_: state } },
+      _container: { _vnode: { component: { proxy: { $forceUpdate: rootUpdate }, subTree: null } } },
     };
     host.setAttribute('data-v-app', '');
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -563,8 +500,14 @@ describe('startMarketTranslationPage', () => {
   });
 
   it('忽略不是來自本視窗的訊息', async () => {
-    (window as any).fetch = vi.fn(async () => new Response('{}'));
+    const original = vi.fn(async () => new Response('{}'));
+    (window as any).fetch = original;
     const postSpy = vi.spyOn(window, 'postMessage').mockImplementation(() => {});
+    const state = { exchangeStatus: [{ id: 'bulk', text: 'Bulk Item Exchange' }] };
+    const host = document.createElement('div');
+    host.setAttribute('data-v-app', '');
+    (host as any).__vue_app__ = { _context: { provides: { static_: state } } };
+    document.body.appendChild(host);
     const stop = startMarketTranslationPage(window, { timeoutMs: 1500 });
     window.dispatchEvent(
       new MessageEvent('message', {
@@ -572,7 +515,8 @@ describe('startMarketTranslationPage', () => {
         source: null,
       }),
     );
-    expect((window as any).__).toBeUndefined();
+    expect(state.exchangeStatus[0].text).toBe('Bulk Item Exchange');
+    host.remove();
     stop();
     postSpy.mockRestore();
   });
@@ -689,31 +633,6 @@ describe('translateResultsHeadingText & localizeResultsAppDom', () => {
     results.remove();
     stop();
     postSpy.mockRestore();
-  });
-
-  it('localizeTradeStoreUi 同步支援新版 poe-next 掛在 app._context.provides.static_ 的靜態選項', () => {
-    const host = document.createElement('div');
-    host.setAttribute('data-v-app', '');
-    const staticState = {
-      account: { status: [{ id: 'league', text: 'Show my Status (Default)' }] },
-      statGroups: [
-        { type: 'and', title: 'And' },
-        { type: 'not', title: 'Not' },
-      ],
-    };
-    (host as any).__vue_app__ = { _context: { provides: { static_: staticState } } };
-    document.body.appendChild(host);
-
-    const updated = localizeTradeStoreUi(document, {
-      'Show my Status (Default)': '顯示我的狀態(默認)',
-      And: '和',
-      Not: '不',
-    });
-    expect(updated).toBe(3);
-    expect(staticState.account.status[0].text).toBe('顯示我的狀態(默認)');
-    expect(staticState.statGroups.map((g) => g.title)).toEqual(['和', '不']);
-
-    host.remove();
   });
 
   it('forceRerenderVueApps 同步遞迴 Vue 3 <Suspense> 的 activeBranch 與 ssContent', () => {

@@ -1,7 +1,6 @@
 import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { t } from '@/utils/i18n';
 import { extensionMessaging } from '@/utils/extension-protocol';
-import { INTERNATIONAL_HISTORY_ORIGINS } from '@/utils/market-analytics/background-constants';
 import { callMarketAnalytics } from '@/utils/market-analytics/client';
 import { isPriceWatchChange } from '@/utils/market-analytics/price-watch-messaging';
 import {
@@ -17,10 +16,19 @@ import type {
 } from '@/utils/market-analytics/sale-ledger-coordinator';
 import type { SalesAnalyticsHost } from './sales-workspace/host';
 import type { SalesAnalyticsWorkspace } from './sales-workspace/workspace';
-import { describeSyncOutcome } from './format';
+import { accountLabel, describeSyncOutcome } from './format';
 import { groupStoredLedger, type PartitionSizes } from './ledger-storage';
 
 const CHANGE_DEBOUNCE_MS = 400;
+
+/** 清理匯出檔名段落：保留各語系文字與數字（含中文聯盟與帳號名稱），僅將路徑／檔名不安全字元轉為底線 */
+export function sanitizeBackupSlug(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/[^\p{L}\p{N}_-]+/gu, '_')
+    .replace(/^_+|_+$/g, '');
+  return cleaned || 'ledger';
+}
 
 /** 狀態類讀取失敗不擋畫面：記錄後以 fallback 顯示「未知」 */
 function orFallback<T, F>(promise: Promise<T>, fallback: F, what: string): Promise<T | F> {
@@ -39,14 +47,13 @@ export type LedgerHostPort = Pick<SalesAnalyticsHost, 'toast' | 'now' | 'downloa
 
 /**
  * 市集統計頁的帳本管理：同步狀態與立即同步、自動同步設定、未辨識帳號合併、
- * 已存資料（各聯盟各帳號的筆數）與逐聯盟、逐帳號刪除、備份還原、國際服歷史匯率授權。
+ * 已存資料（各聯盟各帳號的筆數）與逐聯盟、逐帳號刪除、備份還原。
  * Background 廣播變動時重新整理 Workspace。
  */
 export function useLedgerManagement(workspace: LedgerWorkspacePort, host: LedgerHostPort) {
   const status = shallowRef<SaleLedgerStatus | null>(null);
   const settings = shallowRef<SalePollingSettings | null>(null);
   const usageBytes = shallowRef<number | null>(null);
-  const hasHistoricalPermission = shallowRef(false);
   const isSyncing = shallowRef(false);
 
   const unidentified = computed(() => {
@@ -112,14 +119,12 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
   };
 
   const refreshMeta = async () => {
-    const [nextSettings, usage, permission] = await Promise.all([
+    const [nextSettings, usage] = await Promise.all([
       orFallback(callMarketAnalytics('getSettings'), null, '自動同步設定'),
       orFallback(callMarketAnalytics('usage'), null, '儲存用量'),
-      orFallback(callMarketAnalytics('hasHistoricalPermission'), false, '歷史匯率權限'),
     ]);
     settings.value = nextSettings;
     usageBytes.value = usage?.bytes ?? null;
-    hasHistoricalPermission.value = permission;
   };
 
   const refreshAll = async () => {
@@ -162,11 +167,24 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
     }
   };
 
+  const downloadBackup = async (
+    scope: Parameters<typeof callMarketAnalytics<'exportBackup'>>[1],
+    slugs: readonly string[],
+  ) => {
+    const backup = await run(() => callMarketAnalytics('exportBackup', scope));
+    if (!backup) return;
+    const stamp = new Date(host.now()).toISOString().slice(0, 10);
+    const suffix = slugs.map(sanitizeBackupSlug).join('-');
+    const filename = suffix
+      ? `poexd-market-analytics-${suffix}-${stamp}.json`
+      : `poexd-market-analytics-${stamp}.json`;
+    host.downloadText(filename, JSON.stringify(backup), 'application/json');
+  };
+
   return {
     status,
     settings,
     usageBytes,
-    hasHistoricalPermission,
     isSyncing,
     trackSizes,
     unidentified,
@@ -260,13 +278,37 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
     },
 
     async exportBackup() {
-      const backup = await run(() => callMarketAnalytics('exportBackup'));
-      if (!backup) return;
-      const stamp = new Date(host.now()).toISOString().slice(0, 10);
-      host.downloadText(
-        `poexd-market-analytics-${stamp}.json`,
-        JSON.stringify(backup),
-        'application/json',
+      await downloadBackup(undefined, []);
+    },
+
+    /** 匯出單一聯盟（含所有帳號與對應匯率快取），使用同一份標準 JSON 備份格式 */
+    async exportLeague(league: LeagueKey) {
+      await downloadBackup(
+        {
+          kind: 'league',
+          league: {
+            gameVersion: league.gameVersion,
+            realm: league.realm,
+            league: league.league,
+          },
+        },
+        [league.league],
+      );
+    },
+
+    /** 匯出單一帳號在該聯盟的紀錄（含對應聯盟匯率快取），使用同一份標準 JSON 備份格式 */
+    async exportPartition(partition: SalePartition) {
+      await downloadBackup(
+        {
+          kind: 'partition',
+          partition: {
+            gameVersion: partition.gameVersion,
+            realm: partition.realm,
+            league: partition.league,
+            account: partition.account,
+          },
+        },
+        [partition.league, accountLabel(partition.account)],
       );
     },
 
@@ -299,23 +341,6 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
         'success',
       );
       await refreshAll();
-    },
-
-    /** 必須在使用者點擊中呼叫（chrome.permissions.request 的限制） */
-    async grantHistoricalRates() {
-      const granted = await chrome.permissions
-        .request({ origins: [...INTERNATIONAL_HISTORY_ORIGINS] })
-        .catch((error: unknown) => {
-          console.warn('[MarketAnalytics] 無法要求歷史匯率權限:', error);
-          return false;
-        });
-      hasHistoricalPermission.value = granted;
-      if (!granted) return;
-      const count = await run(() => callMarketAnalytics('backfillValuations'));
-      if (count !== undefined) {
-        host.toast(t('marketAnalytics.settings.backfilled', { count }), 'success');
-        await workspace.reload();
-      }
     },
   };
 }

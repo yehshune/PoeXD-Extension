@@ -1,8 +1,8 @@
 /**
  * Sale Record 的歷史匯率（ADR-0025）：
  * - 台服：自動以 `webtw.poecdn.com` 的 UTC 每日 Currency Exchange 快照回填。
- * - 國際服：售出 24 小時內擷取的紀錄鎖定當下 poe.ninja 匯率；更舊的紀錄要等使用者授權
- *   `web.poecdn.com` 選用權限後，才以 UTC 每日快照回填。
+ * - 國際服：售出 24 小時內擷取的紀錄鎖定當下 poe.ninja 匯率；更舊的紀錄自動以
+ *   `web.poecdn.com` 的 UTC 每日 Currency Exchange 快照回填。
  * - 騰訊服：沒有公開匯率來源，不換算（介面改顯示各通貨合計）。
  */
 import type { CurrencyRateSnapshot } from '../price-comparison';
@@ -33,28 +33,23 @@ export function toUtcDay(epochMs: number): string {
 export interface SaleRateSource {
   fetchLive(key: LeagueKey): Promise<CurrencyRateSnapshot | undefined>;
   fetchDaily(key: LeagueKey, utcDay: string): Promise<CurrencyRateSnapshot | undefined>;
-  /** 是否已授權 `https://web.poecdn.com/*` 選用權限 */
-  hasInternationalHistoryPermission(): Promise<boolean>;
 }
 
 export type ValuationPlan =
   | { readonly kind: 'live' }
   | { readonly kind: 'daily'; readonly utcDay: string }
-  | { readonly kind: 'none'; readonly reason: 'unsupported-realm' | 'needs-permission' };
+  | { readonly kind: 'none'; readonly reason: 'unsupported-realm' };
 
 /** 決定一筆紀錄應該用哪種匯率 */
 export function planValuation(
   record: Pick<SaleRecord, 'realm' | 'soldAt'>,
   observedAt: number,
-  hasInternationalPermission: boolean,
 ): ValuationPlan {
   const realm: TradeRealmId = record.realm;
   if (realm === 'tencent') return { kind: 'none', reason: 'unsupported-realm' };
   if (realm === 'garena-tw') return { kind: 'daily', utcDay: toUtcDay(record.soldAt) };
   if (observedAt - record.soldAt <= LIVE_RATE_LOCK_WINDOW_MS) return { kind: 'live' };
-  return hasInternationalPermission
-    ? { kind: 'daily', utcDay: toUtcDay(record.soldAt) }
-    : { kind: 'none', reason: 'needs-permission' };
+  return { kind: 'daily', utcDay: toUtcDay(record.soldAt) };
 }
 
 function rateOf(snapshot: CurrencyRateSnapshot, currency: string): number | undefined {

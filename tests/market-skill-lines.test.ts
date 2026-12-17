@@ -118,4 +118,35 @@ describe('createResultTranslator：賦予技能行', () => {
     expect(unlisted.textContent).toBe('賦予技能: 盾牆');
     expect(unlisted.querySelector('.keyword')?.textContent).toBe('盾牆');
   });
+
+  it('無 data-field 的內建武器技能列（如長矛的 Spear Throw）以 labels 翻譯並支援雙語副標切換', () => {
+    document.body.innerHTML = `
+      <div class="item-popup__content">
+        <span class="lc item-popup__property--skill"><img class="lci"><span>Grants Skill</span> <span class="keyword">Spear Throw</span></span>
+        <span class="lc item-popup__property--skill"><img class="lci"><span>Grants Skill</span> <span class="keyword">Level 10 Spear Throw</span></span>
+      </div>`;
+    const translator = createResultTranslator({
+      modLines: {},
+      items: {},
+      labels: { 'Grants Skill': '賦予技能', Level: '等級', 'Spear Throw': '長矛投擲' },
+    });
+    const stop = translator.observe(document.body);
+    try {
+      const skills = document.querySelectorAll('span.item-popup__property--skill');
+      expect(skills[0].textContent).toBe('賦予技能 長矛投擲');
+      expect(skills[0].querySelector('.keyword')?.textContent).toBe('長矛投擲');
+      expect(skills[1].textContent).toBe('賦予技能 等級 10 長矛投擲');
+      expect(skills[1].querySelector('.keyword')?.textContent).toBe('等級 10 長矛投擲');
+
+      translator.setResultBilingual(true);
+      expect(skills[0].nextElementSibling?.className).toBe('poexd-result-mod-en');
+      expect(skills[0].nextElementSibling?.textContent).toBe('Grants Skill Spear Throw');
+      expect(skills[1].nextElementSibling?.textContent).toBe('Grants Skill Level 10 Spear Throw');
+
+      translator.setResultBilingual(false);
+      expect(document.querySelectorAll('.poexd-result-mod-en')).toHaveLength(0);
+    } finally {
+      stop();
+    }
+  });
 });

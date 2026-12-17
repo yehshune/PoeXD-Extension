@@ -88,27 +88,34 @@ describe('createSimilarSearchDraft：哪些物品可以找相似', () => {
       ['Belts/Belt1', 'poe1', 'accessory.belt'],
       ['Jewels/basicstr', 'poe1', 'jewel'],
       ['Weapons/TwoHandWeapons/WarStaves/Staff1', 'poe2', 'weapon.warstaff'],
-      ['Offhand/Shields/Tower01', 'poe2', 'armour.shield'],
+      ['Offhand/Shields/Tower01', 'poe2', 'armour.towershield'],
+      ['Offhand/Shields/Shield01', 'poe2', 'armour.targe'],
+      ['Offhand/Shields/Crest01', 'poe2', 'armour.crestshield'],
+      ['Offhand/Shields/Uniques/TheSurrender', 'poe2', 'armour.shield'],
       ['Offhand/Shields/Buckler01', 'poe2', 'armour.buckler'],
       ['Offhand/Foci/Basetypes/Focus01', 'poe2', 'armour.focus'],
       ['Offhand/Talismans/ChangelingTalisman', 'poe2', 'weapon.talisman'],
+      ['Weapons/TwoHandWeapons/Traps/Trap01', 'poe2', 'weapon.trap'],
     ];
     for (const [path, version, category] of cases) {
       const item = { ...poe1Chest, icon: iconFor(path), properties: [], extended: {} };
       expect(createSimilarSearchDraft(item, contextFor(version))?.category).toBe(category);
     }
-    expect(
-      createSimilarSearchDraft(
-        { ...poe1Chest, icon: iconFor('Offhand/Foci/Basetypes/Focus01'), properties: [] },
-        contextFor('poe1'),
-      ),
-    ).toBeNull();
-    expect(
-      createSimilarSearchDraft(
-        { ...poe1Chest, icon: iconFor('Offhand/Shields/Buckler01'), properties: [] },
-        contextFor('poe1'),
-      ),
-    ).toBeNull();
+    for (const poe2OnlyPath of [
+      'Offhand/Foci/Basetypes/Focus01',
+      'Offhand/Shields/Tower01',
+      'Offhand/Shields/Shield01',
+      'Offhand/Shields/Crest01',
+      'Offhand/Shields/Buckler01',
+      'Weapons/TwoHandWeapons/Traps/Trap01',
+    ]) {
+      expect(
+        createSimilarSearchDraft(
+          { ...poe1Chest, icon: iconFor(poe2OnlyPath), properties: [] },
+          contextFor('poe1'),
+        ),
+      ).toBeNull();
+    }
   });
 });
 

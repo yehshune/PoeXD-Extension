@@ -262,6 +262,8 @@ export interface Preferences {
   marketTranslationBilingual: boolean;
   /** 市集漢化的搜尋結果詞綴在譯文下方以淡色副標顯示英文原文 */
   marketTranslationResultBilingual: boolean;
+  /** 市集漢化開啟時一併翻譯 pobb.in 分享頁（裝備、寶石、天賦與摘要） */
+  marketTranslationPobbin: boolean;
   /** 滾輪停在已聚焦的數值欄位上時只捲動頁面、不步進數值（Chrome 原生會步進，預設保留原生行為） */
   preventNumberInputWheel: boolean;
   /** 結果詞綴高亮的強調色票 */
@@ -389,6 +391,7 @@ export const PREFERENCE_SCHEMA = Object.freeze({
   marketTranslation: { scope: 'global', default: false, validate: isBoolean },
   marketTranslationBilingual: { scope: 'global', default: true, validate: isBoolean },
   marketTranslationResultBilingual: { scope: 'global', default: false, validate: isBoolean },
+  marketTranslationPobbin: { scope: 'global', default: true, validate: isBoolean },
   enableDataUpdate: { scope: 'global', default: true, validate: isBoolean },
   collapsedTabTop: {
     scope: 'global',

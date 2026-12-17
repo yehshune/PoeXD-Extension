@@ -10,6 +10,7 @@
  * - 釘選物品前往藏身處（`usePinnedItems.ts`）回報官方 API 錯誤時同步中文化。
  */
 import type { MarketTranslationLocale } from './market-translation';
+import { queryTradeRoot } from './trade-page-dom';
 
 export interface TradeToastTranslateOptions {
   /** 官方 `trade-ui.json` 字串表；未傳入時回退使用模組目前登錄的字典 */
@@ -272,7 +273,7 @@ function translateToastSubtree(
  *
  * 效能與生命週期控管：
  * - 若啟動時 `body` 或 `#trade` 尚未掛載，短暫等待它們出現後立即中斷全頁啟動監聽。
- * - 之後只對 `document.body`、`#trade`、`#vue3-portal` 開啟 `subtree: false`（僅看直接子節點），
+ * - 之後只對 `document.body`、`body` 下匿名 `<div>` 與 `#trade`（或新版頁框根元素）開啟 `subtree: false`（僅看直接子節點），
  *   結果列與搜尋表單的大量 DOM 變動完全不會觸發回呼。
  * - 各 toast 容器的 observer 存於 `Map`，容器被官網移出 DOM 時立即 `disconnect()` 並回收。
  */
@@ -329,7 +330,7 @@ export function observeOfficialTradeToasts(
   const scanAddedElement = (node: Node) => {
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     const el = node as Element;
-    if (el.id === 'vue3-portal' || (el.parentElement === doc.body && isAnonymousDiv(el))) {
+    if (el.parentElement === doc.body && isAnonymousDiv(el)) {
       observeShallowHost(el);
     }
     if (el.matches(OFFICIAL_TOAST_CONTAINER_SELECTOR)) {
@@ -376,25 +377,17 @@ export function observeOfficialTradeToasts(
 
   const bindKnownHosts = (): boolean => {
     const body = doc.body;
-    const trade = doc.getElementById('trade');
-    // TODO(poe-next-cleanup): 全服升上 poe-next 後移除 `#vue3-portal` 與舊版 `#trade.firstElementChild` 監聽
-    const portal = doc.getElementById('vue3-portal');
+    const trade = queryTradeRoot(doc);
     if (body) {
       observeShallowHost(body);
-      // 新版 poe-next 把 .toast-container 掛在 <body> 下的匿名 <div> 內
+      // poe-next 把 .toast-container 掛在 <body> 下的匿名 <div> 內
       for (const child of Array.from(body.children)) {
         if (isAnonymousDiv(child)) observeShallowHost(child);
       }
     }
     if (trade) {
       observeShallowHost(trade);
-      // 舊版 .toast-container 位在 #trade 的第一個匿名包裝 div 下
-      const tradeWrapper = trade.firstElementChild;
-      if (tradeWrapper && isAnonymousDiv(tradeWrapper)) {
-        observeShallowHost(tradeWrapper);
-      }
     }
-    if (portal) observeShallowHost(portal);
     return Boolean(body && trade);
   };
 

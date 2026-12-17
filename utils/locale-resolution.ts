@@ -4,6 +4,7 @@ import {
   type SupportedLocale,
   type SupportedUiLocale,
 } from './preferences-contract';
+import { splitPoe2LocalePrefix } from './trade-route-boundary';
 
 /**
  * 語系解析：由官方市集主機、頁面 <html lang> 與瀏覽器語系推導 Page Locale、
@@ -11,9 +12,11 @@ import {
  */
 
 const TENCENT_TRADE_HOST = 'poe.game.qq.com';
+const KOREAN_TRADE_HOSTS = new Set(['poe.kakaogames.com', 'poe2.kakaogames.com']);
 
 export interface LocaleResolutionInput {
   hostname?: string;
+  pathname?: string;
   htmlLang?: string;
   browserLocale?: string;
   browserLanguages?: readonly string[];
@@ -132,10 +135,22 @@ export function resolvePreferredChineseLocale(
   return resolveBrowserLocaleTag(input) === 'zh-CN' ? 'zh-CN' : 'zh-TW';
 }
 
+/** 國際服網域（`pathofexile.com` 與 PoE 2 專屬的 `pathofexile2.com`），語系由子網域決定 */
+function isInternationalHost(host: string): boolean {
+  return ['pathofexile.com', 'pathofexile2.com'].some(
+    (domain) => host === domain || host.endsWith(`.${domain}`),
+  );
+}
+
 export function resolvePageLocale(input: LocaleResolutionInput = {}): SupportedLocale {
   const rawHost =
     input.hostname ??
     (typeof window !== 'undefined' && window.location ? window.location.hostname : '');
+  const rawPath =
+    input.pathname ??
+    (input.hostname === undefined && typeof window !== 'undefined' && window.location
+      ? window.location.pathname
+      : undefined);
   const host = rawHost.trim().toLowerCase();
 
   if (host) {
@@ -145,11 +160,21 @@ export function resolvePageLocale(input: LocaleResolutionInput = {}): SupportedL
     if (host === TENCENT_TRADE_HOST) {
       return 'zh-CN';
     }
-    if (host === 'pathofexile.com' || host.endsWith('.pathofexile.com')) {
+    if (KOREAN_TRADE_HOSTS.has(host)) {
+      return 'ko';
+    }
+    if (isInternationalHost(host)) {
       const parts = host.split('.');
       const sub = parts.length > 2 ? parts[0] : 'www';
       if (sub in SUBDOMAIN_TO_LOCALE && sub !== 'www') {
         return SUBDOMAIN_TO_LOCALE[sub];
+      }
+      if (rawPath && (host === 'pathofexile2.com' || host.endsWith('.pathofexile2.com'))) {
+        const prefix = splitPoe2LocalePrefix(rawPath).localePrefix;
+        if (prefix === 'en') return 'en';
+        if (prefix && prefix in SUBDOMAIN_TO_LOCALE) {
+          return SUBDOMAIN_TO_LOCALE[prefix];
+        }
       }
       const fromHtml = normalizeLocaleTag(input.htmlLang);
       if (fromHtml) return fromHtml;
@@ -176,8 +201,8 @@ function isOfficialTradeHost(rawHost: string): boolean {
     host === 'pathofexile.tw' ||
     host.endsWith('.pathofexile.tw') ||
     host === TENCENT_TRADE_HOST ||
-    host === 'pathofexile.com' ||
-    host.endsWith('.pathofexile.com')
+    KOREAN_TRADE_HOSTS.has(host) ||
+    isInternationalHost(host)
   );
 }
 

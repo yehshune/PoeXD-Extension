@@ -8,8 +8,8 @@ export class MarketAnalyticsCommandError extends Error {}
 
 export async function callMarketAnalytics<K extends MarketAnalyticsCommandName>(
   type: K,
-  ...args: MarketAnalyticsCommandMap[K]['request'] extends undefined
-    ? []
+  ...args: undefined extends MarketAnalyticsCommandMap[K]['request']
+    ? [request?: MarketAnalyticsCommandMap[K]['request']]
     : [request: MarketAnalyticsCommandMap[K]['request']]
 ): Promise<MarketAnalyticsCommandMap[K]['result']> {
   const outcome = await extensionMessaging.sendMessage('marketAnalytics:command', {

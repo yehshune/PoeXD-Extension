@@ -231,7 +231,7 @@ export function installLocaleContextBridge(
   };
 
   /**
-   * 優先序與 `getMergedUi()` / `window.__` 一致：
+   * 優先序與 `getMergedUi()` 一致：
    * 具名 context 先查該 context 的官方 CDN 專屬譯文，再查 `activeUi`（目標服 trade-ui.json），
    * 最後由官方 CDN 預設 context `""` 補齊 `translate.*.js` 缺漏的新字。
    */

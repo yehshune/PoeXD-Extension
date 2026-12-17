@@ -19,6 +19,11 @@ import {
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
 import {
+  formatActiveRuneTargets,
+  formatNormalizedOverrideSummary,
+  type NormalizedOverrideSummary,
+} from '@/utils/poe2-item-normalizer';
+import {
   notifyBoardToast,
   travelBoardEntries,
   travelBoardEntry,
@@ -36,6 +41,7 @@ import {
   type BoardModCondition,
   type BoardModQuickFilter,
   type BoardModTierCap,
+  type BoardOverrideMetricKey,
   type BoardSortMode,
   type SellerSummary,
 } from '@/utils/result-board/board-projection';
@@ -72,6 +78,8 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     ensureRates,
     modDictTick,
     ensureModDictionary,
+    runeConfig,
+    overrideMetrics,
     priceFilterModel,
     projection: rawProjection,
     canLoadMore,
@@ -129,6 +137,44 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
   function clearPriceRange(): void {
     runtime.filters.clearPriceRange('sidebar');
   }
+  const availableOverrideMetrics = computed(() => projection.value.availableOverrideMetrics);
+  const overrideMetric = computed<BoardOverrideMetricKey | null>({
+    get: () => filterState.value.overrideMetric,
+    set: (value: BoardOverrideMetricKey | null) =>
+      runtime.filters.setOverrideMetric(value, 'sidebar'),
+  });
+  const overrideMinText = computed({
+    get: () => filterState.value.overrideMinText,
+    set: (value: string) =>
+      runtime.filters.setOverrideMinText(value, 'sidebar', availableOverrideMetrics.value[0]),
+  });
+  const overrideMaxText = computed({
+    get: () => filterState.value.overrideMaxText,
+    set: (value: string) =>
+      runtime.filters.setOverrideMaxText(value, 'sidebar', availableOverrideMetrics.value[0]),
+  });
+  function clearOverrideFilter(): void {
+    runtime.filters.clearOverrideFilter('sidebar');
+  }
+  const overrideSummaryById = computed<ReadonlyMap<string, NormalizedOverrideSummary>>(() => {
+    const map = new Map<string, NormalizedOverrideSummary>();
+    const byId = overrideMetrics.value?.byId;
+    if (!byId || byId.size === 0) return map;
+    const config = runeConfig.value;
+    for (const [id, entry] of byId) {
+      const summary = formatNormalizedOverrideSummary(entry.stats, config);
+      if (summary) map.set(id, summary);
+    }
+    return map;
+  });
+  function overrideSummary(id: string): NormalizedOverrideSummary | undefined {
+    return overrideSummaryById.value.get(id);
+  }
+  const overrideTargetText = computed(() => {
+    const result = overrideMetrics.value;
+    if (!result || result.availableMetrics.length === 0) return '';
+    return formatActiveRuneTargets(runeConfig.value, result.presence);
+  });
   const itemMinSellerCount = computed({
     get: () => filterState.value.itemMinSellerCount,
     set: (value: number) => runtime.filters.setItemMinSellerCount(value, 'sidebar'),
@@ -254,6 +300,7 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
         conversionAvailable: projection.value.conversionAvailable,
         hasMixedInstantBuyout: projection.value.hasMixedInstantBuyout,
         hasSoldEntries: projection.value.hasSoldEntries,
+        overrideAvailable: projection.value.availableOverrideMetrics.length > 0,
       });
       syncOfficialFilterWithProjection({
         projection: projection.value,
@@ -435,6 +482,13 @@ export function useResultBoard(runtime: ResultBoardRuntime = getResultBoardRunti
     priceFilterModel,
     setPriceCurrency,
     clearPriceRange,
+    availableOverrideMetrics,
+    overrideMetric,
+    overrideMinText,
+    overrideMaxText,
+    clearOverrideFilter,
+    overrideSummary,
+    overrideTargetText,
     itemMinSellerCount,
     selectedSellerAccount,
     selectSellerAccount: (account: string | null) => runtime.filters.selectSellerAccount(account),

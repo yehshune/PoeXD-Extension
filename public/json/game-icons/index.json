@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "patches": {
-    "poe1": "3.30.0.9",
-    "poe2": "1.0.0.2.4"
+    "poe1": "3.30.0.9.2",
+    "poe2": "1.0.0.4.3"
   },
   "icons": [
     {
@@ -123,7 +123,8 @@
         "zh-CN": "勇士"
       },
       "fields": [],
-      "ascendancyName": "Juggernaut"
+      "ascendancyName": "Juggernaut",
+      "baseClassId": "poe1:class:Marauder"
     },
     {
       "id": "poe1:asc:Berserker",
@@ -138,7 +139,8 @@
         "zh-CN": "暴徒"
       },
       "fields": [],
-      "ascendancyName": "Berserker"
+      "ascendancyName": "Berserker",
+      "baseClassId": "poe1:class:Marauder"
     },
     {
       "id": "poe1:asc:Chieftain",
@@ -153,7 +155,8 @@
         "zh-CN": "酋长"
       },
       "fields": [],
-      "ascendancyName": "Chieftain"
+      "ascendancyName": "Chieftain",
+      "baseClassId": "poe1:class:Marauder"
     },
     {
       "id": "poe1:asc:Warden",
@@ -168,7 +171,8 @@
         "zh-CN": "守林人"
       },
       "fields": [],
-      "ascendancyName": "Warden"
+      "ascendancyName": "Warden",
+      "baseClassId": "poe1:class:Ranger"
     },
     {
       "id": "poe1:asc:Deadeye",
@@ -183,7 +187,8 @@
         "zh-CN": "锐眼"
       },
       "fields": [],
-      "ascendancyName": "Deadeye"
+      "ascendancyName": "Deadeye",
+      "baseClassId": "poe1:class:Ranger"
     },
     {
       "id": "poe1:asc:Pathfinder",
@@ -198,7 +203,8 @@
         "zh-CN": "追猎者"
       },
       "fields": [],
-      "ascendancyName": "Pathfinder"
+      "ascendancyName": "Pathfinder",
+      "baseClassId": "poe1:class:Ranger"
     },
     {
       "id": "poe1:asc:Occultist",
@@ -213,7 +219,8 @@
         "zh-CN": "秘术家"
       },
       "fields": [],
-      "ascendancyName": "Occultist"
+      "ascendancyName": "Occultist",
+      "baseClassId": "poe1:class:Witch"
     },
     {
       "id": "poe1:asc:Elementalist",
@@ -228,7 +235,8 @@
         "zh-CN": "元素使"
       },
       "fields": [],
-      "ascendancyName": "Elementalist"
+      "ascendancyName": "Elementalist",
+      "baseClassId": "poe1:class:Witch"
     },
     {
       "id": "poe1:asc:Necromancer",
@@ -243,7 +251,8 @@
         "zh-CN": "死灵师"
       },
       "fields": [],
-      "ascendancyName": "Necromancer"
+      "ascendancyName": "Necromancer",
+      "baseClassId": "poe1:class:Witch"
     },
     {
       "id": "poe1:asc:Slayer",
@@ -258,7 +267,8 @@
         "zh-CN": "处刑者"
       },
       "fields": [],
-      "ascendancyName": "Slayer"
+      "ascendancyName": "Slayer",
+      "baseClassId": "poe1:class:Duelist"
     },
     {
       "id": "poe1:asc:Gladiator",
@@ -273,7 +283,8 @@
         "zh-CN": "卫士"
       },
       "fields": [],
-      "ascendancyName": "Gladiator"
+      "ascendancyName": "Gladiator",
+      "baseClassId": "poe1:class:Duelist"
     },
     {
       "id": "poe1:asc:Champion",
@@ -288,7 +299,8 @@
         "zh-CN": "冠军"
       },
       "fields": [],
-      "ascendancyName": "Champion"
+      "ascendancyName": "Champion",
+      "baseClassId": "poe1:class:Duelist"
     },
     {
       "id": "poe1:asc:Inquisitor",
@@ -303,7 +315,8 @@
         "zh-CN": "判官"
       },
       "fields": [],
-      "ascendancyName": "Inquisitor"
+      "ascendancyName": "Inquisitor",
+      "baseClassId": "poe1:class:Templar"
     },
     {
       "id": "poe1:asc:Hierophant",
@@ -318,7 +331,8 @@
         "zh-CN": "圣宗"
       },
       "fields": [],
-      "ascendancyName": "Hierophant"
+      "ascendancyName": "Hierophant",
+      "baseClassId": "poe1:class:Templar"
     },
     {
       "id": "poe1:asc:Guardian",
@@ -333,7 +347,8 @@
         "zh-CN": "守护者"
       },
       "fields": [],
-      "ascendancyName": "Guardian"
+      "ascendancyName": "Guardian",
+      "baseClassId": "poe1:class:Templar"
     },
     {
       "id": "poe1:asc:Assassin",
@@ -348,7 +363,8 @@
         "zh-CN": "刺客"
       },
       "fields": [],
-      "ascendancyName": "Assassin"
+      "ascendancyName": "Assassin",
+      "baseClassId": "poe1:class:Shadow"
     },
     {
       "id": "poe1:asc:Trickster",
@@ -363,7 +379,8 @@
         "zh-CN": "诈欺师"
       },
       "fields": [],
-      "ascendancyName": "Trickster"
+      "ascendancyName": "Trickster",
+      "baseClassId": "poe1:class:Shadow"
     },
     {
       "id": "poe1:asc:Saboteur",
@@ -378,7 +395,8 @@
         "zh-CN": "破坏者"
       },
       "fields": [],
-      "ascendancyName": "Saboteur"
+      "ascendancyName": "Saboteur",
+      "baseClassId": "poe1:class:Shadow"
     },
     {
       "id": "poe1:asc:Ascendant",
@@ -393,7 +411,8 @@
         "zh-CN": "昇华使徒"
       },
       "fields": [],
-      "ascendancyName": "Ascendant"
+      "ascendancyName": "Ascendant",
+      "baseClassId": "poe1:class:Scion"
     },
     {
       "id": "poe1:asc:Reliquarian",
@@ -408,7 +427,8 @@
         "zh-CN": "遗守使徒"
       },
       "fields": [],
-      "ascendancyName": "Reliquarian"
+      "ascendancyName": "Reliquarian",
+      "baseClassId": "poe1:class:Scion"
     },
     {
       "id": "poe1:asc:Luminary",
@@ -423,7 +443,8 @@
         "zh-CN": "辉耀使徒"
       },
       "fields": [],
-      "ascendancyName": "Luminary"
+      "ascendancyName": "Luminary",
+      "baseClassId": "poe1:class:Scion"
     },
     {
       "id": "poe2:class:Warrior",
@@ -501,6 +522,21 @@
       "ascendancyName": "Sorceress"
     },
     {
+      "id": "poe2:class:Duelist",
+      "category": "class",
+      "wide": true,
+      "files": {
+        "poe2": "poe2-class-duelist.webp"
+      },
+      "labels": {
+        "en": "Duelist",
+        "zh-TW": "決鬥者",
+        "zh-CN": "决斗者"
+      },
+      "fields": [],
+      "ascendancyName": "Duelist"
+    },
+    {
       "id": "poe2:class:Mercenary",
       "category": "class",
       "wide": true,
@@ -514,6 +550,21 @@
       },
       "fields": [],
       "ascendancyName": "Mercenary"
+    },
+    {
+      "id": "poe2:class:Shadow",
+      "category": "class",
+      "wide": true,
+      "files": {
+        "poe2": "poe2-class-shadow.webp"
+      },
+      "labels": {
+        "en": "Shadow",
+        "zh-TW": "暗影刺客",
+        "zh-CN": "暗影刺客"
+      },
+      "fields": [],
+      "ascendancyName": "Shadow"
     },
     {
       "id": "poe2:class:Monk",
@@ -558,7 +609,8 @@
         "zh-CN": "泰坦"
       },
       "fields": [],
-      "ascendancyName": "Titan"
+      "ascendancyName": "Titan",
+      "baseClassId": "poe2:class:Warrior"
     },
     {
       "id": "poe2:asc:Warbringer",
@@ -573,7 +625,8 @@
         "zh-CN": "战争使者"
       },
       "fields": [],
-      "ascendancyName": "Warbringer"
+      "ascendancyName": "Warbringer",
+      "baseClassId": "poe2:class:Warrior"
     },
     {
       "id": "poe2:asc:Smith of Kitava",
@@ -588,7 +641,8 @@
         "zh-CN": "奇塔弗工匠"
       },
       "fields": [],
-      "ascendancyName": "Smith of Kitava"
+      "ascendancyName": "Smith of Kitava",
+      "baseClassId": "poe2:class:Warrior"
     },
     {
       "id": "poe2:asc:Deadeye",
@@ -603,7 +657,8 @@
         "zh-CN": "锐眼"
       },
       "fields": [],
-      "ascendancyName": "Deadeye"
+      "ascendancyName": "Deadeye",
+      "baseClassId": "poe2:class:Ranger"
     },
     {
       "id": "poe2:asc:Pathfinder",
@@ -618,7 +673,8 @@
         "zh-CN": "追猎者"
       },
       "fields": [],
-      "ascendancyName": "Pathfinder"
+      "ascendancyName": "Pathfinder",
+      "baseClassId": "poe2:class:Ranger"
     },
     {
       "id": "poe2:asc:Amazon",
@@ -633,7 +689,8 @@
         "zh-CN": "亚马逊"
       },
       "fields": [],
-      "ascendancyName": "Amazon"
+      "ascendancyName": "Amazon",
+      "baseClassId": "poe2:class:Huntress"
     },
     {
       "id": "poe2:asc:Spirit Walker",
@@ -648,7 +705,8 @@
         "zh-CN": "魂灵行者"
       },
       "fields": [],
-      "ascendancyName": "Spirit Walker"
+      "ascendancyName": "Spirit Walker",
+      "baseClassId": "poe2:class:Huntress"
     },
     {
       "id": "poe2:asc:Ritualist",
@@ -663,7 +721,8 @@
         "zh-CN": "仪式行者"
       },
       "fields": [],
-      "ascendancyName": "Ritualist"
+      "ascendancyName": "Ritualist",
+      "baseClassId": "poe2:class:Huntress"
     },
     {
       "id": "poe2:asc:Infernalist",
@@ -678,7 +737,8 @@
         "zh-CN": "狱火师"
       },
       "fields": [],
-      "ascendancyName": "Infernalist"
+      "ascendancyName": "Infernalist",
+      "baseClassId": "poe2:class:Witch"
     },
     {
       "id": "poe2:asc:Blood Mage",
@@ -693,7 +753,8 @@
         "zh-CN": "血法师"
       },
       "fields": [],
-      "ascendancyName": "Blood Mage"
+      "ascendancyName": "Blood Mage",
+      "baseClassId": "poe2:class:Witch"
     },
     {
       "id": "poe2:asc:Lich",
@@ -708,7 +769,8 @@
         "zh-CN": "巫妖"
       },
       "fields": [],
-      "ascendancyName": "Lich"
+      "ascendancyName": "Lich",
+      "baseClassId": "poe2:class:Witch"
     },
     {
       "id": "poe2:asc:Abyssal Lich",
@@ -723,7 +785,8 @@
         "zh-CN": "深渊妖巫"
       },
       "fields": [],
-      "ascendancyName": "Abyssal Lich"
+      "ascendancyName": "Abyssal Lich",
+      "baseClassId": "poe2:class:Witch"
     },
     {
       "id": "poe2:asc:Stormweaver",
@@ -738,7 +801,8 @@
         "zh-CN": "风暴编织者"
       },
       "fields": [],
-      "ascendancyName": "Stormweaver"
+      "ascendancyName": "Stormweaver",
+      "baseClassId": "poe2:class:Sorceress"
     },
     {
       "id": "poe2:asc:Chronomancer",
@@ -753,7 +817,8 @@
         "zh-CN": "时空幻术师"
       },
       "fields": [],
-      "ascendancyName": "Chronomancer"
+      "ascendancyName": "Chronomancer",
+      "baseClassId": "poe2:class:Sorceress"
     },
     {
       "id": "poe2:asc:Disciple of Varashta",
@@ -768,7 +833,40 @@
         "zh-CN": "瓦拉什塔门徒"
       },
       "fields": [],
-      "ascendancyName": "Disciple of Varashta"
+      "ascendancyName": "Disciple of Varashta",
+      "baseClassId": "poe2:class:Sorceress"
+    },
+    {
+      "id": "poe2:asc:Master at Arms",
+      "category": "class",
+      "wide": true,
+      "files": {
+        "poe2": "poe2-asc-master-at-arms.webp"
+      },
+      "labels": {
+        "en": "Master at Arms",
+        "zh-TW": "萬兵之主",
+        "zh-CN": "万兵之主"
+      },
+      "fields": [],
+      "ascendancyName": "Master at Arms",
+      "baseClassId": "poe2:class:Duelist"
+    },
+    {
+      "id": "poe2:asc:Knight",
+      "category": "class",
+      "wide": true,
+      "files": {
+        "poe2": "poe2-asc-knight.webp"
+      },
+      "labels": {
+        "en": "Knight",
+        "zh-TW": "斷罪驍騎",
+        "zh-CN": "断罪骁骑"
+      },
+      "fields": [],
+      "ascendancyName": "Knight",
+      "baseClassId": "poe2:class:Duelist"
     },
     {
       "id": "poe2:asc:Tactician",
@@ -783,7 +881,8 @@
         "zh-CN": "智勇军师"
       },
       "fields": [],
-      "ascendancyName": "Tactician"
+      "ascendancyName": "Tactician",
+      "baseClassId": "poe2:class:Mercenary"
     },
     {
       "id": "poe2:asc:Witchhunter",
@@ -798,7 +897,8 @@
         "zh-CN": "女巫猎人"
       },
       "fields": [],
-      "ascendancyName": "Witchhunter"
+      "ascendancyName": "Witchhunter",
+      "baseClassId": "poe2:class:Mercenary"
     },
     {
       "id": "poe2:asc:Gemling Legionnaire",
@@ -813,7 +913,40 @@
         "zh-CN": "古灵军团"
       },
       "fields": [],
-      "ascendancyName": "Gemling Legionnaire"
+      "ascendancyName": "Gemling Legionnaire",
+      "baseClassId": "poe2:class:Mercenary"
+    },
+    {
+      "id": "poe2:asc:Assassin",
+      "category": "class",
+      "wide": true,
+      "files": {
+        "poe2": "poe2-asc-assassin.webp"
+      },
+      "labels": {
+        "en": "Assassin",
+        "zh-TW": "刺客",
+        "zh-CN": "刺客"
+      },
+      "fields": [],
+      "ascendancyName": "Assassin",
+      "baseClassId": "poe2:class:Shadow"
+    },
+    {
+      "id": "poe2:asc:Infiltrator",
+      "category": "class",
+      "wide": true,
+      "files": {
+        "poe2": "poe2-asc-infiltrator.webp"
+      },
+      "labels": {
+        "en": "Infiltrator",
+        "zh-TW": "潛伏者",
+        "zh-CN": "潜伏者"
+      },
+      "fields": [],
+      "ascendancyName": "Infiltrator",
+      "baseClassId": "poe2:class:Shadow"
     },
     {
       "id": "poe2:asc:Martial Artist",
@@ -828,7 +961,8 @@
         "zh-CN": "武圣"
       },
       "fields": [],
-      "ascendancyName": "Martial Artist"
+      "ascendancyName": "Martial Artist",
+      "baseClassId": "poe2:class:Monk"
     },
     {
       "id": "poe2:asc:Invoker",
@@ -843,7 +977,8 @@
         "zh-CN": "祈灵者"
       },
       "fields": [],
-      "ascendancyName": "Invoker"
+      "ascendancyName": "Invoker",
+      "baseClassId": "poe2:class:Monk"
     },
     {
       "id": "poe2:asc:Acolyte of Chayula",
@@ -858,7 +993,8 @@
         "zh-CN": "夏乌拉侍僧"
       },
       "fields": [],
-      "ascendancyName": "Acolyte of Chayula"
+      "ascendancyName": "Acolyte of Chayula",
+      "baseClassId": "poe2:class:Monk"
     },
     {
       "id": "poe2:asc:Oracle",
@@ -873,7 +1009,8 @@
         "zh-CN": "天启先知"
       },
       "fields": [],
-      "ascendancyName": "Oracle"
+      "ascendancyName": "Oracle",
+      "baseClassId": "poe2:class:Druid"
     },
     {
       "id": "poe2:asc:Shaman",
@@ -888,7 +1025,8 @@
         "zh-CN": "狂徒萨满"
       },
       "fields": [],
-      "ascendancyName": "Shaman"
+      "ascendancyName": "Shaman",
+      "baseClassId": "poe2:class:Druid"
     },
     {
       "id": "item:divine",

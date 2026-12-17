@@ -42,8 +42,11 @@ async function clearCachedServiceWorkers(profileDir: string): Promise<void> {
 
 const TRADE_SITE_MATCHES = [
   '*://*.pathofexile.com/*',
+  '*://*.pathofexile2.com/*',
   '*://*.pathofexile.tw/*',
   '*://poe.game.qq.com/*',
+  '*://poe.kakaogames.com/*',
+  '*://poe2.kakaogames.com/*',
 ];
 
 export default defineConfig({
@@ -103,22 +106,22 @@ export default defineConfig({
       name: '__MSG_extName__',
       description: '__MSG_extDescription__',
       // alarms：Market Analytics 定時同步售出紀錄（ADR-0025），不會觸發權限提示
-      permissions: ['storage', 'unlimitedStorage', 'scripting', 'alarms'],
+      permissions: ['storage', 'unlimitedStorage', 'alarms'],
       host_permissions: [
         'https://*.pathofexile.com/*',
+        'https://*.pathofexile2.com/*',
         'https://*.pathofexile.tw/*',
         'https://poe.game.qq.com/*',
+        'https://poe.kakaogames.com/*',
+        'https://poe2.kakaogames.com/*',
+        'https://web.poecdn.com/*',
         'https://webtw.poecdn.com/*',
         'https://poecdn.game.qq.com/*',
         'https://poe.ninja/*',
-      ],
-      // PoB 分享網址匯入（pobb.in、pastebin）：使用者在授權頁同意後才取用，見 utils/pob-share-url.ts
-      // web.poecdn.com：Market Analytics 國際服歷史匯率回填，使用者在市集統計頁同意後才取用（ADR-0025）
-      optional_host_permissions: [
         'https://pobb.in/*',
-        'https://pastebin.com/*',
-        'https://web.poecdn.com/*',
       ],
+      // pastebin 分享網址匯入：通用第三方網站維持選用權限，使用者在授權頁同意後才取用，見 utils/pob-share-url.ts
+      optional_host_permissions: ['https://pastebin.com/*'],
       web_accessible_resources: [
         {
           resources: [
@@ -157,6 +160,9 @@ export default defineConfig({
             'json/poe2/stat-aliases.json',
             'json/poe2/item-art.json',
             'json/poe2/locales/*/result-labels.json',
+            // 符文覆寫的局部增幅規格與補裝成本的通貨交易所代碼（ADR-0027），由內容腳本讀取
+            'json/poe2/socketables.json',
+            'json/poe2/currency-exchange-ids.json',
             // 市集漢化（ADR-0012）：只有 zh-TW、zh-CN
             'json/locales/*/trade-ui.json',
             // Smart Search 第 4 級拼音／注音對照表（ADR-0024）

@@ -102,6 +102,7 @@ export const typeMapPoe2: Record<string, TypeInfo> = {
   quarterstaff: { cat: ['細杖', '节杖', 'Quarterstaff'] },
   crossbow: { cat: ['十字弓', '弩', 'Crossbow'] },
   talisman: { cat: ['魔符', '护符武器', 'Talisman'] },
+  trap: { cat: ['陷阱', 'Trap'] },
   'fishing-rod': { cat: ['魚竿', '鱼竿', 'Fishing Rod'] },
 
   // === 飾品與副手 (Accessories) ===
@@ -177,7 +178,7 @@ export const typeMapPoe2: Record<string, TypeInfo> = {
   'abyss-tablet': { cat: POE2_TABLET_CAT, sub: ['深淵', '深渊', 'Abyss', 'Abyss Tablet'] },
   'temple-tablet': {
     cat: POE2_TABLET_CAT,
-    sub: ['神廟', '神庙', 'Temple', 'Temple Tablet', 'Incursion Tablet'],
+    sub: ['神廟', '神庙', 'Temple', 'Temple Tablet', 'Incursion'],
   },
 
   // === 換界石 (Waystones) ===
@@ -242,6 +243,7 @@ const TYPE_NAMES_POE2_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<strin
     quarterstaff: '細杖',
     crossbow: '十字弓',
     talisman: '魔符',
+    trap: '陷阱',
     'fishing-rod': '魚竿',
     amulet: '項鍊',
     ring: '戒指',
@@ -338,6 +340,7 @@ const TYPE_NAMES_POE2_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<strin
     quarterstaff: '节杖',
     crossbow: '十字弓',
     talisman: '魔符',
+    trap: '陷阱',
     'fishing-rod': '鱼竿',
     amulet: '项链',
     ring: '戒指',
@@ -434,6 +437,7 @@ const TYPE_NAMES_POE2_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<strin
     quarterstaff: 'Quarterstaff',
     crossbow: 'Crossbow',
     talisman: 'Talisman',
+    trap: 'Trap',
     'fishing-rod': 'Fishing Rod',
     amulet: 'Amulet',
     ring: 'Ring',
@@ -502,6 +506,7 @@ const POE2_TWO_HAND_WEAPON_KEYS = [
   'staff',
   'quarterstaff',
   'talisman',
+  'trap',
   'fishing-rod',
 ];
 
@@ -641,53 +646,21 @@ function buildPoe2RowConfigs(locale: SupportedUiLocale): TypeRowConfig[] {
   const si = isEn ? 'S/I' : '力智';
   const di = isEn ? 'D/I' : '敏智';
   const sdi = isEn ? 'S/D/I' : '力敏智';
+  const armourSubKeys = (prefix: string, includeAll = false): Record<string, string> => ({
+    [`${prefix}_str`]: s,
+    [`${prefix}_dex`]: d,
+    [`${prefix}_int`]: i,
+    [`${prefix}_str_dex`]: sd,
+    [`${prefix}_str_int`]: si,
+    [`${prefix}_dex_int`]: di,
+    ...(includeAll ? { [`${prefix}_str_dex_int`]: sdi } : {}),
+  });
 
   return [
-    {
-      mainKey: 'body-armour',
-      subKeys: {
-        body_armours_str: s,
-        body_armours_dex: d,
-        body_armours_int: i,
-        body_armours_str_dex: sd,
-        body_armours_str_int: si,
-        body_armours_dex_int: di,
-        body_armours_str_dex_int: sdi,
-      },
-    },
-    {
-      mainKey: 'helmet',
-      subKeys: {
-        helmets_str: s,
-        helmets_dex: d,
-        helmets_int: i,
-        helmets_str_dex: sd,
-        helmets_str_int: si,
-        helmets_dex_int: di,
-      },
-    },
-    {
-      mainKey: 'gloves',
-      subKeys: {
-        gloves_str: s,
-        gloves_dex: d,
-        gloves_int: i,
-        gloves_str_dex: sd,
-        gloves_str_int: si,
-        gloves_dex_int: di,
-      },
-    },
-    {
-      mainKey: 'boots',
-      subKeys: {
-        boots_str: s,
-        boots_dex: d,
-        boots_int: i,
-        boots_str_dex: sd,
-        boots_str_int: si,
-        boots_dex_int: di,
-      },
-    },
+    { mainKey: 'body-armour', subKeys: armourSubKeys('body_armours', true) },
+    { mainKey: 'helmet', subKeys: armourSubKeys('helmets') },
+    { mainKey: 'gloves', subKeys: armourSubKeys('gloves') },
+    { mainKey: 'boots', subKeys: armourSubKeys('boots') },
     {
       mainKey: 'shield',
       subKeys: {
@@ -854,6 +827,7 @@ export const officialCategoryMapPoe2: Record<string, string> = {
   'weapon.twomace': 'two-hand-mace',
   'weapon.crossbow': 'crossbow',
   'weapon.talisman': 'talisman',
+  'weapon.trap': 'trap',
   'weapon.rod': 'fishing-rod',
 
   // === 護甲 ===
@@ -862,6 +836,9 @@ export const officialCategoryMapPoe2: Record<string, string> = {
   'armour.gloves': 'gloves',
   'armour.boots': 'boots',
   'armour.shield': 'shield',
+  'armour.towershield': 'shields_str',
+  'armour.targe': 'shields_str_dex',
+  'armour.crestshield': 'shields_str_int',
   'armour.buckler': 'buckler',
   'armour.focus': 'focus',
   'armour.quiver': 'quiver',
@@ -889,16 +866,10 @@ export const officialCategoryMapPoe2: Record<string, string> = {
   sanctum: 'relic',
 };
 
-const POE2_TABLET_SUBCATEGORIES: ReadonlyArray<readonly [string, readonly string[]]> = [
-  ['breach-tablet', ['裂痕', '裂隙', 'breach']],
-  ['expedition-tablet', ['探險', '探险', '先祖秘藏', 'expedition']],
-  ['delirium-tablet', ['譫妄', '谵妄', 'delirium']],
-  ['ritual-tablet', ['祭祀', '仪式', 'ritual']],
-  ['irradiated-tablet', ['輻照', '辐照', '辐射', 'irradiated']],
-  ['overseer-tablet', ['總督', '总督', 'overseer']],
-  ['abyss-tablet', ['深淵', '深渊', 'abyss']],
-  ['temple-tablet', ['神廟', '神庙', 'temple', 'incursion']],
-];
+// 碑牌子類的關鍵字就是 typeMapPoe2 的 sub 標籤（比對時不分大小寫）
+const POE2_TABLET_SUBCATEGORIES = Object.entries(typeMapPoe2).flatMap(([key, info]) =>
+  info.cat === POE2_TABLET_CAT && info.sub ? [[key, info.sub] as const] : [],
+);
 
 export function resolveTabletSubcategoryPoe2(rawText: string): string | null {
   return matchKeywordSubcategory(rawText, POE2_TABLET_SUBCATEGORIES);

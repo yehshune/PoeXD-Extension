@@ -67,7 +67,6 @@ export interface LedgerSetupOptions {
   settings?: SalePollingSettings;
   live?: (key: LeagueKey) => CurrencyRateSnapshot | undefined;
   daily?: (key: LeagueKey, utcDay: string) => CurrencyRateSnapshot | undefined;
-  permission?: boolean;
   store?: SaleLedgerStore;
 }
 
@@ -81,7 +80,6 @@ export function setupLedger(options: LedgerSetupOptions = {}) {
     leagueCalls: [],
   };
   const rateCalls = { live: [] as LeagueKey[], daily: [] as string[] };
-  const access = { permission: options.permission ?? false };
   const store = options.store ?? createInMemorySaleLedgerStore();
   const settings = createInMemorySalePollingSettingsStore(options.settings);
   const coordinator = createSaleLedgerCoordinator({
@@ -117,10 +115,9 @@ export function setupLedger(options: LedgerSetupOptions = {}) {
         rateCalls.daily.push(utcDay);
         return options.daily?.(key, utcDay);
       },
-      hasInternationalHistoryPermission: async () => access.permission,
     },
   });
-  return { coordinator, store, relay, clock, rateCalls, access };
+  return { coordinator, store, relay, clock, rateCalls };
 }
 
 export function historyResponse(

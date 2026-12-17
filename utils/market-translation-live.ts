@@ -1,7 +1,10 @@
 /**
  * 市集漢化即時官方資料（背景抓取與快取）：
- * 直接向官方各區 API 與靜態字典抓取最新譯文，不需等擴充發版即可覆蓋新賽季詞綴、篩選器、靜態分類與介面字串；
+ * 直接向官方各區 data API 抓取最新譯文，不需等擴充發版即可覆蓋新賽季詞綴、篩選器與靜態分類；
  * 抓取或驗證失敗時退回擴充內建打包分片，且不影響開頁 1.5 秒閘門。
+ *
+ * 介面字串不在這裡刷新：官方 `translate.zh_*.js` 已停止更新，頁面上由
+ * `market-translation-locale-context` 直接讀官網註冊的 `/dist/zh_*.json` 補上新字。
  *
  * 官方回應解析與英文對齊實作私有化在內部模組 `./market-translation/live-parsers`。
  */
@@ -10,10 +13,8 @@ import {
   createMarketLiveCache,
   type MarketLiveCache,
   type MarketLiveDataSourceKey,
-  type MarketLiveSourceKey,
 } from './market-live-cache';
 import {
-  parseOfficialTranslateJs,
   parseOfficialTradeStats,
   parseOfficialEnglishTradeStats,
   parseOfficialTradeStatic,
@@ -52,15 +53,7 @@ export interface MarketTranslationLiveService {
 function getRealmEndpoints(version: PoeVersion, locale: MarketTranslationLocale) {
   const apiBase = version === 'poe2' ? '/api/trade2/data' : '/api/trade/data';
   const origin = locale === 'zh-TW' ? 'https://pathofexile.tw' : 'https://poe.game.qq.com';
-  const uiUrls =
-    locale === 'zh-TW'
-      ? ['https://webtw.poecdn.com/js/translate.zh_TW.js']
-      : [
-          'https://poecdn.game.qq.com/js/translate.zh_CN.js',
-          'https://poe.game.qq.com/js/translate.zh_CN.js',
-        ];
   return {
-    uiUrls,
     statsUrl: `${origin}${apiBase}/stats`,
     staticUrl: `${origin}${apiBase}/static`,
     filtersUrl: `${origin}${apiBase}/filters`,
@@ -79,23 +72,6 @@ async function fetchWithTimeout(http: MarketLiveHttpClient, url: string) {
   } finally {
     clearTimeout(timer);
   }
-}
-
-async function fetchFirstText(
-  http: MarketLiveHttpClient,
-  urls: readonly string[],
-): Promise<string> {
-  let lastError: unknown;
-  for (const url of urls) {
-    try {
-      const res = await fetchWithTimeout(http, url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.text();
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
 async function fetchJson(http: MarketLiveHttpClient, url: string): Promise<unknown> {
@@ -122,20 +98,18 @@ export function createMarketTranslationLiveService(
     const attemptedSources = state.sourcesToFetch;
 
     if (attemptedSources.length === 0) {
-      // 都還新鮮但仍是舊格式：拆開存放，之後頁面啟動不必讀英文資料
-      if (state.isLegacyData && state.data) {
-        await cache.writeRefresh(version, locale, { previous: state, migrateLegacy: true });
+      // 都還新鮮但仍是舊格式：拆開存放，之後頁面啟動不必讀英文資料；同時清掉舊版介面字典槽位
+      const migrateLegacy = state.isLegacyData && Boolean(state.data);
+      if (migrateLegacy || state.hasLegacyUi) {
+        await cache.writeRefresh(version, locale, { previous: state, migrateLegacy });
       }
       return { ok: true, updated: false, sources: [] };
     }
 
-    const toFetch = new Set<MarketLiveSourceKey>(attemptedSources);
+    const toFetch = new Set<MarketLiveDataSourceKey>(attemptedSources);
     const endpoints = getRealmEndpoints(version, locale);
-    const [uiRes, statsRes, staticRes, filtersRes, itemsRes, enStatsRes, enFiltersRes, enItemsRes] =
+    const [statsRes, staticRes, filtersRes, itemsRes, enStatsRes, enFiltersRes, enItemsRes] =
       await Promise.allSettled([
-        toFetch.has('ui')
-          ? fetchFirstText(http, endpoints.uiUrls).then(parseOfficialTranslateJs)
-          : Promise.resolve(null),
         toFetch.has('stats')
           ? fetchJson(http, endpoints.statsUrl).then(parseOfficialTradeStats)
           : Promise.resolve(null),
@@ -160,7 +134,6 @@ export function createMarketTranslationLiveService(
       ]);
 
     const prevData = state.data;
-    const nextUi = uiRes.status === 'fulfilled' ? uiRes.value : null;
     const rawNextStats = statsRes.status === 'fulfilled' ? statsRes.value : null;
     const nextStatic = staticRes.status === 'fulfilled' ? staticRes.value : null;
     const rawNextFilters = filtersRes.status === 'fulfilled' ? filtersRes.value : null;
@@ -199,23 +172,17 @@ export function createMarketTranslationLiveService(
     if (nextEnFields) updatedDataSources.push('enFilters');
     if (nextEnItems) updatedDataSources.push('enItems');
 
-    const updatedSources: MarketLiveSourceKey[] = [
-      ...(nextUi ? (['ui'] as const) : []),
-      ...updatedDataSources,
-    ];
-
     // 若本次補抓到 enStats 而既有的 stats 尚未依英文對齊，一併修剪既有 stats 以免重複 id 錯位
     let retainedStats = prevData?.stats;
     if (!nextStats && retainedStats && nextEnStats) {
       retainedStats = alignLiveStatsWithEnglish(retainedStats, nextEnStats) ?? undefined;
     }
 
-    const updatedSet = new Set<MarketLiveSourceKey>(updatedSources);
+    const updatedSet = new Set<MarketLiveDataSourceKey>(updatedDataSources);
     const failedSources = attemptedSources.filter((source) => !updatedSet.has(source));
 
     await cache.writeRefresh(version, locale, {
       previous: state,
-      ...(nextUi ? { ui: nextUi } : {}),
       ...(updatedDataSources.length > 0
         ? {
             data: {
@@ -235,8 +202,8 @@ export function createMarketTranslationLiveService(
       failedSources,
     });
 
-    if (updatedSources.length > 0) {
-      return { ok: true, updated: true, sources: updatedSources };
+    if (updatedDataSources.length > 0) {
+      return { ok: true, updated: true, sources: updatedDataSources };
     }
     return { ok: false, error: '所有官方翻譯來源皆取得失敗或格式不符' };
   }

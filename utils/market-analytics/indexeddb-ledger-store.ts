@@ -20,6 +20,7 @@ import {
 import type { AccountRateLimitState } from './rate-limit';
 import {
   leagueKeyString,
+  normalizeAccount,
   parseStoredSaleRecord,
   partitionKeyString,
   type SalePartition,
@@ -27,7 +28,8 @@ import {
 } from './sale-record';
 
 export const MARKET_ANALYTICS_DB_NAME = 'poexd-market-analytics';
-export const MARKET_ANALYTICS_DB_VERSION = 2;
+/** v2：帳號識別遷移；v3：Price Watch（ADR-0026）的 priceWatches 與 priceSamples */
+export const MARKET_ANALYTICS_DB_VERSION = 3;
 /** Price Watch（ADR-0026）：主鍵 `id` */
 export const PRICE_WATCHES_STORE = 'priceWatches';
 /** Price Sample：主鍵 `[watchId, sampledAt]`，索引 `watchId` */
@@ -42,6 +44,197 @@ interface StoredRecord extends SaleRecord {
   key: string;
   partitionKey: string;
   leagueKey: string;
+}
+
+interface StoredSyncState extends SaleSyncState {
+  partitionKey: string;
+  leagueKey: string;
+}
+
+interface StoredRateLimit extends AccountRateLimitState {
+  accountKey: string;
+}
+
+export interface StoreMigrationPlan<T> {
+  readonly deletes: readonly string[];
+  readonly puts: readonly T[];
+}
+
+const maxDefined = (a: number | undefined, b: number | undefined): number | undefined => {
+  if (a === undefined) return b;
+  if (b === undefined) return a;
+  return Math.max(a, b);
+};
+
+function mergeStoredRecords(existing: StoredRecord, incoming: StoredRecord): StoredRecord {
+  const valuation =
+    existing.valuation && incoming.valuation
+      ? incoming.valuation.lockedAt > existing.valuation.lockedAt
+        ? incoming.valuation
+        : existing.valuation
+      : (existing.valuation ?? incoming.valuation);
+  const userMeta = existing.userMeta ?? incoming.userMeta;
+  return {
+    ...existing,
+    capturedAt: Math.min(existing.capturedAt, incoming.capturedAt),
+    ...(valuation ? { valuation } : {}),
+    ...(userMeta ? { userMeta } : {}),
+  };
+}
+
+function planStoreKeyMigration<Row>(
+  rows: readonly Row[],
+  options: {
+    readonly normalize: (row: Row) =>
+      | {
+          readonly oldKey: string;
+          readonly nextKey: string;
+          readonly canonical: Row;
+          readonly changed: boolean;
+        }
+      | undefined;
+    readonly merge: (existing: Row, incoming: Row) => Row;
+  },
+): StoreMigrationPlan<Row> {
+  const byTarget = new Map<string, Row>();
+  const deletes: string[] = [];
+  const touched = new Set<string>();
+  for (const row of rows) {
+    const mapped = options.normalize(row);
+    if (!mapped) continue;
+    const { oldKey, nextKey, canonical, changed } = mapped;
+    if (oldKey !== nextKey) deletes.push(oldKey);
+    if (changed) touched.add(nextKey);
+    const existing = byTarget.get(nextKey);
+    if (existing) {
+      byTarget.set(nextKey, options.merge(existing, canonical));
+      touched.add(nextKey);
+    } else {
+      byTarget.set(nextKey, canonical);
+    }
+  }
+  const puts: Row[] = [];
+  for (const key of touched) {
+    const merged = byTarget.get(key);
+    if (merged) puts.push(merged);
+  }
+  return { deletes, puts };
+}
+
+/** v1 → v2 遷移規劃：把舊版頁框 URL slug（`name-1234`）正規化為 `name#1234` 並依分區 + itemId 去重合併 */
+export function planSaleRecordAccountMigration(
+  rows: readonly StoredRecord[],
+): StoreMigrationPlan<StoredRecord> {
+  return planStoreKeyMigration(rows, {
+    normalize(row) {
+      if (
+        !row ||
+        typeof row.key !== 'string' ||
+        typeof row.account !== 'string' ||
+        typeof row.gameVersion !== 'string' ||
+        typeof row.realm !== 'string' ||
+        typeof row.league !== 'string' ||
+        !row.league.trim() ||
+        typeof row.itemId !== 'string' ||
+        !row.itemId
+      ) {
+        return undefined;
+      }
+      const account = normalizeAccount(row.account);
+      const canonical = toStored({ ...row, account });
+      return {
+        oldKey: row.key,
+        nextKey: canonical.key,
+        canonical,
+        changed:
+          row.key !== canonical.key ||
+          row.account !== canonical.account ||
+          row.partitionKey !== canonical.partitionKey,
+      };
+    },
+    merge: mergeStoredRecords,
+  });
+}
+
+/** v1 → v2 遷移規劃：合併 `syncState` 的 `name-1234` 與 `name#1234`（保留較新的同步時間） */
+export function planSyncStateAccountMigration(
+  rows: readonly StoredSyncState[],
+): StoreMigrationPlan<StoredSyncState> {
+  return planStoreKeyMigration(rows, {
+    normalize(row) {
+      if (
+        !row ||
+        typeof row.partitionKey !== 'string' ||
+        typeof row.leagueKey !== 'string' ||
+        !row.partitionKey.startsWith(`${row.leagueKey}|`)
+      ) {
+        return undefined;
+      }
+      const rawAccount = row.partitionKey.slice(row.leagueKey.length + 1);
+      const account = normalizeAccount(rawAccount);
+      const nextKey = `${row.leagueKey}|${account}`;
+      return {
+        oldKey: row.partitionKey,
+        nextKey,
+        canonical: { ...row, partitionKey: nextKey },
+        changed: row.partitionKey !== nextKey,
+      };
+    },
+    merge(existing, incoming) {
+      const lastSyncAt = maxDefined(existing.lastSyncAt, incoming.lastSyncAt);
+      const lastAttemptAt = maxDefined(existing.lastAttemptAt, incoming.lastAttemptAt);
+      return {
+        partitionKey: existing.partitionKey,
+        leagueKey: existing.leagueKey,
+        ...(lastSyncAt !== undefined ? { lastSyncAt } : {}),
+        ...(lastAttemptAt !== undefined ? { lastAttemptAt } : {}),
+      };
+    },
+  });
+}
+
+/** v1 → v2 遷移規劃：合併 `rateLimits` 的 `realm|name-1234` 與 `realm|name#1234`（保留較新的觀察時間） */
+export function planRateLimitAccountMigration(
+  rows: readonly StoredRateLimit[],
+): StoreMigrationPlan<StoredRateLimit> {
+  return planStoreKeyMigration(rows, {
+    normalize(row) {
+      if (!row || typeof row.accountKey !== 'string') return undefined;
+      const sep = row.accountKey.indexOf('|');
+      if (sep <= 0) return undefined;
+      const realm = row.accountKey.slice(0, sep);
+      const account = normalizeAccount(row.accountKey.slice(sep + 1));
+      const nextKey = `${realm}|${account}`;
+      return {
+        oldKey: row.accountKey,
+        nextKey,
+        canonical: { ...row, accountKey: nextKey },
+        changed: row.accountKey !== nextKey,
+      };
+    },
+    merge: (existing, incoming) =>
+      incoming.observedAt >= existing.observedAt ? incoming : existing,
+  });
+}
+
+function migrateStore<Row>(
+  tx: IDBTransaction,
+  storeName: string,
+  plan: (rows: readonly Row[]) => StoreMigrationPlan<Row>,
+): void {
+  const store = tx.objectStore(storeName);
+  store.getAll().onsuccess = (event) => {
+    const rows = (event.target as IDBRequest<Row[]>).result;
+    const { deletes, puts } = plan(rows);
+    for (const key of deletes) store.delete(key);
+    for (const value of puts) store.put(value);
+  };
+}
+
+function migrateAccountDiscriminators(tx: IDBTransaction): void {
+  migrateStore<StoredRecord>(tx, RECORDS, planSaleRecordAccountMigration);
+  migrateStore<StoredSyncState>(tx, SYNC, planSyncStateAccountMigration);
+  migrateStore<StoredRateLimit>(tx, RATE_LIMITS, planRateLimitAccountMigration);
 }
 
 const recordKey = (partition: SalePartition, itemId: string) =>
@@ -79,7 +272,7 @@ export function done(tx: IDBTransaction): Promise<void> {
 export function openMarketAnalyticsDatabase(factory: IDBFactory = indexedDB): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = factory.open(MARKET_ANALYTICS_DB_NAME, MARKET_ANALYTICS_DB_VERSION);
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = (event) => {
       const db = request.result;
       if (!db.objectStoreNames.contains(RECORDS)) {
         const records = db.createObjectStore(RECORDS, { keyPath: 'key' });
@@ -99,6 +292,9 @@ export function openMarketAnalyticsDatabase(factory: IDBFactory = indexedDB): Pr
       }
       if (!db.objectStoreNames.contains(RATE_LIMITS)) {
         db.createObjectStore(RATE_LIMITS, { keyPath: 'accountKey' });
+      }
+      if (event.oldVersion > 0 && event.oldVersion < 2 && request.transaction) {
+        migrateAccountDiscriminators(request.transaction);
       }
       if (!db.objectStoreNames.contains(PRICE_WATCHES_STORE)) {
         db.createObjectStore(PRICE_WATCHES_STORE, { keyPath: 'id' });
@@ -372,7 +568,11 @@ export function createIndexedDbSaleLedgerStore(
 
     async estimateUsage() {
       try {
-        const estimate = await navigator.storage?.estimate?.();
+        const estimate = (await navigator.storage?.estimate?.()) as
+          | (StorageEstimate & { usageDetails?: { indexedDB?: number } })
+          | undefined;
+        // Chromium 的 usage 包含擴充 Service Worker 註冊檔（約 1 MB），且 0 byte 時會省略 indexedDB 鍵
+        if (estimate?.usageDetails) return estimate.usageDetails.indexedDB ?? 0;
         return estimate?.usage ?? 0;
       } catch {
         return 0;

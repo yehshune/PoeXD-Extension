@@ -21,6 +21,7 @@ import {
 } from '@/utils/bookmark-messaging';
 import { createEconomyRateService, registerEconomyBackgroundHandlers } from '@/utils/economy';
 import { registerMarketAnalyticsBackground } from '@/utils/market-analytics/background';
+import type { SaleLedgerCoordinator } from '@/utils/market-analytics/sale-ledger-coordinator';
 import { registerPobShareBackgroundHandlers } from '@/utils/pob-share-fetch';
 import { createPinnedItemStore } from '@/utils/pinned-items';
 import { LiveSearchCoordinator } from '@/utils/live-search-coordinator';
@@ -41,6 +42,7 @@ let searchRecordModule: SearchRecordRuntime | undefined;
 let searchRecordReady: Promise<SearchRecordOutcome> | undefined;
 let bookmarkCoordinator: BookmarkCoordinator | undefined;
 let bookmarkReady: Promise<SearchRecordOutcome> | undefined;
+let marketAnalyticsCoordinator: SaleLedgerCoordinator | undefined;
 
 export default defineBackground(() => {
   console.log('PoeXD-Extention background service worker initialized.', { id: browser.runtime.id });
@@ -87,6 +89,10 @@ export default defineBackground(() => {
           return browser.storage.local.set({ [ONBOARDING_STORAGE_KEY]: { ...updated } });
         })
         .catch((error: unknown) => console.error('[Onboarding] 無法寫入改版更新狀態:', error));
+      // 升級後嘗試補算先前尚未有售出時匯率的舊紀錄（如國際服超過 24 小時的紀錄）
+      void marketAnalyticsCoordinator
+        ?.backfillValuations()
+        .catch((error: unknown) => console.error('[MarketAnalytics] Backfill failed:', error));
     }
   });
   searchRecordModule = createSearchRecordModule(
@@ -147,7 +153,10 @@ export default defineBackground(() => {
     service: economyService,
     broadcastTransport: economyBroadcastTransport,
   });
-  registerMarketAnalyticsBackground({ economy: economyService, listTradeTabIds });
+  marketAnalyticsCoordinator = registerMarketAnalyticsBackground({
+    economy: economyService,
+    listTradeTabIds,
+  });
 
   const liveSearchCoordinator = new LiveSearchCoordinator();
   extensionMessaging.onMessage('liveSearch:openPrimary', ({ data, sender }) =>

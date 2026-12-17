@@ -86,14 +86,6 @@ export interface HostStaticData {
 }
 
 export interface HostVueInstance {
-  $store?: HostVuexStore;
-  $children?: HostVueInstance[];
-  _data?: {
-    static_?: HostStaticData;
-    static?: HostStaticData;
-    [key: string]: unknown;
-  };
-  static?: HostStaticData;
   static_?: HostStaticData;
   config?: {
     globalProperties?: {

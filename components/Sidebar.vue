@@ -223,6 +223,7 @@ const {
   preferencesReady,
   isCollapsed,
   appVersion,
+  gameVersion: version,
   onStartTour: () => pageGuide.startTour(),
 });
 

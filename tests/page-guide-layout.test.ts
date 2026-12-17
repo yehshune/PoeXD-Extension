@@ -7,9 +7,12 @@ import {
   computeResizeAnchorY,
   computeSidebarCalloutMetrics,
   expandTargetRectForCallouts,
+  isWideGuideSetupLayout,
   placeAffixDemoBubble,
   placePageLayoutBubble,
   rectsOverlap,
+  resolveGuideBubbleWidthPx,
+  resolveMockShowcaseLayout,
   resolveResizeHandleSide,
   sameCollapsedTabIndicator,
   sameGuideRect,
@@ -349,5 +352,80 @@ describe('equality & overlap predicates', () => {
     );
     expect(sameSidebarCallouts(list, [...list])).toBe(true);
     expect(sameSidebarCallouts(list, [])).toBe(false);
+  });
+});
+
+describe('resolveGuideBubbleWidthPx, isWideGuideSetupLayout & resolveMockShowcaseLayout', () => {
+  it('assigns 360px to standard steps, 500px to market-translation, and 520px/360px to stacked/side result steps', () => {
+    expect(resolveGuideBubbleWidthPx('market-translation')).toBe(500);
+    expect(resolveGuideBubbleWidthPx('locale')).toBe(360);
+    expect(resolveGuideBubbleWidthPx('sidebar')).toBe(360);
+    expect(resolveGuideBubbleWidthPx('result-actions', 'stack')).toBe(520);
+    expect(resolveGuideBubbleWidthPx('result-actions', 'side')).toBe(360);
+    expect(resolveGuideBubbleWidthPx('result-mods', 'stack')).toBe(520);
+    expect(resolveGuideBubbleWidthPx('result-mods', 'side')).toBe(360);
+    expect(resolveGuideBubbleWidthPx('result-price', 'stack')).toBe(360);
+  });
+
+  it('enables wide multi-column setup layout only when actual bubble width and font scale allow it', () => {
+    expect(isWideGuideSetupLayout(520, 1)).toBe(true);
+    expect(isWideGuideSetupLayout(480, 1.05)).toBe(true);
+    expect(isWideGuideSetupLayout(460, 1)).toBe(false);
+    expect(isWideGuideSetupLayout(520, 1.2)).toBe(false);
+  });
+
+  it('stacks the mock result card above the bubble when viewport height fits both cleanly', () => {
+    const layout = resolveMockShowcaseLayout({
+      areaLeft: 0,
+      areaRight: 1440,
+      viewportHeight: 900,
+      mockWidth: 620,
+      mockHeight: 290,
+      demoFocus: 'mods',
+    });
+    expect(layout.mode).toBe('stack');
+    expect(layout.left).toBe(410);
+    expect(layout.top).toBeGreaterThanOrEqual(16);
+    expect(layout.top + 290 + 20 + 388).toBeLessThanOrEqual(900 - 16);
+  });
+
+  it('switches to side-by-side placement on wide-and-short viewports or enlarged font scale to prevent overlap', () => {
+    const shortLayout = resolveMockShowcaseLayout({
+      areaLeft: 0,
+      areaRight: 1440,
+      viewportHeight: 680,
+      mockWidth: 620,
+      mockHeight: 290,
+      demoFocus: 'mods',
+    });
+    expect(shortLayout.mode).toBe('side');
+    // 示意結果列向左偏移，騰出右側 360px 以上空間給說明框
+    expect(shortLayout.left + 620 + 20 + 360).toBeLessThanOrEqual(1440 - 16);
+
+    // 放大字級（1.2x）讓堆疊高度增加，原本 780px 高度改自動切換左右並排
+    const scaledLayout = resolveMockShowcaseLayout({
+      areaLeft: 0,
+      areaRight: 1440,
+      viewportHeight: 780,
+      mockWidth: 620,
+      mockHeight: 290,
+      demoFocus: 'mods',
+      fontSizeScale: 1.2,
+    });
+    expect(scaledLayout.mode).toBe('side');
+  });
+
+  it('stays in stack mode at top edge when tight viewport lacks full side bubble width', () => {
+    const tightLayout = resolveMockShowcaseLayout({
+      areaLeft: 0,
+      areaRight: 960,
+      viewportHeight: 620,
+      mockWidth: 620,
+      mockHeight: 290,
+      demoFocus: 'mods',
+    });
+    // 620 + 20 + 360 = 1000 > 960，不應誤入側排把氣泡擠進示意卡
+    expect(tightLayout.mode).toBe('stack');
+    expect(tightLayout.top).toBe(16);
   });
 });

@@ -20,6 +20,7 @@ import { compareListingPrice, getPriceComparisonCurrency } from '@/utils/price-c
 import { getEconomyProvider } from '@/utils/trade-realms';
 import { getPoeVersion } from '@/utils/trade-context';
 import ResultMetaLine from '../result-row/ResultMetaLine.vue';
+import ResultOverrideSummary from '../result-row/ResultOverrideSummary.vue';
 import type { MetaPart } from '../result-row/result-meta';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type { BoardMark } from '@/utils/result-board/board-session';
@@ -204,6 +205,8 @@ const resolvedSnapshot = computed(() => {
   return props.snapshot ?? board.cardSnapshot(props.entry.id);
 });
 
+const overrideSummary = computed(() => board.overrideSummary?.(props.entry.id));
+
 onBeforeUnmount(stopObserving);
 </script>
 
@@ -290,6 +293,12 @@ onBeforeUnmount(stopObserving);
             {{ t('resultBoard.sameSeller', { count: sameSellerCount ?? 0 }) }}
           </span>
         </div>
+        <ResultOverrideSummary
+          v-if="overrideSummary"
+          :summary="overrideSummary"
+          :expanded="expanded"
+          prefix="board-entry"
+        />
         <span
           v-if="matchedModText"
           class="text-[length:var(--pxd-font-caption)] font-medium leading-tight text-primary"

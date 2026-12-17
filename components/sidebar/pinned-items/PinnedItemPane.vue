@@ -32,9 +32,14 @@ import SidebarFilterEmptyState from '../layout/SidebarFilterEmptyState.vue';
 import DragTrashZone from '../layout/DragTrashZone.vue';
 import { useSortableTrashList } from '../composables/useSortableTrashList';
 import { useDebouncedRef } from '../composables/useDebouncedSearch';
+import { useRuneOverride } from '../composables/useRuneOverride';
 import { requestResultTranslation } from '@/utils/market-result-translation-request';
 import PinnedItemRow from './PinnedItemRow.vue';
 import { filterPinnedItems } from './pinned-item-filter';
+import {
+  formatRuneOverrideItemSummary,
+  type NormalizedOverrideSummary,
+} from '@/utils/poe2-item-normalizer';
 import {
   PINNED_SORT_MODES,
   resolvePinnedPriceComparison,
@@ -227,6 +232,43 @@ const rowMetaById = computed<ReadonlyMap<string, PinnedRowMeta>>(() => {
   }
   return map;
 });
+
+/** 暫時停用釘選頁內的 PoE 2 符文覆寫計算與顯示 */
+const PINNED_RUNE_OVERRIDE_ENABLED = false;
+
+const {
+  selection: runeConfig,
+  socketables,
+  currencyExchangeIds,
+  enabled: runeOverrideEnabled,
+} = useRuneOverride(version, { active: PINNED_RUNE_OVERRIDE_ENABLED });
+
+/** 依目前 PoE 2 符文覆寫設定即時重算釘選清單摘要（不寫入快照，切換符文時立即連動）。 */
+const overrideSummaryById = computed<ReadonlyMap<string, NormalizedOverrideSummary | undefined>>(
+  () => {
+    const map = new Map<string, NormalizedOverrideSummary | undefined>();
+    if (version !== 'poe2' || !runeOverrideEnabled.value) return map;
+    const config = runeConfig.value;
+    const catalog = socketables.value;
+    const exchange = currencyExchangeIds.value;
+    const rates = currencyRates.value;
+    for (const item of visibleItems.value) {
+      // 釘選快照不保存試算結果（ADR-0017），永遠依目前設定即時重算；PoE 1 快照不適用
+      if (item.gameVersion !== 'poe2') continue;
+      const price = item.listing.price;
+      map.set(
+        item.id,
+        formatRuneOverrideItemSummary(item.item, config, {
+          socketables: catalog,
+          currencyExchangeIds: exchange,
+          rates,
+          listingPrice: price ? { amount: price.amount, currency: price.currency } : undefined,
+        }),
+      );
+    }
+    return map;
+  },
+);
 
 /** 依可見清單與匯率快取換算結果，以 Vue 3.5 previous 值保持穩定參考且維持 computed 純淨。 */
 const priceComparisonById = computed<ReadonlyMap<string, PinnedPriceComparison | undefined>>(
@@ -450,6 +492,7 @@ const priceComparisonById = computed<ReadonlyMap<string, PinnedPriceComparison |
             :show-league="rowMetaById.get(item.id)!.showLeague"
             :realm-label="rowMetaById.get(item.id)!.realmLabel"
             :price-comparison="priceComparisonById.get(item.id)"
+            :override-summary="overrideSummaryById.get(item.id)"
             :can-find-similar="rowMetaById.get(item.id)!.canFindSimilar"
             :draggable="canDrag"
             @toggle="toggleExpanded(item)"

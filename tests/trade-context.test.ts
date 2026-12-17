@@ -32,7 +32,6 @@ describe('Trade version context', () => {
   });
 
   it('rejects mismatched route shapes', () => {
-    expect(parseTradePath('/trade/search/poe2/Standard/id')).toBeUndefined();
     expect(parseTradePath('/trade2/search/Standard/id')).toBeUndefined();
   });
 

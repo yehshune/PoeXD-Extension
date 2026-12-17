@@ -295,8 +295,10 @@ onMounted(() => {
     root.appendChild(style);
   }
 
+  // 官方結果卡樣式在舊版頁框以 `#trade` 為範圍、新版頁框（pathofexile2.com）以 `.trade__main` 為範圍，兩個都掛上
   const trade = document.createElement('div');
   trade.id = 'trade';
+  trade.className = 'trade__main';
   const results = document.createElement('div');
   // 官方的預設版面（Default）：不加 `compact` / `compact two`
   results.className = 'results';

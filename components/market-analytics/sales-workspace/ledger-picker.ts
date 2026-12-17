@@ -235,19 +235,27 @@ export function isSelectable(
   return listAccountOptions(partition, partitions, sources).includes(partition.account);
 }
 
-/** 這個分區目前是否能手動同步：有對應官方分頁、聯盟在官方清單內，且帳號符合分頁（或未辨識） */
-export function isPartitionSyncable(
+export type PartitionSyncability =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: 'view-only' }
+  | { readonly ok: false; readonly reason: 'account-mismatch'; readonly openAccount: string };
+
+/** 判斷這個分區目前是否能手動同步，不能時區分「沒有對應分頁／聯盟」與「分頁登入的是其他帳號」 */
+export function describePartitionSyncability(
   partition: SalePartition,
   sources: readonly SaleSyncSource[],
-): boolean {
+): PartitionSyncability {
   const source = sources.find((entry) => sameSource(entry, partition));
-  if (!source) return false;
+  if (!source) return { ok: false, reason: 'view-only' };
   const official = source.leagues.some(
     (entry) => leagueId(entry.id) === leagueId(partition.league),
   );
-  if (!official) return false;
-  if (source.account === null || partition.account === UNIDENTIFIED_ACCOUNT) return true;
-  return partition.account === normalizeAccount(source.account);
+  if (!official) return { ok: false, reason: 'view-only' };
+  if (source.account === null || partition.account === UNIDENTIFIED_ACCOUNT) return { ok: true };
+  const openAccount = normalizeAccount(source.account);
+  return partition.account === openAccount
+    ? { ok: true }
+    : { ok: false, reason: 'account-mismatch', openAccount };
 }
 
 /** 取得目前同版本分頁讀到的登入帳號（正規化後） */
@@ -270,7 +278,7 @@ export function resolveSyncPartition(
   if (!isAllAccounts(partition)) return partition;
   const account = findOpenAccount(partition, sources) ?? UNIDENTIFIED_ACCOUNT;
   const target = { ...partition, account };
-  return isPartitionSyncable(target, sources) ? target : null;
+  return describePartitionSyncability(target, sources).ok ? target : null;
 }
 
 /** 沒有目前選取時挑選起始版本與分區：先看最近有成交的帳本，再選第一個有聯盟的開著分頁 */

@@ -9,7 +9,7 @@
  * - 局部武器 / 防具工藝（局部物理、平傷害、局部防禦）以 PoB 局部公式重算加工後的 DPS 與防禦（需 `poe1/base-stats.json`）；
  *   craft 探測拿掉局部工藝時一併放寬對應的屬性下限。
  * - 品質補到 20%（品質 20% 相乘，與局部增幅無關）。
- * - PoE 1 飾品：Source Item 有觸媒品質時，未上觸媒的候選物品計入同種 20% 觸媒（含估算成本）。
+ * - PoE 1 飾品：Source Item 有催化劑品質時，未上催化劑的候選物品計入同種 20% 催化劑（含估算成本）。
  * - 汙染、鏡像物品與 PoE 2 一律不加工。
  * 成本優先讀 `mods-tiers.json` 工藝台詞綴的官方 `craftCost`（`poexd-data` 提供），沒有時用保守的預設值。
  */
@@ -668,7 +668,7 @@ class DeterministicCraftPlanner implements CraftPlanner {
   }
 
   /**
-   * PoE 1 飾品：Source Item 有觸媒品質、候選物品未上任何觸媒時，計入同種觸媒補到 20%
+   * PoE 1 飾品：Source Item 有催化劑品質、候選物品未上任何催化劑時，計入同種催化劑補到 20%
    * （只放大受影響的詞綴；汙染、鏡像物品在 `plan` 一開始就排除）。
    */
   private catalystCandidates(

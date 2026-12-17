@@ -16,7 +16,7 @@ export interface CraftCostItem {
  * - `bench`：工藝台加上詞綴（`fromStatId` 存在時表示先洗掉原本的工藝詞綴再重做）
  * - `harvest`：Harvest 元素抗性互換（`fromStatId` → `statId`）
  * - `quality`：品質補到 20%
- * - `catalyst`：PoE 1 飾品補上與 Source Item 同種的觸媒到 20%
+ * - `catalyst`：PoE 1 飾品補上與 Source Item 同種的催化劑到 20%
  */
 export type CraftStepKind = 'bench' | 'harvest' | 'quality' | 'catalyst';
 
@@ -27,7 +27,7 @@ export interface CraftStep {
   /** 被洗掉的工藝詞綴或被轉換的抗性代碼 */
   fromStatId?: string;
   affix?: CraftAffix;
-  /** 工藝台：推算採用的數值（該階最小值，保證拿到）；Harvest：轉換的數值；品質 / 觸媒：目標品質 */
+  /** 工藝台：推算採用的數值（該階最小值，保證拿到）；Harvest：轉換的數值；品質 / 催化劑：目標品質 */
   value?: number;
   /** 工藝台：該階最小值 */
   min?: number;
@@ -38,7 +38,7 @@ export interface CraftStep {
   cost: CraftCostItem[];
   /**
    * 成本是估算值：工藝台詞綴在 `mods-tiers.json` 沒有官方 `craftCost` 時的保守預設，
-   * 或 Harvest、品質、觸媒這類沒有官方成本資料的步驟
+   * 或 Harvest、品質、催化劑這類沒有官方成本資料的步驟
    */
   estimated?: boolean;
 }

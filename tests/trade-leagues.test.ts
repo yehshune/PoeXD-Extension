@@ -41,6 +41,68 @@ describe('Trade league discovery', () => {
     expect(http).toHaveBeenCalledWith('/api/trade2/data/leagues', { credentials: 'same-origin' });
   });
 
+  it('uses /internal-api/content/trade on pathofexile2.com and its subdomains to avoid DPoP 401', async () => {
+    const http = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        context: {
+          realm: 'poe2',
+          leagues: [
+            { id: 'Conquerors of Wraeclast', text: 'Conquerors of Wraeclast', realm: 'poe2' },
+            { id: 'Standard', text: 'Standard', realm: 'poe2' },
+            { id: 'Standard', text: 'Standard', realm: 'pc' },
+          ],
+        },
+      }),
+    }));
+
+    for (const hostname of ['pathofexile2.com', 'www.pathofexile2.com']) {
+      await expect(fetchTradeLeagues('poe2', http, { hostname })).resolves.toEqual([
+        { id: 'Conquerors of Wraeclast', text: 'Conquerors of Wraeclast' },
+        { id: 'Standard', text: 'Standard' },
+      ]);
+    }
+    expect(http).toHaveBeenCalledTimes(2);
+    expect(http).toHaveBeenNthCalledWith(1, '/internal-api/content/trade', {
+      credentials: 'same-origin',
+    });
+    expect(http).toHaveBeenNthCalledWith(2, '/internal-api/content/trade', {
+      credentials: 'same-origin',
+    });
+  });
+
+  it('falls back to /internal-api/content/trade when a PoE2 /data/leagues endpoint returns 401', async () => {
+    const http = vi.fn(async (url: string) => {
+      if (url === '/api/trade/data/leagues') {
+        return {
+          ok: false,
+          status: 401,
+          json: async () => ({ error: { code: 8, message: 'Unauthorized' } }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          context: {
+            leagues: [
+              { id: 'Conquerors of Wraeclast', text: 'Conquerors of Wraeclast', realm: 'poe2' },
+            ],
+          },
+        }),
+      };
+    });
+
+    await expect(
+      fetchTradeLeagues('poe2', http, { hostname: 'poe2.kakaogames.com' }),
+    ).resolves.toEqual([{ id: 'Conquerors of Wraeclast', text: 'Conquerors of Wraeclast' }]);
+    expect(http.mock.calls.map(([url]) => url)).toEqual([
+      '/api/trade/data/leagues',
+      '/internal-api/content/trade',
+    ]);
+  });
+
   it('rejects cleanly when the league endpoint hangs past timeoutMs', async () => {
     const hangingHttp = vi.fn(() => new Promise<Response>(() => {}));
 

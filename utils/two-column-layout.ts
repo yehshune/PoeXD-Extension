@@ -4,6 +4,7 @@ import {
   type TwoColumnMaxWidth,
 } from './preferences-contract';
 import type { TradePageRole } from './live-search-contract';
+import { splitPoe2LocalePrefix } from './trade-route-boundary';
 
 /** `.content` 可用寬度低於此值時自動退回官方上下單欄，避免擠壓結果卡片 */
 export const TWO_COLUMN_MIN_CONTENT_WIDTH = 1020;
@@ -40,7 +41,7 @@ const ELIGIBLE_TRADE_PATH_PATTERN = /^\/trade2?(?:\/(?:search|live|exchange)(?:\
 export function isTwoColumnEligiblePath(pathname: string): boolean {
   const normalized = pathname.trim();
   if (!normalized) return false;
-  return ELIGIBLE_TRADE_PATH_PATTERN.test(normalized);
+  return ELIGIBLE_TRADE_PATH_PATTERN.test(splitPoe2LocalePrefix(normalized).tradePathname);
 }
 
 /** 將最大版面寬度選項轉成數值（px）；`'full'` 回傳 `null` 表示不限 */

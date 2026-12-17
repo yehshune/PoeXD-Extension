@@ -24,6 +24,14 @@ export function hasStoreMutation(store: HostVuexStore, mutationName: string): bo
   return Boolean(mutations[mutationName]);
 }
 
+function findContainer(store: HostVuexStore, localId: string): HostSearchObject | undefined {
+  const searches = store.state?.transient?.searches;
+  const searchList: HostSearchObject[] = Array.isArray(searches)
+    ? searches
+    : Object.values(searches || {});
+  return searchList.find((item) => item && item.localId === localId);
+}
+
 /**
  * 檢查官方 Vuex Store 是否已初始化並具備必要狀態結構與 mutation 註冊表
  */
@@ -308,12 +316,7 @@ export function renderFetchedResult(
     };
   }
 
-  const searches = s.state?.transient?.searches;
-  const searchList: HostSearchObject[] = Array.isArray(searches)
-    ? searches
-    : Object.values(searches || {});
-
-  const container = searchList.find((item) => item && item.localId === localId.trim());
+  const container = findContainer(s, localId.trim());
   if (!container) {
     return { success: false, error: `Display container not found: ${localId}` };
   }
@@ -512,11 +515,7 @@ export function syncDisplayTotal(
   if (!s || typeof s._withCommit !== 'function') {
     return { success: false, error: 'Vuex store unavailable' };
   }
-  const searches = s.state?.transient?.searches;
-  const searchList: HostSearchObject[] = Array.isArray(searches)
-    ? searches
-    : Object.values(searches || {});
-  const container = searchList.find((item) => item && item.localId === params.localId.trim());
+  const container = findContainer(s, params.localId.trim());
   if (!container) {
     return { success: false, error: `Display container not found: ${params.localId}` };
   }
@@ -537,6 +536,8 @@ export function initOfficialLiveSearchAdapter(
 ): () => void {
   const unsubs: Array<() => void> = [];
   const activeTimers = new Set<ReturnType<typeof setInterval>>();
+  /** 每個容器最後一次成功建立時的聯盟與 realm，容器被官方移除後用來重建 */
+  const lastEnsured = new Map<string, LiveSearchEnsureContainerRequest>();
 
   const runEnsure = (
     payload: LiveSearchEnsureContainerRequest,
@@ -546,7 +547,35 @@ export function initOfficialLiveSearchAdapter(
     if (!res.success) {
       return rpcFail('ENSURE_CONTAINER_FAILED', res.error ?? 'Ensure container failed');
     }
+    lastEnsured.set(res.localId, {
+      localId: res.localId,
+      league: payload.league,
+      realm: payload.realm,
+    });
     return { localId: res.localId };
+  };
+
+  /**
+   * 新版頁框（pathofexile2.com）載入時官方會在路由解析後 `replaceState` 換掉整個 state，
+   * 這不會觸發 mutation 通知，早一步建立的容器就此消失。容器不在時以上次的參數重建，
+   * 回傳是否重建成功（容器還在或從沒建立過時回傳 false，呼叫端照原結果回報）。
+   */
+  const restoreMissingContainer = (localId: unknown, store: HostVuexStore | null): boolean => {
+    if (typeof localId !== 'string' || !store) return false;
+    const last = lastEnsured.get(localId.trim());
+    if (!last || findContainer(store, last.localId)) return false;
+    return ensureDisplayContainer(last, store).success;
+  };
+
+  /** 執行一個需要容器的命令；容器被官方移除而失敗時重建容器並重試一次 */
+  const withContainer = <T extends { success: boolean }>(
+    localId: unknown,
+    run: (store: HostVuexStore | null) => T,
+  ): T => {
+    const store = storeProvider();
+    const first = run(store);
+    if (first.success || !restoreMissingContainer(localId, store)) return first;
+    return run(store);
   };
 
   // 1. 建立/重用 Display Container（使用預設 storeProvider 且尚未就緒時保留 4000ms 冷啟動輪詢）
@@ -585,7 +614,7 @@ export function initOfficialLiveSearchAdapter(
   // 2. 單一跨 world 命令：Render Fetched Result（必須嚴格同步，禁止 async / await）
   unsubs.push(
     bridge.handle('livesearch.render-result', (payload) => {
-      const res = renderFetchedResult(payload, storeProvider());
+      const res = withContainer(payload?.localId, (store) => renderFetchedResult(payload, store));
       if (!res.success) {
         return rpcFail('RENDER_RESULT_FAILED', res.error ?? 'Render result failed');
       }
@@ -596,7 +625,7 @@ export function initOfficialLiveSearchAdapter(
   // 3. 重置未讀提示
   unsubs.push(
     bridge.handle('livesearch.reset-unread', (payload) => {
-      const res = resetUnreadHits(payload, storeProvider());
+      const res = withContainer(payload?.localId, (store) => resetUnreadHits(payload, store));
       if (!res.success) {
         return rpcFail('RESET_UNREAD_FAILED', res.error ?? 'Reset unread failed');
       }
@@ -607,7 +636,7 @@ export function initOfficialLiveSearchAdapter(
   // 4. 同步展示總數（依連線篩選連動）
   unsubs.push(
     bridge.handle('livesearch.sync-total', (payload) => {
-      const res = syncDisplayTotal(payload, storeProvider());
+      const res = withContainer(payload?.localId, (store) => syncDisplayTotal(payload, store));
       if (!res.success) {
         return rpcFail('SYNC_TOTAL_FAILED', res.error ?? 'Sync total failed');
       }

@@ -4,7 +4,11 @@
  */
 import type { PoeVersion } from '../trade-context';
 import type { TradeRealmId } from '../trade-realms';
-import type { MarketAnalyticsBackup, MarketAnalyticsImportOutcome } from './ledger-backup';
+import type {
+  MarketAnalyticsBackup,
+  MarketAnalyticsImportOutcome,
+  SaleLedgerBackupScope,
+} from './ledger-backup';
 import type { RateBucketEntry, SalePartitionSummary } from './ledger-store';
 import type { PriceWatchChange } from './price-watch-coordinator';
 import { parsePriceWatchCommand, type PriceWatchCommandMap } from './price-watch-messaging';
@@ -76,13 +80,12 @@ export interface MarketAnalyticsCommandMap extends PriceWatchCommandMap {
   clearLedger: { request: undefined; result: number };
   getSettings: { request: undefined; result: SalePollingSettings };
   setSettings: { request: SalePollingSettings; result: SalePollingSettings };
-  exportBackup: { request: undefined; result: MarketAnalyticsBackup };
+  exportBackup: { request: SaleLedgerBackupScope | undefined; result: MarketAnalyticsBackup };
   importBackup: { request: { backup: unknown }; result: MarketAnalyticsImportOutcome };
   backfillValuations: { request: undefined; result: number };
   usage: { request: undefined; result: { bytes: number } };
   partitionSizes: { request: undefined; result: Record<string, number> };
   listRateBuckets: { request: undefined; result: RateBucketEntry[] };
-  hasHistoricalPermission: { request: undefined; result: boolean };
 }
 
 export type MarketAnalyticsCommandName = keyof MarketAnalyticsCommandMap;
@@ -130,16 +133,27 @@ function parsePollingSettings(value: unknown): SalePollingSettings | undefined {
   return intervalMinutes ? { enabled: value.enabled, intervalMinutes } : undefined;
 }
 
+function parseBackupScope(value: unknown): SaleLedgerBackupScope | undefined {
+  if (!isObject(value)) return undefined;
+  if (value.kind === 'league') {
+    const league = parseLeagueKey(value.league);
+    return league ? { kind: 'league', league } : undefined;
+  }
+  if (value.kind === 'partition') {
+    const partition = parsePartition(value.partition);
+    return partition ? { kind: 'partition', partition } : undefined;
+  }
+  return undefined;
+}
+
 const NO_REQUEST = [
   'listPartitions',
   'listSyncSources',
   'getSettings',
-  'exportBackup',
   'backfillValuations',
   'usage',
   'partitionSizes',
   'listRateBuckets',
-  'hasHistoricalPermission',
   'clearLedger',
 ] as const satisfies readonly MarketAnalyticsCommandName[];
 
@@ -172,6 +186,11 @@ export function parseMarketAnalyticsCommand(wire: unknown): MarketAnalyticsComma
     case 'setSettings': {
       const settings = parsePollingSettings(request);
       return settings ? { type, request: settings } : undefined;
+    }
+    case 'exportBackup': {
+      if (request === undefined) return { type, request: undefined };
+      const scope = parseBackupScope(request);
+      return scope ? { type, request: scope } : undefined;
     }
     case 'importBackup':
       return isObject(request) ? { type, request: { backup: request.backup } } : undefined;

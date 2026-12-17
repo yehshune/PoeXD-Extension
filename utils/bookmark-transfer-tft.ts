@@ -5,9 +5,9 @@
  * 資料夾為扁平陣列並以 `parentId` 表示階層；書籤不含網域，聯盟為 `"Auto"` 或固定聯盟名稱。
  */
 import type { PoeVersion } from './trade-context';
-import { decodeRepeatedly, parseTradePath } from './trade-context';
+import { decodeRepeatedly, parseTradePath, readTradeUrlLeague } from './trade-context';
 import { DEFAULT_TRADE_ORIGIN } from './trade-realms';
-import { BOOKMARK_AUTO_LEAGUE, readTradeUrlLeague } from './bookmark-target';
+import { BOOKMARK_AUTO_LEAGUE } from './bookmark-target';
 import { BOOKMARK_NAME_MAX_LENGTH } from './bookmark-collection-schema';
 import { BookmarkTransferInputError } from './bookmark-transfer-errors';
 import { isValidPoeCdnImageUrl } from './poe-cdn-url';
@@ -156,9 +156,10 @@ function readTradeTarget(
   urlValue: string,
 ): { league: string; endpoint: string; type: TftBookmarkType } | undefined {
   try {
-    const path = parseTradePath(new URL(urlValue).pathname);
+    const url = new URL(urlValue);
+    const path = parseTradePath(url.pathname, url.hostname);
     if (path?.leagueIndex === undefined) return undefined;
-    const type = path.parts[1] === 'exchange' ? 'exchange' : 'search';
+    const type = path.parts[path.routeRootIndex + 1] === 'exchange' ? 'exchange' : 'search';
     const league = readTradeUrlLeague(urlValue);
     const endpoint = decodeRepeatedly(path.parts[path.leagueIndex + 1] || '').trim();
     if (!league || !endpoint || endpoint === 'live') return undefined;

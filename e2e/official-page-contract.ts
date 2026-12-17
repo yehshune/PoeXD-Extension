@@ -6,7 +6,14 @@
  * - 離線 E2E（`e2e/offline/contract.offline.ts`）拿 `offline: true` 的項目檢查替身頁，確保替身頁沒有和官方脫節。
  *
  * 新功能開始依賴官方的某個結構時，把它加進這裡；替身頁有實作的標成 `offline: true`。
+ *
+ * 官方有兩種頁框（見 `utils/trade-page-dom.ts`）：舊版 `.wrapper > .content > #trade`，與 PoE 2 專屬網域
+ * 的新版 `body > #app > nav.poe2-nav, main.trade__main`。這裡的選擇器兩種都要認得，
+ * 本檔不 import 擴充程式碼（金絲雀直接以 Node 執行），所以字面值與 `trade-page-dom.ts` 保持一致。
  */
+
+/** 市集根元素：舊版 `#trade`、新版 `main.trade__main` */
+const TRADE_ROOT = ':is(#trade, main.trade__main)';
 
 export interface DomCheck {
   readonly id: string;
@@ -21,13 +28,13 @@ export interface DomCheck {
 export const SEARCH_PAGE_DOM: readonly DomCheck[] = [
   {
     id: 'app-root',
-    selector: '#trade',
+    selector: TRADE_ROOT,
     usedBy: 'initial-page-load-gate, poe-runtime-reader',
     offline: true,
   },
   {
     id: 'search-panel',
-    selector: '#trade .search-panel',
+    selector: `${TRADE_ROOT} .search-panel`,
     usedBy: 'live-search-console-host-guard',
     offline: true,
   },
@@ -40,7 +47,7 @@ export const SEARCH_PAGE_DOM: readonly DomCheck[] = [
   {
     id: 'search-advanced',
     selector: '.search-panel .search-advanced',
-    usedBy: 'search-enter-commit, stat-group-template-slots',
+    usedBy: 'stat-group-template-slots',
     offline: true,
   },
   {
@@ -51,7 +58,7 @@ export const SEARCH_PAGE_DOM: readonly DomCheck[] = [
   },
   {
     id: 'results-root',
-    selector: '#trade .results',
+    selector: `${TRADE_ROOT} .results`,
     usedBy: 'trade-results-root（結果列的所有功能）',
     offline: true,
   },
@@ -87,26 +94,38 @@ export const SEARCH_PAGE_DOM: readonly DomCheck[] = [
   },
   {
     id: 'trade-wrapper',
-    selector: '.container-fluid .content .wrapper',
-    usedBy: 'two-column-layout（雙欄視窗鎖定與最大寬度置中）',
+    selector: '.container-fluid .content .wrapper, body > #app > main.trade__main',
+    usedBy: 'two-column-layout, two-column-frame-styles（雙欄視窗鎖定與最大寬度置中）',
     offline: false,
   },
   {
     id: 'trade-navigation',
-    // TODO(poe-next-cleanup): 全服升上 poe-next 後移除 `#trade > .navigation` 舊版回退
-    selector: '#trade > .navigation, #trade > .trade__navigation',
+    selector: '#trade > .trade__navigation, body > #app > nav.poe2-nav .trade__navigation',
     usedBy: 'two-column-layout, live-search-console-host-guard, sale-history-strip',
     offline: false,
   },
   {
+    id: 'page-header-logo',
+    selector: '.wrapper > .logo, body > #app > nav.poe2-nav > .poe2-nav__logo-container',
+    usedBy: 'two-column-layout, two-column-header-styles（自動收合頂部的觸發 Logo）',
+    offline: false,
+  },
+  {
+    id: 'account-bar',
+    selector: '#statusBar, body > #app > .account-bar',
+    usedBy:
+      'sale-history-capture（頁首登入帳號偵測，避免誤抓搜尋結果賣家連結）, two-column-header-styles, live-search-console-host-guard',
+    offline: false,
+  },
+  {
     id: 'trade-top',
-    selector: '#trade > .top',
+    selector: `${TRADE_ROOT} > .top`,
     usedBy: 'two-column-layout（左側篩選欄容器）',
     offline: false,
   },
   {
     id: 'trade-results-direct',
-    selector: '#trade > .results',
+    selector: `${TRADE_ROOT} > .results`,
     usedBy: 'two-column-layout（右欄結果容器與直接掛載觀測）',
     offline: false,
   },
@@ -162,9 +181,24 @@ export const RESULT_ROW_DOM: readonly DomCheck[] = [
     offline: true,
   },
   {
+    id: 'row-item-popup-additional',
+    selector: ':scope > .middle .itemPopupAdditional',
+    usedBy:
+      'result-item-normalizer-inline（PoE 2 符文覆寫行內附註：[data-field="dps"|"pdps"|"edps"|"ar"|"ev"|"es"|"ward"]）',
+    offline: false,
+  },
+  {
+    id: 'row-item-popup-property',
+    selector: ':scope > .middle .item-popup__property',
+    usedBy:
+      'result-item-normalizer-inline（PoE 2 符文覆寫盾牌格擋／權杖精魂行內附註：[data-field="block"|"spirit"]）',
+    offline: false,
+  },
+  {
     id: 'row-item-header',
     selector: '.item-popup__header-line',
-    usedBy: 'market-result-translator, result-board-runtime（看板品名搜尋，含漢化後品名）',
+    usedBy:
+      'market-result-translator, result-board-runtime（看板品名搜尋，含漢化後品名）, result-item-normalizer-hover（符文覆寫拆解卡避開品名）',
     offline: true,
   },
   {
@@ -301,10 +335,8 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
     suspense?: { activeBranch?: unknown } | null;
     ssContent?: unknown;
   };
-  // TODO(poe-next-cleanup): 全服升上 poe-next 後移除 Vue 2 `__vue__`、`.layout`、`#app` 與 `proxy.static_` 回退
-  // 與 poe-runtime-reader 的 getVueStore 相同順序：Vue 2 的 `__vue__.$store`，再來是 Vue 3 的 app 全域屬性
+  // 與 poe-runtime-reader 的 getVueStore 一致：舊版頁框掛在 #trade，新版頁框（pathofexile2.com）掛在 #app
   type VueHost = Element & {
-    __vue__?: { $store?: Store };
     __vue_app__?: {
       config?: {
         globalProperties?: {
@@ -320,12 +352,9 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
   };
   let store: Store | undefined;
   let storePath = '';
-  for (const selector of ['#trade', '.layout', '#app']) {
+  for (const selector of ['#trade', '#app']) {
     const host = document.querySelector(selector) as VueHost | null;
-    if (host?.__vue__?.$store) {
-      store = host.__vue__.$store;
-      storePath = `${selector}.__vue__.$store`;
-    } else if (host?.__vue_app__?.config?.globalProperties?.$store) {
+    if (host?.__vue_app__?.config?.globalProperties?.$store) {
       store = host.__vue_app__.config.globalProperties.$store;
       storePath = `${selector}.__vue_app__.config.globalProperties.$store`;
     }
@@ -334,7 +363,7 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
   results.push({
     id: 'store',
     ok: Boolean(store),
-    detail: store ? storePath : '#trade / .layout / #app 上都找不到 Vuex store',
+    detail: store ? storePath : '#trade / #app 上都找不到 Vuex store',
   });
   if (store) {
     const transient = store.state?.transient;
@@ -378,41 +407,11 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
         : 'window.localeContext 缺少 createTranslate 或 addTranslationSource',
     });
 
-    const tradeHost = document.querySelector('#trade') as VueHost | null;
-    const staticProvides = tradeHost?.__vue_app__?._context?.provides?.static_;
-    const staticProxy = tradeHost?._vnode?.component?.proxy?.static_;
-    let staticObj: Record<string, unknown> | null = null;
-    let staticSource = '';
-    if (staticProvides && typeof staticProvides === 'object') {
-      staticObj = staticProvides as Record<string, unknown>;
-      staticSource = '#trade.__vue_app__._context.provides.static_';
-    } else if (staticProxy && typeof staticProxy === 'object') {
-      staticObj = staticProxy as Record<string, unknown>;
-      staticSource = '#trade._vnode.component.proxy.static_';
-    }
-    const missingStaticFields: string[] = [];
-    if (staticObj) {
-      if (!Array.isArray(staticObj.propertyFilters)) missingStaticFields.push('propertyFilters');
-      if (!Array.isArray(staticObj.knownStats)) missingStaticFields.push('knownStats');
-      if (
-        !staticObj.knownStatsFlat ||
-        typeof staticObj.knownStatsFlat !== 'object' ||
-        Array.isArray(staticObj.knownStatsFlat)
-      ) {
-        missingStaticFields.push('knownStatsFlat');
-      }
-    }
-    results.push({
-      id: 'trade-static',
-      ok: Boolean(staticObj) && missingStaticFields.length === 0,
-      detail: !staticObj
-        ? '#trade 上找不到 provides.static_ 或 proxy.static_'
-        : missingStaticFields.length === 0
-          ? `${staticSource}（propertyFilters / knownStats / knownStatsFlat）`
-          : `${staticSource} 缺少 ${missingStaticFields.join(', ')}`,
-    });
+    // Vue app：舊版頁框掛在 #trade，新版頁框（pathofexile2.com）掛在 #app
+    const tradeHost = (document.querySelector('#trade') ??
+      document.querySelector('body > #app')) as VueHost | null;
 
-    // 與 poe-runtime-reader.ts（TRADE_ROOT_SEARCH_MAX_DEPTH = 6）對齊：
+    // 與 poe-runtime-reader.ts（TRADE_ROOT_SEARCH_MAX_DEPTH = 12）對齊：
     // inspectOfficialPage 須自給自足以供 page.evaluate 序列化，故於此內聯相同的評分式廣度搜尋
     const rootComp =
       tradeHost?.__vue_app__?._container?._vnode?.component ??
@@ -452,7 +451,7 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
       const queue: Array<{ node: unknown; depth: number }> = [{ node: rootComp.subTree, depth: 1 }];
       while (queue.length > 0) {
         const { node, depth } = queue.shift()!;
-        if (!node || typeof node !== 'object' || depth > 6 || visited.has(node)) continue;
+        if (!node || typeof node !== 'object' || depth > 12 || visited.has(node)) continue;
         visited.add(node);
         const vnode = node as Vue3VNode;
         if (vnode.component && !visited.has(vnode.component)) {
@@ -490,10 +489,44 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
       id: 'trade-root',
       ok: Boolean(tradeRootProxy) && missingRootApi.length === 0,
       detail: !tradeRootProxy
-        ? '#trade 元件子樹中找不到 Trade 主元件（save / updateUrl / setPropertyFilterGroupDisabled）'
+        ? '#trade／#app 元件子樹中找不到 Trade 主元件（save / updateUrl / setPropertyFilterGroupDisabled）'
         : missingRootApi.length === 0
           ? `depth ${tradeRootDepth}：save, updateUrl, setPropertyFilterGroupDisabled, loaded`
           : `depth ${tradeRootDepth} 缺少 ${missingRootApi.join(', ')}`,
+    });
+
+    const staticProvides = tradeHost?.__vue_app__?._context?.provides?.static_;
+    // 新版頁框（pathofexile2.com）的 static_ 由巢狀元件 provide，Trade 主元件 inject 後掛在 proxy 上
+    const staticFromRoot = tradeRootProxy?.static_;
+    let staticObj: Record<string, unknown> | null = null;
+    let staticSource = '';
+    if (staticProvides && typeof staticProvides === 'object') {
+      staticObj = staticProvides as Record<string, unknown>;
+      staticSource = '<app>.__vue_app__._context.provides.static_';
+    } else if (staticFromRoot && typeof staticFromRoot === 'object') {
+      staticObj = staticFromRoot as Record<string, unknown>;
+      staticSource = `Trade 主元件 proxy.static_（depth ${tradeRootDepth}）`;
+    }
+    const missingStaticFields: string[] = [];
+    if (staticObj) {
+      if (!Array.isArray(staticObj.propertyFilters)) missingStaticFields.push('propertyFilters');
+      if (!Array.isArray(staticObj.knownStats)) missingStaticFields.push('knownStats');
+      if (
+        !staticObj.knownStatsFlat ||
+        typeof staticObj.knownStatsFlat !== 'object' ||
+        Array.isArray(staticObj.knownStatsFlat)
+      ) {
+        missingStaticFields.push('knownStatsFlat');
+      }
+    }
+    results.push({
+      id: 'trade-static',
+      ok: Boolean(staticObj) && missingStaticFields.length === 0,
+      detail: !staticObj
+        ? '#trade／#app 上找不到 provides.static_ 或 proxy.static_'
+        : missingStaticFields.length === 0
+          ? `${staticSource}（propertyFilters / knownStats / knownStatsFlat）`
+          : `${staticSource} 缺少 ${missingStaticFields.join(', ')}`,
     });
 
     const router = tradeHost?.__vue_app__?.config?.globalProperties?.$router;
@@ -502,8 +535,8 @@ export function inspectOfficialPage(input: InspectInput): PageInspection {
       id: 'trade-router',
       ok: hasRouter,
       detail: hasRouter
-        ? '#trade.__vue_app__.config.globalProperties.$router.{push,replace}'
-        : '#trade 上找不到 $router.push 或 $router.replace',
+        ? '<app>.__vue_app__.config.globalProperties.$router.{push,replace}'
+        : '#trade／#app 上找不到 $router.push 或 $router.replace',
     });
 
     // 與 smart-search-dropdown-takeover 相同：在元件樹中找根元素為 .multiselect 且 ctx 有 filterOptions 的實例

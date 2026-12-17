@@ -3,6 +3,7 @@ import { createUiRuntimeTokenValues, LAYOUT_TOKENS } from '@/lib/tokens';
 import {
   applyFolderAppearance,
   findAscendancyFolderIcon,
+  getFolderClassIconGroups,
   getFolderImageIcons,
   isDefaultAscendancyBuildName,
   normalizeFolderColor,
@@ -20,6 +21,42 @@ describe('folder icons catalog & helpers', () => {
 
     expect(poe2Classes.some((i) => i.id === 'poe2:asc:Invoker')).toBe(true);
     expect(poe2Classes.some((i) => i.id === 'poe1:asc:Slayer')).toBe(false);
+  });
+
+  it('groups every base class with its ascendancies without dropping any entry', () => {
+    for (const version of ['poe1', 'poe2'] as const) {
+      const flat = getFolderImageIcons('class', version);
+      const groups = getFolderClassIconGroups(version);
+      const groupedIds = groups.flatMap((group) => [
+        group.baseClass.id,
+        ...group.ascendancies.map((asc) => asc.id),
+      ]);
+
+      expect(groupedIds).toHaveLength(flat.length);
+      expect(new Set(groupedIds)).toEqual(new Set(flat.map((entry) => entry.id)));
+      expect(groups.every((group) => group.ascendancies.length > 0)).toBe(true);
+    }
+
+    const poe2ByBase = new Map(
+      getFolderClassIconGroups('poe2').map((group) => [
+        group.baseClass.id,
+        group.ascendancies.map((asc) => asc.id),
+      ]),
+    );
+    expect(poe2ByBase.get('poe2:class:Duelist')).toEqual([
+      'poe2:asc:Master at Arms',
+      'poe2:asc:Knight',
+    ]);
+    expect(poe2ByBase.get('poe2:class:Shadow')).toEqual([
+      'poe2:asc:Assassin',
+      'poe2:asc:Infiltrator',
+    ]);
+    expect(poe2ByBase.get('poe2:class:Witch')).toEqual([
+      'poe2:asc:Infernalist',
+      'poe2:asc:Blood Mage',
+      'poe2:asc:Lich',
+      'poe2:asc:Abyssal Lich',
+    ]);
   });
 
   it('normalizes valid icons and colors while dropping TFT and unknown values', () => {
@@ -72,6 +109,14 @@ describe('folder icons catalog & helpers', () => {
       'poe2:asc:Smith of Kitava',
     );
     expect(findAscendancyFolderIcon('poe2', 'Invoker', 'Monk')).toBe('poe2:asc:Invoker');
+    expect(findAscendancyFolderIcon('poe2', 'Master at Arms', 'Duelist')).toBe(
+      'poe2:asc:Master at Arms',
+    );
+    expect(findAscendancyFolderIcon('poe2', 'Knight', 'Duelist')).toBe('poe2:asc:Knight');
+    expect(findAscendancyFolderIcon('poe2', 'Assassin', 'Shadow')).toBe('poe2:asc:Assassin');
+    expect(findAscendancyFolderIcon('poe2', 'Infiltrator', 'Shadow')).toBe('poe2:asc:Infiltrator');
+    expect(findAscendancyFolderIcon('poe2', undefined, 'Duelist')).toBe('poe2:class:Duelist');
+    expect(findAscendancyFolderIcon('poe2', undefined, 'Shadow')).toBe('poe2:class:Shadow');
     expect(findAscendancyFolderIcon('poe2', undefined, 'Sorceress')).toBe('poe2:class:Sorceress');
   });
 

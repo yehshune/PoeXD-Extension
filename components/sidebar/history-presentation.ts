@@ -169,7 +169,7 @@ export function extractTradeLeagueFromUrl(urlValue: string): string | null {
   if (typeof urlValue !== 'string' || !urlValue) return null;
   try {
     const url = new URL(urlValue);
-    const path = parseTradePath(url.pathname);
+    const path = parseTradePath(url.pathname, url.hostname);
     if (!path || path.leagueIndex === undefined) return null;
     const raw = decodeRepeatedly(path.parts[path.leagueIndex] || '')
       .trim()

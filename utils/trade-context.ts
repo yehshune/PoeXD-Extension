@@ -1,10 +1,10 @@
-import { isSupportedTradeHost } from './trade-realms';
+import { isPoe2OnlyTradeHost, isSupportedTradeHost } from './trade-realms';
+import { isPoe2LocalePathPrefix } from './trade-route-boundary';
 
 export type PoeVersion = 'poe1' | 'poe2';
 
 export interface TradeVersionProfile {
   version: PoeVersion;
-  routeRoot: 'trade' | 'trade2';
   searchVersionSegment?: 'poe2';
   defaultTitle: string;
   dataDirectory: 'poe1' | 'poe2';
@@ -14,14 +14,12 @@ export interface TradeVersionProfile {
 export const tradeVersionProfiles: Record<PoeVersion, TradeVersionProfile> = {
   poe1: {
     version: 'poe1',
-    routeRoot: 'trade',
     defaultTitle: 'Path of Exile - Trade',
     dataDirectory: 'poe1',
     modsTiersFile: 'mods-tiers.json',
   },
   poe2: {
     version: 'poe2',
-    routeRoot: 'trade2',
     searchVersionSegment: 'poe2',
     defaultTitle: 'Trade - Path of Exile',
     dataDirectory: 'poe2',
@@ -117,37 +115,73 @@ export function getLocaleTradeFiltersAssetPath(version: PoeVersion, locale: stri
 export interface ParsedTradePath {
   version: PoeVersion;
   parts: string[];
+  /** `trade`／`trade2` 在 `parts` 中的索引（一般為 0；`pathofexile2.com` 帶語系前綴如 `/br/trade` 時為 1） */
+  routeRootIndex: number;
   leagueIndex?: number;
 }
 
-export function parseTradePath(pathname: string): ParsedTradePath | undefined {
+function stripLocalePrefixParts(parts: string[]): {
+  routeRootIndex: number;
+  tradeParts: string[];
+} {
+  if (isPoe2LocalePathPrefix(parts[0]) && (parts[1] === 'trade' || parts[1] === 'trade2')) {
+    return { routeRootIndex: 1, tradeParts: parts.slice(1) };
+  }
+  return { routeRootIndex: 0, tradeParts: parts };
+}
+
+/**
+ * 由市集路徑（不含 `/api` 與語系前綴）與網域判斷遊戲版本；不是市集路徑時回傳 undefined。
+ * - `pathofexile.com`：`/trade2` 是 PoE 2、`/trade` 是 PoE 1
+ * - PoE 2 專屬網域（`pathofexile2.com`）：`/trade` 與 `/:lang/trade` 都是 PoE 2
+ * 搜尋與兌換路徑在 `search`／`exchange` 後多一段 realm `poe2`，只看路徑也能認出 PoE 2；
+ * `/trade`、`/trade/history` 這類沒有 realm 段的路徑需要網域才能判斷。
+ */
+function versionOfTradePath(parts: string[], hostname: string | undefined): PoeVersion | undefined {
+  const [root, route, realm] = parts;
+  if (root !== 'trade' && root !== 'trade2') return undefined;
+  if (root === 'trade2' || isPoe2OnlyTradeHost(hostname)) return 'poe2';
+  return (route === 'search' || route === 'exchange') && realm === 'poe2' ? 'poe2' : 'poe1';
+}
+
+/** 解析完整網址時請一併傳入網域（見 versionOfTradePath） */
+export function parseTradePath(pathname: string, hostname?: string): ParsedTradePath | undefined {
   const parts = pathname.split('/').filter(Boolean);
-  const version =
-    parts[0] === tradeVersionProfiles.poe2.routeRoot
-      ? 'poe2'
-      : parts[0] === tradeVersionProfiles.poe1.routeRoot
-        ? 'poe1'
-        : undefined;
+  const { routeRootIndex, tradeParts } = stripLocalePrefixParts(parts);
+  const version = versionOfTradePath(tradeParts, hostname);
   if (!version) return undefined;
 
-  const resultIndex = parts.findIndex((part) => part === 'search' || part === 'exchange');
-  if (resultIndex !== 1) return { version, parts };
+  const resultOffset = tradeParts.findIndex((part) => part === 'search' || part === 'exchange');
+  if (resultOffset !== 1) return { version, parts, routeRootIndex };
   const profile = tradeVersionProfiles[version];
   const hasExpectedSegment = profile.searchVersionSegment
-    ? parts[resultIndex + 1] === profile.searchVersionSegment
-    : parts[resultIndex + 1] !== tradeVersionProfiles.poe2.searchVersionSegment;
+    ? tradeParts[resultOffset + 1] === profile.searchVersionSegment
+    : tradeParts[resultOffset + 1] !== tradeVersionProfiles.poe2.searchVersionSegment;
   if (!hasExpectedSegment) return undefined;
 
   return {
     version,
     parts,
-    leagueIndex: resultIndex + (profile.searchVersionSegment ? 2 : 1),
+    routeRootIndex,
+    leagueIndex: routeRootIndex + resultOffset + (profile.searchVersionSegment ? 2 : 1),
   };
 }
 
-export function getPoeVersion(pathname = window.location.pathname): PoeVersion {
-  const routeRoot = pathname.split('/').filter(Boolean)[0];
-  return routeRoot === tradeVersionProfiles.poe2.routeRoot ? 'poe2' : 'poe1';
+/** 省略參數時讀目前頁面的路徑與網域；只給路徑時不考慮網域 */
+export function getPoeVersion(pathname?: string, hostname?: string): PoeVersion {
+  const location = pathname === undefined ? window.location : { pathname, hostname };
+  const { tradeParts } = stripLocalePrefixParts(location.pathname.split('/').filter(Boolean));
+  return versionOfTradePath(tradeParts, location.hostname) ?? 'poe1';
+}
+
+/** 完整網址（含網域）的遊戲版本；無法解析時視為 PoE 1 */
+export function getPoeVersionFromUrl(rawUrl: string): PoeVersion {
+  try {
+    const url = new URL(rawUrl);
+    return getPoeVersion(url.pathname, url.hostname);
+  } catch {
+    return 'poe1';
+  }
 }
 
 export interface TradeUrlContext {
@@ -168,14 +202,9 @@ export function detectTradeContextFromUrl(rawUrl?: string): TradeUrlContext {
       return { isTradePage: false, version: 'poe1' };
     }
     const parts = url.pathname.split('/').filter(Boolean);
-    const tradeSegment = parts[0] === 'api' ? parts[1] : parts[0];
-    if (tradeSegment === tradeVersionProfiles.poe2.routeRoot) {
-      return { isTradePage: true, version: 'poe2' };
-    }
-    if (tradeSegment === tradeVersionProfiles.poe1.routeRoot) {
-      return { isTradePage: true, version: 'poe1' };
-    }
-    return { isTradePage: false, version: 'poe1' };
+    const stripped = parts[0] === 'api' ? parts.slice(1) : stripLocalePrefixParts(parts).tradeParts;
+    const version = versionOfTradePath(stripped, url.hostname);
+    return version ? { isTradePage: true, version } : { isTradePage: false, version: 'poe1' };
   } catch {
     return { isTradePage: false, version: 'poe1' };
   }
@@ -196,13 +225,27 @@ export async function queryActiveTabTradeContext(): Promise<TradeUrlContext> {
   return { isTradePage: false, version: 'poe1' };
 }
 
-export function getTradeLeague(pathname = window.location.pathname) {
-  const path = parseTradePath(pathname);
+/** 省略參數時讀目前頁面的路徑與網域 */
+export function getTradeLeague(pathname?: string, hostname?: string) {
+  const path =
+    pathname === undefined
+      ? parseTradePath(window.location.pathname, window.location.hostname)
+      : parseTradePath(pathname, hostname);
   if (path?.leagueIndex === undefined) return undefined;
   const league = decodeRepeatedly(path.parts[path.leagueIndex] || '')
     .trim()
     .replace(/\s+/g, ' ');
   return league || undefined;
+}
+
+/** 從完整市集網址取出原始（保留大小寫）的聯盟名稱；路徑格式依網域判斷 */
+export function readTradeUrlLeague(urlValue: string): string | undefined {
+  try {
+    const url = new URL(urlValue);
+    return getTradeLeague(url.pathname, url.hostname);
+  } catch {
+    return undefined;
+  }
 }
 
 export function getTradeVersionProfile(version: PoeVersion) {

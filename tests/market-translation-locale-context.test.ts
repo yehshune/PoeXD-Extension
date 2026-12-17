@@ -5,6 +5,8 @@ import {
   parseOfficialGettextCatalog,
   resolveOfficialCatalogUrl,
 } from '@/utils/market-translation-locale-context';
+import { startMarketTranslationPage } from '@/utils/market-translation-page';
+import { MARKET_MESSAGE_SOURCE } from '@/utils/market-translation-protocol';
 
 function createFakeLocaleContext() {
   const originalTranslate = vi.fn(
@@ -265,5 +267,69 @@ describe('installLocaleContextBridge', () => {
     expect(ctx.createTranslate()('min')).toBe('最小值');
 
     bridge.dispose();
+  });
+
+  it('startMarketTranslationPage 補齊 /data/stats 缺漏的詞綴分類鍵（如 augment / desecrated），但不覆蓋既有短譯文（如 crafted）', async () => {
+    const originalFetch = window.fetch;
+    const statsPayload = {
+      result: [
+        {
+          id: 'crafted',
+          label: 'Crafted',
+          entries: [{ id: 'crafted.stat_1', text: 'Test', type: 'crafted' }],
+        },
+        {
+          id: 'rune',
+          label: 'Augment',
+          entries: [{ id: 'rune.stat_1', text: 'Adds # to # Chaos damage', type: 'augment' }],
+        },
+        {
+          id: 'desecrated',
+          label: 'Desecrated',
+          entries: [{ id: 'desecrated.stat_1', text: 'Test', type: 'desecrated' }],
+        },
+      ],
+    };
+    (window as any).fetch = vi.fn(async () => new Response(JSON.stringify(statsPayload)));
+    const postSpy = vi.spyOn(window, 'postMessage').mockImplementation(() => {});
+    const { ctx } = createFakeLocaleContext();
+    (window as any).localeContext = ctx;
+
+    const stop = startMarketTranslationPage(window, { timeoutMs: 1500 });
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          source: MARKET_MESSAGE_SOURCE,
+          type: 'payload',
+          payload: {
+            locale: 'zh-TW',
+            bilingual: false,
+            ui: { crafted: '工藝' },
+            data: {
+              stats: {
+                labels: { crafted: '已工藝', rune: '增幅', desecrated: '褻瀆' },
+                stats: { 'rune.stat_1': '附加#至#混沌傷害' },
+                options: {},
+              },
+            },
+          },
+        },
+        source: window,
+      }),
+    );
+
+    const t = ctx.createTranslate();
+    // 既有 ui 短譯文不被 stats.labels 蓋掉；缺鍵 desecrated 已在 payload 階段補齊
+    expect(t('crafted')).toBe('工藝');
+    expect(t('desecrated')).toBe('褻瀆');
+
+    // /api/trade2/data/stats 回傳後進一步補上 entry.type / group.label 的 augment
+    await window.fetch('/api/trade2/data/stats');
+    expect(t('augment')).toBe('增幅');
+    expect(t('crafted')).toBe('工藝');
+
+    stop();
+    postSpy.mockRestore();
+    window.fetch = originalFetch;
   });
 });

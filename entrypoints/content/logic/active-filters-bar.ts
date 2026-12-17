@@ -14,6 +14,7 @@
 import { t } from '@/utils/i18n';
 import { createSvgIcon, setAttrIfChanged, setTextIfChanged } from '@/utils/safe-dom';
 import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
+import { TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 
 export const ACTIVE_FILTERS_STYLE_ID = 'poexd-active-filters-bar-style';
 export const ACTIVE_FILTERS_ONLY_ATTR = 'data-poexd-active-filters-only';
@@ -25,7 +26,7 @@ export const ACTIVE_FILTERS_SHOW_ALL_BTN_CLASS = 'poexd-active-filters-show-all-
 
 const BLUE_PANE_SELECTOR = '.search-advanced-pane.blue';
 const BLUE_GROUP_SELECTOR = ':scope > .filter-group';
-const OFFICIAL_CLEAR_BTN_SELECTOR = '#trade .search-panel > .controls .clear-btn';
+const OFFICIAL_CLEAR_BTN_SELECTOR = `${TRADE_ROOT_SELECTOR} .search-panel > .controls .clear-btn`;
 
 const ICON_SVG_ATTRS = {
   width: '12',

@@ -95,9 +95,7 @@ describe('Tier Stat Category Ownership & Lifecycle Contracts', () => {
 
     const tradeEl = document.createElement('div');
     tradeEl.id = 'trade';
-    (tradeEl as any).__vue__ = {
-      $store: mockStore,
-    };
+    (tradeEl as any).__vue_app__ = { config: { globalProperties: { $store: mockStore } } };
     document.body.appendChild(tradeEl);
 
     // 設定 URL searchId
@@ -1728,7 +1726,7 @@ describe('Tier Stat Category Ownership & Lifecycle Contracts', () => {
 
     const tradeEl = document.getElementById('trade');
     if (tradeEl) {
-      (tradeEl as any).__vue__ = { $store: testStore };
+      (tradeEl as any).__vue_app__ = { config: { globalProperties: { $store: testStore } } };
     }
 
     // 1. 初始 search

@@ -55,14 +55,14 @@ afterEach(() => {
   callMarketAnalytics.mockReset();
 });
 
-function fakeLedger(overrides: { permission?: boolean } = {}) {
+function fakeLedger() {
   const ledger = {
     settings: shallowRef({ enabled: true, intervalMinutes: 30 as const }),
     usageBytes: shallowRef<number | null>(1024),
-    hasHistoricalPermission: shallowRef(overrides.permission ?? false),
     updateSettings: vi.fn(),
-    grantHistoricalRates: vi.fn(),
     exportBackup: vi.fn(),
+    exportLeague: vi.fn(),
+    exportPartition: vi.fn(),
     importBackup: vi.fn(),
     deleteLeague: vi.fn(),
     deletePartition: vi.fn(),
@@ -103,17 +103,6 @@ async function mountPanel(ledger: ReturnType<typeof fakeLedger>) {
 }
 
 describe('Ledger settings panel wiring', () => {
-  it('asks for the web.poecdn.com permission from the grant button, then shows it as granted', async () => {
-    const ledger = fakeLedger();
-    const view = await mountPanel(ledger);
-    view.querySelector<HTMLButtonElement>('[data-ma-grant-rates]')?.click();
-    expect(ledger.grantHistoricalRates).toHaveBeenCalledTimes(1);
-
-    ledger.hasHistoricalPermission.value = true;
-    await nextTick();
-    expect(view.querySelector('[data-ma-grant-rates]')).toBeNull();
-  });
-
   it('clears the ledger only after the user confirms', async () => {
     const ledger = fakeLedger();
     const view = await mountPanel(ledger);
@@ -208,12 +197,28 @@ describe('Ledger settings stored data', () => {
       league: 'Standard',
     });
   });
+
+  it('exports a single league or a single account without confirmation', async () => {
+    const ledger = fakeLedger();
+    const view = await mountPanel(ledger);
+
+    view.querySelectorAll<HTMLButtonElement>('[data-ma-export-league]')[1]?.click();
+    expect(ledger.exportLeague).toHaveBeenCalledWith({
+      gameVersion: 'poe1',
+      realm: 'international',
+      league: 'Standard',
+    });
+
+    view.querySelectorAll<HTMLButtonElement>('[data-ma-export-account]')[1]?.click();
+    expect(ledger.exportPartition).toHaveBeenCalledWith({
+      ...PARTITION,
+      account: UNIDENTIFIED_ACCOUNT,
+    });
+  });
 });
 
-describe('Historical rate permission flow', () => {
-  function setup(granted: boolean, partition: SalePartition = PARTITION) {
-    const request = vi.fn(async () => granted);
-    vi.stubGlobal('chrome', { permissions: { request } });
+describe('Ledger storage measurement', () => {
+  function setup(partition: SalePartition = PARTITION) {
     const workspace: LedgerWorkspacePort = {
       partition: shallowRef(partition),
       syncPartition: computed(() => partition),
@@ -225,35 +230,11 @@ describe('Historical rate permission flow', () => {
     const host: LedgerHostPort = { toast: vi.fn(), now: () => 0, downloadText: vi.fn() };
     const scope = effectScope();
     const ledger = scope.run(() => useLedgerManagement(workspace, host))!;
-    return { ledger, request, workspace, host, scope };
+    return { ledger, workspace, host, scope };
   }
 
-  it('backfills sale-time rates once the user grants access', async () => {
-    const { ledger, request, workspace, host, scope } = setup(true);
-    callMarketAnalytics.mockResolvedValue(7);
-
-    await ledger.grantHistoricalRates();
-
-    expect(request).toHaveBeenCalledWith({ origins: ['https://web.poecdn.com/*'] });
-    expect(callMarketAnalytics).toHaveBeenCalledWith('backfillValuations');
-    expect(ledger.hasHistoricalPermission.value).toBe(true);
-    expect(host.toast).toHaveBeenCalledWith(expect.stringContaining('7'), 'success');
-    expect(workspace.reload).toHaveBeenCalled();
-    scope.stop();
-  });
-
-  it('leaves the ledger untouched when the user declines', async () => {
-    const { ledger, scope } = setup(false);
-
-    await ledger.grantHistoricalRates();
-
-    expect(callMarketAnalytics).not.toHaveBeenCalled();
-    expect(ledger.hasHistoricalPermission.value).toBe(false);
-    scope.stop();
-  });
-
   it('measures partition sizes only while the stored list is tracking them', async () => {
-    const { ledger, workspace, scope } = setup(true);
+    const { ledger, workspace, scope } = setup();
     (workspace.partitions as { value: unknown }).value = [
       { ...PARTITION, count: 1, lastSoldAt: 0 },
     ];
@@ -296,7 +277,7 @@ describe('Historical rate permission flow', () => {
       return null;
     });
 
-    const anon = setup(false, unidentified);
+    const anon = setup(unidentified);
     await anon.ledger.syncNow();
     expect(callMarketAnalytics).toHaveBeenCalledWith('syncNow', {
       gameVersion: 'poe2',
@@ -306,7 +287,7 @@ describe('Historical rate permission flow', () => {
     expect(anon.workspace.selectPartition).toHaveBeenCalledWith(syncedPartition);
     anon.scope.stop();
 
-    const other = setup(false, { ...unidentified, account: 'OldAccount#1' });
+    const other = setup({ ...unidentified, account: 'OldAccount#1' });
     await other.ledger.syncNow();
     expect(other.workspace.selectPartition).not.toHaveBeenCalled();
     other.scope.stop();
@@ -432,6 +413,7 @@ describe('Market Analytics page version/league selectors and manual sync', () =>
     await vi.waitFor(() => expect(syncBtn().disabled).toBe(false));
     await selectRekaOption(accountTrigger(), 'OldAccount#1');
     await vi.waitFor(() => expect(syncBtn().disabled).toBe(true));
+    expect(syncBtn().title).toContain('Exile#1');
 
     // 切換到 PoE2 的 Dawn 與 Standard（尚無紀錄）：不自動打 syncNow
     await selectRekaOption(sourceTrigger(), 'poe2|international');

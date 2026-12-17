@@ -116,7 +116,7 @@ function parseFilters(data: unknown): MarketTradeDictionary['filters'] {
   };
 }
 
-interface AlignedItemShards {
+export interface AlignedItemShards {
   englishItems: string[];
   localizedItems: string[];
   items: Record<string, string>;
@@ -124,7 +124,7 @@ interface AlignedItemShards {
 }
 
 /** 兩份 items.json 以索引對齊；長度不同（或嚴格模式為空）代表無法安全對齊 */
-function alignItemShards(
+export function alignItemShards(
   english: unknown,
   localized: unknown,
   options: { requireNonEmpty?: boolean; preferFirst?: boolean } = {},
@@ -139,7 +139,8 @@ function alignItemShards(
   ) {
     throw new Error('items.json 索引無法對齊');
   }
-  const items: Record<string, string> = {};
+  // 無原型物件：英文名稱是 constructor、toString 之類時不會撞到 Object 的內建成員
+  const items: Record<string, string> = Object.create(null);
   const exactItems = new Map<string, string>();
   en.forEach((name, index) => {
     const translated = zh[index];

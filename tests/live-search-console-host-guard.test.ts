@@ -30,12 +30,12 @@ describe('LiveSearch Console Host Guard & Network Safety Net', () => {
           <div id="trade">
             <div class="toast-container" id="official-toast-container"></div>
             <button id="official-top-btn" type="button" class="top-btn"></button>
-            <div class="navigation" id="official-navigation">
-              <ul class="nav nav-tabs main">
+            <div class="trade__navigation" id="official-navigation">
+              <ul class="main">
                 <li class="menu-search active"><a id="nav-search-link" href="/trade/search">搜尋列表</a></li>
                 <li class="menu-exchange"><a id="nav-exchange-link" href="/trade/exchange">批量交易</a></li>
               </ul>
-              <ul class="nav nav-tabs account">
+              <ul class="account">
                 <li class="menu-about"><a id="nav-about-link" href="/trade/about">關於</a></li>
                 <li class="menu-settings"><a id="nav-settings-link" href="/trade/settings">設定</a></li>
                 <li class="menu-history"><a id="nav-history-link" href="/trade/history">歷史</a></li>
@@ -100,31 +100,29 @@ describe('LiveSearch Console Host Guard & Network Safety Net', () => {
                 </div>
               </div>
             </div>
-            <div id="vue3-portal">
-              <div class="results compact two" id="official-results">
-                <div class="row row-total" id="official-results-total"><h3>線上搜尋：顯示 1 筆</h3></div>
-                <div class="resultset" id="official-resultset">
-                  <div class="row" id="official-item-row-1" data-id="item-row-1">
-                    <div class="left">
-                      <button id="item-search-by-btn" class="searchBy" title="Filter by Item Stats"></button>
-                    </div>
-                    <div class="middle">
-                      <div class="item-popup" id="official-item-popup">魔血 重型腰帶</div>
-                      <div class="itemPopupAdditional" id="official-item-popup-additional"></div>
-                    </div>
-                    <div class="right">
-                      <button id="item-whisper-btn" type="button" class="btn btn-default direct-btn">Direct Whisper</button>
-                      <button id="item-hideout-btn" type="button" class="btn btn-default hideout-btn">Travel to Hideout</button>
-                      <span class="profile-link"><a id="seller-profile-link" href="/account/view-profile/seller123" target="_blank">seller123</a></span>
-                      <form id="non-search-card-form">
-                        <input id="non-search-card-input" type="text" />
-                        <button id="non-search-card-submit" type="submit">Apply Note</button>
-                      </form>
-                    </div>
+            <div class="results compact two" id="official-results">
+              <div class="row row-total" id="official-results-total"><h3>線上搜尋：顯示 1 筆</h3></div>
+              <div class="resultset" id="official-resultset">
+                <div class="row" id="official-item-row-1" data-id="item-row-1">
+                  <div class="left">
+                    <button id="item-search-by-btn" class="searchBy" title="Filter by Item Stats"></button>
                   </div>
-                  <div class="row controls">
-                    <button id="results-load-more-btn" class="btn load-more-btn"><span data-plugin-en="Load More">讀取更多</span></button>
+                  <div class="middle">
+                    <div class="item-popup" id="official-item-popup">魔血 重型腰帶</div>
+                    <div class="itemPopupAdditional" id="official-item-popup-additional"></div>
                   </div>
+                  <div class="right">
+                    <button id="item-whisper-btn" type="button" class="btn btn-default direct-btn">Direct Whisper</button>
+                    <button id="item-hideout-btn" type="button" class="btn btn-default hideout-btn">Travel to Hideout</button>
+                    <span class="profile-link"><a id="seller-profile-link" href="/account/view-profile/seller123" target="_blank">seller123</a></span>
+                    <form id="non-search-card-form">
+                      <input id="non-search-card-input" type="text" />
+                      <button id="non-search-card-submit" type="submit">Apply Note</button>
+                    </form>
+                  </div>
+                </div>
+                <div class="row controls">
+                  <button id="results-load-more-btn" class="btn load-more-btn"><span data-plugin-en="Load More">讀取更多</span></button>
                 </div>
               </div>
             </div>
@@ -169,7 +167,6 @@ describe('LiveSearch Console Host Guard & Network Safety Net', () => {
       document.getElementById('host-wrapper')!,
       document.getElementById('trade')!,
       document.getElementById('app')!,
-      document.getElementById('vue3-portal')!,
       document.getElementById('official-results')!,
       document.getElementById('official-resultset')!,
       document.getElementById('official-item-row-1')!,
@@ -453,6 +450,29 @@ describe('LiveSearch Console Host Guard & Network Safety Net', () => {
     expect(officialLiveWsCreated).toBe(true);
   });
 
+  it('新版頁框（pathofexile2.com）：隱藏帳號列、導覽列、搜尋區與頁尾，保留 #app 與 main.trade__main 結果區', () => {
+    document.body.innerHTML = `
+      <div id="app">
+        <div class="account-bar" id="next-account-bar"></div>
+        <nav class="poe2-nav" id="next-nav"><div class="trade__navigation"></div></nav>
+        <main class="trade__main" id="next-main">
+          <div class="top" id="next-top"><div class="search-panel"></div></div>
+          <div class="results" id="next-results"><div class="resultset"><div class="row"></div></div></div>
+        </main>
+        <footer class="footer" id="next-footer"></footer>
+      </div>`;
+    const guard = createLiveSearchConsoleHostGuard({ doc: document, dispatchGuardState: () => {} });
+    guard.start();
+
+    for (const id of ['next-account-bar', 'next-nav', 'next-top', 'next-footer']) {
+      expect(document.getElementById(id)!.getAttribute('data-poexd-console-hidden')).toBe('true');
+    }
+    for (const id of ['app', 'next-main', 'next-results']) {
+      expect(document.getElementById(id)!.getAttribute('data-poexd-console-hidden')).toBeNull();
+    }
+    guard.dispose();
+  });
+
   it('結果區內的 DOM 變動不觸發全頁重掃；結果區外的變動仍會重新套用守衛', async () => {
     document.body.innerHTML = buildOfficialTradeDomFixture();
     const guard = createLiveSearchConsoleHostGuard({ doc: document, dispatchGuardState: () => {} });
@@ -564,8 +584,6 @@ describe('LiveSearch Console Host Guard & Network Safety Net', () => {
   it('4. poe-next .trade__navigation: hides, blocks navigation clicks, emits CSS rule, and restores on dispose', () => {
     document.body.innerHTML = buildOfficialTradeDomFixture();
     const navEl = document.getElementById('official-navigation')!;
-    navEl.className = 'trade__navigation';
-    for (const ul of navEl.querySelectorAll('ul')) ul.classList.remove('nav', 'nav-tabs');
 
     const guard = createLiveSearchConsoleHostGuard({ doc: document, dispatchGuardState: () => {} });
     guard.start();

@@ -129,9 +129,16 @@ const currentHostname = (): string =>
 export function getUsableLiveTradeData(
   version: PoeVersion,
   displayLocale: SupportedLocale | string,
-  hostname: string = currentHostname(),
+  hostname?: string,
+  pathname?: string,
 ): LiveTradeDataSnapshot | undefined {
-  if (isMarketTranslationHost(hostname) && displayLocale !== 'en') {
+  const resolvedHost = hostname ?? currentHostname();
+  const resolvedPath =
+    pathname ??
+    (hostname === undefined && typeof window !== 'undefined' && window.location
+      ? window.location.pathname
+      : undefined);
+  if (isMarketTranslationHost(resolvedHost, resolvedPath) && displayLocale !== 'en') {
     const market = marketSnapshots.value[version];
     return market && market.pageLocale === displayLocale ? market : undefined;
   }

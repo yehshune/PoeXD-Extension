@@ -29,9 +29,7 @@ const controlId = (id: string) => `sidebar-module-${id}`;
         <SettingsRow
           :label="getSidebarModuleLabel(module.id)"
           :details="getSidebarModuleDescription(module.id)"
-          :keywords="
-            module.id === 'pob-build' ? [t('pobShare.settings.label'), 'pobb.in', 'pastebin'] : []
-          "
+          :keywords="module.id === 'pob-build' ? [t('pobShare.settings.label'), 'pastebin'] : []"
           :control-id="controlId(module.id)"
           class="rounded-md py-[var(--pxd-space-xs)] transition-opacity"
           :class="props.values[module.preferenceKey] ? '' : 'opacity-70'"

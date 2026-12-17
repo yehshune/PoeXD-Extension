@@ -114,7 +114,8 @@ export async function waitForTradeReady(page: Page, options: ReadyOptions = {}):
   if (await isCloudflareChallenge(page)) {
     throw new Error('目前停在 Cloudflare 驗證頁，請在 dev 瀏覽器手動通過後再執行');
   }
-  await page.locator('#trade').waitFor({ timeout });
+  // 舊版頁框的市集根元素是 #trade，pathofexile2.com 的新版頁框是 main.trade__main
+  await page.locator(':is(#trade, main.trade__main)').first().waitFor({ timeout });
   if (options.extension ?? true) {
     await page.locator(EXTENSION_HOST_SELECTOR).first().waitFor({ state: 'attached', timeout });
   }

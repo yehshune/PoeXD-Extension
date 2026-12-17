@@ -8,10 +8,10 @@ import { serializeTradeHistoryObserved } from '@/utils/event-contracts';
 import { buildTradeHistoryUrl } from '@/utils/market-analytics/trade-history-url';
 import { parseMarketAnalyticsCommand } from '@/utils/market-analytics/messaging';
 
-function pageWithProfile(href: string | null) {
+function pageWithProfile(href: string | null, text = 'Me') {
   document.body.innerHTML = href
-    ? `<header><a href="${href}">Me</a></header>`
-    : '<header></header>';
+    ? `<div id="statusBar"><span class="statusItem loggedInStatus"><a href="${href}">${text}</a></span></div>`
+    : '<div id="statusBar"></div>';
   return document;
 }
 
@@ -81,11 +81,47 @@ function capture(overrides: Record<string, unknown> = {}) {
 }
 
 describe('Sale history capture on the official Trade page', () => {
-  it('reads the logged-in account from the profile link, or null when absent', () => {
+  it('reads the logged-in account from #statusBar, normalizes hyphenated slugs, and ignores seller links', () => {
     expect(readLoggedInAccount(pageWithProfile('/account/view-profile/Exile%231234'))).toBe(
       'Exile#1234',
     );
+    // 舊版頁框官方 HTML：href 是連字號 slug，文字是 # 識別碼
+    expect(
+      readLoggedInAccount(pageWithProfile('/account/view-profile/Exile-1234', 'Exile#1234')),
+    ).toBe('Exile#1234');
+    // 即使連結文字不是帳號名，尾端 -4 位數字也正規化為 #1234
+    expect(readLoggedInAccount(pageWithProfile('/account/view-profile/Trader-5678', 'Me'))).toBe(
+      'Trader#5678',
+    );
+    // 連結文字含內部換行／空白時不直接採用，退回解碼 href
+    expect(
+      readLoggedInAccount(pageWithProfile('/account/view-profile/Exile-1234', 'Exile \n #1234')),
+    ).toBe('Exile#1234');
     expect(readLoggedInAccount(pageWithProfile(null))).toBeNull();
+
+    // 舊版頁框未登入時，不得把搜尋結果裡的賣家連結誤認成登入帳號
+    document.body.innerHTML = `<div id="statusBar"><a href="/login">Log In</a></div>
+      <div id="trade"><div class="results"><div class="row">
+        <span class="profile-link"><a href="/account/view-profile/Seller-4321">Seller#4321</a></span>
+      </div></div></div>`;
+    expect(readLoggedInAccount(document)).toBeNull();
+  });
+
+  it('reads the account name from the account bar on the new page frame even when search results exist', () => {
+    document.body.innerHTML = `<div id="app"><div class="account-bar">
+      <button class="account-bar__account-name"><span class="account-bar__title-style"> Exile#1234 </span></button>
+    </div><main class="trade__main"><div class="results"><div class="row">
+      <span class="profile-link"><a href="//[object Object]/account/view-profile/Seller%234321">Seller#4321</a></span>
+    </div></div></main></div>`;
+    expect(readLoggedInAccount(document)).toBe('Exile#1234');
+
+    // 未登入時帳號列沒有帳號按鈕，即使有查價結果也不得誤抓賣家帳號
+    document.body.innerHTML = `<div id="app"><div class="account-bar"></div><main class="trade__main">
+      <div class="results"><div class="row">
+        <span class="profile-link"><a href="//[object Object]/account/view-profile/Seller%234321">Seller#4321</a></span>
+      </div></div>
+    </main></div>`;
+    expect(readLoggedInAccount(document)).toBeNull();
   });
 
   it('forwards observed history with the account and remembers the league for polling', () => {
@@ -206,6 +242,42 @@ describe('Sale history capture on the official Trade page', () => {
       expect.objectContaining({ credentials: 'same-origin' }),
     );
     await expect(page.relayLeagues({ gameVersion: 'poe2' })).resolves.toEqual([]);
+  });
+
+  it('relays PoE2 leagues from /internal-api/content/trade on pathofexile2.com', async () => {
+    const fetchClient = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            context: {
+              realm: 'poe2',
+              leagues: [
+                { id: 'Conquerors of Wraeclast', realm: 'poe2', text: 'Conquerors of Wraeclast' },
+                { id: 'Standard', realm: 'poe2', text: 'Standard' },
+              ],
+            },
+          }),
+          { status: 200 },
+        ),
+    );
+    const page = capture({
+      version: 'poe2',
+      location: {
+        origin: 'https://pathofexile2.com',
+        hostname: 'pathofexile2.com',
+        pathname: '/trade/search/poe2/Conquerors%20of%20Wraeclast',
+      },
+      fetchClient,
+    });
+
+    await expect(page.relayLeagues({ gameVersion: 'poe2' })).resolves.toEqual([
+      { id: 'Conquerors of Wraeclast', text: 'Conquerors of Wraeclast' },
+      { id: 'Standard', text: 'Standard' },
+    ]);
+    expect(fetchClient).toHaveBeenCalledWith(
+      '/internal-api/content/trade',
+      expect.objectContaining({ credentials: 'same-origin' }),
+    );
   });
 });
 

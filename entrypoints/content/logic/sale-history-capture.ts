@@ -14,8 +14,13 @@ import {
   parseTradeHistoryUrl,
 } from '@/utils/market-analytics/trade-history-url';
 import { resolveTradeRealmId } from '@/utils/trade-realms';
+import { NEXT_FRAME_ACCOUNT_BAR_SELECTOR } from '@/utils/trade-page-dom';
 import { callMarketAnalytics } from '@/utils/market-analytics/client';
-import { UNIDENTIFIED_ACCOUNT, type SalePartition } from '@/utils/market-analytics/sale-record';
+import {
+  normalizeAccount,
+  UNIDENTIFIED_ACCOUNT,
+  type SalePartition,
+} from '@/utils/market-analytics/sale-record';
 import { createSaleHistoryStrip, isTradeHistoryPath } from './sale-history-strip';
 import type {
   MarketAnalyticsIngestRequest,
@@ -25,23 +30,42 @@ import type {
   MarketAnalyticsTabInfo,
 } from '@/utils/market-analytics/messaging';
 
-const PROFILE_LINK_SELECTOR = 'a[href*="/account/view-profile/"]';
-const MAX_ACCOUNT_LENGTH = 128;
+/**
+ * 舊版頁框（www.pathofexile.com、台服、騰訊服）的登入帳號只出現在頁首 `#statusBar`；
+ * 必須限定在 `#statusBar` 內，避免把搜尋結果裡的賣家個人檔案連結誤當成自己的帳號。
+ */
+const LEGACY_PROFILE_LINK_SELECTOR = '#statusBar a[href*="/account/view-profile/"]';
+/** 新版頁框（pathofexile2.com）的帳號列只顯示帳號名稱，沒有個人檔案連結；未登入時沒有這個按鈕 */
+const NEXT_FRAME_ACCOUNT_NAME_SELECTOR = `${NEXT_FRAME_ACCOUNT_BAR_SELECTOR} .account-bar__account-name`;
 
-/** 從頁首個人檔案連結讀登入帳號（`name#1234`）；未登入或結構改變時回傳 null */
-export function readLoggedInAccount(doc: Document): string | null {
-  for (const link of doc.querySelectorAll<HTMLAnchorElement>(PROFILE_LINK_SELECTOR)) {
-    const href = link.getAttribute('href') ?? '';
-    const segment = href.split('/account/view-profile/')[1]?.split(/[/?#]/)[0];
-    if (!segment) continue;
-    try {
-      const account = decodeURIComponent(segment).trim();
-      if (account && account.length <= MAX_ACCOUNT_LENGTH) return account;
-    } catch {
-      // 無法解碼的連結略過
-    }
+const validAccount = (value: string | null | undefined): string | null => {
+  const normalized = normalizeAccount(value);
+  return normalized === UNIDENTIFIED_ACCOUNT ? null : normalized;
+};
+
+function accountFromProfileLink(link: HTMLAnchorElement): string | null {
+  // 舊版頁框連結文字已是 `name#1234`，而 href 往往是 URL slug `name-1234`；
+  // 僅在文字含 `#` 且不含內部空白／換行時直接採用，否則退回解碼 href
+  const text = validAccount(link.textContent);
+  if (text && text.includes('#') && !/\s/.test(text)) return text;
+  const href = link.getAttribute('href') ?? '';
+  const segment = href.split('/account/view-profile/')[1]?.split(/[/?#]/)[0];
+  if (!segment) return null;
+  try {
+    return validAccount(decodeURIComponent(segment));
+  } catch {
+    // 無法解碼的連結略過
+    return null;
   }
-  return null;
+}
+
+/** 從頁首讀登入帳號（`name#1234`）：舊版頁框讀 `#statusBar` 個人檔案連結，新版頁框讀帳號列；未登入或結構改變時回傳 null */
+export function readLoggedInAccount(doc: Document): string | null {
+  for (const link of doc.querySelectorAll<HTMLAnchorElement>(LEGACY_PROFILE_LINK_SELECTOR)) {
+    const account = accountFromProfileLink(link);
+    if (account) return account;
+  }
+  return validAccount(doc.querySelector(NEXT_FRAME_ACCOUNT_NAME_SELECTOR)?.textContent);
 }
 
 export interface SaleHistoryCaptureDeps {
@@ -95,6 +119,7 @@ export function installSaleHistoryCapture(
         syncNow: (target) => callMarketAnalytics('syncNow', target),
         openPage: () => extensionMessaging.sendMessage('marketAnalytics:openPage', undefined),
         onChange: (listener) => extensionMessaging.onMessage('marketAnalytics:change', listener),
+        onRouteChange: subscribeTradeRouteChange,
       }),
     ...partial,
   };
@@ -145,7 +170,8 @@ export function installSaleHistoryCapture(
   });
 
   const stopDescribe = deps.onDescribe(() => {
-    const league = getTradeLeague(deps.location.pathname) ?? lastHistoryLeague;
+    const league =
+      getTradeLeague(deps.location.pathname, deps.location.hostname) ?? lastHistoryLeague;
     return {
       gameVersion: deps.version,
       ...(league ? { league } : {}),
@@ -189,7 +215,9 @@ export function installSaleHistoryCapture(
   const stopRelayLeagues = deps.onRelayLeagues(async (request) => {
     if (request.gameVersion !== deps.version) return [];
     try {
-      return await fetchTradeLeagues(deps.version, deps.fetchClient);
+      return await fetchTradeLeagues(deps.version, deps.fetchClient, {
+        hostname: deps.location.hostname,
+      });
     } catch (error) {
       console.warn('[MarketAnalytics] 無法讀取聯盟清單:', error);
       return [];
@@ -218,6 +246,65 @@ function observeResourceUrls(listener: (url: string) => void): () => void {
     return () => {};
   }
   return () => observer.disconnect();
+}
+
+const ROUTE_FALLBACK_POLL_MS = 2000;
+
+interface RouteWatcherWindow {
+  location: { pathname: string };
+  addEventListener(type: 'popstate', listener: () => void): void;
+  removeEventListener(type: 'popstate', listener: () => void): void;
+  setInterval(handler: () => void, timeout: number): ReturnType<typeof setInterval>;
+  clearInterval(id: ReturnType<typeof setInterval>): void;
+  navigation?: {
+    addEventListener(type: 'currententrychange', fn: () => void): void;
+    removeEventListener(type: 'currententrychange', fn: () => void): void;
+  };
+}
+
+/**
+ * 監聽市集頁內 SPA 路由變化：
+ * - 結合 `poexd-history-changed`、`popstate` 與 Navigation API `currententrychange`，
+ *   以 `pathname` 去重避免同一次導航觸發多次回呼（例如重複 `loadStatus`）。
+ * - 無 Navigation API（Firefox）時保留輪詢兜底，避免主世界攔截器未注入時漏掉 `pushState`。
+ */
+export function subscribeTradeRouteChange(
+  listener: () => void,
+  options: {
+    win?: RouteWatcherWindow;
+    listenHistoryChanged?: (fn: () => void) => () => void;
+  } = {},
+): () => void {
+  const win =
+    options.win ?? (typeof window !== 'undefined' ? (window as RouteWatcherWindow) : undefined);
+  const listenHistoryChanged =
+    options.listenHistoryChanged ??
+    ((fn: () => void) => listenPoeEvent('poexd-history-changed', fn));
+  let lastPath = win?.location.pathname;
+  const notify = () => {
+    const nextPath = win?.location.pathname;
+    if (nextPath !== undefined && nextPath === lastPath) return;
+    lastPath = nextPath;
+    listener();
+  };
+
+  const cleanups: Array<() => void> = [];
+  cleanups.push(listenHistoryChanged(notify));
+  if (win) {
+    win.addEventListener('popstate', notify);
+    cleanups.push(() => win.removeEventListener('popstate', notify));
+    const navigation = win.navigation;
+    if (navigation) {
+      navigation.addEventListener('currententrychange', notify);
+      cleanups.push(() => navigation.removeEventListener('currententrychange', notify));
+    } else {
+      const timer = win.setInterval(notify, ROUTE_FALLBACK_POLL_MS);
+      cleanups.push(() => win.clearInterval(timer));
+    }
+  }
+  return () => {
+    for (const cleanup of cleanups.splice(0)) cleanup();
+  };
 }
 
 function emptyHeaders(): MarketAnalyticsRelayResponse['headers'] {

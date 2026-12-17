@@ -2,13 +2,17 @@ import { normalizeSpace } from './market-result-labels';
 import { tradeTextTemplatePairs, tradeTextToModTemplate } from './market-mod-lines';
 
 /**
- * 結果列的「賦予技能」行（PoE 2 `stat.skill.*`）。
+ * 結果列的「賦予技能」行（PoE 2 `stat.skill.*` 與無 `data-field` 的內建武器技能列）。
  *
  * trade-stats 的寫法一律是 `Grants Skill: Level # <技能>`，但結果列有幾種變形：
  * - 盾牌／輕盾等無等級技能省略 `Level #`（`Grants Skill: Raise Shield`）。
  * - 官方 poe-next 拿掉了冒號，兩段之間只隔一個空白節點（`Grants Skill` `Level 9 …`）。
- * - 尚未收進 trade-stats 的新技能只能逐段查 labels。
+ * - 武器內建技能（如長矛的 `Spear Throw`）在官方結果裡沒有 `stat.skill.*` hash，直接渲染成無 `data-field` 的 `span.item-popup__property--skill`。
+ * - 尚未收進 trade-stats 的新技能或無 hash 技能只能逐段查 labels。
  */
+
+/** 官方 poe-next 無 `stat.skill.*` 代碼的賦予技能列 */
+export const SKILL_LINE_SELECTOR = 'span.item-popup__property--skill:not([data-field])';
 
 const SKILL_LEVEL_TOKEN = /\bLevel #\s+|等級 #\s+|等级 #\s+/;
 /** 開頭的冒號（`Grants Skill: `、`賦予技能: `） */

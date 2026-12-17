@@ -43,17 +43,6 @@ function createBridge() {
   return { bridge, events, listeners };
 }
 
-/** 模擬官方 Vue 3 頁面：靜態資料掛在 `#trade.__vue_app__` 根元件 proxy 的 `static_` */
-function mountVue3Trade(staticData: Record<string, unknown>) {
-  const tradeEl = document.createElement('div');
-  tradeEl.id = 'trade';
-  (tradeEl as any).__vue_app__ = {
-    _container: { _vnode: { component: { proxy: { static_: staticData } } } },
-  };
-  document.body.appendChild(tradeEl);
-  return tradeEl;
-}
-
 /** 模擬官方 poe-next 頁面：靜態資料掛在 `#trade.__vue_app__._context.provides.static_` */
 function mountPoeNextTrade(staticData: Record<string, unknown>) {
   const tradeEl = document.createElement('div');
@@ -63,6 +52,33 @@ function mountPoeNextTrade(staticData: Record<string, unknown>) {
   };
   document.body.appendChild(tradeEl);
   return tradeEl;
+}
+
+/**
+ * 模擬新版頁框（pathofexile2.com）：Vue app 掛在 `body > #app`，app 層沒有 `static_`；
+ * Trade 主元件在 App > ErrorBoundary > RouterView > AppWrapper 底下約第 10 層 vnode，從 proxy 讀到 inject 的 `static_`。
+ */
+function mountNextFrameTrade(staticData: Record<string, unknown>) {
+  const tradeRoot = {
+    proxy: {
+      static_: staticData,
+      save: () => {},
+      updateUrl: () => {},
+      setPropertyFilterGroupDisabled: () => {},
+      loaded: true,
+    },
+  };
+  let node: Record<string, unknown> = { component: tradeRoot };
+  for (let depth = 0; depth < 8; depth++) node = { children: [node] };
+  const app = document.createElement('div');
+  app.id = 'app';
+  app.innerHTML = '<main class="trade__main"></main>';
+  (app as any).__vue_app__ = {
+    _context: { provides: {} },
+    _container: { _vnode: { component: { proxy: {}, subTree: node } } },
+  };
+  document.body.appendChild(app);
+  return tradeRoot.proxy;
 }
 
 const liveEvents = (events: DispatchedEvent[]) =>
@@ -144,9 +160,9 @@ describe('sendLiveTradeData（MAIN world）', () => {
     resetLiveTradeDataSentForTests();
   });
 
-  it('從 Vue 3 根元件的 static_ 送出 propertyFilters 與 knownStats，同一份不重送', () => {
+  it('從 poe-next provides.static_ 送出 propertyFilters 與 knownStats，同一份不重送', () => {
     const staticData = { propertyFilters: enFilters, knownStats: enStats };
-    mountVue3Trade(staticData);
+    mountPoeNextTrade(staticData);
     const { bridge, events } = createBridge();
 
     sendLiveTradeData(bridge);
@@ -164,7 +180,7 @@ describe('sendLiveTradeData（MAIN world）', () => {
       'pseudo.a': { id: 'pseudo.a', text: 'A', type: 'pseudo' },
       'explicit.b': { id: 'explicit.b', text: 'B', type: 'explicit' },
     };
-    mountVue3Trade({ propertyFilters: enFilters, knownStatsFlat });
+    mountPoeNextTrade({ propertyFilters: enFilters, knownStatsFlat });
     const { bridge, events } = createBridge();
 
     sendLiveTradeData(bridge);
@@ -177,8 +193,18 @@ describe('sendLiveTradeData（MAIN world）', () => {
     expect(payload?.statLabels).toBeNull();
   });
 
+  it('新版頁框：從深層 Trade 主元件找到 static_ 並送出', () => {
+    const proxy = mountNextFrameTrade({ propertyFilters: enFilters, knownStats: enStats });
+    const { bridge, events } = createBridge();
+
+    expect(getTradeRootComponent()).toBe(proxy);
+    sendLiveTradeData(bridge);
+    expect(liveEvents(events)).toHaveLength(1);
+    expect(parsePoeLiveTradeData(liveEvents(events)[0].payload)?.filters).not.toBeNull();
+  });
+
   it('頁面資料尚未載入時不送', () => {
-    mountVue3Trade({});
+    mountPoeNextTrade({});
     const { bridge, events } = createBridge();
     sendLiveTradeData(bridge);
     expect(events).toHaveLength(0);
@@ -219,23 +245,8 @@ describe('initPoeRuntimeReader（MAIN world）', () => {
     expect(decoded?.filters?.groups).toEqual(bundledEn.groups);
   });
 
-  it('Vue 3 頁面上輪詢就能送出即時市集資料，不再另外序列化 knownStatsFlat', () => {
-    mountVue3Trade({
-      knownStatsFlat: { 'pseudo.a': { id: 'pseudo.a', text: 'A', type: 'pseudo' } },
-      propertyFilters: enFilters,
-      knownStats: enStats,
-    });
-    const { bridge, events } = createBridge();
-
-    initPoeRuntimeReader(bridge);
-    vi.advanceTimersByTime(301); // 輪詢命中後再等主執行緒閒置
-
-    expect(events.some((event) => event.type === 'poexd-known-stats')).toBe(false);
-    expect(liveEvents(events)).toHaveLength(1);
-  });
-
   it('側邊欄請求 known stats 時補送即時市集資料（已送過就不重送）', () => {
-    mountVue3Trade({ propertyFilters: enFilters, knownStats: enStats });
+    mountPoeNextTrade({ propertyFilters: enFilters, knownStats: enStats });
     const { bridge, events, listeners } = createBridge();
     initPoeRuntimeReader(bridge);
 
@@ -246,7 +257,7 @@ describe('initPoeRuntimeReader（MAIN world）', () => {
   });
 
   it('回應 content script 的請求；強制重送避免監聽掛載前派發被略過', () => {
-    mountVue3Trade({ propertyFilters: enFilters, knownStats: enStats });
+    mountPoeNextTrade({ propertyFilters: enFilters, knownStats: enStats });
     const { bridge, events, listeners } = createBridge();
     initPoeRuntimeReader(bridge);
 

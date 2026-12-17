@@ -145,6 +145,11 @@ describe('SalesAnalyticsWorkspace version and league picker', () => {
     await workspace.selectAccount('OldAccount#1');
     expect(workspace.partition.value?.account).toBe('OldAccount#1');
     expect(workspace.canSync.value).toBe(false);
+    expect(workspace.syncability.value).toEqual({
+      ok: false,
+      reason: 'account-mismatch',
+      openAccount: 'Active#2',
+    });
   });
 
   it('guards rapid switches and overlapping refreshSources calls against stale async completion', async () => {

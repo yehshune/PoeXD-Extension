@@ -1,5 +1,6 @@
 import type { I18nKey } from './i18n';
 import type { SettingsSectionId } from './sidebar-modules';
+import type { PoeVersion } from './trade-context';
 
 /** 改版提示可直接執行的動作 */
 export type ReleaseHighlightAction = 'open-market-analytics';
@@ -16,6 +17,8 @@ export type ReleaseHighlight = {
   /** 顯示此項目的版本系列，格式為 `major.minor` */
   readonly release: string;
   readonly labelKey: I18nKey;
+  /** 指定遊戲版本時只於該版本市集顯示（例如 PoE 2 專屬功能） */
+  readonly version?: PoeVersion;
 } & (
   | {
       readonly section: SettingsSectionId;
@@ -78,6 +81,14 @@ export const RELEASE_HIGHLIGHTS: readonly ReleaseHighlight[] = Object.freeze([
     action: 'open-market-analytics',
     labelKey: 'onboarding.update.highlight.marketAnalytics',
   },
+  {
+    id: 'rune-override',
+    release: '1.18',
+    version: 'poe2',
+    section: 'resultDisplay',
+    rowId: 'enable-item-normalizer',
+    labelKey: 'onboarding.update.highlight.runeOverride',
+  },
 ]);
 
 /** 取出 `major.minor`；接受 `1.12.0`、`v1.12.3` 等格式，無法解析時回傳 null */
@@ -107,11 +118,13 @@ export function getReleaseHighlights(
   version: string | undefined,
   highlights: readonly ReleaseHighlight[] = RELEASE_HIGHLIGHTS,
   sinceVersion?: string,
+  gameVersion?: PoeVersion,
 ): readonly ReleaseHighlight[] {
   const series = toReleaseSeries(version);
   if (!series) return [];
   const since = toReleaseSeries(sinceVersion);
   return highlights.filter((highlight) => {
+    if (gameVersion && highlight.version && highlight.version !== gameVersion) return false;
     if (compareSeries(highlight.release, series) > 0) return false;
     if (highlight.release === series) return true;
     return since === null || compareSeries(highlight.release, since) > 0;

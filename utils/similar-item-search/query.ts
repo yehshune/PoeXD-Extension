@@ -60,7 +60,7 @@ const boundOf = (threshold: number | undefined, negative = false, limit?: number
 
 /**
  * 放寬 `count` 群組裡每條參考詞綴的軟下限（來源數值的百分比）：沒有階級表可用時的預設
- * （pseudo 總和、觸媒飾品）。有階級表時改用 `softFloors`（往下放兩階的下限）。
+ * （pseudo 總和、催化劑飾品）。有階級表時改用 `softFloors`（往下放兩階的下限）。
  */
 const COUNT_SOFT_FLOOR = 70;
 /** 放寬時一定要有的核心詞綴：來源物品 T1／T2 的參考詞綴 */
@@ -131,7 +131,7 @@ function userThresholdBound(stat: DraftStat): Bound {
 
 function softFloorOf(stat: DraftStat, override?: number): Bound {
   if (stat.valueless) return {};
-  // 飾品觸媒：軟下限以 0% 品質基準計算，不擋掉同階未上觸媒的物品
+  // 飾品催化劑：軟下限以 0% 品質基準計算，不擋掉同階未上催化劑的物品
   const percent = thresholdFor(stat.baselineValue ?? stat.value, COUNT_SOFT_FLOOR);
   // 階級表的下限（往下兩階）只會收緊：階距寬的詞綴（生命回復）往下兩階可能只剩一半
   const soft =

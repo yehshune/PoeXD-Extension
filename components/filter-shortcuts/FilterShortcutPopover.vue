@@ -175,11 +175,11 @@ const handleOpenChange = (nextOpen: boolean) => {
     >
       <header
         ref="headerRef"
-        class="flex items-center justify-between gap-[var(--pxd-space-sm)] border-b border-border px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)]"
+        class="flex items-center justify-between gap-[var(--pxd-space-md)] border-b border-border px-[var(--pxd-space-lg)] py-[var(--pxd-space-md)]"
       >
-        <div class="flex min-w-0 items-baseline gap-[var(--pxd-space-xs)]">
+        <div class="flex min-w-0 items-baseline gap-[var(--pxd-space-sm)]">
           <span
-            class="min-w-0 truncate text-[length:var(--pxd-font-secondary)] font-semibold text-foreground"
+            class="min-w-0 truncate text-[length:var(--pxd-font-secondary)] font-medium text-foreground"
           >
             {{ entry.fieldLabel }}
           </span>
@@ -192,19 +192,19 @@ const handleOpenChange = (nextOpen: boolean) => {
           type="button"
           variant="ghost"
           size="sm"
-          class="h-6 shrink-0 px-1.5 text-[length:var(--pxd-font-micro)] text-muted-foreground"
+          class="h-6 shrink-0 gap-1 px-2 text-[length:var(--pxd-font-micro)] text-muted-foreground hover:text-foreground"
           :disabled="!canReset"
           :title="t('filterShortcuts.clearOneTooltip')"
           data-testid="shortcut-popover-clear"
           @click="emit('clear')"
         >
-          <RotateCcw class="size-3" />
+          <RotateCcw class="size-3.5" :stroke-width="1.5" />
           {{ t('filterShortcuts.clearOne') }}
         </Button>
       </header>
 
       <div
-        class="flex flex-col gap-[var(--pxd-space-sm)] p-[var(--pxd-space-md)] group-data-[side=bottom]:flex-col-reverse"
+        class="flex flex-col gap-[var(--pxd-space-lg)] p-[var(--pxd-space-lg)] group-data-[side=bottom]:flex-col-reverse"
       >
         <template v-if="entry.kind === 'numeric'">
           <!-- 手動精調輸入列（開在上方時置於上層，不擋高頻快捷數字格） -->
@@ -237,8 +237,10 @@ const handleOpenChange = (nextOpen: boolean) => {
             </Button>
           </form>
 
+          <div v-if="entry.options.length > 0" class="h-px bg-border/60" aria-hidden="true" />
+
           <!-- 高頻快捷數字格（最貼近按鈕那一側） -->
-          <div v-if="entry.options.length > 0" class="flex flex-col gap-[var(--pxd-space-xs)]">
+          <div v-if="entry.options.length > 0" class="flex flex-col gap-[var(--pxd-space-md)]">
             <ToggleGroup
               type="single"
               variant="outline"

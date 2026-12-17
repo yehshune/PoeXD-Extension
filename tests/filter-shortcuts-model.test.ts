@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   FILTER_SHORTCUT_MAX_RANGE_VALUES,
   checkShortcutConflict,
+  createFilterShortcutForField,
   expandNumericRange,
   filterShortcutKey,
   formatCompactNumber,
@@ -192,6 +193,23 @@ describe('Filter Shortcut Values model', () => {
         { group: 'misc_filters', field: 'ilvl', defaultMin: 80 },
         { group: 'misc_filters', field: 'corrupted' },
       ]);
+    });
+
+    it('provides socket range presets for rune_sockets and total_augment_sockets', () => {
+      for (const field of ['rune_sockets', 'total_augment_sockets']) {
+        expect(
+          createFilterShortcutForField({
+            group: 'equipment_filters',
+            field,
+            kind: 'numeric',
+          }),
+        ).toEqual({
+          group: 'equipment_filters',
+          field,
+          values: { from: 1, to: 3, step: 1 },
+          defaultMin: 2,
+        });
+      }
     });
   });
 

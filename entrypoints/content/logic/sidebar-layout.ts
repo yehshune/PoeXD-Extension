@@ -14,6 +14,7 @@ import { syncUiRuntimeTokens } from '@/lib/tokens';
 import { applyThemeFromPreferences } from '@/lib/theme/theme-runtime';
 import { appendShadowHostStyle } from './shadow-host-style';
 import { collapsedTabTopCss } from '@/utils/collapsed-tab-position';
+import { PAGE_FRAME_CSS_SELECTOR, queryPageFrame } from '@/utils/trade-page-dom';
 import {
   SIDEBAR_INSET_LEFT_ATTR,
   SIDEBAR_INSET_LEFT_VAR,
@@ -54,8 +55,8 @@ function resolvePageLayoutMetrics({
 }
 
 /**
- * 官網 `.content` 讓出側邊欄位置的樣式。
- * - 不對 `.content` 套用寬度過場動畫（`transition: none`）：官方市集有上萬 DOM 節點，
+ * 官網頁面容器（舊版 `.content`、新版 `#app`）讓出側邊欄位置的樣式。
+ * - 不對頁面容器套用寬度過場動畫（`transition: none`）：官方市集有上萬 DOM 節點，
  *   逐幀改動寬度會觸發整頁重排與重繪掉幀；僅保留側邊欄自身純 GPU `transform` 滑動動畫。
  * - Toast 邊距變數限定在 `poexd-toast-container` 而非 `:root`，避免改動側欄寬度時觸發整份官方文件樣式重算。
  */
@@ -66,7 +67,7 @@ function buildPageLayoutCss(state: PageLayoutState): string {
         ${SIDEBAR_INSET_LEFT_VAR}: ${pageMarginLeft}px;
         ${SIDEBAR_INSET_RIGHT_VAR}: ${pageMarginRight}px;
       }
-      .content {
+      ${PAGE_FRAME_CSS_SELECTOR} {
         transition: none !important;
         width: ${pageWidth} !important;
         margin-left: ${pageMarginLeft}px !important;
@@ -308,7 +309,7 @@ export async function mountSidebarLayout(
     syncLayoutInsetAttrs(layoutStyle, metrics.pageMarginLeft, metrics.pageMarginRight);
     syncToastHostInsets(metrics.pageMarginLeft, metrics.pageMarginRight);
 
-    const contentEl = document.querySelector<HTMLElement>('.content');
+    const contentEl = queryPageFrame();
     if (!contentEl) {
       writeLayoutCss(state);
       return;
@@ -317,7 +318,7 @@ export async function mountSidebarLayout(
     styledContentEl = contentEl;
     applyDirectContentLayout(contentEl, state);
     // 拖曳寬度期間只寫 inline（熱路徑）；拖曳結束、收合、換邊等低頻事件時同步 <style> 當備援，
-    // 避免官方重建 .content 讓 inline 消失後套到預留版面時的過期寬度
+    // 避免官方重建頁面容器讓 inline 消失後套到預留版面時的過期寬度
     if (!isResizing) writeLayoutCss(state);
   };
   const updateLayout = () => {

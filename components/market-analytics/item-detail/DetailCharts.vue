@@ -15,9 +15,8 @@ import DetailScatterPlot, { type ScatterPoint } from './DetailScatterPlot.vue';
 import { formatModValue, formatShortDate, timeTicks, sequentialColor } from './detail-format';
 
 /**
- * 詳細檢視的兩張圖，上下排列，只畫實際售出：上面是每筆售價對售出時間（點依選定詞綴的數值深淺上色），
- * 下面是每筆售價對選定詞綴的數值。不畫行情線或趨勢線。
- * 圖的讀法收在標題旁的說明圖示裡。滑過點顯示那一筆的物品卡（上方附這張圖的數值），點一下釘選。
+ * 詳細檢視雙圖分析面板：左右並列呈現「售價走勢」與「詞綴數值與售價」，上方共用「觀察詞綴」選單與色階圖例，
+ * 兩張圖語意直接連動，並釋放垂直高度讓下方售出明細表進入首屏。只畫實際售出，不畫行情線或趨勢線。
  */
 const props = defineProps<{
   detail: ItemDetail;
@@ -106,7 +105,6 @@ const modLines = computed(
     ),
 );
 
-// 物品卡上方的摘要：釘選後換了詞綴，摘要跟著這張圖的新數值更新（換掉後已不在詞綴圖上的點就不帶摘要）
 const priceSummary =
   (id: string): Summary =>
   () =>
@@ -118,72 +116,20 @@ const modSummary =
 </script>
 
 <template>
-  <div class="flex flex-col gap-[var(--pxd-space-xl)]" data-ma-detail-charts>
-    <section class="flex min-w-0 flex-col gap-[var(--pxd-space-xs)]">
-      <header class="flex flex-wrap items-center justify-between gap-[var(--pxd-space-sm)]">
-        <h3
-          class="m-0 flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)] font-semibold"
-        >
-          {{ t('marketAnalytics.detail.chart.priceTitle') }}
-          <InfoHint
-            :text="t('marketAnalytics.detail.chart.priceCaption')"
-            :label="t('marketAnalytics.detail.chart.priceHintLabel')"
-          />
-        </h3>
-        <span
-          class="flex flex-wrap items-center gap-x-[var(--pxd-space-md)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
-        >
-          <span
-            v-if="focused && focusValues.size > 0"
-            class="inline-flex items-center gap-[var(--pxd-space-xs)]"
-            data-ma-detail-color-legend
-          >
-            {{ formatModValue(valueRange.min) }}
-            <span
-              class="inline-block h-2 w-12 rounded-sm"
-              aria-hidden="true"
-              :style="{
-                background:
-                  'linear-gradient(to right, color-mix(in oklab, var(--primary) 25%, var(--background)), var(--primary))',
-              }"
-            />
-            {{ formatModValue(valueRange.max) }}
-          </span>
+  <div class="ma-panel flex min-w-0 flex-col" data-ma-detail-charts>
+    <!-- 共用觀察詞綴控制列：同時驅動左圖的點色階與右圖的 X 軸 -->
+    <div
+      v-if="focusOptions.length > 0"
+      class="ma-panel-header flex flex-wrap items-center justify-between gap-3 px-4 py-2.5"
+    >
+      <div class="flex min-w-0 flex-wrap items-center gap-2">
+        <span class="text-[length:var(--pxd-font-caption)] text-muted-foreground">
+          {{ t('marketAnalytics.detail.chart.focusLabel') }}
         </span>
-      </header>
-      <DetailScatterPlot
-        :points="pricePoints"
-        :format-x="formatShortDate"
-        :x-ticks="timeTicks"
-        :format-y="formatDivineValue"
-        :highlighted="pinned"
-        :label="t('marketAnalytics.detail.chart.priceTitle')"
-        zero-based
-        @enter="(id, event) => emit('enter', id, event, priceSummary(id))"
-        @leave="emit('leave')"
-        @pin="(id, event) => emit('pin', id, event, priceSummary(id))"
-      />
-    </section>
-
-    <section class="flex min-w-0 flex-col gap-[var(--pxd-space-xs)]">
-      <header class="flex flex-wrap items-center justify-between gap-[var(--pxd-space-sm)]">
-        <h3
-          class="m-0 flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)] font-semibold"
-        >
-          {{ t('marketAnalytics.detail.chart.modTitle') }}
-          <InfoHint
-            :text="t('marketAnalytics.detail.chart.modCaption')"
-            :label="t('marketAnalytics.detail.chart.modHintLabel')"
-          />
-        </h3>
-        <Select
-          v-if="focusOptions.length > 0"
-          :model-value="focusMod ?? undefined"
-          @update:model-value="onFocus"
-        >
+        <Select :model-value="focusMod ?? undefined" @update:model-value="onFocus">
           <SelectTrigger
             size="sm"
-            class="w-auto max-w-[320px]"
+            class="w-auto max-w-[340px]"
             data-ma-detail-focus
             :aria-label="t('marketAnalytics.detail.chart.focusLabel')"
           >
@@ -195,25 +141,85 @@ const modSummary =
             </SelectItem>
           </SelectContent>
         </Select>
-      </header>
-      <DetailScatterPlot
-        v-if="modPoints.length > 0"
-        :points="modPoints"
-        :format-x="formatModValue"
-        :format-y="formatDivineValue"
-        :highlighted="pinned"
-        :label="t('marketAnalytics.detail.chart.modTitle')"
-        zero-based
-        @enter="(id, event) => emit('enter', id, event, modSummary(id))"
-        @leave="emit('leave')"
-        @pin="(id, event) => emit('pin', id, event, modSummary(id))"
-      />
-      <p
-        v-else
-        class="m-0 py-[var(--pxd-space-lg)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
+      </div>
+      <span
+        v-if="focused && focusValues.size > 0"
+        class="inline-flex items-center gap-2 text-[length:var(--pxd-font-caption)] tabular-nums text-muted-foreground"
+        data-ma-detail-color-legend
       >
-        {{ t('marketAnalytics.detail.chart.noModPoints') }}
-      </p>
-    </section>
+        <span>{{ formatModValue(valueRange.min) }}</span>
+        <span
+          class="inline-block h-2 w-16 border border-[var(--pxd-o-divider-soft)]"
+          aria-hidden="true"
+          :style="{
+            background:
+              'linear-gradient(to right, color-mix(in oklab, var(--pxd-o-mark, var(--primary)) 15%, var(--pxd-o-muted, var(--muted-foreground))), var(--pxd-o-mark, var(--primary)))',
+          }"
+        />
+        <span>{{ formatModValue(valueRange.max) }}</span>
+      </span>
+    </div>
+
+    <div
+      class="grid grid-cols-1 divide-y divide-[var(--pxd-o-divider-soft)] md:grid-cols-2 md:divide-x md:divide-y-0"
+    >
+      <section class="flex min-w-0 flex-col gap-2 p-4">
+        <header class="flex items-center justify-between gap-2">
+          <h3
+            class="ma-section-title m-0 flex items-center gap-1.5 text-[length:var(--pxd-font-secondary)]"
+          >
+            {{ t('marketAnalytics.detail.chart.priceTitle') }}
+            <InfoHint
+              :text="t('marketAnalytics.detail.chart.priceCaption')"
+              :label="t('marketAnalytics.detail.chart.priceHintLabel')"
+            />
+          </h3>
+        </header>
+        <DetailScatterPlot
+          :points="pricePoints"
+          :format-x="formatShortDate"
+          :x-ticks="timeTicks"
+          :format-y="formatDivineValue"
+          :highlighted="pinned"
+          :label="t('marketAnalytics.detail.chart.priceTitle')"
+          zero-based
+          @enter="(id, event) => emit('enter', id, event, priceSummary(id))"
+          @leave="emit('leave')"
+          @pin="(id, event) => emit('pin', id, event, priceSummary(id))"
+        />
+      </section>
+
+      <section class="flex min-w-0 flex-col gap-2 p-4">
+        <header class="flex items-center justify-between gap-2">
+          <h3
+            class="ma-section-title m-0 flex items-center gap-1.5 text-[length:var(--pxd-font-secondary)]"
+          >
+            {{ t('marketAnalytics.detail.chart.modTitle') }}
+            <InfoHint
+              :text="t('marketAnalytics.detail.chart.modCaption')"
+              :label="t('marketAnalytics.detail.chart.modHintLabel')"
+            />
+          </h3>
+        </header>
+        <DetailScatterPlot
+          v-if="modPoints.length > 0"
+          :points="modPoints"
+          :format-x="formatModValue"
+          :format-y="formatDivineValue"
+          :highlighted="pinned"
+          :label="t('marketAnalytics.detail.chart.modTitle')"
+          zero-based
+          @enter="(id, event) => emit('enter', id, event, modSummary(id))"
+          @leave="emit('leave')"
+          @pin="(id, event) => emit('pin', id, event, modSummary(id))"
+        />
+        <div
+          v-else
+          class="flex h-[216px] items-center justify-center border border-dashed border-[var(--pxd-o-divider-soft)] px-4 text-center text-[length:var(--pxd-font-caption)] text-muted-foreground"
+        >
+          {{ t('marketAnalytics.detail.chart.noModPoints') }}
+        </div>
+      </section>
+    </div>
   </div>
 </template>

@@ -46,6 +46,7 @@ export function toMarketLiveSnapshot(cache: MarketLiveDataCache): LiveTradeDataS
 export interface MarketLiveLabelsSyncDeps {
   version: PoeVersion;
   hostname: string;
+  pathname?: string;
   browserLocale: string;
   readStorage(keys: readonly string[]): Promise<Record<string, unknown>>;
   /** 訂閱 chrome.storage.local 的變更（回報變更的 key）；回傳取消訂閱 */
@@ -72,6 +73,7 @@ export function startMarketLiveLabelsSync(deps: MarketLiveLabelsSyncDeps): () =>
       enabled: stored.marketTranslation === true,
       displayLocale: resolveStoredDisplayLocale(stored),
       hostname: deps.hostname,
+      pathname: deps.pathname,
       browserLocale: deps.browserLocale,
     });
   };

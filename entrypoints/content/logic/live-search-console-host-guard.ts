@@ -1,9 +1,15 @@
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
 import {
-  OFFICIAL_TRADE_NAV_CHILD_SELECTORS,
+  OFFICIAL_TRADE_NAV_CHILD_SELECTOR,
   joinScopedSelectors,
 } from '@/utils/trade-navigation-selectors';
+import {
+  NEXT_FRAME_ACCOUNT_BAR_SELECTOR,
+  NEXT_FRAME_FOOTER_SELECTOR,
+  NEXT_FRAME_NAV_SELECTOR,
+  TRADE_ROOT_SELECTOR,
+} from '@/utils/trade-page-dom';
 
 export const OFFICIAL_SEARCH_CONTROL_SELECTORS = [
   '.search-panel .controls button.search-btn',
@@ -22,6 +28,13 @@ export const OFFICIAL_SEARCH_CONTAINER_SELECTORS = [
 export const OFFICIAL_ENTER_SEARCH_INPUT_SELECTOR =
   '.search-panel .search-advanced input.form-control';
 
+/** 新版頁框（pathofexile2.com）在市集根元素之外的帳號列、導覽列（含市集分頁）與頁尾 */
+const NEXT_FRAME_CHROME_SELECTORS = [
+  NEXT_FRAME_ACCOUNT_BAR_SELECTOR,
+  NEXT_FRAME_NAV_SELECTOR,
+  NEXT_FRAME_FOOTER_SELECTOR,
+];
+
 export const OFFICIAL_NON_RESULT_CHROME_SELECTORS = [
   '#statusBar',
   '.wrapper > .linkBack',
@@ -30,16 +43,15 @@ export const OFFICIAL_NON_RESULT_CHROME_SELECTORS = [
   '.logo',
   '.wrapper > .language-select',
   '.language-select',
-  ...OFFICIAL_TRADE_NAV_CHILD_SELECTORS,
-  '#trade > .top',
-  '#trade .search-panel',
+  OFFICIAL_TRADE_NAV_CHILD_SELECTOR,
+  ...NEXT_FRAME_CHROME_SELECTORS,
+  `${TRADE_ROOT_SELECTOR} > .top`,
+  `${TRADE_ROOT_SELECTOR} .search-panel`,
   '.search-panel',
   '.content > .bottom',
 ].join(', ');
 
 export const PRESERVED_CONSOLE_RESULT_SELECTORS = [
-  // TODO(poe-next-cleanup): 全服升上 poe-next 後可移除 `#vue3-portal`
-  '#vue3-portal',
   '.results',
   '#poe-popup-container',
   '.popup-manager',
@@ -59,8 +71,8 @@ export const REQUIRED_CONSOLE_ANCESTOR_SELECTORS = [
   '.container-fluid',
   '.content',
   '.wrapper',
-  '#trade',
-  // TODO(poe-next-cleanup): 全服升上 poe-next 後可移除 `#app`
+  TRADE_ROOT_SELECTOR,
+  // 新版頁框（pathofexile2.com）的整頁容器
   '#app',
 ].join(', ');
 
@@ -77,9 +89,10 @@ html[${CONSOLE_RESULT_ONLY_ATTR}="true"] #statusBar,
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] .wrapper > .linkBack,
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] .wrapper > .logo,
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] .wrapper > .language-select,
-${joinScopedSelectors(`html[${CONSOLE_RESULT_ONLY_ATTR}="true"]`, OFFICIAL_TRADE_NAV_CHILD_SELECTORS, ',\n')},
-html[${CONSOLE_RESULT_ONLY_ATTR}="true"] #trade > .top,
-html[${CONSOLE_RESULT_ONLY_ATTR}="true"] #trade .search-panel,
+html[${CONSOLE_RESULT_ONLY_ATTR}="true"] ${OFFICIAL_TRADE_NAV_CHILD_SELECTOR},
+${joinScopedSelectors(`html[${CONSOLE_RESULT_ONLY_ATTR}="true"]`, NEXT_FRAME_CHROME_SELECTORS, ',\n')},
+html[${CONSOLE_RESULT_ONLY_ATTR}="true"] ${TRADE_ROOT_SELECTOR} > .top,
+html[${CONSOLE_RESULT_ONLY_ATTR}="true"] ${TRADE_ROOT_SELECTOR} .search-panel,
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] .content > .bottom,
 html[${CONSOLE_RESULT_ONLY_ATTR}="true"] [${HIDDEN_ATTR}="true"] {
   display: none !important;

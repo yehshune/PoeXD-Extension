@@ -1,25 +1,18 @@
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import {
-  createModLineParser,
-  createModTierResolver,
-} from '@/components/market-analytics/sales-workspace/chrome-host';
+import { readPublicJson } from './helpers/sales-workspace-fixtures';
 import { createFakeSalesHost } from '@/components/market-analytics/sales-workspace/fake-host';
 import { buildItemDetail } from '@/components/market-analytics/sales-workspace/item-detail';
+import type { SaleMod } from '@/components/market-analytics/sales-workspace/mod-comparison';
 import {
-  extractSaleMods,
-  normalizeModTemplate,
-  type ModLineParser,
-  type SaleMod,
-} from '@/components/market-analytics/sales-workspace/mod-comparison';
+  createSaleModAnalyzer,
+  fallbackSaleModAnalysis,
+} from '@/components/market-analytics/sales-workspace/sale-mod-analyzer';
 import type { ValuedSale } from '@/components/market-analytics/sales-workspace/sales-projections';
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
 import { resetI18nStateForTests } from '@/utils/i18n';
 import type { SaleRecord } from '@/utils/market-analytics/sale-record';
 
-const loadJson = async (path: string) =>
-  JSON.parse(await readFile(resolve(__dirname, '../public', path), 'utf8')) as unknown;
+const loadJson = readPublicJson;
 
 const NOW = Date.parse('2026-12-10T12:00:00Z');
 const DAY = 24 * 60 * 60 * 1000;
@@ -73,15 +66,12 @@ const helmet = (explicitMods: string[], extra: Record<string, unknown> = {}) => 
   ...extra,
 });
 
-async function realHost() {
-  const parser = createModLineParser(loadJson);
-  const tiers = createModTierResolver(loadJson);
-  await Promise.all([
-    parser.ensure('poe1', 'international'),
-    parser.ensure('poe1', 'garena-tw'),
-    tiers.ensure('poe1'),
-  ]);
-  return { parse: parser.parse, tierOf: tiers.resolve };
+const analyzer = createSaleModAnalyzer(loadJson);
+
+/** 以真實遊戲資料分析一筆售出（顯示語言英文，不翻譯） */
+async function analyze(record: SaleRecord) {
+  const prepared = await analyzer.prepare(record.gameVersion, record.realm, 'en');
+  return prepared.analyze(record);
 }
 
 beforeEach(() => {
@@ -91,12 +81,8 @@ beforeEach(() => {
 
 describe('非傳奇詞綴的階級推算（真實遊戲資料）', () => {
   it('依數值與頭盔的一般池推算階級，代碼與數值都保留', async () => {
-    const { parse, tierOf } = await realHost();
-    const mods = extractSaleMods(
+    const mods = await analyze(
       sale(helmet(['+95 to maximum Life', '+46% to Fire Resistance']), 10),
-      parse,
-      undefined,
-      tierOf,
     );
     // PoE 1 頭盔生命：T1 130–144 … T4 85–99；火抗 T1 46–48
     expect(mods.map((mod) => [mod.key, mod.tier])).toEqual([
@@ -106,13 +92,7 @@ describe('非傳奇詞綴的階級推算（真實遊戲資料）', () => {
   });
 
   it('台服的中文物品文字也能對到同一個代碼與階級', async () => {
-    const { parse, tierOf } = await realHost();
-    const mods = extractSaleMods(
-      sale(helmet(['+95 最大生命', '+46% 火焰抗性']), 10, 'garena-tw'),
-      parse,
-      undefined,
-      tierOf,
-    );
+    const mods = await analyze(sale(helmet(['+95 最大生命', '+46% 火焰抗性']), 10, 'garena-tw'));
     expect(mods.map((mod) => [mod.key, mod.tier])).toEqual([
       ['explicit:stat_3299347043', 4],
       ['explicit:stat_3372524247', 1],
@@ -120,15 +100,11 @@ describe('非傳奇詞綴的階級推算（真實遊戲資料）', () => {
   });
 
   it('傳奇、工藝與固定詞綴不推算階級', async () => {
-    const { parse, tierOf } = await realHost();
-    const unique = extractSaleMods(
+    const unique = await analyze(
       sale(helmet(['+95 to maximum Life'], { rarity: 'Unique', frameType: 3 }), 10),
-      parse,
-      undefined,
-      tierOf,
     );
     expect(unique[0].tier).toBeUndefined();
-    const rare = extractSaleMods(
+    const rare = await analyze(
       sale(
         helmet(['+95 to maximum Life'], {
           craftedMods: ['+46% to Fire Resistance'],
@@ -136,9 +112,6 @@ describe('非傳奇詞綴的階級推算（真實遊戲資料）', () => {
         }),
         10,
       ),
-      parse,
-      undefined,
-      tierOf,
     );
     expect(rare.map((mod) => [mod.domain, mod.tier])).toEqual([
       ['implicit', undefined],
@@ -148,7 +121,6 @@ describe('非傳奇詞綴的階級推算（真實遊戲資料）', () => {
   });
 
   it('詳細檢視列出各階實際出現的數值範圍，依數值篩選只留範圍內的售出', async () => {
-    const { parse, tierOf } = await realHost();
     const fake = createFakeSalesHost(
       [
         sale(helmet(['+135 to maximum Life', '+40% to Fire Resistance']), 50),
@@ -158,10 +130,9 @@ describe('非傳奇詞綴的階級推算（真實遊戲資料）', () => {
       ],
       { now: NOW },
     );
-    fake.host.parseModLine = parse;
-    fake.host.resolveModTier = tierOf;
     const workspace = createSalesAnalyticsWorkspace(fake.host, {
       dayKey: (ms) => new Date(ms).toISOString().slice(0, 10),
+      analyzer,
     });
     await workspace.start();
     workspace.selectTarget(workspace.ranking.value[0].key);
@@ -218,14 +189,8 @@ describe('tier spans', () => {
     expect(plain.mods[0].tiers).toBeUndefined();
   });
 
-  it('keeps the plain template fallback when the parser has no game data', () => {
-    const parse: ModLineParser = normalizeModTemplate;
-    const mods = extractSaleMods(
-      sale(helmet(['+95 to maximum Life']), 1),
-      parse,
-      undefined,
-      () => 1,
-    );
+  it('keeps the plain template fallback when no game data is prepared', () => {
+    const mods = fallbackSaleModAnalysis().analyze(sale(helmet(['+95 to maximum Life']), 1));
     expect(mods).toEqual([
       {
         key: 'explicit:# to maximum life',

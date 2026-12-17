@@ -13,13 +13,15 @@ import type {
   SaleSyncTarget,
 } from '@/utils/market-analytics/sale-ledger-coordinator';
 import { appendShadowHostStyle } from './shadow-host-style';
+import { queryTradeRoot } from '@/utils/trade-page-dom';
+import { splitPoe2LocalePrefix } from '@/utils/trade-route-boundary';
 
 const HISTORY_PATH = /^\/trade2?\/history(?:\/|$)/;
 const HOST_ATTR = 'data-poexd-sale-strip';
 const PATH_CHECK_MS = 2000;
 
 export function isTradeHistoryPath(pathname: string): boolean {
-  return HISTORY_PATH.test(pathname);
+  return HISTORY_PATH.test(splitPoe2LocalePrefix(pathname).tradePathname);
 }
 
 export interface SaleHistoryStripDeps {
@@ -29,6 +31,8 @@ export interface SaleHistoryStripDeps {
   readonly syncNow: (target: SaleSyncTarget) => Promise<SaleSyncOutcome>;
   readonly openPage: () => Promise<unknown>;
   readonly onChange: (listener: () => void) => () => void;
+  /** 頁內 SPA 路由變化時立即通知（缺省時退回定時檢查路徑） */
+  readonly onRouteChange?: (listener: () => void) => () => void;
 }
 
 // 顏色一律用 oklch()（主題契約不允許原始 hex 色碼）
@@ -113,11 +117,13 @@ export function createSaleHistoryStrip(deps: SaleHistoryStripDeps) {
     // 放在官方頂部選單下方：放在最上面會壓到官方置中的 logo
     const navigation = doc.querySelector(OFFICIAL_TRADE_NAV_CHILD_SELECTOR);
     if (navigation) navigation.after(host);
-    else (doc.querySelector('#trade') ?? doc.body).prepend(host);
+    else (queryTradeRoot(doc) ?? doc.body).prepend(host);
     parts = { summary, meta, note, sync };
-    pathTimer = setInterval(() => {
-      if (!isTradeHistoryPath(deps.pathname())) unmount();
-    }, PATH_CHECK_MS);
+    if (!deps.onRouteChange) {
+      pathTimer = setInterval(() => {
+        if (!isTradeHistoryPath(deps.pathname())) unmount();
+      }, PATH_CHECK_MS);
+    }
     return parts;
   };
 
@@ -147,6 +153,10 @@ export function createSaleHistoryStrip(deps: SaleHistoryStripDeps) {
       status = await deps.loadStatus(target);
     } catch (error) {
       console.warn('[MarketAnalytics] 無法讀取售出紀錄狀態:', error);
+      return;
+    }
+    if (!isTradeHistoryPath(deps.pathname())) {
+      unmount();
       return;
     }
     if (token !== renderToken || target !== partition) return;
@@ -182,6 +192,14 @@ export function createSaleHistoryStrip(deps: SaleHistoryStripDeps) {
   };
 
   const stopChange = deps.onChange(() => void refresh());
+  const stopRouteChange = deps.onRouteChange?.(() => {
+    if (!isTradeHistoryPath(deps.pathname())) {
+      renderToken += 1;
+      unmount();
+      return;
+    }
+    if (partition && !host?.isConnected) void refresh();
+  });
 
   return {
     /** history 回應帶出聯盟後呼叫；同一分割重複呼叫只會重新整理 */
@@ -191,6 +209,7 @@ export function createSaleHistoryStrip(deps: SaleHistoryStripDeps) {
     },
     destroy() {
       stopChange();
+      stopRouteChange?.();
       partition = null;
       unmount();
     },

@@ -5,6 +5,27 @@ import {
   type SidebarDescriptorId,
 } from '@/utils/sidebar-modules';
 import { type GuideBubblePosition, type GuideRect, type GuideSize } from './page-guide-geometry';
+import type { PageGuideDemoFocus } from './page-guide-tour';
+
+export type MockShowcaseLayoutMode = 'stack' | 'side';
+
+export interface MockShowcaseLayoutInput {
+  areaLeft: number;
+  areaRight: number;
+  viewportHeight: number;
+  mockWidth: number;
+  mockHeight: number;
+  demoFocus?: PageGuideDemoFocus | null;
+  fontSizeScale?: number;
+  highlightExpanded?: boolean;
+  edgeGap?: number;
+}
+
+export interface MockShowcaseLayoutResult {
+  mode: MockShowcaseLayoutMode;
+  left: number;
+  top: number;
+}
 
 export interface SidebarCalloutSpec {
   readonly id: SidebarDescriptorId;
@@ -437,5 +458,163 @@ export function placePageLayoutBubble(
     top: Math.max(8, Math.min(viewport.height - bubbleSize.height - bottomInset, maxTop)),
     left: Math.max(8, Math.min(viewport.width - bubbleSize.width - rightInset, maxLeft)),
     placement: 'bottom',
+  };
+}
+
+export const GUIDE_BUBBLE_STANDARD_WIDTH = 360;
+const GUIDE_BUBBLE_MARKET_WIDTH = 500;
+const GUIDE_BUBBLE_RESULT_WIDE_WIDTH = 520;
+const GUIDE_WIDE_LAYOUT_MIN_WIDTH = 480;
+const GUIDE_WIDE_LAYOUT_MAX_FONT_SCALE = 1.05;
+const MOCK_SHOWCASE_PAIR_GAP = 20;
+
+/** 寬版多欄控制項（2 欄開關／4 欄樣式鈕）的單一啟用條件：實際夾窄後寬度達標且字級未大幅放大 */
+export function isWideGuideSetupLayout(
+  effectiveBubbleWidthPx: number,
+  fontSizeScale: number,
+): boolean {
+  return (
+    effectiveBubbleWidthPx >= GUIDE_WIDE_LAYOUT_MIN_WIDTH &&
+    fontSizeScale <= GUIDE_WIDE_LAYOUT_MAX_FONT_SCALE
+  );
+}
+
+/** 依步驟內容與示意結果列排版模式決定導覽氣泡目標寬度：一般步驟 360px、中文市集 500px、上下堆疊結果步驟 520px */
+export function resolveGuideBubbleWidthPx(
+  stepId: string | null | undefined,
+  mockLayoutMode: MockShowcaseLayoutMode = 'stack',
+): number {
+  if (stepId === 'market-translation') return GUIDE_BUBBLE_MARKET_WIDTH;
+  if (stepId === 'result-actions' || stepId === 'result-mods') {
+    return mockLayoutMode === 'side' ? GUIDE_BUBBLE_STANDARD_WIDTH : GUIDE_BUBBLE_RESULT_WIDE_WIDTH;
+  }
+  return GUIDE_BUBBLE_STANDARD_WIDTH;
+}
+
+/** 計算單一示意結果卡在可用區域內的水平置中與邊界夾限 */
+export function computeCenteredMockBounds(
+  areaLeft: number,
+  areaRight: number,
+  mockWidth: number,
+  edgeGap = 16,
+): { minLeft: number; maxLeft: number; centeredLeft: number } {
+  const areaWidth = Math.max(0, areaRight - areaLeft);
+  const useEdgeGap = areaWidth >= mockWidth + edgeGap * 2;
+  const minLeft = areaLeft + (useEdgeGap ? edgeGap : 0);
+  const maxLeft = Math.max(minLeft, areaRight - mockWidth - (useEdgeGap ? edgeGap : 0));
+  const centeredLeft = Math.max(
+    minLeft,
+    Math.min(Math.round(areaLeft + (areaWidth - mockWidth) / 2), maxLeft),
+  );
+  return { minLeft, maxLeft, centeredLeft };
+}
+
+function estimateMockBubbleHeights(
+  demoFocus: PageGuideDemoFocus | null | undefined,
+  areaWidth: number,
+  fontSizeScale: number,
+  highlightExpanded: boolean,
+): { stackHeight: number; sideHeight: number } {
+  const scale = Math.max(1, fontSizeScale);
+  const effectiveStackWidth = Math.min(GUIDE_BUBBLE_RESULT_WIDE_WIDTH, Math.max(0, areaWidth - 16));
+  const usesWideGrid = isWideGuideSetupLayout(effectiveStackWidth, fontSizeScale);
+
+  if (demoFocus === 'mods') {
+    const baseStack = highlightExpanded ? (usesWideGrid ? 388 : 444) : 300;
+    const baseSide = highlightExpanded ? 448 : 340;
+    return {
+      stackHeight: Math.ceil(baseStack * scale),
+      sideHeight: Math.ceil(baseSide * scale),
+    };
+  }
+  if (demoFocus === 'price') {
+    return {
+      stackHeight: Math.ceil(236 * scale),
+      sideHeight: Math.ceil(252 * scale),
+    };
+  }
+  const baseStack = usesWideGrid ? 296 : 356;
+  return {
+    stackHeight: Math.ceil(baseStack * scale),
+    sideHeight: Math.ceil(356 * scale),
+  };
+}
+
+function computeCenteredVerticalTop(
+  viewportHeight: number,
+  itemHeight: number,
+  edgeGap: number,
+): number {
+  const maxTop = Math.max(edgeGap, viewportHeight - itemHeight - edgeGap);
+  const idealTop = Math.round((viewportHeight - itemHeight) / 2);
+  return Math.max(edgeGap, Math.min(idealTop, maxTop));
+}
+
+/**
+ * 依視窗寬高與可用區域自動決定「示意結果列＋導覽說明框」的排版方式：
+ * - 高度充裕時採上下堆疊（stack）：示意結果列上置中、寬版說明框置於下方；
+ * - 視窗較矮但寬度充裕時自動切換左右並排（side）：示意結果列偏左、精湊說明框置於右側，避免蓋住示意詞綴或按鈕。
+ */
+export function resolveMockShowcaseLayout(
+  input: MockShowcaseLayoutInput,
+): MockShowcaseLayoutResult {
+  const edgeGap = input.edgeGap ?? 16;
+  const areaWidth = Math.max(0, input.areaRight - input.areaLeft);
+  const { minLeft, maxLeft, centeredLeft } = computeCenteredMockBounds(
+    input.areaLeft,
+    input.areaRight,
+    input.mockWidth,
+    edgeGap,
+  );
+
+  const fontSizeScale = input.fontSizeScale ?? 1;
+  const highlightExpanded = input.highlightExpanded ?? true;
+  const { stackHeight, sideHeight } = estimateMockBubbleHeights(
+    input.demoFocus,
+    areaWidth,
+    fontSizeScale,
+    highlightExpanded,
+  );
+  const sideWidth = GUIDE_BUBBLE_STANDARD_WIDTH;
+
+  const totalStackHeight = input.mockHeight + MOCK_SHOWCASE_PAIR_GAP + stackHeight;
+  const stackFits = totalStackHeight + edgeGap * 2 <= input.viewportHeight;
+  const totalSideWidth = input.mockWidth + MOCK_SHOWCASE_PAIR_GAP + sideWidth;
+  const sideFits =
+    totalSideWidth + edgeGap * 2 <= areaWidth &&
+    Math.max(input.mockHeight, sideHeight) + edgeGap * 2 <= input.viewportHeight;
+
+  if (stackFits) {
+    const maxStackTop = Math.max(edgeGap, input.viewportHeight - totalStackHeight - edgeGap);
+    const idealTop = Math.round((input.viewportHeight - totalStackHeight) / 2);
+    return {
+      mode: 'stack',
+      left: centeredLeft,
+      top: Math.max(edgeGap, Math.min(idealTop, Math.min(120, maxStackTop))),
+    };
+  }
+
+  if (sideFits) {
+    const pairLeft = Math.round(input.areaLeft + (areaWidth - totalSideWidth) / 2);
+    return {
+      mode: 'side',
+      left: Math.max(minLeft, Math.min(pairLeft, maxLeft)),
+      top: computeCenteredVerticalTop(input.viewportHeight, input.mockHeight, edgeGap),
+    };
+  }
+
+  // 極端緊湊視窗：僅在水平足夠容納完整並排寬度時改採並排，否則將示意卡推至頂端留出最大下方空間
+  if (areaWidth >= totalSideWidth) {
+    return {
+      mode: 'side',
+      left: minLeft,
+      top: computeCenteredVerticalTop(input.viewportHeight, input.mockHeight, edgeGap),
+    };
+  }
+
+  return {
+    mode: 'stack',
+    left: centeredLeft,
+    top: edgeGap,
   };
 }

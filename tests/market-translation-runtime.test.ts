@@ -400,10 +400,9 @@ describe('startMarketTranslationRuntime', () => {
 
   it('快取新鮮時合併即時譯文並省略背景刷新，且啟動時不讀英文快取；過期或舊格式則觸發背景刷新', async () => {
     const nowMs = 10_000_000;
-    // 1) 新鮮快取：合併、不刷新、啟動不讀英文槽位
+    // 1) 新鮮快取：合併、不刷新、啟動不讀英文槽位；舊版留下的介面字典槽位不再併入
     const fresh = createHarness({ nowMs });
     await fresh.seedCache('poe2', 'zh-TW', {
-      ui: { 'New UI Key': '新介面譯文' },
       data: {
         stats: {
           labels: {},
@@ -413,6 +412,12 @@ describe('startMarketTranslationRuntime', () => {
         enStats: { 'explicit.stat_new': 'New 3.30 stat' },
       },
     });
+    fresh.store['poexd_market_live_ui_zh-TW'] = {
+      schemaVersion: 1,
+      locale: 'zh-TW',
+      updatedAt: nowMs - 1000,
+      strings: { 'New UI Key': '舊版即時介面譯文' },
+    };
     fresh.readStorage.mockClear();
 
     const stopFresh = await startMarketTranslationRuntime(fresh.deps);
@@ -420,7 +425,7 @@ describe('startMarketTranslationRuntime', () => {
     expect(fresh.posted.at(-1)).toMatchObject({
       type: 'payload',
       payload: {
-        ui: { ...UI_ASSET.strings, 'New UI Key': '新介面譯文' },
+        ui: UI_ASSET.strings,
         data: {
           stats: {
             stats: {
@@ -431,7 +436,10 @@ describe('startMarketTranslationRuntime', () => {
         },
       },
     });
+    const freshPayload = fresh.posted.at(-1);
+    expect(freshPayload?.type === 'payload' && freshPayload.payload.ui).toEqual(UI_ASSET.strings);
     const startupKeys = fresh.readStorage.mock.calls.flatMap(([keys]) => keys);
+    expect(startupKeys).not.toContain('poexd_market_live_ui_zh-TW');
     expect(startupKeys).not.toContain('poexd_market_live_en_poe2_zh-TW');
     stopFresh();
 
@@ -445,12 +453,6 @@ describe('startMarketTranslationRuntime', () => {
     const legacy = createHarness({
       nowMs,
       storageInitial: {
-        'poexd_market_live_ui_zh-TW': {
-          schemaVersion: 1,
-          locale: 'zh-TW',
-          updatedAt: nowMs - 1000,
-          strings: {},
-        },
         'poexd_market_live_data_poe2_zh-TW': {
           schemaVersion: 1,
           version: 'poe2',
@@ -479,7 +481,6 @@ describe('startMarketTranslationRuntime', () => {
     const nowMs = 10_000_000;
     const h = createHarness({ nowMs });
     await h.seedCache('poe2', 'zh-TW', {
-      ui: {},
       data: {
         stats: {
           labels: {},

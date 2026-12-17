@@ -7,6 +7,7 @@
  *   不會把它們當成新的搜尋（ADR-0018 不變）；物品另外寫進 `TradeResultCache`，帶著這次的搜尋 id。
  */
 import { tradeVersionProfiles, type PoeVersion } from '@/utils/trade-context';
+import { getTradeRouteRootForOrigin } from '@/utils/trade-realms';
 import type {
   FetchedResult,
   SimilarSearchResponse,
@@ -42,7 +43,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function apiBase(origin: string, version: PoeVersion): string {
-  return `${origin}/api/${tradeVersionProfiles[version].routeRoot}`;
+  return `${origin}/api/${getTradeRouteRootForOrigin(version, origin)}`;
 }
 
 export function buildSimilarSearchUrl(origin: string, version: PoeVersion, league: string): string {

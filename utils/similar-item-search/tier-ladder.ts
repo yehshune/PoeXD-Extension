@@ -239,7 +239,7 @@ function tierIndexOf(ladder: TierLadder, value: number): number {
  * 放寬搜尋（`count` 群組）每條參考詞綴的軟下限：來源所在階往下 `RELAX_TIER_STEPS` 階的下限。
  * 查詢會與原值 70% 取較嚴者：階距窄的詞綴（生命 T1 → T3）收得比 70% 緊，
  * 階距寬的（生命回復往下兩階只剩一半）仍守住 70%。
- * 沒有階級表（pseudo 總和、觸媒飾品、沒有數值的詞綴）的詞綴不在結果裡，只用預設百分比。
+ * 沒有階級表（pseudo 總和、催化劑飾品、沒有數值的詞綴）的詞綴不在結果裡，只用預設百分比。
  */
 export function relaxedSoftFloors(
   draft: SimilarSearchDraft,

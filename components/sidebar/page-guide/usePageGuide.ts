@@ -195,6 +195,7 @@ export function createPageGuideSession(
       const env = bridge.getEnvironment();
       return shouldOfferMarketTranslation({
         hostname: env.hostname,
+        pathname: env.pathname,
         displayLocale: prefs.getDisplayLocale(),
         browserLocale: env.browserLocale,
       });

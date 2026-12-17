@@ -30,7 +30,7 @@ export interface PobSourcesHost {
   enqueueLiveSearch(request: LiveSearchEnqueueRequest): Promise<LiveSearchEnqueueResponse>;
   /** 在 background 取回分享網址的原始代碼。 */
   fetchShareCode(url: string): Promise<PobShareFetchOutcome>;
-  /** 開啟選用權限（pobb.in、pastebin）的授權頁。 */
+  /** 開啟選用權限（pastebin.com）的授權頁。 */
   openSharePermissionPage(): Promise<boolean>;
   /**
    * 等官方頁面完成首次載入：對照資料解析要佔住主執行緒數百毫秒，

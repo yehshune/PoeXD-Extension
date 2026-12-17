@@ -507,11 +507,11 @@ Browser native WebSocket
   - 根節點掛載 `data-poexd-console-result-only="true"` 並注入 `<style id="poexd-console-result-only-style">`，同時由 `MutationObserver` 對匹配元素標記 `data-poexd-console-hidden="true"`、`aria-hidden="true"` 及行內 `!important` 隱藏樣式（`display: none !important; visibility: hidden !important; pointer-events: none !important;`，防止官方 `RootTrade.mounted` 的 `$("#trade .top").fadeIn()` 重新顯示面板）：
     - 官方頂部帳號/狀態列：`#statusBar`
     - 官方返回主頁、Logo 與語系切換列：`.wrapper > .linkBack`、`.wrapper > .logo`、`.wrapper > .language-select`
-    - 官方交易導覽分頁列：`#trade > .navigation`／`#trade > .trade__navigation`（搜尋列表、批量交易、關於、設定、歷史）
+    - 官方交易導覽分頁列：`#trade > .trade__navigation`（搜尋列表、批量交易、關於、設定、歷史）
     - 官方頂部搜尋與附屬面板容器：`#trade > .top`、`.search-panel`（含 `.search-bar`、`.search-advanced` 與頂/底 `.controls`）
     - 官方頁尾：`.content > .bottom`
 - **強制保留之結果渲染祖先鏈、官方浮層與 PoeXD UI (`PRESERVED_CONSOLE_RESULT_SELECTORS` / `REQUIRED_CONSOLE_ANCESTOR_SELECTORS`)**：
-  - 嚴格排除並完整保留 `.results` 之掛載與排版祖先鏈：`html` -> `body` -> `div.container-fluid.full` -> `div.content` -> `div.wrapper` -> `div#trade` -> `div.results` -> `div.resultset` -> `div.row`（`poe-next` 直接掛載於 `#trade` 下；同時保留舊版尚未升版分服的 `div#vue3-portal` 與 `div#app` Teleport 節點）。
+  - 嚴格排除並完整保留 `.results` 之掛載與排版祖先鏈：`html` -> `body` -> `div.container-fluid.full` -> `div.content` -> `div.wrapper` -> `div#trade` -> `div.results` -> `div.resultset` -> `div.row`（`poe-next` 直接掛載於 `#trade` 下；另保留新版頁框 `pathofexile2.com` 之 `div#app` 整頁容器）。
   - 完整保留官方結果卡片互動與浮層基礎設施：`#poe-popup-container`、`.popup-manager`、`#cboxOverlay`、`#colorbox`、`.toast-container`、`button.top-btn`、商品卡（`.results .row[data-id]` 內之 `.left`、`.middle .item-popup`、`.middle .itemPopupAdditional`、`.right` Whisper / Direct Whisper / Hideout / 賣家 `_blank` 連結）、底部 `.results .row.controls .load-more-btn`，以及 `ResultPricePresenter` 與 `ResultModHighlighter` 標註掛載點。
   - 完整保留 PoeXD ShadowRoot UI：`poexd-sidebar-container`、`poexd-toast-container`、`.pxd-sidebar-wrapper`、`[data-sidebar-pane]`。
 - **Capture 階段縱深防禦與 Teardown 還原**：

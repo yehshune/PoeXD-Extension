@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, shallowRef } from 'vue';
+import { computed, onUnmounted, shallowRef } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import SettingsRow from './SettingsRow.vue';
@@ -19,6 +19,7 @@ const {
   marketTranslation,
   marketTranslationBilingual,
   marketTranslationResultBilingual,
+  marketTranslationPobbin = true,
   reloadRequired,
 } = defineProps<{
   version: PoeVersion;
@@ -26,6 +27,7 @@ const {
   marketTranslation: boolean;
   marketTranslationBilingual: boolean;
   marketTranslationResultBilingual: boolean;
+  marketTranslationPobbin?: boolean;
   reloadRequired: boolean;
 }>();
 
@@ -33,8 +35,8 @@ const emit = defineEmits<{
   'update:marketTranslation': [value: boolean];
   'update:marketTranslationBilingual': [value: boolean];
   'update:marketTranslationResultBilingual': [value: boolean];
+  'update:marketTranslationPobbin': [value: boolean];
   reload: [];
-  openPobSharePermission: [];
 }>();
 
 const marketTranslationLocaleMismatch = computed(
@@ -84,34 +86,10 @@ const refreshMarketTranslationCache = async () => {
   }
 };
 
-const pobbinPermissionGranted = shallowRef<boolean | null>(null);
-let pobbinPermissionSeq = 0;
 let isUnmounted = false;
-
-const refreshPobbinPermission = () => {
-  if (isUnmounted) return;
-  const seq = ++pobbinPermissionSeq;
-  void extensionMessaging
-    .sendMessage('pobShare:hasPobbinPermission')
-    .then((granted) => {
-      if (isUnmounted || seq !== pobbinPermissionSeq) return;
-      pobbinPermissionGranted.value = Boolean(granted);
-    })
-    .catch(() => {
-      if (isUnmounted || seq !== pobbinPermissionSeq) return;
-      pobbinPermissionGranted.value = null;
-    });
-};
-
-onMounted(() => {
-  refreshPobbinPermission();
-  window.addEventListener('focus', refreshPobbinPermission);
-});
 
 onUnmounted(() => {
   isUnmounted = true;
-  pobbinPermissionSeq += 1;
-  window.removeEventListener('focus', refreshPobbinPermission);
 });
 </script>
 
@@ -217,33 +195,17 @@ onUnmounted(() => {
             t('settings.marketTranslation.label'),
             t('settings.marketTranslation.keywords'),
           ]"
+          control-id="enable-market-translation-pobbin"
         >
-          <div class="flex shrink-0 items-center gap-[var(--pxd-space-sm)]">
-            <span
-              v-if="pobbinPermissionGranted !== null"
-              data-test="market-translation-pobbin-status"
-              class="text-[length:var(--pxd-font-caption)]"
-              :class="
-                pobbinPermissionGranted ? 'text-primary font-medium' : 'text-muted-foreground'
-              "
-            >
-              {{
-                pobbinPermissionGranted
-                  ? t('settings.marketTranslation.pobbin.granted')
-                  : t('settings.marketTranslation.pobbin.notGranted')
-              }}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              class="shrink-0"
-              data-test="market-translation-pobbin-permission"
-              @click="emit('openPobSharePermission')"
-            >
-              {{ t('pobShare.settings.manageBtn') }}
-            </Button>
-          </div>
+          <template #default="{ describedBy }">
+            <Switch
+              id="enable-market-translation-pobbin"
+              data-test="market-translation-pobbin-switch"
+              :model-value="marketTranslationPobbin"
+              :aria-describedby="describedBy"
+              @update:model-value="emit('update:marketTranslationPobbin', $event === true)"
+            />
+          </template>
         </SettingsRow>
       </div>
     </div>

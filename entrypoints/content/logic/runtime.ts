@@ -23,7 +23,6 @@ import {
   type ResultEnhancementPipeline,
 } from './result-enhancement-pipeline';
 import { initHotkeysAndTildeListeners } from './hotkeys';
-import { installSearchEnterCommit } from './search-enter-commit';
 import { installNumberInputWheelGuard } from './number-input-wheel-guard';
 import { syncSmartSearchEnabled } from './smart-search-sync';
 import { connectSearchObservationSession } from './search-observation-session';
@@ -104,7 +103,6 @@ export interface ContentPageRuntimeDeps {
   /** 官方頁面首次載入完成後通知背景，讓 Data Update 檢查這個遊戲版本（ADR-0022） */
   notifyTradePageOpened: (version: PoeVersion) => void;
   initHotkeysAndTildeListeners: typeof initHotkeysAndTildeListeners;
-  installSearchEnterCommit: typeof installSearchEnterCommit;
   installNumberInputWheelGuard: typeof installNumberInputWheelGuard;
   /** 依偏好在頁面標記智慧搜尋是否開啟，main world 的下拉接管據此決定（ADR-0024） */
   syncSmartSearchEnabled: (enabled: boolean) => void;
@@ -210,7 +208,6 @@ const DEFAULT_DEPS: ContentPageRuntimeDeps = {
       .catch(() => undefined);
   },
   initHotkeysAndTildeListeners,
-  installSearchEnterCommit,
   // Firefox 預設滾輪不會改數值欄位，開啟也只會讓欄位失焦，所以不安裝
   installNumberInputWheelGuard: import.meta.env.FIREFOX
     ? () => () => {}
@@ -353,10 +350,17 @@ function registerPageContextEvents(
     }),
   );
   // 市集漢化啟用時，背景從目標服官方 API 更新的快取也供側邊欄標籤使用（ADR-0012）
+  let currentPathname: string | undefined;
+  try {
+    currentPathname = new URL(deps.getCurrentHref()).pathname;
+  } catch {
+    currentPathname = undefined;
+  }
   cleanups.push(
     deps.startMarketLiveLabelsSync({
       version,
       hostname: deps.getHostname(),
+      pathname: currentPathname,
       browserLocale: deps.detectBrowserLocale(),
       readStorage: deps.readLocalStorage,
       subscribeStorage: deps.subscribeLocalStorage,
@@ -556,7 +560,6 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
 
       disposables.add(registerPageContextEvents(version, resultPipeline, deps));
       disposables.add(deps.initHotkeysAndTildeListeners(preferences));
-      disposables.add(deps.installSearchEnterCommit());
       disposables.add(
         deps.installNumberInputWheelGuard(() => preferences.read().preventNumberInputWheel),
       );

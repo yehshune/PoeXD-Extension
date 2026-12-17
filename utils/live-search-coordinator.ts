@@ -19,10 +19,13 @@ import { getPoeVersion, type PoeVersion } from './trade-context';
 import { withTimeout } from './promise-timeout';
 import { localized } from './localized-message';
 import {
+  buildTradeRootUrl,
   DEFAULT_TRADE_ORIGIN,
   getSupportedTradeOrigin,
+  isPoe2OnlyTradeHost,
   isSupportedTradeHost,
 } from './trade-realms';
+import { isTradePagePath, splitPoe2LocalePrefix } from './trade-route-boundary';
 
 export const LIVE_SEARCH_PRIMARY_STORAGE_KEY = LIVE_SEARCH_PRIMARY_STORAGE_KEY_POE2;
 export const DEFAULT_FORWARD_ENQUEUE_TIMEOUT_MS = 2500;
@@ -82,15 +85,9 @@ export function isEligibleTradeUrl(url?: string, expectedVersion?: PoeVersion): 
   try {
     const parsed = new URL(url);
     if (!isSupportedTradeHost(parsed.hostname)) return false;
-    const pathname = parsed.pathname.toLowerCase();
-    const isTradePath =
-      pathname === '/trade' ||
-      pathname.startsWith('/trade/') ||
-      pathname === '/trade2' ||
-      pathname.startsWith('/trade2/');
-    if (!isTradePath) return false;
+    if (!isTradePagePath(parsed.pathname)) return false;
     if (expectedVersion) {
-      return getPoeVersion(parsed.pathname) === expectedVersion;
+      return getPoeVersion(parsed.pathname, parsed.hostname) === expectedVersion;
     }
     return true;
   } catch {
@@ -101,7 +98,8 @@ export function isEligibleTradeUrl(url?: string, expectedVersion?: PoeVersion): 
 export function inferTradeUrlVersion(url?: string): PoeVersion | undefined {
   if (!url || !isEligibleTradeUrl(url)) return undefined;
   try {
-    return getPoeVersion(new URL(url).pathname);
+    const parsed = new URL(url);
+    return getPoeVersion(parsed.pathname, parsed.hostname);
   } catch {
     return undefined;
   }
@@ -123,10 +121,20 @@ export function isTabEligibleAsPrimary(tab?: LiveSearchTab, expectedVersion?: Po
   return isEligibleTradeUrl(effectiveUrl, expectedVersion);
 }
 
-export function buildDefaultTradeUrl(version: PoeVersion = 'poe2', origin?: string): string {
-  const base = getSupportedTradeOrigin(origin) ?? DEFAULT_TRADE_ORIGIN;
-  const root = version === 'poe2' ? 'trade2' : 'trade';
-  return `${base}/${root}`;
+export function buildDefaultTradeUrl(version: PoeVersion = 'poe2', originOrUrl?: string): string {
+  const origin = getSupportedTradeOrigin(originOrUrl) ?? DEFAULT_TRADE_ORIGIN;
+  if (version === 'poe2' && originOrUrl) {
+    try {
+      const parsed = new URL(originOrUrl);
+      if (isPoe2OnlyTradeHost(parsed.hostname)) {
+        const { localePrefix } = splitPoe2LocalePrefix(parsed.pathname);
+        if (localePrefix) return `${origin}/${localePrefix}/trade`;
+      }
+    } catch {
+      // ignore invalid URL and fall back to root
+    }
+  }
+  return buildTradeRootUrl(origin, version);
 }
 
 export function createInMemoryLiveSearchStorage(): LiveSearchSessionStorage {

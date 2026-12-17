@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 import { describe, expect, it, afterEach } from 'vitest';
 import {
   ResultModHighlighterAdapter,
@@ -38,7 +39,7 @@ describe('result-mod-highlight customization', () => {
     expect(css).toContain('padding: 1px 0 1px 8px;\n        margin: 1px 0 1px -8px;');
     expect(css).toContain('padding: 1px 0 1px 6px;\n        margin: 1px 0 1px -6px;');
     expect(css).toContain(
-      `[${RESULT_MOD_HIGHLIGHT_STYLE_ATTR}="bar"] #trade .results:not(.compact) .poexd-filter-mod-highlight`,
+      `[${RESULT_MOD_HIGHLIGHT_STYLE_ATTR}="bar"] ${TRADE_ROOT_SELECTOR} .results:not(.compact) .poexd-filter-mod-highlight`,
     );
   });
 

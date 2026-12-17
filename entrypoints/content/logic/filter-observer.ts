@@ -1,5 +1,10 @@
 import { isDropdownOptionsMutation, mutationTargetElement } from '@/utils/smart-search-dom';
 
+/** 詞綴拖曳 overlay 的外層容器屬性（filter-drag-drop 設定，本模組據此忽略 overlay 掛載／移除） */
+export const FILTER_OVERLAY_HOST_ATTR = 'data-poexd-drag-overlay-host';
+/** dnd-kit 辨識拖曳 overlay 的屬性 */
+export const DND_OVERLAY_ATTR = 'data-dnd-overlay';
+
 export interface FilterObserverOptions {
   onRefresh: (generation: number) => void;
   isCurrentGeneration: (generation: number) => boolean;
@@ -10,11 +15,26 @@ export interface FilterObserver {
   stop(): void;
 }
 
+function isDragOverlayNode(node: Node): boolean {
+  return (
+    node instanceof Element &&
+    (node.hasAttribute(FILTER_OVERLAY_HOST_ATTR) || node.hasAttribute(DND_OVERLAY_ATTR))
+  );
+}
+
 function isIgnoredFilterUiMutation(record: MutationRecord): boolean {
   if (isDropdownOptionsMutation(record)) return true;
+  if (
+    record.type === 'childList' &&
+    (record.addedNodes.length > 0 || record.removedNodes.length > 0) &&
+    Array.from(record.addedNodes).every(isDragOverlayNode) &&
+    Array.from(record.removedNodes).every(isDragOverlayNode)
+  ) {
+    return true;
+  }
   return Boolean(
     mutationTargetElement(record)?.closest(
-      '.poexd-active-filters-bar, .poexd-active-filters-empty',
+      `.poexd-active-filters-bar, .poexd-active-filters-empty, [${FILTER_OVERLAY_HOST_ATTR}]`,
     ),
   );
 }

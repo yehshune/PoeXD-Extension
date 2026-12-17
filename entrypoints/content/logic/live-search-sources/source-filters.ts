@@ -10,7 +10,11 @@ import {
   type ParsedTradeSearchIdentity,
 } from '@/utils/trade-search-identity';
 import type { LiveSearchSubscriptionStatus } from '@/utils/live-search-contract';
-import { DEFAULT_TRADE_ORIGIN, getSupportedTradeOrigin } from '@/utils/trade-realms';
+import {
+  buildTradeRootUrl,
+  DEFAULT_TRADE_ORIGIN,
+  getSupportedTradeOrigin,
+} from '@/utils/trade-realms';
 import {
   PREVIOUS_SOURCE_ID_PREFIX,
   SESSION_SOURCE_ID_PREFIX,
@@ -48,10 +52,8 @@ export function buildCanonicalTradeSearchUrl(
   const currentOrigin = getSupportedTradeOrigin(origin) ?? DEFAULT_TRADE_ORIGIN;
   const cleanLeague = encodeURIComponent(league.trim());
   const cleanSearchId = encodeURIComponent(searchId.trim());
-  if (gameVersion === 'poe2') {
-    return `${currentOrigin}/trade2/search/poe2/${cleanLeague}/${cleanSearchId}`;
-  }
-  return `${currentOrigin}/trade/search/${cleanLeague}/${cleanSearchId}`;
+  const realmSegment = gameVersion === 'poe2' ? '/poe2' : '';
+  return `${buildTradeRootUrl(currentOrigin, gameVersion)}/search${realmSegment}/${cleanLeague}/${cleanSearchId}`;
 }
 
 /**

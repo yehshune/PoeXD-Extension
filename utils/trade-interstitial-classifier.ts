@@ -38,10 +38,10 @@ export function classifyTradeDocumentSync(
     return 'challenge';
   }
 
-  // 3. Genuine PoE Trade Document markers (present in early static HTML skeleton)
-  // TODO(poe-next-cleanup): 全服升上 poe-next 後檢視是否可移除 `#app` 與 `.layout`
+  // 3. Genuine PoE Trade Document markers (present in early static HTML skeleton;
+  // `#app` is the Vue app root on the new pathofexile2.com frame)
   try {
-    if (doc.querySelector?.('#trade, #trade2, #app, .layout, .content, .search-advanced-items')) {
+    if (doc.querySelector?.('#trade, #trade2, #app, .content, .search-advanced-items')) {
       return 'trade';
     }
   } catch {}

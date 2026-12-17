@@ -111,6 +111,7 @@ const POE2_AFFINITY_NAMES_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<s
     bonded: '命定詞綴',
     socketable: '增幅',
     desecrated: '褻瀆',
+    bloodforged: '血鍛',
     destruction: '毀滅',
     berserking: '狂戰',
     soul: '靈魂',
@@ -122,6 +123,7 @@ const POE2_AFFINITY_NAMES_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<s
     breach_minion: '裂痕 (召喚物)',
     breach_caster: '裂痕 (施法者)',
     corrupted: '已汙染',
+    orb_of_sacrifice: '奉獻寶珠',
     enchant: '附魔',
     sanctum: '聖域',
   },
@@ -132,6 +134,7 @@ const POE2_AFFINITY_NAMES_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<s
     bonded: '命定词缀',
     socketable: '增幅',
     desecrated: '亵渎',
+    bloodforged: '血锻',
     destruction: '毁灭',
     berserking: '狂战',
     soul: '灵魂',
@@ -143,6 +146,7 @@ const POE2_AFFINITY_NAMES_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<s
     breach_minion: '裂隙 (召唤物)',
     breach_caster: '裂隙 (施法者)',
     corrupted: '已腐化',
+    orb_of_sacrifice: '献祭宝珠',
     enchant: '附魔',
     sanctum: '圣域',
   },
@@ -153,6 +157,7 @@ const POE2_AFFINITY_NAMES_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<s
     bonded: 'Bonded',
     socketable: 'Augment',
     desecrated: 'Desecrated',
+    bloodforged: 'Bloodforged',
     destruction: 'Destruction',
     berserking: 'Berserking',
     soul: 'Soul',
@@ -164,6 +169,7 @@ const POE2_AFFINITY_NAMES_BY_LOCALE: Readonly<Record<SupportedUiLocale, Record<s
     breach_minion: 'Breach (Minion)',
     breach_caster: 'Breach (Caster)',
     corrupted: 'Corrupted',
+    orb_of_sacrifice: 'Orb of Sacrifice',
     enchant: 'Enchant',
     sanctum: 'Sanctum',
   },
@@ -249,7 +255,7 @@ export const poe2AffinityProfile: AffinityProfile = {
       return ['sanctum'];
     }
     if (statId.startsWith('enchant.')) {
-      return ['corrupted', 'enchant'];
+      return ['corrupted', 'orb_of_sacrifice', 'enchant'];
     }
     if (statId.startsWith('rune.')) {
       return ['socketable', 'bonded'];
@@ -267,6 +273,7 @@ export const poe2AffinityProfile: AffinityProfile = {
   },
   specialExplicitAffinities: new Set([
     'desecrated',
+    'bloodforged',
     'bonded',
     'socketable',
     'liquid',
@@ -283,18 +290,20 @@ export const poe2AffinityProfile: AffinityProfile = {
     socketable: 21,
     sanctum: 25,
     desecrated: 30,
-    destruction: 31,
-    berserking: 32,
-    soul: 33,
-    liquid: 34,
-    decay: 35,
-    marksman: 36,
-    chronomancy: 37,
+    bloodforged: 31,
+    destruction: 32,
+    berserking: 33,
+    soul: 34,
+    liquid: 35,
+    decay: 36,
+    marksman: 37,
+    chronomancy: 38,
     breach_otherworldly: 40,
     breach_minion: 41,
     breach_caster: 42,
     corrupted: 50,
-    enchant: 51,
+    orb_of_sacrifice: 51,
+    enchant: 52,
   },
 };
 
@@ -319,7 +328,7 @@ export const commonAffinityProfile: CommonAffinityProfile = {
       return ['sanctum'];
     }
     if (statId.startsWith('enchant.')) {
-      return ['corrupted', 'enchant'];
+      return ['corrupted', 'orb_of_sacrifice', 'enchant'];
     }
     if (statId.startsWith('rune.')) {
       return ['socketable', 'bonded'];
@@ -441,4 +450,30 @@ export function getAffinityDisplayName(affinity: string, version?: PoeVersion): 
 
 export function getAffinityPriority(affinity: string, version?: PoeVersion): number {
   return lookupAffinityField(affinity, (p) => p.categoryPriorities, 999, version);
+}
+
+const INFLUENCE_NAV_AFFINITIES = new Set([
+  'searing',
+  'eater',
+  'shaper',
+  'elder',
+  'crusader',
+  'redeemer',
+  'hunter',
+  'warlord',
+]);
+
+const SPECIAL_BOTTOM_NAV_AFFINITIES = new Set([
+  'corrupted',
+  'orb_of_sacrifice',
+  'enchant',
+  'heist',
+]);
+
+/** 詞綴選擇器側邊快速導覽分層（同層之間不顯示分隔線） */
+export function getAffinityNavTier(affinity: string): number {
+  if (affinity === 'normal' || affinity === 'cluster') return 0;
+  if (INFLUENCE_NAV_AFFINITIES.has(affinity)) return 1;
+  if (SPECIAL_BOTTOM_NAV_AFFINITIES.has(affinity)) return 3;
+  return 2;
 }

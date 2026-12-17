@@ -90,7 +90,7 @@ function setupDomEnvironment(initialPathname: string) {
 
   const tradeEl = document.createElement('div');
   tradeEl.id = 'trade';
-  (tradeEl as any).__vue__ = { $store: mockStore };
+  (tradeEl as any).__vue_app__ = { config: { globalProperties: { $store: mockStore } } };
   document.body.appendChild(tradeEl);
 
   // 設置 currentScript 與 nonce
@@ -271,8 +271,9 @@ describe('interceptor DOM tagger lifecycle hardening', () => {
 
     // 2. 當前 Vuex 中的 filter 已經變成另一個 filter (explicit.stat_boots，原本無 category)
     const tradeEl = document.querySelector('#trade') as any;
+    const store = tradeEl.__vue_app__.config.globalProperties.$store;
     const currentFilter: any = { id: 'explicit.stat_boots', disabled: false };
-    tradeEl.__vue__.$store.state.persistent.stats = [{ filters: [currentFilter] }];
+    store.state.persistent.stats = [{ filters: [currentFilter] }];
 
     // 3. 執行 tagger (呼叫 reconcileFilterBindings)
     loadInterceptor();
@@ -286,7 +287,7 @@ describe('interceptor DOM tagger lifecycle hardening', () => {
     sessionStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, JSON.stringify(oldMemory));
     resetActiveBindingSessionForTest(true);
     const matchingFilter: any = { id: 'explicit.stat_bow', disabled: false };
-    tradeEl.__vue__.$store.state.persistent.stats = [{ filters: [matchingFilter] }];
+    store.state.persistent.stats = [{ filters: [matchingFilter] }];
 
     // 觸發 tagger observer 回呼重新標記
     const activeObserver = FakeMutationObserver.instances.find(
@@ -310,7 +311,9 @@ describe('interceptor DOM tagger lifecycle hardening', () => {
     const tradeEl = document.querySelector('#trade') as any;
     const filter0: any = { id: 'explicit.stat_boots', disabled: false };
     const filter1: any = { id: 'explicit.stat_gloves', disabled: false };
-    tradeEl.__vue__.$store.state.persistent.stats = [{ filters: [filter0, filter1] }];
+    tradeEl.__vue_app__.config.globalProperties.$store.state.persistent.stats = [
+      { filters: [filter0, filter1] },
+    ];
 
     loadInterceptor();
 
@@ -368,8 +371,9 @@ describe('interceptor DOM tagger lifecycle hardening', () => {
     loadInterceptor();
 
     const tradeEl = document.querySelector('#trade') as any;
-    const storeCommitSpy = tradeEl.__vue__.$store._withCommit;
-    const withCommitSpy = vi.spyOn(tradeEl.__vue__.$store, '_withCommit');
+    const store = tradeEl.__vue_app__.config.globalProperties.$store;
+    const storeCommitSpy = store._withCommit;
+    const withCommitSpy = vi.spyOn(store, '_withCommit');
     expect(storeCommitSpy).toBeTypeOf('function');
 
     const activeObserver = FakeMutationObserver.instances.find(

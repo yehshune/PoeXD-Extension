@@ -4,16 +4,23 @@ import { detectBrowserLocale } from '@/utils/locale-resolution';
 import { startPobbinTranslation } from '@/utils/pobbin-translator';
 
 /**
- * pobb.in 分享頁漢化腳本（registration: 'runtime'）：
- * 維持 `https://pobb.in/*` 為選用權限，由 background 在使用者授權後以 `chrome.scripting` 動態註冊。
+ * pobb.in 分享頁漢化腳本：
+ * 僅在開啟市集漢化與 pobb.in 分享頁漢化偏好、且目標顯示語系為繁中／簡中時啟用；
+ * 否則直接結束，不修改頁面。
  */
 export default defineContentScript({
-  registration: 'runtime',
-  matches: [],
+  matches: ['https://pobb.in/*'],
   runAt: 'document_idle',
-  main() {
+  main(ctx) {
     // 資料檔不開放給 pobb.in 直接讀取（避免網站偵測擴充），改由 background 讀取後傳回
     const loadJson = (path: string) => extensionMessaging.sendMessage('pobbin:loadAsset', { path });
+    let invalidated = false;
+    let stop: (() => void) | null = null;
+    ctx.onInvalidated(() => {
+      invalidated = true;
+      stop?.();
+      stop = null;
+    });
     void startPobbinTranslation({
       doc: document,
       browserLocale: detectBrowserLocale(),
@@ -27,6 +34,15 @@ export default defineContentScript({
         chrome.storage.onChanged?.addListener(listener);
         return () => chrome.storage.onChanged?.removeListener(listener);
       },
-    }).catch((error) => console.warn('[PoeXD] pobb.in 漢化啟動失敗:', error));
+    })
+      .then((cleanup) => {
+        if (!cleanup) return;
+        if (invalidated) {
+          cleanup();
+          return;
+        }
+        stop = cleanup;
+      })
+      .catch((error) => console.warn('[PoeXD] pobb.in 漢化啟動失敗:', error));
   },
 });

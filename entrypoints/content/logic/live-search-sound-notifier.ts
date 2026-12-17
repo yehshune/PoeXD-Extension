@@ -1,4 +1,5 @@
 import type { PoeVersion } from '@/utils/trade-context';
+import { getTradeRouteRoot } from '@/utils/trade-realms';
 
 /**
  * 主控台通知音效（ADR-0016）
@@ -78,9 +79,15 @@ export const LIVE_SEARCH_SOUND_COALESCE_MS = 300;
 
 const ACTIVATION_EVENTS = ['pointerdown', 'keydown'] as const;
 
-/** 官方以 lscache 儲存音效設定的鍵：PoE 1 bucket 為 `trade`，PoE 2 為 `trade2`。 */
-export function getOfficialSoundSettingKey(version: PoeVersion): string {
-  return version === 'poe2' ? 'lscache-trade2woop' : 'lscache-tradewoop';
+/**
+ * 官方以 lscache 儲存音效設定的鍵，bucket 是市集路徑根：PoE 1 為 `trade`，PoE 2 為 `trade2`，
+ * PoE 2 專屬網域（`pathofexile2.com`）的 PoE 2 為 `trade`。
+ */
+export function getOfficialSoundSettingKey(
+  version: PoeVersion,
+  hostname: string | undefined = globalThis.location?.hostname,
+): string {
+  return `lscache-${getTradeRouteRoot(version, hostname)}woop`;
 }
 
 export function isValidCustomSoundDataUrl(url: unknown): url is string {

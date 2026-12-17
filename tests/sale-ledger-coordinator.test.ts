@@ -159,7 +159,7 @@ describe('SaleLedgerCoordinator polling', () => {
 
     await coordinator.tick();
     await coordinator.tick();
-    clock.now += 29 * 60_000;
+    clock.now += 59 * 60_000;
     await coordinator.tick();
     expect(relay.calls).toEqual([{ tabId: 1, league: 'Keepers' }]);
 
@@ -185,26 +185,26 @@ describe('SaleLedgerCoordinator polling', () => {
     expect(relay.calls.map((call) => call.tabId)).toEqual([2, 3]);
   });
 
-  it('does not poll when automatic polling is turned off, and honours a 60 minute interval', async () => {
+  it('does not poll when automatic polling is turned off, and honours a custom interval', async () => {
     const off = setupLedger({
       tabs: [tradeTab()],
-      settings: { enabled: false, intervalMinutes: 30 },
+      settings: { enabled: false, intervalMinutes: 60 },
     });
     await off.coordinator.tick();
     expect(off.relay.calls).toHaveLength(0);
 
-    const hourly = setupLedger({
+    const twoHourly = setupLedger({
       tabs: [tradeTab()],
-      settings: { enabled: true, intervalMinutes: 60 },
+      settings: { enabled: true, intervalMinutes: 120 },
     });
-    hourly.relay.responses.push(historyResponse([]), historyResponse([]));
-    await hourly.coordinator.tick();
-    hourly.clock.now += 45 * 60_000;
-    await hourly.coordinator.tick();
-    expect(hourly.relay.calls).toHaveLength(1);
-    hourly.clock.now += 15 * 60_000;
-    await hourly.coordinator.tick();
-    expect(hourly.relay.calls).toHaveLength(2);
+    twoHourly.relay.responses.push(historyResponse([]), historyResponse([]));
+    await twoHourly.coordinator.tick();
+    twoHourly.clock.now += 90 * 60_000;
+    await twoHourly.coordinator.tick();
+    expect(twoHourly.relay.calls).toHaveLength(1);
+    twoHourly.clock.now += 30 * 60_000;
+    await twoHourly.coordinator.tick();
+    expect(twoHourly.relay.calls).toHaveLength(2);
   });
 
   it('backs off automatic polling once five or fewer requests remain in the 3-hour quota', async () => {
@@ -212,7 +212,7 @@ describe('SaleLedgerCoordinator polling', () => {
     relay.responses.push(historyResponse([], { headers: rateHeaders(10) }));
     await coordinator.tick();
 
-    clock.now += 31 * 60_000;
+    clock.now += 61 * 60_000;
     expect(await coordinator.tick()).toEqual([
       expect.objectContaining({ ok: false, reason: 'quota', remaining: 5 }),
     ]);
@@ -380,11 +380,11 @@ describe('SaleLedgerCoordinator polling', () => {
 
     // 分頁切換到另一個從未同步過的聯盟，未滿設定間隔前不應立刻打 history
     relay.tabs[0] = tradeTab({ tabId: 1, league: 'Standard' });
-    clock.now += 10 * 60_000;
+    clock.now += 20 * 60_000;
     await coordinator.tick();
     expect(relay.calls).toHaveLength(1);
 
-    clock.now += 20 * 60_000;
+    clock.now += 40 * 60_000;
     await coordinator.tick();
     expect(relay.calls).toEqual([
       { tabId: 1, league: 'Keepers' },
@@ -406,11 +406,11 @@ describe('SaleLedgerCoordinator polling', () => {
       headers: rateHeaders(1),
     });
 
-    clock.now += 15 * 60_000;
+    clock.now += 30 * 60_000;
     await coordinator.tick();
     expect(relay.calls).toHaveLength(0);
 
-    clock.now += 15 * 60_000;
+    clock.now += 30 * 60_000;
     await coordinator.tick();
     expect(relay.calls).toEqual([{ tabId: 1, league: 'Standard' }]);
   });
@@ -552,5 +552,24 @@ describe('SaleLedgerCoordinator sync sources and league cache', () => {
       at: 2000,
       leagues: [{ id: 'Dawn', text: 'Dawn' }],
     });
+  });
+
+  it('prefers a logged-in tab over an earlier logged-out tab in the same league on syncNow', async () => {
+    const { coordinator, relay } = setupLedger({
+      tabs: [
+        tradeTab({ tabId: 1, gameVersion: 'poe2', league: 'Dawn', account: null }),
+        tradeTab({ tabId: 2, gameVersion: 'poe2', league: 'Dawn', account: 'Exile#1234' }),
+      ],
+    });
+    relay.responses.push(historyResponse([], { account: 'Exile#1234' }));
+
+    const outcome = await coordinator.syncNow({
+      gameVersion: 'poe2',
+      realm: 'international',
+      league: 'Dawn',
+    });
+
+    expect(outcome.ok).toBe(true);
+    expect(relay.calls).toEqual([{ tabId: 2, league: 'Dawn' }]);
   });
 });

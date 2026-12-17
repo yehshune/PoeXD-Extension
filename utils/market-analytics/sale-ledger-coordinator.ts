@@ -39,7 +39,7 @@ import {
   type SaleRateSource,
 } from './sale-valuation';
 
-export const SALE_POLLING_INTERVALS = [30, 60] as const;
+export const SALE_POLLING_INTERVALS = [30, 60, 120, 180, 360] as const;
 export type SalePollingInterval = (typeof SALE_POLLING_INTERVALS)[number];
 
 export interface SalePollingSettings {
@@ -49,7 +49,7 @@ export interface SalePollingSettings {
 
 export const DEFAULT_SALE_POLLING_SETTINGS: SalePollingSettings = {
   enabled: true,
-  intervalMinutes: 30,
+  intervalMinutes: 60,
 };
 
 export interface SalePollingSettingsStore {
@@ -246,12 +246,11 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
   /** 依序為紀錄找匯率；同一天的快照只取一次，結束的日子寫入快取 */
   const valuate = async (records: readonly SaleRecord[], observedAt: number) => {
     if (records.length === 0) return 0;
-    const permission = await rates.hasInternationalHistoryPermission().catch(() => false);
     const live = new Map<string, Promise<CurrencyRateSnapshot | undefined>>();
     const daily = new Map<string, CurrencyRateSnapshot | undefined>();
     let valued = 0;
     for (const record of records) {
-      const plan = planValuation(record, observedAt, permission);
+      const plan = planValuation(record, observedAt);
       if (plan.kind === 'none' || !record.price) continue;
       try {
         let snapshot: CurrencyRateSnapshot | undefined;
@@ -336,9 +335,13 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
         (!requireAccount || tab.account !== null),
     );
     const wanted = target.league?.toLowerCase();
+    const matchesLeague = (tab: RelayTab) =>
+      wanted !== undefined && tab.league?.toLowerCase() === wanted;
+    // 優先選已登入且同聯盟的分頁（與 listSyncSources 一致，避免同網域開了未登入分頁時打到 401）
     return (
-      candidates.find((tab) => wanted !== undefined && tab.league?.toLowerCase() === wanted) ??
+      candidates.find((tab) => tab.account !== null && matchesLeague(tab)) ??
       candidates.find((tab) => tab.account !== null) ??
+      candidates.find(matchesLeague) ??
       candidates[0]
     );
   };

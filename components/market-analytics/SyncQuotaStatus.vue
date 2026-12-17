@@ -28,24 +28,24 @@ const tone = computed(() =>
 
 <template>
   <span
-    class="flex min-w-0 items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums"
+    class="flex min-w-0 items-center gap-1.5 text-[length:var(--pxd-font-caption)] text-muted-foreground tabular-nums"
     data-ma-sync-summary
     :data-quota="quota.kind"
   >
     <span class="truncate">{{ lastSync }}</span>
     <template v-if="quotaText">
-      <span aria-hidden="true">·</span>
+      <span aria-hidden="true" class="text-[var(--pxd-o-divider)]">·</span>
       <span class="truncate" :class="tone">{{ quotaText }}</span>
     </template>
     <Tooltip :delay-duration="150">
       <TooltipTrigger as-child>
         <button
           type="button"
-          class="flex shrink-0 cursor-help items-center rounded-sm border-0 bg-transparent p-[2px] text-inherit hover:text-foreground focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring"
+          class="flex shrink-0 cursor-help items-center border-0 bg-transparent p-1 text-inherit transition-colors hover:text-[var(--pxd-o-title,var(--foreground))] focus-visible:outline focus-visible:outline-1 focus-visible:outline-ring"
           :aria-label="t('marketAnalytics.sync.quotaHelpLabel')"
           data-ma-quota-help
         >
-          <Info class="size-[var(--control-icon-default)]" aria-hidden="true" />
+          <Info class="size-3.5" aria-hidden="true" />
         </button>
       </TooltipTrigger>
       <TooltipContent side="bottom" align="end" class="max-w-[320px] whitespace-pre-line">

@@ -96,4 +96,19 @@ describe('release highlights', () => {
       { id: 'market-analytics', action: 'open-market-analytics' },
     ]);
   });
+
+  it('surfaces the 1.18 rune override entry only on PoE 2 when upgrading from 1.17', () => {
+    const summarize = (list: readonly ReleaseHighlight[]) =>
+      list.map((h) =>
+        'action' in h
+          ? { id: h.id, action: h.action }
+          : { id: h.id, section: h.section, rowId: h.rowId },
+      );
+
+    expect(summarize(getReleaseHighlights('1.18.0', RELEASE_HIGHLIGHTS, '1.17.1', 'poe2'))).toEqual(
+      [{ id: 'rune-override', section: 'resultDisplay', rowId: 'enable-item-normalizer' }],
+    );
+
+    expect(getReleaseHighlights('1.18.0', RELEASE_HIGHLIGHTS, '1.17.1', 'poe1')).toEqual([]);
+  });
 });

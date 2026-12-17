@@ -44,8 +44,7 @@ test.describe('官方頁面前提', () => {
       type VueHost = Element & {
         __vue_app__?: { config?: { globalProperties?: { $store?: { state?: any } } } };
       };
-      // TODO(poe-next-cleanup): 全服升上 poe-next 後可移除 `#app` 回退
-      // 與 main-world 的 poe-runtime-reader 相同：依序找第一個帶 Vuex store 的掛載點
+      // 與 main-world 的 poe-runtime-reader 相同：舊版頁框掛在 #trade，新版頁框（pathofexile2.com）掛在 #app
       const persistent = ['#trade', '#app']
         .map((selector) => (document.querySelector(selector) as VueHost | null)?.__vue_app__)
         .map((app) => app?.config?.globalProperties?.$store?.state?.persistent)

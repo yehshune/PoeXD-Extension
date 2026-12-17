@@ -44,19 +44,29 @@ describe('fetchPobShareCode', () => {
     expect(deps.fetch).not.toHaveBeenCalled();
   });
 
-  it('選用權限未授權（或查詢失敗）時不連線', async () => {
+  it('選用權限未授權（或查詢失敗）時不連線（僅 pastebin 需要；pobb.in 不需選用權限）', async () => {
     const deps = makeDeps(async () => respond('abc'), false);
-    expect(await fetchPobShareCode('https://pobb.in/abcdef', deps)).toEqual({
+    expect(await fetchPobShareCode('https://pastebin.com/abcd1234', deps)).toEqual({
       ok: false,
       error: 'permission',
     });
-    expect(deps.hasPermission).toHaveBeenCalledWith('https://pobb.in/*');
+    expect(deps.hasPermission).toHaveBeenCalledWith('https://pastebin.com/*');
     deps.hasPermission.mockRejectedValueOnce(new Error('x'));
-    expect(await fetchPobShareCode('https://pobb.in/abcdef', deps)).toEqual({
+    expect(await fetchPobShareCode('https://pastebin.com/abcd1234', deps)).toEqual({
       ok: false,
       error: 'permission',
     });
     expect(deps.fetch).not.toHaveBeenCalled();
+
+    const pobbinDeps = makeDeps(
+      async () => respond('eNrt123', { url: 'https://pobb.in/abcdef/raw' }),
+      false,
+    );
+    expect(await fetchPobShareCode('https://pobb.in/abcdef', pobbinDeps)).toEqual({
+      ok: true,
+      code: 'eNrt123',
+    });
+    expect(pobbinDeps.hasPermission).not.toHaveBeenCalled();
   });
 
   it('404 為找不到，其他錯誤狀態為 http', async () => {
@@ -193,9 +203,6 @@ describe('registerPobShareBackgroundHandlers', () => {
     expect(await open({ data: undefined })).toBe(true);
     expect(openPage).toHaveBeenCalledWith(POB_SHARE_PERMISSION_PAGE);
     expect(await open({ data: undefined })).toBe(false);
-
-    const hasPobbin = handlers.get('pobShare:hasPobbinPermission')!;
-    expect(await hasPobbin({ data: undefined })).toBe(true);
 
     unregister();
     expect(handlers.size).toBe(0);

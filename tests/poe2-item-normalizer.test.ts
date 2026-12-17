@@ -4,7 +4,7 @@ import {
   normalizePoe2Item,
   resolveEquipmentSlot,
   type RawPoeItem,
-  type RuneSubstitutionConfig,
+  type RuneOverrideSelection,
 } from '../utils/poe2-item-normalizer';
 
 describe('poe2-item-normalizer', () => {
@@ -263,10 +263,10 @@ describe('poe2-item-normalizer', () => {
       },
     };
 
-    // 使用者設定：全部替換為火點傷符文 (每孔平均 +20 火點傷)
-    const customConfig: RuneSubstitutionConfig = {
-      weaponRune: { type: 'flat_fire', value: 20 },
-      armourRune: { type: 'def_percent', value: 20 },
+    // 使用者設定：全部替換為完美沙漠符文（規格表：每孔平均 +18.5 火點傷）
+    const customConfig: RuneOverrideSelection = {
+      weaponRune: { type: 'flat_fire', tier: 'perfect' },
+      armourRune: { type: 'def_percent', tier: 'perfect' },
     };
 
     const res = normalizePoe2Item(item, customConfig);
@@ -276,10 +276,10 @@ describe('poe2-item-normalizer', () => {
     // 淨底子 pdps: 500 * (2.0 / 2.36) = 423.73
     expect(res.clean.pdps).toBe(423.73);
 
-    // 替換後：2 孔 * 20 平均火點傷 * 1.50 APS = 60 火點傷 edps
+    // 替換後：2 孔 * 18.5 平均火點傷 * 1.50 APS = 55.5 火點傷 edps
     expect(res.potential.pdps).toBe(423.73);
-    expect(res.potential.edps).toBe(60);
-    expect(res.potential.dps).toBe(483.73);
+    expect(res.potential.edps).toBe(55.5);
+    expect(res.potential.dps).toBe(479.23);
   });
 
   it('案例 8 (法杖與長杖施法武器排除): 法杖 (Wand) 與長杖 (Staff) 不予試算攻擊 DPS，武杖 (Quarterstaff) 正常試算', () => {
@@ -332,8 +332,8 @@ describe('poe2-item-normalizer', () => {
     // 1. 完美沙漠符文 (17-20 火傷，均傷 18.5)
     // 2 孔 * 18.5 * 1.50 APS = 55.5 edps
     const desertRes = normalizePoe2Item(weapon, {
-      weaponRune: { type: 'flat_fire', value: 18.5 },
-      armourRune: { type: 'def_percent', value: 20 },
+      weaponRune: { type: 'flat_fire', tier: 'perfect' },
+      armourRune: { type: 'def_percent', tier: 'perfect' },
     });
     expect(desertRes?.type).toBe('weapon');
     if (desertRes?.type === 'weapon') {
@@ -344,8 +344,8 @@ describe('poe2-item-normalizer', () => {
     // 2. 完美冰川符文 (16-20 冰傷，均傷 18)
     // 2 孔 * 18 * 1.50 APS = 54 edps
     const glacierRes = normalizePoe2Item(weapon, {
-      weaponRune: { type: 'flat_cold', value: 18 },
-      armourRune: { type: 'def_percent', value: 20 },
+      weaponRune: { type: 'flat_cold', tier: 'perfect' },
+      armourRune: { type: 'def_percent', tier: 'perfect' },
     });
     expect(glacierRes?.type).toBe('weapon');
     if (glacierRes?.type === 'weapon') {
@@ -356,8 +356,8 @@ describe('poe2-item-normalizer', () => {
     // 3. 完美暴風符文 (1-40 電傷，均傷 20.5)
     // 2 孔 * 20.5 * 1.50 APS = 61.5 edps
     const stormRes = normalizePoe2Item(weapon, {
-      weaponRune: { type: 'flat_lightning', value: 20.5 },
-      armourRune: { type: 'def_percent', value: 20 },
+      weaponRune: { type: 'flat_lightning', tier: 'perfect' },
+      armourRune: { type: 'def_percent', tier: 'perfect' },
     });
     expect(stormRes?.type).toBe('weapon');
     if (stormRes?.type === 'weapon') {
@@ -487,8 +487,8 @@ describe('poe2-item-normalizer', () => {
 
     it('高階鍛鐵符文 18% 套用於防具覆寫試算', () => {
       const res = normalizePoe2Item(helmet({ sockets: [rune(0)] }), {
-        weaponRune: { type: 'phys_percent', value: 18 },
-        armourRune: { type: 'def_percent', value: 18 },
+        weaponRune: { type: 'phys_percent', tier: 'greater' },
+        armourRune: { type: 'def_percent', tier: 'greater' },
       });
       if (res?.type !== 'armour') throw new Error('Expected armour');
       // 淨底 174，1 孔 18% → round(174 * 1.18) = 205
@@ -933,8 +933,8 @@ describe('poe2-item-normalizer', () => {
       };
 
       const res = normalizePoe2Item(talismanWithBonded, {
-        weaponRune: { type: 'phys_percent', value: 20 },
-        armourRune: { type: 'def_percent', value: 20 },
+        weaponRune: { type: 'phys_percent', tier: 'perfect' },
+        armourRune: { type: 'def_percent', tier: 'perfect' },
       });
       if (res?.type !== 'weapon') throw new Error('Expected weapon');
       // Bonded 行不可被當成 +30% 符文物傷扣除，否則淨物傷會被低估

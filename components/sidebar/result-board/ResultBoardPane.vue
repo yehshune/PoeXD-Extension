@@ -17,7 +17,6 @@ import {
   X,
 } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,11 +25,14 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
-import { t, type I18nKey } from '@/utils/i18n';
+import { t } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
 import { requestResultTranslation } from '@/utils/market-result-translation-request';
 import { resolveReadableConvertedPrice } from '@/utils/price-comparison';
-import type { BoardSortMode } from '@/utils/result-board/board-projection';
+import {
+  BOARD_OVERRIDE_METRIC_LABEL_KEYS,
+  resolveEffectiveOverrideMetric,
+} from '@/utils/result-board/board-override';
 import {
   isBoardLoadPreset,
   loadPresetLabel,
@@ -46,13 +48,15 @@ import SidebarPane from '../layout/SidebarPane.vue';
 import SidebarEmptyState from '../layout/SidebarEmptyState.vue';
 import SidebarFilterEmptyState from '../layout/SidebarFilterEmptyState.vue';
 import BoardCurrencyAmount from './BoardCurrencyAmount.vue';
+import ResultBoardActiveFiltersBar from './ResultBoardActiveFiltersBar.vue';
 import ResultBoardItemRow from './ResultBoardItemRow.vue';
 import ResultBoardLoadControl from './ResultBoardLoadControl.vue';
 import ResultBoardMinCountFilter from './ResultBoardMinCountFilter.vue';
 import ResultBoardModFilterPanel from './ResultBoardModFilterPanel.vue';
-import ResultBoardPriceChip from './ResultBoardPriceChip.vue';
+import ResultBoardOverrideFilter from './ResultBoardOverrideFilter.vue';
 import ResultBoardPriceFilter from './ResultBoardPriceFilter.vue';
 import ResultBoardSellerRow from './ResultBoardSellerRow.vue';
+import { BOARD_SORT_LABEL_KEYS, formatBoundRange } from './result-board-format';
 import { provideResultBoardContext } from './result-board-context';
 import { parseBound, useResultBoard } from './useResultBoard';
 
@@ -87,6 +91,12 @@ const {
   priceFilterModel,
   setPriceCurrency,
   clearPriceRange,
+  availableOverrideMetrics,
+  overrideMetric,
+  overrideMinText,
+  overrideMaxText,
+  clearOverrideFilter,
+  overrideTargetText,
   itemMinSellerCount,
   selectedSellerAccount,
   loadPreset,
@@ -117,6 +127,7 @@ provideResultBoardContext({
   rates,
   currencies,
   isExpanded: board.isExpanded,
+  overrideSummary: board.overrideSummary,
   cardSnapshot: board.cardSnapshot,
   stashRegexForEntries: board.stashRegexForEntries,
   hideSeller: board.hideSeller,
@@ -270,17 +281,23 @@ function closeModFilter(): void {
   modPickerQuery.value = '';
 }
 
-const SORT_LABEL_KEYS: Readonly<Record<BoardSortMode, I18nKey>> = {
-  official: 'resultBoard.sort.official',
-  'price-asc': 'resultBoard.sort.priceAsc',
-  'price-desc': 'resultBoard.sort.priceDesc',
-  'indexed-desc': 'resultBoard.sort.newest',
-  'seller-count-desc': 'resultBoard.sort.sellerCount',
-};
-
 const summaryTokens = computed(() =>
   t('resultBoard.summary.price', { min: '\0min\0', median: '\0median\0' }).split('\0'),
 );
+
+const overrideChipText = computed(() => {
+  const metric = resolveEffectiveOverrideMetric(
+    overrideMetric.value,
+    availableOverrideMetrics.value,
+  );
+  if (!metric) return '';
+  const range = formatBoundRange(
+    parseBound(overrideMinText.value),
+    parseBound(overrideMaxText.value),
+  );
+  if (!range) return '';
+  return `${t(BOARD_OVERRIDE_METRIC_LABEL_KEYS[metric])} ${range}`;
+});
 
 const activeBoardFilterLabels = computed(() => {
   const labels: string[] = [];
@@ -301,6 +318,9 @@ const activeBoardFilterLabels = computed(() => {
           ? `${min}~`
           : `~${max}`;
     labels.push(t('common.filterTag.price', { range }));
+  }
+  if (overrideChipText.value) {
+    labels.push(overrideChipText.value);
   }
   if (hasMixedInstantBuyout.value && instantOnly.value) {
     labels.push(t('resultBoard.filter.instantOnly'));
@@ -329,6 +349,7 @@ const isOnlySellerFilterActive = computed(() => {
     (conversionAvailable.value &&
       (parseBound(priceMinText.value) !== undefined ||
         parseBound(priceMaxText.value) !== undefined)) ||
+    Boolean(overrideChipText.value) ||
     (hasMixedInstantBuyout.value && instantOnly.value) ||
     (hasSoldEntries.value && hideSold.value) ||
     state.value.hiddenAccounts.size > 0 ||
@@ -345,14 +366,11 @@ const showZeroResultReset = computed(
 );
 
 /** 價格區間標籤文字（`0.3–1`、`0.3–`、`–1`）；沒有匯率或沒有設定時為空 */
-const priceRangeText = computed(() => {
-  if (!conversionAvailable.value) return '';
-  const min = parseBound(priceMinText.value);
-  const max = parseBound(priceMaxText.value);
-  if (min !== undefined && max !== undefined) return `${min}–${max}`;
-  if (min !== undefined) return `${min}–`;
-  return max !== undefined ? `–${max}` : '';
-});
+const priceRangeText = computed(() =>
+  conversionAvailable.value
+    ? formatBoundRange(parseBound(priceMinText.value), parseBound(priceMaxText.value))
+    : '',
+);
 
 /** 「同賣家 ×N」：開啟賣家分組篩選、展開該賣家並捲到它 */
 async function focusSeller(account: string): Promise<void> {
@@ -369,6 +387,7 @@ function resetAllFilters(): void {
   board.clearModConditions();
   priceMinText.value = '';
   priceMaxText.value = '';
+  clearOverrideFilter();
   instantOnly.value = false;
   if (hideSold.value) {
     setHideSold(false);
@@ -442,6 +461,16 @@ function resetAllFilters(): void {
           <div
             class="order-2 ml-auto flex shrink-0 items-center gap-[var(--pxd-space-sm)] @[460px]:order-3"
           >
+            <ResultBoardOverrideFilter
+              v-if="version === 'poe2' && availableOverrideMetrics.length > 0"
+              v-model:min="overrideMinText"
+              v-model:max="overrideMaxText"
+              :metric="overrideMetric"
+              :available-metrics="availableOverrideMetrics"
+              :active-target-text="overrideTargetText"
+              @update:metric="overrideMetric = $event"
+              @clear="clearOverrideFilter"
+            />
             <ResultBoardPriceFilter
               v-if="conversionAvailable"
               v-model:min="priceMinText"
@@ -471,7 +500,7 @@ function resetAllFilters(): void {
                   class="justify-between gap-[var(--pxd-space-md)]"
                   @click="board.setSortMode(mode)"
                 >
-                  <span>{{ t(SORT_LABEL_KEYS[mode]) }}</span>
+                  <span>{{ t(BOARD_SORT_LABEL_KEYS[mode]) }}</span>
                   <Check
                     v-if="sortMode === mode"
                     class="size-[var(--control-icon-sm)] text-primary"
@@ -612,58 +641,22 @@ function resetAllFilters(): void {
           @close="closeModFilter"
         />
 
-        <div
-          v-if="
-            priceRangeText ||
-            (isSellerMode && selectedSellerAccount) ||
-            hasMixedInstantBuyout ||
-            hasSoldEntries
-          "
-          class="flex flex-wrap items-center gap-[var(--pxd-space-sm)]"
-        >
-          <ResultBoardPriceChip
-            v-if="priceRangeText"
-            :range="priceRangeText"
-            :currency="priceFilterModel.currency"
-            :currency-code="priceFilterModel.currencyCode"
-            @clear="clearPriceRange"
-          />
-          <span
-            v-if="isSellerMode && selectedSellerAccount"
-            class="inline-flex h-[var(--control-height-sm)] items-center gap-[var(--pxd-space-xs)] rounded-md border border-primary/40 bg-primary/10 px-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-primary"
-            data-board-selected-seller-chip
-          >
-            {{ t('common.filterTag.seller', { seller: selectedSellerAccount }) }}
-            <button
-              type="button"
-              class="inline-flex cursor-pointer items-center justify-center rounded-sm p-[2px] text-primary/80 hover:bg-primary/20 hover:text-primary"
-              :title="t('resultBoard.officialFilter.clearSelectedSeller')"
-              :aria-label="t('resultBoard.officialFilter.clearSelectedSeller')"
-              data-board-selected-seller-clear
-              @click="board.selectSellerAccount(null)"
-            >
-              <X class="size-3.5" />
-            </button>
-          </span>
-          <label
-            v-if="hasMixedInstantBuyout"
-            class="flex items-center gap-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] cursor-pointer select-none"
-          >
-            <Checkbox v-model="instantOnly" data-board-instant-only />
-            {{ t('resultBoard.filter.instantOnly') }}
-          </label>
-          <label
-            v-if="hasSoldEntries"
-            class="flex items-center gap-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] cursor-pointer select-none"
-          >
-            <Checkbox
-              :model-value="hideSold"
-              data-board-hide-sold
-              @update:model-value="setHideSold"
-            />
-            {{ t('resultBoard.filter.hideSold') }}
-          </label>
-        </div>
+        <ResultBoardActiveFiltersBar
+          v-model:instant-only="instantOnly"
+          :price-range-text="priceRangeText"
+          :price-currency="priceFilterModel.currency"
+          :price-currency-code="priceFilterModel.currencyCode"
+          :override-chip-text="overrideChipText"
+          :selected-seller-account="selectedSellerAccount"
+          :is-seller-mode="isSellerMode"
+          :has-mixed-instant-buyout="hasMixedInstantBuyout"
+          :has-sold-entries="hasSoldEntries"
+          :hide-sold="hideSold"
+          @clear-price="clearPriceRange"
+          @clear-override="clearOverrideFilter"
+          @clear-seller="board.selectSellerAccount(null)"
+          @update:hide-sold="setHideSold"
+        />
 
         <p
           v-if="!priceConversionSupported && entries.length > 0"

@@ -5,7 +5,7 @@
  * - 於 Shadow DOM 內建立獨立 `poexd-portal-root` 並交由 `FilterShortcutHostApp` 內的
  *   Reka `ConfigProvider` 傳送所有 Popover／Select，完整繼承 PoeXD Theme × Scale × Density。
  * - 僅於一般 Trade 搜尋頁（`isTradeSearchFormUrl`）、非 LiveSearch Primary Page、且
- *   `enableFilterShortcuts` 總開關開啟時顯示於 `#trade .search-panel > .controls` 正上方。
+ *   `enableFilterShortcuts` 總開關開啟時顯示於市集根元素 `.search-panel > .controls` 正上方。
  * - 單欄模式下官方「隱藏篩選」（`.search-advanced-hidden`）時一併隱藏。
  */
 import { createApp, defineComponent, h, shallowRef, type App, type VNode } from 'vue';
@@ -37,6 +37,7 @@ import {
   mountShadowOverlay,
   type MountedOverlay,
 } from './result-board-overlay-mount';
+import { queryTradeRoot, TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 
 export const FILTER_SHORTCUT_HOST_TAG = 'poexd-filter-shortcut-bar';
 export const FILTER_SHORTCUT_DIALOG_HOST_TAG = 'poexd-filter-shortcut-dialog';
@@ -44,11 +45,11 @@ export const FILTER_SHORTCUT_HOST_STYLE_ID = 'poexd-filter-shortcut-host-style';
 /** 固定顯示時標在橫條宿主上，值為貼住的邊緣（top／bottom） */
 export const FILTER_SHORTCUT_STICKY_ATTR = 'data-poexd-sticky';
 
-const SEARCH_CONTROLS_SELECTOR = '#trade .search-panel > .controls';
-const SEARCH_NAME_BAR_SELECTOR = '#trade .search-panel > .search-bar:not(.search-advanced)';
-const SEARCH_PANEL_SELECTOR = '#trade .search-panel';
+const SEARCH_CONTROLS_SELECTOR = `${TRADE_ROOT_SELECTOR} .search-panel > .controls`;
+const SEARCH_NAME_BAR_SELECTOR = `${TRADE_ROOT_SELECTOR} .search-panel > .search-bar:not(.search-advanced)`;
+const SEARCH_PANEL_SELECTOR = `${TRADE_ROOT_SELECTOR} .search-panel`;
 /** 官方「隱藏篩選」後的進階篩選區（官網只加上此 class 並把高度設為 0） */
-const SEARCH_ADVANCED_SELECTOR = '#trade .search-panel > .search-advanced';
+const SEARCH_ADVANCED_SELECTOR = `${TRADE_ROOT_SELECTOR} .search-panel > .search-advanced`;
 const SEARCH_ADVANCED_HIDDEN_CLASS = 'search-advanced-hidden';
 /** 官方表單連續輸入時合併重讀表單的等待時間 */
 const FORM_INPUT_DEBOUNCE_MS = 80;
@@ -454,9 +455,9 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
   const observeHostDom = () => {
     if (typeof MutationObserver === 'undefined') return;
     observer = new MutationObserver(() => sync());
-    const root = doc.getElementById('trade') ?? doc.body ?? doc.documentElement;
+    const root = queryTradeRoot(doc) ?? doc.body ?? doc.documentElement;
     if (root) observer.observe(root, { childList: true, subtree: true });
-    // 只針對 `.search-advanced` 本身監聽 class，避免 `#trade` 內搜尋結果列的 class 變動觸發回呼
+    // 只針對 `.search-advanced` 本身監聽 class，避免市集根元素內搜尋結果列的 class 變動觸發回呼
     advancedClassObserver = new MutationObserver(() => sync());
     observeAdvancedClass();
     if (!doc.documentElement) return;

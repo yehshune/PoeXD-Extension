@@ -12,6 +12,7 @@ import type { TwoColumnMaxWidth } from '@/utils/preferences-contract';
 import { createSvgIcon, setAttrIfChanged } from '@/utils/safe-dom';
 import { OFFICIAL_TRADE_NAV_CHILD_SELECTOR } from '@/utils/trade-navigation-selectors';
 import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
+import * as pageDom from '@/utils/trade-page-dom';
 import { CONSOLE_RESULT_ONLY_ATTR } from './live-search-console-host-guard';
 import { createTwoColumnResultsHostTracker } from './two-column-results-host';
 import {
@@ -65,9 +66,10 @@ export {
  */
 const OFFICIAL_BOTTOM_TOAST_CLASS = 'poe-toast-container--position-bottom-center';
 const BOTTOM_TOAST_ANCHOR_PROPS = ['left', 'right', 'width', 'margin'] as const;
-const OFFICIAL_HEADER_TRIGGER_SELECTOR = '.wrapper > .logo';
-const OFFICIAL_HEADER_OVERLAY_SELECTOR =
-  '.wrapper > #statusBar, .wrapper > .linkBack, .wrapper > .language-select';
+const OFFICIAL_HEADER_TRIGGER_SELECTOR = `.wrapper > .logo, ${pageDom.NEXT_FRAME_NAV_SELECTOR} > .poe2-nav__logo-container`;
+const OFFICIAL_HEADER_OVERLAY_SELECTOR = `.wrapper > :is(#statusBar, .linkBack, .language-select), ${pageDom.NEXT_FRAME_ACCOUNT_BAR_SELECTOR}`;
+const RESULTS_SELECTOR = `${pageDom.TRADE_ROOT_SELECTOR} .results:not([${PAGE_GUIDE_MOCK_ATTR}])`;
+const SEARCH_PANEL_SELECTOR = `${pageDom.TRADE_ROOT_SELECTOR} > .top > .search-panel`;
 const LOAD_MORE_BTN_SELECTOR = '.results .controls .load-more-btn, .results .load-more-btn';
 const LOAD_MORE_TRIGGER_MARGIN_PX = 240;
 const LOAD_MORE_COOLDOWN_MS = 1200;
@@ -149,7 +151,7 @@ export function createTwoColumnLayoutController(
   let appliedNavPaddingRight: number | null = null;
 
   let resizeObserver: ResizeObserver | null = null;
-  let observedContentEl: Element | null = null;
+  let observedPageFrameEl: Element | null = null;
   let tradeObserver: MutationObserver | null = null;
   let observedTradeEl: Element | null = null;
   let bootstrapObserver: MutationObserver | null = null;
@@ -182,15 +184,11 @@ export function createTwoColumnLayoutController(
   let listenersAttached = false;
   let activeDragCleanup: (() => void) | null = null;
 
-  const queryResultsEl = () =>
-    doc.querySelector<HTMLElement>(`#trade .results:not([${PAGE_GUIDE_MOCK_ATTR}])`);
+  const queryResultsEl = () => doc.querySelector<HTMLElement>(RESULTS_SELECTOR);
 
-  const readContentWidth = (): number => {
-    const content = doc.querySelector<HTMLElement>('.content');
-    const measured = content?.getBoundingClientRect().width;
-    if (typeof measured === 'number' && Number.isFinite(measured) && measured > 0) {
-      return measured;
-    }
+  const readPageFrameWidth = (): number => {
+    const measured = pageDom.queryPageFrame(doc)?.getBoundingClientRect().width;
+    if (measured && measured > 0 && Number.isFinite(measured)) return measured;
     return win?.innerWidth ?? 0;
   };
 
@@ -372,15 +370,15 @@ export function createTwoColumnLayoutController(
       return;
     }
 
-    const wrapper = doc.querySelector<HTMLElement>('.wrapper');
-    if (!wrapper) {
+    const headerHost = doc.querySelector<HTMLElement>(pageDom.HEADER_HOST_SELECTOR);
+    if (!headerHost) {
       detachHeaderControls();
       return;
     }
 
     setRootAttr(TWO_COLUMN_HIDE_HEADER_ATTR, 'true');
 
-    if (!headerBackdropEl || headerBackdropEl.parentElement !== wrapper) {
+    if (!headerBackdropEl || headerBackdropEl.parentElement !== headerHost) {
       detachHeaderControls();
       const backdrop = doc.createElement('div');
       backdrop.className = TWO_COLUMN_HEADER_BACKDROP_CLASS;
@@ -390,7 +388,7 @@ export function createTwoColumnLayoutController(
         () => backdrop.removeEventListener('pointerenter', onOverlayEnter),
         () => backdrop.removeEventListener('pointerleave', onOverlayLeave),
       );
-      wrapper.prepend(backdrop);
+      headerHost.prepend(backdrop);
       headerBackdropEl = backdrop;
     }
 
@@ -592,7 +590,7 @@ export function createTwoColumnLayoutController(
   };
 
   const ensureResultsBridgeMounted = () => {
-    const tradeEl = doc.querySelector<HTMLElement>('#trade');
+    const tradeEl = pageDom.queryTradeRoot(doc);
     const resultsEl = queryResultsEl();
     if (!tradeEl || !resultsEl) {
       detachResultsBridge();
@@ -697,7 +695,7 @@ export function createTwoColumnLayoutController(
   };
 
   const applyLeftColumnWidth = (leftWidth: number) => {
-    const tradeEl = doc.querySelector<HTMLElement>('#trade');
+    const tradeEl = pageDom.queryTradeRoot(doc);
     if (appliedTradeEl && appliedTradeEl !== tradeEl) {
       appliedTradeEl.style.removeProperty('grid-template-columns');
       appliedLeftWidth = null;
@@ -713,7 +711,7 @@ export function createTwoColumnLayoutController(
   };
 
   const applyWrapperMaxWidth = (maxWidthCss: string) => {
-    const wrapperEl = doc.querySelector<HTMLElement>('.wrapper');
+    const wrapperEl = doc.querySelector<HTMLElement>(pageDom.LAYOUT_WRAPPER_SELECTOR);
     if (appliedWrapperEl && appliedWrapperEl !== wrapperEl) {
       appliedWrapperEl.style.removeProperty('max-width');
       appliedMaxWidthCss = null;
@@ -749,8 +747,8 @@ export function createTwoColumnLayoutController(
 
   const clearDirectGridGeometry = () => {
     const targets: Array<[HTMLElement | null, string, string]> = [
-      [appliedTradeEl, '#trade', 'grid-template-columns'],
-      [appliedWrapperEl, '.wrapper', 'max-width'],
+      [appliedTradeEl, pageDom.TRADE_ROOT_SELECTOR, 'grid-template-columns'],
+      [appliedWrapperEl, pageDom.LAYOUT_WRAPPER_SELECTOR, 'max-width'],
       [appliedNavEl, OFFICIAL_TRADE_NAV_CHILD_SELECTOR, 'padding-right'],
     ];
     for (const [appliedEl, selector, prop] of targets) {
@@ -772,7 +770,7 @@ export function createTwoColumnLayoutController(
     event.preventDefault();
 
     const startX = event.clientX;
-    const dragContentWidth = readContentWidth();
+    const dragContentWidth = readPageFrameWidth();
     const { clamped: startWidth } = clampTwoColumnFilterWidth(
       preferredFilterWidth,
       dragContentWidth,
@@ -861,7 +859,7 @@ export function createTwoColumnLayoutController(
   };
 
   const ensureSplitterMounted = () => {
-    const topEl = doc.querySelector<HTMLElement>('#trade > .top');
+    const topEl = doc.querySelector<HTMLElement>(`${pageDom.TRADE_ROOT_SELECTOR} > .top`);
     if (!topEl) {
       detachSplitter();
       return;
@@ -916,8 +914,8 @@ export function createTwoColumnLayoutController(
   };
 
   const observeHostContainers = () => {
-    const contentEl = doc.querySelector('.content');
-    if (contentEl && contentEl !== observedContentEl && typeof ResizeObserver !== 'undefined') {
+    const contentEl = pageDom.queryPageFrame(doc);
+    if (contentEl && contentEl !== observedPageFrameEl && typeof ResizeObserver !== 'undefined') {
       resizeObserver?.disconnect();
       resizeObserver = new ResizeObserver((entries) => {
         if (disposed) return;
@@ -930,13 +928,13 @@ export function createTwoColumnLayoutController(
         sync(observedWidth);
       });
       resizeObserver.observe(contentEl);
-      observedContentEl = contentEl;
+      observedPageFrameEl = contentEl;
     }
 
     if (typeof MutationObserver === 'undefined') return;
 
-    const tradeEl = doc.querySelector('#trade');
-    const wrapperEl = doc.querySelector('.wrapper');
+    const tradeEl = pageDom.queryTradeRoot(doc);
+    const wrapperEl = doc.querySelector(pageDom.HEADER_HOST_SELECTOR);
     const waitingForBootstrapTarget = enabled ? !tradeEl : !wrapperEl;
 
     if (!waitingForBootstrapTarget && bootstrapObserver) {
@@ -958,8 +956,8 @@ export function createTwoColumnLayoutController(
       bootstrapObserver = new MutationObserver(() => {
         if (disposed) return;
         const targetReady = enabled
-          ? Boolean(doc.querySelector('#trade'))
-          : Boolean(doc.querySelector('.wrapper'));
+          ? Boolean(pageDom.queryTradeRoot(doc))
+          : Boolean(doc.querySelector(pageDom.HEADER_HOST_SELECTOR));
         if (targetReady) {
           sync();
         }
@@ -978,7 +976,7 @@ export function createTwoColumnLayoutController(
     const handleContentGeometryEvent = () => {
       // 有 ResizeObserver 監看 .content 時，改寬後由瀏覽器排版完畢回報尺寸（borderBoxSize），
       // 避免在 resize／側欄事件當下以 getBoundingClientRect 強迫同步 reflow，也避免同一次改寬 sync 兩遍
-      if (disposed || (resizeObserver && observedContentEl?.isConnected)) return;
+      if (disposed || (resizeObserver && observedPageFrameEl?.isConnected)) return;
       sync();
     };
     win.addEventListener('resize', handleContentGeometryEvent);
@@ -1015,7 +1013,7 @@ export function createTwoColumnLayoutController(
     eventCleanups = [];
     resizeObserver?.disconnect();
     resizeObserver = null;
-    observedContentEl = null;
+    observedPageFrameEl = null;
     tradeObserver?.disconnect();
     tradeObserver = null;
     observedTradeEl = null;
@@ -1079,9 +1077,9 @@ export function createTwoColumnLayoutController(
       Number.isFinite(measuredContentWidth) &&
       measuredContentWidth > 0
         ? measuredContentWidth
-        : readContentWidth();
+        : readPageFrameWidth();
 
-    const hasSearchPanel = Boolean(doc.querySelector('#trade > .top > .search-panel'));
+    const hasSearchPanel = Boolean(doc.querySelector(SEARCH_PANEL_SELECTOR));
     const geometry = resolveTwoColumnGeometry({
       enabled: enabled && hasSearchPanel,
       pageRole,

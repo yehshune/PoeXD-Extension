@@ -13,7 +13,9 @@ import {
   SIMILAR_SEARCH_BUTTON_CSS,
   SIMILAR_SEARCH_MARKS_CSS,
 } from './similar-search-styles';
+import { buildItemNormalizerCss } from './result-item-normalizer-styles';
 import { SORT_CONTROLS_CSS } from './result-sort-styles';
+import { TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 
 export const RESULT_LEFT_ACTIONS_CLASS = 'poexd-left-actions';
 export const RESULT_LEFT_ACTIONS_SECONDARY_CLASS = 'poexd-left-actions--secondary';
@@ -66,8 +68,8 @@ interface StyleEntry {
 }
 
 function buildResultAttrScopedSelector(attr: string, resultsVariant: string, tail: string): string {
-  return `html[${attr}="on"] #trade .results${resultsVariant}:not([${PAGE_GUIDE_MOCK_ATTR}]) ${tail},
-      #trade .results${resultsVariant}[${PAGE_GUIDE_MOCK_ATTR}][${attr}="on"] ${tail}`;
+  return `html[${attr}="on"] ${TRADE_ROOT_SELECTOR} .results${resultsVariant}:not([${PAGE_GUIDE_MOCK_ATTR}]) ${tail},
+      ${TRADE_ROOT_SELECTOR} .results${resultsVariant}[${PAGE_GUIDE_MOCK_ATTR}][${attr}="on"] ${tail}`;
 }
 
 function buildResultModRangesCss(): string {
@@ -155,10 +157,10 @@ function buildResultModHoverGuideCss(): string {
       /* 讓 hover 狀態下 .lc.l 底色與暖金橫帶融合（無論是否啟用常駐數值範圍皆不出現深色破塊） */
       ${scope('.compact', `${hoverMod} > .lc.l`)},
       ${scope(':not(.compact)', `${hoverMod} > .lc.l`)},
-      html[${RESULT_MOD_HOVER_GUIDE_ATTR}="on"][${RESULT_MOD_RANGES_ATTR}="on"] #trade .results.compact:not([${PAGE_GUIDE_MOCK_ATTR}]) ${hoverMod} > .lc.l,
-      html[${RESULT_MOD_HOVER_GUIDE_ATTR}="on"][${RESULT_MOD_RANGES_ATTR}="on"] #trade .results:not(.compact):not([${PAGE_GUIDE_MOCK_ATTR}]) ${hoverMod} > .lc.l,
-      #trade .results.compact[${PAGE_GUIDE_MOCK_ATTR}][${RESULT_MOD_HOVER_GUIDE_ATTR}="on"][${RESULT_MOD_RANGES_ATTR}="on"] ${hoverMod} > .lc.l,
-      #trade .results:not(.compact)[${PAGE_GUIDE_MOCK_ATTR}][${RESULT_MOD_HOVER_GUIDE_ATTR}="on"][${RESULT_MOD_RANGES_ATTR}="on"] ${hoverMod} > .lc.l {
+      html[${RESULT_MOD_HOVER_GUIDE_ATTR}="on"][${RESULT_MOD_RANGES_ATTR}="on"] ${TRADE_ROOT_SELECTOR} .results.compact:not([${PAGE_GUIDE_MOCK_ATTR}]) ${hoverMod} > .lc.l,
+      html[${RESULT_MOD_HOVER_GUIDE_ATTR}="on"][${RESULT_MOD_RANGES_ATTR}="on"] ${TRADE_ROOT_SELECTOR} .results:not(.compact):not([${PAGE_GUIDE_MOCK_ATTR}]) ${hoverMod} > .lc.l,
+      ${TRADE_ROOT_SELECTOR} .results.compact[${PAGE_GUIDE_MOCK_ATTR}][${RESULT_MOD_HOVER_GUIDE_ATTR}="on"][${RESULT_MOD_RANGES_ATTR}="on"] ${hoverMod} > .lc.l,
+      ${TRADE_ROOT_SELECTOR} .results:not(.compact)[${PAGE_GUIDE_MOCK_ATTR}][${RESULT_MOD_HOVER_GUIDE_ATTR}="on"][${RESULT_MOD_RANGES_ATTR}="on"] ${hoverMod} > .lc.l {
         background: oklch(0.185 0.012 82 / 0.96) !important;
       }
 
@@ -409,16 +411,16 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
         transform: none !important;
       }
 
-      #trade .results.compact .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}:has(> .${RESULT_MOD_ENGLISH_SUBTITLE_CLASS}) > .${RESULT_MOD_QUICK_FILTER_ACTIONS_CLASS} {
+      ${TRADE_ROOT_SELECTOR} .results.compact .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}:has(> .${RESULT_MOD_ENGLISH_SUBTITLE_CLASS}) > .${RESULT_MOD_QUICK_FILTER_ACTIONS_CLASS} {
         top: -1px !important;
       }
 
-      #trade .results:not(.compact) .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}:has(> .${RESULT_MOD_ENGLISH_SUBTITLE_CLASS}) > .${RESULT_MOD_QUICK_FILTER_ACTIONS_CLASS} {
+      ${TRADE_ROOT_SELECTOR} .results:not(.compact) .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}:has(> .${RESULT_MOD_ENGLISH_SUBTITLE_CLASS}) > .${RESULT_MOD_QUICK_FILTER_ACTIONS_CLASS} {
         top: 1.5px !important;
       }
 
-      #trade .results.compact .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}:hover > .lc.l,
-      #trade .results.compact .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}[${PAGE_GUIDE_REVEAL_ATTR}] > .lc.l {
+      ${TRADE_ROOT_SELECTOR} .results.compact .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}:hover > .lc.l,
+      ${TRADE_ROOT_SELECTOR} .results.compact .${RESULT_MOD_QUICK_FILTER_HOST_CLASS}[${PAGE_GUIDE_REVEAL_ATTR}] > .lc.l {
         right: var(${RESULT_MOD_QUICK_FILTER_OFFSET_VAR}, 78px) !important;
       }
 
@@ -528,57 +530,7 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
   'item-normalizer': {
     id: 'poexd-normalized-stats-style-v2',
     legacyIds: [LEGACY_NORMALIZER_STYLE_ID],
-    content: `
-      /* 官方 .itemPopupAdditional 行內符文覆寫附註：移除官方 span::before 冒號，並依版型區分浮層與橫列排版 */
-      .results .row .middle .itemPopupAdditional .s .poexd-inline-override::before,
-      .results .row .middle .itemPopupAdditional .s .poexd-inline-override *::before {
-        content: none !important;
-      }
-      .results .row .middle .itemPopupAdditional .poexd-inline-override {
-        display: inline-flex;
-        align-items: baseline;
-        gap: 2px;
-        margin-left: 4px;
-        font-size: 0.92em;
-        font-weight: 600;
-        font-variant-numeric: tabular-nums;
-        color: oklch(0.84 0.095 82);
-        white-space: nowrap;
-        cursor: help;
-      }
-      .results .row .middle .itemPopupAdditional .poexd-inline-arrow {
-        font-size: 0.85em;
-        opacity: 0.72;
-      }
-
-      /* Compact / Compact Two 版型（右上角浮層）：維持原有垂直行數，依內容向右對齊展開 */
-      .results.compact .row .middle .itemPopupAdditional:has(.poexd-inline-override) {
-        width: max-content;
-        max-width: min(260px, 68%);
-        align-items: flex-end;
-      }
-      .results.compact .row .middle .itemPopupAdditional > .s:has(.poexd-inline-override) {
-        display: inline-flex;
-        align-items: baseline;
-        justify-content: flex-end;
-        flex-wrap: nowrap;
-        width: auto;
-        white-space: nowrap;
-      }
-
-      /* Default 版型（下方橫列）：保留全寬橫列，讓含覆寫的欄位依內容擴展寬度避免相鄰重疊 */
-      .results:not(.compact) .row .middle .itemPopupAdditional:has(.poexd-inline-override) {
-        flex-wrap: wrap;
-        gap: 4px 6px;
-      }
-      .results:not(.compact) .row .middle .itemPopupAdditional > .s:has(.poexd-inline-override) {
-        flex: 0 1 auto;
-        min-width: 20%;
-        width: auto;
-        padding: 0 6px;
-        white-space: nowrap;
-      }
-    `,
+    content: buildItemNormalizerCss(),
   },
   'sort-controls': {
     id: 'poexd-result-sort-controls-style',

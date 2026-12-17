@@ -31,7 +31,7 @@ const BENCH_CURRENCIES = [
 ] as const;
 
 /**
- * 有顯示名稱的通貨代碼（單一來源）：工藝台通貨加上觸媒（取自 `CATALYST_CURRENCY`）。
+ * 有顯示名稱的通貨代碼（單一來源）：工藝台通貨加上催化劑（取自 `CATALYST_CURRENCY`）。
  * 每個代碼在三個語系都有 `similarSearch.craft.currency.<代碼>`；其他代碼原樣顯示。
  */
 export const CRAFT_CURRENCY_CODES: ReadonlySet<string> = new Set<string>([

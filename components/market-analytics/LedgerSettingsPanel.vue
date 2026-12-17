@@ -1,17 +1,22 @@
 <script setup lang="ts">
 import { onScopeDispose, useTemplateRef } from 'vue';
+import { Download, Upload } from '@lucide/vue';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { t } from '@/utils/i18n';
-import { SALE_POLLING_INTERVALS } from '@/utils/market-analytics/sale-ledger-coordinator';
+import {
+  DEFAULT_SALE_POLLING_SETTINGS,
+  SALE_POLLING_INTERVALS,
+  type SalePollingInterval,
+} from '@/utils/market-analytics/sale-ledger-coordinator';
 import type { LedgerManagement } from './useLedgerManagement';
 import { formatMegabytes } from './format';
 import LedgerStoredList from './LedgerStoredList.vue';
 
 /**
- * 同步與資料（放在設定抽屜裡）：同步一組、資料（備份）一組、已存資料一組（各聯盟各帳號的筆數、大小與刪除），
- * 每項是標題＋控制項＋說明的直向排列
+ * 同步與資料面板：收斂為「同步」與「帳本資料」兩張帳冊卡——
+ * 「帳本資料」整合總用量、全域匯出／匯入、各聯盟與帳號的個別匯出／刪除，以及底部獨立的清空危險區。
  */
 const props = defineProps<{ ledger: LedgerManagement }>();
 
@@ -42,20 +47,28 @@ const confirmClear = () => {
   }
 };
 
-const SECTION =
-  'flex flex-col gap-[var(--pxd-space-lg)] border-b border-border py-[var(--pxd-space-xl)] last:border-b-0';
-const SECTION_TITLE = 'm-0 text-[length:var(--pxd-font-caption)] font-medium text-muted-foreground';
-const ITEM = 'flex flex-col gap-[var(--pxd-space-sm)]';
-const HINT = 'm-0 text-[length:var(--pxd-font-caption)] text-muted-foreground';
+const intervalLabel = (minutes: SalePollingInterval) =>
+  minutes >= 60 && minutes % 60 === 0
+    ? t('marketAnalytics.settings.intervalHours', { hours: minutes / 60 })
+    : t('marketAnalytics.settings.intervalMinutes', { minutes });
+
+const GROUP_HEADER = 'ma-panel-header flex items-center justify-between gap-3 px-4 py-2.5';
+const GROUP_TITLE = 'ma-section-title m-0 text-[length:var(--pxd-font-section-title)]';
+const HINT = 'm-0 text-[length:var(--pxd-font-caption)] leading-relaxed text-muted-foreground';
 </script>
 
 <template>
-  <div data-ma-settings class="flex flex-col">
-    <section :class="SECTION">
-      <h3 :class="SECTION_TITLE">{{ t('marketAnalytics.settings.groupSync') }}</h3>
-      <div :class="ITEM">
-        <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
-          <span class="font-medium">{{ t('marketAnalytics.settings.autoSync') }}</span>
+  <div data-ma-settings class="flex flex-col gap-5">
+    <!-- 1. 同步設定 -->
+    <section class="ma-panel flex flex-col">
+      <header :class="GROUP_HEADER">
+        <h3 :class="GROUP_TITLE">{{ t('marketAnalytics.settings.groupSync') }}</h3>
+      </header>
+      <div class="flex flex-col gap-3 p-4">
+        <div class="flex items-center justify-between gap-3">
+          <span class="font-medium text-[var(--pxd-o-title,var(--foreground))]">{{
+            t('marketAnalytics.settings.autoSync')
+          }}</span>
           <Switch
             :model-value="ledger.settings.value?.enabled ?? false"
             :disabled="!ledger.settings.value"
@@ -64,13 +77,24 @@ const HINT = 'm-0 text-[length:var(--pxd-font-caption)] text-muted-foreground';
             @update:model-value="onToggleAuto"
           />
         </div>
-        <div class="flex flex-wrap items-center gap-[var(--pxd-space-md)]">
-          <span class="text-muted-foreground">{{ t('marketAnalytics.settings.interval') }}</span>
+        <div
+          class="flex flex-col gap-1.5 transition-opacity"
+          :class="ledger.settings.value?.enabled ? '' : 'opacity-60'"
+        >
+          <span class="text-[length:var(--pxd-font-secondary)] text-muted-foreground">{{
+            t('marketAnalytics.settings.interval')
+          }}</span>
           <ToggleGroup
-            :model-value="String(ledger.settings.value?.intervalMinutes ?? 30)"
+            :model-value="
+              String(
+                ledger.settings.value?.intervalMinutes ??
+                  DEFAULT_SALE_POLLING_SETTINGS.intervalMinutes,
+              )
+            "
             type="single"
             variant="outline"
             size="sm"
+            class="grid w-full grid-cols-5"
             :disabled="!ledger.settings.value?.enabled"
             @update:model-value="onInterval"
           >
@@ -78,51 +102,42 @@ const HINT = 'm-0 text-[length:var(--pxd-font-caption)] text-muted-foreground';
               v-for="interval in SALE_POLLING_INTERVALS"
               :key="interval"
               :value="String(interval)"
+              class="w-full justify-center px-1 tabular-nums"
             >
-              {{ t('marketAnalytics.settings.intervalMinutes', { minutes: interval }) }}
+              {{ intervalLabel(interval) }}
             </ToggleGroupItem>
           </ToggleGroup>
         </div>
         <p :class="HINT">{{ t('marketAnalytics.settings.autoSyncHint') }}</p>
       </div>
-      <div :class="ITEM">
-        <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
-          <span class="font-medium">{{ t('marketAnalytics.settings.historicalRates') }}</span>
-          <Button
-            v-if="!ledger.hasHistoricalPermission.value"
-            variant="outline"
-            size="sm"
-            data-ma-grant-rates
-            @click="ledger.grantHistoricalRates()"
-          >
-            {{ t('marketAnalytics.settings.historicalRatesGrant') }}
-          </Button>
-          <span v-else class="text-muted-foreground">{{
-            t('marketAnalytics.settings.historicalRatesGranted')
-          }}</span>
-        </div>
-        <p :class="HINT">{{ t('marketAnalytics.settings.historicalRatesHint') }}</p>
-      </div>
     </section>
 
-    <section :class="SECTION">
-      <h3 :class="SECTION_TITLE">{{ t('marketAnalytics.settings.groupData') }}</h3>
-      <div :class="ITEM">
-        <div class="flex items-center justify-between gap-[var(--pxd-space-md)]">
-          <span class="font-medium">{{ t('marketAnalytics.settings.backup') }}</span>
-          <span v-if="ledger.usageBytes.value !== null" class="text-muted-foreground tabular-nums">
-            {{
-              t('marketAnalytics.settings.usage', {
-                size: formatMegabytes(ledger.usageBytes.value),
-              })
-            }}
-          </span>
-        </div>
-        <div class="flex items-center gap-[var(--pxd-space-sm)]">
+    <!-- 2. 帳本資料（整合總用量、全域匯出／匯入、各聯盟與帳號的個別備份與刪除） -->
+    <section class="ma-panel flex flex-col" data-ma-stored>
+      <header :class="GROUP_HEADER">
+        <h3 :class="GROUP_TITLE">{{ t('marketAnalytics.settings.groupStored') }}</h3>
+        <span
+          v-if="ledger.usageBytes.value !== null"
+          class="text-[length:var(--pxd-font-caption)] tabular-nums text-muted-foreground"
+        >
+          {{
+            t('marketAnalytics.settings.usage', {
+              size: formatMegabytes(ledger.usageBytes.value),
+            })
+          }}
+        </span>
+      </header>
+
+      <div
+        class="flex flex-col gap-2.5 border-b border-[var(--pxd-o-divider-soft)] bg-[var(--pxd-o-base)] px-4 py-3"
+      >
+        <div class="flex flex-wrap items-center gap-2">
           <Button variant="outline" size="sm" data-ma-export-backup @click="ledger.exportBackup()">
-            {{ t('marketAnalytics.settings.backupExport') }}
+            <Download class="size-3.5" aria-hidden="true" />
+            {{ t('marketAnalytics.settings.backupExportAll') }}
           </Button>
           <Button variant="outline" size="sm" data-ma-import-backup @click="fileInput?.click()">
+            <Upload class="size-3.5" aria-hidden="true" />
             {{ t('marketAnalytics.settings.backupImport') }}
           </Button>
           <input
@@ -133,22 +148,25 @@ const HINT = 'm-0 text-[length:var(--pxd-font-caption)] text-muted-foreground';
             @change="onFile"
           />
         </div>
-        <p :class="HINT">{{ t('marketAnalytics.settings.backupHint') }}</p>
+        <p :class="HINT">{{ t('marketAnalytics.settings.storedHint') }}</p>
       </div>
-    </section>
 
-    <section :class="SECTION" data-ma-stored>
-      <h3 :class="SECTION_TITLE">{{ t('marketAnalytics.settings.groupStored') }}</h3>
-      <p :class="HINT">{{ t('marketAnalytics.settings.storedHint') }}</p>
-      <LedgerStoredList
-        :stored="ledger.stored.value"
-        @delete-league="ledger.deleteLeague"
-        @delete-partition="ledger.deletePartition"
-      />
+      <div class="flex flex-col gap-3 p-4">
+        <LedgerStoredList
+          :stored="ledger.stored.value"
+          @export-league="ledger.exportLeague"
+          @export-partition="ledger.exportPartition"
+          @delete-league="ledger.deleteLeague"
+          @delete-partition="ledger.deletePartition"
+        />
+      </div>
+
       <div
-        class="flex items-center justify-between gap-[var(--pxd-space-md)] border-t border-border pt-[var(--pxd-space-lg)]"
+        class="flex items-center justify-between gap-3 border-t border-destructive/30 bg-destructive/5 px-4 py-3"
       >
-        <span>{{ t('marketAnalytics.settings.clearLedgerLabel') }}</span>
+        <span class="text-[length:var(--pxd-font-secondary)] text-muted-foreground">{{
+          t('marketAnalytics.settings.clearLedgerLabel')
+        }}</span>
         <Button variant="destructive" size="sm" data-ma-clear-ledger @click="confirmClear">
           {{ t('marketAnalytics.settings.clearLedger') }}
         </Button>

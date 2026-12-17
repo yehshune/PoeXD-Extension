@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from 'vue';
 import {
   ChevronDown,
   ChevronUp,
@@ -12,6 +20,11 @@ import { Button } from '@/components/ui/button';
 import { t } from '@/utils/i18n';
 import PageGuideOfficialResult from './PageGuideOfficialResult.vue';
 import PageGuideSetupControls from './PageGuideSetupControls.vue';
+import {
+  isWideGuideSetupLayout,
+  resolveGuideBubbleWidthPx,
+  type MockShowcaseLayoutMode,
+} from './page-guide-layout';
 import { usePageGuide, type PageGuideSession } from './usePageGuide';
 import { usePageGuideOverlayGeometry } from './usePageGuideOverlayGeometry';
 
@@ -24,12 +37,14 @@ const { portalTarget, guide: injectedGuide } = defineProps<{
 
 const GUIDE_EASE_CLASS = 'motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]';
 const GUIDE_ACTION_CALLOUT_CLASS =
-  'pointer-events-none fixed z-(--pxd-z-guide-overlay) flex -translate-y-1/2 items-center gap-[var(--pxd-space-sm)] rounded-md border border-primary/80 bg-popover px-[var(--pxd-space-lg)] py-1.5 text-[length:var(--pxd-font-secondary)] font-medium whitespace-nowrap text-popover-foreground shadow-md';
+  'pointer-events-none fixed z-(--pxd-z-guide-overlay) flex min-h-[var(--control-height-default)] -translate-y-1/2 items-center gap-[var(--pxd-space-md)] rounded-md border border-primary/80 bg-popover px-[var(--pxd-space-lg)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)] font-medium whitespace-nowrap text-popover-foreground shadow-md';
 
 const guide = injectedGuide ?? usePageGuide();
 const anchor = useTemplateRef<HTMLElement>('anchor');
 const bubble = useTemplateRef<HTMLElement>('bubble');
 const primaryButton = useTemplateRef<InstanceType<typeof Button>>('primaryButton');
+const mockLayoutMode = shallowRef<MockShowcaseLayoutMode>('stack');
+const viewportWidth = shallowRef(typeof window !== 'undefined' ? window.innerWidth : 1280);
 
 const {
   ringRect,
@@ -47,6 +62,7 @@ const {
   portalTarget: () => portalTarget,
   anchor,
   bubble,
+  mockLayoutMode,
 });
 
 const mode = computed(() => guide.state.mode);
@@ -54,6 +70,13 @@ const step = computed(() => guide.currentStep.value);
 const isTour = computed(() => mode.value === 'tour');
 const isPreview = computed(() => mode.value === 'preview');
 const isLastStep = computed(() => guide.stepNumber.value >= guide.stepCount.value);
+const bubbleWidthPx = computed(() =>
+  resolveGuideBubbleWidthPx(step.value?.id, mockLayoutMode.value),
+);
+const isWideSetupLayout = computed(() => {
+  const effectiveWidth = Math.min(bubbleWidthPx.value, Math.max(0, viewportWidth.value - 16));
+  return isWideGuideSetupLayout(effectiveWidth, guide.setup.fontSizeScale);
+});
 const progressPercent = computed(() => {
   const total = guide.stepCount.value;
   return total <= 0 ? 0 : Math.min(100, Math.max(0, (guide.stepNumber.value / total) * 100));
@@ -113,13 +136,19 @@ function handleKeydown(event: KeyboardEvent) {
   }
 }
 
+function handleViewportResize() {
+  viewportWidth.value = window.innerWidth;
+}
+
 onMounted(() => {
   window.addEventListener('keydown', handleKeydown, true);
+  window.addEventListener('resize', handleViewportResize, { passive: true });
 });
 
 onBeforeUnmount(() => {
   cleanupOverlayGeometry();
   window.removeEventListener('keydown', handleKeydown, true);
+  window.removeEventListener('resize', handleViewportResize);
   void guide.stop();
 });
 
@@ -147,9 +176,12 @@ const spotlightStyle = computed(() => {
 
 const bubbleStyle = computed(() => {
   const position = bubblePosition.value;
+  const widthStyle = isTour.value
+    ? { width: `min(${bubbleWidthPx.value}px, calc(100vw - 16px))` }
+    : {};
   // 第一次量到尺寸前先藏起來，避免閃在左上角
-  if (!position) return { top: '0px', left: '0px', visibility: 'hidden' as const };
-  return { top: `${position.top}px`, left: `${position.left}px` };
+  if (!position) return { top: '0px', left: '0px', ...widthStyle, visibility: 'hidden' as const };
+  return { top: `${position.top}px`, left: `${position.left}px`, ...widthStyle };
 });
 
 const calloutLayoutStyle = computed(() => {
@@ -260,7 +292,7 @@ const previewBarStyle = computed(() => {
             left: `${resizeIndicator.centerX}px`,
           }"
         >
-          <MoveHorizontal class="size-3.5" />
+          <MoveHorizontal class="size-[var(--control-icon-sm)]" />
         </div>
 
         <div
@@ -287,7 +319,7 @@ const previewBarStyle = computed(() => {
             <span class="size-1.5 rounded-full bg-primary" />
             <span class="h-px w-1.5 bg-primary/70" />
           </span>
-          <MoveHorizontal class="size-3.5 shrink-0 text-primary" />
+          <MoveHorizontal class="size-[var(--control-icon-sm)] shrink-0 text-primary" />
           <span>{{ t('pageGuide.tour.appearance.resizeCallout') }}</span>
         </div>
       </template>
@@ -348,7 +380,7 @@ const previewBarStyle = computed(() => {
             <span class="size-1.5 rounded-full bg-primary" />
             <span class="h-px w-1.5 bg-primary/70" />
           </span>
-          <MoveVertical class="size-3.5 shrink-0 text-primary" />
+          <MoveVertical class="size-[var(--control-icon-sm)] shrink-0 text-primary" />
           <span>{{ t('pageGuide.tour.collapse.callout') }}</span>
         </div>
       </template>
@@ -359,7 +391,7 @@ const previewBarStyle = computed(() => {
         :key="callout.id"
         data-page-guide-callout
         :data-callout-id="callout.id"
-        class="pointer-events-none fixed z-(--pxd-z-guide-overlay) grid -translate-y-1/2 items-center gap-x-[var(--pxd-space-lg)] rounded-md border border-border bg-popover px-[var(--pxd-space-lg)] py-1.5 text-[length:var(--pxd-font-secondary)] leading-snug text-popover-foreground shadow-md"
+        class="pointer-events-none fixed z-(--pxd-z-guide-overlay) grid -translate-y-1/2 items-center gap-x-[var(--pxd-space-lg)] rounded-md border border-border bg-popover px-[var(--pxd-space-lg)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-secondary)] leading-snug text-popover-foreground shadow-md"
         :style="{
           top: `${callout.top}px`,
           ...(callout.left !== undefined ? { left: `${callout.left}px` } : {}),
@@ -388,11 +420,12 @@ const previewBarStyle = computed(() => {
         v-if="isTour && step"
         ref="bubble"
         data-page-guide-bubble
+        :data-step-id="step.id"
         :data-interactive-page="usesInteractivePageFrame ? 'true' : undefined"
         role="dialog"
         aria-modal="true"
         :aria-label="t('pageGuide.nav.aria')"
-        class="fixed z-(--pxd-z-guide-overlay) flex w-[min(360px,calc(100vw-16px))] flex-col gap-[var(--pxd-space-lg)] overflow-hidden rounded-md border bg-popover p-[var(--pxd-pane-padding)] text-popover-foreground"
+        class="fixed z-(--pxd-z-guide-overlay) flex flex-col gap-[var(--pxd-space-xl)] overflow-hidden rounded-md border bg-popover p-[var(--pxd-pane-padding)] text-popover-foreground"
         :class="[
           usesInteractivePageFrame ? 'border-primary shadow-xl' : 'border-border shadow-lg',
           bubbleTransitioning
@@ -404,7 +437,7 @@ const previewBarStyle = computed(() => {
         <div
           data-page-guide-progress
           aria-hidden="true"
-          class="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-muted/60"
+          class="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-muted/60"
         >
           <div
             :class="[
@@ -416,7 +449,7 @@ const previewBarStyle = computed(() => {
         </div>
         <div
           data-page-guide-header
-          class="flex items-center justify-between gap-[var(--pxd-space-md)]"
+          class="flex items-center justify-between gap-[var(--pxd-space-lg)]"
         >
           <h2
             data-page-guide-title
@@ -424,7 +457,7 @@ const previewBarStyle = computed(() => {
           >
             {{ t(step.titleKey) }}
           </h2>
-          <div class="flex shrink-0 items-center gap-[var(--pxd-space-sm)]">
+          <div class="flex shrink-0 items-center gap-[var(--pxd-space-md)]">
             <span
               data-page-guide-counter
               class="text-[length:var(--pxd-font-secondary)] tabular-nums text-muted-foreground"
@@ -441,27 +474,30 @@ const previewBarStyle = computed(() => {
               data-page-guide-action="close"
               :title="t('pageGuide.nav.close')"
               :aria-label="t('pageGuide.nav.close')"
-              class="inline-flex size-6 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              class="inline-flex size-[var(--control-height-sm)] items-center justify-center rounded-sm text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               @click="guide.stop()"
             >
-              <X class="size-3.5" aria-hidden="true" />
+              <X class="size-[var(--control-icon-sm)]" aria-hidden="true" />
             </button>
           </div>
         </div>
-        <p class="m-0 text-[length:var(--pxd-font-body)] leading-[1.6] text-foreground">
-          {{ t(step.bodyKey) }}
-        </p>
-        <PageGuideSetupControls
-          v-if="step.setup"
-          :guide="guide"
-          :kind="step.setup"
-          :step-id="step.id"
-          :focus="step.demoFocus"
-        />
+        <div class="flex flex-col gap-[var(--pxd-space-lg)]">
+          <p class="m-0 text-[length:var(--pxd-font-body)] leading-[1.6] text-foreground">
+            {{ t(step.bodyKey) }}
+          </p>
+          <PageGuideSetupControls
+            v-if="step.setup"
+            :guide="guide"
+            :kind="step.setup"
+            :step-id="step.id"
+            :focus="step.demoFocus"
+            :wide="isWideSetupLayout"
+          />
+        </div>
         <div
           v-if="showReload"
           data-page-guide-reload
-          class="flex items-center justify-between gap-[var(--pxd-space-sm)] rounded-sm border border-border bg-card px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-secondary)] text-foreground"
+          class="flex items-center justify-between gap-[var(--pxd-space-md)] rounded-sm border border-border bg-card px-[var(--pxd-space-lg)] py-[var(--pxd-space-md)] text-[length:var(--pxd-font-secondary)] text-foreground"
         >
           <span>{{ t('common.reloadToApply') }}</span>
           <Button
@@ -474,8 +510,11 @@ const previewBarStyle = computed(() => {
             {{ t('common.reload') }}
           </Button>
         </div>
-        <div data-page-guide-footer class="flex items-center gap-[var(--pxd-space-sm)]">
-          <div class="mr-auto flex items-center gap-[var(--pxd-space-sm)]">
+        <div
+          data-page-guide-footer
+          class="flex items-center justify-between gap-[var(--pxd-space-lg)]"
+        >
+          <div class="flex items-center gap-[var(--pxd-space-md)]">
             <Button
               v-if="!isLastStep"
               type="button"
@@ -486,44 +525,47 @@ const previewBarStyle = computed(() => {
             >
               {{ t('pageGuide.nav.skip') }}
             </Button>
+            <span v-if="!isLastStep" aria-hidden="true" class="h-3.5 w-px bg-border" />
             <span
               data-page-guide-shortcuts
               :title="t('pageGuide.nav.shortcutHint')"
-              class="inline-flex items-center gap-1 text-[length:var(--pxd-font-caption)] text-muted-foreground"
+              class="inline-flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
             >
               <kbd
-                class="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-muted px-1 font-sans text-[length:var(--pxd-font-micro)] leading-none"
+                class="inline-flex h-[20px] min-w-[20px] items-center justify-center rounded border border-border bg-muted px-[4px] font-sans text-[length:var(--pxd-font-micro)] leading-none"
                 aria-hidden="true"
               >
                 ←
               </kbd>
               <kbd
-                class="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-muted px-1 font-sans text-[length:var(--pxd-font-micro)] leading-none"
+                class="inline-flex h-[20px] min-w-[20px] items-center justify-center rounded border border-border bg-muted px-[4px] font-sans text-[length:var(--pxd-font-micro)] leading-none"
                 aria-hidden="true"
               >
                 →
               </kbd>
             </span>
           </div>
-          <Button
-            v-if="guide.stepNumber.value > 1"
-            type="button"
-            variant="outline"
-            size="sm"
-            data-page-guide-action="previous"
-            @click="guide.previousStep()"
-          >
-            {{ t('pageGuide.nav.previous') }}
-          </Button>
-          <Button
-            ref="primaryButton"
-            type="button"
-            size="sm"
-            :data-page-guide-action="isLastStep ? 'done' : 'next'"
-            @click="guide.nextStep()"
-          >
-            {{ isLastStep ? t('pageGuide.nav.done') : t('pageGuide.nav.next') }}
-          </Button>
+          <div class="flex items-center gap-[var(--pxd-space-md)]">
+            <Button
+              v-if="guide.stepNumber.value > 1"
+              type="button"
+              variant="outline"
+              size="sm"
+              data-page-guide-action="previous"
+              @click="guide.previousStep()"
+            >
+              {{ t('pageGuide.nav.previous') }}
+            </Button>
+            <Button
+              ref="primaryButton"
+              type="button"
+              size="sm"
+              :data-page-guide-action="isLastStep ? 'done' : 'next'"
+              @click="guide.nextStep()"
+            >
+              {{ isLastStep ? t('pageGuide.nav.done') : t('pageGuide.nav.next') }}
+            </Button>
+          </div>
         </div>
       </section>
 
@@ -553,7 +595,7 @@ const previewBarStyle = computed(() => {
         v-else-if="!isTour && !isPreview && guide.state.label"
         ref="bubble"
         data-page-guide-label
-        class="pointer-events-none fixed z-(--pxd-z-guide-overlay) max-w-[min(260px,calc(100vw-16px))] rounded-sm bg-primary px-[var(--pxd-space-sm)] py-[2px] text-[length:var(--pxd-font-caption)] font-medium text-primary-foreground shadow-md"
+        class="pointer-events-none fixed z-(--pxd-z-guide-overlay) max-w-[min(260px,calc(100vw-16px))] rounded-sm bg-primary px-[var(--pxd-space-md)] py-[var(--pxd-space-xs)] text-[length:var(--pxd-font-caption)] font-medium text-primary-foreground shadow-md"
         :style="bubbleStyle"
       >
         {{ guide.state.label }}
@@ -594,5 +636,9 @@ const previewBarStyle = computed(() => {
     :result-bilingual="resultBilingualPreview"
     :highlight-style="guide.setup.resultModHighlightStyle"
     :highlight-color="guide.setup.resultModHighlightColor"
+    :tour-mode="isTour"
+    :demo-focus="guide.state.demoFocus"
+    :font-size-scale="guide.setup.fontSizeScale"
+    @layout-mode-change="mockLayoutMode = $event"
   />
 </template>

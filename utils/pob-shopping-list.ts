@@ -48,6 +48,7 @@ import {
   type StatMatcher,
 } from './pob-stat-matcher';
 import { getLocaleItemsAssetPath, tradeVersionProfiles, type PoeVersion } from './trade-context';
+import { buildTradeRootUrl } from './trade-realms';
 
 export type {
   GemQualitySection,
@@ -764,12 +765,13 @@ export function buildShoppingList(
   return [...equipment, ...sortedGems];
 }
 
-const searchPath = (version: PoeVersion, league: string): string => {
+/** 搜尋頁網址（不含代碼或查詢）；PoE 1 build 在 PoE 2 專屬網域上也會開到預設網域 */
+const searchUrl = (origin: string, version: PoeVersion, league: string): string => {
   const profile = tradeVersionProfiles[version];
-  return [profile.routeRoot, 'search', profile.searchVersionSegment, league]
+  const segments = ['search', profile.searchVersionSegment, league]
     .filter((segment): segment is string => Boolean(segment))
-    .map(encodeURIComponent)
-    .join('/');
+    .map(encodeURIComponent);
+  return [buildTradeRootUrl(origin, version), ...segments].join('/');
 };
 
 /** 官方市集支援以 `?q=` 帶入查詢條件，開啟後由官網自己執行搜尋（含價格排序） */
@@ -780,7 +782,7 @@ export function buildTradeSearchUrl(options: {
   query: Record<string, unknown>;
 }): string {
   const payload = JSON.stringify({ query: options.query, sort: { price: 'asc' } });
-  return `${options.origin}/${searchPath(options.version, options.league)}?q=${encodeURIComponent(payload)}`;
+  return `${searchUrl(options.origin, options.version, options.league)}?q=${encodeURIComponent(payload)}`;
 }
 
 /**
@@ -793,5 +795,5 @@ export function buildTradeCodeUrl(options: {
   league: string;
   code: string;
 }): string {
-  return `${options.origin}/${searchPath(options.version, options.league)}/${encodeURIComponent(options.code)}`;
+  return `${searchUrl(options.origin, options.version, options.league)}/${encodeURIComponent(options.code)}`;
 }

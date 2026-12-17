@@ -11,12 +11,14 @@ import { GOLD_COIN_ICON_URL } from '@/utils/poe-cdn-url';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
 import { resolveTradeItemTypeLine, unwrapItemMarkup } from '@/utils/trade-item-mods';
 import ResultMetaLine from '../result-row/ResultMetaLine.vue';
+import ResultOverrideSummary from '../result-row/ResultOverrideSummary.vue';
 import ResultPriceLabel from '../result-row/ResultPriceLabel.vue';
 import ResultSummaryRow from '../result-row/ResultSummaryRow.vue';
 import type { MetaPart } from '../result-row/result-meta';
 import PinnedItemActions from './PinnedItemActions.vue';
 import PinnedItemCardView from './PinnedItemCardView.vue';
 import { RARITY_COLOURS, resolveRarityClass } from './pinned-item-card';
+import type { NormalizedOverrideSummary } from '@/utils/poe2-item-normalizer';
 import type { PinnedPriceComparison } from './pinned-item-sort';
 import type { PinnedItemTransientState } from './usePinnedItems';
 
@@ -34,6 +36,8 @@ const props = defineProps<{
   /** 伺服器與目前不同時附在灰色資訊 */
   realmLabel?: string;
   priceComparison?: PinnedPriceComparison;
+  /** PoE 2 符文覆寫即時試算摘要（依目前符文覆寫偏好重算，不存入快照） */
+  overrideSummary?: NormalizedOverrideSummary;
   /** 可以從這件物品找相似（ADR-0020） */
   canFindSimilar?: boolean;
 }>();
@@ -172,6 +176,12 @@ const actionState = computed<PinnedItemTransientState | undefined>(() =>
           :parts="metaParts"
           :expanded="expanded"
           data-pinned-item-meta
+        />
+        <ResultOverrideSummary
+          v-if="overrideSummary"
+          :summary="overrideSummary"
+          :expanded="expanded"
+          prefix="pinned-item"
         />
       </template>
       <template #expanded-details>

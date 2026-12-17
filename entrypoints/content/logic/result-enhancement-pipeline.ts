@@ -50,6 +50,8 @@ const IGNORED_EXTENSION_SELECTORS = [
   '.poexd-sort-banner',
   '.poexd-left-badges',
   '.poexd-inline-override',
+  '.poexd-inline-lock',
+  '.poexd-override-popover',
   '.poexd-left-actions',
   `.${RESULT_SIMILAR_BADGE_CLASS}`,
   `[${PAGE_GUIDE_MOCK_ATTR}]`,
@@ -117,15 +119,18 @@ export class ResultEnhancementHost {
       notify: (message, tone) => port.notify(message, tone),
     });
 
-    this.priceAdapter = new ResultPricePresenterAdapter(version, port, resultCache, () =>
-      this.sortAdapter.onRatesUpdated(),
-    );
+    this.priceAdapter = new ResultPricePresenterAdapter(version, port, resultCache, () => {
+      this.normalizerAdapter.onRatesUpdated();
+      this.sortAdapter.onRatesUpdated();
+    });
     this.normalizerAdapter = new ResultItemNormalizerAdapter(
       version,
       port.doc,
       resultCache,
       () => this.sortAdapter.onMetricsChanged(),
       () => this.sortAdapter.isReordering,
+      undefined,
+      () => this.priceAdapter.getLatestRates(),
     );
     this.sortAdapter = new ResultSortControllerAdapter(
       version,

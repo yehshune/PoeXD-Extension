@@ -46,9 +46,68 @@ export function getEconomyErrorCacheKey(
     : `economy_error_cache_${realm}_${suffix}`;
 }
 
+export interface EconomyAdaptersOptions {
+  /** PoE 2 國際服以官方 Currency Exchange CDN（web.poecdn.com）補齊符文／靈魂核心／魔偶市價（ADR-0027） */
+  includePoe2ExchangeOverlay?: boolean;
+  now?: () => number;
+  loadIdMap?: (version: PoeVersion) => Promise<Readonly<Record<string, string>>>;
+}
+
+function resolveSnapshotRate(snapshot: CurrencyRateSnapshot, currency: string): number | undefined {
+  if (Object.hasOwn(snapshot.rates, currency)) {
+    const v = snapshot.rates[currency];
+    return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined;
+  }
+  return snapshot.primary === currency ? 1 : undefined;
+}
+
+/**
+ * 將官方 Currency Exchange CDN 快照中缺少的項目（符文／靈魂核心／魔偶／工匠石等）
+ * 依共同錨點通貨換算後合併進主匯率快照，不覆寫既有的核心通貨匯率。
+ */
+export function mergeSupplementalCurrencyRates(
+  base: CurrencyRateSnapshot,
+  supplement: CurrencyRateSnapshot | undefined,
+): CurrencyRateSnapshot {
+  if (!supplement) return base;
+  const anchors = [base.primary, 'divine', 'chaos', 'exalted'];
+  let scale: number | undefined;
+  for (const anchor of anchors) {
+    const baseRate = resolveSnapshotRate(base, anchor);
+    const suppRate = resolveSnapshotRate(supplement, anchor);
+    if (baseRate && suppRate) {
+      scale = baseRate / suppRate;
+      break;
+    }
+  }
+  if (!scale || !Number.isFinite(scale) || scale <= 0) return base;
+
+  const mergedRates: Record<string, number> = { ...base.rates };
+  for (const [currency, rate] of Object.entries(supplement.rates)) {
+    if (currency === base.primary || Object.hasOwn(mergedRates, currency)) continue;
+    const converted = rate * scale;
+    if (Number.isFinite(converted) && converted > 0) {
+      mergedRates[currency] = converted;
+    }
+  }
+  return { primary: base.primary, rates: mergedRates };
+}
+
 export function createEconomyAdapters(
   http: EconomyHttpClient = fetch,
+  options: EconomyAdaptersOptions = {},
 ): Record<PoeVersion, EconomyAdapter> {
+  const poe2OverlayAdapter = options.includePoe2ExchangeOverlay
+    ? createTwCurrencyExchangeAdapter({
+        version: 'poe2',
+        host: 'web.poecdn.com',
+        http,
+        now: options.now,
+        maxLookbackHours: 2,
+        loadIdMap: options.loadIdMap,
+      })
+    : undefined;
+
   return {
     poe1: {
       async fetch(league) {
@@ -59,7 +118,13 @@ export function createEconomyAdapters(
     poe2: {
       async fetch(league) {
         const url = `https://poe.ninja/poe2/api/economy/exchange/current/overview?league=${encodeURIComponent(league)}&type=Currency`;
-        return parseExchangeOverview(await fetchJson(http, url));
+        if (!poe2OverlayAdapter) return parseExchangeOverview(await fetchJson(http, url));
+        // poe.ninja 與官方 CDN 的增幅匯率互不相依，並行抓取
+        const [overview, supplement] = await Promise.all([
+          fetchJson(http, url),
+          poe2OverlayAdapter.fetch(league).catch(() => undefined),
+        ]);
+        return mergeSupplementalCurrencyRates(parseExchangeOverview(overview), supplement);
       },
     },
   };
@@ -203,7 +268,8 @@ export function createEconomyRateService(
 ): EconomyRateService {
   const storage = options.storage ?? createChromeEconomyStorage();
   const now = options.now ?? Date.now;
-  const internationalAdapters = options.adapters ?? createEconomyAdapters();
+  const internationalAdapters =
+    options.adapters ?? createEconomyAdapters(fetch, { includePoe2ExchangeOverlay: true, now });
   const adaptersByRealm: Partial<Record<TradeRealmId, Record<PoeVersion, EconomyAdapter>>> = {
     international: internationalAdapters,
     'garena-tw': createTwEconomyAdapters({ now }),

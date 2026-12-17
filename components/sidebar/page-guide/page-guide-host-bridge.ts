@@ -29,6 +29,7 @@ export interface FilterPaneDemoHandle {
 
 export interface PageGuideEnvironment {
   hostname: string;
+  pathname?: string;
   browserLocale: string;
   browserLanguages?: readonly string[];
   /** 目前頁面網址；未提供時視為一般搜尋頁 */
@@ -78,6 +79,8 @@ function prefersReducedMotion(): boolean {
 function defaultEnvironment(): PageGuideEnvironment {
   return {
     hostname: typeof window !== 'undefined' && window.location ? window.location.hostname : '',
+    pathname:
+      typeof window !== 'undefined' && window.location ? window.location.pathname : undefined,
     browserLocale: detectBrowserLocale(),
     browserLanguages: typeof navigator !== 'undefined' ? navigator.languages : undefined,
     pageUrl: typeof window !== 'undefined' && window.location ? window.location.href : undefined,

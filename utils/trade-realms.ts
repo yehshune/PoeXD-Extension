@@ -1,7 +1,8 @@
 /**
  * 官方市集網域（Trade Realm）註冊表：所有「是否為支援的官方市集網域」判斷的單一來源。
  *
- * - 國際服：`www.pathofexile.com` 與各語系子網域（`ru.`、`br.`、`th.`、`de.`、`fr.`、`es.`、`jp.`、`kr.` 等）
+ * - 國際服：`www.pathofexile.com` 與各語系子網域（`ru.`、`br.`、`th.`、`de.`、`fr.`、`es.`、`jp.` 等）、
+ *   PoE 2 專屬的 `pathofexile2.com`，以及與國際服共用經濟與市集的韓服（Kakao）`poe.kakaogames.com`、`poe2.kakaogames.com`
  * - 台服：`pathofexile.tw`
  * - 騰訊服：`poe.game.qq.com`
  */
@@ -10,6 +11,11 @@ import type { I18nKey } from './i18n/messages/zh-TW';
 import { detectBrowserLocale, resolveDisplayLocale } from './locale-resolution';
 import type { DisplayLocalePreference, SupportedLocale } from './preferences-contract';
 import type { PoeVersion } from './trade-context';
+import {
+  POE2_LOCALE_PATH_PREFIXES,
+  POE2_ONLY_EXACT_HOSTS,
+  POE2_ONLY_WILDCARD_DOMAINS,
+} from './trade-route-boundary';
 
 export type TradeRealmId = 'international' | 'garena-tw' | 'tencent';
 
@@ -37,8 +43,8 @@ export const TRADE_REALMS: readonly TradeRealm[] = [
     labelKey: 'realm.international',
     priceConversion: true,
     economyProvider: 'poe-ninja',
-    hosts: [],
-    wildcardDomains: ['pathofexile.com'],
+    hosts: ['poe.kakaogames.com', 'poe2.kakaogames.com'],
+    wildcardDomains: ['pathofexile.com', 'pathofexile2.com'],
     defaultOrigin: 'https://www.pathofexile.com',
   },
   {
@@ -68,9 +74,63 @@ export const DEFAULT_TRADE_ORIGIN = 'https://www.pathofexile.com';
  */
 export const TRADE_PAGE_MATCH_PATTERNS: readonly string[] = [
   '*://*.pathofexile.com/trade*',
+  '*://*.pathofexile2.com/trade*',
+  ...POE2_LOCALE_PATH_PREFIXES.map((lang) => `*://*.pathofexile2.com/${lang}/trade*`),
   '*://*.pathofexile.tw/trade*',
   '*://poe.game.qq.com/trade*',
+  '*://poe.kakaogames.com/trade*',
+  '*://poe2.kakaogames.com/trade*',
 ];
+
+function matchesDomain(host: string, domain: string): boolean {
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
+function normalizeHost(hostname: string | undefined): string | undefined {
+  return hostname?.trim().toLowerCase() || undefined;
+}
+
+/** `pathofexile2.com` 系列網域（PoE 2 專屬的萬用網域） */
+function isPoe2WildcardHost(host: string | undefined): boolean {
+  return !!host && POE2_ONLY_WILDCARD_DOMAINS.some((domain) => matchesDomain(host, domain));
+}
+
+export function isPoe2OnlyTradeHost(hostname: string | undefined): boolean {
+  const host = normalizeHost(hostname);
+  return !!host && (POE2_ONLY_EXACT_HOSTS.includes(host) || isPoe2WildcardHost(host));
+}
+
+/** 該網域是否使用 PoE 2 多語系路徑前綴（如 `pathofexile2.com/br/trade`；韓服 `poe2.kakaogames.com` 不使用） */
+export function supportsPoe2LocalePathPrefixes(hostname: string | undefined): boolean {
+  return isPoe2WildcardHost(normalizeHost(hostname));
+}
+
+/** 該網域是否為 PoE 2 新版 SPA 頁框（`pathofexile2.com`：`/api/trade/data/leagues` 需 DPoP，公開設定位於 `/internal-api/content/trade`） */
+export function usesPoe2NextTradeFrame(hostname: string | undefined): boolean {
+  return isPoe2WildcardHost(normalizeHost(hostname));
+}
+
+/** 該網域上指定遊戲版本的市集路徑根：`trade` 或 `trade2`（PoE 2 專屬網域一律是 `trade`） */
+export function getTradeRouteRoot(
+  version: PoeVersion,
+  hostname: string | undefined,
+): 'trade' | 'trade2' {
+  return version === 'poe2' && !isPoe2OnlyTradeHost(hostname) ? 'trade2' : 'trade';
+}
+
+/** 依市集 origin（例如 `https://pathofexile2.com`）取得路徑根；origin 無法解析時視為一般網域 */
+export function getTradeRouteRootForOrigin(
+  version: PoeVersion,
+  origin: string,
+): 'trade' | 'trade2' {
+  let hostname: string | undefined;
+  try {
+    hostname = new URL(origin).hostname;
+  } catch {
+    hostname = undefined;
+  }
+  return getTradeRouteRoot(version, hostname);
+}
 
 export function findTradeRealm(hostname: string): TradeRealm | undefined {
   const host = hostname.trim().toLowerCase();
@@ -78,7 +138,7 @@ export function findTradeRealm(hostname: string): TradeRealm | undefined {
   return TRADE_REALMS.find(
     (realm) =>
       realm.hosts.includes(host) ||
-      realm.wildcardDomains.some((domain) => host === domain || host.endsWith(`.${domain}`)),
+      realm.wildcardDomains.some((domain) => matchesDomain(host, domain)),
   );
 }
 
@@ -150,12 +210,13 @@ const POPUP_REALM_LABEL_KEYS: Readonly<Record<TradeRealmId, I18nKey>> = Object.f
   tencent: 'popup.notTrade.realm.tencent',
 });
 
+const KOREAN_TRADE_ORIGIN = 'https://poe.kakaogames.com';
+
 const INTERNATIONAL_LOCALE_SUBDOMAINS: Readonly<
-  Record<Exclude<SupportedLocale, 'zh-TW' | 'zh-CN'>, string>
+  Record<Exclude<SupportedLocale, 'zh-TW' | 'zh-CN' | 'ko'>, string>
 > = Object.freeze({
   en: 'www',
   ja: 'jp',
-  ko: 'kr',
   ru: 'ru',
   de: 'de',
   fr: 'fr',
@@ -179,10 +240,25 @@ export function formatTradeHostLabel(origin: string): string {
   return new URL(origin).hostname.replace(/^www\./, '');
 }
 
+/**
+ * 能開指定遊戲版本市集的 origin。PoE 2 專屬網域（`pathofexile2.com`、`poe2.kakaogames.com`）沒有 PoE 1 市集，
+ * PoE 1 改回對應的 PoE 1 網域；其他情況原樣回傳。
+ */
+export function resolveTradeOrigin(origin: string, version: PoeVersion): string {
+  if (version !== 'poe1') return origin;
+  try {
+    const hostname = new URL(origin).hostname.toLowerCase();
+    if (hostname === 'poe2.kakaogames.com') return KOREAN_TRADE_ORIGIN;
+    return isPoe2OnlyTradeHost(hostname) ? DEFAULT_TRADE_ORIGIN : origin;
+  } catch {
+    return origin;
+  }
+}
+
+/** 市集首頁網址（`<origin>/trade` 或 `<origin>/trade2`）；PoE 1 不會落在 PoE 2 專屬網域 */
 export function buildTradeRootUrl(origin: string, version: PoeVersion): string {
-  // 直接對應 /trade 與 /trade2，避免與 trade-context 形成執行期循環相依
-  const routeRoot = version === 'poe2' ? 'trade2' : 'trade';
-  return `${origin}/${routeRoot}`;
+  const resolved = resolveTradeOrigin(origin, version);
+  return `${resolved}/${getTradeRouteRootForOrigin(version, resolved)}`;
 }
 
 function createQuickTradeRealmEntry(
@@ -222,6 +298,9 @@ export function resolveQuickTradeRealms(
   }
   if (resolved === 'zh-CN') {
     return [createQuickTradeRealmEntry('international'), createQuickTradeRealmEntry('tencent')];
+  }
+  if (resolved === 'ko') {
+    return [createQuickTradeRealmEntry('international', KOREAN_TRADE_ORIGIN)];
   }
 
   const subdomain = INTERNATIONAL_LOCALE_SUBDOMAINS[resolved] ?? 'www';

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
+import { TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
 import {
   TWO_COLUMN_ATTR,
   TWO_COLUMN_NARROW_ATTR,
@@ -48,7 +49,7 @@ function mountMockTradeDom(contentWidth = 1280, includeResults = true): HTMLElem
         <div class="logo"></div>
         <div class="language-select"></div>
         <div id="trade">
-          <div class="navigation"></div>
+          <div class="trade__navigation"></div>
           <div class="top">
             <div class="search-panel">
               <div class="search-bar"></div>
@@ -56,7 +57,7 @@ function mountMockTradeDom(contentWidth = 1280, includeResults = true): HTMLElem
               <div class="controls"></div>
             </div>
           </div>
-          <div id="vue3-portal">${resultsMarkup}</div>
+          ${resultsMarkup}
         </div>
       </div>
     </div>
@@ -231,14 +232,16 @@ describe('createTwoColumnLayoutController', () => {
     expect(css).toContain('contain: paint !important;');
     expect(css).toContain('contain: strict !important;');
     // 雙欄 .results 容器與離屏虛擬化必須排除導覽示意卡，避免 contain: strict 讓示意卡塌陷成 0px
-    expect(css).toContain('#trade .results:not([data-poexd-guide-mock]) {');
+    expect(css).toContain(`${TRADE_ROOT_SELECTOR} .results:not([data-poexd-guide-mock]) {`);
     expect(css).toContain('background: transparent !important;');
     expect(css).toContain('padding-right: 0 !important;');
     expect(css).toContain('scrollbar-gutter: stable !important;');
     expect(css).toContain('::-webkit-scrollbar {\n      width: 6px !important;');
-    // #trade > .navigation 右內距改由控制器依實際捲軸寬度動態同步，不在 CSS 寫死 6px
+    // #trade > .trade__navigation 右內距改由控制器依實際捲軸寬度動態同步，不在 CSS 寫死 6px
     expect(css).not.toContain('padding-right: 6px !important;');
-    expect(css).toContain('#trade .results:not([data-poexd-guide-mock]) .resultset > .row');
+    expect(css).toContain(
+      `${TRADE_ROOT_SELECTOR} .results:not([data-poexd-guide-mock]) .resultset > .row`,
+    );
     expect(css).toContain('display: flow-root !important;');
     expect(css).toContain('height: 100vh !important;');
     expect(css).toContain('overflow-y: auto !important;');
@@ -255,7 +258,7 @@ describe('createTwoColumnLayoutController', () => {
     expect(css).toContain('.results.two .resultset > .row.controls');
     // compact-two 不因右欄較窄而擅自切回單欄，全程尊重官方 2 欄版面
     expect(css).toContain(
-      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade .results.two .resultset {`,
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) ${TRADE_ROOT_SELECTOR} .results.two .resultset {`,
     );
     expect(css).not.toContain('data-poexd-two-col-results');
     expect(css).toContain('max-width: 760px !important;');
@@ -263,45 +266,39 @@ describe('createTwoColumnLayoutController', () => {
     expect(css).toContain('text-overflow: ellipsis !important;');
     // 頂部搜尋列停用 Bootstrap clearfix 偽元素、覆寫 .search-left 原生 display: table 並裁切兩側 .multiselect__single，避免長道具名將右側篩選選單擠過雙欄中線
     expect(css).toContain(
-      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .top .search-panel > .search-bar:not(.search-advanced)::before,`,
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) ${TRADE_ROOT_SELECTOR} > .top .search-panel > .search-bar:not(.search-advanced)::before,`,
     );
     expect(css).toContain(
-      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-left,\n    html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-right {\n      display: block !important;`,
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) ${TRADE_ROOT_SELECTOR} > .top .search-panel > .search-bar:not(.search-advanced) .search-left,\n    html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) ${TRADE_ROOT_SELECTOR} > .top .search-panel > .search-bar:not(.search-advanced) .search-right {\n      display: block !important;`,
     );
     expect(css).toContain(
-      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .top .search-panel > .search-bar:not(.search-advanced) .multiselect__single {`,
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) ${TRADE_ROOT_SELECTOR} > .top .search-panel > .search-bar:not(.search-advanced) .multiselect__single {`,
     );
     expect(css).toContain(
-      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"])[${TWO_COLUMN_SEARCH_BAR_ATTR}="single"] #trade > .top .search-panel > .search-bar:not(.search-advanced) .search-left .multiselect__content-wrapper {\n      min-width: 544px !important;`,
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"])[${TWO_COLUMN_SEARCH_BAR_ATTR}="single"] ${TRADE_ROOT_SELECTOR} > .top .search-panel > .search-bar:not(.search-advanced) .search-left .multiselect__content-wrapper {\n      min-width: 544px !important;`,
     );
     expect(css).toContain('.wrapper > .logo');
-    // 雙欄未啟用收合頂部時保留原生 .logo 高度（不可縮成 54px），避免 #trade > .navigation 與左上角 .linkBack 重疊
+    // 雙欄未啟用收合頂部時保留原生 .logo 高度（不可縮成 54px），避免 #trade > .trade__navigation 與左上角 .linkBack 重疊
     expect(css).toContain(
       `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) .wrapper > .logo {\n      flex: 0 0 auto !important;\n    }`,
     );
     expect(css).not.toContain('max-width: 72px !important;');
-    // 收合頂部時的上緣間距加在 #trade，避免擠壓單欄模式下固定高度 .navigation 與下方搜尋框的原生間距
+    // 收合頂部時的上緣間距加在 #trade，避免擠壓單欄模式下固定高度 .trade__navigation 與下方搜尋框的原生間距
     expect(css).toContain(
       `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([data-poexd-console-result-only="true"]) #trade {\n      padding-top: 8px !important;`,
     );
     expect(css).not.toContain(
-      `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([data-poexd-console-result-only="true"]) #trade > .navigation {`,
-    );
-    expect(css).not.toContain(
       `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([data-poexd-console-result-only="true"]) #trade > .trade__navigation {`,
     );
-    // 僅雙欄模式隱藏官方導覽列底部的貫穿橫線，單純收合頂部時保留原生底線（相容舊版 .navigation/.nav-tabs 與新版 .trade__navigation/ul.{main,account}）
+    // 僅雙欄模式隱藏官方導覽列底部的貫穿橫線，單純收合頂部時保留原生底線
     expect(css).toContain(
-      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .navigation > .nav-tabs,\n    html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .trade__navigation > ul.main,\n    html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .trade__navigation > ul.account {\n      border-bottom: none !important;`,
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .trade__navigation > ul.main,\n    html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .trade__navigation > ul.account {\n      border-bottom: none !important;`,
     );
     expect(css).toContain(
-      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .navigation,\n    html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .trade__navigation {\n      grid-column: 1 / -1 !important;\n      grid-row: 1 !important;`,
+      `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"]) #trade > .trade__navigation {\n      grid-column: 1 / -1 !important;\n      grid-row: 1 !important;`,
     );
     expect(css).toContain(
-      '#trade > :not(.navigation):not(.trade__navigation):not(.top):not(.results)',
-    );
-    expect(css).not.toContain(
-      `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([data-poexd-console-result-only="true"]) #trade > .navigation > .nav-tabs`,
+      `${TRADE_ROOT_SELECTOR} > :not(.trade__navigation):not(.top):not(.results)`,
     );
     expect(css).not.toContain(
       `html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"]:not([data-poexd-console-result-only="true"]) #trade > .trade__navigation > ul.main`,
@@ -337,7 +334,7 @@ describe('createTwoColumnLayoutController', () => {
 
     const tradeEl = document.querySelector<HTMLElement>('#trade')!;
     const wrapperEl = document.querySelector<HTMLElement>('.wrapper')!;
-    const navEl = document.querySelector<HTMLElement>('#trade > .navigation')!;
+    const navEl = document.querySelector<HTMLElement>('#trade > .trade__navigation')!;
     const resultsEl = document.querySelector<HTMLElement>('#trade .results')!;
     Object.defineProperty(resultsEl, 'offsetWidth', { configurable: true, value: 948 });
     Object.defineProperty(resultsEl, 'clientWidth', { configurable: true, value: 942 });
@@ -424,7 +421,7 @@ describe('createTwoColumnLayoutController', () => {
     controller.cleanup();
   });
 
-  it('bridges late-mounted .results inside #vue3-portal and triggers load-more via rAF without hot-path layout thrashing', async () => {
+  it('bridges late-mounted direct #trade > .results and triggers load-more via rAF with cooldown', async () => {
     vi.useFakeTimers();
     mountMockTradeDom(2560, false);
     let currentTime = 5000;
@@ -433,20 +430,20 @@ describe('createTwoColumnLayoutController', () => {
 
     expect(document.querySelector(`.${TWO_COLUMN_TOP_BTN_CLASS}`)).toBeNull();
 
-    const portal = document.getElementById('vue3-portal')!;
-    portal.innerHTML = `
-      <div class="results compact two">
-        <div class="row row-total"></div>
-        <div class="resultset"></div>
-        <div class="row controls">
-          <button type="button" class="btn load-more-btn">Load More</button>
-        </div>
+    const tradeEl = document.getElementById('trade')!;
+    const resultsEl = document.createElement('div');
+    resultsEl.className = 'results compact two';
+    resultsEl.innerHTML = `
+      <div class="row row-total"></div>
+      <div class="resultset"></div>
+      <div class="row controls">
+        <button type="button" class="btn load-more-btn">Load More</button>
       </div>
     `;
+    tradeEl.appendChild(resultsEl);
     await Promise.resolve();
 
-    const resultsEl = document.querySelector<HTMLElement>('#trade .results')!;
-    const loadMoreBtn = document.querySelector<HTMLButtonElement>('.load-more-btn')!;
+    const loadMoreBtn = resultsEl.querySelector<HTMLButtonElement>('.load-more-btn')!;
     const topBtn = document.querySelector<HTMLButtonElement>(`.${TWO_COLUMN_TOP_BTN_CLASS}`)!;
     expect(topBtn).not.toBeNull();
 
@@ -474,47 +471,6 @@ describe('createTwoColumnLayoutController', () => {
     resultsEl.dispatchEvent(new Event('scroll'));
     vi.advanceTimersByTime(32);
     expect(clickSpy).toHaveBeenCalledTimes(2);
-
-    controller.cleanup();
-  });
-
-  it('bridges late-mounted direct #trade > .results (poe-next without #vue3-portal)', async () => {
-    vi.useFakeTimers();
-    mountMockTradeDom(2560, false);
-    document.getElementById('vue3-portal')?.remove();
-
-    let currentTime = 5000;
-    const controller = createTwoColumnLayoutController({ now: () => currentTime });
-    controller.applyConfig({ enabled: true });
-
-    expect(document.querySelector(`.${TWO_COLUMN_TOP_BTN_CLASS}`)).toBeNull();
-
-    const tradeEl = document.getElementById('trade')!;
-    const resultsEl = document.createElement('div');
-    resultsEl.className = 'results compact';
-    resultsEl.innerHTML = `
-      <div class="row row-total"></div>
-      <div class="resultset"></div>
-      <div class="row controls">
-        <button type="button" class="btn load-more-btn">Load More</button>
-      </div>
-    `;
-    tradeEl.appendChild(resultsEl);
-    await Promise.resolve();
-
-    const loadMoreBtn = resultsEl.querySelector<HTMLButtonElement>('.load-more-btn')!;
-    expect(document.querySelector(`.${TWO_COLUMN_TOP_BTN_CLASS}`)).not.toBeNull();
-
-    const clickSpy = vi.fn();
-    loadMoreBtn.addEventListener('click', clickSpy);
-
-    Object.defineProperty(resultsEl, 'clientHeight', { value: 1200, configurable: true });
-    Object.defineProperty(resultsEl, 'scrollHeight', { value: 1220, configurable: true });
-
-    resultsEl.scrollTop = 10;
-    resultsEl.dispatchEvent(new Event('scroll'));
-    vi.advanceTimersByTime(32);
-    expect(clickSpy).toHaveBeenCalledTimes(1);
 
     controller.cleanup();
   });
@@ -770,7 +726,6 @@ describe('createTwoColumnLayoutController', () => {
 
   it('syncs scrollbar padding-right and clears it on cleanup for poe-next .trade__navigation', () => {
     mountMockTradeDom(2560);
-    document.querySelector('#trade > .navigation')!.className = 'trade__navigation';
     const navEl = document.querySelector<HTMLElement>('#trade > .trade__navigation')!;
     const resultsEl = document.querySelector<HTMLElement>('#trade .results')!;
     Object.defineProperty(resultsEl, 'offsetWidth', { configurable: true, value: 948 });

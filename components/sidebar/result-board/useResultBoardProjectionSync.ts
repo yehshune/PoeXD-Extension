@@ -5,9 +5,16 @@ import {
 } from '@/entrypoints/content/logic/result-board-runtime';
 import { useCurrencyRates } from '@/components/sidebar/composables/useCurrencyRates';
 import { useDebouncedRef } from '@/components/sidebar/composables/useDebouncedSearch';
+import { useRuneOverride } from '@/components/sidebar/composables/useRuneOverride';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type { BoardFilterState } from '@/utils/result-board/board-filter-store';
+import {
+  buildBoardOverrideMetrics,
+  resolveEffectiveOverrideMetric,
+  type BoardOverrideFilter,
+  type BoardOverrideMetricsResult,
+} from '@/utils/result-board/board-override';
 import {
   buildOfficialFilterSyncPayload,
   persistBoardLoadPreset,
@@ -30,6 +37,9 @@ import type { PoeVersion } from '@/utils/trade-context';
 import { translateStatLines } from '@/utils/trade-stat-dictionary';
 import { currencyDisplayOf } from './result-board-format';
 import { useTradeModDictionary } from './useTradeModDictionary';
+
+/** 暫時停用搜尋結果看板內的 PoE 2 符文覆寫計算、篩選、排序與顯示 */
+const RESULT_BOARD_RUNE_OVERRIDE_ENABLED = false;
 
 export interface UseResultBoardProjectionSyncOptions {
   version: PoeVersion;
@@ -87,6 +97,27 @@ export function useResultBoardProjectionSync(options: UseResultBoardProjectionSy
     ...(loadDictionaries ? [loadDictionaries] : []),
   );
 
+  const {
+    selection: runeConfig,
+    socketables,
+    currencyExchangeIds,
+    enabled: runeOverrideEnabled,
+  } = useRuneOverride(version, { active: RESULT_BOARD_RUNE_OVERRIDE_ENABLED });
+
+  const overrideMetrics = computed<BoardOverrideMetricsResult | undefined>(() => {
+    if (version !== 'poe2' || !toValue(enabled) || !runeOverrideEnabled.value) return undefined;
+    return buildBoardOverrideMetrics(
+      sessionState.value.ledger.entries,
+      (id) => runtime.readEntryItem(id),
+      runeConfig.value,
+      {
+        socketables: socketables.value,
+        currencyExchangeIds: currencyExchangeIds.value,
+        rates: rates.value,
+      },
+    );
+  });
+
   const debouncedKeyword = useDebouncedRef(() => filterState.value.keyword);
   const debouncedModPickerQuery = useDebouncedRef(() => filterState.value.modPickerQuery);
 
@@ -113,6 +144,18 @@ export function useResultBoardProjectionSync(options: UseResultBoardProjectionSy
     void modDictTick.value;
     const filters = filterState.value;
     const state = sessionState.value;
+    const currentOverrideMetrics = overrideMetrics.value;
+    const resolvedMetric = resolveEffectiveOverrideMetric(
+      filters.overrideMetric,
+      currentOverrideMetrics?.availableMetrics ?? [],
+    );
+    const overrideMin = parsePriceBound(filters.overrideMinText);
+    const overrideMax = parsePriceBound(filters.overrideMaxText);
+    const overrideFilter: BoardOverrideFilter | undefined =
+      resolvedMetric && (overrideMin !== undefined || overrideMax !== undefined)
+        ? { metric: resolvedMetric, min: overrideMin, max: overrideMax }
+        : undefined;
+
     return projectBoardView({
       entries: state.ledger.entries,
       marks: state.marks,
@@ -129,6 +172,8 @@ export function useResultBoardProjectionSync(options: UseResultBoardProjectionSy
       modConditions: filters.modConditions,
       modPickerQuery: debouncedModPickerQuery.value,
       modQuickFilter: filters.modQuickFilter,
+      overrideFilter,
+      overrideMetrics: currentOverrideMetrics,
       rates: rates.value,
       extraSearchLines,
       resolveStatLabel: (hash) => translateStatLines(hash, version).join(' / '),
@@ -183,6 +228,8 @@ export function useResultBoardProjectionSync(options: UseResultBoardProjectionSy
     ensureRates,
     modDictTick,
     ensureModDictionary,
+    runeConfig,
+    overrideMetrics,
     debouncedKeyword,
     debouncedModPickerQuery,
     priceFilterModel,

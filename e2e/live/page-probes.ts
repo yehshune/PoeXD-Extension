@@ -16,7 +16,9 @@ export interface TradePageSummary {
 
 export function summarizeTradePage(): TradePageSummary {
   type VueHost = Element & { __vue_app__?: { config?: { globalProperties?: { $store?: any } } } };
-  const host = document.querySelector('#trade') as VueHost | null;
+  // 新版頁框（pathofexile2.com）沒有 #trade，Vue app 掛在 #app
+  const host = (document.querySelector('#trade') ??
+    document.querySelector('#app')) as VueHost | null;
   const state = host?.__vue_app__?.config?.globalProperties?.$store?.state;
   const advanced = document.querySelector('.search-panel .search-advanced');
   const text = (selector: string) =>
@@ -46,7 +48,7 @@ export function summarizeTradePage(): TradePageSummary {
  */
 export function snapshotStore(input: { path: string; depth: number; maxItems: number }): unknown {
   type VueHost = Element & { __vue_app__?: { config?: { globalProperties?: { $store?: any } } } };
-  // TODO(poe-next-cleanup): 全服升上 poe-next 後可移除 `#app` 回退
+  // 舊版頁框的 Vue app 在 #trade，新版頁框（pathofexile2.com）在 #app
   const app = ['#trade', '#app']
     .map((selector) => (document.querySelector(selector) as VueHost | null)?.__vue_app__)
     .find((candidate) => candidate?.config?.globalProperties?.$store);

@@ -28,13 +28,12 @@ function createMemoryStorage(initial: Record<string, unknown> = {}) {
 }
 
 describe('MarketLiveCache', () => {
-  it('獨立讀取 UI 與 Data 快取且互不牽連，並正確回報 6 小時 TTL 新鮮度', async () => {
+  it('讀取 Data 快取只讀自己的槽位，並正確回報 6 小時 TTL 新鮮度', async () => {
     let nowMs = 1_000_000;
     const { storage, get } = createMemoryStorage();
     const cache = createMarketLiveCache({ storage, now: () => nowMs });
 
     await cache.writeRefresh('poe1', 'zh-TW', {
-      ui: { 'Search Listed Items': '搜尋道具' },
       data: {
         stats: {
           labels: { explicit: '隨機屬性' },
@@ -44,13 +43,6 @@ describe('MarketLiveCache', () => {
         enStats: { 'explicit.stat_1': '#% increased Life' },
       },
     });
-
-    get.mockClear();
-    const uiRead = await cache.readUi('zh-TW');
-    expect(uiRead.fresh).toBe(true);
-    expect(uiRead.strings).toEqual({ 'Search Listed Items': '搜尋道具' });
-    expect(get).toHaveBeenCalledTimes(1);
-    expect(get).toHaveBeenCalledWith(['poexd_market_live_ui_zh-TW']);
 
     get.mockClear();
     const dataRead = await cache.readData('poe1', 'zh-TW');
@@ -63,7 +55,6 @@ describe('MarketLiveCache', () => {
 
     // 超過 6 小時 TTL 後標記為過期並需要刷新
     nowMs += MARKET_LIVE_TTL_MS;
-    expect((await cache.readUi('zh-TW')).fresh).toBe(false);
     const staleData = await cache.readData('poe1', 'zh-TW');
     expect(staleData.fresh).toBe(false);
     expect(staleData.needsRefresh).toBe(true);
@@ -124,12 +115,6 @@ describe('MarketLiveCache', () => {
   it('拒絕損壞或 schemaVersion／語系／版本不符的快取資料', async () => {
     const nowMs = 3_000_000;
     const { storage } = createMemoryStorage({
-      'poexd_market_live_ui_zh-TW': {
-        schemaVersion: 2,
-        locale: 'zh-TW',
-        updatedAt: nowMs,
-        strings: { a: '甲' },
-      },
       'poexd_market_live_data_poe1_zh-TW': {
         schemaVersion: 1,
         version: 'poe2',
@@ -145,11 +130,6 @@ describe('MarketLiveCache', () => {
     });
     const cache = createMarketLiveCache({ storage, now: () => nowMs });
 
-    expect(await cache.readUi('zh-TW')).toEqual({
-      entry: null,
-      strings: undefined,
-      fresh: false,
-    });
     expect(await cache.readData('poe1', 'zh-TW')).toEqual({
       entry: null,
       fresh: false,
@@ -162,12 +142,6 @@ describe('MarketLiveCache', () => {
   it('偵測舊格式合併快取並能拆成 data 與英文兩筆槽位而不重抓', async () => {
     const nowMs = 4_000_000;
     const { store, storage } = createMemoryStorage({
-      'poexd_market_live_ui_zh-TW': {
-        schemaVersion: 1,
-        locale: 'zh-TW',
-        updatedAt: nowMs - 1000,
-        strings: { Any: '任何' },
-      },
       'poexd_market_live_data_poe1_zh-TW': {
         schemaVersion: 1,
         version: 'poe1',
@@ -208,6 +182,55 @@ describe('MarketLiveCache', () => {
     expect(after.needsRefresh).toBe(false);
   });
 
+  it('只清舊槽位或拆分舊格式而沒有抓取時，保留仍在冷卻中的錯誤紀錄', async () => {
+    const nowMs = 4_200_000;
+    const errorRecord = { failedAt: nowMs - 1000, failedSources: ['static'] };
+    const { store, storage } = createMemoryStorage({
+      'poexd_market_live_ui_zh-TW': {
+        schemaVersion: 1,
+        locale: 'zh-TW',
+        updatedAt: 1,
+        strings: {},
+      },
+      'poexd_market_live_error_poe1_zh-TW': errorRecord,
+    });
+    const cache = createMarketLiveCache({ storage, now: () => nowMs });
+
+    const state = await cache.readRefreshState('poe1', 'zh-TW');
+    expect(state.hasErrorRecord).toBe(true);
+    await cache.writeRefresh('poe1', 'zh-TW', { previous: state, migrateLegacy: false });
+
+    expect(store).not.toHaveProperty('poexd_market_live_ui_zh-TW');
+    expect(store['poexd_market_live_error_poe1_zh-TW']).toEqual(errorRecord);
+    expect((await cache.readRefreshState('poe1', 'zh-TW')).sourcesToFetch).not.toContain('static');
+  });
+
+  it('回報並在下次寫入時移除舊版的介面字典槽位，且不再排入 ui 來源', async () => {
+    const nowMs = 4_500_000;
+    const { store, storage } = createMemoryStorage({
+      'poexd_market_live_ui_zh-TW': {
+        schemaVersion: 1,
+        locale: 'zh-TW',
+        updatedAt: nowMs - 1000,
+        strings: { Any: '任何' },
+      },
+      // 舊版留下、仍在冷卻中的 ui 失敗紀錄不影響資料來源排程
+      'poexd_market_live_error_poe1_zh-TW': { failedAt: nowMs - 1000, failedSources: ['ui'] },
+    });
+    const cache = createMarketLiveCache({ storage, now: () => nowMs });
+
+    const state = await cache.readRefreshState('poe1', 'zh-TW');
+    expect(state.hasLegacyUi).toBe(true);
+    expect(state.sourcesToFetch).not.toContain('ui');
+    expect(state.sourcesToFetch).toHaveLength(7);
+
+    await cache.writeRefresh('poe1', 'zh-TW', { previous: state });
+    expect(store).not.toHaveProperty('poexd_market_live_ui_zh-TW');
+
+    const after = await cache.readRefreshState('poe1', 'zh-TW');
+    expect(after.hasLegacyUi).toBe(false);
+  });
+
   it('追蹤 5 分鐘逐來源錯誤冷卻，force 模式可略過冷卻與 TTL，成功後清除錯誤紀錄', async () => {
     let nowMs = 5_000_000;
     const { storage } = createMemoryStorage();
@@ -215,7 +238,6 @@ describe('MarketLiveCache', () => {
 
     const initial = await cache.readRefreshState('poe1', 'zh-TW');
     expect(initial.sourcesToFetch).toEqual([
-      'ui',
       'stats',
       'static',
       'filters',
@@ -228,7 +250,6 @@ describe('MarketLiveCache', () => {
     // 寫入除 static 外全部成功，static 失敗進入 5 分鐘冷卻
     await cache.writeRefresh('poe1', 'zh-TW', {
       previous: initial,
-      ui: { Any: '任何' },
       data: {
         stats: { labels: {}, stats: { s1: '詞綴' }, options: {} },
         filters: { groups: {}, fields: {}, options: {} },
@@ -253,7 +274,7 @@ describe('MarketLiveCache', () => {
 
     // force 模式忽略冷卻與 TTL
     const forced = await cache.readRefreshState('poe1', 'zh-TW', { force: true });
-    expect(forced.sourcesToFetch).toHaveLength(8);
+    expect(forced.sourcesToFetch).toHaveLength(7);
 
     // 冷卻期滿後只補抓 static
     nowMs += 2000;
@@ -275,14 +296,9 @@ describe('MarketLiveCache', () => {
     expect((await cache.readData('poe1', 'zh-TW')).fresh).toBe(true);
   });
 
-  it('以即時快取覆蓋打包 UI 與 Trade 字典同 id 條目，並保留未被覆蓋的打包內容', async () => {
+  it('以即時快取覆蓋打包 Trade 字典同 id 條目，並保留未被覆蓋的打包內容', async () => {
     const { storage } = createMemoryStorage();
     const cache = createMarketLiveCache({ storage, now: () => 1_000_000 });
-
-    expect(cache.mergeUiStrings({ Keep: '保留', Update: '舊' }, { Update: '新' })).toEqual({
-      Keep: '保留',
-      Update: '新',
-    });
 
     await cache.writeRefresh('poe1', 'zh-TW', {
       data: {
@@ -340,11 +356,17 @@ describe('MarketLiveCache', () => {
   it('依 (version, locale) 比對 data 槽位變更鍵，並能透過 clearAll() 清除所有快取且不動其他偏好', async () => {
     const { store, storage, remove } = createMemoryStorage({
       unrelatedUserPref: 'keep-me',
+      // 舊版擴充留下的介面字典槽位也要一併清掉
+      'poexd_market_live_ui_zh-CN': {
+        schemaVersion: 1,
+        locale: 'zh-CN',
+        updatedAt: 1,
+        strings: {},
+      },
     });
     const cache = createMarketLiveCache({ storage, now: () => 1_000_000 });
 
     await cache.writeRefresh('poe1', 'zh-TW', {
-      ui: { Any: '任何' },
       data: {
         stats: { labels: {}, stats: { s1: '詞綴' }, options: {} },
         enStats: { s1: 'Stat' },
@@ -352,7 +374,6 @@ describe('MarketLiveCache', () => {
       failedSources: ['static'],
     });
     await cache.writeRefresh('poe2', 'zh-CN', {
-      ui: { Any: '任意' },
       data: {
         stats: { labels: {}, stats: { s1: '词缀' }, options: {} },
       },

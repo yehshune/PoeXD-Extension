@@ -1,12 +1,15 @@
 /**
  * 市集漢化即時快取（Market Live Cache）：
- * 封裝四個儲存槽位（ui / data / en / error）、結構驗證、舊格式合併快取偵測與拆分遷移、
+ * 封裝三個儲存槽位（data / en / error）、結構驗證、舊格式合併快取偵測與拆分遷移、
  * 6 小時 TTL 新鮮度、5 分鐘逐來源錯誤冷卻、與內建分片合併、變更鍵比對與全部清除。
  *
- * 保留三條獨立讀取路徑以維持開頁效能：
- * - readUi：與打包 trade-ui.json 並行，讓 window.__ 最快就緒。
+ * 保留兩條獨立讀取路徑以維持開頁效能：
  * - readData：與打包 Trade 字典並行，並回報是否需要背景刷新或舊格式拆分。
  * - readEnglish：延遲到結果列翻譯於主執行緒閒置啟動時才讀取，自動優先獨立英文槽位並相容舊格式。
+ *
+ * 介面字串不再即時刷新：官方 `translate.zh_*.js` 已停止更新，新字改由頁面上
+ * `localeContext` 橋接直接讀官方 `/dist/zh_*.json`。舊版留下的 `poexd_market_live_ui_*`
+ * 槽位只在刷新時與 `clearAll()` 清掉。
  */
 import type { MarketTranslationLocale } from './market-translation';
 import type { MarketTradeDictionary } from './market-translation-data';
@@ -24,7 +27,6 @@ export type MarketLiveDataSourceKey =
   | 'enStats'
   | 'enFilters'
   | 'enItems';
-export type MarketLiveSourceKey = 'ui' | MarketLiveDataSourceKey;
 
 const DATA_SOURCE_FIELDS = {
   stats: 'stats',
@@ -37,17 +39,9 @@ const DATA_SOURCE_FIELDS = {
 } as const satisfies Record<MarketLiveDataSourceKey, keyof MarketLiveDataPayload>;
 
 const DATA_SOURCE_KEYS = Object.keys(DATA_SOURCE_FIELDS) as MarketLiveDataSourceKey[];
-const ALL_SOURCE_KEYS: readonly MarketLiveSourceKey[] = ['ui', ...DATA_SOURCE_KEYS];
 
 const MARKET_LIVE_VERSIONS: readonly PoeVersion[] = ['poe1', 'poe2'];
 const MARKET_LIVE_LOCALES: readonly MarketTranslationLocale[] = ['zh-TW', 'zh-CN'];
-
-export interface MarketLiveUiCache {
-  schemaVersion: number;
-  locale: MarketTranslationLocale;
-  updatedAt: number;
-  strings: Record<string, string>;
-}
 
 export interface MarketLiveDiscItemsRaw {
   byDisc: Record<string, Array<{ type: string; text: string }>>;
@@ -102,12 +96,6 @@ export interface MarketLiveCacheOptions {
   now?: () => number;
 }
 
-export interface MarketLiveUiRead {
-  entry: MarketLiveUiCache | null;
-  strings: Record<string, string> | undefined;
-  fresh: boolean;
-}
-
 export interface MarketLiveDataRead {
   entry: MarketLiveDataCache | null;
   fresh: boolean;
@@ -117,25 +105,28 @@ export interface MarketLiveDataRead {
 }
 
 export interface MarketLiveRefreshState {
-  ui: MarketLiveUiCache | null;
   data: MarketLiveDataCache | null;
   isLegacyData: boolean;
+  /** 舊版留下的介面字典槽位仍在，下次 writeRefresh 時移除 */
+  hasLegacyUi: boolean;
   endpointUpdatedAt: Partial<Record<MarketLiveDataSourceKey, number>>;
-  sourcesToFetch: readonly MarketLiveSourceKey[];
+  sourcesToFetch: readonly MarketLiveDataSourceKey[];
   hasErrorRecord: boolean;
 }
 
 export interface MarketLiveRefreshCommit {
   previous?: MarketLiveRefreshState;
-  ui?: Record<string, string>;
   data?: MarketLiveDataPayload;
   updatedDataSources?: readonly MarketLiveDataSourceKey[];
-  failedSources?: readonly MarketLiveSourceKey[];
+  /**
+   * 本輪實際抓取後失敗的來源。省略代表本輪沒有抓取（只清舊槽位或拆分舊格式），
+   * 既有錯誤紀錄原樣保留；傳空陣列代表全部成功，清除錯誤紀錄。
+   */
+  failedSources?: readonly MarketLiveDataSourceKey[];
   migrateLegacy?: boolean;
 }
 
 export interface MarketLiveCache {
-  readUi(locale: MarketTranslationLocale): Promise<MarketLiveUiRead>;
   readData(version: PoeVersion, locale: MarketTranslationLocale): Promise<MarketLiveDataRead>;
   readEnglish(
     version: PoeVersion,
@@ -152,10 +143,6 @@ export interface MarketLiveCache {
     locale: MarketTranslationLocale,
     commit: MarketLiveRefreshCommit,
   ): Promise<void>;
-  mergeUiStrings(
-    bundled: Readonly<Record<string, string>>,
-    live?: Readonly<Record<string, string>>,
-  ): Record<string, string>;
   mergeTradeDictionary(
     bundled: Omit<MarketTradeDictionary, 'ui'>,
     live: MarketLiveDataCache | null,
@@ -168,7 +155,8 @@ export interface MarketLiveCache {
   clearAll(): Promise<void>;
 }
 
-const getUiCacheKey = (locale: MarketTranslationLocale) => `poexd_market_live_ui_${locale}`;
+/** 舊版擴充即時刷新 translate.js 留下的槽位，只用來清除 */
+const getLegacyUiCacheKey = (locale: MarketTranslationLocale) => `poexd_market_live_ui_${locale}`;
 
 const getDataCacheKey = (version: PoeVersion, locale: MarketTranslationLocale) =>
   `poexd_market_live_data_${version}_${locale}`;
@@ -180,7 +168,7 @@ const getErrorCacheKey = (version: PoeVersion, locale: MarketTranslationLocale) 
   `poexd_market_live_error_${version}_${locale}`;
 
 const ALL_CACHE_KEYS: readonly string[] = Object.freeze([
-  ...MARKET_LIVE_LOCALES.map((locale) => getUiCacheKey(locale)),
+  ...MARKET_LIVE_LOCALES.map((locale) => getLegacyUiCacheKey(locale)),
   ...MARKET_LIVE_VERSIONS.flatMap((version) =>
     MARKET_LIVE_LOCALES.flatMap((locale) => [
       getDataCacheKey(version, locale),
@@ -206,22 +194,6 @@ const isStatsValueMap = (value: unknown): value is Record<string, string | strin
 
 const isNestedStringMap = (value: unknown): value is Record<string, Record<string, string>> =>
   isRecord(value) && Object.values(value).every(isStringMap);
-
-function parseValidUiCache(
-  value: unknown,
-  locale: MarketTranslationLocale,
-): MarketLiveUiCache | null {
-  if (
-    !isRecord(value) ||
-    value.schemaVersion !== MARKET_LIVE_SCHEMA_VERSION ||
-    value.locale !== locale ||
-    typeof value.updatedAt !== 'number' ||
-    !isStringMap(value.strings)
-  ) {
-    return null;
-  }
-  return value as unknown as MarketLiveUiCache;
-}
 
 function readEnglishFields(value: Record<string, unknown>): Partial<MarketLiveEnglishCache> {
   const out: Partial<MarketLiveEnglishCache> = {};
@@ -362,19 +334,20 @@ function readCooldownSet(
   rawError: unknown,
   nowMs: number,
   force: boolean | undefined,
-): Set<MarketLiveSourceKey> | null {
+): Set<MarketLiveDataSourceKey> | null {
   if (force || !isRecord(rawError) || typeof rawError.failedAt !== 'number') return null;
   if (rawError.failedAt <= 0 || nowMs - rawError.failedAt >= MARKET_LIVE_ERROR_COOLDOWN_MS) {
     return null;
   }
   if (!Array.isArray(rawError.failedSources)) {
-    return new Set(ALL_SOURCE_KEYS);
+    return new Set(DATA_SOURCE_KEYS);
   }
-  const valid = new Set<MarketLiveSourceKey>(ALL_SOURCE_KEYS);
+  // 舊版紀錄裡的 'ui' 不在有效來源內，會在這裡被濾掉
+  const valid = new Set<MarketLiveDataSourceKey>(DATA_SOURCE_KEYS);
   return new Set(
     rawError.failedSources.filter(
-      (item): item is MarketLiveSourceKey =>
-        typeof item === 'string' && valid.has(item as MarketLiveSourceKey),
+      (item): item is MarketLiveDataSourceKey =>
+        typeof item === 'string' && valid.has(item as MarketLiveDataSourceKey),
     ),
   );
 }
@@ -435,17 +408,6 @@ export function createMarketLiveCache(options: MarketLiveCacheOptions = {}): Mar
   const now = options.now ?? Date.now;
 
   return {
-    async readUi(locale) {
-      const uiKey = getUiCacheKey(locale);
-      const stored = await storage.get([uiKey]);
-      const entry = parseValidUiCache(stored[uiKey], locale);
-      return {
-        entry,
-        strings: entry?.strings,
-        fresh: isFreshTimestamp(entry?.updatedAt, now()),
-      };
-    },
-
     async readData(version, locale) {
       const dataKey = getDataCacheKey(version, locale);
       const stored = await storage.get([dataKey]);
@@ -479,14 +441,13 @@ export function createMarketLiveCache(options: MarketLiveCacheOptions = {}): Mar
     },
 
     async readRefreshState(version, locale, readOptions = {}) {
-      const uiKey = getUiCacheKey(locale);
+      const legacyUiKey = getLegacyUiCacheKey(locale);
       const dataKey = getDataCacheKey(version, locale);
       const englishKey = getEnglishCacheKey(version, locale);
       const errorKey = getErrorCacheKey(version, locale);
       const currentNow = now();
 
-      const stored = await storage.get([uiKey, dataKey, englishKey, errorKey]);
-      const ui = parseValidUiCache(stored[uiKey], locale);
+      const stored = await storage.get([legacyUiKey, dataKey, englishKey, errorKey]);
       const storedData = parseValidDataCache(stored[dataKey], version, locale);
       const storedEnglish = parseValidEnglishCache(stored[englishKey], version, locale);
       const data: MarketLiveDataCache | null = storedData && {
@@ -503,23 +464,17 @@ export function createMarketLiveCache(options: MarketLiveCacheOptions = {}): Mar
         if (ts !== undefined) endpointUpdatedAt[ep] = ts;
       }
 
-      const shouldFetch = (source: MarketLiveSourceKey, fresh: boolean): boolean =>
+      const shouldFetch = (source: MarketLiveDataSourceKey, fresh: boolean): boolean =>
         Boolean(readOptions.force) || (!fresh && !(cooledDown?.has(source) ?? false));
 
-      const sourcesToFetch: MarketLiveSourceKey[] = [];
-      if (shouldFetch('ui', isFreshTimestamp(ui?.updatedAt, currentNow))) {
-        sourcesToFetch.push('ui');
-      }
-      for (const ep of DATA_SOURCE_KEYS) {
-        if (shouldFetch(ep, isFreshTimestamp(endpointUpdatedAt[ep], currentNow))) {
-          sourcesToFetch.push(ep);
-        }
-      }
+      const sourcesToFetch = DATA_SOURCE_KEYS.filter((ep) =>
+        shouldFetch(ep, isFreshTimestamp(endpointUpdatedAt[ep], currentNow)),
+      );
 
       return {
-        ui,
         data,
         isLegacyData: isLegacyDataCache(storedData),
+        hasLegacyUi: legacyUiKey in stored,
         endpointUpdatedAt,
         sourcesToFetch,
         hasErrorRecord: isRecord(stored[errorKey]),
@@ -530,21 +485,11 @@ export function createMarketLiveCache(options: MarketLiveCacheOptions = {}): Mar
       if (!storage.set) {
         throw new Error('MarketLiveCache storage does not support set()');
       }
-      const uiKey = getUiCacheKey(locale);
       const dataKey = getDataCacheKey(version, locale);
       const englishKey = getEnglishCacheKey(version, locale);
       const errorKey = getErrorCacheKey(version, locale);
       const fetchedAt = now();
       const nextWrites: Record<string, unknown> = {};
-
-      if (commit.ui) {
-        nextWrites[uiKey] = {
-          schemaVersion: MARKET_LIVE_SCHEMA_VERSION,
-          locale,
-          updatedAt: fetchedAt,
-          strings: commit.ui,
-        } satisfies MarketLiveUiCache;
-      }
 
       if (commit.data) {
         const nextEndpointUpdatedAt: Partial<Record<MarketLiveDataSourceKey, number>> = {
@@ -595,17 +540,16 @@ export function createMarketLiveCache(options: MarketLiveCacheOptions = {}): Mar
           failedAt: fetchedAt,
           failedSources: [...commit.failedSources],
         };
-      } else if (commit.previous?.hasErrorRecord) {
+      } else if (commit.failedSources && commit.previous?.hasErrorRecord) {
         nextWrites[errorKey] = { failedAt: 0, failedSources: [] };
       }
 
       if (Object.keys(nextWrites).length > 0) {
         await storage.set(nextWrites);
       }
-    },
-
-    mergeUiStrings(bundled, live) {
-      return live ? { ...bundled, ...live } : { ...bundled };
+      if (commit.previous?.hasLegacyUi && storage.remove) {
+        await storage.remove([getLegacyUiCacheKey(locale)]);
+      }
     },
 
     mergeTradeDictionary(bundled, live) {

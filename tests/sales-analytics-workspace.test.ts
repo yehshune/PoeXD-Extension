@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createFakeSalesHost } from '@/components/market-analytics/sales-workspace/fake-host';
 import { createSalesAnalyticsWorkspace } from '@/components/market-analytics/sales-workspace/workspace';
 import { resetI18nStateForTests } from '@/utils/i18n';
-import { createSaleTextLocalizer } from '@/utils/market-analytics/sale-text-localizer';
+import { createSaleModAnalyzer } from '@/components/market-analytics/sales-workspace/sale-mod-analyzer';
 import {
   DAY,
   NOW,
+  readPublicJson,
   resetSaleSeq,
   sale,
   setup,
@@ -488,22 +489,20 @@ describe('SalesAnalyticsWorkspace table and actions', () => {
 });
 
 describe('SalesAnalyticsWorkspace display translation', () => {
-  it('shows translated names and mods while grouping and search still use the original text', async () => {
-    const localizer = createSaleTextLocalizer({
-      items: { "watcher's eye": '看守之眼', 'prismatic jewel': '稜光珠寶' },
-      mods: {
-        translate: (line) =>
-          line === '+5% to maximum Energy Shield' ? '+5% 最大能量護盾' : undefined,
-      },
+  it('shows official translations from the analyzer while grouping and search still use the original text', async () => {
+    const item = { ...watchersEye([]), explicitMods: ['5% increased maximum Energy Shield'] };
+    const records = [sale({ item }), sale({ item })];
+    const fake = createFakeSalesHost(records, { now: NOW });
+    const workspace = createSalesAnalyticsWorkspace(fake.host, {
+      dayKey: utcDayKey,
+      analyzer: createSaleModAnalyzer(readPublicJson),
+      displayLocale: () => 'zh-TW',
     });
-    const records = [sale({ item: watchersEye([]) }), sale({ item: watchersEye([]) })];
-    const fake = createFakeSalesHost(records, { now: NOW, localizer });
-    const workspace = createSalesAnalyticsWorkspace(fake.host, { dayKey: utcDayKey });
     await workspace.start();
 
     expect(workspace.ranking.value).toHaveLength(1);
     expect(workspace.ranking.value[0].name).toBe('看守之眼');
-    expect(workspace.tableRows.value[0].name).toBe('看守之眼 稜光珠寶');
+    expect(workspace.tableRows.value[0].name).toBe('看守之眼 三相珠寶');
 
     workspace.query.value = "watcher's";
     expect(workspace.tableRows.value).toHaveLength(2);
@@ -511,6 +510,9 @@ describe('SalesAnalyticsWorkspace display translation', () => {
     expect(workspace.tableRows.value).toHaveLength(2);
 
     workspace.selectTarget(workspace.ranking.value[0].key);
-    expect(workspace.detailSales.value[0].mods[0].text).toBe('+5% 最大能量護盾');
+    expect(workspace.detailSales.value[0].mods[0]).toMatchObject({
+      key: 'explicit:stat_2482852589',
+      text: '增加 5% 最大能量護盾',
+    });
   });
 });

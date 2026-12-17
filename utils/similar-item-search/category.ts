@@ -44,21 +44,31 @@ const CATEGORY_BY_ART: Readonly<Record<string, string>> = {
   'Weapons/TwoHandWeapons/WarStaves': 'weapon.warstaff',
   'Weapons/TwoHandWeapons/Bows': 'weapon.bow',
   'Weapons/TwoHandWeapons/Crossbows': 'weapon.crossbow',
+  'Weapons/TwoHandWeapons/Traps': 'weapon.trap',
 };
 
 /** 只在該版本存在的類別 */
 const VERSION_ONLY: Readonly<Record<string, PoeVersion>> = {
   'accessory.trinket': 'poe1',
+  'armour.towershield': 'poe2',
+  'armour.targe': 'poe2',
+  'armour.crestshield': 'poe2',
   'armour.buckler': 'poe2',
   'armour.focus': 'poe2',
   'weapon.spear': 'poe2',
   'weapon.flail': 'poe2',
   'weapon.crossbow': 'poe2',
   'weapon.talisman': 'poe2',
+  'weapon.trap': 'poe2',
 };
 
-/** PoE 2 的輕盾放在 `Offhand/Shields/Buckler*`，和一般盾牌共用同一目錄 */
-const OFFHAND_BUCKLER = /^Offhand\/Shields\/Buckler/;
+/** PoE 2 的盾牌與輕盾共用 `Offhand/Shields/` 目錄，依檔名前綴細分至官方子類（傳奇與其他保留 `armour.shield`） */
+const OFFHAND_SHIELD_SUBTYPE: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^Offhand\/Shields\/Tower/, 'armour.towershield'],
+  [/^Offhand\/Shields\/Shield/, 'armour.targe'],
+  [/^Offhand\/Shields\/Crest/, 'armour.crestshield'],
+  [/^Offhand\/Shields\/Buckler/, 'armour.buckler'],
+];
 
 const ART_PREFIXES = Object.keys(CATEGORY_BY_ART).sort((a, b) => b.length - a.length);
 
@@ -85,14 +95,15 @@ export function categoryOfTradeItem(
 ): string | undefined {
   const path = artPathOf(item.icon);
   if (!path) return undefined;
-  const category = OFFHAND_BUCKLER.test(path)
-    ? 'armour.buckler'
-    : (() => {
-        const prefix = ART_PREFIXES.find(
-          (candidate) => path === candidate || path.startsWith(`${candidate}/`),
-        );
-        return prefix ? CATEGORY_BY_ART[prefix] : undefined;
-      })();
+  const shieldSubtype = OFFHAND_SHIELD_SUBTYPE.find(([pattern]) => pattern.test(path))?.[1];
+  const category =
+    shieldSubtype ??
+    (() => {
+      const prefix = ART_PREFIXES.find(
+        (candidate) => path === candidate || path.startsWith(`${candidate}/`),
+      );
+      return prefix ? CATEGORY_BY_ART[prefix] : undefined;
+    })();
   if (!category) return undefined;
   const only = VERSION_ONLY[category];
   return only && only !== version ? undefined : category;

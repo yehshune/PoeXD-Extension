@@ -323,4 +323,61 @@ describe('ItemDetailView', () => {
     expect(container.querySelectorAll(`[data-ma-detail-point="${id}"]`)).toHaveLength(1);
     expect(popover()?.dataset.pinned).toBe('true');
   });
+
+  it('hides converted median and range cells when no sale has a conversion rate (ADR-0025)', async () => {
+    const records = [
+      {
+        ...sale(2, 50, 80, ['Haste: 10% chance to gain Onslaught']),
+        price: { amount: 50, currency: 'chaos' },
+        valuation: undefined,
+      },
+      { ...sale(1, 80, 95), price: { amount: 80, currency: 'chaos' }, valuation: undefined },
+    ];
+    const fake = createFakeSalesHost(records, { now: NOW });
+    const workspace = createSalesAnalyticsWorkspace(fake.host, {
+      dayKey: (ms) => new Date(ms).toISOString().slice(0, 10),
+    });
+    await workspace.start();
+    workspace.selectTarget(workspace.ranking.value[0].key);
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    app = createApp({
+      render: () =>
+        h(ItemDetailView, {
+          target: workspace.target.value!,
+          detail: workspace.itemDetail.value,
+          kpis: workspace.targetKpis.value,
+          rows: workspace.detailRows.value,
+          sales: workspace.detailSales.value,
+          filters: workspace.modFilters.value,
+          focusMod: workspace.focusMod.value,
+          focusSeries: workspace.focusSeries.value,
+          focusValues: workspace.focusValues.value,
+          localizer: workspace.localizer.value,
+          dayFilter: workspace.selectedDay.value,
+          onClose: workspace.clearComparison,
+          onFocus: workspace.focusOn,
+          onSetFilter: workspace.setModFilter,
+          onClearFilters: workspace.clearModFilters,
+          onClearDay: () => (workspace.selectedDay.value = null),
+          onExportCsv: workspace.exportCsv,
+        }),
+    });
+    app.mount(container);
+    await nextTick();
+
+    expect(container.querySelector('[data-ma-detail-median]')).toBeNull();
+    expect(container.querySelector('[data-ma-detail-range]')).toBeNull();
+    expect(container.querySelector('[data-ma-detail-received]')?.textContent).toContain('130');
+
+    // 篩選後符合筆數格不應顯示換算中位數的「—」
+    const haste = all(container, '[data-ma-detail-filter]').find((entry) =>
+      entry.textContent?.includes('Haste'),
+    )!;
+    haste.querySelector<HTMLButtonElement>('[data-ma-detail-filter-require]')!.click();
+    await nextTick();
+    const matched = container.querySelector('[data-ma-detail-matched]');
+    expect(matched?.textContent).toContain('1');
+    expect(matched?.textContent).not.toContain('—');
+  });
 });

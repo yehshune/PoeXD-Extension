@@ -9,17 +9,14 @@ import {
   type SalePartition,
   type SaleRecord,
 } from '@/utils/market-analytics/sale-record';
-import {
-  UNTRANSLATED_SALE_TEXT,
-  type SaleTextLocalizer,
-} from '@/utils/market-analytics/sale-text-localizer';
+import { getActiveDisplayLocale } from '@/utils/i18n';
 import { accountLabel } from '../format';
 import type { SalesAnalyticsHost } from './host';
 import {
   combineAccountRecords,
+  describePartitionSyncability,
   findOpenAccount,
   isAllAccounts,
-  isPartitionSyncable,
   isSelectable,
   ledgerSourceKey,
   listAccountOptions,
@@ -30,8 +27,14 @@ import {
   resolvePartition,
   resolveSyncPartition,
   type LedgerSource,
+  type PartitionSyncability,
 } from './ledger-picker';
-import { extractSaleMods, type SaleMod } from './mod-comparison';
+import {
+  FALLBACK_SALE_MOD_ANALYZER,
+  fallbackSaleModAnalysis,
+  type PreparedSaleModAnalyzer,
+  type SaleModAnalyzer,
+} from './sale-mod-analyzer';
 import {
   buildItemDetail,
   filterSalesByMods,
@@ -68,6 +71,10 @@ export interface DateRange {
 export interface SalesWorkspaceOptions {
   /** 日期分組（預設本地時區）；測試以 UTC 固定 */
   readonly dayKey?: DayKeyFn;
+  /** 詞綴分析與物品文字翻譯；省略時不讀遊戲資料（數字換成 # 的句型、不翻譯） */
+  readonly analyzer?: SaleModAnalyzer;
+  /** 目前的顯示語言（預設擴充的顯示語言設定） */
+  readonly displayLocale?: () => string;
 }
 
 const PRESET_DAYS: Readonly<Record<Exclude<DateRangePreset, 'all'>, number>> = {
@@ -79,13 +86,15 @@ const PRESET_DAYS: Readonly<Record<Exclude<DateRangePreset, 'all'>, number>> = {
 /**
  * 市集統計「售出紀錄」模組的單一深層模組：選擇帳本分區、估值模式、日期範圍，投影出 KPI、
  * 趨勢、營收排行與售出表格；選了某件傳奇或底材時再投影出這件物品的詳細檢視（行情、溢價、詞綴影響、
- * 數值篩選）。外部互動只經過 `SalesAnalyticsHost`。
+ * 數值篩選）。帳本與瀏覽器動作經過 `SalesAnalyticsHost`，遊戲資料經過 `SaleModAnalyzer`。
  */
 export function createSalesAnalyticsWorkspace(
   host: SalesAnalyticsHost,
   options: SalesWorkspaceOptions = {},
 ) {
   const dayKey = options.dayKey ?? localDayKey;
+  const analyzer = options.analyzer ?? FALLBACK_SALE_MOD_ANALYZER;
+  const displayLocale = options.displayLocale ?? getActiveDisplayLocale;
 
   const partitions = shallowRef<SalePartitionSummary[]>([]);
   /** 開著的官方市集分頁；只在開頁、帳本變動與頁面重新取得焦點時讀取 */
@@ -94,7 +103,9 @@ export function createSalesAnalyticsWorkspace(
   const partition = shallowRef<SalePartition | null>(null);
   const records = shallowRef<SaleRecord[]>([]);
   const isLoading = shallowRef(false);
-  const localizer = shallowRef<SaleTextLocalizer>(UNTRANSLATED_SALE_TEXT);
+  /** 目前帳本準備好的詞綴分析與物品文字翻譯 */
+  const analysis = shallowRef<PreparedSaleModAnalyzer>(fallbackSaleModAnalysis());
+  const localizer = computed(() => analysis.value.localizer);
 
   /** 'custom'：使用者自選起訖日期 */
   const rangePreset = shallowRef<DateRangePreset | 'custom'>('30d');
@@ -113,22 +124,7 @@ export function createSalesAnalyticsWorkspace(
   const currency = shallowRef<string | null>(null);
   const highlightedItemId = shallowRef<string | null>(null);
 
-  const modCache = new WeakMap<SaleRecord, SaleMod[]>();
-  const modsOf = (record: SaleRecord): SaleMod[] => {
-    let mods = modCache.get(record);
-    if (!mods) {
-      mods = extractSaleMods(
-        record,
-        host.parseModLine,
-        localizer.value.modLine,
-        host.resolveModTier,
-        host.resolveModRoll,
-        host.resolveModOrigin,
-      );
-      modCache.set(record, mods);
-    }
-    return mods;
-  };
+  const modsOf = (record: SaleRecord) => analysis.value.analyze(record);
 
   const valued = computed(() => valueSales(records.value));
 
@@ -357,15 +353,18 @@ export function createSalesAnalyticsWorkspace(
     }
     isLoading.value = true;
     try {
-      const [loaded, text] = await Promise.all([
+      // 「全部帳號」的各帳號同版本、同伺服器，遊戲資料只準備一次
+      const [loaded, prepared] = await Promise.all([
         listPartitionRecords(current),
-        host.loadTextLocalizer(current).catch((error: unknown) => {
-          console.warn('[MarketAnalytics] 無法載入物品譯文，改顯示原文:', error);
-          return UNTRANSLATED_SALE_TEXT;
-        }),
+        analyzer
+          .prepare(current.gameVersion, current.realm, displayLocale())
+          .catch((error: unknown) => {
+            console.warn('[MarketAnalytics] 無法準備詞綴分析，改用文字句型:', error);
+            return fallbackSaleModAnalysis();
+          }),
       ]);
       if (seq !== loadSeq || partition.value !== current) return;
-      localizer.value = text;
+      analysis.value = prepared;
       records.value = loaded;
     } finally {
       if (seq === loadSeq) isLoading.value = false;
@@ -507,9 +506,12 @@ export function createSalesAnalyticsWorkspace(
    * 目前的分區在官方清單裡、有開著的分頁且帳號符合；其餘只能檢視。
    * 「全部帳號」的分區已在 resolveSyncPartition 檢查過，單一帳號的分區在這裡才檢查。
    */
-  const canSync = computed(() =>
-    syncPartition.value ? isPartitionSyncable(syncPartition.value, sources.value) : false,
+  const syncability = computed<PartitionSyncability>(() =>
+    syncPartition.value
+      ? describePartitionSyncability(syncPartition.value, sources.value)
+      : { ok: false, reason: 'view-only' },
   );
+  const canSync = computed(() => syncability.value.ok);
 
   return {
     partitions: shallowReadonly(partitions),
@@ -521,11 +523,12 @@ export function createSalesAnalyticsWorkspace(
     accountOptions,
     showsAllAccounts,
     syncPartition,
+    syncability,
     canSync,
     records: shallowReadonly(records),
     isLoading: shallowReadonly(isLoading),
     /** 物品快照的顯示翻譯（物品卡用） */
-    localizer: shallowReadonly(localizer),
+    localizer,
     rangePreset,
     range,
     granularity,
