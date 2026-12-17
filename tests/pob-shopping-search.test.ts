@@ -334,7 +334,7 @@ describe('buildShoppingList：搜尋條件', () => {
           filters: [
             { id: 'enchant.stat_3086156145', value: { min: 8, max: 8 } },
             { id: 'enchant.stat_4079888060', value: { min: 2, max: 2 } },
-            { id: 'enchant.stat_3948993189', value: { option: 8 } },
+            { id: 'enchant.stat_3948993189|8' },
             { id: 'explicit.stat_3944525413' },
           ],
         },

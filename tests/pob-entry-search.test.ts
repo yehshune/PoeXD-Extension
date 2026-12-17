@@ -150,6 +150,23 @@ describe('pob-entry-search：放寬／清除上下限與 countableFilterCount', 
     expect(next.gemSocketsMin).toBeUndefined();
   });
 
+  it('選項型詞綴以官方的「id|選項」寫成條件，不放 value.option（否則官方顯示無法取得的狀態）', () => {
+    const resolved = resolveEntrySearch({
+      searchBase: { name: "Pale Sovereign's Demand", type: 'Diamond' },
+      mods: [
+        {
+          text: 'Grants Greater Defiance Affinity',
+          kind: 'explicit',
+          searched: true,
+          stat: { id: 'explicit.stat_2541588780', option: 17, defaultEnabled: true },
+        },
+      ],
+    });
+    expect(resolved.query?.stats).toEqual([
+      { type: 'and', filters: [{ id: 'explicit.stat_2541588780|17' }] },
+    ]);
+  });
+
   it('resolveEntrySearch 保留已在地化的詞綴文字，只更新 searched 狀態', () => {
     const resolved = resolveEntrySearch(
       {

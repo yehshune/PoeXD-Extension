@@ -184,21 +184,25 @@ export function entryStatFilters(
 
 interface QueryStatFilter {
   id: string;
-  value?: { min?: number; max?: number; option?: number };
+  value?: { min?: number; max?: number };
 }
 
+/**
+ * 選項型詞綴在官方 stat 清單裡只有 `id|選項` 這種寫法（例：`explicit.stat_2541588780|17`）；
+ * 寫成裸 id 加 `value.option` 時官方對不到定義，會顯示「無法取得的狀態」
+ */
 function toQueryFilter(filter: {
   id: string;
   option?: number;
   min?: number;
   max?: number;
 }): QueryStatFilter {
+  const id = filter.option !== undefined ? `${filter.id}|${filter.option}` : filter.id;
   const value = {
-    ...(filter.option !== undefined ? { option: filter.option } : {}),
     ...(filter.min !== undefined ? { min: filter.min } : {}),
     ...(filter.max !== undefined ? { max: filter.max } : {}),
   };
-  return { id: filter.id, ...(Object.keys(value).length > 0 ? { value } : {}) };
+  return { id, ...(Object.keys(value).length > 0 ? { value } : {}) };
 }
 
 const isRequiredInCountMode = (statId: string, visceraBundle?: true): boolean =>
