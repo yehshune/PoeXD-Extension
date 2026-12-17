@@ -50,8 +50,11 @@ const effectiveWeaponSet = computed(() =>
   selectedWeaponSet.value < weaponSetCount.value ? selectedWeaponSet.value : 0,
 );
 
+/** 選取的組別消失時退回第一組；武器格換了內容，也要通知外層關閉錨在舊格子上的預覽 */
 watch(weaponSetCount, (count) => {
-  if (selectedWeaponSet.value >= count) selectedWeaponSet.value = 0;
+  if (selectedWeaponSet.value < count) return;
+  selectedWeaponSet.value = 0;
+  emit('weaponSetChange');
 });
 
 /** 武器組切換鈕的值與文字：'1' → I、'2' → II、'3' → III */

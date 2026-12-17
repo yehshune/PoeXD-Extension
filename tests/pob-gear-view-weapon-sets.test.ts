@@ -30,6 +30,7 @@ describe('PobGearView：武器組切換', () => {
   let app: App | undefined;
   let container: HTMLElement;
   const rows = shallowRef<ShoppingRow[]>([]);
+  let weaponSetChanges = 0;
 
   beforeAll(async () => {
     PobGearView = (await import('@/components/sidebar/pob-build/PobGearView.vue')).default;
@@ -49,7 +50,16 @@ describe('PobGearView：武器組切換', () => {
 
   const mount = async (initial: ShoppingRow[]) => {
     rows.value = initial;
-    app = createApp({ render: () => h(PobGearView, { rows: rows.value }) });
+    weaponSetChanges = 0;
+    app = createApp({
+      render: () =>
+        h(PobGearView, {
+          rows: rows.value,
+          onWeaponSetChange: () => {
+            weaponSetChanges += 1;
+          },
+        }),
+    });
     app.mount(container);
     await nextTick();
   };
@@ -82,10 +92,16 @@ describe('PobGearView：武器組切換', () => {
     await clickSet('II');
     expect(query('[data-pob-build-gear-tile="weapon1"]')?.textContent).toContain('Swap Bow');
     expect(query('[data-pob-build-gear-empty="weapon2"]')).not.toBeNull();
+    // 切換時通知外層關閉預覽；點已選取的組別不算切換
+    expect(weaponSetChanges).toBe(1);
+    await clickSet('II');
+    expect(weaponSetChanges).toBe(1);
 
     rows.value = [weaponRow('main', 'Main Sceptre', 'Weapon 1')];
     await nextTick();
     expect(setButtons()).toHaveLength(0);
+    // 自動退回第一組也換了武器格內容，同樣要通知
+    expect(weaponSetChanges).toBe(2);
     expect(query('[data-pob-build-gear-tile="weapon1"]')?.textContent).toContain('Main Sceptre');
   });
 

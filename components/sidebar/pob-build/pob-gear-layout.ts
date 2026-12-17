@@ -67,12 +67,15 @@ export type WeaponCellId = 'weapon1' | 'weapon2';
 /** 一組武器的主手與副手 */
 export type WeaponSet<T> = Partial<Record<WeaponCellId, T>>;
 
-/** 第二組（切換）與第三組（昇華「獲得額外武器組」）武器：部位 → [組別索引, 格子] */
-const EXTRA_WEAPON_SLOTS: Readonly<Record<string, readonly [setIndex: 1 | 2, WeaponCellId]>> = {
-  'Weapon 1 Swap': [1, 'weapon1'],
-  'Weapon 2 Swap': [1, 'weapon2'],
-  'Weapon 1 Set 3': [2, 'weapon1'],
-  'Weapon 2 Set 3': [2, 'weapon2'],
+/**
+ * 第一組以外的武器：部位 → [extraSets 的索引, 格子]。
+ * 索引 0 是第二組（切換），1 是第三組（昇華「獲得額外武器組」）。
+ */
+const EXTRA_WEAPON_SLOTS: Readonly<Record<string, readonly [extraIndex: 0 | 1, WeaponCellId]>> = {
+  'Weapon 1 Swap': [0, 'weapon1'],
+  'Weapon 2 Swap': [0, 'weapon2'],
+  'Weapon 1 Set 3': [1, 'weapon1'],
+  'Weapon 2 Set 3': [1, 'weapon2'],
 };
 
 export const FLASK_COUNT = 5;
@@ -140,7 +143,7 @@ export function gearLayout<T extends GearLayoutEntry>(entries: readonly T[]): Ge
     const flask = numberOf(FLASK_SLOT, slot);
     const jewel = jewelKind(entry);
     if (cell && !equipped[cell]) equipped[cell] = entry;
-    else if (extra && !extraSets[extra[0] - 1][extra[1]]) extraSets[extra[0] - 1][extra[1]] = entry;
+    else if (extra && !extraSets[extra[0]][extra[1]]) extraSets[extra[0]][extra[1]] = entry;
     else if (flask >= 1 && flask <= FLASK_COUNT && !flasks[flask - 1]) flasks[flask - 1] = entry;
     else if (CHARM_SLOT.test(slot)) charms.push(entry);
     else if (WICKERMAN_ORDER.includes(slot)) wickerman.push(entry);
