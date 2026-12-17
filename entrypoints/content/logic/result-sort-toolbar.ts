@@ -1,7 +1,8 @@
 /**
  * 結果列頂部工具列（`.poexd-total-controls`）、分組下拉選單 popover 與「擴充排序中」橫條 DOM 建構與同步輔助。
  *
- * 從 `ResultSortController` 拆離，使排序控制器專注於順序追蹤與 LIS DOM 重排。
+ * 由結果排序與符文覆寫協調模組（`result-ordering-coordinator.ts`）擁有；下拉選單規格只在首次建立
+ * 工具列時才向協調模組索取，之後一律以 {@link syncSortToolbarStates} 同步狀態。
  */
 import { t } from '@/utils/i18n';
 import {
@@ -482,7 +483,7 @@ export function mountOrUpdateSortToolbar(
   doc: Document,
   version: PoeVersion,
   includeStats: boolean,
-  specs: readonly ToolbarDropdownSpec[],
+  buildSpecs: () => readonly ToolbarDropdownSpec[],
 ): HTMLElement | null {
   const rowTotal = doc.querySelector(`${TRADE_RESULTS_SELECTOR} .row.row-total`);
   if (!rowTotal) {
@@ -508,7 +509,7 @@ export function mountOrUpdateSortToolbar(
       controls.dataset.poexdVersion = version;
       controls.dataset.poexdHasStats = expectedStatsFlag;
     }
-    for (const spec of specs) {
+    for (const spec of buildSpecs()) {
       controls.appendChild(createDropdownElement(doc, spec));
     }
     rowTotal.prepend(controls);

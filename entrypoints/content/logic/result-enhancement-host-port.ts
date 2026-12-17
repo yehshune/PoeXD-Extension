@@ -14,6 +14,7 @@ import type { PobTextLexicon } from '@/utils/pob-item-text';
 import { loadPobTextLexicon } from '@/utils/pob-text-lexicon';
 import { parseCurrencyRateSnapshot, type CurrencyRateSnapshot } from '@/utils/price-comparison';
 import { getTradeLeague, type PoeVersion } from '@/utils/trade-context';
+import type { RuneOverrideRuntime } from '@/utils/rune-override-runtime';
 import { isPriceConversionSupported, resolveTradeRealmId } from '@/utils/trade-realms';
 import { isTradeSearchFormUrl } from '@/utils/trade-search-identity';
 import {
@@ -54,6 +55,11 @@ export interface ResultEnhancementHostPort {
   notify(message: string, tone: ResultEnhancementToastTone): void;
   getPageContext(): ResultEnhancementPageContext;
   now?: () => number;
+  /**
+   * PoE 2 符文覆寫執行期（ADR-0027）。省略時使用分頁共用的執行期；
+   * 測試可注入 `createFakeRuneOverrideHost` 建立的執行期，完全在記憶體內驅動。
+   */
+  runeOverrideRuntime?: RuneOverrideRuntime;
 }
 
 export async function fetchCurrencyRates(

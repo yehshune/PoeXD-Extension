@@ -1,18 +1,10 @@
 /**
- * 結果列排序模式定義、介面契約與選項組裝輔助（ADR-0027）。
+ * 結果列排序模式定義、價格來源契約與選項組裝輔助（ADR-0027）。
  *
- * 從 `result-sort-controller.ts` 拆出，使排序控制器專注於順序追蹤與 LIS DOM 搬移。
+ * 由 `result-ordering-coordinator.ts` 與 `result-override-toolbar.ts` 共用。
  */
 import { t, type I18nKey } from '@/utils/i18n';
-import type { SvgIconSpec } from '@/utils/safe-dom';
-import type {
-  ToolbarDropdownOption,
-  ToolbarDropdownOptionState,
-  ToolbarDropdownToggle,
-  ToolbarSegmentedControl,
-  ToolbarSegmentState,
-  ToolbarToggleState,
-} from './result-sort-toolbar';
+import type { ToolbarDropdownOptionState } from './result-sort-toolbar';
 
 export type SortMode =
   | 'default'
@@ -33,46 +25,10 @@ export type SortMode =
   | 'potential_spirit'
   | 'cp_ratio';
 
-export interface SortExtraControl {
-  readonly type: 'weapon' | 'armour' | 'sceptre';
-  getIcon(): SvgIconSpec;
-  getTitle(): string;
-  getHeader(): string;
-  getHelpLabel?(): string;
-  getHelpTooltip?(): string;
-  getToggleGroupLabel?(): string;
-  getOptions(): ToolbarDropdownOption[];
-  getSegments?(): ToolbarSegmentedControl[];
-  getToggles?(): ToolbarDropdownToggle[];
-  getState(): {
-    currentKey: string;
-    titleText: string;
-    headerText: string;
-    helpLabel?: string;
-    helpTooltip?: string;
-    buttonLabel: string;
-    isActive: boolean;
-    isMuted?: boolean;
-    hidden?: boolean;
-    hiddenKeys?: ReadonlySet<string>;
-    segments?: ToolbarSegmentState[];
-    toggles?: ToolbarToggleState[];
-  };
-}
-
+/** 價格換算模組提供給排序使用的唯讀介面 */
 export interface SortPriceSource {
   isPriceAvailable(): boolean;
   getPrimaryPrice(id: string): number | undefined;
-}
-
-export interface SortStatSource {
-  isActive(): boolean;
-  getSortMetric(mode: SortMode, id: string): number | undefined;
-  getLeadingControls(): SortExtraControl[];
-  /** 依目前搜尋結果批次裝備類型隱藏不相關的排序模式 */
-  getHiddenSortModes?(): ReadonlySet<SortMode>;
-  /** 取得目前生效的目標符文摘要（顯示於「擴充排序中」橫條） */
-  getActiveTargetSummary?(mode: SortMode): string | undefined;
 }
 
 export const PRICE_DEPENDENT_SORT_MODES: ReadonlySet<SortMode> = new Set<SortMode>([
