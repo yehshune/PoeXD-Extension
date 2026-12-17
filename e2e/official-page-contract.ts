@@ -241,7 +241,7 @@ export const RESULT_ROW_DOM: readonly DomCheck[] = [
   {
     id: 'row-price-field',
     selector: '[data-field="price"]',
-    usedBy: 'result-price-presenter, result-sort-controller',
+    usedBy: 'result-price-presenter, result-ordering-coordinator',
     offline: true,
   },
   {

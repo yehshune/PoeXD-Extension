@@ -1,10 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ResultItemNormalizerAdapter } from '@/entrypoints/content/logic/result-item-normalizer';
+import { ResultOrderingCoordinator } from '@/entrypoints/content/logic/result-ordering-coordinator';
 import type { PersistedRuneSelection } from '@/utils/poe2-item-normalizer';
 import { createRuneOverrideRuntime, type RuneOverrideRuntime } from '@/utils/rune-override-runtime';
 import { createFakeRuneOverrideHost } from '@/utils/rune-override-runtime/fake-host';
-import { ResultSortControllerAdapter } from '@/entrypoints/content/logic/result-sort-controller';
 import { setActiveDisplayLocale } from '@/utils/i18n';
 import {
   DEFAULT_UI_RUNE_SELECTION,
@@ -93,8 +92,7 @@ function makeMemoryStorage(initial: PersistedRuneSelection | null = null) {
 }
 
 describe('PoE 2 防具「關注防禦（defenseFocus）」計分、拆解分項與語境選單', () => {
-  let normalizer: ResultItemNormalizerAdapter | undefined;
-  let sorter: ResultSortControllerAdapter | undefined;
+  let coordinator: ResultOrderingCoordinator | undefined;
 
   beforeEach(() => {
     setActiveDisplayLocale('zh-TW');
@@ -103,10 +101,8 @@ describe('PoE 2 防具「關注防禦（defenseFocus）」計分、拆解分項�
   });
 
   afterEach(() => {
-    sorter?.cleanup();
-    normalizer?.cleanup();
-    sorter = undefined;
-    normalizer = undefined;
+    coordinator?.cleanup();
+    coordinator = undefined;
   });
 
   it('純閃避胸甲在預設 auto_def 僅以原生閃避評分，選擇 2× 完美鍛鐵（744）而非為了假護甲／護盾犧牲閃避（707）', () => {
@@ -153,17 +149,15 @@ describe('PoE 2 防具「關注防禦（defenseFocus）」計分、拆解分項�
   it('單防批次隱藏「關注防禦」列；雙防批次顯示多選切換、更新按鈕簡稱並於拆解卡顯示覆寫後三防分項', () => {
     const mem = makeMemoryStorage();
     const cache = new TradeResultCache();
-    let reorderFlag = false;
     const priceSource = { isPriceAvailable: () => true, getPrimaryPrice: () => 50 };
-    normalizer = new ResultItemNormalizerAdapter(
-      'poe2',
-      document,
+    coordinator = new ResultOrderingCoordinator({
+      version: 'poe2',
+      doc: document,
       cache,
-      () => sorter?.onMetricsChanged(),
-      () => reorderFlag,
-      mem.runtime,
-    );
-    sorter = new ResultSortControllerAdapter('poe2', document, priceSource, normalizer);
+      priceSource,
+      runtime: mem.runtime,
+    });
+    const fetchBatch = coordinator.onFetchBatch.bind(coordinator);
 
     // 1. 純閃避單防批次 -> 隱藏「關注防禦」列
     const pureEv = makePureEvasionChest('ev-only');
@@ -172,9 +166,8 @@ describe('PoE 2 防具「關注防禦（defenseFocus）」計分、拆解分項�
     );
     cache.ingestBatch([pureEv], { sourceSearchId: 's-ev', league: 'Standard' });
     const b1 = { searchId: 's-ev', league: 'Standard', results: [pureEv], isNewSearch: true };
-    normalizer.onFetchBatch(b1);
-    sorter.onFetchBatch(b1);
-    sorter.apply(results);
+    fetchBatch(b1);
+    coordinator.apply(results);
 
     const focusRow = rowTotal.querySelector<HTMLElement>(
       '.poexd-armour-popover [data-segment-key="defenseFocus"]',
@@ -194,9 +187,8 @@ describe('PoE 2 防具「關注防禦（defenseFocus）」計分、拆解分項�
       `</div></div></div>`;
     cache.ingestBatch([hyb], { sourceSearchId: 's-hyb', league: 'Standard' });
     const b2 = { searchId: 's-hyb', league: 'Standard', results: [hyb], isNewSearch: true };
-    normalizer.onFetchBatch(b2);
-    sorter.onFetchBatch(b2);
-    sorter.apply(results);
+    fetchBatch(b2);
+    coordinator.apply(results);
 
     const focusRow2 = rowTotal.querySelector<HTMLElement>(
       '.poexd-armour-popover [data-segment-key="defenseFocus"]',
@@ -257,15 +249,14 @@ describe('PoE 2 防具「關注防禦（defenseFocus）」計分、拆解分項�
     });
     const cache = new TradeResultCache();
     const priceSource = { isPriceAvailable: () => true, getPrimaryPrice: () => 50 };
-    normalizer = new ResultItemNormalizerAdapter(
-      'poe2',
-      document,
+    coordinator = new ResultOrderingCoordinator({
+      version: 'poe2',
+      doc: document,
       cache,
-      () => sorter?.onMetricsChanged(),
-      () => false,
-      mem.runtime,
-    );
-    sorter = new ResultSortControllerAdapter('poe2', document, priceSource, normalizer);
+      priceSource,
+      runtime: mem.runtime,
+    });
+    const fetchBatch = coordinator.onFetchBatch.bind(coordinator);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     const hyb = makeHybridEvEsChest('hyb-stale', 120, 260);
@@ -277,9 +268,8 @@ describe('PoE 2 防具「關注防禦（defenseFocus）」計分、拆解分項�
     );
     cache.ingestBatch([hyb], { sourceSearchId: 's-stale', league: 'Standard' });
     const batch = { searchId: 's-stale', league: 'Standard', results: [hyb], isNewSearch: true };
-    normalizer.onFetchBatch(batch);
-    sorter.onFetchBatch(batch);
-    sorter.apply(results);
+    fetchBatch(batch);
+    coordinator.apply(results);
 
     const focusRow = rowTotal.querySelector<HTMLElement>(
       '.poexd-armour-popover [data-segment-key="defenseFocus"]',

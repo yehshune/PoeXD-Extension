@@ -1,16 +1,16 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ResultItemNormalizerAdapter } from '@/entrypoints/content/logic/result-item-normalizer';
+import { ResultOrderingCoordinator } from '@/entrypoints/content/logic/result-ordering-coordinator';
 import type { PersistedRuneSelection } from '@/utils/poe2-item-normalizer';
 import { createRuneOverrideRuntime, type RuneOverrideRuntime } from '@/utils/rune-override-runtime';
 import { createFakeRuneOverrideHost } from '@/utils/rune-override-runtime/fake-host';
 import { removeOverrideHoverPopover } from '@/entrypoints/content/logic/result-item-normalizer-hover';
 import { SORT_CONTROLS_CSS } from '@/entrypoints/content/logic/result-sort-styles';
-import { ResultSortControllerAdapter } from '@/entrypoints/content/logic/result-sort-controller';
 import { SORT_BANNER_CLASS } from '@/entrypoints/content/logic/result-sort-styles';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { setActiveDisplayLocale } from '@/utils/i18n';
 import { TradeResultCache } from '@/utils/trade-result-cache';
+import type { ResultFetchBatch } from '@/entrypoints/content/logic/result-enhancement-host-port';
 
 function makeTwoHandWeapon(id: string, dps: number, aps = 1.5, sockets = 0) {
   return {
@@ -99,8 +99,7 @@ function flushMicrotasks(): Promise<void> {
 }
 
 describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排序中橫條', () => {
-  let normalizer: ResultItemNormalizerAdapter | undefined;
-  let sorter: ResultSortControllerAdapter | undefined;
+  let coordinator: ResultOrderingCoordinator | undefined;
 
   beforeEach(() => {
     setActiveDisplayLocale('zh-TW');
@@ -109,42 +108,35 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
   });
 
   afterEach(() => {
-    sorter?.cleanup();
-    normalizer?.cleanup();
-    sorter = undefined;
-    normalizer = undefined;
+    coordinator?.cleanup();
+    coordinator = undefined;
     vi.restoreAllMocks();
   });
 
-  function setupAdapters(runtime: RuneOverrideRuntime = createMemoryStorage().runtime) {
+  function setupCoordinator(runtime: RuneOverrideRuntime = createMemoryStorage().runtime) {
     const cache = new TradeResultCache();
-    let reorderFlag = false;
     const priceSource = {
       isPriceAvailable: () => true,
       getPrimaryPrice: (id: string) => (id === 'w-low' ? 20 : 10),
     };
-    const onMetricsChanged = () => sorter?.onMetricsChanged();
-    normalizer = new ResultItemNormalizerAdapter(
-      'poe2',
-      document,
+    const created = new ResultOrderingCoordinator({
+      version: 'poe2',
+      doc: document,
       cache,
-      onMetricsChanged,
-      () => reorderFlag,
+      priceSource,
       runtime,
-    );
-    sorter = new ResultSortControllerAdapter('poe2', document, priceSource, normalizer);
-    Object.defineProperty(sorter, 'isReordering', {
-      get: () => reorderFlag,
-      set: (v: boolean) => {
-        reorderFlag = v;
-      },
     });
-    return { cache, normalizer, sorter };
+    coordinator = created;
+    return {
+      cache,
+      coordinator: created,
+      fetchBatch: (batch: ResultFetchBatch) => created.onFetchBatch(batch),
+    };
   }
 
   it('武器選單採單層分組清單與「完美｜高階｜普通」階級切換，高階元素點傷試算數值正確', () => {
     const mem = createMemoryStorage();
-    const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.runtime);
+    const { cache, coordinator, fetchBatch } = setupCoordinator(mem.runtime);
     const { results, rowTotal } = mountPoe2TradeDom(
       makeRowHtml(
         'w-low',
@@ -156,10 +148,8 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     const weapon = makeTwoHandWeapon('w-low', 200, 2.0, 0);
     cache.ingestBatch([weapon], { sourceSearchId: 'q-runes', league: 'Standard' });
     const batch = { searchId: 'q-runes', league: 'Standard', results: [weapon], isNewSearch: true };
-    norm.onFetchBatch(batch);
-    sort.onFetchBatch(batch);
-    norm.apply(results);
-    sort.apply(results);
+    fetchBatch(batch);
+    coordinator.apply(results);
 
     const weaponPopover = rowTotal.querySelector('.poexd-weapon-popover')!;
     expect(weaponPopover.querySelector('[data-segment-key="mode"]')).toBeNull();
@@ -248,7 +238,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
 
   it('記憶武器與防具符文選擇（含舊版儲存鍵遷移）並於重新初始化時還原，且不渲染裝備下方打孔潛力標籤', async () => {
     const mem = createMemoryStorage({ weaponKey: 'lightning_1_30', armourKey: 'def_18' });
-    const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.runtime);
+    const { cache, coordinator, fetchBatch } = setupCoordinator(mem.runtime);
     const { results, rowTotal } = mountPoe2TradeDom(
       makeRowHtml(
         'w-low',
@@ -263,10 +253,8 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     const items = [makeTwoHandWeapon('w-low', 200, 2.0, 0), makeBodyArmour('arm-1', 500, 0)];
     cache.ingestBatch(items, { sourceSearchId: 'q-persist', league: 'Standard' });
     const batch = { searchId: 'q-persist', league: 'Standard', results: items, isNewSearch: true };
-    norm.onFetchBatch(batch);
-    sort.onFetchBatch(batch);
-    norm.apply(results);
-    sort.apply(results);
+    fetchBatch(batch);
+    coordinator.apply(results);
     await flushMicrotasks();
 
     // 應自動套用已遷移的高階暴風符文（200 + 62 = 262）與高階鍛鐵防具符文（500 * 1.36 = 680）
@@ -318,7 +306,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       armourKey: 'auto_block',
       armourTier: 'perfect',
     });
-    const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.runtime);
+    const { cache, coordinator, fetchBatch } = setupCoordinator(mem.runtime);
     const { results, rowTotal } = mountPoe2TradeDom(
       makeRowHtml(
         'w-1',
@@ -337,10 +325,8 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       results: items,
       isNewSearch: true,
     };
-    norm.onFetchBatch(batch);
-    sort.onFetchBatch(batch);
-    norm.apply(results);
-    sort.apply(results);
+    fetchBatch(batch);
+    coordinator.apply(results);
     await flushMicrotasks();
 
     const weaponPopover = rowTotal.querySelector('.poexd-weapon-popover')!;
@@ -368,7 +354,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
 
   it('接管官方排序時顯示「擴充排序中」橫條、標示已顯示筆數，點按鈕可切回官方原始排序', () => {
     const mem = createMemoryStorage();
-    const { cache, normalizer: norm, sorter: sort } = setupAdapters(mem.runtime);
+    const { cache, coordinator, fetchBatch } = setupCoordinator(mem.runtime);
     const { results, rowTotal, resultSet } = mountPoe2TradeDom(
       makeRowHtml(
         'w-low',
@@ -383,10 +369,8 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     const items = [makeTwoHandWeapon('w-low', 300), makeTwoHandWeapon('w-high', 600)];
     cache.ingestBatch(items, { sourceSearchId: 'q-banner', league: 'Standard' });
     const batch = { searchId: 'q-banner', league: 'Standard', results: items, isNewSearch: true };
-    norm.onFetchBatch(batch);
-    sort.onFetchBatch(batch);
-    norm.apply(results);
-    sort.apply(results);
+    fetchBatch(batch);
+    coordinator.apply(results);
 
     // 預設官方順序：沒有排序橫條，排序鈕未啟用強調
     expect(document.querySelector(`.${SORT_BANNER_CLASS}`)).toBeNull();
@@ -426,8 +410,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       results: [midWeapon],
       isNewSearch: false,
     };
-    norm.onFetchBatch(batch2);
-    sort.onFetchBatch(batch2);
+    fetchBatch(batch2);
     expect(document.querySelector(`.${SORT_BANNER_CLASS}`)?.textContent).toContain(
       '僅排序目前已顯示的 3 筆',
     );
@@ -447,7 +430,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
   });
 
   it('支援 Escape 關閉展開中的工具列選單、語意化 button 選項與側邊欄寬度變更即時收折摘要', () => {
-    const { cache, normalizer: norm, sorter: sort } = setupAdapters();
+    const { cache, coordinator, fetchBatch } = setupCoordinator();
     const { results, rowTotal } = mountPoe2TradeDom(
       makeRowHtml(
         'w-low',
@@ -457,10 +440,8 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     const weapon = makeTwoHandWeapon('w-low', 300);
     cache.ingestBatch([weapon], { sourceSearchId: 'q-esc', league: 'Standard' });
     const batch = { searchId: 'q-esc', league: 'Standard', results: [weapon], isNewSearch: true };
-    norm.onFetchBatch(batch);
-    sort.onFetchBatch(batch);
-    norm.apply(results);
-    sort.apply(results);
+    fetchBatch(batch);
+    coordinator.apply(results);
 
     const sortBtn = rowTotal.querySelector<HTMLButtonElement>('.poexd-sort-btn')!;
     sortBtn.click();
@@ -507,7 +488,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver;
 
     try {
-      const { cache, normalizer: norm, sorter: sort } = setupAdapters();
+      const { cache, coordinator, fetchBatch } = setupCoordinator();
       const { results, rowTotal } = mountPoe2TradeDom(
         makeRowHtml(
           'w-ro',
@@ -517,9 +498,8 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       const weapon = makeTwoHandWeapon('w-ro', 300);
       cache.ingestBatch([weapon], { sourceSearchId: 'q-ro', league: 'Standard' });
       const batch = { searchId: 'q-ro', league: 'Standard', results: [weapon], isNewSearch: true };
-      norm.onFetchBatch(batch);
-      sort.onFetchBatch(batch);
-      sort.apply(results);
+      fetchBatch(batch);
+      coordinator.apply(results);
 
       const controls = rowTotal.querySelector<HTMLElement>('.poexd-total-controls')!;
       const trigger = (inlineSize: number) => {
@@ -542,7 +522,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
       trigger(960);
       expect(controls.hasAttribute('data-poexd-compact-labels')).toBe(false);
 
-      sort.cleanup();
+      coordinator.cleanup();
       expect(disconnectSpy).toHaveBeenCalledTimes(1);
     } finally {
       globalThis.ResizeObserver = originalRO;
@@ -550,7 +530,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
   });
 
   it('將 ? 問號說明渲染為結構化選項清單，並於懸停拆解卡顯示計算過程與避讓右側邊界與標題', () => {
-    const { cache, normalizer: norm, sorter: sort } = setupAdapters();
+    const { cache, coordinator, fetchBatch } = setupCoordinator();
     const { results, rowTotal } = mountPoe2TradeDom(
       makeRowHtml(
         'w-calc',
@@ -560,10 +540,8 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     const weapon = makeTwoHandWeapon('w-calc', 300, 1.5, 2);
     cache.ingestBatch([weapon], { sourceSearchId: 'q-calc', league: 'Standard' });
     const batch = { searchId: 'q-calc', league: 'Standard', results: [weapon], isNewSearch: true };
-    norm.onFetchBatch(batch);
-    sort.onFetchBatch(batch);
-    norm.apply(results);
-    sort.apply(results);
+    fetchBatch(batch);
+    coordinator.apply(results);
 
     // 1. 結構化 ? 問號說明卡片
     const helpTip = rowTotal.querySelector('.poexd-weapon-popover .poexd-popover-help-tip')!;

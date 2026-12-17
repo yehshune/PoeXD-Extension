@@ -43,7 +43,6 @@ export class ResultPricePresenterAdapter {
     private readonly version: PoeVersion,
     private readonly port: ResultEnhancementHostPort,
     private readonly cache: TradeResultCache,
-    private readonly onRatesUpdated: () => void,
   ) {}
 
   private isSupported(): boolean {
@@ -55,9 +54,14 @@ export class ResultPricePresenterAdapter {
     return !this.disposed && this.isSupported();
   }
 
-  /** 取得最新匯率快照（供 PoE 2 符文覆寫計算補裝成本與落地總成本） */
-  getLatestRates(): CurrencyRateSnapshot | undefined {
+  /**
+   * 取得目前快取的匯率快照（供價格排序與 PoE 2 符文覆寫計算補裝成本與落地總成本）。
+   * 只回傳屬於 `league`（省略時為目前搜尋所在聯盟）的快照，避免拿別的聯盟換算；
+   * 宿主在新一批結果交給本模組前後各取一次並比較，判斷匯率是否真的變了。
+   */
+  getLatestRates(league = this.activeLeague): CurrencyRateSnapshot | undefined {
     if (!this.isPriceAvailable() || !this.scopeActive) return undefined;
+    if (league !== undefined && this.ratesLeague !== league) return undefined;
     return this.latestRates;
   }
 
@@ -87,11 +91,7 @@ export class ResultPricePresenterAdapter {
 
     this.activeLeague = batch.league;
     if (isSameSearch && this.latestRates && this.ratesLeague === batch.league) {
-      if (this.displayEnabled) {
-        this.applyComparisonsForResults(batch.results, this.latestRates);
-      } else {
-        this.onRatesUpdated();
-      }
+      if (this.displayEnabled) this.applyComparisonsForResults(batch.results, this.latestRates);
     } else {
       await this.loadAndApply(batch.results, batch.searchId, batch.league);
     }
@@ -167,7 +167,8 @@ export class ResultPricePresenterAdapter {
    * 國際服常駐啟用，僅在非國際服、非一般搜尋、尚未取得匯率或該物品無標價時回傳 undefined。
    */
   getPrimaryPrice(resultId: string): number | undefined {
-    if (!this.isPriceAvailable() || !this.scopeActive || !this.latestRates) return undefined;
+    const rates = this.getLatestRates();
+    if (!rates) return undefined;
     const listing = this.cache.get(resultId)?.listing as RawListingPrice | undefined;
     const price = listing?.price;
     if (
@@ -180,16 +181,11 @@ export class ResultPricePresenterAdapter {
       return undefined;
     }
 
-    if (
-      this.latestRates.primary &&
-      price.currency.toLowerCase() === this.latestRates.primary.toLowerCase()
-    ) {
+    if (rates.primary && price.currency.toLowerCase() === rates.primary.toLowerCase()) {
       return price.amount;
     }
 
-    const rate =
-      this.latestRates.rates[price.currency] ??
-      this.latestRates.rates[price.currency.toLowerCase()];
+    const rate = rates.rates[price.currency] ?? rates.rates[price.currency.toLowerCase()];
     if (typeof rate !== 'number' || !Number.isFinite(rate) || rate <= 0) return undefined;
     return price.amount * rate;
   }
@@ -201,7 +197,6 @@ export class ResultPricePresenterAdapter {
     );
     const root = this.port.doc.querySelector(TRADE_RESULTS_SELECTOR);
     if (root) this.apply(root);
-    this.onRatesUpdated();
   }
 
   private async loadAndApply(results: readonly unknown[], searchId: string, league: string) {
@@ -216,11 +211,7 @@ export class ResultPricePresenterAdapter {
     }
     this.latestRates = snapshot;
     this.ratesLeague = league;
-    if (this.displayEnabled) {
-      this.applyComparisonsForResults(results, snapshot);
-    } else {
-      this.onRatesUpdated();
-    }
+    if (this.displayEnabled) this.applyComparisonsForResults(results, snapshot);
   }
 
   private removePriceComparisons(): void {
