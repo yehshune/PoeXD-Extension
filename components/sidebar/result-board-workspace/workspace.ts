@@ -22,9 +22,7 @@ export interface ResultBoardWorkspaceOptions {
   version: PoeVersion;
 }
 
-const EMPTY_TRAVEL_STATES: Readonly<Record<string, 'refreshing' | 'traveling'>> = Object.freeze(
-  {},
-);
+const EMPTY_TRAVEL_STATES: Readonly<Record<string, 'refreshing' | 'traveling'>> = Object.freeze({});
 const EMPTY_SELLERS: BoardViewProjection['sellers'] = [];
 const EMPTY_ENTRIES: BoardViewProjection['filteredEntries'] = [];
 const EMPTY_COUNTS: ReadonlyMap<string, number> = new Map();

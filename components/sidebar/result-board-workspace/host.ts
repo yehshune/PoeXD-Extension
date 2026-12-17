@@ -46,7 +46,11 @@ export interface ResultBoardStorageHost {
 export type ResultBoardToastTone = 'default' | 'success' | 'error';
 
 export interface ResultBoardFeedbackHost {
-  toast(message: I18nKey, tone: ResultBoardToastTone, params?: Record<string, string | number>): void;
+  toast(
+    message: I18nKey,
+    tone: ResultBoardToastTone,
+    params?: Record<string, string | number>,
+  ): void;
   /** 寫入剪貼簿；被拒絕（例如視窗失焦）時 reject */
   writeClipboard(text: string): Promise<void>;
 }

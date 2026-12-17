@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+// @vitest-environment-options { "url": "https://www.pathofexile.com/trade/search/Standard" }
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import {
@@ -11,6 +12,7 @@ import {
   type ResultBoardWorkspace,
 } from '@/components/sidebar/result-board-workspace/workspace';
 import { STASH_COPY_FEEDBACK_MS } from '@/components/sidebar/result-board-workspace/actions';
+import { DEFAULT_SEARCH_DEBOUNCE_MS } from '@/components/sidebar/composables/useDebouncedSearch';
 import { flushPromises } from './helpers/vue-test';
 import { rawResult } from './helpers/result-board-fixtures';
 
@@ -71,6 +73,7 @@ describe('Result Board Workspace', () => {
   it('側邊欄與官方面板共用同一份投影', async () => {
     const { host, ws } = setup();
     host.ingest(sampleEntries());
+    await flushPromises();
     ws.surfaces.attachSidebar();
     expect(ws.official.showPanel('secondary')).toBe(true);
     await flushPromises();
@@ -110,6 +113,58 @@ describe('Result Board Workspace', () => {
     expect(host.state.officialSyncs.at(-1)).toBeNull();
   });
 
+  it('官方關鍵字仍在防抖時維持 direct，到期才套用；閒置時側邊欄輸入不觸發官方同步', async () => {
+    const { host, ws } = setup();
+    host.ingest([
+      rawResult({ id: 'v1', account: 'Alice#1', name: 'Victory Nock' }),
+      rawResult({ id: 'g1', account: 'Bob#2', name: 'Gale Horn' }),
+    ]);
+    await flushPromises();
+    const syncsBefore = host.state.officialSyncs.length;
+
+    ws.filters.store.setKeyword('V', 'sidebar');
+    await nextTick();
+    ws.filters.store.setKeyword('', 'sidebar');
+    await nextTick();
+    expect(host.state.officialSyncs).toHaveLength(syncsBefore);
+
+    vi.useFakeTimers();
+    ws.filters.store.setKeyword('Victory', 'official');
+    await nextTick();
+    vi.advanceTimersByTime(DEFAULT_SEARCH_DEBOUNCE_MS - 50);
+    await nextTick();
+    expect(ws.official.mode.value).toBe('direct');
+    expect(nonNullSyncs(host)).toEqual([]);
+
+    vi.advanceTimersByTime(50);
+    await nextTick();
+    expect(ws.official.mode.value).toBe('direct');
+    expect([...(nonNullSyncs(host).at(-1)?.matchedIds ?? [])]).toEqual(['v1']);
+
+    ws.filters.store.setKeyword('', 'official');
+    await nextTick();
+    await nextTick();
+    expect(ws.official.mode.value).toBe('none');
+    expect(host.state.officialSyncs.at(-1)).toBeNull();
+  });
+
+  it('側邊欄關閉不影響官方 direct 過濾', async () => {
+    const { host, ws } = setup();
+    host.ingest(sampleEntries());
+    await flushPromises();
+    ws.surfaces.attachSidebar();
+    ws.official.toggleSellerFilter();
+    await flushPromises();
+    const syncsBefore = host.state.officialSyncs.length;
+
+    ws.surfaces.detachSidebar();
+    await flushPromises();
+
+    expect(ws.official.mode.value).toBe('direct');
+    expect(ws.official.sellerStripView.value).not.toBeNull();
+    expect(host.state.officialSyncs.slice(syncsBefore)).not.toContain(null);
+  });
+
   it('官方「同賣家」開關啟用賣家數量篩選並顯示內嵌賣家帶', async () => {
     const { host, ws } = setup();
     host.ingest(sampleEntries());
@@ -119,7 +174,7 @@ describe('Result Board Workspace', () => {
     await flushPromises();
 
     expect(ws.official.mode.value).toBe('direct');
-    expect(ws.official.sellerFilterActive.value).toBe(true);
+    expect(ws.filters.sellerFilterActive.value).toBe(true);
     expect(ws.official.sellerStripView.value?.sellers.map((seller) => seller.account)).toEqual([
       'Alice#1',
     ]);
@@ -155,6 +210,7 @@ describe('Result Board Workspace', () => {
   it('找相似合成批次期間不開面板、不切換賣家篩選、隱藏賣家帶', async () => {
     const { host, ws } = setup();
     host.ingest(sampleEntries());
+    await flushPromises();
     ws.official.toggleSellerFilter();
     ws.official.showPanel('seller-count');
     await flushPromises();
@@ -167,7 +223,7 @@ describe('Result Board Workspace', () => {
     expect(ws.official.sellerStripView.value).toBeNull();
     expect(ws.official.showPanel('secondary')).toBe(false);
     ws.official.toggleSellerFilter();
-    expect(ws.official.sellerFilterActive.value).toBe(true);
+    expect(ws.filters.sellerFilterActive.value).toBe(true);
 
     host.setSimilarBatchActive(false);
     await flushPromises();
@@ -177,6 +233,7 @@ describe('Result Board Workspace', () => {
   it('換搜尋時關閉面板並重設展開與勾選', async () => {
     const { host, ws } = setup();
     host.ingest(sampleEntries());
+    await flushPromises();
     ws.surfaces.attachSidebar();
     ws.official.showPanel('secondary');
     ws.selection.togglePicked(ws.projection.view.value!.filteredEntries[0]!);

@@ -129,8 +129,7 @@ export function createBoardProjection(input: BoardProjectionInput) {
       rates: rates.value,
       entries: session.value.ledger.entries,
       selectedCurrency: filters.value.priceCurrency,
-      resolveCurrencyDisplay: (code) =>
-        currencyDisplayOf(code, session.value.currencies, version),
+      resolveCurrencyDisplay: (code) => currencyDisplayOf(code, session.value.currencies, version),
     }),
   );
 

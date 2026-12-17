@@ -10,10 +10,7 @@ import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import { ResultBoardFilterStore } from '@/utils/result-board/board-filter-store';
 import { ResultBoardLoader } from '@/utils/result-board/board-loader';
 import { ResultBoardSession } from '@/utils/result-board/board-session';
-import {
-  createRuneOverrideRuntime,
-  type RuneOverrideRuntime,
-} from '@/utils/rune-override-runtime';
+import { createRuneOverrideRuntime, type RuneOverrideRuntime } from '@/utils/rune-override-runtime';
 import { createFakeRuneOverrideHost } from '@/utils/rune-override-runtime/fake-host';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { TradePageMode } from '@/utils/trade-page-mode';

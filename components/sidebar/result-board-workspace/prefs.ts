@@ -40,8 +40,7 @@ export function createBoardPrefs(input: BoardPrefsInput) {
     if (typeof stored.hideSold === 'boolean' && filters.value.officialFilterMode !== 'direct') {
       store.setHideSold(stored.hideSold, 'sidebar');
     }
-    searchVisible.value =
-      stored.searchVisible === true || filters.value.keyword.trim().length > 0;
+    searchVisible.value = stored.searchVisible === true || filters.value.keyword.trim().length > 0;
   }
 
   void storage
@@ -94,8 +93,7 @@ export function createBoardPrefs(input: BoardPrefsInput) {
       sidebarAttached = attached;
       if (attached && hydrated) applySidebarPrefs();
       else if (attached) {
-        searchVisible.value =
-          searchVisible.value || filters.value.keyword.trim().length > 0;
+        searchVisible.value = searchVisible.value || filters.value.keyword.trim().length > 0;
       }
     },
   };
