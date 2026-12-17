@@ -42,6 +42,8 @@ import {
   splitLocalizedStat,
   toNinjaLeagueSlug,
 } from './ninja-bookmarks.ts';
+import { buildLabelers, readGearProfiles, readOfficialLookups } from './ninja-gear.ts';
+import { ninjaBuildsUrl } from './ninja-page.ts';
 
 const SHOTS_DIR = path.resolve(import.meta.dirname, '../.shots');
 const NINJA_DIR = path.resolve(import.meta.dirname, '../.ninja');
@@ -90,6 +92,9 @@ const HELP = `用法：pnpm poe <command> [參數] [--tab N]
   ninja-bookmarks "<唯一物品英文名>" [--tiers 2,0.5,0.2] [--singles 0.5] [--ninja-league slug]
                             讀 poe.ninja 流派頁該物品的詞綴占比，依占比分級產生 PoeXD 書籤檔；
                             聯盟預設取目前官方搜尋分頁，需要一個官方搜尋分頁取 stat 定義
+  ninja-gear [--min 1] [--ninja-league slug]
+                            讀 poe.ninja 每個稀有部位（使用率 ≥ --min %）的底材與詞綴占比，
+                            附官方中文名稱，寫成 e2e/.ninja/gear-<聯盟>-<日期>.json
 
 --tab N：有多個官方搜尋分頁時指定第 N 個（從 0 起，順序同 status）。
 --url <子字串>：改選網址包含該子字串的分頁（例：--url pobb.in），支援 shot／eval／net／reload。`;
@@ -272,6 +277,14 @@ function parseTiers(value: string | undefined): number[] {
   return tiers;
 }
 
+/** ninja 聯盟代號：--ninja-league 優先，否則由目前官方搜尋分頁的聯盟換算 */
+function resolveNinjaSlug(trade: Page, args: CliArgs): string {
+  const league = parseTradeUrl(trade.url())?.league;
+  const slug = flagString(args, 'ninja-league') ?? (league ? toNinjaLeagueSlug(league) : undefined);
+  if (!slug) throw new Error('讀不到目前聯盟，請加 --ninja-league <ninja 聯盟代號>');
+  return slug;
+}
+
 async function ninjaBookmarks({ browser }: DevBrowserConnection, args: CliArgs): Promise<void> {
   const itemName = args.positionals.join(' ').trim();
   if (!itemName) throw new Error('用法：pnpm poe ninja-bookmarks "<唯一物品英文名>"');
@@ -280,16 +293,14 @@ async function ninjaBookmarks({ browser }: DevBrowserConnection, args: CliArgs):
   if (!(singlesMin >= 0)) throw new Error('--singles 需要非負數');
 
   const trade = await requireTradePage(browser, flagInt(args, 'tab'));
-  const league = parseTradeUrl(trade.url())?.league;
-  const slug = flagString(args, 'ninja-league') ?? (league ? toNinjaLeagueSlug(league) : undefined);
-  if (!slug) throw new Error('讀不到目前聯盟，請加 --ninja-league <ninja 聯盟代號>');
+  const slug = resolveNinjaSlug(trade, args);
 
   const official = await readOfficialData(trade, itemName);
   if (!official.item) throw new Error(`官方資料找不到唯一物品「${itemName}」（請用英文名）`);
 
   const ninja = await browser.contexts()[0].newPage();
   try {
-    const url = `https://poe.ninja/poe2/builds/${slug}?items=${encodeURIComponent(itemName)}`;
+    const url = ninjaBuildsUrl(slug, itemName);
     await ninja.goto(url);
     const shares = await readNinjaModShares(ninja, itemName);
     const { matched, missing } = matchNinjaMods(shares, official.stats);
@@ -319,6 +330,35 @@ async function ninjaBookmarks({ browser }: DevBrowserConnection, args: CliArgs):
   }
 }
 
+async function ninjaGear({ browser }: DevBrowserConnection, args: CliArgs): Promise<void> {
+  const minUsage = Number(flagString(args, 'min') ?? '1');
+  if (!(minUsage >= 0)) throw new Error('--min 需要非負數');
+  const trade = await requireTradePage(browser, flagInt(args, 'tab'));
+  const slug = resolveNinjaSlug(trade, args);
+  const label = buildLabelers(await readOfficialLookups(trade));
+
+  const ninja = await browser.contexts()[0].newPage();
+  try {
+    const slots = await readGearProfiles(ninja, slug, { minUsage, label }, (message) =>
+      console.error(message),
+    );
+    const date = new Date().toISOString().slice(0, 10);
+    const file = path.join(NINJA_DIR, `gear-${slug}-${date}.json`);
+    await mkdir(NINJA_DIR, { recursive: true });
+    await writeFile(file, JSON.stringify({ league: slug, date, slots }, null, 2));
+    print({
+      league: slug,
+      slots: slots.map(
+        (slot) =>
+          `${slot.item}（${slot.usage.toFixed(1)}%）：底材 ${slot.baseTypes.length}、詞綴 ${slot.mods.length}`,
+      ),
+      file,
+    });
+  } finally {
+    await ninja.close();
+  }
+}
+
 /** 依賴版面尺寸的指令：視窗太小時暫時模擬桌面尺寸 */
 const VIEWPORT_COMMANDS = new Set(['shot', 'act', 'eval', 'net', 'perf-drag']);
 
@@ -340,6 +380,7 @@ async function main(): Promise<void> {
     if (args.command === 'open') return open(conn, args);
     if (args.command === 'close-trade') return closeTrade(conn);
     if (args.command === 'ninja-bookmarks') return ninjaBookmarks(conn, args);
+    if (args.command === 'ninja-gear') return ninjaGear(conn, args);
     if (args.command === 'ext-storage')
       return print(await readExtensionStorage(conn.browser, args.positionals));
     if (args.command === 'ext-eval') return print(await extensionEval(conn, args));

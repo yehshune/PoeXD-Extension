@@ -6,11 +6,9 @@
  */
 import { gzipSync } from 'node:zlib';
 import type { Page } from '@playwright/test';
+import { listNinjaSections, readNinjaList, type NinjaShare } from './ninja-page.ts';
 
-export interface NinjaModShare {
-  readonly text: string;
-  readonly percent: number;
-}
+export type NinjaModShare = NinjaShare;
 
 export interface OfficialStat {
   readonly id: string;
@@ -197,44 +195,14 @@ export function toNinjaLeagueSlug(league: string): string {
   return slug(words.slice(prefixes.length)) + slug(prefixes);
 }
 
-/**
- * 在 ninja 頁面讀出「<物品> MODS」整份清單。清單是虛擬捲動，一次只畫出看得到的列，
- * 所以要逐段捲動收集；占比取列底色漸層的精確值（畫面文字只到整數）。
- */
+/** 在 ninja 頁面讀出「<物品> MODS」整份清單 */
 export async function readNinjaModShares(page: Page, itemName: string): Promise<NinjaModShare[]> {
-  const heading = `${itemName} mods`.toLowerCase();
-  const escaped = itemName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  await page
-    .getByText(new RegExp(`^${escaped} mods$`, 'i'))
-    .first()
-    .waitFor({ timeout: 30_000 });
-  return page.evaluate(async (wanted) => {
-    const header = [...document.querySelectorAll('section *')].find(
-      (el) => el.childElementCount === 0 && el.textContent?.trim().toLowerCase() === wanted,
-    );
-    const list = header?.closest('section')?.querySelector<HTMLElement>('.filter-list');
-    if (!list) throw new Error(`ninja 頁面上找不到「${wanted}」清單`);
-    const seen = new Map<string, { percent: number; top: number }>();
-    for (let top = 0; top <= list.scrollHeight + list.clientHeight; top += 72) {
-      list.scrollTop = top;
-      list.dispatchEvent(new Event('scroll'));
-      await new Promise((resolve) => setTimeout(resolve, 120));
-      for (const cell of list.querySelectorAll<HTMLElement>('.filter-list-cell')) {
-        const text = cell.querySelector('span[title]')?.getAttribute('title');
-        const percent = Number.parseFloat(
-          cell.getAttribute('style')?.match(/transparent ([\d.]+)%/)?.[1] ?? '',
-        );
-        const row = cell.parentElement?.style.transform.match(/translateY\(([\d.]+)px/)?.[1];
-        if (text && Number.isFinite(percent)) {
-          seen.set(text, { percent, top: Number.parseFloat(row ?? '0') });
-        }
-      }
-    }
-    list.scrollTop = 0;
-    return [...seen]
-      .toSorted((a, b) => a[1].top - b[1].top)
-      .map(([text, value]) => ({ text, percent: value.percent }));
-  }, heading);
+  const heading = `${itemName} mods`;
+  const sections = await listNinjaSections(page);
+  if (!sections.some((title) => title.toLowerCase() === heading.toLowerCase())) {
+    throw new Error(`ninja 頁面上沒有「${heading}」清單（物品名稱要用英文）`);
+  }
+  return readNinjaList(page, heading);
 }
 
 /** 在官方頁取 stat 定義與唯一物品底材（各一次 GET，與官方頁載入時相同） */
