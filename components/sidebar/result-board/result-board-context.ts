@@ -6,6 +6,7 @@ import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type { SellerSummary } from '@/utils/result-board/board-projection';
 import type { CurrencyDisplay } from '@/utils/result-board/board-session';
 import type { StashRegexResult } from '@/utils/result-board/stash-regex';
+import type { StashCopyFeedback } from './stash-section';
 import type { StashRegexOverrides } from './useBoardSelection';
 
 /** 搜尋結果看板列元件（ResultBoardSellerRow / ResultBoardStashGroup / ResultBoardItemRow）共用的精簡唯讀注入契約 */
@@ -19,6 +20,7 @@ export interface ResultBoardContext {
     entries: readonly BoardEntry[],
     overrides?: StashRegexOverrides,
   ) => StashRegexResult;
+  readonly stashCopy: StashCopyFeedback;
   readonly hideSeller: (account: string) => void;
   readonly travelSeller: (seller: SellerSummary) => Promise<void> | void;
   readonly travelEntries: (entries: readonly BoardEntry[]) => Promise<void> | void;

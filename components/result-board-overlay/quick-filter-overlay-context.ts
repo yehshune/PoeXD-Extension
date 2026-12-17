@@ -4,6 +4,7 @@ import type {
   QuickFilterKind,
   TravelStateMap,
 } from '@/entrypoints/content/logic/result-board-runtime';
+import type { StashCopyFeedback } from '@/components/sidebar/result-board/stash-section';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type {
@@ -102,6 +103,7 @@ export interface SellerStripContext {
   readonly togglePickedGroup: (ids: readonly string[]) => void;
   readonly locate: (id: string) => void;
   readonly travelEntries: (entries: readonly BoardEntry[]) => Promise<void>;
+  readonly stashCopy: StashCopyFeedback;
   readonly hideSeller: (account: string) => void;
   readonly showAllSellers: () => void;
 }

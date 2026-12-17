@@ -28,6 +28,7 @@ import {
   type StashSection,
 } from '@/components/sidebar/result-board/stash-section';
 import type { TravelStateMap } from '@/entrypoints/content/logic/result-board-runtime';
+import { useSellerStripContext } from './quick-filter-overlay-context';
 import { t } from '@/utils/i18n';
 import { requestResultTranslation } from '@/utils/market-result-translation-request';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
@@ -68,6 +69,7 @@ const { copiedKey, handleCopy, parts, pickedCount, tabBusy, tabVisited, warnings
     marks: () => props.marks,
     isPicked: () => props.isPicked,
     travelStates: () => props.travelStates,
+    stashCopy: useSellerStripContext().stashCopy,
   });
 
 function coordsText(entry: BoardEntry): string {

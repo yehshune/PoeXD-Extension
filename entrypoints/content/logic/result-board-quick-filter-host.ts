@@ -1,59 +1,26 @@
 /**
- * 官方結果數列快速篩選按鈕（二次篩選／賣家數量）與內嵌賣家帶的狀態協調宿主：
- * - 透過 `result-board-overlay-mount.ts` 以雙獨立 Shadow DOM 掛載（浮動面板與內嵌賣家帶各自注入精簡 Context）。
- * - 共用 `useResultBoardProjectionSync` 處理投影、匯率、詞綴字典與官方過濾同步，
- *   即使側邊欄從未開啟也能即時以 CSS 過濾官方結果列並同步側邊欄。
+ * 官方結果數列快速篩選按鈕（二次篩選／賣家數量）與內嵌賣家帶的薄宿主：
+ * 只負責面板錨點與定位、開啟時的頁面監聽、雙獨立 Shadow DOM 掛載（`result-board-overlay-mount.ts`）。
+ * 篩選、投影、官方過濾同步與賣家動作都來自本頁共用的 Result Board Workspace，
+ * 因此即使側邊欄從未開啟也能即時以 CSS 過濾官方結果列，並與側邊欄共用同一份狀態。
  */
-import {
-  computed,
-  createApp,
-  effectScope,
-  readonly,
-  shallowReadonly,
-  shallowRef,
-  watch,
-  type ComputedRef,
-} from 'vue';
+import { computed, createApp, effectScope, shallowReadonly, shallowRef, watch } from 'vue';
 import OfficialQuickFilterHost from '@/components/result-board-overlay/OfficialQuickFilterHost.vue';
 import OfficialSellerStrip from '@/components/result-board-overlay/OfficialSellerStrip.vue';
 import {
   QUICK_FILTER_POPOVER_KEY,
   SELLER_STRIP_KEY,
-  type OfficialSecondaryPopoverView,
-  type OfficialSellerCountPopoverView,
-  type OfficialSellerStripView,
   type QuickFilterPopoverContext,
   type SellerStripContext,
 } from '@/components/result-board-overlay/quick-filter-overlay-context';
-import { buildGroupStashRegex } from '@/components/sidebar/result-board/stash-section';
-import { useResultBoardProjectionSync } from '@/components/sidebar/result-board/useResultBoardProjectionSync';
+import {
+  getResultBoardWorkspace,
+  type ResultBoardWorkspace,
+} from '@/components/sidebar/result-board-workspace';
 import { LAYOUT_TOKENS, scaleGeometryPx } from '@/lib/tokens';
 import { listenPoeEvent } from '@/utils/event-contracts';
-import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
-import { notifyBoardToast, travelBoardEntries } from '@/utils/result-board/board-actions';
-import type { BoardEntry } from '@/utils/result-board/board-entry';
-import {
-  countActiveSecondaryFilters,
-  hasAnySecondaryFilterInput,
-  MIN_OFFICIAL_SELLER_COUNT,
-} from '@/utils/result-board/board-filter-store';
-import {
-  isBoardLoadPreset,
-  persistBoardLoadPreset,
-  triggerBoardLoad,
-  type BoardLoadPreset,
-} from '@/utils/result-board/board-load-preset';
-import {
-  readBoardFilterCapabilities,
-  type BoardModQuickFilter,
-  type BoardModTierCap,
-} from '@/utils/result-board/board-projection';
+import type { BoardModQuickFilter, BoardModTierCap } from '@/utils/result-board/board-projection';
 import { readSidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
-import { isSimilarBatchActive, subscribeSimilarBatchActive } from '@/utils/similar-search-ids';
-import { createVersionedStorageKeys } from '@/utils/storage-contracts';
-import type { PoeVersion } from '@/utils/trade-context';
-import { loadTradeDictionaries } from '@/utils/trade-stat-dictionary';
-import { fetchCurrencyRates } from './result-enhancement-host-port';
 import {
   FLOATING_HOST_CSS,
   INLINE_STRIP_HOST_CSS,
@@ -67,7 +34,6 @@ import {
   syncInlineStripHostAnchor,
   type MountedOverlay,
   type PopoverAnchorRect,
-  type PopoverPlacement,
   type ResultBoardQuickFilterAppearance,
 } from './result-board-overlay-mount';
 import type { QuickFilterKind, ResultBoardRuntime } from './result-board-runtime';
@@ -79,7 +45,7 @@ export {
   type PopoverAnchorRect,
   type PopoverPlacement,
   type ResultBoardQuickFilterAppearance,
-};
+} from './result-board-overlay-mount';
 
 export interface ResultBoardQuickFilterHost {
   syncAppearance(appearance: ResultBoardQuickFilterAppearance): void;
@@ -87,27 +53,23 @@ export interface ResultBoardQuickFilterHost {
   dispose(): void;
 }
 
-/** 非 direct 模式共用常數 sentinel，避免 watch getter 每次配置新物件重複觸發 clearOfficialFilterDom */
-const OFFICIAL_SYNC_NONE = { mode: 'none' } as const;
-const OFFICIAL_SYNC_SIDEBAR = { mode: 'sidebar-sync' } as const;
-
 export interface MountResultBoardQuickFilterHostInput {
   ctx?: unknown;
-  version: PoeVersion;
   runtime: ResultBoardRuntime;
   doc?: Document;
-  loadRates?: (version: PoeVersion, league: string) => Promise<CurrencyRateSnapshot | undefined>;
-  loadDictionaries?: (version: PoeVersion) => Promise<void>;
+  /** 本頁共用的 Workspace；省略時依 runtime 取得 */
+  workspace?: ResultBoardWorkspace;
 }
 
 export function mountResultBoardQuickFilterHost(
   input: MountResultBoardQuickFilterHostInput,
 ): ResultBoardQuickFilterHost {
-  const { runtime, version } = input;
+  const { runtime } = input;
   const doc = input.doc ?? document;
   const win = doc.defaultView ?? window;
-  const loadRates = input.loadRates ?? fetchCurrencyRates;
-  const loadDictionaries = input.loadDictionaries ?? loadTradeDictionaries;
+  const workspace = input.workspace ?? getResultBoardWorkspace(runtime);
+  const { official } = workspace;
+  const { store } = workspace.filters;
 
   const scope = effectScope();
 
@@ -117,12 +79,6 @@ export function mountResultBoardQuickFilterHost(
   let appearance: ResultBoardQuickFilterAppearance = {};
   let openListenersCleanup: (() => void) | null = null;
 
-  const sessionState = shallowRef(runtime.session.getState());
-  const filterState = shallowRef(runtime.filters.getState());
-  const loaderState = shallowRef(runtime.loader.getState());
-  const travelStates = shallowRef(runtime.getTravelStates());
-  const similarBatchActive = shallowRef(isSimilarBatchActive());
-  const openPanel = shallowRef<QuickFilterKind | null>(null);
   const anchorRect = shallowRef<PopoverAnchorRect | null>(null);
   const portal = shallowRef<HTMLElement | null>(null);
   const scale = shallowRef(1);
@@ -131,29 +87,6 @@ export function mountResultBoardQuickFilterHost(
     height: win.innerHeight || 800,
   });
   const layoutTick = shallowRef(0);
-  const loadPresetStorageKey = createVersionedStorageKeys(version).resultBoardLoadPreset;
-  let loadPresetUserSelected = false;
-
-  const storageLocal = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
-  if (storageLocal?.get) {
-    void storageLocal
-      .get([loadPresetStorageKey])
-      .then((data: Record<string, unknown>) => {
-        if (disposed || loadPresetUserSelected) return;
-        const savedPreset = data?.[loadPresetStorageKey];
-        if (isBoardLoadPreset(savedPreset)) {
-          runtime.filters.setLoadPreset(savedPreset);
-        }
-      })
-      .catch(() => {});
-  }
-
-  function selectLoadPreset(preset: BoardLoadPreset): void {
-    loadPresetUserSelected = true;
-    runtime.filters.setLoadPreset(preset);
-    persistBoardLoadPreset(version, preset);
-    triggerBoardLoad(runtime, preset);
-  }
 
   function readAnchorRect(
     kind: QuickFilterKind,
@@ -166,7 +99,7 @@ export function mountResultBoardQuickFilterHost(
   }
 
   function refreshAnchorRect(): void {
-    const kind = openPanel.value;
+    const kind = official.openPanel.value;
     if (!kind) return;
     const el = runtime.getQuickFilterButton(kind);
     if (!el || !el.isConnected) {
@@ -184,8 +117,7 @@ export function mountResultBoardQuickFilterHost(
   }
 
   function close(): void {
-    if (openPanel.value === null) return;
-    openPanel.value = null;
+    official.closePanel();
     anchorRect.value = null;
     detachOpenListeners();
   }
@@ -237,84 +169,20 @@ export function mountResultBoardQuickFilterHost(
     syncInlineStripHostAnchor(doc, mountedStrip?.host, visible);
   };
 
-  let ensureRates!: () => Promise<void>;
-  let ensureModDictionary!: () => void;
-  let placement!: ComputedRef<PopoverPlacement | null>;
-  let secondaryView!: ComputedRef<OfficialSecondaryPopoverView | null>;
-  let sellerView!: ComputedRef<OfficialSellerCountPopoverView | null>;
-  let sellerStripView!: ComputedRef<OfficialSellerStripView | null>;
+  const placement = scope.run(() => {
+    // Workspace 自行關閉面板時（換搜尋、找相似批次）一併收掉錨點與頁面監聽
+    watch(official.openPanel, (panel) => {
+      if (panel === null) close();
+    });
 
-  scope.run(() => {
-    const sellerFilterActive = computed(
-      () =>
-        filterState.value.officialFilterMode !== 'none' &&
-        filterState.value.itemMinSellerCount >= MIN_OFFICIAL_SELLER_COUNT,
+    watch(
+      () => official.sellerStripView.value !== null,
+      (visible) => syncInlineStripAnchor(visible),
+      { immediate: true, flush: 'post' },
     );
 
-    /** 面板開啟、直接篩選生效、或內嵌賣家帶顯示時才執行完整投影；閒置時完全短路 */
-    const needsProjection = computed(
-      () =>
-        openPanel.value !== null ||
-        filterState.value.officialFilterMode === 'direct' ||
-        sellerFilterActive.value,
-    );
-
-    const shared = useResultBoardProjectionSync({
-      version,
-      runtime,
-      sessionState,
-      filterState,
-      loaderState,
-      enabled: needsProjection,
-      immediateRates: false,
-      loadRates,
-      loadDictionaries,
-    });
-
-    const {
-      rates,
-      debouncedKeyword,
-      priceFilterModel,
-      projection,
-      canLoadMore,
-      listedCount: bannerListedCount,
-      syncOfficialFilter,
-    } = shared;
-    ensureRates = shared.ensureRates;
-    ensureModDictionary = shared.ensureModDictionary;
-
-    const activeSecondaryCount = computed(() => {
-      const filters = filterState.value;
-      if (openPanel.value === null && filters.officialFilterMode === 'none') {
-        return 0;
-      }
-      if (!hasAnySecondaryFilterInput(filters)) {
-        return 0;
-      }
-      const state = sessionState.value;
-      const capabilities = readBoardFilterCapabilities(
-        state.ledger.entries,
-        state.marks,
-        rates.value,
-      );
-      return countActiveSecondaryFilters(filters, {
-        ...capabilities,
-        overrideAvailable: (projection.value?.availableOverrideMetrics.length ?? 0) > 0,
-      });
-    });
-
-    const matchingSellerCount = computed(() => {
-      const proj = projection.value;
-      if (!proj) return 0;
-      const accounts = new Set<string>();
-      for (const entry of proj.filteredEntries) {
-        accounts.add(entry.seller.account);
-      }
-      return accounts.size;
-    });
-
-    placement = computed(() => {
-      const kind = openPanel.value;
+    return computed(() => {
+      const kind = official.openPanel.value;
       const rect = anchorRect.value;
       void layoutTick.value;
       if (!kind || !rect) return null;
@@ -326,295 +194,64 @@ export function mountResultBoardQuickFilterHost(
       );
       return computePopoverPlacement(rect, viewport.value, panelWidth, readSidebarViewportInsets());
     });
-
-    secondaryView = computed<OfficialSecondaryPopoverView | null>(() => {
-      if (openPanel.value !== 'secondary') return null;
-      const proj = projection.value;
-      if (!proj) return null;
-      const filters = filterState.value;
-      return {
-        keyword: filters.keyword,
-        priceMin: filters.priceMinText,
-        priceMax: filters.priceMaxText,
-        instantOnly: filters.instantOnly,
-        hideSold: filters.hideSold,
-        conversionAvailable: proj.conversionAvailable,
-        hasMixedInstantBuyout: proj.hasMixedInstantBuyout,
-        hasSoldEntries: proj.hasSoldEntries,
-        primaryCurrency: priceFilterModel.value.currency,
-        currencyCode: priceFilterModel.value.currencyCode,
-        currencyOptions: priceFilterModel.value.options,
-        modPickerQuery: filters.modPickerQuery,
-        modQuickFilter: filters.modQuickFilter,
-        modFilter: {
-          conditions: filters.modConditions,
-          options: proj.modOptions,
-          filteredOptions: proj.filteredModOptions,
-          optionByKey: proj.modOptionByKey,
-        },
-        matchedCount: proj.filteredEntries.length,
-        totalCount: sessionState.value.ledger.entries.length,
-        activeSecondaryCount: activeSecondaryCount.value,
-      };
-    });
-
-    sellerView = computed<OfficialSellerCountPopoverView | null>(() => {
-      if (openPanel.value !== 'seller-count') return null;
-      const proj = projection.value;
-      if (!proj) return null;
-      return {
-        minCount: filterState.value.sellerThreshold,
-        active: sellerFilterActive.value,
-        sellerCount: sellerFilterActive.value ? proj.itemSellers.length : matchingSellerCount.value,
-        matchedCount: sellerFilterActive.value
-          ? proj.qualifyingSellerItemCount
-          : proj.filteredEntries.length,
-        totalCount: sessionState.value.ledger.entries.length,
-      };
-    });
-
-    sellerStripView = computed<OfficialSellerStripView | null>(() => {
-      if (similarBatchActive.value || !sellerFilterActive.value) return null;
-      const proj = projection.value;
-      if (!proj) return null;
-      const filters = filterState.value;
-      const state = sessionState.value;
-      return {
-        version,
-        searchKey: `${state.searchId}:${state.startedAt}`,
-        minCount: filters.itemMinSellerCount,
-        sellers: proj.itemSellers,
-        selectedSellerAccount: proj.selectedSellerAccount,
-        matchedCount: proj.filteredEntries.length,
-        totalCount: state.ledger.entries.length,
-        rates: rates.value,
-        currencies: state.currencies,
-        marks: state.marks,
-        unpickedIds: filters.unpickedIds,
-        travelStates: travelStates.value,
-        hiddenSellerCount: state.hiddenAccounts.size,
-      };
-    });
-
-    watch(
-      [
-        openPanel,
-        activeSecondaryCount,
-        sellerFilterActive,
-        () => filterState.value.sellerThreshold,
-        () => filterState.value.officialFilterMode,
-      ],
-      ([panel, secondaryCount, sellerActive, threshold, mode]) => {
-        const officialActive = mode !== 'none';
-        runtime.updateQuickFilterButtons({
-          openPanel: panel,
-          secondaryActiveCount: officialActive ? secondaryCount : 0,
-          sellerFilterActive: sellerActive,
-          sellerThreshold: threshold,
-        });
-      },
-      { immediate: true },
-    );
-
-    watch(
-      () => {
-        const mode = filterState.value.officialFilterMode;
-        if (mode === 'none') return OFFICIAL_SYNC_NONE;
-        if (mode === 'sidebar-sync') return OFFICIAL_SYNC_SIDEBAR;
-        return {
-          mode,
-          proj: projection.value,
-          totalCount: sessionState.value.ledger.entries.length,
-          listedCount: bannerListedCount.value,
-          hasSecondary: activeSecondaryCount.value > 0,
-          hasSeller: sellerFilterActive.value,
-          hasSearchId: Boolean(sessionState.value.searchId),
-          canLoadMore: canLoadMore.value,
-          running: loaderState.value.running,
-          loadPreset: filterState.value.loadPreset,
-          selectedSellerAccount: filterState.value.selectedSellerAccount,
-          hasPendingKeyword:
-            filterState.value.keyword.trim().length > 0 &&
-            debouncedKeyword.value !== filterState.value.keyword,
-        } as const;
-      },
-      (next) => {
-        if (next.mode === 'none') {
-          runtime.syncOfficialFilter(null);
-          syncInlineStripAnchor(false);
-          return;
-        }
-        if (next.mode === 'sidebar-sync') {
-          syncInlineStripAnchor(sellerStripView.value !== null);
-          return;
-        }
-        if (!next.proj) return;
-        if (!next.proj.hasActiveFilters) {
-          if (next.hasPendingKeyword) return;
-          runtime.filters.setOfficialFilterMode('none');
-          runtime.syncOfficialFilter(null);
-          syncInlineStripAnchor(false);
-          return;
-        }
-        syncOfficialFilter({
-          projection: next.proj,
-          hasSecondary: next.hasSecondary,
-          hasSeller: next.hasSeller,
-          onSelectPreset: selectLoadPreset,
-        });
-        syncInlineStripAnchor(sellerStripView.value !== null);
-      },
-      { immediate: true, flush: 'post' },
-    );
-
-    watch(
-      () => sellerStripView.value !== null,
-      (visible) => {
-        syncInlineStripAnchor(visible);
-        if (visible && sessionState.value.ledger.entries.length > 0) {
-          void ensureRates();
-        }
-      },
-      { immediate: true, flush: 'post' },
-    );
-
-    watch(
-      () => `${sessionState.value.searchId}:${sessionState.value.startedAt}`,
-      () => {
-        close();
-        if (sessionState.value.ledger.entries.length > 0) {
-          void ensureRates();
-        }
-      },
-    );
-
-    watch(
-      [
-        () => sessionState.value.ledger.entries.length,
-        () => filterState.value.priceMinText,
-        () => filterState.value.priceMaxText,
-        openPanel,
-      ],
-      ([count, priceMin, priceMax, panel]) => {
-        if (count > 0 && (panel === 'secondary' || priceMin || priceMax)) {
-          void ensureRates();
-        }
-      },
-      { immediate: true },
-    );
-  });
+  })!;
 
   function togglePanel(kind: QuickFilterKind, anchor: HTMLButtonElement): void {
-    if (isSimilarBatchActive()) {
-      close();
-      return;
-    }
-    if (openPanel.value === kind) {
+    if (official.openPanel.value === kind || !official.showPanel(kind)) {
       close();
       return;
     }
     anchorRect.value = readAnchorRect(kind, anchor);
-    openPanel.value = kind;
     attachOpenListeners();
-    if (kind === 'secondary') {
-      ensureModDictionary();
-      void ensureRates();
-    }
   }
 
-  async function travelEntries(entries: readonly BoardEntry[]): Promise<void> {
-    const isCurrentlyPicked = (entry: BoardEntry) =>
-      entry.instantBuyout &&
-      sessionState.value.marks[entry.id] !== 'sold' &&
-      !filterState.value.unpickedIds.has(entry.id);
-    await travelBoardEntries(runtime, entries, sessionState.value.marks, isCurrentlyPicked, () =>
-      buildGroupStashRegex(entries, sessionState.value.marks, isCurrentlyPicked, version),
-    );
-  }
-
-  function hideSeller(account: string): void {
-    runtime.hideSeller(account);
-    if (filterState.value.selectedSellerAccount === account) {
-      runtime.filters.selectSellerAccount(null);
-    }
-  }
-
-  function locateEntry(id: string): void {
-    if (!runtime.locate(id)) notifyBoardToast('resultBoard.locateFailed');
-  }
+  const currencyCode = () => official.secondaryView.value?.currencyCode;
 
   const popoverContext: QuickFilterPopoverContext = {
-    openPanel: readonly(openPanel),
+    openPanel: official.openPanel,
     portal: shallowReadonly(portal),
     placement,
-    secondaryView,
-    sellerView,
-    setKeyword: (value: string) => runtime.filters.setKeyword(value, 'official'),
-    setPriceMin: (value: string) =>
-      runtime.filters.setPriceMinText(value, 'official', secondaryView.value?.currencyCode),
-    setPriceMax: (value: string) =>
-      runtime.filters.setPriceMaxText(value, 'official', secondaryView.value?.currencyCode),
-    setPriceCurrency: (currency: string) => runtime.filters.setPriceCurrency(currency),
-    clearPrice: () => runtime.filters.clearPriceRange('official'),
-    setInstantOnly: (value: boolean) => runtime.filters.setInstantOnly(value, 'official'),
-    setHideSold: (value: boolean) => runtime.filters.setHideSold(value, 'official'),
-    setModPickerQuery: (value: string) => runtime.filters.setModPickerQuery(value),
-    setModQuickFilter: (value: BoardModQuickFilter) => runtime.filters.setModQuickFilter(value),
+    secondaryView: official.secondaryView,
+    sellerView: official.sellerView,
+    setKeyword: (value: string) => store.setKeyword(value, 'official'),
+    setPriceMin: (value: string) => store.setPriceMinText(value, 'official', currencyCode()),
+    setPriceMax: (value: string) => store.setPriceMaxText(value, 'official', currencyCode()),
+    setPriceCurrency: (currency: string) => store.setPriceCurrency(currency),
+    clearPrice: () => store.clearPriceRange('official'),
+    setInstantOnly: (value: boolean) => store.setInstantOnly(value, 'official'),
+    setHideSold: (value: boolean) => store.setHideSold(value, 'official'),
+    setModPickerQuery: (value: string) => store.setModPickerQuery(value),
+    setModQuickFilter: (value: BoardModQuickFilter) => store.setModQuickFilter(value),
     selectMod: (key: string, maxTier?: BoardModTierCap) =>
-      runtime.filters.setModCondition(key, maxTier, 'official'),
-    toggleMod: (key: string) => runtime.filters.toggleModOption(key, 'official'),
-    removeMod: (key: string) => runtime.filters.removeModCondition(key, 'official'),
-    clearMods: () => runtime.filters.clearModConditions('official'),
-    resetSecondary: () => runtime.filters.resetSecondaryFilters(),
-    setOfficialSellerThreshold: (value: number) =>
-      runtime.filters.setOfficialSellerThreshold(value),
+      store.setModCondition(key, maxTier, 'official'),
+    toggleMod: (key: string) => store.toggleModOption(key, 'official'),
+    removeMod: (key: string) => store.removeModCondition(key, 'official'),
+    clearMods: () => store.clearModConditions('official'),
+    resetSecondary: () => store.resetSecondaryFilters(),
+    setOfficialSellerThreshold: (value: number) => store.setOfficialSellerThreshold(value),
     close,
   };
 
   const sellerStripContext: SellerStripContext = {
-    sellerStripView,
-    setOfficialSellerThreshold: (value: number) =>
-      runtime.filters.setOfficialSellerThreshold(value),
-    selectSellerAccount: (account: string | null) => runtime.filters.selectSellerAccount(account),
-    togglePickedEntry: (entry: BoardEntry) => {
-      if (!entry.instantBuyout || sessionState.value.marks[entry.id] === 'sold') return;
-      runtime.filters.togglePickedId(entry.id);
-    },
-    togglePickedGroup: (ids: readonly string[]) => runtime.filters.togglePickedIds(ids),
-    locate: locateEntry,
-    travelEntries,
-    hideSeller,
-    showAllSellers: () => runtime.showAllSellers(),
+    sellerStripView: official.sellerStripView,
+    setOfficialSellerThreshold: (value: number) => store.setOfficialSellerThreshold(value),
+    selectSellerAccount: workspace.sellers.select,
+    togglePickedEntry: workspace.selection.togglePicked,
+    togglePickedGroup: (ids: readonly string[]) => store.togglePickedIds(ids),
+    locate: workspace.actions.locate,
+    travelEntries: workspace.actions.travelEntries,
+    stashCopy: workspace.selection.stashCopy,
+    hideSeller: workspace.sellers.hide,
+    showAllSellers: workspace.sellers.showAll,
   };
 
-  const stopSession = runtime.session.subscribe((next) => {
-    sessionState.value = next;
-  });
-  const stopFilters = runtime.filters.subscribe((next) => {
-    filterState.value = next;
-  });
-  const stopLoader = runtime.loader.subscribe((next) => {
-    loaderState.value = next;
-  });
-  const stopTravel = runtime.subscribeTravelStates((next) => {
-    travelStates.value = next;
-  });
   const stopClicks = runtime.subscribeQuickFilterClicks((kind, anchor) => {
     if (kind === 'seller-toggle') {
-      if (isSimilarBatchActive()) return;
       close();
-      runtime.filters.toggleOfficialSellerFilter();
-      if (sessionState.value.ledger.entries.length > 0) {
-        void ensureRates();
-      }
+      official.toggleSellerFilter();
       return;
     }
     togglePanel(kind, anchor);
-  });
-  const stopSimilarBatch = subscribeSimilarBatchActive((active) => {
-    similarBatchActive.value = active;
-    if (active) close();
-    syncInlineStripAnchor(!active && sellerStripView.value !== null);
   });
 
   void mountShadowOverlay(
@@ -646,7 +283,7 @@ export function mountResultBoardQuickFilterHost(
     RESULT_BOARD_SELLER_STRIP_HOST_TAG,
     (container, shadow, host) => {
       initializeOverlayContainer(container, shadow, INLINE_STRIP_HOST_CSS);
-      host.hidden = sellerStripView.value === null;
+      host.hidden = official.sellerStripView.value === null;
       const app = createApp(OfficialSellerStrip);
       app.provide(SELLER_STRIP_KEY, sellerStripContext);
       app.mount(container);
@@ -659,7 +296,7 @@ export function mountResultBoardQuickFilterHost(
     }
     mountedStrip = strip;
     applyAppearance();
-    syncInlineStripAnchor(sellerStripView.value !== null);
+    syncInlineStripAnchor(official.sellerStripView.value !== null);
   });
 
   return {
@@ -672,12 +309,7 @@ export function mountResultBoardQuickFilterHost(
       disposed = true;
       close();
       scope.stop();
-      stopSession();
-      stopFilters();
-      stopLoader();
-      stopTravel();
       stopClicks();
-      stopSimilarBatch();
       mounted?.remove();
       mounted = null;
       mountedStrip?.remove();

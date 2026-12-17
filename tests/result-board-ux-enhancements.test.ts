@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "https://www.pathofexile.com/trade/search/Covens" }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { disposeResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
 import { createApp, h, nextTick, ref } from 'vue';
 import ResultBoardLoadControl from '@/components/sidebar/result-board/ResultBoardLoadControl.vue';
 import ResultBoardPane from '@/components/sidebar/result-board/ResultBoardPane.vue';
@@ -124,6 +125,7 @@ describe('Result Board UX enhancements', () => {
     unmountApp = undefined;
     host?.dispose();
     host = undefined;
+    disposeResultBoardWorkspace(runtime);
     runtime.cleanup();
     runtimeHolder.current = undefined;
     vi.restoreAllMocks();
@@ -182,7 +184,7 @@ describe('Result Board UX enhancements', () => {
       { resultCount: 40 },
     );
 
-    host = mountResultBoardQuickFilterHost({ version: 'poe1', runtime, doc: document });
+    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
     await flush();
 
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
@@ -299,7 +301,7 @@ describe('Result Board UX enhancements', () => {
     });
 
     try {
-      host = mountResultBoardQuickFilterHost({ version: 'poe1', runtime, doc: document });
+      host = mountResultBoardQuickFilterHost({ runtime, doc: document });
       await flush();
 
       document
@@ -378,7 +380,7 @@ describe('Result Board UX enhancements', () => {
       { resultCount: 50 },
     );
 
-    host = mountResultBoardQuickFilterHost({ version: 'poe1', runtime, doc: document });
+    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
     await flush();
 
     // Turn on both seller filter (>= 3 -> 0 sellers) and secondary keyword filter
@@ -453,7 +455,7 @@ describe('Result Board UX enhancements', () => {
       value: { writeText },
     });
 
-    host = mountResultBoardQuickFilterHost({ version: 'poe1', runtime, doc: document });
+    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
     await flush();
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
     await flush();
@@ -493,7 +495,7 @@ describe('Result Board UX enhancements', () => {
       { id: 'b2', account: 'Beta', name: 'Ring B2', amount: 40, currency: 'chaos' },
     ]);
 
-    host = mountResultBoardQuickFilterHost({ version: 'poe1', runtime, doc: document });
+    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
     await flush();
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
     await flush();

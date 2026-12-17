@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "https://www.pathofexile.com/trade/search/Covens" }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { disposeResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
 import { createApp, h, nextTick } from 'vue';
 import ResultBoardPane from '@/components/sidebar/result-board/ResultBoardPane.vue';
 import { ResultBoardRuntime } from '@/entrypoints/content/logic/result-board-runtime';
@@ -122,6 +123,7 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
   afterEach(() => {
     unmount?.();
     unmount = undefined;
+    disposeResultBoardWorkspace(runtime);
     runtime.cleanup();
     container.remove();
     (globalThis as { chrome?: unknown }).chrome = previousChrome;
@@ -474,7 +476,7 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     expect(container.querySelectorAll('[data-board-entry-id]')).toHaveLength(1);
   });
 
-  it('toggles search input from a persistent button and restores state across mounts', async () => {
+  it('toggles search input from a persistent button and persists its visibility', async () => {
     ingest([
       rawResult({ id: 'r1', name: 'Alpha', typeLine: 'Ring' }),
       rawResult({ id: 'r2', name: 'Beta', typeLine: 'Belt' }),
@@ -497,16 +499,6 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     const input = container.querySelector<HTMLInputElement>('[data-board-keyword]');
     expect(input).not.toBeNull();
     expect(storageData.resultBoardSearchVisible_poe1).toBe(true);
-
-    // Remount -> restores open search box
-    app1.unmount();
-    unmount = undefined;
-    const app2 = createApp({ render: () => h(ResultBoardPane) });
-    app2.mount(container);
-    unmount = () => app2.unmount();
-    await flush();
-
-    expect(container.querySelector('[data-board-keyword]')).not.toBeNull();
 
     // Filter then press Esc -> clears keyword, closes box, persists false
     const input2 = container.querySelector<HTMLInputElement>('[data-board-keyword]')!;
@@ -978,21 +970,6 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     expect(document.querySelector('[data-board-sort-mode="price-desc"]')).not.toBeNull();
   });
 
-  it('still fetches currency rates on mount when enablePriceComparison starts disabled', async () => {
-    prefState.enablePriceComparison = false;
-    ingest([rawResult({ id: 'r1', amount: 10, currency: 'chaos' })]);
-
-    const app = createApp({ render: () => h(ResultBoardPane) });
-    app.mount(container);
-    unmount = () => app.unmount();
-    await flush();
-
-    expect(mockFetchCurrencyRates).toHaveBeenCalledTimes(1);
-    expect(container.querySelector('[data-board-price-toggle]')).not.toBeNull();
-    expect(container.querySelector('[data-board-price-summary]')).not.toBeNull();
-    expect(container.querySelector('[data-board-no-conversion]')).toBeNull();
-  });
-
   it('uses PoE 2 icons and displays sub-1 divine summary amounts in Exalted Orbs on PoE 2', async () => {
     tradeContextState.version = 'poe2';
     mockFetchCurrencyRates.mockResolvedValue({
@@ -1408,7 +1385,7 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     expect(container.querySelector('[data-board-entry-id="r2"]')).toBeNull();
   });
 
-  it('remembers custom load batch preset and supports themed min-seller stepper', async () => {
+  it('persists the load batch preset and supports themed min-seller stepper', async () => {
     const loadBatchesSpy = vi.spyOn(runtime.loader, 'loadBatches').mockResolvedValue(undefined);
     const loadAllSpy = vi.spyOn(runtime.loader, 'loadAll').mockResolvedValue(undefined);
     runtime.session.setSummary({
@@ -1446,17 +1423,6 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
     expect(storageData.resultBoardLoadPreset_poe1).toBe(30);
     expect(loadBatchesSpy).toHaveBeenCalledWith(3);
     expect(actionBtn.textContent?.trim()).toBe('下 30 筆');
-
-    // 重新掛載後恢復記憶的預設「下 30 筆」
-    unmount();
-    unmount = undefined;
-    const app2 = createApp({ render: () => h(ResultBoardPane) });
-    app2.mount(container);
-    unmount = () => app2.unmount();
-    await flush();
-    expect(
-      container.querySelector<HTMLButtonElement>('[data-board-load-action]')?.textContent?.trim(),
-    ).toBe('下 30 筆');
 
     // 切換為「載入全部」
     container.querySelector<HTMLElement>('[data-board-load-preset]')!.click();

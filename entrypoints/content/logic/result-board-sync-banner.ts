@@ -11,6 +11,8 @@ import {
   LOAD_PRESETS,
   loadPresetLabel,
   type BoardLoadPreset,
+  type OfficialFilterBannerLoadAction,
+  type OfficialFilterSync,
 } from '@/utils/result-board/board-load-preset';
 import {
   createSvgIcon,
@@ -18,29 +20,6 @@ import {
   setTextIfChanged,
   type SvgIconSpec,
 } from '@/utils/safe-dom';
-
-/** 篩選中橫條上的批次載入／停止按鈕狀態 */
-export interface OfficialFilterBannerLoadAction {
-  running: boolean;
-  canLoadMore: boolean;
-  preset?: BoardLoadPreset;
-  listedCount?: number;
-  label: string;
-  stopLabel: string;
-  onLoad: () => void;
-  onStop: () => void;
-  onSelectPreset?: (preset: BoardLoadPreset) => void;
-}
-
-/** 看板同步過濾左側官方結果列的狀態（顯式 opt-in，純 CSS 隱藏不改動官方排序） */
-export interface OfficialFilterSync {
-  matchedIds: ReadonlySet<string>;
-  totalCount: number;
-  onReset: () => void;
-  onClearSecondary?: () => void;
-  onClearSeller?: () => void;
-  loadAction?: OfficialFilterBannerLoadAction;
-}
 
 export const SYNC_BANNER_CLASS = 'poexd-board-sync-banner';
 const SYNC_SUMMARY_CLASS = 'poexd-board-sync-summary';

@@ -79,6 +79,7 @@ export function provideStubResultBoardContext(
     isExpanded: () => false,
     cardSnapshot: () => undefined,
     stashRegexForEntries: () => ({ parts: [], ambiguousIds: [], unpricedIds: [], tooLongIds: [] }),
+    stashCopy: { copied: shallowRef(null), copy: async () => true },
     hideSeller: () => {},
     travelSeller: () => {},
     travelEntries: () => {},

@@ -1,8 +1,8 @@
-import { computed, onUnmounted, readonly, shallowRef } from 'vue';
+import { computed, type Ref } from 'vue';
 import type { TravelStateMap } from '@/entrypoints/content/logic/result-board-runtime';
 import { t } from '@/utils/i18n';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
-import { copyBoardStashRegex, subscribeStashRegexCopied } from '@/utils/result-board/board-actions';
+import type { StashRegexCopiedEvent } from '@/utils/result-board/board-actions';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import {
   projectSellerStashGroups,
@@ -70,46 +70,38 @@ export function buildGroupStashRegex(
   });
 }
 
-const COPY_FEEDBACK_MS = 1_500;
+/**
+ * 倉庫搜尋字串的複製與「已複製」回饋，由 Result Board Workspace 持有（官方內嵌賣家帶與側邊欄共用），
+ * 前往藏身處後的自動複製也會點亮同一份狀態。
+ */
+export interface StashCopyFeedback {
+  readonly copied: Readonly<Ref<StashRegexCopiedEvent | null>>;
+  readonly copy: (text: string, target: StashRegexCopiedEvent) => Promise<boolean>;
+}
 
 /**
- * 倉庫分頁列共用的衍生狀態與本地複製回饋 composable（官方內嵌賣家帶與側邊欄共用）。
- * 僅在剪貼簿實際寫入成功時才顯示暫時性的「已複製」勾選狀態。
+ * 倉庫分頁列共用的衍生狀態（官方內嵌賣家帶與側邊欄共用）。
+ * 「已複製」只在剪貼簿實際寫入成功後亮起，來源是 Workspace 的複製回饋狀態。
  */
 export function useStashSectionView(input: {
   group: () => StashSection;
   marks: () => Readonly<Record<string, BoardMark>>;
   isPicked: () => (entry: BoardEntry) => boolean;
   travelStates: () => TravelStateMap;
-  copyRegex?: () => ((text: string) => Promise<boolean> | void) | undefined;
+  stashCopy: StashCopyFeedback;
 }) {
-  const copiedKey = shallowRef<string | null>(null);
-  let copyTimer: ReturnType<typeof setTimeout> | undefined;
-
-  function markCopied(key: string): void {
-    copiedKey.value = key;
-    if (copyTimer) clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => {
-      copiedKey.value = null;
-    }, COPY_FEEDBACK_MS);
-  }
-
-  const unsubscribeAutoCopy = subscribeStashRegexCopied((event) => {
-    if (input.group().entries.some((entry) => entry.id === event.entryId)) {
-      markCopied(event.partKey);
-    }
+  const copiedKey = computed(() => {
+    const copied = input.stashCopy.copied.value;
+    if (!copied) return null;
+    return input.group().entries.some((entry) => entry.id === copied.entryId)
+      ? copied.partKey
+      : null;
   });
 
-  onUnmounted(() => {
-    unsubscribeAutoCopy();
-    if (copyTimer) clearTimeout(copyTimer);
-  });
-
-  async function handleCopy(text: string, key: string): Promise<void> {
-    const customCopy = input.copyRegex?.();
-    const ok = customCopy ? (await customCopy(text)) !== false : await copyBoardStashRegex(text);
-    if (!ok) return;
-    markCopied(key);
+  function handleCopy(text: string, partKey: string): void {
+    const entryId = input.group().entries[0]?.id;
+    if (!entryId) return;
+    void input.stashCopy.copy(text, { entryId, partKey });
   }
 
   const parts = computed(() => input.group().regex?.parts ?? []);
@@ -151,7 +143,7 @@ export function useStashSectionView(input: {
   });
 
   return {
-    copiedKey: readonly(copiedKey),
+    copiedKey,
     handleCopy,
     parts,
     pickedCount,

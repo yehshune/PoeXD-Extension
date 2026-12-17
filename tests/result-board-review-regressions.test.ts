@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "https://www.pathofexile.com/trade/search/Covens" }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createFakeResultBoardWorkspaceHost } from '@/components/sidebar/result-board-workspace/fake-host';
+import { createResultBoardWorkspace } from '@/components/sidebar/result-board-workspace/workspace';
+import { disposeResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
 import { createApp, h, nextTick } from 'vue';
 import ResultBoardPane from '@/components/sidebar/result-board/ResultBoardPane.vue';
 import ResultBoardSellerRow from '@/components/sidebar/result-board/ResultBoardSellerRow.vue';
@@ -119,6 +122,7 @@ describe('Result Board code-review regressions', () => {
     unmountApp = undefined;
     host?.dispose();
     host = undefined;
+    disposeResultBoardWorkspace(runtime);
     runtime.cleanup();
     runtimeHolder.current = undefined;
     vi.restoreAllMocks();
@@ -199,7 +203,7 @@ describe('Result Board code-review regressions', () => {
       { id: 'b3', account: 'Beta', name: 'Ring B3', amount: 50 },
     ]);
 
-    host = mountResultBoardQuickFilterHost({ version: 'poe1', runtime, doc: document });
+    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
     await flush();
 
     const sellerToggleBtn = document.querySelector<HTMLButtonElement>(
@@ -237,7 +241,7 @@ describe('Result Board code-review regressions', () => {
       's1',
     );
 
-    host = mountResultBoardQuickFilterHost({ version: 'poe1', runtime, doc: document });
+    host = mountResultBoardQuickFilterHost({ runtime, doc: document });
     await flush();
 
     document.querySelector<HTMLButtonElement>('[data-board-official-seller-count-toggle]')!.click();
@@ -308,11 +312,8 @@ describe('Result Board code-review regressions', () => {
         buildStashRegex({ picked: entries, others: [], maxLength: 250 }),
     });
 
-    const writeText = vi.fn().mockRejectedValue(new Error('Clipboard denied'));
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText },
-    });
+    const boardHost = createFakeResultBoardWorkspaceHost({ clipboardRejects: true });
+    const workspace = createResultBoardWorkspace(boardHost, { version: 'poe1' });
 
     const container = document.createElement('div');
     document.body.appendChild(container);
@@ -321,6 +322,7 @@ describe('Result Board code-review regressions', () => {
         provideStubResultBoardContext({
           stashRegexForEntries: (entries) =>
             buildStashRegex({ picked: entries, others: [], maxLength: 250 }),
+          stashCopy: workspace.selection.stashCopy,
         });
         return () =>
           h(ResultBoardStashGroup, {
@@ -341,8 +343,19 @@ describe('Result Board code-review regressions', () => {
     copyBtn.click();
     await flush();
 
-    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(boardHost.state.toasts.at(-1)).toEqual({
+      message: 'resultBoard.regex.copyFailed',
+      tone: 'error',
+    });
     expect(copyBtn.textContent).not.toContain('已複製');
+
+    boardHost.state.clipboardRejects = false;
+    copyBtn.click();
+    await flush();
+
+    expect(boardHost.state.clipboard).toHaveLength(1);
+    expect(copyBtn.textContent).toContain('已複製');
+    workspace.dispose();
   });
 
   it('renders dot separator between stashTabs and soldCount in ResultBoardSellerRow when priceRange is absent', async () => {

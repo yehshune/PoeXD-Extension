@@ -226,32 +226,6 @@ function detectMixedInstantBuyout(entries: readonly BoardEntry[]): boolean {
   return false;
 }
 
-export interface BoardFilterCapabilities {
-  readonly conversionAvailable: boolean;
-  readonly hasMixedInstantBuyout: boolean;
-  readonly hasSoldEntries: boolean;
-}
-
-/** 輕量檢查目前資料支援哪些二次篩選能力（供快速篩選徽章計算，不必先執行完整投影） */
-export function readBoardFilterCapabilities(
-  entries: readonly BoardEntry[],
-  marks: Readonly<Record<string, BoardMark>>,
-  rates: CurrencyRateSnapshot | undefined,
-): BoardFilterCapabilities {
-  let hasSoldEntries = false;
-  for (const mark of Object.values(marks)) {
-    if (mark === 'sold') {
-      hasSoldEntries = true;
-      break;
-    }
-  }
-  return {
-    conversionAvailable: rates !== undefined,
-    hasMixedInstantBuyout: detectMixedInstantBuyout(entries),
-    hasSoldEntries,
-  };
-}
-
 /**
  * 一次計算看板所有衍生檢視狀態：
  * - 官方頁與側邊欄共用單一過濾通道（關鍵字、詞綴、價格區間、隱藏已售出、只看可直購、隱藏賣家、賣家門檻與單一賣家鎖定）
