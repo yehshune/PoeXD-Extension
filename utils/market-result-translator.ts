@@ -22,12 +22,14 @@ import {
 } from './market-skill-lines';
 import {
   createLabelLookup,
-  lookupCaseInsensitive,
   normalizeSpace,
+  parseAffixTierKinds,
+  translateAffixTierName,
   translateListedTime,
   translateMagicItemName,
   translateRareItemName,
   translateResultItemName,
+  type AffixTierKind,
   type LabelTemplates,
   type MagicAffixNames,
   type NameParts,
@@ -160,13 +162,20 @@ const RESULT_MOD_TIER_ALIGN_STYLE_CSS = `
     pointer-events: none;
   }
 `;
-const COMBINED_AFFIX_SEPARATOR = /\s+\+\s+/;
 /** `stat.<category>.<id>`；id 可能是 `stat_<hash>`、`stat_<hash>|<option>` 或技能代碼 */
 const STAT_FIELD = /^stat\.([a-z_]+\.(\S+))$/;
 const STAT_HASH = /^stat_(\d+)$/;
 /** 只有標點與空白的節點（如「: 」），多節點詞綴以它切段 */
 const SEPARATOR_NODE = /^[^\p{L}\p{N}]+$/u;
 const LINE_BREAK = /\\n|\n/;
+
+function isRootNode(node: Node): node is Element | Document | ShadowRoot {
+  return (
+    node instanceof Element ||
+    node instanceof Document ||
+    (typeof ShadowRoot !== 'undefined' && node instanceof ShadowRoot)
+  );
+}
 
 /** 節點（含）到 root（含）之間是否有符合選擇器的祖先；root 外層不看 */
 function hasAncestor(start: Element | null, root: Element, selector: string): boolean {
@@ -270,21 +279,6 @@ function ensureTierAlignStyle(element: Element): void {
   ensureStyle(element, RESULT_MOD_TIER_ALIGN_STYLE_ID, RESULT_MOD_TIER_ALIGN_STYLE_CSS);
 }
 
-type AffixTierKind = 'prefix' | 'suffix' | 'any';
-
-/** 前後綴合併（`class="lc r pr su"`）時從相鄰 `.lc.l` 的 `P#`／`S#` 順序推斷各段詞性 */
-function parseTierKindsFromSibling(sibling: Element | null): AffixTierKind[] | undefined {
-  if (!sibling?.matches('.lc.l')) return undefined;
-  const text = sibling.textContent?.trim();
-  if (!text || !COMBINED_AFFIX_SEPARATOR.test(text)) return undefined;
-  return text.split(COMBINED_AFFIX_SEPARATOR).map((part) => {
-    const trimmed = part.trim();
-    if (/^P\d/i.test(trimmed)) return 'prefix';
-    if (/^S\d/i.test(trimmed)) return 'suffix';
-    return 'any';
-  });
-}
-
 export function createResultTranslator(
   data: ResultTranslatorData,
   options: ResultTranslatorOptions = {},
@@ -300,6 +294,7 @@ export function createResultTranslator(
   let resultBilingual = options.resultBilingual === true;
   const fallbackPairs = new Map<string, ModLinePairs>();
   const lookup = createLabelLookup(data.labels, data.templates, data.items, data.names);
+  let modLineIndex: Map<string, Array<readonly [string, string]>> | null = null;
   let skeletonIndex: Map<string, Array<readonly [string, string]>> | null = null;
   let maxMultilineSpan = 1;
   let skillModLinesState: 'idle' | 'loading' | 'loaded' = 'idle';
@@ -329,34 +324,32 @@ export function createResultTranslator(
     return result;
   };
 
-  /** 英文句型骨架（數值換成 #）→ 所有遊戲寫法變體（modLines 優先於 extraModLines）；第一次用到時才建立 */
-  const ensureSentenceIndex = (): Map<string, Array<readonly [string, string]>> => {
-    if (skeletonIndex) return skeletonIndex;
-    skeletonIndex = new Map();
+  const buildSentenceIndex = (
+    sources: readonly Readonly<Record<string, ModLinePairs>>[],
+    trackMultilineSpan = false,
+  ): Map<string, Array<readonly [string, string]>> => {
+    const index = new Map<string, Array<readonly [string, string]>>();
     const expanded: Array<readonly [string, string]> = [];
     const add = (pair: readonly [string, string]) => {
       const key = modTemplateSkeleton(pair[0]);
       if (!key) return;
-      const bucket = skeletonIndex!.get(key);
+      const bucket = index.get(key);
       if (bucket) bucket.push(pair);
-      else skeletonIndex!.set(key, [pair]);
+      else index.set(key, [pair]);
     };
-    const sources = [
-      data.modLines,
-      ...(data.extraModLines ? [data.extraModLines] : []),
-      ...(loadedSkillModLines ? [loadedSkillModLines] : []),
-    ];
     for (const source of sources) {
       for (const pairs of Object.values(source)) {
         for (const pair of pairs) {
           add(pair);
           const englishLines = pair[0].split(LINE_BREAK);
-          if (englishLines.length > maxMultilineSpan) maxMultilineSpan = englishLines.length;
+          if (trackMultilineSpan && englishLines.length > maxMultilineSpan) {
+            maxMultilineSpan = englishLines.length;
+          }
           if (englishLines.length >= 2) {
             const localizedLines = pair[1].split(LINE_BREAK);
             if (englishLines.length === localizedLines.length) {
-              englishLines.forEach((line, index) => {
-                expanded.push([line, localizedLines[index]] as const);
+              englishLines.forEach((line, i) => {
+                expanded.push([line, localizedLines[i]] as const);
               });
             }
           }
@@ -364,11 +357,29 @@ export function createResultTranslator(
       }
     }
     for (const pair of expanded) add(pair);
+    return index;
+  };
+
+  /** 英文句型骨架（數值換成 #）→ 所有遊戲寫法變體（modLines 優先於 extraModLines）；第一次用到時才建立 */
+  const ensureSentenceIndex = (): Map<string, Array<readonly [string, string]>> => {
+    if (skeletonIndex) return skeletonIndex;
+    skeletonIndex = buildSentenceIndex(
+      [
+        data.modLines,
+        ...(data.extraModLines ? [data.extraModLines] : []),
+        ...(loadedSkillModLines ? [loadedSkillModLines] : []),
+      ],
+      true,
+    );
     return skeletonIndex;
   };
 
-  const pairsForSentence = (english: string): ModLinePairs | undefined =>
-    ensureSentenceIndex().get(modLineSkeleton(english));
+  const pairsForSentence = (english: string, modLinesOnly = false): ModLinePairs | undefined => {
+    const index = modLinesOnly
+      ? (modLineIndex ??= buildSentenceIndex([data.modLines]))
+      : ensureSentenceIndex();
+    return index.get(modLineSkeleton(english));
+  };
 
   /**
    * 物品名套句型（如異變傳奇 `Foulborn {0}` → `穢生 {0}`、品質／追憶 `Superior {0}` → `精良的 {0}`）。
@@ -592,6 +603,26 @@ export function createResultTranslator(
     groups.slice(1).forEach((group) => group.forEach((node) => setText(node, '')));
   };
 
+  /** 官網將同件物品的 data-field hash 錯位時，先以同物品其餘詞綴代碼比對（含僅在 trade-stats 的選項詞綴） */
+  const matchSiblingStats = (
+    element: Element,
+    ownStatId: string,
+    tryPairs: (pairs: ModLinePairs) => boolean,
+  ): boolean => {
+    const scope = element.closest('.item-popup__content, .gem-popup__content');
+    if (!scope) return false;
+    const tried = new Set<string>([ownStatId]);
+    for (const sibling of Array.from(scope.querySelectorAll('[data-field^="stat."]'))) {
+      const match = sibling.getAttribute('data-field')?.match(STAT_FIELD);
+      if (!match || tried.has(match[1])) continue;
+      tried.add(match[1]);
+      for (const pairs of pairsFor(match[1], match[2].match(STAT_HASH)?.[1])) {
+        if (tryPairs(pairs)) return true;
+      }
+    }
+    return false;
+  };
+
   const translateStat = (element: Element) => {
     const field = element.getAttribute('data-field')?.match(STAT_FIELD);
     const isSkill = field ? field[1].startsWith('skill.') : element.matches(SKILL_LINE_SELECTOR);
@@ -636,8 +667,14 @@ export function createResultTranslator(
     for (const pairs of candidates) {
       if (commit(translateModLine(english, pairs))) return;
     }
-    // 非 stat_<hash> 的代碼（例如永恆珠寶 pseudo_timeless_jewel_*）若市集寫法不完整，改比對遊戲寫法句型表
-    if (!hash && commit(translateModLine(english, pairsForSentence(english)))) return;
+    if (
+      field &&
+      matchSiblingStats(element, field[1], (pairs) => commit(translateModLine(english, pairs)))
+    ) {
+      return;
+    }
+    // 官網錯位或非 stat_<hash> 的代碼未命中時改比對遊戲寫法句型表（有 hash 者不取 extraModLines，維持 ADR-0015）
+    if (commit(translateModLine(english, pairsForSentence(english, Boolean(hash))))) return;
     // 尚不在 trade-stats 或無 data-field 的賦予技能退回查 labels（Grants Skill + 技能名）
     if (!hash && isSkill && commit(translateSkillByLabels(english, data.labels))) return;
     originalEnglish.delete(element);
@@ -671,11 +708,7 @@ export function createResultTranslator(
             observedRoots.delete(ref);
             continue;
           }
-          if (
-            root instanceof Element ||
-            root instanceof Document ||
-            (typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot)
-          ) {
+          if (isRootNode(root)) {
             if (root instanceof Element && root.matches(MOD_SELECTOR)) targets.add(root);
             root.querySelectorAll(MOD_SELECTOR).forEach((el) => targets.add(el));
           }
@@ -1006,73 +1039,17 @@ export function createResultTranslator(
     translateTitles(element);
   };
 
-  const translateSingleAffixTierName = (
-    text: string,
-    kind: AffixTierKind,
-  ): { translated: string; englishName: string } | null => {
-    const affixes = data.affixes;
-    if (!affixes) return null;
-    const match = text.match(/^(.+?)(\s*\([^()]*\))?$/);
-    if (!match) return null;
-    const rawName = match[1].trim();
-    const tail = match[2] ?? '';
-    if (!rawName) return null;
-    const localized =
-      kind === 'prefix'
-        ? lookupCaseInsensitive(affixes.prefix, rawName)
-        : kind === 'suffix'
-          ? lookupCaseInsensitive(affixes.suffix, rawName)
-          : (lookupCaseInsensitive(affixes.prefix, rawName) ??
-            lookupCaseInsensitive(affixes.suffix, rawName));
-    if (!localized || localized === rawName) return null;
-    return { translated: `${localized}${tail}`, englishName: rawName };
-  };
-
-  /** 翻譯單段或 ` + ` 合併的前／後綴階級名稱（如 `Mouflon's (≥33) + Wraith's (≥46)`） */
-  const translateAffixTierName = (
-    text: string,
-    kind: AffixTierKind,
-    segmentKinds?: readonly AffixTierKind[],
-  ): { translated: string; englishName: string } | null => {
-    if (!COMBINED_AFFIX_SEPARATOR.test(text)) {
-      return translateSingleAffixTierName(text, kind);
-    }
-    const segments = text.split(COMBINED_AFFIX_SEPARATOR);
-    const useSegmentKinds = segmentKinds && segmentKinds.length === segments.length;
-    const translatedParts: string[] = [];
-    const englishParts: string[] = [];
-    let anyTranslated = false;
-    for (let i = 0; i < segments.length; i += 1) {
-      const seg = segments[i];
-      const segKind = useSegmentKinds ? segmentKinds[i] : kind;
-      const result =
-        translateSingleAffixTierName(seg, segKind) ??
-        (segKind !== 'any' && kind === 'any' ? translateSingleAffixTierName(seg, 'any') : null);
-      if (result) {
-        translatedParts.push(result.translated);
-        englishParts.push(result.englishName);
-        anyTranslated = true;
-      } else {
-        translatedParts.push(seg);
-        const rawMatch = seg.match(/^(.+?)(\s*\([^()]*\))?$/);
-        englishParts.push((rawMatch?.[1] ?? seg).trim());
-      }
-    }
-    if (!anyTranslated) return null;
-    return {
-      translated: translatedParts.join(' + '),
-      englishName: englishParts.join(' + '),
-    };
-  };
-
   /** 翻譯詞綴右側的前／後綴階級名稱（`.item-mod > .lc.r`），並於每個 `.d` 節點獨立掛載中英並列副標 */
   const translateModTier = (element: Element) => {
     if (!data.affixes) return;
     const hasPr = element.classList.contains('pr');
     const hasSu = element.classList.contains('su');
     const kind: AffixTierKind = hasPr && !hasSu ? 'prefix' : hasSu && !hasPr ? 'suffix' : 'any';
+    const sibling = element.previousElementSibling;
     const segmentKinds =
-      hasPr && hasSu ? parseTierKindsFromSibling(element.previousElementSibling) : undefined;
+      hasPr && hasSu && sibling?.matches('.lc.l')
+        ? parseAffixTierKinds(sibling.textContent)
+        : undefined;
     const details = Array.from(element.querySelectorAll('.d'));
     const targets = details.length > 0 ? details : [element];
     for (const target of targets) {
@@ -1087,7 +1064,7 @@ export function createResultTranslator(
         if (isCurrent(node)) continue;
         const parts = splitPadding(node.data);
         if (!parts) continue;
-        const result = translateAffixTierName(parts[1], kind, segmentKinds);
+        const result = translateAffixTierName(parts[1], data.affixes, kind, segmentKinds);
         if (!result) continue;
         setText(node, `${parts[0]}${result.translated}${parts[2]}`);
         englishNames.push(result.englishName);
@@ -1241,13 +1218,7 @@ export function createResultTranslator(
     });
     const rootRef = new WeakRef(root);
     observedRoots.add(rootRef);
-    if (
-      root instanceof Element ||
-      root instanceof Document ||
-      (typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot)
-    ) {
-      translate(root);
-    }
+    if (isRootNode(root)) translate(root);
     return () => {
       observer.disconnect();
       observedRoots.delete(rootRef);
@@ -1263,13 +1234,7 @@ export function createResultTranslator(
         observedRoots.delete(ref);
         continue;
       }
-      if (!(
-        root instanceof Element ||
-        root instanceof Document ||
-        (typeof ShadowRoot !== 'undefined' && root instanceof ShadowRoot)
-      )) {
-        continue;
-      }
+      if (!isRootNode(root)) continue;
       if (enabled) {
         if (
           root instanceof Element &&

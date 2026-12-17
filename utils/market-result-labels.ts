@@ -324,3 +324,81 @@ export function translateListedTime(
   const value = /^an?$/i.test(amount) ? 1 : Number(amount);
   return format.format(-value, unit.toLowerCase() as Intl.RelativeTimeFormatUnit);
 }
+
+const COMBINED_AFFIX_SEPARATOR = /\s+\+\s+/;
+
+export type AffixTierKind = 'prefix' | 'suffix' | 'any';
+
+/** 前後綴合併（`P# + S#`）時從 `.lc.l` 文字順序推斷各段詞性 */
+export function parseAffixTierKinds(text: string | null | undefined): AffixTierKind[] | undefined {
+  const trimmed = text?.trim();
+  if (!trimmed || !COMBINED_AFFIX_SEPARATOR.test(trimmed)) return undefined;
+  return trimmed.split(COMBINED_AFFIX_SEPARATOR).map((part) => {
+    const token = part.trim();
+    if (/^P\d/i.test(token)) return 'prefix';
+    if (/^S\d/i.test(token)) return 'suffix';
+    return 'any';
+  });
+}
+
+function translateSingleAffixTierName(
+  text: string,
+  affixes: MagicAffixNames,
+  kind: AffixTierKind,
+): { translated: string; englishName: string } | null {
+  const match = text.match(/^(.+?)(\s*\([^()]*\))?$/);
+  if (!match) return null;
+  const rawName = match[1].trim();
+  const tail = match[2] ?? '';
+  if (!rawName) return null;
+  const localized =
+    kind === 'prefix'
+      ? lookupCaseInsensitive(affixes.prefix, rawName)
+      : kind === 'suffix'
+        ? lookupCaseInsensitive(affixes.suffix, rawName)
+        : (lookupCaseInsensitive(affixes.prefix, rawName) ??
+          lookupCaseInsensitive(affixes.suffix, rawName));
+  if (!localized || localized === rawName) return null;
+  return { translated: `${localized}${tail}`, englishName: rawName };
+}
+
+/** 翻譯單段或 ` + ` 合併的前／後綴階級名稱（如 `Mouflon's (≥33) + Wraith's (≥46)`） */
+export function translateAffixTierName(
+  text: string,
+  affixes: MagicAffixNames | undefined,
+  kind: AffixTierKind,
+  segmentKinds?: readonly AffixTierKind[],
+): { translated: string; englishName: string } | null {
+  if (!affixes) return null;
+  if (!COMBINED_AFFIX_SEPARATOR.test(text)) {
+    return translateSingleAffixTierName(text, affixes, kind);
+  }
+  const segments = text.split(COMBINED_AFFIX_SEPARATOR);
+  const useSegmentKinds = segmentKinds && segmentKinds.length === segments.length;
+  const translatedParts: string[] = [];
+  const englishParts: string[] = [];
+  let anyTranslated = false;
+  for (let i = 0; i < segments.length; i += 1) {
+    const seg = segments[i];
+    const segKind = useSegmentKinds ? segmentKinds[i] : kind;
+    const result =
+      translateSingleAffixTierName(seg, affixes, segKind) ??
+      (segKind !== 'any' && kind === 'any'
+        ? translateSingleAffixTierName(seg, affixes, 'any')
+        : null);
+    if (result) {
+      translatedParts.push(result.translated);
+      englishParts.push(result.englishName);
+      anyTranslated = true;
+    } else {
+      translatedParts.push(seg);
+      const rawMatch = seg.match(/^(.+?)(\s*\([^()]*\))?$/);
+      englishParts.push((rawMatch?.[1] ?? seg).trim());
+    }
+  }
+  if (!anyTranslated) return null;
+  return {
+    translated: translatedParts.join(' + '),
+    englishName: englishParts.join(' + '),
+  };
+}
