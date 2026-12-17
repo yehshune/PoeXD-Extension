@@ -8,7 +8,8 @@ import { type PoeVersion } from '@/utils/trade-context';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
 import { PAGE_GUIDE_MOCK_ATTR } from '@/utils/trade-results-root';
-import { TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
+import { NEXT_FRAME_APP_CSS_SELECTOR, TRADE_ROOT_SELECTOR } from '@/utils/trade-page-dom';
+import { TWO_COLUMN_HIDE_HEADER_ATTR } from '@/utils/two-column-dom-contract';
 
 /**
  * 「類別過濾」群組標題：國際服英文、台服，以及市集漢化（ADR-0012）改寫後的繁中／簡中
@@ -38,6 +39,11 @@ export function injectCustomStyles(): void {
   styleEl.textContent = `
     .logo a { max-width: 100px !important; height: auto !important; }
     body.poexd-pure-bg { background-image: none !important; background-color: #060607 !important; }
+    /*
+     * 新版頁框（pathofexile2.com）：官方在導覽列與搜尋區之間留 40px，給往下超出導覽列的市集分頁列與 Logo。
+     * 收合頂部後導覽列已縮短、不再超出，才拿掉這段空白，讓搜尋區與舊版頁框一樣緊接導覽列。
+     */
+    html[${TWO_COLUMN_HIDE_HEADER_ATTR}="true"] ${NEXT_FRAME_APP_CSS_SELECTOR} > main.trade__main > .top { margin-top: 0 !important; }
     .filter .input-group-btn { cursor: grab !important; }
     .filter .input-group-btn:active { cursor: grabbing !important; }
 

@@ -92,8 +92,10 @@ export function buildTwoColumnFrameCss(scope: string): string {
       padding-top: 24px !important;
     }
 
+    /* 官方 .top 底部有 8px 內距（舊版頁框沒有），雙欄時會讓左欄底部按鈕列比舊版頁框高 8px */
     ${scope} main.trade__main > .top {
       margin: 0 !important;
+      padding-bottom: 0 !important;
       max-width: none !important;
     }
   `;

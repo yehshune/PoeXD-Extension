@@ -242,7 +242,7 @@ export function buildTwoColumnLayoutCss(): string {
       max-width: 132px !important;
     }
 
-    /* 左欄主體：不透明底色＋GPU 合成層獨立捲動；底部保留足夠留白方便最下方詞綴選單展開 */
+    /* 左欄主體：不透明底色＋GPU 合成層獨立捲動 */
     ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar.search-advanced,
     ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar.search-advanced.search-advanced-hidden {
       display: block !important;
@@ -256,10 +256,21 @@ export function buildTwoColumnLayoutCss(): string {
       overflow-x: hidden !important;
       overscroll-behavior: contain !important;
       contain: paint !important;
-      padding: 8px 8px clamp(280px, 42vh, 460px) !important;
+      padding: 8px !important;
       box-sizing: border-box !important;
       scrollbar-width: thin !important;
       scrollbar-color: oklch(0.36 0.01 250) transparent !important;
+    }
+
+    /*
+     * 底部留白讓最下方詞綴選單有空間展開。放在捲動內容裡而不是 padding：
+     * padding 會成為篩選區的最小高度，頂部變高（例如新版頁框未收合頂部）時會把底部按鈕列擠出視窗。
+     */
+    ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-panel > .search-bar.search-advanced::after {
+      content: '' !important;
+      display: block !important;
+      clear: both !important;
+      height: clamp(280px, 42vh, 460px) !important;
     }
 
     ${ACTIVE_SCOPE} ${TRADE_ROOT} > .top .search-advanced-items {

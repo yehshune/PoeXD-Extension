@@ -112,6 +112,24 @@ describe('two-column layout on the next page frame (pathofexile2.com)', () => {
     expect(css).not.toContain(':has(');
   });
 
+  it('drops the next frame bottom padding under the filter column', () => {
+    const css = buildTwoColumnLayoutCss();
+    expect(css).toMatch(/main\.trade__main > \.top \{[^}]*padding-bottom: 0 !important;/);
+  });
+
+  it('keeps the dropdown room inside the filter scroll area so the column can shrink', () => {
+    const css = buildTwoColumnLayoutCss();
+    const advanced = css.match(
+      /\.search-bar\.search-advanced\.search-advanced-hidden \{([^}]*)\}/,
+    )?.[1];
+    // 留白若寫在 padding，篩選區無法縮到比它更矮，頂部變高時底部按鈕列會被擠出視窗
+    expect(advanced).toContain('padding: 8px !important;');
+    expect(advanced).not.toContain('clamp(');
+    expect(css).toMatch(
+      /\.search-bar\.search-advanced::after \{[^}]*height: clamp\(280px, 42vh, 460px\) !important;/,
+    );
+  });
+
   it('elevates official popup containers above two-column filter pane and auto-hide header', () => {
     const css = buildTwoColumnLayoutCss();
     const active = `html[${TWO_COLUMN_ATTR}="active"]:not([data-poexd-console-result-only="true"])`;

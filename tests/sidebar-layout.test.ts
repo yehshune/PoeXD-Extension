@@ -612,3 +612,36 @@ describe('injectCustomStyles offscreen result virtualization', () => {
     customStyle.remove();
   });
 });
+
+describe('injectCustomStyles pathofexile2.com page frame', () => {
+  function mountNextFrameTop(): HTMLElement {
+    document.body.innerHTML = `
+      <style>main.trade__main > .top { margin-top: 40px; }</style>
+      <div id="app">
+        <nav class="poe2-nav"></nav>
+        <main class="trade__main"><div class="top"></div></main>
+      </div>
+    `;
+    document.getElementById('poexd-custom-style')?.remove();
+    injectCustomStyles();
+    return document.querySelector('main.trade__main > .top') as HTMLElement;
+  }
+
+  afterEach(() => {
+    document.getElementById('poexd-custom-style')?.remove();
+    document.documentElement.removeAttribute('data-poexd-two-column-hide-header');
+    document.body.innerHTML = '';
+  });
+
+  it('keeps the official gap under the full-height nav bar when the header is not collapsed', () => {
+    // 未收合頂部時，市集分頁列與 Logo 會往下超出導覽列，官方的 40px 是留給它們的
+    const top = mountNextFrameTop();
+    expect(getComputedStyle(top).marginTop).toBe('40px');
+  });
+
+  it('removes the gap under the collapsed nav bar', () => {
+    document.documentElement.setAttribute('data-poexd-two-column-hide-header', 'true');
+    const top = mountNextFrameTop();
+    expect(getComputedStyle(top).marginTop).toBe('0px');
+  });
+});
