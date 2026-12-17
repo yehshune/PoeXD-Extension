@@ -466,6 +466,7 @@ export const ZH_TW_MESSAGES = {
   'popup.notTrade.realm.tencent': '騰訊服',
   'popup.notTrade.poe1ShortTitle': 'PoE 1',
   'popup.notTrade.poe2ShortTitle': 'PoE 2',
+  'popup.notTrade.poe2NewDomain': 'PoE 2 新網域',
   'popup.notTrade.openAction': '前往 →',
   'popup.module.enableTierHelper.description': '詞綴欄位旁的 T1~T10 階級快捷選單與填入',
   'popup.module.enableAffixSelector.description': '篩選群組旁的詞綴快速搜尋與選擇彈窗',

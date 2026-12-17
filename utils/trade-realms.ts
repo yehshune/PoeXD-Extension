@@ -12,6 +12,7 @@ import { detectBrowserLocale, resolveDisplayLocale } from './locale-resolution';
 import type { DisplayLocalePreference, SupportedLocale } from './preferences-contract';
 import type { PoeVersion } from './trade-context';
 import {
+  isPoe2LocalePathPrefix,
   POE2_LOCALE_PATH_PREFIXES,
   POE2_ONLY_EXACT_HOSTS,
   POE2_ONLY_WILDCARD_DOMAINS,
@@ -230,6 +231,11 @@ export interface QuickTradeRealmEntry {
   readonly origin: string;
   readonly hostLabel: string;
   readonly labelKey: I18nKey;
+  /**
+   * PoE 2 新網域（`pathofexile2.com`，新版頁框）的市集首頁；與 `origin` 的 PoE 2 市集是不同頁面，
+   * 作為次要連結另外提供。只有國際服（非韓服）有。
+   */
+  readonly poe2NewDomainUrl?: string;
 }
 
 export function getTradeRealm(id: TradeRealmId): TradeRealm {
@@ -261,16 +267,34 @@ export function buildTradeRootUrl(origin: string, version: PoeVersion): string {
   return `${resolved}/${getTradeRouteRootForOrigin(version, resolved)}`;
 }
 
+const POE2_NEW_DOMAIN_ORIGIN = 'https://pathofexile2.com';
+
+/** PoE 2 新網域的市集首頁：國際服語系子網域對應到同名的路徑前綴（`jp.` → `/jp/trade`），`www` 不加前綴 */
+function buildPoe2NewDomainUrl(subdomain: string): string {
+  const prefix = isPoe2LocalePathPrefix(subdomain) ? `/${subdomain}` : '';
+  return `${POE2_NEW_DOMAIN_ORIGIN}${prefix}/trade`;
+}
+
 function createQuickTradeRealmEntry(
   id: TradeRealmId,
   origin: string = getTradeRealm(id).defaultOrigin,
+  poe2NewDomainUrl?: string,
 ): QuickTradeRealmEntry {
   return {
     id,
     origin,
     hostLabel: formatTradeHostLabel(origin),
     labelKey: POPUP_REALM_LABEL_KEYS[id],
+    ...(poe2NewDomainUrl ? { poe2NewDomainUrl } : {}),
   };
+}
+
+function createInternationalQuickEntry(subdomain = 'www'): QuickTradeRealmEntry {
+  return createQuickTradeRealmEntry(
+    'international',
+    `https://${subdomain}.pathofexile.com`,
+    buildPoe2NewDomainUrl(subdomain),
+  );
 }
 
 export interface QuickTradeRealmsInput {
@@ -294,15 +318,14 @@ export function resolveQuickTradeRealms(
   });
 
   if (resolved === 'zh-TW') {
-    return [createQuickTradeRealmEntry('international'), createQuickTradeRealmEntry('garena-tw')];
+    return [createInternationalQuickEntry(), createQuickTradeRealmEntry('garena-tw')];
   }
   if (resolved === 'zh-CN') {
-    return [createQuickTradeRealmEntry('international'), createQuickTradeRealmEntry('tencent')];
+    return [createInternationalQuickEntry(), createQuickTradeRealmEntry('tencent')];
   }
   if (resolved === 'ko') {
     return [createQuickTradeRealmEntry('international', KOREAN_TRADE_ORIGIN)];
   }
 
-  const subdomain = INTERNATIONAL_LOCALE_SUBDOMAINS[resolved] ?? 'www';
-  return [createQuickTradeRealmEntry('international', `https://${subdomain}.pathofexile.com`)];
+  return [createInternationalQuickEntry(INTERNATIONAL_LOCALE_SUBDOMAINS[resolved] ?? 'www')];
 }

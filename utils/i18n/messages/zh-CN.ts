@@ -468,6 +468,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'popup.notTrade.realm.tencent': '腾讯服',
   'popup.notTrade.poe1ShortTitle': 'PoE 1',
   'popup.notTrade.poe2ShortTitle': 'PoE 2',
+  'popup.notTrade.poe2NewDomain': 'PoE 2 新域名',
   'popup.notTrade.openAction': '前往 →',
   'popup.module.enableTierHelper.description': '词缀栏位旁的 T1~T10 阶级快捷菜单与填入',
   'popup.module.enableAffixSelector.description': '筛选群组旁的词缀快速搜索与选择弹窗',

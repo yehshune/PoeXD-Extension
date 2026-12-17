@@ -77,7 +77,10 @@ async function loadPreferences() {
 }
 
 function openTradePage(origin: string, version: PoeVersion) {
-  const url = buildTradeRootUrl(origin, version);
+  openUrl(buildTradeRootUrl(origin, version));
+}
+
+function openUrl(url: string) {
   if (typeof chrome !== 'undefined' && chrome?.tabs?.create) {
     chrome.tabs.create({ url });
   } else if (typeof window !== 'undefined') {
@@ -183,6 +186,25 @@ onUnmounted(() => {
               >
             </button>
           </div>
+          <button
+            v-if="realm.poe2NewDomainUrl"
+            type="button"
+            data-open-poe2-new-domain
+            :title="realm.poe2NewDomainUrl"
+            class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border border-dashed border-border/80 hover:bg-muted/60 hover:border-primary/50 text-muted-foreground hover:text-foreground transition-colors cursor-pointer text-left select-none"
+            @click="openUrl(realm.poe2NewDomainUrl)"
+          >
+            <span class="text-[length:var(--pxd-font-caption,12px)] font-medium leading-tight">
+              {{ t('popup.notTrade.poe2NewDomain') }}
+              <span class="text-[length:var(--pxd-font-micro,11px)] font-mono font-normal ml-1">
+                pathofexile2.com
+              </span>
+            </span>
+            <span
+              class="text-[length:var(--pxd-font-caption,12px)] text-primary font-medium shrink-0"
+              >{{ t('popup.notTrade.openAction') }}</span
+            >
+          </button>
         </div>
       </div>
       <template v-if="marketAnalyticsEnabled">

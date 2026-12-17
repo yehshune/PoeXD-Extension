@@ -497,6 +497,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'popup.notTrade.realm.tencent': 'China (Tencent)',
   'popup.notTrade.poe1ShortTitle': 'PoE 1',
   'popup.notTrade.poe2ShortTitle': 'PoE 2',
+  'popup.notTrade.poe2NewDomain': 'PoE 2 new domain',
   'popup.notTrade.openAction': 'Open →',
   'popup.module.enableTierHelper.description':
     'Quick T1–T10 tier menu and range filler next to stat rows',

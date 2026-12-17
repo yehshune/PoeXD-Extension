@@ -231,6 +231,50 @@ describe('Popup App Component (Quick Trade Links, Theme Token & Locale Reactivit
     });
   });
 
+  it('offers the PoE 2 new domain as a secondary link in the international group only', async () => {
+    const createTabMock = vi.fn();
+    (globalThis as any).chrome = { tabs: { create: createTabMock } };
+
+    app = createApp(PopupApp);
+    app.mount(container);
+    await new Promise((r) => setTimeout(r, 20));
+
+    const links = container.querySelectorAll('[data-open-poe2-new-domain]');
+    expect(links.length).toBe(1);
+    const link = links[0] as HTMLButtonElement;
+    expect(link.closest('[data-trade-realm-group]')?.getAttribute('data-trade-realm-group')).toBe(
+      'international',
+    );
+    expect(link.textContent).toContain('PoE 2 新網域');
+    expect(link.textContent).toContain('pathofexile2.com');
+
+    // 主要的 PoE 2 按鈕仍開舊網域；新網域是另外的連結
+    (
+      container.querySelector(
+        '[data-open-realm="international"][data-open-trade="poe2"]',
+      ) as HTMLButtonElement
+    ).click();
+    expect(createTabMock).toHaveBeenLastCalledWith({ url: 'https://www.pathofexile.com/trade2' });
+
+    link.click();
+    expect(createTabMock).toHaveBeenLastCalledWith({ url: 'https://pathofexile2.com/trade' });
+  });
+
+  it('builds the PoE 2 new-domain URL with the matching locale path prefix', () => {
+    const newDomainUrls = (displayLocale: 'zh-TW' | 'zh-CN' | 'en' | 'ja' | 'pt' | 'ko') =>
+      resolveQuickTradeRealms({ displayLocale, browserLocale: 'zh-TW' }).map(
+        (r) => r.poe2NewDomainUrl,
+      );
+
+    expect(newDomainUrls('zh-TW')).toEqual(['https://pathofexile2.com/trade', undefined]);
+    expect(newDomainUrls('zh-CN')).toEqual(['https://pathofexile2.com/trade', undefined]);
+    expect(newDomainUrls('en')).toEqual(['https://pathofexile2.com/trade']);
+    expect(newDomainUrls('ja')).toEqual(['https://pathofexile2.com/jp/trade']);
+    expect(newDomainUrls('pt')).toEqual(['https://pathofexile2.com/br/trade']);
+    // 韓服本來就有自己的 PoE 2 網域，不提供國際服新網域
+    expect(newDomainUrls('ko')).toEqual([undefined]);
+  });
+
   it('resolves quick trade realms, subdomains, host labels, and root URLs across auto and explicit displayLocales', () => {
     // auto follows browser locale
     expect(

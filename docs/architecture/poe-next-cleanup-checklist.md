@@ -2,7 +2,7 @@
 
 國際服（`www.pathofexile.com`）的 PoE 1 與 PoE 2 市集已於 2026-12-07 遷移至 `poe-next` 單一 Vue 3 應用；台服（`pathofexile.tw`）於 2026-12-09 實機確認已是 `poe-next`；國服（`poe.game.qq.com`）PoE 1（`/trade`）與 PoE 2（`/trade2`）於 2026-12-15 實機確認均已完成遷移（同一份 `dist/js/trade.<hash>.js`、`#trade > .results`、`.trade__navigation`、`provides.static_`、Vue Router 4、`window.localeContext`、`onGlobalKeydown` `blur()→focus()`、`/dist/zh_CN.<hash>.json`，不再載入 `require.js`、`#vue3-portal` 與 `translate.zh_CN.js`）。
 
-**新版頁框不屬於清理範圍**：PoE 2 專屬網域 `pathofexile2.com`（2026-12-13 起 `www.pathofexile.com/trade2` 也轉到這裡）使用另一種頁框：`body > #app > .account-bar, nav.poe2-nav, main.trade__main, footer.footer`，Vue app 掛在 `#app`，沒有 `.wrapper`／`.content`／`#trade`，且 `static_` 由巢狀 `AppWrapper` provide、掛在深層 Trade 主元件 `proxy.static_` 上。擴充以 `utils/trade-page-dom.ts` 同時支援兩種頁框，`#app` 與深層 Trade 主元件 `proxy.static_` 均保留。
+**新版頁框不屬於清理範圍**：PoE 2 專屬網域 `pathofexile2.com` 使用另一種頁框（2026-12-17 實機確認 `www.pathofexile.com/trade2` 不會轉到這裡，仍是 `poe-next` 的 `#trade` 頁框，兩者並存）：`body > #app > .account-bar, nav.poe2-nav, main.trade__main, footer.footer`，Vue app 掛在 `#app`，沒有 `.wrapper`／`.content`／`#trade`，且 `static_` 由巢狀 `AppWrapper` provide、掛在深層 Trade 主元件 `proxy.static_` 上。擴充以 `utils/trade-page-dom.ts` 同時支援兩種頁框，`#app` 與深層 Trade 主元件 `proxy.static_` 均保留。
 
 ---
 
