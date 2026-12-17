@@ -342,7 +342,7 @@ describe('Issue #65: Sidebar list ViewModel and row prop stability', () => {
     expect(rows[1].getAttribute('data-source-id')).toBe('i2');
   });
 
-  it('PoB Build: WeakMap caches toView per locale, memoizes categories/listGroups, and caches resolveSearchUrl', async () => {
+  it('PoB Build: WeakMap caches toView per locale, memoizes categories/listGroups, and resolveSearchUrl never encodes queries while rendering', async () => {
     const view = createPobBuildView({
       version: 'poe1',
       catalog: null,
@@ -464,11 +464,9 @@ describe('Issue #65: Sidebar list ViewModel and row prop stability', () => {
       englishName: 'Headhunter',
       query,
     };
-    const url1 = pobBuilds.resolveSearchUrl('b1', entry as any);
-    const url2 = pobBuilds.resolveSearchUrl('b1', entry as any);
-    expect(url1).toBeTruthy();
-    expect(url2).toBe(url1);
-    expect(stringifySpy).toHaveBeenCalledTimes(1);
+    // 渲染列時不編碼查詢：沒有存回代碼就不給 href，開啟時才壓縮
+    expect(pobBuilds.resolveSearchUrl('b1', entry as any)).toBeUndefined();
+    expect(stringifySpy).not.toHaveBeenCalled();
   });
 
   it('Bookmarks: collapsing Folder A preserves VisibleFolderNode identity and BookmarkRow gates cover scraping', async () => {

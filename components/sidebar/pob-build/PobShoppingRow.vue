@@ -69,12 +69,18 @@ const handlePrimaryClick = (event: Event) => {
   ctx.openSearch(buildId, row, 'current');
 };
 
-/** 中鍵點擊 `<a href>`：有有效網址時由瀏覽器原生開新分頁；無聯盟時改走 openSearch 提示錯誤 */
+/**
+ * 中鍵：有存回代碼（`href`）時由瀏覽器原生開新分頁；沒有時擋掉按下的自動捲動，
+ * 放開後由 openSearch 壓縮條件再開新分頁（無聯盟時由它提示錯誤）
+ */
+const handleMiddleDown = (event: MouseEvent) => {
+  if (searchable.value && !ctx.resolveSearchUrl(buildId, row)) event.preventDefault();
+};
 const handleAuxClick = (event: MouseEvent) => {
   if (event.button !== 1 || !searchable.value || ctx.resolveSearchUrl(buildId, row)) {
     return;
   }
-  ctx.openSearch(buildId, row, 'new-tab');
+  void ctx.openSearch(buildId, row, 'new-tab');
 };
 </script>
 
@@ -136,6 +142,7 @@ const handleAuxClick = (event: MouseEvent) => {
       }"
       :title="rowTooltip"
       @click.prevent="handlePrimaryClick"
+      @mousedown.middle="handleMiddleDown"
       @auxclick="handleAuxClick"
       @keydown.enter.prevent="handlePrimaryClick"
       @keydown.space.prevent="ctx.toggleDone(buildId, row.key)"

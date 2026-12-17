@@ -1249,7 +1249,7 @@ Large Cluster Jewel
       await pob.importCode(toCode(buildXml()));
       pob.selectItemSet('build-1', '2');
       pob.saveSelection('build-1', plateOf(pob).key, { stats: { [LIFE]: { min: 120 } } });
-      pob.openSearch('build-1', plateOf(pob), 'current');
+      await pob.openSearch('build-1', plateOf(pob), 'current');
       const { searchId } = parseTradeSearchUrl(navigate.mock.calls[0][0] as string)!;
       expect((await decodeGzipBase64UrlToQuery(searchId)).stats[0].filters).toEqual([
         { id: LIFE, value: { min: 120 } },
@@ -1543,10 +1543,11 @@ Large Cluster Jewel
         '已存回「Rise of the Phoenix」，之後開啟都會用這個搜尋',
       );
 
-      pob.openSearch('build-1', phoenix, 'current');
+      await pob.openSearch('build-1', phoenix, 'current');
       expect(navigate).toHaveBeenLastCalledWith(
         `https://www.pathofexile.com/trade/search/Standard/${code}`,
       );
+      expect(pob.resolveSearchUrl('build-1', phoenix)).toBe(navigate.mock.lastCall![0]);
       await pob.sendToLiveSearch('build-1', phoenix);
       expect(codeOf(enqueueLiveSearch.mock.calls[0][0].items[0].url)).toBe(code);
 
@@ -1614,7 +1615,7 @@ Large Cluster Jewel
       await pob.importCode(toCode(buildXml()));
       const phoenix = rowByLabel(first(pob), 'Rise of the Phoenix');
 
-      expect(pob.openSearch('build-1', phoenix, 'current')).toBe(true);
+      expect(await pob.openSearch('build-1', phoenix, 'current')).toBe(true);
       const href = navigate.mock.calls[0][0] as string;
       expect(new URL(href).pathname).toMatch(/^\/trade\/search\/Standard\/H4sI[\w-]+$/);
       expect(await decodeGzipBase64UrlToQuery(parseTradeSearchUrl(href)!.searchId)).toEqual({
@@ -1624,7 +1625,7 @@ Large Cluster Jewel
       });
       expect(openUrl).not.toHaveBeenCalled();
 
-      expect(pob.openSearch('build-1', phoenix, 'new-tab')).toBe(true);
+      expect(await pob.openSearch('build-1', phoenix, 'new-tab')).toBe(true);
       expect(openUrl).toHaveBeenCalledWith(navigate.mock.calls[0][0]);
       expect(navigate).toHaveBeenCalledTimes(1);
     });
@@ -1633,13 +1634,11 @@ Large Cluster Jewel
       const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
 
-      expect(pob.openSearch('build-1', rowByLabel(first(pob), 'Not On Trade'), 'current')).toBe(
-        false,
-      );
+      const notOnTrade = rowByLabel(first(pob), 'Not On Trade');
+      expect(await pob.openSearch('build-1', notOnTrade, 'current')).toBe(false);
       getLeague.mockReturnValue(undefined);
-      expect(
-        pob.openSearch('build-1', rowByLabel(first(pob), 'Rise of the Phoenix'), 'current'),
-      ).toBe(false);
+      const phoenix = rowByLabel(first(pob), 'Rise of the Phoenix');
+      expect(await pob.openSearch('build-1', phoenix, 'current')).toBe(false);
 
       expect(navigate).not.toHaveBeenCalled();
       expect(pob.errorKey.value).toBe('pobBuild.error.noLeague');
@@ -1682,17 +1681,11 @@ Large Cluster Jewel
       expect(rowByLabel(first(pob), 'Rise of the Phoenix').icon).toBeUndefined();
     });
 
-    it('resolveSearchUrl 可供 <a href> 中鍵原生開新分頁；沒有聯盟時不報錯', async () => {
+    it('沒有存回代碼時列不給 <a href>（中鍵改由 openSearch 壓縮後開），也不報錯', async () => {
       const pob = createBuilds(deps);
       await pob.importCode(toCode(buildXml()));
-      const build = first(pob);
-      const rare = rowByLabel(build, 'Rise of the Phoenix');
-
-      expect(pob.resolveSearchUrl(build.id, rare)).toContain(
-        'https://www.pathofexile.com/trade/search/Standard/H4sI',
-      );
-      getLeague.mockReturnValue(undefined);
-      expect(pob.resolveSearchUrl(build.id, rare)).toBeUndefined();
+      const rare = rowByLabel(first(pob), 'Rise of the Phoenix');
+      expect(pob.resolveSearchUrl('build-1', rare)).toBeUndefined();
       expect(pob.errorKey.value).toBeNull();
     });
   });

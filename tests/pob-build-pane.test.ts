@@ -57,10 +57,10 @@ const fake = {
   toggleDone: vi.fn(),
   removeEntry: vi.fn(),
   restoreRemoved: vi.fn(),
-  openSearch: vi.fn(() => true),
-  resolveSearchUrl: vi.fn((_buildId: string, entry: { query: unknown; searchOverride?: boolean }) =>
-    entry.query || entry.searchOverride
-      ? 'https://www.pathofexile.com/trade/search/Covens?q=test'
+  openSearch: vi.fn(async () => true),
+  resolveSearchUrl: vi.fn((_buildId: string, entry: { key: string; searchOverride?: boolean }) =>
+    entry.searchOverride
+      ? `https://www.pathofexile.com/trade/search/Covens/H4sI${entry.key}`
       : undefined,
   ),
   saveSelection: vi.fn(),
@@ -1359,9 +1359,7 @@ describe('PobBuildPane', () => {
     // 有詞綴的項目左鍵點名稱展開預覽，hover 顯示前往搜尋按鈕而非預覽按鈕
     const rareLink = row(1).querySelector<HTMLAnchorElement>('[data-pob-build-search]')!;
     expect(rareLink.tagName).toBe('A');
-    expect(rareLink.getAttribute('href')).toBe(
-      'https://www.pathofexile.com/trade/search/Covens?q=test',
-    );
+    expect(rareLink.hasAttribute('href')).toBe(false);
     expect(row(1).querySelector('[data-pob-build-mods-toggle]')).toBeNull();
     const goBtn = row(1).querySelector<HTMLButtonElement>('[data-pob-build-open]')!;
     expect(goBtn).not.toBeNull();
@@ -1394,38 +1392,34 @@ describe('PobBuildPane', () => {
     );
   });
 
-  it('購物車可搜尋項目使用 <a href> 支援中鍵原生開新分頁與 Ctrl+點擊開新分頁，無網址時中鍵仍走 openSearch', async () => {
+  it('購物車項目沒有存回代碼時中鍵與 Ctrl+點擊走 openSearch；有存回代碼時中鍵交給瀏覽器原生 href', async () => {
     buildsRef.value = [sampleBuild()];
     await mount();
 
     const rareLink = row(1).querySelector<HTMLAnchorElement>('[data-pob-build-search]')!;
     expect(rareLink.tagName).toBe('A');
-    expect(rareLink.getAttribute('href')).toBe(
-      'https://www.pathofexile.com/trade/search/Covens?q=test',
-    );
-
-    // 中鍵點擊：有 href 時由瀏覽器原生開分頁，不重複呼叫 openSearch
+    // 沒有 href：中鍵按下時擋掉自動捲動，放開後由 openSearch 壓縮代碼再開新分頁
+    const middleDown = new MouseEvent('mousedown', { button: 1, bubbles: true, cancelable: true });
+    rareLink.dispatchEvent(middleDown);
+    expect(middleDown.defaultPrevented).toBe(true);
     rareLink.dispatchEvent(new MouseEvent('auxclick', { button: 1, bubbles: true }));
-    expect(fake.openSearch).not.toHaveBeenCalled();
+    const rareNewTab = ['b1', expect.objectContaining({ key: 'k-rare' }), 'new-tab'];
+    expect(fake.openSearch).toHaveBeenLastCalledWith(...rareNewTab);
 
     // Ctrl+左鍵開新分頁
+    fake.openSearch.mockClear();
     rareLink.dispatchEvent(
       new MouseEvent('click', { button: 0, ctrlKey: true, bubbles: true, cancelable: true }),
     );
-    expect(fake.openSearch).toHaveBeenLastCalledWith(
-      'b1',
-      expect.objectContaining({ key: 'k-rare' }),
-      'new-tab',
-    );
+    expect(fake.openSearch).toHaveBeenLastCalledWith(...rareNewTab);
 
-    // 若頁面無聯盟導致 href 無法組成，中鍵回退呼叫 openSearch('new-tab') 觸發無聯盟提示
-    fake.resolveSearchUrl.mockReturnValueOnce(undefined);
-    rareLink.dispatchEvent(new MouseEvent('auxclick', { button: 1, bubbles: true }));
-    expect(fake.openSearch).toHaveBeenLastCalledWith(
-      'b1',
-      expect.objectContaining({ key: 'k-rare' }),
-      'new-tab',
+    // 有存回代碼（href）時中鍵由瀏覽器原生開分頁，不重複呼叫 openSearch
+    fake.openSearch.mockClear();
+    fake.resolveSearchUrl.mockReturnValueOnce(
+      'https://www.pathofexile.com/trade/search/Covens/H4sI',
     );
+    rareLink.dispatchEvent(new MouseEvent('auxclick', { button: 1, bubbles: true }));
+    expect(fake.openSearch).not.toHaveBeenCalled();
   });
 
   it('顯示分組進度；點擊分組標題可收合／展開，搜尋時自動展開', async () => {

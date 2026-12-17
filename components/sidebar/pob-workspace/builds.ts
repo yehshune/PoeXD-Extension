@@ -39,10 +39,7 @@ import type { ModLineTranslator } from '@/utils/pob-mod-translator';
 import type { StatMatcher } from '@/utils/pob-stat-matcher';
 import { getTradeLeague, type PoeVersion } from '@/utils/trade-context';
 import { parseTradeSearchUrl } from '@/utils/trade-search-identity';
-import {
-  encodeQueryToGzipBase64Url,
-  encodeQueryToGzipBase64UrlSync,
-} from '@/utils/trade-url-codec';
+import { encodeQueryToGzipBase64Url } from '@/utils/trade-url-codec';
 import { resolveSingleEnqueueToast } from '../live-search-presentation';
 import type { PobBookmarkBridge, PobBookmarkFolder } from '../pob-build/pob-bookmark-bridge';
 import type { PobDataLoader } from '../pob-build/pob-data-loader';
@@ -111,7 +108,7 @@ export interface PobBuilds {
   /** 修改 build 整體搜尋設定；單件調整過的條件維持不變 */
   setSearchDefaults(buildId: string, defaults: BuildSearchDefaults): void;
   /** 開啟該項目的市集搜尋；頁面沒有聯盟或項目無法搜尋時回傳 false */
-  openSearch(buildId: string, entry: ShoppingEntry, mode: PobSearchOpenMode): boolean;
+  openSearch(buildId: string, entry: ShoppingEntry, mode: PobSearchOpenMode): Promise<boolean>;
   /** 取得該項目對應的市集搜尋網址（供 `<a href>` 右鍵／中鍵原生開啟分頁）；無法搜尋或無聯盟時回傳 undefined */
   resolveSearchUrl(buildId: string, entry: ShoppingEntry): string | undefined;
   /** 在新分頁以線上搜尋開啟 */
@@ -283,7 +280,6 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
   const errorKey = shallowRef<I18nKey | null>(null);
   const isBusy = shallowRef(false);
   const itemArt = shallowRef<ItemArtData | undefined>(undefined);
-  const searchUrlCache = new WeakMap<object, { origin: string; league: string; url: string }>();
   /** 這個分頁送出、尚未寫完的變更數；有未完成的寫入時，先不拿本機資料覆蓋畫面 */
   let pendingWrites = 0;
   let resyncRequested = false;
@@ -484,31 +480,12 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
     return league ? { origin: navigation.readLocation().origin, league, override } : undefined;
   };
 
-  /** 主控台、書籤、線上搜尋用的代碼網址：有存回的搜尋就用它，否則把目前條件壓縮成代碼 */
+  /** 開搜尋、主控台、書籤、線上搜尋共用的代碼網址：有存回的搜尋就用它，否則把目前條件壓縮成代碼 */
   const resolveCodeUrl = async (buildId: string, entry: ShoppingEntry) => {
     const target = entryTarget(buildId, entry, true);
     if (!target) return undefined;
     const code = target.override ?? (await encodeQueryToGzipBase64Url(entry.query));
     return buildTradeCodeUrl({ origin: target.origin, version, league: target.league, code });
-  };
-
-  /** 點擊、中鍵 `<a href>` 用的代碼網址，須同步產生（未壓縮 gzip）；新頁框不讀 `?q=` */
-  const buildEntryUrl = (
-    buildId: string,
-    entry: ShoppingEntry,
-    { reportNoLeague = false }: { reportNoLeague?: boolean } = {},
-  ): string | undefined => {
-    const target = entryTarget(buildId, entry, reportNoLeague);
-    if (!target) return undefined;
-    const { origin, league, override } = target;
-    if (override) return buildTradeCodeUrl({ origin, version, league, code: override });
-    const query = entry.query!;
-    const cached = searchUrlCache.get(query);
-    if (cached && cached.origin === origin && cached.league === league) return cached.url;
-    const code = encodeQueryToGzipBase64UrlSync(query);
-    const url = buildTradeCodeUrl({ origin, version, league, code });
-    searchUrlCache.set(query, { origin, league, url });
-    return url;
   };
 
   const updateOverrides = (
@@ -852,14 +829,18 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
       const searchDefaults = normalizeSearchDefaults(defaults);
       update(buildId, { searchDefaults }, { searchDefaults });
     },
-    openSearch(buildId, entry, mode) {
-      const url = buildEntryUrl(buildId, entry, { reportNoLeague: true });
+    async openSearch(buildId, entry, mode) {
+      const url = await resolveCodeUrl(buildId, entry);
       if (!url) return false;
       navigation.navigate(url, mode);
       return true;
     },
+    /** 列的 `<a href>`：只在有存回代碼時提供（不必編碼）；其餘由 openSearch 壓縮後開，與書籤一致 */
     resolveSearchUrl(buildId, entry) {
-      return buildEntryUrl(buildId, entry);
+      const target = entryTarget(buildId, entry, false);
+      if (!target?.override) return undefined;
+      const { origin, league, override: code } = target;
+      return buildTradeCodeUrl({ origin, version, league, code });
     },
     async openLiveSearch(buildId, entry) {
       const url = await resolveCodeUrl(buildId, entry);
