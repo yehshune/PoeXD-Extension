@@ -7,7 +7,7 @@ import { createSvgIcon, setTextIfChanged, type SvgIconSpec } from '@/utils/safe-
 import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
 import { SORT_BANNER_CLASS } from './result-sort-styles';
 
-const BANNER_SORT_SVG: SvgIconSpec = {
+export const BANNER_SORT_SVG: SvgIconSpec = {
   attrs: {
     width: '14',
     height: '14',

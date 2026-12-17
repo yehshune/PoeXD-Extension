@@ -82,6 +82,18 @@ export function getPriceComparisonCurrency(
   return PRICE_COMPARISON_CURRENCIES_BY_VERSION[version][currency];
 }
 
+/** 兩份匯率快照內容是否相同（同一物件、皆無或主幣與各幣匯率皆相等） */
+export function isSameCurrencyRateSnapshot(
+  a: CurrencyRateSnapshot | undefined,
+  b: CurrencyRateSnapshot | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.primary !== b.primary) return false;
+  const keys = Object.keys(a.rates);
+  if (keys.length !== Object.keys(b.rates).length) return false;
+  return keys.every((key) => Object.is(a.rates[key], b.rates[key]));
+}
+
 export function parseCurrencyRateSnapshot(value: unknown): CurrencyRateSnapshot | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const normalized = value as { primary?: unknown; rates?: unknown };

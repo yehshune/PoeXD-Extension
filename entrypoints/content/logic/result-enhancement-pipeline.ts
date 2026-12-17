@@ -8,6 +8,7 @@
  * - 驅動各結果增強 adapter，並在模式切換與釋放時一致清理
  */
 import { parsePoeFetchResultBatch } from '@/utils/event-contracts';
+import { isSameCurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { TradePageRole } from '@/utils/live-search-contract';
 import { createPobItemExporter } from '@/utils/pob-item-export';
 import type { Preferences } from '@/utils/preferences';
@@ -26,7 +27,6 @@ import {
   removeResultEnhancementStyle,
 } from './result-enhancement-styles';
 import { ResultExternalLinksAdapter } from './result-external-links';
-import { ResultItemNormalizerAdapter } from './result-item-normalizer';
 import { ResultModHighlighterAdapter } from './result-mod-highlighter';
 import { ResultModHoverGuideAdapter } from './result-mod-hover-guide';
 import { ResultModQuickFilterAdapter } from './result-mod-quick-filter';
@@ -40,8 +40,8 @@ import {
   type SimilarSearchOpener,
 } from './result-similar-search';
 import { RESULT_SIMILAR_BADGE_CLASS } from './similar-search-styles';
+import { ResultOrderingCoordinator } from './result-ordering-coordinator';
 import { ResultPricePresenterAdapter } from './result-price-presenter';
-import { ResultSortControllerAdapter } from './result-sort-controller';
 
 const IGNORED_EXTENSION_SELECTORS = [
   '.poexd-price-comparison',
@@ -92,8 +92,7 @@ export class ResultEnhancementHost {
   private pendingRows = new Set<Element>();
 
   private readonly priceAdapter: ResultPricePresenterAdapter;
-  private readonly normalizerAdapter: ResultItemNormalizerAdapter;
-  private readonly sortAdapter: ResultSortControllerAdapter;
+  private readonly orderingCoordinator: ResultOrderingCoordinator;
   private readonly modQuickFilterAdapter: ResultModQuickFilterAdapter;
   private readonly modRangesAdapter: ResultModRangesAdapter;
   private readonly modHoverGuideAdapter: ResultModHoverGuideAdapter;
@@ -119,25 +118,14 @@ export class ResultEnhancementHost {
       notify: (message, tone) => port.notify(message, tone),
     });
 
-    this.priceAdapter = new ResultPricePresenterAdapter(version, port, resultCache, () => {
-      this.normalizerAdapter.onRatesUpdated();
-      this.sortAdapter.onRatesUpdated();
+    this.priceAdapter = new ResultPricePresenterAdapter(version, port, resultCache);
+    this.orderingCoordinator = new ResultOrderingCoordinator({
+      version,
+      doc: port.doc,
+      cache: resultCache,
+      priceSource: this.priceAdapter,
+      runtime: port.runeOverrideRuntime,
     });
-    this.normalizerAdapter = new ResultItemNormalizerAdapter(
-      version,
-      port.doc,
-      resultCache,
-      () => this.sortAdapter.onMetricsChanged(),
-      () => this.sortAdapter.isReordering,
-      undefined,
-      () => this.priceAdapter.getLatestRates(),
-    );
-    this.sortAdapter = new ResultSortControllerAdapter(
-      version,
-      port.doc,
-      this.priceAdapter,
-      this.normalizerAdapter,
-    );
     this.modQuickFilterAdapter = new ResultModQuickFilterAdapter(port);
     this.modRangesAdapter = new ResultModRangesAdapter(port.doc);
     this.modHoverGuideAdapter = new ResultModHoverGuideAdapter(port.doc);
@@ -166,30 +154,16 @@ export class ResultEnhancementHost {
       },
       {
         scope: 'search-normal',
-        apply: (target) => this.normalizerAdapter.apply(target),
-        applyBatch: (rows) => this.normalizerAdapter.applyBatch(rows),
-        applyPreferences: (snapshot) => {
-          this.normalizerAdapter.setEnabled(version === 'poe2' && snapshot.enableItemNormalizer);
-          this.normalizerAdapter.refreshLocale();
-        },
-        onScopeActiveChange: (active) => this.normalizerAdapter.onScopeActiveChange(active),
-        cleanup: () => this.normalizerAdapter.cleanup(),
-      },
-      {
-        scope: 'search-normal',
-        apply: (target) => this.sortAdapter.apply(target),
-        applyBatch: (rows) => this.sortAdapter.applyBatch(rows),
-        applyPreferences: (snapshot) => {
-          this.sortAdapter.setEnabled(
-            version === 'poe1'
-              ? this.priceAdapter.isPriceAvailable()
-              : snapshot.enableItemNormalizer || this.priceAdapter.isPriceAvailable(),
-          );
-          this.sortAdapter.syncSupport();
-          this.sortAdapter.refreshLocale();
-        },
-        onScopeActiveChange: (active) => this.sortAdapter.onScopeActiveChange(active),
-        cleanup: () => this.sortAdapter.cleanup(),
+        apply: (target) => this.orderingCoordinator.apply(target),
+        applyBatch: (rows) => this.orderingCoordinator.applyBatch(rows),
+        applyPreferences: (snapshot) =>
+          this.orderingCoordinator.applyPreferences(
+            { itemNormalizer: snapshot.enableItemNormalizer },
+            // 價格模組排在前面且逐一 await，這裡取得的已是它在本次偏好切換中載入的匯率
+            this.priceAdapter.getLatestRates(),
+          ),
+        onScopeActiveChange: (active) => this.orderingCoordinator.onScopeActiveChange(active),
+        cleanup: () => this.orderingCoordinator.cleanup(),
       },
       {
         scope: 'search-normal',
@@ -353,9 +327,18 @@ export class ResultEnhancementHost {
         results: parsed.results,
         isNewSearch,
       };
-      this.normalizerAdapter.onFetchBatch(batch);
-      this.sortAdapter.onFetchBatch(batch);
+      // 先用已快取的匯率立即渲染；匯率載入後只有快照真的變了才再同步一次
+      const cachedRates = this.priceAdapter.getLatestRates(league);
+      this.orderingCoordinator.onFetchBatch(batch, cachedRates);
       await this.priceAdapter.onFetchBatch(batch);
+      // 等待匯率期間若已換成別的搜尋（可能是別的聯盟），由那一批自行同步，避免把舊聯盟的結果推給新搜尋
+      const nextRates = this.priceAdapter.getLatestRates(league);
+      if (
+        this.activeSearchId === parsed.searchId &&
+        !isSameCurrencyRateSnapshot(cachedRates, nextRates)
+      ) {
+        this.orderingCoordinator.onRatesUpdated(nextRates);
+      }
     }
 
     this.pobCopyAdapter.refresh();
@@ -378,7 +361,7 @@ export class ResultEnhancementHost {
 
   private syncSimilarBatchPause(): void {
     const paused = this.hasSimilarMarksView || isSimilarBatchActive();
-    this.sortAdapter.setPaused(paused);
+    this.orderingCoordinator.setPaused(paused);
     this.modHighlighterAdapter.setPaused(paused);
   }
 
@@ -388,7 +371,7 @@ export class ResultEnhancementHost {
 
   handleSearchResultSummary(searchId: string): void {
     if (!this.isSearchNormal()) return;
-    this.sortAdapter.handleNewSearch(searchId);
+    this.orderingCoordinator.handleNewSearch(searchId);
   }
 
   private handleScopeTransition(prevActive: boolean): void {
@@ -434,7 +417,7 @@ export class ResultEnhancementHost {
     }
     const ObserverCtor = this.port.doc.defaultView?.MutationObserver ?? MutationObserver;
     const observer = new ObserverCtor((mutations) => {
-      if (this.sortAdapter.isReordering) {
+      if (this.orderingCoordinator.isReordering) {
         return;
       }
       mutations.forEach((mutation) => {
@@ -445,7 +428,7 @@ export class ResultEnhancementHost {
           return;
         }
         mutation.addedNodes.forEach((node) => {
-          if (this.sortAdapter.isRecentlyMovedRow(node)) return;
+          if (this.orderingCoordinator.isRecentlyMovedRow(node)) return;
           this.collectAddedNode(node);
         });
       });

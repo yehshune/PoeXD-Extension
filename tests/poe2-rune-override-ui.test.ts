@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ResultItemNormalizerAdapter } from '@/entrypoints/content/logic/result-item-normalizer';
+import { ResultOrderingCoordinator } from '@/entrypoints/content/logic/result-ordering-coordinator';
 import type { PersistedRuneSelection } from '@/utils/poe2-item-normalizer';
 import { createRuneOverrideRuntime, type RuneOverrideRuntime } from '@/utils/rune-override-runtime';
 import { createFakeRuneOverrideHost } from '@/utils/rune-override-runtime/fake-host';
-import { ResultSortControllerAdapter } from '@/entrypoints/content/logic/result-sort-controller';
 import { SORT_BANNER_CLASS } from '@/entrypoints/content/logic/result-sort-styles';
 import { setActiveDisplayLocale } from '@/utils/i18n';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
 import { TradeResultCache } from '@/utils/trade-result-cache';
+import type { ResultFetchBatch } from '@/entrypoints/content/logic/result-enhancement-host-port';
 
 function mountTradeDom(rowsHtml: string) {
   document.body.innerHTML = `
@@ -139,8 +139,7 @@ function makeSceptre(id: string, spirit: number) {
 }
 
 describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降幅與鎖孔標章、即時懸停卡、落地 CP）', () => {
-  let normalizer: ResultItemNormalizerAdapter | undefined;
-  let sorter: ResultSortControllerAdapter | undefined;
+  let coordinator: ResultOrderingCoordinator | undefined;
 
   beforeEach(() => {
     setActiveDisplayLocale('zh-TW');
@@ -149,10 +148,8 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
   });
 
   afterEach(() => {
-    sorter?.cleanup();
-    normalizer?.cleanup();
-    sorter = undefined;
-    normalizer = undefined;
+    coordinator?.cleanup();
+    coordinator = undefined;
     vi.restoreAllMocks();
   });
 
@@ -162,46 +159,32 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     prices?: Record<string, number>;
   }) {
     const cache = new TradeResultCache();
-    let reorderFlag = false;
     let currentRates = opts?.rates;
     const priceSource = {
       isPriceAvailable: () => true,
       getPrimaryPrice: (id: string) => opts?.prices?.[id] ?? 100,
     };
-    normalizer = new ResultItemNormalizerAdapter(
-      'poe2',
-      document,
+    const created = new ResultOrderingCoordinator({
+      version: 'poe2',
+      doc: document,
       cache,
-      () => sorter?.onMetricsChanged(),
-      () => reorderFlag,
-      opts?.runtime ?? createMemoryStorage().runtime,
-      () => currentRates,
-    );
-    sorter = new ResultSortControllerAdapter('poe2', document, priceSource, normalizer);
-    Object.defineProperty(sorter, 'isReordering', {
-      get: () => reorderFlag,
-      set: (v: boolean) => {
-        reorderFlag = v;
-      },
+      priceSource,
+      runtime: opts?.runtime ?? createMemoryStorage().runtime,
     });
+    coordinator = created;
     return {
       cache,
-      normalizer,
-      sorter,
+      coordinator: created,
+      fetchBatch: (batch: ResultFetchBatch) => created.onFetchBatch(batch, currentRates),
       setRates: (next: CurrencyRateSnapshot | undefined) => {
         currentRates = next;
-        normalizer?.onRatesUpdated();
-        sorter?.onRatesUpdated();
+        created.onRatesUpdated(next);
       },
     };
   }
 
   it('語境化顯示與隱藏工具列按鈕與排序分組：純武器隱藏防具與權杖，權杖批次顯示權杖按鈕，盾牌批次顯示格擋選項', () => {
-    const {
-      cache,
-      normalizer: norm,
-      sorter: sort,
-    } = setup({ runtime: createMemoryStorage().runtime });
+    const { cache, coordinator, fetchBatch } = setup({ runtime: createMemoryStorage().runtime });
     const { results, rowTotal } = mountTradeDom(
       makeRowHtml(
         'w1',
@@ -212,9 +195,8 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     const w1 = makeWeapon('w1', { dps: 400, sockets: 2, quality: 20 });
     cache.ingestBatch([w1], { sourceSearchId: 's-weapons', league: 'Standard' });
     const batch1 = { searchId: 's-weapons', league: 'Standard', results: [w1], isNewSearch: true };
-    norm.onFetchBatch(batch1);
-    sort.onFetchBatch(batch1);
-    sort.apply(results);
+    fetchBatch(batch1);
+    coordinator.apply(results);
 
     expect(rowTotal.querySelector<HTMLElement>('.poexd-weapon-wrapper')?.style.display).toBe('');
     expect(rowTotal.querySelector<HTMLElement>('.poexd-armour-wrapper')?.style.display).toBe(
@@ -251,9 +233,8 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       results: [s1, sh1],
       isNewSearch: true,
     };
-    norm.onFetchBatch(batch2);
-    sort.onFetchBatch(batch2);
-    sort.apply(results);
+    fetchBatch(batch2);
+    coordinator.apply(results);
 
     expect(rowTotal.querySelector<HTMLElement>('.poexd-weapon-wrapper')?.style.display).toBe(
       'none',
@@ -292,7 +273,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
 
   it('武器選單內正交「允許 1 孔攻速核心」與「允許 1 孔混沌核心」預設關閉、可獨立切換並依情境停用', () => {
     const mem = createMemoryStorage();
-    const { cache, normalizer: norm, sorter: sort } = setup({ runtime: mem.runtime });
+    const { cache, coordinator, fetchBatch } = setup({ runtime: mem.runtime });
     const { results, rowTotal } = mountTradeDom(
       makeRowHtml(
         'w1',
@@ -309,9 +290,8 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     });
     cache.ingestBatch([w1], { sourceSearchId: 's-aps', league: 'Standard' });
     const batch = { searchId: 's-aps', league: 'Standard', results: [w1], isNewSearch: true };
-    norm.onFetchBatch(batch);
-    sort.onFetchBatch(batch);
-    sort.apply(results);
+    fetchBatch(batch);
+    coordinator.apply(results);
 
     const apsToggle = rowTotal.querySelector<HTMLButtonElement>(
       '.poexd-weapon-popover [data-toggle-key="allowApsCore"]',
@@ -350,11 +330,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
   });
 
   it('行內負向變動加掛降幅樣式、插槽綁定增幅在 diff=0 時仍顯示常駐鎖頭標章，且自訂即時懸停卡不阻擋官方欄位點擊', () => {
-    const {
-      cache,
-      normalizer: norm,
-      sorter: sort,
-    } = setup({
+    const { cache, coordinator, fetchBatch } = setup({
       runtime: createMemoryStorage().runtime,
       rates: {
         primary: 'exalted',
@@ -408,9 +384,8 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       results: [wDown, wLocked],
       isNewSearch: true,
     };
-    norm.onFetchBatch(batch);
-    sort.onFetchBatch(batch);
-    sort.apply(results);
+    fetchBatch(batch);
+    coordinator.apply(results);
 
     // w-locked 即使 diff === 0，也必須常駐顯示 SVG 鎖頭標章＋鎖孔數（無 emoji）且可懸停開啟拆解卡
     const lockBadge = document.querySelector<HTMLElement>(
@@ -449,11 +424,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
   });
 
   it('cp_ratio 使用落地總成本（標價 + 補裝成本）排序，且排序中橫條顯示目前目標符文摘要', () => {
-    const {
-      cache,
-      normalizer: norm,
-      sorter: sort,
-    } = setup({
+    const { cache, coordinator, fetchBatch } = setup({
       runtime: createMemoryStorage().runtime,
       rates: {
         primary: 'exalted',
@@ -505,9 +476,8 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       results: [wRaw, wReady],
       isNewSearch: true,
     };
-    norm.onFetchBatch(batch);
-    sort.onFetchBatch(batch);
-    sort.apply(results);
+    fetchBatch(batch);
+    coordinator.apply(results);
 
     // 切換 cp_ratio 排序：雖然 w-raw 標價較便宜，但加上補裝成本後 w-ready 落地總成本更低，應排第一
     rowTotal.querySelector<HTMLElement>('.poexd-sort-popover [data-value="cp_ratio"]')!.click();
@@ -521,27 +491,25 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     expect(bannerText).toContain('目標：最佳總傷');
   });
 
-  it('尚未有可試算的結果時切換符文，仍會通知工具列刷新目前選擇', () => {
-    const onMetricsChanged = vi.fn();
-    normalizer = new ResultItemNormalizerAdapter(
-      'poe2',
-      document,
-      new TradeResultCache(),
-      onMetricsChanged,
-      () => false,
-      createMemoryStorage().runtime,
-    );
-    onMetricsChanged.mockClear();
-    normalizer.setRuneConfig({ weaponRune: { type: 'flat_lightning', tier: 'perfect' } });
-    expect(onMetricsChanged).toHaveBeenCalled();
+  it('尚未有可試算的結果時切換符文，工具列仍立即顯示目前選擇', () => {
+    const mem = createMemoryStorage();
+    const { coordinator } = setup({ runtime: mem.runtime });
+    const { results, rowTotal } = mountTradeDom(makeRowHtml('w-pending', ''));
+    coordinator.apply(results);
+
+    const label = () => rowTotal.querySelector('.poexd-weapon-btn .poexd-btn-label')?.textContent;
+    const before = label();
+    mem.runtime.updateSelection({ weaponRune: { type: 'flat_lightning', tier: 'perfect' } });
+    expect(label()).not.toBe(before);
+    expect(
+      rowTotal
+        .querySelector('.poexd-weapon-popover .poexd-popover-item.poexd-selected')
+        ?.getAttribute('data-value'),
+    ).toBe('lightning_flat');
   });
 
   it('cp_ratio 下無法換算成本的物品（未知通貨標價）一律排在最後，而不是當成 0 混在中間', () => {
-    const {
-      cache,
-      normalizer: norm,
-      sorter: sort,
-    } = setup({
+    const { cache, coordinator, fetchBatch } = setup({
       rates: { primary: 'exalted', rates: { exalted: 1 } },
     });
     const { results, rowTotal, resultSet } = mountTradeDom(
@@ -566,11 +534,9 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
       results: [unpriced, weak, strong],
       isNewSearch: true,
     };
-    norm.onFetchBatch(batch);
-    sort.onFetchBatch(batch);
-    sort.apply(results);
+    fetchBatch(batch);
+    coordinator.apply(results);
 
-    expect(norm.getSortMetric('cp_ratio', 'w-unpriced')).toBeUndefined();
     rowTotal.querySelector<HTMLElement>('.poexd-sort-popover [data-value="cp_ratio"]')!.click();
     expect(Array.from(resultSet.children).map((el) => el.getAttribute('data-id'))).toEqual([
       'w-strong',
@@ -580,11 +546,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
   });
 
   it('非裝備搜尋批次（如戒指／通貨）會自動隱藏武器、防具與權杖覆寫按鈕與裝備排序項目', () => {
-    const {
-      cache,
-      normalizer: norm,
-      sorter: sort,
-    } = setup({
+    const { cache, coordinator, fetchBatch } = setup({
       runtime: createMemoryStorage().runtime,
     });
     const { results, rowTotal } = mountTradeDom(makeRowHtml('ring-1', ''));
@@ -600,9 +562,8 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     };
     cache.ingestBatch([ring], { sourceSearchId: 's-ring', league: 'Standard' });
     const batch = { searchId: 's-ring', league: 'Standard', results: [ring], isNewSearch: true };
-    norm.onFetchBatch(batch);
-    sort.onFetchBatch(batch);
-    sort.apply(results);
+    fetchBatch(batch);
+    coordinator.apply(results);
 
     expect(rowTotal.querySelector<HTMLElement>('.poexd-weapon-wrapper')?.style.display).toBe(
       'none',
@@ -628,11 +589,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
   });
 
   it('0% 品質與 0 孔裝備懸停卡顯示 0% → 20%、省略「已插 0」，並為小額神聖石總成本附上次通貨換算', () => {
-    const {
-      cache,
-      normalizer: norm,
-      sorter: sort,
-    } = setup({
+    const { cache, coordinator, fetchBatch } = setup({
       runtime: createMemoryStorage().runtime,
       rates: {
         primary: 'divine',
@@ -655,9 +612,8 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     const wQ0 = makeWeapon('w-q0', { dps: 400, sockets: 0, quality: 0, priceAmount: 2 });
     cache.ingestBatch([wQ0], { sourceSearchId: 's-q0', league: 'Standard' });
     const batch = { searchId: 's-q0', league: 'Standard', results: [wQ0], isNewSearch: true };
-    norm.onFetchBatch(batch);
-    sort.onFetchBatch(batch);
-    sort.apply(results);
+    fetchBatch(batch);
+    coordinator.apply(results);
 
     const inline = document.querySelector<HTMLElement>('[data-id="w-q0"] .poexd-inline-override')!;
     inline.dispatchEvent(new MouseEvent('mouseenter'));
@@ -670,11 +626,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
   });
 
   it('單層分組選單顯示群組標題與 1 孔混插區塊、關閉鈕與外部點擊皆可關閉，且非保護防具批次隱藏保護選項', () => {
-    const {
-      cache,
-      normalizer: norm,
-      sorter: sort,
-    } = setup({
+    const { cache, coordinator, fetchBatch } = setup({
       runtime: createMemoryStorage().runtime,
     });
     const { results, rowTotal } = mountTradeDom(
@@ -691,9 +643,8 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     const sh1 = makeShield('sh1', 26, 400);
     cache.ingestBatch([w1, sh1], { sourceSearchId: 's-tabs', league: 'Standard' });
     const batch = { searchId: 's-tabs', league: 'Standard', results: [w1, sh1], isNewSearch: true };
-    norm.onFetchBatch(batch);
-    sort.onFetchBatch(batch);
-    sort.apply(results);
+    fetchBatch(batch);
+    coordinator.apply(results);
 
     const weaponBtn = rowTotal.querySelector<HTMLButtonElement>('.poexd-weapon-btn')!;
     const weaponPopover = rowTotal.querySelector<HTMLElement>('.poexd-weapon-popover')!;
@@ -753,11 +704,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
   });
 
   it('即使防具預設停在 auto_ward，無符文保護裝備批次仍不會誤判 hasWard 而顯示其他保護選項', () => {
-    const {
-      cache,
-      normalizer: norm,
-      sorter: sort,
-    } = setup({
+    const { cache, coordinator, fetchBatch } = setup({
       runtime: createMemoryStorage({ armourKey: 'auto_ward', armourTier: 'perfect' }).runtime,
     });
     const { results, rowTotal } = mountTradeDom(
@@ -769,9 +716,8 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     const sh1 = makeShield('sh1', 26, 400);
     cache.ingestBatch([sh1], { sourceSearchId: 's-no-ward', league: 'Standard' });
     const batch = { searchId: 's-no-ward', league: 'Standard', results: [sh1], isNewSearch: true };
-    norm.onFetchBatch(batch);
-    sort.onFetchBatch(batch);
-    sort.apply(results);
+    fetchBatch(batch);
+    coordinator.apply(results);
 
     const armourPopover = rowTotal.querySelector<HTMLElement>('.poexd-armour-popover')!;
     // 僅保留目前選中的 auto_ward，其餘 ward_flat / ward_pct 與排序 potential_ward 仍應隱藏
