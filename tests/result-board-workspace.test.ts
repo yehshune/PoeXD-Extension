@@ -277,6 +277,21 @@ describe('Result Board Workspace', () => {
       expect(host.state.savedPrefs).toEqual([]);
     });
 
+    it('每次打開側邊欄重新讀取，反映其他分頁的變更', async () => {
+      const { host, ws } = setup({ storedPrefs: { hideSold: false } });
+      ws.surfaces.attachSidebar();
+      await flushPromises();
+      expect(ws.state.filters.value.hideSold).toBe(false);
+      ws.surfaces.detachSidebar();
+
+      host.state.storedPrefs = { hideSold: true, loadPreset: 20 };
+      ws.surfaces.attachSidebar();
+      await flushPromises();
+
+      expect(ws.state.filters.value.hideSold).toBe(true);
+      expect(ws.state.filters.value.loadPreset).toBe(20);
+    });
+
     it('官方直接模式下側邊欄打開不覆寫官方面板的隱藏已售出', async () => {
       const { host, ws } = setup({ storedPrefs: { hideSold: true } });
       host.ingest(sampleEntries());
@@ -408,8 +423,29 @@ describe('Result Board Workspace', () => {
     });
   });
 
+  it('側邊欄打開期間才監聽釘選；關閉後從官方排序、全部收合重新開始', async () => {
+    const { host, ws } = setup();
+    host.ingest(sampleEntries());
+    await flushPromises();
+    expect(host.state.pinnedSubscriptions).toBe(0);
+
+    ws.surfaces.attachSidebar();
+    host.setPinnedIds(['a1']);
+    ws.projection.setSortMode('price-desc');
+    ws.expansion.expandSeller('Alice#1');
+    expect(host.state.pinnedSubscriptions).toBe(1);
+    expect(ws.actions.isPinned('a1')).toBe(true);
+
+    ws.surfaces.detachSidebar();
+    expect(host.state.pinnedSubscriptions).toBe(0);
+    expect(ws.actions.isPinned('a1')).toBe(false);
+    expect(ws.projection.sortMode.value).toBe('official');
+    expect(ws.expansion.isSellerExpanded('Alice#1')).toBe(false);
+  });
+
   it('dispose 後取消所有訂閱，不再回應狀態變化', async () => {
     const { host, ws } = setup();
+    ws.surfaces.attachSidebar();
     expect(host.state.pinnedSubscriptions).toBe(1);
 
     ws.dispose();

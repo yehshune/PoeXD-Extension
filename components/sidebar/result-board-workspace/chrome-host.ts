@@ -75,16 +75,23 @@ export function createChromeResultBoardWorkspaceHost(
         if (!storage) return () => {};
         const client = createPinnedItemClient(version);
         let active = true;
+        let changed = false;
         const emit = (items: readonly { id: string }[]) => {
           if (active) listener(new Set(items.map((item) => item.id)));
         };
         const unsubscribe =
           typeof chrome !== 'undefined' && chrome.storage.onChanged?.addListener
-            ? client.subscribe(emit)
+            ? client.subscribe((items) => {
+                changed = true;
+                emit(items);
+              })
             : undefined;
+        // 初次讀取晚於儲存變更通知時不可覆寫較新的釘選清單
         void client
           .list()
-          .then(emit)
+          .then((items) => {
+            if (!changed) emit(items);
+          })
           .catch(() => {});
         return () => {
           active = false;

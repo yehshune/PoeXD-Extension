@@ -23,14 +23,15 @@ export function createBoardPrefs(input: BoardPrefsInput) {
   const store = board.filters;
 
   const stored: Partial<Record<ResultBoardPrefKey, unknown>> = {};
-  const userWritten = new Set<ResultBoardPrefKey>();
-  let hydrated = false;
+  /** 目前這次讀取開始後使用者已寫入的鍵：讀回時不得覆寫（唯一的競態保護） */
+  let writtenSinceLoad = new Set<ResultBoardPrefKey>();
+  let loadGeneration = 0;
   let sidebarAttached = false;
 
   const searchVisible = shallowRef(false);
 
   function write(key: ResultBoardPrefKey, value: unknown): void {
-    userWritten.add(key);
+    writtenSinceLoad.add(key);
     stored[key] = value;
     storage.savePref(key, value);
   }
@@ -43,22 +44,26 @@ export function createBoardPrefs(input: BoardPrefsInput) {
     searchVisible.value = stored.searchVisible === true || filters.value.keyword.trim().length > 0;
   }
 
-  void storage
-    .loadPrefs()
-    .then((data) => {
-      if (isDisposed()) return;
-      for (const key of Object.keys(data) as ResultBoardPrefKey[]) {
-        if (!userWritten.has(key)) stored[key] = data[key];
-      }
-      hydrated = true;
-      if (!userWritten.has('loadPreset') && isBoardLoadPreset(stored.loadPreset)) {
-        store.setLoadPreset(stored.loadPreset);
-      }
-      if (sidebarAttached) applySidebarPrefs();
-    })
-    .catch(() => {
-      hydrated = true;
-    });
+  /** 讀取儲存的偏好：建立時讀一次（官方橫條需要批次載入量），每次打開側邊欄再讀一次以反映其他分頁的變更 */
+  function hydrate(): void {
+    const generation = ++loadGeneration;
+    const written = (writtenSinceLoad = new Set());
+    void storage
+      .loadPrefs()
+      .then((data) => {
+        if (isDisposed() || generation !== loadGeneration) return;
+        for (const key of Object.keys(data) as ResultBoardPrefKey[]) {
+          if (!written.has(key)) stored[key] = data[key];
+        }
+        if (!written.has('loadPreset') && isBoardLoadPreset(stored.loadPreset)) {
+          store.setLoadPreset(stored.loadPreset);
+        }
+        if (sidebarAttached) applySidebarPrefs();
+      })
+      .catch(() => {});
+  }
+
+  hydrate();
 
   // 有關鍵字時搜尋列一定要看得到（例如從官方面板輸入後才打開側邊欄）
   watch(
@@ -91,10 +96,9 @@ export function createBoardPrefs(input: BoardPrefsInput) {
     setSearchVisible,
     onSidebarAttached(attached: boolean): void {
       sidebarAttached = attached;
-      if (attached && hydrated) applySidebarPrefs();
-      else if (attached) {
-        searchVisible.value = searchVisible.value || filters.value.keyword.trim().length > 0;
-      }
+      if (!attached) return;
+      applySidebarPrefs();
+      hydrate();
     },
   };
 }

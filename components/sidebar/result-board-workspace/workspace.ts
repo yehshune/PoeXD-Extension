@@ -3,7 +3,15 @@
  * 由側邊欄看板（`attachSidebar`／`detachSidebar`）與官方快速篩選／內嵌賣家帶共用。
  * 只訂閱一次 runtime 的四條狀態流，只跑一份投影；沒有任何介面需要時投影、匯率與字典完全短路。
  */
-import { computed, effectScope, readonly, shallowReadonly, shallowRef, watch } from 'vue';
+import {
+  computed,
+  effectScope,
+  onScopeDispose,
+  readonly,
+  shallowReadonly,
+  shallowRef,
+  watch,
+} from 'vue';
 import { useBoardExpansion } from '@/components/sidebar/result-board/useBoardExpansion';
 import {
   sliceRecordBySeller,
@@ -182,9 +190,17 @@ export function createResultBoardWorkspace(
       { immediate: true },
     );
 
+    let stopPinned: (() => void) | undefined;
+    onScopeDispose(() => stopPinned?.());
+
     function attachSidebar(): void {
       sidebarCount.value += 1;
-      if (sidebarCount.value === 1) prefs.onSidebarAttached(true);
+      if (sidebarCount.value > 1) return;
+      // 釘選狀態只在側邊欄顯示，沒打開時不監聽儲存變更
+      stopPinned = sources.subscribePinnedIds((ids) => {
+        pinnedIds.value = ids;
+      });
+      prefs.onSidebarAttached(true);
     }
 
     /** 側邊欄關閉：同步模式下解除鎖定賣家並退回 none（官方過濾只清除一次） */
@@ -192,7 +208,13 @@ export function createResultBoardWorkspace(
       if (sidebarCount.value === 0) return;
       sidebarCount.value -= 1;
       if (sidebarCount.value > 0) return;
+      stopPinned?.();
+      stopPinned = undefined;
+      pinnedIds.value = new Set();
       prefs.onSidebarAttached(false);
+      // 側邊欄重新打開時與以往一樣從官方排序、全部收合開始
+      sortMode.value = 'official';
+      expansion.resetExpansion();
       if (filters.value.officialFilterMode === 'sidebar-sync') {
         store.selectSellerAccount(null);
         store.setOfficialFilterMode('none');
@@ -217,12 +239,6 @@ export function createResultBoardWorkspace(
       detachSidebar,
     };
   })!;
-
-  cleanups.push(
-    sources.subscribePinnedIds((ids) => {
-      pinnedIds.value = ids;
-    }),
-  );
 
   const { projection, prefs, official, selection, expansion, actions } = built;
 
