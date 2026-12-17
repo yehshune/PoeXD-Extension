@@ -71,7 +71,8 @@ export class ResultModHighlighterAdapter {
       if (!target) return;
       const dataField = element.getAttribute('data-field');
       const shouldHighlight =
-        !!dataField && this.activeStatIds.has(normalizeDataFieldId(dataField));
+        !!dataField &&
+        matchingFilterIds(normalizeDataFieldId(dataField)).some((id) => this.activeStatIds.has(id));
       targets.set(target, (targets.get(target) ?? false) || shouldHighlight);
     });
     targets.forEach((shouldHighlight, target) => {
@@ -141,6 +142,16 @@ function highlightTarget(field: Element): Element | null {
 
 function normalizeDataFieldId(dataField: string): string {
   return dataField.startsWith('stat.') ? dataField.slice('stat.'.length) : dataField;
+}
+
+/** 官方 `explicit.` 篩選也會命中這些分類的詞綴，結果列卻以各自的分類標記 data-field */
+const EXPLICIT_MATCHED_CATEGORIES: ReadonlySet<string> = new Set(['desecrated', 'fractured']);
+
+/** 結果列欄位會被哪些篩選代碼命中：自身代碼，以及褻瀆／破裂詞綴對應的 `explicit.` 代碼 */
+function matchingFilterIds(fieldId: string): string[] {
+  const dot = fieldId.indexOf('.');
+  if (dot < 0 || !EXPLICIT_MATCHED_CATEGORIES.has(fieldId.slice(0, dot))) return [fieldId];
+  return [fieldId, `explicit${fieldId.slice(dot)}`];
 }
 
 function isRecord(value: unknown): value is UnknownRecord {

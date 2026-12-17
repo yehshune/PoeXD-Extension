@@ -43,6 +43,32 @@ describe('result-mod-highlight customization', () => {
     );
   });
 
+  it('never uses the border shorthand on the trade page so official border-image banners survive', () => {
+    // 官方褻瀆詞綴的墨綠橫幅是 border-image；border 簡寫會把它重設成 none
+    const css = buildResultModHighlightCss();
+    expect(css).not.toMatch(/(^|[\s;{])border\s*:/);
+    expect(css).not.toMatch(/border-image/);
+    expect(css).toContain('border-style: solid;');
+  });
+
+  it('keeps highlights visible above the official banner on desecrated lines without framing bar/fill', () => {
+    const css = buildResultModHighlightCss();
+    // 有外框的樣式（glow／subtle）以 outline 疊在橫幅上
+    for (const style of ['glow', 'subtle']) {
+      expect(css).toContain(
+        `[${RESULT_MOD_HIGHLIGHT_STYLE_ATTR}="${style}"] .item-mod--desecrated.poexd-filter-mod-highlight`,
+      );
+    }
+    expect(css).toMatch(/outline: 1px solid var\(--poexd-mod-hl-border\);\s*outline-offset: -1px;/);
+    // bar／fill 原本就沒有外框，不加 outline；bar 的左側線條改由疊在橫幅上方的 ::before 繪製
+    expect(css).not.toMatch(/="(bar|fill)"\][^{]*desecrated[^{]*\{[^}]*outline/);
+    expect(css).toMatch(
+      new RegExp(
+        `\\[${RESULT_MOD_HIGHLIGHT_STYLE_ATTR}="bar"\\] \\.item-mod--desecrated\\.poexd-filter-mod-highlight::before\\s*\\{[^}]*background: var\\(--poexd-mod-hl-bar\\);`,
+      ),
+    );
+  });
+
   it('produces matching preview inline styles for all style and color combinations', () => {
     for (const style of RESULT_MOD_HIGHLIGHT_STYLES) {
       for (const color of RESULT_MOD_HIGHLIGHT_COLORS) {
@@ -155,6 +181,34 @@ describe('result-mod-highlight customization', () => {
         element.textContent?.trim(),
       ),
     ).toEqual(['52% increased Presence Area of Effect']);
+    adapter.cleanup();
+  });
+
+  it('highlights desecrated and fractured result lines matched by an explicit filter', () => {
+    // 官方 explicit 篩選也會命中褻瀆／破裂詞綴，但結果列的 data-field 標的是 stat.desecrated.／stat.fractured.
+    document.body.innerHTML = `
+      <div class="results"><div class="row"><div class="item-popup__content">
+        <div class="item-mod item-mod--desecrated"><span data-field="stat.desecrated.stat_2505884597" class="s lc"><span>Desecrated hit</span></span></div>
+        <div class="item-mod item-mod--fractured"><span data-field="stat.fractured.stat_3398787959" class="s lc"><span>Fractured hit</span></span></div>
+        <div class="item-mod item-mod--desecrated"><span data-field="stat.desecrated.stat_737908626" class="s lc"><span>Unrelated</span></span></div>
+        <div class="item-mod item-mod--implicit"><span data-field="stat.implicit.stat_2505884597" class="s lc"><span>Implicit same stat</span></span></div>
+      </div></div></div>`;
+    const adapter = new ResultModHighlighterAdapter(document);
+    adapter.setEnabled(true);
+    adapter.handleSearchQuery('id', {
+      stats: [
+        {
+          type: 'and',
+          filters: [{ id: 'explicit.stat_2505884597' }, { id: 'explicit.stat_3398787959' }],
+        },
+      ],
+    });
+
+    expect(
+      [...document.querySelectorAll('.poexd-filter-mod-highlight')].map((element) =>
+        element.textContent?.trim(),
+      ),
+    ).toEqual(['Desecrated hit', 'Fractured hit']);
     adapter.cleanup();
   });
 

@@ -77,7 +77,8 @@ export const RESULT_MOD_HIGHLIGHT_PALETTES: Readonly<
 interface StyleLayoutSpec {
   readonly boxShadow: (p: ResultModHighlightPalette) => string;
   readonly backgroundColor: (p: ResultModHighlightPalette) => string;
-  readonly border: (p: ResultModHighlightPalette) => string;
+  /** 1px 實線外框的顏色；null 表示無外框 */
+  readonly borderColor: (p: ResultModHighlightPalette) => string | null;
   readonly padding: string;
   readonly margin: string;
   /** 設定頁置中預覽條用內距（不帶負外距）；省略時沿用 padding */
@@ -100,21 +101,21 @@ const HIGHLIGHT_STYLE_SPECS: Readonly<Record<ResultModHighlightStyle, StyleLayou
     glow: {
       boxShadow: (p) => `0 0 20px ${p.glow}, 0 10px 30px ${p.shadow}`,
       backgroundColor: (p) => p.bg,
-      border: (p) => `1px solid ${p.border}`,
+      borderColor: (p) => p.border,
       padding: '5px',
       margin: '5px 0',
     },
     subtle: {
       boxShadow: () => 'none',
       backgroundColor: (p) => p.bgSubtle,
-      border: (p) => `1px solid ${p.borderSubtle}`,
+      borderColor: (p) => p.borderSubtle,
       padding: '2px 5px',
       margin: '2px 0',
     },
     bar: {
       boxShadow: (p) => `inset 3px 0 0 ${p.bar}`,
       backgroundColor: (p) => p.bgSubtle,
-      border: () => 'none',
+      borderColor: () => null,
       padding: '1px 0 1px 8px',
       margin: '1px 0 1px -8px',
       previewPadding: '1px 8px',
@@ -122,21 +123,29 @@ const HIGHLIGHT_STYLE_SPECS: Readonly<Record<ResultModHighlightStyle, StyleLayou
     fill: {
       boxShadow: () => 'none',
       backgroundColor: (p) => p.bg,
-      border: () => 'none',
+      borderColor: () => null,
       padding: '1px 0 1px 6px',
       margin: '1px 0 1px -6px',
       previewPadding: '1px 6px',
     },
   });
 
+/**
+ * 官方頁只用 border 長寫屬性：`border` 簡寫會連帶把 `border-image` 重設成 none，
+ * 官方褻瀆詞綴的墨綠橫幅就是 border-image，高亮時會被抹掉。
+ */
 function formatStyleDeclarations(
   spec: StyleLayoutSpec,
   palette: ResultModHighlightPalette,
 ): string {
+  const borderColor = spec.borderColor(palette);
+  const border = borderColor
+    ? `border-width: 1px;\n        border-style: solid;\n        border-color: ${borderColor};`
+    : 'border-style: none;';
   return `
         box-shadow: ${spec.boxShadow(palette)};
         background-color: ${spec.backgroundColor(palette)};
-        border: ${spec.border(palette)};
+        ${border}
         padding: ${spec.padding};
         margin: ${spec.margin};`;
 }
@@ -186,6 +195,23 @@ export function buildResultModHighlightCss(): string {
       }
 ${colorRules}
 ${styleRules}
+      /* 官方褻瀆詞綴的墨綠橫幅圖畫在外框與背景之上：有外框的樣式另以 outline 疊一圈高亮框 */
+      [${RESULT_MOD_HIGHLIGHT_STYLE_ATTR}="glow"] .item-mod--desecrated.poexd-filter-mod-highlight,
+      [${RESULT_MOD_HIGHLIGHT_STYLE_ATTR}="subtle"] .item-mod--desecrated.poexd-filter-mod-highlight {
+        outline: 1px solid var(--poexd-mod-hl-border);
+        outline-offset: -1px;
+      }
+      /* 左側線條（inset 陰影）會被橫幅蓋住，改由疊在橫幅上方的偽元素繪製；詞綴列本身已是 position: relative */
+      [${RESULT_MOD_HIGHLIGHT_STYLE_ATTR}="bar"] .item-mod--desecrated.poexd-filter-mod-highlight::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        width: 3px;
+        background: var(--poexd-mod-hl-bar);
+        pointer-events: none;
+      }
       /* poe-next 的技能列是物品內容裡的 inline-block 欄位，沒有外層列；高亮時撐滿整列，外觀與詞綴列一致 */
       .item-popup__content > span.poexd-filter-mod-highlight {
         display: block !important;
@@ -200,6 +226,11 @@ ${styleRules}
     `;
 }
 
+/** 設定頁預覽條在 Shadow DOM 內，沒有官方橫幅要保留，直接用簡寫 */
+function borderShorthand(color: string | null): string {
+  return color ? `1px solid ${color}` : 'none';
+}
+
 /** 供設定頁即時預覽條使用（Shadow DOM 內不吃頁面 `<style>`），與官方頁樣式共用同一份規格定義 */
 export function getResultModHighlightPreviewStyle(
   style: ResultModHighlightStyle,
@@ -210,7 +241,7 @@ export function getResultModHighlightPreviewStyle(
   return {
     boxShadow: spec.boxShadow(palette),
     backgroundColor: spec.backgroundColor(palette),
-    border: spec.border(palette),
+    border: borderShorthand(spec.borderColor(palette)),
     padding: spec.previewPadding ?? spec.padding,
   };
 }
