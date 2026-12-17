@@ -52,7 +52,7 @@
   "tests/tools-pane.test.ts": 826,
   "utils/affix-lexicon.ts": 892,
   "utils/bookmark-transfer.ts": 932,
-  "utils/market-result-translator.ts": 1257,
+  "utils/market-result-translator.ts": 1256,
   "utils/search-records.ts": 1041,
   "utils/similar-item-search/craft.ts": 899,
   "utils/similar-item-search/run.ts": 1268

@@ -135,4 +135,33 @@ describe('createResultTranslator — mismatched data-field stat hash fallback', 
 
     expect(statTexts()).toEqual(['+79最大生命', 'Some brand new unknown stat']);
   });
+
+  it('prefers a later sibling modLines game-wording hash over an earlier sibling tradeStats fallback', () => {
+    document.body.innerHTML = `
+      <div class="item-popup__content">
+        <div class="item-mod item-mod--explicit">
+          <span data-field="stat.explicit.stat_124859000" class="s lc"><span>+79 to maximum Life</span></span>
+        </div>
+        <div class="item-mod item-mod--implicit">
+          <span data-field="stat.implicit.stat_999" class="s lc"><span>119% increased Evasion Rating</span></span>
+        </div>
+        <div class="item-mod item-mod--explicit">
+          <span data-field="stat.explicit.stat_3299347043" class="s lc"><span>Unrelated stat</span></span>
+        </div>
+      </div>`;
+
+    createResultTranslator({
+      ...DATA,
+      tradeStats: {
+        en: {
+          'implicit.stat_999': '# to maximum Life',
+        },
+        localized: {
+          'implicit.stat_999': '市集寫法 # 生命',
+        },
+      },
+    }).translate(document.body);
+
+    expect(statTexts()[0]).toBe('+79最大生命');
+  });
 });
