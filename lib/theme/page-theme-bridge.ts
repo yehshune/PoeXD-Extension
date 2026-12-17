@@ -39,6 +39,7 @@ export const SHADCN_SEMANTIC_VARIABLES = [
 
 export const PAGE_INJECTED_SELECTORS = [
   '.poexd-send-to-console-btn',
+  '.poexd-track-price-btn',
   '.poexd-sortable-ghost',
   '.poexd-sortable-drag',
   '.poexd-filter-mod-highlight',

@@ -86,6 +86,11 @@ function createStubUpgradeFactory(seed: {
 
   const db = {
     objectStoreNames: { contains: (name: string) => name in stores },
+    // v3 會建立 Price Watch 的 store
+    createObjectStore(name: string, options: { keyPath: string }) {
+      stores[name] = { keyPath: String(options.keyPath), rows: new Map() };
+      return { createIndex() {} };
+    },
   } as unknown as IDBDatabase;
 
   const factory = {
@@ -310,5 +315,7 @@ describe('IndexedDB v1 -> v2 account discriminator migration', () => {
       observedAt: 1500,
     });
     expect([...stores.rateLimits.rows.keys()]).toEqual(['international|Exile#1234']);
+    expect(stores).toHaveProperty('priceWatches');
+    expect(stores).toHaveProperty('priceSamples');
   });
 });

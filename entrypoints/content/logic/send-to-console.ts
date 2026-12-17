@@ -28,6 +28,46 @@ const defaultSendToConsolePorts: SendToConsolePorts = {
   dispatchToast: (detail) => dispatchPoeEvent('poexd-toast', detail),
 };
 
+export type CurrentSearchReadPorts = Pick<
+  SendToConsolePorts,
+  'syncSearchFormToUrl' | 'decodeTradeSearchUrl' | 'loadTradeDictionaries' | 'extractQueryMetadata'
+>;
+
+export type CurrentSearchRead =
+  | { ok: true; url: string; name: string; usedFallbackUrl: boolean }
+  | { ok: false; message: string };
+
+/** 把搜尋表單同步成網址，並盡量從查詢條件推出建議名稱（推不出來時 name 為空字串） */
+export async function readCurrentSearch(ports: CurrentSearchReadPorts): Promise<CurrentSearchRead> {
+  let syncedUrl: string;
+  let usedFallbackUrl = false;
+  try {
+    syncedUrl = await ports.syncSearchFormToUrl({
+      onFallback: () => {
+        usedFallbackUrl = true;
+      },
+    });
+  } catch (syncErr) {
+    return { ok: false, message: syncErr instanceof Error ? syncErr.message : String(syncErr) };
+  }
+
+  const url = stripLiveSuffix(syncedUrl).trim();
+  if (!url) return { ok: false, message: t('injectedControls.cannotGetUrl') };
+
+  let name = '';
+  try {
+    const decoded = await ports.decodeTradeSearchUrl(url);
+    if (decoded) {
+      await ports.loadTradeDictionaries(decoded.gameVersion);
+      name =
+        ports.extractQueryMetadata(decoded.query, decoded.gameVersion).suggestedName?.trim() || '';
+    }
+  } catch {
+    // Best-effort name derivation
+  }
+  return { ok: true, url, name, usedFallbackUrl };
+}
+
 export async function sendCurrentSearchToConsole(
   version: PoeVersion,
   ports?: Partial<SendToConsolePorts>,
@@ -46,36 +86,12 @@ export async function sendCurrentSearchToConsole(
   };
 
   try {
-    let syncedUrl: string;
-    let usedFallbackUrl = false;
-    try {
-      syncedUrl = await resolvedPorts.syncSearchFormToUrl({
-        onFallback: () => {
-          usedFallbackUrl = true;
-        },
-      });
-    } catch (syncErr) {
-      notify(syncErr instanceof Error ? syncErr.message : String(syncErr), 'error');
+    const current = await readCurrentSearch(resolvedPorts);
+    if (!current.ok) {
+      notify(current.message, 'error');
       return;
     }
-
-    const cleanUrl = stripLiveSuffix(syncedUrl).trim();
-    if (!cleanUrl) {
-      notify(t('injectedControls.cannotGetUrl'), 'error');
-      return;
-    }
-
-    let derivedName = '';
-    try {
-      const decoded = await resolvedPorts.decodeTradeSearchUrl(cleanUrl);
-      if (decoded) {
-        await resolvedPorts.loadTradeDictionaries(decoded.gameVersion);
-        const meta = resolvedPorts.extractQueryMetadata(decoded.query, decoded.gameVersion);
-        derivedName = meta.suggestedName?.trim() || '';
-      }
-    } catch {
-      // Best-effort name derivation
-    }
+    const { url: cleanUrl, name: derivedName, usedFallbackUrl } = current;
 
     const displayLabel = derivedName || t('injectedControls.unnamedSearch');
 
@@ -116,18 +132,19 @@ export function updateSendToConsoleButtonsLocale(): void {
   });
 }
 
-export function injectSendToConsoleButton(
-  version: PoeVersion,
-  ports?: Partial<SendToConsolePorts>,
-): void {
-  if (document.body?.getAttribute('data-poexd-page-role') === 'live-search-primary') {
-    cleanSendToConsoleButtons();
-    return;
-  }
+export interface SearchControlButtonSpec {
+  className: string;
+  dataAttribute: string;
+  title: string;
+  label: string;
+  onClick: () => Promise<unknown>;
+}
 
+/** 在官方市集搜尋列（`.search-panel .controls`）加一顆按鈕；已存在就不重複加，執行中停用避免連點 */
+export function injectSearchControlButton(spec: SearchControlButtonSpec): void {
   const controlsList = document.querySelectorAll<HTMLElement>('.search-panel .controls');
   controlsList.forEach((controlsEl) => {
-    if (controlsEl.querySelector('.poexd-send-to-console-btn')) return;
+    if (controlsEl.querySelector(`.${spec.className}`)) return;
 
     const targetContainer =
       controlsEl.querySelector<HTMLElement>('.controls-left') ||
@@ -138,10 +155,10 @@ export function injectSendToConsoleButton(
 
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'btn poexd-send-to-console-btn';
-    btn.setAttribute('data-poexd-send-to-console', 'true');
-    btn.title = t('injectedControls.sendToConsoleTitle');
-    btn.textContent = t('injectedControls.sendToConsole');
+    btn.className = `btn ${spec.className}`;
+    btn.setAttribute(spec.dataAttribute, 'true');
+    btn.title = spec.title;
+    btn.textContent = spec.label;
 
     btn.addEventListener('click', async (e) => {
       e.preventDefault();
@@ -150,12 +167,30 @@ export function injectSendToConsoleButton(
       btn.disabled = true;
 
       try {
-        await sendCurrentSearchToConsole(version, ports);
+        await spec.onClick();
       } finally {
         btn.disabled = false;
       }
     });
 
     targetContainer.appendChild(btn);
+  });
+}
+
+export function injectSendToConsoleButton(
+  version: PoeVersion,
+  ports?: Partial<SendToConsolePorts>,
+): void {
+  if (document.body?.getAttribute('data-poexd-page-role') === 'live-search-primary') {
+    cleanSendToConsoleButtons();
+    return;
+  }
+
+  injectSearchControlButton({
+    className: 'poexd-send-to-console-btn',
+    dataAttribute: 'data-poexd-send-to-console',
+    title: t('injectedControls.sendToConsoleTitle'),
+    label: t('injectedControls.sendToConsole'),
+    onClick: () => sendCurrentSearchToConsole(version, ports),
   });
 }

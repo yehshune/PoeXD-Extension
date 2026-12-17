@@ -115,6 +115,7 @@ export function createFakeRuntimeHarness(overrides: Partial<ContentPageRuntimeDe
     setTierHelperEnabled: vi.fn(),
     setAffixSelectorEnabled: vi.fn(),
     setSendToConsoleEnabled: vi.fn(),
+    setTrackPriceEnabled: vi.fn(),
     updatePureBackgroundClass: vi.fn(),
     refreshAffixDisplayLocale: vi.fn(),
   };

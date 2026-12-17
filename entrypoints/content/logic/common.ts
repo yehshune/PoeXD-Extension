@@ -11,6 +11,11 @@ import {
   injectSendToConsoleButton,
   updateSendToConsoleButtonsLocale,
 } from './send-to-console';
+import {
+  cleanTrackPriceButtons,
+  injectTrackPriceButton,
+  updateTrackPriceButtonsLocale,
+} from './track-price';
 import { createTierSlotController } from './tier-slot-controller';
 import {
   cleanStatGroupTemplateSlots,
@@ -25,6 +30,7 @@ export interface FilterDomEnhancements {
   setTierHelperEnabled(enabled: boolean): void;
   setAffixSelectorEnabled(enabled: boolean): void;
   setSendToConsoleEnabled(enabled: boolean): void;
+  setTrackPriceEnabled(enabled: boolean): void;
   updatePureBackgroundClass(enable: boolean): void;
   refreshAffixDisplayLocale(): void;
 }
@@ -36,6 +42,7 @@ export function createFilterDomEnhancements(version: PoeVersion): FilterDomEnhan
   let tierHelperEnabled = true;
   let affixSelectorEnabled = true;
   let sendToConsoleEnabled = true;
+  let trackPriceEnabled = true;
   let unregisterRefresher: (() => void) | undefined;
 
   const isCurrentGeneration = (gen: number): boolean => gen === generation;
@@ -60,6 +67,9 @@ export function createFilterDomEnhancements(version: PoeVersion): FilterDomEnhan
       if (sendToConsoleEnabled) {
         injectSendToConsoleButton(version);
       }
+      if (trackPriceEnabled) {
+        injectTrackPriceButton();
+      }
       if (tierHelperEnabled) {
         void tierSlotController.sync(gen);
       }
@@ -74,6 +84,7 @@ export function createFilterDomEnhancements(version: PoeVersion): FilterDomEnhan
     tierSlotController.clear();
     injectedControls.cleanFilterGroupButtons();
     cleanSendToConsoleButtons();
+    cleanTrackPriceButtons();
     filterDragDrop.cleanup();
     activeFiltersBar.cleanup();
     cleanStatGroupTemplateSlots();
@@ -155,6 +166,16 @@ export function createFilterDomEnhancements(version: PoeVersion): FilterDomEnhan
       }
     },
 
+    setTrackPriceEnabled(enabled: boolean): void {
+      if (enabled === trackPriceEnabled) return;
+      trackPriceEnabled = enabled;
+      if (!enabled) {
+        cleanTrackPriceButtons();
+      } else if (initialized && editorEnabled) {
+        injectTrackPriceButton();
+      }
+    },
+
     updatePureBackgroundClass(enable: boolean): void {
       injectedControls.updatePureBackgroundClass(enable);
     },
@@ -162,6 +183,7 @@ export function createFilterDomEnhancements(version: PoeVersion): FilterDomEnhan
     refreshAffixDisplayLocale(): void {
       injectedControls.updateInjectedControlsLocale();
       updateSendToConsoleButtonsLocale();
+      updateTrackPriceButtonsLocale();
       activeFiltersBar.refreshLocale();
       if (initialized && editorEnabled && tierHelperEnabled) {
         void tierSlotController.sync(generation);

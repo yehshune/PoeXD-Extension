@@ -9,9 +9,13 @@ import { detectTradeContextFromUrl, type PoeVersion } from '../trade-context';
 import type { TradeLeague } from '../trade-leagues';
 import { resolveTradeRealmId, TRADE_PAGE_MATCH_PATTERNS } from '../trade-realms';
 import { MARKET_ANALYTICS_PAGE_PATH } from './background-constants';
-import { exportSaleLedgerBackup, importSaleLedgerBackup } from './ledger-backup';
+import { exportMarketAnalyticsBackup, importMarketAnalyticsBackup } from './ledger-backup';
 import type { SaleLedgerStore } from './ledger-store';
-import { createIndexedDbSaleLedgerStore } from './indexeddb-ledger-store';
+import {
+  createIndexedDbSaleLedgerStore,
+  openMarketAnalyticsDatabase,
+  reusableDatabase,
+} from './indexeddb-ledger-store';
 import { encodeFocusHash, focusFromTradeUrl, type MarketAnalyticsFocus } from './page-focus';
 import {
   parseMarketAnalyticsCommand,
@@ -35,6 +39,9 @@ import {
 } from './sale-ledger-coordinator';
 import { createDailySnapshotFetcher, type SaleRateSource } from './sale-valuation';
 import { isMarketAnalyticsModuleEnabled } from './module-switch';
+import type { PriceWatchCoordinator } from './price-watch-coordinator';
+import { isPriceWatchChange } from './price-watch-messaging';
+import { registerPriceWatchBackground } from './price-watch-background';
 
 export const MARKET_ANALYTICS_POLL_ALARM = 'poexd-market-analytics-poll';
 /** 鬧鐘每 5 分鐘醒一次；實際是否輪詢由協調器依使用者設定的間隔決定 */
@@ -238,9 +245,22 @@ export async function executeMarketAnalyticsCommand(
   coordinator: SaleLedgerCoordinator,
   store: SaleLedgerStore,
   command: MarketAnalyticsCommand,
-  options: { now: () => number },
+  options: { now: () => number; priceWatches: PriceWatchCoordinator },
 ): Promise<unknown> {
+  const { priceWatches } = options;
   switch (command.type) {
+    case 'listPriceWatches':
+      return priceWatches.overview();
+    case 'createPriceWatch':
+      return priceWatches.create(command.request);
+    case 'editPriceWatch':
+      return priceWatches.edit(command.request.id, command.request.edit);
+    case 'deletePriceWatch':
+      return priceWatches.remove(command.request.id);
+    case 'listPriceSamples':
+      return priceWatches.listSamples(command.request.id);
+    case 'samplePriceWatchNow':
+      return priceWatches.sampleNow(command.request.id);
     case 'syncNow':
       return coordinator.syncNow(command.request);
     case 'listSyncSources':
@@ -264,9 +284,13 @@ export async function executeMarketAnalyticsCommand(
     case 'setSettings':
       return coordinator.setSettings(command.request);
     case 'exportBackup':
-      return exportSaleLedgerBackup(store, options.now(), command.request);
+      return exportMarketAnalyticsBackup(store, priceWatches, options.now(), command.request);
     case 'importBackup': {
-      const outcome = await importSaleLedgerBackup(store, command.request.backup);
+      const outcome = await importMarketAnalyticsBackup(
+        store,
+        priceWatches,
+        command.request.backup,
+      );
       if (outcome.ok) coordinator.notifyRestored();
       return outcome;
     }
@@ -320,11 +344,15 @@ export function registerMarketAnalyticsBackground(options: {
   messenger?: Messenger;
 }): SaleLedgerCoordinator {
   const messenger = options.messenger ?? extensionMessaging;
-  const store = createIndexedDbSaleLedgerStore();
+  // 帳本與價格追蹤共用同一個資料庫連線
+  const openDb = reusableDatabase(openMarketAnalyticsDatabase);
+  const store = createIndexedDbSaleLedgerStore(openDb);
   const rates = createBackgroundSaleRateSource(options.economy);
+  const tradeRelay = createChromeTradeTabRelay(messenger);
+  const priceWatches = registerPriceWatchBackground({ openDb, tradeRelay, messenger });
   const coordinator = createSaleLedgerCoordinator({
     store,
-    relay: createChromeTradeTabRelay(messenger),
+    relay: tradeRelay,
     rates,
     settings: createChromeSalePollingSettingsStore(),
     schedule: createChromeSalePollScheduleStore(),
@@ -332,18 +360,21 @@ export function registerMarketAnalyticsBackground(options: {
   });
 
   const broadcast = async (change: MarketAnalyticsChange) => {
-    const tabIds = await options.listTradeTabIds();
+    // 價格追蹤的變動只有市集統計頁需要，不必送到每個市集分頁
+    const tabIds = isPriceWatchChange(change) ? [] : await options.listTradeTabIds();
     await Promise.allSettled([
       ...tabIds.map((tabId) => messenger.sendMessage('marketAnalytics:change', change, tabId)),
       // 沒有開著的擴充頁時 runtime 訊息會失敗，屬正常情況
       messenger.sendMessage('marketAnalytics:change', change).catch(() => undefined),
     ]);
   };
-  coordinator.subscribe((change) => {
+  const onChange = (change: MarketAnalyticsChange) => {
     void broadcast(change).catch((error: unknown) =>
       console.error('[MarketAnalytics] Change broadcast failed:', error),
     );
-  });
+  };
+  coordinator.subscribe(onChange);
+  priceWatches.subscribe(onChange);
 
   messenger.onMessage('marketAnalytics:ingest', async ({ data, sender }) => {
     const url = sender?.tab?.url;
@@ -374,6 +405,7 @@ export function registerMarketAnalyticsBackground(options: {
       try {
         const value = await executeMarketAnalyticsCommand(coordinator, store, command, {
           now: Date.now,
+          priceWatches,
         });
         return { ok: true, value };
       } catch (error) {

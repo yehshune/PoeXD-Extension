@@ -332,6 +332,25 @@ describe('Market Analytics page version/league selectors and manual sync', () =>
     return container;
   }
 
+  it('switches to the price watch module and back', async () => {
+    const view = await mountMarketAnalyticsPage(
+      {
+        listPriceWatches: () => ({ watches: [], estimatedCycleMinutes: 0, cycleStretched: false }),
+      },
+      '[data-ma-empty]',
+    );
+    const tab = view.querySelector<HTMLButtonElement>('[data-ma-module="price-watch"]')!;
+    tab.click();
+    await vi.waitFor(() => expect(view.querySelector('[data-ma-pw-empty]')).not.toBeNull());
+    expect(tab.getAttribute('aria-current')).toBe('page');
+    expect(view.querySelector('[data-ma-sync-now]')).toBeNull();
+    expect(callMarketAnalytics).toHaveBeenCalledWith('listPriceWatches');
+
+    view.querySelector<HTMLButtonElement>('[data-ma-module="sales"]')!.click();
+    await vi.waitFor(() => expect(view.querySelector('[data-ma-empty]')).not.toBeNull());
+    expect(view.querySelector('[data-ma-price-watch]')).toBeNull();
+  });
+
   it('switches versions, leagues and accounts without hitting history, and syncs only on button click', async () => {
     const view = await mountMarketAnalyticsPage({
       listPartitions: () => [

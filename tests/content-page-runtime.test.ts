@@ -112,6 +112,14 @@ describe('ContentPageRuntime', () => {
     await vi.waitFor(() => {
       expect(normal.filterEnhancements.setSendToConsoleEnabled).toHaveBeenLastCalledWith(false);
     });
+    expect(normal.filterEnhancements.setTrackPriceEnabled).toHaveBeenLastCalledWith(
+      DEFAULT_PREFERENCES.sidebarModuleMarketAnalytics,
+    );
+
+    normal.preferences.emit({ sidebarModuleMarketAnalytics: false });
+    await vi.waitFor(() => {
+      expect(normal.filterEnhancements.setTrackPriceEnabled).toHaveBeenLastCalledWith(false);
+    });
 
     normal.pageLoadGateDeferred.resolve();
     await normalStart;

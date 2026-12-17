@@ -2,6 +2,7 @@ import { computed, onScopeDispose, shallowRef, watch } from 'vue';
 import { t } from '@/utils/i18n';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { callMarketAnalytics } from '@/utils/market-analytics/client';
+import { isPriceWatchChange } from '@/utils/market-analytics/price-watch-messaging';
 import {
   isSameLeagueKey,
   partitionKeyString,
@@ -142,7 +143,8 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
   );
 
   let debounce: ReturnType<typeof setTimeout> | undefined;
-  const stopChanges = extensionMessaging.onMessage('marketAnalytics:change', () => {
+  const stopChanges = extensionMessaging.onMessage('marketAnalytics:change', ({ data }) => {
+    if (isPriceWatchChange(data)) return;
     clearTimeout(debounce);
     debounce = setTimeout(() => void refreshAll(), CHANGE_DEBOUNCE_MS);
   });
@@ -324,11 +326,18 @@ export function useLedgerManagement(workspace: LedgerWorkspacePort, host: Ledger
         host.toast(t('marketAnalytics.settings.backupInvalid'), 'error');
         return;
       }
+      const message = t('marketAnalytics.settings.backupImported', {
+        inserted: outcome.inserted,
+        skipped: outcome.skipped,
+      });
+      // 第 1 版備份與沒有價格追蹤的備份只顯示售出紀錄
       host.toast(
-        t('marketAnalytics.settings.backupImported', {
-          inserted: outcome.inserted,
-          skipped: outcome.skipped,
-        }),
+        outcome.priceWatches > 0 || outcome.priceSamples > 0
+          ? `${message}${t('marketAnalytics.settings.backupImportedWatches', {
+              watches: outcome.priceWatches,
+              samples: outcome.priceSamples,
+            })}`
+          : message,
         'success',
       );
       await refreshAll();

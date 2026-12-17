@@ -280,7 +280,7 @@ const CSV_COLUMNS = [
   'mods',
 ] as const;
 
-function csvCell(value: string | number | undefined): string {
+export function csvCell(value: string | number | undefined): string {
   if (value === undefined) return '';
   const text = String(value);
   // 防止試算表把 = + - @ 開頭的內容當成公式執行
