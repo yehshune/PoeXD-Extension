@@ -723,6 +723,8 @@ describe('formatPobSlot', () => {
   it('把 PoB 的部位名稱換成介面語言；認不得的保留原文', () => {
     expect(formatPobSlot('Weapon 1')).toBe('主手');
     expect(formatPobSlot('Weapon 2 Swap')).toBe('副手（切換）');
+    expect(formatPobSlot('Weapon 1 Set 3')).toBe('主手（第三組）');
+    expect(formatPobSlot('Weapon 2 Set 3')).toBe('副手（第三組）');
     expect(formatPobSlot('Body Armour')).toBe('胸甲');
     expect(formatPobSlot('Ring 2')).toBe('戒指 2');
     expect(formatPobSlot('Flask 5')).toBe('藥劑 5');

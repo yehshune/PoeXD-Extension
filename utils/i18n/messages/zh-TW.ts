@@ -608,6 +608,8 @@ export const ZH_TW_MESSAGES = {
   'pobBuild.slot.offHand': '副手',
   'pobBuild.slot.mainHandSwap': '主手（切換）',
   'pobBuild.slot.offHandSwap': '副手（切換）',
+  'pobBuild.slot.mainHandSet3': '主手（第三組）',
+  'pobBuild.slot.offHandSet3': '副手（第三組）',
   'pobBuild.slot.helmet': '頭部',
   'pobBuild.slot.bodyArmour': '胸甲',
   'pobBuild.slot.gloves': '手套',

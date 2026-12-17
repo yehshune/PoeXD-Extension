@@ -63,9 +63,16 @@ const CELL_SLOTS: Readonly<Record<string, GearCellId>> = {
   Belt: 'belt',
 };
 
-const SWAP_SLOTS: Readonly<Record<string, 'weapon1' | 'weapon2'>> = {
-  'Weapon 1 Swap': 'weapon1',
-  'Weapon 2 Swap': 'weapon2',
+export type WeaponCellId = 'weapon1' | 'weapon2';
+/** 一組武器的主手與副手 */
+export type WeaponSet<T> = Partial<Record<WeaponCellId, T>>;
+
+/** 第二組（切換）與第三組（昇華「獲得額外武器組」）武器：部位 → [組別索引, 格子] */
+const EXTRA_WEAPON_SLOTS: Readonly<Record<string, readonly [setIndex: 1 | 2, WeaponCellId]>> = {
+  'Weapon 1 Swap': [1, 'weapon1'],
+  'Weapon 2 Swap': [1, 'weapon2'],
+  'Weapon 1 Set 3': [2, 'weapon1'],
+  'Weapon 2 Set 3': [2, 'weapon2'],
 };
 
 export const FLASK_COUNT = 5;
@@ -91,8 +98,11 @@ const WICKERMAN_ORDER: readonly string[] = [
 
 export interface GearLayout<T extends GearLayoutEntry> {
   equipped: Partial<Record<GearCellId, T>>;
-  swap: Partial<Record<'weapon1' | 'weapon2', T>>;
-  hasSwap: boolean;
+  /**
+   * 武器組，依序為第一組（就是 equipped 的主副手）、第二組、第三組。只列到最後一組有武器的為止，
+   * 中間空著的組仍保留，編號才會和遊戲一致；只有一組時不需要切換。
+   */
+  weaponSets: WeaponSet<T>[];
   /** 固定五格，沒有的格子為 undefined */
   flasks: (T | undefined)[];
   charms: T[];
@@ -115,7 +125,7 @@ function jewelKind(entry: GearLayoutEntry): 'cluster' | 'regular' | 'abyssal' | 
 
 export function gearLayout<T extends GearLayoutEntry>(entries: readonly T[]): GearLayout<T> {
   const equipped: Partial<Record<GearCellId, T>> = {};
-  const swap: Partial<Record<'weapon1' | 'weapon2', T>> = {};
+  const extraSets: [WeaponSet<T>, WeaponSet<T>] = [{}, {}];
   const flasks: (T | undefined)[] = Array.from({ length: FLASK_COUNT }, () => undefined);
   const charms: T[] = [];
   const wickerman: T[] = [];
@@ -126,11 +136,11 @@ export function gearLayout<T extends GearLayoutEntry>(entries: readonly T[]): Ge
   for (const entry of entries) {
     const slot = entry.slot ?? '';
     const cell = Object.hasOwn(CELL_SLOTS, slot) ? CELL_SLOTS[slot] : undefined;
-    const swapCell = Object.hasOwn(SWAP_SLOTS, slot) ? SWAP_SLOTS[slot] : undefined;
+    const extra = Object.hasOwn(EXTRA_WEAPON_SLOTS, slot) ? EXTRA_WEAPON_SLOTS[slot] : undefined;
     const flask = numberOf(FLASK_SLOT, slot);
     const jewel = jewelKind(entry);
     if (cell && !equipped[cell]) equipped[cell] = entry;
-    else if (swapCell && !swap[swapCell]) swap[swapCell] = entry;
+    else if (extra && !extraSets[extra[0] - 1][extra[1]]) extraSets[extra[0] - 1][extra[1]] = entry;
     else if (flask >= 1 && flask <= FLASK_COUNT && !flasks[flask - 1]) flasks[flask - 1] = entry;
     else if (CHARM_SLOT.test(slot)) charms.push(entry);
     else if (WICKERMAN_ORDER.includes(slot)) wickerman.push(entry);
@@ -144,10 +154,16 @@ export function gearLayout<T extends GearLayoutEntry>(entries: readonly T[]): Ge
   const byCharm = (a: T, b: T) =>
     numberOf(CHARM_SLOT, a.slot ?? '') - numberOf(CHARM_SLOT, b.slot ?? '');
 
+  const hasWeapon = (set: WeaponSet<T>) => Boolean(set.weapon1 || set.weapon2);
+  const lastExtraSet = extraSets.findLastIndex(hasWeapon);
+  const weaponSets: WeaponSet<T>[] = [
+    { weapon1: equipped.weapon1, weapon2: equipped.weapon2 },
+    ...extraSets.slice(0, lastExtraSet + 1),
+  ];
+
   return {
     equipped,
-    swap,
-    hasSwap: Boolean(swap.weapon1 || swap.weapon2),
+    weaponSets,
     flasks,
     charms: [...charms].sort(byCharm),
     wickerman: [...wickerman].sort(bySlotOrder),

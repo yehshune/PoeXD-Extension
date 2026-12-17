@@ -17,6 +17,7 @@ import {
   gearLayout,
   type GearCell,
   type GearCellId,
+  type WeaponCellId,
 } from './pob-gear-layout';
 import type { ShoppingRow, SocketContent } from './pob-build-view';
 
@@ -35,33 +36,44 @@ const emit = defineEmits<{
   toggleDone: [key: string];
   /** 點插槽裡的寶石（開該寶石的設定框） */
   selectContent: [content: SocketContent, event: Event];
-  /** 切換主副武器組（通知外層關閉已開啟的預覽，避免錨點脫離 DOM） */
+  /** 切換武器組（通知外層關閉已開啟的預覽，避免錨點脫離 DOM） */
   weaponSetChange: [];
 }>();
 
-const showSwap = shallowRef(false);
+/** 選取的武器組索引（0 = 第一組） */
+const selectedWeaponSet = shallowRef(0);
 
 const layout = computed(() => gearLayout(props.rows));
-const effectiveShowSwap = computed(() => layout.value.hasSwap && showSwap.value);
+const weaponSetCount = computed(() => layout.value.weaponSets.length);
+/** 選取的組別被移除時（例如換了項目集）立即退回第一組，不卡在空格 */
+const effectiveWeaponSet = computed(() =>
+  selectedWeaponSet.value < weaponSetCount.value ? selectedWeaponSet.value : 0,
+);
 
-watch(
-  () => layout.value.hasSwap,
-  (hasSwap) => {
-    if (!hasSwap) showSwap.value = false;
-  },
+watch(weaponSetCount, (count) => {
+  if (selectedWeaponSet.value >= count) selectedWeaponSet.value = 0;
+});
+
+/** 武器組切換鈕的值與文字：'1' → I、'2' → II、'3' → III */
+const WEAPON_SET_NUMERALS = ['I', 'II', 'III'] as const;
+const weaponSetOptions = computed(() =>
+  WEAPON_SET_NUMERALS.slice(0, weaponSetCount.value).map((label, index) => ({
+    value: String(index + 1),
+    label,
+  })),
 );
 
 /** 主裝備欄的每一格（空格也要畫出來，看得出缺哪個部位；第三戒指只有裝了才畫） */
-const isWeapon = (id: GearCellId): id is 'weapon1' | 'weapon2' =>
-  id === 'weapon1' || id === 'weapon2';
+const isWeapon = (id: GearCellId): id is WeaponCellId => id === 'weapon1' || id === 'weapon2';
 
 const cells = computed(() =>
   (Object.keys(GEAR_CELLS) as GearCellId[])
     .map((id) => ({
       id,
       cell: GEAR_CELLS[id],
-      row:
-        effectiveShowSwap.value && isWeapon(id) ? layout.value.swap[id] : layout.value.equipped[id],
+      row: isWeapon(id)
+        ? layout.value.weaponSets[effectiveWeaponSet.value][id]
+        : layout.value.equipped[id],
     }))
     .filter(({ id, row }) => id !== 'ring3' || row),
 );
@@ -119,10 +131,10 @@ const tileTitle = (row: ShoppingRow) =>
     .join(' · ');
 
 const onWeaponSetChange = (value: unknown) => {
-  if (value !== '1' && value !== '2') return;
-  const next = value === '2';
-  if (next === effectiveShowSwap.value) return;
-  showSwap.value = next;
+  const next = Number(value) - 1;
+  if (!Number.isInteger(next) || next < 0 || next >= weaponSetCount.value) return;
+  if (next === effectiveWeaponSet.value) return;
+  selectedWeaponSet.value = next;
   emit('weaponSetChange');
 };
 
@@ -147,7 +159,7 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
     class="relative flex flex-col gap-[var(--pxd-space-sm)] bg-card p-[var(--pxd-space-md)]"
   >
     <div class="pxd-gear-body">
-      <div v-if="layout.hasSwap" class="grid grid-cols-8 gap-[var(--pxd-space-xs)]">
+      <div v-if="weaponSetCount > 1" class="grid grid-cols-8 gap-[var(--pxd-space-xs)]">
         <div
           v-for="side in ['left', 'right'] as const"
           :key="side"
@@ -158,24 +170,20 @@ const tileIconStyle = (row: ShoppingRow, cell: GearCell) => {
             type="single"
             variant="outline"
             size="sm"
-            :model-value="effectiveShowSwap ? '2' : '1'"
+            :model-value="String(effectiveWeaponSet + 1)"
             :aria-label="t('pobBuild.gear.weaponSet')"
-            class="inline-grid grid-cols-2"
+            class="inline-grid"
+            :class="weaponSetCount > 2 ? 'grid-cols-3' : 'grid-cols-2'"
             @update:model-value="onWeaponSetChange"
           >
             <ToggleGroupItem
-              value="1"
+              v-for="option in weaponSetOptions"
+              :key="option.value"
+              :value="option.value"
               data-pob-build-gear-swap
               class="px-[var(--button-padding-x-sm)] font-bold"
             >
-              I
-            </ToggleGroupItem>
-            <ToggleGroupItem
-              value="2"
-              data-pob-build-gear-swap
-              class="px-[var(--button-padding-x-sm)] font-bold"
-            >
-              II
+              {{ option.label }}
             </ToggleGroupItem>
           </ToggleGroup>
         </div>

@@ -655,6 +655,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pobBuild.slot.offHand': 'Off hand',
   'pobBuild.slot.mainHandSwap': 'Main hand (swap)',
   'pobBuild.slot.offHandSwap': 'Off hand (swap)',
+  'pobBuild.slot.mainHandSet3': 'Main hand (set 3)',
+  'pobBuild.slot.offHandSet3': 'Off hand (set 3)',
   'pobBuild.slot.helmet': 'Helmet',
   'pobBuild.slot.bodyArmour': 'Body Armour',
   'pobBuild.slot.gloves': 'Gloves',

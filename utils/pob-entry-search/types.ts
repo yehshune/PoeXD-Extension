@@ -26,7 +26,7 @@ export const RARE_SEARCH_MODES: readonly RareSearchMode[] = ['base', 'category']
 export const DEFAULT_RARE_SEARCH: RareSearchMode = 'base';
 /** 市集稀有度條件的「非傳奇」選項 */
 export const NON_UNIQUE_RARITY = 'nonunique';
-export const OFF_HAND_SLOT = /^Weapon 2(?: Swap)?$/;
+export const OFF_HAND_SLOT = /^Weapon 2(?: Swap| Set 3)?$/;
 
 export type ShoppingEntryKind = 'unique' | 'equipment' | 'gem';
 export type ShoppingModKind = 'implicit' | 'enchant' | 'explicit' | 'crafted';

@@ -157,8 +157,8 @@ const CLUSTER_JEWEL_BASE = /Cluster Jewel$/;
 const MIN_BASE_NAME_LENGTH = 4;
 /** 連結數到這個數量才帶入搜尋（四連以下很容易自己做） */
 const MIN_SEARCHED_LINKS = 5;
-/** 武器：同一句詞綴優先對到市集標 `(Local)` 的代碼 */
-const WEAPON_SLOT = /^Weapon \d(?: Swap)?$/;
+/** 武器（含切換武器組與第三武器組 `Set 3`）：同一句詞綴優先對到市集標 `(Local)` 的代碼 */
+const WEAPON_SLOT = /^Weapon \d(?: Swap| Set 3)?$/;
 /** 防具：只有防禦類詞綴是 Local（攻擊速度、命中這類 Local 只有武器才有） */
 const ARMOUR_SLOT = /^(Helmet|Body Armour|Gloves|Boots)$/;
 const KEY_SEPARATOR = '\u0000';
@@ -168,6 +168,8 @@ const SLOT_ORDER: readonly string[] = [
   'Weapon 2',
   'Weapon 1 Swap',
   'Weapon 2 Swap',
+  'Weapon 1 Set 3',
+  'Weapon 2 Set 3',
   'Helmet',
   'Body Armour',
   'Gloves',

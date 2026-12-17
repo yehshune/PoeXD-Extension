@@ -610,6 +610,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pobBuild.slot.offHand': '副手',
   'pobBuild.slot.mainHandSwap': '主手（切换）',
   'pobBuild.slot.offHandSwap': '副手（切换）',
+  'pobBuild.slot.mainHandSet3': '主手（第三组）',
+  'pobBuild.slot.offHandSet3': '副手（第三组）',
   'pobBuild.slot.helmet': '头部',
   'pobBuild.slot.bodyArmour': '胸甲',
   'pobBuild.slot.gloves': '手套',

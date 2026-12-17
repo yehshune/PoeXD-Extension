@@ -63,11 +63,25 @@ describe('gearLayout：PoB 部位放到遊戲裝備欄的格子', () => {
     });
   });
 
-  it('備用武器另外分出，有備用武器時才需要切換', () => {
-    expect(layout.swap.weapon1?.slot).toBe('Weapon 1 Swap');
-    expect(layout.swap.weapon2?.slot).toBe('Weapon 2 Swap');
-    expect(layout.hasSwap).toBe(true);
-    expect(gearLayout([row('Weapon 1')]).hasSwap).toBe(false);
+  it('武器組依序分出，第一組就是裝備欄的主副手；只有一組時不需要切換', () => {
+    expect(layout.weaponSets.map((set) => [set.weapon1?.slot, set.weapon2?.slot])).toEqual([
+      ['Weapon 1', 'Weapon 2'],
+      ['Weapon 1 Swap', 'Weapon 2 Swap'],
+    ]);
+    expect(gearLayout([row('Weapon 1')]).weaponSets).toHaveLength(1);
+  });
+
+  it('第三武器組（PoB 的 Set 3）另成一組；第二組空著時仍保留編號', () => {
+    const sets = gearLayout([
+      row('Weapon 1', 'Extravagant Crossbow'),
+      row('Weapon 1 Set 3', 'Changeling Talisman'),
+      row('Weapon 2 Set 3', 'Crucible Tower Shield'),
+    ]).weaponSets;
+    expect(sets.map((set) => [set.weapon1?.slot, set.weapon2?.slot])).toEqual([
+      ['Weapon 1', undefined],
+      [undefined, undefined],
+      ['Weapon 1 Set 3', 'Weapon 2 Set 3'],
+    ]);
   });
 
   it('藥劑依編號放到五格，沒有的格子留空', () => {

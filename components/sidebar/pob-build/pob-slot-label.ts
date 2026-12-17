@@ -8,6 +8,9 @@ const FIXED_SLOTS: Readonly<Record<string, I18nKey>> = {
   'Weapon 2': 'pobBuild.slot.offHand',
   'Weapon 1 Swap': 'pobBuild.slot.mainHandSwap',
   'Weapon 2 Swap': 'pobBuild.slot.offHandSwap',
+  // 第三武器組（昇華「獲得額外武器組」）
+  'Weapon 1 Set 3': 'pobBuild.slot.mainHandSet3',
+  'Weapon 2 Set 3': 'pobBuild.slot.offHandSet3',
   Helmet: 'pobBuild.slot.helmet',
   'Body Armour': 'pobBuild.slot.bodyArmour',
   Gloves: 'pobBuild.slot.gloves',
