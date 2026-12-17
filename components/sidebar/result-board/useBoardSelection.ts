@@ -1,6 +1,5 @@
 import { computed, toValue, type MaybeRefOrGetter } from 'vue';
 import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
-import { copyBoardStashRegex } from '@/utils/result-board/board-actions';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import {
   sumPrices,
@@ -93,7 +92,7 @@ interface PickStateSnapshot {
 }
 
 /**
- * 賣家檢視的勾選狀態（預設全選可直購且未售出物品，與官方內嵌賣家列共用存放區）、小計快取與倉庫搜尋 regex 複製。
+ * 賣家檢視的勾選狀態（預設全選可直購且未售出物品，與官方內嵌賣家列共用存放區）、小計快取與倉庫搜尋 regex。
  */
 export function useBoardSelection({
   version,
@@ -197,7 +196,6 @@ export function useBoardSelection({
     sellerPickStateByAccount,
     sellerMarksByAccount,
     stashRegexForEntries,
-    copyStashRegex: copyBoardStashRegex,
     resetSelection,
   };
 }

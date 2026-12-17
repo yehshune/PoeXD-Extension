@@ -32,6 +32,7 @@ const { copiedKey, handleCopy, parts, pickedCount, tabBusy, tabVisited, warnings
     marks: () => props.marks,
     isPicked: () => props.isPicked,
     travelStates: () => props.travelStates,
+    stashCopy: board.stashCopy,
   });
 </script>
 

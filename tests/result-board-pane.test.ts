@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "https://www.pathofexile.com/trade/search/Covens" }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { disposeResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
 import { createApp, h, nextTick } from 'vue';
 import ResultBoardPane from '@/components/sidebar/result-board/ResultBoardPane.vue';
 import { ResultBoardRuntime } from '@/entrypoints/content/logic/result-board-runtime';
@@ -122,6 +123,7 @@ describe('ResultBoardPane interactions, translation, instant-only filter & persi
   afterEach(() => {
     unmount?.();
     unmount = undefined;
+    disposeResultBoardWorkspace(runtime);
     runtime.cleanup();
     container.remove();
     (globalThis as { chrome?: unknown }).chrome = previousChrome;

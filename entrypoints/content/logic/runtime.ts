@@ -34,6 +34,7 @@ import {
 import { parseSearchResultSummary } from '@/utils/result-board/board-events';
 import { getTradeResultCache, type TradeResultCache } from '@/utils/trade-result-cache';
 import { getResultBoardRuntime, type ResultBoardRuntime } from './result-board-runtime';
+import { disposeResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
 import {
   mountResultBoardQuickFilterHost,
   type ResultBoardQuickFilterHost,
@@ -391,6 +392,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
     // 搜尋結果看板只在一般頁啟用（確定頁面角色後才允許）
     const resultBoard = deps.getResultBoardRuntime();
     disposables.add(() => resultBoard.cleanup());
+    disposables.add(() => disposeResultBoardWorkspace(resultBoard as ResultBoardRuntime));
     let resultBoardAllowed = false;
     let resultBoardQuickFilterHost: ResultBoardQuickFilterHost | null = null;
     let filterShortcutHost: FilterShortcutHost | null = null;

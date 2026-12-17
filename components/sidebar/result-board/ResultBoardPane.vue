@@ -3,7 +3,7 @@
  * 搜尋結果看板（GLOSSARY.md「Result Board」）：這次搜尋已取得的結果，以物品清單或賣家清單檢視。
  * 不改動官方結果列；載入更多透過官方按鈕（ADR-0018）。
  */
-import { computed, nextTick, onMounted, onUnmounted, shallowRef, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue';
 import {
   ArrowUpDown,
   Check,
@@ -34,15 +34,12 @@ import {
   resolveEffectiveOverrideMetric,
 } from '@/utils/result-board/board-override';
 import {
-  isBoardLoadPreset,
   loadPresetLabel,
   triggerBoardLoad,
   type BoardLoadPreset,
 } from '@/utils/result-board/board-load-preset';
 import { MIN_OFFICIAL_SELLER_COUNT } from '@/utils/result-board/board-filter-store';
-import { createVersionedStorageKeys } from '@/utils/storage-contracts';
-import { canFindSimilar, findSimilar } from '@/utils/similar-search-entry';
-import { getPoeVersion } from '@/utils/trade-context';
+import type { BoardModTierCap } from '@/utils/result-board/board-projection';
 import { isPriceConversionSupported } from '@/utils/trade-realms';
 import SidebarPane from '../layout/SidebarPane.vue';
 import SidebarEmptyState from '../layout/SidebarEmptyState.vue';
@@ -60,63 +57,71 @@ import { BOARD_SORT_LABEL_KEYS, formatBoundRange } from './result-board-format';
 import { provideResultBoardContext } from './result-board-context';
 import { parseBound, useResultBoard } from './useResultBoard';
 
-const board = useResultBoard();
-const openBoardSimilar = (id: string, anchor: Element): void => {
-  findSimilar(board.entryItem(id), anchor);
-};
+const { workspace: ws, view, models } = useResultBoard();
+const { store } = ws.filters;
 const {
-  state,
-  filterState,
-  loaderState,
-  rates,
-  isLiveMode,
-  isSellerMode,
-  sellerThreshold,
-  sortMode,
-  sortModes,
-  instantOnly,
-  hideSold,
-  hasSoldEntries,
   keyword,
-  modConditions,
   modPickerQuery,
   modQuickFilter,
-  hasActiveFilters,
-  syncOfficialFilter,
-  modOptions,
-  filteredModOptions,
-  modOptionByKey,
+  instantOnly,
   priceMinText,
   priceMaxText,
-  priceFilterModel,
-  setPriceCurrency,
-  clearPriceRange,
-  availableOverrideMetrics,
   overrideMetric,
   overrideMinText,
   overrideMaxText,
-  clearOverrideFilter,
-  overrideTargetText,
   itemMinSellerCount,
-  selectedSellerAccount,
-  loadPreset,
-  entries,
-  hasMixedInstantBuyout,
-  listedCount,
-  conversionAvailable,
-  filteredEntries,
-  sellers,
-  sellerInstantCounts,
-  matchedModsById,
-  sellerPickStateByAccount,
-  sellerMarksByAccount,
-  sellerTravelStatesByAccount,
-  priceSummary,
-  travelStates,
-  hasAnyExpanded,
-  canToggleExpandAll,
-  canLoadMore,
-} = board;
+} = models;
+const version = ws.version;
+const state = ws.state.session;
+const filterState = ws.state.filters;
+const loaderState = ws.state.loader;
+const travelStates = ws.state.travelStates;
+const rates = ws.state.rates;
+const isLiveMode = ws.state.isLiveMode;
+const { canLoadMore, listedCount } = ws.loading;
+const { sortMode, priceFilterModel, overrideTargetText, matchedModsById } = ws.projection;
+const isSearchVisible = ws.prefs.searchVisible;
+const {
+  list: sellers,
+  instantCounts: sellerInstantCounts,
+  pickStateByAccount: sellerPickStateByAccount,
+  marksByAccount: sellerMarksByAccount,
+  travelStatesByAccount: sellerTravelStatesByAccount,
+} = ws.sellers;
+const { hasAnyExpanded, canToggleExpandAll } = ws.expansion;
+
+const entries = computed(() => state.value.ledger.entries);
+const hideSold = computed(() => filterState.value.hideSold);
+const modConditions = computed(() => filterState.value.modConditions);
+const loadPreset = computed(() => filterState.value.loadPreset);
+const sellerThreshold = computed(() => filterState.value.sellerThreshold);
+const isSellerMode = computed(
+  () => filterState.value.itemMinSellerCount >= MIN_OFFICIAL_SELLER_COUNT,
+);
+const syncOfficialFilter = computed(() => ws.official.mode.value !== 'none');
+const sortModes = computed(() => view.value.sortModes);
+const hasSoldEntries = computed(() => view.value.hasSoldEntries);
+const hasMixedInstantBuyout = computed(() => view.value.hasMixedInstantBuyout);
+const conversionAvailable = computed(() => view.value.conversionAvailable);
+const hasActiveFilters = computed(() => view.value.hasActiveFilters);
+const filteredEntries = computed(() => view.value.filteredEntries);
+const selectedSellerAccount = computed(() => view.value.selectedSellerAccount);
+const modOptions = computed(() => view.value.modOptions);
+const filteredModOptions = computed(() => view.value.filteredModOptions);
+const modOptionByKey = computed(() => view.value.modOptionByKey);
+const priceSummary = computed(() => view.value.priceSummary);
+const availableOverrideMetrics = computed(() => view.value.availableOverrideMetrics);
+
+const toggleSellerFilter = () => store.toggleSellerFilter('sidebar');
+const setSellerThreshold = (count: number) => store.setSellerThreshold(count, 'sidebar');
+const setPriceCurrency = (currency: string) => store.setPriceCurrency(currency);
+const clearPriceRange = () => store.clearPriceRange('sidebar');
+const clearOverrideFilter = () => store.clearOverrideFilter('sidebar');
+const setModCondition = (key: string, maxTier?: BoardModTierCap) =>
+  store.setModCondition(key, maxTier, 'sidebar');
+const toggleModOption = (key: string) => store.toggleModOption(key, 'sidebar');
+const removeModCondition = (key: string) => store.removeModCondition(key, 'sidebar');
+const clearModConditions = () => store.clearModConditions('sidebar');
 
 const EMPTY_MODS: readonly string[] = [];
 const EMPTY_RECORD = Object.freeze({}) as Readonly<Record<string, never>>;
@@ -126,33 +131,33 @@ const currencies = computed(() => state.value.currencies);
 provideResultBoardContext({
   rates,
   currencies,
-  isExpanded: board.isExpanded,
-  overrideSummary: board.overrideSummary,
-  cardSnapshot: board.cardSnapshot,
-  stashRegexForEntries: board.stashRegexForEntries,
-  hideSeller: board.hideSeller,
-  travelSeller: board.travelSeller,
-  travelEntries: board.travelEntries,
-  togglePicked: board.togglePicked,
-  toggleGroupPicked: board.toggleGroupPicked,
-  toggleExpanded: board.toggleExpanded,
-  locate: board.locate,
-  travel: board.travel,
-  pin: board.pin,
+  isExpanded: ws.expansion.isExpanded,
+  overrideSummary: ws.projection.overrideSummary,
+  cardSnapshot: ws.expansion.cardSnapshot,
+  stashRegexForEntries: ws.selection.stashRegexForEntries,
+  stashCopy: { copied: ws.selection.copiedStash, copy: ws.selection.copyStashRegex },
+  hideSeller: ws.sellers.hide,
+  travelSeller: ws.sellers.travel,
+  travelEntries: ws.actions.travelEntries,
+  togglePicked: ws.selection.togglePicked,
+  toggleGroupPicked: ws.selection.toggleGroupPicked,
+  toggleExpanded: ws.expansion.toggleExpanded,
+  locate: ws.actions.locate,
+  travel: ws.actions.travel,
+  pin: ws.actions.pin,
   focusSeller,
-  openSimilar: openBoardSimilar,
+  openSimilar: ws.actions.openSimilar,
 });
 
 /** 以 computed 快取每筆可見物品是否支援找相似，避免無關重繪時逐列讀取快取 */
 const canFindSimilarById = computed(() => {
   const map = new Map<string, boolean>();
   for (const entry of filteredEntries.value) {
-    map.set(entry.id, canFindSimilar(board.entryItem(entry.id)));
+    map.set(entry.id, ws.actions.canFindSimilar(entry.id));
   }
   return map;
 });
 
-const version = getPoeVersion();
 const priceConversionSupported = isPriceConversionSupported();
 
 const readablePriceSummary = computed(() => {
@@ -165,83 +170,18 @@ const readablePriceSummary = computed(() => {
 });
 
 const isSortMenuOpen = shallowRef(false);
-const isSearchVisible = shallowRef(false);
 const isModFilterOpen = shallowRef(false);
 const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInput');
 const itemsListRef = useTemplateRef<HTMLElement>('itemsList');
 const sellersListRef = useTemplateRef<HTMLElement>('sellersList');
-const storageKeys = createVersionedStorageKeys(version);
-const searchStorageKey = storageKeys.resultBoardSearchVisible;
-const hideSoldStorageKey = storageKeys.resultBoardHideSold;
-const loadPresetStorageKey = storageKeys.resultBoardLoadPreset;
-let searchUserToggled = false;
-let hideSoldUserToggled = false;
-let loadPresetUserSelected = false;
-let disposed = false;
 
-function persistLocal(key: string, value: unknown): void {
-  const storage = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
-  if (!storage?.set) return;
-  void storage.set({ [key]: value }).catch(() => {});
-}
-
-onMounted(() => {
-  const storage = typeof chrome !== 'undefined' ? chrome.storage?.local : undefined;
-  if (!storage?.get) return;
-  void storage
-    .get([searchStorageKey, hideSoldStorageKey, loadPresetStorageKey])
-    .then((data: Record<string, unknown>) => {
-      if (disposed) return;
-      if (!searchUserToggled) {
-        isSearchVisible.value =
-          data?.[searchStorageKey] === true || keyword.value.trim().length > 0;
-      }
-      if (
-        !hideSoldUserToggled &&
-        filterState.value.officialFilterMode !== 'direct' &&
-        typeof data?.[hideSoldStorageKey] === 'boolean'
-      ) {
-        hideSold.value = data[hideSoldStorageKey];
-      }
-      const savedPreset = data?.[loadPresetStorageKey];
-      if (!loadPresetUserSelected && isBoardLoadPreset(savedPreset)) {
-        loadPreset.value = savedPreset;
-      }
-    })
-    .catch(() => {});
-});
-
-onUnmounted(() => {
-  disposed = true;
-});
-
-function setHideSold(next: boolean | 'indeterminate'): void {
-  hideSoldUserToggled = true;
-  const value = next === true;
-  hideSold.value = value;
-  persistLocal(hideSoldStorageKey, value);
-}
+const setHideSold = (next: boolean | 'indeterminate') => ws.prefs.setHideSold(next === true);
 
 function triggerLoad(preset: BoardLoadPreset = loadPreset.value): void {
-  triggerBoardLoad(board, preset);
+  triggerBoardLoad(ws.loading, preset);
 }
 
-function selectLoadPreset(preset: BoardLoadPreset): void {
-  loadPresetUserSelected = true;
-  loadPreset.value = preset;
-  persistLocal(loadPresetStorageKey, preset);
-  triggerLoad(preset);
-}
-
-watch(
-  keyword,
-  (value) => {
-    if (value.trim().length > 0 && !isSearchVisible.value) {
-      isSearchVisible.value = true;
-    }
-  },
-  { immediate: true },
-);
+const selectLoadPreset = ws.loading.selectPreset;
 
 watch(itemsListRef, (list) => {
   if (list) requestResultTranslation(list);
@@ -251,28 +191,24 @@ watch(sellersListRef, (list) => {
 });
 
 async function toggleSearch(): Promise<void> {
-  searchUserToggled = true;
   if (isSearchVisible.value) {
     closeSearch();
     return;
   }
-  isSearchVisible.value = true;
-  persistLocal(searchStorageKey, true);
+  ws.prefs.setSearchVisible(true);
   await nextTick();
   searchInputRef.value?.focus();
 }
 
 function closeSearch(): void {
-  searchUserToggled = true;
-  isSearchVisible.value = false;
+  ws.prefs.setSearchVisible(false);
   keyword.value = '';
-  persistLocal(searchStorageKey, false);
 }
 
 function toggleModFilter(): void {
   isModFilterOpen.value = !isModFilterOpen.value;
   if (isModFilterOpen.value) {
-    board.ensureModDictionary();
+    ws.projection.ensureModDictionary();
   }
 }
 
@@ -374,7 +310,7 @@ const priceRangeText = computed(() =>
 
 /** 「同賣家 ×N」：開啟賣家分組篩選、展開該賣家並捲到它 */
 async function focusSeller(account: string): Promise<void> {
-  board.focusSeller(account);
+  ws.sellers.focus(account);
   await nextTick();
   const target = Array.from(
     sellersListRef.value?.querySelectorAll<HTMLElement>('[data-board-seller]') ?? [],
@@ -384,7 +320,7 @@ async function focusSeller(account: string): Promise<void> {
 
 function resetAllFilters(): void {
   keyword.value = '';
-  board.clearModConditions();
+  clearModConditions();
   priceMinText.value = '';
   priceMaxText.value = '';
   clearOverrideFilter();
@@ -393,9 +329,9 @@ function resetAllFilters(): void {
     setHideSold(false);
   }
   itemMinSellerCount.value = 0;
-  board.selectSellerAccount(null);
+  ws.sellers.select(null);
   if (state.value.hiddenAccounts.size > 0) {
-    board.showAllSellers();
+    ws.sellers.showAll();
   }
 }
 </script>
@@ -416,7 +352,7 @@ function resetAllFilters(): void {
           :load-preset="loadPreset"
           @load="triggerLoad"
           @select-preset="selectLoadPreset"
-          @stop="board.stopLoading"
+          @stop="ws.loading.stop"
         />
         <p
           v-if="readablePriceSummary"
@@ -453,8 +389,8 @@ function resetAllFilters(): void {
             <ResultBoardMinCountFilter
               :active="isSellerMode"
               :threshold="sellerThreshold"
-              @toggle="board.toggleSellerFilter"
-              @select-threshold="board.setSellerThreshold"
+              @toggle="toggleSellerFilter"
+              @select-threshold="setSellerThreshold"
             />
           </div>
 
@@ -498,7 +434,7 @@ function resetAllFilters(): void {
                   :key="mode"
                   :data-board-sort-mode="mode"
                   class="justify-between gap-[var(--pxd-space-md)]"
-                  @click="board.setSortMode(mode)"
+                  @click="ws.projection.setSortMode(mode)"
                 >
                   <span>{{ t(BOARD_SORT_LABEL_KEYS[mode]) }}</span>
                   <Check
@@ -527,7 +463,7 @@ function resetAllFilters(): void {
                   ? t('resultBoard.syncOfficial.active')
                   : t('resultBoard.syncOfficial.title')
               "
-              @click="board.toggleSyncOfficialFilter"
+              @click="ws.official.toggleSidebarSync"
             >
               <ListFilter />
             </Button>
@@ -580,7 +516,7 @@ function resetAllFilters(): void {
               :aria-pressed="hasAnyExpanded"
               :title="hasAnyExpanded ? t('common.collapseAll') : t('common.expandAll')"
               :aria-label="hasAnyExpanded ? t('common.collapseAll') : t('common.expandAll')"
-              @click="board.toggleExpandAll"
+              @click="ws.expansion.toggleExpandAll"
             >
               <ChevronsDownUp v-if="hasAnyExpanded" />
               <ChevronsUpDown v-else />
@@ -634,10 +570,10 @@ function resetAllFilters(): void {
           :all-option-count="modOptions.length"
           :option-by-key="modOptionByKey"
           :conditions="modConditions"
-          @select="board.setModCondition"
-          @toggle="board.toggleModOption"
-          @remove="board.removeModCondition"
-          @clear-all="board.clearModConditions"
+          @select="setModCondition"
+          @toggle="toggleModOption"
+          @remove="removeModCondition"
+          @clear-all="clearModConditions"
           @close="closeModFilter"
         />
 
@@ -654,7 +590,7 @@ function resetAllFilters(): void {
           :hide-sold="hideSold"
           @clear-price="clearPriceRange"
           @clear-override="clearOverrideFilter"
-          @clear-seller="board.selectSellerAccount(null)"
+          @clear-seller="ws.sellers.select(null)"
           @update:hide-sold="setHideSold"
         />
 
@@ -671,7 +607,7 @@ function resetAllFilters(): void {
           size="sm"
           class="h-auto self-start p-0"
           data-board-show-hidden
-          @click="board.showAllSellers"
+          @click="ws.sellers.showAll"
         >
           {{ t('resultBoard.hidden.restore', { count: state.hiddenAccounts.size }) }}
         </Button>
@@ -708,8 +644,8 @@ function resetAllFilters(): void {
             :key="entry.id"
             :entry="entry"
             :mark="state.marks[entry.id]"
-            :expanded="board.isExpanded(entry.id)"
-            :pinned="board.isPinned(entry.id)"
+            :expanded="ws.expansion.isExpanded(entry.id)"
+            :pinned="ws.actions.isPinned(entry.id)"
             :travel-state="travelStates[entry.id]"
             :matched-mods="matchedModsById.get(entry.id) ?? EMPTY_MODS"
             :same-seller-count="sellerInstantCounts.get(entry.seller.account)"
@@ -752,7 +688,7 @@ function resetAllFilters(): void {
               size="sm"
               class="tabular-nums"
               data-board-empty-lower-min
-              @click="board.setSellerThreshold(MIN_OFFICIAL_SELLER_COUNT)"
+              @click="setSellerThreshold(MIN_OFFICIAL_SELLER_COUNT)"
             >
               {{ t('resultBoard.filter.minCountShort', { count: MIN_OFFICIAL_SELLER_COUNT }) }}
             </Button>
@@ -772,8 +708,8 @@ function resetAllFilters(): void {
             :picked-entries="sellerPickStateByAccount.get(seller.account)!.pickedEntries"
             :picked-total="sellerPickStateByAccount.get(seller.account)!.pickedTotal"
             :travel-states="sellerTravelStatesByAccount.get(seller.account) ?? EMPTY_RECORD"
-            :expanded="board.isSellerExpanded(seller.account)"
-            @update:expanded="board.toggleSellerExpanded(seller.account)"
+            :expanded="ws.expansion.isSellerExpanded(seller.account)"
+            @update:expanded="ws.expansion.toggleSellerExpanded(seller.account)"
           />
         </ul>
       </template>

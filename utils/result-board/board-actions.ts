@@ -1,130 +1,64 @@
 /**
- * 搜尋結果看板與官方頁內嵌賣家帶共用的純動作輔助（Toast 通知、前往藏身處、倉庫搜尋 Regex 複製與自動複製連動）。
+ * 搜尋結果看板與官方頁內嵌賣家帶共用的純動作規則（前往藏身處目標挑選、失敗訊息、倉庫搜尋 Regex 自動複製段落）。
+ * Toast、剪貼簿與官方按鈕等副作用由 Result Board Workspace 經 host 執行。
  */
-import type {
-  ResultBoardRuntime,
-  TravelOutcome,
-} from '@/entrypoints/content/logic/result-board-runtime';
-import { dispatchPoeEvent } from '@/utils/event-contracts';
-import { t, type I18nKey } from '@/utils/i18n';
+import type { I18nKey } from '@/utils/i18n';
 import type { BoardEntry } from './board-entry';
 import type { BoardMark } from './board-session';
 import type { StashRegexResult } from './stash-regex';
 
-export interface StashRegexAutoCopiedEvent {
-  readonly entryId: string;
-  readonly partKey: 'single' | 'part-0';
-}
+/** 前往藏身處未成功的結果（`travelled`／`in-progress` 以外） */
+export type BoardTravelFailure = 'unavailable' | 'busy' | 'refresh-failed';
 
-type StashRegexCopiedListener = (event: StashRegexAutoCopiedEvent) => void;
-const stashRegexCopiedListeners = new Set<StashRegexCopiedListener>();
-
-/** 訂閱「前往藏身處成功後自動複製搜尋字串」事件，讓對應分頁列的複製鈕同步亮起已複製狀態 */
-export function subscribeStashRegexCopied(listener: StashRegexCopiedListener): () => void {
-  stashRegexCopiedListeners.add(listener);
-  return () => {
-    stashRegexCopiedListeners.delete(listener);
-  };
-}
-
-function emitStashRegexCopied(event: StashRegexAutoCopiedEvent): void {
-  stashRegexCopiedListeners.forEach((listener) => listener(event));
-}
-
-export const TRAVEL_FAILURE_MESSAGES: Readonly<
-  Record<Exclude<TravelOutcome, 'travelled' | 'in-progress'>, I18nKey>
-> = {
+export const TRAVEL_FAILURE_MESSAGES: Readonly<Record<BoardTravelFailure, I18nKey>> = {
   unavailable: 'resultBoard.travelUnavailable',
   busy: 'resultBoard.travelBusy',
   'refresh-failed': 'resultBoard.travelRefreshFailed',
 };
 
-export function notifyBoardToast(
-  key: I18nKey,
-  tone: 'default' | 'success' | 'error' = 'error',
-  params?: Record<string, string | number>,
-): void {
-  dispatchPoeEvent('poexd-toast', { message: t(key, params), tone });
+/** 一次成功的搜尋字串複製（手動或前往藏身處後自動），供對應分頁列亮起「已複製」 */
+export interface StashRegexCopiedEvent {
+  readonly entryId: string;
+  /** 分頁列上的複製鈕：單段為 `single`，多段依序為 `part-0`、`part-1`… */
+  readonly partKey: string;
 }
 
-/** 觸發單筆結果的官方「前往藏身處」按鈕並統一回報錯誤與重整提示 */
-export async function travelBoardEntry(
-  runtime: Pick<ResultBoardRuntime, 'travel'>,
-  id: string,
-  onConfirmed?: () => void,
-): Promise<TravelOutcome> {
-  const outcome = await runtime.travel(
-    id,
-    () => {
-      notifyBoardToast('resultBoard.travelRefreshing', 'default');
-    },
-    onConfirmed,
-  );
-  if (outcome !== 'travelled' && outcome !== 'in-progress') {
-    notifyBoardToast(TRAVEL_FAILURE_MESSAGES[outcome]);
-  }
-  return outcome;
-}
-
-/**
- * 前往藏身處回傳成功後自動複製對應倉庫分頁的搜尋字串（單段直接複製、多段複製第 1 段）。
- * 僅在剪貼簿寫入成功時通知 UI 點亮對應的「已複製」狀態；若因切離視窗失去焦點而被拒絕則提示手動複製。
- */
-export async function autoCopyBoardStashRegex(
-  entryId: string,
-  regex: StashRegexResult | undefined,
-): Promise<boolean> {
-  if (!regex || regex.parts.length === 0) return false;
-  const text = regex.parts[0];
-  const partKey: 'single' | 'part-0' = regex.parts.length === 1 ? 'single' : 'part-0';
-  try {
-    await navigator.clipboard.writeText(text);
-    emitStashRegexCopied({ entryId, partKey });
-    if (regex.parts.length === 1) {
-      notifyBoardToast('resultBoard.regex.autoCopied', 'success');
-    } else {
-      notifyBoardToast('resultBoard.regex.autoCopiedPart', 'success', {
-        count: regex.parts.length,
-      });
-    }
-    return true;
-  } catch {
-    notifyBoardToast('resultBoard.regex.autoCopyFocusHint', 'default');
-    return false;
-  }
-}
-
-/** 從一組物品（整個賣家或單一倉庫分頁）挑選第一筆已勾選且未售出的直購品前往藏身處，成功後自動複製搜尋字串 */
-export async function travelBoardEntries(
-  runtime: Pick<ResultBoardRuntime, 'travel'>,
+/** 從一組物品（整個賣家或單一倉庫分頁）挑選要前往的那一筆：第一筆已勾選者，否則第一筆未售出的直購品 */
+export function pickBoardTravelTarget(
   entries: readonly BoardEntry[],
   marks: Readonly<Record<string, BoardMark>>,
   isPicked: (entry: BoardEntry) => boolean,
-  resolveAutoCopyRegex?: (target: BoardEntry) => StashRegexResult | undefined,
-): Promise<void> {
-  const target =
+): BoardEntry | undefined {
+  return (
     entries.find(isPicked) ??
-    entries.find((entry) => entry.instantBuyout && marks[entry.id] !== 'sold');
-  if (!target) {
-    notifyBoardToast('resultBoard.travelUnavailable');
-    return;
-  }
-  const onConfirmed = resolveAutoCopyRegex
-    ? () => {
-        void autoCopyBoardStashRegex(target.id, resolveAutoCopyRegex(target));
-      }
-    : undefined;
-  await travelBoardEntry(runtime, target.id, onConfirmed);
+    entries.find((entry) => entry.instantBuyout && marks[entry.id] !== 'sold')
+  );
 }
 
-/** 寫入剪貼簿並回傳是否成功，避免寫入失敗時誤顯示「已複製」狀態 */
-export async function copyBoardStashRegex(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    notifyBoardToast('resultBoard.regex.copied', 'success');
-    return true;
-  } catch {
-    notifyBoardToast('resultBoard.regex.copyFailed');
-    return false;
+export interface StashRegexAutoCopy {
+  readonly text: string;
+  readonly partKey: 'single' | 'part-0';
+  /** 自動複製成功時的提示（多段時提醒還有其他段） */
+  readonly successMessage: I18nKey;
+  readonly successParams?: Record<string, string | number>;
+}
+
+/** 前往藏身處成功後要自動複製的段落：單段直接複製，多段複製第 1 段 */
+export function resolveStashRegexAutoCopy(
+  regex: StashRegexResult | undefined,
+): StashRegexAutoCopy | undefined {
+  if (!regex || regex.parts.length === 0) return undefined;
+  if (regex.parts.length === 1) {
+    return {
+      text: regex.parts[0],
+      partKey: 'single',
+      successMessage: 'resultBoard.regex.autoCopied',
+    };
   }
+  return {
+    text: regex.parts[0],
+    partKey: 'part-0',
+    successMessage: 'resultBoard.regex.autoCopiedPart',
+    successParams: { count: regex.parts.length },
+  };
 }

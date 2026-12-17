@@ -2,7 +2,6 @@
  * 搜尋結果看板（側邊欄）與官方頁快速篩選宿主共用的搜尋行組裝與聯盟解析輔助函式。
  */
 import type { PoeVersion } from '@/utils/trade-context';
-import { getTradeLeague } from '@/utils/trade-context';
 import { translateItemName, translateStatLines } from '@/utils/trade-stat-dictionary';
 import type { BoardEntry } from './board-entry';
 
@@ -40,10 +39,10 @@ export function buildBoardEntrySearchLines(
 export function resolveBoardLeague(
   entries: readonly BoardEntry[],
   runtime: Pick<BoardSearchRuntimeReader, 'readEntryLeague'>,
+  urlLeague: string | undefined,
   entryLeague?: string,
 ): string | undefined {
-  const fromUrl = getTradeLeague();
-  if (fromUrl) return fromUrl;
+  if (urlLeague) return urlLeague;
   if (entryLeague) return entryLeague;
   for (const entry of entries) {
     const cached = runtime.readEntryLeague(entry.id);

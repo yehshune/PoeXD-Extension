@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { h, nextTick, shallowRef } from 'vue';
+import { h, nextTick } from 'vue';
 import PageGuideHost from '@/components/sidebar/page-guide/PageGuideHost.vue';
 import { createPageGuideSession } from '@/components/sidebar/page-guide/usePageGuide';
 import { useResumePlanState } from '@/components/sidebar/live-search/useResumePlanState';
-import { useResultBoardProjectionSync } from '@/components/sidebar/result-board/useResultBoardProjectionSync';
-import { ResultBoardRuntime } from '@/entrypoints/content/logic/result-board-runtime';
+import { createFakeResultBoardWorkspaceHost } from '@/components/sidebar/result-board-workspace/fake-host';
+import { createResultBoardWorkspace } from '@/components/sidebar/result-board-workspace/workspace';
 import { createInMemoryPreferencesStorage, createPreferencesModule } from '@/utils/preferences';
 import {
   cleanupTrackedVueResources,
@@ -145,31 +145,19 @@ describe('Issue #70 modernization seams', () => {
     expect(unsubscribeSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('useResultBoardProjectionSync short-circuits projection when disabled and computes when enabled', () => {
-    const runtime = new ResultBoardRuntime();
-    const sessionState = shallowRef(runtime.session.getState());
-    const filterState = shallowRef(runtime.filters.getState());
-    const loaderState = shallowRef(runtime.loader.getState());
-    const enabled = shallowRef(false);
+  it('Result Board Workspace short-circuits projection until a surface needs it', () => {
+    const workspace = createResultBoardWorkspace(createFakeResultBoardWorkspaceHost(), {
+      version: 'poe1',
+    });
 
-    const { result } = runInScope(() =>
-      useResultBoardProjectionSync({
-        version: 'poe1',
-        runtime,
-        sessionState,
-        filterState,
-        loaderState,
-        enabled,
-        immediateRates: false,
-        loadRates: vi.fn(async () => undefined),
-        loadDictionaries: vi.fn(async () => {}),
-      }),
-    );
+    expect(workspace.projection.view.value).toBeNull();
 
-    expect(result.projection.value).toBeNull();
+    workspace.surfaces.attachSidebar();
+    expect(workspace.projection.view.value).not.toBeNull();
+    expect(workspace.projection.view.value?.filteredEntries).toEqual([]);
 
-    enabled.value = true;
-    expect(result.projection.value).not.toBeNull();
-    expect(result.projection.value?.filteredEntries).toEqual([]);
+    workspace.surfaces.detachSidebar();
+    expect(workspace.projection.view.value).toBeNull();
+    workspace.dispose();
   });
 });

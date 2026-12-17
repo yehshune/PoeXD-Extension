@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "https://www.pathofexile.com/trade/search/Covens" }
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { disposeResultBoardWorkspace } from '@/components/sidebar/result-board-workspace';
 import { createApp, h, nextTick, ref } from 'vue';
 import ResultBoardLoadControl from '@/components/sidebar/result-board/ResultBoardLoadControl.vue';
 import ResultBoardPane from '@/components/sidebar/result-board/ResultBoardPane.vue';
@@ -124,6 +125,7 @@ describe('Result Board UX enhancements', () => {
     unmountApp = undefined;
     host?.dispose();
     host = undefined;
+    disposeResultBoardWorkspace(runtime);
     runtime.cleanup();
     runtimeHolder.current = undefined;
     vi.restoreAllMocks();
