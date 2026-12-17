@@ -4,9 +4,29 @@
  */
 import type { Browser, Worker } from '@playwright/test';
 
-function findExtensionWorker(browser: Browser): Worker | null {
-  const workers = browser.contexts().flatMap((context) => context.serviceWorkers());
-  return workers.find((worker) => worker.url().startsWith('chrome-extension://')) ?? null;
+/** PoeXD 的 manifest 標題；dev 瀏覽器可能也裝了其他擴充（例如廣告阻擋），不能拿第一個找到的背景 */
+const POEXD_ACTION_TITLE = 'PoeXD';
+
+async function isPoexdWorker(worker: Worker): Promise<boolean> {
+  try {
+    return await worker.evaluate(
+      (title) => chrome.runtime.getManifest().action?.default_title === title,
+      POEXD_ACTION_TITLE,
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function findExtensionWorker(browser: Browser): Promise<Worker | null> {
+  const workers = browser
+    .contexts()
+    .flatMap((context) => context.serviceWorkers())
+    .filter((worker) => worker.url().startsWith('chrome-extension://'));
+  for (const worker of workers) {
+    if (await isPoexdWorker(worker)) return worker;
+  }
+  return null;
 }
 
 /**
@@ -15,7 +35,7 @@ function findExtensionWorker(browser: Browser): Worker | null {
  * 經由 CDP 求值，不受擴充 CSP 禁止 eval 的限制。
  */
 export async function evaluateInExtensionWorker(browser: Browser, body: string): Promise<unknown> {
-  const worker = findExtensionWorker(browser);
+  const worker = await findExtensionWorker(browser);
   if (!worker) {
     throw new Error(
       '找不到擴充的 service worker；確認 `pnpm dev` 有在跑，或先開一個官方分頁喚醒擴充',
@@ -29,7 +49,7 @@ export async function readExtensionStorage(
   browser: Browser,
   keys: readonly string[],
 ): Promise<unknown> {
-  const worker = findExtensionWorker(browser);
+  const worker = await findExtensionWorker(browser);
   if (!worker) {
     throw new Error(
       '找不到擴充的 service worker；確認 `pnpm dev` 有在跑，或先開一個官方分頁喚醒擴充',
