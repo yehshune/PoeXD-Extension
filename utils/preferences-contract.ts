@@ -283,6 +283,8 @@ export interface Preferences {
   sidebarModuleResultBoard: boolean;
   sidebarModuleStatGroupTemplates: boolean;
   sidebarPosition: SidebarPosition;
+  /** 釘住時側邊欄推開官方頁面常駐；未釘住時浮在頁面上，點外面或按 Esc 就收起，頁面載入時一律收合 */
+  sidebarPinned: boolean;
   sidebarWidth: number;
   /** 找相似（ADR-0020）預設以同類別或同基底搜尋 */
   similarSearchScope: SimilarSearchScope;
@@ -408,6 +410,7 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     validate: isOneOf(SIDEBAR_POSITIONS),
     legacyVersionedGlobal: true,
   },
+  sidebarPinned: { scope: 'global', default: true, validate: isBoolean },
   sidebarWidth: {
     scope: 'global',
     default: 380,

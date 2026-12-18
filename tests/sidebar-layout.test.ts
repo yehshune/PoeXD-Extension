@@ -37,7 +37,7 @@ describe('Sidebar page layout', () => {
     expect(collapseAnimationSource).toContain('duration: SIDEBAR_LAYOUT_TRANSITION_MS,');
     expect(collapseAnimationSource).toContain('easing: SIDEBAR_LAYOUT_TRANSITION_EASING,');
     expect(layoutSource).toContain(
-      "const pageMarginLeft = position === 'left' && !collapsed ? width : 0;",
+      "const pageMarginLeft = position === 'left' && reserves ? width : 0;",
     );
     expect(layoutSource).toContain('margin-left: ${pageMarginLeft}px !important;');
   });
@@ -291,6 +291,42 @@ describe('mountSidebarLayout transient width preview & live layout synchronizati
     expect(layoutStyle.textContent).toContain('width: 100% !important;');
     expect(layoutStyle.textContent).toContain('margin-left: 0px !important;');
     remove();
+  });
+
+  it('reserves no space for an expanded sidebar that is not pinned, so it floats over the page', async () => {
+    const prefs = createMockPreferences({ sidebarPinned: false });
+    const remove = await reserveSidebarPageLayout('poe1', prefs);
+
+    const layoutStyle = document.getElementById('poexd-layout-style') as HTMLStyleElement;
+    expect(layoutStyle.textContent).toContain('width: 100% !important;');
+    expect(layoutStyle.textContent).toContain('margin-left: 0px !important;');
+    remove();
+  });
+
+  it('pushes the page only while the sidebar is pinned and follows the preference live', async () => {
+    const prefs = createMockPreferences({ sidebarPinned: false, sidebarWidth: 420 });
+    const stop = await mountSidebarLayout(createMockCtx(), 'poe1', prefs);
+    if (stop) layoutCleanups.push(stop);
+
+    const layoutStyle = document.getElementById('poexd-layout-style') as HTMLStyleElement;
+    expect(layoutStyle.textContent).toContain('width: 100% !important;');
+    expect(readSidebarViewportInsets()).toEqual({ left: 0, right: 0 });
+
+    const onSnapshot = prefs.subscribe.mock.calls[0][0];
+    onSnapshot({ ...prefs.read(), sidebarPinned: true });
+    expect(layoutStyle.textContent).toContain('width: calc(100% - 420px) !important;');
+    expect(layoutStyle.textContent).toContain('margin-left: 420px !important;');
+  });
+
+  it('always pushes the page on the LiveSearch Primary Page, whose sidebar is the console', async () => {
+    const prefs = createMockPreferences({ sidebarPinned: false, sidebarWidth: 420 });
+    const stop = await mountSidebarLayout(createMockCtx(), 'poe1', prefs, () => false, {
+      pageRole: 'live-search-primary',
+    });
+    if (stop) layoutCleanups.push(stop);
+
+    const layoutStyle = document.getElementById('poexd-layout-style') as HTMLStyleElement;
+    expect(layoutStyle.textContent).toContain('margin-left: 420px !important;');
   });
 
   it('does not overwrite mounted layout style if reserveSidebarPageLayout resolves after mountSidebarLayout', async () => {

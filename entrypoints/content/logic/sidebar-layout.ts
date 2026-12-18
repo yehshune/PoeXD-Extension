@@ -29,6 +29,8 @@ const LAYOUT_STYLE_ID = SIDEBAR_LAYOUT_STYLE_ID;
 
 interface PageLayoutState {
   collapsed: boolean;
+  /** 未釘住的側邊欄浮在頁面上，不讓出版面 */
+  pinned: boolean;
   position: 'left' | 'right';
   width: number;
 }
@@ -41,12 +43,14 @@ interface ResolvedPageLayoutMetrics {
 
 function resolvePageLayoutMetrics({
   collapsed,
+  pinned,
   position,
   width,
 }: PageLayoutState): ResolvedPageLayoutMetrics {
-  const pageWidth = collapsed ? '100%' : `calc(100% - ${width}px)`;
-  const pageMarginLeft = position === 'left' && !collapsed ? width : 0;
-  const pageMarginRight = position === 'right' && !collapsed ? width : 0;
+  const reserves = pinned && !collapsed;
+  const pageWidth = reserves ? `calc(100% - ${width}px)` : '100%';
+  const pageMarginLeft = position === 'left' && reserves ? width : 0;
+  const pageMarginRight = position === 'right' && reserves ? width : 0;
   return {
     pageWidth,
     pageMarginLeft,
@@ -145,6 +149,7 @@ export async function reserveSidebarPageLayout(
   const prefs = preferences.read();
   const state: PageLayoutState = {
     collapsed,
+    pinned: prefs.sidebarPinned !== false,
     position: prefs.sidebarPosition,
     width: prefs.sidebarWidth,
   };
@@ -250,6 +255,10 @@ export async function mountSidebarLayout(
   let currentPosition = initialPreferences.sidebarPosition;
   let width = initialPreferences.sidebarWidth;
   let currentCollapsed = collapsed;
+  // 主控台的側邊欄就是主控台本身，一律常駐
+  const resolvePinned = (prefs: { sidebarPinned?: boolean }) =>
+    pageRole === 'live-search-primary' || prefs.sidebarPinned !== false;
+  let currentPinned = resolvePinned(initialPreferences);
   let collapsedTop = initialPreferences.collapsedTabTop;
   let isModalActive = false;
   let currentScale = initialPreferences.fontSizeScale ?? 1;
@@ -302,6 +311,7 @@ export async function mountSidebarLayout(
   const updatePageLayout = () => {
     const state: PageLayoutState = {
       collapsed: currentCollapsed,
+      pinned: currentPinned,
       position: currentPosition,
       width,
     };
@@ -334,6 +344,7 @@ export async function mountSidebarLayout(
     preferences.subscribe((snapshot) => {
       applyThemeFromPreferences(wrapper, snapshot);
       currentPosition = snapshot.sidebarPosition;
+      currentPinned = resolvePinned(snapshot);
       width = snapshot.sidebarWidth;
       collapsedTop = snapshot.collapsedTabTop;
       syncUiScalingVariables(snapshot);

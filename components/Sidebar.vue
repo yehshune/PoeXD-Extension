@@ -10,7 +10,7 @@ import {
   watchEffect,
 } from 'vue';
 import { ConfigProvider } from 'reka-ui';
-import { ChevronLeft } from '@lucide/vue';
+import { ChevronLeft, Pin, PinOff } from '@lucide/vue';
 import BookmarkPane from './sidebar/BookmarkPane.vue';
 import FilterPane from './sidebar/FilterPane.vue';
 import HistoryPane from './sidebar/HistoryPane.vue';
@@ -39,6 +39,7 @@ import { useSidebarCollapseAnimation } from './sidebar/composables/useSidebarCol
 import { useAffixModalHost } from './sidebar/composables/useAffixModalHost';
 import { formatVersionTag, useSidebarOnboarding } from './sidebar/composables/useSidebarOnboarding';
 import { useSidebarPreferencesSync } from './sidebar/composables/useSidebarPreferencesSync';
+import { useSidebarOverlayDismiss } from './sidebar/composables/useSidebarOverlayDismiss';
 import { useLiveSearchArrivalFeedback } from './sidebar/composables/useLiveSearchArrivalFeedback';
 import { watchEffectOnce } from './sidebar/composables/watch-effect-once';
 import {
@@ -115,6 +116,8 @@ const settingsPaneReady = shallowRef(pageRole === 'live-search-primary');
 const {
   isCollapsed,
   sidebarPosition,
+  sidebarPinned,
+  setSidebarPinned,
   sidebarWidth,
   fontSizeScale,
   previewFontSizeScale,
@@ -130,6 +133,7 @@ const {
   toggleCollapse: toggleSidebarCollapse,
 } = useSidebarPreferencesSync({
   version,
+  alwaysPinned: pageRole === 'live-search-primary',
   onCollapsedTabTopChange: (top) => syncCollapsedTabTop(top),
   onExternalCollapseChange: () => finishCollapseAnimation(),
   onPreferencesLoaded: () => attachPageGuideHost(),
@@ -209,6 +213,19 @@ const stopSettingsReadyWatch = watchEffectOnce(() => {
 
 const pageGuide = usePageGuide();
 const affixDemoMode = computed(() => pageGuide.demoState.affixMode);
+
+// 未釘住時是浮在頁面上的抽屜；頁面導覽進行中會一邊開著側邊欄一邊指頁面，不收起
+const isFloating = computed(() => !sidebarPinned.value && !isCollapsed.value);
+useSidebarOverlayDismiss({
+  active: () => isFloating.value && pageGuide.state.mode === 'idle',
+  host: () => {
+    const root = sidebarWrapperEl.value?.getRootNode();
+    return root instanceof ShadowRoot ? root.host : null;
+  },
+  dismiss: () => {
+    if (!isCollapsed.value) toggleCollapse();
+  },
+});
 
 const {
   showExpandHint,
@@ -418,6 +435,7 @@ onUnmounted(() => {
         class="pxd-sidebar-wrapper fixed box-border text-[length:var(--pxd-font-secondary)]"
         :class="{
           collapsed: isCollapsed,
+          'pxd-sidebar-floating shadow-xl': isFloating,
           'settings-pending invisible': !areSettingsReady,
           'pointer-events-none': showCollapsedTab,
         }"
@@ -545,6 +563,22 @@ onUnmounted(() => {
                 >
                   {{ activeTabName }}
                 </span>
+                <Button
+                  v-if="pageRole === 'normal'"
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  class="shrink-0"
+                  :class="sidebarPinned ? 'text-primary' : 'text-muted-foreground'"
+                  :title="t(sidebarPinned ? 'sidebar.header.unpin' : 'sidebar.header.pin')"
+                  :aria-label="t(sidebarPinned ? 'sidebar.header.unpin' : 'sidebar.header.pin')"
+                  :aria-pressed="sidebarPinned"
+                  data-sidebar-action="pin"
+                  @click="setSidebarPinned(!sidebarPinned)"
+                >
+                  <Pin v-if="sidebarPinned" />
+                  <PinOff v-else />
+                </Button>
               </div>
             </div>
 

@@ -514,4 +514,91 @@ describe('useSidebarPreferencesSync', () => {
     unmount();
     expect(storageListeners.size).toBe(0);
   });
+
+  const stubCollapseStorage = (storageData: Record<string, unknown>) => {
+    const set = vi.fn(async (items: Record<string, unknown>) => {
+      Object.assign(storageData, items);
+    });
+    const listeners = new Set<(changes: Record<string, any>) => void>();
+    vi.stubGlobal('chrome', {
+      storage: {
+        local: {
+          get: vi.fn(async (k: string[]) => Object.fromEntries(k.map((x) => [x, storageData[x]]))),
+          set,
+        },
+        onChanged: {
+          addListener: vi.fn((fn: (changes: Record<string, any>) => void) => listeners.add(fn)),
+          removeListener: vi.fn((fn: (changes: Record<string, any>) => void) =>
+            listeners.delete(fn),
+          ),
+        },
+      },
+    });
+    return { set, listeners };
+  };
+
+  const loadUnpinnedPreferences = async () => {
+    const outcome = await createPreferencesModule('poe1', createInMemoryPreferencesStorage());
+    if (!outcome.ok) throw new Error('preferences unavailable');
+    await outcome.value.update({ sidebarPinned: false });
+    prefModuleHolder.loader = async () => outcome;
+  };
+
+  it('starts an unpinned sidebar collapsed and keeps its open state out of storage', async () => {
+    const keys = createVersionedStorageKeys('poe1');
+    const { set, listeners } = stubCollapseStorage({ [keys.isCollapsed]: false });
+    await loadUnpinnedPreferences();
+    const collapsedEvents: boolean[] = [];
+    const stopListen = listenPoeEvent('poexd-sidebar-collapsed-changed', (v) => {
+      collapsedEvents.push(v);
+    });
+
+    const { result, unmount } = withSetup(() =>
+      useSidebarPreferencesSync({
+        version: 'poe1',
+        onCollapsedTabTopChange: vi.fn(),
+        onExternalCollapseChange: vi.fn(),
+      }),
+    );
+    await flushPromises();
+
+    // 上次在釘住狀態下展開過，但未釘住時載入一律收合，並通知版面層收回
+    expect(result.sidebarPinned.value).toBe(false);
+    expect(result.isCollapsed.value).toBe(true);
+    expect(collapsedEvents).toEqual([true]);
+
+    result.toggleCollapse();
+    expect(result.isCollapsed.value).toBe(false);
+    expect(set).not.toHaveBeenCalledWith({ [keys.isCollapsed]: false });
+
+    // 其他分頁改了收合狀態也不影響這個浮層
+    listeners.forEach((l) => l({ [keys.isCollapsed]: { newValue: true } }));
+    expect(result.isCollapsed.value).toBe(false);
+
+    // 釘住時把目前展開狀態寫回，重新整理後維持常駐
+    result.setSidebarPinned(true);
+    await flushPromises();
+    expect(set).toHaveBeenCalledWith({ [keys.isCollapsed]: false });
+    expect(result.sidebarPinned.value).toBe(true);
+
+    stopListen();
+    unmount();
+  });
+
+  it('keeps the LiveSearch Primary Page sidebar pinned whatever the preference says', async () => {
+    stubCollapseStorage({});
+    await loadUnpinnedPreferences();
+
+    const { result, unmount } = withSetup(() =>
+      useSidebarPreferencesSync({
+        version: 'poe1',
+        alwaysPinned: true,
+        onCollapsedTabTopChange: vi.fn(),
+        onExternalCollapseChange: vi.fn(),
+      }),
+    );
+    await flushPromises();
+    expect(result.sidebarPinned.value).toBe(true);
+    unmount();
+  });
 });

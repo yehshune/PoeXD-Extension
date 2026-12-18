@@ -1202,6 +1202,8 @@ export const ZH_TW_MESSAGES = {
   'sidebar.nav.openMarketAnalytics': '開啟市集統計',
   'sidebar.nav.more': '更多功能',
   'sidebar.header.close': '關閉面板',
+  'sidebar.header.pin': '釘住面板：推開頁面並常駐顯示',
+  'sidebar.header.unpin': '取消釘住：改為浮在頁面上，點外面或按 Esc 收起',
   'sidebar.header.expand': '展開面板',
   'sidebar.header.expandDraggable': '展開面板（可上下拖曳調整位置）',
   'sidebar.header.resetWidth': '重設寬度',

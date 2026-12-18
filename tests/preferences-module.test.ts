@@ -74,6 +74,7 @@ describe('Preferences module interface', () => {
       sidebarModulePobBuild: true,
       sidebarModuleResultBoard: true,
       sidebarModuleStatGroupTemplates: true,
+      sidebarPinned: true,
       sidebarPosition: 'left',
       sidebarWidth: 380,
       similarSearchCompareDefences: true,

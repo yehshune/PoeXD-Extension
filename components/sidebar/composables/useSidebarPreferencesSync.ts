@@ -30,6 +30,8 @@ export interface UseSidebarPreferencesSyncOptions {
   onExternalCollapseChange: (collapsed: boolean) => void;
   onPreferencesLoaded?: (module: PreferencesModule) => void;
   onModulePrefsChanged?: (prefs: Record<SidebarModulePreferenceKey, boolean>) => void;
+  /** 主控台的側邊欄就是主控台本身，不受「釘住」偏好影響 */
+  alwaysPinned?: boolean;
 }
 
 /**
@@ -42,6 +44,7 @@ export function useSidebarPreferencesSync({
   onExternalCollapseChange,
   onPreferencesLoaded,
   onModulePrefsChanged,
+  alwaysPinned = false,
 }: UseSidebarPreferencesSyncOptions) {
   const keys = createVersionedStorageKeys(version);
   const activeTabKey = keys.activeTab;
@@ -49,6 +52,8 @@ export function useSidebarPreferencesSync({
 
   const isCollapsed = shallowRef(true);
   const sidebarPosition = shallowRef<'left' | 'right'>('left');
+  const pinnedPreference = shallowRef(DEFAULT_PREFERENCES.sidebarPinned);
+  const sidebarPinned = computed(() => alwaysPinned || pinnedPreference.value);
   const sidebarWidth = shallowRef(DEFAULT_PREFERENCES.sidebarWidth);
   const fontSizeScale = shallowRef(1.0);
   const previewFontSizeScale = shallowRef<number | null>(null);
@@ -102,8 +107,16 @@ export function useSidebarPreferencesSync({
     const nextCollapsed = !isCollapsed.value;
     onBeforeToggle?.(nextCollapsed);
     isCollapsed.value = nextCollapsed;
-    chrome.storage.local.set({ [collapsedKey]: nextCollapsed });
+    // 未釘住的浮層只屬於這個分頁：不寫入 storage，免得同版本其他分頁跟著彈出
+    if (sidebarPinned.value) chrome.storage.local.set({ [collapsedKey]: nextCollapsed });
     dispatchPoeEvent('poexd-sidebar-collapsed-changed', nextCollapsed);
+  };
+
+  const setSidebarPinned = (next: boolean) => {
+    if (alwaysPinned || next === pinnedPreference.value) return;
+    // 釘住時把目前的展開狀態記下來，重新整理後維持常駐
+    if (next) chrome.storage.local.set({ [collapsedKey]: isCollapsed.value });
+    void preferencesModule?.update({ sidebarPinned: next });
   };
 
   const hydrate = async () => {
@@ -120,6 +133,7 @@ export function useSidebarPreferencesSync({
     stopPreferences = preferencesModule.subscribe((snapshot) => {
       preferencesReady.value = true;
       sidebarPosition.value = snapshot.sidebarPosition;
+      pinnedPreference.value = snapshot.sidebarPinned !== false;
       sidebarWidth.value = snapshot.sidebarWidth;
       onCollapsedTabTopChange(snapshot.collapsedTabTop);
       fontSizeScale.value = snapshot.fontSizeScale;
@@ -143,7 +157,12 @@ export function useSidebarPreferencesSync({
     });
     onPreferencesLoaded?.(preferencesModule);
 
-    isCollapsed.value = readStorageValue(data, collapsedKey, 'isCollapsed', true);
+    const storedCollapsed = readStorageValue(data, collapsedKey, 'isCollapsed', true);
+    // 未釘住時每次載入都從收合開始；版面層已依 storage 預設展開時要通知它收回
+    isCollapsed.value = sidebarPinned.value ? storedCollapsed : true;
+    if (isCollapsed.value !== storedCollapsed) {
+      dispatchPoeEvent('poexd-sidebar-collapsed-changed', true);
+    }
 
     // 讀取 activeTab，先試新 Key，若無則試舊 Key，再不然預設 'bookmark'
     const storedActiveTab = data[activeTabKey] || data.activeTab || 'bookmark';
@@ -157,7 +176,7 @@ export function useSidebarPreferencesSync({
 
     // 監聽非 Preference 的收合狀態
     handleStorageChange = (changes) => {
-      if (changes[collapsedKey]) {
+      if (changes[collapsedKey] && sidebarPinned.value) {
         const nextCollapsed = Boolean(changes[collapsedKey].newValue);
         onExternalCollapseChange(nextCollapsed);
         isCollapsed.value = nextCollapsed;
@@ -188,6 +207,8 @@ export function useSidebarPreferencesSync({
   return {
     isCollapsed: readonly(isCollapsed),
     sidebarPosition: readonly(sidebarPosition),
+    sidebarPinned,
+    setSidebarPinned,
     /** 由 useSidebarGeometry 在拖曳調整寬度時即時更新 */
     sidebarWidth,
     fontSizeScale: readonly(fontSizeScale),

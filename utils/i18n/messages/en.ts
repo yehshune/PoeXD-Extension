@@ -1266,6 +1266,8 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'sidebar.nav.openMarketAnalytics': 'Open Market Analytics',
   'sidebar.nav.more': 'More',
   'sidebar.header.close': 'Close panel',
+  'sidebar.header.pin': 'Pin panel: push the page aside and keep it open',
+  'sidebar.header.unpin': 'Unpin: float over the page and close on outside click or Esc',
   'sidebar.header.expand': 'Expand panel',
   'sidebar.header.expandDraggable': 'Expand panel (drag up or down to move)',
   'sidebar.header.resetWidth': 'Reset Width',
