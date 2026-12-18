@@ -191,6 +191,7 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
   let advancedClassObserver: MutationObserver | null = null;
   let observedAdvancedEl: Element | null = null;
   let layoutObserver: MutationObserver | null = null;
+  let stopHistoryListeners: (() => void) | null = null;
 
   const openPopoverKey = shallowRef<string | null>(null);
   const settingsOpen = shallowRef(false);
@@ -470,6 +471,17 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
   };
   observeHostDom();
 
+  // 切換「搜尋道具／以物易物」時官方先重繪搜尋面板、之後才改網址，DOM 變動當下讀到的仍是舊網址，
+  // 因此網址變更後要再判斷一次是否顯示
+  const handleHistoryChange = () => sync();
+  const win = doc.defaultView;
+  win?.addEventListener('popstate', handleHistoryChange);
+  const stopHistoryEvent = listenPoeEvent('poexd-history-changed', handleHistoryChange);
+  stopHistoryListeners = () => {
+    win?.removeEventListener('popstate', handleHistoryChange);
+    stopHistoryEvent();
+  };
+
   return {
     sync,
     syncPreferences,
@@ -489,6 +501,8 @@ export function mountFilterShortcutHost(input: MountFilterShortcutHostInput): Fi
       observedAdvancedEl = null;
       layoutObserver?.disconnect();
       layoutObserver = null;
+      stopHistoryListeners?.();
+      stopHistoryListeners = null;
       openPopoverKey.value = null;
       settingsOpen.value = false;
       floatingPortalRoot.value = null;

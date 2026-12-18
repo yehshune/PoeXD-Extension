@@ -28,6 +28,7 @@ import {
   mountFilterShortcutHost,
   type FilterShortcutHost,
 } from '@/entrypoints/content/logic/filter-shortcut-host';
+import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { DEFAULT_PREFERENCES, type PreferencesModule } from '@/utils/preferences';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 
@@ -99,6 +100,55 @@ describe('filter shortcut bar follows the official hide-filters toggle', () => {
 
     document.documentElement.removeAttribute(TWO_COLUMN_ATTR);
     await flush();
+    expect(getBar()?.hidden).toBe(true);
+  });
+});
+
+describe('filter shortcut bar follows tab switches between search and exchange', () => {
+  const SEARCH_URL = 'https://www.pathofexile.com/trade/search/Standard';
+  const EXCHANGE_URL = 'https://www.pathofexile.com/trade/exchange/Standard';
+  let host: FilterShortcutHost | null = null;
+  let href = SEARCH_URL;
+
+  afterEach(() => {
+    host?.dispose();
+    host = null;
+    document.body.innerHTML = '';
+    href = SEARCH_URL;
+  });
+
+  const mount = async () => {
+    host = mountFilterShortcutHost({ version: 'poe1', preferences, getHref: () => href });
+    await flush();
+    await flush();
+  };
+
+  /** 官方先重繪搜尋面板、之後才更新網址，DOM 變動當下讀到的仍是切換前的網址 */
+  const switchTab = async (nextHref: string, notify: () => void) => {
+    document.querySelector('.search-panel')!.appendChild(document.createElement('div'));
+    await flush();
+    href = nextHref;
+    notify();
+    await flush();
+  };
+
+  it('re-checks visibility when the history changes after the panel re-renders', async () => {
+    renderTradePage(false);
+    await mount();
+    expect(getBar()?.hidden).toBe(false);
+
+    await switchTab(EXCHANGE_URL, () => dispatchPoeEvent('poexd-history-changed'));
+    expect(getBar()?.hidden).toBe(true);
+
+    await switchTab(SEARCH_URL, () => dispatchPoeEvent('poexd-history-changed'));
+    expect(getBar()?.hidden).toBe(false);
+  });
+
+  it('re-checks visibility on browser back and forward', async () => {
+    renderTradePage(false);
+    await mount();
+
+    await switchTab(EXCHANGE_URL, () => window.dispatchEvent(new PopStateEvent('popstate')));
     expect(getBar()?.hidden).toBe(true);
   });
 });
