@@ -34,9 +34,10 @@ const NUMBERED_SLOTS: Readonly<Record<string, I18nKey>> = {
   Ring: 'pobBuild.slot.ring',
   Flask: 'pobBuild.slot.flask',
   Charm: 'pobBuild.slot.charm',
+  "Prospero's Coin": 'pobBuild.slot.prosperosCoin',
 };
 
-const NUMBERED_SLOT = /^([A-Za-z]+) (\d+)$/;
+const NUMBERED_SLOT = /^(.+?) (\d+)$/;
 /** 裝備上的深淵插槽：`Belt Abyssal Socket 1` */
 const ABYSSAL_SLOT = /^(.+) Abyssal Socket (\d+)$/;
 

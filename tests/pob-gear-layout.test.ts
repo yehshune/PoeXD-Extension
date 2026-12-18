@@ -5,6 +5,7 @@ import {
   gearLayout,
 } from '@/components/sidebar/pob-build/pob-gear-layout';
 import { formatPobSlot } from '@/components/sidebar/pob-build/pob-slot-label';
+import { slotRank } from '@/utils/pob-shopping-list';
 import { resetI18nStateForTests } from '@/utils/i18n';
 
 const row = (slot: string, englishName = slot, kind: 'equipment' | 'unique' = 'equipment') => ({
@@ -107,10 +108,29 @@ describe('gearLayout：PoB 部位放到遊戲裝備欄的格子', () => {
     expect(layout.jewels.abyssal.map((entry) => entry.englishName)).toEqual(['Hypnotic Eye Jewel']);
   });
 
-  it('護符（PoE2）一列；認不得的部位放到其他，不會遺失', () => {
-    const layout = gearLayout([row('Charm 2'), row('Charm 1'), row('Mystery')]);
+  it('護符與普洛斯彼羅之幣（PoE2）各自一列；認不得的部位放到其他，不會遺失', () => {
+    const layout = gearLayout([
+      row('Charm 2'),
+      row('Charm 1'),
+      row("Prospero's Coin 2", "Prospero's Coin"),
+      row("Prospero's Coin 1", "Prospero's Coin"),
+      row('Mystery'),
+    ]);
     expect(layout.charms.map((entry) => entry.slot)).toEqual(['Charm 1', 'Charm 2']);
+    expect(layout.coins.map((entry) => entry.slot)).toEqual([
+      "Prospero's Coin 1",
+      "Prospero's Coin 2",
+    ]);
     expect(layout.others.map((entry) => entry.slot)).toEqual(['Mystery']);
+  });
+
+  it("PoB 部位名稱與排序支援 Prospero's Coin 1/2", () => {
+    resetI18nStateForTests('zh-TW');
+    expect(formatPobSlot("Prospero's Coin 1")).toBe('普洛斯彼羅之幣 1');
+    expect(formatPobSlot("Prospero's Coin 2")).toBe('普洛斯彼羅之幣 2');
+    expect(slotRank('Charm 3')).toBeLessThan(slotRank("Prospero's Coin 1"));
+    expect(slotRank("Prospero's Coin 1")).toBeLessThan(slotRank("Prospero's Coin 2"));
+    expect(slotRank("Prospero's Coin 2")).toBeLessThan(slotRank('Wickerman Head'));
   });
 
   it('舊版 Wickerman 部位名稱與合成臟器也放在柳條人區', () => {

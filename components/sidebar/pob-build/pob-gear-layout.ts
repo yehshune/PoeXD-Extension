@@ -81,6 +81,7 @@ const EXTRA_WEAPON_SLOTS: Readonly<Record<string, readonly [extraIndex: 0 | 1, W
 export const FLASK_COUNT = 5;
 const FLASK_SLOT = /^Flask (\d+)$/;
 const CHARM_SLOT = /^Charm (\d+)$/;
+const COIN_SLOT = /^Prospero's Coin (\d+)$/;
 const GRAFT_SLOT = /^Graft \d+$/;
 const ABYSSAL_SLOT = / Abyssal Socket \d+$/;
 const CLUSTER_JEWEL = /Cluster Jewel$/;
@@ -109,6 +110,7 @@ export interface GearLayout<T extends GearLayoutEntry> {
   /** 固定五格，沒有的格子為 undefined */
   flasks: (T | undefined)[];
   charms: T[];
+  coins: T[];
   wickerman: T[];
   grafts: T[];
   jewels: { cluster: T[]; regular: T[]; abyssal: T[] };
@@ -131,6 +133,7 @@ export function gearLayout<T extends GearLayoutEntry>(entries: readonly T[]): Ge
   const extraSets: [WeaponSet<T>, WeaponSet<T>] = [{}, {}];
   const flasks: (T | undefined)[] = Array.from({ length: FLASK_COUNT }, () => undefined);
   const charms: T[] = [];
+  const coins: T[] = [];
   const wickerman: T[] = [];
   const grafts: T[] = [];
   const jewels: GearLayout<T>['jewels'] = { cluster: [], regular: [], abyssal: [] };
@@ -146,6 +149,7 @@ export function gearLayout<T extends GearLayoutEntry>(entries: readonly T[]): Ge
     else if (extra && !extraSets[extra[0]][extra[1]]) extraSets[extra[0]][extra[1]] = entry;
     else if (flask >= 1 && flask <= FLASK_COUNT && !flasks[flask - 1]) flasks[flask - 1] = entry;
     else if (CHARM_SLOT.test(slot)) charms.push(entry);
+    else if (COIN_SLOT.test(slot)) coins.push(entry);
     else if (WICKERMAN_ORDER.includes(slot)) wickerman.push(entry);
     else if (GRAFT_SLOT.test(slot)) grafts.push(entry);
     else if (jewel) jewels[jewel].push(entry);
@@ -156,6 +160,8 @@ export function gearLayout<T extends GearLayoutEntry>(entries: readonly T[]): Ge
     WICKERMAN_ORDER.indexOf(a.slot ?? '') - WICKERMAN_ORDER.indexOf(b.slot ?? '');
   const byCharm = (a: T, b: T) =>
     numberOf(CHARM_SLOT, a.slot ?? '') - numberOf(CHARM_SLOT, b.slot ?? '');
+  const byCoin = (a: T, b: T) =>
+    numberOf(COIN_SLOT, a.slot ?? '') - numberOf(COIN_SLOT, b.slot ?? '');
 
   const hasWeapon = (set: WeaponSet<T>) => Boolean(set.weapon1 || set.weapon2);
   const lastExtraSet = extraSets.findLastIndex(hasWeapon);
@@ -169,6 +175,7 @@ export function gearLayout<T extends GearLayoutEntry>(entries: readonly T[]): Ge
     weaponSets,
     flasks,
     charms: [...charms].sort(byCharm),
+    coins: [...coins].sort(byCoin),
     wickerman: [...wickerman].sort(bySlotOrder),
     grafts,
     jewels,

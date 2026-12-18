@@ -100,20 +100,61 @@ describe('傳奇詞綴擲值的範圍與百分比', () => {
     expect(rollPercent(ranges, 'implicit', 'explicit.#% increased Damage', 35)).toBeUndefined();
   });
 
-  it('同時存在的選項變體（不是 Pre x.y）都算目前版本', () => {
+  it('同時存在的選項變體（不是舊版）都算目前版本', () => {
     const options: UniqueEntry = {
       name: 'Options',
       base: 'Onyx Amulet',
-      variants: ['Physical', 'Fire'],
+      variants: ['Physical', 'Fire', 'Legacy of Amethyst'],
       implicits: [],
       explicits: [
         line('(10-20)% increased Damage', [[10, 20]], [1]),
         line('(30-40)% increased Damage', [[30, 40]], [2]),
+        line('(50-60)% increased Damage', [[50, 60]], [3]),
       ],
     };
     const optionRanges = rollRangesOf([options], fakeMatch);
-    expect(optionRanges.map((range) => range.current)).toEqual([true, true]);
+    expect(optionRanges.map((range) => range.current)).toEqual([true, true, true]);
     expect(rollPercent(optionRanges, 'explicit', 'explicit.#% increased Damage', 15)).toBe(50);
+  });
+
+  it('括號內 (Pre x.y)、尾段 Pre x.y、Pre.x.y 與純版號變體都視為舊版', () => {
+    const legacyShapes: UniqueEntry = {
+      name: 'Legacy Shapes',
+      base: 'Composite Bow',
+      variants: [
+        '0.2.0',
+        '0.5.0',
+        'Pre.3.19.0',
+        'Fire (Pre 0.2.1 )',
+        'Avoid Elemental Damage Pre 3.26.0',
+        'Current',
+        'Fire',
+      ],
+      implicits: [],
+      explicits: [
+        line('(10-20)% increased Damage', [[10, 20]], [1]),
+        line('(20-30)% increased Damage', [[20, 30]], [2]),
+        line('(30-40)% increased Damage', [[30, 40]], [3]),
+        line('(40-50)% increased Damage', [[40, 50]], [4]),
+        line('(50-60)% increased Damage', [[50, 60]], [5]),
+        line('(60-70)% increased Damage', [[60, 70]], [6]),
+        line('(70-80)% increased Damage', [[70, 80]], [7]),
+      ],
+    };
+    const shapeRanges = rollRangesOf([legacyShapes], fakeMatch);
+    expect(shapeRanges.map((range) => range.current)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+    ]);
+    expect(
+      rollPercent(shapeRanges, 'explicit', 'explicit.#% increased Damage', 15),
+    ).toBeUndefined();
+    expect(rollPercent(shapeRanges, 'explicit', 'explicit.#% increased Damage', 65)).toBe(50);
   });
 
   it('範圍跨過 0 的詞綴：負的那端改成相反寫法再比對', () => {

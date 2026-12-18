@@ -88,13 +88,16 @@ function artPathOf(icon: unknown): string | undefined {
   }
 }
 
+/** 放在 `Jewels/` 底下但並非珠寶的物品美術路徑（PoE 2 刺客錢幣，市集尚無獨立類別） */
+const NON_CATEGORY_ART = /^Jewels\/ShadowProsperosCoin/;
+
 /** 物品的市集類別；無法辨識或不是裝備時為 undefined */
 export function categoryOfTradeItem(
   item: Record<string, unknown>,
   version: PoeVersion,
 ): string | undefined {
   const path = artPathOf(item.icon);
-  if (!path) return undefined;
+  if (!path || NON_CATEGORY_ART.test(path)) return undefined;
   const shieldSubtype = OFFHAND_SHIELD_SUBTYPE.find(([pattern]) => pattern.test(path))?.[1];
   const category =
     shieldSubtype ??

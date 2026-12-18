@@ -79,6 +79,12 @@ describe('createSimilarSearchDraft：哪些物品可以找相似', () => {
         contextFor('poe1'),
       ),
     ).toBeNull();
+    expect(
+      createSimilarSearchDraft(
+        { ...poe1Chest, icon: iconFor('Jewels/ShadowProsperosCoin1'), properties: [] },
+        contextFor('poe2'),
+      ),
+    ).toBeNull();
   });
 
   it('戒指、項鍊、腰帶、珠寶與 PoE 2 副手都可以找相似', () => {

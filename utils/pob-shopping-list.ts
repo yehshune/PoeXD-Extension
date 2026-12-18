@@ -179,6 +179,7 @@ const SLOT_ORDER: readonly string[] = [
   'Belt',
   'Flask',
   'Charm',
+  "Prospero's Coin",
   'Wickerman Head',
   'Wickerman Torso',
   'Wickerman Upper Limb',

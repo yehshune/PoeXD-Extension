@@ -100,9 +100,10 @@ const cellLabel = (id: GearCellId) => t(CELL_LABELS[id], { n: RING_NUMBERS[id] ?
 
 /** 下方各列：沒有項目的列不顯示 */
 const sections = computed(() => {
-  const { charms, wickerman, grafts, jewels, others } = layout.value;
+  const { charms, coins, wickerman, grafts, jewels, others } = layout.value;
   const list: { id: string; label: I18nKey; rows: readonly ShoppingRow[] }[] = [
     { id: 'charm', label: 'pobBuild.gear.charms', rows: charms },
+    { id: 'coin', label: 'pobBuild.gear.coins', rows: coins },
     { id: 'cluster', label: 'pobBuild.gear.clusterJewels', rows: jewels.cluster },
     { id: 'jewel', label: 'pobBuild.gear.jewels', rows: jewels.regular },
     { id: 'abyssal', label: 'pobBuild.gear.abyssalJewels', rows: jewels.abyssal },

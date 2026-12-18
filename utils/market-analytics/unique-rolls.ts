@@ -98,8 +98,13 @@ function fillTemplate(template: string, values: readonly number[]): string | und
   return flip ? text.replace(OPPOSITE_WORD, (word) => OPPOSITE[word]!) : text;
 }
 
-/** PoB 的變體有兩種：舊版（`Pre 3.16.0`）與同時存在的選項（Impresence 的元素）；只有舊版不算目前 */
-const isLegacyVariant = (name: string | undefined) => !name || /^pre\s/i.test(name.trim());
+/**
+ * PoB 的變體有兩種：舊版與同時存在的選項（例如 Impresence 的元素、Mageblood 的 Legacy of ...）。
+ * 舊版寫法含前綴 `Pre 3.16.0`／`Pre.3.19.0`、括號或尾段 `Fire (Pre 0.2.1 )`／`... Pre 3.26.0`、
+ * 以及純版號 `0.2.0`／`3.19.0`；只有舊版不算目前。
+ */
+const LEGACY_VARIANT = /^(?:pre[\s.]|\d+\.\d+(?:\.\d+)?$)|\bpre[\s.]+\d/i;
+const isLegacyVariant = (name: string | undefined) => !name || LEGACY_VARIANT.test(name.trim());
 
 function isCurrent(line: UniqueModLine, entry: UniqueEntry): boolean {
   const lastVersion = entry.versions?.length ?? 0;
