@@ -265,15 +265,13 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.hotkeys.clearNamedAria': 'Clear {label}',
   'settings.hotkeys.quickOpenLabel': 'Quick Open hotkey',
   'settings.hotkeys.quickOpenTooltip':
-    'Opens Quick Open to find bookmarks, history, stat group templates and PoeXD actions from the keyboard.',
+    'Opens Quick Open to find stat group templates and PoeXD actions from the keyboard.',
   'quickOpen.title': 'Quick Open',
-  'quickOpen.placeholder': 'Search bookmarks, history, templates or actions',
-  'quickOpen.hint': 'Enter to open, Ctrl+Enter for a new tab, Esc to close',
+  'quickOpen.placeholder': 'Search templates or actions',
+  'quickOpen.hint': 'Enter to run, Esc to close',
   'quickOpen.empty': 'Nothing matches',
   'quickOpen.templateUnavailable':
     'This page has no official search form to apply a stat group template to',
-  'quickOpen.kind.bookmark': 'Bookmark',
-  'quickOpen.kind.history': 'History',
   'quickOpen.kind.template': 'Template',
   'quickOpen.kind.action': 'Action',
   'quickOpen.action.openSettings': 'Open settings',

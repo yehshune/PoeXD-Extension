@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onScopeDispose, shallowRef, useTemplateRef, watch } from 'vue';
 import {
-  Bookmark,
-  History,
   Layers,
   Pin,
   PinOff,
@@ -22,20 +20,13 @@ import {
   openMarketAnalyticsPage,
 } from '@/entrypoints/content/logic/extension-pages';
 import { sendCurrentSearchToConsole } from '@/entrypoints/content/logic/send-to-console';
-import { createChromeBookmarkClient } from '@/utils/bookmark-messaging';
-import { readBookmarkTargetContext, resolveBookmarkUrl } from '@/utils/bookmark-target';
 import { listenPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
 import { isImeComposing } from '@/utils/ime';
-import { createChromeSearchRecordClient } from '@/utils/search-record-messaging';
 import type { SidebarModuleId } from '@/utils/sidebar-modules';
 import { getPoeVersion } from '@/utils/trade-context';
 import { isTradeSearchFormUrl } from '@/utils/trade-search-identity';
-import {
-  toQuickOpenBookmarks,
-  type QuickOpenActionId,
-  type QuickOpenItem,
-} from './quick-open-items';
+import type { QuickOpenActionId, QuickOpenItem } from './quick-open-items';
 import { useQuickOpen } from './useQuickOpen';
 
 const { sidebarPinned, isModuleEnabled } = defineProps<{
@@ -49,8 +40,6 @@ const emit = defineEmits<{
 }>();
 
 const version = getPoeVersion();
-const bookmarkClient = createChromeBookmarkClient(version);
-const historyClient = createChromeSearchRecordClient();
 /** 常用詞綴群組的管理器第一次開啟才建立，沒用過 Quick Open 的頁面不必讀範本 */
 const templateManager = shallowRef<CriteriaOverlayManager | null>(null);
 
@@ -97,31 +86,11 @@ const actions = computed(() => [
 
 const quickOpen = useQuickOpen({
   actions,
-  unnamedLabel: () => t('injectedControls.unnamedSearch'),
   ports: {
-    async readBookmarks() {
-      const outcome = await bookmarkClient.readCollection();
-      return outcome.ok ? toQuickOpenBookmarks(outcome.value) : null;
-    },
-    async readHistory() {
-      if (!isModuleEnabled('history')) return null;
-      const outcome = await historyClient.read({ type: 'get-history-view', gameVersion: version });
-      return outcome.ok ? outcome.value : null;
-    },
     readTemplates() {
       if (!isModuleEnabled('stat-group-template')) return [];
       templateManager.value ??= useCriteriaOverlayManager();
       return templateManager.value.templates.value;
-    },
-    resolveBookmarkUrl: (source) =>
-      resolveBookmarkUrl(
-        source.url,
-        { leaguePinned: source.leaguePinned },
-        readBookmarkTargetContext(),
-      ),
-    navigate(url, target) {
-      if (target === 'current') window.location.href = url;
-      else window.open(url, '_blank');
     },
     hasSearchForm: () => isTradeSearchFormUrl(window.location.href),
     applyTemplate(template) {
@@ -146,11 +115,6 @@ const stopListening = listenPoeEvent('poexd-open-quick-open', () => {
 });
 onScopeDispose(stopListening);
 
-const KIND_ICONS: Record<Exclude<QuickOpenItem['kind'], 'action'>, LucideIcon> = {
-  bookmark: Bookmark,
-  history: History,
-  template: Layers,
-};
 const ACTION_ICONS: Record<QuickOpenActionId, LucideIcon> = {
   'open-console': Radio,
   'send-to-console': Send,
@@ -159,13 +123,11 @@ const ACTION_ICONS: Record<QuickOpenActionId, LucideIcon> = {
   'toggle-sidebar-pinning': Pin,
 };
 const iconOf = (item: QuickOpenItem): LucideIcon => {
-  if (item.kind !== 'action') return KIND_ICONS[item.kind];
+  if (item.kind === 'template') return Layers;
   if (item.action === 'toggle-sidebar-pinning') return sidebarPinned ? PinOff : Pin;
   return ACTION_ICONS[item.action];
 };
 const KIND_LABEL_KEYS = {
-  bookmark: 'quickOpen.kind.bookmark',
-  history: 'quickOpen.kind.history',
   template: 'quickOpen.kind.template',
   action: 'quickOpen.kind.action',
 } as const;
@@ -185,7 +147,7 @@ const handleKeydown = (event: KeyboardEvent) => {
     moveActive(event.key === 'ArrowDown' ? 1 : -1);
   } else if (event.key === 'Enter') {
     event.preventDefault();
-    run(quickOpen.activeItem.value, event.ctrlKey || event.metaKey);
+    run(quickOpen.activeItem.value);
   }
 };
 
@@ -235,16 +197,10 @@ const optionId = (index: number) => `poexd-quick-open-option-${index}`;
           :title="isDisabled(item) ? t('quickOpen.templateUnavailable') : undefined"
           class="flex h-9 cursor-pointer items-center gap-[var(--pxd-space-sm)] rounded-md px-[var(--pxd-space-sm)] text-[length:var(--pxd-font-secondary)] text-foreground transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-selected:bg-accent"
           @mousemove="activeIndex = index"
-          @click="run(item, $event.ctrlKey || $event.metaKey)"
+          @click="run(item)"
         >
           <component :is="iconOf(item)" class="size-4 shrink-0 text-muted-foreground" />
           <span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
-          <span
-            v-if="item.kind === 'bookmark' && item.detail"
-            class="max-w-[35%] shrink-0 truncate text-muted-foreground"
-          >
-            {{ item.detail }}
-          </span>
           <span class="shrink-0 text-[length:var(--pxd-font-caption)] text-muted-foreground">
             {{ t(KIND_LABEL_KEYS[item.kind]) }}
           </span>
