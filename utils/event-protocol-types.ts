@@ -231,6 +231,8 @@ export interface PoeContentInternalEventMap {
   'poexd-open-result-board': void;
   /** 快捷鍵或其他入口要求開啟快速開啟（Quick Open） */
   'poexd-open-quick-open': void;
+  /** 快捷鍵要求展開或收合側邊欄 */
+  'poexd-toggle-sidebar': void;
   /** 程式化定位官方結果列（看板／找相似）：通知雙欄捲動橋接暫時抑制自動載入更多 */
   'poexd-locate-result-row': void;
 }
@@ -256,6 +258,7 @@ export const POE_CONTENT_INTERNAL_EVENT_TYPES = [
   'poexd-trigger-select-type-modal',
   'poexd-open-result-board',
   'poexd-open-quick-open',
+  'poexd-toggle-sidebar',
   'poexd-locate-result-row',
 ] as const satisfies readonly (keyof PoeContentInternalEventMap)[];
 

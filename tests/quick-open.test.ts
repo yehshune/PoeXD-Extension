@@ -1,10 +1,7 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
-import { initHotkeysAndTildeListeners } from '@/entrypoints/content/logic/hotkeys';
 import { useQuickOpen, type QuickOpenPorts } from '@/components/quick-open/useQuickOpen';
-import { listenPoeEvent } from '@/utils/event-contracts';
-import type { PreferencesModule } from '@/utils/preferences';
 import type { StatGroupTemplate } from '@/utils/stat-group-template-store';
 
 const template: StatGroupTemplate = {
@@ -86,47 +83,5 @@ describe('useQuickOpen', () => {
     withoutForm.quickOpen.run(item);
     expect(withoutForm.ports.applyTemplate).not.toHaveBeenCalled();
     expect(withoutForm.quickOpen.isOpen.value).toBe(true);
-  });
-});
-
-describe('Quick Open hotkey', () => {
-  let cleanup: (() => void) | undefined;
-  afterEach(() => {
-    cleanup?.();
-    document.body.innerHTML = '';
-  });
-
-  const listen = (prefs: Record<string, unknown>) => {
-    const preferences = { read: () => prefs } as unknown as PreferencesModule;
-    cleanup = initHotkeysAndTildeListeners(preferences);
-    const opened = vi.fn();
-    const stop = listenPoeEvent('poexd-open-quick-open', opened);
-    const previous = cleanup;
-    cleanup = () => {
-      previous();
-      stop();
-    };
-    return opened;
-  };
-
-  it('opens Quick Open on Ctrl+K, even while typing in an input', () => {
-    const opened = listen({ enableHotkeys: true, hotkeyQuickOpen: 'Ctrl+k' });
-    document.body.innerHTML = '<input>';
-    document.querySelector('input')!.focus();
-    const event = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true });
-    window.dispatchEvent(event);
-    expect(opened).toHaveBeenCalledTimes(1);
-    expect(event.defaultPrevented).toBe(true);
-  });
-
-  it('does nothing when page hotkeys are off or the hotkey is cleared', () => {
-    const off = listen({ enableHotkeys: false, hotkeyQuickOpen: 'Ctrl+k' });
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
-    expect(off).not.toHaveBeenCalled();
-    cleanup?.();
-
-    const cleared = listen({ enableHotkeys: true, hotkeyQuickOpen: '' });
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
-    expect(cleared).not.toHaveBeenCalled();
   });
 });

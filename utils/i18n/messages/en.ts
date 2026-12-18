@@ -264,6 +264,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.hotkeys.clearTitle': 'Clear hotkey',
   'settings.hotkeys.clearNamedAria': 'Clear {label}',
   'settings.hotkeys.quickOpenLabel': 'Quick Open hotkey',
+  'settings.hotkeys.toggleSidebarLabel': 'Show or hide sidebar hotkey',
   'settings.hotkeys.quickOpenTooltip':
     'Opens Quick Open to find stat group templates and PoeXD actions from the keyboard.',
   'quickOpen.title': 'Quick Open',

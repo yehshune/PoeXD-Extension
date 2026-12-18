@@ -250,6 +250,8 @@ export interface Preferences {
   hotkeyFocus: string;
   /** 開啟快速開啟（Quick Open）的快捷鍵 */
   hotkeyQuickOpen: string;
+  /** 展開或收合側邊欄的快捷鍵；預設不設定 */
+  hotkeyToggleSidebar: string;
   /** 主控台桌面通知：背景或未聚焦時透過瀏覽器原生 Notification API 提示新結果 */
   liveSearchDesktopNotificationEnabled: boolean;
   /** 主控台在速率受限排隊時的抓取順序 */
@@ -306,6 +308,13 @@ export interface Preferences {
   /** 雙欄版面最大整體寬度（'full' 為不限） */
   twoColumnMaxWidth: TwoColumnMaxWidth;
 }
+
+/** 設定頁可錄製的網頁快捷鍵；同一組按鍵只能綁其中一個 */
+export type HotkeyPreferenceKey =
+  | 'hotkeyFocus'
+  | 'hotkeyClear'
+  | 'hotkeyQuickOpen'
+  | 'hotkeyToggleSidebar';
 
 export type PreferenceScope = 'global' | 'versioned';
 
@@ -475,6 +484,7 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     legacyVersionedGlobal: true,
   },
   hotkeyQuickOpen: { scope: 'global', default: 'Ctrl+k', validate: isString },
+  hotkeyToggleSidebar: { scope: 'global', default: '', validate: isString },
   enableSearchTilde: {
     scope: 'global',
     default: true,

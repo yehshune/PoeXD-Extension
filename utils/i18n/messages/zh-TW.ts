@@ -253,6 +253,7 @@ export const ZH_TW_MESSAGES = {
   'settings.hotkeys.clearTitle': '清除快捷鍵',
   'settings.hotkeys.clearNamedAria': '清除{label}',
   'settings.hotkeys.quickOpenLabel': '快速開啟快捷鍵',
+  'settings.hotkeys.toggleSidebarLabel': '展開／收合側邊欄快捷鍵',
   'settings.hotkeys.quickOpenTooltip': '開啟快速開啟視窗，用鍵盤找常用詞綴群組與 PoeXD 動作。',
   'quickOpen.title': '快速開啟',
   'quickOpen.placeholder': '搜尋常用詞綴群組或動作',

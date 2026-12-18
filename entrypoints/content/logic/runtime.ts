@@ -551,7 +551,13 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       const cancelPageLoadGate = disposables.add(() => pageLoadGate.cancel());
 
       disposables.add(registerPageContextEvents(version, resultPipeline, deps));
-      disposables.add(deps.initHotkeysAndTildeListeners(preferences));
+      // 頁面角色確定且是一般搜尋頁才有 Quick Open；主控台頁的 Ctrl+K 留給瀏覽器
+      let quickOpenAvailable = false;
+      disposables.add(
+        deps.initHotkeysAndTildeListeners(preferences, {
+          isQuickOpenAvailable: () => quickOpenAvailable,
+        }),
+      );
       disposables.add(
         deps.installNumberInputWheelGuard(() => preferences.read().preventNumberInputWheel),
       );
@@ -588,6 +594,7 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
       }
       if (disposables.isDisposed) return;
 
+      quickOpenAvailable = pageRole === 'normal';
       resultBoardAllowed = pageRole === 'normal';
       resultBoard.setEnabled(resultBoardAllowed && preferences.read().sidebarModuleResultBoard);
       if (resultBoardAllowed) {

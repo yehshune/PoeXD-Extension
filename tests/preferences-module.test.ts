@@ -51,6 +51,7 @@ describe('Preferences module interface', () => {
       hotkeyClear: '\\',
       hotkeyFocus: '/',
       hotkeyQuickOpen: 'Ctrl+k',
+      hotkeyToggleSidebar: '',
       liveSearchDesktopNotificationEnabled: false,
       liveSearchFetchOrder: 'newest',
       liveSearchMaxDisplayedResults: 100,

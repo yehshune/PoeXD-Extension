@@ -42,6 +42,7 @@ import { useAffixModalHost } from './sidebar/composables/useAffixModalHost';
 import { formatVersionTag, useSidebarOnboarding } from './sidebar/composables/useSidebarOnboarding';
 import { useSidebarPreferencesSync } from './sidebar/composables/useSidebarPreferencesSync';
 import { useSidebarOverlayDismiss } from './sidebar/composables/useSidebarOverlayDismiss';
+import { useSidebarExternalCommands } from './sidebar/composables/useSidebarExternalCommands';
 import { useLiveSearchArrivalFeedback } from './sidebar/composables/useLiveSearchArrivalFeedback';
 import { watchEffectOnce } from './sidebar/composables/watch-effect-once';
 import {
@@ -61,7 +62,6 @@ import { Button } from '@/components/ui/button';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import ToolboxIcon from '@/components/ui/ToolboxIcon.vue';
 import { getPageLoadPreferences } from '@/utils/page-load-preferences';
-import { listenPoeEvent } from '@/utils/event-contracts';
 import { getPoeVersion } from '@/utils/trade-context';
 import {
   isSidebarFixedTab,
@@ -336,11 +336,16 @@ const {
   isSharedDialogOpen,
 });
 
-// 官方結果數旁的看板捷徑：展開側邊欄並切到搜尋結果看板
-const removeOpenResultBoardListener = listenPoeEvent('poexd-open-result-board', () => {
-  if (!isTabVisible('result-board')) return;
-  setActiveTab('result-board');
-  if (isCollapsed.value) toggleCollapse();
+// 看板捷徑與展開／收合快捷鍵
+useSidebarExternalCommands({
+  isCollapsed,
+  toggleCollapse,
+  canToggle: () => pageGuide.state.mode === 'idle',
+  selectResultBoardTab: () => {
+    if (!isTabVisible('result-board')) return false;
+    setActiveTab('result-board');
+    return true;
+  },
 });
 
 // 頁面導覽工作階段：只注入薄殼層 host adapter，所有導覽狀態、示範與偏好同步均由 PageGuideSession 擁有
@@ -407,7 +412,6 @@ onUnmounted(() => {
   stopPobPrewarmWatch();
   cancelPobIdlePrewarm?.();
   cancelPobIdlePrewarm = undefined;
-  removeOpenResultBoardListener();
 });
 </script>
 

@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { Switch } from '@/components/ui/switch';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { t } from '@/utils/i18n';
-import type { Preferences } from '@/utils/preferences-contract';
+import type { HotkeyPreferenceKey, Preferences } from '@/utils/preferences-contract';
 import SettingsHotkeyInput from './SettingsHotkeyInput.vue';
 import SettingsRow from './SettingsRow.vue';
 import SettingsSubgroup from './SettingsSubgroup.vue';
@@ -14,6 +14,7 @@ const {
   hotkeyFocus,
   hotkeyClear,
   hotkeyQuickOpen,
+  hotkeyToggleSidebar,
   enableSearchTilde,
   enableFilterTilde,
   preferenceState,
@@ -22,6 +23,7 @@ const {
   hotkeyFocus: string;
   hotkeyClear: string;
   hotkeyQuickOpen: string;
+  hotkeyToggleSidebar: string;
   enableSearchTilde: boolean;
   enableFilterTilde: boolean;
   preferenceState: Readonly<Preferences>;
@@ -38,18 +40,22 @@ const smartSearchEnabled = computed({
   },
 });
 
-type HotkeyKey = 'hotkeyFocus' | 'hotkeyClear' | 'hotkeyQuickOpen';
-
 const HOTKEY_LABEL_KEYS = {
   hotkeyFocus: 'settings.hotkeys.focusLabel',
   hotkeyClear: 'settings.hotkeys.clearLabel',
   hotkeyQuickOpen: 'settings.hotkeys.quickOpenLabel',
-} as const satisfies Record<HotkeyKey, string>;
+  hotkeyToggleSidebar: 'settings.hotkeys.toggleSidebarLabel',
+} as const satisfies Record<HotkeyPreferenceKey, string>;
 
 /** 同一組按鍵只能綁一個動作：新設定的按鍵和其他快捷鍵重複時，清除另一個並提示 */
-const handleHotkeyChange = (key: HotkeyKey, value: string) => {
-  const current: Record<HotkeyKey, string> = { hotkeyFocus, hotkeyClear, hotkeyQuickOpen };
-  const conflict = (Object.keys(current) as HotkeyKey[]).find(
+const handleHotkeyChange = (key: HotkeyPreferenceKey, value: string) => {
+  const current: Record<HotkeyPreferenceKey, string> = {
+    hotkeyFocus,
+    hotkeyClear,
+    hotkeyQuickOpen,
+    hotkeyToggleSidebar,
+  };
+  const conflict = (Object.keys(current) as HotkeyPreferenceKey[]).find(
     (other) => other !== key && value && current[other] === value,
   );
   if (!conflict) {
@@ -112,6 +118,16 @@ const setToggle = (key: SettingsToggleRow['key'], value: boolean | 'indeterminat
           :model-value="hotkeyQuickOpen"
           :aria-label="t('settings.hotkeys.quickOpenLabel')"
           @update:model-value="handleHotkeyChange('hotkeyQuickOpen', $event)"
+        />
+      </SettingsRow>
+      <SettingsRow
+        :label="t('settings.hotkeys.toggleSidebarLabel')"
+        :keywords="[t('settings.hotkeys.enable')]"
+      >
+        <SettingsHotkeyInput
+          :model-value="hotkeyToggleSidebar"
+          :aria-label="t('settings.hotkeys.toggleSidebarLabel')"
+          @update:model-value="handleHotkeyChange('hotkeyToggleSidebar', $event)"
         />
       </SettingsRow>
     </SettingsSubgroup>

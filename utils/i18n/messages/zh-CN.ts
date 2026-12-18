@@ -255,6 +255,7 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.hotkeys.clearTitle': '清除快捷键',
   'settings.hotkeys.clearNamedAria': '清除{label}',
   'settings.hotkeys.quickOpenLabel': '快速打开快捷键',
+  'settings.hotkeys.toggleSidebarLabel': '展开／收起侧边栏快捷键',
   'settings.hotkeys.quickOpenTooltip': '打开快速打开窗口，用键盘查找常用词缀群组与 PoeXD 操作。',
   'quickOpen.title': '快速打开',
   'quickOpen.placeholder': '搜索常用词缀群组或操作',

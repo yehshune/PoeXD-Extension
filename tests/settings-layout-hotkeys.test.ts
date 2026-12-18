@@ -58,6 +58,7 @@ describe('SearchHotkeysSettings', () => {
         hotkeyFocus: '/',
         hotkeyClear: '\\',
         hotkeyQuickOpen: 'Ctrl+k',
+        hotkeyToggleSidebar: '',
         enableSearchTilde: true,
         enableFilterTilde: true,
         preferenceState: DEFAULT_PREFERENCES,
