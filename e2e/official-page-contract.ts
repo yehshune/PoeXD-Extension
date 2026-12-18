@@ -198,7 +198,7 @@ export const RESULT_ROW_DOM: readonly DomCheck[] = [
     id: 'row-item-header',
     selector: '.item-popup__header-line',
     usedBy:
-      'market-result-translator, result-board-runtime（看板品名搜尋，含漢化後品名）, result-item-normalizer-hover（符文覆寫拆解卡避開品名）',
+      'market-result-translator, result-board-runtime（看板品名搜尋，含漢化後品名）, result-hover-card（懸停卡避開品名）',
     offline: true,
   },
   {

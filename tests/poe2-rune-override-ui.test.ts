@@ -401,7 +401,7 @@ describe('PoE 2 1.0 符文覆寫結果頁 UI（語境隱藏、攻速勾選、降
     expect(popover.textContent).toContain("Farrul's Rune of the Hunt");
 
     // 確認樣式宣告 pointer-events: none 且點擊官方 .s[data-field] 不受阻擋
-    const styleEl = document.getElementById('poexd-normalized-stats-style-v2');
+    const styleEl = document.getElementById('poexd-hover-card-style');
     expect(styleEl?.textContent).toContain('pointer-events: none');
     const officialClickSpy = vi.fn();
     const dpsField = document.querySelector<HTMLElement>(

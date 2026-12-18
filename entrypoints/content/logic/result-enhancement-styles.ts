@@ -58,6 +58,7 @@ export type ResultEnhancementStyleKey =
   | 'mod-quick-filter'
   | 'mod-ranges'
   | 'price-comparison'
+  | 'hover-card'
   | 'item-normalizer'
   | 'sort-controls';
 
@@ -524,6 +525,57 @@ const STYLE_REGISTRY: Record<ResultEnhancementStyleKey, StyleEntry> = {
       .results.compact .poexd-price-comparison-icon {
         width: 16px !important;
         height: 16px !important;
+      }
+      /* 換算價對照卡：每種主要通貨一行，最下方為匯率來源 */
+      .poexd-converted-price-card {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 160px;
+      }
+      .poexd-converted-price-card-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13px;
+        white-space: nowrap;
+      }
+      .poexd-converted-price-card-row img {
+        display: block;
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+        object-fit: contain;
+      }
+      .poexd-converted-price-card-source {
+        padding-top: 6px;
+        border-top: 1px solid oklch(0.92 0.01 80 / 0.1);
+        font-size: 11px;
+        color: oklch(0.72 0.01 80);
+      }
+    `,
+  },
+  'hover-card': {
+    id: 'poexd-hover-card-style',
+    content: `
+      /* 自訂懸停卡（pointer-events: none 確保絕不阻擋點擊官方 .s[data-field] 觸發排序） */
+      .poexd-hover-card {
+        position: fixed;
+        z-index: 99999;
+        pointer-events: none;
+        max-width: min(320px, calc(100vw - 16px));
+        box-sizing: border-box;
+        padding: 10px 12px;
+        background: oklch(0.155 0.006 250 / 0.98);
+        border: 1px solid oklch(0.92 0.01 80 / 0.16);
+        border-radius: 2px;
+        box-shadow: 0 12px 28px oklch(0 0 0 / 0.72);
+        color: oklch(0.92 0.012 80);
+        font-family: Verdana, Arial, Helvetica, sans-serif;
+        font-size: 12.5px;
+        line-height: 1.4;
+        font-variant-numeric: tabular-nums;
+        text-align: left;
       }
     `,
   },

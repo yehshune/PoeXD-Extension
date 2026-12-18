@@ -4,7 +4,7 @@ import { ResultOrderingCoordinator } from '@/entrypoints/content/logic/result-or
 import type { PersistedRuneSelection } from '@/utils/poe2-item-normalizer';
 import { createRuneOverrideRuntime, type RuneOverrideRuntime } from '@/utils/rune-override-runtime';
 import { createFakeRuneOverrideHost } from '@/utils/rune-override-runtime/fake-host';
-import { removeOverrideHoverPopover } from '@/entrypoints/content/logic/result-item-normalizer-hover';
+import { removeResultHoverCard } from '@/entrypoints/content/logic/result-hover-card';
 import { SORT_CONTROLS_CSS } from '@/entrypoints/content/logic/result-sort-styles';
 import { SORT_BANNER_CLASS } from '@/entrypoints/content/logic/result-sort-styles';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
@@ -603,7 +603,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     expect(popover.querySelectorAll('.poexd-override-stage-meta')).toHaveLength(1);
 
     // 切為元素符文（完美暴風）後應補顯示「元素 X DPS（單下 Y）」
-    removeOverrideHoverPopover(document);
+    removeResultHoverCard(document);
     rowTotal
       .querySelector<HTMLButtonElement>('.poexd-weapon-popover [data-value="lightning_flat"]')!
       .click();
@@ -615,7 +615,7 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     ).map((el) => el.textContent);
     expect(elemMetas).toHaveLength(2);
     expect(elemMetas[1]).toBe('元素 61.5 DPS（單下 41）');
-    removeOverrideHoverPopover(document);
+    removeResultHoverCard(document);
 
     // 武器排序分組採 2×3 對稱順序（左 DPS／右單下），並含元素大傷 potential_edph
     const weaponSortKeys = Array.from(
@@ -662,6 +662,6 @@ describe('PoE 2 符文覆寫工具列、高階點傷符文、記憶選擇與排�
     // happy-dom 預設寬度 1024、popover 預設寬度 280：放左側應為 960 - 280 - 12 = 668，完全在錨點左方且在標題右方
     expect(Number.parseInt(repositioned.style.left, 10)).toBeLessThanOrEqual(960 - 280);
     expect(Number.parseInt(repositioned.style.left, 10)).toBeGreaterThanOrEqual(600);
-    removeOverrideHoverPopover(document);
+    removeResultHoverCard(document);
   });
 });

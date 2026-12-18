@@ -1,5 +1,6 @@
 import {
-  formatConvertedPriceTooltip,
+  resolveConvertedPriceBreakdown,
+  type ConvertedPriceBreakdown,
   type ConvertedPriceTooltipKey,
 } from '@/utils/converted-price-tooltip';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
@@ -57,7 +58,8 @@ export interface PinnedPriceComparison {
   currency: PriceComparison['currency'];
   currencyName: string;
   icon: string;
-  tooltip: string;
+  /** 懸停換算價時的對照卡內容 */
+  breakdown?: ConvertedPriceBreakdown;
 }
 
 export type PinnedPriceComparisonTranslateKey = ConvertedPriceTooltipKey;
@@ -85,6 +87,6 @@ export function resolvePinnedPriceComparison(
     currency: comparison.currency,
     currencyName: translate(currencyMeta.labelKey),
     icon: currencyMeta.icon,
-    tooltip: formatConvertedPriceTooltip(version, rates, listingPrice, locale, translate) ?? '',
+    breakdown: resolveConvertedPriceBreakdown(version, rates, listingPrice, locale, translate),
   };
 }

@@ -4,7 +4,10 @@
  * 價格原始資料直接讀取共用 `TradeResultCache`，不再私自保存 `rawItemsMap` 或重複解析 `/fetch`。
  */
 import { getActiveDisplayLocale, t } from '@/utils/i18n';
-import { formatConvertedPriceTooltip } from '@/utils/converted-price-tooltip';
+import {
+  resolveConvertedPriceBreakdown,
+  type ConvertedPriceBreakdown,
+} from '@/utils/converted-price-tooltip';
 import {
   createResultPriceComparisons,
   formatConvertedAmount,
@@ -22,6 +25,7 @@ import {
   ensureResultEnhancementStyle,
   removeResultEnhancementStyle,
 } from './result-enhancement-styles';
+import { bindResultHoverCard, removeResultHoverCard } from './result-hover-card';
 import { collectResultRows, resolveMappedRowId } from './result-left-actions';
 
 type RawListingPrice = {
@@ -146,7 +150,7 @@ export class ResultPricePresenterAdapter {
       const priceField = price.querySelector('[data-field="price"]');
       if (!priceField) return;
       const comparison = this.comparisons[resultId];
-      let annotation = price.querySelector('.poexd-price-comparison');
+      let annotation = price.querySelector<HTMLElement>('.poexd-price-comparison');
       if (!annotation) {
         annotation = this.port.doc.createElement('span');
         annotation.className = 'poexd-price-comparison';
@@ -174,6 +178,7 @@ export class ResultPricePresenterAdapter {
     this.displayEnabled = false;
     this.resetSessionState();
     removeResultEnhancementStyle('price-comparison', this.port.doc);
+    removeResultEnhancementStyle('hover-card', this.port.doc);
   }
 
   /**
@@ -236,15 +241,42 @@ export class ResultPricePresenterAdapter {
   }
 
   private removePriceComparisons(): void {
+    if (this.port.doc.querySelector(`.${CONVERTED_PRICE_CARD_CLASS}`)) {
+      removeResultHoverCard(this.port.doc);
+    }
     this.port.doc
       .querySelectorAll(`${TRADE_RESULTS_SELECTOR} .poexd-price-comparison`)
       .forEach((element) => element.remove());
   }
 }
 
+const CONVERTED_PRICE_CARD_CLASS = 'poexd-converted-price-card';
+
+/** 換算價對照卡：每種主要通貨一行（圖示、金額、名稱），最下方為匯率來源 */
+function buildConvertedPriceCard(doc: Document, breakdown: ConvertedPriceBreakdown): HTMLElement {
+  const card = doc.createElement('div');
+  card.className = CONVERTED_PRICE_CARD_CLASS;
+  for (const row of breakdown.rows) {
+    const line = doc.createElement('div');
+    line.className = `${CONVERTED_PRICE_CARD_CLASS}-row`;
+    const icon = doc.createElement('img');
+    icon.src = row.icon;
+    icon.alt = '';
+    const text = doc.createElement('span');
+    text.textContent = `${row.amount} ${row.label}`;
+    line.append(icon, text);
+    card.appendChild(line);
+  }
+  const source = doc.createElement('div');
+  source.className = `${CONVERTED_PRICE_CARD_CLASS}-source`;
+  source.textContent = breakdown.source;
+  card.appendChild(source);
+  return card;
+}
+
 function renderPriceComparison(
   doc: Document,
-  annotation: Element,
+  annotation: HTMLElement,
   comparison: PriceComparison,
   version: PoeVersion,
   source: { rates: CurrencyRateSnapshot | undefined; price: ListingPrice | undefined },
@@ -256,11 +288,21 @@ function renderPriceComparison(
   icon.className = 'poexd-price-comparison-icon';
   icon.src = currencyMeta.icon;
   icon.alt = currencyName;
-  icon.title = currencyName;
-  const tooltip = source.price
-    ? formatConvertedPriceTooltip(version, source.rates, source.price, getActiveDisplayLocale(), t)
-    : undefined;
-  if (tooltip) annotation.setAttribute('title', tooltip);
-  else annotation.removeAttribute('title');
+  bindResultHoverCard(
+    annotation,
+    () => {
+      const breakdown = source.price
+        ? resolveConvertedPriceBreakdown(
+            version,
+            source.rates,
+            source.price,
+            getActiveDisplayLocale(),
+            t,
+          )
+        : undefined;
+      return breakdown ? buildConvertedPriceCard(doc, breakdown) : null;
+    },
+    { preferBelow: true },
+  );
   annotation.replaceChildren(doc.createTextNode(`≈ ${amount}`), icon);
 }

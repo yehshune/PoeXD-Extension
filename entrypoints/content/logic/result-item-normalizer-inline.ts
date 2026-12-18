@@ -4,11 +4,8 @@
 import { getActiveUiLocale, t } from '@/utils/i18n';
 import type { NormalizedItemStats } from '@/utils/poe2-item-normalizer';
 import { createSvgIcon } from '@/utils/safe-dom';
-import {
-  LOCK_ICON_SVG,
-  removeOverrideHoverPopover,
-  showOverrideHoverPopover,
-} from './result-item-normalizer-hover';
+import { bindResultHoverCard } from './result-hover-card';
+import { buildOverridePopoverElement, LOCK_ICON_SVG } from './result-item-normalizer-hover';
 
 interface HoverPayload {
   stats: NormalizedItemStats;
@@ -24,8 +21,6 @@ interface InlineOverrideSpec {
   potential: number;
   suffix?: string;
 }
-
-const hoverPayloadMap = new WeakMap<HTMLElement, HoverPayload>();
 
 function isCachedBadgeState(
   existing: HTMLElement | null,
@@ -65,24 +60,15 @@ function readDisplayedPopupNumber(fieldSpan: Element): number | null {
 }
 
 function bindHoverPopover(doc: Document, el: HTMLElement, payload: HoverPayload): void {
-  hoverPayloadMap.set(el, payload);
-  if (el.dataset.poexdHoverBound === '1') return;
-  el.dataset.poexdHoverBound = '1';
-  el.addEventListener('mouseenter', () => {
-    const latest = hoverPayloadMap.get(el);
-    if (!latest) return;
-    showOverrideHoverPopover(
+  bindResultHoverCard(el, () =>
+    buildOverridePopoverElement(
       doc,
-      el,
-      latest.stats,
-      latest.fieldLabel,
-      latest.targetText,
-      latest.diffText,
-    );
-  });
-  el.addEventListener('mouseleave', () => {
-    removeOverrideHoverPopover(doc);
-  });
+      payload.stats,
+      payload.fieldLabel,
+      payload.targetText,
+      payload.diffText,
+    ),
+  );
 }
 
 function buildInlineSpecs(stats: NormalizedItemStats): InlineOverrideSpec[] {

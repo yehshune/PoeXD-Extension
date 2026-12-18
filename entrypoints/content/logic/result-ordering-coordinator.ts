@@ -39,7 +39,7 @@ import {
   ensureResultEnhancementStyle,
   removeResultEnhancementStyle,
 } from './result-enhancement-styles';
-import { removeOverrideHoverPopover } from './result-item-normalizer-hover';
+import { removeResultHoverCard } from './result-hover-card';
 import { renderInlinePopupOverrides } from './result-item-normalizer-inline';
 import { collectResultRows, resolveMappedRowId, resolveRowId } from './result-left-actions';
 import {
@@ -172,7 +172,6 @@ export class ResultOrderingCoordinator {
       }),
     );
     runtime.activate();
-    this.registerHoverDismissListeners();
   }
 
   /** DOM 重排進行中；宿主的 MutationObserver 應略過這段期間的變動 */
@@ -282,6 +281,7 @@ export class ResultOrderingCoordinator {
     this.mover.reset(this.doc.querySelector(TRADE_RESULTS_SELECTOR));
     removeResultEnhancementStyle('sort-controls', this.doc);
     removeResultEnhancementStyle('item-normalizer', this.doc);
+    removeResultEnhancementStyle('hover-card', this.doc);
   }
 
   private isStatsActive(): boolean {
@@ -383,7 +383,7 @@ export class ResultOrderingCoordinator {
   }
 
   private removeInjectedElements(): void {
-    removeOverrideHoverPopover(this.doc);
+    removeResultHoverCard(this.doc);
     this.doc.querySelectorAll(INJECTED_OVERRIDE_SELECTOR).forEach((el) => el.remove());
   }
 
@@ -586,20 +586,6 @@ export class ResultOrderingCoordinator {
         .map((i) => i.row);
     }
     this.mover.moveRows(root, rows, sortedRows);
-  }
-
-  private registerHoverDismissListeners(): void {
-    if (typeof this.doc.addEventListener !== 'function') return;
-    const dismiss = () => removeOverrideHoverPopover(this.doc);
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') dismiss();
-    };
-    this.doc.addEventListener('scroll', dismiss, true);
-    this.doc.addEventListener('keydown', onKeyDown);
-    this.disposers.push(() => {
-      this.doc.removeEventListener('scroll', dismiss, true);
-      this.doc.removeEventListener('keydown', onKeyDown);
-    });
   }
 
   private readonly globalClickHandler = (e: MouseEvent) => {

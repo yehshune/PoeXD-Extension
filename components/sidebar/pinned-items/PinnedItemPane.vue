@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
+import { isSameConvertedPriceBreakdown } from '@/utils/converted-price-tooltip';
 import { getActiveUiLocale, t } from '@/utils/i18n';
 import { runIfNotComposing } from '@/utils/ime';
 import { isSameLeague, type PinnedItemSnapshot } from '@/utils/pinned-items';
@@ -294,7 +295,7 @@ const priceComparisonById = computed<ReadonlyMap<string, PinnedPriceComparison |
         prior.amount === next.amount &&
         prior.icon === next.icon &&
         prior.currencyName === next.currencyName &&
-        prior.tooltip === next.tooltip
+        isSameConvertedPriceBreakdown(prior.breakdown, next.breakdown)
           ? prior
           : next;
       map.set(item.id, stable);

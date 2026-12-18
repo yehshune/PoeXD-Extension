@@ -76,11 +76,8 @@ describe('sortPinnedItems', () => {
 });
 
 describe('resolvePinnedPriceComparison', () => {
-  const translate = (
-    key: PinnedPriceComparisonTranslateKey,
-    params?: Record<string, string | number>,
-  ) => {
-    if (key === 'pricePresenter.breakdown') return `對照 ${params?.prices}`;
+  const translate = (key: PinnedPriceComparisonTranslateKey) => {
+    if (key === 'pricePresenter.rateSource') return '匯率來源';
     if (key === 'pricePresenter.currency.chaos') return '混沌石';
     if (key === 'pricePresenter.currency.divine') return '神聖石';
     return '崇高石';
@@ -93,7 +90,17 @@ describe('resolvePinnedPriceComparison', () => {
       currency: 'divine',
       currencyName: '神聖石',
       icon: PRICE_COMPARISON_CURRENCIES.divine.icon,
-      tooltip: '對照 1.25 神聖石',
+      breakdown: {
+        rows: [
+          {
+            currency: 'divine',
+            amount: '1.25',
+            label: '神聖石',
+            icon: PRICE_COMPARISON_CURRENCIES.divine.icon,
+          },
+        ],
+        source: '匯率來源',
+      },
     });
 
     const divItem = makePin('d', 100, { amount: 1, currency: 'divine' });
@@ -107,7 +114,23 @@ describe('resolvePinnedPriceComparison', () => {
       currency: 'chaos',
       currencyName: '混沌石',
       icon: PRICE_COMPARISON_CURRENCIES.chaos.icon,
-      tooltip: '對照 30 混沌石 / 0.15 神聖石',
+      breakdown: {
+        rows: [
+          {
+            currency: 'chaos',
+            amount: '30',
+            label: '混沌石',
+            icon: PRICE_COMPARISON_CURRENCIES.chaos.icon,
+          },
+          {
+            currency: 'divine',
+            amount: '0.15',
+            label: '神聖石',
+            icon: PRICE_COMPARISON_CURRENCIES.divine.icon,
+          },
+        ],
+        source: '匯率來源',
+      },
     });
   });
 

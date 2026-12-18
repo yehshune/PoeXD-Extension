@@ -1,8 +1,6 @@
 /**
- * PoE 2 符文覆寫（Rune Override）自訂即時懸停拆解卡（ADR-0027）。
- *
- * 取代延遲且難以掃讀的瀏覽器原生 `title`，掛載於 `document.body` 並設 `pointer-events: none`，
- * 確保絕不阻擋使用者點擊官方 `.s[data-field]` 欄位觸發官方排序。
+ * PoE 2 符文覆寫（Rune Override）自訂即時懸停拆解卡的內容（ADR-0027）。
+ * 顯示、定位與關閉交給共用的 `result-hover-card`。
  */
 import { t, type I18nKey } from '@/utils/i18n';
 import {
@@ -389,7 +387,6 @@ export function buildOverridePopoverElement(
 ): HTMLElement {
   const card = doc.createElement('div');
   card.className = OVERRIDE_POPOVER_CLASS;
-  card.setAttribute('role', 'tooltip');
 
   const analysis = stats.socketAnalysis;
   const isDown = diffText.startsWith('-');
@@ -492,134 +489,4 @@ export function buildOverridePopoverElement(
   }
 
   return card;
-}
-
-interface RectLike {
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-  width: number;
-  height: number;
-}
-
-function overlapArea(
-  left: number,
-  top: number,
-  width: number,
-  height: number,
-  other: RectLike | null,
-): number {
-  if (!other || other.width <= 0 || other.height <= 0) return 0;
-  const x = Math.max(0, Math.min(left + width, other.right) - Math.max(left, other.left));
-  const y = Math.max(0, Math.min(top + height, other.bottom) - Math.max(top, other.top));
-  return x * y;
-}
-
-function clampCoord(val: number, min: number, max: number): number {
-  return max < min ? min : Math.max(min, Math.min(max, val));
-}
-
-function findRowTitleRect(anchor: HTMLElement): RectLike | null {
-  const row = anchor.closest?.('.row');
-  if (!row) return null;
-  // 對應官方 DOM 契約（e2e/official-page-contract.ts: row-item-header）
-  const titleEl = row.querySelector<HTMLElement>('.item-popup__header-line');
-  if (!titleEl || typeof titleEl.getBoundingClientRect !== 'function') return null;
-  const r = titleEl.getBoundingClientRect();
-  return r.width > 0 && r.height > 0 ? r : null;
-}
-
-export function removeOverrideHoverPopover(doc: Document): void {
-  doc.querySelectorAll(`.${OVERRIDE_POPOVER_CLASS}`).forEach((el) => el.remove());
-}
-
-function findProtectedAnchorRect(anchor: HTMLElement, fallback: RectLike): RectLike {
-  const fieldEl = anchor.closest?.('[data-field]');
-  if (!fieldEl || typeof fieldEl.getBoundingClientRect !== 'function') return fallback;
-  const r = fieldEl.getBoundingClientRect();
-  return r.width > 0 && r.height > 0 ? r : fallback;
-}
-
-export function showOverrideHoverPopover(
-  doc: Document,
-  anchor: HTMLElement,
-  stats: NormalizedItemStats,
-  fieldLabel: string,
-  targetText: string,
-  diffText: string,
-): HTMLElement {
-  removeOverrideHoverPopover(doc);
-  const popover = buildOverridePopoverElement(doc, stats, fieldLabel, targetText, diffText);
-  doc.body?.appendChild(popover);
-
-  const rect =
-    typeof anchor.getBoundingClientRect === 'function' ? anchor.getBoundingClientRect() : null;
-  if (rect) {
-    const win = doc.defaultView;
-    const vw = win?.innerWidth ?? 1280;
-    const vh = win?.innerHeight ?? 800;
-    const margin = 8;
-    const vGap = 8;
-    const hGap = 12;
-    const width = popover.offsetWidth || 280;
-    const height = popover.offsetHeight || 180;
-    const anchorBox = findProtectedAnchorRect(anchor, rect);
-    const titleRect = findRowTitleRect(anchor);
-    const isCompact = Boolean(anchor.closest?.('.results.compact'));
-    const nearRightEdge = anchorBox.right > vw - width - margin;
-
-    const belowLeft = clampCoord(
-      nearRightEdge ? anchorBox.right - width : anchorBox.left,
-      margin,
-      vw - width - margin,
-    );
-    const sideTop = clampCoord(anchorBox.top - 8, margin, vh - height - margin);
-
-    const candidates = isCompact
-      ? [
-          // Compact 版型錨點在列右上角：優先放錨點左側，避開右邊界與標題
-          { left: anchorBox.left - width - hGap, top: sideTop },
-          { left: belowLeft, top: anchorBox.bottom + vGap },
-          { left: anchorBox.right + hGap, top: sideTop },
-          { left: belowLeft, top: anchorBox.top - height - vGap },
-        ]
-      : [
-          // Default 版型錨點在物品底部：優先放下方，再放右側（避開左側物品卡片本體與標題）
-          { left: belowLeft, top: anchorBox.bottom + vGap },
-          { left: anchorBox.right + hGap, top: sideTop },
-          { left: anchorBox.left - width - hGap, top: sideTop },
-          { left: belowLeft, top: anchorBox.top - height - vGap },
-        ];
-
-    let best = candidates[0];
-    let bestScore = Number.POSITIVE_INFINITY;
-
-    for (let i = 0; i < candidates.length; i += 1) {
-      const c = candidates[i];
-      const overflowX = Math.max(0, margin - c.left) + Math.max(0, c.left + width - (vw - margin));
-      const overflowY = Math.max(0, margin - c.top) + Math.max(0, c.top + height - (vh - margin));
-      const clampedLeft = clampCoord(c.left, margin, vw - width - margin);
-      const clampedTop = clampCoord(c.top, margin, vh - height - margin);
-      const anchorHit = overlapArea(clampedLeft, clampedTop, width, height, anchorBox);
-      const titleHit = overlapArea(clampedLeft, clampedTop, width, height, titleRect);
-
-      // 權重：不蓋該欄位與錨點 > 不超出視窗 > 不蓋該行標題 > 維持偏好方向順序
-      const score =
-        (anchorHit > 0 ? 1e9 + anchorHit : 0) +
-        (overflowX + overflowY > 0 ? 1e6 + (overflowX + overflowY) * 100 : 0) +
-        (titleHit > 0 ? 1e3 + titleHit : 0) +
-        i;
-
-      if (score < bestScore) {
-        bestScore = score;
-        best = { left: clampedLeft, top: clampedTop };
-      }
-    }
-
-    popover.style.left = `${Math.round(best.left)}px`;
-    popover.style.top = `${Math.round(best.top)}px`;
-  }
-
-  return popover;
 }

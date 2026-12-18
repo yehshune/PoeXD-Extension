@@ -1244,10 +1244,10 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pricePresenter.currency.chaos': 'Chaos Orb',
   'pricePresenter.currency.divine': 'Divine Orb',
   'pricePresenter.currency.exalted': 'Exalted Orb',
-  'pricePresenter.breakdown':
-    '{prices}\nConverted with poe.ninja Currency Exchange rates; original price preserved',
-  'pricePresenter.breakdownTw':
-    '{prices}\nConverted with Official Currency Exchange (TW) rates; original price preserved',
+  'pricePresenter.rateSource':
+    'Converted with poe.ninja Currency Exchange rates; original price preserved',
+  'pricePresenter.rateSourceTw':
+    'Converted with Official Currency Exchange (TW) rates; original price preserved',
 
   // Sidebar Shell & Navigation
   'sidebar.nav.bookmarks': 'Quick Bookmarks',

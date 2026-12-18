@@ -13,7 +13,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { formatConvertedPriceTooltip } from '@/utils/converted-price-tooltip';
+import { resolveConvertedPriceBreakdown } from '@/utils/converted-price-tooltip';
 import { getActiveUiLocale, t } from '@/utils/i18n';
 import { GOLD_COIN_ICON_URL } from '@/utils/poe-cdn-url';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
@@ -67,12 +67,12 @@ const currency = computed(() =>
 );
 
 /** 懸停標價時列出其他主要通貨的換算價（與官方結果列同口徑），不在列內佔用版面 */
-const convertedTooltip = computed(() => {
+const convertedBreakdown = computed(() => {
   const price = props.entry.price;
   const current = rates.value;
   if (!price || !current) return undefined;
   if (!compareListingPrice(version, current, price, conversionCurrency.value)) return undefined;
-  return formatConvertedPriceTooltip(version, current, price, getActiveUiLocale(), t);
+  return resolveConvertedPriceBreakdown(version, current, price, getActiveUiLocale(), t);
 });
 
 /**
@@ -338,7 +338,7 @@ onBeforeUnmount(stopObserving);
           :icon="currency?.icon"
           :currency-name="currency?.name"
           :struck="mark === 'sold'"
-          :tooltip="convertedTooltip"
+          :breakdown="convertedBreakdown"
           data-board-entry-price
         />
         <span

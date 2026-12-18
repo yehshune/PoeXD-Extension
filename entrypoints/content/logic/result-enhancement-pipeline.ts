@@ -51,7 +51,7 @@ const IGNORED_EXTENSION_SELECTORS = [
   '.poexd-left-badges',
   '.poexd-inline-override',
   '.poexd-inline-lock',
-  '.poexd-override-popover',
+  '.poexd-hover-card',
   '.poexd-left-actions',
   `.${RESULT_SIMILAR_BADGE_CLASS}`,
   `[${PAGE_GUIDE_MOCK_ATTR}]`,

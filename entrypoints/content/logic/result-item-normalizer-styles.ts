@@ -72,25 +72,10 @@ export function buildItemNormalizerCss(): string {
         display: block;
       }
 
-      /* 自訂即時懸停拆解卡（pointer-events: none 確保絕不阻擋點擊官方 .s[data-field] 觸發排序） */
-      .poexd-override-popover {
-        position: fixed;
-        z-index: 99999;
-        pointer-events: none;
+      /* 符文覆寫拆解卡（外框、定位與層級見共用懸停卡 hover-card 樣式） */
+      .poexd-hover-card.poexd-override-popover {
         min-width: 264px;
-        max-width: min(320px, calc(100vw - 16px));
-        box-sizing: border-box;
         padding: 12px;
-        background: oklch(0.155 0.006 250 / 0.98);
-        border: 1px solid oklch(0.92 0.01 80 / 0.16);
-        border-radius: 2px;
-        box-shadow: 0 12px 28px oklch(0 0 0 / 0.72);
-        color: oklch(0.92 0.012 80);
-        font-family: Verdana, Arial, Helvetica, sans-serif;
-        font-size: 12.5px;
-        line-height: 1.4;
-        font-variant-numeric: tabular-nums;
-        text-align: left;
       }
       .poexd-override-popover-header {
         display: flex;

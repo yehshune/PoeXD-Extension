@@ -10,6 +10,7 @@ import { getActiveUiLocale, t } from '@/utils/i18n';
 import { GOLD_COIN_ICON_URL } from '@/utils/poe-cdn-url';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
 import { resolveTradeItemTypeLine, unwrapItemMarkup } from '@/utils/trade-item-mods';
+import ConvertedPriceTooltip from '../result-row/ConvertedPriceTooltip.vue';
 import ResultMetaLine from '../result-row/ResultMetaLine.vue';
 import ResultOverrideSummary from '../result-row/ResultOverrideSummary.vue';
 import ResultPriceLabel from '../result-row/ResultPriceLabel.vue';
@@ -224,23 +225,26 @@ const actionState = computed<PinnedItemTransientState | undefined>(() =>
           :struck="sold"
           data-pinned-item-price
         />
-        <span
+        <ConvertedPriceTooltip
           v-if="priceComparison && !sold"
-          data-pinned-item-price-conversion
-          :title="priceComparison.tooltip"
-          class="inline-flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-section-title)] font-medium tabular-nums leading-none text-muted-foreground"
+          :breakdown="priceComparison.breakdown"
         >
-          <span class="leading-none">≈ {{ priceComparison.amount }}</span>
-          <img
-            :src="priceComparison.icon"
-            :alt="priceComparison.currencyName"
-            :title="priceComparison.currencyName"
-            class="block size-[var(--control-icon-lg)] shrink-0 object-contain"
-            referrerpolicy="no-referrer"
-            draggable="false"
-            data-pinned-item-price-conversion-icon
-          />
-        </span>
+          <span
+            data-pinned-item-price-conversion
+            class="inline-flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-section-title)] font-medium tabular-nums leading-none text-muted-foreground"
+          >
+            <span class="leading-none">≈ {{ priceComparison.amount }}</span>
+            <img
+              :src="priceComparison.icon"
+              :alt="priceComparison.currencyName"
+              :title="priceComparison.breakdown ? undefined : priceComparison.currencyName"
+              class="block size-[var(--control-icon-lg)] shrink-0 object-contain"
+              referrerpolicy="no-referrer"
+              draggable="false"
+              data-pinned-item-price-conversion-icon
+            />
+          </span>
+        </ConvertedPriceTooltip>
         <span
           v-if="!sold && (state === 'refreshing' || state === 'traveling')"
           class="inline-flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-micro)]"

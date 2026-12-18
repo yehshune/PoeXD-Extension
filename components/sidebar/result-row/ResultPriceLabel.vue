@@ -4,6 +4,10 @@
  * 傳入的屬性（例如 data-*）放在外層。
  */
 import { computed } from 'vue';
+import type { ConvertedPriceBreakdown } from '@/utils/converted-price-tooltip';
+import ConvertedPriceTooltip from './ConvertedPriceTooltip.vue';
+
+defineOptions({ inheritAttrs: false });
 
 const props = defineProps<{
   /** 已格式化的數量；沒有標價時為呼叫端給的「無標價」文字 */
@@ -14,8 +18,8 @@ const props = defineProps<{
   currencyName?: string;
   /** 已售出時加刪除線 */
   struck?: boolean;
-  /** 整塊標價的懸停提示（例如換算參考價）；提供時優先顯示於外層且不讓通貨圖示蓋掉 */
-  tooltip?: string;
+  /** 懸停整塊標價時的換算價對照卡；提供時通貨圖示不再另外顯示名稱提示 */
+  breakdown?: ConvertedPriceBreakdown;
 }>();
 
 const text = computed(() =>
@@ -24,21 +28,23 @@ const text = computed(() =>
 </script>
 
 <template>
-  <span
-    class="inline-flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-section-title)] font-bold tabular-nums leading-none text-foreground"
-    :class="{ 'line-through': struck }"
-    :title="tooltip"
-  >
-    {{ text }}
-    <img
-      v-if="icon"
-      :src="icon"
-      :alt="currency"
-      :title="tooltip ? undefined : (currencyName ?? currency)"
-      class="size-[var(--control-icon-lg)] object-contain"
-      referrerpolicy="no-referrer"
-      draggable="false"
-      data-result-price-icon
-    />
-  </span>
+  <ConvertedPriceTooltip :breakdown="breakdown">
+    <span
+      class="inline-flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-section-title)] font-bold tabular-nums leading-none text-foreground"
+      :class="{ 'line-through': struck }"
+      v-bind="$attrs"
+    >
+      {{ text }}
+      <img
+        v-if="icon"
+        :src="icon"
+        :alt="currency"
+        :title="breakdown ? undefined : (currencyName ?? currency)"
+        class="size-[var(--control-icon-lg)] object-contain"
+        referrerpolicy="no-referrer"
+        draggable="false"
+        data-result-price-icon
+      />
+    </span>
+  </ConvertedPriceTooltip>
 </template>

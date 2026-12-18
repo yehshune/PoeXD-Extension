@@ -1184,8 +1184,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pricePresenter.currency.chaos': '混沌石',
   'pricePresenter.currency.divine': '神圣石',
   'pricePresenter.currency.exalted': '崇高石',
-  'pricePresenter.breakdown': '{prices}\n依 poe.ninja Currency Exchange 汇率换算；原始价格保留不变',
-  'pricePresenter.breakdownTw': '{prices}\n依台服官方通货交易所汇率换算；原始价格保留不变',
+  'pricePresenter.rateSource': '依 poe.ninja Currency Exchange 汇率换算；原始价格保留不变',
+  'pricePresenter.rateSourceTw': '依台服官方通货交易所汇率换算；原始价格保留不变',
 
   // Sidebar Shell & Navigation
   'sidebar.nav.bookmarks': '快速书签',

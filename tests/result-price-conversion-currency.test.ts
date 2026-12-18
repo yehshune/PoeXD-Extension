@@ -68,9 +68,19 @@ describe('Converted Price on official result rows', () => {
     expect(label('div')).toBeNull();
     expect(label('half-div')?.textContent).toContain('≈ 100');
     expect(label('half-div')?.querySelector('img')?.alt).toBe('混沌石');
-    expect(label('half-div')?.getAttribute('title')).toBe(
-      '100 混沌石\n依 poe.ninja Currency Exchange 匯率換算；原始價格保留不變',
+    expect(label('half-div')?.hasAttribute('title')).toBe(false);
+
+    label('half-div')!.dispatchEvent(new MouseEvent('mouseenter'));
+    const card = document.querySelector('.poexd-hover-card.poexd-converted-price-card');
+    const rows = Array.from(card?.querySelectorAll('.poexd-converted-price-card-row') ?? []);
+    expect(rows.map((row) => row.textContent)).toEqual(['100 混沌石']);
+    expect(rows[0]?.querySelector('img')?.getAttribute('src')).toBeTruthy();
+    expect(card?.querySelector('.poexd-converted-price-card-source')?.textContent).toBe(
+      '依 poe.ninja Currency Exchange 匯率換算；原始價格保留不變',
     );
+
+    label('half-div')!.dispatchEvent(new MouseEvent('mouseleave'));
+    expect(document.querySelector('.poexd-hover-card')).toBeNull();
   });
 
   it('redraws every row when the Conversion Currency changes', async () => {
