@@ -148,8 +148,9 @@ export class ResultPricePresenterAdapter {
    * 標價已是換算單位（沒有標籤）的列改以官方報價欄位為錨點，懸停同樣可看對照。
    */
   apply(container: Element): void {
-    const rates = this.latestRates;
-    if (!this.isDisplayEnabled() || !this.scopeActive || !rates) return;
+    // 只用目前搜尋所在聯盟的匯率；換聯盟後新匯率到手前（或載入失敗時）不畫任何換算與對照
+    const rates = this.getLatestRates();
+    if (!this.isDisplayEnabled() || !rates) return;
     const doc = this.port.doc;
     let rendered = false;
     collectResultRows(container).forEach((row) => {

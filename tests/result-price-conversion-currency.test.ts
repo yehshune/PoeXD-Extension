@@ -6,6 +6,7 @@ import {
   RARE_ITEM,
   createFakeHostHarness,
   makeFetchDetail,
+  flushMicrotasks,
   makePrefs,
   makeRowHtml,
   mountTradeDom,
@@ -135,5 +136,42 @@ describe('Converted Price on official result rows', () => {
     expect(label('chaos')).toBeNull();
     expect(label('half-div')?.textContent).toContain('≈ 100');
     expect(label('div')?.textContent).toContain('≈ 600');
+  });
+
+  it("never shows a breakdown with another league's rates", async () => {
+    const harness = createFakeHostHarness({
+      loadRates: async (league) =>
+        league === 'Standard' ? { primary: 'chaos', rates: { chaos: 1, divine: 200 } } : undefined,
+    });
+    activeHost = harness.host;
+    mountTradeDom(makeRowHtml('std'));
+    await harness.host.applyPreferences(makePrefs({ enablePriceComparison: true }));
+    const chaosListing = (id: string) => ({
+      id,
+      listing: { price: { amount: 50, currency: 'chaos' } },
+      item: RARE_ITEM,
+    });
+    await harness.host.handleFetchResponse(
+      makeFetchDetail('search-std', [chaosListing('std')]),
+      'Standard',
+    );
+    priceField('std').dispatchEvent(new MouseEvent('mouseenter'));
+    expect(cardRows()).toEqual(['0.25 神聖石']);
+    priceField('std').dispatchEvent(new MouseEvent('mouseleave'));
+
+    // 換到另一個聯盟、匯率載入失敗：官方渲染新列時不可沿用 Standard 的匯率
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+    harness.host.init();
+    await harness.host.handleFetchResponse(
+      makeFetchDetail('search-hc', [chaosListing('hc')]),
+      'Hardcore',
+    );
+    document.querySelector('.resultset')!.innerHTML = makeRowHtml('hc');
+    await flushMicrotasks();
+    frames.splice(0).forEach((cb) => cb(0));
+    expect(priceField('hc')).not.toBeNull();
+    priceField('hc').dispatchEvent(new MouseEvent('mouseenter'));
+    expect(document.querySelector('.poexd-hover-card')).toBeNull();
   });
 });
