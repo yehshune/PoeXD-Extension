@@ -359,6 +359,79 @@ describe('useSidebarOnboarding', () => {
     expect(listeners.size).toBe(0);
   });
 
+  it('offers the Sidebar Pinning choice after the tour, once, to fresh installs only', async () => {
+    let state: OnboardingState = {
+      ...NO_ONBOARDING,
+      tourPending: true,
+      pinChoicePending: true,
+    };
+    const store: OnboardingStore = {
+      read: vi.fn(async () => state),
+      update: vi.fn(async (mutate) => {
+        state = mutate(state);
+        return state;
+      }),
+      subscribe: vi.fn(() => () => {}),
+    };
+    const isCollapsed = shallowRef(true);
+    const guideActive = shallowRef(false);
+    const onPinChoice = vi.fn();
+    const { result, unmount } = withSetup(() =>
+      useSidebarOnboarding({
+        pageRole: 'normal',
+        sidebarStateReady: true,
+        preferencesReady: true,
+        isCollapsed,
+        appVersion: 'v1.15.1',
+        onStartTour: () => {
+          guideActive.value = true;
+        },
+        guideActive,
+        onPinChoice,
+        store,
+      }),
+    );
+    await flushPromises();
+    expect(result.showPinChoice.value).toBe(false);
+
+    // 第一次展開先跑導覽，導覽結束才出現選擇卡片
+    isCollapsed.value = false;
+    await flushPromises();
+    expect(result.showPinChoice.value).toBe(false);
+    guideActive.value = false;
+    await nextTick();
+    expect(result.showPinChoice.value).toBe(true);
+
+    result.choosePinning(false);
+    await flushPromises();
+    expect(onPinChoice).toHaveBeenCalledWith(false);
+    expect(result.showPinChoice.value).toBe(false);
+    expect(state.pinChoicePending).toBeUndefined();
+    unmount();
+  });
+
+  it('never offers the Sidebar Pinning choice to users without onboarding state', async () => {
+    const store: OnboardingStore = {
+      read: vi.fn(async () => NO_ONBOARDING),
+      update: vi.fn(async () => NO_ONBOARDING),
+      subscribe: vi.fn(() => () => {}),
+    };
+    const { result, unmount } = withSetup(() =>
+      useSidebarOnboarding({
+        pageRole: 'normal',
+        sidebarStateReady: true,
+        preferencesReady: true,
+        isCollapsed: false,
+        appVersion: 'v1.15.1',
+        onStartTour: vi.fn(),
+        store,
+      }),
+    );
+    await flushPromises();
+    expect(result.showPinChoice.value).toBe(false);
+    unmount();
+  });
+
   it('keeps a game-specific highlight pending for the other game after dismissing elsewhere', async () => {
     let state: OnboardingState = {
       ...NO_ONBOARDING,

@@ -1,4 +1,5 @@
 import type { PreferencesModule } from '@/utils/preferences';
+import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { isInsideSmartSearchDropdown } from '@/utils/smart-search-dom';
 
 function getActiveElementDeep(): Element | null {
@@ -29,7 +30,11 @@ export function initHotkeysAndTildeListeners(preferences: PreferencesModule) {
 
     const focusHotkey = current.hotkeyFocus;
     const clearHotkey = current.hotkeyClear;
-    if (focusHotkey && currentCombo === focusHotkey) {
+    const quickOpenHotkey = current.hotkeyQuickOpen;
+    if (quickOpenHotkey && currentCombo === quickOpenHotkey) {
+      event.preventDefault();
+      dispatchPoeEvent('poexd-open-quick-open');
+    } else if (focusHotkey && currentCombo === focusHotkey) {
       event.preventDefault();
       focusSearchInput();
     } else if (clearHotkey && currentCombo === clearHotkey) {

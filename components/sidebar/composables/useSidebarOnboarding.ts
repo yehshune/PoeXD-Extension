@@ -16,6 +16,7 @@ import {
   createChromeOnboardingStore,
   dismissUpdate,
   markExpandHintSeen,
+  markPinChoiceMade,
   markTourStarted,
   type OnboardingState,
   type OnboardingStore,
@@ -36,6 +37,10 @@ export interface UseSidebarOnboardingOptions {
   appVersion: string;
   gameVersion?: MaybeRefOrGetter<PoeVersion>;
   onStartTour: () => void;
+  /** 頁面導覽進行中；導覽會開著側邊欄指頁面，釘住選擇卡片等導覽結束才出現 */
+  guideActive?: MaybeRefOrGetter<boolean>;
+  /** 使用者在釘住選擇卡片上選了常駐（true）或需要時打開（false） */
+  onPinChoice?: (pinned: boolean) => void;
   store?: OnboardingStore;
 }
 
@@ -51,6 +56,8 @@ export function useSidebarOnboarding({
   appVersion,
   gameVersion,
   onStartTour,
+  guideActive = false,
+  onPinChoice,
   store,
 }: UseSidebarOnboardingOptions) {
   const onboardingStore = store ?? createChromeOnboardingStore();
@@ -64,6 +71,16 @@ export function useSidebarOnboarding({
   );
   // 僅初次安裝尚未展開過時保持展開提示；其餘時候（包含導覽中）皆維持真實貼邊 20px 微縮拉耳，滑鼠移入再滑出
   const isCollapsedTabExpanded = computed(() => showExpandHint.value);
+
+  // 全新安裝的使用者第一次打開側邊欄時，選擇要常駐還是需要時打開；舊使用者沒有這筆狀態
+  const showPinChoice = computed(
+    () =>
+      toValue(pageRole) === 'normal' &&
+      !toValue(isCollapsed) &&
+      !toValue(guideActive) &&
+      !onboarding.value.tourPending &&
+      onboarding.value.pinChoicePending === true,
+  );
 
   const currentGameVersion = () => toValue(gameVersion);
   const updateNoticeVersion = computed(
@@ -159,6 +176,11 @@ export function useSidebarOnboarding({
     updateOnboarding((state) => dismissUpdate(state, { dismissedOn: game, otherVersionPending }));
   };
 
+  const choosePinning = (pinned: boolean) => {
+    updateOnboarding(markPinChoiceMade);
+    onPinChoice?.(pinned);
+  };
+
   const hydrate = () => {
     if (disposed || stopStoreSubscription) return;
     stopStoreSubscription = onboardingStore.subscribe((state) => {
@@ -195,5 +217,7 @@ export function useSidebarOnboarding({
     updateNoticeVersion,
     updateNoticeHighlights,
     dismissUpdateNotice,
+    showPinChoice,
+    choosePinning,
   };
 }

@@ -252,6 +252,21 @@ export const ZH_TW_MESSAGES = {
   'settings.hotkeys.titleBind': '點擊以錄製快捷鍵',
   'settings.hotkeys.clearTitle': '清除快捷鍵',
   'settings.hotkeys.clearNamedAria': '清除{label}',
+  'settings.hotkeys.quickOpenLabel': '快速開啟快捷鍵',
+  'settings.hotkeys.quickOpenTooltip':
+    '開啟快速開啟視窗，用鍵盤找書籤、歷史、常用詞綴群組與 PoeXD 動作。',
+  'quickOpen.title': '快速開啟',
+  'quickOpen.placeholder': '搜尋書籤、歷史、常用詞綴群組或動作',
+  'quickOpen.hint': 'Enter 開啟，Ctrl+Enter 開新分頁，Esc 關閉',
+  'quickOpen.empty': '找不到符合的項目',
+  'quickOpen.templateUnavailable': '這個頁面沒有官方搜尋表單，無法套用常用詞綴群組',
+  'quickOpen.kind.bookmark': '書籤',
+  'quickOpen.kind.history': '歷史',
+  'quickOpen.kind.template': '常用詞綴群組',
+  'quickOpen.kind.action': '動作',
+  'quickOpen.action.openSettings': '開啟設定',
+  'quickOpen.action.pinSidebar': '釘住側邊欄',
+  'quickOpen.action.unpinSidebar': '取消釘住側邊欄',
   'settings.hotkeys.conflictCleared': '快捷鍵 {key} 重複，已清除「{cleared}」',
 
   // Settings Pane - Trade Features
@@ -337,11 +352,15 @@ export const ZH_TW_MESSAGES = {
     '將官方篩選面板固定於左側、搜尋結果顯示於右側，可拖曳分隔線調整寬度或收合篩選欄；視窗空間不足時自動退回原本的上下版面',
   'settings.twoColumnLayout.keywords': '雙欄 並排 寬螢幕 全寬 篩選固定 TradeUX',
   'settings.twoColumnLayout.narrowHint':
-    '目前可用寬度不足，已暫時維持單欄；拉寬視窗或收合側邊欄後會自動啟用雙欄',
+    '目前可用寬度不足，已暫時維持單欄；拉寬視窗、收合側邊欄或取消釘住後會自動啟用雙欄',
   'settings.autoHideOfficialHeader.label': '自動收合頂部官方標頭',
   'settings.autoHideOfficialHeader.tooltip':
     '先收起頂部帳號、金幣與語系列以增加可視高度（單欄與雙欄模式皆適用），僅保留頂部中央官方 Logo；滑鼠移到 Logo 上即可下拉顯示完整標頭',
   'settings.autoHideOfficialHeader.keywords': '標頭 頂部 隱藏 帳號 金幣 語系 Logo 高度',
+  'settings.sidebarPinned.label': '側邊欄釘住常駐',
+  'settings.sidebarPinned.tooltip':
+    '開啟時側邊欄推開官方頁面並常駐顯示；關閉時側邊欄浮在頁面上，點頁面或按 Esc 就收起，不會擠掉雙欄版面需要的寬度。視窗不寬又開雙欄時建議關閉',
+  'settings.sidebarPinned.keywords': '釘住 常駐 浮動 側邊欄 推開 覆蓋 雙欄 寬度',
   'settings.twoColumnMaxWidth.label': '版面最大寬度',
   'settings.twoColumnMaxWidth.tooltip':
     '限制雙欄版面的最大整體寬度並置中顯示，適合 2K／4K 或超寬螢幕避免視線跨距過大',
@@ -1201,6 +1220,12 @@ export const ZH_TW_MESSAGES = {
   'sidebar.nav.openLiveSearch': '開啟線上搜尋主控台',
   'sidebar.nav.openMarketAnalytics': '開啟市集統計',
   'sidebar.nav.more': '更多功能',
+  'sidebar.pinChoice.title': '側邊欄要怎麼顯示？',
+  'sidebar.pinChoice.pinned': '常駐顯示',
+  'sidebar.pinChoice.pinnedDescription': '推開頁面，一直開著',
+  'sidebar.pinChoice.floating': '需要時打開',
+  'sidebar.pinChoice.floatingDescription': '浮在頁面上，點頁面或按 Esc 收起',
+  'sidebar.pinChoice.later': '之後可在標題列的圖釘或設定裡更改',
   'sidebar.header.close': '關閉面板',
   'sidebar.header.pin': '釘住面板：推開頁面並常駐顯示',
   'sidebar.header.unpin': '取消釘住：改為浮在頁面上，點外面或按 Esc 收起',

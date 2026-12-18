@@ -24,7 +24,9 @@ import SettingsPane from './sidebar/SettingsPane.vue';
 import LiveSearchPrimaryPane from './sidebar/LiveSearchPrimaryPane.vue';
 import LiveSearchConsoleSettingsPane from './sidebar/LiveSearchConsoleSettingsPane.vue';
 import TemporarySearchDialog from './sidebar/TemporarySearchDialog.vue';
+import QuickOpenDialog from './quick-open/QuickOpenDialog.vue';
 import UpdateNotice from './sidebar/UpdateNotice.vue';
+import SidebarPinChoice from './sidebar/layout/SidebarPinChoice.vue';
 import SidebarNavRail, { type LiveSearchPrimaryTab } from './sidebar/layout/SidebarNavRail.vue';
 import { SIDEBAR_NAV_TABS } from './sidebar/sidebar-module-presentation';
 import SidebarGlobalDialog from './sidebar/layout/SidebarGlobalDialog.vue';
@@ -68,7 +70,10 @@ import {
   type SettingsSectionId,
 } from '@/utils/sidebar-modules';
 import type { ReleaseHighlightAction, SettingsFocusRequest } from '@/utils/release-highlights';
-import { extensionMessaging } from '@/utils/extension-protocol';
+import {
+  openLiveSearchConsole,
+  openMarketAnalyticsPage,
+} from '@/entrypoints/content/logic/extension-pages';
 import { t } from '@/utils/i18n';
 import type { TradePageRole } from '@/utils/live-search-contract';
 import type { LiveSearchConsoleHandles } from '@/entrypoints/content/logic/live-search-primary-session';
@@ -234,6 +239,8 @@ const {
   updateNoticeVersion,
   updateNoticeHighlights,
   dismissUpdateNotice,
+  showPinChoice,
+  choosePinning,
 } = useSidebarOnboarding({
   pageRole: () => pageRole,
   sidebarStateReady,
@@ -242,6 +249,8 @@ const {
   appVersion,
   gameVersion: version,
   onStartTour: () => pageGuide.startTour(),
+  guideActive: () => pageGuide.state.mode !== 'idle',
+  onPinChoice: setSidebarPinned,
 });
 
 // 改版提示的新功能按鈕：切到系統設定分頁並捲到對應區塊或設定列
@@ -260,29 +269,19 @@ const { isArrivalActive } = useLiveSearchArrivalFeedback({
   initialArrivalSignal: Boolean(liveSearchConsole?.initialArrivalSignal),
 });
 
-const handleOpenLiveSearch = async () => {
-  try {
-    await extensionMessaging.sendMessage('liveSearch:openPrimary', {
-      gameVersion: version,
-    });
-  } catch (err) {
-    console.error('[PoeXD Sidebar] 開啟線上搜尋主控台失敗:', err);
-  }
-};
+const handleOpenLiveSearch = () => openLiveSearchConsole(version);
 
-const handleOpenMarketAnalytics = async () => {
-  try {
-    await extensionMessaging.sendMessage('marketAnalytics:openPage', undefined);
-  } catch (err) {
-    console.error('[PoeXD Sidebar] 開啟市集統計失敗:', err);
-  }
+/** Quick Open 的「開啟設定」：切到設定分頁，側邊欄收合時一併展開 */
+const openSettingsTab = () => {
+  setActiveTab('settings');
+  if (isCollapsed.value) toggleCollapse();
 };
 
 /** 改版提示上不在設定裡的新功能（ReleaseHighlight 的 `action`） */
 const runReleaseHighlightAction = (action: ReleaseHighlightAction) => {
   switch (action) {
     case 'open-market-analytics':
-      void handleOpenMarketAnalytics();
+      void openMarketAnalyticsPage();
       return;
     default: {
       const unhandled: never = action;
@@ -519,7 +518,7 @@ onUnmounted(() => {
             @select-tab="setActiveTab"
             @tab-intent="handleNavTabIntent"
             @open-live-search="handleOpenLiveSearch"
-            @open-market-analytics="handleOpenMarketAnalytics"
+            @open-market-analytics="openMarketAnalyticsPage"
             @select-primary-tab="openPrimaryTab"
             @open-custom-search="handleOpenCustomSearch"
           />
@@ -602,6 +601,12 @@ onUnmounted(() => {
                     @open-section="openSettingsSection"
                     @run-action="runReleaseHighlightAction"
                   />
+                </div>
+                <div
+                  v-if="showPinChoice"
+                  class="shrink-0 px-[var(--pxd-pane-padding)] pt-[var(--pxd-pane-padding)]"
+                >
+                  <SidebarPinChoice @choose="choosePinning" />
                 </div>
                 <!-- 分頁第一次在展開的側邊欄顯示時才掛載，之後以 v-show 保留狀態 -->
                 <BookmarkPane
@@ -761,6 +766,14 @@ onUnmounted(() => {
           :open="isTemporarySearchDialogOpen"
           :source-controller="liveSearchConsole?.sourceController ?? null"
           @update:open="isTemporarySearchDialogOpen = $event"
+        />
+
+        <QuickOpenDialog
+          v-if="pageRole === 'normal'"
+          :sidebar-pinned="sidebarPinned"
+          :is-module-enabled="isModuleEnabled"
+          @open-settings="openSettingsTab"
+          @toggle-pinning="setSidebarPinned(!sidebarPinned)"
         />
 
         <!-- Injected UI: Tier Dropdown Host (掛載於既有 portalRoot) -->

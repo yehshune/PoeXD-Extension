@@ -254,6 +254,21 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.hotkeys.titleBind': '点击以录制快捷键',
   'settings.hotkeys.clearTitle': '清除快捷键',
   'settings.hotkeys.clearNamedAria': '清除{label}',
+  'settings.hotkeys.quickOpenLabel': '快速打开快捷键',
+  'settings.hotkeys.quickOpenTooltip':
+    '打开快速打开窗口，用键盘查找书签、历史、常用词缀群组与 PoeXD 操作。',
+  'quickOpen.title': '快速打开',
+  'quickOpen.placeholder': '搜索书签、历史、常用词缀群组或操作',
+  'quickOpen.hint': 'Enter 打开，Ctrl+Enter 新标签页打开，Esc 关闭',
+  'quickOpen.empty': '找不到符合的项目',
+  'quickOpen.templateUnavailable': '此页面没有官方搜索表单，无法套用常用词缀群组',
+  'quickOpen.kind.bookmark': '书签',
+  'quickOpen.kind.history': '历史',
+  'quickOpen.kind.template': '常用词缀群组',
+  'quickOpen.kind.action': '操作',
+  'quickOpen.action.openSettings': '打开设置',
+  'quickOpen.action.pinSidebar': '固定侧边栏',
+  'quickOpen.action.unpinSidebar': '取消固定侧边栏',
   'settings.hotkeys.conflictCleared': '快捷键 {key} 重复，已清除「{cleared}」',
 
   // Settings Pane - Trade Features
@@ -339,11 +354,15 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
     '将官方筛选面板固定于左侧、搜索结果显示于右侧，可拖拽分隔线调整宽度或收起筛选栏；窗口空间不足时自动退回原本的上下布局',
   'settings.twoColumnLayout.keywords': '双栏 并排 宽屏 全宽 筛选固定 TradeUX',
   'settings.twoColumnLayout.narrowHint':
-    '当前可用宽度不足，已暂时维持单栏；拉宽窗口或收起侧边栏后会自动启用双栏',
+    '当前可用宽度不足，已暂时维持单栏；拉宽窗口、收起侧边栏或取消固定后会自动启用双栏',
   'settings.autoHideOfficialHeader.label': '自动收起顶部官方标头',
   'settings.autoHideOfficialHeader.tooltip':
     '先收起顶部账号、金币与语系列以增加可视高度（单栏与双栏模式皆适用），仅保留顶部中央官方 Logo；鼠标移到 Logo 上即可下拉显示完整标头',
   'settings.autoHideOfficialHeader.keywords': '标头 顶部 隐藏 账号 金币 语系 Logo 高度',
+  'settings.sidebarPinned.label': '侧边栏固定常驻',
+  'settings.sidebarPinned.tooltip':
+    '开启时侧边栏推开官方页面并常驻显示；关闭时侧边栏浮在页面上，点页面或按 Esc 就收起，不会挤掉双栏布局需要的宽度。窗口不宽又开双栏时建议关闭',
+  'settings.sidebarPinned.keywords': '固定 常驻 浮动 侧边栏 推开 覆盖 双栏 宽度',
   'settings.twoColumnMaxWidth.label': '布局最大宽度',
   'settings.twoColumnMaxWidth.tooltip':
     '限制双栏布局的最大整体宽度并居中显示，适合 2K／4K 或超宽屏避免视线跨距过大',
@@ -1203,6 +1222,12 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'sidebar.nav.openLiveSearch': '开启在线搜索主控台',
   'sidebar.nav.openMarketAnalytics': '开启市集统计',
   'sidebar.nav.more': '更多功能',
+  'sidebar.pinChoice.title': '侧边栏要怎么显示？',
+  'sidebar.pinChoice.pinned': '常驻显示',
+  'sidebar.pinChoice.pinnedDescription': '推开页面，一直开着',
+  'sidebar.pinChoice.floating': '需要时打开',
+  'sidebar.pinChoice.floatingDescription': '浮在页面上，点页面或按 Esc 收起',
+  'sidebar.pinChoice.later': '之后可在标题栏的图钉或设置里更改',
   'sidebar.header.close': '关闭面板',
   'sidebar.header.pin': '固定面板：推开页面并常驻显示',
   'sidebar.header.unpin': '取消固定：改为浮在页面上，点外面或按 Esc 收起',

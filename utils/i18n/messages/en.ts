@@ -263,6 +263,22 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.hotkeys.titleBind': 'Click to record hotkey',
   'settings.hotkeys.clearTitle': 'Clear hotkey',
   'settings.hotkeys.clearNamedAria': 'Clear {label}',
+  'settings.hotkeys.quickOpenLabel': 'Quick Open hotkey',
+  'settings.hotkeys.quickOpenTooltip':
+    'Opens Quick Open to find bookmarks, history, stat group templates and PoeXD actions from the keyboard.',
+  'quickOpen.title': 'Quick Open',
+  'quickOpen.placeholder': 'Search bookmarks, history, templates or actions',
+  'quickOpen.hint': 'Enter to open, Ctrl+Enter for a new tab, Esc to close',
+  'quickOpen.empty': 'Nothing matches',
+  'quickOpen.templateUnavailable':
+    'This page has no official search form to apply a stat group template to',
+  'quickOpen.kind.bookmark': 'Bookmark',
+  'quickOpen.kind.history': 'History',
+  'quickOpen.kind.template': 'Template',
+  'quickOpen.kind.action': 'Action',
+  'quickOpen.action.openSettings': 'Open settings',
+  'quickOpen.action.pinSidebar': 'Pin the sidebar',
+  'quickOpen.action.unpinSidebar': 'Unpin the sidebar',
   'settings.hotkeys.conflictCleared': 'Hotkey {key} conflicted and cleared "{cleared}"',
 
   // Settings Pane - Trade Features
@@ -353,11 +369,15 @@ export const EN_MESSAGES: I18nMessageCatalog = {
     'Keep official filters sticky on the left and results on the right, with a resizable divider and collapse toggle; automatically falls back to single-column when space is narrow',
   'settings.twoColumnLayout.keywords': 'two column split full width sticky filters TradeUX',
   'settings.twoColumnLayout.narrowHint':
-    'Window space is currently too narrow, staying in single-column; widen the window or collapse the sidebar to activate two-column layout',
+    'Window space is currently too narrow, staying in single-column; widen the window, collapse the sidebar or unpin it to activate two-column layout',
   'settings.autoHideOfficialHeader.label': 'Auto-Hide Top Official Header',
   'settings.autoHideOfficialHeader.tooltip':
     'Hide the top account, gold, and language bar in both single- and two-column layouts for more vertical space while keeping the top-center official logo visible; hover the logo to reveal the full header',
   'settings.autoHideOfficialHeader.keywords': 'header top hide account gold logo language height',
+  'settings.sidebarPinned.label': 'Pin the sidebar',
+  'settings.sidebarPinned.tooltip':
+    'When on, the sidebar pushes the official page aside and stays open. When off, it floats over the page and closes when you click the page or press Esc, so it never takes the width the two-column layout needs. Turn it off on narrow windows with the two-column layout',
+  'settings.sidebarPinned.keywords': 'pin dock float overlay sidebar push two-column width',
   'settings.twoColumnMaxWidth.label': 'Max Layout Width',
   'settings.twoColumnMaxWidth.tooltip':
     'Cap and center the two-column workspace width on 2K/4K or ultrawide monitors',
@@ -1265,6 +1285,12 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'sidebar.nav.openLiveSearch': 'Open Live Search Console',
   'sidebar.nav.openMarketAnalytics': 'Open Market Analytics',
   'sidebar.nav.more': 'More',
+  'sidebar.pinChoice.title': 'How should the sidebar open?',
+  'sidebar.pinChoice.pinned': 'Keep it open',
+  'sidebar.pinChoice.pinnedDescription': 'Pushes the page aside and stays open',
+  'sidebar.pinChoice.floating': 'Open when needed',
+  'sidebar.pinChoice.floatingDescription': 'Floats over the page, closes on a click outside or Esc',
+  'sidebar.pinChoice.later': 'Change it later with the pin in the header or in settings',
   'sidebar.header.close': 'Close panel',
   'sidebar.header.pin': 'Pin panel: push the page aside and keep it open',
   'sidebar.header.unpin': 'Unpin: float over the page and close on outside click or Esc',

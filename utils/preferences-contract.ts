@@ -248,6 +248,8 @@ export interface Preferences {
   historyClickAction: SearchEntryClickAction;
   hotkeyClear: string;
   hotkeyFocus: string;
+  /** 開啟快速開啟（Quick Open）的快捷鍵 */
+  hotkeyQuickOpen: string;
   /** 主控台桌面通知：背景或未聚焦時透過瀏覽器原生 Notification API 提示新結果 */
   liveSearchDesktopNotificationEnabled: boolean;
   /** 主控台在速率受限排隊時的抓取順序 */
@@ -472,6 +474,7 @@ export const PREFERENCE_SCHEMA = Object.freeze({
     validate: isString,
     legacyVersionedGlobal: true,
   },
+  hotkeyQuickOpen: { scope: 'global', default: 'Ctrl+k', validate: isString },
   enableSearchTilde: {
     scope: 'global',
     default: true,

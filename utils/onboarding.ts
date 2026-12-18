@@ -17,6 +17,8 @@ export interface OnboardingState {
   readonly tourPending: boolean;
   /** 尚未展開過側邊欄（收合把手顯示提示圓點） */
   readonly expandHintPending: boolean;
+  /** 尚未選擇側邊欄要常駐（釘住）還是需要時打開；只有全新安裝會有 */
+  readonly pinChoicePending?: boolean;
   /** 尚未關閉側邊欄的改版更新提示 */
   readonly updatePending?: boolean;
   /** 最後一次看過的擴充版本，供日後的新功能提示比對 */
@@ -63,6 +65,7 @@ export function parseOnboardingState(raw: unknown): OnboardingState {
   return Object.freeze({
     tourPending,
     expandHintPending: raw.expandHintPending,
+    ...(raw.pinChoicePending === true ? { pinChoicePending: true } : {}),
     ...(raw.updatePending === true ? { updatePending: true } : {}),
     ...(typeof raw.lastSeenVersion === 'string' && raw.lastSeenVersion
       ? { lastSeenVersion: raw.lastSeenVersion }
@@ -88,6 +91,7 @@ export function createInstallOnboardingState(
   return Object.freeze({
     tourPending: true,
     expandHintPending: true,
+    pinChoicePending: true,
     ...(version ? { lastSeenVersion: version } : {}),
   });
 }
@@ -112,6 +116,7 @@ export function createUpdateOnboardingState(input: UpdateOnboardingInput): Onboa
     return Object.freeze({
       tourPending: true,
       expandHintPending: current.expandHintPending,
+      ...(current.pinChoicePending ? { pinChoicePending: true } : {}),
       lastSeenVersion: version,
     });
   }
@@ -153,6 +158,11 @@ export function dismissUpdate(
 
 export function markExpandHintSeen(state: OnboardingState): OnboardingState {
   return Object.freeze({ ...state, expandHintPending: false });
+}
+
+export function markPinChoiceMade(state: OnboardingState): OnboardingState {
+  const { pinChoicePending: _, ...rest } = state;
+  return Object.freeze(rest);
 }
 
 export interface MarketTranslationOfferInput {
@@ -200,6 +210,7 @@ export function createOnboardingStore(area: OnboardingStorageArea): OnboardingSt
       if (
         next.tourPending === current.tourPending &&
         next.expandHintPending === current.expandHintPending &&
+        Boolean(next.pinChoicePending) === Boolean(current.pinChoicePending) &&
         Boolean(next.updatePending) === Boolean(current.updatePending) &&
         next.lastSeenVersion === current.lastSeenVersion &&
         next.highlightsSinceVersion === current.highlightsSinceVersion &&

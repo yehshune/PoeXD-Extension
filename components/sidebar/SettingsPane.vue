@@ -18,7 +18,6 @@ import {
   Search,
   X,
 } from '@lucide/vue';
-import { useTwoColumnNarrowFallback } from './composables/useTwoColumnNarrowFallback';
 import SidebarPane from './layout/SidebarPane.vue';
 import FontSizeScaleControl from './settings/FontSizeScaleControl.vue';
 import SettingsRow from './settings/SettingsRow.vue';
@@ -31,7 +30,7 @@ import PriceConversionCurrencySettings from './settings/PriceConversionCurrencyS
 import ThemeCustomColorsSettings from './settings/ThemeCustomColorsSettings.vue';
 import MarketTranslationSettings from './settings/MarketTranslationSettings.vue';
 import SearchHotkeysSettings from './settings/SearchHotkeysSettings.vue';
-import SettingsSubgroup from './settings/SettingsSubgroup.vue';
+import PageWidthSettings from './settings/PageWidthSettings.vue';
 import { useSettingsNavigation } from './settings/useSettingsNavigation';
 import {
   RESULT_TOGGLE_ROWS,
@@ -42,8 +41,6 @@ import {
   DISPLAY_LOCALE_LABELS,
   DISPLAY_LOCALE_OPTIONS,
   SIDEBAR_POSITION_OPTIONS,
-  TWO_COLUMN_MAX_WIDTH_LABELS,
-  TWO_COLUMN_MAX_WIDTH_OPTIONS,
 } from './settings/settings-ui-metadata';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -102,10 +99,12 @@ const {
   themeCustomOverrides,
   displayLocale,
   sidebarPosition,
+  sidebarPinned,
   fontSizeScale,
   densityScale,
   hotkeyFocus,
   hotkeyClear,
+  hotkeyQuickOpen,
   enableHotkeys,
   enableSearchTilde,
   enableFilterTilde,
@@ -167,8 +166,6 @@ const updatePreferences = async (changes: Partial<Preferences>) => {
     );
   }
 };
-
-const twoColumnNarrowFallback = useTwoColumnNarrowFallback();
 
 const searchInputRef = useTemplateRef<InstanceType<typeof Input>>('searchInputRef');
 const sectionsRef = useTemplateRef<HTMLElement>('sectionsRef');
@@ -499,68 +496,14 @@ const openPobSharePermissionPage = () => {
           :collapsed="collapsedSections.has('pageLayout')"
           @toggle-collapse="toggleSectionCollapse('pageLayout')"
         >
-          <SettingsRow
-            :label="t('settings.twoColumnLayout.label')"
-            :details="t('settings.twoColumnLayout.tooltip')"
-            :keywords="[t('settings.twoColumnLayout.keywords')]"
-            control-id="enable-two-column-layout"
-          >
-            <template #default="{ describedBy }">
-              <Switch
-                id="enable-two-column-layout"
-                v-model="enableTwoColumnLayout"
-                :aria-describedby="describedBy"
-                @update:model-value="savePreference('enableTwoColumnLayout')"
-              />
-            </template>
-          </SettingsRow>
-          <template v-if="enableTwoColumnLayout">
-            <SettingsSubgroup
-              v-slot="{ extraVisible }"
-              :extra-texts="[
-                t('settings.twoColumnLayout.label'),
-                t('settings.twoColumnLayout.tooltip'),
-                t('settings.twoColumnLayout.keywords'),
-                t('settings.twoColumnLayout.narrowHint'),
-              ]"
-              data-settings-group="two-column-layout-options"
-              class="flex flex-col gap-[var(--pxd-space-sm)] pl-[var(--pxd-space-md)]"
-            >
-              <p
-                v-if="twoColumnNarrowFallback"
-                v-show="extraVisible"
-                data-test="two-column-narrow-hint"
-                role="status"
-                class="m-0 rounded-md border border-border bg-muted/50 px-[var(--pxd-space-md)] py-[var(--pxd-space-sm)] text-[length:var(--pxd-font-caption)] text-muted-foreground"
-              >
-                {{ t('settings.twoColumnLayout.narrowHint') }}
-              </p>
-              <SettingsRow
-                :label="t('settings.twoColumnMaxWidth.label')"
-                :details="t('settings.twoColumnMaxWidth.tooltip')"
-                :keywords="[t('settings.twoColumnLayout.keywords')]"
-              >
-                <Select
-                  v-model="twoColumnMaxWidth"
-                  data-test="two-column-max-width"
-                  @update:model-value="savePreference('twoColumnMaxWidth')"
-                >
-                  <SelectTrigger size="default" class="w-[140px] shrink-0">
-                    <SelectValue>{{ TWO_COLUMN_MAX_WIDTH_LABELS[twoColumnMaxWidth] }}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem
-                      v-for="opt in TWO_COLUMN_MAX_WIDTH_OPTIONS"
-                      :key="opt.value"
-                      :value="opt.value"
-                    >
-                      {{ opt.label }}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              </SettingsRow>
-            </SettingsSubgroup>
-          </template>
+          <PageWidthSettings
+            v-model:two-column-enabled="enableTwoColumnLayout"
+            v-model:two-column-max-width="twoColumnMaxWidth"
+            v-model:sidebar-pinned="sidebarPinned"
+            @update:two-column-enabled="savePreference('enableTwoColumnLayout')"
+            @update:two-column-max-width="savePreference('twoColumnMaxWidth')"
+            @update:sidebar-pinned="savePreference('sidebarPinned')"
+          />
 
           <SettingsRow
             :label="t('settings.autoHideOfficialHeader.label')"
@@ -625,6 +568,7 @@ const openPobSharePermissionPage = () => {
             :enable-hotkeys="enableHotkeys"
             :hotkey-focus="hotkeyFocus"
             :hotkey-clear="hotkeyClear"
+            :hotkey-quick-open="hotkeyQuickOpen"
             :enable-search-tilde="enableSearchTilde"
             :enable-filter-tilde="enableFilterTilde"
             :preference-state="preferenceState"

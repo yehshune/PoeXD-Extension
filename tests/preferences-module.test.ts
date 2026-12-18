@@ -50,6 +50,7 @@ describe('Preferences module interface', () => {
       historyClickAction: 'preview',
       hotkeyClear: '\\',
       hotkeyFocus: '/',
+      hotkeyQuickOpen: 'Ctrl+k',
       liveSearchDesktopNotificationEnabled: false,
       liveSearchFetchOrder: 'newest',
       liveSearchMaxDisplayedResults: 100,

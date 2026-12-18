@@ -13,6 +13,7 @@ const {
   enableHotkeys,
   hotkeyFocus,
   hotkeyClear,
+  hotkeyQuickOpen,
   enableSearchTilde,
   enableFilterTilde,
   preferenceState,
@@ -20,6 +21,7 @@ const {
   enableHotkeys: boolean;
   hotkeyFocus: string;
   hotkeyClear: string;
+  hotkeyQuickOpen: string;
   enableSearchTilde: boolean;
   enableFilterTilde: boolean;
   preferenceState: Readonly<Preferences>;
@@ -36,25 +38,31 @@ const smartSearchEnabled = computed({
   },
 });
 
-const handleHotkeyChange = (key: 'hotkeyFocus' | 'hotkeyClear', value: string) => {
-  const otherKey: 'hotkeyFocus' | 'hotkeyClear' =
-    key === 'hotkeyFocus' ? 'hotkeyClear' : 'hotkeyFocus';
-  const otherValue = key === 'hotkeyFocus' ? hotkeyClear : hotkeyFocus;
-  if (value && otherValue === value) {
-    emit('update', { [key]: value, [otherKey]: '' });
-    dispatchPoeEvent('poexd-toast', {
-      message: t('settings.hotkeys.conflictCleared', {
-        key: value,
-        cleared: t(
-          otherKey === 'hotkeyFocus'
-            ? 'settings.hotkeys.focusLabel'
-            : 'settings.hotkeys.clearLabel',
-        ),
-      }),
-    });
+type HotkeyKey = 'hotkeyFocus' | 'hotkeyClear' | 'hotkeyQuickOpen';
+
+const HOTKEY_LABEL_KEYS = {
+  hotkeyFocus: 'settings.hotkeys.focusLabel',
+  hotkeyClear: 'settings.hotkeys.clearLabel',
+  hotkeyQuickOpen: 'settings.hotkeys.quickOpenLabel',
+} as const satisfies Record<HotkeyKey, string>;
+
+/** 同一組按鍵只能綁一個動作：新設定的按鍵和其他快捷鍵重複時，清除另一個並提示 */
+const handleHotkeyChange = (key: HotkeyKey, value: string) => {
+  const current: Record<HotkeyKey, string> = { hotkeyFocus, hotkeyClear, hotkeyQuickOpen };
+  const conflict = (Object.keys(current) as HotkeyKey[]).find(
+    (other) => other !== key && value && current[other] === value,
+  );
+  if (!conflict) {
+    emit('update', { [key]: value });
     return;
   }
-  emit('update', { [key]: value });
+  emit('update', { [key]: value, [conflict]: '' });
+  dispatchPoeEvent('poexd-toast', {
+    message: t('settings.hotkeys.conflictCleared', {
+      key: value,
+      cleared: t(HOTKEY_LABEL_KEYS[conflict]),
+    }),
+  });
 };
 
 const setToggle = (key: SettingsToggleRow['key'], value: boolean | 'indeterminate') => {
@@ -93,6 +101,17 @@ const setToggle = (key: SettingsToggleRow['key'], value: boolean | 'indeterminat
           :model-value="hotkeyClear"
           :aria-label="t('settings.hotkeys.clearLabel')"
           @update:model-value="handleHotkeyChange('hotkeyClear', $event)"
+        />
+      </SettingsRow>
+      <SettingsRow
+        :label="t('settings.hotkeys.quickOpenLabel')"
+        :details="t('settings.hotkeys.quickOpenTooltip')"
+        :keywords="[t('settings.hotkeys.enable'), t('quickOpen.title')]"
+      >
+        <SettingsHotkeyInput
+          :model-value="hotkeyQuickOpen"
+          :aria-label="t('settings.hotkeys.quickOpenLabel')"
+          @update:model-value="handleHotkeyChange('hotkeyQuickOpen', $event)"
         />
       </SettingsRow>
     </SettingsSubgroup>
