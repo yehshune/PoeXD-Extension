@@ -103,7 +103,7 @@ function fillTemplate(template: string, values: readonly number[]): string | und
  * 舊版寫法含前綴 `Pre 3.16.0`／`Pre.3.19.0`、括號或尾段 `Fire (Pre 0.2.1 )`／`... Pre 3.26.0`、
  * 以及純版號 `0.2.0`／`3.19.0`；只有舊版不算目前。
  */
-const LEGACY_VARIANT = /^(?:pre[\s.]|\d+\.\d+(?:\.\d+)?$)|\bpre[\s.]+\d/i;
+const LEGACY_VARIANT = /^(?:pre[\s.]|\d+\.\d+(?:\.\d+)?[a-z]?$)|\bpre[\s.]+\d/i;
 const isLegacyVariant = (name: string | undefined) => !name || LEGACY_VARIANT.test(name.trim());
 
 function isCurrent(line: UniqueModLine, entry: UniqueEntry): boolean {

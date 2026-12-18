@@ -158,10 +158,8 @@ export function gearLayout<T extends GearLayoutEntry>(entries: readonly T[]): Ge
 
   const bySlotOrder = (a: T, b: T) =>
     WICKERMAN_ORDER.indexOf(a.slot ?? '') - WICKERMAN_ORDER.indexOf(b.slot ?? '');
-  const byCharm = (a: T, b: T) =>
-    numberOf(CHARM_SLOT, a.slot ?? '') - numberOf(CHARM_SLOT, b.slot ?? '');
-  const byCoin = (a: T, b: T) =>
-    numberOf(COIN_SLOT, a.slot ?? '') - numberOf(COIN_SLOT, b.slot ?? '');
+  const byNumber = (pattern: RegExp) => (a: T, b: T) =>
+    numberOf(pattern, a.slot ?? '') - numberOf(pattern, b.slot ?? '');
 
   const hasWeapon = (set: WeaponSet<T>) => Boolean(set.weapon1 || set.weapon2);
   const lastExtraSet = extraSets.findLastIndex(hasWeapon);
@@ -174,8 +172,8 @@ export function gearLayout<T extends GearLayoutEntry>(entries: readonly T[]): Ge
     equipped,
     weaponSets,
     flasks,
-    charms: [...charms].sort(byCharm),
-    coins: [...coins].sort(byCoin),
+    charms: [...charms].sort(byNumber(CHARM_SLOT)),
+    coins: [...coins].sort(byNumber(COIN_SLOT)),
     wickerman: [...wickerman].sort(bySlotOrder),
     grafts,
     jewels,

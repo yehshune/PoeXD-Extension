@@ -123,7 +123,7 @@ describe('傳奇詞綴擲值的範圍與百分比', () => {
       base: 'Composite Bow',
       variants: [
         '0.2.0',
-        '0.5.0',
+        '0.2.0b',
         'Pre.3.19.0',
         'Fire (Pre 0.2.1 )',
         'Avoid Elemental Damage Pre 3.26.0',
