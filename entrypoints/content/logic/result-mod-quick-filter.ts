@@ -163,6 +163,8 @@ export class ResultModQuickFilterAdapter {
 
       const host = fieldEl.parentElement;
       if (!host || host === row || !row.contains(host)) return;
+      // 官方 PoE2 的「賦予技能」欄位直接掛在整張卡片內容下；父層不是單一詞綴列時不注入
+      if (host.querySelectorAll(MOD_FIELD_SELECTOR).length > 1) return;
 
       host.classList.add(RESULT_MOD_QUICK_FILTER_HOST_CLASS);
       const existing = host.querySelector<HTMLElement>(
