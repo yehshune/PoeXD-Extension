@@ -17,7 +17,6 @@ import { resolveConvertedPriceBreakdown } from '@/utils/converted-price-tooltip'
 import { getActiveUiLocale, t } from '@/utils/i18n';
 import { GOLD_COIN_ICON_URL } from '@/utils/poe-cdn-url';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
-import { compareListingPrice } from '@/utils/price-comparison';
 import { getPoeVersion } from '@/utils/trade-context';
 import ResultMetaLine from '../result-row/ResultMetaLine.vue';
 import ResultOverrideSummary from '../result-row/ResultOverrideSummary.vue';
@@ -59,7 +58,7 @@ const props = defineProps<{
 }>();
 
 const board = useResultBoardContext();
-const { rates, currencies, conversionCurrency } = board;
+const { rates, currencies } = board;
 const version = getPoeVersion();
 
 const currency = computed(() =>
@@ -71,7 +70,6 @@ const convertedBreakdown = computed(() => {
   const price = props.entry.price;
   const current = rates.value;
   if (!price || !current) return undefined;
-  if (!compareListingPrice(version, current, price, conversionCurrency.value)) return undefined;
   return resolveConvertedPriceBreakdown(version, current, price, getActiveUiLocale(), t);
 });
 

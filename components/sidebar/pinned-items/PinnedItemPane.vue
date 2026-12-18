@@ -43,6 +43,7 @@ import {
 } from '@/utils/poe2-item-normalizer';
 import {
   PINNED_SORT_MODES,
+  isSamePinnedConvertedPrice,
   resolvePinnedPriceComparison,
   sortPinnedItems,
   type PinnedPriceComparison,
@@ -292,9 +293,7 @@ const priceComparisonById = computed<ReadonlyMap<string, PinnedPriceComparison |
       const stable =
         next &&
         prior &&
-        prior.amount === next.amount &&
-        prior.icon === next.icon &&
-        prior.currencyName === next.currencyName &&
+        isSamePinnedConvertedPrice(prior.converted, next.converted) &&
         isSameConvertedPriceBreakdown(prior.breakdown, next.breakdown)
           ? prior
           : next;

@@ -25,8 +25,12 @@ import {
   ensureResultEnhancementStyle,
   removeResultEnhancementStyle,
 } from './result-enhancement-styles';
-import { bindResultHoverCard, removeResultHoverCard } from './result-hover-card';
-import { collectResultRows, resolveMappedRowId } from './result-left-actions';
+import {
+  bindResultHoverCard,
+  removeResultHoverCard,
+  unbindResultHoverCard,
+} from './result-hover-card';
+import { collectResultRows } from './result-left-actions';
 
 type RawListingPrice = {
   price?: {
@@ -139,27 +143,44 @@ export class ResultPricePresenterAdapter {
     }
   }
 
+  /**
+   * 有換算價的列在標價旁渲染 `≈` 標籤並以它為對照卡錨點；
+   * 標價已是換算單位（沒有標籤）的列改以官方報價欄位為錨點，懸停同樣可看對照。
+   */
   apply(container: Element): void {
-    if (!this.isDisplayEnabled() || !this.scopeActive) return;
+    const rates = this.latestRates;
+    if (!this.isDisplayEnabled() || !this.scopeActive || !rates) return;
+    const doc = this.port.doc;
     let rendered = false;
     collectResultRows(container).forEach((row) => {
-      const resultId = resolveMappedRowId(row, this.comparisons);
-      if (!resultId) return;
+      const resultId = [row.getAttribute('data-id'), row.getAttribute('id')].find(
+        (id) => id && this.cache.has(id),
+      );
+      const listingPrice = resultId ? this.readListingPrice(resultId) : undefined;
+      if (!resultId || !listingPrice) return;
       const price = row.querySelector('.price');
-      if (!price) return;
-      const priceField = price.querySelector('[data-field="price"]');
-      if (!priceField) return;
+      const priceField = price?.querySelector<HTMLElement>('[data-field="price"]');
+      if (!price || !priceField) return;
+      const buildCard = createConvertedPriceCardBuilder(doc, this.version, rates, listingPrice);
       const comparison = this.comparisons[resultId];
       let annotation = price.querySelector<HTMLElement>('.poexd-price-comparison');
+      if (!comparison) {
+        annotation?.remove();
+        if (!priceField.hasAttribute(PRICE_FIELD_ANCHOR_ATTR)) {
+          priceField.setAttribute(PRICE_FIELD_ANCHOR_ATTR, '');
+        }
+        bindResultHoverCard(priceField, buildCard, { preferBelow: true });
+        rendered = true;
+        return;
+      }
+      releasePriceFieldAnchor(priceField);
       if (!annotation) {
-        annotation = this.port.doc.createElement('span');
+        annotation = doc.createElement('span');
         annotation.className = 'poexd-price-comparison';
         priceField.insertAdjacentElement('afterend', annotation);
       }
-      renderPriceComparison(this.port.doc, annotation, comparison, this.version, {
-        rates: this.latestRates,
-        price: this.readListingPrice(resultId),
-      });
+      renderPriceComparison(doc, annotation, comparison, this.version);
+      bindResultHoverCard(annotation, buildCard, { preferBelow: true });
       rendered = true;
     });
     if (rendered || Object.keys(this.comparisons).length > 0) {
@@ -247,10 +268,39 @@ export class ResultPricePresenterAdapter {
     this.port.doc
       .querySelectorAll(`${TRADE_RESULTS_SELECTOR} .poexd-price-comparison`)
       .forEach((element) => element.remove());
+    this.port.doc
+      .querySelectorAll<HTMLElement>(`${TRADE_RESULTS_SELECTOR} [${PRICE_FIELD_ANCHOR_ATTR}]`)
+      .forEach(releasePriceFieldAnchor);
   }
 }
 
 const CONVERTED_PRICE_CARD_CLASS = 'poexd-converted-price-card';
+/** 標記以官方報價欄位當對照卡錨點的列（標價已是換算單位、沒有 `≈` 標籤） */
+const PRICE_FIELD_ANCHOR_ATTR = 'data-poexd-price-breakdown';
+
+function releasePriceFieldAnchor(priceField: HTMLElement): void {
+  if (!priceField.hasAttribute(PRICE_FIELD_ANCHOR_ATTR)) return;
+  priceField.removeAttribute(PRICE_FIELD_ANCHOR_ATTR);
+  unbindResultHoverCard(priceField);
+}
+
+function createConvertedPriceCardBuilder(
+  doc: Document,
+  version: PoeVersion,
+  rates: CurrencyRateSnapshot,
+  price: ListingPrice,
+): () => HTMLElement | null {
+  return () => {
+    const breakdown = resolveConvertedPriceBreakdown(
+      version,
+      rates,
+      price,
+      getActiveDisplayLocale(),
+      t,
+    );
+    return breakdown ? buildConvertedPriceCard(doc, breakdown) : null;
+  };
+}
 
 /** 換算價對照卡：每種主要通貨一行（圖示、金額、名稱），最下方為匯率來源 */
 function buildConvertedPriceCard(doc: Document, breakdown: ConvertedPriceBreakdown): HTMLElement {
@@ -279,7 +329,6 @@ function renderPriceComparison(
   annotation: HTMLElement,
   comparison: PriceComparison,
   version: PoeVersion,
-  source: { rates: CurrencyRateSnapshot | undefined; price: ListingPrice | undefined },
 ) {
   const currencyMeta = getPriceComparisonCurrency(comparison.currency, version);
   const currencyName = t(currencyMeta.labelKey);
@@ -288,21 +337,5 @@ function renderPriceComparison(
   icon.className = 'poexd-price-comparison-icon';
   icon.src = currencyMeta.icon;
   icon.alt = currencyName;
-  bindResultHoverCard(
-    annotation,
-    () => {
-      const breakdown = source.price
-        ? resolveConvertedPriceBreakdown(
-            version,
-            source.rates,
-            source.price,
-            getActiveDisplayLocale(),
-            t,
-          )
-        : undefined;
-      return breakdown ? buildConvertedPriceCard(doc, breakdown) : null;
-    },
-    { preferBelow: true },
-  );
   annotation.replaceChildren(doc.createTextNode(`≈ ${amount}`), icon);
 }

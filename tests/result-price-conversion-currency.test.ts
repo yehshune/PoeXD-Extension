@@ -13,6 +13,12 @@ import {
 
 const label = (id: string) =>
   document.querySelector<HTMLElement>(`[data-id="${id}"] .poexd-price-comparison`);
+const priceField = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-id="${id}"] .price [data-field="price"]`)!;
+const cardRows = () =>
+  Array.from(document.querySelectorAll('.poexd-converted-price-card-row')).map(
+    (row) => row.textContent,
+  );
 
 describe('Converted Price on official result rows', () => {
   let activeHost: ResultEnhancementHost | undefined;
@@ -83,6 +89,23 @@ describe('Converted Price on official result rows', () => {
     expect(document.querySelector('.poexd-hover-card')).toBeNull();
   });
 
+  it('shows the breakdown on the official price when the listing is already in the Conversion Currency', async () => {
+    const harness = await showResults();
+
+    priceField('chaos').dispatchEvent(new MouseEvent('mouseenter'));
+    expect(cardRows()).toEqual(['0.25 神聖石']);
+    priceField('chaos').dispatchEvent(new MouseEvent('mouseleave'));
+
+    // 有 ≈ 標籤的列只以標籤為錨點，官方報價欄位不出卡
+    priceField('half-div').dispatchEvent(new MouseEvent('mouseenter'));
+    expect(document.querySelector('.poexd-hover-card')).toBeNull();
+
+    // 關閉價格換算後不再提供對照
+    await harness.host.applyPreferences(makePrefs({ enablePriceComparison: false }));
+    priceField('chaos').dispatchEvent(new MouseEvent('mouseenter'));
+    expect(document.querySelector('.poexd-hover-card')).toBeNull();
+  });
+
   it('redraws every row when the Conversion Currency changes', async () => {
     const harness = await showResults();
 
@@ -96,6 +119,12 @@ describe('Converted Price on official result rows', () => {
     expect(label('chaos')?.querySelector('img')?.alt).toBe('神聖石');
     expect(label('half-div')).toBeNull();
     expect(label('div')).toBeNull();
+    // 錨點跟著換：混沌石列改由標籤出卡，神聖石列改由官方報價欄位出卡
+    priceField('chaos').dispatchEvent(new MouseEvent('mouseenter'));
+    expect(document.querySelector('.poexd-hover-card')).toBeNull();
+    priceField('half-div').dispatchEvent(new MouseEvent('mouseenter'));
+    expect(cardRows()).toEqual(['100 混沌石']);
+    priceField('half-div').dispatchEvent(new MouseEvent('mouseleave'));
 
     await harness.host.applyPreferences(
       makePrefs({

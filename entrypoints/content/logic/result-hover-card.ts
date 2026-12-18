@@ -79,6 +79,11 @@ export function bindResultHoverCard(
   });
 }
 
+/** 取消元素的懸停卡（已綁定的事件保留，但之後移入不再顯示） */
+export function unbindResultHoverCard(el: HTMLElement): void {
+  cardBindings.delete(el);
+}
+
 export function showResultHoverCard(
   doc: Document,
   anchor: HTMLElement,

@@ -53,18 +53,42 @@ export function sortPinnedItems(
   });
 }
 
-export interface PinnedPriceComparison {
+/** 標價旁的 `≈` 換算價 */
+export interface PinnedConvertedPrice {
   amount: string;
   currency: PriceComparison['currency'];
   currencyName: string;
   icon: string;
-  /** 懸停換算價時的對照卡內容 */
+}
+
+export interface PinnedPriceComparison {
+  /** 標價已是換算單位時沒有 */
+  converted?: PinnedConvertedPrice;
+  /** 懸停換算價（或沒有換算價時懸停標價）的對照卡內容 */
   breakdown?: ConvertedPriceBreakdown;
 }
 
 export type PinnedPriceComparisonTranslateKey = ConvertedPriceTooltipKey;
 
-/** 依目前伺服器匯率與換算單位算出展開後顯示的換算價（與標價同幣別或無法換算時回傳 undefined） */
+export function isSamePinnedConvertedPrice(
+  a: PinnedConvertedPrice | undefined,
+  b: PinnedConvertedPrice | undefined,
+): boolean {
+  if (a === b) return true;
+  return Boolean(
+    a &&
+    b &&
+    a.amount === b.amount &&
+    a.currency === b.currency &&
+    a.currencyName === b.currencyName &&
+    a.icon === b.icon,
+  );
+}
+
+/**
+ * 依目前伺服器匯率與換算單位算出標價旁的換算價與懸停對照卡內容；
+ * 標價已是換算單位時只有對照卡，兩者皆無（無標價或無匯率）時回傳 undefined。
+ */
 export function resolvePinnedPriceComparison(
   item: PinnedItemSnapshot,
   version: PoeVersion,
@@ -80,13 +104,17 @@ export function resolvePinnedPriceComparison(
   if (!price || !rates) return undefined;
   const listingPrice = { amount: price.amount, currency: price.currency };
   const comparison = compareListingPrice(version, rates, listingPrice, conversion);
-  if (!comparison) return undefined;
+  const breakdown = resolveConvertedPriceBreakdown(version, rates, listingPrice, locale, translate);
+  if (!comparison && !breakdown) return undefined;
+  if (!comparison) return { breakdown };
   const currencyMeta = getPriceComparisonCurrency(comparison.currency, version);
   return {
-    amount: formatConvertedAmount(comparison.amount, locale),
-    currency: comparison.currency,
-    currencyName: translate(currencyMeta.labelKey),
-    icon: currencyMeta.icon,
-    breakdown: resolveConvertedPriceBreakdown(version, rates, listingPrice, locale, translate),
+    converted: {
+      amount: formatConvertedAmount(comparison.amount, locale),
+      currency: comparison.currency,
+      currencyName: translate(currencyMeta.labelKey),
+      icon: currencyMeta.icon,
+    },
+    breakdown,
   };
 }

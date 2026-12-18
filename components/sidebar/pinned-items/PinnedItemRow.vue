@@ -223,21 +223,24 @@ const actionState = computed<PinnedItemTransientState | undefined>(() =>
           :icon="item.listing.price?.icon"
           :currency-name="item.listing.price?.currencyName"
           :struck="sold"
+          :breakdown="sold || priceComparison?.converted ? undefined : priceComparison?.breakdown"
           data-pinned-item-price
         />
         <ConvertedPriceTooltip
-          v-if="priceComparison && !sold"
+          v-if="priceComparison?.converted && !sold"
           :breakdown="priceComparison.breakdown"
         >
           <span
             data-pinned-item-price-conversion
             class="inline-flex items-center gap-[var(--pxd-space-xs)] text-[length:var(--pxd-font-section-title)] font-medium tabular-nums leading-none text-muted-foreground"
           >
-            <span class="leading-none">≈ {{ priceComparison.amount }}</span>
+            <span class="leading-none">≈ {{ priceComparison.converted.amount }}</span>
             <img
-              :src="priceComparison.icon"
-              :alt="priceComparison.currencyName"
-              :title="priceComparison.breakdown ? undefined : priceComparison.currencyName"
+              :src="priceComparison.converted.icon"
+              :alt="priceComparison.converted.currencyName"
+              :title="
+                priceComparison.breakdown ? undefined : priceComparison.converted.currencyName
+              "
               class="block size-[var(--control-icon-lg)] shrink-0 object-contain"
               referrerpolicy="no-referrer"
               draggable="false"

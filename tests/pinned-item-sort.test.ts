@@ -86,10 +86,12 @@ describe('resolvePinnedPriceComparison', () => {
   it('formats chaos-to-divine and exalted-to-chaos comparisons with official CDN icons', () => {
     const highChaos = makePin('h', 100, { amount: 250, currency: 'chaos' });
     expect(resolvePinnedPriceComparison(highChaos, 'poe1', rates, 'zh-TW', translate)).toEqual({
-      amount: '1.25',
-      currency: 'divine',
-      currencyName: '神聖石',
-      icon: PRICE_COMPARISON_CURRENCIES.divine.icon,
+      converted: {
+        amount: '1.25',
+        currency: 'divine',
+        currencyName: '神聖石',
+        icon: PRICE_COMPARISON_CURRENCIES.divine.icon,
+      },
       breakdown: {
         rows: [
           {
@@ -103,17 +105,30 @@ describe('resolvePinnedPriceComparison', () => {
       },
     });
 
+    // 標價已是換算單位：沒有 ≈ 換算價，但懸停標價仍可看其他主要通貨
     const divItem = makePin('d', 100, { amount: 1, currency: 'divine' });
-    expect(
-      resolvePinnedPriceComparison(divItem, 'poe1', rates, 'zh-TW', translate),
-    ).toBeUndefined();
+    expect(resolvePinnedPriceComparison(divItem, 'poe1', rates, 'zh-TW', translate)).toEqual({
+      breakdown: {
+        rows: [
+          {
+            currency: 'chaos',
+            amount: '200',
+            label: '混沌石',
+            icon: PRICE_COMPARISON_CURRENCIES.chaos.icon,
+          },
+        ],
+        source: '匯率來源',
+      },
+    });
 
     const exItem = makePin('e', 100, { amount: 2, currency: 'exalted' });
     expect(resolvePinnedPriceComparison(exItem, 'poe1', rates, 'zh-TW', translate)).toEqual({
-      amount: '30',
-      currency: 'chaos',
-      currencyName: '混沌石',
-      icon: PRICE_COMPARISON_CURRENCIES.chaos.icon,
+      converted: {
+        amount: '30',
+        currency: 'chaos',
+        currencyName: '混沌石',
+        icon: PRICE_COMPARISON_CURRENCIES.chaos.icon,
+      },
       breakdown: {
         rows: [
           {
@@ -138,9 +153,23 @@ describe('resolvePinnedPriceComparison', () => {
     const chaosItem = makePin('c', 100, { amount: 100, currency: 'chaos' });
     expect(
       resolvePinnedPriceComparison(chaosItem, 'poe1', rates, 'zh-TW', translate, 'divine'),
-    ).toMatchObject({ amount: '0.5', currency: 'divine' });
+    ).toMatchObject({ converted: { amount: '0.5', currency: 'divine' } });
+    const sameCurrency = resolvePinnedPriceComparison(
+      chaosItem,
+      'poe1',
+      rates,
+      'zh-TW',
+      translate,
+      'chaos',
+    );
+    expect(sameCurrency?.converted).toBeUndefined();
+    expect(sameCurrency?.breakdown?.rows.map((row) => row.amount)).toEqual(['0.5']);
+  });
+
+  it('returns nothing without rates or a price', () => {
+    const chaosItem = makePin('c', 100, { amount: 100, currency: 'chaos' });
     expect(
-      resolvePinnedPriceComparison(chaosItem, 'poe1', rates, 'zh-TW', translate, 'chaos'),
+      resolvePinnedPriceComparison(chaosItem, 'poe1', undefined, 'zh-TW', translate),
     ).toBeUndefined();
   });
 });
