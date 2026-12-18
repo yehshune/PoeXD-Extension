@@ -569,10 +569,8 @@ onUnmounted(() => {
                   variant="ghost"
                   size="icon-sm"
                   class="shrink-0"
-                  :class="sidebarPinned ? 'text-primary' : 'text-muted-foreground'"
                   :title="t(sidebarPinned ? 'sidebar.header.unpin' : 'sidebar.header.pin')"
                   :aria-label="t(sidebarPinned ? 'sidebar.header.unpin' : 'sidebar.header.pin')"
-                  :aria-pressed="sidebarPinned"
                   data-sidebar-action="pin"
                   @click="setSidebarPinned(!sidebarPinned)"
                 >

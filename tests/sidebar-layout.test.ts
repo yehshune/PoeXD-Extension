@@ -118,6 +118,21 @@ describe('Sidebar page layout', () => {
   });
 });
 
+describe('Sidebar pin toggle', () => {
+  it('only swaps its icon, without the pressed background or a colour change', () => {
+    const start = sidebarSource.lastIndexOf(
+      '<Button',
+      sidebarSource.indexOf('data-sidebar-action="pin"'),
+    );
+    const pinButton = sidebarSource.slice(start, sidebarSource.indexOf('</Button>', start));
+    // ghost 按鈕在 aria-pressed=true 時會填滿主色背景，開關狀態只靠圖示表達
+    expect(pinButton).not.toContain('aria-pressed');
+    expect(pinButton).not.toContain('text-primary');
+    expect(pinButton).toContain('<Pin v-if="sidebarPinned" />');
+    expect(pinButton).toContain('<PinOff v-else />');
+  });
+});
+
 describe('Sidebar Width and UI Scale Decoupling Runtime Regression', () => {
   it('1. keeps sidebarWidth=380 independent of scale (0.85, 1.0, 1.2 -> 380px)', () => {
     const tokens85 = createUiRuntimeTokenValues({ scale: 0.85, sidebarWidth: 380 });
