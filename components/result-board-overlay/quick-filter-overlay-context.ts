@@ -5,7 +5,7 @@ import type {
   TravelStateMap,
 } from '@/entrypoints/content/logic/result-board-runtime';
 import type { StashCopyFeedback } from '@/components/sidebar/result-board/stash-section';
-import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
+import type { ConversionCurrency, CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type {
   BoardModCondition,
@@ -62,6 +62,7 @@ export interface OfficialSellerStripView {
   readonly matchedCount: number;
   readonly totalCount: number;
   readonly rates?: CurrencyRateSnapshot;
+  readonly conversionCurrency: ConversionCurrency;
   readonly currencies: Readonly<Record<string, CurrencyDisplay>>;
   readonly marks: Readonly<Record<string, BoardMark>>;
   readonly unpickedIds: ReadonlySet<string>;

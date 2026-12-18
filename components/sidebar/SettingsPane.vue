@@ -27,6 +27,7 @@ import SettingsBackupMenu from './settings/SettingsBackupMenu.vue';
 import SidebarModuleSettings from './settings/SidebarModuleSettings.vue';
 import DataUpdateSettings from './settings/DataUpdateSettings.vue';
 import ResultModHighlightSettings from './settings/ResultModHighlightSettings.vue';
+import PriceConversionCurrencySettings from './settings/PriceConversionCurrencySettings.vue';
 import ThemeCustomColorsSettings from './settings/ThemeCustomColorsSettings.vue';
 import MarketTranslationSettings from './settings/MarketTranslationSettings.vue';
 import SearchHotkeysSettings from './settings/SearchHotkeysSettings.vue';
@@ -659,6 +660,12 @@ const openPobSharePermissionPage = () => {
                 />
               </template>
             </SettingsRow>
+            <PriceConversionCurrencySettings
+              v-if="row.key === 'enablePriceComparison' && preferenceState.enablePriceComparison"
+              :currency="preferenceState.priceConversionCurrency"
+              :version="version"
+              @update:currency="applyPatch({ priceConversionCurrency: $event })"
+            />
             <ResultModHighlightSettings
               v-if="row.key === 'enableResultModHighlight' && enableResultModHighlight"
               :highlight-style="resultModHighlightStyle"

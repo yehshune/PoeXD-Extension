@@ -2,7 +2,11 @@
 /** 以通貨圖示呈現 `PriceTotal`（換算總價或分幣種加總） */
 import { computed } from 'vue';
 import { t } from '@/utils/i18n';
-import { resolveReadableConvertedPrice, type CurrencyRateSnapshot } from '@/utils/price-comparison';
+import {
+  resolveReadableConvertedPrice,
+  type ConversionCurrency,
+  type CurrencyRateSnapshot,
+} from '@/utils/price-comparison';
 import type { PriceTotal } from '@/utils/result-board/board-projection';
 import type { CurrencyDisplay } from '@/utils/result-board/board-session';
 import { getPoeVersion } from '@/utils/trade-context';
@@ -12,6 +16,7 @@ const props = defineProps<{
   total: PriceTotal;
   currencies: Readonly<Record<string, CurrencyDisplay>>;
   rates?: CurrencyRateSnapshot;
+  conversionCurrency?: ConversionCurrency;
 }>();
 
 const version = getPoeVersion();
@@ -23,6 +28,7 @@ const convertedTotal = computed(() => {
     props.total.currency,
     props.rates,
     version,
+    props.conversionCurrency,
   );
 });
 </script>

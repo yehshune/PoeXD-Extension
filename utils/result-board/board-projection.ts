@@ -8,6 +8,7 @@ import {
   convertPrice,
   getPriceFilterCurrencyOptions,
   resolveDefaultPriceFilterCurrency,
+  type ConversionCurrency,
   type CurrencyRateSnapshot,
 } from '@/utils/price-comparison';
 import type { PoeVersion } from '@/utils/trade-context';
@@ -115,6 +116,8 @@ export function resolveBoardPriceFilterModel(input: {
   entries: readonly BoardEntry[];
   selectedCurrency: string | null;
   resolveCurrencyDisplay: (code: string | undefined) => CurrencyDisplay | undefined;
+  /** 換算單位為固定幣別時作為預設幣別 */
+  conversionCurrency?: ConversionCurrency;
 }): ResolvedBoardPriceFilterModel {
   const { version, rates, entries, selectedCurrency, resolveCurrencyDisplay } = input;
   if (!rates) return { options: [] };
@@ -129,7 +132,12 @@ export function resolveBoardPriceFilterModel(input: {
     currencyCode = selectedCurrency;
   } else {
     const median = summarizePrices(entries, rates)?.median;
-    currencyCode = resolveDefaultPriceFilterCurrency(version, rates, median);
+    currencyCode = resolveDefaultPriceFilterCurrency(
+      version,
+      rates,
+      median,
+      input.conversionCurrency,
+    );
   }
 
   return {

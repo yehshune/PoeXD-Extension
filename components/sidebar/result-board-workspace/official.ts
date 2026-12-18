@@ -261,6 +261,7 @@ export function createOfficialCoordinator(input: OfficialCoordinatorInput) {
       matchedCount: view.filteredEntries.length,
       totalCount: state.ledger.entries.length,
       rates: projection.rates.value,
+      conversionCurrency: projection.conversionCurrency.value,
       currencies: state.currencies,
       marks: state.marks,
       unpickedIds: current.unpickedIds,

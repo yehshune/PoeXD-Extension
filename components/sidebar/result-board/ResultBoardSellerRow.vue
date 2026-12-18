@@ -29,7 +29,7 @@ const props = defineProps<{
 const open = defineModel<boolean>('expanded', { default: false });
 
 const board = useResultBoardContext();
-const { rates, currencies } = board;
+const { rates, currencies, conversionCurrency } = board;
 
 function toggleOpen(): void {
   open.value = !open.value;
@@ -157,7 +157,12 @@ const allSold = computed(
             data-board-seller-total
           >
             <span class="text-muted-foreground">{{ totalPrefix }}</span>
-            <BoardTotalAmount :total="seller.total" :currencies="currencies" :rates="rates" />
+            <BoardTotalAmount
+              :total="seller.total"
+              :currencies="currencies"
+              :rates="rates"
+              :conversion-currency="conversionCurrency"
+            />
           </span>
           <span
             v-if="allSold"
@@ -267,7 +272,12 @@ const allSold = computed(
         data-board-seller-picked
       >
         <span>{{ pickedPrefix }}</span>
-        <BoardTotalAmount :total="pickedTotal" :currencies="currencies" :rates="rates" />
+        <BoardTotalAmount
+          :total="pickedTotal"
+          :currencies="currencies"
+          :rates="rates"
+          :conversion-currency="conversionCurrency"
+        />
       </p>
       <ResultBoardStashGroup
         v-for="group in stashSections"

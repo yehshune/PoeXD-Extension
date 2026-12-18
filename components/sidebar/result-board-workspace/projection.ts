@@ -1,4 +1,5 @@
 import { computed, watch, type Ref } from 'vue';
+import { useConversionCurrency } from '@/components/sidebar/composables/useConversionCurrency';
 import { useCurrencyRates } from '@/components/sidebar/composables/useCurrencyRates';
 import { useDebouncedRef } from '@/components/sidebar/composables/useDebouncedSearch';
 import { useRuneOverride } from '@/components/sidebar/composables/useRuneOverride';
@@ -95,6 +96,7 @@ export function createBoardProjection(input: BoardProjectionInput) {
     immediate: false,
     loadRates: sources.loadRates,
   });
+  const conversionCurrency = useConversionCurrency(version);
 
   const { modDictTick, ensureModDictionary } = useTradeModDictionary(
     version,
@@ -155,6 +157,7 @@ export function createBoardProjection(input: BoardProjectionInput) {
       entries: session.value.ledger.entries,
       selectedCurrency: projectionFilters.value.priceCurrency,
       resolveCurrencyDisplay: (code) => currencyDisplayOf(code, session.value.currencies, version),
+      conversionCurrency: conversionCurrency.value,
     }),
   );
 
@@ -249,6 +252,7 @@ export function createBoardProjection(input: BoardProjectionInput) {
   return {
     resolveLeague,
     rates,
+    conversionCurrency,
     ensureRates,
     ensureModDictionary,
     hasPendingKeyword,

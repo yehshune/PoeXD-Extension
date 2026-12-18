@@ -27,6 +27,7 @@ import {
   type FilterShortcutDefinition,
   type FilterShortcutsPosition,
 } from './filter-shortcuts';
+import { CONVERSION_CURRENCY_VALUES, type ConversionCurrency } from './price-comparison';
 import type { PoeVersion } from './trade-context';
 
 export {
@@ -220,6 +221,8 @@ export interface Preferences {
   enableHotkeys: boolean;
   enableItemNormalizer: boolean;
   enablePriceComparison: boolean;
+  /** 換算價的換算單位（Conversion Currency，見 GLOSSARY.md）：auto 依金額挑選，其餘固定該主要通貨 */
+  priceConversionCurrency: ConversionCurrency;
   enablePureBackground: boolean;
   enableResultExternalLinks: boolean;
   enableResultModHighlight: boolean;
@@ -584,6 +587,11 @@ export const PREFERENCE_SCHEMA = Object.freeze({
   },
   similarSearchCompareDefences: { scope: 'global', default: true, validate: isBoolean },
   enableItemNormalizer: { scope: 'versioned', default: true, validate: isBoolean },
+  priceConversionCurrency: {
+    scope: 'versioned',
+    default: 'auto',
+    validate: isOneOf(CONVERSION_CURRENCY_VALUES),
+  },
   liveSearchDesktopNotificationEnabled: { scope: 'versioned', default: false, validate: isBoolean },
   liveSearchFetchOrder: {
     scope: 'versioned',

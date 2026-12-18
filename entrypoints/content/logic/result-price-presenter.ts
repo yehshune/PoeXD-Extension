@@ -4,14 +4,16 @@
  * 價格原始資料直接讀取共用 `TradeResultCache`，不再私自保存 `rawItemsMap` 或重複解析 `/fetch`。
  */
 import { getActiveDisplayLocale, t } from '@/utils/i18n';
+import { formatConvertedPriceTooltip } from '@/utils/converted-price-tooltip';
 import {
   createResultPriceComparisons,
   formatConvertedAmount,
   getPriceComparisonCurrency,
+  type ConversionCurrency,
   type CurrencyRateSnapshot,
+  type ListingPrice,
   type PriceComparison,
 } from '@/utils/price-comparison';
-import { getEconomyProvider } from '@/utils/trade-realms';
 import type { PoeVersion } from '@/utils/trade-context';
 import type { TradeResultCache } from '@/utils/trade-result-cache';
 import { TRADE_RESULTS_SELECTOR } from '@/utils/trade-results-root';
@@ -31,6 +33,7 @@ type RawListingPrice = {
 
 export class ResultPricePresenterAdapter {
   private displayEnabled = true;
+  private conversionCurrency: ConversionCurrency = 'auto';
   private disposed = false;
   private scopeActive = true;
   private activeSearchId?: string;
@@ -97,8 +100,16 @@ export class ResultPricePresenterAdapter {
     }
   }
 
-  async setDisplayEnabled(enabled: boolean): Promise<void> {
+  async setDisplayEnabled(
+    enabled: boolean,
+    conversionCurrency: ConversionCurrency = this.conversionCurrency,
+  ): Promise<void> {
     this.displayEnabled = enabled;
+    if (conversionCurrency !== this.conversionCurrency) {
+      this.conversionCurrency = conversionCurrency;
+      this.comparisons = {};
+      this.removePriceComparisons();
+    }
     if (!this.isDisplayEnabled() || !this.scopeActive) {
       this.comparisons = {};
       this.removePriceComparisons();
@@ -141,7 +152,10 @@ export class ResultPricePresenterAdapter {
         annotation.className = 'poexd-price-comparison';
         priceField.insertAdjacentElement('afterend', annotation);
       }
-      renderPriceComparison(this.port.doc, annotation, comparison, this.version);
+      renderPriceComparison(this.port.doc, annotation, comparison, this.version, {
+        rates: this.latestRates,
+        price: this.readListingPrice(resultId),
+      });
       rendered = true;
     });
     if (rendered || Object.keys(this.comparisons).length > 0) {
@@ -169,6 +183,20 @@ export class ResultPricePresenterAdapter {
   getPrimaryPrice(resultId: string): number | undefined {
     const rates = this.getLatestRates();
     if (!rates) return undefined;
+    const price = this.readListingPrice(resultId);
+    if (!price) return undefined;
+
+    if (rates.primary && price.currency.toLowerCase() === rates.primary.toLowerCase()) {
+      return price.amount;
+    }
+
+    const rate = rates.rates[price.currency] ?? rates.rates[price.currency.toLowerCase()];
+    if (typeof rate !== 'number' || !Number.isFinite(rate) || rate <= 0) return undefined;
+    return price.amount * rate;
+  }
+
+  /** 從共用快取讀出有效標價（正的有限數值與幣別），否則 undefined */
+  private readListingPrice(resultId: string): ListingPrice | undefined {
     const listing = this.cache.get(resultId)?.listing as RawListingPrice | undefined;
     const price = listing?.price;
     if (
@@ -180,20 +208,13 @@ export class ResultPricePresenterAdapter {
     ) {
       return undefined;
     }
-
-    if (rates.primary && price.currency.toLowerCase() === rates.primary.toLowerCase()) {
-      return price.amount;
-    }
-
-    const rate = rates.rates[price.currency] ?? rates.rates[price.currency.toLowerCase()];
-    if (typeof rate !== 'number' || !Number.isFinite(rate) || rate <= 0) return undefined;
-    return price.amount * rate;
+    return { amount: price.amount, currency: price.currency };
   }
 
   private applyComparisonsForResults(results: readonly unknown[], snapshot: CurrencyRateSnapshot) {
     Object.assign(
       this.comparisons,
-      createResultPriceComparisons(this.version, snapshot, [...results]),
+      createResultPriceComparisons(this.version, snapshot, [...results], this.conversionCurrency),
     );
     const root = this.port.doc.querySelector(TRADE_RESULTS_SELECTOR);
     if (root) this.apply(root);
@@ -226,6 +247,7 @@ function renderPriceComparison(
   annotation: Element,
   comparison: PriceComparison,
   version: PoeVersion,
+  source: { rates: CurrencyRateSnapshot | undefined; price: ListingPrice | undefined },
 ) {
   const currencyMeta = getPriceComparisonCurrency(comparison.currency, version);
   const currencyName = t(currencyMeta.labelKey);
@@ -235,8 +257,10 @@ function renderPriceComparison(
   icon.src = currencyMeta.icon;
   icon.alt = currencyName;
   icon.title = currencyName;
-  const tooltipKey =
-    getEconomyProvider() === 'tw-official' ? 'pricePresenter.tooltipTw' : 'pricePresenter.tooltip';
-  annotation.setAttribute('title', t(tooltipKey, { amount, currency: currencyName }));
+  const tooltip = source.price
+    ? formatConvertedPriceTooltip(version, source.rates, source.price, getActiveDisplayLocale(), t)
+    : undefined;
+  if (tooltip) annotation.setAttribute('title', tooltip);
+  else annotation.removeAttribute('title');
   annotation.replaceChildren(doc.createTextNode(`≈ ${amount}`), icon);
 }

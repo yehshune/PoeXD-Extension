@@ -278,6 +278,10 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'settings.priceComparison.infoAria': '价格换算说明',
   'settings.priceComparison.tooltip':
     '在搜索结果与置顶列表标价旁显示实时汇率换算（国际服来自 poe.ninja、台服来自官方通货交易所；关闭时不影响价格排序与筛选）',
+  'settings.priceConversionCurrency.label': '换算单位',
+  'settings.priceConversionCurrency.tooltip':
+    '自动：依金额挑选最易读的币种。选择固定币种时，搜索结果、置顶与看板的换算价和总价都改用该币种显示；标价已是该币种时不另外显示',
+  'settings.priceConversionCurrency.auto': '自动',
 
   'settings.resultModHighlight.label': '结果词缀高亮',
   'settings.resultModHighlight.infoAria': '结果词缀高亮说明',
@@ -1180,9 +1184,8 @@ export const ZH_CN_MESSAGES: I18nMessageCatalog = {
   'pricePresenter.currency.chaos': '混沌石',
   'pricePresenter.currency.divine': '神圣石',
   'pricePresenter.currency.exalted': '崇高石',
-  'pricePresenter.tooltip':
-    'poe.ninja Currency Exchange 换算：{amount} {currency}；原始价格保留不变',
-  'pricePresenter.tooltipTw': '台服官方通货交易所换算：{amount} {currency}；原始价格保留不变',
+  'pricePresenter.breakdown': '{prices}\n依 poe.ninja Currency Exchange 汇率换算；原始价格保留不变',
+  'pricePresenter.breakdownTw': '{prices}\n依台服官方通货交易所汇率换算；原始价格保留不变',
 
   // Sidebar Shell & Navigation
   'sidebar.nav.bookmarks': '快速书签',

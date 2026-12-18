@@ -80,9 +80,7 @@ describe('resolvePinnedPriceComparison', () => {
     key: PinnedPriceComparisonTranslateKey,
     params?: Record<string, string | number>,
   ) => {
-    if (key === 'pricePresenter.tooltip') {
-      return `約合 ${params?.amount} ${params?.currency}`;
-    }
+    if (key === 'pricePresenter.breakdown') return `對照 ${params?.prices}`;
     if (key === 'pricePresenter.currency.chaos') return '混沌石';
     if (key === 'pricePresenter.currency.divine') return '神聖石';
     return '崇高石';
@@ -95,7 +93,7 @@ describe('resolvePinnedPriceComparison', () => {
       currency: 'divine',
       currencyName: '神聖石',
       icon: PRICE_COMPARISON_CURRENCIES.divine.icon,
-      tooltip: '約合 1.25 神聖石',
+      tooltip: '對照 1.25 神聖石',
     });
 
     const divItem = makePin('d', 100, { amount: 1, currency: 'divine' });
@@ -109,7 +107,17 @@ describe('resolvePinnedPriceComparison', () => {
       currency: 'chaos',
       currencyName: '混沌石',
       icon: PRICE_COMPARISON_CURRENCIES.chaos.icon,
-      tooltip: '約合 30 混沌石',
+      tooltip: '對照 30 混沌石 / 0.15 神聖石',
     });
+  });
+
+  it('shows the price in the fixed Conversion Currency', () => {
+    const chaosItem = makePin('c', 100, { amount: 100, currency: 'chaos' });
+    expect(
+      resolvePinnedPriceComparison(chaosItem, 'poe1', rates, 'zh-TW', translate, 'divine'),
+    ).toMatchObject({ amount: '0.5', currency: 'divine' });
+    expect(
+      resolvePinnedPriceComparison(chaosItem, 'poe1', rates, 'zh-TW', translate, 'chaos'),
+    ).toBeUndefined();
   });
 });

@@ -62,6 +62,7 @@ describe('Preferences module interface', () => {
       marketTranslationPobbin: true,
       marketTranslationResultBilingual: false,
       preventNumberInputWheel: false,
+      priceConversionCurrency: 'auto',
       resultModHighlightColor: 'indigo',
       resultModHighlightStyle: 'glow',
       showAffixModTags: true,

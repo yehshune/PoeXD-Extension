@@ -13,11 +13,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { t } from '@/utils/i18n';
+import { formatConvertedPriceTooltip } from '@/utils/converted-price-tooltip';
+import { getActiveUiLocale, t } from '@/utils/i18n';
 import { GOLD_COIN_ICON_URL } from '@/utils/poe-cdn-url';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
-import { compareListingPrice, getPriceComparisonCurrency } from '@/utils/price-comparison';
-import { getEconomyProvider } from '@/utils/trade-realms';
+import { compareListingPrice } from '@/utils/price-comparison';
 import { getPoeVersion } from '@/utils/trade-context';
 import ResultMetaLine from '../result-row/ResultMetaLine.vue';
 import ResultOverrideSummary from '../result-row/ResultOverrideSummary.vue';
@@ -33,7 +33,6 @@ import {
   entryNameLines,
   formatAge,
   formatAmount,
-  formatConverted,
   rarityColour,
   rarityHeaderClass,
 } from './result-board-format';
@@ -60,25 +59,20 @@ const props = defineProps<{
 }>();
 
 const board = useResultBoardContext();
-const { rates, currencies } = board;
+const { rates, currencies, conversionCurrency } = board;
 const version = getPoeVersion();
 
 const currency = computed(() =>
   currencyDisplayOf(props.entry.price?.currency, currencies.value, version),
 );
 
-/** 懸停標價時提示換算後金額（與官方結果列同口徑），不在列內佔用版面 */
+/** 懸停標價時列出其他主要通貨的換算價（與官方結果列同口徑），不在列內佔用版面 */
 const convertedTooltip = computed(() => {
-  if (!props.entry.price || !rates.value) return undefined;
-  const comparison = compareListingPrice(version, rates.value, props.entry.price);
-  if (!comparison) return undefined;
-  const currencyMeta = getPriceComparisonCurrency(comparison.currency, version);
-  const tooltipKey =
-    getEconomyProvider() === 'tw-official' ? 'pricePresenter.tooltipTw' : 'pricePresenter.tooltip';
-  return t(tooltipKey, {
-    amount: formatConverted(comparison.amount),
-    currency: t(currencyMeta.labelKey),
-  });
+  const price = props.entry.price;
+  const current = rates.value;
+  if (!price || !current) return undefined;
+  if (!compareListingPrice(version, current, price, conversionCurrency.value)) return undefined;
+  return formatConvertedPriceTooltip(version, current, price, getActiveUiLocale(), t);
 });
 
 /**

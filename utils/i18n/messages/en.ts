@@ -290,6 +290,10 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.priceComparison.infoAria': 'Price Conversion info',
   'settings.priceComparison.tooltip':
     'Show inline converted prices next to listings in search results and pinned items (poe.ninja on International, official Currency Exchange on Taiwan; price sorting and filtering remain available when off)',
+  'settings.priceConversionCurrency.label': 'Conversion currency',
+  'settings.priceConversionCurrency.tooltip':
+    'Auto picks the most readable currency for each price. A fixed currency shows every converted price and Result Board total in that currency; prices already listed in it get no converted price',
+  'settings.priceConversionCurrency.auto': 'Auto',
 
   'settings.resultModHighlight.label': 'Highlight Matched Affixes',
   'settings.resultModHighlight.infoAria': 'Highlight Matched Affixes info',
@@ -1240,10 +1244,10 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'pricePresenter.currency.chaos': 'Chaos Orb',
   'pricePresenter.currency.divine': 'Divine Orb',
   'pricePresenter.currency.exalted': 'Exalted Orb',
-  'pricePresenter.tooltip':
-    'poe.ninja Currency Exchange conversion: {amount} {currency}; original price preserved',
-  'pricePresenter.tooltipTw':
-    'Official Currency Exchange (TW) conversion: {amount} {currency}; original price preserved',
+  'pricePresenter.breakdown':
+    '{prices}\nConverted with poe.ninja Currency Exchange rates; original price preserved',
+  'pricePresenter.breakdownTw':
+    '{prices}\nConverted with Official Currency Exchange (TW) rates; original price preserved',
 
   // Sidebar Shell & Navigation
   'sidebar.nav.bookmarks': 'Quick Bookmarks',

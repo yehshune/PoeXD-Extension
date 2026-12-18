@@ -1,14 +1,18 @@
+import {
+  formatConvertedPriceTooltip,
+  type ConvertedPriceTooltipKey,
+} from '@/utils/converted-price-tooltip';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
 import {
   compareListingPrice,
   convertPrice,
   formatConvertedAmount,
   getPriceComparisonCurrency,
+  type ConversionCurrency,
   type CurrencyRateSnapshot,
   type PriceComparison,
 } from '@/utils/price-comparison';
 import type { PoeVersion } from '@/utils/trade-context';
-import { getEconomyProvider } from '@/utils/trade-realms';
 
 export const PINNED_SORT_MODES = ['custom', 'newest', 'price-asc', 'price-desc'] as const;
 export type PinnedSortMode = (typeof PINNED_SORT_MODES)[number];
@@ -56,14 +60,9 @@ export interface PinnedPriceComparison {
   tooltip: string;
 }
 
-export type PinnedPriceComparisonTranslateKey =
-  | 'pricePresenter.currency.chaos'
-  | 'pricePresenter.currency.divine'
-  | 'pricePresenter.currency.exalted'
-  | 'pricePresenter.tooltip'
-  | 'pricePresenter.tooltipTw';
+export type PinnedPriceComparisonTranslateKey = ConvertedPriceTooltipKey;
 
-/** 依目前伺服器匯率算出展開後顯示的換算參考價（與標價同幣別或無法換算時回傳 undefined） */
+/** 依目前伺服器匯率與換算單位算出展開後顯示的換算價（與標價同幣別或無法換算時回傳 undefined） */
 export function resolvePinnedPriceComparison(
   item: PinnedItemSnapshot,
   version: PoeVersion,
@@ -73,24 +72,19 @@ export function resolvePinnedPriceComparison(
     key: PinnedPriceComparisonTranslateKey,
     params?: Record<string, string | number>,
   ) => string,
+  conversion: ConversionCurrency = 'auto',
 ): PinnedPriceComparison | undefined {
   const price = item.listing.price;
   if (!price || !rates) return undefined;
-  const comparison = compareListingPrice(version, rates, {
-    amount: price.amount,
-    currency: price.currency,
-  });
+  const listingPrice = { amount: price.amount, currency: price.currency };
+  const comparison = compareListingPrice(version, rates, listingPrice, conversion);
   if (!comparison) return undefined;
   const currencyMeta = getPriceComparisonCurrency(comparison.currency, version);
-  const currencyName = translate(currencyMeta.labelKey);
-  const amount = formatConvertedAmount(comparison.amount, locale);
-  const tooltipKey: PinnedPriceComparisonTranslateKey =
-    getEconomyProvider() === 'tw-official' ? 'pricePresenter.tooltipTw' : 'pricePresenter.tooltip';
   return {
-    amount,
+    amount: formatConvertedAmount(comparison.amount, locale),
     currency: comparison.currency,
-    currencyName,
+    currencyName: translate(currencyMeta.labelKey),
     icon: currencyMeta.icon,
-    tooltip: translate(tooltipKey, { amount, currency: currencyName }),
+    tooltip: formatConvertedPriceTooltip(version, rates, listingPrice, locale, translate) ?? '',
   };
 }

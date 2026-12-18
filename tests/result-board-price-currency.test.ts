@@ -133,6 +133,21 @@ describe('Result Board selectable price filter currency', () => {
     expect(resolve(midEntries).options.map((o) => o.code)).toEqual(['exalted', 'chaos', 'divine']);
   });
 
+  it('defaults to a fixed Conversion Currency while keeping manual overrides', () => {
+    const resolve = (selectedCurrency: string | null) =>
+      resolveBoardPriceFilterModel({
+        version: 'poe1',
+        rates: poe1Rates,
+        entries: [entry('a', 30, 'chaos'), entry('b', 50, 'chaos')],
+        selectedCurrency,
+        resolveCurrencyDisplay: (code) => (code ? { name: code, icon: `${code}.png` } : undefined),
+        conversionCurrency: 'divine',
+      });
+
+    expect(resolve(null).currencyCode).toBe('divine');
+    expect(resolve('chaos').currencyCode).toBe('chaos');
+  });
+
   it('locks priceCurrency on bound input and resets it on clear or new search', () => {
     const store = new ResultBoardFilterStore();
     expect(store.getState().priceCurrency).toBeNull();

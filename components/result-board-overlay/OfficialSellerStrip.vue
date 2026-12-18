@@ -296,6 +296,8 @@ function onSellerRailWheel(event: WheelEvent): void {
               <BoardTotalAmount
                 :total="chip.seller.total"
                 :currencies="sellerStripView.currencies"
+                :rates="sellerStripView.rates"
+                :conversion-currency="sellerStripView.conversionCurrency"
                 class="opacity-90"
               />
               <template v-if="chip.seller.stashTabCount > 1">
@@ -346,6 +348,8 @@ function onSellerRailWheel(event: WheelEvent): void {
                   <BoardTotalAmount
                     :total="selectedSeller.total"
                     :currencies="sellerStripView.currencies"
+                    :rates="sellerStripView.rates"
+                    :conversion-currency="sellerStripView.conversionCurrency"
                   />
                 </span>
               </template>
@@ -358,6 +362,8 @@ function onSellerRailWheel(event: WheelEvent): void {
                 <BoardTotalAmount
                   :total="selectedPickedTotal"
                   :currencies="sellerStripView.currencies"
+                  :rates="sellerStripView.rates"
+                  :conversion-currency="sellerStripView.conversionCurrency"
                 />
               </span>
               <span

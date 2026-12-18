@@ -252,6 +252,7 @@ export function createResultBoardWorkspace(
       travelStates: shallowReadonly(travelStates),
       isLiveMode: readonly(isLiveMode),
       rates: projection.rates,
+      conversionCurrency: projection.conversionCurrency,
     },
     surfaces: {
       attachSidebar: built.attachSidebar,

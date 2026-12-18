@@ -24,6 +24,7 @@ import {
 } from '@/utils/pinned-items';
 import { isPobExportableItem } from '@/utils/pob-item-text';
 import { getPreferences } from '@/utils/preferences';
+import type { ConversionCurrency } from '@/utils/price-comparison';
 import { getPoeVersion, getTradeLeague } from '@/utils/trade-context';
 import { getTradeResultCache } from '@/utils/trade-result-cache';
 
@@ -63,6 +64,7 @@ export function usePinnedItems() {
   const currentLeague = shallowRef<string | undefined>(getTradeLeague());
   const currentOrigin = window.location.origin;
   const enablePriceComparison = shallowRef(true);
+  const priceConversionCurrency = shallowRef<ConversionCurrency>('auto');
   const { rates: currencyRates, ensureRates: ensureCurrencyRates } = useCurrencyRates({
     version,
     resolveLeague: () => currentLeague.value,
@@ -118,7 +120,9 @@ export function usePinnedItems() {
     void getPreferences(version).then((outcome) => {
       if (disposed || !outcome.ok) return;
       unsubscribePrefs = outcome.value.subscribe((snapshot) => {
-        if (!disposed) enablePriceComparison.value = snapshot.enablePriceComparison;
+        if (disposed) return;
+        enablePriceComparison.value = snapshot.enablePriceComparison;
+        priceConversionCurrency.value = snapshot.priceConversionCurrency;
       });
     });
     unsubscribe = client.subscribe((next) => {
@@ -292,6 +296,7 @@ export function usePinnedItems() {
     states,
     currencyRates,
     enablePriceComparison,
+    priceConversionCurrency,
     ensureCurrencyRates,
     currentLeague: readonly(currentLeague),
     limit: PINNED_ITEM_LIMIT,

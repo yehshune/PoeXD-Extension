@@ -75,6 +75,7 @@ const filterState = ws.state.filters;
 const loaderState = ws.state.loader;
 const travelStates = ws.state.travelStates;
 const rates = ws.state.rates;
+const conversionCurrency = ws.state.conversionCurrency;
 const isLiveMode = ws.state.isLiveMode;
 const { canLoadMore, listedCount } = ws.loading;
 const { sortMode, priceFilterModel, overrideTargetText, matchedModsById } = ws.projection;
@@ -129,6 +130,7 @@ const currencies = computed(() => state.value.currencies);
 
 provideResultBoardContext({
   rates,
+  conversionCurrency,
   currencies,
   isExpanded: ws.expansion.isExpanded,
   overrideSummary: ws.projection.overrideSummary,
@@ -163,8 +165,20 @@ const readablePriceSummary = computed(() => {
   const summary = priceSummary.value;
   if (!summary) return undefined;
   return {
-    min: resolveReadableConvertedPrice(summary.min, summary.currency, rates.value, version),
-    median: resolveReadableConvertedPrice(summary.median, summary.currency, rates.value, version),
+    min: resolveReadableConvertedPrice(
+      summary.min,
+      summary.currency,
+      rates.value,
+      version,
+      conversionCurrency.value,
+    ),
+    median: resolveReadableConvertedPrice(
+      summary.median,
+      summary.currency,
+      rates.value,
+      version,
+      conversionCurrency.value,
+    ),
   };
 });
 

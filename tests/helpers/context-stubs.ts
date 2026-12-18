@@ -75,6 +75,7 @@ export function provideStubResultBoardContext(
 ): ResultBoardContext {
   return provideResultBoardContext({
     rates: shallowRef(undefined),
+    conversionCurrency: shallowRef('auto'),
     currencies: shallowRef({}),
     isExpanded: () => false,
     cardSnapshot: () => undefined,

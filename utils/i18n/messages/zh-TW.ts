@@ -276,6 +276,10 @@ export const ZH_TW_MESSAGES = {
   'settings.priceComparison.infoAria': '價格換算說明',
   'settings.priceComparison.tooltip':
     '在搜尋結果與釘選清單標價旁顯示即時匯率換算（國際服來自 poe.ninja、台服來自官方通貨交易所；關閉時不影響價格排序與篩選）',
+  'settings.priceConversionCurrency.label': '換算單位',
+  'settings.priceConversionCurrency.tooltip':
+    '自動：依金額挑選最好讀的幣別。選擇固定幣別時，搜尋結果、釘選與看板的換算價和總價都改用該幣別顯示；標價已是該幣別時不另外顯示',
+  'settings.priceConversionCurrency.auto': '自動',
 
   'settings.resultModHighlight.label': '結果詞綴高亮',
   'settings.resultModHighlight.infoAria': '結果詞綴高亮說明',
@@ -1178,9 +1182,8 @@ export const ZH_TW_MESSAGES = {
   'pricePresenter.currency.chaos': '混沌石',
   'pricePresenter.currency.divine': '神聖石',
   'pricePresenter.currency.exalted': '崇高石',
-  'pricePresenter.tooltip':
-    'poe.ninja Currency Exchange 換算：{amount} {currency}；原始價格保留不變',
-  'pricePresenter.tooltipTw': '台服官方通貨交易所換算：{amount} {currency}；原始價格保留不變',
+  'pricePresenter.breakdown': '{prices}\n依 poe.ninja Currency Exchange 匯率換算；原始價格保留不變',
+  'pricePresenter.breakdownTw': '{prices}\n依台服官方通貨交易所匯率換算；原始價格保留不變',
 
   // Sidebar Shell & Navigation
   'sidebar.nav.bookmarks': '快速書籤',

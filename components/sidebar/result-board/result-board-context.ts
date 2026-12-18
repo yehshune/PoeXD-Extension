@@ -1,7 +1,7 @@
 import { inject, provide, type InjectionKey, type Ref } from 'vue';
 import type { PinnedItemSnapshot } from '@/utils/pinned-items';
 import type { NormalizedOverrideSummary } from '@/utils/poe2-item-normalizer';
-import type { CurrencyRateSnapshot } from '@/utils/price-comparison';
+import type { ConversionCurrency, CurrencyRateSnapshot } from '@/utils/price-comparison';
 import type { BoardEntry } from '@/utils/result-board/board-entry';
 import type { SellerSummary } from '@/utils/result-board/board-projection';
 import type { CurrencyDisplay } from '@/utils/result-board/board-session';
@@ -12,6 +12,7 @@ import type { StashRegexOverrides } from './useBoardSelection';
 /** 搜尋結果看板列元件（ResultBoardSellerRow / ResultBoardStashGroup / ResultBoardItemRow）共用的精簡唯讀注入契約 */
 export interface ResultBoardContext {
   readonly rates: Readonly<Ref<CurrencyRateSnapshot | undefined>>;
+  readonly conversionCurrency: Readonly<Ref<ConversionCurrency>>;
   readonly currencies: Readonly<Ref<Readonly<Record<string, CurrencyDisplay>>>>;
   readonly isExpanded: (id: string) => boolean;
   readonly overrideSummary?: (id: string) => NormalizedOverrideSummary | undefined;

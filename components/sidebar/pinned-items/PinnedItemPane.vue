@@ -68,6 +68,7 @@ const {
   states,
   currencyRates,
   enablePriceComparison,
+  priceConversionCurrency,
   ensureCurrencyRates,
   currentLeague,
   limit,
@@ -278,7 +279,14 @@ const priceComparisonById = computed<ReadonlyMap<string, PinnedPriceComparison |
     const rates = currencyRates.value;
     const locale = getActiveUiLocale();
     for (const item of visibleItems.value) {
-      const next = resolvePinnedPriceComparison(item, version, rates, locale, t);
+      const next = resolvePinnedPriceComparison(
+        item,
+        version,
+        rates,
+        locale,
+        t,
+        priceConversionCurrency.value,
+      );
       const prior = previous?.get(item.id);
       const stable =
         next &&

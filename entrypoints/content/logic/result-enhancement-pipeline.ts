@@ -146,7 +146,10 @@ export class ResultEnhancementHost {
         scope: 'search-normal',
         apply: (target) => this.priceAdapter.apply(target),
         applyPreferences: async (snapshot) => {
-          await this.priceAdapter.setDisplayEnabled(snapshot.enablePriceComparison);
+          await this.priceAdapter.setDisplayEnabled(
+            snapshot.enablePriceComparison,
+            snapshot.priceConversionCurrency,
+          );
           this.priceAdapter.refreshLocale();
         },
         onScopeActiveChange: (active) => this.priceAdapter.onScopeActiveChange(active),

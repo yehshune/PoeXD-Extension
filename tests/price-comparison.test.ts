@@ -41,7 +41,7 @@ describe('price comparison', () => {
       amount: 5,
       currency: 'chaos',
     });
-    expect(compareListingPrice('poe1', snapshot, { amount: 0.5, currency: 'divine' })).toBeNull();
+    expect(compareListingPrice('poe1', snapshot, { amount: 2, currency: 'divine' })).toBeNull();
   });
 
   it('uses 3-tier ladder (divine / chaos / exalted) for POE2 when 1 chaos >= 10 exalted', () => {

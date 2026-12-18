@@ -373,14 +373,14 @@ describe('SettingsPane shadcn-vue Component Integration & Data Flow', () => {
       expect(trigger.className).toContain('shrink-0');
     });
 
-    // Verify 1 ToggleGroup (panel position; bookmark/history toggles live in their own pane popovers)
-    const toggleGroups = container.querySelectorAll('[data-slot="toggle-group"]');
+    // Verify 1 ToggleGroup besides Conversion Currency (bookmark/history toggles live in their own pane popovers)
+    const toggleGroups = container.querySelectorAll('[data-slot="toggle-group"]:not([data-test])');
     expect(toggleGroups.length).toBe(1);
     toggleGroups.forEach((tg) => {
       expect(tg.className).toContain('w-[140px]');
       expect(tg.className).toContain('shrink-0');
     });
-    const toggleItems = container.querySelectorAll('[data-slot="toggle-group-item"]');
+    const toggleItems = toggleGroups[0].querySelectorAll('[data-slot="toggle-group-item"]');
     expect(toggleItems.length).toBe(2);
     toggleItems.forEach((item) => {
       expect(item.className).toContain('flex-1');
