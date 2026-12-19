@@ -34,9 +34,19 @@ export interface SalePartitionSummary extends SalePartition {
   readonly lastSoldAt: number;
 }
 
+export interface SaleItemUpdate {
+  readonly itemId: string;
+  readonly item: Readonly<Record<string, unknown>>;
+}
+
 export interface SaleLedgerStore {
   /** 寫入不存在的紀錄（以分區 + itemId 去重），回傳實際新增的筆數 */
   insertRecords(records: readonly SaleRecord[]): Promise<number>;
+  /** 更新既有紀錄的物品快照（保留擷取時間、估值與使用者標記），回傳實際更新筆數 */
+  updateItemSnapshots(
+    partition: SalePartition,
+    updates: readonly SaleItemUpdate[],
+  ): Promise<number>;
   listRecords(partition: SalePartition): Promise<SaleRecord[]>;
   listAllRecords(): Promise<SaleRecord[]>;
   listPartitions(): Promise<SalePartitionSummary[]>;
@@ -92,6 +102,19 @@ export function createInMemorySaleLedgerStore(): SaleLedgerStore {
         inserted += 1;
       }
       return inserted;
+    },
+    async updateItemSnapshots(partition, updates) {
+      if (updates.length === 0) return 0;
+      const map = partitionOf(partition, false);
+      if (!map) return 0;
+      let updated = 0;
+      for (const { itemId, item } of updates) {
+        const existing = map.get(itemId);
+        if (!existing) continue;
+        map.set(itemId, { ...existing, item });
+        updated += 1;
+      }
+      return updated;
     },
     async listRecords(partition) {
       return [...(partitionOf(partition, false)?.values() ?? [])];

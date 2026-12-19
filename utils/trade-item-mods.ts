@@ -144,7 +144,7 @@ export function resolveEntryCategory(entry: Record<string, unknown>, fallback: s
 
 /** 讀取官方 `item` JSON 上所有 `*Mods` 的詞綴行（同時相容舊版字串與 3.29.0 `ItemMod` 物件） */
 export function readTradeItemModLines(
-  item: Record<string, unknown>,
+  item: Readonly<Record<string, unknown>>,
   options: ReadTradeItemModLinesOptions = {},
 ): TradeItemModLine[] {
   const maxLineLength = options.maxLineLength;

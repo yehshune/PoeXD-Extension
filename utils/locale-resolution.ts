@@ -12,7 +12,10 @@ import { splitPoe2LocalePrefix } from './trade-route-boundary';
  */
 
 const TENCENT_TRADE_HOST = 'poe.game.qq.com';
-const KOREAN_TRADE_HOSTS = new Set(['poe.kakaogames.com', 'poe2.kakaogames.com']);
+export const KOREAN_TRADE_HOSTS: ReadonlySet<string> = new Set([
+  'poe.kakaogames.com',
+  'poe2.kakaogames.com',
+]);
 
 export interface LocaleResolutionInput {
   hostname?: string;
@@ -34,6 +37,11 @@ const SUBDOMAIN_TO_LOCALE: Readonly<Record<string, SupportedLocale>> = Object.fr
   pt: 'pt',
   th: 'th',
 });
+
+/** 依國際服子網域或 PoE 2 路徑語系代碼查詢對應的 `SupportedLocale`（防原型鏈查表） */
+export function lookupSubdomainLocale(token: string): SupportedLocale | undefined {
+  return Object.hasOwn(SUBDOMAIN_TO_LOCALE, token) ? SUBDOMAIN_TO_LOCALE[token] : undefined;
+}
 
 function normalizeLocaleTag(tag?: string | null): SupportedLocale | null {
   if (!tag) return null;

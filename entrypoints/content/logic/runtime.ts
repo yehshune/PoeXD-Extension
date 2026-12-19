@@ -483,9 +483,9 @@ export function createContentPageRuntime(input: ContentPageRuntimeInput): Conten
         snapshot: Readonly<Preferences>,
         { deferAffixLexicon = false }: { deferAffixLexicon?: boolean } = {},
       ) => {
-        syncSaleHistoryCapture(snapshot.sidebarModuleMarketAnalytics);
         const effectiveLocalePref = snapshot.displayLocale;
         deps.setActiveDisplayLocalePreference(effectiveLocalePref);
+        syncSaleHistoryCapture(snapshot.sidebarModuleMarketAnalytics);
         // 智慧搜尋與舊版補 `~` 共用同一組偏好（設定頁合成一個開關，ADR-0024）；
         // 不依賴詞綴字典，先同步，切換開關不必等字典載入
         deps.syncSmartSearchEnabled(snapshot.enableSearchTilde || snapshot.enableFilterTilde);

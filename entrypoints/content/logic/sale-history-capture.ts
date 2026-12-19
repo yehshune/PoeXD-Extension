@@ -5,14 +5,20 @@
  * - 替 Background 送同源 `GET /api/trade{,2}/history/<league>`：從 content world 發出、帶使用者 cookie，
  *   MAIN world 的攔截看不到，所以不會被當成第二次擷取。
  */
+import { watch } from 'vue';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { listenPoeEvent, parseTradeHistoryObserved } from '@/utils/event-contracts';
+import {
+  getActiveDisplayLocalePreference,
+  getActiveDisplayLocalePreferenceRef,
+} from '@/utils/i18n';
 import { getTradeLeague, type PoeVersion } from '@/utils/trade-context';
 import { fetchTradeLeagues, type TradeLeague } from '@/utils/trade-leagues';
 import {
   buildTradeHistoryUrl,
   parseTradeHistoryUrl,
 } from '@/utils/market-analytics/trade-history-url';
+import { isTradeTabLocaleAllowed } from '@/utils/market-analytics/tab-locale';
 import { resolveTradeRealmId } from '@/utils/trade-realms';
 import { NEXT_FRAME_ACCOUNT_BAR_SELECTOR } from '@/utils/trade-page-dom';
 import { callMarketAnalytics } from '@/utils/market-analytics/client';
@@ -89,6 +95,8 @@ export interface SaleHistoryCaptureDeps {
   readonly observeHistoryRequests: (listener: (url: string) => void) => () => void;
   /** 交易紀錄頁頂端的封存狀態列 */
   readonly createStrip: () => { show: (partition: SalePartition) => unknown; destroy: () => void };
+  /** 此分頁語系是否符合擴充顯示語言；不符時不顯示狀態列且不送出售出紀錄內容 */
+  readonly isLocaleAllowed: () => boolean;
 }
 
 function sendIngestDefault(request: MarketAnalyticsIngestRequest) {
@@ -99,9 +107,10 @@ function sendIngestDefault(request: MarketAnalyticsIngestRequest) {
 export function installSaleHistoryCapture(
   partial: Partial<SaleHistoryCaptureDeps> & { version: PoeVersion },
 ) {
+  const location = partial.location ?? window.location;
   const deps: SaleHistoryCaptureDeps = {
     doc: document,
-    location: window.location,
+    location,
     fetchClient: (url, init) => fetch(url, init),
     sendIngest: sendIngestDefault,
     listenHistory: (listener) => listenPoeEvent('poexd-trade-history-observed', listener),
@@ -121,6 +130,11 @@ export function installSaleHistoryCapture(
         onChange: (listener) => extensionMessaging.onMessage('marketAnalytics:change', listener),
         onRouteChange: subscribeTradeRouteChange,
       }),
+    isLocaleAllowed: () =>
+      isTradeTabLocaleAllowed(
+        `${location.origin}${location.pathname}`,
+        getActiveDisplayLocalePreference(),
+      ),
     ...partial,
   };
   /** history 頁網址沒有聯盟，記住這個分頁最後看到的 history 聯盟 */
@@ -129,6 +143,11 @@ export function installSaleHistoryCapture(
   const realm = resolveTradeRealmId(deps.location.hostname);
 
   const showStrip = (league: string, account: string | null) => {
+    if (!deps.isLocaleAllowed()) {
+      strip?.destroy();
+      strip = undefined;
+      return;
+    }
     if (!realm || !isTradeHistoryPath(deps.location.pathname)) return;
     strip ??= deps.createStrip();
     return strip.show({
@@ -156,12 +175,14 @@ export function installSaleHistoryCapture(
     lastHistoryLeague = payload.league;
     const ok = payload.status >= 200 && payload.status < 300;
     const account = readLoggedInAccount(deps.doc);
+    // 語系不符時仍轉送限速標頭讓 Background 更新帳號額度，但不帶入異語系物品紀錄
+    const allowed = deps.isLocaleAllowed();
     void deps
       .sendIngest({
         gameVersion: payload.gameVersion,
         league: payload.league,
         account,
-        entries: ok ? payload.data : [],
+        entries: ok && allowed ? payload.data : [],
         status: payload.status,
         headers: payload.headers,
       })
@@ -224,12 +245,25 @@ export function installSaleHistoryCapture(
     }
   });
 
+  const stopLocaleWatch = watch(getActiveDisplayLocalePreferenceRef(), () => {
+    if (!deps.isLocaleAllowed()) {
+      strip?.destroy();
+      strip = undefined;
+      return;
+    }
+    if (!lastHistoryLeague) return;
+    void Promise.resolve(showStrip(lastHistoryLeague, readLoggedInAccount(deps.doc))).catch(
+      (error: unknown) => console.warn('[MarketAnalytics] 更新封存狀態列失敗:', error),
+    );
+  });
+
   return () => {
     stopHistory();
     stopRequests();
     stopDescribe();
     stopRelay();
     stopRelayLeagues();
+    stopLocaleWatch();
     strip?.destroy();
   };
 }

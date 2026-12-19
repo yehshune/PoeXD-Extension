@@ -35,6 +35,7 @@ const activeDisplayLocalePreferenceRef = shallowRef<DisplayLocalePreference>('au
 const activeDisplayLocaleRef = shallowRef<SupportedLocale>('zh-TW');
 const activeUiLocaleRef = shallowRef<SupportedUiLocale>('zh-TW');
 const readonlyDisplayLocaleRef = readonly(activeDisplayLocaleRef);
+const readonlyDisplayLocalePreferenceRef = readonly(activeDisplayLocalePreferenceRef);
 const readonlyUiLocaleRef = readonly(activeUiLocaleRef);
 
 export function getActiveUiLocaleRef(): Readonly<Ref<SupportedUiLocale>> {
@@ -55,6 +56,10 @@ export function getActiveDisplayLocaleRef(): Readonly<Ref<SupportedLocale>> {
 
 export function getActiveDisplayLocalePreference(): DisplayLocalePreference {
   return activeDisplayLocalePreferenceRef.value;
+}
+
+export function getActiveDisplayLocalePreferenceRef(): Readonly<Ref<DisplayLocalePreference>> {
+  return readonlyDisplayLocalePreferenceRef;
 }
 
 /** 直接指定已解析的 Display Locale（不經過 Preference 解析），並推導對應的 UI Locale */

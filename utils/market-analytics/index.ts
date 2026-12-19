@@ -5,3 +5,4 @@ export * from './sale-valuation';
 export * from './sale-ledger-coordinator';
 export * from './ledger-backup';
 export * from './indexeddb-ledger-store';
+export * from './tab-locale';

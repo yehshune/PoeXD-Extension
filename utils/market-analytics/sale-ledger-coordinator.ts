@@ -10,6 +10,7 @@
  */
 import type { CurrencyRateSnapshot } from '../price-comparison';
 import type { PoeVersion } from '../trade-context';
+import { readTradeItemModLines } from '../trade-item-mods';
 import type { TradeLeague } from '../trade-leagues';
 import type { TradeRealmId } from '../trade-realms';
 import {
@@ -22,7 +23,7 @@ import {
   type RateLimitHeaders,
   type SyncBudget,
 } from './rate-limit';
-import type { SaleLedgerStore, SalePartitionSummary } from './ledger-store';
+import type { SaleItemUpdate, SaleLedgerStore, SalePartitionSummary } from './ledger-store';
 import {
   normalizeAccount,
   normalizeLeague,
@@ -314,14 +315,29 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
     // 官方 history 頁的被動擷取（含切換聯盟）也算一次觀察，避免隨後輪詢馬上再打一次
     if (request.headers) await schedule.set(groupKey(partition), capturedAt);
     const entries = parseTradeHistoryEntries(request.entries);
-    const existing = new Set((await store.listRecords(partition)).map((record) => record.itemId));
-    const fresh: SaleRecord[] = entries
-      .filter((entry) => !existing.has(entry.itemId))
-      .map((entry) => ({ ...partition, ...entry, capturedAt }));
+    const existing = new Map(
+      (await store.listRecords(partition)).map((record) => [record.itemId, record] as const),
+    );
+    const fresh: SaleRecord[] = [];
+    const repairs: SaleItemUpdate[] = [];
+    for (const entry of entries) {
+      const previous = existing.get(entry.itemId);
+      if (!previous) {
+        fresh.push({ ...partition, ...entry, capturedAt });
+      } else if (
+        partition.realm === 'international' &&
+        shouldReplaceInternationalItem(previous.item, entry.item)
+      ) {
+        repairs.push({ itemId: entry.itemId, item: entry.item });
+      }
+    }
     const inserted = await store.insertRecords(fresh);
-    if (inserted > 0) {
+    const updated = repairs.length > 0 ? await store.updateItemSnapshots(partition, repairs) : 0;
+    if (inserted > 0 || updated > 0) {
       emit({ type: 'records', partition, inserted });
-      if ((await valuate(fresh, capturedAt)) > 0) emit({ type: 'valuation', league: partition });
+      if (inserted > 0 && (await valuate(fresh, capturedAt)) > 0) {
+        emit({ type: 'valuation', league: partition });
+      }
     }
     return { ok: true, partition, inserted };
   };
@@ -557,6 +573,33 @@ export function createSaleLedgerCoordinator(deps: SaleLedgerCoordinatorDeps) {
 }
 
 export type SaleLedgerCoordinator = ReturnType<typeof createSaleLedgerCoordinator>;
+
+const trimString = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
+/**
+ * 國際服重抓同筆 `itemId` 時，若先前存成其他語系（例如誤從日文分頁抓入），
+ * 用符合目前語系的新快照覆寫 `item`。新快照缺底材名或原本有詞綴卻變空時不覆寫，避免退化。
+ * 共用 `readTradeItemModLines` 涵蓋全部 `*Mods` 欄位與 3.29.0 結構化 `ItemMod` 物件。
+ */
+function shouldReplaceInternationalItem(
+  existing: Readonly<Record<string, unknown>>,
+  incoming: Readonly<Record<string, unknown>>,
+): boolean {
+  const nextType = trimString(incoming.typeLine);
+  if (!nextType) return false;
+  const prevMods = readTradeItemModLines(existing);
+  const nextMods = readTradeItemModLines(incoming);
+  if (prevMods.length > 0 && nextMods.length === 0) return false;
+  if (
+    trimString(existing.name) !== trimString(incoming.name) ||
+    trimString(existing.typeLine) !== nextType ||
+    trimString(existing.baseType) !== trimString(incoming.baseType)
+  ) {
+    return true;
+  }
+  if (prevMods.length !== nextMods.length) return true;
+  return prevMods.some((line, index) => line.text !== nextMods[index].text);
+}
 
 function uniqueLeagues(records: readonly LeagueKey[]): LeagueKey[] {
   const seen = new Map<string, LeagueKey>();

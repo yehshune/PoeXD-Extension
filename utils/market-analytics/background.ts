@@ -35,6 +35,8 @@ import {
 } from './sale-ledger-coordinator';
 import { createDailySnapshotFetcher, type SaleRateSource } from './sale-valuation';
 import { isMarketAnalyticsModuleEnabled } from './module-switch';
+import { getMarketAnalyticsDisplayLocale, isTradeTabLocaleAllowed } from './tab-locale';
+import type { DisplayLocalePreference } from '../preferences-contract';
 
 export const MARKET_ANALYTICS_POLL_ALARM = 'poexd-market-analytics-poll';
 /** 鬧鐘每 5 分鐘醒一次；實際是否輪詢由協調器依使用者設定的間隔決定 */
@@ -149,6 +151,7 @@ export function createChromeSaleLeagueCacheStore(
 export function createChromeTradeTabRelay(
   messenger: Messenger = extensionMessaging,
   isModuleEnabled: (version: PoeVersion) => Promise<boolean> = isMarketAnalyticsModuleEnabled,
+  getDisplayLocale: () => Promise<DisplayLocalePreference> = getMarketAnalyticsDisplayLocale,
 ): TradeTabRelay {
   return {
     async listTabs() {
@@ -163,6 +166,11 @@ export function createChromeTradeTabRelay(
         }
         return pending;
       };
+      let displayLocalePromise: Promise<DisplayLocalePreference> | undefined;
+      const readDisplayLocale = () => {
+        displayLocalePromise ??= getDisplayLocale();
+        return displayLocalePromise;
+      };
       const described = await Promise.all(
         tabs.map(async (tab): Promise<RelayTab | undefined> => {
           if (tab.id === undefined || tab.discarded || !tab.url) return undefined;
@@ -171,6 +179,13 @@ export function createChromeTradeTabRelay(
           if (!realm || !context.isTradePage) return undefined;
           // 模組關閉的版本不輪詢、不手動同步（這個版本的分頁也不會擷取售出紀錄）
           if (!(await isEnabled(context.version))) return undefined;
+          // 國際服只透過符合顯示語言的官網語系分頁輪詢／同步，避免誤抓日文或其他語系快照
+          if (
+            realm === 'international' &&
+            !isTradeTabLocaleAllowed(tab.url, await readDisplayLocale())
+          ) {
+            return undefined;
+          }
           const info = await withTimeout(
             messenger.sendMessage('marketAnalytics:describeTab', undefined, tab.id),
             TAB_MESSAGE_TIMEOUT_MS,
@@ -318,13 +333,16 @@ export function registerMarketAnalyticsBackground(options: {
   economy: EconomyRateService;
   listTradeTabIds: () => Promise<number[]>;
   messenger?: Messenger;
+  store?: SaleLedgerStore;
+  getDisplayLocale?: () => Promise<DisplayLocalePreference>;
 }): SaleLedgerCoordinator {
   const messenger = options.messenger ?? extensionMessaging;
-  const store = createIndexedDbSaleLedgerStore();
+  const getDisplayLocale = options.getDisplayLocale ?? getMarketAnalyticsDisplayLocale;
+  const store = options.store ?? createIndexedDbSaleLedgerStore();
   const rates = createBackgroundSaleRateSource(options.economy);
   const coordinator = createSaleLedgerCoordinator({
     store,
-    relay: createChromeTradeTabRelay(messenger),
+    relay: createChromeTradeTabRelay(messenger, isMarketAnalyticsModuleEnabled, getDisplayLocale),
     rates,
     settings: createChromeSalePollingSettingsStore(),
     schedule: createChromeSalePollScheduleStore(),
@@ -352,12 +370,15 @@ export function registerMarketAnalyticsBackground(options: {
     if (!realm || !context.isTradePage || context.version !== data?.gameVersion) {
       return { ok: false, reason: 'invalid-league' } as const;
     }
+    // 國際服語系不符的分頁仍更新帳號限速（同帳號共用 3 小時額度），但不寫入售出紀錄
+    const localeAllowed =
+      realm !== 'international' || isTradeTabLocaleAllowed(url, await getDisplayLocale());
     return coordinator.ingest({
       gameVersion: context.version,
       realm,
       league: data.league,
       account: data.account,
-      entries: data.entries,
+      entries: localeAllowed ? data.entries : [],
       status: data.status,
       headers: data.headers,
     });

@@ -344,6 +344,23 @@ export function createIndexedDbSaleLedgerStore(
       return inserted;
     },
 
+    async updateItemSnapshots(partition, updates) {
+      if (updates.length === 0) return 0;
+      const tx = (await db()).transaction(RECORDS, 'readwrite');
+      const store = tx.objectStore(RECORDS);
+      let updated = 0;
+      for (const { itemId, item } of updates) {
+        const existing = (await promisify(store.get(recordKey(partition, itemId)))) as
+          | StoredRecord
+          | undefined;
+        if (!existing) continue;
+        store.put({ ...existing, item });
+        updated += 1;
+      }
+      await done(tx);
+      return updated;
+    },
+
     async listRecords(partition) {
       return records(await readAll(RECORDS, 'partitionKey', partitionKeyString(partition)));
     },
