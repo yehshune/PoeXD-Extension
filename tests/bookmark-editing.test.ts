@@ -1,8 +1,13 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
+import { nextTick } from 'vue';
+import BookmarkFolderNode from '@/components/sidebar/BookmarkFolderNode.vue';
+import { BOOKMARK_PANE_CONTEXT_KEY } from '@/components/sidebar/bookmark-tree';
 import { createBookmarkWorkspace } from '@/components/sidebar/bookmark-workspace';
 import { createFakeBookmarkWorkspaceHost } from '@/components/sidebar/bookmark-workspace/fake-host';
 import type { Bookmark, BookmarkGroup } from '@/components/sidebar/bookmark-types';
 import { createFakeBookmarkModel } from './helpers/fake-bookmark-model';
+import { flushPromises, mountVue } from './helpers/vue-test';
 
 describe('Bookmark Workspace — editing', () => {
   const dummyGroup: BookmarkGroup = {
@@ -140,6 +145,22 @@ describe('Bookmark Workspace — editing', () => {
     expect(host.state.alerts).toHaveLength(1);
   });
 
+  it('does not dispatch rename-group or rename-bookmark when name is unchanged', async () => {
+    const { model, workspace } = setup();
+
+    workspace.editing.startRenameGroup(dummyGroup);
+    workspace.editing.setEditingGroupName('  Currency  ');
+    await workspace.editing.saveRenameGroup();
+    expect(model.intents).toHaveLength(0);
+    expect(workspace.editing.editingGroupId.value).toBeNull();
+
+    workspace.editing.startRenameBookmark(dummyBookmark);
+    workspace.editing.setEditingBookmarkName('  Exalted Orb  ');
+    await workspace.editing.saveRenameBookmark();
+    expect(model.intents).toHaveLength(0);
+    expect(workspace.editing.editingBookmarkId.value).toBeNull();
+  });
+
   it('does not dispatch rename-group or rename-bookmark if name exceeds BOOKMARK_NAME_MAX_LENGTH (200)', async () => {
     const { model, workspace } = setup();
     const tooLongName = 'X'.repeat(201);
@@ -157,5 +178,55 @@ describe('Bookmark Workspace — editing', () => {
     await workspace.editing.saveRenameBookmark();
     expect(model.intents).toHaveLength(0);
     expect(workspace.editing.editingBookmarkId.value).toBeNull();
+  });
+
+  it('focuses and selects the inline rename input immediately after adding a bookmark', async () => {
+    const host = createFakeBookmarkWorkspaceHost({
+      location: {
+        url: 'https://www.pathofexile.com/trade/search/Settlers/xyz123',
+        title: 'Mageblood Belt',
+      },
+      syncedUrl: 'https://www.pathofexile.com/trade/search/Settlers/xyz123',
+    });
+    const model = createFakeBookmarkModel({ groups: [dummyGroup], bookmarks: [] });
+    const workspace = createBookmarkWorkspace(host, { version: 'poe1', model });
+
+    const { container } = mountVue(BookmarkFolderNode, {
+      props: { node: { folder: dummyGroup, depth: 0 } },
+      provide: [
+        [
+          BOOKMARK_PANE_CONTEXT_KEY,
+          {
+            tree: workspace.tree,
+            editing: workspace.editing,
+            menus: workspace.menus,
+            actions: workspace.actions,
+            preview: workspace.preview,
+          },
+        ],
+      ],
+    });
+
+    await workspace.actions.addBookmarkToGroup(dummyGroup.id);
+    await nextTick();
+
+    const input = container.querySelector<HTMLInputElement>('.bookmark-row-item input');
+    expect(input).not.toBeNull();
+    expect(input?.value).toBe('Mageblood Belt');
+    expect(document.activeElement).toBe(input);
+    expect(input?.selectionStart).toBe(0);
+    expect(input?.selectionEnd).toBe('Mageblood Belt'.length);
+
+    input!.value = 'Endgame Belt';
+    input!.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+    input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await flushPromises();
+
+    expect(workspace.editing.editingBookmarkId.value).toBeNull();
+    expect(container.querySelector('.bookmark-row-item input')).toBeNull();
+    expect(container.querySelector('.bookmark-row-item a')?.textContent?.trim()).toBe(
+      'Endgame Belt',
+    );
   });
 });

@@ -15,16 +15,19 @@ export function createBookmarkEditing(options: BookmarkEditingDeps) {
   // 重新命名狀態 (資料夾)
   const editingGroupId = shallowRef<string | null>(null);
   const editingGroupName = shallowRef('');
+  let originalGroupName = '';
   let savingGroupId: string | null = null;
 
   // 重新命名狀態 (書籤)
   const editingBookmarkId = shallowRef<string | null>(null);
   const editingBookmarkName = shallowRef('');
+  let originalBookmarkName = '';
   let savingBookmarkId: string | null = null;
 
   const commitRename = async (
     editingId: ShallowRef<string | null>,
     editingName: ShallowRef<string>,
+    getOriginalName: () => string,
     getSavingId: () => string | null,
     setSavingId: (id: string | null) => void,
     buildIntent: (targetId: string, name: string) => BookmarkMutationIntent,
@@ -32,7 +35,7 @@ export function createBookmarkEditing(options: BookmarkEditingDeps) {
     const targetId = editingId.value;
     if (!targetId || getSavingId() === targetId) return;
     const name = editingName.value.trim();
-    if (!name || name.length > BOOKMARK_NAME_MAX_LENGTH) {
+    if (!name || name.length > BOOKMARK_NAME_MAX_LENGTH || name === getOriginalName()) {
       editingId.value = null;
       return;
     }
@@ -59,6 +62,7 @@ export function createBookmarkEditing(options: BookmarkEditingDeps) {
     activeGroupMenuId.value = null; // 關閉選單
     editingGroupId.value = group.id;
     editingGroupName.value = group.name;
+    originalGroupName = group.name;
   };
 
   const cancelRenameGroup = (): void => {
@@ -69,6 +73,7 @@ export function createBookmarkEditing(options: BookmarkEditingDeps) {
     commitRename(
       editingGroupId,
       editingGroupName,
+      () => originalGroupName,
       () => savingGroupId,
       (id) => {
         savingGroupId = id;
@@ -85,6 +90,7 @@ export function createBookmarkEditing(options: BookmarkEditingDeps) {
     activeBookmarkMenuId.value = null; // 關閉選單
     editingBookmarkId.value = bm.id;
     editingBookmarkName.value = bm.name;
+    originalBookmarkName = bm.name;
   };
 
   const cancelRenameBookmark = (): void => {
@@ -95,6 +101,7 @@ export function createBookmarkEditing(options: BookmarkEditingDeps) {
     commitRename(
       editingBookmarkId,
       editingBookmarkName,
+      () => originalBookmarkName,
       () => savingBookmarkId,
       (id) => {
         savingBookmarkId = id;

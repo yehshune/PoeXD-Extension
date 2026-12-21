@@ -562,8 +562,10 @@ export function createBookmarkWorkspace(
       }),
     );
 
-    // 自動展開該資料夾，確保能看到新書籤
+    // 自動展開該資料夾，並直接進入行內編輯讓使用者可直接修改名稱
     await collapse.reveal(groupId);
+    const added = search.getFilteredGroupBookmarks(groupId).find((bm) => bm.id === newBm.id);
+    if (added) editing.startRenameBookmark(added);
   };
 
   // 以目前頁面的搜尋覆蓋現有書籤（保留書籤名稱、既有封面、位置與自訂設定，無確認框）
