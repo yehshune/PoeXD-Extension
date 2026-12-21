@@ -8,7 +8,7 @@ PoeXD had grown controls in four places on the Trade page: the result header (so
 
 ## Decision
 
-_Proposed, not yet adopted (2026-12-18): nothing here is implemented. The terms **Result Toolbar** and **Quick Open**, and the new definition of the **Result Board**, go into `GLOSSARY.md` only when this ADR is accepted._
+_Proposed, not yet adopted (2026-12-18): nothing here is implemented. The term **Result Toolbar**, and the new definition of the **Result Board**, go into `GLOSSARY.md` only when this ADR is accepted._
 
 PoeXD sorts what it adds to the Trade page by why it has to be there, and places each kind accordingly:
 
@@ -16,7 +16,7 @@ PoeXD sorts what it adds to the Trade page by why it has to be there, and places
 2. **Controls bound to one official form field** (tier dropdown in a stat row, Stat Group Templates beside "add stat group", mercenary picker, Filter Shortcuts) stay where they are and take the official form's look, so they read as part of that field. Editing in place is what they are for.
 3. **Controls acting on the whole result list** move into one **Result Toolbar** at the top of the result column: the switch between the official result list and the Result Board, sorting, Rune Override, the secondary filter and the seller-count filter.
 4. **Controls acting on one result row** are no longer placed inside the row. A PoeXD overlay, outside the official DOM, is positioned over the hovered row and shows "pin" plus a "more" menu (find similar, PoB, external links). The right-click menu is left to the browser.
-5. **Page-level actions** leave the official page. "Send to console" moves to Quick Open and to the Sidebar's live search menu.
+5. **Page-level actions** leave the official page. "Send to console" moves to the Sidebar's live search menu.
 
 The **Result Board** becomes a view of the result column, switched with the official result list in the Result Toolbar, and loses its Sidebar pane. While a Similar Item Search batch is shown, the column switches back to the official list, because those results exist only there, and returns to the board afterwards. The chosen view is remembered per game version.
 
@@ -25,7 +25,7 @@ Because the board no longer sits beside the official list, a board entry expands
 ## Considered Options
 
 - **Keep injecting controls but restyle them**: rejected. It fixes the "whose button is this" question but none of the layout breakage, and every injection point stays a dependency on official DOM structure.
-- **Move every control into the Sidebar or Quick Open**: rejected for kinds 1, 2 and 4. Row actions would need the user to pick the row first, and form-field controls would need the user to pick the field first; the in-place step is the feature.
+- **Move every control into the Sidebar**: rejected for kinds 1, 2 and 4. Row actions would need the user to pick the row first, and form-field controls would need the user to pick the field first; the in-place step is the feature.
 - **A gold hairline marking each PoeXD control**: rejected as visual noise; gathering controls into one Result Toolbar already says whose they are.
 - **Keep the Result Board in the Sidebar as well**: rejected. Two places would mean two interfaces over one filter state, and the Sidebar pane is what forced the Sidebar open.
 

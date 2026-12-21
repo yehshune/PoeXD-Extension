@@ -14,31 +14,14 @@ function getActiveElementDeep(): Element | null {
 interface HotkeyBinding {
   key: HotkeyPreferenceKey;
   run: () => void;
-  /** 這個頁面有沒有接收的人；沒有時不攔截按鍵，留給瀏覽器 */
-  available?: () => boolean;
 }
 
-export interface PageHotkeyOptions {
-  /** Quick Open 只掛在一般搜尋頁；主控台頁或頁面角色確定前回傳 false */
-  isQuickOpenAvailable?: () => boolean;
-}
-
-export function initHotkeysAndTildeListeners(
-  preferences: PreferencesModule,
-  { isQuickOpenAvailable = () => true }: PageHotkeyOptions = {},
-) {
+export function initHotkeysAndTildeListeners(preferences: PreferencesModule) {
   let isComposing = false;
 
-  // 設定頁會清掉重複的按鍵，但更新前就存在的設定可能和新預設撞在一起：
-  // 使用者自己設過的搜尋欄快捷鍵排前面，新加入的 Quick Open 預設（Ctrl+K）讓位
   const bindings: readonly HotkeyBinding[] = [
     { key: 'hotkeyFocus', run: focusSearchInput },
     { key: 'hotkeyClear', run: clearAndFocusSearchInput },
-    {
-      key: 'hotkeyQuickOpen',
-      run: () => dispatchPoeEvent('poexd-open-quick-open'),
-      available: isQuickOpenAvailable,
-    },
     { key: 'hotkeyToggleSidebar', run: () => dispatchPoeEvent('poexd-toggle-sidebar') },
   ];
 
@@ -58,9 +41,7 @@ export function initHotkeysAndTildeListeners(
     if (isTyping && !isCombo) return;
 
     if (!currentCombo) return;
-    const binding = bindings.find(
-      ({ key, available }) => current[key] === currentCombo && (available?.() ?? true),
-    );
+    const binding = bindings.find(({ key }) => current[key] === currentCombo);
     if (!binding) return;
     event.preventDefault();
     binding.run();

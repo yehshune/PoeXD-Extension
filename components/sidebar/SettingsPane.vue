@@ -104,7 +104,6 @@ const {
   densityScale,
   hotkeyFocus,
   hotkeyClear,
-  hotkeyQuickOpen,
   hotkeyToggleSidebar,
   enableHotkeys,
   enableSearchTilde,
@@ -569,7 +568,6 @@ const openPobSharePermissionPage = () => {
             :enable-hotkeys="enableHotkeys"
             :hotkey-focus="hotkeyFocus"
             :hotkey-clear="hotkeyClear"
-            :hotkey-quick-open="hotkeyQuickOpen"
             :hotkey-toggle-sidebar="hotkeyToggleSidebar"
             :enable-search-tilde="enableSearchTilde"
             :enable-filter-tilde="enableFilterTilde"

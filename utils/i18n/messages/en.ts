@@ -263,21 +263,7 @@ export const EN_MESSAGES: I18nMessageCatalog = {
   'settings.hotkeys.titleBind': 'Click to record hotkey',
   'settings.hotkeys.clearTitle': 'Clear hotkey',
   'settings.hotkeys.clearNamedAria': 'Clear {label}',
-  'settings.hotkeys.quickOpenLabel': 'Quick Open hotkey',
   'settings.hotkeys.toggleSidebarLabel': 'Show or hide sidebar hotkey',
-  'settings.hotkeys.quickOpenTooltip':
-    'Opens Quick Open to find stat group templates and PoeXD actions from the keyboard.',
-  'quickOpen.title': 'Quick Open',
-  'quickOpen.placeholder': 'Search templates or actions',
-  'quickOpen.hint': 'Enter to run, Esc to close',
-  'quickOpen.empty': 'Nothing matches',
-  'quickOpen.templateUnavailable':
-    'This page has no official search form to apply a stat group template to',
-  'quickOpen.kind.template': 'Template',
-  'quickOpen.kind.action': 'Action',
-  'quickOpen.action.openSettings': 'Open settings',
-  'quickOpen.action.pinSidebar': 'Pin the sidebar',
-  'quickOpen.action.unpinSidebar': 'Unpin the sidebar',
   'settings.hotkeys.conflictCleared': 'Hotkey {key} conflicted and cleared "{cleared}"',
 
   // Settings Pane - Trade Features

@@ -24,7 +24,6 @@ import SettingsPane from './sidebar/SettingsPane.vue';
 import LiveSearchPrimaryPane from './sidebar/LiveSearchPrimaryPane.vue';
 import LiveSearchConsoleSettingsPane from './sidebar/LiveSearchConsoleSettingsPane.vue';
 import TemporarySearchDialog from './sidebar/TemporarySearchDialog.vue';
-import QuickOpenDialog from './quick-open/QuickOpenDialog.vue';
 import UpdateNotice from './sidebar/UpdateNotice.vue';
 import SidebarPinChoice from './sidebar/layout/SidebarPinChoice.vue';
 import SidebarNavRail, { type LiveSearchPrimaryTab } from './sidebar/layout/SidebarNavRail.vue';
@@ -270,12 +269,6 @@ const { isArrivalActive } = useLiveSearchArrivalFeedback({
 });
 
 const handleOpenLiveSearch = () => openLiveSearchConsole(version);
-
-/** Quick Open 的「開啟設定」：切到設定分頁，側邊欄收合時一併展開 */
-const openSettingsTab = () => {
-  setActiveTab('settings');
-  if (isCollapsed.value) toggleCollapse();
-};
 
 /** 改版提示上不在設定裡的新功能（ReleaseHighlight 的 `action`） */
 const runReleaseHighlightAction = (action: ReleaseHighlightAction) => {
@@ -770,14 +763,6 @@ onUnmounted(() => {
           :open="isTemporarySearchDialogOpen"
           :source-controller="liveSearchConsole?.sourceController ?? null"
           @update:open="isTemporarySearchDialogOpen = $event"
-        />
-
-        <QuickOpenDialog
-          v-if="pageRole === 'normal'"
-          :sidebar-pinned="sidebarPinned"
-          :is-module-enabled="isModuleEnabled"
-          @open-settings="openSettingsTab"
-          @toggle-pinning="setSidebarPinned(!sidebarPinned)"
         />
 
         <!-- Injected UI: Tier Dropdown Host (掛載於既有 portalRoot) -->

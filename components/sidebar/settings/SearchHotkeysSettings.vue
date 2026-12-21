@@ -13,7 +13,6 @@ const {
   enableHotkeys,
   hotkeyFocus,
   hotkeyClear,
-  hotkeyQuickOpen,
   hotkeyToggleSidebar,
   enableSearchTilde,
   enableFilterTilde,
@@ -22,7 +21,6 @@ const {
   enableHotkeys: boolean;
   hotkeyFocus: string;
   hotkeyClear: string;
-  hotkeyQuickOpen: string;
   hotkeyToggleSidebar: string;
   enableSearchTilde: boolean;
   enableFilterTilde: boolean;
@@ -43,7 +41,6 @@ const smartSearchEnabled = computed({
 const HOTKEY_LABEL_KEYS = {
   hotkeyFocus: 'settings.hotkeys.focusLabel',
   hotkeyClear: 'settings.hotkeys.clearLabel',
-  hotkeyQuickOpen: 'settings.hotkeys.quickOpenLabel',
   hotkeyToggleSidebar: 'settings.hotkeys.toggleSidebarLabel',
 } as const satisfies Record<HotkeyPreferenceKey, string>;
 
@@ -52,7 +49,6 @@ const handleHotkeyChange = (key: HotkeyPreferenceKey, value: string) => {
   const current: Record<HotkeyPreferenceKey, string> = {
     hotkeyFocus,
     hotkeyClear,
-    hotkeyQuickOpen,
     hotkeyToggleSidebar,
   };
   const conflict = (Object.keys(current) as HotkeyPreferenceKey[]).find(
@@ -107,17 +103,6 @@ const setToggle = (key: SettingsToggleRow['key'], value: boolean | 'indeterminat
           :model-value="hotkeyClear"
           :aria-label="t('settings.hotkeys.clearLabel')"
           @update:model-value="handleHotkeyChange('hotkeyClear', $event)"
-        />
-      </SettingsRow>
-      <SettingsRow
-        :label="t('settings.hotkeys.quickOpenLabel')"
-        :details="t('settings.hotkeys.quickOpenTooltip')"
-        :keywords="[t('settings.hotkeys.enable'), t('quickOpen.title')]"
-      >
-        <SettingsHotkeyInput
-          :model-value="hotkeyQuickOpen"
-          :aria-label="t('settings.hotkeys.quickOpenLabel')"
-          @update:model-value="handleHotkeyChange('hotkeyQuickOpen', $event)"
         />
       </SettingsRow>
       <SettingsRow
