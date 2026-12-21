@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  SIDEBAR_PAGE_PUSH_GAP_PX,
   computeSidebarPagePush,
   mountSidebarLayout,
 } from '@/entrypoints/content/logic/sidebar-layout';
@@ -9,7 +10,7 @@ import { readSidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
 import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
 
 describe('computeSidebarPagePush (whitespace-aware pinned push)', () => {
-  it('returns 0 when sidebar fits completely within one-side whitespace', () => {
+  it('returns 0 when sidebar + breathing gap fits completely within one-side whitespace', () => {
     // 2560px viewport, 1520px centered trade content -> 520px whitespace on each side
     expect(
       computeSidebarPagePush({
@@ -20,23 +21,23 @@ describe('computeSidebarPagePush (whitespace-aware pinned push)', () => {
     ).toBe(0);
     expect(
       computeSidebarPagePush({
-        sidebarWidth: 520,
+        sidebarWidth: 520 - SIDEBAR_PAGE_PUSH_GAP_PX,
         frameWidth: 2560,
         naturalContentWidth: 1520,
       }),
     ).toBe(0);
   });
 
-  it('pushes only 2W - freeSpace when sidebar exceeds one-side whitespace but fits within total whitespace', () => {
+  it('pushes 2(W + gap) - freeSpace in the partial zone to preserve breathing gap while using opposite whitespace', () => {
     // 1920px viewport, 1520px content -> 400px total whitespace (200px each side)
-    // 300px sidebar overlaps left by 100px -> push container by 200px so centered content shifts 100px to x=300
+    // 300px sidebar + 12px gap -> 2*(312) - 400 = 224px push so centered content sits at x=312
     expect(
       computeSidebarPagePush({
         sidebarWidth: 300,
         frameWidth: 1920,
         naturalContentWidth: 1520,
       }),
-    ).toBe(200);
+    ).toBe(224);
     // Rounds up fractional push so sub-pixel whitespace never causes 1px overlap
     expect(
       computeSidebarPagePush({
@@ -44,7 +45,7 @@ describe('computeSidebarPagePush (whitespace-aware pinned push)', () => {
         frameWidth: 1872.52,
         naturalContentWidth: 1520,
       }),
-    ).toBe(248);
+    ).toBe(272);
   });
 
   it('pushes full sidebarWidth when total whitespace is exhausted or content is full-width / unmeasurable', () => {
@@ -202,29 +203,26 @@ describe('mountSidebarLayout whitespace-aware page push integration', () => {
 
   it('partially pushes .content during live width preview and reacts to window resize', async () => {
     const { content, setContainerWidth } = mountLegacyTradeFrame(1920, '1520px');
-    const prefs = createMockPreferences({ sidebarPosition: 'left', sidebarWidth: 180 });
+    const prefs = createMockPreferences({ sidebarPosition: 'left', sidebarWidth: 300 });
     const stop = await mountSidebarLayout(createMockCtx(), 'poe1', prefs);
     if (stop) cleanups.push(stop);
 
-    // 180px <= 200px left whitespace -> 0 push
-    expect(content.style.getPropertyValue('margin-left')).toBe('0px');
-    expect(content.style.getPropertyValue('width')).toBe('100%');
-
-    // Drag to 300px -> partial push 2*300 - 400 = 200px
-    dispatchPoeEvent('poexd-sidebar-width-preview', 300);
-    expect(content.style.getPropertyValue('margin-left')).toBe('200px');
-    expect(content.style.getPropertyValue('width')).toBe('calc(100% - 200px)');
+    // 300px sidebar + 12px gap on 1920px (400px freeSpace) -> 2*312 - 400 = 224px push
+    expect(content.style.getPropertyValue('margin-left')).toBe('224px');
+    expect(content.style.getPropertyValue('width')).toBe('calc(100% - 224px)');
     expect(readSidebarViewportInsets()).toEqual({ left: 300, right: 0 });
 
-    // Drag to 450px -> exceeds 400px freeSpace -> full push 450px
+    // Drag to 450px -> exceeds freeSpace -> full push 450px
     dispatchPoeEvent('poexd-sidebar-width-preview', 450);
     expect(content.style.getPropertyValue('margin-left')).toBe('450px');
     expect(content.style.getPropertyValue('width')).toBe('calc(100% - 450px)');
 
-    // Browser widens to 2560px -> freeSpace 1040 (520 each side) >= 450 -> push drops back to 0
+    // Browser widens to 2560px -> freeSpace 1040 (520 each side) >= 450 + 12 -> push drops back to 0
     setContainerWidth(2560);
     window.dispatchEvent(new Event('resize'));
-    expect(content.style.getPropertyValue('margin-left')).toBe('0px');
+    await vi.waitFor(() => {
+      expect(content.style.getPropertyValue('margin-left')).toBe('0px');
+    });
     expect(content.style.getPropertyValue('width')).toBe('100%');
     expect(readSidebarViewportInsets()).toEqual({ left: 450, right: 0 });
   });
@@ -236,9 +234,37 @@ describe('mountSidebarLayout whitespace-aware page push integration', () => {
     if (stop) cleanups.push(stop);
 
     expect(content.style.getPropertyValue('margin-left')).toBe('0px');
-    expect(content.style.getPropertyValue('margin-right')).toBe('200px');
-    expect(content.style.getPropertyValue('width')).toBe('calc(100% - 200px)');
+    expect(content.style.getPropertyValue('margin-right')).toBe('224px');
+    expect(content.style.getPropertyValue('width')).toBe('calc(100% - 224px)');
     expect(readSidebarViewportInsets()).toEqual({ left: 0, right: 300 });
+  });
+
+  it('clamps rendered sidebar width proportionally when the window narrows below stored sidebarWidth and restores when widened', async () => {
+    const { content, setContainerWidth } = mountLegacyTradeFrame(2560, '1520px');
+    const mockCtx = createMockCtx();
+    const prefs = createMockPreferences({ sidebarPosition: 'left', sidebarWidth: 1100 });
+    const stop = await mountSidebarLayout(mockCtx, 'poe1', prefs);
+    if (stop) cleanups.push(stop);
+
+    // At 2560px (70% = 1792px), 1100px is rendered directly
+    expect(mockCtx.shadowHost.style.getPropertyValue('--poexd-host-width')).toBe('1100px');
+    expect(content.style.getPropertyValue('margin-left')).toBe('1100px');
+
+    // Narrow to 1200px (70% = 840px) -> rendered width & push clamp to 840px without losing stored 1100px
+    setContainerWidth(1200);
+    window.dispatchEvent(new Event('resize'));
+    await vi.waitFor(() => {
+      expect(mockCtx.shadowHost.style.getPropertyValue('--poexd-host-width')).toBe('840px');
+    });
+    expect(content.style.getPropertyValue('margin-left')).toBe('840px');
+    expect(readSidebarViewportInsets()).toEqual({ left: 840, right: 0 });
+
+    // Widen back to 2560px -> restores 1100px
+    setContainerWidth(2560);
+    window.dispatchEvent(new Event('resize'));
+    await vi.waitFor(() => {
+      expect(mockCtx.shadowHost.style.getPropertyValue('--poexd-host-width')).toBe('1100px');
+    });
   });
 
   it('reads .top / .results max-width on the next-frame pathofexile2.com layout when main.trade__main has no max-width', async () => {

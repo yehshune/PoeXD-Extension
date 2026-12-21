@@ -90,10 +90,33 @@ export function migrateLegacySearchEntryClickAction(
 export const DENSITY_SCALE_VALUES = [1, 0.8] as const;
 export type DensityScale = (typeof DENSITY_SCALE_VALUES)[number];
 
+/** 側邊欄偏好寬度的儲存上下限（px）；實際拖曳與顯示時再依目前視窗寬度比例限制 */
 export const SIDEBAR_WIDTH_BOUNDS = Object.freeze({
   min: 300,
-  max: 800,
+  max: 3200,
 });
+
+/** 側邊欄在目前視窗內允許的最大寬度比例與至少保留的頁面空間（px） */
+export const SIDEBAR_MAX_VIEWPORT_RATIO = 0.7;
+export const SIDEBAR_MIN_VIEWPORT_CLEARANCE_PX = 120;
+
+/** 依目前視窗寬度計算側邊欄可用寬度上限（px）；未取得視窗寬度時退回儲存上限 */
+export function resolveMaxSidebarWidth(viewportWidth: number | null | undefined): number {
+  if (typeof viewportWidth !== 'number' || !Number.isFinite(viewportWidth) || viewportWidth <= 0) {
+    return SIDEBAR_WIDTH_BOUNDS.max;
+  }
+  const byRatio = Math.floor(viewportWidth * SIDEBAR_MAX_VIEWPORT_RATIO);
+  const byClearance = Math.floor(viewportWidth - SIDEBAR_MIN_VIEWPORT_CLEARANCE_PX);
+  const dynamicMax = Math.min(byRatio, byClearance, SIDEBAR_WIDTH_BOUNDS.max);
+  return Math.max(SIDEBAR_WIDTH_BOUNDS.min, dynamicMax);
+}
+
+/** 將側邊欄寬度夾在最小寬度與目前視窗允許上限之間 */
+export function clampSidebarWidth(width: number, viewportWidth?: number | null): number {
+  const safe = Number.isFinite(width) ? Math.round(width) : SIDEBAR_WIDTH_BOUNDS.min;
+  const max = resolveMaxSidebarWidth(viewportWidth);
+  return Math.min(max, Math.max(SIDEBAR_WIDTH_BOUNDS.min, safe));
+}
 
 /** 雙欄版面篩選欄寬度上下限（px） */
 export const TWO_COLUMN_FILTER_WIDTH_BOUNDS = Object.freeze({

@@ -136,7 +136,7 @@ describe('Preferences module interface', () => {
   it('repairs invalid committed values to canonical defaults', async () => {
     const storage = createInMemoryPreferencesStorage({
       sidebarPosition: 'center',
-      sidebarWidth: 1200,
+      sidebarWidth: 9999,
       fontSizeScale: 'large',
       enableHotkeys: 'yes',
       sidebarModuleBookmarks_poe2: 'nope',

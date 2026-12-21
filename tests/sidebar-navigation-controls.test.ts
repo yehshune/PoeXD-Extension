@@ -8,6 +8,7 @@ import { createVersionedStorageKeys } from '@/utils/storage-contracts';
 import { getPoeVersion } from '@/utils/trade-context';
 import { SIDEBAR_LAYOUT_TRANSITION_MS } from '@/utils/sidebar-motion';
 import { SIDEBAR_MODULE_PREFERENCE_KEYS } from '@/utils/sidebar-modules';
+import { resolveMaxSidebarWidth } from '@/utils/preferences-contract';
 
 const sidebarSource = readFileSync('components/Sidebar.vue', 'utf8');
 const navRailSource = readFileSync('components/sidebar/layout/SidebarNavRail.vue', 'utf8');
@@ -775,14 +776,13 @@ describe('Sidebar Navigation Controls Migration', () => {
         sidebarWidth: 500,
       });
 
-      // Test bounds: drag way beyond 800
       updatePreferencesSpy.mockClear();
       resizeHandle?.dispatchEvent(new MouseEvent('mousedown', { clientX: 500, bubbles: true }));
       window.dispatchEvent(new MouseEvent('mousemove', { clientX: -500 })); // huge left drag
       window.dispatchEvent(new MouseEvent('mouseup'));
 
       expect(updatePreferencesSpy).toHaveBeenCalledWith({
-        sidebarWidth: 800,
+        sidebarWidth: resolveMaxSidebarWidth(window.innerWidth),
       });
 
       cleanupRightPreview();
