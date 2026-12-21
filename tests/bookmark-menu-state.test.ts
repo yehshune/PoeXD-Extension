@@ -251,18 +251,7 @@ describe('Bookmark Workspace — menus', () => {
     const { portalRoot } = mountVue(BookmarkRow, {
       props: { bookmark: dummyBookmark },
       shadowPortal: true,
-      provide: [
-        [
-          BOOKMARK_PANE_CONTEXT_KEY,
-          {
-            tree: workspace.tree,
-            editing: workspace.editing,
-            menus: workspace.menus,
-            actions: workspace.actions,
-            preview: workspace.preview,
-          },
-        ],
-      ],
+      provide: [[BOOKMARK_PANE_CONTEXT_KEY, workspace]],
     });
 
     // Open menu and inspect cover submenu (bookmark has no coverImageUrl -> no remove-cover item)
@@ -271,6 +260,10 @@ describe('Bookmark Workspace — menus', () => {
 
     await workspace.menus.requestOpenCoverSubMenu(dummyBookmark);
     await flushPromises();
+    const subContent = portalRoot?.querySelector<HTMLElement>(
+      '[data-slot="dropdown-menu-sub-content"]',
+    );
+    expect(subContent?.className).toContain('flex-col');
     expect(portalRoot?.querySelector('[data-test="bookmark-remove-cover"]')).toBeNull();
 
     // Click copy link item -> writes resolved URL to clipboard and closes menu
@@ -283,5 +276,44 @@ describe('Bookmark Workspace — menus', () => {
       'https://www.pathofexile.com/trade/search/Settlers/exalt',
     ]);
     expect(workspace.menus.activeBookmarkMenuId.value).toBeNull();
+  });
+
+  it('M. Cover submenu uses flex-col layout so Remove Cover footer stays unclipped when cover grid scrolls', async () => {
+    const bookmarkWithCover: Bookmark = {
+      ...dummyBookmark,
+      coverImageUrl: 'https://web.poecdn.com/exalt.png',
+    };
+    const host = createFakeBookmarkWorkspaceHost({
+      location: { url: bookmarkWithCover.url, title: 'Trade' },
+      resultCoverImages: ['https://web.poecdn.com/exalt.png', 'https://web.poecdn.com/divine.png'],
+    });
+    const workspace = createBookmarkWorkspace(host, {
+      version: 'poe1',
+      model: createFakeBookmarkModel({ bookmarks: [bookmarkWithCover] }),
+    });
+
+    const { portalRoot } = mountVue(BookmarkRow, {
+      props: { bookmark: bookmarkWithCover },
+      shadowPortal: true,
+      provide: [[BOOKMARK_PANE_CONTEXT_KEY, workspace]],
+    });
+
+    workspace.menus.setBookmarkMenuOpen(bookmarkWithCover.id, true);
+    await flushPromises();
+    await workspace.menus.requestOpenCoverSubMenu(bookmarkWithCover);
+    await flushPromises();
+
+    const subContent = portalRoot?.querySelector<HTMLElement>(
+      '[data-slot="dropdown-menu-sub-content"]',
+    );
+    const grid = subContent?.querySelector<HTMLElement>('.cover-image-grid');
+    const removeItem = subContent?.querySelector<HTMLElement>(
+      '[data-test="bookmark-remove-cover"]',
+    );
+    expect(subContent?.className).toContain('flex-col');
+    expect(grid?.className).toContain('min-h-0');
+    expect(grid?.className).toContain('flex-1');
+    expect(grid?.className).toContain('overflow-y-auto');
+    expect(removeItem?.className).toContain('shrink-0');
   });
 });

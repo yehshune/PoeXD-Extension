@@ -193,18 +193,7 @@ describe('Bookmark Workspace — editing', () => {
 
     const { container } = mountVue(BookmarkFolderNode, {
       props: { node: { folder: dummyGroup, depth: 0 } },
-      provide: [
-        [
-          BOOKMARK_PANE_CONTEXT_KEY,
-          {
-            tree: workspace.tree,
-            editing: workspace.editing,
-            menus: workspace.menus,
-            actions: workspace.actions,
-            preview: workspace.preview,
-          },
-        ],
-      ],
+      provide: [[BOOKMARK_PANE_CONTEXT_KEY, workspace]],
     });
 
     await workspace.actions.addBookmarkToGroup(dummyGroup.id);

@@ -296,10 +296,12 @@ const handleRenameEscape = (event: KeyboardEvent) =>
                 <!-- 更換封面 -->
                 {{ t('bookmark.row.changeCover') }}
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent class="w-[var(--pxd-cover-picker-width,272px)] p-1.5">
+              <DropdownMenuSubContent
+                class="flex flex-col w-[var(--pxd-cover-picker-width,272px)] max-h-[min(calc(var(--pxd-cover-picker-max-height,240px)+48px),var(--reka-dropdown-menu-content-available-height,calc(100vh-32px)))] p-1.5"
+              >
                 <div
                   v-if="coverImageCandidates.length > 0"
-                  class="cover-image-grid grid grid-cols-4 gap-[var(--pxd-space-sm)] max-h-[min(var(--pxd-cover-picker-max-height,240px),var(--reka-dropdown-menu-content-available-height,calc(100vh-32px)))] p-[var(--pxd-space-sm)] overflow-y-auto pxd-scrollbar"
+                  class="cover-image-grid min-h-0 flex-1 max-h-[var(--pxd-cover-picker-max-height,240px)] grid grid-cols-4 gap-[var(--pxd-space-sm)] p-[var(--pxd-space-sm)] overflow-y-auto pxd-scrollbar"
                 >
                   <DropdownMenuItem
                     v-for="imageUrl in coverImageCandidates"
@@ -326,9 +328,10 @@ const handleRenameEscape = (event: KeyboardEvent) =>
                 </DropdownMenuItem>
 
                 <template v-if="bm.coverImageUrl">
-                  <DropdownMenuSeparator />
+                  <DropdownMenuSeparator class="shrink-0" />
                   <DropdownMenuItem
                     data-test="bookmark-remove-cover"
+                    class="shrink-0"
                     @click="actions.removeBookmarkCover(bm)"
                   >
                     <ImageOff class="text-muted-foreground" />
