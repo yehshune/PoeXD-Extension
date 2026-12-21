@@ -12,6 +12,7 @@ import {
 import { initToastHost } from '@/entrypoints/content/logic/toast-host';
 import { injectCustomStyles } from '@/entrypoints/content/logic/injected-controls';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
+import { writeTabSidebarCollapsed } from '@/utils/sidebar-collapse-state';
 import { readSidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
 
 const layoutSource = readFileSync('entrypoints/content/logic/sidebar-layout.ts', 'utf8').replace(
@@ -232,6 +233,7 @@ describe('mountSidebarLayout transient width preview & live layout synchronizati
   afterEach(() => {
     layoutCleanups.forEach((cleanup) => cleanup());
     layoutCleanups = [];
+    window.sessionStorage.clear();
     document.getElementById('poexd-layout-style')?.remove();
     document.body.innerHTML = '';
   });
@@ -306,6 +308,20 @@ describe('mountSidebarLayout transient width preview & live layout synchronizati
     remove();
   });
 
+  it('prefers this tab sessionStorage collapse state over chrome.storage.local when reserving layout', async () => {
+    writeTabSidebarCollapsed('poe1', false);
+    (globalThis as any).chrome.storage.local.get = vi.fn(async () => ({ isCollapsed_poe1: true }));
+    const remove = await reserveSidebarPageLayout(
+      'poe1',
+      createMockPreferences({ sidebarPosition: 'left', sidebarWidth: 400 }),
+    );
+
+    const layoutStyle = document.getElementById('poexd-layout-style') as HTMLStyleElement;
+    expect(layoutStyle.textContent).toContain('width: calc(100% - 400px) !important;');
+    expect(layoutStyle.textContent).toContain('margin-left: 400px !important;');
+    remove();
+  });
+
   it('reserves no space for an expanded sidebar that is not pinned, so it floats over the page', async () => {
     const prefs = createMockPreferences({ sidebarPinned: false });
     const remove = await reserveSidebarPageLayout('poe1', prefs);
@@ -321,6 +337,8 @@ describe('mountSidebarLayout transient width preview & live layout synchronizati
     const stop = await mountSidebarLayout(createMockCtx(), 'poe1', prefs);
     if (stop) layoutCleanups.push(stop);
 
+    // 展開未釘住的浮層仍不推動官方頁面
+    dispatchPoeEvent('poexd-sidebar-collapsed-changed', false);
     const layoutStyle = document.getElementById('poexd-layout-style') as HTMLStyleElement;
     expect(layoutStyle.textContent).toContain('width: 100% !important;');
     expect(readSidebarViewportInsets()).toEqual({ left: 0, right: 0 });
@@ -331,7 +349,8 @@ describe('mountSidebarLayout transient width preview & live layout synchronizati
     expect(layoutStyle.textContent).toContain('margin-left: 420px !important;');
   });
 
-  it('always pushes the page on the LiveSearch Primary Page, whose sidebar is the console', async () => {
+  it('always pushes the page on the LiveSearch Primary Page even when normal pages were left collapsed', async () => {
+    (globalThis as any).chrome.storage.local.get = vi.fn(async () => ({ isCollapsed_poe1: true }));
     const prefs = createMockPreferences({ sidebarPinned: false, sidebarWidth: 420 });
     const stop = await mountSidebarLayout(createMockCtx(), 'poe1', prefs, () => false, {
       pageRole: 'live-search-primary',

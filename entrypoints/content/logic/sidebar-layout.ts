@@ -35,6 +35,7 @@ import {
   resolveTwoColumnMaxWidthPx,
 } from '@/utils/two-column-layout';
 import { clampSidebarWidth, type TwoColumnMaxWidth } from '@/utils/preferences-contract';
+import { resolveInitialSidebarCollapsed } from '@/utils/sidebar-collapse-state';
 
 const POEXD_HOST_Z_INDEX = '2147483645';
 const LAYOUT_STYLE_ID = SIDEBAR_LAYOUT_STYLE_ID;
@@ -293,15 +294,22 @@ export async function reserveSidebarPageLayout(
   isDisposed = () => false,
 ): Promise<() => void> {
   const remove = () => document.getElementById(LAYOUT_STYLE_ID)?.remove();
-  const collapsed = await readSidebarCollapsed(version);
+  const storedCollapsed = await readSidebarCollapsed(version);
   if (isDisposed() || document.getElementById(LAYOUT_STYLE_ID)) return remove;
   const prefs = preferences.read();
+  const pinned = prefs.sidebarPinned !== false;
+  const collapsed = resolveInitialSidebarCollapsed({
+    version,
+    pageRole: 'normal',
+    pinned,
+    storedCollapsed,
+  });
   const contentEl = queryPageFrame();
   const frameWidth = readPageFrameWidth(contentEl);
   const effectiveWidth = clampSidebarWidth(prefs.sidebarWidth, readViewportWidth());
   const state: PageLayoutState = {
     collapsed,
-    pinned: prefs.sidebarPinned !== false,
+    pinned,
     position: prefs.sidebarPosition,
     width: effectiveWidth,
     frameWidth,
@@ -334,13 +342,16 @@ export async function mountSidebarLayout(
   options: MountSidebarLayoutOptions = {},
 ) {
   const { pageRole = 'normal', liveSearchConsole = null } = options;
-  const keys = createVersionedStorageKeys(version);
-  const data = await chrome.storage.local.get([keys.isCollapsed, 'isCollapsed']);
-  if (isDisposed()) return;
-  const collapsed = readStorageValue(data, keys.isCollapsed, 'isCollapsed', true);
-  const migration = collectLegacyStorageMigration(data, [[keys.isCollapsed, 'isCollapsed']]);
-  if (Object.keys(migration).length > 0) await chrome.storage.local.set(migration);
-  if (isDisposed()) return;
+  let storedCollapsed = true;
+  if (pageRole === 'normal') {
+    const keys = createVersionedStorageKeys(version);
+    const data = await chrome.storage.local.get([keys.isCollapsed, 'isCollapsed']);
+    if (isDisposed()) return;
+    storedCollapsed = readStorageValue(data, keys.isCollapsed, 'isCollapsed', true);
+    const migration = collectLegacyStorageMigration(data, [[keys.isCollapsed, 'isCollapsed']]);
+    if (Object.keys(migration).length > 0) await chrome.storage.local.set(migration);
+    if (isDisposed()) return;
+  }
 
   const layoutStyle = ensureLayoutStyle();
   let styledContentEl: HTMLElement | null = null;
@@ -414,11 +425,16 @@ export async function mountSidebarLayout(
   const initialPreferences = preferences.read();
   let currentPosition = initialPreferences.sidebarPosition;
   let width = initialPreferences.sidebarWidth;
-  let currentCollapsed = collapsed;
-  // 主控台的側邊欄就是主控台本身，一律常駐
+  // 主控台的側邊欄就是主控台本身，一律常駐並從展開開始
   const resolvePinned = (prefs: { sidebarPinned?: boolean }) =>
     pageRole === 'live-search-primary' || prefs.sidebarPinned !== false;
   let currentPinned = resolvePinned(initialPreferences);
+  let currentCollapsed = resolveInitialSidebarCollapsed({
+    version,
+    pageRole,
+    pinned: currentPinned,
+    storedCollapsed,
+  });
   let currentTwoColumnEnabled = Boolean(initialPreferences.enableTwoColumnLayout);
   let currentTwoColumnMaxWidth: TwoColumnMaxWidth =
     initialPreferences.twoColumnMaxWidth ?? TWO_COLUMN_DEFAULT_MAX_WIDTH;

@@ -519,73 +519,15 @@ describe('useSidebarOnboarding', () => {
 });
 
 describe('useSidebarPreferencesSync', () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+  });
+
   afterEach(() => {
     cleanupTrackedVueResources();
     prefModuleHolder.loader = null;
+    window.sessionStorage.clear();
     vi.restoreAllMocks();
-  });
-
-  it('guards initial activeTab hydration from writing back to storage and persists subsequent tab changes', async () => {
-    const keys = createVersionedStorageKeys('poe1');
-    const storageData: Record<string, unknown> = {
-      [keys.isCollapsed]: false,
-      [keys.activeTab]: 'history',
-    };
-    const storageSetSpy = vi.fn(async (items: Record<string, unknown>) => {
-      Object.assign(storageData, items);
-    });
-    const storageListeners = new Set<(changes: Record<string, any>) => void>();
-
-    vi.stubGlobal('chrome', {
-      storage: {
-        local: {
-          get: vi.fn(async (keys: string[]) =>
-            Object.fromEntries(keys.map((k) => [k, storageData[k]])),
-          ),
-          set: storageSetSpy,
-        },
-        onChanged: {
-          addListener: vi.fn((fn: (changes: Record<string, any>) => void) =>
-            storageListeners.add(fn),
-          ),
-          removeListener: vi.fn((fn: (changes: Record<string, any>) => void) =>
-            storageListeners.delete(fn),
-          ),
-        },
-      },
-    });
-
-    const prefsOutcome = await createPreferencesModule('poe1', createInMemoryPreferencesStorage());
-    prefModuleHolder.loader = async () => prefsOutcome;
-
-    const onExternalCollapseChange = vi.fn();
-    const { result, unmount } = withSetup(() =>
-      useSidebarPreferencesSync({
-        version: 'poe1',
-        onCollapsedTabTopChange: vi.fn(),
-        onExternalCollapseChange,
-      }),
-    );
-
-    await flushPromises();
-    expect(result.sidebarStateReady.value).toBe(true);
-    expect(result.activeTab.value).toBe('history');
-    expect(result.isCollapsed.value).toBe(false);
-    // Initial hydration MUST NOT write activeTab back to storage
-    expect(storageSetSpy).not.toHaveBeenCalled();
-
-    // User switches tab -> writes to storage
-    result.setActiveTab('settings');
-    await nextTick();
-    expect(storageSetSpy).toHaveBeenCalledWith({ [keys.activeTab]: 'settings' });
-
-    // External storage collapse change triggers callback and updates state
-    storageListeners.forEach((l) => l({ [keys.isCollapsed]: { newValue: true } }));
-    expect(onExternalCollapseChange).toHaveBeenCalledWith(true);
-    expect(result.isCollapsed.value).toBe(true);
-
-    unmount();
-    expect(storageListeners.size).toBe(0);
   });
 
   const stubCollapseStorage = (storageData: Record<string, unknown>) => {
@@ -615,11 +557,74 @@ describe('useSidebarPreferencesSync', () => {
     if (!outcome.ok) throw new Error('preferences unavailable');
     await outcome.value.update({ sidebarPinned: false });
     prefModuleHolder.loader = async () => outcome;
+    return outcome.value;
   };
+
+  it('guards initial activeTab hydration, keeps open tabs independent, and preserves per-tab state across reloads', async () => {
+    const keys = createVersionedStorageKeys('poe1');
+    const storageData: Record<string, unknown> = {
+      [keys.isCollapsed]: false,
+      [keys.activeTab]: 'history',
+    };
+    const { set: storageSetSpy, listeners: storageListeners } = stubCollapseStorage(storageData);
+
+    const prefsOutcome = await createPreferencesModule('poe1', createInMemoryPreferencesStorage());
+    prefModuleHolder.loader = async () => prefsOutcome;
+
+    const { result, unmount } = withSetup(() =>
+      useSidebarPreferencesSync({
+        version: 'poe1',
+        onCollapsedTabTopChange: vi.fn(),
+      }),
+    );
+
+    await flushPromises();
+    expect(result.sidebarStateReady.value).toBe(true);
+    expect(result.activeTab.value).toBe('history');
+    expect(result.isCollapsed.value).toBe(false);
+    // Initial hydration MUST NOT write activeTab or isCollapsed back to chrome.storage.local
+    expect(storageSetSpy).not.toHaveBeenCalled();
+
+    // User switches tab -> writes to storage
+    result.setActiveTab('settings');
+    await nextTick();
+    expect(storageSetSpy).toHaveBeenCalledWith({ [keys.activeTab]: 'settings' });
+
+    // Other tab collapsing via storage MUST NOT toggle this open tab
+    storageData[keys.isCollapsed] = true;
+    storageListeners.forEach((l) => l({ [keys.isCollapsed]: { newValue: true } }));
+    expect(result.isCollapsed.value).toBe(false);
+    expect(storageListeners.size).toBe(0);
+
+    unmount();
+
+    // Reloading this same tab preserves its own expanded state via sessionStorage despite storage=true
+    const reloaded = withSetup(() =>
+      useSidebarPreferencesSync({
+        version: 'poe1',
+        onCollapsedTabTopChange: vi.fn(),
+      }),
+    );
+    await flushPromises();
+    expect(reloaded.result.isCollapsed.value).toBe(false);
+    reloaded.unmount();
+
+    // A brand-new tab (empty sessionStorage) inherits the latest chrome.storage.local default (true)
+    window.sessionStorage.clear();
+    const freshTab = withSetup(() =>
+      useSidebarPreferencesSync({
+        version: 'poe1',
+        onCollapsedTabTopChange: vi.fn(),
+      }),
+    );
+    await flushPromises();
+    expect(freshTab.result.isCollapsed.value).toBe(true);
+    freshTab.unmount();
+  });
 
   it('starts an unpinned sidebar collapsed and keeps its open state out of storage', async () => {
     const keys = createVersionedStorageKeys('poe1');
-    const { set, listeners } = stubCollapseStorage({ [keys.isCollapsed]: false });
+    const { set } = stubCollapseStorage({ [keys.isCollapsed]: false });
     await loadUnpinnedPreferences();
     const collapsedEvents: boolean[] = [];
     const stopListen = listenPoeEvent('poexd-sidebar-collapsed-changed', (v) => {
@@ -630,7 +635,6 @@ describe('useSidebarPreferencesSync', () => {
       useSidebarPreferencesSync({
         version: 'poe1',
         onCollapsedTabTopChange: vi.fn(),
-        onExternalCollapseChange: vi.fn(),
       }),
     );
     await flushPromises();
@@ -644,10 +648,6 @@ describe('useSidebarPreferencesSync', () => {
     expect(result.isCollapsed.value).toBe(false);
     expect(set).not.toHaveBeenCalledWith({ [keys.isCollapsed]: false });
 
-    // 其他分頁改了收合狀態也不影響這個浮層
-    listeners.forEach((l) => l({ [keys.isCollapsed]: { newValue: true } }));
-    expect(result.isCollapsed.value).toBe(false);
-
     // 釘住時把目前展開狀態寫回，重新整理後維持常駐
     result.setSidebarPinned(true);
     await flushPromises();
@@ -658,8 +658,53 @@ describe('useSidebarPreferencesSync', () => {
     unmount();
   });
 
-  it('keeps the LiveSearch Primary Page sidebar pinned whatever the preference says', async () => {
-    stubCollapseStorage({});
+  it('collapses open sidebars in hidden background tabs when another tab unpins, while keeping the active unpinning tab open', async () => {
+    const keys = createVersionedStorageKeys('poe1');
+    stubCollapseStorage({ [keys.isCollapsed]: false });
+    const prefsOutcome = await createPreferencesModule('poe1', createInMemoryPreferencesStorage());
+    if (!prefsOutcome.ok) throw new Error('preferences unavailable');
+    prefModuleHolder.loader = async () => prefsOutcome;
+
+    // 模擬目前在背景的分頁：收到外部取消釘住時應主動收合，不留殘餘浮層
+    const visibilitySpy = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const bgTab = withSetup(() =>
+      useSidebarPreferencesSync({
+        version: 'poe1',
+        onCollapsedTabTopChange: vi.fn(),
+      }),
+    );
+    await flushPromises();
+    expect(bgTab.result.isCollapsed.value).toBe(false);
+
+    await prefsOutcome.value.update({ sidebarPinned: false });
+    await flushPromises();
+    expect(bgTab.result.sidebarPinned.value).toBe(false);
+    expect(bgTab.result.isCollapsed.value).toBe(true);
+    bgTab.unmount();
+
+    // 模擬前景主動按圖釘取消釘住的分頁：維持展開供使用者繼續操作
+    visibilitySpy.mockReturnValue('visible');
+    await prefsOutcome.value.update({ sidebarPinned: true });
+    window.sessionStorage.clear();
+    const activeTab = withSetup(() =>
+      useSidebarPreferencesSync({
+        version: 'poe1',
+        onCollapsedTabTopChange: vi.fn(),
+      }),
+    );
+    await flushPromises();
+    expect(activeTab.result.isCollapsed.value).toBe(false);
+
+    activeTab.result.setSidebarPinned(false);
+    await flushPromises();
+    expect(activeTab.result.sidebarPinned.value).toBe(false);
+    expect(activeTab.result.isCollapsed.value).toBe(false);
+    activeTab.unmount();
+  });
+
+  it('keeps the LiveSearch Primary Page pinned, expanded on load, and isolated from normal page collapse storage', async () => {
+    const keys = createVersionedStorageKeys('poe1');
+    const { set } = stubCollapseStorage({ [keys.isCollapsed]: true });
     await loadUnpinnedPreferences();
 
     const { result, unmount } = withSetup(() =>
@@ -667,11 +712,16 @@ describe('useSidebarPreferencesSync', () => {
         version: 'poe1',
         alwaysPinned: true,
         onCollapsedTabTopChange: vi.fn(),
-        onExternalCollapseChange: vi.fn(),
       }),
     );
     await flushPromises();
     expect(result.sidebarPinned.value).toBe(true);
+    expect(result.isCollapsed.value).toBe(false);
+
+    // 主控台手動收合不應污染一般搜尋頁的 isCollapsed_<version>
+    result.toggleCollapse();
+    expect(result.isCollapsed.value).toBe(true);
+    expect(set).not.toHaveBeenCalled();
     unmount();
   });
 });

@@ -179,9 +179,7 @@ describe('Sidebar Teardown Ownership', () => {
       expect(affixModalHostSource).toContain('removeCloseAffixModalListener()');
       expect(affixModalHostSource).toContain('removeOpenAffixModalListener()');
       expect(sidebarPrefsSyncSource).toContain('stopPreferences?.()');
-      expect(sidebarPrefsSyncSource).toContain(
-        'chrome.storage.onChanged.removeListener(handleStorageChange)',
-      );
+      expect(sidebarPrefsSyncSource).not.toContain('chrome.storage.onChanged');
       expect(sidebarGeometrySource).toContain("document.body.style.removeProperty('user-select')");
       expect(sidebarGeometrySource).toContain("document.body.style.removeProperty('cursor')");
     });

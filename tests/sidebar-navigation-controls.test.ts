@@ -167,6 +167,7 @@ describe('Sidebar Navigation Controls Migration', () => {
   let app: any;
 
   beforeEach(() => {
+    window.sessionStorage.clear();
     mockStorage = {};
     activeMockPreferences = {
       sidebarPosition: 'left',
@@ -182,10 +183,8 @@ describe('Sidebar Navigation Controls Migration', () => {
   });
 
   afterEach(() => {
-    if (app) {
-      app.unmount();
-      app = null;
-    }
+    app?.unmount();
+    app = null;
     container.remove();
     document.body.innerHTML = '';
   });

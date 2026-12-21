@@ -4,6 +4,19 @@ import { effectScope, shallowRef } from 'vue';
 import { useSidebarExternalCommands } from '@/components/sidebar/composables/useSidebarExternalCommands';
 import { dispatchPoeEvent } from '@/utils/event-contracts';
 
+const toggleMessageListeners = vi.hoisted(() => new Set<() => void>());
+vi.mock('@/utils/extension-protocol', () => ({
+  extensionMessaging: {
+    onMessage: vi.fn((name: string, cb: () => void) => {
+      if (name === 'sidebar:toggle') {
+        toggleMessageListeners.add(cb);
+        return () => toggleMessageListeners.delete(cb);
+      }
+      return () => {};
+    }),
+  },
+}));
+
 function setup({ collapsed = true, guideIdle = true, boardVisible = true } = {}) {
   const isCollapsed = shallowRef(collapsed);
   const toggleCollapse = vi.fn(() => {
@@ -35,8 +48,20 @@ describe('useSidebarExternalCommands', () => {
   it('ignores the hotkey while the page guide controls the sidebar', () => {
     const { toggleCollapse, stop } = setup({ guideIdle: false });
     dispatchPoeEvent('poexd-toggle-sidebar');
+    toggleMessageListeners.forEach((cb) => cb());
     expect(toggleCollapse).not.toHaveBeenCalled();
     stop();
+  });
+
+  it('toggles the sidebar on toolbar action messages and unregisters on dispose', () => {
+    const { isCollapsed, stop } = setup({ collapsed: true });
+    expect(toggleMessageListeners.size).toBe(1);
+    toggleMessageListeners.forEach((cb) => cb());
+    expect(isCollapsed.value).toBe(false);
+    toggleMessageListeners.forEach((cb) => cb());
+    expect(isCollapsed.value).toBe(true);
+    stop();
+    expect(toggleMessageListeners.size).toBe(0);
   });
 
   it('opens the result board and expands only when the board tab is available', () => {

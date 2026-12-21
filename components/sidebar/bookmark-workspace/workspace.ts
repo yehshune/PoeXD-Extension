@@ -586,7 +586,6 @@ export function createBookmarkWorkspace(
   /** 載入資料並開始監聽；`alongside` 與資料載入並行，全部完成才結束載入狀態。 */
   const start = async (startOptions: { alongside?: Promise<unknown> } = {}): Promise<void> => {
     track(covers.startCapture());
-    track(collapse.watchStorage());
     try {
       const [, bookmarkOutcome] = await Promise.all([
         startOptions.alongside,

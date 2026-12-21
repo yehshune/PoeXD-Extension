@@ -166,6 +166,7 @@ function stubChromeStorage(
 
 describe('Sidebar pane lifecycle (blackbox mounted behavior)', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
     lifecycle.reset();
     resetI18nStateForTests('zh-TW');
     prefMock.storage = createInMemoryPreferencesStorage();

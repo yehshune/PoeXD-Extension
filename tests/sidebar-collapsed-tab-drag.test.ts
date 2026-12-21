@@ -3,7 +3,7 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick, onMounted } from 'vue';
 import Sidebar from '@/components/Sidebar.vue';
-import { listenPoeEvent } from '@/utils/event-contracts';
+import { dispatchPoeEvent, listenPoeEvent } from '@/utils/event-contracts';
 
 vi.mock('@/components/sidebar/FilterPane.vue', () => ({
   default: defineComponent({ name: 'FilterPane', setup: () => () => h('div') }),
@@ -92,6 +92,7 @@ describe('Sidebar collapsed tab drag', () => {
   let app: ReturnType<typeof createApp> | null = null;
 
   beforeEach(() => {
+    window.sessionStorage.clear();
     mockStorage = {};
     storageListeners.clear();
     snapshot = {
@@ -197,10 +198,10 @@ describe('Sidebar collapsed tab drag', () => {
     await nextTick();
     expect(tab().getAttribute('data-dragging')).toBe('true');
 
-    // 模擬外部（例如擴充圖示或跨分頁同步）展開側邊欄
-    await (globalThis as any).chrome.storage.local.set({ isCollapsed_poe2: false });
+    // 模擬外部指令（快捷鍵或擴充圖示）展開再收合側邊欄
+    dispatchPoeEvent('poexd-toggle-sidebar');
     await settle();
-    await (globalThis as any).chrome.storage.local.set({ isCollapsed_poe2: true });
+    dispatchPoeEvent('poexd-toggle-sidebar');
     await settle();
 
     expect(tab().getAttribute('data-dragging')).toBeNull();

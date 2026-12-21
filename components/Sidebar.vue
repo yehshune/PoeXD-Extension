@@ -136,7 +136,6 @@ const {
   version,
   alwaysPinned: pageRole === 'live-search-primary',
   onCollapsedTabTopChange: (top) => syncCollapsedTabTop(top),
-  onExternalCollapseChange: () => finishCollapseAnimation(),
   onPreferencesLoaded: () => attachPageGuideHost(),
   onModulePrefsChanged: (prefs) => {
     if (
@@ -150,12 +149,11 @@ const {
 
 provide(FONT_SIZE_SCALE_PREVIEW_KEY, setPreviewFontSizeScale);
 
-const { collapseAnimation, showCollapsedTab, playCollapseAnimation, finishCollapseAnimation } =
-  useSidebarCollapseAnimation({
-    wrapperEl: sidebarWrapperEl,
-    isCollapsed,
-    sidebarPosition,
-  });
+const { collapseAnimation, showCollapsedTab, playCollapseAnimation } = useSidebarCollapseAnimation({
+  wrapperEl: sidebarWrapperEl,
+  isCollapsed,
+  sidebarPosition,
+});
 
 const toggleCollapse = () => {
   toggleSidebarCollapse(playCollapseAnimation);

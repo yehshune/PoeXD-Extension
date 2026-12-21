@@ -2,11 +2,6 @@ import { ref, computed, type Ref, type ComputedRef } from 'vue';
 import type { BookmarkGroup } from '../bookmark-types';
 import { getFolderSubtreeIds } from '@/utils/bookmark-folder-tree';
 
-export interface BookmarkStorageChange<T = unknown> {
-  oldValue?: T;
-  newValue?: T;
-}
-
 export interface BookmarkCollapseDeps {
   groups: Ref<readonly BookmarkGroup[]> | ComputedRef<readonly BookmarkGroup[]>;
   searchQuery: Readonly<Ref<string>>;
@@ -17,7 +12,10 @@ export interface BookmarkCollapseDeps {
 const toStringList = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 
-/** Workspace 內部的收合部件；收合狀態的變動由 Workspace 的樹狀態反應式同步，不需呼叫任何 sortable。 */
+/**
+ * Workspace 內部的收合部件；收合狀態由 Workspace 的樹狀態反應式同步，不需呼叫任何 sortable。
+ * 收合狀態只在啟動時讀取、操作時寫回作為新分頁預設，不監聽其他分頁的收合變動，避免正在瀏覽的資料夾被收起。
+ */
 export function createBookmarkCollapse(deps: BookmarkCollapseDeps) {
   const { groups, searchQuery, storageKey, isEditing } = deps;
 
@@ -34,23 +32,6 @@ export function createBookmarkCollapse(deps: BookmarkCollapseDeps) {
     if (typeof chrome !== 'undefined' && chrome.storage?.local) {
       await chrome.storage.local.set({ [storageKey]: Array.from(collapsedGroupIds.value) });
     }
-  };
-
-  const handleStorageChange = (changes: Record<string, BookmarkStorageChange>) => {
-    const change = changes[storageKey];
-    if (!change) return;
-    const nextValues = toStringList(change.newValue);
-    // 本分頁自己寫入後的回呼內容與目前狀態相同；略過可避免整棵樹因 Set 置換而全面重繪。
-    const current = collapsedGroupIds.value;
-    if (nextValues.length === current.size && nextValues.every((id) => current.has(id))) return;
-    collapsedGroupIds.value = new Set(nextValues);
-  };
-
-  /** 監聽其他分頁寫入；回傳取消監聽。 */
-  const watchStorage = (): (() => void) => {
-    if (typeof chrome === 'undefined' || !chrome.storage?.onChanged) return () => {};
-    chrome.storage.onChanged.addListener(handleStorageChange);
-    return () => chrome.storage.onChanged.removeListener(handleStorageChange);
   };
 
   const isGroupCollapsed = (id: string): boolean => {
@@ -121,8 +102,6 @@ export function createBookmarkCollapse(deps: BookmarkCollapseDeps) {
   return {
     collapsedGroupIds,
     load,
-    watchStorage,
-    handleStorageChange,
     isGroupCollapsed,
     toggleGroupCollapse,
     expandAll,

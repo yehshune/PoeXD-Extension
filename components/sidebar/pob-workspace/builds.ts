@@ -500,8 +500,8 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
   };
 
   /**
-   * 以本機資料重新同步畫面（其他分頁的變更、或本分頁寫入失敗後）。代碼沒變的 build 不重新解碼；
-   * 這個分頁還有未寫完的變更時延後到寫完再同步，避免畫面跳回舊狀態。
+   * 以本機資料重新同步畫面（其他分頁的變更、或本分頁寫入失敗後）。代碼沒變的 build 不重新解碼，
+   * 並保留本分頁既有 build 的收合狀態；有未寫完的變更時延後到寫完再同步，避免畫面跳回舊狀態。
    */
   async function syncFromStore(): Promise<void> {
     if (disposed) return;
@@ -533,13 +533,13 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
     const next = await Promise.all(
       stored.map(async (entry): Promise<Session | undefined> => {
         const existing = current.get(entry.id);
-        if (existing && existing.code === entry.code) {
-          const synced = sessionFrom(existing.build, entry);
-          // 內容沒變（多半是這個分頁自己剛寫入）時沿用原物件，畫面不重新計算
+        const localEntry = existing ? { ...entry, collapsed: existing.collapsed } : entry;
+        if (existing && existing.code === localEntry.code) {
+          const synced = sessionFrom(existing.build, localEntry);
           return isSameSession(existing, synced) ? existing : synced;
         }
         try {
-          return await toSession(entry);
+          return await toSession(localEntry);
         } catch (error) {
           // 解不開時保留畫面上原本的版本（若有），不讓 build 無聲消失
           console.error(`[PoeXD] 無法解碼本機的 PoB build ${entry.id}:`, error);

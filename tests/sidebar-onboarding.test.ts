@@ -3,6 +3,7 @@
 import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick, onMounted } from 'vue';
 import Sidebar from '@/components/Sidebar.vue';
+import { dispatchPoeEvent } from '@/utils/event-contracts';
 import { ONBOARDING_STORAGE_KEY } from '@/utils/onboarding';
 import { extensionMessaging } from '@/utils/extension-protocol';
 import { selectRekaOption } from './helpers/vue-test';
@@ -118,6 +119,7 @@ describe('Sidebar first-install onboarding', () => {
   let app: ReturnType<typeof createApp> | null = null;
 
   beforeEach(() => {
+    window.sessionStorage.clear();
     mockStorage = {};
     storageListeners.clear();
     snapshot = {
@@ -211,11 +213,17 @@ describe('Sidebar first-install onboarding', () => {
     });
   });
 
-  it('starts the tour when expanded from another tab via storage', async () => {
+  it('starts the tour when expanded via toggle command, while ignoring another tab storage write', async () => {
     await mountSidebar({ [ONBOARDING_STORAGE_KEY]: freshInstall, isCollapsed_poe2: true });
     expect(query('[data-onboarding-hint]')).not.toBeNull();
 
+    // 其他分頁寫入 storage 不應強行展開此分頁
     await (globalThis as any).chrome.storage.local.set({ isCollapsed_poe2: false });
+    await settle();
+    expect(queryDoc('[data-page-guide-bubble]')).toBeNull();
+
+    // 透過本分頁切換指令（快捷鍵或擴充圖示）展開時才觸發導覽
+    dispatchPoeEvent('poexd-toggle-sidebar');
     await settle();
     expect(mockStorage[ONBOARDING_STORAGE_KEY]).toMatchObject({
       expandHintPending: false,

@@ -1,5 +1,5 @@
-import { createVersionedStorageKeys, readStorageValue } from './storage-contracts';
-import { detectTradeContextFromUrl, type PoeVersion, type TradeUrlContext } from './trade-context';
+import { extensionMessaging } from './extension-protocol';
+import { detectTradeContextFromUrl, type TradeUrlContext } from './trade-context';
 import { isTradePagePath } from './trade-route-boundary';
 
 export const DEFAULT_ACTION_POPUP = 'popup.html';
@@ -51,11 +51,6 @@ export interface ActionTabsApiLike {
   };
 }
 
-export interface ActionSidebarStorage {
-  get<T = any>(keys: string | string[]): Promise<Record<string, T>>;
-  set(items: Record<string, any>): Promise<void>;
-}
-
 export interface ActionRuntimeApiLike {
   onInstalled?: {
     addListener(callback: () => void): void;
@@ -70,8 +65,9 @@ export interface ActionRuntimeApiLike {
 export interface ActionSidebarToggleOptions {
   action?: ActionApiLike;
   tabs?: ActionTabsApiLike;
-  storage?: ActionSidebarStorage;
   runtime?: ActionRuntimeApiLike;
+  /** 通知指定分頁切換側邊欄；預設透過 extensionMessaging 送往該分頁 */
+  sendToggle?: (tabId: number) => Promise<void> | void;
 }
 
 function pickTabUrl(...candidates: Array<string | undefined>): string | undefined {
@@ -94,7 +90,7 @@ function isSidebarTradeUrl(rawUrl?: string): TradeUrlContext {
 }
 
 /**
- * 市集分頁移除 popup（改由 action.onClicked 直接切換側邊欄），非市集分頁保留快速入口 popup。
+ * 市集分頁移除 popup（改由 action.onClicked 直接切換該分頁的側邊欄），非市集分頁保留快速入口 popup。
  */
 export function resolveActionPopupForUrl(url?: string): string {
   return isSidebarTradeUrl(url).isTradePage ? '' : DEFAULT_ACTION_POPUP;
@@ -114,42 +110,20 @@ export async function syncTabActionPopup(
   }
 }
 
-export async function toggleSidebarCollapsedForVersion(
-  version: PoeVersion,
-  storage: ActionSidebarStorage,
-): Promise<boolean> {
-  const keys = createVersionedStorageKeys(version);
-  const data = await storage.get([keys.isCollapsed, 'isCollapsed']);
-  const currentCollapsed = readStorageValue(data, keys.isCollapsed, 'isCollapsed', true);
-  const nextCollapsed = !currentCollapsed;
-  await storage.set({ [keys.isCollapsed]: nextCollapsed });
-  return nextCollapsed;
-}
-
 export function registerActionSidebarToggle(options: ActionSidebarToggleOptions = {}): () => void {
   const action: ActionApiLike | undefined =
     options.action ?? (typeof chrome !== 'undefined' ? chrome?.action : undefined);
   const tabs: ActionTabsApiLike | undefined =
     options.tabs ?? (typeof chrome !== 'undefined' ? chrome?.tabs : undefined);
-  const storage: ActionSidebarStorage | undefined =
-    options.storage ?? (typeof chrome !== 'undefined' ? chrome?.storage?.local : undefined);
   const runtime: ActionRuntimeApiLike | undefined =
     options.runtime ?? (typeof chrome !== 'undefined' ? chrome?.runtime : undefined);
+  const sendToggle =
+    options.sendToggle ??
+    ((tabId: number) => extensionMessaging.sendMessage('sidebar:toggle', undefined, tabId));
 
-  if (!action || !tabs || !storage) {
+  if (!action || !tabs) {
     return () => {};
   }
-
-  // 依遊戲版本序列化點擊切換，避免連點時讀到同一個舊值
-  const toggleChains: Partial<Record<PoeVersion, Promise<boolean>>> = {};
-  const queueToggle = (version: PoeVersion): Promise<boolean> => {
-    const previous = toggleChains[version] ?? Promise.resolve(true);
-    const next = previous
-      .catch(() => true)
-      .then(() => toggleSidebarCollapsedForVersion(version, storage));
-    toggleChains[version] = next;
-    return next;
-  };
 
   const syncTabById = async (tabId: number) => {
     try {
@@ -181,8 +155,9 @@ export function registerActionSidebarToggle(options: ActionSidebarToggleOptions 
       void syncTabActionPopup(tab?.id, url, action);
       return;
     }
-    void queueToggle(context.version).catch((error: unknown) => {
-      console.error('[Action Sidebar Toggle] 切換側邊欄顯示失敗:', error);
+    if (tab?.id === undefined) return;
+    void Promise.resolve(sendToggle(tab.id)).catch(() => {
+      // 分頁尚未注入 content script（例如驗證頁或剛重新整理）時安全忽略
     });
   };
 

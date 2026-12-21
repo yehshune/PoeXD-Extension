@@ -69,15 +69,19 @@ describe('Bookmark Workspace — collapse', () => {
     expect(workspace.tree.isGroupCollapsed('group-2')).toBe(false);
   });
 
-  it('syncs collapsed groups when storage change occurs', async () => {
+  it('keeps open tab collapsed groups independent when another tab writes to storage', async () => {
     const { workspace } = await setup();
 
-    storageChangeListener?.({
-      [storageKey]: { newValue: ['group-2'] },
-    });
+    expect(storageChangeListener).toBeNull();
+    storageStore[storageKey] = ['group-2'];
 
     expect(workspace.tree.isGroupCollapsed('group-1')).toBe(false);
-    expect(workspace.tree.isGroupCollapsed('group-2')).toBe(true);
+    expect(workspace.tree.isGroupCollapsed('group-2')).toBe(false);
+
+    // 新開的分頁仍會繼承 storage 裡的最新收合狀態
+    const freshTab = await setup();
+    expect(freshTab.workspace.tree.isGroupCollapsed('group-1')).toBe(false);
+    expect(freshTab.workspace.tree.isGroupCollapsed('group-2')).toBe(true);
   });
 
   it('toggles collapse state, persists to storage, and updates sortableKey', async () => {
@@ -190,18 +194,19 @@ describe('Bookmark Workspace — collapse', () => {
 
   it('does not falsely report isAllCollapsed when stale IDs are present in set', async () => {
     storageStore[storageKey] = ['stale-1', 'stale-2'];
-    const { workspace } = await setup();
-
+    const { workspace: ws1 } = await setup();
     // Set has 2 items (stale-1, stale-2), so size == 2, but neither is in dummyGroups
-    expect(workspace.tree.isAllCollapsed.value).toBe(false);
+    expect(ws1.tree.isAllCollapsed.value).toBe(false);
 
     // Set has group-1 and stale-1 (size == 2), but group-2 is not collapsed
-    storageChangeListener?.({ [storageKey]: { newValue: ['group-1', 'stale-1'] } });
-    expect(workspace.tree.isAllCollapsed.value).toBe(false);
+    storageStore[storageKey] = ['group-1', 'stale-1'];
+    const { workspace: ws2 } = await setup();
+    expect(ws2.tree.isAllCollapsed.value).toBe(false);
 
     // Set has both group-1 and group-2 (plus stale-1) -> all active groups are collapsed
-    storageChangeListener?.({ [storageKey]: { newValue: ['group-1', 'group-2', 'stale-1'] } });
-    expect(workspace.tree.isAllCollapsed.value).toBe(true);
+    storageStore[storageKey] = ['group-1', 'group-2', 'stale-1'];
+    const { workspace: ws3 } = await setup();
+    expect(ws3.tree.isAllCollapsed.value).toBe(true);
   });
 
   it('handles arbitrary depth nested folders in collapseAll and expandAll', async () => {
