@@ -14,7 +14,12 @@ import { syncUiRuntimeTokens } from '@/lib/tokens';
 import { applyThemeFromPreferences } from '@/lib/theme/theme-runtime';
 import { appendShadowHostStyle } from './shadow-host-style';
 import { collapsedTabTopCss } from '@/utils/collapsed-tab-position';
-import { PAGE_FRAME_CSS_SELECTOR, queryPageFrame } from '@/utils/trade-page-dom';
+import {
+  LAYOUT_WRAPPER_SELECTOR,
+  PAGE_FRAME_CSS_SELECTOR,
+  TRADE_ROOT_SELECTOR,
+  queryPageFrame,
+} from '@/utils/trade-page-dom';
 import {
   SIDEBAR_INSET_LEFT_ATTR,
   SIDEBAR_INSET_LEFT_VAR,
@@ -23,9 +28,126 @@ import {
   SIDEBAR_LAYOUT_STYLE_ID,
   TOAST_HOST_TAG,
 } from '@/utils/sidebar-viewport-insets';
+import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
+import {
+  TWO_COLUMN_DEFAULT_MAX_WIDTH,
+  TWO_COLUMN_MIN_CONTENT_WIDTH,
+  isTwoColumnEligiblePath,
+  resolveTwoColumnMaxWidthPx,
+} from '@/utils/two-column-layout';
+import type { TwoColumnMaxWidth } from '@/utils/preferences-contract';
 
 const POEXD_HOST_Z_INDEX = '2147483645';
 const LAYOUT_STYLE_ID = SIDEBAR_LAYOUT_STYLE_ID;
+
+export interface SidebarPagePushInput {
+  /** 側邊欄展開時的寬度（px） */
+  sidebarWidth: number;
+  /** 頁面容器（.content / #app）未被推開時的可用寬度（px） */
+  frameWidth: number | null;
+  /** 官方置中主內容區的自然最大寬度（px）；滿寬或無法量測時為 null */
+  naturalContentWidth: number | null;
+}
+
+/**
+ * 依官方頁面置中內容區的左右留白計算實際需要推開頁面容器的寬度（px）：
+ * - 單側自然留白 = freeSpace / 2（freeSpace = max(0, frameWidth - naturalContentWidth)）
+ * - W <= 單側留白：不推官方頁面（0）
+ * - 單側留白 < W < freeSpace：推 2W - freeSpace，讓內容區剛好避開側邊欄（優先吃對側留白，不壓縮內容）
+ * - W >= freeSpace 或無法得知內容上限／滿寬：推滿 W
+ */
+export function computeSidebarPagePush({
+  sidebarWidth,
+  frameWidth,
+  naturalContentWidth,
+}: SidebarPagePushInput): number {
+  const width = Math.max(0, sidebarWidth);
+  if (
+    width === 0 ||
+    frameWidth === null ||
+    naturalContentWidth === null ||
+    !Number.isFinite(frameWidth) ||
+    !Number.isFinite(naturalContentWidth) ||
+    frameWidth <= 0 ||
+    naturalContentWidth <= 0
+  ) {
+    return width;
+  }
+  const freeSpace = Math.max(0, frameWidth - naturalContentWidth);
+  const rawPush = 2 * width - freeSpace;
+  return Math.min(width, Math.max(0, Math.ceil(rawPush)));
+}
+
+function parsePixelLength(raw: string): number | null {
+  if (!raw || raw === 'none' || !raw.endsWith('px')) return null;
+  const parsed = Number.parseFloat(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function readPageFrameWidth(contentEl: HTMLElement | null): number | null {
+  const parent = contentEl?.parentElement;
+  if (parent && parent.clientWidth > 0) {
+    const style = getComputedStyle(parent);
+    const padLeft = Number.parseFloat(style.paddingLeft) || 0;
+    const padRight = Number.parseFloat(style.paddingRight) || 0;
+    const inner = parent.clientWidth - padLeft - padRight;
+    if (inner > 0) return inner;
+  }
+  const docWidth = document.documentElement?.clientWidth ?? 0;
+  return docWidth > 0 ? docWidth : null;
+}
+
+interface NaturalContentContext {
+  pageRole: TradePageRole;
+  twoColumnEnabled: boolean;
+  twoColumnMaxWidth: TwoColumnMaxWidth;
+  frameWidth: number | null;
+  sidebarWidth: number;
+}
+
+function readNaturalContentWidth({
+  pageRole,
+  twoColumnEnabled,
+  twoColumnMaxWidth,
+  frameWidth,
+  sidebarWidth,
+}: NaturalContentContext): number | null {
+  const isTwoColumnActive = document.documentElement?.getAttribute(TWO_COLUMN_ATTR) === 'active';
+  const willBeTwoColumn =
+    twoColumnEnabled &&
+    pageRole === 'normal' &&
+    isTwoColumnEligiblePath(window.location.pathname) &&
+    frameWidth !== null &&
+    frameWidth - sidebarWidth >= TWO_COLUMN_MIN_CONTENT_WIDTH;
+
+  if (isTwoColumnActive || willBeTwoColumn) {
+    const prefCap = resolveTwoColumnMaxWidthPx(twoColumnMaxWidth);
+    if (prefCap !== null) return prefCap;
+    if (twoColumnMaxWidth === 'full') return null;
+    const wrapper = document.querySelector<HTMLElement>(LAYOUT_WRAPPER_SELECTOR);
+    return wrapper ? parsePixelLength(getComputedStyle(wrapper).maxWidth) : null;
+  }
+
+  const tradeRoot = document.querySelector<HTMLElement>(TRADE_ROOT_SELECTOR);
+  if (!tradeRoot) return null;
+  const rootMaxWidth = parsePixelLength(getComputedStyle(tradeRoot).maxWidth);
+  if (rootMaxWidth !== null) return rootMaxWidth;
+
+  // 新版頁框（pathofexile2.com）可能把 max-width 設在 main.trade__main 底下的 .top / .results
+  const sections = Array.from(tradeRoot.children).filter(
+    (child): child is HTMLElement =>
+      (child.classList.contains('top') || child.classList.contains('results')) &&
+      getComputedStyle(child).display !== 'none',
+  );
+  if (sections.length === 0) return null;
+  let maxSectionWidth = 0;
+  for (const section of sections) {
+    const cap = parsePixelLength(getComputedStyle(section).maxWidth);
+    if (cap === null) return null;
+    if (cap > maxSectionWidth) maxSectionWidth = cap;
+  }
+  return maxSectionWidth > 0 ? maxSectionWidth : null;
+}
 
 interface PageLayoutState {
   collapsed: boolean;
@@ -33,12 +155,17 @@ interface PageLayoutState {
   pinned: boolean;
   position: 'left' | 'right';
   width: number;
+  frameWidth: number | null;
+  naturalContentWidth: number | null;
 }
 
 interface ResolvedPageLayoutMetrics {
   pageWidth: string;
   pageMarginLeft: number;
   pageMarginRight: number;
+  /** 側邊欄在視窗左右佔用的實際寬度，供 Toast 與浮層避讓 */
+  viewportInsetLeft: number;
+  viewportInsetRight: number;
 }
 
 function resolvePageLayoutMetrics({
@@ -46,15 +173,24 @@ function resolvePageLayoutMetrics({
   pinned,
   position,
   width,
+  frameWidth,
+  naturalContentWidth,
 }: PageLayoutState): ResolvedPageLayoutMetrics {
   const reserves = pinned && !collapsed;
-  const pageWidth = reserves ? `calc(100% - ${width}px)` : '100%';
-  const pageMarginLeft = position === 'left' && reserves ? width : 0;
-  const pageMarginRight = position === 'right' && reserves ? width : 0;
+  const pagePush = reserves
+    ? computeSidebarPagePush({ sidebarWidth: width, frameWidth, naturalContentWidth })
+    : 0;
+  const pageWidth = pagePush > 0 ? `calc(100% - ${pagePush}px)` : '100%';
+  const pageMarginLeft = position === 'left' ? pagePush : 0;
+  const pageMarginRight = position === 'right' ? pagePush : 0;
+  const viewportInsetLeft = position === 'left' && reserves ? width : 0;
+  const viewportInsetRight = position === 'right' && reserves ? width : 0;
   return {
     pageWidth,
     pageMarginLeft,
     pageMarginRight,
+    viewportInsetLeft,
+    viewportInsetRight,
   };
 }
 
@@ -64,12 +200,13 @@ function resolvePageLayoutMetrics({
  *   逐幀改動寬度會觸發整頁重排與重繪掉幀；僅保留側邊欄自身純 GPU `transform` 滑動動畫。
  * - Toast 邊距變數限定在 `poexd-toast-container` 而非 `:root`，避免改動側欄寬度時觸發整份官方文件樣式重算。
  */
-function buildPageLayoutCss(state: PageLayoutState): string {
-  const { pageWidth, pageMarginLeft, pageMarginRight } = resolvePageLayoutMetrics(state);
+function buildPageLayoutCss(metrics: ResolvedPageLayoutMetrics): string {
+  const { pageWidth, pageMarginLeft, pageMarginRight, viewportInsetLeft, viewportInsetRight } =
+    metrics;
   return `
       ${TOAST_HOST_TAG} {
-        ${SIDEBAR_INSET_LEFT_VAR}: ${pageMarginLeft}px;
-        ${SIDEBAR_INSET_RIGHT_VAR}: ${pageMarginRight}px;
+        ${SIDEBAR_INSET_LEFT_VAR}: ${viewportInsetLeft}px;
+        ${SIDEBAR_INSET_RIGHT_VAR}: ${viewportInsetRight}px;
       }
       ${PAGE_FRAME_CSS_SELECTOR} {
         transition: none !important;
@@ -102,8 +239,11 @@ function syncToastHostInsets(marginLeft: number, marginRight: number): void {
   toastHost.style.setProperty(SIDEBAR_INSET_RIGHT_VAR, `${marginRight}px`);
 }
 
-function applyDirectContentLayout(contentEl: HTMLElement, state: PageLayoutState): void {
-  const { pageWidth, pageMarginLeft, pageMarginRight } = resolvePageLayoutMetrics(state);
+function applyDirectContentLayout(
+  contentEl: HTMLElement,
+  metrics: ResolvedPageLayoutMetrics,
+): void {
+  const { pageWidth, pageMarginLeft, pageMarginRight } = metrics;
   contentEl.style.setProperty('transition', 'none', 'important');
   contentEl.style.setProperty('width', pageWidth, 'important');
   contentEl.style.setProperty('margin-left', `${pageMarginLeft}px`, 'important');
@@ -147,17 +287,27 @@ export async function reserveSidebarPageLayout(
   const collapsed = await readSidebarCollapsed(version);
   if (isDisposed() || document.getElementById(LAYOUT_STYLE_ID)) return remove;
   const prefs = preferences.read();
+  const contentEl = queryPageFrame();
+  const frameWidth = readPageFrameWidth(contentEl);
   const state: PageLayoutState = {
     collapsed,
     pinned: prefs.sidebarPinned !== false,
     position: prefs.sidebarPosition,
     width: prefs.sidebarWidth,
+    frameWidth,
+    naturalContentWidth: readNaturalContentWidth({
+      pageRole: 'normal',
+      twoColumnEnabled: Boolean(prefs.enableTwoColumnLayout),
+      twoColumnMaxWidth: prefs.twoColumnMaxWidth ?? TWO_COLUMN_DEFAULT_MAX_WIDTH,
+      frameWidth,
+      sidebarWidth: prefs.sidebarWidth,
+    }),
   };
   const layoutStyle = ensureLayoutStyle();
   const metrics = resolvePageLayoutMetrics(state);
-  syncLayoutInsetAttrs(layoutStyle, metrics.pageMarginLeft, metrics.pageMarginRight);
-  syncToastHostInsets(metrics.pageMarginLeft, metrics.pageMarginRight);
-  layoutStyle.textContent = buildPageLayoutCss(state);
+  syncLayoutInsetAttrs(layoutStyle, metrics.viewportInsetLeft, metrics.viewportInsetRight);
+  syncToastHostInsets(metrics.viewportInsetLeft, metrics.viewportInsetRight);
+  layoutStyle.textContent = buildPageLayoutCss(metrics);
   return remove;
 }
 
@@ -259,6 +409,9 @@ export async function mountSidebarLayout(
   const resolvePinned = (prefs: { sidebarPinned?: boolean }) =>
     pageRole === 'live-search-primary' || prefs.sidebarPinned !== false;
   let currentPinned = resolvePinned(initialPreferences);
+  let currentTwoColumnEnabled = Boolean(initialPreferences.enableTwoColumnLayout);
+  let currentTwoColumnMaxWidth: TwoColumnMaxWidth =
+    initialPreferences.twoColumnMaxWidth ?? TWO_COLUMN_DEFAULT_MAX_WIDTH;
   let collapsedTop = initialPreferences.collapsedTabTop;
   let isModalActive = false;
   let currentScale = initialPreferences.fontSizeScale ?? 1;
@@ -302,34 +455,43 @@ export async function mountSidebarLayout(
   let isResizing = false;
   let appliedLayoutCss = layoutStyle.textContent ?? '';
   /** 同值不重寫：改 <style> 文字會讓整份官方文件重新解析與重算樣式 */
-  const writeLayoutCss = (state: PageLayoutState) => {
-    const css = buildPageLayoutCss(state);
+  const writeLayoutCss = (metrics: ResolvedPageLayoutMetrics) => {
+    const css = buildPageLayoutCss(metrics);
     if (css === appliedLayoutCss) return;
     layoutStyle.textContent = css;
     appliedLayoutCss = css;
   };
   const updatePageLayout = () => {
+    const contentEl = queryPageFrame();
+    const frameWidth = readPageFrameWidth(contentEl);
     const state: PageLayoutState = {
       collapsed: currentCollapsed,
       pinned: currentPinned,
       position: currentPosition,
       width,
+      frameWidth,
+      naturalContentWidth: readNaturalContentWidth({
+        pageRole,
+        twoColumnEnabled: currentTwoColumnEnabled,
+        twoColumnMaxWidth: currentTwoColumnMaxWidth,
+        frameWidth,
+        sidebarWidth: width,
+      }),
     };
     const metrics = resolvePageLayoutMetrics(state);
-    syncLayoutInsetAttrs(layoutStyle, metrics.pageMarginLeft, metrics.pageMarginRight);
-    syncToastHostInsets(metrics.pageMarginLeft, metrics.pageMarginRight);
+    syncLayoutInsetAttrs(layoutStyle, metrics.viewportInsetLeft, metrics.viewportInsetRight);
+    syncToastHostInsets(metrics.viewportInsetLeft, metrics.viewportInsetRight);
 
-    const contentEl = queryPageFrame();
     if (!contentEl) {
-      writeLayoutCss(state);
+      writeLayoutCss(metrics);
       return;
     }
 
     styledContentEl = contentEl;
-    applyDirectContentLayout(contentEl, state);
+    applyDirectContentLayout(contentEl, metrics);
     // 拖曳寬度期間只寫 inline（熱路徑）；拖曳結束、收合、換邊等低頻事件時同步 <style> 當備援，
     // 避免官方重建頁面容器讓 inline 消失後套到預留版面時的過期寬度
-    if (!isResizing) writeLayoutCss(state);
+    if (!isResizing) writeLayoutCss(metrics);
   };
   const updateLayout = () => {
     updateWrapper();
@@ -340,11 +502,30 @@ export async function mountSidebarLayout(
   syncUiScalingVariables(initialPreferences);
   updateLayout();
   ui.mount();
+  const handleWindowResize = () => {
+    if (currentPinned && !currentCollapsed) updatePageLayout();
+  };
+  window.addEventListener('resize', handleWindowResize);
+  const twoColumnObserver =
+    typeof MutationObserver !== 'undefined' && document.documentElement
+      ? new MutationObserver(() => {
+          if (currentPinned && !currentCollapsed) updatePageLayout();
+        })
+      : null;
+  twoColumnObserver?.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: [TWO_COLUMN_ATTR],
+  });
+
   const cleanups: Array<() => void> = [
+    () => window.removeEventListener('resize', handleWindowResize),
+    () => twoColumnObserver?.disconnect(),
     preferences.subscribe((snapshot) => {
       applyThemeFromPreferences(wrapper, snapshot);
       currentPosition = snapshot.sidebarPosition;
       currentPinned = resolvePinned(snapshot);
+      currentTwoColumnEnabled = Boolean(snapshot.enableTwoColumnLayout);
+      currentTwoColumnMaxWidth = snapshot.twoColumnMaxWidth ?? TWO_COLUMN_DEFAULT_MAX_WIDTH;
       width = snapshot.sidebarWidth;
       collapsedTop = snapshot.collapsedTabTop;
       syncUiScalingVariables(snapshot);

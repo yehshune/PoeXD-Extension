@@ -120,7 +120,7 @@ A newer poexd-data publish of game data that the extension obtains on its own be
 _Avoid_: Remote data, hot update, OTA, live data
 
 **Sidebar Pinning (User-facing: 釘住)**:
-Whether an open Sidebar pushes the official page aside and stays open (**pinned**) or floats over the page and closes on Escape or a press anywhere outside it (**unpinned**). It is a Preference, pinned by default. An unpinned Sidebar opens collapsed on every page load and its open state belongs to that tab alone. The LiveSearch Primary Page is always pinned, because its Sidebar is the console.
+Whether an open Sidebar keeps the official page clear of the Sidebar and stays open (**pinned**, pushing the official page aside only by what exceeds its horizontal whitespace) or floats over the page and closes on Escape or a press anywhere outside it (**unpinned**). It is a Preference, pinned by default. An unpinned Sidebar opens collapsed on every page load and its open state belongs to that tab alone. The LiveSearch Primary Page is always pinned, because its Sidebar is the console.
 _Avoid_: 釘選 (that is Pinned Item), dock, sticky sidebar
 
 **Pinned Item (User-facing: 釘選物品)**:

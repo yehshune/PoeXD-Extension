@@ -1,0 +1,299 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  computeSidebarPagePush,
+  mountSidebarLayout,
+} from '@/entrypoints/content/logic/sidebar-layout';
+import { dispatchPoeEvent } from '@/utils/event-contracts';
+import { readSidebarViewportInsets } from '@/utils/sidebar-viewport-insets';
+import { TWO_COLUMN_ATTR } from '@/utils/two-column-dom-contract';
+
+describe('computeSidebarPagePush (whitespace-aware pinned push)', () => {
+  it('returns 0 when sidebar fits completely within one-side whitespace', () => {
+    // 2560px viewport, 1520px centered trade content -> 520px whitespace on each side
+    expect(
+      computeSidebarPagePush({
+        sidebarWidth: 380,
+        frameWidth: 2560,
+        naturalContentWidth: 1520,
+      }),
+    ).toBe(0);
+    expect(
+      computeSidebarPagePush({
+        sidebarWidth: 520,
+        frameWidth: 2560,
+        naturalContentWidth: 1520,
+      }),
+    ).toBe(0);
+  });
+
+  it('pushes only 2W - freeSpace when sidebar exceeds one-side whitespace but fits within total whitespace', () => {
+    // 1920px viewport, 1520px content -> 400px total whitespace (200px each side)
+    // 300px sidebar overlaps left by 100px -> push container by 200px so centered content shifts 100px to x=300
+    expect(
+      computeSidebarPagePush({
+        sidebarWidth: 300,
+        frameWidth: 1920,
+        naturalContentWidth: 1520,
+      }),
+    ).toBe(200);
+    // Rounds up fractional push so sub-pixel whitespace never causes 1px overlap
+    expect(
+      computeSidebarPagePush({
+        sidebarWidth: 300,
+        frameWidth: 1872.52,
+        naturalContentWidth: 1520,
+      }),
+    ).toBe(248);
+  });
+
+  it('pushes full sidebarWidth when total whitespace is exhausted or content is full-width / unmeasurable', () => {
+    expect(
+      computeSidebarPagePush({
+        sidebarWidth: 420,
+        frameWidth: 1920,
+        naturalContentWidth: 1520,
+      }),
+    ).toBe(420);
+    expect(
+      computeSidebarPagePush({
+        sidebarWidth: 380,
+        frameWidth: 1366,
+        naturalContentWidth: 1520,
+      }),
+    ).toBe(380);
+    expect(
+      computeSidebarPagePush({
+        sidebarWidth: 380,
+        frameWidth: 2560,
+        naturalContentWidth: null,
+      }),
+    ).toBe(380);
+    expect(
+      computeSidebarPagePush({
+        sidebarWidth: 380,
+        frameWidth: null,
+        naturalContentWidth: 1520,
+      }),
+    ).toBe(380);
+  });
+});
+
+describe('mountSidebarLayout whitespace-aware page push integration', () => {
+  const cleanups: Array<() => void> = [];
+
+  beforeEach(() => {
+    (globalThis as any).chrome = {
+      storage: {
+        local: {
+          get: vi.fn(async () => ({ isCollapsed_poe1: false, isCollapsed_poe2: false })),
+          set: vi.fn(async () => {}),
+        },
+      },
+    };
+    (globalThis as any).createShadowRootUi = vi.fn(async (ctx: any, options: any) =>
+      ctx.createShadowRootUi(options),
+    );
+  });
+
+  afterEach(() => {
+    while (cleanups.length > 0) cleanups.pop()?.();
+    document.getElementById('poexd-layout-style')?.remove();
+    document.documentElement.removeAttribute(TWO_COLUMN_ATTR);
+    document.body.innerHTML = '';
+  });
+
+  const createMockCtx = () => {
+    const shadowHost = document.createElement('div');
+    const uiContainer = document.createElement('div');
+    shadowHost.appendChild(uiContainer);
+    return {
+      shadowHost,
+      createShadowRootUi: vi.fn(({ onRemove }: any) => ({
+        shadowHost,
+        uiContainer,
+        mount: () => {
+          document.body.appendChild(shadowHost);
+        },
+        remove: () => {
+          onRemove?.();
+          shadowHost.remove();
+        },
+      })),
+    };
+  };
+
+  const createMockPreferences = (overrides: Record<string, unknown> = {}) => {
+    let current = {
+      sidebarPosition: 'left',
+      sidebarPinned: true,
+      sidebarWidth: 380,
+      enableTwoColumnLayout: false,
+      twoColumnMaxWidth: 'full',
+      theme: 'default',
+      fontSizeScale: 1,
+      densityScale: 1,
+      ...overrides,
+    };
+    const listeners = new Set<(snapshot: any) => void>();
+    return {
+      read: () => current,
+      subscribe: vi.fn((cb: (snapshot: any) => void) => {
+        listeners.add(cb);
+        return () => listeners.delete(cb);
+      }),
+      emit(patch: Record<string, unknown>) {
+        current = { ...current, ...patch };
+        listeners.forEach((cb) => cb(current));
+      },
+    } as any;
+  };
+
+  const mountLegacyTradeFrame = (containerWidth: number, tradeMaxWidth = '1520px', padX = 0) => {
+    const container = document.createElement('div');
+    container.className = 'container-fluid';
+    if (padX > 0) {
+      container.style.paddingLeft = `${padX}px`;
+      container.style.paddingRight = `${padX}px`;
+    }
+    let widthValue = containerWidth;
+    Object.defineProperty(container, 'clientWidth', {
+      configurable: true,
+      get: () => widthValue,
+    });
+    const content = document.createElement('div');
+    content.className = 'content';
+    const wrapper = document.createElement('div');
+    wrapper.className = 'wrapper';
+    const trade = document.createElement('div');
+    trade.id = 'trade';
+    trade.style.maxWidth = tradeMaxWidth;
+    wrapper.appendChild(trade);
+    content.appendChild(wrapper);
+    container.appendChild(content);
+    document.body.appendChild(container);
+    return {
+      container,
+      content,
+      wrapper,
+      trade,
+      setContainerWidth(next: number) {
+        widthValue = next;
+      },
+    };
+  };
+
+  it('does not push .content when left whitespace covers the pinned sidebar, while preserving viewport insets for toast/popovers', async () => {
+    const { content } = mountLegacyTradeFrame(2560, '1520px');
+    const toastHost = document.createElement('poexd-toast-container');
+    document.body.appendChild(toastHost);
+
+    const prefs = createMockPreferences({ sidebarPosition: 'left', sidebarWidth: 380 });
+    const stop = await mountSidebarLayout(createMockCtx(), 'poe1', prefs);
+    if (stop) cleanups.push(stop);
+
+    expect(content.style.getPropertyValue('width')).toBe('100%');
+    expect(content.style.getPropertyValue('margin-left')).toBe('0px');
+    expect(content.style.getPropertyValue('margin-right')).toBe('0px');
+    // Toast 與浮層仍必須避開實際佔用視窗的 380px 側邊欄
+    expect(toastHost.style.getPropertyValue('--poexd-toast-inset-left')).toBe('380px');
+    expect(readSidebarViewportInsets()).toEqual({ left: 380, right: 0 });
+  });
+
+  it('partially pushes .content during live width preview and reacts to window resize', async () => {
+    const { content, setContainerWidth } = mountLegacyTradeFrame(1920, '1520px');
+    const prefs = createMockPreferences({ sidebarPosition: 'left', sidebarWidth: 180 });
+    const stop = await mountSidebarLayout(createMockCtx(), 'poe1', prefs);
+    if (stop) cleanups.push(stop);
+
+    // 180px <= 200px left whitespace -> 0 push
+    expect(content.style.getPropertyValue('margin-left')).toBe('0px');
+    expect(content.style.getPropertyValue('width')).toBe('100%');
+
+    // Drag to 300px -> partial push 2*300 - 400 = 200px
+    dispatchPoeEvent('poexd-sidebar-width-preview', 300);
+    expect(content.style.getPropertyValue('margin-left')).toBe('200px');
+    expect(content.style.getPropertyValue('width')).toBe('calc(100% - 200px)');
+    expect(readSidebarViewportInsets()).toEqual({ left: 300, right: 0 });
+
+    // Drag to 450px -> exceeds 400px freeSpace -> full push 450px
+    dispatchPoeEvent('poexd-sidebar-width-preview', 450);
+    expect(content.style.getPropertyValue('margin-left')).toBe('450px');
+    expect(content.style.getPropertyValue('width')).toBe('calc(100% - 450px)');
+
+    // Browser widens to 2560px -> freeSpace 1040 (520 each side) >= 450 -> push drops back to 0
+    setContainerWidth(2560);
+    window.dispatchEvent(new Event('resize'));
+    expect(content.style.getPropertyValue('margin-left')).toBe('0px');
+    expect(content.style.getPropertyValue('width')).toBe('100%');
+    expect(readSidebarViewportInsets()).toEqual({ left: 450, right: 0 });
+  });
+
+  it('applies symmetric partial push for right-docked pinned sidebar', async () => {
+    const { content } = mountLegacyTradeFrame(1920, '1520px');
+    const prefs = createMockPreferences({ sidebarPosition: 'right', sidebarWidth: 300 });
+    const stop = await mountSidebarLayout(createMockCtx(), 'poe1', prefs);
+    if (stop) cleanups.push(stop);
+
+    expect(content.style.getPropertyValue('margin-left')).toBe('0px');
+    expect(content.style.getPropertyValue('margin-right')).toBe('200px');
+    expect(content.style.getPropertyValue('width')).toBe('calc(100% - 200px)');
+    expect(readSidebarViewportInsets()).toEqual({ left: 0, right: 300 });
+  });
+
+  it('reads .top / .results max-width on the next-frame pathofexile2.com layout when main.trade__main has no max-width', async () => {
+    const app = document.createElement('div');
+    app.id = 'app';
+    const main = document.createElement('main');
+    main.className = 'trade__main';
+    const top = document.createElement('div');
+    top.className = 'top';
+    top.style.maxWidth = '1520px';
+    const results = document.createElement('div');
+    results.className = 'results';
+    results.style.maxWidth = '1520px';
+    main.append(top, results);
+    app.appendChild(main);
+    document.body.appendChild(app);
+    Object.defineProperty(document.body, 'clientWidth', { configurable: true, value: 2560 });
+
+    try {
+      const prefs = createMockPreferences({ sidebarPosition: 'left', sidebarWidth: 380 });
+      const stop = await mountSidebarLayout(createMockCtx(), 'poe2', prefs);
+      if (stop) cleanups.push(stop);
+
+      expect(app.style.getPropertyValue('margin-left')).toBe('0px');
+      expect(app.style.getPropertyValue('width')).toBe('100%');
+      expect(readSidebarViewportInsets()).toEqual({ left: 380, right: 0 });
+    } finally {
+      Object.defineProperty(document.body, 'clientWidth', { configurable: true, value: 0 });
+    }
+  });
+
+  it('follows two-column max-width preference (full vs capped) and reacts when two-column toggles', async () => {
+    const { content } = mountLegacyTradeFrame(2560, '1520px');
+    const prefs = createMockPreferences({
+      sidebarPosition: 'left',
+      sidebarWidth: 380,
+      enableTwoColumnLayout: true,
+      twoColumnMaxWidth: '1600',
+    });
+    document.documentElement.setAttribute(TWO_COLUMN_ATTR, 'active');
+
+    const stop = await mountSidebarLayout(createMockCtx(), 'poe1', prefs);
+    if (stop) cleanups.push(stop);
+
+    // 2560 - 1600 = 960 (480 each side) >= 380 -> 0 push
+    expect(content.style.getPropertyValue('margin-left')).toBe('0px');
+
+    // Switching two-column max width to full -> 0 whitespace -> full 380px push
+    prefs.emit({ twoColumnMaxWidth: 'full' });
+    expect(content.style.getPropertyValue('margin-left')).toBe('380px');
+    expect(content.style.getPropertyValue('width')).toBe('calc(100% - 380px)');
+
+    // Turning two-column off reverts to #trade's 1520px cap -> 0 push again
+    document.documentElement.removeAttribute(TWO_COLUMN_ATTR);
+    prefs.emit({ enableTwoColumnLayout: false });
+    expect(content.style.getPropertyValue('margin-left')).toBe('0px');
+  });
+});

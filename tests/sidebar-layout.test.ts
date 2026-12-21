@@ -36,9 +36,7 @@ describe('Sidebar page layout', () => {
     expect(layoutSource).not.toContain('transition: width');
     expect(collapseAnimationSource).toContain('duration: SIDEBAR_LAYOUT_TRANSITION_MS,');
     expect(collapseAnimationSource).toContain('easing: SIDEBAR_LAYOUT_TRANSITION_EASING,');
-    expect(layoutSource).toContain(
-      "const pageMarginLeft = position === 'left' && reserves ? width : 0;",
-    );
+    expect(layoutSource).toContain("const pageMarginLeft = position === 'left' ? pagePush : 0;");
     expect(layoutSource).toContain('margin-left: ${pageMarginLeft}px !important;');
   });
 
