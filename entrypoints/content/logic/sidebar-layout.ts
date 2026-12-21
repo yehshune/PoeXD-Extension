@@ -298,7 +298,7 @@ export async function reserveSidebarPageLayout(
   const prefs = preferences.read();
   const contentEl = queryPageFrame();
   const frameWidth = readPageFrameWidth(contentEl);
-  const effectiveWidth = clampSidebarWidth(prefs.sidebarWidth, frameWidth ?? readViewportWidth());
+  const effectiveWidth = clampSidebarWidth(prefs.sidebarWidth, readViewportWidth());
   const state: PageLayoutState = {
     collapsed,
     pinned: prefs.sidebarPinned !== false,
@@ -427,8 +427,8 @@ export async function mountSidebarLayout(
   let currentScale = initialPreferences.fontSizeScale ?? 1;
   let currentDensity = initialPreferences.densityScale ?? 1;
 
-  const resolveEffectiveWidth = (frameWidth?: number | null) =>
-    clampSidebarWidth(width, frameWidth ?? readViewportWidth());
+  const resolveEffectiveWidth = () => clampSidebarWidth(width, readViewportWidth());
+  let appliedTokenSidebarWidth: number | null = null;
 
   const syncUiScalingVariables = (prefs: {
     fontSizeScale?: number;
@@ -444,20 +444,22 @@ export async function mountSidebarLayout(
     if (prefs.sidebarWidth !== undefined) {
       width = prefs.sidebarWidth;
     }
+    const effectiveWidth = resolveEffectiveWidth();
+    appliedTokenSidebarWidth = effectiveWidth;
     syncUiRuntimeTokens(wrapper, {
       scale: currentScale,
       density: currentDensity,
-      sidebarWidth: resolveEffectiveWidth(),
+      sidebarWidth: effectiveWidth,
     });
   };
-  const updateWrapper = (frameWidth?: number | null) => {
+  const updateWrapper = () => {
     if (currentCollapsed) {
       wrapper.style.setProperty('--poexd-host-width', 'var(--pxd-sidebar-collapsed-width)');
       wrapper.style.setProperty('--poexd-host-height', 'var(--control-height-default)');
       wrapper.style.setProperty('--poexd-host-top', collapsedTabTopCss(collapsedTop));
       wrapper.style.setProperty('--poexd-host-pointer-events', 'none');
     } else {
-      wrapper.style.setProperty('--poexd-host-width', `${resolveEffectiveWidth(frameWidth)}px`);
+      wrapper.style.setProperty('--poexd-host-width', `${resolveEffectiveWidth()}px`);
       wrapper.style.setProperty('--poexd-host-height', '100%');
       wrapper.style.setProperty('--poexd-host-top', '0px');
       wrapper.style.setProperty('--poexd-host-pointer-events', 'auto');
@@ -474,14 +476,10 @@ export async function mountSidebarLayout(
     layoutStyle.textContent = css;
     appliedLayoutCss = css;
   };
-  const updatePageLayout = (
-    precomputedContentEl?: HTMLElement | null,
-    precomputedFrameWidth?: number | null,
-  ) => {
-    const contentEl = precomputedContentEl !== undefined ? precomputedContentEl : queryPageFrame();
-    const frameWidth =
-      precomputedFrameWidth !== undefined ? precomputedFrameWidth : readPageFrameWidth(contentEl);
-    const effectiveWidth = resolveEffectiveWidth(frameWidth);
+  const updatePageLayout = () => {
+    const contentEl = queryPageFrame();
+    const frameWidth = readPageFrameWidth(contentEl);
+    const effectiveWidth = resolveEffectiveWidth();
     const state: PageLayoutState = {
       collapsed: currentCollapsed,
       pinned: currentPinned,
@@ -512,10 +510,8 @@ export async function mountSidebarLayout(
     if (!isResizing) writeLayoutCss(metrics);
   };
   const updateLayout = () => {
-    const contentEl = queryPageFrame();
-    const frameWidth = readPageFrameWidth(contentEl);
-    updateWrapper(frameWidth);
-    updatePageLayout(contentEl, frameWidth);
+    updateWrapper();
+    updatePageLayout();
   };
 
   applyThemeFromPreferences(wrapper, initialPreferences);
@@ -529,7 +525,9 @@ export async function mountSidebarLayout(
       windowResizeRafId = null;
       if (!isModalActive) {
         updateLayout();
-        syncUiScalingVariables({});
+        if (resolveEffectiveWidth() !== appliedTokenSidebarWidth) {
+          syncUiScalingVariables({});
+        }
       } else if (currentPinned && !currentCollapsed) {
         updatePageLayout();
       }

@@ -640,6 +640,52 @@ describe('useSidebarGeometry drag token deferral', () => {
       rafSpy.mockRestore();
     }
   });
+
+  it('does not overwrite stored wider sidebarWidth when resize handle is clicked without dragging on a narrow viewport', () => {
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1000 });
+    const updatePref = vi.fn(async () => ({ ok: true }));
+    const storedWidth = ref(1100);
+    const host = document.createElement('div');
+    let geometry!: ReturnType<typeof useSidebarGeometry>;
+    const app = createApp(
+      defineComponent({
+        setup() {
+          geometry = useSidebarGeometry({
+            isCollapsed: ref(false),
+            sidebarPosition: ref<'left' | 'right'>('left'),
+            sidebarWidth: storedWidth,
+            fontSizeScale: ref(1),
+            previewFontSizeScale: ref<number | null>(null),
+            densityScale: ref(1),
+            getPreferencesModule: () => ({ update: updatePref }) as any,
+            onExpandFromTab: vi.fn(),
+          });
+          return () => h('div');
+        },
+      }),
+    );
+
+    try {
+      app.mount(host);
+      // Temporarily clamped to 70% of 1000px = 700px while storedWidth remains 1100
+      expect(geometry.actualWidth.value).toBe(700);
+      expect(storedWidth.value).toBe(1100);
+
+      // Click without mousemove
+      geometry.handleResizeStart(new MouseEvent('mousedown', { clientX: 700 }));
+      window.dispatchEvent(new MouseEvent('mouseup', { clientX: 700 }));
+
+      expect(storedWidth.value).toBe(1100);
+      expect(updatePref).not.toHaveBeenCalled();
+    } finally {
+      app.unmount();
+      Object.defineProperty(window, 'innerWidth', {
+        configurable: true,
+        value: originalInnerWidth,
+      });
+    }
+  });
 });
 
 describe('injectCustomStyles offscreen result virtualization', () => {

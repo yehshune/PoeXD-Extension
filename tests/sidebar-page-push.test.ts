@@ -82,6 +82,7 @@ describe('computeSidebarPagePush (whitespace-aware pinned push)', () => {
 
 describe('mountSidebarLayout whitespace-aware page push integration', () => {
   const cleanups: Array<() => void> = [];
+  const originalInnerWidth = window.innerWidth;
 
   beforeEach(() => {
     (globalThis as any).chrome = {
@@ -99,6 +100,10 @@ describe('mountSidebarLayout whitespace-aware page push integration', () => {
 
   afterEach(() => {
     while (cleanups.length > 0) cleanups.pop()?.();
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      value: originalInnerWidth,
+    });
     document.getElementById('poexd-layout-style')?.remove();
     document.documentElement.removeAttribute(TWO_COLUMN_ATTR);
     document.body.innerHTML = '';
@@ -158,6 +163,10 @@ describe('mountSidebarLayout whitespace-aware page push integration', () => {
       container.style.paddingRight = `${padX}px`;
     }
     let widthValue = containerWidth;
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      get: () => widthValue,
+    });
     Object.defineProperty(container, 'clientWidth', {
       configurable: true,
       get: () => widthValue,
@@ -265,6 +274,19 @@ describe('mountSidebarLayout whitespace-aware page push integration', () => {
     await vi.waitFor(() => {
       expect(mockCtx.shadowHost.style.getPropertyValue('--poexd-host-width')).toBe('1100px');
     });
+
+    // Resize while effective width stays unchanged (2560 -> 2400, both allow 1100px) -> skip rewriting Shadow DOM tokens
+    const setPropSpy = vi.spyOn(mockCtx.shadowHost.style, 'setProperty');
+    setContainerWidth(2400);
+    window.dispatchEvent(new Event('resize'));
+    await vi.waitFor(() => {
+      expect(content.style.getPropertyValue('margin-left')).toBe('1100px');
+    });
+    const wroteSidebarToken = setPropSpy.mock.calls.some(
+      ([prop]) => prop === '--pxd-sidebar-width',
+    );
+    expect(wroteSidebarToken).toBe(false);
+    setPropSpy.mockRestore();
   });
 
   it('reads .top / .results max-width on the next-frame pathofexile2.com layout when main.trade__main has no max-width', async () => {

@@ -74,6 +74,7 @@ export function useSidebarGeometry({
   let startVisualWidth = 0;
   let resizeRafId: number | null = null;
   let pendingVisualWidth: number | null = null;
+  let didResizeMove = false;
 
   const applyResizeWidth = (visualWidth: number) => {
     sidebarWidth.value = visualWidth;
@@ -89,6 +90,7 @@ export function useSidebarGeometry({
       typeof window !== 'undefined' ? window.innerWidth : SIDEBAR_WIDTH_BOUNDS.max,
     );
 
+    didResizeMove = true;
     pendingVisualWidth = visualWidth;
     if (resizeRafId === null) {
       resizeRafId = window.requestAnimationFrame(() => {
@@ -103,6 +105,8 @@ export function useSidebarGeometry({
   const handleResizeEnd = () => {
     if (!isDragging) return;
     isDragging = false;
+    const committedMove = didResizeMove;
+    didResizeMove = false;
     if (resizeRafId !== null) {
       window.cancelAnimationFrame(resizeRafId);
       resizeRafId = null;
@@ -118,17 +122,20 @@ export function useSidebarGeometry({
     document.body.style.removeProperty('user-select');
     document.body.style.removeProperty('cursor');
 
-    void getPreferencesModule()?.update({
-      sidebarWidth: sidebarWidth.value,
-    });
+    if (committedMove) {
+      void getPreferencesModule()?.update({
+        sidebarWidth: sidebarWidth.value,
+      });
+    }
   };
 
   const handleResizeStart = (e: MouseEvent) => {
     if (!isResizable.value) return;
     isDragging = true;
+    didResizeMove = false;
     startX = e.clientX;
     startVisualWidth = actualWidth.value;
-    pendingVisualWidth = startVisualWidth;
+    pendingVisualWidth = null;
     dispatchPoeEvent('poexd-sidebar-resizing-changed', true);
     window.addEventListener('mousemove', handleResizeMove);
     window.addEventListener('mouseup', handleResizeEnd);
