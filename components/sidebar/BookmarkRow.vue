@@ -301,23 +301,27 @@ const handleRenameEscape = (event: KeyboardEvent) =>
               >
                 <div
                   v-if="coverImageCandidates.length > 0"
-                  class="cover-image-grid min-h-0 flex-1 max-h-[var(--pxd-cover-picker-max-height,240px)] grid grid-cols-4 gap-[var(--pxd-space-sm)] p-[var(--pxd-space-sm)] overflow-y-auto pxd-scrollbar"
+                  class="cover-image-scroll min-h-0 flex-1 max-h-[var(--pxd-cover-picker-max-height,240px)] overflow-y-auto pxd-scrollbar"
                 >
-                  <DropdownMenuItem
-                    v-for="imageUrl in coverImageCandidates"
-                    :key="imageUrl"
-                    class="cover-image-option w-full max-w-[var(--pxd-cover-picker-item-size,56px)] aspect-square min-h-0 h-auto p-0.5 justify-center"
-                    :selected="bm.coverImageUrl === imageUrl"
-                    :title="t('bookmark.row.setCover')"
-                    @click="actions.selectBookmarkCover(bm, imageUrl)"
+                  <div
+                    class="cover-image-grid grid grid-cols-4 auto-rows-max gap-[var(--pxd-space-sm)] p-[var(--pxd-space-sm)]"
                   >
-                    <img
-                      :src="imageUrl"
-                      alt=""
-                      class="size-full object-contain"
-                      @error="actions.handleCoverImageError"
-                    />
-                  </DropdownMenuItem>
+                    <DropdownMenuItem
+                      v-for="imageUrl in coverImageCandidates"
+                      :key="imageUrl"
+                      class="cover-image-option w-full max-w-[var(--pxd-cover-picker-item-size,56px)] aspect-square min-h-0 h-auto p-0.5 justify-center"
+                      :selected="bm.coverImageUrl === imageUrl"
+                      :title="t('bookmark.row.setCover')"
+                      @click="actions.selectBookmarkCover(bm, imageUrl)"
+                    >
+                      <img
+                        :src="imageUrl"
+                        alt=""
+                        class="size-full object-contain"
+                        @error="actions.handleCoverImageError"
+                      />
+                    </DropdownMenuItem>
+                  </div>
                 </div>
                 <DropdownMenuItem
                   v-else

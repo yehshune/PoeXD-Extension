@@ -306,14 +306,17 @@ describe('Bookmark Workspace — menus', () => {
     const subContent = portalRoot?.querySelector<HTMLElement>(
       '[data-slot="dropdown-menu-sub-content"]',
     );
-    const grid = subContent?.querySelector<HTMLElement>('.cover-image-grid');
+    const scrollBox = subContent?.querySelector<HTMLElement>('.cover-image-scroll');
+    const grid = scrollBox?.querySelector<HTMLElement>('.cover-image-grid');
     const removeItem = subContent?.querySelector<HTMLElement>(
       '[data-test="bookmark-remove-cover"]',
     );
     expect(subContent?.className).toContain('flex-col');
-    expect(grid?.className).toContain('min-h-0');
-    expect(grid?.className).toContain('flex-1');
-    expect(grid?.className).toContain('overflow-y-auto');
+    expect(scrollBox?.className).toContain('min-h-0');
+    expect(scrollBox?.className).toContain('flex-1');
+    expect(scrollBox?.className).toContain('overflow-y-auto');
+    expect(grid?.className).toContain('auto-rows-max');
+    expect(grid?.className).not.toContain('flex-1');
     expect(removeItem?.className).toContain('shrink-0');
   });
 });
