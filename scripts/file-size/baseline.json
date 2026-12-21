@@ -1,7 +1,7 @@
 {
   "components/sidebar/FilterPane.vue": 990,
   "components/sidebar/pob-build/PobEntryPreviewPopover.vue": 945,
-  "components/sidebar/pob-workspace/builds.ts": 929,
+  "components/sidebar/pob-workspace/builds.ts": 928,
   "components/sidebar/typeMaps.ts": 876,
   "entrypoints/content/logic/live-search-primary-runtime.ts": 1316,
   "entrypoints/content/logic/live-search-sources/source-engine.ts": 1671,

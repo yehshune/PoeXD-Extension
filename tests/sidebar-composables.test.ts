@@ -625,7 +625,7 @@ describe('useSidebarPreferencesSync', () => {
   it('starts an unpinned sidebar collapsed and keeps its open state out of storage', async () => {
     const keys = createVersionedStorageKeys('poe1');
     const { set } = stubCollapseStorage({ [keys.isCollapsed]: false });
-    await loadUnpinnedPreferences();
+    const prefsModule = await loadUnpinnedPreferences();
     const collapsedEvents: boolean[] = [];
     const stopListen = listenPoeEvent('poexd-sidebar-collapsed-changed', (v) => {
       collapsedEvents.push(v);
@@ -648,11 +648,12 @@ describe('useSidebarPreferencesSync', () => {
     expect(result.isCollapsed.value).toBe(false);
     expect(set).not.toHaveBeenCalledWith({ [keys.isCollapsed]: false });
 
-    // 釘住時把目前展開狀態寫回，重新整理後維持常駐
-    result.setSidebarPinned(true);
+    // 釘住時（包含透過設定頁直接更新 sidebarPinned）把目前展開狀態寫回 storage 與本分頁 sessionStorage
+    await prefsModule.update({ sidebarPinned: true });
     await flushPromises();
     expect(set).toHaveBeenCalledWith({ [keys.isCollapsed]: false });
     expect(result.sidebarPinned.value).toBe(true);
+    expect(window.sessionStorage.getItem('poexd:sidebarCollapsed:poe1')).toBe('false');
 
     stopListen();
     unmount();

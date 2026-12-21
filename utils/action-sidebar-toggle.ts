@@ -1,5 +1,5 @@
 import { extensionMessaging } from './extension-protocol';
-import { detectTradeContextFromUrl, type TradeUrlContext } from './trade-context';
+import { detectTradeContextFromUrl } from './trade-context';
 import { isTradePagePath } from './trade-route-boundary';
 
 export const DEFAULT_ACTION_POPUP = 'popup.html';
@@ -77,23 +77,23 @@ function pickTabUrl(...candidates: Array<string | undefined>): string | undefine
   return undefined;
 }
 
-function isSidebarTradeUrl(rawUrl?: string): TradeUrlContext {
-  if (!rawUrl) return { isTradePage: false, version: 'poe1' };
+function isSidebarTradeUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
   try {
     if (!isTradePagePath(new URL(rawUrl).pathname)) {
-      return { isTradePage: false, version: 'poe1' };
+      return false;
     }
   } catch {
-    return { isTradePage: false, version: 'poe1' };
+    return false;
   }
-  return detectTradeContextFromUrl(rawUrl);
+  return detectTradeContextFromUrl(rawUrl).isTradePage;
 }
 
 /**
  * 市集分頁移除 popup（改由 action.onClicked 直接切換該分頁的側邊欄），非市集分頁保留快速入口 popup。
  */
 export function resolveActionPopupForUrl(url?: string): string {
-  return isSidebarTradeUrl(url).isTradePage ? '' : DEFAULT_ACTION_POPUP;
+  return isSidebarTradeUrl(url) ? '' : DEFAULT_ACTION_POPUP;
 }
 
 export async function syncTabActionPopup(
@@ -150,8 +150,7 @@ export function registerActionSidebarToggle(options: ActionSidebarToggleOptions 
 
   const handleActionClicked = (tab: ActionTabLike) => {
     const url = pickTabUrl(tab?.url, tab?.pendingUrl);
-    const context = isSidebarTradeUrl(url);
-    if (!context.isTradePage) {
+    if (!isSidebarTradeUrl(url)) {
       void syncTabActionPopup(tab?.id, url, action);
       return;
     }

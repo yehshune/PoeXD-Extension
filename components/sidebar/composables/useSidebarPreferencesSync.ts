@@ -75,7 +75,6 @@ export function useSidebarPreferencesSync({
   let stopPreferences: (() => void) | undefined;
   let disposed = false;
   let lastPersistedActiveTab: string | null = null;
-  let pendingLocalUnpin = false;
 
   const getPreferencesModule = () => preferencesModule;
 
@@ -121,15 +120,6 @@ export function useSidebarPreferencesSync({
 
   const setSidebarPinned = (next: boolean) => {
     if (alwaysPinned || next === pinnedPreference.value) return;
-    if (next) {
-      pendingLocalUnpin = false;
-      // 釘住時把目前的展開狀態記下來，同分頁重整與新開分頁都能維持
-      writeTabSidebarCollapsed(version, isCollapsed.value);
-      chrome.storage.local.set({ [collapsedKey]: isCollapsed.value });
-    } else {
-      pendingLocalUnpin = true;
-      clearTabSidebarCollapsed(version);
-    }
     void preferencesModule?.update({ sidebarPinned: next });
   };
 
@@ -153,18 +143,20 @@ export function useSidebarPreferencesSync({
       preferencesReady.value = true;
       sidebarPosition.value = snapshot.sidebarPosition;
       pinnedPreference.value = nextPinned;
-      if (!alwaysPinned && wasReady && prevPinned && !nextPinned) {
-        clearTabSidebarCollapsed(version);
-        if (pendingLocalUnpin) {
-          pendingLocalUnpin = false;
-        } else if (
-          !isCollapsed.value &&
-          typeof document !== 'undefined' &&
-          document.visibilityState === 'hidden'
-        ) {
-          // 其他背景分頁收到「取消釘住」時主動收合，避免切回時浮層蓋在頁面上
-          isCollapsed.value = true;
-          dispatchPoeEvent('poexd-sidebar-collapsed-changed', true);
+      if (!alwaysPinned && wasReady && prevPinned !== nextPinned) {
+        const isHiddenTab =
+          typeof document !== 'undefined' && document.visibilityState === 'hidden';
+        if (nextPinned) {
+          // 切回釘住時保留本分頁目前狀態；前景操作分頁同步寫入作為新分頁預設
+          writeTabSidebarCollapsed(version, isCollapsed.value);
+          if (!isHiddenTab) chrome.storage.local.set({ [collapsedKey]: isCollapsed.value });
+        } else {
+          clearTabSidebarCollapsed(version);
+          if (!isCollapsed.value && isHiddenTab) {
+            // 其他背景分頁收到「取消釘住」時主動收合，避免切回時浮層蓋在頁面上
+            isCollapsed.value = true;
+            dispatchPoeEvent('poexd-sidebar-collapsed-changed', true);
+          }
         }
       }
       sidebarWidth.value = snapshot.sidebarWidth;
@@ -205,9 +197,7 @@ export function useSidebarPreferencesSync({
       if (sidebarPinned.value && readTabSidebarCollapsed(version) === null) {
         writeTabSidebarCollapsed(version, resolvedCollapsed);
       }
-      if (resolvedCollapsed !== storedCollapsed) {
-        dispatchPoeEvent('poexd-sidebar-collapsed-changed', resolvedCollapsed);
-      }
+      dispatchPoeEvent('poexd-sidebar-collapsed-changed', resolvedCollapsed);
 
       // 讀取 activeTab，先試新 Key，若無則試舊 Key，再不然預設 'bookmark'
       const storedActiveTab = data[activeTabKey] || data.activeTab || 'bookmark';

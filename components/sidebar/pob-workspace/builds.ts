@@ -282,7 +282,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
   const itemArt = shallowRef<ItemArtData | undefined>(undefined);
   /** 這個分頁送出、尚未寫完的變更數；有未完成的寫入時，先不拿本機資料覆蓋畫面 */
   let pendingWrites = 0;
-  let resyncRequested = false;
+  let pendingResync: 'none' | 'sync' | 'rollback' = 'none';
   /** 每次開始同步遞增；同步算完時不是最新一次就捨棄結果 */
   let syncGeneration = 0;
   let disposed = false;
@@ -329,7 +329,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
   const reportStorageError = (error: unknown) => {
     console.error('[PoeXD] PoB 購物清單無法存到本機:', error);
     feedback.toast(t('pobBuild.toast.saveFailed'), 'error');
-    resyncRequested = true;
+    pendingResync = 'rollback';
   };
 
   /**
@@ -343,9 +343,10 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
       return await task();
     } finally {
       pendingWrites -= 1;
-      if (pendingWrites === 0 && resyncRequested && !disposed) {
-        resyncRequested = false;
-        void syncFromStore();
+      if (pendingWrites === 0 && pendingResync !== 'none' && !disposed) {
+        const mode = pendingResync;
+        pendingResync = 'none';
+        void syncFromStore(mode !== 'rollback');
       }
     }
   };
@@ -503,12 +504,12 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
    * 以本機資料重新同步畫面（其他分頁的變更、或本分頁寫入失敗後）。代碼沒變的 build 不重新解碼，
    * 並保留本分頁既有 build 的收合狀態；有未寫完的變更時延後到寫完再同步，避免畫面跳回舊狀態。
    */
-  async function syncFromStore(): Promise<void> {
+  async function syncFromStore(preserveCollapsed = true): Promise<void> {
     if (disposed) return;
-    if (pendingWrites > 0) {
-      resyncRequested = true;
-      return;
-    }
+    const deferResync = () => {
+      if (pendingResync !== 'rollback') pendingResync = preserveCollapsed ? 'sync' : 'rollback';
+    };
+    if (pendingWrites > 0) return deferResync();
     // 同時有多次同步時只採用最後開始的那次：較早的快照可能較晚算完（需要重新解碼），不能蓋掉較新的
     const generation = ++syncGeneration;
     const isStale = () => disposed || generation !== syncGeneration;
@@ -533,7 +534,8 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
     const next = await Promise.all(
       stored.map(async (entry): Promise<Session | undefined> => {
         const existing = current.get(entry.id);
-        const localEntry = existing ? { ...entry, collapsed: existing.collapsed } : entry;
+        const localEntry =
+          preserveCollapsed && existing ? { ...entry, collapsed: existing.collapsed } : entry;
         if (existing && existing.code === localEntry.code) {
           const synced = sessionFrom(existing.build, localEntry);
           return isSameSession(existing, synced) ? existing : synced;
@@ -548,10 +550,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
       }),
     );
     if (isStale()) return;
-    if (pendingWrites > 0) {
-      resyncRequested = true;
-      return;
-    }
+    if (pendingWrites > 0) return deferResync();
     const synced = next.filter((session): session is Session => session !== undefined);
     const unchanged =
       synced.length === sessions.value.length &&
@@ -616,7 +615,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
         await sources.waitForInitialPageLoad();
         if (disposed) return;
         if (pendingWrites > 0) {
-          resyncRequested = true;
+          if (pendingResync === 'none') pendingResync = 'sync';
           return;
         }
         generation = ++syncGeneration;
@@ -647,7 +646,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
       );
       if (disposed) return;
       if (generation !== syncGeneration) {
-        resyncRequested = true;
+        if (pendingResync === 'none') pendingResync = 'sync';
         return;
       }
       sessions.value = restored.filter((session): session is Session => session !== undefined);
@@ -920,7 +919,7 @@ export function createPobBuilds(host: PobWorkspaceHost, options: PobBuildsOption
     dispose() {
       disposed = true;
       syncGeneration += 1;
-      resyncRequested = false;
+      pendingResync = 'none';
       unsubscribeStore();
       invalidationListeners.clear();
       bookmarks.dispose();
